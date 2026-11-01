@@ -21,7 +21,7 @@ pnpm install
 pnpm dev
 ```
 
-`pnpm dev` při prvním spuštění vytvoří `apps/api/.env` s klíčem, spustí Postgres a API na `http://localhost:8000`, provede migrace a otevře mobil v iOS simulátoru.
+`pnpm dev` při prvním spuštění vytvoří `apps/api/.env` s klíčem, spustí Postgres a API na `http://localhost:8000/api`, provede migrace a otevře mobil v iOS simulátoru.
 
 ## Testy
 
@@ -43,3 +43,9 @@ pnpm test
 - Kód pro jednu firmu běží v `CompanyContext::run($companyId, fn () => …)`. Kontext platí jen pro transakci.
 - **Zapisovat do firemních tabulek jde jen přes `Actions::run(Actor, Action)`.** RLS povolí zápis i mazání jen s transakčním příznakem, který nastavuje jen `Actions`; jinak databáze zápis odmítne. Chrání to před omylem, ne před úmyslným obejitím: příznak jde v SQL nastavit i ručně, proto ho test hledá v kódu. Akce je třída implementující `App\Domain\Actions\Action`.
 - Testy izolace používají `Tests\Support\Firmy::dve()`, které vrátí dvě firmy. Každá nová tabulka a akce má test, že firma A neuvidí ani nezmění data firmy B.
+
+## Kontrakt API
+
+Mobil a gateway volají API jen přes klienta z `packages/contracts`, generovaného z OpenAPI. Po změně API spusť `pnpm contracts` a výsledek commitni; CI selže, když kontrakt neodpovídá API.
+
+`pnpm contracts` vyexportuje OpenAPI proti čerstvě zmigrované testovací databázi `remeslobot_test` (stejně jako CI), selže na typu `mixed` (prázdné schéma `{}`) a přegeneruje klienta. Testy API ověřují skutečné odpovědi proti kontraktu (`Tests\Support\Kontrakt`); pole, které kontrakt nezná, test shodí.

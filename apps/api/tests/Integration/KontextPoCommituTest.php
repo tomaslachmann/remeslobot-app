@@ -18,6 +18,8 @@ beforeEach(function () {
     SpocitejClenstvi::$vysledky = [];
 });
 
+afterEach(fn () => $this->tearDownCistaDatabaze());
+
 it('po commitu nezůstane kontext firmy na spojení', function () {
     [$a] = Firmy::dve();
     Firmy::clen($a, User::factory()->create());
@@ -39,20 +41,32 @@ it('úlohy dvou firem po sobě na stejném spojení se nevidí', function () {
     dispatch(new SpocitejClenstvi($a->id));
 
     expect(SpocitejClenstvi::$vysledky)->toBe([
-        $a->id => ['eloquent' => 2, 'sql' => 2],
-        $b->id => ['eloquent' => 1, 'sql' => 1],
-    ])->and(CompanyContext::current())->toBeNull();
+        [$a->id, ['eloquent' => 2, 'sql' => 2]],
+        [$b->id, ['eloquent' => 1, 'sql' => 1]],
+        [$a->id, ['eloquent' => 2, 'sql' => 2]],
+    ])->and(CompanyContext::current())->toBeNull()
+        ->and(DB::scalar("select current_setting('app.company_id', true)"))->toBeIn(['', null]);
 });
 
-it('Eloquent filtruje podle firmy i bez RLS (první vrstva)', function () {
+it('Eloquent filtruje podle firmy sám, nezávisle na RLS (první vrstva)', function () {
+    [$a] = Firmy::dve();
+
+    $vKontextu = CompanyContext::run($a->id, fn () => Membership::query()->toBase());
+    $bezKontextu = Membership::query()->toBase();
+
+    expect($vKontextu->toSql())->toContain('"memberships"."company_id" = ?')
+        ->and($vKontextu->getBindings())->toBe([$a->id])
+        ->and($bezKontextu->toSql())->toContain('false');
+});
+
+it('model jiné firmy nejde v cizím kontextu změnit ani smazat', function () {
     [$a, $b] = Firmy::dve();
     Firmy::clen($a, User::factory()->create());
+    $clenstvi = CompanyContext::run($a->id, fn () => Membership::query()->firstOrFail());
 
-    // Vlastník schématu RLS obchází, takže tady filtruje jen CompanyScope.
-    $vidiB = CompanyContext::run($b->id, fn () => Membership::on('pgsql_owner')->count());
-    $vidiA = CompanyContext::run($a->id, fn () => Membership::on('pgsql_owner')->count());
-
-    expect($vidiB)->toBe(0)->and($vidiA)->toBe(1);
+    expect(fn () => CompanyContext::run($b->id, fn () => $clenstvi->update(['role' => 'member'])))->toThrow(LogicException::class)
+        ->and(fn () => CompanyContext::run($b->id, fn () => $clenstvi->delete()))->toThrow(LogicException::class)
+        ->and(fn () => $clenstvi->update(['role' => 'member']))->toThrow(LogicException::class);
 });
 
 it('každý model nad tabulkou s company_id používá BelongsToCompany', function () {

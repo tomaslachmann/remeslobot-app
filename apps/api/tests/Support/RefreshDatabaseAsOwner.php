@@ -18,6 +18,8 @@ trait RefreshDatabaseAsOwner
      */
     protected function migrateFreshUsing(): array
     {
+        PojistkaTestovaciDatabaze::over();
+
         return [...$this->laravelMigrateFreshUsing(), '--database' => 'pgsql_owner'];
     }
 }

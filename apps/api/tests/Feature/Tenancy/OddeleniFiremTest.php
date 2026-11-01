@@ -1,6 +1,5 @@
 <?php
 
-use App\Domain\Company\Company;
 use App\Domain\Company\Membership;
 use App\Models\User;
 use App\Support\Tenancy\CompanyContext;
@@ -12,14 +11,6 @@ use Illuminate\Support\Facades\Schema;
 use Illuminate\Support\Str;
 use Tests\Support\Firmy;
 
-function clenstvi(Company $firma, User $uzivatel): Membership
-{
-    return CompanyContext::run($firma->id, fn () => Membership::query()->create([
-        'user_id' => $uzivatel->id,
-        'role' => 'owner',
-    ]));
-}
-
 it('aplikace neběží pod rolí, která obchází RLS', function () {
     $role = DB::selectOne('select rolsuper, rolbypassrls from pg_roles where rolname = current_user');
 
@@ -28,7 +19,7 @@ it('aplikace neběží pod rolí, která obchází RLS', function () {
 
 it('bez kontextu firmy dotaz nic nevrátí a zápis selže', function () {
     [$a] = Firmy::dve();
-    clenstvi($a, User::factory()->create());
+    Firmy::clen($a, User::factory()->create());
 
     expect(DB::table('memberships')->count())->toBe(0)
         ->and(DB::table('companies')->count())->toBe(0)
@@ -44,7 +35,7 @@ it('bez kontextu firmy dotaz nic nevrátí a zápis selže', function () {
 
 it('firma B na stejném spojení nevidí data firmy A', function () {
     [$a, $b] = Firmy::dve();
-    clenstvi($a, User::factory()->create());
+    Firmy::clen($a, User::factory()->create());
 
     expect(CompanyContext::run($b->id, fn () => DB::table('memberships')->count()))->toBe(0)
         ->and(CompanyContext::run($a->id, fn () => DB::table('memberships')->count()))->toBe(1)

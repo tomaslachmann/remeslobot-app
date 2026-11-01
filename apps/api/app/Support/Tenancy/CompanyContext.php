@@ -10,7 +10,12 @@ use LogicException;
  * Kontext firmy pro jednu transakci (ADR 0011, 0038).
  *
  * `app.company_id` se nastavuje přes `set_config(…, true)`, takže platí jen do konce
- * transakce a na spojení nezůstane. Bez kontextu RLS nevrátí nic a zápis selže.
+ * transakce a na spojení nezůstane. Bez kontextu RLS nevrátí nic a INSERT selže;
+ * UPDATE a DELETE by v cizím kontextu jen tiše nic nezměnily, proto je u modelů
+ * hlídá `BelongsToCompany`.
+ *
+ * Kontext končí před COMMITem: `DB::afterCommit`, události s `ShouldDispatchAfterCommit`
+ * a joby s `afterCommit` běží bez něj a musí si ho otevřít znovu.
  */
 final class CompanyContext
 {

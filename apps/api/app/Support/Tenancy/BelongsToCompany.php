@@ -3,10 +3,12 @@
 namespace App\Support\Tenancy;
 
 use Illuminate\Database\Eloquent\Model;
+use LogicException;
 
 /**
- * Model patří jedné firmě: dotazy filtruje podle kontextu a při vytvoření
- * doplní `company_id` z kontextu.
+ * Model patří jedné firmě: dotazy filtruje podle kontextu, při vytvoření doplní
+ * `company_id` z kontextu a změnu ani smazání nedovolí mimo kontext své firmy.
+ * (RLS by UPDATE a DELETE v cizím kontextu jen tiše provedla na 0 řádcích.)
  */
 trait BelongsToCompany
 {
@@ -19,5 +21,14 @@ trait BelongsToCompany
                 $model->setAttribute('company_id', CompanyContext::require());
             }
         });
+
+        $guard = function (Model $model): void {
+            if ($model->getOriginal('company_id') !== CompanyContext::require()) {
+                throw new LogicException(sprintf('%s patří jiné firmě než kontext.', $model::class));
+            }
+        };
+
+        static::updating($guard);
+        static::deleting($guard);
     }
 }

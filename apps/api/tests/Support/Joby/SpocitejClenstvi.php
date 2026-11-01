@@ -15,16 +15,16 @@ final class SpocitejClenstvi implements ShouldQueue
 {
     use Queueable;
 
-    /** @var array<string, array{eloquent: int, sql: int}> */
+    /** @var list<array{string, array{eloquent: int, sql: int}}> */
     public static array $vysledky = [];
 
     public function __construct(public string $companyId) {}
 
     public function handle(): void
     {
-        self::$vysledky[$this->companyId] = CompanyContext::run($this->companyId, fn () => [
+        self::$vysledky[] = [$this->companyId, CompanyContext::run($this->companyId, fn () => [
             'eloquent' => Membership::query()->count(),
-            'sql' => (int) DB::table('memberships')->count(),
-        ]);
+            'sql' => DB::table('memberships')->count(),
+        ])];
     }
 }

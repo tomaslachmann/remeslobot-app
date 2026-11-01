@@ -92,8 +92,14 @@ _Kód_: JobStatus.Enquiry
 _Avoid_: lead, request, inquiry jako entita
 
 **Stav zakázky**:
-Kde zakázka je: poptávka → nabídnuto → domluveno → probíhá → dokončeno → vyfakturováno → zaplaceno, nebo koncový stav ztraceno či zrušeno. Mění se automaticky podle událostí a jde přepsat ručně. Zaplaceno znamená, že všechny vystavené doklady zakázky jsou plně uhrazené.
+Kde je práce: poptávka → nabídnuto → domluveno → probíhá → dokončeno, nebo koncový stav ztraceno či zrušeno. Mění se automaticky podle událostí a jde přepsat ručně. Peníze do něj nepatří, ty nese stav úhrady.
 _Kód_: JobStatus
+_Avoid_: vyfakturováno, zaplaceno (to jsou stavy úhrady)
+
+**Stav úhrady**:
+Jak je na tom zakázka nebo doklad s penězi: nic, k úhradě, po splatnosti, nebo uhrazeno. Odvozuje se z vystavených dokladů a plateb, nikdy se nezapisuje ručně.
+_Kód_: BillingState
+_Avoid_: zaplaceno jako stav zakázky
 
 **Ztraceno**:
 Koncový stav zakázky, u které k dohodě nedošlo: zákazník poptávku nebo nabídku odmítl, nebo neodpověděl.

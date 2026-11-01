@@ -17,7 +17,9 @@ signál → pravidla podle rozsahu (konkrétnější vyhrává: zakázka > člov
        → krok do deníku
 ```
 
-Model pravidla nikdy nevyhodnocuje. Jen převede větu na strukturu pravidla a strukturu zpátky na větu, kterou řemeslník potvrdí, a píše texty zpráv. Na stejné úrovni rozsahu nikdy neplatí dvě protichůdná pravidla: nové staré nahradí až po potvrzení a staré se ukončí, nesmaže. Pravidlo, jehož kroky řemeslník třikrát v řadě zahodí, se samo vypne a parťák to řekne.
+Pravidlo je typovaný strom z **pevného verzovaného katalogu** stavebních kamenů (signál, podmínky nad fakty s typovanými operátory a omezenou hloubkou, akce s parametry, rozsah). Co v katalogu není, pravidlem být nemůže a parťák řekne „tohle zatím neumím hlídat“. Model pravidla nikdy nevyhodnocuje. Převede větu na strukturu tak, že vyplní JSON Schema vygenerované z katalogu, a server ji validuje. **Větu k potvrzení skládá kód ze šablony katalogu**, ne model, protože řemeslník musí potvrdit přesně to, co poběží; model ji smí jen stylisticky učesat a kanonické znění zůstává pod ní. Model dál píše texty zpráv.
+
+Každá změna pravidla je nová neměnná verze (`rule_versions` s `catalog_version`, původem, potvrzením a `valid_during`). Na stejné úrovni rozsahu nikdy neplatí dvě protichůdná pravidla: hlídá to `EXCLUDE` nad (firma, signál, akce, rozsah) a překryvem platnosti. Nové pravidlo staré nahradí až po potvrzení a staré se ukončí, nesmaže. Krok v deníku odkazuje na verzi pravidla, podle které parťák jednal. Změna katalogu má upcaster pro existující verze a test ticha běží pro každou verzi katalogu; protože je prostor pravidel konečný a typovaný, generuje test i náhodná pravidla z katalogu. Pravidlo, jehož kroky řemeslník třikrát v řadě zahodí, se samo vypne a parťák to řekne.
 
 **Zametač** jednou denně projde, co žádné pravidlo nepokrývá, a navrhne jednorázový návrh, vždy na úrovni „zeptá se“. Když řemeslník stejný typ návrhu třikrát přijme, parťák nabídne udělat z něj pravidlo.
 

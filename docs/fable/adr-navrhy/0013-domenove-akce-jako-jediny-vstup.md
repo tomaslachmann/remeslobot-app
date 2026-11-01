@@ -1,5 +1,5 @@
 ---
-status: proposed
+status: accepted, upřesněno ADR 0033 a 0035
 ---
 
 # Doménové akce jsou jediný vstup pro zápis z UI, portálu i AI

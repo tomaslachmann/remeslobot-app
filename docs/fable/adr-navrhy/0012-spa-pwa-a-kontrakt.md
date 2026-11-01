@@ -1,5 +1,5 @@
 ---
-status: proposed
+status: superseded by ADR 0035
 ---
 
 # Aplikace je React SPA (PWA), kontrakt je OpenAPI generované z Laravelu

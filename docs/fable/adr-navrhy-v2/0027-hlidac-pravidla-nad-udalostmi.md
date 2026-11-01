@@ -1,5 +1,5 @@
 ---
-status: proposed
+status: superseded by ADR 0032
 ---
 
 # Hlídač: proaktivní karty vznikají z deterministických pravidel nad událostmi zakázky, LLM píše jen texty

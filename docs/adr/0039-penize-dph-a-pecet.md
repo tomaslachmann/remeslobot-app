@@ -1,0 +1,18 @@
+---
+status: accepted
+---
+
+# Peníze v haléřích, doklad počítaný zdola i shora, úhrada mimo doklad, zřetězená pečeť
+
+Částky jsou `bigint` v haléřích s `currency char(3)` (zatím CHECK = 'CZK', aby EUR nebyla migrace). Množství `numeric(12,3)`. Položka nese snapshot sazby `vat_rate_bp` (2100 = 21 %), kód sazby a `vat_mode` (`standard`, `reverse_charge_92e`, `exempt`, `non_payer`). Sazby DPH jsou data `vat_rates(code, rate_bp, valid_during)` a vybírají se podle data uskutečnění plnění, ne vystavení.
+
+Doklad má `price_basis`: `net` (ceny bez DPH, výpočet zdola) nebo `gross` (ceny s DPH, výpočet shora podle § 37 ZDPH). Převádět cenu s DPH na cenu bez DPH při zadání je chyba: 20 m² × 400 Kč s DPH by dalo 8 000,04 Kč místo 8 000 Kč. DPH se počítá v rekapitulaci po sazbách, zaokrouhlení je half-up od nuly i pro záporné částky, zaokrouhlení hotovosti je samostatný řádek. Jediná čistá funkce `DocumentTotals` dává výsledek pro nabídku, fakturu, zálohu, dobropis, PDF, ISDOC i QR a golden fixtures v JSON ověřují PHP i TS (krystalizace ukazuje celkem).
+
+Vystavení (realizace ADR 0003, přebírá navržený ADR 0015): číslo pod `FOR UPDATE` na řádku řady `(company, type, rok)` v transakci vystavení; vlastní řady pro faktury, dobropisy, zálohové faktury a daňové doklady k platbě; snapshot dodavatele, odběratele, položek, rekapitulace a celkových částek, které se už nikdy nepřepočítají; `locale` a `template_version` na dokladu; PDF/A-3 s ISDOC se renderuje asynchronně a jeho hash se uloží zvlášť. **Pečeť** je hash kanonického JSON dokladu (JCS) zřetězený s pečetí předchozího dokladu firmy, takže chybějící nebo změněný doklad je poznat.
+
+Stav úhrady se na doklad nezapisuje. Platby se k dokladům přiřazují přes `payment_allocations(payment_id, document_id, amount)` (vztah M:N, součet alokací ≤ částka dokladu) a stav úhrady dokladu i zakázky (ADR 0014) je odvozená tabulka. Tabulka `documents` je po vystavení úplně neměnná a hlídá to trigger.
+
+## Consequences
+
+- Nahrazuje navržený ADR 0016 (převod ceny s DPH při zadání je chyba) a navržený ADR 0015 v části, která povolovala UPDATE odvozených sloupců úhrady na zapečetěném dokladu.
+- Golden fixtures (plátce, neplátce, § 92e, záloha a vyúčtování, dobropis, ceny s DPH) ověří účetní před pilotem.

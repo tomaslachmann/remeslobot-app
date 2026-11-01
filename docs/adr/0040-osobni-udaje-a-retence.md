@@ -1,0 +1,16 @@
+---
+status: accepted
+---
+
+# Osobní údaje mimo log událostí, retenční třídy a omezení zpracování dokladů
+
+V payloadu událostí (ADR 0038) nejsou osobní údaje: jen ID a fakta, žádný volný text, jména, čísla ani adresy. Hlídá to schéma payloadu a test. Kde se osobním údajům v neměnném záznamu nejde vyhnout, používá se kryptoshredding (klíč per člověk, výmazem klíče data zmizí). Pro jistotu existuje i řízená redakce logu privilegovanou rolí s událostí `redacted`.
+
+Výmaz zákazníka (čl. 17 GDPR) člověka anonymizuje a smaže zprávy, nahrávky a přepisy (i v úložišti), paměť, fotky mimo doklady a hashe kontaktů (pseudonym je pořád osobní údaj). Výmaz zasáhne i eval sadu z reálných záznamů. Vystavené doklady se odběratelem a pečetí zůstávají 10 let od konce období plnění (čl. 17(3)(b) GDPR, § 35 ZDPH; u neplátců stejná lhůta jako bezpečná volba), ale dostanou **omezení zpracování** (čl. 18): nevidí je model ani hledání v šuplíku, jen export.
+
+Retence je data: retenční třídy (daňové doklady 10 let, předávací protokoly a schválení nabídek po dobu právních nároků, komunikace do výmazu nebo stanovené doby od posledního kontaktu, logy volání modelu krátce) a `retain_until` na záznamech. `erasure_ledger` umožní výmaz zopakovat po obnově ze zálohy. Odhlášení z obchodních sdělení (zákon 480/2004 Sb.) si nechá minimální záznam, aby se člověk znovu neoslovil.
+
+## Consequences
+
+- Smazání účtu řemeslníka (spec, příběh 144) nesmaže doklady hned: řemeslník je správce s povinností archivace, takže dostane export, potvrzení a ochrannou lhůtu, teprve pak se data smažou.
+- Každý nový typ události musí mít schéma payloadu, které test kontroluje proti seznamu zakázaných polí.

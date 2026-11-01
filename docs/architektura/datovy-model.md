@@ -1,0 +1,320 @@
+# Datový model Remeslobotu
+
+Nový model pro relaunch (čistá databáze, ADR 0001). Pojmy jsou z `CONTEXT.md`; v tabulkách se používá kódový název. Rozhodnutí, ze kterých model vychází: ADR 0003, 0004, 0006, 0007, 0014, 0032–0040.
+
+Dokument popisuje **tvar dat a invarianty**, ne migrace. Sloupce jsou uvedené tam, kde nesou rozhodnutí; běžné (`created_at`, `updated_at`) se nevypisují.
+
+---
+
+## 1. Společná pravidla pro všechny tabulky
+
+| Pravidlo | Proč | ADR |
+|---|---|---|
+| Primární klíč `id uuid` (UUIDv7), smí ho vygenerovat telefon | offline fronta, řazení podle času | 0038 |
+| Každá firemní tabulka má `company_id NOT NULL` a RLS politiku s `USING` i `WITH CHECK` | oddělení firem, fail-closed | 0011, 0038 |
+| Cizí klíče v rámci firmy jsou složené `(company_id, x_id) → (company_id, id)` | databáze odmítne odkaz na záznam jiné firmy | 0038 |
+| Agregáty nesou `version int` | optimistické zamykání, offline konflikt = „zastaralé“ | 0038 |
+| Žádný obecný soft delete; místo něj stavové sloupce | unikáty a GDPR | 0038 |
+| Částky `bigint` v haléřích + `currency char(3)`; množství `numeric(12,3)` | žádné skryté zaokrouhlení | 0039 |
+| Čas `timestamptz`; den `local_date date` uložený při zápisu podle časového pásma firmy | „den“ se nesmí posunout se změnou času | 0038 |
+| Osobní údaje nikdy v `domain_events.payload` | GDPR výmaz | 0040 |
+| Retence: `retain_until` tam, kde se liší od výchozí třídy | retenční třídy jako data | 0040 |
+
+Zkratka **[A]** u tabulky znamená kořen agregátu: jedna transakce mění právě jeden agregát a zapíše událost.
+
+---
+
+## 2. Firma a přístupy
+
+```mermaid
+erDiagram
+  companies ||--o{ memberships : ""
+  users ||--o{ memberships : ""
+  users ||--o{ devices : ""
+  companies ||--|| subscriptions : ""
+  companies ||--o{ access_grants : ""
+  companies ||--o{ number_series : ""
+```
+
+| Tabulka | Klíčové sloupce | Invarianty |
+|---|---|---|
+| `companies` [A] | `slug` (výloha), `ico`, `vat_payer`, `timezone` (IANA), `trade` (obor), `assistant_name`, `assistant_voice`, `mode` (`trial`, `active`, `reduced`) | `slug` unikátní globálně |
+| `users` | `phone`, `email`, `name` | telefon unikátní |
+| `memberships` | `user_id`, `role` (`owner`, `member`) | pilot: jeden owner na firmu |
+| `devices` | `user_id`, `platform`, `push_token`, `live_activity_token`, `signing_public_key`, `key_created_at`, `revoked_at` | klíč pro podpis peněžních akcí vzniká v Secure Enclave / Keystore; server drží jen veřejný |
+| `subscriptions` [A] | `plan`, `price_point`, `minutes_included`, `minutes_used_period`, `overage_cap`, `period_start`, `trial_ends_at` | minuty se počítají z hovorů, ne ručně |
+| `access_grants` [A] | `kind` (`calendar`, `call_forwarding`, `contacts`, `mailbox`, `bank`, `location`, `gallery`, `notifications`), `state` (`offered`, `granted`, `declined`, `revoked`), `snoozed_until`, `scope_note` | jeden živý záznam na `(company, kind)`; „Teď ne“ = `declined` + `snoozed_until` |
+
+---
+
+## 3. Lidé a paměť
+
+```mermaid
+erDiagram
+  persons ||--o{ person_roles : ""
+  persons ||--o{ person_identifiers : ""
+  persons ||--o| rooms : "jedna místnost na zákazníka"
+  persons ||--o{ memories : ""
+  persons ||--o{ person_merges : "přesměrování"
+```
+
+| Tabulka | Klíčové sloupce | Invarianty |
+|---|---|---|
+| `persons` [A] | `kind` (`individual`, `organization`), `display_name`, `ico`, `dic`, `billing_address`, `tykani`, `assistant_mode` (`normal`, `silent` = „mluvím jen já“), `erased_at` | po výmazu jen anonymní kostra |
+| `person_roles` | `role` (`customer`, `shop`, `colleague`, `accountant`, `helper`) | unikát `(person_id, role)` |
+| `person_identifiers` | `type` (`phone`, `email`), `value_normalized` (E.164 / malá písmena), `verified` | **UNIQUE `(company_id, type, value_normalized)`**: párování jen přesnou shodou |
+| `private_contact_hashes` | `hmac` (HMAC-SHA256 čísla s klíčem firmy), `synced_at` | rozlišení soukromé / pracovní / nevím; smaže se při výmazu |
+| `person_merges` | `from_person_id`, `into_person_id`, `merged_by` | sloučení jen potvrzením; staré ID se přesměruje |
+| `memories` [A] | `subject_type` (`person`, `job`, `company_owner`, `none`), `subject_id`, `text`, `origin` (`said`, `observed`, `seznámení`), `origin_ref`, `forgotten_at` | parťák zapisuje sám; „tohle zapomeň“ = `forgotten_at` a obsah se smaže |
+
+Skupiny (stálý a nový zákazník) nejsou tabulka, ale pohled `person_groups_v` počítaný z zakázek a dokladů.
+
+---
+
+## 4. Zakázky, termíny a kalendář
+
+```mermaid
+erDiagram
+  persons ||--o{ jobs : "zákazník"
+  jobs ||--o{ appointments : ""
+  appointments ||--o{ appointment_days : ""
+  jobs ||--o{ job_contacts : ""
+  jobs ||--o| measurements : ""
+  measurements ||--o{ measured_areas : ""
+  companies ||--o{ busy_times : ""
+  companies ||--o{ absences : ""
+```
+
+| Tabulka | Klíčové sloupce | Invarianty |
+|---|---|---|
+| `jobs` [A] | `customer_person_id`, `title`, `job_site_address`, `status` (`JobStatus`), `status_overridden`, `close_reason`, `source_channel` | stav jen dopředu podle `JobStatusPolicy` (ADR 0014); koncové stavy se nemění |
+| `job_billing_state` | `job_id`, `state` (`none`, `due`, `overdue`, `paid`), `amount_due` | **odvozená** z dokladů a alokací plateb; nikdy se nepíše ručně |
+| `job_contacts` | `person_id`, `note` | kontaktní osoba je také `persons` |
+| `appointments` [A] | `job_id`, `kind` (`survey`, `work`), `state`, `proposed_by` (`customer`, `assistant`, `tradesman`), `hold_expires_at`, `release_reason`, `worker_user_id` | viz stavový automat 9.1; `kind = work` nesmí navrhnout parťák |
+| `appointment_days` | `appointment_id`, `during tstzrange`, `local_date` | **EXCLUDE** překryvu `during` pro jednoho pracovníka mezi termíny ve stavu čeká/domluvený a obsazenými časy |
+| `busy_times` | `during tstzrange`, `source` (`external_calendar`, `said`), `external_ref` | důvod se neukládá; zákazník vidí jen „obsazeno“ |
+| `absences` [A] | `during daterange`, `return_date`, `state` (`active`, `ended`) | během nepřítomnosti scénář nabízí termíny až od `return_date` |
+| `holidays` | `date`, `name` | české svátky jako data, sdílená tabulka bez RLS |
+| `measurements` [A] | `job_id`, `waste_bp` (prořez v setinách procenta), `origin_ref` | výměra se počítá deterministicky (balíček krystalizace a PHP stejnými fixtures) |
+| `measured_areas` | `name`, `length_mm`, `width_mm`, `area_mm2`, `perimeter_mm`, `door_count`, `door_width_mm` | délky v milimetrech, žádné floaty |
+
+---
+
+## 5. Komunikace
+
+```mermaid
+erDiagram
+  persons ||--|| rooms : ""
+  rooms ||--o{ room_messages : ""
+  room_messages ||--o| calls : ""
+  room_messages ||--o{ attachments : ""
+  users ||--o{ conversation_entries : ""
+```
+
+| Tabulka | Klíčové sloupce | Invarianty |
+|---|---|---|
+| `rooms` | `person_id` | jedna místnost na zákazníka (UNIQUE) |
+| `room_messages` [A] | `room_id`, `job_id` (kapitola, volitelně), `author_kind` (`customer`, `assistant`, `tradesman`), `author_person_id` (kontaktní osoba ≠ zákazník), `direction`, `channel` (`storefront`, `sms`, `email`, `phone`, `share`), `body`, `status` (viz 9.4), `dispatch_after`, `provider`, `provider_message_id`, `idempotency_key`, `delivered_at`, `read_at` | **UNIQUE `(provider, provider_message_id)`** pro příchozí; odchozí od parťáka jen když `persons.assistant_mode = normal` a scénář to dovolí (ADR 0033) |
+| `calls` | `message_id`, `recording_file_id`, `transcript`, `duration_s`, `outcome` (`handled`, `taken_over`, `missed`, `private_message`), `ai_disclosed_at`, `recording_announced_at` | soukromý hovor se nenahrává (`recording_file_id` NULL) |
+| `attachments` | `message_id`, `file_id` | |
+| `conversation_entries` | `user_id`, `local_date`, `seq`, `kind` (`text_user`, `text_assistant`, `block`, `proposal_ref`, `step_ref`, `day_summary`, `dictation`), `body jsonb`, `refs` | rozhovor s parťákem; nikdy se nemíchá s `room_messages`; diktát k místnosti má `refs.room_id` a zákazník ho nevidí |
+| `files` | `storage_key`, `mime`, `sha256`, `subject_type`, `subject_id`, `retention_class` | fotky, PDF, nahrávky; výmaz maže i objekt v úložišti |
+
+---
+
+## 6. Parťák: návrhy, kroky, pravidla
+
+```mermaid
+erDiagram
+  rules ||--o{ rule_versions : ""
+  rule_versions ||--o{ assistant_steps : "jednal podle"
+  proposals ||--o{ assistant_steps : "vedl k"
+  action_invocations ||--o| assistant_steps : ""
+  companies ||--o{ autonomy_settings : ""
+```
+
+| Tabulka | Klíčové sloupce | Invarianty |
+|---|---|---|
+| `proposals` [A] | `type` (`notice`, `question`, `approval`), `subject_type/id`, `payload jsonb`, `payload_hash`, `status` (viz 9.3), `requires_signature`, `answered_by_device_id`, `answer`, `signature`, `reminded_at`, `group_key`, `rule_version_id` | rozhodnutí `UPDATE … WHERE status = 'pending'`; podpis se ověřuje proti `payload_hash` a klíči zařízení |
+| `assistant_steps` [A] | `kind` (`did`, `proposed`, `discarded`), `command_type`, `result`, `rule_version_id`, `proposal_id`, `undoable_until`, `undone_at`, `local_date` | deník „Co udělala Bára“; vrácení je kompenzační příkaz |
+| `action_invocations` | `actor_kind` (`tradesman`, `customer_link`, `assistant`, `system`), `actor_id`, `command_type`, `input jsonb`, `idempotency_key`, `outcome` (`ok`, `rejected_hard_limit`, `rejected_policy`, `conflict`, `error`), `result jsonb` | **UNIQUE `(company_id, idempotency_key)`**; zapisuje i odmítnuté příkazy |
+| `rules` [A] | `state` (`active`, `ended`, `disabled_auto`) | identita pravidla |
+| `rule_versions` | `rule_id`, `catalog_version`, `signal_type`, `action_type`, `scope_type` (`company`, `role`, `group`, `person`, `job`), `scope_id`, `definition jsonb` (AST z katalogu), `canonical_sentence`, `origin` (`template`, `sentence`, `proposal`), `origin_ref`, `confirmed_by`, `confirmed_at`, `valid_during tstzrange`, `supersedes_id` | **EXCLUDE `(company_id, signal_type, action_type, scope_type, scope_id WITH =, valid_during WITH &&)`**; neměnné |
+| `rule_templates` | `trade`, `catalog_version`, `definition`, `canonical_sentence` | sdílená data oborů, bez RLS |
+| `watcher_firings` | `rule_version_id`, `trigger_key`, `step_id` | **UNIQUE `(rule_version_id, trigger_key)`**: idempotence Hlídače |
+| `autonomy_settings` | `work_kind`, `scope_type`, `scope_id`, `level` (`ask`, `do_and_tell`, `alone`), `locked` | zamčené druhy (`invoice`, `price`, `discount`, `delete`) jen `ask`; konkrétnější rozsah vyhrává |
+| `autonomy_offers` | `work_kind`, `evidence jsonb`, `answered`, `do_not_ask_until` | odmítnutí se pamatuje |
+
+Pevné hranice jsou kód, ne tabulka.
+
+---
+
+## 7. Peníze
+
+```mermaid
+erDiagram
+  jobs ||--o{ quotes : ""
+  quotes ||--o{ quote_revisions : ""
+  quote_revisions ||--o{ quote_lines : ""
+  quote_revisions ||--o| quote_approvals : ""
+  jobs ||--o{ documents : ""
+  documents ||--o{ document_lines : ""
+  documents ||--o{ payment_allocations : ""
+  payments ||--o{ payment_allocations : ""
+  documents ||--o{ dunning_notices : ""
+  jobs ||--o{ receipts : ""
+  jobs ||--o| handover_protocols : ""
+```
+
+| Tabulka | Klíčové sloupce | Invarianty |
+|---|---|---|
+| `price_list_items` [A] | `name`, `unit`, `unit_price`, `price_basis` (`net`, `gross`), `vat_code`, `state` (`confirmed`, `unconfirmed`), `origin`, `use_count` | parťák zákazníkovi říká jen `confirmed` |
+| `vat_rates` | `code`, `rate_bp`, `valid_during daterange` | sdílená data; sazba se vybírá podle DUZP |
+| `quotes` [A] | `job_id`, `state` (`draft`, `sent`, `accepted`, `declined`, `expired`) | vícepráce = další `quotes` u zakázky |
+| `quote_revisions` | `revision_no`, `price_basis`, `totals jsonb`, `valid_until`, `sent_at` | neměnná po odeslání; zákazník vidí poslední |
+| `quote_lines` | `name`, `quantity`, `unit`, `unit_price`, `vat_rate_bp`, `vat_mode`, `origin` (`price_list`, `measurement`, `said`) | původ každé položky |
+| `quote_approvals` | `revision_id`, `approved_via` (`portal`, `message`), `approved_at` | váže se na verzi (ADR 0006) |
+| `number_series` | `doc_type`, `year`, `format`, `next_no`, `format_locked` | `FOR UPDATE` při vystavení; vlastní řady pro fakturu, dobropis, zálohu, daňový doklad k platbě |
+| `documents` [A] | `doc_type`, `series_id`, `number`, `state` (`draft`, `issued`), `issued_at`, `taxable_date date`, `due_date date`, `price_basis`, `vat_mode`, `supplier_snapshot`, `buyer_snapshot`, `totals jsonb` (snapshot), `locale`, `template_version`, `seal_hash`, `prev_seal_hash`, `pdf_file_id`, `pdf_sha256`, `credit_note_for_id`, `retain_until`, `processing_restricted` | **UNIQUE `(company_id, series_id, number)`**; trigger zakáže UPDATE/DELETE obsahu po `issued`; stav úhrady se sem **nepíše** |
+| `document_lines` | jako `quote_lines` | neměnné po vystavení |
+| `payments` [A] | `amount`, `received_on date`, `source` (`bank`, `manual`), `said_at`, `bank_ref`, `payer_note` | `manual` = „řemeslník řekl“; původ v UI |
+| `payment_allocations` | `payment_id`, `document_id`, `amount` | součet alokací na dokladu ≤ jeho celková částka; součet alokací platby ≤ platba |
+| `document_billing_state` | `document_id`, `state`, `paid_amount`, `overdue_since` | odvozená |
+| `dunning_notices` [A] | `document_id`, `stage` (1–3), `state` (`proposed`, `queued`, `sent`, `cancelled`), `message_id`, `paid_check` (`asked`, `confirmed_unpaid`) | bez banky: před každou upomínkou otázka „zaplatil?“ |
+| `receipts` [A] | `file_id`, `vendor_person_id`, `total`, `lines jsonb`, `job_id`, `treatment` (`rebill`, `cost`), `month` | účtenka není doklad řemeslníka |
+| `handover_protocols` [A] | `job_id`, `work_summary`, `reservations`, `signature_file_id`, `signed_at`, `pdf_file_id` | podpis = zakázka dokončená |
+
+---
+
+## 8. Zápisník a log událostí
+
+| Tabulka | Klíčové sloupce | Invarianty |
+|---|---|---|
+| `notebook_items` [A] | `type` (`shopping`, `task`, `reminder`), `text`, `quantity`, `unit`, `job_id`, `due_at`, `recurrence` (RRULE), `context_hint` (`in_car`, `near_shop`), `origin`, `origin_ref`, `done_at` | připomínka má `due_at`; úkol ne; nákup může vzniknout z výměry |
+| `domain_events` | `id`, `company_id`, `seq bigserial`, `occurred_at`, `local_date`, `type`, `schema_version`, `aggregate_type`, `aggregate_id`, `actor_kind`, `actor_id`, `causation_id`, `correlation_id`, typované vazby `job_id`, `person_id`, `document_id`, `payload jsonb` | append-only (REVOKE UPDATE/DELETE); payload bez osobních údajů; konzumenti čtou pod `pg_snapshot_xmin` |
+| `event_consumers` | `name`, `last_seq` | kurzor na konzumenta |
+| `erasure_ledger` | `person_id`, `requested_at`, `executed_at`, `scope` | opakovatelný výmaz po obnově zálohy (bez RLS, privilegovaná role) |
+| `marketing_suppressions` | `identifier_hmac` | odhlášení z obchodních sdělení přežije výmaz |
+
+Indexy logu: `(company_id, seq)`, `(company_id, job_id, seq)`, `(company_id, document_id, seq)`, `(company_id, local_date)`.
+
+---
+
+## 9. Stavové automaty
+
+### 9.1 Termín
+
+```mermaid
+stateDiagram-v2
+  [*] --> awaiting_tradesman: zákazník vybral (výloha, telefon)
+  [*] --> awaiting_customer: řemeslník nebo parťák nabídl
+  awaiting_tradesman --> agreed: řemeslník potvrdil
+  awaiting_customer --> agreed: zákazník potvrdil
+  awaiting_tradesman --> released: lhůta (12:00 dalšího dne) nebo řemeslník odmítl
+  awaiting_customer --> released: lhůta nebo zákazník odmítl
+  awaiting_tradesman --> awaiting_customer: řemeslník navrhl jiný čas
+  agreed --> cancelled: kterákoli strana zrušila
+  released --> [*]
+  cancelled --> [*]
+  agreed --> [*]
+```
+
+Invarianty: `agreed` vyžaduje potvrzení obou stran (to, kdo termín vytvořil, se počítá jako potvrzení jeho strany). Parťák nikdy nepřevede termín do `agreed` za řemeslníka. `kind = work` nevzniká ve stavu `awaiting_tradesman` od parťáka.
+
+### 9.2 Zakázka (dvě osy, ADR 0014)
+
+```mermaid
+stateDiagram-v2
+  [*] --> enquiry
+  enquiry --> quoted
+  enquiry --> agreed
+  quoted --> agreed
+  agreed --> in_progress
+  in_progress --> done: předávací protokol nebo „hotovo“
+  enquiry --> lost
+  quoted --> lost
+  agreed --> cancelled
+  in_progress --> cancelled
+```
+
+Stav úhrady (`none → due → overdue → paid`, zpět na `due` při víceprácích) je odvozený zvlášť.
+
+### 9.3 Návrh
+
+```mermaid
+stateDiagram-v2
+  [*] --> pending
+  pending --> answered: odpověď (u schválení s platným podpisem, je-li vyžadován)
+  pending --> withdrawn: parťák stáhl (realita se změnila)
+  pending --> cancel_offered: 24 h u schválení bez odpovědi
+  cancel_offered --> withdrawn: řemeslník potvrdil zrušení
+  cancel_offered --> answered
+  answered --> [*]
+  withdrawn --> [*]
+```
+
+Schválení nikdy nevyprší do „schváleno“. Otázka se připomene jednou, pak jen ve večerním shrnutí.
+
+### 9.4 Odchozí zpráva
+
+```mermaid
+stateDiagram-v2
+  [*] --> queued: dispatch_after = teď + okno na vrácení
+  queued --> undone: řemeslník vrátil
+  queued --> dispatching
+  dispatching --> sent: poskytovatel potvrdil
+  dispatching --> unknown: timeout
+  unknown --> sent: dohledáno u poskytovatele
+  unknown --> failed: dohledáno, neodešlo
+  sent --> delivered
+  sent --> failed: vrácený e-mail, nedoručená SMS
+  delivered --> read
+```
+
+SMS se z `unknown` nikdy neposílá znovu bez dohledání. Tiché hodiny a strop zpráv kontroluje kód před `dispatching`.
+
+### 9.5 Doklad
+
+```mermaid
+stateDiagram-v2
+  [*] --> draft
+  draft --> issued: IssueDocument (číslo, snapshot, pečeť)
+  draft --> [*]: smazání konceptu
+  issued --> issued: jen přibývají alokace plateb a události
+```
+
+Oprava vystaveného dokladu = nový doklad typu dobropis s `credit_note_for_id`.
+
+### 9.6 Verze pravidla
+
+```mermaid
+stateDiagram-v2
+  [*] --> proposed: z věty, šablony, nebo pozorování
+  proposed --> active: řemeslník potvrdil kanonickou větu
+  proposed --> [*]: odmítnuto
+  active --> ended: nahrazeno novou verzí nebo zrušeno
+  active --> disabled_auto: 3× v řadě zahozené kroky
+  disabled_auto --> active: zapnuto větou
+```
+
+---
+
+## 10. Invarianty, které musí testovat databáze, ne jen aplikace
+
+1. Odkaz na záznam jiné firmy nejde uložit (složené cizí klíče).
+2. Bez nastaveného `app.company_id` v transakci dotaz nic nevrátí a zápis selže.
+3. Vystavený doklad a jeho položky nejde změnit ani smazat (trigger).
+4. Dvě čísla dokladu v jedné řadě nejsou stejná (UNIQUE).
+5. Dva aktivní termíny jednoho pracovníka se nepřekrývají (EXCLUDE).
+6. Dvě platné verze pravidla na stejné úrovni rozsahu se nepřekrývají (EXCLUDE).
+7. Tentýž příkaz se stejným klíčem se neprovede dvakrát (UNIQUE na `action_invocations`).
+8. Tatáž příchozí zpráva od poskytovatele se neuloží dvakrát (UNIQUE).
+9. Hlídač nespustí totéž pravidlo na tutéž událost dvakrát (UNIQUE na `watcher_firings`).
+10. `domain_events` nejde měnit ani mazat aplikační rolí.
+11. Součet alokací na dokladu nepřekročí jeho částku (trigger nebo deferred constraint).
+
+## 11. Otevřené k ověření
+
+- Golden fixtures výpočtu dokladů ověří účetní před pilotem (ADR 0039).
+- Retenční lhůty mimo daňové doklady (protokoly, schválení nabídek, komunikace) potvrdí právník (ADR 0040).
+- Hranice nejstarší rozpracované transakce u konzumentů logu ověřit zátěžovým testem.

@@ -1,5 +1,5 @@
 ---
-status: proposed
+status: superseded by ADR 0038
 supersedes: část 0013 (pravidla pro `#[AiTool]`), část 0019 (rozsah diktátu)
 ---
 

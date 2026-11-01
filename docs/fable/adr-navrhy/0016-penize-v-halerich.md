@@ -1,5 +1,5 @@
 ---
-status: proposed
+status: superseded by ADR 0039
 ---
 
 # Částky jsou celá čísla v haléřích a DPH se počítá z rekapitulace

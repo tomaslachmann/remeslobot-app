@@ -1,5 +1,5 @@
 ---
-status: proposed
+status: accepted (ADR 0035), RLS kontext jen pro transakci podle ADR 0038
 ---
 
 # PostgreSQL 18, jedna databáze se `company_id` a RLS jako druhá pojistka

@@ -1,5 +1,5 @@
 ---
-status: proposed
+status: accepted (grilling 31. 10. 2026, Q4)
 ---
 
 # Backend v Laravelu 13 na PHP 8.5 FPM za Caddy

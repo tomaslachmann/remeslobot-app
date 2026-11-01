@@ -351,7 +351,7 @@ Na „Teď ne“ se Bára dva týdny neptá. Všechny přístupy jdou zapnout i 
 **Dvě ruce parťáka.** Ve výloze a v hovoru mluví podle scénáře (3.1). Mimo scénář a u vlastních iniciativ (4) má každý typ akce tři úrovně: vždy se zeptej / udělej a dej vědět / dělej sám. Začíná se na „vždy se zeptej“.
 
 Pojistky:
-- **Okno na vrácení** (30 s) u každé odchozí zprávy. Deník v šuplíku („Co udělala Bára“).
+- **Okno na vrácení** u každé odchozí zprávy: zpráva odchází se zpožděním a do té doby jde vrátit; po odeslání už jen oprava (ADR 0038). Deník v šuplíku („Co udělala Bára“).
 - **Peníze s ověřením.** Akce, která vytvoří nebo změní částku pro zákazníka nebo nejde vrátit, chce obličej (Android: otisk nebo PIN) v krátkém potvrzovacím listu s částkou (5.4).
 - **Tvrdé hranice bez výjimky:** cena mimo ceník, sleva, storno, platba, smazání, vystavení dokladu, právně závazný slib. Vždy potvrzení.
 - **Parťák je AI a říká to.** Nikdy nepředstírá, že je Franta.

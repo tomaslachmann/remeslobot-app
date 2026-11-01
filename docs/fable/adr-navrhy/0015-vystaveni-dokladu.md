@@ -1,5 +1,5 @@
 ---
-status: proposed
+status: superseded by ADR 0039
 ---
 
 # Vystavení dokladu: snapshot, číslo pod zámkem, artefakty vzniknou jednou

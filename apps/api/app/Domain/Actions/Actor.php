@@ -7,11 +7,16 @@ namespace App\Domain\Actions;
  */
 final readonly class Actor
 {
+    /** ID firmy vždy malými písmeny, stejně jako kontext firmy, příznak akce i `uuid::text`. */
+    public string $companyId;
+
     public function __construct(
         public ActorKind $kind,
-        public string $companyId,
+        string $companyId,
         public ?string $id = null,
-    ) {}
+    ) {
+        $this->companyId = strtolower($companyId);
+    }
 
     public static function tradesman(string $companyId, string $userId): self
     {

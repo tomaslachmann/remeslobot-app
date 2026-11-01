@@ -20,12 +20,14 @@ it('příkaz se stejným klíčem čeká, dokud souběžný příkaz s tím klí
 
     try {
         expect(fn () => app(Actions::class)->run(Actor::system($a->id), new Pocitadlo, 'klic-z'))
-            ->toThrow(QueryException::class, 'lock timeout');
+            ->toThrow(QueryException::class, 'lock timeout')
+            // Stejná firma zapsaná velkými písmeny čeká na stejný zámek.
+            ->and(fn () => app(Actions::class)->run(Actor::system(strtoupper($a->id)), new Pocitadlo, 'klic-z'))
+            ->toThrow(QueryException::class, 'lock timeout')
+            // Bez klíče se nečeká.
+            ->and(app(Actions::class)->run(Actor::system($a->id), new Pocitadlo)->ok())->toBeTrue();
     } finally {
         DB::statement('reset lock_timeout');
         DB::connection('pgsql_owner')->select('select pg_advisory_unlock(hashtextextended(?, 0))', [$zamek]);
     }
-
-    // Bez klíče se nečeká.
-    expect(app(Actions::class)->run(Actor::system($a->id), new Pocitadlo)->ok())->toBeTrue();
 });

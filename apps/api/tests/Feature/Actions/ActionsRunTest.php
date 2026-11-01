@@ -19,6 +19,7 @@ use Illuminate\Support\Str;
 use Tests\Support\Akce\Pocitadlo;
 use Tests\Support\Akce\SmazVJineFirme;
 use Tests\Support\Akce\VlozRadek;
+use Tests\Support\Akce\VratData;
 use Tests\Support\Akce\ZapisDoJineFirmy;
 use Tests\Support\Firmy;
 
@@ -265,6 +266,17 @@ it('úspěšný příkaz se přehraje, i když je s klíčem novější odmítnu
         ->and($druhy->replayed)->toBeTrue()
         ->and($druhy->invocationId)->toBe($prvni->invocationId)
         ->and(Pocitadlo::$provedeno)->toBe(1);
+});
+
+it('přehrání vrátí data ve stejném tvaru jako první běh', function () {
+    [$a] = Firmy::dve();
+    $actions = app(Actions::class);
+
+    $prvni = $actions->run(Actor::system($a->id), new VratData, 'klic-t');
+    $druhy = $actions->run(Actor::system($a->id), new VratData, 'klic-t');
+
+    expect($druhy->replayed)->toBeTrue()
+        ->and($druhy->data)->toBe($prvni->data);
 });
 
 it('klíč nejde použít pro jiný příkaz ani po odmítnutí', function () {

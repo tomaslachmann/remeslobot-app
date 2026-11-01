@@ -89,15 +89,13 @@ final class InvocationLog
     {
         $json = json_encode($data, JSON_THROW_ON_ERROR);
 
-        DB::table(self::TABLE)->where('id', $id)->update([
-            'outcome' => $outcome->value,
-            'result' => $json,
-            'reason' => $reason,
-            'updated_at' => now(),
-        ]);
+        $row = DB::selectOne(
+            'update action_invocations set outcome = ?, result = ?, reason = ?, updated_at = ? where id = ? returning result',
+            [$outcome->value, $json, $reason, now(), $id],
+        );
 
         /** @var array<string, mixed> $stored */
-        $stored = json_decode($json, true, flags: JSON_THROW_ON_ERROR);
+        $stored = json_decode($row instanceof stdClass && is_string($row->result) ? $row->result : $json, true, flags: JSON_THROW_ON_ERROR);
 
         // Stejný tvar dat jako při pozdějším přehrání z databáze.
         return new Result($outcome, $id, $stored, $reason);

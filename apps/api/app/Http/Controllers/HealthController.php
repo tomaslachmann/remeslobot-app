@@ -4,12 +4,10 @@ namespace App\Http\Controllers;
 
 use Illuminate\Http\JsonResponse;
 
-final class HealthController
+final class HealthController extends Controller
 {
     /**
      * Stav API.
-     *
-     * @response array{status: 'ok'}
      */
     public function __invoke(): JsonResponse
     {

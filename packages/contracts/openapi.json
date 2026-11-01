@@ -6,8 +6,12 @@
     },
     "servers": [
         {
+            "url": "http://localhost:8000/api",
+            "description": "Lok\u00e1ln\u00ed"
+        },
+        {
             "url": "https://api.remeslobot.cz/api",
-            "description": "API"
+            "description": "Produkce"
         }
     ],
     "paths": {

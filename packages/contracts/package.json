@@ -4,7 +4,7 @@
   "type": "module",
   "exports": "./src/index.ts",
   "scripts": {
-    "generate:openapi": "docker compose -f ../../docker-compose.yml run --rm -T -v \"$PWD\":/contracts api php artisan scramble:export --path=/contracts/openapi.json",
+    "generate:openapi": "docker compose -f ../../docker-compose.yml run --rm -T api sh -c 'composer install --no-interaction -q && php artisan migrate --force -q && php artisan scramble:export --fail-on-unknown --path=/contracts/openapi.json'",
     "generate:client": "openapi-typescript openapi.json -o src/schema.ts",
     "generate": "pnpm generate:openapi && pnpm generate:client",
     "test": "vitest run --passWithNoTests",

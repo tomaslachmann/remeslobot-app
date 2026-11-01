@@ -41,16 +41,11 @@ return [
         'store' => 'file',
     ],
 
-    /*
-     * OpenAPI version of the resulting document.
-     */
-    'openapi_version' => \Dedoc\Scramble\OpenApiVersion::V3_1,
-
     'info' => [
         /*
          * API version.
          */
-        'version' => env('API_VERSION', '0.0.1'),
+        'version' => '0.0.1',
 
         /*
          * Description rendered on the home page of the API documentation (`/docs/api`).
@@ -115,9 +110,12 @@ return [
      * ],
      * ```
      */
-    // Pevná adresa, aby export nezávisel na APP_URL a byl stejný lokálně i v CI.
-    // Klient si základní URL nastavuje sám.
-    'servers' => ['API' => 'https://api.remeslobot.cz/api'],
+    // Pevné adresy, aby export nezávisel na APP_URL a byl stejný lokálně i v CI.
+    // Klient si základní URL nastavuje sám; lokální je první kvůli „Try it“ v /docs/api.
+    'servers' => [
+        'Lokální' => 'http://localhost:8000/api',
+        'Produkce' => 'https://api.remeslobot.cz/api',
+    ],
 
     /**
      * Determines how Scramble stores the descriptions of enum cases.

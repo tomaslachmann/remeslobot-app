@@ -2,8 +2,11 @@
 
 namespace Tests\Support;
 
+use App\Domain\Actions\Actions;
+use App\Domain\Actions\Actor;
+use App\Domain\Company\Actions\AddMember;
+use App\Domain\Company\Actions\CreateCompany;
 use App\Domain\Company\Company;
-use App\Domain\Company\Membership;
 use App\Models\User;
 use App\Support\Tenancy\CompanyContext;
 use Illuminate\Support\Str;
@@ -16,12 +19,9 @@ final class Firmy
     public static function vytvor(string $nazev): Company
     {
         $id = (string) Str::uuid7();
+        app(Actions::class)->run(Actor::system($id), new CreateCompany(Str::slug($nazev).'-'.Str::lower(Str::random(4)), $nazev));
 
-        return CompanyContext::run($id, fn () => Company::query()->forceCreate([
-            'id' => $id,
-            'slug' => Str::slug($nazev).'-'.Str::lower(Str::random(4)),
-            'name' => $nazev,
-        ]));
+        return CompanyContext::run($id, fn () => Company::query()->findOrFail($id));
     }
 
     /**
@@ -34,6 +34,6 @@ final class Firmy
 
     public static function clen(Company $firma, User $uzivatel, string $role = 'owner'): void
     {
-        CompanyContext::run($firma->id, fn () => Membership::query()->create(['user_id' => $uzivatel->id, 'role' => $role]));
+        app(Actions::class)->run(Actor::system($firma->id), new AddMember($uzivatel->id, $role));
     }
 }

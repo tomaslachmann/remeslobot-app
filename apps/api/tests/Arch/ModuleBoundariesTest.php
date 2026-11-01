@@ -21,3 +21,22 @@ arch('doména nezávisí na HTTP vrstvě')
 arch('žádné ladicí funkce v kódu')
     ->expect(['dd', 'dump', 'ray', 'var_dump'])
     ->not->toBeUsed();
+
+test('zápis do firemních tabulek otevírá jen Actions::run', function () {
+    $povoleno = [
+        realpath(__DIR__.'/../../app/Domain/Actions/Internal/WriteGuard.php'),
+        realpath(__DIR__.'/../../app/Support/Tenancy/CompanyTable.php'),
+    ];
+    $soubory = new RecursiveIteratorIterator(new RecursiveDirectoryIterator(__DIR__.'/../../app', FilesystemIterator::SKIP_DOTS));
+    $porusuje = [];
+
+    foreach ($soubory as $soubor) {
+        if ($soubor->getExtension() === 'php'
+            && ! in_array($soubor->getRealPath(), $povoleno, true)
+            && str_contains((string) file_get_contents($soubor->getRealPath()), 'app.in_action')) {
+            $porusuje[] = $soubor->getRealPath();
+        }
+    }
+
+    expect($porusuje)->toBe([]);
+});

@@ -13,6 +13,9 @@ final class CompanyTable
 {
     private const CURRENT_COMPANY = "nullif(current_setting('app.company_id', true), '')::uuid";
 
+    /** Zápis jen uvnitř `Actions::run` (ADR 0035). */
+    private const IN_ACTION = "current_setting('app.in_action', true) = 'on'";
+
     /**
      * Sloupec `company_id` a unikát `(company_id, id)`, na který míří složené cizí klíče.
      */
@@ -36,17 +39,36 @@ final class CompanyTable
     }
 
     /**
-     * Zapne RLS s politikou pro čtení i zápis. Volá se po vytvoření tabulky.
+     * Zapne RLS: číst jde jen data vlastní firmy, zapisovat navíc jen uvnitř
+     * `Actions::run`. Volá se po vytvoření tabulky.
      */
     public static function enableRls(string $table, string $column = 'company_id', ?string $connection = null): void
     {
         $db = DB::connection($connection);
         $grammar = $db->getQueryGrammar();
         $quotedTable = $grammar->wrapTable($table);
-        $condition = sprintf('%s = %s', $grammar->wrap($column), self::CURRENT_COMPANY);
+        $tenant = sprintf('%s = %s', $grammar->wrap($column), self::CURRENT_COMPANY);
+        $write = sprintf('%s and %s', $tenant, self::IN_ACTION);
 
         $db->statement("alter table {$quotedTable} enable row level security");
         $db->statement("alter table {$quotedTable} force row level security");
-        $db->statement("create policy company_isolation on {$quotedTable} using ({$condition}) with check ({$condition})");
+        $db->statement("create policy company_read on {$quotedTable} for select using ({$tenant})");
+        $db->statement("create policy company_insert on {$quotedTable} for insert with check ({$write})");
+        $db->statement("create policy company_update on {$quotedTable} for update using ({$tenant}) with check ({$write})");
+        $db->statement("create policy company_delete on {$quotedTable} for delete using ({$write})");
+
+        // DELETE nemá WITH CHECK, takže by mimo akci tiše smazal 0 řádků.
+        // Trigger z toho udělá chybu, stejně jako u INSERT a UPDATE.
+        $db->statement(<<<'SQL'
+            create or replace function require_action_for_delete() returns trigger language plpgsql as $$
+            begin
+                if current_setting('app.in_action', true) is distinct from 'on' then
+                    raise exception 'Mazat firemní data jde jen přes Actions::run.' using errcode = '42501';
+                end if;
+                return old;
+            end
+            $$
+            SQL);
+        $db->statement("create trigger require_action_for_delete before delete on {$quotedTable} for each statement execute function require_action_for_delete()");
     }
 }

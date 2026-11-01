@@ -25,6 +25,8 @@
     </source>
     <php>
         <env name="APP_ENV" value="testing"/>
+        <!-- Chybové odpovědi v produkčním tvaru, ať je kontrakt ověřuje tak, jak je uvidí klient. -->
+        <env name="APP_DEBUG" value="false" force="true"/>
         <env name="APP_MAINTENANCE_DRIVER" value="file"/>
         <env name="BCRYPT_ROUNDS" value="4"/>
         <env name="BROADCAST_CONNECTION" value="null"/>
@@ -33,6 +35,10 @@
         <env name="DB_DATABASE" force="true" value="remeslobot_test"/>
         <env name="DB_URL" force="true" value=""/>
         <env name="DB_OWNER_URL" force="true" value=""/>
+        <!-- Laravel čte proměnné i z $_SERVER; bez těchto by DB_URL z prostředí kontejneru vyhrálo nad env výše. -->
+        <server name="DB_DATABASE" value="remeslobot_test"/>
+        <server name="DB_URL" value=""/>
+        <server name="DB_OWNER_URL" value=""/>
         <env name="MAIL_MAILER" value="array"/>
         <env name="QUEUE_CONNECTION" value="sync"/>
         <env name="SESSION_DRIVER" value="array"/>

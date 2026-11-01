@@ -27,7 +27,10 @@ final class Company extends Model
         // Firmu jde změnit nebo smazat jen v jejím vlastním kontextu
         // (RLS by jinak jen tiše nic nezměnila).
         $guard = function (self $company): void {
-            if (strtolower($company->id) !== CompanyContext::require()) {
+            // Původní ID: změněné ID by jinak prošlo kontrolou a WITH CHECK by ho shodil až v databázi.
+            $id = $company->getOriginal('id');
+
+            if (! is_string($id) || strtolower($id) !== CompanyContext::require()) {
                 throw new LogicException('Firma jde měnit jen ve vlastním kontextu.');
             }
         };

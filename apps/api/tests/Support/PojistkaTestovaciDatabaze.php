@@ -17,7 +17,7 @@ final class PojistkaTestovaciDatabaze
         $vlastnik = DB::connection('pgsql_owner')->selectOne('select current_database() as db')->db;
 
         if (! str_ends_with($aplikace, '_test') || $vlastnik !== $aplikace) {
-            throw new RuntimeException("Testy běží proti {$aplikace} (vlastník {$vlastnik}), ne proti testovací databázi. Zkontroluj DB_*_URL v .env.");
+            throw new RuntimeException("Testy běží proti {$aplikace} (vlastník {$vlastnik}), ne proti testovací databázi. Zkontroluj DB_*_URL v .env nebo v prostředí.");
         }
     }
 }

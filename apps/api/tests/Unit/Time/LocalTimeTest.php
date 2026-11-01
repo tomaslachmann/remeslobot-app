@@ -49,7 +49,7 @@ it('jarní mezera úsek jen zkrátí nebo vyřadí, nikdy neprodlouží ani nep�
     'mimo mezeru beze změny' => [[['01:00', '01:30'], ['04:00', '05:00']], [['00:00', '00:30'], ['02:00', '03:00']]],
 ]);
 
-it('v podzimní dvojí hodině bere druhý výskyt (zimní čas)', function () {
+it('v Praze se v podzimní dvojí hodině bere druhý výskyt (zimní čas)', function () {
     $doba = new WorkingHours('Europe/Prague', [7 => [['01:00', '02:30']]]);
 
     [[$od, $do]] = $doba->on('2026-10-25', new PevneSvatky);

@@ -85,6 +85,27 @@ it('po chybě uvnitř kontextu nezůstane kontext firmy pro další práci', fun
         ->and(DB::scalar("select current_setting('app.company_id', true)"))->toBeIn(['', null]);
 });
 
+it('chyba SQL, kterou callback sám zachytí, nenechá kontext firmy v procesu', function () {
+    [$a, $b] = Firmy::dve();
+
+    expect(fn () => CompanyContext::run($a->id, function () use ($a, $b) {
+        try {
+            DB::table('memberships')->insert([
+                'id' => (string) Str::uuid7(),
+                'company_id' => $b->id,
+                'user_id' => User::factory()->create()->id,
+                'role' => 'owner',
+            ]);
+        } catch (QueryException) {
+            // zachycená chyba, callback pokračuje
+        }
+
+        return $a->id;
+    }))->toThrow(QueryException::class);
+
+    expect(CompanyContext::current())->toBeNull();
+});
+
 it('složený cizí klíč odmítne odkaz na záznam jiné firmy', function () {
     $owner = Schema::connection('pgsql_owner');
 
@@ -120,18 +141,32 @@ it('složený cizí klíč odmítne odkaz na záznam jiné firmy', function () {
     expect(CompanyContext::run($a->id, fn () => DB::table('test_deti')->count()))->toBe(1);
 });
 
-it('každá tabulka s company_id má zapnutou a vynucenou RLS s politikou pro čtení i zápis', function () {
-    $bezOchrany = DB::select(<<<'SQL'
-        select c.relname
+it('každá firemní tabulka má vynucenou RLS s jedinou politikou pro firmu', function () {
+    $tabulky = DB::select(<<<'SQL'
+        select c.relname as tabulka,
+               case when c.relname = 'companies' then 'id' else 'company_id' end as sloupec,
+               c.relrowsecurity as zapnuta,
+               c.relforcerowsecurity as vynucena,
+               coalesce(json_agg(json_build_object('cmd', p.cmd, 'permissive', p.permissive, 'qual', p.qual, 'with_check', p.with_check))
+                        filter (where p.policyname is not null), '[]') as politiky
         from pg_class c
         join pg_namespace n on n.oid = c.relnamespace and n.nspname = 'public'
+        left join pg_policies p on p.schemaname = n.nspname and p.tablename = c.relname
         where c.relkind = 'r'
-          and exists (select 1 from pg_attribute a where a.attrelid = c.oid and a.attname = 'company_id' and not a.attisdropped)
-          and not (
-            c.relrowsecurity and c.relforcerowsecurity
-            and exists (select 1 from pg_policies p where p.tablename = c.relname and p.qual is not null and p.with_check is not null)
-          )
+          and (c.relname = 'companies'
+               or exists (select 1 from pg_attribute a where a.attrelid = c.oid and a.attname = 'company_id' and not a.attisdropped))
+        group by c.relname, c.relrowsecurity, c.relforcerowsecurity
         SQL);
 
-    expect(array_column($bezOchrany, 'relname'))->toBe([]);
+    expect(array_column($tabulky, 'tabulka'))->toContain('companies', 'memberships');
+
+    foreach ($tabulky as $t) {
+        $ocekavana = "({$t->sloupec} = (NULLIF(current_setting('app.company_id'::text, true), ''::text))::uuid)";
+
+        expect($t->zapnuta)->toBeTrue("{$t->tabulka}: RLS vypnutá")
+            ->and($t->vynucena)->toBeTrue("{$t->tabulka}: RLS není vynucená")
+            ->and(json_decode($t->politiky, true))->toBe([
+                ['cmd' => 'ALL', 'permissive' => 'PERMISSIVE', 'qual' => $ocekavana, 'with_check' => $ocekavana],
+            ], "{$t->tabulka}: čekám jedinou politiku pro firmu");
+    }
 });

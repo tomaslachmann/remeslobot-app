@@ -39,11 +39,13 @@ final class CompanyTable
      */
     public static function enableRls(string $table, string $column = 'company_id', ?string $connection = null): void
     {
-        $condition = sprintf('%s = %s', $column, self::CURRENT_COMPANY);
         $db = DB::connection($connection);
+        $grammar = $db->getQueryGrammar();
+        $quotedTable = $grammar->wrapTable($table);
+        $condition = sprintf('%s = %s', $grammar->wrap($column), self::CURRENT_COMPANY);
 
-        $db->statement("alter table {$table} enable row level security");
-        $db->statement("alter table {$table} force row level security");
-        $db->statement("create policy company_isolation on {$table} using ({$condition}) with check ({$condition})");
+        $db->statement("alter table {$quotedTable} enable row level security");
+        $db->statement("alter table {$quotedTable} force row level security");
+        $db->statement("create policy company_isolation on {$quotedTable} using ({$condition}) with check ({$condition})");
     }
 }

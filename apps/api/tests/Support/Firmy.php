@@ -3,6 +3,8 @@
 namespace Tests\Support;
 
 use App\Domain\Company\Company;
+use App\Domain\Company\Membership;
+use App\Models\User;
 use App\Support\Tenancy\CompanyContext;
 use Illuminate\Support\Str;
 
@@ -28,5 +30,10 @@ final class Firmy
     public static function dve(): array
     {
         return [self::vytvor('Hájek podlahy'), self::vytvor('Novák instalace')];
+    }
+
+    public static function clen(Company $firma, User $uzivatel, string $role = 'owner'): void
+    {
+        CompanyContext::run($firma->id, fn () => Membership::query()->create(['user_id' => $uzivatel->id, 'role' => $role]));
     }
 }

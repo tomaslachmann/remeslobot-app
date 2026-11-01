@@ -22,4 +22,7 @@ final class User extends Authenticatable
     use HasFactory, HasUuids;
 
     protected $fillable = ['phone', 'email', 'name'];
+
+    /** Přihlášení „zapamatuj si mě“ nepoužíváme, sloupec neexistuje. */
+    protected $rememberTokenName = '';
 }

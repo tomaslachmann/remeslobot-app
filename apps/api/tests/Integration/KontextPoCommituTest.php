@@ -1,0 +1,79 @@
+<?php
+
+use App\Domain\Company\Membership;
+use App\Models\User;
+use App\Support\Tenancy\BelongsToCompany;
+use App\Support\Tenancy\CompanyContext;
+use Illuminate\Database\Eloquent\Model;
+use Illuminate\Support\Facades\DB;
+use Illuminate\Support\Facades\Schema;
+use Tests\Support\CistaDatabaze;
+use Tests\Support\Firmy;
+use Tests\Support\Joby\SpocitejClenstvi;
+
+uses(CistaDatabaze::class);
+
+beforeEach(function () {
+    $this->setUpCistaDatabaze();
+    SpocitejClenstvi::$vysledky = [];
+});
+
+it('po commitu nezůstane kontext firmy na spojení', function () {
+    [$a] = Firmy::dve();
+    Firmy::clen($a, User::factory()->create());
+
+    expect(DB::transactionLevel())->toBe(0)
+        ->and(DB::scalar("select current_setting('app.company_id', true)"))->toBeIn(['', null])
+        ->and(DB::table('memberships')->count())->toBe(0);
+});
+
+it('úlohy dvou firem po sobě na stejném spojení se nevidí', function () {
+    [$a, $b] = Firmy::dve();
+    Firmy::clen($a, User::factory()->create());
+    Firmy::clen($a, User::factory()->create());
+    Firmy::clen($b, User::factory()->create());
+
+    config(['queue.default' => 'sync']);
+    dispatch(new SpocitejClenstvi($a->id));
+    dispatch(new SpocitejClenstvi($b->id));
+    dispatch(new SpocitejClenstvi($a->id));
+
+    expect(SpocitejClenstvi::$vysledky)->toBe([
+        $a->id => ['eloquent' => 2, 'sql' => 2],
+        $b->id => ['eloquent' => 1, 'sql' => 1],
+    ])->and(CompanyContext::current())->toBeNull();
+});
+
+it('Eloquent filtruje podle firmy i bez RLS (první vrstva)', function () {
+    [$a, $b] = Firmy::dve();
+    Firmy::clen($a, User::factory()->create());
+
+    // Vlastník schématu RLS obchází, takže tady filtruje jen CompanyScope.
+    $vidiB = CompanyContext::run($b->id, fn () => Membership::on('pgsql_owner')->count());
+    $vidiA = CompanyContext::run($a->id, fn () => Membership::on('pgsql_owner')->count());
+
+    expect($vidiB)->toBe(0)->and($vidiA)->toBe(1);
+});
+
+it('každý model nad tabulkou s company_id používá BelongsToCompany', function () {
+    $soubory = new RecursiveIteratorIterator(new RecursiveDirectoryIterator(app_path(), FilesystemIterator::SKIP_DOTS));
+    $chybi = [];
+
+    foreach ($soubory as $soubor) {
+        if ($soubor->getExtension() !== 'php') {
+            continue;
+        }
+        $trida = 'App\\'.str_replace(['/', '.php'], ['\\', ''], substr($soubor->getRealPath(), strlen(app_path()) + 1));
+
+        if (! class_exists($trida) || ! is_subclass_of($trida, Model::class) || (new ReflectionClass($trida))->isAbstract()) {
+            continue;
+        }
+
+        $tabulka = (new $trida)->getTable();
+        if (Schema::hasColumn($tabulka, 'company_id') && ! in_array(BelongsToCompany::class, class_uses_recursive($trida), true)) {
+            $chybi[] = $trida;
+        }
+    }
+
+    expect($chybi)->toBe([]);
+});

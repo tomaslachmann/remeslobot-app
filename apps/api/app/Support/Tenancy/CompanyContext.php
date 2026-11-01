@@ -5,7 +5,6 @@ namespace App\Support\Tenancy;
 use Closure;
 use Illuminate\Support\Facades\DB;
 use LogicException;
-use Throwable;
 
 /**
  * Kontext firmy pro jednu transakci (ADR 0011, 0038).
@@ -18,6 +17,10 @@ final class CompanyContext
     private static ?string $current = null;
 
     /**
+     * Pozor: vše, co callback vrátí, se musí vyhodnotit uvnitř. Líný výsledek
+     * (kurzor, `LazyCollection`, `Builder`) by se četl až po transakci bez
+     * kontextu a RLS by tiše nevrátila nic.
+     *
      * @template T
      *
      * @param  Closure(): T  $callback
@@ -27,22 +30,20 @@ final class CompanyContext
     {
         return DB::transaction(function () use ($companyId, $callback) {
             $previous = self::$current;
-            self::apply($companyId);
 
             try {
+                self::apply($companyId);
                 $result = $callback();
-            } catch (Throwable $e) {
-                // Transakce je po chybě v databázi zablokovaná a rollback vrátí
-                // `app.company_id` sám. Vrátit se musí jen stav v PHP, jinak by
-                // kontext této firmy zůstal pro další práci v procesu (worker).
+                self::apply($previous);
+
+                return $result;
+            } finally {
+                // Když SQL selže (i v callbacku, který chybu sám zachytil), je transakce
+                // v databázi zablokovaná a rollback vrátí `app.company_id` sám. Stav
+                // v PHP se ale musí vrátit vždy, jinak by firma zůstala pro další práci
+                // v procesu (worker).
                 self::$current = $previous;
-
-                throw $e;
             }
-
-            self::apply($previous);
-
-            return $result;
         });
     }
 

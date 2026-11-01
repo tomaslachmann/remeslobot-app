@@ -1,0 +1,183 @@
+<?php
+
+use App\Domain\Ai\Message;
+use App\Domain\Ai\Model;
+use App\Domain\Ai\ModelFailed;
+use App\Domain\Ai\OpaqueBlock;
+use App\Domain\Ai\Prompt;
+use App\Domain\Ai\StopReason;
+use App\Domain\Ai\Tool;
+use App\Domain\Ai\ToolResult;
+use Illuminate\Http\Client\Request;
+use Illuminate\Support\Facades\DB;
+use Illuminate\Support\Facades\Http;
+
+/*
+ * Skutečný adaptér proti fake HTTP: Bedrock Messages API na bedrock-runtime, streamované SSE.
+ */
+
+const BEDROCK_URL = 'https://bedrock-runtime.eu-central-1.amazonaws.com/anthropic/v1/messages';
+
+beforeEach(function () {
+    config([
+        'ai.driver' => 'bedrock',
+        'ai.model' => 'eu.anthropic.claude-haiku-5-5',
+        'ai.bedrock.api_key' => 'test-bedrock-key',
+        'ai.bedrock.region' => 'eu-central-1',
+        'ai.bedrock.max_retries' => 0,
+    ]);
+});
+
+/**
+ * Odpověď modelu: přemýšlení, text po kouscích a volání nástroje.
+ *
+ * @return list<array<string, mixed>>
+ */
+function toolTurnEvents(string $model = 'claude-haiku-5-5'): array
+{
+    return [
+        ['type' => 'message_start', 'message' => [
+            'id' => 'msg_1', 'type' => 'message', 'role' => 'assistant', 'model' => $model, 'content' => [],
+            'stop_reason' => null, 'stop_sequence' => null,
+            'usage' => ['input_tokens' => 1200, 'output_tokens' => 1, 'cache_read_input_tokens' => 800, 'cache_creation_input_tokens' => 0],
+        ]],
+        ['type' => 'content_block_start', 'index' => 0, 'content_block' => ['type' => 'thinking', 'thinking' => '', 'signature' => '']],
+        ['type' => 'content_block_delta', 'index' => 0, 'delta' => ['type' => 'signature_delta', 'signature' => 'sig-abc']],
+        ['type' => 'content_block_stop', 'index' => 0],
+        ['type' => 'content_block_start', 'index' => 1, 'content_block' => ['type' => 'text', 'text' => '']],
+        ['type' => 'content_block_delta', 'index' => 1, 'delta' => ['type' => 'text_delta', 'text' => 'Dobrý den, jsem AI. ']],
+        ['type' => 'content_block_delta', 'index' => 1, 'delta' => ['type' => 'text_delta', 'text' => 'Předám to.']],
+        ['type' => 'content_block_stop', 'index' => 1],
+        ['type' => 'content_block_start', 'index' => 2, 'content_block' => ['type' => 'tool_use', 'id' => 'toolu_01', 'name' => 'preda_remeslnikovi', 'input' => (object) []]],
+        ['type' => 'content_block_delta', 'index' => 2, 'delta' => ['type' => 'input_json_delta', 'partial_json' => '{"shrnuti": "Kape ']],
+        ['type' => 'content_block_delta', 'index' => 2, 'delta' => ['type' => 'input_json_delta', 'partial_json' => 'baterie"}']],
+        ['type' => 'content_block_stop', 'index' => 2],
+        ['type' => 'message_delta', 'delta' => ['stop_reason' => 'tool_use', 'stop_sequence' => null], 'usage' => ['output_tokens' => 85]],
+        ['type' => 'message_stop'],
+    ];
+}
+
+function streamResponse(array $events): array
+{
+    return [BEDROCK_URL => Http::response(sse($events), 200, ['Content-Type' => 'text/event-stream'])];
+}
+
+function bedrockPrompt(array $messages = []): Prompt
+{
+    return new Prompt(
+        system: 'Jsi Bára, AI asistentka instalatéra.',
+        messages: $messages ?: [Message::user('Kape mi baterie, kolik stojí výměna?')],
+        purpose: 'test',
+        tools: [new Tool('preda_remeslnikovi', 'Předá dotaz řemeslníkovi.', [
+            'type' => 'object',
+            'properties' => ['shrnuti' => ['type' => 'string']],
+            'required' => ['shrnuti'],
+            'additionalProperties' => false,
+        ])],
+    );
+}
+
+it('streamuje text a vrátí volání nástroje, přemýšlení i spotřebu', function () {
+    Http::fake(streamResponse(toolTurnEvents()));
+    $chunks = [];
+
+    $reply = app(Model::class)->reply(bedrockPrompt(), function (string $chunk) use (&$chunks) {
+        $chunks[] = $chunk;
+    });
+
+    expect($chunks)->toBe(['Dobrý den, jsem AI. ', 'Předám to.'])
+        ->and($reply->text())->toBe('Dobrý den, jsem AI. Předám to.')
+        ->and($reply->stopReason)->toBe(StopReason::ToolUse)
+        ->and($reply->toolCalls())->toHaveCount(1)
+        ->and($reply->toolCalls()[0]->id)->toBe('toolu_01')
+        ->and($reply->toolCalls()[0]->input)->toBe(['shrnuti' => 'Kape baterie'])
+        ->and($reply->content[0])->toBeInstanceOf(OpaqueBlock::class)
+        ->and($reply->content[0]->block)->toBe(['type' => 'thinking', 'thinking' => '', 'signature' => 'sig-abc'])
+        ->and($reply->usage->inputTokens)->toBe(1200)
+        ->and($reply->usage->outputTokens)->toBe(85)
+        ->and($reply->usage->cacheReadTokens)->toBe(800);
+});
+
+it('volá Messages API na bedrock-runtime v EU s modelem z konfigurace', function () {
+    Http::fake(streamResponse(textTurnEvents('Dobrý den.')));
+
+    app(Model::class)->reply(bedrockPrompt());
+
+    Http::assertSent(function (Request $request) {
+        $body = $request->data();
+
+        return $request->url() === BEDROCK_URL
+            && $request->method() === 'POST'
+            && $request->hasHeader('Authorization', 'Bearer test-bedrock-key')
+            && $body['model'] === 'eu.anthropic.claude-haiku-5-5'
+            && $body['stream'] === true
+            && $body['max_tokens'] === 4096
+            && $body['system'] === 'Jsi Bára, AI asistentka instalatéra.'
+            && $body['messages'] === [['role' => 'user', 'content' => [['type' => 'text', 'text' => 'Kape mi baterie, kolik stojí výměna?']]]]
+            && $body['tools'][0]['name'] === 'preda_remeslnikovi'
+            && $body['tools'][0]['input_schema']['required'] === ['shrnuti']
+            && $body['tools'][0]['input_schema']['additionalProperties'] === false;
+    });
+});
+
+it('pošle odpověď s přemýšlením a výsledek nástroje zpátky beze změny', function () {
+    Http::fakeSequence(BEDROCK_URL)
+        ->push(sse(toolTurnEvents()), 200, ['Content-Type' => 'text/event-stream'])
+        ->push(sse(textTurnEvents('Předáno, ozve se vám.')), 200, ['Content-Type' => 'text/event-stream']);
+    $model = app(Model::class);
+
+    $first = bedrockPrompt();
+    $reply = $model->reply($first);
+    $final = $model->reply(bedrockPrompt([
+        ...$first->messages,
+        Message::assistant($reply),
+        Message::toolResults(new ToolResult('toolu_01', 'předáno')),
+    ]));
+
+    expect($final->text())->toBe('Předáno, ozve se vám.');
+
+    $sent = Http::recorded()->map(fn (array $pair) => $pair[0]->data())->values();
+    expect($sent[1]['messages'][1])->toEqual(['role' => 'assistant', 'content' => [
+        ['signature' => 'sig-abc', 'thinking' => '', 'type' => 'thinking'],
+        ['text' => 'Dobrý den, jsem AI. Předám to.', 'type' => 'text'],
+        ['id' => 'toolu_01', 'input' => ['shrnuti' => 'Kape baterie'], 'name' => 'preda_remeslnikovi', 'type' => 'tool_use'],
+    ]])->and($sent[1]['messages'][2])->toEqual(['role' => 'user', 'content' => [
+        ['tool_use_id' => 'toolu_01', 'content' => 'předáno', 'is_error' => false, 'type' => 'tool_result'],
+    ]]);
+});
+
+it('když se v konfiguraci změní model, volá nový model a nic jiného se nemění', function () {
+    config(['ai.model' => 'eu.anthropic.claude-sonnet-5-5']);
+    Http::fake(streamResponse(textTurnEvents('Dobrý den.')));
+
+    app(Model::class)->reply(bedrockPrompt());
+
+    Http::assertSent(fn (Request $request) => $request->url() === BEDROCK_URL
+        && $request->data()['model'] === 'eu.anthropic.claude-sonnet-5-5');
+    expect(DB::table('model_calls')->value('model'))->toBe('eu.anthropic.claude-sonnet-5-5');
+});
+
+it('předá úsilí z konfigurace', function () {
+    config(['ai.effort' => 'low']);
+    Http::fake(streamResponse(textTurnEvents('Ok.')));
+
+    app(Model::class)->reply(bedrockPrompt());
+
+    Http::assertSent(fn (Request $request) => $request->data()['output_config'] === ['effort' => 'low']);
+});
+
+it('chybu poskytovatele vrátí jako ModelFailed a zaznamená ji', function () {
+    Http::fake([BEDROCK_URL => Http::response(['type' => 'error', 'error' => ['type' => 'overloaded_error', 'message' => 'Overloaded']], 529)]);
+
+    expect(fn () => app(Model::class)->reply(bedrockPrompt()))->toThrow(ModelFailed::class);
+
+    expect(DB::table('model_calls')->value('status'))->toBe('failed');
+});
+
+it('bez API klíče odmítne volat', function () {
+    config(['ai.bedrock.api_key' => null]);
+    Http::fake();
+
+    expect(fn () => app(Model::class))->toThrow(ModelFailed::class, 'AWS_BEARER_TOKEN_BEDROCK');
+    Http::assertNothingSent();
+});

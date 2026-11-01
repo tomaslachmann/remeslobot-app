@@ -1,0 +1,234 @@
+<?php
+
+namespace App\Domain\Ai\Internal;
+
+use Anthropic\Client;
+use Anthropic\Core\Exceptions\AnthropicException;
+use Anthropic\Messages\AssistantMessageParam;
+use Anthropic\Messages\InputJSONDelta;
+use Anthropic\Messages\OutputConfig;
+use Anthropic\Messages\OutputConfig\Effort;
+use Anthropic\Messages\RawContentBlockDeltaEvent;
+use Anthropic\Messages\RawContentBlockStartEvent;
+use Anthropic\Messages\RawMessageDeltaEvent;
+use Anthropic\Messages\RawMessageStartEvent;
+use Anthropic\Messages\RedactedThinkingBlock;
+use Anthropic\Messages\RedactedThinkingBlockParam;
+use Anthropic\Messages\SignatureDelta;
+use Anthropic\Messages\TextBlock;
+use Anthropic\Messages\TextBlockParam;
+use Anthropic\Messages\TextDelta;
+use Anthropic\Messages\ThinkingBlock;
+use Anthropic\Messages\ThinkingBlockParam;
+use Anthropic\Messages\ThinkingDelta;
+use Anthropic\Messages\Tool as SdkTool;
+use Anthropic\Messages\Tool\InputSchema;
+use Anthropic\Messages\ToolResultBlockParam;
+use Anthropic\Messages\ToolUseBlock;
+use Anthropic\Messages\ToolUseBlockParam;
+use Anthropic\Messages\UserMessageParam;
+use App\Domain\Ai\Message;
+use App\Domain\Ai\Model;
+use App\Domain\Ai\ModelFailed;
+use App\Domain\Ai\OpaqueBlock;
+use App\Domain\Ai\Prompt;
+use App\Domain\Ai\Reply;
+use App\Domain\Ai\Role;
+use App\Domain\Ai\StopReason;
+use App\Domain\Ai\Text;
+use App\Domain\Ai\Tool;
+use App\Domain\Ai\ToolCall;
+use App\Domain\Ai\ToolResult;
+use App\Domain\Ai\Usage;
+use Closure;
+use JsonException;
+
+/**
+ * Claude přes Amazon Bedrock: Messages API na `bedrock-runtime` (`/anthropic/v1/messages`),
+ * volané oficiálním Anthropic SDK. Odpověď se vždy streamuje (SSE).
+ */
+final readonly class BedrockModel implements Model
+{
+    public function __construct(
+        private Client $client,
+        private string $model,
+        private int $maxTokens,
+        private ?Effort $effort,
+    ) {}
+
+    public function reply(Prompt $prompt, ?Closure $onText = null): Reply
+    {
+        try {
+            $stream = $this->client->messages->createStream(
+                maxTokens: $prompt->maxTokens ?? $this->maxTokens,
+                messages: array_map($this->message(...), $prompt->messages),
+                model: $this->model,
+                outputConfig: $this->effort === null ? null : OutputConfig::with(effort: $this->effort),
+                system: $prompt->system === '' ? null : $prompt->system,
+                tools: $prompt->tools === [] ? null : array_map($this->tool(...), $prompt->tools),
+            );
+
+            return $this->collect($stream, $onText);
+        } catch (AnthropicException $e) {
+            throw ModelFailed::because('Bedrock: '.$e->getMessage(), $e);
+        }
+    }
+
+    /**
+     * Poskládá streamované události do celé odpovědi.
+     *
+     * @param  iterable<mixed>  $events
+     * @param  (Closure(string): void)|null  $onText
+     */
+    private function collect(iterable $events, ?Closure $onText): Reply
+    {
+        /** @var array<int, array{type: string, text?: string, id?: string, name?: string, json?: string, thinking?: string, signature?: string, data?: string}> $blocks */
+        $blocks = [];
+        $stopReason = null;
+        $input = $output = $cacheRead = $cacheWrite = 0;
+
+        foreach ($events as $event) {
+            if ($event instanceof RawMessageStartEvent) {
+                $usage = $event->message->usage;
+                $input = $usage->inputTokens;
+                $output = $usage->outputTokens;
+                $cacheRead = $usage->cacheReadInputTokens ?? 0;
+                $cacheWrite = $usage->cacheCreationInputTokens ?? 0;
+            } elseif ($event instanceof RawContentBlockStartEvent) {
+                $blocks[$event->index] = $this->start($event->contentBlock);
+            } elseif ($event instanceof RawContentBlockDeltaEvent) {
+                $block = $blocks[$event->index] ?? throw ModelFailed::because("Bedrock: delta pro neznámý blok {$event->index}.");
+                $delta = $event->delta;
+
+                if ($delta instanceof TextDelta) {
+                    $block['text'] = ($block['text'] ?? '').$delta->text;
+                    if ($onText !== null && $delta->text !== '') {
+                        $onText($delta->text);
+                    }
+                } elseif ($delta instanceof InputJSONDelta) {
+                    $block['json'] = ($block['json'] ?? '').$delta->partialJSON;
+                } elseif ($delta instanceof ThinkingDelta) {
+                    $block['thinking'] = ($block['thinking'] ?? '').$delta->thinking;
+                } elseif ($delta instanceof SignatureDelta) {
+                    $block['signature'] = ($block['signature'] ?? '').$delta->signature;
+                }
+
+                $blocks[$event->index] = $block;
+            } elseif ($event instanceof RawMessageDeltaEvent) {
+                $stopReason = $event->delta->stopReason;
+                $output = $event->usage->outputTokens;
+                $input = $event->usage->inputTokens ?? $input;
+                $cacheRead = $event->usage->cacheReadInputTokens ?? $cacheRead;
+                $cacheWrite = $event->usage->cacheCreationInputTokens ?? $cacheWrite;
+            }
+        }
+
+        if ($stopReason === null) {
+            throw ModelFailed::because('Bedrock: stream skončil bez důvodu zastavení.');
+        }
+
+        ksort($blocks);
+
+        return new Reply(
+            array_values(array_map($this->finish(...), $blocks)),
+            StopReason::tryFrom($stopReason) ?? throw ModelFailed::because("Bedrock: neznámý důvod zastavení `{$stopReason}`."),
+            new Usage($input, $output, $cacheRead, $cacheWrite),
+        );
+    }
+
+    /**
+     * @return array{type: string, text?: string, id?: string, name?: string, json?: string, thinking?: string, signature?: string, data?: string}
+     */
+    private function start(object $block): array
+    {
+        return match (true) {
+            $block instanceof TextBlock => ['type' => 'text', 'text' => $block->text],
+            $block instanceof ToolUseBlock => ['type' => 'tool_use', 'id' => $block->id, 'name' => $block->name, 'json' => ''],
+            $block instanceof ThinkingBlock => ['type' => 'thinking', 'thinking' => $block->thinking, 'signature' => $block->signature],
+            $block instanceof RedactedThinkingBlock => ['type' => 'redacted_thinking', 'data' => $block->data],
+            default => throw ModelFailed::because('Bedrock: nečekaný typ bloku '.$block::class.'.'),
+        };
+    }
+
+    /**
+     * @param  array{type: string, text?: string, id?: string, name?: string, json?: string, thinking?: string, signature?: string, data?: string}  $block
+     */
+    private function finish(array $block): Text|ToolCall|OpaqueBlock
+    {
+        return match ($block['type']) {
+            'text' => new Text($block['text'] ?? ''),
+            'tool_use' => new ToolCall($block['id'] ?? '', $block['name'] ?? '', $this->toolInput($block['json'] ?? '')),
+            'thinking' => new OpaqueBlock(['type' => 'thinking', 'thinking' => $block['thinking'] ?? '', 'signature' => $block['signature'] ?? '']),
+            default => new OpaqueBlock(['type' => 'redacted_thinking', 'data' => $block['data'] ?? '']),
+        };
+    }
+
+    /**
+     * @return array<string, mixed>
+     */
+    private function toolInput(string $json): array
+    {
+        if (trim($json) === '') {
+            return [];
+        }
+
+        try {
+            $input = json_decode($json, true, flags: JSON_THROW_ON_ERROR);
+        } catch (JsonException $e) {
+            throw ModelFailed::because('Bedrock: vstup nástroje není platný JSON.', $e);
+        }
+
+        if (! is_array($input) || array_is_list($input) && $input !== []) {
+            throw ModelFailed::because('Bedrock: vstup nástroje není objekt.');
+        }
+
+        /** @var array<string, mixed> $input */
+        return $input;
+    }
+
+    private function message(Message $message): UserMessageParam|AssistantMessageParam
+    {
+        $content = array_map(fn (Text|ToolCall|ToolResult|OpaqueBlock $block) => match (true) {
+            $block instanceof Text => TextBlockParam::with($block->text),
+            $block instanceof ToolCall => ToolUseBlockParam::with(id: $block->id, input: $block->input, name: $block->name),
+            $block instanceof ToolResult => ToolResultBlockParam::with(toolUseID: $block->toolCallId, content: $block->content, isError: $block->isError),
+            default => $this->opaque($block),
+        }, $message->content);
+
+        return $message->role === Role::User
+            ? UserMessageParam::with($content)
+            : AssistantMessageParam::with($content);
+    }
+
+    private function opaque(OpaqueBlock $block): ThinkingBlockParam|RedactedThinkingBlockParam
+    {
+        $data = $block->block;
+
+        return match ($data['type'] ?? null) {
+            'thinking' => ThinkingBlockParam::with(
+                signature: is_string($data['signature'] ?? null) ? $data['signature'] : '',
+                thinking: is_string($data['thinking'] ?? null) ? $data['thinking'] : '',
+            ),
+            'redacted_thinking' => RedactedThinkingBlockParam::with(is_string($data['data'] ?? null) ? $data['data'] : ''),
+            default => throw ModelFailed::because('Bedrock: blok, který neumím poslat zpět.'),
+        };
+    }
+
+    private function tool(Tool $tool): SdkTool
+    {
+        $schema = $tool->inputSchema;
+        /** @var array<string, mixed>|null $properties */
+        $properties = is_array($schema['properties'] ?? null) ? $schema['properties'] : null;
+        /** @var list<string>|null $required */
+        $required = is_array($schema['required'] ?? null) ? array_values($schema['required']) : null;
+
+        $inputSchema = InputSchema::with(properties: $properties, required: $required);
+
+        // Zbytek schématu (např. additionalProperties) SDK pošle beze změny, jeho typ ho ale nezná.
+        foreach (array_diff_key($schema, array_flip(['type', 'properties', 'required'])) as $key => $value) {
+            $inputSchema[$key] = $value; // @phpstan-ignore offsetAssign.dimType
+        }
+
+        return SdkTool::with(inputSchema: $inputSchema, name: $tool->name, description: $tool->description);
+    }
+}

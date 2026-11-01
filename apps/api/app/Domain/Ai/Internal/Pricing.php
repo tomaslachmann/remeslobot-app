@@ -1,0 +1,36 @@
+<?php
+
+namespace App\Domain\Ai\Internal;
+
+use App\Domain\Ai\Usage;
+
+/**
+ * Cena volání z ceníku v konfiguraci (USD za milion tokenů). Počítá se při zápisu, ne zpětně.
+ */
+final readonly class Pricing
+{
+    /**
+     * @param  array<string, array{input: float|int, output: float|int, cache_read: float|int, cache_write: float|int}>  $prices
+     */
+    public function __construct(private array $prices) {}
+
+    /**
+     * Cena v miliontinách dolaru, nebo `null`, když model v ceníku není.
+     */
+    public function microUsd(string $model, Usage $usage): ?int
+    {
+        $price = $this->prices[$model] ?? null;
+
+        if ($price === null) {
+            return null;
+        }
+
+        // Cena za milion tokenů × počet tokenů = cena v miliontinách dolaru.
+        return (int) round(
+            $usage->inputTokens * $price['input']
+            + $usage->outputTokens * $price['output']
+            + $usage->cacheReadTokens * $price['cache_read']
+            + $usage->cacheWriteTokens * $price['cache_write']
+        );
+    }
+}

@@ -31,4 +31,12 @@ pnpm typecheck
 pnpm test
 ```
 
-`pnpm test:api` pustí Pint, Larastan a Pest proti Postgresu v Dockeru. Stejné kroky běží v CI.
+`pnpm test:api` pustí Pint, Larastan a Pest proti Postgresu v Dockeru. Stejné kroky běží v CI. Model je v testech fake, síť se nevolá.
+
+Eval sada (`apps/api/evals/cases`) volá skutečný model, proto běží jen ručně nebo v noci (`.github/workflows/evals.yml`):
+
+```bash
+docker compose run --rm api php artisan evals:run [--model=…] [--case=…]
+```
+
+Potřebuje `AWS_BEARER_TOKEN_BEDROCK` v `apps/api/.env`; report se uloží do `apps/api/storage/app/evals`.

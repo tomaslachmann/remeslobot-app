@@ -1,0 +1,66 @@
+name: Eval sada
+
+# Eval sada volá skutečný model a stojí peníze. Běží jen ručně nebo v noci, nikdy na PR.
+on:
+  workflow_dispatch:
+    inputs:
+      model:
+        description: "ID modelu (prázdné = ai.model z konfigurace)"
+        required: false
+        default: ""
+  schedule:
+    - cron: "40 2 * * *"
+
+jobs:
+  evals:
+    runs-on: ubuntu-latest
+    defaults:
+      run:
+        working-directory: apps/api
+    services:
+      postgres:
+        image: postgres:18
+        env:
+          POSTGRES_USER: remeslobot
+          POSTGRES_PASSWORD: remeslobot
+          POSTGRES_DB: remeslobot
+        ports: ["5432:5432"]
+        options: >-
+          --health-cmd "pg_isready -U remeslobot"
+          --health-interval 2s
+          --health-retries 30
+    env:
+      DB_HOST: 127.0.0.1
+      AI_DRIVER: bedrock
+      AWS_BEARER_TOKEN_BEDROCK: ${{ secrets.AWS_BEARER_TOKEN_BEDROCK }}
+    steps:
+      - name: Bez klíče k Bedrocku se eval nepouští
+        id: key
+        run: |
+          if [ -z "$AWS_BEARER_TOKEN_BEDROCK" ]; then
+            echo "::notice::Chybí secret AWS_BEARER_TOKEN_BEDROCK, eval sada se přeskočila."
+            echo "skip=true" >> "$GITHUB_OUTPUT"
+          fi
+        working-directory: .
+      - if: steps.key.outputs.skip != 'true'
+        uses: actions/checkout@v4
+      - if: steps.key.outputs.skip != 'true'
+        uses: shivammathur/setup-php@v2
+        with:
+          php-version: "8.5"
+          extensions: pdo_pgsql, intl, zip, bcmath
+          coverage: none
+      - if: steps.key.outputs.skip != 'true'
+        run: composer install --no-interaction --no-progress --prefer-dist
+      - if: steps.key.outputs.skip != 'true'
+        run: cp .env.example .env && php artisan key:generate && php artisan migrate --force
+      - if: steps.key.outputs.skip != 'true'
+        env:
+          MODEL: ${{ inputs.model }}
+        run: php artisan evals:run ${MODEL:+"--model=$MODEL"}
+      - if: always() && steps.key.outputs.skip != 'true'
+        uses: actions/upload-artifact@v4
+        with:
+          name: eval-report
+          path: apps/api/storage/app/evals/*.json
+          if-no-files-found: ignore

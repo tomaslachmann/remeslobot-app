@@ -1,13 +1,19 @@
-# Kořen nového monorepa Remeslobot (ADR 0001).
-# Ve složce leží i starý kód a data, ty do repa nepatří: povolujeme jen to, co sem patří.
 /*
 !/.gitignore
+!/.npmrc
+!/.github/
 !/CONTEXT.md
 !/CLAUDE.md
+!/README.md
+!/package.json
+!/pnpm-lock.yaml
+!/pnpm-workspace.yaml
+!/tsconfig.base.json
+!/docker-compose.yml
+!/docker/
 !/docs/
 !/.scratch/
 !/apps/
 !/packages/
-
 .DS_Store
 node_modules/

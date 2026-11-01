@@ -1,0 +1,6 @@
+packages:
+  - apps/mobile
+  - apps/gateway
+  - packages/*
+allowBuilds:
+  esbuild: true

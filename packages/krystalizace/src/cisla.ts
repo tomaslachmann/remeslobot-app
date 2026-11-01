@@ -311,6 +311,11 @@ export interface Kvantita {
   readonly zaJednotku: Jednotka | null;
   /** „čtrnáct set“, „dva tisíce“: tvar typický pro peníze. */
   readonly penezniTvar: boolean;
+  /**
+   * Hodiny na konci tokenů, které další slovo ještě změní: „hodina“ může dostat minuty
+   * („hodina dvacet“), holé minuty na konci se před položkou rozdělí („dvě hodiny tři baterie“).
+   */
+  readonly otevrene: boolean;
   readonly konec: number;
 }
 
@@ -390,11 +395,13 @@ export function kvantita(tokeny: readonly Token[], i: number, penezni = false): 
   }
   // Minuty jako díl hodiny: „dvacet minut“, „hodina dvacet minut“, „hodina dvacet“.
   // Převod na tisíciny hodiny se zaokrouhlí half-up: 20 min = 0,333 h, 40 min = 0,667 h.
+  let otevrene = false;
   if (jedn === 'min') {
     hodnota = minutyNaTisicinyHodiny(hodnota);
     jedn = 'h';
   } else if (jedn === 'h' && dil === null) {
     const m = cislo(tokeny, j);
+    otevrene = m === null && tokeny[j] === undefined;
     if (m !== null) {
       const u = jednotka(tokeny, m.konec);
       if (u !== null && u.jednotka === 'min') {
@@ -405,6 +412,7 @@ export function kvantita(tokeny: readonly Token[], i: number, penezni = false): 
         // položkou („dvě hodiny tři baterie“) jde o další množství
         hodnota += minutyNaTisicinyHodiny(m.hodnota);
         j = m.konec;
+        otevrene = tokeny[j] === undefined;
       }
     }
   }
@@ -429,5 +437,5 @@ export function kvantita(tokeny: readonly Token[], i: number, penezni = false): 
     }
   }
 
-  return { tisiciny: hodnota, jednotka: jednotkaVysledku, cinitele, penize, zaJednotku, penezniTvar, konec: j };
+  return { tisiciny: hodnota, jednotka: jednotkaVysledku, cinitele, penize, zaJednotku, penezniTvar, otevrene, konec: j };
 }

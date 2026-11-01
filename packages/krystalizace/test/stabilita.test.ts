@@ -525,6 +525,10 @@ describe('review #93, druhé kolo', () => {
       ['Horáková baterie čtrnáct | set', [{ co: 'volny:baterie', cena: '140000/radek', castka: 140_000 }]],
       ['doprava za dva | tisíce', [{ co: 'doprava', cena: '200000/radek', castka: 200_000 }]],
       ['vinyl dvacet | dva metrů', [{ co: 'vinyl', kolik: '22000 m', castka: 770_000 }]],
+      // hodiny na konci řeči ještě můžou dostat nebo ztratit minuty
+      ['Horáková hodina | dvacet práce', [{ co: 'prace', kolik: '1333 h', castka: 86_645 }]],
+      ['Horáková dvě hodiny tři | baterie', [{ co: 'prace', kolik: '2000 h' }, { co: 'volny:baterie', kolik: '3000 -' }]],
+      ['Horáková dvě hodiny dvacet |', [{ co: 'prace', kolik: '2333 h' }]],
     ] as const)('%s', (veta, ocekavani) => {
       const { udalosti, cas } = mluv(veta);
       const s = posledni(prehraj([...udalosti, { druh: 'domluveno', cas: cas + 100 }]));

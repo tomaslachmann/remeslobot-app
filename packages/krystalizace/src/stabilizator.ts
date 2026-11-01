@@ -844,8 +844,13 @@ interface Odpoved {
   readonly otazky: ReadonlySet<SlotId>;
 }
 
-/** Holé číslo, které ještě může růst dalším slovem („čtrnáct“ → „čtrnáct set“, „dvacet dva“). */
+/**
+ * Číslo na konci řeči, které další slovo ještě změní: holé číslo („čtrnáct“ → „čtrnáct set“,
+ * „dvacet“ → „dvacet dva“) a hodiny, které můžou dostat nebo ztratit minuty („hodina“ →
+ * „hodina dvacet“, „dvě hodiny tři“ → „dvě hodiny“ a „tři baterie“).
+ */
 function muzeRust(k: Kvantita): boolean {
+  if (k.otevrene) return true;
   return k.jednotka === null && k.cinitele === null && k.zaJednotku === null && !k.penezniTvar && k.penize !== 'kc';
 }
 
@@ -865,7 +870,8 @@ function sestav(
   let cekajici: Fraze | null = null;
   let hotovoDo: number | null = null;
 
-  // Holé číslo na konci řeči na pauze neztuhne: „čtrnáct | set“ je 1 400, „dvacet | dva“ je 22.
+  // Číslo, které ještě může růst, na pauze neztuhne: „čtrnáct | set“ je 1 400, „dvacet | dva“
+  // je 22, „hodina | dvacet“ je 1 h 20 min.
   // Oprava má vlastní čekání (`oprav`), proto se drží jen mimo ni.
   let f = vse;
   let drziOd: number | null = null;

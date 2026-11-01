@@ -21,7 +21,7 @@ pnpm install
 pnpm dev
 ```
 
-`pnpm dev` při prvním spuštění vytvoří `apps/api/.env` s klíčem, spustí Postgres a API na `http://localhost:8000`, provede migrace a otevře mobil v iOS simulátoru.
+`pnpm dev` při prvním spuštění vytvoří `apps/api/.env` s klíčem, spustí Postgres a API na `http://localhost:8000/api`, provede migrace a otevře mobil v iOS simulátoru.
 
 ## Testy
 
@@ -42,3 +42,9 @@ pnpm test
 - Firemní tabulka v migraci: `CompanyTable::scope($table)` přidá `company_id` a unikát pro složené cizí klíče, `CompanyTable::foreign($table, 'job_id', 'jobs')` udělá cizí klíč v rámci firmy (tabulka zakázek `jobs`; fronta Laravelu je proto v `queue_jobs`) a `CompanyTable::enableRls('appointments')` zapne RLS. Test hlídá, že žádná tabulka s `company_id` RLS nemá vypnutou.
 - Kód pro jednu firmu běží v `CompanyContext::run($companyId, fn () => …)`. Kontext platí jen pro transakci.
 - Testy izolace používají `Tests\Support\Firmy::dve()`, které vrátí dvě firmy. Každá nová tabulka a akce má test, že firma A neuvidí ani nezmění data firmy B.
+
+## Kontrakt API
+
+Mobil a gateway volají API jen přes klienta z `packages/contracts`, generovaného z OpenAPI. Po změně API spusť `pnpm contracts` a výsledek commitni; CI selže, když kontrakt neodpovídá API.
+
+`pnpm contracts` vyexportuje OpenAPI proti čerstvě zmigrované testovací databázi `remeslobot_test` (stejně jako CI), selže na typu `mixed` (prázdné schéma `{}`) a přegeneruje klienta. Testy API ověřují skutečné odpovědi proti kontraktu (`Tests\Support\Kontrakt`); pole, které kontrakt nezná, test shodí.

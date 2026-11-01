@@ -46,6 +46,34 @@ jobs:
       - run: vendor/bin/pest
         env:
           DB_HOST: 127.0.0.1
+      # Export čte sloupce modelů, proto běží nad čerstvě zmigrovanou
+      # remeslobot_test (stejně jako pnpm contracts) a nespoléhá na Pest.
+      # Neodvoditelný typ export shodí.
+      - run: php artisan migrate:fresh --force
+        env:
+          DB_HOST: 127.0.0.1
+          DB_DATABASE: remeslobot_test
+      - run: php artisan scramble:export --fail-on-unknown --path=../../packages/contracts/openapi.json
+        env:
+          DB_HOST: 127.0.0.1
+          DB_DATABASE: remeslobot_test
+      - uses: pnpm/action-setup@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 24
+          cache: pnpm
+      - run: pnpm install --frozen-lockfile
+        working-directory: .
+      - name: Kontrakt odpovídá API
+        working-directory: .
+        run: |
+          pnpm --filter @remeslobot/contracts check:openapi
+          pnpm --filter @remeslobot/contracts generate:client
+          if [ -n "$(git status --porcelain packages/contracts)" ]; then
+            git status --porcelain packages/contracts
+            echo "Kontrakt neodpovídá API: spusť pnpm contracts a commitni výsledek."
+            exit 1
+          fi
 
   js:
     runs-on: ubuntu-latest
@@ -59,3 +87,4 @@ jobs:
       - run: pnpm install --frozen-lockfile
       - run: pnpm typecheck
       - run: pnpm test
+

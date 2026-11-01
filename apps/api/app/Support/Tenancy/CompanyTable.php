@@ -36,17 +36,39 @@ final class CompanyTable
     }
 
     /**
-     * Zapne RLS s politikou pro čtení i zápis. Volá se po vytvoření tabulky.
+     * Zapne RLS: číst jde jen data vlastní firmy, zapisovat navíc jen uvnitř
+     * `Actions::run`. Volá se po vytvoření tabulky.
      */
     public static function enableRls(string $table, string $column = 'company_id', ?string $connection = null): void
     {
         $db = DB::connection($connection);
         $grammar = $db->getQueryGrammar();
         $quotedTable = $grammar->wrapTable($table);
-        $condition = sprintf('%s = %s', $grammar->wrap($column), self::CURRENT_COMPANY);
+        $tenant = sprintf('%s = %s', $grammar->wrap($column), self::CURRENT_COMPANY);
+        // Zápis jen uvnitř `Actions::run` a jen do firmy, za kterou akce běží (ADR 0035).
+        $write = sprintf("%s and %s::text = current_setting('app.in_action', true)", $tenant, $grammar->wrap($column));
 
         $db->statement("alter table {$quotedTable} enable row level security");
         $db->statement("alter table {$quotedTable} force row level security");
-        $db->statement("create policy company_isolation on {$quotedTable} using ({$condition}) with check ({$condition})");
+        $db->statement("create policy company_read on {$quotedTable} for select using ({$tenant})");
+        $db->statement("create policy company_insert on {$quotedTable} for insert with check ({$write})");
+        $db->statement("create policy company_update on {$quotedTable} for update using ({$tenant}) with check ({$write})");
+        $db->statement("create policy company_delete on {$quotedTable} for delete using ({$write})");
+
+        // DELETE nemá WITH CHECK, takže by mimo akci nebo v kontextu jiné firmy, než za
+        // kterou akce běží, tiše smazal 0 řádků. Trigger z toho udělá chybu, stejně jako
+        // u INSERT a UPDATE. Vnořená akce za jinou firmu přepne příznak i kontext.
+        $db->statement(<<<'SQL'
+            create or replace function require_action_for_delete() returns trigger language plpgsql as $$
+            begin
+                if coalesce(current_setting('app.in_action', true), '') = ''
+                    or current_setting('app.in_action', true) is distinct from current_setting('app.company_id', true) then
+                    raise exception 'Mazat firemní data jde jen přes Actions::run.' using errcode = '42501';
+                end if;
+                return old;
+            end
+            $$
+            SQL);
+        $db->statement("create trigger require_action_for_delete before delete on {$quotedTable} for each statement execute function require_action_for_delete()");
     }
 }

@@ -1,5 +1,8 @@
 <?php
 
+use App\Domain\Actions\Actions;
+use App\Domain\Actions\Actor;
+use App\Domain\Company\Company;
 use App\Domain\Company\Membership;
 use App\Models\User;
 use App\Support\Tenancy\CompanyContext;
@@ -9,7 +12,13 @@ use Illuminate\Database\Schema\Blueprint;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Schema;
 use Illuminate\Support\Str;
+use Tests\Support\Akce\VlozRadek;
 use Tests\Support\Firmy;
+
+function vlozDoFirmy(Company $firma, string $table, array $row): void
+{
+    app(Actions::class)->run(Actor::system($firma->id), new VlozRadek($table, $row));
+}
 
 it('aplikace neběží pod rolí, která obchází RLS', function () {
     $role = DB::selectOne('select rolsuper, rolbypassrls from pg_roles where rolname = current_user');
@@ -45,12 +54,26 @@ it('firma B na stejném spojení nevidí data firmy A', function () {
 it('firma A nezapíše záznam s company_id firmy B', function () {
     [$a, $b] = Firmy::dve();
 
-    expect(fn () => CompanyContext::run($a->id, fn () => DB::table('memberships')->insert([
+    expect(fn () => vlozDoFirmy($a, 'memberships', [
         'id' => (string) Str::uuid7(),
         'company_id' => $b->id,
         'user_id' => User::factory()->create()->id,
         'role' => 'owner',
+    ]))->toThrow(QueryException::class);
+});
+
+it('zápis mimo Actions::run databáze odmítne i se správným kontextem firmy', function () {
+    [$a] = Firmy::dve();
+
+    expect(fn () => CompanyContext::run($a->id, fn () => DB::table('memberships')->insert([
+        'id' => (string) Str::uuid7(),
+        'company_id' => $a->id,
+        'user_id' => User::factory()->create()->id,
+        'role' => 'owner',
     ])))->toThrow(QueryException::class);
+
+    expect(fn () => CompanyContext::run($a->id, fn () => DB::table('companies')->where('id', $a->id)->update(['name' => 'Jiný'])))
+        ->toThrow(QueryException::class);
 });
 
 it('kontext po skončení transakce na spojení nezůstane', function () {
@@ -65,12 +88,12 @@ it('kontext po skončení transakce na spojení nezůstane', function () {
 it('po chybě uvnitř kontextu nezůstane kontext firmy pro další práci', function () {
     [$a, $b] = Firmy::dve();
 
-    expect(fn () => CompanyContext::run($a->id, fn () => DB::table('memberships')->insert([
+    expect(fn () => vlozDoFirmy($a, 'memberships', [
         'id' => (string) Str::uuid7(),
         'company_id' => $b->id,
         'user_id' => User::factory()->create()->id,
         'role' => 'owner',
-    ])))->toThrow(QueryException::class);
+    ]))->toThrow(QueryException::class);
 
     expect(CompanyContext::current())->toBeNull()
         ->and(DB::scalar("select current_setting('app.company_id', true)"))->toBeIn(['', null]);
@@ -97,6 +120,14 @@ it('chyba SQL, kterou callback sám zachytí, nenechá kontext firmy v procesu',
     expect(CompanyContext::current())->toBeNull();
 });
 
+it('mazání mimo Actions::run skončí chybou, ne tichou nulou', function () {
+    [$a] = Firmy::dve();
+    Firmy::clen($a, User::factory()->create());
+
+    expect(fn () => CompanyContext::run($a->id, fn () => DB::table('memberships')->delete()))
+        ->toThrow(QueryException::class);
+});
+
 it('složený cizí klíč odmítne odkaz na záznam jiné firmy', function () {
     $owner = Schema::connection('pgsql_owner');
 
@@ -116,29 +147,30 @@ it('složený cizí klíč odmítne odkaz na záznam jiné firmy', function () {
 
     [$a, $b] = Firmy::dve();
     $rodicA = (string) Str::uuid7();
-    CompanyContext::run($a->id, fn () => DB::table('test_rodice')->insert(['id' => $rodicA, 'company_id' => $a->id]));
+    vlozDoFirmy($a, 'test_rodice', ['id' => $rodicA, 'company_id' => $a->id]);
 
-    expect(fn () => CompanyContext::run($b->id, fn () => DB::table('test_deti')->insert([
+    expect(fn () => vlozDoFirmy($b, 'test_deti', [
         'id' => (string) Str::uuid7(),
         'company_id' => $b->id,
         'rodic_id' => $rodicA,
-    ])))->toThrow(QueryException::class);
+    ]))->toThrow(QueryException::class);
 
-    CompanyContext::run($a->id, fn () => DB::table('test_deti')->insert([
+    vlozDoFirmy($a, 'test_deti', [
         'id' => (string) Str::uuid7(),
         'company_id' => $a->id,
         'rodic_id' => $rodicA,
-    ]));
+    ]);
     expect(CompanyContext::run($a->id, fn () => DB::table('test_deti')->count()))->toBe(1);
 });
 
-it('každá firemní tabulka má vynucenou RLS s jedinou politikou pro firmu', function () {
+it('každá firemní tabulka má vynucenou RLS, čtení podle firmy a zápis jen uvnitř akce', function () {
     $tabulky = DB::select(<<<'SQL'
         select c.relname as tabulka,
                case when c.relname = 'companies' then 'id' else 'company_id' end as sloupec,
                c.relrowsecurity as zapnuta,
                c.relforcerowsecurity as vynucena,
-               coalesce(json_agg(json_build_object('cmd', p.cmd, 'permissive', p.permissive, 'qual', p.qual, 'with_check', p.with_check))
+               exists (select 1 from pg_trigger t where t.tgrelid = c.oid and t.tgname = 'require_action_for_delete' and t.tgenabled = 'O') as hlida_mazani,
+               coalesce(json_agg(json_build_object('cmd', p.cmd, 'permissive', p.permissive, 'qual', p.qual, 'with_check', p.with_check) order by p.cmd)
                         filter (where p.policyname is not null), '[]') as politiky
         from pg_class c
         join pg_namespace n on n.oid = c.relnamespace and n.nspname = 'public'
@@ -146,18 +178,23 @@ it('každá firemní tabulka má vynucenou RLS s jedinou politikou pro firmu', f
         where c.relkind = 'r'
           and (c.relname = 'companies'
                or exists (select 1 from pg_attribute a where a.attrelid = c.oid and a.attname = 'company_id' and not a.attisdropped))
-        group by c.relname, c.relrowsecurity, c.relforcerowsecurity
+        group by c.oid, c.relname, c.relrowsecurity, c.relforcerowsecurity
         SQL);
 
-    expect(array_column($tabulky, 'tabulka'))->toContain('companies', 'memberships');
+    expect(array_column($tabulky, 'tabulka'))->toContain('companies', 'memberships', 'action_invocations');
 
     foreach ($tabulky as $t) {
-        $ocekavana = "({$t->sloupec} = (NULLIF(current_setting('app.company_id'::text, true), ''::text))::uuid)";
+        $firma = "({$t->sloupec} = (NULLIF(current_setting('app.company_id'::text, true), ''::text))::uuid)";
+        $zapis = "({$firma} AND (({$t->sloupec})::text = current_setting('app.in_action'::text, true)))";
 
         expect($t->zapnuta)->toBeTrue("{$t->tabulka}: RLS vypnutá")
             ->and($t->vynucena)->toBeTrue("{$t->tabulka}: RLS není vynucená")
+            ->and($t->hlida_mazani)->toBeTrue("{$t->tabulka}: chybí trigger proti mazání mimo akci")
             ->and(json_decode($t->politiky, true))->toBe([
-                ['cmd' => 'ALL', 'permissive' => 'PERMISSIVE', 'qual' => $ocekavana, 'with_check' => $ocekavana],
-            ], "{$t->tabulka}: čekám jedinou politiku pro firmu");
+                ['cmd' => 'DELETE', 'permissive' => 'PERMISSIVE', 'qual' => $zapis, 'with_check' => null],
+                ['cmd' => 'INSERT', 'permissive' => 'PERMISSIVE', 'qual' => null, 'with_check' => $zapis],
+                ['cmd' => 'SELECT', 'permissive' => 'PERMISSIVE', 'qual' => $firma, 'with_check' => null],
+                ['cmd' => 'UPDATE', 'permissive' => 'PERMISSIVE', 'qual' => $firma, 'with_check' => $zapis],
+            ], "{$t->tabulka}: čekám přesně čtyři politiky");
     }
 });

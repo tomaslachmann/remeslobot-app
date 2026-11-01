@@ -41,6 +41,7 @@ use App\Domain\Ai\ToolCall;
 use App\Domain\Ai\ToolResult;
 use App\Domain\Ai\Usage;
 use Closure;
+use Illuminate\Support\Facades\Log;
 use JsonException;
 
 /**
@@ -129,11 +130,17 @@ final readonly class BedrockModel implements Model
 
         ksort($blocks);
 
+        // Odpověď useknutá jiným důvodem než voláním nástroje (max_tokens, okno,
+        // odmítnutí, neznámý důvod) může mít poslední blok nedokončený.
+        $cut = ! in_array($stopReason, ['tool_use', 'end_turn', 'stop_sequence'], true);
+
         $blocks = array_filter($blocks, fn (array $block) => match ($block['type']) {
             // Prázdný textový blok by API v dalším kole odmítlo.
             'text' => ($block['text'] ?? '') !== '',
-            // U useknuté odpovědi může být poslední volání nástroje nedokončené; nevracet ho.
-            'tool_use' => $stopReason !== 'max_tokens' || self::isCompleteJson($block['json'] ?? ''),
+            // Nedokončené volání nástroje nevracet; prázdný vstup u useknutí je taky nedokončený.
+            'tool_use' => $stopReason === 'tool_use' || self::isFilledJson($block['json'] ?? ''),
+            // Přemýšlení bez podpisu by API v dalším kole odmítlo.
+            'thinking' => ! $cut || ($block['signature'] ?? '') !== '',
             default => true,
         });
 
@@ -174,7 +181,18 @@ final readonly class BedrockModel implements Model
     private static function stopReason(string $value): StopReason
     {
         // Nový důvod od poskytovatele nesmí zahodit odpověď, která přišla celá.
-        return StopReason::tryFrom($value) ?? StopReason::Unknown;
+        $reason = StopReason::tryFrom($value);
+
+        if ($reason === null) {
+            Log::warning('Bedrock vrátil neznámý důvod zastavení.', ['stop_reason' => $value]);
+        }
+
+        return $reason ?? StopReason::Unknown;
+    }
+
+    private static function isFilledJson(string $json): bool
+    {
+        return trim($json) !== '' && self::isCompleteJson($json);
     }
 
     private static function isCompleteJson(string $json): bool

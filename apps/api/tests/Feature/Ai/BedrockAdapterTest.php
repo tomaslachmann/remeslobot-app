@@ -252,3 +252,29 @@ it('prázdný textový blok v odpovědi nenechá', function () {
     expect($reply->content)->toHaveCount(1)
         ->and($reply->toolCalls()[0]->id)->toBe('toolu_03');
 });
+
+it('nedokončené volání nástroje nevrátí ani u jiného useknutí než max_tokens', function (string $duvod) {
+    Http::fake(streamResponse(zastaveniEvents($duvod, [
+        ['type' => 'content_block_start', 'index' => 0, 'content_block' => ['type' => 'tool_use', 'id' => 'toolu_04', 'name' => 'preda_remeslnikovi', 'input' => (object) []]],
+        ['type' => 'content_block_delta', 'index' => 0, 'delta' => ['type' => 'input_json_delta', 'partial_json' => '{"shrnuti": "Kap']],
+    ])));
+
+    expect(app(Model::class)->reply(bedrockPrompt())->toolCalls())->toBe([]);
+})->with(['model_context_window_exceeded', 'refusal', 'neco_noveho']);
+
+it('volání nástroje bez vstupu u useknutí nevrátí', function () {
+    Http::fake(streamResponse(zastaveniEvents('max_tokens', [
+        ['type' => 'content_block_start', 'index' => 0, 'content_block' => ['type' => 'tool_use', 'id' => 'toolu_05', 'name' => 'preda_remeslnikovi', 'input' => (object) []]],
+    ])));
+
+    expect(app(Model::class)->reply(bedrockPrompt())->toolCalls())->toBe([]);
+});
+
+it('useknuté přemýšlení bez podpisu nevrátí', function () {
+    Http::fake(streamResponse(zastaveniEvents('max_tokens', [
+        ['type' => 'content_block_start', 'index' => 0, 'content_block' => ['type' => 'thinking', 'thinking' => '', 'signature' => '']],
+        ['type' => 'content_block_delta', 'index' => 0, 'delta' => ['type' => 'thinking_delta', 'thinking' => 'Zvažuji…']],
+    ])));
+
+    expect(app(Model::class)->reply(bedrockPrompt())->content)->toBe([]);
+});

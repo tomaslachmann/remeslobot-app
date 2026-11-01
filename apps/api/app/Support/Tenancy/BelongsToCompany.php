@@ -23,7 +23,12 @@ trait BelongsToCompany
         });
 
         $guard = function (Model $model): void {
-            if ($model->getOriginal('company_id') !== CompanyContext::require()) {
+            $owner = $model->getOriginal('company_id');
+
+            if (! is_string($owner)) {
+                throw new LogicException(sprintf('%s je načtený bez company_id, takže ho nejde bezpečně změnit ani smazat.', $model::class));
+            }
+            if (strtolower($owner) !== CompanyContext::require()) {
                 throw new LogicException(sprintf('%s patří jiné firmě než kontext.', $model::class));
             }
         };

@@ -29,6 +29,7 @@ final class CompanyTable
     public static function foreign(Blueprint $table, string $column, string $on): ColumnDefinition
     {
         $definition = $table->uuid($column);
+        $table->index(['company_id', $column]);
         $table->foreign(['company_id', $column])->references(['company_id', 'id'])->on($on)->restrictOnDelete();
 
         return $definition;

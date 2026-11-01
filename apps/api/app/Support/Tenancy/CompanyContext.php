@@ -4,6 +4,8 @@ namespace App\Support\Tenancy;
 
 use Closure;
 use Illuminate\Support\Facades\DB;
+use Illuminate\Support\Str;
+use InvalidArgumentException;
 use LogicException;
 
 /**
@@ -12,7 +14,9 @@ use LogicException;
  * `app.company_id` se nastavuje přes `set_config(…, true)`, takže platí jen do konce
  * transakce a na spojení nezůstane. Bez kontextu RLS nevrátí nic a INSERT selže;
  * UPDATE a DELETE by v cizím kontextu jen tiše nic nezměnily, proto je u modelů
- * hlídá `BelongsToCompany`.
+ * hlídá `BelongsToCompany` (a `Company`). Hromadný update přes builder, `*Quietly`
+ * a `withoutEvents` tuhle kontrolu nemají; RLS je pořád nepustí k cizím datům,
+ * jen vrátí 0 řádků.
  *
  * Kontext končí před COMMITem: `DB::afterCommit`, události s `ShouldDispatchAfterCommit`
  * a joby s `afterCommit` běží bez něj a musí si ho otevřít znovu.
@@ -33,6 +37,11 @@ final class CompanyContext
      */
     public static function run(string $companyId, Closure $callback): mixed
     {
+        if (! Str::isUuid($companyId)) {
+            throw new InvalidArgumentException("Neplatné ID firmy {$companyId}.");
+        }
+        $companyId = strtolower($companyId);
+
         return DB::transaction(function () use ($companyId, $callback) {
             $previous = self::$current;
 

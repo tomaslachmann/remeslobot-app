@@ -8,6 +8,7 @@ use Illuminate\Support\Facades\DB;
 /**
  * Pro testy, které potřebují skutečný commit (bez obalující transakce
  * `RefreshDatabase`): migrace a úklid pod vlastníkem schématu před testem i po něm.
+ * Laravel volá `setUpCistaDatabaze` a `tearDownCistaDatabaze` sám; ručně nevolat.
  */
 trait CistaDatabaze
 {
@@ -28,6 +29,8 @@ trait CistaDatabaze
 
     private function vycisti(): void
     {
+        // Pojistka i tady: úklid nesmí nikdy sáhnout na jinou než testovací DB.
+        PojistkaTestovaciDatabaze::over();
         $owner = DB::connection('pgsql_owner');
         $tabulky = array_diff(
             array_column($owner->select("select tablename from pg_tables where schemaname = 'public'"), 'tablename'),

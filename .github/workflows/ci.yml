@@ -49,7 +49,7 @@ jobs:
       # Export čte sloupce modelů, proto běží nad čerstvě zmigrovanou
       # remeslobot_test (stejně jako pnpm contracts) a nespoléhá na Pest.
       # Neodvoditelný typ export shodí.
-      - run: php artisan migrate:fresh --force
+      - run: php artisan migrate:fresh --database=pgsql_owner --force
         env:
           DB_HOST: 127.0.0.1
           DB_DATABASE: remeslobot_test

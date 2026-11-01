@@ -1,0 +1,15 @@
+{
+  "name": "remeslobot",
+  "private": true,
+  "packageManager": "pnpm@11.24.0",
+  "scripts": {
+    "dev": "test -f apps/api/.env || cp apps/api/.env.example apps/api/.env; docker compose up -d --build api && pnpm --filter @remeslobot/mobile ios",
+    "test": "pnpm -r --if-present test",
+    "typecheck": "pnpm -r --if-present typecheck",
+    "test:api": "docker compose run --rm -T api sh -c 'vendor/bin/pint --test && vendor/bin/phpstan analyse --no-progress --memory-limit=1G && vendor/bin/pest'"
+  },
+  "devDependencies": {
+    "typescript": "~6.0.3",
+    "vitest": "^5.0.5"
+  }
+}

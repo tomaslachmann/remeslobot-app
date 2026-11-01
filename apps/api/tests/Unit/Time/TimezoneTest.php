@@ -1,8 +1,10 @@
 <?php
 
 use App\Support\Time\LocalDate;
+use App\Support\Time\LocalTime;
 use App\Support\Time\Occurrence;
 use App\Support\Time\Timezone;
+use App\Support\Time\ZonedDay;
 use Carbon\CarbonImmutable;
 
 it('den firmy odpovídá místnímu času i přes změnu času', function (string $utc, string $den) {
@@ -56,11 +58,24 @@ it('odmítne vše kromě IANA názvu', function (string $nazev) {
     'prázdný' => '',
 ]);
 
-it('převede místní čas na okamžik v UTC', function (string $pasmo, string $datum, string $cas, string $okamzik) {
-    $den = LocalDate::fromString($datum);
+it('uložený název přečte beze změny, i když by ho zápis dnes odmítl nebo převedl', function (string $nazev) {
+    expect(Timezone::fromStored($nazev)->name)->toBe($nazev);
+})->with([
+    'zkratka' => 'CET',
+    'zpětně kompatibilní název' => 'Europe/Kiev',
+    'pásmo, které se liší mezi verzemi ICU' => 'Asia/Choibalsan',
+    'kanonický název' => 'Europe/Prague',
+]);
 
-    expect(Timezone::fromName($pasmo)->instant($den, $cas, Occurrence::First)->toIso8601String())->toBe($okamzik)
-        ->and(Timezone::fromName($pasmo)->instant($den, $cas, Occurrence::Last)->toIso8601String())->toBe($okamzik);
+it('uložený název, kterému nerozumí ani PHP, je chyba', function () {
+    Timezone::fromStored('Europe/Praha');
+})->throws(DateInvalidTimeZoneException::class);
+
+it('převede místní čas na okamžik v UTC', function (string $pasmo, string $datum, string $cas, string $okamzik) {
+    $den = Timezone::fromName($pasmo)->day(LocalDate::fromString($datum));
+
+    expect($den->instant(LocalTime::fromString($cas), Occurrence::First)->toIso8601String())->toBe($okamzik)
+        ->and($den->instant(LocalTime::fromString($cas), Occurrence::Last)->toIso8601String())->toBe($okamzik);
 })->with([
     'letní čas' => ['Europe/Prague', '2026-07-01', '07:00', '2026-07-01T05:00:00+00:00'],
     'zimní čas' => ['Europe/Prague', '2026-12-01', '07:00', '2026-12-01T06:00:00+00:00'],
@@ -72,16 +87,33 @@ it('převede místní čas na okamžik v UTC', function (string $pasmo, string $
 ]);
 
 it('v podzimní dvojí hodině vrátí zvolený výskyt', function (string $pasmo, string $datum, string $cas, string $prvni, string $posledni) {
-    $pasmo = Timezone::fromName($pasmo);
-    $den = LocalDate::fromString($datum);
+    $den = Timezone::fromName($pasmo)->day(LocalDate::fromString($datum));
 
-    expect($pasmo->instant($den, $cas, Occurrence::First)->toIso8601String())->toBe($prvni)
-        ->and($pasmo->instant($den, $cas, Occurrence::Last)->toIso8601String())->toBe($posledni);
+    expect($den->instant(LocalTime::fromString($cas), Occurrence::First)->toIso8601String())->toBe($prvni)
+        ->and($den->instant(LocalTime::fromString($cas), Occurrence::Last)->toIso8601String())->toBe($posledni);
 })->with([
     'Praha opakuje 02:00–03:00' => ['Europe/Prague', '2026-10-25', '02:30', '2026-10-25T00:30:00+00:00', '2026-10-25T01:30:00+00:00'],
     'New York opakuje 01:00–02:00' => ['America/New_York', '2026-11-01', '01:30', '2026-11-01T05:30:00+00:00', '2026-11-01T06:30:00+00:00'],
 ]);
 
-it('odmítne čas mimo H:i', function (string $cas) {
-    Timezone::fromName('Europe/Prague')->instant(LocalDate::fromString('2026-07-01'), $cas, Occurrence::First);
-})->throws(InvalidArgumentException::class)->with(['7:00', '24:01', '25:00', '07:60', "07:00\n", '07:00:00']);
+it('přechody pásma načte jednou pro celý den', function () {
+    $pasmo = new class('Europe/Prague') extends DateTimeZone
+    {
+        public int $dotazu = 0;
+
+        public function getTransitions(int $timestampBegin = PHP_INT_MIN, int $timestampEnd = PHP_INT_MAX): array|false
+        {
+            $this->dotazu++;
+
+            return parent::getTransitions($timestampBegin, $timestampEnd);
+        }
+    };
+    $den = new ZonedDay('Europe/Prague', $pasmo, LocalDate::fromString('2026-10-25'));
+
+    foreach (['00:00', '02:30', '24:00'] as $cas) {
+        $den->instant(LocalTime::fromString($cas), Occurrence::First);
+        $den->instant(LocalTime::fromString($cas), Occurrence::Last);
+    }
+
+    expect($pasmo->dotazu)->toBe(1);
+});

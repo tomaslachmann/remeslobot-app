@@ -51,6 +51,18 @@ it('rok, který tabulka nepokrývá, je chyba, ne „žádný svátek“', funct
     expect(fn () => app(HolidayCalendar::class)->isHoliday(LocalDate::fromString('2099-12-24')))->toThrow(RuntimeException::class, '2099');
 });
 
+it('rok, který tabulka pokrývá jen zčásti, je chyba, ne „žádný svátek“', function () {
+    // Aplikace do tabulky nezapíše; řádek vloží vlastník a po testu ho smaže.
+    $vlastnik = DB::connection('pgsql_owner');
+    $vlastnik->table('holidays')->insert(['date' => '2040-01-01', 'name' => 'Den obnovy samostatného českého státu, Nový rok']);
+
+    try {
+        expect(fn () => app(HolidayCalendar::class)->isHoliday(LocalDate::fromString('2040-12-24')))->toThrow(RuntimeException::class, '2040');
+    } finally {
+        $vlastnik->table('holidays')->where('date', '2040-01-01')->delete();
+    }
+});
+
 it('kalendář čte svátky z tabulky', function () {
     $kalendar = app(HolidayCalendar::class);
 

@@ -24,6 +24,16 @@ final class Company extends Model
 
     protected $guarded = [];
 
+    /**
+     * Výchozí hodnoty nové firmy. Pásmo je jen tady (databáze výchozí nemá), takže ho
+     * má i model, který `CreateCompany` právě založil.
+     *
+     * @var array<string, mixed>
+     */
+    protected $attributes = [
+        'timezone' => 'Europe/Prague',
+    ];
+
     protected static function booted(): void
     {
         // Firmu jde změnit nebo smazat jen v jejím vlastním kontextu

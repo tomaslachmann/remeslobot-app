@@ -1,10 +1,10 @@
 <?php
 
-use App\Support\Time\HolidayCalendar;
 use App\Support\Time\LocalDate;
 use App\Support\Time\Timezone;
 use App\Support\Time\WorkingHours;
 use Tests\Support\PevneSvatky;
+use Tests\Support\ZakazaneSvatky;
 
 /**
  * Úseky dne jako dvojice ISO okamžiků v UTC.
@@ -69,10 +69,21 @@ it('úsek přes podzimní dvojí hodinu trvá o hodinu déle', function (string 
     'New York, začátek ve dvojí hodině: 01:30–03:00 trvá 2,5 h' => ['America/New_York', '2026-11-01', ['01:30', '03:00'], ['2026-11-01T05:30:00+00:00', '2026-11-01T08:00:00+00:00']],
 ]);
 
+it('úsek celý uvnitř podzimní dvojí hodiny se neprodlouží', function (string $pasmo, string $datum, array $useky, array $ocekavane) {
+    $den = LocalDate::fromString($datum)->dayOfWeek();
+
+    expect(useky($pasmo, [$den => $useky], $datum))->toBe($ocekavane);
+})->with([
+    'Praha 02:10–02:20 trvá 10 minut' => ['Europe/Prague', '2026-10-25', [['02:10', '02:20']], [['2026-10-25T00:10:00+00:00', '2026-10-25T00:20:00+00:00']]],
+    'New York 01:00–01:45 trvá 45 minut' => ['America/New_York', '2026-11-01', [['01:00', '01:45']], [['2026-11-01T05:00:00+00:00', '2026-11-01T05:45:00+00:00']]],
+    'Praha, dva úseky v prvním výskytu' => ['Europe/Prague', '2026-10-25', [['02:00', '02:20'], ['02:40', '02:50']], [['2026-10-25T00:00:00+00:00', '2026-10-25T00:20:00+00:00'], ['2026-10-25T00:40:00+00:00', '2026-10-25T00:50:00+00:00']]],
+]);
+
 it('úsek po konci předchozího ve dvojí hodině se s ním nepřekryje', function (array $useky, array $ocekavane) {
     expect(useky('Europe/Prague', [7 => $useky], '2026-10-25'))->toBe($ocekavane);
 })->with([
     'navazující úseky' => [[['00:00', '02:30'], ['02:30', '05:00']], [['2026-10-24T22:00:00+00:00', '2026-10-25T01:30:00+00:00'], ['2026-10-25T01:30:00+00:00', '2026-10-25T04:00:00+00:00']]],
+    'druhý úsek celý ve druhém výskytu' => [[['00:00', '02:30'], ['02:40', '02:50']], [['2026-10-24T22:00:00+00:00', '2026-10-25T01:30:00+00:00'], ['2026-10-25T01:40:00+00:00', '2026-10-25T01:50:00+00:00']]],
     'přestávka ve dvojí hodině zůstane' => [[['00:00', '02:15'], ['02:45', '05:00']], [['2026-10-24T22:00:00+00:00', '2026-10-25T01:15:00+00:00'], ['2026-10-25T01:45:00+00:00', '2026-10-25T04:00:00+00:00']]],
 ]);
 
@@ -81,29 +92,13 @@ it('konec 24:00 je konec dne', function () {
 });
 
 it('den v týdnu bere z kalendáře: Pacific/Apia 2011-12-30 je pátek, ne sobota', function () {
-    $nesmiSePtat = new class implements HolidayCalendar
-    {
-        public function isHoliday(LocalDate $date): bool
-        {
-            throw new RuntimeException('nemělo se ptát');
-        }
-    };
-
     $doba = WorkingHours::fromArray(Timezone::fromName('Pacific/Apia'), [6 => [['07:00', '17:00']]]);
 
-    expect($doba->on(LocalDate::fromString('2011-12-30'), $nesmiSePtat))->toBe([]);
+    expect($doba->on(LocalDate::fromString('2011-12-30'), new ZakazaneSvatky))->toBe([]);
 });
 
 it('den bez pracovní doby se na svátky neptá', function () {
-    $kalendar = new class implements HolidayCalendar
-    {
-        public function isHoliday(LocalDate $date): bool
-        {
-            throw new RuntimeException('nemělo se ptát');
-        }
-    };
-
-    expect(WorkingHours::default(Timezone::fromName('Europe/Prague'))->on(LocalDate::fromString('2036-01-05'), $kalendar))->toBe([]);
+    expect(WorkingHours::default(Timezone::fromName('Europe/Prague'))->on(LocalDate::fromString('2036-01-05'), new ZakazaneSvatky))->toBe([]);
 });
 
 it('toArray vrátí tvar pro fromArray, úseky seřazené', function () {

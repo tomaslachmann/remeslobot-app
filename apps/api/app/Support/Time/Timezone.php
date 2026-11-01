@@ -2,23 +2,19 @@
 
 namespace App\Support\Time;
 
-use Carbon\CarbonImmutable;
 use DateTimeImmutable;
 use DateTimeInterface;
 use DateTimeZone;
 use IntlTimeZone;
 use InvalidArgumentException;
-use LogicException;
 
 /**
- * Časové pásmo firmy (ADR 0038): kanonický IANA název a převody mezi okamžikem
- * a místním datem a časem.
+ * Časové pásmo firmy (ADR 0038): IANA název a převody mezi okamžikem a místním
+ * datem a časem. Nový zápis vzniká přes `fromName` (ověřený a kanonický název),
+ * uložená hodnota se čte přes `fromStored` (beze změny).
  */
 final readonly class Timezone
 {
-    /** Místní čas H:i; 24:00 je konec dne. */
-    public const TIME = '/\A(?:[01]\d|2[0-3]):[0-5]\d\z|\A24:00\z/';
-
     private function __construct(
         public string $name,
         private DateTimeZone $zone,
@@ -57,6 +53,20 @@ final readonly class Timezone
     }
 
     /**
+     * Pásmo z uloženého názvu, bez ověření a kanonizace. Jen pro čtení toho, co už
+     * jednou prošlo zápisem (`TimezoneCast::get`); název z venku jde vždy přes `fromName`.
+     *
+     * Druhý konstruktor proto, že pravidla `fromName` se mění s verzí ICU a databáze
+     * pásem (`Asia/Choibalsan`) i se zpřísněním (`CET`), a uložená hodnota se přesto
+     * musí přečíst a zase uložit beze změny. Název, kterému nerozumí ani `DateTimeZone`,
+     * jsou poškozená data a skončí výjimkou.
+     */
+    public static function fromStored(string $name): self
+    {
+        return new self($name, new DateTimeZone($name));
+    }
+
+    /**
      * Den firmy: kalendářní den, do kterého okamžik v tomto pásmu patří.
      */
     public function localDate(DateTimeInterface $instant): LocalDate
@@ -65,46 +75,10 @@ final readonly class Timezone
     }
 
     /**
-     * Místní datum a čas jako okamžik v UTC. Čas, který kvůli jarní změně neexistuje,
-     * se přichytí k okamžiku přechodu. Čas, který se na podzim opakuje, dá výskyt
-     * podle `$occurrence`.
+     * Kalendářní den v tomto pásmu, který převádí místní časy na okamžiky.
      */
-    public function instant(LocalDate $date, string $time, Occurrence $occurrence): CarbonImmutable
+    public function day(LocalDate $date): ZonedDay
     {
-        if (preg_match(self::TIME, $time) !== 1) {
-            throw new InvalidArgumentException("Neplatný čas {$time}, čekám H:i.");
-        }
-
-        // Místní čas zapsaný jako by byl v UTC; okamžik je pak $wall minus posun, který v něm platí.
-        $wall = (new DateTimeImmutable((string) $date, new DateTimeZone('UTC')))->getTimestamp()
-            + (int) substr($time, 0, 2) * 3600 + (int) substr($time, 3, 2) * 60;
-
-        // Posuny pásem jsou nejvýš kolem 15 hodin, okno ±2 dny pokryje každý výskyt.
-        // První prvek je syntetický začátek okna s posunem, který v něm platí.
-        $periods = $this->zone->getTransitions($wall - 2 * 86400, $wall + 2 * 86400);
-
-        $found = [];
-        $gap = null;
-
-        foreach ($periods as $i => $period) {
-            $candidate = $wall - $period['offset'];
-
-            if ($candidate >= $period['ts'] && $candidate < ($periods[$i + 1]['ts'] ?? PHP_INT_MAX)) {
-                $found[] = $candidate;
-            }
-
-            // Mezera: místní čas je po přechodu podle starého posunu, ale před ním podle nového.
-            if ($i > 0 && $wall >= $period['ts'] + $periods[$i - 1]['offset'] && $wall < $period['ts'] + $period['offset']) {
-                $gap = $period['ts'];
-            }
-        }
-
-        $timestamp = match (true) {
-            $found !== [] => $occurrence === Occurrence::First ? min($found) : max($found),
-            $gap !== null => $gap,
-            default => throw new LogicException("Čas {$date} {$time} v pásmu {$this->name} nejde převést."),
-        };
-
-        return CarbonImmutable::createFromTimestampUTC($timestamp);
+        return new ZonedDay($this->name, $this->zone, $date);
     }
 }

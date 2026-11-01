@@ -11,14 +11,16 @@ use InvalidArgumentException;
  *
  * Změna času: v jarní mezeře se čas přichytí k okamžiku přechodu, takže se úsek
  * jen zkrátí, a když z něj nic nezbude, vypadne. V podzimní dvojí hodině bere
- * začátek úseku první výskyt a konec druhý, takže úsek přes ni trvá o hodinu déle.
+ * začátek úseku první výskyt. Konec v ní bere druhý výskyt jen u úseku, který začal
+ * před ní: ten ji překračuje, a trvá proto o hodinu déle. Úsek, který ve dvojí
+ * hodině začal, v ní končí ve stejném výskytu jako začátek.
  * Úsek, který začíná po konci předchozího ve druhém výskytu, začíná také ve druhém,
  * takže se úseky jednoho dne nepřekryjí.
  */
 final readonly class WorkingHours
 {
     /**
-     * @param  array<int, list<array{string, string}>>  $week
+     * @param  array<int, list<array{LocalTime, LocalTime}>>  $week
      */
     private function __construct(
         public Timezone $timezone,
@@ -47,19 +49,19 @@ final readonly class WorkingHours
                     throw new InvalidArgumentException("Úsek dne {$day} musí být [od, do].");
                 }
 
-                [$from, $to] = $range;
+                [$from, $to] = [LocalTime::fromString($range[0]), LocalTime::fromString($range[1])];
 
-                if (preg_match(Timezone::TIME, $from) !== 1 || preg_match(Timezone::TIME, $to) !== 1 || $from >= $to) {
+                if ($from->secondsSinceMidnight() >= $to->secondsSinceMidnight()) {
                     throw new InvalidArgumentException("Neplatný úsek pracovní doby {$from}–{$to}.");
                 }
 
                 $dayRanges[] = [$from, $to];
             }
 
-            usort($dayRanges, fn (array $a, array $b) => strcmp($a[0], $b[0]));
+            usort($dayRanges, fn (array $a, array $b) => $a[0]->secondsSinceMidnight() <=> $b[0]->secondsSinceMidnight());
 
             for ($i = 1; $i < count($dayRanges); $i++) {
-                if ($dayRanges[$i][0] < $dayRanges[$i - 1][1]) {
+                if ($dayRanges[$i][0]->secondsSinceMidnight() < $dayRanges[$i - 1][1]->secondsSinceMidnight()) {
                     throw new InvalidArgumentException("Úseky pracovní doby se překrývají ({$dayRanges[$i][0]} < {$dayRanges[$i - 1][1]}).");
                 }
             }
@@ -89,7 +91,10 @@ final readonly class WorkingHours
      */
     public function toArray(): array
     {
-        return $this->week;
+        return array_map(
+            fn (array $ranges) => array_map(fn (array $range) => [(string) $range[0], (string) $range[1]], $ranges),
+            $this->week,
+        );
     }
 
     /**
@@ -106,17 +111,21 @@ final readonly class WorkingHours
             return [];
         }
 
+        $day = $this->timezone->day($date);
         $result = [];
         $previousEnd = null;
 
         foreach ($ranges as [$from, $to]) {
-            $start = $this->timezone->instant($date, $from, Occurrence::First);
+            $first = $day->instant($from, Occurrence::First);
+            $last = $day->instant($from, Occurrence::Last);
 
-            if ($previousEnd !== null && $start < $previousEnd) {
-                $start = $this->timezone->instant($date, $from, Occurrence::Last);
-            }
+            // Po konci předchozího úseku ve druhém výskytu začne i tento ve druhém.
+            $occurrence = $previousEnd !== null && $first < $previousEnd ? Occurrence::Last : Occurrence::First;
+            $start = $occurrence === Occurrence::First ? $first : $last;
 
-            $end = $this->timezone->instant($date, $to, Occurrence::Last);
+            // Začátek ve dvojí hodině: konec ve stejném výskytu. Začátek mimo ni: úsek,
+            // který v ní končí, ji překračuje, a končí proto ve druhém výskytu.
+            $end = $day->instant($to, $first->equalTo($last) ? Occurrence::Last : $occurrence);
 
             if ($start < $end) {
                 $result[] = [$start, $end];

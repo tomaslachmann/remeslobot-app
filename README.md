@@ -32,3 +32,11 @@ pnpm test
 ```
 
 `pnpm test:api` pustí Pint, Larastan a Pest proti Postgresu v Dockeru. Stejné kroky běží v CI.
+
+## Databáze a oddělení firem
+
+- Aplikace se připojuje jako `remeslobot_app`, role bez `BYPASSRLS`. Migrace běží jako vlastník schématu `remeslobot` přes připojení `pgsql_owner` (`php artisan migrate --database=pgsql_owner`). Kdyby aplikace běžela pod superuserem, RLS by nechránila nic.
+- Role a práva zakládá `docker/postgres/init.sql` při prvním startu prázdného svazku. Starší lokální svazek smaž: `docker compose down -v`.
+- Firemní tabulka v migraci: `CompanyTable::scope($table)` přidá `company_id` a unikát pro složené cizí klíče, `CompanyTable::foreign($table, 'job_id', 'jobs')` udělá cizí klíč v rámci firmy a `CompanyTable::enableRls('jobs')` zapne RLS. Test hlídá, že žádná tabulka s `company_id` RLS nemá vypnutou.
+- Kód pro jednu firmu běží v `CompanyContext::run($companyId, fn () => …)`. Kontext platí jen pro transakci.
+- Testy izolace používají `Tests\Support\Firmy::dve()`, které vrátí dvě firmy. Každá nová tabulka a akce má test, že firma A neuvidí ani nezmění data firmy B.

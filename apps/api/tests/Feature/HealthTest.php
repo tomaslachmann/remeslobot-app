@@ -3,7 +3,7 @@
 use Illuminate\Support\Facades\DB;
 
 it('odpoví na health check', function () {
-    $this->getJson('/health')->assertOk()->assertJson(['status' => 'ok']);
+    $this->getJson('/api/health')->assertOk()->assertJson(['status' => 'ok']);
 });
 
 it('běží proti PostgreSQL', function () {

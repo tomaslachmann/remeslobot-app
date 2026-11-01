@@ -50,3 +50,28 @@ jobs:
       - run: pnpm install --frozen-lockfile
       - run: pnpm typecheck
       - run: pnpm test
+
+  contracts:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: shivammathur/setup-php@v2
+        with:
+          php-version: "8.5"
+          extensions: pdo_pgsql, intl, zip, bcmath
+          coverage: none
+      - run: composer install --no-interaction --no-progress --prefer-dist
+        working-directory: apps/api
+      - run: cp .env.example .env && php artisan key:generate
+        working-directory: apps/api
+      - uses: pnpm/action-setup@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 24
+          cache: pnpm
+      - run: pnpm install --frozen-lockfile
+      - name: Kontrakt odpovídá API
+        run: |
+          (cd apps/api && php artisan scramble:export --path=../../packages/contracts/openapi.json)
+          pnpm --filter @remeslobot/contracts generate:client
+          git diff --exit-code packages/contracts || { echo "Kontrakt neodpovídá API: spusť pnpm contracts a commitni výsledek."; exit 1; }

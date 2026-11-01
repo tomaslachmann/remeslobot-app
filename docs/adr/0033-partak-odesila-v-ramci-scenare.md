@@ -1,0 +1,15 @@
+---
+status: accepted
+---
+
+# Parťák smí zákazníkovi poslat zprávu sám, ale jen v rámci scénáře a samostatnosti
+
+ADR 0007 říká, že AI nikdy nic neodesílá zákazníkovi a jen vytváří koncepty. Pro parťáka, který bere nepřijaté hovory a odpovídá ve výloze, to neplatí: zákazník čeká odpověď hned, ne až řemeslník slezí ze žebříku. Parťák proto smí zákazníkovi poslat zprávu sám, když jsou splněné obě podmínky: zpráva je **ve scénáři** (otázky ze seznámení, potvrzené položky ceníku, volné časy z kalendáře, šablony potvrzení a urgencí) a **samostatnost** pro tento druh práce a rozsah to dovoluje. Scénář je kód; model ho jen vyslovuje.
+
+Pořád platí: AI pracuje jen přes doménové akce (ADR 0007). Bez potvrzení řemeslníka nikdy nevystaví ani neodešle doklad, nedá slevu, nestornuje, neeskaluje dluh, nepotvrdí za řemeslníka termín ani přijetí peněz. Cokoli mimo scénář („a sleva?“, reklamace) má jedinou akci: „Tohle vám řekne pan Hájek sám, napíšu mu to.“ Akce, které mění částku pro zákazníka nebo nejdou vrátit, vyžadují podpis zařízení po biometrii, ne jen ťuknutí (`docs/research/04-rn-nativni-plochy.md`, 2b).
+
+## Consequences
+
+- Mění ADR 0007 a navržený ADR 0013: odeslání zprávy v rámci scénáře je AI nástroj, odeslání dokladu ne.
+- Každá zpráva od parťáka je krok v deníku s původem a do krátké lhůty jde vrátit, dokud nedošla.
+- Pevné hranice (tiché hodiny 8–18, strop zpráv na zákazníka, vždy se představí jako AI) kontroluje kód před odesláním, ne model.

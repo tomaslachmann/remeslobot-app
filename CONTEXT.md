@@ -1,0 +1,392 @@
+# Remeslobot
+
+Remeslobot je provozní vrstva mezi řemeslníkem a jeho zákazníky. Řemeslník (OSVČ nebo malá firma) dělá svou práci a jeho parťák, AI s jménem, které si zvolí, mluví se zákazníky, hlídá peníze a papíry a ozve se, když potřebuje rozhodnutí. Zákazník řemeslníka se nikdy neregistruje: píše do výlohy, volá nebo dostane odkaz do portálu.
+
+Pojmy v UI jsou česky. V kódu se používá anglický název uvedený u každého pojmu (_Kód_).
+
+## Firma a předplatné
+
+**Firma**:
+Řemeslník nebo řemeslnická firma, která Remeslobot používá a platí. Všechna data patří právě jedné firmě.
+_Kód_: Company
+_Avoid_: tenant, organizace, účet, workspace
+
+**Uživatel**:
+Člověk, který se do Remeslobota přihlašuje.
+_Kód_: User
+_Avoid_: účet, login
+
+**Členství**:
+Vztah uživatele k firmě s jednou rolí: vlastník, nebo člen.
+_Kód_: Membership
+
+**Vlastník**:
+Role s plným přístupem včetně dokladů, plateb, nastavení a předplatného.
+_Kód_: Owner
+_Avoid_: admin, majitel
+
+**Člen**:
+Role pracovníka s vlastním přihlášením. Vidí jen zakázky, ke kterým je přiřazený, a nevidí finance.
+_Kód_: Member
+_Avoid_: zaměstnanec, technik, uživatel, pomocník
+
+**Předplatné**:
+To, co firma platí za Remeslobot. Nikdy to nezaměňuj s fakturací řemeslníka jeho zákazníkům.
+_Kód_: Subscription
+_Avoid_: billing, fakturace
+
+**Zkušební období**:
+Měsíc zdarma s omezeným počtem minut hovorů, které parťák vyřídí.
+_Kód_: Trial
+
+**Úsporný režim**:
+Stav firmy po konci zkušebního období nebo po neprošlé platbě předplatného. Parťák zákazníkům jen potvrzuje příjem a nic sám nevyřizuje. Výloha i šuplík fungují dál, aby zákazník nezůstal bez odpovědi.
+_Kód_: ReducedMode
+_Avoid_: jen pro čtení, zablokováno
+
+## Lidé
+
+**Člověk**:
+Kdokoli, s kým řemeslník pracovně jedná: osoba i firma. Jeden člověk je jeden záznam a může mít víc rolí najednou.
+_Kód_: Person
+_Avoid_: kontakt (koliduje s kontakty v telefonu), klient, lead
+
+**Role**:
+V jakém vztahu je člověk k řemeslníkovi: zákazník, prodejna, kolega, účetní, nebo pomocník.
+_Kód_: PersonRole
+
+**Zákazník**:
+Člověk v roli zákazníka, tedy ten, pro koho řemeslník pracuje.
+_Kód_: Customer
+_Avoid_: klient, kontakt, odběratel, lead
+
+**Pomocník**:
+Člověk, který řemeslníkovi pomáhá na zakázkách. Na rozdíl od člena se do Remeslobota nepřihlašuje.
+_Kód_: PersonRole.Helper
+_Avoid_: člen, zaměstnanec, brigádník
+
+**Odběratel**:
+Údaje zákazníka zafixované na dokladu v okamžiku vystavení. Pozdější změna zákazníka je nezmění.
+_Kód_: BuyerSnapshot
+
+**Místo realizace**:
+Adresa, kde se zakázka provádí. Může se lišit od adresy zákazníka.
+_Kód_: JobSite
+_Avoid_: lokace, adresa zakázky
+
+**Kontaktní osoba**:
+Člověk, se kterým řemeslník u konkrétní zakázky jedná, pokud to není sám zákazník (např. člen výboru SVJ). Patří k zakázce a odkaz do portálu dostává on.
+_Kód_: JobContact
+_Avoid_: kontakt zákazníka, zástupce
+
+## Zakázky
+
+**Zakázka**:
+Jedna práce pro jednoho zákazníka („podlaha Horáková 2026“). Sdružuje vše, co k ní patří: nabídky, termíny, fotky, poznámky, protokol a doklady. V místnosti zákazníka je jednou kapitolou vztahu.
+_Kód_: Job
+_Avoid_: projekt, akce, objednávka, order, práce, epizoda
+
+**Poptávka**:
+Stav zakázky, která ještě není domluvená. Nejde o samostatný objekt.
+_Kód_: JobStatus.Enquiry
+_Avoid_: lead, request, inquiry jako entita
+
+**Stav zakázky**:
+Kde zakázka je: poptávka → nabídnuto → domluveno → probíhá → dokončeno → vyfakturováno → zaplaceno, nebo koncový stav ztraceno či zrušeno. Mění se automaticky podle událostí a jde přepsat ručně. Zaplaceno znamená, že všechny vystavené doklady zakázky jsou plně uhrazené.
+_Kód_: JobStatus
+
+**Ztraceno**:
+Koncový stav zakázky, u které k dohodě nedošlo: zákazník poptávku nebo nabídku odmítl, nebo neodpověděl.
+_Kód_: JobStatus.Lost
+_Avoid_: odmítnuto, zamítnuto, padlo
+
+**Zrušeno**:
+Koncový stav zakázky zrušené až po domluvě. Případnou zaplacenou zálohu je nutné vyřešit dobropisem.
+_Kód_: JobStatus.Cancelled
+_Avoid_: storno
+
+**Důvod**:
+Proč byla zakázka ztracena nebo zrušena: kategorie z pevného seznamu a volitelná poznámka.
+_Kód_: CloseReason
+
+**Zdroj poptávky**:
+Kanál, kterým přišla první zpráva zakázky, nebo ručně, když ji řemeslník řekl parťákovi sám.
+_Kód_: JobSource
+
+**Přiřazení**:
+Člen, který na zakázce pracuje. Zakázka jich může mít víc.
+_Kód_: JobAssignment
+
+**Termín**:
+Čas u zákazníka k jedné zakázce. Je domluvený, až když ho potvrdí obě strany. Do té doby čeká na řemeslníka, nebo na zákazníka, a když ho nikdo nepotvrdí do lhůty, uvolní se.
+_Kód_: Appointment
+_Avoid_: událost, event, schůzka, rezervace (jen název v UI pro termín, který čeká na řemeslníka)
+
+**Druh termínu**:
+Zaměření, nebo práce. Zaměření smí parťák zákazníkovi nabídnout sám, práci jen řemeslník. Práce může trvat víc dní.
+_Kód_: AppointmentKind
+
+**Zaměření**:
+Termín, kdy řemeslník jede k zákazníkovi změřit a prohlédnout, co se bude dělat.
+_Kód_: AppointmentKind.Survey
+_Avoid_: obhlídka, prohlídka
+
+**Výměra**:
+Výsledek zaměření: plochy, běžné metry a prořez, ze kterých vzniká nabídka a nákup materiálu.
+_Kód_: Measurement
+_Avoid_: zaměření (to je návštěva), rozměry
+
+**Plocha**:
+Jedna změřená část výměry s názvem a rozměry („obývák, 5,20 × 3,80 m“).
+_Kód_: MeasuredArea
+_Avoid_: místnost (to je konverzace se zákazníkem), pokoj
+
+**Obsazeno**:
+Čas v kalendáři, kdy řemeslník nemůže, a nejde o termín: událost z jeho vlastního kalendáře nebo věc, kterou řekl parťákovi („v pátek mám doktora“). Parťák nezná důvod a zákazník vidí jen „obsazeno“.
+_Kód_: BusyTime
+_Avoid_: soukromý blok, blokace, událost
+
+**Nepřítomnost**:
+Obsazeno na celé dny, během kterých parťák zákazníkům říká, kdy je řemeslník zpátky.
+_Kód_: Absence
+_Avoid_: dovolená (jen jeden z důvodů)
+
+**Předávací protokol**:
+Záznam o předání hotové práce podepsaný zákazníkem. Podpisem je zakázka dokončená.
+_Kód_: HandoverProtocol
+_Avoid_: předávák, akceptace
+
+## Nabídky a ceník
+
+**Nabídka**:
+Návrh ceny a rozsahu práce pro zákazníka. Není to účetní doklad.
+_Kód_: Quote
+_Avoid_: cenová nabídka, kalkulace, rozpočet, offer
+
+**Vícepráce**:
+Práce navíc oproti schválené nabídce. Řeší se další nabídkou ke stejné zakázce, nikdy novou verzí té schválené.
+_Kód_: Quote (další nabídka zakázky)
+_Avoid_: dodatek, změnový list
+
+**Verze**:
+Neměnná podoba nabídky. Každá úprava odeslané nabídky vytvoří novou verzi a zákazník vidí vždy tu poslední.
+_Kód_: QuoteRevision
+_Avoid_: revize, kopie
+
+**Schválení**:
+Souhlas zákazníka s konkrétní verzí nabídky.
+_Kód_: QuoteApproval
+
+**Položka**:
+Jeden řádek nabídky nebo dokladu: popis, množství, jednotka, cena, sazba DPH.
+_Kód_: LineItem
+_Avoid_: řádek, produkt
+
+**Ceník**:
+Řemeslníkem potvrzené ceny s jednotkou, ze kterých parťák smí počítat. Cenu, která v ceníku potvrzená není, parťák zákazníkovi nikdy neřekne.
+_Kód_: PriceList
+_Avoid_: uložená položka, katalog, sazebník, šablona
+
+**Položka ceníku**:
+Jedna práce nebo materiál v ceníku s jednotkou a cenou („pokládka vinylu, 350 Kč/m²“).
+_Kód_: PriceListItem
+_Avoid_: uložená položka, produkt
+
+## Doklady a peníze
+
+**Doklad**:
+Souhrnný pojem pro faktury, zálohové faktury, daňové doklady k platbě a dobropisy, které řemeslník vystavuje zákazníkům.
+_Kód_: Document
+_Avoid_: dokument (soubor)
+
+**Koncept**:
+Rozpracovaný doklad nebo nabídka, ještě nevystavený a bez čísla.
+_Kód_: Draft
+_Avoid_: návrh (to je věc od parťáka čekající na rozhodnutí)
+
+**Vystavení**:
+Okamžik, kdy doklad dostane číslo z číselné řady a od té doby se nedá změnit ani smazat.
+_Kód_: Issue
+
+**Pečeť**:
+Otisk, který doklad dostane při vystavení a kterým se prokazuje, že se od té doby nezměnil.
+_Kód_: Seal
+_Avoid_: podpis, razítko
+
+**Faktura**:
+Daňový doklad požadující zaplacení za provedenou práci. Může odečíst zaplacené zálohy.
+_Kód_: Invoice
+_Avoid_: účet, bill
+
+**Zálohová faktura**:
+Výzva k zaplacení zálohy předem. Není to daňový doklad.
+_Kód_: AdvanceInvoice
+_Avoid_: proforma, záloha
+
+**Daňový doklad k platbě**:
+Doklad, který vznikne automaticky, když plátce DPH přijme platbu zálohové faktury.
+_Kód_: PaymentTaxDocument
+
+**Dobropis**:
+Doklad opravující vystavenou fakturu. Je to jediný způsob, jak fakturu opravit.
+_Kód_: CreditNote
+_Avoid_: storno, opravná faktura
+
+**Číselná řada**:
+Posloupnost čísel dokladů jednoho typu s formátem, který si firma nastaví.
+_Kód_: NumberSeries
+
+**Plátce DPH**:
+Nastavení firmy, které určuje, zda doklady obsahují DPH.
+_Kód_: VatPayer
+
+**Přenesená daňová povinnost**:
+Režim, ve kterém DPH za stavební práce přiznává odběratel, nikoli řemeslník.
+_Kód_: ReverseCharge
+
+**Platba**:
+Přijaté peníze přiřazené k dokladu. Zdroj je buď banka, nebo ručně, když řemeslník řekl, že dostal zaplaceno.
+_Kód_: Payment
+_Avoid_: úhrada, transakce
+
+**Upomínka**:
+Zpráva zákazníkovi, že doklad je po splatnosti. Jen kvůli dluhu, nic jiného.
+_Kód_: DunningNotice
+_Avoid_: připomínka, urgence
+
+**Účtenka**:
+Doklad o nákupu, který řemeslník dostal (typicky z prodejny). Patří k zakázce, kde se může přeúčtovat zákazníkovi, nebo jen do nákladů.
+_Kód_: Receipt
+_Avoid_: doklad, výdajový doklad, paragon
+
+## Výloha a kanály
+
+**Výloha**:
+Veřejná stránka řemeslníka, kde se zákazník dá do řeči s parťákem: řekne, co potřebuje, dozví se orientační cenu a vybere termín.
+_Kód_: Storefront
+_Avoid_: profil, vizitka, mini-web, poptávkový formulář
+
+**Kanál**:
+Cesta, kudy zpráva přišla nebo odešla: výloha, SMS, e-mail, nebo telefon.
+_Kód_: Channel
+
+**Zpráva**:
+Jedna věc poslaná do místnosti nebo z ní, vždy s autorem (zákazník, parťák, nebo řemeslník osobně) a kanálem. Hovor je také zpráva, se záznamem a přepisem.
+_Kód_: Message
+_Avoid_: komunikace, notifikace
+
+**Urgence**:
+Popostrčení zákazníka, který neodpověděl na nabídku nebo nepotvrdil termín.
+_Kód_: FollowUp
+_Avoid_: upomínka, připomínka
+
+**Portál**:
+Stránky, kde zákazník bez registrace vidí své nabídky, doklady, termíny a protokoly a jedná s nimi.
+_Kód_: CustomerPortal
+_Avoid_: klientská zóna, zákaznický účet
+
+**Odkaz do portálu**:
+Osobní odkaz zaslaný zákazníkovi, který slouží místo přihlášení.
+_Kód_: PortalLink
+_Avoid_: magic link (v UI), token
+
+## Parťák
+
+**Parťák**:
+AI, která za řemeslníka mluví se zákazníky a vede jeho administrativu. Jméno jí dává řemeslník. Zákazníkům se vždy představí jako asistent nebo asistentka řemeslníka a řekne, že je AI.
+_Kód_: Assistant
+_Avoid_: bot, chatbot, agent, AI, Bára (to je jen výchozí jméno)
+
+**Návrh**:
+Cokoli, co parťák připravil a čeká na rozhodnutí řemeslníka. Je jednoho ze tří typů: oznámení (jen informace), otázka (potřebuje odpověď), nebo schválení (potřebuje souhlas, typicky peníze nebo něco pro zákazníka).
+_Kód_: Proposal
+_Avoid_: koncept, úkol, notifikace
+
+**Krok**:
+Jedna věc, kterou parťák udělal, navrhl nebo zahodil, s časem, původem a s tím, jestli jde ještě vrátit.
+_Kód_: AssistantStep
+_Avoid_: akce, log, aktivita
+
+**Deník**:
+Všechny kroky parťáka pro jednu firmu, od nejnovějšího.
+_Kód_: StepLog
+_Avoid_: historie, log, audit
+
+**Rozhovor**:
+Konverzace řemeslníka s jeho parťákem. Je hlavním místem aplikace.
+_Kód_: Conversation
+_Avoid_: chat, vlákno, thread
+
+**Místnost**:
+Veškerá komunikace s jedním zákazníkem napříč zakázkami a kanály, kde píše zákazník, parťák i řemeslník osobně.
+_Kód_: Room
+_Avoid_: vlákno, chat, thread, konverzace
+
+**Pravidlo**:
+Věta, podle které parťák jedná („nabídky urguj po pěti dnech“). Vždy s původem: řekl ji řemeslník, pochází ze šablony oboru, nebo ji parťák navrhl a řemeslník potvrdil.
+_Kód_: Rule
+_Avoid_: dohoda, nastavení, automatizace
+
+**Scénář**:
+Co parťák smí zákazníkovi sám říct a udělat: otázky ze seznámení, potvrzené položky ceníku, volné časy z kalendáře a šablony potvrzení a urgencí. Cokoli mimo scénář předá řemeslníkovi.
+_Kód_: Script
+_Avoid_: mantinely, prompt, playbook
+
+**Rozsah**:
+Na koho pravidlo nebo samostatnost platí: celá firma, role, skupina, jeden člověk, nebo jedna zakázka. Když se dvě střetnou, platí to konkrétnější.
+_Kód_: Scope
+_Avoid_: filtr, cílení
+
+**Skupina**:
+Lidé s pevně danou vlastností, kterou parťák pozná sám a řemeslník ji neudržuje: stálý zákazník (aspoň dvě zaplacené zakázky), nebo nový zákazník.
+_Kód_: PersonGroup
+_Avoid_: štítek, tag, segment, kategorie
+
+**Šablona**:
+Výchozí pravidlo pro obor (např. podlahář), které řemeslník dostane při seznámení a může ho změnit nebo vypnout.
+_Kód_: RuleTemplate
+_Avoid_: preset, automatizace
+
+**Samostatnost**:
+Kolik smí parťák u jednoho druhu práce sám: zeptá se, udělá a řekne, nebo sama. Má rozsah jako pravidlo, takže u jednoho člověka může platit jinak než ve firmě.
+_Kód_: AutonomyLevel
+_Avoid_: oprávnění, režim
+
+**Pevná hranice**:
+Omezení parťáka, které žádné pravidlo ani samostatnost nepřebije a které řemeslník nemůže vypnout (např. peníze nikdy nepotvrdí sám, vždy řekne, že je AI).
+_Kód_: HardLimit
+_Avoid_: pravidlo, dohoda
+
+**Paměť**:
+Fakt, který parťák ví, s původem: o člověku („zvonit dvakrát, mají psa“), o zakázce („klíče pod rohožkou“), o řemeslníkovi („kolínko = přechodová lišta“, „mezi 12 a 13 má klid“), nebo bez vazby. Parťák si ji smí zapsat sám a jde ji zapomenout. Neříká parťákovi, co dělat; to je pravidlo.
+_Kód_: Memory
+_Avoid_: poznámka, co si pamatuju, naučené
+
+**Diktát**:
+Pokyn řemeslníka parťákovi, hlasem nebo textem, ze kterého parťák udělá zprávu zákazníkovi nebo koncept ke schválení. Co řemeslník napíše zákazníkovi sám, diktát není.
+_Kód_: Dictation
+_Avoid_: prompt, intent, chat, příkaz
+
+**Přístup**:
+Souhlas řemeslníka, aby parťák používal něco jeho: kalendář, přesměrované hovory, kontakty, schránku, banku, polohu, nebo galerii. Dává se a odebírá každý zvlášť.
+_Kód_: AccessGrant
+_Avoid_: oprávnění, integrace, napojení
+
+## Zápisník
+
+Věci řemeslníka samotného, které jde odškrtnout.
+
+**Nákup**:
+Materiál nebo věc ke koupi, volitelně k zakázce. Vzniká i z výměry nebo nabídky.
+_Kód_: ShoppingItem
+_Avoid_: objednávka, materiál
+
+**Úkol**:
+Věc, kterou má řemeslník udělat, bez pevného času („vrátit míchačku do půjčovny“).
+_Kód_: Task
+_Avoid_: todo, připomínka
+
+**Připomínka**:
+Upozornění pro řemeslníka samotného na čas, který si řekl („v pátek v sedm lepidlo“). Zákazníkovi se nikdy neposílá.
+_Kód_: PersonalReminder
+_Avoid_: upomínka, urgence

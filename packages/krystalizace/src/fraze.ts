@@ -3,15 +3,8 @@
 import type { Clovek, DruhTerminu, PolozkaCeniku, Veta } from './typy.js';
 import type { Token } from './text.js';
 import { kvantita, zacinaCislo, type Kvantita } from './cisla.js';
-import { cas, den, jeTerminova } from './kdy.js';
-import {
-  jeJmeno,
-  jeSlovoPolozky,
-  najdiCloveka,
-  najdiPolozku,
-  type pripravCenik,
-  type pripravLidi,
-} from './shoda.js';
+import { cas, den, jeSlovoDne } from './kdy.js';
+import { jeJmeno, jeSlovoPolozky, najdiCloveka, najdiPolozku, spolecnePolozky, type Hledani } from './shoda.js';
 
 export type Fraze = (
   | { readonly druh: 'hranice'; readonly pauza: boolean }
@@ -20,6 +13,8 @@ export type Fraze = (
   | { readonly druh: 'clovek'; readonly moznosti: readonly Clovek[] }
   | { readonly druh: 'polozka'; readonly moznosti: readonly PolozkaCeniku[] }
   | { readonly druh: 'volny' }
+  /** Úsek, kterému stabilizátor nerozumí a který patří do `zbytek` („za hodinu“). */
+  | { readonly druh: 'zbytek' }
   | { readonly druh: 'veta'; readonly veta: Veta }
   | { readonly druh: 'druhTerminu'; readonly hodnota: DruhTerminu }
   | { readonly druh: 'den'; readonly hodnota: string }
@@ -32,7 +27,11 @@ export type Fraze = (
   readonly do: number;
 };
 
-const OPRAVY = new Set(['teda', 'tedy', 'ne', 'oprava', 'opravuju', 'vlastne', 'pardon', 'promin', 'sorry', 'respektive', 'spis']);
+/**
+ * Slova opravy. „vlastně“ a „spíš“ samy opravou nejsou („a vlastně lišty…“ přidává řádek);
+ * opravou jsou jen spolu s „teda“ nebo „ne“, a to dělá oprava z „teda“ a „ne“, ne z nich.
+ */
+const OPRAVY = new Set(['teda', 'tedy', 'ne', 'oprava', 'opravuju', 'pardon', 'promin', 'sorry', 'respektive']);
 
 const VETY: Readonly<Record<string, Veta>> = {
   faktura: 'faktura', fakturu: 'faktura', fakturuj: 'faktura', vyfakturuj: 'faktura', fakturovat: 'faktura',
@@ -55,15 +54,24 @@ const VYPLN = new Set([
   'nebo', 'pristi', 'tyden', 'tydnu', 'ok', 'okej', 'super', 'diky', 'hele', 'cau', 'zakaznik', 'zakaznice',
   'zakaznikovi', 'zakaznici', 'tomhle', 'tohle', 'tady', 'jen', 'jenom', 'uz', 'ji', 'ho', 'jim', 'nam',
   'rano', 'odpoledne', 'vecer', 'dopoledne', 'hodin', 'metru', 'kusu',
+  // váhání a změkčovadla kolem opravy: „ne počkej, dvacet dva“, „teda vlastně ve čtvrtek“
+  'pockej', 'pockejte', 'moment', 'vlastne', 'spis',
 ]);
 
 /** Před číslem dělá z čísla cenu. */
 const CENOVE = new Set(['po', 'za']);
 
 export interface Zdroje {
-  readonly lide: ReturnType<typeof pripravLidi>;
-  readonly cenik: ReturnType<typeof pripravCenik>;
+  readonly hledani: Hledani;
   readonly dnes: string;
+}
+
+/** Říkají tokeny výslovně fakturu nebo položku? Pak to není termín, i když padne „dneska“. */
+export function jeVetaBezTerminu(tokeny: readonly Token[]): boolean {
+  return tokeny.some((t) => {
+    const v = t.druh === 'slovo' ? VETY[t.klic] : undefined;
+    return v === 'faktura' || v === 'polozka';
+  });
 }
 
 function textUseku(tokeny: readonly Token[], od: number, do_: number): string {
@@ -76,12 +84,11 @@ function textUseku(tokeny: readonly Token[], od: number, do_: number): string {
 }
 
 /**
- * Rozdělí tokeny na fráze. `terminova` říká, že věta je o termínu, i když to tyto tokeny
- * samy neříkají (vyřčeno dřív).
+ * Rozdělí tokeny na fráze. `termin` říká, že věta je o termínu (rozhodne volající nad celou
+ * nahrávkou); jen pak jsou „v osm“ čas, „zítra“ den a „práce“ druh termínu.
  */
-export function fraze(tokeny: readonly Token[], zdroje: Zdroje, terminova: boolean): Fraze[] {
+export function fraze(tokeny: readonly Token[], zdroje: Zdroje, termin: boolean): Fraze[] {
   const vysledek: Fraze[] = [];
-  const termin = terminova || jeTerminova(tokeny);
   let usek: number[] = [];
 
   const uzavriUsek = (): void => {
@@ -127,6 +134,12 @@ export function fraze(tokeny: readonly Token[], zdroje: Zdroje, terminova: boole
         continue;
       }
     }
+    if (!termin && jeSlovoDne(k)) {
+      // „dneska tři hodiny práce, fakturuj“: den mimo termín nic neznamená
+      uzavriUsek();
+      i++;
+      continue;
+    }
     if (ZAMERENI.has(k)) {
       pridej({ druh: 'druhTerminu', hodnota: 'zamereni', text: t.text, od: i, do: i + 1 });
       i++;
@@ -135,6 +148,12 @@ export function fraze(tokeny: readonly Token[], zdroje: Zdroje, terminova: boole
     // „po šesti stech“, „za osm tisíc“
     if (CENOVE.has(k) && zacinaCislo(tokeny, i + 1)) {
       const q = kvantita(tokeny, i + 1);
+      if (q !== null && k === 'za' && q.jednotka === 'h' && q.penize === null && q.zaJednotku === null) {
+        // „za hodinu jsem tam“: kdy, ne kolik ani za kolik
+        pridej({ druh: 'zbytek', text: textUseku(tokeny, i, q.konec), od: i, do: q.konec });
+        i = q.konec;
+        continue;
+      }
       if (q !== null) {
         const penize = q.penize === 'kc' || q.penize === null ? (k === 'po' ? 'po' : 'za') : q.penize;
         const kk: Kvantita = q.jednotka === null ? { ...q, penize: q.zaJednotku !== null ? 'po' : penize } : q;
@@ -187,8 +206,8 @@ function rozlozUsek(tokeny: readonly Token[], indexy: readonly number[], zdroje:
   while (p < klice.length) {
     const k = klice[p] ?? '';
     // slovo, které víc sedí na položku než na jméno, jménem není
-    const jmeno = jeJmeno(k, zdroje.lide);
-    const clovek = jmeno >= 0.75 && !(jmeno < 1 && jeSlovoPolozky(k, zdroje.cenik)) ? najdiCloveka(klice.slice(p), zdroje.lide) : null;
+    const jmeno = jeJmeno(k, zdroje.hledani);
+    const clovek = jmeno >= 0.75 && !(jmeno < 1 && jeSlovoPolozky(k, zdroje.hledani)) ? najdiCloveka(klice.slice(p, p + 2), zdroje.hledani) : null;
     if (clovek !== null && clovek.moznosti.length > 0) {
       zavriVolny(p);
       const od = indexy[p] ?? 0;
@@ -217,9 +236,9 @@ function polozkyNeboVolny(
   const vysledek: Fraze[] = [];
   let a = 0;
   while (a < klice.length) {
-    const vCeniku = jeSlovoPolozky(klice[a] ?? '', zdroje.cenik);
+    const vCeniku = jeSlovoPolozky(klice[a] ?? '', zdroje.hledani);
     let b = a + 1;
-    while (b < klice.length && jeSlovoPolozky(klice[b] ?? '', zdroje.cenik) === vCeniku) b++;
+    while (b < klice.length && jeSlovoPolozky(klice[b] ?? '', zdroje.hledani) === vCeniku) b++;
     const tOd = indexy[a] ?? od;
     const tDo = (indexy[b - 1] ?? doT - 1) + 1;
     const text = textUseku(tokeny, tOd, tDo);
@@ -240,8 +259,8 @@ function rozdelPolozky(tokeny: readonly Token[], indexy: readonly number[], klic
   while (a < klice.length) {
     // nejdelší úsek od `a`, jehož všechna slova patří jedné položce
     let b = klice.length;
-    while (b > a + 1 && !zdroje.cenik.some((p) => klice.slice(a, b).every((k) => jeSlovoPolozky(k, [p])))) b--;
-    const shoda = najdiPolozku(klice.slice(a, b), zdroje.cenik);
+    while (b > a + 1 && spolecnePolozky(klice.slice(a, b), zdroje.hledani).size === 0) b--;
+    const shoda = najdiPolozku(klice.slice(a, b), zdroje.hledani);
     const tOd = indexy[a] ?? 0;
     const tDo = (indexy[b - 1] ?? tOd) + 1;
     if (shoda !== null) {

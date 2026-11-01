@@ -1,7 +1,7 @@
 // Parser českých čísel a jednotek nad tokeny. Všechny hodnoty jsou v tisícinách (celá čísla).
 
 import type { Jednotka } from './typy.js';
-import type { Token } from './text.js';
+import { slovo, type Token } from './text.js';
 import { nasobTisiciny } from './penize.js';
 
 const JEDNOTKY: Readonly<Record<string, number>> = {
@@ -65,8 +65,13 @@ interface Cislo {
   readonly nasobek: boolean;
 }
 
-function slovo(t: Token | undefined): string | null {
-  return t !== undefined && t.druh === 'slovo' ? t.klic : null;
+/** Za „a“: „půl“ (0,5), „čtvrt“ (0,25), „tři čtvrtě“ (0,75). */
+function zlomekZaA(tokeny: readonly Token[], i: number): { tisiciny: number; konec: number } | null {
+  const k = slovo(tokeny[i]);
+  if (k === 'pul') return { tisiciny: 500, konec: i + 1 };
+  if (k === 'ctvrt') return { tisiciny: 250, konec: i + 1 };
+  if (k === 'tri' && slovo(tokeny[i + 1]) === 'ctvrte') return { tisiciny: 750, konec: i + 2 };
+  return null;
 }
 
 /** Jedna číslovka bez hovorových desetin („dva a půl tisíce“, „čtrnáct set“, „1 400“). */
@@ -163,16 +168,13 @@ function zaklad(tokeny: readonly Token[], i: number): Cislo | null {
       j++;
       continue;
     }
-    if (
-      k === 'a' &&
-      slovo(tokeny[j + 1]) === 'pul' &&
-      (uroven === 'jednotky' || uroven === 'nactka' || uroven === 'desitky' || uroven === 'cifra')
-    ) {
-      akt += 500;
+    const dil = k === 'a' ? zlomekZaA(tokeny, j + 1) : null;
+    if (dil !== null && (uroven === 'jednotky' || uroven === 'nactka' || uroven === 'desitky' || uroven === 'cifra')) {
+      akt += dil.tisiciny;
       uroven = 'zlomek';
       zlomek = true;
-      j += 2;
-      // „dva a půl tisíce“
+      j = dil.konec;
+      // „dva a půl tisíce“, „dva a čtvrt tisíce“
       const dalsi = slovo(tokeny[j]);
       if (dalsi !== null && TISIC.has(dalsi)) {
         tisice = akt * 1000;
@@ -217,12 +219,6 @@ export function cislo(tokeny: readonly Token[], i: number): Cislo | null {
     if (b !== undefined && b.druh === 'cislo' && b.cele && b.cifer <= 3) {
       const desetiny = Number(b.klic.padEnd(3, '0').slice(0, 3));
       return { ...a, hodnota: a.hodnota + desetiny, konec: a.konec + 2, jednoduche: false };
-    }
-    const bs = zaklad(tokeny, a.konec + 1);
-    if (bs !== null && bs.jednoduche) {
-      const cele = bs.hodnota / 1000;
-      const desetiny = cele < 10 ? cele * 100 : cele * 10;
-      return { ...a, hodnota: a.hodnota + desetiny, konec: bs.konec, jednoduche: false };
     }
     return a;
   }
@@ -278,6 +274,11 @@ function jednotka(tokeny: readonly Token[], i: number): CteniJednotky | null {
   if (ja === 'ctverecni') return { jednotka: 'm2', konec: i + 1 };
   if (ja === 'bezny') return { jednotka: 'bm', konec: i + 1 };
   return { jednotka: ja, konec: i + 1 };
+}
+
+/** Minuty v tisícinách → tisíciny hodiny, half-up (numeric(12,3) jako množství v dokladu). */
+function minutyNaTisicinyHodiny(tisicinyMinut: number): number {
+  return Math.round(tisicinyMinut / 60);
 }
 
 export interface Kvantita {
@@ -341,6 +342,11 @@ export function kvantita(tokeny: readonly Token[], i: number): Kvantita | null {
       hodnota = soucin.slice(1).reduce((acc, x) => nasobTisiciny(acc, x), soucin[0] ?? 0);
     }
     const u = jednotka(tokeny, j);
+    // „1.400 Kč“, „1.400 metrů“: tečka a tři číslice před jednotkou nebo měnou oddělují tisíce
+    const prvni = tokeny[i];
+    if (u !== null && cinitele === null && c.konec === i + 1 && prvni?.druh === 'cislo' && prvni.tisice !== null) {
+      hodnota = prvni.tisice;
+    }
     if (u !== null) {
       jedn = u.jednotka;
       j = u.konec;
@@ -355,22 +361,28 @@ export function kvantita(tokeny: readonly Token[], i: number): Kvantita | null {
     j = u.konec;
   }
 
-  // „hodina a půl“, „dvě hodiny a půl“
-  if (jedn !== null && cinitele === null && slovo(tokeny[j]) === 'a' && slovo(tokeny[j + 1]) === 'pul') {
-    hodnota += 500;
-    j += 2;
+  // „hodina a půl“, „dvě hodiny a půl“, „hodinu a čtvrt“
+  const dil = jedn !== null && cinitele === null && slovo(tokeny[j]) === 'a' ? zlomekZaA(tokeny, j + 1) : null;
+  if (dil !== null) {
+    hodnota += dil.tisiciny;
+    j = dil.konec;
   }
-  // minuty jako díl hodiny: „dvacet minut“ = 0,333 h; „hodina dvacet minut“
+  // Minuty jako díl hodiny: „dvacet minut“, „hodina dvacet minut“, „hodina dvacet“.
+  // Převod na tisíciny hodiny se zaokrouhlí half-up: 20 min = 0,333 h, 40 min = 0,667 h.
   if (jedn === 'min') {
-    hodnota = Math.round(hodnota / 60);
+    hodnota = minutyNaTisicinyHodiny(hodnota);
     jedn = 'h';
-  } else if (jedn === 'h') {
+  } else if (jedn === 'h' && dil === null) {
     const m = cislo(tokeny, j);
     if (m !== null) {
       const u = jednotka(tokeny, m.konec);
       if (u !== null && u.jednotka === 'min') {
-        hodnota += Math.round(m.hodnota / 60);
+        hodnota += minutyNaTisicinyHodiny(m.hodnota);
         j = u.konec;
+      } else if (u === null && m.jednoduche && m.hodnota >= 1000 && m.hodnota < 60_000 && !jeKrat(tokeny, m.konec)) {
+        // „hodina dvacet“ = 1 h 20 min; s jednotkou („hodina dvacet metrů“) jde o další množství
+        hodnota += minutyNaTisicinyHodiny(m.hodnota);
+        j = m.konec;
       }
     }
   }

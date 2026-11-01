@@ -60,6 +60,31 @@ const VETY: readonly (readonly [string, Ocekavani])[] = [
   ['jednadvacet metrů vinyl', { radky: [r('vinyl', '21000 m', null, 735_000)] }],
   ['pětadvacet kusů kolínko', { radky: [r('prechod', '25000 ks', null, 625_000)] }],
   ['pět nula pět metrů penetrace', { radky: [r('penetrace', '5050 m', null, 20_200)] }],
+  // review #93: tečka jako oddělovač tisíců jen před jednotkou nebo měnou
+  ['lepidlo 1.400 Kč', { radky: [r('volny:lepidlo', null, '140000/radek', 140_000)] }],
+  ['penetrace 1.400 metrů', { radky: [r('penetrace', '1400000 m', null, 5_600_000)] }],
+  ['stěrka 1.5 m2', { radky: [r('sterka', '1500 m2', null, 27_000)] }],
+  ['stěrka 5.20 m2', { radky: [r('sterka', '5200 m2', null, 93_600)] }],
+  // review #93: hovorové tvary hodin (minuty → tisíciny hodiny, half-up)
+  ['hodinu a čtvrt práce', { radky: [r('prace', '1250 h', null, 81_250)] }],
+  ['tři hodiny a čtvrt práce', { radky: [r('prace', '3250 h', null, 211_250)] }],
+  ['dvě a čtvrt hodiny práce', { radky: [r('prace', '2250 h', null, 146_250)] }],
+  ['hodina dvacet práce', { radky: [r('prace', '1333 h', null, 86_645)] }],
+  ['práce dvě hodiny čtyřicet', { radky: [r('prace', '2667 h', null, 173_355)] }],
+  ['hodina dvacet metrů vinyl', { radky: [r('prace', '1000 h', null, 65_000), r('vinyl', '20000 m', null, 700_000)] }],
+  // review #93: součin rozměrů je množství, ne cena
+  ['obývák pět dvacet krát čtyři', { radky: [r('volny:obývák', '20800 m2', null, null)] }],
+  ['chodba tři na jedna dvacet', { radky: [r('volny:chodba', '3600 m2', null, null)] }],
+  // review #93: „za X“ je cena řádku, „po X“ cena za jednotku; částka bez množství je cena řádku
+  ['dvacet metrů vinylu za sto padesát', { radky: [r('vinyl', '20000 m', '15000/radek', 15_000)] }],
+  ['dvacet metrů vinylu po sto padesáti', { radky: [r('vinyl', '20000 m', '15000/jednotku', 300_000)] }],
+  ['doprava 500 Kč', { radky: [r('doprava', null, '50000/radek', 50_000)] }],
+  ['doprava pět set korun', { radky: [r('doprava', null, '50000/radek', 50_000)] }],
+  // review #93: termínová slova ve faktuře a „za hodinu“
+  ['dneska tři hodiny práce, fakturuj', { veta: 'faktura', den: null, druh: null, cas: null, radky: [r('prace', '3000 h', null, 195_000)] }],
+  ['Horáková zítra tři hodiny práce, fakturuj', { veta: 'faktura', kdo: 'horakova', den: null, druh: null, radky: [r('prace', '3000 h', null, 195_000)] }],
+  ['za hodinu jsem tam', { veta: null, radky: [] }],
+  ['Horáková za dvacet minut jsem tam', { kdo: 'horakova', radky: [] }],
   // lidé ve všech pádech
   ['Svobodovi tři hodiny práce, fakturuj', { veta: 'faktura', kdo: 'svoboda', radky: [r('prace', '3000 h', null, 195_000)] }],
   ['pro Horákovou vinyl třicet metrů', { kdo: 'horakova', radky: [r('vinyl', '30000 m', null, 1_050_000)] }],
@@ -89,6 +114,13 @@ const VETY: readonly (readonly [string, Ocekavani])[] = [
   ['Černý v pondělí v osm třicet, práce', { kdo: 'cerny', den: '2026-11-09', cas: '08:30', druh: 'prace' }],
   ['Horáková jednadvacátého v osm zaměření', { kdo: 'horakova', den: '2026-11-21', cas: '08:00' }],
   ['zaměřit u Svobody prvního prosince v devět ráno', { kdo: 'svoboda', den: '2026-12-01', cas: '09:00', druh: 'zamereni' }],
+  // review #93: „a půl“ a „a čtvrt“ v čase, řadová číslovka dne bez měsíce
+  ['Horáková zítra v osm a půl zaměření', { kdo: 'horakova', den: '2026-11-03', cas: '08:30', druh: 'zamereni' }],
+  ['Horáková zítra v osm a čtvrt zaměření', { kdo: 'horakova', den: '2026-11-03', cas: '08:15', druh: 'zamereni' }],
+  ['Horáková třicátého prvního v osm zaměření', { kdo: 'horakova', den: '2026-12-31', cas: '08:00' }],
+  ['Horáková jedenatřicátého v osm zaměření', { kdo: 'horakova', den: '2026-12-31', cas: '08:00' }],
+  ['Horáková třicátého v osm zaměření', { kdo: 'horakova', den: '2026-11-30', cas: '08:00' }],
+  ['Horáková dvacátého druhého v osm zaměření', { kdo: 'horakova', den: '2026-11-22', cas: '08:00' }],
 ];
 
 describe('parser vět podlaháře', () => {

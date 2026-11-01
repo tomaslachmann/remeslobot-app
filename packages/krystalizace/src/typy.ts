@@ -91,12 +91,18 @@ export type Co =
   | { readonly druh: 'cenik'; readonly polozka: PolozkaCeniku }
   | { readonly druh: 'volny'; readonly text: string };
 
-/** Množství s pevnou přesností na tisíciny (numeric(12,3)). */
+/**
+ * Množství s pevnou přesností na tisíciny (numeric(12,3)). Minuty se převádějí na tisíciny hodiny
+ * zaokrouhlením half-up: „hodina dvacet“ = 1,333 h, „dvacet minut“ = 0,333 h, „40 minut“ = 0,667 h.
+ */
 export interface Mnozstvi {
   /** 1,5 h = 1500. */
   readonly tisiciny: number;
   readonly jednotka: Jednotka | null;
-  /** Činitelé součinu „čtyři krát tři sedmdesát“ v tisícinách ([4000, 3700]), jinak null. */
+  /**
+   * Činitelé součinu „čtyři krát tři sedmdesát“ v tisícinách ([4000, 3700]), jinak null.
+   * Součin rozměrů je vždy množství, nikdy cena; u volného textu bez jednotky jsou to m².
+   */
   readonly cinitele: readonly number[] | null;
 }
 
@@ -111,11 +117,18 @@ export interface Radek {
   readonly kolik: Slot<Mnozstvi> | null;
   /** Jen když cenu řekl řemeslník; jinak platí cena z ceníku. */
   readonly cena: Slot<Cena> | null;
-  /** Náhled částky řádku v haléřích, null když chybí údaj. Závazně počítá server (ADR 0039). */
+  /**
+   * Náhled částky řádku v haléřích **bez DPH**, null když chybí údaj. Jen náhled pro oko;
+   * závazně (DPH, zaokrouhlení, doklad) počítá server (ADR 0039).
+   */
   readonly castkaHalere: number | null;
 }
 
-/** Náhled součtu v haléřích. `uplne` je false, když některému řádku chybí částka. */
+/**
+ * Náhled součtu v haléřích **bez DPH**, jen pro oko při diktování. Není závazný: celkem, DPH,
+ * zaokrouhlení i doklad počítá znovu server (`DocumentTotals`, ADR 0039) z ceníku a profilu firmy.
+ * `uplne` je false, když některému řádku chybí částka.
+ */
 export interface Celkem {
   readonly halere: number;
   readonly uplne: boolean;
@@ -131,7 +144,7 @@ export interface Blok {
   readonly druh: Slot<DruhTerminu> | null;
   readonly den: Slot<string> | null;
   readonly cas: Slot<string> | null;
-  /** Náhled, nikdy závazný (ADR 0039). */
+  /** Náhled součtu bez DPH, nikdy závazný; závazně počítá server (ADR 0039). */
   readonly celkem: Celkem | null;
   /** Úseky, kterým stabilizátor nerozuměl, pro model na serveru. */
   readonly zbytek: readonly string[];

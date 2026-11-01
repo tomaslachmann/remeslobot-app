@@ -1,6 +1,6 @@
 // Den a čas termínu z řeči: „zítra v osm“, „ve středu v půl deváté“, „patnáctého března ve tři“.
 
-import type { Token } from './text.js';
+import { slovo, type Token } from './text.js';
 import { cislo } from './cisla.js';
 
 const DNY_V_TYDNU: Readonly<Record<string, number>> = {
@@ -22,25 +22,49 @@ const MESICE: Readonly<Record<string, number>> = {
   rijna: 10, listopadu: 11, prosince: 12,
 };
 
+/** „jednadvacátého“, „jedenatřicátého“. */
+const ORDINAL_SLOZENY = /^(jedn|jeden|dva|tri|ctyri|pet|sest|sedm|osm|devet)a(dvacateho|tricateho)$/;
+const JEDNOTKY_ORDINALU: Readonly<Record<string, number>> = {
+  jedn: 1, jeden: 1, dva: 2, tri: 3, ctyri: 4, pet: 5, sest: 6, sedm: 7, osm: 8, devet: 9,
+};
+
 /** „v půl deváté“: řadová číslovka ženského rodu ve 2. pádě. */
 const HODINY_RADOVE: Readonly<Record<string, number>> = {
   jedne: 1, druhe: 2, treti: 3, ctvrte: 4, pate: 5, seste: 6, sedme: 7, osme: 8, devate: 9,
   desate: 10, jedenacte: 11, dvanacte: 12,
 };
 
-const SLOVA_TERMINU = new Set([
-  ...Object.keys(DNY_V_TYDNU), ...Object.keys(RELATIVNI), ...Object.keys(MESICE),
+/** Slova, která sama říkají, že jde o termín. */
+const SILNA_SLOVA_TERMINU = new Set([
   'termin', 'terminu', 'zamereni', 'zamerit', 'zmerit', 'zamerovat', 'prijedu', 'prijdu', 'prijet',
-  'naplanuj', 'naplanovat', 'rano', 'odpoledne', 'vecer', 'dopoledne',
+  'naplanuj', 'naplanovat',
 ]);
+
+/** Slova dne. O termínu mluví, jen když je ve větě i čas („zítra v osm“); „dneska tři hodiny“ termín není. */
+const SLOVA_DNE = new Set([
+  ...Object.keys(DNY_V_TYDNU), ...Object.keys(RELATIVNI), ...Object.keys(MESICE), ...Object.keys(RADOVE),
+  'rano', 'odpoledne', 'vecer', 'dopoledne',
+]);
+
+/** Slovo dne („dneska“, „ve středu“, „ráno“): mimo termín je to výplň. */
+export function jeSlovoDne(klic: string): boolean {
+  return SLOVA_DNE.has(klic) || ORDINAL_SLOZENY.test(klic);
+}
 
 /** Mluví věta o termínu? Pak „v osm“ je čas, ne číslo. */
 export function jeTerminova(tokeny: readonly Token[]): boolean {
-  return tokeny.some((t) => t.druh === 'hodiny' || (t.druh === 'slovo' && (SLOVA_TERMINU.has(t.klic) || t.klic in RADOVE)));
-}
-
-function slovo(t: Token | undefined): string | null {
-  return t !== undefined && t.druh === 'slovo' ? t.klic : null;
+  let den = false;
+  let vCas = false;
+  for (let i = 0; i < tokeny.length; i++) {
+    const t = tokeny[i];
+    if (t === undefined) continue;
+    if (t.druh === 'hodiny') return true;
+    if (t.druh !== 'slovo') continue;
+    if (SILNA_SLOVA_TERMINU.has(t.klic)) return true;
+    if (jeSlovoDne(t.klic)) den = true;
+    else if (!vCas && (t.klic === 'v' || t.klic === 've') && cas(tokeny, i) !== null) vCas = true;
+  }
+  return den && vCas;
 }
 
 function datumZ(dnes: string): Date {
@@ -79,38 +103,41 @@ export function den(tokeny: readonly Token[], i: number, dnes: string): Cteni<st
     return { hodnota: iso(plusDny(zaklad, rozdil)), konec: j + 1 };
   }
   if (j !== i) return null;
-  // „patnáctého“, „dvacátého prvního“, „jednadvacátého“, volitelně měsíc
+  // „patnáctého“, „dvacátého prvního“, „jednadvacátého“, „jedenatřicátého“, volitelně měsíc
   let denMesice = RADOVE[k];
-  const slozene = /^(jedn|dva|tri|ctyri|pet|sest|sedm|osm|devet)a(dvacateho)$/.exec(k);
+  const slozene = ORDINAL_SLOZENY.exec(k);
   if (denMesice === undefined && slozene) {
-    const jed = { jedn: 1, dva: 2, tri: 3, ctyri: 4, pet: 5, sest: 6, sedm: 7, osm: 8, devet: 9 }[slozene[1] ?? 'jedn'] ?? 0;
-    denMesice = 20 + jed;
+    denMesice = (JEDNOTKY_ORDINALU[slozene[1] ?? ''] ?? 0) + (RADOVE[slozene[2] ?? ''] ?? 0);
   }
   if (denMesice === undefined) return null;
   j++;
-  if ((denMesice === 20 || denMesice === 30) && RADOVE[slovo(tokeny[j]) ?? ''] !== undefined) {
-    const doplnek = RADOVE[slovo(tokeny[j]) ?? ''] ?? 0;
-    if (doplnek < 10) {
+  if (denMesice === 20 || denMesice === 30) {
+    const doplnek = RADOVE[slovo(tokeny[j]) ?? ''];
+    if (doplnek !== undefined && doplnek < 10) {
       denMesice += doplnek;
       j++;
     }
   }
-  let mesic = MESICE[slovo(tokeny[j]) ?? ''];
+  const mesic = MESICE[slovo(tokeny[j]) ?? ''];
   if (mesic !== undefined) j++;
-  let rok = zaklad.getUTCFullYear();
-  if (mesic === undefined) {
-    mesic = zaklad.getUTCMonth() + 1;
-    if (denMesice < zaklad.getUTCDate()) mesic += 1;
-  } else if (mesic < zaklad.getUTCMonth() + 1 || (mesic === zaklad.getUTCMonth() + 1 && denMesice < zaklad.getUTCDate())) {
-    rok += 1;
+  const d = nejblizsiDen(zaklad, denMesice, mesic);
+  return d === null ? null : { hodnota: iso(d), konec: j };
+}
+
+/**
+ * Nejbližší datum od dneška (včetně) s daným dnem v měsíci, které existuje. Bez měsíce se hledá
+ * od tohoto měsíce dál („třicátého prvního“ 2. 11. → 31. 12.), s měsícem od letoška dál.
+ */
+function nejblizsiDen(dnes: Date, den: number, mesic: number | undefined): Date | null {
+  const rok = dnes.getUTCFullYear();
+  const kroku = mesic === undefined ? 12 : 9;
+  for (let krok = 0; krok < kroku; krok++) {
+    const r = mesic === undefined ? rok + Math.floor((dnes.getUTCMonth() + krok) / 12) : rok + krok;
+    const m = mesic === undefined ? (dnes.getUTCMonth() + krok) % 12 : mesic - 1;
+    const d = new Date(Date.UTC(r, m, den));
+    if (d.getUTCDate() === den && d.getTime() >= dnes.getTime()) return d;
   }
-  if (mesic > 12) {
-    mesic = 1;
-    rok += 1;
-  }
-  const d = new Date(Date.UTC(rok, mesic - 1, denMesice));
-  if (d.getUTCDate() !== denMesice) return null;
-  return { hodnota: iso(d), konec: j };
+  return null;
 }
 
 function hhmm(h: number, m: number): string {
@@ -141,7 +168,8 @@ export function cas(tokeny: readonly Token[], i: number): Cteni<string> | null {
     const c = cislo(tokeny, j);
     if (c === null || c.penezni) return null;
     h = Math.floor(c.hodnota / 1000);
-    m = Math.round((c.hodnota % 1000) / 10);
+    // „osm a půl“ je zlomek hodiny (8:30), „osm třicet“ jsou minuty za desetinnou čárkou (8:30)
+    m = c.uroven === 'zlomek' ? Math.round(((c.hodnota % 1000) * 60) / 1000) : Math.round((c.hodnota % 1000) / 10);
     if (h > 24 || m >= 60) return null;
     j = c.konec;
   }

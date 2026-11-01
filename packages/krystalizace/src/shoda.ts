@@ -62,6 +62,8 @@ export function tvaryJmena(slovo: string): string[] {
 function skoreSlova(slovo: string, tvary: readonly string[]): number {
   let nejlepsi = 0;
   for (const t of tvary) {
+    // vzdálenost je aspoň rozdíl délek; nad dva znaky je skóre nula
+    if (Math.abs(slovo.length - t.length) > 2) continue;
     const d = vzdalenost(slovo, t);
     const delka = Math.min(slovo.length, t.length);
     const s = d === 0 ? 1 : d === 1 && delka >= 5 ? 0.8 : d === 2 && delka >= 8 ? 0.6 : 0;
@@ -80,7 +82,7 @@ export interface Shoda<T> {
   readonly slov: number;
 }
 
-interface PripravenyClovek {
+export interface PripravenyClovek {
   readonly clovek: Clovek;
   readonly slova: readonly (readonly string[])[];
 }
@@ -93,47 +95,6 @@ export function pripravLidi(lide: readonly Clovek[]): readonly PripravenyClovek[
       .filter((s) => s.length > 1)
       .map(tvaryJmena),
   }));
-}
-
-/** Skóre jednoho slova proti člověku (nejlepší ze slov jména). */
-function skoreCloveka(slovo: string, c: PripravenyClovek): number {
-  let s = 0;
-  for (const tvary of c.slova) s = Math.max(s, skoreSlova(slovo, tvary));
-  return s;
-}
-
-/**
- * Najde člověka na začátku úseku slov (bez diakritiky). Zkusí dvě slova („Jana Horáková“),
- * pak jedno. Vrací null, když první slovo nikomu nepatří.
- */
-export function najdiCloveka(slova: readonly string[], lide: readonly PripravenyClovek[]): Shoda<Clovek> | null {
-  const prvni = slova[0];
-  if (prvni === undefined || lide.length === 0) return null;
-  const skore1 = lide.map((c) => skoreCloveka(prvni, c));
-  if (Math.max(...skore1) < PRAH) return null;
-  const druhe = slova[1];
-  let skore = skore1;
-  let slov = 1;
-  if (druhe !== undefined) {
-    const skore2 = lide.map((c, i) => {
-      const s2 = skoreCloveka(druhe, c);
-      return s2 >= PRAH && (skore1[i] ?? 0) >= PRAH ? (skore1[i] ?? 0) + s2 : 0;
-    });
-    if (Math.max(...skore2) >= 2 * PRAH) {
-      skore = skore2;
-      slov = 2;
-    }
-  }
-  const nejlepsi = Math.max(...skore);
-  const moznosti = lide.filter((_, i) => (skore[i] ?? 0) >= nejlepsi - ODSTUP && (skore[i] ?? 0) >= PRAH);
-  return { moznosti: moznosti.map((c) => c.clovek), slov };
-}
-
-/** Je slovo něčí jméno (aspoň na prahu)? */
-export function jeJmeno(slovo: string, lide: readonly PripravenyClovek[]): number {
-  let s = 0;
-  for (const c of lide) s = Math.max(s, skoreCloveka(slovo, c));
-  return s;
 }
 
 const KONCOVKY = ['ami', 'emi', 'ech', 'ich', 'ach', 'ovi', 'ove', 'ova', 'ou', 'em', 'um', 'u', 'y', 'e', 'a', 'i', 'o'];
@@ -154,10 +115,10 @@ export function kmen(slovo: string): string {
 function shodaKmenu(a: string, b: string): boolean {
   if (a === b) return true;
   if (Math.min(a.length, b.length) >= 4 && (a.startsWith(b) || b.startsWith(a))) return true;
-  return Math.min(a.length, b.length) >= 5 && vzdalenost(a, b) <= 1;
+  return Math.min(a.length, b.length) >= 5 && Math.abs(a.length - b.length) <= 1 && vzdalenost(a, b) <= 1;
 }
 
-interface PripravenaPolozka {
+export interface PripravenaPolozka {
   readonly polozka: PolozkaCeniku;
   /** Kmeny každého názvu (název a aliasy). */
   readonly nazvy: readonly (readonly string[])[];
@@ -178,40 +139,179 @@ export function pripravCenik(cenik: readonly PolozkaCeniku[]): readonly Priprave
   }));
 }
 
+// ---------- znalost slov (cache fuzzy shody) ----------
+
+/**
+ * Co víme o jednom slově přepisu vůči lidem a ceníku firmy. Obyčejná data (JSON), aby šla
+ * uložit v paměti stabilizátoru a každé slovo se porovnávalo s cache jen jednou za nahrávku.
+ */
+export interface ZnalostSlova {
+  /** `[index člověka, skóre]` pro lidi se skóre aspoň na prahu shody. */
+  readonly lide: readonly (readonly [number, number])[];
+  /** `[index položky, index názvu, index slova v názvu]`, kde kmen slova sedí na slovo názvu. */
+  readonly polozky: readonly (readonly [number, number, number])[];
+}
+
+/** Znalost slov podle klíče slova (malá písmena bez diakritiky). */
+export type Slovnik = Readonly<Record<string, ZnalostSlova>>;
+
+/** Hledání lidí a položek nad připravenými daty firmy, se slovníkem jako cache. */
+export interface Hledani {
+  readonly lide: readonly PripravenyClovek[];
+  readonly cenik: readonly PripravenaPolozka[];
+  znalost(klic: string): ZnalostSlova;
+  /** Slovník včetně slov, která přibyla; stejný objekt, když žádné nepřibylo. */
+  slovnik(): Slovnik;
+}
+
+function spocitejZnalost(klic: string, lide: readonly PripravenyClovek[], cenik: readonly PripravenaPolozka[]): ZnalostSlova {
+  const zLidi: [number, number][] = [];
+  lide.forEach((c, i) => {
+    let s = 0;
+    for (const tvary of c.slova) s = Math.max(s, skoreSlova(klic, tvary));
+    if (s >= PRAH) zLidi.push([i, s]);
+  });
+  const k = kmen(klic);
+  const zCeniku: [number, number, number][] = [];
+  cenik.forEach((p, pi) => {
+    p.nazvy.forEach((nazev, ni) => {
+      nazev.forEach((slovoNazvu, si) => {
+        if (shodaKmenu(k, slovoNazvu)) zCeniku.push([pi, ni, si]);
+      });
+    });
+  });
+  return { lide: zLidi, polozky: zCeniku };
+}
+
+export function hledani(lide: readonly PripravenyClovek[], cenik: readonly PripravenaPolozka[], slovnik: Slovnik): Hledani {
+  let nove: Record<string, ZnalostSlova> | null = null;
+  const vlastni = (o: object, k: string): boolean => Object.prototype.hasOwnProperty.call(o, k);
+  return {
+    lide,
+    cenik,
+    znalost(klic) {
+      if (vlastni(slovnik, klic)) {
+        const z = slovnik[klic];
+        if (z !== undefined) return z;
+      }
+      if (nove !== null && vlastni(nove, klic)) {
+        const z = nove[klic];
+        if (z !== undefined) return z;
+      }
+      const z = spocitejZnalost(klic, lide, cenik);
+      nove ??= {};
+      nove[klic] = z;
+      return z;
+    },
+    slovnik() {
+      return nove === null ? slovnik : { ...slovnik, ...nove };
+    },
+  };
+}
+
+/** Největší skóre slova proti někomu z lidí (0, když nikdo není na prahu). */
+export function jeJmeno(klic: string, h: Hledani): number {
+  let s = 0;
+  for (const [, skore] of h.znalost(klic).lide) s = Math.max(s, skore);
+  return s;
+}
+
+/**
+ * Najde člověka na začátku úseku slov (bez diakritiky). Zkusí dvě slova („Jana Horáková“),
+ * pak jedno. Vrací null, když první slovo nikomu nepatří.
+ */
+export function najdiCloveka(slova: readonly string[], h: Hledani): Shoda<Clovek> | null {
+  const prvni = slova[0];
+  if (prvni === undefined) return null;
+  const skore1 = new Map<number, number>(h.znalost(prvni).lide);
+  if (skore1.size === 0) return null;
+  let skore = skore1;
+  let slov = 1;
+  const druhe = slova[1];
+  if (druhe !== undefined) {
+    const skore2 = new Map<number, number>();
+    for (const [i, s2] of h.znalost(druhe).lide) {
+      const s1 = skore1.get(i);
+      if (s1 !== undefined) skore2.set(i, s1 + s2);
+    }
+    if (skore2.size > 0) {
+      skore = skore2;
+      slov = 2;
+    }
+  }
+  const nejlepsi = Math.max(...skore.values());
+  const moznosti = [...skore.entries()]
+    .filter(([, s]) => s >= nejlepsi - ODSTUP)
+    .map(([i]) => i)
+    .sort((a, b) => a - b)
+    .flatMap((i) => {
+      const c = h.lide[i];
+      return c === undefined ? [] : [c.clovek];
+    });
+  return { moznosti, slov };
+}
+
 /** Patří slovo do názvu některé položky? */
-export function jeSlovoPolozky(slovo: string, cenik: readonly PripravenaPolozka[]): boolean {
-  const k = kmen(slovo);
-  return cenik.some((p) => p.nazvy.some((n) => n.some((s) => shodaKmenu(k, s))));
+export function jeSlovoPolozky(klic: string, h: Hledani): boolean {
+  return h.znalost(klic).polozky.length > 0;
+}
+
+/** Indexy položek, do jejichž názvu patří všechna slova úseku. */
+export function spolecnePolozky(klice: readonly string[], h: Hledani): Set<number> {
+  const [prvni, ...dalsi] = klice;
+  if (prvni === undefined) return new Set();
+  let spolecne = new Set<number>(h.znalost(prvni).polozky.map(([p]) => p));
+  for (const k of dalsi) {
+    if (spolecne.size === 0) break;
+    const tohle = new Set<number>(h.znalost(k).polozky.map(([p]) => p));
+    spolecne = new Set<number>([...spolecne].filter((p) => tohle.has(p)));
+  }
+  return spolecne;
 }
 
 /**
  * Najde položku ceníku pro souvislý úsek slov. Vyhrává položka, která pokryje nejvíc slov
  * úseku a pak největší část svého názvu. Shoda ve všem = víc možností.
  */
-export function najdiPolozku(slova: readonly string[], cenik: readonly PripravenaPolozka[]): Shoda<PolozkaCeniku> | null {
-  const kmeny = slova.map(kmen);
-  const nejlepsi: { pokryto: number; podil: number }[] = [];
-  for (const p of cenik) {
+export function najdiPolozku(slova: readonly string[], h: Hledani): Shoda<PolozkaCeniku> | null {
+  // položka → název → (kolik slov úseku sedí, která slova názvu jsou trefená)
+  const zasahy = new Map<number, Map<number, { slova: Set<number>; nazvu: Set<number> }>>();
+  slova.forEach((k, wi) => {
+    for (const [p, n, si] of h.znalost(k).polozky) {
+      let nazvy = zasahy.get(p);
+      if (nazvy === undefined) zasahy.set(p, (nazvy = new Map()));
+      let z = nazvy.get(n);
+      if (z === undefined) nazvy.set(n, (z = { slova: new Set(), nazvu: new Set() }));
+      z.slova.add(wi);
+      z.nazvu.add(si);
+    }
+  });
+  const nejlepsi = new Map<number, { pokryto: number; podil: number }>();
+  for (const [p, nazvy] of zasahy) {
     let pokryto = 0;
     let podil = 0;
-    for (const nazev of p.nazvy) {
-      if (nazev.length === 0) continue;
-      const trefene = kmeny.filter((k) => nazev.some((s) => shodaKmenu(k, s))).length;
-      const trefenoNazvu = nazev.filter((s) => kmeny.some((k) => shodaKmenu(k, s))).length;
-      const pod = trefenoNazvu / nazev.length;
-      if (trefene > pokryto || (trefene === pokryto && pod > podil)) {
-        pokryto = trefene;
+    const nazvyPolozky = h.cenik[p]?.nazvy ?? [];
+    for (const [n, z] of [...nazvy.entries()].sort((a, b) => a[0] - b[0])) {
+      const delka = nazvyPolozky[n]?.length ?? 0;
+      if (delka === 0) continue;
+      const pod = z.nazvu.size / delka;
+      if (z.slova.size > pokryto || (z.slova.size === pokryto && pod > podil)) {
+        pokryto = z.slova.size;
         podil = pod;
       }
     }
-    nejlepsi.push({ pokryto, podil });
+    nejlepsi.set(p, { pokryto, podil });
   }
-  const maxPokryto = Math.max(0, ...nejlepsi.map((s) => s.pokryto));
+  const maxPokryto = Math.max(0, ...[...nejlepsi.values()].map((s) => s.pokryto));
   if (maxPokryto === 0) return null;
-  const maxPodil = Math.max(...nejlepsi.filter((s) => s.pokryto === maxPokryto).map((s) => s.podil));
-  const moznosti = cenik.filter((_, i) => {
-    const s = nejlepsi[i];
-    return s !== undefined && s.pokryto === maxPokryto && s.podil === maxPodil;
-  });
-  return { moznosti: moznosti.map((p) => p.polozka), slov: slova.length };
+  const maxPodil = Math.max(...[...nejlepsi.values()].filter((s) => s.pokryto === maxPokryto).map((s) => s.podil));
+  const moznosti = [...nejlepsi.entries()]
+    .filter(([, s]) => s.pokryto === maxPokryto && s.podil === maxPodil)
+    .map(([p]) => p)
+    .sort((a, b) => a - b)
+    .flatMap((p) => {
+      const x = h.cenik[p];
+      return x === undefined ? [] : [x.polozka];
+    });
+  return { moznosti, slov: slova.length };
 }

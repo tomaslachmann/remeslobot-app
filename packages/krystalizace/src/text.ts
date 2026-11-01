@@ -24,6 +24,11 @@ export type Token =
       readonly cele: boolean;
       readonly cifer: number;
       readonly desetin: number;
+      /**
+       * „1.400“: hodnota v tisícinách, kdyby tečka oddělovala tisíce (tečka a přesně tři číslice).
+       * Jestli oddělovač tisíců opravdu je, rozhodne až parser podle jednotky nebo měny za číslem.
+       */
+      readonly tisice: number | null;
     }
   /** „8:30“. */
   | { readonly druh: 'hodiny'; readonly klic: string; readonly text: string }
@@ -75,6 +80,7 @@ export function tokeny(vstup: string): Token[] {
         cele: des === '',
         cifer: cela.length,
         desetin: des.length,
+        tisice: m[2].includes('.') && des.length === 3 ? (Number(cela) * 1000 + Number(des)) * 1000 : null,
       });
     } else if (m[3] !== undefined) {
       vysledek.push({ druh: 'slovo', klic: 'm2', text });
@@ -102,6 +108,11 @@ export function tokeny(vstup: string): Token[] {
     // mezery a neznámé znaky se zahazují
   }
   return vysledek;
+}
+
+/** Klíč slova (malá písmena bez diakritiky), nebo null, když token slovem není. */
+export function slovo(t: Token | undefined): string | null {
+  return t !== undefined && t.druh === 'slovo' ? t.klic : null;
 }
 
 /** Hranice vložená za pauzu v řeči. */

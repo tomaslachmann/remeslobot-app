@@ -4,7 +4,7 @@
 
 import fc from 'fast-check';
 import { describe, expect, it } from 'vitest';
-import type { Stav, Vstup } from '../src/index.js';
+import { stabilize, type Stav, type Vstup } from '../src/index.js';
 import { DVE_HORAKOVE, KONTEXT, jadro, mluv, prehraj, sloty, shrn, zmenene } from './pomocnici.js';
 
 function posledni(stavy: readonly Stav[]): Stav {
@@ -100,7 +100,15 @@ describe('oprava', () => {
     ['vinyl dvacet metrů, lišty osmnáct běžných metrů', 'ne dvacet, dvacet čtyři metrů', 'radky.0.kolik', { tisiciny: 24_000 }],
     ['vinyl dvacet metrů, soklové lišty osmnáct metrů', 'teda devatenáct běžných metrů', 'radky.1.kolik', { tisiciny: 19_000 }],
     ['Horáková zítra v osm zaměření', 'teda v devět', 'cas', '09:00'],
-    ['Horáková zítra v osm zaměření', 'vlastně ve čtvrtek', 'den', '2026-11-05'],
+    ['Horáková zítra v osm zaměření', 'ne, vlastně ve čtvrtek', 'den', '2026-11-05'],
+    ['Horáková zítra v osm zaměření', 'vlastně teda ve čtvrtek', 'den', '2026-11-05'],
+    // review #93: výplň za opravným slovem, „ne X, Y“ bere Y, holé číslo převezme jednotku
+    ['vinyl dvacet metrů', 'ne počkej, dvacet dva', 'radky.0.kolik', { tisiciny: 22_000, jednotka: 'm' }],
+    ['Horáková, hodina a půl, fakturuj', 'teda počkej, tři hodiny', 'radky.0.kolik', { tisiciny: 3000, jednotka: 'h' }],
+    ['Horáková, hodina a půl, fakturuj', 'teda moment, tři hodiny', 'radky.0.kolik', { tisiciny: 3000, jednotka: 'h' }],
+    ['laminát dvacet metrů', 'ne dlažba, vinyl', 'radky.0.co', { polozka: { id: 'vinyl' } }],
+    ['Horáková, dvě hodiny, fakturuj', 'teda tři', 'radky.0.kolik', { tisiciny: 3000, jednotka: 'h' }],
+    ['Horáková, dvě hodiny, fakturuj', 'ne dvě, tři', 'radky.0.kolik', { tisiciny: 3000, jednotka: 'h' }],
     ['Svoboda hodina práce, fakturuj', 'teda dvě hodiny', 'radky.0.kolik', { tisiciny: 2000 }],
   ] as const)('%s → „%s“ změní právě %s', (zacatek, oprava, slot, hodnota) => {
     const { pred, po } = predAPoOprave(zacatek, oprava);
@@ -110,10 +118,121 @@ describe('oprava', () => {
     expect(s?.oprava).not.toBeNull();
   });
 
+  it('„ne počkej, dvacet dva“ dá 22 m vinylu za 7 700 Kč', () => {
+    const { po } = predAPoOprave('vinyl dvacet metrů', 'ne počkej, dvacet dva');
+    expect(shrn(po.blok).radky).toEqual([{ co: 'vinyl', kolik: '22000 m', cena: null, castka: 770_000 }]);
+  });
+
+  it('volný text za opravou nepřepíše položku z ceníku', () => {
+    const { pred, po } = predAPoOprave('vinyl dvacet metrů', 'teda dlažba');
+    expect(zmenene(pred.blok, po.blok)).toEqual([]);
+    expect(shrn(po.blok).radky).toMatchObject([{ co: 'vinyl', kolik: '20000 m' }]);
+    expect(po.blok.zbytek).toContain('dlažba');
+  });
+
+  it('„a vlastně lišty…“ není oprava, přidá řádek', () => {
+    const { pred, po } = predAPoOprave('vinyl dvacet metrů', 'a vlastně lišty osmnáct běžných metrů');
+    expect(zmenene(pred.blok, po.blok)).toEqual(['radky.1.co', 'radky.1.kolik']);
+    expect(shrn(po.blok).radky).toMatchObject([{ co: 'vinyl', kolik: '20000 m' }, { co: 'sokl', kolik: '18000 bm' }]);
+  });
+
+  it('pauza hned po „teda“ opravu nespotřebuje', () => {
+    const { udalosti, cas } = mluv('Horáková, hodina a půl, fakturuj | teda | dvě hodiny');
+    const vse = prehraj([...udalosti, { druh: 'ticho', cas: cas + 1000 }]);
+    const pred = vse[udalosti.findIndex((u) => u.druh === 'ticho') + 1];
+    if (pred === undefined) throw new Error('chybí stav');
+    const po = posledni(vse);
+    expect(zmenene(pred.blok, po.blok)).toEqual(['radky.0.kolik']);
+    expect(shrn(po.blok).radky).toMatchObject([{ kolik: '2000 h' }]);
+  });
+
   it('oprava na stejnou hodnotu nic nezmění', () => {
     const { pred, po } = predAPoOprave('Horáková hodina a půl', 'teda hodina a půl');
     expect(zmenene(pred.blok, po.blok)).toEqual([]);
     expect(po.blok.radky[0]?.kolik?.oprava).toBeNull();
+  });
+});
+
+/** Celá první nahrávka, domluveno, druhá nahrávka, domluveno. */
+function dveNahravky(prvni: string, druha: string): { po1: Stav; po2: Stav } {
+  const a = mluv(prvni);
+  const b = mluv(druha, a.cas + 500);
+  const stavy = prehraj([
+    ...a.udalosti,
+    { druh: 'domluveno', cas: a.cas + 100 },
+    ...b.udalosti,
+    { druh: 'domluveno', cas: b.cas + 100 },
+  ]);
+  const po1 = stavy[a.udalosti.length + 1];
+  if (po1 === undefined) throw new Error('chybí stav');
+  return { po1, po2: posledni(stavy) };
+}
+
+describe('druhá nahrávka po domluvení', () => {
+  it('nová položka přidá řádek a ztuhlý řádek nezmění', () => {
+    const { po1, po2 } = dveNahravky('Horáková vinyl dvacet metrů', 'lišty osmnáct běžných metrů');
+    expect(zmenene(po1.blok, po2.blok)).toEqual(['radky.1.co', 'radky.1.kolik']);
+    expect(shrn(po2.blok).radky).toMatchObject([{ co: 'vinyl', kolik: '20000 m' }, { co: 'sokl', kolik: '18000 bm' }]);
+  });
+
+  it('„a ještě doprava“ přidá řádek', () => {
+    const { po1, po2 } = dveNahravky('Horáková hodina a půl, fakturuj', 'a ještě doprava');
+    expect(zmenene(po1.blok, po2.blok)).toEqual(['radky.1.co']);
+    expect(shrn(po2.blok).radky).toMatchObject([{ co: 'prace', kolik: '1500 h' }, { co: 'doprava' }]);
+  });
+
+  it('jiné jméno bez opravy nezmění „kdo“ a jde do zbytku', () => {
+    const { po1, po2 } = dveNahravky('Horáková hodina a půl, fakturuj', 'Svoboda');
+    expect(zmenene(po1.blok, po2.blok)).toEqual([]);
+    expect(po2.blok.kdo).toMatchObject({ stav: 'ztuhly', hodnota: { id: 'horakova' } });
+    expect(po2.blok.zbytek).toEqual(['Svoboda']);
+  });
+
+  it('číslo za novou položkou patří jí, ne staršímu řádku bez množství', () => {
+    const { po2 } = dveNahravky('Horáková vinyl, fakturuj', 'soklové lišty osmnáct metrů');
+    expect(shrn(po2.blok).radky).toMatchObject([{ co: 'vinyl', kolik: null }, { co: 'sokl', kolik: '18000 m' }]);
+  });
+
+  it('explicitní oprava ve druhé nahrávce funguje', () => {
+    const { po1, po2 } = dveNahravky('Horáková hodina a půl, fakturuj', 'teda dvě hodiny');
+    expect(zmenene(po1.blok, po2.blok)).toEqual(['radky.0.kolik']);
+    expect(po2.blok.radky[0]?.kolik).toMatchObject({ hodnota: { tisiciny: 2000 }, oprava: { predchozi: { tisiciny: 1500 } } });
+  });
+});
+
+/** Řeč do pauzy, pak rozpoznávač pošle revidované texty `pak`, nakonec domluveno. */
+function sRevizi(zacatek: string, pak: readonly string[]): Stav {
+  const { udalosti, cas } = mluv(`${zacatek} |`);
+  let t = cas;
+  const dalsi: Vstup[] = pak.map((text) => ({ druh: 'prepis', text, cas: (t += 120) }));
+  return posledni(prehraj([...udalosti, ...dalsi, { druh: 'domluveno', cas: t + 100 }]));
+}
+
+describe('hranice spotřebované části po revizi rozpoznávačem', () => {
+  it('číslice místo číslovek: „hodina a půl“ → „1,5 hodiny“', () => {
+    const s = sRevizi('Horáková hodina a půl', [
+      'Horáková 1,5 hodiny',
+      'Horáková 1,5 hodiny baterie',
+      'Horáková 1,5 hodiny baterie čtrnáct',
+      'Horáková 1,5 hodiny baterie čtrnáct set',
+    ]);
+    expect(shrn(s.blok).radky).toMatchObject([{ co: 'prace', kolik: '1500 h' }, { co: 'volny:baterie', cena: '140000/radek' }]);
+    expect(s.blok.celkem).toEqual({ halere: 237_500, uplne: true });
+  });
+
+  it('doplněná interpunkce neznamená nová slova', () => {
+    const s = sRevizi('Horáková vinyl dvacet metrů', [
+      'Horáková, vinyl, dvacet metrů. Lišty',
+      'Horáková, vinyl, dvacet metrů. Lišty osmnáct běžných metrů',
+    ]);
+    expect(shrn(s.blok).radky).toMatchObject([{ co: 'vinyl', kolik: '20000 m' }, { co: 'sokl', kolik: '18000 bm' }]);
+    expect(s.blok.radky).toHaveLength(2);
+  });
+
+  it('„dvacet dva“ → „22“ neztratí další slova', () => {
+    const s = sRevizi('vinyl dvacet dva metrů', ['vinyl 22 metrů lišty osmnáct běžných metrů']);
+    expect(shrn(s.blok).radky).toMatchObject([{ co: 'vinyl', kolik: '22000 m' }, { co: 'sokl', kolik: '18000 bm' }]);
+    expect(s.blok.radky).toHaveLength(2);
   });
 });
 
@@ -180,53 +299,96 @@ describe('nejasný slot a otázky', () => {
   });
 });
 
+describe('paměť', () => {
+  it('stav jde uprostřed nahrávky uložit jako JSON a pokračovat se stejným výsledkem', () => {
+    const { udalosti, cas } = mluv('Horáková, hodina a půl | baterie čtrnáct set | teda patnáct set, fakturuj');
+    const vse: Vstup[] = [...udalosti, { druh: 'domluveno', cas: cas + 100 }];
+    const pulka = Math.floor(vse.length / 2);
+    const primo = posledni(prehraj(vse));
+    let s: Stav = JSON.parse(JSON.stringify(posledni(prehraj(vse.slice(0, pulka))))) as Stav;
+    for (const u of vse.slice(pulka)) s = stabilize(s, u);
+    expect(s.blok).toEqual(primo.blok);
+    expect(s.otazky).toEqual(primo.otazky);
+  });
+});
+
 describe('vlastnosti', () => {
   const SLOVA = [
     'Horáková', 'Horákové', 'Svoboda', 'Horák', 'Novákovi', 'vinyl', 'lišty', 'laminát', 'baterie', 'kolínko',
     'dvacet', 'dva', 'tři', 'pět', 'osm', 'čtrnáct', 'set', 'sta', 'tisíc', 'a', 'půl', 'krát', 'metrů', 'běžných',
     'kusy', 'hodina', 'hodiny', 'práce', 'doprava', 'fakturuj', 'zaměření', 'zítra', 'v', 've', 'středu', 'po',
-    'za', 'Kč', '5,20', '1400', 'pět,20', ',', 'silikon', 'čtvrtě', 'minut',
+    'za', 'Kč', '5,20', '1400', 'pět,20', ',', 'silikon', 'čtvrtě', 'minut', 'dlažba', 'čtvrt',
+    // opravná slova a výplň kolem nich
+    'teda', 'ne', 'počkej', 'moment', 'vlastně', 'spíš',
   ];
+  /** Slova, za kterými smí ztuhlý slot změnit hodnotu („vlastně“ a „spíš“ samy opravou nejsou). */
+  const OPRAVNA = new Set(['teda', 'tedy', 'ne', 'oprava', 'opravuju', 'pardon', 'promiň', 'sorry', 'respektive']);
+
+  interface Krok {
+    readonly slovo: string;
+    readonly pauza: boolean;
+    /** Rozpoznávač přepíše jedno dřívější slovo. */
+    readonly revize: { readonly kde: number; readonly slovo: string } | null;
+  }
   const krok = fc.record({
     slovo: fc.constantFrom(...SLOVA),
     pauza: fc.boolean(),
-    /** Rozpoznávač přepíše jedno dřívější slovo. */
     revize: fc.option(fc.record({ kde: fc.nat(), slovo: fc.constantFrom(...SLOVA) }), { nil: null }),
   });
+  /** Jedna nebo dvě nahrávky (druhá odpovídá a opravuje). */
+  const nahravky = fc.array(fc.array(krok, { minLength: 1, maxLength: 20 }), { minLength: 1, maxLength: 2 });
 
-  function udalostiZ(kroky: readonly { slovo: string; pauza: boolean; revize: { kde: number; slovo: string } | null }[]): Vstup[] {
-    const slova: string[] = [];
-    const vysledek: Vstup[] = [];
+  /** Události a ke každé text nahrávky, do které patří (po ní). */
+  function udalostiZ(nahr: readonly (readonly Krok[])[]): { udalosti: Vstup[]; texty: string[] } {
+    const udalosti: Vstup[] = [];
+    const texty: string[] = [];
     let cas = 0;
-    for (const k of kroky) {
-      if (k.revize !== null && slova.length > 0) slova[k.revize.kde % slova.length] = k.revize.slovo;
-      slova.push(k.slovo);
-      cas += 150;
-      vysledek.push({ druh: 'prepis', text: slova.join(' '), cas });
-      if (k.pauza) {
-        cas += 1000;
-        vysledek.push({ druh: 'ticho', cas });
+    for (const kroky of nahr) {
+      const slova: string[] = [];
+      for (const k of kroky) {
+        if (k.revize !== null && slova.length > 0) slova[k.revize.kde % slova.length] = k.revize.slovo;
+        slova.push(k.slovo);
+        cas += 150;
+        udalosti.push({ druh: 'prepis', text: slova.join(' '), cas });
+        texty.push(slova.join(' '));
+        if (k.pauza) {
+          cas += 1000;
+          udalosti.push({ druh: 'ticho', cas });
+          texty.push(slova.join(' '));
+        }
       }
+      cas += 100;
+      udalosti.push({ druh: 'domluveno', cas });
+      texty.push(slova.join(' '));
+      cas += 400;
     }
-    vysledek.push({ druh: 'domluveno', cas: cas + 100 });
-    return vysledek;
+    return { udalosti, texty };
   }
 
-  it('ztuhlý slot se bez opravy v žádném dalším stavu nezmění', () => {
+  function maOpravu(text: string): boolean {
+    return text
+      .toLowerCase()
+      .split(/[\s,.]+/)
+      .some((w) => OPRAVNA.has(w));
+  }
+
+  it('ztuhlý slot se mění jen explicitní opravou, i ve druhé nahrávce', () => {
     fc.assert(
-      fc.property(fc.array(krok, { minLength: 1, maxLength: 30 }), (kroky) => {
-        const stavy = prehraj(udalostiZ(kroky));
+      fc.property(nahravky, (nahr) => {
+        const { udalosti, texty } = udalostiZ(nahr);
+        const stavy = prehraj(udalosti);
         for (let i = 1; i < stavy.length; i++) {
           const a = stavy[i - 1];
           const b = stavy[i];
           if (a === undefined || b === undefined) continue;
-          const pred = sloty(a.blok);
           const po = sloty(b.blok);
-          for (const [adresa, slot] of pred) {
+          for (const [adresa, slot] of sloty(a.blok)) {
             if (slot.stav !== 'ztuhly') continue;
             const novy = po.get(adresa);
-            expect(novy?.stav, adresa).toBe('ztuhly');
-            expect(jadro(novy), adresa).toEqual(jadro(slot));
+            if (novy?.stav === 'ztuhly' && JSON.stringify(jadro(novy)) === JSON.stringify(jadro(slot))) continue;
+            // změna: jen za opravným slovem v téže nahrávce a s předchozí hodnotou
+            expect(maOpravu(texty[i - 1] ?? ''), `${adresa} bez opravy v „${texty[i - 1] ?? ''}“`).toBe(true);
+            expect(novy?.oprava, adresa).toEqual({ predchozi: slot.hodnota });
           }
         }
       }),
@@ -236,8 +398,8 @@ describe('vlastnosti', () => {
 
   it('náhled částek je vždy v celých haléřích', () => {
     fc.assert(
-      fc.property(fc.array(krok, { minLength: 1, maxLength: 30 }), (kroky) => {
-        for (const s of prehraj(udalostiZ(kroky), KONTEXT)) {
+      fc.property(nahravky, (nahr) => {
+        for (const s of prehraj(udalostiZ(nahr).udalosti, KONTEXT)) {
           for (const r of s.blok.radky) if (r.castkaHalere !== null) expect(Number.isSafeInteger(r.castkaHalere)).toBe(true);
           if (s.blok.celkem !== null) expect(Number.isSafeInteger(s.blok.celkem.halere)).toBe(true);
         }

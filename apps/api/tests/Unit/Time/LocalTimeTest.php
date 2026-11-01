@@ -79,7 +79,7 @@ it('odmítne nesmyslnou pracovní dobu', function (string $pasmo, array $tyden) 
 
 it('den firmy počítá jen v IANA pásmu', function (string $pasmo) {
     LocalTime::localDate(CarbonImmutable::parse('2026-07-05 22:30', 'UTC'), $pasmo);
-})->throws(InvalidArgumentException::class)->with(['CET', 'CEST', '+02:00', 'Europe/Praha']);
+})->throws(InvalidArgumentException::class)->with(['CET', 'CEST', '+02:00', 'Europe/Praha', 'Etc/GMT+1', 'Etc/GMT-2']);
 
 it('UTC je platné pásmo', function () {
     expect(LocalTime::localDate(CarbonImmutable::parse('2026-07-05 22:30', 'UTC'), 'UTC'))->toBe('2026-07-05');

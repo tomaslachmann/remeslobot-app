@@ -3,6 +3,7 @@
 namespace App\Support\Time;
 
 use Illuminate\Support\Facades\DB;
+use InvalidArgumentException;
 use RuntimeException;
 
 /**
@@ -17,6 +18,11 @@ final class DatabaseHolidayCalendar implements HolidayCalendar
 
     public function isHoliday(string $date): bool
     {
+        // Jiný tvar by tiše dal „není svátek“.
+        if (! preg_match('/\A\d{4}-\d{2}-\d{2}\z/', $date)) {
+            throw new InvalidArgumentException("Neplatné datum {$date}, čekám Y-m-d.");
+        }
+
         $year = (int) substr($date, 0, 4);
 
         if (! isset($this->years[$year])) {

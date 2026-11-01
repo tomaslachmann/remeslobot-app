@@ -44,6 +44,10 @@ it('rok, který tabulka nepokrývá, je chyba, ne „žádný svátek“', funct
     expect(fn () => app(HolidayCalendar::class)->isHoliday('2099-12-24'))->toThrow(RuntimeException::class, '2099');
 });
 
+it('kalendář odmítne datum v jiném tvaru než Y-m-d', function (string $datum) {
+    app(HolidayCalendar::class)->isHoliday($datum);
+})->throws(InvalidArgumentException::class)->with(['2026-12-24 00:00:00', '2026-12-4', 'abcd']);
+
 it('kalendář čte svátky z tabulky', function () {
     $kalendar = app(HolidayCalendar::class);
 

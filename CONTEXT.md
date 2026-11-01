@@ -44,6 +44,26 @@ Stav firmy po konci zkušebního období nebo po neprošlé platbě předplatné
 _Kód_: ReducedMode
 _Avoid_: jen pro čtení, zablokováno
 
+**Časové pásmo firmy**:
+Pásmo, ve kterém firma žije, třeba Europe/Prague. Podle něj se počítá den firmy i pracovní doba, včetně letního času. Zkratky jako SEČ nebo pevný posun se nepoužívají.
+_Kód_: Company.timezone
+_Avoid_: offset, zóna
+
+**Den firmy**:
+Kalendářní den v časovém pásmu firmy, do kterého věc patří. Určí se při zápisu a později se už nemění, ani když se změní čas.
+_Kód_: localDate
+_Avoid_: datum v UTC
+
+**Pracovní doba**:
+Kdy firma po dnech v týdnu pracuje, v jednom nebo více úsecích za den. Ve svátek pracovní doba není. Když v noci na změnu času hodina chybí, úsek se zkrátí, nikdy se neprodlouží.
+_Kód_: WorkingHours
+_Avoid_: otevírací doba, směna
+
+**Svátek**:
+Český státní svátek. Ten den se nepracuje a parťák ho nenabízí jako volný termín. Rok, pro který svátky chybí, je chyba, ne „žádný svátek“.
+_Kód_: HolidayCalendar
+_Avoid_: volno, dovolená
+
 ## Lidé
 
 **Člověk**:

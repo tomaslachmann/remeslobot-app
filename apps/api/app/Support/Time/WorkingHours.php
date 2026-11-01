@@ -74,9 +74,10 @@ final readonly class WorkingHours
      */
     public function on(string $date, HolidayCalendar $holidays): array
     {
+        LocalTime::assertDate($date);
         $day = CarbonImmutable::createFromFormat('!Y-m-d', $date, $this->timezone);
 
-        if (! $day instanceof CarbonImmutable || $day->format('Y-m-d') !== $date) {
+        if (! $day instanceof CarbonImmutable) {
             throw new InvalidArgumentException("Neplatné datum {$date}, čekám Y-m-d.");
         }
 

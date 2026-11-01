@@ -37,6 +37,7 @@ it('aplikace do tabulky svátků nezapíše', function (string $sql) {
     'insert' => "insert into holidays (date, name) values ('2040-01-01', 'x')",
     'update' => "update holidays set name = 'x' where date = '2026-12-24'",
     'delete' => "delete from holidays where date = '2026-12-24'",
+    // TRUNCATE aplikace nemá ani u ostatních tabulek; případ hlídá budoucí změnu výchozích práv.
     'truncate' => 'truncate table holidays',
 ]);
 
@@ -46,7 +47,7 @@ it('rok, který tabulka nepokrývá, je chyba, ne „žádný svátek“', funct
 
 it('kalendář odmítne datum v jiném tvaru než Y-m-d', function (string $datum) {
     app(HolidayCalendar::class)->isHoliday($datum);
-})->throws(InvalidArgumentException::class)->with(['2026-12-24 00:00:00', '2026-12-4', 'abcd']);
+})->throws(InvalidArgumentException::class)->with(['2026-12-24 00:00:00', '2026-12-4', 'abcd', '2026-02-30', '0000-00-00']);
 
 it('kalendář čte svátky z tabulky', function () {
     $kalendar = app(HolidayCalendar::class);

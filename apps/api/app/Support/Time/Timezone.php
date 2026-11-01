@@ -10,7 +10,8 @@ use InvalidArgumentException;
  * Pevné offsety (`+01:00`) a zkratky (`CEST`, ale i `CET` nebo `EST`, které PHP bere
  * jako pevný posun, přestože jsou v seznamu pásem) by neznaly letní čas. Odmítá
  * i `Etc/GMT±N`: má obrácené znaménko (`Etc/GMT+1` je −01:00), takže svádí k omylu.
- * `UTC` projde.
+ * `UTC` projde. Zpětně kompatibilní názvy závisí na databázi pásem: obraz API má
+ * vestavěnou, systémová tzdata v Ubuntu je má jen s balíčkem `tzdata-legacy`.
  */
 final class Timezone
 {

@@ -25,6 +25,9 @@ jobs:
           --health-retries 30
     steps:
       - uses: actions/checkout@v4
+      # PHP z runneru bere systémovou tzdata; zpětně kompatibilní pásma (Europe/Kiev)
+      # jsou jen v tzdata-legacy. Obraz API má vestavěnou databázi pásem i s nimi.
+      - run: sudo apt-get update -q && sudo apt-get install -y -q tzdata-legacy
       - uses: shivammathur/setup-php@v2
         with:
           php-version: "8.5"

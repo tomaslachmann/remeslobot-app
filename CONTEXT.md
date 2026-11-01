@@ -55,12 +55,12 @@ _Kód_: localDate
 _Avoid_: datum v UTC
 
 **Pracovní doba**:
-Kdy firma po dnech v týdnu pracuje, v jednom nebo více úsecích za den. Ve svátek pracovní doba není. Když v noci na změnu času hodina chybí, úsek se zkrátí, nikdy se neprodlouží.
+Kdy firma po dnech v týdnu pracuje, v jednom nebo více úsecích za den. Ve svátek pracovní doba není. Když v noci na jarní změnu času hodina chybí, úsek se zkrátí. Na podzim se hodina opakuje, takže úsek přes ni trvá o hodinu déle.
 _Kód_: WorkingHours
 _Avoid_: otevírací doba, směna
 
 **Svátek**:
-Český státní svátek. Ten den se nepracuje a parťák ho nenabízí jako volný termín. Rok, pro který svátky chybí, je chyba, ne „žádný svátek“.
+Den pracovního klidu v ČR (státní i ostatní svátek, třeba Velký pátek nebo Štědrý den). Ten den se nepracuje a parťák ho nenabízí jako volný termín. Rok, pro který svátky chybí, je chyba, ne „žádný svátek“.
 _Kód_: HolidayCalendar
 _Avoid_: volno, dovolená
 

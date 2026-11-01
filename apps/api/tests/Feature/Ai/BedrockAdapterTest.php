@@ -9,7 +9,6 @@ use App\Domain\Ai\StopReason;
 use App\Domain\Ai\Tool;
 use App\Domain\Ai\ToolResult;
 use Illuminate\Http\Client\Request;
-use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Http;
 
 /*
@@ -154,7 +153,6 @@ it('když se v konfiguraci změní model, volá nový model a nic jiného se nem
 
     Http::assertSent(fn (Request $request) => $request->url() === BEDROCK_URL
         && $request->data()['model'] === 'eu.anthropic.claude-sonnet-5-5');
-    expect(DB::connection('pgsql_log')->table('model_calls')->value('model'))->toBe('eu.anthropic.claude-sonnet-5-5');
 });
 
 it('předá úsilí z konfigurace', function () {
@@ -166,12 +164,10 @@ it('předá úsilí z konfigurace', function () {
     Http::assertSent(fn (Request $request) => $request->data()['output_config'] === ['effort' => 'low']);
 });
 
-it('chybu poskytovatele vrátí jako ModelFailed a zaznamená ji', function () {
+it('chybu poskytovatele vrátí jako ModelFailed', function () {
     Http::fake([BEDROCK_URL => Http::response(['type' => 'error', 'error' => ['type' => 'overloaded_error', 'message' => 'Overloaded']], 529)]);
 
     expect(fn () => app(Model::class)->reply(bedrockPrompt()))->toThrow(ModelFailed::class);
-
-    expect(DB::connection('pgsql_log')->table('model_calls')->value('status'))->toBe('failed');
 });
 
 it('bez API klíče odmítne volat', function () {

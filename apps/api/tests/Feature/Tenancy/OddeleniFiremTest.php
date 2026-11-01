@@ -76,6 +76,21 @@ it('zápis mimo Actions::run databáze odmítne i se správným kontextem firmy'
         ->toThrow(QueryException::class);
 });
 
+it('kontext na jiném spojení nemění kontext hlavního spojení a po skončení na něm nezůstane', function () {
+    [$a, $b] = Firmy::dve();
+    $kontext = fn (string $spojeni) => DB::connection($spojeni)->scalar("select current_setting('app.company_id', true)");
+
+    $uvnitr = CompanyContext::run($a->id, fn () => CompanyContext::run($b->id, fn () => [
+        'current' => CompanyContext::current(),
+        'pgsql' => $kontext('pgsql'),
+        'pgsql_log' => $kontext('pgsql_log'),
+    ], 'pgsql_log'));
+
+    expect($uvnitr)->toBe(['current' => $a->id, 'pgsql' => $a->id, 'pgsql_log' => $b->id])
+        ->and($kontext('pgsql_log'))->toBeIn(['', null])
+        ->and(CompanyContext::current())->toBeNull();
+});
+
 it('kontext po skončení transakce na spojení nezůstane', function () {
     [$a] = Firmy::dve();
 
@@ -163,7 +178,7 @@ it('složený cizí klíč odmítne odkaz na záznam jiné firmy', function () {
     expect(CompanyContext::run($a->id, fn () => DB::table('test_deti')->count()))->toBe(1);
 });
 
-it('každá firemní tabulka má vynucenou RLS, čtení podle firmy a zápis jen uvnitř akce', function () {
+it('každá firemní tabulka má vynucenou RLS, čtení podle firmy a zápis jen uvnitř akce (technické logy mají vlastní tvar)', function () {
     $tabulky = DB::select(<<<'SQL'
         select c.relname as tabulka,
                case when c.relname = 'companies' then 'id' else 'company_id' end as sloupec,
@@ -181,15 +196,31 @@ it('každá firemní tabulka má vynucenou RLS, čtení podle firmy a zápis jen
         group by c.oid, c.relname, c.relrowsecurity, c.relforcerowsecurity
         SQL);
 
-    expect(array_column($tabulky, 'tabulka'))->toContain('companies', 'memberships', 'action_invocations');
+    // Technické logy zapisuje aplikace mimo Actions::run (ADR 0035, CompanyTable::enableLogRls):
+    // čtou se jen v kontextu firmy, zapisují bez příznaku akce a měnit ani mazat je aplikace nesmí.
+    $technickeLogy = ['model_calls'];
+
+    expect(array_column($tabulky, 'tabulka'))->toContain('companies', 'memberships', 'action_invocations', ...$technickeLogy);
 
     foreach ($tabulky as $t) {
-        $firma = "({$t->sloupec} = (NULLIF(current_setting('app.company_id'::text, true), ''::text))::uuid)";
+        $kontext = "(NULLIF(current_setting('app.company_id'::text, true), ''::text))::uuid";
+        $firma = "({$t->sloupec} = {$kontext})";
         $zapis = "({$firma} AND (({$t->sloupec})::text = current_setting('app.in_action'::text, true)))";
 
         expect($t->zapnuta)->toBeTrue("{$t->tabulka}: RLS vypnutá")
-            ->and($t->vynucena)->toBeTrue("{$t->tabulka}: RLS není vynucená")
-            ->and($t->hlida_mazani)->toBeTrue("{$t->tabulka}: chybí trigger proti mazání mimo akci")
+            ->and($t->vynucena)->toBeTrue("{$t->tabulka}: RLS není vynucená");
+
+        if (in_array($t->tabulka, $technickeLogy, true)) {
+            expect($t->hlida_mazani)->toBeFalse("{$t->tabulka}: technický log nemá trigger proti mazání, mazat ho aplikace nesmí vůbec")
+                ->and(json_decode($t->politiky, true))->toBe([
+                    ['cmd' => 'INSERT', 'permissive' => 'PERMISSIVE', 'qual' => null, 'with_check' => "(NOT ({$t->sloupec} IS DISTINCT FROM {$kontext}))"],
+                    ['cmd' => 'SELECT', 'permissive' => 'PERMISSIVE', 'qual' => $firma, 'with_check' => null],
+                ], "{$t->tabulka}: technický log má jen čtení podle firmy a zápis podle kontextu");
+
+            continue;
+        }
+
+        expect($t->hlida_mazani)->toBeTrue("{$t->tabulka}: chybí trigger proti mazání mimo akci")
             ->and(json_decode($t->politiky, true))->toBe([
                 ['cmd' => 'DELETE', 'permissive' => 'PERMISSIVE', 'qual' => $zapis, 'with_check' => null],
                 ['cmd' => 'INSERT', 'permissive' => 'PERMISSIVE', 'qual' => null, 'with_check' => $zapis],

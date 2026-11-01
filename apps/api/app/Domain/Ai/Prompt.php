@@ -3,7 +3,8 @@
 namespace App\Domain\Ai;
 
 /**
- * Vstup jednoho volání modelu. Nenese název modelu: ten je jen v konfiguraci.
+ * Vstup jednoho volání modelu. Nenese název modelu (ten je jen v konfiguraci)
+ * ani firmu: záznam volání ji bere z `CompanyContext`.
  */
 final readonly class Prompt
 {
@@ -11,7 +12,6 @@ final readonly class Prompt
      * @param  list<Message>  $messages
      * @param  list<Tool>  $tools
      * @param  string  $purpose  k čemu volání slouží (např. `tah`, `eval`), jen pro záznam volání
-     * @param  string|null  $companyId  firma, za kterou se volá; `null` u volání mimo firmu (eval)
      * @param  int|null  $maxTokens  `null` znamená výchozí hodnotu z konfigurace
      */
     public function __construct(
@@ -19,7 +19,6 @@ final readonly class Prompt
         public array $messages,
         public string $purpose,
         public array $tools = [],
-        public ?string $companyId = null,
         public ?int $maxTokens = null,
     ) {}
 

@@ -20,10 +20,14 @@ use LogicException;
  *
  * Kontext končí před COMMITem: `DB::afterCommit`, události s `ShouldDispatchAfterCommit`
  * a joby s `afterCommit` běží bez něj a musí si ho otevřít znovu.
+ *
+ * Kontext patří spojení: každé spojení je vlastní session v databázi. Technický log
+ * (`pgsql_log`) si kontext otevře na svém spojení a kontext hlavního spojení tím nezmění.
  */
 final class CompanyContext
 {
-    private static ?string $current = null;
+    /** @var array<string, string|null> firma v kontextu podle názvu spojení */
+    private static array $current = [];
 
     /**
      * Pozor: vše, co callback vrátí, se musí vyhodnotit uvnitř. Líný výsledek
@@ -33,22 +37,24 @@ final class CompanyContext
      * @template T
      *
      * @param  Closure(): T  $callback
+     * @param  string|null  $connection  spojení, na kterém transakce s kontextem běží; `null` je hlavní
      * @return T
      */
-    public static function run(string $companyId, Closure $callback): mixed
+    public static function run(string $companyId, Closure $callback, ?string $connection = null): mixed
     {
         if (! Str::isUuid($companyId)) {
             throw new InvalidArgumentException("Neplatné ID firmy {$companyId}.");
         }
         $companyId = strtolower($companyId);
+        $connection ??= DB::getDefaultConnection();
 
-        return DB::transaction(function () use ($companyId, $callback) {
-            $previous = self::$current;
+        return DB::connection($connection)->transaction(function () use ($connection, $companyId, $callback) {
+            $previous = self::$current[$connection] ?? null;
 
             try {
-                self::apply($companyId);
+                self::apply($connection, $companyId);
                 $result = $callback();
-                self::apply($previous);
+                self::apply($connection, $previous);
 
                 return $result;
             } finally {
@@ -56,24 +62,27 @@ final class CompanyContext
                 // v databázi zablokovaná a rollback vrátí `app.company_id` sám. Stav
                 // v PHP se ale musí vrátit vždy, jinak by firma zůstala pro další práci
                 // v procesu (worker).
-                self::$current = $previous;
+                self::$current[$connection] = $previous;
             }
         });
     }
 
+    /**
+     * Firma v kontextu hlavního spojení.
+     */
     public static function current(): ?string
     {
-        return self::$current;
+        return self::$current[DB::getDefaultConnection()] ?? null;
     }
 
     public static function require(): string
     {
-        return self::$current ?? throw new LogicException('Chybí kontext firmy: použij CompanyContext::run().');
+        return self::current() ?? throw new LogicException('Chybí kontext firmy: použij CompanyContext::run().');
     }
 
-    private static function apply(?string $companyId): void
+    private static function apply(string $connection, ?string $companyId): void
     {
-        DB::select("select set_config('app.company_id', ?, true)", [$companyId ?? '']);
-        self::$current = $companyId;
+        DB::connection($connection)->select("select set_config('app.company_id', ?, true)", [$companyId ?? '']);
+        self::$current[$connection] = $companyId;
     }
 }

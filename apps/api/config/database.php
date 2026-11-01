@@ -117,6 +117,16 @@ return [
             'password' => env('DB_OWNER_PASSWORD', ''),
         ],
 
+        // Mazání po retenci (`model:prune`): role s BYPASSRLS, která smí jen číst a mazat
+        // tabulky, na které jí to dá migrace (`CompanyTable::enableLogRls`). Není vlastník
+        // schématu ani superuser (ADR 0035). Liší se jen přihlášení.
+        'pgsql_retention' => [
+            ...$pgsql,
+            'url' => env('DB_RETENTION_URL'),
+            'username' => env('DB_RETENTION_USERNAME', 'root'),
+            'password' => env('DB_RETENTION_PASSWORD', ''),
+        ],
+
         'sqlsrv' => [
             'driver' => 'sqlsrv',
             'url' => env('DB_URL'),

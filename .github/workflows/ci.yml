@@ -32,14 +32,15 @@ jobs:
           coverage: none
       - run: composer install --no-interaction --no-progress --prefer-dist
       - run: cp .env.example .env && php artisan key:generate
-      - name: Aplikační role bez BYPASSRLS
+      - name: Aplikační role bez BYPASSRLS a retenční role
         working-directory: .
         env:
           PGPASSWORD: remeslobot
         run: |
           psql -h 127.0.0.1 -U remeslobot -d remeslobot_test -v ON_ERROR_STOP=1 \
             -c "CREATE ROLE remeslobot_app LOGIN PASSWORD 'remeslobot_app' NOSUPERUSER NOBYPASSRLS" \
-            -c "GRANT CONNECT ON DATABASE remeslobot_test TO remeslobot_app" \
+            -c "CREATE ROLE remeslobot_retention LOGIN PASSWORD 'remeslobot_retention' NOSUPERUSER BYPASSRLS" \
+            -c "GRANT CONNECT ON DATABASE remeslobot_test TO remeslobot_app, remeslobot_retention" \
             -f docker/postgres/grants.sql
       - run: vendor/bin/pint --test
       - run: vendor/bin/phpstan analyse --no-progress --memory-limit=1G

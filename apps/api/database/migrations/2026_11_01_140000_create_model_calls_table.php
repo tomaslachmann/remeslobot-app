@@ -1,5 +1,6 @@
 <?php
 
+use App\Support\Tenancy\CompanyTable;
 use Illuminate\Database\Migrations\Migration;
 use Illuminate\Database\Schema\Blueprint;
 use Illuminate\Support\Facades\Schema;
@@ -10,8 +11,8 @@ return new class extends Migration
     {
         Schema::create('model_calls', function (Blueprint $table) {
             $table->uuid('id')->primary();
-            // Zatím bez cizího klíče a RLS: firmy přidává ticket #9, pak sem přibude vazba a politika.
-            $table->uuid('company_id')->nullable()->index();
+            // Bez firmy jsou jen volání mimo firmu (evaly).
+            $table->foreignUuid('company_id')->nullable()->index()->constrained('companies')->restrictOnDelete();
             $table->string('purpose', 64);
             $table->string('provider', 32);
             $table->string('model', 128);
@@ -30,6 +31,8 @@ return new class extends Migration
             $table->timestampTz('created_at');
             $table->timestampTz('retain_until')->index();
         });
+        // Technický log mimo Actions::run (ADR 0035): vlastní politiky, mění ho jen retence.
+        CompanyTable::enableLogRls('model_calls');
     }
 
     public function down(): void

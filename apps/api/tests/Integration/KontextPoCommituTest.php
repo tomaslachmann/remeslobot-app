@@ -93,9 +93,14 @@ it('model načtený bez company_id nejde změnit, chyba to řekne', function () 
         ->toThrow(LogicException::class, 'bez company_id');
 });
 
-it('každý model nad tabulkou s company_id používá BelongsToCompany', function () {
+it('každý model nad tabulkou s company_id používá BelongsToCompany (kromě technických logů)', function () {
+    // Technický log není doménový model (ADR 0035): firmu nebere z modelu, ale z kontextu
+    // při zápisu, a měnit ho aplikace nesmí. Firmy odděluje jen RLS (CompanyTable::enableLogRls),
+    // její tvar ověřuje test politik v OddeleniFiremTest.
+    $technickeLogy = ['model_calls'];
     $soubory = new RecursiveIteratorIterator(new RecursiveDirectoryIterator(app_path(), FilesystemIterator::SKIP_DOTS));
     $chybi = [];
+    $vyjimky = [];
 
     foreach ($soubory as $soubor) {
         if ($soubor->getExtension() !== 'php') {
@@ -108,10 +113,13 @@ it('každý model nad tabulkou s company_id používá BelongsToCompany', functi
         }
 
         $tabulka = (new $trida)->getTable();
-        if (Schema::hasColumn($tabulka, 'company_id') && ! in_array(BelongsToCompany::class, class_uses_recursive($trida), true)) {
+        if (in_array($tabulka, $technickeLogy, true)) {
+            $vyjimky[] = $tabulka;
+        } elseif (Schema::hasColumn($tabulka, 'company_id') && ! in_array(BelongsToCompany::class, class_uses_recursive($trida), true)) {
             $chybi[] = $trida;
         }
     }
 
-    expect($chybi)->toBe([]);
+    expect($chybi)->toBe([])
+        ->and($vyjimky)->toBe($technickeLogy, 'výjimka míří na tabulku, nad kterou už žádný model není');
 });

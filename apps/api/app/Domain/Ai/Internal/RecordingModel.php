@@ -6,7 +6,9 @@ use App\Domain\Ai\Model;
 use App\Domain\Ai\ModelFailed;
 use App\Domain\Ai\Prompt;
 use App\Domain\Ai\Reply;
+use App\Support\Tenancy\CompanyContext;
 use Closure;
+use Illuminate\Support\Facades\DB;
 use Throwable;
 
 /**
@@ -16,6 +18,7 @@ use Throwable;
  * Záznam je technický log (výjimka z ADR 0035): zapisuje se vlastním spojením `pgsql_log`
  * mimo transakci volajícího, aby ho rollback nesmazal, a jen jako best-effort. Když zápis
  * selže, volání modelu se tím nezkazí a do logu aplikace se nedostane obsah promptu.
+ * Firma záznamu je firma z `CompanyContext` volajícího; bez kontextu (eval) je záznam bez firmy.
  */
 final readonly class RecordingModel implements Model
 {
@@ -64,11 +67,11 @@ final readonly class RecordingModel implements Model
     private function write(Prompt $prompt, ?Reply $reply, int $latencyMs, ?int $firstTextMs, ?Throwable $error): void
     {
         $usage = $reply?->usage;
-        $connection = ModelCall::query()->getConnection();
+        $companyId = CompanyContext::current();
+        $connection = (new ModelCall)->getConnectionName();
 
-        // Savepoint: chyba zápisu nesmí zablokovat případnou transakci na logovacím spojení.
-        $connection->transaction(fn () => ModelCall::query()->create([
-            'company_id' => $prompt->companyId,
+        $create = fn () => ModelCall::query()->create([
+            'company_id' => $companyId,
             'purpose' => $prompt->purpose,
             'provider' => $this->provider,
             'model' => $this->model,
@@ -85,7 +88,13 @@ final readonly class RecordingModel implements Model
             'latency_ms' => $latencyMs,
             'first_text_ms' => $firstTextMs,
             'retain_until' => now()->addDays($this->retentionDays),
-        ]));
+        ]);
+
+        // Vlastní transakce (savepoint): chyba zápisu nesmí zablokovat případnou transakci
+        // na logovacím spojení. RLS čte firmu z kontextu, proto se otevře i na tomto spojení.
+        $companyId === null
+            ? DB::connection($connection)->transaction($create)
+            : CompanyContext::run($companyId, $create, $connection);
     }
 
     private static function msSince(int|float $started): int

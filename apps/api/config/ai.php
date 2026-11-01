@@ -36,9 +36,10 @@ return [
         'max_retries' => (int) env('AI_BEDROCK_MAX_RETRIES', 2),
     ],
 
-    // Záznam volání modelu: obsahuje vstup a výstup (osobní údaje), proto krátká retence (ADR 0040).
+    // Záznam volání modelu: obsahuje vstup a výstup (osobní údaje), proto krátká retence,
+    // nejvýš 30 dní (ADR 0035, 0040). Delší hodnota z prostředí se zkrátí na 30.
     'calls' => [
-        'retention_days' => (int) env('AI_CALLS_RETENTION_DAYS', 30),
+        'retention_days' => min((int) env('AI_CALLS_RETENTION_DAYS', 30), 30),
     ],
 
     // Ceník v USD za milion tokenů podle ID modelu. Regionální a geografické profily Bedrocku

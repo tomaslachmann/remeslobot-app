@@ -12,6 +12,9 @@ use Illuminate\Database\Eloquent\Model;
  * Záznam jednoho volání modelu. Obsahuje vstup a výstup, tedy i osobní údaje, proto má krátkou
  * retenci (`retain_until`, ADR 0040) a maže se plánovaným `model:prune`.
  *
+ * Technický log, ne doménový model (ADR 0035): nepoužívá `BelongsToCompany`, firmu bere
+ * z kontextu při zápisu a čtení hlídá RLS (`CompanyTable::enableLogRls`).
+ *
  * @property string $id
  * @property string|null $company_id
  * @property string $purpose
@@ -45,11 +48,13 @@ final class ModelCall extends Model
     protected $guarded = [];
 
     /**
+     * Maže retenční role: aplikace záznamy jiných firem nevidí a mazat nesmí žádné.
+     *
      * @return Builder<self>
      */
     public function prunable(): Builder
     {
-        return self::query()->where('retain_until', '<=', now());
+        return self::on('pgsql_retention')->where('retain_until', '<=', now());
     }
 
     protected function casts(): array

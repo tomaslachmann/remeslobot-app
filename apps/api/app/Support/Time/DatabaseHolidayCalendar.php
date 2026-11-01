@@ -3,9 +3,12 @@
 namespace App\Support\Time;
 
 use Illuminate\Support\Facades\DB;
+use RuntimeException;
 
 /**
- * Svátky z tabulky `holidays`, načtené po rocích.
+ * Svátky z tabulky `holidays`, načtené po rocích. Načtený rok platí po dobu procesu
+ * (worker se po nasazení migrace se svátky musí restartovat, `queue:restart`).
+ * Rok, který tabulka nepokrývá, je chyba, ne „žádný svátek“.
  */
 final class DatabaseHolidayCalendar implements HolidayCalendar
 {
@@ -16,14 +19,16 @@ final class DatabaseHolidayCalendar implements HolidayCalendar
     {
         $year = (int) substr($date, 0, 4);
 
-        $this->years[$year] ??= array_fill_keys(
-            DB::table('holidays')
-                ->whereBetween('date', ["{$year}-01-01", "{$year}-12-31"])
-                ->pluck('date')
-                ->map(fn (mixed $d) => is_string($d) ? $d : '')
-                ->all(),
-            true,
-        );
+        if (! isset($this->years[$year])) {
+            /** @var list<string> $dates */
+            $dates = DB::table('holidays')->whereBetween('date', ["{$year}-01-01", "{$year}-12-31"])->pluck('date')->all();
+
+            if ($dates === []) {
+                throw new RuntimeException("Svátky pro rok {$year} v tabulce holidays chybí. Přidej migraci.");
+            }
+
+            $this->years[$year] = array_fill_keys($dates, true);
+        }
 
         return isset($this->years[$year][$date]);
     }

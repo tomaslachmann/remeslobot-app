@@ -19,8 +19,12 @@ return new class extends Migration
             $table->string('name');
         });
 
-        // Sdílená data bez firmy: aplikace je smí jen číst.
-        DB::statement('revoke insert, update, delete, truncate on holidays from remeslobot_app');
+        // Sdílená data bez firmy: aplikace je smí jen číst. Role aplikace je ta,
+        // pod kterou se připojuje výchozí spojení (ADR 0011).
+        $appRole = config('database.connections.pgsql.username');
+        if (is_string($appRole) && DB::scalar('select exists(select 1 from pg_roles where rolname = ?)', [$appRole]) === true) {
+            DB::statement('revoke insert, update, delete, truncate on holidays from '.DB::getQueryGrammar()->wrap($appRole));
+        }
 
         DB::table('holidays')->insert(array_map(fn (array $row) => ['date' => $row[0], 'name' => $row[1]], [
             ['2026-01-01', 'Den obnovy samostatného českého státu, Nový rok'],

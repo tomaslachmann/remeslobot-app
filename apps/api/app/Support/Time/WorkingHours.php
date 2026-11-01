@@ -4,19 +4,21 @@ namespace App\Support\Time;
 
 use Carbon\CarbonImmutable;
 use DateTimeZone;
+use Exception;
 use InvalidArgumentException;
 
 /**
  * Pracovní doba firmy po dnech v týdnu v jejím časovém pásmu.
  * Ve státní svátek pracovní doba neexistuje.
  *
- * Změna času: úsek nebo jeho část v jarní mezeře (neexistující hodina) se zkrátí,
- * a když po převodu nezbude nic, vypadne. V podzimní dvojí hodině bere PHP druhý
- * výskyt (zimní čas), takže úsek 01:00–02:30 v den změny trvá 2,5 h.
+ * Změna času: čas v jarní mezeře (neexistující hodina) se přichytí k okamžiku
+ * přechodu, takže se úsek jen zkrátí, a když z něj nic nezbude, vypadne; nikdy se
+ * neprodlouží ani nepřekryje s dalším. V podzimní dvojí hodině bere PHP druhý výskyt
+ * (zimní čas), takže úsek 01:00–02:30 v den změny trvá 2,5 h.
  */
 final readonly class WorkingHours
 {
-    private const TIME = '/^([01]\d|2[0-3]):[0-5]\d$/';
+    private const TIME = '/\A([01]\d|2[0-3]):[0-5]\d\z/';
 
     /** @var array<int, list<array{string, string}>> */
     public array $week;
@@ -28,7 +30,9 @@ final readonly class WorkingHours
         public string $timezone,
         array $week,
     ) {
-        if (! in_array($timezone, DateTimeZone::listIdentifiers(), true)) {
+        try {
+            new DateTimeZone($timezone);
+        } catch (Exception) {
             throw new InvalidArgumentException("Neznámé časové pásmo {$timezone}.");
         }
 
@@ -87,8 +91,8 @@ final readonly class WorkingHours
         $result = [];
 
         foreach ($this->week[$day->dayOfWeekIso] ?? [] as [$from, $to]) {
-            $start = CarbonImmutable::parse("{$date} {$from}", $this->timezone)->utc();
-            $end = CarbonImmutable::parse("{$date} {$to}", $this->timezone)->utc();
+            $start = $this->instant($date, $from);
+            $end = $this->instant($date, $to);
 
             if ($start < $end) {
                 $result[] = [$start, $end];
@@ -96,5 +100,29 @@ final readonly class WorkingHours
         }
 
         return $result;
+    }
+
+    /**
+     * Místní čas jako okamžik v UTC. Čas, který kvůli jarní změně neexistuje,
+     * PHP posune o celou mezeru dopředu; my ho přichytíme k okamžiku přechodu.
+     */
+    private function instant(string $date, string $time): CarbonImmutable
+    {
+        $local = CarbonImmutable::parse("{$date} {$time}", $this->timezone);
+
+        if ($local->format('H:i') === $time) {
+            return $local->utc();
+        }
+
+        $day = CarbonImmutable::parse($date, $this->timezone);
+        $transitions = (new DateTimeZone($this->timezone))->getTransitions($day->getTimestamp(), $day->addDay()->getTimestamp());
+
+        foreach ($transitions as $transition) {
+            if ($transition['ts'] > $day->getTimestamp()) {
+                return CarbonImmutable::createFromTimestampUTC($transition['ts']);
+            }
+        }
+
+        return $local->utc();
     }
 }

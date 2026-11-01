@@ -25,6 +25,9 @@ services:
     working_dir: /app
     volumes:
       - ./apps/api:/app
+      - ./packages/contracts:/contracts
+    environment:
+      OPENAPI_CONTRACT: /contracts/openapi.json
     ports:
       - "8000:8000"
     depends_on:

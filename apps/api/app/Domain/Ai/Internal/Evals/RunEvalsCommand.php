@@ -4,11 +4,13 @@ namespace App\Domain\Ai\Internal\Evals;
 
 use App\Domain\Ai\Internal\Pricing;
 use App\Domain\Ai\Model;
+use App\Domain\Ai\ModelFailed;
 use Illuminate\Console\Command;
 use Illuminate\Support\Facades\Config;
 use Illuminate\Support\Facades\File;
 use Illuminate\Support\Str;
 use InvalidArgumentException;
+use Symfony\Component\Yaml\Exception\ParseException;
 
 /**
  * Spouštěč eval sady. Volá skutečný model, takže stojí peníze: běží jen ručně nebo v noci
@@ -35,7 +37,7 @@ final class RunEvalsCommand extends Command
 
         try {
             $cases = $this->cases($path);
-        } catch (InvalidArgumentException $e) {
+        } catch (InvalidArgumentException|ParseException $e) {
             $this->components->error($e->getMessage());
 
             return self::FAILURE;
@@ -55,8 +57,15 @@ final class RunEvalsCommand extends Command
 
         $this->components->info(sprintf('Eval sada: %d případů proti %s (%s).', count($cases), $modelId, $driver));
 
-        $report = (new EvalRunner($this->laravel->make(Model::class), new Pricing($prices)))
-            ->run($cases, $modelId, $driver);
+        try {
+            $runner = new EvalRunner($this->laravel->make(Model::class), new Pricing($prices));
+        } catch (ModelFailed $e) {
+            $this->components->error('Model nejde sestavit: '.$e->getMessage());
+
+            return self::FAILURE;
+        }
+
+        $report = $runner->run($cases, $modelId, $driver);
 
         $this->table(
             ['Případ', 'Výsledek', 'ms', 'Tokeny', 'Cena µUSD'],
@@ -91,6 +100,11 @@ final class RunEvalsCommand extends Command
         $only = $this->option('case');
         if ($only !== []) {
             $cases = array_values(array_filter($cases, fn (EvalCase $case) => in_array($case->id, $only, true)));
+            $missing = array_diff($only, array_map(fn (EvalCase $case) => $case->id, $cases));
+
+            if ($missing !== []) {
+                throw new InvalidArgumentException('Neznámé případy: '.implode(', ', $missing).'.');
+            }
         }
 
         $ids = array_map(fn (EvalCase $case) => $case->id, $cases);

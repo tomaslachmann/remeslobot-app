@@ -25,11 +25,11 @@ it('maže záznamy volání po retenční lhůtě a mladší nechá', function (
     $this->travelBack();
     callModel('nový dotaz');
 
-    expect(DB::table('model_calls')->count())->toBe(2);
+    expect(DB::connection('pgsql_log')->table('model_calls')->count())->toBe(2);
 
     $this->artisan('model:prune', ['--model' => [MODEL_CALL_CLASS]])->assertSuccessful();
 
-    $left = DB::table('model_calls')->pluck('request')->map(fn ($request) => json_decode($request, true)['messages'][0]['content'][0]['text']);
+    $left = DB::connection('pgsql_log')->table('model_calls')->pluck('request')->map(fn ($request) => json_decode($request, true)['messages'][0]['content'][0]['text']);
     expect($left->all())->toBe(['nový dotaz']);
 });
 
@@ -40,7 +40,7 @@ it('nastaví retenci podle konfigurace', function () {
 
     callModel('dotaz');
 
-    expect(DB::table('model_calls')->value('retain_until'))->toStartWith(now()->addDays(7)->format('Y-m-d H:i:s'));
+    expect(DB::connection('pgsql_log')->table('model_calls')->value('retain_until'))->toStartWith(now()->addDays(7)->format('Y-m-d H:i:s'));
 });
 
 it('maže záznamy každý den plánovačem', function () {

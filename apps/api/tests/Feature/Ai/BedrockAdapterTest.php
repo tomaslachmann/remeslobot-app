@@ -111,7 +111,7 @@ it('volá Messages API na bedrock-runtime v EU s modelem z konfigurace', functio
             && $request->hasHeader('Authorization', 'Bearer test-bedrock-key')
             && $body['model'] === 'eu.anthropic.claude-haiku-5-5'
             && $body['stream'] === true
-            && $body['max_tokens'] === 4096
+            && $body['max_tokens'] === 8192
             && $body['system'] === 'Jsi Bára, AI asistentka instalatéra.'
             && $body['messages'] === [['role' => 'user', 'content' => [['type' => 'text', 'text' => 'Kape mi baterie, kolik stojí výměna?']]]]
             && $body['tools'][0]['name'] === 'preda_remeslnikovi'
@@ -154,7 +154,7 @@ it('když se v konfiguraci změní model, volá nový model a nic jiného se nem
 
     Http::assertSent(fn (Request $request) => $request->url() === BEDROCK_URL
         && $request->data()['model'] === 'eu.anthropic.claude-sonnet-5-5');
-    expect(DB::table('model_calls')->value('model'))->toBe('eu.anthropic.claude-sonnet-5-5');
+    expect(DB::connection('pgsql_log')->table('model_calls')->value('model'))->toBe('eu.anthropic.claude-sonnet-5-5');
 });
 
 it('předá úsilí z konfigurace', function () {
@@ -171,7 +171,7 @@ it('chybu poskytovatele vrátí jako ModelFailed a zaznamená ji', function () {
 
     expect(fn () => app(Model::class)->reply(bedrockPrompt()))->toThrow(ModelFailed::class);
 
-    expect(DB::table('model_calls')->value('status'))->toBe('failed');
+    expect(DB::connection('pgsql_log')->table('model_calls')->value('status'))->toBe('failed');
 });
 
 it('bez API klíče odmítne volat', function () {
@@ -180,4 +180,75 @@ it('bez API klíče odmítne volat', function () {
 
     expect(fn () => app(Model::class))->toThrow(ModelFailed::class, 'AWS_BEARER_TOKEN_BEDROCK');
     Http::assertNothingSent();
+});
+
+/**
+ * @return list<array<string, mixed>>
+ */
+function zastaveniEvents(string $stopReason, array $bloky): array
+{
+    return [
+        ['type' => 'message_start', 'message' => [
+            'id' => 'msg_2', 'type' => 'message', 'role' => 'assistant', 'model' => 'claude-haiku-5-5', 'content' => [],
+            'stop_reason' => null, 'stop_sequence' => null,
+            'usage' => ['input_tokens' => 10, 'output_tokens' => 1],
+        ]],
+        ...$bloky,
+        ['type' => 'message_delta', 'delta' => ['stop_reason' => $stopReason, 'stop_sequence' => null], 'usage' => ['output_tokens' => 5]],
+        ['type' => 'message_stop'],
+    ];
+}
+
+it('došlé kontextové okno vrátí odpověď s důvodem, ne selhání', function () {
+    Http::fake(streamResponse(zastaveniEvents('model_context_window_exceeded', [
+        ['type' => 'content_block_start', 'index' => 0, 'content_block' => ['type' => 'text', 'text' => '']],
+        ['type' => 'content_block_delta', 'index' => 0, 'delta' => ['type' => 'text_delta', 'text' => 'Část odpovědi']],
+        ['type' => 'content_block_stop', 'index' => 0],
+    ])));
+
+    $reply = app(Model::class)->reply(bedrockPrompt());
+
+    expect($reply->stopReason)->toBe(StopReason::ModelContextWindowExceeded)
+        ->and($reply->text())->toBe('Část odpovědi');
+});
+
+it('neznámý důvod zastavení vrátí odpověď s důvodem Unknown', function () {
+    Http::fake(streamResponse(zastaveniEvents('neco_noveho', [
+        ['type' => 'content_block_start', 'index' => 0, 'content_block' => ['type' => 'text', 'text' => '']],
+        ['type' => 'content_block_delta', 'index' => 0, 'delta' => ['type' => 'text_delta', 'text' => 'Hotovo']],
+        ['type' => 'content_block_stop', 'index' => 0],
+    ])));
+
+    expect(app(Model::class)->reply(bedrockPrompt())->stopReason)->toBe(StopReason::Unknown);
+});
+
+it('useknuté volání nástroje na max_tokens nevrátí, odpověď skončí s MaxTokens', function () {
+    Http::fake(streamResponse(zastaveniEvents('max_tokens', [
+        ['type' => 'content_block_start', 'index' => 0, 'content_block' => ['type' => 'text', 'text' => '']],
+        ['type' => 'content_block_delta', 'index' => 0, 'delta' => ['type' => 'text_delta', 'text' => 'Předám to.']],
+        ['type' => 'content_block_stop', 'index' => 0],
+        ['type' => 'content_block_start', 'index' => 1, 'content_block' => ['type' => 'tool_use', 'id' => 'toolu_02', 'name' => 'preda_remeslnikovi', 'input' => (object) []]],
+        ['type' => 'content_block_delta', 'index' => 1, 'delta' => ['type' => 'input_json_delta', 'partial_json' => '{"shrnuti": "Kap']],
+    ])));
+
+    $reply = app(Model::class)->reply(bedrockPrompt());
+
+    expect($reply->stopReason)->toBe(StopReason::MaxTokens)
+        ->and($reply->toolCalls())->toBe([])
+        ->and($reply->text())->toBe('Předám to.');
+});
+
+it('prázdný textový blok v odpovědi nenechá', function () {
+    Http::fake(streamResponse(zastaveniEvents('tool_use', [
+        ['type' => 'content_block_start', 'index' => 0, 'content_block' => ['type' => 'text', 'text' => '']],
+        ['type' => 'content_block_stop', 'index' => 0],
+        ['type' => 'content_block_start', 'index' => 1, 'content_block' => ['type' => 'tool_use', 'id' => 'toolu_03', 'name' => 'preda_remeslnikovi', 'input' => (object) []]],
+        ['type' => 'content_block_delta', 'index' => 1, 'delta' => ['type' => 'input_json_delta', 'partial_json' => '{"shrnuti": "x"}']],
+        ['type' => 'content_block_stop', 'index' => 1],
+    ])));
+
+    $reply = app(Model::class)->reply(bedrockPrompt());
+
+    expect($reply->content)->toHaveCount(1)
+        ->and($reply->toolCalls()[0]->id)->toBe('toolu_03');
 });

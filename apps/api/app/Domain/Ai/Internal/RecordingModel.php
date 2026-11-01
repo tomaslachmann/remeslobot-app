@@ -12,6 +12,10 @@ use Throwable;
 /**
  * Obal kolem libovolného adaptéru, který každé volání zaznamená: vstup, výstup, model, latenci,
  * tokeny a cenu. Zaznamená i selhání a výjimku pošle dál.
+ *
+ * Záznam je technický log (výjimka z ADR 0035): zapisuje se vlastním spojením `pgsql_log`
+ * mimo transakci volajícího, aby ho rollback nesmazal, a jen jako best-effort. Když zápis
+ * selže, volání modelu se tím nezkazí a do logu aplikace se nedostane obsah promptu.
  */
 final readonly class RecordingModel implements Model
 {
@@ -50,9 +54,20 @@ final readonly class RecordingModel implements Model
 
     private function record(Prompt $prompt, ?Reply $reply, int $latencyMs, ?int $firstTextMs, ?Throwable $error = null): void
     {
-        $usage = $reply?->usage;
+        try {
+            $this->write($prompt, $reply, $latencyMs, $firstTextMs, $error);
+        } catch (Throwable $e) {
+            report(ModelCallNotRecorded::from($this->model, $prompt->purpose, $e));
+        }
+    }
 
-        ModelCall::query()->create([
+    private function write(Prompt $prompt, ?Reply $reply, int $latencyMs, ?int $firstTextMs, ?Throwable $error): void
+    {
+        $usage = $reply?->usage;
+        $connection = ModelCall::query()->getConnection();
+
+        // Savepoint: chyba zápisu nesmí zablokovat případnou transakci na logovacím spojení.
+        $connection->transaction(fn () => ModelCall::query()->create([
             'company_id' => $prompt->companyId,
             'purpose' => $prompt->purpose,
             'provider' => $this->provider,
@@ -70,7 +85,7 @@ final readonly class RecordingModel implements Model
             'latency_ms' => $latencyMs,
             'first_text_ms' => $firstTextMs,
             'retain_until' => now()->addDays($this->retentionDays),
-        ]);
+        ]));
     }
 
     private static function msSince(int|float $started): int

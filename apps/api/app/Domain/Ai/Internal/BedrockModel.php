@@ -129,9 +129,17 @@ final readonly class BedrockModel implements Model
 
         ksort($blocks);
 
+        $blocks = array_filter($blocks, fn (array $block) => match ($block['type']) {
+            // Prázdný textový blok by API v dalším kole odmítlo.
+            'text' => ($block['text'] ?? '') !== '',
+            // U useknuté odpovědi může být poslední volání nástroje nedokončené; nevracet ho.
+            'tool_use' => $stopReason !== 'max_tokens' || self::isCompleteJson($block['json'] ?? ''),
+            default => true,
+        });
+
         return new Reply(
             array_values(array_map($this->finish(...), $blocks)),
-            StopReason::tryFrom($stopReason) ?? throw ModelFailed::because("Bedrock: neznámý důvod zastavení `{$stopReason}`."),
+            self::stopReason($stopReason),
             new Usage($input, $output, $cacheRead, $cacheWrite),
         );
     }
@@ -161,6 +169,23 @@ final readonly class BedrockModel implements Model
             'thinking' => new OpaqueBlock(['type' => 'thinking', 'thinking' => $block['thinking'] ?? '', 'signature' => $block['signature'] ?? '']),
             default => new OpaqueBlock(['type' => 'redacted_thinking', 'data' => $block['data'] ?? '']),
         };
+    }
+
+    private static function stopReason(string $value): StopReason
+    {
+        // Nový důvod od poskytovatele nesmí zahodit odpověď, která přišla celá.
+        return StopReason::tryFrom($value) ?? StopReason::Unknown;
+    }
+
+    private static function isCompleteJson(string $json): bool
+    {
+        if (trim($json) === '') {
+            return true;
+        }
+
+        json_decode($json);
+
+        return json_last_error() === JSON_ERROR_NONE;
     }
 
     /**

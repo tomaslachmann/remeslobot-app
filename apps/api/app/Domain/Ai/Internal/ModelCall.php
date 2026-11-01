@@ -38,6 +38,8 @@ final class ModelCall extends Model
 
     public const UPDATED_AT = null;
 
+    protected $connection = 'pgsql_log';
+
     protected $table = 'model_calls';
 
     protected $guarded = [];

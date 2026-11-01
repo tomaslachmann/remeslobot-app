@@ -1,6 +1,8 @@
 <?php
 
 use App\Domain\Ai\FakeModel;
+use App\Domain\Ai\Internal\ModelCall;
+use App\Domain\Ai\Internal\ModelCallNotRecorded;
 use App\Domain\Ai\Message;
 use App\Domain\Ai\Model;
 use App\Domain\Ai\ModelFailed;
@@ -11,6 +13,7 @@ use App\Domain\Ai\Tool;
 use App\Domain\Ai\ToolResult;
 use App\Domain\Ai\Usage;
 use Illuminate\Support\Facades\DB;
+use Illuminate\Support\Facades\Exceptions;
 use Illuminate\Support\Facades\Http;
 
 function prompt(string $text = 'Kolik stojí výměna baterie?', array $tools = []): Prompt
@@ -91,7 +94,7 @@ it('zaznamená každé volání: vstup, výstup, model, latenci, tokeny a cenu',
         companyId: '0192f3a0-0000-7000-8000-000000000001',
     ));
 
-    $call = DB::table('model_calls')->sole();
+    $call = DB::connection('pgsql_log')->table('model_calls')->sole();
 
     expect($call->company_id)->toBe('0192f3a0-0000-7000-8000-000000000001')
         ->and($call->purpose)->toBe('tah')
@@ -115,7 +118,7 @@ it('zaznamená i selhání a výjimku pošle dál', function () {
 
     expect(fn () => app(Model::class)->reply(prompt()))->toThrow(ModelFailed::class, 'poskytovatel nedostupný');
 
-    $call = DB::table('model_calls')->sole();
+    $call = DB::connection('pgsql_log')->table('model_calls')->sole();
     expect($call->status)->toBe('failed')
         ->and($call->error)->toBe('poskytovatel nedostupný')
         ->and($call->response)->toBeNull()
@@ -128,5 +131,36 @@ it('model mimo ceník zaznamená bez ceny', function () {
 
     app(Model::class)->reply(prompt());
 
-    expect(DB::table('model_calls')->value('cost_microusd'))->toBeNull();
+    expect(DB::connection('pgsql_log')->table('model_calls')->value('cost_microusd'))->toBeNull();
+});
+
+it('záznam selhání přežije rollback transakce volajícího', function () {
+    FakeModel::swap([fn () => throw ModelFailed::because('poskytovatel nedostupný')]);
+
+    try {
+        DB::transaction(fn () => app(Model::class)->reply(prompt()));
+    } catch (ModelFailed) {
+        // volající transakci vrátil
+    }
+
+    expect(ModelCall::query()->where('status', 'failed')->count())->toBe(1);
+});
+
+it('když se záznam nepovede uložit, odpověď se vrátí a obsah promptu neuteče do hlášení', function () {
+    Exceptions::fake();
+    FakeModel::swap([Reply::withText('Dobrý den.')]);
+    $tajne = 'Volám z +420 603 118 427, Na Ořechovce 14';
+
+    $reply = app(Model::class)->reply(new Prompt(
+        system: 'Jsi parťák.',
+        messages: [Message::user($tajne)],
+        purpose: str_repeat('příliš dlouhý účel ', 10),
+    ));
+
+    expect($reply->text())->toBe('Dobrý den.');
+    Exceptions::assertReported(function (ModelCallNotRecorded $e) {
+        return ! str_contains($e->getMessage(), '603 118 427')
+            && ! str_contains($e->getMessage(), 'Ořechovce')
+            && $e->getPrevious() === null;
+    });
 });

@@ -23,4 +23,10 @@ enum StopReason: string
 
     /** Model odmítl odpovědět (bezpečnostní klasifikátor). */
     case Refusal = 'refusal';
+
+    /** Došlo kontextové okno: historii je potřeba zkrátit. */
+    case ModelContextWindowExceeded = 'model_context_window_exceeded';
+
+    /** Poskytovatel vrátil důvod, který neznáme; odpověď přišla celá. */
+    case Unknown = 'unknown';
 }

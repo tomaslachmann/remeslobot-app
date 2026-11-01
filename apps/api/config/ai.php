@@ -15,7 +15,8 @@ return [
     'model' => env('AI_MODEL', 'eu.anthropic.claude-haiku-5-5'),
 
     // Výchozí strop výstupních tokenů jednoho volání.
-    'max_tokens' => (int) env('AI_MAX_TOKENS', 4096),
+    // Haiku 5.5 přemýšlí ve výchozím stavu a přemýšlení se počítá do limitu.
+    'max_tokens' => (int) env('AI_MAX_TOKENS', 8192),
 
     // Úsilí modelu (`low`, `medium`, `high`, …); prázdné = výchozí hodnota modelu.
     'effort' => env('AI_EFFORT') ?: null,

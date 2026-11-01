@@ -63,9 +63,15 @@ it('uložený název přečte beze změny, i když by ho zápis dnes odmítl neb
 })->with([
     'zkratka' => 'CET',
     'zpětně kompatibilní název' => 'Europe/Kiev',
-    'pásmo, které se liší mezi verzemi ICU' => 'Asia/Choibalsan',
+    'název, který databáze pásem v PHP už nezná' => 'Canada/East-Saskatchewan',
     'kanonický název' => 'Europe/Prague',
 ]);
+
+it('uložený název, který databáze pásem v PHP nezná, počítá podle pásma z ICU', function () {
+    $den = Timezone::fromStored('Canada/East-Saskatchewan')->day(LocalDate::fromString('2026-07-01'));
+
+    expect($den->instant(LocalTime::fromString('07:00'), Occurrence::First)->toIso8601String())->toBe('2026-07-01T13:00:00+00:00');
+});
 
 it('uložený název, kterému nerozumí ani PHP, je chyba', function () {
     Timezone::fromStored('Europe/Praha');

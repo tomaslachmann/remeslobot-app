@@ -70,7 +70,7 @@ it('uložené pásmo se přečte beze změny a model se tím nezmění', functio
 })->with([
     'zpětně kompatibilní název' => 'Europe/Kiev',
     'zkratka, kterou zápis dnes odmítne' => 'CET',
-    'pásmo, které se liší mezi verzemi ICU' => 'Asia/Choibalsan',
+    'název, který databáze pásem v PHP už nezná' => 'Canada/East-Saskatchewan',
 ]);
 
 it('jiná změna firmy po přečtení pásma ho při uložení nepřepíše', function () {

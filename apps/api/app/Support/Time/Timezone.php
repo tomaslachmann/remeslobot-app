@@ -2,6 +2,7 @@
 
 namespace App\Support\Time;
 
+use DateInvalidTimeZoneException;
 use DateTimeImmutable;
 use DateTimeInterface;
 use DateTimeZone;
@@ -53,17 +54,30 @@ final readonly class Timezone
     }
 
     /**
-     * Pásmo z uloženého názvu, bez ověření a kanonizace. Jen pro čtení toho, co už
-     * jednou prošlo zápisem (`TimezoneCast::get`); název z venku jde vždy přes `fromName`.
+     * Pásmo z uloženého názvu, bez ověření a kanonizace: název zůstane, jak byl uložený.
+     * Jen pro čtení toho, co už jednou prošlo zápisem (`TimezoneCast::get`); název
+     * z venku jde vždy přes `fromName`.
      *
      * Druhý konstruktor proto, že pravidla `fromName` se mění s verzí ICU a databáze
-     * pásem (`Asia/Choibalsan`) i se zpřísněním (`CET`), a uložená hodnota se přesto
-     * musí přečíst a zase uložit beze změny. Název, kterému nerozumí ani `DateTimeZone`,
+     * pásem i se zpřísněním (`CET`), a uložená hodnota se přesto musí přečíst a zase
+     * uložit beze změny. Když databáze pásem v PHP název nezná (`Canada/East-Saskatchewan`
+     * z ní zmizel, systémová tzdata bez `tzdata-legacy` nezná `Europe/Kiev`), vezme
+     * pravidla z pásma, na které ho převádí ICU. Název, kterému nerozumí ani jedno,
      * jsou poškozená data a skončí výjimkou.
      */
     public static function fromStored(string $name): self
     {
-        return new self($name, new DateTimeZone($name));
+        try {
+            return new self($name, new DateTimeZone($name));
+        } catch (DateInvalidTimeZoneException $e) {
+            $iana = IntlTimeZone::getIanaID($name);
+
+            if (! is_string($iana) || $iana === $name) {
+                throw $e;
+            }
+
+            return new self($name, new DateTimeZone($iana));
+        }
     }
 
     /**

@@ -45,7 +45,7 @@ _Kód_: ReducedMode
 _Avoid_: jen pro čtení, zablokováno
 
 **Časové pásmo firmy**:
-Pásmo, ve kterém firma žije, třeba Europe/Prague. Podle něj se počítá den firmy i pracovní doba, včetně letního času. Zkratky jako SEČ nebo pevný posun se nepoužívají.
+Pásmo, ve kterém firma žije, zapsané IANA názvem, třeba Europe/Prague. Starší název se uloží v současné podobě (Europe/Kiev jako Europe/Kyiv). Podle pásma se počítá den firmy i pracovní doba, včetně letního času. Zkratky jako SEČ nebo pevný posun se nepoužívají.
 _Kód_: Company.timezone
 _Avoid_: offset, zóna
 
@@ -55,7 +55,7 @@ _Kód_: localDate
 _Avoid_: datum v UTC
 
 **Pracovní doba**:
-Kdy firma po dnech v týdnu pracuje, v jednom nebo více úsecích za den. Ve svátek pracovní doba není. Když v noci na jarní změnu času hodina chybí, úsek se zkrátí. Na podzim se hodina opakuje, takže úsek přes ni trvá o hodinu déle.
+Kdy firma po dnech v týdnu pracuje, v jednom nebo více úsecích za den; úsek může končit až o půlnoci (24:00). Ve svátek pracovní doba není. Když v noci na jarní změnu času hodina chybí, úsek se zkrátí. Na podzim se hodina opakuje: začátek úseku se bere v prvním výskytu, konec ve druhém, takže úsek přes ni trvá o hodinu déle.
 _Kód_: WorkingHours
 _Avoid_: otevírací doba, směna
 

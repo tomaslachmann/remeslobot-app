@@ -15,12 +15,9 @@ final class DatabaseHolidayCalendar implements HolidayCalendar
     /** @var array<int, array<string, true>> */
     private array $years = [];
 
-    public function isHoliday(string $date): bool
+    public function isHoliday(LocalDate $date): bool
     {
-        // Jiný tvar nebo neexistující den by tiše dal „není svátek“.
-        LocalTime::assertDate($date);
-
-        $year = (int) substr($date, 0, 4);
+        $year = $date->year;
 
         if (! isset($this->years[$year])) {
             /** @var list<string> $dates */
@@ -33,6 +30,6 @@ final class DatabaseHolidayCalendar implements HolidayCalendar
             $this->years[$year] = array_fill_keys($dates, true);
         }
 
-        return isset($this->years[$year][$date]);
+        return isset($this->years[$year][(string) $date]);
     }
 }

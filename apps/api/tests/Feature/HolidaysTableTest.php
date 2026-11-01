@@ -1,6 +1,7 @@
 <?php
 
 use App\Support\Time\HolidayCalendar;
+use App\Support\Time\LocalDate;
 use Illuminate\Database\QueryException;
 use Illuminate\Support\Facades\DB;
 
@@ -15,7 +16,12 @@ it('tabulka svátků má 13 dnů v každém roce 2026–2035 včetně Velikonoc'
         expect($roky[$rok] ?? 0)->toBe(13);
     }
 
-    $velikonoce = DB::table('holidays')->whereIn('name', ['Velký pátek', 'Velikonoční pondělí'])->orderBy('date')->pluck('date')->all();
+    $velikonoce = DB::table('holidays')
+        ->whereIn('name', ['Velký pátek', 'Velikonoční pondělí'])
+        ->whereBetween('date', ['2026-01-01', '2035-12-31'])
+        ->orderBy('date')
+        ->pluck('date')
+        ->all();
 
     expect($velikonoce)->toBe([
         '2026-04-03', '2026-04-06', '2027-03-26', '2027-03-29', '2028-04-14',
@@ -42,16 +48,12 @@ it('aplikace do tabulky svátků nezapíše', function (string $sql) {
 ]);
 
 it('rok, který tabulka nepokrývá, je chyba, ne „žádný svátek“', function () {
-    expect(fn () => app(HolidayCalendar::class)->isHoliday('2099-12-24'))->toThrow(RuntimeException::class, '2099');
+    expect(fn () => app(HolidayCalendar::class)->isHoliday(LocalDate::fromString('2099-12-24')))->toThrow(RuntimeException::class, '2099');
 });
-
-it('kalendář odmítne datum v jiném tvaru než Y-m-d', function (string $datum) {
-    app(HolidayCalendar::class)->isHoliday($datum);
-})->throws(InvalidArgumentException::class)->with(['2026-12-24 00:00:00', '2026-12-4', 'abcd', '2026-02-30', '0000-00-00']);
 
 it('kalendář čte svátky z tabulky', function () {
     $kalendar = app(HolidayCalendar::class);
 
-    expect($kalendar->isHoliday('2027-03-26'))->toBeTrue()
-        ->and($kalendar->isHoliday('2027-03-25'))->toBeFalse();
+    expect($kalendar->isHoliday(LocalDate::fromString('2027-03-26')))->toBeTrue()
+        ->and($kalendar->isHoliday(LocalDate::fromString('2027-03-25')))->toBeFalse();
 });

@@ -21,10 +21,13 @@ return new class extends Migration
 
         // Sdílená data bez firmy: aplikace je smí jen číst. Role aplikace je ta,
         // pod kterou se připojuje výchozí spojení (ADR 0011).
-        $appRole = config('database.connections.pgsql.username');
-        if (is_string($appRole) && DB::scalar('select exists(select 1 from pg_roles where rolname = ?)', [$appRole]) === true) {
-            DB::statement('revoke insert, update, delete, truncate on holidays from '.DB::getQueryGrammar()->wrap($appRole));
+        // Jméno bere i z DB_URL (getConfig vrací rozparsované). Když role neexistuje,
+        // migrace selže nahlas: tichý přeskok by nechal tabulku zapisovatelnou.
+        $appRole = DB::connection('pgsql')->getConfig('username');
+        if (! is_string($appRole) || DB::scalar('select exists(select 1 from pg_roles where rolname = ?)', [$appRole]) !== true) {
+            throw new RuntimeException('Aplikační role pro revoke na holidays neexistuje: '.var_export($appRole, true));
         }
+        DB::statement('revoke insert, update, delete, truncate on holidays from '.DB::getQueryGrammar()->wrap($appRole));
 
         DB::table('holidays')->insert(array_map(fn (array $row) => ['date' => $row[0], 'name' => $row[1]], [
             ['2026-01-01', 'Den obnovy samostatného českého státu, Nový rok'],

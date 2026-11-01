@@ -84,6 +84,8 @@ it('odmítne nesmyslnou pracovní dobu', function (string $pasmo, array $tyden) 
     'překryv úseků' => ['Europe/Prague', [1 => [['11:00', '17:00'], ['07:00', '12:00']]]],
     'den 8' => ['Europe/Prague', [8 => [['07:00', '17:00']]]],
     'koncový nový řádek' => ['Europe/Prague', [1 => [['07:00', "17:00\n"]]]],
+    'pevný offset' => ['+01:00', [1 => [['07:00', '17:00']]]],
+    'zkratka' => ['CEST', [1 => [['07:00', '17:00']]]],
 ]);
 
 it('odmítne datum v jiném tvaru než Y-m-d', function (string $datum) {
@@ -92,4 +94,28 @@ it('odmítne datum v jiném tvaru než Y-m-d', function (string $datum) {
 
 it('přijme i zpětně kompatibilní název pásma', function () {
     expect(WorkingHours::default('Europe/Kiev')->timezone)->toBe('Europe/Kiev');
+});
+
+it('přechod o půlnoci: úsek v mezeře vypadne, navazující se nezdvojí', function (array $useky, array $ocekavane) {
+    $doba = new WorkingHours('America/Santiago', [7 => $useky]);
+
+    $vysledek = array_map(fn ($u) => [$u[0]->toIso8601String(), $u[1]->toIso8601String()], $doba->on('2026-09-06', pevneSvatky()));
+
+    expect($vysledek)->toBe($ocekavane);
+})->with([
+    'úsek celý v mezeře' => [[['00:00', '00:30']], []],
+    'začátek v mezeře' => [[['00:30', '01:30']], [['2026-09-06T04:00:00+00:00', '2026-09-06T04:30:00+00:00']]],
+    'mezera a navazující úsek' => [[['00:00', '00:30'], ['01:00', '01:30']], [['2026-09-06T04:00:00+00:00', '2026-09-06T04:30:00+00:00']]],
+]);
+
+it('den bez pracovní doby se na svátky neptá', function () {
+    $kalendar = new class implements HolidayCalendar
+    {
+        public function isHoliday(string $date): bool
+        {
+            throw new RuntimeException('nemělo se ptát');
+        }
+    };
+
+    expect(WorkingHours::default('Europe/Prague')->on('2036-01-05', $kalendar))->toBe([]);
 });

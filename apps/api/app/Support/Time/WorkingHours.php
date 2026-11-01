@@ -4,7 +4,6 @@ namespace App\Support\Time;
 
 use Carbon\CarbonImmutable;
 use DateTimeZone;
-use Exception;
 use InvalidArgumentException;
 
 /**
@@ -13,8 +12,9 @@ use InvalidArgumentException;
  *
  * Změna času: čas v jarní mezeře (neexistující hodina) se přichytí k okamžiku
  * přechodu, takže se úsek jen zkrátí, a když z něj nic nezbude, vypadne; nikdy se
- * neprodlouží ani nepřekryje s dalším. V podzimní dvojí hodině bere PHP druhý výskyt
- * (zimní čas), takže úsek 01:00–02:30 v den změny trvá 2,5 h.
+ * neprodlouží ani nepřekryje s dalším. V podzimní dvojí hodině vybere PHP podle pásma
+ * první nebo druhý výskyt (Praha druhý, New York první); úseky jednoho dne se tím
+ * nepřekryjí, jen délka úseku přes dvojí hodinu závisí na pásmu.
  */
 final readonly class WorkingHours
 {
@@ -30,10 +30,10 @@ final readonly class WorkingHours
         public string $timezone,
         array $week,
     ) {
-        try {
-            new DateTimeZone($timezone);
-        } catch (Exception) {
-            throw new InvalidArgumentException("Neznámé časové pásmo {$timezone}.");
+        // Jen IANA pásma (i zpětně kompatibilní názvy). Pevné offsety a zkratky
+        // (`+01:00`, `CET`) by neznaly letní čas.
+        if (! in_array($timezone, DateTimeZone::listIdentifiers(DateTimeZone::ALL_WITH_BC), true)) {
+            throw new InvalidArgumentException("Neznámé časové pásmo {$timezone}, čekám IANA název.");
         }
 
         foreach ($week as $day => $ranges) {
@@ -84,13 +84,16 @@ final readonly class WorkingHours
             throw new InvalidArgumentException("Neplatné datum {$date}, čekám Y-m-d.");
         }
 
-        if ($holidays->isHoliday($date)) {
+        $ranges = $this->week[$day->dayOfWeekIso] ?? [];
+
+        // Den bez pracovní doby nepotřebuje svátky (ani pro rok mimo tabulku).
+        if ($ranges === [] || $holidays->isHoliday($date)) {
             return [];
         }
 
         $result = [];
 
-        foreach ($this->week[$day->dayOfWeekIso] ?? [] as [$from, $to]) {
+        foreach ($ranges as [$from, $to]) {
             $start = $this->instant($date, $from);
             $end = $this->instant($date, $to);
 
@@ -114,15 +117,19 @@ final readonly class WorkingHours
             return $local->utc();
         }
 
-        $day = CarbonImmutable::parse($date, $this->timezone);
-        $transitions = (new DateTimeZone($this->timezone))->getTransitions($day->getTimestamp(), $day->addDay()->getTimestamp());
+        // PHP čas z mezery posunul za přechod. Přechod je tedy poslední skutečný přechod
+        // před posunutým časem (první prvek okna je syntetický začátek okna). Hledat od
+        // půlnoci nejde: v pásmech, kde se čas mění o půlnoci, neexistuje ani ta.
+        $windowStart = $local->getTimestamp() - 86400;
+        $transitions = (new DateTimeZone($this->timezone))->getTransitions($windowStart, $local->getTimestamp());
+        $last = null;
 
         foreach ($transitions as $transition) {
-            if ($transition['ts'] > $day->getTimestamp()) {
-                return CarbonImmutable::createFromTimestampUTC($transition['ts']);
+            if ($transition['ts'] > $windowStart) {
+                $last = $transition['ts'];
             }
         }
 
-        return $local->utc();
+        return $last === null ? $local->utc() : CarbonImmutable::createFromTimestampUTC($last);
     }
 }

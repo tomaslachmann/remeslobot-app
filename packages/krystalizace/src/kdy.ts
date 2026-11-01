@@ -161,7 +161,8 @@ export function cas(tokeny: readonly Token[], i: number): Cteni<string> | null {
     [h = 0, m = 0] = dalsi.klic.split(':').map(Number);
     j++;
   } else if (slovo(dalsi) === 'pul' && HODINY_RADOVE[slovo(tokeny[j + 1]) ?? ''] !== undefined) {
-    h = (HODINY_RADOVE[slovo(tokeny[j + 1]) ?? ''] ?? 1) - 1;
+    // „v půl jedné“ je 12:30 (hodina 0 je poledne), „v půl druhé“ 13:30
+    h = (HODINY_RADOVE[slovo(tokeny[j + 1]) ?? ''] ?? 1) - 1 || 12;
     m = 30;
     j += 2;
   } else {

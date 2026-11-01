@@ -7,6 +7,9 @@
 // zbytku. Co rozpoznávač přepíše ve spotřebované části, se ignoruje; hranice spotřebované
 // části se mezi přepisy zarovná (zarovnani.ts), takže číslice místo číslovek nebo doplněná
 // interpunkce neposunou čerstvou část na jiné slovo.
+//
+// Nahrávky odděluje událost `zacatek`. Přepis po `domluveno` bez nového `zacatek` je pozdní
+// finální přepis téže nahrávky (iOS i Android ho posílají až po uvolnění mikrofonu).
 
 import type {
   Blok,
@@ -21,6 +24,7 @@ import type {
   Mnozstvi,
   Otazka,
   Radek,
+  PolozkaCeniku,
   Slot,
   SlotId,
   Veta,
@@ -35,6 +39,26 @@ import { hledani, pripravCenik, pripravLidi, type Hledani, type PripravenaPolozk
 import { atomuPred, atomy as naAtomy, prevedPozice, type Atom } from './zarovnani.js';
 
 const VYCHOZI_PAUZA_MS = 800;
+
+/** Položka ceníku v paměti: jen id, celou položku dá kontext. */
+type UlozeneCo = { readonly druh: 'cenik'; readonly id: string } | { readonly druh: 'volny'; readonly text: string };
+
+interface UlozenyRadek {
+  readonly co: Slot<UlozeneCo> | null;
+  readonly kolik: Slot<Mnozstvi> | null;
+  readonly cena: Slot<Cena> | null;
+}
+
+/** Základ, jak leží v paměti: položky ceníku jako id. */
+interface UlozenyZaklad {
+  readonly veta: Slot<Veta> | null;
+  readonly kdo: Slot<Clovek> | null;
+  readonly druh: Slot<DruhTerminu> | null;
+  readonly den: Slot<string> | null;
+  readonly cas: Slot<string> | null;
+  readonly radky: readonly UlozenyRadek[];
+  readonly zbytek: readonly string[];
+}
 
 interface RadekZakladu {
   readonly co: Slot<Co> | null;
@@ -58,24 +82,30 @@ interface Zaklad {
  * Je to obyčejná data (JSON), takže stav jde uložit nebo poslat.
  */
 export interface Pamet {
+  /** Data firmy. V paměti jsou jednou; řádky na položky ceníku odkazují přes id. */
   readonly kontext: Kontext;
-  readonly lide: readonly PripravenyClovek[];
-  readonly cenik: readonly PripravenaPolozka[];
   /** Cache fuzzy shody: slovo → skóre lidí a položek ceníku. Každé slovo se počítá jednou. */
   readonly slovnik: Slovnik;
-  /** Poslední přepis nahrávky, jeho tokeny a atomy (tokenizuje se jednou na událost). */
+  /** Poslední přepis nahrávky. Tokeny a atomy se z něj počítají (a drží v cache mimo paměť). */
   readonly text: string;
-  readonly tokeny: readonly Token[];
-  readonly atomy: readonly Atom[];
   readonly casZmeny: number;
   /** Kolik atomů od začátku přepisu je spotřebováno (jejich sloty jsou v základu). */
   readonly spotrebovano: number;
   /** Pauzy v řeči jako pozice v atomech. */
   readonly pauzy: readonly number[];
-  readonly zaklad: Zaklad;
+  /** Pauza (počet atomů), na které holé číslo na konci řeči čeká na další slovo; jinak null. */
+  readonly drzeno: number | null;
+  readonly zaklad: UlozenyZaklad;
+  /** Řemeslník aspoň jednou domluvil. */
   readonly domluveno: boolean;
+  /** Nahrávka skončila (`domluveno`); další přepis bez `zacatek` je její pozdní finální přepis. */
+  readonly ukonceno: boolean;
+  /** Nahrávka není první: odpovídá na otázky a doplňuje. */
   readonly odpovedi: boolean;
-  readonly novaNahravka: boolean;
+  /** Počet řádků na začátku nahrávky; starší řádky mění jen odpověď na otázku nebo oprava. */
+  readonly radkuPred: number;
+  /** Sloty, ke kterým byla na začátku nahrávky otázka. Jen ty smí odpověď doplnit. */
+  readonly otazkyPred: readonly SlotId[];
 }
 
 /** Stav krystalizace po jedné události. */
@@ -90,25 +120,108 @@ export interface Stav {
 
 const PRAZDNY_ZAKLAD: Zaklad = { veta: null, kdo: null, druh: null, den: null, cas: null, radky: [], zbytek: [] };
 
-/** Počáteční stav pro jednu nahrávku nad daty firmy. */
+// ---------- cache mimo paměť ----------
+// Odvozená data se do paměti neukládají (byla by v JSON několikrát); počítají se z kontextu
+// a textu a drží se v cache. Výsledek nezávisí na tom, jestli cache trefí.
+
+interface Pripravene {
+  readonly lide: readonly PripravenyClovek[];
+  readonly cenik: readonly PripravenaPolozka[];
+  readonly podleId: ReadonlyMap<string, PolozkaCeniku>;
+}
+
+const PRIPRAVENE = new WeakMap<Kontext, Pripravene>();
+
+function priprav(k: Kontext): Pripravene {
+  let p = PRIPRAVENE.get(k);
+  if (p === undefined) {
+    p = { lide: pripravLidi(k.lide), cenik: pripravCenik(k.cenik), podleId: new Map(k.cenik.map((x) => [x.id, x])) };
+    PRIPRAVENE.set(k, p);
+  }
+  return p;
+}
+
+interface Rozlozeni {
+  readonly text: string;
+  readonly tokeny: readonly Token[];
+  readonly atomy: readonly Atom[];
+}
+
+/** Posledních pár přepisů (starý a nový text jedné události). */
+let ROZLOZENE: readonly Rozlozeni[] = [];
+
+function rozloz(text: string): Rozlozeni {
+  const hotove = ROZLOZENE.find((r) => r.text === text);
+  if (hotove !== undefined) return hotove;
+  const tokeny = tokenizuj(text);
+  const r: Rozlozeni = { text, tokeny, atomy: naAtomy(tokeny) };
+  ROZLOZENE = [r, ...ROZLOZENE.slice(0, 3)];
+  return r;
+}
+
+function mapSlot<A, B>(s: Slot<A> | null, f: (a: A) => B): Slot<B> | null {
+  if (s === null) return null;
+  const oprava = s.oprava === null ? null : { predchozi: s.oprava.predchozi === null ? null : f(s.oprava.predchozi) };
+  return s.stav === 'nejasny'
+    ? { stav: 'nejasny', moznosti: s.moznosti.map(f), text: s.text, oprava }
+    : { stav: s.stav, hodnota: f(s.hodnota), text: s.text, oprava };
+}
+
+const NACTENE = new WeakMap<UlozenyZaklad, Zaklad>();
+
+function uloz(z: Zaklad): UlozenyZaklad {
+  const naId = (c: Co): UlozeneCo => (c.druh === 'cenik' ? { druh: 'cenik', id: c.polozka.id } : c);
+  const u: UlozenyZaklad = { ...z, radky: z.radky.map((r) => ({ ...r, co: mapSlot(r.co, naId) })) };
+  NACTENE.set(u, z);
+  return u;
+}
+
+function nacti(u: UlozenyZaklad, pr: Pripravene): Zaklad {
+  let z = NACTENE.get(u);
+  if (z === undefined) {
+    const zId = (c: UlozeneCo): Co => {
+      if (c.druh === 'volny') return c;
+      const polozka = pr.podleId.get(c.id);
+      if (polozka === undefined) throw new Error(`krystalizace: položka ceníku ${c.id} v kontextu chybí`);
+      return { druh: 'cenik', polozka };
+    };
+    z = { ...u, radky: u.radky.map((r) => ({ ...r, co: mapSlot(r.co, zId) })) };
+    NACTENE.set(u, z);
+  }
+  return z;
+}
+
+/** Co potřebuje jedna událost: připravená data firmy, hledání se slovníkem, práh pauzy. */
+interface Prostredi {
+  readonly pr: Pripravene;
+  readonly h: Hledani;
+  readonly pauza: number;
+  readonly dnes: string;
+}
+
+/** Počáteční stav pro jeden blok nad daty firmy. */
 export function zacni(kontext: Kontext): Stav {
   const pamet: Pamet = {
     kontext,
-    lide: pripravLidi(kontext.lide),
-    cenik: pripravCenik(kontext.cenik),
     slovnik: {},
     text: '',
-    tokeny: [],
-    atomy: [],
     casZmeny: 0,
     spotrebovano: 0,
     pauzy: [],
-    zaklad: PRAZDNY_ZAKLAD,
+    drzeno: null,
+    zaklad: uloz(PRAZDNY_ZAKLAD),
     domluveno: false,
+    ukonceno: false,
     odpovedi: false,
-    novaNahravka: false,
+    radkuPred: 0,
+    otazkyPred: [],
   };
-  return vystup(pamet, hledani(pamet.lide, pamet.cenik, pamet.slovnik));
+  return vystup(pamet, prostredi(pamet));
+}
+
+function prostredi(p: Pamet): Prostredi {
+  const pr = priprav(p.kontext);
+  return { pr, h: hledani(pr.lide, pr.cenik, p.slovnik), pauza: p.kontext.pauzaMs ?? VYCHOZI_PAUZA_MS, dnes: p.kontext.dnes };
 }
 
 /**
@@ -116,76 +229,95 @@ export function zacni(kontext: Kontext): Stav {
  *
  * Záruky:
  * - Ztuhlý slot se změní jen explicitní opravou („teda dvě hodiny“, „ne Horák, Horáková“);
- *   oprava změní právě jeden slot a nese `oprava.predchozi`. Odpověď po domluvení ztuhlý slot
- *   nemění, jen doplní nejasný nebo chybějící slot.
- * - Slot ztuhne po pauze v řeči (`pauzaMs`) nebo po domluvení, jen když je jednoznačný.
+ *   oprava změní právě jeden slot a nese `oprava.predchozi`.
+ * - Další nahrávka (po `zacatek`) mění řádky z dřívějších nahrávek jen opravou, nebo když
+ *   odpovídá na otázku k tomu slotu. Jinak přidá nový řádek nebo jde do zbytku.
+ * - Slot ztuhne po pauze v řeči (`pauzaMs`) nebo po domluvení, jen když je jednoznačný. Holé
+ *   číslo na konci řeči na pauze neztuhne, počká na další slovo („čtrnáct | set“).
  * - Po domluvení je ke každému nejasnému nebo chybějícímu slotu nejvýš jedna otázka.
  * - Částky a celkem jsou jen náhled v haléřích bez DPH; závazně je počítá server.
  */
 export function stabilize(stav: Stav, vstup: Vstup): Stav {
   const p = stav.pamet;
-  const pauza = p.kontext.pauzaMs ?? VYCHOZI_PAUZA_MS;
-  const h = hledani(p.lide, p.cenik, p.slovnik);
+  const c = prostredi(p);
   switch (vstup.druh) {
+    case 'zacatek':
+      return vystup(zacatek(p, vstup.cas, c), c);
     case 'prepis': {
-      let q = p;
-      if (q.novaNahravka) {
-        q = {
-          ...q,
-          text: '',
-          tokeny: [],
-          atomy: [],
-          spotrebovano: 0,
-          pauzy: [],
-          novaNahravka: false,
-          odpovedi: true,
-          casZmeny: vstup.cas,
-        };
-      }
-      if (vstup.text === q.text) return vystup(poPauze(q, vstup.cas, pauza, h), h);
-      if (q.text !== '' && vstup.cas - q.casZmeny >= pauza) q = zatuhni(q, 'pauza', h);
-      const tokeny = tokenizuj(vstup.text);
-      const atomy = naAtomy(tokeny);
-      const [spotrebovano = 0, ...pauzy] = prevedPozice(q.atomy, atomy, [q.spotrebovano, ...q.pauzy]);
-      return vystup(
-        {
-          ...q,
-          text: vstup.text,
-          tokeny,
-          atomy,
-          spotrebovano,
-          pauzy: [...new Set(pauzy)],
-          casZmeny: Math.max(vstup.cas, q.casZmeny),
-        },
-        h,
-      );
+      if (p.ukonceno) return vystup(pozdniPrepis(p, vstup.text, vstup.cas, c), c);
+      if (vstup.text === p.text) return vystup(poPauze(p, vstup.cas, c), c);
+      const q = p.text === '' ? p : poPauze(p, vstup.cas, c);
+      return vystup(prepis(q, vstup.text, vstup.cas), c);
     }
     case 'ticho':
-      return vystup(poPauze(p, vstup.cas, pauza, h), h);
+      return vystup(p.ukonceno ? p : poPauze(p, vstup.cas, c), c);
     case 'domluveno':
-      return vystup({ ...zatuhni(p, 'domluveno', h), domluveno: true, novaNahravka: true }, h);
+      return vystup({ ...zatuhni(p, 'domluveno', c), domluveno: true, ukonceno: true }, c);
   }
 }
 
-function poPauze(q: Pamet, cas: number, pauza: number, h: Hledani): Pamet {
-  if (cas - q.casZmeny < pauza) return q;
-  const pocet = q.atomy.length;
-  if (q.pauzy.includes(pocet) || pocet <= q.spotrebovano) return q;
-  return zatuhni(q, 'pauza', h);
+/** Nový text nahrávky: hranice spotřebované části a pauzy se převedou zarovnáním. */
+function prepis(q: Pamet, text: string, cas: number): Pamet {
+  const [spotrebovano = 0, ...pauzy] = prevedPozice(rozloz(q.text).atomy, rozloz(text).atomy, [q.spotrebovano, ...q.pauzy]);
+  return { ...q, text, spotrebovano, pauzy: [...new Set(pauzy)], drzeno: null, casZmeny: Math.max(cas, q.casZmeny) };
+}
+
+/**
+ * Přepis po domluvení bez nového `zacatek`: finální výsledek téže nahrávky. Revize spotřebované
+ * části se ignoruje jako vždy; nová slova na konci se zpracují, jako by zaznělo domluveno.
+ * Stejný text (třeba jen s tečkou) nic nezmění.
+ */
+function pozdniPrepis(p: Pamet, text: string, cas: number, c: Prostredi): Pamet {
+  if (text === p.text) return p;
+  const q = prepis(p, text, cas);
+  return q.spotrebovano < rozloz(text).atomy.length ? zatuhni(q, 'domluveno', c) : q;
+}
+
+/**
+ * Řemeslník znovu stiskl mikrofon: začíná nová nahrávka. Když předchozí nedostala `domluveno`,
+ * ukončí se teď. Zapamatuje se, kolik řádků blok má a ke kterým slotům jsou otázky.
+ */
+function zacatek(p: Pamet, cas: number, c: Prostredi): Pamet {
+  let q = p;
+  if (!q.ukonceno) {
+    if (q.text === '') return q;
+    q = { ...zatuhni(q, 'domluveno', c), domluveno: true };
+  }
+  const z = nacti(q.zaklad, c.pr);
+  return {
+    ...q,
+    text: '',
+    spotrebovano: 0,
+    pauzy: [],
+    drzeno: null,
+    casZmeny: cas,
+    ukonceno: false,
+    odpovedi: true,
+    radkuPred: z.radky.length,
+    otazkyPred: otazky(pohled(z, c.pr.cenik)).map((o) => o.slot),
+  };
+}
+
+function poPauze(q: Pamet, cas: number, c: Prostredi): Pamet {
+  if (cas - q.casZmeny < c.pauza) return q;
+  const pocet = rozloz(q.text).atomy.length;
+  if (q.pauzy.includes(pocet) || pocet <= q.spotrebovano || q.drzeno === pocet) return q;
+  return zatuhni(q, 'pauza', c);
 }
 
 /** Čerstvé tokeny za spotřebovanou částí, s hranicemi za pauzy, a index tokenu, kde začínají. */
 function cerstve(q: Pamet): { tokeny: Token[]; od: number } {
-  const od = q.spotrebovano === 0 ? 0 : (q.atomy[q.spotrebovano - 1]?.do ?? q.tokeny.length);
+  const { tokeny, atomy } = rozloz(q.text);
+  const od = q.spotrebovano === 0 ? 0 : (atomy[q.spotrebovano - 1]?.do ?? tokeny.length);
   const pauzy = new Set<number>();
   for (const p of q.pauzy) {
-    const a = q.atomy[p - 1];
+    const a = atomy[p - 1];
     if (p > q.spotrebovano && a !== undefined) pauzy.add(a.do);
   }
   const vysledek: Token[] = [];
-  for (let i = od; i < q.tokeny.length; i++) {
+  for (let i = od; i < tokeny.length; i++) {
     if (pauzy.has(i) && i > od) vysledek.push(PAUZA);
-    const t = q.tokeny[i];
+    const t = tokeny[i];
     if (t !== undefined) vysledek.push(t);
   }
   return { tokeny: vysledek, od };
@@ -202,33 +334,43 @@ function jeTermin(z: Zaklad, tokeny: readonly Token[]): boolean {
 /** `mluvi`: živý náhled; `pauza`: ticho v řeči; `domluveno`: konec nahrávky. */
 type Konec = 'mluvi' | 'pauza' | 'domluveno';
 
-/** Složí čerstvé tokeny na základ. `hotovo` je index tokenu, kam až je čerstvá část vyřízená. */
-function sestavZ(q: Pamet, konec: Konec, h: Hledani): { blok: Zaklad; hotovo: number } {
+/**
+ * Složí čerstvé tokeny na základ. `hotovo` je index tokenu, kam až je čerstvá část vyřízená;
+ * `drzi`: holé číslo na konci čeká přes pauzu na další slovo.
+ */
+function sestavZ(q: Pamet, konec: Konec, c: Prostredi): { blok: Zaklad; hotovo: number; drzi: boolean } {
   const { tokeny: cerstva, od } = cerstve(q);
-  const zdroje: Zdroje = { hledani: h, dnes: q.kontext.dnes };
-  const f = fraze(cerstva, zdroje, jeTermin(q.zaklad, q.tokeny));
-  const { blok, hotovoDo } = sestav(q.zaklad, f, q.odpovedi, konec);
+  const zaklad = nacti(q.zaklad, c.pr);
+  const zdroje: Zdroje = { hledani: c.h, dnes: c.dnes };
+  const f = fraze(cerstva, zdroje, jeTermin(zaklad, rozloz(q.text).tokeny));
+  const odpoved = q.odpovedi ? { radkuPred: q.radkuPred, otazky: new Set(q.otazkyPred) } : null;
+  const { blok, hotovoDo, drzi } = sestav(zaklad, f, odpoved, konec);
   const skutecnych = cerstva.slice(0, hotovoDo ?? cerstva.length).filter((t) => !(t.druh === 'hranice' && t.pauza)).length;
-  return { blok, hotovo: od + skutecnych };
+  return { blok, hotovo: od + skutecnych, drzi };
 }
 
-/** Pauza nebo domluvení: jednoznačné kandidáty ztuhnou a čerstvé atomy se spotřebují. */
-function zatuhni(q: Pamet, konec: 'pauza' | 'domluveno', h: Hledani): Pamet {
-  const { blok, hotovo } = sestavZ(q, konec, h);
-  const zaklad = zmraz(konec === 'domluveno' ? zhmotni(blok, q.cenik) : blok);
-  const pocet = q.atomy.length;
+/**
+ * Pauza nebo domluvení: jednoznačné kandidáty ztuhnou a čerstvé atomy se spotřebují. Když na
+ * konci čeká holé číslo, pauza se nezapíše, aby se číslo spojilo s dalším slovem („čtrnáct set“).
+ */
+function zatuhni(q: Pamet, konec: 'pauza' | 'domluveno', c: Prostredi): Pamet {
+  const { blok, hotovo, drzi } = sestavZ(q, konec, c);
+  const zaklad = uloz(zmraz(konec === 'domluveno' ? zhmotni(blok, c.pr.cenik) : blok));
+  const { atomy } = rozloz(q.text);
+  const pocet = atomy.length;
   return {
     ...q,
     zaklad,
-    spotrebovano: Math.max(q.spotrebovano, atomuPred(q.atomy, hotovo)),
-    pauzy: q.pauzy.includes(pocet) ? q.pauzy : [...q.pauzy, pocet],
+    spotrebovano: Math.max(q.spotrebovano, atomuPred(atomy, hotovo)),
+    pauzy: drzi || q.pauzy.includes(pocet) ? q.pauzy : [...q.pauzy, pocet],
+    drzeno: drzi ? pocet : null,
   };
 }
 
-function vystup(q: Pamet, h: Hledani): Stav {
-  const { blok: z } = sestavZ(q, 'mluvi', h);
-  const blok = pohled(z, q.cenik);
-  return { blok, otazky: q.domluveno ? otazky(blok) : [], domluveno: q.domluveno, pamet: { ...q, slovnik: h.slovnik() } };
+function vystup(q: Pamet, c: Prostredi): Stav {
+  const { blok: z } = sestavZ(q, 'mluvi', c);
+  const blok = pohled(z, c.pr.cenik);
+  return { blok, otazky: q.domluveno ? otazky(blok) : [], domluveno: q.domluveno, pamet: { ...q, slovnik: c.h.slovnik() } };
 }
 
 // ---------- sloty ----------
@@ -268,11 +410,15 @@ function stejne(a: unknown, b: unknown): boolean {
   return JSON.stringify(a) === JSON.stringify(b);
 }
 
-/** Nový slot z explicitní opravy; stejná hodnota slot nemění. */
+/**
+ * Nový slot z explicitní opravy; stejná hodnota slot nemění. Druhá oprava téhož slotu ještě
+ * před ztuhnutím („ne doprava, teda vinyl“) nese pořád hodnotu před první opravou.
+ */
 function opravenySlot<T>(stary: Slot<T> | null, moznosti: readonly T[], text: string): Slot<T> {
   const [jedina] = moznosti;
   if (stary !== null && stary.stav !== 'nejasny' && moznosti.length === 1 && stejne(stary.hodnota, jedina)) return stary;
-  return zSeznamu(moznosti, text, { predchozi: hodnota(stary) });
+  const predchozi = stary !== null && stary.stav !== 'ztuhly' && stary.oprava !== null ? stary.oprava.predchozi : hodnota(stary);
+  return zSeznamu(moznosti, text, { predchozi });
 }
 
 // ---------- skládání ----------
@@ -289,6 +435,7 @@ interface Prac {
 
 /** Přístup k jednomu skalárnímu slotu (kdo, věta, druh, den, čas) a hodnoty z fráze. */
 interface Pristup<T> {
+  readonly id: SlotId;
   readonly slot: Slot<T> | null;
   readonly nastav: (s: Slot<T>) => void;
   readonly moznosti: readonly T[];
@@ -301,19 +448,19 @@ type Operace = <T>(p: Pristup<T>) => void;
 function seSkalarem(m: Prac, f: Fraze, op: Operace): boolean {
   switch (f.druh) {
     case 'clovek':
-      op<Clovek>({ slot: m.kdo, nastav: (s) => (m.kdo = s), moznosti: f.moznosti, text: f.text });
+      op<Clovek>({ id: 'kdo', slot: m.kdo, nastav: (s) => (m.kdo = s), moznosti: f.moznosti, text: f.text });
       return true;
     case 'veta':
-      op<Veta>({ slot: m.veta, nastav: (s) => (m.veta = s), moznosti: [f.veta], text: f.text });
+      op<Veta>({ id: 'veta', slot: m.veta, nastav: (s) => (m.veta = s), moznosti: [f.veta], text: f.text });
       return true;
     case 'druhTerminu':
-      op<DruhTerminu>({ slot: m.druh, nastav: (s) => (m.druh = s), moznosti: [f.hodnota], text: f.text });
+      op<DruhTerminu>({ id: 'druh', slot: m.druh, nastav: (s) => (m.druh = s), moznosti: [f.hodnota], text: f.text });
       return true;
     case 'den':
-      op<string>({ slot: m.den, nastav: (s) => (m.den = s), moznosti: [f.hodnota], text: f.text });
+      op<string>({ id: 'den', slot: m.den, nastav: (s) => (m.den = s), moznosti: [f.hodnota], text: f.text });
       return true;
     case 'cas':
-      op<string>({ slot: m.cas, nastav: (s) => (m.cas = s), moznosti: [f.hodnota], text: f.text });
+      op<string>({ id: 'cas', slot: m.cas, nastav: (s) => (m.cas = s), moznosti: [f.hodnota], text: f.text });
       return true;
     default:
       return false;
@@ -351,14 +498,30 @@ function cenikSedi(p: { readonly jednotka: JednotkaCeniku }, kolik: Mnozstvi | n
   return kolik === null || kolik.jednotka === null || jednotkySedi(p.jednotka, kolik.jednotka);
 }
 
-type Vyklad = { slot: 'kolik'; hodnota: Mnozstvi } | { slot: 'cena'; hodnota: Cena };
+/** `nejasne`: cena může být za jednotku i za řádek (možnosti nejasného slotu). */
+type Vyklad = { slot: 'kolik'; hodnota: Mnozstvi } | { slot: 'cena'; hodnota: Cena; nejasne: readonly Cena[] | null };
+
+/**
+ * Cena za celý řádek u ceníkové položky s množstvím nad 1: když je blíž jednotkové ceně
+ * z ceníku než ceně celého řádku, nevíme, jestli řemeslník neříkal cenu za jednotku
+ * („dvacet metrů vinylu za sto padesát“). Hranice je geometrický střed obou: jednotková
+ * cena × √množství (20 m² vinylu po 350 Kč: pod 1 565 Kč je to nejasné). Vrací možnosti.
+ */
+function nejasnaCena(c: Cena, co: Co | null, kolik: Mnozstvi | null): readonly Cena[] | null {
+  if (c.za !== 'radek' || co === null || co.druh !== 'cenik' || kolik === null || kolik.tisiciny <= 1000) return null;
+  if (!cenikSedi(co.polozka, kolik)) return null;
+  const jednotkova = co.polozka.cenaHalere;
+  if (jednotkova <= 0 || c.halere / jednotkova >= Math.sqrt(kolik.tisiciny / 1000)) return null;
+  return [{ halere: c.halere, za: 'jednotku' }, c];
+}
 
 /**
  * Co číslo znamená pro daný řádek: množství, nebo cenu. Null, když k řádku nepatří.
  *
  * Pravidla ceny (stejná pro „500 Kč“ i „pět set“):
- * - „po X“ a „X za metr“ jsou cena za jednotku, „za X“ je cena za celý řádek
- *   („dvacet metrů vinylu za sto padesát“ je 150 Kč za řádek, ne za metr).
+ * - „po X“ a „X za metr“ jsou cena za jednotku, „za X“ je cena za celý řádek („vinyl dvacet
+ *   metrů za sedm tisíc“). U ceníkové položky s množstvím nad 1, kde je X blízko jednotkové
+ *   ceny, je cena nejasná: za jednotku, nebo za řádek (`nejasnaCena`).
  * - Částka bez „po“ a „za“ je cena za jednotku, když řádek už má množství; jinak cena řádku
  *   („doprava 500 Kč“ i „doprava pět set“ je 500 Kč za dopravu).
  * - Součin rozměrů („pět dvacet krát čtyři“) cenou není nikdy; u volného textu je to plocha v m².
@@ -366,14 +529,17 @@ type Vyklad = { slot: 'kolik'; hodnota: Mnozstvi } | { slot: 'cena'; hodnota: Ce
 function vyklad(k: Kvantita, r: RadekZakladu | null): Vyklad | null {
   const co = r === null ? null : hodnota(r.co);
   const maKolik = r !== null && r.kolik !== null;
-  const cena = (za: Cena['za']): Vyklad => ({ slot: 'cena', hodnota: { halere: naHalere(k.tisiciny), za } });
+  const cena = (za: Cena['za']): Vyklad => ({ slot: 'cena', hodnota: { halere: naHalere(k.tisiciny), za }, nejasne: null });
   if (k.cinitele !== null) {
     if (k.jednotka !== null && co?.druh === 'cenik' && !jednotkySedi(co.polozka.jednotka, k.jednotka)) return null;
     const jednotka = k.jednotka ?? (co?.druh === 'volny' ? 'm2' : null);
     return { slot: 'kolik', hodnota: { tisiciny: k.tisiciny, jednotka, cinitele: k.cinitele } };
   }
   if (k.penize === 'po' || k.zaJednotku !== null) return cena('jednotku');
-  if (k.penize === 'za') return cena('radek');
+  if (k.penize === 'za') {
+    const c: Cena = { halere: naHalere(k.tisiciny), za: 'radek' };
+    return { slot: 'cena', hodnota: c, nejasne: r === null ? null : nejasnaCena(c, co, hodnota(r.kolik)) };
+  }
   if (k.penize === 'kc') return cena(maKolik ? 'jednotku' : 'radek');
   const mnozstvi: Vyklad = { slot: 'kolik', hodnota: { tisiciny: k.tisiciny, jednotka: k.jednotka, cinitele: k.cinitele } };
   if (k.jednotka !== null) {
@@ -397,14 +563,21 @@ function slotZVykladu(v: Vyklad, text: string, stary: RadekZakladu, oprava: bool
   if (v.slot === 'kolik') {
     const kolik = oprava ? opravenySlot(stary.kolik, [v.hodnota], text) : kandidat(v.hodnota, text);
     // jednotka zúží nejasnou položku: „lišty dvacet běžných metrů“ jsou soklové
-    const co = stary.co;
+    let co = stary.co;
     if (!oprava && co !== null && co.stav === 'nejasny' && v.hodnota.jednotka !== null) {
       const sedi = co.moznosti.filter((c) => c.druh !== 'cenik' || cenikSedi(c.polozka, v.hodnota));
-      if (sedi.length > 0 && sedi.length < co.moznosti.length) return { ...stary, kolik, co: zSeznamu(sedi, co.text, co.oprava) };
+      if (sedi.length > 0 && sedi.length < co.moznosti.length) co = zSeznamu(sedi, co.text, co.oprava);
     }
-    return { ...stary, kolik };
+    // „vinyl za sto padesát dvacet metrů“: množství přišlo po ceně; ztuhlou cenu nemění
+    let cena = stary.cena;
+    if (!oprava && cena !== null && cena.stav === 'kandidat') {
+      const nejasne = nejasnaCena(cena.hodnota, hodnota(co), v.hodnota);
+      if (nejasne !== null) cena = zSeznamu(nejasne, cena.text, cena.oprava);
+    }
+    return { ...stary, co, kolik, cena };
   }
-  return { ...stary, cena: oprava ? opravenySlot(stary.cena, [v.hodnota], text) : kandidat(v.hodnota, text) };
+  const moznosti = v.nejasne ?? [v.hodnota];
+  return { ...stary, cena: oprava ? opravenySlot(stary.cena, moznosti, text) : zSeznamu(moznosti, text) };
 }
 
 function coZFraze(f: Fraze): readonly Co[] | null {
@@ -413,15 +586,18 @@ function coZFraze(f: Fraze): readonly Co[] | null {
   return null;
 }
 
-/** Řádek bez položky, ke kterému se může přidat položka, která přijde po čísle. */
-function visiciRadek(m: Prac): number {
+/**
+ * Řádek bez položky, ke kterému se může přidat položka, která přijde po čísle. Jen od řádku
+ * `od`: další nahrávka nepřidá položku k řádku z dřívější nahrávky (to dělá odpověď na otázku).
+ */
+function visiciRadek(m: Prac, od: number): number {
   const i = m.radky.length - 1;
   const r = m.radky[i];
-  return r !== undefined && r.co === null && (r.kolik !== null || r.cena !== null) ? i : -1;
+  return i >= od && r !== undefined && r.co === null && (r.kolik !== null || r.cena !== null) ? i : -1;
 }
 
-function pripojCo(m: Prac, moznosti: readonly Co[], text: string): boolean {
-  const i = visiciRadek(m);
+function pripojCo(m: Prac, moznosti: readonly Co[], text: string, od: number): boolean {
+  const i = visiciRadek(m, od);
   const r = m.radky[i];
   if (r === undefined) return false;
   const kolik = hodnota(r.kolik);
@@ -500,6 +676,27 @@ function druhOpravy(f: Fraze): string {
   return f.druh;
 }
 
+/** Množství s jednotkou, cena, nebo holé číslo (může být obojí). */
+function druhCisla(k: Kvantita): 'mnozstvi' | 'cena' | 'hole' {
+  if (k.cinitele !== null || k.jednotka !== null) return 'mnozstvi';
+  if (k.penize !== null || k.zaJednotku !== null || k.penezniTvar) return 'cena';
+  return 'hole';
+}
+
+/**
+ * Jsou dvě fráze za opravou dvojice „ne X, Y“? U čísel jen se stejnou jednotkou nebo když je
+ * jedno z nich holé („ne dvacet, dvacet čtyři metrů“); „teda dvě hodiny tři kusy“ dvojice není.
+ */
+function jeDvojice(a: Fraze, b: Fraze): boolean {
+  if (druhOpravy(a) !== druhOpravy(b)) return false;
+  if (a.druh !== 'kvantita' || b.druh !== 'kvantita') return true;
+  const da = druhCisla(a.k);
+  const db = druhCisla(b.k);
+  if (da === 'hole' || db === 'hole') return true;
+  if (da !== db) return false;
+  return a.k.jednotka === null || b.k.jednotka === null || jednotkySedi(a.k.jednotka, b.k.jednotka);
+}
+
 /** Holé číslo na konci řeči ještě může dostat jednotku („teda dvě…“ → „teda dvě hodiny“). */
 function cekaNaJednotku(f: readonly Fraze[], idx: number, uzavreno: boolean): boolean {
   const x = f[idx];
@@ -549,7 +746,7 @@ function oprav(m: Prac, f: readonly Fraze[], i: number, konec: Konec): number | 
   if (p0.druh === 'oprava') return a;
   const b = dalsiNeHranice(f, a + 1, false);
   const p1 = f[b];
-  const parem = p1 !== undefined && druhOpravy(p0) === druhOpravy(p1);
+  const parem = p1 !== undefined && jeDvojice(p0, p1);
   const cil = parem && p1 !== undefined ? p1 : p0;
   const za = parem ? b + 1 : a + 1;
 
@@ -595,12 +792,15 @@ function oprav(m: Prac, f: readonly Fraze[], i: number, konec: Konec): number | 
   return a + 1;
 }
 
-/** Po domluvení: odpověď doplní nejasný nebo chybějící slot. */
-function doplnOtazku(m: Prac, f: Fraze): boolean {
+/**
+ * Další nahrávka: fráze doplní slot, ke kterému byla na začátku nahrávky otázka (nejasný nebo
+ * chybějící). Hledá se od nejnovějšího řádku. Jiné sloty odpověď nedoplní.
+ */
+function doplnOtazku(m: Prac, f: Fraze, otazky: ReadonlySet<SlotId>): boolean {
   let doplneno = false;
   const skalarni = seSkalarem(m, f, (p) => {
     const stary = p.slot;
-    if (stary !== null && stary.stav !== 'nejasny') return;
+    if (!otazky.has(p.id) || (stary !== null && stary.stav !== 'nejasny')) return;
     const vybrane = stary === null ? p.moznosti : stary.moznosti.filter((x) => p.moznosti.some((y) => stejne(x, y)));
     p.nastav(zSeznamu(vybrane.length > 0 ? vybrane : p.moznosti, p.text, { predchozi: null }));
     doplneno = true;
@@ -608,33 +808,45 @@ function doplnOtazku(m: Prac, f: Fraze): boolean {
   if (skalarni) return doplneno;
   const co = coZFraze(f);
   if (co !== null) {
-    for (let i = 0; i < m.radky.length; i++) {
+    for (let i = m.radky.length - 1; i >= 0; i--) {
       const r = m.radky[i];
-      if (r === undefined) continue;
-      if (r.co === null || r.co.stav === 'nejasny') {
-        const nabidka = r.co === null ? co : r.co.moznosti.filter((x) => co.some((y) => stejne(x, y)));
-        if (nabidka.length === 0) continue;
-        m.radky[i] = { ...r, co: zSeznamu(nabidka, f.text, { predchozi: null }) };
-        return true;
-      }
+      if (r === undefined || !otazky.has(`radky.${i}.co`) || (r.co !== null && r.co.stav !== 'nejasny')) continue;
+      const kolik = hodnota(r.kolik);
+      const nabidka = (r.co === null ? co : r.co.moznosti.filter((x) => co.some((y) => stejne(x, y)))).filter(
+        (c) => c.druh !== 'cenik' || cenikSedi(c.polozka, kolik),
+      );
+      if (nabidka.length === 0) continue;
+      m.radky[i] = { ...r, co: zSeznamu(nabidka, f.text, { predchozi: null }) };
+      return true;
     }
     return false;
   }
   if (f.druh === 'kvantita') {
-    for (let i = 0; i < m.radky.length; i++) {
+    for (let i = m.radky.length - 1; i >= 0; i--) {
       const r = m.radky[i];
       if (r === undefined) continue;
-      const v = vyklad(f.k, r);
-      if (v === null) continue;
+      const v0 = vyklad(f.k, r);
+      if (v0 === null) continue;
+      // odpověď na „za m², nebo celkem?“ říká „za X“ schválně: cena řádku
+      const v: Vyklad = v0.slot === 'cena' ? { ...v0, nejasne: null } : v0;
       const stary = v.slot === 'kolik' ? r.kolik : r.cena;
-      const chybi = stary === null && (v.slot === 'cena' ? hodnota(r.co)?.druh === 'volny' : hodnota(r.co)?.druh === 'cenik');
-      if (chybi || stary?.stav === 'nejasny') {
-        m.radky[i] = slotZVykladu(v, f.text, r, true);
-        return true;
-      }
+      if (!otazky.has(`radky.${i}.${v.slot}`) || (stary !== null && stary.stav !== 'nejasny')) continue;
+      m.radky[i] = slotZVykladu(v, f.text, r, true);
+      return true;
     }
   }
   return false;
+}
+
+/** Začátek další nahrávky: kolik řádků blok měl a ke kterým slotům byly otázky. */
+interface Odpoved {
+  readonly radkuPred: number;
+  readonly otazky: ReadonlySet<SlotId>;
+}
+
+/** Holé číslo, které ještě může růst dalším slovem („čtrnáct“ → „čtrnáct set“, „dvacet dva“). */
+function muzeRust(k: Kvantita): boolean {
+  return k.jednotka === null && k.cinitele === null && k.zaJednotku === null && !k.penezniTvar && k.penize !== 'kc';
 }
 
 /**
@@ -643,19 +855,38 @@ function doplnOtazku(m: Prac, f: Fraze): boolean {
  */
 function sestav(
   zaklad: Zaklad,
-  f: readonly Fraze[],
-  odpovedi: boolean,
+  vse: readonly Fraze[],
+  odpoved: Odpoved | null,
   konec: Konec,
-): { blok: Zaklad; hotovoDo: number | null } {
+): { blok: Zaklad; hotovoDo: number | null; drzi: boolean } {
   const m: Prac = { ...zaklad, radky: [...zaklad.radky], zbytek: [...zaklad.zbytek] };
-  const puvodnichRadku = zaklad.radky.length;
+  // řádky z dřívějších nahrávek: bez opravy je mění jen odpověď na otázku
+  const odRadku = odpoved?.radkuPred ?? 0;
   let cekajici: Fraze | null = null;
   let hotovoDo: number | null = null;
 
+  // Holé číslo na konci řeči na pauze neztuhne: „čtrnáct | set“ je 1 400, „dvacet | dva“ je 22.
+  // Oprava má vlastní čekání (`oprav`), proto se drží jen mimo ni.
+  let f = vse;
+  let drziOd: number | null = null;
+  if (konec === 'pauza' && !f.some((x) => x.druh === 'oprava')) {
+    let posledni = f.length - 1;
+    while (posledni >= 0 && f[posledni]?.druh === 'hranice') posledni--;
+    const x = f[posledni];
+    if (x !== undefined && x.druh === 'kvantita' && muzeRust(x.k)) {
+      f = f.slice(0, posledni);
+      drziOd = x.od;
+    }
+  }
+
+  const novyRadekS = (co: Fraze): void => {
+    const moznosti = coZFraze(co);
+    if (moznosti !== null) m.radky.push({ co: zSeznamu(moznosti, co.text), kolik: null, cena: null });
+  };
   const vyridCekajici = (): void => {
     if (cekajici === null) return;
     const moznosti = coZFraze(cekajici);
-    if (moznosti === null || !pripojCo(m, moznosti, cekajici.text)) m.zbytek.push(cekajici.text);
+    if (moznosti === null || !pripojCo(m, moznosti, cekajici.text, odRadku)) m.zbytek.push(cekajici.text);
     cekajici = null;
   };
 
@@ -684,13 +915,22 @@ function sestav(
       i = dal;
       continue;
     }
-    // Po domluvení fráze nejdřív zkusí doplnit nejasný nebo chybějící slot. Ztuhlý slot bez
-    // opravného slova nemění: co nic nedoplní, jde dál jako nový řádek nebo do zbytku.
-    // Číslo hned za novou položkou nebo volným textem patří jim („lišty osmnáct metrů“).
-    const kNovemu = x.druh === 'kvantita' && (cekajici !== null || m.radky.length > puvodnichRadku);
-    if (odpovedi && !kNovemu) {
+    if (x.druh === 'kvantita' && x.kPolozce) {
+      // „pět set za dopravu“: nový řádek s cenou, položka za ním se k němu připojí
+      if (cekajici !== null) novyRadekS(cekajici);
+      cekajici = null;
+      const v0 = vyklad(x.k, null);
+      if (v0 !== null) m.radky.push(slotZVykladu(v0, x.text, { co: null, kolik: null, cena: null }, false));
+      i++;
+      continue;
+    }
+    // Další nahrávka: fráze nejdřív zkusí odpovědět na otázku. Ztuhlý slot ani prázdný slot
+    // dřívějšího řádku bez otázky nemění: co nic nedoplní, jde jako nový řádek nebo do zbytku.
+    // Číslo hned za novou položkou nebo volným textem patří jim („lišty | osmnáct metrů“).
+    const kNovemu = x.druh === 'kvantita' && (cekajici !== null || m.radky.length > odRadku);
+    if (odpoved !== null && !kNovemu) {
       vyridCekajici();
-      if (doplnOtazku(m, x)) {
+      if (doplnOtazku(m, x, odpoved.otazky)) {
         i++;
         continue;
       }
@@ -702,14 +942,11 @@ function sestav(
       continue;
     }
     if (x.druh === 'kvantita') {
-      if (cekajici !== null) {
-        const moznosti = coZFraze(cekajici);
-        if (moznosti !== null) m.radky.push({ co: zSeznamu(moznosti, cekajici.text), kolik: null, cena: null });
-        cekajici = null;
-      }
+      if (cekajici !== null) novyRadekS(cekajici);
+      cekajici = null;
       const posledni = m.radky.length - 1;
       const r = m.radky[posledni];
-      const v = r === undefined ? null : vyklad(x.k, r);
+      const v = r === undefined || posledni < odRadku ? null : vyklad(x.k, r);
       if (r !== undefined && v !== null && r[v.slot] === null) {
         m.radky[posledni] = slotZVykladu(v, x.text, r, false);
       } else {
@@ -723,7 +960,7 @@ function sestav(
     if (x.druh === 'polozka') {
       vyridCekajici();
       const moznosti = coZFraze(x) ?? [];
-      if (!pripojCo(m, moznosti, x.text)) m.radky.push({ co: zSeznamu(moznosti, x.text), kolik: null, cena: null });
+      if (!pripojCo(m, moznosti, x.text, odRadku)) m.radky.push({ co: zSeznamu(moznosti, x.text), kolik: null, cena: null });
       i++;
       continue;
     }
@@ -738,11 +975,12 @@ function sestav(
   }
   if (cekajici !== null) {
     const c: Fraze = cekajici;
-    if (konec === 'domluveno' || visiciRadek(m) >= 0) vyridCekajici();
+    if (konec === 'domluveno' || visiciRadek(m, odRadku) >= 0) vyridCekajici();
     else if (hotovoDo === null) hotovoDo = c.od;
   }
+  if (drziOd !== null) hotovoDo = Math.min(hotovoDo ?? drziOd, drziOd);
   if (konec === 'domluveno') hotovoDo = null;
-  return { blok: m, hotovoDo };
+  return { blok: m, hotovoDo, drzi: drziOd !== null };
 }
 
 // ---------- odvozené hodnoty a náhled ----------
@@ -763,9 +1001,12 @@ function odvozenaVeta(z: Zaklad): Slot<Veta> | null {
   return null;
 }
 
-/** Při domluvení se odvozená věta a položka stanou skutečnými sloty. */
+/**
+ * Při domluvení se odvozená položka (práce u hodin) stane skutečným slotem. Odvozená věta ne:
+ * je jen odhad z řádků, takže ji další nahrávka („vyfakturuj“) ještě určí.
+ */
 function zhmotni(z: Zaklad, cenik: readonly PripravenaPolozka[]): Zaklad {
-  return { ...z, veta: odvozenaVeta(z), radky: z.radky.map((r) => ({ ...r, co: odvozeneCo(r, cenik) })) };
+  return { ...z, radky: z.radky.map((r) => ({ ...r, co: odvozeneCo(r, cenik) })) };
 }
 
 function castka(r: RadekZakladu, co: Slot<Co> | null): number | null {
@@ -816,8 +1057,11 @@ function mnozstviText(m: Mnozstvi): string {
 const NAZVY_VET: Readonly<Record<Veta, string>> = { faktura: 'faktura', polozka: 'položka', termin: 'termín' };
 const NAZVY_DRUHU: Readonly<Record<DruhTerminu, string>> = { zamereni: 'zaměření', prace: 'práce' };
 
-function cenaText(c: Cena): string {
-  return `${cisloText(c.halere * 10)}\u00a0Kč`;
+/** „150 Kč za m²“, „150 Kč celkem“: možnosti nejasné ceny. */
+function cenaText(c: Cena, co: Co | null): string {
+  const castka = `${cisloText(c.halere * 10)}\u00a0Kč`;
+  if (c.za === 'radek') return `${castka} celkem`;
+  return `${castka} za ${co !== null && co.druh === 'cenik' ? NAZVY_JEDNOTEK[co.polozka.jednotka] : 'jednotku'}`;
 }
 
 function coText(c: Co): string {
@@ -862,7 +1106,7 @@ function otazky(b: Blok): Otazka[] {
     if (!nejasny(`radky.${i}.kolik`, r.kolik, `${nazev}: `, mnozstviText) && r.kolik === null && co?.druh === 'cenik' && hodnota(r.cena)?.za !== 'radek') {
       vysledek.push({ slot: `radky.${i}.kolik`, text: `${nazev}: kolik ${NAZVY_JEDNOTEK[co.polozka.jednotka]}?` });
     }
-    if (!nejasny(`radky.${i}.cena`, r.cena, `${nazev}: `, cenaText) && r.cena === null && co?.druh === 'volny') {
+    if (!nejasny(`radky.${i}.cena`, r.cena, `${nazev}: `, (c) => cenaText(c, co)) && r.cena === null && co?.druh === 'volny') {
       vysledek.push({ slot: `radky.${i}.cena`, text: `${nazev}: za kolik?` });
     }
   });

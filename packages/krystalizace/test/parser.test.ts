@@ -76,7 +76,6 @@ const VETY: readonly (readonly [string, Ocekavani])[] = [
   ['obývák pět dvacet krát čtyři', { radky: [r('volny:obývák', '20800 m2', null, null)] }],
   ['chodba tři na jedna dvacet', { radky: [r('volny:chodba', '3600 m2', null, null)] }],
   // review #93: „za X“ je cena řádku, „po X“ cena za jednotku; částka bez množství je cena řádku
-  ['dvacet metrů vinylu za sto padesát', { radky: [r('vinyl', '20000 m', '15000/radek', 15_000)] }],
   ['dvacet metrů vinylu po sto padesáti', { radky: [r('vinyl', '20000 m', '15000/jednotku', 300_000)] }],
   ['doprava 500 Kč', { radky: [r('doprava', null, '50000/radek', 50_000)] }],
   ['doprava pět set korun', { radky: [r('doprava', null, '50000/radek', 50_000)] }],
@@ -121,7 +120,36 @@ const VETY: readonly (readonly [string, Ocekavani])[] = [
   ['Horáková jedenatřicátého v osm zaměření', { kdo: 'horakova', den: '2026-12-31', cas: '08:00' }],
   ['Horáková třicátého v osm zaměření', { kdo: 'horakova', den: '2026-11-30', cas: '08:00' }],
   ['Horáková dvacátého druhého v osm zaměření', { kdo: 'horakova', den: '2026-11-22', cas: '08:00' }],
+  // review #93, druhé kolo
+  ['Horáková dvě hodiny tři baterie', { kdo: 'horakova', radky: [r('prace', '2000 h', null, 130_000), r('volny:baterie', '3000 -', null, null)] }],
+  ['Horáková zítra v půl jedné zaměření', { den: '2026-11-03', cas: '12:30', druh: 'zamereni' }],
+  ['Horáková zítra v půl druhé zaměření', { den: '2026-11-03', cas: '13:30' }],
+  ['tisíc sto padesát za odvoz', { radky: [r('volny:odvoz', null, '115000/radek', 115_000)] }],
+  ['baterie dva tisíce sto', { radky: [r('volny:baterie', null, '210000/radek', 210_000)] }],
+  ['lepidlo po 1.400', { radky: [r('volny:lepidlo', null, '140000/jednotku', 140_000)] }],
+  ['odvoz za 1.400', { radky: [r('volny:odvoz', null, '140000/radek', 140_000)] }],
+  // „za X“ u ceníkové položky s množstvím: blízko jednotkové ceny je to nejasné
+  [
+    'pokládka vinylu dvacet metrů za sto padesát',
+    { radky: [r('vinyl', '20000 m', { nejasne: ['15000/jednotku', '15000/radek'] }, null)], celkem: { halere: 0, uplne: false } },
+  ],
+  ['dvacet metrů vinylu za sto padesát', { radky: [r('vinyl', '20000 m', { nejasne: ['15000/jednotku', '15000/radek'] }, null)] }],
+  ['pokládka vinylu za sto padesát dvacet metrů', { radky: [r('vinyl', '20000 m', { nejasne: ['15000/jednotku', '15000/radek'] }, null)] }],
+  ['vinyl dvacet metrů za tři tisíce', { radky: [r('vinyl', '20000 m', '300000/radek', 300_000)] }],
 ];
+
+describe('otázky k ceně', () => {
+  it('„za X“ blízko jednotkové ceny se zeptá, jestli je to za jednotku', () => {
+    const { otazky } = diktuj('pokládka vinylu dvacet metrů za sto padesát');
+    expect(otazky).toContainEqual({ slot: 'radky.0.cena', text: 'Pokládka vinylu: 150 Kč za m², nebo 150 Kč celkem?' });
+  });
+
+  it('„práce za hodinu šest set“ se zeptá na počet hodin', () => {
+    const { blok, otazky } = diktuj('práce za hodinu šest set');
+    expect(shrn(blok).radky).toMatchObject([r('prace', null, '60000/jednotku', null)]);
+    expect(otazky).toContainEqual({ slot: 'radky.0.kolik', text: 'Práce: kolik h?' });
+  });
+});
 
 describe('parser vět podlaháře', () => {
   it('má aspoň 40 vět', () => {

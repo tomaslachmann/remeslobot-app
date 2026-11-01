@@ -121,7 +121,8 @@ function zaklad(tokeny: readonly Token[], i: number): Cislo | null {
       continue;
     }
     if (STO.has(k)) {
-      if (uroven === 'nic' && (k === 'sto' || k === 'stu' || k === 'stovky')) {
+      // „sto“ samo, i za tisíci („tisíc sto padesát“, „dva tisíce sto“)
+      if ((uroven === 'nic' || (uroven === 'tisic' && akt === 0)) && (k === 'sto' || k === 'stu' || k === 'stovky')) {
         akt = 100_000;
       } else if (
         (uroven === 'jednotky' || uroven === 'nactka' || uroven === 'desitky' || uroven === 'cifra') &&
@@ -255,6 +256,24 @@ const SLOVA_JEDNOTEK: Readonly<Record<string, Jednotka | 'kc' | 'min' | 'ctverec
   min: 'min', minut: 'min', minuty: 'min', minutu: 'min', minutach: 'min', minutek: 'min',
 };
 
+/**
+ * Slova, která smí následovat za minutami bez jednotky („hodina dvacet práce“, „hodina dvacet,
+ * fakturuj“). Jiné obsahové slovo patří k číslu jako počet další položky: „dvě hodiny tři
+ * baterie“ jsou 2 h a 3 baterie, ne 2,05 h.
+ */
+const PO_MINUTACH = new Set([
+  'prace', 'praci', 'a', 'i', 'pak', 'jeste', 'taky', 'plus', 'teda', 'tedy', 'ne', 'za', 'na', 'u', 'pro',
+  'fakturuj', 'vyfakturuj', 'faktura', 'fakturu', 'celkem', 'to', 'je', 'hotovo',
+]);
+
+/** Smí za číslem na pozici `i` (konec čísla) být minuty bez jednotky? Pauza v řeči ne. */
+function smiMinuty(tokeny: readonly Token[], i: number): boolean {
+  const t = tokeny[i];
+  if (t === undefined) return true;
+  if (t.druh === 'hranice') return !t.pauza;
+  return t.druh === 'slovo' && PO_MINUTACH.has(t.klic);
+}
+
 /** Jednotné číslo jednotky stojí samo za jedničku: „hodina a půl“, „metr“. */
 const SAMA_JEDNICKA = new Set(['hodina', 'hodinu', 'hodinka', 'hodinku', 'metr', 'kus', 'ctverak', 'behak']);
 
@@ -311,9 +330,10 @@ function jeKrat(tokeny: readonly Token[], i: number): boolean {
 
 /**
  * Množství nebo částka od pozice `i`: číslo, součin, jednotka, „a půl“, minuty a „za metr“.
- * Vrací null, když na pozici `i` číslo nezačíná.
+ * Vrací null, když na pozici `i` číslo nezačíná. `penezni`: před číslem stojí „po“ nebo „za“,
+ * takže tečka a tři číslice („po 1.400“) oddělují tisíce stejně jako před „Kč“.
  */
-export function kvantita(tokeny: readonly Token[], i: number): Kvantita | null {
+export function kvantita(tokeny: readonly Token[], i: number, penezni = false): Kvantita | null {
   let j: number;
   let hodnota: number;
   let penezniTvar = false;
@@ -342,9 +362,10 @@ export function kvantita(tokeny: readonly Token[], i: number): Kvantita | null {
       hodnota = soucin.slice(1).reduce((acc, x) => nasobTisiciny(acc, x), soucin[0] ?? 0);
     }
     const u = jednotka(tokeny, j);
-    // „1.400 Kč“, „1.400 metrů“: tečka a tři číslice před jednotkou nebo měnou oddělují tisíce
+    // „1.400 Kč“, „1.400 metrů“, „po 1.400“: tečka a tři číslice před jednotkou nebo měnou
+    // a za „po“ nebo „za“ oddělují tisíce
     const prvni = tokeny[i];
-    if (u !== null && cinitele === null && c.konec === i + 1 && prvni?.druh === 'cislo' && prvni.tisice !== null) {
+    if ((u !== null || penezni) && cinitele === null && c.konec === i + 1 && prvni?.druh === 'cislo' && prvni.tisice !== null) {
       hodnota = prvni.tisice;
     }
     if (u !== null) {
@@ -379,8 +400,9 @@ export function kvantita(tokeny: readonly Token[], i: number): Kvantita | null {
       if (u !== null && u.jednotka === 'min') {
         hodnota += minutyNaTisicinyHodiny(m.hodnota);
         j = u.konec;
-      } else if (u === null && m.jednoduche && m.hodnota >= 1000 && m.hodnota < 60_000 && !jeKrat(tokeny, m.konec)) {
-        // „hodina dvacet“ = 1 h 20 min; s jednotkou („hodina dvacet metrů“) jde o další množství
+      } else if (u === null && m.jednoduche && m.hodnota >= 1000 && m.hodnota < 60_000 && smiMinuty(tokeny, m.konec) && !jeKrat(tokeny, m.konec)) {
+        // „hodina dvacet“ = 1 h 20 min; s jednotkou („hodina dvacet metrů“) nebo před další
+        // položkou („dvě hodiny tři baterie“) jde o další množství
         hodnota += minutyNaTisicinyHodiny(m.hodnota);
         j = m.konec;
       }

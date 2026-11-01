@@ -4,7 +4,7 @@ import type { Clovek, PolozkaCeniku } from './typy.js';
 import { holy } from './text.js';
 
 /** Optimal string alignment (Damerau–Levenshtein bez opakovaných transpozic). */
-export function vzdalenost(a: string, b: string): number {
+function vzdalenost(a: string, b: string): number {
   if (a === b) return 0;
   const m = a.length;
   const n = b.length;
@@ -112,7 +112,11 @@ export function kmen(slovo: string): string {
   return w;
 }
 
-function shodaKmenu(a: string, b: string): boolean {
+/**
+ * Stejné slovo i po drobné odchylce: shodný začátek aspoň čtyř znaků („horak“ a „horakova“)
+ * nebo o jeden znak jiné slovo aspoň pěti znaků. Pro kmeny položek i pro zarovnání přepisů.
+ */
+export function shodaKmenu(a: string, b: string): boolean {
   if (a === b) return true;
   if (Math.min(a.length, b.length) >= 4 && (a.startsWith(b) || b.startsWith(a))) return true;
   return Math.min(a.length, b.length) >= 5 && Math.abs(a.length - b.length) <= 1 && vzdalenost(a, b) <= 1;

@@ -1,7 +1,7 @@
 // Tokeny → fráze: čísla s jednotkami, lidé, položky ceníku, volný text, klíčová slova vět a oprav.
 
 import type { Clovek, DruhTerminu, PolozkaCeniku, Veta } from './typy.js';
-import type { Token } from './text.js';
+import { slovo, type Token } from './text.js';
 import { kvantita, zacinaCislo, type Kvantita } from './cisla.js';
 import { cas, den, jeSlovoDne } from './kdy.js';
 import { jeJmeno, jeSlovoPolozky, najdiCloveka, najdiPolozku, spolecnePolozky, type Hledani } from './shoda.js';
@@ -9,7 +9,8 @@ import { jeJmeno, jeSlovoPolozky, najdiCloveka, najdiPolozku, spolecnePolozky, t
 export type Fraze = (
   | { readonly druh: 'hranice'; readonly pauza: boolean }
   | { readonly druh: 'oprava' }
-  | { readonly druh: 'kvantita'; readonly k: Kvantita }
+  /** `kPolozce`: „pět set za dopravu“, cena patří následující položce, ne předchozímu řádku. */
+  | { readonly druh: 'kvantita'; readonly k: Kvantita; readonly kPolozce: boolean }
   | { readonly druh: 'clovek'; readonly moznosti: readonly Clovek[] }
   | { readonly druh: 'polozka'; readonly moznosti: readonly PolozkaCeniku[] }
   | { readonly druh: 'volny' }
@@ -147,8 +148,16 @@ export function fraze(tokeny: readonly Token[], zdroje: Zdroje, termin: boolean)
     }
     // „po šesti stech“, „za osm tisíc“
     if (CENOVE.has(k) && zacinaCislo(tokeny, i + 1)) {
-      const q = kvantita(tokeny, i + 1);
+      const q = kvantita(tokeny, i + 1, true);
       if (q !== null && k === 'za' && q.jednotka === 'h' && q.penize === null && q.zaJednotku === null) {
+        // „práce za hodinu šest set“: cena za hodinu, počet hodin chybí
+        const c = q.tisiciny === 1000 ? kvantita(tokeny, q.konec) : null;
+        if (c !== null && jeHolaCastka(c)) {
+          const kk: Kvantita = { ...c, penize: 'po', zaJednotku: 'h' };
+          pridej({ druh: 'kvantita', k: kk, kPolozce: false, text: textUseku(tokeny, i, c.konec), od: i, do: c.konec });
+          i = c.konec;
+          continue;
+        }
         // „za hodinu jsem tam“: kdy, ne kolik ani za kolik
         pridej({ druh: 'zbytek', text: textUseku(tokeny, i, q.konec), od: i, do: q.konec });
         i = q.konec;
@@ -157,14 +166,14 @@ export function fraze(tokeny: readonly Token[], zdroje: Zdroje, termin: boolean)
       if (q !== null) {
         const penize = q.penize === 'kc' || q.penize === null ? (k === 'po' ? 'po' : 'za') : q.penize;
         const kk: Kvantita = q.jednotka === null ? { ...q, penize: q.zaJednotku !== null ? 'po' : penize } : q;
-        pridej({ druh: 'kvantita', k: kk, text: textUseku(tokeny, i, q.konec), od: i, do: q.konec });
+        pridej({ druh: 'kvantita', k: kk, kPolozce: false, text: textUseku(tokeny, i, q.konec), od: i, do: q.konec });
         i = q.konec;
         continue;
       }
     }
     const q = kvantita(tokeny, i);
     if (q !== null) {
-      pridej({ druh: 'kvantita', k: q, text: textUseku(tokeny, i, q.konec), od: i, do: q.konec });
+      pridej({ druh: 'kvantita', k: q, kPolozce: false, text: textUseku(tokeny, i, q.konec), od: i, do: q.konec });
       i = q.konec;
       continue;
     }
@@ -184,7 +193,34 @@ export function fraze(tokeny: readonly Token[], zdroje: Zdroje, termin: boolean)
     i++;
   }
   uzavriUsek();
-  return vysledek;
+  return sCenouKPolozce(vysledek, tokeny);
+}
+
+/** Částka bez jednotky a bez „po“, „za“ („šest set“, „600 Kč“). */
+function jeHolaCastka(k: Kvantita): boolean {
+  return k.jednotka === null && k.cinitele === null && k.zaJednotku === null && (k.penize === 'kc' || (k.penize === null && k.penezniTvar));
+}
+
+/**
+ * „pět set za dopravu“, „tisíc dvě stě za odvoz“: částka, za kterou následuje „za“ a položka
+ * nebo volný text, je cena té položky za celý řádek. Platí i uprostřed věty, kde by se jinak
+ * přilepila k předchozímu řádku („vinyl dvacet metrů pět set za dopravu“).
+ */
+function sCenouKPolozce(f: Fraze[], tokeny: readonly Token[]): Fraze[] {
+  return f.map((x, idx) => {
+    if (x.druh !== 'kvantita') return x;
+    const k = x.k;
+    if (k.jednotka !== null || k.cinitele !== null || k.zaJednotku !== null || (k.penize !== null && k.penize !== 'kc')) return x;
+    if (slovo(tokeny[x.do]) !== 'za') return x;
+    const dalsi = f[idx + 1];
+    if (dalsi === undefined || (dalsi.druh !== 'polozka' && dalsi.druh !== 'volny')) return x;
+    // mezi „za“ a položkou smí být jen výplň („za tu dopravu“)
+    for (let i = x.do + 1; i < dalsi.od; i++) {
+      const w = slovo(tokeny[i]);
+      if (w === null || !VYPLN.has(w)) return x;
+    }
+    return { ...x, k: { ...k, penize: 'za' }, kPolozce: true };
+  });
 }
 
 /** Úsek obsahových slov → lidé, položky ceníku, volný text. */

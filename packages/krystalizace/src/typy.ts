@@ -41,14 +41,21 @@ export interface Kontext {
 /**
  * Jedna událost z rozpoznávače.
  *
+ * - `zacatek`: řemeslník stiskl mikrofon, začíná nová nahrávka. Před první nahrávkou bloku
+ *   ho posílat nemusí. Další nahrávka odpovídá na otázky, přidává řádky a opravuje; řádky
+ *   z dřívějších nahrávek mění jen opravou nebo odpovědí na otázku k tomu slotu. Když
+ *   předchozí nahrávka nedostala `domluveno`, `zacatek` ji ukončí stejně jako `domluveno`.
  * - `prepis`: celý dosavadní text nahrávky (rozpoznávač smí přepsat i starší slova).
- *   První přepis po `domluveno` začíná novou nahrávku, která odpovídá na otázky a opravuje.
+ *   Přepis po `domluveno` bez nového `zacatek` je pozdní finální přepis téže nahrávky
+ *   (iOS i Android ho posílají až po uvolnění mikrofonu): co mění ve spotřebované části,
+ *   se ignoruje, nová slova na konci se zpracují jako před `domluveno`.
  * - `ticho`: tik hodin bez nového slova, aby šla poznat pauza, i když rozpoznávač mlčí.
  * - `domluveno`: řemeslník domluvil (pustil mikrofon).
  *
  * `cas` je v milisekundách od libovolného pevného bodu a neklesá.
  */
 export type Vstup =
+  | { readonly druh: 'zacatek'; readonly cas: number }
   | { readonly druh: 'prepis'; readonly text: string; readonly cas: number }
   | { readonly druh: 'ticho'; readonly cas: number }
   | { readonly druh: 'domluveno'; readonly cas: number };

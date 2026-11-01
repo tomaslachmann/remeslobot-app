@@ -75,3 +75,53 @@ describe('výkon', () => {
     expect(median).toBeLessThan(10);
   });
 });
+
+describe('výkon dlouhé nahrávky', () => {
+  /** 420 slov po deseti s pauzou: skoro celý přepis je spotřebovaný. */
+  function dlouhaNahravka(k: Kontext): { stav: Stav; slova: string[]; cas: number } {
+    let stav: Stav = zacni(k);
+    const slova: string[] = [];
+    let cas = 0;
+    for (let i = 0; i < 420; i++) {
+      slova.push(VETA[i % VETA.length] ?? 'vinyl');
+      cas += 120;
+      stav = stabilize(stav, { druh: 'prepis', text: slova.join(' '), cas });
+      if (i % 10 === 9) {
+        cas += 1000;
+        stav = stabilize(stav, { druh: 'ticho', cas });
+      }
+    }
+    return { stav, slova, cas };
+  }
+
+  it.each([
+    ['bez nových slov', false],
+    ['s novým slovem na konci', true],
+  ] as const)('revize prvního slova ve 420slovném přepisu %s je pod 5 ms', (_, pridava) => {
+    const k = kontext();
+    const { stav: start, slova, cas: t0 } = dlouhaNahravka(k);
+    let stav = start;
+    let cas = t0;
+    const casy: number[] = [];
+    for (let i = 0; i < 40; i++) {
+      // rozpoznávač střídavě přepisuje první slovo („Horáková“ ↔ „Horákové“)
+      if (pridava) slova.push(VETA[i % VETA.length] ?? 'vinyl');
+      const text = [i % 2 === 0 ? 'Horákové' : 'Horáková', ...slova.slice(1)].join(' ');
+      cas += 50;
+      const z = performance.now();
+      stav = stabilize(stav, { druh: 'prepis', text, cas });
+      casy.push(performance.now() - z);
+    }
+    const serazene = casy.slice(10).sort((a, b) => a - b);
+    const median = serazene[Math.floor(serazene.length / 2)] ?? Infinity;
+    console.log(`výkon revize (${pridava ? 's novým slovem' : 'bez nových slov'}): medián ${median.toFixed(2)} ms, nejhorší ${(serazene[serazene.length - 1] ?? Infinity).toFixed(2)} ms`);
+    expect(median).toBeLessThan(5);
+  });
+
+  it('paměť po 420 slovech je pod 150 kB JSON', () => {
+    const { stav } = dlouhaNahravka(kontext());
+    const velikost = JSON.stringify(stav.pamet).length;
+    console.log(`paměť po 420 slovech: ${(velikost / 1024).toFixed(0)} kB`);
+    expect(velikost).toBeLessThan(150_000);
+  });
+});

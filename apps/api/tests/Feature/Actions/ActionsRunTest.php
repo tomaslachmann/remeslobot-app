@@ -11,6 +11,7 @@ use App\Domain\Actions\Outcome;
 use App\Domain\Actions\RequiresSignature;
 use App\Domain\Company\Actions\RenameCompany;
 use App\Domain\Company\Company;
+use App\Models\User;
 use App\Support\Tenancy\CompanyContext;
 use Illuminate\Database\QueryException;
 use Illuminate\Support\Facades\DB;
@@ -66,14 +67,15 @@ it('klíč nejde použít pro jiný příkaz', function () {
 });
 
 it('odmítnutý příkaz se stejným klíčem po nápravě provede', function () {
-    $povoleno = false;
-    app()->bind('test.limit', fn () => new class($povoleno) implements HardLimit
+    $stav = new stdClass;
+    $stav->povoleno = false;
+    app()->bind('test.limit', fn () => new class($stav) implements HardLimit
     {
-        public function __construct(private bool &$povoleno) {}
+        public function __construct(private stdClass $stav) {}
 
         public function check(Actor $actor, Action $action): ?string
         {
-            return $this->povoleno ? null : 'Teď ne.';
+            return $action instanceof Pocitadlo && ! $this->stav->povoleno ? 'Teď ne.' : null;
         }
     });
     app()->tag('test.limit', ActionsServiceProvider::HARD_LIMITS);
@@ -82,7 +84,7 @@ it('odmítnutý příkaz se stejným klíčem po nápravě provede', function ()
     $actions = app(Actions::class);
 
     $prvni = $actions->run(Actor::assistant($a->id), new Pocitadlo, 'klic-r');
-    $povoleno = true;
+    $stav->povoleno = true;
     $druhy = $actions->run(Actor::assistant($a->id), new Pocitadlo, 'klic-r');
 
     expect($prvni->outcome)->toBe(Outcome::RejectedHardLimit)
@@ -112,7 +114,7 @@ it('po selhání nastavení příznaku zápis v procesu dál funguje', function 
     expect(app(Actions::class)->run(Actor::system($a->id), new VlozRadek('memberships', [
         'id' => (string) Str::uuid7(),
         'company_id' => $a->id,
-        'user_id' => App\Models\User::factory()->create()->id,
+        'user_id' => User::factory()->create()->id,
         'role' => 'member',
     ]))->ok())->toBeTrue();
 });

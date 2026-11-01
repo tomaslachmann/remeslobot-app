@@ -84,7 +84,8 @@ final class Actions
         // v akci). Existenci firmy proto ověříme před každým zapsaným výsledkem, aby
         // chyba vznikla uvnitř akce i při vnoření, a ne až při commitu.
         if (DB::scalar('select exists(select 1 from companies where id = ?)', [$actor->companyId]) !== true) {
-            throw new RuntimeException("Firma {$actor->companyId} neexistuje.");
+            // Typicky odmítnutá CreateCompany: odmítnutí nejde zapsat, firma ještě neexistuje.
+            throw new RuntimeException("Výsledek příkazu nejde zapsat, firma {$actor->companyId} neexistuje ({$outcome->value}).");
         }
 
         return InvocationLog::finish($invocation, $outcome, $data, $reason);

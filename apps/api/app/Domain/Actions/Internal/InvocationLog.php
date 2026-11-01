@@ -35,12 +35,20 @@ final class InvocationLog
 
         $input = json_encode(get_object_vars($action), JSON_THROW_ON_ERROR);
 
-        if ($idempotencyKey !== null && ($last = self::last($actor, $idempotencyKey)) !== null) {
-            // Klíč nejde použít pro jiný příkaz, ani po odmítnutí.
-            self::assertSameCommand($last, $actor, $action, $input);
+        if ($idempotencyKey !== null) {
+            // Příkazy se stejným klíčem jdou za sebou až do commitu, takže každý vidí
+            // výsledek předchozího a klíč nemůže souběžně připadnout jinému příkazu.
+            DB::select('select pg_advisory_xact_lock(hashtextextended(?, 0))', [$actor->companyId.':'.$idempotencyKey]);
 
-            if (in_array($last->outcome, [Outcome::Pending->value, Outcome::Ok->value, Outcome::Conflict->value], true)) {
-                return self::resume($last);
+            if (($active = self::active($actor, $idempotencyKey)) !== null) {
+                self::assertSameCommand($active, $actor, $action, $input);
+
+                return self::resume($active);
+            }
+
+            // Klíč nejde použít pro jiný příkaz, ani po odmítnutí.
+            if (($rejected = self::lastRejected($actor, $idempotencyKey)) !== null) {
+                self::assertSameCommand($rejected, $actor, $action, $input);
             }
         }
 
@@ -60,8 +68,8 @@ final class InvocationLog
                 'updated_at' => now(),
             ]));
         } catch (UniqueConstraintViolationException $e) {
-            // Souběžný příkaz se stejným klíčem: počkali jsme na jeho commit.
-            $stored = $idempotencyKey !== null ? self::last($actor, $idempotencyKey) : null;
+            // Pojistka: zámek výše souběh se stejným klíčem řadí, sem by se nemělo dojít.
+            $stored = $idempotencyKey !== null ? self::active($actor, $idempotencyKey) : null;
 
             if ($stored === null) {
                 throw $e;
@@ -128,13 +136,29 @@ final class InvocationLog
     }
 
     /**
-     * Poslední pokus s tímto klíčem ve firmě, bez ohledu na výsledek.
+     * Platný pokus s tímto klíčem (rozpracovaný, úspěšný nebo konflikt). Částečný
+     * unikát zaručuje nejvýš jeden, takže nezáleží na pořadí podle času.
      */
-    private static function last(Actor $actor, string $idempotencyKey): ?stdClass
+    private static function active(Actor $actor, string $idempotencyKey): ?stdClass
     {
         $row = DB::table(self::TABLE)
             ->where('company_id', $actor->companyId)
             ->where('idempotency_key', $idempotencyKey)
+            ->whereIn('outcome', [Outcome::Pending->value, Outcome::Ok->value, Outcome::Conflict->value])
+            ->first();
+
+        return $row instanceof stdClass ? $row : null;
+    }
+
+    /**
+     * Poslední odmítnutý pokus s tímto klíčem; slouží jen ke kontrole, že jde o stejný příkaz.
+     */
+    private static function lastRejected(Actor $actor, string $idempotencyKey): ?stdClass
+    {
+        $row = DB::table(self::TABLE)
+            ->where('company_id', $actor->companyId)
+            ->where('idempotency_key', $idempotencyKey)
+            ->whereIn('outcome', [Outcome::RejectedHardLimit->value, Outcome::RejectedSignature->value])
             ->orderByDesc('created_at')
             ->orderByDesc('id')
             ->first();

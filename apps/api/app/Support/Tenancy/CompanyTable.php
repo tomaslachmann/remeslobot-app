@@ -55,12 +55,14 @@ final class CompanyTable
         $db->statement("create policy company_update on {$quotedTable} for update using ({$tenant}) with check ({$write})");
         $db->statement("create policy company_delete on {$quotedTable} for delete using ({$write})");
 
-        // DELETE nemá WITH CHECK, takže by mimo akci tiše smazal 0 řádků.
-        // Trigger z toho udělá chybu, stejně jako u INSERT a UPDATE.
+        // DELETE nemá WITH CHECK, takže by mimo akci nebo v kontextu jiné firmy, než za
+        // kterou akce běží, tiše smazal 0 řádků. Trigger z toho udělá chybu, stejně jako
+        // u INSERT a UPDATE. Vnořená akce za jinou firmu přepne příznak i kontext.
         $db->statement(<<<'SQL'
             create or replace function require_action_for_delete() returns trigger language plpgsql as $$
             begin
-                if coalesce(current_setting('app.in_action', true), '') = '' then
+                if coalesce(current_setting('app.in_action', true), '') = ''
+                    or current_setting('app.in_action', true) is distinct from current_setting('app.company_id', true) then
                     raise exception 'Mazat firemní data jde jen přes Actions::run.' using errcode = '42501';
                 end if;
                 return old;

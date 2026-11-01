@@ -17,6 +17,7 @@ use Illuminate\Database\QueryException;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Str;
 use Tests\Support\Akce\Pocitadlo;
+use Tests\Support\Akce\SmazVJineFirme;
 use Tests\Support\Akce\VlozRadek;
 use Tests\Support\Akce\ZapisDoJineFirmy;
 use Tests\Support\Firmy;
@@ -223,6 +224,47 @@ it('akce za firmu A nezapíše do firmy B ani přepnutím kontextu', function ()
     $prepni = new ZapisDoJineFirmy($b->id, User::factory()->create()->id);
 
     expect(fn () => app(Actions::class)->run(Actor::system($a->id), $prepni))->toThrow(QueryException::class);
+});
+
+it('akce za firmu A nesmaže nic ve firmě B ani přepnutím kontextu a dozví se to', function () {
+    [$a, $b] = Firmy::dve();
+    Firmy::clen($b, User::factory()->create());
+
+    expect(fn () => app(Actions::class)->run(Actor::system($a->id), new SmazVJineFirme($b->id)))
+        ->toThrow(QueryException::class, 'Actions::run')
+        ->and(CompanyContext::run($b->id, fn () => DB::table('memberships')->count()))->toBe(1);
+});
+
+it('úspěšný příkaz se přehraje, i když je s klíčem novější odmítnutý pokus', function () {
+    [$a] = Firmy::dve();
+    $actions = app(Actions::class);
+    $prvni = $actions->run(Actor::system($a->id), new Pocitadlo, 'klic-s');
+
+    // Odmítnutí zapsané se stejnou sekundou nebo s rozjetými hodinami serveru.
+    CompanyContext::run($a->id, function () use ($a) {
+        DB::select("select set_config('app.in_action', ?, true)", [$a->id]);
+        DB::table('action_invocations')->insert([
+            'id' => 'ffffffff-ffff-7fff-bfff-ffffffffffff',
+            'company_id' => $a->id,
+            'actor_kind' => 'system',
+            'actor_id' => null,
+            'command_type' => Pocitadlo::class,
+            'input' => json_encode(get_object_vars(new Pocitadlo)),
+            'idempotency_key' => 'klic-s',
+            'outcome' => Outcome::RejectedHardLimit->value,
+            'reason' => 'Teď ne.',
+            'created_at' => now()->addHour(),
+            'updated_at' => now()->addHour(),
+        ]);
+        DB::select("select set_config('app.in_action', '', true)");
+    });
+
+    $druhy = $actions->run(Actor::system($a->id), new Pocitadlo, 'klic-s');
+
+    expect($druhy->outcome)->toBe(Outcome::Ok)
+        ->and($druhy->replayed)->toBeTrue()
+        ->and($druhy->invocationId)->toBe($prvni->invocationId)
+        ->and(Pocitadlo::$provedeno)->toBe(1);
 });
 
 it('klíč nejde použít pro jiný příkaz ani po odmítnutí', function () {

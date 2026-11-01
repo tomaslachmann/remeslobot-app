@@ -4,20 +4,7 @@ use App\Support\Time\HolidayCalendar;
 use App\Support\Time\LocalTime;
 use App\Support\Time\WorkingHours;
 use Carbon\CarbonImmutable;
-
-function pevneSvatky(string ...$dny): HolidayCalendar
-{
-    return new class($dny) implements HolidayCalendar
-    {
-        /** @param list<string> $dny */
-        public function __construct(private array $dny) {}
-
-        public function isHoliday(string $date): bool
-        {
-            return in_array($date, $this->dny, true);
-        }
-    };
-}
+use Tests\Support\PevneSvatky;
 
 it('den firmy odpovídá místnímu času i přes změnu času', function (string $utc, string $den) {
     expect(LocalTime::localDate(CarbonImmutable::parse($utc, 'UTC'), 'Europe/Prague'))->toBe($den);
@@ -32,15 +19,15 @@ it('den firmy odpovídá místnímu času i přes změnu času', function (strin
 it('ve svátek pracovní doba neexistuje', function () {
     $doba = WorkingHours::default('Europe/Prague');
 
-    expect($doba->on('2026-10-28', pevneSvatky('2026-10-28')))->toBe([])
-        ->and($doba->on('2026-10-27', pevneSvatky('2026-10-28')))->toHaveCount(1);
+    expect($doba->on('2026-10-28', new PevneSvatky('2026-10-28')))->toBe([])
+        ->and($doba->on('2026-10-27', new PevneSvatky('2026-10-28')))->toHaveCount(1);
 });
 
 it('celý úsek se převádí do UTC podle letního a zimního času', function () {
     $doba = WorkingHours::default('Europe/Prague');
 
-    [[$letoOd, $letoDo]] = $doba->on('2026-10-23', pevneSvatky());
-    [[$zimaOd, $zimaDo]] = $doba->on('2026-10-26', pevneSvatky());
+    [[$letoOd, $letoDo]] = $doba->on('2026-10-23', new PevneSvatky);
+    [[$zimaOd, $zimaDo]] = $doba->on('2026-10-26', new PevneSvatky);
 
     expect($letoOd->toIso8601String())->toBe('2026-10-23T05:00:00+00:00')
         ->and($letoDo->toIso8601String())->toBe('2026-10-23T15:00:00+00:00')
@@ -51,7 +38,7 @@ it('celý úsek se převádí do UTC podle letního a zimního času', function 
 it('jarní mezera úsek jen zkrátí nebo vyřadí, nikdy neprodlouží ani nepřekryje', function (array $useky, array $ocekavane) {
     $doba = new WorkingHours('Europe/Prague', [7 => $useky]);
 
-    $vysledek = array_map(fn ($u) => [$u[0]->format('H:i'), $u[1]->format('H:i')], $doba->on('2027-03-28', pevneSvatky()));
+    $vysledek = array_map(fn ($u) => [$u[0]->format('H:i'), $u[1]->format('H:i')], $doba->on('2027-03-28', new PevneSvatky));
 
     expect($vysledek)->toBe($ocekavane);
 })->with([
@@ -65,14 +52,14 @@ it('jarní mezera úsek jen zkrátí nebo vyřadí, nikdy neprodlouží ani nep�
 it('v podzimní dvojí hodině bere druhý výskyt (zimní čas)', function () {
     $doba = new WorkingHours('Europe/Prague', [7 => [['01:00', '02:30']]]);
 
-    [[$od, $do]] = $doba->on('2026-10-25', pevneSvatky());
+    [[$od, $do]] = $doba->on('2026-10-25', new PevneSvatky);
 
     expect($od->toIso8601String())->toBe('2026-10-24T23:00:00+00:00')
         ->and($do->toIso8601String())->toBe('2026-10-25T01:30:00+00:00');
 });
 
 it('víkend nemá ve výchozí pracovní době žádné úseky', function () {
-    expect(WorkingHours::default('Europe/Prague')->on('2026-10-31', pevneSvatky()))->toBe([]);
+    expect(WorkingHours::default('Europe/Prague')->on('2026-10-31', new PevneSvatky))->toBe([]);
 });
 
 it('odmítne nesmyslnou pracovní dobu', function (string $pasmo, array $tyden) {
@@ -86,10 +73,20 @@ it('odmítne nesmyslnou pracovní dobu', function (string $pasmo, array $tyden) 
     'koncový nový řádek' => ['Europe/Prague', [1 => [['07:00', "17:00\n"]]]],
     'pevný offset' => ['+01:00', [1 => [['07:00', '17:00']]]],
     'zkratka' => ['CEST', [1 => [['07:00', '17:00']]]],
+    'zkratka ze seznamu pásem s pevným posunem' => ['CET', [1 => [['07:00', '17:00']]]],
+    'americká zkratka ze seznamu pásem' => ['EST', [1 => [['07:00', '17:00']]]],
 ]);
 
+it('den firmy počítá jen v IANA pásmu', function (string $pasmo) {
+    LocalTime::localDate(CarbonImmutable::parse('2026-07-05 22:30', 'UTC'), $pasmo);
+})->throws(InvalidArgumentException::class)->with(['CET', 'CEST', '+02:00', 'Europe/Praha']);
+
+it('UTC je platné pásmo', function () {
+    expect(LocalTime::localDate(CarbonImmutable::parse('2026-07-05 22:30', 'UTC'), 'UTC'))->toBe('2026-07-05');
+});
+
 it('odmítne datum v jiném tvaru než Y-m-d', function (string $datum) {
-    WorkingHours::default('Europe/Prague')->on($datum, pevneSvatky());
+    WorkingHours::default('Europe/Prague')->on($datum, new PevneSvatky);
 })->throws(InvalidArgumentException::class)->with(['2026-4-3', '2026-02-30', '2026-10-28 00:00:00']);
 
 it('přijme i zpětně kompatibilní název pásma', function () {
@@ -99,7 +96,7 @@ it('přijme i zpětně kompatibilní název pásma', function () {
 it('přechod o půlnoci: úsek v mezeře vypadne, navazující se nezdvojí', function (array $useky, array $ocekavane) {
     $doba = new WorkingHours('America/Santiago', [7 => $useky]);
 
-    $vysledek = array_map(fn ($u) => [$u[0]->toIso8601String(), $u[1]->toIso8601String()], $doba->on('2026-09-06', pevneSvatky()));
+    $vysledek = array_map(fn ($u) => [$u[0]->toIso8601String(), $u[1]->toIso8601String()], $doba->on('2026-09-06', new PevneSvatky));
 
     expect($vysledek)->toBe($ocekavane);
 })->with([

@@ -30,11 +30,7 @@ final readonly class WorkingHours
         public string $timezone,
         array $week,
     ) {
-        // Jen IANA pásma (i zpětně kompatibilní názvy). Pevné offsety a zkratky
-        // (`+01:00`, `CET`) by neznaly letní čas.
-        if (! in_array($timezone, DateTimeZone::listIdentifiers(DateTimeZone::ALL_WITH_BC), true)) {
-            throw new InvalidArgumentException("Neznámé časové pásmo {$timezone}, čekám IANA název.");
-        }
+        Timezone::iana($timezone);
 
         foreach ($week as $day => $ranges) {
             if ($day < 1 || $day > 7) {

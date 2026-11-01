@@ -13,6 +13,6 @@ final class LocalTime
 {
     public static function localDate(DateTimeInterface $instant, string $timezone): string
     {
-        return CarbonImmutable::instance($instant)->setTimezone($timezone)->toDateString();
+        return CarbonImmutable::instance($instant)->setTimezone(Timezone::iana($timezone))->toDateString();
     }
 }

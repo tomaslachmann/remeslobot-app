@@ -169,7 +169,7 @@ it('každá firemní tabulka má vynucenou RLS, čtení podle firmy a zápis jen
                case when c.relname = 'companies' then 'id' else 'company_id' end as sloupec,
                c.relrowsecurity as zapnuta,
                c.relforcerowsecurity as vynucena,
-               exists (select 1 from pg_trigger t where t.tgrelid = c.oid and t.tgname = 'require_action_for_delete') as hlida_mazani,
+               exists (select 1 from pg_trigger t where t.tgrelid = c.oid and t.tgname = 'require_action_for_delete' and t.tgenabled = 'O') as hlida_mazani,
                coalesce(json_agg(json_build_object('cmd', p.cmd, 'permissive', p.permissive, 'qual', p.qual, 'with_check', p.with_check) order by p.cmd)
                         filter (where p.policyname is not null), '[]') as politiky
         from pg_class c

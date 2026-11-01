@@ -13,7 +13,6 @@ use App\Domain\Company\Actions\RenameCompany;
 use App\Domain\Company\Company;
 use App\Models\User;
 use App\Support\Tenancy\CompanyContext;
-use Illuminate\Database\QueryException;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Str;
 use Tests\Support\Akce\Pocitadlo;
@@ -89,13 +88,39 @@ it('odmítnutý příkaz se stejným klíčem po nápravě provede', function ()
 
     expect($prvni->outcome)->toBe(Outcome::RejectedHardLimit)
         ->and($druhy->outcome)->toBe(Outcome::Ok)
-        ->and($druhy->invocationId)->toBe($prvni->invocationId)
-        ->and(Pocitadlo::$provedeno)->toBe(1);
+        ->and($druhy->invocationId)->not->toBe($prvni->invocationId)
+        ->and(Pocitadlo::$provedeno)->toBe(1)
+        ->and(array_column(zaznamy($a), 'outcome'))->toBe(['rejected_hard_limit', 'ok']);
 });
 
 it('příkaz za neexistující firmu selže uvnitř akce, ne až při commitu', function () {
     expect(fn () => app(Actions::class)->run(Actor::system((string) Str::uuid7()), new Pocitadlo))
-        ->toThrow(QueryException::class);
+        ->toThrow(RuntimeException::class, 'neexistuje');
+});
+
+it('konflikt verze je konečný a se stejným klíčem se přehraje', function () {
+    [$a] = Firmy::dve();
+    $actions = app(Actions::class);
+    $actions->run(Actor::system($a->id), new RenameCompany('Hájek a syn', expectedVersion: 1));
+
+    $prvni = $actions->run(Actor::system($a->id), new RenameCompany('Zastaralé', expectedVersion: 1), 'klic-k');
+    $druhy = $actions->run(Actor::system($a->id), new RenameCompany('Zastaralé', expectedVersion: 1), 'klic-k');
+
+    expect($prvni->outcome)->toBe(Outcome::Conflict)
+        ->and($druhy->outcome)->toBe(Outcome::Conflict)
+        ->and($druhy->replayed)->toBeTrue()
+        ->and($druhy->invocationId)->toBe($prvni->invocationId);
+});
+
+it('aktér se stejným UUID jinou velikostí písmen je tentýž', function () {
+    [$a] = Firmy::dve();
+    $uzivatel = strtoupper((string) Str::uuid7());
+    $actions = app(Actions::class);
+
+    $actions->run(Actor::tradesman($a->id, $uzivatel), new Pocitadlo, 'klic-u');
+    $znovu = $actions->run(Actor::tradesman($a->id, $uzivatel), new Pocitadlo, 'klic-u');
+
+    expect($znovu->replayed)->toBeTrue()->and(Pocitadlo::$provedeno)->toBe(1);
 });
 
 it('po selhání nastavení příznaku zápis v procesu dál funguje', function () {

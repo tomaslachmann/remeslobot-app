@@ -6,6 +6,7 @@ use App\Domain\Actions\Internal\InvocationLog;
 use App\Domain\Actions\Internal\WriteGuard;
 use App\Support\Tenancy\CompanyContext;
 use Illuminate\Support\Facades\DB;
+use RuntimeException;
 use Throwable;
 
 /**
@@ -71,10 +72,12 @@ final class Actions
             return InvocationLog::finish($invocation, Outcome::Conflict, reason: $e->getMessage());
         }
 
-        // Odložené cizí klíče (záznam příkazu před firmou u CreateCompany) se ověří
-        // tady, ne až při commitu, takže chyba vznikne uvnitř akce i při vnoření.
-        DB::statement('set constraints all immediate');
-        DB::statement('set constraints all deferred');
+        // Cizí klíč záznamu příkazu na firmu je odložený (CreateCompany zakládá firmu až
+        // v akci). Existenci firmy proto ověříme tady, aby chyba vznikla uvnitř akce
+        // i při vnoření, a ne až při commitu.
+        if (DB::scalar('select exists(select 1 from companies where id = ?)', [$actor->companyId]) !== true) {
+            throw new RuntimeException("Firma {$actor->companyId} neexistuje.");
+        }
 
         return InvocationLog::finish($invocation, Outcome::Ok, $data);
     }

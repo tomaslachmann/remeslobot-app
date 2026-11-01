@@ -15,10 +15,11 @@ use stdClass;
 /**
  * Záznam každého příkazu poslaného do `Actions::run`, i odmítnutého (ADR 0038).
  *
- * Idempotence: úspěšný výsledek se se stejným klíčem vrátí znovu a příkaz se
- * neprovede. Odmítnutí a konflikt se uloží, ale stejný příkaz se stejným klíčem
- * se po nápravě (povolená doba, podpis, aktuální verze) provede znovu. Klíč
- * nejde použít pro jiný příkaz.
+ * Idempotence: úspěch i konflikt verze jsou konečné a se stejným klíčem se vrátí
+ * znovu bez provedení (po konfliktu pošli příkaz s aktuální verzí a novým klíčem).
+ * Odmítnutí pevnou hranicí nebo chybějícím podpisem konečné není: stejný příkaz
+ * se stejným klíčem se po nápravě provede jako nový pokus a odmítnutí zůstane
+ * v historii. Klíč nejde použít pro jiný příkaz.
  */
 final class InvocationLog
 {
@@ -28,7 +29,7 @@ final class InvocationLog
     {
         $input = json_encode(get_object_vars($action), JSON_THROW_ON_ERROR);
 
-        if ($idempotencyKey !== null && ($stored = self::stored($idempotencyKey)) !== null) {
+        if ($idempotencyKey !== null && ($stored = self::stored($actor, $idempotencyKey)) !== null) {
             return self::resume($stored, $actor, $action, $input);
         }
 
@@ -49,7 +50,7 @@ final class InvocationLog
             ]));
         } catch (UniqueConstraintViolationException $e) {
             // Souběžný příkaz se stejným klíčem: počkali jsme na jeho commit.
-            $stored = $idempotencyKey !== null ? self::stored($idempotencyKey) : null;
+            $stored = $idempotencyKey !== null ? self::stored($actor, $idempotencyKey) : null;
 
             return $stored !== null ? self::resume($stored, $actor, $action, $input) : throw $e;
         }
@@ -62,21 +63,27 @@ final class InvocationLog
      */
     public static function finish(string $id, Outcome $outcome, array $data = [], ?string $reason = null): Result
     {
+        $json = json_encode($data, JSON_THROW_ON_ERROR);
+
         DB::table(self::TABLE)->where('id', $id)->update([
             'outcome' => $outcome->value,
-            'result' => json_encode($data, JSON_THROW_ON_ERROR),
+            'result' => $json,
             'reason' => $reason,
             'updated_at' => now(),
         ]);
 
-        return new Result($outcome, $id, $data, $reason);
+        /** @var array<string, mixed> $stored */
+        $stored = json_decode($json, true, flags: JSON_THROW_ON_ERROR);
+
+        // Stejný tvar dat jako při pozdějším přehrání z databáze.
+        return new Result($outcome, $id, $stored, $reason);
     }
 
-    private static function resume(stdClass $row, Actor $actor, Action $action, string $input): string|Result
+    private static function resume(stdClass $row, Actor $actor, Action $action, string $input): Result
     {
         $sameCommand = $row->command_type === $action::class
             && $row->actor_kind === $actor->kind->value
-            && $row->actor_id === $actor->id
+            && strtolower(is_string($row->actor_id) ? $row->actor_id : '') === strtolower($actor->id ?? '')
             && DB::scalar('select ?::jsonb = ?::jsonb', [$row->input, $input]) === true;
 
         if (! $sameCommand) {
@@ -84,32 +91,30 @@ final class InvocationLog
         }
 
         $outcome = Outcome::from(is_string($row->outcome) ? $row->outcome : '');
-        $id = is_string($row->id) ? $row->id : '';
 
         if ($outcome === Outcome::Pending) {
             throw new IdempotencyKeyConflict('Příkaz se stejným klíčem se právě provádí.');
         }
 
-        if ($outcome !== Outcome::Ok) {
-            DB::table(self::TABLE)->where('id', $id)->update([
-                'outcome' => Outcome::Pending->value,
-                'reason' => null,
-                'result' => null,
-                'updated_at' => now(),
-            ]);
-
-            return $id;
-        }
-
         /** @var array<string, mixed> $data */
         $data = json_decode(is_string($row->result) ? $row->result : '[]', true, flags: JSON_THROW_ON_ERROR) ?? [];
 
-        return new Result($outcome, $id, $data, replayed: true);
+        return new Result(
+            $outcome,
+            is_string($row->id) ? $row->id : '',
+            $data,
+            is_string($row->reason) ? $row->reason : null,
+            replayed: true,
+        );
     }
 
-    private static function stored(string $idempotencyKey): ?stdClass
+    private static function stored(Actor $actor, string $idempotencyKey): ?stdClass
     {
-        $row = DB::table(self::TABLE)->where('idempotency_key', $idempotencyKey)->lockForUpdate()->first();
+        $row = DB::table(self::TABLE)
+            ->where('company_id', $actor->companyId)
+            ->where('idempotency_key', $idempotencyKey)
+            ->whereIn('outcome', [Outcome::Pending->value, Outcome::Ok->value, Outcome::Conflict->value])
+            ->first();
 
         return $row instanceof stdClass ? $row : null;
     }

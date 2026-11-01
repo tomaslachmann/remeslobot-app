@@ -1,5 +1,7 @@
 <?php
 
+use App\Domain\Actions\Action;
+
 /*
  * Hranice modulů (ADR 0035). Modul je složka `app/Domain/<Modul>`.
  * Rozhraní modulu jsou třídy přímo v jeho jmenném prostoru.
@@ -35,6 +37,30 @@ test('zápis do firemních tabulek otevírá jen Actions::run', function () {
             && ! in_array($soubor->getRealPath(), $povoleno, true)
             && str_contains((string) file_get_contents($soubor->getRealPath()), 'app.in_action')) {
             $porusuje[] = $soubor->getRealPath();
+        }
+    }
+
+    expect($porusuje)->toBe([]);
+});
+
+test('akce mají jen veřejné vlastnosti (vstup se celý zapíše a porovná)', function () {
+    $soubory = new RecursiveIteratorIterator(new RecursiveDirectoryIterator(__DIR__.'/../../app', FilesystemIterator::SKIP_DOTS));
+    $porusuje = [];
+
+    foreach ($soubory as $soubor) {
+        if ($soubor->getExtension() !== 'php') {
+            continue;
+        }
+        $trida = 'App\\'.str_replace(['/', '.php'], ['\\', ''], substr((string) $soubor->getRealPath(), strlen((string) realpath(__DIR__.'/../../app')) + 1));
+
+        if (! class_exists($trida) || ! is_subclass_of($trida, Action::class)) {
+            continue;
+        }
+
+        foreach ((new ReflectionClass($trida))->getProperties() as $vlastnost) {
+            if (! $vlastnost->isPublic() && ! $vlastnost->isStatic()) {
+                $porusuje[] = $trida.'::$'.$vlastnost->getName();
+            }
         }
     }
 

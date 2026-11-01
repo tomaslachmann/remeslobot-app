@@ -36,3 +36,5 @@ pnpm test
 ## Kontrakt API
 
 Mobil a gateway volají API jen přes klienta z `packages/contracts`, generovaného z OpenAPI. Po změně API spusť `pnpm contracts` a výsledek commitni; CI selže, když kontrakt neodpovídá API.
+
+`pnpm contracts` vyexportuje OpenAPI proti čerstvě zmigrované testovací databázi `remeslobot_test` (stejně jako CI), selže na typu `mixed` (prázdné schéma `{}`) a přegeneruje klienta. Testy API ověřují skutečné odpovědi proti kontraktu (`Tests\Support\Kontrakt`); pole, které kontrakt nezná, test shodí.

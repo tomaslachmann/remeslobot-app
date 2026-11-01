@@ -37,8 +37,13 @@ jobs:
       - run: vendor/bin/pest
         env:
           DB_HOST: 127.0.0.1
-      # Kontrakt se exportuje až po testech: schéma je zmigrované a Scramble
-      # může číst sloupce modelů. Neodvoditelný typ export shodí.
+      # Export čte sloupce modelů, proto běží nad čerstvě zmigrovanou
+      # remeslobot_test (stejně jako pnpm contracts) a nespoléhá na Pest.
+      # Neodvoditelný typ export shodí.
+      - run: php artisan migrate:fresh --force
+        env:
+          DB_HOST: 127.0.0.1
+          DB_DATABASE: remeslobot_test
       - run: php artisan scramble:export --fail-on-unknown --path=../../packages/contracts/openapi.json
         env:
           DB_HOST: 127.0.0.1
@@ -53,6 +58,7 @@ jobs:
       - name: Kontrakt odpovídá API
         working-directory: .
         run: |
+          pnpm --filter @remeslobot/contracts check:openapi
           pnpm --filter @remeslobot/contracts generate:client
           if [ -n "$(git status --porcelain packages/contracts)" ]; then
             git status --porcelain packages/contracts

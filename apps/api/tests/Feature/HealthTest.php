@@ -19,6 +19,13 @@ it('kontrola kontraktu odhalí odpověď jiného tvaru', function () {
         ->toThrow(AssertionFailedError::class);
 });
 
+it('kontrola kontraktu odhalí pole, které kontrakt nezná', function () {
+    $navic = TestResponse::fromBaseResponse(response()->json(['status' => 'ok', 'extra' => 1]));
+
+    expect(fn () => Kontrakt::odpovida($navic, 'GET', '/health'))
+        ->toThrow(AssertionFailedError::class, 'neodpovídá kontraktu');
+});
+
 it('běží proti PostgreSQL', function () {
     expect(DB::connection()->getDriverName())->toBe('pgsql')
         ->and(DB::scalar('select 1'))->toBe(1);

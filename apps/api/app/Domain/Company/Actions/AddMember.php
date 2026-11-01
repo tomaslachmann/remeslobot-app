@@ -1,0 +1,25 @@
+<?php
+
+namespace App\Domain\Company\Actions;
+
+use App\Domain\Actions\Action;
+use App\Domain\Actions\ActionContext;
+use App\Domain\Company\Membership;
+
+final readonly class AddMember implements Action
+{
+    public function __construct(
+        public string $userId,
+        public string $role,
+    ) {}
+
+    public function handle(ActionContext $context): array
+    {
+        $membership = Membership::query()->create([
+            'user_id' => $this->userId,
+            'role' => $this->role,
+        ]);
+
+        return ['membership_id' => $membership->id];
+    }
+}

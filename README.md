@@ -41,6 +41,17 @@ docker compose run --rm api php artisan evals:run [--model=…] [--case=…]
 
 Potřebuje `AWS_BEARER_TOKEN_BEDROCK` v `apps/api/.env`; report se uloží do `apps/api/storage/app/evals`.
 
+## Databáze a oddělení firem
+
+- Aplikace se připojuje jako `remeslobot_app`, role bez `BYPASSRLS`. Vlastník schématu musí být superuser nebo mít `BYPASSRLS` (kvůli `FORCE ROW LEVEL SECURITY`), jinak by datové migrace neviděly žádné řádky. Migrace běží jako vlastník schématu `remeslobot` přes připojení `pgsql_owner` (`php artisan migrate --database=pgsql_owner`). Kdyby aplikace běžela pod superuserem, RLS by nechránila nic.
+- Do prvního nasazení se existující migrace ještě upravují (po změně `docker compose down -v`). Od prvního nasazení jsou migrace jen dopředné.
+- Role a práva zakládá `docker/postgres/init.sql` při prvním startu prázdného svazku. Starší lokální svazek smaž: `docker compose down -v`. Starý `apps/api/.env` z doby před oddělením rolí smaž taky (nebo přepiš `DB_USERNAME`/`DB_PASSWORD` na `remeslobot_app` a doplň `DB_OWNER_*` podle `.env.example`), jinak aplikace poběží jako superuser a RLS nebude chránit nic.
+- Testy před smazáním dat ověří, že aplikace i vlastník míří na stejnou databázi s příponou `_test`. Testy v `tests/Feature` běží v transakci, která se na konci vrátí. Vlastnosti, které se projeví až po commitu (kontext jen pro transakci, joby po sobě na jednom spojení), ověřují testy v `tests/Integration` bez obalující transakce.
+- Firemní tabulka v migraci: `CompanyTable::scope($table)` přidá `company_id` a unikát pro složené cizí klíče, `CompanyTable::foreign($table, 'job_id', 'jobs')` udělá cizí klíč v rámci firmy (tabulka zakázek `jobs`; fronta Laravelu je proto v `queue_jobs`) a `CompanyTable::enableRls('appointments')` zapne RLS. Test hlídá, že žádná tabulka s `company_id` RLS nemá vypnutou.
+- Kód pro jednu firmu běží v `CompanyContext::run($companyId, fn () => …)`. Kontext platí jen pro transakci.
+- **Zapisovat do firemních tabulek jde jen přes `Actions::run(Actor, Action)`.** RLS povolí zápis i mazání jen s transakčním příznakem, který nastavuje jen `Actions`; jinak databáze zápis odmítne. Chrání to před omylem, ne před úmyslným obejitím: příznak jde v SQL nastavit i ručně, proto ho test hledá v kódu. Akce je třída implementující `App\Domain\Actions\Action`.
+- Testy izolace používají `Tests\Support\Firmy::dve()`, které vrátí dvě firmy. Každá nová tabulka a akce má test, že firma A neuvidí ani nezmění data firmy B.
+
 ## Kontrakt API
 
 Mobil a gateway volají API jen přes klienta z `packages/contracts`, generovaného z OpenAPI. Po změně API spusť `pnpm contracts` a výsledek commitni; CI selže, když kontrakt neodpovídá API.

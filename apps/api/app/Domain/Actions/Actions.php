@@ -31,7 +31,7 @@ final class Actions
             $opened = false;
 
             try {
-                WriteGuard::open();
+                WriteGuard::open(strtolower($actor->companyId));
                 $opened = true;
                 $result = $this->execute($actor, $action, $idempotencyKey, $signature);
             } catch (Throwable $e) {
@@ -58,27 +58,35 @@ final class Actions
 
         foreach ($this->hardLimits as $limit) {
             if (($reason = $limit->check($actor, $action)) !== null) {
-                return InvocationLog::finish($invocation, Outcome::RejectedHardLimit, reason: $reason);
+                return $this->finish($actor, $invocation, Outcome::RejectedHardLimit, reason: $reason);
             }
         }
 
         if ($action instanceof RequiresSignature && ! $this->signatures->verify($actor, $action, $signature)) {
-            return InvocationLog::finish($invocation, Outcome::RejectedSignature, reason: 'Chybí platný podpis zařízení.');
+            return $this->finish($actor, $invocation, Outcome::RejectedSignature, reason: 'Chybí platný podpis zařízení.');
         }
 
         try {
             $data = DB::transaction(fn () => $action->handle(new ActionContext($actor, $invocation)));
         } catch (ConflictException $e) {
-            return InvocationLog::finish($invocation, Outcome::Conflict, reason: $e->getMessage());
+            return $this->finish($actor, $invocation, Outcome::Conflict, reason: $e->getMessage());
         }
 
+        return $this->finish($actor, $invocation, Outcome::Ok, $data);
+    }
+
+    /**
+     * @param  array<string, mixed>  $data
+     */
+    private function finish(Actor $actor, string $invocation, Outcome $outcome, array $data = [], ?string $reason = null): Result
+    {
         // Cizí klíč záznamu příkazu na firmu je odložený (CreateCompany zakládá firmu až
-        // v akci). Existenci firmy proto ověříme tady, aby chyba vznikla uvnitř akce
-        // i při vnoření, a ne až při commitu.
+        // v akci). Existenci firmy proto ověříme před každým zapsaným výsledkem, aby
+        // chyba vznikla uvnitř akce i při vnoření, a ne až při commitu.
         if (DB::scalar('select exists(select 1 from companies where id = ?)', [$actor->companyId]) !== true) {
             throw new RuntimeException("Firma {$actor->companyId} neexistuje.");
         }
 
-        return InvocationLog::finish($invocation, Outcome::Ok, $data);
+        return InvocationLog::finish($invocation, $outcome, $data, $reason);
     }
 }

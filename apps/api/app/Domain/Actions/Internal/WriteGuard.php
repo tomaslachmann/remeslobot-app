@@ -5,37 +5,41 @@ namespace App\Domain\Actions\Internal;
 use Illuminate\Support\Facades\DB;
 
 /**
- * Příznak `app.in_action` pro transakci. RLS povolí zápis do firemních tabulek
- * jen s ním, takže zápis mimo `Actions::run` databáze odmítne (ADR 0035, 0038).
+ * Příznak `app.in_action` pro transakci: ID firmy, za kterou právě běží akce.
+ * RLS povolí zápis jen do řádků této firmy, takže zápis mimo `Actions::run`
+ * i zápis do cizí firmy uvnitř akce databáze odmítne (ADR 0035, 0038).
+ * Vnořená akce za jinou firmu příznak dočasně přepne a po skončení vrátí.
  */
 final class WriteGuard
 {
-    private static int $depth = 0;
+    /** @var list<string> */
+    private static array $stack = [];
 
-    public static function open(): void
+    public static function open(string $companyId): void
     {
-        // Hloubka se zvýší až po úspěšném SQL: když `set_config` selže (spadlé
-        // spojení), nesmí proces zůstat s hloubkou, která už příznak nikdy nenastaví.
-        if (self::$depth === 0) {
-            DB::select("select set_config('app.in_action', 'on', true)");
-        }
-
-        self::$depth++;
+        // Do zásobníku až po úspěšném SQL: když `set_config` selže (spadlé spojení),
+        // nesmí proces zůstat se stavem, který neodpovídá databázi.
+        self::apply($companyId);
+        self::$stack[] = $companyId;
     }
 
     public static function close(): void
     {
-        if (--self::$depth === 0) {
-            DB::select("select set_config('app.in_action', '', true)");
-        }
+        array_pop(self::$stack);
+        self::apply(self::$stack === [] ? '' : self::$stack[array_key_last(self::$stack)]);
     }
 
     /**
      * Po chybě je transakce zablokovaná a rollback vrátí příznak sám;
-     * srovnat se musí jen počítadlo v PHP.
+     * srovnat se musí jen zásobník v PHP.
      */
     public static function abandon(): void
     {
-        self::$depth = max(0, self::$depth - 1);
+        array_pop(self::$stack);
+    }
+
+    private static function apply(string $companyId): void
+    {
+        DB::select("select set_config('app.in_action', ?, true)", [$companyId]);
     }
 }

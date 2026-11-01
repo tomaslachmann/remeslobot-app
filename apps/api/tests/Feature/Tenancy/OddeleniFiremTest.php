@@ -185,7 +185,7 @@ it('každá firemní tabulka má vynucenou RLS, čtení podle firmy a zápis jen
 
     foreach ($tabulky as $t) {
         $firma = "({$t->sloupec} = (NULLIF(current_setting('app.company_id'::text, true), ''::text))::uuid)";
-        $zapis = "({$firma} AND (current_setting('app.in_action'::text, true) = 'on'::text))";
+        $zapis = "({$firma} AND (({$t->sloupec})::text = current_setting('app.in_action'::text, true)))";
 
         expect($t->zapnuta)->toBeTrue("{$t->tabulka}: RLS vypnutá")
             ->and($t->vynucena)->toBeTrue("{$t->tabulka}: RLS není vynucená")

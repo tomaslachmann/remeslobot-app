@@ -13,10 +13,12 @@ use App\Domain\Company\Actions\RenameCompany;
 use App\Domain\Company\Company;
 use App\Models\User;
 use App\Support\Tenancy\CompanyContext;
+use Illuminate\Database\QueryException;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Str;
 use Tests\Support\Akce\Pocitadlo;
 use Tests\Support\Akce\VlozRadek;
+use Tests\Support\Akce\ZapisDoJineFirmy;
 use Tests\Support\Firmy;
 
 beforeEach(fn () => Pocitadlo::$provedeno = 0);
@@ -127,7 +129,7 @@ it('po selhání nastavení příznaku zápis v procesu dál funguje', function 
     [$a] = Firmy::dve();
     $selhat = true;
     DB::beforeExecuting(function (string $sql) use (&$selhat) {
-        if ($selhat && str_contains($sql, "app.in_action', 'on'")) {
+        if ($selhat && str_contains($sql, "set_config('app.in_action'")) {
             $selhat = false;
 
             throw new RuntimeException('spojení spadlo');
@@ -214,4 +216,55 @@ it('po chybě uvnitř akce nezůstane povolený zápis ani kontext firmy', funct
 
     // Proces po chybě dál zapisuje (WriteGuard se srovnal).
     expect(app(Actions::class)->run(Actor::system($a->id), new RenameCompany('Po chybě', expectedVersion: 1))->ok())->toBeTrue();
+});
+
+it('akce za firmu A nezapíše do firmy B ani přepnutím kontextu', function () {
+    [$a, $b] = Firmy::dve();
+    $prepni = new ZapisDoJineFirmy($b->id, User::factory()->create()->id);
+
+    expect(fn () => app(Actions::class)->run(Actor::system($a->id), $prepni))->toThrow(QueryException::class);
+});
+
+it('klíč nejde použít pro jiný příkaz ani po odmítnutí', function () {
+    app()->bind('test.limit', fn () => new class implements HardLimit
+    {
+        public function check(Actor $actor, Action $action): ?string
+        {
+            return $action instanceof RenameCompany ? 'Teď ne.' : null;
+        }
+    });
+    app()->tag('test.limit', ActionsServiceProvider::HARD_LIMITS);
+
+    [$a] = Firmy::dve();
+    $actions = app(Actions::class);
+    $actions->run(Actor::system($a->id), new RenameCompany('X', expectedVersion: 1), 'klic-p');
+
+    expect(fn () => $actions->run(Actor::system($a->id), new Pocitadlo, 'klic-p'))->toThrow(IdempotencyKeyConflict::class);
+});
+
+it('odmítnutý příkaz za neexistující firmu selže uvnitř akce', function () {
+    app()->bind('test.limit', fn () => new class implements HardLimit
+    {
+        public function check(Actor $actor, Action $action): ?string
+        {
+            return 'Teď ne.';
+        }
+    });
+    app()->tag('test.limit', ActionsServiceProvider::HARD_LIMITS);
+
+    expect(fn () => app(Actions::class)->run(Actor::system((string) Str::uuid7()), new Pocitadlo))
+        ->toThrow(RuntimeException::class, 'neexistuje');
+});
+
+it('anonymní akce s klíčem neprojde', function () {
+    [$a] = Firmy::dve();
+    $anonymni = new class implements Action
+    {
+        public function handle(ActionContext $context): array
+        {
+            return [];
+        }
+    };
+
+    expect(fn () => app(Actions::class)->run(Actor::system($a->id), $anonymni, 'klic-a'))->toThrow(LogicException::class);
 });

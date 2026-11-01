@@ -10,6 +10,8 @@ use App\Domain\Actions\Result;
 use Illuminate\Database\UniqueConstraintViolationException;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Str;
+use LogicException;
+use ReflectionClass;
 use stdClass;
 
 /**
@@ -27,10 +29,19 @@ final class InvocationLog
 
     public static function start(Actor $actor, Action $action, ?string $idempotencyKey): string|Result
     {
+        if ($idempotencyKey !== null && (new ReflectionClass($action))->isAnonymous()) {
+            throw new LogicException('Akce s idempotenčním klíčem musí být pojmenovaná třída.');
+        }
+
         $input = json_encode(get_object_vars($action), JSON_THROW_ON_ERROR);
 
-        if ($idempotencyKey !== null && ($stored = self::stored($actor, $idempotencyKey)) !== null) {
-            return self::resume($stored, $actor, $action, $input);
+        if ($idempotencyKey !== null && ($last = self::last($actor, $idempotencyKey)) !== null) {
+            // Klíč nejde použít pro jiný příkaz, ani po odmítnutí.
+            self::assertSameCommand($last, $actor, $action, $input);
+
+            if (in_array($last->outcome, [Outcome::Pending->value, Outcome::Ok->value, Outcome::Conflict->value], true)) {
+                return self::resume($last);
+            }
         }
 
         $id = (string) Str::uuid7();
@@ -50,9 +61,14 @@ final class InvocationLog
             ]));
         } catch (UniqueConstraintViolationException $e) {
             // Souběžný příkaz se stejným klíčem: počkali jsme na jeho commit.
-            $stored = $idempotencyKey !== null ? self::stored($actor, $idempotencyKey) : null;
+            $stored = $idempotencyKey !== null ? self::last($actor, $idempotencyKey) : null;
 
-            return $stored !== null ? self::resume($stored, $actor, $action, $input) : throw $e;
+            if ($stored === null) {
+                throw $e;
+            }
+            self::assertSameCommand($stored, $actor, $action, $input);
+
+            return self::resume($stored);
         }
 
         return $id;
@@ -79,7 +95,7 @@ final class InvocationLog
         return new Result($outcome, $id, $stored, $reason);
     }
 
-    private static function resume(stdClass $row, Actor $actor, Action $action, string $input): Result
+    private static function assertSameCommand(stdClass $row, Actor $actor, Action $action, string $input): void
     {
         $sameCommand = $row->command_type === $action::class
             && $row->actor_kind === $actor->kind->value
@@ -89,7 +105,10 @@ final class InvocationLog
         if (! $sameCommand) {
             throw new IdempotencyKeyConflict('Idempotenční klíč už patří jinému příkazu.');
         }
+    }
 
+    private static function resume(stdClass $row): Result
+    {
         $outcome = Outcome::from(is_string($row->outcome) ? $row->outcome : '');
 
         if ($outcome === Outcome::Pending) {
@@ -108,12 +127,16 @@ final class InvocationLog
         );
     }
 
-    private static function stored(Actor $actor, string $idempotencyKey): ?stdClass
+    /**
+     * Poslední pokus s tímto klíčem ve firmě, bez ohledu na výsledek.
+     */
+    private static function last(Actor $actor, string $idempotencyKey): ?stdClass
     {
         $row = DB::table(self::TABLE)
             ->where('company_id', $actor->companyId)
             ->where('idempotency_key', $idempotencyKey)
-            ->whereIn('outcome', [Outcome::Pending->value, Outcome::Ok->value, Outcome::Conflict->value])
+            ->orderByDesc('created_at')
+            ->orderByDesc('id')
             ->first();
 
         return $row instanceof stdClass ? $row : null;

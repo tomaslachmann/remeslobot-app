@@ -13,9 +13,6 @@ final class CompanyTable
 {
     private const CURRENT_COMPANY = "nullif(current_setting('app.company_id', true), '')::uuid";
 
-    /** Zápis jen uvnitř `Actions::run` (ADR 0035). */
-    private const IN_ACTION = "current_setting('app.in_action', true) = 'on'";
-
     /**
      * Sloupec `company_id` a unikát `(company_id, id)`, na který míří složené cizí klíče.
      */
@@ -48,7 +45,8 @@ final class CompanyTable
         $grammar = $db->getQueryGrammar();
         $quotedTable = $grammar->wrapTable($table);
         $tenant = sprintf('%s = %s', $grammar->wrap($column), self::CURRENT_COMPANY);
-        $write = sprintf('%s and %s', $tenant, self::IN_ACTION);
+        // Zápis jen uvnitř `Actions::run` a jen do firmy, za kterou akce běží (ADR 0035).
+        $write = sprintf("%s and %s::text = current_setting('app.in_action', true)", $tenant, $grammar->wrap($column));
 
         $db->statement("alter table {$quotedTable} enable row level security");
         $db->statement("alter table {$quotedTable} force row level security");
@@ -62,7 +60,7 @@ final class CompanyTable
         $db->statement(<<<'SQL'
             create or replace function require_action_for_delete() returns trigger language plpgsql as $$
             begin
-                if current_setting('app.in_action', true) is distinct from 'on' then
+                if coalesce(current_setting('app.in_action', true), '') = '' then
                     raise exception 'Mazat firemní data jde jen přes Actions::run.' using errcode = '42501';
                 end if;
                 return old;

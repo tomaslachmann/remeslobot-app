@@ -21,7 +21,7 @@ pnpm install
 pnpm dev
 ```
 
-`pnpm dev` při prvním spuštění vytvoří `apps/api/.env` s klíčem, spustí Postgres a API na `http://localhost:8000`, provede migrace a otevře mobil v iOS simulátoru.
+`pnpm dev` při prvním spuštění vytvoří `apps/api/.env` s klíčem, spustí Postgres a API na `http://localhost:8000/api`, provede migrace a otevře mobil v iOS simulátoru.
 
 ## Testy
 
@@ -32,3 +32,9 @@ pnpm test
 ```
 
 `pnpm test:api` pustí Pint, Larastan a Pest proti Postgresu v Dockeru. Stejné kroky běží v CI.
+
+## Kontrakt API
+
+Mobil a gateway volají API jen přes klienta z `packages/contracts`, generovaného z OpenAPI. Po změně API spusť `pnpm contracts` a výsledek commitni; CI selže, když kontrakt neodpovídá API.
+
+`pnpm contracts` vyexportuje OpenAPI proti čerstvě zmigrované testovací databázi `remeslobot_test` (stejně jako CI), selže na typu `mixed` (prázdné schéma `{}`) a přegeneruje klienta. Testy API ověřují skutečné odpovědi proti kontraktu (`Tests\Support\Kontrakt`); pole, které kontrakt nezná, test shodí.

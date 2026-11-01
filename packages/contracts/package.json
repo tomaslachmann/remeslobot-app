@@ -4,7 +4,18 @@
   "type": "module",
   "exports": "./src/index.ts",
   "scripts": {
+    "generate:openapi": "docker compose -f ../../docker-compose.yml run --rm -T -e DB_CONNECTION=pgsql -e DB_HOST=postgres -e DB_PORT=5432 -e DB_URL= -e DB_DATABASE=remeslobot_test -e DB_USERNAME=remeslobot -e DB_PASSWORD=remeslobot api sh -c 'composer install --no-interaction -q && php artisan config:clear -q && php artisan migrate:fresh --force -q && php artisan scramble:export --fail-on-unknown --path=/contracts/openapi.json'",
+    "check:openapi": "node scripts/zkontroluj-openapi.ts",
+    "generate:client": "openapi-typescript openapi.json -o src/schema.ts",
+    "generate": "pnpm generate:openapi && pnpm check:openapi && pnpm generate:client",
     "test": "vitest run --passWithNoTests",
     "typecheck": "tsc --noEmit"
+  },
+  "dependencies": {
+    "openapi-fetch": "^0.17.0"
+  },
+  "devDependencies": {
+    "@types/node": "^26.6.6",
+    "openapi-typescript": "^7.13.0"
   }
 }

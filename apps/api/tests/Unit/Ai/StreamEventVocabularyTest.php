@@ -11,6 +11,7 @@ use App\Domain\Ai\Stream\ToolCallEnd;
 use App\Domain\Ai\Stream\ToolCallStart;
 use Opis\JsonSchema\Errors\ErrorFormatter;
 use Opis\JsonSchema\Validator;
+use Tests\Support\Contracts;
 
 /*
  * Události streamu portu odpovídají slovníku událostí v `packages/contracts/events/model.json`,
@@ -19,10 +20,7 @@ use Opis\JsonSchema\Validator;
 
 function modelEventSchema(): string
 {
-    $openApi = getenv('OPENAPI_CONTRACT');
-    $contracts = is_string($openApi) && $openApi !== '' ? dirname($openApi) : __DIR__.'/../../../../../packages/contracts';
-
-    return (string) file_get_contents($contracts.'/events/model.json');
+    return Contracts::read('events/model.json');
 }
 
 it('každá událost portu odpovídá slovníku událostí', function (Event $event) {

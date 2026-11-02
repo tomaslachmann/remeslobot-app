@@ -1,0 +1,23 @@
+<?php
+
+namespace App\Domain\Steps;
+
+use App\Domain\Actions\Actions;
+use App\Domain\Actions\Actor;
+use App\Domain\Actions\Result;
+use App\Domain\Steps\Actions\RecordStep;
+
+/**
+ * Deník parťáka (CONTEXT: Deník): jediný vstup pro zápis kroku. Do deníku jdou jen zápisy
+ * a zprávy ven (udělal, navrhl, zahodil), čtení a rozhodnutí brány zůstávají v krocích tahu
+ * (návrh §2.4). Klíč idempotence je povinný: tentýž krok se po opakování nezapíše dvakrát.
+ */
+final readonly class Steps
+{
+    public function __construct(private Actions $actions) {}
+
+    public function record(Actor $actor, RecordStep $step, string $idempotencyKey): Result
+    {
+        return $this->actions->run($actor, $step, $idempotencyKey);
+    }
+}

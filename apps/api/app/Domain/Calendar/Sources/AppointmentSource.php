@@ -5,7 +5,7 @@ namespace App\Domain\Calendar\Sources;
 use App\Domain\Calendar\BookedTime;
 use App\Support\Time\TimeRange;
 
-/** #27 dodá úplné termíny člena pro interval i sousední termíny pro dojezd. */
+/** #27 dodá všechny části termínů člena, které zasahují do rozsahu. */
 interface AppointmentSource
 {
     /** @return list<BookedTime> */

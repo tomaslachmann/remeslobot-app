@@ -9,7 +9,9 @@ use Illuminate\Database\Eloquent\Model;
 /**
  * Pracovní doba člena, která nahrazuje firemní výchozí úseky.
  *
- * @property array<mixed> $working_hours
+ * @property string $id
+ * @property array<mixed>|null $working_hours
+ * @property int $version
  */
 final class CalendarMemberWorkingHours extends Model
 {
@@ -19,6 +21,6 @@ final class CalendarMemberWorkingHours extends Model
 
     protected function casts(): array
     {
-        return ['working_hours' => 'array'];
+        return ['working_hours' => 'array', 'version' => 'integer'];
     }
 }

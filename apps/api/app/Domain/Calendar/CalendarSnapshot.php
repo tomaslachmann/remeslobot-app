@@ -7,7 +7,7 @@ use App\Support\Time\Timezone;
 use App\Support\Time\WorkingHours;
 use InvalidArgumentException;
 
-/** Úplný stav kalendáře jednoho člena pro požadovaný rozsah. */
+/** Úplný stav kalendáře jednoho člena pro rozsah coverage. */
 final readonly class CalendarSnapshot
 {
     public WorkingHours $workingHours;
@@ -25,6 +25,7 @@ final readonly class CalendarSnapshot
         public Timezone $timezone,
         array $week,
         int $surveyMinutes,
+        public TimeRange $coverage,
         public array $appointments,
         public array $busyTimes,
         public array $absences,

@@ -9,21 +9,17 @@ use App\Domain\Actions\AggregateVersion;
 use App\Domain\Actions\ConflictException;
 use App\Domain\Calendar\CalendarMemberWorkingHours;
 use App\Domain\Calendar\CalendarSettings;
-use App\Domain\Calendar\Events\CalendarSettingsChanged;
+use App\Domain\Calendar\Events\MemberWorkingHoursChanged;
+use App\Domain\Calendar\Internal\CalendarRecords;
 use App\Domain\Calendar\InvalidCalendarSettings;
-use App\Domain\Company\Company;
-use App\Domain\Company\Membership;
-use App\Domain\Company\MembershipState;
 use App\Support\Database\TransactionLock;
-use App\Support\Time\WorkingHours;
-use InvalidArgumentException;
 use LogicException;
 
-/** Vlastní doba nahrazuje firemní; null obnoví firemní výchozí dobu. */
+/** Vlastní doba nahrazuje firemní; null obnoví výchozí při zachování verze. */
 final readonly class SetMemberWorkingHours implements Action
 {
     /** @param array<mixed>|null $workingHours */
-    public function __construct(public string $workerUserId, public ?array $workingHours, public int $expectedVersion) {}
+    public function __construct(public string $workerUserId, public ?array $workingHours, public ?int $expectedVersion) {}
 
     public function handle(ActionContext $context): array
     {
@@ -31,33 +27,37 @@ final readonly class SetMemberWorkingHours implements Action
         if ($actor->kind !== ActorKind::System && ($actor->kind !== ActorKind::Tradesman || strtolower($actor->id ?? '') !== strtolower($this->workerUserId))) {
             throw new LogicException('Vlastní pracovní dobu mění člen pouze sám sobě.');
         }
-        $companyId = $context->companyId();
-        $company = Company::query()->findOrFail($companyId);
-        $member = Membership::query()->where('user_id', $this->workerUserId)->where('state', MembershipState::Active->value)->firstOrFail();
-        try {
-            $week = $this->workingHours === null ? null : WorkingHours::fromArray($company->timezone, $this->workingHours)->toArray();
-        } catch (InvalidArgumentException) {
-            throw InvalidCalendarSettings::workingHours();
+        $company = CalendarRecords::company();
+        $member = CalendarRecords::activeMember($this->workerUserId);
+        if (CalendarSettings::query()->first() === null) {
+            throw InvalidCalendarSettings::notConfigured();
         }
-        TransactionLock::acquire('calendar_settings', $companyId);
-        $settings = CalendarSettings::query()->first();
-        if ($settings === null || $settings->version !== $this->expectedVersion) {
-            throw new ConflictException('Nastavení kalendáře nemá očekávanou verzi.');
-        }
+        $week = $this->workingHours === null ? null : CalendarRecords::week($company->timezone, $this->workingHours);
+        TransactionLock::acquire('calendar_member_working_hours', $context->companyId().':'.$member->id);
         $override = CalendarMemberWorkingHours::query()->where('membership_id', $member->id)->first();
-        if (($override === null && $week === null) || ($override !== null && $week !== null && $override->working_hours === $week)) {
-            return ['calendar_settings_id' => $settings->id, 'version' => $settings->version];
-        }
-        AggregateVersion::advance($settings, $settings->version);
-        if ($week === null) {
-            $override->delete();
+        if ($override === null) {
+            if ($this->expectedVersion !== null) {
+                throw new ConflictException('Nastavení člena dosud neexistuje.');
+            }
+            if ($week === null) {
+                return ['member_settings_id' => null, 'version' => null];
+            }
+            $override = new CalendarMemberWorkingHours;
+            $override->fill(['membership_id' => $member->id, 'working_hours' => $week, 'version' => 1]);
+            $override->save();
         } else {
-            $override ??= new CalendarMemberWorkingHours;
-            $override->fill(['membership_id' => $member->id, 'working_hours' => $week]);
+            if ($override->version !== $this->expectedVersion) {
+                throw new ConflictException('Nastavení člena má jinou verzi.');
+            }
+            if ($override->working_hours === $week) {
+                return ['member_settings_id' => $override->id, 'version' => $override->version];
+            }
+            $override->working_hours = $week;
+            AggregateVersion::advance($override, $override->version);
             $override->save();
         }
-        $context->record(CalendarSettingsChanged::class, $settings->id, ['version' => $settings->version]);
+        $context->record(MemberWorkingHoursChanged::class, $override->id, ['membership_id' => $member->id, 'version' => $override->version]);
 
-        return ['calendar_settings_id' => $settings->id, 'version' => $settings->version];
+        return ['member_settings_id' => $override->id, 'version' => $override->version];
     }
 }

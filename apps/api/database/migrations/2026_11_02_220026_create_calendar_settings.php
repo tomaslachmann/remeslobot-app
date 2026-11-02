@@ -26,7 +26,8 @@ return new class extends Migration
             CompanyTable::scope($table);
             CompanyTable::foreign($table, 'membership_id', 'memberships');
             $table->unique(['company_id', 'membership_id']);
-            $table->jsonb('working_hours');
+            $table->jsonb('working_hours')->nullable();
+            $table->unsignedInteger('version')->default(1);
             $table->timestamps();
         });
         CompanyTable::enableRls('calendar_member_working_hours');

@@ -2,35 +2,34 @@
 
 namespace App\Domain\Calendar;
 
-use App\Domain\Calendar\AvailabilityKinds\AvailabilityKinds;
 use App\Support\Time\HolidayCalendar;
 use App\Support\Time\LocalDate;
 use App\Support\Time\TimeRange;
+use LogicException;
 
-/** Výpočet volných časů z úplného snímku kalendáře jednoho člena. */
+/** Celá volná okna jednoho člena; konkrétní termíny a dojezd řeší #143. */
 final readonly class Availability
 {
-    public function __construct(
-        private HolidayCalendar $holidays,
-        private AvailabilityKinds $kinds,
-        private TravelTimes $travelTimes,
-    ) {}
+    public function __construct(private HolidayCalendar $holidays) {}
 
     /**
-     * Výsledek je nabídka, nikoli rezervace; #27 musí souběh ověřit atomicky.
+     * Vrací celá volná okna, která mají s dotazem neprázdný průnik; dotaz okna
+     * neořezává. Snímek musí pokrýt celé dotčené pracovní úseky, jinak selže.
+     * Výsledky nejsou rezervace; #27 musí souběh ověřit atomicky.
      *
      * @return list<TimeRange>
      */
-    public function slots(CalendarSnapshot $calendar, AppointmentKind $kind, TimeRange $range, ?string $destination = null): array
+    public function slots(CalendarSnapshot $calendar, TimeRange $range): array
     {
+        if (! $calendar->coverage->contains($range)) {
+            throw new LogicException('Snímek kalendáře nepokrývá celý rozsah dotazu.');
+        }
         $day = $calendar->timezone->localDate($range->start);
         $last = $calendar->timezone->localDate($range->end->subMicrosecond());
         $blocked = $calendar->busyTimes;
-        $activeAppointments = [];
         foreach ($calendar->appointments as $appointment) {
             if ($appointment->state->occupiesTime()) {
                 $blocked[] = $appointment->during;
-                $activeAppointments[] = $appointment;
             }
         }
         $result = [];
@@ -41,17 +40,16 @@ final readonly class Availability
                     if ($working->intersection($range) === null) {
                         continue;
                     }
+                    if (! $calendar->coverage->contains($working)) {
+                        throw new LogicException('Snímek kalendáře nepokrývá celý pracovní úsek.');
+                    }
                     $free = [$working];
                     foreach ($blocked as $busy) {
                         $free = array_merge(...array_map(fn (TimeRange $part) => $part->without($busy), $free));
                     }
-                    foreach ($this->kinds->get($kind)->candidates($working, $free, $range, $calendar) as $candidate) {
-                        $travel = $this->travelTimes->check($calendar->workerUserId, $candidate, $destination, $activeAppointments);
-                        if ($travel === TravelStatus::Unknown) {
-                            throw new TravelTimeUnknown;
-                        }
-                        if ($travel === TravelStatus::Reachable) {
-                            $result[] = $candidate;
+                    foreach ($free as $window) {
+                        if ($window->intersection($range) !== null) {
+                            $result[] = $window;
                         }
                     }
                 }

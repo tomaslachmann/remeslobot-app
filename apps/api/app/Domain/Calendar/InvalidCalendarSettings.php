@@ -11,6 +11,11 @@ final class InvalidCalendarSettings extends Rejection
         return new self('invalid_survey_minutes', 'Délka zaměření musí být kladný počet minut.');
     }
 
+    public static function notConfigured(): self
+    {
+        return new self('calendar_not_configured', 'Firemní kalendář zatím není nastavený.');
+    }
+
     public static function workingHours(): self
     {
         return new self('invalid_working_hours', 'Pracovní doba není platná.');

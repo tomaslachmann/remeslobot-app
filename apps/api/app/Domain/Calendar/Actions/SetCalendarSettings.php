@@ -9,11 +9,9 @@ use App\Domain\Actions\AggregateVersion;
 use App\Domain\Actions\ConflictException;
 use App\Domain\Calendar\CalendarSettings;
 use App\Domain\Calendar\Events\CalendarSettingsChanged;
+use App\Domain\Calendar\Internal\CalendarRecords;
 use App\Domain\Calendar\InvalidCalendarSettings;
 use App\Domain\Calendar\SurveyLength;
-use App\Domain\Company\Company;
-use App\Support\Database\TransactionLock;
-use App\Support\Time\WorkingHours;
 use InvalidArgumentException;
 use LogicException;
 
@@ -34,14 +32,9 @@ final readonly class SetCalendarSettings implements Action
             throw InvalidCalendarSettings::surveyLength();
         }
         $companyId = $context->companyId();
-        $company = Company::query()->findOrFail($companyId);
-        try {
-            $week = WorkingHours::fromArray($company->timezone, $this->workingHours)->toArray();
-        } catch (InvalidArgumentException) {
-            throw InvalidCalendarSettings::workingHours();
-        }
-        TransactionLock::acquire('calendar_settings', $companyId);
-        $settings = CalendarSettings::query()->first();
+        $company = CalendarRecords::company();
+        $week = CalendarRecords::week($company->timezone, $this->workingHours);
+        $settings = CalendarRecords::lockedSettings($companyId);
         if ($settings === null) {
             if ($this->expectedVersion !== null) {
                 throw new ConflictException('Nastavení kalendáře dosud neexistuje.');

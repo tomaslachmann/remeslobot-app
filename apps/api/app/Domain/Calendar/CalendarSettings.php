@@ -12,6 +12,7 @@ use Illuminate\Database\Eloquent\Model;
  * @property string $id
  * @property array<mixed> $working_hours
  * @property int $survey_minutes
+ * @property int $version
  */
 final class CalendarSettings extends Model
 {
@@ -21,6 +22,6 @@ final class CalendarSettings extends Model
 
     protected function casts(): array
     {
-        return ['working_hours' => 'array', 'survey_minutes' => 'integer'];
+        return ['working_hours' => 'array', 'survey_minutes' => 'integer', 'version' => 'integer'];
     }
 }

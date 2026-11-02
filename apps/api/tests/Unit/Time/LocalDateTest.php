@@ -23,3 +23,11 @@ it('den v týdnu bere z kalendáře, ne z časového pásma', function (string $
     'neděle' => ['2026-11-01', 7],
     'pondělí' => ['2026-11-02', 1],
 ]);
+
+it('řadí kalendářní dny a přechází přes konec měsíce a přestupný den', function () {
+    $leap = LocalDate::fromString('2028-02-28');
+    expect((string) $leap->next())->toBe('2028-02-29')
+        ->and((string) $leap->next()->next())->toBe('2028-03-01')
+        ->and($leap->compare($leap->next()))->toBeLessThan(0)
+        ->and($leap->compare($leap))->toBe(0);
+});

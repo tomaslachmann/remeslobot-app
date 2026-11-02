@@ -3,6 +3,7 @@
 namespace App\Domain\Calendar\Events;
 
 use App\Domain\Events\EventType;
+use App\Domain\Events\Schema\Field;
 
 /** Nastavení kalendáře změněno; údaje jsou v nastavení, ne v payloadu události. */
 final class CalendarSettingsChanged implements EventType
@@ -24,6 +25,6 @@ final class CalendarSettingsChanged implements EventType
 
     public function payload(): array
     {
-        return [];
+        return ['version' => Field::integer()];
     }
 }

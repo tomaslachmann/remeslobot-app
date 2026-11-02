@@ -1,6 +1,6 @@
 <?php
 
-namespace App\Domain\Calendar;
+namespace App\Support\Time;
 
 use Carbon\CarbonImmutable;
 use DateTimeInterface;
@@ -20,6 +20,11 @@ final readonly class TimeRange
         if ($this->start >= $this->end) {
             throw new InvalidArgumentException('Časový interval musí mít kladnou délku.');
         }
+    }
+
+    public function contains(self $other): bool
+    {
+        return $this->start <= $other->start && $this->end >= $other->end;
     }
 
     public function intersection(self $other): ?self

@@ -2,54 +2,61 @@
 
 namespace App\Domain\Calendar;
 
+use App\Domain\Calendar\AvailabilityKinds\AvailabilityKinds;
 use App\Support\Time\HolidayCalendar;
 use App\Support\Time\LocalDate;
-use Carbon\CarbonImmutable;
+use App\Support\Time\TimeRange;
 
-/** Výpočet volných časů z úplného snímku kalendáře jedné firmy. */
+/** Výpočet volných časů z úplného snímku kalendáře jednoho člena. */
 final readonly class Availability
 {
-    public function __construct(private HolidayCalendar $holidays) {}
+    public function __construct(
+        private HolidayCalendar $holidays,
+        private AvailabilityKinds $kinds,
+        private TravelTimes $travelTimes,
+    ) {}
 
     /**
-     * Výsledky jsou seřazené intervaly [od, do) v UTC. Zaměření se skládá od začátku
-     * každého souvislého volného úseku, bez překryvu; práce vrací celé volné úseky.
-     * Výsledek je nabídka, nikoli rezervace. Před vznikem termínu je třeba souběh
-     * znovu ověřit atomicky (#27).
+     * Výsledek je nabídka, nikoli rezervace; #27 musí souběh ověřit atomicky.
      *
      * @return list<TimeRange>
      */
-    public function slots(CalendarSnapshot $calendar, SlotKind $kind, TimeRange $range): array
+    public function slots(CalendarSnapshot $calendar, AppointmentKind $kind, TimeRange $range, ?string $destination = null): array
     {
-        $first = $calendar->timezone->localDate($range->start);
+        $day = $calendar->timezone->localDate($range->start);
         $last = $calendar->timezone->localDate($range->end->subMicrosecond());
-        $day = CarbonImmutable::parse((string) $first, 'UTC')->startOfDay();
-        $end = CarbonImmutable::parse((string) $last, 'UTC')->startOfDay();
         $blocked = $calendar->busyTimes;
+        $activeAppointments = [];
         foreach ($calendar->appointments as $appointment) {
             if ($appointment->state->occupiesTime()) {
                 $blocked[] = $appointment->during;
+                $activeAppointments[] = $appointment;
             }
         }
         $result = [];
-        while ($day <= $end) {
-            $date = LocalDate::fromString($day->format('Y-m-d'));
-            if (! $this->isAbsent($calendar, $date)) {
-                foreach ($calendar->workingHours->on($date, $this->holidays) as [$from, $to]) {
-                    $window = (new TimeRange($from, $to))->intersection($range);
-                    if ($window === null) {
+        while ($day->compare($last) <= 0) {
+            if (! $this->isAbsent($calendar, $day)) {
+                foreach ($calendar->workingHours->on($day, $this->holidays) as [$from, $to]) {
+                    $working = new TimeRange($from, $to);
+                    if ($working->intersection($range) === null) {
                         continue;
                     }
-                    $free = [$window];
+                    $free = [$working];
                     foreach ($blocked as $busy) {
                         $free = array_merge(...array_map(fn (TimeRange $part) => $part->without($busy), $free));
                     }
-                    foreach ($free as $part) {
-                        array_push($result, ...$kind->split($part, $calendar));
+                    foreach ($this->kinds->get($kind)->candidates($working, $free, $range, $calendar) as $candidate) {
+                        $travel = $this->travelTimes->check($calendar->workerUserId, $candidate, $destination, $activeAppointments);
+                        if ($travel === TravelStatus::Unknown) {
+                            throw new TravelTimeUnknown;
+                        }
+                        if ($travel === TravelStatus::Reachable) {
+                            $result[] = $candidate;
+                        }
                     }
                 }
             }
-            $day = $day->addDay();
+            $day = $day->next();
         }
 
         return $result;

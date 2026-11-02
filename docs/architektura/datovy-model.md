@@ -108,16 +108,17 @@ erDiagram
 | `job_contacts` | `person_id`, `note` | kontaktní osoba je také `persons` |
 | `appointments` [A] | `job_id`, `kind` (`survey`, `work`), `state`, `proposed_by` (`customer`, `assistant`, `tradesman`), `hold_expires_at`, `release_reason`, `worker_user_id` | viz stavový automat 9.1; `kind = work` nesmí navrhnout parťák |
 | `appointment_days` | `appointment_id`, `during tstzrange`, `local_date` | **EXCLUDE** překryvu `during` pro jednoho pracovníka mezi termíny ve stavu čeká/domluvený a obsazenými časy |
-| `calendar_settings` | `working_hours` (týdenní úseky), `survey_minutes` | nejvýš jedno nastavení na firmu; délka zaměření je kladná |
+| `calendar_settings` [A] | `working_hours` (výchozí týdenní úseky), `survey_minutes`, `version` | nejvýš jedno firemní výchozí nastavení; délka zaměření je kladná; verzování zahrnuje i přepsání členů |
+| `calendar_member_working_hours` | `membership_id`, `working_hours` | vlastní úseky konkrétního člena přepisují firemní výchozí; složený cizí klíč drží stejnou firmu |
 | `busy_times` | `during tstzrange`, `source` (`external_calendar`, `said`), `external_ref` | důvod se neukládá; zákazník vidí jen „obsazeno“ |
 | `absences` [A] | `during daterange`, `return_date`, `state` (`active`, `ended`) | během nepřítomnosti scénář nabízí termíny až od `return_date` |
 | `holidays` | `date`, `name` | české svátky jako data, sdílená tabulka bez RLS |
 | `measurements` [A] | `job_id`, `waste_bp` (prořez v setinách procenta), `origin_ref` | výměru počítá deterministicky `MeasurementTotals` v PHP s golden fixtures (ADR 0042) |
 | `measured_areas` | `name`, `length_mm`, `width_mm`, `area_mm2`, `perimeter_mm`, `door_count`, `door_width_mm` | délky v milimetrech, žádné floaty |
 
-`Availability::slots` počítá z úplného `CalendarSnapshot`: nastavení pracovní doby a délky zaměření, termíny a jejich stavy, obsazené úseky a nepřítomnosti jedné firmy. Seznamy zdrojů jsou povinné; volající je musí předat úplné pro požadovaný rozsah, včetně záznamů přes jeho hranice. Výpočet se nepokouší chybějící zdroj nahradit prázdným seznamem. Vznik a načítání termínů řeší #27, obsazena a nepřítomnosti #79 a #80; až budou dostupné, sestavující vrstva musí číst údaje pouze v kontextu dané firmy. Nastavení firmy načte `CompanyCalendar` v jejím kontextu; časové záznamy přijímá výslovně od volajícího, dokud nevzniknou jejich úložiště.
+`Availability::slots` počítá pro konkrétního člena z úplného `CalendarSnapshot`. `CompanyCalendar` načte nastavení a aktivní členství v kontextu firmy, použije osobní přepsání pracovní doby nebo firemní výchozí a povinně vyžádá zdroje termínů, obsazena a nepřítomností. Bez libovolného zdroje selže; implementace v #27, #79 a #80 musí dodržet kontext firmy, oprávnění člena a soukromí a nesmí předat důvody soukromého obsazení. Výpočet ani porty samy neověřují oprávnění volajícího. Chybějící nastavení znamená `CalendarNotConfigured`: #75 se na něj při seznámení zeptá; výchozí hodnoty se nevymýšlejí. Typy `AppointmentKind` a `AppointmentState` převezme agregát termínů #27.
 
-Intervaly jsou `[od, do)` a jsou vrácené v UTC. Výsledek zaměření vzniká postupným dělením každého souvislého volného úseku délkou firmy, od začátku tohoto úseku. Práce vrací souvislé úseky bez pevné délky. Výsledek se může po výpočtu změnit: přijetí termínu musí překryv ověřit atomicky podle #27, samotný výpočet nic nerezervuje.
+Intervaly jsou `[od, do)` v UTC. Zaměření se dělí od začátku celého úseku pracovní doby, kandidát musí celý ležet v dotazu i ve volném úseku; práce vrací souvislé úseky. `TravelTimes` je povinný port #143: dostane člena, cíl, kandidáta a termíny včetně míst. Bez produkčního adaptéru není dostupný výpočet, neznámý dojezd vrací `TravelTimeUnknown` a zákazníkovi se nemá nabízet jako jistý. Přijetí termínu musí překryv ověřit atomicky podle #27; samotný výpočet nic nerezervuje.
 
 ---
 

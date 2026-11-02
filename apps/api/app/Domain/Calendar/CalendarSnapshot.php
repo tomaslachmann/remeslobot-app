@@ -2,36 +2,35 @@
 
 namespace App\Domain\Calendar;
 
+use App\Support\Time\TimeRange;
 use App\Support\Time\Timezone;
 use App\Support\Time\WorkingHours;
 use InvalidArgumentException;
 
-/**
- * Úplný aktuální stav kalendáře jedné firmy pro požadovaný rozsah. Volající dodá
- * nastavení firmy i všechny překážky; chybějící zdroj se nesmí vydávat za prázdný.
- */
+/** Úplný stav kalendáře jednoho člena pro požadovaný rozsah. */
 final readonly class CalendarSnapshot
 {
     public WorkingHours $workingHours;
 
+    public SurveyLength $surveyMinutes;
+
     /**
-     * @param  array<mixed>  $week  pracovní doba podle WorkingHours::fromArray
-     * @param  list<Appointment>  $appointments  všechny části termínů v rozsahu
-     * @param  list<TimeRange>  $busyTimes  obsazeno v rozsahu
-     * @param  list<Absence>  $absences  nepřítomnosti zasahující do rozsahu
+     * @param  array<mixed>  $week
+     * @param  list<BookedTime>  $appointments
+     * @param  list<TimeRange>  $busyTimes
+     * @param  list<Absence>  $absences
      */
     public function __construct(
+        public string $workerUserId,
         public Timezone $timezone,
         array $week,
-        public int $surveyMinutes,
+        int $surveyMinutes,
         public array $appointments,
         public array $busyTimes,
         public array $absences,
     ) {
-        if ($surveyMinutes < 1) {
-            throw new InvalidArgumentException('Délka zaměření musí být kladný počet minut.');
-        }
-        self::requireList($appointments, Appointment::class);
+        $this->surveyMinutes = new SurveyLength($surveyMinutes);
+        self::requireList($appointments, BookedTime::class);
         self::requireList($busyTimes, TimeRange::class);
         self::requireList($absences, Absence::class);
         $this->workingHours = WorkingHours::fromArray($timezone, $week);

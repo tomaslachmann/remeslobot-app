@@ -2,10 +2,9 @@
 
 namespace App\Support\Tenancy;
 
+use App\Support\Tenancy\Internal\TransactionContext;
 use Closure;
 use Illuminate\Support\Facades\DB;
-use Illuminate\Support\Str;
-use InvalidArgumentException;
 use LogicException;
 
 /**
@@ -36,11 +35,12 @@ use LogicException;
  */
 final class CompanyContext
 {
-    /** Firma, za kterou kód právě pracuje. */
-    private static ?string $current = null;
+    private static ?TransactionContext $context = null;
 
-    /** @var array<string, string|null> firma v `app.company_id` podle spojení, jen uvnitř `run()` */
-    private static array $applied = [];
+    private static function context(): TransactionContext
+    {
+        return self::$context ??= new TransactionContext('app.company_id', 'firmy');
+    }
 
     /**
      * Pracuj za firmu bez transakce. Firemní data tu databáze nevrátí, na ně je `run()`.
@@ -52,24 +52,7 @@ final class CompanyContext
      */
     public static function actingFor(string $companyId, Closure $callback): mixed
     {
-        $companyId = self::normalize($companyId);
-
-        if (self::$current !== null && self::$current !== $companyId) {
-            throw new LogicException(sprintf(
-                'Kód už pracuje za firmu %s, na firmu %s přepnout nejde: kontext (actingFor i run) patří vždy jedné firmě, jinak by se rozešel s app.company_id.',
-                self::$current,
-                $companyId,
-            ));
-        }
-
-        $previous = self::$current;
-        self::$current = $companyId;
-
-        try {
-            return $callback();
-        } finally {
-            self::$current = $previous;
-        }
+        return self::context()->actingFor($companyId, $callback);
     }
 
     /**
@@ -87,25 +70,7 @@ final class CompanyContext
      */
     public static function run(string $companyId, Closure $callback, ?string $connection = null): mixed
     {
-        $companyId = self::normalize($companyId);
-        $connection ??= DB::getDefaultConnection();
-
-        return DB::connection($connection)->transaction(fn () => self::actingFor($companyId, function () use ($connection, $companyId, $callback) {
-            $previous = self::$applied[$connection] ?? null;
-
-            try {
-                self::apply($connection, $companyId);
-                $result = $callback();
-                self::apply($connection, $previous);
-
-                return $result;
-            } finally {
-                // Když SQL selže (i v callbacku, který chybu sám zachytil), je transakce
-                // v databázi zablokovaná a rollback vrátí `app.company_id` sám. Stav
-                // v PHP se ale musí vrátit vždy, jinak by neodpovídal databázi.
-                self::$applied[$connection] = $previous;
-            }
-        }));
+        return self::context()->run($companyId, $callback, $connection);
     }
 
     /**
@@ -113,7 +78,7 @@ final class CompanyContext
      */
     public static function current(): ?string
     {
-        return self::$current;
+        return self::context()->current();
     }
 
     /**
@@ -127,24 +92,9 @@ final class CompanyContext
     {
         $connection ??= DB::getDefaultConnection();
 
-        return self::$applied[$connection] ?? throw new LogicException(sprintf(
+        return self::context()->active($connection) ?? throw new LogicException(sprintf(
             'Firemní data jdou číst a zapisovat jen v CompanyContext::run() na spojení %s; actingFor() říká jen, za koho kód pracuje.',
             $connection,
         ));
-    }
-
-    private static function normalize(string $companyId): string
-    {
-        if (! Str::isUuid($companyId)) {
-            throw new InvalidArgumentException("Neplatné ID firmy {$companyId}.");
-        }
-
-        return strtolower($companyId);
-    }
-
-    private static function apply(string $connection, ?string $companyId): void
-    {
-        DB::connection($connection)->select("select set_config('app.company_id', ?, true)", [$companyId ?? '']);
-        self::$applied[$connection] = $companyId;
     }
 }

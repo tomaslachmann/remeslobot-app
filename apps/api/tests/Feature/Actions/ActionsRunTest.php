@@ -11,7 +11,6 @@ use App\Domain\Actions\Outcome;
 use App\Domain\Actions\RequiresSignature;
 use App\Domain\Company\Actions\RenameCompany;
 use App\Domain\Company\Company;
-use App\Models\User;
 use App\Support\Tenancy\CompanyContext;
 use Illuminate\Database\QueryException;
 use Illuminate\Support\Facades\DB;
@@ -143,7 +142,7 @@ it('po selhání nastavení příznaku zápis v procesu dál funguje', function 
     expect(app(Actions::class)->run(Actor::system($a->id), new VlozRadek('memberships', [
         'id' => (string) Str::uuid7(),
         'company_id' => $a->id,
-        'user_id' => User::factory()->create()->id,
+        'user_id' => Firmy::user()->id,
         'role' => 'member',
     ]))->ok())->toBeTrue();
 });
@@ -237,14 +236,14 @@ it('akce za firmu A nepřepne CompanyContext na firmu B', function () {
 
 it('akce za firmu A nezapíše do firmy B ani přepnutím app.company_id', function () {
     [$a, $b] = Firmy::dve();
-    $prepni = new ZapisDoJineFirmy($b->id, User::factory()->create()->id);
+    $prepni = new ZapisDoJineFirmy($b->id, Firmy::user()->id);
 
     expect(fn () => app(Actions::class)->run(Actor::system($a->id), $prepni))->toThrow(QueryException::class);
 });
 
 it('akce za firmu A nesmaže nic ve firmě B ani přepnutím app.company_id a dozví se to', function () {
     [$a, $b] = Firmy::dve();
-    Firmy::clen($b, User::factory()->create());
+    Firmy::clen($b, Firmy::user());
 
     expect(fn () => app(Actions::class)->run(Actor::system($a->id), new SmazVJineFirme($b->id)))
         ->toThrow(QueryException::class, 'Actions::run')

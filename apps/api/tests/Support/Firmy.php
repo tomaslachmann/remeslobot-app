@@ -9,7 +9,9 @@ use App\Domain\Company\Actions\CreateCompany;
 use App\Domain\Company\Company;
 use App\Models\User;
 use App\Support\Tenancy\CompanyContext;
+use App\Support\Tenancy\UserContext;
 use Illuminate\Support\Str;
+use Tests\Support\Akce\VlozRadek;
 
 /**
  * Harness „dvě firmy“ pro testy izolace (definice hotovo: firma A proti ID firmy B).
@@ -35,5 +37,28 @@ final class Firmy
     public static function clen(Company $firma, User $uzivatel, string $role = 'owner'): void
     {
         app(Actions::class)->run(Actor::system($firma->id), new AddMember($uzivatel->id, $role));
+    }
+
+    /** Vytvoří uživatele stejnou akcí a kontextem jako ostatní zápisy. */
+    public static function user(): User
+    {
+        $companyId = CompanyContext::current() ?? self::vytvor('Testovací firma uživatele')->id;
+        $user = User::factory()->make();
+        $user->id = (string) Str::uuid7();
+        UserContext::run($user->id, fn () => app(Actions::class)->run(
+            Actor::system($companyId),
+            new VlozRadek('users', ['id' => $user->id, ...$user->getAttributes()]),
+        ));
+
+        return $user;
+    }
+
+    public static function memberOfBoth(Company $first, Company $second): User
+    {
+        $user = self::user();
+        self::clen($first, $user);
+        self::clen($second, $user);
+
+        return $user;
     }
 }

@@ -24,6 +24,10 @@ Zkratka **[A]** u tabulky znamená kořen agregátu: jedna transakce mění prá
 
 ---
 
+### Uživatelské tabulky (#100)
+
+Uživatelská data bez `company_id` chrání `UserTable::enableRls`: čtení vlastníka z `app.user_id`, zápis vlastních dat jen v `Actions::run`, `USING` i `WITH CHECK`, RLS ENABLE a FORCE. `users` navíc dovoluje číst členy firmy v `app.company_id`, ale měnit jen sebe; DELETE aplikační role nemá. `memberships` navíc umožní uživateli číst vlastní členství napříč firmami, zápis zůstává firemní. Mobilní tokeny a zařízení z #13 použijí stejný `UserTable` a `UserContext`.
+
 ## 2. Firma a přístupy
 
 ```mermaid
@@ -39,7 +43,7 @@ erDiagram
 | Tabulka | Klíčové sloupce | Invarianty |
 |---|---|---|
 | `companies` [A] | `slug` (výloha), `ico`, `vat_payer`, `timezone` (IANA), `trade` (obor), `assistant_name`, `assistant_voice`, `mode` (`trial`, `active`, `reduced`) | `slug` unikátní globálně |
-| `users` | `phone`, `email`, `name` | telefon unikátní |
+| `users` | `phone`, `email`, `name`, `apple_subject`, `google_subject` | telefon a identifikátory poskytovatelů jsou unikátní, pokud jsou vyplněné |
 | `memberships` | `user_id`, `role` (`owner`, `member`) | pilot: jeden owner na firmu |
 | `devices` | `user_id`, `platform`, `push_token`, `live_activity_token`, `signing_public_key`, `key_created_at`, `revoked_at` | klíč pro podpis peněžních akcí vzniká v Secure Enclave / Keystore; server drží jen veřejný |
 | `subscriptions` [A] | `plan`, `price_point`, `minutes_included`, `minutes_used_period`, `overage_cap`, `period_start`, `trial_ends_at` | minuty se počítají z hovorů, ne ručně |

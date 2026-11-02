@@ -63,5 +63,4 @@ final class AiServiceProvider extends ServiceProvider
             $schedule->command('model:prune', ['--model' => [ModelCall::class]])->hourlyAt(10);
         });
     }
-
 }

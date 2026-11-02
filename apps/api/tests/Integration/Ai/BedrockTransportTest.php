@@ -141,14 +141,14 @@ it('odmítnutí, které se neopakuje, vrátí se zprávou poskytovatele', functi
 
 it('úspěšnou odpověď, která není stream, odmítne se srozumitelnou chybou a neopakuje', function (array $headers, string $contentType) {
     config(['ai.bedrock.max_retries' => 2]);
-    Http::fake([BEDROCK_URL => Http::response(['type' => 'message', 'content' => []], 200, $headers)]);
+    Http::fake([BEDROCK_URL => Http::response('{"type":"message","content":[]}', 200, $headers)]);
 
     expect(fn () => bedrockReply())->toThrow(ModelFailed::class, "Bedrock: odpověď není stream (Content-Type `{$contentType}`, čekán `text/event-stream`).")
         ->and(recordedFailures())->toBe([['status' => 'failed', 'error' => "Bedrock: odpověď není stream (Content-Type `{$contentType}`, čekán `text/event-stream`)."]]);
     Http::assertSentCount(1);
 })->with([
     'JSON' => [['Content-Type' => 'application/json'], 'application/json'],
-    'bez hlavičky' => [['Content-Type' => ''], 'chybí'],
+    'bez hlavičky' => [[], 'chybí'],
 ]);
 
 it('stream s parametry v Content-Type přijme', function () {

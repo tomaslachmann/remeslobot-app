@@ -139,8 +139,9 @@ it('přemýšlení Haiku 5.5 bez zobrazení (display omitted): prázdný text a 
 
 it('událost error uprostřed streamu vrátí jako ModelFailed se zprávou poskytovatele', function () {
     $texts = [];
+    $collect = collectTexts($texts);
 
-    expect(fn () => decodeStream('error-mid-stream', collectTexts($texts)))->toThrow(ModelFailed::class, 'Bedrock: Overloaded')
+    expect(fn () => decodeStream('error-mid-stream', $collect))->toThrow(ModelFailed::class, 'Bedrock: Overloaded')
         ->and($texts)->toBe(['Dobrý den, ']);
 });
 

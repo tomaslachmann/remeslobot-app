@@ -101,7 +101,6 @@ function zoneWithDstInTwoDays(string $from = 'now()'): string
 /**
  * Kolik sekund má 30 kalendářních dní od `$from` v pásmu `$zone`.
  */
-
 function secondsOfThirtyCalendarDays(string $zone, string $from = 'now()'): int
 {
     return (int) DB::transaction(function () use ($zone, $from) {

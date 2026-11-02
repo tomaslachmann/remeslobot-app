@@ -4,6 +4,8 @@ namespace App\Support\Registry;
 
 use Illuminate\Contracts\Foundation\Application;
 use LogicException;
+use ReflectionClass;
+use Throwable;
 
 /**
  * Kanonický registr variant podle jména (druhy návrhů, navazující kroky, odložené příkazy…):
@@ -20,9 +22,12 @@ abstract class NamedRegistry
     private array $items;
 
     /**
+     * Potomek s vlastním konstruktorem musí zavolat parent::__construct($items) a registruje
+     * se vlastní továrnou ({@see bind()} ho odmítne).
+     *
      * @param  iterable<mixed>  $items  moduly pod tagem registru; jiná třída pod tagem je chyba registrace
      */
-    final public function __construct(iterable $items)
+    public function __construct(iterable $items)
     {
         $type = $this->type();
         $typed = [];
@@ -38,10 +43,21 @@ abstract class NamedRegistry
         $this->items = UniqueNames::index($typed, fn (Named $item) => $item->name(), $this->kind());
     }
 
-    /** Zaregistruje registr jako singleton z modulů pod tagem. */
+    /**
+     * Zaregistruje registr jako singleton z modulů pod tagem. Registr s vlastním konstruktorem
+     * (další závislosti) odmítne hned při registraci, ne až při prvním získání: ten se
+     * registruje vlastní továrnou.
+     */
     public static function bind(Application $app, string $tag): void
     {
-        $app->singleton(static::class, fn (Application $app) => new static($app->tagged($tag)));
+        $class = new ReflectionClass(static::class);
+        $declaring = $class->getConstructor()?->getDeclaringClass()->getName();
+
+        if ($declaring !== self::class) {
+            throw new LogicException(static::class.' má vlastní konstruktor, registruj ho vlastní továrnou.');
+        }
+
+        $app->singleton(static::class, fn (Application $app) => $class->newInstance($app->tagged($tag)));
     }
 
     /** Co se registruje, do chybové zprávy („Druh návrhu“). */
@@ -63,13 +79,21 @@ abstract class NamedRegistry
     }
 
     /**
-     * Varianta, jejíž jméno už je v datech: chybějící je chyba nasazení, ne vstupu.
+     * Varianta podle jména. Výchozí {@see missing()} hází `LogicException` (jméno už je
+     * v datech, chybějící modul je chyba nasazení); registr, jehož jméno přichází ze vstupu,
+     * vrátí z {@see missing()} doménovou výjimku.
      *
      * @return T
      */
     public function get(string $name): Named
     {
-        return $this->items[$name] ?? throw new LogicException("{$this->kind()} {$name} není registrovaný.");
+        return $this->items[$name] ?? throw $this->missing($name);
+    }
+
+    /** Výjimka pro neregistrované jméno; doména ji může upřesnit. */
+    protected function missing(string $name): Throwable
+    {
+        return new LogicException("{$this->kind()} {$name} není registrovaný.");
     }
 
     /**

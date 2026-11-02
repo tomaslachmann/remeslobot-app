@@ -1,6 +1,7 @@
 <?php
 
 use App\Domain\Actions\Action;
+use Tests\Support\Arch\PhpFiles;
 
 /*
  * Hranice modulů (ADR 0035). Modul je složka `app/Domain/<Modul>`.
@@ -36,36 +37,21 @@ arch('žádné ladicí funkce v kódu')
 
 test('zápis do firemních tabulek otevírá jen Actions::run', function () {
     $povoleno = [
-        realpath(__DIR__.'/../../app/Domain/Actions/Internal/WriteGuard.php'),
-        realpath(__DIR__.'/../../app/Support/Tenancy/CompanyTable.php'),
-        realpath(__DIR__.'/../../app/Support/Tenancy/UserTable.php'),
-        realpath(__DIR__.'/../../app/Support/Tenancy/Internal/RowPolicies.php'),
-        realpath(__DIR__.'/../../app/Support/Tenancy/Internal/DeleteGuardFunctions.php'),
+        'app/Domain/Actions/Internal/WriteGuard.php',
+        'app/Support/Tenancy/CompanyTable.php',
+        'app/Support/Tenancy/Internal/DeleteGuardFunctions.php',
+        'app/Support/Tenancy/Internal/RowPolicies.php',
+        'app/Support/Tenancy/UserTable.php',
     ];
-    $soubory = new RecursiveIteratorIterator(new RecursiveDirectoryIterator(__DIR__.'/../../app', FilesystemIterator::SKIP_DOTS));
-    $porusuje = [];
+    $pouzivaji = array_keys(array_filter(PhpFiles::under('app'), fn (string $kod) => str_contains($kod, 'app.in_action')));
 
-    foreach ($soubory as $soubor) {
-        if ($soubor->getExtension() === 'php'
-            && ! in_array($soubor->getRealPath(), $povoleno, true)
-            && str_contains((string) file_get_contents($soubor->getRealPath()), 'app.in_action')) {
-            $porusuje[] = $soubor->getRealPath();
-        }
-    }
-
-    expect($porusuje)->toBe([]);
+    expect(array_values(array_diff($pouzivaji, $povoleno)))->toBe([]);
 });
 
 test('akce mají jen veřejné vlastnosti (vstup se celý zapíše a porovná)', function () {
-    $soubory = new RecursiveIteratorIterator(new RecursiveDirectoryIterator(__DIR__.'/../../app', FilesystemIterator::SKIP_DOTS));
     $porusuje = [];
 
-    foreach ($soubory as $soubor) {
-        if ($soubor->getExtension() !== 'php') {
-            continue;
-        }
-        $trida = 'App\\'.str_replace(['/', '.php'], ['\\', ''], substr((string) $soubor->getRealPath(), strlen((string) realpath(__DIR__.'/../../app')) + 1));
-
+    foreach (PhpFiles::classesUnder('app') as $trida) {
         if (! class_exists($trida) || ! is_subclass_of($trida, Action::class)) {
             continue;
         }

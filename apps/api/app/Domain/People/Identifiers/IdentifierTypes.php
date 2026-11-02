@@ -3,25 +3,16 @@
 namespace App\Domain\People\Identifiers;
 
 use App\Domain\People\PeopleServiceProvider;
-use App\Support\Registry\UniqueNames;
+use App\Support\Registry\NamedRegistry;
 
 /**
  * Registr druhů identifikátorů (pod {@see PeopleServiceProvider::IDENTIFIER_TYPES}).
  * Sestaví se jednou za proces; dva druhy se stejným jménem jsou chyba.
+ *
+ * @extends NamedRegistry<IdentifierType>
  */
-final class IdentifierTypes
+final class IdentifierTypes extends NamedRegistry
 {
-    /** @var array<string, IdentifierType> */
-    private array $types;
-
-    /**
-     * @param  iterable<IdentifierType>  $types
-     */
-    public function __construct(iterable $types)
-    {
-        $this->types = UniqueNames::index($types, fn (IdentifierType $type) => $type->name(), 'Druh identifikátoru');
-    }
-
     /**
      * Normalizuje hodnotu podle druhu.
      *
@@ -29,16 +20,21 @@ final class IdentifierTypes
      */
     public function identify(string $type, string $value): Identifier
     {
-        $identifierType = $this->types[$type] ?? throw InvalidIdentifier::unknownType($type);
-
-        return Identifier::of($identifierType, $value);
+        return Identifier::of($this->get($type), $value);
     }
 
-    /**
-     * @return list<string>
-     */
-    public function names(): array
+    protected function kind(): string
     {
-        return array_keys($this->types);
+        return 'Druh identifikátoru';
+    }
+
+    protected function type(): string
+    {
+        return IdentifierType::class;
+    }
+
+    protected function missing(string $name): InvalidIdentifier
+    {
+        return InvalidIdentifier::unknownType($name);
     }
 }

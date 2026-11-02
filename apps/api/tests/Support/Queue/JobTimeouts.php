@@ -7,7 +7,7 @@ use Illuminate\Contracts\Queue\ShouldQueue;
 use Illuminate\Queue\Attributes\Timeout;
 use LogicException;
 use ReflectionClass;
-use Symfony\Component\Finder\Finder;
+use Tests\Support\Arch\PhpFiles;
 
 /**
  * Timeouty, které si joby určují samy (`#[Timeout]` nebo vlastnost `$timeout`), proti
@@ -24,8 +24,7 @@ final class JobTimeouts
     public static function applicationJobs(): array
     {
         $jobs = [];
-        foreach (Finder::create()->files()->in(app_path())->name('*.php') as $file) {
-            $class = 'App\\'.str_replace(['/', '.php'], ['\\', ''], $file->getRelativePathname());
+        foreach (PhpFiles::classesUnder('app') as $class) {
             if (class_exists($class) && is_subclass_of($class, ShouldQueue::class) && ! (new ReflectionClass($class))->isAbstract()) {
                 $jobs[] = $class;
             }

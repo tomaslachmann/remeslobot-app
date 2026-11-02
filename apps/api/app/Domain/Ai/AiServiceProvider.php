@@ -2,7 +2,6 @@
 
 namespace App\Domain\Ai;
 
-use App\Domain\Ai\Internal\Driver;
 use App\Domain\Ai\Internal\Drivers;
 use App\Domain\Ai\Internal\Evals\RunEvalsCommand;
 use App\Domain\Ai\Internal\Fake\FakeDriver;
@@ -28,12 +27,7 @@ final class AiServiceProvider extends ServiceProvider
 
         // Nový poskytovatel = nový ovladač u svého transportu a řádek tady.
         $this->app->tag([BedrockDriver::class, FakeDriver::class], Drivers::TAG);
-        $this->app->bind(Drivers::class, function (Application $app): Drivers {
-            /** @var iterable<Driver> $drivers */
-            $drivers = $app->tagged(Drivers::TAG);
-
-            return new Drivers($drivers);
-        });
+        $this->app->bind(Drivers::class, fn (Application $app) => new Drivers($app->tagged(Drivers::TAG)));
 
         $this->app->bind(Pricing::class, function (): Pricing {
             /** @var array<string, array{input: float|int, output: float|int, cache_read: float|int, cache_write: float|int}> $prices */

@@ -20,9 +20,24 @@ final class TurnKey
         return "turn:{$turnId}:final";
     }
 
-    /** Otázka řemeslníkovi, kterou tah předává, co sám nezvládne (záloha po stropu volání). */
+    /** Předání řemeslníkovi, co tah sám nezvládl (záloha tahu). Jedno na tah. */
     public static function handoff(string $turnId): string
     {
         return "turn:{$turnId}:handoff";
+    }
+
+    /** Poslední pojistka: předání v jednoduchém tvaru, když se to plné založit nepovedlo. */
+    public static function lastResort(string $turnId): string
+    {
+        return "turn:{$turnId}:handoff:last-resort";
+    }
+
+    /**
+     * Předání vstupů, na které tah ani nezačal (job vypršel ve frontě, selhal před založením
+     * tahu). Jedno na poslední z předaných vstupů.
+     */
+    public static function inputsHandoff(string $lastInputId): string
+    {
+        return "inputs:{$lastInputId}:handoff";
     }
 }

@@ -75,21 +75,21 @@ final readonly class CustomerMode implements TurnMode
         return FallbackReason::NoCustomerReply;
     }
 
-    /** Šablona předání kanálem posledního vstupu; bez odchozích zpráv (#36) nic. */
-    public function fallBack(AssistantTurn $turn, TurnInputs $inputs): bool
+    /** Šablonu dostane, když tah má vstup, na který odpovídá, a odchozí zprávy už jsou (#36). */
+    public function notifiesCustomer(AssistantTurn $turn, TurnInputs $inputs): bool
     {
-        if ($inputs->isEmpty() || ! $this->outbox->available()) {
-            Log::warning('Šablona předání zákazníkovi neodešla: tah nemá vstupy, nebo odchozí zprávy zatím nejsou (#36).', ['turn_id' => $turn->id]);
+        return ! $inputs->isEmpty() && $this->outbox->available();
+    }
 
-            return false;
-        }
-
+    /** Šablona předání jako odpověď na poslední vstup tahu. */
+    public function fallBack(AssistantTurn $turn, TurnInputs $inputs): void
+    {
         $result = $this->outbox->send(Actor::assistant($turn->companyId), $turn->subjectId, new HandoffTemplate, InitiatedBy::Reply, TurnKey::final($turn->id), $inputs->last()->id);
 
-        if (! $result->ok()) {
-            Log::warning('Odchozí zprávy šablonu předání odmítly.', ['turn_id' => $turn->id, 'reason' => $result->reason]);
+        if ($result->ok()) {
+            Log::info('Zákazník dostal šablonu předání.', ['turn_id' => $turn->id]);
+        } else {
+            Log::warning('Odchozí zprávy šablonu předání odmítly, předání řemeslníkovi slibuje víc.', ['turn_id' => $turn->id, 'code' => $result->data['code'] ?? null, 'reason' => $result->reason]);
         }
-
-        return $result->ok();
     }
 }

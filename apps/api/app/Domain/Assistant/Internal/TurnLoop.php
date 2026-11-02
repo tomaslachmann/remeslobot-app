@@ -8,6 +8,7 @@ use App\Domain\Ai\Message;
 use App\Domain\Ai\Model;
 use App\Domain\Ai\Prompt;
 use App\Domain\Ai\Reply;
+use App\Domain\Ai\ToolCall;
 use App\Domain\Assistant\AssistantTurn;
 use App\Domain\Assistant\Context\TurnContext;
 use App\Domain\Assistant\FallbackReason;
@@ -31,8 +32,8 @@ use LogicException;
  * volání modelu (kodekem portu), model znovu nevolá, dokud nejsou hotové nástroje té odpovědi.
  *
  * Co tah sám nezvládne, končí zálohou s důvodem ({@see FallbackReason}) na jediném místě
- * ({@see self::fallBack()}): režim předá, co předává zákazníkovi, řemeslník dostane návrh
- * předání s odkazy a tah skončí podle modulu důvodu. Podle režimu, nástroje, rozhodnutí brány
+ * ({@see self::fallBack()}): řemeslník dostane návrh předání s odkazy, režim předá, co předává
+ * zákazníkovi, a tah skončí podle modulu důvodu. Podle režimu, nástroje, rozhodnutí brány
  * ani důvodu se nevětví.
  */
 final readonly class TurnLoop
@@ -140,16 +141,46 @@ final readonly class TurnLoop
     }
 
     /**
-     * Záloha: zákazník dostane od režimu, co mu režim předává (když to důvod dovolí), řemeslník
-     * návrh předání a tah skončí podle modulu důvodu. Po pádu kdekoli uprostřed se dá zopakovat:
-     * zpráva zákazníkovi i návrh mají klíč tahu a stejný obsah.
+     * Záloha: nejdřív řemeslník dostane návrh předání (s tím, jestli zákazník dostane šablonu,
+     * rozhodnutým předem), pak zákazník od režimu, co mu režim předává, a tah skončí podle
+     * modulu důvodu. Po pádu kdekoli uprostřed se dá zopakovat: návrh i zpráva zákazníkovi mají
+     * klíč tahu a stejný obsah.
      */
     private function fallBack(AssistantTurn $turn, TurnInputs $inputs, FallbackReason $reason, ?string $error = null): void
     {
         $fallback = $this->fallbacks->of($reason);
-        $notified = $fallback->tellsCustomer() && $this->modes->of($turn->mode)->fallBack($turn, $inputs);
-        $this->handoff->ask($turn, $reason, $notified);
+        $mode = $this->modes->of($turn->mode);
+        $notify = $fallback->tellsCustomer() && $mode->notifiesCustomer($turn, $inputs);
+        $this->handoff->ask($turn, $reason, $notify, $this->pendingTools($turn));
+
+        if ($notify) {
+            $mode->fallBack($turn, $inputs);
+        }
         $failed = $fallback->failed();
         $this->journal->finish($turn, $failed ? TurnState::Failed : TurnState::Done, $failed ? $error ?? $reason->value : null);
+    }
+
+    /**
+     * Co se mělo stát: volání nástrojů poslední odpovědi modelu bez výsledku, i ta, o kterých
+     * brána ještě nerozhodla. Když odpověď nejde obnovit, aspoň volání s rozhodnutím brány.
+     *
+     * @return list<array{reply_seq: int, tool_index: int, tool_name: string}>
+     */
+    private function pendingTools(AssistantTurn $turn): array
+    {
+        $steps = $this->journal->steps($turn);
+        $last = $steps->lastReply();
+
+        if ($last === null) {
+            return [];
+        }
+
+        try {
+            [, $reply] = $this->restore($turn, (string) $last->model_call_id);
+        } catch (InvalidArgumentException|ModelNotFoundException|UnsupportedFormatVersion) {
+            return $steps->pendingTools();
+        }
+
+        return $steps->unfinished((int) $last->seq, array_map(fn (ToolCall $call) => $call->name, $reply->toolCalls()));
     }
 }

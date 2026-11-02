@@ -11,7 +11,7 @@ use LogicException;
 /**
  * Zámek subjektu tahu pro joby fronty `assistant` (souběh H4, #118): na jednom subjektu firmy
  * běží nejvýš jeden job tahu ({@see RunAssistantTurn}) nebo jeho ukončení
- * ({@see AbandonAssistantTurn}), oba pod stejným klíčem. Zámek je vždy ve sdílené databázové
+ * (úklid {@see RecoverAssistantTurn}), oba pod stejným klíčem. Zámek je vždy ve sdílené databázové
  * cache (`cache.lock_store`), ne ve výchozí podle `CACHE_STORE`: s `array`, `file` nebo lokálním
  * Redisem by dva workery vzaly tentýž tah zároveň.
  *
@@ -32,9 +32,20 @@ final readonly class SubjectLock
     }
 
     /**
-     * @param  Closure(RunAssistantTurn|AbandonAssistantTurn): mixed  $next
+     * @param  Closure(RunAssistantTurn|RecoverAssistantTurn): mixed  $next
      */
-    public function handle(RunAssistantTurn|AbandonAssistantTurn $job, Closure $next): void
+    public function handle(RunAssistantTurn|RecoverAssistantTurn $job, Closure $next): void
+    {
+        if (! $this->attempt(fn () => $next($job))) {
+            $job->release(self::WAIT);
+        }
+    }
+
+    /**
+     * Provede `$callback` pod zámkem subjektu, když ho dostane hned (bez čekání). Vrátí, jestli
+     * ho dostal; obsazený zámek znamená, že subjekt právě zpracovává jiný worker.
+     */
+    public function attempt(Closure $callback): bool
     {
         $store = Cache::store(config()->string('cache.lock_store'))->getStore();
         $lock = $store instanceof LockProvider
@@ -42,15 +53,15 @@ final readonly class SubjectLock
             : throw new LogicException('Úložiště zámků tahu (cache.lock_store) zámky neumí.');
 
         if (! $lock->get()) {
-            $job->release(self::WAIT);
-
-            return;
+            return false;
         }
 
         try {
-            $next($job);
+            $callback();
         } finally {
             $lock->release();
         }
+
+        return true;
     }
 }

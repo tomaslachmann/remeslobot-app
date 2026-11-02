@@ -12,6 +12,7 @@ use App\Domain\Assistant\Decisions\GateDecisions;
 use App\Domain\Assistant\Decisions\Reject\RejectDecision;
 use App\Domain\Assistant\Fallbacks\InputsGone\InputsGoneFallback;
 use App\Domain\Assistant\Fallbacks\NoCustomerReply\NoCustomerReplyFallback;
+use App\Domain\Assistant\Fallbacks\NotStarted\NotStartedFallback;
 use App\Domain\Assistant\Fallbacks\ResumeLimit\ResumeLimitFallback;
 use App\Domain\Assistant\Fallbacks\RetriesExhausted\RetriesExhaustedFallback;
 use App\Domain\Assistant\Fallbacks\ToolLimit\ToolLimitFallback;
@@ -63,7 +64,7 @@ final class AssistantServiceProvider extends ServiceProvider
         $this->app->tag([ExecuteDecision::class, RejectDecision::class], self::DECISIONS);
         $this->app->tag([
             ToolLimitFallback::class, NoCustomerReplyFallback::class, UnrecoverableRecordFallback::class,
-            RetriesExhaustedFallback::class, ResumeLimitFallback::class, InputsGoneFallback::class,
+            RetriesExhaustedFallback::class, ResumeLimitFallback::class, InputsGoneFallback::class, NotStartedFallback::class,
         ], self::FALLBACKS);
 
         $this->app->singleton(TurnModes::class, fn (Application $app) => new TurnModes($app->tagged(self::MODES), $app->make(Channels::class)));

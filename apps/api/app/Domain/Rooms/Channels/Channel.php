@@ -19,4 +19,10 @@ interface Channel extends Named
      * identifikátorem neoznačuje (výloha zná člověka z relace).
      */
     public function senderIdentifierType(): ?string;
+
+    /**
+     * Kanál, kterým jde psaná odpověď parťáka na zprávu z tohoto kanálu. Většinou týž; na hovor
+     * se odpovídá SMS na číslo volajícího (ADR 0036). Vybírá ho jen hranice odchozích zpráv.
+     */
+    public function replyVia(): string;
 }

@@ -3,20 +3,13 @@
 namespace App\Domain\Assistant\Fallbacks\InputsGone;
 
 use App\Domain\Assistant\FallbackReason;
-use App\Domain\Assistant\Fallbacks\TurnFallback;
+use App\Domain\Assistant\Fallbacks\FallbackModule;
 
 /**
  * Vstupy tahu už nejsou (výmaz, smazaná místnost): není komu odpovídat, tah skončí jako neúspěšný bez zprávy zákazníkovi.
  */
-final readonly class InputsGoneFallback implements TurnFallback
+final readonly class InputsGoneFallback extends FallbackModule
 {
-    public const string NAME = 'inputs_gone';
-
-    public function name(): string
-    {
-        return self::NAME;
-    }
-
     public function reason(): FallbackReason
     {
         return FallbackReason::InputsGone;

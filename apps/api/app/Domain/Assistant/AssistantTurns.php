@@ -12,6 +12,7 @@ use App\Domain\Assistant\Subjects\TurnSubject;
 use App\Domain\Assistant\Subjects\TurnSubjects;
 use App\Support\Tenancy\CompanyContext;
 use RuntimeException;
+use Throwable;
 
 /**
  * Tahy parťáka nad subjektem (návrh §1.3, souběh H4). Na subjektu běží nejvýš jeden tah:
@@ -19,9 +20,9 @@ use RuntimeException;
  * Po tahu řekne, jestli zůstaly další; nový tah na ně spustí volající. Souběžné běhy pro tentýž
  * subjekt drží od sebe zámek jobu ({@see SubjectLock}) a v databázi unikátní index běžícího tahu.
  *
- * Tah nikdy nezůstane `running` navždy: job, který vyčerpal pokusy, ho ukončí zálohou
- * ({@see AbandonAssistantTurn}), a kdyby se to ztratilo, ukončí ho další job po
- * {@see self::MAX_ATTEMPTS} převzetích (bez heartbeatu, počítá databáze).
+ * Tah nikdy nezůstane `running` navždy a řemeslník se o selhání dozví vždy: úklid po jobu
+ * ({@see RecoverAssistantTurn}) ukončí selhaný tah zálohou, a kdyby se ztratil, ukončí ho další
+ * job po {@see self::MAX_ATTEMPTS} převzetích (bez heartbeatu, počítá databáze).
  */
 final readonly class AssistantTurns
 {
@@ -34,36 +35,44 @@ final readonly class AssistantTurns
         private TurnModes $modes,
         private TurnContext $context,
         private TurnLoop $loop,
+        private TurnHandoff $handoff,
     ) {}
 
     /**
      * Dokončí rozpracovaný tah subjektu (nad stropem převzetí ho ukončí zálohou), nebo odpoví
      * na nezodpovězené vstupy novým tahem v režimu `$mode`. Vrátí, jestli zůstaly nezodpovězené
-     * vstupy.
+     * vstupy. Selhání tahu vyhodí jako {@see TurnFailed} s ID tahu a pokusem.
      */
     public function run(string $companyId, string $subjectType, string $subjectId, AssistantMode $mode): bool
     {
         $subject = $this->subjects->get($subjectType);
         $turn = $this->journal->running($companyId, $subjectType, $subjectId) ?? $this->start($companyId, $subject, $subjectId, $mode);
 
-        if ($turn !== null && $this->journal->attempt($turn) > self::MAX_ATTEMPTS) {
-            $this->loop->abandon($turn, $subject, FallbackReason::ResumeLimit);
-        } elseif ($turn !== null) {
-            $this->loop->run($turn, $subject);
+        if ($turn !== null) {
+            $attempt = $this->journal->attempt($turn);
+
+            try {
+                if ($attempt > self::MAX_ATTEMPTS) {
+                    $this->loop->abandon($turn, $subject, FallbackReason::ResumeLimit);
+                } else {
+                    $this->loop->run($turn, $subject);
+                }
+            } catch (Throwable $e) {
+                throw new TurnFailed($turn->id, $attempt, $e);
+            }
         }
 
         return $this->pending($companyId, $subject, $subjectId, $mode);
     }
 
     /**
-     * Ukončí běžící tah subjektu zálohou s důvodem `$reason`, bez volání modelu. Vrátí, jestli
-     * po něm zůstaly nezodpovězené vstupy; když žádný tah neběžel, vrátí `false` (nový tah
-     * spustí až další podnět, ať se selhání před založením tahu netočí dokola).
+     * Ukončí zálohou tah `$turnId`, jen když pořád běží v pokusu `$attempt` (nový ani převzatý
+     * tah ne). Vrátí, jestli je potřeba další job (ukončil a čekají vstupy).
      */
-    public function abandon(string $companyId, string $subjectType, string $subjectId, AssistantMode $mode, FallbackReason $reason): bool
+    public function abandon(string $companyId, string $subjectType, string $subjectId, AssistantMode $mode, string $turnId, int $attempt, FallbackReason $reason): bool
     {
         $subject = $this->subjects->get($subjectType);
-        $turn = $this->journal->running($companyId, $subjectType, $subjectId);
+        $turn = $this->same($companyId, $subjectType, $subjectId, $turnId, $attempt);
 
         if ($turn === null) {
             return false;
@@ -74,16 +83,45 @@ final readonly class AssistantTurns
     }
 
     /**
-     * Poslední pojistka, když selže i záloha: běžící tah subjektu skončí jako neúspěšný bez
-     * předání. Řemeslník se o něm dozví jen z logu chyb.
+     * Job selhal bez tahu (vypršel ve frontě, spadl před založením). Běžící tah nechá převzít
+     * dalším jobem; jinak předá řemeslníkovi nezodpovězené vstupy. Vrátí, jestli poslat další
+     * job: jednou na tytéž vstupy, ať se selhání netočí dokola.
      */
-    public function end(string $companyId, string $subjectType, string $subjectId, FallbackReason $reason): void
+    public function recover(string $companyId, string $subjectType, string $subjectId, AssistantMode $mode): bool
+    {
+        if ($this->journal->running($companyId, $subjectType, $subjectId) !== null) {
+            return true;
+        }
+        [$after, $inputs] = $this->unanswered($companyId, $this->subjects->get($subjectType), $subjectId, $mode);
+
+        return ! $inputs->isEmpty()
+            && $this->handoff->inputs($companyId, $subjectType, $subjectId, $after, $inputs->last()->id, FallbackReason::NotStarted);
+    }
+
+    /**
+     * Poslední pojistka, když selže i úklid tahu (volat jen pod zámkem subjektu): tah `$turnId`
+     * v pokusu `$attempt` skončí `failed` s předáním v jednoduchém tvaru (důvod a rozsah vstupů).
+     * Bez předání tah neukončí: když nejde založit ani to, výjimka ho nechá běžet pro další pokus.
+     * Vrátí, jestli čekají vstupy.
+     */
+    public function lastResort(string $companyId, string $subjectType, string $subjectId, AssistantMode $mode, string $turnId, int $attempt, FallbackReason $reason): bool
+    {
+        $turn = $this->same($companyId, $subjectType, $subjectId, $turnId, $attempt);
+
+        if ($turn !== null) {
+            $this->handoff->lastResort($turn, $reason);
+            $this->journal->finish($turn, TurnState::Failed, $reason->value);
+        }
+
+        return $this->pending($companyId, $this->subjects->get($subjectType), $subjectId, $mode);
+    }
+
+    /** Běžící tah subjektu, jen když je to `$turnId` a pořád v pokusu `$attempt`. */
+    private function same(string $companyId, string $subjectType, string $subjectId, string $turnId, int $attempt): ?AssistantTurn
     {
         $turn = $this->journal->running($companyId, $subjectType, $subjectId);
 
-        if ($turn !== null) {
-            $this->journal->finish($turn, TurnState::Failed, $reason->value);
-        }
+        return $turn !== null && $turn->id === $turnId && $this->journal->attempts($turn) === $attempt ? $turn : null;
     }
 
     private function start(string $companyId, TurnSubject $subject, string $subjectId, AssistantMode $mode): ?AssistantTurn

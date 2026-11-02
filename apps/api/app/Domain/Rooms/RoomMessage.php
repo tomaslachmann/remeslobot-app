@@ -30,7 +30,10 @@ final class RoomMessage extends Model
 
     protected $guarded = [];
 
-    /** Čas s mikrosekundami: pořadí zpráv v místnosti je (`created_at`, `id`). */
+    /**
+     * Čas s mikrosekundami: pořadí zpráv v místnosti je (`created_at`, `id`). Při zápisu ho
+     * přepíše trigger časem databáze; po `create()` drží model čas PHP, pořadí čti z databáze.
+     */
     protected $dateFormat = 'Y-m-d H:i:s.uO';
 
     protected function casts(): array

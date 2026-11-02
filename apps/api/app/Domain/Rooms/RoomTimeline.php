@@ -11,9 +11,10 @@ use Illuminate\Support\Str;
  * ID zprávy: „po zprávě“ znamená v pořadí místnosti za ní, nikdy čas porovnaný s hodinami.
  *
  * Pořadí stojí na tom, že zprávy místnosti zapisuje jen `RoomRecords` pod zámkem místnosti
- * (`TransactionLock`) až do commitu: zpráva commitnutá později má i pozdější `created_at`,
- * takže kurzor tahu (`after_input_id`) žádnou nepřeskočí. Kdo by zprávy místnosti zapisoval
- * mimo ten zámek, musí ho držet taky.
+ * (`TransactionLock`) až do commitu a `created_at` dává trigger z hodin databáze
+ * (`clock_timestamp()`), ne PHP: zpráva commitnutá později má i pozdější `created_at`, i když
+ * běží víc serverů aplikace, takže kurzor tahu (`after_input_id`) žádnou nepřeskočí. Kdo by
+ * zprávy místnosti zapisoval mimo ten zámek, musí ho držet taky.
  */
 final readonly class RoomTimeline
 {

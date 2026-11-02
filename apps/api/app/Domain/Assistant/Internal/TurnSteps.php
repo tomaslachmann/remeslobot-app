@@ -49,7 +49,28 @@ final readonly class TurnSteps
     }
 
     /**
-     * Volání nástrojů s rozhodnutím brány a bez výsledku: co se mělo stát, když tah skončil.
+     * Volání odpovědi `$replySeq` (jména nástrojů v pořadí odpovědi) bez výsledku, i bez
+     * rozhodnutí brány: co se mělo stát, když tah skončil.
+     *
+     * @param  list<string>  $toolNames
+     * @return list<array{reply_seq: int, tool_index: int, tool_name: string}>
+     */
+    public function unfinished(int $replySeq, array $toolNames): array
+    {
+        $pending = [];
+
+        foreach ($toolNames as $index => $name) {
+            if (! $this->hasResult($replySeq, $index)) {
+                $pending[] = ['reply_seq' => $replySeq, 'tool_index' => $index, 'tool_name' => $name];
+            }
+        }
+
+        return $pending;
+    }
+
+    /**
+     * Volání nástrojů s rozhodnutím brány a bez výsledku; náhrada {@see unfinished()}, když
+     * odpověď modelu nejde obnovit.
      *
      * @return list<array{reply_seq: int, tool_index: int, tool_name: string}>
      */

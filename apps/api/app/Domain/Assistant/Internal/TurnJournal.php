@@ -82,6 +82,14 @@ final class TurnJournal
         return is_int($attempts) ? $attempts : 0;
     }
 
+    /** Kolikrát tah zatím vzal job. */
+    public function attempts(AssistantTurn $turn): int
+    {
+        $attempts = CompanyContext::run($turn->companyId, fn () => TurnRecord::query()->whereKey($turn->id)->value('attempts'));
+
+        return is_int($attempts) ? $attempts : 0;
+    }
+
     public function steps(AssistantTurn $turn): TurnSteps
     {
         return new TurnSteps(CompanyContext::run($turn->companyId, fn () => array_values(

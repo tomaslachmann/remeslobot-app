@@ -11,9 +11,11 @@ use App\Domain\Proposals\Types\ProposalType;
 use App\Domain\Proposals\Types\Settlement;
 
 /**
- * Otázka: potřebuje odpověď (`{"text": …, "options"?: […]}`). Řemeslník vybere jednu
- * z nabídnutých možností (`{"option": …}`), nebo odpoví vlastními slovy (`{"text": …}`);
- * odpověď dostane parťák v dalším tahu a kód jí nerozumí. Bez odpovědi se jednou připomene.
+ * Otázka: potřebuje odpověď. Obsah je buď věta parťáka (`{"text": …, "options"?: […]}`),
+ * nebo předání z tahu (`{"handoff": {…}}`, {@see HandoffRefs}): odkazy a kód, ze kterých
+ * otázku složí aplikace. Řemeslník vybere jednu z nabídnutých možností (`{"option": …}`),
+ * nebo odpoví vlastními slovy (`{"text": …}`); odpověď dostane parťák v dalším tahu a kód jí
+ * nerozumí. Bez odpovědi se jednou připomene.
  */
 final readonly class QuestionType implements ProposalType
 {
@@ -26,6 +28,12 @@ final readonly class QuestionType implements ProposalType
 
     public function validate(array $payload, SubjectRef $subject): void
     {
+        if (array_key_exists('handoff', $payload)) {
+            PayloadFields::only($payload, ['handoff'], [], 'invalid_payload');
+            HandoffRefs::validate(PayloadFields::object($payload, 'handoff', 'invalid_payload'), 'invalid_payload');
+
+            return;
+        }
         PayloadFields::only($payload, ['text'], ['options'], 'invalid_payload');
         PayloadFields::text($payload, 'text', 'invalid_payload');
 

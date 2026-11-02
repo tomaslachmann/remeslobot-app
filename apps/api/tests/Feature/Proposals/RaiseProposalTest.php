@@ -45,13 +45,13 @@ it('návrh každého druhu vznikne čekající, s otiskem obsahu a původem v ta
     'otázka' => ['question', ['text' => 'Kdy můžeš k Novákům?', 'options' => ['zítra', 'v pátek']], 'remind_once', 2],
     'schválení' => ['approval', ['text' => 'Poslat?', 'command' => ['type' => 'test_command', 'input' => []]], 'offer_cancel', 24],
     // Klíče v pořadí, jak je vrací jsonb (délka, pak abeceda).
-    'předání z tahu' => ['handoff', [
+    'otázka s předáním z tahu' => ['question', ['handoff' => [
         'reason' => 'retries_exhausted',
         'last_input_id' => '01a19d9d-c08c-73f4-b6b1-fc00da0f5d69',
         'pending_tools' => [['reply_seq' => 1, 'tool_name' => 'lookup', 'tool_index' => 0]],
         'after_input_id' => null,
         'customer_notified' => true,
-    ], 'remind_once', 2],
+    ]], 'remind_once', 2],
 ]);
 
 it('otisk obsahu nezávisí na pořadí klíčů', function () {
@@ -130,10 +130,11 @@ it('neplatný návrh nevznikne a parťák dostane kód důvodu', function (strin
     'neznámý příkaz' => ['approval', ['text' => 'Poslat?', 'command' => ['type' => 'issue_invoice', 'input' => []]], 'invalid_payload'],
     'neplatný vstup příkazu' => ['approval', ['text' => 'Poslat?', 'command' => ['type' => 'test_command', 'input' => ['x' => 1]]], 'invalid_payload'],
     'podpis u otázky' => ['question', ['text' => 'Kdy?'], 'signature_not_applicable', true],
-    'předání s volným textem' => ['handoff', [...HANDOFF_PAYLOAD, 'text' => 'Zákazník chtěl termín.'], 'invalid_payload'],
-    'předání s neplatným odkazem na vstup' => ['handoff', [...HANDOFF_PAYLOAD, 'last_input_id' => 'zprava-1'], 'invalid_payload'],
-    'předání s důvodem mimo tvar jména' => ['handoff', [...HANDOFF_PAYLOAD, 'reason' => 'Model selhal.'], 'invalid_payload'],
-    'předání s čekajícím nástrojem bez jména' => ['handoff', [...HANDOFF_PAYLOAD, 'pending_tools' => [['reply_seq' => 1, 'tool_index' => 0]]], 'invalid_payload'],
+    'předání s volným textem' => ['question', ['handoff' => [...HANDOFF_PAYLOAD, 'text' => 'Zákazník chtěl termín.']], 'invalid_payload'],
+    'předání s neplatným odkazem na vstup' => ['question', ['handoff' => [...HANDOFF_PAYLOAD, 'last_input_id' => 'zprava-1']], 'invalid_payload'],
+    'předání s důvodem mimo tvar jména' => ['question', ['handoff' => [...HANDOFF_PAYLOAD, 'reason' => 'Model selhal.']], 'invalid_payload'],
+    'předání s čekajícím nástrojem bez jména' => ['question', ['handoff' => [...HANDOFF_PAYLOAD, 'pending_tools' => [['reply_seq' => 1, 'tool_index' => 0]]]], 'invalid_payload'],
+    'předání s textem otázky vedle' => ['question', ['handoff' => HANDOFF_PAYLOAD, 'text' => 'Kdy?'], 'invalid_payload'],
     'odpověď zákazníkovi s cizím polem' => ['approval', ['text' => 'Poslat?', 'command' => ['type' => 'customer_reply', 'input' => ['room_id' => 'x', 'initiated_by' => 'reply', 'reply' => []]]], 'invalid_payload'],
 ]);
 

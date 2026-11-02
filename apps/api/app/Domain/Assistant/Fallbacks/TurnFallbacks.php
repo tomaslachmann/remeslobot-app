@@ -8,8 +8,8 @@ use App\Support\Registry\NamedRegistry;
 use LogicException;
 
 /**
- * Registr důvodů zálohy (pod {@see AssistantServiceProvider::FALLBACKS}). Chybou registrace je
- * modul, jehož jméno není hodnota jeho důvodu, a důvod bez modulu.
+ * Registr důvodů zálohy (pod {@see AssistantServiceProvider::FALLBACKS}). Jméno modulu je
+ * hodnota jeho důvodu ({@see FallbackModule}); chybou registrace je důvod bez modulu.
  *
  * @extends NamedRegistry<TurnFallback>
  */
@@ -22,11 +22,6 @@ final class TurnFallbacks extends NamedRegistry
     {
         parent::__construct($fallbacks);
 
-        foreach ($this->all() as $fallback) {
-            if ($fallback->name() !== $fallback->reason()->value) {
-                throw new LogicException(sprintf('Modul důvodu zálohy %s má jméno %s.', $fallback->reason()->value, $fallback->name()));
-            }
-        }
         $missing = array_diff(array_column(FallbackReason::cases(), 'value'), $this->names());
 
         if ($missing !== []) {

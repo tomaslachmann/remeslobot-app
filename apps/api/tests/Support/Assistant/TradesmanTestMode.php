@@ -83,10 +83,12 @@ final class TradesmanTestMode implements TurnMode
         return null;
     }
 
-    public function fallBack(AssistantTurn $turn, TurnInputs $inputs): bool
+    public function notifiesCustomer(AssistantTurn $turn, TurnInputs $inputs): bool
     {
         self::$fellBack[] = $turn->id;
 
         return false;
     }
+
+    public function fallBack(AssistantTurn $turn, TurnInputs $inputs): void {}
 }

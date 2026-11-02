@@ -74,29 +74,56 @@ final class Turns
     }
 
     /**
-     * Návrhy předání řemeslníkovi: obsah, klíč a tah.
+     * Návrhy předání řemeslníkovi (otázky s obsahem předání): odkazy předání, klíč a tah.
      *
      * @return list<array{payload: array<string, mixed>, key: string, turn_id: string|null}>
      */
     public static function handoffs(Company $company): array
     {
-        return CompanyContext::run($company->id, fn () => DB::table('proposals')->where('type', 'handoff')->orderBy('created_at')->get()
-            ->map(fn (object $p) => ['payload' => json_decode($p->payload, true), 'key' => $p->idempotency_key, 'turn_id' => $p->turn_id])->all());
+        return CompanyContext::run($company->id, fn () => DB::table('proposals')->where('type', 'question')->orderBy('created_at')->get()
+            ->map(fn (object $p) => [json_decode($p->payload, true), $p])
+            ->filter(fn (array $row) => isset($row[0]['handoff']))
+            ->map(fn (array $row) => ['payload' => $row[0]['handoff'], 'key' => $row[1]->idempotency_key, 'turn_id' => $row[1]->turn_id])
+            ->values()->all());
     }
 
-    /** Obsah návrhu předání z tahu `$turn` (odkazy a kód důvodu). */
-    public static function handoff(object $turn, string $reason, bool $customerNotified, array $pendingTools = []): array
+    /**
+     * Obsah návrhu předání z tahu `$turn` (odkazy a kód důvodu).
+     *
+     * @param  list<array{reply_seq: int, tool_index: int, tool_name: string}>  $pendingTools
+     * @return array{payload: array<string, mixed>, key: string, turn_id: string|null}
+     */
+    public static function handoff(object $turn, string $reason, bool $customerNotified, array $pendingTools = [], ?string $key = null): array
     {
         return [
-            'payload' => [
-                'reason' => $reason,
-                'after_input_id' => $turn->after_input_id,
-                'last_input_id' => $turn->last_input_id,
-                'pending_tools' => $pendingTools,
-                'customer_notified' => $customerNotified,
-            ],
-            'key' => "turn:{$turn->id}:handoff",
+            'payload' => self::refs($reason, $turn->after_input_id, $turn->last_input_id, $pendingTools, $customerNotified),
+            'key' => $key ?? "turn:{$turn->id}:handoff",
             'turn_id' => $turn->id,
+        ];
+    }
+
+    /**
+     * Předání vstupů, na které tah ani nezačal (bez tahu).
+     *
+     * @return array{payload: array<string, mixed>, key: string, turn_id: null}
+     */
+    public static function inputsHandoff(?string $afterInputId, string $lastInputId, string $reason = 'not_started'): array
+    {
+        return ['payload' => self::refs($reason, $afterInputId, $lastInputId, [], false), 'key' => "inputs:{$lastInputId}:handoff", 'turn_id' => null];
+    }
+
+    /**
+     * @param  list<array{reply_seq: int, tool_index: int, tool_name: string}>  $pendingTools
+     * @return array<string, mixed>
+     */
+    private static function refs(string $reason, ?string $afterInputId, string $lastInputId, array $pendingTools, bool $customerNotified): array
+    {
+        return [
+            'reason' => $reason,
+            'after_input_id' => $afterInputId,
+            'last_input_id' => $lastInputId,
+            'pending_tools' => $pendingTools,
+            'customer_notified' => $customerNotified,
         ];
     }
 

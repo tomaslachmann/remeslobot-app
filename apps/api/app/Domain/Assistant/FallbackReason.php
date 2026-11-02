@@ -24,4 +24,6 @@ enum FallbackReason: string
     case ResumeLimit = 'resume_limit';
     /** Vstupy tahu už nejsou (výmaz, smazaná místnost). */
     case InputsGone = 'inputs_gone';
+    /** Tah ani nezačal: job vypršel ve frontě nebo selhal dřív, než tah založil. */
+    case NotStarted = 'not_started';
 }

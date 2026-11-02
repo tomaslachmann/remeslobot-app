@@ -60,9 +60,15 @@ interface TurnMode extends Named
     public function finish(TurnEnd $end): ?FallbackReason;
 
     /**
-     * Záloha: co režim předá mimo řemeslníka (zákazníkovi šablonu předání). Otázku řemeslníkovi
-     * položí jádro. Vrátí, jestli zákazník zprávu dostal; odmítnutí odchozích zpráv je výsledek,
-     * ne výjimka. Idempotentní jako {@see finish()}.
+     * Dostane zákazník při záloze od režimu zprávu (šablonu předání)? Rozhodne se předem, aby
+     * návrh předání řemeslníkovi říkal pravdu dřív, než zpráva odejde.
      */
-    public function fallBack(AssistantTurn $turn, TurnInputs $inputs): bool;
+    public function notifiesCustomer(AssistantTurn $turn, TurnInputs $inputs): bool;
+
+    /**
+     * Záloha: co režim předá mimo řemeslníka (zákazníkovi šablonu předání). Jádro ji volá jen
+     * po {@see notifiesCustomer()} = `true` a po návrhu předání řemeslníkovi. Odmítnutí
+     * odchozích zpráv je výsledek (zapíše se do logu), ne výjimka. Idempotentní jako {@see finish()}.
+     */
+    public function fallBack(AssistantTurn $turn, TurnInputs $inputs): void;
 }

@@ -7,8 +7,9 @@ use App\Domain\Rooms\Outbound\MessageTemplate;
 
 /**
  * Šablona předání (CONTEXT: Šablona zprávy): zákazník se dozví, že odpověď dá řemeslník sám
- * a parťák mu to předal. Tvar slovesa podle rodu persony. Oslovení řemeslníka (jméno, rod)
- * zakladatel zatím nerozhodl; přibude jako parametr šablony bez změny volajících.
+ * a parťák mu to napíše. Text podle CONTEXT a ADR 0033, místo jména řemeslníka zatím
+ * „řemeslník“: oslovení (jméno, rod) zakladatel nerozhodl, přibude jako parametr šablony bez
+ * změny volajících. Věta je v rodě neutrální, persona ji zatím nemění.
  */
 final readonly class HandoffTemplate implements MessageTemplate
 {
@@ -21,9 +22,6 @@ final readonly class HandoffTemplate implements MessageTemplate
 
     public function render(AssistantPersona $persona): string
     {
-        return $persona->gender->pick(
-            'Tohle vám řekne řemeslník sám, předala jsem mu to.',
-            'Tohle vám řekne řemeslník sám, předal jsem mu to.',
-        );
+        return 'Tohle vám řekne řemeslník sám, napíšu mu to.';
     }
 }

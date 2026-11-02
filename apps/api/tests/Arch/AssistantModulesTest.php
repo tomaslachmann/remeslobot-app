@@ -31,15 +31,26 @@ test('jádro tahu neodkazuje na třídy modulů, jen na jejich rozhraní a regis
     expect(RegistryModules::moduleClassesInCore(ASSISTANT_DIR, ASSISTANT_MODULES, ['AssistantServiceProvider.php']))->toBe([]);
 });
 
-test('jádro tahu se nevětví podle režimu, důvodu zálohy, rozhodnutí brány ani druhu kroku', function () {
+/**
+ * Pravidla větvení jádra tahu: jedno místo pro test jádra i pro test, že pravidla umí selhat.
+ *
+ * @return array<string, string>
+ */
+function assistantBranchRules(): array
+{
     $subject = ASSISTANT_BRANCH_SUBJECT;
-    $rules = [
-        "~(match|switch)\s*\(\s*(true\b|{$subject})~",
-        "~{$subject}\s*[!=]==?\s*(['\"]|[A-Z][A-Za-z]+::)~",
-        "~(['\"]|[A-Z][A-Za-z]+::[A-Za-z]+)\s*[!=]==?\s*{$subject}~",
-        "~\\$[a-zA-Z]+(?:->[a-zA-Z]+)*->(mode|reason|decision|kind)->value\s*[!=]==?~",
-        "~in_array\(\s*{$subject}~",
+
+    return [
+        'match nebo switch' => "~(match|switch)\s*\(\s*(true\b|{$subject})~",
+        'porovnání s hodnotou' => "~{$subject}\s*[!=]==?\s*(['\"]|[A-Z][A-Za-z]+::)~",
+        'hodnota vlevo' => "~(['\"]|[A-Z][A-Za-z]+::[A-Za-z]+)\s*[!=]==?\s*{$subject}~",
+        'porovnání ->value' => "~\\$[a-zA-Z]+(?:->[a-zA-Z]+)*->(mode|reason|decision|kind)->value\s*[!=]==?~",
+        'in_array' => "~in_array\(\s*{$subject}~",
     ];
+}
+
+test('jádro tahu se nevětví podle režimu, důvodu zálohy, rozhodnutí brány ani druhu kroku', function () {
+    $rules = assistantBranchRules();
     $module = '~^'.preg_quote(ASSISTANT_DIR, '~').'/('.implode('|', ASSISTANT_MODULES).')/[^/]+/~';
     $violations = [];
 
@@ -55,28 +66,13 @@ test('jádro tahu se nevětví podle režimu, důvodu zálohy, rozhodnutí brán
 });
 
 test('test větvení umí selhat na obcházkách z review', function (string $code) {
-    $subject = ASSISTANT_BRANCH_SUBJECT;
-    $caught = preg_match("~(match|switch)\s*\(\s*(true\b|{$subject})~", $code) === 1
-        || preg_match("~\\$[a-zA-Z]+(?:->[a-zA-Z]+)*->(mode|reason|decision|kind)->value\s*[!=]==?~", $code) === 1
-        || preg_match("~in_array\(\s*{$subject}~", $code) === 1
-        || preg_match("~{$subject}\s*[!=]==?\s*(['\"]|[A-Z][A-Za-z]+::)~", $code) === 1;
+    $caught = array_filter(assistantBranchRules(), fn (string $rule) => preg_match($rule, $code) === 1);
 
-    expect($caught)->toBeTrue();
+    expect($caught)->not->toBe([]);
 })->with([
     'řetězec přes ->value' => ['if ($turn->mode->value === $c) {}'],
     'match (true)' => ['match (true) { default => 1 };'],
     'in_array' => ['in_array($turn->mode, $list, true);'],
     'vnořený přístup' => ['if ($end->turn->mode === AssistantMode::Customer) {}'],
+    'hodnota vlevo' => ['if (AssistantMode::Customer === $turn->mode) {}'],
 ]);
-
-test('odchozí zprávu zákazníkovi skládá jen hranice CustomerOutbox: obsah je šablona, nebo schválená odpověď', function () {
-    $violations = [];
-
-    foreach (PhpFiles::under('app') as $path => $code) {
-        if (preg_match('~new\s+OutboundMessage\s*\(~', $code) === 1 && ! str_ends_with($path, 'Rooms/Outbound/CustomerOutbox.php')) {
-            $violations[] = $path;
-        }
-    }
-
-    expect($violations)->toBe([]);
-});

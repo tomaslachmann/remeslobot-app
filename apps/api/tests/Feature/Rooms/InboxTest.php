@@ -9,6 +9,7 @@ use App\Domain\Rooms\IncomingMessage;
 use App\Domain\Rooms\MessageDirection;
 use App\Domain\Rooms\RoomsServiceProvider;
 use App\Support\Tenancy\CompanyContext;
+use Carbon\CarbonImmutable;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Str;
 use Tests\Support\Firmy;
@@ -182,4 +183,15 @@ it('aktér a druh autora z adaptéru se zapíšou (sdílení řemeslníkem)', fu
 
     expect(Rooms::message($a, (string) $zprava->messageId)->author_kind)->toBe(AuthorKind::Tradesman)
         ->and((array) $prikaz)->toBe(['actor_kind' => 'tradesman', 'actor_id' => $remeslnik]);
+});
+
+it('čas zprávy bere databáze, ne hodiny PHP: pořadí místnosti nezávisí na posunu hodin serverů', function () {
+    $a = Firmy::vytvor('Hájek instalatérství');
+    $this->travel(-1)->days();
+    $message = Rooms::sms($a, '+420777123456', 'Kape mi baterie.');
+    $this->travelBack();
+
+    $createdAt = CompanyContext::run($a->id, fn () => DB::table('room_messages')->where('id', $message->messageId)->value('created_at'));
+
+    expect(abs(CarbonImmutable::parse((string) $createdAt)->diffInSeconds(CarbonImmutable::parse((string) DB::scalar('select now()')))))->toBeLessThan(60);
 });

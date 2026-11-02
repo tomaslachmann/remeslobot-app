@@ -3,20 +3,13 @@
 namespace App\Domain\Assistant\Fallbacks\RetriesExhausted;
 
 use App\Domain\Assistant\FallbackReason;
-use App\Domain\Assistant\Fallbacks\TurnFallback;
+use App\Domain\Assistant\Fallbacks\FallbackModule;
 
 /**
  * Job tahu vyčerpal pokusy: tah skončí jako neúspěšný a řemeslník se dozví, co zůstalo nevyřízené.
  */
-final readonly class RetriesExhaustedFallback implements TurnFallback
+final readonly class RetriesExhaustedFallback extends FallbackModule
 {
-    public const string NAME = 'retries_exhausted';
-
-    public function name(): string
-    {
-        return self::NAME;
-    }
-
     public function reason(): FallbackReason
     {
         return FallbackReason::RetriesExhausted;

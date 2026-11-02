@@ -11,6 +11,7 @@ use App\Domain\Ai\ToolResult;
 use App\Domain\Assistant\AssistantMode;
 use App\Domain\Assistant\AssistantTurns;
 use App\Domain\Assistant\RunAssistantTurn;
+use App\Domain\Assistant\TurnFailed;
 use App\Domain\Company\Persona\AssistantGender;
 use App\Domain\Company\Persona\AssistantPersona;
 use App\Domain\Company\Persona\AssistantPersonas;
@@ -45,7 +46,7 @@ const CUSTOMER_PHONE = '+420777123456';
 /** Výchozí persona (Bára, žena): oznámení AI a šablona předání. */
 const DISCLOSURE = 'Dobrý den, jsem Bára, AI asistentka řemeslníka.';
 
-const HANDOFF = 'Tohle vám řekne řemeslník sám, předala jsem mu to.';
+const HANDOFF = 'Tohle vám řekne řemeslník sám, napíšu mu to.';
 
 function toolCallReply(ToolCall ...$calls): Reply
 {
@@ -72,7 +73,7 @@ it('první zpráva parťáka v kanálu říká jménem persony, že píše AI as
     ])->and(array_column(Turns::all($a), 'state'))->toBe(['done', 'done', 'done']);
 });
 
-it('parťák muž se představí svým jménem a mužským tvarem, i v šabloně předání', function () {
+it('parťák muž se představí svým jménem a mužským tvarem', function () {
     app()->instance(AssistantPersonas::class, new class implements AssistantPersonas
     {
         public function of(string $companyId): AssistantPersona
@@ -87,7 +88,7 @@ it('parťák muž se představí svým jménem a mužským tvarem, i v šabloně
     Turns::run($a, $room);
 
     expect(Turns::outbound($a, $room))->toBe([
-        ['channel' => 'sms', 'body' => 'Dobrý den, jsem Karel, AI asistent řemeslníka. Tohle vám řekne řemeslník sám, předal jsem mu to.'],
+        ['channel' => 'sms', 'body' => 'Dobrý den, jsem Karel, AI asistent řemeslníka. Tohle vám řekne řemeslník sám, napíšu mu to.'],
     ]);
 });
 
@@ -161,7 +162,7 @@ it('když se záznam volání nezapíše, nástroje se neprovedou a další poku
     // Retence nad strop databáze: zápis záznamu volání selže.
     config(['ai.calls.retention_days' => 31]);
 
-    expect(fn () => Turns::run($a, $room))->toThrow(ModelFailed::class);
+    expect(fn () => Turns::run($a, $room))->toThrow(fn (TurnFailed $e) => expect($e->getPrevious())->toBeInstanceOf(ModelFailed::class));
     expect(WriteNote::$executed)->toBe([])
         ->and(Turns::steps($a))->toBe([])
         ->and(array_column(Turns::all($a), 'state'))->toBe(['running']);

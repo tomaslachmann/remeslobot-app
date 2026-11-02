@@ -18,8 +18,9 @@ use Throwable;
  *   a backoff fronty, aby se placené volání neopakovalo dokola.
  * - Vlastní timeout nemá, platí timeout fronty `assistant`. Bez `#[FailOnTimeout]`: tah, který
  *   timeout přerušil, další pokus obnoví od posledního kroku.
- * - Po vyčerpání pokusů ({@see failed()}) tah ukončí zálohou job {@see AbandonAssistantTurn}
- *   pod stejným zámkem, takže se nesrazí s jobem, který tah právě dokončuje.
+ * - Po vyčerpání pokusů ({@see failed()}) uklidí job {@see RecoverAssistantTurn} pod stejným
+ *   zámkem: selhaný tah (z {@see TurnFailed}) ukončí zálohou jen tento a jen v tomtéž pokusu,
+ *   bez tahu (vypršel ve frontě) předá vstupy řemeslníkovi, nebo nechá běžící tah převzít.
  *
  * Jeden job je jeden tah. Když po něm zůstaly nezodpovězené vstupy (přišly během tahu),
  * odešle job pro další tah.
@@ -58,9 +59,15 @@ final class RunAssistantTurn implements ShouldQueue
         }
     }
 
-    /** Vyčerpané pokusy: běžící tah subjektu ukončí zálohou samostatný job. */
+    /**
+     * Vyčerpané pokusy: úklid předá samostatný job. Selhal-li tah, nese jeho ID a pokus; jinak
+     * (`MaxAttemptsExceededException` po čekání ve frontě nebo na zámek, pád před založením
+     * tahu) žádný tah neukončí.
+     */
     public function failed(?Throwable $exception = null): void
     {
-        dispatch(new AbandonAssistantTurn($this->companyId, $this->subjectType, $this->subjectId, $this->mode, FallbackReason::RetriesExhausted));
+        $turn = $exception instanceof TurnFailed ? $exception : null;
+
+        dispatch(new RecoverAssistantTurn($this->companyId, $this->subjectType, $this->subjectId, $this->mode, $turn?->turnId, $turn?->attempt));
     }
 }

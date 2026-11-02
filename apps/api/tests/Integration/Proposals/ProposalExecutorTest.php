@@ -10,6 +10,7 @@ use App\Domain\Proposals\DeviceSignature;
 use App\Domain\Proposals\Proposals as DomainProposals;
 use App\Domain\Proposals\ProposalSignature;
 use App\Domain\Proposals\SettlementOutcome;
+use App\Domain\Rooms\IncomingMessage;
 use App\Domain\Rooms\InitiatedBy;
 use App\Domain\Rooms\Outbound\ApprovedReply;
 use App\Domain\Rooms\Outbound\OutboundMessages;
@@ -19,12 +20,14 @@ use App\Support\Tenancy\Connections;
 use App\Support\Tenancy\UserContext;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Exceptions;
+use Illuminate\Support\Str;
 use Tests\Support\CistaDatabaze;
 use Tests\Support\Firmy;
 use Tests\Support\People;
 use Tests\Support\Proposals;
 use Tests\Support\Proposals\AcceptSignatures;
 use Tests\Support\Proposals\TestCommand;
+use Tests\Support\Rooms;
 use Tests\Support\Rooms\RecordingOutbound;
 
 // Exekutor je konzument logu: vidí jen commitnuté události, proto bez obalující transakce.
@@ -171,6 +174,20 @@ it('schválená odpověď zákazníkovi jde za parťáka do místnosti návrhu s
         ->and(array_column(proposalSteps($a), 'kind'))->toBe(['proposed', 'did'])
         ->and(proposalSteps($a)[1]['deferred_command'])->toBe('customer_reply');
 })->with(InitiatedBy::cases());
+
+it('schválená odpověď na vzkaz z hovoru jde SMS na číslo volajícího, ne kanálem hovoru (ADR 0036)', function () {
+    [$a] = Firmy::dve();
+    $room = Proposals::room($a);
+    $call = Rooms::receive($a, new IncomingMessage('phone', 'telnyx', (string) Str::uuid7(), 'Vzkaz: ozvěte se.', senderAddress: '+420777123456'));
+    $approval = Proposals::approval($a, $room, ['type' => 'customer_reply', 'input' => ['initiated_by' => 'reply', 'reply' => ['text' => 'Ozvu se.']]]);
+    Proposals::answer($a, Proposals::tradesman($a), $approval, ['decision' => 'approve']);
+
+    runProposalExecutor();
+
+    expect($call->roomId)->toBe($room)
+        ->and(RecordingOutbound::$sent)->toHaveCount(1)
+        ->and(RecordingOutbound::$sent[0]['message']->channel)->toBe('sms');
+});
 
 it('bez odchozích zpráv (#36) návrh odpovědi zákazníkovi nevznikne', function () {
     app()->offsetUnset(OutboundMessages::class);

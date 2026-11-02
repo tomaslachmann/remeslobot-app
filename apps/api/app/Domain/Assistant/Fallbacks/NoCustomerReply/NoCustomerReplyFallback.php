@@ -3,20 +3,13 @@
 namespace App\Domain\Assistant\Fallbacks\NoCustomerReply;
 
 use App\Domain\Assistant\FallbackReason;
-use App\Domain\Assistant\Fallbacks\TurnFallback;
+use App\Domain\Assistant\Fallbacks\FallbackModule;
 
 /**
- * Režim odpověď modelu zákazníkovi nepředá (bez `reply_customer`, #104): tah je hotový, zákazník dostane šablonu předání a řemeslník otázku.
+ * Režim odpověď modelu zákazníkovi nepředá (bez `reply_customer`, #104): tah je hotový, zákazník dostane šablonu předání a řemeslník předání.
  */
-final readonly class NoCustomerReplyFallback implements TurnFallback
+final readonly class NoCustomerReplyFallback extends FallbackModule
 {
-    public const string NAME = 'no_customer_reply';
-
-    public function name(): string
-    {
-        return self::NAME;
-    }
-
     public function reason(): FallbackReason
     {
         return FallbackReason::NoCustomerReply;

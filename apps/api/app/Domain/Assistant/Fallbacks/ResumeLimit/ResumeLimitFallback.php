@@ -3,20 +3,13 @@
 namespace App\Domain\Assistant\Fallbacks\ResumeLimit;
 
 use App\Domain\Assistant\FallbackReason;
-use App\Domain\Assistant\Fallbacks\TurnFallback;
+use App\Domain\Assistant\Fallbacks\FallbackModule;
 
 /**
  * Tah převzal job víckrát než strop, ani když se `failed()` jobu nezavolal: tah skončí jako neúspěšný a místnost se uvolní.
  */
-final readonly class ResumeLimitFallback implements TurnFallback
+final readonly class ResumeLimitFallback extends FallbackModule
 {
-    public const string NAME = 'resume_limit';
-
-    public function name(): string
-    {
-        return self::NAME;
-    }
-
     public function reason(): FallbackReason
     {
         return FallbackReason::ResumeLimit;

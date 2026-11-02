@@ -7,19 +7,25 @@ use Tests\Support\PevneSvatky;
 use Tests\Support\ZakazaneSvatky;
 
 /**
- * Úseky dne jako dvojice ISO okamžiků v UTC.
+ * Úseky dne jako dvojice ISO okamžiků v UTC. Hlídá i to, co musí platit vždy:
+ * každý úsek je neprázdný a začíná nejdřív tam, kde skončil předchozí.
  *
  * @param  array<mixed>  $tyden
  * @return list<array{string, string}>
  */
 function useky(string $pasmo, array $tyden, string $datum): array
 {
-    $doba = WorkingHours::fromArray(Timezone::fromName($pasmo), $tyden);
+    $useky = WorkingHours::fromArray(Timezone::fromName($pasmo), $tyden)->on(LocalDate::fromString($datum), new PevneSvatky);
 
-    return array_map(
-        fn (array $u) => [$u[0]->toIso8601String(), $u[1]->toIso8601String()],
-        $doba->on(LocalDate::fromString($datum), new PevneSvatky),
-    );
+    foreach ($useky as $i => [$od, $do]) {
+        expect($od->lessThan($do))->toBeTrue("Úsek {$i} je prázdný.");
+
+        if ($i > 0) {
+            expect($od->greaterThanOrEqualTo($useky[$i - 1][1]))->toBeTrue("Úsek {$i} se překrývá s předchozím.");
+        }
+    }
+
+    return array_map(fn (array $u) => [$u[0]->toIso8601String(), $u[1]->toIso8601String()], $useky);
 }
 
 it('ve svátek pracovní doba neexistuje', function () {
@@ -69,6 +75,16 @@ it('úsek přes podzimní dvojí hodinu trvá o hodinu déle', function (string 
     'New York, začátek ve dvojí hodině: 01:30–03:00 trvá 2,5 h' => ['America/New_York', '2026-11-01', ['01:30', '03:00'], ['2026-11-01T05:30:00+00:00', '2026-11-01T08:00:00+00:00']],
 ]);
 
+it('úsek, který do podzimní dvojí hodiny nezasahuje, se neprodlouží', function (string $pasmo, string $datum, array $useky, array $ocekavane) {
+    $den = LocalDate::fromString($datum)->dayOfWeek();
+
+    expect(useky($pasmo, [$den => $useky], $datum))->toBe($ocekavane);
+})->with([
+    'Praha 01:00–02:00 trvá 1 h' => ['Europe/Prague', '2026-10-25', [['01:00', '02:00']], [['2026-10-24T23:00:00+00:00', '2026-10-25T00:00:00+00:00']]],
+    'Praha, navazující 01:30–02:00 a 02:00–02:30' => ['Europe/Prague', '2026-10-25', [['01:30', '02:00'], ['02:00', '02:30']], [['2026-10-24T23:30:00+00:00', '2026-10-25T00:00:00+00:00'], ['2026-10-25T00:00:00+00:00', '2026-10-25T00:30:00+00:00']]],
+    'New York 00:00–01:00 trvá 1 h' => ['America/New_York', '2026-11-01', [['00:00', '01:00']], [['2026-11-01T04:00:00+00:00', '2026-11-01T05:00:00+00:00']]],
+]);
+
 it('úsek celý uvnitř podzimní dvojí hodiny se neprodlouží', function (string $pasmo, string $datum, array $useky, array $ocekavane) {
     $den = LocalDate::fromString($datum)->dayOfWeek();
 
@@ -76,6 +92,7 @@ it('úsek celý uvnitř podzimní dvojí hodiny se neprodlouží', function (str
 })->with([
     'Praha 02:10–02:20 trvá 10 minut' => ['Europe/Prague', '2026-10-25', [['02:10', '02:20']], [['2026-10-25T00:10:00+00:00', '2026-10-25T00:20:00+00:00']]],
     'New York 01:00–01:45 trvá 45 minut' => ['America/New_York', '2026-11-01', [['01:00', '01:45']], [['2026-11-01T05:00:00+00:00', '2026-11-01T05:45:00+00:00']]],
+    'Praha 02:00–03:00 trvá 1 h, končí s prvním výskytem' => ['Europe/Prague', '2026-10-25', [['02:00', '03:00']], [['2026-10-25T00:00:00+00:00', '2026-10-25T01:00:00+00:00']]],
     'Praha, dva úseky v prvním výskytu' => ['Europe/Prague', '2026-10-25', [['02:00', '02:20'], ['02:40', '02:50']], [['2026-10-25T00:00:00+00:00', '2026-10-25T00:20:00+00:00'], ['2026-10-25T00:40:00+00:00', '2026-10-25T00:50:00+00:00']]],
 ]);
 

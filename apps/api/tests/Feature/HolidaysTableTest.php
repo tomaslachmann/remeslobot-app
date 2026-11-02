@@ -2,8 +2,10 @@
 
 use App\Support\Time\HolidayCalendar;
 use App\Support\Time\LocalDate;
+use Illuminate\Console\Scheduling\Schedule;
 use Illuminate\Database\QueryException;
 use Illuminate\Support\Facades\DB;
+use Illuminate\Support\Facades\Exceptions;
 
 it('tabulka svátků má 13 dnů v každém roce 2026–2035 včetně Velikonoc', function () {
     $roky = DB::table('holidays')
@@ -29,12 +31,6 @@ it('tabulka svátků má 13 dnů v každém roce 2026–2035 včetně Velikonoc'
         '2031-04-11', '2031-04-14', '2032-03-26', '2032-03-29', '2033-04-15',
         '2033-04-18', '2034-04-07', '2034-04-10', '2035-03-23', '2035-03-26',
     ]);
-});
-
-it('tabulka svátků pokrývá aspoň tři roky dopředu (jinak přidej migraci)', function () {
-    $posledni = (int) substr((string) DB::table('holidays')->max('date'), 0, 4);
-
-    expect($posledni)->toBeGreaterThanOrEqual((int) now()->year + 3);
 });
 
 it('aplikace do tabulky svátků nezapíše', function (string $sql) {
@@ -68,4 +64,40 @@ it('kalendář čte svátky z tabulky', function () {
 
     expect($kalendar->isHoliday(LocalDate::fromString('2027-03-26')))->toBeTrue()
         ->and($kalendar->isHoliday(LocalDate::fromString('2027-03-25')))->toBeFalse();
+});
+
+it('kalendář svátků se nedrží déle než jeden požadavek nebo job', function () {
+    $kalendar = app(HolidayCalendar::class);
+
+    expect(app(HolidayCalendar::class))->toBe($kalendar);
+
+    app()->forgetScopedInstances();
+
+    expect(app(HolidayCalendar::class))->not->toBe($kalendar);
+});
+
+it('kontrola pokrytí projde, když tabulka pokrývá letošek a dva další roky', function () {
+    Exceptions::fake();
+    $this->travelTo('2033-12-31 23:00');
+
+    $this->artisan('holidays:check-coverage')->assertSuccessful();
+
+    Exceptions::assertNothingReported();
+});
+
+it('kontrola pokrytí nahlásí chybějící roky', function () {
+    Exceptions::fake();
+    $this->travelTo('2034-01-01 00:00');
+
+    $this->artisan('holidays:check-coverage')->assertFailed();
+
+    Exceptions::assertReported(fn (RuntimeException $e) => str_contains($e->getMessage(), 'nepokrývá roky 2036.'));
+});
+
+it('kontrola pokrytí běží každý den', function () {
+    $udalosti = collect(app(Schedule::class)->events())
+        ->filter(fn ($udalost) => str_contains((string) $udalost->command, 'holidays:check-coverage'));
+
+    expect($udalosti)->toHaveCount(1)
+        ->and($udalosti->first()?->expression)->toBe('0 0 * * *');
 });

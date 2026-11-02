@@ -11,9 +11,10 @@ use InvalidArgumentException;
  *
  * Změna času: v jarní mezeře se čas přichytí k okamžiku přechodu, takže se úsek
  * jen zkrátí, a když z něj nic nezbude, vypadne. V podzimní dvojí hodině bere
- * začátek úseku první výskyt. Konec v ní bere druhý výskyt jen u úseku, který začal
- * před ní: ten ji překračuje, a trvá proto o hodinu déle. Úsek, který ve dvojí
- * hodině začal, v ní končí ve stejném výskytu jako začátek.
+ * začátek úseku první výskyt. Konec je vylučující, takže do dvojí hodiny zasahuje
+ * jen úsek, jehož poslední minuta v ní leží (úsek do 02:00 v Praze ne). Takový úsek,
+ * který začal před ní, ji překračuje a končí ve druhém výskytu, trvá proto o hodinu
+ * déle. Úsek, který ve dvojí hodině začal, končí ve stejném výskytu jako začátek.
  * Úsek, který začíná po konci předchozího ve druhém výskytu, začíná také ve druhém,
  * takže se úseky jednoho dne nepřekryjí.
  */
@@ -116,16 +117,16 @@ final readonly class WorkingHours
         $previousEnd = null;
 
         foreach ($ranges as [$from, $to]) {
-            $first = $day->instant($from, Occurrence::First);
-            $last = $day->instant($from, Occurrence::Last);
+            [$first, $last] = $day->occurrences($from);
 
             // Po konci předchozího úseku ve druhém výskytu začne i tento ve druhém.
-            $occurrence = $previousEnd !== null && $first < $previousEnd ? Occurrence::Last : Occurrence::First;
-            $start = $occurrence === Occurrence::First ? $first : $last;
+            $second = $previousEnd !== null && $first < $previousEnd;
+            [$endFirst, $endLast] = $day->endOccurrences($to);
 
-            // Začátek ve dvojí hodině: konec ve stejném výskytu. Začátek mimo ni: úsek,
-            // který v ní končí, ji překračuje, a končí proto ve druhém výskytu.
-            $end = $day->instant($to, $first->equalTo($last) ? Occurrence::Last : $occurrence);
+            // Začátek mimo dvojí hodinu: úsek, který do ní zasahuje, ji překračuje
+            // a končí ve druhém výskytu. Začátek v ní: konec ve stejném výskytu.
+            $start = $second ? $last : $first;
+            $end = $second || $first->equalTo($last) ? $endLast : $endFirst;
 
             if ($start < $end) {
                 $result[] = [$start, $end];

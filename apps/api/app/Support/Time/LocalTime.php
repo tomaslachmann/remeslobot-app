@@ -11,8 +11,8 @@ use Stringable;
 final readonly class LocalTime implements Stringable
 {
     private function __construct(
-        public int $hour,
-        public int $minute,
+        private int $hour,
+        private int $minute,
     ) {}
 
     public static function fromString(string $time): self

@@ -55,7 +55,7 @@ _Kód_: localDate
 _Avoid_: datum v UTC
 
 **Pracovní doba**:
-Kdy firma po dnech v týdnu pracuje, v jednom nebo více úsecích za den; úsek může končit až o půlnoci (24:00). Ve svátek pracovní doba není. Když v noci na jarní změnu času hodina chybí, úsek se zkrátí. Na podzim se hodina opakuje: začátek úseku v ní se bere v prvním výskytu. Úsek, který začne před ní a skončí v ní, ji překročí a skončí ve druhém výskytu, takže trvá o hodinu déle. Úsek, který v ní začne i skončí, se neprodlouží.
+Kdy firma po dnech v týdnu pracuje, v jednom nebo více úsecích za den; úsek může končit až o půlnoci (24:00). Ve svátek pracovní doba není. Když v noci na jarní změnu času hodina chybí, úsek se zkrátí. Na podzim se hodina opakuje: začátek úseku v ní se bere v prvním výskytu. Konec do úseku nepatří, takže úsek do 02:00 do opakované hodiny 02:00–03:00 nezasahuje a neprodlouží se. Úsek, který začne před ní a skončí v ní, ji překročí a skončí ve druhém výskytu, takže trvá o hodinu déle. Úsek, který v ní začne i skončí (i 02:00–03:00), se neprodlouží.
 _Kód_: WorkingHours
 _Avoid_: otevírací doba, směna
 

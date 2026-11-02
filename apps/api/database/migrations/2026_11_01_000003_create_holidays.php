@@ -9,7 +9,7 @@ use Illuminate\Support\Facades\Schema;
 /*
  * Státní svátky a dny pracovního klidu ČR podle zákona č. 245/2000 Sb. (ADR 0038:
  * svátky jsou data). Tabulka je jediný zdroj pravdy; data jsou v migraci zmražená,
- * další roky přidá nová migrace (připomene to test pokrytí let).
+ * další roky přidá nová migrace (připomene to naplánovaný `holidays:check-coverage`).
  */
 return new class extends Migration
 {

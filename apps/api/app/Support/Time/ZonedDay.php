@@ -3,14 +3,12 @@
 namespace App\Support\Time;
 
 use Carbon\CarbonImmutable;
-use DateTimeImmutable;
-use DateTimeZone;
 use LogicException;
 
 /**
  * Kalendářní den v časovém pásmu: převádí místní časy toho dne na okamžiky v UTC.
  * Přechody pásma načte jednou pro celý den, takže převod víc časů téhož dne
- * (úseky pracovní doby) je znovu nenačítá. Vzniká přes `Timezone::day`.
+ * (úseky pracovní doby) je znovu nenačítá.
  */
 final readonly class ZonedDay
 {
@@ -21,50 +19,77 @@ final readonly class ZonedDay
     private array $periods;
 
     public function __construct(
-        private string $timezone,
-        DateTimeZone $zone,
+        private Timezone $timezone,
         private LocalDate $date,
     ) {
-        $this->midnight = (new DateTimeImmutable((string) $date, new DateTimeZone('UTC')))->getTimestamp();
+        $this->midnight = $date->utcMidnight();
 
         // Posuny pásem jsou nejvýš kolem 15 hodin; okno o dva dny širší než den pokryje
         // každý výskyt každého času 00:00–24:00. První prvek je syntetický začátek okna
-        // s posunem, který v něm platí.
-        $this->periods = $zone->getTransitions($this->midnight - 2 * 86400, $this->midnight + 3 * 86400);
+        // s posunem, který v něm platí. Pásmo z databáze pásem přechody má vždy (Timezone).
+        $this->periods = $timezone->toDateTimeZone()->getTransitions($this->midnight - 2 * 86400, $this->midnight + 3 * 86400)
+            ?: throw new LogicException("Pásmo {$timezone->name} nemá přechody.");
     }
 
     /**
-     * Místní čas jako okamžik v UTC. Čas, který kvůli jarní změně neexistuje, se
-     * přichytí k okamžiku přechodu. Čas, který se na podzim opakuje, dá výskyt
-     * podle `$occurrence`.
+     * Okamžiky, kdy místní čas nastane: [první výskyt, poslední výskyt]. Mimo podzimní
+     * dvojí hodinu jsou stejné. Čas, který kvůli jarní změně neexistuje, se přichytí
+     * k okamžiku přechodu.
+     *
+     * @return array{CarbonImmutable, CarbonImmutable}
      */
-    public function instant(LocalTime $time, Occurrence $occurrence): CarbonImmutable
+    public function occurrences(LocalTime $time): array
+    {
+        return $this->resolve($time, exclusiveEnd: false);
+    }
+
+    /**
+     * Okamžiky, kdy končí úsek s vylučujícím koncem v místním čase: [v prvním výskytu,
+     * ve druhém]. Konec navazuje na poslední minutu před ním, ne na čas samotný: v Praze
+     * 2026-10-25 (02:00–03:00 dvakrát) končí úsek do 02:00 jen v prvním výskytu, protože
+     * do dvojí hodiny nezasahuje, a úsek do 03:00 buď s prvním, nebo s druhým výskytem.
+     *
+     * @return array{CarbonImmutable, CarbonImmutable}
+     */
+    public function endOccurrences(LocalTime $time): array
+    {
+        return $this->resolve($time, exclusiveEnd: true);
+    }
+
+    /**
+     * @return array{CarbonImmutable, CarbonImmutable}
+     */
+    private function resolve(LocalTime $time, bool $exclusiveEnd): array
     {
         // Okamžik je místní čas zapsaný jako v UTC minus posun, který v něm platí.
         $wall = $this->midnight + $time->secondsSinceMidnight();
+
+        // Začátek (místní čas) leží v intervalu [od, do), vylučující konec v (od, do]:
+        // konec přesně v přechodu patří k období před ním.
+        $within = fn (int $value, int $from, int $until): bool => $exclusiveEnd
+            ? $value > $from && $value <= $until
+            : $value >= $from && $value < $until;
 
         $found = [];
         $gap = null;
 
         foreach ($this->periods as $i => $period) {
-            $candidate = $wall - $period['offset'];
-
-            if ($candidate >= $period['ts'] && $candidate < ($this->periods[$i + 1]['ts'] ?? PHP_INT_MAX)) {
-                $found[] = $candidate;
+            if ($within($wall - $period['offset'], $period['ts'], $this->periods[$i + 1]['ts'] ?? PHP_INT_MAX)) {
+                $found[] = $wall - $period['offset'];
             }
 
             // Mezera: místní čas je po přechodu podle starého posunu, ale před ním podle nového.
-            if ($i > 0 && $wall >= $period['ts'] + $this->periods[$i - 1]['offset'] && $wall < $period['ts'] + $period['offset']) {
+            if ($i > 0 && $within($wall, $period['ts'] + $this->periods[$i - 1]['offset'], $period['ts'] + $period['offset'])) {
                 $gap = $period['ts'];
             }
         }
 
-        $timestamp = match (true) {
-            $found !== [] => $occurrence === Occurrence::First ? min($found) : max($found),
-            $gap !== null => $gap,
-            default => throw new LogicException("Čas {$this->date} {$time} v pásmu {$this->timezone} nejde převést."),
+        [$first, $last] = match (true) {
+            $found !== [] => [min($found), max($found)],
+            $gap !== null => [$gap, $gap],
+            default => throw new LogicException("Čas {$this->date} {$time} v pásmu {$this->timezone->name} nejde převést."),
         };
 
-        return CarbonImmutable::createFromTimestampUTC($timestamp);
+        return [CarbonImmutable::createFromTimestampUTC($first), CarbonImmutable::createFromTimestampUTC($last)];
     }
 }

@@ -35,7 +35,16 @@ final readonly class LocalDate implements Stringable
      */
     public function dayOfWeek(): int
     {
-        return (int) (new DateTimeImmutable((string) $this, new DateTimeZone('UTC')))->format('N');
+        return (int) gmdate('N', $this->utcMidnight());
+    }
+
+    /**
+     * Půlnoc tohoto dne zapsaná jako v UTC (Unix timestamp). V UTC má každý den
+     * 86 400 s, takže k ní jde přičíst místní čas dne a dostat ho jako číslo.
+     */
+    public function utcMidnight(): int
+    {
+        return (new DateTimeImmutable((string) $this, new DateTimeZone('UTC')))->getTimestamp();
     }
 
     public function __toString(): string

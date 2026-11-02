@@ -10,7 +10,8 @@ class AppServiceProvider extends ServiceProvider
 {
     public function register(): void
     {
-        $this->app->singleton(HolidayCalendar::class, DatabaseHolidayCalendar::class);
+        // Scoped: načtené svátky se zahodí po každém požadavku i jobu (DatabaseHolidayCalendar).
+        $this->app->scoped(HolidayCalendar::class, DatabaseHolidayCalendar::class);
     }
 
     public function boot(): void

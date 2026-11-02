@@ -61,6 +61,22 @@ it('pásmo firmy nejde zapsat jako zkratku', function () {
     new Company(['timezone' => 'CET']);
 })->throws(InvalidArgumentException::class);
 
+it('chybějící pásmo je srozumitelná chyba', function () {
+    new Company(['timezone' => null]);
+})->throws(InvalidArgumentException::class, 'Časové pásmo chybí.');
+
+// Přečtená hodnota je platné pásmo, jen se zastaralým názvem: jinde se uloží kanonicky,
+// stejně jako kdyby přišla jako text. Odmítnout ji by nic nechránilo.
+it('přečtené pásmo zapsané do jiné nebo nové firmy se uloží kanonicky', function () {
+    $prectene = Timezone::fromStored('Europe/Kiev');
+    $nova = new Company(['timezone' => $prectene]);
+    $jina = Firmy::vytvor('Novák instalace');
+    $jina->timezone = $prectene;
+
+    expect($nova->getAttributes()['timezone'])->toBe('Europe/Kyiv')
+        ->and($jina->getDirty())->toBe(['timezone' => 'Europe/Kyiv']);
+});
+
 it('uložené pásmo se přečte beze změny a model se tím nezmění', function (string $pasmo) {
     $id = firmaSUlozenymPasmem($pasmo);
     $firma = CompanyContext::run($id, fn () => Company::query()->findOrFail($id));
@@ -69,9 +85,14 @@ it('uložené pásmo se přečte beze změny a model se tím nezmění', functio
         ->and($firma->getDirty())->toBe([]);
 })->with([
     'zpětně kompatibilní název' => 'Europe/Kiev',
-    'zkratka, kterou zápis dnes odmítne' => 'CET',
     'název, který databáze pásem v PHP už nezná' => 'Canada/East-Saskatchewan',
 ]);
+
+it('uložená zkratka místo pásma je při čtení chyba, ne tichý výpočet bez letního času', function () {
+    $id = firmaSUlozenymPasmem('CET');
+
+    CompanyContext::run($id, fn () => Company::query()->findOrFail($id)->timezone);
+})->throws(UnexpectedValueException::class, 'CET');
 
 it('jiná změna firmy po přečtení pásma ho při uložení nepřepíše', function () {
     $id = firmaSUlozenymPasmem('Europe/Kiev');

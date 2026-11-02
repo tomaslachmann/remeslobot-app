@@ -1,8 +1,30 @@
 <?php
 
-use Illuminate\Foundation\Inspiring;
+use App\Support\Time\DatabaseHolidayCalendar;
+use Carbon\CarbonImmutable;
+use Illuminate\Console\Command;
 use Illuminate\Support\Facades\Artisan;
+use Illuminate\Support\Facades\Schedule;
 
-Artisan::command('inspire', function () {
-    $this->comment(Inspiring::quote());
-})->purpose('Display an inspiring quote');
+/*
+ * Svátky jsou v tabulce zmražené po rocích (ADR 0038). Rok bez svátků je chyba až
+ * v provozu, takže chybějící roky je potřeba přidat migrací s předstihem.
+ */
+Artisan::command('holidays:check-coverage', function (DatabaseHolidayCalendar $calendar): int {
+    /** @var Command $this */
+    $year = CarbonImmutable::now()->year;
+    $missing = array_values(array_filter(range($year, $year + 2), fn (int $y) => ! $calendar->covers($y)));
+
+    if ($missing !== []) {
+        report(new RuntimeException('Tabulka holidays nepokrývá roky '.implode(', ', $missing).'. Přidej migraci se svátky.'));
+        $this->error('Chybí svátky pro roky '.implode(', ', $missing).'.');
+
+        return Command::FAILURE;
+    }
+
+    $this->info('Svátky pokrývají roky '.$year.'–'.($year + 2).'.');
+
+    return Command::SUCCESS;
+})->purpose('Nahlásí, když tabulka svátků nepokrývá letošek a dva další roky');
+
+Schedule::command('holidays:check-coverage')->daily();

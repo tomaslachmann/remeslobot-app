@@ -7,7 +7,8 @@
 
 return [
 
-    // `bedrock` = Claude přes Amazon Bedrock, `fake` = pevné odpovědi pro testy (žádná síť).
+    // Jméno ovladače (registr `Drivers`): `bedrock` = Claude přes Amazon Bedrock, `fake` = pevné
+    // odpovědi pro testy (žádná síť).
     'driver' => env('AI_DRIVER', 'bedrock'),
 
     // ID modelu u poskytovatele. Výchozí je Claude Haiku 5.5 přes geografický profil EU

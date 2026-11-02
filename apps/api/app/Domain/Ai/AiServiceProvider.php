@@ -2,19 +2,18 @@
 
 namespace App\Domain\Ai;
 
-use App\Domain\Ai\Internal\AnthropicMessages\AnthropicTranslator;
+use App\Domain\Ai\Internal\Driver;
+use App\Domain\Ai\Internal\Drivers;
 use App\Domain\Ai\Internal\Evals\RunEvalsCommand;
+use App\Domain\Ai\Internal\Fake\FakeDriver;
 use App\Domain\Ai\Internal\LazyModel;
-use App\Domain\Ai\Internal\Provider\Images;
-use App\Domain\Ai\Internal\Provider\ProviderModel;
 use App\Domain\Ai\Internal\Recording\ModelCall;
 use App\Domain\Ai\Internal\Recording\Pricing;
 use App\Domain\Ai\Internal\Recording\RecordingModel;
-use App\Domain\Ai\Internal\Transport\Bedrock\BedrockTransport;
+use App\Domain\Ai\Internal\Transport\Bedrock\BedrockDriver;
 use Illuminate\Console\Scheduling\Schedule;
 use Illuminate\Contracts\Foundation\Application;
 use Illuminate\Support\Facades\Config;
-use Illuminate\Support\Facades\Storage;
 use Illuminate\Support\ServiceProvider;
 
 /**
@@ -25,6 +24,15 @@ final class AiServiceProvider extends ServiceProvider
     public function register(): void
     {
         $this->app->singleton(FakeModel::class, fn () => new FakeModel);
+
+        // Nový poskytovatel = nový ovladač u svého transportu a řádek tady.
+        $this->app->tag([BedrockDriver::class, FakeDriver::class], Drivers::TAG);
+        $this->app->bind(Drivers::class, function (Application $app): Drivers {
+            /** @var iterable<Driver> $drivers */
+            $drivers = $app->tagged(Drivers::TAG);
+
+            return new Drivers($drivers);
+        });
 
         $this->app->bind(Pricing::class, function (): Pricing {
             /** @var array<string, array{input: float|int, output: float|int, cache_read: float|int, cache_write: float|int}> $prices */
@@ -37,12 +45,7 @@ final class AiServiceProvider extends ServiceProvider
         // se sestaví až při volání, chyba konfigurace se tak zaznamená jako selhání volání.
         $this->app->bind(RecordingModel::class, function (Application $app): RecordingModel {
             $driver = Config::string('ai.driver');
-
-            $inner = new LazyModel(fn (): Model => match ($driver) {
-                'bedrock' => $this->bedrock(),
-                'fake' => $app->make(FakeModel::class),
-                default => throw ModelFailed::because("Neznámý ovladač modelu `{$driver}` v config/ai.php."),
-            });
+            $inner = new LazyModel(fn (): Model => $app->make(Drivers::class)->get($driver)->model());
 
             return new RecordingModel($inner, provider: $driver, model: Config::string('ai.model'), pricing: $app->make(Pricing::class));
         });
@@ -61,38 +64,4 @@ final class AiServiceProvider extends ServiceProvider
         });
     }
 
-    /**
-     * Claude přes Amazon Bedrock: Messages API na `bedrock-runtime`.
-     */
-    private function bedrock(): ProviderModel
-    {
-        $apiKey = Config::get('ai.bedrock.api_key');
-
-        if (! is_string($apiKey) || $apiKey === '') {
-            throw ModelFailed::because('Chybí Bedrock API klíč (AWS_BEARER_TOKEN_BEDROCK).');
-        }
-
-        $effort = Config::get('ai.effort');
-        $baseUrl = Config::get('ai.bedrock.base_url');
-        $region = Config::string('ai.bedrock.region');
-
-        return new ProviderModel(
-            'Bedrock',
-            new AnthropicTranslator(
-                model: Config::string('ai.model'),
-                maxTokens: Config::integer('ai.max_tokens'),
-                effort: is_string($effort) && $effort !== '' ? $effort : null,
-                images: new Images(Storage::disk(Config::string('ai.images.disk'))),
-            ),
-            new BedrockTransport(
-                baseUrl: is_string($baseUrl) && $baseUrl !== '' ? $baseUrl : "https://bedrock-runtime.{$region}.amazonaws.com/anthropic",
-                apiKey: $apiKey,
-                timeout: Config::integer('ai.bedrock.timeout'),
-                connectTimeout: Config::integer('ai.bedrock.connect_timeout'),
-                // Odpověď se streamuje: nejdelší ticho mezi dvěma kusy streamu.
-                readTimeout: Config::integer('ai.bedrock.read_timeout'),
-                maxRetries: Config::integer('ai.bedrock.max_retries'),
-            ),
-        );
-    }
 }

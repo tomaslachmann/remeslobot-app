@@ -2,7 +2,7 @@
 
 use App\Support\Tenancy\Connections;
 use Illuminate\Support\Facades\DB;
-use Symfony\Component\Process\Process;
+use Tests\Support\AppProcess;
 use Tests\Support\CistaDatabaze;
 use Tests\Support\Firmy;
 use Tests\Support\Proposals;
@@ -23,9 +23,6 @@ it('když dva telefony odpoví souběžně, první vyhraje a druhý dostane „u
         // Zámek řádku pustí oba telefony až k podmíněnému UPDATE a tam je zastaví.
         $owner->select('select id from proposals where id = ? for update', [$approval]);
         $script = <<<'PHP'
-            require 'vendor/autoload.php';
-            $app = require 'bootstrap/app.php';
-            $app->make(Illuminate\Contracts\Console\Kernel::class)->bootstrap();
             Illuminate\Support\Facades\DB::statement("set application_name = 'proposal_answer_test'");
             $result = app(App\Domain\Proposals\Proposals::class)->answer(
                 App\Domain\Actions\Actor::tradesman($argv[1], $argv[2]), $argv[3], ['decision' => $argv[4]], $argv[5],
@@ -33,28 +30,10 @@ it('když dva telefony odpoví souběžně, první vyhraje a druhý dostane „u
             echo json_encode(['outcome' => $result->outcome->value, 'code' => $result->data['code'] ?? null, 'reason' => $result->reason]);
             PHP;
         foreach (['approve', 'decline'] as $i => $decision) {
-            $process = new Process([PHP_BINARY, '-r', $script, $company->id, $user, $approval, $decision, "phone-{$i}"], base_path(), [
-                'APP_ENV' => 'testing', 'DB_DATABASE' => 'remeslobot_test', 'DB_URL' => '',
-                'DB_OWNER_URL' => '', 'DB_RETENTION_URL' => '',
-            ]);
-            $process->start();
-            $processes[] = $process;
+            $processes[] = AppProcess::start($script, [$company->id, $user, $approval, $decision, "phone-{$i}"]);
         }
-        $deadline = microtime(true) + 10;
-        do {
-            $owner->statement('select pg_stat_clear_snapshot()');
-            $blocked = (int) $owner->scalar("select count(*) from pg_stat_activity where application_name = 'proposal_answer_test' and wait_event_type = 'Lock'");
-            if ($blocked === 2) {
-                break;
-            }
-            foreach ($processes as $process) {
-                if (! $process->isRunning()) {
-                    throw new RuntimeException('Souběžný proces skončil před zámkem: '.$process->getOutput().$process->getErrorOutput());
-                }
-            }
-            usleep(20000);
-        } while (microtime(true) < $deadline);
-        expect($blocked)->toBe(2, 'Oba telefony musí současně čekat na zámek návrhu.');
+        // Oba telefony musí současně čekat na zámek návrhu.
+        AppProcess::waitUntilBlocked('proposal_answer_test', 2, $processes);
     } finally {
         $owner->rollBack();
     }

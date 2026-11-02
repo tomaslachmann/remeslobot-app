@@ -24,6 +24,8 @@
         </include>
     </source>
     <php>
+        <!-- Arch testy drží AST celé aplikace; výchozích 128M sada po sloučení #21 a #103 přesáhla. -->
+        <ini name="memory_limit" value="512M"/>
         <env name="APP_ENV" value="testing"/>
         <!-- Chybové odpovědi v produkčním tvaru, ať je kontrakt ověřuje tak, jak je uvidí klient. -->
         <env name="APP_DEBUG" value="false" force="true"/>

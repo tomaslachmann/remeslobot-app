@@ -1,13 +1,16 @@
 <?php
 
+use App\Domain\Actions\ActionContext;
 use App\Domain\Actions\Actions;
 use App\Domain\Actions\Actor;
+use App\Domain\Actions\CreatesOwner;
+use App\Domain\Actions\UserAction;
 use Illuminate\Support\Str;
-use Tests\Support\ActionSafety\CountingUserAction;
-use Tests\Support\ActionSafety\DeleteInvocation;
-use Tests\Support\ActionSafety\DeleteUserInvocation;
-use Tests\Support\ActionSafety\NestedAction;
-use Tests\Support\ActionSafety\NestedUserAction;
+use Tests\Support\Akce\CountingUserAction;
+use Tests\Support\Akce\DeleteInvocation;
+use Tests\Support\Akce\DeleteUserInvocation;
+use Tests\Support\Akce\NestedAction;
+use Tests\Support\Akce\NestedUserAction;
 use Tests\Support\Akce\Pocitadlo;
 use Tests\Support\Firmy;
 
@@ -71,3 +74,24 @@ it('vnořený klíč je zakázaný i u uživatelských akcí', function () {
         ->toThrow(LogicException::class, 'Vnořen')
         ->and(CountingUserAction::$calls)->toBe(0);
 });
+
+it('akce zakládající vlastníka nemůže skončit úspěchem bez jeho vytvoření', function (bool $personal) {
+    $actor = $personal ? Actor::user((string) Str::uuid7()) : Actor::system((string) Str::uuid7());
+    $action = $personal
+        ? new class implements CreatesOwner, UserAction
+        {
+            public function handle(ActionContext $context): array
+            {
+                return [];
+            }
+        }
+    : new class implements CreatesOwner
+    {
+        public function handle(ActionContext $context): array
+        {
+            return [];
+        }
+    };
+
+    expect(fn () => app(Actions::class)->run($actor, $action))->toThrow(RuntimeException::class, 'vlastník');
+})->with(['firma' => [false], 'uživatel' => [true]]);

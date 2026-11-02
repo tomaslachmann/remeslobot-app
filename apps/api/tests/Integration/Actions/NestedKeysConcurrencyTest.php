@@ -20,7 +20,7 @@ it('křížené vnořené klíče se odmítnou před deadlockem a oba pokusy se 
             try {
                 app(App\Domain\Actions\Actions::class)->run(
                     App\Domain\Actions\Actor::system($argv[1]),
-                    new Tests\Support\ActionSafety\CrossKeyAction($argv[3], $argv[4]),
+                    new Tests\Support\Akce\CrossKeyAction($argv[3], $argv[4]),
                     $argv[2],
                 );
                 echo 'unexpected-success';

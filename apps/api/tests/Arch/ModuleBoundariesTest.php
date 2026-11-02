@@ -1,7 +1,7 @@
 <?php
 
 use App\Domain\Actions\Action;
-use App\Domain\Actions\CreatesCompany;
+use App\Domain\Actions\CreatesOwner;
 use App\Domain\Company\Actions\CreateCompany;
 
 /*
@@ -53,9 +53,10 @@ test('zápis do firemních tabulek otevírá jen Actions::run', function () {
     expect($porusuje)->toBe([]);
 });
 
-test('akce mají jen veřejné vlastnosti (vstup se celý zapíše a porovná)', function () {
+test('akce mají veřejný vstup a vlastníka zakládá jen založení firmy', function () {
     $soubory = new RecursiveIteratorIterator(new RecursiveDirectoryIterator(__DIR__.'/../../app', FilesystemIterator::SKIP_DOTS));
     $porusuje = [];
+    $creators = [];
 
     foreach ($soubory as $soubor) {
         if ($soubor->getExtension() !== 'php') {
@@ -67,6 +68,10 @@ test('akce mají jen veřejné vlastnosti (vstup se celý zapíše a porovná)',
             continue;
         }
 
+        if (is_subclass_of($trida, CreatesOwner::class)) {
+            $creators[] = $trida;
+        }
+
         foreach ((new ReflectionClass($trida))->getProperties() as $vlastnost) {
             if (! $vlastnost->isPublic() && ! $vlastnost->isStatic()) {
                 $porusuje[] = $trida.'::$'.$vlastnost->getName();
@@ -74,21 +79,5 @@ test('akce mají jen veřejné vlastnosti (vstup se celý zapíše a porovná)',
         }
     }
 
-    expect($porusuje)->toBe([]);
-});
-
-test('výjimku pro neexistující firmu má jen její založení', function () {
-    $root = realpath(__DIR__.'/../../app');
-    $files = new RecursiveIteratorIterator(new RecursiveDirectoryIterator((string) $root, FilesystemIterator::SKIP_DOTS));
-    $creators = [];
-    foreach ($files as $file) {
-        if ($file->getExtension() !== 'php') {
-            continue;
-        }
-        $class = 'App\\'.str_replace(['/', '.php'], ['\\', ''], substr((string) $file->getRealPath(), strlen((string) $root) + 1));
-        if (class_exists($class) && is_subclass_of($class, CreatesCompany::class)) {
-            $creators[] = $class;
-        }
-    }
-    expect($creators)->toBe([CreateCompany::class]);
+    expect($porusuje)->toBe([])->and($creators)->toBe([CreateCompany::class]);
 });

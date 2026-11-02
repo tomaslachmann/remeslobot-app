@@ -1,12 +1,11 @@
 <?php
 
-namespace Tests\Support\ActionSafety;
+namespace Tests\Support\Akce;
 
 use App\Domain\Actions\Action;
 use App\Domain\Actions\ActionContext;
 use App\Domain\Actions\Actions;
 use Illuminate\Support\Facades\DB;
-use Tests\Support\Akce\Pocitadlo;
 
 /** Test synchronizuje dvě vnější akce až po získání jejich klíčů. */
 final readonly class CrossKeyAction implements Action

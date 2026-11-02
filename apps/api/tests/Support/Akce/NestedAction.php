@@ -1,11 +1,10 @@
 <?php
 
-namespace Tests\Support\ActionSafety;
+namespace Tests\Support\Akce;
 
 use App\Domain\Actions\Action;
 use App\Domain\Actions\ActionContext;
 use App\Domain\Actions\Actions;
-use Tests\Support\Akce\Pocitadlo;
 
 final readonly class NestedAction implements Action
 {

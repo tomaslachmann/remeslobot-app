@@ -27,7 +27,7 @@ final class AggregateLookup
 
         $query = $model::query();
 
-        return ($forUpdate ? $query->lockForUpdate() : $query)->findOrFail($id);
+        return ($forUpdate ? $query->lock('for no key update') : $query)->findOrFail($id);
     }
 
     /**

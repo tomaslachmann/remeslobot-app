@@ -6,6 +6,7 @@ use App\Domain\Actions\Internal\InvocationLog;
 use App\Domain\Actions\Internal\WriteGuard;
 use App\Domain\Events\EventLog;
 use App\Support\Tenancy\CompanyContext;
+use App\Support\Tenancy\UserContext;
 use Illuminate\Support\Facades\DB;
 use RuntimeException;
 use Throwable;
@@ -29,11 +30,14 @@ final class Actions
 
     public function run(Actor $actor, Action $action, ?string $idempotencyKey = null, ?string $signature = null): Result
     {
-        return CompanyContext::run($actor->companyId, function () use ($actor, $action, $idempotencyKey, $signature) {
+        if (($actor->kind === ActorKind::User) !== ($action instanceof UserAction)) {
+            throw new \LogicException('Vlastník akce neodpovídá druhu agregátu.');
+        }
+        $run = function () use ($actor, $action, $idempotencyKey, $signature) {
             $opened = false;
 
             try {
-                WriteGuard::open(strtolower($actor->companyId));
+                WriteGuard::open($actor->ownerKey(), $actor->kind === ActorKind::Tradesman ? $actor->id : null);
                 $opened = true;
                 $result = $this->execute($actor, $action, $idempotencyKey, $signature);
             } catch (Throwable $e) {
@@ -47,7 +51,12 @@ final class Actions
             WriteGuard::close();
 
             return $result;
-        });
+        };
+        if ($actor->companyId === null) {
+            return UserContext::run($actor->id ?? throw new \LogicException('Uživatelská akce potřebuje ID.'), $run);
+        }
+
+        return CompanyContext::run($actor->companyId, $run);
     }
 
     private function execute(Actor $actor, Action $action, ?string $idempotencyKey, ?string $signature): Result
@@ -84,14 +93,13 @@ final class Actions
      */
     private function finish(Actor $actor, string $invocation, Outcome $outcome, array $data = [], ?string $reason = null): Result
     {
-        // Cizí klíč záznamu příkazu na firmu je odložený (CreateCompany zakládá firmu až
-        // v akci). Existenci firmy proto ověříme před každým zapsaným výsledkem, aby
-        // chyba vznikla uvnitř akce i při vnoření, a ne až při commitu.
-        if (DB::scalar('select exists(select 1 from companies where id = ?)', [$actor->companyId]) !== true) {
-            // Typicky odmítnutá CreateCompany: odmítnutí nejde zapsat, firma ještě neexistuje.
-            throw new RuntimeException("Výsledek příkazu nejde zapsat, firma {$actor->companyId} neexistuje ({$outcome->value}).");
+        $ownerExists = $actor->companyId === null
+            ? DB::scalar('select exists(select 1 from users where id = ?)', [$actor->id])
+            : DB::scalar('select exists(select 1 from companies where id = ?)', [$actor->companyId]);
+        if ($ownerExists !== true) {
+            throw new RuntimeException("Výsledek příkazu nejde zapsat, vlastník {$actor->ownerKey()} neexistuje ({$outcome->value}).");
         }
 
-        return InvocationLog::finish($invocation, $outcome, $data, $reason);
+        return InvocationLog::finish($actor, $invocation, $outcome, $data, $reason);
     }
 }

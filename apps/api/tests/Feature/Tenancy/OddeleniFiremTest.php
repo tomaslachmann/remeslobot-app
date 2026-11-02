@@ -4,7 +4,6 @@ use App\Domain\Actions\Actions;
 use App\Domain\Actions\Actor;
 use App\Domain\Company\Company;
 use App\Domain\Company\Membership;
-use App\Models\User;
 use App\Support\Tenancy\CompanyContext;
 use App\Support\Tenancy\CompanyTable;
 use App\Support\Tenancy\Connections;
@@ -16,10 +15,12 @@ use Illuminate\Database\Schema\Blueprint;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Schema;
 use Illuminate\Support\Str;
+use PHPUnit\Framework\AssertionFailedError;
 use Tests\Support\Akce\VlozRadek;
-use Tests\Support\AppendOnlyTables;
 use Tests\Support\Firmy;
-use Tests\Support\TechnickeLogy;
+use Tests\Support\TableIsolationAssertions;
+use Tests\Support\TablePrivileges;
+use Tests\Support\UserPolicyAssertions;
 
 function vlozDoFirmy(Company $firma, string $table, array $row): void
 {
@@ -34,7 +35,7 @@ it('aplikace neběží pod rolí, která obchází RLS', function () {
 
 it('bez kontextu firmy dotaz nic nevrátí a zápis selže', function () {
     [$a] = Firmy::dve();
-    Firmy::clen($a, User::factory()->create());
+    Firmy::clen($a, Firmy::user());
 
     expect(DB::table('memberships')->count())->toBe(0)
         ->and(DB::table('companies')->count())->toBe(0)
@@ -43,14 +44,14 @@ it('bez kontextu firmy dotaz nic nevrátí a zápis selže', function () {
     expect(fn () => DB::table('memberships')->insert([
         'id' => (string) Str::uuid7(),
         'company_id' => $a->id,
-        'user_id' => User::factory()->create()->id,
+        'user_id' => Firmy::user()->id,
         'role' => 'owner',
     ]))->toThrow(QueryException::class);
 });
 
 it('firma B na stejném spojení nevidí data firmy A', function () {
     [$a, $b] = Firmy::dve();
-    Firmy::clen($a, User::factory()->create());
+    Firmy::clen($a, Firmy::user());
 
     expect(CompanyContext::run($b->id, fn () => DB::table('memberships')->count()))->toBe(0)
         ->and(CompanyContext::run($a->id, fn () => DB::table('memberships')->count()))->toBe(1)
@@ -63,7 +64,7 @@ it('firma A nezapíše záznam s company_id firmy B', function () {
     expect(fn () => vlozDoFirmy($a, 'memberships', [
         'id' => (string) Str::uuid7(),
         'company_id' => $b->id,
-        'user_id' => User::factory()->create()->id,
+        'user_id' => Firmy::user()->id,
         'role' => 'owner',
     ]))->toThrow(QueryException::class);
 });
@@ -74,7 +75,7 @@ it('zápis mimo Actions::run databáze odmítne i se správným kontextem firmy'
     expect(fn () => CompanyContext::run($a->id, fn () => DB::table('memberships')->insert([
         'id' => (string) Str::uuid7(),
         'company_id' => $a->id,
-        'user_id' => User::factory()->create()->id,
+        'user_id' => Firmy::user()->id,
         'role' => 'owner',
     ])))->toThrow(QueryException::class);
 
@@ -142,7 +143,7 @@ it('actingFor řekne firmu bez transakce a bez app.company_id; run je zevnitř t
 
 it('firemní model čte jen v run na svém spojení: pod samotným actingFor ani v run jiného spojení netiše prázdno, ale chyba', function () {
     [$a] = Firmy::dve();
-    Firmy::clen($a, User::factory()->create());
+    Firmy::clen($a, Firmy::user());
     $clenu = fn () => Membership::query()->count();
 
     expect(CompanyContext::run($a->id, $clenu))->toBe(1)
@@ -164,14 +165,14 @@ it('firmu čte jen run za ni: pod samotným actingFor chyba, bez kontextu nic, c
 
 it('pod samotným actingFor model nevytvoří, nezmění ani nesmaže', function () {
     [$a] = Firmy::dve();
-    Firmy::clen($a, User::factory()->create());
+    Firmy::clen($a, Firmy::user());
     $clenstvi = CompanyContext::run($a->id, fn () => Membership::query()->firstOrFail());
     $firma = CompanyContext::run($a->id, fn () => Company::query()->findOrFail($a->id));
     $veActingFor = fn (Closure $zapis) => fn () => CompanyContext::actingFor($a->id, $zapis);
 
     expect($veActingFor(fn () => $clenstvi->update(['role' => 'member'])))->toThrow(LogicException::class, 'CompanyContext::run()')
         ->and($veActingFor(fn () => $clenstvi->delete()))->toThrow(LogicException::class, 'CompanyContext::run()')
-        ->and($veActingFor(fn () => Membership::query()->create(['user_id' => User::factory()->create()->id, 'role' => 'member'])))->toThrow(LogicException::class, 'CompanyContext::run()')
+        ->and($veActingFor(fn () => Membership::query()->create(['user_id' => Firmy::user()->id, 'role' => 'member'])))->toThrow(LogicException::class, 'CompanyContext::run()')
         ->and($veActingFor(fn () => $firma->update(['name' => 'Přepsáno'])))->toThrow(LogicException::class, 'CompanyContext::run()')
         ->and($veActingFor(fn () => $firma->delete()))->toThrow(LogicException::class, 'CompanyContext::run()');
 });
@@ -191,7 +192,7 @@ it('po chybě uvnitř kontextu nezůstane kontext firmy pro další práci', fun
     expect(fn () => vlozDoFirmy($a, 'memberships', [
         'id' => (string) Str::uuid7(),
         'company_id' => $b->id,
-        'user_id' => User::factory()->create()->id,
+        'user_id' => Firmy::user()->id,
         'role' => 'owner',
     ]))->toThrow(QueryException::class);
 
@@ -207,7 +208,7 @@ it('chyba SQL, kterou callback sám zachytí, nenechá kontext firmy v procesu',
             DB::table('memberships')->insert([
                 'id' => (string) Str::uuid7(),
                 'company_id' => $b->id,
-                'user_id' => User::factory()->create()->id,
+                'user_id' => Firmy::user()->id,
                 'role' => 'owner',
             ]);
         } catch (QueryException) {
@@ -222,7 +223,7 @@ it('chyba SQL, kterou callback sám zachytí, nenechá kontext firmy v procesu',
 
 it('mazání mimo Actions::run skončí chybou, ne tichou nulou', function () {
     [$a] = Firmy::dve();
-    Firmy::clen($a, User::factory()->create());
+    Firmy::clen($a, Firmy::user());
 
     expect(fn () => CompanyContext::run($a->id, fn () => DB::table('memberships')->delete()))
         ->toThrow(QueryException::class);
@@ -263,86 +264,19 @@ it('složený cizí klíč odmítne odkaz na záznam jiné firmy', function () {
     expect(CompanyContext::run($a->id, fn () => DB::table('test_deti')->count()))->toBe(1);
 });
 
-it('každá firemní tabulka má vynucenou RLS, čtení podle firmy a zápis jen uvnitř akce (technické logy mají vlastní tvar)', function () {
-    $tabulky = DB::select(<<<'SQL'
-        select c.relname as tabulka,
-               case when c.relname = 'companies' then 'id' else 'company_id' end as sloupec,
-               c.relrowsecurity as zapnuta,
-               c.relforcerowsecurity as vynucena,
-               exists (select 1 from pg_trigger t where t.tgrelid = c.oid and t.tgname = 'require_action_for_delete' and t.tgenabled = 'O') as hlida_mazani,
-               coalesce(json_agg(json_build_object('cmd', p.cmd, 'permissive', p.permissive, 'qual', p.qual, 'with_check', p.with_check) order by p.cmd)
-                        filter (where p.policyname is not null), '[]') as politiky
-        from pg_class c
-        join pg_namespace n on n.oid = c.relnamespace and n.nspname = 'public'
-        left join pg_policies p on p.schemaname = n.nspname and p.tablename = c.relname
-        where c.relkind = 'r'
-          and (c.relname = 'companies'
-               or exists (select 1 from pg_attribute a where a.attrelid = c.oid and a.attname = 'company_id' and not a.attisdropped))
-        group by c.oid, c.relname, c.relrowsecurity, c.relforcerowsecurity
-        SQL);
-
-    // Technické logy zapisuje aplikace mimo Actions::run (ADR 0035, CompanyTable::enableLogRls):
-    // čtou se jen v kontextu firmy, zapisují bez příznaku akce a měnit ani mazat je aplikace nesmí.
-    expect(array_column($tabulky, 'tabulka'))->toContain('companies', 'memberships', 'action_invocations', ...TechnickeLogy::TABULKY, ...AppendOnlyTables::TABLES);
-
-    foreach ($tabulky as $t) {
-        $kontext = "(NULLIF(current_setting('app.company_id'::text, true), ''::text))::uuid";
-        $firma = "({$t->sloupec} = {$kontext})";
-        $zapis = "({$firma} AND (({$t->sloupec})::text = current_setting('app.in_action'::text, true)))";
-
-        expect($t->zapnuta)->toBeTrue("{$t->tabulka}: RLS vypnutá")
-            ->and($t->vynucena)->toBeTrue("{$t->tabulka}: RLS není vynucená");
-
-        if (in_array($t->tabulka, TechnickeLogy::TABULKY, true)) {
-            expect($t->hlida_mazani)->toBeFalse("{$t->tabulka}: technický log nemá trigger proti mazání, mazat ho aplikace nesmí vůbec")
-                ->and(json_decode($t->politiky, true))->toBe([
-                    ['cmd' => 'INSERT', 'permissive' => 'PERMISSIVE', 'qual' => null, 'with_check' => "(NOT ({$t->sloupec} IS DISTINCT FROM {$kontext}))"],
-                    ['cmd' => 'SELECT', 'permissive' => 'PERMISSIVE', 'qual' => $firma, 'with_check' => null],
-                ], "{$t->tabulka}: technický log má jen čtení podle firmy a zápis podle kontextu");
-
-            continue;
-        }
-
-        // Tabulky jen pro připisování (CompanyTable::appendOnly): čtení podle firmy, zápis jen
-        // v akci; měnit a mazat aplikace nesmí vůbec, takže trigger proti mazání nemají.
-        if (in_array($t->tabulka, AppendOnlyTables::TABLES, true)) {
-            expect($t->hlida_mazani)->toBeFalse("{$t->tabulka}: tabulka jen pro připisování nemá trigger proti mazání")
-                ->and(pravaNaTabulce(Roles::APP, $t->tabulka))->toBe(['select', 'insert'])
-                ->and(json_decode($t->politiky, true))->toBe([
-                    ['cmd' => 'INSERT', 'permissive' => 'PERMISSIVE', 'qual' => null, 'with_check' => $zapis],
-                    ['cmd' => 'SELECT', 'permissive' => 'PERMISSIVE', 'qual' => $firma, 'with_check' => null],
-                ], "{$t->tabulka}: tabulka jen pro připisování má jen čtení podle firmy a zápis v akci");
-
-            continue;
-        }
-
-        expect($t->hlida_mazani)->toBeTrue("{$t->tabulka}: chybí trigger proti mazání mimo akci")
-            ->and(json_decode($t->politiky, true))->toBe([
-                ['cmd' => 'DELETE', 'permissive' => 'PERMISSIVE', 'qual' => $zapis, 'with_check' => null],
-                ['cmd' => 'INSERT', 'permissive' => 'PERMISSIVE', 'qual' => null, 'with_check' => $zapis],
-                ['cmd' => 'SELECT', 'permissive' => 'PERMISSIVE', 'qual' => $firma, 'with_check' => null],
-                ['cmd' => 'UPDATE', 'permissive' => 'PERMISSIVE', 'qual' => $firma, 'with_check' => $zapis],
-            ], "{$t->tabulka}: čekám přesně čtyři politiky");
-    }
+it('každá tabulka je zařazená a má očekávané ochrany', function () {
+    TableIsolationAssertions::check();
 });
 
-/**
- * @return list<string> práva role na tabulce, jak je vidí databáze
- */
-function pravaNaTabulce(string $role, string $tabulka): array
-{
-    return array_keys(array_filter((array) DB::connection(Connections::OWNER)->selectOne(<<<'SQL'
-        with r(role, tabulka) as (select ?::text, ?::text)
-        select has_table_privilege(r.role, r.tabulka, 'SELECT') as "select",
-               has_table_privilege(r.role, r.tabulka, 'INSERT') as "insert",
-               has_table_privilege(r.role, r.tabulka, 'UPDATE') as "update",
-               has_table_privilege(r.role, r.tabulka, 'DELETE') as "delete",
-               has_table_privilege(r.role, r.tabulka, 'TRUNCATE') as "truncate",
-               has_table_privilege(r.role, r.tabulka, 'REFERENCES') as "references",
-               has_table_privilege(r.role, r.tabulka, 'TRIGGER') as "trigger"
-        from r
-        SQL, [$role, $tabulka])));
-}
+it('stráž odmítne nezařazenou tabulku', function () {
+    $owner = DB::connection(Connections::OWNER);
+    $owner->statement('create table test_unclassified (id uuid primary key)');
+    try {
+        expect(fn () => TableIsolationAssertions::check())->toThrow(AssertionFailedError::class, 'nezařazená tabulka');
+    } finally {
+        $owner->statement('drop table test_unclassified');
+    }
+});
 
 /**
  * Pustí kód v transakci vlastníka a vrátí ji: změny rolí a tabulek po testu nezůstanou.
@@ -363,8 +297,8 @@ it('záznamy volání smí aplikace (i spojením logu) jen číst a zapisovat, r
     $role = fn (string $spojeni) => DB::connection($spojeni)->scalar('select current_user');
 
     expect([$role(Connections::APP), $role(Connections::LOG), $role(Connections::RETENTION)])->toBe([Roles::APP, Roles::APP, Roles::RETENTION])
-        ->and(pravaNaTabulce(Roles::APP, 'model_calls'))->toBe(['select', 'insert'])
-        ->and(pravaNaTabulce(Roles::RETENTION, 'model_calls'))->toBe(['select', 'delete']);
+        ->and(TablePrivileges::for(Roles::APP, 'model_calls'))->toBe(['select', 'insert'])
+        ->and(TablePrivileges::for(Roles::RETENTION, 'model_calls'))->toBe(['select', 'delete']);
 });
 
 it('enableLogRls nastaví práva celá, nezávisle na výchozích právech schématu', function () {
@@ -372,12 +306,12 @@ it('enableLogRls nastaví práva celá, nezávisle na výchozích právech sché
         $owner->statement('create table test_technicky_log (id uuid primary key, company_id uuid)');
 
         // Výchozí práva schématu dají aplikaci na novou tabulku všechno.
-        expect(pravaNaTabulce(Roles::APP, 'test_technicky_log'))->toBe(['select', 'insert', 'update', 'delete']);
+        expect(TablePrivileges::for(Roles::APP, 'test_technicky_log'))->toBe(['select', 'insert', 'update', 'delete']);
 
         CompanyTable::enableLogRls('test_technicky_log', Connections::OWNER);
 
-        expect(pravaNaTabulce(Roles::APP, 'test_technicky_log'))->toBe(['select', 'insert'])
-            ->and(pravaNaTabulce(Roles::RETENTION, 'test_technicky_log'))->toBe(['select', 'delete']);
+        expect(TablePrivileges::for(Roles::APP, 'test_technicky_log'))->toBe(['select', 'insert'])
+            ->and(TablePrivileges::for(Roles::RETENTION, 'test_technicky_log'))->toBe(['select', 'delete']);
     });
 });
 
@@ -436,4 +370,40 @@ it('SharedTable::readOnlyForApp odmítne nastavit práva, když se aplikace při
 it('enableLogRls odmítne běžet pod rolí, které by odebrala práva, a řekne proč', function () {
     expect(fn () => CompanyTable::enableLogRls('model_calls', Connections::APP))
         ->toThrow(LogicException::class, '--database='.Connections::OWNER);
+});
+
+it('stráž odmítne pohled bez security_invoker', function () {
+    $owner = DB::connection(Connections::OWNER);
+    $owner->statement('create view test_unsafe_view as select id from users');
+    try {
+        expect(fn () => TableIsolationAssertions::check())->toThrow(AssertionFailedError::class, 'security_invoker');
+    } finally {
+        $owner->statement('drop view test_unsafe_view');
+    }
+});
+
+it('stráž odmítne SECURITY DEFINER bez bezpečné search_path', function () {
+    $owner = DB::connection(Connections::OWNER);
+    $owner->statement("create function test_unsafe_function() returns integer language sql security definer as 'select 1'");
+    try {
+        expect(fn () => TableIsolationAssertions::check())->toThrow(AssertionFailedError::class, 'search_path');
+    } finally {
+        $owner->statement('drop function test_unsafe_function()');
+    }
+});
+
+it('stráž odmítne rozšíření čtecí politiky uživatelů o OR true', function () {
+    $owner = DB::connection(Connections::OWNER);
+    $default = DB::getDefaultConnection();
+    $owner->beginTransaction();
+    try {
+        $qual = $owner->scalar("select qual from pg_policies where tablename = 'users' and policyname = 'user_company_select'");
+        $owner->statement("alter policy user_company_select on users using (({$qual}) OR true)");
+        DB::setDefaultConnection(Connections::OWNER);
+        $table = (object) ['table_name' => 'users', 'rls_enabled' => true, 'rls_forced' => true, 'user_delete_guard' => true];
+        expect(fn () => UserPolicyAssertions::check($table))->toThrow(AssertionFailedError::class);
+    } finally {
+        DB::setDefaultConnection($default);
+        $owner->rollBack();
+    }
 });

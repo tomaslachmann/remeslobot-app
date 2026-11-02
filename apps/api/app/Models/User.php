@@ -12,8 +12,6 @@ use Illuminate\Foundation\Auth\User as Authenticatable;
  * nebo přes Apple a Google.
  *
  * @property string $id
- * @property string|null $phone
- * @property string|null $email
  * @property string|null $name
  */
 final class User extends Authenticatable
@@ -21,7 +19,7 @@ final class User extends Authenticatable
     /** @use HasFactory<UserFactory> */
     use HasFactory, HasUuids;
 
-    protected $fillable = ['phone', 'email', 'name'];
+    protected $fillable = ['name'];
 
     /** Přihlášení „zapamatuj si mě“ nepoužíváme, sloupec neexistuje. */
     protected $rememberTokenName = '';

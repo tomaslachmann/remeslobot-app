@@ -33,6 +33,8 @@ test('zápis do firemních tabulek otevírá jen Actions::run', function () {
     $povoleno = [
         realpath(__DIR__.'/../../app/Domain/Actions/Internal/WriteGuard.php'),
         realpath(__DIR__.'/../../app/Support/Tenancy/CompanyTable.php'),
+        realpath(__DIR__.'/../../app/Support/Tenancy/UserTable.php'),
+        realpath(__DIR__.'/../../app/Support/Tenancy/Internal/RowPolicies.php'),
     ];
     $soubory = new RecursiveIteratorIterator(new RecursiveDirectoryIterator(__DIR__.'/../../app', FilesystemIterator::SKIP_DOTS));
     $porusuje = [];

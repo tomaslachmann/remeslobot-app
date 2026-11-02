@@ -2,7 +2,6 @@
 
 use App\Domain\Company\Company;
 use App\Domain\Company\Membership;
-use App\Models\User;
 use App\Support\Tenancy\BelongsToCompany;
 use App\Support\Tenancy\CompanyContext;
 use Illuminate\Database\Eloquent\Model;
@@ -22,7 +21,7 @@ beforeEach(fn () => SpocitejClenstvi::$vysledky = []);
 
 it('po commitu nezůstane kontext firmy na spojení', function () {
     [$a] = Firmy::dve();
-    Firmy::clen($a, User::factory()->create());
+    Firmy::clen($a, Firmy::user());
 
     expect(DB::transactionLevel())->toBe(0)
         ->and(DB::scalar("select current_setting('app.company_id', true)"))->toBeIn(['', null])
@@ -31,9 +30,9 @@ it('po commitu nezůstane kontext firmy na spojení', function () {
 
 it('úlohy dvou firem po sobě na stejném spojení se nevidí', function () {
     [$a, $b] = Firmy::dve();
-    Firmy::clen($a, User::factory()->create());
-    Firmy::clen($a, User::factory()->create());
-    Firmy::clen($b, User::factory()->create());
+    Firmy::clen($a, Firmy::user());
+    Firmy::clen($a, Firmy::user());
+    Firmy::clen($b, Firmy::user());
 
     config(['queue.default' => 'sync']);
     dispatch(new SpocitejClenstvi($a->id));
@@ -61,7 +60,7 @@ it('Eloquent filtruje podle firmy sám, nezávisle na RLS (první vrstva)', func
 
 it('model jiné firmy nejde v cizím kontextu změnit ani smazat', function () {
     [$a, $b] = Firmy::dve();
-    Firmy::clen($a, User::factory()->create());
+    Firmy::clen($a, Firmy::user());
     $clenstvi = CompanyContext::run($a->id, fn () => Membership::query()->firstOrFail());
 
     expect(fn () => CompanyContext::run($b->id, fn () => $clenstvi->update(['role' => 'member'])))->toThrow(LogicException::class)
@@ -79,7 +78,7 @@ it('firmu nejde v cizím kontextu změnit ani smazat', function () {
 
 it('ID firmy v kontextu nezáleží na velikosti písmen', function () {
     [$a] = Firmy::dve();
-    Firmy::clen($a, User::factory()->create());
+    Firmy::clen($a, Firmy::user());
 
     expect(CompanyContext::run(strtoupper($a->id), fn () => Membership::query()->count()))->toBe(1)
         ->and(CompanyContext::run(strtoupper($a->id), fn () => CompanyContext::current()))->toBe(strtolower($a->id))
@@ -88,7 +87,7 @@ it('ID firmy v kontextu nezáleží na velikosti písmen', function () {
 
 it('model načtený bez company_id nejde změnit, chyba to řekne', function () {
     [$a] = Firmy::dve();
-    Firmy::clen($a, User::factory()->create());
+    Firmy::clen($a, Firmy::user());
 
     expect(fn () => CompanyContext::run($a->id, fn () => Membership::query()->select(['id', 'role'])->firstOrFail()->update(['role' => 'member'])))
         ->toThrow(LogicException::class, 'bez company_id');

@@ -8,7 +8,6 @@ use App\Domain\Actions\Outcome;
 use App\Domain\Company\Actions\RenameCompany;
 use App\Domain\Company\Company;
 use App\Domain\Company\Membership;
-use App\Models\User;
 use App\Support\Tenancy\CompanyContext;
 use App\Support\Tenancy\Roles;
 use Illuminate\Database\QueryException;
@@ -33,7 +32,7 @@ function companyEvents(Company $company): array
 
 it('když akce selže, nevznikne ani stav, ani událost', function () {
     [$a] = Firmy::dve();
-    $user = User::factory()->create();
+    $user = Firmy::user();
     $before = count(companyEvents($a));
     RecordTestEvent::$during = fn () => Membership::query()->create(['user_id' => $user->id, 'role' => 'member']);
 
@@ -78,12 +77,13 @@ it('úspěšná akce zapíše událost s původem, dnem firmy a payloadem podle 
 
 it('akce firmy zapisují své události', function () {
     [$a] = Firmy::dve();
-    $user = User::factory()->create();
+    $user = Firmy::user();
     Firmy::clen($a, $user);
 
     expect(array_map(fn (array $event) => [$event['type'], $event['payload']], companyEvents($a)))->toBe([
         ['company.created', []],
         ['member.added', ['role' => 'owner', 'user_id' => $user->id]],
+        ['member.accepted', ['user_id' => $user->id]],
     ]);
 });
 

@@ -9,15 +9,17 @@ use stdClass;
 /**
  * Blok odpovědi, kterému doména nerozumí (přemýšlení modelu, nový typ bloku). Je ve tvaru API
  * poskytovatele, jediná taková část záznamu volání. Překladač ho do dalšího volání vrátí přesně
- * tak, jak přišel, ale jen při shodě formátu API i modelu; jinak ho vynechá (jiný model by ho
- * odmítl). Drží surový JSON, takže prázdný objekt `{}` zůstane objektem.
+ * tak, jak přišel, kdykoli sedí formát API; blok jiného formátu vynechá. Model se neporovnává:
+ * při změně modelu nebo geo profilu se přemýšlení posílá dál beze změny a API samo zahodí, co
+ * cílový model číst neumí (https://platform.claude.com/docs/en/build-with-claude/thinking#preserving-thinking-blocks).
+ * Drží surový JSON, takže prázdný objekt `{}` zůstane objektem.
  */
 final readonly class OpaqueBlock implements Block
 {
     /**
      * @param  string  $json  blok ve tvaru API poskytovatele (JSON objekt)
      * @param  string  $format  formát API, ze kterého blok přišel (`anthropic-messages`, `openai-responses`)
-     * @param  string  $model  model, který blok vytvořil
+     * @param  string  $model  model, který blok vytvořil (jen pro záznam, o odeslání nerozhoduje)
      */
     public function __construct(
         public string $json,
@@ -28,11 +30,11 @@ final readonly class OpaqueBlock implements Block
     }
 
     /**
-     * Patří blok k tomuto formátu a modelu? Jen pak se smí poslat zpátky.
+     * Patří blok k tomuto formátu API? Jen pak se smí poslat zpátky.
      */
-    public function belongsTo(string $format, string $model): bool
+    public function belongsTo(string $format): bool
     {
-        return $this->format === $format && $this->model === $model;
+        return $this->format === $format;
     }
 
     public static function kind(): string

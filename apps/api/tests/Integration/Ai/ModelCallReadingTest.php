@@ -35,14 +35,23 @@ function turnPrompt(string $text = 'Kape mi baterie.'): Prompt
 }
 
 /**
- * Přepíše verzi formátu v uloženém requestu (jako záznam ze starší verze aplikace).
+ * Přepíše hodnotu v uloženém záznamu (jako záznam ze starší verze aplikace).
+ *
+ * @param  'request'|'response'  $column
+ * @param  string  $path  cesta v JSON (`{format_version}`)
+ * @param  string  $json  nová hodnota jako JSON
  */
-function downgradeFormat(string $callId): void
+function rewriteRecord(string $callId, string $column, string $path, string $json): void
 {
     DB::connection(Connections::OWNER)->update(
-        "update model_calls set request = jsonb_set(request, '{format_version}', '0') where id = ?",
-        [$callId],
+        "update model_calls set {$column} = jsonb_set({$column}, ?::text[], ?::jsonb) where id = ?",
+        [$path, $json, $callId],
     );
+}
+
+function downgradeFormat(string $callId): void
+{
+    rewriteRecord($callId, 'request', '{format_version}', '0');
 }
 
 it('zapíše request i response v kanonickém formátu s verzí', function () {
@@ -103,6 +112,21 @@ it('admin pohled a eval export záznam jiné verze formátu přeskočí s varov�
     expect(array_map(fn ($call) => $call->id, $readable))->toBe([$new])
         ->and($readable[0]->reply?->text())->toBe('Nový.');
     Log::shouldHaveReceived('warning')->withArgs(fn (string $message, array $context) => $context['model_call_id'] === $old)->once();
+});
+
+it('admin pohled a eval export záznam, který kodek nepřečte kvůli tvaru, přeskočí s varováním', function () {
+    Log::spy();
+    FakeModel::swap([Reply::withText('Starý.'), Reply::withText('Nový.')]);
+    $old = callModelFor($this->company, turnPrompt('starý'))->callId;
+    $new = callModelFor($this->company, turnPrompt('nový'))->callId;
+    // Stejná verze, ale hodnota, kterou dnešní doména nezná (změna invariantu bez nové verze).
+    rewriteRecord($old, 'response', '{stop_reason}', '"pause_turn"');
+
+    $readable = CompanyContext::run($this->company->id, fn () => ModelCalls::readable($old, $new));
+
+    expect(array_map(fn ($call) => $call->id, $readable))->toBe([$new])
+        ->and(fn () => CompanyContext::run($this->company->id, fn () => ModelCalls::restore($old)))->toThrow(InvalidArgumentException::class);
+    Log::shouldHaveReceived('warning')->withArgs(fn (string $message, array $context) => $context['model_call_id'] === $old && str_contains($message, 'kanonický tvar'))->once();
 });
 
 it('firma čte jen své záznamy', function () {

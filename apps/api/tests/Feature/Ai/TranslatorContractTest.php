@@ -52,7 +52,7 @@ function translators(): array
  */
 function replayed(string $format, string $scenario, ?Prompt $prompt = null): array
 {
-    $transport = new RecordedTransport(base_path("tests/Fixtures/Ai/{$format}/{$scenario}.sse"));
+    $transport = RecordedTransport::fixture($format, $scenario);
     $model = new ProviderModel('Test', translators()[$format](new Images(Storage::disk('images'))), $transport);
     $events = [];
 
@@ -146,7 +146,7 @@ it('skládá volání nástrojů podle index, i když id přijde jen v prvním k
     ]);
 });
 
-it('složí request ve tvaru API: výsledek i chyba nástroje, obrázek z úložiště, jen vlastní neprůhledné bloky', function (string $format) {
+it('složí request ve tvaru API: výsledek i chyba nástroje, obrázek z úložiště, jen neprůhledné bloky vlastního formátu', function (string $format) {
     $prompt = new Prompt(
         system: 'Jsi Bára, AI asistentka instalatéra.',
         messages: [
@@ -154,9 +154,6 @@ it('složí request ve tvaru API: výsledek i chyba nástroje, obrázek z úlož
             new Message(Role::Assistant, [
                 new OpaqueBlock('{"type":"thinking","thinking":"Hledám v ceníku.","signature":"sig-1"}', AnthropicTranslator::FORMAT, CONTRACT_MODEL),
                 new OpaqueBlock('{"type":"reasoning","id":"rs_1","summary":[],"encrypted_content":"gAAAAABoobLE"}', OpenAiTranslator::FORMAT, CONTRACT_MODEL),
-                // Jiný model téhož formátu (přechod Sonnet → Haiku): vynechá se.
-                new OpaqueBlock('{"type":"thinking","thinking":"Jiný model.","signature":"sig-2"}', AnthropicTranslator::FORMAT, 'jiny-model'),
-                new OpaqueBlock('{"type":"reasoning","id":"rs_2","summary":[]}', OpenAiTranslator::FORMAT, 'jiny-model'),
                 new Text('Podívám se do ceníku.'),
                 new ToolCall('call_1', 'najdi_zakaznika', '{}'),
                 new ToolCall('call_2', 'hledej_cenik', '{"dotaz":"baterie","filtry":{}}'),
@@ -173,6 +170,32 @@ it('složí request ve tvaru API: výsledek i chyba nástroje, obrázek z úlož
     expect($sent)->toHaveCount(1)
         ->and(json_decode($sent[0]->body))->toEqual(json_decode((string) file_get_contents(base_path("tests/Fixtures/Ai/{$format}/request.json"))));
 })->with([AnthropicTranslator::FORMAT, OpenAiTranslator::FORMAT]);
+
+it('neprůhledný blok pošle beze změny i po změně modelu nebo geo profilu, blok jiného formátu vynechá', function (string $format, string $producedBy) {
+    // Co cílový model číst neumí, zahodí API samo (Anthropic: Preserving thinking blocks).
+    $blocks = [
+        AnthropicTranslator::FORMAT => '{"type":"thinking","thinking":"","signature":"sig-haiku"}',
+        OpenAiTranslator::FORMAT => '{"type":"reasoning","id":"rs_luna","summary":[],"encrypted_content":"gAAAAABoobLE"}',
+    ];
+    $prompt = new Prompt('', [
+        Message::user('Kolik stojí baterie?'),
+        new Message(Role::Assistant, [
+            ...array_map(fn (string $json, string $blockFormat) => new OpaqueBlock($json, $blockFormat, $producedBy), $blocks, array_keys($blocks)),
+            new Text('Podívám se.'),
+        ]),
+        Message::user('Děkuji.'),
+    ], 'test');
+
+    $sent = json_decode(replayed($format, 'text', $prompt)['transport']->sent[0]->body, true);
+    $assistant = $format === AnthropicTranslator::FORMAT ? $sent['messages'][1]['content'] : $sent['input'];
+
+    expect($producedBy)->not->toBe(CONTRACT_MODEL)
+        ->and($assistant)->toContain(json_decode($blocks[$format], true))
+        ->and(json_encode($sent))->not->toContain($format === AnthropicTranslator::FORMAT ? 'rs_luna' : 'sig-haiku');
+})->with([AnthropicTranslator::FORMAT, OpenAiTranslator::FORMAT])->with([
+    'jiný model (přechod Sonnet → Haiku)' => 'eu.anthropic.claude-sonnet-5-5',
+    'jiný geo profil' => 'global.anthropic.claude-haiku-5-5',
+]);
 
 it('obrázek, který neodpovídá otisku, nepošle', function (string $format) {
     $prompt = new Prompt('', [new Message(Role::User, [new Image('image/png', 'zakazky/baterie.png', str_repeat('0', 64))])], 'test');

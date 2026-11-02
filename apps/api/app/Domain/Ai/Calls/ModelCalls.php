@@ -7,6 +7,7 @@ use App\Domain\Ai\Canonical\UnsupportedFormatVersion;
 use App\Domain\Ai\Internal\Recording\ModelCall;
 use Illuminate\Database\Eloquent\ModelNotFoundException;
 use Illuminate\Support\Facades\Log;
+use InvalidArgumentException;
 
 /**
  * Čtení záznamů volání modelu (`model_calls`) kodekem. Čte se hlavním spojením pod RLS, tedy
@@ -14,7 +15,8 @@ use Illuminate\Support\Facades\Log;
  *
  * Záznam jiné verze kanonického formátu se nemigruje. Obnova tahu ho nepřeskočí (vynechaný krok
  * by znamenal znovu provedené nástroje), ale selže a tah skončí zálohou podle režimu; admin
- * pohled a export do eval sady ho přeskočí s varováním.
+ * pohled a export do eval sady ho přeskočí s varováním. Totéž platí pro záznam, který kodek
+ * nepřečte kvůli tvaru (porušený invariant bez nové verze formátu, ručně upravený řádek).
  */
 final class ModelCalls
 {
@@ -22,6 +24,7 @@ final class ModelCalls
      * Záznam pro obnovu tahu.
      *
      * @throws UnsupportedFormatVersion když je záznam v jiné verzi formátu
+     * @throws InvalidArgumentException když záznam nemá kanonický tvar
      * @throws ModelNotFoundException když záznam neexistuje nebo patří jiné firmě
      */
     public static function restore(string $id): RecordedCall
@@ -31,7 +34,7 @@ final class ModelCalls
 
     /**
      * Záznamy pro admin pohled a export do eval sady, od nejstaršího. Záznamy jiné verze
-     * formátu vynechá a zapíše varování.
+     * formátu nebo nečitelného tvaru vynechá a zapíše varování.
      *
      * @return list<RecordedCall>
      */
@@ -44,6 +47,8 @@ final class ModelCalls
                 $calls[] = self::decode($row);
             } catch (UnsupportedFormatVersion $e) {
                 Log::warning('Záznam volání modelu je v jiné verzi formátu, přeskočen.', ['model_call_id' => $row->id, 'reason' => $e->getMessage()]);
+            } catch (InvalidArgumentException $e) {
+                Log::warning('Záznam volání modelu nemá kanonický tvar, přeskočen.', ['model_call_id' => $row->id, 'reason' => $e->getMessage()]);
             }
         }
 

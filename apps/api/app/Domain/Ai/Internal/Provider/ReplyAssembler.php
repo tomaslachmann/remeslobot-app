@@ -105,9 +105,19 @@ final class ReplyAssembler
         return $events;
     }
 
+    /**
+     * Důvod zastavení; stream bez něj skončil předčasně.
+     *
+     * @throws ModelFailed
+     */
+    public function stopReason(): StopReason
+    {
+        return $this->stopReason ?? throw ModelFailed::because('stream skončil bez důvodu zastavení.');
+    }
+
     public function reply(): Reply
     {
-        $stopReason = $this->stopReason ?? throw ModelFailed::because('stream skončil bez důvodu zastavení.');
+        $stopReason = $this->stopReason();
         $blocks = $this->blocks;
         usort($blocks, fn (array $a, array $b) => [$a['index'], $a['part']] <=> [$b['index'], $b['part']]);
         $content = [];

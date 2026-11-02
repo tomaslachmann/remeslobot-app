@@ -53,8 +53,6 @@ final class AnthropicDecoder implements Decoder
     /** @var array<int, list<string>> kousky vstupu neprůhledného bloku z `input_json_delta` */
     private array $inputs = [];
 
-    private ?string $stopReason = null;
-
     /** @var array{0: int, 1: int, 2: int, 3: int} vstup, výstup, čtení a zápis cache */
     private array $usage = [0, 0, 0, 0];
 
@@ -81,15 +79,7 @@ final class AnthropicDecoder implements Decoder
 
     public function finish(): Reply
     {
-        $value = $this->stopReason ?? throw ModelFailed::because('stream skončil bez důvodu zastavení.');
-        $stopReason = self::STOP_REASONS[$value] ?? null;
-
-        if ($stopReason === null) {
-            // Nový důvod od poskytovatele nesmí zahodit odpověď, která přišla celá.
-            Log::warning('Anthropic vrátil neznámý důvod zastavení.', ['stop_reason' => $value]);
-        }
-
-        $stopReason ??= StopReason::Unknown;
+        $stopReason = $this->reply->stopReason();
         // Odpověď useknutá jiným důvodem než voláním nástroje nebo koncem může mít poslední blok nedokončený.
         $cut = ! in_array($stopReason, [StopReason::ToolCall, StopReason::EndTurn], true);
 
@@ -101,7 +91,6 @@ final class AnthropicDecoder implements Decoder
             }
         }
 
-        $this->reply->stop($stopReason);
         $this->reply->usage(new Usage(...$this->usage));
 
         return $this->reply->reply();
@@ -171,7 +160,7 @@ final class AnthropicDecoder implements Decoder
 
     private function messageDelta(stdClass $data): void
     {
-        $this->stopReason = JsonFields::string(JsonFields::object($data, 'delta'), 'stop_reason');
+        $this->reply->stop(self::stopReason(JsonFields::string(JsonFields::object($data, 'delta'), 'stop_reason')));
         $usage = JsonFields::object($data, 'usage');
         [$input, , $cacheRead, $cacheWrite] = $this->usage;
 
@@ -181,6 +170,16 @@ final class AnthropicDecoder implements Decoder
             JsonFields::optionalInt($usage, 'cache_read_input_tokens') ?? $cacheRead,
             JsonFields::optionalInt($usage, 'cache_creation_input_tokens') ?? $cacheWrite,
         ];
+    }
+
+    private static function stopReason(string $value): StopReason
+    {
+        if (! isset(self::STOP_REASONS[$value])) {
+            // Nový důvod od poskytovatele nesmí zahodit odpověď, která přišla celá.
+            Log::warning('Anthropic vrátil neznámý důvod zastavení.', ['stop_reason' => $value]);
+        }
+
+        return self::STOP_REASONS[$value] ?? StopReason::Unknown;
     }
 
     /**

@@ -136,8 +136,8 @@ final readonly class OpenAiTranslator implements Translator
         return match (true) {
             $block instanceof ToolCall => ['type' => 'function_call', 'call_id' => $block->id, 'name' => $block->name, 'arguments' => $block->inputJson],
             $block instanceof ToolResult => ['type' => 'function_call_output', 'call_id' => $block->toolCallId, 'output' => ($block->isError ? self::ERROR_PREFIX : '').$block->content],
-            // Položka jiného formátu nebo modelu by poskytovatel odmítl.
-            $block instanceof OpaqueBlock => $block->belongsTo(self::FORMAT, $this->model) ? JsonObject::decode($block->json, 'Blok odpovědi') : null,
+            // Položka jiného formátu by poskytovatel odmítl.
+            $block instanceof OpaqueBlock => $block->belongsTo(self::FORMAT) ? JsonObject::decode($block->json, 'Blok odpovědi') : null,
             default => throw ModelFailed::because(sprintf('Blok `%s` překladač neumí.', $block::kind())),
         };
     }

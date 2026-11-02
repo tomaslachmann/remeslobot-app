@@ -36,8 +36,6 @@ final class OpenAiDecoder implements Decoder
 
     private bool $refused = false;
 
-    private ?StopReason $stopReason = null;
-
     public function __construct(
         private readonly ReplyAssembler $reply,
         private readonly string $model,
@@ -63,8 +61,6 @@ final class OpenAiDecoder implements Decoder
 
     public function finish(): Reply
     {
-        $this->reply->stop($this->stopReason ?? throw ModelFailed::because('stream skončil bez důvodu zastavení.'));
-
         return $this->reply->reply();
     }
 
@@ -101,11 +97,11 @@ final class OpenAiDecoder implements Decoder
         $status = JsonFields::string($response, 'status');
         $reason = (JsonFields::optionalObject($response, 'incomplete_details') ?? new stdClass)->reason ?? null;
 
-        $this->stopReason = match (true) {
+        $this->reply->stop(match (true) {
             $status === 'completed' && $this->calledTools => StopReason::ToolCall,
             $status === 'completed' => $this->refused ? StopReason::Refused : StopReason::EndTurn,
             default => (is_string($reason) ? self::INCOMPLETE[$reason] ?? null : null) ?? self::unknown($status, $reason),
-        };
+        });
 
         $usage = JsonFields::optionalObject($response, 'usage');
 

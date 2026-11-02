@@ -3,7 +3,6 @@
 namespace App\Domain\Ai\Canonical;
 
 use App\Domain\Ai\Block;
-use App\Domain\Ai\Image;
 use App\Domain\Ai\Internal\JsonFields;
 use App\Domain\Ai\Internal\JsonObject;
 use App\Domain\Ai\Message;
@@ -15,7 +14,6 @@ use App\Domain\Ai\StopReason;
 use App\Domain\Ai\Text;
 use App\Domain\Ai\Tool;
 use App\Domain\Ai\ToolCall;
-use App\Domain\Ai\ToolResult;
 use App\Domain\Ai\Usage;
 use InvalidArgumentException;
 use stdClass;
@@ -27,13 +25,14 @@ use stdClass;
  *
  * Request i response nesou `format_version`. Jinou verzi kodek nepřečte
  * ({@see UnsupportedFormatVersion}); co s takovým záznamem, rozhoduje čtenář.
+ *
+ * Změna invariantu = nová `format_version`. Když doménový typ začne odmítat něco, co dřív přijal
+ * (nový povinný klíč, užší povolené hodnoty, jiná pravidla bloků ve zprávě), starý záznam by se
+ * přečíst nepovedl; proto se zvedne verze, ne jen upraví kontrola.
  */
 final class Codec
 {
     public const int FORMAT_VERSION = 1;
-
-    /** Druhy bloků. Nový druh = nová třída a řádek tady. */
-    private const array BLOCKS = [Text::class, ToolCall::class, ToolResult::class, Image::class, OpaqueBlock::class];
 
     /**
      * Prompt nebo odpověď jako kanonický JSON.
@@ -78,7 +77,7 @@ final class Codec
         $content = self::blocks($response);
 
         foreach ($content as $block) {
-            if ($block instanceof ToolResult || $block instanceof Image) {
+            if (! in_array($block::class, Message::ALLOWED[Role::Assistant->value], true)) {
                 throw new InvalidArgumentException(sprintf('Blok `%s` v odpovědi modelu být nemůže.', $block::kind()));
             }
         }
@@ -150,7 +149,7 @@ final class Codec
     private static function blocks(stdClass $owner): array
     {
         $kinds = [];
-        foreach (self::BLOCKS as $class) {
+        foreach (array_merge(...array_values(Message::ALLOWED)) as $class) {
             $kinds[$class::kind()] = $class;
         }
 

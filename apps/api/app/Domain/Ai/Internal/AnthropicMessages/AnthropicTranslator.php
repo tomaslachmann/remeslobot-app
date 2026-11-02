@@ -94,8 +94,8 @@ final readonly class AnthropicTranslator implements Translator
             $block instanceof ToolCall => ['type' => 'tool_use', 'id' => $block->id, 'name' => $block->name, 'input' => JsonObject::decode($block->inputJson, 'Vstup nástroje')],
             $block instanceof ToolResult => ['type' => 'tool_result', 'tool_use_id' => $block->toolCallId, 'content' => $block->content, 'is_error' => $block->isError],
             $block instanceof Image => ['type' => 'image', 'source' => ['type' => 'base64', 'media_type' => $block->mediaType, 'data' => $this->images->base64($block)]],
-            // Blok jiného formátu nebo modelu by poskytovatel odmítl (i při přechodu Sonnet → Haiku).
-            $block instanceof OpaqueBlock => $block->belongsTo(self::FORMAT, $this->model) ? JsonObject::decode($block->json, 'Blok odpovědi') : null,
+            // Blok jiného formátu by poskytovatel odmítl; co cílový model neumí číst, zahodí API samo.
+            $block instanceof OpaqueBlock => $block->belongsTo(self::FORMAT) ? JsonObject::decode($block->json, 'Blok odpovědi') : null,
             default => throw ModelFailed::because(sprintf('Blok `%s` překladač neumí.', $block::kind())),
         };
     }

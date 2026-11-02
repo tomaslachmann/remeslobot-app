@@ -10,8 +10,8 @@ use InvalidArgumentException;
  */
 final readonly class Message
 {
-    /** Které bloky smí ve zprávě které role. */
-    private const array ALLOWED = [
+    /** Které bloky smí ve zprávě které role. Jediný seznam druhů bloků; čte ho i kodek. */
+    public const array ALLOWED = [
         'user' => [Text::class, ToolResult::class, Image::class],
         'assistant' => [Text::class, ToolCall::class, OpaqueBlock::class],
     ];

@@ -6,17 +6,16 @@ use App\Domain\Actions\Actor;
 use App\Domain\Ai\Effort;
 use App\Domain\Ai\Thinking;
 use App\Domain\Assistant\AssistantMode;
+use App\Domain\Assistant\AssistantTurn;
+use App\Domain\Assistant\FallbackReason;
 use App\Domain\Assistant\Modes\TurnMode;
-use App\Domain\Assistant\Replies\AiDisclosure;
-use App\Domain\Assistant\Replies\CustomerOutbox;
-use App\Domain\Assistant\Replies\OutgoingMessage;
+use App\Domain\Assistant\Replies\HandoffTemplate;
+use App\Domain\Assistant\Subjects\TurnInputs;
 use App\Domain\Assistant\TurnEnd;
-use App\Domain\Assistant\TurnHandoff;
 use App\Domain\Proposals\TurnKey;
 use App\Domain\Rooms\InitiatedBy;
-use Illuminate\Contracts\Container\Container;
+use App\Domain\Rooms\Outbound\CustomerOutbox;
 use Illuminate\Support\Facades\Log;
-use RuntimeException;
 
 /**
  * Režim zákazník (návrh §1.5): odpověď zákazníkovi, který napsal z výlohy, mailem, SMS nebo
@@ -25,18 +24,11 @@ use RuntimeException;
  *
  * Zákazníkovi vede jen `reply_customer` s tvrzeními, nebo šablona z kódu (invariant §1.3);
  * text modelu mimo nástroj ne. `reply_customer` přinese #104, do té doby tah v tomto režimu
- * vždy končí zálohou invariantu: zákazník dostane šablonu předání (první zpráva kanálu
- * s oznámením AI) a řemeslník otázku.
+ * vždy končí zálohou invariantu: zákazník dostane šablonu předání a řemeslník návrh předání.
  */
 final readonly class CustomerMode implements TurnMode
 {
-    public const string HANDOFF_TEMPLATE = 'Tohle vám řekne řemeslník sám, napíšu mu to.';
-
-    public function __construct(
-        private Container $container,
-        private AiDisclosure $disclosure,
-        private TurnHandoff $handoff,
-    ) {}
+    public function __construct(private CustomerOutbox $outbox) {}
 
     public function name(): string
     {
@@ -78,30 +70,26 @@ final readonly class CustomerMode implements TurnMode
         return ['storefront', 'email', 'sms', 'share'];
     }
 
-    public function handoffQuestion(): string
+    public function finish(TurnEnd $end): FallbackReason
     {
-        return 'Zákazník čeká na odpověď, kterou mu sám dát nemůžu. Odpovíte mu?';
+        return FallbackReason::NoCustomerReply;
     }
 
-    public function finish(TurnEnd $end): void
+    /** Šablona předání kanálem posledního vstupu; bez odchozích zpráv (#36) nic. */
+    public function fallBack(AssistantTurn $turn, TurnInputs $inputs): bool
     {
-        $this->handoff->ask($end->turn, $this->handoffQuestion());
+        if ($inputs->isEmpty() || ! $this->outbox->available()) {
+            Log::warning('Šablona předání zákazníkovi neodešla: tah nemá vstupy, nebo odchozí zprávy zatím nejsou (#36).', ['turn_id' => $turn->id]);
 
-        if (! $this->container->bound(CustomerOutbox::class)) {
-            Log::warning('Odchozí zprávy zatím nejsou (#36), šablona předání zákazníkovi neodešla.', ['turn_id' => $end->turn->id]);
-
-            return;
+            return false;
         }
 
-        $channel = $end->inputs->last()->source;
-        $result = $this->container->make(CustomerOutbox::class)->send(
-            Actor::assistant($end->turn->companyId),
-            new OutgoingMessage($end->turn->subjectId, $channel, $this->disclosure->prefixed($end->turn, $channel, self::HANDOFF_TEMPLATE), InitiatedBy::Reply),
-            TurnKey::final($end->turn->id),
-        );
+        $result = $this->outbox->send(Actor::assistant($turn->companyId), $turn->subjectId, new HandoffTemplate, InitiatedBy::Reply, TurnKey::final($turn->id), $inputs->last()->id);
 
         if (! $result->ok()) {
-            throw new RuntimeException("Šablonu předání z tahu {$end->turn->id} nešlo předat odchozím zprávám: {$result->reason}.");
+            Log::warning('Odchozí zprávy šablonu předání odmítly.', ['turn_id' => $turn->id, 'reason' => $result->reason]);
         }
+
+        return $result->ok();
     }
 }

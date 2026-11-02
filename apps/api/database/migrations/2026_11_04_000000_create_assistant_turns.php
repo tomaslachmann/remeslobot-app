@@ -45,6 +45,8 @@ return new class extends Migration
             $table->unsignedBigInteger('output_tokens')->default(0);
             $table->unsignedBigInteger('cost_microusd')->default(0);
             $table->string('state', 16);
+            // Kolikrát tah vzal job (první běh i každé převzetí po pádu); nad stropem ho tah ukončí zálohou.
+            $table->unsignedSmallInteger('attempts')->default(0);
             $table->text('error')->nullable();
             $table->timestampTz('created_at', 6)->useCurrent();
             $table->timestampTz('updated_at', 6)->useCurrent();
@@ -57,7 +59,20 @@ return new class extends Migration
         DB::statement("alter table assistant_turns add constraint assistant_turns_subject_type_check check (subject_type ~ '".self::MODULE_NAME."')");
         // Na jeden subjekt běží nejvýš jeden tah, i kdyby zámek fronty vypršel (návrh §1.3, H4).
         DB::statement("create unique index assistant_turns_one_running on assistant_turns (company_id, subject_type, subject_id) where state = 'running'");
-        CompanyTable::enableUpdatableLogRls('assistant_turns');
+        // Skončený tah se už nemění: stav jde jen z `running`, nic jiného po konci.
+        DB::unprepared(<<<'SQL'
+            create or replace function assistant_turns_finished() returns trigger language plpgsql as $$
+            begin
+                if old.state <> 'running' then
+                    raise exception 'Tah % už skončil (%), měnit ho nejde.', old.id, old.state using errcode = 'check_violation';
+                end if;
+                return new;
+            end
+            $$;
+            create trigger assistant_turns_finished before update on assistant_turns
+                for each row execute function assistant_turns_finished();
+            SQL);
+        CompanyTable::enableUpdatableLogRls('assistant_turns', ['state', 'attempts', 'error', 'model', 'input_tokens', 'output_tokens', 'cost_microusd', 'updated_at']);
 
         Schema::create('assistant_turn_steps', function (Blueprint $table) {
             $table->uuid('id')->primary();
@@ -96,5 +111,6 @@ return new class extends Migration
     {
         Schema::dropIfExists('assistant_turn_steps');
         Schema::dropIfExists('assistant_turns');
+        DB::statement('drop function if exists assistant_turns_finished()');
     }
 };

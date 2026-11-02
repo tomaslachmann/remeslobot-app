@@ -22,6 +22,7 @@ use App\Domain\Proposals\Subjects\ProposalSubject;
 use App\Domain\Proposals\Subjects\ProposalSubjects;
 use App\Domain\Proposals\Subjects\Room\RoomSubject;
 use App\Domain\Proposals\Types\Approval\ApprovalType;
+use App\Domain\Proposals\Types\Handoff\HandoffType;
 use App\Domain\Proposals\Types\Notice\NoticeType;
 use App\Domain\Proposals\Types\ProposalType;
 use App\Domain\Proposals\Types\ProposalTypes;
@@ -49,7 +50,7 @@ final class ProposalsServiceProvider extends ServiceProvider
 
     public function register(): void
     {
-        $this->app->tag([NoticeType::class, QuestionType::class, ApprovalType::class], self::TYPES);
+        $this->app->tag([NoticeType::class, QuestionType::class, ApprovalType::class, HandoffType::class], self::TYPES);
         $this->app->tag([RemindOnce::class, OfferCancel::class], self::FOLLOW_UPS);
         $this->app->tag([CustomerReplyCommand::class], self::COMMANDS);
         $this->app->tag([RoomSubject::class], self::SUBJECTS);

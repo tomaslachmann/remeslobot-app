@@ -11,7 +11,8 @@ use App\Domain\Proposals\Subjects\Room\RoomSubject;
 use App\Domain\Proposals\Subjects\SubjectRef;
 use App\Domain\Proposals\Types\PayloadFields;
 use App\Domain\Rooms\InitiatedBy;
-use Illuminate\Contracts\Container\Container;
+use App\Domain\Rooms\Outbound\ApprovedReply;
+use App\Domain\Rooms\Outbound\CustomerOutbox;
 
 /**
  * Odpověď zákazníkovi ke schválení (návrh §1.4, §2.4): po souhlasu ji exekutor předá odchozí
@@ -19,10 +20,15 @@ use Illuminate\Contracts\Container\Container;
  * (Hlídač `assistant`, rozhovor se zákazníkem `reply`, diktát řemeslníka `tradesman`). Původ
  * je v obsahu návrhu, takže ho kryje otisk i podpis a po vzniku se změnit nedá. Odesílá
  * parťák (`Actor::assistant`), schvalující řemeslník je v datech zprávy.
+ *
+ * Zprávu předá stejnou hranicí jako tah ({@see CustomerOutbox}): kanál, persona a oznámení AI
+ * platí i pro schválenou odpověď. Odchozí zprávy (#36) nesmí port napojit dřív než #128
+ * (kontrakt {@see DeferredCommand::execute()}: jen zápis v transakci, odeslání po commitu).
+ * Dokud nejsou, návrh odpovědi zákazníkovi nevznikne (`command_unavailable`).
  */
 final readonly class CustomerReplyCommand implements DeferredCommand
 {
-    public function __construct(private Container $container) {}
+    public function __construct(private CustomerOutbox $outbox) {}
 
     public function name(): string
     {
@@ -38,7 +44,7 @@ final readonly class CustomerReplyCommand implements DeferredCommand
         if ($subject->type !== RoomSubject::NAME) {
             throw new Rejection('invalid_subject', 'Odpověď zákazníkovi patří do místnosti.');
         }
-        if (! $this->container->bound(CustomerReplies::class)) {
+        if (! $this->outbox->available()) {
             throw new Rejection('command_unavailable', 'Odchozí zprávy zatím nejsou (#36), odpověď zákazníkovi nejde navrhnout.');
         }
     }
@@ -58,9 +64,11 @@ final readonly class CustomerReplyCommand implements DeferredCommand
         /** @var array{initiated_by: string, reply: array<string, mixed>} $input */
         $input = $command->input;
 
-        return $this->container->make(CustomerReplies::class)->send(
+        return $this->outbox->send(
             $actor,
-            new CustomerReply($command->proposalId, $command->subject->id, $input['reply'], InitiatedBy::from($input['initiated_by']), $command->approvedBy),
+            $command->subject->id,
+            new ApprovedReply($command->proposalId, $input['reply'], $command->approvedBy),
+            InitiatedBy::from($input['initiated_by']),
             $command->idempotencyKey,
         );
     }

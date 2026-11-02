@@ -2,22 +2,25 @@
 
 namespace Tests\Support\Assistant;
 
+use App\Domain\Ai\Prompt;
+use App\Domain\Ai\Text;
 use App\Domain\Assistant\AssistantMode;
 use App\Domain\Assistant\AssistantServiceProvider;
 use App\Domain\Assistant\AssistantTurns;
 use App\Domain\Assistant\Gate\ToolGate;
 use App\Domain\Assistant\Modes\TurnModes;
-use App\Domain\Assistant\Replies\CustomerOutbox;
 use App\Domain\Assistant\Subjects\Room\RoomTurnSubject;
 use App\Domain\Assistant\Tools\TurnTools;
 use App\Domain\Company\Company;
 use App\Domain\Rooms\MessageDirection;
 use App\Support\Tenancy\CompanyContext;
 use Illuminate\Support\Facades\DB;
+use LogicException;
+use Tests\Support\Rooms\RecordingOutbound;
 
 /**
  * Harness pro testy tahu parťáka: testovací režim, nástroje, počítající brána a odchozí zprávy
- * zapisované do místnosti; čtení tahů, kroků, otázek a odchozích zpráv v kontextu firmy.
+ * zapisované do místnosti; čtení tahů, kroků, návrhů předání a odchozích zpráv v kontextu firmy.
  */
 final class Turns
 {
@@ -28,13 +31,21 @@ final class Turns
         app()->forgetInstance(TurnModes::class);
         app()->forgetInstance(TurnTools::class);
         app()->bind(ToolGate::class, CountingGate::class);
-        app()->bind(CustomerOutbox::class, RecordingOutbox::class);
-        TradesmanTestMode::$ended = [];
+        RecordingOutbound::reset();
+        TradesmanTestMode::reset();
         LookupTool::$runs = [];
-        LookupTool::$crashOnce = false;
+        LookupTool::$crashes = 0;
         LookupTool::$killOnce = false;
         CountingGate::$decided = [];
         WriteNote::$executed = [];
+    }
+
+    /** Text první zprávy rozhovoru, který dostal model (vstupy tahu v obalu). */
+    public static function inputsOf(Prompt $prompt): string
+    {
+        $block = $prompt->messages[0]->content[0];
+
+        return $block instanceof Text ? $block->text : throw new LogicException('První zpráva tahu není text.');
     }
 
     /** Jeden běh tahu nad místností, jak ho pouští job; vrátí, jestli zůstaly nezodpovězené vstupy. */
@@ -44,7 +55,7 @@ final class Turns
     }
 
     /**
-     * @return list<object{id: string, mode: string, state: string, after_input_id: string|null, last_input_id: string, error: string|null, agent_version: string, model: string|null}>
+     * @return list<object{id: string, mode: string, state: string, after_input_id: string|null, last_input_id: string, error: string|null, agent_version: string, model: string|null, attempts: int}>
      */
     public static function all(Company $company): array
     {
@@ -63,14 +74,30 @@ final class Turns
     }
 
     /**
-     * Otázky řemeslníkovi: text a klíč.
+     * Návrhy předání řemeslníkovi: obsah, klíč a tah.
      *
-     * @return list<array{text: string, key: string, turn_id: string|null}>
+     * @return list<array{payload: array<string, mixed>, key: string, turn_id: string|null}>
      */
-    public static function questions(Company $company): array
+    public static function handoffs(Company $company): array
     {
-        return CompanyContext::run($company->id, fn () => DB::table('proposals')->where('type', 'question')->orderBy('created_at')->get()
-            ->map(fn (object $p) => ['text' => json_decode($p->payload, true)['text'], 'key' => $p->idempotency_key, 'turn_id' => $p->turn_id])->all());
+        return CompanyContext::run($company->id, fn () => DB::table('proposals')->where('type', 'handoff')->orderBy('created_at')->get()
+            ->map(fn (object $p) => ['payload' => json_decode($p->payload, true), 'key' => $p->idempotency_key, 'turn_id' => $p->turn_id])->all());
+    }
+
+    /** Obsah návrhu předání z tahu `$turn` (odkazy a kód důvodu). */
+    public static function handoff(object $turn, string $reason, bool $customerNotified, array $pendingTools = []): array
+    {
+        return [
+            'payload' => [
+                'reason' => $reason,
+                'after_input_id' => $turn->after_input_id,
+                'last_input_id' => $turn->last_input_id,
+                'pending_tools' => $pendingTools,
+                'customer_notified' => $customerNotified,
+            ],
+            'key' => "turn:{$turn->id}:handoff",
+            'turn_id' => $turn->id,
+        ];
     }
 
     /**

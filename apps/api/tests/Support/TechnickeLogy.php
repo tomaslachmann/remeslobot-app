@@ -11,6 +11,13 @@ final class TechnickeLogy
 {
     public const array TABULKY = ['model_calls', 'assistant_turns', 'assistant_turn_steps'];
 
-    /** Technické logy se stavem, který aplikace v kontextu firmy mění (`CompanyTable::enableUpdatableLogRls`). */
-    public const array MENITELNE = ['assistant_turns'];
+    /**
+     * Technické logy se stavem, který aplikace v kontextu firmy mění (`CompanyTable::enableUpdatableLogRls`),
+     * a jediné sloupce, které měnit smí.
+     *
+     * @var array<string, list<string>>
+     */
+    public const array MENITELNE = [
+        'assistant_turns' => ['attempts', 'cost_microusd', 'error', 'input_tokens', 'model', 'output_tokens', 'state', 'updated_at'],
+    ];
 }

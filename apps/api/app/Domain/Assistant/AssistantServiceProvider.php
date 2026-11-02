@@ -10,6 +10,14 @@ use App\Domain\Assistant\Decisions\Execute\ExecuteDecision;
 use App\Domain\Assistant\Decisions\GateDecision;
 use App\Domain\Assistant\Decisions\GateDecisions;
 use App\Domain\Assistant\Decisions\Reject\RejectDecision;
+use App\Domain\Assistant\Fallbacks\InputsGone\InputsGoneFallback;
+use App\Domain\Assistant\Fallbacks\NoCustomerReply\NoCustomerReplyFallback;
+use App\Domain\Assistant\Fallbacks\ResumeLimit\ResumeLimitFallback;
+use App\Domain\Assistant\Fallbacks\RetriesExhausted\RetriesExhaustedFallback;
+use App\Domain\Assistant\Fallbacks\ToolLimit\ToolLimitFallback;
+use App\Domain\Assistant\Fallbacks\TurnFallback;
+use App\Domain\Assistant\Fallbacks\TurnFallbacks;
+use App\Domain\Assistant\Fallbacks\UnrecoverableRecord\UnrecoverableRecordFallback;
 use App\Domain\Assistant\Gate\ModeAllowlist\ModeAllowlistGate;
 use App\Domain\Assistant\Gate\ToolGate;
 use App\Domain\Assistant\Modes\Customer\CustomerMode;
@@ -22,11 +30,12 @@ use App\Domain\Assistant\Subjects\TurnSubjects;
 use App\Domain\Assistant\Tools\TurnTool;
 use App\Domain\Assistant\Tools\TurnTools;
 use App\Domain\Events\EventsServiceProvider;
+use App\Domain\Rooms\Channels\Channels;
 use Illuminate\Contracts\Foundation\Application;
 use Illuminate\Support\ServiceProvider;
 
 /**
- * Modul tahu parťáka (#29): režimy, subjekty, nástroje a rozhodnutí brány jako moduly
+ * Modul tahu parťáka (#29): režimy, subjekty, nástroje, rozhodnutí brány a důvody zálohy jako moduly
  * v registrech, spouštěč tahů z příchozích zpráv a dočasné implementace bran a vrstev
  * kontextu, které nahradí #104 (brána, scénář, katalog nástrojů) a #69 (paměť).
  */
@@ -44,16 +53,24 @@ final class AssistantServiceProvider extends ServiceProvider
     /** Rozhodnutí brány ({@see GateDecision}). */
     public const string DECISIONS = 'assistant.decisions';
 
+    /** Důvody zálohy ({@see TurnFallback}). */
+    public const string FALLBACKS = 'assistant.fallbacks';
+
     public function register(): void
     {
         $this->app->tag([CustomerMode::class], self::MODES);
         $this->app->tag([RoomTurnSubject::class], self::SUBJECTS);
         $this->app->tag([ExecuteDecision::class, RejectDecision::class], self::DECISIONS);
+        $this->app->tag([
+            ToolLimitFallback::class, NoCustomerReplyFallback::class, UnrecoverableRecordFallback::class,
+            RetriesExhaustedFallback::class, ResumeLimitFallback::class, InputsGoneFallback::class,
+        ], self::FALLBACKS);
 
-        $this->app->singleton(TurnModes::class, fn (Application $app) => new TurnModes($app->tagged(self::MODES)));
+        $this->app->singleton(TurnModes::class, fn (Application $app) => new TurnModes($app->tagged(self::MODES), $app->make(Channels::class)));
         $this->app->singleton(TurnTools::class, fn (Application $app) => new TurnTools($app->tagged(self::TOOLS)));
         TurnSubjects::bind($this->app, self::SUBJECTS);
         GateDecisions::bind($this->app, self::DECISIONS);
+        $this->app->singleton(TurnFallbacks::class, fn (Application $app) => new TurnFallbacks($app->tagged(self::FALLBACKS)));
 
         $this->app->bind(ToolGate::class, ModeAllowlistGate::class);
         $this->app->bind(Script::class, EmptyScript::class);

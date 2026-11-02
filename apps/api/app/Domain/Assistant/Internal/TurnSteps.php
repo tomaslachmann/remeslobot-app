@@ -42,6 +42,30 @@ final readonly class TurnSteps
         return count($this->of(TurnStepKind::GateDecision));
     }
 
+    /** Kolik volání nástrojů měly odpovědi modelu před krokem `$replySeq`. */
+    public function toolCallsBefore(int $replySeq): int
+    {
+        return count(array_filter($this->of(TurnStepKind::GateDecision), fn (TurnStepRecord $step) => $step->reply_seq < $replySeq));
+    }
+
+    /**
+     * Volání nástrojů s rozhodnutím brány a bez výsledku: co se mělo stát, když tah skončil.
+     *
+     * @return list<array{reply_seq: int, tool_index: int, tool_name: string}>
+     */
+    public function pendingTools(): array
+    {
+        $pending = array_filter(
+            $this->of(TurnStepKind::GateDecision),
+            fn (TurnStepRecord $step) => ! $this->hasResult((int) $step->reply_seq, (int) $step->tool_index),
+        );
+
+        return array_values(array_map(
+            fn (TurnStepRecord $step) => ['reply_seq' => (int) $step->reply_seq, 'tool_index' => (int) $step->tool_index, 'tool_name' => (string) $step->tool_name],
+            $pending,
+        ));
+    }
+
     /** Má tah už krok s tímto návrhem? */
     public function hasProposal(string $proposalId): bool
     {

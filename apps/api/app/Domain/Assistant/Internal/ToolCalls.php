@@ -6,7 +6,9 @@ use App\Domain\Ai\ToolCall;
 use App\Domain\Ai\ToolResult;
 use App\Domain\Assistant\AssistantTurn;
 use App\Domain\Assistant\Decisions\GateDecisions;
+use App\Domain\Assistant\Gate\GateVerdict;
 use App\Domain\Assistant\Gate\ToolGate;
+use App\Domain\Assistant\Modes\TurnMode;
 use App\Domain\Assistant\Tools\ToolRun;
 use App\Domain\Proposals\TurnKey;
 
@@ -16,9 +18,17 @@ use App\Domain\Proposals\TurnKey;
  * `turn:{turn_id}:{krok}:{index}`. Po obnově se rozhodnutí bere z kroku (brána znovu
  * nerozhoduje) a volání se provede znovu se stejným klíčem: čtecí nástroj čte aktuální stav,
  * zápisový dostane uložený výsledek z `Actions::run`. Chybějící krok `tool_result` se doplní.
+ *
+ * Strop volání režimu platí i uvnitř odpovědi (návrh §1.7: odpověď se vždy ověří lokálně):
+ * volání nad zbývající rozpočet a v režimu bez paralelních volání každé další volání téže
+ * odpovědi brána odmítne. Model dostane výsledek ke každému volání, jen se neprovede.
  */
 final readonly class ToolCalls
 {
+    public const string OVER_LIMIT = 'Strop volání nástrojů tahu je vyčerpaný. Odpověz bez dalších nástrojů.';
+
+    public const string ONE_PER_REPLY = 'Na jednu odpověď smíš volat jen jeden nástroj. Další zavolej v příští odpovědi.';
+
     public function __construct(
         private ToolGate $gate,
         private GateDecisions $decisions,
@@ -29,26 +39,40 @@ final readonly class ToolCalls
      * @param  list<ToolCall>  $calls  volání odpovědi uložené jako krok `$replySeq`, v jejím pořadí
      * @return list<ToolResult>
      */
-    public function run(AssistantTurn $turn, int $replySeq, array $calls, TurnSteps $steps): array
+    public function run(AssistantTurn $turn, TurnMode $mode, int $replySeq, array $calls, TurnSteps $steps): array
     {
+        $budget = $mode->toolCallLimit() - $steps->toolCallsBefore($replySeq);
         $results = [];
 
         foreach ($calls as $index => $call) {
-            $results[] = $this->one($turn, $replySeq, $index, $call, $steps);
+            $verdict = $steps->verdict($replySeq, $index) ?? $this->decide($turn, $mode, $replySeq, $index, $call, $budget);
+            $results[] = $this->apply($turn, $replySeq, $index, $call, $verdict, $steps);
         }
 
         return $results;
     }
 
-    private function one(AssistantTurn $turn, int $replySeq, int $index, ToolCall $call, TurnSteps $steps): ToolResult
+    private function decide(AssistantTurn $turn, TurnMode $mode, int $replySeq, int $index, ToolCall $call, int $budget): GateVerdict
     {
-        $verdict = $steps->verdict($replySeq, $index);
+        $refusal = $this->refusal($mode, $index, $budget);
+        $verdict = $refusal === null ? $this->gate->decide($call, $turn) : $this->gate->refuse($call, $refusal);
+        $this->journal->recordVerdict($turn, $replySeq, $index, $call, $verdict);
 
-        if ($verdict === null) {
-            $verdict = $this->gate->decide($call, $turn);
-            $this->journal->recordVerdict($turn, $replySeq, $index, $call, $verdict);
+        return $verdict;
+    }
+
+    /** Proč jádro volání nepustí (strop, jedno volání na odpověď), nebo `null`. */
+    private function refusal(TurnMode $mode, int $index, int $budget): ?string
+    {
+        if ($index >= $budget) {
+            return self::OVER_LIMIT;
         }
 
+        return $index > 0 && ! $mode->parallelToolCalls() ? self::ONE_PER_REPLY : null;
+    }
+
+    private function apply(AssistantTurn $turn, int $replySeq, int $index, ToolCall $call, GateVerdict $verdict, TurnSteps $steps): ToolResult
+    {
         $started = hrtime(true);
         $outcome = $this->decisions->get($verdict->decision)
             ->apply($call, new ToolRun($turn, TurnKey::call($turn->id, $replySeq, $index)), $verdict);

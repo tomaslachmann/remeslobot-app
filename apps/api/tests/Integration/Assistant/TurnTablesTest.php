@@ -42,12 +42,13 @@ it('aplikace nesmaže tah ani krok, ani ve vlastní firmě, a kroky nezmění', 
         ->and(Turns::steps($a))->toBe(['model_reply', 'proposal']);
 });
 
-it('stav tahu mění aplikace jen ve firmě v kontextu a tah do jiné firmy nepřesune', function () {
+it('stav tahu mění aplikace jen ve firmě v kontextu, jen sloupce stavu, a tah do jiné firmy nepřesune', function () {
     [$a, $b] = companyWithTurn();
     $update = fn (string $company, array $values) => CompanyContext::run($company, fn () => DB::connection(Connections::LOG)->table('assistant_turns')->update($values), Connections::LOG);
 
     expect($update($b->id, ['state' => 'cancelled']))->toBe(0)
-        ->and(fn () => $update($a->id, ['company_id' => $b->id]))->toThrow(QueryException::class, 'row-level security')
+        ->and(fn () => $update($a->id, ['company_id' => $b->id]))->toThrow(QueryException::class, 'permission denied')
+        ->and(fn () => $update($a->id, ['subject_id' => (string) Str::uuid7()]))->toThrow(QueryException::class, 'permission denied')
         ->and(array_column(Turns::all($a), 'state'))->toBe(['done']);
 });
 

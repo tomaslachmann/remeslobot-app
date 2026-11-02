@@ -11,15 +11,15 @@ use App\Domain\Assistant\Tools\TurnTool;
 use RuntimeException;
 
 /**
- * Čtecí nástroj registrovaný jen v testu. `$crashOnce` nechá první spuštění spadnout výjimkou
- * jako pád workeru uprostřed nástrojů; `$killOnce` zabije proces workeru (SIGKILL).
+ * Čtecí nástroj registrovaný jen v testu. `$crashes` nechá tolik dalších spuštění spadnout
+ * výjimkou jako pád workeru uprostřed nástrojů; `$killOnce` zabije proces workeru (SIGKILL).
  */
 final class LookupTool implements TurnTool
 {
     /** @var list<string> klíče idempotence, se kterými nástroj běžel */
     public static array $runs = [];
 
-    public static bool $crashOnce = false;
+    public static int $crashes = 0;
 
     public static bool $killOnce = false;
 
@@ -46,8 +46,8 @@ final class LookupTool implements TurnTool
             self::$killOnce = false;
             posix_kill(getmypid(), SIGKILL);
         }
-        if (self::$crashOnce) {
-            self::$crashOnce = false;
+        if (self::$crashes > 0) {
+            self::$crashes--;
 
             throw new RuntimeException('Worker spadl uprostřed nástrojů.');
         }

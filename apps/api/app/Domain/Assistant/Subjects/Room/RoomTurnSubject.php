@@ -22,7 +22,8 @@ use Illuminate\Support\Str;
 /**
  * Místnost jako subjekt tahu (CONTEXT: Místnost; #22). Vstupy jsou příchozí zprávy místnosti
  * v jejím pořadí (`created_at`, `id`), i u místnosti bez člověka (skryté číslo). Tah jich vezme
- * nejvýš {@see self::INPUT_LIMIT} nejnovějších; starší jsou v historii vrstvy 5.
+ * nejvýš {@see self::INPUT_LIMIT} nejstarších nezodpovězených; zbytek vezme další tah, žádná
+ * se tiše nepřeskočí.
  */
 final readonly class RoomTurnSubject implements TurnSubject
 {

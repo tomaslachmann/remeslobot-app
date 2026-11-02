@@ -10,9 +10,14 @@ use App\Domain\Events\StoredEvent;
 use App\Domain\Rooms\Events\MessageReceived;
 
 /**
- * Příchozí zpráva místnosti spustí tah parťáka (návrh §1.3): konzument logu pošle po commitu
- * job tahu nad místností v režimu, který kanál zprávy obsluhuje. Kanál bez režimu (hovor) tah
- * nespouští. Job pro každou zprávu: tah vezme všechny nezodpovězené, ostatní joby nic nenajdou.
+ * Příchozí zpráva místnosti spustí tah parťáka (návrh §1.3): konzument logu pošle job tahu nad
+ * místností v režimu, který kanál zprávy obsluhuje. Kanál bez režimu (hovor) tah nespouští. Job
+ * pro každou zprávu: tah vezme všechny nezodpovězené, ostatní joby nic nenajdou.
+ *
+ * Job jde do fronty v transakci konzumenta, ne po commitu: fronta `database` je na stejném
+ * spojení, takže kurzor i job se zapíšou spolu, nebo vůbec, a pád mezi nimi zprávu neztratí.
+ * Kdyby fronta byla jinde, job může běžet dřív než commit kurzoru; to nevadí, zpráva sama je
+ * commitnutá dřív, než ji konzument vidí.
  */
 final readonly class RoomTurnTrigger implements Consumer
 {
@@ -38,7 +43,7 @@ final readonly class RoomTurnTrigger implements Consumer
         $mode = $this->modes->forSource($payload['channel']);
 
         if ($mode !== null) {
-            dispatch(new RunAssistantTurn($event->companyId, RoomTurnSubject::NAME, $payload['room_id'], $mode->mode()))->afterCommit();
+            dispatch(new RunAssistantTurn($event->companyId, RoomTurnSubject::NAME, $payload['room_id'], $mode->mode()));
         }
     }
 }

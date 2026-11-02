@@ -7,9 +7,9 @@ use Tests\Support\AppProcess;
 
 /**
  * Worker fronty `assistant` jako samostatný proces, jak běží v docker-compose (`workers:run`),
- * s testovacími moduly tahu, zámky jobů v databázové cache (sdílené mezi procesy) a bez čekání
- * na prázdné frontě. Fake model každého procesu je jiný; kolikrát se model opravdu volal, ukáže
- * `model_calls`.
+ * s testovacími moduly tahu a bez čekání na prázdné frontě. Výchozí cache zůstává `array` z testů:
+ * zámek subjektu je v databázové cache sám (`cache.lock_store`). Fake model každého procesu je
+ * jiný; kolikrát se model opravdu volal, ukáže `model_calls`.
  *
  * Scénáře fake modelu:
  * - `kill`: model zavolá `lookup` a worker uprostřed nástroje spadne (SIGKILL);
@@ -24,7 +24,6 @@ final class AssistantWorker
     private const string SCRIPT = <<<'PHP'
         [, $name, $scenario, $retryAfter] = $argv;
         config([
-            'cache.default' => 'database',
             'queue.default' => 'database',
             'queue.connections.database.retry_after' => (int) $retryAfter,
             'queue.workers.reserve' => 1,

@@ -70,9 +70,11 @@ final class TableIsolationAssertions
                 ->and($t->rls_forced)->toBeTrue("{$t->table_name}: RLS není vynucená");
 
             if (in_array($t->table_name, TechnickeLogy::TABULKY, true)) {
-                $updatable = in_array($t->table_name, TechnickeLogy::MENITELNE, true);
+                $columns = TechnickeLogy::MENITELNE[$t->table_name] ?? [];
+                $updatable = $columns !== [];
                 expect($t->delete_guard)->toBeFalse("{$t->table_name}: technický log nemá trigger proti mazání, mazat ho aplikace nesmí vůbec")
-                    ->and(TablePrivileges::for(Roles::APP, $t->table_name))->toBe($updatable ? ['select', 'insert', 'update'] : ['select', 'insert'])
+                    ->and(TablePrivileges::for(Roles::APP, $t->table_name))->toBe(['select', 'insert'])
+                    ->and(TablePrivileges::updatableColumns(Roles::APP, $t->table_name))->toBe($columns, "{$t->table_name}: aplikace smí měnit jen sloupce stavu")
                     ->and(json_decode($t->policies, true))->toBe([
                         ['cmd' => 'INSERT', 'permissive' => 'PERMISSIVE', 'qual' => null, 'with_check' => "(NOT ({$t->owner_column} IS DISTINCT FROM {$context}))"],
                         ['cmd' => 'SELECT', 'permissive' => 'PERMISSIVE', 'qual' => $company, 'with_check' => null],

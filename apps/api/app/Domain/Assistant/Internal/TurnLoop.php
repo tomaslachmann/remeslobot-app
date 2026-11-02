@@ -10,7 +10,8 @@ use App\Domain\Ai\Prompt;
 use App\Domain\Ai\Reply;
 use App\Domain\Assistant\AssistantTurn;
 use App\Domain\Assistant\Context\TurnContext;
-use App\Domain\Assistant\Modes\TurnMode;
+use App\Domain\Assistant\FallbackReason;
+use App\Domain\Assistant\Fallbacks\TurnFallbacks;
 use App\Domain\Assistant\Modes\TurnModes;
 use App\Domain\Assistant\Subjects\TurnInputs;
 use App\Domain\Assistant\Subjects\TurnSubject;
@@ -23,13 +24,16 @@ use LogicException;
 
 /**
  * Smyčka tahu (návrh §1.3): model → odpověď uložená jako krok → nástroje přes bránu → model …,
- * dokud model neskončí bez nástrojů, nebo tah nedojde na strop volání nástrojů režimu; pak
- * tah skončí zálohou (otázka řemeslníkovi a konec podle režimu).
+ * dokud model neskončí bez nástrojů (konec podle režimu), nebo tah nedojde na strop volání
+ * nástrojů režimu.
  *
  * Rozpracovaný tah pokračuje od posledního kroku `model_reply`: rozhovor složí ze záznamu toho
  * volání modelu (kodekem portu), model znovu nevolá, dokud nejsou hotové nástroje té odpovědi.
- * Když záznam přečíst nejde, naslepo nepokračuje: tah skončí jako neúspěšný zálohou.
- * Podle režimu, nástroje ani rozhodnutí brány se nevětví.
+ *
+ * Co tah sám nezvládne, končí zálohou s důvodem ({@see FallbackReason}) na jediném místě
+ * ({@see self::fallBack()}): režim předá, co předává zákazníkovi, řemeslník dostane návrh
+ * předání s odkazy a tah skončí podle modulu důvodu. Podle režimu, nástroje, rozhodnutí brány
+ * ani důvodu se nevětví.
  */
 final readonly class TurnLoop
 {
@@ -38,6 +42,7 @@ final readonly class TurnLoop
         private TurnJournal $journal,
         private TurnContext $context,
         private TurnModes $modes,
+        private TurnFallbacks $fallbacks,
         private ToolCalls $calls,
         private TurnHandoff $handoff,
     ) {}
@@ -45,7 +50,13 @@ final readonly class TurnLoop
     public function run(AssistantTurn $turn, TurnSubject $subject): void
     {
         $mode = $this->modes->of($turn->mode);
-        $inputs = CompanyContext::run($turn->companyId, fn () => $subject->inputs($turn->subjectId, $mode->sources(), $turn->afterInputId, $turn->lastInputId));
+        $inputs = $this->inputs($turn, $subject);
+
+        if ($inputs->isEmpty()) {
+            $this->fallBack($turn, $inputs, FallbackReason::InputsGone);
+
+            return;
+        }
         $steps = $this->journal->steps($turn);
         $last = $steps->lastReply();
 
@@ -56,7 +67,7 @@ final readonly class TurnLoop
             try {
                 [$prompt, $reply] = $this->restore($turn, (string) $last->model_call_id);
             } catch (InvalidArgumentException|ModelNotFoundException|UnsupportedFormatVersion $e) {
-                $this->fallBack($turn, $mode, $inputs, TurnState::Failed, 'Rozpracovaný tah nejde obnovit: '.$e->getMessage());
+                $this->fallBack($turn, $inputs, FallbackReason::UnrecoverableRecord, 'Rozpracovaný tah nejde obnovit: '.$e->getMessage());
 
                 return;
             }
@@ -64,19 +75,34 @@ final readonly class TurnLoop
         }
 
         while ($reply->toolCalls() !== []) {
-            $results = $this->calls->run($turn, $replySeq, $reply->toolCalls(), $steps);
+            $results = $this->calls->run($turn, $mode, $replySeq, $reply->toolCalls(), $steps);
             $prompt = $prompt->followedBy(Message::assistant($reply), Message::toolResults(...$results));
+            $steps = $this->journal->steps($turn);
 
-            if ($this->journal->steps($turn)->toolCalls() >= $mode->toolCallLimit()) {
-                $this->fallBack($turn, $mode, $inputs, TurnState::Done);
+            if ($steps->toolCalls() >= $mode->toolCallLimit()) {
+                $this->fallBack($turn, $inputs, FallbackReason::ToolLimit);
 
                 return;
             }
             [$reply, $replySeq] = $this->ask($turn, $prompt);
         }
 
-        $mode->finish(new TurnEnd($turn, $inputs, $reply));
+        $reason = $mode->finish(new TurnEnd($turn, $inputs, $reply));
+
+        if ($reason !== null) {
+            $this->fallBack($turn, $inputs, $reason);
+
+            return;
+        }
         $this->journal->finish($turn, TurnState::Done);
+    }
+
+    /**
+     * Ukončí běžící tah zálohou bez dalšího volání modelu (vyčerpané pokusy jobu, strop převzetí).
+     */
+    public function abandon(AssistantTurn $turn, TurnSubject $subject, FallbackReason $reason): void
+    {
+        $this->fallBack($turn, $this->inputs($turn, $subject), $reason);
     }
 
     /**
@@ -106,10 +132,24 @@ final readonly class TurnLoop
         return [$call->prompt, $call->reply ?? throw new InvalidArgumentException("Záznam volání {$modelCallId} nemá odpověď.")];
     }
 
-    private function fallBack(AssistantTurn $turn, TurnMode $mode, TurnInputs $inputs, TurnState $state, ?string $error = null): void
+    private function inputs(AssistantTurn $turn, TurnSubject $subject): TurnInputs
     {
-        $this->handoff->ask($turn, $mode->handoffQuestion());
-        $mode->finish(new TurnEnd($turn, $inputs, null));
-        $this->journal->finish($turn, $state, $error);
+        $sources = $this->modes->of($turn->mode)->sources();
+
+        return CompanyContext::run($turn->companyId, fn () => $subject->inputs($turn->subjectId, $sources, $turn->afterInputId, $turn->lastInputId));
+    }
+
+    /**
+     * Záloha: zákazník dostane od režimu, co mu režim předává (když to důvod dovolí), řemeslník
+     * návrh předání a tah skončí podle modulu důvodu. Po pádu kdekoli uprostřed se dá zopakovat:
+     * zpráva zákazníkovi i návrh mají klíč tahu a stejný obsah.
+     */
+    private function fallBack(AssistantTurn $turn, TurnInputs $inputs, FallbackReason $reason, ?string $error = null): void
+    {
+        $fallback = $this->fallbacks->of($reason);
+        $notified = $fallback->tellsCustomer() && $this->modes->of($turn->mode)->fallBack($turn, $inputs);
+        $this->handoff->ask($turn, $reason, $notified);
+        $failed = $fallback->failed();
+        $this->journal->finish($turn, $failed ? TurnState::Failed : TurnState::Done, $failed ? $error ?? $reason->value : null);
     }
 }

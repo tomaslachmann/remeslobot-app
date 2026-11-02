@@ -6,6 +6,9 @@ use App\Domain\Ai\Effort;
 use App\Domain\Ai\Thinking;
 use App\Domain\Assistant\AssistantMode;
 use App\Domain\Assistant\AssistantServiceProvider;
+use App\Domain\Assistant\AssistantTurn;
+use App\Domain\Assistant\FallbackReason;
+use App\Domain\Assistant\Subjects\TurnInputs;
 use App\Domain\Assistant\TurnEnd;
 use App\Support\Registry\Named;
 
@@ -20,8 +23,8 @@ interface TurnMode extends Named
     public function mode(): AssistantMode;
 
     /**
-     * Kolik volání nástrojů smí tah udělat (návrh §1.3). Po stropu se model už nevolá
-     * a tah skončí otázkou řemeslníkovi.
+     * Kolik volání nástrojů smí tah udělat (návrh §1.3), i uvnitř jedné odpovědi modelu: volání
+     * nad strop brána odmítne. Po stropu se model už nevolá a tah skončí zálohou.
      */
     public function toolCallLimit(): int;
 
@@ -33,7 +36,10 @@ interface TurnMode extends Named
     /** `null` = výchozí úsilí z konfigurace. */
     public function effort(): ?Effort;
 
-    /** Smí model v jedné odpovědi volat víc nástrojů? V režimech zákazníka ne. */
+    /**
+     * Smí model v jedné odpovědi volat víc nástrojů? V režimech zákazníka ne: požadavek jde
+     * poskytovateli a každé další volání téže odpovědi brána odmítne.
+     */
     public function parallelToolCalls(): bool;
 
     /**
@@ -45,14 +51,18 @@ interface TurnMode extends Named
      */
     public function sources(): array;
 
-    /** Otázka řemeslníkovi, kterou tah v tomto režimu předá, co sám nezvládne (záloha). */
-    public function handoffQuestion(): string;
+    /**
+     * Konec tahu: model odpověděl bez volání nástrojů. Modul předá, co režim předává (invariant
+     * odchozí zprávy, návrh §1.3), nebo vrátí důvod zálohy, když odpověď předat nemůže; zálohu
+     * pak obslouží jádro. Po pádu se může zavolat znovu se stejným koncem, proto předává
+     * idempotentně (klíče z `TurnKey`).
+     */
+    public function finish(TurnEnd $end): ?FallbackReason;
 
     /**
-     * Konec tahu: model odpověděl bez volání nástrojů, nebo tah končí zálohou (strop volání,
-     * neobnovitelný tah; odpověď je pak `null` a otázku řemeslníkovi už položilo jádro). Modul
-     * předá, co režim předává (invariant odchozí zprávy, návrh §1.3). Po pádu se může zavolat
-     * znovu se stejným koncem, proto předává idempotentně (klíče z `TurnKey`).
+     * Záloha: co režim předá mimo řemeslníka (zákazníkovi šablonu předání). Otázku řemeslníkovi
+     * položí jádro. Vrátí, jestli zákazník zprávu dostal; odmítnutí odchozích zpráv je výsledek,
+     * ne výjimka. Idempotentní jako {@see finish()}.
      */
-    public function finish(TurnEnd $end): void;
+    public function fallBack(AssistantTurn $turn, TurnInputs $inputs): bool;
 }

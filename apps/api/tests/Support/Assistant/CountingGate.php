@@ -24,4 +24,9 @@ final class CountingGate implements ToolGate
 
         return $this->gate->decide($call, $turn);
     }
+
+    public function refuse(ToolCall $call, string $reason): GateVerdict
+    {
+        return $this->gate->refuse($call, $reason);
+    }
 }

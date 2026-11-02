@@ -1,0 +1,27 @@
+<?php
+
+namespace App\Domain\Assistant;
+
+use App\Domain\Assistant\Fallbacks\TurnFallback;
+
+/**
+ * Proč tah skončil zálohou (návrh §1.3): co sám nezvládl, předá řemeslníkovi návrhem
+ * `handoff` s odkazy na vstupy a čekající nástroje a kódem důvodu (rozhodnutí zakladatele
+ * 2. 11. 2026: řemeslník se dozví, co se mělo stát a kdo co chtěl). Co důvod znamená pro konec
+ * tahu, říká jeho modul ({@see TurnFallback}); jádro podle důvodu nevětví.
+ */
+enum FallbackReason: string
+{
+    /** Tah došel na strop volání nástrojů režimu. */
+    case ToolLimit = 'tool_limit';
+    /** Režim odpověď modelu zákazníkovi předat nemůže (bez `reply_customer`, #104). */
+    case NoCustomerReply = 'no_customer_reply';
+    /** Rozpracovaný tah nejde obnovit: záznam volání modelu chybí nebo ho kodek nepřečte. */
+    case UnrecoverableRecord = 'unrecoverable_record';
+    /** Job tahu vyčerpal pokusy (selhání modelu, opakovaná výjimka). */
+    case RetriesExhausted = 'retries_exhausted';
+    /** Tah převzal job víckrát, než je strop (pád workeru znovu a znovu). */
+    case ResumeLimit = 'resume_limit';
+    /** Vstupy tahu už nejsou (výmaz, smazaná místnost). */
+    case InputsGone = 'inputs_gone';
+}

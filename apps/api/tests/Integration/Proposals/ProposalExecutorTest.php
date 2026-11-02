@@ -6,12 +6,13 @@ use App\Domain\Actions\Outcome;
 use App\Domain\Actions\SignatureVerifier;
 use App\Domain\Company\Company;
 use App\Domain\Events\EventConsumers;
-use App\Domain\Proposals\Commands\CustomerReply\CustomerReplies;
 use App\Domain\Proposals\DeviceSignature;
 use App\Domain\Proposals\Proposals as DomainProposals;
 use App\Domain\Proposals\ProposalSignature;
 use App\Domain\Proposals\SettlementOutcome;
 use App\Domain\Rooms\InitiatedBy;
+use App\Domain\Rooms\Outbound\ApprovedReply;
+use App\Domain\Rooms\Outbound\OutboundMessages;
 use App\Domain\Steps\AssistantStep;
 use App\Support\Tenancy\CompanyContext;
 use App\Support\Tenancy\Connections;
@@ -23,8 +24,8 @@ use Tests\Support\Firmy;
 use Tests\Support\People;
 use Tests\Support\Proposals;
 use Tests\Support\Proposals\AcceptSignatures;
-use Tests\Support\Proposals\RecordingReplies;
 use Tests\Support\Proposals\TestCommand;
+use Tests\Support\Rooms\RecordingOutbound;
 
 // Exekutor je konzument logu: vidí jen commitnuté události, proto bez obalující transakce.
 uses(CistaDatabaze::class);
@@ -149,7 +150,7 @@ it('stažený návrh je v deníku „zahodil“ a v místnosti „staženo“', 
         ->and(settledInRoom($a)[0]['outcome'])->toBe('withdrawn');
 });
 
-it('schválená odpověď zákazníkovi jde za parťáka do místnosti návrhu s initiated_by určeným při vzniku a se schvalujícím', function (InitiatedBy $initiatedBy) {
+it('schválená odpověď zákazníkovi jde za parťáka do místnosti návrhu s initiated_by určeným při vzniku, se schvalujícím a s oznámením AI jako šablona tahu', function (InitiatedBy $initiatedBy) {
     [$a] = Firmy::dve();
     $room = Proposals::room($a);
     Proposals::room($a, '+420777000111');
@@ -160,16 +161,19 @@ it('schválená odpověď zákazníkovi jde za parťáka do místnosti návrhu s
 
     runProposalExecutor();
 
-    expect(RecordingReplies::$sent)->toHaveCount(1)
-        ->and(RecordingReplies::$sent[0]['reply'])->initiatedBy->toBe($initiatedBy)->roomId->toBe($room)->reply->toEqual($reply)
+    $sent = RecordingOutbound::$sent;
+    expect($sent)->toHaveCount(1)
+        ->and($sent[0]['message'])->initiatedBy->toBe($initiatedBy)->roomId->toBe($room)->channel->toBe('sms')
+        ->disclosure->toBe('Dobrý den, jsem Bára, AI asistentka řemeslníka.')
+        ->and($sent[0]['message']->content)->toBeInstanceOf(ApprovedReply::class)->reply->toEqual($reply)
         ->proposalId->toBe($approval)->approvedBy->toBe($user)
-        ->and(RecordingReplies::$sent[0]['actor'])->kind->toBe(ActorKind::Assistant)->companyId->toBe($a->id)->id->toBeNull()
+        ->and($sent[0]['actor'])->kind->toBe(ActorKind::Assistant)->companyId->toBe($a->id)->id->toBeNull()
         ->and(array_column(proposalSteps($a), 'kind'))->toBe(['proposed', 'did'])
         ->and(proposalSteps($a)[1]['deferred_command'])->toBe('customer_reply');
 })->with(InitiatedBy::cases());
 
 it('bez odchozích zpráv (#36) návrh odpovědi zákazníkovi nevznikne', function () {
-    app()->offsetUnset(CustomerReplies::class);
+    app()->offsetUnset(OutboundMessages::class);
     [$a] = Firmy::dve();
     $room = Proposals::room($a);
 

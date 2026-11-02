@@ -99,26 +99,31 @@ final class CompanyTable
      */
     public static function enableLogRls(string $table, ?string $connection = null): void
     {
-        self::logRls($table, $connection, updatable: false);
+        self::logRls($table, $connection);
     }
 
     /**
      * Technický log se stavem, který se během zápisu mění (tah parťáka: běží, hotovo): jako
-     * {@see enableLogRls()} a navíc smí aplikace měnit záznamy firmy v kontextu. Mazat dál
-     * nesmí a firmu záznamu změnit nejde (WITH CHECK podle kontextu).
+     * {@see enableLogRls()} a navíc smí aplikace v kontextu firmy měnit jen sloupce `$updatable`
+     * (sloupcové právo). Mazat dál nesmí a firmu záznamu změnit nejde (WITH CHECK podle kontextu).
+     *
+     * @param  non-empty-list<string>  $updatable
      */
-    public static function enableUpdatableLogRls(string $table, ?string $connection = null): void
+    public static function enableUpdatableLogRls(string $table, array $updatable, ?string $connection = null): void
     {
-        self::logRls($table, $connection, updatable: true);
+        self::logRls($table, $connection, $updatable);
     }
 
-    private static function logRls(string $table, ?string $connection, bool $updatable): void
+    /**
+     * @param  list<string>  $updatable  sloupce, které smí aplikace měnit; prázdné = jen připisovat
+     */
+    private static function logRls(string $table, ?string $connection, array $updatable = []): void
     {
         $db = DB::connection($connection);
         $quoted = $db->getQueryGrammar()->wrapTable($table);
         $column = $db->getQueryGrammar()->wrap('company_id');
         $grants = [
-            Roles::APP => $updatable ? 'select, insert, update' : 'select, insert',
+            Roles::APP => 'select, insert'.($updatable === [] ? '' : ', update ('.$db->getQueryGrammar()->columnize($updatable).')'),
             Roles::RETENTION => 'select, delete',
         ];
         $tenant = self::tenant($db, 'company_id');
@@ -129,7 +134,7 @@ final class CompanyTable
         RowPolicies::enable($db, $table, [
             'select' => ['using' => $tenant],
             'insert' => ['check' => sprintf('%s is not distinct from %s', $column, RowPolicies::CURRENT_COMPANY)],
-            ...($updatable ? $update : []),
+            ...($updatable === [] ? [] : $update),
         ]);
 
         $wrap = fn (string $role) => $db->getQueryGrammar()->wrap($role);

@@ -22,4 +22,18 @@ final class TablePrivileges
             from r
             SQL, [$role, $table])));
     }
+
+    /**
+     * Sloupce, které role smí měnit sloupcovým právem, abecedně.
+     *
+     * @return list<string>
+     */
+    public static function updatableColumns(string $role, string $table): array
+    {
+        return array_column(DB::connection(Connections::OWNER)->select(<<<'SQL'
+            select column_name from information_schema.column_privileges
+            where grantee = ? and table_schema = current_schema() and table_name = ? and privilege_type = 'UPDATE'
+            order by column_name
+            SQL, [$role, $table]), 'column_name');
+    }
 }

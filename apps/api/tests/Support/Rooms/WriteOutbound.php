@@ -1,15 +1,17 @@
 <?php
 
-namespace Tests\Support\Assistant;
+namespace Tests\Support\Rooms;
 
 use App\Domain\Actions\Action;
 use App\Domain\Actions\ActionContext;
+use App\Domain\Actions\Rejection;
 use App\Domain\Rooms\AuthorKind;
 use App\Domain\Rooms\MessageDirection;
 use App\Domain\Rooms\RoomMessage;
 
 /**
- * Odchozí zpráva parťáka do místnosti, jak ji v testu zapíše {@see RecordingOutbox}.
+ * Odchozí zpráva parťáka do místnosti, jak ji v testu zapíše {@see RecordingOutbound}; s kódem
+ * `$rejectWith` ji odchozí zprávy odmítnou (strop, pevná hranice #36).
  */
 final readonly class WriteOutbound implements Action
 {
@@ -18,10 +20,14 @@ final readonly class WriteOutbound implements Action
         public string $channel,
         public string $body,
         public string $initiatedBy,
+        public ?string $rejectWith = null,
     ) {}
 
     public function handle(ActionContext $context): array
     {
+        if ($this->rejectWith !== null) {
+            throw new Rejection($this->rejectWith, 'Odchozí zprávy zprávu odmítly.');
+        }
         $message = RoomMessage::query()->create([
             'room_id' => $this->roomId,
             'direction' => MessageDirection::Outbound,

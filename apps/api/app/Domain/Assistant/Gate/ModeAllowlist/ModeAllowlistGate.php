@@ -26,4 +26,9 @@ final readonly class ModeAllowlistGate implements ToolGate
             ? new GateVerdict(ExecuteDecision::NAME)
             : new GateVerdict(RejectDecision::NAME, "Nástroj {$call->name} tu nemáš. Pokračuj bez něj.");
     }
+
+    public function refuse(ToolCall $call, string $reason): GateVerdict
+    {
+        return new GateVerdict(RejectDecision::NAME, $reason);
+    }
 }

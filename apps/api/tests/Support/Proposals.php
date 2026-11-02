@@ -6,7 +6,6 @@ use App\Domain\Actions\Actor;
 use App\Domain\Actions\Result;
 use App\Domain\Company\Company;
 use App\Domain\Proposals\Actions\RaiseProposal;
-use App\Domain\Proposals\Commands\CustomerReply\CustomerReplies;
 use App\Domain\Proposals\Commands\DeferredCommands;
 use App\Domain\Proposals\DeviceSignature;
 use App\Domain\Proposals\FollowUps\FollowUps;
@@ -23,10 +22,10 @@ use Tests\Support\Proposals\AcceptSignatures;
 use Tests\Support\Proposals\MoneyCommand;
 use Tests\Support\Proposals\Nudge;
 use Tests\Support\Proposals\PollType;
-use Tests\Support\Proposals\RecordingReplies;
 use Tests\Support\Proposals\RenameUserCommand;
 use Tests\Support\Proposals\TestCommand;
 use Tests\Support\Proposals\TestSubject;
+use Tests\Support\Rooms\RecordingOutbound;
 
 /**
  * Harness pro testy návrhů: vznik za parťáka, odpověď za řemeslníka a čtení v kontextu firmy.
@@ -47,8 +46,7 @@ final class Proposals
         foreach ([ProposalTypes::class, FollowUps::class, DeferredCommands::class, ProposalSubjects::class] as $registry) {
             app()->forgetInstance($registry);
         }
-        app()->bind(CustomerReplies::class, RecordingReplies::class);
-        RecordingReplies::$sent = [];
+        RecordingOutbound::reset();
         TestCommand::$executed = [];
         TestCommand::$thrown = false;
         Nudge::$failures = 0;

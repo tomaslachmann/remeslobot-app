@@ -28,6 +28,7 @@ use Illuminate\Database\Eloquent\Model;
  * @property int $output_tokens
  * @property int $cost_microusd
  * @property TurnState $state
+ * @property int $attempts
  * @property string|null $error
  * @property CarbonImmutable $created_at
  * @property CarbonImmutable $updated_at
@@ -68,6 +69,7 @@ final class TurnRecord extends Model
             'input_tokens' => 'integer',
             'output_tokens' => 'integer',
             'cost_microusd' => 'integer',
+            'attempts' => 'integer',
             'created_at' => 'immutable_datetime',
             'updated_at' => 'immutable_datetime',
         ];

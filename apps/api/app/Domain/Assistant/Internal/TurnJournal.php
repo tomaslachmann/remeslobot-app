@@ -33,13 +33,14 @@ final class TurnJournal
     }
 
     /**
-     * Poslední vstup subjektu, který už vzal skončený tah (i neúspěšný: ten předal vstupy
-     * řemeslníkovi otázkou); `null` = žádný.
+     * Poslední vstup subjektu, který už vzal skončený tah režimu `$mode` (i neúspěšný: ten předal
+     * vstupy řemeslníkovi návrhem předání); `null` = žádný. Kurzor je pro každý režim zvlášť:
+     * vstupy jiného režimu (jiné kanály) nepřeskočí.
      */
-    public function answeredUntil(string $companyId, string $subjectType, string $subjectId): ?string
+    public function answeredUntil(string $companyId, AssistantMode $mode, string $subjectType, string $subjectId): ?string
     {
         return CompanyContext::run($companyId, fn () => TurnRecord::query()
-            ->where(['subject_type' => $subjectType, 'subject_id' => $subjectId])
+            ->where(['mode' => $mode, 'subject_type' => $subjectType, 'subject_id' => $subjectId])
             ->where('state', '<>', TurnState::Running)
             ->orderByDesc('created_at')->orderByDesc('id')
             ->first()?->last_input_id);
@@ -65,6 +66,20 @@ final class TurnJournal
         } catch (UniqueConstraintViolationException) {
             return null;
         }
+    }
+
+    /**
+     * Job bere běžící tah (první běh i převzetí po pádu): zvýší počet pokusů a vrátí ho.
+     * Tah, který mezitím skončil, nezmění a vrátí 0.
+     */
+    public function attempt(AssistantTurn $turn): int
+    {
+        $attempts = $this->write($turn->companyId, fn () => DB::connection(Connections::LOG)->scalar(
+            'update assistant_turns set attempts = attempts + 1, updated_at = now() where id = ? and state = ? returning attempts',
+            [$turn->id, TurnState::Running->value],
+        ));
+
+        return is_int($attempts) ? $attempts : 0;
     }
 
     public function steps(AssistantTurn $turn): TurnSteps
@@ -128,7 +143,7 @@ final class TurnJournal
         $this->write($turn->companyId, fn () => TurnRecord::on(Connections::LOG)
             ->whereKey($turn->id)
             ->where('state', TurnState::Running)
-            ->update(['state' => $state, 'error' => $error, 'updated_at' => now()]));
+            ->update(['state' => $state, 'error' => $error, 'updated_at' => DB::raw('now()')]));
     }
 
     /**

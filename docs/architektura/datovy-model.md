@@ -108,11 +108,16 @@ erDiagram
 | `job_contacts` | `person_id`, `note` | kontaktní osoba je také `persons` |
 | `appointments` [A] | `job_id`, `kind` (`survey`, `work`), `state`, `proposed_by` (`customer`, `assistant`, `tradesman`), `hold_expires_at`, `release_reason`, `worker_user_id` | viz stavový automat 9.1; `kind = work` nesmí navrhnout parťák |
 | `appointment_days` | `appointment_id`, `during tstzrange`, `local_date` | **EXCLUDE** překryvu `during` pro jednoho pracovníka mezi termíny ve stavu čeká/domluvený a obsazenými časy |
+| `calendar_settings` | `working_hours` (týdenní úseky), `survey_minutes` | nejvýš jedno nastavení na firmu; délka zaměření je kladná |
 | `busy_times` | `during tstzrange`, `source` (`external_calendar`, `said`), `external_ref` | důvod se neukládá; zákazník vidí jen „obsazeno“ |
 | `absences` [A] | `during daterange`, `return_date`, `state` (`active`, `ended`) | během nepřítomnosti scénář nabízí termíny až od `return_date` |
 | `holidays` | `date`, `name` | české svátky jako data, sdílená tabulka bez RLS |
 | `measurements` [A] | `job_id`, `waste_bp` (prořez v setinách procenta), `origin_ref` | výměru počítá deterministicky `MeasurementTotals` v PHP s golden fixtures (ADR 0042) |
 | `measured_areas` | `name`, `length_mm`, `width_mm`, `area_mm2`, `perimeter_mm`, `door_count`, `door_width_mm` | délky v milimetrech, žádné floaty |
+
+`Availability::slots` počítá z úplného `CalendarSnapshot`: nastavení pracovní doby a délky zaměření, termíny a jejich stavy, obsazené úseky a nepřítomnosti jedné firmy. Seznamy zdrojů jsou povinné; volající je musí předat úplné pro požadovaný rozsah, včetně záznamů přes jeho hranice. Výpočet se nepokouší chybějící zdroj nahradit prázdným seznamem. Vznik a načítání termínů řeší #27, obsazena a nepřítomnosti #79 a #80; až budou dostupné, sestavující vrstva musí číst údaje pouze v kontextu dané firmy. Nastavení firmy načte `CompanyCalendar` v jejím kontextu; časové záznamy přijímá výslovně od volajícího, dokud nevzniknou jejich úložiště.
+
+Intervaly jsou `[od, do)` a jsou vrácené v UTC. Výsledek zaměření vzniká postupným dělením každého souvislého volného úseku délkou firmy, od začátku tohoto úseku. Práce vrací souvislé úseky bez pevné délky. Výsledek se může po výpočtu změnit: přijetí termínu musí překryv ověřit atomicky podle #27, samotný výpočet nic nerezervuje.
 
 ---
 

@@ -162,6 +162,10 @@ Termín, kdy řemeslník jede k zákazníkovi změřit a prohlédnout, co se bud
 _Kód_: AppointmentKind.Survey
 _Avoid_: obhlídka, prohlídka
 
+**Volný čas**:
+Úsek pracovní doby, který nezasahuje do obsazena, aktivní nepřítomnosti ani termínu čekajícího na jednu ze stran nebo domluveného termínu. Výpočet zaměření nabízí po sobě jdoucí časy o délce nastavené firmou; práce vrací celé souvislé volné úseky. Výsledek je nabídka, nikoli rezervace; při založení termínu je nutné souběh znovu ověřit.
+_Kód_: Availability, TimeRange
+
 **Výměra**:
 Výsledek zaměření: plochy, metry lišt a prořez, ze kterých vzniká nabídka a nákup materiálu.
 _Kód_: Measurement

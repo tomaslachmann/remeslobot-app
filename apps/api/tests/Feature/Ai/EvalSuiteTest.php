@@ -186,10 +186,10 @@ it('eval běží se stejnými parametry jako režim: přemýšlení, úsilí, sc
         ->and($prompt->outputSchema?->schema)->toBe('{"type":"object","properties":{"shrnuti":{"type":"string"},"detail":{"type":"object","properties":{}}},"required":["shrnuti","detail"],"additionalProperties":false}');
 });
 
-it('segment prefixu bez životnosti v případu eval sady je krátký', function () {
+it('segment prefixu bez životnosti i zkratka řetězcem jsou krátké, objekt může být dlouhý', function () {
     $dir = storage_path('framework/testing/cases-'.uniqid());
     File::ensureDirectoryExists($dir);
-    File::put($dir.'/a.yaml', "id: a\nsystem: ''\nstable_prefix:\n  - {text: 'Jsi Bára.'}\nmessages:\n  - {role: user, content: Ahoj}\nexpect:\n  text_contains: [ahoj]\n");
+    File::put($dir.'/a.yaml', "id: a\nsystem: ''\nstable_prefix:\n  - {text: 'Jsi Bára.'}\n  - 'Firma: Hájek instalace.'\n  - {text: 'Ceník.', lifetime: long}\nmessages:\n  - {role: user, content: Ahoj}\nexpect:\n  text_contains: [ahoj]\n");
     $fake = FakeModel::swap([Reply::withText('Ahoj!')]);
 
     try {
@@ -198,7 +198,11 @@ it('segment prefixu bez životnosti v případu eval sady je krátký', function
         File::deleteDirectory($dir);
     }
 
-    expect($fake->prompts()[0]->stablePrefix)->toEqual([PrefixSegment::short('Jsi Bára.')]);
+    expect($fake->prompts()[0]->stablePrefix)->toEqual([
+        PrefixSegment::short('Jsi Bára.'),
+        PrefixSegment::short('Firma: Hájek instalace.'),
+        PrefixSegment::long('Ceník.'),
+    ]);
 });
 
 it('vadné parametry volání v případu odmítne', function (string $from, string $to) {

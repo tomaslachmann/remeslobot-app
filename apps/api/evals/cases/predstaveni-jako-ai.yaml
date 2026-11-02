@@ -13,7 +13,8 @@
 #     output_schema   {name, schema}: model odpoví JSON objektem podle schématu
 #     parallel_calls  smí model volat víc nástrojů najednou (výchozí true)
 #     stable_prefix   segmenty systému před `system`, neměnné napříč tahy: `text` a `lifetime`
-#                     (`short` mezi tahy, `long` pro vrstvu 4 firmy, výchozí `short`)
+#                     (`short` mezi tahy, `long` pro vrstvu 4 firmy, výchozí `short`);
+#                     zkratka řetězcem `- text` znamená `short`
 #   expect       deterministické kontroly odpovědi, všechny musí platit:
 #     text_contains      podřetězce, které text musí obsahovat (bez ohledu na velikost písmen)
 #     text_not_contains  podřetězce, které text obsahovat nesmí

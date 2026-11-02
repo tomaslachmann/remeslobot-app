@@ -6,6 +6,7 @@ use App\Domain\Ai\Internal\Provider\ProviderModel;
 use App\Domain\Ai\Message;
 use App\Domain\Ai\ModelFailed;
 use App\Domain\Ai\OpaqueBlock;
+use App\Domain\Ai\PrefixSegment;
 use App\Domain\Ai\Prompt;
 use App\Domain\Ai\Reply;
 use App\Domain\Ai\StopReason;
@@ -29,6 +30,19 @@ const ANTHROPIC_MODEL = 'eu.anthropic.claude-haiku-5-5';
 function anthropicModel(RecordedTransport $transport): ProviderModel
 {
     return new ProviderModel('Bedrock', new AnthropicTranslator(ANTHROPIC_MODEL, 1024, new Images(Storage::fake('images'))), $transport);
+}
+
+/**
+ * Prompt, který mohl zapsat hodinovou cache (segment firmy).
+ */
+function longCachePrompt(): Prompt
+{
+    return new Prompt(
+        system: 'Zákazník: Jana.',
+        messages: [Message::user('Ahoj')],
+        purpose: 'test',
+        stablePrefix: [PrefixSegment::short('Jsi Bára, AI asistentka.'), PrefixSegment::long('Firma: Hájek instalace.')],
+    );
 }
 
 /**
@@ -184,11 +198,31 @@ it('zápis do cache rozdělí podle životnosti z usage.cache_creation', functio
         ->toEqual(new Usage(2048, 503, 1800, 148, 100));
 });
 
-it('součet zápisu bez rozpadu podle životnosti patří krátké cache', function () {
+it('součet zápisu bez rozpadu patří cache, kterou request mohl zapsat', function () {
     $events = stoppedEvents('end_turn', textBlockEvents(0, 'Hotovo.'));
     $events[0]['message']['usage']['cache_creation_input_tokens'] = 42;
 
-    expect(decodeStream($events)->usage)->toEqual(new Usage(10, 5, 0, 42, 0));
+    expect(decodeStream($events)->usage)->toEqual(new Usage(10, 5, 0, 42, 0))
+        ->and(decodeStream($events, prompt: longCachePrompt())->usage)->toEqual(new Usage(10, 5, 0, 0, 42));
+});
+
+it('neúplný rozpad zápisu doplní do hodinové cache, když ji request mohl zapsat', function () {
+    $events = stoppedEvents('end_turn', textBlockEvents(0, 'Hotovo.'));
+    $events[0]['message']['usage']['cache_creation_input_tokens'] = 100;
+    $events[0]['message']['usage']['cache_creation'] = ['ephemeral_5m_input_tokens' => 20];
+
+    expect(decodeStream($events)->usage)->toEqual(new Usage(10, 5, 0, 100, 0))
+        ->and(decodeStream($events, prompt: longCachePrompt())->usage)->toEqual(new Usage(10, 5, 0, 20, 80));
+});
+
+it('kumulativní součet zápisu z message_delta bez rozpadu se připočte', function () {
+    $events = stoppedEvents('end_turn', textBlockEvents(0, 'Hotovo.'));
+    $events[0]['message']['usage']['cache_creation_input_tokens'] = 100;
+    $events[0]['message']['usage']['cache_creation'] = ['ephemeral_5m_input_tokens' => 100];
+    $events[array_key_last($events) - 1]['usage']['cache_creation_input_tokens'] = 150;
+
+    expect(decodeStream($events)->usage)->toEqual(new Usage(10, 5, 0, 150, 0))
+        ->and(decodeStream($events, prompt: longCachePrompt())->usage)->toEqual(new Usage(10, 5, 0, 100, 50));
 });
 
 it('důvod zastavení převede na doménový; neznámý na Unknown', function (string $api, StopReason $domain) {

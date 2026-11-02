@@ -57,22 +57,45 @@ final readonly class PromptFields
             'effort' => ['effort', fn () => self::effort(JsonFields::optionalString($request, 'effort'))],
             'thinking' => ['thinking', fn () => Thinking::tryFrom(JsonFields::string($request, 'thinking')) ?? throw new InvalidArgumentException('Neznámé přemýšlení.')],
             'parallel_calls' => ['parallelToolCalls', fn () => JsonFields::bool($request, 'parallel_calls')],
-            'stable_prefix' => ['stablePrefix', fn () => array_map($this->segment(...), JsonFields::objects($request, 'stable_prefix'))],
+            'stable_prefix' => ['stablePrefix', fn () => $this->segments($request)],
         ]);
+    }
+
+    /**
+     * Segmenty stabilního prefixu. V ručním zápisu (eval YAML) smí být segment i řetězec;
+     * znamená krátkou cache.
+     *
+     * @return list<PrefixSegment>
+     */
+    private function segments(stdClass $request): array
+    {
+        return array_map(function (mixed $value): PrefixSegment {
+            if (is_string($value)) {
+                return $this->allowMissing
+                    ? PrefixSegment::short($value)
+                    : throw new InvalidArgumentException('Segment stabilního prefixu musí být objekt s textem a životností.');
+            }
+
+            return $value instanceof stdClass
+                ? $this->segment($value)
+                : throw new InvalidArgumentException('Segment stabilního prefixu musí být objekt nebo řetězec.');
+        }, JsonFields::values($request, 'stable_prefix'));
     }
 
     private function segment(stdClass $segment): PrefixSegment
     {
-        $text = JsonFields::string($segment, 'text');
+        /** @var array{lifetime?: CacheLifetime} $lifetime */
+        $lifetime = $this->present($segment, [
+            'lifetime' => ['lifetime', fn () => self::lifetime(JsonFields::string($segment, 'lifetime'))],
+        ]);
 
-        if ($this->allowMissing && ! property_exists($segment, 'lifetime')) {
-            return new PrefixSegment($text);
-        }
+        return new PrefixSegment(JsonFields::string($segment, 'text'), ...$lifetime);
+    }
 
-        $lifetime = CacheLifetime::tryFrom(JsonFields::string($segment, 'lifetime'))
+    private static function lifetime(string $value): CacheLifetime
+    {
+        return CacheLifetime::tryFrom($value)
             ?? throw new InvalidArgumentException('Neznámá životnost segmentu prefixu.');
-
-        return new PrefixSegment($text, $lifetime);
     }
 
     private function tool(stdClass $tool): Tool

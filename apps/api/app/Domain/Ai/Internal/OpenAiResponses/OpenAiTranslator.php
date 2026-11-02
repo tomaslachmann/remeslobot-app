@@ -82,7 +82,7 @@ final readonly class OpenAiTranslator implements Translator
         ReasoningModes::param($this->model, $thinking, $effort);
     }
 
-    public function decoder(ReplyAssembler $reply): Decoder
+    public function decoder(ReplyAssembler $reply, Prompt $prompt): Decoder
     {
         return new OpenAiDecoder($reply, $this->model);
     }
@@ -105,7 +105,8 @@ final readonly class OpenAiTranslator implements Translator
     /**
      * Klíč cache pro stabilní prefix: requesty se stejnými nástroji a prefixem jdou na stejnou
      * cache. OpenAI cachuje prefix sám, klíč jen směruje; bez stabilního prefixu se neposílá.
-     * Životnost segmentu OpenAI nemá jak vyjádřit, do klíče proto nepatří.
+     * Dlouhou retenci (`prompt_cache_retention`) zatím nemapujeme, životnost segmentu do klíče
+     * proto nepatří.
      */
     private static function cacheKey(Prompt $prompt): ?string
     {

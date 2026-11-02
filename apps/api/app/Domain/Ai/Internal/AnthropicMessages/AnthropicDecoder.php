@@ -59,6 +59,8 @@ final class AnthropicDecoder implements Decoder
     public function __construct(
         private readonly ReplyAssembler $reply,
         private readonly string $model,
+        /** request mohl zapsat i hodinovou cache; bez rozpadu se do ní počítá zbytek */
+        private readonly bool $longCache = false,
     ) {}
 
     public function add(SseEvent $event): void
@@ -98,26 +100,55 @@ final class AnthropicDecoder implements Decoder
 
     private function usage(stdClass $usage): void
     {
-        // Rozpad zápisu podle životnosti (`cache_creation`) posílá API novější verze; starší
-        // posílají jen součet, ten patří krátké cache (dřív se jiná nepoužívala).
-        $creation = JsonFields::optionalObject($usage, 'cache_creation');
-        $total = JsonFields::optionalInt($usage, 'cache_creation_input_tokens') ?? 0;
+        [$write5m, $write1h] = $this->cacheWrites(
+            JsonFields::optionalInt($usage, 'cache_creation_input_tokens') ?? 0,
+            JsonFields::optionalObject($usage, 'cache_creation'),
+        );
 
         $this->usage = [
             JsonFields::int($usage, 'input_tokens'),
             JsonFields::int($usage, 'output_tokens'),
             JsonFields::optionalInt($usage, 'cache_read_input_tokens') ?? 0,
-            self::cacheWrite($creation, 'ephemeral_5m_input_tokens') ?? ($creation === null ? $total : 0),
-            self::cacheWrite($creation, 'ephemeral_1h_input_tokens') ?? 0,
+            $write5m,
+            $write1h,
         ];
     }
 
     /**
-     * Zápis do jedné životnosti cache z rozpadu `usage.cache_creation`.
+     * Zápis do cache podle životnosti z rozpadu `usage.cache_creation`. Když rozpad chybí nebo
+     * je neúplný, zbytek do součtu patří do hodinové cache, pokud ji request mohl zapsat; jinak
+     * do krátké. Hodinový zápis je dražší, útrata se tak nepodhodnotí.
+     *
+     * @return array{0: int, 1: int} zápis do krátké a hodinové cache
      */
-    private static function cacheWrite(?stdClass $creation, string $field): ?int
+    private function cacheWrites(int $total, ?stdClass $creation): array
     {
-        return $creation === null ? null : JsonFields::optionalInt($creation, $field);
+        if ($creation === null) {
+            return $this->longCache ? [0, $total] : [$total, 0];
+        }
+
+        $write5m = JsonFields::optionalInt($creation, 'ephemeral_5m_input_tokens') ?? 0;
+        $write1h = JsonFields::optionalInt($creation, 'ephemeral_1h_input_tokens') ?? 0;
+        $missing = $total - $write5m - $write1h;
+
+        if ($missing <= 0) {
+            return [$write5m, $write1h];
+        }
+
+        if ($this->longCache) {
+            $write1h += $missing;
+        } else {
+            $write5m += $missing;
+        }
+
+        Log::warning('Anthropic neposlal úplný rozpad zápisu do cache, zbytek dopočten.', [
+            'total' => $total,
+            'write_5m' => $write5m,
+            'write_1h' => $write1h,
+            'long_cache' => $this->longCache,
+        ]);
+
+        return [$write5m, $write1h];
     }
 
     private function start(int $index, stdClass $block): void
@@ -177,16 +208,21 @@ final class AnthropicDecoder implements Decoder
         $this->reply->stop(self::stopReason(JsonFields::string(JsonFields::object($data, 'delta'), 'stop_reason')));
         $usage = JsonFields::object($data, 'usage');
         [$input, , $cacheRead, $write5m, $write1h] = $this->usage;
+        $total = JsonFields::optionalInt($usage, 'cache_creation_input_tokens');
         $creation = JsonFields::optionalObject($usage, 'cache_creation');
 
-        // Rozpad z `message_delta` nahradí hodnoty z `message_start`, které jsou kumulativní.
-        // Samotný součet bez rozpadu už nic neupřesní (start ho má taky), proto se použije,
-        // jen když start zápis nevykázal vůbec.
+        // Údaje v `message_delta` jsou kumulativní. Rozpad nahradí hodnoty z `message_start`;
+        // samotný součet bez rozpadu se použije, jen když je vyšší než dosud známý zápis.
         if ($creation !== null) {
-            $write5m = self::cacheWrite($creation, 'ephemeral_5m_input_tokens') ?? 0;
-            $write1h = self::cacheWrite($creation, 'ephemeral_1h_input_tokens') ?? 0;
-        } elseif ($write5m + $write1h === 0) {
-            $write5m = JsonFields::optionalInt($usage, 'cache_creation_input_tokens') ?? 0;
+            [$write5m, $write1h] = $this->cacheWrites($total ?? ($write5m + $write1h), $creation);
+        } elseif ($total !== null && $total > $write5m + $write1h) {
+            $delta = $total - $write5m - $write1h;
+
+            if ($this->longCache) {
+                $write1h += $delta;
+            } else {
+                $write5m += $delta;
+            }
         }
 
         $this->usage = [

@@ -1,0 +1,203 @@
+<?php
+
+use App\Domain\Actions\Action;
+use App\Domain\Actions\ActionContext;
+use App\Domain\Actions\Actions;
+use App\Domain\Actions\Actor;
+use App\Domain\Ai\FakeModel;
+use App\Domain\Ai\Internal\Recording\ModelCallNotRecorded;
+use App\Domain\Ai\Model;
+use App\Domain\Ai\ModelFailed;
+use App\Domain\Ai\Prompt;
+use App\Domain\Ai\Reply;
+use App\Domain\Ai\Usage;
+use App\Domain\Company\Company;
+use App\Support\Tenancy\CompanyContext;
+use App\Support\Tenancy\Connections;
+use Illuminate\Database\QueryException;
+use Illuminate\Support\Facades\DB;
+use Illuminate\Support\Facades\Exceptions;
+use Illuminate\Support\Facades\File;
+use Illuminate\Support\Str;
+use Tests\Support\CistaDatabaze;
+use Tests\Support\Firmy;
+use Tests\Support\ModelCallRecords;
+
+/*
+ * Záznam volání modelu: co se zapíše a kdy. Zapisuje se vlastním spojením a commituje
+ * nezávisle na volajícím (ADR 0035), proto se ověřuje po skutečném commitu, proto Integration.
+ * Izolaci firem testuje ModelCallIsolationTest, retenci ModelCallRetentionTest.
+ */
+
+uses(CistaDatabaze::class);
+
+it('zaznamená každé volání: firmu z actingFor, vstup, výstup, model, latenci, tokeny a cenu', function () {
+    $a = Firmy::vytvor('Hájek podlahy');
+    config(['ai.model' => 'eu.anthropic.claude-sonnet-5-5', 'ai.calls.retention_days' => 7]);
+    FakeModel::swap([Reply::withText('Jsem AI.', new Usage(inputTokens: 1000, outputTokens: 200, cacheReadTokens: 500))]);
+
+    ModelCallRecords::callFor($a, 'Dobrý den');
+
+    $call = ModelCallRecords::all()->sole();
+
+    expect($call->company_id)->toBe($a->id)
+        ->and($call->purpose)->toBe('test')
+        ->and($call->provider)->toBe('fake')
+        ->and($call->model)->toBe('eu.anthropic.claude-sonnet-5-5')
+        ->and($call->status)->toBe('ok')
+        ->and($call->stop_reason)->toBe('end_turn')
+        ->and(json_decode($call->request, true)['messages'][0]['content'][0]['text'])->toBe('Dobrý den')
+        ->and(json_decode($call->response, true)['content'][0]['text'])->toBe('Jsem AI.')
+        ->and($call->input_tokens)->toBe(1000)
+        ->and($call->output_tokens)->toBe(200)
+        ->and($call->cache_read_tokens)->toBe(500)
+        // 1000 × 2,2 + 200 × 11 + 500 × 0,11 (čtení z cache 0,05× vstupu) = 4455 µUSD
+        ->and($call->cost_microusd)->toBe(4455)
+        ->and($call->latency_ms)->toBeGreaterThanOrEqual(0)
+        ->and($call->first_text_ms)->not->toBeNull()
+        ->and($call->retention_days)->toBe(7)
+        ->and(ModelCallRecords::retentionSeconds())->toBe(7 * 24 * 3600);
+});
+
+it('volání v actingFor firmy (mimo run) zapíše záznam za firmu a hlavní spojení během něj nedrží transakci', function () {
+    $a = Firmy::vytvor('Hájek podlahy');
+    $duringCall = null;
+    FakeModel::swap([function () use (&$duringCall) {
+        $duringCall = [
+            'main' => DB::connection(Connections::APP)->transactionLevel(),
+            'log' => DB::connection(Connections::LOG)->transactionLevel(),
+        ];
+
+        return Reply::withText('ok');
+    }]);
+
+    ModelCallRecords::callFor($a);
+
+    expect($duringCall)->toBe(['main' => 0, 'log' => 0])
+        ->and(ModelCallRecords::all()->sole()->company_id)->toBe($a->id)
+        ->and(DB::connection(Connections::LOG)->transactionLevel())->toBe(0);
+});
+
+it('eval zaznamená bez firmy, i selhání, a výjimku pošle dál', function () {
+    FakeModel::swap([fn () => throw ModelFailed::because('poskytovatel nedostupný')]);
+
+    expect(fn () => ModelCallRecords::callEval())->toThrow(ModelFailed::class, 'poskytovatel nedostupný');
+
+    $call = ModelCallRecords::all()->sole();
+    expect($call->company_id)->toBeNull()
+        ->and($call->purpose)->toBe(Prompt::PURPOSE_EVAL)
+        ->and($call->status)->toBe('failed')
+        ->and($call->error)->toBe('poskytovatel nedostupný')
+        ->and($call->response)->toBeNull()
+        ->and($call->cost_microusd)->toBeNull();
+});
+
+it('záznam bez firmy smí být jen eval: aplikace odmítne volat a databáze odmítne zapsat', function () {
+    $fake = FakeModel::swap([Reply::withText('ok')]);
+    $owner = DB::connection(Connections::OWNER)->table('model_calls');
+
+    expect(fn () => app(Model::class)->reply(ModelCallRecords::prompt()))->toThrow(LogicException::class, 'Bez firmy smí jen eval')
+        ->and($fake->prompts())->toBe([])
+        // Vlastník obchází RLS, check platí i pro něj.
+        ->and(fn () => $owner->insert(ModelCallRecords::row(null)))->toThrow(QueryException::class, 'model_calls_company_or_eval');
+
+    $owner->insert(ModelCallRecords::row(null, ['purpose' => Prompt::PURPOSE_EVAL]));
+
+    expect(ModelCallRecords::all()->pluck('purpose')->all())->toBe([Prompt::PURPOSE_EVAL]);
+});
+
+it('model mimo ceník zaznamená bez ceny', function () {
+    $a = Firmy::vytvor('Hájek podlahy');
+    config(['ai.model' => 'nejaky-jiny-model']);
+    FakeModel::swap([Reply::withText('Ahoj', new Usage(inputTokens: 10, outputTokens: 5))]);
+
+    ModelCallRecords::callFor($a);
+
+    expect(ModelCallRecords::all()->sole()->cost_microusd)->toBeNull();
+});
+
+it('záznam selhání přežije rollback transakce volajícího', function () {
+    $a = Firmy::vytvor('Hájek podlahy');
+    FakeModel::swap([fn () => throw ModelFailed::because('poskytovatel nedostupný')]);
+
+    expect(fn () => CompanyContext::run($a->id, fn () => app(Model::class)->reply(ModelCallRecords::prompt())))->toThrow(ModelFailed::class);
+
+    expect(ModelCallRecords::all()->map(fn (stdClass $record) => [$record->company_id, $record->status])->all())
+        ->toBe([[$a->id, 'failed']]);
+});
+
+it('zápis záznamu nečeká věčně na zámek volajícího: po lock_timeout se nahlásí a odpověď se vrátí', function () {
+    $a = Firmy::vytvor('Hájek podlahy');
+    Exceptions::fake();
+    FakeModel::swap([Reply::withText('ok')]);
+    $timeout = 'database.connections.'.Connections::LOG.'.server_options.lock_timeout';
+    $default = config($timeout);
+
+    expect($default)->toBe('5s')
+        ->and(DB::connection(Connections::LOG)->scalar('show lock_timeout'))->toBe('5s');
+
+    config([$timeout => '200ms']);
+    DB::purge(Connections::LOG);
+
+    try {
+        // Zamčená firma: cizí klíč záznamu čeká na zámek, který drží tentýž proces.
+        $answer = CompanyContext::run($a->id, function () use ($a) {
+            Company::query()->lockForUpdate()->findOrFail($a->id);
+
+            return app(Model::class)->reply(ModelCallRecords::prompt())->text();
+        });
+    } finally {
+        config([$timeout => $default]);
+        DB::purge(Connections::LOG);
+    }
+
+    expect($answer)->toBe('ok')
+        ->and(ModelCallRecords::all())->toHaveCount(0);
+    Exceptions::assertReported(fn (ModelCallNotRecorded $e) => str_contains($e->getMessage(), '55P03'));
+});
+
+it('zápis záznamu v transakci, která firmu zakládá, nečeká: firmu ještě nevidí, hned selže na cizím klíči a nahlásí se', function () {
+    Exceptions::fake();
+    FakeModel::swap([Reply::withText('ok')]);
+    $id = (string) Str::uuid7();
+    $createAndCall = new class implements Action
+    {
+        public function handle(ActionContext $context): array
+        {
+            Company::query()->forceCreate(['id' => $context->companyId(), 'slug' => 'nova-'.Str::lower(Str::random(4)), 'name' => 'Nová firma']);
+
+            return ['answer' => app(Model::class)->reply(ModelCallRecords::prompt())->text()];
+        }
+    };
+
+    $start = hrtime(true);
+    $result = app(Actions::class)->run(Actor::system($id), $createAndCall);
+    $seconds = (hrtime(true) - $start) / 1e9;
+
+    // `lock_timeout` logu je 5 s; zápis na něj nečekal.
+    expect($result->data)->toBe(['answer' => 'ok'])
+        ->and($seconds)->toBeLessThan(2.0)
+        ->and(ModelCallRecords::all())->toHaveCount(0);
+    Exceptions::assertReported(fn (ModelCallNotRecorded $e) => str_contains($e->getMessage(), '23503'));
+});
+
+it('eval report má latenci a cenu ze stejného měření jako záznam volání', function () {
+    $reports = storage_path('framework/testing/evals-'.uniqid());
+    config(['ai.evals.reports' => $reports, 'ai.model' => 'eu.anthropic.claude-haiku-5-5']);
+    FakeModel::swap([function () {
+        usleep(5_000);
+
+        return Reply::withToolCall('preda_remeslnikovi', ['shrnuti' => 'x'], text: 'Dobrý den, jsem AI.', usage: new Usage(inputTokens: 1000, outputTokens: 100));
+    }]);
+
+    try {
+        $this->artisan('evals:run')->assertSuccessful();
+        $report = json_decode((string) file_get_contents(glob($reports.'/*.json')[0]), true);
+    } finally {
+        File::deleteDirectory($reports);
+    }
+
+    $record = ModelCallRecords::all()->sole();
+    expect($report['cases'][0])->toMatchArray(['latency_ms' => $record->latency_ms, 'cost_microusd' => $record->cost_microusd])
+        ->and($record->cost_microusd)->toBe(165);
+});

@@ -6,8 +6,8 @@ use RuntimeException;
 use Throwable;
 
 /**
- * Volání modelu selhalo (síť, poskytovatel, chybná konfigurace). Odmítnutí modelem není selhání,
- * to je {@see StopReason::Refusal}.
+ * Volání modelu selhalo (síť, poskytovatel, chybná konfigurace, v tahu i nezaznamenané volání).
+ * Odmítnutí modelem není selhání, to je {@see StopReason::Refused}.
  */
 final class ModelFailed extends RuntimeException
 {

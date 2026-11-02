@@ -1,0 +1,119 @@
+<?php
+
+use App\Domain\Ai\Canonical\Codec;
+use App\Domain\Ai\Canonical\UnsupportedFormatVersion;
+use App\Domain\Ai\Image;
+use App\Domain\Ai\Message;
+use App\Domain\Ai\OpaqueBlock;
+use App\Domain\Ai\Prompt;
+use App\Domain\Ai\Reply;
+use App\Domain\Ai\Role;
+use App\Domain\Ai\StopReason;
+use App\Domain\Ai\Text;
+use App\Domain\Ai\Tool;
+use App\Domain\Ai\ToolCall;
+use App\Domain\Ai\ToolResult;
+use App\Domain\Ai\Usage;
+
+/*
+ * Kanonický formát portu: jeden kodek pro záznam volání, obnovu tahu i eval export.
+ */
+
+function canonicalPrompt(): Prompt
+{
+    return new Prompt(
+        system: 'Jsi Bára, AI asistentka.',
+        messages: [
+            new Message(Role::User, [new Text('Co stojí tahle baterie?'), new Image('image/jpeg', 'zakazky/baterie.jpg', str_repeat('ab', 32))]),
+            Message::assistant(canonicalReply()),
+            Message::toolResults(new ToolResult('call_1', 'Hledání nic nenašlo.'), new ToolResult('call_2', 'Nástroj nejde použít.', isError: true)),
+        ],
+        purpose: Prompt::PURPOSE_TURN,
+        tools: [new Tool('hledej', 'Hledá v ceníku.', '{"type":"object","properties":{"filtry":{"type":"object","properties":{}}},"required":[]}')],
+        maxTokens: 512,
+    );
+}
+
+function canonicalReply(): Reply
+{
+    return new Reply(
+        [
+            new OpaqueBlock('{"type":"thinking","thinking":"","signature":"sig","extra":{}}', 'anthropic-messages', 'eu.anthropic.claude-haiku-5-5'),
+            new Text('Podívám se.'),
+            new ToolCall('call_1', 'hledej', '{}'),
+            new ToolCall('call_2', 'hledej', '{"filtry":{},"seznam":[],"pocet":1.0}'),
+        ],
+        StopReason::ToolCall,
+        new Usage(1200, 85, 800, 10),
+    );
+}
+
+it('projde tam a zpět beze změny, včetně {} ve vstupu volání a neprůhledného bloku', function () {
+    $prompt = canonicalPrompt();
+    $reply = canonicalReply();
+
+    expect(Codec::promptFromCanonical(Codec::toCanonical($prompt)))->toEqual($prompt)
+        ->and(Codec::replyFromCanonical(Codec::toCanonical($reply)))->toEqual($reply)
+        ->and(Codec::toCanonical(Codec::promptFromCanonical(Codec::toCanonical($prompt))))->toBe(Codec::toCanonical($prompt));
+});
+
+it('drží surový JSON: {} zůstane objektem, [] polem', function () {
+    $response = Codec::toCanonical(canonicalReply());
+
+    expect($response)->toContain('"input":{}')
+        ->and($response)->toContain('"input":{"filtry":{},"seznam":[],"pocet":1.0}')
+        ->and($response)->toContain('"data":{"type":"thinking","thinking":"","signature":"sig","extra":{}}')
+        ->and(Codec::toCanonical(canonicalPrompt()))->toContain('"parameters_schema":{"type":"object","properties":{"filtry":{"type":"object","properties":{}}},"required":[]}');
+});
+
+it('má vlastní tvar s verzí: druhy bloků, parameters_schema, doménový důvod zastavení', function () {
+    $request = json_decode(Codec::toCanonical(canonicalPrompt()), true);
+    $response = json_decode(Codec::toCanonical(canonicalReply()), true);
+
+    expect($request['format_version'])->toBe(Codec::FORMAT_VERSION)
+        ->and($response['format_version'])->toBe(Codec::FORMAT_VERSION)
+        ->and(array_column($request['messages'][0]['content'], 'kind'))->toBe(['text', 'image'])
+        ->and(array_column($request['messages'][2]['content'], 'kind'))->toBe(['tool_result', 'tool_result'])
+        ->and($request['messages'][2]['content'][1])->toBe(['kind' => 'tool_result', 'tool_call_id' => 'call_2', 'content' => 'Nástroj nejde použít.', 'is_error' => true])
+        ->and(array_column($response['content'], 'kind'))->toBe(['opaque', 'text', 'tool_call', 'tool_call'])
+        ->and($response['content'][0])->toMatchArray(['format' => 'anthropic-messages', 'model' => 'eu.anthropic.claude-haiku-5-5'])
+        ->and(array_keys($request['tools'][0]))->toBe(['name', 'description', 'parameters_schema'])
+        ->and($response['stop_reason'])->toBe('tool_call');
+});
+
+it('obrázek uloží jen jako typ, odkaz a otisk, bez obsahu', function () {
+    $request = json_decode(Codec::toCanonical(canonicalPrompt()), true);
+
+    expect($request['messages'][0]['content'][1])->toBe([
+        'kind' => 'image',
+        'media_type' => 'image/jpeg',
+        'ref' => 'zakazky/baterie.jpg',
+        'sha256' => str_repeat('ab', 32),
+    ]);
+});
+
+it('záznam jiné verze formátu nepřečte', function (string $json) {
+    expect(fn () => Codec::promptFromCanonical($json))->toThrow(UnsupportedFormatVersion::class)
+        ->and(fn () => Codec::replyFromCanonical($json))->toThrow(UnsupportedFormatVersion::class);
+})->with([
+    'jiná verze' => '{"format_version":2,"system":"","messages":[],"tools":[],"purpose":"tah","content":[]}',
+    'bez verze (tvar Messages API)' => '{"system":"","messages":[{"role":"user","content":[{"type":"text","text":"Ahoj"}]}],"tools":[]}',
+]);
+
+it('blok neznámého druhu nebo v nečekaném tvaru odmítne', function (string $block) {
+    expect(fn () => Codec::replyFromCanonical('{"format_version":1,"content":['.$block.'],"stop_reason":"end_turn","usage":{"input_tokens":0,"output_tokens":0,"cache_read_tokens":0,"cache_write_tokens":0}}'))
+        ->toThrow(InvalidArgumentException::class);
+})->with([
+    'neznámý druh' => '{"kind":"video","ref":"x"}',
+    'vstup volání jako pole' => '{"kind":"tool_call","id":"call_1","name":"hledej","input":[]}',
+    'výsledek nástroje v odpovědi' => '{"kind":"tool_result","tool_call_id":"call_1","content":"x","is_error":false}',
+]);
+
+it('odmítne surový JSON, který není objekt', function (Closure $create) {
+    expect(fn () => $create('[]'))->toThrow(InvalidArgumentException::class, 'musí být JSON objekt')
+        ->and(fn () => $create('{'))->toThrow(InvalidArgumentException::class, 'není platný JSON');
+})->with([
+    'blok odpovědi' => fn (string $json) => new OpaqueBlock($json, 'anthropic-messages', 'model'),
+    'schéma parametrů' => fn (string $json) => new Tool('hledej', 'Hledá.', $json),
+    'vstup nástroje' => fn (string $json) => new ToolCall('call_1', 'hledej', $json),
+]);

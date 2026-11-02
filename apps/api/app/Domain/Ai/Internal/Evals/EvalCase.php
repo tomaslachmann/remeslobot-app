@@ -11,7 +11,9 @@ use stdClass;
 use Symfony\Component\Yaml\Yaml;
 
 /**
- * Jeden případ eval sady, načtený z YAML v `evals/cases`. Formát je popsaný v ukázkovém případu `evals/cases/predstaveni-jako-ai.yaml`.
+ * Jeden případ eval sady, načtený z YAML v `evals/cases`, v kanonickém formátu portu (nástroj
+ * s `parameters_schema`, doménové důvody zastavení). Formát je popsaný v ukázkovém případu
+ * `evals/cases/predstaveni-jako-ai.yaml`.
  */
 final readonly class EvalCase
 {
@@ -30,7 +32,7 @@ final readonly class EvalCase
 
     public static function fromFile(string $path): self
     {
-        // Objekty jako objekty: schéma nástroje jde modelu jako JSON a `{}` v něm musí zůstat `{}`.
+        // Objekty jako objekty: schéma parametrů jde modelu jako JSON a `{}` v něm musí zůstat `{}`.
         $raw = Yaml::parseFile($path, Yaml::PARSE_OBJECT_FOR_MAP);
 
         if (! $raw instanceof stdClass) {
@@ -82,11 +84,11 @@ final readonly class EvalCase
                 return new Message($role, [new Text($message['content'])]);
             }, $messages)),
             tools: array_values(array_map(function (mixed $tool) use ($field): Tool {
-                if (! $tool instanceof stdClass || ! is_string($tool->name ?? null) || ! is_string($tool->description ?? null) || ! ($tool->input_schema ?? null) instanceof stdClass) {
+                if (! $tool instanceof stdClass || ! is_string($tool->name ?? null) || ! is_string($tool->description ?? null) || ! ($tool->parameters_schema ?? null) instanceof stdClass) {
                     throw $field('tools', $tool);
                 }
 
-                return new Tool($tool->name, $tool->description, json_encode($tool->input_schema, JSON_THROW_ON_ERROR));
+                return new Tool($tool->name, $tool->description, json_encode($tool->parameters_schema, JSON_THROW_ON_ERROR));
             }, $tools)),
             expect: Expectations::fromArray($expect, $path),
         );

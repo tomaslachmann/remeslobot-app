@@ -1,12 +1,12 @@
 <?php
 
-namespace App\Domain\Ai\Internal;
+namespace App\Domain\Ai\Internal\Recording;
 
 use App\Domain\Ai\Reply;
 use Throwable;
 
 /**
- * Změřené volání modelu: odpověď, nebo selhání, a k tomu latence a cena. Měří ho jen
+ * Změřené volání modelu: odpověď, nebo selhání, a k tomu latence, cena a id záznamu. Měří ho jen
  * {@see RecordingModel}; záznam volání i eval report čtou tytéž hodnoty.
  */
 final readonly class CallMeasurement
@@ -28,6 +28,24 @@ final readonly class CallMeasurement
     public static function failed(string $provider, string $model, Throwable $error, int $latencyMs, ?int $firstTextMs): self
     {
         return new self($provider, $model, $error, $latencyMs, $firstTextMs, null);
+    }
+
+    /**
+     * Totéž volání s odpovědí, která nese id svého záznamu.
+     */
+    public function recordedAs(string $callId): self
+    {
+        return $this->outcome instanceof Reply
+            ? new self($this->provider, $this->model, $this->outcome->recordedAs($callId), $this->latencyMs, $this->firstTextMs, $this->costMicroUsd)
+            : $this;
+    }
+
+    /**
+     * Totéž volání jako selhání: odpověď přišla, ale nesmí se použít.
+     */
+    public function failedWith(Throwable $error): self
+    {
+        return new self($this->provider, $this->model, $error, $this->latencyMs, $this->firstTextMs, $this->costMicroUsd);
     }
 
     /**

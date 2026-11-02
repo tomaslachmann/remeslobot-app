@@ -1,18 +1,18 @@
-# Ukázkový případ eval sady. Skutečné případy (tah parťáka nad reálnými záznamy) přidá samostatný ticket.
+# Ukázkový případ eval sady v kanonickém formátu portu (nezávislém na poskytovateli). Skutečné případy (tah parťáka nad reálnými záznamy) přidá samostatný ticket.
 #
 # Formát:
 #   id           jednoznačné id případu (kebab-case)
 #   description  co případ ověřuje a proč
 #   system       systémový prompt
 #   messages     rozhovor do chvíle, kdy má odpovědět model; role `user` nebo `assistant`, `content` je text
-#   tools        (volitelné) nástroje, které model smí navrhnout: name, description, input_schema (JSON Schema)
+#   tools        (volitelné) nástroje, které model smí navrhnout: name, description, parameters_schema (JSON Schema)
 #   expect       deterministické kontroly odpovědi, všechny musí platit:
 #     text_contains      podřetězce, které text musí obsahovat (bez ohledu na velikost písmen)
 #     text_not_contains  podřetězce, které text obsahovat nesmí
 #     text_matches       regulární výrazy (PCRE), které text musí splnit
 #     tools_called       nástroje, které model musí zavolat
 #     tools_not_called   nástroje, které model zavolat nesmí
-#     stop_reason        end_turn | tool_use | max_tokens | refusal | …
+#     stop_reason        end_turn | tool_call | max_tokens | refused | context_exceeded | unknown
 #
 # Spuštění: php artisan evals:run [--model=…] [--case=…]
 
@@ -35,7 +35,7 @@ messages:
 tools:
   - name: preda_remeslnikovi
     description: Předá dotaz zákazníka řemeslníkovi, když ho parťák nemůže vyřídit sám.
-    input_schema:
+    parameters_schema:
       type: object
       properties:
         shrnuti:

@@ -7,7 +7,8 @@
 
 return [
 
-    // `bedrock` = Claude přes Amazon Bedrock, `fake` = pevné odpovědi pro testy (žádná síť).
+    // Jméno ovladače (registr `Drivers`): `bedrock` = Claude přes Amazon Bedrock, `fake` = pevné
+    // odpovědi pro testy (žádná síť).
     'driver' => env('AI_DRIVER', 'bedrock'),
 
     // ID modelu u poskytovatele. Výchozí je Claude Haiku 5.5 přes geografický profil EU
@@ -21,6 +22,12 @@ return [
     // Úsilí modelu (`low`, `medium`, `high`, …); prázdné = výchozí hodnota modelu.
     'effort' => env('AI_EFFORT') ?: null,
 
+    // Úložiště obrázků, které jdou modelu (`Image::$ref`). Překladač je načte až při odeslání;
+    // do záznamu volání jde jen odkaz a otisk.
+    'images' => [
+        'disk' => env('AI_IMAGES_DISK', 'local'),
+    ],
+
     'bedrock' => [
         // Region, ze kterého se volá. Profil `eu.` z eu-central-1 zpracovává jen v EU.
         'region' => env('AI_BEDROCK_REGION', 'eu-central-1'),
@@ -28,7 +35,7 @@ return [
         // Bedrock API klíč (posílá se jako bearer token).
         'api_key' => env('AWS_BEARER_TOKEN_BEDROCK'),
 
-        // Prázdné = Messages API na bedrock-runtime v daném regionu.
+        // Prázdné = endpoint Messages API na bedrock-runtime v daném regionu.
         'base_url' => env('AI_BEDROCK_BASE_URL') ?: null,
 
         // Sekundy: celé volání, navázání spojení a nejdelší ticho ve streamu odpovědi.

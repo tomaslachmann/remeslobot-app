@@ -1,5 +1,5 @@
 ---
-status: accepted
+status: accepted, upřesněno ADR 0041
 ---
 
 # Backend je modulární monolit v Laravelu s jedním vstupem pro zápis a vším v Postgresu

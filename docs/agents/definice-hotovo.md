@@ -13,7 +13,7 @@ Platí pro každý ticket, i když to ticket výslovně neopakuje. Ticket je hot
 - Změna API se propsala do OpenAPI a vygenerovaného klienta v `packages/contracts` (ADR 0035).
 - Migrace jsou dopředné a jdou spustit na prázdné i naplněné databázi.
 - Nový nástroj parťáka má režimy, odvozenou třídu rizika a případ v eval sadě; změna promptu, nástroje nebo schématu má zelený eval; rozpočet schémat na request prochází (ADR 0041).
-- Žádné porozumění jazyku v kódu: regex nebo slovník nad přirozeným jazykem neprojde review; výjimkou jsou strukturované identifikátory (E.164, e-mail, IČO) (ADR 0041).
+- Žádné porozumění jazyku v kódu podle `CLAUDE.md` (ADR 0041).
 - Struktura kódu splňuje pravidla z `CLAUDE.md`: limity řádků, varianty jako moduly v registru ve vlastních podsložkách, žádná duplicitní logika.
 
 ## Chování

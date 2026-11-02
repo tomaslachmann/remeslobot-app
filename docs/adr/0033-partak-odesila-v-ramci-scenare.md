@@ -1,5 +1,5 @@
 ---
-status: accepted
+status: accepted, upřesněno ADR 0041
 ---
 
 # Parťák smí zákazníkovi poslat zprávu sám, ale jen v rámci scénáře a samostatnosti

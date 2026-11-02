@@ -1,5 +1,5 @@
 ---
-status: accepted
+status: accepted, upřesněno ADR 0041 a 0043
 ---
 
 # Aktuální stav v tabulkách, jeden neměnný log událostí, malé agregáty a explicitní souběh

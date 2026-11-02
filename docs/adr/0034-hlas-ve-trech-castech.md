@@ -1,5 +1,5 @@
 ---
-status: accepted; přepis řeči upřesněn ADR 0042; změna telefonu navržená, přijme ji spike #18
+status: accepted, upřesněno ADR 0042; změna telefonu navržená, přijme ji spike #18
 ---
 
 # Hlas ve třech částech: telefon na hotové platformě, krystalizace přes gateway, rozum v Laravelu

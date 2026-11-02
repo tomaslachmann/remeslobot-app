@@ -10,8 +10,8 @@ Kořen monorepa pro relaunch (ADR 0001). Vize: `docs/vize/vize-v4.md`. Spuštěn
 - Jazyku rozumí model: žádné ručně psané parsery češtiny ani regexy či slovníky nad přirozeným jazykem; výjimkou jsou strukturované identifikátory (E.164, e-mail, IČO) (ADR 0041).
 - Celá aplikace je online: žádná offline fronta ani outbox v mobilu (ADR 0043).
 - S modelem se mluví jen přes port `App\Domain\Ai` v kanonickém formátu nezávislém na providerovi; tvar API providera jen v jeho překladači (ADR 0041).
-- Žádné god soubory: soubor má jednu odpovědnost; produkční kód nejvýš 300 řádků, test nejvýš 500 (CI to bude hlídat, #122). Delší soubor se dělí podle odpovědností, ne na „Helpers2“.
-- Varianty téže věci (druhy vět, kanály, pravidla Hlídače…) jsou moduly za jedním rozhraním v registru; jádro se podle druhu nevětví (žádný `if`/`match` nad druhem). Nový druh = nový modul a registrace.
+- Žádné god soubory: soubor má jednu odpovědnost; produkční kód nejvýš 300 řádků, test nejvýš 500 (CI to bude hlídat; výjimky a měření v #122). Delší soubor se dělí podle odpovědností, ne na „Helpers2“.
+- Varianty téže věci (druhy vět, kanály, stavební kameny katalogu Hlídače: signály, podmínky, akce…) jsou moduly za jedním rozhraním v registru; jádro se podle druhu nevětví (žádný `if`/`match` nad druhem). Nový druh = nový modul a registrace.
 - Každý modul i každá varianta má vlastní podsložku podle domény, ne všechno naplocho v jedné složce; víc malých podsložek s jednou odpovědností je v pořádku.
 - Před novou funkcí hledej existující a znovupoužij ji; žádná duplicitní logika.
 - Expo a React Native se mění s každým SDK: před prací s jejich API si přečti dokumentaci verze z `apps/mobile/package.json` (https://docs.expo.dev/versions/), ne z paměti.

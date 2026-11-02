@@ -76,7 +76,7 @@ Bára začíná den sama: „Dobré ráno, Franto. Dnes máš dvě zastávky.“
 Většina rozhodnutí proběhne v **notifikaci na zamčené obrazovce**, bez otevření aplikace: „Volala Horáková, vzala jsem to za tebe. Chce zaměření ve čtvrtek ve 14:00. Beru?“ Odpověď tlačítkem nebo hlasem. Na zamčené obrazovce může být i trvalá informace o další zastávce.
 
 ### 5.3 Po návštěvě u zákazníka
-Bára rozhovor u zákazníka **nikdy neposlouchá ani nenahrává**. Pár minut po konci termínu v kalendáři, později i po odjezdu z adresy, se zeptá: „Byl jsi u Horákové na zaměření. Jak to dopadlo? Mám něco vyřídit dál?“ Řemeslník odpoví hlasovkou („dvacet dva metrů vinyl, lišty, pošli jí nabídku“) a Bára podá rozpracovanou nabídku. Když něco chybí (položka není v ceníku), zeptá se jen na to. Když řemeslník neodpoví, připomene se jednou, při večerní uzávěrce.
+Bára rozhovor u zákazníka **nikdy neposlouchá ani nenahrává**. Pár minut po konci termínu v kalendáři, později i po odjezdu z adresy, se zeptá: „Byl jsi u Horákové na zaměření. Jak to dopadlo? Mám něco vyřídit dál?“ Řemeslník odpoví hlasovkou („dvacet dva metrů vinyl, lišty, pošli jí nabídku“) a Bára podá rozpracovanou nabídku (po pilotu, ADR 0042). Když něco chybí (položka není v ceníku), zeptá se jen na to. Když řemeslník neodpoví, připomene se jednou, při večerní uzávěrce.
 
 ### 5.4 Dokument podaný do ruky
 „Ukaž mi fakturu pro Svobodu.“ Bára ji podá celou: položky, u každé původ, celkem. Řemeslník opraví číslo ťuknutím nebo větou a pošle. Odeslání faktury je rozhodnutí o penězích a musí být od ostatních akcí jasně odlišené.

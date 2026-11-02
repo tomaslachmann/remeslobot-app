@@ -607,6 +607,6 @@ Podklady pro návrh: `docs/vize/ui-podklady.md` a `docs/vize/ui-chybi.md`.
 | U2 | E-mail: výchozí vlastní adresa parťáka; čtení Frantovy schránky jako volitelný přístup je otevřená otázka | 3.1, 15 |
 | U3 | Banka a WhatsApp smí být v mockupu; návrh má i pilotní variantu bez nich („zaplatil?“, SMS a e-mail) | 10 |
 | U4 | Přístupy nejsou v onboardingu, přicházejí jako bubliny ve chvíli, kdy dávají smysl; onboarding chce jen oznámení | 5.8, 7 |
-| U5 | Rezervace bez potvrzení podle rytmu 3.1; zprávy zákazníkovi jen v tichých hodinách 8–18. *Upřesněno 2. 11. 2026 (ADR 0041): tiché hodiny drží jen zprávy, které parťák zahajuje; odpověď zákazníkovi, který napsal nebo volá první, odejde hned v kterémkoli kanálu.* | 3.1, 4.3 |
+| U5 | Rezervace bez potvrzení podle rytmu 3.1; zprávy zákazníkovi jen v tichých hodinách 8–18. *Upřesněno 2. 11. 2026 (ADR 0041): zprávy, které Bára zahájí sama, jen mimo tiché hodiny (v pracovní dny 8–18); odpověď zákazníkovi, který napsal nebo volá první, odejde hned v kterémkoli kanálu.* | 3.1, 4.3 |
 | U6 | Ověření obličejem, když akce vytvoří nebo změní částku pro zákazníka nebo je nevratná; přímo na zamčené obrazovce. *Upřesněno podle `docs/research/04-rn-nativni-plochy.md`: krátký potvrzovací list s částkou, ne celá aplikace.* | 5.4, 6 |
 | U7 | Šuplík má devět přihrádek: přibývá Zápisník (nákup, úkoly, připomínky, poznámky), „Jak to dělám já“ se mění na Dohody | 3.4, 5.7 |

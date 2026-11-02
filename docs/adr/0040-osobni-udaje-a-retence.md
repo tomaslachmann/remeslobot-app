@@ -1,5 +1,5 @@
 ---
-status: accepted
+status: accepted, upřesněno ADR 0041 a 0042
 ---
 
 # Osobní údaje mimo log událostí, retenční třídy a omezení zpracování dokladů

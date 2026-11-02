@@ -1,5 +1,5 @@
 ---
-status: accepted
+status: accepted, upřesněno ADR 0041
 ---
 
 # V telefonu přemýšlí náš tah parťáka, hlasová platforma je jen ucho a ústa
@@ -12,6 +12,7 @@ Pro jakoukoli hlasovou vrstvu platí:
 
 - Tah dostane dokončenou promluvu a vrátí **celé `reply_customer`** po kontrole tvrzení, ne stream. Telefonní varianta má pole `control` (`transfer_to_tradesman`, `take_message`, `hang_up`), které hlasová vrstva provede po dohrání odpovědi. Věty s cenou nebo časem renderuje kód v mluvené podobě.
 - `control` od modelu platí jen s odpovědí, která kontrolou prošla. Šablona předání zazní a kód nastaví `control = take_message` ve třech případech: odpověď neprojde kontrolou ani napodruhé, místnost je v režimu „mluvím jen já“, nebo je dosažen denní strop tahů na zákazníka (invariant odchozí zprávy, ADR 0041). Při samostatnosti `ask` zazní šablona předání bez `take_message`: `reply_customer` jde řemeslníkovi jako návrh a hovor pokračuje.
+- Schválenou odpověď z hovoru (při `ask` nebo „mluvím jen já“) pošle exekutor návrhů **SMS** na číslo volajícího s `initiated_by = reply`: tiché hodiny ji nedrží a má okno na vrácení (ADR 0038).
 - Úvodní věta s oznámením AI je z kódu a je první zprávou kanálu `phone` v místnosti volajícího.
 - Nejvýš jeden tah v letu na hovor.
 - Vzkaz zapisuje Laravel přes `Actions::run` s klíčem `call:{call_id}:message` (nejvýš jeden na hovor): číslo, čas a shrnutí z karantény nad přepisem hovoru (jen pro obsah vzkazu, není to brána tahu), nikdy volný text modelu. Po denním stropu tahů obsahuje vzkaz jen číslo a čas (`skip_extraction`) a model se nevolá. Otázka řemeslníkovi z předání v hovoru má klíč `call:{call_id}:handoff`.

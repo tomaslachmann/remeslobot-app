@@ -23,9 +23,13 @@ final readonly class SetPhoneRegion implements Action
             throw new LogicException('Telefonní region mění jen řemeslník nebo systém.');
         }
         if (! in_array($this->region, PhoneNumberUtil::getInstance()->getSupportedRegions(), true)) {
-            throw new Rejection('invalid_phone_region', 'Neplatný telefonní region.');
+            throw new Rejection('invalid_phone_region', 'Neplatný telefonní region; použijte podporovaný kód velkými písmeny.');
         }
         $company = LockedAggregate::find(Company::class, $context->companyId());
+        AggregateVersion::expect($company, $this->expectedVersion);
+        if ($company->phone_region === $this->region) {
+            return ['version' => $company->version];
+        }
         AggregateVersion::advance($company, $this->expectedVersion);
         $company->update(['phone_region' => $this->region]);
         $context->record(PhoneRegionChanged::class, $company->id, ['version' => $company->version]);

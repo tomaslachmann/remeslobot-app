@@ -76,6 +76,11 @@ psql "$ADMIN_URL" -v ON_ERROR_STOP=1 \
 - Jména rolí jsou pevná (`App\Support\Tenancy\Roles`): `DB_USERNAME` musí být `remeslobot_app`, `DB_RETENTION_USERNAME` `remeslobot_retention` (nebo prázdné, dokud neběží `model:prune`). Migrace, která rolím nastavuje práva, jiné jméno v konfiguraci odmítne; bere jméno tak, jak se s ním Laravel přihlásí, tedy i z `DB_URL`.
 - Migrace (`php artisan migrate --database=pgsql_owner`) potřebují obě role už založené: `CompanyTable::enableLogRls` a `SharedTable::readOnlyForApp` jim nastavují práva a když některá v `pg_roles` chybí, migrace srozumitelně selže (kontrola je jedna, `Roles::assertMigratable`). Přihlašovací údaje retence (`DB_RETENTION_*`) migrace nepotřebuje, jen `model:prune`.
 
+## Log událostí a konzumenti
+
+- Akce zapisuje doménovou událost přes `$context->record(SomethingHappened::class, $aggregateId, $payload)`: v transakci akce, takže vznikne jen se změnou stavu (ADR 0038). Typ je třída s rozhraním `App\Domain\Events\EventType` v podsložce `Events` svého modulu, registrovaná tagem `EventsServiceProvider::TYPES`; payload má jen ID a fakta, registr odmítne pole ze seznamu zakázaných (`ForbiddenFields`, ADR 0040).
+- Konzument (`App\Domain\Events\Consumer`, tag `EventsServiceProvider::CONSUMERS`) zpracuje každou událost v transakci s posunem svého kurzoru v `event_consumers`. Pouští je worker `docker compose run --rm api php artisan events:work` (trvale; `--once` zpracuje, co je, a skončí). Konzumenta testuj v `tests/Integration`: v obalující transakci Feature testu události nikdy neuvidí.
+
 ## Kontrakt API
 
 Mobil a gateway volají API jen přes klienta z `packages/contracts`, generovaného z OpenAPI. Po změně API spusť `pnpm contracts` a výsledek commitni; CI selže, když kontrakt neodpovídá API.

@@ -1,0 +1,62 @@
+<?php
+
+namespace Tests\Support\Proposals;
+
+use App\Domain\Actions\Actions;
+use App\Domain\Actions\Actor;
+use App\Domain\Actions\Rejection;
+use App\Domain\Actions\Result;
+use App\Domain\Proposals\Commands\ApprovedCommand;
+use App\Domain\Proposals\Commands\DeferredCommand;
+use App\Domain\Proposals\Subjects\SubjectRef;
+use RuntimeException;
+use Tests\Support\Akce\VratData;
+
+/**
+ * Odložený příkaz registrovaný jen v testu, za řemeslníka, který souhlasil: `{"fail": true}`
+ * ho nechá odmítnout akcí, `{"throw_once": true}` při prvním provedení vyhodí výjimku
+ * (porušení kontraktu), jinak provede prázdný příkaz s klíčem od exekutoru.
+ */
+final class TestCommand implements DeferredCommand
+{
+    /** @var list<array{actor: Actor, command: ApprovedCommand}> */
+    public static array $executed = [];
+
+    public static bool $thrown = false;
+
+    public function name(): string
+    {
+        return 'test_command';
+    }
+
+    public function validate(array $input, SubjectRef $subject): void
+    {
+        if (array_diff(array_keys($input), ['fail', 'throw_once']) !== []) {
+            throw new Rejection('invalid_payload', 'Testovací příkaz bere jen fail a throw_once.');
+        }
+    }
+
+    public function requiresSignature(): bool
+    {
+        return false;
+    }
+
+    public function actor(ApprovedCommand $command): Actor
+    {
+        return Actor::tradesman($command->companyId, $command->approvedBy);
+    }
+
+    public function execute(Actor $actor, ApprovedCommand $command): Result
+    {
+        self::$executed[] = ['actor' => $actor, 'command' => $command];
+        $result = app(Actions::class)->run($actor, ($command->input['fail'] ?? false) === true ? new RejectedByLimit : new VratData, $command->idempotencyKey);
+
+        if (($command->input['throw_once'] ?? false) === true && ! self::$thrown) {
+            self::$thrown = true;
+
+            throw new RuntimeException('Testovací příkaz selhal výjimkou.');
+        }
+
+        return $result;
+    }
+}

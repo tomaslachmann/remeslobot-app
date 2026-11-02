@@ -1,0 +1,131 @@
+<?php
+
+namespace App\Domain\Proposals\Execution;
+
+use App\Domain\Actions\Actions;
+use App\Domain\Actions\Actor;
+use App\Domain\Actions\ActorKind;
+use App\Domain\Events\Consumer;
+use App\Domain\Events\StartFrom;
+use App\Domain\Events\StoredEvent;
+use App\Domain\Proposals\Actions\SettleProposal;
+use App\Domain\Proposals\Commands\ApprovedCommand;
+use App\Domain\Proposals\Commands\DeferredCommands;
+use App\Domain\Proposals\Events\ProposalAnswered;
+use App\Domain\Proposals\Events\ProposalRaised;
+use App\Domain\Proposals\Events\ProposalWithdrawn;
+use App\Domain\Proposals\Proposal;
+use App\Domain\Proposals\Subjects\SubjectRef;
+use App\Domain\Proposals\Types\CommandCall;
+use App\Domain\Proposals\Types\ProposalTypes;
+use App\Domain\Proposals\Types\Settlement;
+use App\Domain\Steps\Actions\RecordStep;
+use App\Domain\Steps\StepKind;
+use App\Domain\Steps\Steps;
+use LogicException;
+
+/**
+ * Deterministický exekutor návrhů (ADR 0041, návrh §2.4): konzument logu, takže rozhodnutí
+ * vyřídí i po pádu. Vznik návrhu zapíše do deníku jako „navrhl“. Po odpovědi provede odložený
+ * příkaz, který vrátí modul druhu (za aktéra, kterého zvolí modul příkazu), zapíše krok
+ * do deníku a vloží do subjektu návrhu událost `proposal.settled`; po stažení jen „zahodil“
+ * a událost. Každý zápis je samostatný příkaz s klíčem odvozeným z ID návrhu, takže opakované
+ * zpracování nic neprovede dvakrát; výjimka v příkazu vrátí celou transakci konzumenta a událost
+ * se zpracuje znovu. Podle druhu návrhu ani příkazu se nevětví.
+ */
+final readonly class ProposalExecutor implements Consumer
+{
+    public function __construct(
+        private Actions $actions,
+        private Steps $steps,
+        private ProposalTypes $types,
+        private DeferredCommands $commands,
+    ) {}
+
+    public function name(): string
+    {
+        return 'proposals.executor';
+    }
+
+    public function startsAt(): StartFrom
+    {
+        return StartFrom::Beginning;
+    }
+
+    public function handle(StoredEvent $event): void
+    {
+        match (true) {
+            $event->is(ProposalRaised::class) => $this->proposed($this->proposal($event)),
+            $event->is(ProposalAnswered::class) => $this->answered($this->proposal($event)),
+            $event->is(ProposalWithdrawn::class) => $this->settle($this->proposal($event), Settlement::withdrawn()),
+            default => null,
+        };
+    }
+
+    private function proposed(Proposal $proposal): void
+    {
+        $this->steps->record(
+            Actor::system($proposal->company_id),
+            new RecordStep(StepKind::Proposed, $proposal->id, turnId: $proposal->turn_id),
+            "proposal:{$proposal->id}:step:proposed",
+        );
+    }
+
+    private function answered(Proposal $proposal): void
+    {
+        $this->settle($proposal, $this->types->get($proposal->type)->settle($proposal));
+    }
+
+    private function settle(Proposal $proposal, Settlement $settlement): void
+    {
+        $command = $settlement->command === null ? null : $this->execute($proposal, $settlement->command);
+        $stepKind = $settlement->stepKind($command?->result);
+        $step = $stepKind === null ? null : $this->steps->record(
+            Actor::system($proposal->company_id),
+            new RecordStep(
+                $stepKind,
+                $proposal->id,
+                $settlement->command?->name,
+                $command === null ? null : ['outcome' => $command->result->outcome->value, 'reason' => $command->result->reason],
+                $command?->companyInvocationId(),
+                $proposal->turn_id,
+            ),
+            "proposal:{$proposal->id}:step:settled",
+        );
+        $stepId = $step?->data['step_id'] ?? null;
+
+        $this->actions->run(
+            Actor::system($proposal->company_id),
+            new SettleProposal($proposal->id, $settlement->outcome($command?->result), is_string($stepId) ? $stepId : null),
+            "proposal:{$proposal->id}:settle",
+        );
+    }
+
+    private function execute(Proposal $proposal, CommandCall $call): ExecutedCommand
+    {
+        $module = $this->commands->get($call->name);
+        $approved = new ApprovedCommand(
+            $proposal->company_id,
+            $proposal->answered_by ?? throw new LogicException("Návrh {$proposal->id} nemá, kdo souhlasil."),
+            $proposal->id,
+            $proposal->payload_hash,
+            new SubjectRef($proposal->subject_type, $proposal->subject_id),
+            $call->input,
+            $proposal->answer ?? [],
+            "proposal:{$proposal->id}:command",
+            $proposal->signature,
+        );
+        $actor = $module->actor($approved);
+
+        if ($module->requiresSignature() && ($actor->kind !== ActorKind::Tradesman || $actor->id !== $approved->approvedBy || $actor->companyId !== $approved->companyId)) {
+            throw new LogicException("Příkaz {$call->name} vyžaduje podpis, musí běžet za řemeslníka, který souhlasil.");
+        }
+
+        return new ExecutedCommand($actor, $module->execute($actor, $approved));
+    }
+
+    private function proposal(StoredEvent $event): Proposal
+    {
+        return Proposal::query()->findOrFail($event->aggregateId);
+    }
+}

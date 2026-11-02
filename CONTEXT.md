@@ -306,6 +306,10 @@ _Avoid_: profil, vizitka, mini-web, poptávkový formulář
 Cesta, kudy zpráva přišla nebo odešla: výloha, SMS, e-mail, telefon, nebo sdílení (řemeslník do místnosti vloží, co mu zákazník poslal jinudy).
 _Kód_: Channel
 
+**Původ zprávy**:
+Kdo odchozí zprávu zákazníkovi zahájil: parťák sám (Hlídač, urgence), řemeslník pokynem, nebo jde o odpověď zákazníkovi, který psal nebo volal první. Tiché hodiny a strop zpráv drží jen zprávy zahájené parťákem. U návrhu ke schválení se určí při jeho vzniku a schválení ho nezmění.
+_Kód_: InitiatedBy (`assistant`, `tradesman`, `reply`)
+
 **Zpráva**:
 Jedna věc poslaná do místnosti nebo z ní, vždy s autorem (zákazník, parťák, nebo řemeslník osobně) a kanálem. Hovor je také zpráva, se záznamem a přepisem.
 _Kód_: Message
@@ -334,9 +338,24 @@ _Kód_: Assistant
 _Avoid_: bot, chatbot, agent, AI, Bára (to je jen výchozí jméno)
 
 **Návrh**:
-Cokoli, co parťák připravil a čeká na rozhodnutí řemeslníka. Je jednoho ze tří typů: oznámení (jen informace), otázka (potřebuje odpověď), nebo schválení (potřebuje souhlas, typicky peníze nebo něco pro zákazníka). Návrh odpovědi zákazníkovi není zpráva; zprávou se stane až po schválení.
-_Kód_: Proposal
+Cokoli, co parťák připravil a čeká na rozhodnutí řemeslníka. Je jednoho ze tří typů: oznámení (jen informace), otázka (potřebuje odpověď), nebo schválení (potřebuje souhlas, typicky peníze nebo něco pro zákazníka). Návrh odpovědi zákazníkovi není zpráva; zprávou se stane až po schválení. Když dva telefony odpoví zároveň, platí první odpověď a druhý dostane „už vyřízeno“.
+_Kód_: Proposal (typy `notice`, `question`, `approval`)
 _Avoid_: koncept, úkol, notifikace
+
+**Odložený příkaz**:
+To, co se provede, až řemeslník schválení odsouhlasí (třeba odeslání odpovědi zákazníkovi). Provede ho kód, ne parťák; za koho (parťák, řemeslník, nebo uživatel, který souhlasil) a do čích dat, určí příkaz sám. Příkaz, který mění peníze nebo nejde vrátit, vyžaduje podpis zařízení vždy.
+_Kód_: DeferredCommand
+_Avoid_: akce, úkol
+
+**Navazující krok návrhu**:
+Co se stane s návrhem, na který nikdo neodpověděl: otázka se po dvou hodinách jednou připomene, schválení po 24 hodinách nabídne zrušení. Nikdy nerozhodne za řemeslníka; mlčení není souhlas.
+_Kód_: FollowUp
+_Avoid_: krok (bez přívlastku je to záznam deníku), upomínka, připomínka (ta je pro řemeslníka samotného)
+
+**Exekutor návrhů**:
+Kód, který rozhodnutý návrh vyřídí: provede odložený příkaz, zapíše krok do deníku a do místnosti nebo rozhovoru vloží, jak návrh dopadl (schváleno, zamítnuto, odpovězeno, staženo, nebo neprovedeno, když schválený příkaz neprošel).
+_Kód_: ProposalExecutor
+_Avoid_: agent, worker
 
 **Krok**:
 Jedna věc, kterou parťák udělal, navrhl nebo zahodil, s časem, původem a s tím, jestli jde ještě vrátit.

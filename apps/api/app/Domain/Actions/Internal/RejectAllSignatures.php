@@ -2,8 +2,8 @@
 
 namespace App\Domain\Actions\Internal;
 
-use App\Domain\Actions\Action;
 use App\Domain\Actions\Actor;
+use App\Domain\Actions\RequiresSignature;
 use App\Domain\Actions\SignatureVerifier;
 
 /**
@@ -11,7 +11,7 @@ use App\Domain\Actions\SignatureVerifier;
  */
 final class RejectAllSignatures implements SignatureVerifier
 {
-    public function verify(Actor $actor, Action $action, ?string $signature): bool
+    public function verify(Actor $actor, RequiresSignature $action, ?string $signature): bool
     {
         return false;
     }

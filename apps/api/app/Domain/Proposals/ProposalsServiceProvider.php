@@ -1,0 +1,77 @@
+<?php
+
+namespace App\Domain\Proposals;
+
+use App\Domain\Events\EventsServiceProvider;
+use App\Domain\Proposals\Commands\CustomerReply\CustomerReplyCommand;
+use App\Domain\Proposals\Commands\DeferredCommand;
+use App\Domain\Proposals\Commands\DeferredCommands;
+use App\Domain\Proposals\Events\ProposalAnswered;
+use App\Domain\Proposals\Events\ProposalCancelOffered;
+use App\Domain\Proposals\Events\ProposalRaised;
+use App\Domain\Proposals\Events\ProposalReminded;
+use App\Domain\Proposals\Events\ProposalSettled;
+use App\Domain\Proposals\Events\ProposalWithdrawn;
+use App\Domain\Proposals\Execution\ProposalExecutor;
+use App\Domain\Proposals\FollowUps\CancelOffer\OfferCancel;
+use App\Domain\Proposals\FollowUps\FollowUp;
+use App\Domain\Proposals\FollowUps\FollowUps;
+use App\Domain\Proposals\FollowUps\Reminder\RemindOnce;
+use App\Domain\Proposals\Internal\FollowUpCommand;
+use App\Domain\Proposals\Subjects\ProposalSubject;
+use App\Domain\Proposals\Subjects\ProposalSubjects;
+use App\Domain\Proposals\Subjects\Room\RoomSubject;
+use App\Domain\Proposals\Types\Approval\ApprovalType;
+use App\Domain\Proposals\Types\Notice\NoticeType;
+use App\Domain\Proposals\Types\ProposalType;
+use App\Domain\Proposals\Types\ProposalTypes;
+use App\Domain\Proposals\Types\Question\QuestionType;
+use Illuminate\Contracts\Foundation\Application;
+use Illuminate\Support\ServiceProvider;
+
+/**
+ * Modul návrhů: druhy, navazující kroky, odložené příkazy a subjekty jako moduly v registrech,
+ * typy událostí a exekutor. Nový druh, krok, příkaz nebo subjekt = nový modul a registrace tady.
+ */
+final class ProposalsServiceProvider extends ServiceProvider
+{
+    /** Druhy návrhů ({@see ProposalType}). */
+    public const string TYPES = 'proposals.types';
+
+    /** Navazující kroky bez odpovědi ({@see FollowUp}). */
+    public const string FOLLOW_UPS = 'proposals.follow_ups';
+
+    /** Odložené příkazy schválení ({@see DeferredCommand}). */
+    public const string COMMANDS = 'proposals.commands';
+
+    /** Subjekty, kam návrh patří ({@see ProposalSubject}). */
+    public const string SUBJECTS = 'proposals.subjects';
+
+    public function register(): void
+    {
+        $this->app->tag([NoticeType::class, QuestionType::class, ApprovalType::class], self::TYPES);
+        $this->app->tag([RemindOnce::class, OfferCancel::class], self::FOLLOW_UPS);
+        $this->app->tag([CustomerReplyCommand::class], self::COMMANDS);
+        $this->app->tag([RoomSubject::class], self::SUBJECTS);
+
+        ProposalTypes::bind($this->app, self::TYPES);
+        FollowUps::bind($this->app, self::FOLLOW_UPS);
+        DeferredCommands::bind($this->app, self::COMMANDS);
+        ProposalSubjects::bind($this->app, self::SUBJECTS);
+        // Druh s neznámým navazujícím krokem je chyba registrace, ne až prvního návrhu.
+        $this->app->afterResolving(ProposalTypes::class, fn (ProposalTypes $types, Application $app) => $types->assertFollowUps($app->make(FollowUps::class)));
+
+        $this->app->tag([
+            ProposalRaised::class, ProposalAnswered::class, ProposalWithdrawn::class,
+            ProposalReminded::class, ProposalCancelOffered::class, ProposalSettled::class,
+        ], EventsServiceProvider::TYPES);
+        $this->app->tag([ProposalExecutor::class], EventsServiceProvider::CONSUMERS);
+    }
+
+    public function boot(): void
+    {
+        if ($this->app->runningInConsole()) {
+            $this->commands([FollowUpCommand::class]);
+        }
+    }
+}

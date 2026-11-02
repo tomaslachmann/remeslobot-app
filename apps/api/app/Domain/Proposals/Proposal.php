@@ -1,0 +1,68 @@
+<?php
+
+namespace App\Domain\Proposals;
+
+use App\Support\Tenancy\BelongsToCompany;
+use Carbon\CarbonImmutable;
+use Illuminate\Database\Eloquent\Concerns\HasUuids;
+use Illuminate\Database\Eloquent\Model;
+
+/**
+ * Návrh (CONTEXT: Návrh): odložený příkaz parťáka, který čeká na rozhodnutí řemeslníka
+ * (ADR 0041). Kořen agregátu; mění se jen akcemi modulu přes {@see Proposals}.
+ *
+ * @property string $id
+ * @property string $company_id
+ * @property string $type
+ * @property string $subject_type
+ * @property string $subject_id
+ * @property array<string, mixed> $payload
+ * @property string $payload_hash
+ * @property ProposalStatus $status
+ * @property bool $requires_signature
+ * @property array<string, mixed>|null $answer
+ * @property string|null $answered_by
+ * @property CarbonImmutable|null $answered_at
+ * @property string|null $signature
+ * @property string|null $follow_up
+ * @property CarbonImmutable|null $follow_up_at
+ * @property int $follow_up_failures
+ * @property CarbonImmutable|null $reminded_at
+ * @property CarbonImmutable|null $cancel_offered_at
+ * @property CarbonImmutable|null $withdrawn_at
+ * @property SettlementOutcome|null $outcome
+ * @property CarbonImmutable|null $settled_at
+ * @property string|null $group_key
+ * @property string $idempotency_key
+ * @property string|null $turn_id
+ * @property string|null $tool_call_id
+ * @property string|null $agent_version
+ * @property int $version
+ */
+final class Proposal extends Model
+{
+    use BelongsToCompany, HasUuids;
+
+    protected $table = 'proposals';
+
+    protected $guarded = [];
+
+    protected function casts(): array
+    {
+        return [
+            'payload' => 'array',
+            'answer' => 'array',
+            'status' => ProposalStatus::class,
+            'outcome' => SettlementOutcome::class,
+            'requires_signature' => 'boolean',
+            'answered_at' => 'immutable_datetime',
+            'follow_up_at' => 'immutable_datetime',
+            'reminded_at' => 'immutable_datetime',
+            'cancel_offered_at' => 'immutable_datetime',
+            'withdrawn_at' => 'immutable_datetime',
+            'settled_at' => 'immutable_datetime',
+            'follow_up_failures' => 'integer',
+            'version' => 'integer',
+        ];
+    }
+}

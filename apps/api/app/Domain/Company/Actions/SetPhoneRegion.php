@@ -10,6 +10,9 @@ use App\Domain\Actions\LockedAggregate;
 use App\Domain\Actions\Rejection;
 use App\Domain\Company\Company;
 use App\Domain\Company\Events\PhoneRegionChanged;
+use App\Domain\Company\Membership;
+use App\Domain\Company\MembershipRole;
+use App\Domain\Company\MembershipState;
 use libphonenumber\PhoneNumberUtil;
 use LogicException;
 
@@ -19,8 +22,11 @@ final readonly class SetPhoneRegion implements Action
 
     public function handle(ActionContext $context): array
     {
-        if (! in_array($context->actor->kind, [ActorKind::Tradesman, ActorKind::System], true)) {
-            throw new LogicException('Telefonní region mění jen řemeslník nebo systém.');
+        if ($context->actor->kind !== ActorKind::Tradesman || $context->actor->id === null
+            || ! Membership::query()->where('user_id', $context->actor->id)
+                ->where('role', MembershipRole::Owner->value)
+                ->where('state', MembershipState::Active->value)->exists()) {
+            throw new LogicException('Telefonní region mění jen aktivní vlastník firmy.');
         }
         if (! in_array($this->region, PhoneNumberUtil::getInstance()->getSupportedRegions(), true)) {
             throw new Rejection('invalid_phone_region', 'Neplatný telefonní region; použijte podporovaný kód velkými písmeny.');

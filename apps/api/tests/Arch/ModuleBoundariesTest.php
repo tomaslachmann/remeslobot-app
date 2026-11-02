@@ -26,10 +26,10 @@ arch('doména nezávisí na HTTP vrstvě')
     ->expect('App\Domain')
     ->not->toUse('App\Http');
 
-// Bez vlastníka smí běžet jen akce, která ho zakládá: založení firmy, po #13 registrace uživatele.
-arch('vlastníka zakládá jen založení firmy')
+// Bez vlastníka smí běžet jen akce, která ho zakládá: založení firmy a registrace uživatele (#13).
+arch('vlastníka zakládá jen založení firmy a registrace uživatele')
     ->expect('App\Domain\Actions\CreatesOwner')
-    ->toOnlyBeUsedIn(['App\Domain\Actions\Actions', 'App\Domain\Company\Actions\CreateCompany']);
+    ->toOnlyBeUsedIn(['App\Domain\Actions\Actions', 'App\Domain\Company\Actions\CreateCompany', 'App\Domain\Users\Actions\RegisterUser']);
 
 arch('žádné ladicí funkce v kódu')
     ->expect(['dd', 'dump', 'ray', 'var_dump'])

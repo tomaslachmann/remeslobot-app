@@ -9,7 +9,9 @@ use App\Domain\Jobs\JobsServiceProvider;
 use App\Domain\People\PeopleServiceProvider;
 use App\Domain\Proposals\ProposalsServiceProvider;
 use App\Domain\Rooms\RoomsServiceProvider;
+use App\Domain\Sms\SmsServiceProvider;
 use App\Domain\Steps\StepsServiceProvider;
+use App\Domain\Users\UsersServiceProvider;
 use App\Providers\AppServiceProvider;
 
 return [
@@ -24,4 +26,6 @@ return [
     RoomsServiceProvider::class,
     StepsServiceProvider::class,
     ProposalsServiceProvider::class,
+    SmsServiceProvider::class,
+    UsersServiceProvider::class,
 ];

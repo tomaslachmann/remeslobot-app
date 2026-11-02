@@ -58,8 +58,10 @@ it('ověřené identity nachází pouze úzké funkce, neověřené nenahrazují
     expect(DB::scalar('select public.find_user_id_by_phone(?)', ['+420600333444']))->toBeNull()
         ->and(UserContext::run($second->id, fn () => DB::table('user_identities')->count()))->toBe(1)
         ->and(UserContext::run($first->id, fn () => DB::table('user_identities')->count()))->toBe(3);
+    // Ověřenou identitu zapisuje akce uživatele až po ověření způsobem přihlášení (#13);
+    // cizí ověřenou identitu si nikdo nepřivlastní ani tak.
     expect(fn () => UserContext::run($second->id, fn () => app(Actions::class)->run(Actor::user($second->id), new UserInsert('user_identities', [
-        'id' => (string) Str::uuid7(), 'user_id' => $second->id, 'kind' => 'apple', 'identifier' => 'stolen', 'verified_at' => now(),
+        'id' => (string) Str::uuid7(), 'user_id' => $second->id, 'kind' => 'apple', 'identifier' => 'apple-subject', 'verified_at' => now(),
     ]))))->toThrow(QueryException::class);
 });
 

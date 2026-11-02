@@ -4,6 +4,7 @@ namespace App\Support\Tenancy;
 
 use App\Support\Tenancy\Internal\RowPolicies;
 use Illuminate\Support\Facades\DB;
+use LogicException;
 
 /** Politiky uživatelských tabulek podle vlastníka, nikoli firmy aktéra. */
 final class UserTable
@@ -38,5 +39,29 @@ final class UserTable
         $db = DB::connection($connection);
         $tableName = $db->getQueryGrammar()->wrapTable($table);
         $db->statement("create policy membership_user_select on {$tableName} for select using (user_id = ".RowPolicies::CURRENT_USER.')');
+    }
+
+    /**
+     * Úzká funkce `SECURITY DEFINER`, která podle identifikátoru vrátí jen ID uživatele (ADR 0038):
+     * jediný způsob, jak uživatele najít před známým `app.user_id`. Spustit ji smí jen aplikace.
+     *
+     * @param  string  $query  SQL s jedním parametrem `$1` (identifikátor), vrací jeden sloupec `uuid`
+     */
+    public static function lookupFunction(string $name, string $query, ?string $connection = null): void
+    {
+        $db = DB::connection($connection);
+        $owner = $db->scalar('select current_user');
+        if ($db->scalar("select pg_has_role(?, ?, 'MEMBER')", [Roles::APP, $owner]) === true) {
+            throw new LogicException('Aplikační role nesmí být členem role vlastníka přihlašovacích funkcí.');
+        }
+        if ($db->scalar('select rolsuper or rolbypassrls from pg_roles where rolname = ?', [$owner]) !== true) {
+            throw new LogicException('Vlastník přihlašovacích funkcí musí mít BYPASSRLS.');
+        }
+        $function = 'public.'.$db->getQueryGrammar()->wrap($name).'(identifier text)';
+        $db->statement("create or replace function {$function} returns uuid
+            language sql stable security definer set search_path = pg_catalog, pg_temp
+            as \$lookup\$ {$query} \$lookup\$");
+        $db->statement("revoke all on function {$function} from public");
+        $db->statement("grant execute on function {$function} to ".$db->getQueryGrammar()->wrap(Roles::APP));
     }
 }

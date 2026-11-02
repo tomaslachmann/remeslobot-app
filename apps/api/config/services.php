@@ -35,4 +35,15 @@ return [
         ],
     ],
 
+    // Přihlášení přes Apple a Google (#13): ID aplikací, pro které smí být ID token vydaný,
+    // čárkou oddělené (bundle ID u Apple; OAuth klienti iOS, Androidu a webu u Google).
+    // Prázdný seznam přihlášení přes poskytovatele vypne.
+    'apple' => [
+        'client_ids' => array_values(array_filter(explode(',', (string) env('APPLE_CLIENT_IDS', '')))),
+    ],
+
+    'google' => [
+        'client_ids' => array_values(array_filter(explode(',', (string) env('GOOGLE_CLIENT_IDS', '')))),
+    ],
+
 ];

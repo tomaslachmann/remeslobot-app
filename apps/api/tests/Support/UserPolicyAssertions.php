@@ -52,7 +52,9 @@ final class UserPolicyAssertions
             expect(DB::scalar('select has_table_privilege(?, ?, ?)', [Roles::APP, 'users', 'DELETE']))->toBeFalse();
         }
         if ($name === 'user_identities') {
-            foreach (['INSERT', 'UPDATE', 'DELETE'] as $privilege) {
+            // Ověřenou identitu zapisuje jen registrace a doplnění telefonu (#13); měnit ani mazat ji aplikace nesmí.
+            expect(DB::scalar('select has_table_privilege(?, ?, ?)', [Roles::APP, $name, 'INSERT']))->toBeTrue();
+            foreach (['UPDATE', 'DELETE'] as $privilege) {
                 expect(DB::scalar('select has_table_privilege(?, ?, ?)', [Roles::APP, $name, $privilege]))->toBeFalse();
             }
         }

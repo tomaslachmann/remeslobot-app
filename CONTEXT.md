@@ -30,6 +30,20 @@ Role pracovníka s vlastním přihlášením. Vidí jen zakázky, ke kterým je 
 _Kód_: Member
 _Avoid_: zaměstnanec, technik, uživatel, pomocník
 
+**Zařízení**:
+Telefon, na kterém je uživatel přihlášený do aplikace. Nese platformu a token pro oznámení; na jednom zařízení platí vždy jen poslední přihlášení.
+_Kód_: Device
+_Avoid_: telefon (jako záznam), klient
+
+**Způsob přihlášení**:
+Jak uživatel prokáže, kdo je: telefon s kódem z SMS, Apple, nebo Google. Telefon musí mít každý uživatel; po přihlášení přes Apple či Google se na něj aplikace doptá.
+_Kód_: SignInMethod
+
+**Souhlas při registraci**:
+Povinný souhlas, bez kterého registrace neskončí: obchodní podmínky a „asistent je AI a nic nepošle bez mého souhlasu“. Ukládá se s verzí textu.
+_Kód_: Consent
+_Avoid_: souhlas (bez upřesnění; souhlas zákazníka s nabídkou je jiný pojem)
+
 **Předplatné**:
 To, co firma platí za Remeslobot. Nikdy to nezaměňuj s fakturací řemeslníka jeho zákazníkům.
 _Kód_: Subscription

@@ -47,6 +47,7 @@ final class TableIsolationAssertions
             'failed_jobs' => 'selhání fronty',
             'holidays' => 'sdílené referenční svátky',
             'event_consumers' => 'globální kurzory konzumentů',
+            'sign_in_codes' => 'kódy z SMS před ověřením uživatele; jen otisky telefonu a kódu (#13)',
         ];
         foreach ($tables as $t) {
             if (array_key_exists($t->table_name, $shared)) {

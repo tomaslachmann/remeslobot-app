@@ -61,13 +61,21 @@ Upřesnění z implementace (#31):
 `app.user_id` se stejně jako firma nastavuje jen v transakci; uživatel vidí vlastní členství i bez výběru firmy. K nalezení ID před přihlášením slouží pouze úzké funkce `SECURITY DEFINER` podle identifikátoru (telefon, Apple, Google), vedle obdobné funkce pro směrování zpráv na firmu. Funkce vrací pouze ID, má pevnou `search_path` a přístup jen aplikační role. Přihlášení a ověření identity poskytovatele řeší #13; funkce přijímá již ověřený identifikátor.
 
 
+### Upřesnění: přihlášení a zařízení (#13)
+
+- Uživatele před přihlášením najde jen úzká funkce podle ověřeného identifikátoru: `find_user_id_by_{způsob}` (telefon, Apple, Google) a nově `find_user_id_by_access_token` podle SHA-256 přístupového tokenu (vrací jen ID, jen nezneplatněný token na nezneplatněném zařízení). Všechny zakládá `UserTable::lookupFunction` se stejnými pojistkami.
+- Middleware `user` po ověření tokenu pustí celý požadavek v `UserContext::run`; middleware `company` otevře `CompanyContext::run` jen po ověření aktivního členství přes politiku vlastního členství (cizí firma i čekající pozvánka = 404).
+- `devices`, `access_tokens` a `user_consents` jsou uživatelské tabulky (`UserTable::enableRls`), zapisuje je `Actor::user`. Firmu, členství a roli při registraci zapisují firemní akce za nového vlastníka.
+- Kód z SMS je v technické tabulce `sign_in_codes` bez RLS (sdílená výjimka v testu izolace): drží jen HMAC otisky čísla a kódu, počet špatných pokusů a zámek. Řádek se zamyká `FOR UPDATE`, takže souběžné pokusy se počítají všechny a správný kód projde jen jednou.
+- Aplikace smí do `user_identities` vkládat (ověřenou identitu zapisuje registrace a doplnění identity až po ověření způsobem přihlášení), měnit ani mazat ji nesmí.
+
 ### Vlastnictví akce (#100, rozhodnutí zakladatele 2. 11. 2026)
 
 Vlastníka záznamu akce určuje vlastník agregátu, nikoli aktér. `UserAction` běží přes `Actor::user` bez firmy, s `app.in_action = user:<id>` a záznamem v uživatelské tabulce `user_action_invocations`; firemní akce zůstává v `action_invocations`. Uživatel může být aktérem obou druhů. Akce různých vlastníků se nevnořují: změna, která zasáhne oba vlastníky, jsou dvě akce za sebou. Akce nad účtem a zařízeními jsou uživatelské, pozvání, přijetí a ostatní pracovní data jsou firemní. Přijmout členství smí jen pozvaný aktér ve vlastním uživatelském kontextu. Založení firmy je firemní akce s uživatelem jako aktérem; schválení s podpisem zařízení je také firemní akce, která klíč zařízení pouze čte. Firemní log nesmí obsahovat přihlašovací údaje účtu; `UserAction` nelze provést jako firemní. Uživatelské akce nezapisují do firemního logu doménových událostí; jejich stopou je `user_action_invocations`. Obecné pravidlo o doménové události pro každou změnu agregátu se zatím vztahuje na firemní agregáty.
 
 Výslovná výjimka (#31): uživatelský odložený příkaz návrhu (`DeferredCommand::actor` = `Actor::user`) běží v transakci konzumenta logu, ve které je nastavené `app.company_id` firmy návrhu. Nevnořuje se do firemní akce (běží mezi akcemi exekutoru) a zápis do firemních tabulek mu RLS nepustí, protože uživatelská akce nemá firemní `app.in_action`. Vzor platí jen pro exekutor návrhů a do HTTP se nepřenáší: požadavek otevírá vždy jen kontext jednoho vlastníka.
 
-Přihlašovací identity jsou odděleny do `user_identities` s RLS a nejsou součástí profilu viditelného kolegům. Staré kontakty migrují bez příznaku ověření a jejich existence nenahrazuje prokázání identity. Do #13 jsou zápisy identit aplikační rolí uzavřené; ověřovací tok a oprávnění k zápisu zavede až #13. Firemní přístup v middleware musí před použitím `CompanyContext` ověřit aktivní členství; vlastní čekající pozvánku smí ověřený uživatel přijmout zvláštní úzce omezenou cestou.
+Přihlašovací identity jsou odděleny do `user_identities` s RLS a nejsou součástí profilu viditelného kolegům. Staré kontakty migrují bez příznaku ověření a jejich existence nenahrazuje prokázání identity. Do #13 byly zápisy identit aplikační rolí uzavřené; od #13 smí aplikace identitu jen vložit po ověření (viz výš). Firemní přístup v middleware musí před použitím `CompanyContext` ověřit aktivní členství; vlastní čekající pozvánku smí ověřený uživatel přijmout zvláštní úzce omezenou cestou.
 
 
 ### Upřesnění: kalendář firmy a členů (#26, rozhodnutí zakladatele 2. 11. 2026)

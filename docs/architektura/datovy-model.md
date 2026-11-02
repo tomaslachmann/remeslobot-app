@@ -27,7 +27,7 @@ Zkratka **[A]** u tabulky znamená kořen agregátu: jedna transakce mění prá
 
 ### Uživatelské tabulky (#100)
 
-`users` zpřístupňuje jen ID a jméno, kolegům výhradně přes aktivní členství. `user_identities` je přístupná jen vlastníkovi; do zavedení ověřování v #13 ji aplikace nesmí zapisovat. `UserAction` vlastní uživatel, jeho záznam je v `user_action_invocations`. `memberships` zůstává firemní tabulkou; pozvaný vidí vlastní členství a jen on je smí přijmout. Middleware #13 musí před nastavením firemního kontextu ověřit aktivní členství; výjimkou je úzce vymezené přijetí vlastní čekající pozvánky po ověření uživatele.
+`users` zpřístupňuje jen ID a jméno, kolegům výhradně přes aktivní členství. `user_identities` je přístupná jen vlastníkovi; aplikace do ní smí jen vkládat ověřenou identitu (#13), měnit ani mazat ne. `UserAction` vlastní uživatel, jeho záznam je v `user_action_invocations`. `memberships` zůstává firemní tabulkou; pozvaný vidí vlastní členství a jen on je smí přijmout. Middleware #13 musí před nastavením firemního kontextu ověřit aktivní členství; výjimkou je úzce vymezené přijetí vlastní čekající pozvánky po ověření uživatele.
 
 ## 2. Firma a přístupy
 
@@ -50,7 +50,10 @@ erDiagram
 | `user_identities` | `user_id`, `kind`, `identifier`, `verified_at` | jen vlastník; ověřený identifikátor je unikátní pro druh; neověřený nelze použít k přihlášení |
 | `user_action_invocations` | `user_id`, `actor_kind`, `actor_id`, `command_type`, `input`, `idempotency_key`, `outcome`, `result` | uživatelský záznam, RLS podle vlastníka; idempotence v rámci uživatele |
 | `memberships` | `user_id`, `role` (`owner`, `member`), `state` (`pending`, `active`) | přijetí jen pozvaným; pilot: jeden owner na firmu |
-| `devices` | `user_id`, `platform`, `push_token`, `live_activity_token`, `signing_public_key`, `key_created_at`, `revoked_at` | klíč pro podpis peněžních akcí vzniká v Secure Enclave / Keystore; server drží jen veřejný |
+| `devices` | `user_id`, `platform`, `push_token`, `live_activity_token`, `signing_public_key`, `key_created_at`, `revoked_at` | ID generuje telefon; zařízení jiného uživatele si nikdo nepřivlastní; klíč pro podpis peněžních akcí vzniká v Secure Enclave / Keystore, server drží jen veřejný (#13 zavádí `platform`, `push_token`, `revoked_at`, zbytek #50) |
+| `access_tokens` | `user_id`, `device_id`, `token_hash`, `revoked_at` | jen SHA-256 tokenu; token patří zařízení téhož uživatele (složený cizí klíč); nové přihlášení na zařízení zneplatní jeho dřívější tokeny |
+| `user_consents` | `user_id`, `kind`, `version`, `given_at` | povinné souhlasy z registru při registraci, s verzí textu |
+| `sign_in_codes` | `phone_hash`, `code_hash`, `expires_at`, `sent_at`, `failed_attempts`, `locked_until` | technická tabulka bez RLS; jen HMAC otisky; 5 špatných pokusů = zámek 15 min |
 | `subscriptions` [A] | `plan`, `price_point`, `minutes_included`, `minutes_used_period`, `overage_cap`, `period_start`, `trial_ends_at` | minuty se počítají z hovorů, ne ručně |
 | `access_grants` [A] | `kind` (`calendar`, `call_forwarding`, `contacts`, `mailbox`, `bank`, `location`, `gallery`, `notifications`), `state` (`offered`, `granted`, `declined`, `revoked`), `snoozed_until`, `scope_note` | jeden živý záznam na `(company, kind)`; „Teď ne“ = `declined` + `snoozed_until` |
 

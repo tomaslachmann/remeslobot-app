@@ -5,8 +5,8 @@ use App\Domain\Actions\ActionContext;
 use App\Domain\Actions\Actions;
 use App\Domain\Actions\Actor;
 use App\Domain\Ai\FakeModel;
-use App\Domain\Ai\Internal\ModelCall;
-use App\Domain\Ai\Internal\ModelCallNotRecorded;
+use App\Domain\Ai\Internal\Recording\ModelCall;
+use App\Domain\Ai\Internal\Recording\ModelCallNotRecorded;
 use App\Domain\Ai\Message;
 use App\Domain\Ai\Model;
 use App\Domain\Ai\ModelFailed;
@@ -40,7 +40,7 @@ function dotaz(string $text = 'Kolik stojí výměna baterie?', string $purpose 
 
 function zavolejZa(Company $firma, string $text = 'Kolik stojí výměna baterie?'): Reply
 {
-    return zavolejModelZa($firma, dotaz($text));
+    return callModelFor($firma, dotaz($text));
 }
 
 function zavolejEval(string $text = 'Kolik stojí výměna baterie?'): Reply

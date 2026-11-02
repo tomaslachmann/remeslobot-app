@@ -3,6 +3,7 @@
 use App\Domain\Ai\Model;
 use App\Domain\Ai\Prompt;
 use App\Domain\Ai\Reply;
+use App\Domain\Ai\Stream\Event;
 use App\Domain\Company\Company;
 use App\Support\Tenancy\CompanyContext;
 use Tests\Support\RefreshDatabaseAsOwner;
@@ -17,11 +18,11 @@ pest()->extend(TestCase::class)->in('Integration');
 /**
  * Zavolá port modelu za firmu tak, jak to dělá tah parťáka: v actingFor firmy, bez transakce.
  *
- * @param  (Closure(string): void)|null  $onText
+ * @param  (Closure(Event): void)|null  $onEvent
  */
-function zavolejModelZa(Company $firma, Prompt $prompt, ?Closure $onText = null): Reply
+function callModelFor(Company $company, Prompt $prompt, ?Closure $onEvent = null): Reply
 {
-    return CompanyContext::actingFor($firma->id, fn () => app(Model::class)->reply($prompt, $onText));
+    return CompanyContext::actingFor($company->id, fn () => app(Model::class)->reply($prompt, $onEvent));
 }
 
 /*

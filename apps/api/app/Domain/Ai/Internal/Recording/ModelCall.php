@@ -1,7 +1,8 @@
 <?php
 
-namespace App\Domain\Ai\Internal;
+namespace App\Domain\Ai\Internal\Recording;
 
+use App\Domain\Ai\Canonical\Codec;
 use App\Domain\Ai\Prompt;
 use App\Support\Tenancy\CompanyContext;
 use App\Support\Tenancy\Connections;
@@ -16,7 +17,8 @@ use LogicException;
 use Throwable;
 
 /**
- * Záznam jednoho volání modelu. Obsahuje vstup a výstup, tedy i osobní údaje, proto má krátkou
+ * Záznam jednoho volání modelu. Vstup (`request`) a výstup (`response`) jsou v kanonickém formátu
+ * portu ({@see Codec}, s `format_version`), obrázky jen jako odkaz a otisk. Obsahuje osobní údaje, proto má krátkou
  * retenci (`retain_until`, nejvýš 30 dní, ADR 0040), maže se každou hodinu plánovaným `model:prune` a zaniká
  * s firmou. `created_at` i `retain_until` počítá databáze (trigger `model_calls_timestamps`)
  * z jejího času a z `retention_days`; čas z aplikace se nepoužije.
@@ -32,8 +34,8 @@ use Throwable;
  * @property string $model
  * @property string $status
  * @property string|null $stop_reason
- * @property array<string, mixed> $request
- * @property array<string, mixed>|null $response
+ * @property string $request kanonický JSON
+ * @property string|null $response kanonický JSON
  * @property string|null $error
  * @property int $input_tokens
  * @property int $output_tokens
@@ -70,30 +72,31 @@ final class ModelCall extends Model
 
     /**
      * Zapíše záznam vlastním spojením v krátké transakci, mimo transakci volajícího, aby ho
-     * rollback nesmazal. Best-effort: když zápis selže, nahlásí se (`report`) bez obsahu
-     * promptu a volání modelu se tím nezkazí.
+     * rollback nesmazal, a vrátí jeho id. Co s nezapsaným záznamem, rozhoduje volající
+     * ({@see RecordingModel}): v tahu je to selhání volání, jinak se jen nahlásí.
      *
      * Jiné spojení znamená i jinou transakci, která nevidí nic necommitnutého a čeká na zámky
      * volajícího: cizí klíč na `companies` potřebuje sdílený zámek řádku firmy. Model proto
-     * nevolej se zamčenou firmou (`lockForUpdate`): zápis čeká na zámek, po `lock_timeout`
-     * spojení selže a nahlásí se, místo aby proces čekal sám na sebe. Ani v transakci, která
-     * firmu teprve zakládá: firmu zápis ještě nevidí, takže hned selže na cizím klíči (23503)
-     * a nahlásí se.
+     * nevolej se zamčenou firmou (`lockForUpdate`): zápis čeká na zámek a po `lock_timeout`
+     * spojení selže, místo aby proces čekal sám na sebe. Ani v transakci, která firmu teprve
+     * zakládá: firmu zápis ještě nevidí, takže hned selže na cizím klíči (23503).
+     *
+     * @throws ModelCallNotRecorded bez obsahu promptu, když se záznam nepovede zapsat
      */
-    public static function record(?string $companyId, Prompt $prompt, CallMeasurement $call): void
+    public static function record(?string $companyId, Prompt $prompt, CallMeasurement $call): string
     {
         try {
             $reply = $call->answer();
             $usage = $reply?->usage;
-            $write = fn () => self::on(Connections::LOG)->create([
+            $write = fn (): string => self::on(Connections::LOG)->create([
                 'company_id' => $companyId,
                 'purpose' => $prompt->purpose,
                 'provider' => $call->provider,
                 'model' => $call->model,
                 'status' => $reply === null ? 'failed' : 'ok',
                 'stop_reason' => $reply?->stopReason->value,
-                'request' => $prompt->toArray(),
-                'response' => $reply?->toArray(),
+                'request' => Codec::toCanonical($prompt),
+                'response' => $reply === null ? null : Codec::toCanonical($reply),
                 'error' => $call->failure()?->getMessage(),
                 'input_tokens' => $usage->inputTokens ?? 0,
                 'output_tokens' => $usage->outputTokens ?? 0,
@@ -103,15 +106,15 @@ final class ModelCall extends Model
                 'latency_ms' => $call->latencyMs,
                 'first_text_ms' => $call->firstTextMs,
                 'retention_days' => Config::integer('ai.calls.retention_days'),
-            ]);
+            ])->id;
 
             // Transakce i bez firmy: chyba zápisu nesmí zablokovat případnou transakci na
             // logovacím spojení. RLS čte firmu z `app.company_id` tohoto spojení.
-            $companyId === null
+            return $companyId === null
                 ? DB::connection(Connections::LOG)->transaction($write)
                 : CompanyContext::run($companyId, $write, Connections::LOG);
         } catch (Throwable $e) {
-            report(ModelCallNotRecorded::from($call->model, $prompt->purpose, $e));
+            throw ModelCallNotRecorded::from($call->model, $prompt->purpose, $e);
         }
     }
 
@@ -129,8 +132,6 @@ final class ModelCall extends Model
     protected function casts(): array
     {
         return [
-            'request' => 'array',
-            'response' => 'array',
             'retain_until' => 'immutable_datetime',
             'created_at' => 'immutable_datetime',
         ];

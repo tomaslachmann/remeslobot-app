@@ -2,15 +2,25 @@
 
 namespace App\Domain\Ai;
 
-final readonly class Text
+use App\Domain\Ai\Internal\JsonFields;
+use stdClass;
+
+final readonly class Text implements Block
 {
     public function __construct(public string $text) {}
 
-    /**
-     * @return array{type: 'text', text: string}
-     */
-    public function toArray(): array
+    public static function kind(): string
     {
-        return ['type' => 'text', 'text' => $this->text];
+        return 'text';
+    }
+
+    public function toCanonical(): array
+    {
+        return ['text' => $this->text];
+    }
+
+    public static function fromCanonical(stdClass $block): static
+    {
+        return new self(JsonFields::string($block, 'text'));
     }
 }

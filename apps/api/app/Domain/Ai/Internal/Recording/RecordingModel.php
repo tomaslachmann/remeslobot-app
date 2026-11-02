@@ -1,0 +1,141 @@
+<?php
+
+namespace App\Domain\Ai\Internal\Recording;
+
+use App\Domain\Ai\Model;
+use App\Domain\Ai\ModelFailed;
+use App\Domain\Ai\Prompt;
+use App\Domain\Ai\Reply;
+use App\Domain\Ai\Stream\Done;
+use App\Domain\Ai\Stream\Event;
+use App\Domain\Ai\Stream\Failed;
+use App\Domain\Ai\Stream\FailureCategory;
+use App\Domain\Ai\Stream\TextDelta;
+use Closure;
+use RuntimeException;
+use Throwable;
+
+/**
+ * Obal kolem libovolného adaptéru, který každé volání změří (latence, čas do prvního textu,
+ * cena), zaznamená {@see ModelCall::record()} a vrátí odpověď s id záznamu. Zaznamená i selhání.
+ * Stream ukončí událostí `done` až po zápisu záznamu, nebo `error`, když volání selhalo; `error`
+ * nese jen kategorii, detail chyby jde do záznamu.
+ *
+ * Záznam je best-effort, kromě tahu parťáka ({@see Prompt::PURPOSE_TURN}): odpověď tahu bez
+ * záznamu je selhání volání, aby se nástroje neprovedly a tah se neobnovoval naslepo (ADR 0041).
+ *
+ * Firma záznamu je firma ze `CompanyContext::actingFor()` volajícího; transakci volání
+ * nepotřebuje a neotevírá. Bez firmy smí jen eval ({@see ModelCall::companyFor()}).
+ */
+final readonly class RecordingModel implements Model
+{
+    public function __construct(
+        private Model $inner,
+        private string $provider,
+        private string $model,
+        private Pricing $pricing,
+    ) {}
+
+    public function reply(Prompt $prompt, ?Closure $onEvent = null): Reply
+    {
+        return $this->measure($prompt, $onEvent)->reply();
+    }
+
+    /**
+     * Zavolá model, změří a zaznamená volání. Selhání modelu ({@see ModelFailed}) nevyhodí,
+     * vrátí ho v měření. Cokoli jiného (výjimka z `$onEvent` volajícího, chyba v kódu)
+     * zaznamená jako selhání a vyhodí beze změny.
+     *
+     * @param  (Closure(Event): void)|null  $onEvent
+     */
+    public function measure(Prompt $prompt, ?Closure $onEvent = null): CallMeasurement
+    {
+        $companyId = ModelCall::companyFor($prompt);
+        $started = hrtime(true);
+        $firstText = null;
+        /** @var Throwable|null $callerFailed nastaví `$forward`, když selže `$onEvent` volajícího */
+        $callerFailed = null;
+
+        $forward = function (Event $event) use ($onEvent, $started, &$firstText, &$callerFailed): void {
+            if ($event instanceof TextDelta) {
+                $firstText ??= self::msSince($started);
+            }
+
+            if ($onEvent === null) {
+                return;
+            }
+
+            try {
+                $onEvent($event);
+            } catch (Throwable $e) {
+                $callerFailed = $e;
+
+                throw $e;
+            }
+        };
+
+        try {
+            $reply = $this->inner->reply($prompt, $forward);
+        } catch (Throwable $e) {
+            $failure = $callerFailed === null ? $e : new RuntimeException('Odpověď přerušil volající.', previous: $callerFailed);
+            $call = CallMeasurement::failed($this->provider, $this->model, $failure, self::msSince($started), $firstText);
+            $this->record($companyId, $prompt, $call);
+
+            if ($callerFailed !== null || ! $e instanceof ModelFailed) {
+                throw $callerFailed ?? $e;
+            }
+
+            return $this->finish($call, $onEvent, FailureCategory::Provider);
+        }
+
+        $call = CallMeasurement::replied(
+            $this->provider,
+            $this->model,
+            $reply,
+            self::msSince($started),
+            $firstText,
+            $this->pricing->microUsd($this->model, $reply->usage),
+        );
+        $callId = $this->record($companyId, $prompt, $call);
+
+        if ($callId !== null) {
+            $call = $call->recordedAs($callId);
+        } elseif ($prompt->purpose === Prompt::PURPOSE_TURN) {
+            $call = $call->failedWith(ModelFailed::because('Volání tahu se nepodařilo zaznamenat, odpověď se nepoužije.'));
+        }
+
+        return $this->finish($call, $onEvent, FailureCategory::NotRecorded);
+    }
+
+    /**
+     * Zapíše záznam; když to nejde, nahlásí to (bez obsahu promptu) a vrátí `null`.
+     */
+    private function record(?string $companyId, Prompt $prompt, CallMeasurement $call): ?string
+    {
+        try {
+            return ModelCall::record($companyId, $prompt, $call);
+        } catch (ModelCallNotRecorded $e) {
+            report($e);
+
+            return null;
+        }
+    }
+
+    /**
+     * @param  (Closure(Event): void)|null  $onEvent
+     * @param  FailureCategory  $category  kategorie události `error`, když volání nemá odpověď
+     */
+    private function finish(CallMeasurement $call, ?Closure $onEvent, FailureCategory $category): CallMeasurement
+    {
+        $reply = $call->answer();
+
+        $onEvent?->__invoke($reply === null ? new Failed($category) : new Done($reply->stopReason));
+
+        return $call;
+    }
+
+    private static function msSince(int|float $started): int
+    {
+        return (int) round((hrtime(true) - $started) / 1_000_000);
+    }
+}

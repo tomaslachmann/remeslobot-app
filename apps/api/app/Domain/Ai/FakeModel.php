@@ -2,13 +2,19 @@
 
 namespace App\Domain\Ai;
 
+use App\Domain\Ai\Stream\Event;
+use App\Domain\Ai\Stream\TextDelta;
+use App\Domain\Ai\Stream\ToolCallDelta;
+use App\Domain\Ai\Stream\ToolCallEnd;
+use App\Domain\Ai\Stream\ToolCallStart;
 use Closure;
 use Illuminate\Support\Facades\Config;
 use LogicException;
 
 /**
  * Model s pevně danými odpověďmi pro testy. Nikam nevolá. Odpovědi vrací v pořadí, v jakém
- * byly připravené; text posílá do `$onText` po slovech, jako by se streamoval.
+ * byly připravené, a do `$onEvent` posílá události, jako by se streamovaly: text po slovech,
+ * volání nástroje jako začátek, celý vstup a konec. `done` a `error` přidá záznam volání.
  *
  * Odpověď může být i funkce `fn (Prompt $prompt): Reply`, když závisí na vstupu
  * (např. na výsledku nástroje z předchozího kola).
@@ -54,7 +60,7 @@ final class FakeModel implements Model
         return $this;
     }
 
-    public function reply(Prompt $prompt, ?Closure $onText = null): Reply
+    public function reply(Prompt $prompt, ?Closure $onEvent = null): Reply
     {
         $this->prompts[] = $prompt;
 
@@ -63,17 +69,33 @@ final class FakeModel implements Model
 
         $reply = $next instanceof Closure ? $next($prompt) : $next;
 
-        if ($onText !== null) {
-            foreach ($reply->content as $block) {
-                if ($block instanceof Text) {
-                    foreach (preg_split('/(?<=\s)/u', $block->text, flags: PREG_SPLIT_NO_EMPTY) ?: [] as $chunk) {
-                        $onText($chunk);
-                    }
-                }
+        if ($onEvent !== null) {
+            foreach (self::events($reply) as $event) {
+                $onEvent($event);
             }
         }
 
         return $reply;
+    }
+
+    /**
+     * @return list<Event>
+     */
+    private static function events(Reply $reply): array
+    {
+        $events = [];
+
+        foreach ($reply->content as $index => $block) {
+            if ($block instanceof Text) {
+                foreach (preg_split('/(?<=\s)/u', $block->text, flags: PREG_SPLIT_NO_EMPTY) ?: [] as $chunk) {
+                    $events[] = new TextDelta($chunk);
+                }
+            } elseif ($block instanceof ToolCall) {
+                array_push($events, new ToolCallStart($block->id, $index, $block->name), new ToolCallDelta($index, $block->inputJson), new ToolCallEnd($index));
+            }
+        }
+
+        return $events;
     }
 
     /**

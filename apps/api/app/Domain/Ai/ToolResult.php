@@ -2,10 +2,13 @@
 
 namespace App\Domain\Ai;
 
+use App\Domain\Ai\Internal\JsonFields;
+use stdClass;
+
 /**
- * Výsledek nástroje, který volající vrací modelu.
+ * Výsledek nástroje, který volající vrací modelu. Páruje se s voláním přes `$toolCallId`.
  */
-final readonly class ToolResult
+final readonly class ToolResult implements Block
 {
     public function __construct(
         public string $toolCallId,
@@ -13,11 +16,22 @@ final readonly class ToolResult
         public bool $isError = false,
     ) {}
 
-    /**
-     * @return array{type: 'tool_result', tool_use_id: string, content: string, is_error: bool}
-     */
-    public function toArray(): array
+    public static function kind(): string
     {
-        return ['type' => 'tool_result', 'tool_use_id' => $this->toolCallId, 'content' => $this->content, 'is_error' => $this->isError];
+        return 'tool_result';
+    }
+
+    public function toCanonical(): array
+    {
+        return ['tool_call_id' => $this->toolCallId, 'content' => $this->content, 'is_error' => $this->isError];
+    }
+
+    public static function fromCanonical(stdClass $block): static
+    {
+        return new self(
+            JsonFields::string($block, 'tool_call_id'),
+            JsonFields::string($block, 'content'),
+            JsonFields::bool($block, 'is_error'),
+        );
     }
 }

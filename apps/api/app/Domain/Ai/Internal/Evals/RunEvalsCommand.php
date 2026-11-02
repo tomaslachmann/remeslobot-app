@@ -2,7 +2,7 @@
 
 namespace App\Domain\Ai\Internal\Evals;
 
-use App\Domain\Ai\Internal\RecordingModel;
+use App\Domain\Ai\Internal\Recording\RecordingModel;
 use Illuminate\Console\Command;
 use Illuminate\Support\Facades\Config;
 use Illuminate\Support\Facades\File;

@@ -12,6 +12,7 @@ use Illuminate\Database\Eloquent\Model;
  * @property string $id
  * @property string $company_id
  * @property string $room_id
+ * @property string|null $job_id kapitola zakázky, o které zpráva mluví (nullable do #29/#137)
  * @property MessageDirection $direction
  * @property AuthorKind $author_kind
  * @property string|null $author_person_id

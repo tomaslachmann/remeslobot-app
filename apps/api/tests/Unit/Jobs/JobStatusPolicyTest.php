@@ -1,0 +1,129 @@
+<?php
+
+use App\Domain\Actions\Actor;
+use App\Domain\Actions\ActorKind;
+use App\Domain\Jobs\CloseReason;
+use App\Domain\Jobs\JobStatus;
+use App\Domain\Jobs\JobStatusPolicy;
+
+/*
+ * Stavový automat zakázky (ADR 0014): tabulkový test povolených a zakázaných přechodů.
+ * Přechod jde jen dopředu, ale přeskočení je povolené; uzavření má vlastní data.
+ */
+
+it('povolí přechod vpřed, i s přeskočením stavu', function (JobStatus $from, JobStatus $to) {
+    expect((new JobStatusPolicy)->allows($from, $to))->toBeTrue();
+})->with([
+    'poptávka → nabídnuto' => [JobStatus::Enquiry, JobStatus::Quoted],
+    'poptávka → domluveno' => [JobStatus::Enquiry, JobStatus::Agreed],
+    'poptávka → probíhá' => [JobStatus::Enquiry, JobStatus::InProgress],
+    'poptávka → dokončeno' => [JobStatus::Enquiry, JobStatus::Completed],
+    'poptávka → ztraceno' => [JobStatus::Enquiry, JobStatus::Lost],
+    'nabídnuto → domluveno' => [JobStatus::Quoted, JobStatus::Agreed],
+    'nabídnuto → probíhá' => [JobStatus::Quoted, JobStatus::InProgress],
+    'nabídnuto → dokončeno' => [JobStatus::Quoted, JobStatus::Completed],
+    'nabídnuto → ztraceno' => [JobStatus::Quoted, JobStatus::Lost],
+    'domluveno → probíhá' => [JobStatus::Agreed, JobStatus::InProgress],
+    'domluveno → dokončeno' => [JobStatus::Agreed, JobStatus::Completed],
+    'domluveno → zrušeno' => [JobStatus::Agreed, JobStatus::Cancelled],
+    'probíhá → dokončeno' => [JobStatus::InProgress, JobStatus::Completed],
+    'probíhá → zrušeno' => [JobStatus::InProgress, JobStatus::Cancelled],
+]);
+
+it('odmítne zpátečku, stejný stav, uzavření mimo pravidla i změnu z koncového stavu', function (JobStatus $from, JobStatus $to) {
+    expect((new JobStatusPolicy)->allows($from, $to))->toBeFalse();
+})->with([
+    'poptávka → poptávka' => [JobStatus::Enquiry, JobStatus::Enquiry],
+    'poptávka → zrušeno' => [JobStatus::Enquiry, JobStatus::Cancelled],
+    'nabídnuto → poptávka' => [JobStatus::Quoted, JobStatus::Enquiry],
+    'nabídnuto → zrušeno' => [JobStatus::Quoted, JobStatus::Cancelled],
+    'domluveno → poptávka' => [JobStatus::Agreed, JobStatus::Enquiry],
+    'domluveno → ztraceno' => [JobStatus::Agreed, JobStatus::Lost],
+    'probíhá → domluveno' => [JobStatus::InProgress, JobStatus::Agreed],
+    'probíhá → ztraceno' => [JobStatus::InProgress, JobStatus::Lost],
+    'dokončeno → probíhá' => [JobStatus::Completed, JobStatus::InProgress],
+    'ztraceno → poptávka' => [JobStatus::Lost, JobStatus::Enquiry],
+    'zrušeno → domluveno' => [JobStatus::Cancelled, JobStatus::Agreed],
+]);
+
+it('ruční přepis smí i dozadu, ale ne na tentýž stav, z koncového stavu ani do uzavření mimo pravidla', function (JobStatus $from, JobStatus $to, bool $allowed) {
+    expect((new JobStatusPolicy)->allowsOverride($from, $to))->toBe($allowed);
+})->with([
+    'probíhá → poptávka' => [JobStatus::InProgress, JobStatus::Enquiry, true],
+    'domluveno → nabídnuto' => [JobStatus::Agreed, JobStatus::Quoted, true],
+    'poptávka → dokončeno' => [JobStatus::Enquiry, JobStatus::Completed, true],
+    'domluveno → zrušeno' => [JobStatus::Agreed, JobStatus::Cancelled, true],
+    'poptávka → poptávka' => [JobStatus::Enquiry, JobStatus::Enquiry, false],
+    'poptávka → zrušeno' => [JobStatus::Enquiry, JobStatus::Cancelled, false],
+    'probíhá → ztraceno' => [JobStatus::InProgress, JobStatus::Lost, false],
+    // Q39 (otevřená otázka zakladatele): zatím zákaz ruční změny koncového stavu.
+    'dokončeno → probíhá' => [JobStatus::Completed, JobStatus::InProgress, false],
+    'ztraceno → poptávka' => [JobStatus::Lost, JobStatus::Enquiry, false],
+    'zrušeno → domluveno' => [JobStatus::Cancelled, JobStatus::Agreed, false],
+]);
+
+it('jiný počáteční stav než poptávku smí jen uživatel firmy, zákazník a ostatní začínají poptávkou', function (JobStatus $status, ActorKind $kind, bool $allowed) {
+    $actor = new Actor($kind, '0194f1d2-7c1e-7a3b-9c4d-5e6f7a8b9c0d', '0194f1d2-7c1e-7a3b-9c4d-5e6f7a8b9c0e');
+
+    expect((new JobStatusPolicy)->allowsInitial($status, $actor))->toBe($allowed);
+})->with([
+    'uživatel: poptávka' => [JobStatus::Enquiry, ActorKind::Tradesman, true],
+    'uživatel: domluveno' => [JobStatus::Agreed, ActorKind::Tradesman, true],
+    'uživatel: dokončeno' => [JobStatus::Completed, ActorKind::Tradesman, true],
+    'uživatel: ztraceno' => [JobStatus::Lost, ActorKind::Tradesman, true],
+    'zákazník: poptávka' => [JobStatus::Enquiry, ActorKind::CustomerLink, true],
+    'zákazník: domluveno' => [JobStatus::Agreed, ActorKind::CustomerLink, false],
+    'zákazník: dokončeno' => [JobStatus::Completed, ActorKind::CustomerLink, false],
+    // Asistent za uživatele se od zákaznického rozhovoru zatím nerozliší (#104).
+    'asistent: poptávka' => [JobStatus::Enquiry, ActorKind::Assistant, true],
+    'asistent: domluveno' => [JobStatus::Agreed, ActorKind::Assistant, false],
+    'systém: domluveno' => [JobStatus::Agreed, ActorKind::System, false],
+]);
+
+it('výchozí počáteční stav je poptávka', function () {
+    expect((new JobStatusPolicy)->initialStatus())->toBe(JobStatus::Enquiry);
+});
+
+it('koncové stavy jsou dokončeno, ztraceno a zrušeno', function (JobStatus $status, bool $terminal) {
+    expect((new JobStatusPolicy)->isTerminal($status))->toBe($terminal);
+})->with([
+    'poptávka' => [JobStatus::Enquiry, false],
+    'nabídnuto' => [JobStatus::Quoted, false],
+    'domluveno' => [JobStatus::Agreed, false],
+    'probíhá' => [JobStatus::InProgress, false],
+    'dokončeno' => [JobStatus::Completed, true],
+    'ztraceno' => [JobStatus::Lost, true],
+    'zrušeno' => [JobStatus::Cancelled, true],
+]);
+
+it('důvody patří podle koncového stavu: ztráta a zrušení se nemíchají', function () {
+    $policy = new JobStatusPolicy;
+
+    expect($policy->requiresCloseReason(JobStatus::Lost))->toBeTrue()
+        ->and($policy->requiresCloseReason(JobStatus::Cancelled))->toBeTrue()
+        ->and($policy->requiresCloseReason(JobStatus::Completed))->toBeFalse()
+        ->and($policy->closeReasons(JobStatus::Lost))->toBe([
+            CloseReason::CustomerRejected,
+            CloseReason::CustomerUnresponsive,
+            CloseReason::Price,
+            CloseReason::Other,
+        ])
+        ->and($policy->closeReasons(JobStatus::Cancelled))->toBe([
+            CloseReason::CustomerCancelled,
+            CloseReason::CompanyCancelled,
+            CloseReason::Other,
+        ])
+        ->and($policy->allowsCloseReason(JobStatus::Lost, CloseReason::Price))->toBeTrue()
+        ->and($policy->allowsCloseReason(JobStatus::Lost, CloseReason::CompanyCancelled))->toBeFalse()
+        ->and($policy->allowsCloseReason(JobStatus::Cancelled, CloseReason::CompanyCancelled))->toBeTrue()
+        ->and($policy->allowsCloseReason(JobStatus::Cancelled, CloseReason::CustomerUnresponsive))->toBeFalse();
+});
+
+it('otevřené stavy jsou právě ty před dokončením a bez uzavření', function () {
+    expect((new JobStatusPolicy)->openStatuses())->toBe([
+        JobStatus::Enquiry,
+        JobStatus::Quoted,
+        JobStatus::Agreed,
+        JobStatus::InProgress,
+    ]);
+});

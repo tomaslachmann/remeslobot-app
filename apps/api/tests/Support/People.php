@@ -3,8 +3,6 @@
 namespace Tests\Support;
 
 use App\Domain\Actions\Action;
-use App\Domain\Actions\Actions;
-use App\Domain\Actions\Actor;
 use App\Domain\Actions\Result;
 use App\Domain\Company\Company;
 use App\Domain\People\Actions\CreatePerson;
@@ -12,7 +10,6 @@ use App\Domain\People\Actions\ResolveSender;
 use App\Domain\People\Person;
 use App\Domain\People\Roles\PersonRole;
 use App\Support\Tenancy\CompanyContext;
-use Illuminate\Support\Facades\DB;
 
 /**
  * Harness pro testy lidí: akce za firmu přes `Actions::run` a čtení v jejím kontextu.
@@ -21,7 +18,7 @@ final class People
 {
     public static function run(Company $company, Action $action): Result
     {
-        return app(Actions::class)->run(Actor::system($company->id), $action);
+        return CompanyActions::run($company, $action);
     }
 
     /**
@@ -33,7 +30,7 @@ final class People
     {
         $result = self::run($company, new CreatePerson($name, roles: $roles, identifiers: [['type' => 'phone', 'value' => $phone]]));
 
-        return self::string($result->data['person_id']);
+        return CompanyActions::string($result->data['person_id'] ?? null, 'Akce nevrátila ID člověka.');
     }
 
     /**
@@ -41,7 +38,9 @@ final class People
      */
     public static function messageFrom(Company $company, string $phone): string
     {
-        return self::string(self::run($company, new ResolveSender('phone', $phone))->data['person_id']);
+        $result = self::run($company, new ResolveSender('phone', $phone));
+
+        return CompanyActions::string($result->data['person_id'] ?? null, 'Akce nevrátila ID člověka.');
     }
 
     /**
@@ -62,7 +61,7 @@ final class People
 
     public static function count(Company $company, string $table = 'persons'): int
     {
-        return CompanyContext::run($company->id, fn () => DB::table($table)->count());
+        return CompanyActions::count($company, $table);
     }
 
     /**
@@ -70,16 +69,6 @@ final class People
      */
     public static function events(Company $company, string $prefix = 'person.'): array
     {
-        return CompanyContext::run($company->id, fn () => DB::table('domain_events')
-            ->where('type', 'like', $prefix.'%')
-            ->orderBy('seq')
-            ->get(['type', 'aggregate_id', 'payload'])
-            ->map(fn (object $event) => ['type' => $event->type, 'aggregate_id' => $event->aggregate_id, 'payload' => json_decode($event->payload, true)])
-            ->all());
-    }
-
-    private static function string(mixed $value): string
-    {
-        return is_string($value) ? $value : throw new \UnexpectedValueException('Akce nevrátila ID člověka.');
+        return CompanyActions::events($company, $prefix);
     }
 }

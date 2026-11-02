@@ -1,0 +1,39 @@
+<?php
+
+namespace App\Domain\Jobs\Actions;
+
+use App\Domain\Actions\Action;
+use App\Domain\Actions\ActionContext;
+use App\Domain\Actions\LockedAggregate;
+use App\Domain\Jobs\CloseReason;
+use App\Domain\Jobs\Internal\JobRecords;
+use App\Domain\Jobs\Job;
+use App\Domain\Jobs\JobStatus;
+use App\Domain\Jobs\JobStatusPolicy;
+
+/**
+ * Automatický přechod stavu zakázky (synchronní projektor, ADR 0014): povolí ho
+ * {@see JobStatusPolicy::allows()}. Volá ho událost jiného modulu (#47 nabídka, #55 protokol)
+ * pod zámkem řádku; očekávanou verzi nenese, protože rozhoduje podle aktuálního stavu.
+ */
+final readonly class AdvanceJobStatus implements Action
+{
+    public function __construct(
+        public string $jobId,
+        public JobStatus $status,
+        public ?CloseReason $closeReason = null,
+        public ?string $closeNote = null,
+    ) {}
+
+    public function handle(ActionContext $context): array
+    {
+        $job = LockedAggregate::find(Job::class, $this->jobId);
+        $policy = app(JobStatusPolicy::class);
+
+        if (! $policy->allows($job->status, $this->status)) {
+            throw $policy->refusal($job->status, $this->status);
+        }
+
+        return JobRecords::transition($context, $job, $this->status, false, $this->closeReason, $this->closeNote);
+    }
+}

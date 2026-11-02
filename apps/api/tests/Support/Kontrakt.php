@@ -8,6 +8,7 @@ use Opis\JsonSchema\Validator;
 use PHPUnit\Framework\Assert;
 use stdClass;
 use Symfony\Component\HttpFoundation\Response;
+use Tests\Support\Contract\StrictSchema;
 
 /**
  * Ověří skutečnou odpověď API proti commitnutému kontraktu v `packages/contracts`.
@@ -21,18 +22,10 @@ final class Kontrakt
 {
     private const ID = 'https://kontrakt.remeslobot/openapi.json';
 
-    private const V_MISTE = ['allOf', 'anyOf', 'oneOf'];
-
-    private const PODMINKY = ['if', 'then', 'else'];
-
-    private const POTOMEK = ['items', 'additionalProperties', 'contains', 'unevaluatedItems'];
-
-    private const POLE_POTOMKU = ['prefixItems'];
-
-    private const MAPY_POTOMKU = ['properties', 'patternProperties'];
-
     /**
-     * @param  TestResponse<Response>  $response
+     * @template TResponse of Response
+     *
+     * @param  TestResponse<TResponse>  $response
      * @param  string|null  $soubor  kontrakt; výchozí je `OPENAPI_CONTRACT`, jinak commitnutý `packages/contracts/openapi.json`
      */
     public static function odpovida(TestResponse $response, string $method, string $path, ?string $soubor = null): void
@@ -56,7 +49,11 @@ final class Kontrakt
             return;
         }
 
-        $schema = $odpoved->content->{'application/json'}->schema ?? null;
+        $content = $odpoved->content;
+        Assert::assertInstanceOf(stdClass::class, $content, "Kontrakt u {$popis} nemá obsah.");
+        $media = $content->{'application/json'} ?? null;
+        Assert::assertInstanceOf(stdClass::class, $media, "Kontrakt u {$popis} nemá obsah application/json.");
+        $schema = $media->schema ?? null;
         Assert::assertNotNull($schema, "Kontrakt u {$popis} nemá schéma pro application/json.");
 
         $ukazatel = [...$ukazatel, 'content', 'application/json', 'schema'];
@@ -77,9 +74,9 @@ final class Kontrakt
 
     private static function vychoziSoubor(): string
     {
-        $soubor = env('OPENAPI_CONTRACT', base_path('../../packages/contracts/openapi.json'));
+        $soubor = getenv('OPENAPI_CONTRACT');
 
-        return is_string($soubor) ? $soubor : '';
+        return is_string($soubor) && $soubor !== '' ? $soubor : base_path('../../packages/contracts/openapi.json');
     }
 
     private static function document(string $soubor): stdClass
@@ -130,89 +127,9 @@ final class Kontrakt
         $klic = array_pop($ukazatel);
         $rodic = self::najdi($kopie, $ukazatel);
         Assert::assertInstanceOf(stdClass::class, $rodic);
-        $rodic->{(string) $klic} = self::uzavri($schema, $document, false, []);
+        $rodic->{(string) $klic} = (new StrictSchema($document, $kopie))->close($schema);
 
         return $kopie;
-    }
-
-    /**
-     * Uzavře schéma i všechna schémata pod ním. Odkazy se vloží na místo (jako člen `allOf`),
-     * aby se sdílené komponenty uzavíraly podle místa použití, ne v kontraktu.
-     *
-     * Schéma vložené „na místě“ (člen `allOf`/`anyOf`/`oneOf`, cíl `$ref`, `if`/`then`/`else`)
-     * zůstává otevřené: vlastnosti vyhodnocuje společně s rodičem a uzavře je až rodič.
-     * Cyklický odkaz zůstane odkazem do kontraktu, a tedy otevřený.
-     *
-     * @param  list<string>  $odkazy  odkazy, které se právě vkládají
-     */
-    private static function uzavri(mixed $schema, stdClass $document, bool $naMiste, array $odkazy): mixed
-    {
-        if (! $schema instanceof stdClass) {
-            return $schema;
-        }
-
-        $schema = clone $schema;
-        $ref = $schema->{'$ref'} ?? null;
-
-        if (is_string($ref) && str_starts_with($ref, '#/') && ! in_array($ref, $odkazy, true)) {
-            unset($schema->{'$ref'});
-            $cil = self::najdi($document, self::segmenty($ref));
-            $schema->allOf = [...(is_array($schema->allOf ?? null) ? $schema->allOf : []), $cil];
-            $odkazy = [...$odkazy, $ref];
-        }
-
-        foreach (self::V_MISTE as $klic) {
-            if (is_array($schema->{$klic} ?? null)) {
-                $schema->{$klic} = array_map(fn (mixed $clen) => self::uzavri($clen, $document, true, $odkazy), $schema->{$klic});
-            }
-        }
-
-        foreach (self::PODMINKY as $klic) {
-            if (isset($schema->{$klic})) {
-                $schema->{$klic} = self::uzavri($schema->{$klic}, $document, true, $odkazy);
-            }
-        }
-
-        foreach (self::POTOMEK as $klic) {
-            if (isset($schema->{$klic})) {
-                $schema->{$klic} = self::uzavri($schema->{$klic}, $document, false, $odkazy);
-            }
-        }
-
-        foreach (self::POLE_POTOMKU as $klic) {
-            if (is_array($schema->{$klic} ?? null)) {
-                $schema->{$klic} = array_map(fn (mixed $potomek) => self::uzavri($potomek, $document, false, $odkazy), $schema->{$klic});
-            }
-        }
-
-        foreach (self::MAPY_POTOMKU as $klic) {
-            if (($schema->{$klic} ?? null) instanceof stdClass) {
-                $mapa = new stdClass;
-                foreach ((array) $schema->{$klic} as $nazev => $potomek) {
-                    $mapa->{$nazev} = self::uzavri($potomek, $document, false, $odkazy);
-                }
-                $schema->{$klic} = $mapa;
-            }
-        }
-
-        if (! $naMiste && self::jeObjektove($schema) && ! isset($schema->additionalProperties) && ! isset($schema->unevaluatedProperties)) {
-            $schema->unevaluatedProperties = false;
-        }
-
-        return $schema;
-    }
-
-    private static function jeObjektove(stdClass $schema): bool
-    {
-        $type = $schema->type ?? null;
-
-        return $type === 'object'
-            || (is_array($type) && in_array('object', $type, true))
-            || isset($schema->properties)
-            || isset($schema->patternProperties)
-            || isset($schema->allOf)
-            || isset($schema->anyOf)
-            || isset($schema->oneOf);
     }
 
     /**

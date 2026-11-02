@@ -52,3 +52,56 @@ describe('prazdnaSchemata', () => {
     ]);
   });
 });
+
+describe('neomezená schémata', () => {
+  const annotation = { description: 'Text', title: 'Název', default: 1, example: 1, examples: [1], deprecated: true, readOnly: true, writeOnly: true, 'x-note': 'bez omezení' };
+  it.each([
+    ['properties', { type: 'object', properties: { value: annotation } }, '/properties/value'],
+    ['items', { type: 'array', items: annotation }, '/items'],
+    ['additionalProperties', { type: 'object', additionalProperties: annotation }, '/additionalProperties'],
+    ['allOf', { allOf: [annotation] }, '/allOf/0'],
+    ['anyOf', { anyOf: [annotation] }, '/anyOf/0'],
+    ['oneOf', { oneOf: [annotation] }, '/oneOf/0'],
+    ['prefixItems', { type: 'array', prefixItems: [annotation] }, '/prefixItems/0'],
+  ])('najde %s', (_name, schema, suffix) => {
+    const contract = { components: { schemas: { Test: schema } } };
+    expect(prazdnaSchemata(contract)).toContain('#/components/schemas/Test' + suffix);
+  });
+
+  it('najde kořen, request body a parametry operace, cesty i komponent', () => {
+    const contract = {
+      components: {
+        schemas: { Empty: annotation, Open: { type: 'object', description: 'mapa' } },
+        requestBodies: { Input: json(annotation) },
+        parameters: { Filter: { schema: annotation } },
+      },
+      paths: { '/test': {
+        parameters: [{ name: 'common', in: 'query', schema: annotation }],
+        post: { parameters: [{ name: 'filter', in: 'query', schema: annotation }], requestBody: json(annotation) },
+      } },
+    };
+    expect(prazdnaSchemata(contract)).toEqual([
+      '#/components/schemas/Empty', '#/components/schemas/Open',
+      '#/components/requestBodies/Input/content/application~1json/schema', '#/components/parameters/Filter/schema',
+      '#/paths/~1test/parameters/0/schema', '#/paths/~1test/post/parameters/0/schema',
+      '#/paths/~1test/post/requestBody/content/application~1json/schema',
+    ]);
+  });
+
+  it('zachytí i neomezená boolean schémata a objekt v typu unie', () => {
+    expect(prazdnaSchemata({ components: { schemas: { Any: true, Union: { type: ['object', 'null'] }, Never: false } } })).toEqual([
+      '#/components/schemas/Any', '#/components/schemas/Union',
+    ]);
+  });
+
+  it('nezamění definovaný typ nebo mapu za neomezené schéma', () => {
+    const schemas = {
+      String: { type: 'string', description: 'text' },
+      Ref: { $ref: '#/components/schemas/String' },
+      Enum: { enum: ['a', 'b'] },
+      Map: { type: 'object', additionalProperties: { type: 'integer' } },
+      Record: { type: 'object', properties: { title: { type: 'string' } } },
+    };
+    expect(prazdnaSchemata({ components: { schemas } })).toEqual([]);
+  });
+});

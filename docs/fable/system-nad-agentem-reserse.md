@@ -67,7 +67,7 @@ Klíčové posuny proti dosavadním předpokladům projektu: Anthropic přímo E
 | TTS | Azure Neural cs-CZ Vlasta / Antonin (jediný s garancí in-region) | Google Chirp 3 HD (30 cs hlasů), ElevenLabs Flash (cs, ~100 ms, EU Enterprise) | OpenAI TTS deprecated (1/2027). |
 | Embeddings | žádné v pilotu | fáze 2: pgvector + text-embedding-3-small přes `eu.api.openai.com`, nebo self-host Qwen3-Embedding / BGE-M3 | malá firma = tisíce řádků; FTS + trigram stačí. |
 
-Cena: diktát 0,05–0,22 Kč/min; telefon bez LLM ≈ 0,5–0,8 Kč/min na LiveKit + Telnyx vs. ≈ 2 Kč/min na hostovaných platformách.
+Cena (telefon překonáno K3 / `system-nad-agentem-telefon.md`): diktát 0,05–0,22 Kč/min; telefon bez LLM ≈ 0,5–0,8 Kč/min na LiveKit + Telnyx vs. ≈ 2 Kč/min na hostovaných platformách.
 
 ### 1.8 Produkční vzory (podrobně D)
 
@@ -867,7 +867,7 @@ GDPR: data mají zůstat v EU (nebo alespoň DPA + SCC).
 
 Odhad ceny (bez LLM):
 - **Diktát:** 0,002 USD/min (Soniox) až 0,0092 USD/min (Deepgram Nova-3 multilingual) → **~0,05–0,22 Kč/min**.
-- **Telefon (STT + TTS + orchestrace + telefonie):** ~0,03–0,045 USD/min na LiveKit + Telnyx + Deepgram/Soniox + Azure TTS → **~0,7–1,1 Kč/min**; hostované platformy (ElevenLabs Agents, Vapi, Twilio ConversationRelay) 0,08–0,12 USD/min → **~1,9–2,9 Kč/min**. (Přepočet 1 USD ≈ 24 Kč, orientačně.)
+- (Překonáno K3 / `system-nad-agentem-telefon.md`.) **Telefon (STT + TTS + orchestrace + telefonie):** ~0,03–0,045 USD/min na LiveKit + Telnyx + Deepgram/Soniox + Azure TTS → **~0,7–1,1 Kč/min**; hostované platformy (ElevenLabs Agents, Vapi, Twilio ConversationRelay) 0,08–0,12 USD/min → **~1,9–2,9 Kč/min**. (Přepočet 1 USD ≈ 24 Kč, orientačně.)
 
 ---
 
@@ -1380,7 +1380,7 @@ Konkrétní schéma (minimum):
    - Z toho se dá rekonstruovat „transcript/trajectory“ pro ladění i pro evaly (oddíl 7) a exportovat do OTel spanů (`invoke_agent` = run, `execute_tool` = step).
 3. (Překonáno návrhem §1.3: `WithoutOverlapping` místo `ShouldBeUnique`, klíč idempotence je odvozený `turn_id:krok:index` z uloženého kroku `model_reply` (ID volání od providera jen páruje výsledek) a obnova po pádu model nevolá.) **Jeden run = jeden job `RunAgentTurn`** s `ShouldBeUnique` na `conversation_id` (žádné dva souběžné tahy v jedné konverzaci), `#[Timeout]` nad délkou LLM volání (u e‑mailu klidně 120 s, u telefonu tah běží mimo frontu synchronně se streamingem), `Tries` 3 + `backoff`; nástroje s vedlejším efektem jsou idempotentní na `tool_use_id`. Dlouhé konverzace: smyčka tool‑use má strop iterací (Anthropic „stopping conditions“) a po N krocích zapíše `awaiting_event`.
 4. **LLM klient v PHP:** oficiální `anthropic-sdk-php` (retry 2×, `maxRetries`), nad ním tenký wrapper: timeout per kanál, logování `request-id` + usage + cache tokenů do `agent_steps`, klasifikace chyb (429 s `retry-after` → release jobu s delay; spend‑cap 429 → alarm, neretryovat; 529/500 → `ThrottlesExceptions` circuit breaker per model; 504 → streaming). Failover: primárně **degradace modelu** (Sonnet 5.5 → Haiku 5.5) v rámci téže platformy (cache a limity zůstávají), teprve pak jiná platforma (Bedrock/Google) s vědomím, že cache je pryč. Pro kanály, kde to jde (e‑mail, background), fronta prostě počká.
-5. **Observabilita:** instrumentovat podle OTel GenAI semconv (názvy spanů/atributů podle `semantic-conventions-genai`, i když jsou „Development“ – mapování Langfuse je na ně navázané), exportovat OTLP/HTTP z PHP OTel SDK do **Langfuse Cloud EU** (Irsko) – self‑host Langfuse by porušil „bez Redis“ a přidal ClickHouse. Obsah zpráv posílat jako opt‑in s pseudonymizací (PII), nebo jen `*_ref` na vlastní `agent_steps`. LangSmith/Braintrust vypadávají (Enterprise self‑host / proprietární). Lokálně stačí `agent_steps` + jednoduchý admin pohled.
+5. (K7: nedělá se.) **Observabilita:** instrumentovat podle OTel GenAI semconv (názvy spanů/atributů podle `semantic-conventions-genai`, i když jsou „Development“ – mapování Langfuse je na ně navázané), exportovat OTLP/HTTP z PHP OTel SDK do **Langfuse Cloud EU** (Irsko) – self‑host Langfuse by porušil „bez Redis“ a přidal ClickHouse. Obsah zpráv posílat jako opt‑in s pseudonymizací (PII), nebo jen `*_ref` na vlastní `agent_steps`. LangSmith/Braintrust vypadávají (Enterprise self‑host / proprietární). Lokálně stačí `agent_steps` + jednoduchý admin pohled.
 6. **Circuit breaker na externí nástroje** (kalendář, SMS brána, e‑mail) přes `ThrottlesExceptions` + `RateLimited` middleware; výsledek pro agenta vždy instruktivní `is_error` (ne výjimka smyčky).
 
 ---

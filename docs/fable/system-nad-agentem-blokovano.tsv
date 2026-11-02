@@ -21,12 +21,12 @@ to_close	16,59,94,97,98	návrh je zavřít (jen data)
 21	10	Lidé
 22	21,11	Místnost a příchozí zprávy
 23	22	Výloha: stránka a zpráva
-24	23,12	Gateway: živý chat výlohy
+24	23,12,N0a	Gateway: živý chat výlohy
 25	10	Ceník
 26	15	Kalendář: volné časy
 27	26,10	Termín jako dohoda dvou stran
 28	25,26	Scénář
-29	N0a,11,22,31,96,N17a	N1 Jádro tahu parťáka (přepsaný #29)
+29	N0a,N0b,11,22,31,96,N17a	N1 Jádro tahu parťáka (přepsaný #29)
 30	29,N2	Tah se skutečným modelem a eval harness
 31	10,11	Návrhy
 32	13,12,31	Minimální mobilní aplikace
@@ -42,7 +42,7 @@ to_close	16,59,94,97,98	návrh je zavřít (jen data)
 42	29,N2,32	Rozhovor s parťákem
 43	32,36,N2,42	Místnost v aplikaci
 44	21,32	Kontakty
-45	29,N2,44,18,37,N17b,N18	Telefon
+45	29,N2,N3,44,18,37,N17b,N18	Telefon
 46	8	DocumentTotals a golden fixtures
 47	46,34,31	Nabídka a verze
 48	46	Vystavení dokladu a pečeť
@@ -87,8 +87,8 @@ to_close	16,59,94,97,98	návrh je zavřít (jen data)
 96		Actions: mazání mimo akci, kontrola firmy, vnořené klíče
 99	N4,25	Krystalizace: kontrola ceny při přijetí bloku
 100	9	Uživatelský kontext a RLS
-N0a	14	Port modelu: kanonický formát, kodek, překladače a záznam volání
-N0b	N0a	Port modelu: strict, výstupní schéma, úsilí, přemýšlení, prefix, paralelní volání, stream
+N0a	14	Port modelu: kanonický formát, kodek, překladače, stream a záznam volání
+N0b	N0a	Port modelu: strict, výstupní schéma, úsilí, přemýšlení, prefix, paralelní volání
 N2	N0b,29,28,31,36,27,58	Brána nástrojů, katalog, pevné hranice, tvrzení
 N3	N0b,22	Karanténní extrakce
 N4	N0b,29,25,21,31	Krystalizace: schémata bloků a stabilizátor
@@ -98,11 +98,11 @@ N7		Spike: provider přepisu češtiny
 N8	N0b	Český eval set a volba modelu
 N9	39,57,N2,N16	Zametač
 N10	32	Mobil: online stav a cache ke čtení
-N11	N2,N3,23,38	Red-team injekcí v CI
+N11	N2,N3,23,38,45	Red-team injekcí v CI
 N13	69,29,N16,42	Noční konsolidace paměti
 N14	46,N4	Náhled částek Totals::preview
 N15		Dokumenty: ADR 0041–0043 a úpravy (po schválení návrhu, první)
 N16	29,N4,N2	Stropy a úsporný režim: útrata LLM, tahy na zákazníka, přepínač
 N17a		Provoz v docker-compose: worker, scheduler, retry_after, onOneServer
 N17b	N17a	Provoz pilotu: VPS, zálohy, monitoring, služba voice
-N18	18,17,N7	Služba voice: telefon přes Telnyx Media Streaming
+N18	18,17,N7,N17b	Služba voice: telefon přes Telnyx Media Streaming

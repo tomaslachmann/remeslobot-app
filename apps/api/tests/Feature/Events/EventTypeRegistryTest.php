@@ -47,7 +47,7 @@ function eventType(string $name, array $payload): EventType
 it('žádný registrovaný typ události nemá v payloadu pole ze seznamu zakázaných', function () {
     $types = app(EventTypes::class)->all();
 
-    expect(array_map(fn (EventType $type) => $type->name(), $types))->toContain('company.created', 'company.renamed', 'member.added');
+    expect(array_map(fn (EventType $type) => $type->name(), $types))->toContain('company.created', 'company.renamed', 'member.added', 'person.created', 'person.role_added', 'person.identifier_added');
 
     foreach ($types as $type) {
         expect(ForbiddenFields::in($type))->toBe([], "{$type->name()}: payload obsahuje osobní údaje (ADR 0040)");

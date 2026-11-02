@@ -15,6 +15,7 @@ use LogicException;
  *
  * @property string $id
  * @property string $slug
+ * @property string $phone_region
  * @property string $name
  * @property Timezone $timezone
  * @property string $mode
@@ -24,17 +25,26 @@ final class Company extends Model
 {
     use HasUuids;
 
+    public const string DEFAULT_PHONE_REGION = 'CZ';
+
     protected $guarded = [];
 
     /**
-     * Výchozí hodnoty nové firmy. Pásmo je jen tady (databáze výchozí nemá), takže ho
-     * má i model, který `CreateCompany` právě založil.
+     * Výchozí hodnoty jsou dostupné i před uložením modelu. Pásmo nemá výchozí hodnotu v databázi;
+     * telefonní region ji má kvůli existujícím firmám při migraci.
      *
      * @var array<string, mixed>
      */
     protected $attributes = [
         'timezone' => 'Europe/Prague',
+        'phone_region' => self::DEFAULT_PHONE_REGION,
     ];
+
+    /** Firma v aktivním databázovém kontextu. */
+    public static function current(): self
+    {
+        return self::query()->findOrFail(CompanyContext::active());
+    }
 
     protected static function booted(): void
     {

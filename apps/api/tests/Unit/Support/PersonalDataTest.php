@@ -80,3 +80,7 @@ it('neznámý objekt odmítne, aby nic neprošlo potichu', function () {
     expect(fn () => PersonalData::found(new ArrayObject(['phone' => '731000111']), personalValues()))
         ->toThrow(InvalidArgumentException::class, 'Osobní údaje v ArrayObject hledat neumím');
 });
+
+it('hledá slovenské národní číslo s výslovným regionem i bez kontextu firmy', function () {
+    expect(PersonalData::found('telefon +421905123456', ['0905 123 456'], 'SK'))->toBe(['+421905123456']);
+});

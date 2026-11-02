@@ -43,16 +43,16 @@ final readonly class SenderIdentification
             return Sender::hidden();
         }
 
-        try {
-            $identifier = $this->identifierTypes->identify($type, $address);
-        } catch (InvalidIdentifier) {
-            // Hodnota je osobní údaj, do logu jde jen kanál a druh.
-            Log::warning('Odesílatel příchozí zprávy má neplatný identifikátor; zpráva půjde do místnosti bez člověka.', ['channel' => $channel->name(), 'type' => $type]);
+        return CompanyContext::run($companyId, function () use ($type, $address, $channel): Sender {
+            try {
+                $identifier = $this->identifierTypes->identify($type, $address);
+            } catch (InvalidIdentifier) {
+                // Hodnota je osobní údaj, do logu jde jen kanál a druh.
+                Log::warning('Odesílatel příchozí zprávy má neplatný identifikátor; zpráva půjde do místnosti bez člověka.', ['channel' => $channel->name(), 'type' => $type]);
 
-            return Sender::hidden();
-        }
+                return Sender::hidden();
+            }
 
-        return CompanyContext::run($companyId, function () use ($identifier): Sender {
             if (($screen = $this->screens->excluding($identifier)) !== null) {
                 return Sender::excluded($screen);
             }

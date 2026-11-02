@@ -7,6 +7,7 @@ use App\Support\Tenancy\BelongsToCompany;
 use Illuminate\Database\Eloquent\Concerns\HasUuids;
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Database\Eloquent\Relations\BelongsTo;
+use Illuminate\Support\Str;
 
 /**
  * Členství uživatele ve firmě s rolí vlastník nebo člen (CONTEXT: Členství).
@@ -22,6 +23,16 @@ final class Membership extends Model
     use BelongsToCompany, HasUuids;
 
     protected $guarded = [];
+
+    /** Aktivní členství daného uživatele ve firmě z kontextu. */
+    public static function activeFor(string $userId): ?self
+    {
+        if (! Str::isUuid($userId)) {
+            return null;
+        }
+
+        return self::query()->where('user_id', $userId)->where('state', MembershipState::Active->value)->first();
+    }
 
     protected function casts(): array
     {

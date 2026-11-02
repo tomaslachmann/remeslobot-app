@@ -2,6 +2,7 @@
 
 namespace Tests\Support;
 
+use App\Domain\Company\Company;
 use App\Domain\People\Identifiers\InvalidIdentifier;
 use App\Domain\People\Identifiers\Phone\PhoneType;
 use Illuminate\Contracts\Support\Arrayable;
@@ -9,6 +10,7 @@ use InvalidArgumentException;
 use JsonSerializable;
 use libphonenumber\PhoneNumberUtil;
 use stdClass;
+use Tests\Support\People\FixedPhoneRegion;
 
 /**
  * Hledá osobní údaje v událostech, logu a payloadu (ADR 0040) tak, aby výsledek nezávisel na náhodných ID.
@@ -16,6 +18,7 @@ use stdClass;
  * Údaj se hledá jen celý, jako samostatný úsek textu, ne uprostřed delšího slova či čísla; krátký
  * podřetězec (`731`) se nehledá nikdy. Velikost písmen se nerozlišuje.
  *
+ * - Národní čísla se vyhodnocují v předaném regionu (výchozí CZ); pro cizí region předej region nebo E.164.
  * - Telefon se porovnává bez oddělovačů (mezery, `-`, `.`, `/`, závorky), s předvolbou (`+420`,
  *   `00420`, `420`) i bez ní, takže projde každý zápis téhož čísla.
  * - Jméno z několika slov (jen písmena) se hledá celé i po slovech: samotné příjmení je taky údaj.
@@ -38,10 +41,10 @@ final class PersonalData
      * @param  list<string>  $values
      * @return list<string>
      */
-    public static function found(mixed $payload, array $values): array
+    public static function found(mixed $payload, array $values, string $phoneRegion = Company::DEFAULT_PHONE_REGION): array
     {
         $texts = self::texts($payload);
-        $needles = array_merge(...array_map(self::needles(...), $values));
+        $needles = array_merge(...array_map(fn (string $value) => self::needles($value, $phoneRegion), $values));
         $found = array_filter($needles, fn (array $needle) => array_any($texts, fn (string $text) => preg_match($needle[1], $text) === 1));
 
         return array_values(array_unique(array_column($found, 0)));
@@ -52,7 +55,7 @@ final class PersonalData
      *
      * @return list<array{string, string}>
      */
-    private static function needles(string $value): array
+    private static function needles(string $value, string $phoneRegion): array
     {
         $value = trim($value);
 
@@ -61,7 +64,7 @@ final class PersonalData
         }
 
         try {
-            $e164 = (new PhoneType)->normalize($value);
+            $e164 = (new PhoneType(new FixedPhoneRegion($phoneRegion)))->normalize($value);
         } catch (InvalidIdentifier) {
             $words = preg_split('/\h+/u', $value) ?: [];
             $name = count($words) > 1 && preg_match('/^\p{L}+(?:[\h\'-]\p{L}+)*$/u', $value) === 1 ? $words : [];

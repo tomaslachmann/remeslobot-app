@@ -7,8 +7,9 @@ use LogicException;
 
 /**
  * Model patří jedné firmě: dotazy filtruje podle kontextu, při vytvoření doplní
- * `company_id` z kontextu a změnu ani smazání nedovolí mimo kontext své firmy.
- * (RLS by UPDATE a DELETE v cizím kontextu jen tiše provedla na 0 řádcích.)
+ * `company_id` z kontextu a zápis dovolí jen v `CompanyContext::run()` své firmy na
+ * spojení modelu. (RLS by UPDATE a DELETE bez kontextu nebo v cizím kontextu jen tiše
+ * provedla na 0 řádcích.)
  */
 trait BelongsToCompany
 {
@@ -17,8 +18,10 @@ trait BelongsToCompany
         static::addGlobalScope(new CompanyScope);
 
         static::creating(function (Model $model): void {
+            $companyId = CompanyContext::writing($model->getConnection()->getName());
+
             if ($model->getAttribute('company_id') === null) {
-                $model->setAttribute('company_id', CompanyContext::require());
+                $model->setAttribute('company_id', $companyId);
             }
         });
 
@@ -28,7 +31,7 @@ trait BelongsToCompany
             if (! is_string($owner)) {
                 throw new LogicException(sprintf('%s je načtený bez company_id, takže ho nejde bezpečně změnit ani smazat.', $model::class));
             }
-            if (strtolower($owner) !== CompanyContext::require()) {
+            if (strtolower($owner) !== CompanyContext::writing($model->getConnection()->getName())) {
                 throw new LogicException(sprintf('%s patří jiné firmě než kontext.', $model::class));
             }
         };

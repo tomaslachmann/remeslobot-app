@@ -29,16 +29,35 @@ return new class extends Migration
             $table->bigInteger('cost_microusd')->nullable();
             $table->integer('latency_ms');
             $table->integer('first_text_ms')->nullable();
+            // Kolik dní se záznam drží (z konfigurace); `created_at` a `retain_until` doplní trigger.
+            $table->smallInteger('retention_days');
             $table->timestampTz('created_at');
             $table->timestampTz('retain_until')->index();
         });
-        // Záznam s osobními údaji drží nejvýš 30 dní (ADR 0035, 0040). Pevně 720 hodin:
-        // `interval '30 days'` by v pásmu s letním časem měřil podle sezení 719 nebo 721 hodin.
+        // Bez firmy smí jen eval (`Prompt::PURPOSE_EVAL`). Záznam s osobními údaji drží
+        // nejvýš 30 dní (ADR 0035, 0040).
         DB::statement(<<<'SQL'
             alter table model_calls
                 add constraint model_calls_company_or_eval check (company_id is not null or purpose = 'eval'),
-                add constraint model_calls_retention check (retain_until > created_at and retain_until <= created_at + interval '720 hours')
+                add constraint model_calls_retention check (retention_days between 1 and 30)
             SQL);
+        // Čas záznamu i konec retence určuje databáze, ne hodiny aplikace. Den je pevně
+        // 24 hodin: `interval '1 day'` by v pásmu s letním časem měřil podle sezení 23 nebo 25.
+        DB::statement(<<<'SQL'
+            create or replace function model_calls_retain_until(created timestamptz, days smallint) returns timestamptz
+                language sql immutable
+                return created + days * interval '24 hours'
+            SQL);
+        DB::statement(<<<'SQL'
+            create or replace function model_calls_timestamps() returns trigger language plpgsql as $$
+            begin
+                new.created_at := now();
+                new.retain_until := model_calls_retain_until(new.created_at, new.retention_days);
+                return new;
+            end
+            $$
+            SQL);
+        DB::statement('create trigger model_calls_timestamps before insert on model_calls for each row execute function model_calls_timestamps()');
         // Technický log mimo Actions::run (ADR 0035): vlastní politiky, mění ho jen retence.
         CompanyTable::enableLogRls('model_calls');
     }
@@ -46,5 +65,7 @@ return new class extends Migration
     public function down(): void
     {
         Schema::dropIfExists('model_calls');
+        DB::statement('drop function if exists model_calls_timestamps()');
+        DB::statement('drop function if exists model_calls_retain_until(timestamptz, smallint)');
     }
 };

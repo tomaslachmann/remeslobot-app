@@ -18,7 +18,8 @@ use Throwable;
 /**
  * Záznam jednoho volání modelu. Obsahuje vstup a výstup, tedy i osobní údaje, proto má krátkou
  * retenci (`retain_until`, nejvýš 30 dní, ADR 0040), maže se plánovaným `model:prune` a zaniká
- * s firmou.
+ * s firmou. `created_at` i `retain_until` počítá databáze (trigger `model_calls_timestamps`)
+ * z jejího času a z `retention_days`; čas z aplikace se nepoužije.
  *
  * Technický log, ne doménový model (ADR 0035): nepoužívá `BelongsToCompany`. Zapisuje ho jen
  * {@see self::record()} vlastním spojením; čte se přes hlavní spojení, kde ho hlídá RLS
@@ -41,6 +42,7 @@ use Throwable;
  * @property int|null $cost_microusd
  * @property int $latency_ms
  * @property int|null $first_text_ms
+ * @property int $retention_days
  * @property CarbonImmutable $created_at
  * @property CarbonImmutable $retain_until
  */
@@ -48,10 +50,7 @@ final class ModelCall extends Model
 {
     use HasUuids, MassPrunable;
 
-    /** Účel volání, které smí běžet bez firmy (eval sada). */
-    public const string EVAL = 'eval';
-
-    public const UPDATED_AT = null;
+    public $timestamps = false;
 
     protected $table = 'model_calls';
 
@@ -63,7 +62,7 @@ final class ModelCall extends Model
      */
     public static function companyFor(Prompt $prompt): ?string
     {
-        return CompanyContext::current() ?? ($prompt->purpose === self::EVAL ? null : throw new LogicException(sprintf(
+        return CompanyContext::current() ?? ($prompt->purpose === Prompt::PURPOSE_EVAL ? null : throw new LogicException(sprintf(
             'Volání modelu (%s) nemá firmu: obal ho do CompanyContext::scope(). Bez firmy smí jen eval.',
             mb_substr($prompt->purpose, 0, 64),
         )));
@@ -71,24 +70,30 @@ final class ModelCall extends Model
 
     /**
      * Zapíše záznam vlastním spojením v krátké transakci, mimo transakci volajícího, aby ho
-     * rollback nesmazal. Best-effort: když zápis selže, nahlásí se bez obsahu promptu
-     * a volání modelu se tím nezkazí.
+     * rollback nesmazal. Best-effort: když zápis selže, nahlásí se (`report`) bez obsahu
+     * promptu a volání modelu se tím nezkazí.
+     *
+     * Jiné spojení znamená i jinou transakci, která čeká na zámky volajícího: cizí klíč na
+     * `companies` potřebuje sdílený zámek řádku firmy. Model proto nevolej se zamčenou firmou
+     * (`lockForUpdate`) ani v transakci, která firmu teprve zakládá (zápis by čekal na její COMMIT).
+     * Spojení má `lock_timeout`, takže takový zápis po chvíli selže a nahlásí se, místo aby
+     * proces čekal sám na sebe.
      */
     public static function record(?string $companyId, Prompt $prompt, Measurement $call): void
     {
         try {
-            $now = CarbonImmutable::now();
-            $usage = $call->reply?->usage;
+            $reply = $call->answer();
+            $usage = $reply?->usage;
             $write = fn () => self::on(Connections::LOG)->create([
                 'company_id' => $companyId,
                 'purpose' => $prompt->purpose,
                 'provider' => $call->provider,
                 'model' => $call->model,
-                'status' => $call->error === null ? 'ok' : 'failed',
-                'stop_reason' => $call->reply?->stopReason->value,
+                'status' => $reply === null ? 'failed' : 'ok',
+                'stop_reason' => $reply?->stopReason->value,
                 'request' => $prompt->toArray(),
-                'response' => $call->reply?->toArray(),
-                'error' => $call->error?->getMessage(),
+                'response' => $reply?->toArray(),
+                'error' => $call->failure()?->getMessage(),
                 'input_tokens' => $usage->inputTokens ?? 0,
                 'output_tokens' => $usage->outputTokens ?? 0,
                 'cache_read_tokens' => $usage->cacheReadTokens ?? 0,
@@ -96,8 +101,7 @@ final class ModelCall extends Model
                 'cost_microusd' => $call->costMicroUsd,
                 'latency_ms' => $call->latencyMs,
                 'first_text_ms' => $call->firstTextMs,
-                'created_at' => $now,
-                'retain_until' => $now->addDays(Config::integer('ai.calls.retention_days')),
+                'retention_days' => Config::integer('ai.calls.retention_days'),
             ]);
 
             // Transakce i bez firmy: chyba zápisu nesmí zablokovat případnou transakci na
@@ -112,12 +116,13 @@ final class ModelCall extends Model
 
     /**
      * Maže retenční role: aplikace záznamy jiných firem nevidí a mazat nesmí žádné.
+     * Čas bere z databáze, stejně jako `retain_until`.
      *
      * @return Builder<self>
      */
     public function prunable(): Builder
     {
-        return self::on(Connections::RETENTION)->where('retain_until', '<=', now());
+        return self::on(Connections::RETENTION)->whereRaw('retain_until <= now()');
     }
 
     protected function casts(): array

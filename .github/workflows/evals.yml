@@ -67,7 +67,7 @@ jobs:
         working-directory: .
         env:
           PGPASSWORD: remeslobot
-        run: psql -h 127.0.0.1 -U remeslobot -d remeslobot -v ON_ERROR_STOP=1 -f docker/postgres/roles.sql
+        run: psql -h 127.0.0.1 -U remeslobot -d remeslobot -v ON_ERROR_STOP=1 -v owner=remeslobot -v app_password=remeslobot_app -v retention_password=remeslobot_retention -f docker/postgres/roles.sql
       - if: steps.key.outputs.skip != 'true'
         run: cp .env.example .env && php artisan key:generate && php artisan migrate --database=pgsql_owner --force
       - if: steps.key.outputs.skip != 'true'

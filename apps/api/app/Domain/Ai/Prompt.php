@@ -8,10 +8,13 @@ namespace App\Domain\Ai;
  */
 final readonly class Prompt
 {
+    /** Účel volání z eval sady. Jen ten smí běžet bez firmy. */
+    public const string PURPOSE_EVAL = 'eval';
+
     /**
      * @param  list<Message>  $messages
      * @param  list<Tool>  $tools
-     * @param  string  $purpose  k čemu volání slouží (např. `tah`, `eval`), jen pro záznam volání
+     * @param  string  $purpose  k čemu volání slouží (např. `tah`, {@see self::PURPOSE_EVAL}), jen pro záznam volání
      * @param  int|null  $maxTokens  `null` znamená výchozí hodnotu z konfigurace
      */
     public function __construct(

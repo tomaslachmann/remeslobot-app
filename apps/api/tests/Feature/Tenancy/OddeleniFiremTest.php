@@ -8,6 +8,8 @@ use App\Models\User;
 use App\Support\Tenancy\CompanyContext;
 use App\Support\Tenancy\CompanyTable;
 use App\Support\Tenancy\Connections;
+use App\Support\Tenancy\Roles;
+use Illuminate\Database\Connection;
 use Illuminate\Database\QueryException;
 use Illuminate\Database\Schema\Blueprint;
 use Illuminate\Support\Facades\DB;
@@ -78,18 +80,40 @@ it('zápis mimo Actions::run databáze odmítne i se správným kontextem firmy'
         ->toThrow(QueryException::class);
 });
 
-it('firma v kontextu nezávisí na spojení; app.company_id nastaví run jen na svém spojení a po skončení na něm nezůstane', function () {
-    [$a, $b] = Firmy::dve();
+it('app.company_id nastaví run jen na svém spojení a po skončení na něm nezůstane', function () {
+    [$a] = Firmy::dve();
     $kontext = fn (string $spojeni) => DB::connection($spojeni)->scalar("select current_setting('app.company_id', true)");
 
-    $uvnitr = CompanyContext::run($a->id, fn () => CompanyContext::run($b->id, fn () => [
+    $uvnitr = CompanyContext::run($a->id, fn () => [
         'current' => CompanyContext::current(),
         Connections::APP => $kontext(Connections::APP),
         Connections::LOG => $kontext(Connections::LOG),
-    ], Connections::LOG));
+    ], Connections::LOG);
 
-    expect($uvnitr)->toBe(['current' => $b->id, Connections::APP => $a->id, Connections::LOG => $b->id])
+    expect($uvnitr)->toBe(['current' => $a->id, Connections::APP => '', Connections::LOG => $a->id])
         ->and($kontext(Connections::LOG))->toBeIn(['', null])
+        ->and(CompanyContext::current())->toBeNull();
+});
+
+it('uvnitř run jde vnořit tutéž firmu, i na jiném spojení', function () {
+    [$a] = Firmy::dve();
+
+    $vnorene = CompanyContext::run($a->id, fn () => CompanyContext::scope($a->id, fn () => CompanyContext::run(
+        $a->id,
+        fn () => [CompanyContext::writing(Connections::APP), CompanyContext::writing(Connections::LOG)],
+        Connections::LOG,
+    )));
+
+    expect($vnorene)->toBe([$a->id, $a->id]);
+});
+
+it('uvnitř run nejde přepnout na jinou firmu: scope ani run, na žádném spojení', function () {
+    [$a, $b] = Firmy::dve();
+    $prepni = fn (Closure $prepnuti) => fn () => CompanyContext::run($a->id, $prepnuti);
+
+    expect($prepni(fn () => CompanyContext::scope($b->id, fn () => null)))->toThrow(LogicException::class, 'rozešly')
+        ->and($prepni(fn () => CompanyContext::run($b->id, fn () => null)))->toThrow(LogicException::class, 'rozešly')
+        ->and($prepni(fn () => CompanyContext::run($b->id, fn () => null, Connections::LOG)))->toThrow(LogicException::class, 'rozešly')
         ->and(CompanyContext::current())->toBeNull();
 });
 
@@ -109,6 +133,20 @@ it('scope řekne firmu bez transakce a bez app.company_id; run je zevnitř taky 
         ->and(CompanyContext::current())->toBeNull()
         ->and(fn () => CompanyContext::scope('neni-uuid', fn () => null))->toThrow(InvalidArgumentException::class)
         ->and(fn () => CompanyContext::require())->toThrow(LogicException::class, 'scope()');
+});
+
+it('pod samotným scope model nevytvoří, nezmění ani nesmaže', function () {
+    [$a] = Firmy::dve();
+    Firmy::clen($a, User::factory()->create());
+    $clenstvi = CompanyContext::run($a->id, fn () => Membership::query()->firstOrFail());
+    $firma = CompanyContext::run($a->id, fn () => Company::query()->findOrFail($a->id));
+    $veScope = fn (Closure $zapis) => fn () => CompanyContext::scope($a->id, $zapis);
+
+    expect($veScope(fn () => $clenstvi->update(['role' => 'member'])))->toThrow(LogicException::class, 'CompanyContext::run()')
+        ->and($veScope(fn () => $clenstvi->delete()))->toThrow(LogicException::class, 'CompanyContext::run()')
+        ->and($veScope(fn () => Membership::query()->create(['user_id' => User::factory()->create()->id, 'role' => 'member'])))->toThrow(LogicException::class, 'CompanyContext::run()')
+        ->and($veScope(fn () => $firma->update(['name' => 'Přepsáno'])))->toThrow(LogicException::class, 'CompanyContext::run()')
+        ->and($veScope(fn () => $firma->delete()))->toThrow(LogicException::class, 'CompanyContext::run()');
 });
 
 it('kontext po skončení transakce na spojení nezůstane', function () {
@@ -248,47 +286,70 @@ it('každá firemní tabulka má vynucenou RLS, čtení podle firmy a zápis jen
     }
 });
 
-it('práva technického logu jsou úplná a nezávislá na výchozích právech: aplikace jen čte, log čte a zapisuje, retence čte a maže', function () {
-    // Log pod vlastní rolí, aby se jeho práva nesčítala s právy aplikace.
-    $owner = DB::connection(Connections::OWNER);
-    $logRole = 'remeslobot_test_log_'.Str::lower(Str::random(8));
-    $aplikace = DB::connection(Connections::APP)->getConfig('username');
-    $retence = DB::connection(Connections::RETENTION)->getConfig('username');
-    $owner->statement("create role {$logRole} nologin");
-    $owner->statement('create table test_technicky_log (id uuid primary key, company_id uuid)');
-    $logovaciRole = function (string $role): void {
-        config(['database.connections.'.Connections::LOG.'.username' => $role]);
-        DB::purge(Connections::LOG);
-    };
-    $puvodniLog = DB::connection(Connections::LOG)->getConfig('username');
-
-    $prava = fn (string $role) => array_keys(array_filter((array) $owner->selectOne(<<<'SQL'
-        with r(role) as (select ?::text)
-        select has_table_privilege(r.role, 'test_technicky_log', 'SELECT') as "select",
-               has_table_privilege(r.role, 'test_technicky_log', 'INSERT') as "insert",
-               has_table_privilege(r.role, 'test_technicky_log', 'UPDATE') as "update",
-               has_table_privilege(r.role, 'test_technicky_log', 'DELETE') as "delete",
-               has_table_privilege(r.role, 'test_technicky_log', 'TRUNCATE') as "truncate",
-               has_table_privilege(r.role, 'test_technicky_log', 'REFERENCES') as "references",
-               has_table_privilege(r.role, 'test_technicky_log', 'TRIGGER') as "trigger"
+/**
+ * @return list<string> práva role na tabulce, jak je vidí databáze
+ */
+function pravaNaTabulce(string $role, string $tabulka): array
+{
+    return array_keys(array_filter((array) DB::connection(Connections::OWNER)->selectOne(<<<'SQL'
+        with r(role, tabulka) as (select ?::text, ?::text)
+        select has_table_privilege(r.role, r.tabulka, 'SELECT') as "select",
+               has_table_privilege(r.role, r.tabulka, 'INSERT') as "insert",
+               has_table_privilege(r.role, r.tabulka, 'UPDATE') as "update",
+               has_table_privilege(r.role, r.tabulka, 'DELETE') as "delete",
+               has_table_privilege(r.role, r.tabulka, 'TRUNCATE') as "truncate",
+               has_table_privilege(r.role, r.tabulka, 'REFERENCES') as "references",
+               has_table_privilege(r.role, r.tabulka, 'TRIGGER') as "trigger"
         from r
-        SQL, [$role])));
+        SQL, [$role, $tabulka])));
+}
+
+/**
+ * Pustí kód v transakci vlastníka a vrátí ji: změny rolí a tabulek po testu nezůstanou.
+ */
+function vTransakciVlastnika(Closure $kod): void
+{
+    $owner = DB::connection(Connections::OWNER);
+    $owner->beginTransaction();
 
     try {
-        // Výchozí práva schématu dají aplikaci na novou tabulku všechno.
-        expect($prava($aplikace))->toBe(['select', 'insert', 'update', 'delete']);
+        $kod($owner);
+    } finally {
+        $owner->rollBack();
+    }
+}
 
-        $logovaciRole($logRole);
+it('záznamy volání smí aplikace (i spojením logu) jen číst a zapisovat, retence jen číst a mazat', function () {
+    $role = fn (string $spojeni) => DB::connection($spojeni)->scalar('select current_user');
+
+    expect([$role(Connections::APP), $role(Connections::LOG), $role(Connections::RETENTION)])->toBe([Roles::APP, Roles::APP, Roles::RETENTION])
+        ->and(pravaNaTabulce(Roles::APP, 'model_calls'))->toBe(['select', 'insert'])
+        ->and(pravaNaTabulce(Roles::RETENTION, 'model_calls'))->toBe(['select', 'delete']);
+});
+
+it('enableLogRls nastaví práva celá, nezávisle na výchozích právech schématu', function () {
+    vTransakciVlastnika(function (Connection $owner) {
+        $owner->statement('create table test_technicky_log (id uuid primary key, company_id uuid)');
+
+        // Výchozí práva schématu dají aplikaci na novou tabulku všechno.
+        expect(pravaNaTabulce(Roles::APP, 'test_technicky_log'))->toBe(['select', 'insert', 'update', 'delete']);
+
         CompanyTable::enableLogRls('test_technicky_log', Connections::OWNER);
 
-        expect($prava($aplikace))->toBe(['select'])
-            ->and($prava($logRole))->toBe(['select', 'insert'])
-            ->and($prava($retence))->toBe(['select', 'delete']);
-    } finally {
-        $logovaciRole($puvodniLog);
-        $owner->statement('drop table if exists test_technicky_log');
-        $owner->statement("drop role if exists {$logRole}");
-    }
+        expect(pravaNaTabulce(Roles::APP, 'test_technicky_log'))->toBe(['select', 'insert'])
+            ->and(pravaNaTabulce(Roles::RETENTION, 'test_technicky_log'))->toBe(['select', 'delete']);
+    });
+});
+
+it('enableLogRls bez založené role selže srozumitelně, bez přihlašovacích údajů retence', function () {
+    vTransakciVlastnika(function (Connection $owner) {
+        $owner->statement('create table test_technicky_log (id uuid primary key, company_id uuid)');
+        $owner->statement('alter role '.Roles::RETENTION.' rename to test_chybejici_retence');
+        config(['database.connections.'.Connections::RETENTION.'.username' => null]);
+
+        expect(fn () => CompanyTable::enableLogRls('test_technicky_log', Connections::OWNER))
+            ->toThrow(LogicException::class, 'potřebuje role '.Roles::RETENTION.': založ je podle docker/postgres/roles.sql');
+    });
 });
 
 it('enableLogRls odmítne běžet pod rolí, které by odebrala práva, a řekne proč', function () {

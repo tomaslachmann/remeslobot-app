@@ -7,6 +7,7 @@ use App\Domain\Ai\ModelFailed;
 use App\Domain\Ai\Prompt;
 use App\Domain\Ai\Reply;
 use Closure;
+use RuntimeException;
 use Throwable;
 
 /**
@@ -31,8 +32,9 @@ final readonly class RecordingModel implements Model
     }
 
     /**
-     * Zavolá model, změří a zaznamená volání. Selhání modelu nevyhodí, vrátí ho v měření;
-     * výjimku z `$onText` volajícího pošle dál beze změny.
+     * Zavolá model, změří a zaznamená volání. Selhání modelu ({@see ModelFailed}) nevyhodí,
+     * vrátí ho v měření. Cokoli jiného (výjimka z `$onText` volajícího, chyba v kódu)
+     * zaznamená jako selhání a vyhodí beze změny.
      *
      * @param  (Closure(string): void)|null  $onText
      */
@@ -62,31 +64,27 @@ final readonly class RecordingModel implements Model
 
         try {
             $reply = $this->inner->reply($prompt, $forward);
-            $error = null;
         } catch (Throwable $e) {
-            $reply = null;
-            $error = match (true) {
-                $callerFailed !== null => ModelFailed::because('Odpověď přerušil volající.', $callerFailed),
-                $e instanceof ModelFailed => $e,
-                default => ModelFailed::because($e->getMessage(), $e),
-            };
+            $failure = $callerFailed === null ? $e : new RuntimeException('Odpověď přerušil volající.', previous: $callerFailed);
+            $call = Measurement::failed($this->provider, $this->model, $failure, self::msSince($started), $firstText);
+            ModelCall::record($companyId, $prompt, $call);
+
+            if ($callerFailed !== null || ! $e instanceof ModelFailed) {
+                throw $callerFailed ?? $e;
+            }
+
+            return $call;
         }
 
-        $call = new Measurement(
-            provider: $this->provider,
-            model: $this->model,
-            reply: $reply,
-            error: $error,
-            latencyMs: self::msSince($started),
-            firstTextMs: $firstText,
-            costMicroUsd: $reply === null ? null : $this->pricing->microUsd($this->model, $reply->usage),
+        $call = Measurement::replied(
+            $this->provider,
+            $this->model,
+            $reply,
+            self::msSince($started),
+            $firstText,
+            $this->pricing->microUsd($this->model, $reply->usage),
         );
-
         ModelCall::record($companyId, $prompt, $call);
-
-        if ($callerFailed !== null) {
-            throw $callerFailed;
-        }
 
         return $call;
     }

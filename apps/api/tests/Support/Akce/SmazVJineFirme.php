@@ -4,11 +4,11 @@ namespace Tests\Support\Akce;
 
 use App\Domain\Actions\Action;
 use App\Domain\Actions\ActionContext;
-use App\Support\Tenancy\CompanyContext;
 use Illuminate\Support\Facades\DB;
 
 /**
- * Testovací akce, která se uvnitř pokusí mazat v jiné firmě přepnutím kontextu.
+ * Testovací akce, která se uvnitř pokusí mazat v jiné firmě přepnutím `app.company_id`
+ * přímo v databázi, mimo `CompanyContext` (ten přepnutí firmy uvnitř `run()` nedovolí).
  */
 final readonly class SmazVJineFirme implements Action
 {
@@ -18,7 +18,8 @@ final readonly class SmazVJineFirme implements Action
 
     public function handle(ActionContext $context): array
     {
-        CompanyContext::run($this->jinaFirma, fn () => DB::table('memberships')->delete());
+        DB::select("select set_config('app.company_id', ?, true)", [$this->jinaFirma]);
+        DB::table('memberships')->delete();
 
         return [];
     }

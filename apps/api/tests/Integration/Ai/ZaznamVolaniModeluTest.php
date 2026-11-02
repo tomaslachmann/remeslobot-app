@@ -41,7 +41,7 @@ function zavolejZa(Company $firma, string $text = 'Kolik stojí výměna baterie
 
 function zavolejEval(string $text = 'Kolik stojí výměna baterie?'): Reply
 {
-    return app(Model::class)->reply(dotaz($text, ModelCall::EVAL));
+    return app(Model::class)->reply(dotaz($text, Prompt::PURPOSE_EVAL));
 }
 
 /**
@@ -61,6 +61,14 @@ function dotazyVZaznamech(Collection $zaznamy): array
 }
 
 /**
+ * Kolik sekund drží záznam: `retain_until - created_at`.
+ */
+function sekundRetence(?string $kde = null): int
+{
+    return (int) DB::connection(Connections::RETENTION)->scalar('select extract(epoch from retain_until - created_at) from model_calls'.($kde === null ? '' : " where {$kde}"));
+}
+
+/**
  * @return array<string, mixed>
  */
 function radekZaznamu(?string $companyId, array $zmeny = []): array
@@ -74,8 +82,7 @@ function radekZaznamu(?string $companyId, array $zmeny = []): array
         'status' => 'ok',
         'request' => '{}',
         'latency_ms' => 1,
-        'created_at' => now(),
-        'retain_until' => now()->addDay(),
+        'retention_days' => 30,
         ...$zmeny,
     ];
 }
@@ -84,7 +91,6 @@ it('zaznamená každé volání: firmu ze scope, vstup, výstup, model, latenci,
     $a = Firmy::vytvor('Hájek podlahy');
     config(['ai.model' => 'eu.anthropic.claude-sonnet-5-5', 'ai.calls.retention_days' => 7]);
     FakeModel::swap([Reply::withText('Jsem AI.', new Usage(inputTokens: 1000, outputTokens: 200, cacheReadTokens: 500))]);
-    $this->freezeTime();
 
     zavolejZa($a, 'Dobrý den');
 
@@ -101,11 +107,12 @@ it('zaznamená každé volání: firmu ze scope, vstup, výstup, model, latenci,
         ->and($call->input_tokens)->toBe(1000)
         ->and($call->output_tokens)->toBe(200)
         ->and($call->cache_read_tokens)->toBe(500)
-        // 1000 × 2,2 + 200 × 11 + 500 × 0,22 = 4510 µUSD
-        ->and($call->cost_microusd)->toBe(4510)
+        // 1000 × 2,2 + 200 × 11 + 500 × 0,11 (čtení z cache 0,05× vstupu) = 4455 µUSD
+        ->and($call->cost_microusd)->toBe(4455)
         ->and($call->latency_ms)->toBeGreaterThanOrEqual(0)
         ->and($call->first_text_ms)->not->toBeNull()
-        ->and($call->retain_until)->toStartWith(now()->addDays(7)->format('Y-m-d H:i:s'));
+        ->and($call->retention_days)->toBe(7)
+        ->and(sekundRetence())->toBe(7 * 24 * 3600);
 });
 
 it('volání ve scope firmy (mimo run) zapíše záznam za firmu a hlavní spojení během něj nedrží transakci', function () {
@@ -134,7 +141,7 @@ it('eval zaznamená bez firmy, i selhání, a výjimku pošle dál', function ()
 
     $call = vsechnyZaznamy()->sole();
     expect($call->company_id)->toBeNull()
-        ->and($call->purpose)->toBe(ModelCall::EVAL)
+        ->and($call->purpose)->toBe(Prompt::PURPOSE_EVAL)
         ->and($call->status)->toBe('failed')
         ->and($call->error)->toBe('poskytovatel nedostupný')
         ->and($call->response)->toBeNull()
@@ -150,9 +157,9 @@ it('záznam bez firmy smí být jen eval: aplikace odmítne volat a databáze od
         // Vlastník obchází RLS, check platí i pro něj.
         ->and(fn () => $vlastnik->insert(radekZaznamu(null)))->toThrow(QueryException::class, 'model_calls_company_or_eval');
 
-    $vlastnik->insert(radekZaznamu(null, ['purpose' => ModelCall::EVAL]));
+    $vlastnik->insert(radekZaznamu(null, ['purpose' => Prompt::PURPOSE_EVAL]));
 
-    expect(vsechnyZaznamy()->pluck('purpose')->all())->toBe([ModelCall::EVAL]);
+    expect(vsechnyZaznamy()->pluck('purpose')->all())->toBe([Prompt::PURPOSE_EVAL]);
 });
 
 it('model mimo ceník zaznamená bez ceny', function () {
@@ -200,7 +207,7 @@ it('aplikace zapíše záznam jen za firmu v kontextu, bez kontextu jen bez firm
         ->toThrow(QueryException::class)
         ->and(fn () => $log->table('model_calls')->insert(radekZaznamu($a->id)))
         ->toThrow(QueryException::class)
-        ->and(fn () => CompanyContext::run($a->id, fn () => $log->table('model_calls')->insert(radekZaznamu(null, ['purpose' => ModelCall::EVAL])), Connections::LOG))
+        ->and(fn () => CompanyContext::run($a->id, fn () => $log->table('model_calls')->insert(radekZaznamu(null, ['purpose' => Prompt::PURPOSE_EVAL])), Connections::LOG))
         ->toThrow(QueryException::class);
 
     expect(vsechnyZaznamy())->toHaveCount(0);
@@ -234,18 +241,22 @@ it('smazání firmy smaže i její záznamy volání, přes RLS i bez práva apl
     expect(dotazyVZaznamech(vsechnyZaznamy()))->toBe(['dotaz B']);
 });
 
-it('model:prune pod retenční rolí smaže prošlé záznamy napříč firmami a mladší nechá', function () {
+it('model:prune pod retenční rolí smaže prošlé záznamy napříč firmami a mladší nechá; čas bere z databáze', function () {
     [$a, $b] = Firmy::dve();
-    config(['ai.calls.retention_days' => 30]);
     FakeModel::swap(array_map(fn () => Reply::withText('ok'), range(1, 5)));
-
-    $this->travelTo(now()->subDays(31));
     zavolejZa($a, 'starý A');
     zavolejZa($b, 'starý B');
     zavolejEval('starý eval');
-    $this->travelBack();
     zavolejZa($a, 'nový A');
     zavolejZa($b, 'nový B');
+
+    // Čas záznamu určuje databáze; zestárnout ho jde jen vlastníkem, který obchází RLS.
+    DB::connection(Connections::OWNER)->update(<<<'SQL'
+        update model_calls set created_at = now() - interval '31 days', retain_until = now() - interval '1 day'
+        where request->'messages'->0->'content'->0->>'text' like 'starý%'
+        SQL);
+    // Hodiny aplikace o rok pozadu: prošlé záznamy pozná jen podle času databáze.
+    $this->travelTo(now()->subYear());
 
     $this->artisan('model:prune', ['--model' => [ModelCall::class]])->assertSuccessful();
 
@@ -263,12 +274,79 @@ it('databáze drží záznam nejvýš 30 dní: delší retenci odmítne a zápis
     config(['ai.calls.retention_days' => 30]);
     zavolejZa($a, '30 dní');
 
-    $zaznam = vsechnyZaznamy()->sole();
-    expect(dotazyVZaznamech(collect([$zaznam])))->toBe(['30 dní'])
-        ->and(DB::connection(Connections::RETENTION)->scalar('select retain_until - created_at from model_calls'))->toBe('30 days')
-        ->and(fn () => $vlastnik->insert(radekZaznamu($a->id, ['retain_until' => now()->addDays(30)->addSecond()])))->toThrow(QueryException::class, 'model_calls_retention')
-        ->and(fn () => $vlastnik->insert(radekZaznamu($a->id, ['retain_until' => now()])))->toThrow(QueryException::class, 'model_calls_retention');
+    expect(dotazyVZaznamech(vsechnyZaznamy()))->toBe(['30 dní'])
+        ->and(sekundRetence())->toBe(30 * 24 * 3600)
+        ->and(fn () => $vlastnik->insert(radekZaznamu($a->id, ['retention_days' => 31])))->toThrow(QueryException::class, 'model_calls_retention')
+        ->and(fn () => $vlastnik->insert(radekZaznamu($a->id, ['retention_days' => 0])))->toThrow(QueryException::class, 'model_calls_retention');
     Exceptions::assertReported(fn (ModelCallNotRecorded $e) => str_contains($e->getMessage(), '23514'));
+});
+
+it('čas záznamu a konec retence určí databáze; čas poslaný z aplikace ignoruje', function () {
+    $a = Firmy::vytvor('Hájek podlahy');
+
+    CompanyContext::run($a->id, fn () => DB::connection(Connections::LOG)->table('model_calls')->insert(radekZaznamu($a->id, [
+        'retention_days' => 2,
+        'created_at' => '2099-01-01 00:00:00+00',
+        'retain_until' => '2099-12-31 00:00:00+00',
+    ])), Connections::LOG);
+
+    // Sloupec má přesnost na sekundy, proto odchylka v absolutní hodnotě.
+    $stari = (float) DB::connection(Connections::RETENTION)->scalar('select abs(extract(epoch from clock_timestamp() - created_at)) from model_calls');
+
+    expect($stari)->toBeLessThan(60.0)
+        ->and(sekundRetence())->toBe(2 * 24 * 3600);
+});
+
+it('retence měří dny po 24 hodinách i přes změnu času v pásmu sezení', function () {
+    // Sezení v Europe/Prague, záznam 20. 10. 2026 a 30 dní přes podzimní změnu času (25. 10.).
+    $sekund = fn (string $vypocet) => (int) DB::connection(Connections::OWNER)->transaction(function () use ($vypocet) {
+        DB::connection(Connections::OWNER)->statement("set local time zone 'Europe/Prague'");
+
+        return DB::connection(Connections::OWNER)->scalar("select extract(epoch from {$vypocet} - timestamptz '2026-10-20 12:00:00+02')");
+    });
+
+    expect($sekund("model_calls_retain_until(timestamptz '2026-10-20 12:00:00+02', 30::smallint)"))->toBe(30 * 24 * 3600)
+        // Kontrola testu: kalendářní dny by v tomhle sezení měřily o hodinu víc.
+        ->and($sekund("(timestamptz '2026-10-20 12:00:00+02' + interval '30 days')"))->toBe(30 * 24 * 3600 + 3600);
+});
+
+it('všechna spojení do PostgreSQL mají sezení v UTC', function () {
+    $pasma = array_map(
+        fn (string $spojeni) => DB::connection($spojeni)->scalar('show timezone'),
+        [Connections::APP, Connections::LOG, Connections::OWNER, Connections::RETENTION],
+    );
+
+    expect($pasma)->toBe(['UTC', 'UTC', 'UTC', 'UTC']);
+});
+
+it('zápis záznamu nečeká věčně na zámek volajícího: po lock_timeout se nahlásí a odpověď se vrátí', function () {
+    $a = Firmy::vytvor('Hájek podlahy');
+    Exceptions::fake();
+    FakeModel::swap([Reply::withText('ok')]);
+    $timeout = 'database.connections.'.Connections::LOG.'.server_options.lock_timeout';
+    $vychozi = config($timeout);
+
+    expect($vychozi)->toBe('5s')
+        ->and(DB::connection(Connections::LOG)->scalar('show lock_timeout'))->toBe('5s');
+
+    config([$timeout => '200ms']);
+    DB::purge(Connections::LOG);
+
+    try {
+        // Zamčená firma: cizí klíč záznamu čeká na zámek, který drží tentýž proces.
+        $odpoved = CompanyContext::run($a->id, function () use ($a) {
+            Company::query()->lockForUpdate()->findOrFail($a->id);
+
+            return app(Model::class)->reply(dotaz())->text();
+        });
+    } finally {
+        config([$timeout => $vychozi]);
+        DB::purge(Connections::LOG);
+    }
+
+    expect($odpoved)->toBe('ok')
+        ->and(vsechnyZaznamy())->toHaveCount(0);
+    Exceptions::assertReported(fn (ModelCallNotRecorded $e) => str_contains($e->getMessage(), '55P03'));
 });
 
 it('eval report má latenci a cenu ze stejného měření jako záznam volání', function () {

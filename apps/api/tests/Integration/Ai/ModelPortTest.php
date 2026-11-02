@@ -4,12 +4,13 @@ use App\Domain\Ai\FakeModel;
 use App\Domain\Ai\Internal\ModelCallNotRecorded;
 use App\Domain\Ai\Message;
 use App\Domain\Ai\Model;
-use App\Domain\Ai\ModelFailed;
 use App\Domain\Ai\Prompt;
 use App\Domain\Ai\Reply;
 use App\Domain\Ai\StopReason;
 use App\Domain\Ai\Tool;
 use App\Domain\Ai\ToolResult;
+use App\Support\Tenancy\Connections;
+use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Exceptions;
 use Illuminate\Support\Facades\Http;
 use Tests\Support\CistaDatabaze;
@@ -86,11 +87,23 @@ it('vrací volání nástrojů volajícímu a ten pošle výsledek zpátky', fun
         ->and($fake->remaining())->toBe(0);
 });
 
-it('selže hlasitě, když fake nemá připravenou odpověď', function () {
-    FakeModel::swap();
+it('chybu, která není selháním modelu, zaznamená jako selhání a vyhodí beze změny', function () {
+    FakeModel::swap([fn () => throw new TypeError('chyba v kódu')]);
 
-    zavolejModelZa($this->firma, prompt());
-})->throws(ModelFailed::class, 'nemá připravenou');
+    expect(fn () => zavolejModelZa($this->firma, prompt()))->toThrow(TypeError::class, 'chyba v kódu')
+        ->and(fn () => zavolejModelZa($this->firma, prompt()))->toThrow(LogicException::class, 'nemá připravenou')
+        ->and(DB::connection(Connections::RETENTION)->table('model_calls')->orderBy('id')->pluck('error')->all())
+        ->toBe(['chyba v kódu', 'FakeModel nemá připravenou další odpověď (volání č. 2).']);
+});
+
+it('výjimku z $onText zaznamená jako přerušení volajícím', function () {
+    FakeModel::swap([Reply::withText('Dobrý den, jsem AI.')]);
+
+    expect(fn () => zavolejModelZa($this->firma, prompt(), fn () => throw new RuntimeException('klient zavřel spojení')))
+        ->toThrow(RuntimeException::class, 'klient zavřel spojení')
+        ->and(DB::connection(Connections::RETENTION)->table('model_calls')->sole(['status', 'error']))
+        ->toEqual((object) ['status' => 'failed', 'error' => 'Odpověď přerušil volající.']);
+});
 
 it('když se záznam nepovede uložit, odpověď se vrátí a obsah promptu neuteče do hlášení', function () {
     Exceptions::fake();

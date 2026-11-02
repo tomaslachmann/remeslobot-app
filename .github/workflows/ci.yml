@@ -36,7 +36,7 @@ jobs:
         working-directory: .
         env:
           PGPASSWORD: remeslobot
-        run: psql -h 127.0.0.1 -U remeslobot -d remeslobot_test -v ON_ERROR_STOP=1 -f docker/postgres/roles.sql
+        run: psql -h 127.0.0.1 -U remeslobot -d remeslobot_test -v ON_ERROR_STOP=1 -v owner=remeslobot -v app_password=remeslobot_app -v retention_password=remeslobot_retention -f docker/postgres/roles.sql
       - run: vendor/bin/pint --test
       - run: vendor/bin/phpstan analyse --no-progress --memory-limit=1G
       - run: vendor/bin/pest

@@ -3,7 +3,6 @@
 namespace App\Domain\Ai\Internal\Evals;
 
 use App\Domain\Ai\Internal\RecordingModel;
-use App\Domain\Ai\ModelFailed;
 use Illuminate\Console\Command;
 use Illuminate\Support\Facades\Config;
 use Illuminate\Support\Facades\File;
@@ -53,15 +52,7 @@ final class RunEvalsCommand extends Command
 
         $this->components->info(sprintf('Eval sada: %d případů proti %s (%s).', count($cases), $modelId, $driver));
 
-        try {
-            $runner = new EvalRunner($this->laravel->make(RecordingModel::class));
-        } catch (ModelFailed $e) {
-            $this->components->error('Model nejde sestavit: '.$e->getMessage());
-
-            return self::FAILURE;
-        }
-
-        $report = $runner->run($cases, $modelId, $driver);
+        $report = (new EvalRunner($this->laravel->make(RecordingModel::class)))->run($cases, $modelId, $driver);
 
         $this->table(
             ['Případ', 'Výsledek', 'ms', 'Tokeny', 'Cena µUSD'],

@@ -6,6 +6,7 @@ use Anthropic\Client;
 use Anthropic\Messages\OutputConfig\Effort;
 use App\Domain\Ai\Internal\BedrockModel;
 use App\Domain\Ai\Internal\Evals\RunEvalsCommand;
+use App\Domain\Ai\Internal\LazyModel;
 use App\Domain\Ai\Internal\ModelCall;
 use App\Domain\Ai\Internal\Pricing;
 use App\Domain\Ai\Internal\RecordingModel;
@@ -32,15 +33,16 @@ final class AiServiceProvider extends ServiceProvider
             return new Pricing($prices);
         });
 
-        // Ne singleton: konfigurace (a s ní model) se čte při každém získání portu.
+        // Ne singleton: konfigurace (a s ní model) se čte při každém získání portu. Adaptér
+        // se sestaví až při volání, chyba konfigurace se tak zaznamená jako selhání volání.
         $this->app->bind(RecordingModel::class, function (Application $app): RecordingModel {
             $driver = Config::string('ai.driver');
 
-            $inner = match ($driver) {
+            $inner = new LazyModel(fn (): Model => match ($driver) {
                 'bedrock' => $this->bedrock($app->make(Client::class)),
                 'fake' => $app->make(FakeModel::class),
                 default => throw ModelFailed::because("Neznámý ovladač modelu `{$driver}` v config/ai.php."),
-            };
+            });
 
             return new RecordingModel($inner, provider: $driver, model: Config::string('ai.model'), pricing: $app->make(Pricing::class));
         });
@@ -85,15 +87,16 @@ final class AiServiceProvider extends ServiceProvider
 
         $region = Config::string('ai.bedrock.region');
         $baseUrl = Config::get('ai.bedrock.base_url');
-        $timeout = Config::integer('ai.bedrock.timeout');
-        $connectTimeout = Config::integer('ai.bedrock.connect_timeout');
+        $timeouts = [
+            'timeout' => Config::integer('ai.bedrock.timeout'),
+            'connect_timeout' => Config::integer('ai.bedrock.connect_timeout'),
+            // Odpověď se streamuje: nejdelší ticho mezi dvěma kusy streamu.
+            'read_timeout' => Config::integer('ai.bedrock.read_timeout'),
+        ];
 
         // HTTP jde přes Laravel klienta (Guzzle), takže na něj platí Http::fake a preventStrayRequests.
         $transporter = Http::withMiddleware(
-            fn (callable $handler) => fn ($request, array $options) => $handler($request, $options + [
-                'timeout' => $timeout,
-                'connect_timeout' => $connectTimeout,
-            ]),
+            fn (callable $handler) => fn ($request, array $options) => $handler($request, $options + $timeouts),
         )->buildClient();
 
         return new Client(

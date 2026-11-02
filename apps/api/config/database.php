@@ -16,6 +16,9 @@ $pgsql = [
     'prefix' => '',
     'prefix_indexes' => true,
     'search_path' => 'public',
+    // Sezení v UTC jako aplikace: časy bez posunu se čtou i zapisují stejně a výpočty
+    // s intervaly nezávisí na letním čase serveru.
+    'timezone' => 'UTC',
     'sslmode' => env('DB_SSLMODE', 'prefer'),
     // Hodnoty v SQL chybových hláškách skryté: můžou obsahovat osobní údaje (ADR 0040).
     'mask_bindings_in_exception_messages' => true,
@@ -106,7 +109,12 @@ return [
 
         // Technické logy (záznamy volání modelu) se zapisují vlastním spojením mimo
         // transakci volajícího, pod stejnou aplikační rolí. Čtou se přes `pgsql` (ADR 0035).
-        Connections::LOG => $pgsql,
+        // Zápis může čekat na zámky volajícího (cizí klíč na zamčenou firmu): po lock_timeout
+        // selže a nahlásí se, místo aby proces čekal sám na sebe.
+        Connections::LOG => [
+            ...$pgsql,
+            'server_options' => ['lock_timeout' => '5s'],
+        ],
 
         // Vlastník schématu: jen migrace a údržba. Aplikace běží jako `pgsql`
         // pod rolí bez BYPASSRLS, aby RLS opravdu chránila (ADR 0011, 0038).

@@ -8,9 +8,12 @@ use App\Domain\Ai\OpaqueBlock;
 use App\Domain\Ai\Prompt;
 use App\Domain\Ai\Reply;
 use App\Domain\Ai\StopReason;
+use App\Domain\Ai\Text;
 use App\Domain\Ai\Tool;
 use App\Domain\Ai\ToolResult;
+use App\Support\Tenancy\Connections;
 use Illuminate\Http\Client\Request;
+use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Http;
 use Tests\Support\CistaDatabaze;
 use Tests\Support\Firmy;
@@ -104,7 +107,7 @@ it('streamuje text a vrátí volání nástroje, přemýšlení i spotřebu', fu
         ->and($reply->toolCalls()[0]->id)->toBe('toolu_01')
         ->and($reply->toolCalls()[0]->input)->toBe(['shrnuti' => 'Kape baterie'])
         ->and($reply->content[0])->toBeInstanceOf(OpaqueBlock::class)
-        ->and($reply->content[0]->block)->toBe(['type' => 'thinking', 'thinking' => '', 'signature' => 'sig-abc'])
+        ->and($reply->content[0]->toArray())->toEqual(['type' => 'thinking', 'thinking' => '', 'signature' => 'sig-abc'])
         ->and($reply->usage->inputTokens)->toBe(1200)
         ->and($reply->usage->outputTokens)->toBe(85)
         ->and($reply->usage->cacheReadTokens)->toBe(800);
@@ -193,12 +196,45 @@ it('HTTP klient k Bedrocku je jeden na proces, model se čte z konfigurace při 
     Http::assertSent(fn (Request $request) => $request->data()['model'] === 'eu.anthropic.claude-sonnet-5-5');
 });
 
-it('bez API klíče odmítne volat', function () {
-    config(['ai.bedrock.api_key' => null]);
+it('bez API klíče nebo s neznámým ovladačem selže až volání a zaznamená se jako selhání', function (array $nastaveni, string $chyba) {
+    config($nastaveni);
     Http::fake();
 
-    expect(fn () => app(Model::class))->toThrow(ModelFailed::class, 'AWS_BEARER_TOKEN_BEDROCK');
+    $port = app(Model::class);
+
+    expect(fn () => odpovedBedrocku())->toThrow(ModelFailed::class, $chyba)
+        ->and($port)->toBeInstanceOf(Model::class)
+        ->and(DB::connection(Connections::RETENTION)->table('model_calls')->get(['status', 'error'])->map(fn ($zaznam) => (array) $zaznam)->all())
+        ->toBe([['status' => 'failed', 'error' => $chyba]]);
     Http::assertNothingSent();
+})->with([
+    'bez klíče' => [['ai.bedrock.api_key' => null], 'Chybí Bedrock API klíč (AWS_BEARER_TOKEN_BEDROCK).'],
+    'neznámý ovladač' => [['ai.driver' => 'openai'], 'Neznámý ovladač modelu `openai` v config/ai.php.'],
+]);
+
+it('stream čte s explicitním read_timeout z konfigurace', function () {
+    config(['ai.bedrock.read_timeout' => 17]);
+    $volby = null;
+    Http::fake(function (Request $request, array $options) use (&$volby) {
+        $volby = $options;
+
+        return Http::response(sse(textTurnEvents('Ok.')), 200, ['Content-Type' => 'text/event-stream']);
+    });
+
+    odpovedBedrocku();
+
+    expect($volby)->toMatchArray(['read_timeout' => 17, 'timeout' => 60, 'connect_timeout' => 5]);
+});
+
+it('chybu uprostřed streamu vrátí jako ModelFailed, výjimku z $onText volajícího pošle dál beze změny', function () {
+    $udalosti = textTurnEvents('Dobrý den.');
+    Http::fakeSequence(BEDROCK_URL)
+        ->push(sse([...array_slice($udalosti, 0, 3), ['type' => 'error', 'error' => ['type' => 'overloaded_error', 'message' => 'Overloaded']]]), 200, ['Content-Type' => 'text/event-stream'])
+        ->push(sse($udalosti), 200, ['Content-Type' => 'text/event-stream']);
+    $prerusil = new RuntimeException('klient zavřel spojení');
+
+    expect(fn () => odpovedBedrocku())->toThrow(ModelFailed::class, 'Overloaded')
+        ->and(fn () => odpovedBedrocku(onText: fn () => throw $prerusil))->toThrow(fn (RuntimeException $e) => expect($e)->toBe($prerusil));
 });
 
 /**
@@ -315,6 +351,43 @@ it('blok neznámého typu nezahodí odpověď: vrátí ho beze změny a v dalš�
 
     expect($reply->text())->toBe('Hotovo')
         ->and($reply->content[0])->toBeInstanceOf(OpaqueBlock::class)
-        ->and($reply->content[0]->block)->toEqual($neznamy)
+        ->and(json_decode($reply->content[0]->json, true))->toEqual($neznamy)
         ->and(Http::recorded()[1][0]->data()['messages'][1]['content'][0])->toEqual($neznamy);
+});
+
+it('neznámý blok s deltami drží surový: vstup z delt i prázdné objekty pošle v dalším kole beze změny', function () {
+    // Pořadí klíčů určuje SDK, na obsahu bloku nezáleží.
+    $sVstupem = '{"type":"server_tool_use","id":"srv_1","input":{"dotaz":"baterie","filtry":{},"seznam":[]},"name":"hledani"}';
+    $prazdny = '{"type":"server_tool_use","id":"srv_2","input":{},"name":"hledani"}';
+    $sTextem = '{"type":"novy_blok","text":"skryte"}';
+    Http::fakeSequence(BEDROCK_URL)
+        ->push(sse(zastaveniEvents('end_turn', [
+            ['type' => 'content_block_start', 'index' => 0, 'content_block' => ['type' => 'server_tool_use', 'id' => 'srv_1', 'name' => 'hledani', 'input' => (object) []]],
+            ['type' => 'content_block_delta', 'index' => 0, 'delta' => ['type' => 'input_json_delta', 'partial_json' => '{"dotaz": "baterie", ']],
+            ['type' => 'content_block_delta', 'index' => 0, 'delta' => ['type' => 'input_json_delta', 'partial_json' => '"filtry": {}, "seznam": []}']],
+            ['type' => 'content_block_stop', 'index' => 0],
+            ['type' => 'content_block_start', 'index' => 1, 'content_block' => ['type' => 'server_tool_use', 'id' => 'srv_2', 'name' => 'hledani', 'input' => (object) []]],
+            ['type' => 'content_block_delta', 'index' => 1, 'delta' => ['type' => 'input_json_delta', 'partial_json' => '']],
+            ['type' => 'content_block_stop', 'index' => 1],
+            // Textová delta do jiného než textového bloku patří bloku, volajícímu se nestreamuje.
+            ['type' => 'content_block_start', 'index' => 2, 'content_block' => ['type' => 'novy_blok', 'text' => '']],
+            ['type' => 'content_block_delta', 'index' => 2, 'delta' => ['type' => 'text_delta', 'text' => 'skryte']],
+            ['type' => 'content_block_stop', 'index' => 2],
+            ['type' => 'content_block_start', 'index' => 3, 'content_block' => ['type' => 'text', 'text' => '']],
+            ['type' => 'content_block_delta', 'index' => 3, 'delta' => ['type' => 'text_delta', 'text' => 'Hotovo']],
+            ['type' => 'content_block_stop', 'index' => 3],
+        ])), 200, ['Content-Type' => 'text/event-stream'])
+        ->push(sse(textTurnEvents('Dál.')), 200, ['Content-Type' => 'text/event-stream']);
+    $text = [];
+
+    $reply = odpovedBedrocku(onText: function (string $kus) use (&$text) {
+        $text[] = $kus;
+    });
+    odpovedBedrocku(bedrockPrompt([Message::user('Ahoj'), Message::assistant($reply), Message::user('A dál?')]));
+
+    expect($text)->toBe(['Hotovo'])
+        ->and($reply->text())->toBe('Hotovo')
+        ->and(array_map(fn ($blok) => $blok instanceof OpaqueBlock ? $blok->json : $blok::class, $reply->content))
+        ->toBe([$sVstupem, $prazdny, $sTextem, Text::class])
+        ->and(Http::recorded()[1][0]->body())->toContain('"content":['.$sVstupem.','.$prazdny.','.$sTextem.',{');
 });

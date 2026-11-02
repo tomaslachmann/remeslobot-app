@@ -1,27 +1,47 @@
 -- Role a práva v aktuální databázi (ADR 0011, 0035, 0038). Jediný zdroj pro lokální Docker
--- (`init.sql`), CI i eval sadu; spouští ho vlastník schématu `remeslobot` přes psql
--- a jde pustit opakovaně.
--- - `remeslobot_app`: aplikace, bez BYPASSRLS, jinak by RLS nic nechránila.
--- - `remeslobot_retention`: mazání po retenci; obchází RLS, ale není superuser ani vlastník
---   a výchozí práva nemá: SELECT a DELETE na konkrétní tabulku jí dává migrace
---   (`CompanyTable::enableLogRls`).
-DO $$
-BEGIN
-    IF NOT EXISTS (SELECT FROM pg_roles WHERE rolname = 'remeslobot_app') THEN
-        CREATE ROLE remeslobot_app LOGIN PASSWORD 'remeslobot_app' NOSUPERUSER NOBYPASSRLS;
-    END IF;
-    IF NOT EXISTS (SELECT FROM pg_roles WHERE rolname = 'remeslobot_retention') THEN
-        CREATE ROLE remeslobot_retention LOGIN PASSWORD 'remeslobot_retention' NOSUPERUSER BYPASSRLS;
-    END IF;
-END
-$$;
+-- (`init.sql`), CI, eval sadu i produkci (README, Role v databázi mimo Docker). Pouští ho superuser
+-- přes psql a jde pustit opakovaně; existující role srovná na atributy níž.
+--
+--   psql -v ON_ERROR_STOP=1 -v owner=… -v app_password=… -v retention_password=… -f roles.sql
+--
+-- - `owner`: vlastník schématu, pod kterým běží migrace. Nově vytvořené tabulky
+--   zpřístupní aplikaci výchozí práva.
+-- - `remeslobot_app`: aplikace (`DB_USERNAME`), bez BYPASSRLS, jinak by RLS nic nechránila.
+-- - `remeslobot_retention`: mazání po retenci (`DB_RETENTION_USERNAME`); obchází RLS, ale
+--   není superuser ani vlastník a výchozí práva nemá: SELECT a DELETE na konkrétní tabulku
+--   jí dává migrace (`CompanyTable::enableLogRls`, jména rolí v `App\Support\Tenancy\Roles`).
+
+\if :{?owner}
+\else
+    \warn 'roles.sql: chybí proměnná owner (psql -v owner=…)'
+    SELECT 1/0 AS chybi_owner;
+\endif
+\if :{?app_password}
+\else
+    \warn 'roles.sql: chybí proměnná app_password (psql -v app_password=…)'
+    SELECT 1/0 AS chybi_app_password;
+\endif
+\if :{?retention_password}
+\else
+    \warn 'roles.sql: chybí proměnná retention_password (psql -v retention_password=…)'
+    SELECT 1/0 AS chybi_retention_password;
+\endif
+
+SELECT format('CREATE ROLE %I', wanted.name)
+FROM unnest(ARRAY['remeslobot_app', 'remeslobot_retention']) AS wanted(name)
+WHERE NOT EXISTS (SELECT FROM pg_roles WHERE pg_roles.rolname = wanted.name)
+\gexec
+
+-- Atributy i u role, která už existovala: jinak by třeba BYPASSRLS z dřívějška tiše zůstal.
+ALTER ROLE remeslobot_app LOGIN NOSUPERUSER NOCREATEDB NOCREATEROLE NOREPLICATION NOBYPASSRLS PASSWORD :'app_password';
+ALTER ROLE remeslobot_retention LOGIN NOSUPERUSER NOCREATEDB NOCREATEROLE NOREPLICATION BYPASSRLS PASSWORD :'retention_password';
 
 GRANT CONNECT ON DATABASE :"DBNAME" TO remeslobot_app, remeslobot_retention;
 GRANT USAGE ON SCHEMA public TO remeslobot_app, remeslobot_retention;
 
 -- Tabulky vytváří vlastník při migracích; výchozí práva je zpřístupní aplikaci.
 -- Technické logy si práva nastaví celá samy (`CompanyTable::enableLogRls`).
-ALTER DEFAULT PRIVILEGES FOR ROLE remeslobot IN SCHEMA public
+ALTER DEFAULT PRIVILEGES FOR ROLE :"owner" IN SCHEMA public
     GRANT SELECT, INSERT, UPDATE, DELETE ON TABLES TO remeslobot_app;
-ALTER DEFAULT PRIVILEGES FOR ROLE remeslobot IN SCHEMA public
+ALTER DEFAULT PRIVILEGES FOR ROLE :"owner" IN SCHEMA public
     GRANT USAGE, SELECT ON SEQUENCES TO remeslobot_app;

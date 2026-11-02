@@ -2,7 +2,6 @@
 
 namespace App\Domain\Ai\Internal\Evals;
 
-use App\Domain\Ai\Internal\ModelCall;
 use App\Domain\Ai\Internal\RecordingModel;
 use App\Domain\Ai\Model;
 use App\Domain\Ai\Prompt;
@@ -55,11 +54,11 @@ final readonly class EvalRunner
         $call = $this->model->measure(new Prompt(
             system: $case->system,
             messages: $case->messages,
-            purpose: ModelCall::EVAL,
+            purpose: Prompt::PURPOSE_EVAL,
             tools: $case->tools,
         ));
-        $reply = $call->reply;
-        $failures = $reply === null ? ["volání selhalo: {$call->error?->getMessage()}"] : $case->expect->failures($reply);
+        $reply = $call->answer();
+        $failures = $reply === null ? ["volání selhalo: {$call->failure()?->getMessage()}"] : $case->expect->failures($reply);
 
         return [
             'id' => $case->id,

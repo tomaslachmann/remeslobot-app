@@ -220,14 +220,29 @@ it('po chybě uvnitř akce nezůstane povolený zápis ani kontext firmy', funct
     expect(app(Actions::class)->run(Actor::system($a->id), new RenameCompany('Po chybě', expectedVersion: 1))->ok())->toBeTrue();
 });
 
-it('akce za firmu A nezapíše do firmy B ani přepnutím kontextu', function () {
+it('akce za firmu A nepřepne CompanyContext na firmu B', function () {
+    [$a, $b] = Firmy::dve();
+    $prepni = new readonly class($b->id) implements Action
+    {
+        public function __construct(private string $jinaFirma) {}
+
+        public function handle(ActionContext $context): array
+        {
+            return ['clenu' => CompanyContext::run($this->jinaFirma, fn () => DB::table('memberships')->count())];
+        }
+    };
+
+    expect(fn () => app(Actions::class)->run(Actor::system($a->id), $prepni))->toThrow(LogicException::class, 'rozešly');
+});
+
+it('akce za firmu A nezapíše do firmy B ani přepnutím app.company_id', function () {
     [$a, $b] = Firmy::dve();
     $prepni = new ZapisDoJineFirmy($b->id, User::factory()->create()->id);
 
     expect(fn () => app(Actions::class)->run(Actor::system($a->id), $prepni))->toThrow(QueryException::class);
 });
 
-it('akce za firmu A nesmaže nic ve firmě B ani přepnutím kontextu a dozví se to', function () {
+it('akce za firmu A nesmaže nic ve firmě B ani přepnutím app.company_id a dozví se to', function () {
     [$a, $b] = Firmy::dve();
     Firmy::clen($b, User::factory()->create());
 

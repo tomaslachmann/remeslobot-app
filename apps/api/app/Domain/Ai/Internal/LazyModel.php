@@ -1,0 +1,26 @@
+<?php
+
+namespace App\Domain\Ai\Internal;
+
+use App\Domain\Ai\Model;
+use App\Domain\Ai\Prompt;
+use App\Domain\Ai\Reply;
+use Closure;
+
+/**
+ * Adaptér sestavený až při volání. Chybná konfigurace (chybějící klíč, neznámý ovladač)
+ * tak selže v konkrétním volání a zaznamená se jako jeho selhání; nerozbije sestavení
+ * tříd, které si model jen nechávají injektovat.
+ */
+final readonly class LazyModel implements Model
+{
+    /**
+     * @param  Closure(): Model  $resolve
+     */
+    public function __construct(private Closure $resolve) {}
+
+    public function reply(Prompt $prompt, ?Closure $onText = null): Reply
+    {
+        return ($this->resolve)()->reply($prompt, $onText);
+    }
+}

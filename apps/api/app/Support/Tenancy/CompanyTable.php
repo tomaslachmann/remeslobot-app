@@ -57,7 +57,7 @@ final class CompanyTable
 
         // DELETE nemá WITH CHECK, takže by mimo akci nebo v kontextu jiné firmy, než za
         // kterou akce běží, tiše smazal 0 řádků. Trigger z toho udělá chybu, stejně jako
-        // u INSERT a UPDATE. Vnořená akce za jinou firmu přepne příznak i kontext.
+        // u INSERT a UPDATE.
         $db->statement(<<<'SQL'
             create or replace function require_action_for_delete() returns trigger language plpgsql as $$
             begin
@@ -73,16 +73,18 @@ final class CompanyTable
     }
 
     /**
-     * RLS a práva pro technický log, který aplikace zapisuje mimo `Actions::run` spojením
-     * `Connections::LOG` (ADR 0035). Firma záznamu je firma z `CompanyContext` na tom spojení:
+     * RLS a práva pro technický log, který aplikace zapisuje mimo `Actions::run` (ADR 0035).
+     * Zapisuje se spojením {@see Connections::LOG}: pod stejnou aplikační rolí, jen kvůli
+     * samostatné transakci, kterou rollback volajícího nesmaže. Firma záznamu je firma
+     * z `CompanyContext` na spojení, kterým se zapisuje nebo čte:
      * - číst jde jen záznamy firmy v kontextu, záznamy bez firmy (evaly) aplikace nevidí;
      * - zapsat jde jen záznam firmy v kontextu, bez kontextu jen záznam bez firmy;
      * - měnit ani mazat aplikace nesmí vůbec (chyba, ne tichá nula);
-     * - číst a mazat napříč firmami smí jen retenční role (`Connections::RETENTION`).
+     * - číst a mazat napříč firmami smí jen retenční role.
      *
-     * Práva nastaví celá a nezávisle na výchozích právech schématu: nejdřív všem třem
-     * rolím všechno odebere, pak aplikaci dá jen čtení, logu čtení a zápis a retenci
-     * čtení a mazání. Migrace proto musí běžet pod vlastníkem, ne pod žádnou z nich.
+     * Práva nastaví celá a nezávisle na výchozích právech schématu: oběma rolím
+     * ({@see Roles}) všechno odebere, pak aplikaci dá čtení a zápis, retenci čtení
+     * a mazání. Role musí existovat a migrace musí běžet pod vlastníkem, ne pod žádnou z nich.
      */
     public static function enableLogRls(string $table, ?string $connection = null): void
     {
@@ -90,17 +92,23 @@ final class CompanyTable
         $quoted = $db->getQueryGrammar()->wrapTable($table);
         $column = $db->getQueryGrammar()->wrap('company_id');
         $grants = [
-            Connections::APP => 'select',
-            Connections::LOG => 'select, insert',
-            Connections::RETENTION => 'select, delete',
+            Roles::APP => 'select, insert',
+            Roles::RETENTION => 'select, delete',
         ];
-        $roles = [];
-        foreach (array_keys($grants) as $name) {
-            $roles[$name] = self::role($name);
+
+        /** @var list<string> $existing */
+        $existing = $db->table('pg_roles')->whereIn('rolname', array_keys($grants))->pluck('rolname')->all();
+        $missing = array_diff(array_keys($grants), $existing);
+        if ($missing !== []) {
+            throw new LogicException(sprintf(
+                'Migrace tabulky %s potřebuje role %s: založ je podle docker/postgres/roles.sql (README, Role v databázi mimo Docker).',
+                $table,
+                implode(', ', $missing),
+            ));
         }
 
         $migrator = $db->scalar('select current_user');
-        if (in_array($migrator, $roles, true)) {
+        if (in_array($migrator, array_keys($grants), true)) {
             throw new LogicException(sprintf(
                 'Migrace tabulky %s běží pod rolí %s, které by enableLogRls odebrala práva. Spusť ji jako vlastník schématu (--database=%s).',
                 $table,
@@ -115,9 +123,9 @@ final class CompanyTable
         ]);
 
         $wrap = fn (string $role) => $db->getQueryGrammar()->wrap($role);
-        $db->statement(sprintf('revoke all on %s from %s', $quoted, implode(', ', array_map($wrap, array_unique($roles)))));
-        foreach ($grants as $name => $privileges) {
-            $db->statement(sprintf('grant %s on %s to %s', $privileges, $quoted, $wrap($roles[$name])));
+        $db->statement(sprintf('revoke all on %s from %s', $quoted, implode(', ', array_map($wrap, array_keys($grants)))));
+        foreach ($grants as $role => $privileges) {
+            $db->statement(sprintf('grant %s on %s to %s', $privileges, $quoted, $wrap($role)));
         }
     }
 
@@ -148,20 +156,5 @@ final class CompanyTable
     private static function tenant(Connection $db, string $column): string
     {
         return sprintf('%s = %s', $db->getQueryGrammar()->wrap($column), self::CURRENT_COMPANY);
-    }
-
-    /**
-     * Role, pod kterou se spojení přihlašuje (i když je zadané přes `DB_*_URL`).
-     * Spojení se kvůli tomu neotevírá.
-     */
-    private static function role(string $connection): string
-    {
-        $username = DB::connection($connection)->getConfig('username');
-
-        if (! is_string($username) || $username === '') {
-            throw new LogicException("Spojení {$connection} nemá nastavenou roli.");
-        }
-
-        return $username;
     }
 }

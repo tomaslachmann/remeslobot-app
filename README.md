@@ -45,17 +45,36 @@ Potřebuje `AI_DRIVER=bedrock` a `AWS_BEARER_TOKEN_BEDROCK` v `apps/api/.env` (l
 
 - Aplikace se připojuje jako `remeslobot_app`, role bez `BYPASSRLS`. Vlastník schématu musí být superuser nebo mít `BYPASSRLS` (kvůli `FORCE ROW LEVEL SECURITY`), jinak by datové migrace neviděly žádné řádky. Migrace běží jako vlastník schématu `remeslobot` přes připojení `pgsql_owner` (`php artisan migrate --database=pgsql_owner`). Kdyby aplikace běžela pod superuserem, RLS by nechránila nic.
 - Do prvního nasazení se existující migrace ještě upravují (po změně `docker compose down -v`). Od prvního nasazení jsou migrace jen dopředné.
-- Role a práva jsou v `docker/postgres/roles.sql`, jediném zdroji pro lokální Docker (`init.sql` ho pustí při prvním startu prázdného svazku pro `remeslobot` i `remeslobot_test`), CI i eval sadu. Starší lokální svazek smaž: `docker compose down -v`. Starý `apps/api/.env` z doby před oddělením rolí smaž taky (nebo přepiš `DB_USERNAME`/`DB_PASSWORD` na `remeslobot_app` a doplň `DB_OWNER_*` a `DB_RETENTION_*` podle `.env.example`), jinak aplikace poběží jako superuser a RLS nebude chránit nic.
+- Role a práva jsou v `docker/postgres/roles.sql`, jediném zdroji pro lokální Docker (`init.sql` ho pustí při prvním startu prázdného svazku pro `remeslobot` i `remeslobot_test`), CI, eval sadu i produkci (viz Role v databázi mimo Docker). Starší lokální svazek smaž: `docker compose down -v`. Starý `apps/api/.env` z doby před oddělením rolí smaž taky (nebo přepiš `DB_USERNAME`/`DB_PASSWORD` na `remeslobot_app` a doplň `DB_OWNER_*` a `DB_RETENTION_*` podle `.env.example`), jinak aplikace poběží jako superuser a RLS nebude chránit nic.
 - Testy před smazáním dat ověří, že aplikace i vlastník míří na stejnou databázi s příponou `_test`. Testy v `tests/Feature` běží v transakci, která se na konci vrátí. Vlastnosti, které se projeví až po commitu (kontext jen pro transakci, joby po sobě na jednom spojení), ověřují testy v `tests/Integration` bez obalující transakce.
 - Firemní tabulka v migraci: `CompanyTable::scope($table)` přidá `company_id` a unikát pro složené cizí klíče, `CompanyTable::foreign($table, 'job_id', 'jobs')` udělá cizí klíč v rámci firmy (tabulka zakázek `jobs`; fronta Laravelu je proto v `queue_jobs`) a `CompanyTable::enableRls('appointments')` zapne RLS. Test hlídá, že žádná tabulka s `company_id` RLS nemá vypnutou.
 - Za kterou firmu kód pracuje, říká `CompanyContext` ve dvou úrovních:
-  - `CompanyContext::run($companyId, fn () => …)` otevře transakci a nastaví v ní `app.company_id` pro RLS. Platí jen pro tu transakci a jen na spojení, na kterém běží (výchozí je hlavní; jiné jde předat třetím parametrem). Firemní data se čtou a zapisují jen tady.
-  - `CompanyContext::scope($companyId, fn () => …)` řekne firmu jen v PHP a transakci neotevře. Patří tam, kde se čeká na něco mimo databázi, typicky volání modelu v tahu parťáka: spojení jinak visí desítky sekund `idle in transaction` a akce v tahu by byly savepointy jedné dlouhé transakce.
+  - `CompanyContext::run($companyId, fn () => …)` („smím zapisovat“) otevře transakci a nastaví v ní `app.company_id` pro RLS. Platí jen pro tu transakci a jen na spojení, na kterém běží (výchozí je hlavní; jiné jde předat třetím parametrem). Firemní data se čtou a zapisují jen tady: modely s `BelongsToCompany` a `Company` zápis bez `run()` téže firmy na svém spojení odmítnou (`CompanyContext::writing()`).
+  - `CompanyContext::scope($companyId, fn () => …)` („za koho pracuju“) řekne firmu jen v PHP a transakci neotevře. Patří tam, kde se čeká na něco mimo databázi, typicky volání modelu v tahu parťáka: spojení jinak visí desítky sekund `idle in transaction` a akce v tahu by byly savepointy jedné dlouhé transakce.
+  - Uvnitř `run()` firmu přepnout nejde (`scope()` ani `run()` jiné firmy, na žádném spojení); vnořit tutéž firmu jde.
   - `CompanyContext::current()` a `require()` vrací firmu z obou úrovní, nezávisle na spojení.
-- Technický log mimo `Actions::run` (zatím jen záznamy volání modelu `model_calls`) zapisuje aplikace vlastním spojením `pgsql_log` v krátké transakci a čte hlavním spojením v `CompanyContext::run`. Migrace mu zapne RLS a nastaví práva přes `CompanyTable::enableLogRls('model_calls')`: aplikace jen čte, log čte a zapisuje, retence čte a maže, nezávisle na výchozích právech schématu. Firmu bere ze scope; bez firmy smí být jen eval. Záznam drží nejvýš 30 dní a maže se s firmou. Názvy spojení jsou v `App\Support\Tenancy\Connections`.
+- Technický log mimo `Actions::run` (zatím jen záznamy volání modelu `model_calls`) zapisuje aplikace vlastním spojením `pgsql_log` v krátké transakci a čte hlavním spojením v `CompanyContext::run`. `pgsql_log` se přihlašuje stejnou rolí `remeslobot_app`, je tu jen kvůli samostatné transakci. Migrace logu zapne RLS a nastaví práva přes `CompanyTable::enableLogRls('model_calls')`: aplikace čte a zapisuje (UPDATE ani DELETE nemá), retence čte a maže, nezávisle na výchozích právech schématu. Firmu bere ze scope; bez firmy smí být jen eval. Čas záznamu a konec retence (nejvýš 30 dní) určuje databáze, záznam se maže i s firmou. Model nevolej se zamčenou firmou (`lockForUpdate`) ani v transakci, která firmu zakládá: zápis logu by čekal na zámek volajícího, po `lock_timeout` (5 s) selže a nahlásí se. Názvy spojení jsou v `App\Support\Tenancy\Connections`, role v `App\Support\Tenancy\Roles`.
 - Mazání po retenci běží jako `remeslobot_retention` přes připojení `pgsql_retention` (`DB_RETENTION_*`, bez výchozí role: chybějící `DB_RETENTION_USERNAME` shodí až použití spojení). Role má `BYPASSRLS`, ale není superuser ani vlastník schématu a smí jen to, co jí migrace výslovně povolí (u `model_calls` SELECT a DELETE).
 - **Zapisovat do firemních tabulek jde jen přes `Actions::run(Actor, Action)`.** RLS povolí zápis i mazání jen s transakčním příznakem, který nastavuje jen `Actions`; jinak databáze zápis odmítne. Chrání to před omylem, ne před úmyslným obejitím: příznak jde v SQL nastavit i ručně, proto ho test hledá v kódu. Akce je třída implementující `App\Domain\Actions\Action`.
 - Testy izolace používají `Tests\Support\Firmy::dve()`, které vrátí dvě firmy. Každá nová tabulka a akce má test, že firma A neuvidí ani nezmění data firmy B.
+- Všechna spojení do PostgreSQL mají sezení v UTC (`timezone` v `config/database.php`).
+
+### Role v databázi mimo Docker
+
+V produkci (a v jakékoli databázi mimo lokální Docker) založ role před první migrací. `docker/postgres/roles.sql` pusť jako superuser (nebo role s `CREATEROLE`, která smí nastavit `BYPASSRLS`) v cílové databázi:
+
+```bash
+psql "$ADMIN_URL" -v ON_ERROR_STOP=1 \
+  -v owner=remeslobot \
+  -v app_password="$DB_PASSWORD" \
+  -v retention_password="$DB_RETENTION_PASSWORD" \
+  -f docker/postgres/roles.sql
+```
+
+- `owner` je vlastník schématu, pod kterým běží migrace (`DB_OWNER_USERNAME`); nově vytvořené tabulky přes výchozí práva zpřístupní aplikaci. Musí být superuser nebo mít `BYPASSRLS` (viz výš).
+- Skript založí chybějící `remeslobot_app` a `remeslobot_retention` a u existujících vynutí atributy a heslo: aplikace `NOBYPASSRLS`, retence `BYPASSRLS`, žádná superuser. Jde pustit opakovaně, třeba po rotaci hesel. Bez kterékoli proměnné skončí chybou.
+- Jména rolí jsou pevná (`App\Support\Tenancy\Roles`): `DB_USERNAME` musí být `remeslobot_app`, `DB_RETENTION_USERNAME` `remeslobot_retention`.
+- Migrace (`php artisan migrate --database=pgsql_owner`) potřebují obě role už založené: `CompanyTable::enableLogRls` jim nastavuje práva a když některá v `pg_roles` chybí, migrace srozumitelně selže. Přihlašovací údaje retence (`DB_RETENTION_*`) migrace nepotřebuje, jen `model:prune`.
 
 ## Kontrakt API
 

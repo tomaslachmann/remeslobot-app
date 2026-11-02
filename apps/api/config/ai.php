@@ -31,23 +31,29 @@ return [
         // Prázdné = Messages API na bedrock-runtime v daném regionu.
         'base_url' => env('AI_BEDROCK_BASE_URL') ?: null,
 
+        // Sekundy: celé volání, navázání spojení a nejdelší ticho ve streamu odpovědi.
         'timeout' => (int) env('AI_BEDROCK_TIMEOUT', 60),
         'connect_timeout' => (int) env('AI_BEDROCK_CONNECT_TIMEOUT', 5),
+        'read_timeout' => (int) env('AI_BEDROCK_READ_TIMEOUT', 30),
         'max_retries' => (int) env('AI_BEDROCK_MAX_RETRIES', 2),
     ],
 
     // Záznam volání modelu: obsahuje vstup a výstup (osobní údaje), proto krátká retence,
-    // nejvýš 30 dní (ADR 0035, 0040). Strop hlídá databáze: záznam s delší retencí odmítne
-    // a chyba zápisu se nahlásí.
+    // nejvýš 30 dní (ADR 0035, 0040). Datum vzniku i konec retence počítá databáze; delší
+    // retenci odmítne a chyba zápisu se nahlásí.
     'calls' => [
         'retention_days' => (int) env('AI_CALLS_RETENTION_DAYS', 30),
     ],
 
-    // Ceník v USD za milion tokenů podle ID modelu. Regionální a geografické profily Bedrocku
-    // mají proti globálním příplatek 10 %, ten je už v cenách. Model mimo ceník se zaznamená bez ceny.
+    // Ceník v USD za milion tokenů podle ID modelu (z něj `cost_microusd`, ze kterého se
+    // počítá rozpočet). Základ je ceník Anthropicu; regionální a geografické profily Bedrocku
+    // mají proti globálním příplatek 10 %, ten je už v cenách. Čtení z cache stojí 0,1× vstupu,
+    // u Sonnetu 5.5 jen 0,05× (Bedrock od 7. 10. 2026); zápis do cache (5 min) 1,25× vstupu.
+    // Haiku 5.5 nad 100 000 tokenů promptu stojí víc; to ceník nezná a počítá základní cenu.
+    // Ověřeno 2. 11. 2026. Model mimo ceník se zaznamená bez ceny.
     'prices' => [
         'eu.anthropic.claude-haiku-5-5' => ['input' => 0.11, 'output' => 0.55, 'cache_read' => 0.011, 'cache_write' => 0.1375],
-        'eu.anthropic.claude-sonnet-5-5' => ['input' => 2.2, 'output' => 11.0, 'cache_read' => 0.22, 'cache_write' => 2.75],
+        'eu.anthropic.claude-sonnet-5-5' => ['input' => 2.2, 'output' => 11.0, 'cache_read' => 0.11, 'cache_write' => 2.75],
     ],
 
     'evals' => [

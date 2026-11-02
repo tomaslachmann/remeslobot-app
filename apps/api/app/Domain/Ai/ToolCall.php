@@ -2,17 +2,18 @@
 
 namespace App\Domain\Ai;
 
+use App\Domain\Ai\Internal\JsonFields;
 use App\Domain\Ai\Internal\JsonObject;
-use JsonSerializable;
 use stdClass;
 
 /**
  * Model chce zavolat nástroj. Neprovede se, dokud ho volající neověří a nespustí.
  *
- * Vstup drží dvakrát: `$inputJson` přesně tak, jak ho model poslal (v dalším kole jde zpátky
- * beze změny, `{}` zůstane objektem), a `$input` jako pole pro doménu.
+ * Vstup drží dvakrát: `$inputJson` jako surový JSON od modelu (v dalším kole jde zpátky,
+ * `{}` zůstane objektem) a `$input` jako pole pro doménu. `$id` vydal poskytovatel a slouží jen
+ * k párování výsledku s voláním; klíčem idempotence není.
  */
-final readonly class ToolCall implements JsonSerializable
+final readonly class ToolCall implements Block
 {
     /** @var array<string, mixed> vstup pro doménu; prázdný objekt je tu prázdné pole */
     public array $input;
@@ -32,21 +33,22 @@ final readonly class ToolCall implements JsonSerializable
         $this->input = $input;
     }
 
-    /**
-     * Tvar API poskytovatele, pro záznam volání i k odeslání zpátky.
-     *
-     * @return array{type: 'tool_use', id: string, name: string, input: stdClass}
-     */
-    public function toArray(): array
+    public static function kind(): string
     {
-        return ['type' => 'tool_use', 'id' => $this->id, 'name' => $this->name, 'input' => JsonObject::decode($this->inputJson, 'Vstup nástroje')];
+        return 'tool_call';
     }
 
-    /**
-     * @return array{type: 'tool_use', id: string, name: string, input: stdClass}
-     */
-    public function jsonSerialize(): array
+    public function toCanonical(): array
     {
-        return $this->toArray();
+        return ['id' => $this->id, 'name' => $this->name, 'input' => JsonObject::decode($this->inputJson, 'Vstup nástroje')];
+    }
+
+    public static function fromCanonical(stdClass $block): static
+    {
+        return new self(
+            JsonFields::string($block, 'id'),
+            JsonFields::string($block, 'name'),
+            JsonObject::encode(JsonFields::object($block, 'input')),
+        );
     }
 }

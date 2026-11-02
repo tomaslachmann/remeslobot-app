@@ -1,0 +1,34 @@
+{
+  "model": "test-model",
+  "instructions": "Jsi Bára, AI asistentka instalatéra.",
+  "input": [
+    {
+      "type": "message",
+      "role": "user",
+      "content": [
+        {"type": "input_text", "text": "Kolik stojí tahle baterie?"},
+        {"type": "input_image", "image_url": "data:image/png;base64,UE5HREFUQQ==", "detail": "auto"}
+      ]
+    },
+    {"type": "reasoning", "id": "rs_1", "summary": [], "encrypted_content": "gAAAAABoobLE"},
+    {"type": "message", "role": "assistant", "content": [{"type": "output_text", "text": "Podívám se do ceníku."}]},
+    {"type": "function_call", "call_id": "call_1", "name": "najdi_zakaznika", "arguments": "{}"},
+    {"type": "function_call", "call_id": "call_2", "name": "hledej_cenik", "arguments": "{\"dotaz\":\"baterie\",\"filtry\":{}}"},
+    {"type": "function_call_output", "call_id": "call_1", "output": "Zákaznice Jana Nováková."},
+    {"type": "function_call_output", "call_id": "call_2", "output": "Chyba nástroje: Ceník tuhle položku nemá."}
+  ],
+  "tools": [
+    {
+      "type": "function",
+      "name": "hledej_cenik",
+      "description": "Hledá v ceníku.",
+      "parameters": {"type": "object", "properties": {"dotaz": {"type": "string"}, "filtry": {"type": "object", "properties": {}}}, "required": ["dotaz"], "additionalProperties": false},
+      "strict": false
+    }
+  ],
+  "max_output_tokens": 1024,
+  "reasoning": {"effort": "low"},
+  "include": ["reasoning.encrypted_content"],
+  "store": false,
+  "stream": true
+}

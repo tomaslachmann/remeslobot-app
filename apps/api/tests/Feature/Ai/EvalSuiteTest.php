@@ -38,7 +38,7 @@ it('pustí ukázkový případ proti modelu a uloží report', function () {
         ->and($report['driver'])->toBe('fake')
         ->and($report['summary'])->toMatchArray(['total' => 1, 'passed' => 1, 'failed' => 0])
         ->and($report['cases'][0]['id'])->toBe('predstaveni-jako-ai')
-        ->and($report['cases'][0]['tool_calls'])->toBe(['preda_remeslnikovi'])
+        ->and($report['cases'][0]['tools_called'])->toBe(['preda_remeslnikovi'])
         ->and($fake->prompts()[0]->purpose)->toBe('eval')
         ->and($fake->prompts()[0]->tools[0]->name)->toBe('preda_remeslnikovi');
 });
@@ -86,7 +86,7 @@ it('pustí jen vybrané případy a odmítne vadný soubor', function () {
     File::deleteDirectory($dir);
 });
 
-it('schéma nástroje z YAML pošle modelu s prázdnými objekty jako objekty', function () {
+it('schéma parametrů nástroje z YAML pošle modelu s prázdnými objekty jako objekty', function () {
     $dir = storage_path('framework/testing/cases-'.uniqid());
     File::ensureDirectoryExists($dir);
     File::put($dir.'/a.yaml', <<<'YAML'
@@ -97,7 +97,7 @@ it('schéma nástroje z YAML pošle modelu s prázdnými objekty jako objekty', 
         tools:
           - name: hledej
             description: Hledá.
-            input_schema:
+            parameters_schema:
               type: object
               properties:
                 filtry: {type: object, properties: {}}
@@ -112,5 +112,21 @@ it('schéma nástroje z YAML pošle modelu s prázdnými objekty jako objekty', 
         File::deleteDirectory($dir);
     }
 
-    expect($fake->prompts()[0]->tools[0]->inputSchema)->toBe('{"type":"object","properties":{"filtry":{"type":"object","properties":{}}}}');
+    expect($fake->prompts()[0]->tools[0]->parametersSchema)->toBe('{"type":"object","properties":{"filtry":{"type":"object","properties":{}}}}');
+});
+
+it('důvod zastavení v případu je doménový, ne důvod poskytovatele', function () {
+    $dir = storage_path('framework/testing/cases-'.uniqid());
+    File::ensureDirectoryExists($dir);
+    File::put($dir.'/a.yaml', "id: a\nsystem: ''\nmessages:\n  - {role: user, content: Ahoj}\nexpect:\n  stop_reason: tool_call\n");
+    FakeModel::swap([Reply::withToolCall('hledej', [])]);
+
+    try {
+        $this->artisan('evals:run', ['--path' => $dir])->assertSuccessful();
+
+        File::put($dir.'/a.yaml', "id: a\nsystem: ''\nmessages:\n  - {role: user, content: Ahoj}\nexpect:\n  stop_reason: tool_use\n");
+        $this->artisan('evals:run', ['--path' => $dir])->expectsOutputToContain('neznámý `expect.stop_reason`')->assertFailed();
+    } finally {
+        File::deleteDirectory($dir);
+    }
 });

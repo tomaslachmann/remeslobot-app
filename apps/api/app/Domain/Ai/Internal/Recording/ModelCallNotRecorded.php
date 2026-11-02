@@ -1,6 +1,6 @@
 <?php
 
-namespace App\Domain\Ai\Internal;
+namespace App\Domain\Ai\Internal\Recording;
 
 use PDOException;
 use RuntimeException;

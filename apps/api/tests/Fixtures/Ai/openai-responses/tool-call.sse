@@ -1,0 +1,48 @@
+event: response.created
+data: {"type":"response.created","sequence_number":0,"response":{"id":"resp_68a1b2c3d4e5f60718293a4b5c6d7e8f","object":"response","created_at":1793600100,"status":"in_progress","model":"gpt-6-luna","output":[],"usage":null}}
+
+event: response.output_item.added
+data: {"type":"response.output_item.added","sequence_number":1,"output_index":0,"item":{"id":"rs_68a1b2c40a2c8190b1f2e3d4c5b6a798","type":"reasoning","summary":[]}}
+
+event: response.reasoning_summary_text.delta
+data: {"type":"response.reasoning_summary_text.delta","sequence_number":2,"item_id":"rs_68a1b2c40a2c8190b1f2e3d4c5b6a798","output_index":0,"summary_index":0,"delta":"Zákazník chce cenu, kterou ceník nemá."}
+
+event: response.output_item.done
+data: {"type":"response.output_item.done","sequence_number":3,"output_index":0,"item":{"id":"rs_68a1b2c40a2c8190b1f2e3d4c5b6a798","type":"reasoning","summary":[{"type":"summary_text","text":"Zákazník chce cenu, kterou ceník nemá."}],"encrypted_content":"gAAAAABoobLEnc9Yf3kq0t1r8X2vQm"}}
+
+event: response.output_item.added
+data: {"type":"response.output_item.added","sequence_number":4,"output_index":1,"item":{"id":"msg_68a1b2c4f1d88190a0b1c2d3e4f50617","type":"message","status":"in_progress","role":"assistant","content":[]}}
+
+event: response.content_part.added
+data: {"type":"response.content_part.added","sequence_number":5,"item_id":"msg_68a1b2c4f1d88190a0b1c2d3e4f50617","output_index":1,"content_index":0,"part":{"type":"output_text","text":"","annotations":[]}}
+
+event: response.output_text.delta
+data: {"type":"response.output_text.delta","sequence_number":6,"item_id":"msg_68a1b2c4f1d88190a0b1c2d3e4f50617","output_index":1,"content_index":0,"delta":"Dobrý den, jsem Bára, AI asistentka. ","logprobs":[]}
+
+event: response.output_text.delta
+data: {"type":"response.output_text.delta","sequence_number":7,"item_id":"msg_68a1b2c4f1d88190a0b1c2d3e4f50617","output_index":1,"content_index":0,"delta":"Cenu vám potvrdí pan Hájek.","logprobs":[]}
+
+event: response.output_text.done
+data: {"type":"response.output_text.done","sequence_number":8,"item_id":"msg_68a1b2c4f1d88190a0b1c2d3e4f50617","output_index":1,"content_index":0,"text":"Dobrý den, jsem Bára, AI asistentka. Cenu vám potvrdí pan Hájek.","logprobs":[]}
+
+event: response.output_item.done
+data: {"type":"response.output_item.done","sequence_number":9,"output_index":1,"item":{"id":"msg_68a1b2c4f1d88190a0b1c2d3e4f50617","type":"message","status":"completed","role":"assistant","content":[{"type":"output_text","text":"Dobrý den, jsem Bára, AI asistentka. Cenu vám potvrdí pan Hájek.","annotations":[]}]}}
+
+event: response.output_item.added
+data: {"type":"response.output_item.added","sequence_number":10,"output_index":2,"item":{"id":"fc_68a1b2c5a3f08190b9c8d7e6f5a4b3c2","type":"function_call","status":"in_progress","arguments":"","call_id":"call_Kq0w8Nf73kQ9aZ1x","name":"preda_remeslnikovi"}}
+
+event: response.function_call_arguments.delta
+data: {"type":"response.function_call_arguments.delta","sequence_number":11,"item_id":"fc_68a1b2c5a3f08190b9c8d7e6f5a4b3c2","output_index":2,"delta":"{\"shrnuti\": \"Kape baterie\", "}
+
+event: response.function_call_arguments.delta
+data: {"type":"response.function_call_arguments.delta","sequence_number":12,"item_id":"fc_68a1b2c5a3f08190b9c8d7e6f5a4b3c2","output_index":2,"delta":"\"filtry\": {}}"}
+
+event: response.function_call_arguments.done
+data: {"type":"response.function_call_arguments.done","sequence_number":13,"item_id":"fc_68a1b2c5a3f08190b9c8d7e6f5a4b3c2","output_index":2,"arguments":"{\"shrnuti\": \"Kape baterie\", \"filtry\": {}}"}
+
+event: response.output_item.done
+data: {"type":"response.output_item.done","sequence_number":14,"output_index":2,"item":{"id":"fc_68a1b2c5a3f08190b9c8d7e6f5a4b3c2","type":"function_call","status":"completed","arguments":"{\"shrnuti\": \"Kape baterie\", \"filtry\": {}}","call_id":"call_Kq0w8Nf73kQ9aZ1x","name":"preda_remeslnikovi"}}
+
+event: response.completed
+data: {"type":"response.completed","sequence_number":15,"response":{"id":"resp_68a1b2c3d4e5f60718293a4b5c6d7e8f","object":"response","created_at":1793600100,"status":"completed","model":"gpt-6-luna","output":[],"usage":{"input_tokens":2000,"input_tokens_details":{"cached_tokens":800},"output_tokens":85,"output_tokens_details":{"reasoning_tokens":30},"total_tokens":2085}}}
+

@@ -72,6 +72,8 @@ final class Actions
             $data = DB::transaction(fn () => $action->handle(new ActionContext($actor, $invocation, $this->events)));
         } catch (ConflictException $e) {
             return $this->finish($actor, $invocation, Outcome::Conflict, reason: $e->getMessage());
+        } catch (Rejection $e) {
+            return $this->finish($actor, $invocation, Outcome::Rejected, ['code' => $e->reasonCode, ...$e->data], $e->getMessage());
         }
 
         return $this->finish($actor, $invocation, Outcome::Ok, $data);

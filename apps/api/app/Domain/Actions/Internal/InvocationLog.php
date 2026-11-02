@@ -20,13 +20,15 @@ use stdClass;
  *
  * Idempotence: úspěch i konflikt verze jsou konečné a se stejným klíčem se vrátí
  * znovu bez provedení (po konfliktu pošli příkaz s aktuální verzí a novým klíčem).
- * Odmítnutí pevnou hranicí nebo chybějícím podpisem konečné není: stejný příkaz
+ * Odmítnutí pevnou hranicí, chybějícím podpisem nebo akcí (`Rejection`) konečné není: stejný příkaz
  * se stejným klíčem se po nápravě provede jako nový pokus a odmítnutí zůstane
  * v historii. Klíč nejde použít pro jiný příkaz.
  */
 final class InvocationLog
 {
     private const TABLE = 'action_invocations';
+
+    private const string LOCK_SCOPE = 'idempotency';
 
     public static function start(Actor $actor, Action $action, ?string $idempotencyKey): string|Result
     {
@@ -39,7 +41,7 @@ final class InvocationLog
         if ($idempotencyKey !== null) {
             // Příkazy se stejným klíčem jdou za sebou až do commitu, takže každý vidí
             // výsledek předchozího a klíč nemůže souběžně připadnout jinému příkazu.
-            TransactionLock::acquire($actor->companyId.':'.$idempotencyKey);
+            TransactionLock::acquire(self::LOCK_SCOPE, $actor->companyId.':'.$idempotencyKey);
 
             if (($active = self::active($actor, $idempotencyKey)) !== null) {
                 self::assertSameCommand($active, $actor, $action, $input);
@@ -157,7 +159,7 @@ final class InvocationLog
         $row = DB::table(self::TABLE)
             ->where('company_id', $actor->companyId)
             ->where('idempotency_key', $idempotencyKey)
-            ->whereIn('outcome', [Outcome::RejectedHardLimit->value, Outcome::RejectedSignature->value])
+            ->whereIn('outcome', [Outcome::RejectedHardLimit->value, Outcome::RejectedSignature->value, Outcome::Rejected->value])
             ->orderByDesc('created_at')
             ->orderByDesc('id')
             ->first();

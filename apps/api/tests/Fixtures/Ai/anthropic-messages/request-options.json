@@ -3,8 +3,8 @@
   "max_tokens": 1024,
   "stream": true,
   "system": [
-    {"type": "text", "text": "Jsi Bára, AI asistentka.", "cache_control": {"type": "ephemeral"}},
-    {"type": "text", "text": "Firma: Hájek instalace.", "cache_control": {"type": "ephemeral"}},
+    {"type": "text", "text": "Jsi Bára, AI asistentka.", "cache_control": {"type": "ephemeral", "ttl": "1h"}},
+    {"type": "text", "text": "Firma: Hájek instalace.", "cache_control": {"type": "ephemeral", "ttl": "1h"}},
     {"type": "text", "text": "Zákazník: Jana Nováková."}
   ],
   "messages": [

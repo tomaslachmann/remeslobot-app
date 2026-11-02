@@ -10,7 +10,7 @@ use App\Domain\Ai\Usage;
 final readonly class Pricing
 {
     /**
-     * @param  array<string, array{input: float|int, output: float|int, cache_read: float|int, cache_write: float|int}>  $prices
+     * @param  array<string, array{input: float|int, output: float|int, cache_read: float|int, cache_write_5m: float|int, cache_write_1h: float|int}>  $prices
      */
     public function __construct(private array $prices) {}
 
@@ -30,7 +30,8 @@ final readonly class Pricing
             $usage->inputTokens * $price['input']
             + $usage->outputTokens * $price['output']
             + $usage->cacheReadTokens * $price['cache_read']
-            + $usage->cacheWriteTokens * $price['cache_write']
+            + $usage->cacheWrite5mTokens * $price['cache_write_5m']
+            + $usage->cacheWrite1hTokens * $price['cache_write_1h']
         );
     }
 }

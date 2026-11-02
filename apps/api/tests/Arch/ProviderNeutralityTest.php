@@ -11,7 +11,7 @@ const PROVIDER_KEYS = [
     'tool_use', 'tool_use_id', 'input_schema', 'cache_control', 'output_config',
     'disable_parallel_tool_use', 'input_json_delta', 'tool_calls', 'function_call',
     'between_tools', 'json_schema', 'parallel_tool_calls', 'prompt_cache_key', 'max_output_tokens',
-    'ephemeral', 'prompt_cache_retention',
+    'ephemeral', 'prompt_cache_retention', 'cache_creation',
 ];
 
 /** Adresáře formátu API vůči `app/`. Od #110 přibude `Domain/Ai/Internal/ChatCompletions`. */
@@ -89,4 +89,26 @@ test('doména nezná TTL ani breakpointy cache, jen stabilní prefix', function 
 
     expect($names)->toContain('stablePrefix', 'MAX_STRICT_TOOLS', 'Adaptive', 'withEffort')
         ->and(preg_grep('/\\bttl\\b|(?<![a-z])ttl(?![a-z])|Ttl|TTL|breakpoint|Breakpoint|BREAKPOINT|cache_?control|CacheControl|CACHE_CONTROL|ephemeral|Ephemeral|EPHEMERAL/', $names))->toBe([]);
+});
+
+/*
+ * `ttl` je běžné jméno i mimo port (zámky cache, rate limiter, `onOneServer`), proto se
+ * v celé aplikaci nehlídá; doménu hlídá tenhle test nad jejím kódem.
+ */
+test('kód domény portu neobsahuje slovníky cache poskytovatele', function () {
+    $files = array_filter(
+        PhpFiles::under('app/Domain/Ai'),
+        fn (string $path) => ! str_starts_with($path, 'app/Domain/Ai/Internal/'),
+        ARRAY_FILTER_USE_KEY,
+    );
+    $violations = [];
+
+    foreach ($files as $path => $code) {
+        if (preg_match('/\b(ttl|breakpoint|cache_control|ephemeral)\b/i', $code, $found) === 1) {
+            $violations[$path] = $found[0];
+        }
+    }
+
+    expect($files)->toHaveKey('app/Domain/Ai/Prompt.php')
+        ->and($violations)->toBe([]);
 });

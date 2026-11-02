@@ -3,6 +3,7 @@
 namespace App\Domain\Ai\Internal\AnthropicMessages;
 
 use App\Domain\Ai\Block;
+use App\Domain\Ai\CacheLifetime;
 use App\Domain\Ai\Effort;
 use App\Domain\Ai\Image;
 use App\Domain\Ai\Internal\JsonObject;
@@ -14,6 +15,7 @@ use App\Domain\Ai\Internal\Provider\Translator;
 use App\Domain\Ai\Message;
 use App\Domain\Ai\ModelFailed;
 use App\Domain\Ai\OpaqueBlock;
+use App\Domain\Ai\PrefixSegment;
 use App\Domain\Ai\Prompt;
 use App\Domain\Ai\Text;
 use App\Domain\Ai\Thinking;
@@ -27,7 +29,8 @@ use App\Domain\Ai\ToolResult;
  *
  * Pole `Promptu`: strict nástroj → `strict`, schéma odpovědi a úsilí → `output_config`,
  * přemýšlení → `thinking` podle modelu ({@see ThinkingModes}), bez paralelních volání →
- * `tool_choice.disable_parallel_tool_use`, stabilní prefix → `cache_control`.
+ * `tool_choice.disable_parallel_tool_use`, stabilní prefix → `cache_control` s životností
+ * segmentu (krátká cache, nebo hodinová u vrstvy 4).
  */
 final readonly class AnthropicTranslator implements Translator
 {
@@ -74,9 +77,9 @@ final readonly class AnthropicTranslator implements Translator
         ThinkingModes::param($this->model, $thinking, $effort);
     }
 
-    public function decoder(ReplyAssembler $reply): Decoder
+    public function decoder(ReplyAssembler $reply, Prompt $prompt): Decoder
     {
-        return new AnthropicDecoder($reply, $this->model);
+        return new AnthropicDecoder($reply, $this->model, self::usesLongCache($prompt));
     }
 
     /**
@@ -95,7 +98,11 @@ final readonly class AnthropicTranslator implements Translator
     /**
      * Systém jako text, nebo bloky, když má stabilní prefix: breakpoint cache dostane konec
      * každého segmentu prefixu (nejvýš posledních {@see self::MAX_CACHE_BREAKPOINTS}). Nástroje
-     * jsou v requestu před systémem, cache je tedy pokrývá taky. TTL je výchozích 5 minut.
+     * jsou v requestu před systémem, cache je tedy pokrývá taky.
+     *
+     * API vyžaduje, aby delší cache byla před kratší (1h záznam nesmí následovat po 5min).
+     * Breakpoint proto dostane životnost nejdelšího segmentu od sebe dál: krátký segment před
+     * dlouhou vrstvou firmy se cachuje také na hodinu, ale zůstane samostatným čtecím bodem.
      *
      * @return string|list<array<string, mixed>>|null
      */
@@ -105,14 +112,52 @@ final readonly class AnthropicTranslator implements Translator
             return $prompt->system === '' ? null : $prompt->system;
         }
 
-        $cached = array_slice(array_keys($prompt->stablePrefix), -self::MAX_CACHE_BREAKPOINTS);
-        $blocks = array_map(fn (string $segment, int $index) => [
+        $lifetimes = self::breakpointLifetimes($prompt);
+        $blocks = array_map(fn (PrefixSegment $segment, int $index) => [
             'type' => 'text',
-            'text' => $segment,
-            ...(in_array($index, $cached, true) ? ['cache_control' => ['type' => 'ephemeral']] : []),
+            'text' => $segment->text,
+            ...(isset($lifetimes[$index]) ? ['cache_control' => self::cacheControl($lifetimes[$index])] : []),
         ], $prompt->stablePrefix, array_keys($prompt->stablePrefix));
 
         return $prompt->system === '' ? $blocks : [...$blocks, ['type' => 'text', 'text' => $prompt->system]];
+    }
+
+    /**
+     * Životnost breakpointů: index segmentu => životnost nejdelšího segmentu od něj dál
+     * (jen z posledních {@see self::MAX_CACHE_BREAKPOINTS}).
+     *
+     * @return array<int, CacheLifetime>
+     */
+    private static function breakpointLifetimes(Prompt $prompt): array
+    {
+        $lifetimes = [];
+        $later = CacheLifetime::Short;
+
+        foreach (array_reverse(array_slice(array_keys($prompt->stablePrefix), -self::MAX_CACHE_BREAKPOINTS)) as $index) {
+            if ($prompt->stablePrefix[$index]->lifetime === CacheLifetime::Long) {
+                $later = CacheLifetime::Long;
+            }
+
+            $lifetimes[$index] = $later;
+        }
+
+        return $lifetimes;
+    }
+
+    private static function usesLongCache(Prompt $prompt): bool
+    {
+        return in_array(CacheLifetime::Long, self::breakpointLifetimes($prompt), true);
+    }
+
+    /**
+     * @return array{type: 'ephemeral', ttl?: '1h'}
+     */
+    private static function cacheControl(CacheLifetime $lifetime): array
+    {
+        return [
+            'type' => 'ephemeral',
+            ...($lifetime === CacheLifetime::Long ? ['ttl' => '1h'] : []),
+        ];
     }
 
     /**

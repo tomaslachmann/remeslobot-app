@@ -62,6 +62,22 @@ it('zaznamená každé volání: firmu z actingFor, vstup, výstup, model, laten
         ->and(ModelCallRecords::retentionSeconds())->toBe(7 * 24 * 3600);
 });
 
+it('počítá zápis do krátké a hodinové cache každý svou cenou (usage z dokumentace)', function () {
+    $a = Firmy::vytvor('Hájek podlahy');
+    config(['ai.model' => 'eu.anthropic.claude-haiku-5-5']);
+    // Usage z dokumentace Anthropicu k hodinové cache: 5m a 1h zápis zvlášť.
+    FakeModel::swap([Reply::withText('Jsem AI.', new Usage(inputTokens: 2048, outputTokens: 503, cacheReadTokens: 1800, cacheWrite5mTokens: 148, cacheWrite1hTokens: 100))]);
+
+    ModelCallRecords::callFor($a);
+
+    $call = ModelCallRecords::all()->sole();
+
+    expect($call->cache_write_5m_tokens)->toBe(148)
+        ->and($call->cache_write_1h_tokens)->toBe(100)
+        // 2048 × 0,11 + 503 × 0,55 + 1800 × 0,011 + 148 × 0,1375 + 100 × 0,22 = 564 µUSD
+        ->and($call->cost_microusd)->toBe(564);
+});
+
 it('volání v actingFor firmy (mimo run) zapíše záznam za firmu a hlavní spojení během něj nedrží transakci', function () {
     $a = Firmy::vytvor('Hájek podlahy');
     $duringCall = null;

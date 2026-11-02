@@ -5,6 +5,7 @@ use App\Domain\Ai\Canonical\UnsupportedFormatVersion;
 use App\Domain\Ai\Image;
 use App\Domain\Ai\Message;
 use App\Domain\Ai\OpaqueBlock;
+use App\Domain\Ai\PrefixSegment;
 use App\Domain\Ai\Prompt;
 use App\Domain\Ai\Reply;
 use App\Domain\Ai\Role;
@@ -31,6 +32,7 @@ function canonicalPrompt(): Prompt
         purpose: Prompt::PURPOSE_TURN,
         tools: [new Tool('hledej', 'Hledá v ceníku.', '{"type":"object","properties":{"filtry":{"type":"object","properties":{}}},"required":[]}')],
         maxTokens: 512,
+        stablePrefix: [PrefixSegment::short('Jsi Bára, AI asistentka.'), PrefixSegment::long('Firma: Hájek instalace.')],
     );
 }
 
@@ -44,7 +46,7 @@ function canonicalReply(): Reply
             new ToolCall('call_2', 'hledej', '{"filtry":{},"seznam":[],"pocet":1.0}'),
         ],
         StopReason::ToolCall,
-        new Usage(1200, 85, 800, 10),
+        new Usage(1200, 85, 800, 10, 20),
     );
 }
 
@@ -78,7 +80,18 @@ it('má vlastní tvar s verzí: druhy bloků, parameters_schema, doménový dův
         ->and(array_column($response['content'], 'kind'))->toBe(['opaque', 'text', 'tool_call', 'tool_call'])
         ->and($response['content'][0])->toMatchArray(['format' => 'anthropic-messages', 'model' => 'eu.anthropic.claude-haiku-5-5'])
         ->and(array_keys($request['tools'][0]))->toBe(['name', 'description', 'parameters_schema', 'strict'])
-        ->and($request)->toMatchArray(['output_schema' => null, 'effort' => null, 'thinking' => 'adaptive', 'parallel_calls' => true, 'stable_prefix' => []])
+        ->and($request)->toMatchArray(['output_schema' => null, 'effort' => null, 'thinking' => 'adaptive', 'parallel_calls' => true])
+        ->and($request['stable_prefix'])->toBe([
+            ['text' => 'Jsi Bára, AI asistentka.', 'lifetime' => 'short'],
+            ['text' => 'Firma: Hájek instalace.', 'lifetime' => 'long'],
+        ])
+        ->and($response['usage'])->toBe([
+            'input_tokens' => 1200,
+            'output_tokens' => 85,
+            'cache_read_tokens' => 800,
+            'cache_write_5m_tokens' => 10,
+            'cache_write_1h_tokens' => 20,
+        ])
         ->and($response['stop_reason'])->toBe('tool_call');
 });
 
@@ -98,7 +111,8 @@ it('záznam jiné verze formátu nepřečte', function (string $json) {
         ->and(fn () => Codec::replyFromCanonical($json))->toThrow(UnsupportedFormatVersion::class);
 })->with([
     'starší verze (před poli Promptu z #103)' => '{"format_version":1,"system":"","messages":[],"tools":[],"purpose":"tah","max_tokens":null,"content":[]}',
-    'novější verze' => '{"format_version":3,"system":"","messages":[],"tools":[],"purpose":"tah","content":[]}',
+    'starší verze (před životností segmentu z #135)' => '{"format_version":2,"system":"","messages":[],"tools":[],"purpose":"tah","stable_prefix":["Jsi Bára."],"content":[]}',
+    'novější verze' => '{"format_version":4,"system":"","messages":[],"tools":[],"purpose":"tah","content":[]}',
     'bez verze (tvar Messages API)' => '{"system":"","messages":[{"role":"user","content":[{"type":"text","text":"Ahoj"}]}],"tools":[]}',
 ]);
 
@@ -112,13 +126,17 @@ it('request s neznámou hodnotou pole Promptu odmítne', function (string $field
     'přemýšlení' => ['thinking', 'trochu'],
     'paralelní volání' => ['parallel_calls', 'ano'],
     'stabilní prefix' => ['stable_prefix', 'Jsi Bára.'],
-    'prázdný segment prefixu' => ['stable_prefix', ['']],
-    'segment prefixu jen z bílých znaků' => ['stable_prefix', [" \n\t"]],
+    'segment prefixu jako řetězec' => ['stable_prefix', ['Jsi Bára.']],
+    'prázdný segment prefixu' => ['stable_prefix', [['text' => '', 'lifetime' => 'short']]],
+    'segment prefixu jen z bílých znaků' => ['stable_prefix', [['text' => " \n\t", 'lifetime' => 'short']]],
+    'segment prefixu bez životnosti' => ['stable_prefix', [['text' => 'Jsi Bára.']]],
+    'neznámá životnost segmentu' => ['stable_prefix', [['text' => 'Jsi Bára.', 'lifetime' => 'věčná']]],
+    'segment prefixu bez textu' => ['stable_prefix', [['lifetime' => 'short']]],
     'schéma odpovědi bez jména' => ['output_schema', ['schema' => ['type' => 'object']]],
 ]);
 
 it('blok neznámého druhu nebo v nečekaném tvaru odmítne', function (string $block) {
-    expect(fn () => Codec::replyFromCanonical('{"format_version":'.Codec::FORMAT_VERSION.',"content":['.$block.'],"stop_reason":"end_turn","usage":{"input_tokens":0,"output_tokens":0,"cache_read_tokens":0,"cache_write_tokens":0}}'))
+    expect(fn () => Codec::replyFromCanonical('{"format_version":'.Codec::FORMAT_VERSION.',"content":['.$block.'],"stop_reason":"end_turn","usage":{"input_tokens":0,"output_tokens":0,"cache_read_tokens":0,"cache_write_5m_tokens":0,"cache_write_1h_tokens":0}}'))
         ->toThrow(InvalidArgumentException::class);
 })->with([
     'neznámý druh' => '{"kind":"video","ref":"x"}',

@@ -39,7 +39,7 @@ final readonly class ProviderModel implements Model
 
         try {
             $request = $this->translator->request($prompt);
-            $decoder = $this->translator->decoder($assembler);
+            $decoder = $this->translator->decoder($assembler, $prompt);
         } catch (Throwable $e) {
             throw $this->failed($e);
         }

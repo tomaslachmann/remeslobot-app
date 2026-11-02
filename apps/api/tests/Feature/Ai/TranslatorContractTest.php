@@ -13,6 +13,7 @@ use App\Domain\Ai\Message;
 use App\Domain\Ai\ModelFailed;
 use App\Domain\Ai\OpaqueBlock;
 use App\Domain\Ai\OutputSchema;
+use App\Domain\Ai\PrefixSegment;
 use App\Domain\Ai\Prompt;
 use App\Domain\Ai\Reply;
 use App\Domain\Ai\Role;
@@ -230,7 +231,7 @@ function optionsPrompt(): Prompt
         effort: Effort::High,
         thinking: Thinking::Minimal,
         parallelToolCalls: false,
-        stablePrefix: ['Jsi Bára, AI asistentka.', 'Firma: Hájek instalace.'],
+        stablePrefix: [PrefixSegment::short('Jsi Bára, AI asistentka.'), PrefixSegment::long('Firma: Hájek instalace.')],
     );
 }
 
@@ -264,7 +265,10 @@ it('kodek pole Promptu uloží a přečte beze změny', function () {
             'effort' => 'high',
             'thinking' => 'minimal',
             'parallel_calls' => false,
-            'stable_prefix' => ['Jsi Bára, AI asistentka.', 'Firma: Hájek instalace.'],
+            'stable_prefix' => [
+                ['text' => 'Jsi Bára, AI asistentka.', 'lifetime' => 'short'],
+                ['text' => 'Firma: Hájek instalace.', 'lifetime' => 'long'],
+            ],
         ])
         ->and($request['output_schema']['name'])->toBe('shrnuti')
         ->and(array_column($request['tools'], 'strict'))->toBe([true, false]);
@@ -281,14 +285,82 @@ it('OpenAI vypne paralelní volání, kdykoli je v requestu strict nástroj; Ant
 
 it('stabilní prefix: bez něj žádná cache, breakpoint jen na posledních čtyřech segmentech, klíč OpenAI podle prefixu', function () {
     $prompt = fn (array $prefix) => new Prompt('Zákazník: Jana.', [Message::user('Ahoj')], 'test', stablePrefix: $prefix);
+    $segments = fn (string ...$texts) => array_map(PrefixSegment::short(...), $texts);
     $cached = fn (array $prefix) => array_map(fn (stdClass $block) => isset($block->cache_control), requestBody(AnthropicTranslator::FORMAT, $prompt($prefix))->system);
     $key = fn (array $prefix) => requestBody(OpenAiTranslator::FORMAT, $prompt($prefix))->prompt_cache_key;
 
     expect(requestBody(AnthropicTranslator::FORMAT, $prompt([]))->system)->toBe('Zákazník: Jana.')
         ->and(requestBody(OpenAiTranslator::FORMAT, $prompt([])))->not->toHaveProperty('prompt_cache_key')
-        ->and($cached(['a', 'b', 'c', 'd', 'e']))->toBe([false, true, true, true, true, false])
-        ->and($key(['a', 'b']))->toBe($key(['a', 'b']))
-        ->and($key(['a', 'b']))->not->toBe($key(['a', 'c']));
+        ->and($cached($segments('a', 'b', 'c', 'd', 'e')))->toBe([false, true, true, true, true, false])
+        ->and($key($segments('a', 'b')))->toBe($key($segments('a', 'b')))
+        ->and($key($segments('a', 'b')))->not->toBe($key($segments('a', 'c')));
+});
+
+it('životnost segmentu: delší cache před kratší, krátká bez ttl a jen do čtyř breakpointů', function () {
+    $prompt = fn (array $prefix) => new Prompt('Zákazník: Jana.', [Message::user('Ahoj')], 'test', stablePrefix: $prefix);
+    $controls = fn (array $prefix) => array_map(
+        fn (stdClass $block) => isset($block->cache_control) ? (array) $block->cache_control : null,
+        requestBody(AnthropicTranslator::FORMAT, $prompt($prefix))->system,
+    );
+
+    expect($controls([PrefixSegment::short('Jsi Bára, AI asistentka.'), PrefixSegment::long('Firma: Hájek instalace.')]))
+        // API vyžaduje delší cache před kratší, takže krátký segment před vrstvou firmy se
+        // cachuje také na hodinu; zůstane samostatným čtecím bodem.
+        ->toBe([['type' => 'ephemeral', 'ttl' => '1h'], ['type' => 'ephemeral', 'ttl' => '1h'], null])
+        ->and($controls([PrefixSegment::long('Firma: Hájek instalace.'), PrefixSegment::short('Scénář: výloha.')]))
+        ->toBe([['type' => 'ephemeral', 'ttl' => '1h'], ['type' => 'ephemeral'], null])
+        ->and($controls([PrefixSegment::short('Scénář: výloha.')]))
+        ->toBe([['type' => 'ephemeral'], null])
+        // Dlouhý segment mimo poslední čtyři breakpointy cache nemá; životnost neošidí limit.
+        ->and($controls([
+            PrefixSegment::long('a'), PrefixSegment::short('b'), PrefixSegment::short('c'),
+            PrefixSegment::short('d'), PrefixSegment::short('e'),
+        ]))->toBe([null, ['type' => 'ephemeral'], ['type' => 'ephemeral'], ['type' => 'ephemeral'], ['type' => 'ephemeral'], null])
+        // OpenAI dlouhou retenci zatím nemapuje, do klíče cache životnost nepatří.
+        ->and(requestBody(OpenAiTranslator::FORMAT, $prompt([PrefixSegment::long('a')]))->prompt_cache_key)
+        ->toBe(requestBody(OpenAiTranslator::FORMAT, $prompt([PrefixSegment::short('a')]))->prompt_cache_key);
+});
+
+it('TTL breakpointů v requestu nikdy nerostou zleva doprava (1h musí být před 5min)', function () {
+    $prompt = fn (array $prefix) => new Prompt('Zákazník: Jana.', [Message::user('Ahoj')], 'test', stablePrefix: $prefix);
+    $levels = fn (array $prefix) => array_values(array_map(
+        fn (stdClass $block) => ($block->cache_control->ttl ?? null) === '1h' ? 2 : 1,
+        array_filter(requestBody(AnthropicTranslator::FORMAT, $prompt($prefix))->system, fn (stdClass $block) => isset($block->cache_control)),
+    ));
+    $permute = function (array $items) use (&$permute): array {
+        if (count($items) <= 1) {
+            return [$items];
+        }
+
+        $permutations = [];
+        foreach ($items as $index => $item) {
+            $rest = $items;
+            unset($rest[$index]);
+            foreach ($permute(array_values($rest)) as $tail) {
+                $permutations[] = [$item, ...$tail];
+            }
+        }
+
+        return $permutations;
+    };
+
+    $seen = [];
+    $violations = [];
+
+    foreach ($permute([PrefixSegment::short('a'), PrefixSegment::long('b'), PrefixSegment::short('c')]) as $prefix) {
+        $values = $levels($prefix);
+        $sorted = $values;
+        rsort($sorted);
+        $seen[implode('', $values)] = true;
+
+        if ($values !== $sorted) {
+            $violations[] = $values;
+        }
+    }
+
+    expect($violations)->toBe([])
+        // Test není prázdný: objeví se obě životnosti i jejich pořadí.
+        ->and($seen)->toHaveKeys(['211', '221']);
 });
 
 it('přemýšlení mimo možnosti modelu odmítne před odesláním requestu i v dotazu na schopnosti', function (string $format, string $model, Thinking $thinking, ?Effort $effort) {

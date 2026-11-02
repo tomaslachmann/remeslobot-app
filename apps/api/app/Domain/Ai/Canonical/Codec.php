@@ -8,6 +8,7 @@ use App\Domain\Ai\Internal\JsonFields;
 use App\Domain\Ai\Internal\JsonObject;
 use App\Domain\Ai\Message;
 use App\Domain\Ai\OpaqueBlock;
+use App\Domain\Ai\PrefixSegment;
 use App\Domain\Ai\Prompt;
 use App\Domain\Ai\Reply;
 use App\Domain\Ai\Role;
@@ -33,8 +34,12 @@ use stdClass;
  */
 final class Codec
 {
-    /** 2: request nese `strict` nástrojů, `output_schema`, `effort`, `thinking`, `parallel_calls` a `stable_prefix` (#103). */
-    public const int FORMAT_VERSION = 2;
+    /**
+     * 2: request nese `strict` nástrojů, `output_schema`, `effort`, `thinking`, `parallel_calls` a `stable_prefix` (#103).
+     * 3: zápis do cache podle životnosti (`cache_write_5m_tokens`, `cache_write_1h_tokens`) a segment
+     * prefixu s životností (#135).
+     */
+    public const int FORMAT_VERSION = 3;
 
     /**
      * Prompt nebo odpověď jako kanonický JSON.
@@ -87,7 +92,8 @@ final class Codec
                 JsonFields::int($usage, 'input_tokens'),
                 JsonFields::int($usage, 'output_tokens'),
                 JsonFields::int($usage, 'cache_read_tokens'),
-                JsonFields::int($usage, 'cache_write_tokens'),
+                JsonFields::int($usage, 'cache_write_5m_tokens'),
+                JsonFields::int($usage, 'cache_write_1h_tokens'),
             ),
         );
     }
@@ -119,7 +125,10 @@ final class Codec
             'effort' => $prompt->effort?->value,
             'thinking' => $prompt->thinking->value,
             'parallel_calls' => $prompt->parallelToolCalls,
-            'stable_prefix' => $prompt->stablePrefix,
+            'stable_prefix' => array_map(fn (PrefixSegment $segment) => [
+                'text' => $segment->text,
+                'lifetime' => $segment->lifetime->value,
+            ], $prompt->stablePrefix),
         ];
     }
 
@@ -136,7 +145,8 @@ final class Codec
                 'input_tokens' => $reply->usage->inputTokens,
                 'output_tokens' => $reply->usage->outputTokens,
                 'cache_read_tokens' => $reply->usage->cacheReadTokens,
-                'cache_write_tokens' => $reply->usage->cacheWriteTokens,
+                'cache_write_5m_tokens' => $reply->usage->cacheWrite5mTokens,
+                'cache_write_1h_tokens' => $reply->usage->cacheWrite1hTokens,
             ],
         ];
     }

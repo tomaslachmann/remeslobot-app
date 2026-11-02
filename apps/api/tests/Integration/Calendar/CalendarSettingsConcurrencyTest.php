@@ -7,7 +7,7 @@ use App\Domain\Calendar\Actions\SetMemberWorkingHours;
 use App\Support\Database\TransactionLock;
 use App\Support\Tenancy\Connections;
 use Illuminate\Support\Facades\DB;
-use Symfony\Component\Process\Process;
+use Tests\Support\AppProcess;
 use Tests\Support\CistaDatabaze;
 use Tests\Support\Firmy;
 
@@ -22,9 +22,6 @@ it('dvě současné změny téže verze skončí jedním zápisem a jedním konf
     $processes = [];
     try {
         $script = <<<'PHP'
-            require 'vendor/autoload.php';
-            $app = require 'bootstrap/app.php';
-            $app->make(Illuminate\Contracts\Console\Kernel::class)->bootstrap();
             Illuminate\Support\Facades\DB::statement("set application_name = 'calendar_version_test'");
             $result = app(App\Domain\Actions\Actions::class)->run(
                 App\Domain\Actions\Actor::system($argv[1]),
@@ -33,28 +30,9 @@ it('dvě současné změny téže verze skončí jedním zápisem a jedním konf
             echo $result->outcome->value;
             PHP;
         foreach (['09:00', '10:00'] as $start) {
-            $process = new Process([PHP_BINARY, '-r', $script, $company->id, $start], base_path(), [
-                'APP_ENV' => 'testing', 'DB_DATABASE' => 'remeslobot_test', 'DB_URL' => '',
-                'DB_OWNER_URL' => '', 'DB_RETENTION_URL' => '',
-            ]);
-            $process->start();
-            $processes[] = $process;
+            $processes[] = AppProcess::start($script, [$company->id, $start]);
         }
-        $deadline = microtime(true) + 10;
-        do {
-            $owner->statement('select pg_stat_clear_snapshot()');
-            $blocked = (int) $owner->scalar("select count(*) from pg_stat_activity where application_name = 'calendar_version_test' and wait_event_type = 'Lock'");
-            if ($blocked === 2) {
-                break;
-            }
-            foreach ($processes as $process) {
-                if (! $process->isRunning()) {
-                    throw new RuntimeException('Proces skončil před zámkem: '.$process->getOutput().$process->getErrorOutput());
-                }
-            }
-            usleep(20000);
-        } while (microtime(true) < $deadline);
-        expect($blocked)->toBe(2);
+        AppProcess::waitUntilBlocked('calendar_version_test', 2, $processes);
     } finally {
         $owner->select('select pg_advisory_unlock(hashtextextended(?, 0))', [$key]);
     }
@@ -93,9 +71,6 @@ it('dvě souběžné změny různých členů se vzájemně neodmítnou', functi
     $processes = [];
     try {
         $script = <<<'PHP'
-            require 'vendor/autoload.php';
-            $app = require 'bootstrap/app.php';
-            $app->make(Illuminate\Contracts\Console\Kernel::class)->bootstrap();
             Illuminate\Support\Facades\DB::statement("set application_name = 'calendar_members_test'");
             $result = app(App\Domain\Actions\Actions::class)->run(
                 App\Domain\Actions\Actor::system($argv[1]),
@@ -104,28 +79,9 @@ it('dvě souběžné změny různých členů se vzájemně neodmítnou', functi
             echo $result->outcome->value;
             PHP;
         foreach ([$first, $second] as $worker) {
-            $process = new Process([PHP_BINARY, '-r', $script, $company->id, $worker->id], base_path(), [
-                'APP_ENV' => 'testing', 'DB_DATABASE' => 'remeslobot_test', 'DB_URL' => '',
-                'DB_OWNER_URL' => '', 'DB_RETENTION_URL' => '',
-            ]);
-            $process->start();
-            $processes[] = $process;
+            $processes[] = AppProcess::start($script, [$company->id, $worker->id]);
         }
-        $deadline = microtime(true) + 10;
-        do {
-            $owner->statement('select pg_stat_clear_snapshot()');
-            $blocked = (int) $owner->scalar("select count(*) from pg_stat_activity where application_name = 'calendar_members_test' and wait_event_type = 'Lock'");
-            if ($blocked === 2) {
-                break;
-            }
-            foreach ($processes as $process) {
-                if (! $process->isRunning()) {
-                    throw new RuntimeException('Proces skončil před zámkem: '.$process->getOutput().$process->getErrorOutput());
-                }
-            }
-            usleep(20000);
-        } while (microtime(true) < $deadline);
-        expect($blocked)->toBe(2);
+        AppProcess::waitUntilBlocked('calendar_members_test', 2, $processes);
     } finally {
         foreach ($keys as $key) {
             $owner->select('select pg_advisory_unlock(hashtextextended(?, 0))', [$key]);

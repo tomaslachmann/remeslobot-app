@@ -80,7 +80,7 @@ final class ModelCall extends Model
      * firmu teprve zakládá: firmu zápis ještě nevidí, takže hned selže na cizím klíči (23503)
      * a nahlásí se.
      */
-    public static function record(?string $companyId, Prompt $prompt, Measurement $call): void
+    public static function record(?string $companyId, Prompt $prompt, CallMeasurement $call): void
     {
         try {
             $reply = $call->answer();

@@ -28,15 +28,14 @@
     SELECT 1/0 AS chybi_retention_password;
 \endif
 
-SELECT format('CREATE ROLE %I', wanted.name)
-FROM unnest(ARRAY['remeslobot_app', 'remeslobot_retention']) AS wanted(name)
-WHERE NOT EXISTS (SELECT FROM pg_roles WHERE pg_roles.rolname = wanted.name)
+-- SUPERUSER a REPLICATION smí měnit jen superuser. Když skript pouští superuser, existujícím
+-- rolím je odebere; jinak je jen ověří níž. Obojí ještě před jakoukoli jinou změnou rolí.
+SELECT format('ALTER ROLE %I NOSUPERUSER NOREPLICATION', rolname)
+FROM pg_roles
+WHERE rolname IN ('remeslobot_app', 'remeslobot_retention')
+    AND (rolsuper OR rolreplication)
+    AND (SELECT rolsuper FROM pg_roles WHERE rolname = current_user)
 \gexec
-
--- Atributy i u role, která už existovala: jinak by třeba BYPASSRLS z dřívějška tiše zůstal.
--- SUPERUSER a REPLICATION smí měnit jen superuser, ani NO… je proto nenastavuje; jen je ověří níž.
-ALTER ROLE remeslobot_app LOGIN NOCREATEDB NOCREATEROLE NOBYPASSRLS PASSWORD :'app_password';
-ALTER ROLE remeslobot_retention LOGIN NOCREATEDB NOCREATEROLE BYPASSRLS PASSWORD :'retention_password';
 
 DO $$
 DECLARE
@@ -47,10 +46,19 @@ BEGIN
     WHERE rolname IN ('remeslobot_app', 'remeslobot_retention') AND (rolsuper OR rolreplication);
 
     IF privileged IS NOT NULL THEN
-        RAISE EXCEPTION 'roles.sql: role % jsou SUPERUSER nebo REPLICATION. Odeber jim to jako superuser (ALTER ROLE … NOSUPERUSER NOREPLICATION) a skript pusť znovu.', privileged;
+        RAISE EXCEPTION 'roles.sql: atribut SUPERUSER nebo REPLICATION mají role: %. Odebrat ho smí jen superuser: pusť skript jako superuser, nebo rolím ho odeber (ALTER ROLE … NOSUPERUSER NOREPLICATION). Skript zatím nic nezměnil.', privileged;
     END IF;
 END
 $$;
+
+SELECT format('CREATE ROLE %I', wanted.name)
+FROM unnest(ARRAY['remeslobot_app', 'remeslobot_retention']) AS wanted(name)
+WHERE NOT EXISTS (SELECT FROM pg_roles WHERE pg_roles.rolname = wanted.name)
+\gexec
+
+-- Atributy i u role, která už existovala: jinak by třeba BYPASSRLS z dřívějška tiše zůstal.
+ALTER ROLE remeslobot_app LOGIN NOCREATEDB NOCREATEROLE NOBYPASSRLS PASSWORD :'app_password';
+ALTER ROLE remeslobot_retention LOGIN NOCREATEDB NOCREATEROLE BYPASSRLS PASSWORD :'retention_password';
 
 GRANT CONNECT ON DATABASE :"DBNAME" TO remeslobot_app, remeslobot_retention;
 GRANT USAGE ON SCHEMA public TO remeslobot_app, remeslobot_retention;

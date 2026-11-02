@@ -38,7 +38,7 @@ final readonly class RecordingModel implements Model
      *
      * @param  (Closure(string): void)|null  $onText
      */
-    public function measure(Prompt $prompt, ?Closure $onText = null): Measurement
+    public function measure(Prompt $prompt, ?Closure $onText = null): CallMeasurement
     {
         $companyId = ModelCall::companyFor($prompt);
         $started = hrtime(true);
@@ -66,7 +66,7 @@ final readonly class RecordingModel implements Model
             $reply = $this->inner->reply($prompt, $forward);
         } catch (Throwable $e) {
             $failure = $callerFailed === null ? $e : new RuntimeException('Odpověď přerušil volající.', previous: $callerFailed);
-            $call = Measurement::failed($this->provider, $this->model, $failure, self::msSince($started), $firstText);
+            $call = CallMeasurement::failed($this->provider, $this->model, $failure, self::msSince($started), $firstText);
             ModelCall::record($companyId, $prompt, $call);
 
             if ($callerFailed !== null || ! $e instanceof ModelFailed) {
@@ -76,7 +76,7 @@ final readonly class RecordingModel implements Model
             return $call;
         }
 
-        $call = Measurement::replied(
+        $call = CallMeasurement::replied(
             $this->provider,
             $this->model,
             $reply,

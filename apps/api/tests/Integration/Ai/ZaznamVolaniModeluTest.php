@@ -301,18 +301,43 @@ it('čas záznamu a konec retence určí databáze; čas poslaný z aplikace ign
         ->and(sekundRetence())->toBe(2 * 24 * 3600);
 });
 
+/**
+ * Pásmo jako Europe/Prague (+1 h, v létě +2 h), jen letní čas začne dva dny po `$od` (čas
+ * databáze): skutečná změna času je dvakrát do roka a 30 dní retence by ji většinou minulo.
+ * Den v pravidle je POSIX `n` (od nuly, počítá i 29. únor), takže platí i v přestupném roce.
+ */
+function pasmoSLetnimCasemZaDvaDny(string $od = 'now()'): string
+{
+    $den = fn (string $posun) => (int) DB::scalar("select extract(doy from ({$od}) at time zone 'UTC' + interval '{$posun}')::int - 1");
+
+    return sprintf('SEC-1SELC,%d,%d', $den('2 days'), $den('120 days'));
+}
+
+/**
+ * Kolik sekund má 30 kalendářních dní od `$od` v pásmu `$pasmo`.
+ */
+function sekundTricetiKalendarnichDni(string $pasmo, string $od = 'now()'): int
+{
+    return (int) DB::transaction(function () use ($pasmo, $od) {
+        DB::statement("set local time zone '{$pasmo}'");
+
+        return DB::scalar("select extract(epoch from (({$od}) + interval '30 days') - ({$od}))");
+    });
+}
+
 it('retence měří dny po 24 hodinách i přes změnu času v pásmu sezení', function () {
     $a = Firmy::vytvor('Hájek podlahy');
-    // Pásmo jako Europe/Prague (+1 h, v létě +2 h), jen letní čas začne za dva dny: skutečná
-    // změna času je dvakrát do roka a 30 dní retence by ji v den běhu testu většinou minulo.
-    $pasmo = sprintf('SEC-1SELC,J%d,J%d', now()->addDays(2)->dayOfYear, now()->addDays(120)->dayOfYear);
-    $log = DB::connection(Connections::LOG);
+    $pasmo = pasmoSLetnimCasemZaDvaDny();
+    $prestupny = "timestamptz '2028-12-29 12:00:00+00'";
 
-    CompanyContext::run($a->id, function () use ($log, $pasmo, $a) {
+    // Kontrola testu: kalendářní dny by v tomhle sezení měřily o hodinu méně, i na konci přestupného roku.
+    expect(sekundTricetiKalendarnichDni($pasmo))->toBe(30 * 24 * 3600 - 3600)
+        ->and(pasmoSLetnimCasemZaDvaDny($prestupny))->toStartWith('SEC-1SELC,365,')
+        ->and(sekundTricetiKalendarnichDni(pasmoSLetnimCasemZaDvaDny($prestupny), $prestupny))->toBe(30 * 24 * 3600 - 3600);
+
+    CompanyContext::run($a->id, function () use ($pasmo, $a) {
+        $log = DB::connection(Connections::LOG);
         $log->statement("set local time zone '{$pasmo}'");
-        // Kontrola testu: kalendářní dny by v tomhle sezení měřily o hodinu méně.
-        expect((int) $log->scalar("select extract(epoch from (now() + interval '30 days') - now())"))->toBe(30 * 24 * 3600 - 3600);
-
         $log->table('model_calls')->insert(radekZaznamu($a->id, ['retention_days' => 30]));
     }, Connections::LOG);
 

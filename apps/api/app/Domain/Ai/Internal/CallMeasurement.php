@@ -9,7 +9,7 @@ use Throwable;
  * Změřené volání modelu: odpověď, nebo selhání, a k tomu latence a cena. Měří ho jen
  * {@see RecordingModel}; záznam volání i eval report čtou tytéž hodnoty.
  */
-final readonly class Measurement
+final readonly class CallMeasurement
 {
     private function __construct(
         public string $provider,

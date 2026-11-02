@@ -113,11 +113,11 @@ it('v kontextu firmy nejde přepnout na jinou firmu: actingFor ani run, na žád
     $vRun = fn (Closure $prepnuti) => fn () => CompanyContext::run($a->id, $prepnuti);
     $vActingFor = fn (Closure $prepnuti) => fn () => CompanyContext::actingFor($a->id, $prepnuti);
 
-    expect($vRun(fn () => CompanyContext::actingFor($b->id, fn () => null)))->toThrow(LogicException::class, 'rozešly')
-        ->and($vRun(fn () => CompanyContext::run($b->id, fn () => null)))->toThrow(LogicException::class, 'rozešly')
-        ->and($vRun(fn () => CompanyContext::run($b->id, fn () => null, Connections::LOG)))->toThrow(LogicException::class, 'rozešly')
-        ->and($vActingFor(fn () => CompanyContext::run($b->id, fn () => null)))->toThrow(LogicException::class, 'rozešly')
-        ->and($vActingFor(fn () => CompanyContext::actingFor($b->id, fn () => null)))->toThrow(LogicException::class, 'rozešly')
+    expect($vRun(fn () => CompanyContext::actingFor($b->id, fn () => null)))->toThrow(LogicException::class, 'přepnout nejde')
+        ->and($vRun(fn () => CompanyContext::run($b->id, fn () => null)))->toThrow(LogicException::class, 'přepnout nejde')
+        ->and($vRun(fn () => CompanyContext::run($b->id, fn () => null, Connections::LOG)))->toThrow(LogicException::class, 'přepnout nejde')
+        ->and($vActingFor(fn () => CompanyContext::run($b->id, fn () => null)))->toThrow(LogicException::class, 'přepnout nejde')
+        ->and($vActingFor(fn () => CompanyContext::actingFor($b->id, fn () => null)))->toThrow(LogicException::class, 'přepnout nejde')
         ->and(CompanyContext::current())->toBeNull();
 });
 
@@ -149,6 +149,16 @@ it('firemní model čte jen v run na svém spojení: pod samotným actingFor ani
         ->and(fn () => CompanyContext::actingFor($a->id, $clenu))->toThrow(LogicException::class, 'CompanyContext::run() na spojení '.Connections::APP)
         ->and(fn () => CompanyContext::run($a->id, $clenu, Connections::LOG))->toThrow(LogicException::class, 'CompanyContext::run() na spojení '.Connections::APP)
         ->and(CompanyContext::run($a->id, fn () => CompanyContext::run($a->id, $clenu, Connections::LOG)))->toBe(1);
+});
+
+it('firmu čte jen run za ni: pod samotným actingFor chyba, bez kontextu nic, cizí firmu ani v run', function () {
+    [$a, $b] = Firmy::dve();
+    $najdi = fn (string $id) => fn () => Company::query()->find($id);
+
+    expect(CompanyContext::run($a->id, $najdi($a->id))?->id)->toBe($a->id)
+        ->and(CompanyContext::run($a->id, $najdi($b->id)))->toBeNull()
+        ->and($najdi($a->id)())->toBeNull()
+        ->and(fn () => CompanyContext::actingFor($a->id, $najdi($a->id)))->toThrow(LogicException::class, 'CompanyContext::run() na spojení '.Connections::APP);
 });
 
 it('pod samotným actingFor model nevytvoří, nezmění ani nesmaže', function () {
@@ -377,6 +387,29 @@ it('migrace odmítne nastavit práva, když se spojení přihlašuje k jiné rol
     'aplikace' => [Connections::APP, Roles::APP],
     'log' => [Connections::LOG, Roles::APP],
     'retence' => [Connections::RETENTION, Roles::RETENTION],
+]);
+
+it('uživatele spojení bere migrace po rozparsování DB_URL a prázdné jméno bere jako nevyplněné', function (array $nastaveni, ?string $chyba) {
+    config($nastaveni);
+
+    vTransakciVlastnika(function (Connection $owner) use ($chyba) {
+        $owner->statement('create table test_technicky_log (id uuid primary key, company_id uuid)');
+        $nastav = fn () => CompanyTable::enableLogRls('test_technicky_log', Connections::OWNER);
+
+        $chyba === null
+            ? expect($nastav())->toBeNull()
+            : expect($nastav)->toThrow(LogicException::class, $chyba);
+    });
+})->with([
+    'prázdné DB_RETENTION_USERNAME' => [['database.connections.'.Connections::RETENTION.'.username' => ''], null],
+    'jen DB_URL bez DB_USERNAME' => [[
+        'database.connections.'.Connections::APP.'.url' => 'pgsql://'.Roles::APP.':heslo@postgres:5432/remeslobot_test',
+        'database.connections.'.Connections::APP.'.username' => 'root',
+    ], null],
+    'superuser v DB_URL a aplikace v DB_USERNAME' => [[
+        'database.connections.'.Connections::LOG.'.url' => 'pgsql://remeslobot:heslo@postgres:5432/remeslobot_test',
+        'database.connections.'.Connections::LOG.'.username' => Roles::APP,
+    ], 'spojení '.Connections::LOG.' se přihlašuje jako remeslobot'],
 ]);
 
 it('SharedTable::readOnlyForApp odmítne nastavit práva, když se aplikace přihlašuje k jiné roli', function () {

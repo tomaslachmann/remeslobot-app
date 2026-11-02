@@ -3,6 +3,7 @@
 namespace App\Support\Tenancy;
 
 use Illuminate\Database\Connection;
+use Illuminate\Support\ConfigurationUrlParser;
 use Illuminate\Support\Facades\Config;
 use LogicException;
 
@@ -28,7 +29,7 @@ final class Roles
 
     /**
      * Před změnou práv v migraci: spojení, která se k rolím přihlašují, musí mít v konfiguraci
-     * právě tu roli (nebo žádného uživatele), role musí v `pg_roles` existovat a migrace nesmí
+     * (i po rozparsování `url`) právě tu roli, nebo žádného uživatele, role musí v `pg_roles` existovat a migrace nesmí
      * běžet pod žádnou z nich (vzala by si práva sama sobě). Jinak selže nahlas; tichý přeskok
      * by nechal tabulku s nečekanými právy. Přihlašovací údaje rolí nepotřebuje.
      *
@@ -38,7 +39,7 @@ final class Roles
     {
         foreach ($roles as $role) {
             foreach (self::CONNECTIONS[$role] ?? [] as $connection) {
-                $username = Config::get("database.connections.{$connection}.username");
+                $username = self::username($connection);
 
                 if ($username !== null && $username !== $role) {
                     throw new LogicException(sprintf(
@@ -46,7 +47,7 @@ final class Roles
                         $table,
                         $role,
                         $connection,
-                        is_scalar($username) ? (string) $username : get_debug_type($username),
+                        $username,
                     ));
                 }
             }
@@ -73,5 +74,18 @@ final class Roles
                 Connections::OWNER,
             ));
         }
+    }
+
+    /**
+     * Uživatel spojení tak, jak se s ním Laravel přihlásí: `url` (`DB_URL`) má přednost před
+     * `username`. Prázdný řetězec je nevyplněný.
+     */
+    private static function username(string $connection): ?string
+    {
+        /** @var array<string, mixed> $config */
+        $config = Config::array("database.connections.{$connection}");
+        $username = (new ConfigurationUrlParser)->parseConfiguration($config)['username'] ?? null;
+
+        return is_string($username) && $username !== '' ? $username : null;
     }
 }

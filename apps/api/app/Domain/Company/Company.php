@@ -3,6 +3,7 @@
 namespace App\Domain\Company;
 
 use App\Support\Tenancy\CompanyContext;
+use App\Support\Tenancy\CompanyScope;
 use App\Support\Time\Timezone;
 use App\Support\Time\TimezoneCast;
 use Illuminate\Database\Eloquent\Concerns\HasUuids;
@@ -36,6 +37,9 @@ final class Company extends Model
 
     protected static function booted(): void
     {
+        // Firmu čte jen `CompanyContext::run()` za ni: pod samotným `actingFor()` by ji RLS tiše nevrátila.
+        self::addGlobalScope(new CompanyScope('id'));
+
         // Firmu jde změnit nebo smazat jen v `CompanyContext::run()` za ni samotnou
         // (RLS by jinak jen tiše nic nezměnila).
         $guard = function (self $company): void {

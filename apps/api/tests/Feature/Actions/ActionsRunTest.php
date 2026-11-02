@@ -232,7 +232,7 @@ it('akce za firmu A nepřepne CompanyContext na firmu B', function () {
         }
     };
 
-    expect(fn () => app(Actions::class)->run(Actor::system($a->id), $prepni))->toThrow(LogicException::class, 'rozešly');
+    expect(fn () => app(Actions::class)->run(Actor::system($a->id), $prepni))->toThrow(LogicException::class, 'přepnout nejde');
 });
 
 it('akce za firmu A nezapíše do firmy B ani přepnutím app.company_id', function () {

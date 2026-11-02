@@ -16,7 +16,7 @@ use LogicException;
  *   jinak celou dobu viselo `idle in transaction`. Záznam volání modelu si firmu bere odtud.
  * - `run()` navíc říká „pracuju s daty firmy“: otevře transakci a nastaví v ní
  *   `app.company_id` pro RLS. Bez něj databáze firemní data nevrátí ani nezapíše, proto
- *   modely s `BelongsToCompany` pod samotným `actingFor()` číst odmítnou a stráže zápisu
+ *   modely s `BelongsToCompany` i `Company` pod samotným `actingFor()` číst odmítnou a stráže zápisu
  *   (`BelongsToCompany`, `Company`) zápis odmítnou ({@see self::active()}). Uvnitř `run()`
  *   platí i `actingFor()`.
  *
@@ -55,7 +55,11 @@ final class CompanyContext
         $companyId = self::normalize($companyId);
 
         if (self::$current !== null && self::$current !== $companyId) {
-            throw new LogicException('Uvnitř kontextu jiné firmy nejde přepnout firmu: kontext v PHP a app.company_id by se rozešly.');
+            throw new LogicException(sprintf(
+                'Kód už pracuje za firmu %s, na firmu %s přepnout nejde: kontext (actingFor i run) patří vždy jedné firmě, jinak by se rozešel s app.company_id.',
+                self::$current,
+                $companyId,
+            ));
         }
 
         $previous = self::$current;

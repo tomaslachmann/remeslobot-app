@@ -69,3 +69,24 @@ it('veřejný validátor ověří vstup nestrict nástroje stejným kódem', fun
         ->and(SchemaValidator::violations(REPLY_CUSTOMER_SCHEMA, '{"text":"Ahoj"}'))->not->toBe([])
         ->and(SchemaValidator::violations(REPLY_CUSTOMER_SCHEMA, '[1]'))->toBe(['Hodnota musí být JSON objekt.']);
 });
+
+it('rozbité schéma odmítne už při sestavení nástroje i schématu odpovědi, s místem chyby', function (string $schema, string $error) {
+    expect(fn () => new Tool('reply_customer', 'Odpoví zákazníkovi.', $schema))->toThrow(InvalidArgumentException::class, $error)
+        ->and(fn () => new OutputSchema('shrnuti', $schema))->toThrow(InvalidArgumentException::class, $error);
+})->with([
+    '$ref na neexistující definici' => ['{"type":"object","properties":{"a":{"$ref":"#/$defs/chybi"}}}', 'v `/properties/a`'],
+    'špatný regex v pattern' => ['{"type":"object","properties":{"a":{"type":"string","pattern":"(["}}}', 'pattern value must be a valid regex'],
+    'neznámý typ' => ['{"type":"object","properties":{"a":{"type":"strin"}}}', 'invalid json type: strin'],
+    'chyba hluboko v $defs' => ['{"type":"object","$defs":{"x":{"items":{"required":"a"}}}}', 'v `/$defs/x/items`'],
+]);
+
+it('platný $ref do $defs i kořene při sestavení projde', function () {
+    $schema = '{"type":"object","properties":{"a":{"$ref":"#/$defs/a"},"b":{"type":"array","items":{"$ref":"#"}}},"$defs":{"a":{"type":"string"}}}';
+
+    expect(new Tool('strom', 'Rekurzivní.', $schema))->toBeInstanceOf(Tool::class);
+});
+
+it('veřejný validátor rozbité schéma odmítne jako InvalidArgumentException, ne výjimkou knihovny', function () {
+    expect(fn () => SchemaValidator::violations('{"type":"object","properties":{"a":{"$ref":"#/$defs/chybi"}}}', '{"a":1}'))
+        ->toThrow(InvalidArgumentException::class, 'Schéma je neplatné');
+});

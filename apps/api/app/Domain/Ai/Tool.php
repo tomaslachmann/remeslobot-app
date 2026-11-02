@@ -2,7 +2,8 @@
 
 namespace App\Domain\Ai;
 
-use App\Domain\Ai\Internal\JsonObject;
+use App\Domain\Ai\Internal\Schemas\JsonSchema;
+use InvalidArgumentException;
 
 /**
  * Nástroj, který model smí navrhnout zavolat. Schéma parametrů drží jako surový JSON a překladač
@@ -16,6 +17,8 @@ final readonly class Tool
 {
     /**
      * @param  string  $parametersSchema  JSON Schema parametrů (JSON objekt s `"type": "object"`)
+     *
+     * @throws InvalidArgumentException když schéma není JSON objekt nebo je neplatné (zkompiluje se hned)
      */
     public function __construct(
         public string $name,
@@ -23,7 +26,7 @@ final readonly class Tool
         public string $parametersSchema,
         public bool $strict = false,
     ) {
-        JsonObject::decode($parametersSchema, 'Schéma parametrů nástroje');
+        JsonSchema::compile($parametersSchema, 'Schéma parametrů nástroje');
     }
 
     /**

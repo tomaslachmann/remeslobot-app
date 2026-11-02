@@ -6,7 +6,9 @@ use App\Domain\Ai\Internal\JsonObject;
 use App\Domain\Ai\SchemaValidator;
 use InvalidArgumentException;
 use Opis\JsonSchema\Errors\ErrorFormatter;
+use Opis\JsonSchema\Exceptions\SchemaException;
 use Opis\JsonSchema\Validator;
+use stdClass;
 
 /**
  * Kontrola JSON objektu proti JSON Schema (opis/json-schema, draft 2020-12). Jediné místo, kde
@@ -14,6 +16,50 @@ use Opis\JsonSchema\Validator;
  */
 final class JsonSchema
 {
+    /** Pod tímhle ID se při kompilaci zaregistruje kořen, aby `$ref` v podschématech šly na něj. */
+    private const string COMPILE_ID = 'https://schema.invalid/compile.json';
+
+    /** @var array<string, true> otisky schémat, která už kompilací prošla */
+    private static array $compiled = [];
+
+    /**
+     * Ověří, že schéma jde použít: každé podschéma má platná klíčová slova (typy, regexy v `pattern`,
+     * tvar `required`…) a každý `$ref` vede na existující místo. Opis podschémata parsuje líně až při
+     * validaci hodnoty, která do nich vede; tady se projdou všechna hned, aby chyba vyskočila při
+     * sestavení nástroje nebo schématu odpovědi, ne až po zaplaceném volání.
+     *
+     * @param  string  $what  co se kompiluje, pro chybovou zprávu
+     *
+     * @throws InvalidArgumentException když schéma není JSON objekt nebo je neplatné
+     */
+    public static function compile(string $schema, string $what): stdClass
+    {
+        $decoded = JsonObject::decode($schema, $what);
+        $key = hash('xxh128', $schema);
+
+        if (isset(self::$compiled[$key])) {
+            return $decoded;
+        }
+
+        $validator = new Validator;
+        $validator->resolver()?->registerRaw($decoded, self::COMPILE_ID);
+
+        foreach (array_keys(SchemaTree::nodes($decoded)) as $pointer) {
+            $uri = self::COMPILE_ID.'#'.implode('/', array_map(rawurlencode(...), explode('/', $pointer)));
+
+            try {
+                // Validace `null` stačí: opis při ní podschéma celé naparsuje a vyřeší jeho `$ref`.
+                $validator->uriValidation(null, $uri);
+            } catch (SchemaException $e) {
+                throw self::invalid($what, $pointer, $e);
+            }
+        }
+
+        self::$compiled[$key] = true;
+
+        return $decoded;
+    }
+
     /**
      * Porušení schématu jako čitelné zprávy `cesta: důvod`; prázdný seznam = JSON schématu odpovídá.
      *
@@ -21,11 +67,11 @@ final class JsonSchema
      * @param  string  $json  hodnota (musí být JSON objekt)
      * @return list<string>
      *
-     * @throws InvalidArgumentException když schéma není JSON objekt
+     * @throws InvalidArgumentException když schéma není JSON objekt nebo je neplatné
      */
     public static function violations(string $schema, string $json): array
     {
-        $compiled = JsonObject::decode($schema, 'Schéma');
+        $compiled = self::compile($schema, 'Schéma');
 
         try {
             $value = JsonObject::decode($json, 'Hodnota');
@@ -33,7 +79,11 @@ final class JsonSchema
             return [$e->getMessage()];
         }
 
-        $error = (new Validator)->validate($value, $compiled)->error();
+        try {
+            $error = (new Validator)->validate($value, $compiled)->error();
+        } catch (SchemaException $e) {
+            throw self::invalid('Schéma', '', $e);
+        }
 
         if ($error === null) {
             return [];
@@ -47,5 +97,12 @@ final class JsonSchema
         }
 
         return $violations;
+    }
+
+    private static function invalid(string $what, string $pointer, SchemaException $e): InvalidArgumentException
+    {
+        $where = $pointer === '' ? '' : " v `{$pointer}`";
+
+        return new InvalidArgumentException("{$what} je neplatné{$where}: {$e->getMessage()}", previous: $e);
     }
 }

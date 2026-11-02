@@ -116,7 +116,7 @@ final readonly class RecordingModel implements Model
             $this->pricing->microUsd($this->model, $reply->usage),
         );
         $category = FailureCategory::Provider;
-        $violations = ReplyCheck::violations($prompt, $reply);
+        $violations = self::violations($prompt, $reply);
 
         if ($violations !== []) {
             $call = $call->failedWith(ModelFailed::because('Odpověď neodpovídá schématu: '.implode('; ', $violations)));
@@ -140,6 +140,23 @@ final readonly class RecordingModel implements Model
     public function assertSupports(Thinking $thinking, ?Effort $effort = null): void
     {
         $this->inner->assertSupports($thinking, $effort ?? $this->defaultEffort);
+    }
+
+    /**
+     * Porušení schémat v odpovědi. Když kontrola sama selže (schéma, které prošlo kompilací, přesto
+     * nejde použít), je to porušení taky: volání je zaplacené a útrata se musí zaznamenat.
+     *
+     * @return list<string>
+     */
+    private static function violations(Prompt $prompt, Reply $reply): array
+    {
+        try {
+            return ReplyCheck::violations($prompt, $reply);
+        } catch (Throwable $e) {
+            report($e);
+
+            return ['kontrola schématu selhala: '.$e->getMessage()];
+        }
     }
 
     /**

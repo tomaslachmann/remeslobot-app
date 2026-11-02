@@ -228,3 +228,32 @@ it('odpověď mimo schéma je selhání, ale záznam nese odpověď, tokeny i ce
         ->and($call->cost_microusd)->toBeGreaterThan(0)
         ->and(end($events))->toBe(['type' => 'error', 'category' => 'provider', 'message' => 'Model teď neodpověděl.']);
 });
+
+it('když kontrola schématu sama selže, je to porušení: útrata i odpověď zůstanou v záznamu', function () {
+    $a = Firmy::vytvor('Hájek podlahy');
+    config(['ai.model' => 'eu.anthropic.claude-haiku-5-5']);
+    Exceptions::fake();
+    FakeModel::swap([Reply::withToolCall('reply_customer', ['text' => 'Dobrý den.'], usage: new Usage(inputTokens: 1000, outputTokens: 200))]);
+    // Rozbitý `$ref` konstruktor nástroje nepustí (kompiluje schéma); tady se obchází, aby se
+    // ověřila pojistka v záznamu pro schéma, které by kompilací přesto proklouzlo.
+    $tool = (new ReflectionClass(Tool::class))->newInstanceWithoutConstructor();
+    (function () {
+        [$this->name, $this->description, $this->strict] = ['reply_customer', 'Odpoví zákazníkovi.', true];
+        $this->parametersSchema = '{"type":"object","properties":{"text":{"$ref":"#/$defs/chybi"}},"required":["text"]}';
+    })->call($tool);
+    $prompt = new Prompt('', [Message::user('Kolik stojí baterie?')], Prompt::PURPOSE_TURN, tools: [$tool]);
+    $events = [];
+    $collect = function (Event $event) use (&$events) {
+        $events[] = $event->payload();
+    };
+
+    expect(fn () => callModelFor($a, $prompt, $collect))->toThrow(ModelFailed::class, 'kontrola schématu selhala');
+
+    $call = ModelCallRecords::all()->sole();
+    expect($call->status)->toBe('failed')
+        ->and(json_decode((string) $call->response, true)['content'][0]['input'])->toBe(['text' => 'Dobrý den.'])
+        ->and([$call->input_tokens, $call->output_tokens])->toBe([1000, 200])
+        ->and($call->cost_microusd)->toBeGreaterThan(0)
+        ->and(end($events))->toBe(['type' => 'error', 'category' => 'provider', 'message' => 'Model teď neodpověděl.']);
+    Exceptions::assertReported(InvalidArgumentException::class);
+});

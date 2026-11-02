@@ -47,11 +47,7 @@ final class AiServiceProvider extends ServiceProvider
         // Úsilí z konfigurace jde do `Promptu` (ne do adaptéru), aby bylo v záznamu volání.
         $this->app->bind(RecordingModel::class, function (Application $app): RecordingModel {
             $driver = Config::string('ai.driver');
-            try {
-                [$defaultEffort, $invalid] = [Effort::fromConfig(Config::get('ai.effort')), null];
-            } catch (InvalidArgumentException $e) {
-                [$defaultEffort, $invalid] = [null, $e];
-            }
+            [$defaultEffort, $invalid] = self::configuredEffort();
 
             // Neplatné úsilí rozbije každé volání (a zaznamená se), ne sestavení tříd s portem.
             $inner = new LazyModel(fn (): Model => $invalid !== null
@@ -65,14 +61,14 @@ final class AiServiceProvider extends ServiceProvider
 
     public function boot(): void
     {
-        // Chybné `AI_EFFORT` nahlásí hned při startu; volání pak selhávají (viz `register`).
-        try {
-            Effort::fromConfig(Config::get('ai.effort'));
-        } catch (InvalidArgumentException $e) {
-            report($e);
-        }
-
         if ($this->app->runningInConsole()) {
+            // Chybné `AI_EFFORT` nahlásí jednou při startu procesu (worker, příkaz, deploy), ne při
+            // každém HTTP requestu; volání pak selhávají a zaznamenají se (viz `register`).
+            $invalid = self::configuredEffort()[1];
+            if ($invalid !== null) {
+                report($invalid);
+            }
+
             $this->commands([RunEvalsCommand::class]);
         }
 
@@ -80,5 +76,19 @@ final class AiServiceProvider extends ServiceProvider
             // Každou hodinu: záznam zmizí nejvýš hodinu po konci retence (ADR 0040).
             $schedule->command('model:prune', ['--model' => [ModelCall::class]])->hourlyAt(10);
         });
+    }
+
+    /**
+     * Výchozí úsilí z `AI_EFFORT`, nebo chyba, když je neplatné.
+     *
+     * @return array{0: ?Effort, 1: ?InvalidArgumentException}
+     */
+    private static function configuredEffort(): array
+    {
+        try {
+            return [Effort::fromConfig(Config::get('ai.effort')), null];
+        } catch (InvalidArgumentException $e) {
+            return [null, $e];
+        }
     }
 }

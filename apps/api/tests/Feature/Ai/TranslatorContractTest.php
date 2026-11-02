@@ -6,6 +6,7 @@ use App\Domain\Ai\Image;
 use App\Domain\Ai\Internal\AnthropicMessages\AnthropicTranslator;
 use App\Domain\Ai\Internal\OpenAiResponses\OpenAiTranslator;
 use App\Domain\Ai\Internal\Provider\Images;
+use App\Domain\Ai\Internal\Provider\ModelFamily;
 use App\Domain\Ai\Internal\Provider\ProviderModel;
 use App\Domain\Ai\Internal\Provider\Translator;
 use App\Domain\Ai\Message;
@@ -328,3 +329,11 @@ it('přemýšlení přeloží podle modelu na nejméně, co model dovolí', func
     'GPT-6 Luna off' => [OpenAiTranslator::FORMAT, 'gpt-6-luna', Thinking::Off, ['effort' => 'none']],
     'GPT-6 Astra minimal' => [OpenAiTranslator::FORMAT, 'gpt-6-astra', Thinking::Minimal, ['effort' => 'low']],
 ]);
+
+it('tabulka rodin určuje jen omezené přemýšlení; adaptive je chyba volajícího, ne modelu', function () {
+    $families = ['claude-haiku-5-5' => ['off' => 'disabled', 'minimal' => 'disabled']];
+
+    expect(ModelFamily::limitedThinking('eu.anthropic.claude-haiku-5-5', Thinking::Minimal, $families))->toBe('disabled')
+        ->and(fn () => ModelFamily::limitedThinking('eu.anthropic.claude-haiku-5-5', Thinking::Adaptive, $families))->toThrow(LogicException::class)
+        ->and(fn () => ModelFamily::limitedThinking('gpt-7', Thinking::Off, $families))->toThrow(ModelFailed::class, 'neumí přemýšlení `off`');
+});

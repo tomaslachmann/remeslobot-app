@@ -125,7 +125,7 @@ it('úsilí z konfigurace dá do promptu bez vlastního úsilí a zaznamená ho;
         ->and($recorded)->toBe(['high', 'low']);
 });
 
-it('neznámé úsilí v konfiguraci nahlásí už při startu aplikace, ale nespadne', function () {
+it('neznámé úsilí v konfiguraci nahlásí jednou při startu procesu v konzoli (worker, příkaz), ale nespadne', function () {
     config(['ai.effort' => 'nejvic']);
     Exceptions::fake();
 

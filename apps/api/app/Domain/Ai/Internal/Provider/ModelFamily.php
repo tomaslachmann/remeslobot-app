@@ -4,6 +4,7 @@ namespace App\Domain\Ai\Internal\Provider;
 
 use App\Domain\Ai\ModelFailed;
 use App\Domain\Ai\Thinking;
+use LogicException;
 
 /**
  * Hledání rodiny modelu podle ID u poskytovatele: rodina je podřetězec ID, takže sedí i geo
@@ -37,11 +38,15 @@ final class ModelFamily
      * @param  array<string, array{off: string|null, minimal: string}>  $families  rodina => hodnota; `null` = neumí
      *
      * @throws ModelFailed když model přemýšlení neumí
+     * @throws LogicException když volající pošle `adaptive`: to omezené není a tabulka ho nemá
      */
     public static function limitedThinking(string $model, Thinking $thinking, array $families): string
     {
-        $modes = self::find($model, $families);
-        $value = $thinking === Thinking::Adaptive || $modes === null ? null : $modes[$thinking->value];
+        if ($thinking === Thinking::Adaptive) {
+            throw new LogicException('Přemýšlení `adaptive` není omezené, tabulka rodin ho neurčuje.');
+        }
+
+        $value = self::find($model, $families)[$thinking->value] ?? null;
 
         return $value ?? throw ModelFailed::because("Model `{$model}` neumí přemýšlení `{$thinking->value}`.");
     }

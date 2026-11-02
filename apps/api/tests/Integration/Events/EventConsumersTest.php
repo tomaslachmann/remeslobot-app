@@ -4,6 +4,7 @@ use App\Domain\Actions\Actions;
 use App\Domain\Actions\Actor;
 use App\Domain\Company\Company;
 use App\Domain\Events\EventConsumers;
+use App\Domain\Events\EventLog;
 use App\Domain\Events\Internal\ConsumerFailed;
 use App\Domain\Events\StartFrom;
 use App\Support\Tenancy\CompanyContext;
@@ -53,9 +54,12 @@ function recordAsOwner(Connection $owner, Company $company, int $value): int
     ], 'seq');
 }
 
+/**
+ * Jen testovací konzument: produkční konzumenti (exekutor návrhů) by počty zpracovaných událostí měnili.
+ */
 function consume(): int
 {
-    return app(EventConsumers::class)->run();
+    return (new EventConsumers([new RecordingConsumer], app(EventLog::class)))->run();
 }
 
 /**

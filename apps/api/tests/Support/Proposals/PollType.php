@@ -1,0 +1,53 @@
+<?php
+
+namespace Tests\Support\Proposals;
+
+use App\Domain\Actions\Rejection;
+use App\Domain\Proposals\Proposal;
+use App\Domain\Proposals\SettlementOutcome;
+use App\Domain\Proposals\Types\Answer;
+use App\Domain\Proposals\Types\ProposalType;
+use App\Domain\Proposals\Types\Settlement;
+
+/**
+ * Druh návrhu registrovaný jen v testu („hlasování“): ukazuje, že nový druh je jen modul
+ * a registrace, bez změny jádra. Odpověď je číslo 1–5, bez odpovědi ho postrčí `nudge`.
+ */
+final class PollType implements ProposalType
+{
+    public function name(): string
+    {
+        return 'poll';
+    }
+
+    public function validate(array $payload): void
+    {
+        if (array_keys($payload) !== ['scale']) {
+            throw new Rejection('invalid_payload', 'Hlasování má jen stupnici.');
+        }
+    }
+
+    public function signable(): bool
+    {
+        return false;
+    }
+
+    public function followUp(): string
+    {
+        return 'nudge';
+    }
+
+    public function answer(Proposal $proposal, array $answer): Answer
+    {
+        $score = $answer['score'] ?? null;
+
+        return is_int($score) && $score >= 1 && $score <= 5
+            ? new Answer(['score' => $score])
+            : throw new Rejection('invalid_answer', 'Hlas je číslo 1–5.');
+    }
+
+    public function settle(Proposal $proposal): Settlement
+    {
+        return new Settlement(SettlementOutcome::Answered);
+    }
+}

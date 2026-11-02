@@ -1,0 +1,27 @@
+<?php
+
+namespace App\Domain\Proposals\Actions;
+
+use App\Domain\Actions\Action;
+use App\Domain\Actions\ActionContext;
+use App\Domain\Proposals\Internal\Decisions;
+
+/**
+ * Odpověď řemeslníka bez podpisu zařízení. Souhlas s návrhem, který podpis vyžaduje,
+ * odmítne (`signature_required`); ten jde přes {@see AnswerSignedProposal}.
+ */
+final readonly class AnswerProposal implements Action
+{
+    /**
+     * @param  array<string, mixed>  $answer
+     */
+    public function __construct(
+        public string $proposalId,
+        public array $answer,
+    ) {}
+
+    public function handle(ActionContext $context): array
+    {
+        return Decisions::answer($context, $this->proposalId, $this->answer, null, null);
+    }
+}

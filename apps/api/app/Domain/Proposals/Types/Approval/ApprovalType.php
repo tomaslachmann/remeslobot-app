@@ -1,0 +1,79 @@
+<?php
+
+namespace App\Domain\Proposals\Types\Approval;
+
+use App\Domain\Actions\Rejection;
+use App\Domain\Proposals\Commands\DeferredCommands;
+use App\Domain\Proposals\Proposal;
+use App\Domain\Proposals\SettlementOutcome;
+use App\Domain\Proposals\Types\Answer;
+use App\Domain\Proposals\Types\CommandCall;
+use App\Domain\Proposals\Types\PayloadFields;
+use App\Domain\Proposals\Types\ProposalType;
+use App\Domain\Proposals\Types\Settlement;
+
+/**
+ * Schválení: odložený příkaz, který čeká na souhlas (`{"text": …, "command": {"type": …,
+ * "input": {…}}}`). Odpověď je `{"decision": "approve" | "decline"}`; souhlas je závazný
+ * a u návrhu s podpisem ho musí podepsat zařízení. Bez odpovědi nikdy nevyprší do
+ * „schváleno“, jen po 24 h nabídne zrušení.
+ */
+final readonly class ApprovalType implements ProposalType
+{
+    private const string APPROVE = 'approve';
+
+    private const string DECLINE = 'decline';
+
+    public function __construct(private DeferredCommands $commands) {}
+
+    public function name(): string
+    {
+        return 'approval';
+    }
+
+    public function validate(array $payload): void
+    {
+        PayloadFields::only($payload, ['text', 'command'], [], 'invalid_payload');
+        PayloadFields::text($payload, 'text', 'invalid_payload');
+        $call = $this->command($payload);
+        $command = $this->commands->find($call->name)
+            ?? throw new Rejection('invalid_payload', "Odložený příkaz {$call->name} neexistuje.");
+        $command->validate($call->input);
+    }
+
+    public function signable(): bool
+    {
+        return true;
+    }
+
+    public function followUp(): string
+    {
+        return 'offer_cancel';
+    }
+
+    public function answer(Proposal $proposal, array $answer): Answer
+    {
+        PayloadFields::only($answer, ['decision'], [], 'invalid_answer');
+        $decision = PayloadFields::oneOf($answer, 'decision', [self::APPROVE, self::DECLINE], 'invalid_answer');
+
+        return new Answer(['decision' => $decision], binding: $decision === self::APPROVE);
+    }
+
+    public function settle(Proposal $proposal): Settlement
+    {
+        return ($proposal->answer['decision'] ?? null) === self::APPROVE
+            ? new Settlement(SettlementOutcome::Approved, $this->command($proposal->payload))
+            : new Settlement(SettlementOutcome::Declined);
+    }
+
+    /**
+     * @param  array<string, mixed>  $payload
+     */
+    private function command(array $payload): CommandCall
+    {
+        $command = PayloadFields::object($payload, 'command', 'invalid_payload');
+        PayloadFields::only($command, ['type', 'input'], [], 'invalid_payload');
+
+        return new CommandCall(PayloadFields::text($command, 'type', 'invalid_payload'), PayloadFields::object($command, 'input', 'invalid_payload'));
+    }
+}

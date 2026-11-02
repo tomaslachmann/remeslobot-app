@@ -162,8 +162,8 @@ erDiagram
 
 | Tabulka | Klíčové sloupce | Invarianty |
 |---|---|---|
-| `proposals` [A] | `type` (`notice`, `question`, `approval`), `subject_type/id`, `payload jsonb`, `payload_hash`, `status` (viz 9.3), `requires_signature`, `answered_by_device_id`, `answer`, `signature`, `reminded_at`, `group_key`, `rule_version_id` | rozhodnutí `UPDATE … WHERE status = 'pending'`; podpis se ověřuje proti `payload_hash` a klíči zařízení |
-| `assistant_steps` [A] | `kind` (`did`, `proposed`, `discarded`), `command_type`, `result`, `rule_version_id`, `proposal_id`, `undoable_until`, `undone_at`, `local_date` | deník „Co udělala Bára“; vrácení je kompenzační příkaz |
+| `proposals` [A] | `type` (`notice`, `question`, `approval`; modul v registru), `subject_type/id` (`room`), `payload jsonb`, `payload_hash`, `status` (viz 9.3), `requires_signature`, `answered_by_device_id`, `answer`, `answered_by`, `answered_at`, `signature`, `follow_up`, `follow_up_at`, `reminded_at`, `cancel_offered_at`, `withdrawn_at`, `outcome`, `settled_at`, `group_key`, `rule_version_id`, `idempotency_key`, `turn_id`, `tool_call_id`, `agent_version` | rozhodnutí `UPDATE … WHERE status IN ('pending', 'cancel_offered')`, první vyhrává; podpis se ověřuje proti `payload_hash` a klíči zařízení; **UNIQUE `(company_id, idempotency_key)`** (`turn:{turn_id}:{krok}:{index}`) |
+| `assistant_steps` [A] | `kind` (`did`, `proposed`, `discarded`), `command_type`, `result`, `rule_version_id`, `proposal_id`, `action_invocation_id`, `turn_id`, `undoable_until`, `undone_at`, `local_date` | deník „Co udělala Bára“; zapisuje se jen přes `Steps::record`; vrácení je kompenzační příkaz |
 | `action_invocations` | `actor_kind` (`tradesman`, `customer_link`, `assistant`, `system`), `actor_id`, `command_type`, `input jsonb`, `idempotency_key`, `outcome` (`pending`, `ok`, `rejected_hard_limit`, `rejected_signature`, `conflict`, `rejected`), `result jsonb` | **UNIQUE `(company_id, idempotency_key)`**; zapisuje i odmítnuté příkazy |
 | `rules` [A] | `state` (`active`, `ended`, `disabled_auto`) | identita pravidla |
 | `rule_versions` | `rule_id`, `catalog_version`, `signal_type`, `action_type`, `scope_type` (`company`, `role`, `group`, `person`, `job`), `scope_id`, `definition jsonb` (AST z katalogu), `canonical_sentence`, `origin` (`template`, `sentence`, `proposal`), `origin_ref`, `confirmed_by`, `confirmed_at`, `valid_during tstzrange`, `supersedes_id` | **EXCLUDE `(company_id, signal_type, action_type, scope_type, scope_id WITH =, valid_during WITH &&)`**; neměnné |
@@ -173,6 +173,16 @@ erDiagram
 | `autonomy_offers` | `work_kind`, `evidence jsonb`, `answered`, `do_not_ask_until` | odmítnutí se pamatuje |
 
 Pevné hranice jsou kód, ne tabulka.
+
+Upřesnění z implementace (#31):
+- Návrh vzniká jen přes `Proposals::raise` (akce `RaiseProposal`), odpovídá se přes `Proposals::answer` a stahuje přes `Proposals::withdraw`, vše přes `Actions::run` s klíčem idempotence. Klíč návrhu z tahu je `turn:{turn_id}:{krok}:{index}` (`TurnKey`) a je zároveň klíčem příkazu: opakovaný tah vrátí uložený návrh, stejný klíč pro jiný obsah je `IdempotencyKeyConflict` a databáze klíč drží unikátní ve firmě.
+- Druh návrhu (`Types/<Druh>`), navazující krok bez odpovědi (`FollowUps/<Krok>`), odložený příkaz schválení (`Commands/<Příkaz>`) a subjekt (`Subjects/<Subjekt>`) jsou moduly v registrech modulu `Proposals`. Druh určuje platný obsah a odpověď, jestli smí vyžadovat podpis, navazující krok a jak návrh dopadne. Proto `type`, `subject_type` a `follow_up` nemají CHECK: hodnotu hlídá registr v jediné cestě zápisu. Stav (`status`), výsledek (`outcome`) a druh kroku (`kind`) jsou jádro a CHECK mají.
+- Obsah: oznámení `{text}`, odpověď `{acknowledged: true}`; otázka `{text, options?}`, odpověď `{option}` z nabídnutých, nebo `{text}`; schválení `{text, command: {type, input}}`, odpověď `{decision: approve | decline}`. Souhlas je závazná odpověď: u `requires_signature` projde jen podepsaný (`AnswerSignedProposal`, `RequiresSignature`) a podpis se váže na `payload_hash` (jiný otisk = `payload_changed`); zamítnutí podpis nepotřebuje. `payload_hash` je SHA-256 kanonického JSON (seřazené klíče).
+- Rozhodnutí: na návrh odpovídá jen řemeslník (`answer_by_tradesman`). Druhá odpověď nebo stažení rozhodnutého návrhu je odmítnutí `already_decided` („Už vyřízeno.“), ne konflikt verze.
+- Navazující krok: při vzniku se uloží jméno a čas (`follow_up`, `follow_up_at`); příkaz `proposals:follow-up` (plánovač každou minutu) najde zralé návrhy napříč firmami úzkou funkcí `SECURITY DEFINER` `proposal_follow_ups_due` (vrací jen ID) a provede krok akcí firmy. Otázka: `remind_once` po 2 h (`reminded_at`, `proposal.reminded`). Schválení: `offer_cancel` po 24 h (`cancel_offered`); samo se neprovede ani nezruší, řemeslník ho dál schválí, nebo zrušení potvrdí stažením. Rozhodnutí krok odplánuje.
+- Exekutor návrhů (`ProposalExecutor`) je konzument logu: na `proposal.raised` zapíše krok `proposed`; na `proposal.answered` provede odložený příkaz s aktérem řemeslníka, který souhlasil (klíč `proposal:{id}:command`), zapíše krok (`did`, když příkaz prošel; `discarded` u odmítnutého příkazu a u zamítnutí; odpověď na otázku či oznámení krok nemá) a akcí `SettleProposal` zapíše `outcome` a vloží do subjektu událost `proposal.settled` (`subject_id`, `outcome`, `step_id`); na `proposal.withdrawn` krok `discarded` a `proposal.settled` s `withdrawn`. Každý zápis je samostatný příkaz s klíčem odvozeným z ID návrhu.
+- Odpověď zákazníkovi ke schválení je odložený příkaz `customer_reply` se vstupem `{room_id, initiated_by, reply}`. Původ `initiated_by` je v obsahu návrhu, takže ho kryje otisk i podpis; exekutor ho předá odchozí zprávě (#36) přes port `CustomerReplies` beze změny. Dokud #36 port nenaváže, návrh odpovědi zákazníkovi nevznikne (`command_unavailable`).
+- `turn_id` zatím nemá cizí klíč (tabulku `assistant_turns` zakládá #29), `subject_id` je polymorfní a ověří ho modul subjektu (`room`: místnost firmy, jinak 404). `answered_by_device_id` (tabulka `devices`, #50) a `rule_version_id` (#57) přidají tickety, které ty tabulky zavedou; `undoable_until` a `undone_at` vrácení kroku (#66, #84).
 
 Tahy parťáka, krystalizace a útrata jsou technické logy mimo `Actions::run` s RLS podle vzoru `model_calls` (ADR 0035, 0041, 0042):
 
@@ -289,7 +299,7 @@ stateDiagram-v2
   withdrawn --> [*]
 ```
 
-Schválení nikdy nevyprší do „schváleno“. Otázka se připomene jednou, pak jen ve večerním shrnutí.
+Schválení nikdy nevyprší do „schváleno“. Otázka se připomene jednou (po 2 h), pak jen ve večerním shrnutí. Stažení z `pending` dělá parťák, z `cancel_offered` řemeslník potvrzením zrušení. Po `answered` i `withdrawn` návrh vyřídí exekutor (`outcome`, `settled_at`, událost `proposal.settled`).
 
 ### 9.4 Odchozí zpráva
 

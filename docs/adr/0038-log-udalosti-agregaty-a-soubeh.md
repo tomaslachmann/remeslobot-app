@@ -43,6 +43,12 @@ Upřesnění z implementace (#22):
 - **Zpráva ze skrytého nebo neplatného čísla se neztratí**: nikdo se nezaloží a zpráva jde do místnosti bez člověka (`rooms.person_id NULL`), jedné na rozhovor u poskytovatele (`conversation_key`), jinak vlastní, aby se zprávy různých neznámých lidí nemíchaly.
 - **Příjem zprávy běží mimo vnější transakci** (`OutsideTransaction`): jeho příkazy musí být samostatné transakce.
 
+Upřesnění z implementace (#31):
+- **Rozhodnutí o návrhu je podmíněný zápis** `UPDATE … WHERE status IN ('pending', 'cancel_offered')` bez předchozího zámku řádku: souběžné odpovědi čekají na zámek řádku, první zapíše, druhá po přehodnocení podmínky nezmění nic a dostane odmítnutí `already_decided` („Už vyřízeno.“). Je to `Rejection`, ne konflikt verze: poslat odpověď znovu s aktuální verzí nedává smysl. Opakovaný požadavek téhož telefonu se stejným klíčem vrátí uložený výsledek.
+- **Podpis se váže na otisk obsahu**: odpověď s podpisem je akce `AnswerSignedProposal` (`RequiresSignature`) a nese otisk, který řemeslník viděl; jiný otisk než `payload_hash` návrhu je odmítnutí `payload_changed`. Bez podpisu projde jen nezávazná odpověď (zamítnutí); souhlas s návrhem, který podpis vyžaduje, je `signature_required`. Ověření klíčem zařízení zavede #50, do té doby žádný podpis neprojde.
+- **Rozhodnutý návrh vyřídí konzument logu** (`ProposalExecutor`), ne volající: odložený příkaz, krok deníku a vyřízení návrhu jsou tři příkazy různých agregátů za sebou, každý s klíčem odvozeným z ID návrhu, v transakci zpracování události (jako každý zápis konzumenta). Po pádu se zpracování zopakuje a klíče zajistí, že se nic neprovede dvakrát.
+- **Navazující krok bez odpovědi** (připomenutí otázky, nabídka zrušení schválení) najde plánovač napříč firmami úzkou funkcí `SECURITY DEFINER` `proposal_follow_ups_due` (vrací jen ID firmy a návrhu) a provede ho akcí firmy pod RLS, stejně jako worker logu čte místa událostí.
+
 ## Consequences
 
 - Nahrazuje navržené ADR 0022 (karta jako jediný zápis AI); jeho roli přebírají návrh a krok (CONTEXT.md) a odesílání podle ADR 0033.

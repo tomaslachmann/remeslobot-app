@@ -89,6 +89,11 @@ psql "$ADMIN_URL" -v ON_ERROR_STOP=1 \
 
   Staré události se pak řadí jen podle `seq` a kurzor `('0', last_seq)` pokračuje za poslední zpracovanou. Hranice je přesná jen pro události, které se v obou pořadích řadí stejně: pár událostí souběžných transakcí těsně u kurzoru se může zpracovat znovu nebo přeskočit, proto po obnově zkontroluj konzumenty, u kterých na tom záleží.
 
+## Návrhy a deník parťáka
+
+- Návrh vzniká, odpovídá se na něj a stahuje se jen přes `App\Domain\Proposals\Proposals` (`raise`, `answer`, `withdraw`); krok deníku zapisuje jen `App\Domain\Steps\Steps::record`. Druh návrhu, navazující krok, odložený příkaz a subjekt jsou moduly v podsložkách `Types`, `FollowUps`, `Commands`, `Subjects` registrované v `ProposalsServiceProvider`; architektonický test hlídá, že jádro jejich jména ani třídy nezná.
+- Rozhodnutý návrh vyřídí konzument `proposals.executor` ve workeru `events:work`. Připomenutí otázek a nabídky zrušení schválení dělá `php artisan proposals:follow-up`, který plánovač (`schedule:work` nebo cron se `schedule:run`) pouští každou minutu.
+
 ## Kontrakt API
 
 Mobil a gateway volají API jen přes klienta z `packages/contracts`, generovaného z OpenAPI. Po změně API spusť `pnpm contracts` a výsledek commitni; CI selže, když kontrakt neodpovídá API.

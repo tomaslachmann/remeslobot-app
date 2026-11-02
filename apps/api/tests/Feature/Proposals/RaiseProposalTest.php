@@ -1,0 +1,127 @@
+<?php
+
+use App\Domain\Actions\Actor;
+use App\Domain\Actions\IdempotencyKeyConflict;
+use App\Domain\Actions\Outcome;
+use App\Domain\Proposals\Actions\RaiseProposal;
+use App\Domain\Proposals\Proposals as DomainProposals;
+use App\Domain\Proposals\ProposalStatus;
+use App\Domain\Proposals\TurnKey;
+use Illuminate\Database\QueryException;
+use Illuminate\Support\Str;
+use Tests\Support\Akce\VlozRadek;
+use Tests\Support\Firmy;
+use Tests\Support\People;
+use Tests\Support\Proposals;
+
+beforeEach(fn () => Proposals::registerTestModules());
+
+it('návrh každého druhu vznikne čekající, s otiskem obsahu a původem v tahu', function (string $type, array $payload, ?string $followUp, ?int $hours) {
+    [$a] = Firmy::dve();
+    $room = Proposals::room($a);
+    $turnId = (string) Str::uuid7();
+
+    $result = Proposals::raise($a, $type, $payload, $room, TurnKey::call($turnId, 2, 1));
+    $proposal = Proposals::load($a, Proposals::id($result));
+
+    expect($result->outcome)->toBe(Outcome::Ok)
+        ->and($proposal->status)->toBe(ProposalStatus::Pending)
+        ->and($proposal->type)->toBe($type)
+        ->and($proposal->subject_id)->toBe($room)
+        ->and($proposal->payload)->toBe($payload)
+        ->and($proposal->payload_hash)->toBe($result->data['payload_hash'])->toMatch('/^[0-9a-f]{64}$/')
+        ->and($proposal->idempotency_key)->toBe("turn:{$turnId}:2:1")
+        ->and($proposal->agent_version)->toBe('test-1')
+        ->and($proposal->tool_call_id)->toStartWith('toolu_')
+        ->and($proposal->follow_up)->toBe($followUp)
+        ->and($proposal->follow_up_at?->diffInHours($proposal->created_at, true))->toBe($hours === null ? null : (float) $hours)
+        ->and(People::events($a, 'proposal.'))->toBe([[
+            'type' => 'proposal.raised',
+            'aggregate_id' => $proposal->id,
+            'payload' => ['turn_id' => $proposal->turn_id, 'subject_id' => $room, 'requires_signature' => false],
+        ]]);
+})->with([
+    'oznámení' => ['notice', ['text' => 'Novák zaplatil zálohu.'], null, null],
+    'otázka' => ['question', ['text' => 'Kdy můžeš k Novákům?', 'options' => ['zítra', 'v pátek']], 'remind_once', 2],
+    'schválení' => ['approval', ['text' => 'Poslat?', 'command' => ['type' => 'test_command', 'input' => []]], 'offer_cancel', 24],
+]);
+
+it('otisk obsahu nezávisí na pořadí klíčů', function () {
+    [$a] = Firmy::dve();
+    $room = Proposals::room($a);
+
+    $first = Proposals::raise($a, 'approval', ['text' => 'Poslat?', 'command' => ['type' => 'test_command', 'input' => []]], $room);
+    $second = Proposals::raise($a, 'approval', ['command' => ['input' => [], 'type' => 'test_command'], 'text' => 'Poslat?'], $room);
+
+    expect($first->data['payload_hash'])->toBe($second->data['payload_hash'])
+        ->and($first->data['proposal_id'])->not->toBe($second->data['proposal_id']);
+});
+
+it('druhý návrh se stejným klíčem tahu nevznikne: opakování vrátí uložený návrh', function () {
+    [$a] = Firmy::dve();
+    $room = Proposals::room($a);
+    $key = TurnKey::call((string) Str::uuid7(), 3, 0);
+    $proposal = Proposals::make('notice', ['text' => 'Novák zaplatil zálohu.'], $room, $key);
+
+    $first = Proposals::send($a, $proposal);
+    $again = Proposals::send($a, $proposal);
+
+    expect($again->replayed)->toBeTrue()
+        ->and($again->data['proposal_id'])->toBe($first->data['proposal_id'])
+        ->and(People::count($a, 'proposals'))->toBe(1);
+});
+
+it('stejný klíč tahu pro jiný návrh je chyba, ne druhý návrh', function () {
+    [$a] = Firmy::dve();
+    $room = Proposals::room($a);
+    $key = TurnKey::call((string) Str::uuid7(), 1, 0);
+    Proposals::raise($a, 'notice', ['text' => 'První.'], $room, $key);
+
+    expect(fn () => Proposals::raise($a, 'notice', ['text' => 'Jiný.'], $room, $key))->toThrow(IdempotencyKeyConflict::class)
+        ->and(People::count($a, 'proposals'))->toBe(1);
+});
+
+it('databáze drží klíč návrhu unikátní ve firmě i mimo idempotenci příkazu', function () {
+    [$a] = Firmy::dve();
+    $room = Proposals::room($a);
+    $id = Proposals::id(Proposals::raise($a, 'notice', ['text' => 'První.'], $room, 'turn:x:1:0'));
+    $row = Proposals::load($a, $id)->getAttributes();
+
+    expect(fn () => People::run($a, new VlozRadek('proposals', [...$row, 'id' => (string) Str::uuid7()])))
+        ->toThrow(QueryException::class, 'proposals_company_id_idempotency_key_unique');
+});
+
+it('klíč tahu má tvar turn:{turn_id}:{krok}:{index}, závěrečný text turn:{turn_id}:final', function () {
+    expect(TurnKey::call('t1', 4, 2))->toBe('turn:t1:4:2')
+        ->and(TurnKey::final('t1'))->toBe('turn:t1:final');
+});
+
+it('neplatný návrh nevznikne a parťák dostane kód důvodu', function (string $type, array $payload, string $code, bool $signed = false) {
+    [$a] = Firmy::dve();
+    $room = Proposals::room($a);
+
+    $result = Proposals::raise($a, $type, $payload, $room, requiresSignature: $signed);
+
+    expect($result->outcome)->toBe(Outcome::Rejected)
+        ->and($result->data['code'])->toBe($code)
+        ->and(People::count($a, 'proposals'))->toBe(0);
+})->with([
+    'neznámý druh' => ['proposal', ['text' => 'x'], 'unknown_type'],
+    'oznámení bez textu' => ['notice', ['text' => ' '], 'invalid_payload'],
+    'pole navíc' => ['notice', ['text' => 'x', 'price' => 1], 'invalid_payload'],
+    'otázka s opakovanou možností' => ['question', ['text' => 'Kdy?', 'options' => ['zítra', 'zítra']], 'invalid_payload'],
+    'schválení bez příkazu' => ['approval', ['text' => 'Poslat?'], 'invalid_payload'],
+    'neznámý příkaz' => ['approval', ['text' => 'Poslat?', 'command' => ['type' => 'issue_invoice', 'input' => []]], 'invalid_payload'],
+    'neplatný vstup příkazu' => ['approval', ['text' => 'Poslat?', 'command' => ['type' => 'test_command', 'input' => ['x' => 1]]], 'invalid_payload'],
+    'podpis u otázky' => ['question', ['text' => 'Kdy?'], 'signature_not_applicable', true],
+]);
+
+it('neznámý subjekt návrh odmítne', function () {
+    [$a] = Firmy::dve();
+
+    $result = app(DomainProposals::class)->raise(Actor::assistant($a->id), new RaiseProposal(
+        'notice', 'conversation', (string) Str::uuid7(), ['text' => 'x'], 'turn:y:1:0',
+    ));
+
+    expect($result->data['code'])->toBe('unknown_subject');
+});

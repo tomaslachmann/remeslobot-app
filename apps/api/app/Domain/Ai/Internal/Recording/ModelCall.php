@@ -40,7 +40,8 @@ use Throwable;
  * @property int $input_tokens
  * @property int $output_tokens
  * @property int $cache_read_tokens
- * @property int $cache_write_tokens
+ * @property int $cache_write_5m_tokens
+ * @property int $cache_write_1h_tokens
  * @property int|null $cost_microusd
  * @property int $latency_ms
  * @property int|null $first_text_ms
@@ -102,7 +103,8 @@ final class ModelCall extends Model
                 'input_tokens' => $usage->inputTokens ?? 0,
                 'output_tokens' => $usage->outputTokens ?? 0,
                 'cache_read_tokens' => $usage->cacheReadTokens ?? 0,
-                'cache_write_tokens' => $usage->cacheWriteTokens ?? 0,
+                'cache_write_5m_tokens' => $usage->cacheWrite5mTokens ?? 0,
+                'cache_write_1h_tokens' => $usage->cacheWrite1hTokens ?? 0,
                 'cost_microusd' => $call->costMicroUsd,
                 'latency_ms' => $call->latencyMs,
                 'first_text_ms' => $call->firstTextMs,

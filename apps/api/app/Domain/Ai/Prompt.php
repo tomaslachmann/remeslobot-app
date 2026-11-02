@@ -12,9 +12,10 @@ use InvalidArgumentException;
  * obsahuje právě výsledky všech jejích volání, v jejich pořadí a bez textu. Jinak by ho
  * poskytovatel odmítl, nebo by model pracoval s výsledkem jiného volání.
  *
- * Systém je stabilní prefix (`$stablePrefix`: segmenty, které se mezi tahy nemění) a za ním
- * proměnná část (`$system`). Nástroje k prefixu patří vždy (mají stabilní pořadí). Jak se prefix
- * cachuje (breakpointy, TTL, klíč cache), rozhoduje překladač; doména jen říká, co je stabilní.
+ * Systém je stabilní prefix (`$stablePrefix`: segmenty, které se mezi tahy nemění, každý
+ * s {@see CacheLifetime}) a za ním proměnná část (`$system`). Nástroje k prefixu patří vždy
+ * (mají stabilní pořadí). Kde jsou v requestu hranice cache a jak dlouho se drží, rozhoduje
+ * překladač; doména jen říká, co je stabilní a jak dlouho to má smysl držet.
  */
 final readonly class Prompt
 {
@@ -32,7 +33,7 @@ final readonly class Prompt
      * @param  OutputSchema|null  $outputSchema  model odpoví JSON objektem podle schématu
      * @param  Effort|null  $effort  `null` znamená výchozí hodnotu z konfigurace (`AI_EFFORT`), jinak modelu
      * @param  bool  $parallelToolCalls  smí model v jedné odpovědi volat víc nástrojů
-     * @param  list<string>  $stablePrefix  segmenty systému před `$system` (ne jen bílé znaky), neměnné napříč tahy
+     * @param  list<PrefixSegment>  $stablePrefix  segmenty systému před `$system`, neměnné napříč tahy
      *
      * @throws InvalidArgumentException když rozhovor porušuje tvar nebo je segment prefixu prázdný
      */
@@ -49,12 +50,6 @@ final readonly class Prompt
         public array $stablePrefix = [],
     ) {
         self::assertShape($messages);
-
-        foreach ($stablePrefix as $segment) {
-            if (trim($segment) === '') {
-                throw new InvalidArgumentException('Segment stabilního prefixu nesmí být prázdný.');
-            }
-        }
     }
 
     /**

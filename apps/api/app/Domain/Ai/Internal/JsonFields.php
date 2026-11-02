@@ -29,6 +29,22 @@ final class JsonFields
     }
 
     /**
+     * Seznam hodnot bez kontroly typu položek; typ si rozhodne volající (např. zkratka řetězcem).
+     *
+     * @return list<mixed>
+     */
+    public static function values(stdClass $object, string $field): array
+    {
+        $value = $object->{$field} ?? null;
+
+        if (! is_array($value) || ! array_is_list($value)) {
+            throw self::invalid($field, $value);
+        }
+
+        return $value;
+    }
+
+    /**
      * Seznam řetězců.
      *
      * @return list<string>

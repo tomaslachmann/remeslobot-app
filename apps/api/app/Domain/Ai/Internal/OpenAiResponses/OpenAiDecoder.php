@@ -112,7 +112,8 @@ final class OpenAiDecoder implements Decoder
 
     /**
      * Responses počítá čtení i zápis cache do vstupních tokenů a přemýšlení do výstupních;
-     * doména má cache mimo vstup, přemýšlení ve výstupu.
+     * doména má cache mimo vstup, přemýšlení ve výstupu. Dlouhou retenci (`prompt_cache_retention`)
+     * zatím nemapujeme, proto zápis patří do krátké cache (#135).
      */
     private static function usage(stdClass $usage): Usage
     {

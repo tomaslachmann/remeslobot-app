@@ -25,7 +25,8 @@ interface Translator
     public function assertSupports(Thinking $thinking, ?Effort $effort): void;
 
     /**
-     * Čtenář streamu jednoho volání. Bloky a události skládá do `$reply`.
+     * Čtenář streamu jednoho volání. Bloky a události skládá do `$reply`. Prompt je potřeba
+     * k tomu, co se z odpovědi nedozvíme (u Anthropicu, jestli request mohl zapsat hodinovou cache).
      */
-    public function decoder(ReplyAssembler $reply): Decoder;
+    public function decoder(ReplyAssembler $reply, Prompt $prompt): Decoder;
 }

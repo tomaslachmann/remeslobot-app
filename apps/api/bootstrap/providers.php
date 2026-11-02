@@ -5,6 +5,7 @@ use App\Domain\Ai\AiServiceProvider;
 use App\Domain\Calendar\CalendarServiceProvider;
 use App\Domain\Company\CompanyServiceProvider;
 use App\Domain\Events\EventsServiceProvider;
+use App\Domain\Files\FilesServiceProvider;
 use App\Domain\Jobs\JobsServiceProvider;
 use App\Domain\People\PeopleServiceProvider;
 use App\Domain\Proposals\ProposalsServiceProvider;
@@ -17,6 +18,7 @@ return [
     ActionsServiceProvider::class,
     AiServiceProvider::class,
     EventsServiceProvider::class,
+    FilesServiceProvider::class,
     CompanyServiceProvider::class,
     CalendarServiceProvider::class,
     PeopleServiceProvider::class,

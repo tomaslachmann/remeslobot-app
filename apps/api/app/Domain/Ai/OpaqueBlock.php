@@ -2,9 +2,8 @@
 
 namespace App\Domain\Ai;
 
-use InvalidArgumentException;
+use App\Domain\Ai\Internal\JsonObject;
 use JsonSerializable;
-use stdClass;
 
 /**
  * Blok odpovědi, kterému doména nerozumí (přemýšlení modelu, nový typ bloku). Při dalším
@@ -18,9 +17,7 @@ final readonly class OpaqueBlock implements JsonSerializable
      */
     public function __construct(public string $json)
     {
-        if (! json_validate($json) || ! json_decode($json) instanceof stdClass) {
-            throw new InvalidArgumentException('Blok odpovědi musí být JSON objekt.');
-        }
+        JsonObject::decode($json, 'Blok odpovědi');
     }
 
     /**
@@ -30,11 +27,8 @@ final readonly class OpaqueBlock implements JsonSerializable
      */
     public function toArray(): array
     {
-        /** @var stdClass $block */
-        $block = json_decode($this->json, flags: JSON_THROW_ON_ERROR);
-
         /** @var array<string, mixed> */
-        return (array) $block;
+        return (array) JsonObject::decode($this->json, 'Blok odpovědi');
     }
 
     /**

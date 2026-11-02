@@ -17,7 +17,7 @@ use Throwable;
 
 /**
  * Záznam jednoho volání modelu. Obsahuje vstup a výstup, tedy i osobní údaje, proto má krátkou
- * retenci (`retain_until`, nejvýš 30 dní, ADR 0040), maže se plánovaným `model:prune` a zaniká
+ * retenci (`retain_until`, nejvýš 30 dní, ADR 0040), maže se každou hodinu plánovaným `model:prune` a zaniká
  * s firmou. `created_at` i `retain_until` počítá databáze (trigger `model_calls_timestamps`)
  * z jejího času a z `retention_days`; čas z aplikace se nepoužije.
  *
@@ -57,13 +57,13 @@ final class ModelCall extends Model
     protected $guarded = [];
 
     /**
-     * Firma, za kterou se volání zaznamená: firma ze `CompanyContext::scope()`. Bez firmy
+     * Firma, za kterou se volání zaznamená: firma ze `CompanyContext::actingFor()`. Bez firmy
      * smí jen eval; jinak chyba ještě před voláním modelu (databáze by záznam odmítla).
      */
     public static function companyFor(Prompt $prompt): ?string
     {
         return CompanyContext::current() ?? ($prompt->purpose === Prompt::PURPOSE_EVAL ? null : throw new LogicException(sprintf(
-            'Volání modelu (%s) nemá firmu: obal ho do CompanyContext::scope(). Bez firmy smí jen eval.',
+            'Volání modelu (%s) nemá firmu: obal ho do CompanyContext::actingFor(). Bez firmy smí jen eval.',
             mb_substr($prompt->purpose, 0, 64),
         )));
     }
@@ -73,11 +73,12 @@ final class ModelCall extends Model
      * rollback nesmazal. Best-effort: když zápis selže, nahlásí se (`report`) bez obsahu
      * promptu a volání modelu se tím nezkazí.
      *
-     * Jiné spojení znamená i jinou transakci, která čeká na zámky volajícího: cizí klíč na
-     * `companies` potřebuje sdílený zámek řádku firmy. Model proto nevolej se zamčenou firmou
-     * (`lockForUpdate`) ani v transakci, která firmu teprve zakládá (zápis by čekal na její COMMIT).
-     * Spojení má `lock_timeout`, takže takový zápis po chvíli selže a nahlásí se, místo aby
-     * proces čekal sám na sebe.
+     * Jiné spojení znamená i jinou transakci, která nevidí nic necommitnutého a čeká na zámky
+     * volajícího: cizí klíč na `companies` potřebuje sdílený zámek řádku firmy. Model proto
+     * nevolej se zamčenou firmou (`lockForUpdate`): zápis čeká na zámek, po `lock_timeout`
+     * spojení selže a nahlásí se, místo aby proces čekal sám na sebe. Ani v transakci, která
+     * firmu teprve zakládá: firmu zápis ještě nevidí, takže hned selže na cizím klíči (23503)
+     * a nahlásí se.
      */
     public static function record(?string $companyId, Prompt $prompt, Measurement $call): void
     {

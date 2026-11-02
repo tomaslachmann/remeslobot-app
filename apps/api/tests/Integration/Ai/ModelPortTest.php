@@ -17,7 +17,7 @@ use Tests\Support\CistaDatabaze;
 use Tests\Support\Firmy;
 
 /*
- * Port modelu, jak ho volá tah parťáka: za firmu ve scope, bez transakce. Záznam volání
+ * Port modelu, jak ho volá tah parťáka: za firmu v actingFor, bez transakce. Záznam volání
  * se commituje vlastním spojením, proto Integration.
  */
 
@@ -34,11 +34,7 @@ function prompt(string $text = 'Kolik stojí výměna baterie?', array $tools = 
 
 function handOverTool(): Tool
 {
-    return new Tool('preda_remeslnikovi', 'Předá dotaz řemeslníkovi.', [
-        'type' => 'object',
-        'properties' => ['shrnuti' => ['type' => 'string']],
-        'required' => ['shrnuti'],
-    ]);
+    return new Tool('preda_remeslnikovi', 'Předá dotaz řemeslníkovi.', '{"type": "object", "properties": {"shrnuti": {"type": "string"}}, "required": ["shrnuti"]}');
 }
 
 it('vrací připravenou odpověď, streamuje ji a nevolá síť', function () {
@@ -136,6 +132,6 @@ it('volání bez firmy odmítne ještě před modelem a řekne proč; bez firmy 
     $fake = FakeModel::swap([Reply::withText('Dobrý den.')]);
 
     expect(fn () => app(Model::class)->reply(prompt()))
-        ->toThrow(LogicException::class, 'CompanyContext::scope()')
+        ->toThrow(LogicException::class, 'CompanyContext::actingFor()')
         ->and($fake->prompts())->toBe([]);
 });

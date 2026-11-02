@@ -14,7 +14,7 @@ use Throwable;
  * Obal kolem libovolného adaptéru, který každé volání změří (latence, čas do prvního textu,
  * cena) a předá k zaznamenání {@see ModelCall::record()}. Zaznamená i selhání.
  *
- * Firma záznamu je firma ze `CompanyContext::scope()` volajícího; transakci volání
+ * Firma záznamu je firma ze `CompanyContext::actingFor()` volajícího; transakci volání
  * nepotřebuje a neotevírá. Bez firmy smí jen eval ({@see ModelCall::companyFor()}).
  */
 final readonly class RecordingModel implements Model

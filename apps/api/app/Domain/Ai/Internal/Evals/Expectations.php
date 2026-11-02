@@ -74,7 +74,7 @@ final readonly class Expectations
     public function failures(Reply $reply): array
     {
         $text = $reply->text();
-        $called = array_map(fn ($call) => $call->name, $reply->toolCalls());
+        $called = $reply->toolNames();
         $failures = [];
 
         foreach ($this->textContains as $needle) {

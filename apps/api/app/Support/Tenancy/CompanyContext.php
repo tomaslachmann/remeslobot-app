@@ -11,16 +11,18 @@ use LogicException;
 /**
  * Za kterou firmu kód pracuje (ADR 0011, 0038). Dvě úrovně:
  *
- * - `scope()` říká jen „za koho pracuju“: v PHP, bez transakce. Stačí tam, kde se čeká
+ * - `actingFor()` říká jen „za koho pracuju“: v PHP, bez transakce. Stačí tam, kde se čeká
  *   na něco mimo databázi (volání modelu v tahu parťáka trvá desítky sekund): spojení by
  *   jinak celou dobu viselo `idle in transaction`. Záznam volání modelu si firmu bere odtud.
- * - `run()` navíc říká „smím zapisovat“: otevře transakci a nastaví v ní `app.company_id`
- *   pro RLS. Bez něj databáze firemní data nevrátí ani nezapíše a stráže zápisu modelů
- *   ({@see self::writing()}) zápis odmítnou. Uvnitř `run()` platí i `scope()`.
+ * - `run()` navíc říká „pracuju s daty firmy“: otevře transakci a nastaví v ní
+ *   `app.company_id` pro RLS. Bez něj databáze firemní data nevrátí ani nezapíše, proto
+ *   modely s `BelongsToCompany` pod samotným `actingFor()` číst odmítnou a stráže zápisu
+ *   (`BelongsToCompany`, `Company`) zápis odmítnou ({@see self::active()}). Uvnitř `run()`
+ *   platí i `actingFor()`.
  *
- * Uvnitř `run()` firmu přepnout nejde (ani `scope()`, ani `run()` jiné firmy, na žádném
- * spojení): kontext v PHP a `app.company_id` v databázi se nesmí rozejít. Vnořit tutéž
- * firmu jde.
+ * Firmu nejde přepnout uvnitř žádné z úrovní (ani `actingFor()`, ani `run()` jiné firmy, na
+ * žádném spojení): kontext v PHP a `app.company_id` v databázi se nesmí rozejít. Vnořit
+ * tutéž firmu jde.
  *
  * `app.company_id` se nastavuje přes `set_config(…, true)`, takže platí jen do konce
  * transakce a na spojení nezůstane. Bez kontextu RLS nevrátí nic a INSERT selže;
@@ -48,10 +50,13 @@ final class CompanyContext
      * @param  Closure(): T  $callback
      * @return T
      */
-    public static function scope(string $companyId, Closure $callback): mixed
+    public static function actingFor(string $companyId, Closure $callback): mixed
     {
         $companyId = self::normalize($companyId);
-        self::assertNotSwitchingInsideRun($companyId);
+
+        if (self::$current !== null && self::$current !== $companyId) {
+            throw new LogicException('Uvnitř kontextu jiné firmy nejde přepnout firmu: kontext v PHP a app.company_id by se rozešly.');
+        }
 
         $previous = self::$current;
         self::$current = $companyId;
@@ -81,7 +86,7 @@ final class CompanyContext
         $companyId = self::normalize($companyId);
         $connection ??= DB::getDefaultConnection();
 
-        return DB::connection($connection)->transaction(fn () => self::scope($companyId, function () use ($connection, $companyId, $callback) {
+        return DB::connection($connection)->transaction(fn () => self::actingFor($companyId, function () use ($connection, $companyId, $callback) {
             $previous = self::$applied[$connection] ?? null;
 
             try {
@@ -100,31 +105,26 @@ final class CompanyContext
     }
 
     /**
-     * Firma, za kterou kód pracuje (`scope()` i `run()`), nezávisle na spojení.
+     * Firma, za kterou kód pracuje (`actingFor()` i `run()`), nezávisle na spojení.
      */
     public static function current(): ?string
     {
         return self::$current;
     }
 
-    public static function require(): string
-    {
-        return self::$current ?? throw new LogicException('Chybí kontext firmy: použij CompanyContext::run(), nebo scope(), když nepotřebuješ transakci.');
-    }
-
     /**
-     * Firma, za kterou smí kód na daném spojení zapisovat: jen uvnitř `run()` na tom spojení.
-     * Samotné `scope()` nestačí, RLS by bez `app.company_id` UPDATE a DELETE tiše provedla
-     * na 0 řádcích.
+     * Firma, jejíž data smí kód na daném spojení číst a zapisovat: jen uvnitř `run()` na tom
+     * spojení. Samotné `actingFor()` nestačí, RLS by bez `app.company_id` čtení tiše vrátila
+     * prázdné a UPDATE a DELETE provedla na 0 řádcích.
      *
      * @param  string|null  $connection  `null` je hlavní spojení
      */
-    public static function writing(?string $connection = null): string
+    public static function active(?string $connection = null): string
     {
         $connection ??= DB::getDefaultConnection();
 
         return self::$applied[$connection] ?? throw new LogicException(sprintf(
-            'Zápis firemních dat potřebuje CompanyContext::run() na spojení %s; scope() říká jen, za koho kód pracuje.',
+            'Firemní data jdou číst a zapisovat jen v CompanyContext::run() na spojení %s; actingFor() říká jen, za koho kód pracuje.',
             $connection,
         ));
     }
@@ -136,18 +136,6 @@ final class CompanyContext
         }
 
         return strtolower($companyId);
-    }
-
-    private static function assertNotSwitchingInsideRun(string $companyId): void
-    {
-        foreach (self::$applied as $connection => $applied) {
-            if ($applied !== null && $applied !== $companyId) {
-                throw new LogicException(sprintf(
-                    'Uvnitř CompanyContext::run() za jinou firmu nejde přepnout firmu (spojení %s): kontext a app.company_id by se rozešly.',
-                    $connection,
-                ));
-            }
-        }
     }
 
     private static function apply(string $connection, ?string $companyId): void

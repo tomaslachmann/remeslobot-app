@@ -1,6 +1,7 @@
 <?php
 
 use Anthropic\Client;
+use App\Domain\Ai\Internal\BedrockModel;
 use App\Domain\Ai\Message;
 use App\Domain\Ai\Model;
 use App\Domain\Ai\ModelFailed;
@@ -83,12 +84,9 @@ function bedrockPrompt(array $messages = []): Prompt
         system: 'Jsi Bára, AI asistentka instalatéra.',
         messages: $messages ?: [Message::user('Kape mi baterie, kolik stojí výměna?')],
         purpose: 'test',
-        tools: [new Tool('preda_remeslnikovi', 'Předá dotaz řemeslníkovi.', [
-            'type' => 'object',
-            'properties' => ['shrnuti' => ['type' => 'string']],
-            'required' => ['shrnuti'],
-            'additionalProperties' => false,
-        ])],
+        tools: [new Tool('preda_remeslnikovi', 'Předá dotaz řemeslníkovi.', <<<'JSON'
+            {"type": "object", "properties": {"shrnuti": {"type": "string"}}, "required": ["shrnuti"], "additionalProperties": false}
+            JSON)],
     );
 }
 
@@ -230,11 +228,15 @@ it('chybu uprostřed streamu vrátí jako ModelFailed, výjimku z $onText volaj�
     $udalosti = textTurnEvents('Dobrý den.');
     Http::fakeSequence(BEDROCK_URL)
         ->push(sse([...array_slice($udalosti, 0, 3), ['type' => 'error', 'error' => ['type' => 'overloaded_error', 'message' => 'Overloaded']]]), 200, ['Content-Type' => 'text/event-stream'])
+        ->push(sse($udalosti), 200, ['Content-Type' => 'text/event-stream'])
         ->push(sse($udalosti), 200, ['Content-Type' => 'text/event-stream']);
     $prerusil = new RuntimeException('klient zavřel spojení');
+    // Samotný adaptér, bez záznamu volání: výjimku volajícího nesmí zabalit ani on.
+    $adapter = new BedrockModel(app(Client::class), model: 'eu.anthropic.claude-haiku-5-5', maxTokens: 100, effort: null);
 
     expect(fn () => odpovedBedrocku())->toThrow(ModelFailed::class, 'Overloaded')
-        ->and(fn () => odpovedBedrocku(onText: fn () => throw $prerusil))->toThrow(fn (RuntimeException $e) => expect($e)->toBe($prerusil));
+        ->and(fn () => odpovedBedrocku(onText: fn () => throw $prerusil))->toThrow(fn (RuntimeException $e) => expect($e)->toBe($prerusil))
+        ->and(fn () => $adapter->reply(bedrockPrompt(), fn () => throw $prerusil))->toThrow(fn (RuntimeException $e) => expect($e)->toBe($prerusil));
 });
 
 /**
@@ -390,4 +392,50 @@ it('neznámý blok s deltami drží surový: vstup z delt i prázdné objekty po
         ->and(array_map(fn ($blok) => $blok instanceof OpaqueBlock ? $blok->json : $blok::class, $reply->content))
         ->toBe([$sVstupem, $prazdny, $sTextem, Text::class])
         ->and(Http::recorded()[1][0]->body())->toContain('"content":['.$sVstupem.','.$prazdny.','.$sTextem.',{');
+});
+
+it('prázdné objekty ve schématu nástroje i ve vstupu volání pošle jako objekty: tam, zpátky i do záznamu', function () {
+    $schema = '{"type":"object","properties":{"shrnuti":{"type":"string"},"filtry":{"type":"object","properties":{}}},"required":["shrnuti"]}';
+    $vstup = '{"shrnuti":"Kape baterie","filtry":{}}';
+    Http::fakeSequence(BEDROCK_URL)
+        ->push(sse(zastaveniEvents('tool_use', [
+            ['type' => 'content_block_start', 'index' => 0, 'content_block' => ['type' => 'tool_use', 'id' => 'toolu_01', 'name' => 'hledej', 'input' => (object) []]],
+            ['type' => 'content_block_delta', 'index' => 0, 'delta' => ['type' => 'input_json_delta', 'partial_json' => $vstup]],
+            ['type' => 'content_block_stop', 'index' => 0],
+        ])), 200, ['Content-Type' => 'text/event-stream'])
+        ->push(sse(textTurnEvents('Hotovo.')), 200, ['Content-Type' => 'text/event-stream']);
+    $prompt = fn (Message ...$zpravy) => new Prompt(system: '', messages: $zpravy, purpose: 'test', tools: [new Tool('hledej', 'Hledá.', $schema)]);
+
+    $reply = odpovedBedrocku($prompt(Message::user('Ahoj')));
+    odpovedBedrocku($prompt(Message::user('Ahoj'), Message::assistant($reply), Message::toolResults(new ToolResult('toolu_01', 'nic'))));
+
+    $odeslano = Http::recorded()->map(fn (array $pair) => $pair[0]->body())->values();
+    $vZaznamu = DB::connection(Connections::RETENTION)->table('model_calls')->orderBy('created_at')->orderBy('id')->selectRaw(<<<'SQL'
+        jsonb_typeof(request #> '{tools,0,input_schema,properties,filtry,properties}') as schema,
+        jsonb_typeof(response #> '{content,0,input,filtry}') as vstup
+        SQL)->first();
+
+    expect($reply->toolCalls()[0]->input)->toBe(['shrnuti' => 'Kape baterie', 'filtry' => []])
+        ->and($odeslano[0])->toContain('"input_schema":'.$schema)
+        ->and($odeslano[1])->toContain('"input":'.$vstup)
+        ->and((array) $vZaznamu)->toBe(['schema' => 'object', 'vstup' => 'object']);
+});
+
+it('událost v nečekaném tvaru vrátí jako ModelFailed, i když z ní vznikne chyba PHP (Error), ne výjimka', function () {
+    // Začátek zprávy bez `usage.input_tokens`: SDK ji přijme, čtení počtu tokenů pak vyhodí Error.
+    $udalosti = textTurnEvents('Dobrý den.');
+    $udalosti[0]['message']['usage'] = ['output_tokens' => 1];
+    Http::fake(streamResponse($udalosti));
+
+    expect(fn () => odpovedBedrocku())->toThrow(fn (ModelFailed $e) => expect($e->getPrevious())->toBeInstanceOf(Error::class));
+});
+
+it('vstup volání nástroje, který není JSON objekt, vrátí jako ModelFailed', function () {
+    Http::fake(streamResponse(zastaveniEvents('tool_use', [
+        ['type' => 'content_block_start', 'index' => 0, 'content_block' => ['type' => 'tool_use', 'id' => 'toolu_01', 'name' => 'hledej', 'input' => (object) []]],
+        ['type' => 'content_block_delta', 'index' => 0, 'delta' => ['type' => 'input_json_delta', 'partial_json' => '[1, 2]']],
+        ['type' => 'content_block_stop', 'index' => 0],
+    ])));
+
+    expect(fn () => odpovedBedrocku())->toThrow(ModelFailed::class, 'Vstup nástroje musí být JSON objekt.');
 });

@@ -85,3 +85,32 @@ it('pustí jen vybrané případy a odmítne vadný soubor', function () {
 
     File::deleteDirectory($dir);
 });
+
+it('schéma nástroje z YAML pošle modelu s prázdnými objekty jako objekty', function () {
+    $dir = storage_path('framework/testing/cases-'.uniqid());
+    File::ensureDirectoryExists($dir);
+    File::put($dir.'/a.yaml', <<<'YAML'
+        id: a
+        system: ''
+        messages:
+          - {role: user, content: Ahoj}
+        tools:
+          - name: hledej
+            description: Hledá.
+            input_schema:
+              type: object
+              properties:
+                filtry: {type: object, properties: {}}
+        expect:
+          tools_called: [hledej]
+        YAML);
+    $fake = FakeModel::swap([Reply::withToolCall('hledej', [])]);
+
+    try {
+        $this->artisan('evals:run', ['--path' => $dir])->assertSuccessful();
+    } finally {
+        File::deleteDirectory($dir);
+    }
+
+    expect($fake->prompts()[0]->tools[0]->inputSchema)->toBe('{"type":"object","properties":{"filtry":{"type":"object","properties":{}}}}');
+});

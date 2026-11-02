@@ -15,13 +15,13 @@ pest()->extend(TestCase::class)
 pest()->extend(TestCase::class)->in('Integration');
 
 /**
- * Zavolá port modelu za firmu tak, jak to dělá tah parťáka: ve scope firmy, bez transakce.
+ * Zavolá port modelu za firmu tak, jak to dělá tah parťáka: v actingFor firmy, bez transakce.
  *
  * @param  (Closure(string): void)|null  $onText
  */
 function zavolejModelZa(Company $firma, Prompt $prompt, ?Closure $onText = null): Reply
 {
-    return CompanyContext::scope($firma->id, fn () => app(Model::class)->reply($prompt, $onText));
+    return CompanyContext::actingFor($firma->id, fn () => app(Model::class)->reply($prompt, $onText));
 }
 
 /*

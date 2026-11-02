@@ -42,7 +42,7 @@ final class Company extends Model
             // Původní ID: změněné ID by jinak prošlo kontrolou a WITH CHECK by ho shodil až v databázi.
             $id = $company->getOriginal('id');
 
-            if (! is_string($id) || strtolower($id) !== CompanyContext::writing($company->getConnection()->getName())) {
+            if (! is_string($id) || strtolower($id) !== CompanyContext::active($company->getConnection()->getName())) {
                 throw new LogicException('Firma jde měnit jen ve vlastním kontextu.');
             }
         };

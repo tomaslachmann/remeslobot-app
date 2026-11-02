@@ -56,7 +56,8 @@ final class AiServiceProvider extends ServiceProvider
         }
 
         $this->callAfterResolving(Schedule::class, function (Schedule $schedule): void {
-            $schedule->command('model:prune', ['--model' => [ModelCall::class]])->dailyAt('03:10');
+            // Každou hodinu: záznam zmizí nejvýš hodinu po konci retence (ADR 0040).
+            $schedule->command('model:prune', ['--model' => [ModelCall::class]])->hourlyAt(10);
         });
     }
 

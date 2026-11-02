@@ -3,6 +3,7 @@
 namespace App\Support\Tenancy;
 
 use Illuminate\Database\Connection;
+use Illuminate\Support\Facades\Config;
 use LogicException;
 
 /**
@@ -19,15 +20,38 @@ final class Roles
     /** Mazání po retenci: BYPASSRLS, ale jen práva, která jí dá migrace. */
     public const string RETENTION = 'remeslobot_retention';
 
+    /** Spojení, která se k roli přihlašují. */
+    private const array CONNECTIONS = [
+        self::APP => [Connections::APP, Connections::LOG],
+        self::RETENTION => [Connections::RETENTION],
+    ];
+
     /**
-     * Před změnou práv v migraci: role musí v `pg_roles` existovat a migrace nesmí běžet
-     * pod žádnou z nich (vzala by si práva sama sobě). Jinak selže nahlas; tichý přeskok
+     * Před změnou práv v migraci: spojení, která se k rolím přihlašují, musí mít v konfiguraci
+     * právě tu roli (nebo žádného uživatele), role musí v `pg_roles` existovat a migrace nesmí
+     * běžet pod žádnou z nich (vzala by si práva sama sobě). Jinak selže nahlas; tichý přeskok
      * by nechal tabulku s nečekanými právy. Přihlašovací údaje rolí nepotřebuje.
      *
      * @param  list<string>  $roles
      */
     public static function assertMigratable(Connection $db, string $table, array $roles): void
     {
+        foreach ($roles as $role) {
+            foreach (self::CONNECTIONS[$role] ?? [] as $connection) {
+                $username = Config::get("database.connections.{$connection}.username");
+
+                if ($username !== null && $username !== $role) {
+                    throw new LogicException(sprintf(
+                        'Migrace tabulky %s dává práva roli %s, ale spojení %s se přihlašuje jako %s. Jména rolí jsou pevná (App\Support\Tenancy\Roles): oprav uživatele v .env (DB_USERNAME, DB_RETENTION_USERNAME).',
+                        $table,
+                        $role,
+                        $connection,
+                        is_scalar($username) ? (string) $username : get_debug_type($username),
+                    ));
+                }
+            }
+        }
+
         /** @var list<string> $existing */
         $existing = $db->table('pg_roles')->whereIn('rolname', $roles)->pluck('rolname')->all();
         $missing = array_diff($roles, $existing);

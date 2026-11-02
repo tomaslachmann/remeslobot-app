@@ -7,6 +7,7 @@ use App\Domain\Ai\Role;
 use App\Domain\Ai\Text;
 use App\Domain\Ai\Tool;
 use InvalidArgumentException;
+use stdClass;
 use Symfony\Component\Yaml\Yaml;
 
 /**
@@ -29,11 +30,15 @@ final readonly class EvalCase
 
     public static function fromFile(string $path): self
     {
-        $data = Yaml::parseFile($path);
+        // Objekty jako objekty: schéma nástroje jde modelu jako JSON a `{}` v něm musí zůstat `{}`.
+        $raw = Yaml::parseFile($path, Yaml::PARSE_OBJECT_FOR_MAP);
 
-        if (! is_array($data)) {
+        if (! $raw instanceof stdClass) {
             throw new InvalidArgumentException("{$path}: případ musí být YAML objekt.");
         }
+
+        /** @var array<string, mixed> $data */
+        $data = json_decode(json_encode($raw, JSON_THROW_ON_ERROR), true, flags: JSON_THROW_ON_ERROR);
 
         $field = fn (string $key, mixed $value): InvalidArgumentException => new InvalidArgumentException(
             "{$path}: pole `{$key}` chybí nebo má špatný tvar (".get_debug_type($value).').'
@@ -42,7 +47,7 @@ final readonly class EvalCase
         $id = $data['id'] ?? null;
         $system = $data['system'] ?? null;
         $messages = $data['messages'] ?? null;
-        $tools = $data['tools'] ?? [];
+        $tools = $raw->tools ?? [];
         $expect = $data['expect'] ?? null;
         $description = $data['description'] ?? '';
 
@@ -77,14 +82,11 @@ final readonly class EvalCase
                 return new Message($role, [new Text($message['content'])]);
             }, $messages)),
             tools: array_values(array_map(function (mixed $tool) use ($field): Tool {
-                if (! is_array($tool) || ! is_string($tool['name'] ?? null) || ! is_string($tool['description'] ?? null) || ! is_array($tool['input_schema'] ?? null)) {
+                if (! $tool instanceof stdClass || ! is_string($tool->name ?? null) || ! is_string($tool->description ?? null) || ! ($tool->input_schema ?? null) instanceof stdClass) {
                     throw $field('tools', $tool);
                 }
 
-                /** @var array<string, mixed> $schema */
-                $schema = $tool['input_schema'];
-
-                return new Tool($tool['name'], $tool['description'], $schema);
+                return new Tool($tool->name, $tool->description, json_encode($tool->input_schema, JSON_THROW_ON_ERROR));
             }, $tools)),
             expect: Expectations::fromArray($expect, $path),
         );

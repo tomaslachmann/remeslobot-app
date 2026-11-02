@@ -1,5 +1,9 @@
 <?php
 
+use App\Domain\Actions\Action;
+use App\Domain\Actions\ActionContext;
+use App\Domain\Actions\Actions;
+use App\Domain\Actions\Actor;
 use App\Domain\Ai\FakeModel;
 use App\Domain\Ai\Internal\ModelCall;
 use App\Domain\Ai\Internal\ModelCallNotRecorded;
@@ -87,7 +91,7 @@ function radekZaznamu(?string $companyId, array $zmeny = []): array
     ];
 }
 
-it('zaznamená každé volání: firmu ze scope, vstup, výstup, model, latenci, tokeny a cenu', function () {
+it('zaznamená každé volání: firmu z actingFor, vstup, výstup, model, latenci, tokeny a cenu', function () {
     $a = Firmy::vytvor('Hájek podlahy');
     config(['ai.model' => 'eu.anthropic.claude-sonnet-5-5', 'ai.calls.retention_days' => 7]);
     FakeModel::swap([Reply::withText('Jsem AI.', new Usage(inputTokens: 1000, outputTokens: 200, cacheReadTokens: 500))]);
@@ -115,7 +119,7 @@ it('zaznamená každé volání: firmu ze scope, vstup, výstup, model, latenci,
         ->and(sekundRetence())->toBe(7 * 24 * 3600);
 });
 
-it('volání ve scope firmy (mimo run) zapíše záznam za firmu a hlavní spojení během něj nedrží transakci', function () {
+it('volání v actingFor firmy (mimo run) zapíše záznam za firmu a hlavní spojení během něj nedrží transakci', function () {
     $a = Firmy::vytvor('Hájek podlahy');
     $behemVolani = null;
     FakeModel::swap([function () use (&$behemVolani) {
@@ -298,16 +302,21 @@ it('čas záznamu a konec retence určí databáze; čas poslaný z aplikace ign
 });
 
 it('retence měří dny po 24 hodinách i přes změnu času v pásmu sezení', function () {
-    // Sezení v Europe/Prague, záznam 20. 10. 2026 a 30 dní přes podzimní změnu času (25. 10.).
-    $sekund = fn (string $vypocet) => (int) DB::connection(Connections::OWNER)->transaction(function () use ($vypocet) {
-        DB::connection(Connections::OWNER)->statement("set local time zone 'Europe/Prague'");
+    $a = Firmy::vytvor('Hájek podlahy');
+    // Pásmo jako Europe/Prague (+1 h, v létě +2 h), jen letní čas začne za dva dny: skutečná
+    // změna času je dvakrát do roka a 30 dní retence by ji v den běhu testu většinou minulo.
+    $pasmo = sprintf('SEC-1SELC,J%d,J%d', now()->addDays(2)->dayOfYear, now()->addDays(120)->dayOfYear);
+    $log = DB::connection(Connections::LOG);
 
-        return DB::connection(Connections::OWNER)->scalar("select extract(epoch from {$vypocet} - timestamptz '2026-10-20 12:00:00+02')");
-    });
+    CompanyContext::run($a->id, function () use ($log, $pasmo, $a) {
+        $log->statement("set local time zone '{$pasmo}'");
+        // Kontrola testu: kalendářní dny by v tomhle sezení měřily o hodinu méně.
+        expect((int) $log->scalar("select extract(epoch from (now() + interval '30 days') - now())"))->toBe(30 * 24 * 3600 - 3600);
 
-    expect($sekund("model_calls_retain_until(timestamptz '2026-10-20 12:00:00+02', 30::smallint)"))->toBe(30 * 24 * 3600)
-        // Kontrola testu: kalendářní dny by v tomhle sezení měřily o hodinu víc.
-        ->and($sekund("(timestamptz '2026-10-20 12:00:00+02' + interval '30 days')"))->toBe(30 * 24 * 3600 + 3600);
+        $log->table('model_calls')->insert(radekZaznamu($a->id, ['retention_days' => 30]));
+    }, Connections::LOG);
+
+    expect(sekundRetence())->toBe(30 * 24 * 3600);
 });
 
 it('všechna spojení do PostgreSQL mají sezení v UTC', function () {
@@ -347,6 +356,31 @@ it('zápis záznamu nečeká věčně na zámek volajícího: po lock_timeout se
     expect($odpoved)->toBe('ok')
         ->and(vsechnyZaznamy())->toHaveCount(0);
     Exceptions::assertReported(fn (ModelCallNotRecorded $e) => str_contains($e->getMessage(), '55P03'));
+});
+
+it('zápis záznamu v transakci, která firmu zakládá, nečeká: firmu ještě nevidí, hned selže na cizím klíči a nahlásí se', function () {
+    Exceptions::fake();
+    FakeModel::swap([Reply::withText('ok')]);
+    $id = (string) Str::uuid7();
+    $zalozAZavolej = new class implements Action
+    {
+        public function handle(ActionContext $context): array
+        {
+            Company::query()->forceCreate(['id' => $context->companyId(), 'slug' => 'nova-'.Str::lower(Str::random(4)), 'name' => 'Nová firma']);
+
+            return ['odpoved' => app(Model::class)->reply(dotaz())->text()];
+        }
+    };
+
+    $zacatek = hrtime(true);
+    $vysledek = app(Actions::class)->run(Actor::system($id), $zalozAZavolej);
+    $sekund = (hrtime(true) - $zacatek) / 1e9;
+
+    // `lock_timeout` logu je 5 s; zápis na něj nečekal.
+    expect($vysledek->data)->toBe(['odpoved' => 'ok'])
+        ->and($sekund)->toBeLessThan(2.0)
+        ->and(vsechnyZaznamy())->toHaveCount(0);
+    Exceptions::assertReported(fn (ModelCallNotRecorded $e) => str_contains($e->getMessage(), '23503'));
 });
 
 it('eval report má latenci a cenu ze stejného měření jako záznam volání', function () {

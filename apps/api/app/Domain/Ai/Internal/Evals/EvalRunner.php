@@ -69,7 +69,7 @@ final readonly class EvalRunner
             'output_tokens' => $reply->usage->outputTokens ?? 0,
             'cost_microusd' => $call->costMicroUsd,
             'text' => $reply?->text() ?? '',
-            'tool_calls' => array_map(fn ($toolCall) => $toolCall->name, $reply?->toolCalls() ?? []),
+            'tool_calls' => $reply?->toolNames() ?? [],
         ];
     }
 }

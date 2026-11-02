@@ -45,8 +45,8 @@ return [
         'retention_days' => (int) env('AI_CALLS_RETENTION_DAYS', 30),
     ],
 
-    // Ceník v USD za milion tokenů podle ID modelu (z něj `cost_microusd`, ze kterého se
-    // počítá rozpočet). Základ je ceník Anthropicu; regionální a geografické profily Bedrocku
+    // Ceník v USD za milion tokenů podle ID modelu (z něj `cost_microusd` v záznamu volání;
+    // rozpočet z něj zatím nikdo nepočítá). Základ je ceník Anthropicu; regionální a geografické profily Bedrocku
     // mají proti globálním příplatek 10 %, ten je už v cenách. Čtení z cache stojí 0,1× vstupu,
     // u Sonnetu 5.5 jen 0,05× (Bedrock od 7. 10. 2026); zápis do cache (5 min) 1,25× vstupu.
     // Haiku 5.5 nad 100 000 tokenů promptu stojí víc; to ceník nezná a počítá základní cenu.

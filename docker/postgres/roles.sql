@@ -1,6 +1,7 @@
--- Role a práva v aktuální databázi (ADR 0011, 0035, 0038). Jediný zdroj pro lokální Docker
--- (`init.sql`), CI, eval sadu i produkci (README, Role v databázi mimo Docker). Pouští ho superuser
--- přes psql a jde pustit opakovaně; existující role srovná na atributy níž.
+-- Role a práva v aktuální databázi (ADR 0011, 0038). Jediný zdroj pro lokální Docker
+-- (`init.sql`), CI, eval sadu i produkci (README, Role v databázi mimo Docker). Pouští ho
+-- superuser, nebo role s CREATEROLE, CREATEDB a BYPASSRLS (spravovaný Postgres), přes psql;
+-- jde pustit opakovaně a existující role srovná na atributy níž.
 --
 --   psql -v ON_ERROR_STOP=1 -v owner=… -v app_password=… -v retention_password=… -f roles.sql
 --
@@ -33,8 +34,23 @@ WHERE NOT EXISTS (SELECT FROM pg_roles WHERE pg_roles.rolname = wanted.name)
 \gexec
 
 -- Atributy i u role, která už existovala: jinak by třeba BYPASSRLS z dřívějška tiše zůstal.
-ALTER ROLE remeslobot_app LOGIN NOSUPERUSER NOCREATEDB NOCREATEROLE NOREPLICATION NOBYPASSRLS PASSWORD :'app_password';
-ALTER ROLE remeslobot_retention LOGIN NOSUPERUSER NOCREATEDB NOCREATEROLE NOREPLICATION BYPASSRLS PASSWORD :'retention_password';
+-- SUPERUSER a REPLICATION smí měnit jen superuser, ani NO… je proto nenastavuje; jen je ověří níž.
+ALTER ROLE remeslobot_app LOGIN NOCREATEDB NOCREATEROLE NOBYPASSRLS PASSWORD :'app_password';
+ALTER ROLE remeslobot_retention LOGIN NOCREATEDB NOCREATEROLE BYPASSRLS PASSWORD :'retention_password';
+
+DO $$
+DECLARE
+    privileged text;
+BEGIN
+    SELECT string_agg(rolname, ', ' ORDER BY rolname) INTO privileged
+    FROM pg_roles
+    WHERE rolname IN ('remeslobot_app', 'remeslobot_retention') AND (rolsuper OR rolreplication);
+
+    IF privileged IS NOT NULL THEN
+        RAISE EXCEPTION 'roles.sql: role % jsou SUPERUSER nebo REPLICATION. Odeber jim to jako superuser (ALTER ROLE … NOSUPERUSER NOREPLICATION) a skript pusť znovu.', privileged;
+    END IF;
+END
+$$;
 
 GRANT CONNECT ON DATABASE :"DBNAME" TO remeslobot_app, remeslobot_retention;
 GRANT USAGE ON SCHEMA public TO remeslobot_app, remeslobot_retention;

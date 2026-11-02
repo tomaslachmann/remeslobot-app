@@ -44,15 +44,10 @@ return new class extends Migration
         // Čas záznamu i konec retence určuje databáze, ne hodiny aplikace. Den je pevně
         // 24 hodin: `interval '1 day'` by v pásmu s letním časem měřil podle sezení 23 nebo 25.
         DB::statement(<<<'SQL'
-            create or replace function model_calls_retain_until(created timestamptz, days smallint) returns timestamptz
-                language sql immutable
-                return created + days * interval '24 hours'
-            SQL);
-        DB::statement(<<<'SQL'
             create or replace function model_calls_timestamps() returns trigger language plpgsql as $$
             begin
                 new.created_at := now();
-                new.retain_until := model_calls_retain_until(new.created_at, new.retention_days);
+                new.retain_until := new.created_at + new.retention_days * interval '24 hours';
                 return new;
             end
             $$
@@ -66,6 +61,5 @@ return new class extends Migration
     {
         Schema::dropIfExists('model_calls');
         DB::statement('drop function if exists model_calls_timestamps()');
-        DB::statement('drop function if exists model_calls_retain_until(timestamptz, smallint)');
     }
 };

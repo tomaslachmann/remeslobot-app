@@ -28,7 +28,7 @@ final readonly class Prompt
     /**
      * Tvar pro záznam volání.
      *
-     * @return array{system: string, messages: list<array{role: string, content: list<array<string, mixed>>}>, tools: list<array{name: string, description: string, input_schema: array<string, mixed>}>, max_tokens: int|null}
+     * @return array{system: string, messages: list<array{role: string, content: list<array<string, mixed>>}>, tools: list<array{name: string, description: string, input_schema: \stdClass}>, max_tokens: int|null}
      */
     public function toArray(): array
     {

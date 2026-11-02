@@ -18,3 +18,8 @@ Retence je data: retenční třídy (daňové doklady 10 let, předávací proto
 - Záznamy volání modelu (`model_calls`, ADR 0035) drží celé přepisy promptů a odpovědí, tedy osobní údaje, nejvýš 30 dní + 1 h (strop retence i čas záznamu určuje databáze, prošlé záznamy maže `model:prune` každou hodinu) a mažou se s firmou (`on delete cascade`). Výmaz osobních údajů firmy je proto zahrne i před uplynutím retence.
 - Tahy parťáka a jejich kroky (`assistant_turns`, `assistant_turn_steps`, ADR 0041) drží jen odkazy a rozhodnutí brány nástrojů, obsah je v `model_calls`. Po retenci záznamů volání z nich zůstane kostra bez obsahu pro deník a statistiky; výmaz člověka maže tahy s jeho subjektem. Agregát útraty firmy (`company_spend_days`) drží jen čísla, retenci ani výmazu člověka nepodléhá a zaniká se smazáním firmy.
 - Diktáty (`dictations`, ADR 0042): text segmentů má stejnou retenci jako obsah `model_calls` a po ní zůstane kostra bez textu; výmaz člověka i smazání firmy ho smaže hned. Návrh nebo tvrzení `tradesman_said`, které na smazaný segment odkazuje, zůstane a ukáže „zdroj smazán“.
+
+
+### Uživatelské záznamy akcí (#100)
+
+Účet, přihlašovací identity, zařízení a `user_action_invocations` patří uživateli. Jejich výmaz či redakci provede privilegovaná role v rámci výmazu účtu; firma tyto záznamy nevidí. Firemní `action_invocations` zůstává firmě a nesmí obsahovat přihlašovací údaje účtu; ve firemní stopě po výmazu zůstane jen pseudonymní identifikátor podle pravidel výmazu. Konkrétní postup výmazu implementuje #96 a #73.

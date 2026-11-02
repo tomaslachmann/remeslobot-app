@@ -13,8 +13,6 @@ use Illuminate\Support\Facades\DB;
  */
 final class CompanyTable
 {
-    private const CURRENT_COMPANY = "nullif(current_setting('app.company_id', true), '')::uuid";
-
     /**
      * Sloupec `company_id` a unikát `(company_id, id)`, na který míří složené cizí klíče.
      */
@@ -108,7 +106,7 @@ final class CompanyTable
 
         RowPolicies::enable($db, $table, [
             'select' => ['using' => self::tenant($db, 'company_id')],
-            'insert' => ['check' => sprintf('%s is not distinct from %s', $column, self::CURRENT_COMPANY)],
+            'insert' => ['check' => sprintf('%s is not distinct from %s', $column, RowPolicies::CURRENT_COMPANY)],
         ]);
 
         $wrap = fn (string $role) => $db->getQueryGrammar()->wrap($role);
@@ -126,6 +124,6 @@ final class CompanyTable
 
     private static function tenant(Connection $db, string $column): string
     {
-        return sprintf('%s = %s', $db->getQueryGrammar()->wrap($column), self::CURRENT_COMPANY);
+        return sprintf('%s = %s', $db->getQueryGrammar()->wrap($column), RowPolicies::CURRENT_COMPANY);
     }
 }

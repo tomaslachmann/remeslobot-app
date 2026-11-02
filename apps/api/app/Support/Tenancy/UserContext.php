@@ -5,7 +5,10 @@ namespace App\Support\Tenancy;
 use App\Support\Tenancy\Internal\TransactionContext;
 use Closure;
 
-/** Identita přihlášeného uživatele pouze v transakci na konkrétním spojení. */
+/**
+ * Identita je transakční a platí jen na příslušném spojení. Líné výsledky je nutné
+ * vyhodnotit v callbacku; afterCommit běží bez kontextu a musí jej otevřít znovu.
+ */
 final class UserContext
 {
     private static ?TransactionContext $context = null;
@@ -29,5 +32,10 @@ final class UserContext
     public static function current(): ?string
     {
         return self::context()->current();
+    }
+
+    public static function active(?string $connection = null): string
+    {
+        return self::context()->active($connection) ?? throw new \LogicException('Uživatelská data vyžadují UserContext::run() na spojení.');
     }
 }

@@ -5,44 +5,54 @@ namespace Tests\Support;
 use App\Support\Tenancy\Roles;
 use Illuminate\Support\Facades\DB;
 
-/** Přesný tvar uživatelských politik; další permissive politika by obešla izolaci. */
+/** Všechny politiky a práva uživatelských tabulek: permissive politika navíc by obešla RLS. */
 final class UserPolicyAssertions
 {
-    public static function check(string $table): void
+    public static function check(object $table): void
     {
+        expect($table->zapnuta)->toBeTrue("{$table->tabulka}: RLS vypnutá")
+            ->and($table->vynucena)->toBeTrue("{$table->tabulka}: RLS není vynucená")
+            ->and($table->user_delete_guard)->toBeTrue("{$table->tabulka}: chybí trigger");
+        $name = $table->tabulka;
         $policies = DB::select(<<<'SQL'
             select policyname, roles::text as roles, cmd, qual, with_check
             from pg_policies where schemaname = 'public' and tablename = ? order by policyname
-            SQL, [$table]);
+            SQL, [$name]);
         $byName = [];
         foreach ($policies as $policy) {
             $byName[$policy->policyname] = $policy;
         }
         $names = ['user_delete', 'user_insert', 'user_select', 'user_update'];
-        if ($table === 'users') {
-            $names[] = 'users_identity_lookup';
+        if ($name === 'users') {
+            array_unshift($names, 'user_company_select');
         }
-        expect(array_keys($byName))->toBe($names, "{$table}: nečekané politiky");
-        $column = $table === 'users' ? 'id' : 'user_id';
+        expect(array_keys($byName))->toBe($names, "{$name}: nečekané politiky");
+        $column = $name === 'users' ? 'id' : 'user_id';
         $owner = "({$column} = (NULLIF(current_setting('app.user_id'::text, true), ''::text))::uuid)";
-        $action = "((COALESCE(current_setting('app.in_action'::text, true), ''::text) <> ''::text) AND (current_setting('app.in_action'::text, true) = current_setting('app.company_id'::text, true)))";
+        $action = "(current_setting('app.in_action'::text, true) = ('user:'::text || current_setting('app.user_id'::text, true)))";
         $write = "({$owner} AND {$action})";
-        foreach (['user_delete', 'user_insert', 'user_select', 'user_update'] as $name) {
-            expect($byName[$name]->roles)->toBe('{public}');
+        foreach ($byName as $policy) {
+            expect($policy->roles)->toBe('{public}');
         }
-        expect($byName['user_delete']->qual)->toBe($write)
+        expect($byName['user_select']->qual)->toBe($owner)
+            ->and($byName['user_delete']->qual)->toBe($write)
             ->and($byName['user_insert']->with_check)->toBe($write)
             ->and($byName['user_update']->qual)->toBe($owner)
             ->and($byName['user_update']->with_check)->toBe($write);
-        if ($table === 'users') {
-            $ownerName = DB::scalar("select pg_get_userbyid(relowner) from pg_class where oid = 'public.users'::regclass");
-            expect(DB::scalar("select pg_has_role(?, ?, 'MEMBER')", [Roles::APP, $ownerName]))->toBeFalse()
-                ->and($byName['users_identity_lookup']->roles)->toBe('{'.$ownerName.'}');
-            expect($byName['user_select']->qual)->toContain($owner, 'EXISTS', 'm.user_id = users.id', 'm.company_id =', 'app.company_id')
-                ->and($byName['users_identity_lookup']->roles)->not->toBe('{public}')
-                ->and($byName['users_identity_lookup']->qual)->toBe('true');
-        } else {
-            expect($byName['user_select']->qual)->toBe($owner);
+        if ($name === 'users') {
+            expect($byName['user_company_select']->qual)->toContain('EXISTS', 'm.user_id = users.id', 'm.company_id =', 'app.company_id', "'active'");
+            foreach (['id', 'name'] as $column) {
+                expect(DB::scalar('select has_column_privilege(?, ?, ?, ?)', [Roles::APP, 'users', $column, 'SELECT']))->toBeTrue();
+            }
+            foreach (['created_at', 'updated_at'] as $column) {
+                expect(DB::scalar('select has_column_privilege(?, ?, ?, ?)', [Roles::APP, 'users', $column, 'SELECT']))->toBeFalse();
+            }
+            expect(DB::scalar('select has_table_privilege(?, ?, ?)', [Roles::APP, 'users', 'DELETE']))->toBeFalse();
+        }
+        if ($name === 'user_identities') {
+            foreach (['INSERT', 'UPDATE', 'DELETE'] as $privilege) {
+                expect(DB::scalar('select has_table_privilege(?, ?, ?)', [Roles::APP, $name, $privilege]))->toBeFalse();
+            }
         }
     }
 }

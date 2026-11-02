@@ -41,4 +41,11 @@ Upřesnění z implementace (#11):
 
 ### Upřesnění: uživatelský kontext (#100)
 
-`app.user_id` se stejně jako firma nastavuje jen v transakci; uživatel vidí vlastní členství i bez výběru firmy. K nalezení ID před přihlášením slouží výhradně úzké funkce `SECURITY DEFINER` podle identifikátoru (telefon, Apple, Google), vedle obdobné funkce pro směrování zpráv na firmu. Funkce vrací pouze ID, má pevnou `search_path` a přístup jen aplikační role. Přihlášení a ověření identity poskytovatele řeší #13; funkce přijímá již ověřený identifikátor.
+`app.user_id` se stejně jako firma nastavuje jen v transakci; uživatel vidí vlastní členství i bez výběru firmy. K nalezení ID před přihlášením slouží pouze úzké funkce `SECURITY DEFINER` podle identifikátoru (telefon, Apple, Google), vedle obdobné funkce pro směrování zpráv na firmu. Funkce vrací pouze ID, má pevnou `search_path` a přístup jen aplikační role. Přihlášení a ověření identity poskytovatele řeší #13; funkce přijímá již ověřený identifikátor.
+
+
+### Vlastnictví akce (#100, rozhodnutí zakladatele 2. 11. 2026)
+
+Vlastníka záznamu akce určuje vlastník agregátu, nikoli aktér. `UserAction` běží přes `Actor::user` bez firmy, s `app.in_action = user:<id>` a záznamem v uživatelské tabulce `user_action_invocations`; firemní akce zůstává v `action_invocations`. Uživatel může být aktérem obou druhů. Akce různých vlastníků se nevnořují: každá změna je samostatná akce. Akce nad účtem a zařízeními jsou uživatelské, pozvání, přijetí a ostatní pracovní data jsou firemní. Přijmout členství smí jen pozvaný aktér ve vlastním uživatelském kontextu. Firemní log nesmí obsahovat přihlašovací údaje účtu; `UserAction` nelze provést jako firemní.
+
+Přihlašovací identity jsou odděleny do `user_identities` s RLS a nejsou součástí profilu viditelného kolegům. Staré kontakty migrují bez příznaku ověření a jejich existence nenahrazuje prokázání identity. Do #13 jsou zápisy identit aplikační rolí uzavřené; ověřovací tok a oprávnění k zápisu zavede až #13. Firemní přístup v middleware musí před použitím `CompanyContext` ověřit aktivní členství; vlastní čekající pozvánku smí ověřený uživatel přijmout zvláštní úzce omezenou cestou.

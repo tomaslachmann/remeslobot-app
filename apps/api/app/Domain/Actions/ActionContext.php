@@ -16,7 +16,7 @@ final readonly class ActionContext
 
     public function companyId(): string
     {
-        return $this->actor->companyId;
+        return $this->actor->companyId ?? throw new \LogicException('Uživatelská akce nemá firemní kontext.');
     }
 
     /**
@@ -28,7 +28,7 @@ final readonly class ActionContext
     public function record(string $type, string $aggregateId, array $payload = []): void
     {
         $this->events->append(
-            new EventCause($this->actor->companyId, $this->actor->kind->value, $this->actor->id, $this->invocationId),
+            new EventCause($this->companyId(), $this->actor->kind->value, $this->actor->id, $this->invocationId),
             $type,
             $aggregateId,
             $payload,

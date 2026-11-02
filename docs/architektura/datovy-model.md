@@ -12,6 +12,7 @@ Dokument popisuje **tvar dat a invarianty**, ne migrace. Sloupce jsou uvedené t
 |---|---|---|
 | Primární klíč `id uuid` (UUIDv7), smí ho vygenerovat telefon | řazení podle času, idempotence požadavku | 0038, 0043 |
 | Každá firemní tabulka má `company_id NOT NULL` a RLS politiku s `USING` i `WITH CHECK` | oddělení firem, fail-closed | 0011, 0038 |
+| Uživatelská tabulka má `user_id` a RLS podle `app.user_id`; zapisuje se jen v akci za uživatele | osobní data a záznamy příkazů nejsou firemní | 0038, 0040 |
 | Cizí klíče v rámci firmy jsou složené `(company_id, x_id) → (company_id, id)` | databáze odmítne odkaz na záznam jiné firmy | 0038 |
 | Agregáty nesou `version int` | optimistické zamykání, konflikt dvou zařízení = „zastaralé“ | 0038 |
 | Žádný obecný soft delete; místo něj stavové sloupce | unikáty a GDPR | 0038 |
@@ -26,7 +27,7 @@ Zkratka **[A]** u tabulky znamená kořen agregátu: jedna transakce mění prá
 
 ### Uživatelské tabulky (#100)
 
-Uživatelská data bez `company_id` chrání `UserTable::enableRls`: čtení vlastníka z `app.user_id`, zápis vlastních dat jen v `Actions::run`, `USING` i `WITH CHECK`, RLS ENABLE a FORCE. `users` navíc dovoluje číst členy firmy v `app.company_id`, ale měnit jen sebe; DELETE aplikační role nemá. `memberships` navíc umožní uživateli číst vlastní členství napříč firmami, zápis zůstává firemní. Mobilní tokeny a zařízení z #13 použijí stejný `UserTable` a `UserContext`.
+`users` zpřístupňuje jen ID a jméno, kolegům výhradně přes aktivní členství. `user_identities` je přístupná jen vlastníkovi; do zavedení ověřování v #13 ji aplikace nesmí zapisovat. `UserAction` vlastní uživatel, jeho záznam je v `user_action_invocations`. `memberships` zůstává firemní tabulkou; pozvaný vidí vlastní členství a jen on je smí přijmout. Middleware #13 musí před nastavením firemního kontextu ověřit aktivní členství; výjimkou je úzce vymezené přijetí vlastní čekající pozvánky po ověření uživatele.
 
 ## 2. Firma a přístupy
 
@@ -35,6 +36,8 @@ erDiagram
   companies ||--o{ memberships : ""
   users ||--o{ memberships : ""
   users ||--o{ devices : ""
+  users ||--o{ user_identities : ""
+  users ||--o{ user_action_invocations : ""
   companies ||--|| subscriptions : ""
   companies ||--o{ access_grants : ""
   companies ||--o{ number_series : ""
@@ -43,8 +46,10 @@ erDiagram
 | Tabulka | Klíčové sloupce | Invarianty |
 |---|---|---|
 | `companies` [A] | `slug` (výloha), `ico`, `vat_payer`, `timezone` (IANA), `trade` (obor), `assistant_name`, `assistant_voice`, `mode` (`trial`, `active`, `reduced`) | `slug` unikátní globálně |
-| `users` | `phone`, `email`, `name`, `apple_subject`, `google_subject` | telefon a identifikátory poskytovatelů jsou unikátní, pokud jsou vyplněné |
-| `memberships` | `user_id`, `role` (`owner`, `member`) | pilot: jeden owner na firmu |
+| `users` | `name` | ostatním členům viditelné jen ID a jméno |
+| `user_identities` | `user_id`, `kind`, `identifier`, `verified_at` | jen vlastník; ověřený identifikátor je unikátní pro druh; neověřený nelze použít k přihlášení |
+| `user_action_invocations` | `user_id`, `actor_kind`, `actor_id`, `command_type`, `input`, `idempotency_key`, `outcome`, `result` | uživatelský záznam, RLS podle vlastníka; idempotence v rámci uživatele |
+| `memberships` | `user_id`, `role` (`owner`, `member`), `state` (`pending`, `active`) | přijetí jen pozvaným; pilot: jeden owner na firmu |
 | `devices` | `user_id`, `platform`, `push_token`, `live_activity_token`, `signing_public_key`, `key_created_at`, `revoked_at` | klíč pro podpis peněžních akcí vzniká v Secure Enclave / Keystore; server drží jen veřejný |
 | `subscriptions` [A] | `plan`, `price_point`, `minutes_included`, `minutes_used_period`, `overage_cap`, `period_start`, `trial_ends_at` | minuty se počítají z hovorů, ne ručně |
 | `access_grants` [A] | `kind` (`calendar`, `call_forwarding`, `contacts`, `mailbox`, `bank`, `location`, `gallery`, `notifications`), `state` (`offered`, `granted`, `declined`, `revoked`), `snoozed_until`, `scope_note` | jeden živý záznam na `(company, kind)`; „Teď ne“ = `declined` + `snoozed_until` |

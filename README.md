@@ -97,4 +97,4 @@ Mobil a gateway volají API jen přes klienta z `packages/contracts`, generovan�
 
 ## Testování oddělení uživatelů
 
-`Tests\\Support\\Firmy::memberOfBoth($a, $b)` vytvoří uživatele a členství ve dvou firmách. `Firmy::user()` vytváří uživatele v uživatelském kontextu přes doménovou akci; izolaci ověřujte pod aplikační rolí, nikoli vlastníkem databáze. `UserContext::run($id, fn () => …)` nastavuje identitu jen na dobu transakce; do něj lze vnořit `CompanyContext::run` pro vybranou firmu.
+`Tests\Support\Firmy::memberOfBoth($a, $b)` vytvoří uživatele a členství ve dvou firmách. `Firmy::user()` vytváří uživatele v uživatelském kontextu přes doménovou akci; izolaci ověřujte pod aplikační rolí, nikoli vlastníkem databáze. `UserContext::run($id, fn () => …)` nastavuje identitu jen na dobu transakce; do něj lze vnořit `CompanyContext::run` pro vybranou firmu.

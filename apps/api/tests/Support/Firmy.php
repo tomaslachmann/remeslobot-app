@@ -4,6 +4,7 @@ namespace Tests\Support;
 
 use App\Domain\Actions\Actions;
 use App\Domain\Actions\Actor;
+use App\Domain\Company\Actions\AcceptMembership;
 use App\Domain\Company\Actions\AddMember;
 use App\Domain\Company\Actions\CreateCompany;
 use App\Domain\Company\Company;
@@ -11,7 +12,7 @@ use App\Models\User;
 use App\Support\Tenancy\CompanyContext;
 use App\Support\Tenancy\UserContext;
 use Illuminate\Support\Str;
-use Tests\Support\Akce\VlozRadek;
+use Tests\Support\Akce\UserInsert;
 
 /**
  * Harness „dvě firmy“ pro testy izolace (definice hotovo: firma A proti ID firmy B).
@@ -36,19 +37,18 @@ final class Firmy
 
     public static function clen(Company $firma, User $uzivatel, string $role = 'owner'): void
     {
-        app(Actions::class)->run(Actor::system($firma->id), new AddMember($uzivatel->id, $role));
+        $result = app(Actions::class)->run(Actor::system($firma->id), new AddMember($uzivatel->id, $role));
+        UserContext::run($uzivatel->id, fn () => app(Actions::class)->run(
+            Actor::tradesman($firma->id, $uzivatel->id), new AcceptMembership($result->data['membership_id']),
+        ));
     }
 
     /** Vytvoří uživatele stejnou akcí a kontextem jako ostatní zápisy. */
     public static function user(): User
     {
-        $companyId = CompanyContext::current() ?? self::vytvor('Testovací firma uživatele')->id;
         $user = User::factory()->make();
         $user->id = (string) Str::uuid7();
-        UserContext::run($user->id, fn () => app(Actions::class)->run(
-            Actor::system($companyId),
-            new VlozRadek('users', ['id' => $user->id, ...$user->getAttributes()]),
-        ));
+        app(Actions::class)->run(Actor::user($user->id), new UserInsert('users', ['id' => $user->id, ...$user->getAttributes()]));
 
         return $user;
     }

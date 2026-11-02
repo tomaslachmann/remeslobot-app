@@ -83,6 +83,7 @@ it('akce firmy zapisují své události', function () {
     expect(array_map(fn (array $event) => [$event['type'], $event['payload']], companyEvents($a)))->toBe([
         ['company.created', []],
         ['member.added', ['role' => 'owner', 'user_id' => $user->id]],
+        ['member.accepted', ['user_id' => $user->id]],
     ]);
 });
 

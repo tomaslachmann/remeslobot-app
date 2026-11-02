@@ -18,8 +18,6 @@ final class UserFactory extends Factory
     public function definition(): array
     {
         return [
-            'phone' => '+420'.fake()->unique()->numerify('6########'),
-            'email' => fake()->unique()->safeEmail(),
             'name' => fake()->name(),
         ];
     }

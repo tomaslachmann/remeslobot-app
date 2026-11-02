@@ -55,7 +55,7 @@ _Kód_: localDate
 _Avoid_: datum v UTC
 
 **Pracovní doba**:
-Kdy firma po dnech v týdnu pracuje, v jednom nebo více úsecích za den; úsek může končit až o půlnoci (24:00). Ve svátek pracovní doba není. Když v noci na jarní změnu času hodina chybí, úsek se zkrátí. Na podzim se hodina opakuje: začátek úseku v ní se bere v prvním výskytu. Konec do úseku nepatří, takže úsek do 02:00 do opakované hodiny 02:00–03:00 nezasahuje a neprodlouží se. Úsek, který začne před ní a skončí v ní, ji překročí a skončí ve druhém výskytu, takže trvá o hodinu déle. Úsek, který v ní začne i skončí (i 02:00–03:00), se neprodlouží.
+Kdy firma po dnech v týdnu pracuje, v jednom nebo více úsecích za den; je výchozí pro členy firmy, z nichž každý si ji může přepsat vlastní pracovní dobou. Nastavení se zjišťuje v seznámení, tichá výchozí hodnota se nepředpokládá. Úsek může končit až o půlnoci (24:00). Ve svátek pracovní doba není. Když v noci na jarní změnu času hodina chybí, úsek se zkrátí. Na podzim se hodina opakuje: začátek úseku v ní se bere v prvním výskytu. Konec do úseku nepatří, takže úsek do 02:00 do opakované hodiny 02:00–03:00 nezasahuje a neprodlouží se. Úsek, který začne před ní a skončí v ní, ji překročí a skončí ve druhém výskytu, takže trvá o hodinu déle. Úsek, který v ní začne i skončí (i 02:00–03:00), se neprodlouží.
 _Kód_: WorkingHours
 _Avoid_: otevírací doba, směna
 
@@ -161,6 +161,11 @@ _Kód_: AppointmentKind
 Termín, kdy řemeslník jede k zákazníkovi změřit a prohlédnout, co se bude dělat.
 _Kód_: AppointmentKind.Survey
 _Avoid_: obhlídka, prohlídka
+
+**Volné okno**:
+Celý souvislý úsek pracovní doby konkrétního člena, ve kterém nemá obsazeno, aktivní nepřítomnost ani čekající nebo domluvený termín. Okno samo není konkrétní nabízený termín ani rezervace. Výpočet konkrétních termínů, jejich míst a dojezdů řeší #143; při založení termínu je nutné souběh znovu ověřit.
+_Kód_: Availability, TimeRange
+_Avoid_: volný čas (může znamenat odpočinek)
 
 **Výměra**:
 Výsledek zaměření: plochy, metry lišt a prořez, ze kterých vzniká nabídka a nákup materiálu.

@@ -68,3 +68,10 @@ Vlastníka záznamu akce určuje vlastník agregátu, nikoli aktér. `UserAction
 Výslovná výjimka (#31): uživatelský odložený příkaz návrhu (`DeferredCommand::actor` = `Actor::user`) běží v transakci konzumenta logu, ve které je nastavené `app.company_id` firmy návrhu. Nevnořuje se do firemní akce (běží mezi akcemi exekutoru) a zápis do firemních tabulek mu RLS nepustí, protože uživatelská akce nemá firemní `app.in_action`. Vzor platí jen pro exekutor návrhů a do HTTP se nepřenáší: požadavek otevírá vždy jen kontext jednoho vlastníka.
 
 Přihlašovací identity jsou odděleny do `user_identities` s RLS a nejsou součástí profilu viditelného kolegům. Staré kontakty migrují bez příznaku ověření a jejich existence nenahrazuje prokázání identity. Do #13 jsou zápisy identit aplikační rolí uzavřené; ověřovací tok a oprávnění k zápisu zavede až #13. Firemní přístup v middleware musí před použitím `CompanyContext` ověřit aktivní členství; vlastní čekající pozvánku smí ověřený uživatel přijmout zvláštní úzce omezenou cestou.
+
+
+### Upřesnění: kalendář firmy a členů (#26, rozhodnutí zakladatele 2. 11. 2026)
+
+Firemní pracovní doba je výchozí; člen si ji může přepsat vlastní. Firemní nastavení a přepsání jednotlivých členů jsou samostatně verzované agregáty ve firemních tabulkách. Záznamy termínů, obsazených časů a nepřítomností se vážou na konkrétního člena; vlastnictví firmou samo o sobě neurčuje, kdo smí vidět obsah soukromého kalendáře. Adaptéry musí chránit soukromí a nepředávat důvody soukromého obsazení.
+
+Nová firma nedostává tichou pracovní dobu ani odhad délky zaměření; nastavení se zjistí při seznámení (#75) a do té doby výpočet vrací typovaný stav nenastaveného kalendáře. #26 poskytuje pouze celá volná okna. Konkrétní nabízené časy, adresy, geocoding a dojezdy řeší až #143; volné okno není rezervace.

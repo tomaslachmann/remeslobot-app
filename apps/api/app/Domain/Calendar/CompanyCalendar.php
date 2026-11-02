@@ -1,0 +1,47 @@
+<?php
+
+namespace App\Domain\Calendar;
+
+use App\Domain\Calendar\Internal\CalendarRecords;
+use App\Domain\Calendar\Sources\AbsenceSource;
+use App\Domain\Calendar\Sources\AppointmentSource;
+use App\Domain\Calendar\Sources\BusyTimeSource;
+use App\Support\Time\LocalTime;
+use App\Support\Time\TimeRange;
+use App\Support\Time\Timezone;
+use Illuminate\Contracts\Container\Container;
+
+/** Sestaví snímek člena z nastavení a povinných zdrojů; důvody obsazení nečte. */
+final readonly class CompanyCalendar
+{
+    public function __construct(private Container $container) {}
+
+    public function snapshot(string $workerUserId, TimeRange $range): CalendarSnapshot|CalendarNotConfigured
+    {
+        $company = CalendarRecords::company();
+        $member = CalendarRecords::activeMember($workerUserId);
+        $settings = CalendarSettings::query()->first();
+        if ($settings === null) {
+            return new CalendarNotConfigured;
+        }
+        $override = CalendarMemberWorkingHours::query()->where('membership_id', $member->id)->first();
+        $coverage = self::coverage($company->timezone, $range);
+        $appointments = $this->container->make(AppointmentSource::class)->forWorker($workerUserId, $coverage);
+        $busy = $this->container->make(BusyTimeSource::class)->forWorker($workerUserId, $coverage);
+        $absences = $this->container->make(AbsenceSource::class)->forWorker($workerUserId, $coverage);
+        $week = $override === null ? $settings->working_hours : ($override->working_hours ?? $settings->working_hours);
+
+        return new CalendarSnapshot($workerUserId, $company->timezone, $week, $settings->survey_minutes, $coverage, $appointments, $busy, $absences);
+    }
+
+    /** Zdroje pokryjí celé místní dny, aby bylo možné vrátit i celé okno přesahující dotaz. */
+    private static function coverage(Timezone $timezone, TimeRange $range): TimeRange
+    {
+        $first = $timezone->localDate($range->start);
+        $last = $timezone->localDate($range->end->subMicrosecond());
+        [$start] = $timezone->day($first)->occurrences(LocalTime::fromString('00:00'));
+        [, $end] = $timezone->day($last)->endOccurrences(LocalTime::fromString('24:00'));
+
+        return new TimeRange($start, $end);
+    }
+}

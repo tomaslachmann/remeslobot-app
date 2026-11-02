@@ -11,7 +11,7 @@ const PROVIDER_KEYS = [
     'tool_use', 'tool_use_id', 'input_schema', 'cache_control', 'output_config',
     'disable_parallel_tool_use', 'input_json_delta', 'tool_calls', 'function_call',
     'between_tools', 'json_schema', 'parallel_tool_calls', 'prompt_cache_key', 'max_output_tokens',
-    'ephemeral', 'prompt_cache_retention',
+    'ephemeral', 'prompt_cache_retention', 'ttl', 'cache_creation',
 ];
 
 /** Adresáře formátu API vůči `app/`. Od #110 přibude `Domain/Ai/Internal/ChatCompletions`. */

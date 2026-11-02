@@ -56,12 +56,13 @@ return [
     // Ceník v USD za milion tokenů podle ID modelu (z něj `cost_microusd` v záznamu volání;
     // rozpočet z něj zatím nikdo nepočítá). Základ je ceník Anthropicu; regionální a geografické profily Bedrocku
     // mají proti globálním příplatek 10 %, ten je už v cenách. Čtení z cache stojí 0,1× vstupu,
-    // u Sonnetu 5.5 jen 0,05× (Bedrock od 7. 10. 2026); zápis do cache (5 min) 1,25× vstupu.
+    // u Sonnetu 5.5 jen 0,05× (Bedrock od 7. 10. 2026); zápis do krátké cache 1,25× vstupu,
+    // do hodinové 2× vstupu (návrh §1.6, #135).
     // Haiku 5.5 nad 100 000 tokenů promptu stojí víc; to ceník nezná a počítá základní cenu.
     // Ověřeno 2. 11. 2026. Model mimo ceník se zaznamená bez ceny.
     'prices' => [
-        'eu.anthropic.claude-haiku-5-5' => ['input' => 0.11, 'output' => 0.55, 'cache_read' => 0.011, 'cache_write' => 0.1375],
-        'eu.anthropic.claude-sonnet-5-5' => ['input' => 2.2, 'output' => 11.0, 'cache_read' => 0.11, 'cache_write' => 2.75],
+        'eu.anthropic.claude-haiku-5-5' => ['input' => 0.11, 'output' => 0.55, 'cache_read' => 0.011, 'cache_write_5m' => 0.1375, 'cache_write_1h' => 0.22],
+        'eu.anthropic.claude-sonnet-5-5' => ['input' => 2.2, 'output' => 11.0, 'cache_read' => 0.11, 'cache_write_5m' => 2.75, 'cache_write_1h' => 4.4],
     ],
 
     'evals' => [

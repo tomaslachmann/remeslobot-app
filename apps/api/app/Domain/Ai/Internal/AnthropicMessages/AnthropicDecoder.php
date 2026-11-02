@@ -53,8 +53,8 @@ final class AnthropicDecoder implements Decoder
     /** @var array<int, list<string>> kousky vstupu neprůhledného bloku z `input_json_delta` */
     private array $inputs = [];
 
-    /** @var array{0: int, 1: int, 2: int, 3: int} vstup, výstup, čtení a zápis cache */
-    private array $usage = [0, 0, 0, 0];
+    /** @var array{0: int, 1: int, 2: int, 3: int, 4: int} vstup, výstup, čtení cache a zápis do krátké a hodinové cache */
+    private array $usage = [0, 0, 0, 0, 0];
 
     public function __construct(
         private readonly ReplyAssembler $reply,
@@ -98,12 +98,26 @@ final class AnthropicDecoder implements Decoder
 
     private function usage(stdClass $usage): void
     {
+        // Rozpad zápisu podle životnosti (`cache_creation`) posílá API novější verze; starší
+        // posílají jen součet, ten patří krátké cache (dřív se jiná nepoužívala).
+        $creation = JsonFields::optionalObject($usage, 'cache_creation');
+        $total = JsonFields::optionalInt($usage, 'cache_creation_input_tokens') ?? 0;
+
         $this->usage = [
             JsonFields::int($usage, 'input_tokens'),
             JsonFields::int($usage, 'output_tokens'),
             JsonFields::optionalInt($usage, 'cache_read_input_tokens') ?? 0,
-            JsonFields::optionalInt($usage, 'cache_creation_input_tokens') ?? 0,
+            self::cacheWrite($creation, 'ephemeral_5m_input_tokens') ?? ($creation === null ? $total : 0),
+            self::cacheWrite($creation, 'ephemeral_1h_input_tokens') ?? 0,
         ];
+    }
+
+    /**
+     * Zápis do jedné životnosti cache z rozpadu `usage.cache_creation`.
+     */
+    private static function cacheWrite(?stdClass $creation, string $field): ?int
+    {
+        return $creation === null ? null : JsonFields::optionalInt($creation, $field);
     }
 
     private function start(int $index, stdClass $block): void
@@ -162,13 +176,25 @@ final class AnthropicDecoder implements Decoder
     {
         $this->reply->stop(self::stopReason(JsonFields::string(JsonFields::object($data, 'delta'), 'stop_reason')));
         $usage = JsonFields::object($data, 'usage');
-        [$input, , $cacheRead, $cacheWrite] = $this->usage;
+        [$input, , $cacheRead, $write5m, $write1h] = $this->usage;
+        $creation = JsonFields::optionalObject($usage, 'cache_creation');
+
+        // Rozpad z `message_delta` nahradí hodnoty z `message_start`, které jsou kumulativní.
+        // Samotný součet bez rozpadu už nic neupřesní (start ho má taky), proto se použije,
+        // jen když start zápis nevykázal vůbec.
+        if ($creation !== null) {
+            $write5m = self::cacheWrite($creation, 'ephemeral_5m_input_tokens') ?? 0;
+            $write1h = self::cacheWrite($creation, 'ephemeral_1h_input_tokens') ?? 0;
+        } elseif ($write5m + $write1h === 0) {
+            $write5m = JsonFields::optionalInt($usage, 'cache_creation_input_tokens') ?? 0;
+        }
 
         $this->usage = [
             JsonFields::optionalInt($usage, 'input_tokens') ?? $input,
             JsonFields::int($usage, 'output_tokens'),
             JsonFields::optionalInt($usage, 'cache_read_input_tokens') ?? $cacheRead,
-            JsonFields::optionalInt($usage, 'cache_creation_input_tokens') ?? $cacheWrite,
+            $write5m,
+            $write1h,
         ];
     }
 

@@ -30,7 +30,7 @@ final class AiServiceProvider extends ServiceProvider
         $this->app->bind(Drivers::class, fn (Application $app) => new Drivers($app->tagged(Drivers::TAG)));
 
         $this->app->bind(Pricing::class, function (): Pricing {
-            /** @var array<string, array{input: float|int, output: float|int, cache_read: float|int, cache_write: float|int}> $prices */
+            /** @var array<string, array{input: float|int, output: float|int, cache_read: float|int, cache_write_5m: float|int, cache_write_1h: float|int}> $prices */
             $prices = Config::array('ai.prices');
 
             return new Pricing($prices);

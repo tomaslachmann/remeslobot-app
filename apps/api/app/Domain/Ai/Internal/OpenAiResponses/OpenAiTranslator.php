@@ -14,6 +14,7 @@ use App\Domain\Ai\Internal\Provider\Translator;
 use App\Domain\Ai\Message;
 use App\Domain\Ai\ModelFailed;
 use App\Domain\Ai\OpaqueBlock;
+use App\Domain\Ai\PrefixSegment;
 use App\Domain\Ai\Prompt;
 use App\Domain\Ai\Role;
 use App\Domain\Ai\Text;
@@ -51,7 +52,7 @@ final readonly class OpenAiTranslator implements Translator
     public function request(Prompt $prompt): ProviderRequest
     {
         $reasoning = ReasoningModes::param($this->model, $prompt->thinking, $prompt->effort);
-        $instructions = implode("\n\n", [...$prompt->stablePrefix, ...($prompt->system === '' ? [] : [$prompt->system])]);
+        $instructions = implode("\n\n", [...self::prefixTexts($prompt), ...($prompt->system === '' ? [] : [$prompt->system])]);
         $body = array_filter([
             'model' => $this->model,
             'instructions' => $instructions === '' ? null : $instructions,
@@ -104,6 +105,7 @@ final readonly class OpenAiTranslator implements Translator
     /**
      * Klíč cache pro stabilní prefix: requesty se stejnými nástroji a prefixem jdou na stejnou
      * cache. OpenAI cachuje prefix sám, klíč jen směruje; bez stabilního prefixu se neposílá.
+     * Životnost segmentu OpenAI nemá jak vyjádřit, do klíče proto nepatří.
      */
     private static function cacheKey(Prompt $prompt): ?string
     {
@@ -113,7 +115,15 @@ final readonly class OpenAiTranslator implements Translator
 
         $tools = array_map(fn (Tool $tool) => [$tool->name, $tool->description, $tool->parametersSchema, $tool->strict], $prompt->tools);
 
-        return substr(hash('sha256', JsonObject::encode([$tools, $prompt->stablePrefix])), 0, 32);
+        return substr(hash('sha256', JsonObject::encode([$tools, self::prefixTexts($prompt)])), 0, 32);
+    }
+
+    /**
+     * @return list<string>
+     */
+    private static function prefixTexts(Prompt $prompt): array
+    {
+        return array_map(fn (PrefixSegment $segment) => $segment->text, $prompt->stablePrefix);
     }
 
     /**

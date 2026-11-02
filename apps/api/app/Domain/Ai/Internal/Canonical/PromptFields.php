@@ -2,11 +2,13 @@
 
 namespace App\Domain\Ai\Internal\Canonical;
 
+use App\Domain\Ai\CacheLifetime;
 use App\Domain\Ai\Canonical\Codec;
 use App\Domain\Ai\Effort;
 use App\Domain\Ai\Internal\JsonFields;
 use App\Domain\Ai\Internal\JsonObject;
 use App\Domain\Ai\OutputSchema;
+use App\Domain\Ai\PrefixSegment;
 use App\Domain\Ai\Thinking;
 use App\Domain\Ai\Tool;
 use Closure;
@@ -41,13 +43,13 @@ final readonly class PromptFields
     /**
      * Pojmenované argumenty konstruktoru `Prompt` kromě `system`, `messages` a `purpose`.
      *
-     * @return array{tools?: list<Tool>, maxTokens?: ?int, outputSchema?: ?OutputSchema, effort?: ?Effort, thinking?: Thinking, parallelToolCalls?: bool, stablePrefix?: list<string>}
+     * @return array{tools?: list<Tool>, maxTokens?: ?int, outputSchema?: ?OutputSchema, effort?: ?Effort, thinking?: Thinking, parallelToolCalls?: bool, stablePrefix?: list<PrefixSegment>}
      *
      * @throws InvalidArgumentException když pole chybí nebo má špatný tvar
      */
     public function read(stdClass $request): array
     {
-        /** @var array{tools?: list<Tool>, maxTokens?: ?int, outputSchema?: ?OutputSchema, effort?: ?Effort, thinking?: Thinking, parallelToolCalls?: bool, stablePrefix?: list<string>} */
+        /** @var array{tools?: list<Tool>, maxTokens?: ?int, outputSchema?: ?OutputSchema, effort?: ?Effort, thinking?: Thinking, parallelToolCalls?: bool, stablePrefix?: list<PrefixSegment>} */
         return $this->present($request, [
             'tools' => ['tools', fn () => array_map($this->tool(...), JsonFields::objects($request, 'tools'))],
             'max_tokens' => ['maxTokens', fn () => JsonFields::optionalInt($request, 'max_tokens')],
@@ -55,8 +57,22 @@ final readonly class PromptFields
             'effort' => ['effort', fn () => self::effort(JsonFields::optionalString($request, 'effort'))],
             'thinking' => ['thinking', fn () => Thinking::tryFrom(JsonFields::string($request, 'thinking')) ?? throw new InvalidArgumentException('Neznámé přemýšlení.')],
             'parallel_calls' => ['parallelToolCalls', fn () => JsonFields::bool($request, 'parallel_calls')],
-            'stable_prefix' => ['stablePrefix', fn () => JsonFields::strings($request, 'stable_prefix')],
+            'stable_prefix' => ['stablePrefix', fn () => array_map($this->segment(...), JsonFields::objects($request, 'stable_prefix'))],
         ]);
+    }
+
+    private function segment(stdClass $segment): PrefixSegment
+    {
+        $text = JsonFields::string($segment, 'text');
+
+        if ($this->allowMissing && ! property_exists($segment, 'lifetime')) {
+            return new PrefixSegment($text);
+        }
+
+        $lifetime = CacheLifetime::tryFrom(JsonFields::string($segment, 'lifetime'))
+            ?? throw new InvalidArgumentException('Neznámá životnost segmentu prefixu.');
+
+        return new PrefixSegment($text, $lifetime);
     }
 
     private function tool(stdClass $tool): Tool

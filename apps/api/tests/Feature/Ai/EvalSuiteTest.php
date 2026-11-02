@@ -3,6 +3,7 @@
 use App\Domain\Ai\Effort;
 use App\Domain\Ai\FakeModel;
 use App\Domain\Ai\Internal\Evals\EvalCase;
+use App\Domain\Ai\PrefixSegment;
 use App\Domain\Ai\Reply;
 use App\Domain\Ai\Thinking;
 use App\Domain\Ai\Usage;
@@ -141,7 +142,9 @@ it('důvod zastavení v případu je doménový, ne důvod poskytovatele', funct
 const OPTIONS_CASE = <<<'YAML'
     id: a
     system: 'Zákazník: Jana.'
-    stable_prefix: ['Jsi Bára, AI asistentka.', 'Firma: Hájek instalace.']
+    stable_prefix:
+      - {text: 'Jsi Bára, AI asistentka.', lifetime: short}
+      - {text: 'Firma: Hájek instalace.', lifetime: long}
     thinking: minimal
     effort: low
     parallel_calls: false
@@ -173,10 +176,29 @@ it('eval běží se stejnými parametry jako režim: přemýšlení, úsilí, sc
     }
 
     $prompt = $fake->prompts()[0];
-    expect([$prompt->thinking, $prompt->effort, $prompt->parallelToolCalls, $prompt->stablePrefix])
-        ->toBe([Thinking::Minimal, Effort::Low, false, ['Jsi Bára, AI asistentka.', 'Firma: Hájek instalace.']])
+    expect([$prompt->thinking, $prompt->effort, $prompt->parallelToolCalls])
+        ->toBe([Thinking::Minimal, Effort::Low, false])
+        ->and($prompt->stablePrefix)->toEqual([
+            PrefixSegment::short('Jsi Bára, AI asistentka.'),
+            PrefixSegment::long('Firma: Hájek instalace.'),
+        ])
         ->and($prompt->outputSchema?->name)->toBe('shrnuti')
         ->and($prompt->outputSchema?->schema)->toBe('{"type":"object","properties":{"shrnuti":{"type":"string"},"detail":{"type":"object","properties":{}}},"required":["shrnuti","detail"],"additionalProperties":false}');
+});
+
+it('segment prefixu bez životnosti v případu eval sady je krátký', function () {
+    $dir = storage_path('framework/testing/cases-'.uniqid());
+    File::ensureDirectoryExists($dir);
+    File::put($dir.'/a.yaml', "id: a\nsystem: ''\nstable_prefix:\n  - {text: 'Jsi Bára.'}\nmessages:\n  - {role: user, content: Ahoj}\nexpect:\n  text_contains: [ahoj]\n");
+    $fake = FakeModel::swap([Reply::withText('Ahoj!')]);
+
+    try {
+        $this->artisan('evals:run', ['--path' => $dir])->assertSuccessful();
+    } finally {
+        File::deleteDirectory($dir);
+    }
+
+    expect($fake->prompts()[0]->stablePrefix)->toEqual([PrefixSegment::short('Jsi Bára.')]);
 });
 
 it('vadné parametry volání v případu odmítne', function (string $from, string $to) {
@@ -193,7 +215,8 @@ it('vadné parametry volání v případu odmítne', function (string $from, str
     'přemýšlení' => ['thinking: minimal', 'thinking: trochu'],
     'úsilí' => ['effort: low', 'effort: none'],
     'paralelní volání' => ['parallel_calls: false', 'parallel_calls: ne'],
-    'prefix' => ["stable_prefix: ['Jsi Bára, AI asistentka.', 'Firma: Hájek instalace.']", 'stable_prefix: Jsi Bára.'],
+    'prefix' => ["stable_prefix:\n  - {text: 'Jsi Bára, AI asistentka.', lifetime: short}\n  - {text: 'Firma: Hájek instalace.', lifetime: long}", 'stable_prefix: Jsi Bára.'],
+    'životnost segmentu' => ['lifetime: long', 'lifetime: věčná'],
     'schéma bez jména' => ['  name: shrnuti', '  nazev: shrnuti'],
 ]);
 

@@ -3,6 +3,7 @@
 namespace App\Domain\Ai\Internal\AnthropicMessages;
 
 use App\Domain\Ai\Block;
+use App\Domain\Ai\CacheLifetime;
 use App\Domain\Ai\Effort;
 use App\Domain\Ai\Image;
 use App\Domain\Ai\Internal\JsonObject;
@@ -14,6 +15,7 @@ use App\Domain\Ai\Internal\Provider\Translator;
 use App\Domain\Ai\Message;
 use App\Domain\Ai\ModelFailed;
 use App\Domain\Ai\OpaqueBlock;
+use App\Domain\Ai\PrefixSegment;
 use App\Domain\Ai\Prompt;
 use App\Domain\Ai\Text;
 use App\Domain\Ai\Thinking;
@@ -27,7 +29,8 @@ use App\Domain\Ai\ToolResult;
  *
  * Pole `Promptu`: strict nástroj → `strict`, schéma odpovědi a úsilí → `output_config`,
  * přemýšlení → `thinking` podle modelu ({@see ThinkingModes}), bez paralelních volání →
- * `tool_choice.disable_parallel_tool_use`, stabilní prefix → `cache_control`.
+ * `tool_choice.disable_parallel_tool_use`, stabilní prefix → `cache_control` s životností
+ * segmentu (krátká cache, nebo hodinová u vrstvy 4).
  */
 final readonly class AnthropicTranslator implements Translator
 {
@@ -95,7 +98,8 @@ final readonly class AnthropicTranslator implements Translator
     /**
      * Systém jako text, nebo bloky, když má stabilní prefix: breakpoint cache dostane konec
      * každého segmentu prefixu (nejvýš posledních {@see self::MAX_CACHE_BREAKPOINTS}). Nástroje
-     * jsou v requestu před systémem, cache je tedy pokrývá taky. TTL je výchozích 5 minut.
+     * jsou v requestu před systémem, cache je tedy pokrývá taky. Krátká cache je výchozích
+     * 5 minut, dlouhá (vrstva 4) hodina.
      *
      * @return string|list<array<string, mixed>>|null
      */
@@ -106,13 +110,24 @@ final readonly class AnthropicTranslator implements Translator
         }
 
         $cached = array_slice(array_keys($prompt->stablePrefix), -self::MAX_CACHE_BREAKPOINTS);
-        $blocks = array_map(fn (string $segment, int $index) => [
+        $blocks = array_map(fn (PrefixSegment $segment, int $index) => [
             'type' => 'text',
-            'text' => $segment,
-            ...(in_array($index, $cached, true) ? ['cache_control' => ['type' => 'ephemeral']] : []),
+            'text' => $segment->text,
+            ...(in_array($index, $cached, true) ? ['cache_control' => self::cacheControl($segment)] : []),
         ], $prompt->stablePrefix, array_keys($prompt->stablePrefix));
 
         return $prompt->system === '' ? $blocks : [...$blocks, ['type' => 'text', 'text' => $prompt->system]];
+    }
+
+    /**
+     * @return array{type: 'ephemeral', ttl?: '1h'}
+     */
+    private static function cacheControl(PrefixSegment $segment): array
+    {
+        return [
+            'type' => 'ephemeral',
+            ...($segment->lifetime === CacheLifetime::Long ? ['ttl' => '1h'] : []),
+        ];
     }
 
     /**

@@ -13,6 +13,7 @@ use App\Domain\Ai\Stream\Event;
 use App\Domain\Ai\Stream\TextDelta;
 use App\Domain\Ai\Text;
 use App\Domain\Ai\ToolResult;
+use App\Domain\Ai\Usage;
 use Illuminate\Support\Facades\Log;
 use Illuminate\Support\Facades\Storage;
 use Tests\Support\RecordedTransport;
@@ -162,6 +163,32 @@ it('došlé kontextové okno vrátí odpověď s důvodem, ne selhání', functi
 
     expect($reply->stopReason)->toBe(StopReason::ContextExceeded)
         ->and($reply->text())->toBe('Část odpovědi');
+});
+
+it('zápis do cache rozdělí podle životnosti z usage.cache_creation', function () {
+    $start = ['type' => 'message_start', 'message' => [
+        'id' => 'msg_3', 'type' => 'message', 'role' => 'assistant', 'model' => 'claude-haiku-5-5', 'content' => [],
+        'stop_reason' => null, 'stop_sequence' => null,
+        // Usage z dokumentace Anthropicu k hodinové cache.
+        'usage' => [
+            'input_tokens' => 2048,
+            'output_tokens' => 1,
+            'cache_read_input_tokens' => 1800,
+            'cache_creation_input_tokens' => 248,
+            'cache_creation' => ['ephemeral_5m_input_tokens' => 148, 'ephemeral_1h_input_tokens' => 100],
+        ],
+    ]];
+    $end = ['type' => 'message_delta', 'delta' => ['stop_reason' => 'end_turn', 'stop_sequence' => null], 'usage' => ['output_tokens' => 503]];
+
+    expect(decodeStream([$start, ...textBlockEvents(0, 'Hotovo.'), $end, ['type' => 'message_stop']])->usage)
+        ->toEqual(new Usage(2048, 503, 1800, 148, 100));
+});
+
+it('součet zápisu bez rozpadu podle životnosti patří krátké cache', function () {
+    $events = stoppedEvents('end_turn', textBlockEvents(0, 'Hotovo.'));
+    $events[0]['message']['usage']['cache_creation_input_tokens'] = 42;
+
+    expect(decodeStream($events)->usage)->toEqual(new Usage(10, 5, 0, 42, 0));
 });
 
 it('důvod zastavení převede na doménový; neznámý na Unknown', function (string $api, StopReason $domain) {

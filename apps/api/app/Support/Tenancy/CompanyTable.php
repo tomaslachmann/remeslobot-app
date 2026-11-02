@@ -6,7 +6,6 @@ use Illuminate\Database\Connection;
 use Illuminate\Database\Schema\Blueprint;
 use Illuminate\Database\Schema\ColumnDefinition;
 use Illuminate\Support\Facades\DB;
-use LogicException;
 
 /**
  * Pomocníci pro migrace firemních tabulek (ADR 0038).
@@ -96,26 +95,7 @@ final class CompanyTable
             Roles::RETENTION => 'select, delete',
         ];
 
-        /** @var list<string> $existing */
-        $existing = $db->table('pg_roles')->whereIn('rolname', array_keys($grants))->pluck('rolname')->all();
-        $missing = array_diff(array_keys($grants), $existing);
-        if ($missing !== []) {
-            throw new LogicException(sprintf(
-                'Migrace tabulky %s potřebuje role %s: založ je podle docker/postgres/roles.sql (README, Role v databázi mimo Docker).',
-                $table,
-                implode(', ', $missing),
-            ));
-        }
-
-        $migrator = $db->scalar('select current_user');
-        if (in_array($migrator, array_keys($grants), true)) {
-            throw new LogicException(sprintf(
-                'Migrace tabulky %s běží pod rolí %s, které by enableLogRls odebrala práva. Spusť ji jako vlastník schématu (--database=%s).',
-                $table,
-                $migrator,
-                Connections::OWNER,
-            ));
-        }
+        Roles::assertMigratable($db, $table, array_keys($grants));
 
         self::policies($db, $table, [
             'select' => ['using' => self::tenant($db, 'company_id')],

@@ -74,7 +74,7 @@ psql "$ADMIN_URL" -v ON_ERROR_STOP=1 \
 - `owner` je vlastník schématu, pod kterým běží migrace (`DB_OWNER_USERNAME`); nově vytvořené tabulky přes výchozí práva zpřístupní aplikaci. Musí být superuser nebo mít `BYPASSRLS` (viz výš).
 - Skript založí chybějící `remeslobot_app` a `remeslobot_retention` a u existujících vynutí atributy a heslo: aplikace `NOBYPASSRLS`, retence `BYPASSRLS`, žádná superuser. Jde pustit opakovaně, třeba po rotaci hesel. Bez kterékoli proměnné skončí chybou.
 - Jména rolí jsou pevná (`App\Support\Tenancy\Roles`): `DB_USERNAME` musí být `remeslobot_app`, `DB_RETENTION_USERNAME` `remeslobot_retention`.
-- Migrace (`php artisan migrate --database=pgsql_owner`) potřebují obě role už založené: `CompanyTable::enableLogRls` jim nastavuje práva a když některá v `pg_roles` chybí, migrace srozumitelně selže. Přihlašovací údaje retence (`DB_RETENTION_*`) migrace nepotřebuje, jen `model:prune`.
+- Migrace (`php artisan migrate --database=pgsql_owner`) potřebují obě role už založené: `CompanyTable::enableLogRls` a `SharedTable::readOnlyForApp` jim nastavují práva a když některá v `pg_roles` chybí, migrace srozumitelně selže (kontrola je jedna, `Roles::assertMigratable`). Přihlašovací údaje retence (`DB_RETENTION_*`) migrace nepotřebuje, jen `model:prune`.
 
 ## Kontrakt API
 

@@ -2,6 +2,7 @@
 
 namespace Tests\Support;
 
+use App\Domain\Company\Company;
 use App\Domain\People\Identifiers\InvalidIdentifier;
 use App\Domain\People\Identifiers\Phone\PhoneType;
 use Illuminate\Contracts\Support\Arrayable;
@@ -40,7 +41,7 @@ final class PersonalData
      * @param  list<string>  $values
      * @return list<string>
      */
-    public static function found(mixed $payload, array $values, string $phoneRegion = 'CZ'): array
+    public static function found(mixed $payload, array $values, string $phoneRegion = Company::DEFAULT_PHONE_REGION): array
     {
         $texts = self::texts($payload);
         $needles = array_merge(...array_map(fn (string $value) => self::needles($value, $phoneRegion), $values));

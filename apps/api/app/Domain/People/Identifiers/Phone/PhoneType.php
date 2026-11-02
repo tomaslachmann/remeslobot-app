@@ -10,8 +10,8 @@ use libphonenumber\PhoneNumberUtil;
 
 /**
  * Telefonní číslo v E.164 (`+420777123456`). Číslo bez předvolby používá region firmy.
- * Číslo, které podle plánu číslování neexistuje,
- * je neplatné, ať se nikdo nespáruje podle překlepu.
+ * Produkční poskytovatel regionu vyžaduje aktivní kontext firmy. Číslo, které podle plánu
+ * číslování neexistuje, je neplatné, aby se nikdo nespároval podle překlepu.
  */
 final class PhoneType implements IdentifierType
 {

@@ -4,17 +4,13 @@ namespace App\Domain\Company\Actions;
 
 use App\Domain\Actions\Action;
 use App\Domain\Actions\ActionContext;
-use App\Domain\Actions\ActorKind;
 use App\Domain\Actions\AggregateVersion;
 use App\Domain\Actions\LockedAggregate;
 use App\Domain\Actions\Rejection;
 use App\Domain\Company\Company;
+use App\Domain\Company\CompanyRoles;
 use App\Domain\Company\Events\PhoneRegionChanged;
-use App\Domain\Company\Membership;
-use App\Domain\Company\MembershipRole;
-use App\Domain\Company\MembershipState;
-use libphonenumber\PhoneNumberUtil;
-use LogicException;
+use App\Domain\Company\Phone\PhoneRegions;
 
 final readonly class SetPhoneRegion implements Action
 {
@@ -22,13 +18,9 @@ final readonly class SetPhoneRegion implements Action
 
     public function handle(ActionContext $context): array
     {
-        if ($context->actor->kind !== ActorKind::Tradesman || $context->actor->id === null
-            || ! Membership::query()->where('user_id', $context->actor->id)
-                ->where('role', MembershipRole::Owner->value)
-                ->where('state', MembershipState::Active->value)->exists()) {
-            throw new LogicException('Telefonní region mění jen aktivní vlastník firmy.');
-        }
-        if (! in_array($this->region, PhoneNumberUtil::getInstance()->getSupportedRegions(), true)) {
+        // Nastavení regionu smí měnit jen vlastník firmy (rozhodnutí #133).
+        CompanyRoles::requireOwner($context);
+        if (! PhoneRegions::supports($this->region)) {
             throw new Rejection('invalid_phone_region', 'Neplatný telefonní region; použijte podporovaný kód velkými písmeny.');
         }
         $company = LockedAggregate::find(Company::class, $context->companyId());

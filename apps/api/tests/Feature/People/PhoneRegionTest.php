@@ -4,6 +4,7 @@ use App\Domain\Actions\Actions;
 use App\Domain\Actions\Actor;
 use App\Domain\Actions\Outcome;
 use App\Domain\Company\Actions\AddMember;
+use App\Domain\Company\Actions\CreateCompany;
 use App\Domain\Company\Actions\SetPhoneRegion;
 use App\Domain\Company\Company;
 use App\Domain\People\Identifiers\IdentifierTypes;
@@ -12,6 +13,7 @@ use App\Domain\Rooms\Senders\SenderIdentification;
 use App\Domain\Rooms\Senders\SenderKind;
 use App\Support\Tenancy\CompanyContext;
 use Illuminate\Support\Facades\DB;
+use Illuminate\Support\Str;
 use Tests\Support\Firmy;
 use Tests\Support\People;
 
@@ -106,9 +108,18 @@ it('region změní jen aktivní vlastník dané firmy', function () {
     $pending = Firmy::user();
     $actions->run(Actor::system($company->id), new AddMember($pending->id, 'owner'));
 
-    expect(fn () => $actions->run(Actor::tradesman($company->id, $pending->id), new SetPhoneRegion('SK', 1)))->toThrow(LogicException::class, 'aktivní vlastník')
-        ->and(fn () => $actions->run(Actor::tradesman($company->id, $member->id), new SetPhoneRegion('SK', 1)))->toThrow(LogicException::class, 'aktivní vlastník')
-        ->and(fn () => $actions->run(Actor::tradesman($company->id, $outside->id), new SetPhoneRegion('SK', 1)))->toThrow(LogicException::class, 'aktivní vlastník')
-        ->and(fn () => $actions->run(Actor::system($company->id), new SetPhoneRegion('SK', 1)))->toThrow(LogicException::class, 'aktivní vlastník')
+    expect($actions->run(Actor::tradesman($company->id, $pending->id), new SetPhoneRegion('SK', 1))->data['code'])->toBe('owner_required')
+        ->and($actions->run(Actor::tradesman($company->id, $member->id), new SetPhoneRegion('SK', 1))->data['code'])->toBe('owner_required')
+        ->and($actions->run(Actor::tradesman($company->id, $outside->id), new SetPhoneRegion('SK', 1))->data['code'])->toBe('owner_required')
+        ->and(fn () => $actions->run(Actor::system($company->id), new SetPhoneRegion('SK', 1)))->toThrow(LogicException::class, 'uživatelského aktéra')
         ->and($actions->run($owner, new SetPhoneRegion('SK', 1))->ok())->toBeTrue();
+});
+
+it('firma může při založení zvolit region pro národní čísla', function () {
+    $companyId = (string) Str::uuid7();
+    $result = app(Actions::class)->run(Actor::system($companyId), new CreateCompany('slovak-company', 'Slovenská firma', 'SK'));
+    $identifier = CompanyContext::run($companyId, fn () => app(IdentifierTypes::class)->identify('phone', '0905123456'));
+
+    expect($result->ok())->toBeTrue()->and($identifier->value)->toBe('+421905123456')
+        ->and(fn () => new CreateCompany('invalid-company', 'Firma', 'XX'))->toThrow(InvalidArgumentException::class, 'Neplatný telefonní region');
 });

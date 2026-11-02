@@ -5,7 +5,8 @@
 #   description  co případ ověřuje a proč
 #   system       systémový prompt
 #   messages     rozhovor do chvíle, kdy má odpovědět model; role `user` nebo `assistant`, `content` je text
-#   tools        (volitelné) nástroje, které model smí navrhnout: name, description, parameters_schema (JSON Schema)
+#   tools        (volitelné) nástroje, které model smí navrhnout: name, description, parameters_schema
+#                (JSON Schema), strict (volitelné, výchozí false; strict schémata hlídá rozpočet schémat)
 #   expect       deterministické kontroly odpovědi, všechny musí platit:
 #     text_contains      podřetězce, které text musí obsahovat (bez ohledu na velikost písmen)
 #     text_not_contains  podřetězce, které text obsahovat nesmí

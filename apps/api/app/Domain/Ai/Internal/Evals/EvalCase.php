@@ -84,11 +84,11 @@ final readonly class EvalCase
                 return new Message($role, [new Text($message['content'])]);
             }, $messages)),
             tools: array_values(array_map(function (mixed $tool) use ($field): Tool {
-                if (! $tool instanceof stdClass || ! is_string($tool->name ?? null) || ! is_string($tool->description ?? null) || ! ($tool->parameters_schema ?? null) instanceof stdClass) {
+                if (! $tool instanceof stdClass || ! is_string($tool->name ?? null) || ! is_string($tool->description ?? null) || ! ($tool->parameters_schema ?? null) instanceof stdClass || ! is_bool($tool->strict ?? false)) {
                     throw $field('tools', $tool);
                 }
 
-                return new Tool($tool->name, $tool->description, json_encode($tool->parameters_schema, JSON_THROW_ON_ERROR));
+                return new Tool($tool->name, $tool->description, json_encode($tool->parameters_schema, JSON_THROW_ON_ERROR), $tool->strict ?? false);
             }, $tools)),
             expect: Expectations::fromArray($expect, $path),
         );

@@ -2,6 +2,7 @@
 
 namespace App\Domain\Ai\Internal\Provider;
 
+use App\Domain\Ai\Internal\ReplySchemas;
 use App\Domain\Ai\Internal\Transport\SseEvent;
 use App\Domain\Ai\Internal\Transport\Transport;
 use App\Domain\Ai\Model;
@@ -14,7 +15,8 @@ use Throwable;
 
 /**
  * Adaptér poskytovatele: překladač formátu API a transport. Podle poskytovatele ani formátu
- * se nevětví; to, co se liší, je v překladači a transportu.
+ * se nevětví; to, co se liší, je v překladači a transportu. Hotovou odpověď ověří proti
+ * schématům promptu ({@see ReplySchemas}).
  *
  * Do {@see ModelFailed} balí všechno, co vyhodí překladač, transport, síť nebo stream, i nečekanou
  * chybu (`TypeError` z události v nečekaném tvaru). Výjimka z `$onEvent` volajícího vzniká
@@ -55,7 +57,10 @@ final readonly class ProviderModel implements Model
         }
 
         try {
-            return $decoder->finish();
+            $reply = $decoder->finish();
+            ReplySchemas::assertValid($prompt, $reply);
+
+            return $reply;
         } catch (Throwable $e) {
             throw $this->failed($e);
         }

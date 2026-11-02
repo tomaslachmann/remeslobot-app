@@ -1,5 +1,6 @@
 <?php
 
+use App\Support\Tenancy\Connections;
 use Illuminate\Support\Str;
 use Pdo\Mysql;
 
@@ -15,7 +16,12 @@ $pgsql = [
     'prefix' => '',
     'prefix_indexes' => true,
     'search_path' => 'public',
+    // Sezení v UTC jako aplikace: časy bez posunu se čtou i zapisují stejně a výpočty
+    // s intervaly nezávisí na letním čase serveru.
+    'timezone' => 'UTC',
     'sslmode' => env('DB_SSLMODE', 'prefer'),
+    // Hodnoty v SQL chybových hláškách skryté: můžou obsahovat osobní údaje (ADR 0040).
+    'mask_bindings_in_exception_messages' => true,
 ];
 
 return [
@@ -99,16 +105,36 @@ return [
             ]) : [],
         ],
 
-        'pgsql' => $pgsql,
+        Connections::APP => $pgsql,
+
+        // Technické logy (záznamy volání modelu) se zapisují vlastním spojením mimo
+        // transakci volajícího, pod stejnou aplikační rolí. Čtou se přes `pgsql` (ADR 0035).
+        // Zápis může čekat na zámky volajícího (cizí klíč na zamčenou firmu): po lock_timeout
+        // selže a nahlásí se, místo aby proces čekal sám na sebe.
+        Connections::LOG => [
+            ...$pgsql,
+            'server_options' => ['lock_timeout' => '5s'],
+        ],
 
         // Vlastník schématu: jen migrace a údržba. Aplikace běží jako `pgsql`
         // pod rolí bez BYPASSRLS, aby RLS opravdu chránila (ADR 0011, 0038).
         // Stejné nastavení jako `pgsql`, liší se jen přihlášení.
-        'pgsql_owner' => [
+        Connections::OWNER => [
             ...$pgsql,
             'url' => env('DB_OWNER_URL'),
             'username' => env('DB_OWNER_USERNAME', 'root'),
             'password' => env('DB_OWNER_PASSWORD', ''),
+        ],
+
+        // Mazání po retenci (`model:prune`): role s BYPASSRLS, která smí jen číst a mazat
+        // tabulky, na které jí to dá migrace (`CompanyTable::enableLogRls`). Není vlastník
+        // schématu ani superuser (ADR 0035). Liší se jen přihlášení. Výchozí roli nemá:
+        // bez ní spojení selže až při použití (`Connections::register`).
+        Connections::RETENTION => [
+            ...$pgsql,
+            'url' => env('DB_RETENTION_URL'),
+            'username' => env('DB_RETENTION_USERNAME'),
+            'password' => env('DB_RETENTION_PASSWORD', ''),
         ],
 
         'sqlsrv' => [

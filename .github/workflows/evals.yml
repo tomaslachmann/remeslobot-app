@@ -1,0 +1,85 @@
+name: Eval sada
+
+# Eval sada volá skutečný model a stojí peníze. Běží jen ručně nebo v noci, nikdy na PR.
+on:
+  workflow_dispatch:
+    inputs:
+      model:
+        description: "ID modelu (prázdné = ai.model z konfigurace)"
+        required: false
+        default: ""
+  schedule:
+    - cron: "40 2 * * *"
+
+permissions:
+  contents: read
+
+concurrency:
+  group: evals
+  cancel-in-progress: false
+
+jobs:
+  evals:
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    defaults:
+      run:
+        working-directory: apps/api
+    services:
+      postgres:
+        image: postgres:18
+        env:
+          POSTGRES_USER: remeslobot
+          POSTGRES_PASSWORD: remeslobot
+          POSTGRES_DB: remeslobot
+        ports: ["5432:5432"]
+        options: >-
+          --health-cmd "pg_isready -U remeslobot"
+          --health-interval 2s
+          --health-retries 30
+    env:
+      DB_HOST: 127.0.0.1
+      AI_DRIVER: bedrock
+    # Klíč k Bedrocku dostanou jen dva kroky níž, ne akce třetích stran ani composer.
+    steps:
+      - name: Bez klíče k Bedrocku se eval nepouští
+        id: key
+        env:
+          AWS_BEARER_TOKEN_BEDROCK: ${{ secrets.AWS_BEARER_TOKEN_BEDROCK }}
+        run: |
+          if [ -z "$AWS_BEARER_TOKEN_BEDROCK" ]; then
+            echo "::notice::Chybí secret AWS_BEARER_TOKEN_BEDROCK, eval sada se přeskočila."
+            echo "skip=true" >> "$GITHUB_OUTPUT"
+          fi
+        working-directory: .
+      - if: steps.key.outputs.skip != 'true'
+        uses: actions/checkout@v4
+      - if: steps.key.outputs.skip != 'true'
+        uses: shivammathur/setup-php@v2
+        with:
+          php-version: "8.5"
+          extensions: pdo_pgsql, intl, zip, bcmath
+          coverage: none
+      - if: steps.key.outputs.skip != 'true'
+        run: composer install --no-interaction --no-progress --prefer-dist
+      - if: steps.key.outputs.skip != 'true'
+        name: Role a práva (docker/postgres/roles.sql)
+        working-directory: .
+        env:
+          PGPASSWORD: remeslobot
+        run: psql -h 127.0.0.1 -U remeslobot -d remeslobot -v ON_ERROR_STOP=1 -v owner=remeslobot -v app_password=remeslobot_app -v retention_password=remeslobot_retention -f docker/postgres/roles.sql
+      - if: steps.key.outputs.skip != 'true'
+        run: cp .env.example .env && php artisan key:generate && php artisan migrate --database=pgsql_owner --force
+      - if: steps.key.outputs.skip != 'true'
+        env:
+          MODEL: ${{ inputs.model }}
+          AWS_BEARER_TOKEN_BEDROCK: ${{ secrets.AWS_BEARER_TOKEN_BEDROCK }}
+        run: php artisan evals:run ${MODEL:+"--model=$MODEL"}
+      - if: always() && steps.key.outputs.skip != 'true'
+        uses: actions/upload-artifact@v4
+        with:
+          name: eval-report
+          path: apps/api/storage/app/evals/*.json
+          if-no-files-found: ignore
+          # Report obsahuje text odpovědí modelu.
+          retention-days: 7

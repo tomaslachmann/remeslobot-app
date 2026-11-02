@@ -2,6 +2,7 @@
 
 namespace App\Support\Tenancy;
 
+use Illuminate\Database\Connection;
 use Illuminate\Database\Schema\Blueprint;
 use Illuminate\Database\Schema\ColumnDefinition;
 use Illuminate\Support\Facades\DB;
@@ -42,22 +43,20 @@ final class CompanyTable
     public static function enableRls(string $table, string $column = 'company_id', ?string $connection = null): void
     {
         $db = DB::connection($connection);
-        $grammar = $db->getQueryGrammar();
-        $quotedTable = $grammar->wrapTable($table);
-        $tenant = sprintf('%s = %s', $grammar->wrap($column), self::CURRENT_COMPANY);
+        $tenant = self::tenant($db, $column);
         // Zápis jen uvnitř `Actions::run` a jen do firmy, za kterou akce běží (ADR 0035).
-        $write = sprintf("%s and %s::text = current_setting('app.in_action', true)", $tenant, $grammar->wrap($column));
+        $write = sprintf("%s and %s::text = current_setting('app.in_action', true)", $tenant, $db->getQueryGrammar()->wrap($column));
 
-        $db->statement("alter table {$quotedTable} enable row level security");
-        $db->statement("alter table {$quotedTable} force row level security");
-        $db->statement("create policy company_read on {$quotedTable} for select using ({$tenant})");
-        $db->statement("create policy company_insert on {$quotedTable} for insert with check ({$write})");
-        $db->statement("create policy company_update on {$quotedTable} for update using ({$tenant}) with check ({$write})");
-        $db->statement("create policy company_delete on {$quotedTable} for delete using ({$write})");
+        self::policies($db, $table, [
+            'select' => ['using' => $tenant],
+            'insert' => ['check' => $write],
+            'update' => ['using' => $tenant, 'check' => $write],
+            'delete' => ['using' => $write],
+        ]);
 
         // DELETE nemá WITH CHECK, takže by mimo akci nebo v kontextu jiné firmy, než za
         // kterou akce běží, tiše smazal 0 řádků. Trigger z toho udělá chybu, stejně jako
-        // u INSERT a UPDATE. Vnořená akce za jinou firmu přepne příznak i kontext.
+        // u INSERT a UPDATE.
         $db->statement(<<<'SQL'
             create or replace function require_action_for_delete() returns trigger language plpgsql as $$
             begin
@@ -69,6 +68,73 @@ final class CompanyTable
             end
             $$
             SQL);
-        $db->statement("create trigger require_action_for_delete before delete on {$quotedTable} for each statement execute function require_action_for_delete()");
+        $db->statement(sprintf('create trigger require_action_for_delete before delete on %s for each statement execute function require_action_for_delete()', $db->getQueryGrammar()->wrapTable($table)));
+    }
+
+    /**
+     * RLS a práva pro technický log, který aplikace zapisuje mimo `Actions::run` (ADR 0035).
+     * Zapisuje se spojením {@see Connections::LOG}: pod stejnou aplikační rolí, jen kvůli
+     * samostatné transakci, kterou rollback volajícího nesmaže. Firma záznamu je firma
+     * z `CompanyContext` na spojení, kterým se zapisuje nebo čte:
+     * - číst jde jen záznamy firmy v kontextu, záznamy bez firmy (evaly) aplikace nevidí;
+     * - zapsat jde jen záznam firmy v kontextu, bez kontextu jen záznam bez firmy;
+     * - měnit ani mazat aplikace nesmí vůbec (chyba, ne tichá nula);
+     * - číst a mazat napříč firmami smí jen retenční role.
+     *
+     * Práva nastaví celá a nezávisle na výchozích právech schématu: oběma rolím
+     * ({@see Roles}) všechno odebere, pak aplikaci dá čtení a zápis, retenci čtení
+     * a mazání. Role musí existovat a migrace musí běžet pod vlastníkem, ne pod žádnou z nich.
+     */
+    public static function enableLogRls(string $table, ?string $connection = null): void
+    {
+        $db = DB::connection($connection);
+        $quoted = $db->getQueryGrammar()->wrapTable($table);
+        $column = $db->getQueryGrammar()->wrap('company_id');
+        $grants = [
+            Roles::APP => 'select, insert',
+            Roles::RETENTION => 'select, delete',
+        ];
+
+        Roles::assertMigratable($db, $table, array_keys($grants));
+
+        self::policies($db, $table, [
+            'select' => ['using' => self::tenant($db, 'company_id')],
+            'insert' => ['check' => sprintf('%s is not distinct from %s', $column, self::CURRENT_COMPANY)],
+        ]);
+
+        $wrap = fn (string $role) => $db->getQueryGrammar()->wrap($role);
+        $db->statement(sprintf('revoke all on %s from %s', $quoted, implode(', ', array_map($wrap, array_keys($grants)))));
+        foreach ($grants as $role => $privileges) {
+            $db->statement(sprintf('grant %s on %s to %s', $privileges, $quoted, $wrap($role)));
+        }
+    }
+
+    /**
+     * Zapne a vynutí RLS (i pro vlastníka tabulky) a vytvoří politiky `company_<příkaz>`.
+     *
+     * @param  array<'select'|'insert'|'update'|'delete', array{using?: string, check?: string}>  $policies
+     */
+    private static function policies(Connection $db, string $table, array $policies): void
+    {
+        $quoted = $db->getQueryGrammar()->wrapTable($table);
+
+        $db->statement("alter table {$quoted} enable row level security");
+        $db->statement("alter table {$quoted} force row level security");
+
+        foreach ($policies as $command => $policy) {
+            $db->statement(sprintf(
+                'create policy company_%s on %s for %s%s%s',
+                $command,
+                $quoted,
+                $command,
+                isset($policy['using']) ? " using ({$policy['using']})" : '',
+                isset($policy['check']) ? " with check ({$policy['check']})" : '',
+            ));
+        }
+    }
+
+    private static function tenant(Connection $db, string $column): string
+    {
+        return sprintf('%s = %s', $db->getQueryGrammar()->wrap($column), self::CURRENT_COMPANY);
     }
 }

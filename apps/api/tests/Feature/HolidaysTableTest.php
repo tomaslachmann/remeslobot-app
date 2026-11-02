@@ -1,5 +1,6 @@
 <?php
 
+use App\Support\Tenancy\Connections;
 use App\Support\Time\DatabaseHolidayCalendar;
 use App\Support\Time\HolidayCalendar;
 use App\Support\Time\LocalDate;
@@ -50,7 +51,7 @@ it('rok, který tabulka nepokrývá, je chyba, ne „žádný svátek“', funct
 
 it('rok, který tabulka pokrývá jen zčásti, je chyba, ne „žádný svátek“', function () {
     // Aplikace do tabulky nezapíše; řádek vloží vlastník a po testu ho smaže.
-    $vlastnik = DB::connection('pgsql_owner');
+    $vlastnik = DB::connection(Connections::OWNER);
     $vlastnik->table('holidays')->insert(['date' => '2040-01-01', 'name' => 'Den obnovy samostatného českého státu, Nový rok']);
 
     try {

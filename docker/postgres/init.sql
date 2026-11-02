@@ -1,11 +1,13 @@
--- Spouští se jen při prvním startu prázdného svazku (docker-entrypoint-initdb.d).
--- Vlastník schématu `remeslobot` pouští migrace; aplikace běží jako `remeslobot_app`
--- bez BYPASSRLS, jinak by RLS nic nechránila (ADR 0011, 0038).
+-- Spouští se jen při prvním startu prázdného svazku (docker-entrypoint-initdb.d) jako
+-- superuser `remeslobot`, který je i vlastníkem schématu a pouští migrace.
+-- Role a práva jsou v roles.sql, stejně jako v CI; hesla odpovídají .env.example.
 CREATE DATABASE remeslobot_test OWNER remeslobot;
-CREATE ROLE remeslobot_app LOGIN PASSWORD 'remeslobot_app' NOSUPERUSER NOBYPASSRLS;
-GRANT CONNECT ON DATABASE remeslobot, remeslobot_test TO remeslobot_app;
+
+\set owner remeslobot
+\set app_password remeslobot_app
+\set retention_password remeslobot_retention
 
 \connect remeslobot
-\i /docker/postgres/grants.sql
+\i /docker/postgres/roles.sql
 \connect remeslobot_test
-\i /docker/postgres/grants.sql
+\i /docker/postgres/roles.sql

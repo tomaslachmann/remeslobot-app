@@ -8,7 +8,8 @@ use Illuminate\Support\Facades\DB;
  * Příznak `app.in_action` pro transakci: ID firmy, za kterou právě běží akce.
  * RLS povolí zápis jen do řádků této firmy, takže zápis mimo `Actions::run`
  * i zápis do cizí firmy uvnitř akce databáze odmítne (ADR 0035, 0038).
- * Vnořená akce za jinou firmu příznak dočasně přepne a po skončení vrátí.
+ * Vnořená akce příznak dočasně přepne a po skončení vrátí; akci za jinou firmu uvnitř
+ * akce nepustí už `CompanyContext::run()`.
  */
 final class WriteGuard
 {

@@ -35,16 +35,20 @@
         <env name="DB_DATABASE" force="true" value="remeslobot_test"/>
         <env name="DB_URL" force="true" value=""/>
         <env name="DB_OWNER_URL" force="true" value=""/>
+        <env name="DB_RETENTION_URL" force="true" value=""/>
         <!-- Laravel čte proměnné i z $_SERVER; bez těchto by DB_URL z prostředí kontejneru vyhrálo nad env výše. -->
         <server name="APP_DEBUG" value="false"/>
         <server name="DB_DATABASE" value="remeslobot_test"/>
         <server name="DB_URL" value=""/>
         <server name="DB_OWNER_URL" value=""/>
+        <server name="DB_RETENTION_URL" value=""/>
         <env name="MAIL_MAILER" value="array"/>
         <env name="QUEUE_CONNECTION" value="sync"/>
         <env name="SESSION_DRIVER" value="array"/>
         <env name="PULSE_ENABLED" value="false"/>
         <env name="TELESCOPE_ENABLED" value="false"/>
         <env name="NIGHTWATCH_ENABLED" value="false"/>
+        <env name="AI_DRIVER" value="fake"/>
+        <env name="AWS_BEARER_TOKEN_BEDROCK" value=""/>
     </php>
 </phpunit>

@@ -9,14 +9,12 @@ use libphonenumber\PhoneNumberFormat;
 use libphonenumber\PhoneNumberUtil;
 
 /**
- * Telefonní číslo v E.164 (`+420777123456`). Číslo bez předvolby se bere jako české:
- * pilot jede pro české firmy (vize v4). Číslo, které podle plánu číslování neexistuje,
- * je neplatné, ať se nikdo nespáruje podle překlepu.
+ * Telefonní číslo v E.164 (`+420777123456`). Číslo bez předvolby používá region firmy.
+ * Produkční poskytovatel regionu vyžaduje aktivní kontext firmy. Číslo, které podle plánu
+ * číslování neexistuje, je neplatné, aby se nikdo nespároval podle překlepu.
  */
 final class PhoneType implements IdentifierType
 {
-    private const string DEFAULT_REGION = 'CZ';
-
     /**
      * Tvar telefonního čísla: volitelně `tel:`, pak jen `+`, číslice, mezery a oddělovače
      * `().-/`. Nezlomitelné a jiné vodorovné mezery (U+00A0 z kopírování z webu) se před
@@ -24,6 +22,8 @@ final class PhoneType implements IdentifierType
      * knihovna by je jinak tiše zahodila a spárovala číslo vytažené z věty.
      */
     private const string SHAPE = '~^(?:tel:)?([0-9\s().\-/+]+)$~i';
+
+    public function __construct(private readonly PhoneRegion $region) {}
 
     public function name(): string
     {
@@ -41,7 +41,7 @@ final class PhoneType implements IdentifierType
         $numbers = PhoneNumberUtil::getInstance();
 
         try {
-            $number = $numbers->parse($shape[1], self::DEFAULT_REGION);
+            $number = $numbers->parse($shape[1], $this->region->current());
         } catch (NumberParseException) {
             throw InvalidIdentifier::of($this->name());
         }

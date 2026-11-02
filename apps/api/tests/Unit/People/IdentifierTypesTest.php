@@ -4,10 +4,11 @@ use App\Domain\People\Identifiers\Email\EmailType;
 use App\Domain\People\Identifiers\IdentifierTypes;
 use App\Domain\People\Identifiers\InvalidIdentifier;
 use App\Domain\People\Identifiers\Phone\PhoneType;
+use Tests\Support\People\FixedPhoneRegion;
 
 function identifierTypes(): IdentifierTypes
 {
-    return new IdentifierTypes([new PhoneType, new EmailType]);
+    return new IdentifierTypes([new PhoneType(new FixedPhoneRegion('CZ')), new EmailType]);
 }
 
 it('telefon převede na E.164, číslo bez předvolby bere jako české', function (string $zapis, string $e164) {
@@ -60,7 +61,7 @@ it('chybová zpráva neopakuje hodnotu: je to osobní údaj', function () {
 
 it('neznámý druh odmítne a registr nepustí modul nesprávného typu ani dva druhy se stejným jménem', function () {
     expect(fn () => identifierTypes()->identify('fax', '+420777123456'))->toThrow(InvalidIdentifier::class, 'Neznámý druh identifikátoru fax.')
-        ->and(fn () => new IdentifierTypes([new PhoneType, new PhoneType]))->toThrow(LogicException::class, 'Druh identifikátoru phone je registrovaný dvakrát')
+        ->and(fn () => new IdentifierTypes([new PhoneType(new FixedPhoneRegion('CZ')), new PhoneType(new FixedPhoneRegion('CZ'))]))->toThrow(LogicException::class, 'Druh identifikátoru phone je registrovaný dvakrát')
         ->and(fn () => new IdentifierTypes([new stdClass]))->toThrow(LogicException::class, 'neimplementuje')
         ->and(identifierTypes()->names())->toBe(['phone', 'email']);
 });

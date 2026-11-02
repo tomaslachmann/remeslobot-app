@@ -1,0 +1,62 @@
+<?php
+
+use App\Domain\People\Identifiers\IdentifierTypes;
+use App\Domain\Rooms\AuthorKind;
+use App\Domain\Rooms\Channels\Channel;
+use App\Domain\Rooms\Channels\Channels;
+use App\Domain\Rooms\Channels\Sms\SmsChannel;
+use App\Domain\Rooms\MessageDirection;
+use App\Domain\Rooms\Screening\SenderScreens;
+use Illuminate\Support\Facades\DB;
+use Tests\Support\Rooms\BlockedSenders;
+
+function channel(string $name, ?string $identifierType): Channel
+{
+    return new class($name, $identifierType) implements Channel
+    {
+        public function __construct(private string $channelName, private ?string $identifierType) {}
+
+        public function name(): string
+        {
+            return $this->channelName;
+        }
+
+        public function senderIdentifierType(): ?string
+        {
+            return $this->identifierType;
+        }
+    };
+}
+
+it('hodnoty v kódu a CHECK v databázi se shodují', function (string $constraint, array $values) {
+    $check = (string) DB::scalar('select pg_get_constraintdef(oid) from pg_constraint where conname = ?', [$constraint]);
+    preg_match_all("/'([^']+)'/", $check, $inDatabase);
+
+    expect($inDatabase[1])->toEqualCanonicalizing($values);
+})->with([
+    'kanál' => fn () => ['room_messages_channel_check', app(Channels::class)->names()],
+    'směr' => fn () => ['room_messages_direction_check', array_column(MessageDirection::cases(), 'value')],
+    'autor' => fn () => ['room_messages_author_kind_check', array_column(AuthorKind::cases(), 'value')],
+]);
+
+it('registr kanálů odmítne dva kanály se stejným jménem', function () {
+    expect(fn () => new Channels([new SmsChannel, channel('sms', null)], app(IdentifierTypes::class)))
+        ->toThrow(LogicException::class, 'Kanál sms je registrovaný dvakrát');
+});
+
+it('registr kanálů odmítne kanál, který označuje odesílatele neznámým druhem identifikátoru', function () {
+    expect(fn () => new Channels([channel('fax', 'fax')], app(IdentifierTypes::class)))
+        ->toThrow(LogicException::class, 'Kanál fax označuje odesílatele neznámým druhem identifikátoru fax.');
+});
+
+it('testovací kanál registrovaný jen v testu projde registrem beze změny jádra', function () {
+    $channels = new Channels([channel('whatsapp', 'phone')], app(IdentifierTypes::class));
+
+    expect($channels->get('whatsapp')->senderIdentifierType())->toBe('phone')
+        ->and($channels->names())->toBe(['whatsapp']);
+});
+
+it('registr filtrů odesílatelů odmítne dva filtry se stejným jménem', function () {
+    expect(fn () => new SenderScreens([new BlockedSenders([], 'private_contact'), new BlockedSenders([], 'private_contact')]))
+        ->toThrow(LogicException::class, 'Filtr odesílatelů private_contact je registrovaný dvakrát');
+});

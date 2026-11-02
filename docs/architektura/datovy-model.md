@@ -127,6 +127,14 @@ erDiagram
 | `conversation_entries` | `user_id`, `local_date`, `seq`, `kind` (`text_user`, `text_assistant`, `block`, `proposal_ref`, `step_ref`, `day_summary`, `dictation`), `body jsonb`, `refs` | rozhovor s parťákem; nikdy se nemíchá s `room_messages`; diktát k místnosti má `refs.room_id` a zákazník ho nevidí |
 | `files` | `storage_key`, `mime`, `sha256`, `subject_type`, `subject_id`, `retention_class` | fotky, PDF, nahrávky; výmaz maže i objekt v úložišti |
 
+Upřesnění z implementace (#22):
+- Příchozí zpráva jde jen přes `Inbox::receive(companyId, IncomingMessage)` (modul `Rooms`) jako dva samostatné příkazy: `ResolveSender` (agregát člověk), pak `ReceiveMessage` (agregát zpráva), ne vnořeně. Místnost vznikne v příkazu zprávy (`firstOrCreate` nad unikátem); není to samostatný agregát a nemá `version`.
+- Místnost patří člověku bez ohledu na roli (`UNIQUE (company_id, person_id)`), jak s ní parťák podle role zachází, řeší scénář (#28) a #132. Místnost bez člověka (`person_id NULL`) je místnost jedné zprávy ze skrytého nebo neplatného čísla: každá taková zpráva má vlastní, ať se zprávy různých neznámých lidí nemíchají a parťák jednomu nečte zprávy druhého. Přiřazení k člověku je pozdější práce (sloučení lidí, `person_merges`).
+- Unikát příchozí zprávy je `(company_id, provider, provider_message_id)`, ne globální: pod RLS by globální unikát prozradil existenci zprávy jiné firmy a cizí ID (třeba z výlohy) by mohlo zablokovat zprávu jiné firmy. Souběžné doručení téže zprávy řadí zámek `inbound_message` do konce transakce; opakování vrátí uloženou zprávu s `duplicate = true` a nic nezapíše.
+- `room_messages` má zatím `direction` (`inbound`, `outbound`), `author_kind`, `author_person_id` (kdo skutečně psal: kontaktní osoba místo zákazníka, `NULL` u skrytého čísla), `channel`, `body`, `provider`, `provider_message_id` a `version`. `status`, `initiated_by`, `dispatch_after`, `idempotency_key`, `delivered_at` a `read_at` přidá odchozí zpráva (#36). `job_id` přidá ticket, který založí tabulku zakázek, se složeným cizím klíčem: odkaz bez cizího klíče by pravidlo složených klíčů porušil.
+- Kanál je modul za rozhraním `Channel` v registru `Channels` (`app/Domain/Rooms/Channels/<Kanál>`); CHECK `room_messages_channel_check` drží stejné hodnoty. Kanál říká, kterým druhem identifikátoru poskytovatel označí odesílatele (SMS a telefon číslem, e-mail adresou, výloha a sdílení žádným: odesílatele zná adaptér a předá `senderPersonId`).
+- Odesílatel, ze kterého nesmí vzniknout zákazník (soukromý kontakt, číslo řemeslníka a jeho lidí), se pozná modulem za rozhraním `SenderScreen` před párováním; jeho zpráva se do místnosti neuloží a `Inbox` vrátí jméno filtru. Moduly zatím nejsou, přidá je #44.
+
 ---
 
 ## 6. Parťák: návrhy, kroky, pravidla

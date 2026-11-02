@@ -16,10 +16,10 @@ use App\Domain\People\Roles\PersonRole;
  * nového člověka v roli zákazníka. Souběžné zprávy z téhož neznámého čísla založí jednoho.
  * Neplatné nebo skryté číslo příkaz odmítne (`invalid_identifier`) a nikoho nezaloží.
  *
- * Příjem zprávy (#22) a hovoru (#45) volá dvě akce za sebou, ne vnořené (agregát = jedna
- * transakce, ADR 0038): nejdřív tuto, pak příjem zprávy s vráceným `person_id`. Před
- * párováním musí odfiltrovat čísla řemeslníka a jeho lidí i soukromé kontakty (#44):
- * jinak by z nich vznikl zákazník.
+ * Příjem zprávy (`Rooms\Inbox`, i hovor z #45) volá dvě akce za sebou, ne vnořené (agregát
+ * = jedna transakce, ADR 0038): nejdřív tuto, pak příjem zprávy s vráceným `person_id`. Před
+ * párováním odfiltruje čísla řemeslníka a jeho lidí i soukromé kontakty (`Rooms\Screening`,
+ * moduly přidá #44): jinak by z nich vznikl zákazník.
  */
 final readonly class ResolveSender implements Action
 {

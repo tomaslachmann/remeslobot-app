@@ -5,6 +5,7 @@ use App\Domain\Ai\AiServiceProvider;
 use App\Domain\Company\CompanyServiceProvider;
 use App\Domain\Events\EventsServiceProvider;
 use App\Domain\People\PeopleServiceProvider;
+use App\Domain\Rooms\RoomsServiceProvider;
 use App\Providers\AppServiceProvider;
 
 return [
@@ -14,4 +15,5 @@ return [
     EventsServiceProvider::class,
     CompanyServiceProvider::class,
     PeopleServiceProvider::class,
+    RoomsServiceProvider::class,
 ];

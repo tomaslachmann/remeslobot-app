@@ -1,0 +1,58 @@
+<?php
+
+namespace Tests\Support;
+
+use App\Domain\Company\Company;
+use App\Domain\Rooms\Inbox;
+use App\Domain\Rooms\IncomingMessage;
+use App\Domain\Rooms\ReceivedMessage;
+use App\Domain\Rooms\Room;
+use App\Domain\Rooms\RoomMessage;
+use App\Support\Tenancy\CompanyContext;
+use Illuminate\Support\Str;
+
+/**
+ * Harness pro testy místností: příjem přes `Inbox` za firmu a čtení v jejím kontextu.
+ */
+final class Rooms
+{
+    /**
+     * SMS od poskytovatele; bez `$id` dostane každá zpráva nové ID poskytovatele.
+     */
+    public static function sms(Company $company, ?string $from, string $body = 'Dobrý den, kape mi baterie.', ?string $id = null, ?string $roomPersonId = null): ReceivedMessage
+    {
+        return self::receive($company, new IncomingMessage(
+            channel: 'sms',
+            provider: 'telnyx',
+            providerMessageId: $id ?? (string) Str::uuid7(),
+            body: $body,
+            senderAddress: $from,
+            roomPersonId: $roomPersonId,
+        ));
+    }
+
+    public static function receive(Company $company, IncomingMessage $message): ReceivedMessage
+    {
+        return app(Inbox::class)->receive($company->id, $message);
+    }
+
+    public static function room(Company $company, string $roomId): Room
+    {
+        return CompanyContext::run($company->id, fn () => Room::query()->findOrFail($roomId));
+    }
+
+    public static function message(Company $company, string $messageId): RoomMessage
+    {
+        return CompanyContext::run($company->id, fn () => RoomMessage::query()->findOrFail($messageId));
+    }
+
+    /**
+     * Všechny místnosti firmy podle člověka (`null` = bez člověka).
+     *
+     * @return list<string|null>
+     */
+    public static function owners(Company $company): array
+    {
+        return CompanyContext::run($company->id, fn () => Room::query()->orderBy('created_at')->orderBy('id')->pluck('person_id')->all());
+    }
+}

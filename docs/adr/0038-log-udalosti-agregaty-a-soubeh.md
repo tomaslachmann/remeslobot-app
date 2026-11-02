@@ -38,6 +38,10 @@ Upřesnění z implementace (#21):
 - **Zámky v jednom pořadí**: nejdřív zámky identifikátorů (seřazené, `TransactionLock` do konce transakce), pak řádek agregátu `FOR UPDATE` (`LockedAggregate`, ID, které není UUID nebo patří jiné firmě, je 404). Párování odesílatele drží jen zámek identifikátoru, takže souběžné zprávy z neznámého čísla založí jednoho člověka.
 - **Příjem zprávy a párování odesílatele jsou dvě akce za sebou**, ne vnořené: nejdřív `ResolveSender` (agregát člověk), pak příjem zprávy s `person_id` (agregát zpráva).
 
+Upřesnění z implementace (#22):
+- **Unikát příchozí zprávy platí v rámci firmy**: `(company_id, provider, provider_message_id)`. Globální unikát by pod RLS prozradil existenci zprávy jiné firmy a cizí ID zprávy (výloha) by mohlo zablokovat zprávu jiné firmy. Souběžné doručení téže zprávy řadí `TransactionLock` (rozsah `inbound_message`); opakování vrátí uloženou zprávu a nic nezapíše.
+- **Zpráva ze skrytého nebo neplatného čísla se neztratí**: `ResolveSender` nikoho nezaloží a zpráva dostane vlastní místnost bez člověka (`rooms.person_id NULL`), jedna místnost na zprávu, aby se zprávy různých neznámých lidí nemíchaly.
+
 ## Consequences
 
 - Nahrazuje navržené ADR 0022 (karta jako jediný zápis AI); jeho roli přebírají návrh a krok (CONTEXT.md) a odesílání podle ADR 0033.

@@ -6,6 +6,7 @@ use App\Domain\People\Identifiers\Identifier;
 use App\Domain\People\Identifiers\IdentifierTypes;
 use App\Domain\People\Identifiers\InvalidIdentifier;
 use Illuminate\Database\Eloquent\Builder;
+use Illuminate\Support\Str;
 
 /**
  * Hledání člověka podle identifikátoru ve firmě z `CompanyContext::run()`. Páruje jen
@@ -30,5 +31,14 @@ final readonly class PersonLookup
                 ->where('type', $identifier->type)
                 ->where('value_normalized', $identifier->value))
             ->first();
+    }
+
+    /**
+     * Jestli člověk s tímto ID ve firmě existuje. ID, které není UUID, není ničí (žádná
+     * chyba SQL z převodu na `uuid`), člověk jiné firmy pod RLS taky ne.
+     */
+    public function exists(string $personId): bool
+    {
+        return Str::isUuid($personId) && Person::query()->whereKey($personId)->exists();
     }
 }

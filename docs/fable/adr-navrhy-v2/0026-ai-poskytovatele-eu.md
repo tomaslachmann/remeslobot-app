@@ -29,6 +29,6 @@ Pravidla: každý zpracovatel AI má DPA, zpracování v EU, nulovou retenci a o
 
 ## Consequences
 
-- Zpracovatelé AI v pilotu: AWS (Bedrock), Deepgram a s telefonem Microsoft (Azure TTS); s produkční zálohou přibude Microsoft (Azure OpenAI).
+- Zpracovatelé AI v pilotu: AWS (Bedrock), Deepgram a s telefonem Microsoft (Azure TTS); s produkční zálohou přibude Azure OpenAI.
 - Typická firma stojí ≈ 50 Kč LLM měsíčně (návrh §1.6); stropy a degradace jsou v navrženém ADR 0030.
 - Dostupnost a kvóty Haiku 5.5 v EU profilu a cenu s regionální přirážkou ověřit v konzoli AWS před pilotem.

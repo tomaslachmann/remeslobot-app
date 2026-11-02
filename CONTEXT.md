@@ -180,7 +180,7 @@ _Avoid_: dovolená (jen jeden z důvodů)
 **Předávací protokol**:
 Záznam o předání hotové práce podepsaný zákazníkem. Podpisem je zakázka dokončená.
 _Kód_: HandoverProtocol
-_Avoid_: předávák, akceptace
+_Avoid_: předávák, akceptace, předání (to je věc předaná řemeslníkovi)
 
 ## Nabídky a ceník
 
@@ -219,7 +219,7 @@ _Kód_: PriceListItem
 _Avoid_: uložená položka, produkt
 
 **Jednotka**:
-V čem se měří množství položky. Pevný seznam: m, m², m³, ks, h. Délky (lišty, obklad po obvodu) jsou v metrech; běžné metry se nepoužívají. Další jednotka, třeba z mapování ISDOC, je změna schématu.
+V čem se měří množství položky ceníku, nabídky a dokladu: m, m², m³, ks, nebo h. Nákup v Zápisníku má jednotku volnou (balení, kýbl).
 _Kód_: Unit (`m`, `m2`, `m3`, `ks`, `h`)
 _Avoid_: bm, běžný metr
 
@@ -394,7 +394,7 @@ _Kód_: Memory
 _Avoid_: poznámka, co si pamatuju, naučené
 
 **Diktát**:
-Pokyn řemeslníka parťákovi, hlasem nebo textem, ze kterého parťák udělá zprávu zákazníkovi nebo koncept ke schválení. Co řemeslník napíše zákazníkovi sám, diktát není.
+Hlasový nebo textový vstup řemeslníka, ze kterého vznikne blok (faktura, nabídka, výměra…) nebo zpráva zákazníkovi. Co řemeslník napíše zákazníkovi sám, diktát není.
 _Kód_: Dictation
 _Avoid_: prompt, intent, chat, příkaz
 
@@ -406,32 +406,32 @@ _Avoid_: oprávnění, integrace, napojení
 ## Tah parťáka
 
 **Tah**:
-Jedna reakce parťáka na podnět: zprávu zákazníka, diktát, otázku řemeslníka nebo událost Hlídače. Tah volá model a nástroje, dokud neskončí; jde přehrát, obnovit po pádu a převést do eval sady.
+Jedna reakce parťáka na podnět: zprávu zákazníka, diktát, otázku řemeslníka nebo událost Hlídače.
 _Kód_: AssistantTurn
 _Avoid_: běh, run, konverzace
 
 **Krok tahu**:
-Jedna vnitřní událost tahu: odpověď modelu, rozhodnutí brány, volání nástroje, jeho výsledek, návrh. Do deníku nepatří; tam jde jen krok, tedy co parťák udělal, navrhl nebo zahodil směrem ven.
+Jedna vnitřní událost tahu: odpověď modelu, rozhodnutí brány nástrojů, volání nástroje, jeho výsledek, návrh. Není to krok deníku.
 _Kód_: AssistantTurnStep
 _Avoid_: krok (bez přívlastku je to záznam deníku)
 
 **Režim**:
-V jakém kanálu a za koho tah běží: rozhovor s řemeslníkem, zákazník (výloha, mail, SMS, sdílení), telefon, Hlídač, nebo diktát. Určuje nástroje, model a rozpočet, ne povahu parťáka.
-_Kód_: AssistantMode (`tradesman`, `customer`, `phone`, `watcher`, `dictation`)
+V jakém kanálu a za koho tah běží: rozhovor s řemeslníkem, zákazník (výloha, mail, SMS, sdílení), telefon, Hlídač (s podrežimem na pozadí pro zametač a konsolidaci paměti), nebo diktát. Určuje nástroje, model a rozpočet, ne povahu parťáka.
+_Kód_: AssistantMode (`tradesman`, `customer`, `phone`, `watcher`, `dictation`); podrežim `background`
 _Avoid_: kanál (to je cesta zprávy), samostatnost
 
 **Nástroj**:
-Jediný způsob, jak parťák v tahu něco zjistí nebo udělá: čtecí dotaz, nebo doménová akce. Každý nástroj patří k určitým režimům a má třídu rizika odvozenou z akce.
+Čtecí dotaz nebo doménová akce, kterou parťák smí v tahu zavolat.
 _Kód_: Tool
 _Avoid_: funkce, plugin, MCP
 
 **Brána nástrojů**:
-Kód, který o každém volání nástroje rozhodne: proveď hned, udělej z toho návrh, nebo odmítni. Rozhoduje podle režimu, scénáře, samostatnosti a pevných hranic, nikdy model.
+Kód, který o každém volání nástroje rozhodne: proveď, udělej z toho návrh, nebo odmítni.
 _Kód_: ToolGate
-_Avoid_: guard, filtr, moderace
+_Avoid_: brána (bez přívlastku), guard, filtr, moderace
 
 **Tvrzení**:
-Ověřitelná část odpovědi zákazníkovi: cena z položky ceníku, volný čas, termín, faktura, nabídka, téma ze scénáře, předání řemeslníkovi, nebo to, co řemeslník nadiktoval. Částky a časy do textu doplní kód. Text bez tvrzení nesmí obsahovat cenu, termín ani slib.
+Část odpovědi zákazníkovi, která odkazuje na ověřitelný záznam: položku ceníku, volný čas, termín, fakturu, nabídku, téma ze scénáře, předání, nebo diktát řemeslníka.
 _Kód_: Claim
 _Avoid_: fakt, citace
 
@@ -440,8 +440,13 @@ Zpráva zákazníkovi složená kódem bez modelu: potvrzení, urgence, upomínk
 _Kód_: MessageTemplate
 _Avoid_: šablona (bez přívlastku je to šablona pravidla oboru)
 
+**Předání**:
+Parťák řekne zákazníkovi, že věc vyřeší řemeslník sám, a řemeslníkovi ji pošle jako otázku.
+_Kód_: Handoff
+_Avoid_: eskalace, předávací protokol (to je předání hotové práce)
+
 **Karanténa**:
-Samostatné čtení zprávy z mailu, SMS nebo sdílení modelem bez nástrojů a bez dat firmy, které z ní vytáhne jen pevnou strukturu a podezření na podvržený pokyn. Teprve tu dostane tah.
+Čtení zprávy z mailu, SMS nebo sdílení modelem bez nástrojů a bez dat firmy, které z ní vytáhne jen pevnou strukturu.
 _Kód_: Quarantine
 _Avoid_: filtr, sanitizace
 

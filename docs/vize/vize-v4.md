@@ -192,7 +192,7 @@ Tři úrovně na každé pravidlo zvlášť: **vždy se zeptej / udělej a dej v
 ### 4.3 Ochrany
 
 - Jedna připomínka na kanál a událost; cooldown 3 dny na dvojici (epizoda, pravidlo); nejvýš dvakrát.
-- Tiché hodiny: zprávy, které parťák zahajuje sám (urgence, připomínky, Hlídač), jen 8–18 v pracovní dny; odpověď zákazníkovi, který právě píše ve výloze nebo volá, odejde hned. Frantovi nic mimo jeho pracovní dobu.
+- Tiché hodiny: zprávy, které parťák zahajuje sám (urgence, připomínky, Hlídač), jen 8–18 v pracovní dny; odpověď zákazníkovi, který napsal nebo volá první, odejde hned v kterémkoli kanálu (mail a SMS dál s oknem na vrácení). Frantovi nic mimo jeho pracovní dobu.
 - Denní strop 5 karet; přebytek podle priority: termín → peníze → prodej → pořádek.
 - „S paní Horákovou mluvím jen já“: zákazník dostane jen předání (v hovoru se vzkazem) a odpovědi jdou Frantovi jako návrhy (3.2).
 - Tón je pravidlo řemeslníka („tykám“, „nikdy ‚upomínka‘, vždy ‚připomínka‘“), učí se z jeho oprav.
@@ -448,7 +448,7 @@ Telefon a výloha nepadají nikdy.
 Potřebuje: výloha (odkaz, adresa), přesměrovaný telefon s AI příjmem v režimu „nepřijaté“, scénář, rozhovor s parťákem a oznámení se třemi typy zpráv, místnost se zákazníkem, onboarding.
 
 **Smyčka B: Práce bez administrativy.** Franta ťukne na mikrofon, mluví, vidí, jak vzniká nabídka nebo faktura, schválí. Parťák ohlídá, co z toho vyplývá: nevyfakturovaná hotová práce, faktura po splatnosti, platba.
-Potřebuje: krystalizace tří vět, nabídka a faktura jako zprávy, QR, Hlídač s pravidly jako daty a výchozími šablonami (hotovo nevyfakturováno, po splatnosti, rezervace bez potvrzení a další podle oboru) a zametačem, otázka „zaplatil?“ před připomínkou (banka později).
+Potřebuje: krystalizace tří vět (faktura, položka, termín), nabídka a faktura jako zprávy, QR, Hlídač s pravidly jako daty a výchozími šablonami (hotovo nevyfakturováno, po splatnosti, rezervace bez potvrzení a další podle oboru) a zametačem, otázka „zaplatil?“ před připomínkou (banka později).
 
 **Smyčka C: Dohledání bez CRM.** „Co mi dluží Novák?“ „Kdy jsem byl naposledy u Dvořáků?“ Odpověď jsou záznamy, ne věty. Účetní dostane balík.
 Potřebuje: šuplík s devíti přihrádkami, zeptej se paměti, pečeť, Odnes si to, základní měsíční export.
@@ -607,6 +607,6 @@ Podklady pro návrh: `docs/vize/ui-podklady.md` a `docs/vize/ui-chybi.md`.
 | U2 | E-mail: výchozí vlastní adresa parťáka; čtení Frantovy schránky jako volitelný přístup je otevřená otázka | 3.1, 15 |
 | U3 | Banka a WhatsApp smí být v mockupu; návrh má i pilotní variantu bez nich („zaplatil?“, SMS a e-mail) | 10 |
 | U4 | Přístupy nejsou v onboardingu, přicházejí jako bubliny ve chvíli, kdy dávají smysl; onboarding chce jen oznámení | 5.8, 7 |
-| U5 | Rezervace bez potvrzení podle rytmu 3.1; zprávy zákazníkovi jen v tichých hodinách 8–18. *Upřesněno 2. 11. 2026 (ADR 0041): tiché hodiny drží jen zprávy, které parťák zahajuje; odpověď ve výloze a v hovoru odejde hned.* | 3.1, 4.3 |
+| U5 | Rezervace bez potvrzení podle rytmu 3.1; zprávy zákazníkovi jen v tichých hodinách 8–18. *Upřesněno 2. 11. 2026 (ADR 0041): tiché hodiny drží jen zprávy, které parťák zahajuje; odpověď zákazníkovi, který napsal nebo volá první, odejde hned v kterémkoli kanálu.* | 3.1, 4.3 |
 | U6 | Ověření obličejem, když akce vytvoří nebo změní částku pro zákazníka nebo je nevratná; přímo na zamčené obrazovce. *Upřesněno podle `docs/research/04-rn-nativni-plochy.md`: krátký potvrzovací list s částkou, ne celá aplikace.* | 5.4, 6 |
 | U7 | Šuplík má devět přihrádek: přibývá Zápisník (nákup, úkoly, připomínky, poznámky), „Jak to dělám já“ se mění na Dohody | 3.4, 5.7 |

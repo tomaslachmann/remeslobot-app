@@ -13,12 +13,12 @@ Platí pro každý ticket, i když to ticket výslovně neopakuje. Ticket je hot
 - Změna API se propsala do OpenAPI a vygenerovaného klienta v `packages/contracts` (ADR 0035).
 - Migrace jsou dopředné a jdou spustit na prázdné i naplněné databázi.
 - Nový nástroj parťáka má režimy, odvozenou třídu rizika a případ v eval sadě; změna promptu, nástroje nebo schématu má zelený eval; rozpočet schémat na request prochází (ADR 0041).
-- Žádné porozumění jazyku v kódu: regex nebo slovník nad textem uživatele neprojde review (ADR 0041).
+- Žádné porozumění jazyku v kódu: regex nebo slovník nad přirozeným jazykem neprojde review; výjimkou jsou strukturované identifikátory (E.164, e-mail, IČO) (ADR 0041).
 
 ## Chování
 - Pojmy v kódu, UI a textech odpovídají `CONTEXT.md`.
 - Parťák u zákazníka vždy řekne, že je AI, v první zprávě každého kanálu (ADR 0033).
-- Pevné hranice platí: tiché hodiny 8–18 a strop zpráv u zpráv, které parťák zákazníkovi zahajuje sám (ADR 0041), peníze nikdy nepotvrdí sám, slevu, storno, doklad ani eskalaci dluhu neudělá sám.
+- Pevné hranice platí: tiché hodiny 8–18 a strop zpráv drží jen zprávy, které parťák zákazníkovi zahajuje sám (`initiated_by = assistant`); odpověď zákazníkovi odejde hned v kterémkoli kanálu (ADR 0041); peníze nikdy nepotvrdí sám, slevu, storno, doklad ani eskalaci dluhu neudělá sám.
 - Mlčení nikdy neznamená souhlas.
 - Každá věc, kterou parťák udělal, je krok v deníku s původem.
 

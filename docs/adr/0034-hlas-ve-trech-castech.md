@@ -2,11 +2,11 @@
 status: accepted; přepis řeči upřesněn ADR 0042; změna telefonu navržená, přijme ji spike #18
 ---
 
-# Hlas ve třech částech: telefon na hotové platformě, krystalizace přes Node bránu, rozum v Laravelu
+# Hlas ve třech částech: telefon na hotové platformě, krystalizace přes gateway, rozum v Laravelu
 
-Hlas má dvě úplně různé podoby. **Telefon** (parťák bere nepřijaté hovory zákazníků) jde přes hotovou hlasovou platformu: přepis, syntéza a řízení hovoru v reálném čase nestavíme. České číslo pro hlas i SMS je u Telnyxu (Twilio obojí na jednom českém čísle neumí). **Krystalizace** (řemeslník mluví a v rozhovoru živě vzniká blok) jde přes tenkou Node bránu, protože Laravel na PHP-FPM dlouhá WebSocket spojení neudrží. Řeč se přepisuje jen na serveru, streamovaně přes bránu; rozpoznávání v telefonu se nepoužívá a Laravel vrací stav slotů na každé okno diktátu synchronně, bez SSE z PHP (ADR 0042).
+Hlas má dvě úplně různé podoby. **Telefon** (parťák bere nepřijaté hovory zákazníků) jde přes hotovou hlasovou platformu: přepis, syntéza a řízení hovoru v reálném čase nestavíme. České číslo pro hlas i SMS je u Telnyxu (Twilio obojí na jednom českém čísle neumí). **Krystalizace** (řemeslník mluví a v rozhovoru živě vzniká blok) jde přes tenkou gateway v Node, protože Laravel na PHP-FPM dlouhá WebSocket spojení neudrží. Řeč se přepisuje jen na serveru, streamovaně přes gateway; rozpoznávání v telefonu se nepoužívá a Laravel vrací stav slotů na každé okno diktátu synchronně, bez SSE z PHP (ADR 0042).
 
-Obě cesty jsou jen vstup a výstup. Agent, nástroje, pravidla, scénář a doménové akce jsou jen v Laravelu (ADR 0007, 0032, 0033). Brána ani hlasová platforma nemají vlastní logiku ani přístup k databázi a volají Laravel stejně jako mobilní aplikace.
+Obě cesty jsou jen vstup a výstup. Agent, nástroje, pravidla, scénář a doménové akce jsou jen v Laravelu (ADR 0007, 0032, 0033). Gateway ani hlasová platforma nemají vlastní logiku ani přístup k databázi a volají Laravel stejně jako mobilní aplikace.
 
 ## Considered Options
 
@@ -16,7 +16,7 @@ Obě cesty jsou jen vstup a výstup. Agent, nástroje, pravidla, scénář a dom
 
 ## Consequences
 
-- Vznikne druhý nasazovaný proces (Node brána) a druhá hlasová integrace; obě musí mít stejnou autentizaci jako aplikace.
+- Vznikne druhý nasazovaný proces (gateway v Node) a druhá hlasová integrace; obě musí mít stejnou autentizaci jako aplikace.
 - Spiky fáze 0 rozhodují o detailech: provider přepisu češtiny, Telnyx hlas a SMS na jednom čísle, přesměrování u tří operátorů.
 
 ## Navržená změna telefonu (zatím neplatí, přijme ji spike #18)
@@ -35,4 +35,4 @@ V pilotu **bez skákání do řeči (barge-in)**: Bára odpověď vždy dořekne
 
 - Self-host LiveKit s agents-js nad týmž Telnyxem a týmž kontraktem (záloha 1): turn detector češtinu neumí, SIP služba potřebuje Redis a veřejné UDP porty proti ADR 0035.
 - LiveKit Cloud (záloha 2, až s barge-inem): chytré přerušování běží jen jako cloudová inference a bez pinningu regionu jdou média mimo EU.
-- Hotová platforma s modelem, která volá naše nástroje (Telnyx AI Assistants s vlastním LLM): nouzová záloha podle ADR 0036, každé volání nástroje pod stejnou bránou jako náš tah.
+- Hotová platforma s modelem, která volá naše nástroje (Telnyx AI Assistants s vlastním LLM): nouzová záloha podle ADR 0036, každé volání nástroje pod stejnou bránou nástrojů jako náš tah.

@@ -4,7 +4,7 @@ status: accepted
 
 # Aplikace je online: bez offline fronty, bez signálu jen čtení
 
-Mobilní aplikace i všechny kanály běží online. V telefonu není fronta akcí ani lokální databáze jako outbox; zápis je vždy požadavek na server. Agent, návrhy, diktát i odchozí zprávy žijí na serveru, takže výpadek signálu u řemeslníka nic neztratí, jen odloží jeho rozhodnutí.
+Mobilní aplikace i všechny kanály běží online. V telefonu není fronta akcí ani lokální databáze jako outbox; zápis je vždy požadavek na server. Tahy parťáka, návrhy, diktát i odchozí zprávy žijí na serveru, takže výpadek signálu u řemeslníka nic neztratí, jen odloží jeho rozhodnutí.
 
 - **Bez signálu** aplikace ukáže poslední načtená data (rozhovor dne, návrhy, šuplík) z cache dotazů, jen ke čtení, a lišta řekne „nejsi online“. Tlačítka návrhů a mikrofon jsou neaktivní („diktát potřebuje signál“). Po návratu signálu se spojení obnoví a stav načte znovu; nic se nepřehrává.
 - **Zůstává idempotence a souběh:** každý požadavek nese idempotenční klíč (UUIDv7 z telefonu), aby opakování po výpadku uprostřed požadavku akci neprovedlo dvakrát; agregáty nesou `version` a konflikt dvou zařízení vrátí „zastaralé“ (ADR 0038).

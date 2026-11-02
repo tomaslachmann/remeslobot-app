@@ -8,7 +8,7 @@ Monorepo relaunchu. Vize: `docs/vize/vize-v4.md`, spec MVP: issue #1, architektu
 | `apps/mobile` | Expo (React Native) pro iOS a Android |
 | `apps/gateway` | Node gateway pro WebSockety a streamovaný přepis (ADR 0034) |
 | `packages/contracts` | TS klient generovaný z OpenAPI |
-| `packages/krystalizace` | odchází: krystalizace je podle ADR 0042 v PHP (`apps/api`), balíček se odstraní |
+| `packages/krystalizace` | odchází: krystalizace je podle ADR 0042 v PHP (`apps/api`), balíček odstraní #106 |
 
 ## Potřebuješ
 

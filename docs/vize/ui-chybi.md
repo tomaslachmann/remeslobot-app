@@ -92,7 +92,7 @@ Zákazník chce slevu, reklamuje nebo tvrdí „pan Hájek říkal padesát proc
 - **Tobě:** otázka s citací zákazníka a návrhem odpovědi („Horáková chce slevu 10 %. Co jí mám říct?“), plus „odpovím sám“.
 
 ### B3. „S ní mluvím jen já“
-- V místnosti se zákazníkem jde jednou větou nebo ťuknutím přepnout režim, kdy Bára zákazníkovi nic nepíše a jen ti navrhuje.
+- V místnosti se zákazníkem jde jednou větou nebo ťuknutím přepnout režim, kdy Bára za tebe zákazníkovi nic neříká: na zprávu odpoví jen předáním („Tohle vám řekne pan Hájek sám, napíšu mu to.“), v hovoru ho vysloví a vezme vzkaz, a odpověď ti připraví jako návrh (vize 3.2, ADR 0041).
 - Režim je v místnosti trvale vidět a jde vypnout.
 - Totéž opačně: „Horákové odpovídej sama.“
 
@@ -100,7 +100,7 @@ Zákazník chce slevu, reklamuje nebo tvrdí „pan Hájek říkal padesát proc
 - Číslo z tvých kontaktů, které není v šuplíku, je soukromé. Bára jen řekne „pan Hájek vám zavolá zpátky“, nic nezjišťuje a dá ti vědět.
 - Neznámé číslo: „Voláte kvůli práci, nebo panu Hájkovi osobně?“
 - Člověk, který je soukromý i zákazník (tchán si objedná podlahu): Bára se tě jednou zeptá, jestli od něj brát hovory.
-- V živém hovoru (21a) je vidět, že Bára na začátku ohlásila, že je AI a že se hovor nahrává.
+- V záznamu hovoru je vidět, že Bára na začátku ohlásila, že je AI a že se hovor nahrává. Živý hovor v aplikaci s převzetím (21a) je až v další fázi.
 
 ### B5. Další šablony Hlídače
 Sekce 28 ukazuje rezervaci bez potvrzení. Ze šablon z vize chybí:
@@ -182,7 +182,7 @@ Tímhle se mění chování sekce 28. Teď Bára po dvou dnech zákazníkovi nap
 - **Bára termín nikdy nepotvrdí sama.** Kalendář nezná všechno: řemeslník může mít domluvenou práci jen v hlavě nebo vědět, že se zakázka protáhne. Potvrzení je jeho slib zákazníkovi.
 - **Zákazník ale nesmí zůstat viset.** Nejpozději druhý den v poledne musí vědět, na čem je. Buď má potvrzený termín, nebo dostane omluvu a dva jiné termíny.
 - **Mlčení řemeslníka nikdy neznamená souhlas.** Když nereaguje, termín se uvolní. Sám se nepotvrdí.
-- **Zákazníkům se mimo 8–18 nepíše** (tiché hodiny), řemeslníkovi mimo jeho pracovní dobu.
+- **Zprávy, které Bára zahajuje sama, nejdou zákazníkům mimo 8–18** (tiché hodiny); odpověď zákazníkovi, který napsal nebo volá první, odejde hned (vize 4.3, ADR 0041). Řemeslníkovi nic mimo jeho pracovní dobu.
 
 Bára smí sama rezervovat jen **zaměření** (krátké okno z kalendáře), nikdy práci. Čas je v kalendáři do potvrzení podržený jako návrh: řemeslník ho vidí, ve výloze se už nenabízí.
 
@@ -238,7 +238,7 @@ Dohody jsou jedna stránka s pěti oddíly v pevném pořadí:
 2. **Pravidla.** Věty řemeslníka s původem: „Nabídky urguj po pěti dnech“ (řekl jsi 3. 9.), „Tchánovi nikdy nepřipomínej“. Každé jde zrušit.
 3. **Co se naučila.** Měkké věci, které se učí sama: tón, zkratky („kolínko“ = položka X), kdy máš klid, prořez k vinylu. S původem, každá jde zapomenout větou „tohle zapomeň“.
 4. **Čeká na tvoje ano.** Návrhy od Báry, které ještě nepotvrdil: nové pravidlo z pozorování, změna ceny z chování, víc samostatnosti. Když nic nečeká, oddíl se nezobrazí.
-5. **Pevné hranice.** Nejdou vypnout: peníze sama nikdy nepotvrdí, vždy řekne, že je AI, zákazníkům nepíše mimo 8–18, má strop zpráv na zákazníka, slevu, storno ani doklad neudělá sama.
+5. **Pevné hranice.** Nejdou vypnout: peníze sama nikdy nepotvrdí, vždy řekne, že je AI, zákazníkům sama nezačne psát mimo 8–18 a má strop zpráv, které zákazníkovi sama zahajuje, slevu, storno ani doklad neudělá sama.
 
 **Nová přihrádka „Zápisník“** pro drobnosti z části A.
 - Jedna stránka se čtyřmi oddíly v pevném pořadí: Nákup, Úkoly, Připomínky, Poznámky.

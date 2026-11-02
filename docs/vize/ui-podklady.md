@@ -61,7 +61,7 @@ Mantra: **Pracuj. Mluv. Rozhoduj. Nezapisuj.**
 - Ťuknutím přímo na číslo nebo řádek, který se upraví na místě. Žádný formulář se neotevře.
 - U každého údaje je vidět, **odkud je** (z ceníku, z hlasovky v 11:40, z nabídky z pondělí).
 - Co Bára neví, je výrazně označené jako nejasné a zeptá se jen na to.
-- Cokoli, co jde k zákazníkovi nebo se týká peněz, vyžaduje potvrzení řemeslníka. Odeslanou zprávu jde krátce vrátit.
+- Cokoli, co jde k zákazníkovi nebo se týká peněz, vyžaduje potvrzení řemeslníka. Zprávu mailem a SMS jde krátce vrátit; odpověď ve výloze a v hovoru odchází hned (ADR 0041).
 
 ---
 

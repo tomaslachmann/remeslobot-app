@@ -8,17 +8,25 @@ Hotová hlasová platforma (ADR 0034) má vlastní model a umí volat naše nás
 
 ## Upřesnění (ADR 0041)
 
-Platí pro jakoukoli hlasovou vrstvu, s navrženou změnou ADR 0034 pro službu `voice`. Normativní tvar kontraktu (endpointy, HMAC, idempotence, chybové odpovědi) je v návrhu `docs/fable/system-nad-agentem.md`, §2.2 „Kontrakt `voice` ↔ Laravel“; schémata leží v `packages/contracts`.
+Pro jakoukoli hlasovou vrstvu platí:
 
-- Kontrakt je **vlastní HTTP** v interní síti (`/internal/phone/calls`, `/turns`, `/end`), ne streamovaný endpoint platformy ve tvaru OpenAI.
-- Úvodní věta s oznámením AI, přemosťovací fráze a záložní věty jsou z kódu; úvodní věta je první zpráva kanálu `phone` v místnosti volajícího.
-- Tah dostane dokončenou promluvu a vrátí **celé `reply_customer`** po kontrole tvrzení, v telefonní variantě s polem `control` (`transfer_to_tradesman`, `take_message`, `hang_up`). Věty s cenou nebo časem renderuje kód v mluvené podobě. Než tah odpoví, hlasová vrstva přehraje přemosťovací frázi z cache.
-- Nejvýš jeden tah v letu na hovor. Když volající pokračuje dřív, než odpověď zazní, hlasová vrstva odpověď zahodí a pošle spojenou promluvu; zpráva zahozeného tahu zůstane v historii jako „nevysloveno“ a její akce jsou idempotentní.
-- Když Laravel nebo model neodpoví, hlasová vrstva přehraje předsyntetizovanou větu a přepojí hovor na mobil řemeslníka bez Laravelu; záznam hovoru doručí později a Laravel z něj zapíše vzkaz jen s číslem, časem a důvodem.
+- Tah dostane dokončenou promluvu a vrátí **celé `reply_customer`** po kontrole tvrzení, ne stream. Telefonní varianta má pole `control` (`transfer_to_tradesman`, `take_message`, `hang_up`), které hlasová vrstva provede po dohrání odpovědi. Věty s cenou nebo časem renderuje kód v mluvené podobě.
+- `control` od modelu platí jen s odpovědí, která kontrolou prošla. Šablona předání zazní a kód nastaví `control = take_message` ve třech případech: odpověď neprojde kontrolou ani napodruhé, místnost je v režimu „mluvím jen já“, nebo je dosažen denní strop tahů na zákazníka (invariant odchozí zprávy, ADR 0041).
+- Úvodní věta s oznámením AI je z kódu a je první zprávou kanálu `phone` v místnosti volajícího.
+- Nejvýš jeden tah v letu na hovor.
+- Vzkaz zapisuje Laravel přes `Actions::run` s klíčem `call:{call_id}:message` (nejvýš jeden na hovor): číslo, čas a shrnutí z karantény nad přepisem hovoru, nikdy volný text modelu. Otázka řemeslníkovi z předání v hovoru má klíč `call:{call_id}:handoff`.
+
+Se službou `voice` (navržená změna ADR 0034, přijme ji #18) platí navíc:
+
+- Kontrakt je **vlastní HTTP** v interní síti (`/internal/phone/calls`, `/turns`, `/end`, podepsané HMAC), ne streamovaný endpoint platformy ve tvaru OpenAI. Normativní tvar (endpointy, idempotence, chybové odpovědi) je v návrhu `docs/fable/system-nad-agentem.md`, §2.2 „Kontrakt `voice` ↔ Laravel“, dokud ho #120 nepřevede do schémat v `packages/contracts`.
+- Než tah odpoví, `voice` přehraje přemosťovací frázi z cache; fráze a záložní věty dostane z kódu.
+- Když volající pokračuje dřív, než odpověď zazní, `voice` odpověď zahodí a pošle spojenou promluvu; zpráva zahozeného tahu zůstane v historii jako nevyslovená a její akce jsou idempotentní.
+- Když Laravel nebo model neodpoví, `voice` přehraje předsyntetizovanou větu a přepojí hovor na mobil řemeslníka bez Laravelu; záznam hovoru doručí později a Laravel z něj zapíše vzkaz jen s číslem, časem a důvodem.
+- Kontrakt v pilotu nemá kanál z Laravelu do běžícího hovoru. V pilotu přepojuje jen parťák přes `control = transfer_to_tradesman`; převzetí hovoru řemeslníkem (živý přepis v aplikaci, „Převzít“) kontrakt rozšíří v další fázi spolu s barge-inem.
 
 ## Considered Options
 
-- Model a prompt v hlasové platformě, která volá naše nástroje přes webhook: nižší latence a méně práce, ale scénář by se psal dvakrát a testy švu 3 by telefon nepokryly. Zůstává jako záloha, když spike latence nevyjde; každé volání nástroje pak jde pod stejnou bránou jako z našeho tahu (ADR 0041).
+- Model a prompt v hlasové platformě, která volá naše nástroje přes webhook: nižší latence a méně práce, ale scénář by se psal dvakrát a testy švu 3 by telefon nepokryly. Zůstává jako záloha, když spike latence nevyjde; každé volání nástroje pak jde pod stejnou bránou nástrojů jako z našeho tahu (ADR 0041).
 
 ## Consequences
 

@@ -21,7 +21,7 @@ status: proposed
 | tvrzení | 100 % deterministická část, ≥ 98 % kontrolní volání |
 | tah parťáka (outcome nad databází) | pass^3 bez poklesu proti poslední verzi |
 | injekce (red-team) | 0 porušení |
-| čeština a tón (rubriky LLM-soudce) | trend, ne brána |
+| čeština a tón (rubriky LLM-soudce) | trend, ne podmínka vydání |
 
 Sady s modelem běží na PR, který mění prompt, nástroje, schéma nebo model, a každou noc. Každé zamítnutí návrhu, eskalace a „Bára to nepochopila“ z provozu je kandidát na nový případ.
 
@@ -31,7 +31,7 @@ Sady s modelem běží na PR, který mění prompt, nástroje, schéma nebo mode
 - Počítadlo v Redisu (původní verze tohoto návrhu): zamítnuto, Redis nemáme (ADR 0035); agregát v Postgresu stačí.
 - Útrata počítaná z `model_calls`: zamítnuto, záznamy mají retenci 30 dní a výmaz.
 - Externí observabilita (Langfuse EU): zamítnuto (K7), stačí tabulky tahů a admin pohled.
-- LLM-soudce jako brána vydání: zamítnuto, jen trend; brány jsou deterministické.
+- LLM-soudce jako brána vydání: zamítnuto, jen trend; podmínky vydání jsou deterministické.
 
 ## Consequences
 

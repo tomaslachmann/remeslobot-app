@@ -4,7 +4,7 @@ status: accepted
 
 # Krystalizace je strukturovaný výstup modelu po oknech a deterministický stabilizátor slotů v PHP
 
-Řeč řemeslníka se přepisuje **jen na serveru**: telefon posílá audio přes tenkou Node gateway (ADR 0034) streamovanému přepisu a rozpoznávání v telefonu se nepoužívá. Na pauze v řeči (nejvýš každé 3 s, nejvýš 40 oken a 3 minuty na diktát) dostane model v režimu `dictation` (ADR 0041) finální segmenty přepisu s `segment_id`, předchozí blok se stavem slotů a kontext firmy s `id` položek ceníku a lidí. Vrátí **seznam změn slotů** ve strict schématu podle druhu věty, ne celý blok: první okno malé schéma `Router`, další okna schéma dané věty (faktura, nabídka, položka, termín, výměra, zápisník). Když model vrátí jiný druh věty, kód od dalšího okna přepne schéma a společné sloty ponechá. Okna jednoho diktátu se zpracovávají sériově podle `seq`, zastaralé okno se zahodí. POST okna vrací stav slotů synchronně, PHP nestreamuje. Tvar schémat a rozpočet unionů jsou v návrhu `docs/fable/system-nad-agentem.md` §3.
+Řeč řemeslníka se přepisuje **jen na serveru**: telefon posílá audio přes tenkou gateway (ADR 0034) streamovanému přepisu a rozpoznávání v telefonu se nepoužívá. Na pauze v řeči (nejvýš každé 3 s, nejvýš 40 oken a 3 minuty na diktát) dostane model v režimu `dictation` (ADR 0041) finální segmenty přepisu s `segment_id`, předchozí blok se stavem slotů a kontext firmy s `id` položek ceníku a lidí. Vrátí **seznam změn slotů** ve strict schématu podle druhu věty, ne celý blok: první okno malé schéma `Router`, další okna schéma dané věty (faktura, nabídka, položka, termín, výměra, zápisník). Když model vrátí jiný druh věty, kód od dalšího okna přepne schéma a společné sloty ponechá. Okna jednoho diktátu se zpracovávají sériově podle `seq`, zastaralé okno se zahodí. POST okna vrací stav slotů synchronně, PHP nestreamuje. Tvar schémat a rozpočet unionů jsou v návrhu `docs/fable/system-nad-agentem.md` §3.
 
 **Stabilizátor** (`App\Domain\Crystallization\Stabilizer`) je čistá funkce v PHP nad stavem slotů a změnou z okna:
 
@@ -32,4 +32,5 @@ status: accepted
 - Nahrazuje ADR 0037. Balíček `packages/krystalizace` padá a s ním synchronizace ceníku a lidí do telefonu a gateway.
 - Z práce na parseru (PR #93) se přebírají stavy slotu, oprava s předchozí hodnotou, minuty na tisíciny hodiny a 86 vět s tabulkou peněz jako první případy eval sady. Výklad předložek a holých částek se přesouvá z kódu do promptu a evalu.
 - Šev 4 ze specu se testuje v PHP nad posloupností změn (tabulkové a property testy stabilizátoru) a eval sadou krystalizace, ne nad přepisy.
+- Pilot podle vize (10) zahrnuje tři věty: fakturu, položku a termín. Schémata dalších druhů (nabídka, výměra, zápisník) se přidávají stejnou cestou, bez změny stabilizátoru.
 - Provider přepisu je v navrženém ADR 0026; gateway a telefon sdílejí jedno rozhraní streamovaného přepisu.

@@ -2,7 +2,7 @@
 
 /*
  * Port modelu je neutrální vůči poskytovateli (ADR 0041): tvar API skládají a čtou jen překladače
- * ve svých adresářích formátu, ne transport, doména ani zbytek aplikace.
+ * ve svých adresářích formátu, ne transport, doména, konfigurace ani zbytek aplikace.
  */
 
 const PROVIDER_KEYS = [
@@ -16,32 +16,54 @@ const FORMAT_DIRECTORIES = [
     'Domain/Ai/Internal/OpenAiResponses/',
 ];
 
+/**
+ * PHP soubory pod adresářem `apps/api/{$dir}` včetně podadresářů: cesta vůči `apps/api` => obsah.
+ *
+ * @return array<string, string>
+ */
+function phpFilesUnder(string $dir): array
+{
+    $root = (string) realpath(__DIR__.'/../..');
+    $files = [];
+
+    foreach (new RecursiveIteratorIterator(new RecursiveDirectoryIterator("{$root}/{$dir}", FilesystemIterator::SKIP_DOTS)) as $file) {
+        if ($file->getExtension() === 'php') {
+            $files[substr((string) $file->getRealPath(), strlen($root) + 1)] = (string) file_get_contents($file->getRealPath());
+        }
+    }
+
+    ksort($files);
+
+    return $files;
+}
+
+function providerKeysPattern(): string
+{
+    return '/\b('.implode('|', PROVIDER_KEYS).')\b/';
+}
+
 test('klíče API poskytovatele jsou jen v adresářích formátu', function () {
-    $app = (string) realpath(__DIR__.'/../../app');
-    $files = new RecursiveIteratorIterator(new RecursiveDirectoryIterator($app, FilesystemIterator::SKIP_DOTS));
-    $pattern = '/\b('.implode('|', PROVIDER_KEYS).')\b/';
+    $files = [...phpFilesUnder('app'), ...phpFilesUnder('config')];
     $violations = [];
 
-    foreach ($files as $file) {
-        $path = substr((string) $file->getRealPath(), strlen($app) + 1);
-
-        if ($file->getExtension() !== 'php' || array_filter(FORMAT_DIRECTORIES, fn (string $dir) => str_starts_with($path, $dir)) !== []) {
+    foreach ($files as $path => $code) {
+        if (array_filter(FORMAT_DIRECTORIES, fn (string $dir) => str_starts_with($path, "app/{$dir}")) !== []) {
             continue;
         }
 
-        if (preg_match_all($pattern, (string) file_get_contents($file->getRealPath()), $found) > 0) {
+        if (preg_match_all(providerKeysPattern(), $code, $found) > 0) {
             $violations[$path] = array_values(array_unique($found[1]));
         }
     }
 
-    expect($violations)->toBe([]);
+    expect($files)->toHaveKey('app/Domain/Ai/Stream/ToolCallStart.php')
+        ->and($files)->toHaveKey('config/ai.php')
+        ->and($violations)->toBe([]);
 });
 
 test('test klíčů poskytovatele hlídá skutečné adresáře, kde klíče jsou', function () {
     foreach (FORMAT_DIRECTORIES as $dir) {
-        $code = implode('', array_map('file_get_contents', glob(__DIR__.'/../../app/'.$dir.'*.php') ?: []));
-
-        expect($code)->toMatch('/\b('.implode('|', PROVIDER_KEYS).')\b/');
+        expect(implode('', phpFilesUnder("app/{$dir}")))->toMatch(providerKeysPattern());
     }
 });
 
@@ -52,10 +74,14 @@ arch('doménové typy portu nemají vlastní serializaci do tvaru API')
     ->ignoring('App\Domain\Ai\Internal');
 
 test('doménové typy portu nemají toArray', function () {
-    $classes = array_map(
-        fn (string $file) => 'App\\Domain\\Ai\\'.basename($file, '.php'),
-        glob(__DIR__.'/../../app/Domain/Ai/*.php') ?: [],
-    );
+    $classes = [];
 
-    expect(array_values(array_filter($classes, fn (string $class) => method_exists($class, 'toArray'))))->toBe([]);
+    foreach (array_keys(phpFilesUnder('app/Domain/Ai')) as $path) {
+        if (! str_starts_with($path, 'app/Domain/Ai/Internal/')) {
+            $classes[] = 'App\\'.str_replace('/', '\\', substr($path, strlen('app/'), -strlen('.php')));
+        }
+    }
+
+    expect($classes)->toContain('App\Domain\Ai\Calls\RecordedCall', 'App\Domain\Ai\Canonical\Codec', 'App\Domain\Ai\Stream\Failed')
+        ->and(array_values(array_filter($classes, fn (string $class) => method_exists($class, 'toArray'))))->toBe([]);
 });

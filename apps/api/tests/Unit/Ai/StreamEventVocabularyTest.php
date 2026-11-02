@@ -4,6 +4,7 @@ use App\Domain\Ai\StopReason;
 use App\Domain\Ai\Stream\Done;
 use App\Domain\Ai\Stream\Event;
 use App\Domain\Ai\Stream\Failed;
+use App\Domain\Ai\Stream\FailureCategory;
 use App\Domain\Ai\Stream\TextDelta;
 use App\Domain\Ai\Stream\ToolCallDelta;
 use App\Domain\Ai\Stream\ToolCallEnd;
@@ -35,11 +36,18 @@ it('každá událost portu odpovídá slovníku událostí', function (Event $ev
     'tool_call_delta' => fn () => new ToolCallDelta(2, '{"shrnuti":'),
     'tool_call_end' => fn () => new ToolCallEnd(2),
     'done' => fn () => new Done(StopReason::ToolCall),
-    'error' => fn () => new Failed('Bedrock: HTTP 529'),
+    'error: poskytovatel' => fn () => new Failed(FailureCategory::Provider),
+    'error: nezaznamenáno' => fn () => new Failed(FailureCategory::NotRecorded),
 ]);
 
 it('slovník zná všechny doménové důvody zastavení', function () {
     $schema = json_decode(modelEventSchema(), true);
 
     expect($schema['$defs']['done']['properties']['stop_reason']['enum'])->toBe(array_column(StopReason::cases(), 'value'));
+});
+
+it('slovník zná všechny kategorie selhání', function () {
+    $schema = json_decode(modelEventSchema(), true);
+
+    expect($schema['$defs']['error']['properties']['category']['enum'])->toBe(array_column(FailureCategory::cases(), 'value'));
 });

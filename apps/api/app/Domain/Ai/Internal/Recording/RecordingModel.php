@@ -9,6 +9,7 @@ use App\Domain\Ai\Reply;
 use App\Domain\Ai\Stream\Done;
 use App\Domain\Ai\Stream\Event;
 use App\Domain\Ai\Stream\Failed;
+use App\Domain\Ai\Stream\FailureCategory;
 use App\Domain\Ai\Stream\TextDelta;
 use Closure;
 use RuntimeException;
@@ -17,7 +18,8 @@ use Throwable;
 /**
  * Obal kolem libovolného adaptéru, který každé volání změří (latence, čas do prvního textu,
  * cena), zaznamená {@see ModelCall::record()} a vrátí odpověď s id záznamu. Zaznamená i selhání.
- * Stream ukončí událostí `done` až po zápisu záznamu, nebo `error`, když volání selhalo.
+ * Stream ukončí událostí `done` až po zápisu záznamu, nebo `error`, když volání selhalo; `error`
+ * nese jen kategorii, detail chyby jde do záznamu.
  *
  * Záznam je best-effort, kromě tahu parťáka ({@see Prompt::PURPOSE_TURN}): odpověď tahu bez
  * záznamu je selhání volání, aby se nástroje neprovedly a tah se neobnovoval naslepo (ADR 0041).
@@ -83,7 +85,7 @@ final readonly class RecordingModel implements Model
                 throw $callerFailed ?? $e;
             }
 
-            return $this->finish($call, $onEvent);
+            return $this->finish($call, $onEvent, FailureCategory::Provider);
         }
 
         $call = CallMeasurement::replied(
@@ -102,7 +104,7 @@ final readonly class RecordingModel implements Model
             $call = $call->failedWith(ModelFailed::because('Volání tahu se nepodařilo zaznamenat, odpověď se nepoužije.'));
         }
 
-        return $this->finish($call, $onEvent);
+        return $this->finish($call, $onEvent, FailureCategory::NotRecorded);
     }
 
     /**
@@ -121,12 +123,13 @@ final readonly class RecordingModel implements Model
 
     /**
      * @param  (Closure(Event): void)|null  $onEvent
+     * @param  FailureCategory  $category  kategorie události `error`, když volání nemá odpověď
      */
-    private function finish(CallMeasurement $call, ?Closure $onEvent): CallMeasurement
+    private function finish(CallMeasurement $call, ?Closure $onEvent, FailureCategory $category): CallMeasurement
     {
         $reply = $call->answer();
 
-        $onEvent?->__invoke($reply === null ? new Failed($call->failure()?->getMessage() ?? '') : new Done($reply->stopReason));
+        $onEvent?->__invoke($reply === null ? new Failed($category) : new Done($reply->stopReason));
 
         return $call;
     }

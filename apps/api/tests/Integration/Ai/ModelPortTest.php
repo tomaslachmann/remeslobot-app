@@ -10,7 +10,6 @@ use App\Domain\Ai\Reply;
 use App\Domain\Ai\StopReason;
 use App\Domain\Ai\Stream\Event;
 use App\Domain\Ai\Stream\TextDelta;
-use App\Domain\Ai\Tool;
 use App\Domain\Ai\ToolResult;
 use App\Support\Tenancy\Connections;
 use Illuminate\Support\Facades\DB;
@@ -33,11 +32,6 @@ beforeEach(function () {
 function prompt(string $text = 'Kolik stojí výměna baterie?', array $tools = []): Prompt
 {
     return new Prompt(system: 'Jsi parťák řemeslníka.', messages: [Message::user($text)], purpose: 'test', tools: $tools);
-}
-
-function handOverTool(): Tool
-{
-    return new Tool('preda_remeslnikovi', 'Předá dotaz řemeslníkovi.', '{"type": "object", "properties": {"shrnuti": {"type": "string"}}, "required": ["shrnuti"]}');
 }
 
 it('vrací připravenou odpověď, streamuje ji a nevolá síť', function () {
@@ -164,18 +158,18 @@ it('v tahu je nezaznamenané volání selháním: nástroje se nevrátí a strea
     config(['ai.calls.retention_days' => 31]);
 
     $collect = function (Event $event) use (&$events) {
-        $events[] = $event->payload()['type'];
+        $events[] = $event->payload();
     };
 
     expect(fn () => callModelFor($this->firma, $tah, $collect))->toThrow(ModelFailed::class, 'nepodařilo zaznamenat')
         ->and(DB::connection(Connections::RETENTION)->table('model_calls')->count())->toBe(0)
-        ->and(end($events))->toBe('error')
-        ->and($events)->not->toContain('done');
+        ->and(end($events))->toBe(['type' => 'error', 'category' => 'not_recorded', 'message' => 'Odpověď modelu se nepodařilo uložit.'])
+        ->and(array_column($events, 'type'))->not->toContain('done');
     Exceptions::assertReported(ModelCallNotRecorded::class);
 });
 
-it('selhání modelu ukončí stream událostí error', function () {
-    FakeModel::swap([fn () => throw ModelFailed::because('poskytovatel nedostupný')]);
+it('selhání modelu ukončí stream událostí error s kategorií; detail chyby jde jen do záznamu', function () {
+    FakeModel::swap([fn () => throw ModelFailed::because('Bedrock: HTTP 400: messages.1.content: tělo od poskytovatele')]);
     $events = [];
 
     $collect = function (Event $event) use (&$events) {
@@ -183,5 +177,8 @@ it('selhání modelu ukončí stream událostí error', function () {
     };
 
     expect(fn () => callModelFor($this->firma, prompt(), $collect))->toThrow(ModelFailed::class)
-        ->and($events)->toBe([['type' => 'error', 'message' => 'poskytovatel nedostupný']]);
+        ->and($events)->toBe([['type' => 'error', 'category' => 'provider', 'message' => 'Model teď neodpověděl.']])
+        ->and(json_encode($events, JSON_UNESCAPED_UNICODE))->not->toContain('tělo od poskytovatele')
+        ->and(DB::connection(Connections::RETENTION)->table('model_calls')->value('error'))
+        ->toBe('Bedrock: HTTP 400: messages.1.content: tělo od poskytovatele');
 });

@@ -60,6 +60,11 @@ final readonly class BedrockTransport implements Transport
             throw TransportFailed::rejected($response->status(), $response->body());
         }
 
+        // Bez streamu (např. JSON z proxy nebo jiného endpointu) by čtení SSE skončilo bez důvodu zastavení.
+        if (! str_starts_with(strtolower($response->header('Content-Type')), 'text/event-stream')) {
+            throw TransportFailed::notStream($response->header('Content-Type'));
+        }
+
         yield from SseReader::read($response->toPsrResponse()->getBody());
     }
 

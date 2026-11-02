@@ -2,7 +2,7 @@
   "$schema": "https://json-schema.org/draft/2020-12/schema",
   "$id": "https://kontrakt.remeslobot/events/model.json",
   "title": "ModelEvent",
-  "description": "Události streamu odpovědi modelu (port App\\Domain\\Ai, návrh §1.7). Jeden slovník pro port, tah a gateway; události tahu (block, proposal, message, typing) doplní #24.",
+  "description": "Události streamu odpovědi modelu (port App\\Domain\\Ai, návrh §1.7). Jeden slovník pro port, tah a gateway; události tahu (block, proposal, message, typing) doplní #24. Odpověď platí až po done: nástroj se smí provést až po done, ne po tool_call_end.",
   "oneOf": [
     { "$ref": "#/$defs/text_delta" },
     { "$ref": "#/$defs/tool_call_start" },
@@ -43,7 +43,7 @@
       "additionalProperties": false
     },
     "tool_call_end": {
-      "description": "Volání nástroje je celé.",
+      "description": "Vstup volání nástroje je celý. Nástroj se smí provést až po done; do té doby může přijít error a odpověď neplatí.",
       "type": "object",
       "properties": { "type": { "const": "tool_call_end" }, "index": { "type": "integer" } },
       "required": ["type", "index"],
@@ -60,10 +60,14 @@
       "additionalProperties": false
     },
     "error": {
-      "description": "Volání selhalo; co už přišlo, neplatí.",
+      "description": "Volání selhalo; co už přišlo, neplatí. Nese jen kategorii a obecnou zprávu, detail od poskytovatele zůstává v záznamu volání.",
       "type": "object",
-      "properties": { "type": { "const": "error" }, "message": { "type": "string" } },
-      "required": ["type", "message"],
+      "properties": {
+        "type": { "const": "error" },
+        "category": { "enum": ["provider", "not_recorded"] },
+        "message": { "type": "string" }
+      },
+      "required": ["type", "category", "message"],
       "additionalProperties": false
     }
   }

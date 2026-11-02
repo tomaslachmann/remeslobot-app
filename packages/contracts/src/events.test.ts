@@ -1,6 +1,6 @@
 import { readFileSync } from 'node:fs';
 import { describe, expect, it } from 'vitest';
-import { STOP_REASONS, type ModelEvent } from './events.ts';
+import { FAILURE_CATEGORIES, STOP_REASONS, type ModelEvent } from './events.ts';
 
 type Definition = { properties: Record<string, { const?: string; enum?: string[] }>; required: string[] };
 
@@ -15,7 +15,7 @@ const examples = [
   { type: 'tool_call_delta', index: 2, partial_json: '{"shrnuti":' },
   { type: 'tool_call_end', index: 2 },
   { type: 'done', stop_reason: 'tool_call' },
-  { type: 'error', message: 'Bedrock: HTTP 529' },
+  { type: 'error', category: 'provider', message: 'Model teď neodpověděl.' },
 ] as const satisfies readonly ModelEvent[];
 
 describe('slovník událostí modelu', () => {
@@ -31,5 +31,9 @@ describe('slovník událostí modelu', () => {
 
   it('důvody zastavení odpovídají schématu', () => {
     expect(schema.$defs.done?.properties.stop_reason?.enum).toEqual([...STOP_REASONS]);
+  });
+
+  it('kategorie selhání odpovídají schématu', () => {
+    expect(schema.$defs.error?.properties.category?.enum).toEqual([...FAILURE_CATEGORIES]);
   });
 });

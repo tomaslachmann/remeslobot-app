@@ -4,7 +4,7 @@ import createClient from 'openapi-fetch';
 import type { paths } from './schema.ts';
 
 export type { components, paths } from './schema.ts';
-export type { ModelEvent, ModelEventType, StopReason } from './events.ts';
+export type { FailureCategory, ModelEvent, ModelEventType, StopReason } from './events.ts';
 
 export function createApiClient(baseUrl: string) {
   return createClient<paths>({ baseUrl });

@@ -3,7 +3,8 @@
 namespace App\Domain\Ai\Stream;
 
 /**
- * Volání nástroje je celé.
+ * Vstup volání nástroje je celý. Nástroj se tím ještě nesmí provést: smí až po `done`
+ * ({@see Done}), protože do té doby může volání selhat (`error`) a odpověď neplatí.
  */
 final readonly class ToolCallEnd implements Event
 {

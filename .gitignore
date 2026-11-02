@@ -15,5 +15,6 @@
 !/.scratch/
 !/apps/
 !/packages/
+!/scripts/
 .DS_Store
 node_modules/

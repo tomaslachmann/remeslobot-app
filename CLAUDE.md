@@ -14,7 +14,7 @@ Kořen monorepa pro relaunch (ADR 0001). Vize: `docs/vize/vize-v4.md`. Spuštěn
 - Varianty téže věci (druhy vět, kanály, stavební kameny katalogu Hlídače: signály, podmínky, akce…) jsou moduly za jedním rozhraním v registru; jádro se podle druhu nevětví (žádný `if`/`match` nad druhem). Nový druh = nový modul a registrace.
 - Každý modul i každá varianta má vlastní podsložku podle domény, ne všechno naplocho v jedné složce; víc malých podsložek s jednou odpovědností je v pořádku.
 - Před novou funkcí hledej existující a znovupoužij ji; žádná duplicitní logika.
-- Názvy v kódu jsou anglicky: soubory, třídy, metody, proměnné, tabulky, sloupce, klíče, události i větve; doménové pojmy podle anglických názvů v `CONTEXT.md`. Česky smí být komentáře, popisy testů a texty pro uživatele. Staré české názvy přejmenuje #124.
+- Názvy v kódu jsou anglicky: soubory, třídy, metody, proměnné, tabulky, sloupce, klíče, události i gitové větve; doménové pojmy podle anglických názvů v `CONTEXT.md`. Česky smí být komentáře, popisy testů, texty pro uživatele a data. Staré české názvy přejmenuje #124.
 - Expo a React Native se mění s každým SDK: před prací s jejich API si přečti dokumentaci verze z `apps/mobile/package.json` (https://docs.expo.dev/versions/), ne z paměti.
 
 ## Agent skills

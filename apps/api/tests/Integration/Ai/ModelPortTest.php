@@ -17,6 +17,7 @@ use Illuminate\Support\Facades\Exceptions;
 use Illuminate\Support\Facades\Http;
 use Tests\Support\CistaDatabaze;
 use Tests\Support\Firmy;
+use Tests\Support\PersonalData;
 
 /*
  * Port modelu, jak ho volá tah parťáka: za firmu v actingFor, bez transakce. Záznam volání
@@ -113,11 +114,8 @@ it('když se záznam nepovede uložit, odpověď se vrátí a obsah promptu neut
 
     expect($reply->text())->toBe('Dobrý den.')
         ->and($reply->callId)->toBeNull();
-    Exceptions::assertReported(function (ModelCallNotRecorded $e) {
-        return ! str_contains($e->getMessage(), '603 118 427')
-            && ! str_contains($e->getMessage(), 'Ořechovce')
-            && $e->getPrevious() === null;
-    });
+    Exceptions::assertReported(fn (ModelCallNotRecorded $e) => PersonalData::found($e->getMessage(), [$tajne, '+420 603 118 427', 'Na Ořechovce 14']) === []
+        && $e->getPrevious() === null);
 });
 
 it('výjimku z $onEvent volajícího pošle dál beze změny, ne jako selhání modelu', function () {

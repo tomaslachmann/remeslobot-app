@@ -52,8 +52,7 @@ it('chybová zpráva neopakuje hodnotu: je to osobní údaj', function () {
             try {
                 identifierTypes()->identify($druh, $vstup);
             } catch (InvalidIdentifier $e) {
-                expect($e->getMessage())->not->toContain('777')->not->toContain('123')->not->toContain('Novák')->not->toContain('novak')
-                    ->and(json_encode($e->data))->not->toContain('123');
+                expect([$e->getMessage(), $e->data])->toContainNoPersonalData([...$vstupy, '777 123 456', 'Jan Novák']);
             }
         }
     }

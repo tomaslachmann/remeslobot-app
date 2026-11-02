@@ -27,7 +27,7 @@ it('uživatelské akce a jejich vstupy nikdy neloguje do firmy', function () {
     $first = app(Actions::class)->run(Actor::user($user->id), $private, 'profile');
     $again = app(Actions::class)->run(Actor::user($user->id), $private, 'profile');
     expect($first->ok())->toBeTrue()->and($again->replayed)->toBeTrue();
-    expect(CompanyContext::run($a->id, fn () => DB::table('action_invocations')->whereRaw('input::text like ?', ['%Soukromé jméno%'])->count()))->toBe(0);
+    expect(CompanyContext::run($a->id, fn () => DB::table('action_invocations')->pluck('input')->all()))->toContainNoPersonalData(['Soukromé jméno']);
     expect(UserContext::run($user->id, fn () => DB::table('user_action_invocations')->where('idempotency_key', 'profile')->count()))->toBe(1);
 });
 
@@ -55,7 +55,7 @@ it('firemní příkaz odmítne osobní údaje účtu dřív než je zapíše do 
     ]);
     expect(fn () => app(Actions::class)->run(Actor::system($company->id), $command))
         ->toThrow(LogicException::class, 'Osobní údaje účtu');
-    expect(CompanyContext::run($company->id, fn () => DB::table('action_invocations')->whereRaw('input::text like ?', ['%soukromy-token%'])->count()))->toBe(0);
+    expect(CompanyContext::run($company->id, fn () => DB::table('action_invocations')->pluck('input')->all()))->toContainNoPersonalData(['soukromy-token']);
 });
 
 it('firemní záznam odmítne různé zápisy údajů účtu', function (array $privateInput) {

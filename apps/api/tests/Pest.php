@@ -9,6 +9,7 @@ use App\Domain\Ai\Tool;
 use App\Domain\Company\Company;
 use App\Support\Tenancy\CompanyContext;
 use PHPUnit\Util\ExcludeList;
+use Tests\Support\PersonalData;
 use Tests\Support\RefreshDatabaseAsOwner;
 use Tests\TestCase;
 
@@ -21,6 +22,20 @@ pest()->extend(TestCase::class)->in('Integration');
 // opis/json-schema zkouší regex v `pattern` přes `@preg_match`; potlačené varování je záměr
 // knihovny (neplatný regex = neplatné schéma), ne chyba testu.
 ExcludeList::addDirectory(dirname(__DIR__).'/vendor/opis/json-schema/src');
+
+/**
+ * Události, log ani payload nenesou osobní údaje (ADR 0040): žádný z `$values` se v hodnotě
+ * neobjeví celý, telefon v žádném tvaru ({@see PersonalData}).
+ *
+ * @param  list<string>  $values
+ */
+expect()->extend('toContainNoPersonalData', function (array $values) {
+    $found = PersonalData::found($this->value, $values);
+
+    expect($found)->toBe([], 'Obsahuje osobní údaje: '.implode(', ', $found));
+
+    return $this;
+});
 
 /**
  * Zavolá port modelu za firmu tak, jak to dělá tah parťáka: v actingFor firmy, bez transakce.

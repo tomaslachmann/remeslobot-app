@@ -36,7 +36,7 @@ Objem pro ceny podle odhadu zakladatele (100–200 hovorů do ≈ 2 min na firmu
 | Redis vs ADR 0035 | **porušuje** (Redis nutný pro SIP [1]) | v souladu | v souladu | v souladu |
 | Vlastní kód hlasové vrstvy | ≈ 400–600 řádků + konfigurace SFU/SIP/trunků | ≈ 1 500 + testy | ≈ 400–600 Python | ≈ 400–600 |
 | Jazyk | Node (agents-js 1.9.5) nebo Python (1.8.10) [4], [5] | Node (TS) jako gateway | Python | Node nebo Python |
-| Platforma navíc / měs. | 0 USD + větší VPS; Telnyx SIP ≈ 0,0032 USD/min ≈ 10 USD | Telnyx Voice API 0,002 + media streaming 0,0035 USD/min [15] (+ případný SIP poplatek za příchozí ≈ 0,0032 USD/min, ověřit) ≈ 17–26 USD | jako 2 | 50 USD Ship (SIP minuty pod 5 000 v ceně) + Telnyx SIP ≈ 10 USD + adaptive interruption 0–24 USD |
+| Platforma navíc / měs. | 0 USD + větší VPS; Telnyx SIP ≈ 0,0032 USD/min ≈ 10 USD | Telnyx Voice API 0,002 + media streaming 0,0035 USD/min [15] (+ případný poplatek za příchozí hovor (SIP) ≈ 0,0032 USD/min, ověří #18) ≈ 17–26 USD | jako 2 | 50 USD Ship (SIP minuty pod 5 000 v ceně) + Telnyx SIP ≈ 10 USD + adaptive interruption 0–24 USD |
 | Vendor lock-in | žádný (Apache 2.0) | Telnyx protokol streamu; Twilio má téměř stejný (`media`, `mark`, `clear`) [16] | Pipecat (BSD) | LiveKit Cloud (worker přenositelný na 1) |
 | Hlavní riziko | provoz 4 služeb, Redis, UDP, RTP bez šifrování (SRTP ověřit) | vlastní realtime kód a ladění | další jazyk v repu | tranzit médií mimo EU, další zpracovatel |
 
@@ -125,14 +125,14 @@ Topologie: Telnyx české číslo (AnchorSite Frankfurt, `api.telnyx.eu`, Data L
 
 1. **Latence** medián a p90 od konce promluvy (poslední slovo podle STT časování) do prvního vzorku odpovědi u volajícího; cíl 1,5 s, fráze do 0,5 s. Rozpad: endpoint, tah, TTS první bajt, odeslání do Telnyxu.
 2. **Endpointing v češtině:** Deepgram `endpointing` 300 / 500 / 800 ms + `utterance_end_ms` 1000 vs. Soniox `<end>` s `max_endpoint_delay_ms` a `endpoint_latency_adjustment_level`; podíl utnutých promluv na ≥ 20 hovorech s pauzami (adresa, čísla, „ehm“). Jestli Soniox sémantický endpointing funguje pro češtinu, dokumentace neříká [22].
-3. **Mluvení přes Báru (pilot bez barge-inu):** jak často volající mluví, zatímco Bára mluví, a jestli zpracování té promluvy po dohrání odpovědi působí přirozeně; z toho vyjde priorita barge-inu pro další fázi. **Ozvěna z hlasitého odposlechu:** jak často STT přepíše Bářina slova jako promluvu volajícího (bez barge-inu z toho vznikne falešný tah). Barge-in samotný (další fáze): práh VAD a minimum slov; falešná přerušení na „mhm“, „jo“, hluku a hlasitém odposlechu; doba od začátku řeči volajícího po ztišení (`clear`).
+3. **Mluvení přes Báru (pilot bez barge-inu):** jak často volající mluví, zatímco Bára mluví, a jestli zpracování té promluvy po dohrání odpovědi působí přirozeně; z toho vyjde priorita barge-inu pro další fázi. **Ozvěna z hlasitého odposlechu:** jak často STT přepíše Bářina slova jako promluvu volajícího (bez barge-inu z toho vznikne falešný tah). Měření barge-inu se ve spiku #18 nedělá (další fáze); až s ním: práh VAD a minimum slov; falešná přerušení na „mhm“, „jo“, hluku a hlasitém odposlechu; doba od začátku řeči volajícího po ztišení (`clear`).
 4. **Telnyx streaming:** kodek PCMA vs. L16 (kvalita STT, žádné překódování), tempo odesílání a bufferování v režimu `rtp`, přesnost `mark`, zdroj a RTT WSS spojení (je ve Frankfurtu?).
-5. **Přepojení:** jaké číslo uvidí řemeslník (sémantika `from` u `transfer` se ve zdrojích liší [12]; české pravidlo pro zobrazení cizího čísla ověřit u Telnyxu), co se stane, když řemeslník nezvedne (vrátí se hovor k Báře?), a **hlasová schránka mobilu**: přepojení nesmí skončit v hlasové schránce řemeslníka (zjistit, zda `transfer` umí detekci záznamníku nebo zda je nutný `dial` + `bridge`). Platí pro všechny varianty.
+5. **Přepojení:** jaké číslo uvidí řemeslník (sémantika `from` u `transfer` se ve zdrojích liší [12]; české pravidlo pro zobrazení cizího čísla ověřit u Telnyxu), co se stane, když řemeslník nezvedne (vrátí se hovor k Báře?), a **smyčka přesměrování** (nezvednutý mobil řemeslníka přesměruje operátor zpět na číslo Báry; platí pro `transfer_to_tradesman` i zálohu při výpadku Laravelu) a **hlasová schránka mobilu**: přepojení nesmí skončit v hlasové schránce řemeslníka (zjistit, zda `transfer` umí detekci záznamníku nebo zda je nutný `dial` + `bridge`). Platí pro všechny varianty.
 6. **Cena:** skutečné sazby Telnyxu pro CZ (Voice API, příchozí poplatek, media streaming, odchozí na český mobil) z faktury za spike; veřejný ceník českou sazbu nezobrazuje [15].
 7. **Česká čísla:** registrace u Telnyxu (osoba v ČR při nákupu, firma: výpis z rejstříku, adresa v obvodu předvolby a doklad adresy ne starší 3 měsíců [14]), doba schválení; hlas i SMS na témže čísle (spike z ADR 0034).
 8. **Výstupní kritéria pro přechod na zálohu:** hlasová vrstva sama (bez tahu) přidává mediánově > 600 ms, nebo podíl utnutých promluv (endpointing) > 1 z 10 hovorů po ladění, nebo kód `voice` přeroste 3 000 řádků bez testů. Pak spike zkusí zálohu 1 se stejným kontraktem.
 
-Body (e) a (g) dosavadního #18 (EU SIP endpoint LiveKitu, pinning, cena turn detection a adaptive interruption) se přesouvají jen do záloh.
+Body o LiveKitu (EU SIP endpoint, pinning, cena turn detection a adaptive interruption) se přesouvají jen do záloh.
 
 ---
 

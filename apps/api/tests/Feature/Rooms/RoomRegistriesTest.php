@@ -56,11 +56,19 @@ it('testovací kanál registrovaný jen v testu projde registrem beze změny já
         ->and($channels->names())->toBe(['whatsapp']);
 });
 
-it('registr filtrů odesílatelů odmítne dva filtry se stejným jménem', function () {
-    expect(fn () => new SenderScreens([new BlockedSenders([], 'private_contact'), new BlockedSenders([], 'private_contact')]))
+it('registr filtrů odesílatelů odmítne modul nesprávného typu i dva filtry se stejným jménem', function () {
+    expect(fn () => new SenderScreens([new stdClass]))->toThrow(LogicException::class, 'neimplementuje')
+        ->and(fn () => new SenderScreens([new BlockedSenders([], 'private_contact'), new BlockedSenders([], 'private_contact')]))
         ->toThrow(LogicException::class, 'Filtr odesílatelů private_contact je registrovaný dvakrát');
 });
 
 it('čas zprávy má mikrosekundy, aby pořadí (created_at, id) drželo i ve stejné sekundě', function () {
     expect(DB::scalar("select datetime_precision from information_schema.columns where table_name = 'room_messages' and column_name = 'created_at'"))->toBe(6);
+});
+
+it('registr kanálů ověří i typ modulu a tvar jména před kontrolou identifikátoru', function () {
+    $types = app(IdentifierTypes::class);
+
+    expect(fn () => new Channels([new stdClass], $types))->toThrow(LogicException::class, 'neimplementuje')
+        ->and(fn () => new Channels([channel('Invalid-Name', null)], $types))->toThrow(LogicException::class, 'mimo tvar');
 });

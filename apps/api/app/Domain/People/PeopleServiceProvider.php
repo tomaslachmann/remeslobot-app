@@ -10,7 +10,6 @@ use App\Domain\People\Identifiers\Email\EmailType;
 use App\Domain\People\Identifiers\IdentifierType;
 use App\Domain\People\Identifiers\IdentifierTypes;
 use App\Domain\People\Identifiers\Phone\PhoneType;
-use Illuminate\Contracts\Foundation\Application;
 use Illuminate\Support\ServiceProvider;
 
 /**
@@ -25,12 +24,7 @@ final class PeopleServiceProvider extends ServiceProvider
     {
         $this->app->tag([PhoneType::class, EmailType::class], self::IDENTIFIER_TYPES);
 
-        $this->app->singleton(IdentifierTypes::class, function (Application $app): IdentifierTypes {
-            /** @var iterable<IdentifierType> $types */
-            $types = $app->tagged(self::IDENTIFIER_TYPES);
-
-            return new IdentifierTypes($types);
-        });
+        IdentifierTypes::bind($this->app, self::IDENTIFIER_TYPES);
 
         $this->app->tag([PersonCreated::class, PersonRoleAdded::class, PersonIdentifierAdded::class], EventsServiceProvider::TYPES);
     }

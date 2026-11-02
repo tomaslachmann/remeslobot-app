@@ -2,9 +2,11 @@
 
 namespace App\Domain\Ai\Internal;
 
+use App\Domain\Ai\Effort;
 use App\Domain\Ai\Model;
 use App\Domain\Ai\Prompt;
 use App\Domain\Ai\Reply;
+use App\Domain\Ai\Thinking;
 use Closure;
 
 /**
@@ -22,5 +24,10 @@ final readonly class LazyModel implements Model
     public function reply(Prompt $prompt, ?Closure $onEvent = null): Reply
     {
         return ($this->resolve)()->reply($prompt, $onEvent);
+    }
+
+    public function assertSupports(Thinking $thinking, ?Effort $effort = null): void
+    {
+        ($this->resolve)()->assertSupports($thinking, $effort);
     }
 }

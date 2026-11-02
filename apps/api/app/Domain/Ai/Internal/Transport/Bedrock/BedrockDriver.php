@@ -29,7 +29,6 @@ final readonly class BedrockDriver implements Driver
             throw ModelFailed::because('Chybí Bedrock API klíč (AWS_BEARER_TOKEN_BEDROCK).');
         }
 
-        $effort = Config::get('ai.effort');
         $baseUrl = Config::get('ai.bedrock.base_url');
         $region = Config::string('ai.bedrock.region');
 
@@ -38,7 +37,6 @@ final readonly class BedrockDriver implements Driver
             new AnthropicTranslator(
                 model: Config::string('ai.model'),
                 maxTokens: Config::integer('ai.max_tokens'),
-                effort: is_string($effort) && $effort !== '' ? $effort : null,
                 images: new Images(Storage::disk(Config::string('ai.images.disk'))),
             ),
             new BedrockTransport(

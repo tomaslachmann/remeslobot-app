@@ -1,5 +1,7 @@
 <?php
 
+use App\Domain\Ai\AiServiceProvider;
+use App\Domain\Ai\Effort;
 use App\Domain\Ai\Internal\AnthropicMessages\AnthropicTranslator;
 use App\Domain\Ai\Internal\Provider\Images;
 use App\Domain\Ai\Internal\Provider\ProviderModel;
@@ -10,16 +12,19 @@ use App\Domain\Ai\ModelFailed;
 use App\Domain\Ai\Prompt;
 use App\Domain\Ai\Reply;
 use App\Domain\Ai\Stream\Event;
+use App\Domain\Ai\Thinking;
 use App\Domain\Ai\Tool;
 use App\Domain\Ai\ToolResult;
 use App\Support\Tenancy\Connections;
 use Illuminate\Http\Client\Request;
 use Illuminate\Support\Facades\DB;
+use Illuminate\Support\Facades\Exceptions;
 use Illuminate\Support\Facades\Http;
 use Illuminate\Support\Facades\Storage;
 use Illuminate\Support\Sleep;
 use Tests\Support\CistaDatabaze;
 use Tests\Support\Firmy;
+use Tests\Support\ModelCallRecords;
 use Tests\Support\RecordedTransport;
 
 /*
@@ -105,13 +110,47 @@ it('když se v konfiguraci změní model, volá nový model a nic jiného se nem
         && $request->data()['model'] === 'eu.anthropic.claude-sonnet-5-5');
 });
 
-it('předá úsilí z konfigurace', function () {
+it('úsilí z konfigurace dá do promptu bez vlastního úsilí a zaznamená ho; úsilí promptu má přednost', function () {
     config(['ai.effort' => 'low']);
-    Http::fake([BEDROCK_URL => streamed(sse(textTurnEvents('Ok.')))]);
+    Http::fake([BEDROCK_URL => fn () => streamed(sse(textTurnEvents('Ok.')))]);
+    $own = handOverPrompt()->withEffort(Effort::High);
 
     bedrockReply();
+    bedrockReply($own);
 
-    Http::assertSent(fn (Request $request) => $request->data()['output_config'] === ['effort' => 'low']);
+    $efforts = array_map(fn (array $pair) => $pair[0]->data()['output_config']['effort'], Http::recorded()->all());
+    $recorded = ModelCallRecords::all()->map(fn (stdClass $call) => json_decode($call->request, true)['effort'])->sort()->values()->all();
+
+    expect($efforts)->toBe(['low', 'high'])
+        ->and($recorded)->toBe(['high', 'low']);
+});
+
+it('neznámé úsilí v konfiguraci nahlásí jednou při startu procesu v konzoli (worker, příkaz), ale nespadne', function () {
+    config(['ai.effort' => 'nejvic']);
+    Exceptions::fake();
+
+    app()->getProvider(AiServiceProvider::class)?->boot();
+
+    Exceptions::assertReported(fn (InvalidArgumentException $e) => str_contains($e->getMessage(), 'Neznámé úsilí modelu `nejvic`'));
+});
+
+it('dotaz portu na schopnosti počítá s výchozím úsilím z konfigurace', function () {
+    config(['ai.effort' => 'xhigh']);
+    $model = app(Model::class);
+
+    expect(fn () => $model->assertSupports(Thinking::Off))->toThrow(ModelFailed::class, 'neumí přemýšlení `off` s úsilím `xhigh`')
+        ->and(fn () => $model->assertSupports(Thinking::Off, Effort::High))->not->toThrow(ModelFailed::class)
+        ->and(fn () => $model->assertSupports(Thinking::Adaptive))->not->toThrow(ModelFailed::class);
+    Http::assertNothingSent();
+});
+
+it('s neznámým úsilím v konfiguraci volání selže a zaznamená se, nic se nepošle', function () {
+    config(['ai.effort' => 'nejvic']);
+    Http::fake();
+
+    expect(fn () => bedrockReply())->toThrow(ModelFailed::class, 'Neznámé úsilí modelu `nejvic`')
+        ->and(ModelCallRecords::all()->sole()->status)->toBe('failed');
+    Http::assertNothingSent();
 });
 
 it('chybu poskytovatele vrátí jako ModelFailed', function () {
@@ -196,7 +235,7 @@ it('chybu uprostřed streamu vrátí jako ModelFailed, výjimku z $onEvent volaj
     // Samotný adaptér, bez záznamu volání: výjimku volajícího nesmí zabalit ani on.
     $adapter = new ProviderModel(
         'Bedrock',
-        new AnthropicTranslator('eu.anthropic.claude-haiku-5-5', maxTokens: 100, effort: null, images: new Images(Storage::fake('images'))),
+        new AnthropicTranslator('eu.anthropic.claude-haiku-5-5', maxTokens: 100, images: new Images(Storage::fake('images'))),
         new BedrockTransport('https://bedrock-runtime.eu-central-1.amazonaws.com/anthropic', 'test-bedrock-key', timeout: 60, connectTimeout: 5, readTimeout: 30, maxRetries: 0),
     );
 

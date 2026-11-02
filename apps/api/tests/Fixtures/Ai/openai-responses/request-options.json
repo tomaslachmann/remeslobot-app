@@ -1,0 +1,33 @@
+{
+  "model": "gpt-6-luna",
+  "instructions": "Jsi Bára, AI asistentka.\n\nFirma: Hájek instalace.\n\nZákazník: Jana Nováková.",
+  "input": [
+    {"type": "message", "role": "user", "content": [{"type": "input_text", "text": "Kolik stojí výměna baterie?"}]}
+  ],
+  "tools": [
+    {
+      "type": "function",
+      "name": "reply_customer",
+      "description": "Odpoví zákazníkovi.",
+      "parameters": {"type": "object", "properties": {"text": {"type": "string"}, "price_item_id": {"type": ["string", "null"]}}, "required": ["text", "price_item_id"], "additionalProperties": false},
+      "strict": true
+    },
+    {
+      "type": "function",
+      "name": "hledej_cenik",
+      "description": "Hledá v ceníku.",
+      "parameters": {"type": "object", "properties": {"dotaz": {"type": "string"}}, "required": ["dotaz"], "additionalProperties": false},
+      "strict": false
+    }
+  ],
+  "parallel_tool_calls": false,
+  "text": {
+    "format": {"type": "json_schema", "name": "shrnuti", "schema": {"type": "object", "properties": {"shrnuti": {"type": "string"}}, "required": ["shrnuti"], "additionalProperties": false}, "strict": true}
+  },
+  "max_output_tokens": 1024,
+  "reasoning": {"effort": "none"},
+  "prompt_cache_key": "PROMPT_CACHE_KEY",
+  "include": ["reasoning.encrypted_content"],
+  "store": false,
+  "stream": true
+}

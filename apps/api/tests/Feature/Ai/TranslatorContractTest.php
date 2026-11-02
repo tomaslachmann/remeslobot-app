@@ -1,21 +1,25 @@
 <?php
 
 use App\Domain\Ai\Canonical\Codec;
+use App\Domain\Ai\Effort;
 use App\Domain\Ai\Image;
 use App\Domain\Ai\Internal\AnthropicMessages\AnthropicTranslator;
 use App\Domain\Ai\Internal\OpenAiResponses\OpenAiTranslator;
 use App\Domain\Ai\Internal\Provider\Images;
+use App\Domain\Ai\Internal\Provider\ModelFamily;
 use App\Domain\Ai\Internal\Provider\ProviderModel;
 use App\Domain\Ai\Internal\Provider\Translator;
 use App\Domain\Ai\Message;
 use App\Domain\Ai\ModelFailed;
 use App\Domain\Ai\OpaqueBlock;
+use App\Domain\Ai\OutputSchema;
 use App\Domain\Ai\Prompt;
 use App\Domain\Ai\Reply;
 use App\Domain\Ai\Role;
 use App\Domain\Ai\StopReason;
 use App\Domain\Ai\Stream\Event;
 use App\Domain\Ai\Text;
+use App\Domain\Ai\Thinking;
 use App\Domain\Ai\Tool;
 use App\Domain\Ai\ToolCall;
 use App\Domain\Ai\ToolResult;
@@ -27,22 +31,27 @@ use Tests\Support\RecordedTransport;
  * Kontraktový test překladačů (šev 3): skutečné překladače Anthropic Messages a OpenAI Responses
  * nad nahranými streamy (SSE) a očekávanými requesty (JSON) z `tests/Fixtures/Ai`; podvržený je
  * jen transport. Kanonický výsledek musí být pro oba formáty stejný, kromě obsahu neprůhledných
- * bloků a id volání, která vydává poskytovatel.
+ * bloků a id volání, která vydává poskytovatel. Pole `Promptu` (strict, schéma odpovědi, úsilí,
+ * přemýšlení, paralelní volání, stabilní prefix) skládají oba překladače a kodek je ukládá.
  */
 
 const CONTRACT_MODEL = 'test-model';
 
-/**
- * Formát API => překladač nad úložištěm obrázků.
- *
- * @return array<string, Closure(Images): Translator>
- */
-function translators(): array
+/** Skutečné modely pro pole, která překladač mapuje podle modelu (přemýšlení). */
+const OPTIONS_MODELS = [
+    'anthropic-messages' => 'eu.anthropic.claude-haiku-5-5',
+    'openai-responses' => 'gpt-6-luna',
+];
+
+function translator(string $format, string $model = CONTRACT_MODEL): Translator
 {
-    return [
-        AnthropicTranslator::FORMAT => fn (Images $images) => new AnthropicTranslator(CONTRACT_MODEL, 1024, 'low', $images),
-        OpenAiTranslator::FORMAT => fn (Images $images) => new OpenAiTranslator(CONTRACT_MODEL, 1024, 'low', $images),
-    ];
+    $images = new Images(Storage::disk('images'));
+
+    return match ($format) {
+        AnthropicTranslator::FORMAT => new AnthropicTranslator($model, 1024, $images),
+        OpenAiTranslator::FORMAT => new OpenAiTranslator($model, 1024, $images),
+        default => throw new InvalidArgumentException("Neznámý formát {$format}."),
+    };
 }
 
 /**
@@ -53,7 +62,7 @@ function translators(): array
 function replayed(string $format, string $scenario, ?Prompt $prompt = null): array
 {
     $transport = RecordedTransport::fixture($format, $scenario);
-    $model = new ProviderModel('Test', translators()[$format](new Images(Storage::disk('images'))), $transport);
+    $model = new ProviderModel('Test', translator($format), $transport);
     $events = [];
 
     $reply = $model->reply($prompt ?? new Prompt('', [Message::user('Ahoj')], 'test'), function (Event $event) use (&$events) {
@@ -162,6 +171,7 @@ it('složí request ve tvaru API: výsledek i chyba nástroje, obrázek z úlož
         ],
         purpose: 'test',
         tools: [new Tool('hledej_cenik', 'Hledá v ceníku.', '{"type":"object","properties":{"dotaz":{"type":"string"},"filtry":{"type":"object","properties":{}}},"required":["dotaz"],"additionalProperties":false}')],
+        effort: Effort::Low,
     );
 
     $sent = replayed($format, 'text', $prompt)['transport']->sent;
@@ -202,3 +212,128 @@ it('obrázek, který neodpovídá otisku, nepošle', function (string $format) {
 
     expect(fn () => replayed($format, 'text', $prompt))->toThrow(ModelFailed::class, 'neodpovídá otisku');
 })->with([AnthropicTranslator::FORMAT, OpenAiTranslator::FORMAT]);
+
+/**
+ * Prompt se všemi poli, která překladač mapuje na parametry API.
+ */
+function optionsPrompt(): Prompt
+{
+    return new Prompt(
+        system: 'Zákazník: Jana Nováková.',
+        messages: [Message::user('Kolik stojí výměna baterie?')],
+        purpose: 'test',
+        tools: [
+            new Tool('reply_customer', 'Odpoví zákazníkovi.', '{"type":"object","properties":{"text":{"type":"string"},"price_item_id":{"type":["string","null"]}},"required":["text","price_item_id"],"additionalProperties":false}', strict: true),
+            new Tool('hledej_cenik', 'Hledá v ceníku.', '{"type":"object","properties":{"dotaz":{"type":"string"}},"required":["dotaz"],"additionalProperties":false}'),
+        ],
+        outputSchema: new OutputSchema('shrnuti', '{"type":"object","properties":{"shrnuti":{"type":"string"}},"required":["shrnuti"],"additionalProperties":false}'),
+        effort: Effort::High,
+        thinking: Thinking::Minimal,
+        parallelToolCalls: false,
+        stablePrefix: ['Jsi Bára, AI asistentka.', 'Firma: Hájek instalace.'],
+    );
+}
+
+/**
+ * Tělo requestu, jak ho překladač složí (bez asociativních polí).
+ */
+function requestBody(string $format, Prompt $prompt, ?string $model = null): stdClass
+{
+    return json_decode(translator($format, $model ?? OPTIONS_MODELS[$format])->request($prompt)->body);
+}
+
+it('složí strict nástroj, schéma odpovědi, úsilí, přemýšlení, paralelní volání a stabilní prefix ve tvaru API', function (string $format) {
+    $body = requestBody($format, optionsPrompt());
+    $expected = json_decode((string) file_get_contents(base_path("tests/Fixtures/Ai/{$format}/request-options.json")));
+
+    // Klíč cache je otisk nástrojů a prefixu; jeho stabilitu ověřuje test níže.
+    if (isset($expected->prompt_cache_key)) {
+        expect($body->prompt_cache_key)->toMatch('/^[0-9a-f]{32}$/');
+        $expected->prompt_cache_key = $body->prompt_cache_key;
+    }
+
+    expect($body)->toEqual($expected);
+})->with([AnthropicTranslator::FORMAT, OpenAiTranslator::FORMAT]);
+
+it('kodek pole Promptu uloží a přečte beze změny', function () {
+    $prompt = optionsPrompt();
+    $request = json_decode(Codec::toCanonical($prompt), true);
+
+    expect(Codec::promptFromCanonical(Codec::toCanonical($prompt)))->toEqual($prompt)
+        ->and($request)->toMatchArray([
+            'effort' => 'high',
+            'thinking' => 'minimal',
+            'parallel_calls' => false,
+            'stable_prefix' => ['Jsi Bára, AI asistentka.', 'Firma: Hájek instalace.'],
+        ])
+        ->and($request['output_schema']['name'])->toBe('shrnuti')
+        ->and(array_column($request['tools'], 'strict'))->toBe([true, false]);
+});
+
+it('OpenAI vypne paralelní volání, kdykoli je v requestu strict nástroj; Anthropic ne', function () {
+    $tools = optionsPrompt()->tools;
+    $prompt = fn (array $tools) => new Prompt('', [Message::user('Ahoj')], 'test', tools: $tools);
+
+    expect(requestBody(OpenAiTranslator::FORMAT, $prompt($tools))->parallel_tool_calls)->toBeFalse()
+        ->and(requestBody(OpenAiTranslator::FORMAT, $prompt([$tools[1]]))->parallel_tool_calls)->toBeTrue()
+        ->and(requestBody(AnthropicTranslator::FORMAT, $prompt($tools)))->not->toHaveProperty('tool_choice');
+});
+
+it('stabilní prefix: bez něj žádná cache, breakpoint jen na posledních čtyřech segmentech, klíč OpenAI podle prefixu', function () {
+    $prompt = fn (array $prefix) => new Prompt('Zákazník: Jana.', [Message::user('Ahoj')], 'test', stablePrefix: $prefix);
+    $cached = fn (array $prefix) => array_map(fn (stdClass $block) => isset($block->cache_control), requestBody(AnthropicTranslator::FORMAT, $prompt($prefix))->system);
+    $key = fn (array $prefix) => requestBody(OpenAiTranslator::FORMAT, $prompt($prefix))->prompt_cache_key;
+
+    expect(requestBody(AnthropicTranslator::FORMAT, $prompt([]))->system)->toBe('Zákazník: Jana.')
+        ->and(requestBody(OpenAiTranslator::FORMAT, $prompt([])))->not->toHaveProperty('prompt_cache_key')
+        ->and($cached(['a', 'b', 'c', 'd', 'e']))->toBe([false, true, true, true, true, false])
+        ->and($key(['a', 'b']))->toBe($key(['a', 'b']))
+        ->and($key(['a', 'b']))->not->toBe($key(['a', 'c']));
+});
+
+it('přemýšlení mimo možnosti modelu odmítne před odesláním requestu i v dotazu na schopnosti', function (string $format, string $model, Thinking $thinking, ?Effort $effort) {
+    $transport = RecordedTransport::fixture($format, 'text');
+    $adapter = new ProviderModel('Test', translator($format, $model), $transport);
+    $prompt = new Prompt('', [Message::user('Ahoj')], 'test', effort: $effort, thinking: $thinking);
+
+    expect(fn () => $adapter->reply($prompt))->toThrow(ModelFailed::class, 'neumí přemýšlení')
+        ->and(fn () => $adapter->assertSupports($thinking, $effort))->toThrow(ModelFailed::class, 'neumí přemýšlení')
+        ->and($transport->sent)->toBe([]);
+})->with([
+    'Sonnet 5.5 přemýšlení nevypne' => [AnthropicTranslator::FORMAT, 'eu.anthropic.claude-sonnet-5-5', Thinking::Off, null],
+    'Opus 5.5 umí jen adaptive' => [AnthropicTranslator::FORMAT, 'eu.anthropic.claude-opus-5-5', Thinking::Off, null],
+    'Haiku 5.5 bez přemýšlení jen do úsilí high' => [AnthropicTranslator::FORMAT, 'eu.anthropic.claude-haiku-5-5', Thinking::Off, Effort::Xhigh],
+    'Sonnet 5.5 between_tools jen do úsilí high' => [AnthropicTranslator::FORMAT, 'eu.anthropic.claude-sonnet-5-5', Thinking::Minimal, Effort::Max],
+    'neznámý model jen adaptive' => [AnthropicTranslator::FORMAT, CONTRACT_MODEL, Thinking::Minimal, null],
+    'GPT-6 Astra neumí none' => [OpenAiTranslator::FORMAT, 'gpt-6-astra', Thinking::Off, null],
+    'neznámý model OpenAI jen adaptive' => [OpenAiTranslator::FORMAT, CONTRACT_MODEL, Thinking::Minimal, null],
+]);
+
+it('kombinaci, kterou model umí, dotaz na schopnosti pustí', function (string $format, string $model, Thinking $thinking, ?Effort $effort) {
+    expect(fn () => translator($format, $model)->assertSupports($thinking, $effort))->not->toThrow(ModelFailed::class);
+})->with([
+    'Haiku 5.5 bez přemýšlení s úsilím high' => [AnthropicTranslator::FORMAT, 'eu.anthropic.claude-haiku-5-5', Thinking::Off, Effort::High],
+    'Opus 5.5 minimal' => [AnthropicTranslator::FORMAT, 'eu.anthropic.claude-opus-5-5', Thinking::Minimal, Effort::Max],
+    'neznámý model adaptive' => [OpenAiTranslator::FORMAT, CONTRACT_MODEL, Thinking::Adaptive, Effort::Max],
+    'GPT-6.1 Sol minimal' => [OpenAiTranslator::FORMAT, 'gpt-6.1-sol', Thinking::Minimal, null],
+]);
+
+it('přemýšlení přeloží podle modelu na nejméně, co model dovolí', function (string $format, string $model, Thinking $thinking, mixed $expected) {
+    $body = requestBody($format, new Prompt('', [Message::user('Ahoj')], 'test', thinking: $thinking), $model);
+
+    expect($format === AnthropicTranslator::FORMAT ? $body->thinking : $body->reasoning)->toEqual((object) $expected);
+})->with([
+    'Haiku 5.5 off' => [AnthropicTranslator::FORMAT, 'eu.anthropic.claude-haiku-5-5', Thinking::Off, ['type' => 'disabled']],
+    'Sonnet 5.5 minimal' => [AnthropicTranslator::FORMAT, 'eu.anthropic.claude-sonnet-5-5', Thinking::Minimal, ['type' => 'between_tools']],
+    'Opus 5.5 minimal' => [AnthropicTranslator::FORMAT, 'eu.anthropic.claude-opus-5-5', Thinking::Minimal, ['type' => 'adaptive']],
+    'GPT-6 Luna off' => [OpenAiTranslator::FORMAT, 'gpt-6-luna', Thinking::Off, ['effort' => 'none']],
+    'GPT-6 Astra minimal' => [OpenAiTranslator::FORMAT, 'gpt-6-astra', Thinking::Minimal, ['effort' => 'low']],
+]);
+
+it('tabulka rodin určuje jen omezené přemýšlení; adaptive je chyba volajícího, ne modelu', function () {
+    $families = ['claude-haiku-5-5' => ['off' => 'disabled', 'minimal' => 'disabled']];
+
+    expect(ModelFamily::limitedThinking('eu.anthropic.claude-haiku-5-5', Thinking::Minimal, $families))->toBe('disabled')
+        ->and(fn () => ModelFamily::limitedThinking('eu.anthropic.claude-haiku-5-5', Thinking::Adaptive, $families))->toThrow(LogicException::class)
+        ->and(fn () => ModelFamily::limitedThinking('gpt-7', Thinking::Off, $families))->toThrow(ModelFailed::class, 'neumí přemýšlení `off`');
+});

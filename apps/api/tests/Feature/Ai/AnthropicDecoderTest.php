@@ -27,7 +27,7 @@ const ANTHROPIC_MODEL = 'eu.anthropic.claude-haiku-5-5';
 
 function anthropicModel(RecordedTransport $transport): ProviderModel
 {
-    return new ProviderModel('Bedrock', new AnthropicTranslator(ANTHROPIC_MODEL, 1024, null, new Images(Storage::fake('images'))), $transport);
+    return new ProviderModel('Bedrock', new AnthropicTranslator(ANTHROPIC_MODEL, 1024, new Images(Storage::fake('images'))), $transport);
 }
 
 /**

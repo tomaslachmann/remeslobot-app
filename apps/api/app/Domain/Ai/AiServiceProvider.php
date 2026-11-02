@@ -15,6 +15,7 @@ use Illuminate\Console\Scheduling\Schedule;
 use Illuminate\Contracts\Foundation\Application;
 use Illuminate\Support\Facades\Config;
 use Illuminate\Support\ServiceProvider;
+use InvalidArgumentException;
 
 /**
  * Modul AI: zapojí port {@see Model} podle `config/ai.php`, záznam volání, jeho mazání a eval sadu.
@@ -43,11 +44,17 @@ final class AiServiceProvider extends ServiceProvider
 
         // Ne singleton: konfigurace (a s ní model) se čte při každém získání portu. Adaptér
         // se sestaví až při volání, chyba konfigurace se tak zaznamená jako selhání volání.
+        // Úsilí z konfigurace jde do `Promptu` (ne do adaptéru), aby bylo v záznamu volání.
         $this->app->bind(RecordingModel::class, function (Application $app): RecordingModel {
             $driver = Config::string('ai.driver');
-            $inner = new LazyModel(fn (): Model => $app->make(Drivers::class)->get($driver)->model());
+            [$defaultEffort, $invalid] = self::configuredEffort();
 
-            return new RecordingModel($inner, provider: $driver, model: Config::string('ai.model'), pricing: $app->make(Pricing::class));
+            // Neplatné úsilí rozbije každé volání (a zaznamená se), ne sestavení tříd s portem.
+            $inner = new LazyModel(fn (): Model => $invalid !== null
+                ? throw ModelFailed::because($invalid->getMessage(), $invalid)
+                : $app->make(Drivers::class)->get($driver)->model());
+
+            return new RecordingModel($inner, provider: $driver, model: Config::string('ai.model'), pricing: $app->make(Pricing::class), defaultEffort: $defaultEffort);
         });
         $this->app->alias(RecordingModel::class, Model::class);
     }
@@ -55,6 +62,13 @@ final class AiServiceProvider extends ServiceProvider
     public function boot(): void
     {
         if ($this->app->runningInConsole()) {
+            // Chybné `AI_EFFORT` nahlásí jednou při startu procesu (worker, příkaz, deploy), ne při
+            // každém HTTP requestu; volání pak selhávají a zaznamenají se (viz `register`).
+            $invalid = self::configuredEffort()[1];
+            if ($invalid !== null) {
+                report($invalid);
+            }
+
             $this->commands([RunEvalsCommand::class]);
         }
 
@@ -62,5 +76,19 @@ final class AiServiceProvider extends ServiceProvider
             // Každou hodinu: záznam zmizí nejvýš hodinu po konci retence (ADR 0040).
             $schedule->command('model:prune', ['--model' => [ModelCall::class]])->hourlyAt(10);
         });
+    }
+
+    /**
+     * Výchozí úsilí z `AI_EFFORT`, nebo chyba, když je neplatné.
+     *
+     * @return array{0: ?Effort, 1: ?InvalidArgumentException}
+     */
+    private static function configuredEffort(): array
+    {
+        try {
+            return [Effort::fromConfig(Config::get('ai.effort')), null];
+        } catch (InvalidArgumentException $e) {
+            return [null, $e];
+        }
     }
 }

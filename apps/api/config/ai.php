@@ -19,7 +19,8 @@ return [
     // Haiku 5.5 přemýšlí ve výchozím stavu a přemýšlení se počítá do limitu.
     'max_tokens' => (int) env('AI_MAX_TOKENS', 8192),
 
-    // Úsilí modelu (`low`, `medium`, `high`, …); prázdné = výchozí hodnota modelu.
+    // Výchozí úsilí modelu (`low`, `medium`, `high`, `xhigh`, `max`) pro prompt, který vlastní
+    // nemá; prázdné = výchozí hodnota modelu. Neznámá hodnota = každé volání selže.
     'effort' => env('AI_EFFORT') ?: null,
 
     // Úložiště obrázků, které jdou modelu (`Image::$ref`). Překladač je načte až při odeslání;

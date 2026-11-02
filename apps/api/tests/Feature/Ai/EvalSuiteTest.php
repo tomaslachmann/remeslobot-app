@@ -1,7 +1,11 @@
 <?php
 
+use App\Domain\Ai\Effort;
 use App\Domain\Ai\FakeModel;
+use App\Domain\Ai\Internal\Evals\EvalCase;
 use App\Domain\Ai\Reply;
+use App\Domain\Ai\Thinking;
+use App\Domain\Ai\Usage;
 use Illuminate\Http\Client\Request;
 use Illuminate\Support\Facades\File;
 use Illuminate\Support\Facades\Http;
@@ -129,4 +133,86 @@ it('důvod zastavení v případu je doménový, ne důvod poskytovatele', funct
     } finally {
         File::deleteDirectory($dir);
     }
+});
+
+/**
+ * Případ s parametry volání jako v režimu.
+ */
+const OPTIONS_CASE = <<<'YAML'
+    id: a
+    system: 'Zákazník: Jana.'
+    stable_prefix: ['Jsi Bára, AI asistentka.', 'Firma: Hájek instalace.']
+    thinking: minimal
+    effort: low
+    parallel_calls: false
+    output_schema:
+      name: shrnuti
+      schema:
+        type: object
+        properties:
+          shrnuti: {type: string}
+          detail: {type: object, properties: {}}
+        required: [shrnuti, detail]
+        additionalProperties: false
+    messages:
+      - {role: user, content: Ahoj}
+    expect:
+      stop_reason: end_turn
+    YAML;
+
+it('eval běží se stejnými parametry jako režim: přemýšlení, úsilí, schéma odpovědi, paralelní volání, prefix', function () {
+    $dir = storage_path('framework/testing/cases-'.uniqid());
+    File::ensureDirectoryExists($dir);
+    File::put($dir.'/a.yaml', OPTIONS_CASE);
+    $fake = FakeModel::swap([Reply::withText('{"shrnuti":"Ahoj","detail":{}}')]);
+
+    try {
+        $this->artisan('evals:run', ['--path' => $dir])->assertSuccessful();
+    } finally {
+        File::deleteDirectory($dir);
+    }
+
+    $prompt = $fake->prompts()[0];
+    expect([$prompt->thinking, $prompt->effort, $prompt->parallelToolCalls, $prompt->stablePrefix])
+        ->toBe([Thinking::Minimal, Effort::Low, false, ['Jsi Bára, AI asistentka.', 'Firma: Hájek instalace.']])
+        ->and($prompt->outputSchema?->name)->toBe('shrnuti')
+        ->and($prompt->outputSchema?->schema)->toBe('{"type":"object","properties":{"shrnuti":{"type":"string"},"detail":{"type":"object","properties":{}}},"required":["shrnuti","detail"],"additionalProperties":false}');
+});
+
+it('vadné parametry volání v případu odmítne', function (string $from, string $to) {
+    $dir = storage_path('framework/testing/cases-'.uniqid());
+    File::ensureDirectoryExists($dir);
+    File::put($dir.'/a.yaml', str_replace($from, $to, OPTIONS_CASE));
+
+    try {
+        expect(fn () => EvalCase::fromFile($dir.'/a.yaml'))->toThrow(InvalidArgumentException::class);
+    } finally {
+        File::deleteDirectory($dir);
+    }
+})->with([
+    'přemýšlení' => ['thinking: minimal', 'thinking: trochu'],
+    'úsilí' => ['effort: low', 'effort: none'],
+    'paralelní volání' => ['parallel_calls: false', 'parallel_calls: ne'],
+    'prefix' => ["stable_prefix: ['Jsi Bára, AI asistentka.', 'Firma: Hájek instalace.']", 'stable_prefix: Jsi Bára.'],
+    'schéma bez jména' => ['  name: shrnuti', '  nazev: shrnuti'],
+]);
+
+it('odpověď mimo schéma report ukáže jako selhání i s tokeny a cenou, které se utratily', function () {
+    $dir = storage_path('framework/testing/cases-'.uniqid());
+    File::ensureDirectoryExists($dir);
+    File::put($dir.'/a.yaml', OPTIONS_CASE);
+    config(['ai.model' => 'eu.anthropic.claude-haiku-5-5']);
+    FakeModel::swap([Reply::withText('Ahoj, jsem Bára.', new Usage(inputTokens: 1000, outputTokens: 200))]);
+
+    try {
+        $this->artisan('evals:run', ['--path' => $dir])->assertFailed();
+        $report = lastReport($this->reports);
+    } finally {
+        File::deleteDirectory($dir);
+    }
+
+    expect($report['cases'][0])->toMatchArray(['passed' => false, 'input_tokens' => 1000, 'output_tokens' => 200, 'text' => 'Ahoj, jsem Bára.'])
+        ->and($report['cases'][0]['failures'][0])->toContain('Odpověď neodpovídá schématu')
+        ->and($report['cases'][0]['cost_microusd'])->toBeGreaterThan(0)
+        ->and($report['summary']['cost_microusd'])->toBe($report['cases'][0]['cost_microusd']);
 });

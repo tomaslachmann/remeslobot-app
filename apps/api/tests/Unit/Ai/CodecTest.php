@@ -77,7 +77,8 @@ it('má vlastní tvar s verzí: druhy bloků, parameters_schema, doménový dův
         ->and($request['messages'][2]['content'][1])->toBe(['kind' => 'tool_result', 'tool_call_id' => 'call_2', 'content' => 'Nástroj nejde použít.', 'is_error' => true])
         ->and(array_column($response['content'], 'kind'))->toBe(['opaque', 'text', 'tool_call', 'tool_call'])
         ->and($response['content'][0])->toMatchArray(['format' => 'anthropic-messages', 'model' => 'eu.anthropic.claude-haiku-5-5'])
-        ->and(array_keys($request['tools'][0]))->toBe(['name', 'description', 'parameters_schema'])
+        ->and(array_keys($request['tools'][0]))->toBe(['name', 'description', 'parameters_schema', 'strict'])
+        ->and($request)->toMatchArray(['output_schema' => null, 'effort' => null, 'thinking' => 'adaptive', 'parallel_calls' => true, 'stable_prefix' => []])
         ->and($response['stop_reason'])->toBe('tool_call');
 });
 
@@ -96,12 +97,28 @@ it('záznam jiné verze formátu nepřečte', function (string $json) {
     expect(fn () => Codec::promptFromCanonical($json))->toThrow(UnsupportedFormatVersion::class)
         ->and(fn () => Codec::replyFromCanonical($json))->toThrow(UnsupportedFormatVersion::class);
 })->with([
-    'jiná verze' => '{"format_version":2,"system":"","messages":[],"tools":[],"purpose":"tah","content":[]}',
+    'starší verze (před poli Promptu z #103)' => '{"format_version":1,"system":"","messages":[],"tools":[],"purpose":"tah","max_tokens":null,"content":[]}',
+    'novější verze' => '{"format_version":3,"system":"","messages":[],"tools":[],"purpose":"tah","content":[]}',
     'bez verze (tvar Messages API)' => '{"system":"","messages":[{"role":"user","content":[{"type":"text","text":"Ahoj"}]}],"tools":[]}',
 ]);
 
+it('request s neznámou hodnotou pole Promptu odmítne', function (string $field, mixed $value) {
+    $request = json_decode(Codec::toCanonical(canonicalPrompt()), true);
+    $request[$field] = $value;
+
+    expect(fn () => Codec::promptFromCanonical((string) json_encode($request)))->toThrow(InvalidArgumentException::class);
+})->with([
+    'úsilí' => ['effort', 'nejvic'],
+    'přemýšlení' => ['thinking', 'trochu'],
+    'paralelní volání' => ['parallel_calls', 'ano'],
+    'stabilní prefix' => ['stable_prefix', 'Jsi Bára.'],
+    'prázdný segment prefixu' => ['stable_prefix', ['']],
+    'segment prefixu jen z bílých znaků' => ['stable_prefix', [" \n\t"]],
+    'schéma odpovědi bez jména' => ['output_schema', ['schema' => ['type' => 'object']]],
+]);
+
 it('blok neznámého druhu nebo v nečekaném tvaru odmítne', function (string $block) {
-    expect(fn () => Codec::replyFromCanonical('{"format_version":1,"content":['.$block.'],"stop_reason":"end_turn","usage":{"input_tokens":0,"output_tokens":0,"cache_read_tokens":0,"cache_write_tokens":0}}'))
+    expect(fn () => Codec::replyFromCanonical('{"format_version":'.Codec::FORMAT_VERSION.',"content":['.$block.'],"stop_reason":"end_turn","usage":{"input_tokens":0,"output_tokens":0,"cache_read_tokens":0,"cache_write_tokens":0}}'))
         ->toThrow(InvalidArgumentException::class);
 })->with([
     'neznámý druh' => '{"kind":"video","ref":"x"}',

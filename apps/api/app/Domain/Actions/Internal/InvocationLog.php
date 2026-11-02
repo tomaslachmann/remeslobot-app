@@ -7,6 +7,7 @@ use App\Domain\Actions\Actor;
 use App\Domain\Actions\IdempotencyKeyConflict;
 use App\Domain\Actions\Outcome;
 use App\Domain\Actions\Result;
+use App\Support\Database\TransactionLock;
 use Illuminate\Database\UniqueConstraintViolationException;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Str;
@@ -38,7 +39,7 @@ final class InvocationLog
         if ($idempotencyKey !== null) {
             // Příkazy se stejným klíčem jdou za sebou až do commitu, takže každý vidí
             // výsledek předchozího a klíč nemůže souběžně připadnout jinému příkazu.
-            DB::select('select pg_advisory_xact_lock(hashtextextended(?, 0))', [$actor->companyId.':'.$idempotencyKey]);
+            TransactionLock::acquire($actor->companyId.':'.$idempotencyKey);
 
             if (($active = self::active($actor, $idempotencyKey)) !== null) {
                 self::assertSameCommand($active, $actor, $action, $input);

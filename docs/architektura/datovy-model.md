@@ -95,7 +95,7 @@ erDiagram
 | `busy_times` | `during tstzrange`, `source` (`external_calendar`, `said`), `external_ref` | důvod se neukládá; zákazník vidí jen „obsazeno“ |
 | `absences` [A] | `during daterange`, `return_date`, `state` (`active`, `ended`) | během nepřítomnosti scénář nabízí termíny až od `return_date` |
 | `holidays` | `date`, `name` | české svátky jako data, sdílená tabulka bez RLS |
-| `measurements` [A] | `job_id`, `waste_bp` (prořez v setinách procenta), `origin_ref` | výměra se počítá deterministicky (balíček krystalizace a PHP stejnými fixtures) |
+| `measurements` [A] | `job_id`, `waste_bp` (prořez v setinách procenta), `origin_ref` | výměru počítá deterministicky `MeasurementTotals` v PHP s golden fixtures (ADR 0042) |
 | `measured_areas` | `name`, `length_mm`, `width_mm`, `area_mm2`, `perimeter_mm`, `door_count`, `door_width_mm` | délky v milimetrech, žádné floaty |
 
 ---
@@ -114,7 +114,7 @@ erDiagram
 | Tabulka | Klíčové sloupce | Invarianty |
 |---|---|---|
 | `rooms` | `person_id` | jedna místnost na zákazníka (UNIQUE) |
-| `room_messages` [A] | `room_id`, `job_id` (kapitola, volitelně), `author_kind` (`customer`, `assistant`, `tradesman`), `author_person_id` (kontaktní osoba ≠ zákazník), `direction`, `channel` (`storefront`, `sms`, `email`, `phone`, `share`), `body`, `status` (viz 9.4), `dispatch_after`, `provider`, `provider_message_id`, `idempotency_key`, `delivered_at`, `read_at` | **UNIQUE `(provider, provider_message_id)`** pro příchozí; odchozí od parťáka jen když `persons.assistant_mode = normal` a scénář to dovolí (ADR 0033) |
+| `room_messages` [A] | `room_id`, `job_id` (kapitola, volitelně), `author_kind` (`customer`, `assistant`, `tradesman`), `initiated_by` (`assistant`, `tradesman`, `reply`; u návrhu ke schválení se určí při jeho vzniku), `author_person_id` (kontaktní osoba ≠ zákazník), `direction`, `channel` (`storefront`, `sms`, `email`, `phone`, `share`), `body`, `status` (viz 9.4), `dispatch_after`, `provider`, `provider_message_id`, `idempotency_key`, `delivered_at`, `read_at` | **UNIQUE `(provider, provider_message_id)`** pro příchozí; odchozí od parťáka je jen `reply_customer` po kontrole tvrzení, nebo šablona zprávy, v počtu podle invariantu odchozí zprávy (ADR 0041); při `persons.assistant_mode = silent` jen šablona předání; tiché hodiny a strop zpráv platí jen pro `initiated_by = assistant` |
 | `calls` | `message_id`, `recording_file_id`, `transcript`, `duration_s`, `outcome` (`handled`, `taken_over`, `missed`, `private_message`), `ai_disclosed_at`, `recording_announced_at` | soukromý hovor se nenahrává (`recording_file_id` NULL) |
 | `attachments` | `message_id`, `file_id` | |
 | `conversation_entries` | `user_id`, `local_date`, `seq`, `kind` (`text_user`, `text_assistant`, `block`, `proposal_ref`, `step_ref`, `day_summary`, `dictation`), `body jsonb`, `refs` | rozhovor s parťákem; nikdy se nemíchá s `room_messages`; diktát k místnosti má `refs.room_id` a zákazník ho nevidí |
@@ -280,7 +280,7 @@ stateDiagram-v2
   delivered --> read
 ```
 
-SMS se z `unknown` nikdy neposílá znovu bez dohledání. Tiché hodiny a strop zpráv kontroluje kód před `dispatching`.
+SMS se z `unknown` nikdy neposílá znovu bez dohledání. Tiché hodiny a strop zpráv kontroluje kód před `dispatching`, jen u `initiated_by = assistant`. Okno na vrácení mají jen mail a SMS; zpráva do výlohy a v hovoru má `dispatch_after = teď` (ADR 0041).
 
 ### 9.5 Doklad
 

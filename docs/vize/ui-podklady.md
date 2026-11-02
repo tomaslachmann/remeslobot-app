@@ -145,7 +145,7 @@ Webová stránka řemeslníka (`remeslobot.cz/<řemeslník>`), bez instalace. Na
 - Řemeslník používá telefon **jednou rukou, v rukavicích, venku na slunci, v autě, na žebříku, v hluku stavby**.
 - Hlavní akce musí jít udělat palcem jedné ruky a i v rukavicích.
 - Žádná funkce nesmí být dostupná **jen** skrytým gestem (tažení, dlouhé podržení). Každé gesto má i viditelnou alternativu.
-- Rozhraní musí fungovat i bez signálu (stavba, sklep) a dohnat to, až se signál vrátí.
+- Bez signálu (stavba, sklep) rozhraní ukáže poslední data a řekne, že není online; schvalování a diktát počkají na signál a nic se neztratí, protože návrhy žijí na serveru (ADR 0043).
 - Uživatelé jsou často starší a technologiím nedůvěřují. Musí vždy vědět, co se stalo, co Bára udělala a jak to vrátit.
 
 ---

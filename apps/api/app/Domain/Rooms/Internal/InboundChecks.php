@@ -2,6 +2,7 @@
 
 namespace App\Domain\Rooms\Internal;
 
+use App\Domain\Rooms\AuthorKind;
 use App\Domain\Rooms\Channels\Channel;
 use App\Domain\Rooms\Channels\Channels;
 use App\Domain\Rooms\MessageRejected;
@@ -29,6 +30,19 @@ final class InboundChecks
     {
         if (trim($provider) === '' || trim($providerMessageId) === '') {
             throw MessageRejected::missingProviderMessageId();
+        }
+    }
+
+    /**
+     * Příchozí zprávu píše zvenku zákazník, nebo ji do místnosti vložil řemeslník (sdílení);
+     * parťák příchozí zprávu nepíše.
+     *
+     * @throws MessageRejected autor `assistant`
+     */
+    public static function authorKind(AuthorKind $kind): void
+    {
+        if ($kind === AuthorKind::Assistant) {
+            throw MessageRejected::assistantAuthor();
         }
     }
 

@@ -20,7 +20,10 @@ final readonly class IncomingMessage
      *                                     místnosti. Neznámá kontaktní osoba pak vznikne bez role zákazník.
      * @param  string|null  $conversationKey  rozhovor u poskytovatele (`call_id`, vlákno mailu), stálý pro celý rozhovor.
      *                                        Jen u odesílatele bez člověka: zprávy téhož rozhovoru jdou do jedné místnosti
-     *                                        bez člověka; bez klíče má každá taková zpráva vlastní
+     *                                        bez člověka; bez klíče (i prázdného) má každá taková zpráva vlastní
+     * @param  AuthorKind  $authorKind  `customer`, když píše zákazník (i kontaktní osoba) sám; `tradesman`, když obsah
+     *                                  od zákazníka vložil do místnosti řemeslník (sdílení #85), přičemž `senderPersonId`
+     *                                  je pořád ten, kdo skutečně psal. `assistant` se odmítne
      */
     public function __construct(
         public string $channel,

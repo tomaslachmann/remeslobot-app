@@ -18,6 +18,8 @@ final class MessageRejected extends Rejection
 
     public const string UNKNOWN_PERSON = 'unknown_person';
 
+    public const string ASSISTANT_AUTHOR = 'assistant_author';
+
     public static function unknownChannel(string $channel): self
     {
         return new self(self::UNKNOWN_CHANNEL, "Neznámý kanál {$channel}.", ['channel' => $channel]);
@@ -32,6 +34,11 @@ final class MessageRejected extends Rejection
     public static function providerMessageConflict(): self
     {
         return new self(self::PROVIDER_MESSAGE_CONFLICT, 'ID zprávy poskytovatele už patří jiné zprávě.');
+    }
+
+    public static function assistantAuthor(): self
+    {
+        return new self(self::ASSISTANT_AUTHOR, 'Příchozí zprávu nepíše parťák: autor je zákazník, nebo řemeslník, který ji vložil.');
     }
 
     /**

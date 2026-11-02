@@ -50,6 +50,7 @@ final readonly class ReceiveMessage implements Action
     {
         $channel = InboundChecks::channel($this->channel)->name();
         InboundChecks::providerMessageId($this->provider, $this->providerMessageId);
+        InboundChecks::authorKind($this->authorKind);
 
         // Souběžné doručení téže zprávy jde za sebou, druhé najde první a nic nezapíše.
         TransactionLock::acquire(self::LOCK_SCOPE, "{$context->companyId()}:{$this->provider}:{$this->providerMessageId}");
@@ -69,7 +70,7 @@ final readonly class ReceiveMessage implements Action
         }
 
         $room = $identity->roomPersonId === null
-            ? RoomRecords::withoutPerson($context, $identity->roomKey())
+            ? RoomRecords::withoutPerson($context, $channel, $this->conversationKey)
             : RoomRecords::forPerson($context, $identity->roomPersonId);
 
         $message = $room->messages()->create([

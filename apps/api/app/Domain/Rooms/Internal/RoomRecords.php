@@ -24,17 +24,29 @@ final class RoomRecords
     }
 
     /**
-     * Místnost bez člověka (skryté nebo neplatné číslo). S klíčem rozhovoru se znovu použije
-     * místnost téhož rozhovoru, bez něj má každá zpráva vlastní.
+     * Místnost bez člověka (skryté nebo neplatné číslo). S klíčem rozhovoru u poskytovatele
+     * (`call_id`, vlákno mailu) se znovu použije místnost téhož rozhovoru v kanálu, bez něj
+     * má každá zpráva vlastní.
      */
-    public static function withoutPerson(ActionContext $context, ?string $conversationKey): Room
+    public static function withoutPerson(ActionContext $context, string $channel, ?string $conversationKey): Room
     {
-        if ($conversationKey === null) {
+        $key = self::conversationKey($channel, $conversationKey);
+
+        if ($key === null) {
             return Room::query()->create(['person_id' => null]);
         }
 
-        TransactionLock::acquire(self::LOCK_SCOPE, "{$context->companyId()}:conversation:{$conversationKey}");
+        TransactionLock::acquire(self::LOCK_SCOPE, "{$context->companyId()}:conversation:{$key}");
 
-        return Room::query()->firstOrCreate(['conversation_key' => $conversationKey]);
+        return Room::query()->firstOrCreate(['conversation_key' => $key]);
+    }
+
+    /**
+     * Uložený tvar klíče rozhovoru: `{kanál}:` a otisk klíče (SHA-256), takže délka ani tvar
+     * klíče od poskytovatele nevadí. Prázdný klíč nebo samé mezery nejsou žádný rozhovor.
+     */
+    public static function conversationKey(string $channel, ?string $conversationKey): ?string
+    {
+        return $conversationKey === null || trim($conversationKey) === '' ? null : $channel.':'.hash('sha256', $conversationKey);
     }
 }

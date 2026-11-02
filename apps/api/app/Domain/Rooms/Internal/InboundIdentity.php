@@ -23,12 +23,12 @@ final readonly class InboundIdentity
     ) {}
 
     /**
-     * Klíč místnosti bez člověka: rozhovor u poskytovatele v rámci kanálu (`phone:{call_id}`).
-     * Místnost člověka klíč nemá.
+     * Uložený klíč místnosti bez člověka ({@see RoomRecords::conversationKey()}). Místnost
+     * člověka klíč nemá.
      */
     public function roomKey(): ?string
     {
-        return $this->roomPersonId === null && $this->conversationKey !== null ? "{$this->channel}:{$this->conversationKey}" : null;
+        return $this->roomPersonId === null ? RoomRecords::conversationKey($this->channel, $this->conversationKey) : null;
     }
 
     public function matches(RoomMessage $stored, Room $room): bool
@@ -38,7 +38,7 @@ final readonly class InboundIdentity
             && self::sameId($stored->author_person_id, $this->authorPersonId)
             && self::sameId($room->person_id, $this->roomPersonId)
             && $room->conversation_key === $this->roomKey()
-            && hash_equals(hash('sha256', $stored->body), hash('sha256', $this->body));
+            && $stored->body === $this->body;
     }
 
     /** UUID z databáze je malými písmeny, od adaptéru nemusí. */

@@ -15,7 +15,7 @@ it('zprávy skrytého volajícího v jednom rozhovoru jdou do jedné místnosti 
 
     expect($vzkaz->roomId)->toBe($uvod->roomId)
         ->and($jinyHovor->roomId)->not->toBe($uvod->roomId)
-        ->and(Rooms::room($a, (string) $uvod->roomId)->conversation_key)->toBe('phone:call-1')
+        ->and(Rooms::room($a, (string) $uvod->roomId)->conversation_key)->toBe('phone:'.hash('sha256', 'call-1'))
         ->and(Rooms::owners($a))->toBe([null, null])
         ->and(People::count($a))->toBe(0);
 });
@@ -62,4 +62,25 @@ it('když poskytovatel číslo neposlal, nic se neloguje', function () {
     Rooms::sms($a, null);
 
     Log::shouldNotHaveReceived('warning');
+});
+
+it('prázdný klíč rozhovoru nebo samé mezery nejsou rozhovor: každá zpráva má vlastní místnost', function (string $klic) {
+    [$a] = Firmy::dve();
+
+    $prvni = Rooms::hiddenCall($a, $klic);
+    $druha = Rooms::hiddenCall($a, $klic);
+
+    expect($druha->roomId)->not->toBe($prvni->roomId)
+        ->and(Rooms::room($a, (string) $prvni->roomId)->conversation_key)->toBeNull();
+})->with(['prázdný' => [''], 'mezery' => ['   ']]);
+
+it('dlouhý klíč rozhovoru se uloží jako otisk a další zpráva rozhovoru jde do téže místnosti', function () {
+    [$a] = Firmy::dve();
+    $klic = str_repeat('vlakno-mailu-', 50);
+
+    $prvni = Rooms::hiddenCall($a, $klic);
+    $druha = Rooms::hiddenCall($a, $klic);
+
+    expect($druha->roomId)->toBe($prvni->roomId)
+        ->and(Rooms::room($a, (string) $prvni->roomId)->conversation_key)->toBe('phone:'.hash('sha256', $klic));
 });

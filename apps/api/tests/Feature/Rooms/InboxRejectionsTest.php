@@ -1,7 +1,9 @@
 <?php
 
+use App\Domain\Actions\Actor;
 use App\Domain\Actions\Outcome;
 use App\Domain\Rooms\Actions\ReceiveMessage;
+use App\Domain\Rooms\AuthorKind;
 use App\Domain\Rooms\IncomingMessage;
 use App\Domain\Rooms\MessageRejected;
 use Illuminate\Support\Facades\DB;
@@ -99,3 +101,25 @@ it('Inbox ve vnější transakci odmítne běžet: příkazy by nebyly samostatn
     expect(fn () => DB::transaction(fn () => Rooms::sms($a, '+420 731 000 111')))
         ->toThrow(LogicException::class, 'nesmí běžet uvnitř jiné');
 });
+
+it('příchozí zprávu nepíše parťák: autor assistant se odmítne v Inbox i v akci', function () {
+    [$a] = Firmy::dve();
+
+    $inbox = Rooms::receive($a, new IncomingMessage('sms', 'telnyx', 'msg-1', 'text', senderAddress: '731000111', authorKind: AuthorKind::Assistant));
+    $akce = People::run($a, new ReceiveMessage('sms', 'telnyx', 'msg-1', 'text', authorKind: AuthorKind::Assistant));
+
+    expect($inbox->rejected)->toBe(MessageRejected::ASSISTANT_AUTHOR)
+        ->and($akce->data['code'])->toBe(MessageRejected::ASSISTANT_AUTHOR)
+        ->and(People::count($a))->toBe(0)
+        ->and(People::count($a, 'room_messages'))->toBe(0);
+});
+
+it('aktér bez firmy nebo z jiné firmy zprávu nevloží', function (string $kdo) {
+    [$a, $b] = Firmy::dve();
+    $actor = $kdo === 'uživatel' ? Actor::user((string) Str::uuid7()) : Actor::system($b->id);
+
+    expect(fn () => Rooms::receive($a, new IncomingMessage('sms', 'telnyx', 'msg-1', 'text', senderAddress: '731000111'), $actor))
+        ->toThrow(LogicException::class, 'musí být z firmy')
+        ->and(People::count($a))->toBe(0)
+        ->and(People::count($b))->toBe(0);
+})->with(['uživatel', 'jiná firma']);

@@ -41,9 +41,10 @@ final readonly class Inbox
     public function receive(string $companyId, IncomingMessage $message, ?Actor $actor = null): ReceivedMessage
     {
         OutsideTransaction::assert('Inbox::receive');
-        $actor ??= Actor::system($companyId);
+        $company = Actor::system($companyId);
+        $actor ??= $company;
 
-        if ($actor->companyId !== strtolower($companyId)) {
+        if ($actor->companyId !== $company->companyId) {
             throw new LogicException('Aktér příjmu zprávy musí být z firmy, které zpráva přišla.');
         }
 
@@ -80,6 +81,7 @@ final readonly class Inbox
     {
         $channel = InboundChecks::channel($message->channel);
         InboundChecks::providerMessageId($message->provider, $message->providerMessageId);
+        InboundChecks::authorKind($message->authorKind);
 
         foreach (['sender_person_id' => $message->senderPersonId, 'room_person_id' => $message->roomPersonId] as $field => $personId) {
             if ($personId !== null && ! $this->people->exists($personId)) {

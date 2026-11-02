@@ -60,6 +60,8 @@ docker compose run --rm api php artisan evals:run [--model=…] [--case=…]
 
 Potřebuje `AI_DRIVER=bedrock` a `AWS_BEARER_TOKEN_BEDROCK` v `apps/api/.env` (lokálně je výchozí `fake`, který nikam nevolá); report se uloží do `apps/api/storage/app/evals`.
 
+Délku zdrojových souborů lze lokálně ověřit příkazem `node scripts/check-file-length.mjs`.
+
 ## Databáze a oddělení firem
 
 - Aplikace se připojuje jako `remeslobot_app`, role bez `BYPASSRLS`. Vlastník schématu musí být superuser nebo mít `BYPASSRLS` (kvůli `FORCE ROW LEVEL SECURITY`), jinak by datové migrace neviděly žádné řádky. Migrace běží jako vlastník schématu `remeslobot` přes připojení `pgsql_owner` (`php artisan migrate --database=pgsql_owner`). Kdyby aplikace běžela pod superuserem, RLS by nechránila nic.

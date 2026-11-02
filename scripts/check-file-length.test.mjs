@@ -1,0 +1,84 @@
+import { test } from 'node:test';
+import assert from 'node:assert/strict';
+import { mkdtempSync, mkdirSync, rmSync, writeFileSync } from 'node:fs';
+import { tmpdir } from 'node:os';
+import { dirname, join } from 'node:path';
+import { spawnSync, execFileSync } from 'node:child_process';
+import { fileURLToPath } from 'node:url';
+
+const script = fileURLToPath(new URL('./check-file-length.mjs', import.meta.url));
+
+function fixture(t) {
+  const root = mkdtempSync(join(tmpdir(), 'file-length-'));
+  t.after(() => rmSync(root, { recursive: true, force: true }));
+  execFileSync('git', ['init', '-q'], { cwd: root });
+  const write = (path, content) => {
+    const file = join(root, path);
+    mkdirSync(dirname(file), { recursive: true });
+    writeFileSync(file, content);
+  };
+  const run = () => spawnSync(process.execPath, [script, root], { encoding: 'utf8' });
+  write('scripts/file-length-exceptions.json', '{}');
+  return { write, run };
+}
+
+test('hranice řádků a cesty s mezerami', (t) => {
+  const { write, run } = fixture(t);
+  write('apps/api/app/Boundary.php', 'line\n'.repeat(300));
+  write('apps/api/tests/Boundary.php', 'line\n'.repeat(500));
+  assert.equal(run().status, 0);
+  write('apps/api/app/Boundary.php', 'line\n'.repeat(300) + 'line');
+  write('apps/api/tests/Boundary.php', 'line\n'.repeat(501));
+  write('packages/contracts/src/moje slozka/big file.tsx', 'line\n'.repeat(301));
+  const result = run();
+  assert.equal(result.status, 1);
+  assert.match(result.stderr, /Boundary\.php: 301 řádků/);
+  assert.match(result.stderr, /Boundary\.php: 501 řádků/);
+  assert.match(result.stderr, /moje slozka\/big file\.tsx: 301 řádků/);
+});
+
+test('testy PHP a TS se rozpoznávají bez výjimky pro produkční soubory', (t) => {
+  const { write, run } = fixture(t);
+  for (const path of ['apps/api/tests/Example.php', 'apps/mobile/demo.test.ts', 'packages/x/demo.spec.tsx', 'apps/mobile/__tests__/demo.ts']) {
+    write(path, 'line\n'.repeat(500));
+  }
+  write('apps/api/app/Domain/Test/Runner.php', 'line\n'.repeat(450));
+  write('apps/api/app/Domain/LatestTest.php', 'line\n'.repeat(450));
+  const result = run();
+  assert.equal(result.status, 1);
+  assert.match(result.stderr, /Test\/Runner\.php: 450/);
+  assert.match(result.stderr, /LatestTest\.php: 450/);
+  assert.doesNotMatch(result.stderr, /Example\.php|demo/);
+});
+
+test('vyjmuté a ignorované soubory se nekontrolují, nové soubory ano', (t) => {
+  const { write, run } = fixture(t);
+  write('.gitignore', 'apps/api/storage/\napps/api/bootstrap/cache/\n**/node_modules/\n');
+  for (const path of ['apps/api/database/migrations/large.php', 'apps/api/config/large.php', 'packages/contracts/src/schema.ts', 'apps/mobile/node_modules/a/large.ts', 'apps/api/storage/framework/views/cache.php', 'apps/api/bootstrap/cache/services.php', 'apps/api/data.json']) {
+    write(path, 'line\n'.repeat(700));
+  }
+  assert.equal(run().status, 0);
+  write('apps/api/app/New.php', 'line\n'.repeat(301));
+  assert.match(run().stderr, /New\.php: 301/);
+});
+
+test('výjimka vyžaduje důvod a musí být skutečně použitá', (t) => {
+  const { write, run } = fixture(t);
+  write('apps/api/app/Long.php', 'line\n'.repeat(301));
+  write('apps/api/app/Short.php', 'line\n'.repeat(20));
+  write('scripts/file-length-exceptions.json', JSON.stringify({ 'apps/api/app/Long.php': ' ' }));
+  const invalid = run();
+  assert.equal(invalid.status, 1);
+  assert.match(invalid.stderr, /nemá důvod/);
+  assert.doesNotMatch(invalid.stderr, /301 řádků/);
+  write('scripts/file-length-exceptions.json', JSON.stringify({ 'apps/api/app/Long.php': 'Důvod' }));
+  assert.equal(run().status, 0);
+  for (const path of ['apps/api/app/Missing.php', 'apps/api/app/Short.php', 'packages/contracts/src/schema.ts', './apps/api/app/Long.php']) {
+    write('scripts/file-length-exceptions.json', JSON.stringify({ 'apps/api/app/Long.php': 'Důvod', [path]: 'Důvod' }));
+    const result = run();
+    assert.equal(result.status, 1);
+    assert.match(result.stderr, /už neplatí/);
+  }
+  write('scripts/file-length-exceptions.json', '[]');
+  assert.match(run().stderr, /Nelze načíst výjimky/);
+});

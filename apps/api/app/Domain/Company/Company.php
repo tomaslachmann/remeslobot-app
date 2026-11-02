@@ -18,6 +18,7 @@ use LogicException;
  * @property string $name
  * @property Timezone $timezone
  * @property string $mode
+ * @property int $version
  */
 final class Company extends Model
 {

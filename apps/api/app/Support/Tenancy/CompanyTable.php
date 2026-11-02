@@ -72,6 +72,19 @@ final class CompanyTable
     }
 
     /**
+     * Firemní tabulka jen pro připisování (log událostí, ADR 0038): aplikace řádky čte
+     * a v akci přidává, ale nemění ani nemaže (chyba, ne tichá nula). Volá se po `enableRls`.
+     */
+    public static function appendOnly(string $table, ?string $connection = null): void
+    {
+        $db = DB::connection($connection);
+        Roles::assertMigratable($db, $table, [Roles::APP]);
+
+        $grammar = $db->getQueryGrammar();
+        $db->statement("revoke update, delete, truncate on {$grammar->wrapTable($table)} from {$grammar->wrap(Roles::APP)}");
+    }
+
+    /**
      * RLS a práva pro technický log, který aplikace zapisuje mimo `Actions::run` (ADR 0035).
      * Zapisuje se spojením {@see Connections::LOG}: pod stejnou aplikační rolí, jen kvůli
      * samostatné transakci, kterou rollback volajícího nesmaže. Firma záznamu je firma

@@ -16,6 +16,7 @@ use App\Domain\Ai\Usage;
 use App\Domain\Company\Company;
 use App\Support\Tenancy\CompanyContext;
 use App\Support\Tenancy\Connections;
+use Illuminate\Database\Connection;
 use Illuminate\Database\QueryException;
 use Illuminate\Support\Collection;
 use Illuminate\Support\Facades\DB;
@@ -235,7 +236,12 @@ it('smazání firmy smaže i její záznamy volání, přes RLS i bez práva apl
     zavolejZa($b, 'dotaz B');
 
     // Mazání firmy zatím nemá akci (výmaz, ADR 0040). Tady jako uvnitř akce: aplikační role,
-    // kontext a příznak akce. Záznamy příkazů firmy mají restrict, mažou se ručně.
+    // kontext a příznak akce. Záznamy příkazů firmy mají restrict, mažou se ručně. Události
+    // aplikace mazat nesmí vůbec (ADR 0038), tady je maže vlastník jako budoucí výmaz.
+    DB::connection(Connections::OWNER)->transaction(function (Connection $owner) use ($a) {
+        $owner->select("select set_config('app.company_id', ?, true), set_config('app.in_action', ?, true)", [$a->id, $a->id]);
+        $owner->table('domain_events')->where('company_id', $a->id)->delete();
+    });
     CompanyContext::run($a->id, function () use ($a) {
         DB::select("select set_config('app.in_action', ?, true)", [$a->id]);
         DB::table('action_invocations')->delete();

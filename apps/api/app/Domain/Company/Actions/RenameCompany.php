@@ -6,6 +6,7 @@ use App\Domain\Actions\Action;
 use App\Domain\Actions\ActionContext;
 use App\Domain\Actions\AggregateVersion;
 use App\Domain\Company\Company;
+use App\Domain\Company\Events\CompanyRenamed;
 
 final readonly class RenameCompany implements Action
 {
@@ -20,7 +21,8 @@ final readonly class RenameCompany implements Action
 
         AggregateVersion::advance($company, $this->expectedVersion);
         $company->update(['name' => $this->name]);
+        $context->record(CompanyRenamed::class, $company->id, ['version' => $company->version]);
 
-        return ['version' => $company->getAttribute('version')];
+        return ['version' => $company->version];
     }
 }

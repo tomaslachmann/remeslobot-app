@@ -4,6 +4,7 @@ namespace App\Domain\Company\Actions;
 
 use App\Domain\Actions\Action;
 use App\Domain\Actions\ActionContext;
+use App\Domain\Company\Events\MemberAdded;
 use App\Domain\Company\Membership;
 
 final readonly class AddMember implements Action
@@ -19,6 +20,7 @@ final readonly class AddMember implements Action
             'user_id' => $this->userId,
             'role' => $this->role,
         ]);
+        $context->record(MemberAdded::class, $membership->id, ['user_id' => $this->userId, 'role' => $this->role]);
 
         return ['membership_id' => $membership->id];
     }

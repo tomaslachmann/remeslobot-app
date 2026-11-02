@@ -2,40 +2,55 @@
 
 namespace App\Domain\Ai;
 
+use App\Domain\Ai\Internal\JsonFields;
 use App\Domain\Ai\Internal\JsonObject;
-use JsonSerializable;
+use stdClass;
 
 /**
- * Blok odpovědi, kterému doména nerozumí (přemýšlení modelu, nový typ bloku). Při dalším
- * volání se musí poslat zpátky přesně tak, jak přišel, jinak ho poskytovatel odmítne.
- * Proto drží surový JSON: prázdný objekt `{}` zůstane objektem, ne prázdným polem.
+ * Blok odpovědi, kterému doména nerozumí (přemýšlení modelu, nový typ bloku). Je ve tvaru API
+ * poskytovatele, jediná taková část záznamu volání. Překladač ho do dalšího volání vrátí přesně
+ * tak, jak přišel, ale jen při shodě formátu API i modelu; jinak ho vynechá (jiný model by ho
+ * odmítl). Drží surový JSON, takže prázdný objekt `{}` zůstane objektem.
  */
-final readonly class OpaqueBlock implements JsonSerializable
+final readonly class OpaqueBlock implements Block
 {
     /**
      * @param  string  $json  blok ve tvaru API poskytovatele (JSON objekt)
+     * @param  string  $format  formát API, ze kterého blok přišel (`anthropic-messages`, `openai-responses`)
+     * @param  string  $model  model, který blok vytvořil
      */
-    public function __construct(public string $json)
-    {
+    public function __construct(
+        public string $json,
+        public string $format,
+        public string $model,
+    ) {
         JsonObject::decode($json, 'Blok odpovědi');
     }
 
     /**
-     * Blok jako pole; vnořené objekty zůstanou objekty, takže se zakódují stejně, jak přišly.
-     *
-     * @return array<string, mixed>
+     * Patří blok k tomuto formátu a modelu? Jen pak se smí poslat zpátky.
      */
-    public function toArray(): array
+    public function belongsTo(string $format, string $model): bool
     {
-        /** @var array<string, mixed> */
-        return (array) JsonObject::decode($this->json, 'Blok odpovědi');
+        return $this->format === $format && $this->model === $model;
     }
 
-    /**
-     * @return array<string, mixed>
-     */
-    public function jsonSerialize(): array
+    public static function kind(): string
     {
-        return $this->toArray();
+        return 'opaque';
+    }
+
+    public function toCanonical(): array
+    {
+        return ['format' => $this->format, 'model' => $this->model, 'data' => JsonObject::decode($this->json, 'Blok odpovědi')];
+    }
+
+    public static function fromCanonical(stdClass $block): static
+    {
+        return new self(
+            JsonObject::encode(JsonFields::object($block, 'data')),
+            JsonFields::string($block, 'format'),
+            JsonFields::string($block, 'model'),
+        );
     }
 }

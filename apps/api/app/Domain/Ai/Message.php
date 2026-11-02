@@ -2,18 +2,33 @@
 
 namespace App\Domain\Ai;
 
+use InvalidArgumentException;
+
 /**
- * Jedna zpráva rozhovoru s modelem.
+ * Jedna zpráva rozhovoru s modelem. Uživatel posílá text, obrázky a výsledky nástrojů, model
+ * text, volání nástrojů a bloky, kterým doména nerozumí.
  */
 final readonly class Message
 {
+    /** Které bloky smí ve zprávě které role. */
+    private const array ALLOWED = [
+        'user' => [Text::class, ToolResult::class, Image::class],
+        'assistant' => [Text::class, ToolCall::class, OpaqueBlock::class],
+    ];
+
     /**
-     * @param  list<Text|ToolCall|ToolResult|OpaqueBlock>  $content
+     * @param  list<Block>  $content
      */
     public function __construct(
         public Role $role,
         public array $content,
-    ) {}
+    ) {
+        foreach ($content as $block) {
+            if (! in_array($block::class, self::ALLOWED[$role->value], true)) {
+                throw new InvalidArgumentException(sprintf('Blok `%s` nepatří do zprávy role `%s`.', $block::kind(), $role->value));
+            }
+        }
+    }
 
     public static function user(string $text): self
     {
@@ -34,13 +49,12 @@ final readonly class Message
     }
 
     /**
-     * @return array{role: string, content: list<array<string, mixed>>}
+     * Id volání nástrojů ve zprávě, v pořadí.
+     *
+     * @return list<string>
      */
-    public function toArray(): array
+    public function toolCallIds(): array
     {
-        return [
-            'role' => $this->role->value,
-            'content' => array_map(fn (Text|ToolCall|ToolResult|OpaqueBlock $block) => $block->toArray(), $this->content),
-        ];
+        return array_values(array_map(fn (ToolCall $call) => $call->id, array_filter($this->content, fn (Block $block) => $block instanceof ToolCall)));
     }
 }

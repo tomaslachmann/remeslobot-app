@@ -3,30 +3,25 @@
 namespace App\Domain\Ai;
 
 /**
- * Proč model přestal psát.
+ * Proč model přestal psát. Doménový: překladač převede důvod poskytovatele, neznámý na `Unknown`.
  */
 enum StopReason: string
 {
-    /** Odpověď je hotová. */
+    /** Odpověď je hotová (i po zastavovací sekvenci). */
     case EndTurn = 'end_turn';
 
     /** Model čeká na výsledky nástrojů. */
-    case ToolUse = 'tool_use';
+    case ToolCall = 'tool_call';
 
     /** Došel limit tokenů, odpověď je useknutá. */
     case MaxTokens = 'max_tokens';
 
-    case StopSequence = 'stop_sequence';
-
-    /** Poskytovatel přerušil dlouhý tah; pokračuje se dalším voláním. */
-    case PauseTurn = 'pause_turn';
-
-    /** Model odmítl odpovědět (bezpečnostní klasifikátor). */
-    case Refusal = 'refusal';
+    /** Model odmítl odpovědět (bezpečnostní klasifikátor, filtr obsahu). */
+    case Refused = 'refused';
 
     /** Došlo kontextové okno: historii je potřeba zkrátit. */
-    case ModelContextWindowExceeded = 'model_context_window_exceeded';
+    case ContextExceeded = 'context_exceeded';
 
-    /** Poskytovatel vrátil důvod, který neznáme; odpověď přišla celá. */
+    /** Důvod, který doména nezná (i přerušení dlouhého tahu poskytovatelem); odpověď může být neúplná. */
     case Unknown = 'unknown';
 }

@@ -3,7 +3,8 @@
 namespace App\Domain\Ai;
 
 /**
- * Spotřeba tokenů jednoho volání. Tokeny z cache jsou mimo `inputTokens`.
+ * Spotřeba tokenů jednoho volání. Tokeny z cache jsou mimo `inputTokens`, přemýšlení je ve
+ * `outputTokens`; překladač převede sémantiku poskytovatele (OpenAI počítá cache do vstupních).
  */
 final readonly class Usage
 {

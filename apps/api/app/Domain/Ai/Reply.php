@@ -9,11 +9,13 @@ final readonly class Reply
 {
     /**
      * @param  list<Text|ToolCall|OpaqueBlock>  $content  bloky v pořadí, v jakém je model poslal
+     * @param  string|null  $callId  id záznamu volání (`model_calls`); `null`, když se záznam neuložil (mimo tah)
      */
     public function __construct(
         public array $content,
         public StopReason $stopReason,
         public Usage $usage = new Usage,
+        public ?string $callId = null,
     ) {}
 
     /**
@@ -32,13 +34,21 @@ final readonly class Reply
      */
     public static function withToolCall(string $name, array $input, string $text = '', ?string $id = null, ?Usage $usage = null): self
     {
-        $call = new ToolCall($id ?? 'toolu_fake_'.bin2hex(random_bytes(6)), $name, json_encode((object) $input, JSON_THROW_ON_ERROR));
+        $call = new ToolCall($id ?? 'call_fake_'.bin2hex(random_bytes(6)), $name, json_encode((object) $input, JSON_THROW_ON_ERROR));
 
         return new self(
             $text === '' ? [$call] : [new Text($text), $call],
-            StopReason::ToolUse,
+            StopReason::ToolCall,
             $usage ?? new Usage,
         );
+    }
+
+    /**
+     * Táž odpověď s id záznamu volání.
+     */
+    public function recordedAs(string $callId): self
+    {
+        return new self($this->content, $this->stopReason, $this->usage, $callId);
     }
 
     /**
@@ -68,18 +78,5 @@ final readonly class Reply
     public function toolNames(): array
     {
         return array_map(fn (ToolCall $call) => $call->name, $this->toolCalls());
-    }
-
-    /**
-     * Tvar pro záznam volání.
-     *
-     * @return array{content: list<array<string, mixed>>, stop_reason: string}
-     */
-    public function toArray(): array
-    {
-        return [
-            'content' => array_map(fn (Text|ToolCall|OpaqueBlock $block) => $block->toArray(), $this->content),
-            'stop_reason' => $this->stopReason->value,
-        ];
     }
 }

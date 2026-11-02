@@ -1,0 +1,172 @@
+<?php
+
+namespace App\Domain\Ai\Canonical;
+
+use App\Domain\Ai\Block;
+use App\Domain\Ai\Image;
+use App\Domain\Ai\Internal\JsonFields;
+use App\Domain\Ai\Internal\JsonObject;
+use App\Domain\Ai\Message;
+use App\Domain\Ai\OpaqueBlock;
+use App\Domain\Ai\Prompt;
+use App\Domain\Ai\Reply;
+use App\Domain\Ai\Role;
+use App\Domain\Ai\StopReason;
+use App\Domain\Ai\Text;
+use App\Domain\Ai\Tool;
+use App\Domain\Ai\ToolCall;
+use App\Domain\Ai\ToolResult;
+use App\Domain\Ai\Usage;
+use InvalidArgumentException;
+use stdClass;
+
+/**
+ * Kanonický formát portu: jediná serializace doménových typů. Slouží záznamu volání
+ * (`model_calls.request` a `response`), obnově tahu i exportu do eval sady; tvar providera
+ * v něm je jen obsah {@see OpaqueBlock}.
+ *
+ * Request i response nesou `format_version`. Jinou verzi kodek nepřečte
+ * ({@see UnsupportedFormatVersion}); co s takovým záznamem, rozhoduje čtenář.
+ */
+final class Codec
+{
+    public const int FORMAT_VERSION = 1;
+
+    /** Druhy bloků. Nový druh = nová třída a řádek tady. */
+    private const array BLOCKS = [Text::class, ToolCall::class, ToolResult::class, Image::class, OpaqueBlock::class];
+
+    /**
+     * Prompt nebo odpověď jako kanonický JSON.
+     */
+    public static function toCanonical(Prompt|Reply $value): string
+    {
+        return JsonObject::encode($value instanceof Prompt ? self::request($value) : self::response($value));
+    }
+
+    /**
+     * @throws UnsupportedFormatVersion když je záznam v jiné verzi formátu
+     * @throws InvalidArgumentException když záznam nemá kanonický tvar
+     */
+    public static function promptFromCanonical(string $json): Prompt
+    {
+        $request = self::open($json);
+
+        return new Prompt(
+            system: JsonFields::string($request, 'system'),
+            messages: array_map(fn (stdClass $message) => new Message(
+                Role::tryFrom(JsonFields::string($message, 'role')) ?? throw new InvalidArgumentException('Neznámá role zprávy.'),
+                self::blocks($message),
+            ), JsonFields::objects($request, 'messages')),
+            purpose: JsonFields::string($request, 'purpose'),
+            tools: array_map(fn (stdClass $tool) => new Tool(
+                JsonFields::string($tool, 'name'),
+                JsonFields::string($tool, 'description'),
+                JsonObject::encode(JsonFields::object($tool, 'parameters_schema')),
+            ), JsonFields::objects($request, 'tools')),
+            maxTokens: JsonFields::optionalInt($request, 'max_tokens'),
+        );
+    }
+
+    /**
+     * @throws UnsupportedFormatVersion když je záznam v jiné verzi formátu
+     * @throws InvalidArgumentException když záznam nemá kanonický tvar
+     */
+    public static function replyFromCanonical(string $json): Reply
+    {
+        $response = self::open($json);
+        $usage = JsonFields::object($response, 'usage');
+        $content = self::blocks($response);
+
+        foreach ($content as $block) {
+            if ($block instanceof ToolResult || $block instanceof Image) {
+                throw new InvalidArgumentException(sprintf('Blok `%s` v odpovědi modelu být nemůže.', $block::kind()));
+            }
+        }
+
+        /** @var list<Text|ToolCall|OpaqueBlock> $content */
+        return new Reply(
+            $content,
+            StopReason::tryFrom(JsonFields::string($response, 'stop_reason')) ?? throw new InvalidArgumentException('Neznámý důvod zastavení.'),
+            new Usage(
+                JsonFields::int($usage, 'input_tokens'),
+                JsonFields::int($usage, 'output_tokens'),
+                JsonFields::int($usage, 'cache_read_tokens'),
+                JsonFields::int($usage, 'cache_write_tokens'),
+            ),
+        );
+    }
+
+    /**
+     * @return array<string, mixed>
+     */
+    private static function request(Prompt $prompt): array
+    {
+        return [
+            'format_version' => self::FORMAT_VERSION,
+            'purpose' => $prompt->purpose,
+            'system' => $prompt->system,
+            'messages' => array_map(fn (Message $message) => [
+                'role' => $message->role->value,
+                'content' => array_map(self::block(...), $message->content),
+            ], $prompt->messages),
+            'tools' => array_map(fn (Tool $tool) => [
+                'name' => $tool->name,
+                'description' => $tool->description,
+                'parameters_schema' => JsonObject::decode($tool->parametersSchema, 'Schéma parametrů nástroje'),
+            ], $prompt->tools),
+            'max_tokens' => $prompt->maxTokens,
+        ];
+    }
+
+    /**
+     * @return array<string, mixed>
+     */
+    private static function response(Reply $reply): array
+    {
+        return [
+            'format_version' => self::FORMAT_VERSION,
+            'content' => array_map(self::block(...), $reply->content),
+            'stop_reason' => $reply->stopReason->value,
+            'usage' => [
+                'input_tokens' => $reply->usage->inputTokens,
+                'output_tokens' => $reply->usage->outputTokens,
+                'cache_read_tokens' => $reply->usage->cacheReadTokens,
+                'cache_write_tokens' => $reply->usage->cacheWriteTokens,
+            ],
+        ];
+    }
+
+    /**
+     * @return array<string, mixed>
+     */
+    private static function block(Block $block): array
+    {
+        return ['kind' => $block::kind(), ...$block->toCanonical()];
+    }
+
+    /**
+     * @return list<Block>
+     */
+    private static function blocks(stdClass $owner): array
+    {
+        $kinds = [];
+        foreach (self::BLOCKS as $class) {
+            $kinds[$class::kind()] = $class;
+        }
+
+        return array_map(function (stdClass $block) use ($kinds): Block {
+            $kind = JsonFields::string($block, 'kind');
+            $class = $kinds[$kind] ?? throw new InvalidArgumentException("Neznámý druh bloku `{$kind}`.");
+
+            return $class::fromCanonical($block);
+        }, JsonFields::objects($owner, 'content'));
+    }
+
+    private static function open(string $json): stdClass
+    {
+        $value = JsonObject::decode($json, 'Kanonický záznam');
+        $version = $value->format_version ?? null;
+
+        return $version === self::FORMAT_VERSION ? $value : throw UnsupportedFormatVersion::found($version);
+    }
+}

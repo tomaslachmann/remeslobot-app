@@ -1,0 +1,35 @@
+<?php
+
+namespace App\Domain\Company\Actions;
+
+use App\Domain\Actions\Action;
+use App\Domain\Actions\ActionContext;
+use App\Domain\Actions\ActorKind;
+use App\Domain\Actions\AggregateVersion;
+use App\Domain\Actions\LockedAggregate;
+use App\Domain\Actions\Rejection;
+use App\Domain\Company\Company;
+use App\Domain\Company\Events\PhoneRegionChanged;
+use libphonenumber\PhoneNumberUtil;
+use LogicException;
+
+final readonly class SetPhoneRegion implements Action
+{
+    public function __construct(public string $region, public int $expectedVersion) {}
+
+    public function handle(ActionContext $context): array
+    {
+        if (! in_array($context->actor->kind, [ActorKind::Tradesman, ActorKind::System], true)) {
+            throw new LogicException('Telefonní region mění jen řemeslník nebo systém.');
+        }
+        if (! in_array($this->region, PhoneNumberUtil::getInstance()->getSupportedRegions(), true)) {
+            throw new Rejection('invalid_phone_region', 'Neplatný telefonní region.');
+        }
+        $company = LockedAggregate::find(Company::class, $context->companyId());
+        AggregateVersion::advance($company, $this->expectedVersion);
+        $company->update(['phone_region' => $this->region]);
+        $context->record(PhoneRegionChanged::class, $company->id, ['version' => $company->version]);
+
+        return ['version' => $company->version];
+    }
+}

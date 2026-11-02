@@ -76,7 +76,7 @@ V jakém vztahu je člověk k řemeslníkovi: zákazník, prodejna, kolega, úč
 _Kód_: PersonRole
 
 **Identifikátor**:
-Telefonní číslo nebo e-mail člověka, podle kterého parťák pozná, kdo píše nebo volá. Ukládá se v jednom zápisu (telefon v E.164, e-mail malými písmeny) a člověk se najde jen přesnou shodou, nikdy podle jména ani podobnosti. Ve firmě patří identifikátor nejvýš jednomu člověku; zpráva z neznámého čísla založí nového člověka v roli zákazníka.
+Telefonní číslo nebo e-mail člověka, podle kterého parťák pozná, kdo píše nebo volá. Ukládá se v jednom zápisu (telefon v E.164, e-mail malými písmeny) a člověk se najde jen přesnou shodou, nikdy podle jména ani podobnosti. Číslo bez mezinárodní předvolby se vykládá podle telefonního regionu firmy (výchozí CZ); číslo s předvolbou se řídí předvolbou. Změna regionu nepřepisuje již uložené identifikátory. Ve firmě patří identifikátor nejvýš jednomu člověku; zpráva z neznámého čísla založí nového člověka v roli zákazníka. Telefonní region je první nastavení pro více trhů, neurčuje automaticky jazyk, časové pásmo ani daňová pravidla.
 _Kód_: PersonIdentifier
 _Avoid_: kontakt (koliduje s kontakty v telefonu)
 

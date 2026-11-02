@@ -2,15 +2,17 @@
 
 namespace App\Domain\People\Identifiers\Phone;
 
+use App\Domain\Company\Company;
 use App\Domain\People\Identifiers\IdentifierType;
 use App\Domain\People\Identifiers\InvalidIdentifier;
+use App\Support\Tenancy\CompanyContext;
 use libphonenumber\NumberParseException;
 use libphonenumber\PhoneNumberFormat;
 use libphonenumber\PhoneNumberUtil;
 
 /**
- * Telefonní číslo v E.164 (`+420777123456`). Číslo bez předvolby se bere jako české:
- * pilot jede pro české firmy (vize v4). Číslo, které podle plánu číslování neexistuje,
+ * Telefonní číslo v E.164 (`+420777123456`). Číslo bez předvolby používá region firmy.
+ * Číslo, které podle plánu číslování neexistuje,
  * je neplatné, ať se nikdo nespáruje podle překlepu.
  */
 final class PhoneType implements IdentifierType
@@ -41,7 +43,10 @@ final class PhoneType implements IdentifierType
         $numbers = PhoneNumberUtil::getInstance();
 
         try {
-            $number = $numbers->parse($shape[1], self::DEFAULT_REGION);
+            $region = CompanyContext::current() === null
+                ? self::DEFAULT_REGION
+                : Company::query()->findOrFail(CompanyContext::active())->phone_region;
+            $number = $numbers->parse($shape[1], $region);
         } catch (NumberParseException) {
             throw InvalidIdentifier::of($this->name());
         }

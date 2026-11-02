@@ -15,6 +15,7 @@ use LogicException;
  *
  * @property string $id
  * @property string $slug
+ * @property string $phone_region
  * @property string $name
  * @property Timezone $timezone
  * @property string $mode
@@ -34,6 +35,7 @@ final class Company extends Model
      */
     protected $attributes = [
         'timezone' => 'Europe/Prague',
+        'phone_region' => 'CZ',
     ];
 
     protected static function booted(): void

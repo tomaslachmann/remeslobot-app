@@ -24,8 +24,10 @@
         </include>
     </source>
     <php>
-        <!-- Arch testy drží AST celé aplikace; výchozích 128M sada po sloučení #21 a #103 přesáhla. -->
-        <ini name="memory_limit" value="512M"/>
+        <!-- Arch testy drží AST celé aplikace. Špička paměti po sloučení #21, #100 a #103
+             (586 testů): celá sada 131M, jen Arch 87M, zbytek 72M. 256M = zhruba dvojnásobná
+             rezerva, ne tolik, aby schovala skutečný únik. -->
+        <ini name="memory_limit" value="256M"/>
         <env name="APP_ENV" value="testing"/>
         <!-- Chybové odpovědi v produkčním tvaru, ať je kontrakt ověřuje tak, jak je uvidí klient. -->
         <env name="APP_DEBUG" value="false" force="true"/>

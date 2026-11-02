@@ -1,0 +1,70 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://kontrakt.remeslobot/events/model.json",
+  "title": "ModelEvent",
+  "description": "Události streamu odpovědi modelu (port App\\Domain\\Ai, návrh §1.7). Jeden slovník pro port, tah a gateway; události tahu (block, proposal, message, typing) doplní #24.",
+  "oneOf": [
+    { "$ref": "#/$defs/text_delta" },
+    { "$ref": "#/$defs/tool_call_start" },
+    { "$ref": "#/$defs/tool_call_delta" },
+    { "$ref": "#/$defs/tool_call_end" },
+    { "$ref": "#/$defs/done" },
+    { "$ref": "#/$defs/error" }
+  ],
+  "$defs": {
+    "text_delta": {
+      "description": "Další kousek textu odpovědi.",
+      "type": "object",
+      "properties": { "type": { "const": "text_delta" }, "text": { "type": "string" } },
+      "required": ["type", "text"],
+      "additionalProperties": false
+    },
+    "tool_call_start": {
+      "description": "Model začal volání nástroje; index páruje začátek s kousky a koncem.",
+      "type": "object",
+      "properties": {
+        "type": { "const": "tool_call_start" },
+        "tool_call_id": { "type": "string" },
+        "index": { "type": "integer" },
+        "name": { "type": "string" }
+      },
+      "required": ["type", "tool_call_id", "index", "name"],
+      "additionalProperties": false
+    },
+    "tool_call_delta": {
+      "description": "Další kousek vstupu volání nástroje (část JSON).",
+      "type": "object",
+      "properties": {
+        "type": { "const": "tool_call_delta" },
+        "index": { "type": "integer" },
+        "partial_json": { "type": "string" }
+      },
+      "required": ["type", "index", "partial_json"],
+      "additionalProperties": false
+    },
+    "tool_call_end": {
+      "description": "Volání nástroje je celé.",
+      "type": "object",
+      "properties": { "type": { "const": "tool_call_end" }, "index": { "type": "integer" } },
+      "required": ["type", "index"],
+      "additionalProperties": false
+    },
+    "done": {
+      "description": "Volání skončilo a je zaznamenané.",
+      "type": "object",
+      "properties": {
+        "type": { "const": "done" },
+        "stop_reason": { "enum": ["end_turn", "tool_call", "max_tokens", "refused", "context_exceeded", "unknown"] }
+      },
+      "required": ["type", "stop_reason"],
+      "additionalProperties": false
+    },
+    "error": {
+      "description": "Volání selhalo; co už přišlo, neplatí.",
+      "type": "object",
+      "properties": { "type": { "const": "error" }, "message": { "type": "string" } },
+      "required": ["type", "message"],
+      "additionalProperties": false
+    }
+  }
+}

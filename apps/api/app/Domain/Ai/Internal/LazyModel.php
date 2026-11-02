@@ -19,8 +19,8 @@ final readonly class LazyModel implements Model
      */
     public function __construct(private Closure $resolve) {}
 
-    public function reply(Prompt $prompt, ?Closure $onText = null): Reply
+    public function reply(Prompt $prompt, ?Closure $onEvent = null): Reply
     {
-        return ($this->resolve)()->reply($prompt, $onText);
+        return ($this->resolve)()->reply($prompt, $onEvent);
     }
 }

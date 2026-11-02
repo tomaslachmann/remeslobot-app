@@ -8,7 +8,9 @@ use LogicException;
 /**
  * Kontrola jedinečnosti jmen při sestavení registru: dvě varianty se stejným jménem jsou
  * chyba. Nový registr variant dědí {@see NamedRegistry}, který ji používá; přímo ji volají
- * jen starší registry (typy událostí, konzumenti), dokud nepřejdou na `NamedRegistry`.
+ * jen starší registry (typy událostí `EventTypes`, konzumenti `EventConsumers`, ovladače modelu
+ * `Drivers`, druhy identifikátorů `IdentifierTypes`, kanály `Channels`, filtry odesílatelů
+ * `SenderScreens`), dokud nepřejdou na `NamedRegistry`.
  */
 final class UniqueNames
 {

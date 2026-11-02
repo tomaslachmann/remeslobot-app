@@ -1,8 +1,11 @@
 <?php
 
+use App\Domain\Actions\ActionContext;
 use App\Domain\Proposals\FollowUps\CancelOffer\OfferCancel;
+use App\Domain\Proposals\FollowUps\FollowUp;
 use App\Domain\Proposals\FollowUps\FollowUps;
 use App\Domain\Proposals\FollowUps\Reminder\RemindOnce;
+use App\Domain\Proposals\Proposal;
 use App\Domain\Proposals\ProposalStatus;
 use App\Domain\Proposals\SettlementOutcome;
 use App\Domain\Proposals\Types\Notice\NoticeType;
@@ -43,6 +46,25 @@ it('registr odmítne dva moduly se stejným jménem', function () {
 
 it('registr odmítne pod svým tagem třídu, která není jeho modul', function () {
     expect(fn () => new FollowUps([new NoticeType]))->toThrow(LogicException::class, 'neimplementuje');
+});
+
+it('registr odmítne modul se jménem mimo tvar ^[a-z][a-z_]{0,31}$', function () {
+    $badName = new class implements FollowUp
+    {
+        public function name(): string
+        {
+            return 'Remind-Once';
+        }
+
+        public function delay(): DateInterval
+        {
+            return new DateInterval('PT1H');
+        }
+
+        public function apply(ActionContext $context, Proposal $proposal): void {}
+    };
+
+    expect(fn () => new FollowUps([$badName]))->toThrow(LogicException::class, 'mimo tvar');
 });
 
 it('druh s neregistrovaným navazujícím krokem je chyba při sestavení registru', function () {

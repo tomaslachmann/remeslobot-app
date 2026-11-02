@@ -3,10 +3,13 @@
 use App\Domain\Actions\Actor;
 use App\Domain\Actions\ActorKind;
 use App\Domain\Actions\Outcome;
+use App\Domain\Actions\SignatureVerifier;
 use App\Domain\Company\Company;
 use App\Domain\Events\EventConsumers;
 use App\Domain\Proposals\Commands\CustomerReply\CustomerReplies;
+use App\Domain\Proposals\DeviceSignature;
 use App\Domain\Proposals\Proposals as DomainProposals;
+use App\Domain\Proposals\ProposalSignature;
 use App\Domain\Proposals\SettlementOutcome;
 use App\Domain\Rooms\InitiatedBy;
 use App\Domain\Steps\AssistantStep;
@@ -19,6 +22,7 @@ use Tests\Support\CistaDatabaze;
 use Tests\Support\Firmy;
 use Tests\Support\People;
 use Tests\Support\Proposals;
+use Tests\Support\Proposals\AcceptSignatures;
 use Tests\Support\Proposals\RecordingReplies;
 use Tests\Support\Proposals\TestCommand;
 
@@ -175,6 +179,25 @@ it('bez odchozích zpráv (#36) návrh odpovědi zákazníkovi nevznikne', funct
 
     expect($result->data['code'])->toBe('command_unavailable')
         ->and(People::count($a, 'proposals'))->toBe(0);
+});
+
+it('peněžní příkaz běží za řemeslníka a jeho vnitřní akce ověří stejný podpis souhlasu', function () {
+    app()->bind(SignatureVerifier::class, AcceptSignatures::class);
+    [$a] = Firmy::dve();
+    $room = Proposals::room($a);
+    $user = Proposals::tradesman($a);
+    $approval = Proposals::approval($a, $room, ['type' => 'test_money', 'input' => []]);
+    $hash = Proposals::load($a, $approval)->payload_hash;
+    Proposals::answer($a, $user, $approval, ['decision' => 'approve'], new DeviceSignature($hash, 'valid'));
+
+    runProposalExecutor();
+    $message = ProposalSignature::message($a->id, $approval, $hash, ['decision' => 'approve']);
+    $invocation = CompanyContext::run($a->id, fn () => DB::table('action_invocations')->where('idempotency_key', "proposal:{$approval}:command")->first());
+
+    expect(AcceptSignatures::$messages)->toBe([$message, $message])
+        ->and($invocation)->outcome->toBe('ok')->actor_kind->toBe('tradesman')->actor_id->toBe($user)
+        ->and(array_column(proposalSteps($a), 'kind'))->toBe(['proposed', 'did'])
+        ->and(settledInRoom($a)[0]['outcome'])->toBe('approved');
 });
 
 it('příkaz nad daty uživatele běží za uživatele, který souhlasil, a krok firmy na jeho záznam neodkazuje', function () {

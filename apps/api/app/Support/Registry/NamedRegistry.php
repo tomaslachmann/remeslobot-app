@@ -8,7 +8,8 @@ use LogicException;
 /**
  * Kanonický registr variant podle jména (druhy návrhů, navazující kroky, odložené příkazy…):
  * nový registr variant ho dědí. Sestaví se z modulů registrovaných pod tagem ({@see bind()});
- * dvě varianty se stejným jménem jsou chyba ({@see UniqueNames}). Jádro modulu variantu jen
+ * dvě varianty se stejným jménem jsou chyba ({@see UniqueNames}), jméno mimo tvar
+ * {@see Named::PATTERN} také. Jádro modulu variantu jen
  * najde podle uloženého jména, nevětví se.
  *
  * @template T of Named
@@ -28,6 +29,10 @@ abstract class NamedRegistry
 
         foreach ($items as $item) {
             $typed[] = $item instanceof $type ? $item : throw new LogicException(sprintf('%s %s neimplementuje %s.', $this->kind(), get_debug_type($item), $type));
+
+            if (preg_match('/'.Named::PATTERN.'/', $item->name()) !== 1) {
+                throw new LogicException(sprintf('%s %s má jméno „%s“ mimo tvar %s.', $this->kind(), get_debug_type($item), $item->name(), Named::PATTERN));
+            }
         }
 
         $this->items = UniqueNames::index($typed, fn (Named $item) => $item->name(), $this->kind());

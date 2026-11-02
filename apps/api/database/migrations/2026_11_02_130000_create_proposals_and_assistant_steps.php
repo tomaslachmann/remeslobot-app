@@ -1,5 +1,6 @@
 <?php
 
+use App\Support\Registry\Named;
 use App\Support\Tenancy\CompanyTable;
 use App\Support\Tenancy\Roles;
 use Illuminate\Database\Migrations\Migration;
@@ -16,8 +17,8 @@ use Illuminate\Support\Facades\Schema;
  */
 return new class extends Migration
 {
-    /** Tvar jména modulu v registru (`Named`). */
-    private const string MODULE_NAME = '^[a-z][a-z_]{0,31}$';
+    /** Tvar jména modulu v registru, stejný jako hlídá registr. */
+    private const string MODULE_NAME = Named::PATTERN;
 
     public function up(): void
     {

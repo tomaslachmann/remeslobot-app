@@ -6,19 +6,13 @@ use App\Domain\Actions\ActionContext;
 use App\Domain\Actions\Actor;
 use App\Domain\Actions\RequiresSignature;
 use App\Domain\Proposals\Internal\Decisions;
-use App\Support\Json\CanonicalJson;
+use App\Domain\Proposals\ProposalSignature;
 
 /**
  * Odpověď podepsaná klíčem zařízení (ADR 0038): `Actions::run` ji bez platného podpisu
  * neprovede. Jiný otisk než otisk návrhu je odmítnutí `payload_changed`. Schválení s podpisem
- * je firemní akce, která klíč zařízení jen čte (ADR 0038, vlastnictví akce).
- *
- * Kontrakt podpisu pro #50 (telefon i ověření): podepisují se bajty UTF-8 kanonického JSON
- * (RFC 8785) objektu `{"company_id", "proposal_id", "payload_hash", "decision"}`, kde
- * `company_id` a `proposal_id` jsou UUID malými písmeny, `payload_hash` je otisk obsahu
- * návrhu, který řemeslník viděl (SHA-256 kanonického JSON obsahu, malá hex), a `decision`
- * je odpověď přesně tak, jak ji telefon posílá (u schválení `{"decision": "approve"}`).
- * Algoritmus a klíč zařízení určí #50. Vektory: `packages/contracts/signatures`.
+ * je firemní akce, která klíč zařízení jen čte (ADR 0038, vlastnictví akce). Podepsaná
+ * zpráva je {@see ProposalSignature} s odpovědí přesně tak, jak ji telefon posílá.
  */
 final readonly class AnswerSignedProposal implements RequiresSignature
 {
@@ -39,11 +33,6 @@ final readonly class AnswerSignedProposal implements RequiresSignature
 
     public function signedMessage(Actor $actor): string
     {
-        return CanonicalJson::encode([
-            'company_id' => $actor->companyId,
-            'proposal_id' => strtolower($this->proposalId),
-            'payload_hash' => $this->payloadHash,
-            'decision' => $this->answer,
-        ]);
+        return ProposalSignature::message($actor->companyId ?? '', $this->proposalId, $this->payloadHash, $this->answer);
     }
 }

@@ -8,11 +8,11 @@ use App\Domain\Actions\Result;
 use App\Domain\Proposals\Commands\ApprovedCommand;
 use App\Domain\Proposals\Commands\DeferredCommand;
 use App\Domain\Proposals\Subjects\SubjectRef;
-use Tests\Support\Akce\VratData;
 
 /**
  * Odložený příkaz registrovaný jen v testu, který mění částku pro zákazníka: souhlas s ním
- * musí podepsat zařízení, ať volající žádá cokoli.
+ * musí podepsat zařízení, ať volající žádá cokoli. Běží za řemeslníka, který souhlasil,
+ * a vnitřní akce ověří podpis souhlasu.
  */
 final class MoneyCommand implements DeferredCommand
 {
@@ -30,11 +30,11 @@ final class MoneyCommand implements DeferredCommand
 
     public function actor(ApprovedCommand $command): Actor
     {
-        return Actor::assistant($command->companyId);
+        return Actor::tradesman($command->companyId, $command->approvedBy);
     }
 
     public function execute(Actor $actor, ApprovedCommand $command): Result
     {
-        return app(Actions::class)->run($actor, new VratData, $command->idempotencyKey);
+        return app(Actions::class)->run($actor, new SignedMoneyAction($command->signedMessage()), $command->idempotencyKey, $command->signature);
     }
 }

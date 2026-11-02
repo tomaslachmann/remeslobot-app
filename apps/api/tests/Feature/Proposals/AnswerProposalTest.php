@@ -138,7 +138,7 @@ it('podepsaný souhlas se váže na otisk obsahu, který řemeslník viděl', fu
     'neplatný podpis' => [fn (string $hash) => $hash, 'forged', Outcome::RejectedSignature, null],
 ]);
 
-it('zařízení podepisuje kanonický JSON {company_id, proposal_id, payload_hash, decision}', function () {
+it('zařízení podepisuje kanonický JSON {company_id, proposal_id, payload_hash, answer}', function () {
     app()->bind(SignatureVerifier::class, AcceptSignatures::class);
     app()->forgetInstance(Actions::class);
     [$a] = Firmy::dve();
@@ -148,7 +148,7 @@ it('zařízení podepisuje kanonický JSON {company_id, proposal_id, payload_has
     Proposals::answer($a, Proposals::tradesman($a), $approval, ['decision' => 'approve'], new DeviceSignature($hash, 'valid'));
 
     expect(AcceptSignatures::$messages)->toBe([
-        sprintf('{"company_id":"%s","decision":{"decision":"approve"},"payload_hash":"%s","proposal_id":"%s"}', $a->id, $hash, $approval),
+        sprintf('{"answer":{"decision":"approve"},"company_id":"%s","payload_hash":"%s","proposal_id":"%s"}', $a->id, $hash, $approval),
     ]);
 });
 

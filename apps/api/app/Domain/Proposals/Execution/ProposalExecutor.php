@@ -4,6 +4,7 @@ namespace App\Domain\Proposals\Execution;
 
 use App\Domain\Actions\Actions;
 use App\Domain\Actions\Actor;
+use App\Domain\Actions\ActorKind;
 use App\Domain\Events\Consumer;
 use App\Domain\Events\StartFrom;
 use App\Domain\Events\StoredEvent;
@@ -110,10 +111,15 @@ final readonly class ProposalExecutor implements Consumer
             $proposal->payload_hash,
             new SubjectRef($proposal->subject_type, $proposal->subject_id),
             $call->input,
+            $proposal->answer ?? [],
             "proposal:{$proposal->id}:command",
             $proposal->signature,
         );
         $actor = $module->actor($approved);
+
+        if ($module->requiresSignature() && ($actor->kind !== ActorKind::Tradesman || $actor->id !== $approved->approvedBy || $actor->companyId !== $approved->companyId)) {
+            throw new LogicException("Příkaz {$call->name} vyžaduje podpis, musí běžet za řemeslníka, který souhlasil.");
+        }
 
         return new ExecutedCommand($actor, $module->execute($actor, $approved));
     }

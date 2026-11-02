@@ -47,7 +47,8 @@ final class FollowUpCommand extends Command
     private function failed(Actions $actions, string $companyId, string $proposalId, Throwable $e): void
     {
         try {
-            $first = $actions->run(Actor::system($companyId), new DeferFollowUp($proposalId))->data['failures'] === 1;
+            // 0 = návrh mezitím někdo rozhodl a nic se neodložilo: výjimka se nahlásí vždy.
+            $first = in_array($actions->run(Actor::system($companyId), new DeferFollowUp($proposalId))->data['failures'] ?? 0, [0, 1], true);
         } catch (Throwable $notRecorded) {
             report($notRecorded);
             $first = true;

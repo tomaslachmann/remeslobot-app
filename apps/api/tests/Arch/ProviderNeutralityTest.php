@@ -89,15 +89,21 @@ test('doménové typy portu nemají toArray', function () {
 });
 
 test('doména nezná TTL ani breakpointy cache, jen stabilní prefix', function () {
-    $fields = [];
+    $names = [];
 
     foreach (array_keys(phpFilesUnder('app/Domain/Ai')) as $path) {
         if (! str_starts_with($path, 'app/Domain/Ai/Internal/')) {
             $class = new ReflectionClass('App\\'.str_replace('/', '\\', substr($path, strlen('app/'), -strlen('.php'))));
-            array_push($fields, ...array_map(fn (ReflectionProperty $property) => $property->getName(), $class->getProperties()));
+            // Vlastnosti, konstanty (i případy enumů) a metody.
+            array_push(
+                $names,
+                ...array_map(fn (ReflectionProperty $property) => $property->getName(), $class->getProperties()),
+                ...array_keys($class->getConstants()),
+                ...array_map(fn (ReflectionMethod $method) => $method->getName(), $class->getMethods()),
+            );
         }
     }
 
-    expect($fields)->toContain('stablePrefix')
-        ->and(preg_grep('/ttl|breakpoint|cache_?control|ephemeral/i', $fields))->toBe([]);
+    expect($names)->toContain('stablePrefix', 'MAX_STRICT_TOOLS', 'Adaptive', 'withEffort')
+        ->and(preg_grep('/\\bttl\\b|(?<![a-z])ttl(?![a-z])|Ttl|TTL|breakpoint|Breakpoint|BREAKPOINT|cache_?control|CacheControl|CACHE_CONTROL|ephemeral|Ephemeral|EPHEMERAL/', $names))->toBe([]);
 });

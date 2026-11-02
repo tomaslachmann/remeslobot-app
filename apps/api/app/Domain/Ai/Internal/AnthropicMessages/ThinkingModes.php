@@ -3,6 +3,7 @@
 namespace App\Domain\Ai\Internal\AnthropicMessages;
 
 use App\Domain\Ai\Effort;
+use App\Domain\Ai\Internal\Provider\ModelFamily;
 use App\Domain\Ai\ModelFailed;
 use App\Domain\Ai\Thinking;
 
@@ -41,35 +42,12 @@ final class ThinkingModes
      */
     public static function param(string $model, Thinking $thinking, ?Effort $effort): array
     {
-        if ($thinking === Thinking::Adaptive) {
-            return ['type' => 'adaptive'];
-        }
-
-        $modes = self::modesOf($model);
-        $type = $modes === null ? null : $modes[$thinking->value];
-
-        if ($type === null) {
-            throw ModelFailed::because("Model `{$model}` neumí přemýšlení `{$thinking->value}`.");
-        }
+        $type = $thinking === Thinking::Adaptive ? 'adaptive' : ModelFamily::limitedThinking($model, $thinking, self::MODELS);
 
         if (in_array($type, self::LIMITED, true) && ! in_array($effort, self::LIMITED_EFFORTS, true)) {
             throw ModelFailed::because("Model `{$model}` neumí přemýšlení `{$thinking->value}` s úsilím `{$effort->value}`.");
         }
 
         return ['type' => $type];
-    }
-
-    /**
-     * @return array{off: string|null, minimal: string}|null
-     */
-    private static function modesOf(string $model): ?array
-    {
-        foreach (self::MODELS as $family => $modes) {
-            if (str_contains($model, $family)) {
-                return $modes;
-            }
-        }
-
-        return null;
     }
 }

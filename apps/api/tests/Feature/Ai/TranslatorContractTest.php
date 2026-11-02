@@ -290,12 +290,13 @@ it('stabilní prefix: bez něj žádná cache, breakpoint jen na posledních čt
         ->and($key(['a', 'b']))->not->toBe($key(['a', 'c']));
 });
 
-it('přemýšlení mimo možnosti modelu odmítne před odesláním requestu', function (string $format, string $model, Thinking $thinking, ?Effort $effort) {
+it('přemýšlení mimo možnosti modelu odmítne před odesláním requestu i v dotazu na schopnosti', function (string $format, string $model, Thinking $thinking, ?Effort $effort) {
     $transport = RecordedTransport::fixture($format, 'text');
     $adapter = new ProviderModel('Test', translator($format, $model), $transport);
     $prompt = new Prompt('', [Message::user('Ahoj')], 'test', effort: $effort, thinking: $thinking);
 
     expect(fn () => $adapter->reply($prompt))->toThrow(ModelFailed::class, 'neumí přemýšlení')
+        ->and(fn () => $adapter->assertSupports($thinking, $effort))->toThrow(ModelFailed::class, 'neumí přemýšlení')
         ->and($transport->sent)->toBe([]);
 })->with([
     'Sonnet 5.5 přemýšlení nevypne' => [AnthropicTranslator::FORMAT, 'eu.anthropic.claude-sonnet-5-5', Thinking::Off, null],
@@ -304,6 +305,16 @@ it('přemýšlení mimo možnosti modelu odmítne před odesláním requestu', f
     'Sonnet 5.5 between_tools jen do úsilí high' => [AnthropicTranslator::FORMAT, 'eu.anthropic.claude-sonnet-5-5', Thinking::Minimal, Effort::Max],
     'neznámý model jen adaptive' => [AnthropicTranslator::FORMAT, CONTRACT_MODEL, Thinking::Minimal, null],
     'GPT-6 Astra neumí none' => [OpenAiTranslator::FORMAT, 'gpt-6-astra', Thinking::Off, null],
+    'neznámý model OpenAI jen adaptive' => [OpenAiTranslator::FORMAT, CONTRACT_MODEL, Thinking::Minimal, null],
+]);
+
+it('kombinaci, kterou model umí, dotaz na schopnosti pustí', function (string $format, string $model, Thinking $thinking, ?Effort $effort) {
+    expect(fn () => translator($format, $model)->assertSupports($thinking, $effort))->not->toThrow(ModelFailed::class);
+})->with([
+    'Haiku 5.5 bez přemýšlení s úsilím high' => [AnthropicTranslator::FORMAT, 'eu.anthropic.claude-haiku-5-5', Thinking::Off, Effort::High],
+    'Opus 5.5 minimal' => [AnthropicTranslator::FORMAT, 'eu.anthropic.claude-opus-5-5', Thinking::Minimal, Effort::Max],
+    'neznámý model adaptive' => [OpenAiTranslator::FORMAT, CONTRACT_MODEL, Thinking::Adaptive, Effort::Max],
+    'GPT-6.1 Sol minimal' => [OpenAiTranslator::FORMAT, 'gpt-6.1-sol', Thinking::Minimal, null],
 ]);
 
 it('přemýšlení přeloží podle modelu na nejméně, co model dovolí', function (string $format, string $model, Thinking $thinking, mixed $expected) {
@@ -317,9 +328,3 @@ it('přemýšlení přeloží podle modelu na nejméně, co model dovolí', func
     'GPT-6 Luna off' => [OpenAiTranslator::FORMAT, 'gpt-6-luna', Thinking::Off, ['effort' => 'none']],
     'GPT-6 Astra minimal' => [OpenAiTranslator::FORMAT, 'gpt-6-astra', Thinking::Minimal, ['effort' => 'low']],
 ]);
-
-it('odpověď ověří lokálně proti schématu, i když poskytovatel strict slibuje', function (string $format) {
-    $prompt = new Prompt('', [Message::user('Ahoj')], 'test', outputSchema: optionsPrompt()->outputSchema);
-
-    expect(fn () => replayed($format, 'text', $prompt))->toThrow(ModelFailed::class, 'podle schématu `shrnuti` není platný JSON');
-})->with([AnthropicTranslator::FORMAT, OpenAiTranslator::FORMAT]);

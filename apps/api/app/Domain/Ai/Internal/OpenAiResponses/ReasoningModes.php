@@ -3,23 +3,25 @@
 namespace App\Domain\Ai\Internal\OpenAiResponses;
 
 use App\Domain\Ai\Effort;
+use App\Domain\Ai\Internal\Provider\ModelFamily;
 use App\Domain\Ai\ModelFailed;
 use App\Domain\Ai\Thinking;
 
 /**
  * Doménové přemýšlení a úsilí jako `reasoning.effort` Responses API. OpenAI má jeden knoflík:
- * vypnuté přemýšlení je úsilí `none`, takže úsilí z `Promptu` platí jen pro `adaptive`
- * (ověřeno v dokumentaci OpenAI „Reasoning models“ 2. 11. 2026, živé ověření #129).
+ * vypnuté přemýšlení je úsilí `none`, takže úsilí z `Promptu` platí jen pro `adaptive`.
  *
- * Modely bez `none` (tabulka níže) přemýšlení vypnout neumí; `minimal` u nich znamená
- * nejnižší úsilí, které mají. Kombinaci, kterou model neumí, odmítne před odesláním requestu.
+ * Podporované úrovně podle stránek modelů v dokumentaci OpenAI (2. 11. 2026, živé ověření #129):
+ * GPT-6 Luna `none`, `low`–`max`; GPT-6 Astra a GPT-6.1 Sol `low`–`max` (bez `none` i `minimal`),
+ * `minimal` u nich proto znamená `low`. Model, který tabulka nezná, dostane jen `adaptive`.
  */
 final class ReasoningModes
 {
-    /** Rodina modelu => nejnižší úsilí, které model umí, když neumí `none`. */
-    private const array WITHOUT_NONE = [
-        'gpt-6-astra' => 'low',
-        'gpt-6.1-sol' => 'low',
+    /** Rodina modelu => `reasoning.effort` pro `off` a `minimal`; `null` = model to neumí. */
+    private const array MODELS = [
+        'gpt-6-luna' => ['off' => 'none', 'minimal' => 'none'],
+        'gpt-6-astra' => ['off' => null, 'minimal' => 'low'],
+        'gpt-6.1-sol' => ['off' => null, 'minimal' => 'low'],
     ];
 
     /**
@@ -33,23 +35,6 @@ final class ReasoningModes
             return $effort === null ? null : ['effort' => $effort->value];
         }
 
-        $lowest = self::lowestOf($model);
-
-        if ($lowest !== null && $thinking === Thinking::Off) {
-            throw ModelFailed::because("Model `{$model}` neumí přemýšlení `off`.");
-        }
-
-        return ['effort' => $lowest ?? 'none'];
-    }
-
-    private static function lowestOf(string $model): ?string
-    {
-        foreach (self::WITHOUT_NONE as $family => $lowest) {
-            if (str_contains($model, $family)) {
-                return $lowest;
-            }
-        }
-
-        return null;
+        return ['effort' => ModelFamily::limitedThinking($model, $thinking, self::MODELS)];
     }
 }

@@ -3,6 +3,7 @@
 namespace App\Domain\Ai\Internal\AnthropicMessages;
 
 use App\Domain\Ai\Block;
+use App\Domain\Ai\Effort;
 use App\Domain\Ai\Image;
 use App\Domain\Ai\Internal\JsonObject;
 use App\Domain\Ai\Internal\Provider\Decoder;
@@ -15,6 +16,7 @@ use App\Domain\Ai\ModelFailed;
 use App\Domain\Ai\OpaqueBlock;
 use App\Domain\Ai\Prompt;
 use App\Domain\Ai\Text;
+use App\Domain\Ai\Thinking;
 use App\Domain\Ai\Tool;
 use App\Domain\Ai\ToolCall;
 use App\Domain\Ai\ToolResult;
@@ -65,6 +67,11 @@ final readonly class AnthropicTranslator implements Translator
         ], fn (mixed $value) => $value !== null);
 
         return new ProviderRequest('v1/messages', ['anthropic-version' => self::VERSION], JsonObject::encode($body));
+    }
+
+    public function assertSupports(Thinking $thinking, ?Effort $effort): void
+    {
+        ThinkingModes::param($this->model, $thinking, $effort);
     }
 
     public function decoder(ReplyAssembler $reply): Decoder

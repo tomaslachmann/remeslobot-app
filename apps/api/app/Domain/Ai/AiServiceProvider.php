@@ -15,6 +15,7 @@ use Illuminate\Console\Scheduling\Schedule;
 use Illuminate\Contracts\Foundation\Application;
 use Illuminate\Support\Facades\Config;
 use Illuminate\Support\ServiceProvider;
+use InvalidArgumentException;
 
 /**
  * Modul AI: zapojí port {@see Model} podle `config/ai.php`, záznam volání, jeho mazání a eval sadu.
@@ -46,11 +47,15 @@ final class AiServiceProvider extends ServiceProvider
         // Úsilí z konfigurace jde do `Promptu` (ne do adaptéru), aby bylo v záznamu volání.
         $this->app->bind(RecordingModel::class, function (Application $app): RecordingModel {
             $driver = Config::string('ai.driver');
-            $effort = Config::get('ai.effort');
-            $effort = is_string($effort) && $effort !== '' ? $effort : null;
-            $defaultEffort = $effort === null ? null : Effort::tryFrom($effort);
-            $inner = new LazyModel(fn (): Model => $effort !== null && $defaultEffort === null
-                ? throw ModelFailed::because("Neznámé úsilí modelu `{$effort}` (AI_EFFORT).")
+            try {
+                [$defaultEffort, $invalid] = [Effort::fromConfig(Config::get('ai.effort')), null];
+            } catch (InvalidArgumentException $e) {
+                [$defaultEffort, $invalid] = [null, $e];
+            }
+
+            // Neplatné úsilí rozbije každé volání (a zaznamená se), ne sestavení tříd s portem.
+            $inner = new LazyModel(fn (): Model => $invalid !== null
+                ? throw ModelFailed::because($invalid->getMessage(), $invalid)
                 : $app->make(Drivers::class)->get($driver)->model());
 
             return new RecordingModel($inner, provider: $driver, model: Config::string('ai.model'), pricing: $app->make(Pricing::class), defaultEffort: $defaultEffort);
@@ -60,6 +65,13 @@ final class AiServiceProvider extends ServiceProvider
 
     public function boot(): void
     {
+        // Chybné `AI_EFFORT` nahlásí hned při startu; volání pak selhávají (viz `register`).
+        try {
+            Effort::fromConfig(Config::get('ai.effort'));
+        } catch (InvalidArgumentException $e) {
+            report($e);
+        }
+
         if ($this->app->runningInConsole()) {
             $this->commands([RunEvalsCommand::class]);
         }

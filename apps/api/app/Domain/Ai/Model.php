@@ -24,4 +24,12 @@ interface Model
      * @throws ModelFailed když model nebo poskytovatel selže, nebo když se v tahu nepovede záznam volání
      */
     public function reply(Prompt $prompt, ?Closure $onEvent = null): Reply;
+
+    /**
+     * Umí nakonfigurovaný model přemýšlení `$thinking` s úsilím `$effort`? Pro kontrolu režimů
+     * při startu aplikace, ne až v prvním volání. `null` úsilí = výchozí úsilí z konfigurace.
+     *
+     * @throws ModelFailed když model kombinaci neumí (s důvodem), nebo když je chybná konfigurace
+     */
+    public function assertSupports(Thinking $thinking, ?Effort $effort = null): void;
 }

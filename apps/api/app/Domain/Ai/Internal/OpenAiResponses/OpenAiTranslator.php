@@ -3,6 +3,7 @@
 namespace App\Domain\Ai\Internal\OpenAiResponses;
 
 use App\Domain\Ai\Block;
+use App\Domain\Ai\Effort;
 use App\Domain\Ai\Image;
 use App\Domain\Ai\Internal\JsonObject;
 use App\Domain\Ai\Internal\Provider\Decoder;
@@ -16,6 +17,7 @@ use App\Domain\Ai\OpaqueBlock;
 use App\Domain\Ai\Prompt;
 use App\Domain\Ai\Role;
 use App\Domain\Ai\Text;
+use App\Domain\Ai\Thinking;
 use App\Domain\Ai\Tool;
 use App\Domain\Ai\ToolCall;
 use App\Domain\Ai\ToolResult;
@@ -56,7 +58,7 @@ final readonly class OpenAiTranslator implements Translator
             'input' => $this->items($prompt->messages),
             'tools' => $prompt->tools === [] ? null : array_map(self::tool(...), $prompt->tools),
             // Strict nástroj chce vypnutá paralelní volání (návrh §1.7).
-            'parallel_tool_calls' => $prompt->tools === [] ? null : $prompt->parallelToolCalls && ! $prompt->hasStrictTool(),
+            'parallel_tool_calls' => $prompt->tools === [] ? null : $prompt->parallelToolCalls && Tool::onlyStrict($prompt->tools) === [],
             'text' => $prompt->outputSchema === null ? null : ['format' => [
                 'type' => 'json_schema',
                 'name' => $prompt->outputSchema->name,
@@ -72,6 +74,11 @@ final readonly class OpenAiTranslator implements Translator
         ], fn (mixed $value) => $value !== null);
 
         return new ProviderRequest('responses', [], JsonObject::encode($body));
+    }
+
+    public function assertSupports(Thinking $thinking, ?Effort $effort): void
+    {
+        ReasoningModes::param($this->model, $thinking, $effort);
     }
 
     public function decoder(ReplyAssembler $reply): Decoder

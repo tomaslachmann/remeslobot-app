@@ -1,5 +1,6 @@
 <?php
 
+use App\Domain\Ai\AiServiceProvider;
 use App\Domain\Ai\Effort;
 use App\Domain\Ai\Internal\AnthropicMessages\AnthropicTranslator;
 use App\Domain\Ai\Internal\Provider\Images;
@@ -11,11 +12,13 @@ use App\Domain\Ai\ModelFailed;
 use App\Domain\Ai\Prompt;
 use App\Domain\Ai\Reply;
 use App\Domain\Ai\Stream\Event;
+use App\Domain\Ai\Thinking;
 use App\Domain\Ai\Tool;
 use App\Domain\Ai\ToolResult;
 use App\Support\Tenancy\Connections;
 use Illuminate\Http\Client\Request;
 use Illuminate\Support\Facades\DB;
+use Illuminate\Support\Facades\Exceptions;
 use Illuminate\Support\Facades\Http;
 use Illuminate\Support\Facades\Storage;
 use Illuminate\Support\Sleep;
@@ -120,6 +123,25 @@ it('úsilí z konfigurace dá do promptu bez vlastního úsilí a zaznamená ho;
 
     expect($efforts)->toBe(['low', 'high'])
         ->and($recorded)->toBe(['high', 'low']);
+});
+
+it('neznámé úsilí v konfiguraci nahlásí už při startu aplikace, ale nespadne', function () {
+    config(['ai.effort' => 'nejvic']);
+    Exceptions::fake();
+
+    app()->getProvider(AiServiceProvider::class)?->boot();
+
+    Exceptions::assertReported(fn (InvalidArgumentException $e) => str_contains($e->getMessage(), 'Neznámé úsilí modelu `nejvic`'));
+});
+
+it('dotaz portu na schopnosti počítá s výchozím úsilím z konfigurace', function () {
+    config(['ai.effort' => 'xhigh']);
+    $model = app(Model::class);
+
+    expect(fn () => $model->assertSupports(Thinking::Off))->toThrow(ModelFailed::class, 'neumí přemýšlení `off` s úsilím `xhigh`')
+        ->and(fn () => $model->assertSupports(Thinking::Off, Effort::High))->not->toThrow(ModelFailed::class)
+        ->and(fn () => $model->assertSupports(Thinking::Adaptive))->not->toThrow(ModelFailed::class);
+    Http::assertNothingSent();
 });
 
 it('s neznámým úsilím v konfiguraci volání selže a zaznamená se, nic se nepošle', function () {

@@ -7,7 +7,7 @@ Pojmy v UI jsou česky. V kódu se používá anglický název uvedený u každ�
 ## Firma a předplatné
 
 **Firma**:
-Řemeslník nebo řemeslnická firma, která Remeslobot používá a platí. Všechna data patří právě jedné firmě.
+Řemeslník nebo řemeslnická firma, která Remeslobot používá a platí. Pracovní data patří právě jedné firmě; osobní data uživatele patří uživateli.
 _Kód_: Company
 _Avoid_: tenant, organizace, účet, workspace
 
@@ -17,7 +17,7 @@ _Kód_: User
 _Avoid_: účet, login
 
 **Členství**:
-Vztah uživatele k firmě s jednou rolí: vlastník, nebo člen.
+Vztah uživatele k firmě s jednou rolí: vlastník, nebo člen. Pozvánka čeká na přijetí pozvaným; teprve přijaté členství umožňuje přístup.
 _Kód_: Membership
 
 **Vlastník**:

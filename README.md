@@ -94,3 +94,7 @@ psql "$ADMIN_URL" -v ON_ERROR_STOP=1 \
 Mobil a gateway volají API jen přes klienta z `packages/contracts`, generovaného z OpenAPI. Po změně API spusť `pnpm contracts` a výsledek commitni; CI selže, když kontrakt neodpovídá API.
 
 `pnpm contracts` vyexportuje OpenAPI proti čerstvě zmigrované testovací databázi `remeslobot_test` (stejně jako CI), selže na typu `mixed` (prázdné schéma `{}`) a přegeneruje klienta. Testy API ověřují skutečné odpovědi proti kontraktu (`Tests\Support\Kontrakt`); pole, které kontrakt nezná, test shodí.
+
+## Testování oddělení uživatelů
+
+`Tests\Support\Firmy::memberOfBoth($a, $b)` vytvoří uživatele a členství ve dvou firmách. `Firmy::user()` vytváří uživatele v uživatelském kontextu přes doménovou akci; izolaci ověřujte pod aplikační rolí, nikoli vlastníkem databáze. `UserContext::run($id, fn () => …)` nastavuje identitu jen na dobu transakce; do něj lze vnořit `CompanyContext::run` pro vybranou firmu.

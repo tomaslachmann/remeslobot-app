@@ -2,6 +2,7 @@
 
 namespace App\Support\Tenancy;
 
+use App\Support\Tenancy\Internal\RowPolicies;
 use Illuminate\Database\Connection;
 use Illuminate\Database\Schema\Blueprint;
 use Illuminate\Database\Schema\ColumnDefinition;
@@ -12,8 +13,6 @@ use Illuminate\Support\Facades\DB;
  */
 final class CompanyTable
 {
-    private const CURRENT_COMPANY = "nullif(current_setting('app.company_id', true), '')::uuid";
-
     /**
      * Sloupec `company_id` a unikát `(company_id, id)`, na který míří složené cizí klíče.
      */
@@ -51,7 +50,7 @@ final class CompanyTable
         $tenant = self::tenant($db, $column);
         $write = self::inAction($db, $column);
 
-        self::policies($db, $table, [
+        RowPolicies::enable($db, $table, [
             'select' => ['using' => $tenant],
             'insert' => ['check' => $write],
             'update' => ['using' => $tenant, 'check' => $write],
@@ -61,18 +60,7 @@ final class CompanyTable
         // DELETE nemá WITH CHECK, takže by mimo akci nebo v kontextu jiné firmy, než za
         // kterou akce běží, tiše smazal 0 řádků. Trigger z toho udělá chybu, stejně jako
         // u INSERT a UPDATE.
-        $db->statement(<<<'SQL'
-            create or replace function require_action_for_delete() returns trigger language plpgsql as $$
-            begin
-                if coalesce(current_setting('app.in_action', true), '') = ''
-                    or current_setting('app.in_action', true) is distinct from current_setting('app.company_id', true) then
-                    raise exception 'Mazat firemní data jde jen přes Actions::run.' using errcode = '42501';
-                end if;
-                return old;
-            end
-            $$
-            SQL);
-        $db->statement(sprintf('create trigger require_action_for_delete before delete on %s for each statement execute function require_action_for_delete()', $db->getQueryGrammar()->wrapTable($table)));
+        RowPolicies::requireActionForDelete($db, $table);
     }
 
     /**
@@ -86,7 +74,7 @@ final class CompanyTable
         $db = DB::connection($connection);
         Roles::assertMigratable($db, $table, [Roles::APP]);
 
-        self::policies($db, $table, [
+        RowPolicies::enable($db, $table, [
             'select' => ['using' => self::tenant($db, 'company_id')],
             'insert' => ['check' => self::inAction($db, 'company_id')],
         ]);
@@ -121,9 +109,9 @@ final class CompanyTable
 
         Roles::assertMigratable($db, $table, array_keys($grants));
 
-        self::policies($db, $table, [
+        RowPolicies::enable($db, $table, [
             'select' => ['using' => self::tenant($db, 'company_id')],
-            'insert' => ['check' => sprintf('%s is not distinct from %s', $column, self::CURRENT_COMPANY)],
+            'insert' => ['check' => sprintf('%s is not distinct from %s', $column, RowPolicies::CURRENT_COMPANY)],
         ]);
 
         $wrap = fn (string $role) => $db->getQueryGrammar()->wrap($role);
@@ -133,33 +121,7 @@ final class CompanyTable
         }
     }
 
-    /**
-     * Zapne a vynutí RLS (i pro vlastníka tabulky) a vytvoří politiky `company_<příkaz>`.
-     *
-     * @param  array<'select'|'insert'|'update'|'delete', array{using?: string, check?: string}>  $policies
-     */
-    private static function policies(Connection $db, string $table, array $policies): void
-    {
-        $quoted = $db->getQueryGrammar()->wrapTable($table);
-
-        $db->statement("alter table {$quoted} enable row level security");
-        $db->statement("alter table {$quoted} force row level security");
-
-        foreach ($policies as $command => $policy) {
-            $db->statement(sprintf(
-                'create policy company_%s on %s for %s%s%s',
-                $command,
-                $quoted,
-                $command,
-                isset($policy['using']) ? " using ({$policy['using']})" : '',
-                isset($policy['check']) ? " with check ({$policy['check']})" : '',
-            ));
-        }
-    }
-
-    /**
-     * Zápis jen uvnitř `Actions::run` a jen do firmy, za kterou akce běží (ADR 0035).
-     */
+    /** Zápis jen v akci za firmu dané položky. */
     private static function inAction(Connection $db, string $column): string
     {
         return sprintf("%s and %s::text = current_setting('app.in_action', true)", self::tenant($db, $column), $db->getQueryGrammar()->wrap($column));
@@ -167,6 +129,6 @@ final class CompanyTable
 
     private static function tenant(Connection $db, string $column): string
     {
-        return sprintf('%s = %s', $db->getQueryGrammar()->wrap($column), self::CURRENT_COMPANY);
+        return sprintf('%s = %s', $db->getQueryGrammar()->wrap($column), RowPolicies::CURRENT_COMPANY);
     }
 }

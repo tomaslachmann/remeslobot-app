@@ -26,7 +26,20 @@ use stdClass;
  */
 final class InvocationLog
 {
-    private const TABLE = 'action_invocations';
+    private static function table(Actor $actor): string
+    {
+        return $actor->companyId === null ? 'user_action_invocations' : 'action_invocations';
+    }
+
+    private static function ownerColumn(Actor $actor): string
+    {
+        return $actor->companyId === null ? 'user_id' : 'company_id';
+    }
+
+    private static function ownerId(Actor $actor): string
+    {
+        return $actor->companyId ?? $actor->id ?? throw new LogicException('Akce nemá vlastníka.');
+    }
 
     private const string LOCK_SCOPE = 'idempotency';
 
@@ -37,11 +50,16 @@ final class InvocationLog
         }
 
         $input = json_encode(get_object_vars($action), JSON_THROW_ON_ERROR);
+        if ($actor->companyId !== null) {
+            /** @var array<array-key, mixed> $decoded */
+            $decoded = json_decode($input, true, flags: JSON_THROW_ON_ERROR);
+            AccountInputGuard::check($decoded);
+        }
 
         if ($idempotencyKey !== null) {
             // Příkazy se stejným klíčem jdou za sebou až do commitu, takže každý vidí
             // výsledek předchozího a klíč nemůže souběžně připadnout jinému příkazu.
-            TransactionLock::acquire(self::LOCK_SCOPE, $actor->companyId.':'.$idempotencyKey);
+            TransactionLock::acquire(self::LOCK_SCOPE, $actor->ownerKey().':'.$idempotencyKey);
 
             if (($active = self::active($actor, $idempotencyKey)) !== null) {
                 self::assertSameCommand($active, $actor, $action, $input);
@@ -58,9 +76,9 @@ final class InvocationLog
         $id = (string) Str::uuid7();
 
         try {
-            DB::transaction(fn () => DB::table(self::TABLE)->insert([
+            DB::transaction(fn () => DB::table(self::table($actor))->insert([
                 'id' => $id,
-                'company_id' => $actor->companyId,
+                self::ownerColumn($actor) => self::ownerId($actor),
                 'actor_kind' => $actor->kind->value,
                 'actor_id' => $actor->id,
                 'command_type' => $action::class,
@@ -88,12 +106,12 @@ final class InvocationLog
     /**
      * @param  array<string, mixed>  $data
      */
-    public static function finish(string $id, Outcome $outcome, array $data = [], ?string $reason = null): Result
+    public static function finish(Actor $actor, string $id, Outcome $outcome, array $data = [], ?string $reason = null): Result
     {
         $json = json_encode($data, JSON_THROW_ON_ERROR);
 
         $row = DB::selectOne(
-            'update action_invocations set outcome = ?, result = ?, reason = ?, updated_at = ? where id = ? returning result',
+            'update '.self::table($actor).' set outcome = ?, result = ?, reason = ?, updated_at = ? where id = ? returning result',
             [$outcome->value, $json, $reason, now(), $id],
         );
 
@@ -142,8 +160,8 @@ final class InvocationLog
      */
     private static function active(Actor $actor, string $idempotencyKey): ?stdClass
     {
-        $row = DB::table(self::TABLE)
-            ->where('company_id', $actor->companyId)
+        $row = DB::table(self::table($actor))
+            ->where(self::ownerColumn($actor), self::ownerId($actor))
             ->where('idempotency_key', $idempotencyKey)
             ->whereIn('outcome', [Outcome::Pending->value, Outcome::Ok->value, Outcome::Conflict->value])
             ->first();
@@ -156,8 +174,8 @@ final class InvocationLog
      */
     private static function lastRejected(Actor $actor, string $idempotencyKey): ?stdClass
     {
-        $row = DB::table(self::TABLE)
-            ->where('company_id', $actor->companyId)
+        $row = DB::table(self::table($actor))
+            ->where(self::ownerColumn($actor), self::ownerId($actor))
             ->where('idempotency_key', $idempotencyKey)
             ->whereIn('outcome', [Outcome::RejectedHardLimit->value, Outcome::RejectedSignature->value, Outcome::Rejected->value])
             ->orderByDesc('created_at')

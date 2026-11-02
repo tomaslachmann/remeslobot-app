@@ -5,7 +5,6 @@ use App\Domain\Actions\Actor;
 use App\Domain\Actions\IdempotencyKeyConflict;
 use App\Domain\Actions\Outcome;
 use App\Domain\Company\Membership;
-use App\Models\User;
 use App\Support\Tenancy\CompanyContext;
 use Illuminate\Support\Facades\DB;
 use Tests\Support\Actions\RejectAfterWrite;
@@ -13,7 +12,7 @@ use Tests\Support\Firmy;
 
 it('odmítnutí akcí vrátí kód důvodu a data, text v reason, a nic nezapíše kromě záznamu příkazu', function () {
     [$a] = Firmy::dve();
-    $user = User::factory()->create();
+    $user = Firmy::user();
 
     $vysledek = app(Actions::class)->run(Actor::system($a->id), new RejectAfterWrite($user->id), 'klic-odmitnuti');
 
@@ -27,7 +26,7 @@ it('odmítnutí akcí vrátí kód důvodu a data, text v reason, a nic nezapí�
 
 it('po odmítnutí jde stejný příkaz pod stejným klíčem znovu, jiný vstup ne', function () {
     [$a] = Firmy::dve();
-    $user = User::factory()->create();
+    $user = Firmy::user();
     $run = fn (int $detail) => app(Actions::class)->run(Actor::system($a->id), new RejectAfterWrite($user->id, $detail), 'klic-odmitnuti');
 
     $prvni = $run(7);

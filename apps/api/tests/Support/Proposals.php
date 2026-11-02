@@ -19,10 +19,14 @@ use App\Domain\Proposals\Types\ProposalTypes;
 use App\Support\Tenancy\CompanyContext;
 use Illuminate\Support\Facades\Artisan;
 use Illuminate\Support\Str;
+use Tests\Support\Proposals\AcceptSignatures;
+use Tests\Support\Proposals\MoneyCommand;
 use Tests\Support\Proposals\Nudge;
 use Tests\Support\Proposals\PollType;
 use Tests\Support\Proposals\RecordingReplies;
+use Tests\Support\Proposals\RenameUserCommand;
 use Tests\Support\Proposals\TestCommand;
+use Tests\Support\Proposals\TestSubject;
 
 /**
  * Harness pro testy návrhů: vznik za parťáka, odpověď za řemeslníka a čtení v kontextu firmy.
@@ -30,20 +34,25 @@ use Tests\Support\Proposals\TestCommand;
 final class Proposals
 {
     /**
-     * Moduly registrované jen v testu (druh `poll`, krok `nudge`, příkaz `test_command`)
-     * a odchozí zprávy (#36), které si pamatují, co dostaly.
+     * Moduly registrované jen v testu (druh `poll`, krok `nudge`, příkazy `test_command`,
+     * `test_money`, `test_rename_user`, subjekt `test_subject`) a odchozí zprávy (#36),
+     * které si pamatují, co dostaly.
      */
     public static function registerTestModules(): void
     {
         app()->tag([PollType::class], ProposalsServiceProvider::TYPES);
         app()->tag([Nudge::class], ProposalsServiceProvider::FOLLOW_UPS);
-        app()->tag([TestCommand::class], ProposalsServiceProvider::COMMANDS);
+        app()->tag([TestCommand::class, MoneyCommand::class, RenameUserCommand::class], ProposalsServiceProvider::COMMANDS);
+        app()->tag([TestSubject::class], ProposalsServiceProvider::SUBJECTS);
         foreach ([ProposalTypes::class, FollowUps::class, DeferredCommands::class, ProposalSubjects::class] as $registry) {
             app()->forgetInstance($registry);
         }
         app()->bind(CustomerReplies::class, RecordingReplies::class);
         RecordingReplies::$sent = [];
         TestCommand::$executed = [];
+        TestCommand::$thrown = false;
+        Nudge::$failures = 0;
+        AcceptSignatures::$messages = [];
     }
 
     /** Místnost zákazníka, který napsal SMS. */
@@ -55,9 +64,9 @@ final class Proposals
     /**
      * @param  array<string, mixed>  $payload
      */
-    public static function raise(Company $company, string $type, array $payload, string $roomId, ?string $key = null, bool $requiresSignature = false): Result
+    public static function raise(Company $company, string $type, array $payload, string $roomId, ?string $key = null, bool $requiresSignature = false, string $subjectType = 'room'): Result
     {
-        return self::send($company, self::make($type, $payload, $roomId, $key, $requiresSignature));
+        return self::send($company, self::make($type, $payload, $roomId, $key, $requiresSignature, $subjectType));
     }
 
     /**
@@ -65,13 +74,13 @@ final class Proposals
      *
      * @param  array<string, mixed>  $payload
      */
-    public static function make(string $type, array $payload, string $roomId, ?string $key = null, bool $requiresSignature = false): RaiseProposal
+    public static function make(string $type, array $payload, string $roomId, ?string $key = null, bool $requiresSignature = false, string $subjectType = 'room'): RaiseProposal
     {
         $turnId = (string) Str::uuid7();
 
         return new RaiseProposal(
             type: $type,
-            subjectType: 'room',
+            subjectType: $subjectType,
             subjectId: $roomId,
             payload: $payload,
             idempotencyKey: $key ?? TurnKey::call($turnId, 1, 0),

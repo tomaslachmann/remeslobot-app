@@ -7,6 +7,10 @@ namespace App\Support\Registry;
  */
 interface Named
 {
-    /** Stálé jméno varianty v datech; nemění se. */
+    /**
+     * Stálé jméno varianty v datech (`^[a-z][a-z_]{0,31}$`, hlídá ho i CHECK sloupce); nemění
+     * se. Jméno už uložené v datech registr najít musí, takže odebrat modul (nebo ho
+     * přejmenovat) jde jen s datovou migrací jeho řádků.
+     */
     public function name(): string;
 }

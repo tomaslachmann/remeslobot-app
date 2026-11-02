@@ -26,10 +26,7 @@ final class Decisions
      */
     public static function answer(ActionContext $context, string $proposalId, array $answer, ?string $signedHash, ?string $signature): array
     {
-        if ($context->actor->kind !== ActorKind::Tradesman || $context->actor->id === null) {
-            throw new Rejection('answer_by_tradesman', 'Na návrh odpovídá jen řemeslník.');
-        }
-
+        self::actor($context, ActorKind::Tradesman, 'answer_by_tradesman', 'Na návrh odpovídá jen řemeslník.');
         $proposal = AggregateLookup::find(Proposal::class, $proposalId);
         $accepted = app(ProposalTypes::class)->get($proposal->type)->answer($proposal, $answer);
 
@@ -40,7 +37,7 @@ final class Decisions
             throw new Rejection('payload_changed', 'Podepsaný obsah neodpovídá návrhu.');
         }
 
-        self::decide($proposal, ProposalStatus::Answered, [
+        self::decide($proposal, ProposalStatus::open(), ProposalStatus::Answered, [
             'answer' => json_encode((object) $accepted->value, JSON_THROW_ON_ERROR),
             'answered_by' => $context->actor->id,
             'answered_at' => now(),
@@ -52,25 +49,39 @@ final class Decisions
     }
 
     /**
+     * Stáhne návrh, který stojí ve stavu `$from`; stažení smí jen `$by`.
+     *
      * @return array<string, mixed>
      */
-    public static function withdraw(ActionContext $context, string $proposalId): array
+    public static function withdraw(ActionContext $context, string $proposalId, ProposalStatus $from, ActorKind $by): array
     {
+        self::actor($context, $by, 'withdraw_not_allowed', 'Tento návrh teď takhle stáhnout nejde.');
         $proposal = AggregateLookup::find(Proposal::class, $proposalId);
-        self::decide($proposal, ProposalStatus::Withdrawn, ['withdrawn_at' => now()]);
+        self::decide($proposal, [$from], ProposalStatus::Withdrawn, ['withdrawn_at' => now()]);
         $context->record(ProposalWithdrawn::class, $proposal->id);
 
         return ['proposal_id' => $proposal->id, 'status' => ProposalStatus::Withdrawn->value];
     }
 
+    private static function actor(ActionContext $context, ActorKind $kind, string $code, string $message): void
+    {
+        if ($context->actor->kind !== $kind || ($kind === ActorKind::Tradesman && $context->actor->id === null)) {
+            throw new Rejection($code, $message);
+        }
+    }
+
     /**
+     * Podmíněný zápis rozhodnutí: projde, jen když návrh pořád stojí v některém ze stavů `$from`.
+     * Rozhodnutý návrh je `already_decided`; otevřený v jiném stavu `withdraw_not_allowed`.
+     *
+     * @param  list<ProposalStatus>  $from
      * @param  array<string, mixed>  $changes
      */
-    private static function decide(Proposal $proposal, ProposalStatus $status, array $changes): void
+    private static function decide(Proposal $proposal, array $from, ProposalStatus $status, array $changes): void
     {
         $decided = Proposal::query()
             ->whereKey($proposal->id)
-            ->whereIn('status', ProposalStatus::open())
+            ->whereIn('status', $from)
             ->update([
                 ...$changes,
                 'status' => $status,
@@ -82,8 +93,11 @@ final class Decisions
 
         if ($decided !== 1) {
             $current = Proposal::query()->whereKey($proposal->id)->value('status');
+            $current = $current instanceof ProposalStatus ? $current : ProposalStatus::from(is_string($current) ? $current : '');
 
-            throw new Rejection('already_decided', 'Už vyřízeno.', ['status' => $current instanceof ProposalStatus ? $current->value : $current]);
+            throw in_array($current, ProposalStatus::open(), true)
+                ? new Rejection('withdraw_not_allowed', 'Tento návrh teď takhle stáhnout nejde.', ['status' => $current->value])
+                : new Rejection('already_decided', 'Už vyřízeno.', ['status' => $current->value]);
         }
     }
 }

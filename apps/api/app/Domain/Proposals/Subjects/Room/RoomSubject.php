@@ -12,9 +12,11 @@ use App\Domain\Rooms\Room;
  */
 final readonly class RoomSubject implements ProposalSubject
 {
+    public const string NAME = 'room';
+
     public function name(): string
     {
-        return 'room';
+        return self::NAME;
     }
 
     public function assertExists(string $id): void

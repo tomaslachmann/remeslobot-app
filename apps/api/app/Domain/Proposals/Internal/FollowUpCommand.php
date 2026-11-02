@@ -4,6 +4,7 @@ namespace App\Domain\Proposals\Internal;
 
 use App\Domain\Actions\Actions;
 use App\Domain\Actions\Actor;
+use App\Domain\Proposals\Actions\DeferFollowUp;
 use App\Domain\Proposals\Actions\FollowUpProposal;
 use Illuminate\Console\Command;
 use Illuminate\Support\Facades\DB;
@@ -12,7 +13,8 @@ use Throwable;
 /**
  * Provede navazující kroky návrhů, na které přišla řada, napříč firmami (plánovač každou
  * minutu). Místa najde úzká funkce `proposal_follow_ups_due`, každý návrh se mění v akci
- * jeho firmy. Selhání jednoho návrhu nahlásí a pokračuje dalším.
+ * jeho firmy. Selhání jednoho návrhu zapíše a další pokus odloží ({@see DeferFollowUp}); nahlásí
+ * jen první selhání v řadě, jako konzumenti logu, a pokračuje dalším návrhem.
  */
 final class FollowUpCommand extends Command
 {
@@ -33,12 +35,26 @@ final class FollowUpCommand extends Command
                 $result = $actions->run(Actor::system($companyId), new FollowUpProposal($proposalId), "proposal:{$proposalId}:follow_up:{$followUp}");
                 $applied += $result->ok() && $result->data['applied'] !== null ? 1 : 0;
             } catch (Throwable $e) {
-                report($e);
+                $this->failed($actions, $companyId, $proposalId, $e);
             }
         }
 
         $this->info("Navazující kroky: {$applied} z ".count($due).'.');
 
         return self::SUCCESS;
+    }
+
+    private function failed(Actions $actions, string $companyId, string $proposalId, Throwable $e): void
+    {
+        try {
+            $first = $actions->run(Actor::system($companyId), new DeferFollowUp($proposalId))->data['failures'] === 1;
+        } catch (Throwable $notRecorded) {
+            report($notRecorded);
+            $first = true;
+        }
+
+        if ($first) {
+            report($e);
+        }
     }
 }

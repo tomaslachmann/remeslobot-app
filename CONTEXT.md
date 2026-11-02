@@ -343,7 +343,7 @@ _Kód_: Proposal (typy `notice`, `question`, `approval`)
 _Avoid_: koncept, úkol, notifikace
 
 **Odložený příkaz**:
-To, co se provede, až řemeslník schválení odsouhlasí (třeba odeslání odpovědi zákazníkovi). Provede ho kód, ne parťák, a za řemeslníka, který souhlasil.
+To, co se provede, až řemeslník schválení odsouhlasí (třeba odeslání odpovědi zákazníkovi). Provede ho kód, ne parťák; za koho (parťák, řemeslník, nebo uživatel, který souhlasil) a do čích dat, určí příkaz sám. Příkaz, který mění peníze nebo nejde vrátit, vyžaduje podpis zařízení vždy.
 _Kód_: DeferredCommand
 _Avoid_: akce, úkol
 
@@ -353,7 +353,7 @@ _Kód_: FollowUp
 _Avoid_: krok (bez přívlastku je to záznam deníku), upomínka, připomínka (ta je pro řemeslníka samotného)
 
 **Exekutor návrhů**:
-Kód, který rozhodnutý návrh vyřídí: provede odložený příkaz, zapíše krok do deníku a do místnosti nebo rozhovoru vloží, jak návrh dopadl (schváleno, zamítnuto, odpovězeno, staženo).
+Kód, který rozhodnutý návrh vyřídí: provede odložený příkaz, zapíše krok do deníku a do místnosti nebo rozhovoru vloží, jak návrh dopadl (schváleno, zamítnuto, odpovězeno, staženo, nebo neprovedeno, když schválený příkaz neprošel).
 _Kód_: ProposalExecutor
 _Avoid_: agent, worker
 

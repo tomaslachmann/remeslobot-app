@@ -1,0 +1,28 @@
+{
+  "description": "Podpis souhlasu s návrhem (AnswerSignedProposal, #50). payload_hash = SHA-256 (malá hex) kanonického JSON (RFC 8785, viz jcs.json) obsahu návrhu; zařízení podepisuje bajty UTF-8 signed_message = kanonický JSON {company_id, proposal_id, payload_hash, decision}, kde decision je odpověď přesně tak, jak ji telefon posílá. Algoritmus a klíč zařízení určí #50.",
+  "vectors": [
+    {
+      "name": "souhlas s odpovědí zákazníkovi",
+      "company_id": "0195f3a2-7c41-7d2e-9b8a-3f1c2d4e5a60",
+      "proposal_id": "0195f3a2-8d10-7a44-8e21-6b7c8d9e0f12",
+      "payload": {
+        "text": "Poslat Novákovi odpověď?",
+        "command": {
+          "type": "customer_reply",
+          "input": {
+            "initiated_by": "reply",
+            "reply": {
+              "text": "Můžu v pátek v 8:00.",
+              "claims": []
+            }
+          }
+        }
+      },
+      "payload_hash": "cd48ff4e29db8a773f55ee5aebcbc7dda170ec508fbb40bfc498a6cd806d34f3",
+      "decision": {
+        "decision": "approve"
+      },
+      "signed_message": "{\"company_id\":\"0195f3a2-7c41-7d2e-9b8a-3f1c2d4e5a60\",\"decision\":{\"decision\":\"approve\"},\"payload_hash\":\"cd48ff4e29db8a773f55ee5aebcbc7dda170ec508fbb40bfc498a6cd806d34f3\",\"proposal_id\":\"0195f3a2-8d10-7a44-8e21-6b7c8d9e0f12\"}"
+    }
+  ]
+}

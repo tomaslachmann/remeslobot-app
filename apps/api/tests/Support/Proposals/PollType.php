@@ -5,6 +5,7 @@ namespace Tests\Support\Proposals;
 use App\Domain\Actions\Rejection;
 use App\Domain\Proposals\Proposal;
 use App\Domain\Proposals\SettlementOutcome;
+use App\Domain\Proposals\Subjects\SubjectRef;
 use App\Domain\Proposals\Types\Answer;
 use App\Domain\Proposals\Types\ProposalType;
 use App\Domain\Proposals\Types\Settlement;
@@ -20,7 +21,7 @@ final class PollType implements ProposalType
         return 'poll';
     }
 
-    public function validate(array $payload): void
+    public function validate(array $payload, SubjectRef $subject): void
     {
         if (array_keys($payload) !== ['scale']) {
             throw new Rejection('invalid_payload', 'Hlasování má jen stupnici.');
@@ -28,6 +29,11 @@ final class PollType implements ProposalType
     }
 
     public function signable(): bool
+    {
+        return false;
+    }
+
+    public function requiresSignature(array $payload): bool
     {
         return false;
     }

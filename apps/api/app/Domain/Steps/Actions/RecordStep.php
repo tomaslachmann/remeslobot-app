@@ -22,7 +22,7 @@ final readonly class RecordStep implements Action
     public function __construct(
         public StepKind $kind,
         public ?string $proposalId = null,
-        public ?string $commandType = null,
+        public ?string $deferredCommand = null,
         public ?array $result = null,
         public ?string $actionInvocationId = null,
         public ?string $turnId = null,
@@ -34,7 +34,7 @@ final readonly class RecordStep implements Action
         $step = AssistantStep::query()->create([
             'kind' => $this->kind,
             'proposal_id' => $this->proposalId,
-            'command_type' => $this->commandType,
+            'deferred_command' => $this->deferredCommand,
             'result' => $this->result,
             'action_invocation_id' => $this->actionInvocationId,
             'turn_id' => $this->turnId,

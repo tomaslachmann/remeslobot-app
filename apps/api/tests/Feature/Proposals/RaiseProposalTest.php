@@ -114,7 +114,33 @@ it('neplatný návrh nevznikne a parťák dostane kód důvodu', function (strin
     'neznámý příkaz' => ['approval', ['text' => 'Poslat?', 'command' => ['type' => 'issue_invoice', 'input' => []]], 'invalid_payload'],
     'neplatný vstup příkazu' => ['approval', ['text' => 'Poslat?', 'command' => ['type' => 'test_command', 'input' => ['x' => 1]]], 'invalid_payload'],
     'podpis u otázky' => ['question', ['text' => 'Kdy?'], 'signature_not_applicable', true],
+    'odpověď zákazníkovi s cizím polem' => ['approval', ['text' => 'Poslat?', 'command' => ['type' => 'customer_reply', 'input' => ['room_id' => 'x', 'initiated_by' => 'reply', 'reply' => []]]], 'invalid_payload'],
 ]);
+
+it('podpis určuje příkaz: příkaz s penězi ho vyžaduje, i když ho volající nežádá; příznak volajícího podpis jen přidá', function (string $command, bool $requested, bool $required) {
+    [$a] = Firmy::dve();
+
+    $approval = Proposals::approval($a, Proposals::room($a), ['type' => $command, 'input' => []], requiresSignature: $requested);
+
+    expect(Proposals::load($a, $approval)->requires_signature)->toBe($required)
+        ->and(People::events($a, 'proposal.raised')[0]['payload']['requires_signature'])->toBe($required);
+})->with([
+    'peníze bez žádosti' => ['test_money', false, true],
+    'peníze se žádostí' => ['test_money', true, true],
+    'bez peněz se žádostí' => ['test_command', true, true],
+    'bez peněz bez žádosti' => ['test_command', false, false],
+]);
+
+it('odpověď zákazníkovi patří do místnosti: u jiného subjektu návrh nevznikne', function () {
+    [$a] = Firmy::dve();
+
+    $result = Proposals::raise($a, 'approval', ['text' => 'Poslat?', 'command' => ['type' => 'customer_reply', 'input' => [
+        'initiated_by' => 'reply', 'reply' => [],
+    ]]], (string) Str::uuid7(), subjectType: 'test_subject');
+
+    expect($result->data['code'])->toBe('invalid_subject')
+        ->and(People::count($a, 'proposals'))->toBe(0);
+});
 
 it('neznámý subjekt návrh odmítne', function () {
     [$a] = Firmy::dve();

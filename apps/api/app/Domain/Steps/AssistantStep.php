@@ -12,7 +12,7 @@ use Illuminate\Database\Eloquent\Model;
  * @property string $id
  * @property string $company_id
  * @property StepKind $kind
- * @property string|null $command_type
+ * @property string|null $deferred_command
  * @property array<string, mixed>|null $result
  * @property string|null $proposal_id
  * @property string|null $action_invocation_id

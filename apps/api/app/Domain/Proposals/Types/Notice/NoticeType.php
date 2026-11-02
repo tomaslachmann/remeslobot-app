@@ -5,6 +5,7 @@ namespace App\Domain\Proposals\Types\Notice;
 use App\Domain\Actions\Rejection;
 use App\Domain\Proposals\Proposal;
 use App\Domain\Proposals\SettlementOutcome;
+use App\Domain\Proposals\Subjects\SubjectRef;
 use App\Domain\Proposals\Types\Answer;
 use App\Domain\Proposals\Types\PayloadFields;
 use App\Domain\Proposals\Types\ProposalType;
@@ -21,13 +22,18 @@ final readonly class NoticeType implements ProposalType
         return 'notice';
     }
 
-    public function validate(array $payload): void
+    public function validate(array $payload, SubjectRef $subject): void
     {
         PayloadFields::only($payload, ['text'], [], 'invalid_payload');
         PayloadFields::text($payload, 'text', 'invalid_payload');
     }
 
     public function signable(): bool
+    {
+        return false;
+    }
+
+    public function requiresSignature(array $payload): bool
     {
         return false;
     }

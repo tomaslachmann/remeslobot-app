@@ -4,7 +4,6 @@ namespace App\Domain\Proposals\Execution;
 
 use App\Domain\Actions\Actions;
 use App\Domain\Actions\Actor;
-use App\Domain\Actions\Result;
 use App\Domain\Events\Consumer;
 use App\Domain\Events\StartFrom;
 use App\Domain\Events\StoredEvent;
@@ -15,20 +14,23 @@ use App\Domain\Proposals\Events\ProposalAnswered;
 use App\Domain\Proposals\Events\ProposalRaised;
 use App\Domain\Proposals\Events\ProposalWithdrawn;
 use App\Domain\Proposals\Proposal;
+use App\Domain\Proposals\Subjects\SubjectRef;
 use App\Domain\Proposals\Types\CommandCall;
 use App\Domain\Proposals\Types\ProposalTypes;
 use App\Domain\Proposals\Types\Settlement;
 use App\Domain\Steps\Actions\RecordStep;
 use App\Domain\Steps\StepKind;
 use App\Domain\Steps\Steps;
+use LogicException;
 
 /**
  * Deterministický exekutor návrhů (ADR 0041, návrh §2.4): konzument logu, takže rozhodnutí
  * vyřídí i po pádu. Vznik návrhu zapíše do deníku jako „navrhl“. Po odpovědi provede odložený
- * příkaz, který vrátí modul druhu (s aktérem řemeslníka, který odpověděl), zapíše krok
+ * příkaz, který vrátí modul druhu (za aktéra, kterého zvolí modul příkazu), zapíše krok
  * do deníku a vloží do subjektu návrhu událost `proposal.settled`; po stažení jen „zahodil“
  * a událost. Každý zápis je samostatný příkaz s klíčem odvozeným z ID návrhu, takže opakované
- * zpracování nic neprovede dvakrát. Podle druhu návrhu se nevětví.
+ * zpracování nic neprovede dvakrát; výjimka v příkazu vrátí celou transakci konzumenta a událost
+ * se zpracuje znovu. Podle druhu návrhu ani příkazu se nevětví.
  */
 final readonly class ProposalExecutor implements Consumer
 {
@@ -76,15 +78,15 @@ final readonly class ProposalExecutor implements Consumer
     private function settle(Proposal $proposal, Settlement $settlement): void
     {
         $command = $settlement->command === null ? null : $this->execute($proposal, $settlement->command);
-        $stepKind = $settlement->stepKind($command);
+        $stepKind = $settlement->stepKind($command?->result);
         $step = $stepKind === null ? null : $this->steps->record(
             Actor::system($proposal->company_id),
             new RecordStep(
                 $stepKind,
                 $proposal->id,
                 $settlement->command?->name,
-                $command === null ? null : ['outcome' => $command->outcome->value, 'reason' => $command->reason],
-                $command?->invocationId,
+                $command === null ? null : ['outcome' => $command->result->outcome->value, 'reason' => $command->result->reason],
+                $command?->companyInvocationId(),
                 $proposal->turn_id,
             ),
             "proposal:{$proposal->id}:step:settled",
@@ -93,20 +95,27 @@ final readonly class ProposalExecutor implements Consumer
 
         $this->actions->run(
             Actor::system($proposal->company_id),
-            new SettleProposal($proposal->id, $settlement->outcome, is_string($stepId) ? $stepId : null),
+            new SettleProposal($proposal->id, $settlement->outcome($command?->result), is_string($stepId) ? $stepId : null),
             "proposal:{$proposal->id}:settle",
         );
     }
 
-    private function execute(Proposal $proposal, CommandCall $call): Result
+    private function execute(Proposal $proposal, CommandCall $call): ExecutedCommand
     {
-        return $this->commands->get($call->name)->execute(new ApprovedCommand(
-            Actor::tradesman($proposal->company_id, $proposal->answered_by ?? throw new \LogicException("Návrh {$proposal->id} nemá, kdo souhlasil.")),
+        $module = $this->commands->get($call->name);
+        $approved = new ApprovedCommand(
+            $proposal->company_id,
+            $proposal->answered_by ?? throw new LogicException("Návrh {$proposal->id} nemá, kdo souhlasil."),
             $proposal->id,
+            $proposal->payload_hash,
+            new SubjectRef($proposal->subject_type, $proposal->subject_id),
             $call->input,
             "proposal:{$proposal->id}:command",
             $proposal->signature,
-        ));
+        );
+        $actor = $module->actor($approved);
+
+        return new ExecutedCommand($actor, $module->execute($actor, $approved));
     }
 
     private function proposal(StoredEvent $event): Proposal

@@ -1,0 +1,29 @@
+{
+  "description": "Kanonický JSON podle RFC 8785 (JCS). input je JSON, canonical jsou přesné znaky (bajty UTF-8), které z něj musí vyjít, sha256 je otisk canonical (malá hex). Server nepoužívá prázdný objekt: v PHP je to prázdné pole.",
+  "vectors": [
+    {
+      "name": "RFC 8785 §3.2.4: čísla, řetězec, literály",
+      "input": {"numbers":[333333333.33333329,1E30,4.50,2e-3,0.000000000000000000000000001],"string":"\u20ac$\u000F\u000aA'\u0042\u0022\u005c\\\"\/","literals":[null,true,false]},
+      "canonical": "{\"literals\":[null,true,false],\"numbers\":[333333333.3333333,1e+30,4.5,0.002,1e-27],\"string\":\"€$\\u000f\\nA'B\\\"\\\\\\\\\\\"/\"}",
+      "sha256": "2d5e01a318d0f0879ab568c4be289c8b1f64ef8921a53c6277d5e069978baacb"
+    },
+    {
+      "name": "RFC 8785 §3.2.3: řazení klíčů podle UTF-16",
+      "input": {"\u20ac":"Euro Sign","\r":"Carriage Return","\ufb33":"Hebrew Letter Dalet With Dagesh","1":"One","\ud83d\ude00":"Emoji: Grinning Face","\u0080":"Control","\u00f6":"Latin Small Letter O With Diaeresis"},
+      "canonical": "{\"\\r\":\"Carriage Return\",\"1\":\"One\",\"\":\"Control\",\"ö\":\"Latin Small Letter O With Diaeresis\",\"€\":\"Euro Sign\",\"😀\":\"Emoji: Grinning Face\",\"דּ\":\"Hebrew Letter Dalet With Dagesh\"}",
+      "sha256": "5e321556d22018a9656991a9e94f77ec175fa193e52a2429d312f8419ec8b08c"
+    },
+    {
+      "name": "RFC 8785 příloha B: čísla",
+      "input": [0,-0.0,5e-324,-5e-324,1.7976931348623157e+308,9007199254740992,-9007199254740992,295147905179352830000,9.999999999999997e+22,1e+23,1.0000000000000001e+23,999999999999999700000,999999999999999900000,1e+21,9.999999999999997e-7,0.000001,333333333.3333332,333333333.33333325,333333333.3333333,333333333.3333334,333333333.33333343,-0.0000033333333333333333,1424953923781206.2,1.0,100,1e20],
+      "canonical": "[0,0,5e-324,-5e-324,1.7976931348623157e+308,9007199254740992,-9007199254740992,295147905179352830000,9.999999999999997e+22,1e+23,1.0000000000000001e+23,999999999999999700000,999999999999999900000,1e+21,9.999999999999997e-7,0.000001,333333333.3333332,333333333.33333325,333333333.3333333,333333333.3333334,333333333.33333343,-0.0000033333333333333333,1424953923781206.2,1,100,100000000000000000000]",
+      "sha256": "9f58b11c4f2bf261b9b8fcef3e0def3ded0759d86b3b776b2ca3863bf7818354"
+    },
+    {
+      "name": "čeština, lomítko a oddělovač řádků beze změny, vnořené objekty seřazené",
+      "input": {"text":"Můžu v pátek / sobotu\u2028","command":{"type":"customer_reply","input":{"reply":{"text":"Dobrý den","claims":[]},"initiated_by":"assistant"}}},
+      "canonical": "{\"command\":{\"input\":{\"initiated_by\":\"assistant\",\"reply\":{\"claims\":[],\"text\":\"Dobrý den\"}},\"type\":\"customer_reply\"},\"text\":\"Můžu v pátek / sobotu \"}",
+      "sha256": "a3f767d4270d01db334b73926526763d787d3bd09b3734424cca10451fbb8ec0"
+    }
+  ]
+}

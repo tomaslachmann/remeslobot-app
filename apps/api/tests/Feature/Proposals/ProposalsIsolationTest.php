@@ -36,9 +36,10 @@ it('firma A nezaloží návrh do místnosti firmy B (404)', function () {
 it('odpověď zákazníkovi nejde navrhnout do místnosti jiné firmy (404)', function () {
     [$a, $b] = Firmy::dve();
 
-    expect(fn () => Proposals::approval($a, Proposals::room($a), ['type' => 'customer_reply', 'input' => [
-        'room_id' => Proposals::room($b), 'initiated_by' => 'reply', 'reply' => [],
-    ]]))->toThrow(ModelNotFoundException::class);
+    expect(fn () => Proposals::approval($a, Proposals::room($b), ['type' => 'customer_reply', 'input' => [
+        'initiated_by' => 'reply', 'reply' => [],
+    ]]))->toThrow(ModelNotFoundException::class)
+        ->and(People::count($a, 'proposals'))->toBe(0);
 });
 
 it('firma B nevidí návrhy ani kroky firmy A', function () {

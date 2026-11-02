@@ -182,9 +182,14 @@ it('příkaz odmítnutý pevnou hranicí zůstane v záznamu příkazů a neprov
 
 it('akce s podpisem se bez ověření podpisu neprovede', function () {
     [$a] = Firmy::dve();
-    $penize = new class implements Action, RequiresSignature
+    $penize = new class implements RequiresSignature
     {
         public static bool $provedeno = false;
+
+        public function signedMessage(Actor $actor): string
+        {
+            return 'penize';
+        }
 
         public function handle(ActionContext $context): array
         {

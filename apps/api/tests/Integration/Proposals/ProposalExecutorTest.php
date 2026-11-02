@@ -11,7 +11,10 @@ use App\Domain\Proposals\SettlementOutcome;
 use App\Domain\Rooms\InitiatedBy;
 use App\Domain\Steps\AssistantStep;
 use App\Support\Tenancy\CompanyContext;
+use App\Support\Tenancy\Connections;
+use App\Support\Tenancy\UserContext;
 use Illuminate\Support\Facades\DB;
+use Illuminate\Support\Facades\Exceptions;
 use Tests\Support\CistaDatabaze;
 use Tests\Support\Firmy;
 use Tests\Support\People;
@@ -30,7 +33,7 @@ function runProposalExecutor(): void
 }
 
 /**
- * @return list<array{kind: string, proposal_id: string|null, command_type: string|null, result: mixed, action_invocation_id: string|null}>
+ * @return list<array{kind: string, proposal_id: string|null, deferred_command: string|null, result: mixed, action_invocation_id: string|null}>
  */
 function proposalSteps(Company $company): array
 {
@@ -38,7 +41,7 @@ function proposalSteps(Company $company): array
         ->map(fn (AssistantStep $step) => [
             'kind' => $step->kind->value,
             'proposal_id' => $step->proposal_id,
-            'command_type' => $step->command_type,
+            'deferred_command' => $step->deferred_command,
             'result' => $step->result,
             'action_invocation_id' => $step->action_invocation_id,
         ])->all());
@@ -60,11 +63,11 @@ it('vznik návrhu se zapíše do deníku jako „navrhl“, i po opakovaném zpr
     runProposalExecutor();
     runProposalExecutor();
 
-    expect(proposalSteps($a))->toBe([['kind' => 'proposed', 'proposal_id' => $question, 'command_type' => null, 'result' => null, 'action_invocation_id' => null]])
+    expect(proposalSteps($a))->toBe([['kind' => 'proposed', 'proposal_id' => $question, 'deferred_command' => null, 'result' => null, 'action_invocation_id' => null]])
         ->and(settledInRoom($a))->toBe([]);
 });
 
-it('po schválení provede exekutor odložený příkaz za řemeslníka, zapíše „udělal“ a vloží do místnosti událost', function () {
+it('po schválení provede exekutor odložený příkaz za aktéra, kterého zvolil modul, zapíše „udělal“ a vloží do místnosti událost', function () {
     [$a] = Firmy::dve();
     $room = Proposals::room($a);
     $approval = Proposals::approval($a, $room);
@@ -76,18 +79,22 @@ it('po schválení provede exekutor odložený příkaz za řemeslníka, zapíš
     $steps = proposalSteps($a);
     $invocation = CompanyContext::run($a->id, fn () => DB::table('action_invocations')->where('id', $steps[1]['action_invocation_id'])->first());
 
+    $proposal = Proposals::load($a, $approval);
+
     expect(TestCommand::$executed)->toHaveCount(1)
-        ->and(TestCommand::$executed[0]->actor->kind)->toBe(ActorKind::Tradesman)
-        ->and(TestCommand::$executed[0]->actor->id)->toBe($user)
-        ->and(TestCommand::$executed[0]->idempotencyKey)->toBe("proposal:{$approval}:command")
+        ->and(TestCommand::$executed[0]['actor'])->kind->toBe(ActorKind::Tradesman)->id->toBe($user)
+        ->and(TestCommand::$executed[0]['command'])
+        ->companyId->toBe($a->id)->approvedBy->toBe($user)->proposalId->toBe($approval)->payloadHash->toBe($proposal->payload_hash)
+        ->idempotencyKey->toBe("proposal:{$approval}:command")
+        ->and(TestCommand::$executed[0]['command']->subject)->type->toBe('room')->id->toBe($room)
         ->and(array_column($steps, 'kind'))->toBe(['proposed', 'did'])
-        ->and($steps[1])->toMatchArray(['proposal_id' => $approval, 'command_type' => 'test_command', 'result' => ['outcome' => 'ok', 'reason' => null]])
+        ->and($steps[1])->toMatchArray(['proposal_id' => $approval, 'deferred_command' => 'test_command', 'result' => ['outcome' => 'ok', 'reason' => null]])
         ->and($invocation->actor_id)->toBe($user)
         ->and(settledInRoom($a))->toBe([['outcome' => 'approved', 'step_id' => stepIdOfKind($a, 'did'), 'subject_id' => $room]])
         ->and(Proposals::load($a, $approval))->outcome->toBe(SettlementOutcome::Approved)->settled_at->not->toBeNull();
 });
 
-it('odmítnutý odložený příkaz je v deníku „zahodil“ s důvodem', function () {
+it('odmítnutý odložený příkaz je v deníku „zahodil“ s důvodem a v místnosti „neprovedeno“', function () {
     [$a] = Firmy::dve();
     $room = Proposals::room($a);
     $approval = Proposals::approval($a, $room, ['type' => 'test_command', 'input' => ['fail' => true]]);
@@ -97,7 +104,8 @@ it('odmítnutý odložený příkaz je v deníku „zahodil“ s důvodem', func
 
     expect(array_column(proposalSteps($a), 'kind'))->toBe(['proposed', 'discarded'])
         ->and(proposalSteps($a)[1]['result'])->toEqual(['outcome' => Outcome::Rejected->value, 'reason' => 'Testovací příkaz odmítnut.'])
-        ->and(settledInRoom($a)[0]['outcome'])->toBe('approved');
+        ->and(settledInRoom($a)[0]['outcome'])->toBe('failed')
+        ->and(Proposals::load($a, $approval)->outcome)->toBe(SettlementOutcome::Failed);
 });
 
 it('zamítnutí nic neprovede: krok „zahodil“ a v místnosti „zamítnuto“', function () {
@@ -137,21 +145,23 @@ it('stažený návrh je v deníku „zahodil“ a v místnosti „staženo“', 
         ->and(settledInRoom($a)[0]['outcome'])->toBe('withdrawn');
 });
 
-it('schválená odpověď zákazníkovi předá odchozí zprávě initiated_by určené při vzniku návrhu beze změny', function (InitiatedBy $initiatedBy) {
+it('schválená odpověď zákazníkovi jde za parťáka do místnosti návrhu s initiated_by určeným při vzniku a se schvalujícím', function (InitiatedBy $initiatedBy) {
     [$a] = Firmy::dve();
     $room = Proposals::room($a);
+    Proposals::room($a, '+420777000111');
     $reply = ['claims' => [['kind' => 'slot', 'id' => 'slot-1']], 'text' => 'Můžu v pátek v {claim:0}.'];
-    $approval = Proposals::approval($a, $room, ['type' => 'customer_reply', 'input' => ['room_id' => $room, 'initiated_by' => $initiatedBy->value, 'reply' => $reply]]);
+    $approval = Proposals::approval($a, $room, ['type' => 'customer_reply', 'input' => ['initiated_by' => $initiatedBy->value, 'reply' => $reply]]);
     $user = Proposals::tradesman($a);
     Proposals::answer($a, $user, $approval, ['decision' => 'approve']);
 
     runProposalExecutor();
 
     expect(RecordingReplies::$sent)->toHaveCount(1)
-        ->and(RecordingReplies::$sent[0]['reply'])->initiatedBy->toBe($initiatedBy)->roomId->toBe($room)->reply->toEqual($reply)->proposalId->toBe($approval)
-        ->and(RecordingReplies::$sent[0]['actor']->id)->toBe($user)
+        ->and(RecordingReplies::$sent[0]['reply'])->initiatedBy->toBe($initiatedBy)->roomId->toBe($room)->reply->toEqual($reply)
+        ->proposalId->toBe($approval)->approvedBy->toBe($user)
+        ->and(RecordingReplies::$sent[0]['actor'])->kind->toBe(ActorKind::Assistant)->companyId->toBe($a->id)->id->toBeNull()
         ->and(array_column(proposalSteps($a), 'kind'))->toBe(['proposed', 'did'])
-        ->and(proposalSteps($a)[1]['command_type'])->toBe('customer_reply');
+        ->and(proposalSteps($a)[1]['deferred_command'])->toBe('customer_reply');
 })->with(InitiatedBy::cases());
 
 it('bez odchozích zpráv (#36) návrh odpovědi zákazníkovi nevznikne', function () {
@@ -160,11 +170,49 @@ it('bez odchozích zpráv (#36) návrh odpovědi zákazníkovi nevznikne', funct
     $room = Proposals::room($a);
 
     $result = Proposals::send($a, Proposals::make('approval', ['text' => 'Poslat?', 'command' => ['type' => 'customer_reply', 'input' => [
-        'room_id' => $room, 'initiated_by' => 'assistant', 'reply' => [],
+        'initiated_by' => 'assistant', 'reply' => [],
     ]]], $room));
 
     expect($result->data['code'])->toBe('command_unavailable')
         ->and(People::count($a, 'proposals'))->toBe(0);
+});
+
+it('příkaz nad daty uživatele běží za uživatele, který souhlasil, a krok firmy na jeho záznam neodkazuje', function () {
+    [$a] = Firmy::dve();
+    $room = Proposals::room($a);
+    $user = Proposals::tradesman($a);
+    $approval = Proposals::approval($a, $room, ['type' => 'test_rename_user', 'input' => ['name' => 'Pepa Novák']]);
+    Proposals::answer($a, $user, $approval, ['decision' => 'approve']);
+
+    runProposalExecutor();
+    $invocation = UserContext::run($user, fn () => DB::table('user_action_invocations')->where('idempotency_key', "proposal:{$approval}:command")->first());
+
+    expect(DB::connection(Connections::OWNER)->table('users')->where('id', $user)->value('name'))->toBe('Pepa Novák')
+        ->and($invocation)->user_id->toBe($user)->actor_kind->toBe('user')
+        ->and(array_column(proposalSteps($a), 'kind'))->toBe(['proposed', 'did'])
+        ->and(proposalSteps($a)[1])->toMatchArray(['deferred_command' => 'test_rename_user', 'action_invocation_id' => null])
+        ->and(settledInRoom($a)[0]['outcome'])->toBe('approved');
+});
+
+it('výjimka v příkazu vrátí celé vyřízení; další běh provede příkaz právě jednou', function () {
+    Exceptions::fake();
+    [$a] = Firmy::dve();
+    $room = Proposals::room($a);
+    $approval = Proposals::approval($a, $room, ['type' => 'test_command', 'input' => ['throw_once' => true]]);
+    Proposals::answer($a, Proposals::tradesman($a), $approval, ['decision' => 'approve']);
+    $commandRuns = fn () => CompanyContext::run($a->id, fn () => DB::table('action_invocations')->where('idempotency_key', "proposal:{$approval}:command")->count());
+
+    runProposalExecutor();
+    $afterFailure = [$commandRuns(), array_column(proposalSteps($a), 'kind'), settledInRoom($a), Proposals::load($a, $approval)->settled_at];
+    DB::connection(Connections::OWNER)->update("update event_consumers set retry_at = null where name = 'proposals.executor'");
+    runProposalExecutor();
+    runProposalExecutor();
+
+    expect($afterFailure)->toBe([0, ['proposed'], [], null])
+        ->and(TestCommand::$executed)->toHaveCount(2)
+        ->and($commandRuns())->toBe(1)
+        ->and(array_column(proposalSteps($a), 'kind'))->toBe(['proposed', 'did'])
+        ->and(settledInRoom($a))->toHaveCount(1);
 });
 
 function stepIdOfKind(Company $company, string $kind): ?string

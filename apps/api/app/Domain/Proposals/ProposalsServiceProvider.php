@@ -54,10 +54,12 @@ final class ProposalsServiceProvider extends ServiceProvider
         $this->app->tag([CustomerReplyCommand::class], self::COMMANDS);
         $this->app->tag([RoomSubject::class], self::SUBJECTS);
 
-        $this->registry(ProposalTypes::class, self::TYPES);
-        $this->registry(FollowUps::class, self::FOLLOW_UPS);
-        $this->registry(DeferredCommands::class, self::COMMANDS);
-        $this->registry(ProposalSubjects::class, self::SUBJECTS);
+        ProposalTypes::bind($this->app, self::TYPES);
+        FollowUps::bind($this->app, self::FOLLOW_UPS);
+        DeferredCommands::bind($this->app, self::COMMANDS);
+        ProposalSubjects::bind($this->app, self::SUBJECTS);
+        // Druh s neznámým navazujícím krokem je chyba registrace, ne až prvního návrhu.
+        $this->app->afterResolving(ProposalTypes::class, fn (ProposalTypes $types, Application $app) => $types->assertFollowUps($app->make(FollowUps::class)));
 
         $this->app->tag([
             ProposalRaised::class, ProposalAnswered::class, ProposalWithdrawn::class,
@@ -71,13 +73,5 @@ final class ProposalsServiceProvider extends ServiceProvider
         if ($this->app->runningInConsole()) {
             $this->commands([FollowUpCommand::class]);
         }
-    }
-
-    /**
-     * @param  class-string<ProposalTypes|FollowUps|DeferredCommands|ProposalSubjects>  $registry
-     */
-    private function registry(string $registry, string $tag): void
-    {
-        $this->app->singleton($registry, fn (Application $app) => new $registry($app->tagged($tag)));
     }
 }

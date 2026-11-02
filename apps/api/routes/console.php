@@ -30,4 +30,4 @@ Artisan::command('holidays:check-coverage', function (DatabaseHolidayCalendar $c
 Schedule::command('holidays:check-coverage')->daily();
 
 // Připomenutí otázek a nabídky zrušení schválení bez odpovědi (datový model §9.3).
-Schedule::command('proposals:follow-up')->everyMinute()->withoutOverlapping();
+Schedule::command('proposals:follow-up')->everyMinute()->withoutOverlapping(5);

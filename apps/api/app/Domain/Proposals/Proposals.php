@@ -7,11 +7,12 @@ use App\Domain\Actions\Actor;
 use App\Domain\Actions\Result;
 use App\Domain\Proposals\Actions\AnswerProposal;
 use App\Domain\Proposals\Actions\AnswerSignedProposal;
+use App\Domain\Proposals\Actions\ConfirmCancel;
 use App\Domain\Proposals\Actions\RaiseProposal;
 use App\Domain\Proposals\Actions\WithdrawProposal;
 
 /**
- * Návrhy parťáka (CONTEXT: Návrh): vznik, odpověď a stažení, každé jako příkaz přes
+ * Návrhy parťáka (CONTEXT: Návrh): vznik, odpověď, stažení a potvrzení zrušení, každé jako příkaz přes
  * `Actions::run` s klíčem idempotence. Po rozhodnutí návrh vyřídí exekutor
  * (`Execution\ProposalExecutor`) z logu událostí, ne volající.
  */
@@ -38,8 +39,15 @@ final readonly class Proposals
             : $this->actions->run($actor, new AnswerSignedProposal($proposalId, $answer, $signed->payloadHash, $signed->signature), $idempotencyKey, $signed->signature);
     }
 
+    /** Parťák stáhne čekající návrh. */
     public function withdraw(Actor $actor, string $proposalId, string $idempotencyKey): Result
     {
         return $this->actions->run($actor, new WithdrawProposal($proposalId), $idempotencyKey);
+    }
+
+    /** Řemeslník potvrdí nabídnuté zrušení schválení; klíč nese požadavek z telefonu. */
+    public function confirmCancel(Actor $actor, string $proposalId, string $idempotencyKey): Result
+    {
+        return $this->actions->run($actor, new ConfirmCancel($proposalId), $idempotencyKey);
     }
 }

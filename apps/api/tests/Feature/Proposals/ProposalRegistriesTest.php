@@ -1,5 +1,6 @@
 <?php
 
+use App\Domain\Proposals\FollowUps\CancelOffer\OfferCancel;
 use App\Domain\Proposals\FollowUps\FollowUps;
 use App\Domain\Proposals\FollowUps\Reminder\RemindOnce;
 use App\Domain\Proposals\ProposalStatus;
@@ -7,7 +8,10 @@ use App\Domain\Proposals\SettlementOutcome;
 use App\Domain\Proposals\Types\Notice\NoticeType;
 use App\Domain\Proposals\Types\ProposalTypes;
 use App\Domain\Steps\StepKind;
+use Illuminate\Database\QueryException;
 use Illuminate\Support\Facades\DB;
+use Illuminate\Support\Str;
+use Tests\Support\Akce\VlozRadek;
 use Tests\Support\Firmy;
 use Tests\Support\People;
 use Tests\Support\Proposals;
@@ -40,6 +44,26 @@ it('registr odmítne dva moduly se stejným jménem', function () {
 it('registr odmítne pod svým tagem třídu, která není jeho modul', function () {
     expect(fn () => new FollowUps([new NoticeType]))->toThrow(LogicException::class, 'neimplementuje');
 });
+
+it('druh s neregistrovaným navazujícím krokem je chyba při sestavení registru', function () {
+    app()->forgetInstance(FollowUps::class);
+    app()->singleton(FollowUps::class, fn () => new FollowUps([new RemindOnce, new OfferCancel]));
+    app()->forgetInstance(ProposalTypes::class);
+
+    expect(fn () => app(ProposalTypes::class))->toThrow(LogicException::class, 'Druh návrhu poll uvádí neregistrovaný navazující krok nudge');
+});
+
+it('jméno modulu v datech má tvar ^[a-z][a-z_]{0,31}$ i mimo registr', function (string $column, string $value) {
+    [$a] = Firmy::dve();
+    $row = Proposals::load($a, Proposals::question($a, Proposals::room($a)))->getAttributes();
+
+    expect(fn () => People::run($a, new VlozRadek('proposals', [...$row, 'id' => (string) Str::uuid7(), 'idempotency_key' => 'turn:z:1:0', $column => $value])))
+        ->toThrow(QueryException::class, "proposals_{$column}_name_check");
+})->with([
+    'druh velkými' => ['type', 'Question'],
+    'subjekt s pomlčkou' => ['subject_type', 'room-1'],
+    'krok s číslicí na začátku' => ['follow_up', '2nd_reminder'],
+]);
 
 it('stavy návrhu a druhy kroku v kódu a CHECK v databázi se shodují', function (string $constraint, array $values) {
     $check = (string) DB::scalar('select pg_get_constraintdef(oid) from pg_constraint where conname = ?', [$constraint]);

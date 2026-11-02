@@ -4,6 +4,7 @@ namespace App\Domain\Proposals\Types\Question;
 
 use App\Domain\Proposals\Proposal;
 use App\Domain\Proposals\SettlementOutcome;
+use App\Domain\Proposals\Subjects\SubjectRef;
 use App\Domain\Proposals\Types\Answer;
 use App\Domain\Proposals\Types\PayloadFields;
 use App\Domain\Proposals\Types\ProposalType;
@@ -21,7 +22,7 @@ final readonly class QuestionType implements ProposalType
         return 'question';
     }
 
-    public function validate(array $payload): void
+    public function validate(array $payload, SubjectRef $subject): void
     {
         PayloadFields::only($payload, ['text'], ['options'], 'invalid_payload');
         PayloadFields::text($payload, 'text', 'invalid_payload');
@@ -32,6 +33,11 @@ final readonly class QuestionType implements ProposalType
     }
 
     public function signable(): bool
+    {
+        return false;
+    }
+
+    public function requiresSignature(array $payload): bool
     {
         return false;
     }

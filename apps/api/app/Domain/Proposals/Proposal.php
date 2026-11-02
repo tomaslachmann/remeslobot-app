@@ -26,6 +26,7 @@ use Illuminate\Database\Eloquent\Model;
  * @property string|null $signature
  * @property string|null $follow_up
  * @property CarbonImmutable|null $follow_up_at
+ * @property int $follow_up_failures
  * @property CarbonImmutable|null $reminded_at
  * @property CarbonImmutable|null $cancel_offered_at
  * @property CarbonImmutable|null $withdrawn_at
@@ -60,6 +61,7 @@ final class Proposal extends Model
             'cancel_offered_at' => 'immutable_datetime',
             'withdrawn_at' => 'immutable_datetime',
             'settled_at' => 'immutable_datetime',
+            'follow_up_failures' => 'integer',
             'version' => 'integer',
         ];
     }

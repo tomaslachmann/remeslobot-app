@@ -3,10 +3,12 @@
 use App\Domain\Actions\Actor;
 use App\Domain\Proposals\Proposals as DomainProposals;
 use App\Domain\Proposals\ProposalStatus;
+use Illuminate\Support\Facades\Exceptions;
 use Illuminate\Support\Str;
 use Tests\Support\Firmy;
 use Tests\Support\People;
 use Tests\Support\Proposals;
+use Tests\Support\Proposals\Nudge;
 
 beforeEach(fn () => Proposals::registerTestModules());
 
@@ -71,7 +73,7 @@ it('když schválení leží 24 h, vznikne nabídka ho zrušit; samo se neproved
         ->and(People::events($a, 'proposal.answered'))->toBe([]);
 });
 
-it('po nabídce zrušení jde schválení dál schválit, nebo zrušení potvrdit stažením', function () {
+it('po nabídce zrušení jde schválení dál schválit, nebo zrušení potvrdit', function () {
     [$a] = Firmy::dve();
     $room = Proposals::room($a);
     $user = Proposals::tradesman($a);
@@ -81,7 +83,7 @@ it('po nabídce zrušení jde schválení dál schválit, nebo zrušení potvrdi
     Proposals::followUp();
 
     $approved = Proposals::answer($a, $user, $approve, ['decision' => 'approve']);
-    $withdrawn = app(DomainProposals::class)->withdraw(Actor::tradesman($a->id, $user), $cancel, (string) Str::uuid7());
+    $withdrawn = app(DomainProposals::class)->confirmCancel(Actor::tradesman($a->id, $user), $cancel, (string) Str::uuid7());
 
     expect($approved->ok())->toBeTrue()
         ->and(Proposals::load($a, $approve)->status)->toBe(ProposalStatus::Answered)
@@ -111,4 +113,32 @@ it('navazující krok proběhne v každé firmě zvlášť', function () {
         ->and(Proposals::load($b, $questionB)->reminded_at)->not->toBeNull()
         ->and(People::events($a, 'proposal.reminded'))->toHaveCount(1)
         ->and(People::events($b, 'proposal.reminded'))->toHaveCount(1);
+});
+
+it('rozbitý navazující krok se zapíše a odloží s rostoucím odkladem; nahlásí se jen první selhání', function () {
+    Exceptions::fake();
+    Nudge::$failures = 2;
+    [$a] = Firmy::dve();
+    $poll = Proposals::id(Proposals::raise($a, 'poll', ['scale' => 5], Proposals::room($a)));
+
+    $this->travel(30)->minutes();
+    Proposals::followUp();
+    $first = Proposals::load($a, $poll);
+    Proposals::followUp();
+    $notYet = Proposals::load($a, $poll);
+    $this->travel(1)->seconds();
+    Proposals::followUp();
+    $second = Proposals::load($a, $poll);
+    $this->travel(2)->seconds();
+    Proposals::followUp();
+    $done = Proposals::load($a, $poll);
+
+    expect($first)->follow_up_failures->toBe(1)->reminded_at->toBeNull()
+        ->and($first->follow_up_at?->equalTo(now()->subSeconds(2)->startOfSecond()))->toBeTrue()
+        ->and($notYet->follow_up_failures)->toBe(1)
+        ->and($second->follow_up_failures)->toBe(2)
+        ->and($second->follow_up_at?->equalTo(now()->startOfSecond()))->toBeTrue()
+        ->and($done)->reminded_at->not->toBeNull()->follow_up_at->toBeNull()
+        ->and(People::events($a, 'proposal.reminded'))->toHaveCount(1);
+    Exceptions::assertReportedCount(1);
 });

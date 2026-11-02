@@ -2,12 +2,14 @@
 
 namespace App\Support\Registry;
 
+use Illuminate\Contracts\Foundation\Application;
 use LogicException;
 
 /**
- * Registr variant podle jména (druhy návrhů, navazující kroky, odložené příkazy…). Sestaví
- * se z modulů registrovaných pod tagem; dvě varianty se stejným jménem jsou chyba
- * ({@see UniqueNames}). Jádro modulu variantu jen najde podle uloženého jména, nevětví se.
+ * Kanonický registr variant podle jména (druhy návrhů, navazující kroky, odložené příkazy…):
+ * nový registr variant ho dědí. Sestaví se z modulů registrovaných pod tagem ({@see bind()});
+ * dvě varianty se stejným jménem jsou chyba ({@see UniqueNames}). Jádro modulu variantu jen
+ * najde podle uloženého jména, nevětví se.
  *
  * @template T of Named
  */
@@ -19,7 +21,7 @@ abstract class NamedRegistry
     /**
      * @param  iterable<mixed>  $items  moduly pod tagem registru; jiná třída pod tagem je chyba registrace
      */
-    public function __construct(iterable $items)
+    final public function __construct(iterable $items)
     {
         $type = $this->type();
         $typed = [];
@@ -29,6 +31,12 @@ abstract class NamedRegistry
         }
 
         $this->items = UniqueNames::index($typed, fn (Named $item) => $item->name(), $this->kind());
+    }
+
+    /** Zaregistruje registr jako singleton z modulů pod tagem. */
+    public static function bind(Application $app, string $tag): void
+    {
+        $app->singleton(static::class, fn (Application $app) => new static($app->tagged($tag)));
     }
 
     /** Co se registruje, do chybové zprávy („Druh návrhu“). */
@@ -57,6 +65,14 @@ abstract class NamedRegistry
     public function get(string $name): Named
     {
         return $this->items[$name] ?? throw new LogicException("{$this->kind()} {$name} není registrovaný.");
+    }
+
+    /**
+     * @return list<T>
+     */
+    public function all(): array
+    {
+        return array_values($this->items);
     }
 
     /**

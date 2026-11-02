@@ -56,8 +56,9 @@ it('testovací kanál registrovaný jen v testu projde registrem beze změny já
         ->and($channels->names())->toBe(['whatsapp']);
 });
 
-it('registr filtrů odesílatelů odmítne dva filtry se stejným jménem', function () {
-    expect(fn () => new SenderScreens([new BlockedSenders([], 'private_contact'), new BlockedSenders([], 'private_contact')]))
+it('registr filtrů odesílatelů odmítne modul nesprávného typu i dva filtry se stejným jménem', function () {
+    expect(fn () => new SenderScreens([new stdClass]))->toThrow(LogicException::class, 'neimplementuje')
+        ->and(fn () => new SenderScreens([new BlockedSenders([], 'private_contact'), new BlockedSenders([], 'private_contact')]))
         ->toThrow(LogicException::class, 'Filtr odesílatelů private_contact je registrovaný dvakrát');
 });
 

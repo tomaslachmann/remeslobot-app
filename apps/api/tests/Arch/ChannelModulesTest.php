@@ -7,9 +7,8 @@ use Tests\Support\Arch\RegistryModules;
  * takže jméno kanálu jako hodnota v kódu je jen v podsložce jeho modulu.
  */
 test('jádro místností nezná jména kanálů, ty jsou jen v jejich modulech', function () {
-    $root = (string) realpath(__DIR__.'/../../app/Domain/Rooms');
-    $names = RegistryModules::names($root, 'App\\Domain\\Rooms', ['Channels']);
+    $names = RegistryModules::names('app/Domain/Rooms', ['Channels']);
 
     expect($names)->not->toBe([])
-        ->and(RegistryModules::literalsInCore($root, ['Channels'], $names))->toBe([]);
+        ->and(RegistryModules::literalsInCore('app/Domain/Rooms', ['Channels'], $names))->toBe([]);
 });

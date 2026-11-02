@@ -35,19 +35,11 @@ final class RoomsServiceProvider extends ServiceProvider
     {
         $this->app->tag([StorefrontChannel::class, SmsChannel::class, EmailChannel::class, PhoneChannel::class, ShareChannel::class], self::CHANNELS);
 
-        $this->app->singleton(Channels::class, function (Application $app): Channels {
-            /** @var iterable<Channel> $channels */
-            $channels = $app->tagged(self::CHANNELS);
+        // Channels má vlastní konstruktor (křížová kontrola s druhy identifikátorů).
+        $this->app->singleton(Channels::class, fn (Application $app) => new Channels($app->tagged(self::CHANNELS), $app->make(IdentifierTypes::class)));
 
-            return new Channels($channels, $app->make(IdentifierTypes::class));
-        });
-
-        $this->app->bind(SenderScreens::class, function (Application $app): SenderScreens {
-            /** @var iterable<SenderScreen> $screens */
-            $screens = $app->tagged(self::SENDER_SCREENS);
-
-            return new SenderScreens($screens);
-        });
+        // Ne singleton: testy přidávají filtry pod tag a registr se má sestavit znovu.
+        $this->app->bind(SenderScreens::class, fn (Application $app) => new SenderScreens($app->tagged(self::SENDER_SCREENS)));
 
         $this->app->tag([MessageReceived::class], EventsServiceProvider::TYPES);
     }

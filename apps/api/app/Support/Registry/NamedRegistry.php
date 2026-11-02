@@ -4,6 +4,7 @@ namespace App\Support\Registry;
 
 use Illuminate\Contracts\Foundation\Application;
 use LogicException;
+use ReflectionClass;
 use Throwable;
 
 /**
@@ -21,7 +22,8 @@ abstract class NamedRegistry
     private array $items;
 
     /**
-     * Potomek s vlastním konstruktorem musí zavolat parent::__construct($items).
+     * Potomek s vlastním konstruktorem musí zavolat parent::__construct($items) a registruje
+     * se vlastní továrnou ({@see bind()} ho odmítne).
      *
      * @param  iterable<mixed>  $items  moduly pod tagem registru; jiná třída pod tagem je chyba registrace
      */
@@ -41,11 +43,21 @@ abstract class NamedRegistry
         $this->items = UniqueNames::index($typed, fn (Named $item) => $item->name(), $this->kind());
     }
 
-    /** Registry s dalšími závislostmi v konstruktoru se registrují vlastní továrnou. */
+    /**
+     * Zaregistruje registr jako singleton z modulů pod tagem. Registr s vlastním konstruktorem
+     * (další závislosti) odmítne hned při registraci, ne až při prvním získání: ten se
+     * registruje vlastní továrnou.
+     */
     public static function bind(Application $app, string $tag): void
     {
-        // @phpstan-ignore new.static (Registry s dalšími závislostmi používají vlastní továrnu.)
-        $app->singleton(static::class, fn (Application $app) => new static($app->tagged($tag)));
+        $class = new ReflectionClass(static::class);
+        $declaring = $class->getConstructor()?->getDeclaringClass()->getName();
+
+        if ($declaring !== self::class) {
+            throw new LogicException(static::class.' má vlastní konstruktor, registruj ho vlastní továrnou.');
+        }
+
+        $app->singleton(static::class, fn (Application $app) => $class->newInstance($app->tagged($tag)));
     }
 
     /** Co se registruje, do chybové zprávy („Druh návrhu“). */
@@ -67,7 +79,9 @@ abstract class NamedRegistry
     }
 
     /**
-     * Varianta, jejíž jméno už je v datech: chybějící je chyba nasazení, ne vstupu.
+     * Varianta podle jména. Výchozí {@see missing()} hází `LogicException` (jméno už je
+     * v datech, chybějící modul je chyba nasazení); registr, jehož jméno přichází ze vstupu,
+     * vrátí z {@see missing()} doménovou výjimku.
      *
      * @return T
      */

@@ -59,8 +59,9 @@ it('chybová zpráva neopakuje hodnotu: je to osobní údaj', function () {
     }
 });
 
-it('neznámý druh odmítne a registr nepustí dva druhy se stejným jménem', function () {
+it('neznámý druh odmítne a registr nepustí modul nesprávného typu ani dva druhy se stejným jménem', function () {
     expect(fn () => identifierTypes()->identify('fax', '+420777123456'))->toThrow(InvalidIdentifier::class, 'Neznámý druh identifikátoru fax.')
         ->and(fn () => new IdentifierTypes([new PhoneType, new PhoneType]))->toThrow(LogicException::class, 'Druh identifikátoru phone je registrovaný dvakrát')
+        ->and(fn () => new IdentifierTypes([new stdClass]))->toThrow(LogicException::class, 'neimplementuje')
         ->and(identifierTypes()->names())->toBe(['phone', 'email']);
 });

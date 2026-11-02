@@ -11,12 +11,10 @@ use App\Support\Registry\Named;
  * lidí, soukromý kontakt (#44). Příjem zprávy se ptá všech registrovaných modulů
  * (pod {@see RoomsServiceProvider::SENDER_SCREENS}) dřív, než odesílatele spáruje
  * s člověkem. Rozlišuje se jen podle identifikátoru, nikdy podle jména (vize v4, 3.1).
+ * Jméno modulu je důvod vyřazení (`private_contact`), který příjem vrátí volajícímu.
  */
 interface SenderScreen extends Named
 {
-    /** Stálé jméno důvodu (`private_contact`), které příjem vrátí volajícímu. */
-    public function name(): string;
-
     /**
      * Volá se v `CompanyContext::run()` firmy, které zpráva přišla.
      */

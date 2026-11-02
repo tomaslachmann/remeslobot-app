@@ -7,6 +7,7 @@ use App\Support\Tenancy\CompanyContext;
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Schema;
+use Tests\Support\Arch\PhpFiles;
 use Tests\Support\CistaDatabaze;
 use Tests\Support\Firmy;
 use Tests\Support\Queue\CountMemberships;
@@ -97,16 +98,10 @@ it('každý model nad tabulkou s company_id používá BelongsToCompany (kromě 
     // Technický log není doménový model (ADR 0035): firmu nebere z modelu, ale z kontextu
     // při zápisu, a měnit ho aplikace nesmí. Firmy odděluje jen RLS (CompanyTable::enableLogRls),
     // její tvar ověřuje test politik v OddeleniFiremTest.
-    $soubory = new RecursiveIteratorIterator(new RecursiveDirectoryIterator(app_path(), FilesystemIterator::SKIP_DOTS));
     $chybi = [];
     $vyjimky = [];
 
-    foreach ($soubory as $soubor) {
-        if ($soubor->getExtension() !== 'php') {
-            continue;
-        }
-        $trida = 'App\\'.str_replace(['/', '.php'], ['\\', ''], substr($soubor->getRealPath(), strlen(app_path()) + 1));
-
+    foreach (PhpFiles::classesUnder('app') as $trida) {
         if (! class_exists($trida) || ! is_subclass_of($trida, Model::class) || (new ReflectionClass($trida))->isAbstract()) {
             continue;
         }

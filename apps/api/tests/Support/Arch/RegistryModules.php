@@ -2,15 +2,13 @@
 
 namespace Tests\Support\Arch;
 
-use FilesystemIterator;
-use RecursiveDirectoryIterator;
-use RecursiveIteratorIterator;
 use ReflectionClass;
 
 /**
  * Architektonická kontrola modulů v registrech (CLAUDE.md: varianty jako moduly, jádro se
  * podle druhu nevětví). Modul je podsložka `<registr>/<Modul>` doménového modulu; jádro je
- * všechno ostatní v doménovém modulu.
+ * všechno ostatní v doménovém modulu. Doménový modul se zadává cestou vůči `apps/api`
+ * (`app/Domain/Rooms`), jmenný prostor z ní plyne podle PSR-4.
  */
 final class RegistryModules
 {
@@ -20,13 +18,15 @@ final class RegistryModules
      * @param  list<string>  $registries  složky registrů v doménovém modulu (`Channels`)
      * @return list<string>
      */
-    public static function names(string $root, string $namespace, array $registries): array
+    public static function names(string $dir, array $registries): array
     {
         $names = [];
 
         foreach ($registries as $registry) {
-            foreach (glob("{$root}/{$registry}/*/*.php") ?: [] as $file) {
-                $class = new ReflectionClass("{$namespace}\\{$registry}\\".basename(dirname($file)).'\\'.basename($file, '.php'));
+            $modules = '~^'.preg_quote("{$dir}/{$registry}/", '~').'[^/]+/[^/]+$~';
+
+            foreach (preg_grep($modules, array_keys(PhpFiles::under("{$dir}/{$registry}"))) ?: [] as $path) {
+                $class = new ReflectionClass(PhpFiles::classOf($path));
 
                 if ($class->isInstantiable() && $class->hasMethod('name')) {
                     $name = $class->newInstanceWithoutConstructor()->name();
@@ -45,11 +45,11 @@ final class RegistryModules
      * @param  list<string>  $names
      * @return list<string> `soubor: jméno`
      */
-    public static function literalsInCore(string $root, array $registries, array $names): array
+    public static function literalsInCore(string $dir, array $registries, array $names): array
     {
         $violations = [];
 
-        foreach (self::coreFiles($root, $registries) as $path => $code) {
+        foreach (self::coreFiles($dir, $registries) as $path => $code) {
             foreach ($names as $name) {
                 if (str_contains($code, "'{$name}'") || str_contains($code, "\"{$name}\"")) {
                     $violations[] = "{$path}: {$name}";
@@ -65,14 +65,15 @@ final class RegistryModules
      * volání). Registrovat moduly smí jen `$allowed` (service provider).
      *
      * @param  list<string>  $registries
-     * @param  list<string>  $allowed  soubory jádra relativně k root
+     * @param  list<string>  $allowed  soubory jádra relativně k `$dir`
      * @return list<string>
      */
-    public static function moduleClassesInCore(string $root, string $namespace, array $registries, array $allowed): array
+    public static function moduleClassesInCore(string $dir, array $registries, array $allowed): array
     {
+        $namespace = PhpFiles::classOf($dir);
         $violations = [];
 
-        foreach (self::coreFiles($root, $registries) as $path => $code) {
+        foreach (self::coreFiles($dir, $registries) as $path => $code) {
             foreach ($registries as $registry) {
                 $module = preg_quote("{$namespace}\\{$registry}\\", '~').'[A-Za-z0-9]+\\\\';
 
@@ -87,18 +88,18 @@ final class RegistryModules
 
     /**
      * @param  list<string>  $registries
-     * @return array<string, string> obsah souborů jádra podle cesty relativně k root
+     * @return array<string, string> obsah souborů jádra podle cesty relativně k `$dir`
      */
-    private static function coreFiles(string $root, array $registries): array
+    private static function coreFiles(string $dir, array $registries): array
     {
         $modules = '~^('.implode('|', array_map(fn (string $registry) => preg_quote($registry, '~'), $registries)).')/[^/]+/~';
         $files = [];
 
-        foreach (new RecursiveIteratorIterator(new RecursiveDirectoryIterator($root, FilesystemIterator::SKIP_DOTS)) as $file) {
-            $path = substr((string) $file->getRealPath(), strlen((string) realpath($root)) + 1);
+        foreach (PhpFiles::under($dir) as $path => $code) {
+            $path = substr($path, strlen($dir) + 1);
 
-            if ($file->getExtension() === 'php' && preg_match($modules, $path) !== 1) {
-                $files[$path] = (string) file_get_contents((string) $file->getRealPath());
+            if (preg_match($modules, $path) !== 1) {
+                $files[$path] = $code;
             }
         }
 

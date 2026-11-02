@@ -9,7 +9,7 @@ use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Schema;
 use Tests\Support\CistaDatabaze;
 use Tests\Support\Firmy;
-use Tests\Support\Joby\SpocitejClenstvi;
+use Tests\Support\Queue\CountMemberships;
 use Tests\Support\TechnickeLogy;
 
 uses(CistaDatabaze::class);
@@ -17,7 +17,7 @@ uses(CistaDatabaze::class);
 // Úklid před testem i po něm dělá trait CistaDatabaze sám (Laravel volá
 // setUpCistaDatabaze a tearDownCistaDatabaze); tearDown se zaregistruje jen
 // po úspěšném setUp, takže po selhání pojistky se nic nemaže.
-beforeEach(fn () => SpocitejClenstvi::$vysledky = []);
+beforeEach(fn () => CountMemberships::$results = []);
 
 it('po commitu nezůstane kontext firmy na spojení', function () {
     [$a] = Firmy::dve();
@@ -35,11 +35,11 @@ it('úlohy dvou firem po sobě na stejném spojení se nevidí', function () {
     Firmy::clen($b, Firmy::user());
 
     config(['queue.default' => 'sync']);
-    dispatch(new SpocitejClenstvi($a->id));
-    dispatch(new SpocitejClenstvi($b->id));
-    dispatch(new SpocitejClenstvi($a->id));
+    dispatch(new CountMemberships($a->id));
+    dispatch(new CountMemberships($b->id));
+    dispatch(new CountMemberships($a->id));
 
-    expect(SpocitejClenstvi::$vysledky)->toBe([
+    expect(CountMemberships::$results)->toBe([
         [$a->id, ['eloquent' => 2, 'sql' => 2]],
         [$b->id, ['eloquent' => 1, 'sql' => 1]],
         [$a->id, ['eloquent' => 2, 'sql' => 2]],

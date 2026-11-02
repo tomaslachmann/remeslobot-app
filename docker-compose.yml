@@ -1,3 +1,40 @@
+# Procesy aplikace (#118): API, worker každé fronty, scheduler a konzumenti logu událostí.
+# Všechny běží z téhož image a kódu; `setup` je napřed jednou připraví (závislosti, klíč, migrace).
+x-app: &app
+  build: ./apps/api
+  # Všechny služby sdílí jeden pojmenovaný image; bez `image` by Compose stejný image označil
+  # zvlášť pro každou službu. Jméno je podle projektu, aby se image souběžných checkoutů
+  # s různým COMPOSE_PROJECT_NAME nepřepisovaly (bez něj `remeslobot-api`).
+  image: ${COMPOSE_PROJECT_NAME:-remeslobot}-api
+  working_dir: /app
+  volumes:
+    - ./apps/api:/app
+    - ./packages/contracts:/contracts
+    # Test souladu front z config/queue.php se službami níž.
+    - ./docker-compose.yml:/compose/docker-compose.yml:ro
+  environment:
+    OPENAPI_CONTRACT: /contracts/openapi.json
+    DOCKER_COMPOSE_YML: /compose/docker-compose.yml
+    # Init (tini) pošle signál celé skupině procesů, tedy i příkazům, které pouští schedule:run;
+    # ty na SIGTERM uvolní svůj zámek withoutOverlapping.
+    TINI_KILL_PROCESS_GROUP: "1"
+  # Signály (docker compose stop) dostane PHP proces, ne PID 1 bez obsluhy.
+  init: true
+
+x-process: &process
+  <<: *app
+  restart: unless-stopped
+  depends_on:
+    setup:
+      condition: service_completed_successfully
+
+# Worker na SIGTERM dokončí rozpracovaný job; čekání musí být aspoň `retry_after` z
+# config/queue.php (dnes 210 s), jinak ho Docker zabije a job se spustí znovu až po retry_after.
+# Fronty z konfigurace a služby worker-{fronta} drží v souladu test (tests/Feature/Queue).
+x-worker: &worker
+  <<: *process
+  stop_grace_period: 210s
+
 services:
   postgres:
     image: postgres:18
@@ -16,24 +53,50 @@ services:
       interval: 2s
       retries: 30
 
-  api:
-    build: ./apps/api
+  setup:
+    <<: *app
     command: >
       sh -c "composer install --no-interaction
       && (grep -q '^APP_KEY=base64' .env || php artisan key:generate)
-      && php artisan migrate --database=pgsql_owner --force
-      && php artisan serve --host=0.0.0.0 --port=8000"
-    working_dir: /app
-    volumes:
-      - ./apps/api:/app
-      - ./packages/contracts:/contracts
-    environment:
-      OPENAPI_CONTRACT: /contracts/openapi.json
-    ports:
-      - "8000:8000"
+      && php artisan migrate --database=pgsql_owner --force"
     depends_on:
       postgres:
         condition: service_healthy
+
+  api:
+    <<: *process
+    command: php artisan serve --host=0.0.0.0 --port=8000
+    ports:
+      - "8000:8000"
+    # `docker compose up --wait` čeká, až API odpovídá.
+    healthcheck:
+      test: ["CMD", "php", "-r", "exit(@file_get_contents('http://localhost:8000/up') === false ? 1 : 0);"]
+      interval: 2s
+      retries: 30
+
+  worker-assistant:
+    <<: *worker
+    command: php artisan workers:run assistant
+
+  worker-watcher:
+    <<: *worker
+    command: php artisan workers:run watcher
+
+  worker-default:
+    <<: *worker
+    command: php artisan workers:run default
+
+  # `schedule:work` pouští `schedule:run` každou minutu. Replik může být víc
+  # (`docker compose up --scale scheduler=2`): každý příkaz běží za minutu jednou (onOneServer).
+  scheduler:
+    <<: *process
+    command: php artisan schedule:work
+    # Rozběhnutý naplánovaný příkaz dostane čas doběhnout a uvolnit zámek.
+    stop_grace_period: 60s
+
+  events:
+    <<: *process
+    command: php artisan events:work
 
 volumes:
   postgres-data:

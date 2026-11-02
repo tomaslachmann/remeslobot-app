@@ -18,6 +18,13 @@ return [
     'default' => env('CACHE_STORE', 'database'),
 
     /*
+     * Zámky scheduleru (`onOneServer`, `withoutOverlapping`, #118) jsou vždy v databázové cache:
+     * sdílí ji všechny repliky scheduleru a nezávisí na `CACHE_STORE` (v testech `array`, ten by
+     * zamykal jen v jednom procesu). Čte ho Laravel (`Console\Kernel::scheduleCache`).
+     */
+    'schedule_store' => 'database',
+
+    /*
     |--------------------------------------------------------------------------
     | Cache Stores
     |--------------------------------------------------------------------------

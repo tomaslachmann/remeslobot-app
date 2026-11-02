@@ -1,0 +1,68 @@
+<?php
+
+namespace App\Support\Queue;
+
+use Illuminate\Support\Facades\Config;
+use InvalidArgumentException;
+use LogicException;
+
+/**
+ * Fronty, které obsluhují workery (`config/queue.php`, `workers`), a pravidlo, které je drží
+ * pohromadě: každý job doběhne nebo ho worker ukončí aspoň o rezervu dřív, než ho fronta po
+ * `retry_after` pustí znovu. Jinak by vedle běžícího jobu (třeba tahu parťáka) naběhla jeho
+ * druhá kopie a model by se zavolal dvakrát.
+ */
+final class QueueWorkers
+{
+    /** @return list<string> */
+    public function queues(): array
+    {
+        return array_keys($this->definitions());
+    }
+
+    public function worker(string $queue): WorkerSettings
+    {
+        $definition = $this->definitions()[$queue]
+            ?? throw new InvalidArgumentException("Fronta {$queue} nemá worker; známé fronty: ".implode(', ', $this->queues()).'.');
+
+        $settings = new WorkerSettings(
+            $this->connection(), $queue, (int) $definition['timeout'], (int) $definition['tries'], array_map(intval(...), $definition['backoff']),
+        );
+        $this->assertFits($settings->timeout, "Worker fronty {$queue}");
+
+        return $settings;
+    }
+
+    /**
+     * Odmítne timeout, který se s rezervou nevejde do `retry_after` spojení workerů.
+     *
+     * @param  string  $subject  kdo timeout má (pro chybovou hlášku)
+     */
+    public function assertFits(int $timeout, string $subject): void
+    {
+        $retryAfter = $this->retryAfter();
+        $reserve = Config::integer('queue.workers.reserve');
+
+        if ($timeout + $reserve > $retryAfter) {
+            throw new LogicException("{$subject} má timeout {$timeout} s, ale fronta ho po retry_after {$retryAfter} s pustí znovu; "
+                ."timeout musí být aspoň o {$reserve} s kratší.");
+        }
+    }
+
+    public function retryAfter(): int
+    {
+        return Config::integer('queue.connections.'.$this->connection().'.retry_after');
+    }
+
+    private function connection(): string
+    {
+        return Config::string('queue.workers.connection');
+    }
+
+    /** @return array<string, array{timeout: int, tries: int, backoff: list<int>}> */
+    private function definitions(): array
+    {
+        /** @var array<string, array{timeout: int, tries: int, backoff: list<int>}> */
+        return Config::array('queue.workers.queues');
+    }
+}

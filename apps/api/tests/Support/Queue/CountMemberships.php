@@ -1,6 +1,6 @@
 <?php
 
-namespace Tests\Support\Joby;
+namespace Tests\Support\Queue;
 
 use App\Domain\Company\Membership;
 use App\Support\Tenancy\CompanyContext;
@@ -11,18 +11,18 @@ use Illuminate\Support\Facades\DB;
 /**
  * Testovací job: v kontextu firmy spočítá členství přes Eloquent i přes RLS.
  */
-final class SpocitejClenstvi implements ShouldQueue
+final class CountMemberships implements ShouldQueue
 {
     use Queueable;
 
     /** @var list<array{string, array{eloquent: int, sql: int}}> */
-    public static array $vysledky = [];
+    public static array $results = [];
 
     public function __construct(public string $companyId) {}
 
     public function handle(): void
     {
-        self::$vysledky[] = [$this->companyId, CompanyContext::run($this->companyId, fn () => [
+        self::$results[] = [$this->companyId, CompanyContext::run($this->companyId, fn () => [
             'eloquent' => Membership::query()->count(),
             'sql' => DB::table('memberships')->count(),
         ])];

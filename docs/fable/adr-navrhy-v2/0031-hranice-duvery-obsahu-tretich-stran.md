@@ -1,5 +1,5 @@
 ---
-status: proposed
+status: accepted (ADR 0041) v podobě návrhu `docs/fable/system-nad-agentem.md`, §5
 ---
 
 # Obsah od třetích stran je data, ne pokyn: karanténní extrakce a allowlist akcí podle zdroje

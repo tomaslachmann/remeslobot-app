@@ -1,10 +1,10 @@
 ---
-status: accepted
+status: accepted; přepis řeči upřesněn ADR 0042; změna telefonu navržená, přijme ji spike #18
 ---
 
 # Hlas ve třech částech: telefon na hotové platformě, krystalizace přes Node bránu, rozum v Laravelu
 
-Hlas má dvě úplně různé podoby. **Telefon** (parťák bere nepřijaté hovory zákazníků) jde přes hotovou hlasovou platformu: přepis, syntéza a řízení hovoru v reálném čase nestavíme. České číslo pro hlas i SMS je u Telnyxu (Twilio obojí na jednom českém čísle neumí). **Krystalizace** (řemeslník mluví a v rozhovoru živě vzniká blok) jde přes tenkou Node bránu, protože Laravel na PHP-FPM dlouhá WebSocket spojení neudrží. Rozpoznávání řeči je hybridní: v telefonu, pokud ho zařízení česky umí, jinak streamovaný přepis přes bránu.
+Hlas má dvě úplně různé podoby. **Telefon** (parťák bere nepřijaté hovory zákazníků) jde přes hotovou hlasovou platformu: přepis, syntéza a řízení hovoru v reálném čase nestavíme. České číslo pro hlas i SMS je u Telnyxu (Twilio obojí na jednom českém čísle neumí). **Krystalizace** (řemeslník mluví a v rozhovoru živě vzniká blok) jde přes tenkou Node bránu, protože Laravel na PHP-FPM dlouhá WebSocket spojení neudrží. Řeč se přepisuje jen na serveru, streamovaně přes bránu; rozpoznávání v telefonu se nepoužívá a Laravel vrací stav slotů na každé okno diktátu synchronně, bez SSE z PHP (ADR 0042).
 
 Obě cesty jsou jen vstup a výstup. Agent, nástroje, pravidla, scénář a doménové akce jsou jen v Laravelu (ADR 0007, 0032, 0033). Brána ani hlasová platforma nemají vlastní logiku ani přístup k databázi a volají Laravel stejně jako mobilní aplikace.
 
@@ -17,4 +17,22 @@ Obě cesty jsou jen vstup a výstup. Agent, nástroje, pravidla, scénář a dom
 ## Consequences
 
 - Vznikne druhý nasazovaný proces (Node brána) a druhá hlasová integrace; obě musí mít stejnou autentizaci jako aplikace.
-- Spiky fáze 0 rozhodují o detailech: on-device čeština, Telnyx hlas a SMS na jednom čísle, přesměrování u tří operátorů.
+- Spiky fáze 0 rozhodují o detailech: provider přepisu češtiny, Telnyx hlas a SMS na jednom čísle, přesměrování u tří operátorů.
+
+## Navržená změna telefonu (zatím neplatí, přijme ji spike #18)
+
+Telefon nepůjde přes hotovou hlasovou platformu, ale přes **tenkou vlastní hlasovou vrstvu**: služba `voice` v Node z image gateway nad Telnyx Call Control a Media Streaming. Přepis (Deepgram EU, záloha Soniox EU, stejné rozhraní streamovaného přepisu jako diktát) a syntéza (Azure cs-CZ) jsou vyměnitelné adaptéry. Konec promluvy určuje endpointing přepisu. Je to obrat proti větě „přepis, syntéza a řízení hovoru v reálném čase nestavíme“ a důvody jsou:
+
+- pro češtinu žádná platforma nemá model konce promluvy, takže by nám dala jen totéž, co endpointing přepisu;
+- EU zpracování bez Enterprise smluv a bez dalšího zpracovatele (média jdou Telnyx → náš EU server → Deepgram EU, Azure EU);
+- provoz podle ADR 0035: jen HTTPS přes stávající proxy, žádný Redis ani UDP porty;
+- přepis je sdílený s diktátem: jeden kód, jedny metriky;
+- náš kontrakt je malý: `voice` volá náš tah vlastním HTTP kontraktem a dostane celé `reply_customer` po kontrole (ADR 0036, 0041), žádný stream tokenů. `voice` je jen ucho a ústa, nástroje provádí náš tah.
+
+V pilotu **bez skákání do řeči (barge-in)**: Bára odpověď vždy dořekne, co volající řekne mezitím, je další promluva zpracovaná po dohrání. Barge-in přijde v další fázi. Spike #18 měří latenci, endpointing v češtině, přepojení a cenu; výstupní kritéria a pořadí záloh jsou v `docs/fable/system-nad-agentem-telefon.md`, oddíly 4 a 5. Když kritéria nevyjdou, platí zálohy níže.
+
+### Considered Options (navržená změna)
+
+- Self-host LiveKit s agents-js nad týmž Telnyxem a týmž kontraktem (záloha 1): turn detector češtinu neumí, SIP služba potřebuje Redis a veřejné UDP porty proti ADR 0035.
+- LiveKit Cloud (záloha 2, až s barge-inem): chytré přerušování běží jen jako cloudová inference a bez pinningu regionu jdou média mimo EU.
+- Hotová platforma s modelem, která volá naše nástroje (Telnyx AI Assistants s vlastním LLM): nouzová záloha podle ADR 0036, každé volání nástroje pod stejnou bránou jako náš tah.

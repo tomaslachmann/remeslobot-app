@@ -1,5 +1,5 @@
 ---
-status: proposed
+status: superseded by ADR 0042 a přepsaným návrhem 0026
 ---
 
 # Diktát přes Mistral (Voxtral + structured output) s ElevenLabs jako zálohou

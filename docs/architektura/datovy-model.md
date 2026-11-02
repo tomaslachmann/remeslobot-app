@@ -1,6 +1,6 @@
 # Datový model Remeslobotu
 
-Nový model pro relaunch (čistá databáze, ADR 0001). Pojmy jsou z `CONTEXT.md`; v tabulkách se používá kódový název. Rozhodnutí, ze kterých model vychází: ADR 0003, 0004, 0006, 0007, 0014, 0032–0040.
+Nový model pro relaunch (čistá databáze, ADR 0001). Pojmy jsou z `CONTEXT.md`; v tabulkách se používá kódový název. Rozhodnutí, ze kterých model vychází: ADR 0003, 0004, 0006, 0007, 0014, 0032–0043.
 
 Dokument popisuje **tvar dat a invarianty**, ne migrace. Sloupce jsou uvedené tam, kde nesou rozhodnutí; běžné (`created_at`, `updated_at`) se nevypisují.
 
@@ -10,10 +10,10 @@ Dokument popisuje **tvar dat a invarianty**, ne migrace. Sloupce jsou uvedené t
 
 | Pravidlo | Proč | ADR |
 |---|---|---|
-| Primární klíč `id uuid` (UUIDv7), smí ho vygenerovat telefon | offline fronta, řazení podle času | 0038 |
+| Primární klíč `id uuid` (UUIDv7), smí ho vygenerovat telefon | řazení podle času, idempotence požadavku | 0038, 0043 |
 | Každá firemní tabulka má `company_id NOT NULL` a RLS politiku s `USING` i `WITH CHECK` | oddělení firem, fail-closed | 0011, 0038 |
 | Cizí klíče v rámci firmy jsou složené `(company_id, x_id) → (company_id, id)` | databáze odmítne odkaz na záznam jiné firmy | 0038 |
-| Agregáty nesou `version int` | optimistické zamykání, offline konflikt = „zastaralé“ | 0038 |
+| Agregáty nesou `version int` | optimistické zamykání, konflikt dvou zařízení = „zastaralé“ | 0038 |
 | Žádný obecný soft delete; místo něj stavové sloupce | unikáty a GDPR | 0038 |
 | Částky `bigint` v haléřích + `currency char(3)`; množství `numeric(12,3)` | žádné skryté zaokrouhlení | 0039 |
 | Čas `timestamptz`; den `local_date date` uložený při zápisu podle časového pásma firmy | „den“ se nesmí posunout se změnou času | 0038 |
@@ -65,7 +65,7 @@ erDiagram
 | `person_identifiers` | `type` (`phone`, `email`), `value_normalized` (E.164 / malá písmena), `verified` | **UNIQUE `(company_id, type, value_normalized)`**: párování jen přesnou shodou |
 | `private_contact_hashes` | `hmac` (HMAC-SHA256 čísla s klíčem firmy), `synced_at` | rozlišení soukromé / pracovní / nevím; smaže se při výmazu |
 | `person_merges` | `from_person_id`, `into_person_id`, `merged_by` | sloučení jen potvrzením; staré ID se přesměruje |
-| `memories` [A] | `subject_type` (`person`, `job`, `company_owner`, `none`), `subject_id`, `text`, `origin` (`said`, `observed`, `seznámení`), `origin_ref`, `forgotten_at` | parťák zapisuje sám; „tohle zapomeň“ = `forgotten_at` a obsah se smaže |
+| `memories` [A] | `subject_type` (`person`, `job`, `company_owner`, `none`), `subject_id`, `kind` (`fact`, `preference`, `vocabulary`), `text`, `text_tsv`, `origin` (`said`, `observed`, `seznámení`), `origin_ref`, `valid_until`, `supersedes_id`, `forgotten_at` | parťák zapisuje sám jen v rozhovoru s řemeslníkem, ze zákazníka jen návrh; oprava je nový řádek se `supersedes_id`; „tohle zapomeň“ = `forgotten_at` a `text` i `text_tsv` se vyprázdní |
 
 Skupiny (stálý a nový zákazník) nejsou tabulka, ale pohled `person_groups_v` počítaný z zakázek a dokladů.
 
@@ -146,6 +146,15 @@ erDiagram
 | `autonomy_offers` | `work_kind`, `evidence jsonb`, `answered`, `do_not_ask_until` | odmítnutí se pamatuje |
 
 Pevné hranice jsou kód, ne tabulka.
+
+Tahy parťáka, krystalizace a útrata jsou technické logy mimo `Actions::run` s RLS podle vzoru `model_calls` (ADR 0035, 0041, 0042):
+
+| Tabulka | Klíčové sloupce | Invarianty |
+|---|---|---|
+| `assistant_turns` | `mode` (`tradesman`, `customer`, `phone`, `watcher`, `dictation`), `subject_type/id`, `trigger` (zpráva, diktát, událost, návrh), `agent_version`, `model`, `state` (`running`, `done`, `failed`, `cancelled`), součet tokenů a ceny, `error` | na subjekt běží nejvýš jeden tah; po retenci `model_calls` zůstane kostra (ADR 0040) |
+| `assistant_turn_steps` | `turn_id`, pořadí, `kind` (`model_reply`, `gate_decision`, `tool_call`, `tool_result`, `proposal`, `event`), `model_call_id`, `action_invocation_id`, `proposal_id`, `tool_name`, `tool_call_id`, rozhodnutí brány a důvod, `is_error`, `latency_ms` | žádné kopie vstupů a výstupů modelu; krok `model_reply` se zapíše před prvním nástrojem; klíče idempotence podle ADR 0041 |
+| `dictations` | stav slotů, okna (`seq`), finální segmenty (`segment_id`, text, čas) | okna sériově podle `seq`, nejvýš 40 oken a 3 minuty |
+| `company_spend_days` | `local_date`, útrata za den | jen čísla; mimo retenci a výmaz; zápis není best-effort |
 
 ---
 

@@ -178,4 +178,4 @@ Webová stránka řemeslníka (`remeslobot.cz/<řemeslník>`), bez instalace. Na
 | 11 | Výloha (zákazník, web) | Řemeslník, Bára jako AI, cena a orientační rozpětí, dva termíny, „radši zavolám“ |
 | 12 | Bára neví / splete se | Vrácení akce, otevřená otázka, omluva s opravou ke schválení |
 
-**Ukázková data:** řemeslník František Hájek (podlahář, Praha 6), zákazníci Horáková (zaměření vinylu, Dejvice), Svoboda (pokládka, Bubeneč), Novák (nezaplacená faktura 2 375 Kč), Dvořák (nabídka bez reakce), Kučerová (obhlídka v úterý), Malý (zaplaceno). Ceny: pokládka vinylu 350 Kč/m², lišty 120 Kč/bm, práce 650 Kč/h.
+**Ukázková data:** řemeslník František Hájek (podlahář, Praha 6), zákazníci Horáková (zaměření vinylu, Dejvice), Svoboda (pokládka, Bubeneč), Novák (nezaplacená faktura 2 375 Kč), Dvořák (nabídka bez reakce), Kučerová (obhlídka v úterý), Malý (zaplaceno). Ceny: pokládka vinylu 350 Kč/m², lišty 120 Kč/m, práce 650 Kč/h.

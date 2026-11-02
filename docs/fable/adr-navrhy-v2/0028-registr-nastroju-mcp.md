@@ -1,5 +1,5 @@
 ---
-status: proposed
+status: rejected (ADR 0041)
 supersedes: část 0013 (tvar registru nástrojů)
 ---
 

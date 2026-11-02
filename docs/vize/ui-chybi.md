@@ -16,7 +16,7 @@ Malé věci, které dělá každý dobrý asistent a které v součtu udělají 
 5. **Všechno je dohledatelné v šuplíku** a nic se tam samo nepřeskupuje.
 
 ### A1. Nákupní seznam (materiál)
-- Vzniká třemi cestami: větou („na nákup silikon a dvě balení lepidla“), z nabídky nebo zaměření („k Horákové bude potřeba 14 bm lišt a lepidlo, dát na seznam?“) a z ranního „co vzít s sebou“.
+- Vzniká třemi cestami: větou („na nákup silikon a dvě balení lepidla“), z nabídky nebo zaměření („k Horákové bude potřeba 14 m lišt a lepidlo, dát na seznam?“) a z ranního „co vzít s sebou“.
 - U položky je vidět, ke které zakázce patří a odkud se vzala (z nabídky, řekl jsi v 7:10).
 - Jeden společný seznam, který jde zúžit na zakázku („co potřebuju ke Svobodovi“).
 - Seznam jde jedním ťuknutím poslat ven pod tvým jménem: do prodejny, kolegovi, manželce. Bára se pod něj nepodepisuje.
@@ -37,7 +37,7 @@ Blok 7c už existuje. Doplnit:
 - přehled všech připomínek a úkolů na jednom místě: přihrádka Zápisník (C7).
 
 ### A4. Zaměření jako blok (klíčové pro podlaháře)
-- Diktuješ na místě: „obývák pět dvacet krát čtyři, chodba tři krát jedna dvacet, dveře dvakrát“. Bára skládá místnosti s rozměry, plochou a počtem běžných metrů lišt.
+- Diktuješ na místě: „obývák pět dvacet krát čtyři, chodba tři krát jedna dvacet, dveře dvakrát“. Bára skládá místnosti s rozměry, plochou a počtem metrů lišt.
 - U každého čísla je původ (řekl jsi v 14:12) a co je nejasné, je označené („chodba: jedna dvacet, nebo dvacet?“).
 - Prořez jako pravidlo („k vinylu přidávej 8 %“), které se uloží do Dohod.
 - Ze zaměření jedním potvrzením vznikne nabídka a materiál na nákupní seznam.
@@ -275,7 +275,7 @@ Dohody jsou jedna stránka s pěti oddíly v pevném pořadí:
    - 11g „Dohody · pravidla ve větách“ je stará verze s jinou strukturou. Nahraď ji 33a/33b, nebo ji smaž.
 6. **Čísla u Horákové nesedí** a podlahář to pozná na první pohled. Sjednoť na jednu sadu a nech ji spočítat, ne odhadnout:
    - Plocha: 29c má 24,6 m², 18b a 9a mají 22 m².
-   - Lišty: v 29c je po místnostech 16,2 + 8,4 = 24,6 bm, ale celkem „bez dveří“ 22,8 bm, takže dveře jsou odečtené dvakrát. 29a má lišty 16 bm, 18b má 14 bm.
+   - Lišty: v 29c je po místnostech 16,2 + 8,4 = 24,6 m, ale celkem „bez dveří“ 22,8 m, takže dveře jsou odečtené dvakrát. 29a má lišty 16 m, 18b má 14 m.
    - Vinyl: 29a objednává 24 m² (11 balení), přestože se zaměřením a prořezem 8 % vychází 26,6 m².
 
 ### D2. Výloha jako rozhovor (30a) potřebuje doplnit

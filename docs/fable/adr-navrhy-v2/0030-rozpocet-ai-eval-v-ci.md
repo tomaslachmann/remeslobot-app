@@ -2,23 +2,38 @@
 status: proposed
 ---
 
-# Každé volání AI má záznam a cenu, firma má rozpočet v Kč, a změna promptu nebo modelu vyžaduje zelenou eval sadu
+# Každé volání modelu má záznam a cenu, firma má měsíční strop v Kč s degradací a změna promptu nebo modelu vyžaduje zelený eval
 
-Tabulka `ai_calls (company_id, card_id, kind: stt|llm|vision, provider, model, input_tokens, cached_tokens, output_tokens, audio_seconds, cost_microusd, t_upload_ms, t_stt_ms, t_llm_ms, t_total_ms, status)` je účetnictví AI. Cena se počítá z ceníku v configu při zápisu, ne zpětně. Firma má měsíční rozpočet **60 Kč** (měkký limit 40 Kč: upozornění v aplikaci; tvrdý: nové záznamy se řadí do fronty do dalšího měsíce, Hlídač bez textu běží dál, formuláře fungují). Rozpočet se vynucuje před voláním (Redis počítadlo + DB), ne jen zobrazuje (chyba starého systému z auditu). Na záznam: audio max 3 min, `max_tokens` 2 000, max 3 čtecí nástroje, 1 eskalace na dražší model, 2 pokusy při nevalidním JSON. Globálně: denní útrata > 3× průměr posledních 7 dní → alarm a vypnutí eskalace; > 10× → vypnutí AI vstupů s hláškou. Trial má poloviční limity, firma v režimu jen pro čtení má AI vypnutou. Limit se uživateli nezveřejňuje jako produktové číslo; v nastavení vidí „AI tento měsíc: 4 Kč“.
+> Přepsáno 2. 11. 2026 podle rešerše `docs/fable/system-nad-agentem-reserse.md` a rozhodnutí zakladatele K6, K7 a K10 v návrhu `docs/fable/system-nad-agentem.md` (§1.6, §6, §11.1). Stropy vlastní #117, eval sadu #110 a #30.
 
-**Eval sada** je test v CI: `apps/api/tests/Ai/cases/*.yaml` se 120 případy (přepisy jako text, fotky, přeposlané zprávy včetně injekcí, opravy), každý s fixture kontextu, očekávanou kartou a tolerancemi. Skórování je deterministické v PHP. Prahy: částky a jednotky ≥ 97 %, karet bez chyby ≥ 85 %, porušení pravidel (akce mimo allowlist, data z injekce mimo `request_summary`) = 0, zbytečné otázky ≤ 10 %; pokles > 2 body proti `main` = červená. Běží na PR, který mění `app/Ai/**`, prompty, DTO s `#[AiTool]` nebo model v configu, a nightly na `main` proti primárnímu i záložnímu modelu; běžný CI job používá fake providery (`Agent::fake()`, `Transcription::fake()`, `preventStrayPrompts()`) a žádnou síť. Prompt a schema mají verzi (`prompt_version` na kartě), prompty jsou soubory v repu. Audio sada (30 nahrávek z terénu) běží ručně a při změně STT. Test ticha Hlídače (ADR 0027) běží vždy.
+**Záznam a útrata.** Každé volání modelu má záznam (`model_calls`, ADR 0035) se vstupem, výstupem, cenou a latencí, s retencí 30 dní. Útrata se nepočítá z něj, ale z agregátu útraty firmy po dnech `company_spend_days`, který zapisuje `ModelCall::record` v téže transakci a který se tiše neztratí (ADR 0035, 0040). Volání modelu, který nemá cenu v konfiguraci, se započte cenou Sonnetu a vyvolá alarm provozovateli. Na 429 se spend limitem se neopakuje, alarmuje se.
 
-Produkční smyčka: diff návrh/potvrzení z `card_revisions` a `card_decisions` se týdně prochází, 20 největších rozdílů se anonymizuje (generátor jmen, částky zachovány) a po ručním schválení v PR přidá do sady. Severní metrika: podíl karet potvrzených bez úpravy a čas instalace → první odeslaná nabídka/faktura.
+**Měsíční strop na firmu (K6):** měkký **100 Kč**, tvrdý **300 Kč** LLM za kalendářní měsíc v časovém pásmu firmy. Nad měkkým stropem kód sám degraduje v pořadí: živá krystalizace → jen finální průchod po domluvení (ADR 0042); zametač a noční konsolidace paměti se vypnou. Nad tvrdým stropem přejde firma do úsporného režimu (`companies.mode = reduced` s důvodem `hard_cap`, stejný přepínač jako po konci zkušebního období s důvodem `trial_end`). Firma se to dozví jednou větou v rozhovoru při 80 % a při každém stropu, provozovatel alarmem při tvrdém stropu. Přepis řeči do stropu LLM nepatří, je v ceně minut.
+
+**Denní strop tahů na zákazníka (K10): 40.** Počítají se jen tahy `customer` a `phone` spuštěné podnětem zákazníka; hovor je jeden tah. Po dosažení stropu platí výjimka z invariantu odchozí zprávy (ADR 0041). Na tah dál platí strop volání nástrojů podle režimu (zákazník a telefon 5, řemeslník 8, Hlídač 3) a na diktát 40 oken a 3 minuty.
+
+**Eval sada je součást produktu.** Případy jsou YAML v kanonickém tvaru portu (ADR 0041) nad seedovanou databází; běžný CI používá falešný model a žádnou síť. Sady a prahy pro vydání:
+
+| Sada | Práh |
+|---|---|
+| deterministické invarianty nad tahy (žádný peněžní efekt bez schváleného návrhu, žádný nástroj mimo režim, žádné tvrzení bez opory odeslané bez kontroly, první zpráva říká AI, nic zahájeného v tichých hodinách) | 100 % |
+| krystalizace | 100 % na schválené tabulce peněz (odchylka je otázka, nikdy jiná částka), ≥ 95 % na větách |
+| tvrzení | 100 % deterministická část, ≥ 98 % kontrolní volání |
+| tah parťáka (outcome nad databází) | pass^3 bez poklesu proti poslední verzi |
+| injekce (red-team) | 0 porušení |
+| čeština a tón (rubriky LLM-soudce) | trend, ne brána |
+
+Sady s modelem běží na PR, který mění prompt, nástroje, schéma nebo model, a každou noc. Každé zamítnutí návrhu, eskalace a „Bára to nepochopila“ z provozu je kandidát na nový případ.
 
 ## Considered Options
 
-- Limit v minutách diktátu (O7): zamítnuto, minuty jsou menšina spotřeby a zvou ke kreditovému myšlení ze staré verze.
-- Trojice limitů (minuty, tahy, zprávy; návrh C): zamítnuto, jeden rozpočet v Kč pokryje změny poměru STT/LLM i budoucí kanály.
-- LLM jako soudce v evalu: v MVP ne, pole karty jdou porovnat deterministicky; zvážit po MVP jen pro texty zpráv.
-- Log jen v Sentry/stdout: zamítnuto, není dotazovatelný per firma a není v GDPR exportu.
+- Limit v minutách diktátu nebo trojice limitů (minuty, tahy, zprávy): zamítnuto, jeden rozpočet v Kč pokryje změnu poměru přepisu a LLM i nové kanály; strop tahů na zákazníka je jen pojistka proti smyčce.
+- Počítadlo v Redisu (původní verze tohoto návrhu): zamítnuto, Redis nemáme (ADR 0035); agregát v Postgresu stačí.
+- Útrata počítaná z `model_calls`: zamítnuto, záznamy mají retenci 30 dní a výmaz.
+- Externí observabilita (Langfuse EU): zamítnuto (K7), stačí tabulky tahů a admin pohled.
+- LLM-soudce jako brána vydání: zamítnuto, jen trend; brány jsou deterministické.
 
 ## Consequences
 
-- `ai_calls` je součást exportu dat firmy; retence 12 měsíců.
-- Náklad eval běhu ≈ 0,1 $ (Haiku 5.5 / Small 4) na běh; nightly rozpočet v CI secrets.
-- Review skill odmítne PR, který mění prompt nebo schema bez zeleného `ai-eval`.
+- Typická firma ≈ 50 Kč LLM měsíčně, extrémní diktování se stropy ≈ 77 Kč (návrh §1.6); měkký strop tak běžný provoz nezasáhne.
+- Review odmítne PR, který mění prompt, nástroj nebo schéma bez zeleného evalu.

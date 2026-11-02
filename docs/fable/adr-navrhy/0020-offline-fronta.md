@@ -1,5 +1,5 @@
 ---
-status: proposed
+status: superseded by ADR 0043
 ---
 
 # Offline režim: čtení dneška z cache a fronta tří typů zápisů

@@ -26,6 +26,12 @@ Upřesnění z implementace (#10):
 - Mazání po retenci (`model:prune`) běží spojením `pgsql_retention` pod rolí `remeslobot_retention`: `BYPASSRLS`, ale ne superuser ani vlastník schématu, a na `model_calls` smí jen SELECT a DELETE. Práva na tabulku jí dává migrace, výchozí práva nemá. Spojení nemá výchozí roli a bez `DB_RETENTION_USERNAME` srozumitelně selže až při použití. Retence záznamů volání je nejvýš 30 dní a vynucuje ji databáze, `model:prune` běží každou hodinu (záznam zmizí nejvýš 30 dní + 1 h po vzniku): `created_at` i `retain_until` doplní trigger z času databáze a z `retention_days` (1 až 30, den po 24 hodinách nezávisle na letním čase), čas z aplikace se ignoruje a `model:prune` porovnává s `now()` databáze. Záznam s delší retencí (`AI_CALLS_RETENTION_DAYS`) se nezapíše a chyba zápisu se nahlásí. Všechna spojení mají sezení v UTC.
 - Role a práva databáze jsou v jednom souboru `docker/postgres/roles.sql`, který používá lokální Docker, CI, eval sada i produkce. Hesla a jméno vlastníka dostává z proměnných psql a u existujících rolí vynutí atributy (aplikace `NOBYPASSRLS`, retence `BYPASSRLS`). Pouští ho superuser, nebo na spravovaném Postgresu role s `CREATEROLE`, `CREATEDB` a `BYPASSRLS`: `SUPERUSER` a `REPLICATION` smí měnit jen superuser, proto je skript odebere jen pod superuserem a jinak je ověří v `pg_roles` a skončí chybou dřív, než cokoli změní. Migrace, které rolím nastavují práva, ověří i to, že se spojení v konfiguraci přihlašují právě k těmto rolím.
 
+Upřesnění ze systému nad agentem (ADR 0041, 0042):
+- Tah parťáka je modul `Assistant` (tah, brána nástrojů, katalog nástrojů), krystalizace modul `Crystallization` (schémata bloků, stabilizátor slotů).
+- `assistant_turns`, `assistant_turn_steps`, `dictations` a `company_spend_days` jsou technické logy jako `model_calls`: nejsou doménový stav, zapisují se mimo `Actions::run` a mají vlastní RLS politiku podle jeho vzoru. Jejich retenci určuje ADR 0040.
+- Pro tah parťáka zápis záznamu volání modelu není best-effort: když selže, selže volání a tah se opakuje. Útrata do `company_spend_days` se zapisuje v téže transakci jako záznam volání; když transakce selže, zapíše se samostatně s opakováním z fronty a alarmem. Pro ostatní účely zůstává zápis záznamu best-effort.
+- S navrženou změnou ADR 0034 běží z image gateway dvě služby: gateway (WebSockety aplikace, výlohy a diktátu) a `voice` (telefon).
+
 ## Considered Options
 
 - Mikroslužby po modulech: zamítnuto, provozní režie bez užitku pro jednoho vývojáře.

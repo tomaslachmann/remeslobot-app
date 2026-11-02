@@ -25,11 +25,16 @@ final class CompanyTable
     /**
      * Cizí klíč na záznam téže firmy: `(company_id, $column) → $on(company_id, id)`.
      * Odkaz na záznam jiné firmy databáze odmítne.
+     *
+     * @param  bool  $index  index `(company_id, $column)`; vynech ho, jen když stejné sloupce
+     *                       začínají jiný index nebo unikát tabulky
      */
-    public static function foreign(Blueprint $table, string $column, string $on): ColumnDefinition
+    public static function foreign(Blueprint $table, string $column, string $on, bool $index = true): ColumnDefinition
     {
         $definition = $table->uuid($column);
-        $table->index(['company_id', $column]);
+        if ($index) {
+            $table->index(['company_id', $column]);
+        }
         $table->foreign(['company_id', $column])->references(['company_id', 'id'])->on($on)->restrictOnDelete();
 
         return $definition;

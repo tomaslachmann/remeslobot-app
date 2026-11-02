@@ -2,6 +2,7 @@
 
 namespace App\Domain\People;
 
+use App\Domain\Actions\AggregateLookup;
 use App\Domain\People\Identifiers\Identifier;
 use App\Domain\People\Identifiers\IdentifierTypes;
 use App\Domain\People\Identifiers\InvalidIdentifier;
@@ -30,5 +31,14 @@ final readonly class PersonLookup
                 ->where('type', $identifier->type)
                 ->where('value_normalized', $identifier->value))
             ->first();
+    }
+
+    /**
+     * Jestli člověk s tímto ID ve firmě existuje. ID, které není UUID, není ničí (žádná
+     * chyba SQL z převodu na `uuid`), člověk jiné firmy pod RLS taky ne.
+     */
+    public function exists(string $personId): bool
+    {
+        return AggregateLookup::exists(Person::class, $personId);
     }
 }

@@ -303,7 +303,7 @@ _Kód_: Storefront
 _Avoid_: profil, vizitka, mini-web, poptávkový formulář
 
 **Kanál**:
-Cesta, kudy zpráva přišla nebo odešla: výloha, SMS, e-mail, nebo telefon.
+Cesta, kudy zpráva přišla nebo odešla: výloha, SMS, e-mail, telefon, nebo sdílení (řemeslník do místnosti vloží, co mu zákazník poslal jinudy).
 _Kód_: Channel
 
 **Zpráva**:
@@ -354,7 +354,7 @@ _Kód_: Conversation
 _Avoid_: chat, vlákno, thread
 
 **Místnost**:
-Veškerá komunikace s jedním zákazníkem napříč zakázkami a kanály, kde píše zákazník, parťák i řemeslník osobně.
+Veškerá komunikace s jedním člověkem (typicky zákazníkem, ale bez ohledu na roli) napříč zakázkami a kanály, kde píše on, parťák i řemeslník osobně. Když za zákazníka píše kontaktní osoba, zpráva je v místnosti zákazníka a autorem je ona. Zpráva ze skrytého nebo neplatného čísla jde do místnosti bez člověka: jedné na rozhovor (třeba hovor), jinak vlastní, aby se neztratila a nesmíchala se zprávami jiných neznámých lidí.
 _Kód_: Room
 _Avoid_: vlákno, chat, thread, konverzace
 

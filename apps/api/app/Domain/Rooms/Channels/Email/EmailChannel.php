@@ -1,0 +1,21 @@
+<?php
+
+namespace App\Domain\Rooms\Channels\Email;
+
+use App\Domain\Rooms\Channels\Channel;
+
+/**
+ * E-mail parťáka: odesílatele označí adresa od poskytovatele.
+ */
+final class EmailChannel implements Channel
+{
+    public function name(): string
+    {
+        return 'email';
+    }
+
+    public function senderIdentifierType(): string
+    {
+        return 'email';
+    }
+}

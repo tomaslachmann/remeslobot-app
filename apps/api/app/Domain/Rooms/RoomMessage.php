@@ -1,0 +1,43 @@
+<?php
+
+namespace App\Domain\Rooms;
+
+use App\Support\Tenancy\BelongsToCompany;
+use Illuminate\Database\Eloquent\Concerns\HasUuids;
+use Illuminate\Database\Eloquent\Model;
+
+/**
+ * Zpráva v místnosti (CONTEXT: Zpráva), kořen agregátu. Vždy s autorem a kanálem.
+ *
+ * @property string $id
+ * @property string $company_id
+ * @property string $room_id
+ * @property MessageDirection $direction
+ * @property AuthorKind $author_kind
+ * @property string|null $author_person_id
+ * @property string $channel
+ * @property string $body
+ * @property string|null $provider
+ * @property string|null $provider_message_id
+ * @property int $version
+ */
+final class RoomMessage extends Model
+{
+    use BelongsToCompany, HasUuids;
+
+    protected $table = 'room_messages';
+
+    protected $guarded = [];
+
+    /** Čas s mikrosekundami: pořadí zpráv v místnosti je (`created_at`, `id`). */
+    protected $dateFormat = 'Y-m-d H:i:s.uO';
+
+    protected function casts(): array
+    {
+        return [
+            'direction' => MessageDirection::class,
+            'author_kind' => AuthorKind::class,
+            'version' => 'integer',
+        ];
+    }
+}

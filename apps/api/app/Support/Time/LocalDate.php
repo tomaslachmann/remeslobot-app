@@ -47,6 +47,16 @@ final readonly class LocalDate implements Stringable
         return (new DateTimeImmutable((string) $this, new DateTimeZone('UTC')))->getTimestamp();
     }
 
+    public function compare(self $other): int
+    {
+        return $this->utcMidnight() <=> $other->utcMidnight();
+    }
+
+    public function next(): self
+    {
+        return self::fromString(gmdate('Y-m-d', $this->utcMidnight() + 86400));
+    }
+
     public function __toString(): string
     {
         return sprintf('%04d-%02d-%02d', $this->year, $this->month, $this->day);

@@ -2,6 +2,8 @@
 
 namespace App\Domain\Jobs;
 
+use App\Domain\Actions\Actor;
+use App\Domain\Actions\ActorKind;
 use App\Domain\Actions\Rejection;
 
 /**
@@ -53,16 +55,24 @@ final class JobStatusPolicy
     ];
 
     /**
-     * Počáteční stav při založení. Zakázka ze strany zákazníka (zdroj je kanál) začíná vždy
-     * poptávkou; uživatel (zdroj {@see JobSources::MANUAL}) smí založit zakázku i v pozdějším
-     * stavu, typicky import starých zakázek přes chat. Zakladatel: „zakázka muze vzniknout bez
-     * stavu quoted, tak si vpodstate remeslnik importuje stare zakazky pres chat normalne“
-     * a „ale ne od zakaznika, pouze od uzivatele“. Že uživatel smí kterýkoli stav včetně
-     * koncových, je výklad manažera projektu, ne výslovné rozhodnutí zakladatele.
+     * Počáteční stav při založení rozhoduje podle toho, kdo zakázku zakládá, ne podle zdroje
+     * (ten je jen informace o kanálu). Zakladatel: „zakazka muze vzniknout bez stavu quoted,
+     * tak si vpodstate remeslnik importuje stare zakazky pres chat normalne“ a „ale ne od
+     * zakaznika, pouze od uzivatele“. Že uživatel smí kterýkoli stav včetně koncových, je
+     * výklad manažera projektu, ne výslovné rozhodnutí zakladatele.
+     *
+     * Uživatel firmy (`Tradesman`) smí jakýkoli stav, i ze zákaznického vlákna. Zákazník
+     * (`CustomerLink`) a ostatní aktéři jen poptávku. Asistent zatím také jen poptávku:
+     * `Actor` dnes nerozliší tah za uživatele v chatu s parťákem od zákaznického rozhovoru;
+     * rozlišení přinese #104 a pak se asistent za uživatele přidá sem.
+     *
+     * @var list<ActorKind>
      */
-    public function allowsInitial(JobStatus $status, string $source): bool
+    private const array USER_ACTORS = [ActorKind::Tradesman];
+
+    public function allowsInitial(JobStatus $status, Actor $actor): bool
     {
-        return $status === $this->initialStatus() || $source === JobSources::MANUAL;
+        return $status === $this->initialStatus() || in_array($actor->kind, self::USER_ACTORS, true);
     }
 
     /** Výchozí stav nové zakázky: první stav workflow. */

@@ -15,9 +15,10 @@ use App\Domain\Jobs\JobStatusPolicy;
 use App\Domain\People\Person;
 
 /**
- * Založí zakázku. Zdroj je jméno z {@see JobSources} (kanál zákazníka, nebo založení
- * uživatelem); jiný zdroj příkaz odmítne. Bez počátečního stavu vznikne poptávka; jiný stav
- * smí jen uživatel ({@see JobStatusPolicy::allowsInitial()}), uzavřená zakázka chce důvod.
+ * Založí zakázku. Zdroj je jméno z {@see JobSources} (kanál první zprávy, nebo ručně);
+ * jiný zdroj příkaz odmítne. Bez počátečního stavu vznikne poptávka; jiný stav smí jen
+ * uživatel firmy podle aktéra příkazu ({@see JobStatusPolicy::allowsInitial()}), zdroj o tom
+ * nerozhoduje. Uzavřená zakázka chce důvod.
  * Zákazník z jiné firmy je 404, ne tichý záznam bez vazby (složený cizí klíč to drží
  * i v databázi). Místo realizace bez adresy je odmítnutí `invalid_job_site`.
  *
@@ -47,8 +48,8 @@ final readonly class CreateJob implements Action
         }
         $policy = app(JobStatusPolicy::class);
         $status = $this->status ?? $policy->initialStatus();
-        if (! $policy->allowsInitial($status, $this->sourceChannel)) {
-            throw new Rejection('initial_status_not_allowed', 'Zakázka od zákazníka začíná poptávkou.', ['status' => $status->value]);
+        if (! $policy->allowsInitial($status, $context->actor)) {
+            throw new Rejection('initial_status_not_allowed', 'Jiný počáteční stav než poptávku smí jen uživatel firmy.', ['status' => $status->value]);
         }
 
         $site = $this->jobSite?->validated();

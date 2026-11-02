@@ -1,7 +1,8 @@
 <?php
 
+use App\Domain\Actions\Actor;
+use App\Domain\Actions\ActorKind;
 use App\Domain\Jobs\CloseReason;
-use App\Domain\Jobs\JobSources;
 use App\Domain\Jobs\JobStatus;
 use App\Domain\Jobs\JobStatusPolicy;
 
@@ -61,16 +62,22 @@ it('ruční přepis smí i dozadu, ale ne na tentýž stav, z koncového stavu a
     'zrušeno → domluveno' => [JobStatus::Cancelled, JobStatus::Agreed, false],
 ]);
 
-it('jiný počáteční stav než poptávku smí jen uživatel, zákazník začíná poptávkou', function (JobStatus $status, string $source, bool $allowed) {
-    expect((new JobStatusPolicy)->allowsInitial($status, $source))->toBe($allowed);
+it('jiný počáteční stav než poptávku smí jen uživatel firmy, zákazník a ostatní začínají poptávkou', function (JobStatus $status, ActorKind $kind, bool $allowed) {
+    $actor = new Actor($kind, '0194f1d2-7c1e-7a3b-9c4d-5e6f7a8b9c0d', '0194f1d2-7c1e-7a3b-9c4d-5e6f7a8b9c0e');
+
+    expect((new JobStatusPolicy)->allowsInitial($status, $actor))->toBe($allowed);
 })->with([
-    'uživatel: poptávka' => [JobStatus::Enquiry, JobSources::MANUAL, true],
-    'uživatel: domluveno' => [JobStatus::Agreed, JobSources::MANUAL, true],
-    'uživatel: dokončeno' => [JobStatus::Completed, JobSources::MANUAL, true],
-    'uživatel: ztraceno' => [JobStatus::Lost, JobSources::MANUAL, true],
-    'zákazník: poptávka' => [JobStatus::Enquiry, 'sms', true],
-    'zákazník: domluveno' => [JobStatus::Agreed, 'storefront', false],
-    'zákazník: dokončeno' => [JobStatus::Completed, 'email', false],
+    'uživatel: poptávka' => [JobStatus::Enquiry, ActorKind::Tradesman, true],
+    'uživatel: domluveno' => [JobStatus::Agreed, ActorKind::Tradesman, true],
+    'uživatel: dokončeno' => [JobStatus::Completed, ActorKind::Tradesman, true],
+    'uživatel: ztraceno' => [JobStatus::Lost, ActorKind::Tradesman, true],
+    'zákazník: poptávka' => [JobStatus::Enquiry, ActorKind::CustomerLink, true],
+    'zákazník: domluveno' => [JobStatus::Agreed, ActorKind::CustomerLink, false],
+    'zákazník: dokončeno' => [JobStatus::Completed, ActorKind::CustomerLink, false],
+    // Asistent za uživatele se od zákaznického rozhovoru zatím nerozliší (#104).
+    'asistent: poptávka' => [JobStatus::Enquiry, ActorKind::Assistant, true],
+    'asistent: domluveno' => [JobStatus::Agreed, ActorKind::Assistant, false],
+    'systém: domluveno' => [JobStatus::Agreed, ActorKind::System, false],
 ]);
 
 it('výchozí počáteční stav je poptávka', function () {

@@ -1,5 +1,6 @@
 <?php
 
+use App\Domain\Actions\Actor;
 use App\Domain\Actions\Outcome;
 use App\Domain\Jobs\Actions\CreateJob;
 use App\Domain\Jobs\CloseReason;
@@ -123,7 +124,7 @@ it('uživatel založí zakázku rovnou jako domluvenou i dokončenou (import) je
     [$a] = Firmy::dve();
     $customer = People::create($a, 'Jan Novák', '777123456');
 
-    $result = Jobs::run($a, new CreateJob($customer, 'Stará koupelna', status: $status));
+    $result = Jobs::asTradesman($a, new CreateJob($customer, 'Stará koupelna', status: $status));
 
     $job = Jobs::load($a, (string) $result->data['job_id']);
     expect($result->outcome)->toBe(Outcome::Ok)
@@ -141,15 +142,15 @@ it('import ztracené zakázky chce důvod stejně jako přechod', function () {
     [$a] = Firmy::dve();
     $customer = People::create($a, 'Jan Novák', '777123456');
 
-    $withoutReason = Jobs::run($a, new CreateJob($customer, 'Stará koupelna', status: JobStatus::Lost));
-    $wrongReason = Jobs::run($a, new CreateJob($customer, 'Stará koupelna', status: JobStatus::Lost, closeReason: CloseReason::CompanyCancelled));
+    $withoutReason = Jobs::asTradesman($a, new CreateJob($customer, 'Stará koupelna', status: JobStatus::Lost));
+    $wrongReason = Jobs::asTradesman($a, new CreateJob($customer, 'Stará koupelna', status: JobStatus::Lost, closeReason: CloseReason::CompanyCancelled));
 
     expect($withoutReason->outcome)->toBe(Outcome::Rejected)
         ->and($withoutReason->data['code'])->toBe('close_reason_required')
         ->and($wrongReason->data['code'])->toBe('close_reason_not_allowed')
         ->and(Jobs::count($a))->toBe(0);
 
-    $withReason = Jobs::run($a, new CreateJob($customer, 'Stará koupelna', status: JobStatus::Lost, closeReason: CloseReason::Price, closeNote: 'Drahé'));
+    $withReason = Jobs::asTradesman($a, new CreateJob($customer, 'Stará koupelna', status: JobStatus::Lost, closeReason: CloseReason::Price, closeNote: 'Drahé'));
     $job = Jobs::load($a, (string) $withReason->data['job_id']);
 
     expect($job->status)->toBe(JobStatus::Lost)
@@ -158,20 +159,26 @@ it('import ztracené zakázky chce důvod stejně jako přechod', function () {
         ->and(Jobs::events($a)[0]['payload']['close_reason'])->toBe('price');
 });
 
-it('zakázka od zákazníka začíná vždy poptávkou; jiný počáteční stav smí jen uživatel', function () {
+it('jiný počáteční stav než poptávku smí jen uživatel firmy, zdroj o tom nerozhoduje', function () {
     [$a] = Firmy::dve();
     $customer = People::create($a, 'Jan Novák', '777123456');
 
-    $fromCustomer = Jobs::run($a, new CreateJob($customer, 'Koupelna', sourceChannel: 'storefront', status: JobStatus::Agreed));
+    $byCustomer = Jobs::run($a, new CreateJob($customer, 'Koupelna', status: JobStatus::Completed), actor: Actor::customerLink($a->id, $customer));
+    $byAssistant = Jobs::run($a, new CreateJob($customer, 'Koupelna', status: JobStatus::Agreed), actor: Actor::assistant($a->id));
 
-    expect($fromCustomer->outcome)->toBe(Outcome::Rejected)
-        ->and($fromCustomer->data['code'])->toBe('initial_status_not_allowed')
+    expect($byCustomer->outcome)->toBe(Outcome::Rejected)
+        ->and($byCustomer->data['code'])->toBe('initial_status_not_allowed')
+        ->and($byAssistant->outcome)->toBe(Outcome::Rejected)
+        ->and($byAssistant->data['code'])->toBe('initial_status_not_allowed')
         ->and(Jobs::count($a))->toBe(0);
 
-    $fromUser = Jobs::run($a, new CreateJob($customer, 'Koupelna', sourceChannel: JobSources::MANUAL, status: JobStatus::Agreed));
+    $fromSmsThread = Jobs::asTradesman($a, new CreateJob($customer, 'Koupelna', sourceChannel: 'sms', status: JobStatus::Agreed));
+    $enquiryByAssistant = Jobs::run($a, new CreateJob($customer, 'Koupelna', sourceChannel: 'sms'), actor: Actor::assistant($a->id));
 
-    expect($fromUser->outcome)->toBe(Outcome::Ok)
-        ->and(Jobs::load($a, (string) $fromUser->data['job_id'])->status)->toBe(JobStatus::Agreed);
+    expect($fromSmsThread->outcome)->toBe(Outcome::Ok)
+        ->and(Jobs::load($a, (string) $fromSmsThread->data['job_id'])->status)->toBe(JobStatus::Agreed)
+        ->and(Jobs::load($a, (string) $fromSmsThread->data['job_id'])->source_channel)->toBe('sms')
+        ->and($enquiryByAssistant->outcome)->toBe(Outcome::Ok);
 });
 
 it('události zakázky nesou typovanou vazbu job_id, jiné agregáty ne', function () {

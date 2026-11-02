@@ -16,9 +16,10 @@ use Illuminate\Support\Facades\DB;
  */
 final class CompanyActions
 {
-    public static function run(Company $company, Action $action, ?string $key = null): Result
+    /** Bez aktéra běží akce jako systém firmy. */
+    public static function run(Company $company, Action $action, ?string $key = null, ?Actor $actor = null): Result
     {
-        return app(Actions::class)->run(Actor::system($company->id), $action, $key);
+        return app(Actions::class)->run($actor ?? Actor::system($company->id), $action, $key);
     }
 
     public static function count(Company $company, string $table): int

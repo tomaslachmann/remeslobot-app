@@ -19,6 +19,9 @@ final class Cursor
     /** Nejdelší odklad po opakovaném selhání (sekundy). */
     private const int MAX_BACKOFF = 900;
 
+    /** Exponent, od kterého je odklad vždy nejdelší (2^10 s > 900 s); dál by `power` jen přetékal. */
+    private const int MAX_EXPONENT = 10;
+
     /**
      * Kde konzument stojí; `null`, když po selhání ještě čeká na další pokus. Nový kurzor
      * založí podle `$start`.
@@ -26,7 +29,7 @@ final class Cursor
     public static function due(string $consumer, StartFrom $start): ?Position
     {
         DB::insert(
-            "insert into event_consumers (name, last_tx_id, last_seq) values (?, {$start->initialTxId()}, 0) on conflict (name) do nothing",
+            sprintf('insert into event_consumers (name, last_tx_id, last_seq) values (?, %s, 0) on conflict (name) do nothing', self::initialTxId($start)),
             [$consumer],
         );
         $row = DB::selectOne(
@@ -90,13 +93,24 @@ final class Cursor
         $row = DB::selectOne(<<<'SQL'
             update event_consumers c
             set failed_seq = ?, failures = n.failures, updated_at = now(),
-                retry_at = now() + least(power(2, n.failures - 1), ?) * interval '1 second'
+                retry_at = now() + least(power(2, least(n.failures - 1, ?)), ?) * interval '1 second'
             from (select case when failed_seq = ? then failures + 1 else 1 end as failures from event_consumers where name = ?) n
             where c.name = ?
             returning c.failures
-            SQL, [$at->seq, self::MAX_BACKOFF, $at->seq, $consumer, $consumer]);
+            SQL, [$at->seq, self::MAX_EXPONENT, self::MAX_BACKOFF, $at->seq, $consumer, $consumer]);
 
         return $row instanceof stdClass && is_int($row->failures) ? $row->failures : 1;
+    }
+
+    /**
+     * Transakce počátečního kurzoru jako výraz SQL (`seq` je vždy 0).
+     */
+    private static function initialTxId(StartFrom $start): string
+    {
+        return match ($start) {
+            StartFrom::Beginning => "'0'::xid8",
+            StartFrom::Now => 'pg_snapshot_xmin(pg_current_snapshot())',
+        };
     }
 
     private static function position(stdClass $row): Position

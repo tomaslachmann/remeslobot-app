@@ -1,12 +1,14 @@
 <?php
 
-namespace App\Domain\Events\Internal;
+namespace App\Support\Registry;
 
 use Closure;
 use LogicException;
 
 /**
- * Registr variant podle jména: dvě varianty se stejným jménem jsou chyba při sestavení registru.
+ * Registr variant podle jména (typy událostí, konzumenti; dál stavební kameny Hlídače,
+ * nástroje parťáka…): dvě varianty se stejným jménem jsou chyba při sestavení registru.
+ * Každý nový registr variant ho používá, ne vlastní kontrolu.
  */
 final class UniqueNames
 {

@@ -324,3 +324,35 @@ it('nový konzument začne od začátku logu, nebo až od teď', function (Start
     'od začátku' => [StartFrom::Beginning, [1, 2]],
     'od teď' => [StartFrom::Now, [2]],
 ]);
+
+it('odklad po tisících selhání nepřeteče a zůstane nejdelší', function () {
+    [$a] = Firmy::dve();
+    recordValue($a, 1);
+    Exceptions::fake();
+    RecordingConsumer::$failOn = 1;
+    $owner = DB::connection(Connections::OWNER);
+    // První selhání založí záznam; pak jako by na té události selhával 2000krát.
+    consume();
+    $owner->update("update event_consumers set failures = 2000, retry_at = null where name = 'test.recording'");
+
+    expect(consume())->toBe(0)
+        ->and($owner->selectOne("select failures, extract(epoch from retry_at - updated_at)::float as backoff from event_consumers where name = 'test.recording'"))
+        ->toMatchObject(['failures' => 2001, 'backoff' => 900.0]);
+});
+
+it('když nejde zapsat ani selhání, worker nespadne a obojí nahlásí', function () {
+    [$a] = Firmy::dve();
+    consume();
+    recordValue($a, 1);
+    Exceptions::fake();
+    RecordingConsumer::$failOn = 1;
+    DB::beforeExecuting(function (string $sql) {
+        if (str_contains($sql, 'update event_consumers c')) {
+            throw new RuntimeException('Zápis selhání se nepovedl.');
+        }
+    });
+
+    expect(consume())->toBe(0);
+    Exceptions::assertReported(fn (RuntimeException $e) => $e->getMessage() === 'Zápis selhání se nepovedl.');
+    Exceptions::assertReported(ConsumerFailed::class);
+});

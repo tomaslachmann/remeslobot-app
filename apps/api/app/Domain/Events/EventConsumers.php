@@ -5,7 +5,7 @@ namespace App\Domain\Events;
 use App\Domain\Events\Internal\ConsumerFailed;
 use App\Domain\Events\Internal\Cursor;
 use App\Domain\Events\Internal\Position;
-use App\Domain\Events\Internal\UniqueNames;
+use App\Support\Registry\UniqueNames;
 use App\Support\Tenancy\CompanyContext;
 use LogicException;
 use Throwable;
@@ -62,9 +62,7 @@ final class EventConsumers
             try {
                 $handled = $this->handle($consumer, $cursor, $next);
             } catch (Throwable $e) {
-                if (Cursor::fail($consumer->name(), $next) === 1) {
-                    report(ConsumerFailed::at($consumer->name(), $next, $e));
-                }
+                $this->failed($consumer, $next, $e);
 
                 break;
             }
@@ -79,6 +77,24 @@ final class EventConsumers
         }
 
         return $processed;
+    }
+
+    /**
+     * Zapíše selhání a odloží další pokus; nahlásí jen první selhání na události. Když nejde
+     * zapsat ani selhání, nahlásí obojí a worker pokračuje dalším konzumentem.
+     */
+    private function failed(Consumer $consumer, Position $at, Throwable $e): void
+    {
+        try {
+            $first = Cursor::fail($consumer->name(), $at) === 1;
+        } catch (Throwable $notRecorded) {
+            report($notRecorded);
+            $first = true;
+        }
+
+        if ($first) {
+            report(ConsumerFailed::at($consumer->name(), $at, $e));
+        }
     }
 
     private function handle(Consumer $consumer, Position $from, Position $to): bool

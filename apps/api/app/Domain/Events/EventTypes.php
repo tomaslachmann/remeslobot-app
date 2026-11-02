@@ -2,8 +2,8 @@
 
 namespace App\Domain\Events;
 
-use App\Domain\Events\Internal\UniqueNames;
 use App\Domain\Events\Schema\ForbiddenFields;
+use App\Support\Registry\UniqueNames;
 use InvalidArgumentException;
 use LogicException;
 

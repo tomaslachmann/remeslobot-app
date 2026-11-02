@@ -2,37 +2,36 @@
 
 namespace App\Domain\Ai\Internal\Evals;
 
+use App\Domain\Ai\Internal\Canonical\PromptFields;
 use App\Domain\Ai\Message;
+use App\Domain\Ai\Prompt;
 use App\Domain\Ai\Role;
 use App\Domain\Ai\Text;
-use App\Domain\Ai\Tool;
+use Closure;
 use InvalidArgumentException;
 use stdClass;
 use Symfony\Component\Yaml\Yaml;
 
 /**
  * Jeden případ eval sady, načtený z YAML v `evals/cases`, v kanonickém formátu portu (nástroj
- * s `parameters_schema`, doménové důvody zastavení). Formát je popsaný v ukázkovém případu
- * `evals/cases/predstaveni-jako-ai.yaml`.
+ * s `parameters_schema`, doménové důvody zastavení). Nese celý `Prompt` včetně přemýšlení,
+ * úsilí, schématu odpovědi, paralelních volání a stabilního prefixu, aby eval běžel se stejnými
+ * parametry jako režim; tato pole čte {@see PromptFields} stejně jako kodek, chybějící klíč
+ * nechá výchozí hodnotu `Promptu`. Zprávy jsou v YAML zjednodušené (role a text). Formát je
+ * popsaný v ukázkovém případu `evals/cases/predstaveni-jako-ai.yaml`.
  */
 final readonly class EvalCase
 {
-    /**
-     * @param  list<Message>  $messages
-     * @param  list<Tool>  $tools
-     */
     public function __construct(
         public string $id,
         public string $description,
-        public string $system,
-        public array $messages,
-        public array $tools,
+        public Prompt $prompt,
         public Expectations $expect,
     ) {}
 
     public static function fromFile(string $path): self
     {
-        // Objekty jako objekty: schéma parametrů jde modelu jako JSON a `{}` v něm musí zůstat `{}`.
+        // Objekty jako objekty: schémata jdou modelu jako JSON a `{}` v nich musí zůstat `{}`.
         $raw = Yaml::parseFile($path, Yaml::PARSE_OBJECT_FOR_MAP);
 
         if (! $raw instanceof stdClass) {
@@ -49,7 +48,6 @@ final readonly class EvalCase
         $id = $data['id'] ?? null;
         $system = $data['system'] ?? null;
         $messages = $data['messages'] ?? null;
-        $tools = $raw->tools ?? [];
         $expect = $data['expect'] ?? null;
         $description = $data['description'] ?? '';
 
@@ -62,35 +60,41 @@ final readonly class EvalCase
         if (! is_array($messages) || $messages === []) {
             throw $field('messages', $messages);
         }
-        if (! is_array($tools)) {
-            throw $field('tools', $tools);
-        }
         if (! is_array($expect)) {
             throw $field('expect', $expect);
+        }
+
+        try {
+            $options = PromptFields::withDefaults()->read($raw);
+        } catch (InvalidArgumentException $e) {
+            throw new InvalidArgumentException("{$path}: {$e->getMessage()}", previous: $e);
         }
 
         return new self(
             id: $id,
             description: is_string($description) ? trim($description) : '',
-            system: $system,
-            messages: array_values(array_map(function (mixed $message) use ($field): Message {
-                if (! is_array($message) || ! is_string($message['content'] ?? null)) {
-                    throw $field('messages', $message);
-                }
-
-                $role = Role::tryFrom(is_string($message['role'] ?? null) ? $message['role'] : '')
-                    ?? throw $field('messages.role', $message['role'] ?? null);
-
-                return new Message($role, [new Text($message['content'])]);
-            }, $messages)),
-            tools: array_values(array_map(function (mixed $tool) use ($field): Tool {
-                if (! $tool instanceof stdClass || ! is_string($tool->name ?? null) || ! is_string($tool->description ?? null) || ! ($tool->parameters_schema ?? null) instanceof stdClass) {
-                    throw $field('tools', $tool);
-                }
-
-                return new Tool($tool->name, $tool->description, json_encode($tool->parameters_schema, JSON_THROW_ON_ERROR));
-            }, $tools)),
+            prompt: new Prompt(
+                $system,
+                array_values(array_map(fn (mixed $message) => self::message($message, $field), $messages)),
+                Prompt::PURPOSE_EVAL,
+                ...$options,
+            ),
             expect: Expectations::fromArray($expect, $path),
         );
+    }
+
+    /**
+     * @param  Closure(string, mixed): InvalidArgumentException  $field
+     */
+    private static function message(mixed $message, Closure $field): Message
+    {
+        if (! is_array($message) || ! is_string($message['content'] ?? null)) {
+            throw $field('messages', $message);
+        }
+
+        $role = Role::tryFrom(is_string($message['role'] ?? null) ? $message['role'] : '')
+            ?? throw $field('messages.role', $message['role'] ?? null);
+
+        return new Message($role, [new Text($message['content'])]);
     }
 }

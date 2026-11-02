@@ -8,6 +8,7 @@ use App\Domain\Ai\Stream\Event;
 use App\Domain\Ai\Tool;
 use App\Domain\Company\Company;
 use App\Support\Tenancy\CompanyContext;
+use PHPUnit\Util\ExcludeList;
 use Tests\Support\RefreshDatabaseAsOwner;
 use Tests\TestCase;
 
@@ -16,6 +17,10 @@ pest()->extend(TestCase::class)
     ->in('Feature');
 
 pest()->extend(TestCase::class)->in('Integration');
+
+// opis/json-schema zkouší regex v `pattern` přes `@preg_match`; potlačené varování je záměr
+// knihovny (neplatný regex = neplatné schéma), ne chyba testu.
+ExcludeList::addDirectory(dirname(__DIR__).'/vendor/opis/json-schema/src');
 
 /**
  * Zavolá port modelu za firmu tak, jak to dělá tah parťáka: v actingFor firmy, bez transakce.

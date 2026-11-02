@@ -18,6 +18,33 @@ final class JsonFields
         return is_string($value) ? $value : throw self::invalid($field, $value);
     }
 
+    /**
+     * Řetězec, který smí chybět nebo být `null`.
+     */
+    public static function optionalString(stdClass $object, string $field): ?string
+    {
+        $value = $object->{$field} ?? null;
+
+        return $value === null || is_string($value) ? $value : throw self::invalid($field, $value);
+    }
+
+    /**
+     * Seznam řetězců.
+     *
+     * @return list<string>
+     */
+    public static function strings(stdClass $object, string $field): array
+    {
+        $value = $object->{$field} ?? null;
+
+        if (! is_array($value) || ! array_is_list($value) || array_filter($value, fn ($item) => ! is_string($item)) !== []) {
+            throw self::invalid($field, $value);
+        }
+
+        /** @var list<string> */
+        return $value;
+    }
+
     public static function int(stdClass $object, string $field): int
     {
         $value = $object->{$field} ?? null;

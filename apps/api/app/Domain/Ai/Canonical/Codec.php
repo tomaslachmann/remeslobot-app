@@ -3,6 +3,7 @@
 namespace App\Domain\Ai\Canonical;
 
 use App\Domain\Ai\Block;
+use App\Domain\Ai\Internal\Canonical\PromptFields;
 use App\Domain\Ai\Internal\JsonFields;
 use App\Domain\Ai\Internal\JsonObject;
 use App\Domain\Ai\Message;
@@ -32,7 +33,8 @@ use stdClass;
  */
 final class Codec
 {
-    public const int FORMAT_VERSION = 1;
+    /** 2: request nese `strict` nástrojů, `output_schema`, `effort`, `thinking`, `parallel_calls` a `stable_prefix` (#103). */
+    public const int FORMAT_VERSION = 2;
 
     /**
      * Prompt nebo odpověď jako kanonický JSON.
@@ -51,18 +53,13 @@ final class Codec
         $request = self::open($json);
 
         return new Prompt(
-            system: JsonFields::string($request, 'system'),
-            messages: array_map(fn (stdClass $message) => new Message(
+            JsonFields::string($request, 'system'),
+            array_map(fn (stdClass $message) => new Message(
                 Role::tryFrom(JsonFields::string($message, 'role')) ?? throw new InvalidArgumentException('Neznámá role zprávy.'),
                 self::blocks($message),
             ), JsonFields::objects($request, 'messages')),
-            purpose: JsonFields::string($request, 'purpose'),
-            tools: array_map(fn (stdClass $tool) => new Tool(
-                JsonFields::string($tool, 'name'),
-                JsonFields::string($tool, 'description'),
-                JsonObject::encode(JsonFields::object($tool, 'parameters_schema')),
-            ), JsonFields::objects($request, 'tools')),
-            maxTokens: JsonFields::optionalInt($request, 'max_tokens'),
+            JsonFields::string($request, 'purpose'),
+            ...PromptFields::canonical()->read($request),
         );
     }
 
@@ -112,8 +109,17 @@ final class Codec
                 'name' => $tool->name,
                 'description' => $tool->description,
                 'parameters_schema' => JsonObject::decode($tool->parametersSchema, 'Schéma parametrů nástroje'),
+                'strict' => $tool->strict,
             ], $prompt->tools),
             'max_tokens' => $prompt->maxTokens,
+            'output_schema' => $prompt->outputSchema === null ? null : [
+                'name' => $prompt->outputSchema->name,
+                'schema' => JsonObject::decode($prompt->outputSchema->schema, 'Schéma odpovědi'),
+            ],
+            'effort' => $prompt->effort?->value,
+            'thinking' => $prompt->thinking->value,
+            'parallel_calls' => $prompt->parallelToolCalls,
+            'stable_prefix' => $prompt->stablePrefix,
         ];
     }
 

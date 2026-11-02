@@ -2,12 +2,14 @@
 
 namespace App\Domain\Ai\Internal\Provider;
 
+use App\Domain\Ai\Effort;
 use App\Domain\Ai\Internal\Transport\SseEvent;
 use App\Domain\Ai\Internal\Transport\Transport;
 use App\Domain\Ai\Model;
 use App\Domain\Ai\ModelFailed;
 use App\Domain\Ai\Prompt;
 use App\Domain\Ai\Reply;
+use App\Domain\Ai\Thinking;
 use Closure;
 use Generator;
 use Throwable;
@@ -93,6 +95,11 @@ final readonly class ProviderModel implements Model
                 throw $this->failed($e);
             }
         }
+    }
+
+    public function assertSupports(Thinking $thinking, ?Effort $effort = null): void
+    {
+        $this->translator->assertSupports($thinking, $effort);
     }
 
     private function failed(Throwable $e): ModelFailed

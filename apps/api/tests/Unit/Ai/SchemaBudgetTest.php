@@ -1,0 +1,104 @@
+<?php
+
+use App\Domain\Ai\Internal\Evals\EvalCase;
+use App\Domain\Ai\OutputSchema;
+use App\Domain\Ai\SchemaBudget;
+use App\Domain\Ai\Tool;
+
+/*
+ * Rozpočet strict schémat na request v průniku poskytovatelů (H5, návrh §1.7): nejvýš 12 strict
+ * nástrojů, 0 volitelných a 10 union parametrů (nullable pole je union).
+ */
+
+/**
+ * Strict nástroj s danými vlastnostmi; všechny jsou povinné, pokud `$optional` neřekne jinak.
+ *
+ * @param  array<string, mixed>  $properties
+ * @param  list<string>  $optional
+ */
+function strictTool(string $name, array $properties = ['text' => ['type' => 'string']], array $optional = [], bool $strict = true): Tool
+{
+    $schema = [
+        'type' => 'object',
+        'properties' => (object) $properties,
+        'required' => array_values(array_diff(array_keys($properties), $optional)),
+        'additionalProperties' => false,
+    ];
+
+    return new Tool($name, 'Nástroj.', (string) json_encode($schema), $strict);
+}
+
+/**
+ * @return list<Tool>
+ */
+function strictTools(int $count): array
+{
+    return array_map(fn (int $i) => strictTool("nastroj_{$i}"), range(1, $count));
+}
+
+/**
+ * Vlastnosti, z nichž `$count` je nullable (union).
+ *
+ * @return array<string, mixed>
+ */
+function nullableProperties(int $count): array
+{
+    $properties = [];
+    foreach (range(1, $count) as $i) {
+        $properties["pole_{$i}"] = $i % 2 === 0 ? ['type' => ['string', 'null']] : ['anyOf' => [['type' => 'integer'], ['type' => 'null']]];
+    }
+
+    return $properties;
+}
+
+it('vejde se na hranici: 12 strict nástrojů, 0 volitelných, 10 union parametrů', function () {
+    $tools = [...strictTools(11), strictTool('reply_customer', nullableProperties(10))];
+
+    expect(SchemaBudget::of($tools)->violations())->toBe([]);
+});
+
+it('selže nad 12 strict nástroji', function () {
+    expect(SchemaBudget::of(strictTools(13))->violations())->toBe(['13 strict nástrojů, nejvýš 12']);
+});
+
+it('selže na prvním volitelném parametru, i hluboko ve schématu', function (array $properties, array $optional) {
+    expect(SchemaBudget::of([strictTool('propose_invoice', $properties, $optional)])->violations())->toBe(['1 volitelných parametrů, nejvýš 0']);
+})->with([
+    'na nejvyšší úrovni' => [['text' => ['type' => 'string'], 'poznamka' => ['type' => 'string']], ['poznamka']],
+    'v položce pole' => [['radky' => ['type' => 'array', 'items' => [
+        'type' => 'object',
+        'properties' => ['mnozstvi' => ['type' => 'number'], 'jednotka' => ['type' => 'string']],
+        'required' => ['mnozstvi'],
+        'additionalProperties' => false,
+    ]]], []],
+]);
+
+it('selže nad 10 union parametry; nullable pole i anyOf se počítají napříč strict nástroji a schématem odpovědi', function () {
+    $output = new OutputSchema('delta', (string) json_encode([
+        'type' => 'object',
+        'properties' => ['zmeny' => ['type' => 'array', 'items' => [
+            'type' => 'object',
+            'properties' => ['hodnota' => ['anyOf' => [['type' => 'string'], ['type' => 'number']]]],
+            'required' => ['hodnota'],
+            'additionalProperties' => false,
+        ]]],
+        'required' => ['zmeny'],
+        'additionalProperties' => false,
+    ]));
+    $budget = SchemaBudget::of([strictTool('a', nullableProperties(6)), strictTool('b', nullableProperties(4))], $output);
+
+    expect([$budget->strictTools, $budget->optionalParameters, $budget->unionParameters])->toBe([2, 0, 11])
+        ->and($budget->violations())->toBe(['11 union parametrů (nullable pole včetně), nejvýš 10']);
+});
+
+it('nestrict nástroje do rozpočtu nepatří', function () {
+    $loose = strictTool('hledej_cenik', [...nullableProperties(20), 'dotaz' => ['type' => 'string']], ['dotaz'], strict: false);
+
+    expect(SchemaBudget::of([...strictTools(12), $loose])->violations())->toBe([]);
+});
+
+it('každý případ eval sady se do rozpočtu vejde', function (string $path) {
+    $case = EvalCase::fromFile($path);
+
+    expect(SchemaBudget::of($case->prompt->tools, $case->prompt->outputSchema)->violations())->toBe([]);
+})->with(fn () => glob(__DIR__.'/../../../evals/cases/*.yaml') ?: []);

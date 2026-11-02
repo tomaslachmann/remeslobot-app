@@ -2,7 +2,10 @@
 
 namespace App\Domain\Ai\Internal\Provider;
 
+use App\Domain\Ai\Effort;
+use App\Domain\Ai\ModelFailed;
 use App\Domain\Ai\Prompt;
+use App\Domain\Ai\Thinking;
 
 /**
  * Překladač jednoho formátu API (Anthropic Messages, OpenAI Responses): čistý převod mezi
@@ -15,6 +18,11 @@ interface Translator
      * modelu vynechá.
      */
     public function request(Prompt $prompt): ProviderRequest;
+
+    /**
+     * @throws ModelFailed když model překladače přemýšlení s tímto úsilím neumí
+     */
+    public function assertSupports(Thinking $thinking, ?Effort $effort): void;
 
     /**
      * Čtenář streamu jednoho volání. Bloky a události skládá do `$reply`.

@@ -11,6 +11,10 @@ use InvalidArgumentException;
  * Tvar rozhovoru je invariant: na každou odpověď s voláním nástrojů navazuje zpráva, která
  * obsahuje právě výsledky všech jejích volání, v jejich pořadí a bez textu. Jinak by ho
  * poskytovatel odmítl, nebo by model pracoval s výsledkem jiného volání.
+ *
+ * Systém je stabilní prefix (`$stablePrefix`: segmenty, které se mezi tahy nemění) a za ním
+ * proměnná část (`$system`). Nástroje k prefixu patří vždy (mají stabilní pořadí). Jak se prefix
+ * cachuje (breakpointy, TTL, klíč cache), rozhoduje překladač; doména jen říká, co je stabilní.
  */
 final readonly class Prompt
 {
@@ -25,8 +29,12 @@ final readonly class Prompt
      * @param  list<Tool>  $tools
      * @param  string  $purpose  k čemu volání slouží (např. {@see self::PURPOSE_TURN}, {@see self::PURPOSE_EVAL}), pro záznam volání
      * @param  int|null  $maxTokens  `null` znamená výchozí hodnotu z konfigurace
+     * @param  OutputSchema|null  $outputSchema  model odpoví JSON objektem podle schématu
+     * @param  Effort|null  $effort  `null` znamená výchozí hodnotu z konfigurace (`AI_EFFORT`), jinak modelu
+     * @param  bool  $parallelToolCalls  smí model v jedné odpovědi volat víc nástrojů
+     * @param  list<string>  $stablePrefix  segmenty systému před `$system` (ne jen bílé znaky), neměnné napříč tahy
      *
-     * @throws InvalidArgumentException když rozhovor porušuje tvar
+     * @throws InvalidArgumentException když rozhovor porušuje tvar nebo je segment prefixu prázdný
      */
     public function __construct(
         public string $system,
@@ -34,8 +42,38 @@ final readonly class Prompt
         public string $purpose,
         public array $tools = [],
         public ?int $maxTokens = null,
+        public ?OutputSchema $outputSchema = null,
+        public ?Effort $effort = null,
+        public Thinking $thinking = Thinking::Adaptive,
+        public bool $parallelToolCalls = true,
+        public array $stablePrefix = [],
     ) {
         self::assertShape($messages);
+
+        foreach ($stablePrefix as $segment) {
+            if (trim($segment) === '') {
+                throw new InvalidArgumentException('Segment stabilního prefixu nesmí být prázdný.');
+            }
+        }
+    }
+
+    /**
+     * Týž prompt s daným úsilím.
+     */
+    public function withEffort(Effort $effort): self
+    {
+        return new self(
+            system: $this->system,
+            messages: $this->messages,
+            purpose: $this->purpose,
+            tools: $this->tools,
+            maxTokens: $this->maxTokens,
+            outputSchema: $this->outputSchema,
+            effort: $effort,
+            thinking: $this->thinking,
+            parallelToolCalls: $this->parallelToolCalls,
+            stablePrefix: $this->stablePrefix,
+        );
     }
 
     /**

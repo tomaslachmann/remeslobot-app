@@ -26,6 +26,7 @@
       "strict": false
     }
   ],
+  "parallel_tool_calls": true,
   "max_output_tokens": 1024,
   "reasoning": {"effort": "low"},
   "include": ["reasoning.encrypted_content"],

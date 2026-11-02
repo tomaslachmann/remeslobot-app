@@ -2,6 +2,8 @@
 
 namespace App\Domain\Ai\Internal\Recording;
 
+use App\Domain\Ai\Effort;
+use App\Domain\Ai\Internal\Schemas\ReplyCheck;
 use App\Domain\Ai\Model;
 use App\Domain\Ai\ModelFailed;
 use App\Domain\Ai\Prompt;
@@ -11,6 +13,7 @@ use App\Domain\Ai\Stream\Event;
 use App\Domain\Ai\Stream\Failed;
 use App\Domain\Ai\Stream\FailureCategory;
 use App\Domain\Ai\Stream\TextDelta;
+use App\Domain\Ai\Thinking;
 use Closure;
 use RuntimeException;
 use Throwable;
@@ -26,14 +29,25 @@ use Throwable;
  *
  * Firma záznamu je firma ze `CompanyContext::actingFor()` volajícího; transakci volání
  * nepotřebuje a neotevírá. Bez firmy smí jen eval ({@see ModelCall::companyFor()}).
+ *
+ * Prompt bez úsilí dostane výchozí úsilí z konfigurace ještě před voláním, takže záznam
+ * obsahuje úsilí, se kterým se opravdu volalo.
+ *
+ * Odpověď ověří proti schématům promptu ({@see ReplyCheck}) pro každý adaptér na jednom místě.
+ * Odpověď mimo schéma je selhání (`error` s kategorií `provider`), ale záznam ji nese i s tokeny
+ * a cenou, protože se utratila.
  */
 final readonly class RecordingModel implements Model
 {
+    /**
+     * @param  Effort|null  $defaultEffort  úsilí pro prompt, který žádné nemá (`AI_EFFORT`)
+     */
     public function __construct(
         private Model $inner,
         private string $provider,
         private string $model,
         private Pricing $pricing,
+        private ?Effort $defaultEffort = null,
     ) {}
 
     public function reply(Prompt $prompt, ?Closure $onEvent = null): Reply
@@ -51,6 +65,11 @@ final readonly class RecordingModel implements Model
     public function measure(Prompt $prompt, ?Closure $onEvent = null): CallMeasurement
     {
         $companyId = ModelCall::companyFor($prompt);
+
+        if ($prompt->effort === null && $this->defaultEffort !== null) {
+            $prompt = $prompt->withEffort($this->defaultEffort);
+        }
+
         $started = hrtime(true);
         $firstText = null;
         /** @var Throwable|null $callerFailed nastaví `$forward`, když selže `$onEvent` volajícího */
@@ -96,15 +115,48 @@ final readonly class RecordingModel implements Model
             $firstText,
             $this->pricing->microUsd($this->model, $reply->usage),
         );
+        $category = FailureCategory::Provider;
+        $violations = self::violations($prompt, $reply);
+
+        if ($violations !== []) {
+            $call = $call->failedWith(ModelFailed::because('Odpověď neodpovídá schématu: '.implode('; ', $violations)));
+        }
+
         $callId = $this->record($companyId, $prompt, $call);
 
         if ($callId !== null) {
             $call = $call->recordedAs($callId);
-        } elseif ($prompt->purpose === Prompt::PURPOSE_TURN) {
+        } elseif ($prompt->purpose === Prompt::PURPOSE_TURN && $call->answer() !== null) {
             $call = $call->failedWith(ModelFailed::because('Volání tahu se nepodařilo zaznamenat, odpověď se nepoužije.'));
+            $category = FailureCategory::NotRecorded;
         }
 
-        return $this->finish($call, $onEvent, FailureCategory::NotRecorded);
+        return $this->finish($call, $onEvent, $category);
+    }
+
+    /**
+     * Výchozí úsilí z konfigurace platí i pro dotaz na schopnosti, stejně jako pro volání.
+     */
+    public function assertSupports(Thinking $thinking, ?Effort $effort = null): void
+    {
+        $this->inner->assertSupports($thinking, $effort ?? $this->defaultEffort);
+    }
+
+    /**
+     * Porušení schémat v odpovědi. Když kontrola sama selže (schéma, které prošlo kompilací, přesto
+     * nejde použít), je to porušení taky: volání je zaplacené a útrata se musí zaznamenat.
+     *
+     * @return list<string>
+     */
+    private static function violations(Prompt $prompt, Reply $reply): array
+    {
+        try {
+            return ReplyCheck::violations($prompt, $reply);
+        } catch (Throwable $e) {
+            report($e);
+
+            return ['kontrola schématu selhala: '.$e->getMessage()];
+        }
     }
 
     /**

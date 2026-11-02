@@ -4,57 +4,86 @@ namespace Tests\Support;
 
 use App\Domain\People\Identifiers\InvalidIdentifier;
 use App\Domain\People\Identifiers\Phone\PhoneType;
-use Illuminate\Support\Str;
-use libphonenumber\PhoneNumberFormat;
+use Illuminate\Contracts\Support\Arrayable;
+use InvalidArgumentException;
+use JsonSerializable;
 use libphonenumber\PhoneNumberUtil;
+use stdClass;
 
 /**
  * Hledá osobní údaje v událostech, logu a payloadu (ADR 0040) tak, aby výsledek nezávisel na náhodných ID.
  *
- * Údaj se hledá jen celý: hodnota (i klíč) payloadu se mu rovná, nebo ho obsahuje jako samostatný
- * úsek, ne uprostřed delšího slova či čísla. Krátký podřetězec (`731`) se nehledá nikdy. Telefon
- * se hledá v E.164, mezinárodním i národním tvaru, velikost písmen se nerozlišuje (e-mail, jméno).
- * UUID se přeskakuje: nese jen ID a jeho hex skupiny by náhodou mohly tvořit číslo.
+ * Údaj se hledá jen celý, jako samostatný úsek textu, ne uprostřed delšího slova či čísla; krátký
+ * podřetězec (`731`) se nehledá nikdy. Velikost písmen se nerozlišuje.
+ *
+ * - Telefon se porovnává bez oddělovačů (mezery, `-`, `.`, `/`, závorky), s předvolbou (`+420`,
+ *   `00420`, `420`) i bez ní, takže projde každý zápis téhož čísla.
+ * - Jméno z několika slov (jen písmena) se hledá celé i po slovech: samotné příjmení je taky údaj.
+ *   Jiné pády se nehledají, bez parseru češtiny to nejde.
+ * - Payload se prochází rekurzivně (hodnoty i klíče): pole, kolekce a modely (`Arrayable`),
+ *   `JsonSerializable`, `stdClass` i JSON uložený v řetězci. Jiný objekt je chyba testu, aby nic
+ *   neprošlo potichu. Text se prohledá i po URL dekódování (`%40`).
+ * - UUID se z textu před hledáním vyjmou: nesou jen ID a jejich hex skupiny by náhodou mohly tvořit číslo.
  */
 final class PersonalData
 {
+    /** Oddělovače, které se v zápisu telefonu mezi číslicemi ignorují. */
+    private const string PHONE_SEPARATORS = '[\h.\-\/()]*';
+
+    private const string UUID = '/[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}/i';
+
     /**
-     * Tvary údajů z `$values`, které se v `$payload` (rekurzivně) objevily.
+     * Údaje z `$values` (u jména i jeho slova), které se v `$payload` objevily.
      *
      * @param  list<string>  $values
      * @return list<string>
      */
     public static function found(mixed $payload, array $values): array
     {
-        $forms = array_unique(array_filter(array_merge(...array_map(self::forms(...), $values)), fn (string $form) => $form !== ''));
         $texts = self::texts($payload);
+        $needles = array_merge(...array_map(self::needles(...), $values));
+        $found = array_filter($needles, fn (array $needle) => array_any($texts, fn (string $text) => preg_match($needle[1], $text) === 1));
 
-        return array_values(array_filter($forms, fn (string $form) => array_any($texts, fn (string $text) => self::contains($text, $form))));
+        return array_values(array_unique(array_column($found, 0)));
     }
 
     /**
-     * @return list<string>
+     * Regulární výrazy, kterými se údaj hledá, s tím, co se ve výsledku ohlásí.
+     *
+     * @return list<array{string, string}>
      */
-    private static function forms(string $value): array
+    private static function needles(string $value): array
     {
         $value = trim($value);
+
+        if ($value === '') {
+            return [];
+        }
 
         try {
             $e164 = (new PhoneType)->normalize($value);
         } catch (InvalidIdentifier) {
-            return [$value];
+            $words = preg_split('/\h+/u', $value) ?: [];
+            $name = count($words) > 1 && preg_match('/^\p{L}+(?:[\h\'-]\p{L}+)*$/u', $value) === 1 ? $words : [];
+
+            return array_map(fn (string $part) => [$part, self::segment(preg_quote($part, '/'))], [$value, ...$name]);
         }
 
         $numbers = PhoneNumberUtil::getInstance();
         $number = $numbers->parse($e164);
+        $prefix = '(?:(?:\+|00)?'.self::digits((string) $number->getCountryCode()).self::PHONE_SEPARATORS.')?';
 
-        return [
-            $value,
-            $e164,
-            $numbers->format($number, PhoneNumberFormat::INTERNATIONAL),
-            $numbers->format($number, PhoneNumberFormat::NATIONAL),
-            $numbers->getNationalSignificantNumber($number),
-        ];
+        return [[$e164, self::segment($prefix.self::digits($numbers->getNationalSignificantNumber($number)))]];
+    }
+
+    private static function digits(string $digits): string
+    {
+        return implode(self::PHONE_SEPARATORS, str_split($digits));
+    }
+
+    private static function segment(string $pattern): string
+    {
+        return '/(?<![\p{L}\p{N}])'.$pattern.'(?![\p{L}\p{N}])/iu';
     }
 
     /**
@@ -65,7 +94,16 @@ final class PersonalData
     private static function texts(mixed $payload): array
     {
         if (is_object($payload)) {
-            $payload = get_object_vars($payload);
+            return self::texts(match (true) {
+                $payload instanceof Arrayable => $payload->toArray(),
+                $payload instanceof JsonSerializable => $payload->jsonSerialize(),
+                $payload instanceof stdClass => get_object_vars($payload),
+                default => throw new InvalidArgumentException('Osobní údaje v '.$payload::class.' hledat neumím; předej pole, Arrayable nebo JsonSerializable.'),
+            });
+        }
+
+        if (is_string($payload) && is_array($json = json_decode($payload, true))) {
+            $payload = $json;
         }
 
         if (is_array($payload)) {
@@ -82,13 +120,8 @@ final class PersonalData
             return [];
         }
 
-        $text = (string) $payload;
+        $text = (string) preg_replace(self::UUID, ' ', (string) $payload);
 
-        return Str::isUuid($text) ? [] : [$text];
-    }
-
-    private static function contains(string $text, string $form): bool
-    {
-        return preg_match('/(?<![\p{L}\p{N}])'.preg_quote($form, '/').'(?![\p{L}\p{N}])/iu', $text) === 1;
+        return array_values(array_unique([$text, rawurldecode($text)]));
     }
 }

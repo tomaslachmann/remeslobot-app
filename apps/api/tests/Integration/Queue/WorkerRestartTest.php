@@ -12,16 +12,12 @@ use Tests\Support\Queue\InterruptedTurn;
 
 uses(CistaDatabaze::class);
 
-/**
- * `retry_after` v procesech workeru tohoto testu (sekundy); skutečné hodnoty jsou v config/queue.php.
- * Timeout workeru (o sekundu kratší) musí být delší než jeho čekání na prázdné frontě (3 s),
- * jinak ho Laravel při čekání ukončí.
- */
-const WORKER_TEST_RETRY_AFTER = 5;
+/** `retry_after` v procesech workeru tohoto testu (sekundy); skutečné hodnoty jsou v config/queue.php. */
+const WORKER_TEST_RETRY_AFTER = 3;
 
 /**
  * Worker fronty `assistant` tak, jak běží v docker-compose (`workers:run`), jen se zkrácenými
- * časy, aby test nečekal minuty. Fake model má jednu připravenou odpověď: druhé volání by
+ * časy, aby test nečekal minuty, a bez čekání na prázdné frontě. Fake model má jednu připravenou odpověď: druhé volání by
  * se zaznamenalo v `model_calls`.
  */
 function runAssistantWorker(): Process
@@ -33,7 +29,7 @@ function runAssistantWorker(): Process
             'queue.workers.queues.assistant.timeout' => (int) $argv[1] - 1,
         ]);
         App\Domain\Ai\FakeModel::swap([App\Domain\Ai\Reply::withText('Dobrý den, tady Bára, AI asistentka.')]);
-        exit(Illuminate\Support\Facades\Artisan::call('workers:run', ['queue' => 'assistant', '--stop-when-empty' => true]));
+        exit(Illuminate\Support\Facades\Artisan::call('workers:run', ['queue' => 'assistant', '--sleep' => 0, '--stop-when-empty' => true]));
         PHP;
 
     return AppProcess::run($script, [(string) WORKER_TEST_RETRY_AFTER]);

@@ -33,21 +33,8 @@ it('souběžné přijetí stejného pozvání zapíše jedinou událost', functi
         for ($i = 0; $i < 2; $i++) {
             $processes[] = AppProcess::start($script, [$company->id, $user->id, $membershipId]);
         }
-        $deadline = microtime(true) + 10;
-        do {
-            $owner->statement('select pg_stat_clear_snapshot()');
-            $blocked = (int) $owner->scalar("select count(*) from pg_stat_activity where application_name = 'membership_acceptance_test' and wait_event_type = 'Lock'");
-            if ($blocked === 2) {
-                break;
-            }
-            foreach ($processes as $process) {
-                if (! $process->isRunning()) {
-                    throw new RuntimeException('Souběžný proces skončil před zámkem: '.$process->getOutput().$process->getErrorOutput());
-                }
-            }
-            usleep(20000);
-        } while (microtime(true) < $deadline);
-        expect($blocked)->toBe(2, 'Oba požadavky musí současně čekat na zámek členství.');
+        // Oba požadavky musí současně čekat na zámek členství.
+        AppProcess::waitUntilBlocked('membership_acceptance_test', 2, $processes);
     } finally {
         $owner->rollBack();
     }

@@ -4,15 +4,17 @@
  * Workery aplikace (#118): každá fronta má vlastní proces `php artisan workers:run {fronta}`
  * (služba `worker-{fronta}` v docker-compose), aby dlouhý tah parťáka nezdržel Hlídač ani push.
  * `timeout` je nejdelší běh jobu ve frontě v sekundách (job bez vlastního timeoutu dostane
- * tenhle); `tries` platí jen pro joby bez vlastního `tries` nebo `retryUntil()`.
+ * tenhle); `tries` platí jen pro joby bez vlastního `tries` nebo `retryUntil()`; `backoff`
+ * (sekundy před 1., 2., 3.… opakováním po výjimce) pro joby bez vlastního `backoff`, aby se
+ * selhání, které stojí peníze (volání modelu), neopakovalo hned dokola.
  */
 $workers = [
-    // Tah parťáka (#29): několik volání modelu a nástrojů.
-    'assistant' => ['timeout' => 180, 'tries' => 3],
+    // Tah parťáka (#29): několik volání modelu a nástrojů. 180 s čeká na potvrzení zakladatelem.
+    'assistant' => ['timeout' => 180, 'tries' => 3, 'backoff' => [15, 60, 180]],
     // Hlídač (#39).
-    'watcher' => ['timeout' => 120, 'tries' => 3],
+    'watcher' => ['timeout' => 120, 'tries' => 3, 'backoff' => [10, 60, 300]],
     // Ostatní: push, odchozí zprávy, úklid.
-    'default' => ['timeout' => 60, 'tries' => 3],
+    'default' => ['timeout' => 60, 'tries' => 3, 'backoff' => [10, 60, 300]],
 ];
 
 /*

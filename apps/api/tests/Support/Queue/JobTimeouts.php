@@ -12,7 +12,11 @@ use Symfony\Component\Finder\Finder;
 /**
  * Timeouty, které si joby určují samy (`#[Timeout]` nebo vlastnost `$timeout`), proti
  * `retry_after` fronty. Job bez vlastního timeoutu dostane timeout svého workeru, který
- * hlídá {@see QueueWorkers::worker()}.
+ * hlídá {@see QueueWorkers::worker()}. Timeout 0 znamená „bez limitu“, takže je porušením.
+ *
+ * Co test neodhalí: timeout nastavený až v konstruktoru nebo za běhu (`$this->timeout = …`)
+ * a `#[Timeout]` zděděný z rodiče (atribut se čte jen na třídě samotné). Joby proto timeout
+ * určují atributem nebo výchozí hodnotou vlastnosti přímo na své třídě, nebo vůbec.
  */
 final class JobTimeouts
 {
@@ -40,6 +44,11 @@ final class JobTimeouts
         foreach ($jobs as $job) {
             $timeout = self::declared($job);
             if ($timeout === null) {
+                continue;
+            }
+            if ($timeout === 0) {
+                $violations[$job] = "{$job} má timeout 0 (bez limitu); fronta by ho po retry_after pustila znovu vedle běžícího.";
+
                 continue;
             }
             try {

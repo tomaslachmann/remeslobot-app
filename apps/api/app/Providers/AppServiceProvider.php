@@ -3,7 +3,6 @@
 namespace App\Providers;
 
 use App\Support\Queue\RunWorkerCommand;
-use App\Support\Scheduling\SingleServerSchedule;
 use App\Support\Tenancy\Connections;
 use App\Support\Time\DatabaseHolidayCalendar;
 use App\Support\Time\HolidayCalendar;
@@ -30,6 +29,9 @@ class AppServiceProvider extends ServiceProvider
             $this->commands([RunWorkerCommand::class]);
         }
 
-        $this->callAfterResolving(Schedule::class, SingleServerSchedule::configure(...));
+        // Každý naplánovaný příkaz běží za minutu jednou, i se dvěma replikami scheduleru (#118);
+        // zámek drží databázová cache (`cache.schedule_store`). Naplánovaná closure potřebuje
+        // `name()`, jinak ji Laravel vynechá (test to hlídá).
+        Schedule::alwaysOnOneServer();
     }
 }

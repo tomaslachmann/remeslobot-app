@@ -25,7 +25,9 @@ final class QueueWorkers
         $definition = $this->definitions()[$queue]
             ?? throw new InvalidArgumentException("Fronta {$queue} nemá worker; známé fronty: ".implode(', ', $this->queues()).'.');
 
-        $settings = new WorkerSettings($this->connection(), $queue, (int) $definition['timeout'], (int) $definition['tries']);
+        $settings = new WorkerSettings(
+            $this->connection(), $queue, (int) $definition['timeout'], (int) $definition['tries'], array_map(intval(...), $definition['backoff']),
+        );
         $this->assertFits($settings->timeout, "Worker fronty {$queue}");
 
         return $settings;
@@ -57,10 +59,10 @@ final class QueueWorkers
         return Config::string('queue.workers.connection');
     }
 
-    /** @return array<string, array{timeout: int, tries: int}> */
+    /** @return array<string, array{timeout: int, tries: int, backoff: list<int>}> */
     private function definitions(): array
     {
-        /** @var array<string, array{timeout: int, tries: int}> */
+        /** @var array<string, array{timeout: int, tries: int, backoff: list<int>}> */
         return Config::array('queue.workers.queues');
     }
 }

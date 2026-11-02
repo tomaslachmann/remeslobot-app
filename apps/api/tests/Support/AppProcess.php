@@ -2,6 +2,9 @@
 
 namespace Tests\Support;
 
+use App\Support\Tenancy\Connections;
+use Illuminate\Support\Facades\DB;
+use RuntimeException;
 use Symfony\Component\Process\Exception\ProcessSignaledException;
 use Symfony\Component\Process\Process;
 
@@ -53,5 +56,37 @@ final class AppProcess
         }
 
         return $process;
+    }
+
+    /**
+     * Počká, až `$count` spojení s `application_name` = `$applicationName` (proces si ho nastaví
+     * sám) čeká v databázi na zámek. Skončí chybou, když některý proces skončí dřív nebo když
+     * do 10 s nečekají všechna. Čte `pg_stat_activity` spojením vlastníka (i v jeho transakci).
+     *
+     * @param  list<Process>  $processes
+     */
+    public static function waitUntilBlocked(string $applicationName, int $count, array $processes): void
+    {
+        $owner = DB::connection(Connections::OWNER);
+        $deadline = microtime(true) + 10;
+
+        do {
+            $owner->statement('select pg_stat_clear_snapshot()');
+            $blocked = (int) $owner->scalar(
+                "select count(*) from pg_stat_activity where application_name = ? and wait_event_type = 'Lock'",
+                [$applicationName],
+            );
+            if ($blocked === $count) {
+                return;
+            }
+            foreach ($processes as $process) {
+                if (! $process->isRunning()) {
+                    throw new RuntimeException('Souběžný proces skončil před zámkem: '.$process->getOutput().$process->getErrorOutput());
+                }
+            }
+            usleep(20000);
+        } while (microtime(true) < $deadline);
+
+        throw new RuntimeException("Na zámek čeká {$blocked} z {$count} procesů {$applicationName}.");
     }
 }

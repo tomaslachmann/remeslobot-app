@@ -1,6 +1,7 @@
 <?php
 
 use App\Support\Queue\QueueWorkers;
+use Illuminate\Contracts\Queue\ShouldQueue;
 use Tests\Support\Queue\JobTimeouts;
 use Tests\Support\Queue\OverlongJob;
 use Tests\Support\Queue\ShortJob;
@@ -16,6 +17,19 @@ it('job s timeoutem delším než retry_after test odmítne', function () {
         ->and($violations[OverlongJob::class])->toContain('timeout 600 s');
 });
 
+it('job s timeoutem 0 (bez limitu) test odmítne', function () {
+    $unlimited = get_class(new class implements ShouldQueue
+    {
+        public int $timeout = 0;
+    });
+
+    expect(JobTimeouts::violations([$unlimited]))->toHaveKey($unlimited);
+});
+
+it('volání modelu skončí timeoutem dřív než tah, ve kterém běží', function () {
+    expect(config()->integer('ai.bedrock.timeout'))->toBeLessThan(app(QueueWorkers::class)->worker('assistant')->timeout);
+});
+
 it('worker každé fronty má timeout s rezervou kratší než retry_after', function () {
     $workers = app(QueueWorkers::class);
 
@@ -24,6 +38,7 @@ it('worker každé fronty má timeout s rezervou kratší než retry_after', fun
         $worker = $workers->worker($queue);
 
         expect($worker->connection)->toBe('database')
+            ->and($worker->backoff)->not->toBeEmpty()
             ->and($worker->timeout + config()->integer('queue.workers.reserve'))->toBeLessThanOrEqual($workers->retryAfter());
     }
 });
@@ -45,7 +60,7 @@ it('worker zpracuje joby své fronty s jejím nastavením a skončí, když je p
     dispatch((new ShortJob)->onQueue('watcher'));
     dispatch((new ShortJob)->onQueue('default'));
 
-    $this->artisan('workers:run', ['queue' => 'watcher', '--stop-when-empty' => true])->assertSuccessful();
+    $this->artisan('workers:run', ['queue' => 'watcher', '--sleep' => 0, '--stop-when-empty' => true])->assertSuccessful();
 
     expect(DB::table('queue_jobs')->pluck('queue')->all())->toBe(['default']);
 });

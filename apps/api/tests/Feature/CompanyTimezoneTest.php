@@ -65,17 +65,38 @@ it('chybějící pásmo je srozumitelná chyba', function () {
     new Company(['timezone' => null]);
 })->throws(InvalidArgumentException::class, 'Časové pásmo chybí.');
 
-// Přečtená hodnota je platné pásmo, jen se zastaralým názvem: jinde se uloží kanonicky,
+// Přečtená hodnota je platné pásmo, jen se zastaralým názvem: zápis ji uloží kanonicky,
 // stejně jako kdyby přišla jako text. Odmítnout ji by nic nechránilo.
-it('přečtené pásmo zapsané do jiné nebo nové firmy se uloží kanonicky', function () {
-    $prectene = Timezone::fromStored('Europe/Kiev');
+it('přiřazené pásmo Timezone se vždy uloží kanonicky, i zpět do téže firmy', function () {
+    $id = firmaSUlozenymPasmem('Europe/Kiev');
+    $tataz = CompanyContext::run($id, fn () => Company::query()->findOrFail($id));
+    $prectene = $tataz->timezone;
+    $tataz->timezone = $prectene;
     $nova = new Company(['timezone' => $prectene]);
     $jina = Firmy::vytvor('Novák instalace');
     $jina->timezone = $prectene;
 
-    expect($nova->getAttributes()['timezone'])->toBe('Europe/Kyiv')
+    expect($tataz->getDirty())->toBe(['timezone' => 'Europe/Kyiv'])
+        ->and($nova->getAttributes()['timezone'])->toBe('Europe/Kyiv')
         ->and($jina->getDirty())->toBe(['timezone' => 'Europe/Kyiv']);
 });
+
+it('přečtené pásmo a změna jiného atributu nechá pásmo mimo změny', function () {
+    $id = firmaSUlozenymPasmem('Europe/Kiev');
+    $firma = CompanyContext::run($id, fn () => Company::query()->findOrFail($id));
+
+    expect($firma->timezone->name)->toBe('Europe/Kiev');
+
+    $firma->name = 'Hájek a syn';
+
+    expect($firma->getDirty())->toBe(['name' => 'Hájek a syn']);
+});
+
+it('pásmo nenačtené v select je chyba, ne null', function () {
+    $id = firmaSUlozenymPasmem('Europe/Prague');
+
+    CompanyContext::run($id, fn () => Company::query()->select(['id', 'name'])->findOrFail($id)->timezone);
+})->throws(LogicException::class, 'není načtené');
 
 it('uložené pásmo se přečte beze změny a model se tím nezmění', function (string $pasmo) {
     $id = firmaSUlozenymPasmem($pasmo);

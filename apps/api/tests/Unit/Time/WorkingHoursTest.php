@@ -62,6 +62,23 @@ it('přechod o půlnoci: úsek v mezeře vypadne, navazující se nezdvojí', fu
     'úsek celý v mezeře' => [[['00:00', '00:30']], []],
     'začátek v mezeře' => [[['00:30', '01:30']], [['2026-09-06T04:00:00+00:00', '2026-09-06T04:30:00+00:00']]],
     'mezera a navazující úsek' => [[['00:00', '00:30'], ['01:00', '01:30']], [['2026-09-06T04:00:00+00:00', '2026-09-06T04:30:00+00:00']]],
+    '00:00–02:00 trvá 1 h' => [[['00:00', '02:00']], [['2026-09-06T04:00:00+00:00', '2026-09-06T05:00:00+00:00']]],
+]);
+
+it('dvojí hodina na konci dne: Santiago 2026-04-04 má 23:00–24:00 dvakrát', function (array $useky, array $ocekavane) {
+    expect(useky('America/Santiago', [6 => $useky], '2026-04-04'))->toBe($ocekavane);
+})->with([
+    '22:00–24:00 trvá 3 h' => [[['22:00', '24:00']], [['2026-04-05T01:00:00+00:00', '2026-04-05T04:00:00+00:00']]],
+    '23:30–24:00 trvá 0,5 h' => [[['23:30', '24:00']], [['2026-04-05T02:30:00+00:00', '2026-04-05T03:00:00+00:00']]],
+]);
+
+it('posun o 30 minut: Lord Howe', function (string $datum, array $useky, array $ocekavane) {
+    expect(useky('Australia/Lord_Howe', [7 => $useky], $datum))->toBe($ocekavane);
+})->with([
+    'podzim, 01:00–01:45 trvá 1,25 h' => ['2026-04-05', [['01:00', '01:45']], [['2026-04-04T14:00:00+00:00', '2026-04-04T15:15:00+00:00']]],
+    'podzim, 01:00–03:00 trvá 2,5 h' => ['2026-04-05', [['01:00', '03:00']], [['2026-04-04T14:00:00+00:00', '2026-04-04T16:30:00+00:00']]],
+    'jaro, 02:00–02:30 v mezeře vypadne' => ['2026-10-04', [['02:00', '02:30']], []],
+    'jaro, 01:00–03:00 trvá 1,5 h' => ['2026-10-04', [['01:00', '03:00']], [['2026-10-03T14:30:00+00:00', '2026-10-03T16:00:00+00:00']]],
 ]);
 
 it('úsek přes podzimní dvojí hodinu trvá o hodinu déle', function (string $pasmo, string $datum, array $usek, array $ocekavany) {

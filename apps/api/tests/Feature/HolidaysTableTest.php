@@ -1,5 +1,6 @@
 <?php
 
+use App\Support\Time\DatabaseHolidayCalendar;
 use App\Support\Time\HolidayCalendar;
 use App\Support\Time\LocalDate;
 use Illuminate\Console\Scheduling\Schedule;
@@ -92,6 +93,10 @@ it('kontrola pokrytí nahlásí chybějící roky', function () {
     $this->artisan('holidays:check-coverage')->assertFailed();
 
     Exceptions::assertReported(fn (RuntimeException $e) => str_contains($e->getMessage(), 'nepokrývá roky 2036.'));
+});
+
+it('kontrola pokrytí čte stejný kalendář jako aplikace', function () {
+    expect(app(DatabaseHolidayCalendar::class))->toBe(app(HolidayCalendar::class));
 });
 
 it('kontrola pokrytí běží každý den', function () {

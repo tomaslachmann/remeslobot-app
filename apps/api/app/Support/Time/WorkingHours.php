@@ -17,6 +17,11 @@ use InvalidArgumentException;
  * déle. Úsek, který ve dvojí hodině začal, končí ve stejném výskytu jako začátek.
  * Úsek, který začíná po konci předchozího ve druhém výskytu, začíná také ve druhém,
  * takže se úseky jednoho dne nepřekryjí.
+ *
+ * Kompromis: v podzimní dvojí hodině záleží výsledek na tom, jak je den rozdělený
+ * na úseky. V Praze 2026-10-25 dá `01:30–02:00` + `02:00–02:30` 1 h, celek
+ * `01:30–02:30` 2 h. `02:00–03:00` + `03:00–04:00` dá 2 h s dírou 01:00–02:00Z,
+ * celek `02:00–04:00` 3 h. Úseky se ale nikdy nepřekrývají.
  */
 final readonly class WorkingHours
 {
@@ -24,7 +29,7 @@ final readonly class WorkingHours
      * @param  array<int, list<array{LocalTime, LocalTime}>>  $week
      */
     private function __construct(
-        public Timezone $timezone,
+        private Timezone $timezone,
         private array $week,
     ) {}
 

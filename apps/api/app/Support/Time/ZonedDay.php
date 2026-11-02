@@ -3,6 +3,7 @@
 namespace App\Support\Time;
 
 use Carbon\CarbonImmutable;
+use DateTimeZone;
 use LogicException;
 
 /**
@@ -18,8 +19,11 @@ final readonly class ZonedDay
     /** @var list<array{ts: int, offset: int, ...}> */
     private array $periods;
 
+    /**
+     * @internal Den vzniká přes `Timezone::day()`, které předá pásmo z databáze pásem.
+     */
     public function __construct(
-        private Timezone $timezone,
+        private DateTimeZone $zone,
         private LocalDate $date,
     ) {
         $this->midnight = $date->utcMidnight();
@@ -27,8 +31,8 @@ final readonly class ZonedDay
         // Posuny pásem jsou nejvýš kolem 15 hodin; okno o dva dny širší než den pokryje
         // každý výskyt každého času 00:00–24:00. První prvek je syntetický začátek okna
         // s posunem, který v něm platí. Pásmo z databáze pásem přechody má vždy (Timezone).
-        $this->periods = $timezone->toDateTimeZone()->getTransitions($this->midnight - 2 * 86400, $this->midnight + 3 * 86400)
-            ?: throw new LogicException("Pásmo {$timezone->name} nemá přechody.");
+        $this->periods = $zone->getTransitions($this->midnight - 2 * 86400, $this->midnight + 3 * 86400)
+            ?: throw new LogicException("Pásmo {$zone->getName()} nemá přechody.");
     }
 
     /**
@@ -87,7 +91,7 @@ final readonly class ZonedDay
         [$first, $last] = match (true) {
             $found !== [] => [min($found), max($found)],
             $gap !== null => [$gap, $gap],
-            default => throw new LogicException("Čas {$this->date} {$time} v pásmu {$this->timezone->name} nejde převést."),
+            default => throw new LogicException("Čas {$this->date} {$time} v pásmu {$this->zone->getName()} nejde převést."),
         };
 
         return [CarbonImmutable::createFromTimestampUTC($first), CarbonImmutable::createFromTimestampUTC($last)];

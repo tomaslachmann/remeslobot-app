@@ -61,15 +61,7 @@ final readonly class Timezone
      */
     public function day(LocalDate $date): ZonedDay
     {
-        return new ZonedDay($this, $date);
-    }
-
-    /**
-     * Pravidla pásma pro převody (vždy pásmo z databáze pásem, ne zkratka).
-     */
-    public function toDateTimeZone(): DateTimeZone
-    {
-        return $this->zone;
+        return new ZonedDay($this->zone, $date);
     }
 
     /**

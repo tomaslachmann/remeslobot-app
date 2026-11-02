@@ -6,30 +6,31 @@ use Illuminate\Contracts\Database\Eloquent\CastsAttributes;
 use Illuminate\Contracts\Database\Eloquent\SerializesCastableAttributes;
 use Illuminate\Database\Eloquent\Model;
 use InvalidArgumentException;
+use LogicException;
 
 /**
  * Sloupec s názvem pásma jako `Timezone`. Čtení vezme uložený název beze změny
- * (`Timezone::fromStored`). Zápis název vždy ověří a uloží kanonický (`Europe/Kiev`
- * jako `Europe/Kyiv`), ať přijde jako text, nebo jako `Timezone`.
- *
- * Jediná výjimka je přečtená hodnota zapsaná zpět do téhož modelu: Eloquent ji při
- * uložení předá sem, a kdyby se kanonizovala, samotné čtení by model změnilo.
+ * (`Timezone::fromStored`), zápis ho vždy ověří a uloží kanonický (`Europe/Kiev`
+ * jako `Europe/Kyiv`). Hodnota se nekešuje, takže uložení modelu přečtené pásmo
+ * nezapíše zpět.
  *
  * @implements CastsAttributes<Timezone, Timezone|string>
  */
 final class TimezoneCast implements CastsAttributes, SerializesCastableAttributes
 {
-    public function get(Model $model, string $key, mixed $value, array $attributes): ?Timezone
+    public bool $withoutObjectCaching = true;
+
+    public function get(Model $model, string $key, mixed $value, array $attributes): Timezone
     {
-        return is_string($value) ? Timezone::fromStored($value) : null;
+        if (! is_string($value)) {
+            throw new LogicException(sprintf('Časové pásmo %s::$%s není načtené, chybí v select?', $model::class, $key));
+        }
+
+        return Timezone::fromStored($value);
     }
 
     public function set(Model $model, string $key, mixed $value, array $attributes): string
     {
-        if ($value instanceof Timezone && $value->name === $model->getRawOriginal($key)) {
-            return $value->name;
-        }
-
         if ($value === null) {
             throw new InvalidArgumentException('Časové pásmo chybí.');
         }

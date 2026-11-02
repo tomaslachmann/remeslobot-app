@@ -11,7 +11,9 @@ class AppServiceProvider extends ServiceProvider
     public function register(): void
     {
         // Scoped: načtené svátky se zahodí po každém požadavku i jobu (DatabaseHolidayCalendar).
-        $this->app->scoped(HolidayCalendar::class, DatabaseHolidayCalendar::class);
+        // Alias: kontrola pokrytí (`holidays:check-coverage`) dostane stejnou instanci jako aplikace.
+        $this->app->scoped(DatabaseHolidayCalendar::class);
+        $this->app->alias(DatabaseHolidayCalendar::class, HolidayCalendar::class);
     }
 
     public function boot(): void

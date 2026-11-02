@@ -12,7 +12,7 @@ use App\Models\User;
 use App\Support\Tenancy\CompanyContext;
 use App\Support\Tenancy\UserContext;
 use Illuminate\Support\Str;
-use Tests\Support\Akce\UserInsert;
+use Tests\Support\Actions\CreateUser;
 
 /**
  * Harness „dvě firmy“ pro testy izolace (definice hotovo: firma A proti ID firmy B).
@@ -48,7 +48,7 @@ final class Firmy
     {
         $user = User::factory()->make();
         $user->id = (string) Str::uuid7();
-        app(Actions::class)->run(Actor::user($user->id), new UserInsert('users', ['id' => $user->id, ...$user->getAttributes()]));
+        app(Actions::class)->run(Actor::user($user->id), new CreateUser(['id' => $user->id, ...$user->getAttributes()]));
 
         return $user;
     }

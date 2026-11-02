@@ -13,6 +13,7 @@ use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Str;
 use LogicException;
 use ReflectionClass;
+use RuntimeException;
 use stdClass;
 
 /**
@@ -26,25 +27,12 @@ use stdClass;
  */
 final class InvocationLog
 {
-    private static function table(Actor $actor): string
-    {
-        return $actor->companyId === null ? 'user_action_invocations' : 'action_invocations';
-    }
-
-    private static function ownerColumn(Actor $actor): string
-    {
-        return $actor->companyId === null ? 'user_id' : 'company_id';
-    }
-
-    private static function ownerId(Actor $actor): string
-    {
-        return $actor->companyId ?? $actor->id ?? throw new LogicException('Akce nemá vlastníka.');
-    }
-
     private const string LOCK_SCOPE = 'idempotency';
 
     public static function start(Actor $actor, Action $action, ?string $idempotencyKey): string|Result
     {
+        $owner = Owner::of($actor);
+
         if ($idempotencyKey !== null && (new ReflectionClass($action))->isAnonymous()) {
             throw new LogicException('Akce s idempotenčním klíčem musí být pojmenovaná třída.');
         }
@@ -76,9 +64,9 @@ final class InvocationLog
         $id = (string) Str::uuid7();
 
         try {
-            DB::transaction(fn () => DB::table(self::table($actor))->insert([
+            DB::transaction(fn () => DB::table($owner->invocationTable)->insert([
                 'id' => $id,
-                self::ownerColumn($actor) => self::ownerId($actor),
+                $owner->column => $owner->id,
                 'actor_kind' => $actor->kind->value,
                 'actor_id' => $actor->id,
                 'command_type' => $action::class,
@@ -108,15 +96,20 @@ final class InvocationLog
      */
     public static function finish(Actor $actor, string $id, Outcome $outcome, array $data = [], ?string $reason = null): Result
     {
+        $owner = Owner::of($actor);
+
         $json = json_encode($data, JSON_THROW_ON_ERROR);
 
         $row = DB::selectOne(
-            'update '.self::table($actor).' set outcome = ?, result = ?, reason = ?, updated_at = ? where id = ? returning result',
-            [$outcome->value, $json, $reason, now(), $id],
+            'update '.$owner->invocationTable.' set outcome = ?, result = ?, reason = ?, updated_at = ? where id = ? and '.$owner->column.' = ? and outcome = ? returning result',
+            [$outcome->value, $json, $reason, now(), $id, $owner->id, Outcome::Pending->value],
         );
 
+        if (! $row instanceof stdClass || ! is_string($row->result)) {
+            throw new RuntimeException('Záznam příkazu nelze dokončit: chybí nebo už není rozpracovaný.');
+        }
         /** @var array<string, mixed> $stored */
-        $stored = json_decode($row instanceof stdClass && is_string($row->result) ? $row->result : $json, true, flags: JSON_THROW_ON_ERROR);
+        $stored = json_decode($row->result, true, flags: JSON_THROW_ON_ERROR);
 
         // Stejný tvar dat jako při pozdějším přehrání z databáze.
         return new Result($outcome, $id, $stored, $reason);
@@ -160,8 +153,10 @@ final class InvocationLog
      */
     private static function active(Actor $actor, string $idempotencyKey): ?stdClass
     {
-        $row = DB::table(self::table($actor))
-            ->where(self::ownerColumn($actor), self::ownerId($actor))
+        $owner = Owner::of($actor);
+
+        $row = DB::table($owner->invocationTable)
+            ->where($owner->column, $owner->id)
             ->where('idempotency_key', $idempotencyKey)
             ->whereIn('outcome', [Outcome::Pending->value, Outcome::Ok->value, Outcome::Conflict->value])
             ->first();
@@ -174,8 +169,10 @@ final class InvocationLog
      */
     private static function lastRejected(Actor $actor, string $idempotencyKey): ?stdClass
     {
-        $row = DB::table(self::table($actor))
-            ->where(self::ownerColumn($actor), self::ownerId($actor))
+        $owner = Owner::of($actor);
+
+        $row = DB::table($owner->invocationTable)
+            ->where($owner->column, $owner->id)
             ->where('idempotency_key', $idempotencyKey)
             ->whereIn('outcome', [Outcome::RejectedHardLimit->value, Outcome::RejectedSignature->value, Outcome::Rejected->value])
             ->orderByDesc('created_at')

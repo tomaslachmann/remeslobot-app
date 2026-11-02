@@ -6,9 +6,8 @@ use App\Domain\Company\Company;
 use App\Support\Tenancy\CompanyContext;
 use App\Support\Time\Timezone;
 use Illuminate\Support\Facades\DB;
-use Illuminate\Support\Str;
+use Tests\Support\Actions\SetRawTimezone;
 use Tests\Support\Akce\PrectiPasmoAPrejmenuj;
-use Tests\Support\Akce\VlozRadek;
 use Tests\Support\Firmy;
 
 /**
@@ -16,15 +15,10 @@ use Tests\Support\Firmy;
  */
 function firmaSUlozenymPasmem(string $pasmo): string
 {
-    $id = (string) Str::uuid7();
-    app(Actions::class)->run(Actor::system($id), new VlozRadek('companies', [
-        'id' => $id,
-        'slug' => 'hajek-'.Str::lower(Str::random(6)),
-        'name' => 'Hájek podlahy',
-        'timezone' => $pasmo,
-    ]));
+    $company = Firmy::vytvor('Hájek podlahy');
+    app(Actions::class)->run(Actor::system($company->id), new SetRawTimezone($pasmo));
 
-    return $id;
+    return $company->id;
 }
 
 it('firma čte časové pásmo jako Timezone', function () {

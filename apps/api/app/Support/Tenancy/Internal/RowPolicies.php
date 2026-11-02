@@ -33,33 +33,13 @@ final class RowPolicies
 
     public static function requireActionForDelete(Connection $db, string $table): void
     {
-        $db->statement(<<<'SQL'
-            create or replace function require_action_for_delete() returns trigger language plpgsql as $$
-            begin
-                if coalesce(current_setting('app.in_action', true), '') = ''
-                    or current_setting('app.in_action', true) is distinct from current_setting('app.company_id', true) then
-                    raise exception 'Mazat data jde jen přes Actions::run.' using errcode = '42501';
-                end if;
-                return old;
-            end
-            $$
-            SQL);
+        DeleteGuardFunctions::installCompany($db, allowPrivileged: true);
         $db->statement(sprintf('create trigger require_action_for_delete before delete on %s for each statement execute function require_action_for_delete()', $db->getQueryGrammar()->wrapTable($table)));
     }
 
     public static function requireUserActionForDelete(Connection $db, string $table): void
     {
-        $db->statement(<<<'SQL'
-            create or replace function require_user_action_for_delete() returns trigger language plpgsql as $$
-            begin
-                if coalesce(current_setting('app.user_id', true), '') = ''
-                    or current_setting('app.in_action', true) is distinct from 'user:' || current_setting('app.user_id', true) then
-                    raise exception 'Mazat uživatelská data jde jen přes uživatelskou akci.' using errcode = '42501';
-                end if;
-                return old;
-            end
-            $$
-            SQL);
+        DeleteGuardFunctions::installUser($db, allowPrivileged: true);
         $db->statement(sprintf('create trigger require_user_action_for_delete before delete on %s for each statement execute function require_user_action_for_delete()', $db->getQueryGrammar()->wrapTable($table)));
     }
 }

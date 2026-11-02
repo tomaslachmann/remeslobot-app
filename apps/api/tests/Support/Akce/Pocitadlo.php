@@ -8,7 +8,7 @@ use App\Domain\Actions\ActionContext;
 /**
  * Testovací akce, která počítá, kolikrát se opravdu provedla.
  */
-final class Pocitadlo implements Action
+class Pocitadlo implements Action
 {
     public static int $provedeno = 0;
 

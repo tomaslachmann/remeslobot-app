@@ -3,6 +3,7 @@
 namespace App\Domain\Actions;
 
 use App\Domain\Actions\Internal\InvocationLog;
+use App\Domain\Actions\Internal\Owner;
 use App\Domain\Actions\Internal\WriteGuard;
 use App\Domain\Events\EventLog;
 use App\Support\Tenancy\CompanyContext;
@@ -37,7 +38,7 @@ final class Actions
             $opened = false;
 
             try {
-                WriteGuard::open($actor->ownerKey(), $actor->kind === ActorKind::Tradesman ? $actor->id : null);
+                WriteGuard::open($actor->ownerKey(), $actor->kind === ActorKind::Tradesman ? $actor->id : null, $idempotencyKey);
                 $opened = true;
                 $result = $this->execute($actor, $action, $idempotencyKey, $signature);
             } catch (Throwable $e) {
@@ -61,6 +62,10 @@ final class Actions
 
     private function execute(Actor $actor, Action $action, ?string $idempotencyKey, ?string $signature): Result
     {
+        $createsOwner = $action instanceof CreatesOwner;
+        if (! $createsOwner) {
+            $this->requireOwner($actor);
+        }
         $invocation = InvocationLog::start($actor, $action, $idempotencyKey);
 
         if ($invocation instanceof Result) {
@@ -69,35 +74,45 @@ final class Actions
 
         foreach ($this->hardLimits as $limit) {
             if (($reason = $limit->check($actor, $action)) !== null) {
-                return $this->finish($actor, $invocation, Outcome::RejectedHardLimit, reason: $reason);
+                return $this->finish($actor, $invocation, Outcome::RejectedHardLimit, reason: $reason, createsOwner: $createsOwner);
             }
         }
 
         if ($action instanceof RequiresSignature && ! $this->signatures->verify($actor, $action, $signature)) {
-            return $this->finish($actor, $invocation, Outcome::RejectedSignature, reason: 'Chybí platný podpis zařízení.');
+            return $this->finish($actor, $invocation, Outcome::RejectedSignature, reason: 'Chybí platný podpis zařízení.', createsOwner: $createsOwner);
         }
 
         try {
             $data = DB::transaction(fn () => $action->handle(new ActionContext($actor, $invocation, $this->events)));
         } catch (ConflictException $e) {
-            return $this->finish($actor, $invocation, Outcome::Conflict, reason: $e->getMessage());
+            return $this->finish($actor, $invocation, Outcome::Conflict, reason: $e->getMessage(), createsOwner: $createsOwner);
         } catch (Rejection $e) {
-            return $this->finish($actor, $invocation, Outcome::Rejected, [...$e->data, 'code' => $e->reasonCode], $e->getMessage());
+            return $this->finish($actor, $invocation, Outcome::Rejected, [...$e->data, 'code' => $e->reasonCode], $e->getMessage(), createsOwner: $createsOwner);
         }
 
-        return $this->finish($actor, $invocation, Outcome::Ok, $data);
+        return $this->finish($actor, $invocation, Outcome::Ok, $data, createsOwner: $createsOwner);
+    }
+
+    /** Zámek brání výmazu vlastníka před koncem akce; logovací spojení jej sdílí. */
+    private function requireOwner(Actor $actor): void
+    {
+        $owner = Owner::of($actor);
+        $row = DB::selectOne("select id from {$owner->table} where id = ? for key share", [$owner->id]);
+        if ($row === null) {
+            throw new RuntimeException("Vlastník příkazu {$actor->ownerKey()} neexistuje.");
+        }
     }
 
     /**
      * @param  array<string, mixed>  $data
      */
-    private function finish(Actor $actor, string $invocation, Outcome $outcome, array $data = [], ?string $reason = null): Result
+    private function finish(Actor $actor, string $invocation, Outcome $outcome, array $data = [], ?string $reason = null, bool $createsOwner = false): Result
     {
-        $ownerExists = $actor->companyId === null
-            ? DB::scalar('select exists(select 1 from users where id = ?)', [$actor->id])
-            : DB::scalar('select exists(select 1 from companies where id = ?)', [$actor->companyId]);
-        if ($ownerExists !== true) {
-            throw new RuntimeException("Výsledek příkazu nejde zapsat, vlastník {$actor->ownerKey()} neexistuje ({$outcome->value}).");
+        if ($createsOwner) {
+            $owner = Owner::of($actor);
+            if (DB::scalar("select exists(select 1 from {$owner->table} where id = ?)", [$owner->id]) !== true) {
+                throw new RuntimeException("Výsledek příkazu nejde zapsat, vlastník {$actor->ownerKey()} neexistuje ({$outcome->value}).");
+            }
         }
 
         return InvocationLog::finish($actor, $invocation, $outcome, $data, $reason);

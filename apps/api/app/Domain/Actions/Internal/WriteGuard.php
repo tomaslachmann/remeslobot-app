@@ -10,10 +10,13 @@ final class WriteGuard
     /** @var list<array{string, string}> */
     private static array $stack = [];
 
-    public static function open(string $owner, ?string $actorId = null): void
+    public static function open(string $owner, ?string $actorId = null, ?string $idempotencyKey = null): void
     {
         if (self::$stack !== [] && self::$stack[array_key_last(self::$stack)][0] !== $owner) {
             throw new \LogicException('Akce různých vlastníků musí proběhnout odděleně.');
+        }
+        if (self::$stack !== [] && $idempotencyKey !== null) {
+            throw new \LogicException('Vnořená akce nesmí mít idempotenční klíč.');
         }
         $entry = [$owner, $actorId === null ? '' : strtolower($actorId)];
         self::apply($entry);

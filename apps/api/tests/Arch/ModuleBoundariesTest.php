@@ -26,6 +26,11 @@ arch('doména nezávisí na HTTP vrstvě')
     ->expect('App\Domain')
     ->not->toUse('App\Http');
 
+// Bez vlastníka smí běžet jen akce, která ho zakládá: založení firmy, po #13 registrace uživatele.
+arch('vlastníka zakládá jen založení firmy')
+    ->expect('App\Domain\Actions\CreatesOwner')
+    ->toOnlyBeUsedIn(['App\Domain\Actions\Actions', 'App\Domain\Company\Actions\CreateCompany']);
+
 arch('žádné ladicí funkce v kódu')
     ->expect(['dd', 'dump', 'ray', 'var_dump'])
     ->not->toBeUsed();
@@ -34,6 +39,7 @@ test('zápis do firemních tabulek otevírá jen Actions::run', function () {
     $povoleno = [
         'app/Domain/Actions/Internal/WriteGuard.php',
         'app/Support/Tenancy/CompanyTable.php',
+        'app/Support/Tenancy/Internal/DeleteGuardFunctions.php',
         'app/Support/Tenancy/Internal/RowPolicies.php',
         'app/Support/Tenancy/UserTable.php',
     ];

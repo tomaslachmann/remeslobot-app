@@ -3,15 +3,18 @@
 namespace App\Domain\Ai\Canonical;
 
 use App\Domain\Ai\Block;
+use App\Domain\Ai\Effort;
 use App\Domain\Ai\Internal\JsonFields;
 use App\Domain\Ai\Internal\JsonObject;
 use App\Domain\Ai\Message;
 use App\Domain\Ai\OpaqueBlock;
+use App\Domain\Ai\OutputSchema;
 use App\Domain\Ai\Prompt;
 use App\Domain\Ai\Reply;
 use App\Domain\Ai\Role;
 use App\Domain\Ai\StopReason;
 use App\Domain\Ai\Text;
+use App\Domain\Ai\Thinking;
 use App\Domain\Ai\Tool;
 use App\Domain\Ai\ToolCall;
 use App\Domain\Ai\Usage;
@@ -32,7 +35,8 @@ use stdClass;
  */
 final class Codec
 {
-    public const int FORMAT_VERSION = 1;
+    /** 2: request nese `strict` nástrojů, `output_schema`, `effort`, `thinking`, `parallel_calls` a `stable_prefix` (#103). */
+    public const int FORMAT_VERSION = 2;
 
     /**
      * Prompt nebo odpověď jako kanonický JSON.
@@ -49,6 +53,8 @@ final class Codec
     public static function promptFromCanonical(string $json): Prompt
     {
         $request = self::open($json);
+        $outputSchema = JsonFields::optionalObject($request, 'output_schema');
+        $effort = JsonFields::optionalString($request, 'effort');
 
         return new Prompt(
             system: JsonFields::string($request, 'system'),
@@ -61,8 +67,17 @@ final class Codec
                 JsonFields::string($tool, 'name'),
                 JsonFields::string($tool, 'description'),
                 JsonObject::encode(JsonFields::object($tool, 'parameters_schema')),
+                JsonFields::bool($tool, 'strict'),
             ), JsonFields::objects($request, 'tools')),
             maxTokens: JsonFields::optionalInt($request, 'max_tokens'),
+            outputSchema: $outputSchema === null ? null : new OutputSchema(
+                JsonFields::string($outputSchema, 'name'),
+                JsonObject::encode(JsonFields::object($outputSchema, 'schema')),
+            ),
+            effort: $effort === null ? null : (Effort::tryFrom($effort) ?? throw new InvalidArgumentException('Neznámé úsilí.')),
+            thinking: Thinking::tryFrom(JsonFields::string($request, 'thinking')) ?? throw new InvalidArgumentException('Neznámé přemýšlení.'),
+            parallelToolCalls: JsonFields::bool($request, 'parallel_calls'),
+            stablePrefix: JsonFields::strings($request, 'stable_prefix'),
         );
     }
 
@@ -112,8 +127,17 @@ final class Codec
                 'name' => $tool->name,
                 'description' => $tool->description,
                 'parameters_schema' => JsonObject::decode($tool->parametersSchema, 'Schéma parametrů nástroje'),
+                'strict' => $tool->strict,
             ], $prompt->tools),
             'max_tokens' => $prompt->maxTokens,
+            'output_schema' => $prompt->outputSchema === null ? null : [
+                'name' => $prompt->outputSchema->name,
+                'schema' => JsonObject::decode($prompt->outputSchema->schema, 'Schéma odpovědi'),
+            ],
+            'effort' => $prompt->effort?->value,
+            'thinking' => $prompt->thinking->value,
+            'parallel_calls' => $prompt->parallelToolCalls,
+            'stable_prefix' => $prompt->stablePrefix,
         ];
     }
 

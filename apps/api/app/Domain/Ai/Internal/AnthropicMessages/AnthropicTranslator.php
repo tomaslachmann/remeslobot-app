@@ -22,6 +22,10 @@ use App\Domain\Ai\ToolResult;
 /**
  * Překladač Anthropic Messages API (Claude přímo i přes Bedrock). Odpověď se vždy streamuje
  * (SSE), čte ji {@see AnthropicDecoder}.
+ *
+ * Pole `Promptu`: strict nástroj → `strict`, schéma odpovědi a úsilí → `output_config`,
+ * přemýšlení → `thinking` podle modelu ({@see ThinkingModes}), bez paralelních volání →
+ * `tool_choice.disable_parallel_tool_use`, stabilní prefix → `cache_control`.
  */
 final readonly class AnthropicTranslator implements Translator
 {
@@ -30,38 +34,34 @@ final readonly class AnthropicTranslator implements Translator
     /** Verze API, kterou posílalo i dřívější SDK. */
     private const string VERSION = '2026-10-21';
 
-    private const array EFFORTS = ['low', 'medium', 'high', 'xhigh', 'max'];
+    /** Nejvíc breakpointů cache v jednom requestu. */
+    private const int MAX_CACHE_BREAKPOINTS = 4;
 
-    /**
-     * @param  string|null  $effort  úsilí modelu; `null` = výchozí hodnota modelu
-     *
-     * @throws ModelFailed když úsilí model nezná
-     */
     public function __construct(
         private string $model,
         private int $maxTokens,
-        private ?string $effort,
         private Images $images,
-    ) {
-        if ($effort !== null && ! in_array($effort, self::EFFORTS, true)) {
-            throw ModelFailed::because("Neznámé úsilí modelu `{$effort}` (AI_EFFORT).");
-        }
-    }
+    ) {}
 
+    /**
+     * @throws ModelFailed když model nastavené přemýšlení neumí (před odesláním requestu)
+     */
     public function request(Prompt $prompt): ProviderRequest
     {
+        $thinking = ThinkingModes::param($this->model, $prompt->thinking, $prompt->effort);
         $body = array_filter([
             'model' => $this->model,
             'max_tokens' => $prompt->maxTokens ?? $this->maxTokens,
             'stream' => true,
-            'system' => $prompt->system === '' ? null : $prompt->system,
+            'system' => self::system($prompt),
             'messages' => array_values(array_filter(array_map($this->message(...), $prompt->messages))),
-            'tools' => $prompt->tools === [] ? null : array_map(fn (Tool $tool) => [
-                'name' => $tool->name,
-                'description' => $tool->description,
-                'input_schema' => JsonObject::decode($tool->parametersSchema, 'Schéma parametrů nástroje'),
-            ], $prompt->tools),
-            'output_config' => $this->effort === null ? null : ['effort' => $this->effort],
+            'tools' => $prompt->tools === [] ? null : array_map(self::tool(...), $prompt->tools),
+            'tool_choice' => $prompt->tools === [] || $prompt->parallelToolCalls ? null : ['type' => 'auto', 'disable_parallel_tool_use' => true],
+            'thinking' => $thinking,
+            'output_config' => array_filter([
+                'effort' => $prompt->effort?->value,
+                'format' => $prompt->outputSchema === null ? null : ['type' => 'json_schema', 'schema' => JsonObject::decode($prompt->outputSchema->schema, 'Schéma odpovědi')],
+            ], fn (mixed $value) => $value !== null) ?: null,
         ], fn (mixed $value) => $value !== null);
 
         return new ProviderRequest('v1/messages', ['anthropic-version' => self::VERSION], JsonObject::encode($body));
@@ -70,6 +70,42 @@ final readonly class AnthropicTranslator implements Translator
     public function decoder(ReplyAssembler $reply): Decoder
     {
         return new AnthropicDecoder($reply, $this->model);
+    }
+
+    /**
+     * @return array<string, mixed>
+     */
+    private static function tool(Tool $tool): array
+    {
+        return array_filter([
+            'name' => $tool->name,
+            'description' => $tool->description,
+            'input_schema' => JsonObject::decode($tool->parametersSchema, 'Schéma parametrů nástroje'),
+            'strict' => $tool->strict ?: null,
+        ], fn (mixed $value) => $value !== null);
+    }
+
+    /**
+     * Systém jako text, nebo bloky, když má stabilní prefix: breakpoint cache dostane konec
+     * každého segmentu prefixu (nejvýš posledních {@see self::MAX_CACHE_BREAKPOINTS}). Nástroje
+     * jsou v requestu před systémem, cache je tedy pokrývá taky. TTL je výchozích 5 minut.
+     *
+     * @return string|list<array<string, mixed>>|null
+     */
+    private static function system(Prompt $prompt): string|array|null
+    {
+        if ($prompt->stablePrefix === []) {
+            return $prompt->system === '' ? null : $prompt->system;
+        }
+
+        $cached = array_slice(array_keys($prompt->stablePrefix), -self::MAX_CACHE_BREAKPOINTS);
+        $blocks = array_map(fn (string $segment, int $index) => [
+            'type' => 'text',
+            'text' => $segment,
+            ...(in_array($index, $cached, true) ? ['cache_control' => ['type' => 'ephemeral']] : []),
+        ], $prompt->stablePrefix, array_keys($prompt->stablePrefix));
+
+        return $prompt->system === '' ? $blocks : [...$blocks, ['type' => 'text', 'text' => $prompt->system]];
     }
 
     /**

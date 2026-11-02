@@ -35,5 +35,6 @@
       "input_schema": {"type": "object", "properties": {"dotaz": {"type": "string"}, "filtry": {"type": "object", "properties": {}}}, "required": ["dotaz"], "additionalProperties": false}
     }
   ],
+  "thinking": {"type": "adaptive"},
   "output_config": {"effort": "low"}
 }

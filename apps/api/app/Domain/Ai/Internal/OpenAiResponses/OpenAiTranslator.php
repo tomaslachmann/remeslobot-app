@@ -25,47 +25,47 @@ use App\Domain\Ai\ToolResult;
  * položek). Rozhovor jde jako seznam položek: zpráva, volání funkce, výstup funkce, reasoning.
  * Bez uložení u poskytovatele (`store: false`), reasoning se proto posílá zašifrovaný zpátky.
  * Odpověď se streamuje (SSE), čte ji {@see OpenAiDecoder}.
+ *
+ * Pole `Promptu`: strict nástroj → `strict` (a vypnutá paralelní volání), schéma odpovědi →
+ * `text.format`, přemýšlení a úsilí → `reasoning` ({@see ReasoningModes}), bez paralelních
+ * volání → `parallel_tool_calls`, stabilní prefix → `prompt_cache_key`.
  */
 final readonly class OpenAiTranslator implements Translator
 {
     public const string FORMAT = 'openai-responses';
 
-    private const array EFFORTS = ['none', 'minimal', 'low', 'medium', 'high', 'xhigh'];
-
     /** Výsledek nástroje s chybou: Responses API nemá příznak chyby, nese ho text. */
     private const string ERROR_PREFIX = 'Chyba nástroje: ';
 
-    /**
-     * @param  string|null  $effort  úsilí přemýšlení; `null` = výchozí hodnota modelu
-     *
-     * @throws ModelFailed když úsilí model nezná
-     */
     public function __construct(
         private string $model,
         private int $maxTokens,
-        private ?string $effort,
         private Images $images,
-    ) {
-        if ($effort !== null && ! in_array($effort, self::EFFORTS, true)) {
-            throw ModelFailed::because("Neznámé úsilí modelu `{$effort}` (AI_EFFORT).");
-        }
-    }
+    ) {}
 
+    /**
+     * @throws ModelFailed když model nastavené přemýšlení neumí (před odesláním requestu)
+     */
     public function request(Prompt $prompt): ProviderRequest
     {
+        $reasoning = ReasoningModes::param($this->model, $prompt->thinking, $prompt->effort);
+        $instructions = implode("\n\n", [...$prompt->stablePrefix, ...($prompt->system === '' ? [] : [$prompt->system])]);
         $body = array_filter([
             'model' => $this->model,
-            'instructions' => $prompt->system === '' ? null : $prompt->system,
+            'instructions' => $instructions === '' ? null : $instructions,
             'input' => $this->items($prompt->messages),
-            'tools' => $prompt->tools === [] ? null : array_map(fn (Tool $tool) => [
-                'type' => 'function',
-                'name' => $tool->name,
-                'description' => $tool->description,
-                'parameters' => JsonObject::decode($tool->parametersSchema, 'Schéma parametrů nástroje'),
-                'strict' => false,
-            ], $prompt->tools),
+            'tools' => $prompt->tools === [] ? null : array_map(self::tool(...), $prompt->tools),
+            // Strict nástroj chce vypnutá paralelní volání (návrh §1.7).
+            'parallel_tool_calls' => $prompt->tools === [] ? null : $prompt->parallelToolCalls && ! $prompt->hasStrictTool(),
+            'text' => $prompt->outputSchema === null ? null : ['format' => [
+                'type' => 'json_schema',
+                'name' => $prompt->outputSchema->name,
+                'schema' => JsonObject::decode($prompt->outputSchema->schema, 'Schéma odpovědi'),
+                'strict' => true,
+            ]],
             'max_output_tokens' => $prompt->maxTokens ?? $this->maxTokens,
-            'reasoning' => $this->effort === null ? null : ['effort' => $this->effort],
+            'reasoning' => $reasoning,
+            'prompt_cache_key' => self::cacheKey($prompt),
             'include' => ['reasoning.encrypted_content'],
             'store' => false,
             'stream' => true,
@@ -77,6 +77,36 @@ final readonly class OpenAiTranslator implements Translator
     public function decoder(ReplyAssembler $reply): Decoder
     {
         return new OpenAiDecoder($reply, $this->model);
+    }
+
+    /**
+     * @return array<string, mixed>
+     */
+    private static function tool(Tool $tool): array
+    {
+        return [
+            'type' => 'function',
+            'name' => $tool->name,
+            'description' => $tool->description,
+            'parameters' => JsonObject::decode($tool->parametersSchema, 'Schéma parametrů nástroje'),
+            // Výslovně i `false`: bez něj Responses schéma podle možnosti samo převede na strict.
+            'strict' => $tool->strict,
+        ];
+    }
+
+    /**
+     * Klíč cache pro stabilní prefix: requesty se stejnými nástroji a prefixem jdou na stejnou
+     * cache. OpenAI cachuje prefix sám, klíč jen směruje; bez stabilního prefixu se neposílá.
+     */
+    private static function cacheKey(Prompt $prompt): ?string
+    {
+        if ($prompt->stablePrefix === []) {
+            return null;
+        }
+
+        $tools = array_map(fn (Tool $tool) => [$tool->name, $tool->description, $tool->parametersSchema, $tool->strict], $prompt->tools);
+
+        return substr(hash('sha256', JsonObject::encode([$tools, $prompt->stablePrefix])), 0, 32);
     }
 
     /**

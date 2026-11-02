@@ -2,6 +2,7 @@
 
 namespace App\Domain\Ai\Internal\Recording;
 
+use App\Domain\Ai\Effort;
 use App\Domain\Ai\Model;
 use App\Domain\Ai\ModelFailed;
 use App\Domain\Ai\Prompt;
@@ -26,14 +27,21 @@ use Throwable;
  *
  * Firma záznamu je firma ze `CompanyContext::actingFor()` volajícího; transakci volání
  * nepotřebuje a neotevírá. Bez firmy smí jen eval ({@see ModelCall::companyFor()}).
+ *
+ * Prompt bez úsilí dostane výchozí úsilí z konfigurace ještě před voláním, takže záznam
+ * obsahuje úsilí, se kterým se opravdu volalo.
  */
 final readonly class RecordingModel implements Model
 {
+    /**
+     * @param  Effort|null  $defaultEffort  úsilí pro prompt, který žádné nemá (`AI_EFFORT`)
+     */
     public function __construct(
         private Model $inner,
         private string $provider,
         private string $model,
         private Pricing $pricing,
+        private ?Effort $defaultEffort = null,
     ) {}
 
     public function reply(Prompt $prompt, ?Closure $onEvent = null): Reply
@@ -51,6 +59,11 @@ final readonly class RecordingModel implements Model
     public function measure(Prompt $prompt, ?Closure $onEvent = null): CallMeasurement
     {
         $companyId = ModelCall::companyFor($prompt);
+
+        if ($prompt->effort === null && $this->defaultEffort !== null) {
+            $prompt = $prompt->withEffort($this->defaultEffort);
+        }
+
         $started = hrtime(true);
         $firstText = null;
         /** @var Throwable|null $callerFailed nastaví `$forward`, když selže `$onEvent` volajícího */

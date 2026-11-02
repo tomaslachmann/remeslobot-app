@@ -43,11 +43,17 @@ final class AiServiceProvider extends ServiceProvider
 
         // Ne singleton: konfigurace (a s ní model) se čte při každém získání portu. Adaptér
         // se sestaví až při volání, chyba konfigurace se tak zaznamená jako selhání volání.
+        // Úsilí z konfigurace jde do `Promptu` (ne do adaptéru), aby bylo v záznamu volání.
         $this->app->bind(RecordingModel::class, function (Application $app): RecordingModel {
             $driver = Config::string('ai.driver');
-            $inner = new LazyModel(fn (): Model => $app->make(Drivers::class)->get($driver)->model());
+            $effort = Config::get('ai.effort');
+            $effort = is_string($effort) && $effort !== '' ? $effort : null;
+            $defaultEffort = $effort === null ? null : Effort::tryFrom($effort);
+            $inner = new LazyModel(fn (): Model => $effort !== null && $defaultEffort === null
+                ? throw ModelFailed::because("Neznámé úsilí modelu `{$effort}` (AI_EFFORT).")
+                : $app->make(Drivers::class)->get($driver)->model());
 
-            return new RecordingModel($inner, provider: $driver, model: Config::string('ai.model'), pricing: $app->make(Pricing::class));
+            return new RecordingModel($inner, provider: $driver, model: Config::string('ai.model'), pricing: $app->make(Pricing::class), defaultEffort: $defaultEffort);
         });
         $this->app->alias(RecordingModel::class, Model::class);
     }

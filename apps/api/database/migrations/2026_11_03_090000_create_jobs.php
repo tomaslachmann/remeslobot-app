@@ -1,5 +1,8 @@
 <?php
 
+use App\Domain\Jobs\CloseReason;
+use App\Domain\Jobs\JobStatus;
+use App\Domain\Jobs\JobStatusPolicy;
 use App\Support\Tenancy\CompanyTable;
 use Illuminate\Database\Migrations\Migration;
 use Illuminate\Database\Schema\Blueprint;
@@ -11,6 +14,11 @@ use Illuminate\Support\Facades\Schema;
  * datový model §4). Zakázka je kořen agregátu: stav a kontaktní osoby k ní patří a mění
  * se jen akcemi modulu. Kapitola místnosti (`room_messages.job_id`) přidává navazující
  * migrace; místnost se k zakázce neváže sloupcem, protože je unikátní na člověka.
+ *
+ * Výčty stavu a důvodu uzavření mají CHECK jako ostatní výčty jádra, ale seznam se bere
+ * z kódu (`JobStatus`, `CloseReason`, `JobStatusPolicy`), aby měl jeden zdroj pravdy.
+ * Seznam `CloseReason` je otevřená otázka zakladatele: jeho změna znamená novou migraci
+ * CHECKu, sestavenou stejnou cestou.
  */
 return new class extends Migration
 {
@@ -33,14 +41,17 @@ return new class extends Migration
             $table->timestampsTz();
             $table->index(['company_id', 'status']);
         });
-        DB::statement("alter table jobs add constraint jobs_status_check check (status in ('enquiry', 'quoted', 'agreed', 'in_progress', 'completed', 'lost', 'cancelled'))");
-        // Zdroj je jméno kanálu z registru Rooms.Channels, nebo `manual`; ověřuje akce.
+        $statuses = self::sqlList(JobStatus::cases());
+        $closing = self::sqlList(array_filter(JobStatus::cases(), app(JobStatusPolicy::class)->requiresCloseReason(...)));
+        $reasons = self::sqlList(CloseReason::cases());
+        DB::statement("alter table jobs add constraint jobs_status_check check (status in ({$statuses}))");
+        // Zdroj je jméno z `JobSources` (kanál z registru Rooms.Channels, nebo ruční založení); ověřuje akce.
         // CHECK by opisoval registry a nový kanál by vyžadoval migraci, proto tu není.
-        DB::statement("alter table jobs add constraint jobs_close_reason_check check (close_reason is null or close_reason in ('customer_rejected', 'customer_unresponsive', 'price', 'customer_cancelled', 'company_cancelled', 'other'))");
+        DB::statement("alter table jobs add constraint jobs_close_reason_check check (close_reason is null or close_reason in ({$reasons}))");
         // Ztracená a zrušená zakázka má důvod, otevřená ani dokončená ne. Poznámka patří
         // jen k uzavřené zakázce.
-        DB::statement("alter table jobs add constraint jobs_close_reason_required_check check ((status in ('lost', 'cancelled')) = (close_reason is not null))");
-        DB::statement("alter table jobs add constraint jobs_close_note_check check (close_note is null or status in ('lost', 'cancelled'))");
+        DB::statement("alter table jobs add constraint jobs_close_reason_required_check check ((status in ({$closing})) = (close_reason is not null))");
+        DB::statement("alter table jobs add constraint jobs_close_note_check check (close_note is null or status in ({$closing}))");
         DB::statement("alter table jobs add constraint jobs_title_check check (btrim(title) <> '')");
         DB::statement('alter table jobs add constraint jobs_version_check check (version >= 1)');
         CompanyTable::enableRls('jobs');
@@ -56,6 +67,16 @@ return new class extends Migration
             $table->unique(['company_id', 'job_id', 'person_id']);
         });
         CompanyTable::enableRls('job_contacts');
+    }
+
+    /**
+     * Hodnoty výčtu jako seznam pro SQL `in (…)`. Hodnoty jsou z kódu, ne ze vstupu.
+     *
+     * @param  array<BackedEnum>  $cases
+     */
+    private static function sqlList(array $cases): string
+    {
+        return implode(', ', array_map(fn (BackedEnum $case) => "'{$case->value}'", $cases));
     }
 
     public function down(): void

@@ -23,40 +23,49 @@ use App\Domain\People\Person;
  */
 final class JobRecords
 {
+    /**
+     * Založí zakázku v počátečním stavu, o kterém už rozhodla {@see JobStatusPolicy::allowsInitial()}.
+     * Uzavřená zakázka (import) chce důvod stejně jako přechod; událost je jediná `job.created`
+     * se stavem v datech, žádné vymyšlené přechody.
+     */
     public static function create(
         ActionContext $context,
         Person $customer,
         string $title,
         ?JobSite $site,
         string $sourceChannel,
+        JobStatus $status,
+        ?CloseReason $closeReason,
+        ?string $closeNote,
     ): Job {
+        [$reason, $note] = self::closing($status, $closeReason, $closeNote);
+
         $job = Job::query()->create([
             'customer_person_id' => $customer->id,
             'title' => $title,
             'job_site_address' => $site?->address,
-            'status' => JobStatus::Enquiry,
+            'status' => $status,
             'status_overridden' => false,
-            'close_reason' => null,
-            'close_note' => null,
+            'close_reason' => $reason,
+            'close_note' => $note,
             'source_channel' => $sourceChannel,
             'version' => 1,
         ]);
 
         $context->record(JobCreated::class, $job->id, [
             'customer_person_id' => $customer->id,
-            'status' => JobStatus::Enquiry->value,
+            'status' => $status->value,
             'source_channel' => $sourceChannel,
+            'close_reason' => $reason?->value,
         ]);
 
         return $job;
     }
 
     /**
-     * Zapíše nový stav. O povolení přechodu rozhoduje volající ({@see JobStatusPolicy}),
-     * tady se hlídá koncový stav, důvod uzavření a verze agregátu.
-     *
-     * `$expectedVersion` posílá ruční přepis (ADR 0038: „zastaralé“); automatický přechod
-     * ho neposílá, protože rozhoduje pod zámkem řádku podle aktuálního stavu.
+     * Zapíše nový stav. O povolení přechodu i o verzi rozhoduje volající
+     * ({@see JobStatusPolicy}, `AggregateVersion::expect`); tady se hlídá důvod uzavření
+     * a verze se posune pod zámkem řádku.
      *
      * @return array{job_id: string, status: string, version: int, overridden: bool}
      */
@@ -67,38 +76,17 @@ final class JobRecords
         bool $overridden,
         ?CloseReason $closeReason,
         ?string $closeNote,
-        ?int $expectedVersion = null,
     ): array {
-        $policy = new JobStatusPolicy;
-        if ($policy->isTerminal($job->status)) {
-            throw new Rejection('status_final', 'Uzavřená zakázka už nemění stav.');
-        }
-
-        $closing = $policy->requiresCloseReason($status);
-        $reason = null;
-
-        if ($closing) {
-            if ($closeReason === null) {
-                throw new Rejection('close_reason_required', 'Ztracená nebo zrušená zakázka musí mít důvod.');
-            }
-            if (! $policy->allowsCloseReason($status, $closeReason)) {
-                throw new Rejection('close_reason_not_allowed', 'Tenhle důvod k danému koncovému stavu nepatří.');
-            }
-            $reason = $closeReason;
-        } elseif ($closeReason !== null || trim((string) $closeNote) !== '') {
-            throw new Rejection('close_reason_not_allowed', 'Důvod uzavření patří jen ztracené nebo zrušené zakázce.');
-        }
-
+        [$reason, $note] = self::closing($status, $closeReason, $closeNote);
         $previous = $job->status;
-        $note = $closing ? trim((string) $closeNote) : '';
 
         $job->fill([
             'status' => $status,
             'status_overridden' => $overridden,
             'close_reason' => $reason,
-            'close_note' => $note === '' ? null : $note,
+            'close_note' => $note,
         ]);
-        AggregateVersion::advance($job, $expectedVersion ?? $job->version);
+        AggregateVersion::advance($job, $job->version);
         $job->save();
 
         $context->record(JobStatusChanged::class, $job->id, [
@@ -162,5 +150,33 @@ final class JobRecords
         $context->record(JobContactRemoved::class, $job->id, ['person_id' => $personId]);
 
         return ['removed' => true, 'version' => $job->version];
+    }
+
+    /**
+     * Důvod a poznámka uzavření: ztracená a zrušená zakázka chce důvod, který k jejímu stavu
+     * patří; ostatní stavy důvod ani poznámku nemají.
+     *
+     * @return array{0: ?CloseReason, 1: ?string}
+     */
+    private static function closing(JobStatus $status, ?CloseReason $closeReason, ?string $closeNote): array
+    {
+        $policy = app(JobStatusPolicy::class);
+        $note = trim((string) $closeNote);
+
+        if (! $policy->requiresCloseReason($status)) {
+            if ($closeReason !== null || $note !== '') {
+                throw new Rejection('close_reason_not_allowed', 'Důvod uzavření patří jen ztracené nebo zrušené zakázce.');
+            }
+
+            return [null, null];
+        }
+        if ($closeReason === null) {
+            throw new Rejection('close_reason_required', 'Ztracená nebo zrušená zakázka musí mít důvod.');
+        }
+        if (! $policy->allowsCloseReason($status, $closeReason)) {
+            throw new Rejection('close_reason_not_allowed', 'Tenhle důvod k danému koncovému stavu nepatří.');
+        }
+
+        return [$closeReason, $note === '' ? null : $note];
     }
 }

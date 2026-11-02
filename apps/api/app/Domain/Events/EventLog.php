@@ -32,22 +32,40 @@ final class EventLog
         $this->types->assertPayload($eventType, $payload);
         $id = (string) Str::uuid7();
 
-        DB::table(self::TABLE)->insert([
+        $row = [
             'id' => $id,
             'company_id' => $cause->companyId,
             'type' => $eventType->name(),
             'schema_version' => $eventType->version(),
             'aggregate_type' => $eventType->aggregate(),
             'aggregate_id' => $aggregateId,
-            // Typovaná vazba pro časovou osu zakázky (ADR 0038): jen události agregátu `job`.
-            'job_id' => $eventType->aggregate() === 'job' ? $aggregateId : null,
             'actor_kind' => $cause->actorKind,
             'actor_id' => $cause->actorId,
             'causation_id' => $cause->invocationId,
             'payload' => json_encode((object) $payload, JSON_THROW_ON_ERROR),
-        ]);
+        ];
+
+        DB::table(self::TABLE)->insert([...$row, ...$this->links($eventType, $aggregateId, $payload, $row)]);
 
         return $id;
+    }
+
+    /**
+     * Typované vazby, které deklaruje typ události ({@see LinksAggregates}); log je jen zapíše.
+     *
+     * @param  array<string, mixed>  $payload
+     * @param  array<string, mixed>  $row
+     * @return array<string, string|null>
+     */
+    private function links(EventType $type, string $aggregateId, array $payload, array $row): array
+    {
+        $links = $type instanceof LinksAggregates ? $type->links($aggregateId, $payload) : [];
+
+        if (($clash = array_intersect_key($links, $row)) !== []) {
+            throw new LogicException(sprintf('Vazba události %s nesmí přepsat sloupec logu: %s.', $type->name(), implode(', ', array_keys($clash))));
+        }
+
+        return $links;
     }
 
     /**

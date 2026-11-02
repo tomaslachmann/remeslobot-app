@@ -6,15 +6,20 @@ use App\Domain\Actions\Action;
 use App\Domain\Actions\ActionContext;
 use App\Domain\Actions\AggregateLookup;
 use App\Domain\Actions\Rejection;
+use App\Domain\Jobs\CloseReason;
 use App\Domain\Jobs\Internal\JobRecords;
 use App\Domain\Jobs\JobSite;
+use App\Domain\Jobs\JobSources;
+use App\Domain\Jobs\JobStatus;
+use App\Domain\Jobs\JobStatusPolicy;
 use App\Domain\People\Person;
-use App\Domain\Rooms\Channels\Channels;
 
 /**
- * Založí zakázku ve stavu poptávka. Zdroj je jméno kanálu z registru {@see Channels}
- * (#22), nebo `manual` při ručním založení; jiný zdroj příkaz odmítne. Zákazník z jiné
- * firmy je 404, ne tichý záznam bez vazby (složený cizí klíč to drží i v databázi).
+ * Založí zakázku. Zdroj je jméno z {@see JobSources} (kanál zákazníka, nebo založení
+ * uživatelem); jiný zdroj příkaz odmítne. Bez počátečního stavu vznikne poptávka; jiný stav
+ * smí jen uživatel ({@see JobStatusPolicy::allowsInitial()}), uzavřená zakázka chce důvod.
+ * Zákazník z jiné firmy je 404, ne tichý záznam bez vazby (složený cizí klíč to drží
+ * i v databázi). Místo realizace bez adresy je odmítnutí `invalid_job_site`.
  *
  * Idempotenční klíč řeší `Actions::run`: druhé volání se stejným klíčem vrátí uložený
  * výsledek a nic nezaloží.
@@ -25,7 +30,10 @@ final readonly class CreateJob implements Action
         public string $customerPersonId,
         public string $title,
         public ?JobSite $jobSite = null,
-        public string $sourceChannel = 'manual',
+        public string $sourceChannel = JobSources::MANUAL,
+        public ?JobStatus $status = null,
+        public ?CloseReason $closeReason = null,
+        public ?string $closeNote = null,
     ) {}
 
     public function handle(ActionContext $context): array
@@ -34,14 +42,18 @@ final readonly class CreateJob implements Action
         if ($title === '' || mb_strlen($title) > 255) {
             throw new Rejection('invalid_title', 'Zakázka musí mít název do 255 znaků.');
         }
-
-        $channels = app(Channels::class);
-        if (! in_array($this->sourceChannel, [...$channels->names(), 'manual'], true)) {
+        if (! in_array($this->sourceChannel, app(JobSources::class)->names(), true)) {
             throw new Rejection('invalid_source_channel', 'Neznámý zdroj poptávky.');
         }
+        $policy = app(JobStatusPolicy::class);
+        $status = $this->status ?? $policy->initialStatus();
+        if (! $policy->allowsInitial($status, $this->sourceChannel)) {
+            throw new Rejection('initial_status_not_allowed', 'Zakázka od zákazníka začíná poptávkou.', ['status' => $status->value]);
+        }
 
+        $site = $this->jobSite?->validated();
         $customer = AggregateLookup::find(Person::class, $this->customerPersonId);
-        $job = JobRecords::create($context, $customer, $title, $this->jobSite, $this->sourceChannel);
+        $job = JobRecords::create($context, $customer, $title, $site, $this->sourceChannel, $status, $this->closeReason, $this->closeNote);
 
         return ['job_id' => $job->id, 'version' => $job->version];
     }

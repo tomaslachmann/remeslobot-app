@@ -2,7 +2,9 @@
 
 use App\Domain\Actions\Outcome;
 use App\Domain\Jobs\Actions\CreateJob;
+use App\Domain\Jobs\CloseReason;
 use App\Domain\Jobs\JobSite;
+use App\Domain\Jobs\JobSources;
 use App\Domain\Jobs\JobStatus;
 use App\Support\Tenancy\CompanyContext;
 use Illuminate\Database\Eloquent\ModelNotFoundException;
@@ -12,7 +14,7 @@ use Tests\Support\Jobs;
 use Tests\Support\People;
 
 /*
- * Založení zakázky: stav poptávka, zdroj, místo realizace a idempotenční klíč
+ * Založení zakázky: počáteční stav, zdroj, místo realizace a idempotenční klíč
  * (Actions::run). Místnost se k zakázce neváže sloupcem; kapitola je u zprávy.
  */
 
@@ -95,14 +97,81 @@ it('zákazníka z jiné firmy nezaloží: jeho ID u této firmy neexistuje (404)
         ->and(Jobs::count($a))->toBe(0);
 });
 
-it('zdroj poptávky je ve výchozím stavu ruční založení a místo realizace nemusí být', function () {
+it('bez zadání vznikne poptávka založená uživatelem a místo realizace nemusí být', function () {
     [$a] = Firmy::dve();
     $customer = People::create($a, 'Jan Novák', '777123456');
 
     $job = Jobs::load($a, Jobs::create($a, $customer));
 
-    expect($job->source_channel)->toBe('manual')
+    expect($job->status)->toBe(JobStatus::Enquiry)
+        ->and($job->source_channel)->toBe(JobSources::MANUAL)
         ->and($job->site())->toBeNull();
+});
+
+it('místo realizace bez adresy je odmítnutí přes Actions::run, ne výjimka u volajícího', function () {
+    [$a] = Firmy::dve();
+    $customer = People::create($a, 'Jan Novák', '777123456');
+
+    $result = Jobs::run($a, new CreateJob($customer, 'Koupelna', new JobSite("  \n ")));
+
+    expect($result->outcome)->toBe(Outcome::Rejected)
+        ->and($result->data['code'])->toBe('invalid_job_site')
+        ->and(Jobs::count($a))->toBe(0);
+});
+
+it('uživatel založí zakázku rovnou jako domluvenou i dokončenou (import) jedinou událostí', function (JobStatus $status) {
+    [$a] = Firmy::dve();
+    $customer = People::create($a, 'Jan Novák', '777123456');
+
+    $result = Jobs::run($a, new CreateJob($customer, 'Stará koupelna', status: $status));
+
+    $job = Jobs::load($a, (string) $result->data['job_id']);
+    expect($result->outcome)->toBe(Outcome::Ok)
+        ->and($job->status)->toBe($status)
+        ->and($job->status_overridden)->toBeFalse()
+        ->and($job->version)->toBe(1)
+        ->and(array_column(Jobs::events($a), 'type'))->toBe(['job.created'])
+        ->and(Jobs::events($a)[0]['payload'])->toMatchArray(['status' => $status->value, 'close_reason' => null]);
+})->with([
+    'domluveno' => [JobStatus::Agreed],
+    'dokončeno' => [JobStatus::Completed],
+]);
+
+it('import ztracené zakázky chce důvod stejně jako přechod', function () {
+    [$a] = Firmy::dve();
+    $customer = People::create($a, 'Jan Novák', '777123456');
+
+    $withoutReason = Jobs::run($a, new CreateJob($customer, 'Stará koupelna', status: JobStatus::Lost));
+    $wrongReason = Jobs::run($a, new CreateJob($customer, 'Stará koupelna', status: JobStatus::Lost, closeReason: CloseReason::CompanyCancelled));
+
+    expect($withoutReason->outcome)->toBe(Outcome::Rejected)
+        ->and($withoutReason->data['code'])->toBe('close_reason_required')
+        ->and($wrongReason->data['code'])->toBe('close_reason_not_allowed')
+        ->and(Jobs::count($a))->toBe(0);
+
+    $withReason = Jobs::run($a, new CreateJob($customer, 'Stará koupelna', status: JobStatus::Lost, closeReason: CloseReason::Price, closeNote: 'Drahé'));
+    $job = Jobs::load($a, (string) $withReason->data['job_id']);
+
+    expect($job->status)->toBe(JobStatus::Lost)
+        ->and($job->close_reason)->toBe(CloseReason::Price)
+        ->and($job->close_note)->toBe('Drahé')
+        ->and(Jobs::events($a)[0]['payload']['close_reason'])->toBe('price');
+});
+
+it('zakázka od zákazníka začíná vždy poptávkou; jiný počáteční stav smí jen uživatel', function () {
+    [$a] = Firmy::dve();
+    $customer = People::create($a, 'Jan Novák', '777123456');
+
+    $fromCustomer = Jobs::run($a, new CreateJob($customer, 'Koupelna', sourceChannel: 'storefront', status: JobStatus::Agreed));
+
+    expect($fromCustomer->outcome)->toBe(Outcome::Rejected)
+        ->and($fromCustomer->data['code'])->toBe('initial_status_not_allowed')
+        ->and(Jobs::count($a))->toBe(0);
+
+    $fromUser = Jobs::run($a, new CreateJob($customer, 'Koupelna', sourceChannel: JobSources::MANUAL, status: JobStatus::Agreed));
+
+    expect($fromUser->outcome)->toBe(Outcome::Ok)
+        ->and(Jobs::load($a, (string) $fromUser->data['job_id'])->status)->toBe(JobStatus::Agreed);
 });
 
 it('události zakázky nesou typovanou vazbu job_id, jiné agregáty ne', function () {

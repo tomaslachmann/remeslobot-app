@@ -201,15 +201,18 @@ it('přepsání na stejný stav odmítne', function () {
         ->and(Jobs::load($a, $jobId)->version)->toBe(1);
 });
 
-it('ruční přepis se starší verzí vrátí konflikt a nic nezapíše', function () {
+it('ruční přepis se starší verzí vrátí konflikt a nic nezapíše, i na tentýž stav', function () {
     [$a] = Firmy::dve();
     $jobId = Jobs::create($a, People::create($a, 'Jan Novák', '777123456'));
+    Jobs::run($a, new AdvanceJobStatus($jobId, JobStatus::Quoted));
 
-    $result = Jobs::run($a, new OverrideJobStatus($jobId, JobStatus::Agreed, 99));
+    $result = Jobs::run($a, new OverrideJobStatus($jobId, JobStatus::Agreed, 1));
+    $sameStatus = Jobs::run($a, new OverrideJobStatus($jobId, JobStatus::Quoted, 1));
 
     expect($result->outcome)->toBe(Outcome::Conflict)
-        ->and(Jobs::load($a, $jobId)->status)->toBe(JobStatus::Enquiry)
-        ->and(Jobs::load($a, $jobId)->version)->toBe(1);
+        ->and($sameStatus->outcome)->toBe(Outcome::Conflict)
+        ->and(Jobs::load($a, $jobId)->status)->toBe(JobStatus::Quoted)
+        ->and(Jobs::load($a, $jobId)->version)->toBe(2);
 });
 
 it('ID zakázky, které není UUID, je 404, ne chyba databáze', function () {

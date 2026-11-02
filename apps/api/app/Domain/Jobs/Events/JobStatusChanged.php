@@ -3,6 +3,7 @@
 namespace App\Domain\Jobs\Events;
 
 use App\Domain\Events\EventType;
+use App\Domain\Events\LinksAggregates;
 use App\Domain\Events\Schema\Field;
 use App\Domain\Jobs\CloseReason;
 use App\Domain\Jobs\JobStatus;
@@ -11,8 +12,10 @@ use App\Domain\Jobs\JobStatus;
  * Zakázka změnila stav. `overridden` říká, že stav přepsal člověk, ne automatický přechod;
  * `close_reason` je jen u ztracené a zrušené zakázky. Volná poznámka v payloadu není (ADR 0040).
  */
-final class JobStatusChanged implements EventType
+final class JobStatusChanged implements EventType, LinksAggregates
 {
+    use BelongsToJob;
+
     public function name(): string
     {
         return 'job.status_changed';
@@ -21,11 +24,6 @@ final class JobStatusChanged implements EventType
     public function version(): int
     {
         return 1;
-    }
-
-    public function aggregate(): string
-    {
-        return 'job';
     }
 
     public function payload(): array

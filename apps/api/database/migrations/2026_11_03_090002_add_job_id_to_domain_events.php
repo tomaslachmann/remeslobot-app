@@ -7,7 +7,8 @@ use Illuminate\Support\Facades\Schema;
 
 /**
  * Typovaná vazba události na zakázku (ADR 0038): časová osa zakázky je filtr logu, ne
- * samostatná tabulka. `job_id` plní `EventLog` u událostí s agregátem `job`; složený cizí
+ * samostatná tabulka. `job_id` deklaruje typ události (`LinksAggregates`), log ho jen zapíše,
+ * takže ho může nést i událost jiného agregátu (nabídka, termín); složený cizí
  * klíč drží stejnou firmu a index `(company_id, job_id, seq)` řadí časovou osu.
  */
 return new class extends Migration

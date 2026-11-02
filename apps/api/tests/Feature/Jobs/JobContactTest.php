@@ -3,6 +3,7 @@
 use App\Domain\Actions\Outcome;
 use App\Domain\Jobs\Actions\AddJobContact;
 use App\Domain\Jobs\Actions\RemoveJobContact;
+use App\Domain\Jobs\JobSources;
 use Illuminate\Database\Eloquent\ModelNotFoundException;
 use Illuminate\Database\QueryException;
 use Illuminate\Support\Str;
@@ -122,7 +123,7 @@ it('složený cizí klíč odmítne zakázku s odkazem na zákazníka jiné firm
         'customer_person_id' => $personB,
         'title' => 'Koupelna',
         'status' => 'enquiry',
-        'source_channel' => 'manual',
+        'source_channel' => JobSources::MANUAL,
         'version' => 1,
     ])))->toThrow(QueryException::class, 'foreign key');
 });

@@ -2,6 +2,8 @@
 
 namespace App\Domain\Jobs;
 
+use App\Domain\Actions\Rejection;
+
 /**
  * Stavový automat zakázky (ADR 0014). Přechody jsou data, ne větvení: jádro se stavu jen
  * ptá, jestli je přechod povolený, jestli je stav koncový a jaký důvod uzavření k němu patří.
@@ -9,6 +11,9 @@ namespace App\Domain\Jobs;
  * Mezi stavy workflow jde přechod jen dopředu, ale přeskočení je povolené (jednodenní
  * zakázka může z „domluveno“ rovnou na „dokončeno“). Uzavření má vlastní tabulku: ztraceno
  * jen před domluvou, zrušeno až po domluvě.
+ *
+ * Všechna pravidla o tom, kam zakázka smí (založení, automatický přechod, ruční přepis),
+ * jsou tady; akce se jen ptají a odmítnutí přebírají z {@see self::refusal()}.
  */
 final class JobStatusPolicy
 {
@@ -47,6 +52,28 @@ final class JobStatusPolicy
         JobStatus::Cancelled->value => [CloseReason::CustomerCancelled, CloseReason::CompanyCancelled, CloseReason::Other],
     ];
 
+    /**
+     * Počáteční stav při založení. Zakázka ze strany zákazníka (zdroj je kanál) začíná vždy
+     * poptávkou; uživatel (zdroj {@see JobSources::MANUAL}) smí založit zakázku i v pozdějším
+     * stavu, typicky import starých zakázek přes chat. Zakladatel: „zakázka muze vzniknout bez
+     * stavu quoted, tak si vpodstate remeslnik importuje stare zakazky pres chat normalne“
+     * a „ale ne od zakaznika, pouze od uzivatele“. Že uživatel smí kterýkoli stav včetně
+     * koncových, je výklad manažera projektu, ne výslovné rozhodnutí zakladatele.
+     */
+    public function allowsInitial(JobStatus $status, string $source): bool
+    {
+        return $status === $this->initialStatus() || $source === JobSources::MANUAL;
+    }
+
+    /** Výchozí stav nové zakázky: první stav workflow. */
+    public function initialStatus(): JobStatus
+    {
+        return self::ORDER[0];
+    }
+
+    /**
+     * Automatický přechod: z otevřeného stavu jen dopředu, nebo uzavření podle tabulky.
+     */
     public function allows(JobStatus $from, JobStatus $to): bool
     {
         if ($this->isTerminal($from)) {
@@ -61,6 +88,39 @@ final class JobStatusPolicy
         }
 
         return in_array($to, self::CLOSING[$from->value], true);
+    }
+
+    /**
+     * Ruční přepis: smí i dozadu (oprava omylu), ne na tentýž stav a uzavření jen podle
+     * stejné tabulky jako automatický přechod.
+     *
+     * Otevřená otázka zakladatele Q39 („ruční změna vždy možná“): zatím platí zákaz ruční
+     * změny koncového stavu z #145. Kdyby zakladatel rozhodl jinak, mění se jen první
+     * podmínka tady a unit dataset.
+     */
+    public function allowsOverride(JobStatus $from, JobStatus $to): bool
+    {
+        return ! $this->isTerminal($from)
+            && $from !== $to
+            && (! $this->requiresCloseReason($to) || $this->allows($from, $to));
+    }
+
+    /**
+     * Proč přechod z `$from` do `$to` neprošel: strojový kód pro odmítnutí akce.
+     */
+    public function refusal(JobStatus $from, JobStatus $to): Rejection
+    {
+        if ($this->isTerminal($from)) {
+            return new Rejection('status_final', 'Uzavřená zakázka už nemění stav.');
+        }
+        if ($from === $to) {
+            return new Rejection('status_unchanged', 'Zakázka už tenhle stav má.');
+        }
+
+        return new Rejection('status_transition_not_allowed', 'Tenhle přechod stavu zakázky není povolený.', [
+            'from' => $from->value,
+            'to' => $to->value,
+        ]);
     }
 
     /**

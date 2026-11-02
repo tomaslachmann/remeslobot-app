@@ -1,6 +1,7 @@
 <?php
 
 use App\Domain\Jobs\CloseReason;
+use App\Domain\Jobs\JobSources;
 use App\Domain\Jobs\JobStatus;
 use App\Domain\Jobs\JobStatusPolicy;
 
@@ -43,6 +44,38 @@ it('odmítne zpátečku, stejný stav, uzavření mimo pravidla i změnu z konco
     'ztraceno → poptávka' => [JobStatus::Lost, JobStatus::Enquiry],
     'zrušeno → domluveno' => [JobStatus::Cancelled, JobStatus::Agreed],
 ]);
+
+it('ruční přepis smí i dozadu, ale ne na tentýž stav, z koncového stavu ani do uzavření mimo pravidla', function (JobStatus $from, JobStatus $to, bool $allowed) {
+    expect((new JobStatusPolicy)->allowsOverride($from, $to))->toBe($allowed);
+})->with([
+    'probíhá → poptávka' => [JobStatus::InProgress, JobStatus::Enquiry, true],
+    'domluveno → nabídnuto' => [JobStatus::Agreed, JobStatus::Quoted, true],
+    'poptávka → dokončeno' => [JobStatus::Enquiry, JobStatus::Completed, true],
+    'domluveno → zrušeno' => [JobStatus::Agreed, JobStatus::Cancelled, true],
+    'poptávka → poptávka' => [JobStatus::Enquiry, JobStatus::Enquiry, false],
+    'poptávka → zrušeno' => [JobStatus::Enquiry, JobStatus::Cancelled, false],
+    'probíhá → ztraceno' => [JobStatus::InProgress, JobStatus::Lost, false],
+    // Q39 (otevřená otázka zakladatele): zatím zákaz ruční změny koncového stavu.
+    'dokončeno → probíhá' => [JobStatus::Completed, JobStatus::InProgress, false],
+    'ztraceno → poptávka' => [JobStatus::Lost, JobStatus::Enquiry, false],
+    'zrušeno → domluveno' => [JobStatus::Cancelled, JobStatus::Agreed, false],
+]);
+
+it('jiný počáteční stav než poptávku smí jen uživatel, zákazník začíná poptávkou', function (JobStatus $status, string $source, bool $allowed) {
+    expect((new JobStatusPolicy)->allowsInitial($status, $source))->toBe($allowed);
+})->with([
+    'uživatel: poptávka' => [JobStatus::Enquiry, JobSources::MANUAL, true],
+    'uživatel: domluveno' => [JobStatus::Agreed, JobSources::MANUAL, true],
+    'uživatel: dokončeno' => [JobStatus::Completed, JobSources::MANUAL, true],
+    'uživatel: ztraceno' => [JobStatus::Lost, JobSources::MANUAL, true],
+    'zákazník: poptávka' => [JobStatus::Enquiry, 'sms', true],
+    'zákazník: domluveno' => [JobStatus::Agreed, 'storefront', false],
+    'zákazník: dokončeno' => [JobStatus::Completed, 'email', false],
+]);
+
+it('výchozí počáteční stav je poptávka', function () {
+    expect((new JobStatusPolicy)->initialStatus())->toBe(JobStatus::Enquiry);
+});
 
 it('koncové stavy jsou dokončeno, ztraceno a zrušeno', function (JobStatus $status, bool $terminal) {
     expect((new JobStatusPolicy)->isTerminal($status))->toBe($terminal);

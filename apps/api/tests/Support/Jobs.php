@@ -8,6 +8,7 @@ use App\Domain\Company\Company;
 use App\Domain\Jobs\Actions\CreateJob;
 use App\Domain\Jobs\Job;
 use App\Domain\Jobs\JobSite;
+use App\Domain\Jobs\JobSources;
 use App\Support\Tenancy\CompanyContext;
 
 /**
@@ -25,7 +26,7 @@ final class Jobs
         string $customerPersonId,
         string $title = 'Koupelna Nováková',
         ?string $jobSiteAddress = null,
-        string $source = 'manual',
+        string $source = JobSources::MANUAL,
         ?string $key = null,
     ): string {
         $result = self::run($company, new CreateJob($customerPersonId, $title, JobSite::fromText($jobSiteAddress), $source), $key);

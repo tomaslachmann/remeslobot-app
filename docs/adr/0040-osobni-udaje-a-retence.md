@@ -14,3 +14,4 @@ Retence je data: retenční třídy (daňové doklady 10 let, předávací proto
 
 - Smazání účtu řemeslníka (spec, příběh 144) nesmaže doklady hned: řemeslník je správce s povinností archivace, takže dostane export, potvrzení a ochrannou lhůtu, teprve pak se data smažou.
 - Každý nový typ události musí mít schéma payloadu, které test kontroluje proti seznamu zakázaných polí.
+- Záznamy volání modelu (`model_calls`, ADR 0035) drží celé přepisy promptů a odpovědí, tedy osobní údaje, nejvýš 30 dní (strop vynucuje databáze) a mažou se s firmou (`on delete cascade`). Výmaz osobních údajů firmy je proto zahrne i před uplynutím retence.

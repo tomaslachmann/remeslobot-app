@@ -2,8 +2,7 @@
 
 namespace App\Domain\Ai\Internal\Evals;
 
-use App\Domain\Ai\Internal\Pricing;
-use App\Domain\Ai\Model;
+use App\Domain\Ai\Internal\RecordingModel;
 use App\Domain\Ai\ModelFailed;
 use Illuminate\Console\Command;
 use Illuminate\Support\Facades\Config;
@@ -52,13 +51,10 @@ final class RunEvalsCommand extends Command
         $modelId = Config::string('ai.model');
         $driver = Config::string('ai.driver');
 
-        /** @var array<string, array{input: float|int, output: float|int, cache_read: float|int, cache_write: float|int}> $prices */
-        $prices = Config::array('ai.prices');
-
         $this->components->info(sprintf('Eval sada: %d případů proti %s (%s).', count($cases), $modelId, $driver));
 
         try {
-            $runner = new EvalRunner($this->laravel->make(Model::class), new Pricing($prices));
+            $runner = new EvalRunner($this->laravel->make(RecordingModel::class));
         } catch (ModelFailed $e) {
             $this->components->error('Model nejde sestavit: '.$e->getMessage());
 

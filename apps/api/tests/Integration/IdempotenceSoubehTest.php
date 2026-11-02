@@ -2,6 +2,7 @@
 
 use App\Domain\Actions\Actions;
 use App\Domain\Actions\Actor;
+use App\Support\Tenancy\Connections;
 use Illuminate\Database\QueryException;
 use Illuminate\Support\Facades\DB;
 use Tests\Support\Akce\Pocitadlo;
@@ -15,7 +16,7 @@ it('příkaz se stejným klíčem čeká, dokud souběžný příkaz s tím klí
     $zamek = $a->id.':klic-z';
 
     // Druhé spojení drží zámek klíče, jako by souběžný příkaz ještě běžel.
-    DB::connection('pgsql_owner')->select('select pg_advisory_lock(hashtextextended(?, 0))', [$zamek]);
+    DB::connection(Connections::OWNER)->select('select pg_advisory_lock(hashtextextended(?, 0))', [$zamek]);
     DB::statement("set lock_timeout = '200ms'");
 
     try {
@@ -28,6 +29,6 @@ it('příkaz se stejným klíčem čeká, dokud souběžný příkaz s tím klí
             ->and(app(Actions::class)->run(Actor::system($a->id), new Pocitadlo)->ok())->toBeTrue();
     } finally {
         DB::statement('reset lock_timeout');
-        DB::connection('pgsql_owner')->select('select pg_advisory_unlock(hashtextextended(?, 0))', [$zamek]);
+        DB::connection(Connections::OWNER)->select('select pg_advisory_unlock(hashtextextended(?, 0))', [$zamek]);
     }
 });

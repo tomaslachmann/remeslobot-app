@@ -1,5 +1,10 @@
 <?php
 
+use App\Domain\Ai\Model;
+use App\Domain\Ai\Prompt;
+use App\Domain\Ai\Reply;
+use App\Domain\Company\Company;
+use App\Support\Tenancy\CompanyContext;
 use Tests\Support\RefreshDatabaseAsOwner;
 use Tests\TestCase;
 
@@ -8,6 +13,16 @@ pest()->extend(TestCase::class)
     ->in('Feature');
 
 pest()->extend(TestCase::class)->in('Integration');
+
+/**
+ * Zavolá port modelu za firmu tak, jak to dělá tah parťáka: ve scope firmy, bez transakce.
+ *
+ * @param  (Closure(string): void)|null  $onText
+ */
+function zavolejModelZa(Company $firma, Prompt $prompt, ?Closure $onText = null): Reply
+{
+    return CompanyContext::scope($firma->id, fn () => app(Model::class)->reply($prompt, $onText));
+}
 
 /*
  * Streamovaná odpověď Messages API (SSE) pro testy adaptéru proti Http::fake.

@@ -12,19 +12,15 @@ use Anthropic\Messages\RawContentBlockDeltaEvent;
 use Anthropic\Messages\RawContentBlockStartEvent;
 use Anthropic\Messages\RawMessageDeltaEvent;
 use Anthropic\Messages\RawMessageStartEvent;
-use Anthropic\Messages\RedactedThinkingBlock;
 use Anthropic\Messages\RedactedThinkingBlockParam;
 use Anthropic\Messages\SignatureDelta;
-use Anthropic\Messages\TextBlock;
 use Anthropic\Messages\TextBlockParam;
 use Anthropic\Messages\TextDelta;
-use Anthropic\Messages\ThinkingBlock;
 use Anthropic\Messages\ThinkingBlockParam;
 use Anthropic\Messages\ThinkingDelta;
 use Anthropic\Messages\Tool as SdkTool;
 use Anthropic\Messages\Tool\InputSchema;
 use Anthropic\Messages\ToolResultBlockParam;
-use Anthropic\Messages\ToolUseBlock;
 use Anthropic\Messages\ToolUseBlockParam;
 use Anthropic\Messages\UserMessageParam;
 use App\Domain\Ai\Message;
@@ -83,7 +79,7 @@ final readonly class BedrockModel implements Model
      */
     private function collect(iterable $events, ?Closure $onText): Reply
     {
-        /** @var array<int, array{type: string, text?: string, id?: string, name?: string, json?: string, thinking?: string, signature?: string, data?: string}> $blocks */
+        /** @var array<int, array{type: string, text?: string, id?: string, name?: string, json?: string, thinking?: string, signature?: string, data?: string, raw?: array<string, mixed>}> $blocks */
         $blocks = [];
         $stopReason = null;
         $input = $output = $cacheRead = $cacheWrite = 0;
@@ -152,21 +148,45 @@ final readonly class BedrockModel implements Model
     }
 
     /**
-     * @return array{type: string, text?: string, id?: string, name?: string, json?: string, thinking?: string, signature?: string, data?: string}
+     * @return array{type: string, text?: string, id?: string, name?: string, json?: string, thinking?: string, signature?: string, data?: string, raw?: array<string, mixed>}
      */
-    private function start(object $block): array
+    private function start(mixed $block): array
     {
-        return match (true) {
-            $block instanceof TextBlock => ['type' => 'text', 'text' => $block->text],
-            $block instanceof ToolUseBlock => ['type' => 'tool_use', 'id' => $block->id, 'name' => $block->name, 'json' => ''],
-            $block instanceof ThinkingBlock => ['type' => 'thinking', 'thinking' => $block->thinking, 'signature' => $block->signature],
-            $block instanceof RedactedThinkingBlock => ['type' => 'redacted_thinking', 'data' => $block->data],
-            default => throw ModelFailed::because('Bedrock: nečekaný typ bloku '.$block::class.'.'),
+        // Rozhoduje typ z dat, ne třída: neznámý typ SDK napasuje na nejpodobnější třídu
+        // (blok s `id` třeba na ToolUseBlock), data ale nechá beze změny.
+        $raw = self::raw($block);
+        $field = fn (string $key): string => is_string($raw[$key] ?? null) ? $raw[$key] : '';
+
+        return match ($raw['type'] ?? null) {
+            'text' => ['type' => 'text', 'text' => $field('text')],
+            'tool_use' => ['type' => 'tool_use', 'id' => $field('id'), 'name' => $field('name'), 'json' => ''],
+            'thinking' => ['type' => 'thinking', 'thinking' => $field('thinking'), 'signature' => $field('signature')],
+            'redacted_thinking' => ['type' => 'redacted_thinking', 'data' => $field('data')],
+            // Blok, kterému adaptér nerozumí (nový typ, serverový nástroj), nesmí zahodit
+            // celou odpověď: vrátí se beze změny a v dalším kole se tak i pošle zpátky.
+            default => ['type' => 'opaque', 'raw' => $raw],
         };
     }
 
     /**
-     * @param  array{type: string, text?: string, id?: string, name?: string, json?: string, thinking?: string, signature?: string, data?: string}  $block
+     * Blok ve tvaru API, jak přišel (SDK model i neznámý typ, který SDK nechá jako pole).
+     *
+     * @return array<string, mixed>
+     */
+    private static function raw(mixed $block): array
+    {
+        try {
+            $raw = json_decode(json_encode($block, JSON_THROW_ON_ERROR), true, flags: JSON_THROW_ON_ERROR);
+        } catch (JsonException $e) {
+            throw ModelFailed::because('Bedrock: blok odpovědi nejde uložit.', $e);
+        }
+
+        /** @var array<string, mixed> */
+        return is_array($raw) ? $raw : ['type' => 'unknown', 'value' => $raw];
+    }
+
+    /**
+     * @param  array{type: string, text?: string, id?: string, name?: string, json?: string, thinking?: string, signature?: string, data?: string, raw?: array<string, mixed>}  $block
      */
     private function finish(array $block): Text|ToolCall|OpaqueBlock
     {
@@ -174,7 +194,8 @@ final readonly class BedrockModel implements Model
             'text' => new Text($block['text'] ?? ''),
             'tool_use' => new ToolCall($block['id'] ?? '', $block['name'] ?? '', $this->toolInput($block['json'] ?? '')),
             'thinking' => new OpaqueBlock(['type' => 'thinking', 'thinking' => $block['thinking'] ?? '', 'signature' => $block['signature'] ?? '']),
-            default => new OpaqueBlock(['type' => 'redacted_thinking', 'data' => $block['data'] ?? '']),
+            'redacted_thinking' => new OpaqueBlock(['type' => 'redacted_thinking', 'data' => $block['data'] ?? '']),
+            default => new OpaqueBlock($block['raw'] ?? []),
         };
     }
 
@@ -192,18 +213,7 @@ final readonly class BedrockModel implements Model
 
     private static function isFilledJson(string $json): bool
     {
-        return trim($json) !== '' && self::isCompleteJson($json);
-    }
-
-    private static function isCompleteJson(string $json): bool
-    {
-        if (trim($json) === '') {
-            return true;
-        }
-
-        json_decode($json);
-
-        return json_last_error() === JSON_ERROR_NONE;
+        return trim($json) !== '' && json_validate($json);
     }
 
     /**
@@ -238,12 +248,16 @@ final readonly class BedrockModel implements Model
             default => $this->opaque($block),
         }, $message->content);
 
+        // Neznámý blok jde jako pole ve tvaru API; SDK ho pošle beze změny, jeho typy ho ale neznají.
         return $message->role === Role::User
-            ? UserMessageParam::with($content)
-            : AssistantMessageParam::with($content);
+            ? UserMessageParam::with($content) // @phpstan-ignore argument.type
+            : AssistantMessageParam::with($content); // @phpstan-ignore argument.type
     }
 
-    private function opaque(OpaqueBlock $block): ThinkingBlockParam|RedactedThinkingBlockParam
+    /**
+     * @return ThinkingBlockParam|RedactedThinkingBlockParam|array<string, mixed>
+     */
+    private function opaque(OpaqueBlock $block): ThinkingBlockParam|RedactedThinkingBlockParam|array
     {
         $data = $block->block;
 
@@ -253,7 +267,8 @@ final readonly class BedrockModel implements Model
                 thinking: is_string($data['thinking'] ?? null) ? $data['thinking'] : '',
             ),
             'redacted_thinking' => RedactedThinkingBlockParam::with(is_string($data['data'] ?? null) ? $data['data'] : ''),
-            default => throw ModelFailed::because('Bedrock: blok, který neumím poslat zpět.'),
+            // Neznámý blok jde zpátky přesně tak, jak přišel.
+            default => $data,
         };
     }
 

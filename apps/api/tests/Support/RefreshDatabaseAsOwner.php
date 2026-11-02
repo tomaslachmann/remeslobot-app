@@ -2,6 +2,7 @@
 
 namespace Tests\Support;
 
+use App\Support\Tenancy\Connections;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 
 /**
@@ -20,6 +21,6 @@ trait RefreshDatabaseAsOwner
     {
         PojistkaTestovaciDatabaze::over();
 
-        return [...$this->laravelMigrateFreshUsing(), '--database' => 'pgsql_owner'];
+        return [...$this->laravelMigrateFreshUsing(), '--database' => Connections::OWNER];
     }
 }

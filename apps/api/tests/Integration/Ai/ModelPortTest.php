@@ -12,6 +12,19 @@ use App\Domain\Ai\Tool;
 use App\Domain\Ai\ToolResult;
 use Illuminate\Support\Facades\Exceptions;
 use Illuminate\Support\Facades\Http;
+use Tests\Support\CistaDatabaze;
+use Tests\Support\Firmy;
+
+/*
+ * Port modelu, jak ho volá tah parťáka: za firmu ve scope, bez transakce. Záznam volání
+ * se commituje vlastním spojením, proto Integration.
+ */
+
+uses(CistaDatabaze::class);
+
+beforeEach(function () {
+    $this->firma = Firmy::vytvor('Hájek podlahy');
+});
 
 function prompt(string $text = 'Kolik stojí výměna baterie?', array $tools = []): Prompt
 {
@@ -31,7 +44,7 @@ it('vrací připravenou odpověď, streamuje ji a nevolá síť', function () {
     FakeModel::swap([Reply::withText('Dobrý den, jsem AI asistentka.')]);
     $chunks = [];
 
-    $reply = app(Model::class)->reply(prompt(), function (string $chunk) use (&$chunks) {
+    $reply = zavolejModelZa($this->firma, prompt(), function (string $chunk) use (&$chunks) {
         $chunks[] = $chunk;
     });
 
@@ -52,10 +65,9 @@ it('vrací volání nástrojů volajícímu a ten pošle výsledek zpátky', fun
             return Reply::withText($result instanceof ToolResult && $result->content === 'předáno' ? 'Hotovo, ozve se vám.' : 'Něco se pokazilo.');
         },
     ]);
-    $model = app(Model::class);
     $first = prompt(tools: [handOverTool()]);
 
-    $reply = $model->reply($first);
+    $reply = zavolejModelZa($this->firma, $first);
 
     expect($reply->stopReason)->toBe(StopReason::ToolUse)
         ->and($reply->toolCalls())->toHaveCount(1)
@@ -69,7 +81,7 @@ it('vrací volání nástrojů volajícímu a ten pošle výsledek zpátky', fun
         tools: $first->tools,
     );
 
-    expect($model->reply($second)->text())->toBe('Hotovo, ozve se vám.')
+    expect(zavolejModelZa($this->firma, $second)->text())->toBe('Hotovo, ozve se vám.')
         ->and($fake->prompts())->toHaveCount(2)
         ->and($fake->remaining())->toBe(0);
 });
@@ -77,7 +89,7 @@ it('vrací volání nástrojů volajícímu a ten pošle výsledek zpátky', fun
 it('selže hlasitě, když fake nemá připravenou odpověď', function () {
     FakeModel::swap();
 
-    app(Model::class)->reply(prompt());
+    zavolejModelZa($this->firma, prompt());
 })->throws(ModelFailed::class, 'nemá připravenou');
 
 it('když se záznam nepovede uložit, odpověď se vrátí a obsah promptu neuteče do hlášení', function () {
@@ -85,7 +97,7 @@ it('když se záznam nepovede uložit, odpověď se vrátí a obsah promptu neut
     FakeModel::swap([Reply::withText('Dobrý den.')]);
     $tajne = 'Volám z +420 603 118 427, Na Ořechovce 14';
 
-    $reply = app(Model::class)->reply(new Prompt(
+    $reply = zavolejModelZa($this->firma, new Prompt(
         system: 'Jsi parťák.',
         messages: [Message::user($tajne)],
         purpose: str_repeat('příliš dlouhý účel ', 10),
@@ -97,4 +109,20 @@ it('když se záznam nepovede uložit, odpověď se vrátí a obsah promptu neut
             && ! str_contains($e->getMessage(), 'Ořechovce')
             && $e->getPrevious() === null;
     });
+});
+
+it('výjimku z $onText volajícího pošle dál beze změny, ne jako selhání modelu', function () {
+    FakeModel::swap([Reply::withText('Dobrý den, jsem AI.')]);
+    $prerusil = new RuntimeException('klient zavřel spojení');
+
+    expect(fn () => zavolejModelZa($this->firma, prompt(), fn () => throw $prerusil))
+        ->toThrow(fn (RuntimeException $e) => expect($e)->toBe($prerusil));
+});
+
+it('volání bez firmy odmítne ještě před modelem a řekne proč; bez firmy smí jen eval', function () {
+    $fake = FakeModel::swap([Reply::withText('Dobrý den.')]);
+
+    expect(fn () => app(Model::class)->reply(prompt()))
+        ->toThrow(LogicException::class, 'CompanyContext::scope()')
+        ->and($fake->prompts())->toBe([]);
 });

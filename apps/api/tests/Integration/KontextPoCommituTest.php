@@ -11,6 +11,7 @@ use Illuminate\Support\Facades\Schema;
 use Tests\Support\CistaDatabaze;
 use Tests\Support\Firmy;
 use Tests\Support\Joby\SpocitejClenstvi;
+use Tests\Support\TechnickeLogy;
 
 uses(CistaDatabaze::class);
 
@@ -97,7 +98,6 @@ it('každý model nad tabulkou s company_id používá BelongsToCompany (kromě 
     // Technický log není doménový model (ADR 0035): firmu nebere z modelu, ale z kontextu
     // při zápisu, a měnit ho aplikace nesmí. Firmy odděluje jen RLS (CompanyTable::enableLogRls),
     // její tvar ověřuje test politik v OddeleniFiremTest.
-    $technickeLogy = ['model_calls'];
     $soubory = new RecursiveIteratorIterator(new RecursiveDirectoryIterator(app_path(), FilesystemIterator::SKIP_DOTS));
     $chybi = [];
     $vyjimky = [];
@@ -113,7 +113,7 @@ it('každý model nad tabulkou s company_id používá BelongsToCompany (kromě 
         }
 
         $tabulka = (new $trida)->getTable();
-        if (in_array($tabulka, $technickeLogy, true)) {
+        if (in_array($tabulka, TechnickeLogy::TABULKY, true)) {
             $vyjimky[] = $tabulka;
         } elseif (Schema::hasColumn($tabulka, 'company_id') && ! in_array(BelongsToCompany::class, class_uses_recursive($trida), true)) {
             $chybi[] = $trida;
@@ -121,5 +121,5 @@ it('každý model nad tabulkou s company_id používá BelongsToCompany (kromě 
     }
 
     expect($chybi)->toBe([])
-        ->and($vyjimky)->toBe($technickeLogy, 'výjimka míří na tabulku, nad kterou už žádný model není');
+        ->and($vyjimky)->toBe(TechnickeLogy::TABULKY, 'výjimka míří na tabulku, nad kterou už žádný model není');
 });

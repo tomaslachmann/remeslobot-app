@@ -2,6 +2,7 @@
 
 namespace Tests;
 
+use App\Support\Tenancy\Connections;
 use Illuminate\Foundation\Testing\TestCase as BaseTestCase;
 use Illuminate\Support\Facades\Http;
 
@@ -13,7 +14,7 @@ abstract class TestCase extends BaseTestCase
      *
      * @var list<string>
      */
-    protected array $connectionsToTransact = ['pgsql', 'pgsql_log'];
+    protected array $connectionsToTransact = [Connections::APP, Connections::LOG];
 
     protected function setUp(): void
     {

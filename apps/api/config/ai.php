@@ -37,9 +37,10 @@ return [
     ],
 
     // Záznam volání modelu: obsahuje vstup a výstup (osobní údaje), proto krátká retence,
-    // nejvýš 30 dní (ADR 0035, 0040). Delší hodnota z prostředí se zkrátí na 30.
+    // nejvýš 30 dní (ADR 0035, 0040). Strop hlídá databáze: záznam s delší retencí odmítne
+    // a chyba zápisu se nahlásí.
     'calls' => [
-        'retention_days' => min((int) env('AI_CALLS_RETENTION_DAYS', 30), 30),
+        'retention_days' => (int) env('AI_CALLS_RETENTION_DAYS', 30),
     ],
 
     // Ceník v USD za milion tokenů podle ID modelu. Regionální a geografické profily Bedrocku

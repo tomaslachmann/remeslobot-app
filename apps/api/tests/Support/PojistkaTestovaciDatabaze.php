@@ -2,6 +2,7 @@
 
 namespace Tests\Support;
 
+use App\Support\Tenancy\Connections;
 use Illuminate\Support\Facades\DB;
 use RuntimeException;
 
@@ -12,7 +13,7 @@ use RuntimeException;
 final class PojistkaTestovaciDatabaze
 {
     /** Spojení, která v testech mažou: vlastník (úklid, migrace) a retenční role (`model:prune`). */
-    private const MAZOU = ['pgsql_owner', 'pgsql_retention'];
+    private const MAZOU = [Connections::OWNER, Connections::RETENTION];
 
     public static function over(): void
     {

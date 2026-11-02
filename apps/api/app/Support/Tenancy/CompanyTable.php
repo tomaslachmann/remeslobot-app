@@ -15,12 +15,6 @@ final class CompanyTable
 {
     private const CURRENT_COMPANY = "nullif(current_setting('app.company_id', true), '')::uuid";
 
-    /** Spojení, kterým aplikace zapisuje technické logy. */
-    private const LOG_CONNECTION = 'pgsql_log';
-
-    /** Spojení role pro mazání po retenci: obchází RLS, ale není vlastník schématu (ADR 0035). */
-    private const RETENTION_CONNECTION = 'pgsql_retention';
-
     /**
      * Sloupec `company_id` a unikát `(company_id, id)`, na který míří složené cizí klíče.
      */
@@ -79,26 +73,52 @@ final class CompanyTable
     }
 
     /**
-     * RLS pro technický log, který aplikace zapisuje mimo `Actions::run` spojením
-     * `pgsql_log` (ADR 0035). Firma záznamu je firma z `CompanyContext` na tom spojení:
+     * RLS a práva pro technický log, který aplikace zapisuje mimo `Actions::run` spojením
+     * `Connections::LOG` (ADR 0035). Firma záznamu je firma z `CompanyContext` na tom spojení:
      * - číst jde jen záznamy firmy v kontextu, záznamy bez firmy (evaly) aplikace nevidí;
      * - zapsat jde jen záznam firmy v kontextu, bez kontextu jen záznam bez firmy;
      * - měnit ani mazat aplikace nesmí vůbec (chyba, ne tichá nula);
-     * - číst a mazat napříč firmami smí jen retenční role (spojení `pgsql_retention`).
+     * - číst a mazat napříč firmami smí jen retenční role (`Connections::RETENTION`).
+     *
+     * Práva nastaví celá a nezávisle na výchozích právech schématu: nejdřív všem třem
+     * rolím všechno odebere, pak aplikaci dá jen čtení, logu čtení a zápis a retenci
+     * čtení a mazání. Migrace proto musí běžet pod vlastníkem, ne pod žádnou z nich.
      */
     public static function enableLogRls(string $table, ?string $connection = null): void
     {
         $db = DB::connection($connection);
         $quoted = $db->getQueryGrammar()->wrapTable($table);
         $column = $db->getQueryGrammar()->wrap('company_id');
+        $grants = [
+            Connections::APP => 'select',
+            Connections::LOG => 'select, insert',
+            Connections::RETENTION => 'select, delete',
+        ];
+        $roles = [];
+        foreach (array_keys($grants) as $name) {
+            $roles[$name] = self::role($name);
+        }
+
+        $migrator = $db->scalar('select current_user');
+        if (in_array($migrator, $roles, true)) {
+            throw new LogicException(sprintf(
+                'Migrace tabulky %s běží pod rolí %s, které by enableLogRls odebrala práva. Spusť ji jako vlastník schématu (--database=%s).',
+                $table,
+                $migrator,
+                Connections::OWNER,
+            ));
+        }
 
         self::policies($db, $table, [
             'select' => ['using' => self::tenant($db, 'company_id')],
             'insert' => ['check' => sprintf('%s is not distinct from %s', $column, self::CURRENT_COMPANY)],
         ]);
 
-        $db->statement(sprintf('revoke update, delete on %s from %s', $quoted, self::role($db, self::LOG_CONNECTION)));
-        $db->statement(sprintf('grant select, delete on %s to %s', $quoted, self::role($db, self::RETENTION_CONNECTION)));
+        $wrap = fn (string $role) => $db->getQueryGrammar()->wrap($role);
+        $db->statement(sprintf('revoke all on %s from %s', $quoted, implode(', ', array_map($wrap, array_unique($roles)))));
+        foreach ($grants as $name => $privileges) {
+            $db->statement(sprintf('grant %s on %s to %s', $privileges, $quoted, $wrap($roles[$name])));
+        }
     }
 
     /**
@@ -134,7 +154,7 @@ final class CompanyTable
      * Role, pod kterou se spojení přihlašuje (i když je zadané přes `DB_*_URL`).
      * Spojení se kvůli tomu neotevírá.
      */
-    private static function role(Connection $db, string $connection): string
+    private static function role(string $connection): string
     {
         $username = DB::connection($connection)->getConfig('username');
 
@@ -142,6 +162,6 @@ final class CompanyTable
             throw new LogicException("Spojení {$connection} nemá nastavenou roli.");
         }
 
-        return $db->getQueryGrammar()->wrap($username);
+        return $username;
     }
 }

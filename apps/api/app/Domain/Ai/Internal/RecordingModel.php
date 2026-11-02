@@ -6,19 +6,15 @@ use App\Domain\Ai\Model;
 use App\Domain\Ai\ModelFailed;
 use App\Domain\Ai\Prompt;
 use App\Domain\Ai\Reply;
-use App\Support\Tenancy\CompanyContext;
 use Closure;
-use Illuminate\Support\Facades\DB;
 use Throwable;
 
 /**
- * Obal kolem libovolného adaptéru, který každé volání zaznamená: vstup, výstup, model, latenci,
- * tokeny a cenu. Zaznamená i selhání a výjimku pošle dál.
+ * Obal kolem libovolného adaptéru, který každé volání změří (latence, čas do prvního textu,
+ * cena) a předá k zaznamenání {@see ModelCall::record()}. Zaznamená i selhání.
  *
- * Záznam je technický log (výjimka z ADR 0035): zapisuje se vlastním spojením `pgsql_log`
- * mimo transakci volajícího, aby ho rollback nesmazal, a jen jako best-effort. Když zápis
- * selže, volání modelu se tím nezkazí a do logu aplikace se nedostane obsah promptu.
- * Firma záznamu je firma z `CompanyContext` volajícího; bez kontextu (eval) je záznam bez firmy.
+ * Firma záznamu je firma ze `CompanyContext::scope()` volajícího; transakci volání
+ * nepotřebuje a neotevírá. Bez firmy smí jen eval ({@see ModelCall::companyFor()}).
  */
 final readonly class RecordingModel implements Model
 {
@@ -27,74 +23,72 @@ final readonly class RecordingModel implements Model
         private string $provider,
         private string $model,
         private Pricing $pricing,
-        private int $retentionDays,
     ) {}
 
     public function reply(Prompt $prompt, ?Closure $onText = null): Reply
     {
+        return $this->measure($prompt, $onText)->reply();
+    }
+
+    /**
+     * Zavolá model, změří a zaznamená volání. Selhání modelu nevyhodí, vrátí ho v měření;
+     * výjimku z `$onText` volajícího pošle dál beze změny.
+     *
+     * @param  (Closure(string): void)|null  $onText
+     */
+    public function measure(Prompt $prompt, ?Closure $onText = null): Measurement
+    {
+        $companyId = ModelCall::companyFor($prompt);
         $started = hrtime(true);
         $firstText = null;
+        /** @var Throwable|null $callerFailed nastaví `$forward`, když selže `$onText` volajícího */
+        $callerFailed = null;
 
-        $forward = function (string $text) use ($onText, $started, &$firstText): void {
+        $forward = function (string $text) use ($onText, $started, &$firstText, &$callerFailed): void {
             $firstText ??= self::msSince($started);
-            if ($onText !== null) {
+
+            if ($onText === null) {
+                return;
+            }
+
+            try {
                 $onText($text);
+            } catch (Throwable $e) {
+                $callerFailed = $e;
+
+                throw $e;
             }
         };
 
         try {
             $reply = $this->inner->reply($prompt, $forward);
+            $error = null;
         } catch (Throwable $e) {
-            $this->record($prompt, null, self::msSince($started), $firstText, $e);
-
-            throw $e instanceof ModelFailed ? $e : ModelFailed::because($e->getMessage(), $e);
+            $reply = null;
+            $error = match (true) {
+                $callerFailed !== null => ModelFailed::because('Odpověď přerušil volající.', $callerFailed),
+                $e instanceof ModelFailed => $e,
+                default => ModelFailed::because($e->getMessage(), $e),
+            };
         }
 
-        $this->record($prompt, $reply, self::msSince($started), $firstText);
+        $call = new Measurement(
+            provider: $this->provider,
+            model: $this->model,
+            reply: $reply,
+            error: $error,
+            latencyMs: self::msSince($started),
+            firstTextMs: $firstText,
+            costMicroUsd: $reply === null ? null : $this->pricing->microUsd($this->model, $reply->usage),
+        );
 
-        return $reply;
-    }
+        ModelCall::record($companyId, $prompt, $call);
 
-    private function record(Prompt $prompt, ?Reply $reply, int $latencyMs, ?int $firstTextMs, ?Throwable $error = null): void
-    {
-        try {
-            $this->write($prompt, $reply, $latencyMs, $firstTextMs, $error);
-        } catch (Throwable $e) {
-            report(ModelCallNotRecorded::from($this->model, $prompt->purpose, $e));
+        if ($callerFailed !== null) {
+            throw $callerFailed;
         }
-    }
 
-    private function write(Prompt $prompt, ?Reply $reply, int $latencyMs, ?int $firstTextMs, ?Throwable $error): void
-    {
-        $usage = $reply?->usage;
-        $companyId = CompanyContext::current();
-        $connection = (new ModelCall)->getConnectionName();
-
-        $create = fn () => ModelCall::query()->create([
-            'company_id' => $companyId,
-            'purpose' => $prompt->purpose,
-            'provider' => $this->provider,
-            'model' => $this->model,
-            'status' => $error === null ? 'ok' : 'failed',
-            'stop_reason' => $reply?->stopReason->value,
-            'request' => $prompt->toArray(),
-            'response' => $reply?->toArray(),
-            'error' => $error?->getMessage(),
-            'input_tokens' => $usage->inputTokens ?? 0,
-            'output_tokens' => $usage->outputTokens ?? 0,
-            'cache_read_tokens' => $usage->cacheReadTokens ?? 0,
-            'cache_write_tokens' => $usage->cacheWriteTokens ?? 0,
-            'cost_microusd' => $usage === null ? null : $this->pricing->microUsd($this->model, $usage),
-            'latency_ms' => $latencyMs,
-            'first_text_ms' => $firstTextMs,
-            'retain_until' => now()->addDays($this->retentionDays),
-        ]);
-
-        // Vlastní transakce (savepoint): chyba zápisu nesmí zablokovat případnou transakci
-        // na logovacím spojení. RLS čte firmu z kontextu, proto se otevře i na tomto spojení.
-        $companyId === null
-            ? DB::connection($connection)->transaction($create)
-            : CompanyContext::run($companyId, $create, $connection);
+        return $call;
     }
 
     private static function msSince(int|float $started): int

@@ -63,7 +63,13 @@ jobs:
       - if: steps.key.outputs.skip != 'true'
         run: composer install --no-interaction --no-progress --prefer-dist
       - if: steps.key.outputs.skip != 'true'
-        run: cp .env.example .env && php artisan key:generate && php artisan migrate --force
+        name: Role a práva (docker/postgres/roles.sql)
+        working-directory: .
+        env:
+          PGPASSWORD: remeslobot
+        run: psql -h 127.0.0.1 -U remeslobot -d remeslobot -v ON_ERROR_STOP=1 -f docker/postgres/roles.sql
+      - if: steps.key.outputs.skip != 'true'
+        run: cp .env.example .env && php artisan key:generate && php artisan migrate --database=pgsql_owner --force
       - if: steps.key.outputs.skip != 'true'
         env:
           MODEL: ${{ inputs.model }}

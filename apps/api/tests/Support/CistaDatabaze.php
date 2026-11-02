@@ -2,6 +2,7 @@
 
 namespace Tests\Support;
 
+use App\Support\Tenancy\Connections;
 use Illuminate\Support\Facades\Artisan;
 use Illuminate\Support\Facades\DB;
 
@@ -18,7 +19,7 @@ trait CistaDatabaze
     protected function setUpCistaDatabaze(): void
     {
         PojistkaTestovaciDatabaze::over();
-        Artisan::call('migrate', ['--database' => 'pgsql_owner', '--force' => true]);
+        Artisan::call('migrate', ['--database' => Connections::OWNER, '--force' => true]);
         $this->vycisti();
     }
 
@@ -31,7 +32,7 @@ trait CistaDatabaze
     {
         // Pojistka i tady: úklid nesmí nikdy sáhnout na jinou než testovací DB.
         PojistkaTestovaciDatabaze::over();
-        $owner = DB::connection('pgsql_owner');
+        $owner = DB::connection(Connections::OWNER);
         $tabulky = array_diff(
             array_column($owner->select("select tablename from pg_tables where schemaname = 'public'"), 'tablename'),
             self::ZACHOVAT,

@@ -23,28 +23,28 @@ final class AiServiceProvider extends ServiceProvider
     public function register(): void
     {
         $this->app->singleton(FakeModel::class, fn () => new FakeModel);
+        $this->app->singleton(Client::class, fn () => $this->client());
+
+        $this->app->bind(Pricing::class, function (): Pricing {
+            /** @var array<string, array{input: float|int, output: float|int, cache_read: float|int, cache_write: float|int}> $prices */
+            $prices = Config::array('ai.prices');
+
+            return new Pricing($prices);
+        });
 
         // Ne singleton: konfigurace (a s ní model) se čte při každém získání portu.
-        $this->app->bind(Model::class, function (Application $app): Model {
+        $this->app->bind(RecordingModel::class, function (Application $app): RecordingModel {
             $driver = Config::string('ai.driver');
 
             $inner = match ($driver) {
-                'bedrock' => $this->bedrock(),
+                'bedrock' => $this->bedrock($app->make(Client::class)),
                 'fake' => $app->make(FakeModel::class),
                 default => throw ModelFailed::because("Neznámý ovladač modelu `{$driver}` v config/ai.php."),
             };
 
-            /** @var array<string, array{input: float|int, output: float|int, cache_read: float|int, cache_write: float|int}> $prices */
-            $prices = Config::array('ai.prices');
-
-            return new RecordingModel(
-                $inner,
-                provider: $driver,
-                model: Config::string('ai.model'),
-                pricing: new Pricing($prices),
-                retentionDays: Config::integer('ai.calls.retention_days'),
-            );
+            return new RecordingModel($inner, provider: $driver, model: Config::string('ai.model'), pricing: $app->make(Pricing::class));
         });
+        $this->app->alias(RecordingModel::class, Model::class);
     }
 
     public function boot(): void
@@ -58,7 +58,24 @@ final class AiServiceProvider extends ServiceProvider
         });
     }
 
-    private function bedrock(): BedrockModel
+    private function bedrock(Client $client): BedrockModel
+    {
+        $effort = Config::get('ai.effort');
+
+        return new BedrockModel(
+            $client,
+            model: Config::string('ai.model'),
+            maxTokens: Config::integer('ai.max_tokens'),
+            effort: is_string($effort) && $effort !== ''
+                ? Effort::tryFrom($effort) ?? throw ModelFailed::because("Neznámé úsilí modelu `{$effort}` (AI_EFFORT).")
+                : null,
+        );
+    }
+
+    /**
+     * HTTP klient k Bedrocku, jeden na proces. Model a úsilí nenese, ty jdou do každého volání.
+     */
+    private function client(): Client
     {
         $apiKey = Config::get('ai.bedrock.api_key');
 
@@ -79,7 +96,7 @@ final class AiServiceProvider extends ServiceProvider
             ]),
         )->buildClient();
 
-        $client = new Client(
+        return new Client(
             apiKey: $apiKey,
             baseUrl: is_string($baseUrl) && $baseUrl !== '' ? $baseUrl : "https://bedrock-runtime.{$region}.amazonaws.com/anthropic",
             requestOptions: [
@@ -87,17 +104,6 @@ final class AiServiceProvider extends ServiceProvider
                 'maxRetries' => Config::integer('ai.bedrock.max_retries'),
             ],
             openTelemetry: false,
-        );
-
-        $effort = Config::get('ai.effort');
-
-        return new BedrockModel(
-            $client,
-            model: Config::string('ai.model'),
-            maxTokens: Config::integer('ai.max_tokens'),
-            effort: is_string($effort) && $effort !== ''
-                ? Effort::tryFrom($effort) ?? throw ModelFailed::because("Neznámé úsilí modelu `{$effort}` (AI_EFFORT).")
-                : null,
         );
     }
 }

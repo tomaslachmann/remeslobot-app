@@ -1,5 +1,6 @@
 <?php
 
+use App\Support\Tenancy\Connections;
 use Illuminate\Support\Str;
 use Pdo\Mysql;
 
@@ -101,16 +102,16 @@ return [
             ]) : [],
         ],
 
-        'pgsql' => $pgsql,
+        Connections::APP => $pgsql,
 
-        // Technické logy (záznamy volání modelu) vlastním spojením mimo transakci
-        // volajícího, pod stejnou aplikační rolí (ADR 0035).
-        'pgsql_log' => $pgsql,
+        // Technické logy (záznamy volání modelu) se zapisují vlastním spojením mimo
+        // transakci volajícího, pod stejnou aplikační rolí. Čtou se přes `pgsql` (ADR 0035).
+        Connections::LOG => $pgsql,
 
         // Vlastník schématu: jen migrace a údržba. Aplikace běží jako `pgsql`
         // pod rolí bez BYPASSRLS, aby RLS opravdu chránila (ADR 0011, 0038).
         // Stejné nastavení jako `pgsql`, liší se jen přihlášení.
-        'pgsql_owner' => [
+        Connections::OWNER => [
             ...$pgsql,
             'url' => env('DB_OWNER_URL'),
             'username' => env('DB_OWNER_USERNAME', 'root'),
@@ -119,11 +120,12 @@ return [
 
         // Mazání po retenci (`model:prune`): role s BYPASSRLS, která smí jen číst a mazat
         // tabulky, na které jí to dá migrace (`CompanyTable::enableLogRls`). Není vlastník
-        // schématu ani superuser (ADR 0035). Liší se jen přihlášení.
-        'pgsql_retention' => [
+        // schématu ani superuser (ADR 0035). Liší se jen přihlášení. Výchozí roli nemá:
+        // bez ní spojení selže až při použití (`Connections::register`).
+        Connections::RETENTION => [
             ...$pgsql,
             'url' => env('DB_RETENTION_URL'),
-            'username' => env('DB_RETENTION_USERNAME', 'root'),
+            'username' => env('DB_RETENTION_USERNAME'),
             'password' => env('DB_RETENTION_PASSWORD', ''),
         ],
 

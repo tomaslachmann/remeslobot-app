@@ -20,7 +20,7 @@ final readonly class AddMember implements Action
             'user_id' => $this->userId,
             'role' => $this->role,
         ]);
-        $context->record(MemberAdded::class, $membership->id, ['user_id' => $this->userId, 'role' => $this->role]);
+        $context->record(MemberAdded::class, $membership->id, ['user_id' => $this->userId, 'role' => $membership->role->value]);
 
         return ['membership_id' => $membership->id];
     }

@@ -28,9 +28,20 @@ final readonly class StoredEvent
         public CarbonImmutable $occurredAt,
         public LocalDate $localDate,
         public array $payload,
+        private ?EventType $eventType = null,
     ) {}
 
-    public static function fromRow(stdClass $row): self
+    /**
+     * Je událost tohoto typu? Porovnává přes registr, jméno typu se v kódu neopisuje.
+     *
+     * @param  class-string<EventType>  $type
+     */
+    public function is(string $type): bool
+    {
+        return $this->eventType instanceof $type;
+    }
+
+    public static function fromRow(stdClass $row, EventTypes $types): self
     {
         /** @var array<string, mixed> $payload */
         $payload = json_decode(self::string($row, 'payload'), true, flags: JSON_THROW_ON_ERROR);
@@ -49,6 +60,7 @@ final readonly class StoredEvent
             occurredAt: CarbonImmutable::parse(self::string($row, 'occurred_at')),
             localDate: LocalDate::fromString(self::string($row, 'local_date')),
             payload: $payload,
+            eventType: $types->named(self::string($row, 'type')),
         );
     }
 

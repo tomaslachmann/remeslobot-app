@@ -5,6 +5,7 @@ namespace App\Domain\Events;
 use App\Domain\Events\Internal\ConsumerFailed;
 use App\Domain\Events\Internal\Cursor;
 use App\Domain\Events\Internal\Position;
+use App\Domain\Events\Internal\UniqueNames;
 use App\Support\Tenancy\CompanyContext;
 use LogicException;
 use Throwable;
@@ -13,31 +14,23 @@ use Throwable;
  * Pouští konzumenty nad logem událostí (outbox, ADR 0035, 0038). Každý má vlastní kurzor
  * a čte jen události, které už nemůže předběhnout žádná rozpracovaná transakce ({@see Cursor}).
  *
- * Každá událost je jedna transakce v kontextu své firmy: posun kurzoru a zpracování se
- * commitnou spolu, takže po restartu konzument pokračuje od kurzoru a nic nezpracuje dvakrát.
- * Když konzument selže, chyba se nahlásí, kurzor zůstane před událostí a konzument
- * do dalšího běhu stojí; ostatní běží dál.
+ * Každá událost je jedna transakce v kontextu své firmy: zámek konzumenta na začátku,
+ * zpracování a posun kurzoru na konci se commitnou spolu, takže po restartu konzument
+ * pokračuje od kurzoru a nic nezpracuje dvakrát. Když konzument selže, kurzor zůstane před
+ * událostí a další pokus se exponenciálně odloží; nahlásí se jen první selhání na té
+ * události. Ostatní konzumenti běží dál.
  */
 final class EventConsumers
 {
-    /** @var list<Consumer> */
-    private array $consumers = [];
+    /** @var array<string, Consumer> */
+    private array $consumers;
 
     /**
      * @param  iterable<Consumer>  $consumers
      */
     public function __construct(iterable $consumers, private readonly EventLog $log)
     {
-        $names = [];
-
-        foreach ($consumers as $consumer) {
-            if (isset($names[$consumer->name()])) {
-                throw new LogicException("Konzument {$consumer->name()} je registrovaný dvakrát.");
-            }
-
-            $names[$consumer->name()] = true;
-            $this->consumers[] = $consumer;
-        }
+        $this->consumers = UniqueNames::index($consumers, fn (Consumer $consumer) => $consumer->name(), 'Konzument');
     }
 
     /**
@@ -58,19 +51,25 @@ final class EventConsumers
 
     private function drain(Consumer $consumer, int $batch): int
     {
-        $cursor = Cursor::of($consumer->name());
+        $cursor = Cursor::due($consumer->name(), $consumer->startsAt());
         $processed = 0;
+
+        if ($cursor === null) {
+            return 0;
+        }
 
         foreach (Cursor::pending($cursor, $batch) as $next) {
             try {
                 $handled = $this->handle($consumer, $cursor, $next);
             } catch (Throwable $e) {
-                report(ConsumerFailed::at($consumer->name(), $next, $e));
+                if (Cursor::fail($consumer->name(), $next) === 1) {
+                    report(ConsumerFailed::at($consumer->name(), $next, $e));
+                }
 
                 break;
             }
 
-            // Kurzor mezitím posunul jiný worker: další dávka se načte od nového místa.
+            // Konzumenta právě pouští jiný worker, nebo už kurzor posunul: další běh načte od nového místa.
             if (! $handled) {
                 break;
             }
@@ -87,11 +86,15 @@ final class EventConsumers
         $companyId = $to->companyId ?? throw new LogicException("Událost {$to->seq} nemá firmu.");
 
         return CompanyContext::run($companyId, function () use ($consumer, $from, $to): bool {
-            if (! Cursor::advance($consumer->name(), $from, $to)) {
+            if (! Cursor::claim($consumer->name(), $from)) {
                 return false;
             }
 
             $consumer->handle($this->log->find($to->seq));
+
+            // Pod zámkem konzumenta kurzor nikdo jiný neposune; kdyby přesto, vrátí se i zpracování.
+            Cursor::advance($consumer->name(), $from, $to)
+                ?: throw new LogicException("Kurzor konzumenta {$consumer->name()} posunul během zpracování někdo jiný.");
 
             return true;
         });

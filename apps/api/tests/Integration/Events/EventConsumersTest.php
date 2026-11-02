@@ -5,10 +5,12 @@ use App\Domain\Actions\Actor;
 use App\Domain\Company\Company;
 use App\Domain\Events\EventConsumers;
 use App\Domain\Events\Internal\ConsumerFailed;
+use App\Domain\Events\StartFrom;
 use App\Support\Tenancy\CompanyContext;
 use App\Support\Tenancy\Connections;
 use App\Support\Tenancy\Roles;
 use Illuminate\Database\Connection;
+use Illuminate\Database\QueryException;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Exceptions;
 use Illuminate\Support\Str;
@@ -16,6 +18,7 @@ use Tests\Support\Akce\Pocitadlo;
 use Tests\Support\CistaDatabaze;
 use Tests\Support\Events\RecordingConsumer;
 use Tests\Support\Events\RecordTestEvent;
+use Tests\Support\Events\TestEvent;
 use Tests\Support\Events\TestEvents;
 use Tests\Support\Firmy;
 
@@ -60,7 +63,15 @@ function consume(): int
  */
 function processedValues(): array
 {
-    return array_column(array_filter(RecordingConsumer::$processed, fn (array $event) => $event['type'] === 'test.happened'), 'value');
+    return array_column(array_filter(RecordingConsumer::$processed, fn (array $event) => $event['test']), 'value');
+}
+
+/**
+ * Jako by odklad po selhání vypršel.
+ */
+function retryNow(): void
+{
+    DB::connection(Connections::OWNER)->update("update event_consumers set retry_at = null where name = 'test.recording'");
 }
 
 function seqOfValue(Company $company, int $value): int
@@ -143,6 +154,7 @@ it('po restartu konzument pokračuje od kurzoru a nic nezpracuje dvakrát', func
 
     // Nová instance je nový proces workeru: má jen kurzor v databázi.
     RecordingConsumer::$failOn = null;
+    retryNow();
     consume();
     consume();
 
@@ -167,6 +179,7 @@ it('zápis konzumenta se commitne s posunem kurzoru, nebo s ním zmizí', functi
     expect($consumerWrites())->toBe(1);
 
     RecordingConsumer::$failOn = null;
+    retryNow();
     consume();
     expect($consumerWrites())->toBe(3);
 });
@@ -177,9 +190,9 @@ it('událost, kterou mezitím zpracoval jiný worker, se znovu nezpracuje', func
     recordValue($a, 1);
     recordValue($a, 2);
     $otherWorker = true;
-    // Těsně před posunem kurzoru ho jiný worker posune za první událost.
+    // Těsně před zámkem konzumenta jiný worker první událost zpracuje a kurzor posune za ni.
     DB::beforeExecuting(function (string $sql) use (&$otherWorker) {
-        if ($otherWorker && str_starts_with($sql, 'update event_consumers')) {
+        if ($otherWorker && str_contains($sql, 'pg_try_advisory_xact_lock')) {
             $otherWorker = false;
             DB::connection(Connections::OWNER)->update(<<<'SQL'
                 update event_consumers c set last_tx_id = e.tx_id, last_seq = e.seq
@@ -216,3 +229,98 @@ it('místa událostí napříč firmami vrátí aplikaci jen úzká funkce: poř
         ->and(DB::scalar('select has_function_privilege(?, ?, ?)', [Roles::RETENTION, $function, 'execute']))->toBeFalse()
         ->and(DB::scalar('select prosecdef from pg_proc where oid = ?::regprocedure', [$function]))->toBeTrue();
 });
+
+it('kurzor z jiného clusteru selže nahlas, místo aby tiše přeskočil události', function () {
+    Firmy::dve();
+    consume();
+    // Jako po logické obnově do nového clusteru: kurzor nese transakci, která tu ještě nebyla.
+    DB::connection(Connections::OWNER)->update(<<<'SQL'
+        update event_consumers set last_tx_id = (pg_snapshot_xmax(pg_current_snapshot())::text::numeric + 1000)::text::xid8
+        where name = 'test.recording'
+        SQL);
+
+    expect(fn () => consume())->toThrow(QueryException::class, 'cursor from another cluster');
+});
+
+it('na vadné události konzument čeká s rostoucím odkladem a nahlásí jen první selhání', function () {
+    [$a] = Firmy::dve();
+    recordValue($a, 1);
+    Exceptions::fake();
+    RecordingConsumer::$failOn = 1;
+    $state = fn () => DB::connection(Connections::OWNER)->selectOne(
+        "select failures, failed_seq, extract(epoch from retry_at - updated_at)::float as backoff from event_consumers where name = 'test.recording'",
+    );
+
+    consume();
+    expect($state())->toMatchObject(['failures' => 1, 'failed_seq' => seqOfValue($a, 1), 'backoff' => 1.0]);
+
+    // Během odkladu se nic nezkouší (odklad prodloužený, ať test nezávisí na rychlosti stroje).
+    DB::connection(Connections::OWNER)->update("update event_consumers set retry_at = now() + interval '1 hour' where name = 'test.recording'");
+    expect(consume())->toBe(0)
+        ->and($state()->failures)->toBe(1);
+
+    retryNow();
+    consume();
+    expect($state()->failures)->toBe(2)
+        ->and($state()->backoff)->toBe(2.0);
+    Exceptions::assertReportedCount(1);
+
+    RecordingConsumer::$failOn = null;
+    retryNow();
+    consume();
+    expect(processedValues())->toBe([1])
+        ->and($state())->toMatchObject(['failures' => 0, 'failed_seq' => null, 'backoff' => null]);
+});
+
+it('konzumenta, kterého právě pouští jiný worker, druhý worker přeskočí', function () {
+    [$a] = Firmy::dve();
+    consume();
+    recordValue($a, 1);
+    $owner = DB::connection(Connections::OWNER);
+    $lock = "hashtextextended('event_consumer:test.recording', 0)";
+    $owner->select("select pg_advisory_lock({$lock})");
+
+    try {
+        expect(consume())->toBe(0);
+    } finally {
+        $owner->select("select pg_advisory_unlock({$lock})");
+    }
+
+    expect(consume())->toBe(1)
+        ->and(processedValues())->toBe([1]);
+});
+
+it('během zpracování události vidí ostatní konzumenti novější události', function () {
+    [$a] = Firmy::dve();
+    consume();
+    recordValue($a, 1);
+    $seen = null;
+    RecordingConsumer::$effect = function ($event) use ($a, &$seen) {
+        if ($event->is(TestEvent::class) && $seen === null) {
+            $newer = recordAsOwner(DB::connection(Connections::OWNER), $a, 2);
+            $positions = DB::connection(Connections::LOG)->select("select seq from domain_event_positions('0', 0, 1000)");
+            $seen = in_array($newer, array_column($positions, 'seq'), true);
+        }
+    };
+
+    consume();
+    consume();
+
+    expect($seen)->toBeTrue()
+        ->and(processedValues())->toBe([1, 2]);
+});
+
+it('nový konzument začne od začátku logu, nebo až od teď', function (StartFrom $start, array $expected) {
+    [$a] = Firmy::dve();
+    recordValue($a, 1);
+    RecordingConsumer::$startsAt = $start;
+
+    consume();
+    recordValue($a, 2);
+    consume();
+
+    expect(processedValues())->toBe($expected);
+})->with([
+    'od začátku' => [StartFrom::Beginning, [1, 2]],
+    'od teď' => [StartFrom::Now, [2]],
+]);

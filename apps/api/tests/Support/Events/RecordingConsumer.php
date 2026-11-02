@@ -3,6 +3,7 @@
 namespace Tests\Support\Events;
 
 use App\Domain\Events\Consumer;
+use App\Domain\Events\StartFrom;
 use App\Domain\Events\StoredEvent;
 use Closure;
 use RuntimeException;
@@ -12,7 +13,7 @@ use RuntimeException;
  */
 final class RecordingConsumer implements Consumer
 {
-    /** @var list<array{company: string, seq: int, type: string, value: mixed}> */
+    /** @var list<array{company: string, seq: int, test: bool, value: mixed}> */
     public static array $processed = [];
 
     /** Na které hodnotě testovací události selže; `null` nikdy. */
@@ -21,16 +22,25 @@ final class RecordingConsumer implements Consumer
     /** Účinek v transakci konzumenta před případným selháním. */
     public static ?Closure $effect = null;
 
+    /** Odkud začne nový kurzor. */
+    public static StartFrom $startsAt = StartFrom::Beginning;
+
     public static function reset(): void
     {
         self::$processed = [];
         self::$failOn = null;
         self::$effect = null;
+        self::$startsAt = StartFrom::Beginning;
     }
 
     public function name(): string
     {
         return 'test.recording';
+    }
+
+    public function startsAt(): StartFrom
+    {
+        return self::$startsAt;
     }
 
     public function handle(StoredEvent $event): void
@@ -42,6 +52,6 @@ final class RecordingConsumer implements Consumer
             throw new RuntimeException("Konzument selhal na hodnotě {$event->payload['value']}.");
         }
 
-        self::$processed[] = ['company' => $event->companyId, 'seq' => $event->seq, 'type' => $event->type, 'value' => $event->payload['value'] ?? null];
+        self::$processed[] = ['company' => $event->companyId, 'seq' => $event->seq, 'test' => $event->is(TestEvent::class), 'value' => $event->payload['value'] ?? null];
     }
 }

@@ -2,6 +2,7 @@
 
 namespace App\Domain\Events\Schema;
 
+use BackedEnum;
 use Closure;
 use Illuminate\Support\Str;
 
@@ -36,10 +37,14 @@ final readonly class Field
         return new self(fn (mixed $value) => is_bool($value));
     }
 
-    /** Hodnota z pevného výčtu. */
-    public static function oneOf(string ...$values): self
+    /**
+     * Hodnota z pevného výčtu: hodnoty, nebo případy enumu (v payloadu jejich `value`).
+     */
+    public static function oneOf(string|int|BackedEnum ...$values): self
     {
-        return new self(fn (mixed $value) => in_array($value, $values, true));
+        $allowed = array_map(fn (string|int|BackedEnum $value) => $value instanceof BackedEnum ? $value->value : $value, $values);
+
+        return new self(fn (mixed $value) => in_array($value, $allowed, true));
     }
 
     public function nullable(): self

@@ -12,9 +12,4 @@ final readonly class Position
         public int $seq,
         public ?string $companyId = null,
     ) {}
-
-    public static function start(): self
-    {
-        return new self('0', 0);
-    }
 }

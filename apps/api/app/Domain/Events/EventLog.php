@@ -57,7 +57,7 @@ final class EventLog
         $row = DB::table(self::TABLE)->where('seq', $seq)->first();
 
         return $row instanceof stdClass
-            ? StoredEvent::fromRow($row)
+            ? StoredEvent::fromRow($row, $this->types)
             : throw new LogicException("Událost {$seq} v logu firmy není.");
     }
 }

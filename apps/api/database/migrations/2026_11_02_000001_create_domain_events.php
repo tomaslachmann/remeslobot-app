@@ -56,30 +56,46 @@ return new class extends Migration
             SQL);
         DB::statement('create trigger domain_events_stamp before insert on domain_events for each row execute function domain_events_stamp()');
 
-        CompanyTable::enableRls('domain_events');
+        // Firemní tabulka jen pro připisování: čtení podle firmy, zápis jen v akci, měnit ani mazat nic.
         CompanyTable::appendOnly('domain_events');
 
         Schema::create('event_consumers', function (Blueprint $table) {
             $table->string('name', 64)->primary();
             $table->bigInteger('last_seq')->default(0);
+            // Selhání na události `failed_seq`: kolikrát po sobě a kdy to zkusit znovu (odklad).
+            $table->bigInteger('failed_seq')->nullable();
+            $table->integer('failures')->default(0);
+            $table->timestampTz('retry_at')->nullable();
             $table->timestampTz('updated_at')->useCurrent();
         });
         DB::statement("alter table event_consumers add column last_tx_id xid8 not null default '0'");
 
         // Místa nových událostí napříč firmami pro worker konzumentů: jen pořadí a firma, obsah
         // se čte v kontextu firmy pod RLS. Běží s právy vlastníka (obchází RLS), proto je úzká
-        // a spustit ji smí jen aplikace (role ověřila `CompanyTable::appendOnly` výš).
+        // a spustit ji smí jen aplikace (role ověřila `CompanyTable::appendOnly` výš). Kurzor
+        // s transakcí, která v tomhle clusteru ještě nebyla (logická obnova do jiného clusteru,
+        // README), by tiše přeskočil všechno až do ní: funkce proto selže.
         DB::statement(<<<'SQL'
             create or replace function domain_event_positions(after_tx xid8, after_seq bigint, max_rows integer)
             returns table (tx_id xid8, seq bigint, company_id uuid)
-            language sql stable security definer set search_path = pg_catalog, public
+            language plpgsql stable security definer set search_path = pg_catalog, pg_temp
             as $$
-                select e.tx_id, e.seq, e.company_id
-                from domain_events e
-                where (e.tx_id, e.seq) > (after_tx, after_seq)
-                  and e.tx_id < pg_snapshot_xmin(pg_current_snapshot())
-                order by e.tx_id, e.seq
-                limit max_rows
+            declare
+                snapshot pg_snapshot := pg_current_snapshot();
+            begin
+                if after_tx > pg_snapshot_xmax(snapshot) then
+                    raise exception 'Kurzor % je z jiného clusteru (cursor from another cluster), viz README: obnova logu událostí.', after_tx
+                        using errcode = '22023';
+                end if;
+
+                return query
+                    select e.tx_id, e.seq, e.company_id
+                    from public.domain_events e
+                    where (e.tx_id, e.seq) > (after_tx, after_seq)
+                      and e.tx_id < pg_snapshot_xmin(snapshot)
+                    order by e.tx_id, e.seq
+                    limit max_rows;
+            end
             $$
             SQL);
         DB::statement('revoke all on function domain_event_positions(xid8, bigint, integer) from public');

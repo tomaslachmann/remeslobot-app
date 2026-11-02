@@ -19,7 +19,8 @@ final class EventsServiceProvider extends ServiceProvider
 
     public function register(): void
     {
-        $this->app->bind(EventTypes::class, function (Application $app): EventTypes {
+        // Jednou za proces: vadný typ shodí první použití registru, ne každou akci.
+        $this->app->singleton(EventTypes::class, function (Application $app): EventTypes {
             /** @var iterable<EventType> $types */
             $types = $app->tagged(self::TYPES);
 

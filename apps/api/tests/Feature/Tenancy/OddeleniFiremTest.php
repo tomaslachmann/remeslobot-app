@@ -17,6 +17,7 @@ use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Schema;
 use Illuminate\Support\Str;
 use Tests\Support\Akce\VlozRadek;
+use Tests\Support\AppendOnlyTables;
 use Tests\Support\Firmy;
 use Tests\Support\TechnickeLogy;
 
@@ -282,7 +283,7 @@ it('každá firemní tabulka má vynucenou RLS, čtení podle firmy a zápis jen
 
     // Technické logy zapisuje aplikace mimo Actions::run (ADR 0035, CompanyTable::enableLogRls):
     // čtou se jen v kontextu firmy, zapisují bez příznaku akce a měnit ani mazat je aplikace nesmí.
-    expect(array_column($tabulky, 'tabulka'))->toContain('companies', 'memberships', 'action_invocations', ...TechnickeLogy::TABULKY);
+    expect(array_column($tabulky, 'tabulka'))->toContain('companies', 'memberships', 'action_invocations', ...TechnickeLogy::TABULKY, ...AppendOnlyTables::TABLES);
 
     foreach ($tabulky as $t) {
         $kontext = "(NULLIF(current_setting('app.company_id'::text, true), ''::text))::uuid";
@@ -298,6 +299,19 @@ it('každá firemní tabulka má vynucenou RLS, čtení podle firmy a zápis jen
                     ['cmd' => 'INSERT', 'permissive' => 'PERMISSIVE', 'qual' => null, 'with_check' => "(NOT ({$t->sloupec} IS DISTINCT FROM {$kontext}))"],
                     ['cmd' => 'SELECT', 'permissive' => 'PERMISSIVE', 'qual' => $firma, 'with_check' => null],
                 ], "{$t->tabulka}: technický log má jen čtení podle firmy a zápis podle kontextu");
+
+            continue;
+        }
+
+        // Tabulky jen pro připisování (CompanyTable::appendOnly): čtení podle firmy, zápis jen
+        // v akci; měnit a mazat aplikace nesmí vůbec, takže trigger proti mazání nemají.
+        if (in_array($t->tabulka, AppendOnlyTables::TABLES, true)) {
+            expect($t->hlida_mazani)->toBeFalse("{$t->tabulka}: tabulka jen pro připisování nemá trigger proti mazání")
+                ->and(pravaNaTabulce(Roles::APP, $t->tabulka))->toBe(['select', 'insert'])
+                ->and(json_decode($t->politiky, true))->toBe([
+                    ['cmd' => 'INSERT', 'permissive' => 'PERMISSIVE', 'qual' => null, 'with_check' => $zapis],
+                    ['cmd' => 'SELECT', 'permissive' => 'PERMISSIVE', 'qual' => $firma, 'with_check' => null],
+                ], "{$t->tabulka}: tabulka jen pro připisování má jen čtení podle firmy a zápis v akci");
 
             continue;
         }

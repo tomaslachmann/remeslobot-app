@@ -2,6 +2,7 @@
 
 namespace App\Domain\Events;
 
+use App\Domain\Events\Internal\UniqueNames;
 use App\Domain\Events\Schema\ForbiddenFields;
 use InvalidArgumentException;
 use LogicException;
@@ -9,10 +10,14 @@ use LogicException;
 /**
  * Registr typů událostí (ADR 0040). Typ se zaregistruje pod {@see EventsServiceProvider::TYPES};
  * registr odmítne dvě stejná jména i schéma se zakázaným polem a payload pustí do logu,
- * jen když přesně odpovídá schématu.
+ * jen když přesně odpovídá schématu. Sestaví se jednou za proces (singleton), takže vadný
+ * typ shodí první použití registru, ne až zápis jeho události.
  */
 final class EventTypes
 {
+    /** @var array<string, EventType> podle jména v logu */
+    private array $named;
+
     /** @var array<class-string<EventType>, EventType> */
     private array $types = [];
 
@@ -21,17 +26,13 @@ final class EventTypes
      */
     public function __construct(iterable $types)
     {
-        $names = [];
+        $this->named = UniqueNames::index($types, fn (EventType $type) => $type->name(), 'Typ události');
 
-        foreach ($types as $type) {
-            if (isset($names[$type->name()])) {
-                throw new LogicException(sprintf('Typ události %s je registrovaný dvakrát (%s, %s).', $type->name(), $names[$type->name()], $type::class));
-            }
+        foreach ($this->named as $type) {
             if (($forbidden = ForbiddenFields::in($type)) !== []) {
                 throw new LogicException(sprintf('Payload události %s nesmí obsahovat osobní údaje (ADR 0040): %s.', $type->name(), implode(', ', $forbidden)));
             }
 
-            $names[$type->name()] = $type::class;
             $this->types[$type::class] = $type;
         }
     }
@@ -42,6 +43,14 @@ final class EventTypes
     public function get(string $class): EventType
     {
         return $this->types[$class] ?? throw new LogicException("Typ události {$class} není registrovaný (EventsServiceProvider::TYPES).");
+    }
+
+    /**
+     * Typ podle jména v logu; `null`, když typ s tím jménem už registrovaný není.
+     */
+    public function named(string $name): ?EventType
+    {
+        return $this->named[$name] ?? null;
     }
 
     /**

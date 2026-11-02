@@ -2,6 +2,7 @@
 
 namespace App\Domain\Company\Events;
 
+use App\Domain\Company\MembershipRole;
 use App\Domain\Events\EventType;
 use App\Domain\Events\Schema\Field;
 
@@ -29,7 +30,7 @@ final class MemberAdded implements EventType
     {
         return [
             'user_id' => Field::id(),
-            'role' => Field::oneOf('owner', 'member'),
+            'role' => Field::oneOf(...MembershipRole::cases()),
         ];
     }
 }

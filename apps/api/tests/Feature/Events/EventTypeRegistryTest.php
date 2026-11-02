@@ -2,6 +2,7 @@
 
 use App\Domain\Events\EventConsumers;
 use App\Domain\Events\EventLog;
+use App\Domain\Events\EventsServiceProvider;
 use App\Domain\Events\EventType;
 use App\Domain\Events\EventTypes;
 use App\Domain\Events\Schema\Field;
@@ -58,7 +59,7 @@ it('pole ze seznamu zakázaných test registru shodí a registr typ odmítne', f
 
     expect(ForbiddenFields::in($type))->toBe([$field])
         ->and(fn () => new EventTypes([$type]))->toThrow(LogicException::class, "nesmí obsahovat osobní údaje (ADR 0040): {$field}");
-})->with(['phone', 'customer_name', 'emailAddress', 'note', 'street', 'ico']);
+})->with(['phone', 'customer_name', 'emailAddress', 'note', 'street', 'ico', 'IBAN', 'customerIBANNumber', 'phone2', 'emails', 'customer-phone', 'username', 'comments']);
 
 it('odkaz na záznam projde, i když se jmenuje jako zakázané pole: nese jen UUID', function () {
     $type = eventType('test.message', ['message_id' => Field::id(), 'channel' => Field::oneOf('sms', 'email')]);
@@ -108,4 +109,14 @@ it('payload bez pole ze schématu odmítne', function () {
 it('dva konzumenti se stejným jménem kurzoru neprojdou', function () {
     expect(fn () => new EventConsumers([new RecordingConsumer, new RecordingConsumer], app(EventLog::class)))
         ->toThrow(LogicException::class, 'test.recording je registrovaný dvakrát');
+});
+
+it('registr typů se sestaví jednou za proces; vadný typ shodí už jeho první použití', function () {
+    expect(app(EventTypes::class))->toBe(app(EventTypes::class));
+
+    app()->bind('test.bad_type', fn () => eventType('test.bad', ['customer_phone' => Field::integer()]));
+    app()->tag('test.bad_type', EventsServiceProvider::TYPES);
+    app()->forgetInstance(EventTypes::class);
+
+    expect(fn () => app(EventTypes::class))->toThrow(LogicException::class, 'nesmí obsahovat osobní údaje (ADR 0040): customer_phone');
 });

@@ -39,6 +39,8 @@ final class EventLog
             'schema_version' => $eventType->version(),
             'aggregate_type' => $eventType->aggregate(),
             'aggregate_id' => $aggregateId,
+            // Typovaná vazba pro časovou osu zakázky (ADR 0038): jen události agregátu `job`.
+            'job_id' => $eventType->aggregate() === 'job' ? $aggregateId : null,
             'actor_kind' => $cause->actorKind,
             'actor_id' => $cause->actorId,
             'causation_id' => $cause->invocationId,

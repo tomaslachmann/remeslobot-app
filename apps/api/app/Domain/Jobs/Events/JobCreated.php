@@ -4,15 +4,18 @@ namespace App\Domain\Jobs\Events;
 
 use App\Domain\Events\EventType;
 use App\Domain\Events\Schema\Field;
-use App\Domain\Jobs\JobSource;
 use App\Domain\Jobs\JobStatus;
+use App\Domain\Rooms\Channels\Channels;
 
 /**
  * Vznikla zakázka. Název, místo realizace ani jméno zákazníka v payloadu nejsou (ADR 0040);
- * v logu je jen ID zákazníka, stav, zdroj a místnost, pokud existovala.
+ * v logu je jen ID zákazníka, stav a zdroj. Zdroj je jméno kanálu z registru {@see Channels},
+ * nebo `manual`, takže nový kanál nevyžaduje změnu schématu události.
  */
 final class JobCreated implements EventType
 {
+    public function __construct(private Channels $channels) {}
+
     public function name(): string
     {
         return 'job.created';
@@ -32,9 +35,8 @@ final class JobCreated implements EventType
     {
         return [
             'customer_person_id' => Field::id(),
-            'room_id' => Field::id()->nullable(),
             'status' => Field::oneOf(...JobStatus::cases()),
-            'source_channel' => Field::oneOf(...JobSource::cases()),
+            'source_channel' => Field::oneOf(...[...$this->channels->names(), 'manual']),
         ];
     }
 }

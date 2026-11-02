@@ -1,13 +1,30 @@
 <?php
 
+use Tests\Support\Arch\PhpFiles;
+
 /*
  * Jádro stavového automatu musí být data, ne větvení podle stavu (ADR 0014): přechody
- * drží tabulka v `JobStatusPolicy` a metody se stavu jen ptají.
+ * drží tabulka v `JobStatusPolicy` a metody se stavu jen ptají. Hlídá se celý modul
+ * kromě samotného výčtu stavů.
  */
 
 test('jádro stavového automatu se nevětví podle stavu', function () {
-    $source = (string) file_get_contents(app_path('Domain/Jobs/JobStatusPolicy.php'));
+    $files = array_filter(
+        PhpFiles::under('app/Domain/Jobs'),
+        fn (string $path) => $path !== 'app/Domain/Jobs/JobStatus.php',
+        ARRAY_FILTER_USE_KEY,
+    );
+    $violations = [];
 
-    expect(preg_match('/\b(match|switch)\s*\(/', $source))->toBe(0)
-        ->and(preg_match('/(===|!==|==|!=)\s*JobStatus::|JobStatus::\w+\s*(===|!==|==|!=)/', $source))->toBe(0);
+    foreach ($files as $path => $code) {
+        $branch = preg_match('/\b(match|switch)\s*\(/', $code) === 1;
+        $comparison = preg_match('/(===|!==|==|!=)\s*JobStatus::|JobStatus::\w+\s*(===|!==|==|!=)/', $code) === 1;
+
+        if ($branch || $comparison) {
+            $violations[] = $path;
+        }
+    }
+
+    expect($files)->toHaveKey('app/Domain/Jobs/Internal/JobRecords.php')
+        ->and($violations)->toBe([]);
 });

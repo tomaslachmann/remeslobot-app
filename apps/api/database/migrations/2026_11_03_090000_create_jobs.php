@@ -8,8 +8,9 @@ use Illuminate\Support\Facades\Schema;
 
 /**
  * Zakázky a jejich kontaktní osoby (CONTEXT: Zakázka, Stav zakázky, Kontaktní osoba;
- * datový model §4). Zakázka je kořen agregátu: stav, kontaktní osoby i vazba na místnost
- * zákazníka patří k ní a mění se jen akcemi modulu.
+ * datový model §4). Zakázka je kořen agregátu: stav a kontaktní osoby k ní patří a mění
+ * se jen akcemi modulu. Kapitola místnosti (`room_messages.job_id`) přidává navazující
+ * migrace; místnost se k zakázce neváže sloupcem, protože je unikátní na člověka.
  */
 return new class extends Migration
 {
@@ -19,9 +20,6 @@ return new class extends Migration
             $table->uuid('id')->primary();
             CompanyTable::scope($table);
             CompanyTable::foreign($table, 'customer_person_id', 'persons');
-            // Místnost zákazníka (#22): víc zakázek téhož člověka ji sdílí. Doplní ji tok,
-            // který místnost založí; zakázka bez místnosti je platná.
-            CompanyTable::foreign($table, 'room_id', 'rooms')->nullable();
             $table->string('title');
             // Zatím text; strukturovanou adresu a polohu přidá #143.
             $table->text('job_site_address')->nullable();
@@ -36,7 +34,8 @@ return new class extends Migration
             $table->index(['company_id', 'status']);
         });
         DB::statement("alter table jobs add constraint jobs_status_check check (status in ('enquiry', 'quoted', 'agreed', 'in_progress', 'completed', 'lost', 'cancelled'))");
-        DB::statement("alter table jobs add constraint jobs_source_channel_check check (source_channel in ('storefront', 'sms', 'email', 'phone', 'share', 'manual'))");
+        // Zdroj je jméno kanálu z registru Rooms.Channels, nebo `manual`; ověřuje akce.
+        // CHECK by opisoval registry a nový kanál by vyžadoval migraci, proto tu není.
         DB::statement("alter table jobs add constraint jobs_close_reason_check check (close_reason is null or close_reason in ('customer_rejected', 'customer_unresponsive', 'price', 'customer_cancelled', 'company_cancelled', 'other'))");
         // Ztracená a zrušená zakázka má důvod, otevřená ani dokončená ne. Poznámka patří
         // jen k uzavřené zakázce.
@@ -49,7 +48,8 @@ return new class extends Migration
         Schema::create('job_contacts', function (Blueprint $table) {
             $table->uuid('id')->primary();
             CompanyTable::scope($table);
-            CompanyTable::foreign($table, 'job_id', 'jobs');
+            // Unikát (company_id, job_id, person_id) pokrývá i dotaz podle zakázky.
+            CompanyTable::foreign($table, 'job_id', 'jobs', index: false);
             CompanyTable::foreign($table, 'person_id', 'persons');
             $table->text('note')->nullable();
             $table->timestampsTz();

@@ -2,24 +2,25 @@
 
 use App\Domain\Actions\Outcome;
 use App\Domain\Jobs\Actions\CreateJob;
-use App\Domain\Jobs\JobSource;
+use App\Domain\Jobs\JobSite;
 use App\Domain\Jobs\JobStatus;
+use App\Support\Tenancy\CompanyContext;
 use Illuminate\Database\Eloquent\ModelNotFoundException;
+use Illuminate\Support\Facades\DB;
 use Tests\Support\Firmy;
 use Tests\Support\Jobs;
 use Tests\Support\People;
-use Tests\Support\Rooms;
 
 /*
- * Založení zakázky: stav poptávka, zdroj, místo realizace, vazba na místnost zákazníka
- * a idempotenční klíč (Actions::run).
+ * Založení zakázky: stav poptávka, zdroj, místo realizace a idempotenční klíč
+ * (Actions::run). Místnost se k zakázce neváže sloupcem; kapitola je u zprávy.
  */
 
 it('založí zakázku ve stavu poptávka a zapíše událost bez osobních údajů', function () {
     [$a] = Firmy::dve();
     $customer = People::create($a, 'Jan Novák', '777123456');
 
-    $result = Jobs::run($a, new CreateJob($customer, 'Koupelna Nováková', 'Dlouhá 12, Praha', JobSource::Storefront));
+    $result = Jobs::run($a, new CreateJob($customer, 'Koupelna Nováková', new JobSite('Dlouhá 12, Praha'), 'storefront'));
 
     expect($result->outcome)->toBe(Outcome::Ok)
         ->and(Jobs::count($a))->toBe(1);
@@ -30,10 +31,9 @@ it('založí zakázku ve stavu poptávka a zapíše událost bez osobních údaj
         ->and($job->title)->toBe('Koupelna Nováková')
         ->and($job->job_site_address)->toBe('Dlouhá 12, Praha')
         ->and($job->site()?->address)->toBe('Dlouhá 12, Praha')
-        ->and($job->source_channel)->toBe(JobSource::Storefront)
+        ->and($job->source_channel)->toBe('storefront')
         ->and($job->status_overridden)->toBeFalse()
         ->and($job->close_reason)->toBeNull()
-        ->and($job->room_id)->toBeNull()
         ->and($job->version)->toBe(1);
 
     $events = Jobs::events($a);
@@ -42,21 +42,11 @@ it('založí zakázku ve stavu poptávka a zapíše událost bez osobních údaj
         ->and($events[0]['aggregate_id'])->toBe($job->id)
         ->and($events[0]['payload'])->toMatchArray([
             'customer_person_id' => $customer,
-            'room_id' => null,
             'status' => 'enquiry',
             'source_channel' => 'storefront',
         ])
-        ->and($events[0]['payload'])->not->toHaveKeys(['title', 'job_site_address', 'name']);
-});
-
-it('připojí místnost zákazníka, když už existuje', function () {
-    [$a] = Firmy::dve();
-    $sms = Rooms::sms($a, '777123456');
-    $customer = (string) $sms->senderPersonId;
-
-    $jobId = Jobs::create($a, $customer);
-
-    expect(Jobs::load($a, $jobId)->room_id)->toBe($sms->roomId);
+        ->and($events[0]['payload'])->not->toHaveKeys(['title', 'job_site_address', 'room_id'])
+        ->and($events)->toContainNoPersonalData(['Koupelna Nováková', 'Dlouhá 12, Praha', 'Jan Novák', '777123456']);
 });
 
 it('druhé volání se stejným klíčem nic nezaloží a vrátí uložený výsledek', function () {
@@ -86,6 +76,17 @@ it('odmítne zakázku bez názvu a nic nezaloží', function () {
         ->and(Jobs::events($a))->toBe([]);
 });
 
+it('odmítne neznámý zdroj poptávky a nic nezaloží', function () {
+    [$a] = Firmy::dve();
+    $customer = People::create($a, 'Jan Novák', '777123456');
+
+    $result = Jobs::run($a, new CreateJob($customer, 'Koupelna', sourceChannel: 'pigeon'));
+
+    expect($result->outcome)->toBe(Outcome::Rejected)
+        ->and($result->data['code'])->toBe('invalid_source_channel')
+        ->and(Jobs::count($a))->toBe(0);
+});
+
 it('zákazníka z jiné firmy nezaloží: jeho ID u této firmy neexistuje (404)', function () {
     [$a, $b] = Firmy::dve();
     $customerB = People::create($b, 'Jan Novák', '777123456');
@@ -94,12 +95,25 @@ it('zákazníka z jiné firmy nezaloží: jeho ID u této firmy neexistuje (404)
         ->and(Jobs::count($a))->toBe(0);
 });
 
-it('zdroj poptávky je ve výchozím stavu ruční založení', function () {
+it('zdroj poptávky je ve výchozím stavu ruční založení a místo realizace nemusí být', function () {
     [$a] = Firmy::dve();
     $customer = People::create($a, 'Jan Novák', '777123456');
 
     $job = Jobs::load($a, Jobs::create($a, $customer));
 
-    expect($job->source_channel)->toBe(JobSource::Manual)
+    expect($job->source_channel)->toBe('manual')
         ->and($job->site())->toBeNull();
+});
+
+it('události zakázky nesou typovanou vazbu job_id, jiné agregáty ne', function () {
+    [$a] = Firmy::dve();
+    $customer = People::create($a, 'Jan Novák', '777123456');
+    $jobId = Jobs::create($a, $customer);
+
+    $jobEvents = CompanyContext::run($a->id, fn () => DB::table('domain_events')->where('type', 'like', 'job.%')->pluck('job_id')->all());
+    $personEvents = CompanyContext::run($a->id, fn () => DB::table('domain_events')->where('type', 'like', 'person.%')->pluck('job_id')->all());
+
+    expect($jobEvents)->toBe([$jobId])
+        ->and($personEvents)->not->toBe([])
+        ->and(array_unique($personEvents))->toBe([null]);
 });

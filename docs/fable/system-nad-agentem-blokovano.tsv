@@ -1,8 +1,10 @@
 # Jediný zdroj závislostí pro návrh „systém nad agentem“ (docs/fable/system-nad-agentem-tickety.md, část 3).
 # Sloupce: ticket<TAB>blokováno (čárkou; prázdné = nic)<TAB>název.
-# Zahrnuje dnešní „Blokováno“ všech otevřených issues (čteno 2. 11. 2026) i změny z návrhu. Zavřené nebo zavírané tickety
-# (#8, #9, #10, #12, #16, #59, #89, #93, #94, #97, #98) tu nejsou; odkazy na ně se při výpočtu ignorují.
-# Vlny a kritické cesty: `node docs/fable/system-nad-agentem-vlny.mjs [cíl …]`.
+# Zahrnuje dnešní „Blokováno“ všech otevřených issues (čteno 2. 11. 2026, 88 otevřených) i změny z návrhu.
+# Řádek `closed` vyjmenovává zavřené issues a PR, řádek `to_close` issues, které návrh zavírá (v grafu jako zavřené).
+# Odkaz na cokoli jiného je chyba. Vlny a kritické cesty: `node docs/fable/system-nad-agentem-vlny.mjs [--check] [cíl …]`.
+closed	8,9,10,12,15,89,93	zavřené issues a PR (jen data)
+to_close	16,59,94,97,98	návrh je zavřít (jen data)
 1		Spec: MVP pilot
 2		Epik: Základ
 3		Epik: Spiky fáze 0
@@ -13,7 +15,6 @@
 11	10	Log událostí a outbox
 13	9,100	Přihlášení a zařízení
 14	8	Port pro model, záznam volání, eval kostra (PR #92)
-15	9	Časové pásmo firmy, den, svátky (PR #91)
 17		Spike: Telnyx hlas a SMS
 18		Spike: hlasová platforma volá náš tah
 19		Spike: přesměrování u operátorů
@@ -26,23 +27,23 @@
 26	15	Kalendář: volné časy
 27	26,10	Termín jako dohoda dvou stran
 28	25,26	Scénář
-29	N0,11,22,31,N17	N1 Jádro tahu parťáka (přepsaný #29)
+29	N0,11,22,31,96,N17a	N1 Jádro tahu parťáka (přepsaný #29)
 30	29,N2	Tah se skutečným modelem a eval harness
 31	10,11	Návrhy
 32	13,12,31	Minimální mobilní aplikace
-33	31,32,20,N17	Push s akcemi
+33	31,32,20,N17a	Push s akcemi
 34	10,21	Odkaz do portálu
 35	27,34	Stránka termínu
 36	22,11	Odchozí zpráva
 37	36,17	SMS přes Telnyx
 38	36	E-mail parťáka
-39	11,N17	Hlídač: engine a katalog
+39	11,N17a	Hlídač: engine a katalog
 40	39	Test ticha
-41	39,27,36	Šablona: termín čeká
+41	39,27,36,N2	Šablona: termín čeká
 42	29,N2,32	Rozhovor s parťákem
-43	32,36,N2	Místnost v aplikaci
+43	32,36,N2,42	Místnost v aplikaci
 44	21,32	Kontakty
-45	29,N2,44,18,37,N17	Telefon
+45	29,N2,44,18,37,N17b	Telefon
 46	8	DocumentTotals a golden fixtures
 47	46,34,31	Nabídka a verze
 48	46	Vystavení dokladu a pečeť
@@ -50,10 +51,10 @@
 50	10,32,20	Podpis zařízení
 51	49,36,50	Odeslání faktury
 52	48	Platby ručně
-53	52,39,36	Upomínky po stupních
+53	52,39,36,N2	Upomínky po stupních
 54	48,50	Oprava dobropisem
 55	39,48,47	Hotovo, nevyfakturováno, protokol
-56	39,47,40	Šablony urgencí
+56	39,47,40,N2	Šablony urgencí
 57	39,N0,29	Pravidlo z věty
 58	39	Samostatnost
 60	N4	Krystalizace: výměra
@@ -69,7 +70,7 @@
 70	10,31	Zápisník
 71	49,66	Odnes si všechno
 72	49,34	Účetní balík
-73	48,22,29	Výmaz osobních údajů
+73	48,22,29,96	Výmaz osobních údajů
 74	13	ARES
 75	74,42,57	Seznámení rozhovorem
 76	42,26	Rytmus dne
@@ -88,18 +89,19 @@
 99	N4,25	Krystalizace: kontrola ceny při přijetí bloku
 100	9	Uživatelský kontext a RLS
 N0	14	Port modelu: strict, výstupní schéma, úsilí, stabilní prefix, stream
-N2	29,28,31,36,27	Brána nástrojů, katalog, pevné hranice, tvrzení
+N2	29,28,31,36,27,58	Brána nástrojů, katalog, pevné hranice, tvrzení
 N3	N0,22	Karanténní extrakce
 N4	29,25,21,31	Krystalizace: schémata bloků a stabilizátor
 N5	N4,N14	Krystalizace: eval sada z PR #93
-N6	N7,24,12,N17	Gateway: streamovaný přepis a relé bloků
+N6	N7,24,12,N4,N17b	Gateway: streamovaný přepis a relé bloků
 N7		Spike: provider přepisu češtiny
 N8	N0	Český eval set a volba modelu
-N9	39,57,N2	Zametač
+N9	39,57,N2,N16	Zametač
 N10	32	Mobil: online stav a cache ke čtení
 N11	N2,N3,23,38	Red-team injekcí v CI
-N13	69,29	Noční konsolidace paměti
+N13	69,29,N16,42	Noční konsolidace paměti
 N14	46,N4	Náhled částek Totals::preview
 N15		Dokumenty: ADR 0041–0043 a úpravy (po schválení návrhu, první)
-N16	29	Stropy: náklady LLM na firmu a tahy na zákazníka
-N17		Provozní topologie pilotu: procesy, scheduler, worker, nasazení, monitoring, zálohy
+N16	29,N4,N2	Stropy a úsporný režim: útrata LLM, tahy na zákazníka, přepínač
+N17a		Provoz v docker-compose: worker, scheduler, retry_after, onOneServer
+N17b	N17a	Provoz pilotu: VPS, zálohy, monitoring, LiveKit

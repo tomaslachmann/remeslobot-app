@@ -4,6 +4,7 @@ namespace App\Domain\Actions;
 
 use App\Domain\Actions\Internal\InvocationLog;
 use App\Domain\Actions\Internal\WriteGuard;
+use App\Domain\Events\EventLog;
 use App\Support\Tenancy\CompanyContext;
 use Illuminate\Support\Facades\DB;
 use RuntimeException;
@@ -12,8 +13,8 @@ use Throwable;
 /**
  * Jediný vstup pro zápis dat firmy (ADR 0013, 0035, 0038).
  *
- * Pevné hranice, ověření podpisu, idempotence, transakce a záznam příkazu jsou jen
- * tady, takže je žádná akce, kanál ani AI nástroj nemůže obejít.
+ * Pevné hranice, ověření podpisu, idempotence, transakce, záznam příkazu a doménové
+ * události jsou jen tady, takže je žádná akce, kanál ani AI nástroj nemůže obejít.
  */
 final class Actions
 {
@@ -23,6 +24,7 @@ final class Actions
     public function __construct(
         private readonly iterable $hardLimits,
         private readonly SignatureVerifier $signatures,
+        private readonly EventLog $events,
     ) {}
 
     public function run(Actor $actor, Action $action, ?string $idempotencyKey = null, ?string $signature = null): Result
@@ -67,7 +69,7 @@ final class Actions
         }
 
         try {
-            $data = DB::transaction(fn () => $action->handle(new ActionContext($actor, $invocation)));
+            $data = DB::transaction(fn () => $action->handle(new ActionContext($actor, $invocation, $this->events)));
         } catch (ConflictException $e) {
             return $this->finish($actor, $invocation, Outcome::Conflict, reason: $e->getMessage());
         }

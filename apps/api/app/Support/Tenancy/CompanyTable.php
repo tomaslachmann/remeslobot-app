@@ -44,8 +44,7 @@ final class CompanyTable
     {
         $db = DB::connection($connection);
         $tenant = self::tenant($db, $column);
-        // Zápis jen uvnitř `Actions::run` a jen do firmy, za kterou akce běží (ADR 0035).
-        $write = sprintf("%s and %s::text = current_setting('app.in_action', true)", $tenant, $db->getQueryGrammar()->wrap($column));
+        $write = self::inAction($db, $column);
 
         self::policies($db, $table, [
             'select' => ['using' => $tenant],
@@ -69,6 +68,26 @@ final class CompanyTable
             $$
             SQL);
         $db->statement(sprintf('create trigger require_action_for_delete before delete on %s for each statement execute function require_action_for_delete()', $db->getQueryGrammar()->wrapTable($table)));
+    }
+
+    /**
+     * Místo `enableRls` pro firemní tabulku jen pro připisování (log událostí, ADR 0038):
+     * číst jde jen data vlastní firmy, přidávat jen uvnitř `Actions::run`, měnit ani mazat
+     * nic. Aplikační roli ({@see Roles::APP}) vezme UPDATE, DELETE i TRUNCATE, takže pokus
+     * skončí chybou, ne tichou nulou; trigger proti mazání proto není potřeba.
+     */
+    public static function appendOnly(string $table, ?string $connection = null): void
+    {
+        $db = DB::connection($connection);
+        Roles::assertMigratable($db, $table, [Roles::APP]);
+
+        self::policies($db, $table, [
+            'select' => ['using' => self::tenant($db, 'company_id')],
+            'insert' => ['check' => self::inAction($db, 'company_id')],
+        ]);
+
+        $grammar = $db->getQueryGrammar();
+        $db->statement("revoke update, delete, truncate on {$grammar->wrapTable($table)} from {$grammar->wrap(Roles::APP)}");
     }
 
     /**
@@ -131,6 +150,14 @@ final class CompanyTable
                 isset($policy['check']) ? " with check ({$policy['check']})" : '',
             ));
         }
+    }
+
+    /**
+     * Zápis jen uvnitř `Actions::run` a jen do firmy, za kterou akce běží (ADR 0035).
+     */
+    private static function inAction(Connection $db, string $column): string
+    {
+        return sprintf("%s and %s::text = current_setting('app.in_action', true)", self::tenant($db, $column), $db->getQueryGrammar()->wrap($column));
     }
 
     private static function tenant(Connection $db, string $column): string

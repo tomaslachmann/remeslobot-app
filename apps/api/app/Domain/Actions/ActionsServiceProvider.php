@@ -3,6 +3,7 @@
 namespace App\Domain\Actions;
 
 use App\Domain\Actions\Internal\RejectAllSignatures;
+use App\Domain\Events\EventLog;
 use Illuminate\Contracts\Foundation\Application;
 use Illuminate\Support\ServiceProvider;
 
@@ -21,7 +22,7 @@ final class ActionsServiceProvider extends ServiceProvider
             /** @var iterable<HardLimit> $hardLimits */
             $hardLimits = $app->tagged(self::HARD_LIMITS);
 
-            return new Actions($hardLimits, $app->make(SignatureVerifier::class));
+            return new Actions($hardLimits, $app->make(SignatureVerifier::class), $app->make(EventLog::class));
         });
     }
 }

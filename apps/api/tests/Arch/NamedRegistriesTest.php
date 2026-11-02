@@ -2,6 +2,7 @@
 
 use App\Domain\Ai\Internal\Drivers;
 use App\Domain\Events\EventTypes;
+use App\Domain\Files\Scanning\VirusScanners;
 use App\Domain\People\Identifiers\IdentifierTypes;
 use App\Domain\Rooms\Channels\Channels;
 use App\Domain\Rooms\Screening\SenderScreens;
@@ -10,7 +11,7 @@ use Tests\Support\Arch\PhpFiles;
 
 // EventTypes indexuje i podle třídy a používá jména s tečkou uložená v logu.
 test('pojmenované registry dědí společnou kontrolu a vyhledávání', function () {
-    $registries = [Drivers::class, IdentifierTypes::class, Channels::class, SenderScreens::class];
+    $registries = [Drivers::class, IdentifierTypes::class, Channels::class, SenderScreens::class, VirusScanners::class];
 
     foreach (PhpFiles::classesUnder('app/Domain') as $class) {
         if (preg_match('/(?:Registry|Types)$/', $class) === 1 && $class !== EventTypes::class

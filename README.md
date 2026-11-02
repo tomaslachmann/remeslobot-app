@@ -116,6 +116,12 @@ psql "$ADMIN_URL" -v ON_ERROR_STOP=1 \
 - Rozhodnutý návrh vyřídí konzument `proposals.executor` ve workeru `events:work`. Připomenutí otázek a nabídky zrušení schválení dělá `php artisan proposals:follow-up`, který plánovač (`schedule:work` nebo cron se `schedule:run`) pouští každou minutu (`withoutOverlapping(5)`); selhaný krok odloží exponenciálně a nahlásí jen poprvé.
 - Otisk obsahu návrhu a podepsaná zpráva souhlasu jsou kanonický JSON podle RFC 8785 (`App\Support\Json\CanonicalJson`); vektory pro telefon jsou v `packages/contracts/signatures`.
 
+## Soubory a kontrola virů (#160)
+
+- Každý obsah (`file_objects`) projde kontrolou virů ve frontě (`default`, job `ScanFileObject`) dřív, než ho `Files::read` vydá; číst jde jen `scan_status = clean`. Zavirovaný obsah zůstane skrytý natrvalo a řemeslník dostane oznámení (návrh `notice` k souboru). Výpadek kontroly job opakuje (5 pokusů s odstupem); po vyčerpání je obsah `failed`, dál nedostupný, s oznámením, a nové nahrání téhož obsahu kontrolu spustí znovu.
+- Adaptéry jsou moduly v registru `app/Domain/Files/Scanning/Scanners` (`clamav`, `fake`), vybírá je `FILES_SCANNER`. Testy používají `fake` (zavirovaný je jen testovací řetězec EICAR, výpadek jde nasimulovat).
+- ClamAV běží jako služba `clamav` v docker-compose (port 3310 jen uvnitř sítě compose, `CLAMAV_HOST`, `CLAMAV_PORT`). Databázi virů aktualizuje `freshclam` v témže kontejneru (`FRESHCLAM_CHECKS` za den) do svazku `clamav-db`; healthcheck ověří `clamd` i běžící `freshclam`. První start stahuje databázi několik minut.
+
 ## Kontrakt API
 
 Mobil a gateway volají API jen přes klienta z `packages/contracts`, generovaného z OpenAPI. Po změně API spusť `pnpm contracts` a výsledek commitni; CI selže, když kontrakt neodpovídá API.

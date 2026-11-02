@@ -10,6 +10,7 @@ use App\Domain\Files\Internal\Actions\DeleteFile;
 use App\Domain\Files\Internal\Actions\FinishDeletion;
 use App\Domain\Files\Internal\Actions\FinishFile;
 use App\Domain\Files\Internal\Actions\ReserveFile;
+use App\Domain\Files\Internal\Jobs\ScanFileObject;
 use App\Domain\Files\Internal\Storage\ObjectStore;
 use App\Support\Tenancy\CompanyContext;
 use Closure;
@@ -71,6 +72,11 @@ final readonly class Files
                 if (! $this->actions->run($actor, new FinishFile($object))->ok()) {
                     throw new RuntimeException('Soubor nelze dokončit.');
                 }
+            }
+            // Každý obsah projde kontrolou virů, ať ho nahrál kdokoli (#160); i znovu nahraný
+            // obsah, jehož kontrola dřív selhala.
+            if (! in_array($data['scan_status'] ?? null, ['clean', 'infected'], true)) {
+                ScanFileObject::dispatch($actor->companyId ?? '', $object);
             }
 
             return $file;
@@ -141,7 +147,15 @@ final readonly class Files
         }
     }
 
-    /** Čtení je možné jen v aktivním kontextu firmy a po karanténě. */
+    /** Soubor existuje ve firmě z aktivního kontextu. */
+    public function exists(string $fileId): bool
+    {
+        CompanyContext::active();
+
+        return Str::isUuid($fileId) && DB::table('files')->where('id', $fileId)->exists();
+    }
+
+    /** Čtení je možné jen v aktivním kontextu firmy a po kontrole virů s výsledkem „čistý“ (#160). */
     public function read(string $fileId): string
     {
         CompanyContext::active();
@@ -150,8 +164,8 @@ final readonly class Files
         }
         $file = DB::table('files')->join('file_objects', function (JoinClause $join) {
             $join->on('files.object_id', '=', 'file_objects.id')->on('files.company_id', '=', 'file_objects.company_id');
-        })->where('files.id', $fileId)->select('files.quarantined', 'file_objects.status', 'file_objects.storage_key', 'file_objects.sha256')->first();
-        if ($file === null || $file->quarantined || $file->status !== 'ready' || ! is_string($file->storage_key) || ! is_string($file->sha256)) {
+        })->where('files.id', $fileId)->select('file_objects.scan_status', 'file_objects.status', 'file_objects.storage_key', 'file_objects.sha256')->first();
+        if ($file === null || $file->scan_status !== 'clean' || $file->status !== 'ready' || ! is_string($file->storage_key) || ! is_string($file->sha256)) {
             throw new RuntimeException('Soubor není dostupný.');
         }
         $contents = $this->store->get($file->storage_key);

@@ -98,5 +98,23 @@ services:
     <<: *process
     command: php artisan events:work
 
+  # Kontrola virů (#160): ClamAV na stejném serveru, soubory server neopustí. Image spouští vedle
+  # `clamd` i `freshclam`, který databázi virů aktualizuje sám (FRESHCLAM_CHECKS za den).
+  # Healthcheck ověří, že `clamd` odpovídá a `freshclam` běží. První start stahuje databázi
+  # (stovky MB), proto delší start_period; workery na ClamAV nečekají, kontrola se zopakuje.
+  clamav:
+    image: clamav/clamav:stable
+    environment:
+      FRESHCLAM_CHECKS: "12"
+    volumes:
+      - clamav-db:/var/lib/clamav
+    healthcheck:
+      test: ["CMD-SHELL", "clamdcheck.sh && pgrep freshclam > /dev/null"]
+      interval: 10s
+      timeout: 10s
+      retries: 30
+      start_period: 300s
+
 volumes:
   postgres-data:
+  clamav-db:

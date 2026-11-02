@@ -18,6 +18,7 @@ use App\Domain\Proposals\FollowUps\FollowUp;
 use App\Domain\Proposals\FollowUps\FollowUps;
 use App\Domain\Proposals\FollowUps\Reminder\RemindOnce;
 use App\Domain\Proposals\Internal\FollowUpCommand;
+use App\Domain\Proposals\Subjects\File\FileSubject;
 use App\Domain\Proposals\Subjects\ProposalSubject;
 use App\Domain\Proposals\Subjects\ProposalSubjects;
 use App\Domain\Proposals\Subjects\Room\RoomSubject;
@@ -52,7 +53,7 @@ final class ProposalsServiceProvider extends ServiceProvider
         $this->app->tag([NoticeType::class, QuestionType::class, ApprovalType::class], self::TYPES);
         $this->app->tag([RemindOnce::class, OfferCancel::class], self::FOLLOW_UPS);
         $this->app->tag([CustomerReplyCommand::class], self::COMMANDS);
-        $this->app->tag([RoomSubject::class], self::SUBJECTS);
+        $this->app->tag([RoomSubject::class, FileSubject::class], self::SUBJECTS);
 
         ProposalTypes::bind($this->app, self::TYPES);
         FollowUps::bind($this->app, self::FOLLOW_UPS);

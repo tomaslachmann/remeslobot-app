@@ -12,6 +12,8 @@ Retence je data: retenční třídy (daňové doklady 10 let, předávací proto
 
 Upřesnění implementace souborů (#146): stejný obsah se v rámci firmy ukládá do jednoho fyzického objektu; samostatné záznamy drží subjekt a od vzniku neměnnou retenční třídu. Příchozí soubor zůstává nepřístupný v karanténě; její schvalování potřebuje samostatný ticket. Neúplný zápis i výmaz objektu mají trvalý stav a jdou znovu provést. Výběr produkčního úložiště, retenční pravidla a limity obsahu jsou otevřené; výmaz podle retence a redakci záznamů příkazů s otisky musí řešit #73.
 
+Upřesnění kontroly virů (#160, rozhodnutí zakladatele u #146): každý obsah projde kontrolou virů (ClamAV na stejném serveru, soubor server neopustí) dřív, než ho kdokoli přečte, bez ohledu na to, kdo ho nahrál. Čistý obsah je hned dostupný řemeslníkovi; tím karanténa příchozích souborů z #146 končí a příznak `quarantined` dál jen značí nedůvěryhodný původ pro parťáka (#105). Zavirovaný obsah zůstane skrytý natrvalo a řemeslník dostane oznámení. Výpadek kontroly obsah nezpřístupní; kontrola se opakuje a po vyčerpání pokusů přijde oznámení, nové nahrání téhož obsahu ji spustí znovu.
+
 ## Consequences
 
 - Smazání účtu řemeslníka (spec, příběh 144) nesmaže doklady hned: řemeslník je správce s povinností archivace, takže dostane export, potvrzení a ochrannou lhůtu, teprve pak se data smažou.

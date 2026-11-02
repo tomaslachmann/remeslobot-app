@@ -53,6 +53,7 @@
         <env name="TELESCOPE_ENABLED" value="false"/>
         <env name="NIGHTWATCH_ENABLED" value="false"/>
         <env name="AI_DRIVER" value="fake"/>
+        <env name="FILES_SCANNER" value="fake"/>
         <env name="AWS_BEARER_TOKEN_BEDROCK" value=""/>
     </php>
 </phpunit>

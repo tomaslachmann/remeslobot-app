@@ -43,10 +43,12 @@ final readonly class ReserveFile implements Action
                 'storage_key' => $key, 'mime' => $this->mime, 'status' => 'pending', 'created_at' => now(), 'updated_at' => now(),
             ]);
             $status = 'pending';
+            $scanStatus = 'pending';
         } else {
             $objectId = $object->id;
             $key = $object->storage_key;
             $status = $object->status;
+            $scanStatus = $object->scan_status;
         }
         $criteria = [
             'company_id' => $company, 'object_id' => $objectId, 'subject_type' => $this->subjectType,
@@ -58,6 +60,6 @@ final readonly class ReserveFile implements Action
             DB::table('files')->insert(['id' => $fileId, ...$criteria, 'created_at' => now(), 'updated_at' => now()]);
         }
 
-        return ['file_id' => $fileId, 'object_id' => $objectId, 'storage_key' => $key, 'status' => $status];
+        return ['file_id' => $fileId, 'object_id' => $objectId, 'storage_key' => $key, 'status' => $status, 'scan_status' => $scanStatus];
     }
 }

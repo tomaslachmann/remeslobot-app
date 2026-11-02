@@ -46,7 +46,7 @@ it('ukládá jednou, čte jen vlastní firmě a při poslední vazbě smaže obj
         ->and(fn () => app(ObjectStore::class)->get($stored->storage_key))->toThrow(Exception::class);
 })->with(['memory', 'disk']);
 
-it('příchozí obsah je v karanténě a zpráva smí mít jen přílohu téže firmy', function () {
+it('příchozí obsah je po kontrole virů dostupný a zpráva smí mít jen přílohu téže firmy', function () {
     app()->instance(ObjectStore::class, new MemoryObjectStore);
     [$first, $second] = Firmy::dve();
     $files = app(Files::class);
@@ -56,7 +56,8 @@ it('příchozí obsah je v karanténě a zpráva smí mít jen přílohu téže 
     $file = $files->storeIncoming(Actor::system($first->id), 'inbound content', 'person', $subject, 'communication');
     $foreign = $files->storeTrusted(Actor::system($second->id), 'foreign content', 'person', $otherSubject, 'communication');
 
-    expect(fn () => CompanyContext::run($first->id, fn () => $files->read($file)))->toThrow(RuntimeException::class, 'není dostupný')
+    // Čistý příchozí soubor je po kontrole hned dostupný (#160); karanténa nečeká na schválení.
+    expect(CompanyContext::run($first->id, fn () => $files->read($file)))->toBe('inbound content')
         ->and(fn () => $files->storeTrusted(Actor::system($first->id), 'wrong owner', 'person', $otherSubject, 'communication'))->toThrow(RuntimeException::class, 'v této firmě neexistuje');
     $attachment = $files->attach(Actor::system($first->id), $message->messageId, $file);
     expect($files->attach(Actor::system($first->id), $message->messageId, $file))->toBe($attachment)

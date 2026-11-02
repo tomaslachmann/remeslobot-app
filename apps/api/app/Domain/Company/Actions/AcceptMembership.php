@@ -7,6 +7,7 @@ use App\Domain\Actions\ActionContext;
 use App\Domain\Actions\ActorKind;
 use App\Domain\Company\Events\MemberAccepted;
 use App\Domain\Company\Membership;
+use App\Domain\Company\MembershipState;
 use App\Support\Tenancy\UserContext;
 use LogicException;
 
@@ -25,8 +26,10 @@ final readonly class AcceptMembership implements Action
         if (strtolower($membership->user_id) !== $userId) {
             throw new LogicException('Pozvání patří jinému uživateli.');
         }
-        if ($membership->state !== 'active') {
-            $membership->update(['state' => 'active']);
+        $updated = Membership::query()->whereKey($membership->id)
+            ->where('state', MembershipState::Pending->value)
+            ->update(['state' => MembershipState::Active->value]);
+        if ($updated === 1) {
             $context->record(MemberAccepted::class, $membership->id, ['user_id' => $userId]);
         }
 

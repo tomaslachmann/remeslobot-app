@@ -10,10 +10,10 @@ final class UserPolicyAssertions
 {
     public static function check(object $table): void
     {
-        expect($table->zapnuta)->toBeTrue("{$table->tabulka}: RLS vypnutá")
-            ->and($table->vynucena)->toBeTrue("{$table->tabulka}: RLS není vynucená")
-            ->and($table->user_delete_guard)->toBeTrue("{$table->tabulka}: chybí trigger");
-        $name = $table->tabulka;
+        expect($table->rls_enabled)->toBeTrue("{$table->table_name}: RLS vypnutá")
+            ->and($table->rls_forced)->toBeTrue("{$table->table_name}: RLS není vynucená")
+            ->and($table->user_delete_guard)->toBeTrue("{$table->table_name}: chybí trigger");
+        $name = $table->table_name;
         $policies = DB::select(<<<'SQL'
             select policyname, roles::text as roles, cmd, qual, with_check
             from pg_policies where schemaname = 'public' and tablename = ? order by policyname
@@ -40,12 +40,14 @@ final class UserPolicyAssertions
             ->and($byName['user_update']->qual)->toBe($owner)
             ->and($byName['user_update']->with_check)->toBe($write);
         if ($name === 'users') {
-            expect($byName['user_company_select']->qual)->toContain('EXISTS', 'm.user_id = users.id', 'm.company_id =', 'app.company_id', "'active'");
-            foreach (['id', 'name'] as $column) {
+            $companyRead = <<<'SQL'
+                (EXISTS ( SELECT 1
+                   FROM memberships m
+                  WHERE ((m.user_id = users.id) AND (m.company_id = (NULLIF(current_setting('app.company_id'::text, true), ''::text))::uuid) AND ((m.state)::text = 'active'::text))))
+                SQL;
+            expect($byName['user_company_select']->qual)->toBe($companyRead);
+            foreach (['id', 'name', 'created_at', 'updated_at'] as $column) {
                 expect(DB::scalar('select has_column_privilege(?, ?, ?, ?)', [Roles::APP, 'users', $column, 'SELECT']))->toBeTrue();
-            }
-            foreach (['created_at', 'updated_at'] as $column) {
-                expect(DB::scalar('select has_column_privilege(?, ?, ?, ?)', [Roles::APP, 'users', $column, 'SELECT']))->toBeFalse();
             }
             expect(DB::scalar('select has_table_privilege(?, ?, ?)', [Roles::APP, 'users', 'DELETE']))->toBeFalse();
         }

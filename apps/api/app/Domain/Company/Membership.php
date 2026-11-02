@@ -15,6 +15,7 @@ use Illuminate\Database\Eloquent\Relations\BelongsTo;
  * @property string $company_id
  * @property string $user_id
  * @property MembershipRole $role
+ * @property MembershipState $state
  */
 final class Membership extends Model
 {
@@ -24,7 +25,7 @@ final class Membership extends Model
 
     protected function casts(): array
     {
-        return ['role' => MembershipRole::class];
+        return ['role' => MembershipRole::class, 'state' => MembershipState::class];
     }
 
     /**

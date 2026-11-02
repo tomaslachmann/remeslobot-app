@@ -68,7 +68,7 @@ return new class extends Migration
         // Dokud #13 nezavede ověření poskytovatele, aplikace nesmí identity zapisovat.
         DB::statement("revoke insert, update, delete on public.user_identities from {$role}");
         DB::statement("revoke select, delete on public.users from {$role}");
-        DB::statement("grant select (id, name) on public.users to {$role}");
+        DB::statement("grant select (id, name, created_at, updated_at) on public.users to {$role}");
 
         Schema::create('user_action_invocations', function (Blueprint $table) {
             $table->uuid('id')->primary();

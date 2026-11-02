@@ -19,6 +19,8 @@ use PHPUnit\Framework\AssertionFailedError;
 use Tests\Support\Akce\VlozRadek;
 use Tests\Support\Firmy;
 use Tests\Support\TableIsolationAssertions;
+use Tests\Support\TablePrivileges;
+use Tests\Support\UserPolicyAssertions;
 
 function vlozDoFirmy(Company $firma, string $table, array $row): void
 {
@@ -277,24 +279,6 @@ it('stráž odmítne nezařazenou tabulku', function () {
 });
 
 /**
- * @return list<string> práva role na tabulce, jak je vidí databáze
- */
-function pravaNaTabulce(string $role, string $tabulka): array
-{
-    return array_keys(array_filter((array) DB::connection(Connections::OWNER)->selectOne(<<<'SQL'
-        with r(role, tabulka) as (select ?::text, ?::text)
-        select has_table_privilege(r.role, r.tabulka, 'SELECT') as "select",
-               has_table_privilege(r.role, r.tabulka, 'INSERT') as "insert",
-               has_table_privilege(r.role, r.tabulka, 'UPDATE') as "update",
-               has_table_privilege(r.role, r.tabulka, 'DELETE') as "delete",
-               has_table_privilege(r.role, r.tabulka, 'TRUNCATE') as "truncate",
-               has_table_privilege(r.role, r.tabulka, 'REFERENCES') as "references",
-               has_table_privilege(r.role, r.tabulka, 'TRIGGER') as "trigger"
-        from r
-        SQL, [$role, $tabulka])));
-}
-
-/**
  * Pustí kód v transakci vlastníka a vrátí ji: změny rolí a tabulek po testu nezůstanou.
  */
 function vTransakciVlastnika(Closure $kod): void
@@ -313,8 +297,8 @@ it('záznamy volání smí aplikace (i spojením logu) jen číst a zapisovat, r
     $role = fn (string $spojeni) => DB::connection($spojeni)->scalar('select current_user');
 
     expect([$role(Connections::APP), $role(Connections::LOG), $role(Connections::RETENTION)])->toBe([Roles::APP, Roles::APP, Roles::RETENTION])
-        ->and(pravaNaTabulce(Roles::APP, 'model_calls'))->toBe(['select', 'insert'])
-        ->and(pravaNaTabulce(Roles::RETENTION, 'model_calls'))->toBe(['select', 'delete']);
+        ->and(TablePrivileges::for(Roles::APP, 'model_calls'))->toBe(['select', 'insert'])
+        ->and(TablePrivileges::for(Roles::RETENTION, 'model_calls'))->toBe(['select', 'delete']);
 });
 
 it('enableLogRls nastaví práva celá, nezávisle na výchozích právech schématu', function () {
@@ -322,12 +306,12 @@ it('enableLogRls nastaví práva celá, nezávisle na výchozích právech sché
         $owner->statement('create table test_technicky_log (id uuid primary key, company_id uuid)');
 
         // Výchozí práva schématu dají aplikaci na novou tabulku všechno.
-        expect(pravaNaTabulce(Roles::APP, 'test_technicky_log'))->toBe(['select', 'insert', 'update', 'delete']);
+        expect(TablePrivileges::for(Roles::APP, 'test_technicky_log'))->toBe(['select', 'insert', 'update', 'delete']);
 
         CompanyTable::enableLogRls('test_technicky_log', Connections::OWNER);
 
-        expect(pravaNaTabulce(Roles::APP, 'test_technicky_log'))->toBe(['select', 'insert'])
-            ->and(pravaNaTabulce(Roles::RETENTION, 'test_technicky_log'))->toBe(['select', 'delete']);
+        expect(TablePrivileges::for(Roles::APP, 'test_technicky_log'))->toBe(['select', 'insert'])
+            ->and(TablePrivileges::for(Roles::RETENTION, 'test_technicky_log'))->toBe(['select', 'delete']);
     });
 });
 
@@ -405,5 +389,21 @@ it('stráž odmítne SECURITY DEFINER bez bezpečné search_path', function () {
         expect(fn () => TableIsolationAssertions::check())->toThrow(AssertionFailedError::class, 'search_path');
     } finally {
         $owner->statement('drop function test_unsafe_function()');
+    }
+});
+
+it('stráž odmítne rozšíření čtecí politiky uživatelů o OR true', function () {
+    $owner = DB::connection(Connections::OWNER);
+    $default = DB::getDefaultConnection();
+    $owner->beginTransaction();
+    try {
+        $qual = $owner->scalar("select qual from pg_policies where tablename = 'users' and policyname = 'user_company_select'");
+        $owner->statement("alter policy user_company_select on users using (({$qual}) OR true)");
+        DB::setDefaultConnection(Connections::OWNER);
+        $table = (object) ['table_name' => 'users', 'rls_enabled' => true, 'rls_forced' => true, 'user_delete_guard' => true];
+        expect(fn () => UserPolicyAssertions::check($table))->toThrow(AssertionFailedError::class);
+    } finally {
+        DB::setDefaultConnection($default);
+        $owner->rollBack();
     }
 });

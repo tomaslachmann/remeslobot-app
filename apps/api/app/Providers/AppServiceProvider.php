@@ -2,21 +2,20 @@
 
 namespace App\Providers;
 
+use App\Support\Time\DatabaseHolidayCalendar;
+use App\Support\Time\HolidayCalendar;
 use Illuminate\Support\ServiceProvider;
 
 class AppServiceProvider extends ServiceProvider
 {
-    /**
-     * Register any application services.
-     */
     public function register(): void
     {
-        //
+        // Scoped: načtené svátky se zahodí po každém požadavku i jobu (DatabaseHolidayCalendar).
+        // Alias: kontrola pokrytí (`holidays:check-coverage`) dostane stejnou instanci jako aplikace.
+        $this->app->scoped(DatabaseHolidayCalendar::class);
+        $this->app->alias(DatabaseHolidayCalendar::class, HolidayCalendar::class);
     }
 
-    /**
-     * Bootstrap any application services.
-     */
     public function boot(): void
     {
         //

@@ -3,6 +3,8 @@
 namespace App\Domain\Company;
 
 use App\Support\Tenancy\CompanyContext;
+use App\Support\Time\Timezone;
+use App\Support\Time\TimezoneCast;
 use Illuminate\Database\Eloquent\Concerns\HasUuids;
 use Illuminate\Database\Eloquent\Model;
 use LogicException;
@@ -13,7 +15,7 @@ use LogicException;
  * @property string $id
  * @property string $slug
  * @property string $name
- * @property string $timezone
+ * @property Timezone $timezone
  * @property string $mode
  */
 final class Company extends Model
@@ -21,6 +23,16 @@ final class Company extends Model
     use HasUuids;
 
     protected $guarded = [];
+
+    /**
+     * Výchozí hodnoty nové firmy. Pásmo je jen tady (databáze výchozí nemá), takže ho
+     * má i model, který `CreateCompany` právě založil.
+     *
+     * @var array<string, mixed>
+     */
+    protected $attributes = [
+        'timezone' => 'Europe/Prague',
+    ];
 
     protected static function booted(): void
     {
@@ -42,6 +54,7 @@ final class Company extends Model
     protected function casts(): array
     {
         return [
+            'timezone' => TimezoneCast::class,
             'vat_payer' => 'boolean',
             'version' => 'integer',
         ];

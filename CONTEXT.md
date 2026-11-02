@@ -44,6 +44,26 @@ Stav firmy po konci zkušebního období nebo po neprošlé platbě předplatné
 _Kód_: ReducedMode
 _Avoid_: jen pro čtení, zablokováno
 
+**Časové pásmo firmy**:
+Pásmo, ve kterém firma žije, zapsané IANA názvem, třeba Europe/Prague. Starší název se uloží v současné podobě (Europe/Kiev jako Europe/Kyiv). Co už je uložené, se čte beze změny. Podle pásma se počítá den firmy i pracovní doba, včetně letního času. Zkratky jako SEČ nebo pevný posun se nepoužívají.
+_Kód_: Company.timezone
+_Avoid_: offset, zóna
+
+**Den firmy**:
+Kalendářní den v časovém pásmu firmy, do kterého věc patří. Určí se při zápisu a později se už nemění, ani když se změní čas.
+_Kód_: localDate
+_Avoid_: datum v UTC
+
+**Pracovní doba**:
+Kdy firma po dnech v týdnu pracuje, v jednom nebo více úsecích za den; úsek může končit až o půlnoci (24:00). Ve svátek pracovní doba není. Když v noci na jarní změnu času hodina chybí, úsek se zkrátí. Na podzim se hodina opakuje: začátek úseku v ní se bere v prvním výskytu. Konec do úseku nepatří, takže úsek do 02:00 do opakované hodiny 02:00–03:00 nezasahuje a neprodlouží se. Úsek, který začne před ní a skončí v ní, ji překročí a skončí ve druhém výskytu, takže trvá o hodinu déle. Úsek, který v ní začne i skončí (i 02:00–03:00), se neprodlouží.
+_Kód_: WorkingHours
+_Avoid_: otevírací doba, směna
+
+**Svátek**:
+Den pracovního klidu v ČR (státní i ostatní svátek, třeba Velký pátek nebo Štědrý den). Ten den se nepracuje a parťák ho nenabízí jako volný termín. Rok, pro který svátky chybí nebo nejsou úplné, je chyba, ne „žádný svátek“.
+_Kód_: HolidayCalendar
+_Avoid_: volno, dovolená
+
 ## Lidé
 
 **Člověk**:

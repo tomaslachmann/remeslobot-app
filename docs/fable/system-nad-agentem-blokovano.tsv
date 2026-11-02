@@ -1,9 +1,9 @@
 # Jediný zdroj závislostí pro návrh „systém nad agentem“ (docs/fable/system-nad-agentem-tickety.md, část 3).
 # Sloupce: ticket<TAB>blokováno (čárkou; prázdné = nic)<TAB>název.
-# Zahrnuje dnešní „Blokováno“ všech otevřených issues (čteno 2. 11. 2026, 88 otevřených) i změny z návrhu.
+# Zahrnuje dnešní „Blokováno“ všech otevřených issues (čteno 2. 11. 2026, 87 otevřených) i změny z návrhu.
 # Řádek `closed` vyjmenovává zavřené issues a PR, řádek `to_close` issues, které návrh zavírá (v grafu jako zavřené).
 # Odkaz na cokoli jiného je chyba. Vlny a kritické cesty: `node docs/fable/system-nad-agentem-vlny.mjs [--check] [cíl …]`.
-closed	8,9,10,12,15,89,93	zavřené issues a PR (jen data)
+closed	8,9,10,12,14,15,89,93	zavřené issues a PR (jen data)
 to_close	16,59,94,97,98	návrh je zavřít (jen data)
 1		Spec: MVP pilot
 2		Epik: Základ
@@ -14,7 +14,6 @@ to_close	16,59,94,97,98	návrh je zavřít (jen data)
 7		Epik: Seznámení, účet a provoz
 11	10	Log událostí a outbox
 13	9,100	Přihlášení a zařízení
-14	8	Port pro model, záznam volání, eval kostra (PR #92)
 17		Spike: Telnyx hlas a SMS
 18		Spike: hlasová platforma volá náš tah
 19		Spike: přesměrování u operátorů

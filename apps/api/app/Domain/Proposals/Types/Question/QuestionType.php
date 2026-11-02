@@ -11,15 +11,17 @@ use App\Domain\Proposals\Types\ProposalType;
 use App\Domain\Proposals\Types\Settlement;
 
 /**
- * Otázka: potřebuje odpověď. Obsah je buď věta parťáka (`{"text": …, "options"?: […]}`),
- * nebo předání z tahu (`{"handoff": {…}}`, {@see HandoffRefs}): odkazy a kód, ze kterých
- * otázku složí aplikace. Řemeslník vybere jednu z nabídnutých možností (`{"option": …}`),
- * nebo odpoví vlastními slovy (`{"text": …}`); odpověď dostane parťák v dalším tahu a kód jí
+ * Otázka: potřebuje odpověď. Obsah je modul v registru {@see QuestionContents} podle
+ * diskriminátoru `kind` (věta parťáka `text`, předání z tahu `handoff`); druh se podle obsahu
+ * nevětví. Řemeslník vybere jednu z možností, které obsah nabízí (`{"option": …}`), nebo
+ * odpoví vlastními slovy (`{"text": …}`); odpověď dostane parťák v dalším tahu a kód jí
  * nerozumí. Bez odpovědi se jednou připomene.
  */
 final readonly class QuestionType implements ProposalType
 {
     public const string NAME = 'question';
+
+    public function __construct(private QuestionContents $contents) {}
 
     public function name(): string
     {
@@ -28,18 +30,7 @@ final readonly class QuestionType implements ProposalType
 
     public function validate(array $payload, SubjectRef $subject): void
     {
-        if (array_key_exists('handoff', $payload)) {
-            PayloadFields::only($payload, ['handoff'], [], 'invalid_payload');
-            HandoffRefs::validate(PayloadFields::object($payload, 'handoff', 'invalid_payload'), 'invalid_payload');
-
-            return;
-        }
-        PayloadFields::only($payload, ['text'], ['options'], 'invalid_payload');
-        PayloadFields::text($payload, 'text', 'invalid_payload');
-
-        if (array_key_exists('options', $payload)) {
-            PayloadFields::texts($payload, 'options', 'invalid_payload');
-        }
+        $this->contents->of($payload, 'invalid_payload')->validate($payload, 'invalid_payload');
     }
 
     public function signable(): bool
@@ -61,8 +52,7 @@ final readonly class QuestionType implements ProposalType
     {
         if (array_key_exists('option', $answer)) {
             PayloadFields::only($answer, ['option'], [], 'invalid_answer');
-            /** @var list<string> $options */
-            $options = $proposal->payload['options'] ?? [];
+            $options = $this->contents->of($proposal->payload, 'invalid_answer')->options($proposal->payload);
 
             return new Answer(['option' => PayloadFields::oneOf($answer, 'option', $options, 'invalid_answer')]);
         }

@@ -37,7 +37,7 @@ it('odpověď zákazníkovi nejde navrhnout do místnosti jiné firmy (404)', fu
     [$a, $b] = Firmy::dve();
 
     expect(fn () => Proposals::approval($a, Proposals::room($b), ['type' => 'customer_reply', 'input' => [
-        'initiated_by' => 'reply', 'reply' => [],
+        'initiated_by' => 'reply', 'reply' => [], 'reply_to_input_id' => null,
     ]]))->toThrow(ModelNotFoundException::class)
         ->and(People::count($a, 'proposals'))->toBe(0);
 });

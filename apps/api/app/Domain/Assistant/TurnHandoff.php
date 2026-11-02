@@ -9,6 +9,7 @@ use App\Domain\Proposals\Actions\RaiseProposal;
 use App\Domain\Proposals\Proposal;
 use App\Domain\Proposals\Proposals;
 use App\Domain\Proposals\TurnKey;
+use App\Domain\Proposals\Types\Question\Contents\Handoff\HandoffContent;
 use App\Domain\Proposals\Types\Question\QuestionType;
 use App\Support\Tenancy\CompanyContext;
 use RuntimeException;
@@ -38,11 +39,8 @@ final readonly class TurnHandoff
     public function ask(AssistantTurn $turn, FallbackReason $reason, bool $customerNotified, array $pendingTools): string
     {
         $key = TurnKey::handoff($turn->id);
-        $proposalId = $this->existing($turn->companyId, $key) ?? $this->raise(
-            $turn->companyId, $turn->subjectType, $turn->subjectId, $key,
-            $this->refs($reason, $turn->afterInputId, $turn->lastInputId, $pendingTools, $customerNotified),
-            $turn->id, $turn->agentVersion,
-        );
+        $proposalId = $this->existing($turn->companyId, $key)
+            ?? $this->raise($turn, $key, $this->refs($turn, $reason, $pendingTools, $customerNotified));
 
         if (! $this->journal->steps($turn)->hasProposal($proposalId)) {
             $this->journal->recordProposal($turn, $proposalId);
@@ -59,27 +57,7 @@ final readonly class TurnHandoff
     {
         $key = TurnKey::lastResort($turn->id);
 
-        return $this->existing($turn->companyId, $key) ?? $this->raise(
-            $turn->companyId, $turn->subjectType, $turn->subjectId, $key,
-            $this->refs($reason, $turn->afterInputId, $turn->lastInputId, [], false),
-            $turn->id, $turn->agentVersion,
-        );
-    }
-
-    /**
-     * Předání vstupů, na které tah ani nezačal (`inputs:{last_input_id}:handoff`). Vrátí, jestli
-     * vzniklo teď; `false` = tyto vstupy už předané byly.
-     */
-    public function inputs(string $companyId, string $subjectType, string $subjectId, ?string $afterInputId, string $lastInputId, FallbackReason $reason): bool
-    {
-        $key = TurnKey::inputsHandoff($lastInputId);
-
-        if ($this->existing($companyId, $key) !== null) {
-            return false;
-        }
-        $this->raise($companyId, $subjectType, $subjectId, $key, $this->refs($reason, $afterInputId, $lastInputId, [], false));
-
-        return true;
+        return $this->existing($turn->companyId, $key) ?? $this->raise($turn, $key, $this->refs($turn, $reason, [], false));
     }
 
     private function existing(string $companyId, string $key): ?string
@@ -92,16 +70,16 @@ final readonly class TurnHandoff
     /**
      * @param  array<string, mixed>  $handoff
      */
-    private function raise(string $companyId, string $subjectType, string $subjectId, string $key, array $handoff, ?string $turnId = null, ?string $agentVersion = null): string
+    private function raise(AssistantTurn $turn, string $key, array $handoff): string
     {
-        $result = $this->proposals->raise(Actor::assistant($companyId), new RaiseProposal(
+        $result = $this->proposals->raise(Actor::assistant($turn->companyId), new RaiseProposal(
             type: QuestionType::NAME,
-            subjectType: $this->subjects->get($subjectType)->proposalSubject(),
-            subjectId: $subjectId,
-            payload: ['handoff' => $handoff],
+            subjectType: $this->subjects->get($turn->subjectType)->proposalSubject(),
+            subjectId: $turn->subjectId,
+            payload: ['kind' => HandoffContent::NAME, ...$handoff],
             idempotencyKey: $key,
-            turnId: $turnId,
-            agentVersion: $agentVersion,
+            turnId: $turn->id,
+            agentVersion: $turn->agentVersion,
         ));
         $proposalId = $result->data['proposal_id'] ?? null;
 
@@ -114,12 +92,12 @@ final readonly class TurnHandoff
      * @param  list<array{reply_seq: int, tool_index: int, tool_name: string}>  $pendingTools
      * @return array<string, mixed>
      */
-    private function refs(FallbackReason $reason, ?string $afterInputId, string $lastInputId, array $pendingTools, bool $customerNotified): array
+    private function refs(AssistantTurn $turn, FallbackReason $reason, array $pendingTools, bool $customerNotified): array
     {
         return [
             'reason' => $reason->value,
-            'after_input_id' => $afterInputId,
-            'last_input_id' => $lastInputId,
+            'after_input_id' => $turn->afterInputId,
+            'last_input_id' => $turn->lastInputId,
             'pending_tools' => $pendingTools,
             'customer_notified' => $customerNotified,
         ];

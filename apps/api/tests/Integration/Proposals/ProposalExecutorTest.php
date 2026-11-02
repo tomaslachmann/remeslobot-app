@@ -158,7 +158,7 @@ it('schválená odpověď zákazníkovi jde za parťáka do místnosti návrhu s
     $room = Proposals::room($a);
     Proposals::room($a, '+420777000111');
     $reply = ['claims' => [['kind' => 'slot', 'id' => 'slot-1']], 'text' => 'Můžu v pátek v {claim:0}.'];
-    $approval = Proposals::approval($a, $room, ['type' => 'customer_reply', 'input' => ['initiated_by' => $initiatedBy->value, 'reply' => $reply]]);
+    $approval = Proposals::approval($a, $room, ['type' => 'customer_reply', 'input' => ['initiated_by' => $initiatedBy->value, 'reply' => $reply, 'reply_to_input_id' => null]]);
     $user = Proposals::tradesman($a);
     Proposals::answer($a, $user, $approval, ['decision' => 'approve']);
 
@@ -179,12 +179,26 @@ it('schválená odpověď na vzkaz z hovoru jde SMS na číslo volajícího, ne 
     [$a] = Firmy::dve();
     $room = Proposals::room($a);
     $call = Rooms::receive($a, new IncomingMessage('phone', 'telnyx', (string) Str::uuid7(), 'Vzkaz: ozvěte se.', senderAddress: '+420777123456'));
-    $approval = Proposals::approval($a, $room, ['type' => 'customer_reply', 'input' => ['initiated_by' => 'reply', 'reply' => ['text' => 'Ozvu se.']]]);
+    $approval = Proposals::approval($a, $room, ['type' => 'customer_reply', 'input' => ['initiated_by' => 'reply', 'reply' => ['text' => 'Ozvu se.'], 'reply_to_input_id' => $call->messageId]]);
     Proposals::answer($a, Proposals::tradesman($a), $approval, ['decision' => 'approve']);
 
     runProposalExecutor();
 
     expect($call->roomId)->toBe($room)
+        ->and(RecordingOutbound::$sent)->toHaveCount(1)
+        ->and(RecordingOutbound::$sent[0]['message']->channel)->toBe('sms');
+});
+
+it('schválená odpověď jde kanálem vstupu, na který odpovídá, ne kanálem poslední příchozí zprávy', function () {
+    [$a] = Firmy::dve();
+    $sms = Rooms::sms($a, '+420777123456', 'Kape mi baterie.');
+    $email = Rooms::receive($a, new IncomingMessage('email', 'postmark', (string) Str::uuid7(), 'Posílám fotku.', senderAddress: 'novak@example.cz', roomPersonId: $sms->senderPersonId));
+    $approval = Proposals::approval($a, (string) $sms->roomId, ['type' => 'customer_reply', 'input' => ['initiated_by' => 'reply', 'reply' => ['text' => 'Ozvu se.'], 'reply_to_input_id' => $sms->messageId]]);
+    Proposals::answer($a, Proposals::tradesman($a), $approval, ['decision' => 'approve']);
+
+    runProposalExecutor();
+
+    expect($email->roomId)->toBe($sms->roomId)
         ->and(RecordingOutbound::$sent)->toHaveCount(1)
         ->and(RecordingOutbound::$sent[0]['message']->channel)->toBe('sms');
 });
@@ -195,7 +209,7 @@ it('bez odchozích zpráv (#36) návrh odpovědi zákazníkovi nevznikne', funct
     $room = Proposals::room($a);
 
     $result = Proposals::send($a, Proposals::make('approval', ['text' => 'Poslat?', 'command' => ['type' => 'customer_reply', 'input' => [
-        'initiated_by' => 'assistant', 'reply' => [],
+        'initiated_by' => 'assistant', 'reply' => [], 'reply_to_input_id' => null,
     ]]], $room));
 
     expect($result->data['code'])->toBe('command_unavailable')

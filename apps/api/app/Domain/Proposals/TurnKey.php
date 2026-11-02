@@ -31,13 +31,4 @@ final class TurnKey
     {
         return "turn:{$turnId}:handoff:last-resort";
     }
-
-    /**
-     * Předání vstupů, na které tah ani nezačal (job vypršel ve frontě, selhal před založením
-     * tahu). Jedno na poslední z předaných vstupů.
-     */
-    public static function inputsHandoff(string $lastInputId): string
-    {
-        return "inputs:{$lastInputId}:handoff";
-    }
 }

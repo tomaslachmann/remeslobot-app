@@ -36,3 +36,27 @@ test('jádro návrhů se nevětví přes match ani switch nad druhem, krokem, p�
 
     expect($violations)->toBe([]);
 });
+
+/*
+ * Obsah otázky (věta, předání) je modul v `Types/Question/Contents/<Obsah>` podle
+ * diskriminátoru `kind`. Druh otázky se podle tvaru obsahu nevětví: z obsahu čte jen `kind`
+ * a nezná třídy ani jména obsahů. Výjimka je `text`: je to i pole odpovědi `{text}`.
+ */
+const QUESTION_DIR = 'app/Domain/Proposals/Types/Question';
+
+test('otázka se nevětví podle obsahu, obsah je modul v registru podle kind', function () {
+    $names = RegistryModules::names(QUESTION_DIR, ['Contents']);
+    $branches = [];
+
+    foreach (PhpFiles::under(QUESTION_DIR) as $path => $code) {
+        if (! str_contains($path, '/Contents/')
+            && preg_match('~(array_key_exists|isset)\s*\([^;]*payload|payload\[\s*[\'"](?!kind[\'"])~', $code) === 1) {
+            $branches[] = $path;
+        }
+    }
+
+    expect($names)->toContain('text', 'handoff')
+        ->and(RegistryModules::moduleClassesInCore(QUESTION_DIR, ['Contents'], []))->toBe([])
+        ->and(RegistryModules::literalsInCore(QUESTION_DIR, ['Contents'], array_values(array_diff($names, ['text']))))->toBe([])
+        ->and($branches)->toBe([]);
+});

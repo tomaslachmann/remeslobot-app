@@ -22,7 +22,9 @@ use App\Domain\Rooms\Outbound\CustomerOutbox;
  * parťák (`Actor::assistant`), schvalující řemeslník je v datech zprávy.
  *
  * Zprávu předá stejnou hranicí jako tah ({@see CustomerOutbox}): kanál, persona a oznámení AI
- * platí i pro schválenou odpověď. Odchozí zprávy (#36) nesmí port napojit dřív než #128
+ * platí i pro schválenou odpověď. Vstup místnosti, na který odpověď odpovídá
+ * (`reply_to_input_id`, z tahu, který návrh založil), určí kanál; `null` (Hlídač, diktát bez
+ * vstupu zákazníka) = kanál poslední příchozí zprávy. Odchozí zprávy (#36) nesmí port napojit dřív než #128
  * (kontrakt {@see DeferredCommand::execute()}: jen zápis v transakci, odeslání po commitu).
  * Dokud nejsou, návrh odpovědi zákazníkovi nevznikne (`command_unavailable`).
  */
@@ -37,7 +39,8 @@ final readonly class CustomerReplyCommand implements DeferredCommand
 
     public function validate(array $input, SubjectRef $subject): void
     {
-        PayloadFields::only($input, ['initiated_by', 'reply'], [], 'invalid_payload');
+        PayloadFields::only($input, ['initiated_by', 'reply', 'reply_to_input_id'], [], 'invalid_payload');
+        PayloadFields::id($input, 'reply_to_input_id', 'invalid_payload', nullable: true);
         PayloadFields::oneOf($input, 'initiated_by', array_column(InitiatedBy::cases(), 'value'), 'invalid_payload');
         PayloadFields::object($input, 'reply', 'invalid_payload');
 
@@ -61,7 +64,7 @@ final readonly class CustomerReplyCommand implements DeferredCommand
 
     public function execute(Actor $actor, ApprovedCommand $command): Result
     {
-        /** @var array{initiated_by: string, reply: array<string, mixed>} $input */
+        /** @var array{initiated_by: string, reply: array<string, mixed>, reply_to_input_id: string|null} $input */
         $input = $command->input;
 
         return $this->outbox->send(
@@ -70,6 +73,7 @@ final readonly class CustomerReplyCommand implements DeferredCommand
             new ApprovedReply($command->proposalId, $input['reply'], $command->approvedBy),
             InitiatedBy::from($input['initiated_by']),
             $command->idempotencyKey,
+            $input['reply_to_input_id'],
         );
     }
 }

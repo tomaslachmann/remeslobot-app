@@ -13,15 +13,11 @@ use App\Domain\Assistant\Gate\ToolGate;
 use App\Domain\Assistant\Internal\TurnJournal;
 use App\Domain\Assistant\RecoverAssistantTurn;
 use App\Domain\Assistant\RunAssistantTurn;
-use App\Domain\Assistant\SubjectLock;
 use App\Domain\Assistant\TurnFailed;
 use App\Domain\Assistant\TurnHandoff;
 use App\Support\Tenancy\CompanyContext;
 use App\Support\Tenancy\Connections;
-use Illuminate\Contracts\Cache\LockProvider;
 use Illuminate\Database\QueryException;
-use Illuminate\Queue\MaxAttemptsExceededException;
-use Illuminate\Support\Facades\Cache;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Log;
 use Illuminate\Support\Facades\Queue;
@@ -115,99 +111,6 @@ it('po stropu převzetí tah skončí, i když se failed() jobu nezavolal: před
             ['reply_seq' => 1, 'tool_index' => 0, 'tool_name' => 'lookup'],
         ])])
         ->and(Turns::outbound($a, $room))->toBe([['channel' => 'sms', 'body' => FIRST_HANDOFF]]);
-});
-
-it('úklid ukončí jen tah, který selhal, a jen v tomtéž pokusu; pak pošle job na zprávy, které mezitím přišly', function () {
-    $a = Firmy::vytvor('Hájek instalatérství');
-    $room = (string) Rooms::sms($a, FALLBACK_PHONE, 'Kape mi baterie.')->roomId;
-    FakeModel::swap([Reply::withToolCall('lookup', [], id: 'call_lookup')]);
-    LookupTool::$crashes = 2;
-    expect(fn () => Turns::run($a, $room))->toThrow(TurnFailed::class);
-    expect(fn () => Turns::run($a, $room))->toThrow(TurnFailed::class);
-    Rooms::sms($a, FALLBACK_PHONE, 'A ještě protéká kohoutek.');
-    Queue::fake();
-    [$turn] = Turns::all($a);
-    $recover = fn (string $turnId, int $attempt) => app()->call([new RecoverAssistantTurn($a->id, 'room', $room, AssistantMode::Customer, $turnId, $attempt), 'handle']);
-
-    // Starší pokus a cizí tah: tah mezitím převzal další job, nesmí skončit.
-    $recover($turn->id, 1);
-    $recover((string) Str::uuid7(), 2);
-    expect(array_column(Turns::all($a), 'state'))->toBe(['running'])
-        ->and(Turns::handoffs($a))->toBe([]);
-    Queue::assertNothingPushed();
-
-    $recover($turn->id, 2);
-    $recover($turn->id, 2);
-
-    expect(array_column(Turns::all($a), 'state'))->toBe(['failed'])
-        ->and(Turns::handoffs($a))->toEqual([Turns::handoff($turn, 'retries_exhausted', customerNotified: true, pendingTools: [
-            ['reply_seq' => 1, 'tool_index' => 0, 'tool_name' => 'lookup'],
-        ])]);
-    Queue::assertPushed(RunAssistantTurn::class, 1);
-});
-
-it('job vyprší ve frontě dřív, než založí tah: řemeslník dostane předání vstupů a nový job místnost zpracuje, jednou na tytéž vstupy', function () {
-    $a = Firmy::vytvor('Hájek instalatérství');
-    $message = Rooms::sms($a, FALLBACK_PHONE, 'Kape mi baterie.');
-    $room = (string) $message->roomId;
-    Queue::fake();
-
-    (new RunAssistantTurn($a->id, 'room', $room, AssistantMode::Customer))->failed(new MaxAttemptsExceededException('Job vypršel ve frontě.'));
-    Queue::assertPushed(RecoverAssistantTurn::class, fn (RecoverAssistantTurn $job) => $job->turnId === null && $job->attempt === null);
-    $recover = new RecoverAssistantTurn($a->id, 'room', $room, AssistantMode::Customer);
-    app()->call([$recover, 'handle']);
-    app()->call([$recover, 'handle']);
-
-    expect(Turns::all($a))->toBe([])
-        ->and(Turns::handoffs($a))->toEqual([Turns::inputsHandoff(null, (string) $message->messageId)]);
-    Queue::assertPushed(RunAssistantTurn::class, 1);
-
-    FakeModel::swap([Reply::withText('Předám to.')]);
-    expect(Turns::run($a, $room))->toBeFalse()
-        ->and(Turns::all($a)[0]->state)->toBe('done');
-});
-
-it('úklid bez tahu zdravý běžící tah neukončí, jen pošle job, který ho převezme', function () {
-    $a = Firmy::vytvor('Hájek instalatérství');
-    $room = (string) Rooms::sms($a, FALLBACK_PHONE, 'Kape mi baterie.')->roomId;
-    FakeModel::swap([Reply::withToolCall('lookup', [], id: 'call_lookup')]);
-    LookupTool::$crashes = 1;
-    expect(fn () => Turns::run($a, $room))->toThrow(TurnFailed::class);
-    Queue::fake();
-
-    app()->call([new RecoverAssistantTurn($a->id, 'room', $room, AssistantMode::Customer), 'handle']);
-
-    expect(array_column(Turns::all($a), 'state'))->toBe(['running'])
-        ->and(Turns::handoffs($a))->toBe([]);
-    Queue::assertPushed(RunAssistantTurn::class, 1);
-});
-
-it('když selže i úklid, poslední pojistka čeká na zámek subjektu a pak tah ukončí s jednoduchým předáním', function () {
-    $a = Firmy::vytvor('Hájek instalatérství');
-    $room = (string) Rooms::sms($a, FALLBACK_PHONE, 'Kape mi baterie.')->roomId;
-    FakeModel::swap([Reply::withToolCall('lookup', [], id: 'call_lookup')]);
-    LookupTool::$crashes = 1;
-    expect(fn () => Turns::run($a, $room))->toThrow(TurnFailed::class);
-    [$turn] = Turns::all($a);
-    Queue::fake();
-    $store = Cache::store(config()->string('cache.lock_store'))->getStore();
-    assert($store instanceof LockProvider);
-    $held = $store->lock((new SubjectLock($a->id, 'room', $room))->key(), 60);
-    $held->get();
-    $recover = new RecoverAssistantTurn($a->id, 'room', $room, AssistantMode::Customer, $turn->id, 1);
-
-    // Zámek drží jiný worker: tah nechá běžet a pošle job, který ho převezme.
-    $recover->failed(new RuntimeException('Úklid selhal.'));
-    expect(array_column(Turns::all($a), 'state'))->toBe(['running'])
-        ->and(Turns::handoffs($a))->toBe([]);
-    Queue::assertPushed(RunAssistantTurn::class, 1);
-
-    $held->release();
-    $recover->failed(new RuntimeException('Úklid selhal.'));
-
-    expect(Turns::all($a)[0])->state->toBe('failed')->error->toBe('retries_exhausted')
-        ->and(Turns::handoffs($a))->toEqual([Turns::handoff($turn, 'retries_exhausted', customerNotified: false, key: "turn:{$turn->id}:handoff:last-resort")]);
-    Queue::assertPushed(RunAssistantTurn::class, 1);
 });
 
 it('předání vyjmenuje i volání poslední odpovědi, o kterých brána ještě nerozhodla', function () {

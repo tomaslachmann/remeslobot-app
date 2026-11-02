@@ -11,7 +11,8 @@ use App\Domain\Rooms\RoomMessage;
 
 /**
  * Odchozí zpráva parťáka do místnosti, jak ji v testu zapíše {@see RecordingOutbound}; s kódem
- * `$rejectWith` ji odchozí zprávy odmítnou (strop, pevná hranice #36).
+ * `$rejectWith` ji odchozí zprávy odmítnou (strop, pevná hranice #36). `$createdAt` zkouší
+ * zadaný čas (import s časem poskytovatele), který trigger databáze přepíše.
  */
 final readonly class WriteOutbound implements Action
 {
@@ -21,6 +22,7 @@ final readonly class WriteOutbound implements Action
         public string $body,
         public string $initiatedBy,
         public ?string $rejectWith = null,
+        public ?string $createdAt = null,
     ) {}
 
     public function handle(ActionContext $context): array
@@ -34,8 +36,9 @@ final readonly class WriteOutbound implements Action
             'author_kind' => AuthorKind::Assistant,
             'channel' => $this->channel,
             'body' => $this->body,
+            ...($this->createdAt === null ? [] : ['created_at' => $this->createdAt]),
         ]);
 
-        return ['message_id' => $message->id];
+        return ['message_id' => $message->id, 'created_at' => $message->created_at?->format('Y-m-d H:i:s.uP')];
     }
 }

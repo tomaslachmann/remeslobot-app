@@ -14,6 +14,7 @@ use App\Domain\Assistant\Tools\TurnTools;
 use App\Domain\Company\Company;
 use App\Domain\Rooms\MessageDirection;
 use App\Support\Tenancy\CompanyContext;
+use App\Support\Tenancy\Connections;
 use Illuminate\Support\Facades\DB;
 use LogicException;
 use Tests\Support\Rooms\RecordingOutbound;
@@ -82,8 +83,8 @@ final class Turns
     {
         return CompanyContext::run($company->id, fn () => DB::table('proposals')->where('type', 'question')->orderBy('created_at')->get()
             ->map(fn (object $p) => [json_decode($p->payload, true), $p])
-            ->filter(fn (array $row) => isset($row[0]['handoff']))
-            ->map(fn (array $row) => ['payload' => $row[0]['handoff'], 'key' => $row[1]->idempotency_key, 'turn_id' => $row[1]->turn_id])
+            ->filter(fn (array $row) => $row[0]['kind'] === 'handoff')
+            ->map(fn (array $row) => ['payload' => array_diff_key($row[0], ['kind' => true]), 'key' => $row[1]->idempotency_key, 'turn_id' => $row[1]->turn_id])
             ->values()->all());
     }
 
@@ -102,14 +103,22 @@ final class Turns
         ];
     }
 
-    /**
-     * Předání vstupů, na které tah ani nezačal (bez tahu).
-     *
-     * @return array{payload: array<string, mixed>, key: string, turn_id: null}
-     */
-    public static function inputsHandoff(?string $afterInputId, string $lastInputId, string $reason = 'not_started'): array
+    /** Rozbije zakládání návrhů (předání nejde založit, dokud se neopraví). */
+    public static function breakHandoffs(): void
     {
-        return ['payload' => self::refs($reason, $afterInputId, $lastInputId, [], false), 'key' => "inputs:{$lastInputId}:handoff", 'turn_id' => null];
+        DB::connection(Connections::OWNER)->unprepared(<<<'SQL'
+            create or replace function test_break_proposals() returns trigger language plpgsql as $$
+            begin
+                raise exception 'Návrhy jsou v testu rozbité.';
+            end
+            $$;
+            create trigger test_break_proposals before insert on proposals for each row execute function test_break_proposals();
+            SQL);
+    }
+
+    public static function repairHandoffs(): void
+    {
+        DB::connection(Connections::OWNER)->unprepared('drop trigger if exists test_break_proposals on proposals; drop function if exists test_break_proposals();');
     }
 
     /**

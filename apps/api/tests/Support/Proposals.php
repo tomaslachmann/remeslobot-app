@@ -15,6 +15,7 @@ use App\Domain\Proposals\ProposalsServiceProvider;
 use App\Domain\Proposals\Subjects\ProposalSubjects;
 use App\Domain\Proposals\TurnKey;
 use App\Domain\Proposals\Types\ProposalTypes;
+use App\Domain\Proposals\Types\Question\QuestionContents;
 use App\Support\Tenancy\CompanyContext;
 use Illuminate\Support\Facades\Artisan;
 use Illuminate\Support\Str;
@@ -25,6 +26,7 @@ use Tests\Support\Proposals\PollType;
 use Tests\Support\Proposals\RenameUserCommand;
 use Tests\Support\Proposals\TestCommand;
 use Tests\Support\Proposals\TestSubject;
+use Tests\Support\Proposals\YesNoContent;
 use Tests\Support\Rooms\RecordingOutbound;
 
 /**
@@ -34,7 +36,8 @@ final class Proposals
 {
     /**
      * Moduly registrované jen v testu (druh `poll`, krok `nudge`, příkazy `test_command`,
-     * `test_money`, `test_rename_user`, subjekt `test_subject`) a odchozí zprávy (#36),
+     * `test_money`, `test_rename_user`, subjekt `test_subject`, obsah otázky `test_yes_no`)
+     * a odchozí zprávy (#36),
      * které si pamatují, co dostaly.
      */
     public static function registerTestModules(): void
@@ -43,7 +46,8 @@ final class Proposals
         app()->tag([Nudge::class], ProposalsServiceProvider::FOLLOW_UPS);
         app()->tag([TestCommand::class, MoneyCommand::class, RenameUserCommand::class], ProposalsServiceProvider::COMMANDS);
         app()->tag([TestSubject::class], ProposalsServiceProvider::SUBJECTS);
-        foreach ([ProposalTypes::class, FollowUps::class, DeferredCommands::class, ProposalSubjects::class] as $registry) {
+        app()->tag([YesNoContent::class], ProposalsServiceProvider::QUESTION_CONTENTS);
+        foreach ([ProposalTypes::class, FollowUps::class, DeferredCommands::class, ProposalSubjects::class, QuestionContents::class] as $registry) {
             app()->forgetInstance($registry);
         }
         RecordingOutbound::reset();
@@ -97,7 +101,7 @@ final class Proposals
     /** Otázka s možnostmi; vrátí ID návrhu. */
     public static function question(Company $company, string $roomId): string
     {
-        return self::id(self::raise($company, 'question', ['text' => 'Kdy můžeš k Novákům?', 'options' => ['zítra', 'v pátek']], $roomId));
+        return self::id(self::raise($company, 'question', ['kind' => 'text', 'text' => 'Kdy můžeš k Novákům?', 'options' => ['zítra', 'v pátek']], $roomId));
     }
 
     /**

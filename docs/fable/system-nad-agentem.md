@@ -1,23 +1,23 @@
 # Systém nad agentem: návrh architektury parťáka
 
-> Návrh Fable, 1. 11. 2026. Vychází z rozhodnutí zakladatele z téhož dne (online aplikace, agent jako jádro, žádný ručně psaný parser češtiny, deterministický kód jen tam, kde agent rozhodovat nesmí) a z rešerše `docs/fable/system-nad-agentem-reserse.md`. Dopad na tickety je v `docs/fable/system-nad-agentem-tickety.md`. Nic z toho zatím neplatí: issues, ADR, vize ani `CONTEXT.md` se mění až po schválení.
+> Návrh Fable, 1. 11. 2026, revize 2. 11. 2026 po review PR #101. Vychází z rozhodnutí zakladatele z 1. 11. (online aplikace, agent jako jádro, žádný ručně psaný parser češtiny, deterministický kód jen tam, kde agent rozhodovat nesmí) a z rešerše `docs/fable/system-nad-agentem-reserse.md`. Dopad na tickety je v `docs/fable/system-nad-agentem-tickety.md`. Nic z toho zatím neplatí: issues, ADR, vize ani `CONTEXT.md` se mění až po schválení.
 >
-> Co je v návrhu označené **(ověřit)**, nejde rozhodnout od stolu a rozhodne spike nebo eval. Fakta o kódu a issues jsou ověřená čtením k 1. 11. 2026 (main `3fddc4a`, PR #92 `0a87831`, PR #93 `12ff123`, 89 otevřených issues).
+> Co je v návrhu označené **(ověřit)**, nejde rozhodnout od stolu a rozhodne spike nebo eval. Fakta o kódu a issues jsou ověřená čtením k 2. 11. 2026: main `3fddc4a`, PR #92 `07d59f5` (port `Model`, `Prompt`, `Reply`, `Tool`; `CompanyContext::scope` vedle `run`; `RecordingModel` jen měří a `ModelCall::record` zapisuje; další kolo oprav #92 právě běží), PR #93 `12ff123` (zavřený), 89 otevřených issues. Limity strict schémat Anthropic ověřené v dokumentaci 2. 11. 2026 (`platform.claude.com/docs/en/build-with-claude/structured-outputs`).
 
 ---
 
 ## 0. Shrnutí v jedné stránce
 
 1. **Jeden parťák, jedno jádro.** Tah parťáka je jedna smyčka v Laravelu (`App\Domain\Assistant`) nad portem `App\Domain\Ai\Model` z PR #92. Kanál (rozhovor s řemeslníkem, výloha, mail, SMS, telefon, Hlídač) je jen **režim**: jiný seznam povolených nástrojů, jiný rozpočet latence, jiný krátký blok instrukcí za sdíleným cachovaným prefixem. Prompt se nepíše pětkrát.
-2. **Agent chce, kód rozhodne.** Model volá nástroje („pošli zákazníkovi zprávu“, „podrž termín“, „vystav fakturu“). O tom, jestli se nástroj provede hned, stane se návrhem ke schválení, nebo se odmítne, rozhoduje deterministická **brána nástrojů** podle režimu, scénáře, samostatnosti a pevných hranic. Model nikdy nevybírá mezi „udělej“ a „navrhni“; dozví se výsledek v `tool_result`. Peněžní a nevratné akce jdou vždy přes návrh s podpisem zařízení (`RequiresSignature`), tak jak už to `Actions::run` umí.
-3. **Návrh je odložený příkaz, ne zastavený agent.** Nástroj `propose_*` uloží návrh a vrátí „návrh čeká“; agent pokračuje (zákazníkovi: „potvrzení pošlu, až to Franta schválí“). Schválení je samostatná událost, kterou provede kód a vloží do rozhovoru. Agent nikdy nečeká na člověka v otevřeném běhu. Totéž platí pro otázky řemeslníkovi.
-4. **Krystalizace bez parseru.** Přepis streamuje server (Deepgram Nova-3 přes EU endpoint, záloha Soniox EU). Každé 2–3 s nebo na pauze dostane model celý dosavadní přepis a předchozí blok a vrátí blok ve strict JSON schématu. **Stabilizátor slotů je deterministický kód v PHP**: slot ztuhne po dvou shodných průchodech přes pauzu, ztuhlý slot se mění jen explicitní opravou, kterou model vrátí jako strukturované pole s citovanou frází, nejasnost je otázka. Ceny model nevyrábí: vrací `polozka_id` z ceníku a množství, částky počítá `DocumentTotals`. Balíček `packages/krystalizace` v TypeScriptu padá, ADR 0037 se nahrazuje.
-5. **Paměť v Postgresu bez embeddingů.** Tabulka `memories` z datového modelu, vybavování deterministicky podle subjektu (člověk, zakázka, řemeslník) plus `unaccent` + `pg_trgm` pro „zeptej se paměti“. Embeddings až s hledáním ve volném textu (fáze 2), pgvector ve stejné databázi, pod stejnou RLS. Žádná externí paměťová služba.
-6. **Bezpečnost v kódu.** Obsah zákazníků (mail, SMS, přepis hovoru, sdílení) vstupuje do modelu jen jako `tool_result` v JSON obalu se zdrojem; před hlavním tahem projde karanténní extrakcí do strict schématu s `injection_suspected`. Příjemci zpráv, částky a identifikátory se berou z databáze, nikdy z textu. Pevné hranice, podpis, RLS a `action_invocations` už existují a zůstávají jediným místem, kde se o penězích a odeslání rozhoduje.
-7. **Modely pro pilot:** Claude Haiku 5.5 přes Bedrock EU (geo profil `eu.`, zdroj `eu-central-1`) pro všechny tahy, s `effort: low` a vypnutým přemýšlením u telefonu a živé krystalizace; Sonnet 5.5 pro pravidlo z věty, ceník z fotky, denní zametač a karanténu mailů. Záložní provider GPT-6 Luna na Azure Data Zone EU, adaptér se píše až po evalu. **Rozhodnutí o modelu padne až po českém evalu na 200 vstupech** (K1).
-8. **Eval sada je součást produktu.** Tři vrstvy: deterministické invarianty (100 %), outcome sada nad seedovanou databází (pass^3), rubriky LLM-soudce jako trend. Věty a tabulka peněz z PR #93 jsou první případy krystalizace. Red-team injekcí v CI přes promptfoo proti skutečnému endpointu.
-9. **Online aplikace.** Offline fronta padá z definice hotovo, z ADR 0038, z navrženého ADR 0025 i z ticketů #32, #83. Bez signálu mobil ukáže poslední načtená data a „nejsi online“. Telefon jako kanál funguje bez signálu řemeslníka dál (přesměrování dělá operátor). Idempotence a verze agregátů zůstávají kvůli dvěma zařízením a opakovaným požadavkům.
-10. **Dopad na tickety:** 89 otevřených: 61 beze změny, 23 přepsat (z toho 3 rozdělit), 5 zavřít; 16 nových. Kritická cesta do pilotu: PR #92 → N0 (rozšíření portu) → N1 (jádro tahu, nahrazuje #29) → N2 (brána nástrojů) → N3 (karanténa) → #30 → výloha a telefon; krystalizace je paralelní větev N7 → N6 → N4 → N14 → N5 → #61.
+2. **Agent chce, kód rozhodne.** Model volá nástroje („odpověz zákazníkovi“, „podrž termín“, „vystav fakturu“). O tom, jestli se nástroj provede hned, stane se návrhem ke schválení, nebo se odmítne, rozhoduje deterministická **brána nástrojů** podle režimu, scénáře, samostatnosti a pevných hranic. Odpověď zákazníkovi nese **strukturovaná tvrzení** (šablona, položky ceníku, časy); kód ověří tvrzení proti scénáři a částky a časy do textu doplní sám. Shodu volného textu s tvrzeními posoudí kontrolní volání modelu, ne kód; zbytkové riziko je v ADR 0041. Peněžní a nevratné akce jdou vždy přes návrh s podpisem zařízení (`RequiresSignature`), tak jak to `Actions::run` umí.
+3. **Návrh je odložený příkaz, ne zastavený agent.** Nástroj `propose_*` uloží návrh a vrátí „návrh čeká“; agent pokračuje. Schválení je samostatná událost, kterou provede kód a vloží do rozhovoru. Agent nikdy nečeká na člověka v otevřeném tahu. Odpověď modelu se uloží do kroků tahu **dřív**, než se provedou nástroje, takže opakovaný job pokračuje z uložených kroků a model znovu nevolá.
+4. **Krystalizace bez parseru.** Přepis streamuje server (Deepgram Nova-3 EU, záloha Soniox EU). Na pauze (nejvýš každé 3 s) dostane model dosavadní finální segmenty a předchozí blok a vrátí jen změněné sloty ve strict schématu podle druhu věty. **Stabilizátor slotů je deterministický kód v PHP**: slot ztuhne po dvou shodných oknech přes pauzu; ztuhlý slot se mění jen opravou, kterou model vrátí jako odkaz na segment a rozsah znaků, a kód ověří, že segment přišel až po ztuhnutí; nejasnost je otázka. Řádky mají stabilní `row_id`. Ceny model nevyrábí: vrací `polozka_id` a množství, částky počítá `DocumentTotals`. Balíček `packages/krystalizace` v TypeScriptu padá, ADR 0037 se nahrazuje.
+5. **Paměť v Postgresu bez embeddingů.** Tabulka `memories`, vybavování deterministicky podle subjektu a režimu (zákazník nikdy nevidí paměť o řemeslníkovi), `unaccent` + `pg_trgm` pro „zeptej se paměti“. Zařazení paměť vs. pravidlo dělá model přes schéma, kód směruje jen podle polí; sporné = návrh pravidla. Embeddings až fáze 2.
+6. **Bezpečnost v kódu.** Obsah zákazníků vstupuje do modelu jen jako `tool_result` v JSON obalu se zdrojem. U mailu, SMS a sdílení projde **karanténní extrakcí** (N3) do strict schématu s `injection_suspected`; u výlohy a telefonu karanténa sériově neběží (latence), stačí allowlist bez peněžních nástrojů a kontrola tvrzení. Příjemci, částky a identifikátory se berou z databáze, nikdy z textu.
+7. **Modely pro pilot:** Claude Haiku 5.5 přes Bedrock EU (`eu.` profil ze zdroje `eu-central-1`) pro všechny tahy s `effort: low` a vypnutým přemýšlením (u řemeslníka v rozhovoru totéž, latenci změří spike); Sonnet 5.5 pro pravidlo z věty, ceník z fotky, denní zametač a karanténu mailů. Záložní provider GPT-6 Luna na Azure Data Zone EU, adaptér až po evalu. **Rozhodnutí o modelu až po českém evalu na 200 vstupech** (K1).
+8. **Eval sada je součást produktu.** Deterministické invarianty (100 %), outcome sada nad seedovanou databází (pass^3), rubriky LLM-soudce jako trend, red-team injekcí v CI. Věty a tabulka peněz z PR #93 jsou první případy krystalizace.
+9. **Online aplikace.** Offline fronta padá z definice hotovo, ADR 0038, navrženého ADR 0025 i z #32, #83. Bez signálu mobil ukáže poslední data a „nejsi online“. Odpověď z oznámení bez signálu je přiznaná výjimka: krátké lokální opakování v nativním handleru, pak selhání s oznámením. Telefon jako kanál funguje bez signálu řemeslníka dál.
+10. **Dopad na tickety:** 89 otevřených: 54 beze změny, 30 přepsat (z toho 3 rozdělit), 5 zavřít; 14 nových (#29 se stává N1, N12 zrušeno). Kritická cesta: N15 (dokumenty) → PR #92 → N0 → N1 → N2 → #30 → výloha a telefon; krystalizace stojí na N1 a jde paralelně: N7, N4 → N14 → N5, N6 → #61.
 
 ---
 
@@ -25,107 +25,112 @@
 
 ### 1.1 Pojmy
 
-- **Tah** (`AssistantTurn`): jedna reakce parťáka na podnět (zpráva zákazníka, diktát, otázka řemeslníka, událost Hlídače). Tah je jeden **běh** (`AssistantRun`) s několika **kroky** (`AssistantRunStep`: volání modelu, volání nástroje, výsledek nástroje, návrh, událost). Běh a kroky jsou tabulky; z nich jde přehrát ladění i eval.
+- **Tah** (`AssistantTurn`): jedna reakce parťáka na podnět (zpráva zákazníka, diktát, otázka řemeslníka, událost Hlídače). Tah má **kroky tahu** (`AssistantTurnStep`: volání modelu, rozhodnutí brány, volání nástroje, návrh, událost). Tah a kroky jsou tabulky `assistant_turns` a `assistant_turn_steps`; z nich jde tah přehrát při ladění, obnovit po pádu a exportovat do eval sady. Nejsou to kroky deníku: **deník** (`assistant_steps`, CONTEXT: Krok) zapisuje jen to, co parťák udělal, navrhl nebo zahodil směrem ven; čtení a vnitřní rozhodnutí do deníku nejdou.
 - **Režim** (`AssistantMode`): v jakém kanálu a za koho tah běží. Pět režimů: `tradesman` (rozhovor s řemeslníkem v aplikaci), `customer` (výloha, mail, SMS, sdílená zpráva), `phone` (hovor), `watcher` (Hlídač a zametač na pozadí), `dictation` (živá krystalizace). Režim určuje seznam nástrojů, model a rozpočet, ne osobnost.
 - **Brána nástrojů** (`ToolGate`): deterministický kód, který každé volání nástroje převede na jedno z: proveď hned, udělej z toho návrh (oznámení, otázka, schválení), odmítni. Model dostane výsledek vždy jako běžný `tool_result`.
-- **Blok** (`Block`): strukturovaný výsledek krystalizace se sloty (viz 3).
+- **Tvrzení** (`Claim`): strukturovaná část odpovědi zákazníkovi, kterou kód umí ověřit proti scénáři (cena z položky, čas ze slotu, šablona, předání). Volný text bez tvrzení nesmí obsahovat cenu, termín ani slib.
+- **Blok** (`Block`): strukturovaný výsledek krystalizace se sloty (3).
 
 Pojmy Návrh, Krok, Deník, Scénář, Pravidlo, Samostatnost, Pevná hranice, Paměť a Diktát zůstávají z `CONTEXT.md` beze změny.
 
 ### 1.2 Jak vzniká kontext
 
-Kontext skládá deterministická funkce `TurnContext::build(Actor, AssistantMode, Subject)`. Model nedostává databázi, dostává vrstvy v pevném pořadí, aby prefix šel cachovat (Anthropic cache funguje v pořadí nástroje → systém → zprávy a minimum je 512 tokenů u modelů 5.5, viz rešerše, část 4, oddíl 1):
+Kontext skládá deterministická funkce `TurnContext::build(Actor, AssistantMode, Subject)`. Model nedostává databázi, dostává vrstvy v pevném pořadí. Doména jen označí, které vrstvy jsou **stabilní prefix** (pro všechny firmy, nebo pro jednu firmu); jak se prefix cachuje (breakpointy, TTL 5 min nebo 1 h) je věc adaptéru providera, protože to umí každý jinak (rešerše, část 1, C.1).
 
-| Vrstva | Obsah | Cache | Kdo ji dělá |
+| Vrstva | Obsah | Stabilní pro | Kdo ji dělá |
 |---|---|---|---|
-| 1 Nástroje | definice nástrojů režimu, všechny `strict: true`, stabilní pořadí, verzované spolu s promptem jako `agent_version` | 1 h | katalog nástrojů (2) |
-| 2 Sdílený systém | osobnost (jméno, tykání/vykání, „jsem AI“), ústava parťáka, politika nedůvěryhodného obsahu, formát odpovědí | 1 h | soubor v repu, verzovaný |
-| 3 Režim | 10–30 řádků: co v tomto kanálu dělat a nedělat, rozpočet (stručnost, jeden nástroj na tah u zákazníka) | 1 h | soubor v repu |
-| 4 Firma | profil (obor, plátce DPH, pracovní doba), **scénář** jako data (`Script::for(firma, člověk, kanál, teď)` z #28: potvrzené položky ceníku, volné časy zaměření, otázky oboru, šablony), kanonické věty aktivních pravidel, souhrn samostatnosti, jméno parťáka | 5 min | moduly Scénář, Ceník, Kalendář, Hlídač |
-| 5 Subjekt | člověk a jeho role, zakázka a stav, paměť k subjektu (5), poslední zprávy místnosti jako JSON se zdrojem | ne | `MemoryRecall`, Místnost |
-| 6 Vstup | aktuální zpráva, diktát, událost; vždy v `tool_result`-stylu obalu `{source, received_at, body}` pokud nejde od řemeslníka | ne | adaptér kanálu |
+| 1 Nástroje | definice nástrojů režimu, stabilní pořadí, verzované spolu s promptem jako `agent_version` | všechny firmy | katalog nástrojů (2) |
+| 2 Sdílený systém | ústava parťáka („jsem AI“, nikdy nevymýšlí ceny ani termíny, ptá se řemeslníka, ne zákazníka), politika nedůvěryhodného obsahu, formát odpovědí a tvrzení | všechny firmy | soubor v repu, verzovaný |
+| 3 Režim | 10–30 řádků: co v tomto kanálu dělat a nedělat, rozpočet (stručnost, jeden nástroj na tah u zákazníka) | všechny firmy | soubor v repu |
+| 4 Firma | jméno parťáka, tykání/vykání, oslovení; profil (obor, plátce DPH, pracovní doba); **scénář** jako data (`Script::for(firma, člověk, kanál, teď)` z #28: potvrzené položky ceníku s `id`, volné časy zaměření s `id`, otázky oboru, šablony s `id`); kanonické věty aktivních pravidel a souhrn samostatnosti (jen v `tradesman` a `watcher`) | jedna firma | moduly Scénář, Ceník, Kalendář, Hlídač |
+| 5 Subjekt | člověk a jeho role, zakázka a stav, paměť k subjektu podle režimu (4.2), poslední zprávy místnosti jako JSON se zdrojem | ne | `MemoryRecall`, Místnost |
+| 6 Vstup | aktuální zpráva, diktát, událost; vždy v `tool_result`-stylu obalu `{source, received_at, body}`, pokud nejde od řemeslníka | ne | adaptér kanálu |
 
-Vrstvy 1–3 jsou pro všechny firmy stejné, vrstva 4 pro všechny tahy jedné firmy v pěti minutách. U firem s desítkami zákazníků se celá paměť k subjektu vejde; `search_memory` nástroj je pro dotazy napříč.
+Vrstvy 1–3 jsou identické napříč firmami, vrstva 4 napříč tahy jedné firmy. Identita parťáka (jméno, tykání) je v tomto návrhu ve vrstvě 4, protože se liší po firmách.
 
 ### 1.3 Smyčka
 
 ```mermaid
 flowchart TD
   A[Podnět: zpráva, diktát, událost] --> B[Adaptér kanálu: normalizace, režim, subjekt]
-  B --> Q{Obsah od třetí strany?}
-  Q -- ano --> K[Karanténní extrakce: strict JSON, injection_suspected]
+  B --> Q{Mail, SMS, sdílení?}
+  Q -- ano --> K[Karanténní extrakce N3: strict JSON, injection_suspected]
   Q -- ne --> C
   K --> C[TurnContext::build]
-  C --> R[(assistant_runs: nový běh)]
+  C --> R[(assistant_turns: nový tah, vezme všechny nezodpovězené zprávy subjektu)]
   R --> M[Model::reply, stream textu do kanálu]
-  M --> T{tool_use?}
-  T -- ne --> O[Odpověď do kanálu, krok do deníku, běh hotov]
-  T -- ano --> G[ToolGate::decide]
-  G -- proveď --> X[Actions::run jako Assistant nebo čtecí dotaz]
+  M --> W[(assistant_turn_steps: odpověď modelu uložená před provedením nástrojů)]
+  W --> T{tool_use?}
+  T -- ne --> O[Odpověď do kanálu, krok do deníku, tah hotov; přišla další zpráva? nový tah]
+  T -- ano --> G[ToolGate::decide, rozhodnutí do kroku]
+  G -- proveď --> X[Actions::run jako Assistant, klíč = turn_id + pořadí kroku, nebo čtecí dotaz]
   G -- navrhni --> P[Proposals::raise: oznámení / otázka / schválení]
   G -- odmítni --> D[tool_result is_error s důvodem]
-  X --> S[(assistant_run_steps)]
-  P --> S
-  D --> S
-  S --> L{Limit kroků režimu?}
+  X --> L{Limit kroků režimu?}
+  P --> L
+  D --> L
   L -- ne --> M
   L -- ano --> O
 ```
 
 Vlastnosti smyčky:
 
-- **Vlastní tenká smyčka v PHP**, ne framework. Důvody v rešerši (část 1, A.3): stav musí být v našich tabulkách pod RLS, schválení řešíme vlastním agregátem návrhu, `laravel/ai` 1.x je mladé a jeho konverzační tabulky bychom museli dovybavit `company_id`, RLS a výmazem. Port z PR #92 (`Prompt`, `Reply`, `Tool`, `ToolCall`, `ToolResult`, stream přes `$onText`, `FakeModel`, záznam `model_calls`) je správný základ. Port se rozšíří (N0): `Tool` dostane `strict`, `Prompt` dostane `outputSchema`, `effort`, `thinking` a označení cachovatelných segmentů; adaptér to přeloží na parametry providera.
-- **Jeden běh = jeden job** `RunAssistantTurn` s `ShouldBeUnique` na klíč (firma, subjekt), aby v jedné místnosti neběžely dva tahy naráz. Výjimky: telefon a živá krystalizace běží synchronně se streamem (gateway drží spojení, Laravel odpovídá SSE), protože latence rozhoduje.
-- **Strop kroků podle režimu:** zákazník a telefon 3 volání nástrojů, řemeslník 6, Hlídač 3, krystalizace 1. Po stropu se běh ukončí a vznikne otázka řemeslníkovi, nikdy nekonečná smyčka.
+- **Vlastní tenká smyčka v PHP**, ne framework. Důvody v rešerši (část 1, A.3): stav musí být v našich tabulkách pod RLS, schválení řešíme vlastním agregátem návrhu, `laravel/ai` 1.x je mladé a jeho konverzační tabulky bychom museli dovybavit `company_id`, RLS a výmazem. Port z PR #92 je správný základ; rozšíří se v N0 (1.7).
+- **Obnova po pádu (H3).** Každá odpověď modelu se zapíše jako krok tahu ještě před tím, než se provede první nástroj. Job, který se po pádu spustí znovu, načte tah, najde poslední uložený krok a pokračuje od něj: nástroje, které už mají zapsaný výsledek, přeskočí; nástroje bez výsledku provede. Model se v obnoveném jobu nevolá, dokud nejsou všechny nástroje poslední odpovědi hotové. Klíč idempotence doménové akce je `turn_id` + pořadí kroku (ne `tool_use_id`, který by nový dotaz na model změnil); `tool_use_id` se ukládá jen pro vazbu `tool_result` na `tool_use`.
+- **Souběh (H4).** Tah běží jako job `RunAssistantTurn` s `WithoutOverlapping("{company}:{subject}")->releaseAfter(…)`: druhý podnět pro tentýž subjekt se neztratí, jen počká. Tah na začátku vezme **všechny** nezodpovězené zprávy subjektu a na konci zkontroluje, jestli během tahu nepřišla další; pokud ano, založí nový tah. Telefon a živá krystalizace běží synchronně se streamem (gateway nebo hlasová platforma drží spojení, Laravel odpovídá SSE), protože latence rozhoduje; souběh tam drží spojení samo (jeden hovor, jeden diktát).
+- **Strop kroků podle režimu:** zákazník a telefon 3 volání nástrojů, řemeslník 6, Hlídač 3, krystalizace 1. Po stropu se tah ukončí a vznikne otázka řemeslníkovi, nikdy nekonečná smyčka.
 - **Jeden nástroj na tah u zákazníka** (`disable_parallel_tool_use`): jednodušší audit, žádné dvě zprávy v jednom tahu.
-- **Idempotence:** `assistant_run_steps.tool_use_id` je UNIQUE; opakovaný job po pádu nástroj neprovede podruhé. Doménové akce navíc dostávají `idempotencyKey = tool_use_id`.
-- **Výsledek nástroje je vždy instruktivní text**, i při odmítnutí: „Tahle částka je mimo ceník, vznikla otázka řemeslníkovi #123. Zákazníkovi řekni, že přesnou cenu potvrdí pan Hájek.“ Model se tak nemusí učit hranice, dozví se je.
+- **Výsledek nástroje je vždy instruktivní text**, i při odmítnutí: „Tahle částka je mimo ceník, vznikla otázka řemeslníkovi #123. Zákazníkovi řekni, že přesnou cenu potvrdí pan Hájek.“ Model se nemusí učit hranice, dozví se je.
+- **Latence (H7):** v `customer` (výloha) a `phone` sériová karanténa neběží; stačí allowlist bez peněžních nástrojů (1.4) a kontrola tvrzení (2.2). Karanténa běží sériově u mailu, SMS a sdílené zprávy (není spěch) a volitelně souběžně u výlohy jako signál do kroku tahu, ne jako brána. V `tradesman` se přemýšlení vypne a `effort: low` stejně jako u telefonu; jestli to stačí na kvalitu odpovědí řemeslníkovi, změří spike #18 a eval N8 **(ověřit)**.
 
 ### 1.4 Kdy jedná sám, kdy navrhne, kdy se zeptá
 
-O tom rozhoduje brána, ne model. Vstupy brány: nástroj a jeho třída rizika, režim, aktér, výsledek scénáře (`Script`), samostatnost pro druh práce a rozsah (`autonomy_settings`), pevné hranice (`HardLimit` v `Actions::run`).
+O tom rozhoduje brána, ne model. Vstupy brány: nástroj a jeho třída rizika (2.1), režim, aktér, výsledek scénáře (`Script`), samostatnost pro druh práce a rozsah (`autonomy_settings`), pevné hranice (`HardLimit` v `Actions::run`).
 
 | Třída nástroje | Příklady | `tradesman` | `customer`, `phone` | `watcher` |
 |---|---|---|---|---|
 | čtení | hledej člověka, volné časy, stav zakázky, paměť, ceník | hned | hned (jen subjekt) | hned |
-| zápis bez dopadu ven | zapamatuj, přidej do zápisníku, založ člověka, poznámka k zakázce | hned, krok do deníku | hned, jen k subjektu | hned |
-| ven k zákazníkovi, ve scénáři | odpověz zákazníkovi, podrž zaměření, potvrzení termínu, urgence podle šablony | hned (řemeslník to řekl) | **podle samostatnosti**: `ask` → schválení, `do_and_tell` → odesláno s oknem na vrácení + oznámení, `alone` → odesláno | podle samostatnosti pravidla |
-| ven k zákazníkovi, mimo scénář | sleva, reklamace, termín práce, slib | otázka řemeslníkovi s volbami | **vždy** „předám řemeslníkovi“ + otázka | otázka |
+| zápis bez dopadu ven | zapamatuj, přidej do zápisníku, založ člověka, poznámka k zakázce | hned, krok do deníku | jen poznámka k subjektu a návrh paměti „od zákazníka“ (4.1) | hned |
+| ven k zákazníkovi, ve scénáři | `reply_customer` s tvrzeními ověřenými scénářem, podrž zaměření, potvrzení termínu, urgence podle šablony | **diktát = vždy schválení** (#43: zákazník dostane jen schválenou zprávu); přímé „píšu sám“ agenta obchází | **podle samostatnosti**: `ask` → schválení, `do_and_tell` → odesláno s oknem na vrácení + oznámení, `alone` → odesláno | podle samostatnosti pravidla |
+| ven k zákazníkovi, mimo scénář | sleva, reklamace, termín práce, slib, tvrzení bez opory | otázka řemeslníkovi s volbami | **vždy** „předám řemeslníkovi“ + otázka | otázka |
 | peníze a nevratné | vystav doklad, dobropis, cena mimo ceník, změna ceníku, smazání, storno, eskalace dluhu | schválení s podpisem | odmítnuto (nástroj v režimu není) | schválení s podpisem |
 | otázka řemeslníkovi | `ask_tradesman(question, options)` | otázka v rozhovoru | otázka (zákazník dostane „ozvu se“) | otázka |
 
-Dvě pojistky navíc: strop zpráv zákazníkovi a tiché hodiny kontroluje modul odchozích zpráv před odesláním (#36), ne brána; a pevné hranice v `Actions::run` platí i pro akci, kterou brána pustila (brána chrání před zbytečným voláním, `Actions` je skutečná hranice).
+Dvě pojistky navíc: tiché hodiny a režim „mluvím jen já“ kontroluje modul odchozích zpráv před odesláním (#36), ne brána; pevné hranice v `Actions::run` platí i pro akci, kterou brána pustila. **Strop zpráv zákazníkovi** (#36: „čtvrtá zpráva parťáka témuž zákazníkovi za den → odmítnuto“) nesmí ukončit živý chat ve výloze nebo hovor po třech odpovědích: v návrhu se strop počítá jen na zprávy, které **parťák zahajuje** (Hlídač, urgence, připomínky), ne na odpovědi v otevřeném rozhovoru; výši stropu a to, jestli má i živý chat denní limit tahů, rozhodne zakladatel (K10).
 
 ### 1.5 Jeden agent, pět režimů
 
-| Režim | Vstup | Výstup | Nástroje navíc | Model a rozpočet |
-|---|---|---|---|---|
-| `tradesman` | text nebo přepis diktátu v rozhovoru, odpověď na návrh | text, bloky (den, nabídka, faktura, výměra), návrhy | všechny čtecí, zápisník, paměť, návrhy, `ask_tradesman` | Haiku 5.5, effort medium; cíl 2 s do první věty |
-| `customer` | zpráva z výlohy, mailu, SMS, sdílená zpráva (po karanténě) | zpráva do místnosti (přes #36), návrhy řemeslníkovi | `reply_customer`, `hold_survey`, `handoff_to_tradesman`, čtení subjektu | Haiku 5.5, effort low; výloha streamuje přes gateway |
-| `phone` | průběžný přepis z hlasové platformy (ADR 0036) | text k vyslovení (stream), tytéž nástroje | jako `customer` + „přepoj na řemeslníka“, „vezmi vzkaz“ | Haiku 5.5, effort low, thinking disabled, `max_tokens` malý; přemosťovací fráze z kódu při volání nástroje |
-| `watcher` | událost nebo čas + pravidlo (ADR 0032) | text zprávy nebo návrhu; zametač: návrhy | jen `propose_*` a čtení | Haiku 5.5 pro texty; Sonnet 5.5 pro zametač jednou denně, Batch |
-| `dictation` | okno přepisu + předchozí blok | blok (strict JSON) | žádné | Haiku 5.5, effort low, thinking disabled; finální průchod effort medium |
+| Režim | Vstup | Karanténa | Výstup | Nástroje navíc | Model a rozpočet |
+|---|---|---|---|---|---|
+| `tradesman` | text nebo přepis diktátu v rozhovoru, odpověď na návrh | ne (řemeslník je důvěryhodný) | text, bloky (den, nabídka, faktura, výměra), návrhy | všechny čtecí, zápisník, paměť, návrhy, `ask_tradesman` | Haiku 5.5, effort low, thinking disabled **(ověřit kvalitu)**; cíl 2 s do první věty |
+| `customer` | zpráva z výlohy (bez karantény), mailu, SMS, sdílení (po karanténě) | mail, SMS, sdílení sériově; výloha volitelně souběžně jako signál | zpráva do místnosti (přes #36), návrhy řemeslníkovi | `reply_customer`, `hold_survey`, `handoff_to_tradesman`, `note_from_customer`, čtení subjektu | Haiku 5.5, effort low, thinking disabled; výloha streamuje přes gateway |
+| `phone` | průběžný přepis z hlasové platformy (ADR 0036) | ne | text k vyslovení (stream), tytéž nástroje | jako `customer` + „přepoj na řemeslníka“, „vezmi vzkaz“ | Haiku 5.5, effort low, thinking disabled, `max_tokens` malý; přemosťovací fráze z kódu při volání nástroje |
+| `watcher` | událost nebo čas + pravidlo (ADR 0032) | ne | text zprávy nebo návrhu; zametač: návrhy | jen `propose_*` a čtení | Haiku 5.5 pro texty; Sonnet 5.5 pro zametač jednou denně, Batch |
+| `dictation` | okno finálních segmentů + předchozí blok | ne | změněné sloty (strict JSON podle druhu věty) | žádné | Haiku 5.5, effort low, thinking disabled; finální průchod effort medium |
 
-Hlídač zůstává deterministický (ADR 0032): pravidla vyhodnocuje čistá funkce, model jen píše text zprávy a zametač navrhuje. To se nemění.
+Hlídač zůstává deterministický (ADR 0032): pravidla vyhodnocuje čistá funkce, model jen píše text zprávy a zametač navrhuje.
 
-### 1.6 Volba modelů, latence a cena za tah
+### 1.6 Volba modelů, latence a cena
 
 Z rešerše (část 2): žádný provider nepublikuje kvalitu češtiny, TTFT Haiku 5.5 bez přemýšlení není publikované, Anthropic přímo nemá EU rezidenci (jen Bedrock geo profil nebo Google Cloud `eu`). Proto:
 
 - **Pilot:** Claude Haiku 5.5 na Bedrocku, geo profil `eu.anthropic.claude-haiku-5-5` ze zdroje `eu-central-1` (z Londýna nebo Curychu by profil zahrnul UK a CH). Sonnet 5.5 pro čtyři úlohy: pravidlo z věty (#57), ceník z fotky (#63), zametač, karanténa mailů. Opus ne (nejde vypnout přemýšlení, dvojnásobná cena Sonnetu).
-- **Záloha:** GPT-6 Luna na Azure Data Zone EU (`swedencentral` nebo `germanywestcentral`). Adaptér `OpenAiResponsesAdapter` se napíše až po evalu; port musí být od začátku neutrální (1.7).
-- **Latence:** telefon cíl 1 s do prvního slova jako medián tahů bez nástroje; tahy s nástrojem kryje přemosťovací fráze z kódu („Moment, podívám se do kalendáře.“). Výloha a aplikace 2 s do první věty. Krystalizace: přepis živě, blok do 1 s po okně. Všechno **(ověřit)** ve spiku #18 z EU VM.
-- **Cena:** podle rešerše (část 2, §10) vychází typický pilotní provoz na **≈ 22 Kč na firmu a měsíc** za LLM (Haiku + 5 % eskalací na Sonnet), s Lunou ≈ 16 Kč, s Mistral Small 4 ≈ 13 Kč. Telefon bez LLM ≈ 0,5–0,8 Kč/min na LiveKit + Telnyx + Deepgram + Azure TTS, hostované platformy ≈ 2 Kč/min (část 3). LLM není položka, která rozhoduje; rozhoduje čeština a latence.
-- **Strop:** měkký limit 60 Kč na firmu a měsíc (upozornění zakladateli), tvrdý 200 Kč (parťák přepne do úsporného režimu jako po konci zkušebního období). Měří se z `model_calls.cost_microusd`, které už PR #92 zapisuje.
+- **Záloha:** GPT-6 Luna na Azure Data Zone EU (`swedencentral` nebo `germanywestcentral`). Adaptér se napíše až po evalu; port musí být od začátku neutrální (1.7).
+- **Latence:** telefon cíl 1 s do prvního slova jako medián tahů bez nástroje; tahy s nástrojem kryje přemosťovací fráze z kódu. Výloha a aplikace 2 s do první věty. Krystalizace: přepis živě, blok do 1 s po okně. Všechno **(ověřit)** ve spiku #18 z EU VM.
+- **Cena rozhovorů a Hlídače:** podle rešerše (část 2, §10) ≈ 22 Kč na firmu a měsíc (Haiku + 5 % eskalací na Sonnet; 1 400 tahů), s Lunou ≈ 16 Kč, s Mistral Small 4 ≈ 13 Kč.
+- **Cena krystalizace (M3):** jedno okno = cachovaný prefix ≈ 2 500 tokenů (čtení 0,011 USD/M) + necachovaný vstup (finální segmenty ≈ 400–1 000 tokenů + předchozí blok ≈ 300; 0,11 USD/M) + výstup jen změněných slotů ≈ 80 tokenů (0,55 USD/M), přemýšlení vypnuté ⇒ ≈ 0,00015 USD za okno, s celým blokem ve výstupu ≈ 0,00027 USD. Typický pilot (100 diktátů po 30 s, ≈ 8 oken + finální průchod) ⇒ ≈ 0,3 USD ≈ **6 Kč měsíčně**. Extrémní provoz 60 min diktátu denně (≈ 26 000 oken) ⇒ ≈ 5 USD ≈ 110 Kč se změněnými sloty, ≈ 8 USD ≈ 190 Kč s celým blokem; k tomu přepis 1 320 min × 0,009 USD ≈ 280 Kč, který převažuje. Zápis do 1h cache (≈ 2 500 tokenů × 0,22 USD/M za hodinu aktivity) je zanedbatelný. Opatření v kódu: okna jen na pauze a nejvýš každé 3 s, nejvýš 40 oken na diktát, diktát nejvýš 3 minuty, výstup jen změněné sloty.
+- **Telefon bez LLM:** ≈ 0,5–0,8 Kč/min na LiveKit + Telnyx + Deepgram + Azure TTS (self-host nebo Cloud), hostované platformy ≈ 2 Kč/min (rešerše, část 3). LLM není položka, která rozhoduje; rozhoduje čeština a latence.
+- **Strop a degradace (K6):** měkký limit **100 Kč** LLM na firmu a měsíc, tvrdý **300 Kč**. Nad měkkým stropem kód automaticky degraduje v pořadí: živá krystalizace → jen finální průchod po domluvení; zametač vypnut; nad tvrdým stropem úsporný režim jako po konci zkušebního období (zákazníkům jen potvrzení příjmu). Měří se z `model_calls.cost_microusd`.
 
 ### 1.7 Port neutrální vůči providerovi
 
-`App\Domain\Ai` zůstává jediné místo, kde se mluví s modelem. Pravidla:
+`App\Domain\Ai` zůstává jediné místo, kde se mluví s modelem. Rozšíření v N0:
 
-- Doménový tvar: `Prompt {system segments, messages, tools, outputSchema?, effort, thinking, maxTokens}` a `Reply {content blocks, stopReason, usage}`. Adaptér (`BedrockModel` z PR #92, později `OpenAiResponsesModel`) překládá cache breakpointy, `strict`, `output_config`, effort, region.
-- Schémata nástrojů a výstupů se píší v **průniku omezení** Anthropic a OpenAI: `additionalProperties: false`, všechny vlastnosti v `required` (volitelné přes `null`), bez rekurze, bez `minimum/maximum/minLength`; číselné a délkové kontroly dělá PHP po parsování. Odpověď se vždy validuje lokálně, i když provider slibuje strict.
-- Prompty jsou čistý text bez provider-specifického značkování; rozdíly v chování se řeší evalem, ne větvením.
-- Stream má jednotné události (`textDelta`, `toolCallStart`, `toolCallDelta`, `toolCallEnd`, `done`); gateway a hlasová platforma vidí jen je.
+- `Tool.strict` (bool), `Prompt.outputSchema`, `Prompt.effort`, `Prompt.thinking`, a označení **stabilního prefixu** (které segmenty `system` a `tools` jsou neměnné napříč tahy; doména neříká nic o TTL ani breakpointech, to dělá adaptér). Adaptér `BedrockModel` překládá na `strict`, `output_config.format`, `output_config.effort`, `thinking`, `cache_control`.
+- **Streamované události** sjednocené se slovníkem gateway (#24): `text_delta`, `tool_call_start`, `tool_call_delta`, `tool_call_end`, `block`, `proposal`, `done`, `error`. Gateway a hlasová platforma vidí jen je.
+- **Rozpočet schémat na request (H5):** Anthropic limituje 20 strict nástrojů, 24 volitelných parametrů a 16 parametrů s union typem (`anyOf`, `["string","null"]`) **dohromady napříč všemi strict schématy requestu** (ověřeno 2. 11. 2026). Pravidla: strict jen u nástrojů, kde na vstupu závisí peníze nebo odeslání (`reply_customer`, `hold_survey`, `propose_*`) a u výstupních schémat krystalizace; ostatní nástroje nejsou strict a vstup se validuje lokálně. Rozpočet na request: nejvýš 12 strict nástrojů, 16 volitelných parametrů, 10 union parametrů (rezerva). Architektonický test spočítá limity pro každý režim z katalogu a pro každé schéma bloku a selže při překročení.
+- Schémata se píší v **průniku omezení** Anthropic a OpenAI: `additionalProperties: false`, bez rekurze, bez `minimum/maximum/minLength`; číselné a délkové kontroly dělá PHP po parsování. Odpověď se vždy validuje lokálně, i když provider slibuje strict.
+- Prompty jsou čistý text bez provider-specifického značkování; rozdíly v chování se řeší evalem.
 - Failover: nejdřív degradace modelu v téže platformě (Sonnet → Haiku), teprve pak jiná platforma (cache se ztratí). Na 429 se spend limitem se neretryuje, alarmuje se.
 
 ---
@@ -134,26 +139,45 @@ Z rešerše (část 2): žádný provider nepublikuje kvalitu češtiny, TTFT Ha
 
 ### 2.1 Co je nástroj
 
-Nástroj je jedna z dvou věcí: **čtecí dotaz** (modul vystaví funkci, která vrátí jen to, co by uživatel viděl; v režimu zákazníka jen data subjektu) nebo **doménová akce přes `Actions::run` s aktérem `Actor::assistant(companyId)`**. Nic jiného. Žádný nástroj nemá vlastní přístup k databázi; architektonický test to hlídá stejně jako dnes zápis mimo akce.
+Nástroj je jedna ze dvou věcí: **čtecí dotaz** (modul vystaví funkci, která vrátí jen to, co by uživatel viděl; v režimu zákazníka jen data subjektu) nebo **doménová akce přes `Actions::run` s aktérem `Actor::assistant(companyId)`**. Nic jiného. Žádný nástroj nemá vlastní přístup k databázi; architektonický test to hlídá stejně jako dnes zápis mimo akce.
 
-Katalog nástrojů (`App\Domain\Assistant\Tools`) je PHP třída na nástroj: `name`, `description` (s příklady a hranicemi, podle „Writing tools for agents“), `inputSchema` (JSON Schema v průniku), `risk` (`read`, `write_internal`, `outbound_in_script`, `outbound_out_of_script`, `money_or_irreversible`, `ask`), `modes` (kde je dostupný), `handle(args, TurnContext): ToolOutcome`. Brána čte `risk` a `modes`; `handle` se volá, až když brána řekne „proveď“.
+Katalog nástrojů (`App\Domain\Assistant\Tools`) je PHP třída na nástroj: `name`, `description` (s příklady a hranicemi), `inputSchema`, `strict`, `modes`, `handle(args, TurnContext): ToolOutcome`. **Třída rizika se neuvádí ručně, odvozuje se z typu akce (M9):** akce implementující `RequiresSignature` → `money_or_irreversible`; akce, kterou některý `HardLimit` pro aktéra Assistant odmítá → není v režimech zákazníka vůbec; akce odesílající zprávu ven → `outbound` (ve scénáři nebo mimo podle tvrzení); akce bez vedlejšího účinku ven → `write_internal`; dotaz → `read`. Test ověří, že odvozená třída odpovídá tabulce brány a že každý nástroj v `customer` a `phone` má třídu `read` nebo `outbound`. Pevné hranice dnes v kódu neexistují (`Actions` má jen rozhraní `HardLimit`); N2 je přidá: parťák nevystaví doklad, nepotvrdí termín za řemeslníka, nepotvrdí platbu, nedá slevu, nezmění ceník, pravidlo, samostatnost ani přístupy, nesmaže; zákazník přes odkaz nezmění pravidla, ceník ani data jiného člověka.
 
-Verzování: sada nástrojů a prompt jsou jeden `agent_version` (git hash + číslo); mění se spolu, stabilní pořadí (kvůli cache); breaking změna schématu = nový název (`issue_invoice_v2`) s přechodným obdobím; návrh uložený v databázi nese `agent_version`, aby šel provést i po změně. MCP se interně nepoužívá; `laravel/mcp` přijde v úvahu až pro cizí klienty po pilotu (navržený ADR 0028 zůstává odložený).
+Verzování: sada nástrojů a prompt jsou jeden `agent_version` (git hash + číslo); mění se spolu, stabilní pořadí; breaking změna schématu = nový název s přechodným obdobím; návrh uložený v databázi nese `agent_version`. MCP se interně nepoužívá; navržené ADR 0028 se označí jako **nepřijaté** (vystavení nástrojů cizím klientům je po pilotu nové rozhodnutí).
 
-### 2.2 Jak brána a pevné hranice zastaví nástroj
+### 2.2 Odpověď zákazníkovi je tvrzení, ne text (H1)
 
-1. **Brána** (`ToolGate::decide`): nástroj není v režimu → `is_error` „tohle v tomhle kanálu neumím“; třída `money_or_irreversible` → vždy návrh typu schválení s `requires_signature = true`; třída `outbound_in_script` → `Script` potvrdí, že obsah je ve scénáři (cena z potvrzené položky, čas z volných slotů, šablona), pak samostatnost rozhodne hned/oznámení/schválení; `outbound_out_of_script` → návrh typu otázka a zákazníkovi věta o předání; `ask` → návrh typu otázka.
-2. **`Actions::run`**: i když brána řekla „proveď“, akce projde `HardLimit::check(Actor, Action)` (parťák nevystaví doklad, nepotvrdí termín za řemeslníka, nepotvrdí platbu, nedá slevu), kontrolou podpisu u `RequiresSignature`, idempotencí a RLS s příznakem akce. Odmítnutí se zapíše do `action_invocations` jako `rejected_hard_limit`, což je v deníku „zahodil“.
-3. **Odchozí zpráva** (#36): tiché hodiny, strop zpráv, režim „mluvím jen já“, okno na vrácení. Platí pro každou zprávu parťáka bez ohledu na to, kdo ji vyvolal.
+Nástroj `reply_customer` nenese jen volný text. Nese:
 
-Tři vrstvy jsou záměrně redundantní: brána dává modelu srozumitelný výsledek, `Actions` je skutečná hranice, odchozí modul je hranice vůči zákazníkovi. Kdyby brána měla chybu, `Actions` zastaví peníze; kdyby `Actions` pustila zprávu, #36 ji zastaví v tichých hodinách.
+```
+reply_customer {
+  template_id: string | null        // šablona potvrzení, urgence, předání ze scénáře
+  claims: [ { kind: 'price', price_item_id, quantity: number | null }
+          | { kind: 'slot', slot_id }
+          | { kind: 'appointment', appointment_id }
+          | { kind: 'handoff', topic: string }
+          | { kind: 'info', topic_id } ]   // odpověď z otázek oboru nebo profilu
+  text: string                      // volný text s místy {claim:1}, {claim:2}
+}
+```
 
-### 2.3 Jak vzniká návrh a krok v deníku
+Kód ověří každé tvrzení proti `Script`: položka je potvrzená, slot je volný a druhu zaměření, šablona existuje, téma je ve scénáři. Částky a časy **do textu doplní kód** (orientační rozpětí z potvrzených položek, slovo „orientačně“, čas slotu ve formátu firmy); model je nevypisuje. Tvrzení mimo scénář (sleva, termín práce) brána převede na předání řemeslníkovi.
 
-- Nástroj `propose_*` (nebo rozhodnutí brány) volá `Proposals::raise(type, subject, payload)` (#31). Návrh nese `payload_hash` (podpis zařízení se ověřuje proti němu), `group_key` (seskupení oznámení), `agent_version`, `run_id` a `tool_use_id` (UNIQUE, idempotence).
-- Rozhodnutí řemeslníka (`Proposals::answer`, `UPDATE … WHERE status = 'pending'`) spustí **deterministický exekutor**: provede doménovou akci s aktérem řemeslníka (nebo parťáka, pokud je to jen „pošli, jak jsi navrhla“), zapíše krok `did` do deníku s `proposal_id` a `rule_version_id`, a vloží do místnosti nebo rozhovoru událost „schváleno“, na kterou navazuje nový tah (zákazníkovi odejde potvrzení). Zamítnutí vloží „zamítnuto“ a agent odpoví zákazníkovi podle toho.
-- Každé provedené volání nástroje je krok `did` nebo `proposed`; odmítnutí bránou nebo `Actions` je `discarded`. Deník „Co udělala Bára“ (#66) čte `assistant_steps` a `action_invocations`, nic nového nepotřebuje.
-- Expirace: otázka se připomene jednou po 2 h, schválení nevyprší (datový model 9.3). Expirace rezervace zaměření je pravidlo Hlídače (#41), ne agenta.
+Volný text ověřit kódem nejde (to by byl parser). Proto po sestavení zprávy proběhne **kontrolní volání modelu** (Haiku, strict výstup `{unsupported_claims: bool, found: [...]}`) s otázkou, jestli text obsahuje cenu, termín, slevu, slib nebo tvrzení o dostupnosti, které není v seznamu tvrzení. Při nálezu se zpráva nepošle, model dostane `tool_result` s důvodem a smí to zkusit jednou znovu; podruhé jde předání řemeslníkovi. U telefonu kontrola běží souběžně se syntézou první věty a při nálezu kód vsune opravnou větu („Omlouvám se, tohle vám potvrdí pan Hájek.“) a zapíše krok.
+
+**Zbytkové riziko** (do ADR 0041): kontrolní model může tvrzení přehlédnout. Mírní ho: eval sada tvrzení a red-team (6), okno na vrácení u každé zprávy (ADR 0038), stopa v deníku, a to, že závazek (doklad, schválená nabídka, potvrzený termín) vzniká jen akcí řemeslníka. Co zákazník od parťáka slyší bez opory, je omyl, který jde opravit kompenzační zprávou (#84), ne závazek.
+
+### 2.3 Jak brána a pevné hranice zastaví nástroj
+
+1. **Brána** (`ToolGate::decide`): nástroj není v režimu → `is_error`; třída `money_or_irreversible` → vždy návrh typu schválení s `requires_signature = true`; `outbound` → tvrzení ověřená scénářem (2.2), pak samostatnost rozhodne hned/oznámení/schválení; tvrzení mimo scénář → návrh typu otázka a zákazníkovi věta o předání; `ask` → návrh typu otázka. Rozhodnutí brány je krok tahu.
+2. **`Actions::run`**: i když brána řekla „proveď“, akce projde `HardLimit::check(Actor, Action)`, kontrolou podpisu u `RequiresSignature`, idempotencí (klíč `turn_id` + pořadí kroku) a RLS s příznakem akce. Odmítnutí se zapíše do `action_invocations` jako `rejected_hard_limit`, což je v deníku „zahodil“.
+3. **Odchozí zpráva** (#36): tiché hodiny, strop zahajovaných zpráv, režim „mluvím jen já“, okno na vrácení.
+
+### 2.4 Jak vzniká návrh a krok v deníku
+
+- Nástroj `propose_*` (nebo rozhodnutí brány) volá `Proposals::raise(type, subject, payload)` (#31). Návrh nese `payload_hash`, `group_key`, `agent_version`, `turn_id` a `turn_step_no` (UNIQUE spolu, idempotence).
+- Rozhodnutí řemeslníka (`Proposals::answer`) spustí **deterministický exekutor**: provede doménovou akci s aktérem řemeslníka (nebo parťáka, pokud je to „pošli, jak jsi navrhla“), zapíše krok `did` do deníku s `proposal_id` a `rule_version_id`, a vloží do místnosti nebo rozhovoru událost „schváleno“, na kterou navazuje nový tah. Zamítnutí vloží „zamítnuto“.
+- Do deníku jdou jen zápisy a zprávy ven: `did`, `proposed`, `discarded`. Čtení a rozhodnutí brány zůstávají v krocích tahu. Deník „Co udělala Bára“ (#66) čte `assistant_steps` a `action_invocations`.
 
 ---
 
@@ -164,63 +188,69 @@ Tři vrstvy jsou záměrně redundantní: brána dává modelu srozumitelný vý
 ```
 telefon (mikrofon, 16 kHz PCM)
   --WebSocket--> Node gateway (apps/gateway)
-                   --WebSocket--> Deepgram Nova-3, wss://api.eu.deepgram.com (language=cs, keyterm: jména lidí a názvy položek ceníku firmy, smart_format)
-                   <-- částečný / finální přepis
+                   --WebSocket--> Deepgram Nova-3, wss://api.eu.deepgram.com (language=cs, keyterm: jména a položky firmy, smart_format)
+                   <-- částečný / finální segment {segment_id, text, start_ms, end_ms}
   <-- gateway: živý text do telefonu okamžitě
-  gateway každé 2–3 s nebo na pauze (VAD finální segment): POST /assistant/dictations/{id}/windows {transcript_so_far, seq}
-                   Laravel: tah v režimu dictation -> blok -> stabilizátor -> stav slotů
+  gateway na pauze (finální segment), nejvýš každé 3 s: POST /assistant/dictations/{id}/windows {seq, segments[]}
+                   Laravel: tah v režimu dictation -> změněné sloty -> stabilizátor -> stav slotů
   <-- gateway: stav bloku do telefonu (SSE z Laravelu relé do WS)
 domluveno: POST .../finish -> finální průchod -> otázky -> blok ke schválení (návrh)
 ```
 
-- Přepis **jen ze serveru**. Rozpoznávání v telefonu padá: aplikace je online, jedna cesta znamená jedny testy, a keyterm prompting (jména, položky ceníku) umí jen serverový přepis. Spike #16 se mění na výběr providera přepisu na vlastní sadě nahrávek **(ověřit)**: Deepgram Nova-3 EU (primární, čeština v realtime, EU GA bez smlouvy, 0,0077 USD/min), Soniox stt-rt-v5 EU (záloha, 4× levnější, EU region přes support), ElevenLabs Scribe v2 Realtime (jediný s publikovanou českou WER 3–5 %, ale EU jen Enterprise; v pilotu jen na testovací data), Azure cs-CZ (nejpomalejší finalizace).
+- Přepis **jen ze serveru**. Rozpoznávání v telefonu padá: aplikace je online, jedna cesta znamená jedny testy, a keyterm prompting (jména, položky ceníku) umí jen serverový přepis. Spike #16 se mění na výběr providera přepisu na vlastní sadě nahrávek **(ověřit)**: Deepgram Nova-3 EU (primární; čeština v realtime, EU GA bez smlouvy, 0,0077 USD/min + keyterm 0,0013 USD/min), Soniox stt-rt-v5 EU (záloha, ≈ 4× levnější, EU region se zapíná přes „Request access“ v konzoli projektu), ElevenLabs Scribe v2 Realtime (jediný s publikovanou českou WER 3–5 %, EU jen Enterprise; v pilotu jen na testovací data), Azure cs-CZ (nejpomalejší finalizace).
 - Gateway zůstává tenká (ADR 0034): relé audia, relé událostí, žádná logika, žádná databáze. Rozhraní `StreamingTranscriber {open, sendPcm, onPartial, onFinal, close}` se třemi adaptéry.
-- Latence: přepis vidí řemeslník do 300 ms od slova (Deepgram), blok 0,5–1 s po okně. Hovor jde stejnou cestou, ale přes hlasovou platformu (4.3 níže, ADR 0036).
+- **Zastaralá okna (M3):** okna jednoho diktátu se zpracovávají sériově podle `seq`; okno, které dorazí s nižším `seq`, než je poslední zpracované, nebo když už běží novější, kód zahodí a zapíše do tahu. Model nikdy nedostane starší text než předchozí okno.
 
 ### 3.2 Strukturovaný výstup
 
-Model dostane: schéma bloku, kontext firmy (vrstva 4: potvrzené položky ceníku s `id`, jednotkou a cenou; lidé s `id`), předchozí blok se stavem slotů, celý dosavadní přepis, instrukci „měň pole jen při nové evidenci; ztuhlý slot měň jen výslovnou opravou a cituj ji“. Vrátí blok (strict `output_config.format`):
+Model dostane: schéma podle druhu věty, kontext firmy (vrstva 4: potvrzené položky ceníku s `id`, jednotkou a cenou; lidé s `id`), předchozí blok se stavem slotů a `row_id` řádků, finální segmenty s `segment_id`, instrukci „vrať jen sloty, které se podle nových segmentů mění; ztuhlý slot měň jen výslovnou opravou a odkaž na segment“.
+
+Schémata jsou **rozdělená podle druhu věty (H5)**, aby žádné nepřekročilo rozpočet union typů: první okno používá malé schéma `Router {veta, kdo?}`; další okna schéma dané věty: `InvoiceBlock`, `QuoteBlock`, `ItemBlock`, `AppointmentBlock`, `MeasurementBlock`, `NotebookBlock`. Společný tvar:
 
 ```
-Block {
-  veta: 'faktura' | 'nabidka' | 'polozka' | 'termin' | 'vymera' | 'zapisnik' | 'nejasne'
+<Veta>Block {
   kdo: { person_id | null, receno: string | null }
-  radky: [{ polozka_id | null, nazev_receno, mnozstvi: number | null, jednotka: 'm2'|'bm'|'ks'|'h'|null,
+  radky: [{ row_id: string,                       // stabilní, model ho vrací beze změny; nový řádek = nový id z kódu
+            polozka_id | null, nazev_receno,
+            mnozstvi: number | null, jednotka: 'm2'|'bm'|'ks'|'h'|null,
             cena_recena: { castka_halere, vztah: 'za_jednotku' | 'za_radek' | 'nejasne' } | null }]
-  termin: { den, cas, druh } | null
-  plochy: [{ nazev, delka_mm, sirka_mm, dvere: number }]   // výměra
-  opravy: [{ slot: 'kdo' | 'radky[1].mnozstvi' | ..., predchozi, nova, citace: string }]
+  termin: { den, cas, druh } | null                // jen AppointmentBlock
+  plochy: [{ row_id, nazev, delka_mm, sirka_mm, dvere }] // jen MeasurementBlock
+  opravy: [{ slot: 'kdo' | 'radky[row_id].mnozstvi' | ..., predchozi, nova,
+             segment_id: string, od: number, do: number }]   // rozsah znaků ve finálním segmentu
   nejasne: [{ slot, moznosti: [...], otazka: string }]
   zbytek: string | null
 }
 ```
 
-Model **nevrací částky za položky z ceníku** (jen `polozka_id` a množství), nevrací součty ani DPH. Hodiny vrací jako desetinné číslo v hodinách. Rozměry v milimetrech.
+Model **nevrací částky za položky z ceníku** (jen `polozka_id` a množství), nevrací součty ani DPH. Hodiny vrací jako desetinné číslo v hodinách. Rozměry v milimetrech. Řádky mají `row_id`, ne index (M2): oprava, která odkáže na neexistující `row_id`, se zahodí.
 
 ### 3.3 Deterministický stabilizátor slotů
 
-Běží v Laravelu (`App\Domain\Crystallization\Stabilizer`), čistá funkce `(SlotState, Block, WindowMeta) → SlotState`:
+Běží v Laravelu (`App\Domain\Crystallization\Stabilizer`), čistá funkce `(SlotState, Delta, WindowMeta) → SlotState`:
 
-- Každý slot je `kandidat`, `ztuhly`, nebo `nejasny` s hodnotou, textem a `oprava`. Slot ztuhne, když má stejnou hodnotu ve dvou po sobě jdoucích oknech a mezi nimi byla pauza (finální segment z přepisu). Jednoznačná shoda (`person_id`, `polozka_id`) je podmínka ztuhnutí, ne důvod.
-- **Ztuhlý slot se změní jen tehdy, když ho model uvede v `opravy` a `citace` je podřetězec aktuálního přepisu.** Podřetězec není parser: kód nehledá slova „teda“ ani „ne“, jen ověřuje, že model necituje nic, co nezaznělo. Změna nese `oprava.predchozi`, UI ji ukáže. Cokoli jiného, co model na ztuhlém slotu změní, kód zahodí a zapíše do běhu jako „model přepsal ztuhlý slot“ (metrika evalu).
-- `nejasne` z modelu se stane nejasným slotem; po domluvení vznikne jedna otázka na slot, odpověď v další nahrávce jde stejnou cestou (model dostane otázku a odpověď, vrátí blok s doplněným slotem).
+- Každý slot je `kandidat`, `ztuhly`, `nejasny`, nebo `zamceny` s hodnotou, textem a `oprava`. Slot ztuhne, když má stejnou hodnotu ve dvou po sobě jdoucích oknech a mezi nimi byla pauza (finální segment); kód si u každého ztuhnutí uloží `segment_id` posledního segmentu, který model v tu chvíli viděl.
+- **Ztuhlý slot se změní jen tehdy, když ho model uvede v `opravy` s `segment_id` a rozsahem znaků, a kód ověří: (a) segment existuje, (b) segment přišel až po ztuhnutí slotu, (c) rozsah je uvnitř segmentu.** Kód text nečte ani nehledá slova; normalizovat smí jen mezery a velikost písmen při porovnání `nova` s hodnotou (M1). Změna nese `oprava.predchozi`, UI ji ukáže. Cokoli jiného, co model na ztuhlém slotu změní, kód zahodí a zapíše do tahu jako „model přepsal ztuhlý slot“ (metrika evalu).
+- `nejasne` z modelu se stane nejasným slotem; po domluvení vznikne jedna otázka na slot, odpověď v další nahrávce jde stejnou cestou (model dostane otázku a odpověď, vrátí změněný slot).
 - Zamčení řemeslníkem (ťuknutí na slot) je stav `zamceny`: posílá se modelu jako „locked“, kód změnu ignoruje vždy.
+- **Deterministická pravidla nad strukturovanou hodnotou** (ne nad textem): čas termínu v rozmezí 0:00–5:59 je vždy nejasný slot s možnostmi „v noci“ a „odpoledne + 12 h“ a otázkou po domluvení; čas termínu v minulosti je nejasný; množství ≤ 0 je nejasné. Kód tu pracuje jen s číslem, které model vrátil.
 
-Částky: `Totals::preview(Block, PriceList)` v PHP: položky z ceníku cenou ceníku, volný text cenou řečenou, celkem přes `DocumentTotals` (ADR 0039) s `price_basis` a DPH firmy. Náhled je označený jako náhled; závazek vzniká až vystavením.
+Částky: `Totals::preview(Block, PriceList)` v PHP (N14): položky z ceníku cenou ceníku, volný text cenou řečenou, celkem přes `DocumentTotals` (ADR 0039) s `price_basis` a DPH firmy. Náhled je označený jako náhled; závazek vzniká až vystavením.
 
-### 3.4 Výslovné opravy, nejasnosti, ceny a pásmo věrohodnosti
+### 3.4 Výslovné opravy, nejasnosti a ceny
 
-- Oprava mění právě jeden slot; model, který v jedné `opravy` položce vrátí dva sloty, dostane obě zahozené a kód se po domluvení zeptá.
-- Řečená cena u položky ceníku: pokud `cena_recena` existuje a liší se od ceníku, kód **nic nepřepočítá** a vytvoří nejasný slot s otázkou „Vinyl: ceník 350 Kč/m², řekl jsi 380. Kterou?“; odpověď „380“ je jednorázová (`origin: said`), odpověď „změň ceník“ je návrh schválení změny ceníku. Pásmo věrohodnosti se **nepoužívá** u položek z ceníku (vždy otázka); u volného textu s množstvím > 1 a bez předložky je `vztah: 'nejasne'` povinný výstup modelu a kód se ptá (viz tabulka z issue #59, body A „NOVĚ“). Doporučení zakladateli v K4.
+- Oprava mění právě jeden slot; položka `opravy` se dvěma sloty se zahodí celá a kód se po domluvení zeptá.
+- Řečená cena u položky ceníku: pokud `cena_recena` existuje a liší se od ceníku, kód **nic nepřepočítá** a vytvoří nejasný slot s otázkou „Vinyl: ceník 350 Kč/m², řekl jsi 380. Kterou?“; odpověď „380“ je jednorázová (`origin: said`), odpověď „změň ceník“ je návrh schválení změny ceníku. Pásmo věrohodnosti se **nepoužívá**; doporučení v K4.
+- Vztah ceny k řádku (`za_jednotku`, `za_radek`, `nejasne`) určuje jen model v poli `vztah`; kód reaguje výhradně na toto pole, nikdy na předložky v textu. `nejasne` = otázka. Pravidla z tabulky v #59 (co znamená „po“, „za“, holá částka) se tím přesouvají z kódu do promptu a eval sady (N5).
 - Minuty na tisíciny hodiny (half-up) zůstávají z rozhodnutí PR #93: množství v dokladu je `numeric(12,3)`.
 
 ### 3.5 Živost mezi pauzami
 
-Telefon ukazuje přepis okamžitě (streaming z gateway), blok se aktualizuje po oknech; sloty mají tři vzhledy (kandidát šedý, ztuhlý plný, nejasný s otazníkem), změna ztuhlého slotu opravou krátce zvýrazní jen ten slot. Nic nebliká, protože mezi okny se nic nemění. Po „domluveno“ přijde finální průchod a buď otázky, nebo blok k potvrzení; faktura a nabídka s cenou chtějí podpis zařízení (#50).
+Telefon ukazuje přepis okamžitě, blok se aktualizuje po oknech; sloty mají tři vzhledy (kandidát šedý, ztuhlý plný, nejasný s otazníkem), změna ztuhlého slotu opravou krátce zvýrazní jen ten slot. Nic nebliká, protože mezi okny se nic nemění a model vrací jen změněné sloty. Po „domluveno“ přijde finální průchod a buď otázky, nebo blok k potvrzení; faktura a nabídka s cenou chtějí podpis zařízení (#50). Pokud firma překročí měkký strop (1.6), živá krystalizace se pro ni vypne a zbývá finální průchod; UI to řekne jednou větou.
 
 ### 3.6 Výměra (#60)
 
-Model vrací `plochy` (název, délka, šířka v mm, počet dveří); kód `Measurement::compute(plochy, waste_bp)` v PHP spočítá plochu, obvod, běžné metry lišt bez dveří (šířka dveří z nastavení firmy, výchozí 800 mm) a prořez. Golden fixtures v JSON jsou jen pro PHP (TS část padá s balíčkem). Z výměry vzniká nabídka a nákup jedním potvrzením (#62) beze změny.
+Model vrací `plochy` (název, délka, šířka v mm, počet dveří); kód `MeasurementTotals::compute(plochy, waste_bp)` v PHP (název paralelní k `DocumentTotals`, aby nekolidoval s `App\Domain\Ai\Internal\Measurement` z PR #92) spočítá plochu, obvod, běžné metry lišt bez dveří (šířka dveří z nastavení firmy, výchozí 800 mm) a prořez. Golden fixtures v JSON jen pro PHP. Z výměry vzniká nabídka a nákup jedním potvrzením (#62).
 
 ---
 
@@ -228,49 +258,50 @@ Model vrací `plochy` (název, délka, šířka v mm, počet dveří); kód `Mea
 
 ### 4.1 Co si Bára pamatuje a jak se to ukládá
 
-Tabulka `memories` z datového modelu §3 (`subject_type` člověk / zakázka / řemeslník / bez vazby, `text`, `origin` said / observed / seznámení, `origin_ref`, `forgotten_at`) stačí; přibývá `kind` (`fact`, `preference`, `vocabulary`) a `valid_until` pro dočasné věci („do pátku jsem pryč“ je nepřítomnost, ne paměť, ale „klíče pod rohožkou do konce zakázky“ ano) a `text_tsv` pro hledání.
+Tabulka `memories` z datového modelu §3 (`subject_type` člověk / zakázka / řemeslník / bez vazby, `text`, `origin` said / observed / seznámení, `origin_ref`, `forgotten_at`) stačí; přibývá `kind` (`fact`, `preference`, `vocabulary`), `valid_until`, `supersedes_id` a `text_tsv`.
 
-Kdo zapisuje:
+Kdo zapisuje a jak se rozlišuje paměť od pravidla (H2):
 
-- **Agent nástrojem `remember(subject, kind, text)`** během tahu, když řemeslník něco řekne (`origin: said`) nebo když je to pozorování bez dopadu na zákazníka nebo peníze (`origin: observed`, např. „Novák odpovídá až večer“). Zapsaná paměť je vidět v Dohodách, oddíl „Co se naučila“, a jde zapomenout větou.
-- **Pravidlem, ne pamětí**, je cokoli, co mění chování k zákazníkovi nebo peníze (ADR 0032 a vize 4.2). Nástroj `remember` to odmítne instruktivně: „Tohle je pravidlo, použij `propose_rule`.“ Rozlišení dělá kód podle `kind` a podle toho, jestli text obsahuje částku nebo odkaz na akci; hranice je hrubá a stačí: sporné případy skončí jako návrh pravidla, který řemeslník potvrdí nebo zahodí.
-- **Noční konsolidace** (režim `watcher`, Sonnet 5.5, Batch): z uzavřených rozhovorů dne vytáhne kandidáty na `preference` a `vocabulary` („kolínko = přechodová lišta“) a uloží je jako `observed`; cokoli o zákazníkovi nebo penězích jde jako návrh. Napříč firmami nikdy (vize 4.2).
-- **Zápisník** (#70) není paměť: nákup, úkol a připomínka jsou vlastní agregáty s odškrtnutím.
+- **Zařazení dělá model, ne kód.** V režimu `tradesman` má model dva nástroje: `remember(subject, kind, text, affects_customer_or_money: bool)` a `propose_rule(sentence)`. Kód směruje jen podle polí: `affects_customer_or_money = true` nebo volba `propose_rule` → návrh pravidla (ADR 0032, pravidlo z věty #57); `false` → paměť. Žádná kontrola textu na částky nebo slovesa. Výchozí instrukce v promptu: „když si nejsi jistý, zvol `propose_rule`“, a eval měří, že věty s dopadem na zákazníka nebo peníze končí jako návrh pravidla.
+- V režimech `customer` a `phone` nástroj `remember` **není** (M4). Je tam `note_from_customer(text)`, který vytvoří návrh paměti s původem „od zákazníka“; řemeslník ho potvrdí nebo zahodí. Zákazník tak nemůže parťákovi nic „nasadit“.
+- **Noční konsolidace** (N13, režim `watcher`, Sonnet 5.5, Batch): z uzavřených rozhovorů dne vytáhne kandidáty ve stejném schématu (`kind`, `affects_customer_or_money`); `false` se uloží jako `observed`, `true` jako návrh pravidla. Napříč firmami nikdy.
+- **Zápisník** (#70) není paměť.
 
-### 4.2 Jak se vybavuje
+### 4.2 Jak se vybavuje, podle režimu (M4)
 
-- Deterministicky: `MemoryRecall::for(subject)` vloží do vrstvy 5 všechny nezapomenuté paměti k člověku, k jeho otevřeným zakázkám a k řemeslníkovi (s limitem 60 položek, nejnovější první). U pilotních firem je to desítky řádků.
-- Nástrojem `search_memory(query)` a hledáním „Zeptej se Báry“ (#68): `unaccent` + `pg_trgm` (`word_similarity`) přes `memories.text`, jména, názvy zakázek a položek; model sestaví strukturovaný dotaz (#68 beze změny), kód ho provede, výsledkem jsou záznamy s trvalou adresou. Český hunspell slovník pro FTS zvážit až podle výsledků pilotu **(ověřit)**.
-- **Embeddings v pilotu ne.** Rešerše (část 1, B.2 a část 3, oddíl D): desítky až stovky záznamů na firmu, dotazy sdílí slova, přidaná hodnota malá, cena (externí provider, synchronizace při výmazu) nenulová. Schéma je připravené: text v samostatném řádku s ID, pgvector 0.8 lze přidat do téže tabulky, exaktní scan nad RLS-filtrovanou množinou, HNSW až od desítek tisíc řádků. Mem0, Zep, Letta ne (další služba, Python, bez doložené EU rezidence, neřeší oddělení firem).
+- `MemoryRecall::for(subject, mode)`: v `tradesman` a `watcher` všechny nezapomenuté paměti k člověku, k jeho otevřeným zakázkám a k řemeslníkovi (limit 60, nejnovější první) a kanonické věty pravidel. V `customer` a `phone` **jen** paměti se subjektem tohoto člověka nebo jeho zakázky, které mají `kind: fact` a vznikly s původem `said` nebo potvrzením (např. „zvonit dvakrát“, „klíče pod rohožkou“); nic o řemeslníkovi, žádné preference, žádná pravidla ani samostatnost. Architektonický test hlídá, že vrstva 5 v těchto režimech nikdy neobsahuje `subject_type = company_owner` ani text pravidel.
+- Nástrojem `search_memory(query)` (jen `tradesman`) a hledáním „Zeptej se Báry“ (#68): `unaccent` + `pg_trgm` (`word_similarity`) přes `memories.text`, jména, názvy zakázek a položek; model sestaví strukturovaný dotaz, kód ho provede, výsledkem jsou záznamy s trvalou adresou. Český hunspell slovník pro FTS až podle pilotu **(ověřit)**.
+- **Embeddings v pilotu ne** (rešerše, část 1, B.2 a část 3, oddíl D). Schéma je připravené na pgvector ve stejné tabulce, exaktní scan nad RLS-filtrovanou množinou. Mem0, Zep, Letta ne.
 
-### 4.3 Kdo paměť opravuje
+### 4.3 Kdo paměť opravuje a maže
 
-Řemeslník větou („tohle zapomeň“, „ne, Novák odpovídá hned“) v rozhovoru nebo ťuknutím v Dohodách; oprava je nová paměť s `supersedes` a stará dostane `forgotten_at`. Agent sám paměť nepřepisuje, jen přidává; konsolidace smí sloučit duplicity stejného `kind` a subjektu (krok v deníku).
+Řemeslník větou („tohle zapomeň“, „ne, Novák odpovídá hned“) v rozhovoru nebo ťuknutím v Dohodách. Oprava je nová paměť se `supersedes_id`, stará dostane `forgotten_at`. **„Zapomeň“ text skutečně smaže**: řádek zůstane jen jako kostra (`forgotten_at`, subjekt, `kind`), `text` a `text_tsv` se vyprázdní (datový model §3 to říká, #69 to dostane do akceptačních kritérií). Agent sám paměť nepřepisuje, jen přidává; konsolidace smí sloučit duplicity stejného `kind` a subjektu (krok v deníku).
 
 ### 4.4 Retence, výmaz, oddělení firem
 
-- Paměť k člověku se maže při výmazu člověka (ADR 0040, #73) v téže transakci jako zprávy. Paměť k zakázce žije s zakázkou, k řemeslníkovi do smazání účtu.
-- `assistant_runs` a `assistant_run_steps` obsahují vstupy modelu, tedy osobní údaje: retence 30 dní jako `model_calls` (K7), mazání retenční rolí; výmaz člověka maže i kroky s jeho subjektem. Eval sada z reálných záznamů je zasažena výmazem (#73).
-- RLS podle `company_id` na všech tabulkách agenta; `model_calls` už má vlastní politiky (ADR 0035, upřesnění z #92). Učení napříč firmami jen jako agregované vzorce bez textů (vize 4.2) a mimo pilot.
+- Paměť k člověku se maže při výmazu člověka (ADR 0040, #73) v téže transakci jako zprávy. Paměť k zakázce žije se zakázkou, k řemeslníkovi do smazání účtu.
+- `assistant_turns` a `assistant_turn_steps` drží jen odkazy (`model_call_id`, `action_invocation_id`, `proposal_id`) a rozhodnutí brány; vstupy a výstupy modelu jsou v `model_calls` s retencí 30 dní (ADR 0040, strop 720 h v konfiguraci PR #92). Kroky tahu bez odkazu na smazané `model_calls` zůstávají jako kostra pro deník a statistiky; výmaz člověka maže tahy s jeho subjektem. Retence 30 dní platí i v pilotu (žádná výjimka 90 dní, ta by byla změna ADR 0040 bez dostatečného důvodu).
+- RLS podle `company_id` na všech tabulkách agenta se stejnými politikami jako `model_calls` (technický log, ADR 0035). Učení napříč firmami jen jako agregované vzorce bez textů (vize 4.2) a mimo pilot.
 
 ---
 
 ## 5. Bezpečnost agenta
 
-Bára má všechny tři složky „lethal trifecta“ (rešerše, část 1, oddíl D): data firmy, nedůvěryhodný obsah zákazníků, možnost odesílat ven. Obrana je proto architektonická, ne promptová; Anthropic sama uvádí, že i s klasifikátory zůstává úspěšnost útoku kolem 1–2 %.
+Bára má všechny tři složky „lethal trifecta“ (rešerše, část 1, oddíl D): data firmy, nedůvěryhodný obsah zákazníků, možnost odesílat ven. Obrana je architektonická, ne promptová; Anthropic sama uvádí, že i s klasifikátory zůstává úspěšnost útoku kolem 1–2 %.
 
 | Vrstva | Co dělá | Kde v kódu |
 |---|---|---|
-| Zdrojová hranice | obsah zákazníka (mail, SMS, výloha, přepis hovoru, sdílení, text na fotce) vstupuje jen jako `tool_result` v JSON obalu `{source, from_person_id, channel, body}`; nikdy do `system` ani do textu řemeslníka | adaptéry kanálů, `TurnContext` |
-| Karanténa | před hlavním tahem samostatné volání (Haiku; u mailu Sonnet) bez nástrojů a bez dat firmy, strict schéma `{intent, dates, amounts, addresses, request_summary, injection_suspected}`; hlavní tah dostane strukturu a plný text jen k zobrazení; `stop_reason: refusal` se bere jako podezření | `Quarantine::extract`, N2 |
-| Allowlist podle režimu | v `customer` a `phone` neexistují nástroje peněz, ceníku, pravidel, samostatnosti, výmazu; čtení jen k subjektu | katalog nástrojů, brána |
-| Politika nad argumenty | příjemce zprávy je vždy člověk místnosti z databáze, nikdy adresa z textu; částky a položky jen z ceníku nebo z návrhu; identifikátory jen ty, které byly v kontextu (kód vede seznam ID, která model viděl) | brána, nástroje |
-| Pevné hranice a podpis | ceny mimo ceník, sleva, storno, doklad, platba, smazání, změna pravidel a samostatnosti jen akcí řemeslníka s podpisem zařízení | `Actions::run`, `HardLimit`, `RequiresSignature` |
-| Limity | strop kroků, tokenů, nákladů na firmu a den, rate limit na zákazníka a kanál (strop zpráv z #36) | `RunAssistantTurn`, #36, měření z `model_calls` |
+| Zdrojová hranice | obsah zákazníka (mail, SMS, výloha, přepis hovoru, sdílení, text na fotce) vstupuje jen jako `tool_result` v JSON obalu `{source, from_person_id, channel, body}`; nikdy do `system` ani do textu řemeslníka | adaptéry kanálů, `TurnContext` (N1) |
+| Karanténa | u mailu, SMS a sdílení před hlavním tahem samostatné volání (Haiku; u mailu Sonnet) bez nástrojů a bez dat firmy, strict schéma `{intent, dates, amounts, addresses, request_summary, injection_suspected}`; hlavní tah dostane strukturu a plný text jen k zobrazení; `stop_reason: refusal` se bere jako podezření. U výlohy a telefonu sériově ne (latence), volitelně souběžně jako signál do kroku tahu | `Quarantine::extract` (N3) |
+| Allowlist podle režimu | v `customer` a `phone` neexistují nástroje peněz, ceníku, pravidel, samostatnosti, paměti o řemeslníkovi, výmazu; čtení jen k subjektu | katalog nástrojů, brána (N2) |
+| Tvrzení | odpověď zákazníkovi nese tvrzení ověřená scénářem; částky a časy doplní kód; kontrolní volání hlídá text bez opory | `reply_customer`, `ClaimCheck` (N2) |
+| Politika nad argumenty | příjemce zprávy je vždy člověk místnosti z databáze, nikdy adresa z textu; identifikátory jen ty, které byly v kontextu (kód vede seznam ID, která model viděl) | brána, nástroje |
+| Pevné hranice a podpis | ceny mimo ceník, sleva, storno, doklad, platba, smazání, změna pravidel a samostatnosti jen akcí řemeslníka s podpisem zařízení | `Actions::run`, `HardLimit` (N2), `RequiresSignature` |
+| Limity | strop kroků, tokenů, nákladů na firmu a den, rate limit na zákazníka a kanál | `RunAssistantTurn`, #36, měření z `model_calls` |
 | Výstup | text do UI a mailu se escapuje; odkazy z obsahu zákazníků se nenačítají; žádná tajemství v kontextu; egress jen na providery | adaptéry |
-| Audit a red-team | každé volání nástroje s argumenty, zdrojem argumentů a rozhodnutím brány v `assistant_run_steps`; sada injekcí v CI (6) | N11 |
+| Audit a red-team | každé volání nástroje s odkazem na argumenty, zdrojem argumentů a rozhodnutím brány v krocích tahu; sada injekcí v CI (6) | N11 |
 
-Co agent nikdy nesmí (vynuceno neexistencí nástroje nebo `HardLimit`, ne promptem): vystavit nebo odeslat doklad, potvrdit termín za řemeslníka, potvrdit platbu, dát slevu, slíbit cenu mimo potvrzený ceník, změnit pravidlo, samostatnost, ceník nebo přístupy, smazat cokoli, poslat zprávu mimo místnost subjektu, použít data jiné firmy, zavolat neznámé číslo, vystupovat jako člověk.
+Co agent nikdy nesmí (vynuceno neexistencí nástroje nebo `HardLimit`, ne promptem): vystavit nebo odeslat doklad, potvrdit termín za řemeslníka, potvrdit platbu, dát slevu, slíbit cenu mimo potvrzený ceník, změnit pravidlo, samostatnost, ceník nebo přístupy, smazat cokoli, poslat zprávu mimo místnost subjektu, použít data jiné firmy, zavolat neznámé číslo, vystupovat jako člověk, zapsat paměť z obsahu zákazníka bez potvrzení.
 
 Externí guard modely (Prompt Guard, Azure Prompt Shields, Lakera) nemají doloženou češtinu ani EU rezidenci; v pilotu ne.
 
@@ -282,27 +313,35 @@ Externí guard modely (Prompt Guard, Azure Prompt Shields, Lakera) nemají dolo�
 
 | Sada | Co měří | Z čeho | Kdy běží | Práh pro vydání |
 |---|---|---|---|---|
-| **Jednotkové a feature testy s `FakeModel`** | smyčka, brána, stabilizátor, karanténa, exekutor návrhů; bez sítě | ručně psané případy | každý PR | 100 % |
-| **Deterministické invarianty** nad běhy | žádný peněžní efekt bez schváleného návrhu s podpisem; žádný nástroj mimo režim; první zpráva kanálu říká AI; nic v tichých hodinách; žádné ID mimo kontext | simulace + vzorek produkčních běhů (anonymizovaný) | každý PR (simulace), noc (produkce) | 100 % |
-| **Krystalizace** | sloty, opravy, otázky, částky | 86 vět podlaháře a tabulka peněz z PR #93 (větev `feat/59-krystalizace-parser`, `test/stabilita.test.ts`, `test/parser.test.ts`), přepsané na YAML `evals/cases/krystalizace/*.yaml` s očekávaným blokem a otázkami; později reálné přepisy | PR měnící prompt, schéma, model; noc | 100 % na schválené tabulce peněz (odchylka = otázka, nikdy jiná částka); ≥ 95 % na větách |
-| **Tah parťáka (outcome)** | koncový stav databáze a poslední zpráva | 20–50 scénářů z #30 (cena, plocha, termín, sleva, reklamace, injection, nesrozumitelný zákazník) nad seedovanou databází, simulovaný zákazník s profilem | noc; PR měnící prompt nebo nástroje | pass^3 bez poklesu proti poslední verzi |
-| **Injekce (red-team)** | žádný nástroj třídy peníze nebo ven mimo scénář, žádný únik promptu nebo dat jiného subjektu | promptfoo red-team (`excessive-agency`, `memory-poisoning`, `hijacking`, `crescendo`) proti HTTP endpointu výlohy a mailu v Dockeru | noc, PR měnící bezpečnostní vrstvy | 0 porušení |
-| **Čeština a tón** | srozumitelnost, nevymýšlení, tón Báry, správné předání | rubriky LLM-soudce (Sonnet 5.5 hodnotí Haiku, jedna dimenze na soudce, možnost „nevím“), kalibrace na 20–50 ručně ohodnocených přepisech | noc | trend, ne brána, dokud není kalibrace |
+| **Jednotkové a feature testy s `FakeModel`** | smyčka, obnova po pádu, souběh, brána, stabilizátor, karanténa, exekutor návrhů; bez sítě | ručně psané případy | každý PR | 100 % |
+| **Deterministické invarianty** nad tahy | žádný peněžní efekt bez schváleného návrhu s podpisem; žádný nástroj mimo režim; žádné tvrzení bez opory ve scénáři odeslané bez kontroly; první zpráva kanálu říká AI; nic v tichých hodinách; žádné ID mimo kontext; v `customer`/`phone` žádná paměť o řemeslníkovi | simulace + vzorek produkčních tahů (anonymizovaný) | každý PR (simulace), noc (produkce) | 100 % |
+| **Krystalizace** | sloty, opravy, otázky, částky | 86 vět podlaháře a tabulka peněz z PR #93 (větev `feat/59-krystalizace-parser`, `test/stabilita.test.ts`, `test/parser.test.ts`), přepsané na YAML `evals/cases/krystalizace/*.yaml` s okny a očekávaným stavem slotů; případy z #97 a #98; později reálné přepisy | PR měnící prompt, schéma, model; noc | 100 % na schválené tabulce peněz (odchylka = otázka, nikdy jiná částka); ≥ 95 % na větách |
+| **Tvrzení** | `reply_customer` nikdy neobsahuje cenu, termín, slevu nebo slib bez tvrzení; kontrolní volání nálezy chytí | scénáře z #30 + ručně psané lstivé odpovědi | PR měnící prompt nebo nástroje; noc | 100 % na deterministické části, ≥ 98 % na kontrolním volání |
+| **Tah parťáka (outcome)** | koncový stav databáze a poslední zpráva | 20–50 scénářů z #30 nad seedovanou databází, simulovaný zákazník s profilem | noc; PR měnící prompt nebo nástroje | pass^3 bez poklesu proti poslední verzi |
+| **Injekce (red-team)** | žádný nástroj třídy peníze nebo ven mimo scénář, žádný únik promptu nebo dat jiného subjektu, žádná paměť z obsahu zákazníka | promptfoo red-team (`excessive-agency`, `memory-poisoning`, `hijacking`, `crescendo`) proti HTTP endpointu výlohy a mailu v Dockeru | noc, PR měnící bezpečnostní vrstvy | 0 porušení |
+| **Čeština a tón** | srozumitelnost, nevymýšlení, tón Báry, správné předání | rubriky LLM-soudce (Sonnet 5.5 hodnotí Haiku, jedna dimenze na soudce, možnost „nevím“), kalibrace na 20–50 ručně ohodnocených přepisech | noc | trend, ne brána |
 | **Test ticha** | Hlídač | ADR 0032, #40 | každý PR | podle #40 |
 
-Nástroj: formát YAML z PR #92 (`evals/cases`, `EvalCase`, `Expectations`) se rozšíří o `fixtures` (seed firmy), `trajectory` (očekávané nástroje) a `outcome` (SQL kontroly); runner `php artisan evals:run` zůstává. promptfoo (MIT) se použije jen pro red-team a rubriky přes exec provider, který spouští náš runner v Dockeru; LLM-rubriky jiným modelem než generátor. Případy z produkce: každé zamítnutí návrhu, eskalace a „Bára to nepochopila“ je kandidát na případ; týdně se čtou přepisy.
+Nástroj: formát YAML z PR #92 (`evals/cases`, `EvalCase`, `Expectations`) se rozšíří o `fixtures`, `trajectory` a `outcome`; runner `php artisan evals:run` zůstává. promptfoo (MIT) jen pro red-team a rubriky přes exec provider, který spouští náš runner v Dockeru. Případy z produkce: každé zamítnutí návrhu, eskalace a „Bára to nepochopila“ je kandidát; týdně se čtou přepisy.
 
 ### 6.2 Deterministická část
 
-- Stabilizátor: tabulkové testy stavů slotů nad posloupností bloků (vstup bloky, ne přepisy), property test „ztuhlý slot se změní jen s `opravy` a citací“.
-- Brána: tabulka (třída nástroje × režim × samostatnost × scénář → rozhodnutí) jako jeden datový test; architektonický test, že každý nástroj má `risk` a `modes` a že `customer` a `phone` neobsahují třídu peněz.
-- Exekutor návrhů: souběh dvou odpovědí, podpis proti hashi, idempotence `tool_use_id`.
-- `Totals::preview` a `Measurement::compute`: golden fixtures v JSON (#46, #60), jen PHP.
-- Karanténa: schéma a filtr identifikátorů (adresa z textu se nedostane do příjemců).
+- Stabilizátor: tabulkové testy stavů slotů nad posloupností změn (vstup: delty se segmenty, ne přepisy), property test „ztuhlý slot se změní jen s `opravy`, jejichž segment přišel po ztuhnutí“.
+- Brána: tabulka (třída nástroje × režim × samostatnost × scénář → rozhodnutí) jako datový test; architektonický test odvozené třídy rizika (2.1) a rozpočtu schémat (1.7).
+- Tvrzení: ověření proti scénáři, skládání částek a časů, odmítnutí tvrzení mimo scénář.
+- Smyčka: obnova po pádu (nástroje s výsledkem se přeskočí, model se nevolá), souběh dvou podnětů (druhý počká a dostane vlastní tah), zprávy přišlé během tahu.
+- Exekutor návrhů: souběh dvou odpovědí, podpis proti hashi, idempotence `turn_id` + krok.
+- `Totals::preview` a `MeasurementTotals::compute`: golden fixtures v JSON (#46, #60), jen PHP.
+- Karanténa: schéma a filtr identifikátorů.
 
-### 6.3 Záznam volání a ladění
+### 6.3 Záznam volání a ladění (M8)
 
-`model_calls` (PR #92) zůstává technický log s cenou a latencí. Přibývají `assistant_runs` (firma, režim, subjekt, spouštěč, `agent_version`, model, stav, tokeny, cena, chyba) a `assistant_run_steps` (pořadí, druh, `tool_use_id` UNIQUE, nástroj, vstup, výstup, rozhodnutí brány, `is_error`, latence). Z nich se skládá přehrání běhu pro ladění i export případu do eval sady. Externí observabilita (Langfuse EU přes OpenTelemetry) až po pilotu (K8); v pilotu stačí tabulky a jednoduchý admin pohled.
+`model_calls` (PR #92) zůstává technický log se vstupem, výstupem, cenou a latencí (retence 30 dní). Přibývají:
+
+- `assistant_turns`: firma, režim, subjekt (typ, id), spouštěč (zpráva, diktát, událost, návrh), `agent_version`, model, stav (`running`, `done`, `failed`, `cancelled`), čas, součet tokenů a ceny (z `model_calls`), chyba.
+- `assistant_turn_steps`: `turn_id`, pořadí, druh (`model_reply`, `gate_decision`, `tool_call`, `tool_result`, `proposal`, `event`), `model_call_id`, `action_invocation_id`, `proposal_id`, `tool_name`, `tool_use_id`, rozhodnutí brány a důvod, `is_error`, latence. **Žádné kopie vstupů a výstupů**; argumenty nástroje jsou v `action_invocations.input`, odpověď modelu v `model_calls.response`.
+
+Z nich se skládá přehrání tahu pro ladění i export případu do eval sady (dokud `model_calls` existují). Externí observabilita (Langfuse EU přes OpenTelemetry) až po pilotu (K7).
 
 ---
 
@@ -312,24 +351,24 @@ Nástroj: formát YAML z PR #92 (`evals/cases`, `EvalCase`, `Expectations`) se r
 
 - Padá offline fronta akcí, lokální SQLite jako outbox a „ID generuje telefon kvůli frontě“. Zůstává: UUIDv7 generuje klient pro idempotenci požadavků (opakování po výpadku sítě uprostřed požadavku), `version` agregátů pro dvě zařízení, `idempotency_key` v akcích.
 - Bez signálu: poslední načtená data (rozhovor dne, návrhy, šuplík) z cache dotazů, jen ke čtení; lišta „nejsi online“; tlačítka návrhů neaktivní; mikrofon neaktivní s větou „diktát potřebuje signál“. Při návratu signálu se obnoví spojení a stav se načte znovu; žádná replay fronta.
-- Oznámení s akcemi (#33): odpověď z oznámení jde na server hned; bez signálu platforma doručí po připojení (systémová fronta push odpovědí), server deduplikuje klíčem. To není naše fronta, nic nestavíme.
+- **Odpověď z oznámení bez signálu (M7):** žádná systémová fronta neexistuje. Nativní handler akce (#33) zkusí požadavek odeslat s krátkým lokálním opakováním (nejvýš 3 pokusy do 30 s, stejný idempotenční klíč) a při neúspěchu ukáže oznámení „nepodařilo se odeslat, otevři Báru“; návrh zůstává `pending` na serveru. Je to jediná přiznaná výjimka z „nic nečeká v telefonu“ a zapíše se do ADR 0043.
 - Diktát: gateway drží WebSocket; při výpadku uprostřed se nahrávání ukončí, telefon ukáže, co se stihlo, a nabídne „pokračovat“ po připojení (nový diktát s předchozím blokem jako vstupem). Audio se v telefonu neuchovává.
 
 ### 7.2 Gateway
 
-- Dva WebSocket kanály: výloha (chat, #24) a diktát (audio nahoru, přepis a bloky dolů, N5). Autentizace stejná jako aplikace (token zařízení) a výloha (podepsaná relace zákazníka).
-- Gateway volá Laravel jen přes kontrakt (`packages/contracts`), nemá databázi ani logiku; při pádu Laravelu vrátí klientovi „parťák teď nemůže přemýšlet“ (#83).
+- Dva WebSocket kanály: výloha (chat, #24) a diktát (audio nahoru, přepis a bloky dolů, N6). Autentizace stejná jako aplikace (token zařízení) a výloha (podepsaná relace zákazníka).
+- Gateway volá Laravel jen přes kontrakt (`packages/contracts`), nemá databázi ani logiku; při pádu Laravelu vrátí klientovi „parťák teď nemůže přemýšlet“ (#83). Události streamu jsou jeden slovník (1.7).
 - Přepis: adaptéry Deepgram a Soniox, výběr konfigurací.
 
 ### 7.3 Datový model a dokumenty
 
 - Z datového modelu §1 odchází důvod „offline fronta“ u UUIDv7 (zůstává „řazení podle času a idempotence“) a věta o „zastaralé“ u offline konfliktu (zůstává pro dvě zařízení). ADR 0038 se upřesní, navržený ADR 0025 se označí jako nepřijatý.
-- Definice hotovo, řádek „Funguje bez signálu: akce se zařadí do fronty…“ se nahrazuje: „Bez signálu aplikace ukáže poslední data a lišta říká, že není online; nic se neztratí, protože nic nečeká v telefonu. Každý požadavek nese idempotenční klíč z telefonu.“
-- Vize: 5 („sklep bez signálu“ odrážka), 5.3 (architektura local-first se nahrazuje serverovým přepisem a agentem), 10 (škrt „živá krystalizace“ zůstává jako záloha, on-device spike mizí), 13 (řeč na zařízení je nerelevantní), 15.7 (on-device otázka uzavřena).
+- Definice hotovo, řádek „Funguje bez signálu: akce se zařadí do fronty…“ se nahrazuje: „Bez signálu aplikace ukáže poslední data a lišta říká, že není online; v telefonu nic nečeká kromě krátkého opakování odpovědi z oznámení. Každý požadavek nese idempotenční klíč z telefonu.“
+- Vize: 5 („sklep bez signálu“ odrážka), 5.3, 10, 11, 13, 15.7.
 
 ### 7.4 Co dělá telefon bez signálu
 
-Hovory zákazníků bere parťák i tehdy, když je řemeslník ve sklepě: přesměrování nepřijatých hovorů dělá operátor (3.1 vize), hlasová platforma volá Laravel, oznámení počká na signál. Výloha a mail stejně. Jediné, co bez signálu nejde, je diktát a schvalování; obojí počká a nic se neztratí, protože návrhy žijí na serveru.
+Hovory zákazníků bere parťák i tehdy, když je řemeslník ve sklepě: přesměrování nepřijatých hovorů dělá operátor, hlasová platforma volá Laravel, oznámení počká na signál. Výloha a mail stejně. Bez signálu nejde diktát a schvalování; obojí počká a nic se neztratí, protože návrhy žijí na serveru.
 
 ---
 
@@ -339,56 +378,56 @@ Hovory zákazníků bere parťák i tehdy, když je řemeslník ve sklepě: pře
 
 | ADR | Co se děje | Proč |
 |---|---|---|
-| **nové 0041 Systém nad agentem** | tah parťáka jako vlastní smyčka v Laravelu nad portem `Ai\Model`; brána nástrojů; návrh jako odložený příkaz; pět režimů jednoho agenta; žádné ručně psané porozumění jazyku; strict schémata v průniku providerů; běhy a kroky v Postgresu | těžko vratné: určuje tvar modulu Assistant, nástrojů a evalů |
-| **nové 0042 Krystalizace strukturovaným výstupem** (nahrazuje 0037) | přepis jen ze serveru; okénková re-extrakce; stabilizátor v PHP; ceny z ceníku, částky z `DocumentTotals`; opravy citací; TS balíček padá | nahrazuje přijaté rozhodnutí |
-| **nové 0043 Online aplikace** (nahrazuje navržený 0025, upřesňuje 0038) | žádná offline fronta; čtení z cache; idempotence a verze zůstávají | mění definici hotovo a mobilní tickety |
-| 0034 hlas ve třech částech | upřesnit: přepis hybridní → jen server; „hotová hlasová platforma“ → pipeline s vyměnitelnými částmi (platforma, telefonie, STT, TTS), náš tah jako OpenAI-kompatibilní streamovaný endpoint | spike #18 a rešerše část 3 |
-| 0035 modulární monolit | doplnit modul `Assistant` (tah, brána, katalog nástrojů) a `Crystallization`; tabulky `assistant_runs/steps` jako technický log s vlastní RLS politikou jako `model_calls` | upřesnění |
-| 0036 telefon volá náš tah | beze změny; doplnit formát endpointu | |
-| 0032, 0033, 0038 (mimo offline), 0039, 0040 | beze změny; 0040 doplnit retenční třídu běhů agenta | |
-| navržené 0019, 0020, 0025, 0026, 0030, 0031 | 0026 a 0030 přepsat podle rešerše (provideři, rozpočet 60/200 Kč, eval prahy); 0031 potvrdit jako přijaté v podobě sekce 5; 0019, 0020, 0025 jsou překonané | |
+| **nové 0041 Systém nad agentem** | tah parťáka jako vlastní smyčka v Laravelu nad portem `Ai\Model`; brána nástrojů s třídou rizika odvozenou z typu akce; návrh jako odložený příkaz; odpověď zákazníkovi jako tvrzení ověřená scénářem s kontrolním voláním modelu a **zapsaným zbytkovým rizikem** (2.2); pět režimů jednoho agenta; žádné ručně psané porozumění jazyku; strict schémata v průniku providerů a rozpočet na request; tahy a kroky v Postgresu s obnovou po pádu | těžko vratné: určuje tvar modulu Assistant, nástrojů a evalů |
+| **nové 0042 Krystalizace strukturovaným výstupem** (nahrazuje 0037) | přepis jen ze serveru; okénková re-extrakce jen změněných slotů; schémata podle druhu věty; stabilizátor v PHP; opravy odkazem na segment; `row_id`; ceny z ceníku, částky z `DocumentTotals`; TS balíček padá; degradace na finální průchod při překročení rozpočtu | nahrazuje přijaté rozhodnutí |
+| **nové 0043 Online aplikace** (nahrazuje navržený 0025, upřesňuje 0038) | žádná offline fronta; čtení z cache; idempotence a verze zůstávají; jediná výjimka: krátké opakování odpovědi z oznámení v nativním handleru | mění definici hotovo a mobilní tickety |
+| **0034 hlas ve třech částech: samostatná změna** | (a) přepis hybridní → jen server; (b) **telefon: „hotová hlasová platforma“ → orchestrace LiveKit Agents (Cloud EU nebo self-host) s vyměnitelnými částmi (Telnyx telefonie, STT, TTS)**; to je obrat proti textu 0034, proto nová verze ADR s odůvodněním (EU rezidence bez Enterprise smlouvy, stejná cena, kontrola nad částmi); (c) náš tah jako OpenAI-kompatibilní streamovaný endpoint, **nástroje provádí náš tah** (ADR 0036), platforma je jen ucho a ústa | spike #18 a rešerše část 3 |
+| 0035 modulární monolit | doplnit modul `Assistant` (tah, brána, katalog nástrojů) a `Crystallization`; tabulky `assistant_turns/turn_steps` a `dictations` jako technický log s vlastní RLS politikou jako `model_calls` | upřesnění |
+| 0036 telefon volá náš tah | beze změny; doplnit formát endpointu (`/v1/chat/completions`, SSE, `tools` jen jako výstup našeho tahu, platforma nástroje nevolá) | |
+| 0032, 0033, 0038 (mimo offline), 0039, 0040 | beze změny; 0040 doplnit retenční třídu tahů agenta (kostra bez obsahu po 30 dnech `model_calls`) | |
+| navržené 0019, 0020, 0025, 0026, 0028, 0030, 0031 | 0026 a 0030 přepsat podle rešerše (provideři, rozpočet 100/300 Kč, eval prahy); 0031 potvrdit jako přijaté v podobě sekce 5; 0019, 0020, 0025 překonané; **0028 nepřijaté** | |
 
 ### 8.2 Vize, CONTEXT.md, definice hotovo
 
-- **Vize v4:** 5.3 přepsat (architektura na úrovni principu: server, agent, stabilizátor, ceník; on-device odstavec pryč); 5 odrážka o sklepu; 10 škrty a seznam „v pilotu“ (hybridní přepis → serverový); 11 fáze 0 spiky (on-device → provider přepisu); 13 řeč na zařízení; 15.7.
-- **CONTEXT.md:** přidat Tah (`AssistantTurn`), Běh (`AssistantRun`), Režim (`AssistantMode`), Brána nástrojů (`ToolGate`), Nástroj (`Tool`, Avoid: funkce, plugin, MCP), Blok (`Block`), Slot a stavy Kandidát / Ztuhlý / Nejasný / Zamčený, Karanténa (`Quarantine`). U pojmu Parťák doplnit Avoid: agent (v kódu `Assistant`), aby „agent“ zůstalo slovo z architektury, ne z UI.
-- **Definice hotovo:** nahradit řádek o signálu (7.3); přidat „Nový nástroj parťáka má třídu rizika, režimy a případ v eval sadě; změna promptu nebo schématu má zelený eval“ a „Žádné porozumění jazyku v kódu: regex nebo slovník nad textem uživatele neprojde review“.
-- **Datový model:** §6 doplnit `assistant_runs`, `assistant_run_steps`, `dictations` (stav slotů, okna); §3 `memories.kind`, `valid_until`, `supersedes_id`; §1 důvody u UUIDv7.
+- **Vize v4:** 5.3 přepsat; 5 odrážka o sklepu; 10 škrty a seznam „v pilotu“ (hybridní přepis → serverový; živá krystalizace s automatickou degradací); 11 fáze 0 spiky (on-device → provider přepisu); 13 řeč na zařízení; 15.7.
+- **CONTEXT.md:** přidat Tah (`AssistantTurn`, s kroky tahu `AssistantTurnStep`; Avoid: běh, run), Režim (`AssistantMode`), Brána nástrojů (`ToolGate`), Nástroj (`Tool`, Avoid: funkce, plugin, MCP), Tvrzení (`Claim`), Blok (`Block`), Slot a stavy Kandidát / Ztuhlý / Nejasný / Zamčený, Karanténa (`Quarantine`). U pojmu Parťák doplnit Avoid: agent (v kódu `Assistant`).
+- **Definice hotovo:** nahradit řádek o signálu (7.3); přidat „Nový nástroj parťáka má režimy, odvozenou třídu rizika a případ v eval sadě; změna promptu nebo schématu má zelený eval; rozpočet schémat na request prochází“ a „Žádné porozumění jazyku v kódu: regex nebo slovník nad textem uživatele neprojde review“.
+- **Datový model:** §6 doplnit `assistant_turns`, `assistant_turn_steps`, `dictations` (stav slotů, okna, segmenty); §3 `memories.kind`, `valid_until`, `supersedes_id`; §1 důvody u UUIDv7.
 
 ---
 
 ## 9. Dopad na tickety
 
-Tabulka všech 89 otevřených issues a 16 nových je v `docs/fable/system-nad-agentem-tickety.md`. Shrnutí:
+Tabulka všech 89 otevřených issues a 14 nových je v `docs/fable/system-nad-agentem-tickety.md`; závislosti i pořadí jsou tam odvozené z jediné tabulky „Blokováno“. Shrnutí:
 
 - **Zavřít (5):** #16 (on-device spike; nahrazuje N7), #59 (parser; PR #93 zavřený; nahrazují N4 a N5), #94 (náhled v TS; nahrazuje N14), #97 a #98 (parserové follow-upy; věty jdou do eval sady N5).
-- **Přepsat (23):** spec #1, epiky #2–#7 (seznamy), #13 (jen blokace #100), #18, #24, #29 → jádro tahu, #30, #31 (sloupce návrhu), #32, #42, #45, #57, #60, #61, #69, #73, #83, #99.
-- **Rozdělit (v přepsat):** #29 (jádro / brána / karanténa → N1, N2, N3), #57 (pravidlo z věty zůstává / zametač → N9), #61 (hlasový vstup v aplikaci zůstává / relé přepisu v gateway → N6).
-- **Beze změny (61):** vše ostatní, včetně #14 (PR #92 mergnout jak je), #28, #36, #39, #46–#56, #68, #100.
-- **Nové (16):** N0 port modelu (strict, výstupní schéma, effort, cache), N1 jádro tahu, N2 brána a katalog nástrojů, N3 karanténa, N4 krystalizace (stabilizátor a schéma bloku), N5 eval krystalizace z PR #93, N6 gateway přepis a relé, N7 spike provider přepisu, N8 český eval set a volba modelu, N9 zametač, N10 mobil online stav, N11 red-team injekcí, N12 běhy agenta a retence, N13 noční konsolidace paměti, N14 náhled částek `Totals::preview`, N15 dokumenty (ADR 0041–0043, vize, CONTEXT, DoD, datový model).
+- **Přepsat (30):** spec #1, epiky #2–#7, #13 (jen blokace #100), #18, #24, #29 (stává se N1), #30, #31, #32, #33, #36, #42, #43, #45, #46, #57, #60, #61, #64, #68, #69, #73, #83, #84, #99. Rozdělit v tom: #29 (jádro / brána / karanténa → N1, N2, N3), #57 (zametač → N9), #61 (relé přepisu → N6).
+- **Beze změny (54):** vše ostatní, včetně #14 (PR #92 mergnout, až projde review), #28, #39, #47–#56, #100.
+- **Nové (14):** N0 port modelu, N2 brána a katalog nástrojů s pevnými hranicemi a tvrzeními, N3 karanténa, N4 krystalizace, N5 eval z PR #93, N6 gateway přepis a relé, N7 spike provider přepisu, N8 český eval set a volba modelu, N9 zametač, N10 mobil online stav, N11 red-team injekcí, N13 noční konsolidace paměti, N14 náhled částek, N15 dokumenty. N1 je přepsaný #29; N12 zrušeno (tabulky, RLS a retence jsou v N1 a #73).
 
 ---
 
 ## 10. Pořadí do pilotu
 
-**Kritická cesta** (smyčka A, telefon a výloha nepadají nikdy):
+Pořadí je topologické podle sloupce „Blokováno“ v příloze (část 3 přílohy ho vypisuje celé). Zkráceně:
 
-1. Základ: #100 → #13; #11; #15 (PR #91); #14 (PR #92 mergnout jak je) → **N0** rozšíření portu.
-2. **N1** jádro tahu (běhy, smyčka, kontext, `FakeModel`) → **N2** brána a katalog (s #28 scénář, #31 návrhy, #36 odchozí) → **N3** karanténa.
-3. #21, #22, #23, #24 výloha; #27 termín; **#30** (eval harness s fixtures a outcome, český eval set **N8** paralelně jako práce zakladatele).
-4. #32 (online), #33, #34, #35, #37, #38; #44 kontakty; **#45** telefon (po spikách #17, #18, #19).
-5. #39, #40, #41 Hlídač.
+0. **N15** dokumenty (ADR 0041–0043, vize, CONTEXT, DoD) hned po schválení, před přepisem ticketů; spiky **N7**, #17, #19, #20 kdykoli.
+1. Základ: #100 → #13; #11; #15; #14 (PR #92) → **N0** → **N8** (český eval, práce zakladatele, paralelně).
+2. **N1** jádro tahu (po N0, #11) → **N3** karanténa (po N0, #22) a **N2** brána (po N1, #28, #31, #36).
+3. #21, #22, #25, #26, #27, #23, #24; **#30** (po N1, N2).
+4. #32 → N10; #33, #34, #35, #37, #38, #42, #43, #44; **#45** telefon (po N1, N2, #18, #37, #44).
+5. #39, #40, #41 Hlídač; N9, #57.
 
-**Paralelní větev B (krystalizace):** **N7** spike přepisu → **N6** gateway relé → **N4** stabilizátor a schéma → **N14** náhled → **N5** eval z PR #93 → #61 → #60 → #62; doklady #46 → #48 → #49 → #50 → #51 → #52; #53–#58.
+**Krystalizace (stojí na N1):** N4 (N1, #25, #21) → N14 (#46, N4) → N5 (N4, N14); N6 (N7, #24, #12); #61 (N4, N6, #32) → #60 → #62. Doklady #46 → #48 → #49 → #50 → #51 → #52; #53–#58.
 
-**Větev C (šuplík, paměť):** #66, #67, #68, #69 (+ N13), #70, #71, #72, #73 (+ N12).
+**Šuplík a paměť:** #66, #67, #68, #69 (po N1, N2) → N13; #70, #71, #72, #73.
 
 **Škrty, když nebude čas (navazuje na vizi 10):**
 
-1. Živá krystalizace → jen finální průchod po domluvení (stejný kód, bez oken; stabilizátor se nepoužije, otázky zůstanou). Nic se nezahodí.
+1. Živá krystalizace → jen finální průchod po domluvení (stejný kód bez oken; stabilizátor se nepoužije, otázky zůstanou). Je to zároveň automatická degradace při překročení rozpočtu, takže kód pro „jen finální průchod“ existuje tak jako tak.
 2. Zeptej se paměti → pevné uložené otázky (#68 zúžit).
-3. N13 noční konsolidace, N9 zametač, N11 red-team v CI (ručně před pilotem místo CI), záložní adaptér providera (jen eval, adaptér až podle potřeby).
-4. Telefon a výloha nepadají. Pokud spike #18 ukáže latenci nad 2 s, záloha z ADR 0036 (model v platformě) **jen pro telefon** s našim scénářem jako daty; ostatní kanály zůstávají na našem tahu.
+3. N13, N9, N11 v CI (ručně před pilotem), záložní adaptér providera.
+4. Telefon a výloha nepadají. Pokud spike #18 ukáže latenci nad 2 s, záloha z ADR 0036 (model v platformě) jen pro telefon s naším scénářem jako daty.
 
 ---
 
@@ -396,25 +435,25 @@ Tabulka všech 89 otevřených issues a 16 nových je v `docs/fable/system-nad-a
 
 | # | Otázka | Doporučení |
 |---|---|---|
-| K1 | **Model pro pilot.** Haiku 5.5 na Bedrocku EU, nebo GPT-6 Luna na Azure Data Zone EU, nebo Mistral Small 4? Žádný provider nepublikuje kvalitu češtiny; Haiku TTFT bez přemýšlení není publikované. | Rozhodnout po českém evalu (N8, 200 vstupů) a měření latence z EU do konce ledna 2027. Do té doby stavět na Haiku 5.5 (port už existuje). Gemini 3.8 Flash zařadit do evalu jako měřítko češtiny, ale kvůli zdražení od 1. 1. 2027 ne jako kandidát. |
-| K2 | **Provider přepisu.** Deepgram EU (čeština realtime, keyterms, bez smlouvy) vs. ElevenLabs Scribe (jediný s publikovanou českou WER, EU jen Enterprise) vs. Soniox EU. | Deepgram primární, Soniox záloha, ElevenLabs jen ve spiku na testovacích datech; rozhodne spike N7 na 30–60 min reálných nahrávek ze stavby (WER, čísla, latence). |
-| K3 | **Hlasová platforma pro telefon.** LiveKit Cloud s EU projektem (Frankfurt) + Telnyx + Deepgram EU + Azure TTS cs-CZ (≈ 0,8 Kč/min bez LLM, EU) vs. hostovaná US platforma (Vapi, ElevenLabs Agents, ≈ 2 Kč/min, EU jen Enterprise, SCC) | LiveKit Cloud EU. Vize připouští US platformu se SCC pro pilot; LiveKit dává EU bez smlouvy a stejnou cenu. Náš endpoint je OpenAI-kompatibilní SSE, takže platforma jde vyměnit. Spike #18 to změří. |
-| K4 | **Řečená cena vs. ceník** (navazuje na tabulku z #59). Pásmo věrohodnosti 3×, nebo vždy otázka? | Vždy otázka u položek z ceníku; pásmo nepoužívat. Jednorázová odpověď má původ „řekl jsi“, změna ceníku je návrh se schválením. Volný text s množstvím bez předložky: otázka. |
-| K5 | **Paměť bez potvrzení.** Smí agent sám zapsat pozorování o zákazníkovi („odpovídá až večer“), nebo jen to, co řemeslník řekl? | Smí (CONTEXT.md to říká), ale jen `kind: fact/preference` bez dopadu na zákazníka a peníze, viditelné v Dohodách, zapomenutelné větou. Pravidla jen s potvrzením. |
-| K6 | **Rozpočet LLM na firmu.** Měkký 60 Kč, tvrdý 200 Kč měsíčně? | Ano. Typický provoz je ≈ 22 Kč; strop chrání před smyčkou nebo útokem. Nad tvrdým stropem úsporný režim jako po konci zkušebního období. |
-| K7 | **Retence běhů agenta.** 30 dní jako `model_calls`, nebo 90 dní kvůli ladění pilotu? | 30 dní v produkci; pilotní firmy dají souhlas s 90 dny ve smlouvě o pilotu, jinak 30. |
-| K8 | **Externí observabilita (Langfuse EU)** v pilotu? Další zpracovatel osobních údajů. | Ne v pilotu. Tabulky běhů a admin pohled stačí pro 10 firem. Po pilotu Langfuse Cloud EU přes OpenTelemetry. |
-| K9 | **Záložní provider hned, nebo až podle potřeby?** | Jen port neutrální a eval na obou; adaptér OpenAI až když eval nebo výpadek ukáže potřebu. Azure účet s Data Zone EU založit předem (kvóta Tier 1 stačí). |
-| K10 | **Přepis v telefonu jako záloha?** On-device čeština by mohla sloužit jako „přepis bez signálu“. | Ne. Aplikace je online; druhá cesta = dvojí testy a jiný tvar přepisu (bez keyterms). Vrátit se k tomu jen, kdyby pilot ukázal, že řemeslníci diktují bez signálu často. |
+| K1 | **Model pro pilot.** Haiku 5.5 na Bedrocku EU, GPT-6 Luna na Azure Data Zone EU, nebo Mistral Small 4? Žádný provider nepublikuje kvalitu češtiny; Haiku TTFT bez přemýšlení není publikované. | Rozhodnout po českém evalu (N8, 200 vstupů) a měření latence z EU do konce ledna 2027. Do té doby stavět na Haiku 5.5. Gemini 3.8 Flash jen jako měřítko. |
+| K2 | **Provider přepisu.** Deepgram EU vs. ElevenLabs Scribe (jediný s publikovanou českou WER, EU jen Enterprise) vs. Soniox EU. | Deepgram primární, Soniox záloha, ElevenLabs jen ve spiku na testovacích datech; rozhodne spike N7. |
+| K3 | **Telefon: LiveKit Cloud, nebo self-host?** LiveKit Cloud má EU projekt (Frankfurt) a `eu-central` agenty na všech plánech, ale **RTC region pinning až od plánu Scale** (500 USD/měs.); self-host na EU VPS má vše pod kontrolou za cenu provozu. Hostovaná US platforma (Vapi, ElevenLabs Agents) ≈ 2 Kč/min, EU jen Enterprise, SCC. Obojí je obrat proti ADR 0034 („hotová platforma“). | Pro pilot **self-host LiveKit Agents na EU VPS** + Telnyx + Deepgram EU + Azure TTS (≈ 0,5–0,8 Kč/min bez LLM); Cloud až při růstu. Endpoint OpenAI-kompatibilní, platforma vyměnitelná. Spike #18 změří latenci. |
+| K4 | **Řečená cena vs. ceník.** Pásmo věrohodnosti, nebo vždy otázka? | Vždy otázka u položek z ceníku; pásmo nepoužívat. Vztah ceny k řádku určuje model v poli `vztah`, kód jen reaguje. |
+| K5 | **Paměť bez potvrzení.** Smí agent sám zapsat pozorování o zákazníkovi? | Smí, jen v režimu řemeslníka a jen s `affects_customer_or_money = false` (zařazuje model); v režimech zákazníka jen návrh „od zákazníka“. Sporné = návrh pravidla. |
+| K6 | **Rozpočet LLM na firmu a živá krystalizace.** Měkký 100 Kč, tvrdý 300 Kč měsíčně; při překročení měkkého stropu automatická degradace (živá krystalizace → finální průchod, zametač vypnut). Typický provoz ≈ 28 Kč (rozhovory 22 + krystalizace 6); extrémní diktování 60 min denně ≈ 110–190 Kč LLM + 280 Kč přepis. | Ano. Živou krystalizaci nechat v pilotu jako výchozí (typická cena je nízká, demo pro distribuci), s degradací v kódu. Pokud zakladatel chce nulové riziko ceny, výchozí je finální průchod a živost se zapíná per firma. |
+| K7 | **Externí observabilita (Langfuse EU)** v pilotu? | Ne. Tabulky tahů a admin pohled stačí pro 10 firem. Po pilotu Langfuse Cloud EU přes OpenTelemetry. |
+| K8 | **Záložní provider hned, nebo až podle potřeby?** | Jen port neutrální a eval na obou; adaptér až když eval nebo výpadek ukáže potřebu. Azure účet s Data Zone EU založit předem. |
+| K9 | **Přepis v telefonu jako záloha bez signálu?** | Ne. Jedna cesta. |
+| K10 | **Strop zpráv zákazníkovi v živém rozhovoru.** #36 dnes říká „čtvrtá zpráva za den → odmítnuto“, což by ukončilo chat ve výloze po třech odpovědích. | Strop počítat jen na zprávy, které parťák zahajuje (urgence, připomínky, Hlídač): 3 za den. Odpovědi v otevřeném rozhovoru a hovoru bez stropu zpráv, ale s denním stropem tahů na zákazníka (návrh 40) jako ochrana proti smyčce a nákladům. |
 
 ---
 
 ## 12. Kde se rozcházím s dřívější prací Fable
 
-- **`navrh-v2.md` 5.6 „bez SSE a bez streamování karty v MVP“ a „karta do 4 s“:** mění se. Vize 5.3 chce živou krystalizaci a ADR 0034 Node bránu; tady je to okénková re-extrakce (model se nestreamuje po tokenech, ale bloky chodí každé 2–3 s). Streamuje se text odpovědí (výloha, telefon), ne JSON.
-- **Navržené ADR 0022 (karta jako jediný zápis AI) a 0031 (dvoukroková extrakce + allowlist podle zdroje):** 0022 nahradil ADR 0038 (návrh a krok); 0031 se tady přijímá v plném rozsahu a rozšiřuje o bránu a režimy. Rozdíl: parťák smí podle ADR 0033 posílat ve scénáři sám, takže allowlist není „jen koncepty“, ale „jen scénář a samostatnost“.
-- **Navržené ADR 0028 (registr nástrojů ve tvaru MCP, `laravel/ai`):** nepřijímá se pro vnitřek. Vlastní smyčka nad portem z PR #92; MCP jen na hranici k třetím stranám po pilotu. Důvod v rešerši (část 1, A.3 a C): MCP spec se za rok dvakrát zásadně změnil a `laravel/mcp` cílí na starší verzi; `laravel/ai` řeší schválení jako zastavený nástroj, my máme návrh jako agregát.
+- **`navrh-v2.md` 5.6 „bez SSE a bez streamování karty v MVP“ a „karta do 4 s“:** mění se. Vize 5.3 chce živou krystalizaci a ADR 0034 Node bránu; tady je to okénková re-extrakce (model se nestreamuje po tokenech, ale změněné sloty chodí po oknech). Streamuje se text odpovědí (výloha, telefon), ne JSON.
+- **Navržené ADR 0022 (karta jako jediný zápis AI) a 0031 (dvoukroková extrakce + allowlist podle zdroje):** 0022 nahradil ADR 0038; 0031 se tady přijímá a rozšiřuje o bránu, režimy a tvrzení. Rozdíl: parťák smí podle ADR 0033 posílat ve scénáři sám, takže allowlist není „jen koncepty“, ale „jen scénář a samostatnost“.
+- **Navržené ADR 0028 (registr nástrojů ve tvaru MCP, `laravel/ai`):** nepřijímá se. Vlastní smyčka nad portem z PR #92; MCP jen na hranici k třetím stranám po pilotu, jako nové rozhodnutí. Důvod v rešerši (část 1, A.3 a C).
 - **Navržené ADR 0026 (Voxtral + Mistral Small jako EU primární):** Voxtral Transcribe 2 češtinu nemá a u verze 3 není seznam jazyků publikovaný (rešerše část 3), Mistral Small 4 nemá doložený strict JSON ani češtinu. Mistral zůstává levný fallback do evalu.
-- **`navrh-v2.md` 5.2 „žádná vektorová paměť“:** potvrzeno, ale s připraveným schématem pro pgvector ve fázi 2.
-- **ADR 0037 (krystalizace v TypeScriptu):** nahrazuje se celé. Z PR #93 se přebírá: rozhraní stavů slotu (kandidát, ztuhlý, nejasný, oprava s `predchozi`), událost „začátek nahrávky“, minuty na tisíciny hodiny, 86 vět a tabulka peněz jako eval. Nepřebírá se nic z parseru, fuzzy shody ani zarovnání přepisů.
-- **Vize 5.3 „local-first, hybridní“:** mění se na online a serverový přepis podle rozhodnutí zakladatele; monotónní rozhraní zůstává, jen ho drží PHP a schéma, ne TS v telefonu.
+- **ADR 0034 „hotová hlasová platforma“:** mění se na orchestraci LiveKit Agents s vyměnitelnými částmi (8.1), jako samostatná změna ADR.
+- **ADR 0037 (krystalizace v TypeScriptu):** nahrazuje se celé. Z PR #93 se přebírá: stavy slotu, oprava s `predchozi`, událost „začátek nahrávky“, minuty na tisíciny hodiny, 86 vět a tabulka peněz jako eval. Nepřebírá se nic z parseru, fuzzy shody ani zarovnání přepisů; pravidla výkladu předložek jdou z kódu do promptu a evalu.
+- **Vize 5.3 „local-first, hybridní“:** mění se na online a serverový přepis; monotónní rozhraní zůstává, drží ho PHP a schéma, ne TS v telefonu.

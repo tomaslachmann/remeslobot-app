@@ -34,7 +34,7 @@ Osm vět, které platí pro každé rozhodnutí o produktu. Všechno ostatní v 
 
 Sami na sebe, nebo s jedním až dvěma lidmi. Věk neřešíme.
 
-**První pilot: podlahář** (tchán zakladatele, design partner č. 1, zdarma). Dalších 9 platících z jeho sítě: podlaháři, prodejna podlah, kolegové ze staveb. Podlahář je dobrý test, že produkt není instalatérský hardcode: ceny za m² a metr, zaměření před nabídkou, výpočet plochy z řeči.
+**První pilot: podlahář** (tchán zakladatele, design partner č. 1, zdarma). Dalších 9 platících z jeho sítě: podlaháři, prodejna podlah, kolegové ze staveb. Podlahář je dobrý test, že produkt není instalatérský hardcode: ceny za m² a metr, zaměření před nabídkou, výpočet plochy z řeči (po pilotu, další modul vět).
 
 **Zatím ne:** kadeřnice, masérky, kosmetičky. Mají jiný provozní model (rezervace, telefon, desítky lidí denně, bez faktur). Dostanou jiného parťáka ve fázi 4. Firmy s dispečinkem, sklady a účtárnou: mimo.
 
@@ -253,7 +253,7 @@ Typy musí jít od sebe poznat na první pohled a schválení je nejvýraznějš
 
 Ťukneš na mikrofon a mluvíš: *„Horáková, hodina a půl, baterie čtrnáct set, fakturuj.“* Zatímco mluvíš, v rozhovoru vzniká blok: Horáková, „1,5 h × 650“, „baterie 1 400“, „faktura 2 375 Kč“. Domluvíš a zbývá schválit. Faktura mění, co zákazník platí, takže schválení potvrdí obličej (5.4).
 
-Stejně vzniká zaměření na místě („obývák pět dvacet krát čtyři, chodba tři krát jedna dvacet“ → výměra s plochami a metry lišt; z něj jedním potvrzením nabídka a materiál do Zápisníku) a odpověď po návštěvě („dvacet dva metrů vinyl, lišty, pošli jí nabídku“ → rozpracovaná nabídka). Rozhovor u zákazníka Bára nikdy neposlouchá ani nenahrává.
+Po pilotu, jako další moduly vět, stejně vzniká zaměření na místě („obývák pět dvacet krát čtyři, chodba tři krát jedna dvacet“ → výměra s plochami a metry lišt; z něj jedním potvrzením nabídka a materiál do Zápisníku) a odpověď po návštěvě („dvacet dva metrů vinyl, lišty, pošli jí nabídku“ → rozpracovaná nabídka). Rozhovor u zákazníka Bára nikdy neposlouchá ani nenahrává.
 
 **Jak se nepřestane věřit tomu, co vidíš (monotónní rozhraní):**
 - Blok má **sloty** (kdo, co, kolik, celkem). Slot se nejdřív ukáže jako kandidát, viditelně nejistý, a ztuhne, když ho další kus řeči nezmění.

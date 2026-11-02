@@ -220,7 +220,7 @@ _Avoid_: uložená položka, produkt
 
 **Jednotka**:
 V čem se měří množství položky ceníku, nabídky a dokladu: m, m², m³, ks, nebo h. Nákup v Zápisníku má jednotku volnou (balení, kýbl).
-_Kód_: Unit (`m`, `m2`, `m3`, `ks`, `h`)
+_Kód_: Unit
 _Avoid_: bm, běžný metr
 
 ## Doklady a peníze
@@ -416,8 +416,8 @@ _Kód_: AssistantTurnStep
 _Avoid_: krok (bez přívlastku je to záznam deníku)
 
 **Režim**:
-V jakém kanálu a za koho tah běží: rozhovor s řemeslníkem, zákazník (výloha, mail, SMS, sdílení), telefon, Hlídač (s podrežimem na pozadí pro zametač a konsolidaci paměti), nebo diktát. Určuje nástroje, model a rozpočet, ne povahu parťáka.
-_Kód_: AssistantMode (`tradesman`, `customer`, `phone`, `watcher`, `dictation`); podrežim `background`
+V jakém kanálu a za koho tah běží: rozhovor s řemeslníkem, zákazník (výloha, mail, SMS, sdílení), telefon, Hlídač (s podrežimem na pozadí pro zametač a konsolidaci paměti), nebo diktát. Určuje, co parťák smí a kolik smí stát, ne jeho povahu.
+_Kód_: AssistantMode
 _Avoid_: kanál (to je cesta zprávy), samostatnost
 
 **Nástroj**:
@@ -426,7 +426,7 @@ _Kód_: Tool
 _Avoid_: funkce, plugin, MCP
 
 **Brána nástrojů**:
-Kód, který o každém volání nástroje rozhodne: proveď, udělej z toho návrh, nebo odmítni.
+Kontrola každého úkonu, který chce parťák v tahu udělat: úkon se provede, stane se z něj návrh ke schválení, nebo se odmítne.
 _Kód_: ToolGate
 _Avoid_: brána (bez přívlastku), guard, filtr, moderace
 
@@ -436,7 +436,7 @@ _Kód_: Claim
 _Avoid_: fakt, citace
 
 **Šablona zprávy**:
-Zpráva zákazníkovi složená kódem bez modelu: potvrzení, urgence, upomínka, nebo předání („Tohle vám řekne pan Hájek sám, napíšu mu to.“). Údaje doplní kód z tvrzení.
+Pevně daná zpráva zákazníkovi: potvrzení, urgence, upomínka, nebo předání („Tohle vám řekne pan Hájek sám, napíšu mu to.“).
 _Kód_: MessageTemplate
 _Avoid_: šablona (bez přívlastku je to šablona pravidla oboru)
 
@@ -446,7 +446,7 @@ _Kód_: Handoff
 _Avoid_: eskalace, předávací protokol (to je předání hotové práce)
 
 **Karanténa**:
-Čtení zprávy z mailu, SMS nebo sdílení modelem bez nástrojů a bez dat firmy, které z ní vytáhne jen pevnou strukturu.
+Bezpečné přečtení zprávy od cizího odesílatele, ze které se vezme jen to podstatné. Projde jí zpráva z mailu, SMS a sdílení dřív, než na ni parťák odpoví, a přepis hovoru, když z něj vzniká vzkaz.
 _Kód_: Quarantine
 _Avoid_: filtr, sanitizace
 
@@ -464,7 +464,7 @@ _Avoid_: políčko, pole formuláře
 
 **Stav slotu**:
 Prázdný (nic neřečeno), kandidát (hodnota je, ale ještě se může změnit), ztuhlý (přežil další kus řeči beze změny a mění ho jen výslovná oprava), nejasný (parťák se po domluvení zeptá), nebo zamčený (řemeslník na něj ťukl a nic ho nezmění).
-_Kód_: SlotState (`prazdny`, `kandidat`, `ztuhly`, `nejasny`, `zamceny`)
+_Kód_: SlotState
 
 ## Zápisník
 

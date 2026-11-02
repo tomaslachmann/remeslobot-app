@@ -36,7 +36,8 @@ Blok 7c už existuje. Doplnit:
 - odložení z notifikace („za hodinu“, „zítra ráno“);
 - přehled všech připomínek a úkolů na jednom místě: přihrádka Zápisník (C7).
 
-### A4. Zaměření jako blok (klíčové pro podlaháře)
+### A4. Zaměření jako blok (klíčové pro podlaháře, po pilotu)
+- V pilotu krystalizuje jen faktura, položka a termín; zaměření z diktátu je další modul vět po pilotu (ADR 0042).
 - Diktuješ na místě: „obývák pět dvacet krát čtyři, chodba tři krát jedna dvacet, dveře dvakrát“. Bára skládá místnosti s rozměry, plochou a počtem metrů lišt.
 - U každého čísla je původ (řekl jsi v 14:12) a co je nejasné, je označené („chodba: jedna dvacet, nebo dvacet?“).
 - Prořez jako pravidlo („k vinylu přidávej 8 %“), které se uloží do Dohod.

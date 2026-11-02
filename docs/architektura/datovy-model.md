@@ -115,7 +115,7 @@ erDiagram
 |---|---|---|
 | `rooms` | `person_id` | jedna místnost na zákazníka (UNIQUE) |
 | `room_messages` [A] | `room_id`, `job_id` (kapitola, volitelně), `author_kind` (`customer`, `assistant`, `tradesman`), `initiated_by` (`assistant`, `tradesman`, `reply`; u návrhu ke schválení se určí při jeho vzniku), `author_person_id` (kontaktní osoba ≠ zákazník), `direction`, `channel` (`storefront`, `sms`, `email`, `phone`, `share`), `body`, `status` (viz 9.4, v kanálu `phone` i `unspoken`), `dispatch_after`, `provider`, `provider_message_id`, `idempotency_key`, `delivered_at`, `read_at` | **UNIQUE `(provider, provider_message_id)`** pro příchozí; odchozí od parťáka je jen `reply_customer` po kontrole tvrzení, nebo šablona zprávy, v počtu podle invariantu odchozí zprávy (ADR 0041); při `persons.assistant_mode = silent` jen šablona předání; tiché hodiny a strop zpráv platí jen pro `initiated_by = assistant` |
-| `calls` | `message_id`, `recording_file_id`, `transcript`, `duration_s`, `outcome` (`handled`, `taken_over`, `missed`, `private_message`), `ai_disclosed_at`, `recording_announced_at` | soukromý hovor se nenahrává (`recording_file_id` NULL) |
+| `calls` | `message_id`, `recording_file_id`, `transcript`, `duration_s`, `outcome` (`handled`, `transferred`, `missed`, `private_message`), `ai_disclosed_at`, `recording_announced_at` | soukromý hovor se nenahrává (`recording_file_id` NULL) |
 | `attachments` | `message_id`, `file_id` | |
 | `conversation_entries` | `user_id`, `local_date`, `seq`, `kind` (`text_user`, `text_assistant`, `block`, `proposal_ref`, `step_ref`, `day_summary`, `dictation`), `body jsonb`, `refs` | rozhovor s parťákem; nikdy se nemíchá s `room_messages`; diktát k místnosti má `refs.room_id` a zákazník ho nevidí |
 | `files` | `storage_key`, `mime`, `sha256`, `subject_type`, `subject_id`, `retention_class` | fotky, PDF, nahrávky; výmaz maže i objekt v úložišti |
@@ -151,9 +151,9 @@ Tahy parťáka, krystalizace a útrata jsou technické logy mimo `Actions::run` 
 
 | Tabulka | Klíčové sloupce | Invarianty |
 |---|---|---|
-| `assistant_turns` | `mode` (`tradesman`, `customer`, `phone`, `watcher`, `dictation`), `submode` (`background` u `watcher`, jinak NULL), `subject_type/id`, `trigger` (zpráva, diktát, událost, návrh), `agent_version`, `model`, `state` (`running`, `done`, `failed`, `cancelled`), součet tokenů a ceny, `error` | na subjekt běží nejvýš jeden tah; po retenci `model_calls` zůstane kostra (ADR 0040) |
+| `assistant_turns` | `mode` (`tradesman`, `customer`, `phone`, `watcher`, `dictation`), `submode` (`background` u `watcher`, jinak NULL), `subject_type/id`, `trigger` (zpráva, diktát, událost, návrh), `agent_version`, `model`, `state` (`running`, `done`, `failed`, `cancelled`), součet tokenů a ceny, `error` | asynchronní tah (`WithoutOverlapping`) běží na subjekt nejvýš jeden; hovor řadí zámek na `call_id` (ADR 0036), diktát okna podle `seq` (ADR 0042); po retenci `model_calls` zůstane kostra (ADR 0040) |
 | `assistant_turn_steps` | `turn_id`, pořadí, `kind` (`model_reply`, `gate_decision`, `tool_call`, `tool_result`, `proposal`, `event`), `model_call_id`, `action_invocation_id`, `proposal_id`, `tool_name`, `tool_call_id`, rozhodnutí brány nástrojů a důvod, `is_error`, `latency_ms` | žádné kopie vstupů a výstupů modelu; krok `model_reply` se zapíše před prvním nástrojem; klíče idempotence podle ADR 0041 |
-| `dictations` | stav slotů, okna (`seq`), finální segmenty (`segment_id`, text, čas) | okna sériově podle `seq`, nejvýš 40 oken a 3 minuty |
+| `dictations` | stav slotů (`prazdny`, `kandidat`, `ztuhly`, `nejasny`, `zamceny`), okna (`seq`), finální segmenty (`segment_id`, text, čas) | okna sériově podle `seq`, nejvýš 40 oken a 3 minuty; text segmentů má retenci obsahu `model_calls` a maže ho i výmaz člověka a firmy, kostra zůstane; odkaz na smazaný segment ukáže „zdroj smazán“ (ADR 0040) |
 | `company_spend_days` | `local_date`, útrata za den | jen čísla; mimo retenci a výmaz člověka, zaniká se smazáním firmy; zápis není best-effort |
 
 ---
@@ -177,7 +177,7 @@ erDiagram
 
 | Tabulka | Klíčové sloupce | Invarianty |
 |---|---|---|
-| `price_list_items` [A] | `name`, `unit`, `unit_price`, `price_basis` (`net`, `gross`), `vat_code`, `state` (`confirmed`, `unconfirmed`), `origin`, `use_count` | parťák zákazníkovi říká jen `confirmed` |
+| `price_list_items` [A] | `name`, `unit` (`m`, `m2`, `m3`, `ks`, `h`), `unit_price`, `price_basis` (`net`, `gross`), `vat_code`, `state` (`confirmed`, `unconfirmed`), `origin`, `use_count` | parťák zákazníkovi říká jen `confirmed` |
 | `vat_rates` | `code`, `rate_bp`, `valid_during daterange` | sdílená data; sazba se vybírá podle DUZP |
 | `quotes` [A] | `job_id`, `state` (`draft`, `sent`, `accepted`, `declined`, `expired`) | vícepráce = další `quotes` u zakázky |
 | `quote_revisions` | `revision_no`, `price_basis`, `totals jsonb`, `valid_until`, `sent_at` | neměnná po odeslání; zákazník vidí poslední |
@@ -271,7 +271,8 @@ stateDiagram-v2
   [*] --> queued: dispatch_after = teď + okno na vrácení
   queued --> undone: řemeslník vrátil
   queued --> dispatching
-  queued --> unspoken: telefon, odpověď zahozená před vyslovením
+  queued --> unspoken: telefon, další /turns s replaces_seq
+  queued --> sent: telefon, další /turns bez replaces_seq nebo /end
   dispatching --> sent: poskytovatel potvrdil
   dispatching --> unknown: timeout
   unknown --> sent: dohledáno u poskytovatele
@@ -281,7 +282,7 @@ stateDiagram-v2
   delivered --> read
 ```
 
-SMS se z `unknown` nikdy neposílá znovu bez dohledání. Tiché hodiny a strop zpráv kontroluje kód před `dispatching`, jen u `initiated_by = assistant`. Okno na vrácení mají jen mail a SMS; zpráva do výlohy a v hovoru má `dispatch_after = teď` (ADR 0041). `unspoken` (nevysloveno) je jen v kanálu `phone`: odpověď tahu, kterou hlasová vrstva zahodila, protože volající mluvil dál; zůstává v historii a jako vyslovená se nepočítá (ADR 0036).
+SMS se z `unknown` nikdy neposílá znovu bez dohledání. Tiché hodiny a strop zpráv kontroluje kód před `dispatching`, jen u `initiated_by = assistant`. Okno na vrácení mají jen mail a SMS; zpráva do výlohy a v hovoru má `dispatch_after = teď` (ADR 0041). V kanálu `phone` zpráva nejde přes `dispatching`: dohraná odpověď přejde do `sent`, když přijde další `/turns` bez `replaces_seq` nebo `/end`; `unspoken` (nevysloveno) je odpověď, kterou hlasová vrstva zahodila, protože volající mluvil dál (`replaces_seq`); zůstává v historii a jako vyslovená se nepočítá (ADR 0036, návrh §2.2).
 
 ### 9.5 Doklad
 

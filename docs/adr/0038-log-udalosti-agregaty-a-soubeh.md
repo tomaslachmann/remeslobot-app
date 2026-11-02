@@ -32,6 +32,12 @@ Upřesnění z implementace (#11):
 - **`tx_id` platí jen v clusteru, kde vznikl.** Logická obnova (`pg_dump`/`pg_restore`) do nového clusteru začne čítač transakcí znovu, takže kurzor by stál za všemi novými událostmi a tiše by je přeskočil. Funkce proto kurzor s transakcí za `pg_snapshot_xmax` odmítne chybou („cursor from another cluster“). Po logické obnově vlastník schématu nastaví starým událostem `tx_id = '0'` a každému kurzoru `(last_tx_id, last_seq) = ('0', poslední zpracované seq)` (postup v README). Fyzická obnova (zálohy WAL, replika) čítač zachová.
 - Zatím bez `correlation_id` a typovaných vazeb `job_id`, `person_id`, `document_id` z datového modelu: přidají je tickety, které zavedou korelaci tahů a tabulky zakázek, lidí a dokladů (se složeným cizím klíčem a indexem `(company_id, x_id, seq)`).
 
+Upřesnění z implementace (#21):
+- **Odmítnutí akcí je samostatný výsledek, ne konflikt verze.** Konflikt znamená „načti znovu a pošli s aktuální verzí“. Když akce příkaz odmítne podle stavu nebo vstupu (neplatný identifikátor, identifikátor jiného člověka), vyhodí `Rejection` a `Actions::run` vrátí výsledek `rejected` se strojově čitelným kódem v datech (`invalid_identifier`, `identifier_taken` s `owner_person_id`, na které jde navázat sloučením lidí) a textem v `reason`. Stav se nezmění, záznam příkazu zůstane. Jako odmítnutí pevnou hranicí není konečné: stejný příkaz se stejným klíčem se provede znovu, nepřehraje se.
+- **Přidání role nebo identifikátoru člověku nenese očekávanou verzi**: přidání je množinové, souběh nic nepřepíše a „zastaralé“ by jen obtěžovalo. Verzi agregátu přesto posune. Co člověk už má, se nepřidá znovu.
+- **Zámky v jednom pořadí**: nejdřív zámky identifikátorů (seřazené, `TransactionLock` do konce transakce), pak řádek agregátu `FOR UPDATE` (`LockedAggregate`, ID, které není UUID nebo patří jiné firmě, je 404). Párování odesílatele drží jen zámek identifikátoru, takže souběžné zprávy z neznámého čísla založí jednoho člověka.
+- **Příjem zprávy a párování odesílatele jsou dvě akce za sebou**, ne vnořené: nejdřív `ResolveSender` (agregát člověk), pak příjem zprávy s `person_id` (agregát zpráva).
+
 ## Consequences
 
 - Nahrazuje navržené ADR 0022 (karta jako jediný zápis AI); jeho roli přebírají návrh a krok (CONTEXT.md) a odesílání podle ADR 0033.

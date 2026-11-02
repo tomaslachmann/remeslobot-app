@@ -84,7 +84,7 @@ return new class extends Migration
             $table->timestamps();
         });
         DB::statement('alter table user_action_invocations alter constraint user_action_invocations_user_id_foreign deferrable initially deferred');
-        DB::statement("alter table user_action_invocations add constraint user_action_invocations_outcome_check check (outcome in ('pending', 'ok', 'rejected_hard_limit', 'rejected_signature', 'conflict'))");
+        DB::statement("alter table user_action_invocations add constraint user_action_invocations_outcome_check check (outcome in ('pending', 'ok', 'rejected_hard_limit', 'rejected_signature', 'conflict', 'rejected'))");
         DB::statement("create unique index user_action_invocations_idempotency on user_action_invocations (user_id, idempotency_key) where outcome in ('pending', 'ok', 'conflict')");
         UserTable::enableRls('user_action_invocations');
 

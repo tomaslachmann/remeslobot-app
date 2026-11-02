@@ -78,6 +78,13 @@ erDiagram
 
 Skupiny (stálý a nový zákazník) nejsou tabulka, ale pohled `person_groups_v` počítaný z zakázek a dokladů.
 
+Upřesnění z implementace (#21):
+- Role a identifikátory patří do agregátu člověka a mění se jen akcemi modulu `People` (`CreatePerson`, `AddPersonRole`, `AddPersonIdentifier`, `ResolveSender`). Přidání role nebo identifikátoru posune `version`, ale příkaz očekávanou verzi nenese: přidání nic nepřepíše. Roli nebo identifikátor, který člověk už má, akce nepřidá znovu.
+- Druh identifikátoru je modul za rozhraním `IdentifierType` v registru `IdentifierTypes` (telefon, e-mail); CHECK `person_identifiers_type_check` drží stejné hodnoty. Telefon smí obsahovat jen `tel:`, `+`, číslice, mezery a oddělovače `().-/`; bez předvolby se bere jako český a číslo, které podle plánu číslování neexistuje, se odmítne (`invalid_identifier`).
+- Párování odesílatele (`ResolveSender`) běží pod zámkem identifikátoru do konce transakce, takže souběžné zprávy z téhož neznámého čísla založí jednoho člověka. Známé číslo vrátí jeho člověka v jakékoli roli.
+- Identifikátor, který má jiný člověk, nejde přidat: akce příkaz odmítne s kódem `identifier_taken` a `owner_person_id` (ADR 0038, upřesnění #21); lidé se slučují jen potvrzením (`person_merges`, později).
+- `persons` má zatím jen `kind`, `display_name` a `version`; ostatní sloupce přidají tickety, které je potřebují. Stejné číslo ve dvou firmách jsou dva lidé.
+
 ---
 
 ## 4. Zakázky, termíny a kalendář
@@ -146,7 +153,7 @@ erDiagram
 |---|---|---|
 | `proposals` [A] | `type` (`notice`, `question`, `approval`), `subject_type/id`, `payload jsonb`, `payload_hash`, `status` (viz 9.3), `requires_signature`, `answered_by_device_id`, `answer`, `signature`, `reminded_at`, `group_key`, `rule_version_id` | rozhodnutí `UPDATE … WHERE status = 'pending'`; podpis se ověřuje proti `payload_hash` a klíči zařízení |
 | `assistant_steps` [A] | `kind` (`did`, `proposed`, `discarded`), `command_type`, `result`, `rule_version_id`, `proposal_id`, `undoable_until`, `undone_at`, `local_date` | deník „Co udělala Bára“; vrácení je kompenzační příkaz |
-| `action_invocations` | `actor_kind` (`tradesman`, `customer_link`, `assistant`, `system`), `actor_id`, `command_type`, `input jsonb`, `idempotency_key`, `outcome` (`ok`, `rejected_hard_limit`, `rejected_policy`, `conflict`, `error`), `result jsonb` | **UNIQUE `(company_id, idempotency_key)`**; zapisuje i odmítnuté příkazy |
+| `action_invocations` | `actor_kind` (`tradesman`, `customer_link`, `assistant`, `system`), `actor_id`, `command_type`, `input jsonb`, `idempotency_key`, `outcome` (`pending`, `ok`, `rejected_hard_limit`, `rejected_signature`, `conflict`, `rejected`), `result jsonb` | **UNIQUE `(company_id, idempotency_key)`**; zapisuje i odmítnuté příkazy |
 | `rules` [A] | `state` (`active`, `ended`, `disabled_auto`) | identita pravidla |
 | `rule_versions` | `rule_id`, `catalog_version`, `signal_type`, `action_type`, `scope_type` (`company`, `role`, `group`, `person`, `job`), `scope_id`, `definition jsonb` (AST z katalogu), `canonical_sentence`, `origin` (`template`, `sentence`, `proposal`), `origin_ref`, `confirmed_by`, `confirmed_at`, `valid_during tstzrange`, `supersedes_id` | **EXCLUDE `(company_id, signal_type, action_type, scope_type, scope_id WITH =, valid_during WITH &&)`**; neměnné |
 | `rule_templates` | `trade`, `catalog_version`, `definition`, `canonical_sentence` | sdílená data oborů, bez RLS |

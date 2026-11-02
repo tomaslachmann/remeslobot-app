@@ -2,6 +2,7 @@
 
 use App\Domain\Actions\Actions;
 use App\Domain\Actions\Actor;
+use App\Support\Database\TransactionLock;
 use App\Support\Tenancy\Connections;
 use Illuminate\Database\QueryException;
 use Illuminate\Support\Facades\DB;
@@ -13,7 +14,7 @@ uses(CistaDatabaze::class);
 
 it('příkaz se stejným klíčem čeká, dokud souběžný příkaz s tím klíčem nedoběhne', function () {
     [$a] = Firmy::dve();
-    $zamek = $a->id.':klic-z';
+    $zamek = TransactionLock::key('idempotency', $a->id.':klic-z');
 
     // Druhé spojení drží zámek klíče, jako by souběžný příkaz ještě běžel.
     DB::connection(Connections::OWNER)->select('select pg_advisory_lock(hashtextextended(?, 0))', [$zamek]);

@@ -30,7 +30,7 @@ final readonly class Actor
 
     public function ownerKey(): string
     {
-        return $this->companyId ?? 'user:'.($this->id ?? throw new \LogicException('Uživatelská akce potřebuje ID uživatele.'));
+        return $this->companyId ?? 'user:'.strtolower($this->id ?? throw new \LogicException('Uživatelská akce potřebuje ID uživatele.'));
     }
 
     public static function tradesman(string $companyId, string $userId): self

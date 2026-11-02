@@ -7,6 +7,7 @@ use App\Domain\Actions\Actor;
 use App\Domain\Actions\IdempotencyKeyConflict;
 use App\Domain\Actions\Outcome;
 use App\Domain\Actions\Result;
+use App\Support\Database\TransactionLock;
 use Illuminate\Database\UniqueConstraintViolationException;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Str;
@@ -19,7 +20,7 @@ use stdClass;
  *
  * Idempotence: úspěch i konflikt verze jsou konečné a se stejným klíčem se vrátí
  * znovu bez provedení (po konfliktu pošli příkaz s aktuální verzí a novým klíčem).
- * Odmítnutí pevnou hranicí nebo chybějícím podpisem konečné není: stejný příkaz
+ * Odmítnutí pevnou hranicí, chybějícím podpisem nebo akcí (`Rejection`) konečné není: stejný příkaz
  * se stejným klíčem se po nápravě provede jako nový pokus a odmítnutí zůstane
  * v historii. Klíč nejde použít pro jiný příkaz.
  */
@@ -40,6 +41,8 @@ final class InvocationLog
         return $actor->companyId ?? $actor->id ?? throw new LogicException('Akce nemá vlastníka.');
     }
 
+    private const string LOCK_SCOPE = 'idempotency';
+
     public static function start(Actor $actor, Action $action, ?string $idempotencyKey): string|Result
     {
         if ($idempotencyKey !== null && (new ReflectionClass($action))->isAnonymous()) {
@@ -56,7 +59,7 @@ final class InvocationLog
         if ($idempotencyKey !== null) {
             // Příkazy se stejným klíčem jdou za sebou až do commitu, takže každý vidí
             // výsledek předchozího a klíč nemůže souběžně připadnout jinému příkazu.
-            DB::select('select pg_advisory_xact_lock(hashtextextended(?, 0))', [$actor->ownerKey().':'.$idempotencyKey]);
+            TransactionLock::acquire(self::LOCK_SCOPE, $actor->ownerKey().':'.$idempotencyKey);
 
             if (($active = self::active($actor, $idempotencyKey)) !== null) {
                 self::assertSameCommand($active, $actor, $action, $input);
@@ -174,7 +177,7 @@ final class InvocationLog
         $row = DB::table(self::table($actor))
             ->where(self::ownerColumn($actor), self::ownerId($actor))
             ->where('idempotency_key', $idempotencyKey)
-            ->whereIn('outcome', [Outcome::RejectedHardLimit->value, Outcome::RejectedSignature->value])
+            ->whereIn('outcome', [Outcome::RejectedHardLimit->value, Outcome::RejectedSignature->value, Outcome::Rejected->value])
             ->orderByDesc('created_at')
             ->orderByDesc('id')
             ->first();

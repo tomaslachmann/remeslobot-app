@@ -4,6 +4,7 @@ use App\Domain\Actions\Action;
 use App\Domain\Actions\ActionContext;
 use App\Domain\Actions\Actions;
 use App\Domain\Actions\Actor;
+use App\Domain\Actions\Outcome;
 use App\Domain\Company\Actions\AcceptMembership;
 use App\Domain\Company\Actions\AddMember;
 use App\Support\Tenancy\CompanyContext;
@@ -11,6 +12,7 @@ use App\Support\Tenancy\UserContext;
 use Illuminate\Database\QueryException;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Str;
+use Tests\Support\Akce\RejectUser;
 use Tests\Support\Akce\UpdateUserName;
 use Tests\Support\Akce\VlozRadek;
 use Tests\Support\Firmy;
@@ -126,3 +128,20 @@ it('firemní záznam odmítne různé zápisy údajů účtu', function (array $
     'token poskytovatele' => [['IDToken' => 'secret']],
     'klíč zařízení' => [['signing_public_key' => 'secret']],
 ]);
+
+it('odmítnutá uživatelská akce má stejný kontrakt a opakování jako firemní akce', function () {
+    $user = Firmy::user();
+    $action = new RejectUser;
+    $first = app(Actions::class)->run(Actor::user($user->id), $action, 'rejected-user');
+    $again = app(Actions::class)->run(Actor::user($user->id), $action, 'rejected-user');
+    expect($first->outcome)->toBe(Outcome::Rejected)
+        ->and($first->data)->toBe(['code' => 'invalid_user_input'])
+        ->and($again->invocationId)->not->toBe($first->invocationId)
+        ->and(UserContext::run($user->id, fn () => DB::table('user_action_invocations')->where('idempotency_key', 'rejected-user')->count()))->toBe(2);
+});
+
+it('uživatelský záznam přijímá stejné výsledky akce jako firemní', function () {
+    $check = (string) DB::scalar("select pg_get_constraintdef(oid) from pg_constraint where conname = 'user_action_invocations_outcome_check'");
+    preg_match_all("/'([^']+)'/", $check, $values);
+    expect($values[1])->toEqualCanonicalizing(array_column(Outcome::cases(), 'value'));
+});

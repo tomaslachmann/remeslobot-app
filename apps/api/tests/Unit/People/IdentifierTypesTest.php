@@ -25,6 +25,8 @@ it('telefon převede na E.164, číslo bez předvolby bere jako české', functi
     ['+49 30 1234567', '+49301234567'],
     ['tel:+420777123456', '+420777123456'],
     ['777/123/456', '+420777123456'],
+    'nezlomitelné mezery' => ["+420\u{00A0}777\u{00A0}123\u{00A0}456", '+420777123456'],
+    'úzká nezlomitelná mezera' => ["777\u{202F}123\u{202F}456", '+420777123456'],
 ]);
 
 it('odmítne, co není platné telefonní číslo', function (string $zapis) {

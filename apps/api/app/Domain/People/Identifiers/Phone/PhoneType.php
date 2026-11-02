@@ -19,7 +19,8 @@ final class PhoneType implements IdentifierType
 
     /**
      * Tvar telefonního čísla: volitelně `tel:`, pak jen `+`, číslice, mezery a oddělovače
-     * `().-/`. Text kolem čísla, písmena ani linka (`ext. 12`) neprojdou:
+     * `().-/`. Nezlomitelné a jiné vodorovné mezery (U+00A0 z kopírování z webu) se před
+     * kontrolou převedou na obyčejnou mezeru. Text kolem čísla, písmena ani linka (`ext. 12`) neprojdou:
      * knihovna by je jinak tiše zahodila a spárovala číslo vytažené z věty.
      */
     private const string SHAPE = '~^(?:tel:)?([0-9\s().\-/+]+)$~i';
@@ -31,7 +32,9 @@ final class PhoneType implements IdentifierType
 
     public function normalize(string $value): string
     {
-        if (preg_match(self::SHAPE, trim($value), $shape) !== 1) {
+        $spaced = trim((string) preg_replace('/\h+/u', ' ', $value));
+
+        if (preg_match(self::SHAPE, $spaced, $shape) !== 1) {
             throw InvalidIdentifier::of($this->name());
         }
 

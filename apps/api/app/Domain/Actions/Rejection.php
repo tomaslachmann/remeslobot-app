@@ -14,7 +14,7 @@ class Rejection extends RuntimeException
 {
     /**
      * @param  string  $reasonCode  stálý kód důvodu (`identifier_taken`)
-     * @param  array<string, mixed>  $data  bez osobních údajů navíc: zapíše se k záznamu příkazu
+     * @param  array<string, mixed>  $data  bez osobních údajů navíc: zapíše se k záznamu příkazu; klíč `code` v nich kód důvodu nepřepíše
      */
     public function __construct(
         public readonly string $reasonCode,

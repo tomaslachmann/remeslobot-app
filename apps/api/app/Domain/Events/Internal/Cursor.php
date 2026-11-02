@@ -3,6 +3,7 @@
 namespace App\Domain\Events\Internal;
 
 use App\Domain\Events\StartFrom;
+use App\Support\Retry\Backoff;
 use Illuminate\Support\Facades\DB;
 use stdClass;
 
@@ -16,12 +17,6 @@ use stdClass;
  */
 final class Cursor
 {
-    /** Nejdelší odklad po opakovaném selhání (sekundy). */
-    private const int MAX_BACKOFF = 900;
-
-    /** Exponent, od kterého je odklad vždy nejdelší (2^10 s > 900 s); dál by `power` jen přetékal. */
-    private const int MAX_EXPONENT = 10;
-
     /**
      * Kde konzument stojí; `null`, když po selhání ještě čeká na další pokus. Nový kurzor
      * založí podle `$start`.
@@ -84,20 +79,19 @@ final class Cursor
 
     /**
      * Zapíše selhání na události mimo její (vrácenou) transakci a odloží další pokus
-     * exponenciálně (1 s, 2 s, 4 s… nejvýš 15 min).
+     * exponenciálně ({@see Backoff}).
      *
      * @return int kolikrát po sobě konzument na této události selhal
      */
     public static function fail(string $consumer, Position $at): int
     {
-        $row = DB::selectOne(<<<'SQL'
+        $row = DB::selectOne(sprintf(<<<'SQL'
             update event_consumers c
-            set failed_seq = ?, failures = n.failures, updated_at = now(),
-                retry_at = now() + least(power(2, least(n.failures - 1, ?)), ?) * interval '1 second'
+            set failed_seq = ?, failures = n.failures, updated_at = now(), retry_at = now() + %s
             from (select case when failed_seq = ? then failures + 1 else 1 end as failures from event_consumers where name = ?) n
             where c.name = ?
             returning c.failures
-            SQL, [$at->seq, self::MAX_EXPONENT, self::MAX_BACKOFF, $at->seq, $consumer, $consumer]);
+            SQL, Backoff::intervalSql('n.failures')), [$at->seq, $at->seq, $consumer, $consumer]);
 
         return $row instanceof stdClass && is_int($row->failures) ? $row->failures : 1;
     }

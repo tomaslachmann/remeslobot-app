@@ -1,0 +1,18 @@
+<?php
+
+namespace Tests\Support\Proposals;
+
+use App\Domain\Proposals\Subjects\ProposalSubject;
+
+/**
+ * Subjekt registrovaný jen v testu (jako budoucí rozhovor, #42): existuje každé ID.
+ */
+final class TestSubject implements ProposalSubject
+{
+    public function name(): string
+    {
+        return 'test_subject';
+    }
+
+    public function assertExists(string $id): void {}
+}

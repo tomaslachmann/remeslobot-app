@@ -6,7 +6,9 @@ use App\Domain\Calendar\CalendarServiceProvider;
 use App\Domain\Company\CompanyServiceProvider;
 use App\Domain\Events\EventsServiceProvider;
 use App\Domain\People\PeopleServiceProvider;
+use App\Domain\Proposals\ProposalsServiceProvider;
 use App\Domain\Rooms\RoomsServiceProvider;
+use App\Domain\Steps\StepsServiceProvider;
 use App\Providers\AppServiceProvider;
 
 return [
@@ -18,4 +20,6 @@ return [
     CalendarServiceProvider::class,
     PeopleServiceProvider::class,
     RoomsServiceProvider::class,
+    StepsServiceProvider::class,
+    ProposalsServiceProvider::class,
 ];

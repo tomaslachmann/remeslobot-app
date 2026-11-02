@@ -5,9 +5,11 @@ namespace Tests\Support\Rooms;
 use App\Domain\Actions\Actions;
 use App\Domain\Actions\Actor;
 use App\Domain\Actions\Result;
+use App\Domain\Company\Company;
 use App\Domain\Rooms\Outbound\MessageTemplate;
 use App\Domain\Rooms\Outbound\OutboundMessage;
 use App\Domain\Rooms\Outbound\OutboundMessages;
+use Illuminate\Support\Str;
 
 /**
  * Odchozí zprávy (#36) v testu: zapamatují si, co dostaly, a zprávu zapíšou do místnosti jako
@@ -27,6 +29,14 @@ final class RecordingOutbound implements OutboundMessages
         self::$sent = [];
         self::$rejectWith = null;
         app()->bind(OutboundMessages::class, self::class);
+    }
+
+    /** Zapíše do místnosti odchozí zprávu parťáka mimo tah; vrátí její ID. */
+    public static function write(Company $company, string $roomId): string
+    {
+        $result = app(Actions::class)->run(Actor::assistant($company->id), new WriteOutbound($roomId, 'sms', 'Ozvu se.', 'reply'), 'test:outbound:'.Str::uuid7());
+
+        return (string) $result->data['message_id'];
     }
 
     public function send(Actor $actor, OutboundMessage $message, string $idempotencyKey): Result

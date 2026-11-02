@@ -47,6 +47,11 @@ final readonly class CustomerReplyCommand implements DeferredCommand
         if ($subject->type !== RoomSubject::NAME) {
             throw new Rejection('invalid_subject', 'Odpověď zákazníkovi patří do místnosti.');
         }
+        $replyTo = $input['reply_to_input_id'];
+
+        if (is_string($replyTo) && ! $this->outbox->canReplyTo($subject->id, $replyTo)) {
+            throw new Rejection('invalid_payload', 'Vstup, na který odpověď odpovídá, není příchozí zpráva místnosti.');
+        }
         if (! $this->outbox->available()) {
             throw new Rejection('command_unavailable', 'Odchozí zprávy zatím nejsou (#36), odpověď zákazníkovi nejde navrhnout.');
         }

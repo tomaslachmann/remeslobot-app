@@ -19,8 +19,9 @@ use Throwable;
  * - Vlastní timeout nemá, platí timeout fronty `assistant`. Bez `#[FailOnTimeout]`: tah, který
  *   timeout přerušil, další pokus obnoví od posledního kroku.
  * - Po vyčerpání pokusů ({@see failed()}) uklidí job {@see RecoverAssistantTurn} pod stejným
- *   zámkem: selhaný tah (z {@see TurnFailed}) ukončí zálohou jen tento a jen v tomtéž pokusu,
- *   bez tahu (vypršel ve frontě) předá vstupy řemeslníkovi, nebo nechá běžící tah převzít.
+ *   zámkem: selhaný tah (z {@see TurnFailed}) ukončí zálohou jen tento a jen v tomtéž pokusu;
+ *   bez tahu (vypršel ve frontě) nechá běžící tah převzít, poprvé zkusí nový tah a podruhé
+ *   předá vstupy řemeslníkovi. Řetěz selhání počítá `$round` a má strop.
  *
  * Jeden job je jeden tah. Když po něm zůstaly nezodpovězené vstupy (přišly během tahu),
  * odešle job pro další tah.
@@ -35,6 +36,8 @@ final class RunAssistantTurn implements ShouldQueue
         public string $subjectType,
         public string $subjectId,
         public AssistantMode $mode,
+        /** Kolo řetězu selhání ({@see RecoverAssistantTurn}); nový podnět začíná od nuly. */
+        public int $round = 0,
     ) {
         $this->onQueue('assistant');
     }
@@ -68,6 +71,6 @@ final class RunAssistantTurn implements ShouldQueue
     {
         $turn = $exception instanceof TurnFailed ? $exception : null;
 
-        dispatch(new RecoverAssistantTurn($this->companyId, $this->subjectType, $this->subjectId, $this->mode, $turn?->turnId, $turn?->attempt));
+        dispatch(new RecoverAssistantTurn($this->companyId, $this->subjectType, $this->subjectId, $this->mode, $turn?->turnId, $turn?->attempt, $this->round));
     }
 }

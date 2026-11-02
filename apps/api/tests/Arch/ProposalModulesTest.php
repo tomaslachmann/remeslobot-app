@@ -44,14 +44,33 @@ test('jádro návrhů se nevětví přes match ani switch nad druhem, krokem, p�
  */
 const QUESTION_DIR = 'app/Domain/Proposals/Types/Question';
 
+/**
+ * Pravidla větvení jádra otázky podle obsahu: čtení obsahu mimo `kind`, `array_key_exists`
+ * či `isset` nad obsahem a porovnání `kind` s hodnotou (i v `match`).
+ *
+ * @return array<string, string>
+ */
+function questionBranchRules(): array
+{
+    return [
+        'klíč obsahu' => '~(array_key_exists|isset)\s*\([^;]*payload~',
+        'pole obsahu mimo kind' => '~payload\[\s*[\'"](?!kind[\'"])~',
+        'kind porovnané vpravo' => '~[\'"]kind[\'"]\s*\]\s*[!=]==?~',
+        'kind porovnané vlevo' => '~[!=]==?\s*\$[a-zA-Z]+(?:->[a-zA-Z]+)*\[\s*[\'"]kind~',
+        'match nad kind' => '~(match|switch)\s*\([^)]*[\'"]kind[\'"]~',
+        'kind přes in_array' => '~in_array\([^;]*[\'"]kind[\'"]~',
+    ];
+}
+
 test('otázka se nevětví podle obsahu, obsah je modul v registru podle kind', function () {
     $names = RegistryModules::names(QUESTION_DIR, ['Contents']);
     $branches = [];
 
     foreach (PhpFiles::under(QUESTION_DIR) as $path => $code) {
-        if (! str_contains($path, '/Contents/')
-            && preg_match('~(array_key_exists|isset)\s*\([^;]*payload|payload\[\s*[\'"](?!kind[\'"])~', $code) === 1) {
-            $branches[] = $path;
+        $matched = array_filter(questionBranchRules(), fn (string $rule) => preg_match($rule, $code) === 1);
+
+        if (! str_contains($path, '/Contents/') && $matched !== []) {
+            $branches[] = $path.': '.implode(', ', array_keys($matched));
         }
     }
 
@@ -60,3 +79,13 @@ test('otázka se nevětví podle obsahu, obsah je modul v registru podle kind', 
         ->and(RegistryModules::literalsInCore(QUESTION_DIR, ['Contents'], array_values(array_diff($names, ['text']))))->toBe([])
         ->and($branches)->toBe([]);
 });
+
+test('test větvení otázky umí selhat i na porovnání kind s literálem, který je jinak povolený', function (string $code) {
+    expect(array_filter(questionBranchRules(), fn (string $rule) => preg_match($rule, $code) === 1))->not->toBe([]);
+})->with([
+    'kind vpravo' => ['if ($payload[\'kind\'] === \'text\') {}'],
+    'kind vlevo' => ['if (\'text\' === $proposal->payload[\'kind\']) {}'],
+    'match' => ['return match ($payload[\'kind\']) { default => 1 };'],
+    'in_array' => ['in_array($payload[\'kind\'], [\'text\'], true);'],
+    'klíč obsahu' => ['if (array_key_exists(\'handoff\', $payload)) {}'],
+]);

@@ -103,22 +103,28 @@ final class Turns
         ];
     }
 
-    /** Rozbije zakládání návrhů (předání nejde založit, dokud se neopraví). */
-    public static function breakHandoffs(): void
+    /** Tabulky, jejichž zápis test umí rozbít. */
+    private const array BREAKABLE = ['proposals', 'assistant_turns'];
+
+    /** Rozbije zápis do `$table` (předání nebo tah nejde založit, dokud se neopraví). */
+    public static function breakInserts(string $table): void
     {
-        DB::connection(Connections::OWNER)->unprepared(<<<'SQL'
-            create or replace function test_break_proposals() returns trigger language plpgsql as $$
+        DB::connection(Connections::OWNER)->unprepared(<<<SQL
+            create or replace function test_break_inserts() returns trigger language plpgsql as \$\$
             begin
-                raise exception 'Návrhy jsou v testu rozbité.';
+                raise exception 'Zápis do % je v testu rozbitý.', tg_table_name;
             end
-            $$;
-            create trigger test_break_proposals before insert on proposals for each row execute function test_break_proposals();
+            \$\$;
+            create trigger test_break_inserts before insert on {$table} for each row execute function test_break_inserts();
             SQL);
     }
 
-    public static function repairHandoffs(): void
+    public static function repairInserts(): void
     {
-        DB::connection(Connections::OWNER)->unprepared('drop trigger if exists test_break_proposals on proposals; drop function if exists test_break_proposals();');
+        foreach (self::BREAKABLE as $table) {
+            DB::connection(Connections::OWNER)->unprepared("drop trigger if exists test_break_inserts on {$table};");
+        }
+        DB::connection(Connections::OWNER)->unprepared('drop function if exists test_break_inserts();');
     }
 
     /**

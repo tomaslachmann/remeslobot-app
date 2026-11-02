@@ -60,6 +60,13 @@ final readonly class TurnHandoff
         return $this->existing($turn->companyId, $key) ?? $this->raise($turn, $key, $this->refs($turn, $reason, [], false));
     }
 
+    /** Dostal už řemeslník k tahu předání (plné nebo poslední pojistku)? */
+    public function exists(AssistantTurn $turn): bool
+    {
+        return $this->existing($turn->companyId, TurnKey::handoff($turn->id)) !== null
+            || $this->existing($turn->companyId, TurnKey::lastResort($turn->id)) !== null;
+    }
+
     private function existing(string $companyId, string $key): ?string
     {
         $id = CompanyContext::run($companyId, fn () => Proposal::query()->where('idempotency_key', $key)->value('id'));

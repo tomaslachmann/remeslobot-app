@@ -37,6 +37,12 @@ final readonly class CustomerOutbox
         return $this->container->bound(OutboundMessages::class);
     }
 
+    /** Je `$inputId` příchozí zpráva místnosti `$roomId` (vstup, na který jde odpovědět)? */
+    public function canReplyTo(string $roomId, string $inputId): bool
+    {
+        return $this->timeline->replyChannel($roomId, $inputId) !== null;
+    }
+
     /**
      * @param  string|null  $replyTo  vstup místnosti, na který zpráva odpovídá: určí kanál; `null` = kanál poslední příchozí zprávy
      */
@@ -55,13 +61,16 @@ final readonly class CustomerOutbox
     }
 
     /**
-     * Jediné pravidlo výběru kanálu: kanál vstupu, na který zpráva odpovídá (bez něj poslední
-     * příchozí zprávy místnosti), převedený modulem kanálu na kanál psané odpovědi (na hovor
-     * SMS, ADR 0036).
+     * Jediné pravidlo výběru kanálu: kanál vstupu, na který zpráva odpovídá (bez něj, nebo když
+     * mezitím zmizel, poslední příchozí zprávy místnosti), převedený modulem kanálu na kanál
+     * psané odpovědi (na hovor SMS, ADR 0036).
      */
     private function channel(string $roomId, ?string $replyTo): string
     {
-        $inbound = $this->timeline->replyChannel($roomId, $replyTo) ?? throw new LogicException("Místnost {$roomId} nemá příchozí zprávu, není kam odpovědět.");
+        // Vstup mezitím smazaný (výmaz člověka, #73): odpověď jde kanálem poslední příchozí zprávy.
+        $inbound = $this->timeline->replyChannel($roomId, $replyTo)
+            ?? $this->timeline->replyChannel($roomId, null)
+            ?? throw new LogicException("Místnost {$roomId} nemá příchozí zprávu, není kam odpovědět.");
 
         return $this->channels->get($inbound)->replyVia();
     }

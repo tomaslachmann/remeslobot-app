@@ -65,7 +65,7 @@ final readonly class AssistantTurns
 
             try {
                 if ($attempt > self::MAX_ATTEMPTS) {
-                    $this->end($turn, $attempt, fn () => $this->loop->abandon($turn, $subject, FallbackReason::ResumeLimit));
+                    $this->end($turn, $attempt, FallbackReason::ResumeLimit, fn () => $this->loop->abandon($turn, $subject, FallbackReason::ResumeLimit));
                 } else {
                     $this->loop->run($turn, $subject);
                 }
@@ -89,14 +89,38 @@ final readonly class AssistantTurns
         if ($turn === null) {
             return false;
         }
-        $this->end($turn, $attempt, fn () => $this->loop->abandon($turn, $subject, $reason));
+        $this->end($turn, $attempt, $reason, fn () => $this->loop->abandon($turn, $subject, $reason));
 
         return $this->pending($companyId, $subject, $subjectId, $mode);
     }
 
+    public function isRunning(string $companyId, string $subjectType, string $subjectId): bool
+    {
+        return $this->journal->running($companyId, $subjectType, $subjectId) !== null;
+    }
+
+    /** Je na subjektu tah, nebo vstupy, na které ještě žádný tah neodpověděl? */
+    public function hasWork(string $companyId, string $subjectType, string $subjectId, AssistantMode $mode): bool
+    {
+        return $this->isRunning($companyId, $subjectType, $subjectId)
+            || $this->pending($companyId, $this->subjects->get($subjectType), $subjectId, $mode);
+    }
+
     /**
-     * Job selhal bez tahu (vypršel ve frontě dřív, než tah založil). Běžící tah nechá převzít
-     * dalším jobem (vrátí `true`). Jinak nezodpovězené vstupy zapíše jako tah, který hned skončí
+     * Rozsah nezodpovězených vstupů subjektu (`after_input_id` výlučně, `last_input_id`), do logu.
+     *
+     * @return array{after_input_id: ?string, last_input_id: ?string}
+     */
+    public function unansweredRange(string $companyId, string $subjectType, string $subjectId, AssistantMode $mode): array
+    {
+        [$after, $inputs] = $this->unanswered($companyId, $this->subjects->get($subjectType), $subjectId, $mode);
+
+        return ['after_input_id' => $after, 'last_input_id' => $inputs->isEmpty() ? null : $inputs->last()->id];
+    }
+
+    /**
+     * Job pro tytéž vstupy vypršel podruhé, aniž tah založil. Běžící tah nechá převzít dalším
+     * jobem (vrátí `true`). Jinak nezodpovězené vstupy zapíše jako tah, který hned skončí
      * zálohou `not_started` bez volání modelu: řemeslník dostane předání tahu, kurzor se posune
      * a tytéž vstupy už nevezme jiný tah. Vrátí, jestli čekají další vstupy.
      */
@@ -127,7 +151,7 @@ final readonly class AssistantTurns
         $turn = $this->same($companyId, $subjectType, $subjectId, $turnId, $attempt);
 
         if ($turn !== null) {
-            $this->end($turn, $attempt, function () use ($turn, $reason): void {
+            $this->end($turn, $attempt, $reason, function () use ($turn, $reason): void {
                 $this->handoff->lastResort($turn, $reason);
                 $this->journal->finish($turn, TurnState::Failed, $reason->value);
             });
@@ -137,11 +161,12 @@ final readonly class AssistantTurns
     }
 
     /**
-     * Ukončí tah zálohou `$fallBack`. Když záloha selže, výjimku pustí dál (další pokus), od
-     * {@see self::HANDOFF_ATTEMPTS} převzetí ale tah ukončí `failed` bez předání se stopou
-     * {@see self::HANDOFF_FAILED}: předání je informace, nesmí ucpat místnost.
+     * Ukončí tah zálohou `$fallBack`. Když záloha selže, výjimku pustí dál (další pokus); od
+     * {@see self::HANDOFF_ATTEMPTS} převzetí ale tah ukončí `failed`, ať neucpe místnost: bez
+     * předání se stopou {@see self::HANDOFF_FAILED}, s předáním (spadl až pozdější krok, třeba
+     * šablona zákazníkovi) s důvodem zálohy `$reason`.
      */
-    private function end(AssistantTurn $turn, int $attempt, Closure $fallBack): void
+    private function end(AssistantTurn $turn, int $attempt, FallbackReason $reason, Closure $fallBack): void
     {
         try {
             $fallBack();
@@ -149,11 +174,12 @@ final readonly class AssistantTurns
             if ($attempt < self::HANDOFF_ATTEMPTS) {
                 throw $e;
             }
-            Log::critical('Předání řemeslníkovi se nepodařilo, tah končí bez něj.', [
+            $handedOff = $this->handoff->exists($turn);
+            Log::critical($handedOff ? 'Záloha tahu po předání selhala, tah končí.' : 'Předání řemeslníkovi se nepodařilo, tah končí bez něj.', [
                 'company_id' => $turn->companyId, 'turn_id' => $turn->id, 'subject_id' => $turn->subjectId,
                 'after_input_id' => $turn->afterInputId, 'last_input_id' => $turn->lastInputId, 'exception' => $e,
             ]);
-            $this->journal->finish($turn, TurnState::Failed, self::HANDOFF_FAILED);
+            $this->journal->finish($turn, TurnState::Failed, $handedOff ? $reason->value : self::HANDOFF_FAILED);
         }
     }
 

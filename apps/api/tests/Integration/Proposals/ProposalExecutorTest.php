@@ -203,6 +203,35 @@ it('schválená odpověď jde kanálem vstupu, na který odpovídá, ne kanálem
         ->and(RecordingOutbound::$sent[0]['message']->channel)->toBe('sms');
 });
 
+it('odpověď na vstup jiné místnosti nebo na odchozí zprávu návrh odmítne, ne až provedení', function () {
+    [$a] = Firmy::dve();
+    $sms = Rooms::sms($a, '+420777123456', 'Kape mi baterie.');
+    $other = Rooms::sms($a, '+420777000111', 'Jiný zákazník.');
+    $reply = fn (string $inputId) => Proposals::send($a, Proposals::make('approval', ['text' => 'Poslat?', 'command' => ['type' => 'customer_reply', 'input' => [
+        'initiated_by' => 'reply', 'reply' => ['text' => 'Ozvu se.'], 'reply_to_input_id' => $inputId,
+    ]]], (string) $sms->roomId));
+    $outbound = RecordingOutbound::write($a, (string) $sms->roomId);
+
+    expect($reply((string) $other->messageId)->data['code'])->toBe('invalid_payload')
+        ->and($reply($outbound)->data['code'])->toBe('invalid_payload')
+        ->and($reply((string) Str::uuid7())->data['code'])->toBe('invalid_payload')
+        ->and(People::count($a, 'proposals'))->toBe(0);
+});
+
+it('když vstup, na který odpověď odpovídá, mezitím zmizel, jde odpověď kanálem poslední příchozí zprávy', function () {
+    [$a] = Firmy::dve();
+    $sms = Rooms::sms($a, '+420777123456', 'Kape mi baterie.');
+    Rooms::receive($a, new IncomingMessage('email', 'postmark', (string) Str::uuid7(), 'Posílám fotku.', senderAddress: 'novak@example.cz', roomPersonId: $sms->senderPersonId));
+    $approval = Proposals::approval($a, (string) $sms->roomId, ['type' => 'customer_reply', 'input' => ['initiated_by' => 'reply', 'reply' => ['text' => 'Ozvu se.'], 'reply_to_input_id' => $sms->messageId]]);
+    Proposals::answer($a, Proposals::tradesman($a), $approval, ['decision' => 'approve']);
+    DB::connection(Connections::OWNER)->table('room_messages')->where('id', $sms->messageId)->delete();
+
+    runProposalExecutor();
+
+    expect(RecordingOutbound::$sent)->toHaveCount(1)
+        ->and(RecordingOutbound::$sent[0]['message']->channel)->toBe('email');
+});
+
 it('bez odchozích zpráv (#36) návrh odpovědi zákazníkovi nevznikne', function () {
     app()->offsetUnset(OutboundMessages::class);
     [$a] = Firmy::dve();

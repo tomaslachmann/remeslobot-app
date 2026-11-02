@@ -72,14 +72,14 @@ final readonly class RoomTimeline
     }
 
     /**
-     * Kanál, kterým odpovědět: kanál zprávy `$messageId`, bez ní kanál poslední příchozí zprávy
-     * místnosti; `null`, když taková zpráva není.
+     * Kanál, kterým odpovědět: kanál příchozí zprávy `$messageId` této místnosti, bez ní kanál
+     * poslední příchozí zprávy místnosti; `null`, když taková zpráva není.
      */
     public function replyChannel(string $roomId, ?string $messageId): ?string
     {
         $query = $messageId === null
             ? $this->messages($roomId)->where('direction', MessageDirection::Inbound)->orderByDesc('created_at')->orderByDesc('id')
-            : $this->messages($roomId)->whereKey(Str::isUuid($messageId) ? $messageId : null);
+            : $this->messages($roomId)->where('direction', MessageDirection::Inbound)->whereKey(Str::isUuid($messageId) ? $messageId : null);
         $channel = $query->value('channel');
 
         return is_string($channel) ? $channel : null;

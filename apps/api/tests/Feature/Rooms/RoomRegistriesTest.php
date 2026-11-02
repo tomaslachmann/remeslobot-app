@@ -64,3 +64,10 @@ it('registr filtrů odesílatelů odmítne dva filtry se stejným jménem', func
 it('čas zprávy má mikrosekundy, aby pořadí (created_at, id) drželo i ve stejné sekundě', function () {
     expect(DB::scalar("select datetime_precision from information_schema.columns where table_name = 'room_messages' and column_name = 'created_at'"))->toBe(6);
 });
+
+it('registr kanálů ověří i typ modulu a tvar jména před kontrolou identifikátoru', function () {
+    $types = app(IdentifierTypes::class);
+
+    expect(fn () => new Channels([new stdClass], $types))->toThrow(LogicException::class, 'neimplementuje')
+        ->and(fn () => new Channels([channel('Invalid-Name', null)], $types))->toThrow(LogicException::class, 'mimo tvar');
+});

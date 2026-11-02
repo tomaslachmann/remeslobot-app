@@ -4,6 +4,7 @@ namespace App\Support\Registry;
 
 use Illuminate\Contracts\Foundation\Application;
 use LogicException;
+use Throwable;
 
 /**
  * Kanonický registr variant podle jména (druhy návrhů, navazující kroky, odložené příkazy…):
@@ -20,9 +21,11 @@ abstract class NamedRegistry
     private array $items;
 
     /**
+     * Potomek s vlastním konstruktorem musí zavolat parent::__construct($items).
+     *
      * @param  iterable<mixed>  $items  moduly pod tagem registru; jiná třída pod tagem je chyba registrace
      */
-    final public function __construct(iterable $items)
+    public function __construct(iterable $items)
     {
         $type = $this->type();
         $typed = [];
@@ -38,9 +41,10 @@ abstract class NamedRegistry
         $this->items = UniqueNames::index($typed, fn (Named $item) => $item->name(), $this->kind());
     }
 
-    /** Zaregistruje registr jako singleton z modulů pod tagem. */
+    /** Registry s dalšími závislostmi v konstruktoru se registrují vlastní továrnou. */
     public static function bind(Application $app, string $tag): void
     {
+        // @phpstan-ignore new.static (Registry s dalšími závislostmi používají vlastní továrnu.)
         $app->singleton(static::class, fn (Application $app) => new static($app->tagged($tag)));
     }
 
@@ -69,7 +73,13 @@ abstract class NamedRegistry
      */
     public function get(string $name): Named
     {
-        return $this->items[$name] ?? throw new LogicException("{$this->kind()} {$name} není registrovaný.");
+        return $this->items[$name] ?? throw $this->missing($name);
+    }
+
+    /** Výjimka pro neregistrované jméno; doména ji může upřesnit. */
+    protected function missing(string $name): Throwable
+    {
+        return new LogicException("{$this->kind()} {$name} není registrovaný.");
     }
 
     /**

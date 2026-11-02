@@ -4,26 +4,25 @@ namespace App\Domain\Rooms\Channels;
 
 use App\Domain\People\Identifiers\IdentifierTypes;
 use App\Domain\Rooms\RoomsServiceProvider;
-use App\Support\Registry\UniqueNames;
+use App\Support\Registry\NamedRegistry;
 use LogicException;
 
 /**
  * Registr kanálů (pod {@see RoomsServiceProvider::CHANNELS}). Sestaví se jednou za proces;
  * dva kanály se stejným jménem nebo kanál s neznámým druhem identifikátoru jsou chyba.
+ *
+ * @extends NamedRegistry<Channel>
  */
-final class Channels
+final class Channels extends NamedRegistry
 {
-    /** @var array<string, Channel> */
-    private array $channels;
-
     /**
-     * @param  iterable<Channel>  $channels
+     * @param  iterable<mixed>  $channels
      */
     public function __construct(iterable $channels, IdentifierTypes $identifierTypes)
     {
-        $this->channels = UniqueNames::index($channels, fn (Channel $channel) => $channel->name(), 'Kanál');
+        parent::__construct($channels);
 
-        foreach ($this->channels as $channel) {
+        foreach ($this->all() as $channel) {
             $type = $channel->senderIdentifierType();
 
             if ($type !== null && ! in_array($type, $identifierTypes->names(), true)) {
@@ -32,16 +31,13 @@ final class Channels
         }
     }
 
-    public function find(string $name): ?Channel
+    protected function kind(): string
     {
-        return $this->channels[$name] ?? null;
+        return 'Kanál';
     }
 
-    /**
-     * @return list<string>
-     */
-    public function names(): array
+    protected function type(): string
     {
-        return array_keys($this->channels);
+        return Channel::class;
     }
 }

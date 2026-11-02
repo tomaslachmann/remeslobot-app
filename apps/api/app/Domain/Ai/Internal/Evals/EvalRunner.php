@@ -4,7 +4,6 @@ namespace App\Domain\Ai\Internal\Evals;
 
 use App\Domain\Ai\Internal\Recording\RecordingModel;
 use App\Domain\Ai\Model;
-use App\Domain\Ai\Prompt;
 
 /**
  * Pustí případy proti portu {@see Model} (tedy proti modelu z konfigurace) a sestaví report.
@@ -51,14 +50,11 @@ final readonly class EvalRunner
      */
     private function runCase(EvalCase $case): array
     {
-        $call = $this->model->measure(new Prompt(
-            system: $case->system,
-            messages: $case->messages,
-            purpose: Prompt::PURPOSE_EVAL,
-            tools: $case->tools,
-        ));
-        $reply = $call->answer();
-        $failures = $reply === null ? ["volání selhalo: {$call->failure()?->getMessage()}"] : $case->expect->failures($reply);
+        $call = $this->model->measure($case->prompt);
+        // I odmítnutá odpověď (mimo schéma) utratila tokeny; report je ukáže.
+        $reply = $call->received();
+        $failure = $call->failure();
+        $failures = $failure !== null || $reply === null ? ["volání selhalo: {$failure?->getMessage()}"] : $case->expect->failures($reply);
 
         return [
             'id' => $case->id,

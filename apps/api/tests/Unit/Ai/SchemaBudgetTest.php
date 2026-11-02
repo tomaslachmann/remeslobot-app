@@ -100,5 +100,5 @@ it('nestrict nástroje do rozpočtu nepatří', function () {
 it('každý případ eval sady se do rozpočtu vejde', function (string $path) {
     $case = EvalCase::fromFile($path);
 
-    expect(SchemaBudget::of($case->tools)->violations())->toBe([]);
+    expect(SchemaBudget::of($case->prompt->tools, $case->prompt->outputSchema)->violations())->toBe([]);
 })->with(fn () => glob(__DIR__.'/../../../evals/cases/*.yaml') ?: []);

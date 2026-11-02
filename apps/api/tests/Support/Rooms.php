@@ -2,6 +2,7 @@
 
 namespace Tests\Support;
 
+use App\Domain\Actions\Actor;
 use App\Domain\Company\Company;
 use App\Domain\Rooms\Inbox;
 use App\Domain\Rooms\IncomingMessage;
@@ -9,6 +10,7 @@ use App\Domain\Rooms\ReceivedMessage;
 use App\Domain\Rooms\Room;
 use App\Domain\Rooms\RoomMessage;
 use App\Support\Tenancy\CompanyContext;
+use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Str;
 
 /**
@@ -31,9 +33,23 @@ final class Rooms
         ));
     }
 
-    public static function receive(Company $company, IncomingMessage $message): ReceivedMessage
+    public static function receive(Company $company, IncomingMessage $message, ?Actor $actor = null): ReceivedMessage
     {
-        return app(Inbox::class)->receive($company->id, $message);
+        return app(Inbox::class)->receive($company->id, $message, $actor);
+    }
+
+    /**
+     * Skrytý volající v rozhovoru (hovor #45): bez čísla, s klíčem rozhovoru.
+     */
+    public static function hiddenCall(Company $company, ?string $callId, string $body = 'Vzkaz: ozvěte se.'): ReceivedMessage
+    {
+        return self::receive($company, new IncomingMessage('phone', 'telnyx', (string) Str::uuid7(), $body, conversationKey: $callId));
+    }
+
+    /** Počet zapsaných příkazů firmy (osobní údaje ve vstupu se nesmí množit). */
+    public static function invocations(Company $company): int
+    {
+        return CompanyContext::run($company->id, fn () => DB::table('action_invocations')->count());
     }
 
     public static function room(Company $company, string $roomId): Room

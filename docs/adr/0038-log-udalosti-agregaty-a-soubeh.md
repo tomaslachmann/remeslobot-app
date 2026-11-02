@@ -39,8 +39,9 @@ Upřesnění z implementace (#21):
 - **Příjem zprávy a párování odesílatele jsou dvě akce za sebou**, ne vnořené: nejdřív `ResolveSender` (agregát člověk), pak příjem zprávy s `person_id` (agregát zpráva).
 
 Upřesnění z implementace (#22):
-- **Unikát příchozí zprávy platí v rámci firmy**: `(company_id, provider, provider_message_id)`. Globální unikát by pod RLS prozradil existenci zprávy jiné firmy a cizí ID zprávy (výloha) by mohlo zablokovat zprávu jiné firmy. Souběžné doručení téže zprávy řadí `TransactionLock` (rozsah `inbound_message`); opakování vrátí uloženou zprávu a nic nezapíše.
-- **Zpráva ze skrytého nebo neplatného čísla se neztratí**: `ResolveSender` nikoho nezaloží a zpráva dostane vlastní místnost bez člověka (`rooms.person_id NULL`), jedna místnost na zprávu, aby se zprávy různých neznámých lidí nemíchaly.
+- **Unikát příchozí zprávy platí v rámci firmy**: `(company_id, provider, provider_message_id)`. Globální unikát by pod RLS prozradil existenci zprávy jiné firmy a cizí ID zprávy (výloha) by mohlo zablokovat zprávu jiné firmy. Opakované doručení je táž zpráva jen se stejným kanálem, autorem, místností a obsahem; jinak je to kolize ID a příjem ji odmítne (`provider_message_conflict`), stejně jako `InvocationLog` odmítne klíč jiného příkazu. Duplicitu pozná `Inbox` čtením dřív, než cokoli zapíše; souběh řadí `TransactionLock` (rozsah `inbound_message`).
+- **Zpráva ze skrytého nebo neplatného čísla se neztratí**: nikdo se nezaloží a zpráva jde do místnosti bez člověka (`rooms.person_id NULL`), jedné na rozhovor u poskytovatele (`conversation_key`), jinak vlastní, aby se zprávy různých neznámých lidí nemíchaly.
+- **Příjem zprávy běží mimo vnější transakci** (`OutsideTransaction`): jeho příkazy musí být samostatné transakce.
 
 ## Consequences
 

@@ -1,11 +1,16 @@
 <?php
 
+use App\Domain\Actions\Actor;
 use App\Domain\People\Actions\ResolveSender;
 use App\Domain\People\Roles\PersonRole;
+use App\Domain\Rooms\Actions\ReceiveMessage;
 use App\Domain\Rooms\AuthorKind;
 use App\Domain\Rooms\IncomingMessage;
 use App\Domain\Rooms\MessageDirection;
 use App\Domain\Rooms\RoomsServiceProvider;
+use App\Support\Tenancy\CompanyContext;
+use Illuminate\Support\Facades\DB;
+use Illuminate\Support\Str;
 use Tests\Support\Firmy;
 use Tests\Support\People;
 use Tests\Support\Rooms;
@@ -155,10 +160,25 @@ it('odesílatele vyřazeného filtrem nespáruje a zprávu do místnosti neulož
         ->and(Rooms::owners($a))->toBe([$zakaznik->senderPersonId]);
 });
 
-it('neznámý kanál je chyba adaptéru a nic se nezapíše', function () {
+it('neznámá kontaktní osoba, která píše za zákazníka, vznikne bez role zákazník', function () {
     [$a] = Firmy::dve();
+    $zakaznik = People::create($a, 'SVJ Lipová 12', '+420 777 123 456');
 
-    expect(fn () => Rooms::receive($a, new IncomingMessage('fax', 'x', '1', 'text', senderAddress: '731000111')))
-        ->toThrow(InvalidArgumentException::class, 'Neznámý kanál fax.')
-        ->and(People::count($a))->toBe(0);
+    $zprava = Rooms::sms($a, '602 111 222', 'Za SVJ: klíče jsou u správce.', roomPersonId: $zakaznik);
+
+    expect(People::load($a, (string) $zprava->senderPersonId)['roles'])->toBe([])
+        ->and(Rooms::room($a, (string) $zprava->roomId)->person_id)->toBe($zakaznik)
+        ->and(Rooms::owners($a))->toBe([$zakaznik]);
+});
+
+it('aktér a druh autora z adaptéru se zapíšou (sdílení řemeslníkem)', function () {
+    [$a] = Firmy::dve();
+    $zakaznik = People::create($a, 'Jan Novák', '+420 777 123 456');
+    $remeslnik = (string) Str::uuid7();
+
+    $zprava = Rooms::receive($a, new IncomingMessage('share', 'app', 'share-1', 'Fotka od zákazníka', senderPersonId: $zakaznik, authorKind: AuthorKind::Tradesman), Actor::tradesman($a->id, $remeslnik));
+    $prikaz = CompanyContext::run($a->id, fn () => DB::table('action_invocations')->where('command_type', ReceiveMessage::class)->first(['actor_kind', 'actor_id']));
+
+    expect(Rooms::message($a, (string) $zprava->messageId)->author_kind)->toBe(AuthorKind::Tradesman)
+        ->and((array) $prikaz)->toBe(['actor_kind' => 'tradesman', 'actor_id' => $remeslnik]);
 });

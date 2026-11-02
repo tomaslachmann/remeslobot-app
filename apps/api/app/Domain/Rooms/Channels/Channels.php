@@ -5,7 +5,6 @@ namespace App\Domain\Rooms\Channels;
 use App\Domain\People\Identifiers\IdentifierTypes;
 use App\Domain\Rooms\RoomsServiceProvider;
 use App\Support\Registry\UniqueNames;
-use InvalidArgumentException;
 use LogicException;
 
 /**
@@ -33,12 +32,9 @@ final class Channels
         }
     }
 
-    /**
-     * @throws InvalidArgumentException kanál není registrovaný (chyba adaptéru, ne vstupu zákazníka)
-     */
-    public function get(string $name): Channel
+    public function find(string $name): ?Channel
     {
-        return $this->channels[$name] ?? throw new InvalidArgumentException("Neznámý kanál {$name}.");
+        return $this->channels[$name] ?? null;
     }
 
     /**

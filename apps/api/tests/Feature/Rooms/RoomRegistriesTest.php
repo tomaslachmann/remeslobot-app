@@ -52,11 +52,15 @@ it('registr kanálů odmítne kanál, který označuje odesílatele neznámým d
 it('testovací kanál registrovaný jen v testu projde registrem beze změny jádra', function () {
     $channels = new Channels([channel('whatsapp', 'phone')], app(IdentifierTypes::class));
 
-    expect($channels->get('whatsapp')->senderIdentifierType())->toBe('phone')
+    expect($channels->find('whatsapp')?->senderIdentifierType())->toBe('phone')
         ->and($channels->names())->toBe(['whatsapp']);
 });
 
 it('registr filtrů odesílatelů odmítne dva filtry se stejným jménem', function () {
     expect(fn () => new SenderScreens([new BlockedSenders([], 'private_contact'), new BlockedSenders([], 'private_contact')]))
         ->toThrow(LogicException::class, 'Filtr odesílatelů private_contact je registrovaný dvakrát');
+});
+
+it('čas zprávy má mikrosekundy, aby pořadí (created_at, id) drželo i ve stejné sekundě', function () {
+    expect(DB::scalar("select datetime_precision from information_schema.columns where table_name = 'room_messages' and column_name = 'created_at'"))->toBe(6);
 });

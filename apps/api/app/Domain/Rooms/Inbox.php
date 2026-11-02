@@ -4,102 +4,106 @@ namespace App\Domain\Rooms;
 
 use App\Domain\Actions\Actions;
 use App\Domain\Actions\Actor;
-use App\Domain\Actions\Result;
-use App\Domain\People\Actions\ResolveSender;
-use App\Domain\People\Identifiers\Identifier;
-use App\Domain\People\Identifiers\IdentifierTypes;
-use App\Domain\People\Identifiers\InvalidIdentifier;
+use App\Domain\People\PersonLookup;
+use App\Domain\People\Roles\PersonRole;
 use App\Domain\Rooms\Actions\ReceiveMessage;
-use App\Domain\Rooms\Channels\Channel;
-use App\Domain\Rooms\Channels\Channels;
-use App\Domain\Rooms\Screening\SenderScreens;
+use App\Domain\Rooms\Internal\InboundChecks;
+use App\Domain\Rooms\Internal\InboundIdentity;
+use App\Domain\Rooms\Senders\Sender;
+use App\Domain\Rooms\Senders\SenderIdentification;
+use App\Domain\Rooms\Senders\SenderKind;
+use App\Support\Database\OutsideTransaction;
 use App\Support\Tenancy\CompanyContext;
-use RuntimeException;
+use LogicException;
 
 /**
  * Jediný vstup příchozích zpráv do místností (šev 1). Adaptér kanálu (výloha #23, SMS #37,
- * mail #38, telefon #45) zná firmu, které zpráva přišla, a předá zprávu, jak ji dostal.
+ * mail #38, telefon #45, sdílení #85) zná firmu, které zpráva přišla, a předá zprávu, jak
+ * ji dostal.
  *
- * Postup, každý zápis je samostatný příkaz (agregát = jedna transakce, ADR 0038):
- * 1. Identifikátor odesílatele podle kanálu. Skryté nebo neplatné číslo nikoho nezaloží
- *    a zpráva dostane vlastní místnost bez člověka; neztratí se.
- * 2. Filtry odesílatelů ({@see SenderScreens}): číslo řemeslníka nebo soukromý kontakt
- *    se nespáruje a zpráva se do místnosti neuloží.
- * 3. `ResolveSender` (modul People): známý člověk, nebo nový zákazník.
- * 4. {@see ReceiveMessage}: zpráva v místnosti, jednou na zprávu poskytovatele.
+ * Nejdřív jen čte a kontroluje: kanál, ID poskytovatele, lidé z adaptéru, odesílatel
+ * ({@see SenderIdentification}) a opakované doručení. Odmítnutí, vyřazený odesílatel ani
+ * duplicita tak nic nezapíšou (ani osobní údaje do záznamu příkazů). Pak dva samostatné
+ * příkazy (agregát = jedna transakce, ADR 0038): `ResolveSender` u nového odesílatele
+ * a {@see ReceiveMessage}, který kontroly pod zámkem zopakuje proti souběhu.
  */
 final readonly class Inbox
 {
     public function __construct(
         private Actions $actions,
-        private Channels $channels,
-        private IdentifierTypes $identifierTypes,
-        private SenderScreens $screens,
+        private SenderIdentification $senders,
+        private PersonLookup $people,
     ) {}
 
-    public function receive(string $companyId, IncomingMessage $message): ReceivedMessage
-    {
-        $actor = Actor::system($companyId);
-        $channel = $this->channels->get($message->channel);
-        $sender = $message->senderPersonId;
-        $identifier = $sender === null ? $this->identify($channel, $message->senderAddress) : null;
-
-        if ($identifier !== null) {
-            $excludedBy = CompanyContext::run($actor->companyId, fn () => $this->screens->excluding($identifier));
-
-            if ($excludedBy !== null) {
-                return ReceivedMessage::excluded($excludedBy);
-            }
-
-            $sender = self::string($this->succeed($actor, new ResolveSender($identifier->type, $identifier->value))->data['person_id']);
-        }
-
-        $stored = $this->succeed($actor, new ReceiveMessage(
-            channel: $channel->name(),
-            provider: $message->provider,
-            providerMessageId: $message->providerMessageId,
-            body: $message->body,
-            authorPersonId: $sender,
-            roomPersonId: $message->roomPersonId,
-        ))->data;
-
-        return ReceivedMessage::stored(
-            self::string($stored['message_id']),
-            self::string($stored['room_id']),
-            is_string($stored['author_person_id']) ? $stored['author_person_id'] : null,
-            $stored['duplicate'] === true,
-        );
-    }
-
     /**
-     * Identifikátor odesílatele, nebo `null`, když ho kanál nemá, poskytovatel ho neposlal
-     * nebo není platný (skryté číslo).
+     * @param  Actor|null  $actor  kdo zprávu do místnosti vkládá; výchozí systém firmy (webhook poskytovatele)
      */
-    private function identify(Channel $channel, ?string $address): ?Identifier
+    public function receive(string $companyId, IncomingMessage $message, ?Actor $actor = null): ReceivedMessage
     {
-        $type = $channel->senderIdentifierType();
+        OutsideTransaction::assert('Inbox::receive');
+        $actor ??= Actor::system($companyId);
 
-        if ($type === null || $address === null) {
-            return null;
+        if ($actor->companyId !== strtolower($companyId)) {
+            throw new LogicException('Aktér příjmu zprávy musí být z firmy, které zpráva přišla.');
         }
 
         try {
-            return $this->identifierTypes->identify($type, $address);
-        } catch (InvalidIdentifier) {
-            return null;
+            $checked = CompanyContext::run($companyId, fn () => $this->check($companyId, $message));
+        } catch (MessageRejected $rejection) {
+            return ReceivedMessage::rejected($rejection);
         }
+
+        if ($checked instanceof ReceivedMessage) {
+            return $checked;
+        }
+
+        $author = $this->senders->personId($actor, $checked, $message->roomPersonId === null ? PersonRole::Customer : null);
+
+        return ReceivedMessage::fromResult($this->actions->run($actor, new ReceiveMessage(
+            channel: $message->channel,
+            provider: $message->provider,
+            providerMessageId: $message->providerMessageId,
+            body: $message->body,
+            authorPersonId: $author,
+            roomPersonId: $message->roomPersonId,
+            conversationKey: $message->conversationKey,
+            authorKind: $message->authorKind,
+        )));
     }
 
-    private function succeed(Actor $actor, ReceiveMessage|ResolveSender $action): Result
+    /**
+     * Kontroly bez zápisu: odesílatel ke spárování, nebo hotový výsledek (vyřazený, duplicita).
+     *
+     * @throws MessageRejected
+     */
+    private function check(string $companyId, IncomingMessage $message): Sender|ReceivedMessage
     {
-        $result = $this->actions->run($actor, $action);
+        $channel = InboundChecks::channel($message->channel);
+        InboundChecks::providerMessageId($message->provider, $message->providerMessageId);
 
-        // Vstup je ověřený předem, takže odmítnutí tu je chyba, ne stav zprávy.
-        return $result->ok() ? $result : throw new RuntimeException(sprintf('%s skončil %s: %s', $action::class, $result->outcome->value, $result->reason ?? ''));
-    }
+        foreach (['sender_person_id' => $message->senderPersonId, 'room_person_id' => $message->roomPersonId] as $field => $personId) {
+            if ($personId !== null && ! $this->people->exists($personId)) {
+                throw MessageRejected::unknownPerson($field);
+            }
+        }
 
-    private static function string(mixed $value): string
-    {
-        return is_string($value) ? $value : throw new RuntimeException('Příkaz nevrátil ID.');
+        $sender = $message->senderPersonId !== null
+            ? Sender::known($message->senderPersonId)
+            : $this->senders->identify($companyId, $channel, $message->senderAddress);
+
+        if ($sender->kind === SenderKind::Excluded) {
+            return ReceivedMessage::excluded((string) $sender->excludedBy);
+        }
+
+        $stored = InboundChecks::stored($message->provider, $message->providerMessageId, new InboundIdentity(
+            $channel->name(),
+            $message->authorKind,
+            $sender->personId,
+            $message->roomPersonId ?? $sender->personId,
+            $message->conversationKey,
+            $message->body,
+        ));
+
+        return $stored !== null ? ReceivedMessage::stored($stored, duplicate: true) : $sender;
     }
 }

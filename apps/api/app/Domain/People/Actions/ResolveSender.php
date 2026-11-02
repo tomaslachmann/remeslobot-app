@@ -13,7 +13,8 @@ use App\Domain\People\Roles\PersonRole;
 /**
  * Přiřadí příchozí zprávu nebo hovor člověku podle identifikátoru odesílatele. Páruje jen
  * přesnou shodou: známý identifikátor vrátí jeho člověka v jakékoli roli, neznámý založí
- * nového člověka v roli zákazníka. Souběžné zprávy z téhož neznámého čísla založí jednoho.
+ * nového člověka v roli `newPersonRole` (výchozí zákazník; kontaktní osoba, která píše za
+ * zákazníka, vznikne bez role, protože zákazníkem není). Souběžné zprávy z téhož neznámého čísla založí jednoho.
  * Neplatné nebo skryté číslo příkaz odmítne (`invalid_identifier`) a nikoho nezaloží.
  *
  * Příjem zprávy (`Rooms\Inbox`, i hovor z #45) volá dvě akce za sebou, ne vnořené (agregát
@@ -26,6 +27,7 @@ final readonly class ResolveSender implements Action
     public function __construct(
         public string $type,
         public string $value,
+        public ?PersonRole $newPersonRole = PersonRole::Customer,
     ) {}
 
     public function handle(ActionContext $context): array
@@ -37,7 +39,9 @@ final readonly class ResolveSender implements Action
         }
 
         $person = PersonRecords::create($context, PersonKind::Individual, null);
-        PersonRecords::addRole($context, $person, PersonRole::Customer);
+        if ($this->newPersonRole !== null) {
+            PersonRecords::addRole($context, $person, $this->newPersonRole);
+        }
         PersonRecords::addIdentifier($context, $person, $identifier);
 
         return ['person_id' => $person->id, 'created' => true];

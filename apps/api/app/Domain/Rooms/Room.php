@@ -9,12 +9,14 @@ use Illuminate\Database\Eloquent\Relations\HasMany;
 
 /**
  * Místnost (CONTEXT: Místnost): veškerá komunikace s jedním člověkem napříč zakázkami
- * a kanály. Člověk má nejvýš jednu. Místnost bez člověka patří jedné zprávě ze skrytého
- * nebo neplatného čísla.
+ * a kanály, bez ohledu na jeho roli. Člověk má nejvýš jednu. Místnost bez člověka patří
+ * zprávě ze skrytého nebo neplatného čísla, nebo rozhovoru u poskytovatele
+ * (`conversation_key`, třeba jeden hovor).
  *
  * @property string $id
  * @property string $company_id
  * @property string|null $person_id
+ * @property string|null $conversation_key
  */
 final class Room extends Model
 {

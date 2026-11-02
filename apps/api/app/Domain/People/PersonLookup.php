@@ -2,11 +2,11 @@
 
 namespace App\Domain\People;
 
+use App\Domain\Actions\AggregateLookup;
 use App\Domain\People\Identifiers\Identifier;
 use App\Domain\People\Identifiers\IdentifierTypes;
 use App\Domain\People\Identifiers\InvalidIdentifier;
 use Illuminate\Database\Eloquent\Builder;
-use Illuminate\Support\Str;
 
 /**
  * Hledání člověka podle identifikátoru ve firmě z `CompanyContext::run()`. Páruje jen
@@ -39,6 +39,6 @@ final readonly class PersonLookup
      */
     public function exists(string $personId): bool
     {
-        return Str::isUuid($personId) && Person::query()->whereKey($personId)->exists();
+        return AggregateLookup::exists(Person::class, $personId);
     }
 }

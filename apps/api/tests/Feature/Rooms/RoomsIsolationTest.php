@@ -2,6 +2,7 @@
 
 use App\Domain\Rooms\Actions\ReceiveMessage;
 use App\Domain\Rooms\IncomingMessage;
+use App\Domain\Rooms\MessageRejected;
 use Illuminate\Database\Eloquent\ModelNotFoundException;
 use Illuminate\Database\QueryException;
 use Illuminate\Support\Str;
@@ -31,11 +32,13 @@ it('firma A nepřijme zprávu za člověka firmy B: jeho ID u ní neexistuje (40
         ->and(People::count($b, 'rooms'))->toBe(0);
 })->with(['authorPersonId', 'roomPersonId']);
 
-it('ID člověka, které není UUID, je 404, ne chyba databáze', function (string $id) {
+it('ID člověka, které není UUID, je v akci 404 a v Inbox odmítnutí, ne chyba databáze', function (string $id) {
     [$a] = Firmy::dve();
 
-    expect(fn () => Rooms::receive($a, new IncomingMessage('storefront', 'storefront', 'relace-1:1', 'text', senderPersonId: $id)))
-        ->toThrow(ModelNotFoundException::class);
+    expect(fn () => People::run($a, new ReceiveMessage('storefront', 'storefront', 'relace-1:1', 'text', authorPersonId: $id)))
+        ->toThrow(ModelNotFoundException::class)
+        ->and(Rooms::receive($a, new IncomingMessage('storefront', 'storefront', 'relace-1:1', 'text', senderPersonId: $id))->rejected)
+        ->toBe(MessageRejected::UNKNOWN_PERSON);
 })->with(['neni-uuid', '', '1; drop table rooms']);
 
 it('stejné ID zprávy poskytovatele ve dvou firmách jsou dvě zprávy', function () {

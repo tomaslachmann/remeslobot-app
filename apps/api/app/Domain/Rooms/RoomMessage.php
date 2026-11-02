@@ -29,6 +29,9 @@ final class RoomMessage extends Model
 
     protected $guarded = [];
 
+    /** Čas s mikrosekundami: pořadí zpráv v místnosti je (`created_at`, `id`). */
+    protected $dateFormat = 'Y-m-d H:i:s.uO';
+
     protected function casts(): array
     {
         return [

@@ -56,7 +56,7 @@ it('nový člověk z neznámého čísla zapíše události bez čísla v logu',
         ['type' => 'person.created', 'aggregate_id' => $id, 'payload' => ['kind' => 'individual']],
         ['type' => 'person.role_added', 'aggregate_id' => $id, 'payload' => ['role' => 'customer']],
         ['type' => 'person.identifier_added', 'aggregate_id' => $id, 'payload' => ['identifier_id' => $identifikator, 'type' => 'phone']],
-    ])->and(json_encode($udalosti))->not->toContain('731');
+    ])->and($udalosti)->toContainNoPersonalData(['+420 731 000 111']);
 });
 
 it('když mají dva lidé stejné jméno a různá čísla, zůstanou dva', function () {

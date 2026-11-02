@@ -101,14 +101,15 @@ it('když píše kontaktní osoba, autor je ona a zpráva je v místnosti zákaz
 it('událost v logu obsahuje jen ID a kanál', function () {
     [$a] = Firmy::dve();
 
-    $zprava = Rooms::sms($a, '+420 731 000 111', 'Jan Novák, Lipová 12, kape baterie.');
+    $text = 'Jan Novák, Lipová 12, kape baterie.';
+    $zprava = Rooms::sms($a, '+420 731 000 111', $text);
     $udalosti = People::events($a, 'room.');
 
     expect($udalosti)->toEqual([[
         'type' => 'room.message_received',
         'aggregate_id' => $zprava->messageId,
         'payload' => ['room_id' => $zprava->roomId, 'channel' => 'sms'],
-    ]])->and(json_encode($udalosti))->not->toContain('731')->not->toContain('Novák');
+    ]])->and($udalosti)->toContainNoPersonalData(['+420 731 000 111', 'Jan Novák', 'Lipová 12', $text]);
 });
 
 it('výloha zná odesílatele z relace: nepáruje podle čísla a zpráva jde do jeho místnosti', function () {

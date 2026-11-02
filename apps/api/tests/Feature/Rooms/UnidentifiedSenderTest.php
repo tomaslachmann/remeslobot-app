@@ -4,6 +4,7 @@ use App\Domain\Rooms\IncomingMessage;
 use Illuminate\Support\Facades\Log;
 use Tests\Support\Firmy;
 use Tests\Support\People;
+use Tests\Support\PersonalData;
 use Tests\Support\Rooms;
 
 it('zprávy skrytého volajícího v jednom rozhovoru jdou do jedné místnosti bez člověka', function () {
@@ -52,7 +53,7 @@ it('neplatné číslo zaloguje jen kanál a druh, bez čísla, a zpráva jde do 
     $zprava = Rooms::sms($a, '1234');
 
     expect($zprava->senderPersonId)->toBeNull();
-    Log::shouldHaveReceived('warning')->once()->withArgs(fn (string $text, array $kontext) => $kontext === ['channel' => 'sms', 'type' => 'phone'] && ! str_contains($text, '1234'));
+    Log::shouldHaveReceived('warning')->once()->withArgs(fn (string $text, array $kontext) => $kontext === ['channel' => 'sms', 'type' => 'phone'] && PersonalData::found($text, ['1234']) === []);
 });
 
 it('když poskytovatel číslo neposlal, nic se neloguje', function () {

@@ -55,7 +55,7 @@ it('firemní příkaz odmítne osobní údaje účtu dřív než je zapíše do 
     ]);
     expect(fn () => app(Actions::class)->run(Actor::system($company->id), $command))
         ->toThrow(LogicException::class, 'Osobní údaje účtu');
-    expect(CompanyContext::run($company->id, fn () => DB::table('action_invocations')->whereRaw('input::text like ?', ['%soukromy-token%'])->count()))->toBe(0);
+    expect(CompanyContext::run($company->id, fn () => DB::table('action_invocations')->pluck('input')->all()))->toContainNoPersonalData(['soukromy-token']);
 });
 
 it('firemní záznam odmítne různé zápisy údajů účtu', function (array $privateInput) {

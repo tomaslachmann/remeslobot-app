@@ -235,7 +235,9 @@ it('smazání firmy smaže i její záznamy volání, přes RLS i bez práva apl
     zavolejZa($b, 'dotaz B');
 
     // Mazání firmy zatím nemá akci (výmaz, ADR 0040). Tady jako uvnitř akce: aplikační role,
-    // kontext a příznak akce. Záznamy příkazů firmy mají restrict, mažou se ručně.
+    // kontext a příznak akce. Záznamy příkazů firmy mají restrict, mažou se ručně. Události
+    // aplikace mazat nesmí vůbec (ADR 0038), tady je maže vlastník jako budoucí výmaz.
+    DB::connection(Connections::OWNER)->table('domain_events')->where('company_id', $a->id)->delete();
     CompanyContext::run($a->id, function () use ($a) {
         DB::select("select set_config('app.in_action', ?, true)", [$a->id]);
         DB::table('action_invocations')->delete();

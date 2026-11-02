@@ -14,13 +14,18 @@ use Illuminate\Database\Eloquent\Relations\BelongsTo;
  * @property string $id
  * @property string $company_id
  * @property string $user_id
- * @property string $role
+ * @property MembershipRole $role
  */
 final class Membership extends Model
 {
     use BelongsToCompany, HasUuids;
 
     protected $guarded = [];
+
+    protected function casts(): array
+    {
+        return ['role' => MembershipRole::class];
+    }
 
     /**
      * @return BelongsTo<User, $this>

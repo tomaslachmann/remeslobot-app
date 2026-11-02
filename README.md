@@ -76,6 +76,19 @@ psql "$ADMIN_URL" -v ON_ERROR_STOP=1 \
 - Jména rolí jsou pevná (`App\Support\Tenancy\Roles`): `DB_USERNAME` musí být `remeslobot_app`, `DB_RETENTION_USERNAME` `remeslobot_retention` (nebo prázdné, dokud neběží `model:prune`). Migrace, která rolím nastavuje práva, jiné jméno v konfiguraci odmítne; bere jméno tak, jak se s ním Laravel přihlásí, tedy i z `DB_URL`.
 - Migrace (`php artisan migrate --database=pgsql_owner`) potřebují obě role už založené: `CompanyTable::enableLogRls` a `SharedTable::readOnlyForApp` jim nastavují práva a když některá v `pg_roles` chybí, migrace srozumitelně selže (kontrola je jedna, `Roles::assertMigratable`). Přihlašovací údaje retence (`DB_RETENTION_*`) migrace nepotřebuje, jen `model:prune`.
 
+## Log událostí a konzumenti
+
+- Akce zapisuje doménovou událost přes `$context->record(SomethingHappened::class, $aggregateId, $payload)`: v transakci akce, takže vznikne jen se změnou stavu (ADR 0038). Typ je třída s rozhraním `App\Domain\Events\EventType` v podsložce `Events` svého modulu, registrovaná tagem `EventsServiceProvider::TYPES`; payload má jen ID a fakta, registr odmítne pole ze seznamu zakázaných (`ForbiddenFields`, ADR 0040).
+- Konzument (`App\Domain\Events\Consumer`, tag `EventsServiceProvider::CONSUMERS`) zpracuje každou událost v transakci s posunem svého kurzoru v `event_consumers`; nový začne od začátku logu, nebo od teď (`startsAt()`). V `handle` jen krátká práce v databázi, účinky mimo ni (push, model) přes job po commitu klíčovaný ID události. Pouští je worker `docker compose run --rm api php artisan events:work` (trvale; `--once` zpracuje, co je, a skončí). Selhání se odkládá exponenciálně a hlásí se jen první na dané události. Konzumenta testuj v `tests/Integration`: v obalující transakci Feature testu události nikdy neuvidí.
+- **Po logické obnově databáze do jiného clusteru** (`pg_dump`/`pg_restore`, ne fyzická záloha ani replika) nesedí transakce v logu ani v kurzorech a worker skončí chybou „cursor from another cluster“. Před spuštěním workeru je jako vlastník schématu srovnej (u každého konzumenta poslední zpracované `seq`, tedy `last_seq` z obnovené tabulky):
+
+  ```sql
+  update domain_events set tx_id = '0';
+  update event_consumers set last_tx_id = '0';
+  ```
+
+  Staré události se pak řadí jen podle `seq` a kurzor `('0', last_seq)` pokračuje za poslední zpracovanou. Hranice je přesná jen pro události, které se v obou pořadích řadí stejně: pár událostí souběžných transakcí těsně u kurzoru se může zpracovat znovu nebo přeskočit, proto po obnově zkontroluj konzumenty, u kterých na tom záleží.
+
 ## Kontrakt API
 
 Mobil a gateway volají API jen přes klienta z `packages/contracts`, generovaného z OpenAPI. Po změně API spusť `pnpm contracts` a výsledek commitni; CI selže, když kontrakt neodpovídá API.

@@ -200,12 +200,12 @@ erDiagram
 | Tabulka | Klíčové sloupce | Invarianty |
 |---|---|---|
 | `notebook_items` [A] | `type` (`shopping`, `task`, `reminder`), `text`, `quantity`, `unit`, `job_id`, `due_at`, `recurrence` (RRULE), `context_hint` (`in_car`, `near_shop`), `origin`, `origin_ref`, `done_at` | připomínka má `due_at`; úkol ne; nákup může vzniknout z výměry |
-| `domain_events` | `id`, `company_id`, `seq bigserial`, `occurred_at`, `local_date`, `type`, `schema_version`, `aggregate_type`, `aggregate_id`, `actor_kind`, `actor_id`, `causation_id`, `correlation_id`, typované vazby `job_id`, `person_id`, `document_id`, `payload jsonb` | append-only (REVOKE UPDATE/DELETE); payload bez osobních údajů; konzumenti čtou pod `pg_snapshot_xmin` |
-| `event_consumers` | `name`, `last_seq` | kurzor na konzumenta |
+| `domain_events` | `id`, `company_id`, `seq bigint identity`, `tx_id xid8`, `occurred_at`, `local_date`, `type`, `schema_version`, `aggregate_type`, `aggregate_id`, `actor_kind`, `actor_id`, `causation_id` (→ `action_invocations`), `correlation_id`, typované vazby `job_id`, `person_id`, `document_id`, `payload jsonb` | append-only (REVOKE UPDATE/DELETE); payload bez osobních údajů; `tx_id`, čas a den doplní databáze; konzumenti čtou v pořadí `(tx_id, seq)` pod `pg_snapshot_xmin` (ADR 0038, #11); `correlation_id` a typované vazby přidají tickety, které je zavedou |
+| `event_consumers` | `name`, `last_tx_id`, `last_seq`, `failed_seq`, `failures`, `retry_at` | kurzor na konzumenta napříč firmami; posouvá se v transakci se zpracováním události; po selhání exponenciální odklad |
 | `erasure_ledger` | `person_id`, `requested_at`, `executed_at`, `scope` | opakovatelný výmaz po obnově zálohy (bez RLS, privilegovaná role) |
 | `marketing_suppressions` | `identifier_hmac` | odhlášení z obchodních sdělení přežije výmaz |
 
-Indexy logu: `(company_id, seq)`, `(company_id, job_id, seq)`, `(company_id, document_id, seq)`, `(company_id, local_date)`.
+Indexy logu: `(company_id, seq)`, `(company_id, job_id, seq)`, `(company_id, document_id, seq)`, `(company_id, local_date)`, `(tx_id, seq)` pro konzumenty.
 
 ---
 

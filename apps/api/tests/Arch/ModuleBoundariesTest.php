@@ -16,6 +16,11 @@ foreach ($modules as $module) {
         ->toOnlyBeUsedIn("App\\Domain\\{$module}");
 }
 
+// Sdílení pomocníci (registr variant, oddělení firem, čas) jsou pod moduly a znovu je používá každý modul.
+arch('sdílení pomocníci v App\\Support nezávisí na doménových modulech')
+    ->expect('App\Support')
+    ->not->toUse('App\Domain');
+
 arch('doména nezávisí na HTTP vrstvě')
     ->expect('App\Domain')
     ->not->toUse('App\Http');

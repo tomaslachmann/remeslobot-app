@@ -31,7 +31,7 @@ final class IdentifierTypes
     {
         $identifierType = $this->types[$type] ?? throw InvalidIdentifier::unknownType($type);
 
-        return new Identifier($type, $identifierType->normalize($value));
+        return Identifier::of($identifierType, $value);
     }
 
     /**

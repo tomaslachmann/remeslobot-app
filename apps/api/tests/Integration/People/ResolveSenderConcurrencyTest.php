@@ -1,6 +1,7 @@
 <?php
 
 use App\Domain\People\Actions\ResolveSender;
+use App\Support\Database\TransactionLock;
 use App\Support\Tenancy\Connections;
 use Illuminate\Database\QueryException;
 use Illuminate\Support\Facades\DB;
@@ -12,7 +13,7 @@ uses(CistaDatabaze::class);
 
 it('párování téhož čísla čeká, dokud souběžné párování nedoběhne, takže nevzniknou dva lidé', function () {
     [$a] = Firmy::dve();
-    $zamek = "person_identifier:{$a->id}:phone:+420777123456";
+    $zamek = TransactionLock::key('person_identifier', "{$a->id}:phone:+420777123456");
 
     // Druhé spojení drží zámek čísla, jako by souběžná zpráva z něj ještě zakládala člověka.
     DB::connection(Connections::OWNER)->select('select pg_advisory_lock(hashtextextended(?, 0))', [$zamek]);

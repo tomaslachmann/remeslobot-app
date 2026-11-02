@@ -23,11 +23,13 @@ it('telefon převede na E.164, číslo bez předvolby bere jako české', functi
     ['(+420) 777 123 456', '+420777123456'],
     ['+421 905 123 456', '+421905123456'],
     ['+49 30 1234567', '+49301234567'],
+    ['tel:+420777123456', '+420777123456'],
+    ['777/123/456', '+420777123456'],
 ]);
 
 it('odmítne, co není platné telefonní číslo', function (string $zapis) {
     expect(fn () => identifierTypes()->identify('phone', $zapis))->toThrow(InvalidIdentifier::class, 'Neplatný identifikátor druhu phone.');
-})->with(['', 'anonymous', '1234', '+420 123', '777 123 45', '+420 777 123 456 789', 'jan@novak.cz']);
+})->with(['', 'anonymous', '1234', '+420 123', '777 123 45', '+420 777 123 456 789', 'jan@novak.cz', 'zavolej 777123456', '777-CALL-ME', '777 123 456 ext. 12', '+420 777 123 456 #12', 'tel:']);
 
 it('e-mail převede na malá písmena bez okolních mezer', function (string $zapis, string $normalizovany) {
     expect(identifierTypes()->identify('email', $zapis)->value)->toBe($normalizovany);
@@ -41,7 +43,18 @@ it('odmítne, co není e-mailová adresa', function (string $zapis) {
 })->with(['', 'jan', 'jan@', '@novak.cz', 'jan novak@novak.cz', '+420777123456']);
 
 it('chybová zpráva neopakuje hodnotu: je to osobní údaj', function () {
-    expect(fn () => identifierTypes()->identify('phone', 'zavolej 777'))->toThrow(fn (InvalidIdentifier $e) => expect($e->getMessage())->not->toContain('777'));
+    $vstupy = ['zavolej mi prosím na 777 123 456, jsem Jan Novák z Brna', '+420 123', 'jan.novak@'];
+
+    foreach ($vstupy as $vstup) {
+        foreach (['phone', 'email'] as $druh) {
+            try {
+                identifierTypes()->identify($druh, $vstup);
+            } catch (InvalidIdentifier $e) {
+                expect($e->getMessage())->not->toContain('777')->not->toContain('123')->not->toContain('Novák')->not->toContain('novak')
+                    ->and(json_encode($e->data))->not->toContain('123');
+            }
+        }
+    }
 });
 
 it('neznámý druh odmítne a registr nepustí dva druhy se stejným jménem', function () {

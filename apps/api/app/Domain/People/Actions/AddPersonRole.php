@@ -5,13 +5,14 @@ namespace App\Domain\People\Actions;
 use App\Domain\Actions\Action;
 use App\Domain\Actions\ActionContext;
 use App\Domain\Actions\AggregateVersion;
+use App\Domain\Actions\LockedAggregate;
 use App\Domain\People\Internal\PersonRecords;
 use App\Domain\People\Person;
 use App\Domain\People\Roles\PersonRole;
 
 /**
  * Přidá člověku roli; ostatní role platí dál (zákazník může být i kolega). Přidání je
- * množinové, proto příkaz nenese očekávanou verzi: souběh nic nepřepíše.
+ * množinové, proto příkaz nenese očekávanou verzi: souběh nic nepřepíše (ADR 0038).
  */
 final readonly class AddPersonRole implements Action
 {
@@ -22,7 +23,7 @@ final readonly class AddPersonRole implements Action
 
     public function handle(ActionContext $context): array
     {
-        $person = Person::query()->lockForUpdate()->findOrFail($this->personId);
+        $person = LockedAggregate::find(Person::class, $this->personId);
         $added = PersonRecords::addRole($context, $person, $this->role);
 
         if ($added) {

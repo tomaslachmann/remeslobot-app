@@ -21,7 +21,7 @@ return new class extends Migration
             // Neznámé číslo založí člověka bez jména; dva lidé se stejným jménem jsou dva záznamy.
             $table->string('display_name')->nullable();
             $table->unsignedInteger('version')->default(1);
-            $table->timestamps();
+            $table->timestampsTz();
         });
         DB::statement("alter table persons add constraint persons_kind_check check (kind in ('individual', 'organization'))");
         CompanyTable::enableRls('persons');
@@ -31,7 +31,7 @@ return new class extends Migration
             CompanyTable::scope($table);
             CompanyTable::foreign($table, 'person_id', 'persons');
             $table->string('role', 16);
-            $table->timestamps();
+            $table->timestampsTz();
             $table->unique(['company_id', 'person_id', 'role']);
         });
         DB::statement("alter table person_roles add constraint person_roles_role_check check (role in ('customer', 'shop', 'colleague', 'accountant', 'helper'))");
@@ -45,7 +45,7 @@ return new class extends Migration
             // Telefon v E.164, e-mail malými písmeny: párování jen přesnou shodou.
             $table->string('value_normalized');
             $table->boolean('verified')->default(false);
-            $table->timestamps();
+            $table->timestampsTz();
             $table->unique(['company_id', 'type', 'value_normalized']);
         });
         DB::statement("alter table person_identifiers add constraint person_identifiers_type_check check (type in ('phone', 'email'))");

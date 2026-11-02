@@ -2,21 +2,24 @@
 
 namespace App\Domain\People\Identifiers;
 
-use InvalidArgumentException;
+use App\Domain\Actions\Rejection;
 
 /**
- * Hodnota není platný identifikátor daného druhu, nebo druh neexistuje. Hodnotu zpráva
- * neopakuje: je to osobní údaj a chyba může skončit v logu.
+ * Hodnota není platný identifikátor daného druhu, nebo druh neexistuje. V akci z ní
+ * `Actions::run` udělá odmítnutí s kódem `invalid_identifier`. Hodnotu zpráva neopakuje:
+ * je to osobní údaj a chyba může skončit v logu.
  */
-final class InvalidIdentifier extends InvalidArgumentException
+final class InvalidIdentifier extends Rejection
 {
+    public const string CODE = 'invalid_identifier';
+
     public static function of(string $type): self
     {
-        return new self("Neplatný identifikátor druhu {$type}.");
+        return new self(self::CODE, "Neplatný identifikátor druhu {$type}.", ['type' => $type]);
     }
 
     public static function unknownType(string $type): self
     {
-        return new self("Neznámý druh identifikátoru {$type}.");
+        return new self(self::CODE, "Neznámý druh identifikátoru {$type}.", ['type' => $type]);
     }
 }

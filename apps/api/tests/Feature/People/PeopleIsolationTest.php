@@ -57,3 +57,10 @@ it('složený cizí klíč odmítne roli i identifikátor s odkazem na člověka
     'role' => ['person_roles', ['role' => 'customer']],
     'identifikátor' => ['person_identifiers', ['type' => 'phone', 'value_normalized' => '+420602111222']],
 ]);
+
+it('ID, které není UUID, je 404, ne chyba databáze', function (string $id) {
+    [$a] = Firmy::dve();
+
+    expect(fn () => People::run($a, new AddPersonRole($id, PersonRole::Colleague)))->toThrow(ModelNotFoundException::class)
+        ->and(fn () => People::run($a, new AddPersonIdentifier($id, 'phone', '602111222')))->toThrow(ModelNotFoundException::class);
+})->with(['neni-uuid', '', '1; drop table persons']);

@@ -1,5 +1,6 @@
 <?php
 
+use App\Domain\Actions\Outcome;
 use App\Domain\People\Actions\ResolveSender;
 use App\Domain\People\Identifiers\InvalidIdentifier;
 use App\Domain\People\PersonLookup;
@@ -79,14 +80,19 @@ it('e-mail páruje bez ohledu na velikost písmen a okolní mezery, jinak jen p�
         ->and(People::count($a))->toBe(2);
 });
 
-it('neplatné číslo ani neznámý druh identifikátoru nikoho nezaloží', function (string $type, string $value, string $chyba) {
+it('neplatné číslo ani neznámý druh identifikátoru nikoho nezaloží: odmítnutí s kódem, ne výjimka', function (string $type, string $value, string $chyba) {
     [$a] = Firmy::dve();
 
-    expect(fn () => People::run($a, new ResolveSender($type, $value)))->toThrow(InvalidIdentifier::class, $chyba)
+    $vysledek = People::run($a, new ResolveSender($type, $value));
+
+    expect($vysledek->outcome)->toBe(Outcome::Rejected)
+        ->and($vysledek->data)->toEqual(['code' => InvalidIdentifier::CODE, 'type' => $type])
+        ->and($vysledek->reason)->toBe($chyba)
         ->and(People::count($a))->toBe(0);
 })->with([
     'skryté číslo' => ['phone', 'anonymous', 'Neplatný identifikátor druhu phone.'],
     'krátké číslo' => ['phone', '1234', 'Neplatný identifikátor druhu phone.'],
+    'číslo ve větě' => ['phone', 'zavolej 777123456', 'Neplatný identifikátor druhu phone.'],
     'adresa bez domény' => ['email', 'jan.novak@', 'Neplatný identifikátor druhu email.'],
     'neznámý druh' => ['fax', '+420777123456', 'Neznámý druh identifikátoru fax.'],
 ]);

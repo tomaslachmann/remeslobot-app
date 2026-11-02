@@ -10,8 +10,8 @@ use App\Domain\People\PersonKind;
 use App\Domain\People\Roles\PersonRole;
 
 /**
- * Založí člověka s rolemi a identifikátory. Stejné jméno jako u jiného člověka nevadí,
- * identifikátor, který už má někdo jiný, je konflikt a nevznikne nic.
+ * Založí člověka s rolemi a identifikátory. Stejné jméno jako u jiného člověka nevadí;
+ * identifikátor, který už má někdo jiný, příkaz odmítne (`identifier_taken`) a nevznikne nic.
  */
 final readonly class CreatePerson implements Action
 {
@@ -29,17 +29,14 @@ final readonly class CreatePerson implements Action
     public function handle(ActionContext $context): array
     {
         $types = app(IdentifierTypes::class);
-        $identifiers = [];
-
-        foreach ($this->identifiers as $identifier) {
-            $normalized = $types->identify($identifier['type'], $identifier['value']);
-            $identifiers[PersonRecords::sortKey($normalized)] = $normalized;
-        }
-        // Zámky identifikátorů v pevném pořadí: dvě akce se stejnými čísly na sebe nečekají křížem.
-        ksort($identifiers, SORT_STRING);
+        $identifiers = PersonRecords::lockIdentifiers($context, array_map(
+            fn (array $identifier) => $types->identify($identifier['type'], $identifier['value']),
+            $this->identifiers,
+        ));
 
         $displayName = trim((string) $this->displayName);
         $person = PersonRecords::create($context, $this->kind, $displayName === '' ? null : $displayName);
+
         foreach ($this->roles as $role) {
             PersonRecords::addRole($context, $person, $role);
         }

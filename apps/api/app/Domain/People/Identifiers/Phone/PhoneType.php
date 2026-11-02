@@ -17,6 +17,13 @@ final class PhoneType implements IdentifierType
 {
     private const string DEFAULT_REGION = 'CZ';
 
+    /**
+     * Tvar telefonního čísla: volitelně `tel:`, pak jen `+`, číslice, mezery a oddělovače
+     * `().-/`. Text kolem čísla, písmena ani linka (`ext. 12`) neprojdou:
+     * knihovna by je jinak tiše zahodila a spárovala číslo vytažené z věty.
+     */
+    private const string SHAPE = '~^(?:tel:)?([0-9\s().\-/+]+)$~i';
+
     public function name(): string
     {
         return 'phone';
@@ -24,10 +31,14 @@ final class PhoneType implements IdentifierType
 
     public function normalize(string $value): string
     {
+        if (preg_match(self::SHAPE, trim($value), $shape) !== 1) {
+            throw InvalidIdentifier::of($this->name());
+        }
+
         $numbers = PhoneNumberUtil::getInstance();
 
         try {
-            $number = $numbers->parse($value, self::DEFAULT_REGION);
+            $number = $numbers->parse($shape[1], self::DEFAULT_REGION);
         } catch (NumberParseException) {
             throw InvalidIdentifier::of($this->name());
         }

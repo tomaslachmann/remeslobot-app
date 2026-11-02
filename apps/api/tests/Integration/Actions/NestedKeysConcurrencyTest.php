@@ -11,16 +11,16 @@ uses(CistaDatabaze::class);
 it('křížené vnořené klíče se odmítnou před deadlockem a oba pokusy se vrátí', function () {
     [$company] = Firmy::dve();
     $owner = DB::connection(Connections::OWNER);
-    $barrier = 'issue96-cross-keys-'.$company->id;
+    $barrier = 'nested-cross-keys-'.$company->id;
     $owner->select('select pg_advisory_lock(hashtextextended(?, 0))', [$barrier]);
     $processes = [];
     try {
         $script = <<<'PHP'
-            Illuminate\Support\Facades\DB::statement("set application_name = 'issue96_cross_keys'");
+            Illuminate\Support\Facades\DB::statement("set application_name = 'nested_cross_keys'");
             try {
                 app(App\Domain\Actions\Actions::class)->run(
                     App\Domain\Actions\Actor::system($argv[1]),
-                    new Tests\Support\Akce\CrossKeyAction($argv[3], $argv[4]),
+                    new Tests\Support\Actions\CrossKeyAction($argv[3], $argv[4]),
                     $argv[2],
                 );
                 echo 'unexpected-success';
@@ -30,7 +30,7 @@ it('křížené vnořené klíče se odmítnou před deadlockem a oba pokusy se 
             PHP;
         $processes[] = AppProcess::start($script, [$company->id, 'k1', 'k2', $barrier]);
         $processes[] = AppProcess::start($script, [$company->id, 'k2', 'k1', $barrier]);
-        AppProcess::waitUntilBlocked('issue96_cross_keys', 2, $processes);
+        AppProcess::waitUntilBlocked('nested_cross_keys', 2, $processes);
     } finally {
         $owner->select('select pg_advisory_unlock(hashtextextended(?, 0))', [$barrier]);
     }

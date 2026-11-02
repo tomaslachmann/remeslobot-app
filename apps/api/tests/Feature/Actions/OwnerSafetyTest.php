@@ -6,11 +6,11 @@ use App\Domain\Actions\Actor;
 use App\Domain\Actions\CreatesOwner;
 use App\Domain\Actions\UserAction;
 use Illuminate\Support\Str;
-use Tests\Support\Akce\CountingUserAction;
-use Tests\Support\Akce\DeleteInvocation;
-use Tests\Support\Akce\DeleteUserInvocation;
-use Tests\Support\Akce\NestedAction;
-use Tests\Support\Akce\NestedUserAction;
+use Tests\Support\Actions\CountingUserAction;
+use Tests\Support\Actions\DeleteInvocation;
+use Tests\Support\Actions\DeleteUserInvocation;
+use Tests\Support\Actions\NestedAction;
+use Tests\Support\Actions\NestedUserAction;
 use Tests\Support\Akce\Pocitadlo;
 use Tests\Support\Firmy;
 
@@ -22,10 +22,10 @@ it('neprovede žádný vedlejší účinek akce za neexistující firmu', functi
 });
 
 it('neprovede žádný vedlejší účinek akce za neexistujícího uživatele', function () {
-    CountingUserAction::$calls = 0;
+    Pocitadlo::$provedeno = 0;
     expect(fn () => app(Actions::class)->run(Actor::user((string) Str::uuid7()), new CountingUserAction))
         ->toThrow(RuntimeException::class, 'neexistuje')
-        ->and(CountingUserAction::$calls)->toBe(0);
+        ->and(Pocitadlo::$provedeno)->toBe(0);
 });
 
 it('odmítne vnořenou akci s idempotenčním klíčem před jejím provedením', function (?string $outerKey) {
@@ -69,10 +69,10 @@ it('zákaz vnořeného klíče nezůstane v procesu po chybě', function () {
 
 it('vnořený klíč je zakázaný i u uživatelských akcí', function () {
     $user = Firmy::user();
-    CountingUserAction::$calls = 0;
+    Pocitadlo::$provedeno = 0;
     expect(fn () => app(Actions::class)->run(Actor::user($user->id), new NestedUserAction('inner'), 'outer'))
         ->toThrow(LogicException::class, 'Vnořen')
-        ->and(CountingUserAction::$calls)->toBe(0);
+        ->and(Pocitadlo::$provedeno)->toBe(0);
 });
 
 it('akce zakládající vlastníka nemůže skončit úspěchem bez jeho vytvoření', function (bool $personal) {

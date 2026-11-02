@@ -12,7 +12,7 @@ use App\Models\User;
 use App\Support\Tenancy\CompanyContext;
 use App\Support\Tenancy\UserContext;
 use Illuminate\Support\Str;
-use Tests\Support\Akce\CreateUser;
+use Tests\Support\Actions\CreateUser;
 
 /**
  * Harness „dvě firmy“ pro testy izolace (definice hotovo: firma A proti ID firmy B).

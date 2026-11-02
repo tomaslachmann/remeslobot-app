@@ -3,14 +3,16 @@
 use App\Domain\Actions\Actions;
 use App\Domain\Actions\Actor;
 use App\Domain\Actions\LockedAggregate;
+use App\Domain\Actions\Outcome;
 use App\Domain\Company\Company;
 use App\Support\Tenancy\CompanyContext;
 use App\Support\Tenancy\Connections;
 use App\Support\Tenancy\UserContext;
 use Illuminate\Database\QueryException;
 use Illuminate\Support\Facades\DB;
-use Tests\Support\Akce\CountingUserAction;
+use Tests\Support\Actions\CountingUserAction;
 use Tests\Support\Akce\Pocitadlo;
+use Tests\Support\AppProcess;
 use Tests\Support\CistaDatabaze;
 use Tests\Support\Firmy;
 
@@ -70,4 +72,31 @@ it('zamčený agregát je slučitelný se sdíleným zámkem vlastníka a řadí
             $owner->rollBack();
         }
     });
+});
+
+it('dvě souběžné akce, které zamykají svého vlastníka jako agregát, se seřadí bez deadlocku', function () {
+    [$company] = Firmy::dve();
+    $owner = DB::connection(Connections::OWNER);
+    $owner->beginTransaction();
+    $processes = [];
+    try {
+        // Zámek agregátu pustí obě akce přes sdílený zámek vlastníka (FOR KEY SHARE) až
+        // k LockedAggregate a tam je zastaví; obě tak drží sdílený zámek současně.
+        $owner->select('select id from companies where id = ? for no key update', [$company->id]);
+        $script = <<<'PHP'
+            Illuminate\Support\Facades\DB::statement("set application_name = 'owner_aggregate_lock'");
+            echo app(App\Domain\Actions\Actions::class)->run(App\Domain\Actions\Actor::system($argv[1]), new Tests\Support\Actions\LockCompany)->outcome->value;
+            PHP;
+        $processes[] = AppProcess::start($script, [$company->id]);
+        $processes[] = AppProcess::start($script, [$company->id]);
+        AppProcess::waitUntilBlocked('owner_aggregate_lock', 2, $processes);
+    } finally {
+        $owner->rollBack();
+    }
+
+    foreach ($processes as $process) {
+        $process->wait();
+        expect($process->isSuccessful())->toBeTrue($process->getOutput().$process->getErrorOutput())
+            ->and($process->getOutput())->toBe(Outcome::Ok->value);
+    }
 });

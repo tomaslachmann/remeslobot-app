@@ -1,8 +1,6 @@
 <?php
 
 use App\Domain\Actions\Action;
-use App\Domain\Actions\CreatesOwner;
-use App\Domain\Company\Actions\CreateCompany;
 
 /*
  * Hranice modulů (ADR 0035). Modul je složka `app/Domain/<Modul>`.
@@ -26,6 +24,11 @@ arch('sdílení pomocníci v App\\Support nezávisí na doménových modulech')
 arch('doména nezávisí na HTTP vrstvě')
     ->expect('App\Domain')
     ->not->toUse('App\Http');
+
+// Bez vlastníka smí běžet jen akce, která ho zakládá: založení firmy, po #13 registrace uživatele.
+arch('vlastníka zakládá jen založení firmy')
+    ->expect('App\Domain\Actions\CreatesOwner')
+    ->toOnlyBeUsedIn(['App\Domain\Actions\Actions', 'App\Domain\Company\Actions\CreateCompany']);
 
 arch('žádné ladicí funkce v kódu')
     ->expect(['dd', 'dump', 'ray', 'var_dump'])
@@ -53,10 +56,9 @@ test('zápis do firemních tabulek otevírá jen Actions::run', function () {
     expect($porusuje)->toBe([]);
 });
 
-test('akce mají veřejný vstup a vlastníka zakládá jen založení firmy', function () {
+test('akce mají jen veřejné vlastnosti (vstup se celý zapíše a porovná)', function () {
     $soubory = new RecursiveIteratorIterator(new RecursiveDirectoryIterator(__DIR__.'/../../app', FilesystemIterator::SKIP_DOTS));
     $porusuje = [];
-    $creators = [];
 
     foreach ($soubory as $soubor) {
         if ($soubor->getExtension() !== 'php') {
@@ -68,10 +70,6 @@ test('akce mají veřejný vstup a vlastníka zakládá jen založení firmy', f
             continue;
         }
 
-        if (is_subclass_of($trida, CreatesOwner::class)) {
-            $creators[] = $trida;
-        }
-
         foreach ((new ReflectionClass($trida))->getProperties() as $vlastnost) {
             if (! $vlastnost->isPublic() && ! $vlastnost->isStatic()) {
                 $porusuje[] = $trida.'::$'.$vlastnost->getName();
@@ -79,5 +77,5 @@ test('akce mají veřejný vstup a vlastníka zakládá jen založení firmy', f
         }
     }
 
-    expect($porusuje)->toBe([])->and($creators)->toBe([CreateCompany::class]);
+    expect($porusuje)->toBe([]);
 });

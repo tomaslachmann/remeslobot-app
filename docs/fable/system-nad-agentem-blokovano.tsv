@@ -22,7 +22,7 @@ to_close	16,59,94,97,98	návrh je zavřít (jen data)
 22	21,11	Místnost a příchozí zprávy
 23	22	Výloha: stránka a zpráva
 24	23,12,N0a	Gateway: živý chat výlohy
-25	10	Ceník
+25	10,123	Ceník
 26	15	Kalendář: volné časy
 27	26,10	Termín jako dohoda dvou stran
 28	25,26	Scénář
@@ -56,10 +56,10 @@ to_close	16,59,94,97,98	návrh je zavřít (jen data)
 56	39,47,40,N2	Šablony urgencí
 57	39,N0b,29	Pravidlo z věty
 58	39	Samostatnost
-60	N4	Krystalizace: výměra
+60	N4,123	Krystalizace: výměra
 61	N4,N6,32	Hlasový vstup v aplikaci
 62	60,47,70	Z výměry nabídka a nákup
-63	25,14,N0b	Ceník z fotek faktur
+63	25,14,N0b,123	Ceník z fotek faktur
 64	N2,47	Sleva a reklamace mimo scénář
 65	14,48,N0b	Účtenky
 66	11,21,31	Šuplík: Lidé, Zakázky, Dny, deník
@@ -92,7 +92,7 @@ N0b	N0a	Port modelu: strict, výstupní schéma, úsilí, přemýšlení, prefix
 N2	N0b,29,28,31,36,27,58	Brána nástrojů, katalog, pevné hranice, tvrzení
 N3	N0b,22	Karanténní extrakce
 N4	N0b,29,25,21,31	Krystalizace: schémata bloků a stabilizátor
-N5	N4,N14	Krystalizace: eval sada z PR #93
+N5	N4,N14,123	Krystalizace: eval sada z PR #93
 N6	N7,24,12,N4,N17b,N18	Gateway: streamovaný přepis a relé bloků
 N7		Spike: provider přepisu češtiny
 N8	N0b	Český eval set a volba modelu
@@ -106,3 +106,4 @@ N16	29,N4,N2	Stropy a úsporný režim: útrata LLM, tahy na zákazníka, přep�
 N17a		Provoz v docker-compose: worker, scheduler, retry_after, onOneServer
 N17b	N17a	Provoz pilotu: VPS, zálohy, monitoring, služba voice
 N18	18,17,N7,N17b	Služba voice: telefon přes Telnyx Media Streaming
+123		Jednotky v ceníku, nabídkách a dokladech

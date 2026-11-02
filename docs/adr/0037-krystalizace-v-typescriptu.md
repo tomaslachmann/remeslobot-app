@@ -1,5 +1,5 @@
 ---
-status: accepted
+status: superseded by ADR 0042
 ---
 
 # Krystalizace je balíček v TypeScriptu sdílený telefonem a Node gateway

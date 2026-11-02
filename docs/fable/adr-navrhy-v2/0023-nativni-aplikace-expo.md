@@ -1,11 +1,11 @@
 ---
-status: proposed
+status: proposed, upřesněno ADR 0043
 supersedes: 0012
 ---
 
 # Aplikace řemeslníka je nativní (Expo), web zůstává pro portál a profil
 
-Aplikace pro řemeslníka a jeho členy je nativní iOS a Android aplikace z jednoho TypeScript kódu v **Expo SDK 58** (React Native 0.88, React 19.3; ověřeno 30. 10. 2026 na docs.expo.dev). Moduly: `expo-audio` (záznam), `expo-camera`, `expo-sqlite` (offline fronta a cache dneška), `expo-notifications` (tokeny APNs/FCM; doručení přímo z Laravelu, ne přes Expo Push Service), `expo-background-task`, `expo-share-intent` 9.x (share extension na iOS, intent na Androidu; komunitní balíček s podporou SDK 58), `expo-secure-store`. Build a podepisování přes EAS Build (TestFlight a interní Play test od fáze 0), JS opravy přes EAS Update, nativní release každé 2–4 týdny přes review.
+Aplikace pro řemeslníka a jeho členy je nativní iOS a Android aplikace z jednoho TypeScript kódu v **Expo SDK 58** (React Native 0.88, React 19.3; ověřeno 30. 10. 2026 na docs.expo.dev). Moduly: `expo-audio` (záznam), `expo-camera`, `expo-sqlite` (jen cache ke čtení; offline fronta není, ADR 0043), `expo-notifications` (tokeny APNs/FCM; doručení přímo z Laravelu, ne přes Expo Push Service), `expo-background-task`, `expo-share-intent` 9.x (share extension na iOS, intent na Androidu; komunitní balíček s podporou SDK 58), `expo-secure-store`. Build a podepisování přes EAS Build (TestFlight a interní Play test od fáze 0), JS opravy přes EAS Update, nativní release každé 2–4 týdny přes review.
 
 Důvod je produkt, ne móda: hlavní vstup je záznam, a na iOS v PWA chybí Web Share Target (sdílení SMS nebo WhatsApp zprávy do aplikace), mikrofon je spolehlivý jen v otevřené kartě Safari, push jen u aplikace přidané na plochu a úložiště iOS maže. Nativní aplikace navíc přináší důvěru „je to v App Storu“, kterou česká konkurence většinou nemá.
 

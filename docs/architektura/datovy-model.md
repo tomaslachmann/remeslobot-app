@@ -1,6 +1,6 @@
 # Datový model Remeslobotu
 
-Nový model pro relaunch (čistá databáze, ADR 0001). Pojmy jsou z `CONTEXT.md`; v tabulkách se používá kódový název. Rozhodnutí, ze kterých model vychází: ADR 0003, 0004, 0006, 0007, 0014, 0032–0040.
+Nový model pro relaunch (čistá databáze, ADR 0001). Pojmy jsou z `CONTEXT.md`; v tabulkách se používá kódový název. Rozhodnutí, ze kterých model vychází: ADR 0003, 0004, 0006, 0007, 0014, 0032–0043.
 
 Dokument popisuje **tvar dat a invarianty**, ne migrace. Sloupce jsou uvedené tam, kde nesou rozhodnutí; běžné (`created_at`, `updated_at`) se nevypisují.
 
@@ -10,10 +10,10 @@ Dokument popisuje **tvar dat a invarianty**, ne migrace. Sloupce jsou uvedené t
 
 | Pravidlo | Proč | ADR |
 |---|---|---|
-| Primární klíč `id uuid` (UUIDv7), smí ho vygenerovat telefon | offline fronta, řazení podle času | 0038 |
+| Primární klíč `id uuid` (UUIDv7), smí ho vygenerovat telefon | řazení podle času, idempotence požadavku | 0038, 0043 |
 | Každá firemní tabulka má `company_id NOT NULL` a RLS politiku s `USING` i `WITH CHECK` | oddělení firem, fail-closed | 0011, 0038 |
 | Cizí klíče v rámci firmy jsou složené `(company_id, x_id) → (company_id, id)` | databáze odmítne odkaz na záznam jiné firmy | 0038 |
-| Agregáty nesou `version int` | optimistické zamykání, offline konflikt = „zastaralé“ | 0038 |
+| Agregáty nesou `version int` | optimistické zamykání, konflikt dvou zařízení = „zastaralé“ | 0038 |
 | Žádný obecný soft delete; místo něj stavové sloupce | unikáty a GDPR | 0038 |
 | Částky `bigint` v haléřích + `currency char(3)`; množství `numeric(12,3)` | žádné skryté zaokrouhlení | 0039 |
 | Čas `timestamptz`; den `local_date date` uložený při zápisu podle časového pásma firmy | „den“ se nesmí posunout se změnou času | 0038 |
@@ -65,7 +65,7 @@ erDiagram
 | `person_identifiers` | `type` (`phone`, `email`), `value_normalized` (E.164 / malá písmena), `verified` | **UNIQUE `(company_id, type, value_normalized)`**: párování jen přesnou shodou |
 | `private_contact_hashes` | `hmac` (HMAC-SHA256 čísla s klíčem firmy), `synced_at` | rozlišení soukromé / pracovní / nevím; smaže se při výmazu |
 | `person_merges` | `from_person_id`, `into_person_id`, `merged_by` | sloučení jen potvrzením; staré ID se přesměruje |
-| `memories` [A] | `subject_type` (`person`, `job`, `company_owner`, `none`), `subject_id`, `text`, `origin` (`said`, `observed`, `seznámení`), `origin_ref`, `forgotten_at` | parťák zapisuje sám; „tohle zapomeň“ = `forgotten_at` a obsah se smaže |
+| `memories` [A] | `subject_type` (`person`, `job`, `company_owner`, `none`), `subject_id`, `kind` (`fact`, `preference`, `vocabulary`), `text`, `text_tsv`, `origin` (`said`, `observed`, `seznámení`), `origin_ref`, `valid_until`, `supersedes_id`, `forgotten_at` | parťák zapisuje sám jen v rozhovoru s řemeslníkem, ze zákazníka jen návrh; oprava je nový řádek se `supersedes_id`; „tohle zapomeň“ = `forgotten_at` a `text` i `text_tsv` se vyprázdní |
 
 Skupiny (stálý a nový zákazník) nejsou tabulka, ale pohled `person_groups_v` počítaný z zakázek a dokladů.
 
@@ -95,7 +95,7 @@ erDiagram
 | `busy_times` | `during tstzrange`, `source` (`external_calendar`, `said`), `external_ref` | důvod se neukládá; zákazník vidí jen „obsazeno“ |
 | `absences` [A] | `during daterange`, `return_date`, `state` (`active`, `ended`) | během nepřítomnosti scénář nabízí termíny až od `return_date` |
 | `holidays` | `date`, `name` | české svátky jako data, sdílená tabulka bez RLS |
-| `measurements` [A] | `job_id`, `waste_bp` (prořez v setinách procenta), `origin_ref` | výměra se počítá deterministicky (balíček krystalizace a PHP stejnými fixtures) |
+| `measurements` [A] | `job_id`, `waste_bp` (prořez v setinách procenta), `origin_ref` | výměru počítá deterministicky `MeasurementTotals` v PHP s golden fixtures (ADR 0042) |
 | `measured_areas` | `name`, `length_mm`, `width_mm`, `area_mm2`, `perimeter_mm`, `door_count`, `door_width_mm` | délky v milimetrech, žádné floaty |
 
 ---
@@ -114,8 +114,8 @@ erDiagram
 | Tabulka | Klíčové sloupce | Invarianty |
 |---|---|---|
 | `rooms` | `person_id` | jedna místnost na zákazníka (UNIQUE) |
-| `room_messages` [A] | `room_id`, `job_id` (kapitola, volitelně), `author_kind` (`customer`, `assistant`, `tradesman`), `author_person_id` (kontaktní osoba ≠ zákazník), `direction`, `channel` (`storefront`, `sms`, `email`, `phone`, `share`), `body`, `status` (viz 9.4), `dispatch_after`, `provider`, `provider_message_id`, `idempotency_key`, `delivered_at`, `read_at` | **UNIQUE `(provider, provider_message_id)`** pro příchozí; odchozí od parťáka jen když `persons.assistant_mode = normal` a scénář to dovolí (ADR 0033) |
-| `calls` | `message_id`, `recording_file_id`, `transcript`, `duration_s`, `outcome` (`handled`, `taken_over`, `missed`, `private_message`), `ai_disclosed_at`, `recording_announced_at` | soukromý hovor se nenahrává (`recording_file_id` NULL) |
+| `room_messages` [A] | `room_id`, `job_id` (kapitola, volitelně), `author_kind` (`customer`, `assistant`, `tradesman`), `initiated_by` (`assistant`, `tradesman`, `reply`; u návrhu ke schválení se určí při jeho vzniku), `author_person_id` (kontaktní osoba ≠ zákazník), `direction`, `channel` (`storefront`, `sms`, `email`, `phone`, `share`), `body`, `status` (viz 9.4, v kanálu `phone` i `unspoken`), `dispatch_after`, `provider`, `provider_message_id`, `idempotency_key`, `delivered_at`, `read_at` | **UNIQUE `(provider, provider_message_id)`** pro příchozí; odchozí od parťáka je jen `reply_customer` po kontrole tvrzení, nebo šablona zprávy, v počtu podle invariantu odchozí zprávy (ADR 0041); při `persons.assistant_mode = silent` jen šablona předání; tiché hodiny a strop zpráv platí jen pro `initiated_by = assistant`; schválená odpověď z hovoru odejde jako `channel = sms` s `initiated_by = reply` a oknem na vrácení (ADR 0036) |
+| `calls` | `message_id`, `recording_file_id`, `transcript`, `duration_s`, `outcome` (`handled`, `transferred`, `missed`, `private_message`), `ai_disclosed_at`, `recording_announced_at` | soukromý hovor se nenahrává (`recording_file_id` NULL) |
 | `attachments` | `message_id`, `file_id` | |
 | `conversation_entries` | `user_id`, `local_date`, `seq`, `kind` (`text_user`, `text_assistant`, `block`, `proposal_ref`, `step_ref`, `day_summary`, `dictation`), `body jsonb`, `refs` | rozhovor s parťákem; nikdy se nemíchá s `room_messages`; diktát k místnosti má `refs.room_id` a zákazník ho nevidí |
 | `files` | `storage_key`, `mime`, `sha256`, `subject_type`, `subject_id`, `retention_class` | fotky, PDF, nahrávky; výmaz maže i objekt v úložišti |
@@ -147,6 +147,15 @@ erDiagram
 
 Pevné hranice jsou kód, ne tabulka.
 
+Tahy parťáka, krystalizace a útrata jsou technické logy mimo `Actions::run` s RLS podle vzoru `model_calls` (ADR 0035, 0041, 0042):
+
+| Tabulka | Klíčové sloupce | Invarianty |
+|---|---|---|
+| `assistant_turns` | `mode` (`tradesman`, `customer`, `phone`, `watcher`, `dictation`), `submode` (`background` u `watcher`, jinak NULL), `subject_type/id`, `trigger` (zpráva, diktát, událost, návrh), `agent_version`, `model`, `state` (`running`, `done`, `failed`, `cancelled`), součet tokenů a ceny, `error` | asynchronní tah (`WithoutOverlapping`) běží na subjekt nejvýš jeden; hovor řadí zámek na `call_id` (ADR 0036), diktát okna podle `seq` (ADR 0042); po retenci `model_calls` zůstane kostra (ADR 0040) |
+| `assistant_turn_steps` | `turn_id`, pořadí, `kind` (`model_reply`, `gate_decision`, `tool_call`, `tool_result`, `proposal`, `event`), `model_call_id`, `action_invocation_id`, `proposal_id`, `tool_name`, `tool_call_id`, rozhodnutí brány nástrojů a důvod, `is_error`, `latency_ms` | žádné kopie vstupů a výstupů modelu; krok `model_reply` se zapíše před prvním nástrojem; klíče idempotence podle ADR 0041 |
+| `dictations` | stav slotů (`prazdny`, `kandidat`, `ztuhly`, `nejasny`, `zamceny`), okna (`seq`), finální segmenty (`segment_id`, text, čas) | okna sériově podle `seq`, nejvýš 40 oken a 3 minuty; text segmentů má retenci obsahu `model_calls` a maže ho i výmaz člověka a firmy, kostra zůstane; odkaz na smazaný segment ukáže „zdroj smazán“ (ADR 0040) |
+| `company_spend_days` | `local_date`, útrata za den | jen čísla; mimo retenci a výmaz člověka, zaniká se smazáním firmy; zápis není best-effort |
+
 ---
 
 ## 7. Peníze
@@ -168,7 +177,7 @@ erDiagram
 
 | Tabulka | Klíčové sloupce | Invarianty |
 |---|---|---|
-| `price_list_items` [A] | `name`, `unit`, `unit_price`, `price_basis` (`net`, `gross`), `vat_code`, `state` (`confirmed`, `unconfirmed`), `origin`, `use_count` | parťák zákazníkovi říká jen `confirmed` |
+| `price_list_items` [A] | `name`, `unit` (seznam určí #123; bez `bm`), `unit_price`, `price_basis` (`net`, `gross`), `vat_code`, `state` (`confirmed`, `unconfirmed`), `origin`, `use_count` | parťák zákazníkovi říká jen `confirmed` |
 | `vat_rates` | `code`, `rate_bp`, `valid_during daterange` | sdílená data; sazba se vybírá podle DUZP |
 | `quotes` [A] | `job_id`, `state` (`draft`, `sent`, `accepted`, `declined`, `expired`) | vícepráce = další `quotes` u zakázky |
 | `quote_revisions` | `revision_no`, `price_basis`, `totals jsonb`, `valid_until`, `sent_at` | neměnná po odeslání; zákazník vidí poslední |
@@ -262,6 +271,8 @@ stateDiagram-v2
   [*] --> queued: dispatch_after = teď + okno na vrácení
   queued --> undone: řemeslník vrátil
   queued --> dispatching
+  queued --> unspoken: telefon, další /turns s replaces_seq
+  queued --> sent: telefon, další /turns bez replaces_seq nebo /end
   dispatching --> sent: poskytovatel potvrdil
   dispatching --> unknown: timeout
   unknown --> sent: dohledáno u poskytovatele
@@ -271,7 +282,7 @@ stateDiagram-v2
   delivered --> read
 ```
 
-SMS se z `unknown` nikdy neposílá znovu bez dohledání. Tiché hodiny a strop zpráv kontroluje kód před `dispatching`.
+SMS se z `unknown` nikdy neposílá znovu bez dohledání. Tiché hodiny a strop zpráv kontroluje kód před `dispatching`, jen u `initiated_by = assistant`. Okno na vrácení mají jen mail a SMS; zpráva do výlohy a v hovoru má `dispatch_after = teď` (ADR 0041). V kanálu `phone` zpráva nejde přes `dispatching`: dohraná odpověď přejde do `sent`, když přijde další `/turns` bez `replaces_seq` nebo `/end`; `unspoken` (nevysloveno) je odpověď, kterou hlasová vrstva zahodila, protože volající mluvil dál (`replaces_seq`); zůstává v historii a jako vyslovená se nepočítá (ADR 0036, návrh §2.2).
 
 ### 9.5 Doklad
 

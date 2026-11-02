@@ -1,5 +1,5 @@
 ---
-status: accepted
+status: accepted, upřesněno ADR 0041
 ---
 
 # Parťák smí zákazníkovi poslat zprávu sám, ale jen v rámci scénáře a samostatnosti
@@ -13,3 +13,4 @@ Pořád platí: AI pracuje jen přes doménové akce (ADR 0007). Bez potvrzení 
 - Mění ADR 0007 a navržený ADR 0013: odeslání zprávy v rámci scénáře je AI nástroj, odeslání dokladu ne.
 - Každá zpráva od parťáka je krok v deníku s původem a do krátké lhůty jde vrátit, dokud nedošla.
 - Pevné hranice (tiché hodiny 8–18, strop zpráv na zákazníka, vždy se představí jako AI) kontroluje kód před odesláním, ne model.
+- Upřesněno ADR 0041: tiché hodiny a strop zpráv platí jen pro zprávy, které parťák zahajuje sám; vrátit jde jen zprávu mailem a SMS.

@@ -61,7 +61,7 @@ Mantra: **Pracuj. Mluv. Rozhoduj. Nezapisuj.**
 - Ťuknutím přímo na číslo nebo řádek, který se upraví na místě. Žádný formulář se neotevře.
 - U každého údaje je vidět, **odkud je** (z ceníku, z hlasovky v 11:40, z nabídky z pondělí).
 - Co Bára neví, je výrazně označené jako nejasné a zeptá se jen na to.
-- Cokoli, co jde k zákazníkovi nebo se týká peněz, vyžaduje potvrzení řemeslníka. Odeslanou zprávu jde krátce vrátit.
+- Cokoli, co jde k zákazníkovi nebo se týká peněz, vyžaduje potvrzení řemeslníka. Zprávu mailem a SMS jde krátce vrátit; odpověď ve výloze a v hovoru odchází hned (ADR 0041).
 
 ---
 
@@ -76,7 +76,7 @@ Bára začíná den sama: „Dobré ráno, Franto. Dnes máš dvě zastávky.“
 Většina rozhodnutí proběhne v **notifikaci na zamčené obrazovce**, bez otevření aplikace: „Volala Horáková, vzala jsem to za tebe. Chce zaměření ve čtvrtek ve 14:00. Beru?“ Odpověď tlačítkem nebo hlasem. Na zamčené obrazovce může být i trvalá informace o další zastávce.
 
 ### 5.3 Po návštěvě u zákazníka
-Bára rozhovor u zákazníka **nikdy neposlouchá ani nenahrává**. Pár minut po konci termínu v kalendáři, později i po odjezdu z adresy, se zeptá: „Byl jsi u Horákové na zaměření. Jak to dopadlo? Mám něco vyřídit dál?“ Řemeslník odpoví hlasovkou („dvacet dva metrů vinyl, lišty, pošli jí nabídku“) a Bára podá rozpracovanou nabídku. Když něco chybí (položka není v ceníku), zeptá se jen na to. Když řemeslník neodpoví, připomene se jednou, při večerní uzávěrce.
+Bára rozhovor u zákazníka **nikdy neposlouchá ani nenahrává**. Pár minut po konci termínu v kalendáři, později i po odjezdu z adresy, se zeptá: „Byl jsi u Horákové na zaměření. Jak to dopadlo? Mám něco vyřídit dál?“ Řemeslník odpoví hlasovkou („dvacet dva metrů vinyl, lišty, pošli jí nabídku“) a Bára podá rozpracovanou nabídku (po pilotu, ADR 0042). Když něco chybí (položka není v ceníku), zeptá se jen na to. Když řemeslník neodpoví, připomene se jednou, při večerní uzávěrce.
 
 ### 5.4 Dokument podaný do ruky
 „Ukaž mi fakturu pro Svobodu.“ Bára ji podá celou: položky, u každé původ, celkem. Řemeslník opraví číslo ťuknutím nebo větou a pošle. Odeslání faktury je rozhodnutí o penězích a musí být od ostatních akcí jasně odlišené.
@@ -145,7 +145,7 @@ Webová stránka řemeslníka (`remeslobot.cz/<řemeslník>`), bez instalace. Na
 - Řemeslník používá telefon **jednou rukou, v rukavicích, venku na slunci, v autě, na žebříku, v hluku stavby**.
 - Hlavní akce musí jít udělat palcem jedné ruky a i v rukavicích.
 - Žádná funkce nesmí být dostupná **jen** skrytým gestem (tažení, dlouhé podržení). Každé gesto má i viditelnou alternativu.
-- Rozhraní musí fungovat i bez signálu (stavba, sklep) a dohnat to, až se signál vrátí.
+- Bez signálu (stavba, sklep) rozhraní ukáže poslední data a řekne, že není online; schvalování a diktát počkají na signál a nic se neztratí, protože návrhy žijí na serveru (ADR 0043).
 - Uživatelé jsou často starší a technologiím nedůvěřují. Musí vždy vědět, co se stalo, co Bára udělala a jak to vrátit.
 
 ---
@@ -178,4 +178,4 @@ Webová stránka řemeslníka (`remeslobot.cz/<řemeslník>`), bez instalace. Na
 | 11 | Výloha (zákazník, web) | Řemeslník, Bára jako AI, cena a orientační rozpětí, dva termíny, „radši zavolám“ |
 | 12 | Bára neví / splete se | Vrácení akce, otevřená otázka, omluva s opravou ke schválení |
 
-**Ukázková data:** řemeslník František Hájek (podlahář, Praha 6), zákazníci Horáková (zaměření vinylu, Dejvice), Svoboda (pokládka, Bubeneč), Novák (nezaplacená faktura 2 375 Kč), Dvořák (nabídka bez reakce), Kučerová (obhlídka v úterý), Malý (zaplaceno). Ceny: pokládka vinylu 350 Kč/m², lišty 120 Kč/bm, práce 650 Kč/h.
+**Ukázková data:** řemeslník František Hájek (podlahář, Praha 6), zákazníci Horáková (zaměření vinylu, Dejvice), Svoboda (pokládka, Bubeneč), Novák (nezaplacená faktura 2 375 Kč), Dvořák (nabídka bez reakce), Kučerová (obhlídka v úterý), Malý (zaplaceno). Ceny: pokládka vinylu 350 Kč/m², lišty 120 Kč/m, práce 650 Kč/h.

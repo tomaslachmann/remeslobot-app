@@ -2,6 +2,7 @@
 
 > Verze 4, 31. 10. 2026; sekce 5 přepsaná 1. 11. 2026 podle uzavřeného UI researche a návrhu (`docs/design/bara/`). Nahrazuje v3 (`/Users/tomaslachmann/Downloads/vize.md`). Vznikla ze tří kol review (Claude), z druhého názoru (GPT) a z komentářů zakladatele.
 > Technický stack tu není, s výjimkami: nativní aplikace iOS a Android v React Native od prvního dne (5.9); backend je přepis podle ADR 0001 na Laravel 13 + PostgreSQL (ADR 0010, přijato 31. 10.), starý PHP backend končí. Grilling vize v4 proběhl 31. 10. 2026, jeho rozhodnutí jsou zapracovaná a shrnutá v sekci 15. Rozhodnutí z grillingu jsou v `docs/grilling/rozhodnuti.md` (Q22 PWA tím padá, Q18 cena a Q21 fakturace se mění podle sekcí 9 a 3.4), ADR v `docs/adr/` a `docs/fable/adr-navrhy-v2/`. Soubor `research-log.md` neexistuje; podklady k trhu jsou v `docs/research/01-konkurence-a-ux.md` a v sekci 13 tohoto dokumentu.
+> Upraveno 2. 11. 2026 podle ADR 0041–0043 (systém nad agentem, krystalizace strukturovaným výstupem, online aplikace): tiché hodiny a „mluvím jen já“ (3.2, 4.3, 5.6, U5), online (5), přepis jen na serveru (5.3, 10, 11, 13, 15), metry místo běžných metrů.
 > Co je označené *(ověřit)*, se nepodařilo potvrdit v primárním zdroji. Ověřená fakta mají v sekci 13 zdroj a datum.
 
 ---
@@ -33,7 +34,7 @@ Osm vět, které platí pro každé rozhodnutí o produktu. Všechno ostatní v 
 
 Sami na sebe, nebo s jedním až dvěma lidmi. Věk neřešíme.
 
-**První pilot: podlahář** (tchán zakladatele, design partner č. 1, zdarma). Dalších 9 platících z jeho sítě: podlaháři, prodejna podlah, kolegové ze staveb. Podlahář je dobrý test, že produkt není instalatérský hardcode: ceny za m² a běžný metr, zaměření před nabídkou, výpočet plochy z řeči.
+**První pilot: podlahář** (tchán zakladatele, design partner č. 1, zdarma). Dalších 9 platících z jeho sítě: podlaháři, prodejna podlah, kolegové ze staveb. Podlahář je dobrý test, že produkt není instalatérský hardcode: ceny za m² a metr, zaměření před nabídkou, výpočet plochy z řeči (po pilotu, další modul vět).
 
 **Zatím ne:** kadeřnice, masérky, kosmetičky. Mají jiný provozní model (rezervace, telefon, desítky lidí denně, bez faktur). Dostanou jiného parťáka ve fázi 4. Firmy s dispečinkem, sklady a účtárnou: mimo.
 
@@ -90,7 +91,7 @@ Základní jednotka není zakázka, je **vztah**: Novák, se kterým Franta děl
 - Zákazník píše kamkoli: výloha, mail parťáka, hovor, později WhatsApp. Všechno padá do jeho vlákna.
 - **Nabídka je zpráva ve vlákně** s PDF, zákazník ji potvrdí odpovědí nebo ťuknutím. Faktura taky. Termín taky. Fotka taky. Platba QR kódem taky.
 - Parťák mluví viditelně, jako účastník. Franta mluví hlasem nebo textem a parťák z toho vyvozuje záznamy.
-- „S paní Horákovou mluvím jen já“: parťák zmlkne, jen píše návrhy Frantovi.
+- „S paní Horákovou mluvím jen já“: parťák za Frantu neodpovídá. Zákazník dostane jen předání („Tohle vám řekne Franta sám, napíšu mu to.“), v hovoru ho parťák vysloví a vezme vzkaz; odpověď jde Frantovi jako návrh (ADR 0041).
 - **Přepošli parťákovi.** Zákazník, který píše na Frantovo staré číslo nebo mail, se do vlákna dostane sdílením ze SMS, WhatsAppu nebo Mailu (dvě ťuknutí). Parťák odpoví ze své adresy a dopíše „příště pište sem“.
 - **Stejný Novák?** Párovat se smí jen přesnou shodou telefonu nebo mailu. Dva „Petr Novák“ s různými čísly jsou dva lidé. Jméno a adresa jsou jen podklad pro návrh: „Vypadá to jako stejný Novák. Sloučit?“ Nikdy automaticky.
 
@@ -191,9 +192,9 @@ Tři úrovně na každé pravidlo zvlášť: **vždy se zeptej / udělej a dej v
 ### 4.3 Ochrany
 
 - Jedna připomínka na kanál a událost; cooldown 3 dny na dvojici (epizoda, pravidlo); nejvýš dvakrát.
-- Tiché hodiny: zákazníkům nic mimo 8–18 v pracovní dny; Frantovi nic mimo jeho pracovní dobu.
+- Tiché hodiny: zprávy, které parťák zahajuje sám (urgence, připomínky, Hlídač), jen 8–18 v pracovní dny; odpověď zákazníkovi, který napsal nebo volá první, odejde hned v kterémkoli kanálu (mail a SMS dál s oknem na vrácení). Frantovi nic mimo jeho pracovní dobu.
 - Denní strop 5 karet; přebytek podle priority: termín → peníze → prodej → pořádek.
-- „S paní Horákovou mluvím jen já“ vypne všechno směrem k zákazníkovi, návrhy Frantovi zůstávají.
+- „S paní Horákovou mluvím jen já“: zákazník dostane jen předání (v hovoru se vzkazem) a odpovědi jdou Frantovi jako návrhy (3.2).
 - Tón je pravidlo řemeslníka („tykám“, „nikdy ‚upomínka‘, vždy ‚připomínka‘“), učí se z jeho oprav.
 - Deník: každý návrh, odeslání i zahození je záznam v šuplíku s původem.
 - Test ticha v CI (ADR 0027): simulace 90 dní, OSVČ nejvýš 1,2 karty denně a nejméně 40 % dní prázdných.
@@ -218,7 +219,7 @@ Nic. Backend se přepisuje (ADR 0001, 0010) a staré PHP končí, včetně cronu
 - **Ťukni a řekni.** Věci, které Bára podá (faktura, nabídka, termín, seznam), nemají vlastní ovládání ani formulář. Řemeslník ťukne na část a řekne, co změnit, nebo opraví číslo na místě.
 - **Jedna lišta dole na každé obrazovce:** „Zeptej se Báry“ s mikrofonem, textem a foťákem. Pod palcem a v rukavicích.
 - **Žádná funkce jen gestem.** Tažení a dlouhé podržení mají vždy viditelnou alternativu.
-- **Jedna ruka, rukavice, slunce, hluk, sklep bez signálu.** Co se schválí nebo řekne bez signálu, čeká ve frontě a odejde samo, až signál bude. Každá položka fronty jde zrušit.
+- **Jedna ruka, rukavice, slunce, hluk, sklep bez signálu.** Aplikace je online (ADR 0043). Bez signálu ukáže poslední data a řekne „nejsi online“; schvalování a diktát počkají na signál a nic se neztratí, protože návrhy žijí na serveru. Zákazníky Bára mezitím obsluhuje dál: hovory, výloha i mail běží na serveru.
 - **Velké systémové písmo a čtečka obrazovky** nesmí nic rozbít. Hlas je pro tuhle skupinu hlavní cesta, ne doplněk.
 - **Žádné herní prvky** (série dní, body, odměny). Návrat do aplikace drží rutina dne (5.5) a viditelná práce Báry.
 
@@ -252,19 +253,20 @@ Typy musí jít od sebe poznat na první pohled a schválení je nejvýraznějš
 
 Ťukneš na mikrofon a mluvíš: *„Horáková, hodina a půl, baterie čtrnáct set, fakturuj.“* Zatímco mluvíš, v rozhovoru vzniká blok: Horáková, „1,5 h × 650“, „baterie 1 400“, „faktura 2 375 Kč“. Domluvíš a zbývá schválit. Faktura mění, co zákazník platí, takže schválení potvrdí obličej (5.4).
 
-Stejně vzniká zaměření na místě („obývák pět dvacet krát čtyři, chodba tři krát jedna dvacet“ → výměra s plochami a běžnými metry lišt; z něj jedním potvrzením nabídka a materiál do Zápisníku) a odpověď po návštěvě („dvacet dva metrů vinyl, lišty, pošli jí nabídku“ → rozpracovaná nabídka). Rozhovor u zákazníka Bára nikdy neposlouchá ani nenahrává.
+Po pilotu, jako další moduly vět, stejně vzniká zaměření na místě („obývák pět dvacet krát čtyři, chodba tři krát jedna dvacet“ → výměra s plochami a metry lišt; z něj jedním potvrzením nabídka a materiál do Zápisníku) a odpověď po návštěvě („dvacet dva metrů vinyl, lišty, pošli jí nabídku“ → rozpracovaná nabídka). Rozhovor u zákazníka Bára nikdy neposlouchá ani nenahrává.
 
 **Jak se nepřestane věřit tomu, co vidíš (monotónní rozhraní):**
-- Blok má **sloty** (kdo, co, kolik, celkem). Slot se nejdřív ukáže jako kandidát, viditelně nejistý, a ztuhne po pauze v řeči a po jednoznačné shodě (jediný zákazník nad prahem, jediná položka ceníku).
+- Blok má **sloty** (kdo, co, kolik, celkem). Slot se nejdřív ukáže jako kandidát, viditelně nejistý, a ztuhne, když ho další kus řeči nezmění.
 - Ztuhlý slot se mění jen **explicitní opravou** („teda dvě hodiny“, „ne Horák, Horáková“). Oprava nahradí jen ten jeden slot a ukáže to. Nic jiného nebliká. Model nikdy sám nepřepisuje, co už ztuhlo.
 - Co parťák nepochopil, zůstane označené jako nejasné a po domluvení se zeptá jen na to („chodba: jedna dvacet, nebo dvacet?“).
 
-**Architektura na úrovni principu (local-first, hybridní):**
-- **V telefonu:** cache zákazníků a ceníku, český parser čísel („čtrnáct set“, „dva a půl tisíce“, „hodina a půl“), fuzzy shoda jmen a položek, stavový automat pro tři věty (faktura, položka, termín), stabilizátor slotů. Rozpoznávač řeči na zařízení, **pokud ho zařízení v češtině umí**; jinak streamovaný přepis ze serveru.
-- **Na serveru:** tenká Node brána pro streamování krystalizace (Laravel na php-fpm dlouhé WebSockety neudrží; agent, nástroje a pravidla zůstávají v Laravelu), silnější přepis jako záloha a pro hovory, model pro nejasné zbytky (volný text, nová položka bez ceníku), pravidla, systém záznamů, audit.
+**Architektura na úrovni principu (online, přepis na serveru, ADR 0042):**
+- **V telefonu:** mikrofon a zobrazení, nic víc. Audio jde přes tenkou Node bránu (Laravel na php-fpm dlouhé WebSockety neudrží) na serverový přepis a přepis je vidět hned.
+- **Na serveru:** na každé pauze v řeči dostane model dosavadní přepis a předchozí blok a vrátí jen změny slotů ve strukturovaném tvaru. Co ztuhlo, hlídá deterministický kód v Laravelu: ztuhlý slot změní jen výslovná oprava, kterou model doloží místem v přepisu. Ceny model nevyrábí, vrací položku ceníku a množství. Žádný ručně psaný parser češtiny.
 - Celkem, DPH sazba, DUZP a § 92e se počítají deterministicky z ceníku a profilu. Nikdy z řeči.
+- Když firma přečerpá rozpočet nebo je diktát dlouhý, živost se vypne a blok vznikne až po domluvení (stejný kód bez oken).
 
-Stav on-device češtiny k 31. 10. 2026 (sekce 13): Apple SpeechTranscriber ve startovní sadě iOS 26 češtinu nemá; starší on-device cesta (SFSpeechRecognizer, DictationTranscriber) češtinu možná má *(ověřit na zařízení)*; Google offline čeština na Androidu *(ověřit)*; otevřené modely (Vosk má češtinu, Parakeet v3 češtinu uvádí) jsou možné, kvalita v hluku neověřená. Proto je on-device **spike před fází 1, ne pilíř**. Hybrid je povinný od začátku.
+Rozpoznávání řeči v telefonu se nepoužívá (rozhodnuto 2. 11. 2026): jedna cesta znamená jedny testy a jména a položky ceníku jako nápovědu pro přepis umí jen server. Providera přepisu vybere spike na vlastních nahrávkách (13).
 
 ### 5.4 Zamčená obrazovka: hlavní místo rozhodnutí
 
@@ -297,7 +299,7 @@ Většinu komunikace se zákazníky vyřizuje Bára a řemeslníkovi ji tlumoč�
 - **Píšu sám:** zpráva odejde beze změny pod jménem řemeslníka, kanálem, kudy psal zákazník naposledy.
 - **Diktuju Báře:** pokyn vidí jen řemeslník. Bára z něj udělá zprávu pro zákazníka, zvolí kanál a odešle ji až po schválení.
 - **Kapitoly.** Zakázky jednoho zákazníka jsou kapitoly téhož vztahu (podlaha 2026, koupelna 2024). Rozhovor jde zúžit na jednu kapitolu.
-- **„S ní mluvím jen já“** se zapne větou nebo ťuknutím, je v místnosti trvale vidět a jde vypnout. Bára pak zákazníkovi nepíše ani nebere telefon; jeho zprávy jen přeposílá a připomene, když čeká dlouho. Opačně: „Horákové odpovídej sama.“
+- **„S ní mluvím jen já“** se zapne větou nebo ťuknutím, je v místnosti trvale vidět a jde vypnout. Bára pak zákazníkovi sama nic neříká: na zprávu odpoví jen předáním, v hovoru ho vysloví a vezme vzkaz. Zprávy zákazníka přeposílá, odpověď připraví jako návrh a připomene, když zákazník čeká dlouho. Opačně: „Horákové odpovídej sama.“
 - Z místnosti vede vždy jasná cesta zpátky k Báře.
 
 ### 5.7 Šuplík: devět pevných přihrádek
@@ -351,7 +353,7 @@ Na „Teď ne“ se Bára dva týdny neptá. Všechny přístupy jdou zapnout i 
 **Dvě ruce parťáka.** Ve výloze a v hovoru mluví podle scénáře (3.1). Mimo scénář a u vlastních iniciativ (4) má každý typ akce tři úrovně: vždy se zeptej / udělej a dej vědět / dělej sám. Začíná se na „vždy se zeptej“.
 
 Pojistky:
-- **Okno na vrácení** u každé odchozí zprávy: zpráva odchází se zpožděním a do té doby jde vrátit; po odeslání už jen oprava (ADR 0038). Deník v šuplíku („Co udělala Bára“).
+- **Okno na vrácení** u odchozí zprávy mailem a SMS: zpráva odchází se zpožděním a do té doby jde vrátit; po odeslání už jen oprava (ADR 0038). Odpověď ve výloze a v hovoru okno nemá, zákazník čeká hned (ADR 0041). Deník v šuplíku („Co udělala Bára“).
 - **Peníze s ověřením.** Akce, která vytvoří nebo změní částku pro zákazníka nebo nejde vrátit, chce obličej (Android: otisk nebo PIN) v krátkém potvrzovacím listu s částkou (5.4).
 - **Tvrdé hranice bez výjimky:** cena mimo ceník, sleva, storno, platba, smazání, vystavení dokladu, právně závazný slib. Vždy potvrzení.
 - **Parťák je AI a říká to.** Nikdy nepředstírá, že je Franta.
@@ -367,7 +369,7 @@ Pojistky:
 
 1. Profil z ARES (IČO → firma, adresa, DPH),
 2. obor, region, kde se potkáváme,
-3. ceník: vyfoť nebo nahraj, co máš (ceník, starou nabídku, fakturu, web), parťák vytáhne položky a doptá se na zbytek („Kolik bereš za m² pokládky vinylu?“); dál se ceník učí z diktátu („Uložit ‚lišty 120 Kč/bm‘ do ceníku?“) a průběžně (4.2),
+3. ceník: vyfoť nebo nahraj, co máš (ceník, starou nabídku, fakturu, web), parťák vytáhne položky a doptá se na zbytek („Kolik bereš za m² pokládky vinylu?“); dál se ceník učí z diktátu („Uložit ‚lišty 120 Kč/m‘ do ceníku?“) a průběžně (4.2),
 4. tři otázky pro zákazníky,
 5. „Co máš teď rozdělaného?“ (jedna diktovaná věta → první zakázky v šuplíku a první ranní přehled),
 6. výloha: odkaz a adresa,
@@ -435,7 +437,7 @@ MVP se nedefinuje seznamem funkcí, ale třemi smyčkami, které pilot musí za�
 
 **Start pilotu: 1. 4. 2027.** Staví zakladatel sám s AI agenty. Když nebude čas, padá v tomto pořadí:
 
-1. živá krystalizace → výsledek po domluvení,
+1. živá krystalizace → výsledek po domluvení (tentýž kód je automatická degradace při překročení rozpočtu),
 2. zeptej se paměti → pevné uložené otázky.
 
 Kruhy, původně první na řadě (Q13), v návrhu nejsou: rozhraní je rozhovor s parťákem a šuplík (5, Q27).
@@ -446,24 +448,24 @@ Telefon a výloha nepadají nikdy.
 Potřebuje: výloha (odkaz, adresa), přesměrovaný telefon s AI příjmem v režimu „nepřijaté“, scénář, rozhovor s parťákem a oznámení se třemi typy zpráv, místnost se zákazníkem, onboarding.
 
 **Smyčka B: Práce bez administrativy.** Franta ťukne na mikrofon, mluví, vidí, jak vzniká nabídka nebo faktura, schválí. Parťák ohlídá, co z toho vyplývá: nevyfakturovaná hotová práce, faktura po splatnosti, platba.
-Potřebuje: krystalizace tří vět, nabídka a faktura jako zprávy, QR, Hlídač s pravidly jako daty a výchozími šablonami (hotovo nevyfakturováno, po splatnosti, rezervace bez potvrzení a další podle oboru) a zametačem, otázka „zaplatil?“ před připomínkou (banka později).
+Potřebuje: krystalizace tří vět (faktura, položka, termín), nabídka a faktura jako zprávy, QR, Hlídač s pravidly jako daty a výchozími šablonami (hotovo nevyfakturováno, po splatnosti, rezervace bez potvrzení a další podle oboru) a zametačem, otázka „zaplatil?“ před připomínkou (banka později).
 
 **Smyčka C: Dohledání bez CRM.** „Co mi dluží Novák?“ „Kdy jsem byl naposledy u Dvořáků?“ Odpověď jsou záznamy, ne věty. Účetní dostane balík.
 Potřebuje: šuplík s devíti přihrádkami, zeptej se paměti, pečeť, Odnes si to, základní měsíční export.
 
-**V pilotu:** výloha, mail parťáka, přesměrovaný telefon s AI příjmem (od prvního dne pilotu, s limitem minut), rozhovor s parťákem (5.1–5.5), oznámení s akcemi a potvrzovacím listem pro peníze, místnost se zákazníkem, šuplík s devíti přihrádkami, 3–5 hlasových akcí, živá krystalizace, nabídka a faktura, Hlídač s pravidly jako daty a zametačem, onboarding ceníku z fotky, oprávnění ke kontaktům, zeptej se paměti, onboarding rozhovorem, nativní mobil, základní účetní export.
+**V pilotu:** výloha, mail parťáka, přesměrovaný telefon s AI příjmem (od prvního dne pilotu, s limitem minut), rozhovor s parťákem (5.1–5.5), oznámení s akcemi a potvrzovacím listem pro peníze, místnost se zákazníkem, šuplík s devíti přihrádkami, 3–5 hlasových akcí, živá krystalizace se serverovým přepisem a automatickou degradací na výsledek po domluvení, nabídka a faktura, Hlídač s pravidly jako daty a zametačem, onboarding ceníku z fotky, oprávnění ke kontaktům, zeptej se paměti, onboarding rozhovorem, nativní mobil, základní účetní export.
 
 **Později:** nahrávání hlasu bez otevření aplikace (widget a zamčená obrazovka zatím otevřou aplikaci v poslechu), WhatsApp, otevřené bankovnictví, vlastní číslo parťáka jako primární, geofence a rekonstrukce dne, Složení, další šablony pravidel podle oborů, účetní okno s tabulkami, servisní a sezónní zprávy, malé týmy. Web pro řemeslníka nikdy v plánu; web je výloha, portál a účetní okno.
 
-**Rozhovor jako celé rozhraní v MVP:** ano, s metrikou rozhodnutí přímo z oznámení (12). **Krystalizace v MVP:** ano, protože je to demo pro distribuci a smyčka B bez ní nemá tvar; ale jen tři věty a hybridní přepis.
+**Rozhovor jako celé rozhraní v MVP:** ano, s metrikou rozhodnutí přímo z oznámení (12). **Krystalizace v MVP:** ano, protože je to demo pro distribuci a smyčka B bez ní nemá tvar; ale jen tři věty a serverový přepis.
 
 ---
 
 ## 11. Fáze
 
-**Fáze 0: Rozhovory, prototyp, spiky, UI research (3 týdny).** 10 rozhovorů s terénními řemeslníky včetně podlahářů (tchán a jeho síť; rozhovory jsou zároveň nábor do pilotu). UI research je uzavřený (1. 11. 2026, sekce 5, návrh v `docs/design/bara/`). Klikací prototyp podle návrhu: ráno s parťákem, schválení na zamčené obrazovce, místnost se zákazníkem, šuplík, video krystalizace, výloha. Ověřit: strach z parťáka, který mluví se zákazníky; ochotu přesměrovat nepřijaté hovory; jestli rozhodování z oznámení a rozhovor bez menu stačí; ochotu platit na třech cenových bodech. Spiky: on-device čeština na iOS a Androidu; české VoIP číslo s media streamem a cena minuty; přesměrování u tří operátorů; nativní plochy podle `docs/research/04-rn-nativni-plochy.md` (akce v oznámení, potvrzovací list s Face ID).
+**Fáze 0: Rozhovory, prototyp, spiky, UI research (3 týdny).** 10 rozhovorů s terénními řemeslníky včetně podlahářů (tchán a jeho síť; rozhovory jsou zároveň nábor do pilotu). UI research je uzavřený (1. 11. 2026, sekce 5, návrh v `docs/design/bara/`). Klikací prototyp podle návrhu: ráno s parťákem, schválení na zamčené obrazovce, místnost se zákazníkem, šuplík, video krystalizace, výloha. Ověřit: strach z parťáka, který mluví se zákazníky; ochotu přesměrovat nepřijaté hovory; jestli rozhodování z oznámení a rozhovor bez menu stačí; ochotu platit na třech cenových bodech. Spiky: provider přepisu češtiny na vlastních nahrávkách (přepis jen na serveru, ADR 0042); české VoIP číslo s media streamem a cena minuty; přesměrování u tří operátorů; nativní plochy podle `docs/research/04-rn-nativni-plochy.md` (akce v oznámení, potvrzovací list s Face ID).
 
-**Fáze 1: Tři smyčky (pilot od 1. 4. 2027).** Podle sekce 10. Tchán + 9 platících z jeho sítě. Telefon od prvního dne. Podmínka startu: spiky z fáze 0 (on-device čeština, české VoIP číslo) mají výsledek; když on-device selže, přepis běží na serveru.
+**Fáze 1: Tři smyčky (pilot od 1. 4. 2027).** Podle sekce 10. Tchán + 9 platících z jeho sítě. Telefon od prvního dne. Podmínka startu: spiky z fáze 0 (provider přepisu, české VoIP číslo) mají výsledek.
 
 **Fáze 2: Den a důvěra.** Geofence u zakázek, fotky, večerní uzávěrka. Parťák si říká o víc autonomie. Šablony pravidel pro další obory podle pilotu. Partnerství.
 
@@ -510,12 +512,13 @@ Ověřeno 31. 10. 2026, pokud není uvedeno jinak. Sekundární zdroj znamená b
 - **ServiceM8 Phone Agent**: režimy pracovní doba / po pracovní době / hlasová schránka; Connect Plus a Unlimited; nahrává vždy; nápověda upozorňuje, že zákon může vyžadovat oznámení, že volající mluví s AI. Zdroj: support.servicem8.com.
 
 ### Řeč na zařízení
+Rozpoznávání v telefonu se nepoužívá (ADR 0042, 2. 11. 2026); fakta níže zůstávají jako důvod.
 - **Apple SpeechTranscriber (iOS 26)**: startovní jazyky bez češtiny (kantonština, čínština, angličtina, francouzština, němčina, italština, japonština, korejština, portugalština, španělština). Zdroj: blog.addpipe.com, sekundární; jeden japonský zdroj uvádí v roce 2026 asi 40 lokalit bez seznamu *(ověřit voláním `SpeechTranscriber.supportedLocales`)*.
 - **SFSpeechRecognizer / DictationTranscriber on-device čeština**: nenalezeno *(ověřit na zařízení: `supportsOnDeviceRecognition` pro cs-CZ)*.
 - **Android (Google offline čeština)**: nenalezeno *(ověřit)*. Pixel Recorder živý přepis češtinu v roce 2023 neměl.
 - **Vosk**: češtinu má, běží na Androidu, kvalita v hluku neověřená. Zdroj: github vosk-api.
 - **Parakeet TDT 0.6B v3**: 25 jazyků včetně češtiny podle sekundárního zdroje; WER pro češtinu nenalezeno.
-- Důsledek: hybridní přepis je povinný (5.3).
+- Důsledek: přepis jen na serveru (5.3).
 
 ### Právo
 - **AI Act čl. 50 odst. 1**: povinnost, aby člověk věděl, že komunikuje s AI, platí od 2. 8. 2026 a nebyla odložena (odloženy byly vysoce rizikové systémy). Zdroje sekundární (secureprivacy.ai, gdprlocal.com, ropesgray.com); *(ověřit v Úředním věstníku)*. Pokuty až 15 mil. EUR nebo 3 % obratu.
@@ -533,7 +536,7 @@ Ověřeno 31. 10. 2026, pokud není uvedeno jinak. Sekundární zdroj znamená b
 
 ### Produktová rizika
 - Jedna halucinace u zákazníka stojí zakázku. Scénář je kód, ne prompt.
-- Krystalizace, která bliká, je rozbitý přepis. Monotónní sloty, hybridní přepis, tři věty.
+- Krystalizace, která bliká, je rozbitý přepis. Monotónní sloty, serverový přepis, tři věty.
 - Rozhovor jako jediné rozhraní může zahltit. Dávkování, tři typy zpráv a šuplík jako pevné místo; měří se (12).
 - Provozní náklady na uživatele: sledovat od prvního dne, minuty hlasu stropovat.
 - Reputace domény a čísla: SPF/DKIM/DMARC, limity, žádné hromadné rozesílky.
@@ -565,7 +568,7 @@ Ověřeno 31. 10. 2026, pokud není uvedeno jinak. Sekundární zdroj znamená b
 4. ~~Cenové body pilotu a minuty hlasu v ceně~~ **Vyřešeno 31. 10.:** 390 / 690 / 990 Kč, 100 minut, 4 Kč/min nad limit (sekce 9).
 5. ~~Sloučení Nováků~~ **Rozhodnuto:** párování jen přesně podle telefonu a mailu, jméno a adresa jen návrh (3.2).
 6. ~~Kolik spouštěčů Hlídače v MVP~~ **Rozhodnuto:** žádné natvrdo; pravidla jako data, šablony oborů a zametač (4).
-7. **On-device čeština:** výsledek spiku rozhodne, zda je telefon jen stabilizátor, nebo i rozpoznávač.
+7. ~~On-device čeština~~ **Rozhodnuto 2. 11.:** přepis jen na serveru, telefon nerozpoznává ani nestabilizuje (5.3, ADR 0042).
 8. **Gmail a WhatsApp Business:** samostatné tasky, fáze 4.
 9. **Čtení Frantovy schránky:** výchozí je vlastní adresa parťáka (3.1). Jestli parťák smí jako volitelný přístup číst i Frantův e-mail, je otevřené (UI review 1. 11.).
 
@@ -604,6 +607,6 @@ Podklady pro návrh: `docs/vize/ui-podklady.md` a `docs/vize/ui-chybi.md`.
 | U2 | E-mail: výchozí vlastní adresa parťáka; čtení Frantovy schránky jako volitelný přístup je otevřená otázka | 3.1, 15 |
 | U3 | Banka a WhatsApp smí být v mockupu; návrh má i pilotní variantu bez nich („zaplatil?“, SMS a e-mail) | 10 |
 | U4 | Přístupy nejsou v onboardingu, přicházejí jako bubliny ve chvíli, kdy dávají smysl; onboarding chce jen oznámení | 5.8, 7 |
-| U5 | Rezervace bez potvrzení podle rytmu 3.1; zprávy zákazníkovi jen v tichých hodinách 8–18 | 3.1, 4.3 |
+| U5 | Rezervace bez potvrzení podle rytmu 3.1; zprávy zákazníkovi jen v tichých hodinách 8–18. *Upřesněno 2. 11. 2026 (ADR 0041): zprávy, které Bára zahájí sama, jen mimo tiché hodiny (v pracovní dny 8–18); odpověď zákazníkovi, který napsal nebo volá první, odejde hned v kterémkoli kanálu.* | 3.1, 4.3 |
 | U6 | Ověření obličejem, když akce vytvoří nebo změní částku pro zákazníka nebo je nevratná; přímo na zamčené obrazovce. *Upřesněno podle `docs/research/04-rn-nativni-plochy.md`: krátký potvrzovací list s částkou, ne celá aplikace.* | 5.4, 6 |
 | U7 | Šuplík má devět přihrádek: přibývá Zápisník (nákup, úkoly, připomínky, poznámky), „Jak to dělám já“ se mění na Dohody | 3.4, 5.7 |

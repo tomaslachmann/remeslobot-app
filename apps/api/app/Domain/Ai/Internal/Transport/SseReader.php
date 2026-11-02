@@ -1,0 +1,54 @@
+<?php
+
+namespace App\Domain\Ai\Internal\Transport;
+
+use Generator;
+use Psr\Http\Message\StreamInterface;
+
+/**
+ * Čte Server-Sent Events z těla HTTP odpovědi po kouscích, jak přicházejí. Komentáře
+ * a neznámá pole přeskočí; událost bez dat nevydá.
+ */
+final class SseReader
+{
+    private const int CHUNK = 8192;
+
+    /**
+     * @return Generator<int, SseEvent>
+     */
+    public static function read(StreamInterface $body): Generator
+    {
+        $buffer = '';
+        $event = null;
+        $data = [];
+        $eof = false;
+
+        while (! $eof) {
+            $chunk = $body->read(self::CHUNK);
+            $eof = $body->eof();
+            // Na konci streamu se dočte i poslední řádek a událost bez prázdného řádku za ní.
+            $buffer .= $eof ? $chunk."\n\n" : $chunk;
+
+            while (($end = strpos($buffer, "\n")) !== false) {
+                $line = rtrim(substr($buffer, 0, $end), "\r");
+                $buffer = substr($buffer, $end + 1);
+
+                if ($line === '') {
+                    if ($data !== []) {
+                        yield new SseEvent($event ?? 'message', implode("\n", $data));
+                    }
+                    [$event, $data] = [null, []];
+                } elseif (! str_starts_with($line, ':')) {
+                    [$field, $value] = array_pad(explode(':', $line, 2), 2, '');
+                    $value = str_starts_with($value, ' ') ? substr($value, 1) : $value;
+
+                    if ($field === 'event') {
+                        $event = $value;
+                    } elseif ($field === 'data') {
+                        $data[] = $value;
+                    }
+                }
+            }
+        }
+    }
+}

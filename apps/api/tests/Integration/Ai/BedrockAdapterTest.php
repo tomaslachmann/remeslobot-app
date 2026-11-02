@@ -1,7 +1,9 @@
 <?php
 
-use Anthropic\Client;
-use App\Domain\Ai\Internal\BedrockModel;
+use App\Domain\Ai\Internal\AnthropicMessages\AnthropicTranslator;
+use App\Domain\Ai\Internal\Provider\Images;
+use App\Domain\Ai\Internal\Provider\ProviderModel;
+use App\Domain\Ai\Internal\Transport\Bedrock\BedrockTransport;
 use App\Domain\Ai\Message;
 use App\Domain\Ai\Model;
 use App\Domain\Ai\ModelFailed;
@@ -9,6 +11,8 @@ use App\Domain\Ai\OpaqueBlock;
 use App\Domain\Ai\Prompt;
 use App\Domain\Ai\Reply;
 use App\Domain\Ai\StopReason;
+use App\Domain\Ai\Stream\Event;
+use App\Domain\Ai\Stream\TextDelta;
 use App\Domain\Ai\Text;
 use App\Domain\Ai\Tool;
 use App\Domain\Ai\ToolResult;
@@ -16,12 +20,15 @@ use App\Support\Tenancy\Connections;
 use Illuminate\Http\Client\Request;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Http;
+use Illuminate\Support\Facades\Storage;
+use Illuminate\Support\Sleep;
 use Tests\Support\CistaDatabaze;
 use Tests\Support\Firmy;
 
 /*
- * Skutečný adaptér proti fake HTTP: Bedrock Messages API na bedrock-runtime, streamované SSE.
- * Volá se přes port za firmu, jako v tahu parťáka; záznam volání se commituje, proto Integration.
+ * Skutečný adaptér (překladač Anthropic Messages a transport Bedrock) proti fake HTTP: Messages
+ * API na bedrock-runtime, streamované SSE. Volá se přes port za firmu, jako v tahu parťáka;
+ * záznam volání se commituje, proto Integration.
  */
 
 uses(CistaDatabaze::class);
@@ -68,9 +75,23 @@ function toolTurnEvents(string $model = 'claude-haiku-5-5'): array
     ];
 }
 
-function odpovedBedrocku(?Prompt $prompt = null, ?Closure $onText = null): Reply
+function odpovedBedrocku(?Prompt $prompt = null, ?Closure $onEvent = null): Reply
 {
-    return zavolejModelZa(test()->firma, $prompt ?? bedrockPrompt(), $onText);
+    return callModelFor(test()->firma, $prompt ?? bedrockPrompt(), $onEvent);
+}
+
+/**
+ * Příjemce událostí, který sbírá kousky textu do `$texts`.
+ *
+ * @param  list<string>  $texts
+ */
+function collectTexts(array &$texts): Closure
+{
+    return function (Event $event) use (&$texts) {
+        if ($event instanceof TextDelta) {
+            $texts[] = $event->text;
+        }
+    };
 }
 
 function streamResponse(array $events): array
@@ -94,18 +115,17 @@ it('streamuje text a vrátí volání nástroje, přemýšlení i spotřebu', fu
     Http::fake(streamResponse(toolTurnEvents()));
     $chunks = [];
 
-    $reply = odpovedBedrocku(bedrockPrompt(), function (string $chunk) use (&$chunks) {
-        $chunks[] = $chunk;
-    });
+    $reply = odpovedBedrocku(bedrockPrompt(), collectTexts($chunks));
 
     expect($chunks)->toBe(['Dobrý den, jsem AI. ', 'Předám to.'])
         ->and($reply->text())->toBe('Dobrý den, jsem AI. Předám to.')
-        ->and($reply->stopReason)->toBe(StopReason::ToolUse)
+        ->and($reply->stopReason)->toBe(StopReason::ToolCall)
         ->and($reply->toolCalls())->toHaveCount(1)
         ->and($reply->toolCalls()[0]->id)->toBe('toolu_01')
         ->and($reply->toolCalls()[0]->input)->toBe(['shrnuti' => 'Kape baterie'])
         ->and($reply->content[0])->toBeInstanceOf(OpaqueBlock::class)
-        ->and($reply->content[0]->toArray())->toEqual(['type' => 'thinking', 'thinking' => '', 'signature' => 'sig-abc'])
+        ->and(json_decode($reply->content[0]->json, true))->toEqual(['type' => 'thinking', 'thinking' => '', 'signature' => 'sig-abc'])
+        ->and([$reply->content[0]->format, $reply->content[0]->model])->toBe(['anthropic-messages', 'eu.anthropic.claude-haiku-5-5'])
         ->and($reply->usage->inputTokens)->toBe(1200)
         ->and($reply->usage->outputTokens)->toBe(85)
         ->and($reply->usage->cacheReadTokens)->toBe(800);
@@ -122,6 +142,7 @@ it('volá Messages API na bedrock-runtime v EU s modelem z konfigurace', functio
         return $request->url() === BEDROCK_URL
             && $request->method() === 'POST'
             && $request->hasHeader('Authorization', 'Bearer test-bedrock-key')
+            && $request->hasHeader('anthropic-version')
             && $body['model'] === 'eu.anthropic.claude-haiku-5-5'
             && $body['stream'] === true
             && $body['max_tokens'] === 8192
@@ -183,15 +204,23 @@ it('chybu poskytovatele vrátí jako ModelFailed', function () {
     expect(fn () => odpovedBedrocku())->toThrow(ModelFailed::class);
 });
 
-it('HTTP klient k Bedrocku je jeden na proces, model se čte z konfigurace při každém získání portu', function () {
-    Http::fake(streamResponse(textTurnEvents('Ok.')));
-    $klient = app(Client::class);
-    config(['ai.model' => 'eu.anthropic.claude-sonnet-5-5']);
+it('odmítnutý request zopakuje podle konfigurace a pak vrátí odpověď', function () {
+    config(['ai.bedrock.max_retries' => 1]);
+    Sleep::fake();
+    Http::fakeSequence(BEDROCK_URL)
+        ->push(['type' => 'error', 'error' => ['type' => 'overloaded_error', 'message' => 'Overloaded']], 529)
+        ->push(sse(textTurnEvents('Ok.')), 200, ['Content-Type' => 'text/event-stream']);
 
-    odpovedBedrocku();
+    expect(odpovedBedrocku()->text())->toBe('Ok.');
+    Http::assertSentCount(2);
+});
 
-    expect(app(Client::class))->toBe($klient);
-    Http::assertSent(fn (Request $request) => $request->data()['model'] === 'eu.anthropic.claude-sonnet-5-5');
+it('odmítnutí, které se neopakuje, vrátí se zprávou poskytovatele', function () {
+    config(['ai.bedrock.max_retries' => 2]);
+    Http::fake([BEDROCK_URL => Http::response(['type' => 'error', 'error' => ['type' => 'invalid_request_error', 'message' => 'messages: chybí']], 400)]);
+
+    expect(fn () => odpovedBedrocku())->toThrow(ModelFailed::class, 'Bedrock: HTTP 400: messages: chybí');
+    Http::assertSentCount(1);
 });
 
 it('bez API klíče nebo s neznámým ovladačem selže až volání a zaznamená se jako selhání', function (array $nastaveni, string $chyba) {
@@ -224,7 +253,7 @@ it('stream čte s explicitním read_timeout z konfigurace', function () {
     expect($volby)->toMatchArray(['read_timeout' => 17, 'timeout' => 60, 'connect_timeout' => 5]);
 });
 
-it('chybu uprostřed streamu vrátí jako ModelFailed, výjimku z $onText volajícího pošle dál beze změny', function () {
+it('chybu uprostřed streamu vrátí jako ModelFailed, výjimku z $onEvent volajícího pošle dál beze změny', function () {
     $udalosti = textTurnEvents('Dobrý den.');
     Http::fakeSequence(BEDROCK_URL)
         ->push(sse([...array_slice($udalosti, 0, 3), ['type' => 'error', 'error' => ['type' => 'overloaded_error', 'message' => 'Overloaded']]]), 200, ['Content-Type' => 'text/event-stream'])
@@ -232,10 +261,14 @@ it('chybu uprostřed streamu vrátí jako ModelFailed, výjimku z $onText volaj�
         ->push(sse($udalosti), 200, ['Content-Type' => 'text/event-stream']);
     $prerusil = new RuntimeException('klient zavřel spojení');
     // Samotný adaptér, bez záznamu volání: výjimku volajícího nesmí zabalit ani on.
-    $adapter = new BedrockModel(app(Client::class), model: 'eu.anthropic.claude-haiku-5-5', maxTokens: 100, effort: null);
+    $adapter = new ProviderModel(
+        'Bedrock',
+        new AnthropicTranslator('eu.anthropic.claude-haiku-5-5', maxTokens: 100, effort: null, images: new Images(Storage::fake('obrazky'))),
+        new BedrockTransport('https://bedrock-runtime.eu-central-1.amazonaws.com/anthropic', 'test-bedrock-key', timeout: 60, connectTimeout: 5, readTimeout: 30, maxRetries: 0),
+    );
 
     expect(fn () => odpovedBedrocku())->toThrow(ModelFailed::class, 'Overloaded')
-        ->and(fn () => odpovedBedrocku(onText: fn () => throw $prerusil))->toThrow(fn (RuntimeException $e) => expect($e)->toBe($prerusil))
+        ->and(fn () => odpovedBedrocku(onEvent: fn () => throw $prerusil))->toThrow(fn (RuntimeException $e) => expect($e)->toBe($prerusil))
         ->and(fn () => $adapter->reply(bedrockPrompt(), fn () => throw $prerusil))->toThrow(fn (RuntimeException $e) => expect($e)->toBe($prerusil));
 });
 
@@ -265,19 +298,26 @@ it('došlé kontextové okno vrátí odpověď s důvodem, ne selhání', functi
 
     $reply = odpovedBedrocku();
 
-    expect($reply->stopReason)->toBe(StopReason::ModelContextWindowExceeded)
+    expect($reply->stopReason)->toBe(StopReason::ContextExceeded)
         ->and($reply->text())->toBe('Část odpovědi');
 });
 
-it('neznámý důvod zastavení vrátí odpověď s důvodem Unknown', function () {
-    Http::fake(streamResponse(zastaveniEvents('neco_noveho', [
+it('důvod zastavení převede na doménový; neznámý na Unknown', function (string $api, StopReason $domena) {
+    Http::fake(streamResponse(zastaveniEvents($api, [
         ['type' => 'content_block_start', 'index' => 0, 'content_block' => ['type' => 'text', 'text' => '']],
         ['type' => 'content_block_delta', 'index' => 0, 'delta' => ['type' => 'text_delta', 'text' => 'Hotovo']],
         ['type' => 'content_block_stop', 'index' => 0],
     ])));
 
-    expect(odpovedBedrocku()->stopReason)->toBe(StopReason::Unknown);
-});
+    expect(odpovedBedrocku()->stopReason)->toBe($domena);
+})->with([
+    'end_turn' => ['end_turn', StopReason::EndTurn],
+    'stop_sequence' => ['stop_sequence', StopReason::EndTurn],
+    'max_tokens' => ['max_tokens', StopReason::MaxTokens],
+    'refusal' => ['refusal', StopReason::Refused],
+    'pause_turn' => ['pause_turn', StopReason::Unknown],
+    'neznámý' => ['neco_noveho', StopReason::Unknown],
+]);
 
 it('useknuté volání nástroje na max_tokens nevrátí, odpověď skončí s MaxTokens', function () {
     Http::fake(streamResponse(zastaveniEvents('max_tokens', [
@@ -358,9 +398,8 @@ it('blok neznámého typu nezahodí odpověď: vrátí ho beze změny a v dalš�
 });
 
 it('neznámý blok s deltami drží surový: vstup z delt i prázdné objekty pošle v dalším kole beze změny', function () {
-    // Pořadí klíčů určuje SDK, na obsahu bloku nezáleží.
-    $sVstupem = '{"type":"server_tool_use","id":"srv_1","input":{"dotaz":"baterie","filtry":{},"seznam":[]},"name":"hledani"}';
-    $prazdny = '{"type":"server_tool_use","id":"srv_2","input":{},"name":"hledani"}';
+    $sVstupem = '{"type":"server_tool_use","id":"srv_1","name":"hledani","input":{"dotaz":"baterie","filtry":{},"seznam":[]}}';
+    $prazdny = '{"type":"server_tool_use","id":"srv_2","name":"hledani","input":{}}';
     $sTextem = '{"type":"novy_blok","text":"skryte"}';
     Http::fakeSequence(BEDROCK_URL)
         ->push(sse(zastaveniEvents('end_turn', [
@@ -382,9 +421,7 @@ it('neznámý blok s deltami drží surový: vstup z delt i prázdné objekty po
         ->push(sse(textTurnEvents('Dál.')), 200, ['Content-Type' => 'text/event-stream']);
     $text = [];
 
-    $reply = odpovedBedrocku(onText: function (string $kus) use (&$text) {
-        $text[] = $kus;
-    });
+    $reply = odpovedBedrocku(onEvent: collectTexts($text));
     odpovedBedrocku(bedrockPrompt([Message::user('Ahoj'), Message::assistant($reply), Message::user('A dál?')]));
 
     expect($text)->toBe(['Hotovo'])
@@ -411,7 +448,7 @@ it('prázdné objekty ve schématu nástroje i ve vstupu volání pošle jako ob
 
     $odeslano = Http::recorded()->map(fn (array $pair) => $pair[0]->body())->values();
     $vZaznamu = DB::connection(Connections::RETENTION)->table('model_calls')->orderBy('created_at')->orderBy('id')->selectRaw(<<<'SQL'
-        jsonb_typeof(request #> '{tools,0,input_schema,properties,filtry,properties}') as schema,
+        jsonb_typeof(request #> '{tools,0,parameters_schema,properties,filtry,properties}') as schema,
         jsonb_typeof(response #> '{content,0,input,filtry}') as vstup
         SQL)->first();
 
@@ -421,13 +458,19 @@ it('prázdné objekty ve schématu nástroje i ve vstupu volání pošle jako ob
         ->and((array) $vZaznamu)->toBe(['schema' => 'object', 'vstup' => 'object']);
 });
 
-it('událost v nečekaném tvaru vrátí jako ModelFailed, i když z ní vznikne chyba PHP (Error), ne výjimka', function () {
-    // Začátek zprávy bez `usage.input_tokens`: SDK ji přijme, čtení počtu tokenů pak vyhodí Error.
+it('událost v nečekaném tvaru vrátí jako ModelFailed', function () {
+    // Začátek zprávy bez `usage.input_tokens`.
     $udalosti = textTurnEvents('Dobrý den.');
     $udalosti[0]['message']['usage'] = ['output_tokens' => 1];
     Http::fake(streamResponse($udalosti));
 
-    expect(fn () => odpovedBedrocku())->toThrow(fn (ModelFailed $e) => expect($e->getPrevious())->toBeInstanceOf(Error::class));
+    expect(fn () => odpovedBedrocku())->toThrow(ModelFailed::class, 'Pole `input_tokens` chybí');
+});
+
+it('stream useknutý před koncem zprávy vrátí jako ModelFailed', function () {
+    Http::fake(streamResponse(array_slice(textTurnEvents('Dobrý den.'), 0, 3)));
+
+    expect(fn () => odpovedBedrocku())->toThrow(ModelFailed::class, 'stream skončil bez důvodu zastavení');
 });
 
 it('vstup volání nástroje, který není JSON objekt, vrátí jako ModelFailed', function () {

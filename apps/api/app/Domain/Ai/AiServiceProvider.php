@@ -2,18 +2,19 @@
 
 namespace App\Domain\Ai;
 
-use Anthropic\Client;
-use Anthropic\Messages\OutputConfig\Effort;
-use App\Domain\Ai\Internal\BedrockModel;
+use App\Domain\Ai\Internal\AnthropicMessages\AnthropicTranslator;
 use App\Domain\Ai\Internal\Evals\RunEvalsCommand;
 use App\Domain\Ai\Internal\LazyModel;
-use App\Domain\Ai\Internal\ModelCall;
-use App\Domain\Ai\Internal\Pricing;
-use App\Domain\Ai\Internal\RecordingModel;
+use App\Domain\Ai\Internal\Provider\Images;
+use App\Domain\Ai\Internal\Provider\ProviderModel;
+use App\Domain\Ai\Internal\Recording\ModelCall;
+use App\Domain\Ai\Internal\Recording\Pricing;
+use App\Domain\Ai\Internal\Recording\RecordingModel;
+use App\Domain\Ai\Internal\Transport\Bedrock\BedrockTransport;
 use Illuminate\Console\Scheduling\Schedule;
 use Illuminate\Contracts\Foundation\Application;
 use Illuminate\Support\Facades\Config;
-use Illuminate\Support\Facades\Http;
+use Illuminate\Support\Facades\Storage;
 use Illuminate\Support\ServiceProvider;
 
 /**
@@ -24,7 +25,6 @@ final class AiServiceProvider extends ServiceProvider
     public function register(): void
     {
         $this->app->singleton(FakeModel::class, fn () => new FakeModel);
-        $this->app->singleton(Client::class, fn () => $this->client());
 
         $this->app->bind(Pricing::class, function (): Pricing {
             /** @var array<string, array{input: float|int, output: float|int, cache_read: float|int, cache_write: float|int}> $prices */
@@ -39,7 +39,7 @@ final class AiServiceProvider extends ServiceProvider
             $driver = Config::string('ai.driver');
 
             $inner = new LazyModel(fn (): Model => match ($driver) {
-                'bedrock' => $this->bedrock($app->make(Client::class)),
+                'bedrock' => $this->bedrock(),
                 'fake' => $app->make(FakeModel::class),
                 default => throw ModelFailed::because("Neznámý ovladač modelu `{$driver}` v config/ai.php."),
             });
@@ -61,24 +61,10 @@ final class AiServiceProvider extends ServiceProvider
         });
     }
 
-    private function bedrock(Client $client): BedrockModel
-    {
-        $effort = Config::get('ai.effort');
-
-        return new BedrockModel(
-            $client,
-            model: Config::string('ai.model'),
-            maxTokens: Config::integer('ai.max_tokens'),
-            effort: is_string($effort) && $effort !== ''
-                ? Effort::tryFrom($effort) ?? throw ModelFailed::because("Neznámé úsilí modelu `{$effort}` (AI_EFFORT).")
-                : null,
-        );
-    }
-
     /**
-     * HTTP klient k Bedrocku, jeden na proces. Model a úsilí nenese, ty jdou do každého volání.
+     * Claude přes Amazon Bedrock: Messages API na `bedrock-runtime`.
      */
-    private function client(): Client
+    private function bedrock(): ProviderModel
     {
         $apiKey = Config::get('ai.bedrock.api_key');
 
@@ -86,28 +72,27 @@ final class AiServiceProvider extends ServiceProvider
             throw ModelFailed::because('Chybí Bedrock API klíč (AWS_BEARER_TOKEN_BEDROCK).');
         }
 
-        $region = Config::string('ai.bedrock.region');
+        $effort = Config::get('ai.effort');
         $baseUrl = Config::get('ai.bedrock.base_url');
-        $timeouts = [
-            'timeout' => Config::integer('ai.bedrock.timeout'),
-            'connect_timeout' => Config::integer('ai.bedrock.connect_timeout'),
-            // Odpověď se streamuje: nejdelší ticho mezi dvěma kusy streamu.
-            'read_timeout' => Config::integer('ai.bedrock.read_timeout'),
-        ];
+        $region = Config::string('ai.bedrock.region');
 
-        // HTTP jde přes Laravel klienta (Guzzle), takže na něj platí Http::fake a preventStrayRequests.
-        $transporter = Http::withMiddleware(
-            fn (callable $handler) => fn ($request, array $options) => $handler($request, $options + $timeouts),
-        )->buildClient();
-
-        return new Client(
-            apiKey: $apiKey,
-            baseUrl: is_string($baseUrl) && $baseUrl !== '' ? $baseUrl : "https://bedrock-runtime.{$region}.amazonaws.com/anthropic",
-            requestOptions: [
-                'transporter' => $transporter,
-                'maxRetries' => Config::integer('ai.bedrock.max_retries'),
-            ],
-            openTelemetry: false,
+        return new ProviderModel(
+            'Bedrock',
+            new AnthropicTranslator(
+                model: Config::string('ai.model'),
+                maxTokens: Config::integer('ai.max_tokens'),
+                effort: is_string($effort) && $effort !== '' ? $effort : null,
+                images: new Images(Storage::disk(Config::string('ai.images.disk'))),
+            ),
+            new BedrockTransport(
+                baseUrl: is_string($baseUrl) && $baseUrl !== '' ? $baseUrl : "https://bedrock-runtime.{$region}.amazonaws.com/anthropic",
+                apiKey: $apiKey,
+                timeout: Config::integer('ai.bedrock.timeout'),
+                connectTimeout: Config::integer('ai.bedrock.connect_timeout'),
+                // Odpověď se streamuje: nejdelší ticho mezi dvěma kusy streamu.
+                readTimeout: Config::integer('ai.bedrock.read_timeout'),
+                maxRetries: Config::integer('ai.bedrock.max_retries'),
+            ),
         );
     }
 }

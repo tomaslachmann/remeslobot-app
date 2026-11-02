@@ -1,0 +1,212 @@
+<?php
+
+namespace App\Domain\Ai\Internal\AnthropicMessages;
+
+use App\Domain\Ai\Internal\JsonFields;
+use App\Domain\Ai\Internal\JsonObject;
+use App\Domain\Ai\Internal\Provider\Decoder;
+use App\Domain\Ai\Internal\Provider\ReplyAssembler;
+use App\Domain\Ai\Internal\Transport\SseEvent;
+use App\Domain\Ai\ModelFailed;
+use App\Domain\Ai\OpaqueBlock;
+use App\Domain\Ai\Reply;
+use App\Domain\Ai\StopReason;
+use App\Domain\Ai\Usage;
+use Illuminate\Support\Facades\Log;
+use stdClass;
+
+/**
+ * Stream Messages API (SSE) → kanonická odpověď. Text a volání nástrojů skládá
+ * {@see ReplyAssembler}; bloky, kterým doména nerozumí (přemýšlení, serverové nástroje, nový
+ * typ), drží tady tak, jak přišly, doplní do nich delty a vrátí je jako {@see OpaqueBlock}.
+ * Události se dekódují bez asociativních polí, takže `{}` v bloku zůstane objektem.
+ */
+final class AnthropicDecoder implements Decoder
+{
+    /** Delty, které se připojí k textovému poli neprůhledného bloku: typ delty => pole. */
+    private const array APPENDED = [
+        'text_delta' => 'text',
+        'thinking_delta' => 'thinking',
+        'signature_delta' => 'signature',
+    ];
+
+    /** Důvody zastavení API => doménové. `pause_turn` jen u serverových nástrojů, které nepoužíváme. */
+    private const array STOP_REASONS = [
+        'end_turn' => StopReason::EndTurn,
+        'stop_sequence' => StopReason::EndTurn,
+        'tool_use' => StopReason::ToolCall,
+        'max_tokens' => StopReason::MaxTokens,
+        'refusal' => StopReason::Refused,
+        'model_context_window_exceeded' => StopReason::ContextExceeded,
+        'pause_turn' => StopReason::Unknown,
+    ];
+
+    /** @var array<int, string> typ bloku podle indexu */
+    private array $types = [];
+
+    /** @var array<int, stdClass> neprůhledné bloky ve tvaru API, jak přišly */
+    private array $opaque = [];
+
+    /** @var array<int, array<string, list<string>>> kousky textových polí neprůhledného bloku */
+    private array $pieces = [];
+
+    /** @var array<int, list<string>> kousky vstupu neprůhledného bloku z `input_json_delta` */
+    private array $inputs = [];
+
+    private ?string $stopReason = null;
+
+    /** @var array{0: int, 1: int, 2: int, 3: int} vstup, výstup, čtení a zápis cache */
+    private array $usage = [0, 0, 0, 0];
+
+    public function __construct(
+        private readonly ReplyAssembler $reply,
+        private readonly string $model,
+    ) {}
+
+    public function add(SseEvent $event): void
+    {
+        $data = $event->json();
+
+        match (JsonFields::string($data, 'type')) {
+            'message_start' => $this->usage(JsonFields::object(JsonFields::object($data, 'message'), 'usage')),
+            'content_block_start' => $this->start(JsonFields::int($data, 'index'), JsonFields::object($data, 'content_block')),
+            'content_block_delta' => $this->delta(JsonFields::int($data, 'index'), JsonFields::object($data, 'delta')),
+            'content_block_stop' => $this->stop(JsonFields::int($data, 'index')),
+            'message_delta' => $this->messageDelta($data),
+            'error' => throw ModelFailed::because(JsonFields::string(JsonFields::object($data, 'error'), 'message')),
+            // ping, message_stop a události, které API přidá později
+            default => null,
+        };
+    }
+
+    public function finish(): Reply
+    {
+        $value = $this->stopReason ?? throw ModelFailed::because('stream skončil bez důvodu zastavení.');
+        $stopReason = self::STOP_REASONS[$value] ?? null;
+
+        if ($stopReason === null) {
+            // Nový důvod od poskytovatele nesmí zahodit odpověď, která přišla celá.
+            Log::warning('Anthropic vrátil neznámý důvod zastavení.', ['stop_reason' => $value]);
+        }
+
+        $stopReason ??= StopReason::Unknown;
+        // Odpověď useknutá jiným důvodem než voláním nástroje nebo koncem může mít poslední blok nedokončený.
+        $cut = ! in_array($stopReason, [StopReason::ToolCall, StopReason::EndTurn], true);
+
+        foreach ($this->opaque as $index => $block) {
+            $finished = $this->finishOpaque($index, $block, $cut);
+
+            if ($finished !== null) {
+                $this->reply->opaque($index, $finished);
+            }
+        }
+
+        $this->reply->stop($stopReason);
+        $this->reply->usage(new Usage(...$this->usage));
+
+        return $this->reply->reply();
+    }
+
+    private function usage(stdClass $usage): void
+    {
+        $this->usage = [
+            JsonFields::int($usage, 'input_tokens'),
+            JsonFields::int($usage, 'output_tokens'),
+            JsonFields::optionalInt($usage, 'cache_read_input_tokens') ?? 0,
+            JsonFields::optionalInt($usage, 'cache_creation_input_tokens') ?? 0,
+        ];
+    }
+
+    private function start(int $index, stdClass $block): void
+    {
+        $type = JsonFields::string($block, 'type');
+        $this->types[$index] = $type;
+
+        if ($type === 'text') {
+            $this->reply->text($index, JsonFields::string($block, 'text'));
+        } elseif ($type === 'tool_use') {
+            $this->reply->toolCallStart($index, JsonFields::string($block, 'id'), JsonFields::string($block, 'name'));
+        } else {
+            $this->opaque[$index] = $block;
+
+            foreach (self::APPENDED as $field) {
+                if (is_string($block->{$field} ?? null)) {
+                    $this->pieces[$index][$field] = [$block->{$field}];
+                }
+            }
+        }
+    }
+
+    private function delta(int $index, stdClass $delta): void
+    {
+        $block = $this->types[$index] ?? throw ModelFailed::because("delta pro neznámý blok {$index}.");
+        $type = JsonFields::string($delta, 'type');
+        $field = self::APPENDED[$type] ?? null;
+
+        if ($block === 'text' && $type === 'text_delta') {
+            $this->reply->text($index, JsonFields::string($delta, 'text'));
+        } elseif ($block === 'tool_use' && $type === 'input_json_delta') {
+            $this->reply->toolCallDelta($index, JsonFields::string($delta, 'partial_json'));
+        } elseif ($block === 'text' && $type === 'citations_delta') {
+            // Citace textu doména nedrží.
+        } elseif (isset($this->opaque[$index]) && $type === 'input_json_delta') {
+            $this->inputs[$index][] = JsonFields::string($delta, 'partial_json');
+        } elseif (isset($this->opaque[$index]) && $field !== null) {
+            // Textová delta do jiného než textového bloku patří bloku, volajícímu se nestreamuje.
+            $this->pieces[$index][$field][] = JsonFields::string($delta, $field);
+        } elseif (isset($this->opaque[$index]) && $type === 'citations_delta') {
+            $citations = $this->opaque[$index]->citations ?? null;
+            $this->opaque[$index]->citations = [...(is_array($citations) ? $citations : []), $delta->citation ?? null];
+        } else {
+            Log::warning('Anthropic poslal deltu, kterou překladač nezná.', ['type' => $type, 'block' => $block]);
+        }
+    }
+
+    private function stop(int $index): void
+    {
+        if (($this->types[$index] ?? null) === 'tool_use') {
+            $this->reply->toolCallEnd($index);
+        }
+    }
+
+    private function messageDelta(stdClass $data): void
+    {
+        $this->stopReason = JsonFields::string(JsonFields::object($data, 'delta'), 'stop_reason');
+        $usage = JsonFields::object($data, 'usage');
+        [$input, , $cacheRead, $cacheWrite] = $this->usage;
+
+        $this->usage = [
+            JsonFields::optionalInt($usage, 'input_tokens') ?? $input,
+            JsonFields::int($usage, 'output_tokens'),
+            JsonFields::optionalInt($usage, 'cache_read_input_tokens') ?? $cacheRead,
+            JsonFields::optionalInt($usage, 'cache_creation_input_tokens') ?? $cacheWrite,
+        ];
+    }
+
+    /**
+     * Hotový neprůhledný blok, nebo `null`, když ho nejde v dalším kole poslat zpátky.
+     */
+    private function finishOpaque(int $index, stdClass $block, bool $cut): ?OpaqueBlock
+    {
+        foreach ($this->pieces[$index] ?? [] as $field => $pieces) {
+            $block->{$field} = implode('', $pieces);
+        }
+
+        // Přemýšlení bez podpisu by API v dalším kole odmítlo.
+        if ($cut && $this->types[$index] === 'thinking' && ($block->signature ?? '') === '') {
+            return null;
+        }
+
+        if (isset($this->inputs[$index])) {
+            $input = implode('', $this->inputs[$index]);
+
+            if ($cut && ! JsonObject::isComplete($input)) {
+                return null;
+            }
+
+            $block->input = trim($input) === '' ? new stdClass : json_decode($input, flags: JSON_THROW_ON_ERROR);
+        }
+
+        return new OpaqueBlock(JsonObject::encode($block), AnthropicTranslator::FORMAT, $this->model);
+    }
+}

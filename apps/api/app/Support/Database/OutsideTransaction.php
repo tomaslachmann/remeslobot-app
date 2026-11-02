@@ -2,7 +2,6 @@
 
 namespace App\Support\Database;
 
-use Illuminate\Database\DatabaseTransactionsManager;
 use LogicException;
 
 /**
@@ -14,9 +13,7 @@ final class OutsideTransaction
 {
     public static function assert(string $caller): void
     {
-        $transactions = app('db.transactions');
-
-        if ($transactions instanceof DatabaseTransactionsManager && $transactions->callbackApplicableTransactions()->isNotEmpty()) {
+        if (app('db.transactions')->callbackApplicableTransactions()->isNotEmpty()) {
             throw new LogicException("{$caller} zapisuje každý agregát ve vlastní transakci, nesmí běžet uvnitř jiné.");
         }
     }

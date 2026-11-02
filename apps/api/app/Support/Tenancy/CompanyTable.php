@@ -99,19 +99,37 @@ final class CompanyTable
      */
     public static function enableLogRls(string $table, ?string $connection = null): void
     {
+        self::logRls($table, $connection, updatable: false);
+    }
+
+    /**
+     * Technický log se stavem, který se během zápisu mění (tah parťáka: běží, hotovo): jako
+     * {@see enableLogRls()} a navíc smí aplikace měnit záznamy firmy v kontextu. Mazat dál
+     * nesmí a firmu záznamu změnit nejde (WITH CHECK podle kontextu).
+     */
+    public static function enableUpdatableLogRls(string $table, ?string $connection = null): void
+    {
+        self::logRls($table, $connection, updatable: true);
+    }
+
+    private static function logRls(string $table, ?string $connection, bool $updatable): void
+    {
         $db = DB::connection($connection);
         $quoted = $db->getQueryGrammar()->wrapTable($table);
         $column = $db->getQueryGrammar()->wrap('company_id');
         $grants = [
-            Roles::APP => 'select, insert',
+            Roles::APP => $updatable ? 'select, insert, update' : 'select, insert',
             Roles::RETENTION => 'select, delete',
         ];
+        $tenant = self::tenant($db, 'company_id');
+        $update = ['update' => ['using' => $tenant, 'check' => $tenant]];
 
         Roles::assertMigratable($db, $table, array_keys($grants));
 
         RowPolicies::enable($db, $table, [
-            'select' => ['using' => self::tenant($db, 'company_id')],
+            'select' => ['using' => $tenant],
             'insert' => ['check' => sprintf('%s is not distinct from %s', $column, RowPolicies::CURRENT_COMPANY)],
+            ...($updatable ? $update : []),
         ]);
 
         $wrap = fn (string $role) => $db->getQueryGrammar()->wrap($role);

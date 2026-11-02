@@ -1,0 +1,235 @@
+<?php
+
+use App\Domain\Ai\FakeModel;
+use App\Domain\Ai\Message;
+use App\Domain\Ai\ModelFailed;
+use App\Domain\Ai\Prompt;
+use App\Domain\Ai\Reply;
+use App\Domain\Ai\StopReason;
+use App\Domain\Ai\Text;
+use App\Domain\Ai\ToolCall;
+use App\Domain\Ai\ToolResult;
+use App\Domain\Assistant\AssistantMode;
+use App\Domain\Assistant\AssistantTurns;
+use App\Domain\Assistant\Modes\Customer\CustomerMode;
+use App\Domain\Assistant\Replies\AiDisclosure;
+use App\Domain\Assistant\RunAssistantTurn;
+use App\Domain\Proposals\TurnKey;
+use App\Domain\Rooms\IncomingMessage;
+use App\Support\Tenancy\Connections;
+use Illuminate\Support\Facades\DB;
+use Illuminate\Support\Facades\Exceptions;
+use Illuminate\Support\Facades\Queue;
+use Tests\Support\Assistant\CountingGate;
+use Tests\Support\Assistant\LookupTool;
+use Tests\Support\Assistant\TradesmanTestMode;
+use Tests\Support\Assistant\Turns;
+use Tests\Support\Assistant\WriteNote;
+use Tests\Support\CistaDatabaze;
+use Tests\Support\Firmy;
+use Tests\Support\ModelCallRecords;
+use Tests\Support\Rooms;
+
+/*
+ * Jádro tahu parťáka (#29) přes veřejné rozhraní: tah nad místností s fake modelem za portem
+ * (záznamy volání se zapisují jako v provozu). Kroky a záznamy volání jdou vlastním spojením
+ * mimo transakci testu, proto čistá databáze místo obalující transakce.
+ */
+
+uses(CistaDatabaze::class);
+
+beforeEach(fn () => Turns::registerTestModules());
+
+const CUSTOMER_PHONE = '+420777123456';
+
+/** Text první zprávy rozhovoru, který dostal model (vstupy tahu v obalu). */
+function inputsOf(Prompt $prompt): string
+{
+    $block = $prompt->messages[0]->content[0];
+
+    return $block instanceof Text ? $block->text : throw new LogicException('První zpráva tahu není text.');
+}
+
+function toolCallReply(ToolCall ...$calls): Reply
+{
+    return new Reply(array_values($calls), StopReason::ToolCall);
+}
+
+it('první zpráva parťáka v kanálu říká, že píše AI asistent řemeslníka; další v tomtéž kanálu už ne', function () {
+    $a = Firmy::vytvor('Hájek instalatérství');
+    $sms = Rooms::sms($a, CUSTOMER_PHONE, 'Kolik stojí výměna baterie?');
+    $room = Rooms::room($a, (string) $sms->roomId);
+    FakeModel::swap([Reply::withText('Stojí to 500 Kč.'), Reply::withText('Přijedu zítra.'), Reply::withText('Díky.')]);
+
+    Turns::run($a, $room->id);
+    Rooms::sms($a, CUSTOMER_PHONE, 'A kdy můžete přijet?');
+    Turns::run($a, $room->id);
+    Rooms::receive($a, new IncomingMessage('email', 'postmark', 'mail-1', 'Posílám fotku.', senderAddress: 'jana@example.cz', roomPersonId: $room->person_id));
+    Turns::run($a, $room->id);
+
+    // Text modelu mimo `reply_customer` (#104) k zákazníkovi nejde: odejde šablona předání.
+    expect(Turns::outbound($a, $room->id))->toBe([
+        ['channel' => 'sms', 'body' => AiDisclosure::TEXT.' '.CustomerMode::HANDOFF_TEMPLATE],
+        ['channel' => 'sms', 'body' => CustomerMode::HANDOFF_TEMPLATE],
+        ['channel' => 'email', 'body' => AiDisclosure::TEXT.' '.CustomerMode::HANDOFF_TEMPLATE],
+    ])->and(array_column(Turns::all($a), 'state'))->toBe(['done', 'done', 'done']);
+});
+
+it('strop volání nástrojů režimu končí otázkou řemeslníkovi a šablonou předání; model se po stropu nevolá', function () {
+    $a = Firmy::vytvor('Hájek instalatérství');
+    $room = (string) Rooms::sms($a, CUSTOMER_PHONE, 'Je volno ve čtvrtek?')->roomId;
+    $model = FakeModel::swap([
+        ...array_map(fn (int $i) => Reply::withToolCall('lookup', [], id: "call_{$i}"), range(1, 5)),
+        Reply::withText('Tohle se už nezavolá.'),
+    ]);
+
+    Turns::run($a, $room);
+    [$turn] = Turns::all($a);
+
+    expect($model->prompts())->toHaveCount(5)
+        ->and($model->remaining())->toBe(1)
+        ->and(LookupTool::$runs)->toHaveCount(5)
+        ->and(Turns::questions($a))->toBe([['text' => app(CustomerMode::class)->handoffQuestion(), 'key' => TurnKey::handoff($turn->id), 'turn_id' => $turn->id]])
+        ->and(Turns::outbound($a, $room))->toBe([['channel' => 'sms', 'body' => AiDisclosure::TEXT.' '.CustomerMode::HANDOFF_TEMPLATE]])
+        ->and($turn->state)->toBe('done')
+        ->and(Turns::steps($a))->toBe([
+            ...array_merge(...array_fill(0, 5, ['model_reply', 'gate_decision:execute', 'tool_result'])),
+            'proposal',
+        ]);
+});
+
+it('po pádu uprostřed nástrojů se model znovu nevolá: rozhovor se složí ze záznamu volání, zápis se neprovede dvakrát a brána nerozhoduje znovu', function () {
+    $a = Firmy::vytvor('Hájek instalatérství');
+    $room = (string) Rooms::hiddenCall($a, 'call-1', 'Vzkaz: ozvěte se kvůli kotli.')->roomId;
+    $model = FakeModel::swap([
+        toolCallReply(new ToolCall('call_note', 'write_note', '{"text":"Zavolat kvůli kotli"}'), new ToolCall('call_lookup', 'lookup', '{}')),
+        Reply::withText('Hotovo, poznamenal jsem si to.'),
+    ]);
+    LookupTool::$crashOnce = true;
+
+    expect(fn () => Turns::run($a, $room, AssistantMode::Tradesman))->toThrow(RuntimeException::class, 'uprostřed nástrojů');
+    expect(Turns::steps($a))->toBe(['model_reply', 'gate_decision:execute', 'tool_result', 'gate_decision:execute'])
+        ->and(WriteNote::$executed)->toBe(['Zavolat kvůli kotli']);
+
+    // Kdyby se kontext skládal znovu, vrstva firmy by teď byla jiná.
+    DB::connection(Connections::OWNER)->table('companies')->where('id', $a->id)->update(['name' => 'Jiné jméno']);
+    Turns::run($a, $room, AssistantMode::Tradesman);
+
+    [$first, $continued] = $model->prompts();
+    $key = fn (string $index) => TurnKey::call(Turns::all($a)[0]->id, 1, (int) $index);
+    expect(ModelCallRecords::all())->toHaveCount(2)
+        ->and($model->remaining())->toBe(0)
+        ->and(WriteNote::$executed)->toHaveCount(1)
+        ->and(Turns::notesWritten($a))->toBe(1)
+        ->and(CountingGate::$decided)->toBe(['call_note', 'call_lookup'])
+        ->and(LookupTool::$runs)->toBe([$key('1'), $key('1')])
+        ->and($continued->stablePrefix)->toEqual($first->stablePrefix)
+        ->and($continued->system)->toBe($first->system)
+        ->and($continued->messages)->toHaveCount(3)
+        ->and($continued->messages[0])->toEqual($first->messages[0])
+        ->and($continued->messages[1]->toolCallIds())->toBe(['call_note', 'call_lookup'])
+        ->and($continued->messages[2])->toEqual(Message::toolResults(
+            new ToolResult('call_note', 'Zapsáno: {"note":"Zavolat kvůli kotli"}'),
+            new ToolResult('call_lookup', 'Stav: vše v pořádku.'),
+        ))
+        ->and(Turns::steps($a))->toBe(['model_reply', 'gate_decision:execute', 'tool_result', 'gate_decision:execute', 'tool_result', 'model_reply'])
+        ->and(Turns::all($a)[0]->state)->toBe('done')
+        ->and(array_map(fn ($end) => $end->reply?->text(), TradesmanTestMode::$ended))->toBe(['Hotovo, poznamenal jsem si to.']);
+});
+
+it('když se záznam volání nezapíše, nástroje se neprovedou a další pokus začne novým voláním, ne naslepo', function () {
+    $a = Firmy::vytvor('Hájek instalatérství');
+    $room = (string) Rooms::sms($a, CUSTOMER_PHONE, 'Kape mi baterie.')->roomId;
+    Exceptions::fake();
+    $model = FakeModel::swap([Reply::withToolCall('write_note', ['text' => 'nezapsaná odpověď'], id: 'call_note'), Reply::withText('Předám to.')]);
+    // Retence nad strop databáze: zápis záznamu volání selže.
+    config(['ai.calls.retention_days' => 31]);
+
+    expect(fn () => Turns::run($a, $room))->toThrow(ModelFailed::class);
+    expect(WriteNote::$executed)->toBe([])
+        ->and(Turns::steps($a))->toBe([])
+        ->and(array_column(Turns::all($a), 'state'))->toBe(['running']);
+
+    config(['ai.calls.retention_days' => 30]);
+    Turns::run($a, $room);
+
+    expect($model->prompts())->toHaveCount(2)
+        ->and($model->prompts()[1]->messages)->toEqual($model->prompts()[0]->messages)
+        ->and(WriteNote::$executed)->toBe([])
+        ->and(Turns::steps($a))->toBe(['model_reply', 'proposal'])
+        ->and(array_column(Turns::all($a), 'state'))->toBe(['done']);
+});
+
+it('rozpracovaný tah, jehož záznam volání už nejde přečíst, skončí jako neúspěšný otázkou a šablonou předání, bez nového volání', function () {
+    $a = Firmy::vytvor('Hájek instalatérství');
+    $room = (string) Rooms::sms($a, CUSTOMER_PHONE, 'Kape mi baterie.')->roomId;
+    $model = FakeModel::swap([Reply::withToolCall('lookup', [], id: 'call_lookup'), Reply::withText('Tohle se nezavolá.')]);
+    LookupTool::$crashOnce = true;
+    expect(fn () => Turns::run($a, $room))->toThrow(RuntimeException::class);
+
+    // Záznam volání mezitím zmizel (retence, výmaz).
+    DB::connection(Connections::RETENTION)->table('model_calls')->delete();
+    Turns::run($a, $room);
+    [$turn] = Turns::all($a);
+
+    expect($model->prompts())->toHaveCount(1)
+        ->and($turn->state)->toBe('failed')
+        ->and($turn->error)->toContain('nejde obnovit')
+        ->and(array_column(Turns::questions($a), 'key'))->toBe([TurnKey::handoff($turn->id)])
+        ->and(Turns::outbound($a, $room))->toHaveCount(1)
+        ->and(Turns::run($a, $room))->toBeFalse();
+});
+
+it('druhý podnět během tahu se neztratí: tah ho nevezme, ale job po sobě pošle další tah, který vezme jen jeho', function () {
+    $a = Firmy::vytvor('Hájek instalatérství');
+    $room = (string) Rooms::sms($a, CUSTOMER_PHONE, 'Kape mi baterie.')->roomId;
+    $model = FakeModel::swap([
+        function () use ($a) {
+            Rooms::sms($a, CUSTOMER_PHONE, 'A ještě protéká kohoutek.');
+
+            return Reply::withText('Předám to.');
+        },
+        Reply::withText('I tohle předám.'),
+    ]);
+    Queue::fake();
+
+    app()->call([new RunAssistantTurn($a->id, 'room', $room, AssistantMode::Customer), 'handle']);
+
+    Queue::assertPushed(RunAssistantTurn::class, 1);
+    $next = Queue::pushed(RunAssistantTurn::class)->first();
+    app()->call([$next, 'handle']);
+    [$first, $second] = Turns::all($a);
+
+    expect(inputsOf($model->prompts()[0]))->toContain('Kape mi baterie.')->not->toContain('kohoutek')
+        ->and(inputsOf($model->prompts()[1]))->toContain('kohoutek')->not->toContain('Kape')
+        ->and($second->after_input_id)->toBe($first->last_input_id)
+        ->and(Queue::pushed(RunAssistantTurn::class))->toHaveCount(1);
+});
+
+it('režim registrovaný jen v testu jádro obslouží beze změny: jeho instrukce, nástroje a nastavení modelu', function () {
+    $a = Firmy::vytvor('Hájek instalatérství');
+    $room = (string) Rooms::hiddenCall($a, 'call-1', 'Vzkaz: ozvěte se.')->roomId;
+    $model = FakeModel::swap([Reply::withText('Rozumím.')]);
+
+    expect(Turns::run($a, $room, AssistantMode::Tradesman))->toBeFalse();
+    $prompt = $model->prompts()[0];
+
+    expect($prompt->stablePrefix[1]->text)->toBe('Testovací režim řemeslníka.')
+        ->and(array_map(fn ($tool) => $tool->name, $prompt->tools))->toBe(['lookup', 'write_note'])
+        ->and($prompt->parallelToolCalls)->toBeTrue()
+        ->and($prompt->purpose)->toBe(Prompt::PURPOSE_TURN)
+        ->and(TradesmanTestMode::$ended)->toHaveCount(1)
+        ->and(Turns::all($a)[0]->mode)->toBe('tradesman');
+});
+
+it('firma tah jiné firmy nevidí a nad cizí místností tah nespustí', function () {
+    [$a, $b] = Firmy::dve();
+    $room = (string) Rooms::sms($a, CUSTOMER_PHONE)->roomId;
+    FakeModel::swap([Reply::withText('Předám to.')]);
+    Turns::run($a, $room);
+
+    expect(Turns::all($a))->toHaveCount(1)
+        ->and(Turns::all($b))->toBe([])
+        ->and(app(AssistantTurns::class)->run($b->id, 'room', $room, AssistantMode::Customer))->toBeFalse()
+        ->and(Turns::all($b))->toBe([]);
+});

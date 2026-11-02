@@ -70,11 +70,14 @@ final class TableIsolationAssertions
                 ->and($t->rls_forced)->toBeTrue("{$t->table_name}: RLS není vynucená");
 
             if (in_array($t->table_name, TechnickeLogy::TABULKY, true)) {
+                $updatable = in_array($t->table_name, TechnickeLogy::MENITELNE, true);
                 expect($t->delete_guard)->toBeFalse("{$t->table_name}: technický log nemá trigger proti mazání, mazat ho aplikace nesmí vůbec")
+                    ->and(TablePrivileges::for(Roles::APP, $t->table_name))->toBe($updatable ? ['select', 'insert', 'update'] : ['select', 'insert'])
                     ->and(json_decode($t->policies, true))->toBe([
                         ['cmd' => 'INSERT', 'permissive' => 'PERMISSIVE', 'qual' => null, 'with_check' => "(NOT ({$t->owner_column} IS DISTINCT FROM {$context}))"],
                         ['cmd' => 'SELECT', 'permissive' => 'PERMISSIVE', 'qual' => $company, 'with_check' => null],
-                    ], "{$t->table_name}: technický log má jen čtení podle firmy a zápis podle kontextu");
+                        ...($updatable ? [['cmd' => 'UPDATE', 'permissive' => 'PERMISSIVE', 'qual' => $company, 'with_check' => $company]] : []),
+                    ], "{$t->table_name}: technický log má jen čtení podle firmy a zápis podle kontextu, měnitelný i změnu ve firmě");
 
                 continue;
             }

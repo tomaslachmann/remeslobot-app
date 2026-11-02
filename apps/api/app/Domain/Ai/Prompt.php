@@ -57,9 +57,27 @@ final readonly class Prompt
      */
     public function withEffort(Effort $effort): self
     {
+        return $this->copy($this->messages, $effort);
+    }
+
+    /**
+     * Týž prompt s dalšími zprávami na konci rozhovoru (tah pokračuje po výsledcích nástrojů).
+     *
+     * @throws InvalidArgumentException když by rozhovor porušil tvar
+     */
+    public function followedBy(Message ...$messages): self
+    {
+        return $this->copy([...$this->messages, ...array_values($messages)], $this->effort);
+    }
+
+    /**
+     * @param  list<Message>  $messages
+     */
+    private function copy(array $messages, ?Effort $effort): self
+    {
         return new self(
             system: $this->system,
-            messages: $this->messages,
+            messages: $messages,
             purpose: $this->purpose,
             tools: $this->tools,
             maxTokens: $this->maxTokens,

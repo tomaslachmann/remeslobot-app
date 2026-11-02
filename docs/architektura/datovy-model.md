@@ -201,6 +201,12 @@ Tahy parťáka, krystalizace a útrata jsou technické logy mimo `Actions::run` 
 | `dictations` | stav slotů (`prazdny`, `kandidat`, `ztuhly`, `nejasny`, `zamceny`), okna (`seq`), finální segmenty (`segment_id`, text, čas) | okna sériově podle `seq`, nejvýš 40 oken a 3 minuty; text segmentů má retenci obsahu `model_calls` a maže ho i výmaz člověka a firmy, kostra zůstane; odkaz na smazaný segment ukáže „zdroj smazán“ (ADR 0040) |
 | `company_spend_days` | `local_date`, útrata za den | jen čísla; mimo retenci a výmaz člověka, zaniká se smazáním firmy; zápis není best-effort |
 
+Upřesnění z implementace (#29):
+- `assistant_turns` a `assistant_turn_steps` zapisuje jen deník tahu (`App\Domain\Assistant\Internal\TurnJournal`) spojením `pgsql_log` v krátké transakci za firmu tahu; čtou se hlavním spojením pod RLS. Aplikace kroky jen připisuje; stav a součty tahu mění jen ve firmě v kontextu (`CompanyTable::enableUpdatableLogRls`); mazat nesmí, maže retenční role (#96 bod 1). Žádný plánovaný úklid: kostra zůstává po retenci `model_calls` (ADR 0040), tahy člověka smaže jeho výmaz (#73).
+- Tah: `mode`, `subject_type`/`subject_id` (modul subjektu, dnes `room`), `trigger`, vstupy `after_input_id` (výlučně) až `last_input_id` (včetně) v pořadí subjektu, `agent_version` (otisk vrstev 1–3 kontextu), `model` a součty `input_tokens`, `output_tokens`, `cost_microusd` z `model_calls` volání tahu (přičtou se v transakci kroku `model_reply`). Nezodpovězené vstupy subjektu jsou ty po `last_input_id` posledního skončeného tahu (i neúspěšného). Částečný unikátní index drží na subjektu nejvýš jeden tah ve stavu `running`; tah, jehož worker spadl, zůstává `running` a další job ho obnoví.
+- Krok: `seq` v tahu; `seq` kroku `model_reply` je „krok“ v klíči `turn:{turn_id}:{krok}:{index}`, kroky nástroje nesou `reply_seq` a `tool_index` (rozhodnutí brány i výsledek nejvýš jednou na volání, unikátně). `gate_decision` je jméno modulu rozhodnutí (`execute`, `reject`), CHECK hlídá jen tvar jména. `tool_call` a `event` zatím nikdo nezapisuje.
+- Otázka řemeslníkovi z tahu má klíč `turn:{turn_id}:handoff` (`TurnKey::handoff`), šablona předání zákazníkovi `turn:{turn_id}:final`. `proposals.turn_id` cizí klíč na `assistant_turns` dál nemá.
+
 ---
 
 ## 7. Peníze

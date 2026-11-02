@@ -19,4 +19,10 @@ final class TurnKey
     {
         return "turn:{$turnId}:final";
     }
+
+    /** Otázka řemeslníkovi, kterou tah předává, co sám nezvládne (záloha po stropu volání). */
+    public static function handoff(string $turnId): string
+    {
+        return "turn:{$turnId}:handoff";
+    }
 }

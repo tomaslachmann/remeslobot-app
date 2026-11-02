@@ -2,6 +2,7 @@
 
 use App\Domain\Actions\ActionsServiceProvider;
 use App\Domain\Ai\AiServiceProvider;
+use App\Domain\Assistant\AssistantServiceProvider;
 use App\Domain\Calendar\CalendarServiceProvider;
 use App\Domain\Company\CompanyServiceProvider;
 use App\Domain\Events\EventsServiceProvider;
@@ -24,4 +25,5 @@ return [
     RoomsServiceProvider::class,
     StepsServiceProvider::class,
     ProposalsServiceProvider::class,
+    AssistantServiceProvider::class,
 ];

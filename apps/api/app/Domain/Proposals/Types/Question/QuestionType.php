@@ -17,9 +17,11 @@ use App\Domain\Proposals\Types\Settlement;
  */
 final readonly class QuestionType implements ProposalType
 {
+    public const string NAME = 'question';
+
     public function name(): string
     {
-        return 'question';
+        return self::NAME;
     }
 
     public function validate(array $payload, SubjectRef $subject): void

@@ -219,7 +219,7 @@ _Kód_: PriceListItem
 _Avoid_: uložená položka, produkt
 
 **Jednotka**:
-V čem se měří množství. Pro ceník, nabídky a doklady platí pevný seznam: m, m², m³, ks, nebo h. Nákupní seznam v Zápisníku pevný seznam nemá (balení, kýbl).
+V čem se měří množství. Seznam jednotek určí #123; běžné metry (`bm`) se nepoužívají.
 _Kód_: Unit
 _Avoid_: bm, běžný metr
 

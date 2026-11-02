@@ -177,7 +177,7 @@ erDiagram
 
 | Tabulka | Klíčové sloupce | Invarianty |
 |---|---|---|
-| `price_list_items` [A] | `name`, `unit` (`m`, `m2`, `m3`, `ks`, `h`), `unit_price`, `price_basis` (`net`, `gross`), `vat_code`, `state` (`confirmed`, `unconfirmed`), `origin`, `use_count` | parťák zákazníkovi říká jen `confirmed` |
+| `price_list_items` [A] | `name`, `unit` (seznam určí #123; bez `bm`), `unit_price`, `price_basis` (`net`, `gross`), `vat_code`, `state` (`confirmed`, `unconfirmed`), `origin`, `use_count` | parťák zákazníkovi říká jen `confirmed` |
 | `vat_rates` | `code`, `rate_bp`, `valid_during daterange` | sdílená data; sazba se vybírá podle DUZP |
 | `quotes` [A] | `job_id`, `state` (`draft`, `sent`, `accepted`, `declined`, `expired`) | vícepráce = další `quotes` u zakázky |
 | `quote_revisions` | `revision_no`, `price_basis`, `totals jsonb`, `valid_until`, `sent_at` | neměnná po odeslání; zákazník vidí poslední |

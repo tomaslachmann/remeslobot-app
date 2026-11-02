@@ -292,7 +292,7 @@ Schémata jsou **rozdělená podle druhu věty (H5)** a **každý druh věty je 
             hodnota: { druh: 'osoba', person_id, receno }
                    | { druh: 'polozka', polozka_id, nazev_receno }
                    | { druh: 'cislo', hodnota }                  // množství, hodiny, mm
-                   | { druh: 'jednotka', hodnota: 'm'|'m2'|'m3'|'ks'|'h' }   // „běžné metry“ (bm) se nepoužívají, délky jsou v m
+                   | { druh: 'jednotka', hodnota: <enum podle #123> }   // seznam určí #123; „běžné metry“ (bm) se nepoužívají, délky jsou v m
                    | { druh: 'cena', castka_halere, vztah: 'za_jednotku'|'za_radek'|'nejasne' }
                    | { druh: 'cas', den, cas, druh_terminu }
                    | { druh: 'smazat' } }]
@@ -474,7 +474,7 @@ Hovory zákazníků bere parťák i tehdy, když je řemeslník ve sklepě: pře
 
 ### 8.2 Vize, CONTEXT.md, definice hotovo
 
-- **Vize v4:** 3.2, 4.3, 5.6 a U5: tiché hodiny drží jen zprávy, které parťák zahajuje (odpověď a zpráva na pokyn řemeslníka odejdou hned v kterémkoli kanálu, i mimo 8–18; mail a SMS s oknem na vrácení), a „mluvím jen já“ neznamená ticho: výloha dostane šablonu předání, hovor šablonu předání se vzkazem (invariant 1.3); 1, 5.x a 7: běžné metry → metry (jednotky m, m², m³, ks, h); 5.3 přepsat; 5 odrážka o sklepu; 10 škrty a seznam „v pilotu“ (hybridní přepis → serverový; živá krystalizace s automatickou degradací); 11 fáze 0 spiky (on-device → provider přepisu); 13 řeč na zařízení; 15.7.
+- **Vize v4:** 3.2, 4.3, 5.6 a U5: tiché hodiny drží jen zprávy, které parťák zahajuje (odpověď a zpráva na pokyn řemeslníka odejdou hned v kterémkoli kanálu, i mimo 8–18; mail a SMS s oknem na vrácení), a „mluvím jen já“ neznamená ticho: výloha dostane šablonu předání, hovor šablonu předání se vzkazem (invariant 1.3); 1, 5.x a 7: běžné metry → metry (seznam jednotek určí #123); 5.3 přepsat; 5 odrážka o sklepu; 10 škrty a seznam „v pilotu“ (hybridní přepis → serverový; živá krystalizace s automatickou degradací); 11 fáze 0 spiky (on-device → provider přepisu); 13 řeč na zařízení; 15.7.
 - **CONTEXT.md:** přidat Tah (`AssistantTurn`; Avoid: běh, run), Krok tahu (`AssistantTurnStep`; Avoid: krok bez přívlastku, ten je záznam deníku), Režim (`AssistantMode`), Brána nástrojů (`ToolGate`), Nástroj (`Tool`, Avoid: funkce, plugin, MCP), Tvrzení (`Claim`), Blok (`Block`), Slot a stavy Prázdný / Kandidát / Ztuhlý / Nejasný / Zamčený, Karanténa (`Quarantine`). U pojmu Parťák doplnit Avoid: agent (v kódu `Assistant`).
 - **Definice hotovo:** nahradit řádek o signálu (7.3); přidat „Nový nástroj parťáka má režimy, odvozenou třídu rizika a případ v eval sadě; změna promptu nebo schématu má zelený eval; rozpočet schémat na request prochází“ a „Žádné porozumění jazyku v kódu: regex nebo slovník nad textem uživatele neprojde review“.
 - **Datový model:** §6 doplnit `assistant_turns`, `assistant_turn_steps`, `dictations` (stav slotů, okna, segmenty); §3 `memories.kind`, `valid_until`, `supersedes_id`; §1 důvody u UUIDv7.

@@ -150,7 +150,7 @@
 | ~~N12~~ | zrušeno | Tabulky, RLS politiky a retence tahů vznikají v N1; výmaz subjektu je řádek v tabulce #73. | | |
 | **N13** | Noční konsolidace paměti | Podrežim `watcher:background` (Sonnet 5.5, z fronty v noci; bez adresáta zákazník, žádná odchozí zpráva): vstupem **jen záznamy rozhovoru, jejichž autorem je řemeslník** (`conversation_entries` typu `text_user`, `dictation`), nikdy zprávy zákazníků, přepisy hovorů ani záznamy ze sdílení (#85); kandidáti ve schématu (`kind`, `affects_customer_or_money`); `false` → `observed`, `true` → návrh pravidla; cokoli odvozené ze zákazníka jen přes `note_from_customer` jako návrh; sloučení duplicit; krok do deníku; nikdy napříč firmami; vypíná se nad měkkým stropem (N16). Blokováno #69, N1, N16, #42 (záznamy rozhovoru). | 3 | ready-for-agent |
 | **N14** | Náhled částek `Totals::preview` | Náhled bloku přes `DocumentTotals` v PHP: položky z ceníku cenou ceníku, volný text cenou řečenou podle pole `vztah`, DPH a `price_basis` firmy, neúplný součet, označení „náhled“. Golden fixtures z #46. Nahrazuje #94. | 1 (čistá funkce) | needs-info (tabulka) |
-| **N15** | Dokumenty: ADR 0041–0043 a úpravy | ADR 0041 (systém nad agentem: invariant odchozí zprávy podle návrhu §1.3, tvrzení, zbytkové riziko kontroly), 0042 (krystalizace strukturovaným výstupem, nahrazuje 0037, se zbytkovým rizikem opravy), 0043 (online aplikace, výjimka pro opakování z oznámení); **změna ADR 0034 jen jako navržená** (b: tenká vlastní hlasová vrstva v Node nad Telnyx Call Control a Media Streaming, služba `voice`, K3, LiveKit jako Considered Options; serverový přepis; POST okna bez SSE; pilot bez barge-inu), přijme ji #18; **upřesnění ADR 0036** (kontrakt `voice` ↔ Laravel podle návrhu §2.2, celé `reply_customer` v telefonní variantě s polem `control`, nevyslovený tah, záloha `voice` bez Laravelu, věty z kódu, fráze z cache); ADR 0041 obsahuje i univerzální port (K1: kanonický formát s jedním kodekem, překladač oddělený od transportu, záznam volání s id); přepis 0026 (pilot Haiku 5.5, volba po N8, K1); úpravy 0035 (moduly `Assistant` a `Crystallization`, technické tabulky, gateway image jako dvě služby) a 0040; 0028 nepřijaté; vize 5, 5.3, 10, 11, 13, 15; CONTEXT.md (Tah, Krok tahu s Avoid „krok“, Režim, Brána, Nástroj, Tvrzení, Blok, stavy slotu, Karanténa); definice hotovo; datový model §1, §3, §6 (`company_spend_days`); seznam jednotek ceníku v `CONTEXT.md` nebo datovém modelu: m, m², m³, ks, h a případné další z mapování ISDOC (běžné metry se nepoužívají, rozhodnutí zakladatele 2. 11. 2026; enum jednotek je pevný a jeho rozšíření je změna schématu v N4) a úklid `bm`: mock v `docs/design/bara/` („Kč / bm“ → „Kč / m“), všechny výskyty `bm` a „běžný metr“ (mock a zip v `docs/design/bara/`, `docs/vize/vize-v4.md:36, 255, 370`, `CONTEXT.md` Výměra, `docs/vize/ui-chybi.md:19, 40, 278`, `docs/vize/ui-podklady.md:181`); vize 3.2, 4.3, 5.6 a U5 podle návrhu §8.2 (tiché hodiny jen pro zprávy zahájené parťákem, „mluvím jen já“ se šablonou předání). **První ticket po schválení, před přepisem ostatních.** | – | ready-for-agent |
+| **N15** | Dokumenty: ADR 0041–0043 a úpravy | ADR 0041 (systém nad agentem: invariant odchozí zprávy podle návrhu §1.3, tvrzení, zbytkové riziko kontroly), 0042 (krystalizace strukturovaným výstupem, nahrazuje 0037, se zbytkovým rizikem opravy), 0043 (online aplikace, výjimka pro opakování z oznámení); **změna ADR 0034 jen jako navržená** (b: tenká vlastní hlasová vrstva v Node nad Telnyx Call Control a Media Streaming, služba `voice`, K3, LiveKit jako Considered Options; serverový přepis; POST okna bez SSE; pilot bez barge-inu), přijme ji #18; **upřesnění ADR 0036** (kontrakt `voice` ↔ Laravel podle návrhu §2.2, celé `reply_customer` v telefonní variantě s polem `control`, nevyslovený tah, záloha `voice` bez Laravelu, věty z kódu, fráze z cache); ADR 0041 obsahuje i univerzální port (K1: kanonický formát s jedním kodekem, překladač oddělený od transportu, záznam volání s id); přepis 0026 (pilot Haiku 5.5, volba po N8, K1); úpravy 0035 (moduly `Assistant` a `Crystallization`, technické tabulky, gateway image jako dvě služby) a 0040; 0028 nepřijaté; vize 5, 5.3, 10, 11, 13, 15; CONTEXT.md (Tah, Krok tahu s Avoid „krok“, Režim, Brána, Nástroj, Tvrzení, Blok, stavy slotu, Karanténa); definice hotovo; datový model §1, §3, §6 (`company_spend_days`); pojem Jednotka v `CONTEXT.md` bez seznamu (běžné metry se nepoužívají, rozhodnutí zakladatele 2. 11. 2026; seznam jednotek, volná jednotka v Zápisníku, převody a mapování ISDOC určí #123) a úklid `bm`: mock v `docs/design/bara/` („Kč / bm“ → „Kč / m“), všechny výskyty `bm` a „běžný metr“ (mock a zip v `docs/design/bara/`, `docs/vize/vize-v4.md:36, 255, 370`, `CONTEXT.md` Výměra, `docs/vize/ui-chybi.md:19, 40, 278`, `docs/vize/ui-podklady.md:181`); vize 3.2, 4.3, 5.6 a U5 podle návrhu §8.2 (tiché hodiny jen pro zprávy zahájené parťákem, „mluvím jen já“ se šablonou předání). **První ticket po schválení, před přepisem ostatních.** | – | ready-for-agent |
 | **N16** | Stropy a úsporný režim: útrata LLM, tahy na zákazníka, přepínač | Vlastník K6 a K10: **agregát útraty firmy po dnech `company_spend_days`** zapisovaný v `ModelCall::record` v téže transakci, mimo retenci `model_calls` i výmaz #73 (jen čísla); volání bez ceny → konzervativní odhad (cena Sonnetu) a alarm provozovateli; měsíční stropy (měkký 100 Kč, tvrdý 300 Kč, konfigurace, kalendářní měsíc v pásmu firmy); denní strop tahů na zákazníka (40; počítají se a uplatňují jen tahy `customer` a `phone` spuštěné podnětem zákazníka, `watcher` ani `tradesman` ne a šablonu po stropu nikdy nedostanou); degradace v pořadí živá krystalizace → finální průchod, zametač a konsolidace vypnuty; **jeden přepínač úsporného režimu** `companies.mode = reduced` s důvodem `trial_end \| hard_cap` (vlastní ho N16; #82 ho nastavuje při konci zkušebního období a zobrazuje); oznámení: firmě v rozhovoru při 80 % a při každém stropu, provozovateli alarmem při tvrdém stropu a při volání bez ceny. Testy: strop za kalendářní měsíc; nad měkkým stropem další okno diktátu vrátí „živost vypnuta“; nad tvrdým stropem zákazník dostane jen potvrzení příjmu; výmaz člověka agregát nezmění; telefonní hovor se do denního stropu tahů počítá jako jeden tah (tahy uvnitř hovoru ne); po dosažení stropu platí výjimka z invariantu (návrh §1.3): první podnět téhož dne dostane jednu šablonu předání bez volání modelu, další podněty žádnou zprávu, v hovoru šablona předání + `control = take_message` a příznak `skip_extraction` ve výsledku tahu (telefonní cestu po stropu nastaví a otestuje N16 přes tento příznak, #45 strop nečte); tah `watcher` ani `tradesman` do stropu nepočítá a šablonu po stropu nedostane; **útrata se tiše neztratí**: zápis `company_spend_days` není best-effort (dnešní `ModelCall::record` chytá `Throwable`), při selhání transakce se útrata zapíše samostatně s opakováním z fronty a s alarmem (test se selhávající transakcí). Blokováno N1, N4, N2. | 1 | ready-for-agent |
 | **N17a** | Provoz v docker-compose: worker, scheduler, `retry_after`, `onOneServer` | Dnes `docker-compose` spouští jen `artisan serve`; naplánovaný `holidays:check-coverage` (PR #91, v mainu) nikde neběží a tahy, Hlídač, push i outbox stojí na workeru. Ticket: služby `queue:work database` (fronty `default`, `assistant`, `watcher`) a `schedule:run` (každou minutu) v `docker-compose` a v CI; `retry_after` fronty delší než timeout tahu; naplánované příkazy s `->onOneServer()` (database cache zámky). Kritéria: naplánovaný příkaz běží právě jednou za minutu i se dvěma replikami scheduleru (test); job s timeoutem delším než `retry_after` test odmítne; worker po restartu pokračuje v rozpracovaném tahu bez druhého volání modelu (společné kritérium s N1, test tady). Patří do epiku #2. | – | ready-for-agent |
 | **N17b** | Provoz pilotu: VPS, zálohy, monitoring, služba voice | Jeden EU VPS (Hetzner nebo OVH, Frankfurt/Paříž) s Caddy + php-fpm; worker a scheduler pod supervisorem (z N17a); gateway a služba `voice` (N18) jako dvě služby z téhož image s restart policy; route v Caddy pro media stream Telnyxu (`wss://…/telnyx/media`) a webhook Call Control; Telnyx Call Control aplikace s AnchorSite Frankfurt a `api.telnyx.eu`; **žádný Redis ani UDP porty ve firewallu, jen HTTPS** (K3, ticket už není parametrický); Postgres s denní zálohou mimo stroj a testem obnovy; nasazení z CI (migrace `--database=pgsql_owner`); monitoring: uptime, selhání jobů, spend-cap 429, volání bez ceny, latence tahů, metriky hovoru (latence po částech, utnuté promluvy) a alarm na selhání tahu během hovoru a na zálohu `voice` (návrh §2.2); secrets mimo repo. Kritéria: obnova ze zálohy vyzkoušená; route v Caddy, Telnyx Call Control aplikace a webhook jsou nasazené a webhook z Telnyxu dorazí do stubu `voice` s ověřeným podpisem (skutečný hovor do `voice` ověří N18); alarm při selhání jobu dorazí. Blokováno N17a. Patří do epiku #2. | – | ready-for-human |
@@ -158,7 +158,7 @@
 
 ## 3. Změny v „Blokováno“ (výběr z `system-nad-agentem-blokovano.tsv`)
 
-Úplná tabulka všech 101 otevřených ticketů je v TSV; tady jen řádky, které se proti dnešním issues mění nebo vznikají.
+Úplná tabulka všech 102 otevřených ticketů je v TSV; tady jen řádky, které se proti dnešním issues mění nebo vznikají.
 
 | Ticket | Blokováno |
 |---|---|
@@ -191,12 +191,15 @@
 | #13 | #9, #100 |
 | N4 | N0b, N1, #25, #21, #31 |
 | N14 | #46, N4 |
-| N5 | N4, N14 |
+| N5 | N4, N14, #123 |
 | N6 | N7, #24, #12, N4, N17b, N18 |
 | #61 | N4, N6, #32 |
-| #60 | N4 |
+| #25 | dnešní + #123 |
+| #60 | N4, #123 |
 | #99 | N4, #25 |
-| #63, #65 | dnešní + N0b |
+| #63 | dnešní + N0b, #123 |
+| #65 | dnešní + N0b |
+| #123 | nic |
 | #68 | #66, #67, #14, N0b |
 | #73 | #48, #22, N1, #96 |
 | #82 | #13, #77, N16 |
@@ -208,15 +211,15 @@
 | N13 | #69, N1, N16, #42 |
 | N16 | N1, N4, N2 |
 
-## 4. Vlny a kritické cesty (výstup skriptu, 2. 11. 2026)
+## 4. Vlny a kritické cesty (výstup skriptu, 2. 11. 2026, po přidání #123)
 
-`node docs/fable/system-nad-agentem-vlny.mjs --check 45 61 30 82 N11` → `--check: tabulka odpovídá GitHubu (87 otevřených).` 101 ticketů (13 zavřených jako data), 7 vln, bez cyklu:
+`node docs/fable/system-nad-agentem-vlny.mjs` po přidání #123 (jednotky, `needs-info`): 102 ticketů (13 zavřených jako data), 7 vln, bez cyklu. `--check` proti GitHubu teď neprojde z důvodů mimo #123: N-tickety už mají čísla issues (#102–#120), #16, #59, #94, #97 a #98 jsou zavřené a #122 v tabulce chybí; srovnání tabulky s GitHubem je samostatný úklid.
 
 | Vlna | Tickety |
 |---|---|
-| 1 | #1, #2, #3, #4, #5, #6, #7, #11, #17, #18, #19, #20, #21, #25, #26, #46, #95, #96, #100, N0a, N7, N15, N17a |
-| 2 | #13, #22, #27, #28, #31, #34, #39, #48, N0b, N17b |
-| 3 | #23, #29, #32, #35, #36, #40, #47, #49, #52, #58, #63, #65, #66, #70, #74, #77, N3, N8, N18 |
+| 1 | #1, #2, #3, #4, #5, #6, #7, #11, #17, #18, #19, #20, #21, #26, #46, #95, #96, #100, #123, N0a, N7, N15, N17a |
+| 2 | #13, #22, #25, #27, #31, #34, #39, #48, N0b, N17b |
+| 3 | #23, #28, #29, #32, #35, #36, #40, #47, #49, #52, #58, #63, #65, #66, #70, #74, #77, N3, N8, N18 |
 | 4 | #24, #33, #37, #38, #44, #50, #55, #57, #67, #71, #72, #73, #79, #86, N2, N4, N10 |
 | 5 | #30, #41, #42, #45, #51, #53, #54, #56, #60, #64, #68, #69, #81, #83, #84, #99, N6, N14, N16 |
 | 6 | #43, #61, #62, #75, #76, #78, #80, #82, N5, N9, N11, N13 |
@@ -224,13 +227,13 @@
 
 Kritické cesty (nejdelší řetězy):
 
-- **#45 telefon** (délka 5, 12 cest): `N0a → N0b → #29 → N2 → #45`; `#21 → #22 → #29 → N2 → #45`; `#11 → #22 → #29 → N2 → #45`; `#11 → #31 → #29 → N2 → #45`; `#21 → #22 → #36 → N2 → #45`; `#11 → #22 → #36 → N2 → #45`; `#11 → #39 → #58 → N2 → #45`; `N17a → #39 → #58 → N2 → #45`; `#100 → #13 → #32 → #44 → #45`; `#11 → #31 → #32 → #44 → #45`; `#21 → #22 → #36 → #37 → #45`; `#11 → #22 → #36 → #37 → #45`.
+- **#45 telefon** (délka 5, 13 cest): `N0a → N0b → #29 → N2 → #45`; `#21 → #22 → #29 → N2 → #45`; `#11 → #22 → #29 → N2 → #45`; `#11 → #31 → #29 → N2 → #45`; `#123 → #25 → #28 → N2 → #45`; `#21 → #22 → #36 → N2 → #45`; `#11 → #22 → #36 → N2 → #45`; `#11 → #39 → #58 → N2 → #45`; `N17a → #39 → #58 → N2 → #45`; `#100 → #13 → #32 → #44 → #45`; `#11 → #31 → #32 → #44 → #45`; `#21 → #22 → #36 → #37 → #45`; `#11 → #22 → #36 → #37 → #45`.
 - **#61 hlasový vstup** (délka 6): `#21 → #22 → #23 → #24 → N6 → #61`; `#11 → #22 → #23 → #24 → N6 → #61`; `N0a → N0b → #29 → N4 → N6 → #61`; `#21 → #22 → #29 → N4 → N6 → #61`; `#11 → #22 → #29 → N4 → N6 → #61`; `#11 → #31 → #29 → N4 → N6 → #61`.
-- **#30 eval tahu** (délka 5): osm cest přes N2, stejné jako u #45 (bez cest přes #44 a #37).
-- **#82 Účet** (délka 6): dvanáct cest přes N16, např. `N0a → N0b → #29 → N4 → N16 → #82` a `N17a → #39 → #58 → N2 → N16 → #82`.
-- **N11 red-team** (délka 6): dvanáct cest, všechny cesty k #45 prodloužené o `#45 → N11`.
+- **#30 eval tahu** (délka 5): devět cest přes N2, stejné jako u #45 (bez cest přes #44 a #37).
+- **#82 Účet** (délka 6): třináct cest přes N16, např. `N0a → N0b → #29 → N4 → N16 → #82` a `#123 → #25 → #28 → N2 → N16 → #82`.
+- **N11 red-team** (délka 6): třináct cest, všechny cesty k #45 prodloužené o `#45 → N11`.
 
-Co z toho plyne: N15, N17a a N0a jdou první (vlna 1, bez závislostí; #14 a #15 jsou zavřené), N0b hned po N0a (vlna 2; čekají na něj N1, N2, N3, N4, N8, #57, #63, #65, #68) a řetěz `N0a → N0b → N1` je na kritických cestách k #45, #61, #30 a #82; spike #18 je ve vlně 1 a na N17b nečeká; N18 (služba `voice`) je ve vlně 3 po N17b a telefon #45 ani hlasový vstup #61 neprodlužuje; #26 je po zavření #15 odblokovaný; N2 (brána) je na každé kritické cestě smyčky A a čeká i na #58 (samostatnost), takže tabulky testů #58 a N2 schválit co nejdřív; N16 (stropy) posouvá Účet #82 do vlny 6 a red-team N11 čeká na telefon #45 (vlna 6), což pilot nezdržuje.
+Co z toho plyne: #123 (jednotky) je ve vlně 1, ale přes #25 → #28 → N2 leží na kritických cestách k #45, #30, #82 a N11, takže rozhodnutí o jednotkách patří mezi první; N15, N17a a N0a jdou první (vlna 1, bez závislostí; #14 a #15 jsou zavřené), N0b hned po N0a (vlna 2; čekají na něj N1, N2, N3, N4, N8, #57, #63, #65, #68) a řetěz `N0a → N0b → N1` je na kritických cestách k #45, #61, #30 a #82; spike #18 je ve vlně 1 a na N17b nečeká; N18 (služba `voice`) je ve vlně 3 po N17b a telefon #45 ani hlasový vstup #61 neprodlužuje; #26 je po zavření #15 odblokovaný; N2 (brána) je na každé kritické cestě smyčky A a čeká i na #58 (samostatnost), takže tabulky testů #58 a N2 schválit co nejdřív; N16 (stropy) posouvá Účet #82 do vlny 6 a red-team N11 čeká na telefon #45 (vlna 6), což pilot nezdržuje.
 
 ## 5. Součty
 

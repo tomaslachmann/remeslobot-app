@@ -1,9 +1,9 @@
 <?php
 
-use App\Domain\Actions\Action;
 use App\Domain\Actions\ActionContext;
 use App\Domain\Actions\Actions;
 use App\Domain\Actions\Actor;
+use App\Domain\Actions\CreatesCompany;
 use App\Domain\Ai\FakeModel;
 use App\Domain\Ai\Internal\Recording\ModelCallNotRecorded;
 use App\Domain\Ai\Message;
@@ -163,7 +163,7 @@ it('zápis záznamu v transakci, která firmu zakládá, nečeká: firmu ještě
     Exceptions::fake();
     FakeModel::swap([Reply::withText('ok')]);
     $id = (string) Str::uuid7();
-    $createAndCall = new class implements Action
+    $createAndCall = new class implements CreatesCompany
     {
         public function handle(ActionContext $context): array
         {

@@ -23,4 +23,4 @@ Retence je data: retenční třídy (daňové doklady 10 let, předávací proto
 
 ### Uživatelské záznamy akcí (#100)
 
-Účet, přihlašovací identity, zařízení a `user_action_invocations` patří uživateli. Jejich výmaz či redakci provede privilegovaná role v rámci výmazu účtu; firma tyto záznamy nevidí. Firemní `action_invocations` zůstává firmě a nesmí obsahovat přihlašovací údaje účtu; ve firemní stopě po výmazu zůstane jen pseudonymní identifikátor podle pravidel výmazu. Konkrétní postup výmazu implementuje #96 a #73.
+Účet, přihlašovací identity, zařízení a `user_action_invocations` patří uživateli. Jejich výmaz či redakci provede privilegovaná role v rámci výmazu účtu; firma tyto záznamy nevidí. Firemní `action_invocations` zůstává firmě a nesmí obsahovat přihlašovací údaje účtu; ve firemní stopě po výmazu zůstane jen pseudonymní identifikátor podle pravidel výmazu. #96 umožňuje privilegované databázové roli mazat v mezích udělených práv; konkrétní postup výmazu a redakce implementuje #73.

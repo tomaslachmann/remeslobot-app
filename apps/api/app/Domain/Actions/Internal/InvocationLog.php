@@ -13,6 +13,7 @@ use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Str;
 use LogicException;
 use ReflectionClass;
+use RuntimeException;
 use stdClass;
 
 /**
@@ -111,12 +112,15 @@ final class InvocationLog
         $json = json_encode($data, JSON_THROW_ON_ERROR);
 
         $row = DB::selectOne(
-            'update '.self::table($actor).' set outcome = ?, result = ?, reason = ?, updated_at = ? where id = ? returning result',
-            [$outcome->value, $json, $reason, now(), $id],
+            'update '.self::table($actor).' set outcome = ?, result = ?, reason = ?, updated_at = ? where id = ? and '.self::ownerColumn($actor)." = ? and outcome = 'pending' returning result",
+            [$outcome->value, $json, $reason, now(), $id, self::ownerId($actor)],
         );
 
+        if (! $row instanceof stdClass || ! is_string($row->result)) {
+            throw new RuntimeException('Záznam příkazu nelze dokončit: chybí nebo už není rozpracovaný.');
+        }
         /** @var array<string, mixed> $stored */
-        $stored = json_decode($row instanceof stdClass && is_string($row->result) ? $row->result : $json, true, flags: JSON_THROW_ON_ERROR);
+        $stored = json_decode($row->result, true, flags: JSON_THROW_ON_ERROR);
 
         // Stejný tvar dat jako při pozdějším přehrání z databáze.
         return new Result($outcome, $id, $stored, $reason);

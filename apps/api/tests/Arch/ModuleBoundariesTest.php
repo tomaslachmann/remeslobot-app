@@ -1,6 +1,8 @@
 <?php
 
 use App\Domain\Actions\Action;
+use App\Domain\Actions\CreatesCompany;
+use App\Domain\Company\Actions\CreateCompany;
 
 /*
  * Hranice modulů (ADR 0035). Modul je složka `app/Domain/<Modul>`.
@@ -35,6 +37,7 @@ test('zápis do firemních tabulek otevírá jen Actions::run', function () {
         realpath(__DIR__.'/../../app/Support/Tenancy/CompanyTable.php'),
         realpath(__DIR__.'/../../app/Support/Tenancy/UserTable.php'),
         realpath(__DIR__.'/../../app/Support/Tenancy/Internal/RowPolicies.php'),
+        realpath(__DIR__.'/../../app/Support/Tenancy/Internal/DeleteGuardFunctions.php'),
     ];
     $soubory = new RecursiveIteratorIterator(new RecursiveDirectoryIterator(__DIR__.'/../../app', FilesystemIterator::SKIP_DOTS));
     $porusuje = [];
@@ -72,4 +75,20 @@ test('akce mají jen veřejné vlastnosti (vstup se celý zapíše a porovná)',
     }
 
     expect($porusuje)->toBe([]);
+});
+
+test('výjimku pro neexistující firmu má jen její založení', function () {
+    $root = realpath(__DIR__.'/../../app');
+    $files = new RecursiveIteratorIterator(new RecursiveDirectoryIterator((string) $root, FilesystemIterator::SKIP_DOTS));
+    $creators = [];
+    foreach ($files as $file) {
+        if ($file->getExtension() !== 'php') {
+            continue;
+        }
+        $class = 'App\\'.str_replace(['/', '.php'], ['\\', ''], substr((string) $file->getRealPath(), strlen((string) $root) + 1));
+        if (class_exists($class) && is_subclass_of($class, CreatesCompany::class)) {
+            $creators[] = $class;
+        }
+    }
+    expect($creators)->toBe([CreateCompany::class]);
 });

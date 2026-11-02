@@ -37,7 +37,7 @@ final class Actions
             $opened = false;
 
             try {
-                WriteGuard::open($actor->ownerKey(), $actor->kind === ActorKind::Tradesman ? $actor->id : null);
+                WriteGuard::open($actor->ownerKey(), $actor->kind === ActorKind::Tradesman ? $actor->id : null, $idempotencyKey);
                 $opened = true;
                 $result = $this->execute($actor, $action, $idempotencyKey, $signature);
             } catch (Throwable $e) {
@@ -61,6 +61,10 @@ final class Actions
 
     private function execute(Actor $actor, Action $action, ?string $idempotencyKey, ?string $signature): Result
     {
+        $createsOwner = $actor->companyId === null ? $action instanceof CreatesUser : $action instanceof CreatesCompany;
+        if (! $createsOwner) {
+            $this->requireOwner($actor);
+        }
         $invocation = InvocationLog::start($actor, $action, $idempotencyKey);
 
         if ($invocation instanceof Result) {
@@ -86,6 +90,17 @@ final class Actions
         }
 
         return $this->finish($actor, $invocation, Outcome::Ok, $data);
+    }
+
+    /** Zámek brání výmazu vlastníka před koncem akce; logovací spojení jej sdílí. */
+    private function requireOwner(Actor $actor): void
+    {
+        $table = $actor->companyId === null ? 'users' : 'companies';
+        $id = $actor->companyId ?? $actor->id;
+        $row = DB::selectOne("select id from {$table} where id = ? for key share", [$id]);
+        if ($row === null) {
+            throw new RuntimeException("Vlastník příkazu {$actor->ownerKey()} neexistuje.");
+        }
     }
 
     /**

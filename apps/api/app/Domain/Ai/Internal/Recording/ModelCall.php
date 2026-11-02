@@ -86,14 +86,15 @@ final class ModelCall extends Model
     public static function record(?string $companyId, Prompt $prompt, CallMeasurement $call): string
     {
         try {
-            $reply = $call->answer();
+            // I odpověď, která se nesmí použít: její tokeny a cena se utratily.
+            $reply = $call->received();
             $usage = $reply?->usage;
             $write = fn (): string => self::on(Connections::LOG)->create([
                 'company_id' => $companyId,
                 'purpose' => $prompt->purpose,
                 'provider' => $call->provider,
                 'model' => $call->model,
-                'status' => $reply === null ? 'failed' : 'ok',
+                'status' => $call->failure() === null ? 'ok' : 'failed',
                 'stop_reason' => $reply?->stopReason->value,
                 'request' => Codec::toCanonical($prompt),
                 'response' => $reply === null ? null : Codec::toCanonical($reply),

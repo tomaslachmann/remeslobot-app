@@ -2,7 +2,6 @@
 
 namespace App\Domain\Ai;
 
-use App\Domain\Ai\Internal\ReplySchemas;
 use App\Domain\Ai\Stream\Event;
 use App\Domain\Ai\Stream\TextDelta;
 use App\Domain\Ai\Stream\ToolCallDelta;
@@ -20,8 +19,8 @@ use LogicException;
  * Odpověď může být i funkce `fn (Prompt $prompt): Reply`, když závisí na vstupu
  * (např. na výsledku nástroje z předchozího kola).
  *
- * Odpověď ověří proti schématům promptu stejně jako skutečný adaptér ({@see ReplySchemas}):
- * vstup strict nástroje nebo odpověď mimo schéma je {@see ModelFailed}.
+ * Odpověď ověří proti schématům promptu záznam volání, stejně jako u skutečného adaptéru.
+ * Fake umí každé přemýšlení a úsilí.
  */
 final class FakeModel implements Model
 {
@@ -79,10 +78,10 @@ final class FakeModel implements Model
             }
         }
 
-        ReplySchemas::assertValid($prompt, $reply);
-
         return $reply;
     }
+
+    public function assertSupports(Thinking $thinking, ?Effort $effort = null): void {}
 
     /**
      * @return list<Event>

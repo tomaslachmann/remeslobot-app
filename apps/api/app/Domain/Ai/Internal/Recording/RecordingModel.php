@@ -3,6 +3,7 @@
 namespace App\Domain\Ai\Internal\Recording;
 
 use App\Domain\Ai\Effort;
+use App\Domain\Ai\Internal\Schemas\ReplyCheck;
 use App\Domain\Ai\Model;
 use App\Domain\Ai\ModelFailed;
 use App\Domain\Ai\Prompt;
@@ -12,6 +13,7 @@ use App\Domain\Ai\Stream\Event;
 use App\Domain\Ai\Stream\Failed;
 use App\Domain\Ai\Stream\FailureCategory;
 use App\Domain\Ai\Stream\TextDelta;
+use App\Domain\Ai\Thinking;
 use Closure;
 use RuntimeException;
 use Throwable;
@@ -30,6 +32,10 @@ use Throwable;
  *
  * Prompt bez úsilí dostane výchozí úsilí z konfigurace ještě před voláním, takže záznam
  * obsahuje úsilí, se kterým se opravdu volalo.
+ *
+ * Odpověď ověří proti schématům promptu ({@see ReplyCheck}) pro každý adaptér na jednom místě.
+ * Odpověď mimo schéma je selhání (`error` s kategorií `provider`), ale záznam ji nese i s tokeny
+ * a cenou, protože se utratila.
  */
 final readonly class RecordingModel implements Model
 {
@@ -109,15 +115,31 @@ final readonly class RecordingModel implements Model
             $firstText,
             $this->pricing->microUsd($this->model, $reply->usage),
         );
+        $category = FailureCategory::Provider;
+        $violations = ReplyCheck::violations($prompt, $reply);
+
+        if ($violations !== []) {
+            $call = $call->failedWith(ModelFailed::because('Odpověď neodpovídá schématu: '.implode('; ', $violations)));
+        }
+
         $callId = $this->record($companyId, $prompt, $call);
 
         if ($callId !== null) {
             $call = $call->recordedAs($callId);
-        } elseif ($prompt->purpose === Prompt::PURPOSE_TURN) {
+        } elseif ($prompt->purpose === Prompt::PURPOSE_TURN && $call->answer() !== null) {
             $call = $call->failedWith(ModelFailed::because('Volání tahu se nepodařilo zaznamenat, odpověď se nepoužije.'));
+            $category = FailureCategory::NotRecorded;
         }
 
-        return $this->finish($call, $onEvent, FailureCategory::NotRecorded);
+        return $this->finish($call, $onEvent, $category);
+    }
+
+    /**
+     * Výchozí úsilí z konfigurace platí i pro dotaz na schopnosti, stejně jako pro volání.
+     */
+    public function assertSupports(Thinking $thinking, ?Effort $effort = null): void
+    {
+        $this->inner->assertSupports($thinking, $effort ?? $this->defaultEffort);
     }
 
     /**

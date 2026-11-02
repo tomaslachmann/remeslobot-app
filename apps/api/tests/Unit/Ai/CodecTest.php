@@ -113,6 +113,7 @@ it('request s neznámou hodnotou pole Promptu odmítne', function (string $field
     'paralelní volání' => ['parallel_calls', 'ano'],
     'stabilní prefix' => ['stable_prefix', 'Jsi Bára.'],
     'prázdný segment prefixu' => ['stable_prefix', ['']],
+    'segment prefixu jen z bílých znaků' => ['stable_prefix', [" \n\t"]],
     'schéma odpovědi bez jména' => ['output_schema', ['schema' => ['type' => 'object']]],
 ]);
 

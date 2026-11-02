@@ -25,4 +25,15 @@ final readonly class Tool
     ) {
         JsonObject::decode($parametersSchema, 'Schéma parametrů nástroje');
     }
+
+    /**
+     * Jen strict nástroje, v původním pořadí.
+     *
+     * @param  list<Tool>  $tools
+     * @return list<Tool>
+     */
+    public static function onlyStrict(array $tools): array
+    {
+        return array_values(array_filter($tools, fn (Tool $tool) => $tool->strict));
+    }
 }

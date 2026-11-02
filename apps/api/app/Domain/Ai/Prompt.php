@@ -32,7 +32,7 @@ final readonly class Prompt
      * @param  OutputSchema|null  $outputSchema  model odpoví JSON objektem podle schématu
      * @param  Effort|null  $effort  `null` znamená výchozí hodnotu z konfigurace (`AI_EFFORT`), jinak modelu
      * @param  bool  $parallelToolCalls  smí model v jedné odpovědi volat víc nástrojů
-     * @param  list<string>  $stablePrefix  neprázdné segmenty systému před `$system`, neměnné napříč tahy
+     * @param  list<string>  $stablePrefix  segmenty systému před `$system` (ne jen bílé znaky), neměnné napříč tahy
      *
      * @throws InvalidArgumentException když rozhovor porušuje tvar nebo je segment prefixu prázdný
      */
@@ -50,8 +50,10 @@ final readonly class Prompt
     ) {
         self::assertShape($messages);
 
-        if (in_array('', $stablePrefix, true)) {
-            throw new InvalidArgumentException('Segment stabilního prefixu nesmí být prázdný.');
+        foreach ($stablePrefix as $segment) {
+            if (trim($segment) === '') {
+                throw new InvalidArgumentException('Segment stabilního prefixu nesmí být prázdný.');
+            }
         }
     }
 
@@ -61,25 +63,17 @@ final readonly class Prompt
     public function withEffort(Effort $effort): self
     {
         return new self(
-            $this->system,
-            $this->messages,
-            $this->purpose,
-            $this->tools,
-            $this->maxTokens,
-            $this->outputSchema,
-            $effort,
-            $this->thinking,
-            $this->parallelToolCalls,
-            $this->stablePrefix,
+            system: $this->system,
+            messages: $this->messages,
+            purpose: $this->purpose,
+            tools: $this->tools,
+            maxTokens: $this->maxTokens,
+            outputSchema: $this->outputSchema,
+            effort: $effort,
+            thinking: $this->thinking,
+            parallelToolCalls: $this->parallelToolCalls,
+            stablePrefix: $this->stablePrefix,
         );
-    }
-
-    /**
-     * Je v promptu nástroj, který poskytovatel volá jen se vstupem podle schématu?
-     */
-    public function hasStrictTool(): bool
-    {
-        return array_filter($this->tools, fn (Tool $tool) => $tool->strict) !== [];
     }
 
     /**

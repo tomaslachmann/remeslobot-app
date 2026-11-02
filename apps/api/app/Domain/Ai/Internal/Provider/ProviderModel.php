@@ -2,21 +2,21 @@
 
 namespace App\Domain\Ai\Internal\Provider;
 
-use App\Domain\Ai\Internal\ReplySchemas;
+use App\Domain\Ai\Effort;
 use App\Domain\Ai\Internal\Transport\SseEvent;
 use App\Domain\Ai\Internal\Transport\Transport;
 use App\Domain\Ai\Model;
 use App\Domain\Ai\ModelFailed;
 use App\Domain\Ai\Prompt;
 use App\Domain\Ai\Reply;
+use App\Domain\Ai\Thinking;
 use Closure;
 use Generator;
 use Throwable;
 
 /**
  * Adaptér poskytovatele: překladač formátu API a transport. Podle poskytovatele ani formátu
- * se nevětví; to, co se liší, je v překladači a transportu. Hotovou odpověď ověří proti
- * schématům promptu ({@see ReplySchemas}).
+ * se nevětví; to, co se liší, je v překladači a transportu.
  *
  * Do {@see ModelFailed} balí všechno, co vyhodí překladač, transport, síť nebo stream, i nečekanou
  * chybu (`TypeError` z události v nečekaném tvaru). Výjimka z `$onEvent` volajícího vzniká
@@ -57,10 +57,7 @@ final readonly class ProviderModel implements Model
         }
 
         try {
-            $reply = $decoder->finish();
-            ReplySchemas::assertValid($prompt, $reply);
-
-            return $reply;
+            return $decoder->finish();
         } catch (Throwable $e) {
             throw $this->failed($e);
         }
@@ -98,6 +95,11 @@ final readonly class ProviderModel implements Model
                 throw $this->failed($e);
             }
         }
+    }
+
+    public function assertSupports(Thinking $thinking, ?Effort $effort = null): void
+    {
+        $this->translator->assertSupports($thinking, $effort);
     }
 
     private function failed(Throwable $e): ModelFailed

@@ -856,6 +856,8 @@ GDPR: data mají zůstat v EU (nebo alespoň DPA + SCC).
 
 ### Shrnutí doporučení (TL;DR)
 
+(Překonáno v řádku Telefon rozhodnutím K3 z 2. 11. 2026 a rešerší `docs/fable/system-nad-agentem-telefon.md`: pro pilot služba `voice` v Node nad Telnyx Call Control a Media Streaming bez barge-inu, LiveKit jen jako záloha; turn detector LiveKitu češtinu neumí.)
+
 | Oblast | Primární | Záloha | Proč |
 |---|---|---|---|
 | Diktát (streaming STT) | **Deepgram Nova-3** přes `api.eu.deepgram.com` | **Soniox stt-rt-v5** přes `stt-rt.eu.soniox.com` | Oba mají češtinu v realtime, EU endpoint bez Enterprise smlouvy, keyterm/context biasing, WebSocket. Deepgram má zdokumentovaný keyterm prompting i pro multilingual Nova-3 a EU GA bez příplatku; Soniox je ~4× levnější a má nejlepší nezávislé realtime výsledky (jen angličtina). **ElevenLabs Scribe v2 Realtime** je vážný kandidát na přesnost (jediný vendor s publikovanou českou WER), ale EU rezidence je jen Enterprise. |
@@ -1005,6 +1007,8 @@ MTEB pro češtinu: MMTEB pokrývá 250+ jazyků, ale veřejný leaderboard jsem
 4. Abstrakce v gateway: jeden interface `StreamingTranscriber` (open, sendPcm, onPartial, onFinal, close), tři adaptéry. Měřit WER a číselnou přesnost na vlastní sadě před rozhodnutím.
 
 #### Telefon
+
+(Překonáno rozhodnutím K3 z 2. 11. 2026 a rešerší `docs/fable/system-nad-agentem-telefon.md`: pro pilot služba `voice` v Node nad Telnyx Call Control a Media Streaming bez barge-inu, LiveKit jen jako záloha; turn detector LiveKitu češtinu neumí.)
 
 - **Platforma: LiveKit Agents** (self-host na EU VPS, nebo LiveKit Cloud s EU Frankfurt projektem + `eu-central` agent + Scale plán pro region pinning – pro pilot stačí self-host).
 - **Telefonie: Telnyx SIP trunk** + české lokální číslo (+420, 1 USD/měs, registrace firmy).

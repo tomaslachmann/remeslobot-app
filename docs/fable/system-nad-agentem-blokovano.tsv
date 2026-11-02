@@ -42,7 +42,7 @@ to_close	16,59,94,97,98	návrh je zavřít (jen data)
 42	29,N2,32	Rozhovor s parťákem
 43	32,36,N2,42	Místnost v aplikaci
 44	21,32	Kontakty
-45	29,N2,44,18,37,N17b	Telefon
+45	29,N2,44,18,37,N17b,N18	Telefon
 46	8	DocumentTotals a golden fixtures
 47	46,34,31	Nabídka a verze
 48	46	Vystavení dokladu a pečeť
@@ -93,7 +93,7 @@ N2	N0b,29,28,31,36,27,58	Brána nástrojů, katalog, pevné hranice, tvrzení
 N3	N0b,22	Karanténní extrakce
 N4	N0b,29,25,21,31	Krystalizace: schémata bloků a stabilizátor
 N5	N4,N14	Krystalizace: eval sada z PR #93
-N6	N7,24,12,N4,N17b	Gateway: streamovaný přepis a relé bloků
+N6	N7,24,12,N4,N17b,N18	Gateway: streamovaný přepis a relé bloků
 N7		Spike: provider přepisu češtiny
 N8	N0b	Český eval set a volba modelu
 N9	39,57,N2,N16	Zametač
@@ -104,4 +104,5 @@ N14	46,N4	Náhled částek Totals::preview
 N15		Dokumenty: ADR 0041–0043 a úpravy (po schválení návrhu, první)
 N16	29,N4,N2	Stropy a úsporný režim: útrata LLM, tahy na zákazníka, přepínač
 N17a		Provoz v docker-compose: worker, scheduler, retry_after, onOneServer
-N17b	N17a	Provoz pilotu: VPS, zálohy, monitoring, LiveKit
+N17b	N17a	Provoz pilotu: VPS, zálohy, monitoring, služba voice
+N18	18,17,N7	Služba voice: telefon přes Telnyx Media Streaming

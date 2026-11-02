@@ -28,7 +28,8 @@ jobs:
       - uses: shivammathur/setup-php@v2
         with:
           php-version: "8.5"
-          extensions: pdo_pgsql, intl, zip, bcmath
+          # pcntl: timeout jobů a SIGTERM ve workerech (stejně jako v Dockerfile).
+          extensions: pdo_pgsql, intl, zip, bcmath, pcntl
           coverage: none
       - run: composer install --no-interaction --no-progress --prefer-dist
       - run: cp .env.example .env && php artisan key:generate
@@ -70,6 +71,39 @@ jobs:
             echo "Kontrakt neodpovídá API: spusť pnpm contracts a commitni výsledek."
             exit 1
           fi
+
+  # Provoz z docker-compose.yml (#118): API, worker každé fronty, dvě repliky scheduleru a
+  # konzumenti logu událostí naběhnou a pracují.
+  compose:
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v4
+      - run: cp apps/api/.env.example apps/api/.env
+      - name: Všechny služby naběhnou
+        run: docker compose up -d --build --wait --wait-timeout 300 --scale scheduler=2
+      - name: Každý worker zpracuje job své fronty
+        run: |
+          docker compose exec -T api php artisan tinker --execute 'foreach (["assistant", "watcher", "default"] as $queue) { dispatch((new Tests\Support\Queue\ShortJob)->onQueue($queue)); }'
+          sql() { docker compose exec -T postgres psql -U remeslobot -d remeslobot -tAc "$1"; }
+          for _ in $(seq 30); do [ "$(sql 'select count(*) from queue_jobs')" = 0 ] && break; sleep 1; done
+          test "$(sql 'select count(*) from queue_jobs')" = 0
+          test "$(sql 'select count(*) from failed_jobs')" = 0
+          for worker in worker-assistant worker-watcher worker-default; do
+            docker compose logs "$worker" | grep 'ShortJob .* DONE' > /dev/null
+          done
+      - name: Obě repliky scheduleru pouští schedule:run každou minutu
+        run: |
+          # Výstup schedule:run (schedule:work ho pouští na začátku každé minuty).
+          ran() { docker compose logs --index "$1" --no-log-prefix scheduler | grep -cE 'No scheduled commands are ready to run|Running \[|Skipping \['; }
+          for _ in $(seq 80); do
+            [ "$(ran 1 || true)" -ge 1 ] && [ "$(ran 2 || true)" -ge 1 ] && break
+            sleep 1
+          done
+          ran 1 && ran 2
+          test -z "$(docker compose ps --all --status restarting --status exited --services | grep -v '^setup$')"
+      - if: failure()
+        run: docker compose logs
 
   js:
     runs-on: ubuntu-latest

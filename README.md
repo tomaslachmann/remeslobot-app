@@ -21,7 +21,25 @@ pnpm install
 pnpm dev
 ```
 
-`pnpm dev` při prvním spuštění vytvoří `apps/api/.env` s klíčem, spustí Postgres a API na `http://localhost:8000/api`, provede migrace a otevře mobil v iOS simulátoru.
+`pnpm dev` při prvním spuštění vytvoří `apps/api/.env` s klíčem, spustí přes `docker compose up` celý backend (níž) s API na `http://localhost:8000/api` a otevře mobil v iOS simulátoru.
+
+### Procesy backendu
+
+`docker compose up -d --build` spustí z jednoho image a kódu tyto služby:
+
+| Služba | Příkaz | Co dělá |
+|---|---|---|
+| `setup` | `composer install`, klíč, `migrate --database=pgsql_owner` | jednou připraví aplikaci a skončí; ostatní služby čekají, až doběhne |
+| `api` | `artisan serve` | API na portu 8000 |
+| `worker-assistant`, `worker-watcher`, `worker-default` | `artisan workers:run {fronta}` | worker fronty `database` (tah parťáka, Hlídač, ostatní) |
+| `scheduler` | `artisan schedule:work` | každou minutu `schedule:run` |
+| `events` | `artisan events:work` | konzumenti logu událostí |
+
+- **Fronty a timeouty jsou v `config/queue.php` (`workers`).** Nová fronta = nový záznam tam a nová služba `worker-{fronta}` tady. `workers:run` pustí `queue:work` s timeoutem a počtem pokusů fronty, po hodině skončí (uvolní paměť) a Docker ho pustí znovu. Na `docker compose stop` worker rozpracovaný job dokončí; čekání (`stop_grace_period`) je delší než nejdelší timeout.
+- **`retry_after` je nejdelší timeout fronty + rezerva 30 s.** Teprve po něm fronta pustí job spadlého workeru znovu, takže běžící job nikdy nemá druhou kopii vedle sebe. Job s vlastním timeoutem (`#[Timeout]`, `$timeout`), který se do `retry_after` nevejde, shodí test (`tests/Feature/Queue`). Tah parťáka se proto opakuje podle `retryUntil()` a po pádu workeru pokračuje od uloženého kroku (#29).
+- **Každý naplánovaný příkaz běží za minutu jednou, i když scheduler běží ve víc replikách** (`docker compose up -d --scale scheduler=2`): `onOneServer` pro všechny příkazy se zámkem v databázové cache (`App\Support\Scheduling\SingleServerSchedule`). Naplánovaná closure potřebuje `->name()`, jinak ji Laravel z `onOneServer` vynechá (test to hlídá).
+- Po změně kódu se workery restartují samy jen po hodině; hned: `docker compose restart worker-assistant worker-watcher worker-default scheduler events`.
+- V produkci (#119) běží tytéž příkazy pod supervisorem.
 
 ## Testy
 
@@ -79,7 +97,7 @@ psql "$ADMIN_URL" -v ON_ERROR_STOP=1 \
 ## Log událostí a konzumenti
 
 - Akce zapisuje doménovou událost přes `$context->record(SomethingHappened::class, $aggregateId, $payload)`: v transakci akce, takže vznikne jen se změnou stavu (ADR 0038). Typ je třída s rozhraním `App\Domain\Events\EventType` v podsložce `Events` svého modulu, registrovaná tagem `EventsServiceProvider::TYPES`; payload má jen ID a fakta, registr odmítne pole ze seznamu zakázaných (`ForbiddenFields`, ADR 0040).
-- Konzument (`App\Domain\Events\Consumer`, tag `EventsServiceProvider::CONSUMERS`) zpracuje každou událost v transakci s posunem svého kurzoru v `event_consumers`; nový začne od začátku logu, nebo od teď (`startsAt()`). V `handle` jen krátká práce v databázi, účinky mimo ni (push, model) přes job po commitu klíčovaný ID události. Pouští je worker `docker compose run --rm api php artisan events:work` (trvale; `--once` zpracuje, co je, a skončí). Selhání se odkládá exponenciálně a hlásí se jen první na dané události. Konzumenta testuj v `tests/Integration`: v obalující transakci Feature testu události nikdy neuvidí.
+- Konzument (`App\Domain\Events\Consumer`, tag `EventsServiceProvider::CONSUMERS`) zpracuje každou událost v transakci s posunem svého kurzoru v `event_consumers`; nový začne od začátku logu, nebo od teď (`startsAt()`). V `handle` jen krátká práce v databázi, účinky mimo ni (push, model) přes job po commitu klíčovaný ID události. Pouští je služba `events` (`php artisan events:work`, trvale; `--once` zpracuje, co je, a skončí). Selhání se odkládá exponenciálně a hlásí se jen první na dané události. Konzumenta testuj v `tests/Integration`: v obalující transakci Feature testu události nikdy neuvidí.
 - **Po logické obnově databáze do jiného clusteru** (`pg_dump`/`pg_restore`, ne fyzická záloha ani replika) nesedí transakce v logu ani v kurzorech a worker skončí chybou „cursor from another cluster“. Před spuštěním workeru je jako vlastník schématu srovnej (u každého konzumenta poslední zpracované `seq`, tedy `last_seq` z obnovené tabulky):
 
   ```sql

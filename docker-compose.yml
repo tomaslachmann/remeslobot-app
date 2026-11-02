@@ -1,3 +1,31 @@
+# Procesy aplikace (#118): API, worker každé fronty, scheduler a konzumenti logu událostí.
+# Všechny běží z téhož image a kódu; `setup` je napřed jednou připraví (závislosti, klíč, migrace).
+x-app: &app
+  build: ./apps/api
+  # Jeden image pro všechny služby (bez jména by Compose stavěl image pro každou zvlášť).
+  image: ${COMPOSE_PROJECT_NAME:-remeslobot}-api
+  working_dir: /app
+  volumes:
+    - ./apps/api:/app
+    - ./packages/contracts:/contracts
+  environment:
+    OPENAPI_CONTRACT: /contracts/openapi.json
+  # Signály (docker compose stop) dostane PHP proces, ne PID 1 bez obsluhy.
+  init: true
+
+x-process: &process
+  <<: *app
+  restart: unless-stopped
+  depends_on:
+    setup:
+      condition: service_completed_successfully
+
+# Worker na SIGTERM dokončí rozpracovaný job; čekání musí být delší než timeout fronty
+# (config/queue.php, workers.queues), jinak ho Docker zabije a job se spustí znovu po retry_after.
+x-worker: &worker
+  <<: *process
+  stop_grace_period: 210s
+
 services:
   postgres:
     image: postgres:18
@@ -16,24 +44,43 @@ services:
       interval: 2s
       retries: 30
 
-  api:
-    build: ./apps/api
+  setup:
+    <<: *app
     command: >
       sh -c "composer install --no-interaction
       && (grep -q '^APP_KEY=base64' .env || php artisan key:generate)
-      && php artisan migrate --database=pgsql_owner --force
-      && php artisan serve --host=0.0.0.0 --port=8000"
-    working_dir: /app
-    volumes:
-      - ./apps/api:/app
-      - ./packages/contracts:/contracts
-    environment:
-      OPENAPI_CONTRACT: /contracts/openapi.json
-    ports:
-      - "8000:8000"
+      && php artisan migrate --database=pgsql_owner --force"
     depends_on:
       postgres:
         condition: service_healthy
+
+  api:
+    <<: *process
+    command: php artisan serve --host=0.0.0.0 --port=8000
+    ports:
+      - "8000:8000"
+
+  worker-assistant:
+    <<: *worker
+    command: php artisan workers:run assistant
+
+  worker-watcher:
+    <<: *worker
+    command: php artisan workers:run watcher
+
+  worker-default:
+    <<: *worker
+    command: php artisan workers:run default
+
+  # `schedule:work` pouští `schedule:run` každou minutu. Replik může být víc
+  # (`docker compose up --scale scheduler=2`): každý příkaz běží za minutu jednou (onOneServer).
+  scheduler:
+    <<: *process
+    command: php artisan schedule:work
+
+  events:
+    <<: *process
+    command: php artisan events:work
 
 volumes:
   postgres-data:

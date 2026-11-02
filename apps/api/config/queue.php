@@ -1,5 +1,27 @@
 <?php
 
+/*
+ * Workery aplikace (#118): každá fronta má vlastní proces `php artisan workers:run {fronta}`
+ * (služba `worker-{fronta}` v docker-compose), aby dlouhý tah parťáka nezdržel Hlídač ani push.
+ * `timeout` je nejdelší běh jobu ve frontě v sekundách (job bez vlastního timeoutu dostane
+ * tenhle); `tries` platí jen pro joby bez vlastního `tries` nebo `retryUntil()`.
+ */
+$workers = [
+    // Tah parťáka (#29): několik volání modelu a nástrojů.
+    'assistant' => ['timeout' => 180, 'tries' => 3],
+    // Hlídač (#39).
+    'watcher' => ['timeout' => 120, 'tries' => 3],
+    // Ostatní: push, odchozí zprávy, úklid.
+    'default' => ['timeout' => 60, 'tries' => 3],
+];
+
+/*
+ * Rezerva mezi nejdelším timeoutem a `retry_after`: worker zamrzlý job ukončí dřív, než ho
+ * fronta pustí znovu, takže dvě kopie téhož jobu nikdy neběží vedle sebe (dokumentace
+ * Laravelu: timeout aspoň o několik sekund kratší než retry_after).
+ */
+$reserve = 30;
+
 return [
 
     /*
@@ -41,7 +63,9 @@ return [
             // Ne `jobs`: tak se jmenuje tabulka zakázek (CONTEXT: Zakázka, kód Job).
             'table' => env('DB_QUEUE_TABLE', 'queue_jobs'),
             'queue' => env('DB_QUEUE', 'default'),
-            'retry_after' => (int) env('DB_QUEUE_RETRY_AFTER', 90),
+            // Odvozené z workerů níž; job, který vlastním timeoutem přesáhne, odmítne test (QueueWorkers).
+            // Po pádu workeru se rozpracovaný job spustí znovu až po této době.
+            'retry_after' => max(array_column($workers, 'timeout')) + $reserve,
             'after_commit' => false,
         ],
 
@@ -90,6 +114,13 @@ return [
             ],
         ],
 
+    ],
+
+    // Spojení, které workery obsluhují, a jejich fronty (viz začátek souboru).
+    'workers' => [
+        'connection' => 'database',
+        'reserve' => $reserve,
+        'queues' => $workers,
     ],
 
     /*

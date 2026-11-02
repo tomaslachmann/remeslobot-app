@@ -2,9 +2,12 @@
 
 namespace App\Providers;
 
+use App\Support\Queue\RunWorkerCommand;
+use App\Support\Scheduling\SingleServerSchedule;
 use App\Support\Tenancy\Connections;
 use App\Support\Time\DatabaseHolidayCalendar;
 use App\Support\Time\HolidayCalendar;
+use Illuminate\Console\Scheduling\Schedule;
 use Illuminate\Database\Connectors\ConnectionFactory;
 use Illuminate\Database\DatabaseManager;
 use Illuminate\Support\ServiceProvider;
@@ -22,5 +25,11 @@ class AppServiceProvider extends ServiceProvider
     public function boot(): void
     {
         Connections::register($this->app->make(DatabaseManager::class), $this->app->make(ConnectionFactory::class));
+
+        if ($this->app->runningInConsole()) {
+            $this->commands([RunWorkerCommand::class]);
+        }
+
+        $this->callAfterResolving(Schedule::class, SingleServerSchedule::configure(...));
     }
 }

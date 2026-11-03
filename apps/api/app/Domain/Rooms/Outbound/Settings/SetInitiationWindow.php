@@ -5,6 +5,7 @@ namespace App\Domain\Rooms\Outbound\Settings;
 use App\Domain\Actions\Action;
 use App\Domain\Actions\ActionContext;
 use App\Domain\Actions\Rejection;
+use App\Domain\Actions\Risk\AlwaysConfirm\AlwaysConfirm;
 use App\Domain\Company\Company;
 use App\Support\Time\WorkingHours;
 use InvalidArgumentException;
@@ -15,7 +16,7 @@ use InvalidArgumentException;
  * akce odmítne. Pevnou zeď 22:00–06:00 nastavení nepřebije, platí vždy. Okno je týden ve tvaru
  * {@see WorkingHours}. Napojení na větu (#57, #42) a seznámení (#75) přijde v jejich ticketech.
  */
-final readonly class SetInitiationWindow implements Action
+final readonly class SetInitiationWindow implements Action, AlwaysConfirm
 {
     /**
      * @param  array<mixed>  $week  ISO den (1 = pondělí) => úseky [['09:00', '18:00'], …]

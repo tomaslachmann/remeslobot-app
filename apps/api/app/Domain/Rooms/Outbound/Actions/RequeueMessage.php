@@ -6,6 +6,7 @@ use App\Domain\Actions\Action;
 use App\Domain\Actions\ActionContext;
 use App\Domain\Actions\LockedAggregate;
 use App\Domain\Actions\Rejection;
+use App\Domain\Actions\Risk\ConfirmUntilGranted\ConfirmUntilGranted;
 use App\Domain\Proposals\Commands\ResendMessage\ResendMessageCommand;
 use App\Domain\Proposals\Proposals;
 use App\Domain\Proposals\Subjects\Room\RoomSubject;
@@ -28,7 +29,7 @@ use App\Domain\Rooms\RoomMessage;
  * provést jen odložený příkaz schváleného návrhu „Poslat znovu?“ k této zprávě (ověří ho sama,
  * `not_approved`).
  */
-final readonly class RequeueMessage implements Action
+final readonly class RequeueMessage implements Action, ConfirmUntilGranted
 {
     /**
      * @param  string  $proposalId  schválený návrh „Poslat znovu?“ právě k této zprávě

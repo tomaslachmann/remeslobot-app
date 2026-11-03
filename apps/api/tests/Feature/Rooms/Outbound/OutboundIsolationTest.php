@@ -51,7 +51,9 @@ it('okno tichých hodin mění jen řemeslník: parťák ani systém ho nezměn�
     $a = Firmy::vytvor('Hájek podlahy');
     $week = [1 => [['09:00', '17:00']]];
 
-    expect(Outbound::window($a, $week, Actor::assistant($a->id))->data['code'] ?? null)->toBe('tradesman_only')
+    // Parťák bez uživatele je strana zákazníka: pravidla mu odmítne už třída rizika (#212).
+    expect(Outbound::window($a, $week, Actor::assistant($a->id))->data['code'] ?? null)->toBe('forbidden_for_customer')
+        ->and(Outbound::window($a, $week, Actor::assistantFor($a->id, (string) Str::uuid()))->data['code'] ?? null)->toBe('tradesman_only')
         ->and(CompanyActions::run($a, new SetInitiationWindow($week))->data['code'] ?? null)->toBe('tradesman_only')
         ->and(Outbound::window($a, [1 => [['18:00', '09:00']]])->data['code'] ?? null)->toBe('invalid_initiation_window')
         ->and(CompanyActions::count($a, 'outbound_settings'))->toBe(0);

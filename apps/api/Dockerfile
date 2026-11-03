@@ -1,3 +1,6 @@
+# Image staví jen z tohoto souboru (žádné COPY z kontextu). Jeho otisk je tag image
+# v docker-compose.yml, sdílený všemi checkouty a worktree (#188). Build s jiným otiskem selže
+# (poslední krok), aby změněný Dockerfile nepřepsal image pod starým tagem ostatním worktree.
 FROM php:8.5-cli
 
 RUN apt-get update \
@@ -7,4 +10,15 @@ RUN apt-get update \
 
 COPY --from=composer:2 /usr/bin/composer /usr/bin/composer
 
+# Opcache i pro CLI (#188): testy, artisan a workery. Kód je připojený z hostitele a mění se,
+# proto opcache změnu souboru ověří při každém načtení (validate_timestamps, revalidate_freq=0).
+RUN printf '%s\n' opcache.enable_cli=1 opcache.validate_timestamps=1 opcache.revalidate_freq=0 \
+    > /usr/local/etc/php/conf.d/opcache-cli.ini
+
 WORKDIR /app
+
+# Otisk z docker-compose.yml (build.args), stejný jako tag image.
+ARG DOCKERFILE_SHA256
+RUN --mount=type=bind,source=Dockerfile,target=/tmp/Dockerfile \
+    actual="$(sha256sum /tmp/Dockerfile | cut -c1-12)"; \
+    [ "$actual" = "$DOCKERFILE_SHA256" ] || { echo "apps/api/Dockerfile se změnil: v docker-compose.yml nastav tag image i DOCKERFILE_SHA256 na $actual."; exit 1; }

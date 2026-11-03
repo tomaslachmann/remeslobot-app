@@ -3,10 +3,10 @@
   "private": true,
   "packageManager": "pnpm@11.24.0",
   "scripts": {
-    "dev": "test -f apps/api/.env || cp apps/api/.env.example apps/api/.env; docker compose up -d --build && pnpm --filter @remeslobot/mobile ios",
+    "dev": "test -f apps/api/.env || cp apps/api/.env.example apps/api/.env; docker volume create remeslobot-composer-cache > /dev/null && docker compose up -d && pnpm --filter @remeslobot/mobile ios",
     "test": "pnpm -r --if-present test",
     "typecheck": "pnpm -r --if-present typecheck",
-    "test:api": "docker compose run --rm -T api sh -c 'vendor/bin/pint --test && vendor/bin/phpstan analyse --no-progress --memory-limit=1G && vendor/bin/pest'",
+    "test:api": "docker volume create remeslobot-composer-cache > /dev/null && docker compose run --rm -T setup && docker compose run --rm -T test sh -c 'vendor/bin/pint --test && vendor/bin/phpstan analyse --no-progress --memory-limit=1G && composer test'",
     "contracts": "pnpm --filter @remeslobot/contracts generate"
   },
   "devDependencies": {

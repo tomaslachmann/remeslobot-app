@@ -23,6 +23,11 @@ pnpm dev
 
 `pnpm dev` při prvním spuštění vytvoří `apps/api/.env` s klíčem, spustí přes `docker compose up` celý backend (níž) s API na `http://localhost:8000/api` a otevře mobil v iOS simulátoru.
 
+Docker sdílí mezi všemi checkouty a worktree dvě věci (#188):
+
+- **Image API** `remeslobot-api:<otisk>`: jméno nezávisí na `COMPOSE_PROJECT_NAME` a tag je prvních 12 znaků sha256 souboru `apps/api/Dockerfile`. Nový worktree proto nic nestaví a checkouty s jiným Dockerfile se nepřepisují. Po změně Dockerfile patří nový otisk do `docker-compose.yml` jako tag image i `DOCKERFILE_SHA256`; build se starým otiskem selže dřív, než image označí, a nový otisk vypíše. `pnpm dev` image nepřestavuje: chybějící image Compose postaví sám. Staré image po projektech (`t27-api`, `r185-api` …) z doby před #188 jdou smazat.
+- **Cache Composeru** ve volume `remeslobot-composer-cache`: nový worktree nestahuje `vendor/` znovu. Volume je externí, aby ho `docker compose down -v` nesmazal; jednou na počítači ho založ `docker volume create remeslobot-composer-cache` (`pnpm dev` a `pnpm test:api` to dělají samy).
+
 ### Procesy backendu
 
 `docker compose up -d --build` spustí z jednoho image a kódu tyto služby:
@@ -50,7 +55,24 @@ pnpm typecheck
 pnpm test
 ```
 
-`pnpm test:api` pustí Pint, Larastan a Pest proti Postgresu v Dockeru. Stejné kroky běží v CI. Model je v testech fake, síť se nevolá.
+`pnpm test:api` připraví aplikaci (`setup`) a pustí Pint, Larastan a celou sadu Pestu (`composer test`) proti Postgresu v Dockeru. Stejné kroky běží v CI. Model je v testech fake, síť se nevolá.
+
+### Rychlé testy v Dockeru (#188)
+
+Testy pouštěj ve službě `test`. Ta čeká jen na Postgres a na rozdíl od `api` nepouští pokaždé `setup` (`composer install`, migrace). `docker compose up` ji nespouští.
+
+```bash
+docker compose run --rm setup                              # jednou a po změně composer.lock
+docker compose run --rm test vendor/bin/pest tests/Feature/Files   # jen dotčené testy
+docker compose run --rm test vendor/bin/pest --parallel tests/Feature
+docker compose run --rm test composer test                 # celá sada
+```
+
+- **`composer test`** pustí Unit, Feature a Arch paralelně (`pest --parallel`, proces na jádro) a pak Integration sériově.
+- **Integration paralelně nejde.** Konzumenti událostí čtou jen pod `pg_snapshot_xmin`, a ta platí pro celý server Postgresu: otevřená transakce testu v jiném procesu (i v jiné databázi) by jim události schovala. Proto se `--parallel` pouští jen na `tests/Unit`, `tests/Feature` a `tests/Arch` (nebo s `--exclude-testsuite=Integration`).
+- **Každý paralelní proces má vlastní databázi** `remeslobot_{číslo}_test` pro všechna spojení (`Tests\Support\Database\ParallelDatabase`). Před smazáním ověří, že na ni míří všechna spojení (i přes `DB_*_URL`). Vzniká kopií šablony `remeslobot_test_template`, na kterou se nikdo nepřipojí, takže převezme práva schématu a výchozí práva z `docker/postgres/roles.sql` (CONNECT mají role přes PUBLIC); při dalším běhu se založí znovu. Šablonu udělá první paralelní běh kopií `remeslobot_test`: ta v tu chvíli nesmí mít jiné spojení (sériový běh, psql, databázový klient), jinak běh skončí hláškou, kdo je připojený. Dva paralelní běhy v jednom projektu souběžně nejdou. Kopie, šablona i kopie z běhu s víc procesy zůstávají do `docker compose down -v`; po změně `roles.sql` je smaže a založí znovu právě `down -v`.
+- **Opcache je zapnutá i pro CLI** a ověřuje změnu souborů při každém načtení, takže upravený kód platí hned.
+- Sdílený image, cache Composeru ve volume, opcache pro CLI a `pest --parallel` rozhodl zakladatel. Implementační rozhodnutí (#188): tag image podle otisku Dockerfile hlídaný buildem i testem, externí volume, služba `test` s profilem, Integration sériově, šablona databáze pro paralelní běh, CI pouští sadu stejně (`composer test`).
 
 Eval sada (`apps/api/evals/cases`) volá skutečný model, proto běží jen ručně nebo v noci (`.github/workflows/evals.yml`):
 

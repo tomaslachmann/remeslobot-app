@@ -35,7 +35,7 @@ final class ThinkingModes
     private const array LIMITED_EFFORTS = [null, Effort::Low, Effort::Medium, Effort::High];
 
     /**
-     * @param  string  $model  ID modelu u poskytovatele (i s geo profilem, např. `eu.anthropic.claude-haiku-5-5`)
+     * @param  string  $model  ID modelu u poskytovatele (může mít prefix platformy, viz `ModelFamily`)
      * @return array{type: string}
      *
      * @throws ModelFailed když model danou kombinaci neumí

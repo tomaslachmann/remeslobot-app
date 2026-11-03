@@ -25,11 +25,11 @@ use Tests\Support\RecordedTransport;
  * nebo složený z událostí a zapamatuje si odeslané requesty (kolo tam a zpátky).
  */
 
-const ANTHROPIC_MODEL = 'eu.anthropic.claude-haiku-5-5';
+const ANTHROPIC_MODEL = 'claude-haiku-5-5';
 
 function anthropicModel(RecordedTransport $transport): ProviderModel
 {
-    return new ProviderModel('Bedrock', new AnthropicTranslator(ANTHROPIC_MODEL, 1024, new Images(Storage::fake('images'))), $transport);
+    return new ProviderModel('Anthropic', new AnthropicTranslator(ANTHROPIC_MODEL, 1024, new Images(Storage::fake('images'))), $transport);
 }
 
 /**
@@ -156,7 +156,7 @@ it('událost error uprostřed streamu vrátí jako ModelFailed se zprávou posky
     $texts = [];
     $collect = collectTexts($texts);
 
-    expect(fn () => decodeStream('error-mid-stream', $collect))->toThrow(ModelFailed::class, 'Bedrock: Overloaded')
+    expect(fn () => decodeStream('error-mid-stream', $collect))->toThrow(ModelFailed::class, 'Anthropic: Overloaded')
         ->and($texts)->toBe(['Dobrý den, ']);
 });
 

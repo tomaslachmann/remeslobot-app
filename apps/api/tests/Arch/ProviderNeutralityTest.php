@@ -112,3 +112,22 @@ test('kód domény portu neobsahuje slovníky cache poskytovatele', function () 
     expect($files)->toHaveKey('app/Domain/Ai/Prompt.php')
         ->and($violations)->toBe([]);
 });
+
+test('hlavičky providera jsou jen v příslušném překladači a ověření', function () {
+    $files = [...PhpFiles::under('app'), ...PhpFiles::under('config')];
+    $allowed = [
+        'anthropic-version' => 'app/Domain/Ai/Internal/AnthropicMessages/',
+        'x-api-key' => 'app/Domain/Ai/Internal/Transport/Anthropic/',
+    ];
+    $violations = [];
+    foreach ($files as $path => $code) {
+        foreach ($allowed as $header => $directory) {
+            if (stripos($code, $header) !== false && ! str_starts_with($path, $directory)) {
+                $violations[$path][] = $header;
+            }
+        }
+    }
+    expect($violations)->toBe([])
+        ->and($files['app/Domain/Ai/Internal/AnthropicMessages/AnthropicTranslator.php'])->toContain('anthropic-version')
+        ->and($files['app/Domain/Ai/Internal/Transport/Anthropic/ApiKey.php'])->toContain('x-api-key');
+});

@@ -40,16 +40,16 @@ jobs:
     env:
       FILE_STORAGE_ROOT: /tmp/remeslobot-evals-files
       DB_HOST: 127.0.0.1
-      AI_DRIVER: bedrock
-    # Klíč k Bedrocku dostanou jen dva kroky níž, ne akce třetích stran ani composer.
+      AI_DRIVER: anthropic
+    # Klíč k Anthropicu dostanou jen dva kroky níž, ne akce třetích stran ani composer.
     steps:
-      - name: Bez klíče k Bedrocku se eval nepouští
+      - name: Bez klíče k Anthropicu se eval nepouští
         id: key
         env:
-          AWS_BEARER_TOKEN_BEDROCK: ${{ secrets.AWS_BEARER_TOKEN_BEDROCK }}
+          ANTHROPIC_API_KEY: ${{ secrets.ANTHROPIC_API_KEY }}
         run: |
-          if [ -z "$AWS_BEARER_TOKEN_BEDROCK" ]; then
-            echo "::notice::Chybí secret AWS_BEARER_TOKEN_BEDROCK, eval sada se přeskočila."
+          if [ -z "$ANTHROPIC_API_KEY" ]; then
+            echo "::notice::Chybí secret ANTHROPIC_API_KEY, eval sada se přeskočila."
             echo "skip=true" >> "$GITHUB_OUTPUT"
           fi
         working-directory: .
@@ -74,7 +74,7 @@ jobs:
       - if: steps.key.outputs.skip != 'true'
         env:
           MODEL: ${{ inputs.model }}
-          AWS_BEARER_TOKEN_BEDROCK: ${{ secrets.AWS_BEARER_TOKEN_BEDROCK }}
+          ANTHROPIC_API_KEY: ${{ secrets.ANTHROPIC_API_KEY }}
         run: php artisan evals:run ${MODEL:+"--model=$MODEL"}
       - if: always() && steps.key.outputs.skip != 'true'
         uses: actions/upload-artifact@v4

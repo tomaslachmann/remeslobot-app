@@ -439,6 +439,22 @@ export interface components {
             /** @enum {string} */
             role: "owner" | "member";
         };
+        /** ConsentResource */
+        ConsentResource: {
+            /**
+             * @description Jméno souhlasu; jde do `consents[].name` při registraci.
+             * @enum {string}
+             */
+            name: "terms" | "ai_assistant";
+            /** @description Verze znění, například `2026-11-03.1`; posílá se zpět při registraci. */
+            version: string;
+            /** @description Jazyk znění (`cs`). */
+            language: string;
+            /** @description Otisk znění: SHA-256 nad UTF-8 bajty `content`, hex malými písmeny; posílá se zpět při registraci. */
+            hash: string;
+            /** @description Znění v Markdownu. */
+            content: string;
+        };
         /** ConversationDayResource */
         ConversationDayResource: {
             date: string;
@@ -489,19 +505,6 @@ export interface components {
             id_token?: string;
             nonce?: string;
         };
-        /** LegalDocumentResource */
-        LegalDocumentResource: {
-            /** @description Jméno dokumentu; u souhlasu jde do `consents[].name` při registraci. */
-            name: string;
-            /** @description Verze znění, například `2026-11-03.1`; posílá se zpět při registraci. */
-            version: string;
-            /** @description Jazyk znění (`cs`). */
-            language: string;
-            /** @description Otisk znění: SHA-256 nad UTF-8 bajty `content`, hex malými písmeny; posílá se zpět při registraci. */
-            hash: string;
-            /** @description Znění v Markdownu. */
-            content: string;
-        };
         /** LookupResource */
         LookupResource: {
             /** @enum {string} */
@@ -528,8 +531,11 @@ export interface components {
         Platform: "ios" | "android";
         /** ReadableDocumentResource */
         ReadableDocumentResource: {
-            /** @description Jméno dokumentu; u souhlasu jde do `consents[].name` při registraci. */
-            name: string;
+            /**
+             * @description Jméno dokumentu; jde do `documents[].name` a `opened_documents[].name` při registraci.
+             * @enum {string}
+             */
+            name: "privacy_notice";
             /** @description Verze znění, například `2026-11-03.1`; posílá se zpět při registraci. */
             version: string;
             /** @description Jazyk znění (`cs`). */
@@ -568,7 +574,8 @@ export interface components {
             explanation: string;
             /** @description Popisek nezaškrtnutého políčka každého povinného souhlasu; `name` je jméno souhlasu z `consents`, `label` prostý text, ne Markdown. */
             consents: {
-                name: string;
+                /** @enum {string} */
+                name: "terms" | "ai_assistant";
                 label: string;
             }[];
             /** @description Informace pod políčky; prostý text, ne Markdown. */
@@ -578,7 +585,7 @@ export interface components {
         };
         /** RegistrationTextsResource */
         RegistrationTextsResource: {
-            /** @description Jméno dokumentu; u souhlasu jde do `consents[].name` při registraci. */
+            /** @description Jméno dokumentu. */
             name: string;
             /** @description Verze znění, například `2026-11-03.1`; posílá se zpět při registraci. */
             version: string;
@@ -1077,7 +1084,7 @@ export interface operations {
                 };
                 content: {
                     "application/json": {
-                        consents: components["schemas"]["LegalDocumentResource"][];
+                        consents: components["schemas"]["ConsentResource"][];
                         registration_texts: components["schemas"]["RegistrationTextsResource"];
                         documents: components["schemas"]["ReadableDocumentResource"][];
                     };

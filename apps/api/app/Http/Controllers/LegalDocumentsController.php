@@ -3,7 +3,7 @@
 namespace App\Http\Controllers;
 
 use App\Domain\Users\Consents\RegistrationDocuments;
-use App\Http\Resources\LegalDocumentResource;
+use App\Http\Resources\ConsentResource;
 use App\Http\Resources\ReadableDocumentResource;
 use App\Http\Resources\RegistrationTextsResource;
 use Illuminate\Http\JsonResponse;
@@ -28,7 +28,7 @@ final class LegalDocumentsController extends Controller
     public function __invoke(RegistrationDocuments $documents): JsonResponse
     {
         return response()->json([
-            'consents' => LegalDocumentResource::collection($documents->consents()),
+            'consents' => ConsentResource::collection($documents->consents()),
             'registration_texts' => new RegistrationTextsResource($documents->registrationScreen(), $documents->screenTexts()),
             'documents' => ReadableDocumentResource::collection($documents->others()),
         ]);

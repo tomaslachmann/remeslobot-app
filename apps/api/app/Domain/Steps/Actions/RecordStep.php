@@ -31,7 +31,6 @@ final readonly class RecordStep implements Action, Free
 
     public function handle(ActionContext $context): array
     {
-        $company = Company::query()->findOrFail($context->companyId());
         $step = AssistantStep::query()->create([
             'kind' => $this->kind,
             'proposal_id' => $this->proposalId,
@@ -39,7 +38,7 @@ final readonly class RecordStep implements Action, Free
             'result' => $this->result,
             'action_invocation_id' => $this->actionInvocationId,
             'turn_id' => $this->turnId,
-            'local_date' => (string) $company->timezone->localDate(now()),
+            'local_date' => (string) Company::current()->today(),
         ]);
         $context->record(StepRecorded::class, $step->id, [
             'kind' => $this->kind->value,

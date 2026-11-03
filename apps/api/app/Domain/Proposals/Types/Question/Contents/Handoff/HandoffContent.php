@@ -2,8 +2,8 @@
 
 namespace App\Domain\Proposals\Types\Question\Contents\Handoff;
 
+use App\Domain\Actions\PayloadFields;
 use App\Domain\Actions\Rejection;
-use App\Domain\Proposals\Types\PayloadFields;
 use App\Domain\Proposals\Types\Question\QuestionContent;
 use App\Support\Registry\Named;
 

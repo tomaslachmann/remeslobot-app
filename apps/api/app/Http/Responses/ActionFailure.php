@@ -3,6 +3,7 @@
 namespace App\Http\Responses;
 
 use App\Domain\Actions\Outcome;
+use App\Domain\Actions\Rejection;
 use App\Domain\Actions\Result;
 use Illuminate\Http\JsonResponse;
 
@@ -19,6 +20,15 @@ final class ActionFailure
         return $result->outcome === Outcome::Conflict
             ? response()->json($body, 409)
             : response()->json($body, 422);
+    }
+
+    /**
+     * Neprovedený příkaz akce, která verzi nehlídá (konflikt nevrací), jako odmítnutí: HTTP
+     * handler z něj udělá 422 a kontrakt endpointu 409 neslibuje.
+     */
+    public static function rejection(Result $result): Rejection
+    {
+        return new Rejection(self::code($result), (string) $result->reason);
     }
 
     /** Kód odmítnutí z dat výsledku, jinak výsledek příkazu (`conflict`). */

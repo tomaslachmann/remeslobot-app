@@ -2,8 +2,8 @@
 
 namespace App\Domain\Proposals\Types\Question\Contents\AppointmentUnconfirmed;
 
+use App\Domain\Actions\PayloadFields;
 use App\Domain\Proposals\Types\CommandCall;
-use App\Domain\Proposals\Types\PayloadFields;
 use App\Domain\Proposals\Types\Question\QuestionContent;
 
 /**

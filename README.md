@@ -118,9 +118,17 @@ psql "$ADMIN_URL" -v ON_ERROR_STOP=1 \
 
 ## Soubory a kontrola virů (#160)
 
-- Příchozí obsah (`Files::storeIncoming`, i soubory od řemeslníka) projde antivirovou kontrolou ve frontě (`default`, job `ScanFileObject`); verdikt zapíše `Files::recordScan` a `Files::read` vydá jen čistý obsah. Obsah od systému je podle #146 čistý. Zavirovaný obsah zůstane skrytý natrvalo a řemeslník dostane oznámení (návrh `notice` k souboru). Výpadek kontroly job opakuje (5 pokusů s odstupem); po vyčerpání obsah zůstane nedostupný, přijde oznámení a nové nahrání téhož obsahu kontrolu spustí znovu.
-- Adaptéry jsou moduly v registru `app/Domain/Files/Scanning/Scanners` (`clamav`, `fake`), vybírá je `FILES_SCANNER`. Testy používají `fake` (zavirovaný je jen testovací řetězec EICAR, výpadek jde nasimulovat).
-- ClamAV běží jako služba `clamav` v docker-compose (port 3310 jen uvnitř sítě compose, `CLAMAV_HOST`, `CLAMAV_PORT`). Databázi virů aktualizuje `freshclam` v témže kontejneru (`FRESHCLAM_CHECKS` za den) do svazku `clamav-db`; healthcheck ověří `clamd` i běžící `freshclam`. První start stahuje databázi několik minut.
+- **Kontrola:** příchozí obsah (`Files::storeIncoming`, i soubory od řemeslníka) projde antivirovou kontrolou ve frontě (`default`, job `ScanFileObject`). Job pošle konzument události `file.stored` (i po obnově po pádu) a nové nahrání už ohlášeného obsahu. Verdikt zapíše `Files::recordScan` a `Files::read` vydá jen čistý obsah. Obsah od systému je podle #146 čistý.
+- **Zavirovaný a neověřitelný obsah:** obsah, který ClamAV kvůli limitům neprohlédne celý, je „nejde ověřit“. Oba druhy job smaže z disku. Upozornění s názvem signatury (návrh `notice` k souboru) založí konzument události `file.scanned` pro každou vazbu na obsah, takže se neztratí ani po pádu.
+- **Výpadek kontroly:** job ho zopakuje (3 pokusy). Po vyčerpání pokusů obsah zůstane nedostupný, přijde upozornění a nové nahrání téhož obsahu kontrolu spustí znovu.
+- **Adaptéry:** moduly v registru `app/Domain/Files/Scanning/Scanners` (`clamav`, `fake`), vybírá je `FILES_SCANNER`. `fake` jde zvolit jen v testech a lokálním vývoji, jinak aplikace nenaběhne.
+- **ClamAV:** služba `clamav` (`clamav/clamav-debian`, amd64 i arm64) v docker-compose, port 3310 jen uvnitř sítě compose. Limity kontroly (`CLAMAV_STREAM_MAX_LENGTH`, `CLAMAV_MAX_FILE_SIZE`, `CLAMAV_MAX_SCAN_SIZE`) musí pokrýt největší povolený upload z #146 (test) a obsah nad nimi ClamAV hlásí (`AlertExceedsMax`).
+- **Noční okno údržby** (`FILES_MAINTENANCE_START`, výchozí 01:00, `FILES_MAINTENANCE_MINUTES`, `FILES_MAINTENANCE_TIMEZONE`):
+  - databázi virů aktualizuje jen služba `clamav-update` a pak pošle `clamd` příkaz `RELOAD`;
+  - `clamd` se načítá bez paralelní kopie (`ConcurrentDatabaseReload no`);
+  - nahrávání v okně vrací odmítnutí `file_maintenance` s `retry_after`;
+  - kontroly počkají na konec okna.
+- **První start** stahuje databázi virů několik minut.
 
 ## Kontrakt API
 

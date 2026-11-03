@@ -244,7 +244,8 @@ it('výsledek antiviru platí pro všechny vazby obsahu a každá dostane událo
     expect(fn () => $files->read($reader, $shared))->toThrow(ModelNotFoundException::class)
         ->and(fn () => $files->read($reader, $trusted))->toThrow(ModelNotFoundException::class)
         ->and(fn () => $files->storeTrusted($actor, FileFixtures::stream(FileFixtures::png('virus')), 'person', $other, 'communication'))->toThrow(FileRejected::class)
-        ->and(CompanyContext::run($company->id, fn () => DB::table('domain_events')->where('type', 'file.scanned')->count()))->toBe(2);
+        // Událost dostanou všechny vazby obsahu, i systémová (#160).
+        ->and(CompanyContext::run($company->id, fn () => DB::table('domain_events')->where('type', 'file.scanned')->count()))->toBe(3);
 });
 
 it('připojený soubor nelze smazat před odebráním přílohy', function () {
@@ -360,7 +361,8 @@ it('po smazání příchozí vazby lze dokončit kontrolu systémové kopie', fu
     expect(fn () => $files->read($reader, $trusted))->toThrow(ModelNotFoundException::class);
     $files->recordScan($actor, $trusted, ScanStatus::Clean);
     expect(FileFixtures::contents($files->read($reader, $trusted)))->toBe(FileFixtures::png('copied'))
-        ->and(CompanyContext::run($company->id, fn () => DB::table('domain_events')->where('type', 'file.scanned')->count()))->toBe(0);
+        // Systémová kopie dostane výsledek kontroly i bez příchozí vazby (#160).
+        ->and(CompanyContext::run($company->id, fn () => DB::table('domain_events')->where('type', 'file.scanned')->pluck('aggregate_id')->all()))->toBe([$trusted]);
 });
 
 it('nový pokus o nahrání a zahájení výmazu vynulují odklad obnovy', function () {

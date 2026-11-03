@@ -100,22 +100,52 @@ services:
     <<: *process
     command: php artisan events:work
 
-  # Antivirová kontrola (#160): ClamAV na stejném serveru, soubory server neopustí. Image spouští
-  # vedle `clamd` i `freshclam`, který databázi virů aktualizuje sám (FRESHCLAM_CHECKS za den).
-  # Healthcheck ověří, že `clamd` odpovídá a `freshclam` běží. První start stahuje databázi
-  # (stovky MB), proto delší start_period; workery na ClamAV nečekají, kontrola se zopakuje.
+  # Antivirová kontrola (#160): ClamAV na stejném serveru, soubory server neopustí. Debianí image
+  # běží na amd64 i arm64 (Mac s Apple Silicon). Databázi virů aktualizuje jen služba
+  # `clamav-update` v nočním okně údržby, proto se načítá bez paralelní kopie (bez špičky RAM).
+  # Limity kontroly pokryjí největší povolený upload z #146 (200 MB) a obsah, který ClamAV
+  # kvůli limitům neprohlédne celý, hlásí (`AlertExceedsMax`) místo „čistý“. Limity jdou
+  # změnit proměnnými; test hlídá, že pokryjí ContentPolicy::largestUpload().
   clamav:
-    image: clamav/clamav:stable
+    image: clamav/clamav-debian:stable
     environment:
-      FRESHCLAM_CHECKS: "12"
+      CLAMAV_NO_FRESHCLAMD: "true"
+      CLAMD_CONF_ConcurrentDatabaseReload: "no"
+      CLAMD_CONF_AlertExceedsMax: "yes"
+      CLAMD_CONF_StreamMaxLength: ${CLAMAV_STREAM_MAX_LENGTH:-210M}
+      CLAMD_CONF_MaxFileSize: ${CLAMAV_MAX_FILE_SIZE:-210M}
+      CLAMD_CONF_MaxScanSize: ${CLAMAV_MAX_SCAN_SIZE:-420M}
     volumes:
       - clamav-db:/var/lib/clamav
     healthcheck:
-      test: ["CMD-SHELL", "clamdcheck.sh && pgrep freshclam > /dev/null"]
+      test: ["CMD", "clamdcheck.sh"]
       interval: 10s
       timeout: 10s
       retries: 30
       start_period: 300s
+
+  # Aktualizace databáze virů jen v nočním okně údržby (rozhodnutí v #160); okno sdílí s
+  # aplikací (FILES_MAINTENANCE_*), která během něj nahrávání odmítá a kontroly odkládá.
+  # Healthcheck ověří, že databáze není starší než dva dny.
+  clamav-update:
+    image: clamav/clamav-debian:stable
+    command: ["/docker/clamav/update-in-window.sh"]
+    environment:
+      FILES_MAINTENANCE_START: ${FILES_MAINTENANCE_START:-01:00}
+      TZ: ${FILES_MAINTENANCE_TIMEZONE:-Europe/Prague}
+      CLAMD_HOST: clamav
+    volumes:
+      - clamav-db:/var/lib/clamav
+      - ./docker/clamav:/docker/clamav:ro
+    depends_on:
+      clamav:
+        condition: service_healthy
+    restart: unless-stopped
+    healthcheck:
+      test: ["CMD-SHELL", "find /var/lib/clamav -maxdepth 1 -name 'daily.c[lv]d' -mmin -2880 | grep -q ."]
+      interval: 60s
+      timeout: 10s
+      retries: 3
 
 volumes:
   postgres-data:

@@ -28,6 +28,6 @@ final class FileScanned implements EventType, LinksAggregates
 
     public function payload(): array
     {
-        return ['object_id' => Field::id(), 'result' => Field::oneOf(ScanStatus::Clean, ScanStatus::Infected), 'job_id' => Field::id()->nullable()];
+        return ['object_id' => Field::id(), 'result' => Field::oneOf(ScanStatus::Clean, ScanStatus::Infected, ScanStatus::Unverifiable), 'job_id' => Field::id()->nullable()];
     }
 }

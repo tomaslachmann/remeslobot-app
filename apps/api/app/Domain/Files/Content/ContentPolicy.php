@@ -20,6 +20,12 @@ final class ContentPolicy
 
     public function __construct(private ContentFormats $formats) {}
 
+    /** Největší povolená velikost nahrávaného souboru v bajtech; kontrola virů ji musí pokrýt (#160). */
+    public static function largestUpload(): int
+    {
+        return max(self::LIMITS);
+    }
+
     /** @return list<string> */
     public static function supportedFormats(): array
     {

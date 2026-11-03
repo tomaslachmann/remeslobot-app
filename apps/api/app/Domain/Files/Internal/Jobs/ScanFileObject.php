@@ -7,6 +7,7 @@ use App\Domain\Files\FileObjectStatus;
 use App\Domain\Files\Files;
 use App\Domain\Files\Internal\ScanNotices;
 use App\Domain\Files\Internal\Storage\ObjectStore;
+use App\Domain\Files\Scanning\MaintenanceWindow;
 use App\Domain\Files\Scanning\VirusScanner;
 use App\Domain\Files\ScanStatus;
 use App\Support\Tenancy\CompanyContext;
@@ -17,29 +18,43 @@ use stdClass;
 use Throwable;
 
 /**
- * Antivirová kontrola jednoho obsahu ve frontě (#160). Verdikt zapíše `Files::recordScan`
- * (#158); zavirovaný obsah zůstane natrvalo skrytý a řemeslník dostane oznámení. Výpadek
- * kontroly (výjimka) job zopakuje s odstupem; po vyčerpání pokusů obsah zůstane nedostupný
- * (`pending`) a řemeslník dostane oznámení. Nové nahrání téhož obsahu kontrolu spustí znovu.
+ * Antivirová kontrola jednoho obsahu ve frontě (#160). Posílá ho konzument `file.stored`
+ * (i po obnově po pádu) a nové nahrání už ohlášeného obsahu. Verdikt zapíše
+ * `Files::recordScan`; upozornění založí konzument `file.scanned`. Zavirovaný nebo
+ * neověřitelný obsah job smaže z disku (rozhodnutí zakladatele v #160). V nočním okně údržby
+ * počká na jeho konec. Výpadek kontroly (výjimka) zopakuje; po vyčerpání pokusů obsah zůstane
+ * nedostupný a řemeslník dostane upozornění.
  */
 final class ScanFileObject implements ShouldQueue
 {
     use Queueable;
 
-    // Moje rozhodnutí (implementace): 5 pokusů během zhruba 40 minut.
-    public int $tries = 5;
+    // Rozhodnutí zakladatele (#160): 3 pokusy; znovu kontrolu spustí nové nahrání.
+    public int $tries = 3;
 
     /** @var list<int> */
-    public array $backoff = [30, 120, 600, 1800];
+    public array $backoff = [60, 300];
 
     public function __construct(public string $companyId, public string $objectId) {}
 
-    public function handle(VirusScanner $scanner, ObjectStore $store, Files $files, ScanNotices $notices): void
+    public function handle(VirusScanner $scanner, ObjectStore $store, Files $files): void
     {
+        if (($wait = MaintenanceWindow::secondsLeft()) !== null) {
+            $this->release($wait);
+
+            return;
+        }
         $object = $this->object();
+        if ($object === null || $object->status !== FileObjectStatus::Ready->value || ! is_string($object->storage_key)) {
+            return;
+        }
+        if (in_array($object->scan_status, [ScanStatus::Infected->value, ScanStatus::Unverifiable->value], true)) {
+            $store->delete($object->storage_key);
+
+            return;
+        }
         $fileIds = $this->fileIds();
-        if ($object === null || $object->status !== FileObjectStatus::Ready->value || $object->scan_status !== ScanStatus::Pending->value
-            || ! is_string($object->storage_key) || $fileIds === []) {
+        if ($object->scan_status !== ScanStatus::Pending->value || $fileIds === []) {
             return;
         }
         $stream = $store->get($object->storage_key);
@@ -48,9 +63,9 @@ final class ScanFileObject implements ShouldQueue
         } finally {
             fclose($stream);
         }
-        $files->recordScan(Actor::system($this->companyId), $fileIds[0], $verdict->clean ? ScanStatus::Clean : ScanStatus::Infected);
-        if (! $verdict->clean) {
-            $notices->notify($this->companyId, $fileIds, 'infected', 'Soubor obsahoval virus, proto zůstane skrytý.');
+        $files->recordScan(Actor::system($this->companyId), $fileIds[0], $verdict->status, $verdict->signature);
+        if (! $verdict->isClean()) {
+            $store->delete($object->storage_key);
         }
     }
 
@@ -59,7 +74,7 @@ final class ScanFileObject implements ShouldQueue
     {
         $object = $this->object();
         if ($object !== null && $object->scan_status === ScanStatus::Pending->value) {
-            app(ScanNotices::class)->notify($this->companyId, $this->fileIds(), 'failed', 'Soubor se nepodařilo zkontrolovat na viry, proto zatím zůstává skrytý.');
+            app(ScanNotices::class)->notify($this->companyId, $this->fileIds(), ScanNotices::FAILED, null);
         }
     }
 

@@ -9,11 +9,13 @@ use Illuminate\Database\Eloquent\ModelNotFoundException;
 /** Návrh k souboru: upozornění, že soubor neprošel kontrolou virů (#160). */
 final readonly class FileSubject implements ProposalSubject
 {
+    public const string NAME = 'file';
+
     public function __construct(private Files $files) {}
 
     public function name(): string
     {
-        return 'file';
+        return self::NAME;
     }
 
     public function assertExists(string $id): void

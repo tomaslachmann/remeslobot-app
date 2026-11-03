@@ -14,6 +14,8 @@ final class ClamAvScanner implements VirusScanner
 {
     private const int CHUNK = 65536;
 
+    private const string LIMITS_EXCEEDED = 'Heuristics.Limits.Exceeded.';
+
     public function name(): string
     {
         return 'clamav';
@@ -49,14 +51,18 @@ final class ClamAvScanner implements VirusScanner
         return self::verdict(is_string($reply) ? rtrim($reply, "\0\n") : '');
     }
 
-    /** Odpověď `stream: OK`, nebo `stream: <signatura> FOUND`; cokoli jiného je výpadek. */
+    /**
+     * Odpověď `stream: OK`, nebo `stream: <signatura> FOUND`; cokoli jiného je výpadek.
+     * Signatura `Heuristics.Limits.Exceeded.*` (se zapnutým `AlertExceedsMax`) znamená, že
+     * ClamAV obsah kvůli limitům neprohlédl celý: obsah „nejde ověřit“.
+     */
     public static function verdict(string $reply): ScanVerdict
     {
         if ($reply === 'stream: OK') {
             return ScanVerdict::clean();
         }
         if (preg_match('/^stream: (.+) FOUND$/', $reply, $found) === 1) {
-            return ScanVerdict::infected($found[1]);
+            return str_starts_with($found[1], self::LIMITS_EXCEEDED) ? ScanVerdict::unverifiable($found[1]) : ScanVerdict::infected($found[1]);
         }
 
         throw new ScannerUnavailable("ClamAV odpověděl nečekaně: {$reply}");

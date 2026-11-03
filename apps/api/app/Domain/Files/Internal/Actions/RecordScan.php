@@ -6,20 +6,23 @@ use App\Domain\Actions\Action;
 use App\Domain\Actions\ActionContext;
 use App\Domain\Files\FileObjectStatus;
 use App\Domain\Files\FileRejected;
-use App\Domain\Files\Origin;
 use App\Domain\Files\ScanStatus;
 use Illuminate\Database\Eloquent\ModelNotFoundException;
 use Illuminate\Support\Facades\DB;
 
-/** Přijetí výsledku antivirové kontroly. Skener a jeho oprávnění patří do #160. */
+/**
+ * Přijetí výsledku antivirové kontroly (#160) k obsahu souboru. Výsledek je konečný a nejde ho
+ * přepsat. Událost `file.scanned` dostanou všechny ohlášené vazby obsahu (i systémové), aby
+ * se o skrytí dozvěděl řemeslník u každé z nich.
+ */
 final readonly class RecordScan implements Action
 {
-    public function __construct(public string $fileId, public ScanStatus $result) {}
+    public function __construct(public string $fileId, public ScanStatus $result, public ?string $signature = null) {}
 
     public function handle(ActionContext $context): array
     {
         if ($this->result === ScanStatus::Pending) {
-            throw new FileRejected(FileRejected::INVALID_SCAN, 'Výsledkem kontroly musí být clean nebo infected.');
+            throw new FileRejected(FileRejected::INVALID_SCAN, 'Výsledkem kontroly musí být konečný stav.');
         }
         $file = DB::table('files')->where('id', $this->fileId)->first();
         if ($file === null) {
@@ -34,8 +37,8 @@ final readonly class RecordScan implements Action
             throw new FileRejected(FileRejected::INVALID_SCAN, 'Dokončený výsledek antivirové kontroly nelze přepsat.');
         }
         if ($object->scan_status === ScanStatus::Pending->value) {
-            DB::table('file_objects')->where('id', $object->id)->update(['scan_status' => $this->result->value, 'updated_at' => now()]);
-            $files = DB::table('files')->where('object_id', $object->id)->where('origin', Origin::Incoming->value)->where('announced', true)->get();
+            DB::table('file_objects')->where('id', $object->id)->update(['scan_status' => $this->result->value, 'scan_signature' => $this->signature, 'updated_at' => now()]);
+            $files = DB::table('files')->where('object_id', $object->id)->where('announced', true)->get();
             foreach ($files as $incoming) {
                 ScanEvents::record($context, $incoming, $this->result->value);
             }

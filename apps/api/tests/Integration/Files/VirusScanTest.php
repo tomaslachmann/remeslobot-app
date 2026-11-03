@@ -4,6 +4,8 @@ use App\Domain\Actions\Actor;
 use App\Domain\Files\FileRejected;
 use App\Domain\Files\Files;
 use App\Domain\Files\Internal\Jobs\ScanFileObject;
+use App\Domain\Files\Internal\Storage\ObjectMissing;
+use App\Domain\Files\Internal\Storage\ObjectStore;
 use App\Domain\Files\Scanning\Scanners\Fake\FakeScanner;
 use App\Domain\Files\Scanning\ScannerUnavailable;
 use App\Domain\Files\Scanning\VirusScanner;
@@ -13,6 +15,7 @@ use Illuminate\Database\Eloquent\ModelNotFoundException;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Queue;
 use Tests\Support\CistaDatabaze;
+use Tests\Support\Files\FailingObjectStore;
 use Tests\Support\Files\FileFixtures;
 use Tests\Support\Firmy;
 use Tests\Support\People;
@@ -26,17 +29,20 @@ beforeEach(function () {
     Firmy::clen($this->company, $user);
     $this->reader = Actor::tradesman($this->company->id, $user->id);
     $this->person = People::create($this->company, 'Zákazník', '+420777123456');
-    $this->incoming = fn (string $suffix = '') => app(Files::class)->storeIncoming(
-        Actor::system($this->company->id), FileFixtures::stream(FileFixtures::png($suffix)), 'person', $this->person, 'communication',
+    $this->store = fn (string $suffix = '', ?string $person = null) => app(Files::class)->storeIncoming(
+        Actor::system($this->company->id), FileFixtures::stream(FileFixtures::png($suffix)), 'person', $person ?? $this->person, 'communication',
     );
 });
 
-/** Stav kontroly obsahu a oznámení k souborům firmy. */
+/** Stav kontroly obsahu a upozornění k souborům firmy (po zpracování logu událostí). */
 function scanState(string $companyId): array
 {
+    test()->artisan('events:work', ['--once' => true])->assertSuccessful();
+
     return CompanyContext::run($companyId, fn () => [
         'scan' => DB::table('file_objects')->pluck('scan_status')->all(),
-        'notices' => DB::table('proposals')->where('type', 'notice')->where('subject_type', 'file')->pluck('subject_id')->all(),
+        'notices' => DB::table('proposals')->where('type', 'notice')->where('subject_type', 'file')->orderBy('subject_id')->pluck('payload', 'subject_id')
+            ->map(fn (string $payload) => json_decode($payload, true)['text'])->all(),
     ]);
 }
 
@@ -51,37 +57,64 @@ function readable(Actor $reader, string $fileId): bool
     }
 }
 
-it('testovací soubor EICAR se nikdy nezobrazí a řemeslník dostane upozornění', function () {
-    $file = ($this->incoming)(FakeScanner::EICAR);
+function storedContent(string $companyId): ?string
+{
+    $key = CompanyContext::run($companyId, fn () => DB::table('file_objects')->value('storage_key'));
+    try {
+        return FileFixtures::contents(app(ObjectStore::class)->get((string) $key));
+    } catch (ObjectMissing) {
+        return null;
+    }
+}
+
+it('EICAR se nikdy nezobrazí, obsah se smaže z disku a řemeslník dostane upozornění s názvem viru', function () {
+    $file = ($this->store)(FakeScanner::EICAR);
 
     expect(readable($this->reader, $file))->toBeFalse()
-        ->and(scanState($this->company->id))->toBe(['scan' => [ScanStatus::Infected->value], 'notices' => [$file]]);
+        ->and(scanState($this->company->id))->toBe(['scan' => ['infected'], 'notices' => [$file => 'Soubor obsahoval virus (Eicar-Test-Signature), proto jsme ho smazali.']])
+        ->and(storedContent($this->company->id))->toBeNull();
 
-    // Znovu nahraný stejný obsah zůstane skrytý a druhé oznámení nevznikne.
-    expect(($this->incoming)(FakeScanner::EICAR))->toBe($file)
+    // Znovu nahraný stejný obsah zůstane skrytý a druhé upozornění nevznikne.
+    expect(($this->store)(FakeScanner::EICAR))->toBe($file)
         ->and(readable($this->reader, $file))->toBeFalse()
-        ->and(scanState($this->company->id)['notices'])->toBe([$file])
-        // Zavirovaný verdikt nejde přepsat na čistý.
+        ->and(scanState($this->company->id)['notices'])->toHaveCount(1)
         ->and(fn () => app(Files::class)->recordScan(Actor::system($this->company->id), $file, ScanStatus::Clean))->toThrow(FileRejected::class);
 });
 
-it('čistý příchozí soubor je po kontrole dostupný řemeslníkovi', function () {
-    $file = ($this->incoming)();
+it('stejný zavirovaný obsah k jinému subjektu dostane vlastní upozornění', function () {
+    $first = ($this->store)(FakeScanner::EICAR);
+    $other = People::create($this->company, 'Jiný', '+420777654321');
+    $second = ($this->store)(FakeScanner::EICAR, $other);
 
-    expect(readable($this->reader, $file))->toBeTrue()
-        ->and(scanState($this->company->id))->toBe(['scan' => [ScanStatus::Clean->value], 'notices' => []]);
+    expect($second)->not->toBe($first)
+        ->and(array_keys(scanState($this->company->id)['notices']))->toEqualCanonicalizing([$first, $second]);
 });
 
-it('při výpadku kontroly soubor dostupný není a kontrola se opakuje', function () {
+it('obsah, který skener neprohlédne celý, se skryje jako neověřitelný', function () {
+    $file = ($this->store)(FakeScanner::LIMITS_EXCEEDED);
+
+    expect(readable($this->reader, $file))->toBeFalse()
+        ->and(scanState($this->company->id))->toBe(['scan' => ['unverifiable'], 'notices' => [
+            $file => 'Soubor nešel celý zkontrolovat na viry (Heuristics.Limits.Exceeded.MaxFileSize), proto jsme ho smazali.',
+        ]]);
+});
+
+it('čistý příchozí soubor je po kontrole dostupný řemeslníkovi', function () {
+    $file = ($this->store)();
+
+    expect(readable($this->reader, $file))->toBeTrue()
+        ->and(scanState($this->company->id))->toBe(['scan' => ['clean'], 'notices' => []]);
+});
+
+it('při výpadku kontroly soubor dostupný není a kontrola se třikrát opakuje', function () {
     Queue::fake([ScanFileObject::class]);
-    $file = ($this->incoming)();
+    $file = ($this->store)();
     $job = Queue::pushed(ScanFileObject::class)->first();
     app(FakeScanner::class)->unavailable = true;
 
     expect(fn () => app()->call([$job, 'handle']))->toThrow(ScannerUnavailable::class)
         ->and(readable($this->reader, $file))->toBeFalse()
-        ->and($job->tries)->toBeGreaterThan(1)
-        ->and($job->backoff)->not->toBe([]);
+        ->and($job->tries)->toBe(3);
 
     app(FakeScanner::class)->unavailable = false;
     app()->call([$job, 'handle']);
@@ -90,37 +123,100 @@ it('při výpadku kontroly soubor dostupný není a kontrola se opakuje', functi
 
 it('po vyčerpání pokusů zůstane soubor skrytý, řemeslník dostane upozornění a nové nahrání kontrolu zopakuje', function () {
     Queue::fake([ScanFileObject::class]);
-    $file = ($this->incoming)();
+    $file = ($this->store)();
     $job = Queue::pushed(ScanFileObject::class)->first();
 
     $job->failed(new ScannerUnavailable('nedostupné'));
     $job->failed(new ScannerUnavailable('nedostupné'));
 
     expect(readable($this->reader, $file))->toBeFalse()
-        ->and(scanState($this->company->id))->toBe(['scan' => [ScanStatus::Pending->value], 'notices' => [$file]]);
+        ->and(scanState($this->company->id))->toBe(['scan' => ['pending'], 'notices' => [
+            $file => 'Soubor se nepodařilo zkontrolovat na viry, proto zatím zůstává skrytý. Nahrajte ho prosím znovu.',
+        ]]);
 
-    ($this->incoming)();
-    Queue::assertPushed(ScanFileObject::class, 2);
+    ($this->store)();
     app()->call([Queue::pushed(ScanFileObject::class)->last(), 'handle']);
+    expect(readable($this->reader, $file))->toBeTrue();
+});
+
+it('obnova po pádu před dokončením souboru kontrolu spustí', function () {
+    $store = new FailingObjectStore;
+    $store->failAfterPut = true;
+    app()->instance(ObjectStore::class, $store);
+    expect(fn () => ($this->store)())->toThrow(RuntimeException::class, 'Porucha po zápisu');
+    $store->failAfterPut = false;
+    $object = CompanyContext::run($this->company->id, fn () => DB::table('file_objects')->value('id'));
+    $file = CompanyContext::run($this->company->id, fn () => DB::table('files')->value('id'));
+
+    expect(app(Files::class)->recover(Actor::system($this->company->id), (string) $object))->toBeTrue()
+        ->and(scanState($this->company->id)['scan'])->toBe(['clean'])
+        ->and(readable($this->reader, (string) $file))->toBeTrue();
+});
+
+it('upozornění se neztratí, když proces spadne hned po zápisu verdiktu', function () {
+    Queue::fake([ScanFileObject::class]);
+    $file = ($this->store)();
+
+    // Verdikt je zapsaný, job, který by upozornil, už nedoběhl.
+    app(Files::class)->recordScan(Actor::system($this->company->id), $file, ScanStatus::Infected, 'Eicar-Test-Signature');
+
+    expect(scanState($this->company->id)['notices'])->toHaveKey($file);
+});
+
+it('systémová kopie zavirovaného obsahu dostane událost i upozornění, i když příchozí vazba zmizela', function () {
+    Queue::fake([ScanFileObject::class]);
+    $incoming = ($this->store)(FakeScanner::EICAR);
+    $trusted = app(Files::class)->storeTrusted(Actor::system($this->company->id), FileFixtures::stream(FileFixtures::png(FakeScanner::EICAR)), 'person', $this->person, 'communication');
+    app(Files::class)->delete(Actor::system($this->company->id), $incoming);
+
+    app()->call([Queue::pushed(ScanFileObject::class)->first(), 'handle']);
+
+    expect(scanState($this->company->id))->toBe(['scan' => ['infected'], 'notices' => [$trusted => 'Soubor obsahoval virus (Eicar-Test-Signature), proto jsme ho smazali.']])
+        ->and(CompanyContext::run($this->company->id, fn () => DB::table('domain_events')->where('type', 'file.scanned')->pluck('aggregate_id')->all()))->toBe([$trusted]);
+});
+
+it('v nočním okně údržby nahrávání vrátí odmítnutí s časem a kontrola počká', function () {
+    Queue::fake([ScanFileObject::class]);
+    $file = ($this->store)();
+    $job = Queue::pushed(ScanFileObject::class)->first();
+    $this->travelTo(now('Europe/Prague')->setTime(1, 10)->addDay());
+
+    try {
+        ($this->store)('jiný obsah');
+        $this->fail('Nahrávání v okně údržby mělo být odmítnuto.');
+    } catch (FileRejected $rejected) {
+        expect($rejected->reasonCode)->toBe(FileRejected::MAINTENANCE)->and($rejected->data['retry_after'])->toBe(20 * 60);
+    }
+    app()->call([$job, 'handle']);
+    expect(scanState($this->company->id)['scan'])->toBe(['pending']);
+
+    $this->travel(21)->minutes();
+    app()->call([$job, 'handle']);
     expect(readable($this->reader, $file))->toBeTrue();
 });
 
 it('kontrola běží jen za firmu souboru', function () {
     Queue::fake([ScanFileObject::class]);
     [, $other] = Firmy::dve();
-    $file = ($this->incoming)();
+    $file = ($this->store)();
     $object = CompanyContext::run($this->company->id, fn () => DB::table('file_objects')->value('id'));
 
-    // Job za cizí firmu obsah nenajde a nic nezapíše.
-    app()->call([new ScanFileObject($other->id, $object), 'handle']);
+    app()->call([new ScanFileObject($other->id, (string) $object), 'handle']);
 
-    expect(scanState($this->company->id)['scan'])->toBe([ScanStatus::Pending->value])
+    expect(scanState($this->company->id)['scan'])->toBe(['pending'])
         ->and(fn () => app(Files::class)->recordScan(Actor::system($other->id), $file, ScanStatus::Clean))->toThrow(ModelNotFoundException::class);
 });
 
-it('ve frontě se používá adaptér z konfigurace', function () {
+it('fake kontrolu jde zvolit jen v testech a lokálním vývoji', function () {
     config(['files.scanner' => 'clamav']);
     expect(app(VirusScanner::class)->name())->toBe('clamav');
     config(['files.scanner' => 'fake']);
     expect(app(VirusScanner::class))->toBe(app(FakeScanner::class));
+
+    app()->detectEnvironment(fn () => 'production');
+    try {
+        expect(fn () => app(VirusScanner::class))->toThrow(LogicException::class, 'FILES_SCANNER=fake');
+    } finally {
+        app()->detectEnvironment(fn () => 'testing');
+    }
 });

@@ -3,6 +3,7 @@
 use App\Domain\Files\Scanning\Scanners\ClamAv\ClamAvScanner;
 use App\Domain\Files\Scanning\Scanners\Fake\FakeScanner;
 use App\Domain\Files\Scanning\ScannerUnavailable;
+use App\Domain\Files\ScanStatus;
 use Tests\Support\AppProcess;
 use Tests\Support\Files\FileFixtures;
 
@@ -44,15 +45,21 @@ function scanWithFakeClamd(string $contents): mixed
 }
 
 it('pošle obsah příkazem INSTREAM po částech a pozná čistý i zavirovaný soubor', function () {
-    expect(scanWithFakeClamd(str_repeat('a', 200000))->clean)->toBeTrue();
+    expect(scanWithFakeClamd(str_repeat('a', 200000))->isClean())->toBeTrue();
     $infected = scanWithFakeClamd(FakeScanner::EICAR);
-    expect($infected->clean)->toBeFalse()->and($infected->signature)->toBe('Eicar-Test-Signature');
+    expect($infected->status)->toBe(ScanStatus::Infected)->and($infected->signature)->toBe('Eicar-Test-Signature');
 });
 
 it('nedostupný ClamAV je výpadek, ne čistý soubor', function () {
     config(['files.clamav.host' => '127.0.0.1', 'files.clamav.port' => 1, 'files.clamav.timeout' => 2]);
 
     expect(fn () => (new ClamAvScanner)->scan(FileFixtures::stream('obsah')))->toThrow(ScannerUnavailable::class);
+});
+
+it('obsah nad limity skeneru je „nejde ověřit“, ne virus ani čistý', function () {
+    $verdict = ClamAvScanner::verdict('stream: Heuristics.Limits.Exceeded.MaxFileSize FOUND');
+
+    expect($verdict->status)->toBe(ScanStatus::Unverifiable)->and($verdict->signature)->toBe('Heuristics.Limits.Exceeded.MaxFileSize');
 });
 
 it('neznámou odpověď bere jako výpadek', function (string $reply) {

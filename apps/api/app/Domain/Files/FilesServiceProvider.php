@@ -3,6 +3,8 @@
 namespace App\Domain\Files;
 
 use App\Domain\Events\EventsServiceProvider;
+use App\Domain\Files\Consumers\NotifyScanResults;
+use App\Domain\Files\Consumers\ScanStoredFiles;
 use App\Domain\Files\Content\ContentFormats;
 use App\Domain\Files\Content\Formats\Audio\Aac;
 use App\Domain\Files\Content\Formats\Audio\M4a;
@@ -61,8 +63,9 @@ final class FilesServiceProvider extends ServiceProvider
             $this->commands([RecoverCommand::class]);
         }
         if (! $this->app->environment('testing')) {
-            // Chybějící nebo veřejný kořen musí zastavit proces už při startu.
+            // Chybějící nebo veřejný kořen i fake kontrola virů mimo vývoj zastaví proces už při startu.
             $this->app->make(ObjectStore::class);
+            $this->app->make(VirusScanner::class);
         }
     }
 
@@ -79,7 +82,16 @@ final class FilesServiceProvider extends ServiceProvider
         $this->app->singleton(FakeScanner::class);
         $this->app->tag([ClamAvScanner::class, FakeScanner::class], self::SCANNERS);
         VirusScanners::bind($this->app, self::SCANNERS);
-        $this->app->bind(VirusScanner::class, fn (Application $app): VirusScanner => $app->make(VirusScanners::class)->get(Config::string('files.scanner')));
+        $this->app->bind(VirusScanner::class, function (Application $app): VirusScanner {
+            $scanner = $app->make(VirusScanners::class)->get(Config::string('files.scanner'));
+            // Fake kontrola pustí jako čisté všechno kromě testovacích řetězců: jen pro testy a vývoj.
+            if ($scanner instanceof FakeScanner && ! $app->environment(['testing', 'local'])) {
+                throw new LogicException('Fake kontrolu virů (FILES_SCANNER=fake) jde použít jen v testech a lokálním vývoji.');
+            }
+
+            return $scanner;
+        });
+        $this->app->tag([ScanStoredFiles::class, NotifyScanResults::class], EventsServiceProvider::CONSUMERS);
 
         $this->app->singleton(ObjectStore::class, function () {
             $root = Config::get('files.root');

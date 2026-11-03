@@ -8,7 +8,7 @@ use App\Domain\Actions\Ceiling\ConcernsCustomer;
 use App\Domain\Actions\LockedAggregate;
 use App\Domain\Actions\Risk\ConfirmUntilGranted\ConfirmUntilGranted;
 use App\Domain\Appointments\Appointment;
-use App\Domain\Appointments\Internal\AppointmentCustomer;
+use App\Domain\Appointments\AppointmentCustomer;
 use App\Domain\Appointments\Timers\AppointmentTimers;
 use Carbon\CarbonImmutable;
 

@@ -7,8 +7,8 @@ use App\Domain\Actions\ActionContext;
 use App\Domain\Actions\Ceiling\ConcernsCustomer;
 use App\Domain\Actions\Rejection;
 use App\Domain\Actions\Risk\ConfirmUntilGranted\ConfirmUntilGranted;
+use App\Domain\Appointments\AppointmentCustomer;
 use App\Domain\Appointments\Internal\AppointmentAccess;
-use App\Domain\Appointments\Internal\AppointmentCustomer;
 use App\Domain\Appointments\Lifecycle\Command;
 
 /**

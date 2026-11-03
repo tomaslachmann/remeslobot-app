@@ -4,8 +4,9 @@ namespace App\Domain\Files\Internal\Actions;
 
 use App\Domain\Actions\Action;
 use App\Domain\Actions\ActionContext;
-use App\Domain\Actions\Ceiling\ConcernsNoCustomer;
+use App\Domain\Actions\Ceiling\ConcernsCustomer;
 use App\Domain\Actions\Risk\ConfirmUntilGranted\ConfirmUntilGranted;
+use App\Domain\Files\FileCustomer;
 use App\Domain\Files\FileObjectStatus;
 use App\Domain\Files\FileRejected;
 use App\Domain\Files\Internal\Storage\StorageKey;
@@ -18,7 +19,7 @@ use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Str;
 
 /** Rezervace obsahově adresovaného objektu i jeho samostatné retenční vazby. */
-final readonly class ReserveFile implements Action, ConcernsNoCustomer, ConfirmUntilGranted
+final readonly class ReserveFile implements Action, ConcernsCustomer, ConfirmUntilGranted
 {
     public function __construct(
         public string $sha256,
@@ -29,6 +30,11 @@ final readonly class ReserveFile implements Action, ConcernsNoCustomer, ConfirmU
         public string $retentionClass,
         public Origin $origin,
     ) {}
+
+    public function customerId(): ?string
+    {
+        return FileCustomer::ofSubject($this->subjectType, $this->subjectId);
+    }
 
     /** @throws FileRejected */
     public function handle(ActionContext $context): array

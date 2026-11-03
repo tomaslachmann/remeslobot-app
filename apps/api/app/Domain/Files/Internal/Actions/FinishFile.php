@@ -4,9 +4,10 @@ namespace App\Domain\Files\Internal\Actions;
 
 use App\Domain\Actions\Action;
 use App\Domain\Actions\ActionContext;
-use App\Domain\Actions\Ceiling\ConcernsNoCustomer;
+use App\Domain\Actions\Ceiling\ConcernsCustomer;
 use App\Domain\Actions\Risk\ConfirmUntilGranted\ConfirmUntilGranted;
 use App\Domain\Files\Events\FileStored;
+use App\Domain\Files\FileCustomer;
 use App\Domain\Files\FileObjectStatus;
 use App\Domain\Files\Origin;
 use App\Domain\Files\ScanStatus;
@@ -15,9 +16,14 @@ use Illuminate\Database\Eloquent\ModelNotFoundException;
 use Illuminate\Support\Facades\DB;
 use LogicException;
 
-final readonly class FinishFile implements Action, ConcernsNoCustomer, ConfirmUntilGranted
+final readonly class FinishFile implements Action, ConcernsCustomer, ConfirmUntilGranted
 {
     public function __construct(public string $objectId, public string $fileId) {}
+
+    public function customerId(): ?string
+    {
+        return FileCustomer::ofFile($this->fileId);
+    }
 
     public function handle(ActionContext $context): array
     {

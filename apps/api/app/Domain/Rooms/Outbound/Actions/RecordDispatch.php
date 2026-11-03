@@ -4,11 +4,12 @@ namespace App\Domain\Rooms\Outbound\Actions;
 
 use App\Domain\Actions\Action;
 use App\Domain\Actions\ActionContext;
-use App\Domain\Actions\Ceiling\ConcernsNoCustomer;
+use App\Domain\Actions\Ceiling\ConcernsCustomer;
 use App\Domain\Actions\LockedAggregate;
 use App\Domain\Actions\Risk\ConfirmUntilGranted\ConfirmUntilGranted;
 use App\Domain\Rooms\Outbound\OutboundStatus;
 use App\Domain\Rooms\Outbound\StatusChange;
+use App\Domain\Rooms\RoomCustomer;
 use App\Domain\Rooms\RoomMessage;
 
 /**
@@ -16,7 +17,7 @@ use App\Domain\Rooms\RoomMessage;
  * (s ID u poskytovatele), neodešlo, nebo se neví. Výsledek starého pokusu ani přechod, který
  * §9.4 nedovolí (zpráva už je dál), nic nezmění: `applied = false`.
  */
-final readonly class RecordDispatch implements Action, ConcernsNoCustomer, ConfirmUntilGranted
+final readonly class RecordDispatch implements Action, ConcernsCustomer, ConfirmUntilGranted
 {
     public function __construct(
         public string $messageId,
@@ -26,6 +27,12 @@ final readonly class RecordDispatch implements Action, ConcernsNoCustomer, Confi
         public ?string $providerMessageId = null,
         public ?string $reason = null,
     ) {}
+
+    /** Zákazník místnosti zprávy: pod stropem neprojde krok nad zprávou jiného zákazníka. */
+    public function customerId(): ?string
+    {
+        return RoomCustomer::ofMessage($this->messageId);
+    }
 
     public function handle(ActionContext $context): array
     {

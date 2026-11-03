@@ -4,7 +4,7 @@ namespace App\Domain\Rooms\Outbound\Actions;
 
 use App\Domain\Actions\Action;
 use App\Domain\Actions\ActionContext;
-use App\Domain\Actions\Ceiling\ConcernsNoCustomer;
+use App\Domain\Actions\Ceiling\ConcernsCustomer;
 use App\Domain\Actions\LockedAggregate;
 use App\Domain\Actions\Rejection;
 use App\Domain\Actions\Risk\ConfirmUntilGranted\ConfirmUntilGranted;
@@ -13,6 +13,7 @@ use App\Domain\Proposals\Proposals;
 use App\Domain\Proposals\Subjects\Room\RoomSubject;
 use App\Domain\Rooms\Outbound\OutboundStatus;
 use App\Domain\Rooms\Outbound\StatusChange;
+use App\Domain\Rooms\RoomCustomer;
 use App\Domain\Rooms\RoomMessage;
 
 /**
@@ -30,12 +31,18 @@ use App\Domain\Rooms\RoomMessage;
  * provést jen odložený příkaz schváleného návrhu „Poslat znovu?“ k této zprávě (ověří ho sama,
  * `not_approved`).
  */
-final readonly class RequeueMessage implements Action, ConcernsNoCustomer, ConfirmUntilGranted
+final readonly class RequeueMessage implements Action, ConcernsCustomer, ConfirmUntilGranted
 {
     /**
      * @param  string  $proposalId  schválený návrh „Poslat znovu?“ právě k této zprávě
      */
     public function __construct(public string $messageId, public string $proposalId) {}
+
+    /** Zákazník místnosti zprávy: pod stropem neprojde krok nad zprávou jiného zákazníka. */
+    public function customerId(): ?string
+    {
+        return RoomCustomer::ofMessage($this->messageId);
+    }
 
     /** Jde zprávu po souhlasu poslat znovu? `$reason` musí sedět na důvod stažení. */
     public static function resendable(RoomMessage $message, ?string $reason): bool

@@ -2,7 +2,9 @@
 
 use App\Domain\Assistant\AssistantMode;
 use App\Domain\Assistant\RunAssistantTurn;
+use App\Domain\Assistant\SubjectLock;
 use App\Support\Tenancy\Connections;
+use Illuminate\Support\Facades\Cache;
 use Illuminate\Support\Facades\DB;
 use Tests\Support\AppProcess;
 use Tests\Support\Assistant\AssistantWorker;
@@ -14,7 +16,11 @@ use Tests\Support\Rooms;
 
 uses(CistaDatabaze::class);
 
-/** `retry_after` v procesech workeru tohoto testu (sekundy); skutečné hodnoty jsou v config/queue.php. */
+/**
+ * `retry_after` v procesech workeru tohoto testu (sekundy); skutečné hodnoty jsou v config/queue.php.
+ * 3 s dávají workeru „early“ okno, proti kterému práce zabitého jobu měřeně zabere 0,07–0,31 s
+ * (nejmenší rezerva ~1,2–1,7 s), a z téže hodnoty plyne timeout jobu `retry_after - 1`: neměnit naslepo.
+ */
 const WORKER_TEST_RETRY_AFTER = 3;
 
 it('worker po restartu pokračuje v rozpracovaném tahu bez druhého volání modelu', function () {
@@ -56,7 +62,9 @@ it('worker po restartu pokračuje v rozpracovaném tahu bez druhého volání mo
     // `reserved_at` + `retry_after`) a zámek subjektu vyprší (`expiration`). Ten okamžik test čte
     // z databáze v celých sekundách, jak ho porovnává fronta i zámek, ne pevně od pádu workeru.
     $job = $owner->table('queue_jobs')->sole();
-    $resumableAt = max((int) $job->available_at, (int) $job->reserved_at + WORKER_TEST_RETRY_AFTER, (int) $owner->table('cache_locks')->max('expiration'));
+    $lockKey = Cache::store(config()->string('cache.lock_store'))->getStore()->getPrefix().(new SubjectLock($a->id, 'room', $room))->key();
+    $lockExpiresAt = (int) $owner->table('cache_locks')->where('key', $lockKey)->sole()->expiration;
+    $resumableAt = max((int) $job->available_at, (int) $job->reserved_at + WORKER_TEST_RETRY_AFTER, $lockExpiresAt);
     sleep(max(0, $resumableAt - time()));
     $resumed = AssistantWorker::run('worker-resumed', 'finish', WORKER_TEST_RETRY_AFTER);
     $calls = ModelCallRecords::all();

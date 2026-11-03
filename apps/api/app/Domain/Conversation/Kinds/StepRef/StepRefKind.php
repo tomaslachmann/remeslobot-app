@@ -2,12 +2,12 @@
 
 namespace App\Domain\Conversation\Kinds\StepRef;
 
+use App\Domain\Actions\PayloadFields;
 use App\Domain\Conversation\ConversationEntry;
 use App\Domain\Conversation\EntryAuthor;
 use App\Domain\Conversation\Kinds\EntryContent;
 use App\Domain\Conversation\Kinds\EntryKind;
 use App\Domain\Conversation\Kinds\EntryView;
-use App\Domain\Proposals\Types\PayloadFields;
 
 /**
  * Krok parťáka v rozhovoru (CONTEXT: Krok): odkaz `step_id`, prázdný obsah. Co parťák udělal,

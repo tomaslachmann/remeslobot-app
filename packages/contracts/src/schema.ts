@@ -940,15 +940,6 @@ export interface operations {
                     "application/json": components["schemas"]["ConversationEntryResource"];
                 };
             };
-            /** @description Odmítnutí s kódem (`code`). */
-            409: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["Rejection"];
-                };
-            };
             /** @description Neplatný vstup (`errors`) nebo odmítnutí s kódem (`code`). */
             422: {
                 headers: {

@@ -2,13 +2,13 @@
 
 namespace App\Domain\Conversation\Kinds\Block;
 
+use App\Domain\Actions\PayloadFields;
 use App\Domain\Actions\Rejection;
 use App\Domain\Conversation\ConversationEntry;
 use App\Domain\Conversation\EntryAuthor;
 use App\Domain\Conversation\Kinds\EntryContent;
 use App\Domain\Conversation\Kinds\EntryKind;
 use App\Domain\Conversation\Kinds\EntryView;
-use App\Domain\Proposals\Types\PayloadFields;
 use App\Support\Registry\Named;
 
 /**

@@ -168,6 +168,7 @@ Upřesnění z implementace (#218):
 - Odkazy jsou sloupce místo `refs`: `proposal_id` a `step_id` se složenými cizími klíči v rámci firmy, `turn_id` jen ID bez cizího klíče (tah je technický log s vlastní retencí, stejně jako u `assistant_steps`). Odkaz na místnost u diktátu přidá ticket diktátu.
 - Druh záznamu je modul v registru (`App\Domain\Conversation\Kinds/<Druh>`), CHECK hlídá jen tvar jména. Modul říká, kdo záznam píše (řemeslník jen sám za sebe do vlastního rozhovoru, parťák a systém do rozhovoru kteréhokoli člena), jaký má obsah a odkazy a co z něj ukáže aplikace. Zatím `text_user`, `text_assistant`, `block` (jen druh bloku, sloty přinese #219), `proposal_ref`, `step_ref`; `day_summary` přinese #220.
 - `seq` roste v rozhovoru uživatele napříč dny (přiděluje ho zápis pod zámkem rozhovoru) a slouží jako kurzor dočtení; `local_date` je den firmy při zápisu. Záznam se po zápisu nemění. ID smí vygenerovat telefon a je zároveň klíčem idempotence zápisu.
+- Soukromí rozhovoru (kolega nevidí přes API ani RLS) platí pro `conversation_entries`. Zápis jde přes `Actions::run`, takže text zprávy je i ve vstupu příkazu `action_invocations.input`, kde platí jen RLS firmy; dnes ho žádné API nečte. Retence a výmaz osobních údajů (#73) ho musí redigovat spolu se záznamem rozhovoru.
 
 ---
 

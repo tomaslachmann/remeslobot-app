@@ -41,7 +41,7 @@ final readonly class Conversation
     /** Dnešek firmy z kontextu: den, na který se píší nové záznamy. */
     public function today(): LocalDate
     {
-        return Company::current()->timezone->localDate(now());
+        return Company::current()->today();
     }
 
     /** Záznamy jednoho dne rozhovoru uživatele z kontextu, v pořadí rozhovoru (den je stránka). */

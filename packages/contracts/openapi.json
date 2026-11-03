@@ -427,16 +427,6 @@
                             }
                         }
                     },
-                    "409": {
-                        "description": "Odm\u00edtnut\u00ed s k\u00f3dem (`code`).",
-                        "content": {
-                            "application/json": {
-                                "schema": {
-                                    "$ref": "#/components/schemas/Rejection"
-                                }
-                            }
-                        }
-                    },
                     "422": {
                         "description": "Neplatn\u00fd vstup (`errors`) nebo odm\u00edtnut\u00ed s k\u00f3dem (`code`).",
                         "content": {

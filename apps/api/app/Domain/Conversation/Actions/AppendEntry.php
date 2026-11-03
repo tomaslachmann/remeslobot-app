@@ -18,16 +18,19 @@ use App\Domain\Conversation\Kinds\EntryKinds;
 use App\Domain\Proposals\Proposal;
 use App\Domain\Steps\AssistantStep;
 use App\Support\Database\TransactionLock;
+use App\Support\Tenancy\UserContext;
 use Illuminate\Database\UniqueConstraintViolationException;
 use Illuminate\Support\Str;
+use LogicException;
 use stdClass;
 
 /**
  * Připíše záznam do rozhovoru uživatele (agregát záznam, ADR 0038). Volá ho {@see Conversation}.
  * Kdo smí psát, jaký obsah a odkazy záznam má, říká modul druhu; jádro ověří, že uživatel je
  * aktivní člen firmy a odkazovaný návrh či krok ve firmě existuje (jinak odmítnutí, ne chyba
- * databáze). Pořadí `seq` a den firmy přidělí pod zámkem rozhovoru, takže se záznamy uživatele
- * nepředbíhají.
+ * databáze). Pořadí `seq` a den firmy přidělí pod zámkem rozhovoru drženým do commitu, takže se
+ * záznamy uživatele nepředbíhají. Volající běží v `UserContext` vlastníka rozhovoru (tah #219,
+ * konzument události), jinak je to chyba volajícího, ne odmítnutí.
  *
  * Třída rizika: zápis bez dopadu ven (`Free`), ale do rozhovoru řemeslníka nikdy nepíše strana
  * zákazníka (`CustomerNever`: odkaz z portálu ani parťák, který nejedná za uživatele).
@@ -35,6 +38,8 @@ use stdClass;
 final readonly class AppendEntry implements Action, CustomerNever, Free
 {
     private const string LOCK_SCOPE = 'conversation';
+
+    private const string ID_CONSTRAINT = 'conversation_entries_pkey';
 
     /**
      * @param  array<string, mixed>  $body
@@ -52,21 +57,25 @@ final readonly class AppendEntry implements Action, CustomerNever, Free
     /** @throws Rejection */
     public function handle(ActionContext $context): array
     {
+        // ID uživatele jednou malými písmeny: zámek, pořadí i zápis musí mluvit o tomtéž rozhovoru.
+        $userId = strtolower($this->userId);
+        if (UserContext::current() !== $userId) {
+            throw new LogicException('Do rozhovoru se zapisuje jen v UserContext jeho vlastníka (RLS company_user_owner).');
+        }
         $kind = app(EntryKinds::class)->get($this->kind);
-        $kind->author()->assertWrittenBy($context->actor, $this->userId);
+        $kind->author()->assertWrittenBy($context->actor, $userId);
         $kind->validate(new EntryContent($this->body, $this->proposalId, $this->stepId));
-        $this->assertReferences();
+        $this->assertReferences($userId);
 
-        TransactionLock::acquire(self::LOCK_SCOPE, "{$context->companyId()}:{$this->userId}");
-        $last = ConversationEntry::query()->where('user_id', $this->userId)->max('seq');
+        TransactionLock::acquire(self::LOCK_SCOPE, strtolower($context->companyId()).":{$userId}");
+        $last = ConversationEntry::query()->where('user_id', $userId)->max('seq');
         $seq = (is_numeric($last) ? (int) $last : 0) + 1;
-        $company = Company::query()->findOrFail($context->companyId());
 
         try {
             $entry = ConversationEntry::query()->create([
                 'id' => strtolower($this->entryId),
-                'user_id' => strtolower($this->userId),
-                'local_date' => (string) $company->timezone->localDate(now()),
+                'user_id' => $userId,
+                'local_date' => (string) Company::current()->today(),
                 'seq' => $seq,
                 'kind' => $kind->name(),
                 // Prázdný obsah (odkaz na návrh či krok) je v databázi JSON objekt `{}`, ne pole.
@@ -75,8 +84,12 @@ final readonly class AppendEntry implements Action, CustomerNever, Free
                 'step_id' => $this->stepId,
                 'turn_id' => $this->turnId,
             ]);
-        } catch (UniqueConstraintViolationException) {
-            // ID už má záznam, který tu nejde vidět (jiná firma nebo jiný uživatel).
+        } catch (UniqueConstraintViolationException $e) {
+            // Jen kolize ID: záznam s ním je tu neviditelný (jiná firma nebo jiný uživatel). Kolize
+            // pořadí by byla chyba zámku a nesmí se tvářit jako obsazené ID.
+            if (! str_contains($e->getMessage(), self::ID_CONSTRAINT)) {
+                throw $e;
+            }
             throw new Rejection('entry_id_taken', 'Záznam s tímto ID už existuje.');
         }
         $context->record(EntryAdded::class, $entry->id, [
@@ -92,14 +105,14 @@ final readonly class AppendEntry implements Action, CustomerNever, Free
     }
 
     /** @throws Rejection */
-    private function assertReferences(): void
+    private function assertReferences(string $userId): void
     {
-        foreach (['entryId' => $this->entryId, 'userId' => $this->userId, 'turnId' => $this->turnId] as $field => $id) {
+        foreach (['entryId' => $this->entryId, 'userId' => $userId, 'turnId' => $this->turnId] as $field => $id) {
             if ($id !== null && ! Str::isUuid($id)) {
                 throw new Rejection(EntryContent::INVALID, "Pole {$field} musí být UUID.");
             }
         }
-        if (Membership::activeFor($this->userId) === null) {
+        if (Membership::activeFor($userId) === null) {
             throw new Rejection('not_a_member', 'Rozhovor patří jen aktivnímu členovi firmy.');
         }
         if ($this->proposalId !== null && ! AggregateLookup::exists(Proposal::class, $this->proposalId)) {

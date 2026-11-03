@@ -3,6 +3,7 @@
 namespace App\Domain\Proposals\Commands\CustomerReply;
 
 use App\Domain\Actions\Actor;
+use App\Domain\Actions\PayloadFields;
 use App\Domain\Actions\Rejection;
 use App\Domain\Actions\Result;
 use App\Domain\Proposals\Commands\ApprovedCommand;
@@ -11,7 +12,6 @@ use App\Domain\Proposals\Proposal;
 use App\Domain\Proposals\Subjects\Room\RoomSubject;
 use App\Domain\Proposals\Subjects\SubjectRef;
 use App\Domain\Proposals\TurnOrigins;
-use App\Domain\Proposals\Types\PayloadFields;
 use App\Domain\Rooms\Channels\Channels;
 use App\Domain\Rooms\InitiatedBy;
 use App\Domain\Rooms\Outbound\ApprovedReply;

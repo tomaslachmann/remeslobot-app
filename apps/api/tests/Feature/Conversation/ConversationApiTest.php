@@ -1,15 +1,14 @@
 <?php
 
 use App\Domain\Actions\Actor;
-use App\Domain\Company\Company;
 use App\Domain\Steps\Actions\RecordStep;
 use App\Domain\Steps\StepKind;
 use App\Domain\Steps\Steps;
-use App\Support\Tenancy\CompanyContext;
 use Illuminate\Support\Str;
 use Illuminate\Testing\TestResponse;
 use Tests\Support\BusinessRegister\CompanyDetailsApi;
 use Tests\Support\Conversations;
+use Tests\Support\Firmy;
 use Tests\Support\Kontrakt;
 use Tests\Support\Proposals;
 
@@ -27,11 +26,6 @@ beforeEach(function () {
 function conversationMessage(mixed $test, string $entry, string $text): TestResponse
 {
     return $test->withToken($test->token)->putJson("/api/companies/{$test->company}/conversation/messages/{$entry}", ['text' => $text]);
-}
-
-function conversationCompany(string $id): Company
-{
-    return CompanyContext::run($id, fn () => Company::query()->findOrFail($id));
 }
 
 it('řemeslník napíše parťákovi a zpráva je v dnešním dni rozhovoru', function () {
@@ -64,7 +58,7 @@ it('opakovaný požadavek se stejným ID vrátí tentýž záznam; stejné ID s 
 
     $taken->assertStatus(422)->assertExactJson(['code' => 'entry_id_taken', 'message' => 'Záznam s tímto ID už existuje.']);
     Kontrakt::odpovida($taken, 'PUT', '/companies/{company}/conversation/messages/{entry}');
-    expect(Conversations::visible(conversationCompany($this->company), $this->userId))->toBe(1)
+    expect(Conversations::visible(Firmy::find($this->company), $this->userId))->toBe(1)
         ->and(Conversations::events($this->company))->toHaveCount(1);
 });
 
@@ -83,7 +77,7 @@ it('den rozhovoru je den firmy: po půlnoci v Praze je nový den, i když v UTC 
 });
 
 it('záznamy parťáka: text, blok, návrh a krok mají v aplikaci svá pole', function () {
-    $company = conversationCompany($this->company);
+    $company = Firmy::find($this->company);
     $proposal = Proposals::question($company, Proposals::room($company));
     $step = app(Steps::class)->record(Actor::system($company->id), new RecordStep(StepKind::Did), 'step:1')->data['step_id'];
     conversationMessage($this, (string) Str::uuid7(), 'Co dnes?')->assertOk();
@@ -110,7 +104,7 @@ it('dočtení po kurzoru vrátí, co přibylo, napříč dny a po stránkách', 
         conversationMessage($this, (string) Str::uuid7(), $text)->assertOk();
     }
     $this->travelTo('2026-11-10 07:00:00');
-    Conversations::assistantText(conversationCompany($this->company), $this->userId, 'třetí');
+    Conversations::assistantText(Firmy::find($this->company), $this->userId, 'třetí');
 
     $all = $this->withToken($this->token)->getJson("/api/companies/{$this->company}/conversation/entries?after_seq=0");
     $all->assertOk();

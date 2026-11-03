@@ -8,8 +8,9 @@ use App\Support\Registry\NamedRegistry;
 use Throwable;
 
 /**
- * Registr druhů záznamů rozhovoru (pod {@see ConversationServiceProvider::KINDS}). Druh přichází
- * ze vstupu příkazu, proto neznámý druh je odmítnutí, ne chyba nasazení.
+ * Registr druhů záznamů rozhovoru (pod {@see ConversationServiceProvider::KINDS}). Při zápisu druh
+ * přichází ze vstupu příkazu, proto neznámý druh je odmítnutí ({@see get()}); uložený řádek
+ * s druhem bez modulu je chyba nasazení ({@see stored()}).
  *
  * @extends NamedRegistry<EntryKind>
  */
@@ -23,6 +24,12 @@ final class EntryKinds extends NamedRegistry
     protected function type(): string
     {
         return EntryKind::class;
+    }
+
+    /** Modul druhu uloženého záznamu; chybějící modul je `LogicException`, ne odmítnutí čtenáře. */
+    public function stored(string $name): EntryKind
+    {
+        return $this->find($name) ?? throw parent::missing($name);
     }
 
     protected function missing(string $name): Throwable

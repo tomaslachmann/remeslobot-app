@@ -54,6 +54,6 @@ final class ConversationEntryResource extends JsonResource
     /** Modul druhu záznamu (typ návratu pomáhá odvodit tvar kontraktu). */
     private static function kind(ConversationEntry $entry): EntryKind
     {
-        return app(EntryKinds::class)->get($entry->kind);
+        return app(EntryKinds::class)->stored($entry->kind);
     }
 }

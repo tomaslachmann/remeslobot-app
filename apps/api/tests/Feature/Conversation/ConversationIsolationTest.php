@@ -5,8 +5,6 @@ use App\Domain\Actions\ActionContext;
 use App\Domain\Actions\Actions;
 use App\Domain\Actions\Actor;
 use App\Domain\Actions\Risk\Free\Free;
-use App\Domain\Company\Company;
-use App\Support\Tenancy\CompanyContext;
 use App\Support\Tenancy\UserContext;
 use Illuminate\Database\QueryException;
 use Illuminate\Support\Facades\DB;
@@ -42,35 +40,30 @@ function rawEntry(string $companyId, string $userId, string $contextUserId, ?str
     UserContext::run($contextUserId, fn () => app(Actions::class)->run(Actor::system($companyId), $insert));
 }
 
-function isolationCompany(string $id): Company
-{
-    return CompanyContext::run($id, fn () => Company::query()->findOrFail($id));
-}
-
 it('firma A s ID firmy B dostane 404 a do rozhovoru B nic nezapíše', function () {
     ['token' => $token] = CompanyDetailsApi::owner($this);
     ['company' => $foreign, 'user' => $owner] = CompanyDetailsApi::owner($this);
-    Conversations::assistantText(isolationCompany($foreign), $owner->id);
+    Conversations::assistantText(Firmy::find($foreign), $owner->id);
     $entry = (string) Str::uuid7();
 
     $this->withToken($token)->getJson("/api/companies/{$foreign}/conversation/day")->assertNotFound();
     $this->withToken($token)->getJson("/api/companies/{$foreign}/conversation/entries?after_seq=0")->assertNotFound();
     $this->withToken($token)->putJson("/api/companies/{$foreign}/conversation/messages/{$entry}", ['text' => 'Ahoj'])->assertNotFound();
 
-    expect(Conversations::visible(isolationCompany($foreign), $owner->id))->toBe(1);
+    expect(Conversations::visible(Firmy::find($foreign), $owner->id))->toBe(1);
 });
 
 it('kolega ve stejné firmě můj rozhovor nevidí, přes API ani v databázi', function () {
     ['token' => $token, 'company' => $company, 'user' => $owner] = CompanyDetailsApi::owner($this);
     ['token' => $colleagueToken, 'user' => $colleague] = CompanyDetailsApi::owner($this);
-    Firmy::clen(isolationCompany($company), $colleague, 'member');
+    Firmy::clen(Firmy::find($company), $colleague, 'member');
     $this->withToken($token)->putJson("/api/companies/{$company}/conversation/messages/".Str::uuid7(), ['text' => 'Jen pro Báru.'])->assertOk();
-    Conversations::assistantText(isolationCompany($company), $owner->id);
+    Conversations::assistantText(Firmy::find($company), $owner->id);
 
     $this->withToken($colleagueToken)->getJson("/api/companies/{$company}/conversation/day")->assertOk()->assertJsonCount(0, 'entries');
     $this->withToken($colleagueToken)->getJson("/api/companies/{$company}/conversation/entries?after_seq=0")->assertOk()->assertExactJson(['entries' => []]);
-    expect(Conversations::visible(isolationCompany($company), $colleague->id))->toBe(0)
-        ->and(Conversations::visible(isolationCompany($company), $owner->id))->toBe(2);
+    expect(Conversations::visible(Firmy::find($company), $colleague->id))->toBe(0)
+        ->and(Conversations::visible(Firmy::find($company), $owner->id))->toBe(2);
 });
 
 it('člen dvou firem vidí v každé firmě jen tamní rozhovor', function () {
@@ -148,4 +141,28 @@ it('ID záznamu, které už má záznam jiné firmy, je odmítnutí, ne chyba da
     $result = Conversations::append(Actor::tradesman($a->id, $inA), $inA, 'text_user', ['text' => 'A'], entryId: $id);
 
     expect($result->data['code'] ?? null)->toBe('entry_id_taken')->and(Conversations::visible($a, $inA))->toBe(0);
+});
+
+it('kolega s ID mého záznamu dostane entry_id_taken a nic z mého rozhovoru neuvidí', function () {
+    ['token' => $token, 'company' => $company, 'user' => $owner] = CompanyDetailsApi::owner($this);
+    ['token' => $colleagueToken, 'user' => $colleague] = CompanyDetailsApi::owner($this);
+    Firmy::clen(Firmy::find($company), $colleague, 'member');
+    $entry = (string) Str::uuid7();
+    $this->withToken($token)->putJson("/api/companies/{$company}/conversation/messages/{$entry}", ['text' => 'Jen pro Báru.'])->assertOk();
+
+    $taken = $this->withToken($colleagueToken)->putJson("/api/companies/{$company}/conversation/messages/{$entry}", ['text' => 'Jen pro Báru.']);
+
+    $taken->assertStatus(422)->assertExactJson(['code' => 'entry_id_taken', 'message' => 'Záznam s tímto ID už existuje.']);
+    expect(Conversations::visible(Firmy::find($company), $colleague->id))->toBe(0)
+        ->and(Conversations::visible(Firmy::find($company), $owner->id))->toBe(1);
+});
+
+it('zápis mimo UserContext vlastníka rozhovoru je chyba volajícího, ne odmítnutí', function () {
+    [$company] = Firmy::dve();
+    $me = Proposals::tradesman($company);
+    $colleague = Proposals::tradesman($company);
+
+    expect(fn () => Conversations::append(Actor::system($company->id), $me, 'text_assistant', ['text' => 'Souhrn dne.'], context: $colleague))
+        ->toThrow(LogicException::class, 'UserContext jeho vlastníka')
+        ->and(Conversations::visible($company, $me))->toBe(0);
 });

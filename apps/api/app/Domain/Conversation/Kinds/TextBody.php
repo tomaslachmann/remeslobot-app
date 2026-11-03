@@ -2,9 +2,9 @@
 
 namespace App\Domain\Conversation\Kinds;
 
+use App\Domain\Actions\PayloadFields;
 use App\Domain\Actions\Rejection;
 use App\Domain\Conversation\ConversationEntry;
-use App\Domain\Proposals\Types\PayloadFields;
 
 /**
  * Obsah textového záznamu `{"text": …}`, společný textu řemeslníka i parťáka. Hlídá jen tvar,

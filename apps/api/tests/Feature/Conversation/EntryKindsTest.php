@@ -69,3 +69,17 @@ it('parťák i systém píší záznamy parťáka a pořadí roste bez mezer', f
         ->and(Conversations::events($this->company->id))->toHaveCount(4)
         ->and(Conversations::events($this->company->id))->toContainNoPersonalData(['Co mám dnes?', 'Hotovo, fakturu mám připravenou.']);
 });
+
+it('ID uživatele velkými písmeny píše do téhož rozhovoru a navazuje v pořadí', function () {
+    $upper = Conversations::append(Actor::system($this->company->id), strtoupper($this->userId), 'text_assistant', ['text' => 'Souhrn dne.'], context: $this->userId);
+    $lower = Conversations::assistantText($this->company, $this->userId);
+
+    expect([$upper->data['seq'], $lower->data['seq']])->toBe([1, 2])
+        ->and(Conversations::events($this->company->id)[0]['payload']['user_id'])->toBe($this->userId)
+        ->and(Conversations::visible($this->company, $this->userId))->toBe(2);
+});
+
+it('uložený záznam s druhem bez modulu je chyba nasazení, ne odmítnutí čtenáře', function () {
+    expect(fn () => app(EntryKinds::class)->stored('voice_note'))->toThrow(LogicException::class, 'není registrovaný')
+        ->and(app(EntryKinds::class)->stored('text_user')->name())->toBe('text_user');
+});

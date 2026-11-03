@@ -2,12 +2,12 @@
 
 namespace App\Domain\Conversation\Kinds\ProposalRef;
 
+use App\Domain\Actions\PayloadFields;
 use App\Domain\Conversation\ConversationEntry;
 use App\Domain\Conversation\EntryAuthor;
 use App\Domain\Conversation\Kinds\EntryContent;
 use App\Domain\Conversation\Kinds\EntryKind;
 use App\Domain\Conversation\Kinds\EntryView;
-use App\Domain\Proposals\Types\PayloadFields;
 
 /**
  * Návrh v rozhovoru (CONTEXT: Návrh): odkaz `proposal_id`, prázdný obsah. Stav a obsah návrhu

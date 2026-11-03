@@ -12,7 +12,7 @@ final class UserTable
     public static function enableRls(string $table, string $column = 'user_id', ?string $connection = null): void
     {
         $db = DB::connection($connection);
-        $owner = $db->getQueryGrammar()->wrap($column).' = '.RowPolicies::CURRENT_USER;
+        $owner = RowPolicies::owner($db, $column);
         $write = "({$owner}) and (".RowPolicies::USER_ACTION.')';
         RowPolicies::enable($db, $table, [
             'select' => ['using' => $owner],

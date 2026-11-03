@@ -18,7 +18,6 @@ use App\Http\Resources\Conversation\ConversationEntryResource;
 use App\Http\Responses\ActionFailure;
 use App\Support\Tenancy\CompanyContext;
 use App\Support\Tenancy\UserContext;
-use Illuminate\Http\JsonResponse;
 
 /**
  * Rozhovor přihlášeného uživatele s parťákem ve firmě. Každý člen firmy vidí jen svůj rozhovor.
@@ -58,7 +57,7 @@ final class ConversationController extends Controller
      *
      * @throws Rejection
      */
-    public function message(MessageRequest $request, Conversation $conversation, string $company, string $entry): ConversationEntryResource|JsonResponse
+    public function message(MessageRequest $request, Conversation $conversation, string $company, string $entry): ConversationEntryResource
     {
         $userId = UserContext::active();
         $result = $conversation->append(
@@ -66,7 +65,8 @@ final class ConversationController extends Controller
             new AppendEntry(strtolower($entry), $userId, TextUserKind::NAME, ['text' => $request->string('text')->value()]),
         );
         if (! $result->ok()) {
-            return ActionFailure::from($result);
+            // Zápis záznamu verzi nehlídá, takže neúspěch je vždy odmítnutí (422), nikdy 409.
+            throw ActionFailure::rejection($result);
         }
 
         // Akce otevřela vlastní transakci; záznam pro odpověď se čte v kontextu téže firmy.

@@ -72,7 +72,7 @@ final class CompanyTable
     public static function ownedByUser(string $table, string $column = 'user_id', ?string $connection = null): void
     {
         $db = DB::connection($connection);
-        $owner = sprintf('%s = %s', $db->getQueryGrammar()->wrap($column), RowPolicies::CURRENT_USER);
+        $owner = RowPolicies::owner($db, $column);
         $db->statement(sprintf(
             'create policy company_user_owner on %s as restrictive for all using (%s) with check (%s)',
             $db->getQueryGrammar()->wrapTable($table), $owner, $owner,

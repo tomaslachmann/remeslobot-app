@@ -10,6 +10,7 @@ use App\Domain\Assistant\AssistantTurn;
 use App\Domain\Assistant\FallbackReason;
 use App\Domain\Assistant\Subjects\TurnInputs;
 use App\Domain\Assistant\TurnEnd;
+use App\Domain\Rooms\InitiatedBy;
 use App\Support\Registry\Named;
 
 /**
@@ -50,6 +51,13 @@ interface TurnMode extends Named
      * @return list<string>
      */
     public function sources(): array;
+
+    /**
+     * Nejvolnější původ odchozí zprávy, který smí nést návrh založený tahem v tomto režimu
+     * (rozhovor se zákazníkem `reply`, diktát řemeslníka `tradesman`, jinak `assistant`).
+     * Původ z obsahu návrhu ho nepřekročí (review #186, S3).
+     */
+    public function proposalOrigin(): InitiatedBy;
 
     /**
      * Konec tahu: model odpověděl bez volání nástrojů. Modul předá, co režim předává (invariant

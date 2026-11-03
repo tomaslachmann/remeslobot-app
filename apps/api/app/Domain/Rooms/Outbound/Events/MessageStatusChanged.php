@@ -1,0 +1,44 @@
+<?php
+
+namespace App\Domain\Rooms\Outbound\Events;
+
+use App\Domain\Events\Schema\Field;
+use App\Domain\Rooms\Outbound\OutboundStatus;
+use App\Domain\Rooms\Outbound\Questions\WithdrawalQuestion;
+
+/**
+ * Odchozí zpráva změnila stav (datový model §9.4); obsah ani adresát v payloadu nejsou. Nese
+ * pokus a kód důvodu, ať konzumenti (deník, otázky řemeslníkovi) pracují se stavem v okamžiku
+ * změny, ne s aktuálním, a `ask`: jakou otázku řemeslníkovi stažení zakládá (modul
+ * {@see WithdrawalQuestion}). Stažení při převzetí nese den firmy (`local_date`), za který převzetí
+ * počítalo strop; podle něj vznikne otázka po stropu (review #186, kolo 3, O2).
+ */
+final class MessageStatusChanged implements AsksTradesman
+{
+    public function name(): string
+    {
+        return 'room.message_status_changed';
+    }
+
+    public function version(): int
+    {
+        return 1;
+    }
+
+    public function aggregate(): string
+    {
+        return 'room_message';
+    }
+
+    public function payload(): array
+    {
+        return [
+            'room_id' => Field::id(),
+            'status' => Field::oneOf(...OutboundStatus::cases()),
+            'attempt' => Field::integer(),
+            'reason' => Field::code()->nullable(),
+            'ask' => Field::code()->nullable(),
+            'local_date' => Field::date()->nullable(),
+        ];
+    }
+}

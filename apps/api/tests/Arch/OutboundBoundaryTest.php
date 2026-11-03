@@ -4,6 +4,7 @@ use App\Domain\Rooms\Outbound\CustomerOutbox;
 use App\Domain\Rooms\Outbound\MessageTemplate;
 use App\Domain\Rooms\Outbound\OutboundMessage;
 use App\Domain\Rooms\Outbound\OutboundMessages;
+use App\Domain\Rooms\Outbound\OutboundQueue;
 use Tests\Support\Arch\PhpFiles;
 
 /*
@@ -37,7 +38,7 @@ function templateViolations(ReflectionClass $class): array
 
 arch('odchozí zprávu zákazníkovi skládá jen hranice CustomerOutbox')
     ->expect(OutboundMessage::class)
-    ->toOnlyBeUsedIn([CustomerOutbox::class, OutboundMessages::class, 'Tests']);
+    ->toOnlyBeUsedIn([CustomerOutbox::class, OutboundMessages::class, OutboundQueue::class, 'Tests']);
 
 test('šablony zpráv jsou final třídy bez textu v konstruktoru', function () {
     $templates = array_values(array_filter(

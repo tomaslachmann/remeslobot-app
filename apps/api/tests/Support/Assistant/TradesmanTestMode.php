@@ -10,6 +10,7 @@ use App\Domain\Assistant\FallbackReason;
 use App\Domain\Assistant\Modes\TurnMode;
 use App\Domain\Assistant\Subjects\TurnInputs;
 use App\Domain\Assistant\TurnEnd;
+use App\Domain\Rooms\InitiatedBy;
 
 /**
  * Režim registrovaný jen v testu: jádro tahu ho obslouží bez jediné změny. Vstupy bere z kanálu
@@ -49,6 +50,11 @@ final class TradesmanTestMode implements TurnMode
     public function toolCallLimit(): int
     {
         return self::$limit;
+    }
+
+    public function proposalOrigin(): InitiatedBy
+    {
+        return InitiatedBy::Tradesman;
     }
 
     public function instructions(): string

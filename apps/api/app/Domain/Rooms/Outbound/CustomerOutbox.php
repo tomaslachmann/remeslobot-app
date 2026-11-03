@@ -8,20 +8,25 @@ use App\Domain\Actions\Result;
 use App\Domain\Company\Persona\AssistantPersonas;
 use App\Domain\Rooms\Channels\Channels;
 use App\Domain\Rooms\InitiatedBy;
+use App\Domain\Rooms\MessageDirection;
+use App\Domain\Rooms\Outbound\Actions\RequeueMessage;
+use App\Domain\Rooms\RoomMessage;
 use App\Domain\Rooms\RoomTimeline;
 use App\Support\Tenancy\CompanyContext;
 use Illuminate\Contracts\Container\Container;
+use Illuminate\Support\Str;
 use LogicException;
 
 /**
  * Hranice odchozích zpráv parťáka zákazníkovi: jediné místo, kudy zprávu do místnosti předává
  * tah (šablona) i exekutor návrhů (schválená odpověď). Určí kanál (jediné pravidlo výběru,
- * {@see self::channel()}), personu a jestli zpráva nese oznámení AI, a předá ji portu
+ * {@see self::send()}), vstup, na který zpráva odpovídá, a personu, a předá ji portu
  * {@see OutboundMessages}.
  *
- * Oznámení AI nese první zpráva parťáka v kanálu místnosti. Posuzuje se podle pořadí zpráv
- * místnosti, ne podle hodin: u odpovědi na vstup (`$replyTo`) jen zprávy parťáka před ním, takže
- * opakované předání téže odpovědi po pádu složí stejnou zprávu (stejný klíč, stejný obsah).
+ * Oznámení AI tu nerozhoduje: přidá ho odchozí zpráva až při převzetí k odeslání, podle zpráv,
+ * které zákazníkovi v kanálu opravdu odešly (ADR 0033). Zpráva z hranice proto nezávisí na
+ * stavu dřívějších zpráv a opakované předání po pádu složí stejnou zprávu (stejný klíč, stejný
+ * obsah), i když řemeslník mezitím něco vrátil.
  *
  * Když není kam odpovědět (vstup zmizel, místnost nemá příchozí zprávu), vrátí odmítnutí
  * {@see RefuseOutbound} s kódem, ne výjimku: exekutor návrhů je jeden konzument pro všechny
@@ -37,12 +42,6 @@ final readonly class CustomerOutbox
         private Actions $actions,
     ) {}
 
-    /** Jsou odchozí zprávy (#36) napojené? Bez nich zákazník nic nedostane. */
-    public function available(): bool
-    {
-        return $this->container->bound(OutboundMessages::class);
-    }
-
     /** Je `$inputId` příchozí zpráva místnosti `$roomId` (vstup, na který jde odpovědět)? */
     public function canReplyTo(string $roomId, string $inputId): bool
     {
@@ -50,25 +49,56 @@ final readonly class CustomerOutbox
     }
 
     /**
-     * Jediné pravidlo výběru kanálu: kanál vstupu, na který zpráva odpovídá (`$replyTo`; `null` =
-     * poslední příchozí zprávy místnosti), převedený modulem kanálu na kanál psané odpovědi (na
-     * hovor SMS, ADR 0036). Zmizelý vstup se nenahrazuje jinou zprávou.
+     * Jde odchozí zprávu `$messageId` místnosti `$roomId` po souhlasu řemeslníka poslat znovu
+     * ({@see RequeueMessage::resendable()}; `$reason` = důvod, proč ji dispečer stáhl)?
+     */
+    public function resendable(string $roomId, string $messageId, ?string $reason): bool
+    {
+        $message = Str::isUuid($messageId)
+            ? RoomMessage::query()->whereKey($messageId)->where('room_id', $roomId)->where('direction', MessageDirection::Outbound)->first()
+            : null;
+
+        return $message !== null && RequeueMessage::resendable($message, $reason);
+    }
+
+    /**
+     * Jediné pravidlo výběru kanálu (rozhodnutí zakladatele 3. 11. 2026: „když zákazník píše
+     * sms odpovídáme sms, pokud neřekne zavolejte mi a naopak“):
+     * - odpovídá se kanálem vstupu, na který zpráva odpovídá (`$replyTo`; `null` = poslední
+     *   příchozí zpráva místnosti), převedeným modulem kanálu na kanál psané odpovědi (na
+     *   vzkaz z hovoru SMS, ADR 0036). Zmizelý vstup se nenahrazuje jinou zprávou;
+     * - odpověď tahu v rozhovoru na hovor ({@see OutboundContent::partOfConversation()}) se
+     *   neposílá psaně: řekne ji Bára v hovoru (`spoken_in_call`, šev pro #45). Zahajovaná zpráva
+     *   a zpráva na pokyn řemeslníka jde po hovoru psaně;
+     * - když si zákazník řekl o jiný kanál, jde zpráva jím (`$via`). Že si o něj řekl, pozná
+     *   model, ne kód; kanál předá tah nebo návrh výslovně. Šev pro #104 (nástroj tahu), moje
+     *   rozhodnutí (implementace). Hovor (`zavolejte mi`) je `spoken_in_call` pro #45.
      *
      * @param  string|null  $replyTo  vstup místnosti, na který zpráva odpovídá
+     * @param  string|null  $via  kanál, o který si zákazník řekl (určí model), jinak `null`
      */
-    public function send(Actor $actor, string $roomId, MessageTemplate|ApprovedReply $content, InitiatedBy $initiatedBy, string $idempotencyKey, ?string $replyTo = null): Result
+    public function send(Actor $actor, string $roomId, MessageTemplate|ApprovedReply $content, InitiatedBy $initiatedBy, string $idempotencyKey, ?string $replyTo = null, ?string $via = null): Result
     {
         $companyId = $actor->companyId ?? throw new LogicException('Zprávu zákazníkovi posílá parťák za firmu.');
-        $message = CompanyContext::run($companyId, function () use ($companyId, $roomId, $content, $initiatedBy, $replyTo) {
-            $inbound = $this->timeline->replyChannel($roomId, $replyTo);
+        $message = CompanyContext::run($companyId, function () use ($companyId, $roomId, $content, $initiatedBy, $replyTo, $via) {
+            $inbound = $this->timeline->replyInput($roomId, $replyTo);
             if ($inbound === null) {
                 return RefuseOutbound::nowhere($roomId, $replyTo);
             }
-            $channel = $this->channels->get($inbound)->replyVia();
-            $persona = $this->personas->of($companyId);
-            $disclosure = $this->timeline->assistantWrote($roomId, $channel, $replyTo) ? null : AiDisclosure::text($persona);
+            $asked = $via === null ? null : $this->channels->find($via);
+            if ($via !== null && $asked === null) {
+                return RefuseOutbound::unknownChannel($roomId, $replyTo, $via);
+            }
+            $source = $this->channels->get($inbound->channel);
+            // Kanál na přání zákazníka mluvený = hovor; jinak jen odpověď v rozhovoru na hovor.
+            $spoken = $asked !== null ? $asked->spokenReplies() : ($source->spokenReplies() && $content->partOfConversation());
 
-            return new OutboundMessage($roomId, $channel, $content, $initiatedBy, $persona, $disclosure);
+            if ($spoken) {
+                return RefuseOutbound::spoken($roomId, $replyTo);
+            }
+            $channel = ($asked ?? $source)->replyVia();
+
+            return new OutboundMessage($companyId, $roomId, $channel, $inbound->id, $content, $initiatedBy, $this->personas->of($companyId));
         });
 
         // Odmítnutí má vlastní klíč: klíč zprávy patří portu (#36) a jeho záznamu příkazu.

@@ -7,6 +7,8 @@ use App\Domain\Actions\ActionContext;
 use App\Domain\Actions\Rejection;
 use App\Domain\Rooms\AuthorKind;
 use App\Domain\Rooms\MessageDirection;
+use App\Domain\Rooms\Outbound\OutboundStatus;
+use App\Domain\Rooms\Outbound\Windows\Company\CompanyWindow;
 use App\Domain\Rooms\RoomMessage;
 
 /**
@@ -36,6 +38,11 @@ final readonly class WriteOutbound implements Action
             'author_kind' => AuthorKind::Assistant,
             'channel' => $this->channel,
             'body' => $this->body,
+            'status' => OutboundStatus::Sent,
+            'initiated_by' => $this->initiatedBy,
+            'dispatch_after' => now(),
+            'send_window' => CompanyWindow::NAME,
+            'local_date' => now()->format('Y-m-d'),
             ...($this->createdAt === null ? [] : ['created_at' => $this->createdAt]),
         ]);
 

@@ -8,23 +8,19 @@ use App\Domain\Rooms\InitiatedBy;
 /**
  * Odchozí zpráva parťáka zákazníkovi, jak ji dostane port {@see OutboundMessages} (#36).
  * Skládá ji jen {@see CustomerOutbox} (hlídá architektonický test): obsah je šablona z kódu,
- * nebo schválená odpověď, nikdy volný text; oznámení AI, když ho zpráva nese, je její začátek.
+ * nebo schválená odpověď, nikdy volný text. Oznámení AI v ní není: přidá ho odchozí zpráva až
+ * při převzetí k odeslání (ADR 0033).
  */
 final readonly class OutboundMessage
 {
     public function __construct(
+        public string $companyId,
         public string $roomId,
         public string $channel,
+        /** Příchozí zpráva, na kterou zpráva odpovídá (komu a na jaký kontakt ji poslat). */
+        public string $replyToId,
         public MessageTemplate|ApprovedReply $content,
         public InitiatedBy $initiatedBy,
         public AssistantPersona $persona,
-        /** Oznámení AI, kterým zpráva musí začínat; `null` = parťák už v kanálu psal. */
-        public ?string $disclosure,
     ) {}
-
-    /** Text zprávy s oznámením AI na začátku, když ho nese. */
-    public function prefixed(string $body): string
-    {
-        return $this->disclosure === null ? $body : "{$this->disclosure} {$body}";
-    }
 }

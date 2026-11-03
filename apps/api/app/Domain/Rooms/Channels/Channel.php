@@ -25,4 +25,23 @@ interface Channel extends Named
      * se odpovídá SMS na číslo volajícího (ADR 0036). Vybírá ho jen hranice odchozích zpráv.
      */
     public function replyVia(): string;
+
+    /**
+     * Má odchozí zpráva tímto kanálem okno na vrácení (ADR 0038, 0041)? Mail a SMS ano, živý
+     * chat ve výloze a hovor ne: zákazník čeká odpověď hned. Délku okna určuje jádro.
+     */
+    public function undoable(): bool;
+
+    /**
+     * Kolik hodin od konce okna na vrácení smí zpráva tímto kanálem čekat ve frontě, než ji dispečer sám
+     * neodešle a zeptá se řemeslníka („Poslat i tak?“); `null` = bez omezení.
+     */
+    public function maxQueueHours(): ?int;
+
+    /**
+     * Říká se odpověď parťáka v rozhovoru na vstup z tohoto kanálu přímo v něm (hovor)? Pak ji
+     * neposílá hranice odchozích zpráv psaně: šablonu tahu odmítne (`spoken_in_call`) a řekne ji
+     * modul hovoru (#45). Schválená psaná odpověď jde dál kanálem {@see replyVia()} (ADR 0036).
+     */
+    public function spokenReplies(): bool;
 }

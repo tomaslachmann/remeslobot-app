@@ -10,15 +10,46 @@ use App\Domain\Rooms\Channels\Email\EmailChannel;
 use App\Domain\Rooms\Channels\Phone\PhoneChannel;
 use App\Domain\Rooms\Channels\Share\ShareChannel;
 use App\Domain\Rooms\Channels\Sms\SmsChannel;
+use App\Domain\Rooms\Channels\Sms\SmsTransport;
 use App\Domain\Rooms\Channels\Storefront\StorefrontChannel;
+use App\Domain\Rooms\Channels\Storefront\StorefrontTransport;
+use App\Domain\Rooms\Channels\Transport;
+use App\Domain\Rooms\Channels\Transports;
 use App\Domain\Rooms\Events\MessageReceived;
+use App\Domain\Rooms\Outbound\Consumers\RecordMessageSteps;
+use App\Domain\Rooms\Outbound\Dispatch\DispatchCommand;
+use App\Domain\Rooms\Outbound\Events\MessageHeld;
+use App\Domain\Rooms\Outbound\Events\MessageQueued;
+use App\Domain\Rooms\Outbound\Events\MessageStatusChanged;
+use App\Domain\Rooms\Outbound\Events\OutboundSettingsChanged;
+use App\Domain\Rooms\Outbound\Origins\Assistant\AssistantOrigin;
+use App\Domain\Rooms\Outbound\Origins\MessageOrigin;
+use App\Domain\Rooms\Outbound\Origins\MessageOrigins;
+use App\Domain\Rooms\Outbound\Origins\Reply\ReplyOrigin;
+use App\Domain\Rooms\Outbound\Origins\Tradesman\TradesmanOrigin;
+use App\Domain\Rooms\Outbound\OutboundMessages;
+use App\Domain\Rooms\Outbound\OutboundQueue;
+use App\Domain\Rooms\Outbound\Questions\AskTradesman;
+use App\Domain\Rooms\Outbound\Questions\Limit\LimitQuestion;
+use App\Domain\Rooms\Outbound\Questions\Resend\ResendQuestion;
+use App\Domain\Rooms\Outbound\Questions\Weekend\WeekendQuestion;
+use App\Domain\Rooms\Outbound\Questions\WithdrawalQuestion;
+use App\Domain\Rooms\Outbound\Questions\WithdrawalQuestions;
+use App\Domain\Rooms\Outbound\Rechecks\CustomerWrote\CustomerWroteRecheck;
+use App\Domain\Rooms\Outbound\Rechecks\Recheck;
+use App\Domain\Rooms\Outbound\Rechecks\Rechecks;
+use App\Domain\Rooms\Outbound\Windows\Company\CompanyWindow;
+use App\Domain\Rooms\Outbound\Windows\MessageWindow;
+use App\Domain\Rooms\Outbound\Windows\MessageWindows;
+use App\Domain\Rooms\Outbound\Windows\Weekends\WeekendWindow;
 use App\Domain\Rooms\Screening\SenderScreen;
 use App\Domain\Rooms\Screening\SenderScreens;
 use Illuminate\Contracts\Foundation\Application;
 use Illuminate\Support\ServiceProvider;
 
 /**
- * Modul místností: kanály, filtry odesílatelů a typy událostí.
+ * Modul místností: kanály a jejich odeslání, filtry odesílatelů, odchozí zprávy (původy,
+ * přeověření, strop zahajovaných zpráv, dispečer) a typy událostí.
  */
 final class RoomsServiceProvider extends ServiceProvider
 {
@@ -31,6 +62,21 @@ final class RoomsServiceProvider extends ServiceProvider
      */
     public const string SENDER_SCREENS = 'rooms.sender_screens';
 
+    /** Odeslání kanálů ({@see Transport}); kanál bez odeslání nechá zprávy ve frontě. */
+    public const string TRANSPORTS = 'rooms.transports';
+
+    /** Původy odchozí zprávy ({@see MessageOrigin}). */
+    public const string ORIGINS = 'rooms.origins';
+
+    /** Přeověření zahajované zprávy před odesláním ({@see Recheck}), v modulu, kterému patří. */
+    public const string RECHECKS = 'rooms.rechecks';
+
+    /** Otázky řemeslníkovi po stažení odchozí zprávy ({@see WithdrawalQuestion}). */
+    public const string QUESTIONS = 'rooms.outbound_questions';
+
+    /** Okna zahajovaných zpráv podle obsahu ({@see MessageWindow}). */
+    public const string WINDOWS = 'rooms.outbound_windows';
+
     public function register(): void
     {
         $this->app->tag([StorefrontChannel::class, SmsChannel::class, EmailChannel::class, PhoneChannel::class, ShareChannel::class], self::CHANNELS);
@@ -41,6 +87,28 @@ final class RoomsServiceProvider extends ServiceProvider
         // Ne singleton: testy přidávají filtry pod tag a registr se má sestavit znovu.
         $this->app->bind(SenderScreens::class, fn (Application $app) => new SenderScreens($app->tagged(self::SENDER_SCREENS)));
 
-        $this->app->tag([MessageReceived::class], EventsServiceProvider::TYPES);
+        // Ne singletony: testy přidávají moduly pod tag a registr se má sestavit znovu.
+        $this->app->tag([StorefrontTransport::class, SmsTransport::class], self::TRANSPORTS);
+        $this->app->bind(Transports::class, fn (Application $app) => new Transports($app->tagged(self::TRANSPORTS), $app->make(Channels::class)));
+        $this->app->tag([CustomerWroteRecheck::class], self::RECHECKS);
+        $this->app->bind(Rechecks::class, fn (Application $app) => new Rechecks($app->tagged(self::RECHECKS)));
+        $this->app->tag([LimitQuestion::class, ResendQuestion::class, WeekendQuestion::class], self::QUESTIONS);
+        $this->app->bind(WithdrawalQuestions::class, fn (Application $app) => new WithdrawalQuestions($app->tagged(self::QUESTIONS)));
+        $this->app->tag([CompanyWindow::class, WeekendWindow::class], self::WINDOWS);
+        $this->app->bind(MessageWindows::class, fn (Application $app) => new MessageWindows($app->tagged(self::WINDOWS)));
+        $this->app->tag([AssistantOrigin::class, TradesmanOrigin::class, ReplyOrigin::class], self::ORIGINS);
+        $this->app->singleton(MessageOrigins::class, fn (Application $app) => new MessageOrigins($app->tagged(self::ORIGINS)));
+
+        $this->app->tag([RecordMessageSteps::class, AskTradesman::class], EventsServiceProvider::CONSUMERS);
+        $this->app->bind(OutboundMessages::class, OutboundQueue::class);
+
+        $this->app->tag([MessageReceived::class, MessageQueued::class, MessageStatusChanged::class, MessageHeld::class, OutboundSettingsChanged::class], EventsServiceProvider::TYPES);
+    }
+
+    public function boot(): void
+    {
+        if ($this->app->runningInConsole()) {
+            $this->commands([DispatchCommand::class]);
+        }
     }
 }

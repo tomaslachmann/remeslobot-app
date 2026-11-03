@@ -2,9 +2,12 @@
 
 namespace App\Domain\Events\Schema;
 
+use App\Support\Registry\Named;
+use App\Support\Time\LocalDate;
 use BackedEnum;
 use Closure;
 use Illuminate\Support\Str;
+use InvalidArgumentException;
 
 /**
  * Pole payloadu události (ADR 0040). Volný text schéma vyjádřit nejde: payload nese jen
@@ -30,6 +33,29 @@ final readonly class Field
     public static function integer(): self
     {
         return new self(fn (mixed $value) => is_int($value));
+    }
+
+    /** Stálý kód bez osobních údajů (důvod, jméno modulu): tvar {@see Named::PATTERN}. */
+    public static function code(): self
+    {
+        return new self(fn (mixed $value) => is_string($value) && preg_match('/'.Named::PATTERN.'/', $value) === 1);
+    }
+
+    /** Den firmy (`Y-m-d`), ne okamžik: třeba den, za který se počítal strop. */
+    public static function date(): self
+    {
+        return new self(function (mixed $value) {
+            if (! is_string($value)) {
+                return false;
+            }
+            try {
+                LocalDate::fromString($value);
+            } catch (InvalidArgumentException) {
+                return false;
+            }
+
+            return true;
+        });
     }
 
     public static function boolean(): self

@@ -369,6 +369,20 @@ _Kód_: Channel
 Kdo odchozí zprávu zákazníkovi zahájil: parťák sám (Hlídač, urgence), řemeslník pokynem, nebo jde o odpověď zákazníkovi, který psal nebo volal první. Tiché hodiny a strop zpráv drží jen zprávy zahájené parťákem. U návrhu ke schválení se určí při jeho vzniku a schválení ho nezmění.
 _Kód_: InitiatedBy (`assistant`, `tradesman`, `reply`)
 
+**Tiché hodiny**:
+Doba, kdy parťák zákazníkovi sám nezahajuje zprávy; zpráva počká na začátek okna, ve kterém smí psát. Okno je nastavení firmy (výchozí Po–Pá 8–18, ve svátek ne) a mění ho jen řemeslník; připomínka termínu smí odejít i o víkendu v běžných denních hodinách, ledaže řemeslník víkend výslovně zakázal (pak se ho parťák hned při zdržení zeptá, jestli zákaz platí i pro připomínky, jednou za firmu a po odpovědi už ne; s „smí“ zdržená připomínka odejde ještě ve lhůtě). Nad ním platí pevná zeď 22:00–06:00, kterou žádné nastavení nepřebije. Odpovědi a zprávy na pokyn řemeslníka se netýkají.
+_Kód_: QuietHours, InitiationWindow, MessageWindow
+_Avoid_: noční klid, pracovní doba (to je kalendář firmy)
+
+**Okno na vrácení**:
+Minuta po zařazení zprávy mailem nebo SMS, kdy ji řemeslník může ťuknutím Vrátit zastavit. Výloha a hovor ho nemají.
+_Kód_: `dispatch_after`, UndoMessage
+_Avoid_: storno, smazání zprávy
+
+**Mluvím jen já**:
+Režim u zákazníka, ve kterém parťák za řemeslníka nic neříká: zákazník dostane jen šablonu předání a odpověď jde řemeslníkovi jako návrh.
+_Kód_: ReplyMode::Silent
+
 **Zpráva**:
 Jedna věc poslaná do místnosti nebo z ní, vždy s autorem (zákazník, parťák, nebo řemeslník osobně) a kanálem. Hovor je také zpráva, se záznamem a přepisem.
 _Kód_: Message

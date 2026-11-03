@@ -2,6 +2,7 @@
 
 namespace App\Domain\Users\Consents;
 
+use App\Domain\Users\LegalDocuments\LegalText;
 use App\Domain\Users\SignIn\SignInRejected;
 use App\Support\Registry\NamedRegistry;
 
@@ -23,16 +24,29 @@ final class Consents extends NamedRegistry
     }
 
     /**
-     * Jediná kontrola souhlasů při registraci: dané musí být všechny registrované a nic navíc.
+     * Jediná kontrola souhlasů při registraci: dané musí být všechny registrované a nic navíc,
+     * každý v aktuálním znění (verze i otisk) a s aktuálními texty obrazovky registrace (#177).
      *
-     * @param  list<string>  $given
+     * @param  LegalText  $registrationScreen  aktuální texty obrazovky registrace
      *
-     * @throws SignInRejected chybějící nebo neznámý souhlas
+     * @throws SignInRejected chybějící nebo neznámý souhlas, chybějící texty obrazovky, staré nebo jiné znění
      */
-    public function assertGiven(array $given): void
+    public function assertGiven(GivenConsents $given, LegalText $registrationScreen): void
     {
-        if ($this->missingFrom($given) !== [] || array_diff($given, $this->names()) !== []) {
+        $names = $given->names();
+
+        if ($this->missingFrom($names) !== [] || array_diff($names, $this->names()) !== [] || $given->registrationScreen === null) {
             throw SignInRejected::consentsRequired();
+        }
+
+        foreach ($given->consents as $name => $reference) {
+            if (! $this->get($name)->current()->matches($reference)) {
+                throw SignInRejected::consentsOutdated();
+            }
+        }
+
+        if (! $registrationScreen->matches($given->registrationScreen)) {
+            throw SignInRejected::consentsOutdated();
         }
     }
 

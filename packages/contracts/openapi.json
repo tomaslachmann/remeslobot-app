@@ -472,7 +472,7 @@
         "/auth/{method}": {
             "post": {
                 "operationId": "auth.sign-in",
-                "description": "Telefon pos\u00edl\u00e1 `phone` a `code` (k\u00f3d z `/auth/phone/code`), Apple a Google `id_token`.\nNov\u00fd u\u017eivatel mus\u00ed poslat v\u0161echny souhlasy, jinak dostane `consents_required` a k\u00f3d\nz SMS plat\u00ed d\u00e1l; registrace zalo\u017e\u00ed i firmu s n\u00edm jako vlastn\u00edkem (201). Po registraci\np\u0159es Apple \u010di Google chyb\u00ed telefon (`missing`). P\u011bt \u0161patn\u00fdch k\u00f3d\u016f zamkne \u010d\u00edslo na\n15 minut (`locked`, `Retry-After`). Apple a Google pos\u00edlaj\u00ed i `nonce` z `/auth/nonce`.\nZa\u0159\u00edzen\u00ed, kter\u00e9 pat\u0159\u00ed jin\u00e9mu p\u0159ihl\u00e1\u0161en\u00e9mu u\u017eivateli, vrac\u00ed `device_taken`; aplikace pak\nvygeneruje nov\u00e9 ID za\u0159\u00edzen\u00ed (po odhl\u00e1\u0161en\u00ed je za\u0159\u00edzen\u00ed voln\u00e9).",
+                "description": "Telefon pos\u00edl\u00e1 `phone` a `code` (k\u00f3d z `/auth/phone/code`), Apple a Google `id_token`.\nNov\u00fd u\u017eivatel mus\u00ed poslat v\u0161echny souhlasy s verz\u00ed a otiskem zn\u011bn\u00ed, kter\u00e9 vid\u011bl, a verzi\na otisk text\u016f obrazovky registrace (`registration_texts`), jinak dostane `consents_required`.\nKdy\u017e zn\u011bn\u00ed nen\u00ed aktu\u00e1ln\u00ed, dostane `consents_outdated` a m\u00e1 ho na\u010d\u00edst znovu. V obou\np\u0159\u00edpadech k\u00f3d z SMS plat\u00ed d\u00e1l; registrace zalo\u017e\u00ed i firmu s n\u00edm jako vlastn\u00edkem (201). Po registraci\np\u0159es Apple \u010di Google chyb\u00ed telefon (`missing`). P\u011bt \u0161patn\u00fdch k\u00f3d\u016f zamkne \u010d\u00edslo na\n15 minut (`locked`, `Retry-After`). Apple a Google pos\u00edlaj\u00ed i `nonce` z `/auth/nonce`.\nZa\u0159\u00edzen\u00ed, kter\u00e9 pat\u0159\u00ed jin\u00e9mu p\u0159ihl\u00e1\u0161en\u00e9mu u\u017eivateli, vrac\u00ed `device_taken`; aplikace pak\nvygeneruje nov\u00e9 ID za\u0159\u00edzen\u00ed (po odhl\u00e1\u0161en\u00ed je za\u0159\u00edzen\u00ed voln\u00e9).",
                 "summary": "P\u0159ihl\u00e1\u0161en\u00ed \u010di registrace (telefon s k\u00f3dem z SMS, Apple, Google)",
                 "tags": [
                     "SignIn"
@@ -751,7 +751,7 @@
             },
             "SignInRequest": {
                 "type": "object",
-                "description": "P\u0159ihl\u00e1\u0161en\u00ed libovoln\u00fdm zp\u016fsobem: \u00fadaje podle modulu zp\u016fsobu ({@see CredentialsRules}),\nza\u0159\u00edzen\u00ed a souhlasy (povinn\u00e9 jen pro registraci nov\u00e9ho u\u017eivatele).",
+                "description": "P\u0159ihl\u00e1\u0161en\u00ed libovoln\u00fdm zp\u016fsobem: \u00fadaje podle modulu zp\u016fsobu ({@see CredentialsRules}),\nza\u0159\u00edzen\u00ed, souhlasy a texty obrazovky registrace (povinn\u00e9 jen pro registraci nov\u00e9ho u\u017eivatele).",
                 "properties": {
                     "phone": {
                         "type": "string",
@@ -795,12 +795,48 @@
                     },
                     "consents": {
                         "type": "array",
+                        "description": "Jen nov\u00fd u\u017eivatel: ka\u017ed\u00fd povinn\u00fd souhlas s verz\u00ed a otiskem zn\u011bn\u00ed, kter\u00e9 vid\u011bl\n(endpoint dokument\u016f, #179). Jin\u00e9 ne\u017e aktu\u00e1ln\u00ed zn\u011bn\u00ed registrace odm\u00edtne (`consents_outdated`).",
                         "items": {
-                            "type": "string",
-                            "enum": [
-                                "terms",
-                                "ai_assistant"
+                            "type": "object",
+                            "properties": {
+                                "name": {
+                                    "type": "string",
+                                    "enum": [
+                                        "terms",
+                                        "ai_assistant"
+                                    ]
+                                },
+                                "version": {
+                                    "type": "string",
+                                    "maxLength": 32
+                                },
+                                "hash": {
+                                    "type": "string",
+                                    "minLength": 64,
+                                    "maxLength": 64
+                                }
+                            },
+                            "required": [
+                                "name",
+                                "version",
+                                "hash"
                             ]
+                        },
+                        "uniqueItems": true
+                    },
+                    "registration_texts": {
+                        "type": "object",
+                        "description": "Jen nov\u00fd u\u017eivatel: verze a otisk text\u016f obrazovky registrace, u kter\u00fdch souhlasy od\u0161krtl.",
+                        "properties": {
+                            "version": {
+                                "type": "string",
+                                "maxLength": 32
+                            },
+                            "hash": {
+                                "type": "string",
+                                "minLength": 64,
+                                "maxLength": 64
+                            }
                         }
                     }
                 },

@@ -12,6 +12,7 @@ use App\Domain\Company\MembershipRole;
 use App\Domain\Users\AccessTokens;
 use App\Domain\Users\Actions\AddVerifiedIdentity;
 use App\Domain\Users\Actions\RegisterUser;
+use App\Domain\Users\Consents\GivenConsents;
 use App\Domain\Users\DeviceInfo;
 use App\Domain\Users\Methods\SignInMethod;
 use App\Domain\Users\Methods\SignInMethods;
@@ -39,11 +40,11 @@ final readonly class SignIn
 
     /**
      * @param  array<string, mixed>  $credentials
-     * @param  list<string>  $consents  jména souhlasů z registru
+     * @param  GivenConsents  $consents  souhlasy a texty obrazovky registrace; posuzují se jen při registraci
      *
      * @throws SignInRejected
      */
-    public function enter(string $method, array $credentials, SignInOrigin $origin, DeviceInfo $device, array $consents, ?string $name = null): SignInResult
+    public function enter(string $method, array $credentials, SignInOrigin $origin, DeviceInfo $device, GivenConsents $consents, ?string $name = null): SignInResult
     {
         $signInMethod = $this->methods->get($method);
 
@@ -80,8 +81,7 @@ final readonly class SignIn
         });
     }
 
-    /** @param list<string> $consents */
-    private function signIn(SignInMethod $method, string $identifier, DeviceInfo $device, array $consents, ?string $name): SignInResult
+    private function signIn(SignInMethod $method, string $identifier, DeviceInfo $device, GivenConsents $consents, ?string $name): SignInResult
     {
         $existing = $this->find($method, $identifier);
         $userId = $existing ?? (string) Str::uuid7();
@@ -104,8 +104,7 @@ final readonly class SignIn
         return is_string($userId) ? $userId : null;
     }
 
-    /** @param list<string> $consents */
-    private function register(string $userId, string $kind, string $identifier, array $consents, ?string $name): void
+    private function register(string $userId, string $kind, string $identifier, GivenConsents $consents, ?string $name): void
     {
         $this->asVerified($kind, $identifier, fn () => $this->succeeded(
             $this->actions->run(Actor::user($userId), new RegisterUser($kind, $identifier, $consents, $name)),

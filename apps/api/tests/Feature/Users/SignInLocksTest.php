@@ -8,7 +8,7 @@ use Tests\TestCase;
 function attemptFrom(TestCase $test, string $ip, string $phone, string $code, ?array $device = null): TestResponse
 {
     return $test->withServerVariables(['REMOTE_ADDR' => $ip])->postJson('/api/auth/phone', [
-        'phone' => $phone, 'code' => $code, 'device' => $device ?? SignIns::device(), 'consents' => SignIns::CONSENTS,
+        'phone' => $phone, 'code' => $code, 'device' => $device ?? SignIns::device(), ...SignIns::acceptance(),
     ]);
 }
 

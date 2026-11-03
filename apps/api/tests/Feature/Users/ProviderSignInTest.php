@@ -28,7 +28,7 @@ function serverNonce(TestCase $test): string
  */
 function providerRequest(TestCase $test, string $provider, string $idToken, string $nonce, array $consents = SignIns::CONSENTS, ?string $name = null)
 {
-    return $test->postJson("/api/auth/{$provider}", ['id_token' => $idToken, 'nonce' => $nonce, 'device' => SignIns::device(), 'consents' => $consents, 'name' => $name]);
+    return $test->postJson("/api/auth/{$provider}", ['id_token' => $idToken, 'nonce' => $nonce, 'device' => SignIns::device(), ...SignIns::acceptance($consents), 'name' => $name]);
 }
 
 /**
@@ -189,7 +189,7 @@ it('špatný kód při doplnění telefonu se počítá do zámku', function () 
 });
 
 it('údaje přihlášení validuje modul způsobu přihlášení', function () {
-    $this->postJson('/api/auth/apple', ['device' => SignIns::device(), 'consents' => SignIns::CONSENTS])
+    $this->postJson('/api/auth/apple', ['device' => SignIns::device(), ...SignIns::acceptance()])
         ->assertStatus(422)->assertJsonValidationErrors(['id_token', 'nonce']);
     $this->postJson('/api/auth/phone', ['device' => SignIns::device()])
         ->assertStatus(422)->assertJsonValidationErrors(['phone', 'code']);

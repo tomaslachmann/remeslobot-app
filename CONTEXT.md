@@ -40,7 +40,7 @@ Jak uživatel prokáže, kdo je: telefon s kódem z SMS, Apple, nebo Google. Tel
 _Kód_: SignInMethod
 
 **Souhlas při registraci**:
-Povinný souhlas, bez kterého registrace neskončí: obchodní podmínky a pravidla fungování AI asistentky. Souhlas s pravidly znamená, že uživatel bere na vědomí, že parťák je AI, a pověřuje ho jednat v rozsahu, který nastaví (ADR 0033); kroky, které podle pevných hranic vyžadují schválení, schvaluje dál řemeslník. Přijetí nemění samostatnost ani kanály. Souhlas se váže ke znění právního dokumentu a ukládá se s jeho verzí.
+Povinný souhlas, bez kterého registrace neskončí: obchodní podmínky a pravidla fungování AI asistentky. Souhlas s pravidly znamená, že uživatel bere na vědomí, že parťák je AI, a pověřuje ho jednat v rozsahu, který nastaví (ADR 0033); kroky, které podle pevných hranic vyžadují schválení, schvaluje dál řemeslník. Přijetí nemění samostatnost ani kanály. Souhlas se váže ke znění právního dokumentu: k přijetí se ukládá verze, otisk a jazyk znění, čas a verze a otisk krátkých textů obrazovky registrace, u kterých ho uživatel odškrtl. Registrace se starším nebo jiným zněním neprojde.
 _Kód_: Consent
 _Avoid_: souhlas (bez upřesnění; souhlas zákazníka s nabídkou je jiný pojem)
 

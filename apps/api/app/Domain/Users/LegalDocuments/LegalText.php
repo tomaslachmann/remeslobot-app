@@ -98,6 +98,12 @@ final readonly class LegalText
         return hash('sha256', $this->content());
     }
 
+    /** Klient ukázal právě toto znění: sedí verze i otisk (#177). */
+    public function matches(TextReference $reference): bool
+    {
+        return $reference->version === $this->version && hash_equals($this->hash(), $reference->hash);
+    }
+
     /**
      * @return array{0: string, 1: string, 2: string} jméno souboru, verze, jazyk
      */

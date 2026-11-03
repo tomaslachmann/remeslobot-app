@@ -1,6 +1,8 @@
 <?php
 
+use App\Domain\Users\Consents\Consent;
 use App\Domain\Users\Consents\Consents;
+use App\Domain\Users\Consents\RegistrationDocuments;
 use App\Domain\Users\LegalDocuments\LegalDocument;
 use App\Domain\Users\LegalDocuments\LegalDocuments;
 use App\Domain\Users\LegalDocuments\LegalText;
@@ -10,7 +12,7 @@ use Tests\Support\Users\SignIns;
 
 /*
  * Endpoint aktuálních právních dokumentů (#179): mobil a web z něj vezmou souhlasy, texty
- * obrazovky registrace a informaci o zpracování údajů. Otisk test počítá sám z obsahu,
+ * obrazovky registrace (i rozložené na sekce) a informaci o zpracování údajů. Otisk test počítá sám z obsahu,
  * který endpoint vrátil, a ze souboru znění; opsaný otisk v testu není.
  */
 
@@ -22,6 +24,44 @@ it('vrátí bez přihlášení aktuální souhlasy, texty registrace a informaci
     expect(array_column($response->json('consents'), 'name'))->toBe(app(Consents::class)->names())
         ->and($response->json('registration_texts.name'))->toBe(app(RegistrationScreen::class)->name())
         ->and(array_column($response->json('documents'), 'name'))->toBe(['privacy_notice']);
+});
+
+it('texty obrazovky jsou rozložené na sekce, políčka sedí se souhlasy podle jména a otisk zůstává nad celým zněním', function () {
+    $texts = $this->getJson('/api/legal-documents')->assertOk()->json('registration_texts');
+    $sections = $texts['sections'];
+
+    expect(array_column($sections['consents'], 'name'))->toBe(app(Consents::class)->names())
+        ->and($texts['hash'])->toBe(hash('sha256', $texts['content']));
+
+    // Sekce jsou jen rozklad znění: každý text na obrazovce je ve znění, jehož otisk se ukládá.
+    foreach ([$sections['title'], $sections['explanation'], ...array_column($sections['consents'], 'label'), $sections['note'], $sections['submit']] as $text) {
+        expect($text)->not->toBe('')
+            ->and($texts['content'])->toContain($text);
+    }
+});
+
+it('texty obrazovky a registr souhlasů v rozporu jsou chyba nasazení', function () {
+    $consents = app(Consents::class);
+    $extra = new class($consents->all()[0]) implements Consent
+    {
+        public function __construct(private Consent $like) {}
+
+        public function name(): string
+        {
+            return 'test_consent';
+        }
+
+        public function current(): LegalText
+        {
+            return $this->like->current();
+        }
+    };
+
+    $this->app->instance(Consents::class, new Consents([...$consents->all(), $extra]));
+    expect(fn () => app(RegistrationDocuments::class)->screenTexts())->toThrow(LogicException::class, 'nemají políčko souhlasu test_consent');
+
+    $this->app->instance(Consents::class, new Consents([$consents->all()[0]]));
+    expect(fn () => app(RegistrationDocuments::class)->screenTexts())->toThrow(LogicException::class, 'není v registru');
 });
 
 it('každý dokument má verzi, jazyk a znění ze souboru a otisk, který si klient ověří z obsahu', function () {

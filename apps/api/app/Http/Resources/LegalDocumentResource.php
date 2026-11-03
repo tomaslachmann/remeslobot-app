@@ -13,33 +13,27 @@ use Illuminate\Http\Resources\Json\JsonResource;
  *
  * Moje rozhodnutí (implementace): obsah jde přímo v odpovědi (Markdown), ne jako odkaz;
  * dokumenty mají dohromady jednotky kB a klient tak dostane přesně to znění, jehož otisk
- * posílá zpět.
+ * posílá zpět. Není `final`: texty obrazovky registrace ({@see RegistrationTextsResource})
+ * k týmž polím přidávají sekce.
  *
  * @property LegalText $resource
  */
-final class LegalDocumentResource extends JsonResource
+class LegalDocumentResource extends JsonResource
 {
     /** Bez obalu `data`, stejně jako ostatní odpovědi API. */
     public static $wrap = null;
 
-    private readonly string $name;
-
-    public function __construct(LegalDocument $document)
+    public function __construct(private readonly LegalDocument $document)
     {
         parent::__construct($document->current());
-        $this->name = $document->name();
     }
 
     /** @return array{name: string, version: string, language: string, hash: string, content: string} */
     public function toArray(Request $request): array
     {
         return [
-            /**
-             * Jméno dokumentu; u souhlasu jde do `consents[].name` při registraci.
-             *
-             * @var string
-             */
-            'name' => $this->name,
+            /** Jméno dokumentu; u souhlasu jde do `consents[].name` při registraci. */
+            'name' => $this->document->name(),
             /** Verze znění, například `2026-11-03.1`; posílá se zpět při registraci. */
             'version' => $this->resource->version,
             /** Jazyk znění (`cs`). */

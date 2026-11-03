@@ -7,7 +7,10 @@ enum EndReason: string
 {
     /** Řemeslník nepotvrdil do lhůty. */
     case Expired = 'expired';
-    /** Zákazník nepotvrdil ani v lhůtě, kterou řemeslník jednou prodloužil (zakladatel 3. 11. 2026, bod 7). */
+    /**
+     * Zákazník nepotvrdil ani v lhůtě, kterou řemeslník jednou prodloužil (zakladatel 3. 11. 2026,
+     * bod 7), nebo do začátku termínu (zakladatel k review #185, kolo 2).
+     */
     case Unconfirmed = 'unconfirmed';
     /** Strana, na kterou termín čekal, ho odmítla. */
     case Declined = 'declined';

@@ -111,3 +111,54 @@ it('připomínka zákazníkovi počká na napojení odchozích zpráv a pak odej
 
     expect(RecordingOutbound::$sent)->toHaveCount(1);
 });
+
+/** Nabídka na středu 9:00, otázka po lhůtě (úterý 12:00), pak zákazník čtvrtek 13:00 a řemeslník pátek 9:00. */
+function appointmentRescheduledAfterQuestion(Appointments $scene): array
+{
+    $id = $scene->held($scene->tradesman(), Appointments::slot('2026-11-11 09:00'));
+    test()->travelTo(Appointments::at('2026-11-10 12:00'));
+    Appointments::timers();
+    Appointments::timers();
+    app(EventConsumers::class)->run();
+    $question = $scene->proposals('question')[0]->id;
+
+    Appointments::ok($scene->propose($scene->customer(), $id, Appointments::slot('2026-11-12 13:00')));
+    Appointments::ok($scene->propose($scene->tradesman(), $id, Appointments::slot('2026-11-13 09:00')));
+
+    return [$id, $question];
+}
+
+it('otázku ke staršímu času parťák stáhne, když termín dostane nový čas', function () {
+    $scene = Appointments::scene();
+    [$id, $question] = appointmentRescheduledAfterQuestion($scene);
+
+    app(EventConsumers::class)->run();
+
+    expect(Proposals::load($scene->company, $question)->status)->toBe(ProposalStatus::Withdrawn)
+        ->and($scene->load($id)->state)->toBe(AppointmentState::AwaitingCustomer);
+});
+
+it('stará odpověď „Uvolnit“ neuvolní novější nabídku: příkaz nese verzi termínu z otázky', function () {
+    $scene = Appointments::scene();
+    [$id, $question] = appointmentRescheduledAfterQuestion($scene);
+
+    Proposals::answer($scene->company, $scene->workerId, $question, ['option' => 'release']);
+    app(EventConsumers::class)->run();
+    app(EventConsumers::class)->run();
+
+    expect($scene->load($id)->state)->toBe(AppointmentState::AwaitingCustomer)
+        ->and($scene->load($id)->end_reason)->toBeNull();
+});
+
+it('termín čekající na zákazníka, kterému po výpadku uběhl začátek, se uvolní a řemeslník dostane oznámení', function () {
+    $scene = Appointments::scene();
+    $id = $scene->held($scene->tradesman(), Appointments::slot('2026-11-11 09:00'));
+    $this->travelTo(Appointments::at('2026-11-11 10:00'));
+    Appointments::timers();
+    Appointments::timers();
+    app(EventConsumers::class)->run();
+
+    expect($scene->load($id)->end_reason?->value)->toBe('unconfirmed')
+        ->and($scene->proposals('question'))->toBe([])
+        ->and(array_map(fn ($notice) => $notice->payload['text'], $scene->proposals('notice')))->toBe(['Zákazník termín nepotvrdil, uvolnil se.']);
+});

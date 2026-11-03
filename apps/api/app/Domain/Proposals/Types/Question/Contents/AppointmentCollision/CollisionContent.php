@@ -12,8 +12,9 @@ use DateTimeImmutable;
  * Dvě čekající podržení na stejný čas (rozhodnutí zakladatele 3 v #27): „Novák i Dvořák chtějí
  * úterý 10:00. Navrhuju: Novák úterý 10:00, Dvořákovi nabídnu středu 9:00 nebo čtvrtek 14:00.“
  *
- * `{"kind": "appointment_collision", "appointment_id": …, "kept_appointment_id": …,
- * "alternatives": [{"starts_at": …, "ends_at": …}, …]}`: `kept_appointment_id` je dřívější
+ * `{"kind": "appointment_collision", "appointment_id": …, "version": …, "kept_appointment_id": …,
+ * "kept_version": …, "alternatives": [{"starts_at": …, "ends_at": …}, …]}`; verze termínů v době
+ * otázky, aby stará odpověď nezměnila novější čas: `kept_appointment_id` je dřívější
  * podržení, které čas dostane, `appointment_id` pozdější, kterému parťák nabídne `alternatives`
  * (nejvýš 2 volné časy z kalendáře, ISO 8601). Větu složí aplikace. `accept` potvrdí dřívější
  * podržení za řemeslníka; pozdější tím prohraje a uvolní se hned (`lost_collision`, zakladatel
@@ -33,9 +34,11 @@ final readonly class CollisionContent implements QuestionContent
 
     public function validate(array $payload, string $code): void
     {
-        PayloadFields::only($payload, ['kind', 'appointment_id', 'kept_appointment_id', 'alternatives'], [], $code);
+        PayloadFields::only($payload, ['kind', 'appointment_id', 'version', 'kept_appointment_id', 'kept_version', 'alternatives'], [], $code);
         PayloadFields::id($payload, 'appointment_id', $code);
+        PayloadFields::count($payload, 'version', $code);
         PayloadFields::id($payload, 'kept_appointment_id', $code);
+        PayloadFields::count($payload, 'kept_version', $code);
         $alternatives = $payload['alternatives'];
 
         if (! is_array($alternatives) || ! array_is_list($alternatives) || count($alternatives) > 2) {
@@ -60,7 +63,7 @@ final readonly class CollisionContent implements QuestionContent
     public function command(array $payload, array $answer): ?CommandCall
     {
         return ($answer['option'] ?? null) === self::ACCEPT
-            ? new CommandCall('confirm_appointment', ['appointment_id' => $payload['kept_appointment_id']])
+            ? new CommandCall('confirm_appointment', ['appointment_id' => $payload['kept_appointment_id'], 'version' => $payload['kept_version']])
             : null;
     }
 

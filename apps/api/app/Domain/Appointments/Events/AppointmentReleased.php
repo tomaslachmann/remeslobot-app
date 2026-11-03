@@ -39,7 +39,7 @@ final class AppointmentReleased implements ChangeNotice, LinksAggregates, Transi
 
     /**
      * Oznámení jen o tom, co řemeslník sám nezpůsobil a jinak by se nedozvěděl: zákazník termín
-     * odmítl, stáhl, nebo nepotvrdil ani v prodloužené lhůtě. Uvolnění přesunu se zrušeným
+     * odmítl, stáhl, nebo nepotvrdil ani v prodloužené lhůtě či do začátku termínu. Uvolnění přesunu se zrušeným
      * původním oznámí už zrušení, prohranou srážku rozhodl řemeslník.
      */
     public function noticeText(array $payload): ?string
@@ -47,7 +47,7 @@ final class AppointmentReleased implements ChangeNotice, LinksAggregates, Transi
         return match (EndReason::tryFrom(is_string($payload['reason'] ?? null) ? $payload['reason'] : '')) {
             EndReason::Declined => 'Zákazník nabídnutý termín odmítl.',
             EndReason::Withdrawn => 'Zákazník svou žádost o termín stáhl.',
-            EndReason::Unconfirmed => 'Zákazník termín nepotvrdil ani v prodloužené lhůtě, uvolnil se.',
+            EndReason::Unconfirmed => 'Zákazník termín nepotvrdil, uvolnil se.',
             default => null,
         };
     }

@@ -8,7 +8,7 @@ use App\Domain\Proposals\Types\Question\QuestionContent;
 
 /**
  * Zákazník termín do lhůty nepotvrdil (rozhodnutí zakladatele 6 v #27): „Novák nepotvrdil úterý
- * 10:00. Uvolnit, nebo ještě počkat?“ `{"kind": "appointment_unconfirmed", "appointment_id": …}`;
+ * 10:00. Uvolnit, nebo ještě počkat?“ `{"kind": "appointment_unconfirmed", "appointment_id": …, "version": …}`;
  * větu složí aplikace z termínu. `release` termín uvolní, `wait` jednou prodlouží lhůtu; když
  * zákazník nepotvrdí ani pak, termín se uvolní sám (zakladatel 3. 11. 2026, bod 7).
  */
@@ -25,8 +25,9 @@ final readonly class UnconfirmedContent implements QuestionContent
 
     public function validate(array $payload, string $code): void
     {
-        PayloadFields::only($payload, ['kind', 'appointment_id'], [], $code);
+        PayloadFields::only($payload, ['kind', 'appointment_id', 'version'], [], $code);
         PayloadFields::id($payload, 'appointment_id', $code);
+        PayloadFields::count($payload, 'version', $code);
     }
 
     public function options(array $payload): array
@@ -42,6 +43,6 @@ final readonly class UnconfirmedContent implements QuestionContent
             default => null,
         };
 
-        return $command === null ? null : new CommandCall($command, ['appointment_id' => $payload['appointment_id']]);
+        return $command === null ? null : new CommandCall($command, ['appointment_id' => $payload['appointment_id'], 'version' => $payload['version']]);
     }
 }

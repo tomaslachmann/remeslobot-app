@@ -7,15 +7,14 @@ use App\Domain\Appointments\Actions\ReleaseOrphanedReschedule;
 use App\Domain\Appointments\Appointment;
 use App\Domain\Appointments\EndReason;
 use App\Domain\Appointments\Events\AppointmentCancelled;
-use App\Domain\Calendar\AppointmentState;
 use App\Domain\Events\Consumer;
 use App\Domain\Events\StartFrom;
 use App\Domain\Events\StoredEvent;
 
 /**
  * Zrušení = nechci: když někdo zruší domluvený termín, jeho čekající přesun se uvolní s ním
- * (zakladatel 3. 11. 2026, bod 2; zakladatel mluví o zrušení zákazníkem, že totéž platí i pro
- * zrušení řemeslníkem, je moje rozhodnutí (implementace)). Otázky k přesunu pak stáhne
+ * (zakladatel 3. 11. 2026, bod 2; při zrušení řemeslníkem „Uvolnit taky“, review #185 kolo 2).
+ * Uvolnění z logu, ne v transakci zrušení, je moje rozhodnutí (manažer). Otázky k přesunu pak stáhne
  * {@see StaleQuestions}. Potvrzení přesunu, které by předběhlo tenhle konzument, odmítne automat
  * (`original_cancelled`). Klíč je z ID události.
  */
@@ -39,10 +38,7 @@ final readonly class OrphanedReschedules implements Consumer
             return;
         }
         /** @var list<string> $pending */
-        $pending = Appointment::query()
-            ->where('replaces_appointment_id', $event->aggregateId)
-            ->whereIn('state', [AppointmentState::AwaitingTradesman->value, AppointmentState::AwaitingCustomer->value])
-            ->pluck('id')->all();
+        $pending = Appointment::pendingRescheduleOf($event->aggregateId)->pluck('id')->all();
 
         foreach ($pending as $id) {
             $this->actions->run(Actor::system($event->companyId), new ReleaseOrphanedReschedule($id), "appointment:{$id}:orphaned:{$event->id}");

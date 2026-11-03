@@ -22,7 +22,8 @@ use App\Support\Time\TimeRange;
  *   (dřívější podržení čas dostane, pozdější se pak uvolní, {@see LostCollisions});
  * - zákazník nepotvrdil do lhůty → otázka „Uvolnit, nebo ještě počkat?“, termín zůstává držený.
  *
- * Stav čte konzument z tabulek: termín, který mezitím přestal čekat, otázku nedostane. Klíč návrhu
+ * Stav čte konzument z tabulek: termín, který mezitím přestal čekat nebo se změnil (jiná verze),
+ * otázku nedostane. Otázka nese verze termínů a odpověď je předá akci (review #185, N1). Klíč návrhu
  * je odvozený z ID události, takže opakované zpracování druhou otázku nezaloží.
  */
 final readonly class TradesmanQuestions implements Consumer
@@ -53,15 +54,18 @@ final readonly class TradesmanQuestions implements Consumer
 
     private function collision(StoredEvent $event): void
     {
-        $kept = $event->payload['collides_with_appointment_id'] ?? null;
-        $appointment = Appointment::query()->find($event->aggregateId);
-        if (! is_string($kept) || $appointment?->state !== AppointmentState::AwaitingTradesman) {
+        $keptId = $event->payload['collides_with_appointment_id'] ?? null;
+        $kept = is_string($keptId) ? Appointment::query()->find($keptId) : null;
+        $appointment = $this->current($event);
+        if ($kept === null || $appointment?->state !== AppointmentState::AwaitingTradesman) {
             return;
         }
         $this->raise($event, $appointment, 'collision', [
             'kind' => 'appointment_collision',
             'appointment_id' => $appointment->id,
-            'kept_appointment_id' => $kept,
+            'version' => $appointment->version,
+            'kept_appointment_id' => $kept->id,
+            'kept_version' => $kept->version,
             'alternatives' => array_map(fn (TimeRange $slot) => [
                 'starts_at' => $slot->start->toIso8601String(),
                 'ends_at' => $slot->end->toIso8601String(),
@@ -71,11 +75,19 @@ final readonly class TradesmanQuestions implements Consumer
 
     private function unconfirmed(StoredEvent $event): void
     {
-        $appointment = Appointment::query()->find($event->aggregateId);
+        $appointment = $this->current($event);
         if ($appointment?->state !== AppointmentState::AwaitingCustomer) {
             return;
         }
-        $this->raise($event, $appointment, 'unconfirmed', ['kind' => 'appointment_unconfirmed', 'appointment_id' => $appointment->id]);
+        $this->raise($event, $appointment, 'unconfirmed', ['kind' => 'appointment_unconfirmed', 'appointment_id' => $appointment->id, 'version' => $appointment->version]);
+    }
+
+    /** Termín ve verzi z události; termín, který se mezitím změnil, otázku nedostane. */
+    private function current(StoredEvent $event): ?Appointment
+    {
+        $appointment = Appointment::query()->find($event->aggregateId);
+
+        return $appointment?->version === ($event->payload['version'] ?? null) ? $appointment : null;
     }
 
     /** @param array<string, mixed> $payload */

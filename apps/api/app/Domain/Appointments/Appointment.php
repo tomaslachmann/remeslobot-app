@@ -6,6 +6,7 @@ use App\Domain\Calendar\AppointmentKind;
 use App\Domain\Calendar\AppointmentState;
 use App\Support\Tenancy\BelongsToCompany;
 use Carbon\CarbonImmutable;
+use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Database\Eloquent\Concerns\HasUuids;
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Database\Eloquent\Relations\HasMany;
@@ -22,7 +23,6 @@ use Illuminate\Database\Eloquent\Relations\HasMany;
  * @property AppointmentState $state
  * @property Proposer $proposed_by
  * @property CarbonImmutable|null $hold_expires_at
- * @property CarbonImmutable|null $hold_started_at
  * @property CarbonImmutable|null $hold_extended_at
  * @property string|null $timer
  * @property CarbonImmutable|null $timer_at
@@ -49,7 +49,6 @@ final class Appointment extends Model
             'proposed_by' => Proposer::class,
             'end_reason' => EndReason::class,
             'hold_expires_at' => 'immutable_datetime',
-            'hold_started_at' => 'immutable_datetime',
             'hold_extended_at' => 'immutable_datetime',
             'timer_at' => 'immutable_datetime',
             'reminded_at' => 'immutable_datetime',
@@ -57,6 +56,18 @@ final class Appointment extends Model
             'created_at' => 'immutable_datetime',
             'version' => 'integer',
         ];
+    }
+
+    /**
+     * Čekající přesun domluveného termínu (nejvýš jeden, částečný unikát v databázi).
+     *
+     * @return Builder<self>
+     */
+    public static function pendingRescheduleOf(string $originalId): Builder
+    {
+        return self::query()
+            ->where('replaces_appointment_id', $originalId)
+            ->whereIn('state', array_column(Side::awaitingStates(), 'value'));
     }
 
     /** Začátek termínu (první části). */

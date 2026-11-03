@@ -49,7 +49,6 @@ final class AppointmentRecords
             'state' => $state,
             'proposed_by' => $proposer,
             'hold_expires_at' => $times->expiry($deadline),
-            'hold_started_at' => CarbonImmutable::now(),
             'replaces_appointment_id' => $replaced?->id,
             'version' => 1,
         ]);
@@ -68,7 +67,6 @@ final class AppointmentRecords
             'state' => $state,
             'proposed_by' => $proposer,
             'hold_expires_at' => $times->expiry($deadline),
-            'hold_started_at' => CarbonImmutable::now(),
             'hold_extended_at' => null,
             'reminded_at' => null,
             'escalated_at' => null,
@@ -125,6 +123,7 @@ final class AppointmentRecords
             'kind' => $appointment->kind->value,
             'state' => $appointment->state->value,
             'initial' => $initial,
+            'version' => $appointment->version,
             'replaces_appointment_id' => $appointment->replaces_appointment_id,
             // Čte se až po zápisu částí: zámek pracovníka z hlídače částí drží do konce transakce,
             // takže souběžné podržení stejného času uvidí to první.

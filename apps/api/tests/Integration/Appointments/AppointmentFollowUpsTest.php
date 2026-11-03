@@ -42,7 +42,9 @@ it('srážka dvou podržení: vznikne otázka řemeslníkovi s návrhem řešen�
         ->and($questions[0]->payload)->toEqual([
             'kind' => 'appointment_collision',
             'appointment_id' => $later,
+            'version' => 1,
             'kept_appointment_id' => $kept,
+            'kept_version' => 1,
             // Po lhůtě (úterý 12:00), mimo sporný čas, nejvýš jeden za den.
             'alternatives' => [
                 ['starts_at' => Appointments::at('2026-11-10 12:00')->utc()->toIso8601String(), 'ends_at' => Appointments::at('2026-11-10 13:00')->utc()->toIso8601String()],
@@ -85,7 +87,7 @@ it('zákazník nepotvrdil: jedna připomínka v okně zahajovaných zpráv, po l
 
     expect($scene->load($id)->state)->toBe(AppointmentState::AwaitingCustomer)
         ->and($questions)->toHaveCount(1)
-        ->and($questions[0]->payload)->toBe(['kind' => 'appointment_unconfirmed', 'appointment_id' => $id])
+        ->and($questions[0]->payload)->toEqual(['kind' => 'appointment_unconfirmed', 'appointment_id' => $id, 'version' => $scene->load($id)->version])
         ->and(RecordingOutbound::$sent)->toHaveCount(1);
 
     Proposals::answer($scene->company, $scene->workerId, $questions[0]->id, ['option' => 'release']);
@@ -97,7 +99,8 @@ it('zákazník nepotvrdil: jedna připomínka v okně zahajovaných zpráv, po l
 
 it('řemeslník odpoví „ještě počkat“: lhůta se jednou prodlouží, pak se termín uvolní sám s oznámením a bez druhé otázky', function () {
     $scene = Appointments::scene();
-    // Nabídnuto v pondělí 10:00 na čtvrtek 9:00: lhůta úterý 12:00 (26 h), prodloužená do středy 14:00.
+    // Nabídnuto v pondělí 10:00 na čtvrtek 9:00: lhůta úterý 12:00. Odpověď v úterý 12:00 ji
+    // prodlouží do 12:00 dalšího pracovního dne, středy (dočasné do myšlení Báry).
     $id = $scene->held($scene->tradesman(), Appointments::slot('2026-11-12 09:00'));
     $this->travelTo(Appointments::at('2026-11-10 12:00'));
     Appointments::timers();
@@ -106,13 +109,13 @@ it('řemeslník odpoví „ještě počkat“: lhůta se jednou prodlouží, pak
 
     Proposals::answer($scene->company, $scene->workerId, $scene->proposals('question')[0]->id, ['option' => 'wait']);
     runAppointmentConsumers();
-    expect($scene->load($id)->hold_expires_at?->equalTo(Appointments::at('2026-11-11 14:00')))->toBeTrue();
+    expect($scene->load($id)->hold_expires_at?->equalTo(Appointments::at('2026-11-11 12:00')))->toBeTrue();
 
-    $this->travelTo(Appointments::at('2026-11-11 13:59'));
+    $this->travelTo(Appointments::at('2026-11-11 11:59'));
     Appointments::timers();
     expect($scene->load($id)->state)->toBe(AppointmentState::AwaitingCustomer);
 
-    $this->travelTo(Appointments::at('2026-11-11 14:00'));
+    $this->travelTo(Appointments::at('2026-11-11 12:00'));
     Appointments::timers();
     runAppointmentConsumers();
     runAppointmentConsumers();
@@ -121,7 +124,7 @@ it('řemeslník odpoví „ještě počkat“: lhůta se jednou prodlouží, pak
         ->and($scene->load($id)->end_reason?->value)->toBe('unconfirmed')
         ->and($scene->proposals('question'))->toHaveCount(1)
         ->and(array_column(array_map(fn ($notice) => $notice->payload, $scene->proposals('notice')), 'text'))
-        ->toBe(['Zákazník termín nepotvrdil ani v prodloužené lhůtě, uvolnil se.']);
+        ->toBe(['Zákazník termín nepotvrdil, uvolnil se.']);
 });
 
 it('zákazník přes odkaz zruší domluvený termín: řemeslník dostane oznámení', function () {

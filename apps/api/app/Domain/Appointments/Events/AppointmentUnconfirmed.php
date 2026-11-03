@@ -26,6 +26,6 @@ final class AppointmentUnconfirmed implements EventType, LinksAggregates
 
     public function payload(): array
     {
-        return ['job_id' => Field::id()];
+        return ['job_id' => Field::id(), 'version' => Field::integer()];
     }
 }

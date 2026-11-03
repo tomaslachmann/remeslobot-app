@@ -43,10 +43,9 @@ return new class extends Migration
             $table->string('kind', 16);
             $table->string('state', 24);
             $table->string('proposed_by', 16);
-            // Lhůta na potvrzení čekajícího termínu (12:00 dalšího pracovního dne), od kdy běží
-            // (poslední nový čas) a kdy ji řemeslník jednou prodloužil odpovědí „Ještě počkat“.
+            // Lhůta na potvrzení čekajícího termínu (12:00 dalšího pracovního dne) a kdy ji řemeslník
+            // jednou prodloužil odpovědí „Ještě počkat“.
             $table->timestampTz('hold_expires_at')->nullable();
-            $table->timestampTz('hold_started_at')->nullable();
             $table->timestampTz('hold_extended_at')->nullable();
             // Další časovač (`AppointmentTimers`) a kdy přijde na řadu.
             $table->string('timer', 32)->nullable();
@@ -69,7 +68,7 @@ return new class extends Migration
         DB::statement("alter table appointments add constraint appointments_proposed_by_check check (proposed_by in ('customer', 'assistant', 'tradesman'))");
         DB::statement("alter table appointments add constraint appointments_end_reason_check check (end_reason in ('expired', 'unconfirmed', 'declined', 'released', 'withdrawn', 'original_cancelled', 'lost_collision', 'cancelled', 'superseded'))");
         DB::statement("alter table appointments add constraint appointments_end_reason_required_check check ((state in ('released', 'cancelled')) = (end_reason is not null))");
-        DB::statement('alter table appointments add constraint appointments_hold_check check (state not in '.self::AWAITING.' or (hold_expires_at is not null and hold_started_at is not null))');
+        DB::statement('alter table appointments add constraint appointments_hold_check check (state not in '.self::AWAITING.' or hold_expires_at is not null)');
         DB::statement("alter table appointments add constraint appointments_timer_name_check check (timer ~ '".Named::PATTERN."')");
         DB::statement('alter table appointments add constraint appointments_timer_check check ((timer is null) = (timer_at is null))');
         DB::statement('alter table appointments add constraint appointments_version_check check (version >= 1)');

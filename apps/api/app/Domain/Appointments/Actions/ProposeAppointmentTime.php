@@ -16,7 +16,6 @@ use App\Domain\Appointments\Internal\AppointmentRecords;
 use App\Domain\Appointments\Kinds\AppointmentKinds;
 use App\Domain\Appointments\Lifecycle\Command;
 use App\Domain\Appointments\Lifecycle\Lifecycle;
-use App\Domain\Calendar\AppointmentState;
 use App\Domain\Company\Company;
 use App\Domain\Jobs\Job;
 use App\Support\Time\TimeRange;
@@ -61,10 +60,7 @@ final readonly class ProposeAppointmentTime implements Action
             return ['appointment_id' => $appointment->id, 'state' => $appointment->state->value, 'version' => $appointment->version];
         }
 
-        $pending = Appointment::query()
-            ->where('replaces_appointment_id', $appointment->id)
-            ->whereIn('state', [AppointmentState::AwaitingTradesman->value, AppointmentState::AwaitingCustomer->value])
-            ->value('id');
+        $pending = Appointment::pendingRescheduleOf($appointment->id)->value('id');
         if (is_string($pending)) {
             throw new Rejection('reschedule_pending', 'Přesun tohoto termínu už čeká na potvrzení.', ['appointment_id' => $pending]);
         }

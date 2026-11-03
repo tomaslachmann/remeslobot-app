@@ -35,6 +35,8 @@ final class AppointmentRequested implements ChangeNotice, EventType, LinksAggreg
             'kind' => Field::oneOf(...AppointmentKind::cases()),
             'state' => Field::oneOf(AppointmentState::AwaitingTradesman, AppointmentState::AwaitingCustomer),
             'initial' => Field::boolean(),
+            // Verze termínu po novém čase: otázky ke staršímu času jsou zastaralé (review #185, N1).
+            'version' => Field::integer(),
             'replaces_appointment_id' => Field::id()->nullable(),
             'collides_with_appointment_id' => Field::id()->nullable(),
         ];

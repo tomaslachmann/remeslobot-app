@@ -2,6 +2,8 @@
 
 use App\Domain\Actions\Actor;
 use App\Domain\Actions\Outcome;
+use App\Domain\Appointments\Actions\ReleaseLostHold;
+use App\Domain\Appointments\Actions\ReleaseOrphanedReschedule;
 use App\Domain\Calendar\AppointmentState;
 use App\Support\Tenancy\CompanyContext;
 use Illuminate\Database\Eloquent\ModelNotFoundException;
@@ -49,6 +51,27 @@ it('firma B nezmění termín firmy A: každý příkaz s jeho ID je 404', funct
         ->and($a->load($id)->state)->toBe(AppointmentState::AwaitingCustomer)
         ->and($a->load($id)->version)->toBe(1);
 })->with(['confirm', 'propose', 'decline', 'cancel', 'release']);
+
+it('firma B neprodlouží lhůtu termínu firmy A a systém firmy B ho neuvolní', function (string $command) {
+    $a = Appointments::scene();
+    $b = Appointments::scene(Firmy::vytvor('Novák instalace'));
+    $id = $a->held($a->tradesman(), Appointments::slot('2026-11-11 09:00'));
+    $this->travelTo(Appointments::at('2026-11-10 12:00'));
+    Appointments::timers();
+    Appointments::timers();
+    $version = $a->load($id)->version;
+
+    $run = match ($command) {
+        'extend' => fn () => $b->extend($b->tradesman(), $id),
+        'release_lost_hold' => fn () => CompanyActions::run($b->company, new ReleaseLostHold($id, $id)),
+        'release_orphaned_reschedule' => fn () => CompanyActions::run($b->company, new ReleaseOrphanedReschedule($id)),
+    };
+
+    expect($run)->toThrow(ModelNotFoundException::class)
+        ->and($a->load($id)->escalated_at)->not->toBeNull()
+        ->and($a->load($id)->hold_extended_at)->toBeNull()
+        ->and($a->load($id)->version)->toBe($version);
+})->with(['extend', 'release_lost_hold', 'release_orphaned_reschedule']);
 
 it('firma A nezaloží termín k zakázce ani pro pracovníka firmy B', function () {
     $a = Appointments::scene();

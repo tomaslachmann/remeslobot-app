@@ -25,7 +25,8 @@ use App\Domain\Calendar\AppointmentState;
  *   žádost (podržení nebo přesun); u přesunu původní domluvený platí dál.
  * - Termín čekající na řemeslníka po lhůtě uvolní systém. Termín čekající na zákazníka se po
  *   lhůtě sám neuvolní (rozhodnutí 6), to řeší časovač otázkou řemeslníkovi. Odpověď „Ještě
- *   počkat“ lhůtu jednou prodlouží; po ní termín uvolní systém (zakladatel 3. 11. 2026, bod 7).
+ *   počkat“ lhůtu jednou prodlouží; po ní, nebo když termín začne bez potvrzení, ho uvolní systém
+ *   (zakladatel 3. 11. 2026, bod 7, a k review #185, kolo 2).
  * - Systém uvolní čekající přesun se zrušeným původním termínem (bod 2) a podržení, jehož čas
  *   dostal jiný, domluvený termín (bod 8).
  */
@@ -67,7 +68,7 @@ final class Lifecycle
         // zrušeným původním (bod 2) a prohraná srážka (bod 8).
         $table[] = new Transition(Command::Extend, AppointmentState::AwaitingCustomer, Side::Tradesman, AppointmentState::AwaitingCustomer, AppointmentHoldExtended::class, timer: ExpireExtended::NAME);
         $table[] = new Transition(Command::Expire, AppointmentState::AwaitingCustomer, null, AppointmentState::Released, AppointmentReleased::class, endReason: EndReason::Unconfirmed);
-        foreach ([AppointmentState::AwaitingTradesman, AppointmentState::AwaitingCustomer] as $awaiting) {
+        foreach (Side::awaitingStates() as $awaiting) {
             $table[] = new Transition(Command::DropReschedule, $awaiting, null, AppointmentState::Released, AppointmentReleased::class, endReason: EndReason::OriginalCancelled);
         }
         $table[] = new Transition(Command::LoseCollision, AppointmentState::AwaitingTradesman, null, AppointmentState::Released, AppointmentReleased::class, endReason: EndReason::LostCollision);

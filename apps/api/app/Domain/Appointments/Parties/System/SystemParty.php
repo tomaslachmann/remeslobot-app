@@ -36,7 +36,7 @@ final readonly class SystemParty implements Party
 
     /**
      * Oznámení dostane řemeslník jen o událostech, které text mají: termín, který zákazník
-     * nepotvrdil ani v prodloužené lhůtě (zakladatel 3. 11. 2026, bod 7). Lhůta podržení,
+     * nepotvrdil ani v prodloužené lhůtě nebo do začátku termínu. Lhůta podržení,
      * přesun se zrušeným původním a prohraná srážka text nemají.
      */
     public function notifiesTradesman(): bool

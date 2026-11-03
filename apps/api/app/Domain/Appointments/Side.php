@@ -22,6 +22,16 @@ enum Side: string
         };
     }
 
+    /**
+     * Stavy, ve kterých termín čeká na jednu ze stran.
+     *
+     * @return list<AppointmentState>
+     */
+    public static function awaitingStates(): array
+    {
+        return array_map(fn (self $side) => $side->awaiting(), self::cases());
+    }
+
     public function other(): self
     {
         return match ($this) {

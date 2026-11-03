@@ -14,8 +14,8 @@ final readonly class ReleaseAppointmentCommand extends AppointmentCommand
         return 'release_appointment';
     }
 
-    protected function action(string $appointmentId): Action
+    protected function action(string $appointmentId, int $version): Action
     {
-        return new ReleaseAppointment($appointmentId);
+        return new ReleaseAppointment($appointmentId, $version);
     }
 }

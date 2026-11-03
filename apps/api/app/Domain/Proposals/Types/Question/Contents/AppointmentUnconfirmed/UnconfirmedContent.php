@@ -9,7 +9,8 @@ use App\Domain\Proposals\Types\Question\QuestionContent;
 /**
  * Zákazník termín do lhůty nepotvrdil (rozhodnutí zakladatele 6 v #27): „Novák nepotvrdil úterý
  * 10:00. Uvolnit, nebo ještě počkat?“ `{"kind": "appointment_unconfirmed", "appointment_id": …}`;
- * větu složí aplikace z termínu. `release` termín uvolní, `wait` ho nechá držený.
+ * větu složí aplikace z termínu. `release` termín uvolní, `wait` ho nechá držený bez dalšího
+ * časovače (co po „počkat“ dál, zakladatel nerozhodl; moje rozhodnutí (implementace)).
  */
 final readonly class UnconfirmedContent implements QuestionContent
 {

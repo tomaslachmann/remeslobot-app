@@ -15,7 +15,8 @@ use Carbon\CarbonImmutable;
  * volné místo v každém volném okně člena, nejvýš jedno za den, od lhůty termínu (parťák nenabízí
  * čas před lhůtou, rozhodnutí 2) na dva týdny dopředu. Volná okna počítají s čekajícími
  * i domluvenými termíny, takže sporný čas mezi nimi není. Délka je délka zaměření, u práce
- * délka první části. Konkrétní nabízené časy a dojezdy zpřesní #143.
+ * délka první části. Konkrétní nabízené časy a dojezdy zpřesní #143. Výběr časů (první místo
+ * v okně, nejvýš jeden za den, dva týdny) je moje rozhodnutí (implementace).
  */
 final readonly class AlternativeSlots
 {

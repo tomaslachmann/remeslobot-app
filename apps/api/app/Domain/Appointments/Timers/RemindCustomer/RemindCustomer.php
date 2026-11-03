@@ -15,7 +15,7 @@ use Carbon\CarbonImmutable;
 
 /**
  * Jedna připomínka zákazníkovi ráno v den lhůty (3 hodiny před ní, tedy v 9:00), aby ji stihl
- * potvrdit (rozhodnutí zakladatele 6). Zprávu pošle konzument události `appointment.reminded`
+ * potvrdit (rozhodnutí zakladatele 6; čas připomínky je moje rozhodnutí (implementace)). Zprávu pošle konzument události `appointment.reminded`
  * přes odchozí zprávy jako zahájenou parťákem (`initiated_by = assistant`): tiché hodiny i zeď
  * 22:00–06:00 hlídá #36. Pak čeká lhůta.
  */

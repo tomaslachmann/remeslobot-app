@@ -17,6 +17,7 @@ use DateTimeImmutable;
  * podržení, které čas dostane, `appointment_id` pozdější, kterému parťák nabídne `alternatives`
  * (nejvýš 2 volné časy z kalendáře, ISO 8601). Větu složí aplikace. `accept` potvrdí dřívější
  * podržení za řemeslníka; nabídnutí jiných časů pozdějšímu zákazníkovi je na parťákovi.
+ * Že čas dostane dřívější podržení, je moje rozhodnutí (implementace) podle příkladu zakladatele.
  */
 final readonly class CollisionContent implements QuestionContent
 {

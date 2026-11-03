@@ -18,6 +18,8 @@ use Illuminate\Support\Facades\Schema;
  *   (kromě termínu, který přesouvá). Hlídá to trigger pod zámkem pracovníka: zámek bere každý
  *   zápis části, takže podržení a souběžné potvrzení jdou za sebou a druhé vidí první;
  * - stav části je kopie stavu termínu, kterou drží triggery (partial `EXCLUDE` nevidí jinou tabulku).
+ * Jak to drží (EXCLUDE jen nad domluvenými, hlídač a kopie stavu triggery) je moje rozhodnutí
+ * (implementace), viz upřesnění ADR 0038 z #27.
  *
  * Výčty mají CHECK se zmrazeným seznamem jako ostatní výčty jádra; soulad s kódem hlídá
  * `AppointmentsSchemaTest`. Časovač je modul v registru, proto jen tvar jména.
@@ -100,14 +102,17 @@ return new class extends Migration
         // nepřekryje domluvenou (kromě přesouvaného termínu). Chyba má kód exclusion_violation
         // jako EXCLUDE, aby ji akce odmítla stejně.
         DB::statement(<<<'SQL'
-            create function appointment_days_guard() returns trigger language plpgsql as $$
+            create or replace function appointment_days_guard() returns trigger language plpgsql as $$
             declare
                 parent record;
             begin
                 select a.state, a.replaces_appointment_id into parent
                 from appointments a
                 where a.company_id = new.company_id and a.id = new.appointment_id;
-                new.state := parent.state;
+                -- Cizí nebo chybějící termín odmítne až složený cizí klíč.
+                if found then
+                    new.state := parent.state;
+                end if;
                 perform pg_advisory_xact_lock(hashtextextended('appointment_days:' || new.company_id::text || ':' || new.worker_user_id::text, 0));
                 if new.state in ('awaiting_tradesman', 'awaiting_customer') and exists (
                     select 1 from appointment_days d
@@ -128,7 +133,7 @@ return new class extends Migration
         DB::statement('create trigger appointment_days_guard before insert or update on appointment_days for each row execute function appointment_days_guard()');
 
         DB::statement(<<<'SQL'
-            create function appointments_state_to_days() returns trigger language plpgsql as $$
+            create or replace function appointments_state_to_days() returns trigger language plpgsql as $$
             begin
                 update appointment_days set state = new.state, updated_at = now()
                 where company_id = new.company_id and appointment_id = new.id;
@@ -143,7 +148,7 @@ return new class extends Migration
     private function timersFunction(): void
     {
         DB::statement(<<<'SQL'
-            create function appointment_timers_due(due_before timestamptz, max_rows integer)
+            create or replace function appointment_timers_due(due_before timestamptz, max_rows integer)
             returns table (company_id uuid, id uuid, timer text, timer_at timestamptz)
             language sql stable security definer set search_path = pg_catalog, pg_temp
             as $$

@@ -9,7 +9,10 @@ use App\Domain\Appointments\Proposer;
 use App\Domain\Appointments\Side;
 use App\Domain\Jobs\Job;
 
-/** Řemeslník (uživatel firmy): strana řemeslníka, čas určuje sám. */
+/**
+ * Řemeslník (uživatel firmy): strana řemeslníka, čas určuje sám, i mimo pracovní dobu a před
+ * lhůtou (moje rozhodnutí (implementace)); domluvený termín jiného zákazníka mu odmítne databáze.
+ */
 final readonly class TradesmanParty implements Party
 {
     public function name(): string

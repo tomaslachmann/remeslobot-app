@@ -35,7 +35,7 @@ final class AppointmentDay extends Model
 
     protected static function booted(): void
     {
-        static::addGlobalScope('during', fn (Builder $query) => $query->select('appointment_days.*')
+        self::addGlobalScope('during', fn (Builder $query) => $query->select('appointment_days.*')
             ->selectRaw('lower(during) as starts_at, upper(during) as ends_at'));
     }
 

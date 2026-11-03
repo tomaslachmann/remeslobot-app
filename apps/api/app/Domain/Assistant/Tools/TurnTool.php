@@ -1,0 +1,36 @@
+<?php
+
+namespace App\Domain\Assistant\Tools;
+
+use App\Domain\Ai\Tool;
+use App\Domain\Ai\ToolCall;
+use App\Domain\Assistant\AssistantMode;
+use App\Domain\Assistant\AssistantServiceProvider;
+use App\Support\Registry\Named;
+
+/**
+ * Nástroj parťáka (CONTEXT: Nástroj): čtecí dotaz, nebo doménová akce přes `Actions::run`
+ * s aktérem parťáka (ADR 0041). Modul v podsložce `Tools/<Nástroj>` registrovaný pod
+ * {@see AssistantServiceProvider::TOOLS}; katalog v1 přinese #104. Jádro tahu se podle nástroje
+ * nevětví a nerozlišuje čtecí a zápisové: obnovu po pádu řeší nástroj sám (viz {@see run()}).
+ */
+interface TurnTool extends Named
+{
+    /** Definice pro model (vrstva 1 kontextu); jméno definice je jméno modulu. */
+    public function definition(): Tool;
+
+    /**
+     * Režimy, ve kterých model nástroj dostane.
+     *
+     * @return list<AssistantMode>
+     */
+    public function modes(): array;
+
+    /**
+     * Provede volání, které brána pustila. Po pádu tahu se volá znovu se stejným klíčem:
+     * čtecí nástroj čte aktuální stav, zápisový jde přes `Actions::run` s `$run->idempotencyKey`,
+     * takže vrátí uložený výsledek a nic neprovede podruhé. Text pro model skládá z výsledku
+     * deterministicky, u přehraného stejně jako poprvé.
+     */
+    public function run(ToolCall $call, ToolRun $run): ToolOutcome;
+}

@@ -8,4 +8,7 @@ use App\Support\Registry\Named;
 interface FileSubject extends Named
 {
     public function exists(string $id): bool;
+
+    /** Vazba pro časovou osu zakázky, je-li pro tento subjekt známá. */
+    public function jobId(string $id): ?string;
 }

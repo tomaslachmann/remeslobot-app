@@ -26,12 +26,16 @@ use App\Domain\Proposals\Types\Approval\ApprovalType;
 use App\Domain\Proposals\Types\Notice\NoticeType;
 use App\Domain\Proposals\Types\ProposalType;
 use App\Domain\Proposals\Types\ProposalTypes;
+use App\Domain\Proposals\Types\Question\Contents\Handoff\HandoffContent;
+use App\Domain\Proposals\Types\Question\Contents\Text\TextContent;
+use App\Domain\Proposals\Types\Question\QuestionContent;
+use App\Domain\Proposals\Types\Question\QuestionContents;
 use App\Domain\Proposals\Types\Question\QuestionType;
 use Illuminate\Contracts\Foundation\Application;
 use Illuminate\Support\ServiceProvider;
 
 /**
- * Modul návrhů: druhy, navazující kroky, odložené příkazy a subjekty jako moduly v registrech,
+ * Modul návrhů: druhy, navazující kroky, odložené příkazy, subjekty a obsahy otázky jako moduly v registrech,
  * typy událostí a exekutor. Nový druh, krok, příkaz nebo subjekt = nový modul a registrace tady.
  */
 final class ProposalsServiceProvider extends ServiceProvider
@@ -48,17 +52,22 @@ final class ProposalsServiceProvider extends ServiceProvider
     /** Subjekty, kam návrh patří ({@see ProposalSubject}). */
     public const string SUBJECTS = 'proposals.subjects';
 
+    /** Obsahy otázky ({@see QuestionContent}). */
+    public const string QUESTION_CONTENTS = 'proposals.question_contents';
+
     public function register(): void
     {
         $this->app->tag([NoticeType::class, QuestionType::class, ApprovalType::class], self::TYPES);
         $this->app->tag([RemindOnce::class, OfferCancel::class], self::FOLLOW_UPS);
         $this->app->tag([CustomerReplyCommand::class], self::COMMANDS);
         $this->app->tag([RoomSubject::class, FileSubject::class], self::SUBJECTS);
+        $this->app->tag([TextContent::class, HandoffContent::class], self::QUESTION_CONTENTS);
 
         ProposalTypes::bind($this->app, self::TYPES);
         FollowUps::bind($this->app, self::FOLLOW_UPS);
         DeferredCommands::bind($this->app, self::COMMANDS);
         ProposalSubjects::bind($this->app, self::SUBJECTS);
+        QuestionContents::bind($this->app, self::QUESTION_CONTENTS);
         // Druh s neznámým navazujícím krokem je chyba registrace, ne až prvního návrhu.
         $this->app->afterResolving(ProposalTypes::class, fn (ProposalTypes $types, Application $app) => $types->assertFollowUps($app->make(FollowUps::class)));
 

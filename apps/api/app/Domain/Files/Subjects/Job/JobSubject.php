@@ -17,4 +17,9 @@ final class JobSubject implements FileSubject
     {
         return AggregateLookup::exists(Job::class, $id);
     }
+
+    public function jobId(string $id): string
+    {
+        return $id;
+    }
 }

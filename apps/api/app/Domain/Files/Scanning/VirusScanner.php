@@ -11,6 +11,12 @@ use App\Support\Registry\Named;
  */
 interface VirusScanner extends Named
 {
-    /** @throws ScannerUnavailable kontrolu teď nejde provést (výpadek, timeout) */
-    public function scan(string $contents): ScanVerdict;
+    /**
+     * Zkontroluje obsah ze streamu (čte ho od aktuální pozice do konce; zavře ho volající).
+     *
+     * @param  resource  $contents
+     *
+     * @throws ScannerUnavailable kontrolu teď nejde provést (výpadek, timeout)
+     */
+    public function scan(mixed $contents): ScanVerdict;
 }

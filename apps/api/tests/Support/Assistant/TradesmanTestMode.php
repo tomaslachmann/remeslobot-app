@@ -1,0 +1,94 @@
+<?php
+
+namespace Tests\Support\Assistant;
+
+use App\Domain\Ai\Effort;
+use App\Domain\Ai\Thinking;
+use App\Domain\Assistant\AssistantMode;
+use App\Domain\Assistant\AssistantTurn;
+use App\Domain\Assistant\FallbackReason;
+use App\Domain\Assistant\Modes\TurnMode;
+use App\Domain\Assistant\Subjects\TurnInputs;
+use App\Domain\Assistant\TurnEnd;
+
+/**
+ * Režim registrovaný jen v testu: jádro tahu ho obslouží bez jediné změny. Vstupy bere z kanálu
+ * `phone` (v aplikaci ho žádný režim nemá), konce i zálohy tahu si jen zapamatuje. Strop volání
+ * a paralelní volání jde v testu přenastavit.
+ */
+final class TradesmanTestMode implements TurnMode
+{
+    /** @var list<TurnEnd> */
+    public static array $ended = [];
+
+    /** @var list<string> id tahů, které skončily zálohou */
+    public static array $fellBack = [];
+
+    public static int $limit = 8;
+
+    public static bool $parallel = true;
+
+    public static function reset(): void
+    {
+        self::$ended = [];
+        self::$fellBack = [];
+        self::$limit = 8;
+        self::$parallel = true;
+    }
+
+    public function name(): string
+    {
+        return AssistantMode::Tradesman->value;
+    }
+
+    public function mode(): AssistantMode
+    {
+        return AssistantMode::Tradesman;
+    }
+
+    public function toolCallLimit(): int
+    {
+        return self::$limit;
+    }
+
+    public function instructions(): string
+    {
+        return 'Testovací režim řemeslníka.';
+    }
+
+    public function thinking(): Thinking
+    {
+        return Thinking::Adaptive;
+    }
+
+    public function effort(): ?Effort
+    {
+        return null;
+    }
+
+    public function parallelToolCalls(): bool
+    {
+        return self::$parallel;
+    }
+
+    public function sources(): array
+    {
+        return ['phone'];
+    }
+
+    public function finish(TurnEnd $end): ?FallbackReason
+    {
+        self::$ended[] = $end;
+
+        return null;
+    }
+
+    public function notifiesCustomer(AssistantTurn $turn, TurnInputs $inputs): bool
+    {
+        self::$fellBack[] = $turn->id;
+
+        return false;
+    }
+
+    public function fallBack(AssistantTurn $turn, TurnInputs $inputs): void {}
+}

@@ -10,9 +10,11 @@ x-app: &app
   volumes:
     - ./apps/api:/app
     - ./packages/contracts:/contracts
+    - file-objects:/var/lib/remeslobot/files
     # Test souladu front z config/queue.php se službami níž.
     - ./docker-compose.yml:/compose/docker-compose.yml:ro
   environment:
+    FILE_STORAGE_ROOT: /var/lib/remeslobot/files
     OPENAPI_CONTRACT: /contracts/openapi.json
     DOCKER_COMPOSE_YML: /compose/docker-compose.yml
     # Init (tini) pošle signál celé skupině procesů, tedy i příkazům, které pouští schedule:run;
@@ -98,8 +100,8 @@ services:
     <<: *process
     command: php artisan events:work
 
-  # Kontrola virů (#160): ClamAV na stejném serveru, soubory server neopustí. Image spouští vedle
-  # `clamd` i `freshclam`, který databázi virů aktualizuje sám (FRESHCLAM_CHECKS za den).
+  # Antivirová kontrola (#160): ClamAV na stejném serveru, soubory server neopustí. Image spouští
+  # vedle `clamd` i `freshclam`, který databázi virů aktualizuje sám (FRESHCLAM_CHECKS za den).
   # Healthcheck ověří, že `clamd` odpovídá a `freshclam` běží. První start stahuje databázi
   # (stovky MB), proto delší start_period; workery na ClamAV nečekají, kontrola se zopakuje.
   clamav:
@@ -117,4 +119,5 @@ services:
 
 volumes:
   postgres-data:
+  file-objects:
   clamav-db:

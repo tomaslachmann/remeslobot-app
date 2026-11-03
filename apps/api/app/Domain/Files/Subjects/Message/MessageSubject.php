@@ -17,4 +17,11 @@ final class MessageSubject implements FileSubject
     {
         return AggregateLookup::exists(RoomMessage::class, $id);
     }
+
+    public function jobId(string $id): ?string
+    {
+        $jobId = RoomMessage::query()->whereKey($id)->value('job_id');
+
+        return is_string($jobId) ? $jobId : null;
+    }
 }

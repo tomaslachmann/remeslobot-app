@@ -1,7 +1,10 @@
 <?php
 
 return [
-    // Kontrola virů (#160): adaptér z registru App\Domain\Files\Scanning (`clamav` nebo `fake`).
+    // Disk musí být soukromý, sdílený mezi procesy a mimo veřejné adresáře.
+    'root' => env('FILE_STORAGE_ROOT'),
+
+    // Antivirová kontrola (#160): adaptér z registru App\Domain\Files\Scanning (`clamav` nebo `fake`).
     'scanner' => env('FILES_SCANNER', 'clamav'),
 
     // ClamAV (`clamd`) jako služba `clamav` v docker-compose na stejném serveru.

@@ -12,6 +12,8 @@ final class FailingObjectStore implements ObjectStore
 
     public bool $failDelete = false;
 
+    public bool $failAfterPut = false;
+
     private MemoryObjectStore $inner;
 
     public function __construct()
@@ -19,15 +21,18 @@ final class FailingObjectStore implements ObjectStore
         $this->inner = new MemoryObjectStore;
     }
 
-    public function put(string $key, string $contents): void
+    public function put(string $key, mixed $contents): void
     {
         if ($this->failPut) {
             throw new RuntimeException('Porucha zápisu.');
         }
         $this->inner->put($key, $contents);
+        if ($this->failAfterPut) {
+            throw new RuntimeException('Porucha po zápisu.');
+        }
     }
 
-    public function get(string $key): string
+    public function get(string $key): mixed
     {
         return $this->inner->get($key);
     }
@@ -38,5 +43,10 @@ final class FailingObjectStore implements ObjectStore
             throw new RuntimeException('Porucha výmazu.');
         }
         $this->inner->delete($key);
+    }
+
+    public function cleanupTemporaryFiles(int $olderThan, int $limit = 500): int
+    {
+        return 0;
     }
 }

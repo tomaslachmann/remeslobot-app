@@ -19,7 +19,7 @@ final class ClamAvScanner implements VirusScanner
         return 'clamav';
     }
 
-    public function scan(string $contents): ScanVerdict
+    public function scan(mixed $contents): ScanVerdict
     {
         $host = config('files.clamav.host');
         $port = config('files.clamav.port');
@@ -31,8 +31,14 @@ final class ClamAvScanner implements VirusScanner
         try {
             stream_set_timeout($socket, is_numeric($timeout) ? (int) $timeout : 30);
             $this->write($socket, "zINSTREAM\0");
-            foreach (str_split($contents, self::CHUNK) as $chunk) {
-                $this->write($socket, pack('N', strlen($chunk)).$chunk);
+            while (! feof($contents)) {
+                $chunk = fread($contents, self::CHUNK);
+                if ($chunk === false) {
+                    throw new ScannerUnavailable('Obsah souboru nejde přečíst.');
+                }
+                if ($chunk !== '') {
+                    $this->write($socket, pack('N', strlen($chunk)).$chunk);
+                }
             }
             $this->write($socket, pack('N', 0));
             $reply = stream_get_contents($socket);

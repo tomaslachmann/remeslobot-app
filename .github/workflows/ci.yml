@@ -15,6 +15,8 @@ jobs:
 
   api:
     runs-on: ubuntu-latest
+    env:
+      FILE_STORAGE_ROOT: /tmp/remeslobot-ci-files
     defaults:
       run:
         working-directory: apps/api

@@ -4,19 +4,39 @@ namespace App\Domain\Files\Internal\Actions;
 
 use App\Domain\Actions\Action;
 use App\Domain\Actions\ActionContext;
+use App\Domain\Files\Events\FileStored;
+use App\Domain\Files\FileObjectStatus;
+use App\Domain\Files\Origin;
+use App\Domain\Files\ScanStatus;
+use App\Domain\Files\Subjects\FileSubjectTypes;
+use Illuminate\Database\Eloquent\ModelNotFoundException;
 use Illuminate\Support\Facades\DB;
-use RuntimeException;
+use LogicException;
 
 final readonly class FinishFile implements Action
 {
-    public function __construct(public string $objectId) {}
+    public function __construct(public string $objectId, public string $fileId) {}
 
     public function handle(ActionContext $context): array
     {
-        $updated = DB::table('file_objects')->where('id', $this->objectId)->whereIn('status', ['pending', 'ready'])
-            ->update(['status' => 'ready', 'updated_at' => now()]);
-        if ($updated !== 1) {
-            throw new RuntimeException('Rozpracovaný soubor nelze dokončit.');
+        // Stejné pořadí zámků jako RecordScan: objekt před jeho vazbami.
+        $object = DB::table('file_objects')->where('id', $this->objectId)->lockForUpdate()->first();
+        $file = DB::table('files')->where('id', $this->fileId)->where('object_id', $this->objectId)->lockForUpdate()->first();
+        if ($file === null) {
+            throw new ModelNotFoundException('Soubor nebo související záznam nebyl nalezen.');
+        }
+        $updated = DB::table('file_objects')->where('id', $this->objectId)->whereIn('status', [FileObjectStatus::Pending->value, FileObjectStatus::Ready->value])
+            ->update(['status' => FileObjectStatus::Ready->value, 'recovery_attempts' => 0, 'recovery_after' => null, 'updated_at' => now()]);
+        if ($object === null || $updated !== 1 || ! is_string($file->subject_type) || ! is_string($file->subject_id)) {
+            throw new LogicException('Rozpracovaný soubor nelze dokončit.');
+        }
+        if (! $file->announced) {
+            DB::table('files')->where('id', $this->fileId)->update(['announced' => true, 'updated_at' => now()]);
+            $subject = app(FileSubjectTypes::class)->get($file->subject_type);
+            $context->record(FileStored::class, $this->fileId, ['job_id' => $subject->jobId($file->subject_id)]);
+            if ($file->origin === Origin::Incoming->value && is_string($object->scan_status) && $object->scan_status !== ScanStatus::Pending->value) {
+                ScanEvents::record($context, $file, $object->scan_status);
+            }
         }
 
         return [];

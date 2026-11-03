@@ -25,6 +25,12 @@ return [
     'schedule_store' => 'database',
 
     /*
+     * Zámky jobů, které musí platit napříč workery na všech strojích (zámek subjektu tahu
+     * parťáka, `SubjectLock`): ze stejného důvodu vždy databázová cache, nezávisle na `CACHE_STORE`.
+     */
+    'lock_store' => 'database',
+
+    /*
     |--------------------------------------------------------------------------
     | Cache Stores
     |--------------------------------------------------------------------------

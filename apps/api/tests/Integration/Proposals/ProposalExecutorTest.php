@@ -6,25 +6,29 @@ use App\Domain\Actions\Outcome;
 use App\Domain\Actions\SignatureVerifier;
 use App\Domain\Company\Company;
 use App\Domain\Events\EventConsumers;
-use App\Domain\Proposals\Commands\CustomerReply\CustomerReplies;
 use App\Domain\Proposals\DeviceSignature;
 use App\Domain\Proposals\Proposals as DomainProposals;
 use App\Domain\Proposals\ProposalSignature;
 use App\Domain\Proposals\SettlementOutcome;
+use App\Domain\Rooms\IncomingMessage;
 use App\Domain\Rooms\InitiatedBy;
+use App\Domain\Rooms\Outbound\ApprovedReply;
+use App\Domain\Rooms\Outbound\OutboundMessages;
 use App\Domain\Steps\AssistantStep;
 use App\Support\Tenancy\CompanyContext;
 use App\Support\Tenancy\Connections;
 use App\Support\Tenancy\UserContext;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Exceptions;
+use Illuminate\Support\Str;
 use Tests\Support\CistaDatabaze;
 use Tests\Support\Firmy;
 use Tests\Support\People;
 use Tests\Support\Proposals;
 use Tests\Support\Proposals\AcceptSignatures;
-use Tests\Support\Proposals\RecordingReplies;
 use Tests\Support\Proposals\TestCommand;
+use Tests\Support\Rooms;
+use Tests\Support\Rooms\RecordingOutbound;
 
 // Exekutor je konzument logu: vidí jen commitnuté události, proto bez obalující transakce.
 uses(CistaDatabaze::class);
@@ -149,32 +153,108 @@ it('stažený návrh je v deníku „zahodil“ a v místnosti „staženo“', 
         ->and(settledInRoom($a)[0]['outcome'])->toBe('withdrawn');
 });
 
-it('schválená odpověď zákazníkovi jde za parťáka do místnosti návrhu s initiated_by určeným při vzniku a se schvalujícím', function (InitiatedBy $initiatedBy) {
+it('schválená odpověď zákazníkovi jde za parťáka do místnosti návrhu s initiated_by určeným při vzniku, se schvalujícím a s oznámením AI jako šablona tahu', function (InitiatedBy $initiatedBy) {
     [$a] = Firmy::dve();
     $room = Proposals::room($a);
     Proposals::room($a, '+420777000111');
     $reply = ['claims' => [['kind' => 'slot', 'id' => 'slot-1']], 'text' => 'Můžu v pátek v {claim:0}.'];
-    $approval = Proposals::approval($a, $room, ['type' => 'customer_reply', 'input' => ['initiated_by' => $initiatedBy->value, 'reply' => $reply]]);
+    $approval = Proposals::approval($a, $room, ['type' => 'customer_reply', 'input' => ['initiated_by' => $initiatedBy->value, 'reply' => $reply, 'reply_to_input_id' => null]]);
     $user = Proposals::tradesman($a);
     Proposals::answer($a, $user, $approval, ['decision' => 'approve']);
 
     runProposalExecutor();
 
-    expect(RecordingReplies::$sent)->toHaveCount(1)
-        ->and(RecordingReplies::$sent[0]['reply'])->initiatedBy->toBe($initiatedBy)->roomId->toBe($room)->reply->toEqual($reply)
+    $sent = RecordingOutbound::$sent;
+    expect($sent)->toHaveCount(1)
+        ->and($sent[0]['message'])->initiatedBy->toBe($initiatedBy)->roomId->toBe($room)->channel->toBe('sms')
+        ->disclosure->toBe('Dobrý den, jsem Bára, AI asistentka řemeslníka.')
+        ->and($sent[0]['message']->content)->toBeInstanceOf(ApprovedReply::class)->reply->toEqual($reply)
         ->proposalId->toBe($approval)->approvedBy->toBe($user)
-        ->and(RecordingReplies::$sent[0]['actor'])->kind->toBe(ActorKind::Assistant)->companyId->toBe($a->id)->id->toBeNull()
+        ->and($sent[0]['actor'])->kind->toBe(ActorKind::Assistant)->companyId->toBe($a->id)->id->toBeNull()
         ->and(array_column(proposalSteps($a), 'kind'))->toBe(['proposed', 'did'])
         ->and(proposalSteps($a)[1]['deferred_command'])->toBe('customer_reply');
 })->with(InitiatedBy::cases());
 
+it('schválená odpověď na vzkaz z hovoru jde SMS na číslo volajícího, ne kanálem hovoru (ADR 0036)', function () {
+    [$a] = Firmy::dve();
+    $room = Proposals::room($a);
+    $call = Rooms::receive($a, new IncomingMessage('phone', 'telnyx', (string) Str::uuid7(), 'Vzkaz: ozvěte se.', senderAddress: '+420777123456'));
+    $approval = Proposals::approval($a, $room, ['type' => 'customer_reply', 'input' => ['initiated_by' => 'reply', 'reply' => ['text' => 'Ozvu se.'], 'reply_to_input_id' => $call->messageId]]);
+    Proposals::answer($a, Proposals::tradesman($a), $approval, ['decision' => 'approve']);
+
+    runProposalExecutor();
+
+    expect($call->roomId)->toBe($room)
+        ->and(RecordingOutbound::$sent)->toHaveCount(1)
+        ->and(RecordingOutbound::$sent[0]['message']->channel)->toBe('sms');
+});
+
+it('schválená odpověď jde kanálem vstupu, na který odpovídá, ne kanálem poslední příchozí zprávy', function () {
+    [$a] = Firmy::dve();
+    $sms = Rooms::sms($a, '+420777123456', 'Kape mi baterie.');
+    $email = Rooms::receive($a, new IncomingMessage('email', 'postmark', (string) Str::uuid7(), 'Posílám fotku.', senderAddress: 'novak@example.cz', roomPersonId: $sms->senderPersonId));
+    $approval = Proposals::approval($a, (string) $sms->roomId, ['type' => 'customer_reply', 'input' => ['initiated_by' => 'reply', 'reply' => ['text' => 'Ozvu se.'], 'reply_to_input_id' => $sms->messageId]]);
+    Proposals::answer($a, Proposals::tradesman($a), $approval, ['decision' => 'approve']);
+
+    runProposalExecutor();
+
+    expect($email->roomId)->toBe($sms->roomId)
+        ->and(RecordingOutbound::$sent)->toHaveCount(1)
+        ->and(RecordingOutbound::$sent[0]['message']->channel)->toBe('sms');
+});
+
+it('odpověď na vstup jiné místnosti nebo na odchozí zprávu návrh odmítne, ne až provedení', function () {
+    [$a] = Firmy::dve();
+    $sms = Rooms::sms($a, '+420777123456', 'Kape mi baterie.');
+    $other = Rooms::sms($a, '+420777000111', 'Jiný zákazník.');
+    $reply = fn (string $inputId) => Proposals::send($a, Proposals::make('approval', ['text' => 'Poslat?', 'command' => ['type' => 'customer_reply', 'input' => [
+        'initiated_by' => 'reply', 'reply' => ['text' => 'Ozvu se.'], 'reply_to_input_id' => $inputId,
+    ]]], (string) $sms->roomId));
+    $outbound = RecordingOutbound::write($a, (string) $sms->roomId);
+
+    expect($reply((string) $other->messageId)->data['code'])->toBe('invalid_payload')
+        ->and($reply($outbound)->data['code'])->toBe('invalid_payload')
+        ->and($reply((string) Str::uuid7())->data['code'])->toBe('invalid_payload')
+        ->and(People::count($a, 'proposals'))->toBe(0);
+});
+
+it('když zprávy místnosti zmizely (výmaz člověka), návrh odpovědi skončí failed s kódem a exekutor jede dál pro další firmy (PROBE 12)', function (bool $replyToInput, string $code) {
+    [$a, $b] = Firmy::dve();
+    $gone = Rooms::sms($a, '+420777123456', 'Kape mi baterie.');
+    $approval = Proposals::approval($a, (string) $gone->roomId, ['type' => 'customer_reply', 'input' => [
+        'initiated_by' => 'reply', 'reply' => ['text' => 'Ozvu se.'], 'reply_to_input_id' => $replyToInput ? $gone->messageId : null,
+    ]]);
+    Proposals::answer($a, Proposals::tradesman($a), $approval, ['decision' => 'approve']);
+    $other = Rooms::sms($b, '+420777000111', 'Prosím o termín.');
+    $otherApproval = Proposals::approval($b, (string) $other->roomId, ['type' => 'customer_reply', 'input' => [
+        'initiated_by' => 'reply', 'reply' => ['text' => 'Ozvu se.'], 'reply_to_input_id' => $other->messageId,
+    ]]);
+    Proposals::answer($b, Proposals::tradesman($b), $otherApproval, ['decision' => 'approve']);
+    DB::connection(Connections::OWNER)->table('room_messages')->where('room_id', $gone->roomId)->delete();
+
+    runProposalExecutor();
+    $steps = proposalSteps($a);
+    $invocation = CompanyContext::run($a->id, fn () => DB::table('action_invocations')->where('id', $steps[1]['action_invocation_id'])->first());
+
+    expect(Proposals::load($a, $approval)->outcome)->toBe(SettlementOutcome::Failed)
+        ->and(array_column($steps, 'kind'))->toBe(['proposed', 'discarded'])
+        ->and($steps[1]['result']['outcome'])->toBe(Outcome::Rejected->value)
+        ->and(json_decode($invocation->result, true)['code'])->toBe($code)
+        ->and(Proposals::load($b, $otherApproval)->outcome)->toBe(SettlementOutcome::Approved)
+        ->and(RecordingOutbound::$sent)->toHaveCount(1)
+        ->and(RecordingOutbound::$sent[0]['message'])->roomId->toBe($other->roomId)->channel->toBe('sms');
+})->with([
+    'vstup, na který odpověď odpovídá, zmizel' => [true, 'input_gone'],
+    'místnost bez příchozí zprávy' => [false, 'no_reply_channel'],
+]);
+
 it('bez odchozích zpráv (#36) návrh odpovědi zákazníkovi nevznikne', function () {
-    app()->offsetUnset(CustomerReplies::class);
+    app()->offsetUnset(OutboundMessages::class);
     [$a] = Firmy::dve();
     $room = Proposals::room($a);
 
     $result = Proposals::send($a, Proposals::make('approval', ['text' => 'Poslat?', 'command' => ['type' => 'customer_reply', 'input' => [
-        'initiated_by' => 'assistant', 'reply' => [],
+        'initiated_by' => 'assistant', 'reply' => [], 'reply_to_input_id' => null,
     ]]], $room));
 
     expect($result->data['code'])->toBe('command_unavailable')

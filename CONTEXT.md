@@ -470,7 +470,7 @@ _Kód_: MessageTemplate
 _Avoid_: šablona (bez přívlastku je to šablona pravidla oboru)
 
 **Předání**:
-Parťák řekne zákazníkovi, že věc vyřeší řemeslník sám, a řemeslníkovi ji pošle jako otázku.
+Parťák řekne zákazníkovi, že věc vyřeší řemeslník sám, a řemeslníkovi ji pošle jako otázku: kdo co chtěl, co se mělo stát a proč to parťák nedokončil.
 _Kód_: Handoff
 _Avoid_: eskalace, předávací protokol (to je předání hotové práce)
 

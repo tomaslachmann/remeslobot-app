@@ -18,4 +18,9 @@ final class SmsChannel implements Channel
     {
         return 'phone';
     }
+
+    public function replyVia(): string
+    {
+        return $this->name();
+    }
 }

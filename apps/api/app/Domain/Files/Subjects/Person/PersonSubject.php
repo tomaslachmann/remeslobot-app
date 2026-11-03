@@ -18,4 +18,9 @@ final readonly class PersonSubject implements FileSubject
     {
         return $this->people->exists($id);
     }
+
+    public function jobId(string $id): ?string
+    {
+        return null;
+    }
 }

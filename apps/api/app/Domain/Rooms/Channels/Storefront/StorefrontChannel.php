@@ -18,4 +18,9 @@ final class StorefrontChannel implements Channel
     {
         return null;
     }
+
+    public function replyVia(): string
+    {
+        return $this->name();
+    }
 }

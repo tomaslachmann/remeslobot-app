@@ -21,12 +21,12 @@ final class FakeScanner implements VirusScanner
         return 'fake';
     }
 
-    public function scan(string $contents): ScanVerdict
+    public function scan(mixed $contents): ScanVerdict
     {
         if ($this->unavailable) {
             throw new ScannerUnavailable('Kontrola virů je nedostupná (fake).');
         }
 
-        return str_contains($contents, self::EICAR) ? ScanVerdict::infected('Eicar-Test-Signature') : ScanVerdict::clean();
+        return str_contains((string) stream_get_contents($contents), self::EICAR) ? ScanVerdict::infected('Eicar-Test-Signature') : ScanVerdict::clean();
     }
 }

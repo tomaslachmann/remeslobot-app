@@ -4,6 +4,7 @@ use App\Domain\Files\Scanning\Scanners\ClamAv\ClamAvScanner;
 use App\Domain\Files\Scanning\Scanners\Fake\FakeScanner;
 use App\Domain\Files\Scanning\ScannerUnavailable;
 use Tests\Support\AppProcess;
+use Tests\Support\Files\FileFixtures;
 
 /**
  * Napodobenina `clamd` v samostatném procesu: přijme jedno spojení s INSTREAM a odpoví jako
@@ -36,7 +37,7 @@ function scanWithFakeClamd(string $contents): mixed
     }
     config(['files.clamav.host' => '127.0.0.1', 'files.clamav.port' => (int) $port]);
     try {
-        return (new ClamAvScanner)->scan($contents);
+        return (new ClamAvScanner)->scan(FileFixtures::stream($contents));
     } finally {
         $process->wait();
     }
@@ -51,7 +52,7 @@ it('pošle obsah příkazem INSTREAM po částech a pozná čistý i zavirovaný
 it('nedostupný ClamAV je výpadek, ne čistý soubor', function () {
     config(['files.clamav.host' => '127.0.0.1', 'files.clamav.port' => 1, 'files.clamav.timeout' => 2]);
 
-    expect(fn () => (new ClamAvScanner)->scan('obsah'))->toThrow(ScannerUnavailable::class);
+    expect(fn () => (new ClamAvScanner)->scan(FileFixtures::stream('obsah')))->toThrow(ScannerUnavailable::class);
 });
 
 it('neznámou odpověď bere jako výpadek', function (string $reply) {

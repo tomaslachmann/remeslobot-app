@@ -1,0 +1,68 @@
+<?php
+
+use App\Domain\Rooms\Outbound\CustomerOutbox;
+use App\Domain\Rooms\Outbound\MessageTemplate;
+use App\Domain\Rooms\Outbound\OutboundMessage;
+use App\Domain\Rooms\Outbound\OutboundMessages;
+use Tests\Support\Arch\PhpFiles;
+
+/*
+ * Invariant odchozí zprávy (návrh §1.3): zprávu zákazníkovi skládá jen hranice CustomerOutbox
+ * a obsah je šablona z kódu, nebo schválená odpověď. Šablona nesmí vzít volný text (třeba
+ * výstup modelu) zvenku.
+ */
+
+/**
+ * Proč třída není šablona s pevným textem: není `final`, nebo konstruktor bere text.
+ *
+ * @param  ReflectionClass<object>  $class
+ * @return list<string>
+ */
+function templateViolations(ReflectionClass $class): array
+{
+    $violations = $class->isFinal() ? [] : ["{$class->getName()} není final"];
+
+    foreach ($class->getConstructor()?->getParameters() ?? [] as $parameter) {
+        $type = $parameter->getType();
+        $types = $type instanceof ReflectionUnionType || $type instanceof ReflectionIntersectionType ? $type->getTypes() : [$type];
+        $names = array_map(fn (?ReflectionType $t) => $t instanceof ReflectionNamedType ? $t->getName() : 'mixed', $types);
+
+        if (array_intersect($names, ['string', 'mixed', 'Stringable']) !== []) {
+            $violations[] = "{$class->getName()}::\${$parameter->getName()} bere text";
+        }
+    }
+
+    return $violations;
+}
+
+arch('odchozí zprávu zákazníkovi skládá jen hranice CustomerOutbox')
+    ->expect(OutboundMessage::class)
+    ->toOnlyBeUsedIn([CustomerOutbox::class, OutboundMessages::class, 'Tests']);
+
+test('šablony zpráv jsou final třídy bez textu v konstruktoru', function () {
+    $templates = array_values(array_filter(
+        PhpFiles::classesUnder('app'),
+        fn (string $class) => class_exists($class) && is_subclass_of($class, MessageTemplate::class),
+    ));
+    $violations = array_merge(...array_map(fn (string $class) => templateViolations(new ReflectionClass($class)), $templates));
+
+    expect($templates)->not->toBe([])
+        ->and($violations)->toBe([]);
+});
+
+test('test šablon umí selhat na šabloně s volným textem', function (object $template) {
+    expect(templateViolations(new ReflectionClass($template)))->not->toBe([]);
+})->with([
+    'text v konstruktoru' => [new readonly class('Volný text')
+    {
+        public function __construct(public string $text) {}
+    }],
+    'text v unii' => [new readonly class(null)
+    {
+        public function __construct(public string|int|null $text) {}
+    }],
+    'bez typu' => [new readonly class('x')
+    {
+        public function __construct(public mixed $text) {}
+    }],
+]);

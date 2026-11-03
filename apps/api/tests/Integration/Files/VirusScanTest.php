@@ -1,34 +1,37 @@
 <?php
 
-use App\Domain\Actions\Action;
-use App\Domain\Actions\ActionContext;
-use App\Domain\Actions\Actions;
 use App\Domain\Actions\Actor;
+use App\Domain\Files\FileRejected;
 use App\Domain\Files\Files;
-use App\Domain\Files\Internal\Actions\RecordScanResult;
 use App\Domain\Files\Internal\Jobs\ScanFileObject;
-use App\Domain\Files\Internal\Storage\ObjectStore;
 use App\Domain\Files\Scanning\Scanners\Fake\FakeScanner;
 use App\Domain\Files\Scanning\ScannerUnavailable;
 use App\Domain\Files\Scanning\VirusScanner;
+use App\Domain\Files\ScanStatus;
 use App\Support\Tenancy\CompanyContext;
-use Illuminate\Database\QueryException;
+use Illuminate\Database\Eloquent\ModelNotFoundException;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Queue;
 use Tests\Support\CistaDatabaze;
-use Tests\Support\Files\MemoryObjectStore;
+use Tests\Support\Files\FileFixtures;
 use Tests\Support\Firmy;
 use Tests\Support\People;
 
 uses(CistaDatabaze::class);
 
 beforeEach(function () {
-    app()->instance(ObjectStore::class, new MemoryObjectStore);
+    FileFixtures::bindRetention();
     [$this->company] = Firmy::dve();
+    $user = Firmy::user();
+    Firmy::clen($this->company, $user);
+    $this->reader = Actor::tradesman($this->company->id, $user->id);
     $this->person = People::create($this->company, 'Zákazník', '+420777123456');
+    $this->incoming = fn (string $suffix = '') => app(Files::class)->storeIncoming(
+        Actor::system($this->company->id), FileFixtures::stream(FileFixtures::png($suffix)), 'person', $this->person, 'communication',
+    );
 });
 
-/** Stav kontroly obsahu a upozornění k souborům firmy. */
+/** Stav kontroly obsahu a oznámení k souborům firmy. */
 function scanState(string $companyId): array
 {
     return CompanyContext::run($companyId, fn () => [
@@ -37,99 +40,82 @@ function scanState(string $companyId): array
     ]);
 }
 
-function readable(string $companyId, string $fileId): bool
+function readable(Actor $reader, string $fileId): bool
 {
     try {
-        CompanyContext::run($companyId, fn () => app(Files::class)->read($fileId));
+        FileFixtures::contents(app(Files::class)->read($reader, $fileId));
 
         return true;
-    } catch (RuntimeException) {
+    } catch (ModelNotFoundException) {
         return false;
     }
 }
 
 it('testovací soubor EICAR se nikdy nezobrazí a řemeslník dostane upozornění', function () {
-    $files = app(Files::class);
-    $file = $files->storeIncoming(Actor::system($this->company->id), 'priloha '.FakeScanner::EICAR, 'person', $this->person, 'communication');
+    $file = ($this->incoming)(FakeScanner::EICAR);
 
-    expect(readable($this->company->id, $file))->toBeFalse()
-        ->and(scanState($this->company->id))->toBe(['scan' => ['infected'], 'notices' => [$file]]);
+    expect(readable($this->reader, $file))->toBeFalse()
+        ->and(scanState($this->company->id))->toBe(['scan' => [ScanStatus::Infected->value], 'notices' => [$file]]);
 
-    // Znovu nahraný stejný obsah zůstane skrytý a druhé upozornění nevznikne.
-    $again = $files->storeIncoming(Actor::system($this->company->id), 'priloha '.FakeScanner::EICAR, 'person', $this->person, 'communication');
-    expect($again)->toBe($file)->and(readable($this->company->id, $file))->toBeFalse()
-        ->and(scanState($this->company->id)['notices'])->toBe([$file]);
-
-    // Zavirovaný obsah nejde označit za čistý ani přímým zápisem v akci.
-    $object = CompanyContext::run($this->company->id, fn () => DB::table('file_objects')->value('id'));
-    expect(fn () => app(Actions::class)->run(Actor::system($this->company->id), new class($object) implements Action
-    {
-        public function __construct(public string $objectId) {}
-
-        public function handle(ActionContext $context): array
-        {
-            return ['updated' => DB::table('file_objects')->where('id', $this->objectId)->update(['scan_status' => 'clean'])];
-        }
-    }))->toThrow(QueryException::class, 'zůstává skrytý');
+    // Znovu nahraný stejný obsah zůstane skrytý a druhé oznámení nevznikne.
+    expect(($this->incoming)(FakeScanner::EICAR))->toBe($file)
+        ->and(readable($this->reader, $file))->toBeFalse()
+        ->and(scanState($this->company->id)['notices'])->toBe([$file])
+        // Zavirovaný verdikt nejde přepsat na čistý.
+        ->and(fn () => app(Files::class)->recordScan(Actor::system($this->company->id), $file, ScanStatus::Clean))->toThrow(FileRejected::class);
 });
 
-it('čistý soubor je po kontrole dostupný, příchozí i systémový', function (string $method) {
-    $file = app(Files::class)->{$method}(Actor::system($this->company->id), 'fotka', 'person', $this->person, 'communication');
+it('čistý příchozí soubor je po kontrole dostupný řemeslníkovi', function () {
+    $file = ($this->incoming)();
 
-    expect(readable($this->company->id, $file))->toBeTrue()
-        ->and(scanState($this->company->id))->toBe(['scan' => ['clean'], 'notices' => []]);
-})->with(['příchozí' => 'storeIncoming', 'systémový' => 'storeTrusted']);
-
-it('zavirovaný soubor neprojde ani jako důvěryhodný', function () {
-    $file = app(Files::class)->storeTrusted(Actor::system($this->company->id), FakeScanner::EICAR, 'person', $this->person, 'communication');
-
-    expect(readable($this->company->id, $file))->toBeFalse();
+    expect(readable($this->reader, $file))->toBeTrue()
+        ->and(scanState($this->company->id))->toBe(['scan' => [ScanStatus::Clean->value], 'notices' => []]);
 });
 
 it('při výpadku kontroly soubor dostupný není a kontrola se opakuje', function () {
-    Queue::fake();
-    $file = app(Files::class)->storeIncoming(Actor::system($this->company->id), 'faktura', 'person', $this->person, 'communication');
+    Queue::fake([ScanFileObject::class]);
+    $file = ($this->incoming)();
     $job = Queue::pushed(ScanFileObject::class)->first();
     app(FakeScanner::class)->unavailable = true;
 
     expect(fn () => app()->call([$job, 'handle']))->toThrow(ScannerUnavailable::class)
-        ->and(readable($this->company->id, $file))->toBeFalse()
+        ->and(readable($this->reader, $file))->toBeFalse()
         ->and($job->tries)->toBeGreaterThan(1)
         ->and($job->backoff)->not->toBe([]);
 
     app(FakeScanner::class)->unavailable = false;
     app()->call([$job, 'handle']);
-    expect(readable($this->company->id, $file))->toBeTrue();
+    expect(readable($this->reader, $file))->toBeTrue();
 });
 
 it('po vyčerpání pokusů zůstane soubor skrytý, řemeslník dostane upozornění a nové nahrání kontrolu zopakuje', function () {
-    Queue::fake();
-    $files = app(Files::class);
-    $file = $files->storeIncoming(Actor::system($this->company->id), 'smlouva', 'person', $this->person, 'communication');
+    Queue::fake([ScanFileObject::class]);
+    $file = ($this->incoming)();
     $job = Queue::pushed(ScanFileObject::class)->first();
 
     $job->failed(new ScannerUnavailable('nedostupné'));
     $job->failed(new ScannerUnavailable('nedostupné'));
 
-    expect(readable($this->company->id, $file))->toBeFalse()
-        ->and(scanState($this->company->id))->toBe(['scan' => ['failed'], 'notices' => [$file]]);
+    expect(readable($this->reader, $file))->toBeFalse()
+        ->and(scanState($this->company->id))->toBe(['scan' => [ScanStatus::Pending->value], 'notices' => [$file]]);
 
-    $files->storeIncoming(Actor::system($this->company->id), 'smlouva', 'person', $this->person, 'communication');
+    ($this->incoming)();
     Queue::assertPushed(ScanFileObject::class, 2);
     app()->call([Queue::pushed(ScanFileObject::class)->last(), 'handle']);
-    expect(readable($this->company->id, $file))->toBeTrue();
+    expect(readable($this->reader, $file))->toBeTrue();
 });
 
-it('kontrola běží za firmu souboru a jiná firma výsledek nezmění', function () {
-    Queue::fake();
+it('kontrola běží jen za firmu souboru', function () {
+    Queue::fake([ScanFileObject::class]);
     [, $other] = Firmy::dve();
-    app(Files::class)->storeIncoming(Actor::system($this->company->id), 'obsah', 'person', $this->person, 'communication');
+    $file = ($this->incoming)();
     $object = CompanyContext::run($this->company->id, fn () => DB::table('file_objects')->value('id'));
 
-    $result = app(Actions::class)->run(Actor::system($other->id), new RecordScanResult($object, 'clean'));
+    // Job za cizí firmu obsah nenajde a nic nezapíše.
+    app()->call([new ScanFileObject($other->id, $object), 'handle']);
 
-    expect($result->data['updated'])->toBeFalse()
-        ->and(scanState($this->company->id)['scan'])->toBe(['pending']);
+    expect(scanState($this->company->id)['scan'])->toBe([ScanStatus::Pending->value])
+        ->and(fn () => app(Files::class)->recordScan(Actor::system($other->id), $file, ScanStatus::Clean))->toThrow(ModelNotFoundException::class);
 });
 
 it('ve frontě se používá adaptér z konfigurace', function () {

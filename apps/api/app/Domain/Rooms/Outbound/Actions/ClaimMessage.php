@@ -22,6 +22,7 @@ use App\Domain\Rooms\Outbound\Questions\Resend\ResendQuestion;
 use App\Domain\Rooms\Outbound\QuietHours;
 use App\Domain\Rooms\Outbound\Rechecks\Rechecks;
 use App\Domain\Rooms\Outbound\StatusChange;
+use App\Domain\Rooms\Outbound\Windows\Company\CompanyWindow;
 use App\Domain\Rooms\Room;
 use App\Domain\Rooms\RoomMessage;
 use App\Domain\Rooms\RoomTimeline;
@@ -31,7 +32,9 @@ use LogicException;
 /**
  * Dispečer bere zralou zprávu z fronty k odeslání (`queued → dispatching`). Těsně předtím,
  * pod zámkem místnosti a zprávy, znovu zkontroluje pevné hranice:
- * - tiché hodiny podle nastavení platného teď (zpráva počká dál, `held`);
+ * - tiché hodiny podle nastavení platného teď a okna zprávy (`send_window`; zpráva počká dál, `held`);
+ * - platnost obsahu (`valid_until`): když zpráva do ní odejít nemůže, stáhne se (`expired`) bez
+ *   otázky; připomínka nabídky po lhůtě nedává smysl (rozhodnutí manažera k review #186, kolo 3);
  * - stáří: zpráva kanálu s omezením ({@see Channel::maxQueueHours()},
  *   e-mail 24 h) sama neodejde, stáhne se a rozhodne řemeslník („Poslat i tak?“);
  * - u zahajované zprávy přeověření ({@see Rechecks}): když už neplatí, neodešle se
@@ -50,6 +53,9 @@ use LogicException;
  */
 final readonly class ClaimMessage implements Action
 {
+    /** Zpráva je stará (e-mail po 24 h) nebo po své platnosti. */
+    public const string EXPIRED = 'expired';
+
     public function __construct(public string $messageId) {}
 
     public function handle(ActionContext $context): array
@@ -64,20 +70,27 @@ final readonly class ClaimMessage implements Action
             return ['outcome' => 'skipped', 'status' => $message->status?->value];
         }
         $origin = app(MessageOrigins::class)->of($message->initiated_by ?? throw new LogicException("Zpráva {$message->id} nemá původ."));
-        $held = $this->hold($message, $origin, $now);
+        // Den firmy podle hodin převzetí: podle něj se počítá strop i den otázky po stropu (review #186, kolo 3, O2).
+        $today = (string) Company::current()->timezone->localDate($now);
+        $opensAt = $origin->heldByQuietHours() ? app(QuietHours::class)->opensAt(Company::current(), $now, $message->send_window ?? CompanyWindow::NAME) : $now;
 
-        if ($held !== null) {
-            return $held === 'initiation_closed' ? $this->withdraw($context, $message, $held, null) : ['outcome' => 'held', 'held_until' => $held];
+        if ($opensAt === null) {
+            return $this->withdraw($context, $message, 'initiation_closed', null, $today);
+        }
+        // Obsah, který do své platnosti odejít nemůže, se stáhne bez otázky (připomínka po lhůtě).
+        if ($message->valid_until !== null && $opensAt >= $message->valid_until) {
+            return $this->withdraw($context, $message, self::EXPIRED, null, $today);
+        }
+        if ($opensAt > $now) {
+            return ['outcome' => 'held', 'held_until' => $this->hold($message, $opensAt)];
         }
         $stopped = $this->stopped($message, $origin, $now);
 
         if ($stopped !== null) {
-            return $this->withdraw($context, $message, ...$stopped);
+            return $this->withdraw($context, $message, ...$stopped, localDate: $today);
         }
-        $today = (string) Company::current()->timezone->localDate($now);
-
         if (app(InitiatedLimit::class)->reached($message, $today)) {
-            return $this->withdraw($context, $message, InitiatedLimit::REASON, LimitQuestion::NAME);
+            return $this->withdraw($context, $message, InitiatedLimit::REASON, LimitQuestion::NAME, $today);
         }
         // Opakovaný pokus (`resend_message`) už oznámení nese, podruhé se nepřidá.
         $disclose = ! $message->ai_disclosure && ! app(RoomTimeline::class)->assistantReached($message->room_id, $message->channel);
@@ -92,20 +105,9 @@ final readonly class ClaimMessage implements Action
         return ['outcome' => 'dispatching', 'attempt' => $message->attempt];
     }
 
-    /** Tiché hodiny: čas, do kdy zpráva počká (ISO), `initiation_closed`, nebo `null` = může jít. */
-    private function hold(RoomMessage $message, MessageOrigin $origin, CarbonImmutable $now): ?string
+    /** Tiché hodiny: zpráva počká do `$opensAt` (posun zvedne verzi); vrátí čas jako ISO. */
+    private function hold(RoomMessage $message, CarbonImmutable $opensAt): string
     {
-        if (! $origin->heldByQuietHours()) {
-            return null;
-        }
-        $opensAt = app(QuietHours::class)->opensAt(Company::current(), $now);
-
-        if ($opensAt === null) {
-            return 'initiation_closed';
-        }
-        if ($opensAt <= $now) {
-            return null;
-        }
         AggregateVersion::advance($message, $message->version);
         $message->fill(['held_until' => $opensAt])->save();
 
@@ -128,7 +130,7 @@ final readonly class ClaimMessage implements Action
         $since = $message->held_until !== null && $message->held_until > $message->dispatch_after ? $message->held_until : $message->dispatch_after;
 
         if ($message->attempt === 1 && $maxHours !== null && $since !== null && $since->lt($now->subHours($maxHours))) {
-            return ['expired', ResendQuestion::NAME];
+            return [self::EXPIRED, ResendQuestion::NAME];
         }
         if (! $origin->rechecked()) {
             return null;
@@ -146,9 +148,9 @@ final readonly class ClaimMessage implements Action
     /**
      * @return array<string, mixed>
      */
-    private function withdraw(ActionContext $context, RoomMessage $message, string $reason, ?string $ask): array
+    private function withdraw(ActionContext $context, RoomMessage $message, string $reason, ?string $ask, string $localDate): array
     {
-        StatusChange::apply($context, $message, OutboundStatus::Withdrawn, ['status_reason' => $reason], $ask);
+        StatusChange::apply($context, $message, OutboundStatus::Withdrawn, ['status_reason' => $reason], $ask, $localDate);
 
         return ['outcome' => 'withdrawn', 'reason' => $reason, 'ask' => $ask];
     }

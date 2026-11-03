@@ -25,6 +25,10 @@ return new class extends Migration
             $table->timestampTz('dispatch_after', 6)->nullable();
             // Zahajovaná zpráva čeká na konec tichých hodin; před odesláním se přepočítá znovu.
             $table->timestampTz('held_until', 6)->nullable();
+            // Okno zahajovaných zpráv podle obsahu (modul `MessageWindow`, výchozí okno firmy).
+            $table->string('send_window', 32)->nullable();
+            // Platí do: obsah, který po této chvíli nedává smysl (připomínka termínu po lhůtě), se neodešle.
+            $table->timestampTz('valid_until', 6)->nullable();
             // Den firmy při zařazení, při převzetí k odeslání den odeslání: podle něj se počítá strop.
             $table->date('local_date')->nullable();
             $table->string('idempotency_key')->nullable();
@@ -61,6 +65,7 @@ return new class extends Migration
         DB::statement("alter table room_messages add constraint room_messages_status_check check (status in ('queued', 'undone', 'dispatching', 'sent', 'unknown', 'delivered', 'read', 'failed', 'withdrawn'))");
         DB::statement("alter table room_messages add constraint room_messages_initiated_by_check check (initiated_by in ('assistant', 'tradesman', 'reply'))");
         DB::statement("alter table room_messages add constraint room_messages_template_check check (template ~ '".Named::PATTERN."')");
+        DB::statement("alter table room_messages add constraint room_messages_send_window_check check (send_window ~ '".Named::PATTERN."')");
         DB::statement(<<<'SQL'
             alter table room_messages add constraint room_messages_outbound_check check (
                 case direction
@@ -120,7 +125,7 @@ return new class extends Migration
         DB::statement('alter table persons drop constraint persons_reply_mode_check');
         Schema::table('persons', fn (Blueprint $table) => $table->dropColumn('reply_mode'));
         DB::statement('drop function outbound_messages_due(timestamptz, timestamptz, integer, text[], integer)');
-        foreach (['status', 'initiated_by', 'template', 'outbound'] as $check) {
+        foreach (['status', 'initiated_by', 'template', 'send_window', 'outbound'] as $check) {
             DB::statement("alter table room_messages drop constraint room_messages_{$check}_check");
         }
         DB::statement('drop index room_messages_initiated_day');
@@ -129,7 +134,7 @@ return new class extends Migration
             $table->dropUnique(['company_id', 'idempotency_key']);
             $table->dropForeign(['company_id', 'proposal_id']);
             $table->dropIndex(['company_id', 'proposal_id']);
-            $table->dropColumn(['status', 'initiated_by', 'dispatch_after', 'held_until', 'local_date', 'idempotency_key', 'reply_to_id', 'status_reason', 'ai_disclosure', 'confirmed_at', 'template', 'proposal_id', 'approved_by', 'attempt', 'lookups', 'delivered_at', 'read_at']);
+            $table->dropColumn(['status', 'initiated_by', 'dispatch_after', 'held_until', 'send_window', 'valid_until', 'local_date', 'idempotency_key', 'reply_to_id', 'status_reason', 'ai_disclosure', 'confirmed_at', 'template', 'proposal_id', 'approved_by', 'attempt', 'lookups', 'delivered_at', 'read_at']);
         });
     }
 };

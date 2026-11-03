@@ -31,7 +31,7 @@ final readonly class ResendQuestion implements WithdrawalQuestion
         return self::NAME;
     }
 
-    public function ask(RoomMessage $message, int $attempt, ?string $reason, string $localDate): Result
+    public function ask(RoomMessage $message, int $attempt, ?string $reason, ?string $localDate): Result
     {
         $personId = Room::query()->whereKey($message->room_id)->value('person_id');
         $input = ['message_id' => $message->id, 'person_id' => is_string($personId) ? $personId : null, ...($reason === null ? [] : ['reason' => $reason])];

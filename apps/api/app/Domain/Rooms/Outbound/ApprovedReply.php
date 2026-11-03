@@ -4,6 +4,8 @@ namespace App\Domain\Rooms\Outbound;
 
 use App\Domain\Actions\Rejection;
 use App\Domain\Company\Persona\AssistantPersona;
+use App\Domain\Rooms\Outbound\Windows\Company\CompanyWindow;
+use Carbon\CarbonImmutable;
 
 /**
  * Odpověď zákazníkovi v tvaru `reply_customer` (tvrzení, #104), kterou schválil řemeslník
@@ -46,6 +48,16 @@ final readonly class ApprovedReply implements OutboundContent
     public function partOfConversation(): bool
     {
         return false;
+    }
+
+    public function sendWindow(): string
+    {
+        return CompanyWindow::NAME;
+    }
+
+    public function validUntil(): ?CarbonImmutable
+    {
+        return null;
     }
 
     public function references(): array

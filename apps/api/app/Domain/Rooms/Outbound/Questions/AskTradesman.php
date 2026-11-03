@@ -37,7 +37,8 @@ final readonly class AskTradesman implements Consumer
         if ($question !== null && $message !== null) {
             $reason = $event->payload['reason'] ?? null;
             $attempt = $event->payload['attempt'] ?? null;
-            $question->ask($message, is_int($attempt) ? $attempt : $message->attempt, is_string($reason) ? $reason : null, (string) $event->localDate);
+            $day = $event->payload['local_date'] ?? null;
+            $question->ask($message, is_int($attempt) ? $attempt : $message->attempt, is_string($reason) ? $reason : null, is_string($day) ? $day : null);
         }
     }
 }

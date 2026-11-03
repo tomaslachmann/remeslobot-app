@@ -27,6 +27,8 @@ use Illuminate\Database\Eloquent\Model;
  * @property InitiatedBy|null $initiated_by původ odchozí zprávy
  * @property CarbonImmutable|null $dispatch_after konec okna na vrácení
  * @property CarbonImmutable|null $held_until zadržení tichými hodinami
+ * @property string|null $send_window okno zahajovaných zpráv podle obsahu (modul `MessageWindow`)
+ * @property CarbonImmutable|null $valid_until platí do: po této chvíli se zpráva neodešle
  * @property string|null $local_date den firmy odchozí zprávy: při zařazení, od převzetí den odeslání (strop)
  * @property string|null $idempotency_key
  * @property string|null $reply_to_id příchozí zpráva, na kterou odchozí odpovídá
@@ -71,6 +73,7 @@ final class RoomMessage extends Model
             'initiated_by' => InitiatedBy::class,
             'dispatch_after' => 'immutable_datetime',
             'held_until' => 'immutable_datetime',
+            'valid_until' => 'immutable_datetime',
             'delivered_at' => 'immutable_datetime',
             'read_at' => 'immutable_datetime',
             'ai_disclosure' => 'boolean',

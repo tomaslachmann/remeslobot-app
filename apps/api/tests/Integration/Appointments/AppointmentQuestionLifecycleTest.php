@@ -1,5 +1,6 @@
 <?php
 
+use App\Domain\Calendar\Actions\SetCalendarSettings;
 use App\Domain\Calendar\AppointmentState;
 use App\Domain\Events\EventConsumers;
 use App\Domain\Proposals\ProposalStatus;
@@ -13,6 +14,7 @@ use App\Support\Tenancy\Connections;
 use Illuminate\Support\Facades\DB;
 use Tests\Support\Appointments;
 use Tests\Support\CistaDatabaze;
+use Tests\Support\CompanyActions;
 use Tests\Support\Outbound;
 use Tests\Support\Proposals;
 use Tests\Support\Rooms\RecordingOutbound;
@@ -119,6 +121,28 @@ it('připomínka jde trvale zapojeným portem jako zahajovaná zpráva: odejde j
         ->and($sent[0]->status)->toBe(OutboundStatus::Sent)
         ->and($sent[0]->ai_disclosure)->toBeTrue()
         ->and(DB::connection(Connections::OWNER)->table('event_consumer_blocks')->count())->toBe(0);
+});
+
+it('firma pracuje v sobotu: připomínka k sobotní lhůtě odejde v sobotu v 10:00, ne až v pondělí po lhůtě', function () {
+    $scene = Appointments::scene();
+    $hours = [['08:00', '16:00']];
+    CompanyActions::run($scene->company, new SetCalendarSettings(array_fill(1, 6, $hours), Appointments::SURVEY_MINUTES, 1));
+    $this->travelTo(Appointments::at('2026-11-13 10:00'));
+    $id = $scene->held($scene->tradesman(), Appointments::slot('2026-11-16 09:00'));
+    app()->bind(OutboundMessages::class, OutboundQueue::class);
+    $this->travelTo(Appointments::at('2026-11-14 10:00'));
+    Appointments::timers();
+
+    app(EventConsumers::class)->run();
+    Outbound::dispatch('2026-11-14 10:01');
+    $roomId = (string) CompanyContext::run($scene->company->id, fn () => Room::query()->where('person_id', $scene->customerId)->value('id'));
+    $sent = Outbound::outgoing($scene->company, $roomId);
+
+    expect(Outbound::zulu($scene->load($id)->hold_expires_at))->toBe('2026-11-14 11:00')
+        ->and($sent)->toHaveCount(1)
+        ->and($sent[0]->status)->toBe(OutboundStatus::Sent)
+        ->and($sent[0]->send_window)->toBe('weekends')
+        ->and(Outbound::zulu($sent[0]->valid_until))->toBe('2026-11-14 11:00');
 });
 
 it('odmítnutí připomínky hranicí je výsledek: firma se neodloží a druhá připomínka nevznikne', function () {

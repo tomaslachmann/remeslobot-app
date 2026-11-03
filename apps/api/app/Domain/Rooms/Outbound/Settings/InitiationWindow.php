@@ -14,6 +14,9 @@ use App\Support\Time\WorkingHours;
  */
 final class InitiationWindow
 {
+    /** Běžné denní hodiny výchozího okna. */
+    public const array DAYTIME = [['08:00', '18:00']];
+
     /** Okno firmy z aktivního kontextu: uložené, nebo výchozí. */
     public static function of(Company $company): WorkingHours
     {
@@ -26,8 +29,6 @@ final class InitiationWindow
 
     public static function default(Timezone $timezone): WorkingHours
     {
-        $weekday = [['08:00', '18:00']];
-
-        return WorkingHours::fromArray($timezone, [1 => $weekday, 2 => $weekday, 3 => $weekday, 4 => $weekday, 5 => $weekday]);
+        return WorkingHours::fromArray($timezone, array_fill_keys([1, 2, 3, 4, 5], self::DAYTIME));
     }
 }

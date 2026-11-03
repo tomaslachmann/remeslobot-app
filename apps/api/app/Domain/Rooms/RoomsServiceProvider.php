@@ -36,6 +36,10 @@ use App\Domain\Rooms\Outbound\Questions\WithdrawalQuestions;
 use App\Domain\Rooms\Outbound\Rechecks\CustomerWrote\CustomerWroteRecheck;
 use App\Domain\Rooms\Outbound\Rechecks\Recheck;
 use App\Domain\Rooms\Outbound\Rechecks\Rechecks;
+use App\Domain\Rooms\Outbound\Windows\Company\CompanyWindow;
+use App\Domain\Rooms\Outbound\Windows\MessageWindow;
+use App\Domain\Rooms\Outbound\Windows\MessageWindows;
+use App\Domain\Rooms\Outbound\Windows\Weekends\WeekendWindow;
 use App\Domain\Rooms\Screening\SenderScreen;
 use App\Domain\Rooms\Screening\SenderScreens;
 use Illuminate\Contracts\Foundation\Application;
@@ -68,6 +72,9 @@ final class RoomsServiceProvider extends ServiceProvider
     /** Otázky řemeslníkovi po stažení odchozí zprávy ({@see WithdrawalQuestion}). */
     public const string QUESTIONS = 'rooms.outbound_questions';
 
+    /** Okna zahajovaných zpráv podle obsahu ({@see MessageWindow}). */
+    public const string WINDOWS = 'rooms.outbound_windows';
+
     public function register(): void
     {
         $this->app->tag([StorefrontChannel::class, SmsChannel::class, EmailChannel::class, PhoneChannel::class, ShareChannel::class], self::CHANNELS);
@@ -85,6 +92,8 @@ final class RoomsServiceProvider extends ServiceProvider
         $this->app->bind(Rechecks::class, fn (Application $app) => new Rechecks($app->tagged(self::RECHECKS)));
         $this->app->tag([LimitQuestion::class, ResendQuestion::class], self::QUESTIONS);
         $this->app->bind(WithdrawalQuestions::class, fn (Application $app) => new WithdrawalQuestions($app->tagged(self::QUESTIONS)));
+        $this->app->tag([CompanyWindow::class, WeekendWindow::class], self::WINDOWS);
+        $this->app->bind(MessageWindows::class, fn (Application $app) => new MessageWindows($app->tagged(self::WINDOWS)));
         $this->app->tag([AssistantOrigin::class, TradesmanOrigin::class, ReplyOrigin::class], self::ORIGINS);
         $this->app->singleton(MessageOrigins::class, fn (Application $app) => new MessageOrigins($app->tagged(self::ORIGINS)));
 

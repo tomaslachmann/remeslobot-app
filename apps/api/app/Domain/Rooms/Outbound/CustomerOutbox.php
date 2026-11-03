@@ -90,7 +90,10 @@ final readonly class CustomerOutbox
                 return RefuseOutbound::unknownChannel($roomId, $replyTo, $via);
             }
             $source = $this->channels->get($inbound->channel);
-            if ($asked !== null ? $asked->spokenReplies() : $source->spokenReplies() && $content->partOfConversation()) {
+            // Kanál na přání zákazníka mluvený = hovor; jinak jen odpověď v rozhovoru na hovor.
+            $spoken = $asked !== null ? $asked->spokenReplies() : ($source->spokenReplies() && $content->partOfConversation());
+
+            if ($spoken) {
                 return RefuseOutbound::spoken($roomId, $replyTo);
             }
             $channel = ($asked ?? $source)->replyVia();

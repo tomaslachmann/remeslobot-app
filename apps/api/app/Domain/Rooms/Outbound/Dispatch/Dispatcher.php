@@ -5,7 +5,6 @@ namespace App\Domain\Rooms\Outbound\Dispatch;
 use App\Domain\Actions\Actions;
 use App\Domain\Actions\Actor;
 use App\Domain\Actions\Result;
-use App\Domain\Company\Company;
 use App\Domain\Rooms\Channels\DispatchResult;
 use App\Domain\Rooms\Channels\Transport;
 use App\Domain\Rooms\Channels\Transports;
@@ -16,6 +15,7 @@ use App\Domain\Rooms\Outbound\OutboundStatus;
 use App\Domain\Rooms\Outbound\Questions\Resend\ResendQuestion;
 use App\Domain\Rooms\RoomMessage;
 use App\Support\Tenancy\CompanyContext;
+use Illuminate\Support\Facades\Log;
 use Throwable;
 
 /**
@@ -117,9 +117,16 @@ final readonly class Dispatcher
 
             return;
         }
-        // Otázka dřív než poslední započtené dohledání: když se nezaloží, plánovač to zkusí znovu.
+        // Otázka dřív než poslední započtené dohledání: když se nezaloží (výjimka i odmítnutí),
+        // dohledání se nezapočte a plánovač to zkusí znovu.
         if ($message->lookups + 1 >= self::LOOKUPS) {
-            CompanyContext::run($message->company_id, fn () => $this->resend->ask($message, $message->attempt, null, (string) Company::current()->timezone->localDate(now())));
+            $asked = CompanyContext::run($message->company_id, fn () => $this->resend->ask($message, $message->attempt, null, null));
+
+            if (! $asked->ok()) {
+                Log::warning('Otázka „Poslat znovu?“ se nezaložila, dohledání se zopakuje.', ['message_id' => $message->id, 'reason' => $asked->reason]);
+
+                return;
+            }
         }
         $this->actions->run(Actor::system($message->company_id), new RecordLookup($message->id, $message->attempt));
     }

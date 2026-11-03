@@ -2,14 +2,22 @@
 
 use App\Domain\Actions\Actions;
 use App\Domain\Actions\Actor;
+use App\Domain\Company\Company;
 use App\Domain\Events\EventConsumers;
+use App\Domain\Events\EventTypes;
+use App\Domain\Events\StoredEvent;
 use App\Domain\Rooms\InitiatedBy;
 use App\Domain\Rooms\Outbound\Actions\ClaimMessage;
+use App\Domain\Rooms\Outbound\Actions\RequeueMessage;
+use App\Domain\Rooms\Outbound\Consumers\RecordMessageSteps;
 use App\Domain\Rooms\Outbound\OutboundStatus;
+use App\Domain\Rooms\Outbound\Questions\AskTradesman;
 use App\Domain\Steps\StepKind;
+use App\Support\Tenancy\CompanyContext;
 use App\Support\Tenancy\Connections;
 use Illuminate\Support\Facades\DB;
 use Tests\Support\CistaDatabaze;
+use Tests\Support\CompanyActions;
 use Tests\Support\Firmy;
 use Tests\Support\Outbound;
 use Tests\Support\Outbound\ReminderTemplate;
@@ -71,14 +79,49 @@ it('e-mail po 24 h, „Poslat i tak?“, souhlas a pak strop: druhé stažení t
     $discarded = array_values(array_filter(Outbound::steps($a), fn ($step) => $step->kind === StepKind::Discarded && ($step->result['message_id'] ?? null) === $old->id));
 
     $limit = array_values(array_filter(Outbound::proposals($a), fn ($proposal) => ($proposal->payload['kind'] ?? null) === 'initiated_limit'));
-    // Den stažení je den události v logu: určuje ho databáze (v testu skutečný čas, ne hodiny testu).
-    $withdrawnOn = DB::connection(Connections::OWNER)->table('domain_events')->where('aggregate_id', $old->id)
-        ->where('type', 'room.message_status_changed')->whereRaw("payload->>'reason' = 'initiated_limit'")->value('local_date');
 
     expect(Outbound::message($a, $old->id))->status->toBe(OutboundStatus::Withdrawn)->status_reason->toBe('initiated_limit')->attempt->toBe(2)
         ->and(array_map(fn ($step) => $step->result['reason'], $discarded))->toBe(['expired', 'initiated_limit'])
         ->and($limit)->toHaveCount(1)
         ->and($limit[0])->type->toBe('question')->subject_id->toBe($customer['room'])
-        ->and($limit[0]->payload)->toEqual(['kind' => 'initiated_limit', 'local_date' => $withdrawnOn, 'limit' => 3])
+        ->and($limit[0]->payload)->toEqual(['kind' => 'initiated_limit', 'local_date' => '2026-11-04', 'limit' => 3])
         ->and(DB::connection(Connections::OWNER)->table('event_consumer_blocks')->where('company_id', $a->id)->count())->toBe(0);
 });
+
+it('konzumenti čtou stav, pokus a důvod z události: krok i otázka po zaostalém zpracování mají původní stažení', function () {
+    $a = Firmy::vytvor('Hájek podlahy');
+    Outbound::at('2026-11-03 10:00');
+    $message = Outbound::initiated($a, 'email');
+    Outbound::at('2026-11-04 10:05');
+    CompanyActions::run($a, new ClaimMessage($message->id));
+    $withdrawal = withdrawalEvents($a, $message->id)[0];
+    CompanyContext::run($a->id, fn () => app(AskTradesman::class)->handle($withdrawal));
+    $asked = Outbound::proposals($a)[0];
+    Proposals::answer($a, Proposals::tradesman($a), $asked->id, ['decision' => 'approve']);
+
+    // Zpráva je mezi tím zase ve frontě (pokus 2, bez důvodu); konzument kroků zaostal.
+    expect(CompanyActions::run($a, new RequeueMessage($message->id, $asked->id))->ok())->toBeTrue();
+    CompanyContext::run($a->id, fn () => app(RecordMessageSteps::class)->handle($withdrawal));
+    $steps = Outbound::steps($a);
+
+    expect(Outbound::message($a, $message->id))->status->toBe(OutboundStatus::Queued)->attempt->toBe(2)->status_reason->toBeNull()
+        ->and($steps)->toHaveCount(1)
+        ->and($steps[0]->kind)->toBe(StepKind::Discarded)
+        ->and($steps[0]->result['reason'])->toBe('expired')
+        ->and(DB::connection(Connections::OWNER)->table('action_invocations')->where('company_id', $a->id)
+            ->where('idempotency_key', "outbound:{$message->id}:1:withdrawn:step")->exists())->toBeTrue();
+});
+
+/**
+ * Události změny stavu zprávy z logu od nejstarší.
+ *
+ * @return list<StoredEvent>
+ */
+function withdrawalEvents(Company $company, string $messageId): array
+{
+    return array_values(array_map(
+        fn (object $row) => StoredEvent::fromRow($row, app(EventTypes::class)),
+        DB::connection(Connections::OWNER)->table('domain_events')->where('company_id', $company->id)->where('aggregate_id', $messageId)
+            ->where('type', 'room.message_status_changed')->orderBy('seq')->get()->all(),
+    ));
+}

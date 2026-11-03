@@ -18,8 +18,9 @@ final class StatusChange
     /**
      * @param  array<string, mixed>  $changes  další sloupce zprávy, které se mění s přechodem
      * @param  string|null  $ask  otázka řemeslníkovi, kterou přechod zakládá (jméno modulu `WithdrawalQuestion`)
+     * @param  string|null  $localDate  den firmy, za který převzetí počítalo strop (u stažení při převzetí)
      */
-    public static function apply(ActionContext $context, RoomMessage $message, OutboundStatus $to, array $changes = [], ?string $ask = null): void
+    public static function apply(ActionContext $context, RoomMessage $message, OutboundStatus $to, array $changes = [], ?string $ask = null, ?string $localDate = null): void
     {
         $from = $message->status ?? throw new LogicException("Zpráva {$message->id} není odchozí.");
 
@@ -34,6 +35,7 @@ final class StatusChange
             'attempt' => $message->attempt,
             'reason' => $message->status_reason,
             'ask' => $ask,
+            'local_date' => $localDate,
         ]);
     }
 }

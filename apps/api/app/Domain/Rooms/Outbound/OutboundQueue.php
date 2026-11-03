@@ -36,6 +36,8 @@ final readonly class OutboundQueue implements OutboundMessages
             $message->initiatedBy,
             $message->content->allowedWhenSilent(),
             $idempotencyKey,
+            $message->content->sendWindow(),
+            $message->content->validUntil(),
             $references['template'] ?? null,
             $references['proposal_id'] ?? null,
             $references['approved_by'] ?? null,

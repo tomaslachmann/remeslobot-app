@@ -58,7 +58,7 @@ final readonly class CustomerReminders implements Consumer
         $this->outbox->send(
             Actor::assistant($event->companyId),
             $roomId,
-            new ReminderTemplate($appointment->days()->firstOrFail()->during(), Company::current()->timezone),
+            new ReminderTemplate($appointment->days()->firstOrFail()->during(), Company::current()->timezone, $appointment->hold_expires_at),
             InitiatedBy::Assistant,
             "appointment:{$appointment->id}:reminder:{$event->id}",
         );

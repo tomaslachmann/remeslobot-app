@@ -4,6 +4,9 @@ namespace App\Domain\Rooms\Outbound;
 
 use App\Domain\Company\Company;
 use App\Domain\Rooms\Outbound\Settings\InitiationWindow;
+use App\Domain\Rooms\Outbound\Windows\Company\CompanyWindow;
+use App\Domain\Rooms\Outbound\Windows\MessageWindow;
+use App\Domain\Rooms\Outbound\Windows\MessageWindows;
 use App\Support\Time\HolidayCalendar;
 use App\Support\Time\NoHolidays;
 use App\Support\Time\WorkingHours;
@@ -11,7 +14,8 @@ use Carbon\CarbonImmutable;
 
 /**
  * Tiché hodiny zahajovaných zpráv (CONTEXT: Tiché hodiny): zpráva, kterou parťák zahajuje,
- * smí odejít jen v okně firmy ({@see InitiationWindow}, výchozí Po–Pá 8–18 bez svátků) a nikdy
+ * smí odejít jen v okně podle obsahu ({@see MessageWindow}, výchozí okno firmy
+ * {@see InitiationWindow}: Po–Pá 8–18 bez svátků) a nikdy
  * v pevné zdi 22:00–06:00 času firmy, kterou žádné nastavení nepřebije (rozhodnutí zakladatele
  * 3. 11. 2026, bod 8). Kontroluje se při zařazení i znovu těsně před odesláním.
  */
@@ -20,16 +24,16 @@ final readonly class QuietHours
     /** Bezpečnostní mez hledání průniku okna a zdi; skutečná okna se protnou za pár kroků. */
     private const int MAX_STEPS = 32;
 
-    public function __construct(private HolidayCalendar $holidays) {}
+    public function __construct(private HolidayCalendar $holidays, private MessageWindows $windows) {}
 
     /**
      * Nejbližší okamžik od `$now` (včetně), kdy smí zahajovaná zpráva odejít: `$now`, když
-     * tiché hodiny nejsou; `null`, když okno firmy do roka nezačne (řemeslník zahajování vypnul).
-     * Firma je z aktivního kontextu.
+     * tiché hodiny nejsou; `null`, když okno do roka nezačne (řemeslník zahajování vypnul).
+     * Firma je z aktivního kontextu, `$window` je jméno okna zprávy.
      */
-    public function opensAt(Company $company, CarbonImmutable $now): ?CarbonImmutable
+    public function opensAt(Company $company, CarbonImmutable $now, string $window = CompanyWindow::NAME): ?CarbonImmutable
     {
-        $window = InitiationWindow::of($company);
+        $window = $this->windows->get($window)->of($company);
         $wall = self::wall($company);
         $at = $now;
 

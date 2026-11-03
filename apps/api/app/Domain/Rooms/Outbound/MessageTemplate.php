@@ -3,7 +3,9 @@
 namespace App\Domain\Rooms\Outbound;
 
 use App\Domain\Company\Persona\AssistantPersona;
+use App\Domain\Rooms\Outbound\Windows\Company\CompanyWindow;
 use App\Support\Registry\Named;
+use Carbon\CarbonImmutable;
 
 /**
  * Šablona zprávy (CONTEXT: Šablona zprávy): text zákazníkovi, který napsal kód, ne model
@@ -33,6 +35,17 @@ abstract readonly class MessageTemplate implements Named, OutboundContent
     public function partOfConversation(): bool
     {
         return false;
+    }
+
+    /** Výchozí šablona se drží okna firmy. */
+    public function sendWindow(): string
+    {
+        return CompanyWindow::NAME;
+    }
+
+    public function validUntil(): ?CarbonImmutable
+    {
+        return null;
     }
 
     public function references(): array

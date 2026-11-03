@@ -82,6 +82,8 @@ final class PersonRecords
      * nic nezmění; když patří jinému člověku, odmítne ({@see IdentifierTaken}).
      *
      * @return bool jestli identifikátor přibyl
+     *
+     * @throws IdentifierTaken
      */
     public static function addIdentifier(ActionContext $context, Person $person, Identifier $identifier): bool
     {

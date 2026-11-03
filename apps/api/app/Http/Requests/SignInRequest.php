@@ -9,6 +9,7 @@ use App\Domain\Users\LegalDocuments\LegalText;
 use App\Domain\Users\LegalDocuments\TextReference;
 use App\Domain\Users\Platform;
 use App\Domain\Users\SignIn\SignInOrigin;
+use App\Domain\Users\SignIn\SignInRejected;
 use Illuminate\Foundation\Http\FormRequest;
 use Illuminate\Validation\Rule;
 
@@ -61,6 +62,7 @@ final class SignInRequest extends FormRequest
         return new SignInOrigin($this->ip(), $this->string('device.id')->value());
     }
 
+    /** @throws SignInRejected */
     public function device(): DeviceInfo
     {
         return new DeviceInfo($this->string('device.id')->value(), $this->string('device.platform')->value());

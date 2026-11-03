@@ -37,6 +37,7 @@ final readonly class CreateJob implements Action
         public ?string $closeNote = null,
     ) {}
 
+    /** @throws Rejection */
     public function handle(ActionContext $context): array
     {
         $title = trim($this->title);

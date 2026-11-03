@@ -28,6 +28,8 @@ interface SignInMethod extends Named
      * @return T
      *
      * @throws SignInRejected
+     *
+     * @param-immediately-invoked-callable $then
      */
     public function verify(array $credentials, SignInOrigin $origin, Closure $then): mixed;
 

@@ -23,6 +23,8 @@ final class TransactionContext
      *
      * @param  Closure(): T  $callback
      * @return T
+     *
+     * @param-immediately-invoked-callable $callback
      */
     public function actingFor(string $id, Closure $callback): mixed
     {
@@ -47,6 +49,8 @@ final class TransactionContext
      *
      * @param  Closure(): T  $callback
      * @return T
+     *
+     * @param-immediately-invoked-callable $callback
      */
     public function run(string $id, Closure $callback, ?string $connection = null): mixed
     {

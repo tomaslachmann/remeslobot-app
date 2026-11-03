@@ -4,6 +4,7 @@ namespace App\Domain\Proposals;
 
 use App\Domain\Actions\Actions;
 use App\Domain\Actions\Actor;
+use App\Domain\Actions\Rejection;
 use App\Domain\Actions\Result;
 use App\Domain\Proposals\Actions\AnswerProposal;
 use App\Domain\Proposals\Actions\AnswerSignedProposal;
@@ -73,6 +74,8 @@ final readonly class Proposals
      * v akcích jiných modulů, které smí běžet jen po souhlasu; tvar návrhu zná jen typ schválení.
      *
      * @return array<string, mixed>|null
+     *
+     * @throws Rejection
      */
     public function approvedInput(string $proposalId, string $subjectType, string $subjectId, string $command): ?array
     {

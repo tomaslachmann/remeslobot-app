@@ -43,6 +43,7 @@ final readonly class HoldAppointment implements Action
         public array $during,
     ) {}
 
+    /** @throws Rejection */
     public function handle(ActionContext $context): array
     {
         $party = app(Parties::class)->of($context->actor);

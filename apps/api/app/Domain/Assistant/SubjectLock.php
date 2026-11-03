@@ -44,6 +44,8 @@ final readonly class SubjectLock
     /**
      * Provede `$callback` pod zámkem subjektu, když ho dostane hned (bez čekání). Vrátí, jestli
      * ho dostal; obsazený zámek znamená, že subjekt právě zpracovává jiný worker.
+     *
+     * @param-immediately-invoked-callable $callback
      */
     public function attempt(Closure $callback): bool
     {

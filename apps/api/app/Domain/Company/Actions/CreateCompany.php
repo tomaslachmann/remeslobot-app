@@ -4,6 +4,7 @@ namespace App\Domain\Company\Actions;
 
 use App\Domain\Actions\ActionContext;
 use App\Domain\Actions\CreatesOwner;
+use App\Domain\Actions\Rejection;
 use App\Domain\Company\Company;
 use App\Domain\Company\Events\CompanyCreated;
 use App\Domain\Company\Phone\PhoneRegions;
@@ -19,6 +20,7 @@ final readonly class CreateCompany implements CreatesOwner
         public string $phoneRegion = Company::DEFAULT_PHONE_REGION,
     ) {}
 
+    /** @throws Rejection */
     public function handle(ActionContext $context): array
     {
         PhoneRegions::assertSupported($this->phoneRegion);

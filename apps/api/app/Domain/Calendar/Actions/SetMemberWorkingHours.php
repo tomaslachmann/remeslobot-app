@@ -21,6 +21,7 @@ final readonly class SetMemberWorkingHours implements Action
     /** @param array<mixed>|null $workingHours */
     public function __construct(public string $workerUserId, public ?array $workingHours, public ?int $expectedVersion) {}
 
+    /** @throws InvalidCalendarSettings */
     public function handle(ActionContext $context): array
     {
         $actor = $context->actor;

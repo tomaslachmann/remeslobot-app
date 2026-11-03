@@ -4,6 +4,7 @@ namespace App\Domain\Proposals\Actions;
 
 use App\Domain\Actions\ActionContext;
 use App\Domain\Actions\Actor;
+use App\Domain\Actions\Rejection;
 use App\Domain\Actions\RequiresSignature;
 use App\Domain\Proposals\Internal\Decisions;
 use App\Domain\Proposals\ProposalSignature;
@@ -26,6 +27,7 @@ final readonly class AnswerSignedProposal implements RequiresSignature
         public string $signature,
     ) {}
 
+    /** @throws Rejection */
     public function handle(ActionContext $context): array
     {
         return Decisions::answer($context, $this->proposalId, $this->answer, $this->payloadHash, $this->signature);

@@ -15,7 +15,11 @@ use App\Domain\Rooms\Outbound\Events\OutboundSettingsChanged;
  */
 final class OutboundSettingsWrite
 {
-    /** Kdy smí parťák psát zákazníkům, mění jen řemeslník; parťák si to sám nezmění (ADR 0033). */
+    /**
+     * Kdy smí parťák psát zákazníkům, mění jen řemeslník; parťák si to sám nezmění (ADR 0033).
+     *
+     * @throws Rejection
+     */
     public static function tradesmanOnly(ActionContext $context): void
     {
         if ($context->actor->kind !== ActorKind::Tradesman) {

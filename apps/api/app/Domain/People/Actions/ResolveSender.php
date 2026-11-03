@@ -4,7 +4,9 @@ namespace App\Domain\People\Actions;
 
 use App\Domain\Actions\Action;
 use App\Domain\Actions\ActionContext;
+use App\Domain\People\Identifiers\IdentifierTaken;
 use App\Domain\People\Identifiers\IdentifierTypes;
+use App\Domain\People\Identifiers\InvalidIdentifier;
 use App\Domain\People\Internal\PersonRecords;
 use App\Domain\People\PersonKind;
 use App\Domain\People\PersonLookup;
@@ -31,6 +33,10 @@ final readonly class ResolveSender implements Action
         public ?PersonRole $newPersonRole = PersonRole::Customer,
     ) {}
 
+    /**
+     * @throws InvalidIdentifier
+     * @throws IdentifierTaken
+     */
     public function handle(ActionContext $context): array
     {
         [$identifier] = PersonRecords::lockIdentifiers($context, [app(IdentifierTypes::class)->identify($this->type, $this->value)]);

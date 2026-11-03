@@ -16,6 +16,7 @@ final readonly class AddVerifiedIdentity implements UserAction
 {
     public function __construct(public string $kind, public string $identifier) {}
 
+    /** @throws SignInRejected */
     public function handle(ActionContext $context): array
     {
         $userId = $context->actor->id ?? throw new \LogicException('Akce potřebuje uživatele.');

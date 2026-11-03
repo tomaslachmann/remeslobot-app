@@ -6,6 +6,7 @@ use App\Domain\Actions\ActionContext;
 use App\Domain\Actions\AggregateLookup;
 use App\Domain\Actions\AggregateVersion;
 use App\Domain\Actions\LockedAggregate;
+use App\Domain\Actions\Rejection;
 use App\Domain\Appointments\Appointment;
 use App\Domain\Appointments\Lifecycle\Command;
 use App\Domain\Appointments\Lifecycle\Lifecycle;
@@ -36,6 +37,8 @@ final class AppointmentAccess
      * Příkaz, o kterém celý rozhoduje automat (potvrdit, odmítnout, uvolnit, zrušit).
      *
      * @return array{appointment_id: string, state: string, version: int}
+     *
+     * @throws Rejection
      */
     public static function transition(ActionContext $context, string $appointmentId, ?int $version, Command $command): array
     {

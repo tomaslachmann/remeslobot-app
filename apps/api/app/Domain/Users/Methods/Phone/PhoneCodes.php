@@ -6,6 +6,7 @@ use App\Domain\Sms\SmsSender;
 use App\Domain\Users\SignIn\SignInOrigin;
 use App\Domain\Users\SignIn\SignInRejected;
 use App\Domain\Users\SignInSettings;
+use App\Support\Database\Transaction;
 use App\Support\Time\DatabaseTime;
 use Closure;
 use Illuminate\Support\Facades\Config;
@@ -38,7 +39,7 @@ final readonly class PhoneCodes
         $digits = SignInSettings::positive('code.digits');
         $code = str_pad((string) random_int(0, 10 ** $digits - 1), $digits, '0', STR_PAD_LEFT);
 
-        DB::transaction(function () use ($phoneHash, $code, $origin) {
+        Transaction::run(function () use ($phoneHash, $code, $origin) {
             $row = $this->row($phoneHash, create: true) ?? throw new \LogicException('Záznam kódu chybí.');
             $this->locks->assertUnlocked($this->locks->acquire($this->lockKeys($phoneHash, $origin)));
             $sentAt = DatabaseTime::parse($row->sent_at);
@@ -75,12 +76,14 @@ final readonly class PhoneCodes
      * @return T
      *
      * @throws SignInRejected špatný či prošlý kód nebo zamčené číslo
+     *
+     * @param-immediately-invoked-callable $then
      */
     public function verify(string $phone, string $code, SignInOrigin $origin, Closure $then): mixed
     {
         $phoneHash = $this->hash('phone', $phone);
         /** @var array{0: SignInRejected}|array{0: null, 1: T} $outcome */
-        $outcome = DB::transaction(function () use ($phoneHash, $code, $origin, $then) {
+        $outcome = Transaction::run(function () use ($phoneHash, $code, $origin, $then) {
             $row = $this->row($phoneHash, create: false);
             if ($row === null) {
                 return [SignInRejected::invalidCode()];

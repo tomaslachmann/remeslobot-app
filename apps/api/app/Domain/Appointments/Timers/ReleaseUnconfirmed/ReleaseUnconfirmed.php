@@ -3,6 +3,7 @@
 namespace App\Domain\Appointments\Timers\ReleaseUnconfirmed;
 
 use App\Domain\Actions\ActionContext;
+use App\Domain\Actions\Rejection;
 use App\Domain\Appointments\Appointment;
 use App\Domain\Appointments\Internal\AppointmentStates;
 use App\Domain\Appointments\Lifecycle\Command;
@@ -39,6 +40,7 @@ final readonly class ReleaseUnconfirmed implements Timer
             : $appointment->startsAt();
     }
 
+    /** @throws Rejection */
     public function fire(ActionContext $context, Appointment $appointment): void
     {
         AppointmentStates::apply($context, $appointment, Lifecycle::transition(Command::Expire, $appointment->state, null));

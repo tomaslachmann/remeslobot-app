@@ -3,6 +3,7 @@
 namespace App\Domain\Files\Content\Formats;
 
 use App\Domain\Files\Content\ContentFormat;
+use App\Domain\Files\FileRejected;
 
 abstract class MagicFormat implements ContentFormat
 {
@@ -14,5 +15,6 @@ abstract class MagicFormat implements ContentFormat
         return $magic !== null && in_array($magic, $this->aliases(), true);
     }
 
+    /** @throws FileRejected formát s kontrolou obsahu odmítne neplatný obsah */
     public function validate(mixed $stream): void {}
 }

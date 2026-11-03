@@ -26,6 +26,7 @@ final readonly class AddJobContact implements Action
         public ?string $note = null,
     ) {}
 
+    /** @throws Rejection */
     public function handle(ActionContext $context): array
     {
         $job = LockedAggregate::find(Job::class, $this->jobId);

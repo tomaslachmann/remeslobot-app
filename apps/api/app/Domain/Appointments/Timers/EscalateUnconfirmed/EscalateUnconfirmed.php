@@ -4,6 +4,7 @@ namespace App\Domain\Appointments\Timers\EscalateUnconfirmed;
 
 use App\Domain\Actions\ActionContext;
 use App\Domain\Actions\AggregateVersion;
+use App\Domain\Actions\Rejection;
 use App\Domain\Appointments\Appointment;
 use App\Domain\Appointments\Events\AppointmentUnconfirmed;
 use App\Domain\Appointments\Internal\AppointmentRecords;
@@ -40,6 +41,7 @@ final readonly class EscalateUnconfirmed implements Timer
         return $appointment->hold_expires_at ?? CarbonImmutable::now();
     }
 
+    /** @throws Rejection */
     public function fire(ActionContext $context, Appointment $appointment): void
     {
         // Otázka nesmí přijít po začátku termínu (review #185, L4). Termín, který už začal (lhůta

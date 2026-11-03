@@ -93,6 +93,8 @@ final class AresRegister implements BusinessRegisterDriver
 
     /**
      * @param  Closure(PendingRequest): Response  $request
+     *
+     * @param-immediately-invoked-callable $request
      */
     private function send(Closure $request): ?Response
     {

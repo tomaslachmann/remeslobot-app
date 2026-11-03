@@ -13,6 +13,8 @@ interface Action
 {
     /**
      * @return array<string, mixed>
+     *
+     * @throws Rejection odmítnutí, které `Actions::run` vrátí jako výsledek
      */
     public function handle(ActionContext $context): array;
 }

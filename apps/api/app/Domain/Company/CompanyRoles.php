@@ -10,6 +10,7 @@ use LogicException;
 /** Ověření práv ve firmě aktivní v kontextu akce. */
 final class CompanyRoles
 {
+    /** @throws Rejection */
     public static function requireOwner(ActionContext $context): void
     {
         if ($context->actor->kind !== ActorKind::Tradesman || $context->actor->id === null) {

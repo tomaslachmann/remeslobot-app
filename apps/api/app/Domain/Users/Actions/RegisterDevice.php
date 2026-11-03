@@ -25,6 +25,7 @@ final readonly class RegisterDevice implements UserAction
         public bool $setPushToken = true,
     ) {}
 
+    /** @throws SignInRejected */
     public function handle(ActionContext $context): array
     {
         $platform = (Platform::tryFrom($this->platform) ?? throw SignInRejected::invalidDevice())->value;

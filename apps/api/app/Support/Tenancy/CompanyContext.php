@@ -49,6 +49,8 @@ final class CompanyContext
      *
      * @param  Closure(): T  $callback
      * @return T
+     *
+     * @param-immediately-invoked-callable $callback
      */
     public static function actingFor(string $companyId, Closure $callback): mixed
     {
@@ -67,6 +69,8 @@ final class CompanyContext
      * @param  Closure(): T  $callback
      * @param  string|null  $connection  spojení, na kterém transakce s kontextem běží; `null` je hlavní
      * @return T
+     *
+     * @param-immediately-invoked-callable $callback
      */
     public static function run(string $companyId, Closure $callback, ?string $connection = null): mixed
     {

@@ -28,6 +28,7 @@ final readonly class ReserveFile implements Action
         public Origin $origin,
     ) {}
 
+    /** @throws FileRejected */
     public function handle(ActionContext $context): array
     {
         if (app(RetentionClasses::class)->find($this->retentionClass) === null) {

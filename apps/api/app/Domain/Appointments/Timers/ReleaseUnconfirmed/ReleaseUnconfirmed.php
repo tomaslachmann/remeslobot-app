@@ -1,0 +1,46 @@
+<?php
+
+namespace App\Domain\Appointments\Timers\ReleaseUnconfirmed;
+
+use App\Domain\Actions\ActionContext;
+use App\Domain\Appointments\Appointment;
+use App\Domain\Appointments\Internal\AppointmentStates;
+use App\Domain\Appointments\Lifecycle\Command;
+use App\Domain\Appointments\Lifecycle\Lifecycle;
+use App\Domain\Appointments\Timers\Timer;
+use Carbon\CarbonImmutable;
+
+/**
+ * Termín čekající na zákazníka, na který se řemeslník už dostal otázku, nikde nevisí: uvolní se
+ * (`unconfirmed`) a řemeslník dostane oznámení. Kdy (zakladatel 3. 11. 2026, bod 7, a k review
+ * #185, kolo 2):
+ * - po prodloužené lhůtě („Ještě počkat“), která končí nejpozději začátkem termínu;
+ * - jinak začátkem termínu, ať řemeslník neodpověděl, nebo odpoví pozdě.
+ * Druhá otázka nepřijde. Naplánuje ho otázka po lhůtě a prodloužení.
+ */
+final readonly class ReleaseUnconfirmed implements Timer
+{
+    public const string NAME = 'release_unconfirmed';
+
+    public function name(): string
+    {
+        return self::NAME;
+    }
+
+    public function startsIn(): null
+    {
+        return null;
+    }
+
+    public function dueAt(Appointment $appointment): CarbonImmutable
+    {
+        return $appointment->hold_extended_at !== null && $appointment->hold_expires_at !== null
+            ? $appointment->hold_expires_at
+            : $appointment->startsAt();
+    }
+
+    public function fire(ActionContext $context, Appointment $appointment): void
+    {
+        AppointmentStates::apply($context, $appointment, Lifecycle::transition(Command::Expire, $appointment->state, null));
+    }
+}

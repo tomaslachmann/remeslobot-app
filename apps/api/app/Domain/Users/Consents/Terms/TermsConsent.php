@@ -3,8 +3,13 @@
 namespace App\Domain\Users\Consents\Terms;
 
 use App\Domain\Users\Consents\Consent;
+use App\Domain\Users\LegalDocuments\LegalText;
 
-/** Souhlas s obchodními podmínkami. */
+/**
+ * Souhlas s obchodními podmínkami. Políčko je jen pro obchodní podmínky, informace
+ * o zpracování údajů je samostatný dokument (rozhodnutí zakladatele v #163: „Jen obchodní
+ * podmínky“).
+ */
 final class TermsConsent implements Consent
 {
     public function name(): string
@@ -12,9 +17,8 @@ final class TermsConsent implements Consent
         return 'terms';
     }
 
-    public function version(): string
+    public function current(): LegalText
     {
-        // Verze textu; návrh znění je v #163 (rozhodnutí zakladatele v #13), kód se tím nemění.
-        return '2026-11';
+        return LegalText::of(__DIR__.'/texts', '2026-11-03.1');
     }
 }

@@ -42,7 +42,7 @@ final readonly class RegisterUser implements CreatesOwner, UserAction
         foreach (array_unique($this->consents) as $name) {
             DB::table('user_consents')->insert([
                 'id' => (string) Str::uuid7(), 'user_id' => $userId, 'kind' => $name,
-                'version' => $registry->get($name)->version(), 'given_at' => $now, 'created_at' => $now, 'updated_at' => $now,
+                'version' => $registry->get($name)->current()->version, 'given_at' => $now, 'created_at' => $now, 'updated_at' => $now,
             ]);
         }
 

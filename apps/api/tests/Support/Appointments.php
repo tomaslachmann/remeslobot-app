@@ -1,0 +1,194 @@
+<?php
+
+namespace Tests\Support;
+
+use App\Domain\Actions\Actor;
+use App\Domain\Actions\Result;
+use App\Domain\Appointments\Appointment;
+use App\Domain\Appointments\Appointments as DomainAppointments;
+use App\Domain\Calendar\Actions\SetCalendarSettings;
+use App\Domain\Calendar\AppointmentKind;
+use App\Domain\Company\Company;
+use App\Domain\Proposals\Proposal;
+use App\Support\Tenancy\CompanyContext;
+use App\Support\Time\TimeRange;
+use Carbon\CarbonImmutable;
+use Illuminate\Support\Facades\Artisan;
+use Illuminate\Support\Str;
+use Tests\Support\Appointments\EmptyCalendarSources;
+
+/**
+ * Harness pro testy termínů (#27): firma s pracovní dobou Po–Pá 8–16 a zaměřením na hodinu,
+ * řemeslník, zákazník se zakázkou a příkazy přes {@see DomainAppointments}. Časy jsou v pásmu
+ * firmy (Europe/Prague).
+ */
+final readonly class Appointments
+{
+    public const string TIMEZONE = 'Europe/Prague';
+
+    public const int SURVEY_MINUTES = 60;
+
+    public function __construct(
+        public Company $company,
+        public string $workerId,
+        public string $customerId,
+        public string $jobId,
+    ) {}
+
+    /** Firma s kalendářem, řemeslník a zákazník se zakázkou; zákazník má místnost z SMS. */
+    public static function scene(?Company $company = null, string $phone = '777123456'): self
+    {
+        EmptyCalendarSources::bind();
+        $company ??= Firmy::vytvor('Hájek podlahy');
+        $worker = Firmy::user();
+        Firmy::clen($company, $worker);
+        $hours = [['08:00', '16:00']];
+        CompanyActions::run($company, new SetCalendarSettings([1 => $hours, 2 => $hours, 3 => $hours, 4 => $hours, 5 => $hours], self::SURVEY_MINUTES, null));
+        $customer = Rooms::sms($company, $phone)->senderPersonId ?? throw new \LogicException('Zpráva nepřiřadila zákazníka.');
+
+        return new self($company, $worker->id, $customer, Jobs::create($company, $customer));
+    }
+
+    /** Druhý zákazník se zakázkou u téhož řemeslníka. */
+    public function otherCustomer(string $phone = '602111222'): self
+    {
+        $customer = Rooms::sms($this->company, $phone)->senderPersonId ?? throw new \LogicException('Zpráva nepřiřadila zákazníka.');
+
+        return new self($this->company, $this->workerId, $customer, Jobs::create($this->company, $customer));
+    }
+
+    public static function at(string $local): CarbonImmutable
+    {
+        return CarbonImmutable::parse($local, self::TIMEZONE);
+    }
+
+    public static function slot(string $local, int $minutes = self::SURVEY_MINUTES): TimeRange
+    {
+        $start = self::at($local);
+
+        return new TimeRange($start, $start->addMinutes($minutes));
+    }
+
+    public function tradesman(): Actor
+    {
+        return Actor::tradesman($this->company->id, $this->workerId);
+    }
+
+    public function assistant(): Actor
+    {
+        return Actor::assistant($this->company->id);
+    }
+
+    public function customer(): Actor
+    {
+        return Actor::customerLink($this->company->id, $this->customerId);
+    }
+
+    public function system(): Actor
+    {
+        return Actor::system($this->company->id);
+    }
+
+    /** @param list<TimeRange>|TimeRange $during */
+    public function hold(Actor $actor, TimeRange|array $during, AppointmentKind $kind = AppointmentKind::Survey): Result
+    {
+        return self::facade()->hold($actor, $this->jobId, $this->workerId, $kind, is_array($during) ? $during : [$during], self::key());
+    }
+
+    /** Podržení, které musí projít; vrátí ID termínu. */
+    public function held(Actor $actor, TimeRange $during, AppointmentKind $kind = AppointmentKind::Survey): string
+    {
+        return self::id($this->hold($actor, $during, $kind));
+    }
+
+    /** Domluvený termín: řemeslník nabídne čas, zákazník ho potvrdí. */
+    public function agreed(TimeRange $during): string
+    {
+        $id = $this->held($this->tradesman(), $during);
+        self::ok($this->confirm($this->customer(), $id));
+
+        return $id;
+    }
+
+    public function confirm(Actor $actor, string $id): Result
+    {
+        return self::facade()->confirm($actor, $id, self::key());
+    }
+
+    public function propose(Actor $actor, string $id, TimeRange $during): Result
+    {
+        return self::facade()->propose($actor, $id, [$during], self::key());
+    }
+
+    public function decline(Actor $actor, string $id): Result
+    {
+        return self::facade()->decline($actor, $id, self::key());
+    }
+
+    public function release(Actor $actor, string $id): Result
+    {
+        return self::facade()->release($actor, $id, self::key());
+    }
+
+    public function extend(Actor $actor, string $id): Result
+    {
+        return self::facade()->extend($actor, $id, self::key());
+    }
+
+    public function cancel(Actor $actor, string $id): Result
+    {
+        return self::facade()->cancel($actor, $id, self::key());
+    }
+
+    public function load(string $id): Appointment
+    {
+        return CompanyContext::run($this->company->id, fn () => Appointment::query()->findOrFail($id));
+    }
+
+    /**
+     * @return list<array{type: string, aggregate_id: string, payload: array<string, mixed>}>
+     */
+    public function events(string $prefix = 'appointment.'): array
+    {
+        return CompanyActions::events($this->company, $prefix);
+    }
+
+    /**
+     * Návrhy k termínům (otázky a oznámení řemeslníkovi).
+     *
+     * @return list<Proposal>
+     */
+    public function proposals(string $type): array
+    {
+        return CompanyContext::run($this->company->id, fn () => array_values(Proposal::query()
+            ->where('subject_type', 'appointment')->where('type', $type)->orderBy('created_at')->get()->all()));
+    }
+
+    /** Jedno spuštění plánovače časovačů termínů. */
+    public static function timers(): void
+    {
+        Artisan::call('appointments:timers');
+    }
+
+    public static function id(Result $result): string
+    {
+        $id = $result->data['appointment_id'] ?? null;
+
+        return is_string($id) ? $id : throw new \UnexpectedValueException("Termín nevznikl: {$result->outcome->value} {$result->reason}");
+    }
+
+    public static function ok(Result $result): Result
+    {
+        return $result->ok() ? $result : throw new \UnexpectedValueException("Příkaz neprošel: {$result->outcome->value} {$result->reason}");
+    }
+
+    private static function facade(): DomainAppointments
+    {
+        return app(DomainAppointments::class);
+    }
+
+    private static function key(): string
+    {
+        return 'test:appointment:'.Str::uuid7();
+    }
+}

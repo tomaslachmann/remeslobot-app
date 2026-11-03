@@ -1,0 +1,73 @@
+<?php
+
+namespace App\Domain\Appointments\Actions;
+
+use App\Domain\Actions\Action;
+use App\Domain\Actions\ActionContext;
+use App\Domain\Actions\AggregateLookup;
+use App\Domain\Actions\Rejection;
+use App\Domain\Appointments\Booking\AppointmentTimes;
+use App\Domain\Appointments\Booking\CalendarFit;
+use App\Domain\Appointments\Booking\HoldDeadline;
+use App\Domain\Appointments\Booking\OpenJob;
+use App\Domain\Appointments\Internal\AppointmentRecords;
+use App\Domain\Appointments\Kinds\AppointmentKinds;
+use App\Domain\Appointments\Parties\Parties;
+use App\Domain\Calendar\AppointmentKind;
+use App\Domain\Company\Company;
+use App\Domain\Company\Membership;
+use App\Domain\Jobs\Job;
+use App\Support\Time\TimeRange;
+use Carbon\CarbonImmutable;
+use Illuminate\Database\Eloquent\ModelNotFoundException;
+
+/**
+ * Založí termín k otevřené zakázce: parťák nebo zákazník podrží čas (čeká na řemeslníka),
+ * řemeslník nabídne čas (čeká na zákazníka). Lhůta na potvrzení je 12:00 dalšího pracovního
+ * dne. Parťák a zákazník vybírají jen z kalendáře ({@see CalendarFit}); práci parťák nepodrží
+ * (pevná hranice `AssistantSurveysOnly`).
+ *
+ * Čas, který drží jiný čekající termín, podržet jde (čekající se navzájem neblokují); událost
+ * nese srážku a řemeslník dostane otázku s návrhem řešení. Čas domluveného termínu odmítne
+ * databáze (`time_taken`).
+ */
+final readonly class HoldAppointment implements Action
+{
+    /**
+     * @param  list<TimeRange>  $during  části termínu, u zaměření jedna
+     */
+    public function __construct(
+        public string $jobId,
+        public string $workerUserId,
+        public AppointmentKind $kind,
+        public array $during,
+    ) {}
+
+    public function handle(ActionContext $context): array
+    {
+        $party = app(Parties::class)->of($context->actor);
+        $proposer = $party->proposer() ?? throw new Rejection('not_a_party', 'Termín zakládá řemeslník, zákazník nebo parťák.');
+        $job = AggregateLookup::find(Job::class, $this->jobId);
+        $party->authorize($context->actor, $job);
+        app(OpenJob::class)->require($job);
+        if (Membership::activeFor($this->workerUserId) === null) {
+            throw (new ModelNotFoundException)->setModel(Membership::class, [$this->workerUserId]);
+        }
+        $kind = app(AppointmentKinds::class)->of($this->kind);
+        $times = AppointmentTimes::of($this->during, Company::current()->timezone);
+        $kind->validate($times->ranges());
+        $deadline = app(HoldDeadline::class)->after(CarbonImmutable::now());
+        if ($party->offersFromCalendar()) {
+            app(CalendarFit::class)->check($this->workerUserId, $kind, $times, $deadline);
+        }
+
+        $appointment = AppointmentRecords::create($context, $job, $this->workerUserId, $this->kind, $proposer, $times, $deadline);
+
+        return [
+            'appointment_id' => $appointment->id,
+            'state' => $appointment->state->value,
+            'hold_expires_at' => $appointment->hold_expires_at?->toIso8601String(),
+            'version' => $appointment->version,
+        ];
+    }
+}

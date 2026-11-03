@@ -1,0 +1,85 @@
+<?php
+
+namespace App\Domain\Appointments\Booking;
+
+use App\Domain\Actions\Rejection;
+use App\Domain\Appointments\Appointment;
+use App\Domain\Appointments\Kinds\AppointmentKinds;
+use App\Domain\Calendar\Availability;
+use App\Domain\Calendar\CalendarNotConfigured;
+use App\Domain\Calendar\CompanyCalendar;
+use App\Domain\Company\Membership;
+use App\Support\Time\TimeRange;
+use App\Support\Time\Timezone;
+use Carbon\CarbonImmutable;
+
+/**
+ * Jiné volné časy pro termín, který prohrál srážku (rozhodnutí zakladatele 3 v #27): první
+ * volné místo v každém volném okně člena, nejvýš jedno za den, od lhůty, kterou by mělo nové
+ * podržení teď (parťák nenabízí čas před lhůtou, rozhodnutí 2), na dva týdny dopředu. Volná okna
+ * počítají s čekajícími i domluvenými termíny, takže sporný čas mezi nimi není. Délka je délka
+ * zaměření, u práce délka první části. Konkrétní nabízené časy a dojezdy zpřesní #143. Výběr
+ * časů (první místo v okně, nejvýš jeden za den, dva týdny) je moje rozhodnutí (implementace).
+ *
+ * Jiné časy jsou jen návrh v otázce: když je spočítat nejde (člen už není aktivní, kalendář
+ * není nastavený nebo nemá napojené zdroje), otázka je nemá. Konzument kvůli nim neselže.
+ */
+final readonly class AlternativeSlots
+{
+    private const int HORIZON_DAYS = 14;
+
+    public function __construct(
+        private CompanyCalendar $calendar,
+        private Availability $availability,
+        private AppointmentKinds $kinds,
+        private HoldDeadline $deadline,
+    ) {}
+
+    /** @return list<TimeRange> */
+    public function for(Appointment $appointment, int $count = 2): array
+    {
+        if (! $this->calendar->connected() || Membership::activeFor($appointment->worker_user_id) === null) {
+            return [];
+        }
+        try {
+            $from = $this->deadline->after(CarbonImmutable::now());
+        } catch (Rejection) {
+            return [];
+        }
+        $range = new TimeRange($from, $from->addDays(self::HORIZON_DAYS));
+        $snapshot = $this->calendar->snapshot($appointment->worker_user_id, $range);
+        if ($snapshot instanceof CalendarNotConfigured) {
+            return [];
+        }
+        $first = $appointment->days()->firstOrFail()->during();
+        $minutes = $this->kinds->of($appointment->kind)->offeredMinutes($snapshot) ?? (int) $first->start->diffInMinutes($first->end);
+
+        return $this->firstPerDay($snapshot->timezone, $this->availability->slots($snapshot, $range), $from, $minutes, $count);
+    }
+
+    /**
+     * @param  list<TimeRange>  $windows
+     * @return list<TimeRange>
+     */
+    private function firstPerDay(Timezone $timezone, array $windows, CarbonImmutable $from, int $minutes, int $count): array
+    {
+        $slots = [];
+        $days = [];
+
+        foreach ($windows as $window) {
+            $start = max($window->start, $from);
+            $end = $start->addMinutes($minutes);
+            $day = (string) $timezone->localDate($start);
+            if ($end > $window->end || isset($days[$day])) {
+                continue;
+            }
+            $slots[] = new TimeRange($start, $end);
+            $days[$day] = true;
+            if (count($slots) === $count) {
+                break;
+            }
+        }
+
+        return $slots;
+    }
+}

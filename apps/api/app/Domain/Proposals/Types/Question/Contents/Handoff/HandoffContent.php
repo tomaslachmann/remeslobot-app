@@ -57,4 +57,9 @@ final readonly class HandoffContent implements QuestionContent
     {
         return [];
     }
+
+    public function command(array $payload, array $answer): null
+    {
+        return null;
+    }
 }

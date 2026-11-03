@@ -15,7 +15,8 @@ use App\Domain\Proposals\Types\Settlement;
  * diskriminátoru `kind` (věta parťáka `text`, předání z tahu `handoff`); druh se podle obsahu
  * nevětví. Řemeslník vybere jednu z možností, které obsah nabízí (`{"option": …}`), nebo
  * odpoví vlastními slovy (`{"text": …}`); odpověď dostane parťák v dalším tahu a kód jí
- * nerozumí. Bez odpovědi se jednou připomene.
+ * nerozumí. Obsah smí k vybrané možnosti určit odložený příkaz, který exekutor provede
+ * (`QuestionContent::command`). Bez odpovědi se jednou připomene.
  */
 final readonly class QuestionType implements ProposalType
 {
@@ -64,6 +65,8 @@ final readonly class QuestionType implements ProposalType
 
     public function settle(Proposal $proposal): Settlement
     {
-        return new Settlement(SettlementOutcome::Answered);
+        $content = $this->contents->of($proposal->payload, 'invalid_payload');
+
+        return new Settlement(SettlementOutcome::Answered, $content->command($proposal->payload, $proposal->answer ?? []));
     }
 }

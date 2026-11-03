@@ -16,7 +16,7 @@ final readonly class SignOutDevice implements UserAction
 
     public function handle(ActionContext $context): array
     {
-        $deviceId = DB::table('access_tokens')->where('token_hash', $this->tokenHash)->whereNull('revoked_at')->value('device_id');
+        $deviceId = DB::table('access_tokens')->where('token_hash', $this->tokenHash)->value('device_id');
         if (! is_string($deviceId)) {
             return ['signed_out' => false];
         }

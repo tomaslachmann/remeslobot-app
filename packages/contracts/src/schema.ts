@@ -106,8 +106,9 @@ export interface paths {
         put?: never;
         /**
          * Jednorázový nonce pro přihlášení přes Apple nebo Google
-         * @description Aplikace ho předá poskytovateli (Apple jeho SHA-256 v hex, Google beze změny) a pak ho
-         *     pošle spolu s ID tokenem na `/auth/{method}`. Platí jednou a krátce (`expires_in`).
+         * @description Aplikace předá poskytovateli (Apple i Google) jeho SHA-256 v hex, takže ID token nese jen
+         *     otisk; surový nonce pak pošle spolu s ID tokenem na `/auth/{method}`. To je požadavek
+         *     našeho kontraktu, ne poskytovatelů. Platí jednou a krátce (`expires_in`).
          */
         post: operations["auth.nonce"];
         delete?: never;
@@ -454,6 +455,19 @@ export interface operations {
                     };
                 };
             };
+            /** @description Příliš mnoho požadavků z jedné adresy (`rate_limited`). */
+            429: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        message: string;
+                        code: string;
+                        retry_after: number | null;
+                    };
+                };
+            };
         };
     };
     "auth.phone.code": {
@@ -475,10 +489,8 @@ export interface operations {
                 };
                 content: {
                     "application/json": {
-                        /** @constant */
-                        expires_in: 600;
-                        /** @constant */
-                        resend_after: 60;
+                        expires_in: number;
+                        resend_after: number;
                     };
                 };
             };

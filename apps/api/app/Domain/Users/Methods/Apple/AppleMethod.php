@@ -4,12 +4,10 @@ namespace App\Domain\Users\Methods\Apple;
 
 use App\Domain\Users\Internal\OidcSignIn;
 use App\Domain\Users\Methods\SignInMethod;
+use App\Domain\Users\SignIn\SignInOrigin;
 use Closure;
 
-/**
- * Sign in with Apple: ID token z aplikace, příjemce je bundle ID (`services.apple.client_ids`).
- * Aplikace předá Apple SHA-256 nonce ze serveru, takže token nese jeho otisk.
- */
+/** Sign in with Apple: ID token z aplikace, příjemce je bundle ID (`services.apple.client_ids`). */
 final readonly class AppleMethod implements SignInMethod
 {
     public const string KEYS_URL = 'https://appleid.apple.com/auth/keys';
@@ -31,9 +29,8 @@ final readonly class AppleMethod implements SignInMethod
         return OidcSignIn::RULES;
     }
 
-    public function verify(array $credentials, Closure $then): mixed
+    public function verify(array $credentials, SignInOrigin $origin, Closure $then): mixed
     {
-        return $this->oidc->verify($credentials, $then, self::KEYS_URL, ['https://appleid.apple.com'], 'services.apple.client_ids',
-            fn (string $nonce) => hash('sha256', $nonce));
+        return $this->oidc->verify($credentials, $then, self::KEYS_URL, ['https://appleid.apple.com'], 'services.apple.client_ids');
     }
 }

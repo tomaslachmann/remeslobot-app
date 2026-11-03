@@ -30,7 +30,7 @@ final readonly class RegisterDevice implements UserAction
         $platform = (Platform::tryFrom($this->platform) ?? throw SignInRejected::invalidDevice())->value;
         $userId = $context->actor->id ?? throw new \LogicException('Akce potřebuje uživatele.');
         $now = now();
-        $changes = ['platform' => $platform, 'revoked_at' => null, 'updated_at' => $now];
+        $changes = ['platform' => $platform, 'updated_at' => $now];
         if ($this->setPushToken) {
             $changes['push_token'] = $this->pushToken;
         }

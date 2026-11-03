@@ -295,7 +295,7 @@
         "/auth/nonce": {
             "post": {
                 "operationId": "auth.nonce",
-                "description": "Aplikace ho p\u0159ed\u00e1 poskytovateli (Apple jeho SHA-256 v hex, Google beze zm\u011bny) a pak ho\npo\u0161le spolu s ID tokenem na `/auth/{method}`. Plat\u00ed jednou a kr\u00e1tce (`expires_in`).",
+                "description": "Aplikace p\u0159ed\u00e1 poskytovateli (Apple i Google) jeho SHA-256 v hex, tak\u017ee ID token nese jen\notisk; surov\u00fd nonce pak po\u0161le spolu s ID tokenem na `/auth/{method}`. To je po\u017eadavek\nna\u0161eho kontraktu, ne poskytovatel\u016f. Plat\u00ed jednou a kr\u00e1tce (`expires_in`).",
                 "summary": "Jednor\u00e1zov\u00fd nonce pro p\u0159ihl\u00e1\u0161en\u00ed p\u0159es Apple nebo Google",
                 "tags": [
                     "Nonce"
@@ -318,6 +318,35 @@
                                     "required": [
                                         "nonce",
                                         "expires_in"
+                                    ]
+                                }
+                            }
+                        }
+                    },
+                    "429": {
+                        "description": "P\u0159\u00edli\u0161 mnoho po\u017eadavk\u016f z jedn\u00e9 adresy (`rate_limited`).",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "type": "object",
+                                    "properties": {
+                                        "message": {
+                                            "type": "string"
+                                        },
+                                        "code": {
+                                            "type": "string"
+                                        },
+                                        "retry_after": {
+                                            "type": [
+                                                "integer",
+                                                "null"
+                                            ]
+                                        }
+                                    },
+                                    "required": [
+                                        "message",
+                                        "code",
+                                        "retry_after"
                                     ]
                                 }
                             }
@@ -354,12 +383,10 @@
                                     "type": "object",
                                     "properties": {
                                         "expires_in": {
-                                            "type": "integer",
-                                            "const": 600
+                                            "type": "integer"
                                         },
                                         "resend_after": {
-                                            "type": "integer",
-                                            "const": 60
+                                            "type": "integer"
                                         }
                                     },
                                     "required": [

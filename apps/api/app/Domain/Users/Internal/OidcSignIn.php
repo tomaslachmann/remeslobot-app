@@ -5,10 +5,14 @@ namespace App\Domain\Users\Internal;
 use App\Domain\Users\SignIn\SignInNonces;
 use App\Domain\Users\SignIn\SignInRejected;
 use Closure;
+use Illuminate\Support\Facades\Config;
 
 /**
  * Společný průběh přihlášení přes OpenID Connect (Apple, Google): ověří ID token včetně
  * nonce a teprve pak nonce spotřebuje spolu s přihlášením. Moduly dodají jen své údaje.
+ *
+ * Kontrakt aplikace (náš požadavek, ne poskytovatelů): poskytovateli předá SHA-256 nonce
+ * v hex, takže ID token nese jen otisk a surový nonce zná jen aplikace a server.
  */
 final readonly class OidcSignIn
 {
@@ -26,10 +30,9 @@ final readonly class OidcSignIn
      * @param  array<string, mixed>  $credentials
      * @param  Closure(string): T  $then
      * @param  list<string>  $issuers
-     * @param  Closure(string): string  $nonceClaim  jak poskytovatel vloží nonce do tokenu
      * @return T
      */
-    public function verify(array $credentials, Closure $then, string $keysUrl, array $issuers, string $clientIdsConfig, Closure $nonceClaim): mixed
+    public function verify(array $credentials, Closure $then, string $keysUrl, array $issuers, string $clientIdsConfig): mixed
     {
         $idToken = $credentials['id_token'] ?? null;
         $nonce = $credentials['nonce'] ?? null;
@@ -37,8 +40,8 @@ final readonly class OidcSignIn
             throw SignInRejected::invalidCredentials();
         }
         /** @var list<string> $clientIds */
-        $clientIds = config($clientIdsConfig, []);
-        $subject = $this->verifier->subject($idToken, $keysUrl, $issuers, $clientIds, $nonceClaim($nonce));
+        $clientIds = Config::array($clientIdsConfig, []);
+        $subject = $this->verifier->subject($idToken, $keysUrl, $issuers, $clientIds, hash('sha256', $nonce));
 
         return $this->nonces->consume($nonce, fn () => $then($subject));
     }

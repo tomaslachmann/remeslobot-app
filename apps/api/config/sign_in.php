@@ -1,27 +1,62 @@
 <?php
 
 /*
- * Přihlášení (#13). Všechny hodnoty jsou „moje rozhodnutí (implementace)“ a čekají na
- * potvrzení zakladatele (otevřené otázky v PR #161).
+ * Přihlášení (#13). Rozhodnutí zakladatele jsou v #13:
+ * https://github.com/tomaslachmann/remeslobot-app/issues/13#issuecomment-6599391295 (kód, nonce,
+ * token, zámek), #issuecomment-6599330454 (regiony, odhlášení, název firmy) a
+ * #issuecomment-6599275737 (retence, globální strop). Hodnoty bez odkazu jsou „moje rozhodnutí
+ * (implementace)“. Všechny jdou změnit proměnnou prostředí.
  */
 return [
-    // Kód z SMS jen na mobilní čísla z těchto regionů (ochrana proti SMS pumpingu a prémiovým linkám).
-    'sms_regions' => array_values(array_filter(explode(',', (string) env('SIGN_IN_SMS_REGIONS', 'CZ,SK')))),
+    'code' => [
+        // Rozhodnutí zakladatele (#13): 6 číslic, platí 10 min, nový kód nejdřív po 60 s.
+        'digits' => (int) env('SIGN_IN_CODE_DIGITS', 6),
+        'valid_seconds' => (int) env('SIGN_IN_CODE_VALID_SECONDS', 600),
+        'resend_seconds' => (int) env('SIGN_IN_CODE_RESEND_SECONDS', 60),
+    ],
+
+    'lock' => [
+        // Zadání #13 a rozhodnutí zakladatele: 5 špatných kódů zamkne číslo pro danou IP adresu
+        // (a pro dané zařízení) na 15 minut.
+        'attempts' => (int) env('SIGN_IN_LOCK_ATTEMPTS', 5),
+        'seconds' => (int) env('SIGN_IN_LOCK_SECONDS', 900),
+        // Rozhodnutí zakladatele (#13): pojistka na číslo ze všech adres dohromady, 20 za hodinu.
+        'phone_attempts' => (int) env('SIGN_IN_PHONE_LOCK_ATTEMPTS', 20),
+        'phone_window_seconds' => (int) env('SIGN_IN_PHONE_LOCK_WINDOW_SECONDS', 3600),
+    ],
+
+    // Rozhodnutí zakladatele (#13): kód jen na mobilní čísla z CZ a SK.
+    'sms_regions' => array_values(array_filter(array_map('trim', explode(',', (string) env('SIGN_IN_SMS_REGIONS', 'CZ,SK'))))),
 
     'limits' => [
-        // Nejvýš tolik SMS s kódem na jedno číslo za 24 hodin.
+        // Moje rozhodnutí (implementace): nejvýš 5 SMS s kódem na jedno číslo za 24 hodin.
         'codes_per_phone_per_day' => (int) env('SIGN_IN_CODES_PER_PHONE_PER_DAY', 5),
-        // Nejvýš tolik žádostí o kód z jedné IP adresy za hodinu.
+        // Moje rozhodnutí (implementace): nejvýš 10 žádostí o kód z jedné adresy (IPv6 /64) za hodinu.
         'codes_per_ip_per_hour' => (int) env('SIGN_IN_CODES_PER_IP_PER_HOUR', 10),
-        // Globální strop SMS s kódem za den (pojistka rozpočtu).
+        // Rozhodnutí zakladatele (#13): jeden globální strop odeslaných SMS za den pro celou
+        // platformu; při vyčerpání dostane upozornění jen provozovatel. Výše (2000) je moje rozhodnutí.
         'codes_per_day' => (int) env('SIGN_IN_CODES_PER_DAY', 2000),
-        // Nejvýš tolik pokusů o přihlášení nebo ověření z jedné IP adresy za minutu.
+        // Moje rozhodnutí (implementace): nejvýš 20 pokusů o přihlášení z jedné adresy za minutu.
         'attempts_per_ip_per_minute' => (int) env('SIGN_IN_ATTEMPTS_PER_IP_PER_MINUTE', 20),
     ],
 
-    // Platnost jednorázového nonce pro Apple a Google v sekundách.
-    'nonce_seconds' => 600,
+    // Rozhodnutí zakladatele (#13): nonce pro Apple a Google platí 10 min.
+    'nonce_seconds' => (int) env('SIGN_IN_NONCE_SECONDS', 600),
 
-    // Za kolik hodin od poslední změny se smaže záznam kódu nebo nonce (ADR 0040).
-    'retention_hours' => 24,
+    'token' => [
+        // Rozhodnutí zakladatele (#13): token vyprší po 90 dnech nečinnosti, použití ho prodlouží.
+        'idle_days' => (int) env('SIGN_IN_TOKEN_IDLE_DAYS', 90),
+        // Moje rozhodnutí (implementace): čas použití se zapíše nejvýš jednou za hodinu.
+        'touch_seconds' => (int) env('SIGN_IN_TOKEN_TOUCH_SECONDS', 3600),
+    ],
+
+    // Rozhodnutí zakladatele (#13): kódy, zámky a nonce se mažou 24 h po poslední změně.
+    'retention_hours' => (int) env('SIGN_IN_RETENTION_HOURS', 24),
+
+    'company' => [
+        // Zástupný název a předpona slugu firmy do hotového onboardingu (#75), který název dodá
+        // (rozhodnutí manažera v #13).
+        'placeholder_name' => (string) env('SIGN_IN_COMPANY_PLACEHOLDER_NAME', 'Moje firma'),
+        'slug_prefix' => (string) env('SIGN_IN_COMPANY_SLUG_PREFIX', 'firma-'),
+    ],
 ];

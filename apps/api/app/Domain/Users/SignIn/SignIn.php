@@ -16,6 +16,7 @@ use App\Domain\Users\DeviceInfo;
 use App\Domain\Users\Methods\SignInMethod;
 use App\Domain\Users\Methods\SignInMethods;
 use App\Domain\Users\Profile;
+use App\Domain\Users\SignInSettings;
 use App\Support\Tenancy\UserContext;
 use Closure;
 use Illuminate\Database\UniqueConstraintViolationException;
@@ -30,8 +31,6 @@ use Illuminate\Support\Str;
  */
 final readonly class SignIn
 {
-    public const string DEFAULT_COMPANY_NAME = 'Moje firma';
-
     public function __construct(
         private Actions $actions,
         private SignInMethods $methods,
@@ -44,13 +43,14 @@ final readonly class SignIn
      *
      * @throws SignInRejected
      */
-    public function enter(string $method, array $credentials, DeviceInfo $device, array $consents, ?string $name = null): SignInResult
+    public function enter(string $method, array $credentials, SignInOrigin $origin, DeviceInfo $device, array $consents, ?string $name = null): SignInResult
     {
         $signInMethod = $this->methods->get($method);
 
         // Transakce až kolem přihlášení: odmítnutý pokus (špatný kód) musí zůstat zapsaný.
         return $this->onceMore(fn (): SignInResult => $signInMethod->verify(
             $credentials,
+            $origin,
             fn (string $identifier): SignInResult => DB::transaction(fn (): SignInResult => $this->signIn($signInMethod, $identifier, $device, $consents, $name)),
         ));
     }
@@ -63,11 +63,11 @@ final readonly class SignIn
      *
      * @throws SignInRejected
      */
-    public function link(string $method, array $credentials): void
+    public function link(string $method, array $credentials, SignInOrigin $origin): void
     {
         $signInMethod = $this->methods->get($method);
         $userId = UserContext::active();
-        $signInMethod->verify($credentials, function (string $identifier) use ($signInMethod, $userId) {
+        $signInMethod->verify($credentials, $origin, function (string $identifier) use ($signInMethod, $userId) {
             $owner = $this->find($signInMethod, $identifier);
             if ($owner !== null && $owner !== $userId) {
                 throw SignInRejected::identityTaken();
@@ -112,9 +112,11 @@ final readonly class SignIn
         ));
 
         // Firma, členství a role jsou data firmy: zapisuje je akce firmy za nového vlastníka.
-        // Moje rozhodnutí (implementace), čeká na zakladatele (#13): název a náhodný slug nové firmy.
+        // Zástupný název a slug do hotového onboardingu (#75), který název dodá (rozhodnutí v #13).
         $owner = Actor::tradesman((string) Str::uuid7(), $userId);
-        $this->succeeded($this->actions->run($owner, new CreateCompany('firma-'.Str::lower(Str::random(12)), self::DEFAULT_COMPANY_NAME)));
+        $this->succeeded($this->actions->run($owner, new CreateCompany(
+            SignInSettings::text('company.slug_prefix').Str::lower(Str::random(12)), SignInSettings::text('company.placeholder_name'),
+        )));
         $membership = $this->succeeded($this->actions->run($owner, new AddMember($userId, MembershipRole::Owner->value)));
         $membershipId = $membership->data['membership_id'] ?? null;
         $this->succeeded($this->actions->run($owner, new AcceptMembership(is_string($membershipId) ? $membershipId : '')));

@@ -2,14 +2,15 @@
 
 namespace App\Domain\Users\Console;
 
+use App\Domain\Users\SignInSettings;
 use Illuminate\Console\Command;
 use Illuminate\Database\Query\Builder;
 use Illuminate\Support\Facades\DB;
 
 /**
- * Retence záznamů přihlášení (ADR 0040, #13): smaže kódy z SMS a nonce, na které se
- * `sign_in.retention_hours` nesáhlo. Kód se zámkem, který ještě platí, zůstane.
- * Moje rozhodnutí (implementace), čeká na zakladatele: 24 hodin.
+ * Retence záznamů přihlášení (ADR 0040, #13): smaže kódy z SMS, zámky a nonce, na které se
+ * `sign_in.retention_hours` nesáhlo (rozhodnutí zakladatele v #13: 24 h). Zámek, který ještě
+ * platí, zůstane.
  */
 final class PruneSignInRecordsCommand extends Command
 {
@@ -19,13 +20,13 @@ final class PruneSignInRecordsCommand extends Command
 
     public function handle(): int
     {
-        $hours = config('sign_in.retention_hours');
-        $before = now()->subHours(is_numeric($hours) ? (int) $hours : 24);
-        $codes = DB::table('sign_in_codes')->where('updated_at', '<', $before)
+        $before = now()->subHours(SignInSettings::positive('retention_hours'));
+        $codes = DB::table('sign_in_codes')->where('updated_at', '<', $before)->delete();
+        $locks = DB::table('sign_in_locks')->where('updated_at', '<', $before)
             ->where(fn (Builder $query) => $query->whereNull('locked_until')->orWhere('locked_until', '<', now()))
             ->delete();
         $nonces = DB::table('sign_in_nonces')->where('expires_at', '<', $before)->delete();
-        $this->info("Smazáno kódů: {$codes}, nonce: {$nonces}.");
+        $this->info("Smazáno kódů: {$codes}, zámků: {$locks}, nonce: {$nonces}.");
 
         return self::SUCCESS;
     }

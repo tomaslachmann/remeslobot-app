@@ -4,7 +4,9 @@ namespace App\Http\Controllers\Auth;
 
 use App\Domain\Users\Methods\Phone\PhoneCodes;
 use App\Domain\Users\Methods\Phone\PhoneNumbers;
+use App\Domain\Users\SignIn\SignInOrigin;
 use App\Domain\Users\SignIn\SignInRejected;
+use App\Domain\Users\SignInSettings;
 use App\Http\Controllers\Controller;
 use App\Http\Requests\PhoneRequest;
 use App\Http\Responses\SignInError;
@@ -21,14 +23,14 @@ final class PhoneCodeController extends Controller
     public function __invoke(PhoneRequest $request, PhoneCodes $codes): JsonResponse
     {
         try {
-            $codes->send(PhoneNumbers::normalize($request->string('phone')->value()));
+            $codes->send(PhoneNumbers::normalize($request->string('phone')->value()), new SignInOrigin($request->ip()));
         } catch (SignInRejected $rejected) {
             return SignInError::from($rejected);
         }
 
         return response()->json([
-            'expires_in' => PhoneCodes::VALID_SECONDS,
-            'resend_after' => PhoneCodes::RESEND_SECONDS,
+            'expires_in' => SignInSettings::positive('code.valid_seconds'),
+            'resend_after' => SignInSettings::positive('code.resend_seconds'),
         ], 202);
     }
 }

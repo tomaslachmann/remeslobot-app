@@ -14,7 +14,7 @@ final class AiAssistantConsent implements Consent
 
     public function version(): string
     {
-        // Moje rozhodnutí (implementace): znění a verzi textu určí zakladatel.
+        // Verze textu; návrh znění je v #163 (rozhodnutí zakladatele v #13), kód se tím nemění.
         return '2026-11';
     }
 }

@@ -5,6 +5,7 @@ namespace App\Http\Requests;
 use App\Domain\Users\Consents\Consents;
 use App\Domain\Users\DeviceInfo;
 use App\Domain\Users\Platform;
+use App\Domain\Users\SignIn\SignInOrigin;
 use Illuminate\Foundation\Http\FormRequest;
 use Illuminate\Validation\Rule;
 
@@ -27,6 +28,11 @@ final class SignInRequest extends FormRequest
             'consents' => ['sometimes', 'array'],
             'consents.*' => ['string', Rule::in(app(Consents::class)->names())],
         ];
+    }
+
+    public function origin(): SignInOrigin
+    {
+        return new SignInOrigin($this->ip(), $this->string('device.id')->value());
     }
 
     public function device(): DeviceInfo

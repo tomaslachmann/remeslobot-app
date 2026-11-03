@@ -2,6 +2,8 @@
 
 namespace App\Domain\Users\SignIn;
 
+use App\Domain\Users\SignInSettings;
+use App\Support\Random\RandomToken;
 use Closure;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Str;
@@ -16,11 +18,10 @@ final class SignInNonces
 {
     public function issue(): string
     {
-        $nonce = rtrim(strtr(base64_encode(random_bytes(32)), '+/', '-_'), '=');
-        $seconds = config('sign_in.nonce_seconds');
+        $nonce = RandomToken::urlSafe();
         DB::table('sign_in_nonces')->insert([
             'id' => (string) Str::uuid7(), 'nonce_hash' => hash('sha256', $nonce),
-            'expires_at' => now()->addSeconds(is_numeric($seconds) ? (int) $seconds : 600), 'created_at' => now(),
+            'expires_at' => now()->addSeconds(SignInSettings::positive('nonce_seconds')), 'created_at' => now(),
         ]);
 
         return $nonce;

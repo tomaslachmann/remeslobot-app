@@ -20,7 +20,7 @@ final class MyIdentityController extends Controller
     public function __invoke(IdentityRequest $request, SignIn $signIn, string $method): JsonResponse|Response
     {
         try {
-            $signIn->link($method, $request->credentials());
+            $signIn->link($method, $request->credentials(), $request->origin());
         } catch (SignInRejected $rejected) {
             return SignInError::from($rejected);
         }

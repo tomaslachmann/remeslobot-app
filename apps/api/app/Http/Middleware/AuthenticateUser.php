@@ -13,7 +13,8 @@ use Symfony\Component\HttpFoundation\Response;
 
 /**
  * Ověří Bearer token a celý požadavek pustí v `UserContext::run` jeho uživatele (#100, #13):
- * uživatelská data pak hlídá RLS. Uživatele najde jen úzká funkce podle otisku tokenu.
+ * uživatelská data pak hlídá RLS. Uživatele najde jen úzká funkce podle otisku tokenu; token
+ * po 90 dnech nečinnosti neprojde a každé použití ho prodlouží (#13).
  */
 final readonly class AuthenticateUser
 {
@@ -27,7 +28,10 @@ final readonly class AuthenticateUser
             throw new AuthenticationException;
         }
 
-        return UserContext::run($userId, function () use ($request, $next, $userId) {
+        return UserContext::run($userId, function () use ($request, $next, $userId, $token) {
+            if (! $this->tokens->stillActive($userId, (string) $token)) {
+                throw new AuthenticationException;
+            }
             Auth::setUser(User::query()->findOrFail($userId));
 
             /** @var Response */

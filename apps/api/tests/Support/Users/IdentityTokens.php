@@ -37,14 +37,14 @@ final class IdentityTokens
     }
 
     /**
-     * @param  string  $nonce  nonce ze serveru; Apple ho v tokenu nese jako SHA-256, Google beze změny
+     * @param  string  $nonce  nonce ze serveru; aplikace ho poskytovateli předá jako SHA-256 v hex
      * @param  array<string, mixed>  $claims  přepíšou výchozí `iss`, `aud`, `sub`, `exp`, `nonce`…
      */
     public static function for(string $provider, string $subject, string $nonce, array $claims = [], bool $foreignKey = false, string $keyId = 'test-key'): string
     {
         $payload = [
             'iss' => self::ISSUERS[$provider], 'aud' => self::AUDIENCES[$provider], 'sub' => $subject,
-            'nonce' => $provider === 'apple' ? hash('sha256', $nonce) : $nonce,
+            'nonce' => hash('sha256', $nonce),
             // Knihovna JWT kontroluje čas podle hodin systému, ne podle cestování v čase v testu.
             'iat' => time(), 'exp' => time() + 600, ...$claims,
         ];

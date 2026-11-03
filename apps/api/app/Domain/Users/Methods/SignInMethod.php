@@ -2,6 +2,7 @@
 
 namespace App\Domain\Users\Methods;
 
+use App\Domain\Users\SignIn\SignInOrigin;
 use App\Domain\Users\SignIn\SignInRejected;
 use App\Domain\Users\UsersServiceProvider;
 use App\Support\Registry\Named;
@@ -21,13 +22,14 @@ interface SignInMethod extends Named
      *
      * @template T
      *
-     * @param  array<string, mixed>  $credentials  údaje z požadavku (`phone` a `code`, `id_token`…)
+     * @param  array<string, mixed>  $credentials  údaje z požadavku podle {@see rules()}
+     * @param  SignInOrigin  $origin  odkud pokus přišel (zámky špatných pokusů)
      * @param  Closure(string): T  $then
      * @return T
      *
      * @throws SignInRejected
      */
-    public function verify(array $credentials, Closure $then): mixed;
+    public function verify(array $credentials, SignInOrigin $origin, Closure $then): mixed;
 
     /** Musí ho mít každý uživatel? Chybějící povinnou identitu aplikace doptá (`missing`). */
     public function required(): bool;

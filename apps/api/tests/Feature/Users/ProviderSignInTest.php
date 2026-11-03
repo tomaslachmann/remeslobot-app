@@ -101,6 +101,13 @@ it('ID token s cizím nebo chybějícím nonce neprojde', function (bool $missin
     'bez nonce' => [true],
 ]);
 
+it('ID token s čitelným nonce místo jeho otisku neprojde', function (string $provider) {
+    $nonce = serverNonce($this);
+
+    providerRequest($this, $provider, IdentityTokens::for($provider, 'plain-nonce', $nonce, ['nonce' => $nonce]), $nonce)
+        ->assertStatus(422)->assertJsonPath('code', 'invalid_identity_token');
+})->with(['apple', 'google']);
+
 it('nonce, který server nevydal nebo vypršel, neprojde', function (bool $expired) {
     $nonce = $expired ? serverNonce($this) : 'nevydany-nonce';
     $this->travel($expired ? 11 : 0)->minutes();

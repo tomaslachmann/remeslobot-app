@@ -29,7 +29,6 @@ return new class extends Migration
             $table->foreignUuid('user_id')->constrained('users')->restrictOnDelete();
             $table->string('platform', 16);
             $table->text('push_token')->nullable();
-            $table->timestampTz('revoked_at')->nullable();
             $table->timestampsTz();
             $table->unique(['user_id', 'id']);
         });
@@ -42,7 +41,8 @@ return new class extends Migration
             $table->uuid('device_id');
             // SHA-256 tokenu (malá hex); samotný token server nikde neukládá.
             $table->char('token_hash', 64)->unique();
-            $table->timestampTz('revoked_at')->nullable();
+            // Poslední použití: token vyprší po `sign_in.token.idle_days` nečinnosti (#13).
+            $table->timestampTz('last_used_at');
             $table->timestampsTz();
             // Token patří zařízení téhož uživatele.
             $table->foreign(['user_id', 'device_id'])->references(['user_id', 'id'])->on('devices')->restrictOnDelete();
@@ -70,11 +70,20 @@ return new class extends Migration
             $table->char('code_hash', 64)->nullable();
             $table->timestampTz('expires_at')->nullable();
             $table->timestampTz('sent_at')->nullable();
-            $table->unsignedSmallInteger('failed_attempts')->default(0);
-            $table->timestampTz('locked_until')->nullable();
             // Kolik kódů odešlo od začátku 24hodinového okna (denní strop na číslo).
             $table->unsignedSmallInteger('sent_count')->default(0);
             $table->timestampTz('sent_window_start')->nullable();
+            $table->timestampsTz();
+        });
+
+        // Zámky špatných kódů podle klíče (číslo + adresa, číslo + zařízení, samotné číslo),
+        // jen otisky klíčů (#13).
+        Schema::create('sign_in_locks', function (Blueprint $table) {
+            $table->uuid('id')->primary();
+            $table->char('key_hash', 64)->unique();
+            $table->unsignedSmallInteger('failed_attempts')->default(0);
+            $table->timestampTz('window_start')->nullable();
+            $table->timestampTz('locked_until')->nullable();
             $table->timestampsTz();
         });
 
@@ -87,9 +96,7 @@ return new class extends Migration
         });
 
         UserTable::lookupFunction('find_user_id_by_access_token', <<<'SQL'
-            select t.user_id from public.access_tokens t
-            join public.devices d on d.id = t.device_id and d.user_id = t.user_id
-            where t.token_hash = $1 and t.revoked_at is null and d.revoked_at is null
+            select user_id from public.access_tokens where token_hash = $1
             SQL);
     }
 
@@ -97,6 +104,7 @@ return new class extends Migration
     {
         DB::statement('drop function if exists public.find_user_id_by_access_token(text)');
         Schema::dropIfExists('sign_in_nonces');
+        Schema::dropIfExists('sign_in_locks');
         Schema::dropIfExists('sign_in_codes');
         Schema::dropIfExists('user_consents');
         Schema::dropIfExists('access_tokens');

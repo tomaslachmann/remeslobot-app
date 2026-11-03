@@ -5,6 +5,7 @@ namespace App\Domain\Users\Methods\Phone;
 use App\Domain\People\Identifiers\InvalidIdentifier;
 use App\Domain\People\Identifiers\Phone\PhoneType;
 use App\Domain\Users\SignIn\SignInRejected;
+use App\Domain\Users\SignInSettings;
 use libphonenumber\PhoneNumberType;
 use libphonenumber\PhoneNumberUtil;
 
@@ -35,9 +36,7 @@ final class PhoneNumbers
     {
         $numbers = PhoneNumberUtil::getInstance();
         $number = $numbers->parse($phone);
-        /** @var list<string> $regions */
-        $regions = config('sign_in.sms_regions', []);
-        if (! in_array($numbers->getRegionCodeForNumber($number), $regions, true)
+        if (! in_array($numbers->getRegionCodeForNumber($number), SignInSettings::smsRegions(), true)
             || ! in_array($numbers->getNumberType($number), self::TEXTABLE, true)) {
             throw SignInRejected::unsupportedPhone();
         }

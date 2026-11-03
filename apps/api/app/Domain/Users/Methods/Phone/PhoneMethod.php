@@ -3,6 +3,7 @@
 namespace App\Domain\Users\Methods\Phone;
 
 use App\Domain\Users\Methods\SignInMethod;
+use App\Domain\Users\SignIn\SignInOrigin;
 use App\Domain\Users\SignIn\SignInRejected;
 use Closure;
 
@@ -29,7 +30,7 @@ final readonly class PhoneMethod implements SignInMethod
         ];
     }
 
-    public function verify(array $credentials, Closure $then): mixed
+    public function verify(array $credentials, SignInOrigin $origin, Closure $then): mixed
     {
         $phone = $credentials['phone'] ?? null;
         $code = $credentials['code'] ?? null;
@@ -38,6 +39,6 @@ final readonly class PhoneMethod implements SignInMethod
         }
         $phone = PhoneNumbers::normalize($phone);
 
-        return $this->codes->verify($phone, $code, fn () => $then($phone));
+        return $this->codes->verify($phone, $code, $origin, fn () => $then($phone));
     }
 }

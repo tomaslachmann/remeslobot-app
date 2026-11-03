@@ -6,14 +6,17 @@ use App\Domain\Actions\Actions;
 use App\Domain\Actions\Actor;
 use App\Domain\Users\Actions\IssueAccessToken;
 use App\Domain\Users\Actions\SignOutDevice;
+use App\Domain\Users\Actions\TouchAccessToken;
 use App\Domain\Users\SignIn\SignInRejected;
+use App\Support\Random\RandomToken;
+use Illuminate\Support\Carbon;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Str;
 
 /**
- * Přístupové tokeny mobilní aplikace (Bearer). Moje rozhodnutí (implementace), čeká na
- * zakladatele (#13): token nemá expiraci ani rozsah; platí do odhlášení, nebo do nového
- * přihlášení na stejném zařízení. Token je náhodný řetězec s předponou `rb_`;
+ * Přístupové tokeny mobilní aplikace (Bearer). Rozhodnutí zakladatele (#13): token vyprší po
+ * `sign_in.token.idle_days` dnech nečinnosti a každé použití ho prodlouží; jinak platí do
+ * odhlášení nebo do nového přihlášení na stejném zařízení. Token je náhodný řetězec s předponou `rb_`;
  * server drží jen jeho SHA-256. Uživatele k tokenu najde jen úzká funkce
  * `find_user_id_by_access_token` (vrací jen ID), vše ostatní běží pod RLS uživatele.
  */
@@ -30,7 +33,7 @@ final readonly class AccessTokens
      */
     public function issue(string $userId, DeviceInfo $device): string
     {
-        $token = self::PREFIX.rtrim(strtr(base64_encode(random_bytes(32)), '+/', '-_'), '=');
+        $token = self::PREFIX.RandomToken::urlSafe();
         $result = $this->actions->run(Actor::user($userId), new IssueAccessToken((string) Str::uuid7(), $device->id, $device->platform->value, self::hash($token)));
         if (! $result->ok()) {
             throw SignInRejected::fromResult($result);
@@ -39,7 +42,7 @@ final readonly class AccessTokens
         return $token;
     }
 
-    /** ID uživatele platného (nezneplatněného) tokenu, nebo null. */
+    /** ID uživatele tokenu, nebo null; platnost ověří {@see stillActive()} pod RLS uživatele. */
     public function userId(string $token): ?string
     {
         if (! str_starts_with($token, self::PREFIX)) {
@@ -48,6 +51,27 @@ final readonly class AccessTokens
         $userId = DB::scalar('select public.find_user_id_by_access_token(?)', [self::hash($token)]);
 
         return is_string($userId) ? $userId : null;
+    }
+
+    /**
+     * Je token uživatele z kontextu ještě platný? Platný token prodlouží zápisem použití,
+     * nejvýš jednou za `sign_in.token.touch_seconds`. Volá se v `UserContext::run` jeho uživatele.
+     */
+    public function stillActive(string $userId, string $token): bool
+    {
+        $lastUsed = DB::table('access_tokens')->where('token_hash', self::hash($token))->value('last_used_at');
+        if (! is_string($lastUsed)) {
+            return false;
+        }
+        $lastUsedAt = Carbon::parse($lastUsed);
+        if ($lastUsedAt->lt(now()->subDays(SignInSettings::positive('token.idle_days')))) {
+            return false;
+        }
+        if ($lastUsedAt->lt(now()->subSeconds(SignInSettings::positive('token.touch_seconds')))) {
+            $this->actions->run(Actor::user($userId), new TouchAccessToken(self::hash($token)));
+        }
+
+        return true;
     }
 
     /** Odhlášení tokenem; volá se v `UserContext::run` jeho uživatele. */

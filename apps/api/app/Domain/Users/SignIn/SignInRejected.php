@@ -36,6 +36,11 @@ final class SignInRejected extends Rejection
         return new self('daily_limit', 'Na toto číslo dnes už další kód nepošleme.', $retryAfter);
     }
 
+    public static function rateLimited(int $retryAfter): self
+    {
+        return new self('rate_limited', 'Příliš mnoho požadavků, zkuste to později.', $retryAfter);
+    }
+
     public static function invalidNonce(): self
     {
         return new self('invalid_nonce', 'Přihlášení vypršelo nebo už bylo použité, zkuste to znovu.');

@@ -26,10 +26,10 @@ arch('doména nezávisí na HTTP vrstvě')
     ->expect('App\Domain')
     ->not->toUse('App\Http');
 
-// Bez vlastníka smí běžet jen akce, která ho zakládá: založení firmy, po #13 registrace uživatele.
-arch('vlastníka zakládá jen založení firmy')
+// Bez vlastníka smí běžet jen akce, která ho zakládá: založení firmy a registrace uživatele (#13).
+arch('vlastníka zakládá jen založení firmy a registrace uživatele')
     ->expect('App\Domain\Actions\CreatesOwner')
-    ->toOnlyBeUsedIn(['App\Domain\Actions\Actions', 'App\Domain\Company\Actions\CreateCompany']);
+    ->toOnlyBeUsedIn(['App\Domain\Actions\Actions', 'App\Domain\Company\Actions\CreateCompany', 'App\Domain\Users\Actions\RegisterUser']);
 
 arch('žádné ladicí funkce v kódu')
     ->expect(['dd', 'dump', 'ray', 'var_dump'])
@@ -46,6 +46,20 @@ test('zápis do firemních tabulek otevírá jen Actions::run', function () {
     $pouzivaji = array_keys(array_filter(PhpFiles::under('app'), fn (string $kod) => str_contains($kod, 'app.in_action')));
 
     expect(array_values(array_diff($pouzivaji, $povoleno)))->toBe([]);
+});
+
+test('ověřenou identitu pro zápis označuje jen přihlášení', function () {
+    $povoleno = ['app/Domain/Users/SignIn/SignIn.php', 'app/Support/Tenancy/UserTable.php'];
+    $pouzivaji = array_keys(array_filter(PhpFiles::under('app'), fn (string $kod) => str_contains($kod, 'app.verified_identity')));
+
+    expect(array_values(array_diff($pouzivaji, $povoleno)))->toBe([]);
+});
+
+test('do user_identities zapisují jen registrace a doplnění identity', function () {
+    $povoleno = ['app/Domain/Users/Actions/RegisterUser.php', 'app/Domain/Users/Actions/AddVerifiedIdentity.php'];
+    $zapisuji = array_keys(array_filter(PhpFiles::under('app'), fn (string $kod) => str_contains($kod, "table('user_identities')->insert")));
+
+    expect(array_values(array_diff($zapisuji, $povoleno)))->toBe([])->and($zapisuji)->not->toBe([]);
 });
 
 test('akce mají jen veřejné vlastnosti (vstup se celý zapíše a porovná)', function () {

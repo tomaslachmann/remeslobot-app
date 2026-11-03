@@ -1,0 +1,39 @@
+<?php
+
+namespace App\Http\Controllers\Auth;
+
+use App\Domain\Users\SignIn\SignIn;
+use App\Domain\Users\SignIn\SignInRejected;
+use App\Http\Controllers\Controller;
+use App\Http\Requests\SignInRequest;
+use App\Http\Responses\SignedIn;
+use App\Http\Responses\SignInError;
+use Illuminate\Http\JsonResponse;
+
+final class SignInController extends Controller
+{
+    /**
+     * Přihlášení či registrace (telefon s kódem z SMS, Apple, Google).
+     *
+     * Telefon posílá `phone` a `code` (kód z `/auth/phone/code`), Apple a Google `id_token`.
+     * Nový uživatel musí poslat všechny souhlasy, jinak dostane `consents_required` a kód
+     * z SMS platí dál; registrace založí i firmu s ním jako vlastníkem (201). Po registraci
+     * přes Apple či Google chybí telefon (`missing`). Pět špatných kódů zamkne číslo na
+     * 15 minut (`locked`, `Retry-After`). Apple a Google posílají i `nonce` z `/auth/nonce`.
+     * Zařízení, které patří jinému přihlášenému uživateli, vrací `device_taken`; aplikace pak
+     * vygeneruje nové ID zařízení (po odhlášení je zařízení volné).
+     *
+     * @param  'phone'|'apple'|'google'  $method
+     */
+    public function __invoke(SignInRequest $request, SignIn $signIn, string $method): JsonResponse
+    {
+        $name = $request->input('name');
+        try {
+            $result = $signIn->enter($method, $request->credentials(), $request->origin(), $request->device(), $request->consents(), is_string($name) ? $name : null);
+        } catch (SignInRejected $rejected) {
+            return SignInError::from($rejected);
+        }
+
+        return SignedIn::from($result);
+    }
+}

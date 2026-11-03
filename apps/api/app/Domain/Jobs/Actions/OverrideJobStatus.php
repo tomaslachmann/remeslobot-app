@@ -6,6 +6,7 @@ use App\Domain\Actions\Action;
 use App\Domain\Actions\ActionContext;
 use App\Domain\Actions\AggregateVersion;
 use App\Domain\Actions\LockedAggregate;
+use App\Domain\Actions\Rejection;
 use App\Domain\Jobs\CloseReason;
 use App\Domain\Jobs\Internal\JobRecords;
 use App\Domain\Jobs\Job;
@@ -28,6 +29,7 @@ final readonly class OverrideJobStatus implements Action
         public ?string $closeNote = null,
     ) {}
 
+    /** @throws Rejection */
     public function handle(ActionContext $context): array
     {
         $job = LockedAggregate::find(Job::class, $this->jobId);

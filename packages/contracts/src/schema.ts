@@ -369,8 +369,11 @@ export interface components {
         };
         /** Rejection */
         Rejection: {
+            /** @description Stálý strojový kód důvodu. */
             code: string;
+            /** @description Text pro člověka. */
             message: string;
+            /** @description Jen u 429: za kolik sekund to zkusit znovu (stejně jako hlavička `Retry-After`). U 409 a 422 chybí nebo je `null`. */
             retry_after?: number | null;
         };
         /**
@@ -410,6 +413,15 @@ export interface components {
                 hash: string;
             };
         };
+        /** ValidationError */
+        ValidationError: {
+            /** @description Errors overview. */
+            message: string;
+            /** @description A detailed description of each field that failed validation. */
+            errors: {
+                [key: string]: string[];
+            };
+        };
     };
     responses: {
         /** @description Validation error */
@@ -426,6 +438,17 @@ export interface components {
                         [key: string]: string[];
                     };
                 };
+            };
+        };
+        /** @description Příliš mnoho požadavků nebo pokusů; znovu až za `Retry-After` sekund (v těle `retry_after`). */
+        TooManyRequests: {
+            headers: {
+                /** @description Za kolik sekund to zkusit znovu. */
+                "Retry-After": number;
+                [name: string]: unknown;
+            };
+            content: {
+                "application/json": components["schemas"]["Rejection"];
             };
         };
         /** @description Not found */
@@ -484,35 +507,16 @@ export interface operations {
                     "application/json": components["schemas"]["LookupResource"];
                 };
             };
-            /** @description Neplatný vstup nebo odmítnutí s kódem. */
+            /** @description Neplatný vstup (`errors`) nebo odmítnutí s kódem (`code`). */
             422: {
                 headers: {
                     [name: string]: unknown;
                 };
                 content: {
-                    "application/json": {
-                        /** @description Errors overview. */
-                        message: string;
-                        /** @description A detailed description of each field that failed validation. */
-                        errors: {
-                            [key: string]: string[];
-                        };
-                    } | components["schemas"]["Rejection"];
+                    "application/json": components["schemas"]["ValidationError"] | components["schemas"]["Rejection"];
                 };
             };
-            /** @description Příliš mnoho dotazů do registru (`rate_limited`). */
-            429: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": {
-                        message: string;
-                        code: string;
-                        retry_after: number | null;
-                    };
-                };
-            };
+            429: components["responses"]["TooManyRequests"];
         };
     };
     "companies.show": {
@@ -583,31 +587,22 @@ export interface operations {
                     "application/json": components["schemas"]["CompanyDetailsResource"];
                 };
             };
+            /** @description Odmítnutí s kódem (`code`). */
             409: {
                 headers: {
                     [name: string]: unknown;
                 };
                 content: {
-                    "application/json": {
-                        code: string;
-                        message: string;
-                    };
+                    "application/json": components["schemas"]["Rejection"];
                 };
             };
-            /** @description Neplatný vstup nebo odmítnutí s kódem. */
+            /** @description Neplatný vstup (`errors`) nebo odmítnutí s kódem (`code`). */
             422: {
                 headers: {
                     [name: string]: unknown;
                 };
                 content: {
-                    "application/json": {
-                        /** @description Errors overview. */
-                        message: string;
-                        /** @description A detailed description of each field that failed validation. */
-                        errors: {
-                            [key: string]: string[];
-                        };
-                    } | components["schemas"]["Rejection"];
+                    "application/json": components["schemas"]["ValidationError"] | components["schemas"]["Rejection"];
                 };
             };
         };
@@ -636,46 +631,25 @@ export interface operations {
                     "application/json": components["schemas"]["CompanyDetailsResource"];
                 };
             };
+            /** @description Odmítnutí s kódem (`code`). */
             409: {
                 headers: {
                     [name: string]: unknown;
                 };
                 content: {
-                    "application/json": {
-                        code: string;
-                        message: string;
-                    };
+                    "application/json": components["schemas"]["Rejection"];
                 };
             };
-            /** @description Neplatný vstup nebo odmítnutí s kódem. */
+            /** @description Neplatný vstup (`errors`) nebo odmítnutí s kódem (`code`). */
             422: {
                 headers: {
                     [name: string]: unknown;
                 };
                 content: {
-                    "application/json": {
-                        /** @description Errors overview. */
-                        message: string;
-                        /** @description A detailed description of each field that failed validation. */
-                        errors: {
-                            [key: string]: string[];
-                        };
-                    } | components["schemas"]["Rejection"];
+                    "application/json": components["schemas"]["ValidationError"] | components["schemas"]["Rejection"];
                 };
             };
-            /** @description Příliš mnoho dotazů do registru (`rate_limited`). */
-            429: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": {
-                        message: string;
-                        code: string;
-                        retry_after: number | null;
-                    };
-                };
-            };
+            429: components["responses"]["TooManyRequests"];
         };
     };
     "devices.update": {
@@ -776,47 +750,25 @@ export interface operations {
                 };
                 content?: never;
             };
+            /** @description Odmítnutí s kódem (`code`). */
             409: {
                 headers: {
                     [name: string]: unknown;
                 };
                 content: {
-                    "application/json": {
-                        message: string;
-                        code: string;
-                        retry_after: number | null;
-                    };
+                    "application/json": components["schemas"]["Rejection"];
                 };
             };
-            /** @description Neplatný vstup nebo odmítnutí s kódem. */
+            /** @description Neplatný vstup (`errors`) nebo odmítnutí s kódem (`code`). */
             422: {
                 headers: {
                     [name: string]: unknown;
                 };
                 content: {
-                    "application/json": {
-                        /** @description Errors overview. */
-                        message: string;
-                        /** @description A detailed description of each field that failed validation. */
-                        errors: {
-                            [key: string]: string[];
-                        };
-                    } | components["schemas"]["Rejection"];
+                    "application/json": components["schemas"]["ValidationError"] | components["schemas"]["Rejection"];
                 };
             };
-            429: {
-                headers: {
-                    "Retry-After"?: string;
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": {
-                        message: string;
-                        code: string;
-                        retry_after: number | null;
-                    };
-                };
-            };
+            429: components["responses"]["TooManyRequests"];
         };
     };
     "auth.nonce": {
@@ -839,19 +791,7 @@ export interface operations {
                     };
                 };
             };
-            /** @description Příliš mnoho požadavků z jedné adresy (`rate_limited`). */
-            429: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": {
-                        message: string;
-                        code: string;
-                        retry_after: number | null;
-                    };
-                };
-            };
+            429: components["responses"]["TooManyRequests"];
         };
     };
     "auth.phone.code": {
@@ -878,47 +818,25 @@ export interface operations {
                     };
                 };
             };
+            /** @description Odmítnutí s kódem (`code`). */
             409: {
                 headers: {
                     [name: string]: unknown;
                 };
                 content: {
-                    "application/json": {
-                        message: string;
-                        code: string;
-                        retry_after: number | null;
-                    };
+                    "application/json": components["schemas"]["Rejection"];
                 };
             };
-            /** @description Neplatný vstup nebo odmítnutí s kódem. */
+            /** @description Neplatný vstup (`errors`) nebo odmítnutí s kódem (`code`). */
             422: {
                 headers: {
                     [name: string]: unknown;
                 };
                 content: {
-                    "application/json": {
-                        /** @description Errors overview. */
-                        message: string;
-                        /** @description A detailed description of each field that failed validation. */
-                        errors: {
-                            [key: string]: string[];
-                        };
-                    } | components["schemas"]["Rejection"];
+                    "application/json": components["schemas"]["ValidationError"] | components["schemas"]["Rejection"];
                 };
             };
-            429: {
-                headers: {
-                    "Retry-After"?: string;
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": {
-                        message: string;
-                        code: string;
-                        retry_after: number | null;
-                    };
-                };
-            };
+            429: components["responses"]["TooManyRequests"];
         };
     };
     "auth.sign-in": {
@@ -962,47 +880,25 @@ export interface operations {
                     };
                 };
             };
+            /** @description Odmítnutí s kódem (`code`). */
             409: {
                 headers: {
                     [name: string]: unknown;
                 };
                 content: {
-                    "application/json": {
-                        message: string;
-                        code: string;
-                        retry_after: number | null;
-                    };
+                    "application/json": components["schemas"]["Rejection"];
                 };
             };
-            /** @description Neplatný vstup nebo odmítnutí s kódem. */
+            /** @description Neplatný vstup (`errors`) nebo odmítnutí s kódem (`code`). */
             422: {
                 headers: {
                     [name: string]: unknown;
                 };
                 content: {
-                    "application/json": {
-                        /** @description Errors overview. */
-                        message: string;
-                        /** @description A detailed description of each field that failed validation. */
-                        errors: {
-                            [key: string]: string[];
-                        };
-                    } | components["schemas"]["Rejection"];
+                    "application/json": components["schemas"]["ValidationError"] | components["schemas"]["Rejection"];
                 };
             };
-            429: {
-                headers: {
-                    "Retry-After"?: string;
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": {
-                        message: string;
-                        code: string;
-                        retry_after: number | null;
-                    };
-                };
-            };
+            429: components["responses"]["TooManyRequests"];
         };
     };
     "auth.sign-out": {

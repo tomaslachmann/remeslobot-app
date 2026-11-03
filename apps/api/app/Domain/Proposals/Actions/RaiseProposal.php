@@ -42,6 +42,7 @@ final readonly class RaiseProposal implements Action
         public ?string $groupKey = null,
     ) {}
 
+    /** @throws Rejection */
     public function handle(ActionContext $context): array
     {
         $type = app(ProposalTypes::class)->find($this->type)

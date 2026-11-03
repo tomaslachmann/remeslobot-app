@@ -1,5 +1,6 @@
 includes:
     - vendor/larastan/larastan/extension.neon
+    - tests/Support/PHPStan/checked-exceptions.neon
 
 parameters:
     level: max
@@ -10,3 +11,4 @@ parameters:
         - routes
         - tests/Support/Kontrakt.php
         - tests/Support/Contract
+        - tests/Support/PHPStan

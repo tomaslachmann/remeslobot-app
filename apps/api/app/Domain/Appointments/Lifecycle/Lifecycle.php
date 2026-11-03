@@ -32,6 +32,7 @@ use App\Domain\Calendar\AppointmentState;
  */
 final class Lifecycle
 {
+    /** @throws Rejection */
     public static function transition(Command $command, AppointmentState $from, ?Side $side): Transition
     {
         foreach (self::transitions() as $transition) {

@@ -22,6 +22,7 @@ final readonly class ConfirmCompanyDetails implements Action
 {
     public function __construct(public CompanyDetails $details, public int $expectedVersion) {}
 
+    /** @throws Rejection */
     public function handle(ActionContext $context): array
     {
         // Údaje na dokladech smí měnit jen vlastník firmy (stejně jako ostatní nastavení firmy).

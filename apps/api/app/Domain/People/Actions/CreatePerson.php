@@ -4,7 +4,9 @@ namespace App\Domain\People\Actions;
 
 use App\Domain\Actions\Action;
 use App\Domain\Actions\ActionContext;
+use App\Domain\People\Identifiers\IdentifierTaken;
 use App\Domain\People\Identifiers\IdentifierTypes;
+use App\Domain\People\Identifiers\InvalidIdentifier;
 use App\Domain\People\Internal\PersonRecords;
 use App\Domain\People\PersonKind;
 use App\Domain\People\Roles\PersonRole;
@@ -26,6 +28,10 @@ final readonly class CreatePerson implements Action
         public array $identifiers = [],
     ) {}
 
+    /**
+     * @throws InvalidIdentifier
+     * @throws IdentifierTaken
+     */
     public function handle(ActionContext $context): array
     {
         $types = app(IdentifierTypes::class);

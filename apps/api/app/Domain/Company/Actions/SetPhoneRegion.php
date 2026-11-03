@@ -6,6 +6,7 @@ use App\Domain\Actions\Action;
 use App\Domain\Actions\ActionContext;
 use App\Domain\Actions\AggregateVersion;
 use App\Domain\Actions\LockedAggregate;
+use App\Domain\Actions\Rejection;
 use App\Domain\Company\Company;
 use App\Domain\Company\CompanyRoles;
 use App\Domain\Company\Events\PhoneRegionChanged;
@@ -15,6 +16,7 @@ final readonly class SetPhoneRegion implements Action
 {
     public function __construct(public string $region, public int $expectedVersion) {}
 
+    /** @throws Rejection */
     public function handle(ActionContext $context): array
     {
         // Nastavení regionu smí měnit jen vlastník firmy (rozhodnutí #133).

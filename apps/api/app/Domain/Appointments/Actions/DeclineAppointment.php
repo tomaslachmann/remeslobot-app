@@ -4,6 +4,7 @@ namespace App\Domain\Appointments\Actions;
 
 use App\Domain\Actions\Action;
 use App\Domain\Actions\ActionContext;
+use App\Domain\Actions\Rejection;
 use App\Domain\Appointments\Internal\AppointmentAccess;
 use App\Domain\Appointments\Lifecycle\Command;
 
@@ -18,6 +19,7 @@ final readonly class DeclineAppointment implements Action
         public ?int $expectedVersion = null,
     ) {}
 
+    /** @throws Rejection */
     public function handle(ActionContext $context): array
     {
         return AppointmentAccess::transition($context, $this->appointmentId, $this->expectedVersion, Command::Decline);

@@ -38,6 +38,7 @@ final readonly class ProposeAppointmentTime implements Action
         public ?int $expectedVersion = null,
     ) {}
 
+    /** @throws Rejection */
     public function handle(ActionContext $context): array
     {
         [$appointment, $party] = AppointmentAccess::locked($context, $this->appointmentId, $this->expectedVersion);

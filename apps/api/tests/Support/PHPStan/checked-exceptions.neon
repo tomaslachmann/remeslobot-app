@@ -1,0 +1,16 @@
+# Odmítnutí musí být v @throws celou cestou až ke kontroleru, jinak ho Scramble nedá do
+# kontraktu (#207). Přes rozhraní a rodiče to hlídá CheckedThrowsCovarianceRule.
+parameters:
+    exceptions:
+        checkedExceptionClasses:
+            - App\Domain\Actions\Rejection
+        check:
+            missingCheckedExceptionInThrows: true
+
+services:
+    -
+        class: Tests\Support\PHPStan\CheckedThrowsCovarianceRule
+        arguments:
+            exceptions: @exceptionTypeResolver
+        tags:
+            - phpstan.rules.rule

@@ -104,6 +104,7 @@ final readonly class SignIn
         return is_string($userId) ? $userId : null;
     }
 
+    /** @throws SignInRejected */
     private function register(string $userId, string $kind, string $identifier, GivenConsents $consents, ?string $name): void
     {
         $this->asVerified($kind, $identifier, fn () => $this->succeeded(
@@ -121,6 +122,7 @@ final readonly class SignIn
         $this->succeeded($this->actions->run($owner, new AcceptMembership(is_string($membershipId) ? $membershipId : '')));
     }
 
+    /** @throws SignInRejected */
     private function succeeded(Result $result): Result
     {
         return $result->ok() ? $result : throw SignInRejected::fromResult($result);

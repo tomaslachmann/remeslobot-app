@@ -28,6 +28,8 @@ final class CalendarRecords
     /**
      * @param  array<mixed>  $input
      * @return array<int, list<array{string, string}>>
+     *
+     * @throws InvalidCalendarSettings
      */
     public static function week(Timezone $timezone, array $input): array
     {

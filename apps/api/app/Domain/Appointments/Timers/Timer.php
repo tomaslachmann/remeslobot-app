@@ -3,6 +3,7 @@
 namespace App\Domain\Appointments\Timers;
 
 use App\Domain\Actions\ActionContext;
+use App\Domain\Actions\Rejection;
 use App\Domain\Appointments\Appointment;
 use App\Domain\Appointments\AppointmentsServiceProvider;
 use App\Domain\Calendar\AppointmentState;
@@ -26,6 +27,8 @@ interface Timer extends Named
     /**
      * Provede krok v akci nad zamčeným termínem: zapíše změnu, svou událost a naplánuje další
      * časovač (nebo žádný) a posune verzi termínu.
+     *
+     * @throws Rejection
      */
     public function fire(ActionContext $context, Appointment $appointment): void;
 }

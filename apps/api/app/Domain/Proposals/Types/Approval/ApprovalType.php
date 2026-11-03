@@ -47,6 +47,7 @@ final readonly class ApprovalType implements ProposalType
         return true;
     }
 
+    /** @throws Rejection */
     public function requiresSignature(array $payload): bool
     {
         return $this->command($this->call($payload))->requiresSignature();
@@ -65,6 +66,7 @@ final readonly class ApprovalType implements ProposalType
         return new Answer(['decision' => $decision], binding: $decision === self::APPROVE);
     }
 
+    /** @throws Rejection */
     public function settle(Proposal $proposal): Settlement
     {
         return ($proposal->answer['decision'] ?? null) === self::APPROVE
@@ -72,6 +74,7 @@ final readonly class ApprovalType implements ProposalType
             : new Settlement(SettlementOutcome::Declined);
     }
 
+    /** @throws Rejection */
     private function command(CommandCall $call): DeferredCommand
     {
         return $this->commands->find($call->name)
@@ -80,6 +83,8 @@ final readonly class ApprovalType implements ProposalType
 
     /**
      * @param  array<string, mixed>  $payload
+     *
+     * @throws Rejection
      */
     private function call(array $payload): CommandCall
     {

@@ -2,6 +2,7 @@
 
 namespace App\Domain\Files\Content;
 
+use App\Domain\Files\FileRejected;
 use App\Support\Registry\Named;
 
 interface ContentFormat extends Named
@@ -10,6 +11,10 @@ interface ContentFormat extends Named
 
     public function mime(): string;
 
-    /** @param resource $stream */
+    /**
+     * @param  resource  $stream
+     *
+     * @throws FileRejected obsah neodpovídá formátu
+     */
     public function validate(mixed $stream): void;
 }

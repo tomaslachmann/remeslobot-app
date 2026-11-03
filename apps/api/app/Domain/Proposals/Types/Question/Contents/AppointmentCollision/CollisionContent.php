@@ -67,6 +67,7 @@ final readonly class CollisionContent implements QuestionContent
             : null;
     }
 
+    /** @throws Rejection */
     private static function instant(mixed $value, string $code): DateTimeImmutable
     {
         $instant = is_string($value) ? DateTimeImmutable::createFromFormat(DATE_ATOM, $value) : false;

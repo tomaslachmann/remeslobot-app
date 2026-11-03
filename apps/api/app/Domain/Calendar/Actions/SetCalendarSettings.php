@@ -21,6 +21,7 @@ final readonly class SetCalendarSettings implements Action
     /** @param array<mixed> $workingHours */
     public function __construct(public array $workingHours, public int $surveyMinutes, public ?int $expectedVersion) {}
 
+    /** @throws InvalidCalendarSettings */
     public function handle(ActionContext $context): array
     {
         if (! in_array($context->actor->kind, [ActorKind::Tradesman, ActorKind::System], true)) {

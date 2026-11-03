@@ -51,7 +51,11 @@ final class OidcVerifier
         return $subject;
     }
 
-    /** @return array<string, mixed> */
+    /**
+     * @return array<string, mixed>
+     *
+     * @throws SignInRejected
+     */
     private function keys(string $url, ?string $keyId): array
     {
         $cacheKey = 'oidc-keys:'.sha1($url);
@@ -65,7 +69,11 @@ final class OidcVerifier
         return $keys;
     }
 
-    /** @return array<string, mixed> */
+    /**
+     * @return array<string, mixed>
+     *
+     * @throws SignInRejected
+     */
     private function cached(string $cacheKey, string $url): array
     {
         try {

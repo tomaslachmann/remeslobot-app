@@ -17,6 +17,8 @@ final class PayloadFields
      * @param  array<string, mixed>  $data
      * @param  list<string>  $required
      * @param  list<string>  $optional
+     *
+     * @throws Rejection
      */
     public static function only(array $data, array $required, array $optional, string $code): void
     {
@@ -32,6 +34,8 @@ final class PayloadFields
      * Neprázdný text.
      *
      * @param  array<string, mixed>  $data
+     *
+     * @throws Rejection
      */
     public static function text(array $data, string $field, string $code): string
     {
@@ -45,6 +49,8 @@ final class PayloadFields
      *
      * @param  array<string, mixed>  $data
      * @return list<string>
+     *
+     * @throws Rejection
      */
     public static function texts(array $data, string $field, string $code): array
     {
@@ -64,6 +70,8 @@ final class PayloadFields
      *
      * @param  array<string, mixed>  $data
      * @param  list<string>  $allowed
+     *
+     * @throws Rejection
      */
     public static function oneOf(array $data, string $field, array $allowed, string $code): string
     {
@@ -77,6 +85,8 @@ final class PayloadFields
      *
      * @param  array<string, mixed>  $data
      * @return array<string, mixed>
+     *
+     * @throws Rejection
      */
     public static function object(array $data, string $field, string $code): array
     {
@@ -94,6 +104,8 @@ final class PayloadFields
      * Ano/ne.
      *
      * @param  array<string, mixed>  $data
+     *
+     * @throws Rejection
      */
     public static function flag(array $data, string $field, string $code): bool
     {
@@ -106,6 +118,8 @@ final class PayloadFields
      * Celé číslo od nuly.
      *
      * @param  array<string, mixed>  $data
+     *
+     * @throws Rejection
      */
     public static function count(array $data, string $field, string $code): int
     {
@@ -118,6 +132,8 @@ final class PayloadFields
      * Odkaz na záznam (UUID); s `$nullable` i `null`.
      *
      * @param  array<string, mixed>  $data
+     *
+     * @throws Rejection
      */
     public static function id(array $data, string $field, string $code, bool $nullable = false): ?string
     {

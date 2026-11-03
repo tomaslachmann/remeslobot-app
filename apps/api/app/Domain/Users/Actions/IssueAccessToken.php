@@ -4,6 +4,7 @@ namespace App\Domain\Users\Actions;
 
 use App\Domain\Actions\ActionContext;
 use App\Domain\Actions\UserAction;
+use App\Domain\Users\SignIn\SignInRejected;
 use Illuminate\Support\Facades\DB;
 
 /**
@@ -20,6 +21,7 @@ final readonly class IssueAccessToken implements UserAction
         public string $tokenHash,
     ) {}
 
+    /** @throws SignInRejected */
     public function handle(ActionContext $context): array
     {
         $userId = $context->actor->id ?? throw new \LogicException('Akce potřebuje uživatele.');

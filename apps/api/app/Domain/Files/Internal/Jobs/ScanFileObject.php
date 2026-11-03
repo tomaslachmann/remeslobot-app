@@ -4,6 +4,7 @@ namespace App\Domain\Files\Internal\Jobs;
 
 use App\Domain\Actions\Actor;
 use App\Domain\Files\FileObjectStatus;
+use App\Domain\Files\FileRejected;
 use App\Domain\Files\Files;
 use App\Domain\Files\Internal\ScanNotices;
 use App\Domain\Files\Internal\Storage\ObjectStore;
@@ -40,6 +41,7 @@ final class ScanFileObject implements ShouldQueue
 
     public function __construct(public string $companyId, public string $objectId) {}
 
+    /** @throws FileRejected */
     public function handle(VirusScanner $scanner, ObjectStore $store, Files $files): void
     {
         if (($wait = MaintenanceWindow::secondsLeft()) !== null) {

@@ -1,13 +1,14 @@
 <?php
 
-namespace Tests\Support\Contract;
+namespace Tests\Support\Contract\Rejections;
 
 use App\Domain\Actions\Outcome;
 use App\Domain\Actions\Result;
 use App\Http\Responses\ActionFailure;
 use Illuminate\Http\JsonResponse;
 
-final class ActionRejectedEndpoint
+/** Odmítnutí vrácené z výsledku akce, výjimka se nepropaguje. */
+final class ActionResultEndpoint
 {
     public function __invoke(): JsonResponse
     {

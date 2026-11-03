@@ -28,7 +28,11 @@ final class Isdoc extends MagicFormat
         return parent::detect($header, $magic) || ($magic === 'text/plain' && str_starts_with(ltrim($header), '<'));
     }
 
-    /** @param resource $stream */
+    /**
+     * @param  resource  $stream
+     *
+     * @throws FileRejected
+     */
     public function validate(mixed $stream): void
     {
         $xml = stream_get_contents($stream);

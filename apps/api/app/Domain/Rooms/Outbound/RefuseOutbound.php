@@ -30,6 +30,7 @@ final readonly class RefuseOutbound implements Action
         return new self($roomId, $replyTo, $replyTo === null ? self::NO_REPLY_CHANNEL : self::INPUT_GONE);
     }
 
+    /** @throws Rejection */
     public function handle(ActionContext $context): array
     {
         throw new Rejection($this->code, 'Zprávu zákazníkovi není kam poslat: vstup, na který odpovídá, nebo příchozí zpráva místnosti chybí.');

@@ -4,6 +4,7 @@ namespace App\Domain\Proposals\Actions;
 
 use App\Domain\Actions\Action;
 use App\Domain\Actions\ActionContext;
+use App\Domain\Actions\Rejection;
 use App\Domain\Proposals\Internal\Decisions;
 
 /**
@@ -20,6 +21,7 @@ final readonly class AnswerProposal implements Action
         public array $answer,
     ) {}
 
+    /** @throws Rejection */
     public function handle(ActionContext $context): array
     {
         return Decisions::answer($context, $this->proposalId, $this->answer, null, null);

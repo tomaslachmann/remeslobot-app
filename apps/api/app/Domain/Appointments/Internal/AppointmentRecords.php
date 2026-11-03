@@ -29,7 +29,11 @@ use Illuminate\Support\Str;
  */
 final class AppointmentRecords
 {
-    /** Nový termín čekající na stranu, kterou určí navrhující. */
+    /**
+     * Nový termín čekající na stranu, kterou určí navrhující.
+     *
+     * @throws Rejection
+     */
     public static function create(
         ActionContext $context,
         Job $job,
@@ -59,7 +63,11 @@ final class AppointmentRecords
         return $appointment;
     }
 
-    /** Čekající termín dostane nový čas a čeká na druhou stranu; lhůta a časovače začínají znovu. */
+    /**
+     * Čekající termín dostane nový čas a čeká na druhou stranu; lhůta a časovače začínají znovu.
+     *
+     * @throws Rejection
+     */
     public static function move(ActionContext $context, Appointment $appointment, Proposer $proposer, AppointmentTimes $times, AppointmentState $state, CarbonImmutable $deadline): void
     {
         AppointmentDay::query()->where('appointment_id', $appointment->id)->delete();
@@ -92,6 +100,8 @@ final class AppointmentRecords
      *
      * @param  Closure(): T  $write
      * @return T
+     *
+     * @throws Rejection
      */
     public static function guarded(Closure $write): mixed
     {
@@ -106,7 +116,11 @@ final class AppointmentRecords
         }
     }
 
-    /** @param bool $initial nový termín (`true`), nebo nový čas čekajícího termínu */
+    /**
+     * @param  bool  $initial  nový termín (`true`), nebo nový čas čekajícího termínu
+     *
+     * @throws Rejection
+     */
     private static function requested(ActionContext $context, Appointment $appointment, AppointmentTimes $times, bool $initial): void
     {
         foreach ($times->days as [$range, $date]) {

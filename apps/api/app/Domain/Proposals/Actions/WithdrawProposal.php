@@ -5,6 +5,7 @@ namespace App\Domain\Proposals\Actions;
 use App\Domain\Actions\Action;
 use App\Domain\Actions\ActionContext;
 use App\Domain\Actions\ActorKind;
+use App\Domain\Actions\Rejection;
 use App\Domain\Proposals\Internal\Decisions;
 use App\Domain\Proposals\ProposalStatus;
 
@@ -17,6 +18,7 @@ final readonly class WithdrawProposal implements Action
 {
     public function __construct(public string $proposalId) {}
 
+    /** @throws Rejection */
     public function handle(ActionContext $context): array
     {
         return Decisions::withdraw($context, $this->proposalId, ProposalStatus::Pending, ActorKind::Assistant);

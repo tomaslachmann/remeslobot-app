@@ -18,6 +18,9 @@ final readonly class LegalText
     /** Verze „2026-11-03.1“: den vydání a pořadí v tom dni (rozhodnutí zakladatele v #163). */
     public const string VERSION_PATTERN = '\d{4}-\d{2}-\d{2}\.[1-9]\d*';
 
+    /** Otisk znění ({@see hash()}): SHA-256, hex malými písmeny. */
+    public const string HASH_PATTERN = '[0-9a-f]{64}';
+
     /** Jazyk znění; zatím jen čeština (#176). */
     public const string DEFAULT_LANGUAGE = 'cs';
 
@@ -96,6 +99,17 @@ final readonly class LegalText
     public function hash(): string
     {
         return hash('sha256', $this->content());
+    }
+
+    /**
+     * Klient ukázal právě toto znění: sedí verze i otisk (#177).
+     *
+     * Moje rozhodnutí (implementace): otisk se porovnává přesně, bez převodu velikosti písmen;
+     * tvar otisku ({@see HASH_PATTERN}) hlídá už validace požadavku.
+     */
+    public function matches(TextReference $reference): bool
+    {
+        return $reference->version === $this->version && hash_equals($this->hash(), $reference->hash);
     }
 
     /**

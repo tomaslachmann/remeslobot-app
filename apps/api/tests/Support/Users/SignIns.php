@@ -4,6 +4,9 @@ namespace Tests\Support\Users;
 
 use App\Domain\Sms\Drivers\Fake\FakeSmsSender;
 use App\Domain\Sms\SmsSender;
+use App\Domain\Users\Consents\Consents;
+use App\Domain\Users\LegalDocuments\LegalText;
+use App\Domain\Users\LegalDocuments\RegistrationScreen;
 use App\Domain\Users\Methods\Phone\PhoneNumbers;
 use Illuminate\Support\Str;
 use Illuminate\Testing\TestResponse;
@@ -14,7 +17,36 @@ use Tests\TestCase;
 /** Přihlášení přes API tak, jak ho dělá mobil: kód z fake SMS, zařízení, souhlasy. */
 final class SignIns
 {
+    /** Jména souhlasů, které uživatel odškrtne; posílají se s aktuálním zněním ({@see acceptance()}). */
     public const array CONSENTS = ['terms', 'ai_assistant'];
+
+    /**
+     * Přijetí souhlasů tak, jak ho pošle mobil (#177): každý s verzí a otiskem aktuálního
+     * znění a k tomu texty obrazovky registrace. Otisk test počítá sám z obsahu znění.
+     * Bez jmen (existující uživatel) nepošle nic.
+     *
+     * @param  list<string>  $consents
+     * @return array<string, mixed>
+     */
+    public static function acceptance(array $consents = self::CONSENTS): array
+    {
+        if ($consents === []) {
+            return [];
+        }
+
+        $registry = app(Consents::class);
+
+        return [
+            'consents' => array_map(fn (string $name) => ['name' => $name, ...self::reference($registry->get($name)->current())], $consents),
+            'registration_texts' => self::reference(app(RegistrationScreen::class)->current()),
+        ];
+    }
+
+    /** @return array{version: string, hash: string} */
+    public static function reference(LegalText $text): array
+    {
+        return ['version' => $text->version, 'hash' => hash('sha256', $text->content())];
+    }
 
     /** @return array{id: string, platform: string} */
     public static function device(string $platform = 'ios'): array
@@ -41,14 +73,14 @@ final class SignIns
     }
 
     /**
-     * @param  list<string>  $consents
+     * @param  list<string>  $consents  jména odškrtnutých souhlasů ({@see acceptance()})
      * @param  array{id: string, platform: string}|null  $device
      * @return TestResponse<Response>
      */
     public static function withCode(TestCase $test, string $phone, string $code, array $consents = [], ?array $device = null): TestResponse
     {
         return $test->postJson('/api/auth/phone', [
-            'phone' => $phone, 'code' => $code, 'device' => $device ?? self::device(), 'consents' => $consents,
+            'phone' => $phone, 'code' => $code, 'device' => $device ?? self::device(), ...self::acceptance($consents),
         ]);
     }
 

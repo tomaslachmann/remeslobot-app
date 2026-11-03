@@ -127,6 +127,33 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/legal-documents": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Aktuální právní dokumenty k registraci
+         * @description Povinné souhlasy (`consents`), texty obrazovky registrace (`registration_texts`) a ostatní
+         *     dokumenty k přečtení (`documents`, například informace o zpracování údajů), každý
+         *     s verzí, jazykem, otiskem a zněním. Texty obrazovky jsou navíc rozložené na sekce
+         *     (`registration_texts.sections`): nadpis, vysvětlení, políčko ke každému souhlasu podle
+         *     jména, informace pod políčky a tlačítko. Registrace (`POST /auth/{method}`) pošle ke každému
+         *     souhlasu jeho `name`, `version` a `hash` a k textům obrazovky jejich `version` a `hash`;
+         *     když se mezitím znění změní, dostane `consents_outdated` a má dokumenty načíst znovu.
+         *     Veřejné, bez přihlášení.
+         */
+        get: operations["legal-documents"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/me": {
         parameters: {
             query?: never;
@@ -331,6 +358,19 @@ export interface components {
             id_token?: string;
             nonce?: string;
         };
+        /** LegalDocumentResource */
+        LegalDocumentResource: {
+            /** @description Jméno dokumentu; u souhlasu jde do `consents[].name` při registraci. */
+            name: string;
+            /** @description Verze znění, například `2026-11-03.1`; posílá se zpět při registraci. */
+            version: string;
+            /** @description Jazyk znění (`cs`). */
+            language: string;
+            /** @description Otisk znění: SHA-256 nad UTF-8 bajty `content`, hex malými písmeny; posílá se zpět při registraci. */
+            hash: string;
+            /** @description Znění v Markdownu. */
+            content: string;
+        };
         /** LookupResource */
         LookupResource: {
             /** @enum {string} */
@@ -367,14 +407,36 @@ export interface components {
             established_on: string | null;
             ceased_on: string | null;
         };
-        /** Rejection */
-        Rejection: {
-            /** @description Stálý strojový kód důvodu. */
-            code: string;
-            /** @description Text pro člověka. */
-            message: string;
-            /** @description Jen u 429: za kolik sekund to zkusit znovu (stejně jako hlavička `Retry-After`). U 409 a 422 chybí nebo je `null`. */
-            retry_after?: number | null;
+        /** RegistrationScreenTextsResource */
+        RegistrationScreenTextsResource: {
+            /** @description Nadpis obrazovky; prostý text, ne Markdown. */
+            title: string;
+            /** @description Vysvětlení pod nadpisem; prostý text, ne Markdown. */
+            explanation: string;
+            /** @description Popisek nezaškrtnutého políčka každého povinného souhlasu; `name` je jméno souhlasu z `consents`, `label` prostý text, ne Markdown. */
+            consents: {
+                name: string;
+                label: string;
+            }[];
+            /** @description Informace pod políčky; prostý text, ne Markdown. */
+            note: string;
+            /** @description Text tlačítka; prostý text, ne Markdown. */
+            submit: string;
+        };
+        /** RegistrationTextsResource */
+        RegistrationTextsResource: {
+            /** @description Jméno dokumentu; u souhlasu jde do `consents[].name` při registraci. */
+            name: string;
+            /** @description Verze znění, například `2026-11-03.1`; posílá se zpět při registraci. */
+            version: string;
+            /** @description Jazyk znění (`cs`). */
+            language: string;
+            /** @description Otisk znění: SHA-256 nad UTF-8 bajty `content`, hex malými písmeny; posílá se zpět při registraci. */
+            hash: string;
+            /** @description Znění v Markdownu. */
+            content: string;
+            /** @description Sekce obrazovky rozložené podle strojových klíčů znění; každá sekce je prostý text, ne Markdown. */
+            sections: components["schemas"]["RegistrationScreenTextsResource"];
         };
         /**
          * SignInRequest
@@ -395,7 +457,7 @@ export interface components {
             };
             /**
              * @description Jen nový uživatel: každý povinný souhlas jednou (jméno se nesmí opakovat), s verzí
-             *     a otiskem znění, které viděl (endpoint dokumentů, #179). Jiné než aktuální znění
+             *     a otiskem znění, které viděl (`GET /legal-documents`, #179). Jiné než aktuální znění
              *     registrace odmítne (`consents_outdated`).
              */
             consents?: {
@@ -411,15 +473,6 @@ export interface components {
             registration_texts?: {
                 version: string;
                 hash: string;
-            };
-        };
-        /** ValidationError */
-        ValidationError: {
-            /** @description Errors overview. */
-            message: string;
-            /** @description A detailed description of each field that failed validation. */
-            errors: {
-                [key: string]: string[];
             };
         };
     };
@@ -438,17 +491,6 @@ export interface components {
                         [key: string]: string[];
                     };
                 };
-            };
-        };
-        /** @description Příliš mnoho požadavků nebo pokusů; znovu až za `Retry-After` sekund (v těle `retry_after`). */
-        TooManyRequests: {
-            headers: {
-                /** @description Za kolik sekund to zkusit znovu. */
-                "Retry-After": number;
-                [name: string]: unknown;
-            };
-            content: {
-                "application/json": components["schemas"]["Rejection"];
             };
         };
         /** @description Not found */
@@ -507,16 +549,36 @@ export interface operations {
                     "application/json": components["schemas"]["LookupResource"];
                 };
             };
-            /** @description Neplatný vstup (`errors`) nebo odmítnutí s kódem (`code`). */
+            /** @description Neplatný vstup (`errors`), nebo odmítnutí s kódem (`code`). */
             422: {
                 headers: {
                     [name: string]: unknown;
                 };
                 content: {
-                    "application/json": components["schemas"]["ValidationError"] | components["schemas"]["Rejection"];
+                    "application/json": {
+                        message: string;
+                        errors: {
+                            [key: string]: string[];
+                        };
+                    } | {
+                        code: string;
+                        message: string;
+                    };
                 };
             };
-            429: components["responses"]["TooManyRequests"];
+            /** @description Příliš mnoho dotazů do registru (`rate_limited`). */
+            429: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        message: string;
+                        code: string;
+                        retry_after: number | null;
+                    };
+                };
+            };
         };
     };
     "companies.show": {
@@ -587,22 +649,32 @@ export interface operations {
                     "application/json": components["schemas"]["CompanyDetailsResource"];
                 };
             };
-            /** @description Odmítnutí s kódem (`code`). */
             409: {
                 headers: {
                     [name: string]: unknown;
                 };
                 content: {
-                    "application/json": components["schemas"]["Rejection"];
+                    "application/json": {
+                        code: string;
+                        message: string;
+                    };
                 };
             };
-            /** @description Neplatný vstup (`errors`) nebo odmítnutí s kódem (`code`). */
+            /** @description Neplatný vstup (`errors`), nebo odmítnutí s kódem (`code`). */
             422: {
                 headers: {
                     [name: string]: unknown;
                 };
                 content: {
-                    "application/json": components["schemas"]["ValidationError"] | components["schemas"]["Rejection"];
+                    "application/json": {
+                        message: string;
+                        errors: {
+                            [key: string]: string[];
+                        };
+                    } | {
+                        code: string;
+                        message: string;
+                    };
                 };
             };
         };
@@ -631,25 +703,47 @@ export interface operations {
                     "application/json": components["schemas"]["CompanyDetailsResource"];
                 };
             };
-            /** @description Odmítnutí s kódem (`code`). */
             409: {
                 headers: {
                     [name: string]: unknown;
                 };
                 content: {
-                    "application/json": components["schemas"]["Rejection"];
+                    "application/json": {
+                        code: string;
+                        message: string;
+                    };
                 };
             };
-            /** @description Neplatný vstup (`errors`) nebo odmítnutí s kódem (`code`). */
+            /** @description Neplatný vstup (`errors`), nebo odmítnutí s kódem (`code`). */
             422: {
                 headers: {
                     [name: string]: unknown;
                 };
                 content: {
-                    "application/json": components["schemas"]["ValidationError"] | components["schemas"]["Rejection"];
+                    "application/json": {
+                        message: string;
+                        errors: {
+                            [key: string]: string[];
+                        };
+                    } | {
+                        code: string;
+                        message: string;
+                    };
                 };
             };
-            429: components["responses"]["TooManyRequests"];
+            /** @description Příliš mnoho dotazů do registru (`rate_limited`). */
+            429: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        message: string;
+                        code: string;
+                        retry_after: number | null;
+                    };
+                };
+            };
         };
     };
     "devices.update": {
@@ -703,6 +797,29 @@ export interface operations {
             };
         };
     };
+    "legal-documents": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        consents: components["schemas"]["LegalDocumentResource"][];
+                        registration_texts: components["schemas"]["RegistrationTextsResource"];
+                        documents: components["schemas"]["LegalDocumentResource"][];
+                    };
+                };
+            };
+        };
+    };
     me: {
         parameters: {
             query?: never;
@@ -750,25 +867,32 @@ export interface operations {
                 };
                 content?: never;
             };
-            /** @description Odmítnutí s kódem (`code`). */
             409: {
                 headers: {
                     [name: string]: unknown;
                 };
                 content: {
-                    "application/json": components["schemas"]["Rejection"];
+                    "application/json": {
+                        message: string;
+                        code: string;
+                        retry_after: number | null;
+                    };
                 };
             };
-            /** @description Neplatný vstup (`errors`) nebo odmítnutí s kódem (`code`). */
-            422: {
+            422: components["responses"]["ValidationException"];
+            429: {
                 headers: {
+                    "Retry-After"?: string;
                     [name: string]: unknown;
                 };
                 content: {
-                    "application/json": components["schemas"]["ValidationError"] | components["schemas"]["Rejection"];
+                    "application/json": {
+                        message: string;
+                        code: string;
+                        retry_after: number | null;
+                    };
                 };
             };
-            429: components["responses"]["TooManyRequests"];
         };
     };
     "auth.nonce": {
@@ -791,7 +915,19 @@ export interface operations {
                     };
                 };
             };
-            429: components["responses"]["TooManyRequests"];
+            /** @description Příliš mnoho požadavků z jedné adresy (`rate_limited`). */
+            429: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        message: string;
+                        code: string;
+                        retry_after: number | null;
+                    };
+                };
+            };
         };
     };
     "auth.phone.code": {
@@ -818,25 +954,32 @@ export interface operations {
                     };
                 };
             };
-            /** @description Odmítnutí s kódem (`code`). */
             409: {
                 headers: {
                     [name: string]: unknown;
                 };
                 content: {
-                    "application/json": components["schemas"]["Rejection"];
+                    "application/json": {
+                        message: string;
+                        code: string;
+                        retry_after: number | null;
+                    };
                 };
             };
-            /** @description Neplatný vstup (`errors`) nebo odmítnutí s kódem (`code`). */
-            422: {
+            422: components["responses"]["ValidationException"];
+            429: {
                 headers: {
+                    "Retry-After"?: string;
                     [name: string]: unknown;
                 };
                 content: {
-                    "application/json": components["schemas"]["ValidationError"] | components["schemas"]["Rejection"];
+                    "application/json": {
+                        message: string;
+                        code: string;
+                        retry_after: number | null;
+                    };
                 };
             };
-            429: components["responses"]["TooManyRequests"];
         };
     };
     "auth.sign-in": {
@@ -880,25 +1023,32 @@ export interface operations {
                     };
                 };
             };
-            /** @description Odmítnutí s kódem (`code`). */
             409: {
                 headers: {
                     [name: string]: unknown;
                 };
                 content: {
-                    "application/json": components["schemas"]["Rejection"];
+                    "application/json": {
+                        message: string;
+                        code: string;
+                        retry_after: number | null;
+                    };
                 };
             };
-            /** @description Neplatný vstup (`errors`) nebo odmítnutí s kódem (`code`). */
-            422: {
+            422: components["responses"]["ValidationException"];
+            429: {
                 headers: {
+                    "Retry-After"?: string;
                     [name: string]: unknown;
                 };
                 content: {
-                    "application/json": components["schemas"]["ValidationError"] | components["schemas"]["Rejection"];
+                    "application/json": {
+                        message: string;
+                        code: string;
+                        retry_after: number | null;
+                    };
                 };
             };
-            429: components["responses"]["TooManyRequests"];
         };
     };
     "auth.sign-out": {

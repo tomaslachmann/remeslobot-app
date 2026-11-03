@@ -77,7 +77,7 @@ final class SignInRejected extends Rejection
     /**
      * Souhlas nebo texty obrazovky registrace mají jinou verzi či otisk než aktuální znění.
      * Moje rozhodnutí (implementace): vlastní kód, aby aplikace věděla, že má znění načíst
-     * znovu (#179) a ukázat ho uživateli, ne jen chybějící políčko.
+     * znovu (`GET /legal-documents`, #179) a ukázat ho uživateli, ne jen chybějící políčko.
      */
     public static function consentsOutdated(): self
     {

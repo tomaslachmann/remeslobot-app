@@ -38,7 +38,7 @@ final class SignInRequest extends FormRequest
             'device.id' => ['required', 'uuid'],
             'device.platform' => ['required', Rule::enum(Platform::class)],
             // Jen nový uživatel: každý povinný souhlas jednou (jméno se nesmí opakovat), s verzí
-            // a otiskem znění, které viděl (endpoint dokumentů, #179). Jiné než aktuální znění
+            // a otiskem znění, které viděl (`GET /legal-documents`, #179). Jiné než aktuální znění
             // registrace odmítne (`consents_outdated`).
             'consents' => ['sometimes', 'array'],
             'consents.*' => ['required', 'array'],

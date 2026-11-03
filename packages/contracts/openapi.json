@@ -59,16 +59,46 @@
                         }
                     },
                     "422": {
-                        "description": "Neplatn\u00fd vstup (`errors`) nebo odm\u00edtnut\u00ed s k\u00f3dem (`code`).",
+                        "description": "Neplatn\u00fd vstup (`errors`), nebo odm\u00edtnut\u00ed s k\u00f3dem (`code`).",
                         "content": {
                             "application/json": {
                                 "schema": {
                                     "anyOf": [
                                         {
-                                            "$ref": "#/components/schemas/ValidationError"
+                                            "type": "object",
+                                            "properties": {
+                                                "message": {
+                                                    "type": "string"
+                                                },
+                                                "errors": {
+                                                    "type": "object",
+                                                    "additionalProperties": {
+                                                        "type": "array",
+                                                        "items": {
+                                                            "type": "string"
+                                                        }
+                                                    }
+                                                }
+                                            },
+                                            "required": [
+                                                "message",
+                                                "errors"
+                                            ]
                                         },
                                         {
-                                            "$ref": "#/components/schemas/Rejection"
+                                            "type": "object",
+                                            "properties": {
+                                                "code": {
+                                                    "type": "string"
+                                                },
+                                                "message": {
+                                                    "type": "string"
+                                                }
+                                            },
+                                            "required": [
+                                                "code",
+                                                "message"
+                                            ]
                                         }
                                     ]
                                 }
@@ -76,7 +106,33 @@
                         }
                     },
                     "429": {
-                        "$ref": "#/components/responses/TooManyRequests"
+                        "description": "P\u0159\u00edli\u0161 mnoho dotaz\u016f do registru (`rate_limited`).",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "type": "object",
+                                    "properties": {
+                                        "message": {
+                                            "type": "string"
+                                        },
+                                        "code": {
+                                            "type": "string"
+                                        },
+                                        "retry_after": {
+                                            "type": [
+                                                "integer",
+                                                "null"
+                                            ]
+                                        }
+                                    },
+                                    "required": [
+                                        "message",
+                                        "code",
+                                        "retry_after"
+                                    ]
+                                }
+                            }
+                        }
                     }
                 },
                 "security": []
@@ -182,26 +238,68 @@
                         }
                     },
                     "409": {
-                        "description": "Odm\u00edtnut\u00ed s k\u00f3dem (`code`).",
+                        "description": "",
                         "content": {
                             "application/json": {
                                 "schema": {
-                                    "$ref": "#/components/schemas/Rejection"
+                                    "type": "object",
+                                    "properties": {
+                                        "code": {
+                                            "type": "string"
+                                        },
+                                        "message": {
+                                            "type": "string"
+                                        }
+                                    },
+                                    "required": [
+                                        "code",
+                                        "message"
+                                    ]
                                 }
                             }
                         }
                     },
                     "422": {
-                        "description": "Neplatn\u00fd vstup (`errors`) nebo odm\u00edtnut\u00ed s k\u00f3dem (`code`).",
+                        "description": "Neplatn\u00fd vstup (`errors`), nebo odm\u00edtnut\u00ed s k\u00f3dem (`code`).",
                         "content": {
                             "application/json": {
                                 "schema": {
                                     "anyOf": [
                                         {
-                                            "$ref": "#/components/schemas/ValidationError"
+                                            "type": "object",
+                                            "properties": {
+                                                "message": {
+                                                    "type": "string"
+                                                },
+                                                "errors": {
+                                                    "type": "object",
+                                                    "additionalProperties": {
+                                                        "type": "array",
+                                                        "items": {
+                                                            "type": "string"
+                                                        }
+                                                    }
+                                                }
+                                            },
+                                            "required": [
+                                                "message",
+                                                "errors"
+                                            ]
                                         },
                                         {
-                                            "$ref": "#/components/schemas/Rejection"
+                                            "type": "object",
+                                            "properties": {
+                                                "code": {
+                                                    "type": "string"
+                                                },
+                                                "message": {
+                                                    "type": "string"
+                                                }
+                                            },
+                                            "required": [
+                                                "code",
+                                                "message"
+                                            ]
                                         }
                                     ]
                                 }
@@ -251,26 +349,68 @@
                         }
                     },
                     "409": {
-                        "description": "Odm\u00edtnut\u00ed s k\u00f3dem (`code`).",
+                        "description": "",
                         "content": {
                             "application/json": {
                                 "schema": {
-                                    "$ref": "#/components/schemas/Rejection"
+                                    "type": "object",
+                                    "properties": {
+                                        "code": {
+                                            "type": "string"
+                                        },
+                                        "message": {
+                                            "type": "string"
+                                        }
+                                    },
+                                    "required": [
+                                        "code",
+                                        "message"
+                                    ]
                                 }
                             }
                         }
                     },
                     "422": {
-                        "description": "Neplatn\u00fd vstup (`errors`) nebo odm\u00edtnut\u00ed s k\u00f3dem (`code`).",
+                        "description": "Neplatn\u00fd vstup (`errors`), nebo odm\u00edtnut\u00ed s k\u00f3dem (`code`).",
                         "content": {
                             "application/json": {
                                 "schema": {
                                     "anyOf": [
                                         {
-                                            "$ref": "#/components/schemas/ValidationError"
+                                            "type": "object",
+                                            "properties": {
+                                                "message": {
+                                                    "type": "string"
+                                                },
+                                                "errors": {
+                                                    "type": "object",
+                                                    "additionalProperties": {
+                                                        "type": "array",
+                                                        "items": {
+                                                            "type": "string"
+                                                        }
+                                                    }
+                                                }
+                                            },
+                                            "required": [
+                                                "message",
+                                                "errors"
+                                            ]
                                         },
                                         {
-                                            "$ref": "#/components/schemas/Rejection"
+                                            "type": "object",
+                                            "properties": {
+                                                "code": {
+                                                    "type": "string"
+                                                },
+                                                "message": {
+                                                    "type": "string"
+                                                }
+                                            },
+                                            "required": [
+                                                "code",
+                                                "message"
+                                            ]
                                         }
                                     ]
                                 }
@@ -278,7 +418,33 @@
                         }
                     },
                     "429": {
-                        "$ref": "#/components/responses/TooManyRequests"
+                        "description": "P\u0159\u00edli\u0161 mnoho dotaz\u016f do registru (`rate_limited`).",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "type": "object",
+                                    "properties": {
+                                        "message": {
+                                            "type": "string"
+                                        },
+                                        "code": {
+                                            "type": "string"
+                                        },
+                                        "retry_after": {
+                                            "type": [
+                                                "integer",
+                                                "null"
+                                            ]
+                                        }
+                                    },
+                                    "required": [
+                                        "message",
+                                        "code",
+                                        "retry_after"
+                                    ]
+                                }
+                            }
+                        }
                     }
                 },
                 "security": []
@@ -362,6 +528,51 @@
                                     },
                                     "required": [
                                         "status"
+                                    ]
+                                }
+                            }
+                        }
+                    }
+                },
+                "security": []
+            }
+        },
+        "/legal-documents": {
+            "get": {
+                "operationId": "legal-documents",
+                "description": "Povinn\u00e9 souhlasy (`consents`), texty obrazovky registrace (`registration_texts`) a ostatn\u00ed\ndokumenty k p\u0159e\u010dten\u00ed (`documents`, nap\u0159\u00edklad informace o zpracov\u00e1n\u00ed \u00fadaj\u016f), ka\u017ed\u00fd\ns verz\u00ed, jazykem, otiskem a zn\u011bn\u00edm. Texty obrazovky jsou nav\u00edc rozlo\u017een\u00e9 na sekce\n(`registration_texts.sections`): nadpis, vysv\u011btlen\u00ed, pol\u00ed\u010dko ke ka\u017ed\u00e9mu souhlasu podle\njm\u00e9na, informace pod pol\u00ed\u010dky a tla\u010d\u00edtko. Registrace (`POST /auth/{method}`) po\u0161le ke ka\u017ed\u00e9mu\nsouhlasu jeho `name`, `version` a `hash` a k text\u016fm obrazovky jejich `version` a `hash`;\nkdy\u017e se mezit\u00edm zn\u011bn\u00ed zm\u011bn\u00ed, dostane `consents_outdated` a m\u00e1 dokumenty na\u010d\u00edst znovu.\nVe\u0159ejn\u00e9, bez p\u0159ihl\u00e1\u0161en\u00ed.",
+                "summary": "Aktu\u00e1ln\u00ed pr\u00e1vn\u00ed dokumenty k registraci",
+                "tags": [
+                    "LegalDocuments"
+                ],
+                "responses": {
+                    "200": {
+                        "description": "",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "type": "object",
+                                    "properties": {
+                                        "consents": {
+                                            "type": "array",
+                                            "items": {
+                                                "$ref": "#/components/schemas/LegalDocumentResource"
+                                            }
+                                        },
+                                        "registration_texts": {
+                                            "$ref": "#/components/schemas/RegistrationTextsResource"
+                                        },
+                                        "documents": {
+                                            "type": "array",
+                                            "items": {
+                                                "$ref": "#/components/schemas/LegalDocumentResource"
+                                            }
+                                        }
+                                    },
+                                    "required": [
+                                        "consents",
+                                        "registration_texts",
+                                        "documents"
                                     ]
                                 }
                             }
@@ -455,34 +666,72 @@
                         "description": "No content"
                     },
                     "429": {
-                        "$ref": "#/components/responses/TooManyRequests"
-                    },
-                    "409": {
-                        "description": "Odm\u00edtnut\u00ed s k\u00f3dem (`code`).",
+                        "description": "",
                         "content": {
                             "application/json": {
                                 "schema": {
-                                    "$ref": "#/components/schemas/Rejection"
+                                    "type": "object",
+                                    "properties": {
+                                        "message": {
+                                            "type": "string"
+                                        },
+                                        "code": {
+                                            "type": "string"
+                                        },
+                                        "retry_after": {
+                                            "type": [
+                                                "integer",
+                                                "null"
+                                            ]
+                                        }
+                                    },
+                                    "required": [
+                                        "message",
+                                        "code",
+                                        "retry_after"
+                                    ]
+                                }
+                            }
+                        },
+                        "headers": {
+                            "Retry-After": {
+                                "schema": {
+                                    "type": "string"
+                                }
+                            }
+                        }
+                    },
+                    "409": {
+                        "description": "",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "type": "object",
+                                    "properties": {
+                                        "message": {
+                                            "type": "string"
+                                        },
+                                        "code": {
+                                            "type": "string"
+                                        },
+                                        "retry_after": {
+                                            "type": [
+                                                "integer",
+                                                "null"
+                                            ]
+                                        }
+                                    },
+                                    "required": [
+                                        "message",
+                                        "code",
+                                        "retry_after"
+                                    ]
                                 }
                             }
                         }
                     },
                     "422": {
-                        "description": "Neplatn\u00fd vstup (`errors`) nebo odm\u00edtnut\u00ed s k\u00f3dem (`code`).",
-                        "content": {
-                            "application/json": {
-                                "schema": {
-                                    "anyOf": [
-                                        {
-                                            "$ref": "#/components/schemas/ValidationError"
-                                        },
-                                        {
-                                            "$ref": "#/components/schemas/Rejection"
-                                        }
-                                    ]
-                                }
-                            }
-                        }
+                        "$ref": "#/components/responses/ValidationException"
                     }
                 }
             }
@@ -519,7 +768,33 @@
                         }
                     },
                     "429": {
-                        "$ref": "#/components/responses/TooManyRequests"
+                        "description": "P\u0159\u00edli\u0161 mnoho po\u017eadavk\u016f z jedn\u00e9 adresy (`rate_limited`).",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "type": "object",
+                                    "properties": {
+                                        "message": {
+                                            "type": "string"
+                                        },
+                                        "code": {
+                                            "type": "string"
+                                        },
+                                        "retry_after": {
+                                            "type": [
+                                                "integer",
+                                                "null"
+                                            ]
+                                        }
+                                    },
+                                    "required": [
+                                        "message",
+                                        "code",
+                                        "retry_after"
+                                    ]
+                                }
+                            }
+                        }
                     }
                 },
                 "security": []
@@ -567,34 +842,72 @@
                         }
                     },
                     "429": {
-                        "$ref": "#/components/responses/TooManyRequests"
-                    },
-                    "409": {
-                        "description": "Odm\u00edtnut\u00ed s k\u00f3dem (`code`).",
+                        "description": "",
                         "content": {
                             "application/json": {
                                 "schema": {
-                                    "$ref": "#/components/schemas/Rejection"
+                                    "type": "object",
+                                    "properties": {
+                                        "message": {
+                                            "type": "string"
+                                        },
+                                        "code": {
+                                            "type": "string"
+                                        },
+                                        "retry_after": {
+                                            "type": [
+                                                "integer",
+                                                "null"
+                                            ]
+                                        }
+                                    },
+                                    "required": [
+                                        "message",
+                                        "code",
+                                        "retry_after"
+                                    ]
+                                }
+                            }
+                        },
+                        "headers": {
+                            "Retry-After": {
+                                "schema": {
+                                    "type": "string"
+                                }
+                            }
+                        }
+                    },
+                    "409": {
+                        "description": "",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "type": "object",
+                                    "properties": {
+                                        "message": {
+                                            "type": "string"
+                                        },
+                                        "code": {
+                                            "type": "string"
+                                        },
+                                        "retry_after": {
+                                            "type": [
+                                                "integer",
+                                                "null"
+                                            ]
+                                        }
+                                    },
+                                    "required": [
+                                        "message",
+                                        "code",
+                                        "retry_after"
+                                    ]
                                 }
                             }
                         }
                     },
                     "422": {
-                        "description": "Neplatn\u00fd vstup (`errors`) nebo odm\u00edtnut\u00ed s k\u00f3dem (`code`).",
-                        "content": {
-                            "application/json": {
-                                "schema": {
-                                    "anyOf": [
-                                        {
-                                            "$ref": "#/components/schemas/ValidationError"
-                                        },
-                                        {
-                                            "$ref": "#/components/schemas/Rejection"
-                                        }
-                                    ]
-                                }
-                            }
-                        }
+                        "$ref": "#/components/responses/ValidationException"
                     }
                 },
                 "security": []
@@ -696,34 +1009,72 @@
                         }
                     },
                     "429": {
-                        "$ref": "#/components/responses/TooManyRequests"
-                    },
-                    "409": {
-                        "description": "Odm\u00edtnut\u00ed s k\u00f3dem (`code`).",
+                        "description": "",
                         "content": {
                             "application/json": {
                                 "schema": {
-                                    "$ref": "#/components/schemas/Rejection"
+                                    "type": "object",
+                                    "properties": {
+                                        "message": {
+                                            "type": "string"
+                                        },
+                                        "code": {
+                                            "type": "string"
+                                        },
+                                        "retry_after": {
+                                            "type": [
+                                                "integer",
+                                                "null"
+                                            ]
+                                        }
+                                    },
+                                    "required": [
+                                        "message",
+                                        "code",
+                                        "retry_after"
+                                    ]
+                                }
+                            }
+                        },
+                        "headers": {
+                            "Retry-After": {
+                                "schema": {
+                                    "type": "string"
+                                }
+                            }
+                        }
+                    },
+                    "409": {
+                        "description": "",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "type": "object",
+                                    "properties": {
+                                        "message": {
+                                            "type": "string"
+                                        },
+                                        "code": {
+                                            "type": "string"
+                                        },
+                                        "retry_after": {
+                                            "type": [
+                                                "integer",
+                                                "null"
+                                            ]
+                                        }
+                                    },
+                                    "required": [
+                                        "message",
+                                        "code",
+                                        "retry_after"
+                                    ]
                                 }
                             }
                         }
                     },
                     "422": {
-                        "description": "Neplatn\u00fd vstup (`errors`) nebo odm\u00edtnut\u00ed s k\u00f3dem (`code`).",
-                        "content": {
-                            "application/json": {
-                                "schema": {
-                                    "anyOf": [
-                                        {
-                                            "$ref": "#/components/schemas/ValidationError"
-                                        },
-                                        {
-                                            "$ref": "#/components/schemas/Rejection"
-                                        }
-                                    ]
-                                }
-                            }
-                        }
+                        "$ref": "#/components/responses/ValidationException"
                     }
                 },
                 "security": []
@@ -1023,6 +1374,39 @@
                 },
                 "title": "IdentityRequest"
             },
+            "LegalDocumentResource": {
+                "type": "object",
+                "properties": {
+                    "name": {
+                        "type": "string",
+                        "description": "Jm\u00e9no dokumentu; u souhlasu jde do `consents[].name` p\u0159i registraci."
+                    },
+                    "version": {
+                        "type": "string",
+                        "description": "Verze zn\u011bn\u00ed, nap\u0159\u00edklad `2026-11-03.1`; pos\u00edl\u00e1 se zp\u011bt p\u0159i registraci."
+                    },
+                    "language": {
+                        "type": "string",
+                        "description": "Jazyk zn\u011bn\u00ed (`cs`)."
+                    },
+                    "hash": {
+                        "type": "string",
+                        "description": "Otisk zn\u011bn\u00ed: SHA-256 nad UTF-8 bajty `content`, hex mal\u00fdmi p\u00edsmeny; pos\u00edl\u00e1 se zp\u011bt p\u0159i registraci."
+                    },
+                    "content": {
+                        "type": "string",
+                        "description": "Zn\u011bn\u00ed v Markdownu."
+                    }
+                },
+                "required": [
+                    "name",
+                    "version",
+                    "language",
+                    "hash",
+                    "content"
+                ],
+                "title": "LegalDocumentResource"
+            },
             "LookupResource": {
                 "type": "object",
                 "properties": {
@@ -1155,30 +1539,91 @@
                 ],
                 "title": "RegisteredBusinessResource"
             },
-            "Rejection": {
+            "RegistrationScreenTextsResource": {
                 "type": "object",
                 "properties": {
-                    "code": {
+                    "title": {
                         "type": "string",
-                        "description": "St\u00e1l\u00fd strojov\u00fd k\u00f3d d\u016fvodu."
+                        "description": "Nadpis obrazovky; prost\u00fd text, ne Markdown."
                     },
-                    "message": {
+                    "explanation": {
                         "type": "string",
-                        "description": "Text pro \u010dlov\u011bka."
+                        "description": "Vysv\u011btlen\u00ed pod nadpisem; prost\u00fd text, ne Markdown."
                     },
-                    "retry_after": {
-                        "type": [
-                            "integer",
-                            "null"
-                        ],
-                        "description": "Jen u 429: za kolik sekund to zkusit znovu (stejn\u011b jako hlavi\u010dka `Retry-After`). U 409 a 422 chyb\u00ed nebo je `null`."
+                    "consents": {
+                        "type": "array",
+                        "description": "Popisek neza\u0161krtnut\u00e9ho pol\u00ed\u010dka ka\u017ed\u00e9ho povinn\u00e9ho souhlasu; `name` je jm\u00e9no souhlasu z `consents`, `label` prost\u00fd text, ne Markdown.",
+                        "items": {
+                            "type": "object",
+                            "properties": {
+                                "name": {
+                                    "type": "string"
+                                },
+                                "label": {
+                                    "type": "string"
+                                }
+                            },
+                            "required": [
+                                "name",
+                                "label"
+                            ]
+                        }
+                    },
+                    "note": {
+                        "type": "string",
+                        "description": "Informace pod pol\u00ed\u010dky; prost\u00fd text, ne Markdown."
+                    },
+                    "submit": {
+                        "type": "string",
+                        "description": "Text tla\u010d\u00edtka; prost\u00fd text, ne Markdown."
                     }
                 },
                 "required": [
-                    "code",
-                    "message"
+                    "title",
+                    "explanation",
+                    "consents",
+                    "note",
+                    "submit"
                 ],
-                "title": "Rejection"
+                "title": "RegistrationScreenTextsResource"
+            },
+            "RegistrationTextsResource": {
+                "type": "object",
+                "properties": {
+                    "name": {
+                        "type": "string",
+                        "description": "Jm\u00e9no dokumentu; u souhlasu jde do `consents[].name` p\u0159i registraci."
+                    },
+                    "version": {
+                        "type": "string",
+                        "description": "Verze zn\u011bn\u00ed, nap\u0159\u00edklad `2026-11-03.1`; pos\u00edl\u00e1 se zp\u011bt p\u0159i registraci."
+                    },
+                    "language": {
+                        "type": "string",
+                        "description": "Jazyk zn\u011bn\u00ed (`cs`)."
+                    },
+                    "hash": {
+                        "type": "string",
+                        "description": "Otisk zn\u011bn\u00ed: SHA-256 nad UTF-8 bajty `content`, hex mal\u00fdmi p\u00edsmeny; pos\u00edl\u00e1 se zp\u011bt p\u0159i registraci."
+                    },
+                    "content": {
+                        "type": "string",
+                        "description": "Zn\u011bn\u00ed v Markdownu."
+                    },
+                    "sections": {
+                        "description": "Sekce obrazovky rozlo\u017een\u00e9 podle strojov\u00fdch kl\u00ed\u010d\u016f zn\u011bn\u00ed; ka\u017ed\u00e1 sekce je prost\u00fd text, ne Markdown.",
+                        "$ref": "#/components/schemas/RegistrationScreenTextsResource"
+                    }
+                },
+                "required": [
+                    "name",
+                    "version",
+                    "language",
+                    "hash",
+                    "content",
+                    "sections"
+                ],
+                "title": "RegistrationTextsResource"
             },
             "SignInRequest": {
                 "type": "object",
@@ -1226,7 +1671,7 @@
                     },
                     "consents": {
                         "type": "array",
-                        "description": "Jen nov\u00fd u\u017eivatel: ka\u017ed\u00fd povinn\u00fd souhlas jednou (jm\u00e9no se nesm\u00ed opakovat), s verz\u00ed\na otiskem zn\u011bn\u00ed, kter\u00e9 vid\u011bl (endpoint dokument\u016f, #179). Jin\u00e9 ne\u017e aktu\u00e1ln\u00ed zn\u011bn\u00ed\nregistrace odm\u00edtne (`consents_outdated`).",
+                        "description": "Jen nov\u00fd u\u017eivatel: ka\u017ed\u00fd povinn\u00fd souhlas jednou (jm\u00e9no se nesm\u00ed opakovat), s verz\u00ed\na otiskem zn\u011bn\u00ed, kter\u00e9 vid\u011bl (`GET /legal-documents`, #179). Jin\u00e9 ne\u017e aktu\u00e1ln\u00ed zn\u011bn\u00ed\nregistrace odm\u00edtne (`consents_outdated`).",
                         "items": {
                             "type": "object",
                             "properties": {
@@ -1277,30 +1722,6 @@
                     "device"
                 ],
                 "title": "SignInRequest"
-            },
-            "ValidationError": {
-                "type": "object",
-                "properties": {
-                    "message": {
-                        "type": "string",
-                        "description": "Errors overview."
-                    },
-                    "errors": {
-                        "type": "object",
-                        "description": "A detailed description of each field that failed validation.",
-                        "additionalProperties": {
-                            "type": "array",
-                            "items": {
-                                "type": "string"
-                            }
-                        }
-                    }
-                },
-                "required": [
-                    "message",
-                    "errors"
-                ],
-                "title": "ValidationError"
             }
         },
         "responses": {
@@ -1330,25 +1751,6 @@
                                 "message",
                                 "errors"
                             ]
-                        }
-                    }
-                }
-            },
-            "TooManyRequests": {
-                "description": "P\u0159\u00edli\u0161 mnoho po\u017eadavk\u016f nebo pokus\u016f; znovu a\u017e za `Retry-After` sekund (v t\u011ble `retry_after`).",
-                "content": {
-                    "application/json": {
-                        "schema": {
-                            "$ref": "#/components/schemas/Rejection"
-                        }
-                    }
-                },
-                "headers": {
-                    "Retry-After": {
-                        "description": "Za kolik sekund to zkusit znovu.",
-                        "required": true,
-                        "schema": {
-                            "type": "integer"
                         }
                     }
                 }

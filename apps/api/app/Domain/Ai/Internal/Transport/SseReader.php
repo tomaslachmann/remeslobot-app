@@ -16,7 +16,7 @@ final class SseReader
     /**
      * @return Generator<int, SseEvent>
      */
-    public static function read(StreamInterface $body): Generator
+    public static function read(StreamInterface $body, ?Deadline $deadline = null): Generator
     {
         $buffer = '';
         $event = null;
@@ -24,12 +24,15 @@ final class SseReader
         $eof = false;
 
         while (! $eof) {
+            $deadline?->remaining();
             $chunk = $body->read(self::CHUNK);
+            $deadline?->remaining();
             $eof = $body->eof();
             // Na konci streamu se dočte i poslední řádek a událost bez prázdného řádku za ní.
             $buffer .= $eof ? $chunk."\n\n" : $chunk;
 
             while (($end = strpos($buffer, "\n")) !== false) {
+                $deadline?->remaining();
                 $line = rtrim(substr($buffer, 0, $end), "\r");
                 $buffer = substr($buffer, $end + 1);
 

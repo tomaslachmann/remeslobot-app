@@ -74,6 +74,16 @@ final class SignInRejected extends Rejection
         return new self('consents_required', 'K registraci jsou potřeba všechny povinné souhlasy.');
     }
 
+    /**
+     * Souhlas nebo texty obrazovky registrace mají jinou verzi či otisk než aktuální znění.
+     * Moje rozhodnutí (implementace): vlastní kód, aby aplikace věděla, že má znění načíst
+     * znovu (#179) a ukázat ho uživateli, ne jen chybějící políčko.
+     */
+    public static function consentsOutdated(): self
+    {
+        return new self('consents_outdated', 'Znění souhlasů se změnilo. Načtěte aktuální znění a potvrďte ho znovu.');
+    }
+
     public static function invalidIdentityToken(): self
     {
         return new self('invalid_identity_token', 'Přihlášení přes poskytovatele se nepodařilo ověřit.');

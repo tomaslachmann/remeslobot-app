@@ -5,7 +5,7 @@ Kořen monorepa pro relaunch (ADR 0001). Vize: `docs/vize/vize-v4.md`. Spuštěn
 ## Pravidla repa
 
 - Repo je čisté: žádné soubory ze šablon, které nepotřebujeme (ukázkové testy, licence šablon, `AGENTS.md`/`CLAUDE.md` generované nástroji, uvítací stránky).
-- PHP běží jen v Dockeru (`docker compose run --rm api …`), lokálně se neinstaluje.
+- PHP běží jen v Dockeru, lokálně se neinstaluje. Testy pouštěj ve službě `test` bez `setup` (`docker compose run --rm test vendor/bin/pest …`, celá sada `docker compose run --rm test composer test` nebo `pnpm test:api`); `docker compose run --rm setup` jen jednou a po změně `composer.lock` (README, Rychlé testy v Dockeru).
 - Každý ticket splní `docs/agents/definice-hotovo.md`.
 - Jazyku rozumí model: žádné ručně psané parsery češtiny ani regexy či slovníky nad přirozeným jazykem; výjimkou jsou strukturované identifikátory (E.164, e-mail, IČO) (ADR 0041).
 - Celá aplikace je online: žádná offline fronta ani outbox v mobilu (ADR 0043).

@@ -10,6 +10,7 @@ use App\Domain\Users\Console\RecordLegalTextsCommand;
 use App\Domain\Users\LegalDocuments\LegalDocuments;
 use App\Domain\Users\LegalDocuments\PrivacyNotice\PrivacyNotice;
 use App\Domain\Users\LegalDocuments\PublishedTexts;
+use App\Domain\Users\LegalDocuments\RegistrationScreen;
 use App\Domain\Users\LegalDocuments\RegistrationTexts\RegistrationTexts;
 use App\Domain\Users\Methods\Apple\AppleMethod;
 use App\Domain\Users\Methods\Google\GoogleMethod;
@@ -40,6 +41,8 @@ final class UsersServiceProvider extends ServiceProvider
 
         $this->app->tag([...$consents, PrivacyNotice::class, RegistrationTexts::class], self::LEGAL_DOCUMENTS);
         LegalDocuments::bind($this->app, self::LEGAL_DOCUMENTS);
+        // Znění políček, u kterých se souhlasy odškrtávají; ukládá se ke každému přijetí (#177).
+        $this->app->singleton(RegistrationScreen::class, RegistrationTexts::class);
         $this->app->singleton(PublishedTexts::class, fn () => PublishedTexts::inRepository());
     }
 

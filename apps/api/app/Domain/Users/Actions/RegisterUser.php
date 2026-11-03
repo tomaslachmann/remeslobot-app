@@ -6,32 +6,44 @@ use App\Domain\Actions\ActionContext;
 use App\Domain\Actions\CreatesOwner;
 use App\Domain\Actions\UserAction;
 use App\Domain\Users\Consents\Consents;
+use App\Domain\Users\Consents\GivenConsents;
+use App\Domain\Users\LegalDocuments\RegistrationScreen;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Str;
 
 /**
  * Registrace: založí uživatele s ID z kontextu, jeho ověřenou identitu (podle způsobu
- * přihlášení) a povinné souhlasy s verzí textu. Bez všech souhlasů neprojde.
+ * přihlášení) a povinné souhlasy. Bez všech souhlasů v aktuálním znění neprojde.
+ *
+ * K přijetí souhlasu se ukládá verze, otisk a jazyk znění a čas (zakladatel v #163: „Verze,
+ * hash, jazyk, čas“) a verze a otisk textů obrazovky registrace (zakladatel u #176, Z3).
+ * Ukládají se hodnoty serveru; klientské jen musí sedět ({@see Consents::assertGiven()}).
+ *
+ * Moje rozhodnutí (implementace): jazyk určuje server podle znění, kterému sedí verze
+ * a otisk (klient ho neposílá). Verze a otisk textů obrazovky registrace jsou ve sloupcích
+ * každého přijatého souhlasu, ne zvláštní řádek: texty registrace nejsou souhlas a každý
+ * řádek tak sám doloží znění dokumentu i políčka.
  */
 final readonly class RegisterUser implements CreatesOwner, UserAction
 {
     /**
      * @param  string  $identityKind  jméno způsobu přihlášení
      * @param  string  $identifier  ověřený identifikátor (E.164, `sub` poskytovatele)
-     * @param  list<string>  $consents  jména souhlasů z registru {@see Consents}
+     * @param  GivenConsents  $consents  souhlasy a texty obrazovky registrace od klienta
      */
     public function __construct(
         public string $identityKind,
         public string $identifier,
-        public array $consents,
+        public GivenConsents $consents,
         public ?string $name = null,
     ) {}
 
     public function handle(ActionContext $context): array
     {
-        // Jediná kontrola souhlasů; odmítnutí (`consents_required`) vrátí přihlášení aplikaci.
+        // Jediná kontrola souhlasů; odmítnutí (`consents_required`, `consents_outdated`) vrátí přihlášení aplikaci.
         $registry = app(Consents::class);
-        $registry->assertGiven($this->consents);
+        $screen = app(RegistrationScreen::class)->current();
+        $registry->assertGiven($this->consents, $screen);
         $userId = $context->actor->id ?? throw new \LogicException('Registrace potřebuje ID uživatele.');
         $now = now();
         DB::table('users')->insert(['id' => $userId, 'name' => $this->name, 'created_at' => $now, 'updated_at' => $now]);
@@ -39,10 +51,13 @@ final readonly class RegisterUser implements CreatesOwner, UserAction
             'id' => (string) Str::uuid7(), 'user_id' => $userId, 'kind' => $this->identityKind,
             'identifier' => $this->identifier, 'verified_at' => $now, 'created_at' => $now, 'updated_at' => $now,
         ]);
-        foreach (array_unique($this->consents) as $name) {
+        foreach ($this->consents->names() as $name) {
+            $text = $registry->get($name)->current();
             DB::table('user_consents')->insert([
                 'id' => (string) Str::uuid7(), 'user_id' => $userId, 'kind' => $name,
-                'version' => $registry->get($name)->current()->version, 'given_at' => $now, 'created_at' => $now, 'updated_at' => $now,
+                'version' => $text->version, 'content_hash' => $text->hash(), 'language' => $text->language,
+                'registration_texts_version' => $screen->version, 'registration_texts_hash' => $screen->hash(),
+                'given_at' => $now, 'created_at' => $now, 'updated_at' => $now,
             ]);
         }
 

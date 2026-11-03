@@ -17,6 +17,7 @@ use App\Domain\Ai\Thinking;
 use App\Domain\Ai\Tool;
 use App\Domain\Ai\ToolResult;
 use App\Support\Tenancy\Connections;
+use GuzzleHttp\Psr7\PumpStream;
 use Illuminate\Http\Client\Request;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Exceptions;
@@ -222,7 +223,8 @@ it('stream čte s explicitním read_timeout z konfigurace', function () {
 
     anthropicReply();
 
-    expect($options)->toMatchArray(['read_timeout' => 17, 'timeout' => 60, 'connect_timeout' => 5]);
+    expect($options)->toMatchArray(['read_timeout' => 17, 'connect_timeout' => 5])
+        ->and($options['timeout'])->toBeGreaterThan(59.0)->toBeLessThanOrEqual(60.0);
 });
 
 it('chybu uprostřed streamu vrátí jako ModelFailed, výjimku z $onEvent volajícího pošle dál beze změny', function () {
@@ -283,4 +285,54 @@ it('prázdné objekty ve schématu nástroje i ve vstupu volání pošle jako ob
         ->and($sent[0])->toContain('"input_schema":'.$schema)
         ->and($sent[1])->toContain('"input":'.$input)
         ->and((array) $recorded)->toBe(['schema' => 'object', 'input' => 'object']);
+});
+
+it('celkový timeout během pravidelného streamu vrátí chybu portu a zapíše selhání jen jednou', function () {
+    config(['ai.anthropic.timeout' => 2, 'ai.anthropic.read_timeout' => 10, 'ai.anthropic.max_retries' => 2]);
+    $reads = 0;
+    $events = [];
+    $first = sse(array_slice(textTurnEvents('Částečná odpověď.'), 0, 3));
+    $body = new PumpStream(function () use (&$reads, $first) {
+        usleep(180_000);
+        $reads++;
+
+        return str_pad($reads === 1 ? $first : "event: ping\ndata: {\"type\":\"ping\"}\n\n", 8192, "\n");
+    });
+    Http::fake([ANTHROPIC_URL => Http::response($body, 200, ['Content-Type' => 'text/event-stream'])]);
+    $collect = function (Event $event) use (&$events) {
+        $events[] = $event->payload();
+    };
+    $started = hrtime(true);
+    expect(fn () => anthropicReply(onEvent: $collect))->toThrow(ModelFailed::class, 'Celkový timeout volání modelu vypršel.');
+    $seconds = (hrtime(true) - $started) / 1e9;
+
+    expect($reads)->toBeGreaterThan(1)
+        ->and($seconds)->toBeGreaterThanOrEqual(2.0)->toBeLessThan(5.0)
+        ->and(end($events))->toMatchArray(['type' => 'error', 'category' => 'provider'])
+        ->and(recordedFailures())->toBe([['status' => 'failed', 'error' => 'Anthropic: Celkový timeout volání modelu vypršel.']]);
+    Http::assertSentCount(1);
+});
+
+it('opakování před streamem nepřekročí celkový časový rozpočet', function () {
+    config(['ai.anthropic.timeout' => 1, 'ai.anthropic.max_retries' => 2]);
+    Http::fake([ANTHROPIC_URL => function () {
+        usleep(750_000);
+
+        return Http::response(overloaded(), 529);
+    }]);
+    $started = hrtime(true);
+    expect(fn () => anthropicReply())->toThrow(ModelFailed::class, 'Celkový timeout volání modelu vypršel.');
+    $seconds = (hrtime(true) - $started) / 1e9;
+    expect($seconds)->toBeGreaterThanOrEqual(1.0)->toBeLessThan(4.0)
+        ->and(recordedFailures())->toBe([['status' => 'failed', 'error' => 'Anthropic: Celkový timeout volání modelu vypršel.']]);
+    Http::assertSentCount(1);
+});
+
+it('po vyčerpání opakování vrátí původní HTTP chybu poskytovatele', function () {
+    config(['ai.anthropic.max_retries' => 2]);
+    Sleep::fake();
+    Http::fake([ANTHROPIC_URL => Http::response(overloaded(), 529)]);
+
+    expect(fn () => anthropicReply())->toThrow(ModelFailed::class, 'Anthropic: HTTP 529: Overloaded');
+    Http::assertSentCount(3);
 });

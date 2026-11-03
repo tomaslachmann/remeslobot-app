@@ -11,14 +11,14 @@ use Throwable;
  */
 final class ModelFailed extends RuntimeException
 {
-    public ?string $callId = null;
+    public function __construct(string $message = '', int $code = 0, ?Throwable $previous = null, public readonly ?string $callId = null)
+    {
+        parent::__construct($message, $code, $previous);
+    }
 
     public function recordedAs(string $callId): self
     {
-        $failure = new self($this->getMessage(), previous: $this->getPrevious());
-        $failure->callId = $callId;
-
-        return $failure;
+        return new self($this->getMessage(), $this->getCode(), $this->getPrevious(), $callId);
     }
 
     public static function because(string $reason, ?Throwable $previous = null): self

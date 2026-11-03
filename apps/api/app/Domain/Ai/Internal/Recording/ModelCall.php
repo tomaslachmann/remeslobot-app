@@ -107,7 +107,7 @@ final class ModelCall extends Model
                 'cache_write_5m_tokens' => $usage->cacheWrite5mTokens ?? 0,
                 'cache_write_1h_tokens' => $usage->cacheWrite1hTokens ?? 0,
                 'cost_microusd' => $call->costMicroUsd,
-                'usage_state' => $usage === null ? 'unknown' : ($reply === null ? 'partial' : 'complete'),
+                'usage_state' => ($usage === null ? UsageState::Unknown : ($reply === null ? UsageState::Partial : UsageState::Complete))->value,
                 'latency_ms' => $call->latencyMs,
                 'first_text_ms' => $call->firstTextMs,
                 'retention_days' => Config::integer('ai.calls.retention_days'),

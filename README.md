@@ -21,7 +21,7 @@ pnpm install
 pnpm dev
 ```
 
-`pnpm dev` při prvním spuštění vytvoří `apps/api/.env` s klíčem, spustí přes `docker compose up` celý backend (níž) s API na `http://localhost:8000/api` a otevře mobil v iOS simulátoru.
+`pnpm dev` při prvním spuštění vytvoří `apps/api/.env` s klíčem, spustí přes `docker compose up` celý backend (níž) s API na `http://localhost:8000/api` a sestaví a otevře mobil v iOS simulátoru (vývojové sestavení `expo run:ios`, viz Mobil níž).
 
 Docker sdílí mezi všemi checkouty a worktree dvě věci (#188):
 
@@ -153,6 +153,18 @@ psql "$ADMIN_URL" -v ON_ERROR_STOP=1 \
   - kontroly počkají na konec okna;
   - testy okno vypínají (`FILES_MAINTENANCE_ENABLED=false` v `phpunit.xml`), aby sada nezávisela na denní době.
 - **První start** stahuje databázi virů několik minut.
+
+## Mobil (#32)
+
+- **Vývojové sestavení, ne Expo Go.** Apple a Google potřebují nativní kód, proto `pnpm --filter @remeslobot/mobile ios` (`expo run:ios`) a `android` (`expo run:android`) aplikaci sestaví. Potřebuješ Xcode, CocoaPods a pro Android Android Studio. Když `xcode-select` ukazuje na Command Line Tools, spusť sestavení s `DEVELOPER_DIR=/Applications/Xcode.app/Contents/Developer`. Složky `ios/` a `android/` se generují a necommitují.
+- **Verze** Expo a nativních balíčků jsou připnuté přesně (Expo SDK 58, `expo` 58.0.16, bez `~` a `^`). Nová verze balíčku smí do lockfile až dva týdny po vydání: hlídá to pnpm (`minimumReleaseAge` v `pnpm-workspace.yaml`); výjimka `@types/node` platí do 11. 11. 2026.
+- **Pody GoogleSignIn** potřebují modulární hlavičky: bez Google ID je doplní `expo-build-properties` (`ios.extraPods` v `app.config.ts`), s ID plugin knihovny.
+- **Konfigurace** jen v TypeScriptu: `app.json` a `app.config.ts`. Proměnné prostředí: `EXPO_PUBLIC_API_URL` (výchozí lokální API), `EXPO_PUBLIC_GOOGLE_WEB_CLIENT_ID` a `EXPO_PUBLIC_GOOGLE_IOS_CLIENT_ID` (bez nich je Google vypnutý; stejná ID patří do `GOOGLE_CLIENT_IDS` na serveru). Apple potřebuje na serveru `APPLE_CLIENT_IDS=cz.remeslobot.app`.
+- **Trasy** jsou tenké soubory v `src/app` (Expo Router); obrazovky a logika jsou v doménových složkách (`signIn`, `consents`, `session`, `device`, `api`). Kdo kam smí, určují chráněné trasy podle stavu sezení (`session/navigationGuards.ts`).
+- **API** jen přes generovaného klienta z `packages/contracts` (`api/createApi.ts`): token zařízení z `expo-secure-store`, při 401 ho aplikace zapomene. Každý požadavek, i čtení, nese hlavičku `Idempotency-Key` (UUIDv7 z telefonu, ADR 0043). Ťuknutí znovu po výpadku sítě pošle stejný klíč (`IdempotentWrite`, `RequestKey`); u přihlášení přes Apple a Google i stejný nonce. Fronta ani automatické opakování v mobilu nejsou (chování bez signálu je #112).
+- **Zařízení** se po přihlášení registruje (`PUT /devices/{id}`) bez push tokenu (`push_token: null`); oprávnění k notifikacím a token řeší #75.
+- **Registrace:** texty obrazovky (nadpis, vysvětlení, políčka souhlasů, informace pod nimi, tlačítko) jsou z `GET /legal-documents` → `registration_texts.sections` (`consents/apiRegistrationTexts.ts`), prostý text. Registrace pošle ke každému souhlasu `name`, `version` a `hash` a k textům obrazovky `version` a `hash` z téže odpovědi. Odkaz na zásady ochrany osobních údajů a záznam o jejich zobrazení jsou #178.
+- **Testy** (`pnpm test`) jdou přes šev klienta API s falešným `fetch` (`src/testSupport`), bez React Native.
 
 ## Kontrakt API
 

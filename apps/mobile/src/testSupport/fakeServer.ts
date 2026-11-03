@@ -1,0 +1,67 @@
+import type { ApiClient } from '@remeslobot/contracts';
+import { createApi } from '../api/createApi';
+import type { SecretStore } from '../storage/SecretStore';
+
+export type Recorded = { method: string; path: string; headers: Headers; body: unknown };
+/** `text`: syrové tělo (např. HTML z proxy) místo JSON. */
+type Reply = { status: number; body?: unknown; text?: string } | 'network';
+type Handler = (request: Recorded) => Reply;
+
+/**
+ * Falešný server pro testy přes šev klienta API: zaznamená požadavky (metoda, cesta, hlavičky,
+ * tělo) a odpoví podle `handler`. `'network'` = výpadek sítě uprostřed požadavku.
+ */
+export function fakeServer(handler: Handler) {
+  const requests: Recorded[] = [];
+  let token: string | null = null;
+  let unauthorized = 0;
+  let counter = 0;
+  const fetch = async (input: RequestInfo | URL, init?: RequestInit): Promise<Response> => {
+    const request = input instanceof Request ? input : new Request(input, init);
+    const text = await request.clone().text();
+    const recorded = { method: request.method, path: new URL(request.url).pathname.replace(/^\/api/, ''), headers: request.headers, body: text === '' ? undefined : JSON.parse(text) };
+    requests.push(recorded);
+    const reply = handler(recorded);
+    if (reply === 'network') throw new TypeError('Network request failed');
+
+    if (reply.text !== undefined) return new Response(reply.text, { status: reply.status, headers: { 'Content-Type': 'text/html' } });
+
+    return reply.body === undefined ? new Response(null, { status: reply.status }) : Response.json(reply.body, { status: reply.status });
+  };
+  const api: ApiClient = createApi({
+    baseUrl: 'http://api.test/api',
+    token: () => token,
+    onUnauthorized: () => {
+      unauthorized++;
+    },
+    newIdempotencyKey: () => `key-${++counter}`,
+    fetch,
+  });
+
+  return {
+    api,
+    requests,
+    setToken: (value: string | null) => {
+      token = value;
+    },
+    unauthorizedCount: () => unauthorized,
+    newKey: () => `key-${++counter}`,
+  };
+}
+
+export function memoryStore(initial: Record<string, string> = {}): SecretStore & { values: Map<string, string> } {
+  const values = new Map(Object.entries(initial));
+
+  return {
+    values,
+    get: async (key) => values.get(key) ?? null,
+    set: async (key, value) => {
+      values.set(key, value);
+    },
+    delete: async (key) => {
+      values.delete(key);
+    },
+  };
+}
+
+export const me = { id: 'user-1', name: 'František Hájek', missing: [] as string[], companies: [{ id: 'company-1', name: 'Hájek', role: 'owner' as const }] };

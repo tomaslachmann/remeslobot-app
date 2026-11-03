@@ -168,11 +168,11 @@ _Kód_: Appointment
 _Avoid_: událost, event, schůzka, rezervace (jen název v UI pro termín, který čeká na řemeslníka)
 
 **Podržení**:
-Termín, který z volného času založí parťák (jen zaměření) nebo zákazník přes odkaz a který čeká na řemeslníka. Dvě podržení téhož času se navzájem neblokují, domluvený termín ano; o srážce se parťák zeptá řemeslníka s návrhem řešení.
+Termín, který z volného času založí parťák (jen zaměření) nebo zákazník (zaměření i práci) a který čeká na řemeslníka. Zákazník smí svou čekající žádost stáhnout. Dvě podržení téhož času se navzájem neblokují, domluvený termín ano; o srážce se parťák zeptá řemeslníka s návrhem řešení.
 _Kód_: HoldAppointment
 
 **Lhůta na potvrzení**:
-12:00 dalšího pracovního dne firmy od chvíle, kdy termín začal čekat (pátek večer → pondělí 12:00, svátek se přeskočí). Parťák nenabízí čas, který začíná dřív než lhůta; dřívější čas domluví jen řemeslník.
+12:00 dalšího pracovního dne firmy od chvíle, kdy termín začal čekat (pátek večer → pondělí 12:00, svátek se přeskočí), nejpozději ale začátek termínu. Parťák nenabízí čas, který začíná dřív než lhůta; dřívější čas domluví jen řemeslník.
 _Kód_: HoldDeadline, `appointments.hold_expires_at`
 
 **Přesun termínu**:
@@ -180,7 +180,7 @@ Nový čas domluveného termínu, který navrhne jedna ze stran. Je to nový ter
 _Kód_: `appointments.replaces_appointment_id`
 
 **Druh termínu**:
-Zaměření, nebo práce. Zaměření smí parťák zákazníkovi nabídnout sám, práci jen řemeslník. Práce může trvat víc dní.
+Zaměření, nebo práce. Zaměření smí parťák zákazníkovi nabídnout sám, práci jen řemeslník; zákazník si sám smí podržet obojí. Práce může trvat víc dní.
 _Kód_: AppointmentKind
 
 **Zaměření**:

@@ -575,8 +575,41 @@ _Kód_: Slot
 _Avoid_: políčko, pole formuláře
 
 **Stav slotu**:
-Prázdný (nic neřečeno), kandidát (hodnota je, ale ještě se může změnit), ztuhlý (přežil další kus řeči beze změny a mění ho jen výslovná oprava), nejasný (parťák se po domluvení zeptá), nebo zamčený (řemeslník na něj ťukl a nic ho nezmění).
-_Kód_: SlotState
+Prázdný (nic neřečeno), kandidát (hodnota je, ale ještě se může změnit), ztuhlý (přežil další okno diktátu beze změny a mění ho jen výslovná oprava), nejasný (parťák se po domluvení zeptá), nebo zamčený (řemeslník na něj ťukl a nic ho nezmění).
+_Kód_: SlotState (Empty, Candidate, Frozen, Unclear, Locked)
+
+**Druh věty**:
+Co řemeslník diktuje: faktura, položka, termín; další přibudou po pilotu. Každý druh je modul se schématem změn a pravidly nad hodnotou.
+_Kód_: SentenceKind
+_Avoid_: intent, typ bloku
+
+**Okno diktátu**:
+Kus diktátu do pauzy v řeči. Model v něm dostane nové finální segmenty a vrátí změny slotů.
+_Kód_: DictationWindow
+_Avoid_: dávka, chunk
+
+**Segment přepisu**:
+Finální úsek přepisu řeči s vlastním `segment_id`, na který se odkazuje oprava slotu.
+_Kód_: TranscriptSegment
+_Avoid_: věta, řádek přepisu
+
+**Změny okna**:
+Co model v okně diktátu vrátí: změny slotů, opravy slotů a nejasnosti, nikdy celý blok. Slot, který okno neuvádí, se nezměnil.
+_Kód_: Delta, SlotChange
+_Avoid_: výsledek parseru
+
+**Oprava slotu**:
+Výslovná oprava ztuhlého slotu, kterou model doloží segmentem přepisu a rozsahem znaků v něm. Mění právě jeden slot a nese jeho předchozí hodnotu. Není to opravný doklad.
+_Kód_: SlotCorrection
+_Avoid_: oprava (bez přívlastku), přepis slotu
+
+**Otázka ke slotu**:
+Proč je slot nejasný a z čeho řemeslník vybírá; vzniká z nejasnosti od modelu nebo z pravidla nad hodnotou. Po domluvení se z ní stane otázka řemeslníkovi.
+_Kód_: SlotQuestion
+
+**Stabilizátor**:
+Kód, který po každém okně rozhodne, který slot ztuhne a jestli se ztuhlý slot smí změnit. Text přepisu nečte.
+_Kód_: Stabilizer
 
 ## Zápisník
 

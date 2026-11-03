@@ -25,7 +25,8 @@ use Illuminate\Support\Str;
  * v logu (jméno dokumentu a poslaná verze, žádné osobní údaje), protože jde o chybu klienta.
  * Stejně tak varování (jen jméno dokumentu) zůstane, když registrace nabídnuté znění dokumentu
  * k přečtení vůbec neposlala: bez něj chybí záznam o nabídnutí a jinak by to nikdo nezjistil.
- * Zapisuje se jen uvnitř akce uživatele (RLS uživatelských tabulek).
+ * Zapisuje se jen uvnitř akce uživatele (RLS uživatelských tabulek). Přihlášený uživatel si
+ * dokument otevře i po registraci ({@see recordOpened()}, #342).
  */
 final readonly class DocumentViews
 {
@@ -57,6 +58,34 @@ final readonly class DocumentViews
                 'id' => (string) Str::uuid7(), 'user_id' => $userId, ...$row, 'created_at' => $at, 'updated_at' => $at,
             ]);
         }
+    }
+
+    /**
+     * Otevření dokumentu přihlášeným uživatelem (#342), mimo registraci. Stejně jako u registrace
+     * se zapíše i starší vydané znění ({@see LegalText::findShown()}). Opakované otevření téhož
+     * znění (verze a jazyk) jen posune čas otevření; druhý řádek nevznikne (unikát `user_id, kind,
+     * version, language`) a čas nabídnutí z registrace zůstane.
+     *
+     * @return LegalText|null zapsané znění; `null`, když dokument k přečtení neexistuje nebo
+     *                        verze a otisk nesedí s žádným jeho vydaným zněním (nic se nezapíše)
+     */
+    public function recordOpened(string $userId, string $name, TextReference $reference, DateTimeInterface $at): ?LegalText
+    {
+        $document = array_find($this->documents->others(), fn (ReadableDocument $document) => $document->name() === $name);
+        $text = $document?->current()->findShown($reference);
+
+        if ($text !== null) {
+            DB::table('user_document_views')->upsert(
+                [[
+                    'id' => (string) Str::uuid7(), 'user_id' => $userId, 'kind' => $name, ...$text->columns(),
+                    'offered_at' => null, 'opened_at' => $at, 'created_at' => $at, 'updated_at' => $at,
+                ]],
+                ['user_id', 'kind', 'version', 'language'],
+                ['opened_at', 'updated_at'],
+            );
+        }
+
+        return $text;
     }
 
     /** Varování, když klient nabídnuté znění dokumentu neposlal; registraci to neodmítá. */

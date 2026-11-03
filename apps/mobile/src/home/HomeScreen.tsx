@@ -1,3 +1,4 @@
+import { PrivacyNoticeLink } from '../account/documents/PrivacyNoticeLink';
 import { useSessionState } from '../session/useSession';
 import { useSignOut } from '../session/useSignOut';
 import { Button } from '../ui/Button';
@@ -5,7 +6,8 @@ import { Screen } from '../ui/Screen';
 
 /**
  * Hlavní obrazovka kostry. Moje rozhodnutí (implementace): zatím jen kdo je přihlášený, jeho
- * firmy a odhlášení; rozhovor s parťákem a návrhy sem přinese #171.
+ * firmy, odkaz na informaci o zpracování údajů (#342) a odhlášení; rozhovor s parťákem a návrhy
+ * sem přinese #171.
  */
 export function HomeScreen() {
   const state = useSessionState();
@@ -19,7 +21,13 @@ export function HomeScreen() {
       title={me.name ? `Ahoj, ${me.name}.` : 'Ahoj.'}
       subtitle={me.companies.map((company) => company.name).join(', ')}
       error={error}
-      actions={<Button label="Odhlásit" variant="secondary" onPress={() => void signOut()} busy={busy} />}
+      actions={
+        <>
+          {/* TODO(#315): přesunout do přehledu účtu */}
+          <PrivacyNoticeLink />
+          <Button label="Odhlásit" variant="secondary" onPress={() => void signOut()} busy={busy} />
+        </>
+      }
     />
   );
 }

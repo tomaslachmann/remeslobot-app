@@ -1,0 +1,34 @@
+import { Redirect, useLocalSearchParams, useRouter } from 'expo-router';
+import { useCallback, useEffect } from 'react';
+import { Loading } from '../../ui/Loading';
+import { useRegistrationFlow } from '../RegistrationFlow';
+import type { ReadableDocument } from '../RegistrationTexts';
+import { useLoadedTexts } from '../useRegistrationTexts';
+import { DocumentScreen } from './DocumentScreen';
+
+/**
+ * Dokument k přečtení otevřený z obrazovky souhlasů (#178): ze stejné odpovědi
+ * `GET /legal-documents`, ze které jsou souhlasy. Zobrazení si zapamatuje i se zněním
+ * a registrace ho pošle serveru.
+ */
+export function RegistrationDocumentScreen() {
+  const router = useRouter();
+  const { name } = useLocalSearchParams<{ name: string }>();
+  const { views } = useRegistrationFlow();
+  const state = useLoadedTexts();
+  const document = state.status === 'failed' ? undefined : state.texts?.documents.find((candidate) => candidate.name === name);
+  const record = useCallback((shown: ReadableDocument) => views.record(shown), [views]);
+
+  const missing = document === undefined;
+  const back = missing && router.canGoBack();
+
+  useEffect(() => {
+    if (back) router.back();
+  }, [back, router]);
+
+  // Bez načtených textů se dokument otevírá znovu ze souhlasů: návratem, jsou-li pod ním
+  // (druhá obrazovka souhlasů ve stacku nevznikne), jinak (obnovená trasa) přesměrováním.
+  if (missing) return back ? <Loading /> : <Redirect href="/(auth)/consents" />;
+
+  return <DocumentScreen document={document} onShown={record} />;
+}

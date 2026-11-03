@@ -11,6 +11,7 @@ use App\Http\Controllers\CompanyController;
 use App\Http\Controllers\DeviceController;
 use App\Http\Controllers\HealthController;
 use App\Http\Controllers\LegalDocumentsController;
+use App\Http\Controllers\Me\DocumentViewController;
 use App\Http\Controllers\MeController;
 use App\Http\Controllers\MyIdentityController;
 use App\Http\RateLimits;
@@ -31,6 +32,8 @@ Route::post('/me/identities/{method}', MyIdentityController::class)->whereIn('me
 Route::middleware('user')->group(function () {
     Route::delete('/auth/token', SignOutController::class)->name('auth.sign-out');
     Route::get('/me', MeController::class)->name('me');
+    // Otevření dokumentu k přečtení po registraci (#342), například informace o zpracování údajů.
+    Route::post('/me/document-views', DocumentViewController::class)->name('me.document-views');
     Route::put('/devices/{device}', DeviceController::class)->whereUuid('device')->name('devices.update');
 
     Route::middleware('company')->group(function () {

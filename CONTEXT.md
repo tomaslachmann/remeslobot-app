@@ -50,7 +50,7 @@ _Kód_: LegalDocument, znění LegalText
 _Avoid_: doklad (Document je doklad pro zákazníka)
 
 **Informace o zpracování údajů**:
-Právní dokument o tom, jak provozovatel pracuje s údaji uživatele. Není to souhlas: obrazovka registrace pod souhlasy nabídne samostatný odkaz „Zásady ochrany osobních údajů“ (text odkazu dodá API) a u každé registrace se u uživatele zapíše zobrazení: které znění (verze, otisk, jazyk) mu obrazovka nabídla a zvlášť které si otevřel, s časem. Zobrazení nic neblokuje a mezi souhlasy není.
+Právní dokument o tom, jak provozovatel pracuje s údaji uživatele. Není to souhlas: obrazovka registrace pod souhlasy nabídne samostatný odkaz „Zásady ochrany osobních údajů“ (text odkazu dodá API) a u každé registrace se u uživatele zapíše zobrazení: které znění (verze, otisk, jazyk) mu obrazovka nabídla a zvlášť které si otevřel, s časem. Přihlášený uživatel si ji otevře z účtu odkazem „Ochrana osobních údajů“ a u něj se zapíše otevřené znění s časem; opakované otevření téhož znění jen posune čas. Zobrazení nic neblokuje a mezi souhlasy není.
 _Kód_: PrivacyNotice (dokument k přečtení ReadableDocument), zobrazení DocumentViews
 _Avoid_: souhlas se zpracováním údajů
 

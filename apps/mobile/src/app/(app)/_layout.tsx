@@ -1,9 +1,18 @@
 import { Stack } from 'expo-router';
 import { useDeviceRegistration } from '../../device/useDeviceRegistration';
+import { backOnlyHeader } from '../../ui/stackOptions';
 
-/** Přihlášený uživatel s úplným účtem. Zařízení s push tokenem se registruje tady. */
+/**
+ * Přihlášený uživatel s úplným účtem. Zařízení s push tokenem se registruje tady. Dokument
+ * k přečtení (#342) má hlavičku se zpět, ostatní obrazovky bez hlavičky.
+ */
 export default function AppLayout() {
   useDeviceRegistration();
 
-  return <Stack screenOptions={{ headerShown: false }} />;
+  return (
+    <Stack screenOptions={{ headerShown: false }}>
+      <Stack.Screen name="index" />
+      <Stack.Screen name="document" options={backOnlyHeader} />
+    </Stack>
+  );
 }

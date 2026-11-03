@@ -340,6 +340,58 @@
                 }
             }
         },
+        "/me/document-views": {
+            "post": {
+                "operationId": "me.document-views",
+                "description": "Nap\u0159\u00edklad informaci o zpracov\u00e1n\u00ed \u00fadaj\u016f z \u00fa\u010dtu: jm\u00e9no, verze a otisk zn\u011bn\u00ed, kter\u00e9 aplikace\nuk\u00e1zala (`GET /legal-documents`, skupina `documents`). Server u u\u017eivatele zap\u00ed\u0161e svoje\nhodnoty zn\u011bn\u00ed s \u010dasem otev\u0159en\u00ed, mimo souhlasy; p\u0159ijme i star\u0161\u00ed vydanou verzi. Opakovan\u00e9\notev\u0159en\u00ed t\u00e9ho\u017e zn\u011bn\u00ed jen posune \u010das otev\u0159en\u00ed. Zn\u011bn\u00ed, kter\u00e9 nesed\u00ed s \u017e\u00e1dn\u00fdm vydan\u00fdm, je\nodm\u00edtnut\u00ed `unknown_document_text`: aplikace m\u00e1 dokumenty na\u010d\u00edst znovu.",
+                "summary": "Zap\u00ed\u0161e, \u017ee si p\u0159ihl\u00e1\u0161en\u00fd u\u017eivatel otev\u0159el dokument k p\u0159e\u010dten\u00ed (#342)",
+                "tags": [
+                    "DocumentView"
+                ],
+                "requestBody": {
+                    "required": true,
+                    "content": {
+                        "application/json": {
+                            "schema": {
+                                "$ref": "#/components/schemas/DocumentViewRequest"
+                            }
+                        }
+                    }
+                },
+                "responses": {
+                    "204": {
+                        "description": "No content"
+                    },
+                    "409": {
+                        "description": "Odm\u00edtnut\u00ed s k\u00f3dem (`code`).",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/Rejection"
+                                }
+                            }
+                        }
+                    },
+                    "422": {
+                        "description": "Neplatn\u00fd vstup (`errors`) nebo odm\u00edtnut\u00ed s k\u00f3dem (`code`).",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "anyOf": [
+                                        {
+                                            "$ref": "#/components/schemas/ValidationError"
+                                        },
+                                        {
+                                            "$ref": "#/components/schemas/Rejection"
+                                        }
+                                    ]
+                                }
+                            }
+                        }
+                    }
+                }
+            }
+        },
         "/health": {
             "get": {
                 "operationId": "health",
@@ -1045,6 +1097,32 @@
                     "push_token"
                 ],
                 "title": "DeviceRequest"
+            },
+            "DocumentViewRequest": {
+                "type": "object",
+                "description": "Dokument k p\u0159e\u010dten\u00ed, kter\u00fd si p\u0159ihl\u00e1\u0161en\u00fd u\u017eivatel otev\u0159el (#342): jm\u00e9no ze skupiny `documents`\nv `GET /legal-documents`, verze a otisk zn\u011bn\u00ed, kter\u00e9 aplikace uk\u00e1zala, ve stejn\u00e9m tvaru jako\n`opened_documents` p\u0159i registraci.",
+                "properties": {
+                    "name": {
+                        "type": "string",
+                        "enum": [
+                            "privacy_notice"
+                        ]
+                    },
+                    "version": {
+                        "type": "string",
+                        "maxLength": 32
+                    },
+                    "hash": {
+                        "type": "string",
+                        "pattern": "^[0-9a-f]{64}$"
+                    }
+                },
+                "required": [
+                    "name",
+                    "version",
+                    "hash"
+                ],
+                "title": "DocumentViewRequest"
             },
             "IdentityRequest": {
                 "type": "object",

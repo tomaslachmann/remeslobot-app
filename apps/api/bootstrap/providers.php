@@ -7,6 +7,7 @@ use App\Domain\Assistant\AssistantServiceProvider;
 use App\Domain\BusinessRegister\BusinessRegisterServiceProvider;
 use App\Domain\Calendar\CalendarServiceProvider;
 use App\Domain\Company\CompanyServiceProvider;
+use App\Domain\Crystallization\CrystallizationServiceProvider;
 use App\Domain\Events\EventsServiceProvider;
 use App\Domain\Files\FilesServiceProvider;
 use App\Domain\Jobs\JobsServiceProvider;
@@ -34,6 +35,7 @@ return [
     StepsServiceProvider::class,
     ProposalsServiceProvider::class,
     AssistantServiceProvider::class,
+    CrystallizationServiceProvider::class,
     SmsServiceProvider::class,
     UsersServiceProvider::class,
 ];

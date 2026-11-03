@@ -69,6 +69,14 @@ it('parťák s povolením oblasti jedná o termínu za řemeslníka a řemeslní
     'podržet práci: rovnou domluvená' => [fn (Appointments $s) => ['hold_appointment', ['job_id' => $s->jobId, 'worker_user_id' => $s->workerId, 'kind' => 'work', ...AppointmentTool::during(Appointments::slot('2026-11-12 09:00', 120))], null], AppointmentState::Agreed, null],
     // Zakladatel k PR #348: „proste idealni asistent“; termín pak čeká na zákazníka.
     'navrhnout jiný čas za řemeslníka' => [fn (Appointments $s) => ['propose_appointment_time', ['appointment_id' => $id = $s->held($s->assistant(), Appointments::slot('2026-11-11 09:00')), ...AppointmentTool::during(Appointments::slot('2026-11-11 13:00'))], $id], AppointmentState::AwaitingCustomer, AppointmentState::AwaitingTradesman],
+    // Review #348, kolo 2, B1: přesun domluveného čeká na zákazníka (nejnovější termín), bez povolení zůstane jen původní domluvený.
+    'navrhnout jiný čas k domluvenému termínu' => [function (Appointments $s) {
+        $id = $s->agreed(Appointments::slot('2026-11-11 09:00'));
+        // Přesun vznikne později než původní, aby byl nejnovějším termínem zakázky.
+        test()->travelTo(Appointments::at('2026-11-09 10:05'));
+
+        return ['propose_appointment_time', ['appointment_id' => $id, ...AppointmentTool::during(Appointments::slot('2026-11-11 13:00'))], null];
+    }, AppointmentState::AwaitingCustomer, AppointmentState::Agreed],
     // Moje rozhodnutí (manažer): odmítnout, uvolnit, zrušit a prodloužit patří do povolené oblasti.
     'odmítnout podržení' => [fn (Appointments $s) => ['decline_appointment', ['appointment_id' => $id = $s->held($s->assistant(), Appointments::slot('2026-11-11 09:00'))], $id], AppointmentState::Released, AppointmentState::AwaitingTradesman],
     'uvolnit nabídnutý termín' => [fn (Appointments $s) => ['release_appointment', ['appointment_id' => $id = $s->held($s->tradesman(), Appointments::slot('2026-11-11 09:00'))], $id], AppointmentState::Released, AppointmentState::AwaitingCustomer],

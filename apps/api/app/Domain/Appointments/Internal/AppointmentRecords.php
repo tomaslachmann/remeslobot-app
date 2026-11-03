@@ -30,7 +30,8 @@ use Illuminate\Support\Str;
 final class AppointmentRecords
 {
     /**
-     * Nový termín čekající na stranu, kterou určí navrhující.
+     * Nový termín ve stavu `$state`: u podržení a nabídky čeká na druhou stranu navrhujícího,
+     * u přesunu domluveného termínu na stranu z přechodu automatu (review #348, kolo 2, B1).
      *
      * @throws Rejection
      */
@@ -40,11 +41,11 @@ final class AppointmentRecords
         string $workerUserId,
         AppointmentKind $kind,
         Proposer $proposer,
+        AppointmentState $state,
         AppointmentTimes $times,
         CarbonImmutable $deadline,
         ?Appointment $replaced = null,
     ): Appointment {
-        $state = $proposer->side()->other()->awaiting();
         $appointment = new Appointment([
             'id' => (string) Str::uuid7(),
             'job_id' => $job->id,

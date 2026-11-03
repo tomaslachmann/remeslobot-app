@@ -98,6 +98,60 @@ it('parťák s povolením navrhne jiný čas za řemeslníka; termín pak čeká
         ->and($scene->load($id)->state)->toBe(AppointmentState::AwaitingCustomer);
 });
 
+it('přesun domluveného termínu čeká na zákazníka, ať ho navrhne parťák s povolením, nebo řemeslník; zákazník nový čas potvrdí sám', function (Closure $proposer) {
+    $scene = Appointments::scene();
+    GrantedAreas::install(true, onlyFor: $scene->customerId);
+    $original = $scene->agreed(Appointments::slot('2026-11-11 09:00'));
+
+    $moved = Appointments::id(Appointments::ok($scene->propose($proposer($scene), $original, Appointments::slot('2026-11-11 13:00'))));
+
+    // Review #348, kolo 2, B1: zákazník nesmí skončit vázaný časem, který nepotvrdil.
+    expect($scene->load($moved)->state)->toBe(AppointmentState::AwaitingCustomer)
+        ->and($scene->load($original)->state)->toBe(AppointmentState::Agreed)
+        ->and($scene->confirm($scene->tradesman(), $moved)->data['code'] ?? null)->toBe('transition_not_allowed')
+        ->and(Appointments::ok($scene->confirm($scene->customer(), $moved))->data['state'])->toBe('agreed')
+        ->and($scene->load($original)->end_reason?->value)->toBe('superseded');
+})->with([
+    'parťák s povolením oblasti' => [fn (Appointments $s) => GateCeiling::under($s->assistant(), ProposeAppointmentTime::class, $s->customerId)],
+    'řemeslník' => [fn (Appointments $s) => $s->tradesman()],
+]);
+
+it('bez povolení parťák domluvený termín nepřesune: přesun nevznikne a původní platí', function (Closure $assistant, string $code) {
+    $scene = Appointments::scene();
+    GrantedAreas::install(false);
+    $original = $scene->agreed(Appointments::slot('2026-11-11 09:00'));
+
+    $result = $scene->propose($assistant($scene), $original, Appointments::slot('2026-11-11 13:00'));
+
+    expect([$result->outcome, $result->data['code'] ?? null])->toBe([Outcome::Rejected, $code])
+        ->and($scene->events('appointment.requested'))->toHaveCount(1)
+        ->and($scene->load($original)->state)->toBe(AppointmentState::Agreed);
+})->with([
+    'pod stropem brány (navrhni)' => [fn (Appointments $s) => GateCeiling::under($s->assistant(), ProposeAppointmentTime::class, $s->customerId), VerdictCeiling::ABOVE_CEILING],
+    'mimo bránu' => [fn (Appointments $s) => $s->assistant(), 'transition_not_allowed'],
+]);
+
+it('parťák s povolením nepotvrdí termín, který by uvolnil jiné čekající podržení: srážku rozhodne řemeslník', function (string $confirmed) {
+    $a = Appointments::scene();
+    $b = $a->otherCustomer();
+    GrantedAreas::install(true);
+    $ids = [
+        'A' => $a->held($a->customer(), Appointments::slot('2026-11-11 09:00')),
+        'B' => $b->held($b->assistant(), Appointments::slot('2026-11-11 09:00')),
+    ];
+    $scene = $confirmed === 'A' ? $a : $b;
+
+    $result = $scene->confirm(GateCeiling::under($scene->assistant(), ConfirmAppointment::class, $scene->customerId), $ids[$confirmed]);
+
+    expect($result->outcome)->toBe(Outcome::RejectedHardLimit)
+        ->and($a->load($ids['A'])->state)->toBe(AppointmentState::AwaitingTradesman)
+        ->and($b->load($ids['B'])->state)->toBe(AppointmentState::AwaitingTradesman)
+        ->and($a->events('appointment.agreed'))->toBe([]);
+})->with([
+    'pozdější podržení (B)' => ['B'],
+    'dřívější podržení (A)' => ['A'],
+]);
+
 it('akce termínu spouštěné systémem deklarují zákazníka: pod stropem zákazníka B termín zákazníka A neuvolní', function (Closure $action) {
     $a = Appointments::scene();
     $b = $a->otherCustomer();

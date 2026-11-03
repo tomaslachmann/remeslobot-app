@@ -20,13 +20,22 @@ final readonly class LostHolds
     /** @return list<string> */
     public function of(Appointment $winner): array
     {
-        if ($winner->state !== AppointmentState::Agreed) {
-            return [];
-        }
-        /** @var list<string> $reschedules */
-        $reschedules = Appointment::query()->where('replaces_appointment_id', $winner->id)->pluck('id')->all();
-        $ranges = array_values($winner->days()->get()->map(fn (AppointmentDay $day) => $day->during())->all());
+        return $winner->state === AppointmentState::Agreed ? $this->ifAgreed($winner) : [];
+    }
 
-        return $this->appointments->heldIn($winner->worker_user_id, $ranges, [$winner->id, ...$reschedules]);
+    /**
+     * Podržení, která by srážku prohrála, kdyby se termín domluvil. Parťák bez řemeslníka termín
+     * nedomluví, když by tím jiné podržení uvolnil: srážku rozhodne řemeslník, dřívější podržení
+     * čas dostane (#27, rozhodnutí 3; manažer k review #348, kolo 2, B2).
+     *
+     * @return list<string>
+     */
+    public function ifAgreed(Appointment $appointment): array
+    {
+        /** @var list<string> $reschedules */
+        $reschedules = Appointment::query()->where('replaces_appointment_id', $appointment->id)->pluck('id')->all();
+        $ranges = array_values($appointment->days()->get()->map(fn (AppointmentDay $day) => $day->during())->all());
+
+        return $this->appointments->heldIn($appointment->worker_user_id, $ranges, [$appointment->id, ...$reschedules]);
     }
 }

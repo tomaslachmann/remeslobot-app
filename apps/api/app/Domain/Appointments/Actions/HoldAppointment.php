@@ -11,6 +11,7 @@ use App\Domain\Actions\Risk\ConfirmUntilGranted\ConfirmUntilGranted;
 use App\Domain\Appointments\Booking\AppointmentTimes;
 use App\Domain\Appointments\Booking\CalendarFit;
 use App\Domain\Appointments\Booking\HoldDeadline;
+use App\Domain\Appointments\Booking\LostHolds;
 use App\Domain\Appointments\Booking\OpenJob;
 use App\Domain\Appointments\Internal\AppointmentRecords;
 use App\Domain\Appointments\Internal\AppointmentStates;
@@ -32,7 +33,8 @@ use Illuminate\Database\Eloquent\ModelNotFoundException;
  * řemeslník nabídne čas (čeká na zákazníka). Lhůta na potvrzení je 12:00 dalšího pracovního
  * dne. Parťák a zákazník vybírají jen z kalendáře ({@see CalendarFit}); práci parťák v rozhovoru
  * se zákazníkem podrží jen s povolením oblasti (pevná hranice `AssistantSurveysOnly`, strop brány
- * #344). S povolením oblasti je podržení parťáka rovnou domluvený termín (CONTEXT: Podržení).
+ * #344). S povolením oblasti je podržení parťáka rovnou domluvený termín (CONTEXT: Podržení),
+ * pokud nepřekrývá jiné čekající podržení; to čeká a srážku rozhodne řemeslník.
  *
  * Čas, který drží jiný čekající termín, podržet jde (čekající se navzájem neblokují); událost
  * nese srážku a řemeslník dostane otázku s návrhem řešení. Čas domluveného termínu odmítne
@@ -74,12 +76,15 @@ final readonly class HoldAppointment implements Action, ConcernsCustomer, Confir
             app(CalendarFit::class)->check($this->workerUserId, $kind, $times, $deadline);
         }
 
-        $appointment = AppointmentRecords::create($context, $job, $this->workerUserId, $this->kind, $proposer, $times, $deadline);
+        $appointment = AppointmentRecords::create($context, $job, $this->workerUserId, $this->kind, $proposer, $proposer->side()->other()->awaiting(), $times, $deadline);
         // Podržení je zároveň domluva, když aktér smí potvrdit i za stranu, na kterou termín čeká:
         // parťák s povolením oblasti drží čas za zákazníka a potvrzuje za řemeslníka (zakladatel
         // 3. 11. 2026 k PR #348: „Rovnou domluvený“). Řemeslník dostane zprávu z brány a může ho zrušit.
+        // Jen když by domluva neuvolnila jiné podržení: srážku rozhodne řemeslník otázkou a dřívější
+        // čas dostane (#27, rozhodnutí 3; manažer k review #348, kolo 2, B2). Čte se po zápisu částí
+        // pod zámkem pracovníka, takže souběžné podržení téhož času uvidí.
         $side = $party->side($context->actor);
-        if ($side?->awaiting() === $appointment->state) {
+        if ($side?->awaiting() === $appointment->state && app(LostHolds::class)->ifAgreed($appointment) === []) {
             AppointmentStates::apply($context, $appointment, Lifecycle::transition(Command::Confirm, $appointment->state, $side));
         }
 

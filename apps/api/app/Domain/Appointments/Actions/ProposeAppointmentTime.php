@@ -79,7 +79,9 @@ final readonly class ProposeAppointmentTime implements Action, ConcernsCustomer,
         if (is_string($pending)) {
             throw new Rejection('reschedule_pending', 'Přesun tohoto termínu už čeká na potvrzení.', ['appointment_id' => $pending]);
         }
-        $replacement = AppointmentRecords::create($context, $job, $appointment->worker_user_id, $appointment->kind, $proposer, $times, $deadline, $appointment);
+        // Stav přesunu je z přechodu automatu, ne ze strany navrhujícího: parťák s povolením navrhuje
+        // za řemeslníka, takže přesun čeká na zákazníka (review #348, kolo 2, B1).
+        $replacement = AppointmentRecords::create($context, $job, $appointment->worker_user_id, $appointment->kind, $proposer, $transition->to, $times, $deadline, $appointment);
 
         return [
             'appointment_id' => $replacement->id,

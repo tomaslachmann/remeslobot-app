@@ -1,11 +1,14 @@
 <?php
 
+use App\Domain\Appointments\Actions\HoldAppointment;
 use App\Domain\Calendar\AppointmentState;
 use App\Domain\Events\EventConsumers;
 use App\Domain\Proposals\ProposalStatus;
 use Tests\Support\Appointments;
 use Tests\Support\CistaDatabaze;
 use Tests\Support\Proposals;
+use Tests\Support\Risk\GateCeiling;
+use Tests\Support\Risk\GrantedAreas;
 
 /*
  * Termíny, které systém uvolní po změně jiného termínu (zakladatel 3. 11. 2026, druhá část v #27):
@@ -66,4 +69,20 @@ it('řemeslník potvrdí jedno ze dvou podržení přímo, bez otázky: druhé s
 
     expect($novak->load($later)->end_reason?->value)->toBe('lost_collision')
         ->and($novak->load($offer)->state)->toBe(AppointmentState::AwaitingCustomer);
+});
+
+it('parťák s povolením zákazníka B podrží čas čekajícího podržení zákazníka A: B čeká, A zůstane a řemeslník dostane otázku srážky', function () {
+    $a = Appointments::scene();
+    $b = $a->otherCustomer();
+    GrantedAreas::install(true, onlyFor: $b->customerId);
+    $ofA = $a->held($a->customer(), Appointments::slot('2026-11-11 09:00'));
+
+    // Manažer k review #348, kolo 2, B2: rovnou domluvené jen bez srážky, jinak rozhodne řemeslník.
+    $ofB = $b->held(GateCeiling::under($b->assistant(), HoldAppointment::class, $b->customerId), Appointments::slot('2026-11-11 09:00'));
+    runDependentReleases();
+
+    expect($a->load($ofA)->state)->toBe(AppointmentState::AwaitingTradesman)
+        ->and($b->load($ofB)->state)->toBe(AppointmentState::AwaitingTradesman)
+        ->and($a->events('appointment.agreed'))->toBe([])
+        ->and(array_map(fn ($question) => [$question->subject_id, $question->payload['kept_appointment_id']], $a->proposals('question')))->toBe([[$ofB, $ofA]]);
 });

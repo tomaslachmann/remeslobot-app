@@ -2,6 +2,8 @@
 
 use App\Domain\Actions\Outcome;
 use App\Domain\Actions\Result;
+use App\Domain\Files\FileRejected;
+use App\Domain\Users\SignIn\SignInRejected;
 use App\Http\RateLimits;
 use App\Http\Responses\ActionFailure;
 use Dedoc\Scramble\Generator;
@@ -100,9 +102,23 @@ it('409 má jen endpoint, jehož akce nese očekávanou verzi, a odkazuje na sd�
     matchesGeneratedContract($document, $response, 'POST', '/test-versionless');
 });
 
-it('konflikt akce bez očekávané verze se za odmítnutí nevydává', function () {
-    expect(fn () => ActionFailure::rejection(new Result(Outcome::Conflict, 'example', [], 'Jiná verze.')))
-        ->toThrow(LogicException::class);
+it('konflikt akce bez očekávané verze se za odmítnutí nevydává', function (Closure $reject) {
+    expect(fn () => $reject(new Result(Outcome::Conflict, 'example', [], 'Jiná verze.')))
+        ->toThrow(LogicException::class, 'Konflikt akce bez očekávané verze');
+})->with([
+    'ActionFailure' => [fn (Result $result) => ActionFailure::rejection($result)],
+    'FileRejected' => [fn (Result $result) => FileRejected::fromResult($result, 'Soubor nelze smazat.')],
+    'SignInRejected' => [fn (Result $result) => SignInRejected::fromResult($result)],
+]);
+
+it('odmítnutí z výsledku nese kód z dat, jinak záložní kód', function () {
+    $coded = new Result(Outcome::Rejected, 'example', ['code' => 'file_attached'], 'Nejprve odeber přílohy.');
+    $limited = new Result(Outcome::RejectedHardLimit, 'example', [], 'Strop.');
+
+    expect(ActionFailure::rejection($coded)->reasonCode)->toBe('file_attached')
+        ->and(ActionFailure::rejection($limited)->reasonCode)->toBe('rejected_hard_limit')
+        ->and(FileRejected::fromResult($limited, 'Soubor nelze smazat.')->reasonCode)->toBe('file_rejected')
+        ->and(SignInRejected::fromResult($limited)->reasonCode)->toBe('rejected_hard_limit');
 });
 
 it('429 je v kontraktu jednou s hlavičkou Retry-After a každá routa za limiterem na ni odkazuje, ať je zapsaný jakkoli', function () {

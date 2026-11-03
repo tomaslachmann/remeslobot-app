@@ -4,6 +4,7 @@ use App\Domain\Actions\Rejection;
 use App\Http\Middleware\ActForCompany;
 use App\Http\Middleware\ActForCompanyWithoutTransaction;
 use App\Http\Middleware\AuthenticateUser;
+use App\Http\Middleware\TrackHttpRequest;
 use Illuminate\Foundation\Application;
 use Illuminate\Foundation\Configuration\Exceptions;
 use Illuminate\Foundation\Configuration\Middleware;
@@ -17,6 +18,8 @@ return Application::configure(basePath: dirname(__DIR__))
         health: '/up',
     )
     ->withMiddleware(function (Middleware $middleware): void {
+        // Na začátku řetězu, ať pokryje výjimky ze všech middlewarů i kontroleru (#356).
+        $middleware->prepend(TrackHttpRequest::class);
         // `user` ověří token a pustí požadavek v kontextu uživatele, `company` za ním otevře
         // kontext firmy jen aktivnímu členovi (#13).
         // `company.without_transaction` ověří totéž v krátké transakci a kontroler pustí mimo ni,
@@ -29,11 +32,15 @@ return Application::configure(basePath: dirname(__DIR__))
     })
     ->withExceptions(function (Exceptions $exceptions): void {
         $exceptions->render(fn (Rejection $error) => response()->json(['code' => $error->reasonCode, 'message' => $error->getMessage()], 422));
-        // Odmítnutí s kódem (`Rejection` a každý její potomek: neplatné IČO, obsazené ID…) klient
-        // opraví; není to chyba aplikace, do logu ani monitoringu nepatří (#356). Neošetřené
-        // výjimky se hlásí dál jako `error`.
-        $exceptions->dontReport(Rejection::class);
+        // Odmítnutí s kódem (`Rejection` a každý její potomek: neplatné IČO, obsazené ID…), které
+        // se vykreslí jako 422, klient opraví; není to chyba aplikace, do logu ani monitoringu
+        // nepatří (#356). Jen během HTTP požadavku: ve frontě a v příkazech `Rejection` nese
+        // selhání systému, které nikdo neopraví (antivirová kontrola, `files:recover`), a hlásí
+        // se dál jako `error` stejně jako neošetřené výjimky.
+        $exceptions->dontReportWhen(fn (Throwable $error) => $error instanceof Rejection && app(TrackHttpRequest::class)->handling());
         $exceptions->shouldRenderJsonWhen(
             fn (Request $request) => $request->is('api/*') || $request->expectsJson(),
         );
-    })->create();
+    })
+    ->withSingletons([TrackHttpRequest::class])
+    ->create();

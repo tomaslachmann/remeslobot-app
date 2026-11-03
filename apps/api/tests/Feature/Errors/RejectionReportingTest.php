@@ -1,5 +1,6 @@
 <?php
 
+use App\Domain\Files\FileRejected;
 use Illuminate\Support\Facades\Exceptions;
 use Illuminate\Support\Facades\Log;
 use Illuminate\Support\Facades\Route;
@@ -12,7 +13,8 @@ use Tests\TestCase;
 
 /*
  * Hlášení chyb (#356): odmítnutí s kódem (422) klient opraví, takže se nehlásí jako chyba a do
- * logu nepřidá `ERROR` se stackem. Neošetřená výjimka (500) se hlásí dál jako `error`.
+ * logu nepřidá `ERROR` se stackem. Neošetřená výjimka (500) se hlásí dál jako `error`. Mimo HTTP
+ * se odmítnutí hlásí dál (BackgroundRejectionReportingTest).
  */
 
 it('odmítnutí s kódem vrátí 422 a nehlásí se', function (Closure $reject, string $code) {
@@ -45,12 +47,24 @@ it('odmítnutí s kódem vrátí 422 a nehlásí se', function (Closure $reject,
     ],
 ]);
 
+it('po skončení požadavku se odmítnutí zase hlásí', function () {
+    ['token' => $token, 'company' => $company] = CompanyDetailsApi::owner($this);
+    Exceptions::fake();
+    CompanyDetailsApi::search($this, $token, $company, ['ico' => '12345678'])->assertStatus(422);
+
+    // Jako úloha po odeslání odpovědi nebo job ve stejném procesu: už mimo HTTP požadavek.
+    report(new FileRejected(FileRejected::INVALID_SCAN, 'Kontrolovat lze jen dokončený soubor.'));
+
+    Exceptions::assertReportedCount(1);
+    Exceptions::assertReported(FileRejected::class);
+});
+
 it('neošetřená výjimka vrátí 500 a hlásí se jako error', function () {
     Route::get('/api/test-unhandled', fn () => throw new RuntimeException('Neošetřená chyba v testu.'));
     Log::spy();
 
     $this->getJson('/api/test-unhandled')->assertStatus(500);
 
-    Log::shouldHaveReceived('error')->withArgs(fn (string $message, array $context) => $message === 'Neošetřená chyba v testu.'
-        && ($context['exception'] ?? null) instanceof RuntimeException)->once();
+    Log::shouldHaveReceived('error')->withArgs(fn (mixed ...$args) => ($args[0] ?? null) === 'Neošetřená chyba v testu.'
+        && is_array($args[1] ?? null) && ($args[1]['exception'] ?? null) instanceof RuntimeException)->once();
 });

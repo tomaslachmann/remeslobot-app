@@ -2,6 +2,7 @@
 
 namespace App\Domain\Events\Schema;
 
+use App\Support\Registry\Named;
 use BackedEnum;
 use Closure;
 use Illuminate\Support\Str;
@@ -30,6 +31,12 @@ final readonly class Field
     public static function integer(): self
     {
         return new self(fn (mixed $value) => is_int($value));
+    }
+
+    /** Stálý kód bez osobních údajů (důvod, jméno modulu): tvar {@see Named::PATTERN}. */
+    public static function code(): self
+    {
+        return new self(fn (mixed $value) => is_string($value) && preg_match('/'.Named::PATTERN.'/', $value) === 1);
     }
 
     public static function boolean(): self

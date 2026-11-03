@@ -28,6 +28,11 @@ use App\Domain\Rooms\Outbound\Origins\Reply\ReplyOrigin;
 use App\Domain\Rooms\Outbound\Origins\Tradesman\TradesmanOrigin;
 use App\Domain\Rooms\Outbound\OutboundMessages;
 use App\Domain\Rooms\Outbound\OutboundQueue;
+use App\Domain\Rooms\Outbound\Questions\AskTradesman;
+use App\Domain\Rooms\Outbound\Questions\Limit\LimitQuestion;
+use App\Domain\Rooms\Outbound\Questions\Resend\ResendQuestion;
+use App\Domain\Rooms\Outbound\Questions\WithdrawalQuestion;
+use App\Domain\Rooms\Outbound\Questions\WithdrawalQuestions;
 use App\Domain\Rooms\Outbound\Rechecks\CustomerWrote\CustomerWroteRecheck;
 use App\Domain\Rooms\Outbound\Rechecks\Recheck;
 use App\Domain\Rooms\Outbound\Rechecks\Rechecks;
@@ -60,6 +65,9 @@ final class RoomsServiceProvider extends ServiceProvider
     /** Přeověření zahajované zprávy před odesláním ({@see Recheck}), v modulu, kterému patří. */
     public const string RECHECKS = 'rooms.rechecks';
 
+    /** Otázky řemeslníkovi po stažení odchozí zprávy ({@see WithdrawalQuestion}). */
+    public const string QUESTIONS = 'rooms.outbound_questions';
+
     public function register(): void
     {
         $this->app->tag([StorefrontChannel::class, SmsChannel::class, EmailChannel::class, PhoneChannel::class, ShareChannel::class], self::CHANNELS);
@@ -75,10 +83,12 @@ final class RoomsServiceProvider extends ServiceProvider
         $this->app->bind(Transports::class, fn (Application $app) => new Transports($app->tagged(self::TRANSPORTS), $app->make(Channels::class)));
         $this->app->tag([CustomerWroteRecheck::class], self::RECHECKS);
         $this->app->bind(Rechecks::class, fn (Application $app) => new Rechecks($app->tagged(self::RECHECKS)));
+        $this->app->tag([LimitQuestion::class, ResendQuestion::class], self::QUESTIONS);
+        $this->app->bind(WithdrawalQuestions::class, fn (Application $app) => new WithdrawalQuestions($app->tagged(self::QUESTIONS)));
         $this->app->tag([AssistantOrigin::class, TradesmanOrigin::class, ReplyOrigin::class], self::ORIGINS);
         $this->app->singleton(MessageOrigins::class, fn (Application $app) => new MessageOrigins($app->tagged(self::ORIGINS)));
 
-        $this->app->tag([RecordMessageSteps::class], EventsServiceProvider::CONSUMERS);
+        $this->app->tag([RecordMessageSteps::class, AskTradesman::class], EventsServiceProvider::CONSUMERS);
         $this->app->bind(OutboundMessages::class, OutboundQueue::class);
 
         $this->app->tag([MessageReceived::class, MessageQueued::class, MessageStatusChanged::class, OutboundSettingsChanged::class], EventsServiceProvider::TYPES);

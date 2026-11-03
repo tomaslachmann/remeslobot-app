@@ -7,7 +7,6 @@ use App\Domain\Actions\Result;
 use App\Domain\Rooms\RoomMessage;
 use App\Domain\Steps\Actions\RecordStep;
 use App\Domain\Steps\Actions\UpdateStepResult;
-use App\Domain\Steps\AssistantStep;
 use App\Domain\Steps\StepKind;
 use App\Domain\Steps\Steps;
 
@@ -25,45 +24,40 @@ final readonly class MessageSteps
 {
     public function __construct(private Steps $steps) {}
 
-    public function sent(RoomMessage $message, string $invocationId): Result
-    {
-        return $this->record($message->company_id, StepKind::Did, $message->proposal_id, [
-            'message_id' => $message->id,
-            'room_id' => $message->room_id,
-            'initiated_by' => $message->initiated_by?->value,
-            'status' => OutboundStatus::Sent->value,
-        ], $invocationId, "outbound:{$message->id}:{$message->attempt}:step");
-    }
-
-    public function withdrawn(RoomMessage $message, string $invocationId, string $reason): Result
-    {
-        return $this->record($message->company_id, StepKind::Discarded, $message->proposal_id, [
-            'message_id' => $message->id,
-            'room_id' => $message->room_id,
-            'initiated_by' => $message->initiated_by?->value,
-            'status' => OutboundStatus::Withdrawn->value,
-            'reason' => $reason,
-        ], $invocationId, "outbound:{$message->id}:withdrawn:step");
-    }
-
-    /** Stav schválené odpovědi v kroku exekutora návrhu; krok chybí = návrh ještě nevyřízen, nic. */
-    public function replied(RoomMessage $message, OutboundStatus $status): ?Result
-    {
-        $stepId = $message->proposal_id === null ? null : AssistantStep::query()
-            ->where('proposal_id', $message->proposal_id)->where('kind', StepKind::Did)->value('id');
-
-        return is_string($stepId) ? $this->steps->update(
-            Actor::system($message->company_id),
-            new UpdateStepResult($stepId, ['message_id' => $message->id, 'status' => $status->value, 'status_reason' => $message->status_reason]),
-            "outbound:{$message->id}:{$message->attempt}:{$status->value}:step",
-        ) : null;
-    }
-
     /**
-     * @param  array<string, mixed>  $result
+     * Krok ke změně stavu zprávy: stav, pokus a důvod jsou z události změny, ne z aktuální zprávy
+     * (konzument může zaostat). Klíč nese pokus, ať se zpráva, která se po souhlasu řemeslníka
+     * vrátila do fronty, může stáhnout nebo odeslat znovu bez konfliktu klíče (review #186, kolo 2).
      */
-    private function record(string $companyId, StepKind $kind, ?string $proposalId, array $result, string $invocationId, string $key): Result
+    public function changed(RoomMessage $message, OutboundStatus $status, int $attempt, ?string $reason, string $invocationId): ?Result
     {
-        return $this->steps->record(Actor::system($companyId), new RecordStep($kind, $proposalId, result: $result, actionInvocationId: $invocationId), $key);
+        if ($message->proposal_id !== null) {
+            return $this->replied($message, $status, $attempt, $reason);
+        }
+        $kind = match ($status) {
+            OutboundStatus::Sent => StepKind::Did,
+            OutboundStatus::Withdrawn => StepKind::Discarded,
+            default => null,
+        };
+
+        return $kind === null ? null : $this->steps->record(Actor::system($message->company_id), new RecordStep($kind, result: [
+            'message_id' => $message->id,
+            'room_id' => $message->room_id,
+            'initiated_by' => $message->initiated_by?->value,
+            'status' => $status->value,
+            ...($status === OutboundStatus::Withdrawn ? ['reason' => $reason ?? 'unknown'] : []),
+        ], actionInvocationId: $invocationId), "outbound:{$message->id}:{$attempt}:{$status->value}:step");
+    }
+
+    /** Stav schválené odpovědi v kroku exekutora návrhu; převzetí ho nemění, krok chybí = nic. */
+    private function replied(RoomMessage $message, OutboundStatus $status, int $attempt, ?string $reason): ?Result
+    {
+        $stepId = $status === OutboundStatus::Dispatching ? null : $this->steps->ofProposal((string) $message->proposal_id);
+
+        return $stepId === null ? null : $this->steps->update(
+            Actor::system($message->company_id),
+            new UpdateStepResult($stepId, ['message_id' => $message->id, 'status' => $status->value, 'status_reason' => $reason]),
+            "outbound:{$message->id}:{$attempt}:{$status->value}:step",
+        );
     }
 }

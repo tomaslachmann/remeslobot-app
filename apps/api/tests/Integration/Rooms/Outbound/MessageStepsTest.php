@@ -1,9 +1,15 @@
 <?php
 
 use App\Domain\Events\EventConsumers;
+use App\Domain\Events\EventTypes;
+use App\Domain\Events\StoredEvent;
 use App\Domain\Rooms\InitiatedBy;
+use App\Domain\Rooms\Outbound\Consumers\RecordMessageSteps;
 use App\Domain\Rooms\Outbound\OutboundStatus;
 use App\Domain\Steps\StepKind;
+use App\Support\Tenancy\CompanyContext;
+use App\Support\Tenancy\Connections;
+use Illuminate\Support\Facades\DB;
 use Tests\Support\CistaDatabaze;
 use Tests\Support\Firmy;
 use Tests\Support\Outbound;
@@ -83,4 +89,24 @@ it('dohledání ukáže, že zpráva odešla: v deníku je „udělal“ jednou'
     expect($steps)->toHaveCount(1)
         ->and($steps[0]->kind)->toBe(StepKind::Did)
         ->and($steps[0]->result)->toEqual(['message_id' => $message->id, 'room_id' => $message->room_id, 'initiated_by' => 'assistant', 'status' => 'sent']);
+});
+
+it('táž událost zpracovaná znovu (konzument po pádu) krok nezdvojí: klíč kroku je odvozený ze zprávy a pokusu', function () {
+    $a = Firmy::vytvor('Hájek podlahy');
+    Outbound::at('2026-11-03 10:00');
+    $message = Outbound::initiated($a);
+    Outbound::dispatch('2026-11-03 10:01');
+    $owner = DB::connection(Connections::OWNER);
+    $events = array_map(
+        fn (object $row) => StoredEvent::fromRow($row, app(EventTypes::class)),
+        $owner->table('domain_events')->where('aggregate_id', $message->id)->where('type', 'room.message_status_changed')->orderBy('seq')->get()->all(),
+    );
+
+    foreach ([1, 2] as $ignored) {
+        foreach ($events as $event) {
+            CompanyContext::run($a->id, fn () => app(RecordMessageSteps::class)->handle($event));
+        }
+    }
+
+    expect(array_map(fn ($step) => $step->kind, Outbound::steps($a)))->toBe([StepKind::Did]);
 });

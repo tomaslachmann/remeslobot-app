@@ -21,6 +21,8 @@ final readonly class RefuseOutbound implements Action
 
     public const string SPOKEN_IN_CALL = 'spoken_in_call';
 
+    public const string UNKNOWN_CHANNEL = 'unknown_channel';
+
     private function __construct(
         public string $roomId,
         public ?string $replyTo,
@@ -36,11 +38,18 @@ final readonly class RefuseOutbound implements Action
 
     /**
      * Odpověď tahu na hovor se říká v hovoru, ne SMS s oknem na vrácení (rozhodnutí zakladatele
-     * 3. 11. 2026: „Řekne to v hovoru, vzkaz předá“). Šev pro #45: modul hovoru ji řekne sám.
+     * 3. 11. 2026: „Řekne to v hovoru, vzkaz předá“), a odpověď, o kterou si zákazník řekl
+     * hovorem („zavolejte mi“), je hovor. Šev pro #45: modul hovoru ji řekne sám.
      */
     public static function spoken(string $roomId, ?string $replyTo): self
     {
         return new self($roomId, $replyTo, self::SPOKEN_IN_CALL, 'Odpověď na hovor řekne Bára v hovoru (#45), písemně se neposílá.');
+    }
+
+    /** Kanál, o který si zákazník řekl, aplikace nezná. */
+    public static function unknownChannel(string $roomId, ?string $replyTo, string $channel): self
+    {
+        return new self($roomId, $replyTo, self::UNKNOWN_CHANNEL, "Kanál {$channel} neexistuje.");
     }
 
     /** Obsah zprávy nejde složit; kód a důvod jsou z odmítnutí obsahu. */

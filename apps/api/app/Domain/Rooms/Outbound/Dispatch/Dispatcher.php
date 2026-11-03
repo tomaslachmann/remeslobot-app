@@ -5,6 +5,7 @@ namespace App\Domain\Rooms\Outbound\Dispatch;
 use App\Domain\Actions\Actions;
 use App\Domain\Actions\Actor;
 use App\Domain\Actions\Result;
+use App\Domain\Company\Company;
 use App\Domain\Rooms\Channels\DispatchResult;
 use App\Domain\Rooms\Channels\Transport;
 use App\Domain\Rooms\Channels\Transports;
@@ -12,7 +13,7 @@ use App\Domain\Rooms\Outbound\Actions\ClaimMessage;
 use App\Domain\Rooms\Outbound\Actions\RecordDispatch;
 use App\Domain\Rooms\Outbound\Actions\RecordLookup;
 use App\Domain\Rooms\Outbound\OutboundStatus;
-use App\Domain\Rooms\Outbound\Questions\TradesmanQuestions;
+use App\Domain\Rooms\Outbound\Questions\Resend\ResendQuestion;
 use App\Domain\Rooms\RoomMessage;
 use App\Support\Tenancy\CompanyContext;
 use Throwable;
@@ -39,7 +40,7 @@ final readonly class Dispatcher
     public function __construct(
         private Actions $actions,
         private Transports $transports,
-        private TradesmanQuestions $questions,
+        private ResendQuestion $resend,
     ) {}
 
     /**
@@ -83,8 +84,8 @@ final readonly class Dispatcher
 
     private function dispatch(RoomMessage $message, Transport $transport): void
     {
+        // Otázku řemeslníkovi po stažení zakládá konzument události stažení (AskTradesman), ne dispečer.
         $claim = $this->actions->run(Actor::system($message->company_id), new ClaimMessage($message->id));
-        $this->ask($message, $claim);
         // Převzetí mohlo zprávě přidat oznámení AI: posílá se text uložený po převzetí.
         $claimed = $claim->ok() && ($claim->data['outcome'] ?? null) === 'dispatching'
             ? $this->load($message->company_id, $message->id)[0]
@@ -118,25 +119,9 @@ final readonly class Dispatcher
         }
         // Otázka dřív než poslední započtené dohledání: když se nezaloží, plánovač to zkusí znovu.
         if ($message->lookups + 1 >= self::LOOKUPS) {
-            $this->questions->resend($message);
+            CompanyContext::run($message->company_id, fn () => $this->resend->ask($message, $message->attempt, null, (string) Company::current()->timezone->localDate(now())));
         }
         $this->actions->run(Actor::system($message->company_id), new RecordLookup($message->id, $message->attempt));
-    }
-
-    /**
-     * Stažená zpráva, o které rozhodne řemeslník: nad stropem otázka, jinak „Poslat i tak?“.
-     * Moje rozhodnutí (implementace): když se otázka nezaloží, zpráva zůstane stažená a chyba se
-     * nahlásí; klíč návrhu je odvozený ze zprávy, opakování druhý nezaloží.
-     */
-    private function ask(RoomMessage $message, Result $claim): void
-    {
-        $reason = $claim->data['reason'] ?? null;
-
-        match ($claim->ok() ? $claim->data['ask'] ?? null : null) {
-            'limit' => $this->questions->limitReached($message->company_id, $message->room_id),
-            'resend' => $this->questions->resend($message, is_string($reason) ? $reason : null),
-            default => null,
-        };
     }
 
     private function record(RoomMessage $message, DispatchResult $result, string $step): Result

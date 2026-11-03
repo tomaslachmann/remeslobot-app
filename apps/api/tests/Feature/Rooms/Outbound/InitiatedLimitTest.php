@@ -6,6 +6,7 @@ use App\Domain\Rooms\Outbound\OutboundStatus;
 use App\Domain\Rooms\RoomMessage;
 use Tests\Support\Firmy;
 use Tests\Support\Outbound;
+use Tests\Support\Outbound\PaidRecheck;
 use Tests\Support\Outbound\ReminderTemplate;
 
 /*
@@ -26,22 +27,19 @@ function outboundStatuses(array $messages): array
     return array_map(fn (RoomMessage $message) => $message->status?->value.($message->status_reason === null ? '' : ":{$message->status_reason}"), $messages);
 }
 
-it('čtvrtou zprávu, kterou parťák zahajuje témuž zákazníkovi za den, dispečer neodešle a řemeslník dostane otázku', function () {
+// Otázku řemeslníkovi po stropu zakládá konzument události stažení: WithdrawalQuestionsTest.
+it('čtvrtou zprávu, kterou parťák zahajuje témuž zákazníkovi za den, dispečer neodešle', function () {
     $a = Firmy::vytvor('Hájek podlahy');
     Outbound::at('2026-11-03 10:00');
     $customer = Outbound::customer($a, 'sms');
     $results = array_map(fn () => Outbound::send($a, $customer['room'], new ReminderTemplate, InitiatedBy::Assistant), range(1, 5));
 
     Outbound::dispatch('2026-11-03 10:01');
-    $proposals = Outbound::proposals($a);
 
     expect(array_map(fn ($result) => $result->ok(), $results))->toBe([true, true, true, true, true])
         ->and(outboundStatuses(Outbound::outgoing($a, $customer['room'])))
         ->toBe(['sent', 'sent', 'sent', 'withdrawn:initiated_limit', 'withdrawn:initiated_limit'])
-        ->and(Outbound::sms())->toHaveCount(3)
-        ->and($proposals)->toHaveCount(1)
-        ->and($proposals[0])->type->toBe('question')->subject_type->toBe('room')->subject_id->toBe($customer['room'])
-        ->and($proposals[0]->payload)->toEqual(['kind' => 'initiated_limit', 'local_date' => '2026-11-03', 'limit' => 3]);
+        ->and(Outbound::sms())->toHaveCount(3);
 });
 
 it('vrácená ani stažená zpráva se do stropu nepočítá', function () {
@@ -120,4 +118,16 @@ it('den podle odeslání: zpráva zařazená večer a odeslaná ráno patří do
     expect($evening->local_date)->toBe('2026-11-03')
         ->and(Outbound::message($a, $evening->id))->status->toBe(OutboundStatus::Sent)->local_date->toBe('2026-11-04')
         ->and(Outbound::sms())->toHaveCount(4);
+});
+
+it('stažená zpráva (přeověření) se do stropu nepočítá', function () {
+    $a = Firmy::vytvor('Hájek podlahy');
+    Outbound::at('2026-11-03 10:00');
+    $customer = Outbound::customer($a, 'sms');
+    $messages = array_map(fn () => Outbound::queued($a, Outbound::send($a, $customer['room'], new ReminderTemplate, InitiatedBy::Assistant)), range(1, 4));
+    PaidRecheck::$paid = [$messages[0]->id];
+
+    Outbound::dispatch('2026-11-03 10:01');
+
+    expect(outboundStatuses(Outbound::outgoing($a, $customer['room'])))->toBe(['withdrawn:test_paid', 'sent', 'sent', 'sent']);
 });

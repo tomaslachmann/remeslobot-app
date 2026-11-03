@@ -26,10 +26,13 @@ abstract readonly class MessageTemplate implements Named, OutboundContent
         return false;
     }
 
-    /** Šablona je odpověď tahu v rozhovoru. */
+    /**
+     * Výchozí šablona v rozhovoru neodpovídá (urgence Hlídače, zpráva na pokyn řemeslníka): po
+     * hovoru jde psaně. Odpověď tahu (šablona předání) to přepíše (review #186, kolo 2, S2).
+     */
     public function partOfConversation(): bool
     {
-        return true;
+        return false;
     }
 
     public function references(): array

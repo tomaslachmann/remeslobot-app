@@ -5,8 +5,14 @@ namespace App\Domain\Rooms\Outbound\Events;
 use App\Domain\Events\EventType;
 use App\Domain\Events\Schema\Field;
 use App\Domain\Rooms\Outbound\OutboundStatus;
+use App\Domain\Rooms\Outbound\Questions\WithdrawalQuestion;
 
-/** Odchozí zpráva změnila stav (datový model §9.4); obsah ani adresát v payloadu nejsou. */
+/**
+ * Odchozí zpráva změnila stav (datový model §9.4); obsah ani adresát v payloadu nejsou. Nese
+ * pokus a kód důvodu, ať konzumenti (deník, otázky řemeslníkovi) pracují se stavem v okamžiku
+ * změny, ne s aktuálním, a `ask`: jakou otázku řemeslníkovi stažení zakládá (modul
+ * {@see WithdrawalQuestion}).
+ */
 final class MessageStatusChanged implements EventType
 {
     public function name(): string
@@ -29,6 +35,9 @@ final class MessageStatusChanged implements EventType
         return [
             'room_id' => Field::id(),
             'status' => Field::oneOf(...OutboundStatus::cases()),
+            'attempt' => Field::integer(),
+            'reason' => Field::code()->nullable(),
+            'ask' => Field::code()->nullable(),
         ];
     }
 }

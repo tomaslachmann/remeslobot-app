@@ -7,6 +7,7 @@ use Tests\Support\Firmy;
 use Tests\Support\Outbound;
 use Tests\Support\Outbound\PaidRecheck;
 use Tests\Support\Outbound\ReminderTemplate;
+use Tests\Support\Outbound\TestTransport;
 use Tests\Support\Rooms;
 
 /*
@@ -46,7 +47,7 @@ it('řemeslník píše sám ve 20:00: odejde hned po okně na vrácení, tiché 
         ->and(Outbound::message($a, $message->id)->status)->toBe(OutboundStatus::Sent);
 });
 
-// „Hovor ve 20:00: Bára odpoví“ řeší #45: odpověď na hovor zazní v hovoru (SilentModeTest, spoken_in_call).
+// „Hovor ve 20:00: Bára odpoví“: ReplyChannelTest (šev spoken_in_call pro #45).
 
 it('odpověď do výlohy odejde hned i v noci, pevná zeď platí jen pro zahajované zprávy', function (string $local) {
     $a = Firmy::vytvor('Hájek podlahy');
@@ -135,4 +136,17 @@ it('zpráva zařazená těsně před zdí 22:00 se při převzetí podrží: pos
     expect(Outbound::message($a, $message->id))->status->toBe(OutboundStatus::Queued)->version->toBe($message->version + 1)
         ->and(Outbound::zulu(Outbound::message($a, $message->id)->held_until))->toBe('2026-11-04 05:00')
         ->and(Outbound::sms())->toBe([]);
+});
+
+it('zahajovaný e-mail v pátek večer počká na pondělí 8:00 a odejde sám: stáří se měří od konce tichých hodin', function () {
+    $a = Firmy::vytvor('Hájek podlahy');
+    Outbound::at('2026-11-06 19:00');
+    $message = Outbound::initiated($a, 'email');
+
+    Outbound::dispatch('2026-11-09 08:00');
+
+    expect(Outbound::zulu($message->held_until))->toBe('2026-11-09 07:00')
+        ->and(Outbound::message($a, $message->id)->status)->toBe(OutboundStatus::Sent)
+        ->and(TestTransport::$sent)->toHaveCount(1)
+        ->and(Outbound::proposals($a))->toBe([]);
 });

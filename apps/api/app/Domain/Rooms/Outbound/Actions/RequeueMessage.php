@@ -7,14 +7,11 @@ use App\Domain\Actions\ActionContext;
 use App\Domain\Actions\LockedAggregate;
 use App\Domain\Actions\Rejection;
 use App\Domain\Proposals\Commands\ResendMessage\ResendMessageCommand;
-use App\Domain\Proposals\Proposal;
-use App\Domain\Proposals\ProposalStatus;
+use App\Domain\Proposals\Proposals;
 use App\Domain\Proposals\Subjects\Room\RoomSubject;
-use App\Domain\Proposals\Types\Approval\ApprovalType;
 use App\Domain\Rooms\Outbound\OutboundStatus;
 use App\Domain\Rooms\Outbound\StatusChange;
 use App\Domain\Rooms\RoomMessage;
-use Illuminate\Support\Str;
 
 /**
  * Zprávu znovu zařadí jako nový pokus jen po souhlasu řemeslníka (odložený příkaz
@@ -76,16 +73,8 @@ final readonly class RequeueMessage implements Action
     /** Obrana do hloubky: schválený návrh místnosti zprávy, který žádá právě tuto zprávu. */
     private function approved(RoomMessage $message): bool
     {
-        $proposal = Str::isUuid($this->proposalId) ? Proposal::query()->whereKey($this->proposalId)->first() : null;
+        $input = app(Proposals::class)->approvedInput($this->proposalId, RoomSubject::NAME, $message->room_id, ResendMessageCommand::NAME);
 
-        $command = $proposal?->payload['command'] ?? null;
-
-        return $proposal !== null && is_array($command)
-            && $proposal->type === ApprovalType::NAME
-            && $proposal->subject_type === RoomSubject::NAME && $proposal->subject_id === $message->room_id
-            && $proposal->status === ProposalStatus::Answered
-            && ($proposal->answer['decision'] ?? null) === ApprovalType::APPROVE
-            && ($command['type'] ?? null) === ResendMessageCommand::NAME
-            && is_array($command['input'] ?? null) && ($command['input']['message_id'] ?? null) === $message->id;
+        return ($input['message_id'] ?? null) === $message->id;
     }
 }

@@ -17,8 +17,9 @@ final class StatusChange
 {
     /**
      * @param  array<string, mixed>  $changes  další sloupce zprávy, které se mění s přechodem
+     * @param  string|null  $ask  otázka řemeslníkovi, kterou přechod zakládá (jméno modulu `WithdrawalQuestion`)
      */
-    public static function apply(ActionContext $context, RoomMessage $message, OutboundStatus $to, array $changes = []): void
+    public static function apply(ActionContext $context, RoomMessage $message, OutboundStatus $to, array $changes = [], ?string $ask = null): void
     {
         $from = $message->status ?? throw new LogicException("Zpráva {$message->id} není odchozí.");
 
@@ -27,6 +28,12 @@ final class StatusChange
         }
         AggregateVersion::advance($message, $message->version);
         $message->fill(['status' => $to, ...$changes])->save();
-        $context->record(MessageStatusChanged::class, $message->id, ['room_id' => $message->room_id, 'status' => $to->value]);
+        $context->record(MessageStatusChanged::class, $message->id, [
+            'room_id' => $message->room_id,
+            'status' => $to->value,
+            'attempt' => $message->attempt,
+            'reason' => $message->status_reason,
+            'ask' => $ask,
+        ]);
     }
 }

@@ -1,9 +1,12 @@
 <?php
 
 use App\Domain\Rooms\InitiatedBy;
+use App\Domain\Rooms\Outbound\Actions\RequeueMessage;
 use App\Domain\Rooms\Outbound\ApprovedReply;
 use App\Domain\Rooms\Outbound\Dispatch\Dispatcher;
 use App\Domain\Rooms\Outbound\OutboundStatus;
+use Illuminate\Support\Str;
+use Tests\Support\CompanyActions;
 use Tests\Support\Firmy;
 use Tests\Support\Outbound;
 use Tests\Support\Outbound\TestTransport;
@@ -102,4 +105,17 @@ it('SMS do místnosti bez čísla nemá kam odejít: selhalo s důvodem, bez ode
 
     expect(Outbound::message($a, $message->id)->status)->toBe(OutboundStatus::Failed)
         ->and(Outbound::sms())->toBe([]);
+});
+
+it('znovu zařadit zprávu jde jen se schváleným návrhem k ní: jinak not_approved', function () {
+    $a = Firmy::vytvor('Hájek podlahy');
+    Outbound::at('2026-11-03 10:00');
+    $message = Outbound::initiated($a, 'email');
+    TestTransport::$send = 'timeout';
+    Outbound::dispatch('2026-11-03 10:01');
+
+    $result = CompanyActions::run($a, new RequeueMessage($message->id, (string) Str::uuid7()));
+
+    expect($result->data['code'] ?? null)->toBe('not_approved')
+        ->and(Outbound::message($a, $message->id)->status)->toBe(OutboundStatus::Unknown);
 });

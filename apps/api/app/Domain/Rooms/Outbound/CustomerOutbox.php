@@ -62,26 +62,38 @@ final readonly class CustomerOutbox
     }
 
     /**
-     * Jediné pravidlo výběru kanálu: kanál vstupu, na který zpráva odpovídá (`$replyTo`; `null` =
-     * poslední příchozí zprávy místnosti), převedený modulem kanálu na kanál psané odpovědi (na
-     * hovor SMS, ADR 0036). Zmizelý vstup se nenahrazuje jinou zprávou. Šablonu tahu na hovor
-     * neposílá: řekne ji Bára v hovoru (`spoken_in_call`, šev pro #45).
+     * Jediné pravidlo výběru kanálu (rozhodnutí zakladatele 3. 11. 2026: „když zákazník píše
+     * sms odpovídáme sms, pokud neřekne zavolejte mi a naopak“):
+     * - odpovídá se kanálem vstupu, na který zpráva odpovídá (`$replyTo`; `null` = poslední
+     *   příchozí zpráva místnosti), převedeným modulem kanálu na kanál psané odpovědi (na
+     *   vzkaz z hovoru SMS, ADR 0036). Zmizelý vstup se nenahrazuje jinou zprávou;
+     * - odpověď tahu v rozhovoru na hovor ({@see OutboundContent::partOfConversation()}) se
+     *   neposílá psaně: řekne ji Bára v hovoru (`spoken_in_call`, šev pro #45). Zahajovaná zpráva
+     *   a zpráva na pokyn řemeslníka jde po hovoru psaně;
+     * - když si zákazník řekl o jiný kanál, jde zpráva jím (`$via`). Že si o něj řekl, pozná
+     *   model, ne kód; kanál předá tah nebo návrh výslovně. Šev pro #104 (nástroj tahu), moje
+     *   rozhodnutí (implementace). Hovor (`zavolejte mi`) je `spoken_in_call` pro #45.
      *
      * @param  string|null  $replyTo  vstup místnosti, na který zpráva odpovídá
+     * @param  string|null  $via  kanál, o který si zákazník řekl (určí model), jinak `null`
      */
-    public function send(Actor $actor, string $roomId, MessageTemplate|ApprovedReply $content, InitiatedBy $initiatedBy, string $idempotencyKey, ?string $replyTo = null): Result
+    public function send(Actor $actor, string $roomId, MessageTemplate|ApprovedReply $content, InitiatedBy $initiatedBy, string $idempotencyKey, ?string $replyTo = null, ?string $via = null): Result
     {
         $companyId = $actor->companyId ?? throw new LogicException('Zprávu zákazníkovi posílá parťák za firmu.');
-        $message = CompanyContext::run($companyId, function () use ($companyId, $roomId, $content, $initiatedBy, $replyTo) {
+        $message = CompanyContext::run($companyId, function () use ($companyId, $roomId, $content, $initiatedBy, $replyTo, $via) {
             $inbound = $this->timeline->replyInput($roomId, $replyTo);
             if ($inbound === null) {
                 return RefuseOutbound::nowhere($roomId, $replyTo);
             }
+            $asked = $via === null ? null : $this->channels->find($via);
+            if ($via !== null && $asked === null) {
+                return RefuseOutbound::unknownChannel($roomId, $replyTo, $via);
+            }
             $source = $this->channels->get($inbound->channel);
-            if ($source->spokenReplies() && $content->partOfConversation()) {
+            if ($asked !== null ? $asked->spokenReplies() : $source->spokenReplies() && $content->partOfConversation()) {
                 return RefuseOutbound::spoken($roomId, $replyTo);
             }
-            $channel = $source->replyVia();
+            $channel = ($asked ?? $source)->replyVia();
 
             return new OutboundMessage($companyId, $roomId, $channel, $inbound->id, $content, $initiatedBy, $this->personas->of($companyId));
         });

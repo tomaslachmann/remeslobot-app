@@ -198,6 +198,7 @@ it('e-mail starší 24 hodin sám neodejde: řemeslník dostane „Poslat i tak?
     $message = Outbound::initiated($a, 'email');
 
     Outbound::dispatch('2026-11-04 10:05');
+    settleOutbound();
     $proposal = Outbound::proposals($a)[0];
     Proposals::answer($a, Proposals::tradesman($a), $proposal->id, ['decision' => 'approve']);
     settleOutbound();
@@ -219,6 +220,7 @@ it('„Pošli znovu“, ale zákazník mezitím napsal: kód zprávu tiše nezah
     TestTransport::$send = 'sent';
 
     Outbound::dispatch('2026-11-03 10:10');
+    settleOutbound();
     $asked = Outbound::proposals($a)[1] ?? null;
     Proposals::answer($a, Proposals::tradesman($a), (string) $asked?->id, ['decision' => 'approve']);
     settleOutbound();

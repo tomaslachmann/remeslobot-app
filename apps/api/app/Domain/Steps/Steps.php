@@ -22,6 +22,14 @@ final readonly class Steps
         return $this->actions->run($actor, $step, $idempotencyKey);
     }
 
+    /** Krok „udělal“ k vyřízenému návrhu (krok exekutora), nebo `null`. */
+    public function ofProposal(string $proposalId): ?string
+    {
+        $id = AssistantStep::query()->where('proposal_id', $proposalId)->where('kind', StepKind::Did)->value('id');
+
+        return is_string($id) ? $id : null;
+    }
+
     /** Doplní výsledek kroku, který pokračuje (stav odpovědi zákazníkovi). */
     public function update(Actor $actor, UpdateStepResult $update, string $idempotencyKey): Result
     {

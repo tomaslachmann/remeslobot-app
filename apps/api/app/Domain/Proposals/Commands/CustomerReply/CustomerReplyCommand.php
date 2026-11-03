@@ -12,6 +12,7 @@ use App\Domain\Proposals\Subjects\Room\RoomSubject;
 use App\Domain\Proposals\Subjects\SubjectRef;
 use App\Domain\Proposals\TurnOrigins;
 use App\Domain\Proposals\Types\PayloadFields;
+use App\Domain\Rooms\Channels\Channels;
 use App\Domain\Rooms\InitiatedBy;
 use App\Domain\Rooms\Outbound\ApprovedReply;
 use App\Domain\Rooms\Outbound\CustomerOutbox;
@@ -28,6 +29,9 @@ use App\Domain\Rooms\Outbound\CustomerOutbox;
  * `assistant` (zeď 22–06, tiché hodiny, strop). Rozhodnutí zakladatele 3. 11. 2026 (review
  * #186): „Kód podle vzniku“.
  *
+ * Nepovinný `channel` je kanál, o který si zákazník řekl („napište mi SMS“); pozná to model,
+ * návrh ho jen nese (šev pro #104, moje rozhodnutí (implementace)).
+ *
  * Zprávu předá stejnou hranicí jako tah ({@see CustomerOutbox}): kanál, persona a oznámení AI
  * platí i pro schválenou odpověď. Vstup místnosti, na který odpověď odpovídá
  * (`reply_to_input_id`, z tahu, který návrh založil), určí kanál; `null` (Hlídač, diktát bez
@@ -38,7 +42,7 @@ use App\Domain\Rooms\Outbound\CustomerOutbox;
  */
 final readonly class CustomerReplyCommand implements DeferredCommand
 {
-    public function __construct(private CustomerOutbox $outbox, private TurnOrigins $origins) {}
+    public function __construct(private CustomerOutbox $outbox, private TurnOrigins $origins, private Channels $channels) {}
 
     public function name(): string
     {
@@ -47,7 +51,10 @@ final readonly class CustomerReplyCommand implements DeferredCommand
 
     public function validate(array $input, SubjectRef $subject): void
     {
-        PayloadFields::only($input, ['initiated_by', 'reply', 'reply_to_input_id'], [], 'invalid_payload');
+        PayloadFields::only($input, ['initiated_by', 'reply', 'reply_to_input_id'], ['channel'], 'invalid_payload');
+        if (array_key_exists('channel', $input)) {
+            PayloadFields::oneOf($input, 'channel', $this->channels->names(), 'invalid_payload');
+        }
         PayloadFields::id($input, 'reply_to_input_id', 'invalid_payload', nullable: true);
         PayloadFields::oneOf($input, 'initiated_by', array_column(InitiatedBy::cases(), 'value'), 'invalid_payload');
         PayloadFields::object($input, 'reply', 'invalid_payload');
@@ -74,7 +81,7 @@ final readonly class CustomerReplyCommand implements DeferredCommand
 
     public function execute(Actor $actor, ApprovedCommand $command): Result
     {
-        /** @var array{initiated_by: string, reply: array<string, mixed>, reply_to_input_id: string|null} $input */
+        /** @var array{initiated_by: string, reply: array<string, mixed>, reply_to_input_id: string|null, channel?: string} $input */
         $input = $command->input;
 
         return $this->outbox->send(
@@ -84,6 +91,7 @@ final readonly class CustomerReplyCommand implements DeferredCommand
             $this->origin(InitiatedBy::from($input['initiated_by']), $command->proposalId, $input['reply_to_input_id']),
             $command->idempotencyKey,
             $input['reply_to_input_id'],
+            $input['channel'] ?? null,
         );
     }
 

@@ -32,12 +32,16 @@ Route::middleware('user')->group(function () {
 
     Route::middleware('company')->group(function () {
         Route::get('/companies/{company}', [CompanyController::class, 'show'])->whereUuid('company')->name('companies.show');
-        // Registr firem a údaje firmy (#74), pro obrazovky i seznámení (#75).
-        Route::get('/companies/{company}/business-register', BusinessRegisterController::class)->whereUuid('company')
-            ->middleware('throttle:'.RateLimits::BUSINESS_REGISTER)->name('companies.business-register');
+        // Údaje firmy (#74), pro obrazovky i seznámení (#75).
         Route::get('/companies/{company}/details', [CompanyDetailsController::class, 'show'])->whereUuid('company')->name('companies.details.show');
         Route::put('/companies/{company}/details', [CompanyDetailsController::class, 'update'])->whereUuid('company')->name('companies.details.update');
-        Route::put('/companies/{company}/details/from-register', [CompanyDetailsController::class, 'fromRegister'])->whereUuid('company')
-            ->middleware('throttle:'.RateLimits::BUSINESS_REGISTER)->name('companies.details.from-register');
     });
+});
+
+// Dotazy do registru firem (#74) čekají na ARES mimo transakci požadavku (ActForCompanyWithoutTransaction).
+Route::middleware(['throttle:'.RateLimits::BUSINESS_REGISTER, 'company.without_transaction'])->group(function () {
+    Route::post('/companies/{company}/business-register/search', BusinessRegisterController::class)->whereUuid('company')
+        ->name('companies.business-register.search');
+    Route::put('/companies/{company}/details/from-register', [CompanyDetailsController::class, 'fromRegister'])->whereUuid('company')
+        ->name('companies.details.from-register');
 });

@@ -97,6 +97,10 @@ _Avoid_: profil firmy, fakturační údaje
 Identifikační číslo osoby: osm číslic, poslední je kontrolní. U OSVČ je to osobní údaj, proto nepatří do událostí ani logu.
 _Kód_: Ico (sloupec `ico`)
 
+**DIČ**:
+Daňové identifikační číslo ve tvaru CZ a 8 až 10 číslic. U OSVČ obsahuje rodné číslo, je to tedy osobní údaj. Samotné DIČ neznamená plátce DPH: plátce je ten, kdo má aktivní registraci k DPH, i jako člen skupiny DPH, a ten na dokladech uvádí DIČ skupiny.
+_Kód_: dic
+
 **Registr firem**:
 Veřejný registr ekonomických subjektů, ve kterém se firma najde podle IČO nebo jména; dnes ARES Ministerstva financí. Když nikoho nenajde, najde příliš mnoho shod nebo neodpovídá, seznámení pokračuje jinou cestou.
 _Kód_: BusinessRegister

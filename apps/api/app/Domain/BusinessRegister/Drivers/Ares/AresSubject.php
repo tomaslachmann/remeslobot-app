@@ -14,7 +14,7 @@ use App\Domain\BusinessRegister\RegisteredBusiness;
  */
 final class AresSubject
 {
-    /** Stav registrace plátce DPH (číselník ARES StavZdroje). */
+    /** Aktivní registrace plátce DPH i skupiny DPH (číselník ARES StavZdroje). */
     private const string ACTIVE = 'AKTIVNI';
 
     /**
@@ -36,13 +36,17 @@ final class AresSubject
             return null;
         }
         $seat = self::object($subject, 'sidlo');
+        $registrations = self::object($subject, 'seznamRegistraci') ?? [];
+        // Člen skupiny DPH je plátce a na dokladech uvádí DIČ skupiny (rozhodnutí zakladatele v #74).
+        $group = self::string($registrations, 'stavZdrojeSkDph') === self::ACTIVE;
 
         return new RegisteredBusiness(
             ico: $ico,
             name: $name,
-            dic: self::string($subject, 'dic'),
-            vatPayer: self::string(self::object($subject, 'seznamRegistraci') ?? [], 'stavZdrojeDph') === self::ACTIVE,
+            dic: ($group ? self::string($subject, 'dicSkDph') : null) ?? self::string($subject, 'dic'),
+            vatPayer: $group || self::string($registrations, 'stavZdrojeDph') === self::ACTIVE,
             address: $seat === null ? null : self::address($seat),
+            // TODO(#208): text právní formy z číselníku ARES a obor (CZ-NACE nebo živnosti z RŽP).
             legalForm: self::string($subject, 'pravniForma'),
             establishedOn: self::string($subject, 'datumVzniku'),
             ceasedOn: self::string($subject, 'datumZaniku'),

@@ -18,7 +18,8 @@ final class CompanyDetailsRequest extends FormRequest
     public function rules(): array
     {
         return [
-            'name' => ['required', 'string', 'max:255'],
+            // Stejný strop jako hledání jménem v ARES.
+            'name' => ['required', 'string', 'max:2000'],
             'ico' => ['nullable', 'string', 'max:32'],
             // Plátce DPH má vždy DIČ.
             'dic' => ['nullable', 'required_if_accepted:vat_payer', 'string', 'regex:/^CZ[0-9]{8,10}$/'],

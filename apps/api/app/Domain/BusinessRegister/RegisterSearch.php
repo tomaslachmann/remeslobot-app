@@ -29,10 +29,12 @@ final readonly class RegisterSearch
      * Subjekt, který řemeslník vybral ťuknutím: znovu z registru, ne z klienta.
      *
      * @throws InvalidIco hodnota není platné IČO
-     * @throws RegisterRejected subjekt v registru není, nebo registr neodpovídá
+     * @throws RegisterRejected subjekt v registru není, zanikl, nebo registr neodpovídá
      */
     public function registered(string $ico): RegisteredBusiness
     {
-        return $this->byIco($ico)->single();
+        $business = $this->byIco($ico)->single();
+
+        return $business->ceasedOn === null ? $business : throw RegisterRejected::ceased();
     }
 }

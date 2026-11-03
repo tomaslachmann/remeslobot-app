@@ -4,22 +4,23 @@
  */
 
 export interface paths {
-    "/companies/{company}/business-register": {
+    "/companies/{company}/business-register/search": {
         parameters: {
             query?: never;
             header?: never;
             path?: never;
             cookie?: never;
         };
+        get?: never;
+        put?: never;
         /**
          * Najde subjekt v registru (ARES) podle IČO, nebo podle jména
-         * @description Jméno jde do registru beze změny. Když registr nikoho nenajde, najde příliš mnoho shod nebo
+         * @description IČO i jméno jsou v těle, ne v adrese, aby osobní údaje OSVČ nekončily v access logu.
+         *     Jméno jde do registru beze změny. Když registr nikoho nenajde, najde příliš mnoho shod nebo
          *     neodpovídá, odpověď je pořád 200 se stavem, aby seznámení mohlo pokračovat jinou cestou.
-         *     Neplatné IČO je odmítnutí `invalid_ico`.
+         *     Neplatné IČO je odmítnutí `invalid_ico`. Na registr se čeká mimo transakci.
          */
-        get: operations["companies.business-register"];
-        put?: never;
-        post?: never;
+        post: operations["companies.business-register.search"];
         delete?: never;
         options?: never;
         head?: never;
@@ -75,9 +76,11 @@ export interface paths {
         get?: never;
         /**
          * Potvrdí údaje firmy podle subjektu, který řemeslník vybral z registru
-         * @description Údaje server znovu načte z registru podle IČO, z klienta je nepřebírá. Subjekt, který
-         *     registr nevede, je odmítnutí `not_in_register`; registr, který neodpovídá,
-         *     `register_unavailable` (pak zbývají údaje řečené ručně). Zastaralá verze je 409.
+         * @description Údaje server znovu načte z registru podle IČO, z klienta je nepřebírá; na registr čeká
+         *     mimo transakci. Smí jen vlastník (`owner_required`, ověří se před dotazem do registru).
+         *     Subjekt, který registr nevede, je odmítnutí `not_in_register`, zaniklý `business_ceased`
+         *     a registr, který neodpovídá, `register_unavailable`: pak zbývají údaje řečené ručně.
+         *     Zastaralá verze je 409.
          */
         put: operations["companies.details.from-register"];
         post?: never;
@@ -263,11 +266,23 @@ export interface components {
             country: string | null;
         };
         /**
+         * BusinessRegisterSearchRequest
+         * @description Hledání v registru: buď `ico`, nebo `name`. Co z věty řemeslníka je IČO a co jméno, rozhodne
+         *     volající (model nebo obrazovka), server text nerozkládá (ADR 0041).
+         */
+        BusinessRegisterSearchRequest: {
+            /** @description Tvar a kontrolní číslici ověří doména (odmítnutí `invalid_ico`). */
+            ico?: string;
+            /** @description Obchodní jméno, jak ho řemeslník řekl; ARES přijme nejvýš 2 000 znaků. */
+            name?: string;
+        };
+        /**
          * CompanyDetailsRequest
          * @description Údaje firmy řečené ručně: registr subjekt nenašel, je to nová živnost, nebo registr neodpovídá.
          *     IČO a sídlo jsou nepovinné; DIČ a stát se jen kontrolují tvarem (strukturované identifikátory).
          */
         CompanyDetailsRequest: {
+            /** @description Stejný strop jako hledání jménem v ARES. */
             name: string;
             ico?: string | null;
             /** @description Plátce DPH má vždy DIČ. */
@@ -419,21 +434,20 @@ export interface components {
 }
 export type $defs = Record<string, never>;
 export interface operations {
-    "companies.business-register": {
+    "companies.business-register.search": {
         parameters: {
-            query?: {
-                /** @description Tvar a kontrolní číslici ověří doména (odmítnutí `invalid_ico`). */
-                ico?: string;
-                /** @description Obchodní jméno, jak ho řemeslník řekl; ARES přijme nejvýš 2 000 znaků. */
-                name?: string;
-            };
+            query?: never;
             header?: never;
             path: {
                 company: string;
             };
             cookie?: never;
         };
-        requestBody?: never;
+        requestBody?: {
+            content: {
+                "application/json": components["schemas"]["BusinessRegisterSearchRequest"];
+            };
+        };
         responses: {
             /** @description `LookupResource` */
             200: {
@@ -468,8 +482,9 @@ export interface operations {
                 };
                 content: {
                     "application/json": {
-                        code: string;
                         message: string;
+                        code: string;
+                        retry_after: number | null;
                     };
                 };
             };
@@ -632,8 +647,9 @@ export interface operations {
                 };
                 content: {
                     "application/json": {
-                        code: string;
                         message: string;
+                        code: string;
+                        retry_after: number | null;
                     };
                 };
             };

@@ -18,14 +18,14 @@ beforeEach(function () {
 it('víc výsledků z ARES: řemeslník vybere ťuknutím a údaje se uloží z registru', function () {
     $this->register->answer('Jan Zkušební, podlahy', Businesses::praha(), Businesses::lhota());
 
-    $search = $this->withToken($this->token)->getJson("/api/companies/{$this->company}/business-register?name=".urlencode('Jan Zkušební, podlahy'));
+    $search = CompanyDetailsApi::search($this, $this->token, $this->company, ['name' => 'Jan Zkušební, podlahy']);
     $search->assertOk()->assertJsonPath('status', 'found')->assertJsonPath('total', 2)->assertJsonCount(2, 'matches')
         ->assertJsonPath('matches.1', [
             'ico' => Businesses::LHOTA, 'name' => 'Jan Zkušební', 'dic' => null, 'vat_payer' => false,
             'address' => ['street' => 'Lhota', 'building_number' => '56', 'city' => 'Lhota', 'postal_code' => '79852', 'country' => 'CZ'],
             'legal_form' => '101', 'established_on' => '2009-05-12', 'ceased_on' => null,
         ]);
-    Kontrakt::odpovida($search, 'GET', '/companies/{company}/business-register');
+    Kontrakt::odpovida($search, 'POST', '/companies/{company}/business-register/search');
     expect($this->register->queries())->toBe(['Jan Zkušební, podlahy']);
 
     $version = CompanyDetailsApi::version($this, $this->token, $this->company);
@@ -44,12 +44,12 @@ it('víc výsledků z ARES: řemeslník vybere ťuknutím a údaje se uloží z 
 });
 
 it('ARES nikoho nenašel: odpověď je not_found a seznámení pokračuje IČO, novou živností nebo ručně', function () {
-    $search = $this->withToken($this->token)->getJson("/api/companies/{$this->company}/business-register?name=Hájek");
+    $search = CompanyDetailsApi::search($this, $this->token, $this->company, ['name' => 'Hájek']);
     $search->assertOk()->assertExactJson(['status' => 'not_found', 'total' => 0, 'matches' => []]);
-    Kontrakt::odpovida($search, 'GET', '/companies/{company}/business-register');
+    Kontrakt::odpovida($search, 'POST', '/companies/{company}/business-register/search');
 
     // Zkusit IČO: registr ho nevede.
-    $this->withToken($this->token)->getJson("/api/companies/{$this->company}/business-register?ico=27082440")
+    CompanyDetailsApi::search($this, $this->token, $this->company, ['ico' => '27082440'])
         ->assertOk()->assertJsonPath('status', 'not_found');
     $rejected = $this->withToken($this->token)->putJson("/api/companies/{$this->company}/details/from-register", ['ico' => '27082440', 'version' => 1]);
     $rejected->assertStatus(422)->assertExactJson(['code' => 'not_in_register', 'message' => 'Registr subjekt s tímto IČO nevede.']);
@@ -66,9 +66,9 @@ it('ARES nikoho nenašel: odpověď je not_found a seznámení pokračuje IČO, 
 it('výpadek ARES není 500: hledání vrátí unavailable, převzetí odmítne a ručně to jde dál', function () {
     $this->register->unavailable();
 
-    $search = $this->withToken($this->token)->getJson("/api/companies/{$this->company}/business-register?name=Jan");
+    $search = CompanyDetailsApi::search($this, $this->token, $this->company, ['name' => 'Jan']);
     $search->assertOk()->assertExactJson(['status' => 'unavailable', 'total' => null, 'matches' => []]);
-    $this->withToken($this->token)->getJson("/api/companies/{$this->company}/business-register?ico=".Businesses::PRAHA)
+    CompanyDetailsApi::search($this, $this->token, $this->company, ['ico' => Businesses::PRAHA])
         ->assertOk()->assertJsonPath('status', 'unavailable');
 
     $this->withToken($this->token)->putJson("/api/companies/{$this->company}/details/from-register", ['ico' => Businesses::PRAHA, 'version' => 1])
@@ -83,7 +83,7 @@ it('výpadek ARES není 500: hledání vrátí unavailable, převzetí odmítne 
 it('příliš mnoho shod je too_many s neznámým počtem', function () {
     $this->register->tooMany('Novák');
 
-    $this->withToken($this->token)->getJson("/api/companies/{$this->company}/business-register?name=Novák")
+    CompanyDetailsApi::search($this, $this->token, $this->company, ['name' => 'Novák'])
         ->assertOk()->assertExactJson(['status' => 'too_many', 'total' => null, 'matches' => []]);
 });
 
@@ -91,14 +91,14 @@ it('hledání jménem vrátí nejvýš nastavený počet shod a celkový počet'
     config(['business_register.search_limit' => 1]);
     $this->register->answer('Jan Zkušební', Businesses::praha(), Businesses::lhota());
 
-    $this->withToken($this->token)->getJson("/api/companies/{$this->company}/business-register?name=".urlencode('Jan Zkušební'))
+    CompanyDetailsApi::search($this, $this->token, $this->company, ['name' => 'Jan Zkušební'])
         ->assertOk()->assertJsonPath('total', 2)->assertJsonCount(1, 'matches');
 });
 
 it('neplatné IČO je odmítnutí invalid_ico, ne chyba serveru', function () {
-    $search = $this->withToken($this->token)->getJson("/api/companies/{$this->company}/business-register?ico=27082441");
+    $search = CompanyDetailsApi::search($this, $this->token, $this->company, ['ico' => '27082441']);
     $search->assertStatus(422)->assertJsonPath('code', 'invalid_ico');
-    Kontrakt::odpovida($search, 'GET', '/companies/{company}/business-register');
+    Kontrakt::odpovida($search, 'POST', '/companies/{company}/business-register/search');
 
     $this->withToken($this->token)->putJson("/api/companies/{$this->company}/details/from-register", ['ico' => '1234', 'version' => 1])
         ->assertStatus(422)->assertJsonPath('code', 'invalid_ico');
@@ -107,12 +107,12 @@ it('neplatné IČO je odmítnutí invalid_ico, ne chyba serveru', function () {
     expect($this->register->queries())->toBe([]);
 });
 
-it('hledání chce právě jedno z IČO a jména', function (string $query) {
-    $response = $this->withToken($this->token)->getJson("/api/companies/{$this->company}/business-register{$query}");
+it('hledání chce právě jedno z IČO a jména', function (array $body) {
+    $response = CompanyDetailsApi::search($this, $this->token, $this->company, $body);
 
     $response->assertStatus(422)->assertJsonStructure(['message', 'errors']);
-    Kontrakt::odpovida($response, 'GET', '/companies/{company}/business-register');
-})->with(['', '?ico=27082440&name=Alza', '?name=']);
+    Kontrakt::odpovida($response, 'POST', '/companies/{company}/business-register/search');
+})->with([[[]], [['ico' => '27082440', 'name' => 'Alza']], [['name' => '']]]);
 
 it('plátce DPH bez DIČ a neplatné DIČ nebo stát odmítne validace', function (array $input) {
     $this->withToken($this->token)->putJson("/api/companies/{$this->company}/details", ['name' => 'Jan', 'version' => 1, ...$input])
@@ -153,12 +153,13 @@ it('nepotvrzená firma má údaje bez zdroje a času potvrzení', function () {
 
 it('dotazy do registru mají limit na uživatele', function () {
     foreach (range(1, 20) as $ignored) {
-        $this->withToken($this->token)->getJson("/api/companies/{$this->company}/business-register?name=Jan")->assertOk();
+        CompanyDetailsApi::search($this, $this->token, $this->company, ['name' => 'Jan'])->assertOk();
     }
 
-    $limited = $this->withToken($this->token)->getJson("/api/companies/{$this->company}/business-register?name=Jan");
-    $limited->assertStatus(429)->assertJsonPath('code', 'rate_limited');
-    Kontrakt::odpovida($limited, 'GET', '/companies/{company}/business-register');
+    $limited = CompanyDetailsApi::search($this, $this->token, $this->company, ['name' => 'Jan']);
+    $limited->assertStatus(429)->assertJsonPath('code', 'rate_limited')->assertHeader('Retry-After');
+    expect($limited->json('retry_after'))->toBeInt();
+    Kontrakt::odpovida($limited, 'POST', '/companies/{company}/business-register/search');
 });
 
 it('zdroj údajů v kódu a CHECK v databázi mají stejné hodnoty', function () {

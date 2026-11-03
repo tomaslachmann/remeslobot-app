@@ -27,7 +27,10 @@ final readonly class CompanyDetails
         return new self($business->name, $business->ico, $business->dic, $business->vatPayer, $business->address, DetailsSource::Register);
     }
 
-    /** Údaje, které řemeslník řekl sám; IČO jen ověřené ({@see Ico::parse()}), registr se neptá. */
+    /**
+     * Údaje, které řemeslník řekl sám; IČO jen ověřené ({@see Ico::parse()}), registr se neptá.
+     * TODO(#209): nová živnost, kterou ARES zatím nevede, se později dohledá v registru znovu.
+     */
     public static function told(string $name, ?Ico $ico, ?string $dic, bool $vatPayer, ?BusinessAddress $address): self
     {
         return new self($name, $ico, $dic, $vatPayer, $address, DetailsSource::Manual);

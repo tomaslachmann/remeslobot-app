@@ -14,7 +14,8 @@ use App\Domain\Company\Events\CompanyDetailsConfirmed;
 /**
  * Uloží údaje firmy, které řemeslník potvrdil (z registru nebo řečené sám), a zapíše, kdy a odkud.
  * Údaje celé nahradí, takže chybějící sídlo nebo DIČ smaže i dřívější hodnotu. Registr akce
- * nevolá: údaje z něj dodá volající předem, aby transakce nečekala na síť.
+ * nevolá: údaje z něj načte volající předem. Volající, který na registr čeká, nesmí mít otevřenou
+ * transakci (API to zajišťuje middlewarem `company.without_transaction`, tah parťáka `actingFor`).
  */
 final readonly class ConfirmCompanyDetails implements Action
 {

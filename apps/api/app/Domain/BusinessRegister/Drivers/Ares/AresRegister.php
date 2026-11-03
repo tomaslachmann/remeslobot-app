@@ -60,9 +60,10 @@ final class AresRegister implements BusinessRegisterDriver
         if ($response === null) {
             return Lookup::unavailable();
         }
-        if ($response->status() === 400) {
-            // Dotaz, který registr nepřijme (třeba jen interpunkce), je pro seznámení „nenašel“.
-            return $response->json('subKod') === self::TOO_MANY ? Lookup::tooMany() : $this->rejectedQuery($response);
+        // Jiné 400 než „příliš mnoho výsledků“ znamená, že se změnilo API nebo náš požadavek:
+        // hlásí se jako výpadek, aby si ho provoz všiml, ne jako tiché „nenašel“.
+        if ($response->status() === 400 && $response->json('subKod') === self::TOO_MANY) {
+            return Lookup::tooMany();
         }
         $subjects = $response->successful() ? $response->json('ekonomickeSubjekty') : null;
         $total = $response->json('pocetCelkem');
@@ -110,19 +111,13 @@ final class AresRegister implements BusinessRegisterDriver
         }
     }
 
+    /** Do logu jde stav a kód chyby ARES, ne dotaz ani tělo (u OSVČ osobní údaje). */
     private function unexpected(Response $response): Lookup
     {
-        Log::warning('ARES vrátil nečekanou odpověď.', ['status' => $response->status()]);
+        $code = $response->json('subKod');
+        Log::warning('ARES vrátil nečekanou odpověď.', ['status' => $response->status(), 'code' => is_string($code) ? $code : null]);
 
         return Lookup::unavailable();
-    }
-
-    private function rejectedQuery(Response $response): Lookup
-    {
-        $code = $response->json('subKod');
-        Log::info('ARES dotaz jménem nepřijal.', ['code' => is_string($code) ? $code : null]);
-
-        return Lookup::notFound();
     }
 
     private static function config(string $key): string

@@ -6,6 +6,7 @@ use App\Domain\BusinessRegister\Drivers\BusinessRegisterDriver;
 use App\Domain\BusinessRegister\Ico;
 use App\Domain\BusinessRegister\Lookup;
 use App\Domain\BusinessRegister\RegisteredBusiness;
+use Closure;
 
 /**
  * Registr bez sítě pro testy. Odpovědi se mu nastaví předem: subjekty podle IČO a na přesný
@@ -25,6 +26,9 @@ final class FakeBusinessRegister implements BusinessRegisterDriver
     /** @var list<string> */
     private array $queries = [];
 
+    /** @var (Closure(): void)|null */
+    private ?Closure $onLookup = null;
+
     public function name(): string
     {
         return 'fake';
@@ -32,6 +36,7 @@ final class FakeBusinessRegister implements BusinessRegisterDriver
 
     public function findByIco(Ico $ico): Lookup
     {
+        $this->onLookup?->__invoke();
         $business = $this->byIco[$ico->value] ?? null;
 
         return match (true) {
@@ -43,6 +48,7 @@ final class FakeBusinessRegister implements BusinessRegisterDriver
 
     public function searchByName(string $query, int $limit): Lookup
     {
+        $this->onLookup?->__invoke();
         $this->queries[] = $query;
         $answer = $this->answers[$query] ?? [];
 
@@ -78,6 +84,12 @@ final class FakeBusinessRegister implements BusinessRegisterDriver
     public function unavailable(bool $down = true): void
     {
         $this->down = $down;
+    }
+
+    /** Zavolá se při každém dotazu do registru (test tak ověří, v jakém stavu volající čeká na síť). */
+    public function onLookup(Closure $probe): void
+    {
+        $this->onLookup = $probe;
     }
 
     /** @return list<string> dotazy jménem v pořadí, jak přišly */

@@ -5,7 +5,8 @@ namespace App\Domain\BusinessRegister;
 /**
  * Ekonomický subjekt, jak ho vede registr: to, co řemeslník potvrzuje ťuknutím.
  *
- * `vatPayer` je aktivní registrace v registru plátců DPH; samotné DIČ plátcovství neznamená.
+ * `vatPayer` je aktivní registrace v registru plátců DPH nebo ve skupině DPH; samotné DIČ
+ * plátcovství neznamená. U člena skupiny DPH je `dic` DIČ skupiny. Zaniklý subjekt má `ceasedOn`.
  * Data jsou ve tvaru `Y-m-d`.
  */
 final readonly class RegisteredBusiness

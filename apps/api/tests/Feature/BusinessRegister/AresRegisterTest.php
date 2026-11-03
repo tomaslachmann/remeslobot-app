@@ -52,13 +52,31 @@ it('hledá jménem s dotazem beze změny a limitem, přeskočí subjekt bez IČO
 it('víc výsledků, než ARES vrátí, je too_many; prázdný seznam not_found', function () {
     Http::fakeSequence(ARES.'ekonomicke-subjekty/vyhledat')
         ->push(['kod' => 'CHYBA_VSTUPU', 'popis' => 'Zadaný dotaz vrací příliš mnoho výsledků.', 'subKod' => 'VYSTUP_PRILIS_MNOHO_VYSLEDKU'], 400)
-        ->push(['pocetCelkem' => 0, 'ekonomickeSubjekty' => []])
-        ->push(['kod' => 'CHYBA_VSTUPU', 'subKod' => 'VSTUP_NEVALIDNI_FORMAT_ATRIBUTU'], 400);
+        ->push(['pocetCelkem' => 0, 'ekonomickeSubjekty' => []]);
     $ares = app(AresRegister::class);
 
     expect($ares->searchByName('Novák', 10)->status)->toBe(LookupStatus::TooMany)
-        ->and($ares->searchByName('Hájek podlahy Praha', 10)->status)->toBe(LookupStatus::NotFound)
-        ->and($ares->searchByName('???', 10)->status)->toBe(LookupStatus::NotFound);
+        ->and($ares->searchByName('Hájek podlahy Praha', 10)->status)->toBe(LookupStatus::NotFound);
+});
+
+it('jiné 400 od ARES je unavailable s varováním v logu, ne tiché not_found', function () {
+    Log::spy();
+    Http::fake([ARES.'*' => Http::response(['kod' => 'CHYBA_VSTUPU', 'subKod' => 'VSTUP_NEVALIDNI_FORMAT_ATRIBUTU'], 400)]);
+
+    expect(app(AresRegister::class)->searchByName('???', 10)->status)->toBe(LookupStatus::Unavailable);
+    Log::shouldHaveReceived('warning')->once()->with('ARES vrátil nečekanou odpověď.', ['status' => 400, 'code' => 'VSTUP_NEVALIDNI_FORMAT_ATRIBUTU']);
+});
+
+it('člen skupiny DPH je plátce s DIČ skupiny', function () {
+    $subject = aresFixture('subject-praha.json');
+    $subject['seznamRegistraci']['stavZdrojeDph'] = 'NEEXISTUJICI';
+    $subject['seznamRegistraci']['stavZdrojeSkDph'] = 'AKTIVNI';
+    $subject['dicSkDph'] = 'CZ699000001';
+    Http::fake([ARES.'*' => Http::response($subject)]);
+
+    $business = app(AresRegister::class)->findByIco(Ico::parse('08812349'))->single();
+
+    expect([$business->vatPayer, $business->dic])->toBe([true, 'CZ699000001']);
 });
 
 it('IČO, které ARES nevede, je not_found', function () {

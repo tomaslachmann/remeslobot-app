@@ -6,6 +6,8 @@ use App\Domain\Users\AccessTokens;
 use App\Models\User;
 use App\Support\Tenancy\CompanyContext;
 use Illuminate\Support\Facades\DB;
+use Illuminate\Testing\TestResponse;
+use Symfony\Component\HttpFoundation\Response;
 use Tests\Support\Users\SignIns;
 use Tests\TestCase;
 
@@ -20,6 +22,17 @@ final class CompanyDetailsApi
         $user->id = (string) app(AccessTokens::class)->userId($token);
 
         return ['token' => $token, 'company' => (string) $test->withToken($token)->getJson('/api/me')->json('companies.0.id'), 'user' => $user];
+    }
+
+    /**
+     * Hledání v registru tak, jak ho posílá mobil i seznámení: POST s JSON tělem.
+     *
+     * @param  array<string, mixed>  $body
+     * @return TestResponse<Response>
+     */
+    public static function search(TestCase $test, string $token, string $company, array $body): TestResponse
+    {
+        return $test->withToken($token)->postJson("/api/companies/{$company}/business-register/search", $body);
     }
 
     public static function version(TestCase $test, string $token, string $company): int

@@ -2,6 +2,7 @@
 
 use App\Domain\Actions\Rejection;
 use App\Http\Middleware\ActForCompany;
+use App\Http\Middleware\ActForCompanyWithoutTransaction;
 use App\Http\Middleware\AuthenticateUser;
 use Illuminate\Foundation\Application;
 use Illuminate\Foundation\Configuration\Exceptions;
@@ -18,7 +19,13 @@ return Application::configure(basePath: dirname(__DIR__))
     ->withMiddleware(function (Middleware $middleware): void {
         // `user` ověří token a pustí požadavek v kontextu uživatele, `company` za ním otevře
         // kontext firmy jen aktivnímu členovi (#13).
-        $middleware->alias(['user' => AuthenticateUser::class, 'company' => ActForCompany::class]);
+        // `company.without_transaction` ověří totéž v krátké transakci a kontroler pustí mimo ni,
+        // pro požadavky čekající na síť (ARES, #74).
+        $middleware->alias([
+            'user' => AuthenticateUser::class,
+            'company' => ActForCompany::class,
+            'company.without_transaction' => ActForCompanyWithoutTransaction::class,
+        ]);
     })
     ->withExceptions(function (Exceptions $exceptions): void {
         $exceptions->render(fn (Rejection $error) => response()->json(['code' => $error->reasonCode, 'message' => $error->getMessage()], 422));

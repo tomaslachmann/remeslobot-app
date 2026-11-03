@@ -2,11 +2,12 @@ packages:
   - apps/mobile
   - apps/gateway
   - packages/*
+  - scripts
 allowBuilds:
   esbuild: true
 # Nová verze balíčku smí do lockfile až dva týdny po vydání (20160 minut).
 minimumReleaseAge: 20160
 minimumReleaseAgeExclude:
   # Výjimka končí 11. 11. 2026: @types/node 26.6.6 (vydán 28. 10. 2026) vyžadují
-  # packages/contracts a apps/gateway (^26.6.6). Pak tenhle řádek smaž.
+  # packages/contracts, apps/gateway a scripts (^26.6.6). Pak tenhle řádek smaž.
   - '@types/node'

@@ -1,0 +1,12 @@
+{
+  "name": "@remeslobot/scripts",
+  "private": true,
+  "type": "module",
+  "scripts": {
+    "test": "node --test",
+    "typecheck": "tsc --noEmit"
+  },
+  "devDependencies": {
+    "@types/node": "^26.6.6"
+  }
+}

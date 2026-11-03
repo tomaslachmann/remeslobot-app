@@ -10,7 +10,7 @@ use Illuminate\Console\Command;
  * Zapíše otisky nových znění právních dokumentů do záznamu vydaných znění (#176). Pouští se
  * po přidání nové verze; změněné nebo smazané vydané znění odmítne a nezapíše nic. Mimo
  * produkci (UsersServiceProvider). Že se záznam vůči main jen rozšiřuje, hlídá CI
- * (`scripts/check-published-legal-texts.mjs`).
+ * (`scripts/check-published-legal-texts.ts`).
  */
 final class RecordLegalTextsCommand extends Command
 {

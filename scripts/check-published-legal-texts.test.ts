@@ -1,32 +1,21 @@
-import { test } from 'node:test';
+import { test, type TestContext } from 'node:test';
 import assert from 'node:assert/strict';
-import { mkdtempSync, mkdirSync, rmSync, writeFileSync } from 'node:fs';
-import { tmpdir } from 'node:os';
-import { dirname, join } from 'node:path';
-import { spawnSync, execFileSync } from 'node:child_process';
-import { fileURLToPath } from 'node:url';
+import { runScript, tempRepo } from './shared/temp-repo.ts';
 
-const script = fileURLToPath(new URL('./check-published-legal-texts.mjs', import.meta.url));
+const script = new URL('./check-published-legal-texts.ts', import.meta.url);
 const RECORD = 'apps/api/app/Domain/Users/LegalDocuments/published.json';
 
-function fixture(t) {
-  const root = mkdtempSync(join(tmpdir(), 'legal-texts-'));
-  t.after(() => rmSync(root, { recursive: true, force: true }));
-  const git = (...args) => execFileSync('git', args, { cwd: root, encoding: 'utf8' }).trim();
-  git('init', '-q');
+function fixture(t: TestContext) {
+  const { root, git, write } = tempRepo(t, 'legal-texts-');
   git('config', 'user.email', 'test@example.com');
   git('config', 'user.name', 'Test');
-  const record = (entries) => {
-    const file = join(root, RECORD);
-    mkdirSync(dirname(file), { recursive: true });
-    writeFileSync(file, JSON.stringify(entries, null, 4) + '\n');
-  };
+  const record = (entries: Record<string, string>) => write(RECORD, JSON.stringify(entries, null, 4) + '\n');
   const commit = () => {
     git('add', '-A');
     git('commit', '-q', '--allow-empty', '-m', 'x');
     return git('rev-parse', 'HEAD');
   };
-  const run = (base) => spawnSync(process.execPath, [script, base, root], { encoding: 'utf8' });
+  const run = (base: string) => runScript(script, base, root);
   return { record, commit, run };
 }
 

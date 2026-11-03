@@ -10,6 +10,11 @@ use RuntimeException;
  */
 final class TransportFailed extends RuntimeException
 {
+    public static function timeout(): self
+    {
+        return new self('Celkový timeout volání modelu vypršel.');
+    }
+
     public static function rejected(int $status, string $body): self
     {
         $error = json_decode($body, true);

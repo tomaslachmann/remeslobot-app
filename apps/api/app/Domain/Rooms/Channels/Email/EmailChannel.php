@@ -23,4 +23,10 @@ final class EmailChannel implements Channel
     {
         return $this->name();
     }
+
+    /** Mail jde vrátit do konce okna. */
+    public function undoable(): bool
+    {
+        return true;
+    }
 }

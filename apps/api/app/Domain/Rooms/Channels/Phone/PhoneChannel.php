@@ -24,4 +24,10 @@ final class PhoneChannel implements Channel
     {
         return 'sms';
     }
+
+    /** Hovor okno na vrácení nemá. */
+    public function undoable(): bool
+    {
+        return false;
+    }
 }

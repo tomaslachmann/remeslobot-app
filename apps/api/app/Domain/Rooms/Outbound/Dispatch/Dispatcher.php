@@ -1,0 +1,134 @@
+<?php
+
+namespace App\Domain\Rooms\Outbound\Dispatch;
+
+use App\Domain\Actions\Actions;
+use App\Domain\Actions\Actor;
+use App\Domain\Actions\Result;
+use App\Domain\Rooms\Channels\DispatchResult;
+use App\Domain\Rooms\Channels\OutgoingMessage;
+use App\Domain\Rooms\Channels\Transport;
+use App\Domain\Rooms\Channels\Transports;
+use App\Domain\Rooms\Outbound\Actions\ClaimMessage;
+use App\Domain\Rooms\Outbound\Actions\RecordDispatch;
+use App\Domain\Rooms\Outbound\Actions\RecordLookup;
+use App\Domain\Rooms\Outbound\MessageSteps;
+use App\Domain\Rooms\Outbound\OutboundStatus;
+use App\Domain\Rooms\Outbound\Questions\TradesmanQuestions;
+use App\Domain\Rooms\Room;
+use App\Domain\Rooms\RoomMessage;
+use App\Support\Tenancy\CompanyContext;
+use Throwable;
+
+/**
+ * Dispečer odchozích zpráv (datový model §9.4), mimo transakci volajícího. Zralou zprávu ve
+ * frontě vezme ({@see ClaimMessage}: tiché hodiny a přeověření těsně před odesláním), předá ji
+ * odeslání kanálu ({@see Transport}) a zapíše výsledek. Kanál bez registrovaného odeslání
+ * (SMS #37, e-mail #38) nechá zprávu čekat ve frontě; podle kanálu se nevětví.
+ *
+ * Když poskytovatel neodpoví (i výjimka odeslání), zpráva je `unknown` a už se nikdy nepošle
+ * naslepo: dohledá se u poskytovatele, nejvýš {@see self::LOOKUPS}× (jednou za běh plánovače),
+ * a když ani to neukáže výsledek, řemeslník dostane „Poslat znovu?“ (rozhodnutí zakladatele
+ * 3. 11. 2026, bod 5). Zpráva, která zůstala `dispatching` po pádu workeru, je `unknown` taky.
+ */
+final readonly class Dispatcher
+{
+    public const int LOOKUPS = 3;
+
+    public function __construct(
+        private Actions $actions,
+        private Transports $transports,
+        private MessageSteps $steps,
+        private TradesmanQuestions $questions,
+    ) {}
+
+    public function run(string $companyId, string $messageId): void
+    {
+        $message = $this->load($companyId, $messageId);
+        $transport = $message === null ? null : $this->transports->find($message->channel);
+
+        if ($message === null || $transport === null) {
+            return;
+        }
+        match ($message->status) {
+            OutboundStatus::Queued => $this->dispatch($message, $transport),
+            OutboundStatus::Dispatching => $this->record($message, DispatchResult::unknown(), 'stale'),
+            OutboundStatus::Unknown => $this->lookUp($message, $transport),
+            default => null,
+        };
+    }
+
+    private function dispatch(RoomMessage $message, Transport $transport): void
+    {
+        $claim = $this->actions->run(Actor::system($message->company_id), new ClaimMessage($message->id));
+
+        if ($claim->data['outcome'] === 'withdrawn' && is_string($claim->data['reason'])) {
+            $this->steps->withdrawn($message, $claim->invocationId, $claim->data['reason']);
+        }
+        if ($claim->data['outcome'] !== 'dispatching') {
+            return;
+        }
+
+        try {
+            $result = $transport->send($this->outgoing($message));
+        } catch (Throwable $e) {
+            report($e);
+            $result = DispatchResult::unknown();
+        }
+        $this->record($message, $result, 'dispatched');
+    }
+
+    private function lookUp(RoomMessage $message, Transport $transport): void
+    {
+        try {
+            $result = $transport->lookup($this->outgoing($message));
+        } catch (Throwable $e) {
+            report($e);
+            $result = DispatchResult::unknown();
+        }
+        if ($result->status !== OutboundStatus::Unknown) {
+            $this->record($message, $result, 'looked_up');
+
+            return;
+        }
+        // Otázka dřív než poslední započtené dohledání: když se nezaloží, plánovač to zkusí znovu.
+        if ($message->lookups + 1 >= self::LOOKUPS) {
+            $this->questions->deliveryUnknown($message);
+        }
+        $this->actions->run(Actor::system($message->company_id), new RecordLookup($message->id, $message->attempt));
+    }
+
+    private function record(RoomMessage $message, DispatchResult $result, string $step): Result
+    {
+        $recorded = $this->actions->run(
+            Actor::system($message->company_id),
+            new RecordDispatch($message->id, $message->attempt, $result->status, $result->provider, $result->providerMessageId, $result->reason),
+            "outbound:{$message->id}:{$message->attempt}:{$step}",
+        );
+
+        if ($recorded->ok() && $recorded->data['applied'] === true && $result->status === OutboundStatus::Sent) {
+            $this->steps->sent($message, $recorded->invocationId);
+        }
+
+        return $recorded;
+    }
+
+    private function outgoing(RoomMessage $message): OutgoingMessage
+    {
+        $personId = CompanyContext::run($message->company_id, fn () => Room::query()->whereKey($message->room_id)->value('person_id'));
+
+        return new OutgoingMessage(
+            $message->company_id,
+            $message->id,
+            $message->room_id,
+            is_string($personId) ? $personId : null,
+            $message->body,
+            "{$message->id}:{$message->attempt}",
+        );
+    }
+
+    private function load(string $companyId, string $messageId): ?RoomMessage
+    {
+        return CompanyContext::run($companyId, fn () => RoomMessage::query()->find($messageId));
+    }
+}

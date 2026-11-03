@@ -1,0 +1,93 @@
+<?php
+
+namespace App\Domain\Rooms\Outbound\Actions;
+
+use App\Domain\Actions\Action;
+use App\Domain\Actions\ActionContext;
+use App\Domain\Actions\AggregateLookup;
+use App\Domain\Actions\Rejection;
+use App\Domain\Company\Company;
+use App\Domain\People\AssistantMode;
+use App\Domain\People\Person;
+use App\Domain\Rooms\AuthorKind;
+use App\Domain\Rooms\Channels\Channels;
+use App\Domain\Rooms\InitiatedBy;
+use App\Domain\Rooms\Internal\RoomRecords;
+use App\Domain\Rooms\MessageDirection;
+use App\Domain\Rooms\Outbound\Events\MessageQueued;
+use App\Domain\Rooms\Outbound\Limits\InitiatedLimit;
+use App\Domain\Rooms\Outbound\Origins\MessageOrigins;
+use App\Domain\Rooms\Outbound\OutboundStatus;
+use App\Domain\Rooms\Outbound\QuietHours;
+use App\Domain\Rooms\Room;
+use App\Domain\Rooms\RoomMessage;
+
+/**
+ * Zařadí odchozí zprávu parťáka do místnosti ve stavu `queued` (agregát zpráva, §9.4).
+ * Odešle ji až dispečer po commitu: po konci okna na vrácení (mail a SMS 1 minuta, rozhodnutí
+ * zakladatele 3. 11. 2026, bod 1; jinak hned) a u zahajované zprávy po konci tichých hodin.
+ * Strop zahajovaných zpráv hlídá pevná hranice {@see InitiatedLimit} ještě před akcí.
+ *
+ * Režim „mluvím jen já“ pustí jen obsah, který smí ven bez řemeslníka (šablona předání,
+ * schválená odpověď); jiný odmítne `silent_mode`.
+ */
+final readonly class QueueMessage implements Action
+{
+    /** Okno na vrácení zprávy mailem a SMS. */
+    public const int UNDO_SECONDS = 60;
+
+    public function __construct(
+        public string $roomId,
+        public string $channel,
+        public string $body,
+        public InitiatedBy $initiatedBy,
+        public bool $allowedWhenSilent,
+        public string $idempotencyKey,
+        public ?string $template = null,
+        public ?string $proposalId = null,
+        public ?string $approvedBy = null,
+    ) {}
+
+    public function handle(ActionContext $context): array
+    {
+        $room = AggregateLookup::find(Room::class, $this->roomId);
+        RoomRecords::lock($context, $room);
+
+        if (! $this->allowedWhenSilent && $room->person_id !== null
+            && Person::query()->findOrFail($room->person_id)->assistant_mode === AssistantMode::Silent) {
+            throw new Rejection('silent_mode', 'Zákazník je v režimu „mluvím jen já“: dostane jen šablonu předání.');
+        }
+
+        $company = Company::current();
+        $now = now()->toImmutable();
+        $opensAt = app(MessageOrigins::class)->of($this->initiatedBy)->heldByQuietHours()
+            ? app(QuietHours::class)->opensAt($company, $now) ?? throw new Rejection('initiation_closed', 'Řemeslník parťákovi zahajování zpráv vypnul.')
+            : $now;
+
+        $message = RoomMessage::query()->create([
+            'room_id' => $room->id,
+            'direction' => MessageDirection::Outbound,
+            'author_kind' => AuthorKind::Assistant,
+            'channel' => app(Channels::class)->get($this->channel)->name(),
+            'body' => $this->body,
+            'status' => OutboundStatus::Queued,
+            'initiated_by' => $this->initiatedBy,
+            'dispatch_after' => app(Channels::class)->get($this->channel)->undoable() ? $now->addSeconds(self::UNDO_SECONDS) : $now,
+            'held_until' => $opensAt > $now ? $opensAt : null,
+            'local_date' => (string) $company->timezone->localDate($now),
+            'idempotency_key' => $this->idempotencyKey,
+            'template' => $this->template,
+            'proposal_id' => $this->proposalId,
+            'approved_by' => $this->approvedBy,
+        ]);
+        $context->record(MessageQueued::class, $message->id, ['room_id' => $room->id, 'channel' => $message->channel, 'initiated_by' => $this->initiatedBy->value]);
+
+        return [
+            'message_id' => $message->id,
+            'room_id' => $room->id,
+            'status' => OutboundStatus::Queued->value,
+            'dispatch_after' => $message->dispatch_after?->toIso8601ZuluString('microsecond'),
+            'held_until' => $message->held_until?->toIso8601ZuluString('microsecond'),
+        ];
+    }
+}

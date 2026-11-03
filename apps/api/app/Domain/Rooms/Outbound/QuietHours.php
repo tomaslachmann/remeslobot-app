@@ -1,0 +1,54 @@
+<?php
+
+namespace App\Domain\Rooms\Outbound;
+
+use App\Domain\Company\Company;
+use App\Domain\Rooms\Outbound\Settings\InitiationWindow;
+use App\Support\Time\HolidayCalendar;
+use App\Support\Time\NoHolidays;
+use App\Support\Time\WorkingHours;
+use Carbon\CarbonImmutable;
+
+/**
+ * Tiché hodiny zahajovaných zpráv (CONTEXT: Tiché hodiny): zpráva, kterou parťák zahajuje,
+ * smí odejít jen v okně firmy ({@see InitiationWindow}, výchozí Po–Pá 8–18 bez svátků) a nikdy
+ * v pevné zdi 22:00–06:00 času firmy, kterou žádné nastavení nepřebije (rozhodnutí zakladatele
+ * 3. 11. 2026, bod 8). Kontroluje se při zařazení i znovu těsně před odesláním.
+ */
+final readonly class QuietHours
+{
+    /** Bezpečnostní mez hledání průniku okna a zdi; skutečná okna se protnou za pár kroků. */
+    private const int MAX_STEPS = 32;
+
+    public function __construct(private HolidayCalendar $holidays) {}
+
+    /**
+     * Nejbližší okamžik od `$now` (včetně), kdy smí zahajovaná zpráva odejít: `$now`, když
+     * tiché hodiny nejsou; `null`, když okno firmy do roka nezačne (řemeslník zahajování vypnul).
+     * Firma je z aktivního kontextu.
+     */
+    public function opensAt(Company $company, CarbonImmutable $now): ?CarbonImmutable
+    {
+        $window = InitiationWindow::of($company);
+        $wall = self::wall($company);
+        $at = $now;
+
+        for ($step = 0; $step < self::MAX_STEPS; $step++) {
+            $open = $window->nextOpening($at, $this->holidays);
+            $allowed = $open === null ? null : $wall->nextOpening($open, new NoHolidays);
+
+            if ($allowed === null || $allowed->equalTo($open)) {
+                return $allowed;
+            }
+            $at = $allowed;
+        }
+
+        return null;
+    }
+
+    /** Kdy zahajovaná zpráva mimo zeď smí odejít: denně 06:00–22:00 času firmy, i ve svátek. */
+    private static function wall(Company $company): WorkingHours
+    {
+        return WorkingHours::fromArray($company->timezone, array_fill(1, 7, [['06:00', '22:00']]));
+    }
+}

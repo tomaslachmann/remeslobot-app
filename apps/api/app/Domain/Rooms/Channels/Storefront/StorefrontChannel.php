@@ -23,4 +23,10 @@ final class StorefrontChannel implements Channel
     {
         return $this->name();
     }
+
+    /** Živý chat okno na vrácení nemá. */
+    public function undoable(): bool
+    {
+        return false;
+    }
 }

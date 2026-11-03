@@ -25,4 +25,10 @@ interface Channel extends Named
      * se odpovídá SMS na číslo volajícího (ADR 0036). Vybírá ho jen hranice odchozích zpráv.
      */
     public function replyVia(): string;
+
+    /**
+     * Má odchozí zpráva tímto kanálem okno na vrácení (ADR 0038, 0041)? Mail a SMS ano, živý
+     * chat ve výloze a hovor ne: zákazník čeká odpověď hned. Délku okna určuje jádro.
+     */
+    public function undoable(): bool;
 }

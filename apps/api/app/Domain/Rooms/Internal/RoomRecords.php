@@ -42,6 +42,20 @@ final class RoomRecords
     }
 
     /**
+     * Zámek existující místnosti do konce transakce, týž, pod kterým do ní píše příjem
+     * (člověk, rozhovor), takže odchozí zpráva (#36) dostane pořadí místnosti jako příchozí.
+     */
+    public static function lock(ActionContext $context, Room $room): void
+    {
+        $key = match (true) {
+            $room->person_id !== null => "person:{$room->person_id}",
+            $room->conversation_key !== null => "conversation:{$room->conversation_key}",
+            default => "room:{$room->id}",
+        };
+        TransactionLock::acquire(self::LOCK_SCOPE, "{$context->companyId()}:{$key}");
+    }
+
+    /**
      * Uložený tvar klíče rozhovoru: `{kanál}:` a otisk klíče (SHA-256), takže délka ani tvar
      * klíče od poskytovatele nevadí. Prázdný klíč nebo samé mezery nejsou žádný rozhovor.
      */

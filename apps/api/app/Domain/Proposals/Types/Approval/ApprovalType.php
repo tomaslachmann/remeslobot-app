@@ -23,6 +23,8 @@ use App\Domain\Proposals\Types\Settlement;
  */
 final readonly class ApprovalType implements ProposalType
 {
+    public const string NAME = 'approval';
+
     private const string APPROVE = 'approve';
 
     private const string DECLINE = 'decline';
@@ -31,7 +33,7 @@ final readonly class ApprovalType implements ProposalType
 
     public function name(): string
     {
-        return 'approval';
+        return self::NAME;
     }
 
     public function validate(array $payload, SubjectRef $subject): void

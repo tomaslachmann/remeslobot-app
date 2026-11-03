@@ -25,4 +25,10 @@ final class ShareChannel implements Channel
     {
         return $this->name();
     }
+
+    /** Sdílení je jen příchozí cesta, okno na vrácení nemá. */
+    public function undoable(): bool
+    {
+        return false;
+    }
 }

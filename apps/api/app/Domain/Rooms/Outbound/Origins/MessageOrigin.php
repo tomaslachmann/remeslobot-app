@@ -1,0 +1,25 @@
+<?php
+
+namespace App\Domain\Rooms\Outbound\Origins;
+
+use App\Domain\Rooms\InitiatedBy;
+use App\Domain\Rooms\RoomsServiceProvider;
+use App\Support\Registry\Named;
+
+/**
+ * Původ odchozí zprávy (CONTEXT: Původ zprávy; ADR 0041) jako modul v podsložce `Origins`
+ * registrovaný pod {@see RoomsServiceProvider::ORIGINS}. Jméno je hodnota {@see InitiatedBy}
+ * v `room_messages.initiated_by`. Odchozí zprávy se podle původu nevětví, jen se ho ptají,
+ * které pevné hranice zpráva nese.
+ */
+interface MessageOrigin extends Named
+{
+    /** Drží zprávu tiché hodiny firmy a pevná zeď 22:00–06:00? */
+    public function heldByQuietHours(): bool;
+
+    /** Počítá se zpráva do stropu zahajovaných zpráv témuž zákazníkovi za den? */
+    public function countsTowardLimit(): bool;
+
+    /** Přeověří se zpráva těsně před odesláním (může mezitím přestat platit)? */
+    public function rechecked(): bool;
+}

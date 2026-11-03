@@ -23,4 +23,10 @@ final class SmsChannel implements Channel
     {
         return $this->name();
     }
+
+    /** SMS jde vrátit do konce okna. */
+    public function undoable(): bool
+    {
+        return true;
+    }
 }

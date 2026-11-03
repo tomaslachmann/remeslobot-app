@@ -3,6 +3,7 @@
 namespace App\Support\Time;
 
 use Carbon\CarbonImmutable;
+use DateTimeInterface;
 use InvalidArgumentException;
 
 /**
@@ -101,6 +102,27 @@ final readonly class WorkingHours
             fn (array $ranges) => array_map(fn (array $range) => [(string) $range[0], (string) $range[1]], $ranges),
             $this->week,
         );
+    }
+
+    /**
+     * Nejbližší okamžik od `$from` (včetně), který leží v pracovní době: `$from` samo, když
+     * v ní je, jinak začátek nejbližšího dalšího úseku. Svátky přeskočí. `null`, když do
+     * `$days` dní (počítáno od dne firmy okamžiku `$from`) žádný úsek nezačne (prázdný týden).
+     */
+    public function nextOpening(DateTimeInterface $from, HolidayCalendar $holidays, int $days = 366): ?CarbonImmutable
+    {
+        $instant = CarbonImmutable::instance($from)->utc();
+        $date = $this->timezone->localDate($instant);
+
+        for ($day = 0; $day < $days; $day++, $date = $date->next()) {
+            foreach ($this->on($date, $holidays) as [$start, $end]) {
+                if ($end > $instant) {
+                    return $start > $instant ? $start : $instant;
+                }
+            }
+        }
+
+        return null;
     }
 
     /**

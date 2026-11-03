@@ -31,6 +31,11 @@ function channel(string $name, ?string $identifierType, ?string $replyVia = null
         {
             return $this->via;
         }
+
+        public function undoable(): bool
+        {
+            return false;
+        }
     };
 }
 

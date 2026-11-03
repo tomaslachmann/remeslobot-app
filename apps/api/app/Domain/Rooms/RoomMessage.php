@@ -2,7 +2,9 @@
 
 namespace App\Domain\Rooms;
 
+use App\Domain\Rooms\Outbound\OutboundStatus;
 use App\Support\Tenancy\BelongsToCompany;
+use Carbon\CarbonImmutable;
 use Illuminate\Database\Eloquent\Concerns\HasUuids;
 use Illuminate\Database\Eloquent\Model;
 
@@ -21,6 +23,17 @@ use Illuminate\Database\Eloquent\Model;
  * @property string|null $provider
  * @property string|null $provider_message_id
  * @property int $version
+ * @property OutboundStatus|null $status stav odchozí zprávy (§9.4), příchozí ho nemá
+ * @property InitiatedBy|null $initiated_by původ odchozí zprávy
+ * @property CarbonImmutable|null $dispatch_after konec okna na vrácení
+ * @property CarbonImmutable|null $held_until zadržení tichými hodinami
+ * @property string|null $local_date den firmy při zařazení odchozí zprávy
+ * @property string|null $idempotency_key
+ * @property string|null $template šablona zprávy
+ * @property string|null $proposal_id návrh, kterým odpověď schválil řemeslník
+ * @property string|null $approved_by kdo odpověď schválil
+ * @property int $attempt pokus o odeslání
+ * @property int $lookups dohledání u poskytovatele v tomto pokusu
  */
 final class RoomMessage extends Model
 {
@@ -50,6 +63,14 @@ final class RoomMessage extends Model
         return [
             'direction' => MessageDirection::class,
             'author_kind' => AuthorKind::class,
+            'status' => OutboundStatus::class,
+            'initiated_by' => InitiatedBy::class,
+            'dispatch_after' => 'immutable_datetime',
+            'held_until' => 'immutable_datetime',
+            'delivered_at' => 'immutable_datetime',
+            'read_at' => 'immutable_datetime',
+            'attempt' => 'integer',
+            'lookups' => 'integer',
             'version' => 'integer',
         ];
     }

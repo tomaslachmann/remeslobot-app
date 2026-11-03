@@ -21,14 +21,25 @@ import { useRegistrationTexts } from './useRegistrationTexts';
 export function ConsentsScreen() {
   const router = useRouter();
   const services = useServices();
-  const { texts, failed, reload } = useRegistrationTexts();
+  const { state, reload } = useRegistrationTexts();
   const [accepted, setAccepted] = useState<ReadonlySet<ConsentName>>(new Set());
   const [error, setError] = useState<string | null>(null);
   const action = useCallback((key: RequestKey, registration: Registration) => register(services, registration, key), [services]);
   const { run, busy } = useIdempotentWrite(action);
 
-  if (texts === null && failed) return <Screen title="Registraci teď nejde dokončit." error="Texty registrace se nepodařilo načíst. Zkus to později." />;
-  if (texts === null) return <Loading />;
+  if (state.status === 'failed') {
+    return (
+      <Screen
+        title="Registraci teď nejde dokončit."
+        error="Texty registrace se nepodařilo načíst. Zkus to znovu."
+        actions={<Button label="Zkusit znovu" onPress={reload} />}
+      />
+    );
+  }
+  if (state.texts === null) return <Loading />;
+  const { texts } = state;
+  // Nové znění se načítá: staré texty zůstanou vidět, ale nejde je potvrdit.
+  const reloading = state.status === 'loading';
   const registration = registrationOf(texts, accepted);
 
   const toggle = (name: ConsentName) => {
@@ -56,10 +67,10 @@ export function ConsentsScreen() {
       title={texts.title}
       subtitle={texts.explanation}
       error={error}
-      actions={<Button label={texts.submit} onPress={() => void submit()} disabled={registration === null} busy={busy} />}
+      actions={<Button label={texts.submit} onPress={() => void submit()} disabled={registration === null || reloading} busy={busy} />}
     >
       {texts.consents.map((field) => (
-        <Checkbox key={field.name} label={field.label} checked={accepted.has(field.name)} onToggle={() => toggle(field.name)} />
+        <Checkbox key={field.name} label={field.label} checked={accepted.has(field.name)} disabled={reloading} onToggle={() => toggle(field.name)} />
       ))}
       <Text style={styles.notice}>{texts.note}</Text>
       {/* TODO(#178): pod textem samostatný odkaz „Zásady ochrany osobních údajů“, který otevře

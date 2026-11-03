@@ -1,38 +1,16 @@
-import { useCallback, useEffect, useState } from 'react';
+import { useEffect, useState, useSyncExternalStore } from 'react';
 import { useServices } from '../services/ServicesContext';
-import type { RegistrationTexts } from './RegistrationTexts';
+import { RegistrationTextsLoader, type TextsState } from './RegistrationTextsLoader';
 
-/**
- * Texty obrazovky registrace ze zdroje služeb; `null`, dokud se nenačtou. `reload` je načte
- * znovu (nové znění souhlasů); do té doby zůstanou původní, při chybě `failed`.
- */
-export function useRegistrationTexts(): { texts: RegistrationTexts | null; failed: boolean; reload: () => void } {
+/** Texty obrazovky registrace ze zdroje služeb a `reload` pro nové znění či „Zkusit znovu“. */
+export function useRegistrationTexts(): { state: TextsState; reload: () => void } {
   const { registrationTexts } = useServices();
-  const [texts, setTexts] = useState<RegistrationTexts | null>(null);
-  const [failed, setFailed] = useState(false);
-  const [attempt, setAttempt] = useState(0);
+  const [loader] = useState(() => new RegistrationTextsLoader(registrationTexts));
+  const state = useSyncExternalStore(loader.subscribe, loader.state);
 
   useEffect(() => {
-    let active = true;
-    registrationTexts.load().then(
-      (loaded) => {
-        if (!active) return;
-        setTexts(loaded);
-        setFailed(false);
-      },
-      () => {
-        if (!active) return;
-        setTexts(null);
-        setFailed(true);
-      },
-    );
+    void loader.load();
+  }, [loader]);
 
-    return () => {
-      active = false;
-    };
-  }, [registrationTexts, attempt]);
-
-  const reload = useCallback(() => setAttempt((count) => count + 1), []);
-
-  return { texts, failed, reload };
+  return { state, reload: () => void loader.load() };
 }

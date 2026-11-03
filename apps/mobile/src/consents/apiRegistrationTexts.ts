@@ -29,6 +29,7 @@ export function registrationTextsOf(documents: LegalDocuments): RegistrationText
     if (document === undefined) throw new RegistrationTextsUnavailable(`Políčko ${name} nemá znění souhlasu.`);
 
     // Jména souhlasů určuje server: dokument je vydal jako povinný souhlas, registrace ho přijme.
+    // TODO(#336): až kontrakt popíše jména souhlasů v GET /legal-documents jako výčet, přetypování odpadne.
     return { name: name as ConsentName, label, version: document.version, hash: document.hash };
   });
   const missing = documents.consents.filter((consent) => !consents.some((field) => field.name === consent.name));

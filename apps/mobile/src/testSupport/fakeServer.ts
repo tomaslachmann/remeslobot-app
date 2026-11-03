@@ -3,7 +3,8 @@ import { createApi } from '../api/createApi';
 import type { SecretStore } from '../storage/SecretStore';
 
 export type Recorded = { method: string; path: string; headers: Headers; body: unknown };
-type Reply = { status: number; body?: unknown } | 'network';
+/** `text`: syrové tělo (např. HTML z proxy) místo JSON. */
+type Reply = { status: number; body?: unknown; text?: string } | 'network';
 type Handler = (request: Recorded) => Reply;
 
 /**
@@ -22,6 +23,8 @@ export function fakeServer(handler: Handler) {
     requests.push(recorded);
     const reply = handler(recorded);
     if (reply === 'network') throw new TypeError('Network request failed');
+
+    if (reply.text !== undefined) return new Response(reply.text, { status: reply.status, headers: { 'Content-Type': 'text/html' } });
 
     return reply.body === undefined ? new Response(null, { status: reply.status }) : Response.json(reply.body, { status: reply.status });
   };

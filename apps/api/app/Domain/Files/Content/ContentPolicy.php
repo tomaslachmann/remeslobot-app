@@ -1,0 +1,82 @@
+<?php
+
+namespace App\Domain\Files\Content;
+
+use App\Domain\Files\FileRejected;
+use finfo;
+use LogicException;
+use RuntimeException;
+
+/** Potvrzený výčet a limity (#146); velikosti MB zde znamenají milion bajtů. */
+final class ContentPolicy
+{
+    private const array LIMITS = [
+        'jpeg' => 20_000_000, 'png' => 20_000_000, 'heic' => 20_000_000,
+        'webp' => 20_000_000, 'pdf' => 20_000_000, 'isdoc' => 5_000_000,
+        'mpeg_four_audio' => 100_000_000, 'aac' => 100_000_000, 'mpeg_audio' => 100_000_000,
+        'ogg_opus' => 100_000_000, 'wav' => 100_000_000,
+        'mpeg_four_video' => 200_000_000, 'mov' => 200_000_000,
+    ];
+
+    public function __construct(private ContentFormats $formats) {}
+
+    /** @return list<string> */
+    public static function supportedFormats(): array
+    {
+        return array_keys(self::LIMITS);
+    }
+
+    /** @param resource $input */
+    public function prepare(mixed $input): PreparedContent
+    {
+        if (! is_resource($input) || get_resource_type($input) !== 'stream') {
+            throw new FileRejected(FileRejected::INVALID_CONTENT, 'Soubor musí být stream.');
+        }
+        $output = fopen('php://temp/maxmemory:2097152', 'w+b');
+        if ($output === false) {
+            throw new RuntimeException('Dočasný stream nelze vytvořit.');
+        }
+        try {
+            $header = fread($input, 8192);
+            if ($header === false || $header === '') {
+                throw new FileRejected(FileRejected::INVALID_CONTENT, 'Soubor je prázdný nebo nečitelný.');
+            }
+            $magic = (new finfo(FILEINFO_MIME_TYPE))->buffer($header);
+            $format = null;
+            foreach ($this->formats->all() as $candidate) {
+                if ($candidate->detect($header, is_string($magic) ? $magic : null)) {
+                    $format = $candidate;
+                    break;
+                }
+            }
+            if ($format === null) {
+                throw new FileRejected(FileRejected::INVALID_CONTENT, 'Typ souboru není povolený.');
+            }
+            $limit = self::LIMITS[$format->name()] ?? throw new LogicException('Chybí limit registrovaného formátu.');
+            $hash = hash_init('sha256');
+            $size = 0;
+            do {
+                $size += strlen($header);
+                if ($size > $limit) {
+                    throw new FileRejected(FileRejected::TOO_LARGE, 'Soubor překračuje povolenou velikost.');
+                }
+                hash_update($hash, $header);
+                if (fwrite($output, $header) !== strlen($header)) {
+                    throw new RuntimeException('Dočasný stream nelze zapsat.');
+                }
+                $header = fread($input, 8192);
+                if ($header === false || ($header === '' && ! feof($input))) {
+                    throw new RuntimeException('Soubor nelze přečíst.');
+                }
+            } while ($header !== '');
+            rewind($output);
+            $format->validate($output);
+            rewind($output);
+
+            return new PreparedContent($output, hash_final($hash), $format->mime(), $size);
+        } catch (\Throwable $e) {
+            fclose($output);
+            throw $e;
+        }
+    }
+}

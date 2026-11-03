@@ -25,7 +25,7 @@ final readonly class ApprovalType implements ProposalType
 {
     public const string NAME = 'approval';
 
-    private const string APPROVE = 'approve';
+    public const string APPROVE = 'approve';
 
     private const string DECLINE = 'decline';
 

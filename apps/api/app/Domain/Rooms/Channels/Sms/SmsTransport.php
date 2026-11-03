@@ -11,8 +11,10 @@ use App\Support\Tenancy\CompanyContext;
 
 /**
  * Odeslání SMS přes port SMS z #13 ({@see SmsSender}, dnes jen fake ovladač, nic neodejde
- * ven). Číslo je telefon člověka místnosti; místnost bez člověka nebo člověk bez čísla nemá
- * kam poslat (`failed`, `no_address`).
+ * ven). Číslo je kontakt druhu, kterým SMS kanál pozná odesílatele, u člověka, kterému zpráva
+ * patří (autor zprávy, na kterou odpovídá; jinak člověk místnosti). Bez člověka nebo čísla
+ * nemá kam poslat (`failed`, `no_address`). Má-li člověk čísel víc, bere nejstarší: příchozí
+ * zpráva číslo odesílatele neukládá (otevřená otázka v PR #186).
  *
  * Moje rozhodnutí (implementace, #36): port SMS zatím nevrací ID u poskytovatele a neumí
  * dohledání, takže dohledání vrátí „pořád se neví“ a o opakování rozhodne řemeslník. Operátora
@@ -20,7 +22,7 @@ use App\Support\Tenancy\CompanyContext;
  */
 final readonly class SmsTransport implements Transport
 {
-    public function __construct(private SmsSender $sender) {}
+    public function __construct(private SmsSender $sender, private SmsChannel $channel) {}
 
     public function name(): string
     {
@@ -51,7 +53,7 @@ final readonly class SmsTransport implements Transport
         }
         $phone = CompanyContext::run($message->companyId, fn () => PersonIdentifier::query()
             ->where('person_id', $message->personId)
-            ->where('type', 'phone')
+            ->where('type', $this->channel->senderIdentifierType())
             ->orderBy('created_at')
             ->value('value_normalized'));
 

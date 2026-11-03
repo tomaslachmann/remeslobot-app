@@ -15,6 +15,7 @@ use App\Domain\Rooms\RoomMessage;
  * Řemeslník ťukne „Vrátit“: zpráva, která ještě čeká ve frontě (okno na vrácení, tiché hodiny),
  * se neodešle a zůstane v místnosti ve stavu `undone` (ADR 0038). Jakmile ji dispečer vzal
  * k odeslání, vrátit nejde (`already_dispatched`); zámek zprávy oba kroky řadí za sebou.
+ * Vrácená zpráva vrátit jde znovu beze změny, stažená nebo neodeslaná ne (`not_queued`).
  */
 final readonly class UndoMessage implements Action
 {
@@ -27,8 +28,15 @@ final readonly class UndoMessage implements Action
         }
         $message = LockedAggregate::find(RoomMessage::class, $this->messageId);
 
+        // Druhé ťuknutí na už vrácenou zprávu je úspěch beze změny.
+        if ($message->status === OutboundStatus::Undone) {
+            return ['message_id' => $message->id, 'status' => OutboundStatus::Undone->value];
+        }
+        if ($message->status === null || in_array($message->status, OutboundStatus::dropped(), true)) {
+            throw new Rejection('not_queued', 'Zpráva nečeká na odeslání a neodejde, není co vracet.', ['status' => $message->status?->value]);
+        }
         if ($message->status !== OutboundStatus::Queued) {
-            throw new Rejection('already_dispatched', 'Zpráva už odešla nebo se odesílá, vrátit ji nejde.', ['status' => $message->status?->value]);
+            throw new Rejection('already_dispatched', 'Zpráva už odešla nebo se odesílá, vrátit ji nejde.', ['status' => $message->status->value]);
         }
         StatusChange::apply($context, $message, OutboundStatus::Undone);
 

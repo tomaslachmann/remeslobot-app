@@ -7,8 +7,10 @@ use App\Domain\Actions\Rejection;
 use App\Domain\Actions\Result;
 use App\Domain\Proposals\Commands\ApprovedCommand;
 use App\Domain\Proposals\Commands\DeferredCommand;
+use App\Domain\Proposals\Proposal;
 use App\Domain\Proposals\Subjects\Room\RoomSubject;
 use App\Domain\Proposals\Subjects\SubjectRef;
+use App\Domain\Proposals\TurnOrigins;
 use App\Domain\Proposals\Types\PayloadFields;
 use App\Domain\Rooms\InitiatedBy;
 use App\Domain\Rooms\Outbound\ApprovedReply;
@@ -21,6 +23,11 @@ use App\Domain\Rooms\Outbound\CustomerOutbox;
  * je v obsahu návrhu, takže ho kryje otisk i podpis a po vzniku se změnit nedá. Odesílá
  * parťák (`Actor::assistant`), schvalující řemeslník je v datech zprávy.
  *
+ * Původ z obsahu je jen tvrzení parťáka. Platí, jen když ho dovolí tah, který návrh založil
+ * ({@see TurnOrigins}), a `reply` navíc jen s `reply_to_input_id`; jinak se zpráva bere jako
+ * `assistant` (zeď 22–06, tiché hodiny, strop). Moje rozhodnutí (manažer): hranice nesmí jít
+ * obejít daty od parťáka; zakladatel se ještě vyjádří (review #186, otázka 3).
+ *
  * Zprávu předá stejnou hranicí jako tah ({@see CustomerOutbox}): kanál, persona a oznámení AI
  * platí i pro schválenou odpověď. Vstup místnosti, na který odpověď odpovídá
  * (`reply_to_input_id`, z tahu, který návrh založil), určí kanál; `null` (Hlídač, diktát bez
@@ -31,7 +38,7 @@ use App\Domain\Rooms\Outbound\CustomerOutbox;
  */
 final readonly class CustomerReplyCommand implements DeferredCommand
 {
-    public function __construct(private CustomerOutbox $outbox) {}
+    public function __construct(private CustomerOutbox $outbox, private TurnOrigins $origins) {}
 
     public function name(): string
     {
@@ -74,9 +81,18 @@ final readonly class CustomerReplyCommand implements DeferredCommand
             $actor,
             $command->subject->id,
             new ApprovedReply($command->proposalId, $input['reply'], $command->approvedBy),
-            InitiatedBy::from($input['initiated_by']),
+            $this->origin(InitiatedBy::from($input['initiated_by']), $command->proposalId, $input['reply_to_input_id']),
             $command->idempotencyKey,
             $input['reply_to_input_id'],
         );
+    }
+
+    /** Tvrzený původ, pokud ho dovolí tah návrhu; jinak `assistant` (nejpřísnější hranice). */
+    private function origin(InitiatedBy $claimed, string $proposalId, ?string $replyTo): InitiatedBy
+    {
+        $turnId = Proposal::query()->whereKey($proposalId)->value('turn_id');
+        $allowed = is_string($turnId) ? $this->origins->allowed($turnId) : null;
+
+        return $claimed === $allowed && ($claimed !== InitiatedBy::Reply || $replyTo !== null) ? $claimed : InitiatedBy::Assistant;
     }
 }

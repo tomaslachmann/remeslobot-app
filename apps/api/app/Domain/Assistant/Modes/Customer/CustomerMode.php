@@ -70,6 +70,12 @@ final readonly class CustomerMode implements TurnMode
         return ['storefront', 'email', 'sms', 'share'];
     }
 
+    /** Návrh z rozhovoru se zákazníkem odpovídá na jeho zprávu. */
+    public function proposalOrigin(): InitiatedBy
+    {
+        return InitiatedBy::Reply;
+    }
+
     public function finish(TurnEnd $end): FallbackReason
     {
         return FallbackReason::NoCustomerReply;

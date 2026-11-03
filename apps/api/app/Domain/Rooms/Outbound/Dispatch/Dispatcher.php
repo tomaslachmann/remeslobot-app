@@ -6,16 +6,13 @@ use App\Domain\Actions\Actions;
 use App\Domain\Actions\Actor;
 use App\Domain\Actions\Result;
 use App\Domain\Rooms\Channels\DispatchResult;
-use App\Domain\Rooms\Channels\OutgoingMessage;
 use App\Domain\Rooms\Channels\Transport;
 use App\Domain\Rooms\Channels\Transports;
 use App\Domain\Rooms\Outbound\Actions\ClaimMessage;
 use App\Domain\Rooms\Outbound\Actions\RecordDispatch;
 use App\Domain\Rooms\Outbound\Actions\RecordLookup;
-use App\Domain\Rooms\Outbound\MessageSteps;
 use App\Domain\Rooms\Outbound\OutboundStatus;
 use App\Domain\Rooms\Outbound\Questions\TradesmanQuestions;
-use App\Domain\Rooms\Room;
 use App\Domain\Rooms\RoomMessage;
 use App\Support\Tenancy\CompanyContext;
 use Throwable;
@@ -42,7 +39,6 @@ final readonly class Dispatcher
     public function __construct(
         private Actions $actions,
         private Transports $transports,
-        private MessageSteps $steps,
         private TradesmanQuestions $questions,
     ) {}
 
@@ -88,16 +84,17 @@ final readonly class Dispatcher
     private function dispatch(RoomMessage $message, Transport $transport): void
     {
         $claim = $this->actions->run(Actor::system($message->company_id), new ClaimMessage($message->id));
+        // Převzetí mohlo zprávě přidat oznámení AI: posílá se text uložený po převzetí.
+        $claimed = $claim->ok() && ($claim->data['outcome'] ?? null) === 'dispatching'
+            ? $this->load($message->company_id, $message->id)[0]
+            : null;
 
-        if ($claim->data['outcome'] === 'withdrawn' && is_string($claim->data['reason'])) {
-            $this->steps->withdrawn($message, $claim->invocationId, $claim->data['reason']);
-        }
-        if ($claim->data['outcome'] !== 'dispatching') {
+        if ($claimed === null) {
             return;
         }
 
         try {
-            $result = $transport->send($this->outgoing($message));
+            $result = $transport->send(Addressee::of($claimed));
         } catch (Throwable $e) {
             report($e);
             $result = DispatchResult::unknown();
@@ -108,7 +105,7 @@ final readonly class Dispatcher
     private function lookUp(RoomMessage $message, Transport $transport): void
     {
         try {
-            $result = $transport->lookup($this->outgoing($message));
+            $result = $transport->lookup(Addressee::of($message));
         } catch (Throwable $e) {
             report($e);
             $result = DispatchResult::unknown();
@@ -127,30 +124,11 @@ final readonly class Dispatcher
 
     private function record(RoomMessage $message, DispatchResult $result, string $step): Result
     {
-        $recorded = $this->actions->run(
+        // Krok „udělal“ zapíše z události změny stavu konzument (OutboundSteps), atomicky se stavem.
+        return $this->actions->run(
             Actor::system($message->company_id),
             new RecordDispatch($message->id, $message->attempt, $result->status, $result->provider, $result->providerMessageId, $result->reason),
             "outbound:{$message->id}:{$message->attempt}:{$step}",
-        );
-
-        if ($recorded->ok() && $recorded->data['applied'] === true && $result->status === OutboundStatus::Sent) {
-            $this->steps->sent($message, $recorded->invocationId);
-        }
-
-        return $recorded;
-    }
-
-    private function outgoing(RoomMessage $message): OutgoingMessage
-    {
-        $personId = CompanyContext::run($message->company_id, fn () => Room::query()->whereKey($message->room_id)->value('person_id'));
-
-        return new OutgoingMessage(
-            $message->company_id,
-            $message->id,
-            $message->room_id,
-            is_string($personId) ? $personId : null,
-            $message->body,
-            "{$message->id}:{$message->attempt}",
         );
     }
 

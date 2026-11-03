@@ -4,7 +4,6 @@ use App\Domain\Assistant\Replies\HandoffTemplate;
 use App\Domain\Rooms\InitiatedBy;
 use App\Domain\Rooms\Outbound\Dispatch\Dispatcher;
 use App\Domain\Rooms\Outbound\OutboundStatus;
-use App\Domain\Steps\StepKind;
 use Tests\Support\Firmy;
 use Tests\Support\Outbound;
 use Tests\Support\Outbound\TestTransport;
@@ -35,7 +34,7 @@ it('poskytovatel neodpověděl (timeout): stav neznámé, dohledání u poskytov
         ->and(Outbound::message($a, $message->id)->status)->toBe(OutboundStatus::Unknown);
 });
 
-it('dohledání ukáže, že zpráva odešla: stav odesláno a krok v deníku, bez otázky', function () {
+it('dohledání ukáže, že zpráva odešla: stav odesláno, bez otázky (krok v deníku: MessageStepsTest)', function () {
     $a = Firmy::vytvor('Hájek podlahy');
     Outbound::at('2026-11-03 10:00');
     $message = Outbound::initiated($a, 'email');
@@ -44,14 +43,10 @@ it('dohledání ukáže, že zpráva odešla: stav odesláno a krok v deníku, b
     TestTransport::$lookup = 'sent';
 
     Outbound::dispatch('2026-11-03 10:02');
-    $steps = Outbound::steps($a);
 
     expect(Outbound::message($a, $message->id))->status->toBe(OutboundStatus::Sent)->provider_message_id->toBe("{$message->id}:1")
         ->and(TestTransport::$sent)->toHaveCount(1)
-        ->and(Outbound::proposals($a))->toBe([])
-        ->and($steps)->toHaveCount(1)
-        ->and($steps[0]->kind)->toBe(StepKind::Did)
-        ->and($steps[0]->result)->toEqual(['message_id' => $message->id, 'initiated_by' => 'assistant', 'status' => 'sent']);
+        ->and(Outbound::proposals($a))->toBe([]);
 });
 
 it('stav neznámé a ani dohledání neukáže výsledek: vznikne otázka „Nevím, jestli … došla. Poslat znovu?“ a nic se znovu nepošle', function () {

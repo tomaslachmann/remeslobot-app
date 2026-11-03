@@ -3,7 +3,6 @@
 use App\Domain\Assistant\Replies\HandoffTemplate;
 use App\Domain\Rooms\InitiatedBy;
 use App\Domain\Rooms\Outbound\OutboundStatus;
-use App\Domain\Steps\StepKind;
 use Tests\Support\Firmy;
 use Tests\Support\Outbound;
 use Tests\Support\Outbound\PaidRecheck;
@@ -96,7 +95,8 @@ it('řemeslník si nastavil psaní do 23, parťák zahajuje zprávu ve 22:30: č
     'okno od 7:00, rozhoduje okno' => ['07:00', '2026-11-04 06:00'],
 ]);
 
-it('zpráva držená tichými hodinami, zákazník mezitím napsal: před odesláním se přeověří, neodejde a v deníku zůstane stopa', function () {
+// Stopu v deníku zapisuje konzument logu: tests/Integration/Rooms/Outbound/MessageStepsTest.php.
+it('zpráva držená tichými hodinami, zákazník mezitím napsal: před odesláním se přeověří a neodejde', function () {
     $a = Firmy::vytvor('Hájek podlahy');
     Outbound::at('2026-11-03 20:00');
     $customer = Outbound::customer($a, 'sms');
@@ -105,13 +105,9 @@ it('zpráva držená tichými hodinami, zákazník mezitím napsal: před odesl�
     Rooms::sms($a, '+420731000111', 'Už jsem to vyřešil.');
 
     Outbound::dispatch('2026-11-04 08:00');
-    $steps = Outbound::steps($a);
 
-    expect(Outbound::message($a, $message->id)->status)->toBe(OutboundStatus::Withdrawn)
-        ->and(Outbound::sms())->toBe([])
-        ->and($steps)->toHaveCount(1)
-        ->and($steps[0]->kind)->toBe(StepKind::Discarded)
-        ->and($steps[0]->result)->toMatchArray(['message_id' => $message->id, 'initiated_by' => 'assistant', 'status' => 'withdrawn', 'reason' => 'customer_wrote']);
+    expect(Outbound::message($a, $message->id))->status->toBe(OutboundStatus::Withdrawn)->status_reason->toBe('customer_wrote')
+        ->and(Outbound::sms())->toBe([]);
 });
 
 it('zpráva držená tichými hodinami, zákazník mezitím zaplatil: přeověření z jiného modulu ji zastaví bez změny dispečera', function () {
@@ -122,8 +118,7 @@ it('zpráva držená tichými hodinami, zákazník mezitím zaplatil: přeověř
 
     Outbound::dispatch('2026-11-04 08:00');
 
-    expect(Outbound::message($a, $message->id)->status)->toBe(OutboundStatus::Withdrawn)
-        ->and(Outbound::steps($a)[0]->result['reason'] ?? null)->toBe('test_paid')
+    expect(Outbound::message($a, $message->id))->status->toBe(OutboundStatus::Withdrawn)->status_reason->toBe('test_paid')
         ->and(Outbound::sms())->toBe([]);
 });
 
@@ -138,3 +133,16 @@ it('odpověď ani zpráva na pokyn řemeslníka se před odesláním nepřeově�
 
     expect(Outbound::message($a, $message->id)->status)->toBe(OutboundStatus::Sent);
 })->with([InitiatedBy::Reply, InitiatedBy::Tradesman]);
+
+it('zpráva zařazená těsně před zdí 22:00 se při převzetí podrží: posun held_until zvedne verzi zprávy', function () {
+    $a = Firmy::vytvor('Hájek podlahy');
+    Outbound::window($a, array_fill(1, 7, [['06:00', '23:00']]));
+    Outbound::at('2026-11-03 21:59:30');
+    $message = Outbound::initiated($a);
+
+    Outbound::dispatch('2026-11-03 22:00:31');
+
+    expect(Outbound::message($a, $message->id))->status->toBe(OutboundStatus::Queued)->version->toBe($message->version + 1)
+        ->and(Outbound::zulu(Outbound::message($a, $message->id)->held_until))->toBe('2026-11-04 05:00')
+        ->and(Outbound::sms())->toBe([]);
+});

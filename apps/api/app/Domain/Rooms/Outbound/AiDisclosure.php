@@ -7,7 +7,7 @@ use App\Domain\Company\Persona\AssistantPersona;
 /**
  * Oznámení AI (ADR 0033, návrh §6.1): první zpráva parťáka v kanálu místnosti říká, že píše AI
  * asistent nebo asistentka řemeslníka, jménem z persony. Kdy ho zpráva nese, rozhoduje
- * {@see CustomerOutbox} pro všechny odchozí zprávy parťáka, ne volající.
+ * převzetí odchozí zprávy k odeslání ({@see Actions\ClaimMessage}) pro všechny zprávy parťáka.
  */
 final class AiDisclosure
 {

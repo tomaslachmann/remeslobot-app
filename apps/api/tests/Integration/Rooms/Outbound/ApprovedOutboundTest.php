@@ -13,6 +13,7 @@ use Tests\Support\Outbound;
 use Tests\Support\Outbound\ReminderTemplate;
 use Tests\Support\Outbound\TestTransport;
 use Tests\Support\Proposals;
+use Tests\Support\Proposals\FixedTurnOrigins;
 
 /*
  * Odchozí zprávy po odpovědi řemeslníka na návrh (#31): exekutor je konzument logu, proto bez
@@ -77,6 +78,7 @@ it('řemeslník počtvrté za den řekne „napiš Novákovi“: po schválení 
     $a = Firmy::vytvor('Hájek podlahy');
     Outbound::at('2026-11-03 10:00');
     $customer = Outbound::customer($a, 'sms');
+    FixedTurnOrigins::allow(InitiatedBy::Tradesman);
     foreach (range(1, 3) as $ignored) {
         Outbound::send($a, $customer['room'], new ReminderTemplate, InitiatedBy::Assistant);
     }
@@ -87,6 +89,7 @@ it('řemeslník počtvrté za den řekne „napiš Novákovi“: po schválení 
 
     settleOutbound();
     Outbound::dispatch('2026-11-03 10:01');
+    settleOutbound();
     $sent = array_values(array_filter(Outbound::outgoing($a, $customer['room']), fn ($message) => $message->proposal_id === $approval));
 
     expect($sent)->toHaveCount(1)
@@ -101,6 +104,7 @@ it('zákazník v režimu „mluvím jen já“: odpověď, kterou řemeslník sc
     Outbound::at('2026-11-03 10:00');
     $customer = Outbound::customer($a);
     Outbound::silent($a, $customer['person']);
+    FixedTurnOrigins::allow(InitiatedBy::Reply);
     $approval = Proposals::approval($a, $customer['room'], ['type' => 'customer_reply', 'input' => [
         'initiated_by' => 'reply', 'reply' => ['text' => 'Podlaha vyjde na 30 tisíc.'], 'reply_to_input_id' => $customer['input'],
     ]]);
@@ -113,3 +117,45 @@ it('zákazník v režimu „mluvím jen já“: odpověď, kterou řemeslník sc
         ->and($sent[0])->status->toBe(OutboundStatus::Sent)->proposal_id->toBe($approval)
         ->and($sent[0]->body)->toEndWith('Podlaha vyjde na 30 tisíc.');
 });
+
+// Moje rozhodnutí (manažer): hranice nesmí jít obejít daty od parťáka (review #186, S3 a otázka 3).
+it('návrh parťáka s původem reply bez vstupu, na který odpovídá, nejde obejít zeď 22–06', function () {
+    $a = Firmy::vytvor('Hájek podlahy');
+    Outbound::at('2026-11-01 10:00');
+    $customer = Outbound::customer($a, 'sms');
+    FixedTurnOrigins::allow(InitiatedBy::Reply);
+    Outbound::at('2026-11-03 23:00');
+    $approval = Proposals::approval($a, $customer['room'], ['type' => 'customer_reply', 'input' => [
+        'initiated_by' => 'reply', 'reply' => ['text' => 'Ještě jedna věc.'], 'reply_to_input_id' => null,
+    ]]);
+    Proposals::answer($a, Proposals::tradesman($a), $approval, ['decision' => 'approve']);
+
+    settleOutbound();
+    Outbound::dispatch('2026-11-03 23:06');
+    $sent = array_values(array_filter(Outbound::outgoing($a, $customer['room']), fn ($message) => $message->proposal_id === $approval));
+
+    expect($sent[0])->initiated_by->toBe(InitiatedBy::Assistant)->status->toBe(OutboundStatus::Queued)
+        ->and(Outbound::zulu($sent[0]->held_until))->toBe('2026-11-04 07:00')
+        ->and(Outbound::sms())->toBe([]);
+});
+
+it('původ z návrhu platí jen ten, který dovolí tah návrhu; jiný tvrzený původ je assistant', function (?InitiatedBy $allowed, string $claimed, InitiatedBy $expected) {
+    $a = Firmy::vytvor('Hájek podlahy');
+    Outbound::at('2026-11-03 10:00');
+    $customer = Outbound::customer($a, 'sms');
+    FixedTurnOrigins::allow($allowed);
+    $approval = Proposals::approval($a, $customer['room'], ['type' => 'customer_reply', 'input' => [
+        'initiated_by' => $claimed, 'reply' => ['text' => 'Ozvu se.'], 'reply_to_input_id' => $customer['input'],
+    ]]);
+    Proposals::answer($a, Proposals::tradesman($a), $approval, ['decision' => 'approve']);
+
+    settleOutbound();
+    $sent = array_values(array_filter(Outbound::outgoing($a, $customer['room']), fn ($message) => $message->proposal_id === $approval));
+
+    expect($sent[0]->initiated_by)->toBe($expected);
+})->with([
+    'rozhovor se zákazníkem, reply' => [InitiatedBy::Reply, 'reply', InitiatedBy::Reply],
+    'rozhovor se zákazníkem tvrdí tradesman' => [InitiatedBy::Reply, 'tradesman', InitiatedBy::Assistant],
+    'diktát, tradesman' => [InitiatedBy::Tradesman, 'tradesman', InitiatedBy::Tradesman],
+    'návrh bez známého tahu tvrdí reply' => [null, 'reply', InitiatedBy::Assistant],
+]);

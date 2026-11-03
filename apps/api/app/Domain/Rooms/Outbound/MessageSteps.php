@@ -23,6 +23,7 @@ final readonly class MessageSteps
     {
         return $this->record($message->company_id, StepKind::Did, $message->proposal_id, [
             'message_id' => $message->id,
+            'room_id' => $message->room_id,
             'initiated_by' => $message->initiated_by?->value,
             'status' => OutboundStatus::Sent->value,
         ], $invocationId, "outbound:{$message->id}:{$message->attempt}:step");
@@ -32,6 +33,7 @@ final readonly class MessageSteps
     {
         return $this->record($message->company_id, StepKind::Discarded, $message->proposal_id, [
             'message_id' => $message->id,
+            'room_id' => $message->room_id,
             'initiated_by' => $message->initiated_by?->value,
             'status' => OutboundStatus::Withdrawn->value,
             'reason' => $reason,
@@ -39,9 +41,10 @@ final readonly class MessageSteps
     }
 
     /** Pevná hranice zprávu odmítla dřív, než vznikla; krok odkazuje na záznam příkazu. */
-    public function refused(string $companyId, Result $refusal, string $initiatedBy): Result
+    public function refused(string $companyId, string $roomId, Result $refusal, string $initiatedBy): Result
     {
         return $this->record($companyId, StepKind::Discarded, null, [
+            'room_id' => $roomId,
             'initiated_by' => $initiatedBy,
             'outcome' => $refusal->outcome->value,
             'reason' => $refusal->reason,

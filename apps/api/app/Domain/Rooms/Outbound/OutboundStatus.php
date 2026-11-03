@@ -27,14 +27,25 @@ enum OutboundStatus: string
     case Withdrawn = 'withdrawn';
 
     /**
-     * Stavy, ve kterých zpráva k zákazníkovi nedošla a nedojde. Taková zpráva nenese oznámení
-     * AI za další zprávy kanálu ({@see RoomTimeline::assistantWrote()}).
+     * Stavy, ve kterých zpráva k zákazníkovi nedošla a nedojde; v historii místnosti pro model
+     * není ({@see RoomTimeline::before()}).
      *
      * @return list<self>
      */
     public static function dropped(): array
     {
         return [self::Undone, self::Withdrawn, self::Failed];
+    }
+
+    /**
+     * Stavy, ve kterých zpráva k zákazníkovi odešla. Jen taková zpráva řekla za další zprávy
+     * kanálu, že píše AI ({@see RoomTimeline::assistantReached()}).
+     *
+     * @return list<self>
+     */
+    public static function reached(): array
+    {
+        return [self::Sent, self::Delivered, self::Read];
     }
 
     /** Smí zpráva v tomto stavu přejít do `$next`? */

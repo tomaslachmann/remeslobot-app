@@ -39,6 +39,7 @@ final readonly class QueueMessage implements Action
     public function __construct(
         public string $roomId,
         public string $channel,
+        public string $replyToId,
         public string $body,
         public InitiatedBy $initiatedBy,
         public bool $allowedWhenSilent,
@@ -70,6 +71,7 @@ final readonly class QueueMessage implements Action
             'author_kind' => AuthorKind::Assistant,
             'channel' => app(Channels::class)->get($this->channel)->name(),
             'body' => $this->body,
+            'reply_to_id' => $this->replyToId,
             'status' => OutboundStatus::Queued,
             'initiated_by' => $this->initiatedBy,
             'dispatch_after' => app(Channels::class)->get($this->channel)->undoable() ? $now->addSeconds(self::UNDO_SECONDS) : $now,

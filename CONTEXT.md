@@ -330,7 +330,7 @@ Kdo odchozí zprávu zákazníkovi zahájil: parťák sám (Hlídač, urgence), 
 _Kód_: InitiatedBy (`assistant`, `tradesman`, `reply`)
 
 **Tiché hodiny**:
-Doba, kdy parťák zákazníkovi sám nezahajuje zprávy; zpráva počká na začátek okna, ve kterém smí psát. Okno je nastavení firmy (výchozí Po–Pá 8–18, ve svátek ne) a mění ho jen řemeslník. Nad ním platí pevná zeď 22:00–06:00, kterou žádné nastavení nepřebije. Odpovědi a zpráv na pokyn řemeslníka se netýkají.
+Doba, kdy parťák zákazníkovi sám nezahajuje zprávy; zpráva počká na začátek okna, ve kterém smí psát. Okno je nastavení firmy (výchozí Po–Pá 8–18, ve svátek ne) a mění ho jen řemeslník. Nad ním platí pevná zeď 22:00–06:00, kterou žádné nastavení nepřebije. Odpovědi a zprávy na pokyn řemeslníka se netýkají.
 _Kód_: QuietHours, InitiationWindow
 _Avoid_: noční klid, pracovní doba (to je kalendář firmy)
 

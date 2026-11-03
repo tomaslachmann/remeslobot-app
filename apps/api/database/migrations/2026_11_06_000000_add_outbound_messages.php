@@ -28,6 +28,13 @@ return new class extends Migration
             // Den firmy při zařazení (ADR 0038): podle něj se počítá strop zahajovaných zpráv.
             $table->date('local_date')->nullable();
             $table->string('idempotency_key')->nullable();
+            // Příchozí zpráva, na kterou odpověď odpovídá: komu a na jaký kontakt ji poslat.
+            // Bez cizího klíče: výmaz člověka (#73) maže jeho zprávy, odpověď nic neblokuje.
+            $table->uuid('reply_to_id')->nullable();
+            // Kód důvodu posledního stavu (proč zpráva neodešla), pro krok v deníku.
+            $table->string('status_reason', 32)->nullable();
+            // Začíná text oznámením AI? Přidá ho až převzetí k odeslání, nejvýš jednou.
+            $table->boolean('ai_disclosure')->default(false);
             // Šablona zprávy (stálé jméno), nebo návrh, kterým odpověď schválil řemeslník.
             $table->string('template', 32)->nullable();
             CompanyTable::foreign($table, 'proposal_id', 'proposals')->nullable();
@@ -120,7 +127,7 @@ return new class extends Migration
             $table->dropUnique(['company_id', 'idempotency_key']);
             $table->dropForeign(['company_id', 'proposal_id']);
             $table->dropIndex(['company_id', 'proposal_id']);
-            $table->dropColumn(['status', 'initiated_by', 'dispatch_after', 'held_until', 'local_date', 'idempotency_key', 'template', 'proposal_id', 'approved_by', 'attempt', 'lookups', 'delivered_at', 'read_at']);
+            $table->dropColumn(['status', 'initiated_by', 'dispatch_after', 'held_until', 'local_date', 'idempotency_key', 'reply_to_id', 'status_reason', 'ai_disclosure', 'template', 'proposal_id', 'approved_by', 'attempt', 'lookups', 'delivered_at', 'read_at']);
         });
     }
 };

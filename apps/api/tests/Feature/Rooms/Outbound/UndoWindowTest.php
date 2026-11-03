@@ -7,6 +7,7 @@ use App\Domain\Rooms\InitiatedBy;
 use App\Domain\Rooms\Outbound\OutboundStatus;
 use Tests\Support\Firmy;
 use Tests\Support\Outbound;
+use Tests\Support\Outbound\PaidRecheck;
 use Tests\Support\Outbound\ReminderTemplate;
 use Tests\Support\Outbound\TestTransport;
 
@@ -77,17 +78,60 @@ it('vrátit zprávu smí jen řemeslník, parťák ne', function () {
         ->and(Outbound::message($a, $message->id)->status)->toBe(OutboundStatus::Queued);
 });
 
-it('první zpráva parťáka v kanálu nese oznámení AI; vrácená zpráva se nepočítá, oznámení ponese další', function () {
+it('vrácenou zprávu jde vrátit znovu (dvojí ťuknutí) beze změny; staženou vrátit nejde', function () {
+    $a = Firmy::vytvor('Hájek podlahy');
+    Outbound::at('2026-11-03 10:00');
+    $customer = Outbound::customer($a, 'sms');
+    $undone = Outbound::queued($a, Outbound::send($a, $customer['room'], new ReminderTemplate, InitiatedBy::Assistant));
+    $withdrawn = Outbound::queued($a, Outbound::send($a, $customer['room'], new ReminderTemplate, InitiatedBy::Assistant));
+    Outbound::undo($a, $undone->id);
+    PaidRecheck::$paid = [$withdrawn->id];
+    Outbound::dispatch('2026-11-03 10:01');
+    $version = Outbound::message($a, $undone->id)->version;
+
+    $again = Outbound::undo($a, $undone->id);
+    $late = Outbound::undo($a, $withdrawn->id);
+
+    expect($again->ok())->toBeTrue()
+        ->and(Outbound::message($a, $undone->id))->status->toBe(OutboundStatus::Undone)->version->toBe($version)
+        ->and($late->outcome)->toBe(Outcome::Rejected)
+        ->and($late->data)->toMatchArray(['code' => 'not_queued', 'status' => 'withdrawn']);
+});
+
+it('oznámení AI rozhoduje dispečer při převzetí: zpráva zařazená před vrácením první zprávy ho ponese (ADR 0033)', function () {
     $a = Firmy::vytvor('Hájek podlahy');
     Outbound::at('2026-11-03 10:00');
     $customer = Outbound::customer($a, 'sms');
     $send = fn (string $input) => Outbound::queued($a, Outbound::send($a, $customer['room'], new HandoffTemplate, InitiatedBy::Reply, $input));
     $first = $send($customer['input']);
-    Outbound::undo($a, $first->id);
     $second = $send(Outbound::write($a, $customer, 'sms'));
-    $third = $send(Outbound::write($a, $customer, 'sms'));
+    Outbound::undo($a, $first->id);
 
-    expect($first->body)->toStartWith('Dobrý den, jsem Bára, AI asistentka řemeslníka.')
-        ->and($second->body)->toStartWith('Dobrý den, jsem Bára, AI asistentka řemeslníka.')
-        ->and($third->body)->toBe('Tohle vám řekne řemeslník sám, napíšu mu to.');
+    Outbound::dispatch('2026-11-03 10:02');
+    $third = $send(Outbound::write($a, $customer, 'sms'));
+    Outbound::dispatch('2026-11-03 10:04');
+
+    expect($second->body)->toBe('Tohle vám řekne řemeslník sám, napíšu mu to.')
+        ->and(Outbound::message($a, $second->id))->body->toStartWith('Dobrý den, jsem Bára, AI asistentka řemeslníka.')->ai_disclosure->toBeTrue()
+        ->and(Outbound::message($a, $third->id))->body->toBe('Tohle vám řekne řemeslník sám, napíšu mu to.')->ai_disclosure->toBeFalse()
+        ->and(array_column(Outbound::sms(), 'text'))->toBe([
+            'Dobrý den, jsem Bára, AI asistentka řemeslníka. Tohle vám řekne řemeslník sám, napíšu mu to.',
+            'Tohle vám řekne řemeslník sám, napíšu mu to.',
+        ]);
+});
+
+it('opakované předání téhož konce tahu po vrácení dřívější zprávy je jen replay, ne konflikt klíče', function () {
+    $a = Firmy::vytvor('Hájek podlahy');
+    Outbound::at('2026-11-03 10:00');
+    $customer = Outbound::customer($a, 'sms');
+    $earlier = Outbound::queued($a, Outbound::send($a, $customer['room'], new ReminderTemplate, InitiatedBy::Assistant));
+    $send = fn () => Outbound::send($a, $customer['room'], new HandoffTemplate, InitiatedBy::Reply, $customer['input'], 'turn:t-1:final');
+    $first = $send();
+    Outbound::undo($a, $earlier->id);
+
+    $again = $send();
+
+    expect($first->ok())->toBeTrue()
+        ->and($again)->outcome->toBe(Outcome::Ok)->replayed->toBeTrue()
+        ->and($again->data['message_id'])->toBe($first->data['message_id']);
 });

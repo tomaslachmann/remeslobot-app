@@ -152,7 +152,7 @@ it('stažený návrh je v deníku „zahodil“ a v místnosti „staženo“', 
         ->and(settledInRoom($a)[0]['outcome'])->toBe('withdrawn');
 });
 
-it('schválená odpověď zákazníkovi jde za parťáka do místnosti návrhu s initiated_by určeným při vzniku, se schvalujícím a s oznámením AI jako šablona tahu', function (InitiatedBy $initiatedBy) {
+it('schválená odpověď zákazníkovi jde za parťáka do místnosti návrhu se schvalujícím; původ z obsahu bez tahu, který ho dovolí, je assistant', function (InitiatedBy $initiatedBy) {
     [$a] = Firmy::dve();
     $room = Proposals::room($a);
     Proposals::room($a, '+420777000111');
@@ -165,8 +165,7 @@ it('schválená odpověď zákazníkovi jde za parťáka do místnosti návrhu s
 
     $sent = RecordingOutbound::$sent;
     expect($sent)->toHaveCount(1)
-        ->and($sent[0]['message'])->initiatedBy->toBe($initiatedBy)->roomId->toBe($room)->channel->toBe('sms')
-        ->disclosure->toBe('Dobrý den, jsem Bára, AI asistentka řemeslníka.')
+        ->and($sent[0]['message'])->initiatedBy->toBe(InitiatedBy::Assistant)->roomId->toBe($room)->channel->toBe('sms')
         ->and($sent[0]['message']->content)->toBeInstanceOf(ApprovedReply::class)->reply->toEqual($reply)
         ->proposalId->toBe($approval)->approvedBy->toBe($user)
         ->and($sent[0]['actor'])->kind->toBe(ActorKind::Assistant)->companyId->toBe($a->id)->id->toBeNull()

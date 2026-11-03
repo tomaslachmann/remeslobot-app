@@ -11,10 +11,8 @@ use App\Domain\Proposals\Commands\DeferredCommand;
 use App\Domain\Proposals\Subjects\Room\RoomSubject;
 use App\Domain\Proposals\Subjects\SubjectRef;
 use App\Domain\Proposals\Types\PayloadFields;
-use App\Domain\Rooms\MessageDirection;
 use App\Domain\Rooms\Outbound\Actions\RequeueMessage;
-use App\Domain\Rooms\Outbound\OutboundStatus;
-use App\Domain\Rooms\RoomMessage;
+use App\Domain\Rooms\Outbound\CustomerOutbox;
 
 /**
  * „Nevím, jestli … došla. Poslat znovu?“ (#36, rozhodnutí zakladatele 3. 11. 2026, bod 5):
@@ -29,7 +27,7 @@ final readonly class ResendMessageCommand implements DeferredCommand
 {
     public const string NAME = 'resend_message';
 
-    public function __construct(private Actions $actions) {}
+    public function __construct(private Actions $actions, private CustomerOutbox $outbox) {}
 
     public function name(): string
     {
@@ -44,9 +42,7 @@ final readonly class ResendMessageCommand implements DeferredCommand
         if ($subject->type !== RoomSubject::NAME) {
             throw new Rejection('invalid_subject', 'Opakované odeslání patří do místnosti.');
         }
-        $message = RoomMessage::query()->whereKey($messageId)->where('room_id', $subject->id)->where('direction', MessageDirection::Outbound)->first();
-
-        if ($message?->status !== OutboundStatus::Unknown) {
+        if ($messageId === null || ! $this->outbox->deliveryUnknown($subject->id, $messageId)) {
             throw new Rejection('invalid_payload', 'Znovu jde poslat jen odchozí zprávu místnosti, o které se neví, jestli došla.');
         }
     }
@@ -66,6 +62,6 @@ final readonly class ResendMessageCommand implements DeferredCommand
         /** @var array{message_id: string} $input */
         $input = $command->input;
 
-        return $this->actions->run($actor, new RequeueMessage($input['message_id']), $command->idempotencyKey);
+        return $this->actions->run($actor, new RequeueMessage($input['message_id'], $command->proposalId), $command->idempotencyKey);
     }
 }

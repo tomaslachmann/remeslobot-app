@@ -29,6 +29,9 @@ use Illuminate\Database\Eloquent\Model;
  * @property CarbonImmutable|null $held_until zadržení tichými hodinami
  * @property string|null $local_date den firmy při zařazení odchozí zprávy
  * @property string|null $idempotency_key
+ * @property string|null $reply_to_id příchozí zpráva, na kterou odchozí odpovídá
+ * @property string|null $status_reason kód důvodu, proč odchozí zpráva neodešla
+ * @property bool $ai_disclosure začíná text odchozí zprávy oznámením AI
  * @property string|null $template šablona zprávy
  * @property string|null $proposal_id návrh, kterým odpověď schválil řemeslník
  * @property string|null $approved_by kdo odpověď schválil
@@ -69,6 +72,7 @@ final class RoomMessage extends Model
             'held_until' => 'immutable_datetime',
             'delivered_at' => 'immutable_datetime',
             'read_at' => 'immutable_datetime',
+            'ai_disclosure' => 'boolean',
             'attempt' => 'integer',
             'lookups' => 'integer',
             'version' => 'integer',

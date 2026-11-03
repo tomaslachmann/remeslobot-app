@@ -6,16 +6,19 @@ use App\Domain\Actions\Actions;
 use App\Domain\Actions\Actor;
 use App\Domain\Actions\Result;
 use App\Domain\Company\Company;
+use App\Domain\Rooms\Outbound\AiDisclosure;
 use App\Domain\Rooms\Outbound\MessageTemplate;
 use App\Domain\Rooms\Outbound\OutboundMessage;
 use App\Domain\Rooms\Outbound\OutboundMessages;
+use App\Domain\Rooms\RoomTimeline;
+use App\Support\Tenancy\CompanyContext;
 use Illuminate\Support\Str;
 
 /**
  * Odchozí zprávy (#36) v testu: zapamatují si, co dostaly, a zprávu zapíšou do místnosti jako
  * odchozí zprávu parťáka akcí se zadaným klíčem (šablonu vykreslenou s personou, schválenou
- * odpověď jako JSON, obojí s oznámením AI, když ho zpráva nese). S `$rejectWith` zprávu odmítnou
- * výsledkem, ne výjimkou.
+ * odpověď jako JSON). Oznámení AI předřadí jako dispečer při převzetí: když parťák zákazníkovi
+ * v kanálu ještě nic neodeslal. S `$rejectWith` zprávu odmítnou výsledkem, ne výjimkou.
  */
 final class RecordingOutbound implements OutboundMessages
 {
@@ -46,9 +49,12 @@ final class RecordingOutbound implements OutboundMessages
             ? $message->content->render($message->persona)
             : json_encode($message->content->reply, JSON_THROW_ON_ERROR | JSON_UNESCAPED_UNICODE);
 
+        $reached = CompanyContext::run($message->companyId, fn () => app(RoomTimeline::class)->assistantReached($message->roomId, $message->channel));
+        $body = $reached ? $body : AiDisclosure::text($message->persona)." {$body}";
+
         return app(Actions::class)->run(
             $actor,
-            new WriteOutbound($message->roomId, $message->channel, $message->prefixed($body), $message->initiatedBy->value, self::$rejectWith),
+            new WriteOutbound($message->roomId, $message->channel, $body, $message->initiatedBy->value, self::$rejectWith),
             $idempotencyKey,
         );
     }

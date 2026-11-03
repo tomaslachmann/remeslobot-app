@@ -31,7 +31,7 @@ final class ActionsServiceProvider extends ServiceProvider
         $this->app->bind(SignatureVerifier::class, RejectAllSignatures::class);
         $this->app->tag([FreeRisk::class, ConfirmUntilGrantedRisk::class, AlwaysConfirmRisk::class, CustomerNeverRisk::class], self::RISK_CLASSES);
         RiskClasses::bind($this->app, self::RISK_CLASSES);
-        // TODO(#58): samostatnost; TODO(#194): privilegia. Do té doby „bez povolení“.
+        // TODO(#58): samostatnost; TODO(#194): dohody o povolení oblastí. Do té doby „bez povolení“.
         $this->app->bind(AreaPermissions::class, NoAreaPermissions::class);
 
         $this->app->bind(Actions::class, function (Application $app): Actions {

@@ -30,7 +30,7 @@ interface RiskClass extends Named
      * Rozhodnutí pro aktéra.
      *
      * @param  Closure(): bool  $granted  povolil řemeslník parťákovi oblast akce (samostatnost #58,
-     *                                    privilegia #194)? Modul se ptá, jen když na tom záleží.
+     *                                    dohody #194)? Modul se ptá, jen když na tom záleží.
      */
     public function decide(Actor $actor, Closure $granted): RiskDecision;
 }

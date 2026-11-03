@@ -6,7 +6,7 @@ use App\Domain\Actions\Actor;
 use App\Domain\Actions\Risk\AreaPermissions;
 
 /**
- * Povolení oblastí v testu místo samostatnosti (#58) a privilegií (#194): `$granted` řekne, jestli
+ * Povolení oblastí v testu místo samostatnosti (#58) a dohod (#194): `$granted` řekne, jestli
  * řemeslník parťákovi oblast povolil; `$asked` si pamatuje, na které typy se brána ptala.
  */
 final class GrantedAreas implements AreaPermissions

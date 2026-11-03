@@ -6,13 +6,14 @@ use App\Domain\Actions\Actor;
 use App\Domain\Actions\Risk\AreaPermissions;
 
 /**
- * Vázaná odpověď, dokud povolení nedodá samostatnost a privilegia: žádná oblast povolená není,
+ * Vázaná odpověď, dokud povolení nedodá samostatnost a dohody: žádná oblast povolená není,
  * parťák se na akci s penězi nebo závazkem vždy zeptá.
  *
  * TODO(#58): nahradit čtením `autonomy_settings` (samostatnost pro druh práce a rozsah); rozsah
  * (osoba, zakázka) přidat do {@see AreaPermissions::granted()}, až ho #58 zavede.
- * TODO(#194): asistent za uživatele (`Actor::assistantFor`) nesmí mít víc povolení, než má
- * uživatel podle svých privilegií.
+ * TODO(#194): povolení oblasti z dohod (samostatnost je druh dohody vynucený kódem, zakladatel:
+ * „Po oblastech, Bára si řekne s důkazem“); parťák za uživatele (`Actor::assistantFor`) přitom
+ * nesmí dostat víc, než smí uživatel sám.
  */
 final class NoAreaPermissions implements AreaPermissions
 {

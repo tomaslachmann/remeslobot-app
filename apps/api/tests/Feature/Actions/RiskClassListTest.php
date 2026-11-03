@@ -52,6 +52,8 @@ function approvedActionClasses(): array
         'App\Domain\Company\Actions\CreateCompany' => $always,
         'App\Domain\Company\Actions\RenameCompany' => $settings,
         'App\Domain\Company\Actions\SetPhoneRegion' => $settings,
+        // Záznam rozhovoru (#218): volný, ale zákazník do rozhovoru řemeslníka nepíše nikdy (#212).
+        'App\Domain\Conversation\Actions\AppendEntry' => ['customer_never', 'free'],
         'App\Domain\Files\Internal\Actions\AttachFile' => $untilGranted,
         'App\Domain\Files\Internal\Actions\DeferRecovery' => $untilGranted,
         'App\Domain\Files\Internal\Actions\DeleteFile' => $untilGranted,

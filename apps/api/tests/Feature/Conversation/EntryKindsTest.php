@@ -18,7 +18,7 @@ use Tests\Support\Proposals;
 beforeEach(function () {
     [$this->company] = Firmy::dve();
     $this->userId = Proposals::tradesman($this->company);
-    $this->assistant = Actor::assistant($this->company->id);
+    $this->assistant = Actor::assistantFor($this->company->id, $this->userId);
 });
 
 it('registr zná text řemeslníka, text parťáka, blok, odkaz na návrh a na krok', function () {

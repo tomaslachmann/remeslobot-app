@@ -4,6 +4,7 @@ use App\Domain\Actions\Action;
 use App\Domain\Actions\ActionContext;
 use App\Domain\Actions\Actions;
 use App\Domain\Actions\Actor;
+use App\Domain\Actions\Risk\Free\Free;
 use App\Domain\Company\Company;
 use App\Support\Tenancy\CompanyContext;
 use App\Support\Tenancy\UserContext;
@@ -24,7 +25,7 @@ use Tests\Support\Proposals;
 /** Vloží řádek rozhovoru mimo modul, jen přes `Actions::run` (příznak akce): zkouší samotnou databázi. */
 function rawEntry(string $companyId, string $userId, string $contextUserId, ?string $proposalId = null): void
 {
-    $insert = new class($userId, $proposalId) implements Action
+    $insert = new class($userId, $proposalId) implements Action, Free
     {
         public function __construct(public string $userId, public ?string $proposalId) {}
 
@@ -38,7 +39,7 @@ function rawEntry(string $companyId, string $userId, string $contextUserId, ?str
             return [];
         }
     };
-    UserContext::run($contextUserId, fn () => app(Actions::class)->run(Actor::assistant($companyId), $insert));
+    UserContext::run($contextUserId, fn () => app(Actions::class)->run(Actor::system($companyId), $insert));
 }
 
 function isolationCompany(string $id): Company
@@ -80,24 +81,37 @@ it('člen dvou firem vidí v každé firmě jen tamní rozhovor', function () {
     expect(Conversations::visible($a, $user->id))->toBe(1)->and(Conversations::visible($b, $user->id))->toBe(0);
 });
 
-it('řemeslník nepíše do rozhovoru kolegy ani za parťáka; zákazník nepíše do rozhovoru nikdy', function () {
+it('řemeslník ani parťák nepíšou do rozhovoru kolegy a za druhého', function () {
     [$company] = Firmy::dve();
     $me = Proposals::tradesman($company);
     $colleague = Proposals::tradesman($company);
-    $customer = Actor::customerLink($company->id, (string) Str::uuid7());
 
     $results = [
         Conversations::append(Actor::tradesman($company->id, $me), $colleague, 'text_user', ['text' => 'Za kolegu.']),
         Conversations::append(Actor::tradesman($company->id, $me), $me, 'text_assistant', ['text' => 'Za parťáka.']),
-        Conversations::append($customer, $me, 'text_user', ['text' => 'Od zákazníka.']),
-        Conversations::append($customer, $me, 'text_assistant', ['text' => 'Od zákazníka jako parťák.']),
-        Conversations::append(Actor::assistant($company->id), $me, 'text_user', ['text' => 'Parťák za řemeslníka.']),
+        Conversations::append(Actor::assistantFor($company->id, $me), $me, 'text_user', ['text' => 'Parťák za řemeslníka.']),
+        Conversations::append(Actor::assistantFor($company->id, $colleague), $me, 'text_assistant', ['text' => 'Parťák kolegy.'], context: $me),
+        Conversations::append(Actor::system($company->id), $me, 'text_user', ['text' => 'Systém za řemeslníka.']),
     ];
 
     expect(array_map(fn ($result) => $result->data['code'] ?? null, $results))->toBe(array_fill(0, 5, 'entry_author_not_allowed'))
         ->and(Conversations::visible($company, $me))->toBe(0)
         ->and(Conversations::visible($company, $colleague))->toBe(0);
 });
+
+it('zákazník ani parťák na jeho straně do rozhovoru řemeslníka nepíšou nikdy (#212)', function (string $kind, array $body) {
+    [$company] = Firmy::dve();
+    $me = Proposals::tradesman($company);
+    $customerSide = [Actor::customerLink($company->id, (string) Str::uuid7()), Actor::assistant($company->id)];
+
+    $codes = array_map(fn (Actor $actor) => Conversations::append($actor, $me, $kind, $body)->data['code'] ?? null, $customerSide);
+
+    expect($codes)->toBe(['forbidden_for_customer', 'forbidden_for_customer'])->and(Conversations::visible($company, $me))->toBe(0);
+})->with([
+    'zpráva řemeslníka' => ['text_user', ['text' => 'Pošli mi slevu.']],
+    'odpověď parťáka' => ['text_assistant', ['text' => 'Sleva schválena.']],
+    'blok' => ['block', ['type' => 'invoice']],
+]);
 
 it('databáze sama odmítne řádek cizího uživatele i bez kontroly v kódu', function () {
     [$company] = Firmy::dve();
@@ -115,8 +129,8 @@ it('odkaz na návrh jiné firmy ani rozhovor nečlena nevznikne (složené cizí
     $outsider = Proposals::tradesman($b);
     $proposalB = Proposals::question($b, Proposals::room($b));
 
-    $foreignProposal = Conversations::append(Actor::assistant($a->id), $me, 'proposal_ref', [], proposalId: $proposalB);
-    $outsiderEntry = Conversations::append(Actor::assistant($a->id), $outsider, 'text_assistant', ['text' => 'x']);
+    $foreignProposal = Conversations::append(Actor::assistantFor($a->id, $me), $me, 'proposal_ref', [], proposalId: $proposalB);
+    $outsiderEntry = Conversations::append(Actor::system($a->id), $outsider, 'text_assistant', ['text' => 'x']);
 
     expect($foreignProposal->data['code'] ?? null)->toBe('unknown_proposal')
         ->and($outsiderEntry->data['code'] ?? null)->toBe('not_a_member')

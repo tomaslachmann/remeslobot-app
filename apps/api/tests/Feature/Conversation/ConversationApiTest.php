@@ -88,8 +88,8 @@ it('záznamy parťáka: text, blok, návrh a krok mají v aplikaci svá pole', f
     $step = app(Steps::class)->record(Actor::system($company->id), new RecordStep(StepKind::Did), 'step:1')->data['step_id'];
     conversationMessage($this, (string) Str::uuid7(), 'Co dnes?')->assertOk();
     Conversations::assistantText($company, $this->userId, 'Dnes Novákovi.');
-    Conversations::append(Actor::assistant($company->id), $this->userId, 'block', ['type' => 'day']);
-    Conversations::append(Actor::assistant($company->id), $this->userId, 'proposal_ref', [], proposalId: $proposal);
+    Conversations::append(Actor::assistantFor($company->id, $this->userId), $this->userId, 'block', ['type' => 'day']);
+    Conversations::append(Actor::assistantFor($company->id, $this->userId), $this->userId, 'proposal_ref', [], proposalId: $proposal);
     Conversations::append(Actor::system($company->id), $this->userId, 'step_ref', [], stepId: $step);
 
     $day = $this->withToken($this->token)->getJson("/api/companies/{$this->company}/conversation/day");

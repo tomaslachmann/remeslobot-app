@@ -6,6 +6,8 @@ use App\Domain\Actions\Action;
 use App\Domain\Actions\ActionContext;
 use App\Domain\Actions\AggregateLookup;
 use App\Domain\Actions\Rejection;
+use App\Domain\Actions\Risk\CustomerNever\CustomerNever;
+use App\Domain\Actions\Risk\Free\Free;
 use App\Domain\Company\Company;
 use App\Domain\Company\Membership;
 use App\Domain\Conversation\Conversation;
@@ -26,8 +28,11 @@ use stdClass;
  * aktivní člen firmy a odkazovaný návrh či krok ve firmě existuje (jinak odmítnutí, ne chyba
  * databáze). Pořadí `seq` a den firmy přidělí pod zámkem rozhovoru, takže se záznamy uživatele
  * nepředbíhají.
+ *
+ * Třída rizika: zápis bez dopadu ven (`Free`), ale do rozhovoru řemeslníka nikdy nepíše strana
+ * zákazníka (`CustomerNever`: odkaz z portálu ani parťák, který nejedná za uživatele).
  */
-final readonly class AppendEntry implements Action
+final readonly class AppendEntry implements Action, CustomerNever, Free
 {
     private const string LOCK_SCOPE = 'conversation';
 

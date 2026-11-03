@@ -31,10 +31,10 @@ final class Conversations
         return UserContext::run($context ?? $userId, fn () => app(Conversation::class)->append($actor, $entry));
     }
 
-    /** Text parťáka do rozhovoru uživatele. */
+    /** Text parťáka, který jedná za uživatele, do jeho rozhovoru. */
     public static function assistantText(Company $company, string $userId, string $text = 'Hotovo, fakturu mám připravenou.'): Result
     {
-        return self::append(Actor::assistant($company->id), $userId, 'text_assistant', ['text' => $text]);
+        return self::append(Actor::assistantFor($company->id, $userId), $userId, 'text_assistant', ['text' => $text]);
     }
 
     /**

@@ -24,6 +24,8 @@ final class FileRejected extends Rejection
 
     public const string FILE_ATTACHED = 'file_attached';
 
+    public const string MAINTENANCE = 'file_maintenance';
+
     public static function fromResult(Result $result, string $fallback): self
     {
         return new self(is_string($result->data['code'] ?? null) ? $result->data['code'] : 'file_rejected', $result->reason ?? $fallback);

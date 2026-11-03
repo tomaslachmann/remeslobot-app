@@ -3,6 +3,8 @@
 namespace App\Domain\Files;
 
 use App\Domain\Events\EventsServiceProvider;
+use App\Domain\Files\Consumers\NotifyScanResults;
+use App\Domain\Files\Consumers\ScanStoredFiles;
 use App\Domain\Files\Content\ContentFormats;
 use App\Domain\Files\Content\Formats\Audio\Aac;
 use App\Domain\Files\Content\Formats\Audio\M4a;
@@ -26,11 +28,16 @@ use App\Domain\Files\Internal\RecoverCommand;
 use App\Domain\Files\Internal\Storage\LocalObjectStore;
 use App\Domain\Files\Internal\Storage\ObjectStore;
 use App\Domain\Files\Retention\RetentionClasses;
+use App\Domain\Files\Scanning\Scanners\ClamAv\ClamAvScanner;
+use App\Domain\Files\Scanning\Scanners\Fake\FakeScanner;
+use App\Domain\Files\Scanning\VirusScanner;
+use App\Domain\Files\Scanning\VirusScanners;
 use App\Domain\Files\Subjects\Company\CompanySubject;
 use App\Domain\Files\Subjects\FileSubjectTypes;
 use App\Domain\Files\Subjects\Job\JobSubject;
 use App\Domain\Files\Subjects\Message\MessageSubject;
 use App\Domain\Files\Subjects\Person\PersonSubject;
+use Illuminate\Contracts\Foundation\Application;
 use Illuminate\Foundation\Console\ServeCommand;
 use Illuminate\Support\Facades\Config;
 use Illuminate\Support\ServiceProvider;
@@ -44,6 +51,9 @@ final class FilesServiceProvider extends ServiceProvider
 
     public const string RETENTION_CLASSES = 'files.retention_classes';
 
+    /** Adaptéry antivirové kontroly (#160) se registrují pod tímto tagem. */
+    public const string SCANNERS = 'files.scanners';
+
     public function boot(): void
     {
         if (! in_array('FILE_STORAGE_ROOT', ServeCommand::$passthroughVariables, true)) {
@@ -53,8 +63,9 @@ final class FilesServiceProvider extends ServiceProvider
             $this->commands([RecoverCommand::class]);
         }
         if (! $this->app->environment('testing')) {
-            // Chybějící nebo veřejný kořen musí zastavit proces už při startu.
+            // Chybějící nebo veřejný kořen i fake kontrola virů mimo vývoj zastaví proces už při startu.
             $this->app->make(ObjectStore::class);
+            $this->app->make(VirusScanner::class);
         }
     }
 
@@ -67,12 +78,28 @@ final class FilesServiceProvider extends ServiceProvider
         FileSubjectTypes::bind($this->app, self::SUBJECTS);
         RetentionClasses::bind($this->app, self::RETENTION_CLASSES);
 
+        // Jedna instance fake kontroly: test v ní nasimuluje výpadek.
+        $this->app->singleton(FakeScanner::class);
+        $this->app->tag([ClamAvScanner::class, FakeScanner::class], self::SCANNERS);
+        VirusScanners::bind($this->app, self::SCANNERS);
+        $this->app->bind(VirusScanner::class, function (Application $app): VirusScanner {
+            $scanner = $app->make(VirusScanners::class)->get(Config::string('files.scanner'));
+            // Fake kontrola pustí jako čisté všechno kromě testovacích řetězců: jen pro testy a vývoj.
+            if ($scanner instanceof FakeScanner && ! $app->environment(['testing', 'local'])) {
+                throw new LogicException('Fake kontrolu virů (FILES_SCANNER=fake) jde použít jen v testech a lokálním vývoji.');
+            }
+
+            return $scanner;
+        });
+        $this->app->tag([ScanStoredFiles::class, NotifyScanResults::class], EventsServiceProvider::CONSUMERS);
+
         $this->app->singleton(ObjectStore::class, function () {
             $root = Config::get('files.root');
             if (! is_string($root) || $root === '' || ! str_starts_with($root, '/')) {
                 throw new LogicException('FILE_STORAGE_ROOT musí být absolutní cesta k soukromému disku.');
             }
-            if (! is_dir($root) && ! mkdir($root, 0700, true) && ! is_dir($root)) {
+            // Souběžné procesy můžou kořen zakládat zároveň: neúspěch mkdir rozhodne až is_dir.
+            if (! is_dir($root) && ! @mkdir($root, 0700, true) && ! is_dir($root)) {
                 throw new LogicException('Úložiště souborů nelze vytvořit.');
             }
             $resolved = realpath($root);

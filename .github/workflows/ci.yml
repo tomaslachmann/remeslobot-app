@@ -90,7 +90,7 @@ jobs:
       - uses: actions/checkout@v4
       - run: cp apps/api/.env.example apps/api/.env
       - name: Všechny služby naběhnou
-        run: docker compose up -d --build --wait --wait-timeout 300 --scale scheduler=2
+        run: docker compose up -d --build --wait --wait-timeout 600 --scale scheduler=2
       - name: Každý worker zpracuje job své fronty
         run: |
           # Fronty bere z config/queue.php (workers.queues), ne natvrdo.

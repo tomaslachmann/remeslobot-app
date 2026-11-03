@@ -117,6 +117,21 @@ psql "$ADMIN_URL" -v ON_ERROR_STOP=1 \
 - Rozhodnutý návrh vyřídí konzument `proposals.executor` ve workeru `events:work`. Připomenutí otázek a nabídky zrušení schválení dělá `php artisan proposals:follow-up`, který plánovač (`schedule:work` nebo cron se `schedule:run`) pouští každou minutu (`withoutOverlapping(5)`); selhaný krok odloží exponenciálně a nahlásí jen poprvé.
 - Otisk obsahu návrhu a podepsaná zpráva souhlasu jsou kanonický JSON podle RFC 8785 (`App\Support\Json\CanonicalJson`); vektory pro telefon jsou v `packages/contracts/signatures`.
 
+## Soubory a kontrola virů (#160)
+
+- **Kontrola:** příchozí obsah (`Files::storeIncoming`, i soubory od řemeslníka) projde antivirovou kontrolou ve frontě (`default`, job `ScanFileObject`). Job pošle konzument události `file.stored` (i po obnově po pádu) a nové nahrání už ohlášeného obsahu. Verdikt zapíše `Files::recordScan` a `Files::read` vydá jen čistý obsah. Obsah od systému je podle #146 čistý.
+- **Zavirovaný a neověřitelný obsah:** zavirovaný obsah job smaže z disku a upozornění uvede název viru. Obsah, který ClamAV kvůli limitům neprohlédne celý („nešlo ověřit“), se jen skryje. Upozornění (návrh `notice` k souboru) založí konzument události `file.scanned` pro každou vazbu na obsah, takže se neztratí ani po pádu; smazaný soubor přeskočí.
+- **Výpadek kontroly:** job ho zopakuje (3 pokusy). Po vyčerpání pokusů obsah zůstane nedostupný, přijde upozornění a nové nahrání téhož obsahu kontrolu spustí znovu.
+- **Adaptéry:** moduly v registru `app/Domain/Files/Scanning/Scanners` (`clamav`, `fake`), vybírá je `FILES_SCANNER`. `fake` jde zvolit jen v testech a lokálním vývoji, jinak aplikace nenaběhne.
+- **ClamAV:** služba `clamav` (`clamav/clamav-debian`, amd64 i arm64) v docker-compose, port 3310 jen uvnitř sítě compose. Limity kontroly (`CLAMAV_STREAM_MAX_LENGTH`, `CLAMAV_MAX_FILE_SIZE`, `CLAMAV_MAX_SCAN_SIZE`) musí pokrýt největší povolený upload z #146 (test) a obsah nad nimi ClamAV hlásí (`AlertExceedsMax`).
+- **Noční okno údržby** (`FILES_MAINTENANCE_START`, výchozí 01:00, `FILES_MAINTENANCE_MINUTES`, `FILES_MAINTENANCE_TIMEZONE`; jediný zdroj je prostředí docker-compose, které je předá aplikaci i službě `clamav-update`):
+  - databázi virů aktualizuje jen služba `clamav-update` a pak pošle `clamd` příkaz `RELOAD` (`clamd` sám znovu nenačítá, `SelfCheck 0`); neúspěch zkusí v okně ještě dvakrát a čerstvý svazek stáhne hned při startu;
+  - `clamd` se načítá bez paralelní kopie (`ConcurrentDatabaseReload no`);
+  - ukládání souborů v okně (nahrávání i systémové) vrací odmítnutí `file_maintenance` s `retry_after`;
+  - kontroly počkají na konec okna;
+  - testy okno vypínají (`FILES_MAINTENANCE_ENABLED=false` v `phpunit.xml`), aby sada nezávisela na denní době.
+- **První start** stahuje databázi virů několik minut.
+
 ## Kontrakt API
 
 Mobil a gateway volají API jen přes klienta z `packages/contracts`, generovaného z OpenAPI. Po změně API spusť `pnpm contracts` a výsledek commitni; CI selže, když kontrakt neodpovídá API.

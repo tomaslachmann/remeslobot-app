@@ -16,8 +16,10 @@ use App\Domain\Files\Internal\Actions\FinishDeletion;
 use App\Domain\Files\Internal\Actions\FinishFile;
 use App\Domain\Files\Internal\Actions\RecordScan;
 use App\Domain\Files\Internal\Actions\ReserveFile;
+use App\Domain\Files\Internal\Jobs\ScanFileObject;
 use App\Domain\Files\Internal\Storage\ObjectMissing;
 use App\Domain\Files\Internal\Storage\ObjectStore;
+use App\Domain\Files\Scanning\MaintenanceWindow;
 use App\Support\Database\SessionLock;
 use App\Support\Tenancy\CompanyContext;
 use Illuminate\Database\Eloquent\ModelNotFoundException;
@@ -58,6 +60,9 @@ final readonly class Files
             throw new ModelNotFoundException('Soubor nebo související záznam nebyl nalezen.');
         }
         $company = $actor->companyId ?? throw new LogicException('Soubor potřebuje firemního aktéra.');
+        if (($wait = MaintenanceWindow::secondsLeft()) !== null) {
+            throw new FileRejected(FileRejected::MAINTENANCE, 'Probíhá noční údržba kontroly virů, nahrajte soubor za chvíli.', ['retry_after' => $wait]);
+        }
         $prepared = $this->policy->prepare($contents);
         try {
             return SessionLock::run('file_io', $company.':'.$prepared->sha256, function () use ($actor, $subjectType, $subjectId, $retentionClass, $origin, $prepared): string {
@@ -83,8 +88,14 @@ final readonly class Files
                 if ($data['status'] !== FileObjectStatus::Ready->value) {
                     $this->store->put($key, $prepared->stream);
                 }
-                if (! $this->actions->run($actor, new FinishFile($object, $file))->ok()) {
+                $finished = $this->actions->run($actor, new FinishFile($object, $file));
+                if (! $finished->ok()) {
                     throw new LogicException('Soubor nelze dokončit.');
+                }
+                // Novou vazbu pošle ke kontrole konzument `file.stored`; tady jen opakované nahrání
+                // už ohlášené vazby, třeba po selhané kontrole (#160). Job bez verdiktu nic nedělá.
+                if (($finished->data['newly_announced'] ?? true) === false) {
+                    ScanFileObject::dispatch($actor->companyId ?? '', $object);
                 }
 
                 return $file;
@@ -234,12 +245,12 @@ final readonly class Files
     }
 
     /** Výsledek předává pouze systémový proces antivirové kontroly (#160). */
-    public function recordScan(Actor $actor, string $fileId, ScanStatus $result): void
+    public function recordScan(Actor $actor, string $fileId, ScanStatus $result, ?string $signature = null): void
     {
         if ($actor->kind !== ActorKind::System || ! Str::isUuid($fileId)) {
             throw new LogicException('Výsledek kontroly přijímá jen systém pro platné ID.');
         }
-        $outcome = $this->actions->run($actor, new RecordScan($fileId, $result));
+        $outcome = $this->actions->run($actor, new RecordScan($fileId, $result, $signature));
         if (! $outcome->ok()) {
             throw FileRejected::fromResult($outcome, 'Výsledek kontroly nelze uložit.');
         }

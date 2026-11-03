@@ -24,6 +24,12 @@ final class Firmy
         $id = (string) Str::uuid7();
         app(Actions::class)->run(Actor::system($id), new CreateCompany(Str::slug($nazev).'-'.Str::lower(Str::random(4)), $nazev));
 
+        return self::find($id);
+    }
+
+    /** Firma podle ID, načtená v jejím kontextu (třeba firma založená přes API). */
+    public static function find(string $id): Company
+    {
         return CompanyContext::run($id, fn () => Company::query()->findOrFail($id));
     }
 

@@ -25,7 +25,8 @@ use Illuminate\Support\Str;
  * v logu (jméno dokumentu a poslaná verze, žádné osobní údaje), protože jde o chybu klienta.
  * Stejně tak varování (jen jméno dokumentu) zůstane, když registrace nabídnuté znění dokumentu
  * k přečtení vůbec neposlala: bez něj chybí záznam o nabídnutí a jinak by to nikdo nezjistil.
- * Zapisuje se jen uvnitř akce uživatele (RLS uživatelských tabulek).
+ * Zapisuje se jen uvnitř akce uživatele (RLS uživatelských tabulek). Přihlášený uživatel si
+ * dokument otevře i po registraci ({@see recordOpened()}, #342).
  */
 final readonly class DocumentViews
 {
@@ -46,17 +47,38 @@ final readonly class DocumentViews
 
                 if ($text !== null) {
                     $key = "{$document->name()}:{$text->version}:{$text->language}";
-                    $rows[$key] ??= ['kind' => $document->name(), ...$text->columns(), 'offered_at' => null, 'opened_at' => null];
+                    $rows[$key] ??= $this->row($userId, $document->name(), $text, $at);
                     $rows[$key][$column] = $at;
                 }
             }
         }
 
-        foreach ($rows as $row) {
-            DB::table('user_document_views')->insert([
-                'id' => (string) Str::uuid7(), 'user_id' => $userId, ...$row, 'created_at' => $at, 'updated_at' => $at,
-            ]);
+        DB::table('user_document_views')->insert(array_values($rows));
+    }
+
+    /**
+     * Otevření dokumentu přihlášeným uživatelem (#342), mimo registraci. Stejně jako u registrace
+     * se zapíše i starší vydané znění ({@see LegalText::findShown()}). Opakované otevření téhož
+     * znění (verze a jazyk) jen posune čas otevření; druhý řádek nevznikne (unikát `user_id, kind,
+     * version, language`) a čas nabídnutí z registrace zůstane.
+     *
+     * @return LegalText|null zapsané znění; `null`, když dokument k přečtení neexistuje nebo
+     *                        verze a otisk nesedí s žádným jeho vydaným zněním (nic se nezapíše)
+     */
+    public function recordOpened(string $userId, string $name, TextReference $reference, DateTimeInterface $at): ?LegalText
+    {
+        $document = array_find($this->documents->others(), fn (ReadableDocument $document) => $document->name() === $name);
+        $text = $this->shown($document, $reference);
+
+        if ($text !== null) {
+            DB::table('user_document_views')->upsert(
+                [[...$this->row($userId, $name, $text, $at), 'opened_at' => $at]],
+                ['user_id', 'kind', 'version', 'language'],
+                ['opened_at', 'updated_at'],
+            );
         }
+
+        return $text;
     }
 
     /** Varování, když klient nabídnuté znění dokumentu neposlal; registraci to neodmítá. */
@@ -72,7 +94,7 @@ final readonly class DocumentViews
     /** Vydané znění dokumentu, které klient ukázal; `null`, když nic neposlal nebo nic nesedí. */
     private function published(ReadableDocument $document, ?TextReference $reference): ?LegalText
     {
-        $text = $reference === null ? null : $document->current()->findShown($reference);
+        $text = $this->shown($document, $reference);
 
         if ($reference !== null && $text === null) {
             Log::warning('Zobrazení dokumentu nesedí s žádným vydaným zněním, nezapíše se.', [
@@ -81,5 +103,24 @@ final readonly class DocumentViews
         }
 
         return $text;
+    }
+
+    /** Vydané znění dokumentu, které sedí s verzí a otiskem od klienta; `null`, když nic nesedí. */
+    private function shown(?ReadableDocument $document, ?TextReference $reference): ?LegalText
+    {
+        return $reference === null ? null : $document?->current()->findShown($reference);
+    }
+
+    /**
+     * Řádek znění dokumentu u uživatele; čas nabídnutí a otevření doplní volající.
+     *
+     * @return array<string, mixed>
+     */
+    private function row(string $userId, string $name, LegalText $text, DateTimeInterface $at): array
+    {
+        return [
+            'id' => (string) Str::uuid7(), 'user_id' => $userId, 'kind' => $name, ...$text->columns(),
+            'offered_at' => null, 'opened_at' => null, 'created_at' => $at, 'updated_at' => $at,
+        ];
     }
 }

@@ -5,11 +5,11 @@ namespace App\Domain\Proposals\Commands\Appointment;
 use App\Domain\Actions\Action;
 use App\Domain\Actions\Actions;
 use App\Domain\Actions\Actor;
+use App\Domain\Actions\PayloadFields;
 use App\Domain\Actions\Result;
 use App\Domain\Proposals\Commands\ApprovedCommand;
 use App\Domain\Proposals\Commands\DeferredCommand;
 use App\Domain\Proposals\Subjects\SubjectRef;
-use App\Domain\Proposals\Types\PayloadFields;
 
 /**
  * Společný základ odložených příkazů z odpovědi řemeslníka na otázku k termínu (#27): vstup je

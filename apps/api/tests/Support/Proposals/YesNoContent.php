@@ -2,7 +2,7 @@
 
 namespace Tests\Support\Proposals;
 
-use App\Domain\Proposals\Types\PayloadFields;
+use App\Domain\Actions\PayloadFields;
 use App\Domain\Proposals\Types\Question\QuestionContent;
 
 /**

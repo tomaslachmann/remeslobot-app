@@ -1,13 +1,13 @@
 <?php
 
-namespace App\Domain\Proposals\Types;
+namespace App\Domain\Actions;
 
-use App\Domain\Actions\Rejection;
 use Illuminate\Support\Str;
 
 /**
- * Kontrola tvaru obsahu a odpovědi návrhu, společná modulům druhů. Hlídá jen strukturu
- * (pole, typ, výčet); textu nerozumí (CLAUDE.md, ADR 0041).
+ * Kontrola tvaru vstupu příkazu (obsah a odpověď návrhu, vstup odloženého příkazu, obsah
+ * záznamu rozhovoru), společná modulům variant všech modulů; neplatný tvar je {@see Rejection}.
+ * Hlídá jen strukturu (pole, typ, výčet); textu nerozumí (CLAUDE.md, ADR 0041).
  */
 final class PayloadFields
 {

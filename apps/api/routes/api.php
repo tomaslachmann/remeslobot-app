@@ -8,9 +8,11 @@ use App\Http\Controllers\Auth\SignOutController;
 use App\Http\Controllers\Company\BusinessRegisterController;
 use App\Http\Controllers\Company\CompanyDetailsController;
 use App\Http\Controllers\CompanyController;
+use App\Http\Controllers\Conversation\ConversationController;
 use App\Http\Controllers\DeviceController;
 use App\Http\Controllers\HealthController;
 use App\Http\Controllers\LegalDocumentsController;
+use App\Http\Controllers\Me\DocumentViewController;
 use App\Http\Controllers\MeController;
 use App\Http\Controllers\MyIdentityController;
 use App\Http\RateLimits;
@@ -31,6 +33,8 @@ Route::post('/me/identities/{method}', MyIdentityController::class)->whereIn('me
 Route::middleware('user')->group(function () {
     Route::delete('/auth/token', SignOutController::class)->name('auth.sign-out');
     Route::get('/me', MeController::class)->name('me');
+    // Otevření dokumentu k přečtení po registraci (#342), například informace o zpracování údajů.
+    Route::post('/me/document-views', DocumentViewController::class)->name('me.document-views');
     Route::put('/devices/{device}', DeviceController::class)->whereUuid('device')->name('devices.update');
 
     Route::middleware('company')->group(function () {
@@ -38,6 +42,11 @@ Route::middleware('user')->group(function () {
         // Údaje firmy (#74), pro obrazovky i seznámení (#75).
         Route::get('/companies/{company}/details', [CompanyDetailsController::class, 'show'])->whereUuid('company')->name('companies.details.show');
         Route::put('/companies/{company}/details', [CompanyDetailsController::class, 'update'])->whereUuid('company')->name('companies.details.update');
+        // Rozhovor přihlášeného uživatele s parťákem (#218).
+        Route::get('/companies/{company}/conversation/day', [ConversationController::class, 'day'])->whereUuid('company')->name('companies.conversation.day');
+        Route::get('/companies/{company}/conversation/entries', [ConversationController::class, 'entries'])->whereUuid('company')->name('companies.conversation.entries');
+        Route::put('/companies/{company}/conversation/messages/{entry}', [ConversationController::class, 'message'])->whereUuid(['company', 'entry'])
+            ->name('companies.conversation.messages.put');
     });
 });
 

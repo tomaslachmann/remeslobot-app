@@ -50,7 +50,7 @@ _Kód_: LegalDocument, znění LegalText
 _Avoid_: doklad (Document je doklad pro zákazníka)
 
 **Informace o zpracování údajů**:
-Právní dokument o tom, jak provozovatel pracuje s údaji uživatele. Není to souhlas: obrazovka registrace pod souhlasy nabídne samostatný odkaz „Zásady ochrany osobních údajů“ (text odkazu dodá API) a u každé registrace se u uživatele zapíše zobrazení: které znění (verze, otisk, jazyk) mu obrazovka nabídla a zvlášť které si otevřel, s časem. Zobrazení nic neblokuje a mezi souhlasy není.
+Právní dokument o tom, jak provozovatel pracuje s údaji uživatele. Není to souhlas: obrazovka registrace pod souhlasy nabídne samostatný odkaz „Zásady ochrany osobních údajů“ (text odkazu dodá API) a u každé registrace se u uživatele zapíše zobrazení: které znění (verze, otisk, jazyk) mu obrazovka nabídla a zvlášť které si otevřel, s časem. Přihlášený uživatel si ji otevře z účtu odkazem, jehož text dodá API, a u něj se zapíše otevřené znění s časem; opakované otevření téhož znění jen posune čas. Zobrazení nic neblokuje a mezi souhlasy není.
 _Kód_: PrivacyNotice (dokument k přečtení ReadableDocument), zobrazení DocumentViews
 _Avoid_: souhlas se zpracováním údajů
 
@@ -444,6 +444,11 @@ _Avoid_: historie, log, audit
 Konverzace řemeslníka s jeho parťákem. Je hlavním místem aplikace.
 _Kód_: Conversation
 _Avoid_: chat, vlákno, thread
+
+**Záznam rozhovoru**:
+Jedna věc v rozhovoru řemeslníka s parťákem: zpráva řemeslníka, odpověď parťáka, blok, nebo místo, kde se v rozhovoru objevil návrh či krok. Každý člen firmy má vlastní rozhovor; zákazník do něj nikdy nepíše. Rozhovor se čte po dnech firmy.
+_Kód_: ConversationEntry
+_Avoid_: zpráva (ta je v místnosti), message, post
 
 **Místnost**:
 Veškerá komunikace s jedním člověkem (typicky zákazníkem, ale bez ohledu na roli) napříč zakázkami a kanály, kde píše on, parťák i řemeslník osobně. Když za zákazníka píše kontaktní osoba, zpráva je v místnosti zákazníka a autorem je ona. Zpráva ze skrytého nebo neplatného čísla jde do místnosti bez člověka: jedné na rozhovor (třeba hovor), jinak vlastní, aby se neztratila a nesmíchala se zprávami jiných neznámých lidí.

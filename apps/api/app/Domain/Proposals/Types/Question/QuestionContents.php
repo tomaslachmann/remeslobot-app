@@ -2,9 +2,9 @@
 
 namespace App\Domain\Proposals\Types\Question;
 
+use App\Domain\Actions\PayloadFields;
 use App\Domain\Actions\Rejection;
 use App\Domain\Proposals\ProposalsServiceProvider;
-use App\Domain\Proposals\Types\PayloadFields;
 use App\Support\Registry\NamedRegistry;
 
 /**

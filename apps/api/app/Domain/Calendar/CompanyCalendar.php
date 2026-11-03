@@ -11,12 +11,27 @@ use App\Support\Time\TimeRange;
 use App\Support\Time\Timezone;
 use Illuminate\Contracts\Container\Container;
 
-/** Sestaví snímek člena z nastavení a povinných zdrojů; důvody obsazení nečte. */
+/**
+ * Sestaví snímek člena z nastavení a povinných zdrojů; důvody obsazení nečte. Volající smí
+ * dodat vlastní zdroj termínů (podržení počítá volná okna jen proti domluveným, #27).
+ */
 final readonly class CompanyCalendar
 {
     public function __construct(private Container $container) {}
 
-    public function snapshot(string $workerUserId, TimeRange $range): CalendarSnapshot|CalendarNotConfigured
+    /** Jsou napojené všechny povinné zdroje? Bez nich snímek sestavit nejde (obsazeno #79, nepřítomnosti #80). */
+    public function connected(): bool
+    {
+        foreach ([AppointmentSource::class, BusyTimeSource::class, AbsenceSource::class] as $source) {
+            if (! $this->container->bound($source)) {
+                return false;
+            }
+        }
+
+        return true;
+    }
+
+    public function snapshot(string $workerUserId, TimeRange $range, ?AppointmentSource $appointments = null): CalendarSnapshot|CalendarNotConfigured
     {
         $company = CalendarRecords::company();
         $member = CalendarRecords::activeMember($workerUserId);
@@ -26,7 +41,7 @@ final readonly class CompanyCalendar
         }
         $override = CalendarMemberWorkingHours::query()->where('membership_id', $member->id)->first();
         $coverage = self::coverage($company->timezone, $range);
-        $appointments = $this->container->make(AppointmentSource::class)->forWorker($workerUserId, $coverage);
+        $appointments = ($appointments ?? $this->container->make(AppointmentSource::class))->forWorker($workerUserId, $coverage);
         $busy = $this->container->make(BusyTimeSource::class)->forWorker($workerUserId, $coverage);
         $absences = $this->container->make(AbsenceSource::class)->forWorker($workerUserId, $coverage);
         $week = $override === null ? $settings->working_hours : ($override->working_hours ?? $settings->working_hours);

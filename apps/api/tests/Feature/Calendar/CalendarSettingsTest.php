@@ -188,7 +188,7 @@ it('každý chybějící zdroj znemožní sestavení kalendáře', function (str
     Firmy::clen($company, $worker);
     app(Actions::class)->run(Actor::system($company->id), new SetCalendarSettings([1 => [['08:00', '10:00']]], 30, null));
     bindCalendarSources();
-    app()->forgetInstance($missing);
+    app()->offsetUnset($missing);
     expect(fn () => CompanyContext::run($company->id, fn () => app(CompanyCalendar::class)->snapshot($worker->id, calendarSettingsRange())))
         ->toThrow(BindingResolutionException::class);
 })->with([AppointmentSource::class, BusyTimeSource::class, AbsenceSource::class]);

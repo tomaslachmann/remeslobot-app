@@ -173,12 +173,24 @@ _Kód_: JobSource
 _Kód_: JobAssignment
 
 **Termín**:
-Čas u zákazníka k jedné zakázce. Je domluvený, až když ho potvrdí obě strany. Do té doby čeká na řemeslníka, nebo na zákazníka, a když ho nikdo nepotvrdí do lhůty, uvolní se.
+Čas u zákazníka k jedné zakázce. Je domluvený, až když ho potvrdí obě strany. Do té doby čeká na řemeslníka, nebo na zákazníka. Termín čekající na řemeslníka se po lhůtě na potvrzení uvolní; termín čekající na zákazníka se sám neuvolní, zákazník dostane jednu připomínku a po lhůtě se parťák zeptá řemeslníka, jestli ho uvolnit, nebo ještě počkat. „Ještě počkat“ lhůtu jednou prodlouží (nejpozději do začátku termínu); pak se termín uvolní sám a řemeslník dostane oznámení. Termín čekající na zákazníka se začátkem vždy uvolní a řemeslník dostane oznámení.
 _Kód_: Appointment
 _Avoid_: událost, event, schůzka, rezervace (jen název v UI pro termín, který čeká na řemeslníka)
 
+**Podržení**:
+Termín, který z volného času založí parťák (jen zaměření) nebo zákazník (zaměření i práci, přes odkaz) a který čeká na řemeslníka. Zákazníka, který chce podržet práci na SMS nebo v hovoru, parťák předá řemeslníkovi. Zákazník smí svou čekající žádost stáhnout. Dvě podržení téhož času se navzájem neblokují, domluvený termín ano; o srážce se parťák zeptá řemeslníka s návrhem řešení. Podržení, jehož čas dostal jiný termín, se uvolní hned.
+_Kód_: HoldAppointment
+
+**Lhůta na potvrzení**:
+12:00 dalšího pracovního dne firmy od chvíle, kdy termín začal čekat (pátek večer → pondělí 12:00, svátek se přeskočí), nejpozději ale začátek termínu. Parťák nenabízí čas, který začíná dřív než lhůta; dřívější čas domluví jen řemeslník.
+_Kód_: HoldDeadline, `appointments.hold_expires_at`
+
+**Přesun termínu**:
+Nový čas domluveného termínu, který navrhne jedna ze stran. Je to nový termín, který čeká na druhou stranu; původní platí, dokud ho druhá strana nepotvrdí. Když někdo původní termín zruší, čekající přesun se uvolní s ním.
+_Kód_: `appointments.replaces_appointment_id`
+
 **Druh termínu**:
-Zaměření, nebo práce. Zaměření smí parťák zákazníkovi nabídnout sám, práci jen řemeslník. Práce může trvat víc dní.
+Zaměření, nebo práce. Zaměření smí parťák zákazníkovi nabídnout sám, práci jen řemeslník; zákazník si sám smí podržet obojí. Práce může trvat víc dní.
 _Kód_: AppointmentKind
 
 **Zaměření**:

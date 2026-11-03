@@ -1,0 +1,76 @@
+<?php
+
+namespace App\Domain\Appointments\Actions;
+
+use App\Domain\Actions\Action;
+use App\Domain\Actions\ActionContext;
+use App\Domain\Actions\AggregateLookup;
+use App\Domain\Actions\Rejection;
+use App\Domain\Appointments\Appointment;
+use App\Domain\Appointments\Booking\AppointmentTimes;
+use App\Domain\Appointments\Booking\CalendarFit;
+use App\Domain\Appointments\Booking\HoldDeadline;
+use App\Domain\Appointments\Booking\OpenJob;
+use App\Domain\Appointments\Internal\AppointmentAccess;
+use App\Domain\Appointments\Internal\AppointmentRecords;
+use App\Domain\Appointments\Kinds\AppointmentKinds;
+use App\Domain\Appointments\Lifecycle\Command;
+use App\Domain\Appointments\Lifecycle\Lifecycle;
+use App\Domain\Company\Company;
+use App\Domain\Jobs\Job;
+use App\Support\Time\TimeRange;
+use Carbon\CarbonImmutable;
+
+/**
+ * Strana navrhne jiný čas; termín pak čeká na druhou stranu s novou lhůtou. Čekající termín
+ * dostane nový čas. Domluvený termín zůstane domluvený a nový čas je nový termín (přesun), který
+ * ho nahradí, až ho druhá strana potvrdí (rozhodnutí zakladatele 4 a 5). Druhý přesun téhož
+ * termínu, dokud první čeká, je `reschedule_pending`: jedná se o tom prvním.
+ */
+final readonly class ProposeAppointmentTime implements Action
+{
+    /**
+     * @param  list<TimeRange>  $during
+     */
+    public function __construct(
+        public string $appointmentId,
+        public array $during,
+        public ?int $expectedVersion = null,
+    ) {}
+
+    public function handle(ActionContext $context): array
+    {
+        [$appointment, $party] = AppointmentAccess::locked($context, $this->appointmentId, $this->expectedVersion);
+        $transition = Lifecycle::transition(Command::Propose, $appointment->state, $party->side());
+        $proposer = $party->proposer() ?? throw new Rejection('not_a_party', 'Jiný čas navrhuje řemeslník nebo zákazník.');
+        $job = AggregateLookup::find(Job::class, $appointment->job_id);
+        app(OpenJob::class)->require($job);
+        $kind = app(AppointmentKinds::class)->of($appointment->kind);
+        $times = AppointmentTimes::of($this->during, Company::current()->timezone);
+        $kind->validate($times->ranges());
+        $deadline = app(HoldDeadline::class)->after(CarbonImmutable::now());
+        if ($party->offersFromCalendar()) {
+            $except = array_values(array_filter([$appointment->id, $appointment->replaces_appointment_id]));
+            app(CalendarFit::class)->check($appointment->worker_user_id, $kind, $times, $deadline, $except);
+        }
+
+        if (! $transition->replacement) {
+            AppointmentRecords::move($context, $appointment, $proposer, $times, $transition->to, $deadline);
+
+            return ['appointment_id' => $appointment->id, 'state' => $appointment->state->value, 'version' => $appointment->version];
+        }
+
+        $pending = Appointment::pendingRescheduleOf($appointment->id)->value('id');
+        if (is_string($pending)) {
+            throw new Rejection('reschedule_pending', 'Přesun tohoto termínu už čeká na potvrzení.', ['appointment_id' => $pending]);
+        }
+        $replacement = AppointmentRecords::create($context, $job, $appointment->worker_user_id, $appointment->kind, $proposer, $times, $deadline, $appointment);
+
+        return [
+            'appointment_id' => $replacement->id,
+            'replaces_appointment_id' => $appointment->id,
+            'state' => $replacement->state->value,
+            'version' => $replacement->version,
+        ];
+    }
+}

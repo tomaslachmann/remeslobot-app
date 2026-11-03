@@ -1,5 +1,6 @@
 <?php
 
+use App\Domain\Files\Content\AudioContent;
 use App\Domain\Files\Content\ContentPolicy;
 use App\Domain\Files\FileRejected;
 use Tests\Support\Files\FileFixtures;
@@ -38,5 +39,30 @@ it('odmítne fotku větší než 20 MB bez načtení celé do paměti', function
         expect(fn () => (new ContentPolicy)->prepare($stream))->toThrow(FileRejected::class, 'povolenou velikost');
     } finally {
         fclose($stream);
+    }
+});
+
+it('rozliší Opus od jiných OGG kodeků', function () {
+    $header = "OggS\x00\x02".str_repeat("\0", 20)."\x01\x13";
+    $opus = $header.'OpusHead'.str_repeat("\0", 11);
+    $vorbis = $header."\x01vorbis".str_repeat("\0", 12);
+    $content = (new ContentPolicy)->prepare(FileFixtures::stream($opus));
+    expect($content->mime)->toBeIn(['audio/ogg', 'application/ogg']);
+    fclose($content->stream);
+    $stream = FileFixtures::stream($vorbis);
+    try {
+        expect(fn () => AudioContent::validate($stream, 'audio/ogg'))->toThrow(FileRejected::class);
+    } finally {
+        fclose($stream);
+    }
+});
+
+it('povolí AAC ADTS a MP3 s dlouhým ID3 tagem', function () {
+    $aac = "\xff\xf1\x50\x80\x02\x9f\xfc".str_repeat("\x00", 100);
+    $mp3 = "ID3\x04\x00\x00\x00\x00\x46\x28".str_repeat("\x00", 9000)."\xff\xfb\x90\x64".str_repeat("\x00", 500);
+    foreach ([$aac, $mp3] as $sample) {
+        $result = (new ContentPolicy)->prepare(FileFixtures::stream($sample));
+        expect($result->mime)->toBeIn(['audio/x-hx-aac-adts', 'audio/aac', 'audio/mpeg']);
+        fclose($result->stream);
     }
 });

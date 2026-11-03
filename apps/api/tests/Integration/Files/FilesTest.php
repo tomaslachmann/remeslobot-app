@@ -127,7 +127,7 @@ it('retenční třídu záznamu nelze po vytvoření přepsat', function () {
         }
     };
     expect(fn () => app(Actions::class)->run(Actor::system($company->id), $change))
-        ->toThrow(QueryException::class, 'Retenční třídu souboru nelze měnit');
+        ->toThrow(QueryException::class, 'Identitu souboru nelze měnit');
 });
 
 it('neznámou retenční třídu odmítne a nerozhodnutou nevymaže', function () {
@@ -166,7 +166,7 @@ it('zavirovaný soubor zůstane skrytý a výsledek kontroly nelze přepsat', fu
     $file = $files->storeIncoming($actor, FileFixtures::stream(FileFixtures::png('infected')), 'person', $person, 'communication');
     $files->recordScan($actor, $file, ScanStatus::Infected);
     expect(fn () => $files->read($reader, $file))->toThrow(ModelNotFoundException::class)
-        ->and(fn () => $files->recordScan($actor, $file, ScanStatus::Clean))->toThrow(LogicException::class, 'nelze přepsat');
+        ->and(fn () => $files->recordScan($actor, $file, ScanStatus::Clean))->toThrow(FileRejected::class, 'nelze přepsat');
 });
 
 it('stejný obsah od systému a zvenčí má oddělenou kontrolu', function () {
@@ -218,4 +218,64 @@ it('při novém nahrání dokončí přerušený výmaz', function () {
     $second = $upload();
     expect($second)->not->toBe($first)
         ->and(CompanyContext::run($company->id, fn () => DB::table('file_objects')->count()))->toBe(1);
+});
+
+it('výsledek antiviru platí pro všechny vazby obsahu a zapisuje událost jednou', function () {
+    app()->instance(ObjectStore::class, new MemoryObjectStore);
+    [$company] = Firmy::dve();
+    $actor = Actor::system($company->id);
+    $user = Firmy::user();
+    Firmy::clen($company, $user);
+    $reader = Actor::tradesman($company->id, $user->id);
+    $person = People::create($company, 'Jana', '+420777123456');
+    $other = People::create($company, 'Petr', '+420777123457');
+    $files = app(Files::class);
+    $incoming = $files->storeIncoming($actor, FileFixtures::stream(FileFixtures::png('virus')), 'person', $person, 'communication');
+    $shared = $files->storeIncoming($actor, FileFixtures::stream(FileFixtures::png('virus')), 'person', $other, 'communication');
+    $trusted = $files->storeTrusted($actor, FileFixtures::stream(FileFixtures::png('virus')), 'person', $person, 'communication');
+    $files->recordScan($actor, $incoming, ScanStatus::Infected);
+    $files->recordScan($actor, $shared, ScanStatus::Infected);
+    expect(fn () => $files->read($reader, $shared))->toThrow(ModelNotFoundException::class)
+        ->and(fn () => $files->read($reader, $trusted))->toThrow(ModelNotFoundException::class)
+        ->and(fn () => $files->storeTrusted($actor, FileFixtures::stream(FileFixtures::png('virus')), 'person', $other, 'communication'))->toThrow(FileRejected::class)
+        ->and(CompanyContext::run($company->id, fn () => DB::table('domain_events')->where('type', 'file.scanned')->count()))->toBe(1);
+});
+
+it('připojený soubor nelze smazat před odebráním přílohy', function () {
+    app()->instance(ObjectStore::class, new MemoryObjectStore);
+    [$company] = Firmy::dve();
+    $actor = Actor::system($company->id);
+    $person = People::create($company, 'Jana', '+420777123456');
+    $message = Rooms::sms($company, '777123456');
+    $files = app(Files::class);
+    $file = $files->storeTrusted($actor, FileFixtures::stream(FileFixtures::png()), 'person', $person, 'communication');
+    $attachment = $files->attach($actor, $message->messageId, $file);
+    expect(fn () => $files->delete($actor, $file))->toThrow(FileRejected::class);
+    $files->detach($actor, $attachment);
+    expect(CompanyContext::run($company->id, fn () => DB::table('domain_events')->where('type', 'attachment.removed')->count()))->toBe(1);
+    $files->delete($actor, $file);
+    expect(CompanyContext::run($company->id, fn () => DB::table('files')->where('id', $file)->exists()))->toBeFalse();
+});
+
+it('příkaz obnovy odloží chybějící soubor a uvolní místo další firmě', function () {
+    $store = new FailingObjectStore;
+    app()->instance(ObjectStore::class, $store);
+    [$first, $second] = Firmy::dve();
+    $one = People::create($first, 'Jana', '+420777123456');
+    $two = People::create($second, 'Petr', '+420777123457');
+    $files = app(Files::class);
+    $store->failPut = true;
+    expect(fn () => $files->storeTrusted(Actor::system($first->id), FileFixtures::stream(FileFixtures::png('missing')), 'person', $one, 'communication'))->toThrow(RuntimeException::class);
+    $store->failPut = false;
+    $store->failAfterPut = true;
+    expect(fn () => $files->storeTrusted(Actor::system($second->id), FileFixtures::stream(FileFixtures::png('present')), 'person', $two, 'communication'))->toThrow(RuntimeException::class);
+    $owner = DB::connection('pgsql_owner');
+    $owner->table('file_objects')->where('company_id', $first->id)->update(['updated_at' => now()->subHours(2)]);
+    $owner->table('file_objects')->where('company_id', $second->id)->update(['updated_at' => now()->subHour()]);
+    $rows = DB::select('select * from files_recovery_due(?, ?)', [now()->subMinute(), 5]);
+    expect($rows)->toHaveCount(2)->and(array_keys((array) $rows[0]))->toBe(['company_id', 'object_id']);
+    test()->artisan('files:recover', ['--minutes' => 1, '--limit' => 1])->assertExitCode(0);
+    test()->artisan('files:recover', ['--minutes' => 1, '--limit' => 1])->assertExitCode(0);
+    expect(CompanyContext::run($second->id, fn () => DB::table('file_objects')->value('status')))->toBe('ready')
+        ->and(CompanyContext::run($first->id, fn () => DB::table('file_objects')->value('status')))->toBe('pending');
 });

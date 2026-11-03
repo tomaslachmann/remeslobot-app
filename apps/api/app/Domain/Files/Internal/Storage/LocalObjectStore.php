@@ -25,11 +25,12 @@ final readonly class LocalObjectStore implements ObjectStore
             throw new RuntimeException('Dočasný soubor nelze vytvořit.');
         }
         try {
+            if (! flock($target, LOCK_EX)) {
+                throw new RuntimeException('Dočasný soubor nelze zamknout.');
+            }
             if (! chmod($tmp, 0600) || stream_copy_to_stream($contents, $target) === false || ! fflush($target) || ! fsync($target)) {
                 throw new RuntimeException('Soubor nelze bezpečně zapsat.');
             }
-            fclose($target);
-            $target = null;
             if (! rename($tmp, $path)) {
                 throw new RuntimeException('Soubor nelze atomicky uložit.');
             }
@@ -70,12 +71,37 @@ final readonly class LocalObjectStore implements ObjectStore
         if (is_dir($directory)) {
             $this->syncDirectory($directory);
         }
-        while ($directory !== $this->root && is_dir($directory) && count(scandir($directory) ?: []) === 2) {
-            if (! rmdir($directory)) {
+    }
+
+    /** Uklidí jen staré dočasné soubory, které nikdo právě nezapisuje. */
+    public function cleanupTemporaryFiles(int $olderThan, int $limit = 500): int
+    {
+        $removed = 0;
+        $iterator = new \RecursiveIteratorIterator(new \RecursiveDirectoryIterator($this->root, \FilesystemIterator::SKIP_DOTS));
+        foreach ($iterator as $file) {
+            if (! $file instanceof \SplFileInfo) {
+                continue;
+            }
+            if ($removed >= $limit) {
                 break;
             }
-            $directory = dirname($directory);
+            if (! $file->isFile() || $file->isLink() || ! preg_match('/^[a-f0-9]{64}\.tmp-[a-f0-9]{32}$/', $file->getFilename()) || $file->getMTime() >= $olderThan) {
+                continue;
+            }
+            $handle = @fopen($file->getPathname(), 'r+b');
+            if ($handle === false) {
+                continue;
+            }
+            try {
+                if (flock($handle, LOCK_EX | LOCK_NB) && $file->getMTime() < $olderThan && @unlink($file->getPathname())) {
+                    $removed++;
+                }
+            } finally {
+                fclose($handle);
+            }
         }
+
+        return $removed;
     }
 
     private function path(string $key): string

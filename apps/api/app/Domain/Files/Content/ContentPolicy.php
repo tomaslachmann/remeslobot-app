@@ -12,9 +12,10 @@ final class ContentPolicy
 {
     private const array LIMITS = [
         'image/jpeg' => 20_000_000, 'image/png' => 20_000_000, 'image/heic' => 20_000_000,
+        // HEIC se v některých kontejnerech hlásí jako HEIF.
         'image/heif' => 20_000_000, 'image/webp' => 20_000_000, 'application/pdf' => 20_000_000,
         'application/xml' => 5_000_000, 'text/xml' => 5_000_000,
-        'audio/mp4' => 100_000_000, 'audio/x-m4a' => 100_000_000, 'audio/aac' => 100_000_000,
+        'audio/mp4' => 100_000_000, 'audio/x-m4a' => 100_000_000, 'audio/aac' => 100_000_000, 'audio/x-hx-aac-adts' => 100_000_000,
         'audio/mpeg' => 100_000_000, 'audio/ogg' => 100_000_000, 'application/ogg' => 100_000_000,
         'audio/wav' => 100_000_000, 'audio/x-wav' => 100_000_000, 'audio/vnd.wave' => 100_000_000,
         'video/mp4' => 200_000_000, 'video/quicktime' => 200_000_000,
@@ -44,6 +45,9 @@ final class ContentPolicy
                 && in_array(substr($header, 8, 4), ['M4A ', 'M4B ', 'M4P '], true)) {
                 $mime = 'audio/mp4';
             }
+            if ($mime === 'application/octet-stream' && str_starts_with($header, 'ID3')) {
+                $mime = 'audio/mpeg'; // Po načtení ověříme rámec za celým ID3 tagem.
+            }
             $limit = is_string($mime) ? self::LIMITS[$mime] ?? null : null;
             if ($limit === null) {
                 throw new FileRejected(FileRejected::INVALID_CONTENT, 'Typ souboru není povolený.');
@@ -65,6 +69,7 @@ final class ContentPolicy
                 }
             } while ($header !== '');
             rewind($output);
+            AudioContent::validate($output, $mime);
             if (in_array($mime, ['application/xml', 'text/xml'], true)) {
                 $this->assertIsdoc($output);
                 $mime = 'application/vnd.isdoc+xml';

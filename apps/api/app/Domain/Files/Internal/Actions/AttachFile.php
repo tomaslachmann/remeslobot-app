@@ -6,7 +6,7 @@ use App\Domain\Actions\Action;
 use App\Domain\Actions\ActionContext;
 use App\Domain\Actions\AggregateLookup;
 use App\Domain\Files\Events\AttachmentAdded;
-use App\Domain\Files\FileRecord;
+use App\Domain\Files\Internal\FileRecord;
 use App\Domain\Rooms\RoomMessage;
 use App\Support\Database\TransactionLock;
 use Illuminate\Database\Eloquent\ModelNotFoundException;

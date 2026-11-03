@@ -1,6 +1,6 @@
 <?php
 
-namespace App\Domain\Files;
+namespace App\Domain\Files\Internal;
 
 use App\Support\Tenancy\BelongsToCompany;
 use Illuminate\Database\Eloquent\Concerns\HasUuids;
@@ -13,5 +13,5 @@ final class FileRecord extends Model
 
     protected $table = 'files';
 
-    protected $guarded = [];
+    protected $guarded = ['*'];
 }

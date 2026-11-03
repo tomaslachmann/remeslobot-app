@@ -142,8 +142,8 @@ erDiagram
 | `calls` | `message_id`, `recording_file_id`, `transcript`, `duration_s`, `outcome` (`handled`, `transferred`, `missed`, `private_message`), `ai_disclosed_at`, `recording_announced_at` | soukromý hovor se nenahrává (`recording_file_id` NULL) |
 | `attachments` | `message_id`, `file_id` | |
 | `conversation_entries` | `user_id`, `local_date`, `seq`, `kind` (`text_user`, `text_assistant`, `block`, `proposal_ref`, `step_ref`, `day_summary`, `dictation`), `body jsonb`, `refs` | rozhovor s parťákem; nikdy se nemíchá s `room_messages`; diktát k místnosti má `refs.room_id` a zákazník ho nevidí |
-| `files` | `object_id`, `subject_type`, `subject_id`, `retention_class`, `origin`, `scan_status` | vazba obsahu na subjekt a neměnnou retenční třídu; příchozí soubor čeká na antivirovou kontrolu (#160) |
-| `file_objects` | `storage_key`, `mime`, `sha256`, `status` | fyzický objekt jednou pro stejný obsah v rámci firmy; výmaz poslední vazby maže i objekt |
+| `files` | `object_id`, `subject_type`, `subject_id`, `retention_class`, `origin`, `announced` | vazba obsahu na subjekt a neměnnou retenční třídu; příchozí soubor čeká na antivirovou kontrolu (#160) |
+| `file_objects` | `storage_key`, `mime`, `size`, `sha256`, `status`, `scan_status` | fyzický objekt jednou pro stejný obsah v rámci firmy; výmaz poslední vazby maže i objekt |
 
 Upřesnění z implementace (#22):
 - Příchozí zpráva jde jen přes `Inbox::receive(companyId, IncomingMessage, ?Actor)` (modul `Rooms`), mimo vnější transakci. Nejdřív jen čte: kanál, ID poskytovatele, lidé předaní adaptérem, odesílatel (`SenderIdentification`: známý, nový, vyřazený, skrytý) a opakované doručení. Pak dva samostatné příkazy: `ResolveSender` u nového odesílatele (agregát člověk), `ReceiveMessage` (agregát zpráva), ne vnořeně. Odmítnutí, vyřazení ani duplicita nic nezapíšou, ani osobní údaje do `action_invocations`.

@@ -8,6 +8,7 @@ use App\Domain\Actions\ActorKind;
 use App\Domain\Company\Membership;
 use App\Domain\Files\Content\ContentPolicy;
 use App\Domain\Files\Internal\Actions\AttachFile;
+use App\Domain\Files\Internal\Actions\DeferRecovery;
 use App\Domain\Files\Internal\Actions\DeleteFile;
 use App\Domain\Files\Internal\Actions\DetachFile;
 use App\Domain\Files\Internal\Actions\FinishDeletion;
@@ -67,7 +68,7 @@ final readonly class Files
                         throw new LogicException('Předchozí výmaz nelze dokončit.');
                     }
                 }
-                $reservation = $this->actions->run($actor, new ReserveFile($prepared->sha256, $prepared->mime, $subjectType, $subjectId, $retentionClass, $origin));
+                $reservation = $this->actions->run($actor, new ReserveFile($prepared->sha256, $prepared->mime, $prepared->size, $subjectType, $subjectId, $retentionClass, $origin));
                 if (! $reservation->ok()) {
                     throw new FileRejected(is_string($reservation->data['code'] ?? null) ? $reservation->data['code'] : 'file_rejected', $reservation->reason ?? 'Soubor nelze rezervovat.');
                 }
@@ -95,6 +96,9 @@ final readonly class Files
     public function attach(Actor $actor, string $messageId, string $fileId): string
     {
         $result = $this->actions->run($actor, new AttachFile($messageId, $fileId));
+        if (! $result->ok()) {
+            throw new FileRejected(is_string($result->data['code'] ?? null) ? $result->data['code'] : 'file_rejected', $result->reason ?? 'Přílohu nelze vytvořit.');
+        }
         $id = $result->data['attachment_id'] ?? null;
 
         return is_string($id) ? $id : throw new RuntimeException('Přílohu nelze vytvořit.');
@@ -204,13 +208,27 @@ final readonly class Files
         });
     }
 
+    /** Odložení dalšího pokusu o obnovu technického stavu. */
+    public function deferRecovery(Actor $actor, string $objectId): void
+    {
+        if ($actor->kind !== ActorKind::System || $actor->companyId === null || ! Str::isUuid($objectId)) {
+            throw new LogicException('Obnovu souborů provádí jen systém firmy.');
+        }
+        if (! $this->actions->run($actor, new DeferRecovery($objectId))->ok()) {
+            throw new LogicException('Pokus o obnovu nelze odložit.');
+        }
+    }
+
     /** Výsledek předává pouze systémový proces antivirové kontroly (#160). */
     public function recordScan(Actor $actor, string $fileId, ScanStatus $result): void
     {
         if ($actor->kind !== ActorKind::System || ! Str::isUuid($fileId)) {
             throw new LogicException('Výsledek kontroly přijímá jen systém pro platné ID.');
         }
-        $this->actions->run($actor, new RecordScan($fileId, $result));
+        $outcome = $this->actions->run($actor, new RecordScan($fileId, $result));
+        if (! $outcome->ok()) {
+            throw new FileRejected(is_string($outcome->data['code'] ?? null) ? $outcome->data['code'] : FileRejected::INVALID_SCAN, $outcome->reason ?? 'Výsledek kontroly nelze uložit.');
+        }
     }
 
     /**
@@ -232,16 +250,15 @@ final readonly class Files
             }
             $file = DB::table('files')->join('file_objects', function (JoinClause $join) {
                 $join->on('files.object_id', '=', 'file_objects.id')->on('files.company_id', '=', 'file_objects.company_id');
-            })->where('files.id', $fileId)->select('files.scan_status', 'files.announced', 'file_objects.status', 'file_objects.storage_key', 'file_objects.sha256')->first();
-            if ($file === null || ! $file->announced || $file->scan_status !== ScanStatus::Clean->value || $file->status !== FileObjectStatus::Ready->value || ! is_string($file->storage_key) || ! is_string($file->sha256)) {
+            })->where('files.id', $fileId)->select('files.origin', 'file_objects.scan_status', 'files.announced', 'file_objects.status', 'file_objects.storage_key', 'file_objects.size')->first();
+            if ($file === null || ! $file->announced || ($file->scan_status === ScanStatus::Infected->value || ($file->origin === Origin::Incoming->value && $file->scan_status !== ScanStatus::Clean->value)) || $file->status !== FileObjectStatus::Ready->value || ! is_string($file->storage_key)) {
                 throw new ModelNotFoundException('Soubor nebo související záznam nebyl nalezen.');
             }
             $stream = $this->store->get($file->storage_key);
-            $hash = hash_init('sha256');
-            hash_update_stream($hash, $stream);
-            if (! hash_equals($file->sha256, hash_final($hash)) || ! rewind($stream)) {
+            $stat = fstat($stream);
+            if ($stat === false || ! is_numeric($file->size) || $stat['size'] !== (int) $file->size) {
                 fclose($stream);
-                throw new RuntimeException('Obsah souboru neodpovídá otisku.');
+                throw new RuntimeException('Velikost uloženého souboru nesouhlasí.');
             }
 
             return $stream;

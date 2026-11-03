@@ -4,7 +4,6 @@ namespace App\Domain\Files\Internal\Actions;
 
 use App\Domain\Actions\Action;
 use App\Domain\Actions\ActionContext;
-use App\Domain\Actions\Rejection;
 use App\Domain\Files\FileObjectStatus;
 use App\Domain\Files\FileRejected;
 use App\Domain\Files\Internal\Storage\StorageKey;
@@ -22,6 +21,7 @@ final readonly class ReserveFile implements Action
     public function __construct(
         public string $sha256,
         public string $mime,
+        public int $size,
         public string $subjectType,
         public string $subjectId,
         public string $retentionClass,
@@ -41,20 +41,23 @@ final readonly class ReserveFile implements Action
         $objects = DB::table('file_objects');
         $object = $objects->where('sha256', $this->sha256)->first();
         if ($object !== null && $object->status === FileObjectStatus::Deleting->value) {
-            throw new Rejection('file_deletion_pending', 'Soubor se právě maže; opakujte nahrání.');
+            throw new FileRejected(FileRejected::DELETION_PENDING, 'Soubor se právě maže; opakujte nahrání.');
         }
         if ($object === null) {
             $objectId = (string) Str::uuid7();
             $key = StorageKey::for($company, $this->sha256);
             $objects->insert([
                 'id' => $objectId, 'company_id' => $company, 'sha256' => $this->sha256,
-                'storage_key' => $key, 'mime' => $this->mime, 'status' => FileObjectStatus::Pending->value, 'created_at' => now(), 'updated_at' => now(),
+                'storage_key' => $key, 'mime' => $this->mime, 'size' => $this->size, 'status' => FileObjectStatus::Pending->value, 'created_at' => now(), 'updated_at' => now(),
             ]);
             $status = FileObjectStatus::Pending->value;
         } else {
             $objectId = $object->id;
             $key = $object->storage_key;
             $status = $object->status;
+        }
+        if ($object !== null && $object->scan_status === ScanStatus::Infected->value && $this->origin === Origin::System) {
+            throw new FileRejected(FileRejected::INFECTED, 'Zavirovaný obsah nelze použít.');
         }
         $criteria = [
             'company_id' => $company, 'object_id' => $objectId, 'subject_type' => $this->subjectType,
@@ -63,7 +66,7 @@ final readonly class ReserveFile implements Action
         $existing = DB::table('files')->where($criteria)->value('id');
         $fileId = is_string($existing) ? $existing : (string) Str::uuid7();
         if ($existing === null) {
-            DB::table('files')->insert(['id' => $fileId, ...$criteria, 'scan_status' => ($this->origin === Origin::Incoming ? ScanStatus::Pending : ScanStatus::Clean)->value, 'created_at' => now(), 'updated_at' => now()]);
+            DB::table('files')->insert(['id' => $fileId, ...$criteria, 'created_at' => now(), 'updated_at' => now()]);
         }
 
         return ['file_id' => $fileId, 'object_id' => $objectId, 'storage_key' => $key, 'status' => $status];

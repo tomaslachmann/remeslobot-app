@@ -6,6 +6,7 @@ use App\Domain\Events\EventsServiceProvider;
 use App\Domain\Files\Events\AttachmentAdded;
 use App\Domain\Files\Events\AttachmentRemoved;
 use App\Domain\Files\Events\FileDeleted;
+use App\Domain\Files\Events\FileScanned;
 use App\Domain\Files\Events\FileStored;
 use App\Domain\Files\Internal\RecoverCommand;
 use App\Domain\Files\Internal\Storage\LocalObjectStore;
@@ -16,6 +17,7 @@ use App\Domain\Files\Subjects\FileSubjectTypes;
 use App\Domain\Files\Subjects\Job\JobSubject;
 use App\Domain\Files\Subjects\Message\MessageSubject;
 use App\Domain\Files\Subjects\Person\PersonSubject;
+use Illuminate\Foundation\Console\ServeCommand;
 use Illuminate\Support\Facades\Config;
 use Illuminate\Support\ServiceProvider;
 use LogicException;
@@ -28,6 +30,9 @@ final class FilesServiceProvider extends ServiceProvider
 
     public function boot(): void
     {
+        if (! in_array('FILE_STORAGE_ROOT', ServeCommand::$passthroughVariables, true)) {
+            ServeCommand::$passthroughVariables[] = 'FILE_STORAGE_ROOT';
+        }
         if ($this->app->runningInConsole()) {
             $this->commands([RecoverCommand::class]);
         }
@@ -39,7 +44,7 @@ final class FilesServiceProvider extends ServiceProvider
 
     public function register(): void
     {
-        $this->app->tag([FileStored::class, FileDeleted::class, AttachmentAdded::class, AttachmentRemoved::class], EventsServiceProvider::TYPES);
+        $this->app->tag([FileStored::class, FileScanned::class, FileDeleted::class, AttachmentAdded::class, AttachmentRemoved::class], EventsServiceProvider::TYPES);
         $this->app->tag([CompanySubject::class, PersonSubject::class, JobSubject::class, MessageSubject::class], self::SUBJECTS);
         FileSubjectTypes::bind($this->app, self::SUBJECTS);
         RetentionClasses::bind($this->app, self::RETENTION_CLASSES);

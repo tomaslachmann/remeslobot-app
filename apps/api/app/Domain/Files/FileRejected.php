@@ -15,5 +15,11 @@ final class FileRejected extends Rejection
 
     public const string TOO_LARGE = 'file_too_large';
 
+    public const string INFECTED = 'file_infected';
+
+    public const string DELETION_PENDING = 'file_deletion_pending';
+
+    public const string INVALID_SCAN = 'invalid_scan';
+
     public const string FILE_ATTACHED = 'file_attached';
 }

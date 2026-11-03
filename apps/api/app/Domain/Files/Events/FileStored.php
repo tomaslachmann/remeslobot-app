@@ -8,6 +8,8 @@ use App\Domain\Events\Schema\Field;
 
 final class FileStored implements EventType, LinksAggregates
 {
+    use LinksJobFromPayload;
+
     public function name(): string
     {
         return 'file.stored';
@@ -26,10 +28,5 @@ final class FileStored implements EventType, LinksAggregates
     public function payload(): array
     {
         return ['job_id' => Field::id()->nullable()];
-    }
-
-    public function links(string $aggregateId, array $payload): array
-    {
-        return ['job_id' => is_string($payload['job_id'] ?? null) ? $payload['job_id'] : null];
     }
 }

@@ -2,20 +2,17 @@
 
 namespace Tests\Support\Arch;
 
-/** Kontrola, že jádro logu nevětví chování podle druhu agregátu ani události. */
+/**
+ * Kontrola, že jádro logu nevětví chování podle druhu agregátu ani události.
+ * Registr se indexuje přes UniqueNames::index nebo parametr metody, ne výrazem druhu.
+ */
 final class EventLogCore
 {
     public static function hasForbiddenBranch(string $code): bool
     {
-        // Komentáře mohou pravidlo citovat; tokenizace je odstraní bez zásahu do řetězců kódu.
-        $code = implode('', array_map(
-            fn (array|string $token): string => is_array($token)
-                ? (in_array($token[0], [T_COMMENT, T_DOC_COMMENT], true) ? ' ' : $token[1])
-                : $token,
-            token_get_all($code),
-        ));
-        $subject = '(\$\w+\s*->\s*(?:(?:aggregate|name)\s*\(\s*\)|(?:aggregate_type|type)\b))';
-        $literal = '(?:\'[^\']*\'|"[^"\\n]*")';
+        $code = PhpFiles::withoutComments($code);
+        $subject = '(\$\w+(?:\s*\??->\s*\w+(?:\s*\([^()]*\))?)*?\s*\??->\s*(?:(?:aggregate|name)\s*\(\s*\)|(?:aggregate_type|aggregateType|type)\b))';
+        $literal = '(?:\'[^\']+\'|"[^"\\n]+")';
         $patterns = [
             "~{$subject}\\s*[!=]==?\\s*{$literal}~",
             "~{$literal}\\s*[!=]==?\\s*{$subject}~",

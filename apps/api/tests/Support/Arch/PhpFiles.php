@@ -41,6 +41,17 @@ final class PhpFiles
         return $files;
     }
 
+    /** Odstraní PHP komentáře, ale zachová řetězce a oddělení sousedních tokenů. */
+    public static function withoutComments(string $code): string
+    {
+        return implode('', array_map(
+            fn (array|string $token): string => is_array($token)
+                ? (in_array($token[0], [T_COMMENT, T_DOC_COMMENT], true) ? ' ' : $token[1])
+                : $token,
+            token_get_all($code),
+        ));
+    }
+
     /**
      * Jména tříd (i rozhraní a enumů) ze souborů pod `app/…`, seřazená podle cesty. Jestli
      * třída existuje, ověří volající.

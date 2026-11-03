@@ -36,6 +36,11 @@ it('zachytí větvení jádra podle druhu agregátu nebo události', function (s
     'opačné porovnání' => ['"job" !== $event->aggregate()'],
     'jméno události' => ['$event->name() == "job.created"'],
     'sloupec typu' => ['$event->aggregate_type === "job"'],
+    'vlastnost aggregateType' => ['$event->aggregateType === "job"'],
+    'řetěz metod' => ['$this->types->get($type)->aggregate() === "job"'],
+    'řetěz vlastností' => ['$this->event->aggregate() === "job"'],
+    'nullsafe' => ['$event?->aggregate() === "job"'],
+    'indexace aggregateType' => ['$map[$event->aggregateType]'],
     'match' => ['match ($event->aggregate()) { "job" => 1, default => 2 }'],
     'switch' => ['switch ($event->type) { case "job": break; }'],
     'in_array' => ['in_array($event->name(), ["a"], true)'],
@@ -54,4 +59,28 @@ it('nepovažuje citaci zakázaného tvaru v komentáři za větvení', function 
         PHP;
 
     expect(EventLogCore::hasForbiddenBranch($code))->toBeFalse();
+});
+
+it('nehlásí běžnou validaci a jiná podobná jména vlastností', function (string $code) {
+    expect(EventLogCore::hasForbiddenBranch('<?php '.$code))->toBeFalse();
+})->with([
+    'prázdný řetězec' => ['$event->name() === ""'],
+    'prázdný řetězec opačně' => ["'' === \$event->aggregateType"],
+    'typeName' => ['$event->typeName === "job"'],
+    'aggregateId' => ['$event->aggregateId === "job"'],
+    'prostá vlastnost name' => ['$event->name === "job"'],
+    'type_id' => ['$event->type_id === "job"'],
+]);
+
+it('odstraní komentáře a ponechá řetězce s lomítky a mřížkou', function () {
+    $code = <<<'PHP'
+        <?php
+        $url = 'https://example.cz/#cast'; # komentář
+        // řádkový komentář
+        /* blokový komentář */
+        /** dokumentační komentář */
+        PHP;
+    $clean = PhpFiles::withoutComments($code);
+    expect($clean)->toContain("'https://example.cz/#cast'")
+        ->not->toContain('# komentář', 'řádkový komentář', 'blokový komentář', 'dokumentační komentář');
 });

@@ -13,29 +13,35 @@ use stdClass;
 /**
  * Kód z SMS pro přihlášení a ověření telefonu (#13). V databázi jsou jen otisky čísla
  * a kódu. Pět špatných pokusů zamkne číslo na 15 minut; během zámku neprojde ani
- * správný kód a nový kód nejde poslat.
+ * správný kód a nový kód nejde poslat. Kód jde jen na mobilní čísla z povolených regionů
+ * a na jedno číslo jich za 24 hodin odejde nejvýš `sign_in.limits.codes_per_phone_per_day`.
  */
 final class PhoneCodes
 {
+    // Moje rozhodnutí (implementace), čeká na zakladatele (#13): délka a platnost kódu, odstup nového kódu.
     public const int DIGITS = 6;
 
     public const int VALID_SECONDS = 600;
 
     public const int RESEND_SECONDS = 60;
 
+    // Ze zadání #13: pět špatných pokusů zamkne číslo na 15 minut.
     public const int MAX_FAILED_ATTEMPTS = 5;
 
     public const int LOCK_SECONDS = 900;
+
+    private const int DAY_SECONDS = 86400;
 
     public function __construct(private readonly SmsSender $sms) {}
 
     /**
      * @param  string  $phone  číslo v E.164
      *
-     * @throws SignInRejected zamčené číslo nebo kód poslaný před chvílí
+     * @throws SignInRejected nepodporované nebo zamčené číslo, kód poslaný před chvílí, denní strop čísla
      */
     public function send(string $phone): void
     {
+        PhoneNumbers::assertTextable($phone);
         $phoneHash = $this->hash('phone', $phone);
         $code = str_pad((string) random_int(0, 10 ** self::DIGITS - 1), self::DIGITS, '0', STR_PAD_LEFT);
 
@@ -46,7 +52,15 @@ final class PhoneCodes
             if ($sentAt !== null && ($wait = self::secondsUntil($sentAt->addSeconds(self::RESEND_SECONDS))) > 0) {
                 throw SignInRejected::tooSoon($wait);
             }
+            $window = self::time($row->sent_window_start);
+            $fresh = $window === null || self::secondsUntil($window->copy()->addSeconds(self::DAY_SECONDS)) <= 0;
+            $sent = $fresh || ! is_numeric($row->sent_count) ? 0 : (int) $row->sent_count;
+            if ($window !== null && ! $fresh && $sent >= self::dailyLimit()) {
+                throw SignInRejected::dailyLimit(self::secondsUntil($window->addSeconds(self::DAY_SECONDS)));
+            }
             DB::table('sign_in_codes')->where('id', $row->id)->update([
+                'sent_count' => $sent + 1,
+                'sent_window_start' => $fresh ? now() : $window,
                 'code_hash' => $this->hash('code', $phoneHash.':'.$code),
                 'expires_at' => now()->addSeconds(self::VALID_SECONDS),
                 'sent_at' => now(),
@@ -121,6 +135,13 @@ final class PhoneCodes
         if ($lockedUntil !== null && ($wait = self::secondsUntil($lockedUntil)) > 0) {
             throw SignInRejected::locked($wait);
         }
+    }
+
+    private static function dailyLimit(): int
+    {
+        $limit = config('sign_in.limits.codes_per_phone_per_day');
+
+        return is_numeric($limit) ? (int) $limit : 0;
     }
 
     private static function time(mixed $value): ?Carbon

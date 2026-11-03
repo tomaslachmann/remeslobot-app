@@ -95,6 +95,27 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/auth/nonce": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Jednorázový nonce pro přihlášení přes Apple nebo Google
+         * @description Aplikace ho předá poskytovateli (Apple jeho SHA-256 v hex, Google beze změny) a pak ho
+         *     pošle spolu s ID tokenem na `/auth/{method}`. Platí jednou a krátce (`expires_in`).
+         */
+        post: operations["auth.nonce"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/auth/phone/code": {
         parameters: {
             query?: never;
@@ -131,7 +152,9 @@ export interface paths {
          *     Nový uživatel musí poslat všechny souhlasy, jinak dostane `consents_required` a kód
          *     z SMS platí dál; registrace založí i firmu s ním jako vlastníkem (201). Po registraci
          *     přes Apple či Google chybí telefon (`missing`). Pět špatných kódů zamkne číslo na
-         *     15 minut (`locked`, `Retry-After`).
+         *     15 minut (`locked`, `Retry-After`). Apple a Google posílají i `nonce` z `/auth/nonce`.
+         *     Zařízení, které patří jinému přihlášenému uživateli, vrací `device_taken`; aplikace pak
+         *     vygeneruje nové ID zařízení (po odhlášení je zařízení volné).
          */
         post: operations["auth.sign-in"];
         delete?: never;
@@ -150,7 +173,10 @@ export interface paths {
         get?: never;
         put?: never;
         post?: never;
-        /** Odhlášení: zneplatní token požadavku a vypne oznámení na jeho zařízení */
+        /**
+         * Odhlášení: smaže tokeny zařízení z požadavku i zařízení samotné (s push tokenem)
+         * @description Zařízení se tím uvolní a na stejném telefonu se může přihlásit kdokoli další.
+         */
         delete: operations["auth.sign-out"];
         options?: never;
         head?: never;
@@ -179,6 +205,7 @@ export interface components {
             phone?: string;
             code?: string;
             id_token?: string;
+            nonce?: string;
         };
         /** PhoneRequest */
         PhoneRequest: {
@@ -192,14 +219,14 @@ export interface components {
         Platform: "ios" | "android";
         /**
          * SignInRequest
-         * @description Přihlášení libovolným způsobem: údaje způsobu (`phone` a `code`, nebo `id_token`), zařízení
-         *     a souhlasy (povinné jen pro registraci nového uživatele). Které údaje způsob potřebuje,
-         *     ověří jeho modul (`invalid_credentials`).
+         * @description Přihlášení libovolným způsobem: údaje podle modulu způsobu ({@see CredentialsRules}),
+         *     zařízení a souhlasy (povinné jen pro registraci nového uživatele).
          */
         SignInRequest: {
             phone?: string;
             code?: string;
             id_token?: string;
+            nonce?: string;
             /** @description Jméno posílá Apple jen při prvním přihlášení. */
             name?: string | null;
             device: {
@@ -279,7 +306,6 @@ export interface operations {
                     "application/json": components["schemas"]["CompanyMembershipResource"];
                 };
             };
-            404: components["responses"]["NotFoundHttpException"];
         };
     };
     "devices.update": {
@@ -403,6 +429,28 @@ export interface operations {
                         message: string;
                         code: string;
                         retry_after: number | null;
+                    };
+                };
+            };
+        };
+    };
+    "auth.nonce": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            201: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        nonce: string;
+                        expires_in: number;
                     };
                 };
             };

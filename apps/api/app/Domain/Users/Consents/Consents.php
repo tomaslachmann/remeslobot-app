@@ -2,6 +2,7 @@
 
 namespace App\Domain\Users\Consents;
 
+use App\Domain\Users\SignIn\SignInRejected;
 use App\Support\Registry\NamedRegistry;
 
 /**
@@ -19,6 +20,20 @@ final class Consents extends NamedRegistry
     protected function type(): string
     {
         return Consent::class;
+    }
+
+    /**
+     * Jediná kontrola souhlasů při registraci: dané musí být všechny registrované a nic navíc.
+     *
+     * @param  list<string>  $given
+     *
+     * @throws SignInRejected chybějící nebo neznámý souhlas
+     */
+    public function assertGiven(array $given): void
+    {
+        if ($this->missingFrom($given) !== [] || array_diff($given, $this->names()) !== []) {
+            throw SignInRejected::consentsRequired();
+        }
     }
 
     /**

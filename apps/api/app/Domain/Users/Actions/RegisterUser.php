@@ -4,7 +4,6 @@ namespace App\Domain\Users\Actions;
 
 use App\Domain\Actions\ActionContext;
 use App\Domain\Actions\CreatesOwner;
-use App\Domain\Actions\Rejection;
 use App\Domain\Actions\UserAction;
 use App\Domain\Users\Consents\Consents;
 use Illuminate\Support\Facades\DB;
@@ -30,10 +29,9 @@ final readonly class RegisterUser implements CreatesOwner, UserAction
 
     public function handle(ActionContext $context): array
     {
+        // Jediná kontrola souhlasů; odmítnutí (`consents_required`) vrátí přihlášení aplikaci.
         $registry = app(Consents::class);
-        if ($registry->missingFrom($this->consents) !== [] || array_diff($this->consents, $registry->names()) !== []) {
-            throw new Rejection('consents_required', 'Registrace potřebuje všechny povinné souhlasy.');
-        }
+        $registry->assertGiven($this->consents);
         $userId = $context->actor->id ?? throw new \LogicException('Registrace potřebuje ID uživatele.');
         $now = now();
         DB::table('users')->insert(['id' => $userId, 'name' => $this->name, 'created_at' => $now, 'updated_at' => $now]);

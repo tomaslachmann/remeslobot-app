@@ -19,8 +19,10 @@ return new class extends Migration
         Roles::assertMigratable(DB::connection(), 'devices', [Roles::APP]);
         $app = DB::getQueryGrammar()->wrap(Roles::APP);
 
-        // Ověřené identifikátory zapisuje registrace a doplnění telefonu; měnit ani mazat je aplikace nesmí.
+        // Ověřené identifikátory zapisuje registrace a doplnění identity; měnit ani mazat je aplikace
+        // nesmí. Vložit jde jen identitu, kterou v transakci ověřil způsob přihlášení.
         DB::statement("grant insert on public.user_identities to {$app}");
+        UserTable::requireVerifiedIdentity();
 
         Schema::create('devices', function (Blueprint $table) {
             $table->uuid('id')->primary();
@@ -70,7 +72,18 @@ return new class extends Migration
             $table->timestampTz('sent_at')->nullable();
             $table->unsignedSmallInteger('failed_attempts')->default(0);
             $table->timestampTz('locked_until')->nullable();
+            // Kolik kódů odešlo od začátku 24hodinového okna (denní strop na číslo).
+            $table->unsignedSmallInteger('sent_count')->default(0);
+            $table->timestampTz('sent_window_start')->nullable();
             $table->timestampsTz();
+        });
+
+        // Jednorázový nonce pro Apple a Google (jen otisk), před ověřením uživatele.
+        Schema::create('sign_in_nonces', function (Blueprint $table) {
+            $table->uuid('id')->primary();
+            $table->char('nonce_hash', 64)->unique();
+            $table->timestampTz('expires_at');
+            $table->timestampTz('created_at');
         });
 
         UserTable::lookupFunction('find_user_id_by_access_token', <<<'SQL'
@@ -83,10 +96,12 @@ return new class extends Migration
     public function down(): void
     {
         DB::statement('drop function if exists public.find_user_id_by_access_token(text)');
+        Schema::dropIfExists('sign_in_nonces');
         Schema::dropIfExists('sign_in_codes');
         Schema::dropIfExists('user_consents');
         Schema::dropIfExists('access_tokens');
         Schema::dropIfExists('devices');
+        DB::statement('drop policy if exists user_identity_verified on public.user_identities');
         DB::statement('revoke insert on public.user_identities from '.DB::getQueryGrammar()->wrap(Roles::APP));
     }
 };

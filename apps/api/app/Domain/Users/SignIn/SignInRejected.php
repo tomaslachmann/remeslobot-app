@@ -3,6 +3,7 @@
 namespace App\Domain\Users\SignIn;
 
 use App\Domain\Actions\Rejection;
+use App\Domain\Actions\Result;
 
 /**
  * Přihlášení neprošlo ({@see Rejection}). `reasonCode` je stálý strojový kód pro aplikaci,
@@ -23,6 +24,29 @@ final class SignInRejected extends Rejection
     public static function invalidPhone(): self
     {
         return new self('invalid_phone', 'Neplatné telefonní číslo.');
+    }
+
+    public static function unsupportedPhone(): self
+    {
+        return new self('unsupported_phone', 'Na toto číslo kód neposíláme; zadejte mobilní číslo.');
+    }
+
+    public static function dailyLimit(int $retryAfter): self
+    {
+        return new self('daily_limit', 'Na toto číslo dnes už další kód nepošleme.', $retryAfter);
+    }
+
+    public static function invalidNonce(): self
+    {
+        return new self('invalid_nonce', 'Přihlášení vypršelo nebo už bylo použité, zkuste to znovu.');
+    }
+
+    /** Neúspěch akce v přihlášení se stálým kódem z jejího odmítnutí. */
+    public static function fromResult(Result $result): self
+    {
+        $code = $result->data['code'] ?? null;
+
+        return new self(is_string($code) ? $code : $result->outcome->value, $result->reason ?? 'Přihlášení se nepodařilo dokončit.');
     }
 
     public static function invalidCode(): self

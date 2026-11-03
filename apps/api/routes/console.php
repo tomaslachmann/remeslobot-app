@@ -31,3 +31,6 @@ Schedule::command('holidays:check-coverage')->daily();
 
 // Připomenutí otázek a nabídky zrušení schválení bez odpovědi (datový model §9.3).
 Schedule::command('proposals:follow-up')->everyMinute()->withoutOverlapping(5);
+
+// Retence kódů z SMS a nonce pro přihlášení (#13, ADR 0040).
+Schedule::command('sign-in:prune')->hourly()->withoutOverlapping(5);

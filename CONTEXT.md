@@ -31,7 +31,7 @@ _Kód_: Member
 _Avoid_: zaměstnanec, technik, uživatel, pomocník
 
 **Zařízení**:
-Telefon, na kterém je uživatel přihlášený do aplikace. Nese platformu a token pro oznámení; na jednom zařízení platí vždy jen poslední přihlášení.
+Telefon, na kterém je uživatel přihlášený do aplikace. Nese platformu a token pro oznámení.
 _Kód_: Device
 _Avoid_: telefon (jako záznam), klient
 

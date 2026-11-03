@@ -48,6 +48,20 @@ test('zápis do firemních tabulek otevírá jen Actions::run', function () {
     expect(array_values(array_diff($pouzivaji, $povoleno)))->toBe([]);
 });
 
+test('ověřenou identitu pro zápis označuje jen přihlášení', function () {
+    $povoleno = ['app/Domain/Users/SignIn/SignIn.php', 'app/Support/Tenancy/UserTable.php'];
+    $pouzivaji = array_keys(array_filter(PhpFiles::under('app'), fn (string $kod) => str_contains($kod, 'app.verified_identity')));
+
+    expect(array_values(array_diff($pouzivaji, $povoleno)))->toBe([]);
+});
+
+test('do user_identities zapisují jen registrace a doplnění identity', function () {
+    $povoleno = ['app/Domain/Users/Actions/RegisterUser.php', 'app/Domain/Users/Actions/AddVerifiedIdentity.php'];
+    $zapisuji = array_keys(array_filter(PhpFiles::under('app'), fn (string $kod) => str_contains($kod, "table('user_identities')->insert")));
+
+    expect(array_values(array_diff($zapisuji, $povoleno)))->toBe([])->and($zapisuji)->not->toBe([]);
+});
+
 test('akce mají jen veřejné vlastnosti (vstup se celý zapíše a porovná)', function () {
     $porusuje = [];
 

@@ -111,7 +111,13 @@ final class Actions
         if ($createsOwner) {
             $owner = Owner::of($actor);
             if (DB::scalar("select exists(select 1 from {$owner->table} where id = ?)", [$owner->id]) !== true) {
-                throw new RuntimeException("Výsledek příkazu nejde zapsat, vlastník {$actor->ownerKey()} neexistuje ({$outcome->value}).");
+                if ($outcome === Outcome::Ok) {
+                    throw new RuntimeException("Výsledek příkazu nejde zapsat, vlastník {$actor->ownerKey()} neexistuje ({$outcome->value}).");
+                }
+
+                // Odmítnuté založení vlastníka se nezapisuje (ADR 0035): záznam by patřil
+                // neexistujícímu vlastníkovi. Volající dostane odmítnutí, rozpracovaný záznam zmizí.
+                return InvocationLog::discard($actor, $invocation, $outcome, $data, $reason);
             }
         }
 

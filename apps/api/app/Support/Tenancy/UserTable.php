@@ -42,6 +42,19 @@ final class UserTable
     }
 
     /**
+     * Ověřenou identitu jde vložit jen tu, kterou v téže transakci ověřil způsob přihlášení:
+     * restriktivní politika porovná řádek s transakčním příznakem `app.verified_identity`
+     * (`druh:identifikátor`), který nastavuje jen přihlášení. Chrání to před omylem jako
+     * `app.in_action`, ne před úmyslem, proto ho arch test hledá v kódu.
+     */
+    public static function requireVerifiedIdentity(string $table = 'user_identities', ?string $connection = null): void
+    {
+        $db = DB::connection($connection);
+        $db->statement('create policy user_identity_verified on '.$db->getQueryGrammar()->wrapTable($table)
+            ." as restrictive for insert with check (kind || ':' || identifier = current_setting('app.verified_identity', true))");
+    }
+
+    /**
      * Úzká funkce `SECURITY DEFINER`, která podle identifikátoru vrátí jen ID uživatele (ADR 0038):
      * jediný způsob, jak uživatele najít před známým `app.user_id`. Spustit ji smí jen aplikace.
      *

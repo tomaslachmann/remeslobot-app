@@ -48,6 +48,7 @@ final class TableIsolationAssertions
             'holidays' => 'sdílené referenční svátky',
             'event_consumers' => 'globální kurzory konzumentů',
             'sign_in_codes' => 'kódy z SMS před ověřením uživatele; jen otisky telefonu a kódu (#13)',
+            'sign_in_nonces' => 'jednorázové nonce pro Apple a Google před ověřením uživatele; jen otisky (#13)',
         ];
         foreach ($tables as $t) {
             if (array_key_exists($t->table_name, $shared)) {

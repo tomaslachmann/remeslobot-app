@@ -5,6 +5,7 @@ namespace App\Domain\Users;
 use App\Domain\Users\Consents\AiAssistant\AiAssistantConsent;
 use App\Domain\Users\Consents\Consents;
 use App\Domain\Users\Consents\Terms\TermsConsent;
+use App\Domain\Users\Console\PruneSignInRecordsCommand;
 use App\Domain\Users\Methods\Apple\AppleMethod;
 use App\Domain\Users\Methods\Google\GoogleMethod;
 use App\Domain\Users\Methods\Phone\PhoneMethod;
@@ -27,5 +28,12 @@ final class UsersServiceProvider extends ServiceProvider
 
         $this->app->tag([TermsConsent::class, AiAssistantConsent::class], self::CONSENTS);
         Consents::bind($this->app, self::CONSENTS);
+    }
+
+    public function boot(): void
+    {
+        if ($this->app->runningInConsole()) {
+            $this->commands([PruneSignInRecordsCommand::class]);
+        }
     }
 }

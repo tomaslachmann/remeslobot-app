@@ -12,7 +12,6 @@ use App\Domain\Company\MembershipRole;
 use App\Domain\Users\AccessTokens;
 use App\Domain\Users\Actions\AddVerifiedIdentity;
 use App\Domain\Users\Actions\RegisterUser;
-use App\Domain\Users\Consents\Consents;
 use App\Domain\Users\DeviceInfo;
 use App\Domain\Users\Methods\SignInMethod;
 use App\Domain\Users\Methods\SignInMethods;
@@ -22,7 +21,6 @@ use Closure;
 use Illuminate\Database\UniqueConstraintViolationException;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Str;
-use RuntimeException;
 
 /**
  * Přihlášení a registrace (#13, ADR 0035). Způsob přihlášení ověří identitu, uživatele
@@ -37,7 +35,6 @@ final readonly class SignIn
     public function __construct(
         private Actions $actions,
         private SignInMethods $methods,
-        private Consents $consents,
         private AccessTokens $tokens,
     ) {}
 
@@ -76,8 +73,9 @@ final readonly class SignIn
                 throw SignInRejected::identityTaken();
             }
             if ($owner === null) {
-                $result = $this->actions->run(Actor::user($userId), new AddVerifiedIdentity($signInMethod->name(), $identifier));
-                $result->ok() ?: throw SignInRejected::identityPresent();
+                $this->asVerified($signInMethod->name(), $identifier, fn () => $this->succeeded(
+                    $this->actions->run(Actor::user($userId), new AddVerifiedIdentity($signInMethod->name(), $identifier)),
+                ));
             }
         });
     }
@@ -86,9 +84,6 @@ final readonly class SignIn
     private function signIn(SignInMethod $method, string $identifier, DeviceInfo $device, array $consents, ?string $name): SignInResult
     {
         $existing = $this->find($method, $identifier);
-        if ($existing === null && $this->consents->missingFrom($consents) !== []) {
-            throw SignInRejected::consentsRequired();
-        }
         $userId = $existing ?? (string) Str::uuid7();
 
         return UserContext::run($userId, function () use ($existing, $userId, $method, $identifier, $device, $consents, $name) {
@@ -112,9 +107,12 @@ final readonly class SignIn
     /** @param list<string> $consents */
     private function register(string $userId, string $kind, string $identifier, array $consents, ?string $name): void
     {
-        $this->succeeded($this->actions->run(Actor::user($userId), new RegisterUser($kind, $identifier, $consents, $name)));
+        $this->asVerified($kind, $identifier, fn () => $this->succeeded(
+            $this->actions->run(Actor::user($userId), new RegisterUser($kind, $identifier, $consents, $name)),
+        ));
 
         // Firma, členství a role jsou data firmy: zapisuje je akce firmy za nového vlastníka.
+        // Moje rozhodnutí (implementace), čeká na zakladatele (#13): název a náhodný slug nové firmy.
         $owner = Actor::tradesman((string) Str::uuid7(), $userId);
         $this->succeeded($this->actions->run($owner, new CreateCompany('firma-'.Str::lower(Str::random(12)), self::DEFAULT_COMPANY_NAME)));
         $membership = $this->succeeded($this->actions->run($owner, new AddMember($userId, MembershipRole::Owner->value)));
@@ -124,7 +122,26 @@ final readonly class SignIn
 
     private function succeeded(Result $result): Result
     {
-        return $result->ok() ? $result : throw new RuntimeException("Registrace selhala: {$result->outcome->value} {$result->reason}");
+        return $result->ok() ? $result : throw SignInRejected::fromResult($result);
+    }
+
+    /**
+     * Zápis identity, kterou v této transakci ověřil způsob přihlášení: jen s příznakem
+     * `app.verified_identity` ji politika `user_identity_verified` pustí do `user_identities`.
+     * Po chybě příznak vrátí rollback transakce.
+     *
+     * @template T
+     *
+     * @param  Closure(): T  $write
+     * @return T
+     */
+    private function asVerified(string $kind, string $identifier, Closure $write): mixed
+    {
+        DB::select("select set_config('app.verified_identity', ?, true)", ["{$kind}:{$identifier}"]);
+        $result = $write();
+        DB::select("select set_config('app.verified_identity', '', true)");
+
+        return $result;
     }
 
     /**

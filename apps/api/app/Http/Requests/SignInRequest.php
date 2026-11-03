@@ -9,9 +9,8 @@ use Illuminate\Foundation\Http\FormRequest;
 use Illuminate\Validation\Rule;
 
 /**
- * Přihlášení libovolným způsobem: údaje způsobu (`phone` a `code`, nebo `id_token`), zařízení
- * a souhlasy (povinné jen pro registraci nového uživatele). Které údaje způsob potřebuje,
- * ověří jeho modul (`invalid_credentials`).
+ * Přihlášení libovolným způsobem: údaje podle modulu způsobu ({@see CredentialsRules}),
+ * zařízení a souhlasy (povinné jen pro registraci nového uživatele).
  */
 final class SignInRequest extends FormRequest
 {
@@ -19,7 +18,7 @@ final class SignInRequest extends FormRequest
     public function rules(): array
     {
         return [
-            ...CredentialsRules::RULES,
+            ...CredentialsRules::for($this),
             // Jméno posílá Apple jen při prvním přihlášení.
             'name' => ['sometimes', 'nullable', 'string', 'max:120'],
             'device' => ['required', 'array'],
@@ -47,7 +46,6 @@ final class SignInRequest extends FormRequest
     /** @return array<string, mixed> */
     public function credentials(): array
     {
-        /** @var array<string, mixed> */
-        return $this->only(array_keys(CredentialsRules::RULES));
+        return CredentialsRules::credentials($this);
     }
 }

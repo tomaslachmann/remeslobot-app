@@ -18,7 +18,7 @@ it('bez tokenu, s cizím nebo zneplatněným tokenem nic neprojde', function (?s
     'neexistující' => ['rb_'.Str::random(43)],
 ]);
 
-it('odhlášení zneplatní token a vypne oznámení na zařízení', function () {
+it('odhlášení zneplatní token, smaže zařízení i push token a uvolní ho dalšímu uživateli', function () {
     $device = SignIns::device();
     $token = SignIns::phone($this, SignIns::freshPhone(), device: $device)->json('token');
     $userId = (string) app(AccessTokens::class)->userId($token);
@@ -27,7 +27,9 @@ it('odhlášení zneplatní token a vypne oznámení na zařízení', function (
     $this->withToken($token)->deleteJson('/api/auth/token')->assertNoContent();
 
     $this->withToken($token)->getJson('/api/me')->assertUnauthorized();
-    expect(UserContext::run($userId, fn () => DB::table('devices')->pluck('push_token')->all()))->toBe([null]);
+    expect(UserContext::run($userId, fn () => [DB::table('devices')->count(), DB::table('access_tokens')->count()]))->toBe([0, 0]);
+    // Na stejném telefonu se po odhlášení přihlásí někdo jiný.
+    SignIns::phone($this, SignIns::freshPhone(), device: $device)->assertCreated();
 });
 
 it('nové přihlášení na stejném zařízení zneplatní starý token', function () {

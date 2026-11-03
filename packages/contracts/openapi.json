@@ -47,9 +47,6 @@
                                 }
                             }
                         }
-                    },
-                    "404": {
-                        "$ref": "#/components/responses/NotFoundHttpException"
                     }
                 }
             }
@@ -295,6 +292,41 @@
                 }
             }
         },
+        "/auth/nonce": {
+            "post": {
+                "operationId": "auth.nonce",
+                "description": "Aplikace ho p\u0159ed\u00e1 poskytovateli (Apple jeho SHA-256 v hex, Google beze zm\u011bny) a pak ho\npo\u0161le spolu s ID tokenem na `/auth/{method}`. Plat\u00ed jednou a kr\u00e1tce (`expires_in`).",
+                "summary": "Jednor\u00e1zov\u00fd nonce pro p\u0159ihl\u00e1\u0161en\u00ed p\u0159es Apple nebo Google",
+                "tags": [
+                    "Nonce"
+                ],
+                "responses": {
+                    "201": {
+                        "description": "",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "type": "object",
+                                    "properties": {
+                                        "nonce": {
+                                            "type": "string"
+                                        },
+                                        "expires_in": {
+                                            "type": "integer"
+                                        }
+                                    },
+                                    "required": [
+                                        "nonce",
+                                        "expires_in"
+                                    ]
+                                }
+                            }
+                        }
+                    }
+                },
+                "security": []
+            }
+        },
         "/auth/phone/code": {
             "post": {
                 "operationId": "auth.phone.code",
@@ -413,7 +445,7 @@
         "/auth/{method}": {
             "post": {
                 "operationId": "auth.sign-in",
-                "description": "Telefon pos\u00edl\u00e1 `phone` a `code` (k\u00f3d z `/auth/phone/code`), Apple a Google `id_token`.\nNov\u00fd u\u017eivatel mus\u00ed poslat v\u0161echny souhlasy, jinak dostane `consents_required` a k\u00f3d\nz SMS plat\u00ed d\u00e1l; registrace zalo\u017e\u00ed i firmu s n\u00edm jako vlastn\u00edkem (201). Po registraci\np\u0159es Apple \u010di Google chyb\u00ed telefon (`missing`). P\u011bt \u0161patn\u00fdch k\u00f3d\u016f zamkne \u010d\u00edslo na\n15 minut (`locked`, `Retry-After`).",
+                "description": "Telefon pos\u00edl\u00e1 `phone` a `code` (k\u00f3d z `/auth/phone/code`), Apple a Google `id_token`.\nNov\u00fd u\u017eivatel mus\u00ed poslat v\u0161echny souhlasy, jinak dostane `consents_required` a k\u00f3d\nz SMS plat\u00ed d\u00e1l; registrace zalo\u017e\u00ed i firmu s n\u00edm jako vlastn\u00edkem (201). Po registraci\np\u0159es Apple \u010di Google chyb\u00ed telefon (`missing`). P\u011bt \u0161patn\u00fdch k\u00f3d\u016f zamkne \u010d\u00edslo na\n15 minut (`locked`, `Retry-After`). Apple a Google pos\u00edlaj\u00ed i `nonce` z `/auth/nonce`.\nZa\u0159\u00edzen\u00ed, kter\u00e9 pat\u0159\u00ed jin\u00e9mu p\u0159ihl\u00e1\u0161en\u00e9mu u\u017eivateli, vrac\u00ed `device_taken`; aplikace pak\nvygeneruje nov\u00e9 ID za\u0159\u00edzen\u00ed (po odhl\u00e1\u0161en\u00ed je za\u0159\u00edzen\u00ed voln\u00e9).",
                 "summary": "P\u0159ihl\u00e1\u0161en\u00ed \u010di registrace (telefon s k\u00f3dem z SMS, Apple, Google)",
                 "tags": [
                     "SignIn"
@@ -580,7 +612,8 @@
         "/auth/token": {
             "delete": {
                 "operationId": "auth.sign-out",
-                "summary": "Odhl\u00e1\u0161en\u00ed: zneplatn\u00ed token po\u017eadavku a vypne ozn\u00e1men\u00ed na jeho za\u0159\u00edzen\u00ed",
+                "description": "Za\u0159\u00edzen\u00ed se t\u00edm uvoln\u00ed a na stejn\u00e9m telefonu se m\u016f\u017ee p\u0159ihl\u00e1sit kdokoli dal\u0161\u00ed.",
+                "summary": "Odhl\u00e1\u0161en\u00ed: sma\u017ee tokeny za\u0159\u00edzen\u00ed z po\u017eadavku i za\u0159\u00edzen\u00ed samotn\u00e9 (s push tokenem)",
                 "tags": [
                     "SignOut"
                 ],
@@ -659,6 +692,10 @@
                     "id_token": {
                         "type": "string",
                         "maxLength": 8192
+                    },
+                    "nonce": {
+                        "type": "string",
+                        "maxLength": 128
                     }
                 },
                 "title": "IdentityRequest"
@@ -687,7 +724,7 @@
             },
             "SignInRequest": {
                 "type": "object",
-                "description": "P\u0159ihl\u00e1\u0161en\u00ed libovoln\u00fdm zp\u016fsobem: \u00fadaje zp\u016fsobu (`phone` a `code`, nebo `id_token`), za\u0159\u00edzen\u00ed\na souhlasy (povinn\u00e9 jen pro registraci nov\u00e9ho u\u017eivatele). Kter\u00e9 \u00fadaje zp\u016fsob pot\u0159ebuje,\nov\u011b\u0159\u00ed jeho modul (`invalid_credentials`).",
+                "description": "P\u0159ihl\u00e1\u0161en\u00ed libovoln\u00fdm zp\u016fsobem: \u00fadaje podle modulu zp\u016fsobu ({@see CredentialsRules}),\nza\u0159\u00edzen\u00ed a souhlasy (povinn\u00e9 jen pro registraci nov\u00e9ho u\u017eivatele).",
                 "properties": {
                     "phone": {
                         "type": "string",
@@ -700,6 +737,10 @@
                     "id_token": {
                         "type": "string",
                         "maxLength": 8192
+                    },
+                    "nonce": {
+                        "type": "string",
+                        "maxLength": 128
                     },
                     "name": {
                         "type": [

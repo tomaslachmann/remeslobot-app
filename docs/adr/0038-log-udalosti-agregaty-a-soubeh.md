@@ -67,7 +67,9 @@ Upřesnění z implementace (#31):
 - Middleware `user` po ověření tokenu pustí celý požadavek v `UserContext::run`; middleware `company` otevře `CompanyContext::run` jen po ověření aktivního členství přes politiku vlastního členství (cizí firma i čekající pozvánka = 404).
 - `devices`, `access_tokens` a `user_consents` jsou uživatelské tabulky (`UserTable::enableRls`), zapisuje je `Actor::user`. Firmu, členství a roli při registraci zapisují firemní akce za nového vlastníka.
 - Kód z SMS je v technické tabulce `sign_in_codes` bez RLS (sdílená výjimka v testu izolace): drží jen HMAC otisky čísla a kódu, počet špatných pokusů a zámek. Řádek se zamyká `FOR UPDATE`, takže souběžné pokusy se počítají všechny a správný kód projde jen jednou.
-- Aplikace smí do `user_identities` vkládat (ověřenou identitu zapisuje registrace a doplnění identity až po ověření způsobem přihlášení), měnit ani mazat ji nesmí.
+- Aplikace smí do `user_identities` jen vkládat, a to jen identitu, kterou v téže transakci ověřil způsob přihlášení: restriktivní politika `user_identity_verified` porovná řádek s transakčním příznakem `app.verified_identity`, který nastavuje jen `SignIn` (arch test). Měnit ani mazat identitu aplikace nesmí.
+- Apple a Google ověřují jednorázový nonce od serveru (`sign_in_nonces`), takže tentýž ID token podruhé neprojde.
+- Odmítnutá akce, která zakládá vlastníka (`CreatesOwner`: založení firmy, registrace), se nezapisuje: rozpracovaný záznam se smaže a volající dostane odmítnutí (dřív výjimka).
 
 ### Vlastnictví akce (#100, rozhodnutí zakladatele 2. 11. 2026)
 

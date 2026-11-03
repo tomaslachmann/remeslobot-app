@@ -21,6 +21,14 @@ final readonly class PhoneMethod implements SignInMethod
         return true;
     }
 
+    public function rules(): array
+    {
+        return [
+            'phone' => ['required', 'string', 'max:32'],
+            'code' => ['required', 'string', 'max:16'],
+        ];
+    }
+
     public function verify(array $credentials, Closure $then): mixed
     {
         $phone = $credentials['phone'] ?? null;

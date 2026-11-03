@@ -115,6 +115,20 @@ final class InvocationLog
         return new Result($outcome, $id, $stored, $reason);
     }
 
+    /**
+     * Odmítnutí příkazu, jehož vlastník neexistuje (založení vlastníka): rozpracovaný záznam
+     * smaže a výsledek vrátí bez zápisu.
+     *
+     * @param  array<string, mixed>  $data
+     */
+    public static function discard(Actor $actor, string $id, Outcome $outcome, array $data = [], ?string $reason = null): Result
+    {
+        $owner = Owner::of($actor);
+        DB::table($owner->invocationTable)->where('id', $id)->where('outcome', Outcome::Pending->value)->delete();
+
+        return new Result($outcome, $id, $data, $reason);
+    }
+
     private static function assertSameCommand(stdClass $row, Actor $actor, Action $action, string $input): void
     {
         $sameCommand = $row->command_type === $action::class

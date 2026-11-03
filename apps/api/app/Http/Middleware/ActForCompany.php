@@ -2,6 +2,7 @@
 
 namespace App\Http\Middleware;
 
+use App\Domain\Company\MembershipRole;
 use App\Domain\Company\OwnMemberships;
 use App\Support\Tenancy\CompanyContext;
 use Closure;
@@ -16,12 +17,18 @@ use Symfony\Component\HttpKernel\Exception\NotFoundHttpException;
  */
 final class ActForCompany
 {
+    /** Atribut požadavku s rolí uživatele ve firmě ({@see MembershipRole}). */
+    public const string ROLE = 'company_role';
+
     public function handle(Request $request, Closure $next): Response
     {
         $company = $request->route('company');
-        if (! is_string($company) || OwnMemberships::roleIn($company) === null) {
+        $role = is_string($company) ? OwnMemberships::roleIn($company) : null;
+        if (! is_string($company) || $role === null) {
             throw new NotFoundHttpException;
         }
+        // Ověřenou roli dostane kontroler, aby ji nečetl znovu.
+        $request->attributes->set(self::ROLE, $role);
 
         return CompanyContext::run(strtolower($company), function () use ($request, $next) {
             /** @var Response */

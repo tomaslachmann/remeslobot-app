@@ -1,0 +1,77 @@
+<?php
+
+use App\Domain\Sms\Drivers\Fake\FakeSmsSender;
+use Tests\Support\Users\SignIns;
+
+it('kód z SMS jde jen na mobilní čísla z povolených regionů', function (string $phone) {
+    SignIns::requestCode($this, $phone)->assertStatus(422)->assertJsonPath('code', 'unsupported_phone');
+
+    expect(app(FakeSmsSender::class)->sent())->toBe([]);
+})->with([
+    'Svatý Tomáš (SMS pumping)' => ['+239 990 1234'],
+    'prémiová linka USA' => ['+1 900 555 0123'],
+    'prémiová linka CZ' => ['+420 900 123 456'],
+    'pevná linka CZ' => ['+420 212 345 678'],
+    'mobil mimo povolené regiony' => ['+44 7400 123456'],
+]);
+
+it('povolený region jde rozšířit konfigurací', function () {
+    config(['sign_in.sms_regions' => ['CZ', 'SK', 'GB']]);
+
+    SignIns::requestCode($this, '+44 7400 123456')->assertStatus(202);
+});
+
+it('na jedno číslo odejde za den jen omezený počet kódů', function () {
+    config(['sign_in.limits.codes_per_phone_per_day' => 2]);
+    $phone = SignIns::freshPhone();
+
+    SignIns::requestCode($this, $phone)->assertStatus(202);
+    $this->travel(61)->seconds();
+    SignIns::requestCode($this, $phone)->assertStatus(202);
+    $this->travel(61)->seconds();
+    SignIns::requestCode($this, $phone)->assertStatus(429)->assertJsonPath('code', 'daily_limit');
+
+    $this->travel(1)->days();
+    SignIns::requestCode($this, $phone)->assertStatus(202);
+});
+
+it('žádosti o kód z jedné IP adresy jsou omezené', function () {
+    config(['sign_in.limits.codes_per_ip_per_hour' => 2]);
+
+    SignIns::requestCode($this, SignIns::freshPhone())->assertStatus(202);
+    SignIns::requestCode($this, SignIns::freshPhone())->assertStatus(202);
+    SignIns::requestCode($this, SignIns::freshPhone())->assertStatus(429);
+    // Jiná IP adresa limit nesdílí.
+    $this->withServerVariables(['REMOTE_ADDR' => '10.0.0.2'])->postJson('/api/auth/phone/code', ['phone' => SignIns::freshPhone()])->assertStatus(202);
+});
+
+it('kódů za den je globálně omezený počet napříč IP adresami', function () {
+    config(['sign_in.limits.codes_per_day' => 2]);
+
+    foreach (['10.0.0.1', '10.0.0.2'] as $ip) {
+        $this->withServerVariables(['REMOTE_ADDR' => $ip])->postJson('/api/auth/phone/code', ['phone' => SignIns::freshPhone()])->assertStatus(202);
+    }
+    $this->withServerVariables(['REMOTE_ADDR' => '10.0.0.3'])->postJson('/api/auth/phone/code', ['phone' => SignIns::freshPhone()])->assertStatus(429);
+});
+
+it('pokusy o přihlášení z jedné IP adresy jsou omezené', function () {
+    config(['sign_in.limits.attempts_per_ip_per_minute' => 3]);
+    $phone = SignIns::freshPhone();
+    SignIns::requestCode($this, $phone);
+
+    foreach (range(1, 3) as $_) {
+        SignIns::withCode($this, $phone, 'x')->assertStatus(422);
+    }
+    SignIns::withCode($this, $phone, 'x')->assertStatus(429);
+    $this->postJson('/api/auth/nonce')->assertStatus(429);
+});
+
+it('různé zápisy téhož čísla sdílí jeden zámek', function () {
+    SignIns::requestCode($this, '+420777555111')->assertStatus(202);
+    $wrong = SignIns::lastCode('+420777555111') === '000000' ? '111111' : '000000';
+
+    foreach (['777 555 111', '00420 777 555 111', '+420 777-555-111', '(777) 555 111'] as $notation) {
+        SignIns::withCode($this, $notation, $wrong)->assertStatus(422)->assertJsonPath('code', 'invalid_code');
+    }
+    SignIns::withCode($this, '+420 777 555 111', $wrong)->assertStatus(429)->assertJsonPath('code', 'locked');
+});

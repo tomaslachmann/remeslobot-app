@@ -3,8 +3,8 @@
 namespace App\Domain\Users\Actions;
 
 use App\Domain\Actions\ActionContext;
-use App\Domain\Actions\Rejection;
 use App\Domain\Actions\UserAction;
+use App\Domain\Users\SignIn\SignInRejected;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Str;
 
@@ -20,7 +20,7 @@ final readonly class AddVerifiedIdentity implements UserAction
     {
         $userId = $context->actor->id ?? throw new \LogicException('Akce potřebuje uživatele.');
         if (DB::table('user_identities')->where('user_id', $userId)->where('kind', $this->kind)->whereNotNull('verified_at')->exists()) {
-            throw new Rejection('identity_present', 'Uživatel už identitu tohoto druhu má.');
+            throw SignInRejected::identityPresent();
         }
         $now = now();
         DB::table('user_identities')->insert([

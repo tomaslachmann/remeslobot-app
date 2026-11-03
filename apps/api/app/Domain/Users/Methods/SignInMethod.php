@@ -31,4 +31,11 @@ interface SignInMethod extends Named
 
     /** Musí ho mít každý uživatel? Chybějící povinnou identitu aplikace doptá (`missing`). */
     public function required(): bool;
+
+    /**
+     * Pravidla validace přihlašovacích údajů z požadavku (Laravel validator).
+     *
+     * @return array<string, list<string>>
+     */
+    public function rules(): array;
 }

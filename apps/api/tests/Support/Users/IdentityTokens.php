@@ -36,17 +36,22 @@ final class IdentityTokens
         ]);
     }
 
-    /** @param array<string, mixed> $claims přepíšou výchozí `iss`, `aud`, `sub`, `exp`… */
-    public static function for(string $provider, string $subject, array $claims = [], bool $foreignKey = false): string
+    /**
+     * @param  string  $nonce  nonce ze serveru; Apple ho v tokenu nese jako SHA-256, Google beze změny
+     * @param  array<string, mixed>  $claims  přepíšou výchozí `iss`, `aud`, `sub`, `exp`, `nonce`…
+     */
+    public static function for(string $provider, string $subject, string $nonce, array $claims = [], bool $foreignKey = false, string $keyId = 'test-key'): string
     {
         $payload = [
             'iss' => self::ISSUERS[$provider], 'aud' => self::AUDIENCES[$provider], 'sub' => $subject,
-            'iat' => now()->timestamp, 'exp' => now()->addMinutes(10)->timestamp, ...$claims,
+            'nonce' => $provider === 'apple' ? hash('sha256', $nonce) : $nonce,
+            // Knihovna JWT kontroluje čas podle hodin systému, ne podle cestování v čase v testu.
+            'iat' => time(), 'exp' => time() + 600, ...$claims,
         ];
         $key = $foreignKey ? (self::$foreignKey ??= self::newKey()) : self::key();
         openssl_pkey_export($key, $pem);
 
-        return JWT::encode($payload, $pem, 'RS256', 'test-key');
+        return JWT::encode($payload, $pem, 'RS256', $keyId);
     }
 
     private static function key(): OpenSSLAsymmetricKey
@@ -62,6 +67,24 @@ final class IdentityTokens
     }
 
     /** @return array{keys: list<array<string, string>>} */
+    public static function googleKeysUrl(): string
+    {
+        return GoogleMethod::KEYS_URL;
+    }
+
+    /**
+     * JWKS s testovacím klíčem pod daným `kid` (výměna klíčů u poskytovatele).
+     *
+     * @return array{keys: list<array<string, string>>}
+     */
+    public static function keySet(string $keyId): array
+    {
+        $keys = self::jwks(self::key());
+        $keys['keys'][0]['kid'] = $keyId;
+
+        return $keys;
+    }
+
     private static function jwks(OpenSSLAsymmetricKey $key): array
     {
         $rsa = openssl_pkey_get_details($key)['rsa'] ?? throw new \RuntimeException('Chybí RSA.');

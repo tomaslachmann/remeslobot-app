@@ -19,7 +19,9 @@ final class SignInController extends Controller
      * Nový uživatel musí poslat všechny souhlasy, jinak dostane `consents_required` a kód
      * z SMS platí dál; registrace založí i firmu s ním jako vlastníkem (201). Po registraci
      * přes Apple či Google chybí telefon (`missing`). Pět špatných kódů zamkne číslo na
-     * 15 minut (`locked`, `Retry-After`).
+     * 15 minut (`locked`, `Retry-After`). Apple a Google posílají i `nonce` z `/auth/nonce`.
+     * Zařízení, které patří jinému přihlášenému uživateli, vrací `device_taken`; aplikace pak
+     * vygeneruje nové ID zařízení (po odhlášení je zařízení volné).
      *
      * @param  'phone'|'apple'|'google'  $method
      */

@@ -2,14 +2,40 @@
 
 namespace App\Http\Requests;
 
-/** Přihlašovací údaje všech způsobů přihlášení; každý způsob si vezme svoje. */
+use App\Domain\Users\Methods\SignInMethod;
+use App\Domain\Users\Methods\SignInMethods;
+use Illuminate\Http\Request;
+
+/**
+ * Pravidla přihlašovacích údajů podle způsobu přihlášení z routy (`{method}`): každý modul
+ * dodá svoje ({@see SignInMethod::rules()}), HTTP je nezná.
+ */
 final class CredentialsRules
 {
-    public const array RULES = [
-        // Telefon a kód z SMS.
-        'phone' => ['sometimes', 'string', 'max:32'],
-        'code' => ['sometimes', 'string', 'max:16'],
-        // ID token z Apple nebo Google.
-        'id_token' => ['sometimes', 'string', 'max:8192'],
-    ];
+    /** @return array<string, list<string>> */
+    public static function for(Request $request): array
+    {
+        $methods = app(SignInMethods::class);
+        $method = $request->route('method');
+        $module = is_string($method) ? $methods->find($method) : null;
+        if ($module !== null) {
+            return $module->rules();
+        }
+        // Bez způsobu v routě (export dokumentace API): údaje všech způsobů, nepovinně.
+        $rules = [];
+        foreach ($methods->all() as $each) {
+            foreach ($each->rules() as $field => $fieldRules) {
+                $rules[$field] = ['sometimes', ...array_values(array_diff($fieldRules, ['required']))];
+            }
+        }
+
+        return $rules;
+    }
+
+    /** @return array<string, mixed> */
+    public static function credentials(Request $request): array
+    {
+        /** @var array<string, mixed> */
+        return $request->only(array_keys(self::for($request)));
+    }
 }

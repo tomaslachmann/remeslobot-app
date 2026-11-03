@@ -124,8 +124,8 @@ Mobil a gateway volají API jen přes klienta z `packages/contracts`, generovan�
 
 ## Přihlášení a zařízení (#13)
 
-- `POST /api/auth/phone/code` pošle kód z SMS, `POST /api/auth/{phone|apple|google}` přihlásí nebo zaregistruje (s `device` a u nového uživatele všemi `consents`). Registrace založí uživatele a firmu s ním jako vlastníkem. Odpověď nese token pro `Authorization: Bearer`; server drží jen jeho SHA-256.
-- Způsoby přihlášení (`app/Domain/Users/Methods`), souhlasy (`app/Domain/Users/Consents`) a ovladače SMS (`app/Domain/Sms/Drivers`) jsou moduly v registrech; nový = nový modul a registrace v service provideru. Nový způsob přihlášení potřebuje i funkci `find_user_id_by_{jméno}` (`UserTable::lookupFunction`) a druh v `user_identities_kind_check`.
+- `POST /api/auth/phone/code` pošle kód z SMS (jen na mobilní čísla z `SIGN_IN_SMS_REGIONS`, s limity v `config/sign_in.php`), `POST /api/auth/nonce` vydá jednorázový nonce pro Apple a Google, `POST /api/auth/{phone|apple|google}` přihlásí nebo zaregistruje (s `device` a u nového uživatele všemi `consents`). Odhlášení zařízení uvolní. Registrace založí uživatele a firmu s ním jako vlastníkem. Odpověď nese token pro `Authorization: Bearer`; server drží jen jeho SHA-256.
+- Způsoby přihlášení (`app/Domain/Users/Methods`), souhlasy (`app/Domain/Users/Consents`) a ovladače SMS (`app/Domain/Sms/Drivers`) jsou moduly v registrech; nový = nový modul a registrace v service provideru. Modul způsobu přihlášení dodá i pravidla validace svých údajů (`rules()`). Nový způsob potřebuje i funkci `find_user_id_by_{jméno}` (`UserTable::lookupFunction`) a druh v `user_identities_kind_check` (test hlídá soulad).
 - SMS: `SMS_DRIVER=fake` nikam neposílá, lokálně (`APP_ENV=local`) zapíše kód do logu. Apple a Google: `APPLE_CLIENT_IDS`, `GOOGLE_CLIENT_IDS` (čárkou oddělené ID aplikací); prázdné = vypnuto.
 - Routy s middlewarem `user` běží v `UserContext::run` uživatele tokenu; `company` (za ním) otevře `CompanyContext::run` firmy z `{company}` jen aktivnímu členovi.
 

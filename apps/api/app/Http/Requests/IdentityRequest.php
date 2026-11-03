@@ -9,13 +9,12 @@ final class IdentityRequest extends FormRequest
     /** @return array<string, mixed> */
     public function rules(): array
     {
-        return CredentialsRules::RULES;
+        return CredentialsRules::for($this);
     }
 
     /** @return array<string, mixed> */
     public function credentials(): array
     {
-        /** @var array<string, mixed> */
-        return $this->only(array_keys(CredentialsRules::RULES));
+        return CredentialsRules::credentials($this);
     }
 }

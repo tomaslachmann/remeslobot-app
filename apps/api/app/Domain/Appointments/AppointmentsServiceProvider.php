@@ -32,8 +32,8 @@ use App\Domain\Appointments\Parties\System\SystemParty;
 use App\Domain\Appointments\Parties\Tradesman\TradesmanParty;
 use App\Domain\Appointments\Timers\AppointmentTimers;
 use App\Domain\Appointments\Timers\EscalateUnconfirmed\EscalateUnconfirmed;
-use App\Domain\Appointments\Timers\ExpireExtended\ExpireExtended;
 use App\Domain\Appointments\Timers\ExpireHold\ExpireHold;
+use App\Domain\Appointments\Timers\ReleaseUnconfirmed\ReleaseUnconfirmed;
 use App\Domain\Appointments\Timers\RemindCustomer\RemindCustomer;
 use App\Domain\Appointments\Timers\Timer;
 use App\Domain\Calendar\Sources\AppointmentSource;
@@ -61,7 +61,7 @@ final class AppointmentsServiceProvider extends ServiceProvider
     {
         $this->app->tag([SurveyRule::class, WorkRule::class], self::KINDS);
         $this->app->tag([TradesmanParty::class, CustomerLinkParty::class, AssistantParty::class, SystemParty::class], self::PARTIES);
-        $this->app->tag([ExpireHold::class, RemindCustomer::class, EscalateUnconfirmed::class, ExpireExtended::class], self::TIMERS);
+        $this->app->tag([ExpireHold::class, RemindCustomer::class, EscalateUnconfirmed::class, ReleaseUnconfirmed::class], self::TIMERS);
         AppointmentKinds::bind($this->app, self::KINDS);
         Parties::bind($this->app, self::PARTIES);
         AppointmentTimers::bind($this->app, self::TIMERS);

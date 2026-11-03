@@ -10,14 +10,16 @@ use App\Domain\Appointments\Internal\AppointmentRecords;
 use App\Domain\Appointments\Internal\AppointmentStates;
 use App\Domain\Appointments\Lifecycle\Command;
 use App\Domain\Appointments\Lifecycle\Lifecycle;
+use App\Domain\Appointments\Timers\AppointmentTimers;
+use App\Domain\Appointments\Timers\ReleaseUnconfirmed\ReleaseUnconfirmed;
 use App\Domain\Appointments\Timers\Timer;
 use Carbon\CarbonImmutable;
 
 /**
- * Zákazník nepotvrdil do lhůty: termín se neuvolní a zůstane držený, dokud řemeslník neodpoví
- * na otázku „Uvolnit, nebo ještě počkat?“ (rozhodnutí zakladatele 6). Otázku založí konzument
- * události `appointment.unconfirmed` s verzí termínu, aby stará odpověď nezměnila novější čas.
- * Další časovač už není. Termín, který už začal, se místo otázky uvolní.
+ * Zákazník nepotvrdil do lhůty: termín zůstane držený a řemeslník dostane otázku „Uvolnit, nebo
+ * ještě počkat?“ (rozhodnutí zakladatele 6). Otázku založí konzument události `appointment.unconfirmed` s verzí termínu, aby stará odpověď nezměnila novější čas.
+ * Termín, který už začal, se místo otázky uvolní; jinak se uvolní začátkem, pokud ho do té doby
+ * nikdo nepotvrdí ani neprodlouží ({@see ReleaseUnconfirmed}).
  */
 final readonly class EscalateUnconfirmed implements Timer
 {
@@ -49,8 +51,9 @@ final readonly class EscalateUnconfirmed implements Timer
 
             return;
         }
+        // Bez odpovědi (nebo s pozdní) se termín začátkem uvolní: nic nesmí viset.
         $appointment->fill(['escalated_at' => CarbonImmutable::now()]);
-        AppointmentRecords::schedule($appointment, null);
+        AppointmentRecords::schedule($appointment, app(AppointmentTimers::class)->get(ReleaseUnconfirmed::NAME));
         AggregateVersion::advance($appointment, $appointment->version);
         $appointment->save();
         $context->record(AppointmentUnconfirmed::class, $appointment->id, ['job_id' => $appointment->job_id, 'version' => $appointment->version]);

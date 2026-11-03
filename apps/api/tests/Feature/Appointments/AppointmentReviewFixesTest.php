@@ -168,7 +168,7 @@ it('„Ještě počkat“ prodlouží lhůtu jen jednou, jen řemeslník a jen p
     // Dočasně do myšlení Báry: 12:00 dalšího pracovního dne od odpovědi (úterý 12:00 → středa 12:00).
     $result = Appointments::ok($scene->extend($scene->tradesman(), $id));
     expect(CarbonImmutable::parse($result->data['hold_expires_at'])->equalTo(Appointments::at('2026-11-11 12:00')))->toBeTrue()
-        ->and($scene->load($id)->timer)->toBe('expire_extended')
+        ->and($scene->load($id)->timer)->toBe('release_unconfirmed')
         ->and($scene->extend($scene->tradesman(), $id)->data['code'])->toBe('extension_not_allowed');
 });
 

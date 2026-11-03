@@ -163,12 +163,12 @@ _Kód_: JobSource
 _Kód_: JobAssignment
 
 **Termín**:
-Čas u zákazníka k jedné zakázce. Je domluvený, až když ho potvrdí obě strany. Do té doby čeká na řemeslníka, nebo na zákazníka. Termín čekající na řemeslníka se po lhůtě na potvrzení uvolní; termín čekající na zákazníka se sám neuvolní, zákazník dostane jednu připomínku a po lhůtě se parťák zeptá řemeslníka, jestli ho uvolnit, nebo ještě počkat.
+Čas u zákazníka k jedné zakázce. Je domluvený, až když ho potvrdí obě strany. Do té doby čeká na řemeslníka, nebo na zákazníka. Termín čekající na řemeslníka se po lhůtě na potvrzení uvolní; termín čekající na zákazníka se sám neuvolní, zákazník dostane jednu připomínku a po lhůtě se parťák zeptá řemeslníka, jestli ho uvolnit, nebo ještě počkat. „Ještě počkat“ lhůtu jednou prodlouží (nejpozději do začátku termínu); pak se termín uvolní sám a řemeslník dostane oznámení.
 _Kód_: Appointment
 _Avoid_: událost, event, schůzka, rezervace (jen název v UI pro termín, který čeká na řemeslníka)
 
 **Podržení**:
-Termín, který z volného času založí parťák (jen zaměření) nebo zákazník (zaměření i práci) a který čeká na řemeslníka. Zákazník smí svou čekající žádost stáhnout. Dvě podržení téhož času se navzájem neblokují, domluvený termín ano; o srážce se parťák zeptá řemeslníka s návrhem řešení.
+Termín, který z volného času založí parťák (jen zaměření) nebo zákazník (zaměření i práci) a který čeká na řemeslníka. Zákazník smí svou čekající žádost stáhnout. Dvě podržení téhož času se navzájem neblokují, domluvený termín ano; o srážce se parťák zeptá řemeslníka s návrhem řešení. Podržení, jehož čas dostal jiný termín, se uvolní hned.
 _Kód_: HoldAppointment
 
 **Lhůta na potvrzení**:
@@ -176,7 +176,7 @@ _Kód_: HoldAppointment
 _Kód_: HoldDeadline, `appointments.hold_expires_at`
 
 **Přesun termínu**:
-Nový čas domluveného termínu, který navrhne jedna ze stran. Je to nový termín, který čeká na druhou stranu; původní platí, dokud ho druhá strana nepotvrdí.
+Nový čas domluveného termínu, který navrhne jedna ze stran. Je to nový termín, který čeká na druhou stranu; původní platí, dokud ho druhá strana nepotvrdí. Když někdo původní termín zruší, čekající přesun se uvolní s ním.
 _Kód_: `appointments.replaces_appointment_id`
 
 **Druh termínu**:

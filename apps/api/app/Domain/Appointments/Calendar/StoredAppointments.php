@@ -45,12 +45,28 @@ final readonly class StoredAppointments implements AppointmentSource
      */
     public function heldOverlapping(string $workerUserId, array $ranges, string $except): ?string
     {
-        $day = $this->overlapping($workerUserId, $ranges)
-            ->where('state', AppointmentState::AwaitingTradesman->value)
-            ->where('appointment_id', '<>', $except)
-            ->first();
+        return $this->heldIn($workerUserId, $ranges, [$except])[0] ?? null;
+    }
 
-        return $day?->appointment_id;
+    /**
+     * Všechna podržení pracovníka čekající na řemeslníka, která se s časem překrývají, bez `$except`;
+     * v pořadí začátku.
+     *
+     * @param  list<TimeRange>  $ranges
+     * @param  list<string>  $except
+     * @return list<string>
+     */
+    public function heldIn(string $workerUserId, array $ranges, array $except): array
+    {
+        if ($ranges === []) {
+            return [];
+        }
+
+        /** @var list<string> */
+        return $this->overlapping($workerUserId, $ranges)
+            ->where('state', AppointmentState::AwaitingTradesman->value)
+            ->whereNotIn('appointment_id', $except)
+            ->pluck('appointment_id')->unique()->values()->all();
     }
 
     /**

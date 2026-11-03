@@ -49,6 +49,7 @@ final class AppointmentRecords
             'state' => $state,
             'proposed_by' => $proposer,
             'hold_expires_at' => $times->expiry($deadline),
+            'hold_started_at' => CarbonImmutable::now(),
             'replaces_appointment_id' => $replaced?->id,
             'version' => 1,
         ]);
@@ -67,6 +68,8 @@ final class AppointmentRecords
             'state' => $state,
             'proposed_by' => $proposer,
             'hold_expires_at' => $times->expiry($deadline),
+            'hold_started_at' => CarbonImmutable::now(),
+            'hold_extended_at' => null,
             'reminded_at' => null,
             'escalated_at' => null,
         ]);

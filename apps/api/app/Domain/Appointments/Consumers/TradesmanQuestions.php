@@ -16,10 +16,10 @@ use App\Domain\Proposals\Subjects\Appointment\AppointmentSubject;
 use App\Support\Time\TimeRange;
 
 /**
- * Otázky řemeslníkovi k termínům (návrhy přes {@see RaisedProposals}, rozhodnutí zakladatele
+ * Otázky řemeslníkovi k termínům (návrhy přes {@see ConsumerActions}, rozhodnutí zakladatele
  * 3 a 6 v #27), založené z logu, takže se po pádu neztratí:
  * - srážka: nové podržení čeká na řemeslníka a překrývá jiné čekající → otázka s návrhem řešení
- *   (dřívější podržení čas dostane, pozdějšímu parťák nabídne 2 jiné volné časy);
+ *   (dřívější podržení čas dostane, pozdější se pak uvolní, {@see LostCollisions});
  * - zákazník nepotvrdil do lhůty → otázka „Uvolnit, nebo ještě počkat?“, termín zůstává držený.
  *
  * Stav čte konzument z tabulek: termín, který mezitím přestal čekat, otázku nedostane. Klíč návrhu
@@ -28,7 +28,7 @@ use App\Support\Time\TimeRange;
 final readonly class TradesmanQuestions implements Consumer
 {
     public function __construct(
-        private RaisedProposals $proposals,
+        private ConsumerActions $actions,
         private AlternativeSlots $alternatives,
     ) {}
 
@@ -81,8 +81,7 @@ final readonly class TradesmanQuestions implements Consumer
     /** @param array<string, mixed> $payload */
     private function raise(StoredEvent $event, Appointment $appointment, string $topic, array $payload): void
     {
-        $this->proposals->raise(Actor::assistant($event->companyId), new RaiseProposal(
-            'question', AppointmentSubject::NAME, $appointment->id, $payload, "appointment:{$appointment->id}:{$topic}:{$event->id}",
-        ));
+        $key = "appointment:{$appointment->id}:{$topic}:{$event->id}";
+        $this->actions->run(Actor::assistant($event->companyId), new RaiseProposal('question', AppointmentSubject::NAME, $appointment->id, $payload, $key), $key);
     }
 }

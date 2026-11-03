@@ -9,7 +9,7 @@ use App\Domain\Appointments\Proposer;
 use App\Domain\Appointments\Side;
 use App\Domain\Jobs\Job;
 
-/** Systém (časovače): žádná strana, termín nezakládá, jen pouští lhůty a připomínky. */
+/** Systém (časovače, konzumenti): žádná strana, termín nezakládá, pouští lhůty a připomínky a uvolňuje termíny po změně jiného. */
 final readonly class SystemParty implements Party
 {
     public function name(): string
@@ -34,8 +34,13 @@ final readonly class SystemParty implements Party
 
     public function authorize(Actor $actor, Job $job): void {}
 
+    /**
+     * Oznámení dostane řemeslník jen o událostech, které text mají: termín, který zákazník
+     * nepotvrdil ani v prodloužené lhůtě (zakladatel 3. 11. 2026, bod 7). Lhůta podržení,
+     * přesun se zrušeným původním a prohraná srážka text nemají.
+     */
     public function notifiesTradesman(): bool
     {
-        return false;
+        return true;
     }
 }

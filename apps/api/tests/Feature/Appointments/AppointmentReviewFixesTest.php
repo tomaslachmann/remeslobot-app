@@ -1,6 +1,8 @@
 <?php
 
 use App\Domain\Actions\Outcome;
+use App\Domain\Appointments\Actions\ReleaseLostHold;
+use App\Domain\Appointments\Actions\ReleaseOrphanedReschedule;
 use App\Domain\Appointments\Lifecycle\Command;
 use App\Domain\Appointments\Lifecycle\Lifecycle;
 use App\Domain\Calendar\AppointmentKind;
@@ -10,6 +12,7 @@ use App\Domain\Events\EventTypes;
 use App\Domain\Jobs\Actions\OverrideJobStatus;
 use App\Domain\Jobs\CloseReason;
 use App\Domain\Jobs\JobStatus;
+use Carbon\CarbonImmutable;
 use Illuminate\Database\QueryException;
 use Illuminate\Support\Str;
 use Tests\Support\Akce\VlozRadek;
@@ -19,7 +22,8 @@ use Tests\Support\CompanyActions;
 /*
  * Pravidla termínu z review PR #185 a z rozhodnutí zakladatele k němu (#27, 3. 11. 2026):
  * srážka, přesun, uzavřená zakázka, chybějící zdroje kalendáře, práce od zákazníka, stažení
- * vlastní žádosti a lhůta nejpozději začátkem termínu. „Teď“ je pondělí 9. 11. 2026 10:00.
+ * vlastní žádosti, lhůta nejpozději začátkem termínu, „Ještě počkat“ a přesun se zrušeným
+ * původním. „Teď“ je pondělí 9. 11. 2026 10:00.
  */
 
 beforeEach(fn () => $this->travelTo(Appointments::at('2026-11-09 10:00')));
@@ -62,7 +66,7 @@ it('databáze drží nejvýš jeden čekající přesun domluveného termínu', 
 
     expect(fn () => CompanyActions::run($scene->company, new VlozRadek('appointments', [
         'id' => (string) Str::uuid7(), 'company_id' => $scene->company->id, 'job_id' => $scene->jobId, 'worker_user_id' => $scene->workerId,
-        'kind' => 'survey', 'state' => 'awaiting_customer', 'proposed_by' => 'tradesman', 'hold_expires_at' => now(),
+        'kind' => 'survey', 'state' => 'awaiting_customer', 'proposed_by' => 'tradesman', 'hold_expires_at' => now(), 'hold_started_at' => now(),
         'replaces_appointment_id' => $id, 'version' => 1,
     ])))->toThrow(QueryException::class, 'appointments_one_pending_reschedule');
 });
@@ -138,4 +142,67 @@ it('každý přechod automatu kromě nového času má registrovanou událost', 
         expect($transition->event === null)->toBe($transition->command === Command::Propose, $command)
             ->and($transition->event === null || $types->named(app($transition->event)->name()) !== null)->toBeTrue($command);
     }
+});
+
+/** Termín nabídnutý řemeslníkem, na který se systém po lhůtě (úterý 12:00) zeptal „Uvolnit, nebo ještě počkat?“. */
+function escalatedOffer(Appointments $scene, string $slot): string
+{
+    $id = $scene->held($scene->tradesman(), Appointments::slot($slot));
+    test()->travelTo(Appointments::at('2026-11-10 12:00'));
+    Appointments::timers();
+    Appointments::timers();
+
+    return $id;
+}
+
+it('„Ještě počkat“ prodlouží lhůtu jen jednou, jen řemeslník a jen po otázce', function () {
+    $scene = Appointments::scene();
+    $early = $scene->held($scene->tradesman(), Appointments::slot('2026-11-13 09:00'));
+    expect($scene->extend($scene->tradesman(), $early)->data['code'])->toBe('extension_not_allowed');
+
+    $id = escalatedOffer($scene, '2026-11-12 09:00');
+    expect($scene->extend($scene->customer(), $id)->data['code'])->toBe('transition_not_allowed');
+
+    $result = Appointments::ok($scene->extend($scene->tradesman(), $id));
+    expect(CarbonImmutable::parse($result->data['hold_expires_at'])->equalTo(Appointments::at('2026-11-11 14:00')))->toBeTrue()
+        ->and($scene->load($id)->timer)->toBe('expire_extended')
+        ->and($scene->extend($scene->tradesman(), $id)->data['code'])->toBe('extension_not_allowed');
+});
+
+it('prodloužená lhůta končí nejpozději začátkem termínu, pak se termín uvolní bez druhé otázky', function () {
+    $scene = Appointments::scene();
+    $id = escalatedOffer($scene, '2026-11-11 09:00');
+
+    Appointments::ok($scene->extend($scene->tradesman(), $id));
+    expect($scene->load($id)->hold_expires_at?->equalTo(Appointments::at('2026-11-11 09:00')))->toBeTrue();
+
+    $this->travelTo(Appointments::at('2026-11-11 09:00'));
+    Appointments::timers();
+    Appointments::timers();
+
+    expect($scene->load($id)->end_reason?->value)->toBe('unconfirmed')
+        ->and(array_column($scene->events(), 'type'))->toBe(['appointment.requested', 'appointment.unconfirmed', 'appointment.hold_extended', 'appointment.released']);
+});
+
+it('přesun se zrušeným původním termínem už potvrdit nejde', function () {
+    $scene = Appointments::scene();
+    $original = $scene->agreed(Appointments::slot('2026-11-11 09:00'));
+    $moved = Appointments::id(Appointments::ok($scene->propose($scene->customer(), $original, Appointments::slot('2026-11-12 09:00'))));
+    Appointments::ok($scene->cancel($scene->customer(), $original));
+
+    expect($scene->confirm($scene->tradesman(), $moved)->data['code'])->toBe('original_cancelled')
+        ->and($scene->load($moved)->state)->toBe(AppointmentState::AwaitingTradesman);
+});
+
+it('systém uvolní přesun jen se zrušeným původním a podržení jen po prohrané srážce; strana ne', function () {
+    $scene = Appointments::scene();
+    $original = $scene->agreed(Appointments::slot('2026-11-11 09:00'));
+    $moved = Appointments::id(Appointments::ok($scene->propose($scene->customer(), $original, Appointments::slot('2026-11-12 09:00'))));
+    $hold = $scene->held($scene->customer(), Appointments::slot('2026-11-13 09:00'));
+
+    expect(CompanyActions::run($scene->company, new ReleaseOrphanedReschedule($moved))->data['code'])->toBe('original_not_cancelled')
+        ->and(CompanyActions::run($scene->company, new ReleaseLostHold($hold, $original))->data['code'])->toBe('collision_not_lost')
+        ->and(CompanyActions::run($scene->company, new ReleaseLostHold($hold, $original), actor: $scene->tradesman())->data['code'])->toBe('transition_not_allowed')
+        ->and($scene->load($moved)->state)->toBe(AppointmentState::AwaitingTradesman)
+        ->and($scene->load($hold)->state)->toBe(AppointmentState::AwaitingTradesman);
 });

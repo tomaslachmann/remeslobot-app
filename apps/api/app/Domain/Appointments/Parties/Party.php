@@ -36,6 +36,6 @@ interface Party extends Named
      */
     public function authorize(Actor $actor, Job $job): void;
 
-    /** Dostane řemeslník o změně od tohoto aktéra oznámení (push, rozhodnutí zakladatele 4)? */
+    /** Dostane řemeslník o změně od tohoto aktéra oznámení, když ho událost má (push, rozhodnutí zakladatele 4)? */
     public function notifiesTradesman(): bool;
 }

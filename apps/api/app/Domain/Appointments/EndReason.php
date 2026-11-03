@@ -7,14 +7,20 @@ enum EndReason: string
 {
     /** Řemeslník nepotvrdil do lhůty. */
     case Expired = 'expired';
+    /** Zákazník nepotvrdil ani v lhůtě, kterou řemeslník jednou prodloužil (zakladatel 3. 11. 2026, bod 7). */
+    case Unconfirmed = 'unconfirmed';
     /** Strana, na kterou termín čekal, ho odmítla. */
     case Declined = 'declined';
     /** Řemeslník termín čekající na zákazníka uvolnil. */
     case Released = 'released';
-    /** Domluvený termín zrušila jedna ze stran. */
-    case Cancelled = 'cancelled';
     /** Zákazník stáhl vlastní čekající žádost (rozhodnutí zakladatele k review #185, otázka 3). */
     case Withdrawn = 'withdrawn';
+    /** Čekající přesun skončil se zrušeným původním termínem (zakladatel 3. 11. 2026, bod 2). */
+    case OriginalCancelled = 'original_cancelled';
+    /** Podržení prohrálo srážku: jeho čas dostal jiný, domluvený termín (zakladatel 3. 11. 2026, bod 8). */
+    case LostCollision = 'lost_collision';
+    /** Domluvený termín zrušila jedna ze stran. */
+    case Cancelled = 'cancelled';
     /** Domluvený termín nahradil potvrzený přesun. */
     case Superseded = 'superseded';
 }

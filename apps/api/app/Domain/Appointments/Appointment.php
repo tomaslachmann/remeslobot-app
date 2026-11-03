@@ -22,6 +22,8 @@ use Illuminate\Database\Eloquent\Relations\HasMany;
  * @property AppointmentState $state
  * @property Proposer $proposed_by
  * @property CarbonImmutable|null $hold_expires_at
+ * @property CarbonImmutable|null $hold_started_at
+ * @property CarbonImmutable|null $hold_extended_at
  * @property string|null $timer
  * @property CarbonImmutable|null $timer_at
  * @property CarbonImmutable|null $reminded_at
@@ -47,6 +49,8 @@ final class Appointment extends Model
             'proposed_by' => Proposer::class,
             'end_reason' => EndReason::class,
             'hold_expires_at' => 'immutable_datetime',
+            'hold_started_at' => 'immutable_datetime',
+            'hold_extended_at' => 'immutable_datetime',
             'timer_at' => 'immutable_datetime',
             'reminded_at' => 'immutable_datetime',
             'escalated_at' => 'immutable_datetime',

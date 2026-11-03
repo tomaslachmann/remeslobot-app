@@ -6,8 +6,10 @@ use App\Domain\Actions\Rejection;
 use App\Domain\Appointments\EndReason;
 use App\Domain\Appointments\Events\AppointmentAgreed;
 use App\Domain\Appointments\Events\AppointmentCancelled;
+use App\Domain\Appointments\Events\AppointmentHoldExtended;
 use App\Domain\Appointments\Events\AppointmentReleased;
 use App\Domain\Appointments\Side;
+use App\Domain\Appointments\Timers\ExpireExtended\ExpireExtended;
 use App\Domain\Calendar\AppointmentState;
 
 /**
@@ -19,10 +21,13 @@ use App\Domain\Calendar\AppointmentState;
  *   termínu vznikne nový termín a původní zůstane domluvený, dokud druhá strana přesun nepotvrdí.
  * - Odmítnout smí strana, na kterou termín čeká; řemeslník smí uvolnit termín čekající na
  *   zákazníka (odpověď „Uvolnit“). Obojí termín uvolní.
- * - Domluvený termín smí zrušit kterákoli strana. Zákazník zrušením stáhne i vlastní čekající
+ * - Domluvený termín smí zrušit kterákoli strana; jeho čekající přesun pak uvolní systém. Zákazník zrušením stáhne i vlastní čekající
  *   žádost (podržení nebo přesun); u přesunu původní domluvený platí dál.
  * - Termín čekající na řemeslníka po lhůtě uvolní systém. Termín čekající na zákazníka se po
- *   lhůtě sám neuvolní (rozhodnutí 6), to řeší časovač otázkou řemeslníkovi.
+ *   lhůtě sám neuvolní (rozhodnutí 6), to řeší časovač otázkou řemeslníkovi. Odpověď „Ještě
+ *   počkat“ lhůtu jednou prodlouží; po ní termín uvolní systém (zakladatel 3. 11. 2026, bod 7).
+ * - Systém uvolní čekající přesun se zrušeným původním termínem (bod 2) a podržení, jehož čas
+ *   dostal jiný, domluvený termín (bod 8).
  */
 final class Lifecycle
 {
@@ -58,6 +63,14 @@ final class Lifecycle
         $table[] = new Transition(Command::Release, AppointmentState::AwaitingCustomer, Side::Tradesman, AppointmentState::Released, AppointmentReleased::class, endReason: EndReason::Released);
         // Zákazník stáhne vlastní čekající žádost, nové podržení i přesun (zakladatel k review #185: „může taky“).
         $table[] = new Transition(Command::Cancel, AppointmentState::AwaitingTradesman, Side::Customer, AppointmentState::Released, AppointmentReleased::class, endReason: EndReason::Withdrawn);
+        // Rozhodnutí zakladatele 3. 11. 2026, druhá část (#27): „Ještě počkat“ (bod 7), přesun se
+        // zrušeným původním (bod 2) a prohraná srážka (bod 8).
+        $table[] = new Transition(Command::Extend, AppointmentState::AwaitingCustomer, Side::Tradesman, AppointmentState::AwaitingCustomer, AppointmentHoldExtended::class, timer: ExpireExtended::NAME);
+        $table[] = new Transition(Command::Expire, AppointmentState::AwaitingCustomer, null, AppointmentState::Released, AppointmentReleased::class, endReason: EndReason::Unconfirmed);
+        foreach ([AppointmentState::AwaitingTradesman, AppointmentState::AwaitingCustomer] as $awaiting) {
+            $table[] = new Transition(Command::DropReschedule, $awaiting, null, AppointmentState::Released, AppointmentReleased::class, endReason: EndReason::OriginalCancelled);
+        }
+        $table[] = new Transition(Command::LoseCollision, AppointmentState::AwaitingTradesman, null, AppointmentState::Released, AppointmentReleased::class, endReason: EndReason::LostCollision);
 
         return $table;
     }

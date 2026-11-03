@@ -16,7 +16,8 @@ use DateTimeImmutable;
  * "alternatives": [{"starts_at": …, "ends_at": …}, …]}`: `kept_appointment_id` je dřívější
  * podržení, které čas dostane, `appointment_id` pozdější, kterému parťák nabídne `alternatives`
  * (nejvýš 2 volné časy z kalendáře, ISO 8601). Větu složí aplikace. `accept` potvrdí dřívější
- * podržení za řemeslníka; nabídnutí jiných časů pozdějšímu zákazníkovi je na parťákovi.
+ * podržení za řemeslníka; pozdější tím prohraje a uvolní se hned (`lost_collision`, zakladatel
+ * 3. 11. 2026, bod 8). Nabídku jiných časů zákazníkovi přinese pravidlo Hlídače v samostatném ticketu.
  * Že čas dostane dřívější podržení, je moje rozhodnutí (implementace) podle příkladu zakladatele.
  */
 final readonly class CollisionContent implements QuestionContent

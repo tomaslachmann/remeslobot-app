@@ -8,6 +8,7 @@ use App\Domain\Actions\Result;
 use App\Domain\Appointments\Actions\CancelAppointment;
 use App\Domain\Appointments\Actions\ConfirmAppointment;
 use App\Domain\Appointments\Actions\DeclineAppointment;
+use App\Domain\Appointments\Actions\ExtendAppointmentHold;
 use App\Domain\Appointments\Actions\HoldAppointment;
 use App\Domain\Appointments\Actions\ProposeAppointmentTime;
 use App\Domain\Appointments\Actions\ReleaseAppointment;
@@ -48,6 +49,12 @@ final readonly class Appointments
     public function release(Actor $actor, string $appointmentId, string $idempotencyKey, ?int $expectedVersion = null): Result
     {
         return $this->actions->run($actor, new ReleaseAppointment($appointmentId, $expectedVersion), $idempotencyKey);
+    }
+
+    /** Odpověď „Ještě počkat“: lhůta termínu čekajícího na zákazníka se jednou prodlouží. */
+    public function extend(Actor $actor, string $appointmentId, string $idempotencyKey, ?int $expectedVersion = null): Result
+    {
+        return $this->actions->run($actor, new ExtendAppointmentHold($appointmentId, $expectedVersion), $idempotencyKey);
     }
 
     public function cancel(Actor $actor, string $appointmentId, string $idempotencyKey, ?int $expectedVersion = null): Result

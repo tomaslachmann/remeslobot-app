@@ -11,4 +11,10 @@ enum Command: string
     case Release = 'release';
     case Cancel = 'cancel';
     case Expire = 'expire';
+    /** Řemeslník odpověděl „Ještě počkat“: lhůta se jednou prodlouží. */
+    case Extend = 'extend';
+    /** Systém uvolní čekající přesun, jehož původní termín byl zrušen. */
+    case DropReschedule = 'drop_reschedule';
+    /** Systém uvolní podržení, jehož čas dostal jiný, domluvený termín. */
+    case LoseCollision = 'lose_collision';
 }

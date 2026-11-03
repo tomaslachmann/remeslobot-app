@@ -130,6 +130,11 @@ final readonly class Appointments
         return self::facade()->release($actor, $id, self::key());
     }
 
+    public function extend(Actor $actor, string $id): Result
+    {
+        return self::facade()->extend($actor, $id, self::key());
+    }
+
     public function cancel(Actor $actor, string $id): Result
     {
         return self::facade()->cancel($actor, $id, self::key());

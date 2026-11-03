@@ -795,7 +795,7 @@
                     },
                     "consents": {
                         "type": "array",
-                        "description": "Jen nov\u00fd u\u017eivatel: ka\u017ed\u00fd povinn\u00fd souhlas s verz\u00ed a otiskem zn\u011bn\u00ed, kter\u00e9 vid\u011bl\n(endpoint dokument\u016f, #179). Jin\u00e9 ne\u017e aktu\u00e1ln\u00ed zn\u011bn\u00ed registrace odm\u00edtne (`consents_outdated`).",
+                        "description": "Jen nov\u00fd u\u017eivatel: ka\u017ed\u00fd povinn\u00fd souhlas jednou (jm\u00e9no se nesm\u00ed opakovat), s verz\u00ed\na otiskem zn\u011bn\u00ed, kter\u00e9 vid\u011bl (endpoint dokument\u016f, #179). Jin\u00e9 ne\u017e aktu\u00e1ln\u00ed zn\u011bn\u00ed\nregistrace odm\u00edtne (`consents_outdated`).",
                         "items": {
                             "type": "object",
                             "properties": {
@@ -812,8 +812,7 @@
                                 },
                                 "hash": {
                                     "type": "string",
-                                    "minLength": 64,
-                                    "maxLength": 64
+                                    "pattern": "^[0-9a-f]{64}$"
                                 }
                             },
                             "required": [
@@ -826,7 +825,7 @@
                     },
                     "registration_texts": {
                         "type": "object",
-                        "description": "Jen nov\u00fd u\u017eivatel: verze a otisk text\u016f obrazovky registrace, u kter\u00fdch souhlasy od\u0161krtl.",
+                        "description": "Jen nov\u00fd u\u017eivatel: verze a otisk text\u016f obrazovky registrace, u kter\u00fdch souhlasy\nod\u0161krtl. Pos\u00edlaj\u00ed se oba \u00fadaje.",
                         "properties": {
                             "version": {
                                 "type": "string",
@@ -834,10 +833,13 @@
                             },
                             "hash": {
                                 "type": "string",
-                                "minLength": 64,
-                                "maxLength": 64
+                                "pattern": "^[0-9a-f]{64}$"
                             }
-                        }
+                        },
+                        "required": [
+                            "version",
+                            "hash"
+                        ]
                     }
                 },
                 "required": [

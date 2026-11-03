@@ -11,7 +11,7 @@ final readonly class TextReference
 {
     /**
      * @param  string  $version  verze znění („2026-11-03.1“)
-     * @param  string  $hash  otisk SHA-256 znění, hex malými písmeny ({@see LegalText::hash()})
+     * @param  string  $hash  otisk SHA-256 znění, hex malými písmeny ({@see LegalText::HASH_PATTERN})
      */
     public function __construct(
         public string $version,

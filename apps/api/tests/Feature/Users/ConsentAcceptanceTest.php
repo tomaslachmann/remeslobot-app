@@ -66,7 +66,6 @@ it('registrace se starou verzí nebo nesedícím otiskem je odmítnutá a kód p
 })->with([
     'stará verze souhlasu' => [fn (array $given) => withConsent($given, 'terms', ['version' => '2026-11'])],
     'otisk jiného znění souhlasu' => [fn (array $given) => withConsent($given, 'ai_assistant', ['hash' => hash('sha256', 'jiné znění')])],
-    'otisk velkými písmeny' => [fn (array $given) => withConsent($given, 'terms', ['hash' => strtoupper(SignIns::acceptance()['consents'][0]['hash'])])],
     'stará verze textů registrace' => [fn (array $given) => ['registration_texts' => ['version' => '2026-11-02.1'] + $given['registration_texts']] + $given],
     'otisk jiných textů registrace' => [fn (array $given) => ['registration_texts' => ['hash' => hash('sha256', 'jiné texty')] + $given['registration_texts']] + $given],
 ]);
@@ -77,12 +76,13 @@ it('bez textů obrazovky registrace registrace neskončí', function () {
     $rejected->assertStatus(422)->assertJsonPath('code', 'consents_required');
 });
 
-it('tvar přijetí hlídá validace: souhlas dvakrát, bez otisku nebo jako samotné jméno', function (Closure $change, string $field) {
+it('tvar přijetí hlídá validace: souhlas dvakrát, otisk jiného tvaru, bez otisku nebo jako samotné jméno', function (Closure $change, string $field) {
     [$invalid] = registerAccepting($this, $change);
 
     $invalid->assertStatus(422)->assertJsonValidationErrors([$field]);
 })->with([
     'souhlas dvakrát' => [fn (array $given) => ['consents' => [...$given['consents'], $given['consents'][0]]] + $given, 'consents.0.name'],
+    'otisk velkými písmeny' => [fn (array $given) => withConsent($given, 'terms', ['hash' => strtoupper($given['consents'][0]['hash'])]), 'consents.0.hash'],
     'bez otisku' => [fn (array $given) => withConsent($given, 'terms', ['hash' => null]), 'consents.0.hash'],
     'jen jméno jako dřív' => [fn (array $given) => ['consents' => SignIns::CONSENTS] + $given, 'consents.0'],
     'texty registrace bez verze' => [fn (array $given) => ['registration_texts' => ['hash' => $given['registration_texts']['hash']]] + $given, 'registration_texts.version'],

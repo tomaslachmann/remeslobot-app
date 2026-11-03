@@ -18,6 +18,11 @@ use Illuminate\Support\Str;
  * K přijetí souhlasu se ukládá verze, otisk a jazyk znění a čas (zakladatel v #163: „Verze,
  * hash, jazyk, čas“) a verze a otisk textů obrazovky registrace (zakladatel u #176, Z3).
  * Ukládají se hodnoty serveru; klientské jen musí sedět ({@see Consents::assertGiven()}).
+ *
+ * Moje rozhodnutí (implementace): jazyk určuje server podle znění, kterému sedí verze
+ * a otisk (klient ho neposílá). Verze a otisk textů obrazovky registrace jsou ve sloupcích
+ * každého přijatého souhlasu, ne zvláštní řádek: texty registrace nejsou souhlas a každý
+ * řádek tak sám doloží znění dokumentu i políčka.
  */
 final readonly class RegisterUser implements CreatesOwner, UserAction
 {

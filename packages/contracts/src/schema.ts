@@ -238,8 +238,9 @@ export interface components {
                 platform: components["schemas"]["Platform"];
             };
             /**
-             * @description Jen nový uživatel: každý povinný souhlas s verzí a otiskem znění, které viděl
-             *     (endpoint dokumentů, #179). Jiné než aktuální znění registrace odmítne (`consents_outdated`).
+             * @description Jen nový uživatel: každý povinný souhlas jednou (jméno se nesmí opakovat), s verzí
+             *     a otiskem znění, které viděl (endpoint dokumentů, #179). Jiné než aktuální znění
+             *     registrace odmítne (`consents_outdated`).
              */
             consents?: {
                 /** @enum {string} */
@@ -247,10 +248,13 @@ export interface components {
                 version: string;
                 hash: string;
             }[];
-            /** @description Jen nový uživatel: verze a otisk textů obrazovky registrace, u kterých souhlasy odškrtl. */
+            /**
+             * @description Jen nový uživatel: verze a otisk textů obrazovky registrace, u kterých souhlasy
+             *     odškrtl. Posílají se oba údaje.
+             */
             registration_texts?: {
-                version?: string;
-                hash?: string;
+                version: string;
+                hash: string;
             };
         };
     };

@@ -27,6 +27,10 @@ final class Consents extends NamedRegistry
      * Jediná kontrola souhlasů při registraci: dané musí být všechny registrované a nic navíc,
      * každý v aktuálním znění (verze i otisk) a s aktuálními texty obrazovky registrace (#177).
      *
+     * Moje rozhodnutí (implementace): chybějící texty obrazovky registrace jsou
+     * `consents_required` (bez nich nejde doložit, co uživatel odškrtl), jiné než aktuální
+     * znění souhlasu i textů je `consents_outdated`.
+     *
      * @param  LegalText  $registrationScreen  aktuální texty obrazovky registrace
      *
      * @throws SignInRejected chybějící nebo neznámý souhlas, chybějící texty obrazovky, staré nebo jiné znění

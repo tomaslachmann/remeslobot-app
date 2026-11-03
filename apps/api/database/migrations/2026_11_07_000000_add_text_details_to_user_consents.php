@@ -21,7 +21,7 @@ return new class extends Migration
             .' add column registration_texts_version varchar(32), add column registration_texts_hash char(64)');
 
         $version = "'^".LegalText::VERSION_PATTERN."$'";
-        $hash = "'^[0-9a-f]{64}$'";
+        $hash = "'^".LegalText::HASH_PATTERN."$'";
         DB::statement('alter table user_consents add constraint user_consents_text_check check ('
             ."version ~ {$version} and content_hash is not null and content_hash ~ {$hash}"
             ." and language is not null and language ~ '^[a-z]{2}$'"

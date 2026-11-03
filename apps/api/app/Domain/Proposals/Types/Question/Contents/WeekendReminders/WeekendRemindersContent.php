@@ -2,9 +2,9 @@
 
 namespace App\Domain\Proposals\Types\Question\Contents\WeekendReminders;
 
+use App\Domain\Actions\PayloadFields;
 use App\Domain\Proposals\Commands\WeekendReminders\WeekendRemindersCommand;
 use App\Domain\Proposals\Types\CommandCall;
-use App\Domain\Proposals\Types\PayloadFields;
 use App\Domain\Proposals\Types\Question\QuestionContent;
 
 /**

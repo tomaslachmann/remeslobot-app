@@ -3,8 +3,15 @@
 namespace App\Domain\Users\Consents\AiAssistant;
 
 use App\Domain\Users\Consents\Consent;
+use App\Domain\Users\LegalDocuments\LegalText;
 
-/** Souhlas „asistent je AI a nic nepošle bez mého souhlasu“. */
+/**
+ * Souhlas s pravidly fungování AI asistentky: uživatel bere na vědomí, že parťák je AI, a
+ * pověřuje ho jednat za sebe v rozsahu, který nastaví (rozhodnutí zakladatele v #163:
+ * „Pověření v nastaveném rozsahu“; ADR 0033). Kroky, které podle pevných hranic služby
+ * vyžadují jednotlivé schválení, schvaluje dál řemeslník. Přijetí nemění samostatnost ani
+ * kanály (rozhodnutí zakladatele v #163: „Ano, oddělené“).
+ */
 final class AiAssistantConsent implements Consent
 {
     public function name(): string
@@ -12,9 +19,8 @@ final class AiAssistantConsent implements Consent
         return 'ai_assistant';
     }
 
-    public function version(): string
+    public function current(): LegalText
     {
-        // Verze textu; návrh znění je v #163 (rozhodnutí zakladatele v #13), kód se tím nemění.
-        return '2026-11';
+        return LegalText::of(__DIR__.'/texts', '2026-11-03.1');
     }
 }

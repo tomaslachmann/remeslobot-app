@@ -6,13 +6,16 @@ use App\Domain\Users\Consents\AiAssistant\AiAssistantConsent;
 use App\Domain\Users\Consents\Consents;
 use App\Domain\Users\Consents\Terms\TermsConsent;
 use App\Domain\Users\Console\PruneSignInRecordsCommand;
+use App\Domain\Users\Console\RecordLegalTextsCommand;
+use App\Domain\Users\LegalDocuments\LegalDocuments;
+use App\Domain\Users\LegalDocuments\PrivacyNotice\PrivacyNotice;
 use App\Domain\Users\Methods\Apple\AppleMethod;
 use App\Domain\Users\Methods\Google\GoogleMethod;
 use App\Domain\Users\Methods\Phone\PhoneMethod;
 use App\Domain\Users\Methods\SignInMethods;
 use Illuminate\Support\ServiceProvider;
 
-/** Modul uživatelů: přihlášení, tokeny, zařízení a souhlasy (#13). */
+/** Modul uživatelů: přihlášení, tokeny, zařízení, souhlasy (#13) a právní dokumenty (#176). */
 final class UsersServiceProvider extends ServiceProvider
 {
     /** Způsoby přihlášení se registrují pod tímto tagem. */
@@ -21,19 +24,26 @@ final class UsersServiceProvider extends ServiceProvider
     /** Povinné souhlasy při registraci se registrují pod tímto tagem. */
     public const string CONSENTS = 'users.consents';
 
+    /** Všechny právní dokumenty (souhlasy i informace o údajích) se registrují pod tímto tagem. */
+    public const string LEGAL_DOCUMENTS = 'users.legal_documents';
+
     public function register(): void
     {
         $this->app->tag([PhoneMethod::class, AppleMethod::class, GoogleMethod::class], self::SIGN_IN_METHODS);
         SignInMethods::bind($this->app, self::SIGN_IN_METHODS);
 
-        $this->app->tag([TermsConsent::class, AiAssistantConsent::class], self::CONSENTS);
+        $consents = [TermsConsent::class, AiAssistantConsent::class];
+        $this->app->tag($consents, self::CONSENTS);
         Consents::bind($this->app, self::CONSENTS);
+
+        $this->app->tag([...$consents, PrivacyNotice::class], self::LEGAL_DOCUMENTS);
+        LegalDocuments::bind($this->app, self::LEGAL_DOCUMENTS);
     }
 
     public function boot(): void
     {
         if ($this->app->runningInConsole()) {
-            $this->commands([PruneSignInRecordsCommand::class]);
+            $this->commands([PruneSignInRecordsCommand::class, RecordLegalTextsCommand::class]);
         }
     }
 }

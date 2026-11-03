@@ -1,0 +1,140 @@
+<?php
+
+use App\Domain\Assistant\Replies\HandoffTemplate;
+use App\Domain\Rooms\InitiatedBy;
+use App\Domain\Rooms\Outbound\OutboundStatus;
+use App\Domain\Steps\StepKind;
+use Tests\Support\Firmy;
+use Tests\Support\Outbound;
+use Tests\Support\Outbound\PaidRecheck;
+use Tests\Support\Outbound\ReminderTemplate;
+use Tests\Support\Rooms;
+
+/*
+ * Tiché hodiny a pevná zeď 22:00–06:00 (#36, tabulka testů schválená zakladatelem 3. 11. 2026).
+ * Drží jen zprávy, které parťák zahajuje (`initiated_by = assistant`). Firma je v Praze,
+ * 3. 11. 2026 je úterý.
+ */
+
+beforeEach(fn () => Outbound::registerTestModules());
+afterEach(fn () => Outbound::resetClock());
+
+it('parťák zahajuje zprávu ve 20:00: čeká do 8:00 dalšího pracovního dne, pak odejde', function () {
+    $a = Firmy::vytvor('Hájek podlahy');
+    Outbound::at('2026-11-03 20:00');
+    $message = Outbound::initiated($a);
+
+    Outbound::dispatch('2026-11-04 07:59');
+    $waiting = Outbound::message($a, $message->id);
+    Outbound::dispatch('2026-11-04 08:00');
+
+    expect(Outbound::zulu($message->held_until))->toBe('2026-11-04 07:00')
+        ->and($waiting->status)->toBe(OutboundStatus::Queued)
+        ->and(Outbound::message($a, $message->id)->status)->toBe(OutboundStatus::Sent)
+        ->and(Outbound::sms())->toHaveCount(1)
+        ->and(Outbound::sms()[0]['phone'])->toBe('+420731000111');
+});
+
+it('řemeslník píše sám ve 20:00: odejde hned po okně na vrácení, tiché hodiny platí pro parťáka', function () {
+    $a = Firmy::vytvor('Hájek podlahy');
+    Outbound::at('2026-11-03 20:00');
+    $customer = Outbound::customer($a, 'sms');
+    $message = Outbound::queued($a, Outbound::send($a, $customer['room'], new ReminderTemplate, InitiatedBy::Tradesman));
+
+    Outbound::dispatch('2026-11-03 20:01');
+
+    expect($message->held_until)->toBeNull()
+        ->and(Outbound::message($a, $message->id)->status)->toBe(OutboundStatus::Sent);
+});
+
+it('hovor ve 20:00: Bára odpoví, tiché hodiny odpověď nezdrží', function () {
+    $a = Firmy::vytvor('Hájek podlahy');
+    Outbound::at('2026-11-03 20:00');
+    $call = Outbound::customer($a, 'phone');
+    $message = Outbound::queued($a, Outbound::send($a, $call['room'], new HandoffTemplate, InitiatedBy::Reply, $call['input']));
+
+    Outbound::dispatch('2026-11-03 20:01');
+
+    expect($message->held_until)->toBeNull()
+        ->and(Outbound::message($a, $message->id)->status)->toBe(OutboundStatus::Sent);
+});
+
+it('odpověď do výlohy odejde hned i v noci, pevná zeď platí jen pro zahajované zprávy', function (string $local) {
+    $a = Firmy::vytvor('Hájek podlahy');
+    Outbound::at($local);
+    $customer = Outbound::customer($a);
+    $message = Outbound::queued($a, Outbound::send($a, $customer['room'], new HandoffTemplate, InitiatedBy::Reply, $customer['input']));
+
+    expect($message->held_until)->toBeNull()
+        ->and(Outbound::message($a, $message->id)->status)->toBe(OutboundStatus::Sent);
+})->with(['výloha ve 21:00' => '2026-11-03 21:00', 'výloha ve 23:00' => '2026-11-03 23:00']);
+
+it('parťák zahajuje zprávu ve státní svátek v pracovní den v 10:00: čeká do 8:00 dalšího pracovního dne, který není svátek', function () {
+    $a = Firmy::vytvor('Hájek podlahy');
+    Outbound::at('2026-11-17 10:00');
+
+    expect(Outbound::zulu(Outbound::initiated($a)->held_until))->toBe('2026-11-18 07:00');
+});
+
+it('řemeslník si nastavil okno od 9, parťák zahajuje zprávu v 8:30: čeká, až okno začne', function () {
+    $a = Firmy::vytvor('Hájek podlahy');
+    $weekday = [['09:00', '18:00']];
+    Outbound::window($a, [1 => $weekday, 2 => $weekday, 3 => $weekday, 4 => $weekday, 5 => $weekday]);
+    Outbound::at('2026-11-03 08:30');
+
+    expect(Outbound::zulu(Outbound::initiated($a)->held_until))->toBe('2026-11-03 08:00');
+});
+
+it('řemeslník si nastavil psaní do 23, parťák zahajuje zprávu ve 22:30: čeká na konec pevné zdi v 6:00, pak podle okna', function (string $from, string $expected) {
+    $a = Firmy::vytvor('Hájek podlahy');
+    Outbound::window($a, array_fill(1, 7, [[$from, '23:00']]));
+    Outbound::at('2026-11-03 22:30');
+
+    expect(Outbound::zulu(Outbound::initiated($a)->held_until))->toBe($expected);
+})->with([
+    'okno od 5:00, rozhoduje zeď' => ['05:00', '2026-11-04 05:00'],
+    'okno od 7:00, rozhoduje okno' => ['07:00', '2026-11-04 06:00'],
+]);
+
+it('zpráva držená tichými hodinami, zákazník mezitím napsal: před odesláním se přeověří, neodejde a v deníku zůstane stopa', function () {
+    $a = Firmy::vytvor('Hájek podlahy');
+    Outbound::at('2026-11-03 20:00');
+    $customer = Outbound::customer($a, 'sms');
+    $message = Outbound::queued($a, Outbound::send($a, $customer['room'], new ReminderTemplate, InitiatedBy::Assistant));
+    Outbound::at('2026-11-03 21:00');
+    Rooms::sms($a, '+420731000111', 'Už jsem to vyřešil.');
+
+    Outbound::dispatch('2026-11-04 08:00');
+    $steps = Outbound::steps($a);
+
+    expect(Outbound::message($a, $message->id)->status)->toBe(OutboundStatus::Withdrawn)
+        ->and(Outbound::sms())->toBe([])
+        ->and($steps)->toHaveCount(1)
+        ->and($steps[0]->kind)->toBe(StepKind::Discarded)
+        ->and($steps[0]->result)->toMatchArray(['message_id' => $message->id, 'initiated_by' => 'assistant', 'status' => 'withdrawn', 'reason' => 'customer_wrote']);
+});
+
+it('zpráva držená tichými hodinami, zákazník mezitím zaplatil: přeověření z jiného modulu ji zastaví bez změny dispečera', function () {
+    $a = Firmy::vytvor('Hájek podlahy');
+    Outbound::at('2026-11-03 20:00');
+    $message = Outbound::initiated($a);
+    PaidRecheck::$paid = [$message->id];
+
+    Outbound::dispatch('2026-11-04 08:00');
+
+    expect(Outbound::message($a, $message->id)->status)->toBe(OutboundStatus::Withdrawn)
+        ->and(Outbound::steps($a)[0]->result['reason'] ?? null)->toBe('test_paid')
+        ->and(Outbound::sms())->toBe([]);
+});
+
+it('odpověď ani zpráva na pokyn řemeslníka se před odesláním nepřeověřuje: odejde, i když zákazník mezitím napsal', function (InitiatedBy $initiatedBy) {
+    $a = Firmy::vytvor('Hájek podlahy');
+    Outbound::at('2026-11-03 10:00');
+    $customer = Outbound::customer($a, 'sms');
+    $message = Outbound::queued($a, Outbound::send($a, $customer['room'], new ReminderTemplate, $initiatedBy));
+    Rooms::sms($a, '+420731000111', 'A ještě jedna věc.');
+
+    Outbound::dispatch('2026-11-03 10:01');
+
+    expect(Outbound::message($a, $message->id)->status)->toBe(OutboundStatus::Sent);
+})->with([InitiatedBy::Reply, InitiatedBy::Tradesman]);

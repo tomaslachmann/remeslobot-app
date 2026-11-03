@@ -1,0 +1,155 @@
+<?php
+
+use App\Domain\Calendar\AppointmentState;
+use App\Domain\Events\EventConsumers;
+use App\Domain\Rooms\InitiatedBy;
+use App\Domain\Rooms\Outbound\MessageTemplate;
+use Tests\Support\Appointments;
+use Tests\Support\CistaDatabaze;
+use Tests\Support\Proposals;
+use Tests\Support\Rooms\RecordingOutbound;
+
+/*
+ * Řádky tabulky testů #27, jejichž výsledek vzniká z logu událostí: otázky řemeslníkovi
+ * (srážka dvou podržení, zákazník nepotvrdil), oznámení o změně od zákazníka (push) a jediná
+ * připomínka zákazníkovi. Konzumenti vidí jen commitnuté události, proto bez obalující transakce.
+ * „Teď“ je pondělí 9. 11. 2026 10:00, lhůta na potvrzení úterý 10. 11. 12:00.
+ */
+uses(CistaDatabaze::class);
+
+beforeEach(function () {
+    $this->travelTo(Appointments::at('2026-11-09 10:00'));
+    RecordingOutbound::reset();
+});
+
+function runAppointmentConsumers(): void
+{
+    app(EventConsumers::class)->run();
+}
+
+it('srážka dvou podržení: vznikne otázka řemeslníkovi s návrhem řešení a dvěma jinými časy', function () {
+    $novak = Appointments::scene();
+    $dvorak = $novak->otherCustomer();
+    $kept = $novak->held($novak->assistant(), Appointments::slot('2026-11-11 09:00'));
+    $later = $dvorak->held($novak->assistant(), Appointments::slot('2026-11-11 09:00'));
+
+    runAppointmentConsumers();
+    runAppointmentConsumers();
+    $questions = $novak->proposals('question');
+
+    expect($questions)->toHaveCount(1)
+        ->and($questions[0]->subject_id)->toBe($later)
+        ->and($questions[0]->payload)->toEqual([
+            'kind' => 'appointment_collision',
+            'appointment_id' => $later,
+            'kept_appointment_id' => $kept,
+            // Po lhůtě (úterý 12:00), mimo sporný čas, nejvýš jeden za den.
+            'alternatives' => [
+                ['starts_at' => Appointments::at('2026-11-10 12:00')->utc()->toIso8601String(), 'ends_at' => Appointments::at('2026-11-10 13:00')->utc()->toIso8601String()],
+                ['starts_at' => Appointments::at('2026-11-11 08:00')->utc()->toIso8601String(), 'ends_at' => Appointments::at('2026-11-11 09:00')->utc()->toIso8601String()],
+            ],
+        ]);
+
+    Proposals::answer($novak->company, $novak->workerId, $questions[0]->id, ['option' => 'accept']);
+    runAppointmentConsumers();
+
+    expect($novak->load($kept)->state)->toBe(AppointmentState::Agreed)
+        ->and($novak->load($later)->state)->toBe(AppointmentState::AwaitingTradesman);
+});
+
+it('zákazník nepotvrdil: jedna připomínka v okně zahajovaných zpráv, po lhůtě otázka „Uvolnit, nebo ještě počkat?“', function () {
+    $scene = Appointments::scene();
+    $id = $scene->held($scene->tradesman(), Appointments::slot('2026-11-11 09:00'));
+
+    $this->travelTo(Appointments::at('2026-11-10 09:00'));
+    Appointments::timers();
+    runAppointmentConsumers();
+    runAppointmentConsumers();
+
+    expect(RecordingOutbound::$sent)->toHaveCount(1)
+        ->and(RecordingOutbound::$sent[0]['message']->initiatedBy)->toBe(InitiatedBy::Assistant)
+        ->and(RecordingOutbound::$sent[0]['message']->content)->toBeInstanceOf(MessageTemplate::class)
+        ->and($scene->proposals('question'))->toBe([]);
+
+    $this->travelTo(Appointments::at('2026-11-10 12:00'));
+    Appointments::timers();
+    runAppointmentConsumers();
+    $questions = $scene->proposals('question');
+
+    expect($scene->load($id)->state)->toBe(AppointmentState::AwaitingCustomer)
+        ->and($questions)->toHaveCount(1)
+        ->and($questions[0]->payload)->toBe(['kind' => 'appointment_unconfirmed', 'appointment_id' => $id])
+        ->and(RecordingOutbound::$sent)->toHaveCount(1);
+
+    Proposals::answer($scene->company, $scene->workerId, $questions[0]->id, ['option' => 'release']);
+    runAppointmentConsumers();
+
+    expect($scene->load($id)->state)->toBe(AppointmentState::Released)
+        ->and($scene->load($id)->end_reason?->value)->toBe('released');
+});
+
+it('řemeslník odpoví „ještě počkat“: termín zůstane držený a čeká na zákazníka', function () {
+    $scene = Appointments::scene();
+    $id = $scene->held($scene->tradesman(), Appointments::slot('2026-11-11 09:00'));
+    $this->travelTo(Appointments::at('2026-11-10 12:00'));
+    Appointments::timers();
+    Appointments::timers();
+    runAppointmentConsumers();
+
+    Proposals::answer($scene->company, $scene->workerId, $scene->proposals('question')[0]->id, ['option' => 'wait']);
+    runAppointmentConsumers();
+    $this->travelTo(Appointments::at('2026-11-11 08:00'));
+    Appointments::timers();
+
+    expect($scene->load($id)->state)->toBe(AppointmentState::AwaitingCustomer)
+        ->and(Appointments::ok($scene->confirm($scene->customer(), $id))->data['state'])->toBe('agreed');
+});
+
+it('zákazník přes odkaz zruší domluvený termín: řemeslník dostane oznámení', function () {
+    $scene = Appointments::scene();
+    $id = $scene->agreed(Appointments::slot('2026-11-11 09:00'));
+    runAppointmentConsumers();
+    $before = count($scene->proposals('notice'));
+
+    Appointments::ok($scene->cancel($scene->customer(), $id));
+    runAppointmentConsumers();
+    runAppointmentConsumers();
+    $notices = array_slice($scene->proposals('notice'), $before);
+
+    expect($scene->load($id)->state)->toBe(AppointmentState::Cancelled)
+        ->and($notices)->toHaveCount(1)
+        ->and($notices[0]->subject_id)->toBe($id)
+        ->and($notices[0]->payload)->toBe(['text' => 'Zákazník zrušil domluvený termín.']);
+});
+
+it('zákazník přes odkaz přesune domluvený termín: řemeslník dostane oznámení, původní zůstává domluvený', function () {
+    $scene = Appointments::scene();
+    $id = $scene->agreed(Appointments::slot('2026-11-11 09:00'));
+    runAppointmentConsumers();
+    $before = count($scene->proposals('notice'));
+
+    $moved = Appointments::id(Appointments::ok($scene->propose($scene->customer(), $id, Appointments::slot('2026-11-12 10:00'))));
+    runAppointmentConsumers();
+    $notices = array_slice($scene->proposals('notice'), $before);
+
+    expect($scene->load($id)->state)->toBe(AppointmentState::Agreed)
+        ->and($scene->load($moved)->state)->toBe(AppointmentState::AwaitingTradesman)
+        ->and($notices)->toHaveCount(1)
+        ->and($notices[0]->subject_id)->toBe($moved);
+});
+
+it('změna od řemeslníka oznámení řemeslníkovi nemá', function () {
+    $scene = Appointments::scene();
+    $id = $scene->held($scene->tradesman(), Appointments::slot('2026-11-11 09:00'));
+    Appointments::ok($scene->decline($scene->customer(), $id));
+    $other = $scene->held($scene->tradesman(), Appointments::slot('2026-11-12 09:00'));
+    Appointments::ok($scene->confirm($scene->customer(), $other));
+    Appointments::ok($scene->cancel($scene->tradesman(), $other));
+
+    runAppointmentConsumers();
+
+    expect(array_column(array_map(fn ($notice) => $notice->payload, $scene->proposals('notice')), 'text'))->toBe([
+        'Zákazník nabídnutý termín odmítl.',
+        'Zákazník potvrdil termín.',
+    ]);
+});

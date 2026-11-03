@@ -16,6 +16,9 @@ final class MaintenanceWindow
     /** Kolik sekund okno ještě potrvá, nebo null, když teď neběží. */
     public static function secondsLeft(): ?int
     {
+        if (! Config::boolean('files.maintenance.enabled')) {
+            return null;
+        }
         $timezone = Config::string('files.maintenance.timezone');
         $minutes = Config::integer('files.maintenance.minutes');
         if (preg_match('/^([01]\d|2[0-3]):([0-5]\d)$/', Config::string('files.maintenance.start'), $time) !== 1 || $minutes < 1) {

@@ -98,7 +98,8 @@ final class FilesServiceProvider extends ServiceProvider
             if (! is_string($root) || $root === '' || ! str_starts_with($root, '/')) {
                 throw new LogicException('FILE_STORAGE_ROOT musí být absolutní cesta k soukromému disku.');
             }
-            if (! is_dir($root) && ! mkdir($root, 0700, true) && ! is_dir($root)) {
+            // Souběžné procesy můžou kořen zakládat zároveň: neúspěch mkdir rozhodne až is_dir.
+            if (! is_dir($root) && ! @mkdir($root, 0700, true) && ! is_dir($root)) {
                 throw new LogicException('Úložiště souborů nelze vytvořit.');
             }
             $resolved = realpath($root);

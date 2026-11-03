@@ -6,6 +6,7 @@ use App\Domain\Files\Files;
 use App\Domain\Files\Internal\Jobs\ScanFileObject;
 use App\Domain\Files\Internal\Storage\ObjectMissing;
 use App\Domain\Files\Internal\Storage\ObjectStore;
+use App\Domain\Files\Scanning\MaintenanceWindow;
 use App\Domain\Files\Scanning\Scanners\Fake\FakeScanner;
 use App\Domain\Files\Scanning\ScannerUnavailable;
 use App\Domain\Files\Scanning\VirusScanner;
@@ -211,6 +212,8 @@ it('systémová kopie zavirovaného obsahu dostane událost i upozornění, i kd
 });
 
 it('v nočním okně údržby ukládání (i systémové) vrátí odmítnutí s časem a kontrola počká', function () {
+    config(['files.maintenance.enabled' => true, 'files.maintenance.start' => '01:00', 'files.maintenance.minutes' => 30, 'files.maintenance.timezone' => 'Europe/Prague']);
+    $this->travelTo(now('Europe/Prague')->setTime(12, 0));
     Queue::fake([ScanFileObject::class]);
     $file = ($this->store)();
     $job = pushedScan();
@@ -244,6 +247,13 @@ it('kontrola běží jen za firmu souboru', function () {
 
     expect(scanState($this->company->id)['scan'])->toBe(['pending'])
         ->and(fn () => app(Files::class)->recordScan(Actor::system($other->id), $file, ScanStatus::Clean))->toThrow(ModelNotFoundException::class);
+});
+
+it('v testech je okno údržby vypnuté, takže sada nezávisí na denní době', function () {
+    $this->travelTo(now('Europe/Prague')->setTime(1, 10));
+
+    expect(MaintenanceWindow::secondsLeft())->toBeNull()
+        ->and(($this->store)())->toBeString();
 });
 
 it('fake kontrolu jde zvolit jen v testech a lokálním vývoji', function () {

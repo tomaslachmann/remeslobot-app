@@ -47,11 +47,16 @@ it('databázi virů aktualizuje jen služba v okně údržby, které má s aplik
         ->and($update['volumes'])->toContain('clamav-db:/var/lib/clamav')
         ->and(config('files.clamav.host'))->toBe('clamav');
     // Aplikace i aktualizace čtou okno z téže interpolace compose, ne každá z jiného .env.
-    foreach (['api', 'worker-default', 'scheduler'] as $service) {
-        expect($services[$service]['environment']['FILES_MAINTENANCE_START'])->toBe($update['environment']['FILES_MAINTENANCE_START'])
-            ->and($services[$service]['environment']['FILES_MAINTENANCE_MINUTES'])->toBe($update['environment']['FILES_MAINTENANCE_MINUTES'])
-            ->and($services[$service]['environment']['FILES_MAINTENANCE_TIMEZONE'])->toBe(str_replace('TZ', 'FILES_MAINTENANCE_TIMEZONE', '${FILES_MAINTENANCE_TIMEZONE:-'.config('files.maintenance.timezone').'}'));
+    // Porovnává se zápis interpolace, ne config(): ten závisí na prostředí, ve kterém test běží.
+    $expected = [
+        'FILES_MAINTENANCE_START' => '${FILES_MAINTENANCE_START:-01:00}',
+        'FILES_MAINTENANCE_MINUTES' => '${FILES_MAINTENANCE_MINUTES:-30}',
+        'FILES_MAINTENANCE_TIMEZONE' => '${FILES_MAINTENANCE_TIMEZONE:-Europe/Prague}',
+    ];
+    foreach (['api', 'worker-default', 'scheduler', 'events', 'setup'] as $service) {
+        expect(array_intersect_key($services[$service]['environment'], $expected))->toBe($expected, $service);
     }
-    expect($update['environment']['TZ'])->toBe($services['api']['environment']['FILES_MAINTENANCE_TIMEZONE'])
-        ->and($update['environment']['FILES_MAINTENANCE_START'])->toBe('${FILES_MAINTENANCE_START:-'.config('files.maintenance.start').'}');
+    expect($update['environment']['FILES_MAINTENANCE_START'])->toBe($expected['FILES_MAINTENANCE_START'])
+        ->and($update['environment']['FILES_MAINTENANCE_MINUTES'])->toBe($expected['FILES_MAINTENANCE_MINUTES'])
+        ->and($update['environment']['TZ'])->toBe($expected['FILES_MAINTENANCE_TIMEZONE']);
 });

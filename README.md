@@ -127,7 +127,8 @@ psql "$ADMIN_URL" -v ON_ERROR_STOP=1 \
   - databázi virů aktualizuje jen služba `clamav-update` a pak pošle `clamd` příkaz `RELOAD` (`clamd` sám znovu nenačítá, `SelfCheck 0`); neúspěch zkusí v okně ještě dvakrát a čerstvý svazek stáhne hned při startu;
   - `clamd` se načítá bez paralelní kopie (`ConcurrentDatabaseReload no`);
   - ukládání souborů v okně (nahrávání i systémové) vrací odmítnutí `file_maintenance` s `retry_after`;
-  - kontroly počkají na konec okna.
+  - kontroly počkají na konec okna;
+  - testy okno vypínají (`FILES_MAINTENANCE_ENABLED=false` v `phpunit.xml`), aby sada nezávisela na denní době.
 - **První start** stahuje databázi virů několik minut.
 
 ## Kontrakt API

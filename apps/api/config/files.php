@@ -11,6 +11,8 @@ return [
     // kontroly počkají. Délka 30 min je moje rozhodnutí (implementace). Stejné proměnné čte
     // služba `clamav-update` v docker-compose.
     'maintenance' => [
+        // Vypnuté jen v testech (phpunit.xml), aby sada nezávisela na denní době; v provozu zapnuté.
+        'enabled' => (bool) env('FILES_MAINTENANCE_ENABLED', true),
         'start' => env('FILES_MAINTENANCE_START', '01:00'),
         'minutes' => (int) env('FILES_MAINTENANCE_MINUTES', 30),
         'timezone' => env('FILES_MAINTENANCE_TIMEZONE', 'Europe/Prague'),

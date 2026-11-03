@@ -19,7 +19,11 @@ final class RegistrationScreenTextsResource extends JsonResource
     /** Bez obalu `data`, stejně jako ostatní odpovědi API. */
     public static $wrap = null;
 
-    /** @return array{title: string, explanation: string, consents: list<array{name: string, label: string}>, note: string, submit: string} */
+    /**
+     * `consents[].name` je v kontraktu výčet {@see ConsentName} z inline `@var` níž, PHPStan v něm vidí `string`.
+     *
+     * @return array{title: string, explanation: string, consents: list<array{name: string, label: string}>, note: string, submit: string}
+     */
     public function toArray(Request $request): array
     {
         $labels = $this->resource->consentLabels;

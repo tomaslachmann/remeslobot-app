@@ -25,7 +25,11 @@ final class ReadableDocumentResource extends JsonResource
         parent::__construct($document);
     }
 
-    /** @return array{name: string, version: string, language: string, hash: string, content: string, title: string} */
+    /**
+     * `name` je v kontraktu výčet {@see ReadableDocumentName} z inline `@var` níž, PHPStan v něm vidí `string`.
+     *
+     * @return array{name: string, version: string, language: string, hash: string, content: string, title: string}
+     */
     public function toArray(Request $request): array
     {
         return [

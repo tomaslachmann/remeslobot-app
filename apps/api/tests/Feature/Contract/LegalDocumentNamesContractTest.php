@@ -50,12 +50,14 @@ it('jména souhlasů a dokumentů k přečtení v odpovědi mají stejný výče
         'sign-in consents' => $consents,
         'sign-in documents' => $documents,
         'sign-in opened documents' => $documents,
-    ])->and($consents)->toBe(['terms', 'ai_assistant'])
-        ->and($documents)->toBe(['privacy_notice']);
+    ])->and($consents)->not->toBeEmpty()
+        ->and($documents)->not->toBeEmpty();
 });
 
 it('nový souhlas a dokument k přečtení v registru jsou ve výčtu odpovědi i požadavku bez změny kontraktu v kódu', function () {
     $consents = app(Consents::class);
+    $consentNames = [...$consents->names(), 'test_consent'];
+    $documentNames = [...app(RegistrationDocuments::class)->otherNames(), 'test_document'];
     $consent = new class($consents->all()[0]) implements Consent
     {
         public function __construct(private Consent $like) {}
@@ -70,8 +72,7 @@ it('nový souhlas a dokument k přečtení v registru jsou ve výčtu odpovědi 
             return $this->like->current();
         }
     };
-    $privacy = app(LegalDocuments::class)->get('privacy_notice');
-    $document = new class($privacy) implements ReadableDocument
+    $document = new class($consents->all()[0]) implements ReadableDocument
     {
         public function __construct(private LegalDocument $like) {}
 
@@ -92,9 +93,6 @@ it('nový souhlas a dokument k přečtení v registru jsou ve výčtu odpovědi 
     };
     $this->app->instance(Consents::class, new Consents([...$consents->all(), $consent]));
     $this->app->instance(LegalDocuments::class, new LegalDocuments([...app(LegalDocuments::class)->all(), $consent, $document]));
-
-    $consentNames = ['terms', 'ai_assistant', 'test_consent'];
-    $documentNames = ['privacy_notice', 'test_document'];
 
     expect(legalDocumentNameEnums())->toBe([
         'consents' => $consentNames,

@@ -25,7 +25,11 @@ final class ConsentResource extends JsonResource
         parent::__construct($consent);
     }
 
-    /** @return array{name: string, version: string, language: string, hash: string, content: string} */
+    /**
+     * `name` je v kontraktu výčet {@see ConsentName} z inline `@var` níž, PHPStan v něm vidí `string`.
+     *
+     * @return array{name: string, version: string, language: string, hash: string, content: string}
+     */
     public function toArray(Request $request): array
     {
         return [

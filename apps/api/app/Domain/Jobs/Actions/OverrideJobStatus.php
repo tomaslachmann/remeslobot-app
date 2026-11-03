@@ -2,10 +2,10 @@
 
 namespace App\Domain\Jobs\Actions;
 
-use App\Domain\Actions\Action;
 use App\Domain\Actions\ActionContext;
 use App\Domain\Actions\AggregateVersion;
 use App\Domain\Actions\Ceiling\ConcernsCustomer;
+use App\Domain\Actions\ExpectsVersion;
 use App\Domain\Actions\LockedAggregate;
 use App\Domain\Actions\Rejection;
 use App\Domain\Actions\Risk\ConfirmUntilGranted\ConfirmUntilGranted;
@@ -22,7 +22,7 @@ use App\Domain\Jobs\JobStatusPolicy;
  * Přepis se zapíše do `status_overridden` a do události; pozdější automatický přechod
  * ho přebije. Verze se ověří dřív než pravidla: zastaralý příkaz je konflikt (ADR 0038).
  */
-final readonly class OverrideJobStatus implements Action, ConcernsCustomer, ConfirmUntilGranted
+final readonly class OverrideJobStatus implements ConcernsCustomer, ConfirmUntilGranted, ExpectsVersion
 {
     public function __construct(
         public string $jobId,

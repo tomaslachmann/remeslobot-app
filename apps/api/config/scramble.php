@@ -1,6 +1,7 @@
 <?php
 
 use App\Http\OpenApi\RejectionResponses;
+use App\Http\OpenApi\Rejections\ValidationErrorResponse;
 use Dedoc\Scramble\Http\Middleware\RestrictedDocsAccess;
 use Dedoc\Scramble\SecurityDocumentation\MiddlewareAuthSecurityStrategy;
 
@@ -160,7 +161,7 @@ return [
         RestrictedDocsAccess::class,
     ],
 
-    'extensions' => [RejectionResponses::class],
+    'extensions' => [RejectionResponses::class, ValidationErrorResponse::class],
 
     /*
      * Automatically document API security (OpenAPI `security` / `securitySchemes`) based on route

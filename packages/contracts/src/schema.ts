@@ -678,14 +678,7 @@ export interface components {
                 [name: string]: unknown;
             };
             content: {
-                "application/json": {
-                    /** @description Errors overview. */
-                    message: string;
-                    /** @description A detailed description of each field that failed validation. */
-                    errors: {
-                        [key: string]: string[];
-                    };
-                };
+                "application/json": components["schemas"]["ValidationError"];
             };
         };
         /** @description Příliš mnoho požadavků nebo pokusů; znovu až za `Retry-After` sekund (v těle `retry_after`). */
@@ -1035,15 +1028,6 @@ export interface operations {
                     [name: string]: unknown;
                 };
                 content?: never;
-            };
-            /** @description Odmítnutí s kódem (`code`). */
-            409: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["Rejection"];
-                };
             };
             /** @description Neplatný vstup (`errors`) nebo odmítnutí s kódem (`code`). */
             422: {

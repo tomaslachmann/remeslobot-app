@@ -9,9 +9,12 @@ use App\Support\Network\ClientAddress;
 use Closure;
 use Illuminate\Cache\RateLimiting\Limit;
 use Illuminate\Http\Request;
+use Illuminate\Routing\Middleware\ThrottleRequests;
+use Illuminate\Routing\Route;
 use Illuminate\Support\Facades\Cache;
 use Illuminate\Support\Facades\Log;
 use Illuminate\Support\Facades\RateLimiter;
+use Illuminate\Support\Facades\Route as RouteFacade;
 use Symfony\Component\HttpFoundation\Response;
 
 /**
@@ -42,10 +45,22 @@ final class RateLimits
         }
     }
 
-    /** Je `$name` limiter odsud? Jeho 429 má tvar odmítnutí (`TooManyRequests` v kontraktu). */
-    public static function defines(string $name): bool
+    /**
+     * Hlídá routu limiter odsud? Jeho 429 má tvar odmítnutí (`TooManyRequests` v kontraktu).
+     * Middleware v jakémkoli tvaru: `throttle:{jméno}`, `ThrottleRequests::using(…)` i ve skupině.
+     * Aliasy a skupiny middleware zná router až od vytvoření HTTP kernelu; mimo požadavek (export
+     * kontraktu) ho musí vytvořit volající.
+     */
+    public static function guards(Route $route): bool
     {
-        return array_key_exists($name, self::limiters());
+        return collect(RouteFacade::gatherRouteMiddleware($route))->contains(function (mixed $middleware): bool {
+            if (! is_string($middleware)) {
+                return false;
+            }
+            [$class, $parameters] = array_pad(explode(':', $middleware, 2), 2, '');
+
+            return is_a($class, ThrottleRequests::class, true) && array_key_exists(explode(',', $parameters)[0], self::limiters());
+        });
     }
 
     /** @return array<string, Closure(Request): (Limit|list<Limit>)> */

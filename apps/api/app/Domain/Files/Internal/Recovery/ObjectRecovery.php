@@ -32,10 +32,7 @@ final readonly class ObjectRecovery
      */
     public function recover(Actor $actor, string $objectId): bool
     {
-        if ($actor->kind !== ActorKind::System || $actor->companyId === null || ! Str::isUuid($objectId)) {
-            throw new LogicException('Obnovu souborů provádí jen systém firmy.');
-        }
-        $company = $actor->companyId;
+        $company = self::companyOf($actor, $objectId);
         $object = CompanyContext::run($company, fn () => DB::table('file_objects')->where('id', $objectId)->first());
         if ($object === null) {
             return true;
@@ -98,11 +95,19 @@ final readonly class ObjectRecovery
     /** Odložení dalšího pokusu o obnovu technického stavu. */
     public function defer(Actor $actor, string $objectId): void
     {
-        if ($actor->kind !== ActorKind::System || $actor->companyId === null || ! Str::isUuid($objectId)) {
-            throw new LogicException('Obnovu souborů provádí jen systém firmy.');
-        }
+        self::companyOf($actor, $objectId);
         if (! $this->actions->run($actor, new DeferRecovery($objectId))->ok()) {
             throw new LogicException('Pokus o obnovu nelze odložit.');
         }
+    }
+
+    /** Obnovu provádí jen systém firmy a jen nad objektem s platným ID; vrátí ID firmy. */
+    private static function companyOf(Actor $actor, string $objectId): string
+    {
+        if ($actor->kind !== ActorKind::System || $actor->companyId === null || ! Str::isUuid($objectId)) {
+            throw new LogicException('Obnovu souborů provádí jen systém firmy.');
+        }
+
+        return $actor->companyId;
     }
 }

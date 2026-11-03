@@ -2,9 +2,9 @@
 
 namespace App\Domain\Appointments\Actions;
 
-use App\Domain\Actions\Action;
 use App\Domain\Actions\ActionContext;
 use App\Domain\Actions\Ceiling\ConcernsCustomer;
+use App\Domain\Actions\ExpectsVersion;
 use App\Domain\Actions\Rejection;
 use App\Domain\Actions\Risk\ConfirmUntilGranted\ConfirmUntilGranted;
 use App\Domain\Appointments\AppointmentCustomer;
@@ -25,7 +25,7 @@ use Carbon\CarbonImmutable;
  * rozhodnutí (manažer): nová lhůta je 12:00 dalšího pracovního dne od odpovědi, nejpozději začátek
  * termínu. Když termín už začal, není co prodloužit (`extension_not_allowed`).
  */
-final readonly class ExtendAppointmentHold implements Action, ConcernsCustomer, ConfirmUntilGranted
+final readonly class ExtendAppointmentHold implements ConcernsCustomer, ConfirmUntilGranted, ExpectsVersion
 {
     public function __construct(
         public string $appointmentId,

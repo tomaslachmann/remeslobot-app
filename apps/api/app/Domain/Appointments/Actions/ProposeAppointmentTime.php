@@ -2,10 +2,10 @@
 
 namespace App\Domain\Appointments\Actions;
 
-use App\Domain\Actions\Action;
 use App\Domain\Actions\ActionContext;
 use App\Domain\Actions\AggregateLookup;
 use App\Domain\Actions\Ceiling\ConcernsCustomer;
+use App\Domain\Actions\ExpectsVersion;
 use App\Domain\Actions\Rejection;
 use App\Domain\Actions\Risk\ConfirmUntilGranted\ConfirmUntilGranted;
 use App\Domain\Appointments\Appointment;
@@ -36,7 +36,7 @@ use Carbon\CarbonImmutable;
  * #348: „proste idealni asistent“). Čas vybírá z volných oken kalendáře ({@see CalendarFit}, #26);
  * jak ho vybrat podle dojezdu a ostatních zakázek, řeší {@see AlternativeSlots} (TODO(#143)).
  */
-final readonly class ProposeAppointmentTime implements Action, ConcernsCustomer, ConfirmUntilGranted
+final readonly class ProposeAppointmentTime implements ConcernsCustomer, ConfirmUntilGranted, ExpectsVersion
 {
     /**
      * @param  list<TimeRange>  $during

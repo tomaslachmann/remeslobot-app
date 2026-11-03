@@ -2,16 +2,16 @@
 
 namespace App\Domain\Company\Actions;
 
-use App\Domain\Actions\Action;
 use App\Domain\Actions\ActionContext;
 use App\Domain\Actions\AggregateVersion;
 use App\Domain\Actions\Ceiling\ConcernsNoCustomer;
+use App\Domain\Actions\ExpectsVersion;
 use App\Domain\Actions\Risk\ConfirmUntilGranted\ConfirmUntilGranted;
 use App\Domain\Actions\Risk\CustomerNever\CustomerNever;
 use App\Domain\Company\Company;
 use App\Domain\Company\Events\CompanyRenamed;
 
-final readonly class RenameCompany implements Action, ConcernsNoCustomer, ConfirmUntilGranted, CustomerNever
+final readonly class RenameCompany implements ConcernsNoCustomer, ConfirmUntilGranted, CustomerNever, ExpectsVersion
 {
     public function __construct(
         public string $name,

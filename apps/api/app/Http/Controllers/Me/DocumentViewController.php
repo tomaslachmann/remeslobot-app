@@ -10,7 +10,6 @@ use App\Http\Controllers\Controller;
 use App\Http\Requests\Me\DocumentViewRequest;
 use App\Http\Responses\ActionFailure;
 use App\Support\Tenancy\UserContext;
-use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Response;
 
 final class DocumentViewController extends Controller
@@ -26,12 +25,16 @@ final class DocumentViewController extends Controller
      *
      * @throws Rejection
      */
-    public function __invoke(DocumentViewRequest $request, Actions $actions): Response|JsonResponse
+    public function __invoke(DocumentViewRequest $request, Actions $actions): Response
     {
         $result = $actions->run(Actor::user(UserContext::active()), new RecordOpenedDocument(
             $request->string('name')->value(), $request->reference(),
         ));
+        if (! $result->ok()) {
+            // Zápis otevření verzi nehlídá, takže neúspěch je vždy odmítnutí (422), nikdy 409.
+            throw ActionFailure::rejection($result);
+        }
 
-        return $result->ok() ? response()->noContent() : ActionFailure::from($result);
+        return response()->noContent();
     }
 }

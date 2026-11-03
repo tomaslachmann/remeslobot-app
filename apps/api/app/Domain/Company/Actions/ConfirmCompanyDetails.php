@@ -2,10 +2,10 @@
 
 namespace App\Domain\Company\Actions;
 
-use App\Domain\Actions\Action;
 use App\Domain\Actions\ActionContext;
 use App\Domain\Actions\AggregateVersion;
 use App\Domain\Actions\Ceiling\ConcernsNoCustomer;
+use App\Domain\Actions\ExpectsVersion;
 use App\Domain\Actions\LockedAggregate;
 use App\Domain\Actions\Rejection;
 use App\Domain\Actions\Risk\ConfirmUntilGranted\ConfirmUntilGranted;
@@ -21,7 +21,7 @@ use App\Domain\Company\Events\CompanyDetailsConfirmed;
  * nevolá: údaje z něj načte volající předem. Volající, který na registr čeká, nesmí mít otevřenou
  * transakci (API to zajišťuje middlewarem `company.without_transaction`, tah parťáka `actingFor`).
  */
-final readonly class ConfirmCompanyDetails implements Action, ConcernsNoCustomer, ConfirmUntilGranted, CustomerNever
+final readonly class ConfirmCompanyDetails implements ConcernsNoCustomer, ConfirmUntilGranted, CustomerNever, ExpectsVersion
 {
     public function __construct(public CompanyDetails $details, public int $expectedVersion) {}
 

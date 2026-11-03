@@ -133,3 +133,15 @@ describe('omezení bez výsledného typu', () => {
     ]);
   });
 });
+
+it('nahlásí neomezené schéma v $defs, na které míří $ref', () => {
+  const contract = {
+    components: {
+      schemas: {
+        Test: { $defs: { Loose: {} }, $ref: '#/components/schemas/Test/$defs/Loose' },
+      },
+    },
+  };
+
+  expect(findUnspecifiedSchemas(contract)).toEqual(['#/components/schemas/Test/$defs/Loose']);
+});

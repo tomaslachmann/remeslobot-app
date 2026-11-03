@@ -9,15 +9,15 @@ use App\Domain\Actions\Risk\AreaPermissions;
  * Vázaná odpověď, dokud povolení nedodá samostatnost a dohody: žádná oblast povolená není,
  * parťák se na akci s penězi nebo závazkem vždy zeptá.
  *
- * TODO(#58): nahradit čtením `autonomy_settings` (samostatnost pro druh práce a rozsah); rozsah
- * (osoba, zakázka) přidat do {@see AreaPermissions::granted()}, až ho #58 zavede.
+ * TODO(#58): nahradit čtením `autonomy_settings` (samostatnost pro druh práce a rozsah: žádný,
+ * jeden zákazník, všichni; rozsah už port nese, {@see AreaPermissions::granted()}).
  * TODO(#194): povolení oblasti z dohod (samostatnost je druh dohody vynucený kódem, zakladatel:
  * „Po oblastech, Bára si řekne s důkazem“); parťák za uživatele (`Actor::assistantFor`) přitom
  * nesmí dostat víc, než smí uživatel sám.
  */
 final class NoAreaPermissions implements AreaPermissions
 {
-    public function granted(Actor $actor, string $type): bool
+    public function granted(Actor $actor, string $type, ?string $personId): bool
     {
         return false;
     }

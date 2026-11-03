@@ -5,11 +5,12 @@ namespace App\Domain\Company\Actions;
 use App\Domain\Actions\Action;
 use App\Domain\Actions\ActionContext;
 use App\Domain\Actions\AggregateVersion;
-use App\Domain\Actions\Risk\AlwaysConfirm\AlwaysConfirm;
+use App\Domain\Actions\Risk\ConfirmUntilGranted\ConfirmUntilGranted;
+use App\Domain\Actions\Risk\CustomerNever\CustomerNever;
 use App\Domain\Company\Company;
 use App\Domain\Company\Events\CompanyRenamed;
 
-final readonly class RenameCompany implements Action, AlwaysConfirm
+final readonly class RenameCompany implements Action, ConfirmUntilGranted, CustomerNever
 {
     public function __construct(
         public string $name,

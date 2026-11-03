@@ -13,7 +13,11 @@ use Closure;
  * Peníze nebo závazek: parťák se ptá, dokud mu řemeslník oblast nepovolí. Bez povolení vznikne
  * návrh, který čeká na řemeslníka; s povolením se akce provede a řemeslník dostane zprávu.
  * Řemeslník, systém i zákazník přes odkaz akci provedou rovnou: co smí, hlídá akce sama
- * (zákazník jen svou stranu svého termínu) a pevné hranice.
+ * (zákazník jen svou stranu svého termínu) a pevné hranice. Peníze (doklad, storno, potvrzení
+ * platby) jsou na povolení jako ostatní oblasti (zakladatel 3. 11. 2026), slevy vždy na potvrzení.
+ *
+ * TODO(#58): akce s `RequiresSignature` patří sem, ale `Actions::run` parťáka bez podpisu zařízení
+ * odmítne. Podepsané povolení oblasti nahradí podpis u akce parťáka, který jedná za uživatele.
  */
 final readonly class ConfirmUntilGrantedRisk implements RiskClass
 {

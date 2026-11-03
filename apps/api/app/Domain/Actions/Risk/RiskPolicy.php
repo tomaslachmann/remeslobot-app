@@ -21,14 +21,15 @@ final readonly class RiskPolicy
      * Nejpřísnější rozhodnutí ze tříd, které typ deklaruje.
      *
      * @param  class-string  $type
+     * @param  string|null  $personId  zákazník, kterého se akce týká (rozsah povolení oblasti)
      *
      * @throws LogicException typ bez třídy rizika (chyba nasazení; architektonický test ji hlídá)
      */
-    public function decide(Actor $actor, string $type): RiskDecision
+    public function decide(Actor $actor, string $type, ?string $personId = null): RiskDecision
     {
         $known = null;
-        $granted = function () use ($actor, $type, &$known): bool {
-            return $known ??= $this->permissions->granted($actor, $type);
+        $granted = function () use ($actor, $type, $personId, &$known): bool {
+            return $known ??= $this->permissions->granted($actor, $type, $personId);
         };
         $strictest = null;
 

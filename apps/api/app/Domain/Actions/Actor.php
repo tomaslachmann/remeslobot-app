@@ -44,9 +44,13 @@ final readonly class Actor
     }
 
     /**
-     * Parťák sám za sebe: v rozhovoru se zákazníkem a v Hlídači. Obsah, nad kterým jedná, může
-     * pocházet od zákazníka (injekce v textu), proto stojí na straně zákazníka
-     * ({@see actsForCustomer()}).
+     * Parťák sám za sebe: v rozhovoru se zákazníkem, v odložených příkazech a konzumentech.
+     * Obsah, nad kterým jedná, může pocházet od zákazníka (injekce v textu), proto stojí na
+     * straně zákazníka ({@see actsForCustomer()}).
+     *
+     * TODO(#192): myslící tah (Hlídač) jedná podle pravidla řemeslníka; u `AlwaysConfirm`
+     * a `CustomerNever` jen navrhuje (nic neprovede, ale ani neodmítne, podnět může nést text od
+     * zákazníka). Dostane vlastního aktéra, ne tenhle.
      */
     public static function assistant(string $companyId): self
     {
@@ -55,7 +59,8 @@ final readonly class Actor
 
     /**
      * Parťák jedná za uživatele firmy (rozhovor s parťákem, #219): `id` je uživatel, za kterého
-     * jedná. Je to pořád parťák, pevné hranice parťáka platí i pro něj.
+     * jedná, a musí pocházet z ověřeného členství (aktér ID neověřuje). Smí, co smí uživatel;
+     * pevné hranice parťáka ho neodmítnou, jestli se nejdřív zeptá, rozhoduje třída rizika.
      */
     public static function assistantFor(string $companyId, string $userId): self
     {

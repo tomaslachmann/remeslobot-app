@@ -7,26 +7,35 @@ use App\Domain\Actions\Risk\AreaPermissions;
 
 /**
  * Povolení oblastí v testu místo samostatnosti (#58) a dohod (#194): `$granted` řekne, jestli
- * řemeslník parťákovi oblast povolil; `$asked` si pamatuje, na které typy se brána ptala.
+ * řemeslník parťákovi oblast povolil, `$onlyFor` rozsah (jen pro jednoho zákazníka, `null` = pro
+ * všechny). `$asked` si pamatuje, na které typy se brána ptala, `$scopes` pro kterého zákazníka.
  */
 final class GrantedAreas implements AreaPermissions
 {
     public static bool $granted = false;
 
+    public static ?string $onlyFor = null;
+
     /** @var list<string> */
     public static array $asked = [];
 
-    public static function install(bool $granted = false): void
+    /** @var list<string|null> */
+    public static array $scopes = [];
+
+    public static function install(bool $granted = false, ?string $onlyFor = null): void
     {
         self::$granted = $granted;
+        self::$onlyFor = $onlyFor;
         self::$asked = [];
+        self::$scopes = [];
         app()->bind(AreaPermissions::class, self::class);
     }
 
-    public function granted(Actor $actor, string $type): bool
+    public function granted(Actor $actor, string $type, ?string $personId): bool
     {
         self::$asked[] = $type;
+        self::$scopes[] = $personId;
 
-        return self::$granted;
+        return self::$granted && (self::$onlyFor === null || self::$onlyFor === $personId);
     }
 }

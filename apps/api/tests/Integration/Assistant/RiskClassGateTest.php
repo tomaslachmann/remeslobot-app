@@ -95,6 +95,22 @@ it('akce na potvrzení s povolením oblasti: provede se a řemeslník dostane zp
         ]);
 });
 
+it('povolení jen pro jednoho zákazníka: brána se ptá v rozsahu zákazníka, kterého se volání týká', function (?string $person, string $decision) {
+    GrantedAreas::install(true, onlyFor: 'person-a');
+    RiskTool::$person = $person;
+    $a = Firmy::vytvor('Hájek instalatérství');
+
+    turnForUser($a, 'commit');
+
+    expect(Turns::steps($a)[1])->toBe("gate_decision:{$decision}")
+        // První dotaz je brány; `Actions::run` se ptá znovu jen kvůli odmítnutí, bez rozsahu.
+        ->and(GrantedAreas::$scopes[0])->toBe($person);
+})->with([
+    'týž zákazník' => ['person-a', 'execute_and_notify'],
+    'jiný zákazník' => ['person-b', 'propose'],
+    'bez zákazníka' => [null, 'propose'],
+]);
+
 it('sleva a změna vlastních pravidel, samostatnosti nebo přístupů: návrh na potvrzení i s povolením oblasti', function (string $tool) {
     GrantedAreas::install(true);
     $a = Firmy::vytvor('Hájek instalatérství');

@@ -4,27 +4,27 @@ namespace App\Domain\Rooms\Outbound\Actions;
 
 use App\Domain\Actions\Action;
 use App\Domain\Actions\ActionContext;
-use App\Domain\Actions\ActorKind;
 use App\Domain\Actions\LockedAggregate;
 use App\Domain\Actions\Rejection;
 use App\Domain\Actions\Risk\ConfirmUntilGranted\ConfirmUntilGranted;
+use App\Domain\Actions\Risk\CustomerNever\CustomerNever;
 use App\Domain\Rooms\Outbound\OutboundStatus;
 use App\Domain\Rooms\Outbound\StatusChange;
 use App\Domain\Rooms\RoomMessage;
 
 /**
- * Řemeslník ťukne „Vrátit“: zpráva, která ještě čeká ve frontě (okno na vrácení, tiché hodiny),
+ * Řemeslník ťukne „Vrátit“ (nebo o to požádá parťáka, který jedná za něj): zpráva, která ještě čeká ve frontě (okno na vrácení, tiché hodiny),
  * se neodešle a zůstane v místnosti ve stavu `undone` (ADR 0038). Jakmile ji dispečer vzal
  * k odeslání, vrátit nejde (`already_dispatched`); zámek zprávy oba kroky řadí za sebou.
  * Vrácená zpráva vrátit jde znovu beze změny, stažená nebo neodeslaná ne (`not_queued`).
  */
-final readonly class UndoMessage implements Action, ConfirmUntilGranted
+final readonly class UndoMessage implements Action, ConfirmUntilGranted, CustomerNever
 {
     public function __construct(public string $messageId) {}
 
     public function handle(ActionContext $context): array
     {
-        if ($context->actor->kind !== ActorKind::Tradesman) {
+        if (! $context->actor->actsForUser()) {
             throw new Rejection('tradesman_only', 'Zprávu vrací řemeslník.');
         }
         $message = LockedAggregate::find(RoomMessage::class, $this->messageId);

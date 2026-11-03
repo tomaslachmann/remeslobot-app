@@ -1,0 +1,157 @@
+<?php
+
+use App\Domain\Actions\ActionsServiceProvider;
+use App\Domain\Actions\Actor;
+use App\Domain\Actions\HardLimit;
+use App\Domain\Actions\Risk\RiskClass;
+use App\Domain\Actions\Risk\RiskClasses;
+use App\Domain\Actions\Risk\RiskPolicy;
+use App\Domain\Appointments\Actions\ConfirmAppointment;
+use App\Domain\Appointments\Actions\HoldAppointment;
+use App\Domain\Calendar\AppointmentKind;
+use Tests\Support\Arch\ActionTypes;
+use Tests\Support\Risk\ApprovedRiskTable;
+use Tests\Support\Risk\GrantedAreas;
+
+/*
+ * Zařazení typů akcí do tříd rizika (#212), zapsané nezávisle na značkách: každé přeřazení je
+ * vidět v diffu a v review. Kontakty a zakázky jsou za uživatele volné, nastavení firmy
+ * a kalendáře na povolení, slevy a vlastní pravidla parťáka vždy na potvrzení (zakladatel
+ * 3. 11. 2026). Peníze (doklad, storno, potvrzení platby) budou na povolení jako ostatní oblasti.
+ */
+
+/**
+ * Schválené zařazení: typ akce → třídy rizika.
+ *
+ * @return array<class-string, list<string>>
+ */
+function approvedActionClasses(): array
+{
+    $untilGranted = ['confirm_until_granted'];
+    $settings = ['confirm_until_granted', 'customer_never'];
+    $people = ['customer_never', 'free_for_user'];
+    $always = ['always_confirm'];
+    $free = ['free'];
+
+    return [
+        'App\Domain\Appointments\Actions\CancelAppointment' => $untilGranted,
+        'App\Domain\Appointments\Actions\ConfirmAppointment' => $untilGranted,
+        'App\Domain\Appointments\Actions\DeclineAppointment' => $untilGranted,
+        'App\Domain\Appointments\Actions\ExtendAppointmentHold' => $untilGranted,
+        'App\Domain\Appointments\Actions\HoldAppointment' => $untilGranted,
+        'App\Domain\Appointments\Actions\ProposeAppointmentTime' => $untilGranted,
+        'App\Domain\Appointments\Actions\ReleaseAppointment' => $untilGranted,
+        'App\Domain\Appointments\Actions\ReleaseLostHold' => $untilGranted,
+        'App\Domain\Appointments\Actions\ReleaseOrphanedReschedule' => $untilGranted,
+        'App\Domain\Appointments\Actions\RunAppointmentTimer' => $untilGranted,
+        'App\Domain\Calendar\Actions\SetCalendarSettings' => $settings,
+        'App\Domain\Calendar\Actions\SetMemberWorkingHours' => $settings,
+        'App\Domain\Company\Actions\AcceptMembership' => $always,
+        'App\Domain\Company\Actions\AddMember' => $always,
+        'App\Domain\Company\Actions\ConfirmCompanyDetails' => $settings,
+        'App\Domain\Company\Actions\CreateCompany' => $always,
+        'App\Domain\Company\Actions\RenameCompany' => $settings,
+        'App\Domain\Company\Actions\SetPhoneRegion' => $settings,
+        'App\Domain\Files\Internal\Actions\AttachFile' => $untilGranted,
+        'App\Domain\Files\Internal\Actions\DeferRecovery' => $untilGranted,
+        'App\Domain\Files\Internal\Actions\DeleteFile' => $untilGranted,
+        'App\Domain\Files\Internal\Actions\DetachFile' => $untilGranted,
+        'App\Domain\Files\Internal\Actions\ExpirePending' => $untilGranted,
+        'App\Domain\Files\Internal\Actions\FinishDeletion' => $untilGranted,
+        'App\Domain\Files\Internal\Actions\FinishFile' => $untilGranted,
+        'App\Domain\Files\Internal\Actions\RecordScan' => $untilGranted,
+        'App\Domain\Files\Internal\Actions\ReserveFile' => $untilGranted,
+        'App\Domain\Jobs\Actions\AddJobContact' => ['free_for_user'],
+        'App\Domain\Jobs\Actions\AdvanceJobStatus' => $untilGranted,
+        'App\Domain\Jobs\Actions\CreateJob' => ['free_for_user'],
+        'App\Domain\Jobs\Actions\OverrideJobStatus' => $untilGranted,
+        'App\Domain\Jobs\Actions\RemoveJobContact' => $untilGranted,
+        'App\Domain\People\Actions\AddPersonIdentifier' => $people,
+        'App\Domain\People\Actions\AddPersonRole' => $people,
+        'App\Domain\People\Actions\CreatePerson' => $people,
+        'App\Domain\People\Actions\ResolveSender' => $people,
+        'App\Domain\Proposals\Actions\AnswerProposal' => $always,
+        'App\Domain\Proposals\Actions\AnswerSignedProposal' => ['always_confirm', 'confirm_until_granted'],
+        'App\Domain\Proposals\Actions\ConfirmCancel' => $always,
+        'App\Domain\Proposals\Actions\DeferFollowUp' => $untilGranted,
+        'App\Domain\Proposals\Actions\FollowUpProposal' => $untilGranted,
+        'App\Domain\Proposals\Actions\RaiseProposal' => $free,
+        'App\Domain\Proposals\Actions\SettleProposal' => $untilGranted,
+        'App\Domain\Proposals\Actions\WithdrawProposal' => $free,
+        'App\Domain\Rooms\Actions\ReceiveMessage' => $free,
+        'App\Domain\Rooms\Outbound\Actions\ClaimMessage' => $untilGranted,
+        'App\Domain\Rooms\Outbound\Actions\QueueMessage' => $untilGranted,
+        'App\Domain\Rooms\Outbound\Actions\RecordDispatch' => $untilGranted,
+        'App\Domain\Rooms\Outbound\Actions\RecordLookup' => $untilGranted,
+        'App\Domain\Rooms\Outbound\Actions\RequeueMessage' => $untilGranted,
+        'App\Domain\Rooms\Outbound\Actions\UndoMessage' => $settings,
+        'App\Domain\Rooms\Outbound\RefuseOutbound' => $free,
+        'App\Domain\Rooms\Outbound\Settings\SetInitiationWindow' => $always,
+        'App\Domain\Rooms\Outbound\Settings\SetWeekendReminders' => $always,
+        'App\Domain\Steps\Actions\RecordStep' => $free,
+        'App\Domain\Steps\Actions\UpdateStepResult' => $free,
+    ];
+}
+
+it('každý typ akce nad daty firmy deklaruje přesně schválené třídy rizika', function () {
+    $declared = [];
+
+    foreach (ActionTypes::company() as $type) {
+        $classes = array_map(fn (RiskClass $class) => $class->name(), app(RiskClasses::class)->of($type));
+        sort($classes);
+        $declared[$type] = $classes;
+    }
+    ksort($declared);
+
+    expect($declared)->toBe(approvedActionClasses());
+});
+
+it('test souladu: rozhodnutí za běhu u každého typu akce odpovídá schválené tabulce', function (bool $granted) {
+    GrantedAreas::install($granted);
+    $mismatches = [];
+
+    foreach (approvedActionClasses() as $type => $classes) {
+        foreach (ApprovedRiskTable::actors() as $label => $actor) {
+            $expected = ApprovedRiskTable::expected($classes, $label, $granted);
+            $actual = app(RiskPolicy::class)->decide($actor, $type)->verdict;
+
+            if ($actual !== $expected) {
+                $mismatches[] = "{$type} / {$label}: {$actual->value} místo {$expected->value}";
+            }
+        }
+    }
+
+    expect($mismatches)->toBe([]);
+})->with(['bez povolení oblasti' => false, 's povolením oblasti' => true]);
+
+it('žádná pevná hranice neodmítne toho, kdo jedná za uživatele; parťáka bez uživatele odmítne', function () {
+    $company = ApprovedRiskTable::COMPANY;
+    // Vzorek akcí, které hranice hlídají; nová hranice bez vzorku test shodí (níž).
+    $samples = [
+        new ConfirmAppointment('0194f1d2-7c1e-7a3b-9c4d-5e6f7a8b9c10'),
+        new HoldAppointment('0194f1d2-7c1e-7a3b-9c4d-5e6f7a8b9c11', ApprovedRiskTable::USER, AppointmentKind::Work, []),
+    ];
+    $forUser = array_filter(ApprovedRiskTable::actors(), fn (Actor $actor) => $actor->actsForUser());
+    /** @var list<HardLimit> $limits */
+    $limits = iterator_to_array(app()->tagged(ActionsServiceProvider::HARD_LIMITS), false);
+    $refusals = [];
+    $guarded = [];
+
+    foreach ($limits as $limit) {
+        foreach ($samples as $action) {
+            foreach ($forUser as $label => $actor) {
+                if ($limit->check($actor, $action) !== null) {
+                    $refusals[] = $limit::class.' / '.$action::class." / {$label}";
+                }
+            }
+            if ($limit->check(Actor::assistant($company), $action) !== null) {
+                $guarded[] = $limit::class;
+            }
+        }
+    }
+
+    expect(array_keys($forUser))->toBe(['řemeslník', 'parťák za uživatele'])
+        ->and($limits)->not->toBe([])
+        ->and($refusals)->toBe([])
+        ->and(array_values(array_unique($guarded)))->toEqualCanonicalizing(array_map(fn (HardLimit $limit) => $limit::class, $limits));
+});

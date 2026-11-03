@@ -7,17 +7,18 @@ use App\Domain\Actions\ActionContext;
 use App\Domain\Actions\ActorKind;
 use App\Domain\Actions\AggregateVersion;
 use App\Domain\Actions\ConflictException;
-use App\Domain\Actions\Risk\AlwaysConfirm\AlwaysConfirm;
+use App\Domain\Actions\Rejection;
+use App\Domain\Actions\Risk\ConfirmUntilGranted\ConfirmUntilGranted;
+use App\Domain\Actions\Risk\CustomerNever\CustomerNever;
 use App\Domain\Calendar\CalendarMemberWorkingHours;
 use App\Domain\Calendar\CalendarSettings;
 use App\Domain\Calendar\Events\MemberWorkingHoursChanged;
 use App\Domain\Calendar\Internal\CalendarRecords;
 use App\Domain\Calendar\InvalidCalendarSettings;
 use App\Support\Database\TransactionLock;
-use LogicException;
 
 /** Vlastní doba nahrazuje firemní; null obnoví výchozí při zachování verze. */
-final readonly class SetMemberWorkingHours implements Action, AlwaysConfirm
+final readonly class SetMemberWorkingHours implements Action, ConfirmUntilGranted, CustomerNever
 {
     /** @param array<mixed>|null $workingHours */
     public function __construct(public string $workerUserId, public ?array $workingHours, public ?int $expectedVersion) {}
@@ -25,8 +26,9 @@ final readonly class SetMemberWorkingHours implements Action, AlwaysConfirm
     public function handle(ActionContext $context): array
     {
         $actor = $context->actor;
-        if ($actor->kind !== ActorKind::System && ($actor->kind !== ActorKind::Tradesman || strtolower($actor->id ?? '') !== strtolower($this->workerUserId))) {
-            throw new LogicException('Vlastní pracovní dobu mění člen pouze sám sobě.');
+        // Zákazníka odmítne už třída rizika (`CustomerNever`); člen, i přes parťáka, mění jen sebe.
+        if ($actor->kind !== ActorKind::System && (! $actor->actsForUser() || strtolower($actor->id ?? '') !== strtolower($this->workerUserId))) {
+            throw new Rejection('own_working_hours_only', 'Vlastní pracovní dobu mění člen pouze sám sobě.');
         }
         $company = CalendarRecords::company();
         $member = CalendarRecords::activeMember($this->workerUserId);

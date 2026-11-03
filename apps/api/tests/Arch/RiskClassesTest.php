@@ -1,8 +1,7 @@
 <?php
 
-use App\Domain\Actions\Action;
 use App\Domain\Actions\Risk\RiskClass;
-use App\Domain\Actions\UserAction;
+use Tests\Support\Arch\ActionTypes;
 use Tests\Support\Arch\PhpFiles;
 use Tests\Support\Arch\RegistryModules;
 
@@ -37,11 +36,7 @@ test('odvozená třída rizika: každý typ akce nad daty firmy deklaruje aspoň
     $modules = riskClassModules();
     $undeclared = [];
 
-    foreach (PhpFiles::classesUnder('app') as $type) {
-        if (! class_exists($type) || ! is_subclass_of($type, Action::class) || is_subclass_of($type, UserAction::class)
-            || ! (new ReflectionClass($type))->isInstantiable()) {
-            continue;
-        }
+    foreach (ActionTypes::company() as $type) {
         $claimed = array_filter($modules, fn (RiskClass $module) => array_filter($module->markers(), fn (string $marker) => is_a($type, $marker, true)) !== []);
 
         if ($claimed === []) {
@@ -49,7 +44,7 @@ test('odvozená třída rizika: každý typ akce nad daty firmy deklaruje aspoň
         }
     }
 
-    expect(array_map(fn (RiskClass $module) => $module->name(), $modules))->toEqualCanonicalizing(['free', 'confirm_until_granted', 'always_confirm', 'customer_never'])
+    expect(array_map(fn (RiskClass $module) => $module->name(), $modules))->toEqualCanonicalizing(['free', 'free_for_user', 'confirm_until_granted', 'always_confirm', 'customer_never'])
         ->and($undeclared)->toBe([]);
 });
 

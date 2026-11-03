@@ -4,8 +4,8 @@ namespace App\Domain\People\Actions;
 
 use App\Domain\Actions\Action;
 use App\Domain\Actions\ActionContext;
-use App\Domain\Actions\Risk\ConfirmUntilGranted\ConfirmUntilGranted;
 use App\Domain\Actions\Risk\CustomerNever\CustomerNever;
+use App\Domain\Actions\Risk\FreeForUser\FreeForUser;
 use App\Domain\People\Identifiers\IdentifierTypes;
 use App\Domain\People\Internal\PersonRecords;
 use App\Domain\People\PersonKind;
@@ -15,7 +15,7 @@ use App\Domain\People\Roles\PersonRole;
  * Založí člověka s rolemi a identifikátory. Stejné jméno jako u jiného člověka nevadí;
  * identifikátor, který už má někdo jiný, příkaz odmítne (`identifier_taken`) a nevznikne nic.
  */
-final readonly class CreatePerson implements Action, ConfirmUntilGranted, CustomerNever
+final readonly class CreatePerson implements Action, CustomerNever, FreeForUser
 {
     /**
      * @param  list<PersonRole>  $roles

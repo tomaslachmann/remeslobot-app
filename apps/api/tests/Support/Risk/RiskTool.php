@@ -8,6 +8,7 @@ use App\Domain\Ai\Tool;
 use App\Domain\Ai\ToolCall;
 use App\Domain\Assistant\AssistantMode;
 use App\Domain\Assistant\AssistantServiceProvider;
+use App\Domain\Assistant\AssistantTurn;
 use App\Domain\Assistant\Tools\Deferral;
 use App\Domain\Assistant\Tools\ToolOutcome;
 use App\Domain\Assistant\Tools\ToolRun;
@@ -22,14 +23,17 @@ use App\Domain\Proposals\Types\CommandCall;
  * `Actions::run` za aktéra tahu. Třídu rizika bere z typu akce; návrh je odložený testovací příkaz
  * `test_command` k místnosti tahu.
  */
-final readonly class RiskTool implements TurnTool
+final class RiskTool implements TurnTool
 {
+    /** Zákazník, kterého se volání týká (rozsah povolení); `register()` ho vynuluje. */
+    public static ?string $person = null;
+
     /**
      * @param  class-string<Action>  $action
      */
     public function __construct(
-        private string $name,
-        private string $action,
+        private readonly string $name,
+        private readonly string $action,
     ) {}
 
     /**
@@ -45,6 +49,7 @@ final readonly class RiskTool implements TurnTool
         }
         app()->forgetInstance(TurnTools::class);
         RiskActions::$executed = [];
+        self::$person = null;
     }
 
     public function name(): string
@@ -60,6 +65,11 @@ final readonly class RiskTool implements TurnTool
     public function riskType(): string
     {
         return $this->action;
+    }
+
+    public function person(ToolCall $call, AssistantTurn $turn): ?string
+    {
+        return self::$person;
     }
 
     public function defer(ToolCall $call, ToolRun $run): Deferral

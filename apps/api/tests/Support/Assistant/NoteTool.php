@@ -6,6 +6,7 @@ use App\Domain\Actions\Actions;
 use App\Domain\Ai\Tool;
 use App\Domain\Ai\ToolCall;
 use App\Domain\Assistant\AssistantMode;
+use App\Domain\Assistant\AssistantTurn;
 use App\Domain\Assistant\Tools\Deferral;
 use App\Domain\Assistant\Tools\ToolOutcome;
 use App\Domain\Assistant\Tools\ToolRun;
@@ -35,6 +36,11 @@ final readonly class NoteTool implements TurnTool
     }
 
     public function defer(ToolCall $call, ToolRun $run): ?Deferral
+    {
+        return null;
+    }
+
+    public function person(ToolCall $call, AssistantTurn $turn): ?string
     {
         return null;
     }

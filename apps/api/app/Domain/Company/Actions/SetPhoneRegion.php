@@ -6,13 +6,14 @@ use App\Domain\Actions\Action;
 use App\Domain\Actions\ActionContext;
 use App\Domain\Actions\AggregateVersion;
 use App\Domain\Actions\LockedAggregate;
-use App\Domain\Actions\Risk\AlwaysConfirm\AlwaysConfirm;
+use App\Domain\Actions\Risk\ConfirmUntilGranted\ConfirmUntilGranted;
+use App\Domain\Actions\Risk\CustomerNever\CustomerNever;
 use App\Domain\Company\Company;
 use App\Domain\Company\CompanyRoles;
 use App\Domain\Company\Events\PhoneRegionChanged;
 use App\Domain\Company\Phone\PhoneRegions;
 
-final readonly class SetPhoneRegion implements Action, AlwaysConfirm
+final readonly class SetPhoneRegion implements Action, ConfirmUntilGranted, CustomerNever
 {
     public function __construct(public string $region, public int $expectedVersion) {}
 

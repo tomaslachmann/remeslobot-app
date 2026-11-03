@@ -16,7 +16,8 @@ use App\Domain\Assistant\Tools\TurnTools;
 /**
  * Brána podle třídy rizika (#212): nástroj, který režim má ({@see ModeAllowlistGate}), dostane
  * rozhodnutí třídy rizika svého typu ({@see TurnTool::riskType()}) za aktéra, za kterého parťák
- * v režimu jedná. Třída je statická deklarace typu, argument modelu ji neobejde. Rozhodnutí
+ * v režimu jedná, v rozsahu zákazníka, kterého se volání týká ({@see TurnTool::person()}).
+ * Třída je statická deklarace typu, argument modelu ji neobejde. Rozhodnutí
  * (proveď, proveď a oznam, navrhni, odmítni) je jméno modulu rozhodnutí brány.
  *
  * TODO(#213): tabulka brány třída × režim × samostatnost × scénář; tenhle modul v ní zůstane
@@ -38,7 +39,8 @@ final readonly class RiskClassGate implements ToolGate
         if ($allowed->decision !== ExecuteDecision::NAME) {
             return $allowed;
         }
-        $decision = $this->risk->decide($this->modes->of($turn->mode)->actor($turn), $this->tools->get($call->name)->riskType());
+        $tool = $this->tools->get($call->name);
+        $decision = $this->risk->decide($this->modes->of($turn->mode)->actor($turn), $tool->riskType(), $tool->person($call, $turn));
 
         return new GateVerdict($decision->verdict->value, $decision->reason);
     }

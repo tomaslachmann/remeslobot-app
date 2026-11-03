@@ -6,6 +6,7 @@ use App\Domain\Ai\Tool;
 use App\Domain\Ai\ToolCall;
 use App\Domain\Assistant\AssistantMode;
 use App\Domain\Assistant\AssistantServiceProvider;
+use App\Domain\Assistant\AssistantTurn;
 use App\Support\Registry\Named;
 
 /**
@@ -24,9 +25,19 @@ interface TurnTool extends Named
      * odvozuje se z typu akce): zápisový nástroj vrací typ akce, kterou provede, čtecí nástroj
      * sebe se značkou `Free`. Brána ji čte odtud, nikdy z argumentů modelu.
      *
+     * TODO(#213): nic zatím nespojuje `riskType()` s akcí, kterou {@see run()} doopravdy provede;
+     * pojistka je strop verdiktu z brány, který vynutí `Actions::run`.
+     *
      * @return class-string
      */
     public function riskType(): string;
+
+    /**
+     * Zákazník, kterého se volání týká: rozsah povolení oblasti (povolení může platit jen pro
+     * jednoho zákazníka). Nástroj ho čte z tahu nebo z argumentů, které sám ověří; `null` =
+     * volání bez zákazníka.
+     */
+    public function person(ToolCall $call, AssistantTurn $turn): ?string;
 
     /**
      * Návrh místo provedení (brána rozhodla „navrhni“ nebo „proveď a oznam“): subjekt návrhu,

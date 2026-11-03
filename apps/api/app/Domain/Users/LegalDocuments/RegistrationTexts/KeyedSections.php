@@ -52,6 +52,7 @@ final class KeyedSections
      */
     private static function sections(string $content): array
     {
+        $preamble = [];
         $sections = [];
         $key = null;
 
@@ -61,12 +62,35 @@ final class KeyedSections
                 $sections[$key] = isset($sections[$key]) ? throw new LogicException("Texty registrace mají sekci {$key} dvakrát.") : '';
             } elseif ($key !== null) {
                 $sections[$key] .= $line."\n";
+            } else {
+                $preamble[] = $line;
             }
         }
 
-        return array_map(
-            fn (string $text) => trim($text) !== '' ? trim($text) : throw new LogicException('Texty registrace mají prázdnou sekci.'),
-            $sections,
-        );
+        self::assertNoTextOutsideSections($preamble);
+        $sections = array_map(trim(...), $sections);
+        $empty = array_keys($sections, '', true);
+
+        if ($empty !== []) {
+            throw new LogicException('Texty registrace mají prázdnou sekci '.implode(', ', $empty).'.');
+        }
+
+        return $sections;
+    }
+
+    /**
+     * Před první sekcí smí být jen prázdné řádky a nejvýš jeden nadpis dokumentu `# …`. Jiný
+     * text by aplikace neukázala, ale otisk celého souboru by tvrdil, že ho uživatel viděl.
+     *
+     * @param  list<string>  $lines  řádky před prvním `## `
+     */
+    private static function assertNoTextOutsideSections(array $lines): void
+    {
+        $text = array_values(array_filter($lines, fn (string $line) => trim($line) !== ''));
+        $outside = array_slice($text, isset($text[0]) && str_starts_with($text[0], '# ') ? 1 : 0);
+
+        if ($outside !== []) {
+            throw new LogicException("Texty registrace mají text mimo sekci: „{$outside[0]}“.");
+        }
     }
 }

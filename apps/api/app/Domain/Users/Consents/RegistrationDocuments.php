@@ -48,15 +48,20 @@ final readonly class RegistrationDocuments
     public function screenTexts(): RegistrationScreenTexts
     {
         $texts = $this->registrationScreen->texts();
-        $labels = [];
+        $given = array_keys($texts->consentLabels);
+        $missing = $this->consents->missingFrom($given);
+        $unknown = $this->consents->unknownIn($given);
 
-        foreach ($this->consents->names() as $name) {
-            $labels[$name] = $texts->consentLabels[$name] ?? throw new LogicException("Texty registrace nemají políčko souhlasu {$name}.");
+        if ($missing !== []) {
+            throw new LogicException('Texty registrace nemají políčko souhlasu '.implode(', ', $missing).'.');
         }
 
-        if (count($labels) !== count($texts->consentLabels)) {
-            throw new LogicException('Texty registrace mají políčko pro souhlas, který není v registru.');
+        if ($unknown !== []) {
+            throw new LogicException('Texty registrace mají políčko pro souhlas '.implode(', ', $unknown).', který není v registru.');
         }
+
+        $names = $this->consents->names();
+        $labels = array_combine($names, array_map(fn (string $name) => $texts->consentLabels[$name], $names));
 
         return new RegistrationScreenTexts($texts->title, $texts->explanation, $labels, $texts->note, $texts->submit);
     }

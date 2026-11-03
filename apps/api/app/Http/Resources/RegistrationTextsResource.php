@@ -26,7 +26,7 @@ final class RegistrationTextsResource extends LegalDocumentResource
     {
         return [
             ...parent::toArray($request),
-            /** Sekce obrazovky rozložené podle strojových klíčů znění. */
+            /** Sekce obrazovky rozložené podle strojových klíčů znění; každá sekce je prostý text, ne Markdown. */
             'sections' => new RegistrationScreenTextsResource($this->sections),
         ];
     }

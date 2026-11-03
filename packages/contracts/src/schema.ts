@@ -409,18 +409,18 @@ export interface components {
         };
         /** RegistrationScreenTextsResource */
         RegistrationScreenTextsResource: {
-            /** @description Nadpis obrazovky. */
+            /** @description Nadpis obrazovky; prostý text, ne Markdown. */
             title: string;
-            /** @description Vysvětlení pod nadpisem. */
+            /** @description Vysvětlení pod nadpisem; prostý text, ne Markdown. */
             explanation: string;
-            /** @description Popisek nezaškrtnutého políčka každého povinného souhlasu; `name` je jméno souhlasu z `consents`. */
+            /** @description Popisek nezaškrtnutého políčka každého povinného souhlasu; `name` je jméno souhlasu z `consents`, `label` prostý text, ne Markdown. */
             consents: {
                 name: string;
                 label: string;
             }[];
-            /** @description Informace pod políčky. */
+            /** @description Informace pod políčky; prostý text, ne Markdown. */
             note: string;
-            /** @description Text tlačítka. */
+            /** @description Text tlačítka; prostý text, ne Markdown. */
             submit: string;
         };
         /** RegistrationTextsResource */
@@ -435,7 +435,7 @@ export interface components {
             hash: string;
             /** @description Znění v Markdownu. */
             content: string;
-            /** @description Sekce obrazovky rozložené podle strojových klíčů znění. */
+            /** @description Sekce obrazovky rozložené podle strojových klíčů znění; každá sekce je prostý text, ne Markdown. */
             sections: components["schemas"]["RegistrationScreenTextsResource"];
         };
         /**

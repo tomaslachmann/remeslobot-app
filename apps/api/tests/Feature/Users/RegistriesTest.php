@@ -13,5 +13,7 @@ it('registry obsahují všechny moduly ze svých podsložek', function () {
 
 it('registrace vyžaduje všechny registrované souhlasy a uloží jejich verze', function () {
     expect(app(Consents::class)->missingFrom(['terms']))->toBe(['ai_assistant'])
-        ->and(app(Consents::class)->missingFrom(['terms', 'ai_assistant']))->toBe([]);
+        ->and(app(Consents::class)->missingFrom(['terms', 'ai_assistant']))->toBe([])
+        ->and(app(Consents::class)->unknownIn(['terms', 'newsletter']))->toBe(['newsletter'])
+        ->and(app(Consents::class)->unknownIn(['terms', 'ai_assistant']))->toBe([]);
 });

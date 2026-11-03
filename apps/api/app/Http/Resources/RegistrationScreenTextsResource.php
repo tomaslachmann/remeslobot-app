@@ -7,7 +7,8 @@ use Illuminate\Http\Request;
 use Illuminate\Http\Resources\Json\JsonResource;
 
 /**
- * Sekce obrazovky registrace (#179). Políčka jsou v pořadí `consents` z `GET /legal-documents`
+ * Sekce obrazovky registrace (#179). Každá sekce je prostý text, ne Markdown: klient ji ukáže
+ * tak, jak je, i se zalomením řádků. Políčka jsou v pořadí `consents` z `GET /legal-documents`
  * a každé nese jméno souhlasu, ke kterému patří.
  *
  * @property RegistrationScreenTexts $resource
@@ -23,19 +24,19 @@ final class RegistrationScreenTextsResource extends JsonResource
         $labels = $this->resource->consentLabels;
 
         return [
-            /** Nadpis obrazovky. */
+            /** Nadpis obrazovky; prostý text, ne Markdown. */
             'title' => $this->resource->title,
-            /** Vysvětlení pod nadpisem. */
+            /** Vysvětlení pod nadpisem; prostý text, ne Markdown. */
             'explanation' => $this->resource->explanation,
             /**
-             * Popisek nezaškrtnutého políčka každého povinného souhlasu; `name` je jméno souhlasu z `consents`.
+             * Popisek nezaškrtnutého políčka každého povinného souhlasu; `name` je jméno souhlasu z `consents`, `label` prostý text, ne Markdown.
              *
              * @var list<array{name: string, label: string}>
              */
             'consents' => array_map(fn (string $name, string $label) => ['name' => $name, 'label' => $label], array_keys($labels), $labels),
-            /** Informace pod políčky. */
+            /** Informace pod políčky; prostý text, ne Markdown. */
             'note' => $this->resource->note,
-            /** Text tlačítka. */
+            /** Text tlačítka; prostý text, ne Markdown. */
             'submit' => $this->resource->submit,
         ];
     }

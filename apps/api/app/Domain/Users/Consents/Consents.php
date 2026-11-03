@@ -39,7 +39,7 @@ final class Consents extends NamedRegistry
     {
         $names = $given->names();
 
-        if ($this->missingFrom($names) !== [] || array_diff($names, $this->names()) !== [] || $given->registrationScreen === null) {
+        if ($this->missingFrom($names) !== [] || $this->unknownIn($names) !== [] || $given->registrationScreen === null) {
             throw SignInRejected::consentsRequired();
         }
 
@@ -63,5 +63,16 @@ final class Consents extends NamedRegistry
     public function missingFrom(array $given): array
     {
         return array_values(array_diff($this->names(), $given));
+    }
+
+    /**
+     * Daná jména, která nejsou povinným souhlasem v registru.
+     *
+     * @param  list<string>  $given
+     * @return list<string>
+     */
+    public function unknownIn(array $given): array
+    {
+        return array_values(array_diff($given, $this->names()));
     }
 }

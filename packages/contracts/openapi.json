@@ -1544,15 +1544,15 @@
                 "properties": {
                     "title": {
                         "type": "string",
-                        "description": "Nadpis obrazovky."
+                        "description": "Nadpis obrazovky; prost\u00fd text, ne Markdown."
                     },
                     "explanation": {
                         "type": "string",
-                        "description": "Vysv\u011btlen\u00ed pod nadpisem."
+                        "description": "Vysv\u011btlen\u00ed pod nadpisem; prost\u00fd text, ne Markdown."
                     },
                     "consents": {
                         "type": "array",
-                        "description": "Popisek neza\u0161krtnut\u00e9ho pol\u00ed\u010dka ka\u017ed\u00e9ho povinn\u00e9ho souhlasu; `name` je jm\u00e9no souhlasu z `consents`.",
+                        "description": "Popisek neza\u0161krtnut\u00e9ho pol\u00ed\u010dka ka\u017ed\u00e9ho povinn\u00e9ho souhlasu; `name` je jm\u00e9no souhlasu z `consents`, `label` prost\u00fd text, ne Markdown.",
                         "items": {
                             "type": "object",
                             "properties": {
@@ -1571,11 +1571,11 @@
                     },
                     "note": {
                         "type": "string",
-                        "description": "Informace pod pol\u00ed\u010dky."
+                        "description": "Informace pod pol\u00ed\u010dky; prost\u00fd text, ne Markdown."
                     },
                     "submit": {
                         "type": "string",
-                        "description": "Text tla\u010d\u00edtka."
+                        "description": "Text tla\u010d\u00edtka; prost\u00fd text, ne Markdown."
                     }
                 },
                 "required": [
@@ -1611,7 +1611,7 @@
                         "description": "Zn\u011bn\u00ed v Markdownu."
                     },
                     "sections": {
-                        "description": "Sekce obrazovky rozlo\u017een\u00e9 podle strojov\u00fdch kl\u00ed\u010d\u016f zn\u011bn\u00ed.",
+                        "description": "Sekce obrazovky rozlo\u017een\u00e9 podle strojov\u00fdch kl\u00ed\u010d\u016f zn\u011bn\u00ed; ka\u017ed\u00e1 sekce je prost\u00fd text, ne Markdown.",
                         "$ref": "#/components/schemas/RegistrationScreenTextsResource"
                     }
                 },

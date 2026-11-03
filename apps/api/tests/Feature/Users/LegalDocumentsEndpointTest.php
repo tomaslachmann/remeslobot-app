@@ -61,7 +61,7 @@ it('texty obrazovky a registr souhlasů v rozporu jsou chyba nasazení', functio
     expect(fn () => app(RegistrationDocuments::class)->screenTexts())->toThrow(LogicException::class, 'nemají políčko souhlasu test_consent');
 
     $this->app->instance(Consents::class, new Consents([$consents->all()[0]]));
-    expect(fn () => app(RegistrationDocuments::class)->screenTexts())->toThrow(LogicException::class, 'není v registru');
+    expect(fn () => app(RegistrationDocuments::class)->screenTexts())->toThrow(LogicException::class, 'souhlas '.$consents->names()[1].', který není v registru');
 });
 
 it('každý dokument má verzi, jazyk a znění ze souboru a otisk, který si klient ověří z obsahu', function () {

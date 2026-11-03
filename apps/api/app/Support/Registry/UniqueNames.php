@@ -19,6 +19,8 @@ final class UniqueNames
      * @param  Closure(T): string  $name
      * @param  string  $kind  co se registruje, do chybové zprávy („Typ události“)
      * @return array<string, T> podle jména
+     *
+     * @param-immediately-invoked-callable $name
      */
     public static function index(iterable $items, Closure $name, string $kind): array
     {

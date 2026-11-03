@@ -77,19 +77,21 @@ final class OidcVerifier
     private function cached(string $cacheKey, string $url): array
     {
         try {
-            /** @var array<string, mixed> */
-            return Cache::remember($cacheKey, self::KEYS_CACHE_SECONDS, function () use ($url) {
+            // Closure odmítnutí nehází: Cache::remember ji PHPStan bere jako volanou později.
+            // Neplatné klíče vrátí null, který se nekešuje (remember ho při dalším čtení načte znovu).
+            $keys = Cache::remember($cacheKey, self::KEYS_CACHE_SECONDS, function () use ($url) {
                 $keys = Http::timeout(5)->get($url)->throw()->json();
 
-                return is_array($keys) ? $keys : throw SignInRejected::invalidIdentityToken();
+                return is_array($keys) ? $keys : null;
             });
-        } catch (SignInRejected $e) {
-            throw $e;
         } catch (Throwable $e) {
             report($e);
 
             throw SignInRejected::invalidIdentityToken();
         }
+
+        /** @var array<string, mixed> */
+        return is_array($keys) ? $keys : throw SignInRejected::invalidIdentityToken();
     }
 
     /**

@@ -30,6 +30,7 @@ final readonly class PhoneMethod implements SignInMethod
         ];
     }
 
+    /** @param-immediately-invoked-callable $then */
     public function verify(array $credentials, SignInOrigin $origin, Closure $then): mixed
     {
         $phone = $credentials['phone'] ?? null;

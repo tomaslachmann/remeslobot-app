@@ -149,13 +149,21 @@ final readonly class Files
         }
     }
 
-    /** Výmaz volá řízený systémový proces; retenční pravidla a #73 zůstávají na volajícím. */
+    /**
+     * Výmaz volá řízený systémový proces; retenční pravidla a #73 zůstávají na volajícím.
+     *
+     * @throws FileRejected
+     */
     public function delete(Actor $actor, string $fileId): void
     {
         $this->deletion->delete($actor, $fileId);
     }
 
-    /** Obnova po pádu procesu; u chybějícího obsahu je nutné nahrání zopakovat. */
+    /**
+     * Obnova po pádu procesu; u chybějícího obsahu je nutné nahrání zopakovat.
+     *
+     * @throws FileRejected
+     */
     public function recover(Actor $actor, string $objectId): bool
     {
         return $this->recovery->recover($actor, $objectId);

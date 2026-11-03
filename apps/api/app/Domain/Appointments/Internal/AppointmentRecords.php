@@ -102,6 +102,8 @@ final class AppointmentRecords
      * @return T
      *
      * @throws Rejection
+     *
+     * @param-immediately-invoked-callable $write
      */
     public static function guarded(Closure $write): mixed
     {

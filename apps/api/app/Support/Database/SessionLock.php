@@ -14,6 +14,8 @@ final class SessionLock
      *
      * @param  Closure(): T  $callback
      * @return T
+     *
+     * @param-immediately-invoked-callable $callback
      */
     public static function run(string $scope, string $key, Closure $callback): mixed
     {

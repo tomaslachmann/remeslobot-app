@@ -25,7 +25,11 @@ final readonly class ObjectRecovery
 {
     public function __construct(private Actions $actions, private ObjectStore $store, private FileDeletion $deletion) {}
 
-    /** Obnova po pádu procesu; u chybějícího obsahu je nutné nahrání zopakovat. */
+    /**
+     * Obnova po pádu procesu; u chybějícího obsahu je nutné nahrání zopakovat.
+     *
+     * @throws FileRejected
+     */
     public function recover(Actor $actor, string $objectId): bool
     {
         if ($actor->kind !== ActorKind::System || $actor->companyId === null || ! Str::isUuid($objectId)) {

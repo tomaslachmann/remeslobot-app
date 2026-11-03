@@ -33,6 +33,8 @@ final readonly class OidcSignIn
      * @return T
      *
      * @throws SignInRejected
+     *
+     * @param-immediately-invoked-callable $then
      */
     public function verify(array $credentials, Closure $then, string $keysUrl, array $issuers, string $clientIdsConfig): mixed
     {

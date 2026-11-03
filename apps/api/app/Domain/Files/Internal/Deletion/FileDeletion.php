@@ -24,6 +24,7 @@ final readonly class FileDeletion
 {
     public function __construct(private Actions $actions, private ObjectStore $store) {}
 
+    /** @throws FileRejected */
     public function delete(Actor $actor, string $fileId): void
     {
         if ($actor->kind !== ActorKind::System) {

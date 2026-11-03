@@ -158,6 +158,8 @@ final readonly class AssistantTurns
      * {@see self::HANDOFF_ATTEMPTS} převzetí ale tah ukončí `failed`, ať neucpe místnost: bez
      * předání se stopou {@see self::HANDOFF_FAILED}, s předáním (spadl až pozdější krok, třeba
      * šablona zákazníkovi) s důvodem zálohy `$reason`.
+     *
+     * @param-immediately-invoked-callable $fallBack
      */
     private function end(AssistantTurn $turn, int $attempt, FallbackReason $reason, Closure $fallBack): void
     {

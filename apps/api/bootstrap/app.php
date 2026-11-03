@@ -29,6 +29,10 @@ return Application::configure(basePath: dirname(__DIR__))
     })
     ->withExceptions(function (Exceptions $exceptions): void {
         $exceptions->render(fn (Rejection $error) => response()->json(['code' => $error->reasonCode, 'message' => $error->getMessage()], 422));
+        // Odmítnutí s kódem (`Rejection` a každý její potomek: neplatné IČO, obsazené ID…) klient
+        // opraví; není to chyba aplikace, do logu ani monitoringu nepatří (#356). Neošetřené
+        // výjimky se hlásí dál jako `error`.
+        $exceptions->dontReport(Rejection::class);
         $exceptions->shouldRenderJsonWhen(
             fn (Request $request) => $request->is('api/*') || $request->expectsJson(),
         );

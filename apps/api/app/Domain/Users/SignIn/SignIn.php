@@ -18,6 +18,7 @@ use App\Domain\Users\Methods\SignInMethod;
 use App\Domain\Users\Methods\SignInMethods;
 use App\Domain\Users\Profile;
 use App\Domain\Users\SignInSettings;
+use App\Support\Database\Transaction;
 use App\Support\Tenancy\UserContext;
 use Closure;
 use Illuminate\Database\UniqueConstraintViolationException;
@@ -52,7 +53,7 @@ final readonly class SignIn
         return $this->onceMore(fn (): SignInResult => $signInMethod->verify(
             $credentials,
             $origin,
-            fn (string $identifier): SignInResult => DB::transaction(fn (): SignInResult => $this->signIn($signInMethod, $identifier, $device, $consents, $name)),
+            fn (string $identifier): SignInResult => Transaction::run(fn (): SignInResult => $this->signIn($signInMethod, $identifier, $device, $consents, $name)),
         ));
     }
 
@@ -81,6 +82,7 @@ final readonly class SignIn
         });
     }
 
+    /** @throws SignInRejected */
     private function signIn(SignInMethod $method, string $identifier, DeviceInfo $device, GivenConsents $consents, ?string $name): SignInResult
     {
         $existing = $this->find($method, $identifier);
@@ -104,6 +106,7 @@ final readonly class SignIn
         return is_string($userId) ? $userId : null;
     }
 
+    /** @throws SignInRejected */
     private function register(string $userId, string $kind, string $identifier, GivenConsents $consents, ?string $name): void
     {
         $this->asVerified($kind, $identifier, fn () => $this->succeeded(
@@ -121,6 +124,7 @@ final readonly class SignIn
         $this->succeeded($this->actions->run($owner, new AcceptMembership(is_string($membershipId) ? $membershipId : '')));
     }
 
+    /** @throws SignInRejected */
     private function succeeded(Result $result): Result
     {
         return $result->ok() ? $result : throw SignInRejected::fromResult($result);
@@ -135,6 +139,8 @@ final readonly class SignIn
      *
      * @param  Closure(): T  $write
      * @return T
+     *
+     * @param-immediately-invoked-callable $write
      */
     private function asVerified(string $kind, string $identifier, Closure $write): mixed
     {
@@ -153,6 +159,8 @@ final readonly class SignIn
      *
      * @param  Closure(): T  $attempt
      * @return T
+     *
+     * @param-immediately-invoked-callable $attempt
      */
     private function onceMore(Closure $attempt): mixed
     {

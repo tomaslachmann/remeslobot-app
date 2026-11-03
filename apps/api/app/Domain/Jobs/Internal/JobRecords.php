@@ -27,6 +27,8 @@ final class JobRecords
      * Založí zakázku v počátečním stavu, o kterém už rozhodla {@see JobStatusPolicy::allowsInitial()}.
      * Uzavřená zakázka (import) chce důvod stejně jako přechod; událost je jediná `job.created`
      * se stavem v datech, žádné vymyšlené přechody.
+     *
+     * @throws Rejection
      */
     public static function create(
         ActionContext $context,
@@ -68,6 +70,8 @@ final class JobRecords
      * a verze se posune pod zámkem řádku.
      *
      * @return array{job_id: string, status: string, version: int, overridden: bool}
+     *
+     * @throws Rejection
      */
     public static function transition(
         ActionContext $context,
@@ -157,6 +161,8 @@ final class JobRecords
      * patří; ostatní stavy důvod ani poznámku nemají.
      *
      * @return array{0: ?CloseReason, 1: ?string}
+     *
+     * @throws Rejection
      */
     private static function closing(JobStatus $status, ?CloseReason $closeReason, ?string $closeNote): array
     {

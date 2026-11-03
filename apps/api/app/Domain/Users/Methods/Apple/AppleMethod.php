@@ -29,6 +29,7 @@ final readonly class AppleMethod implements SignInMethod
         return OidcSignIn::RULES;
     }
 
+    /** @param-immediately-invoked-callable $then */
     public function verify(array $credentials, SignInOrigin $origin, Closure $then): mixed
     {
         return $this->oidc->verify($credentials, $then, self::KEYS_URL, ['https://appleid.apple.com'], 'services.apple.client_ids');

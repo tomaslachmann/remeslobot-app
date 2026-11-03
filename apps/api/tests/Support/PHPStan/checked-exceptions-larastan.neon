@@ -1,0 +1,5 @@
+# Totéž co checked-exceptions.neon, ale s Larastanem jako v CI: fasády (`DB::transaction`) a kolekce
+# mají reflexi z Larastanu a CheckedExceptionsTest tak hlídá i tuhle cestu.
+includes:
+    - ../../../vendor/larastan/larastan/extension.neon
+    - checked-exceptions.neon

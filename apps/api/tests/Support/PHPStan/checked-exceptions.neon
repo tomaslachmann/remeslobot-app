@@ -1,0 +1,39 @@
+# Odmítnutí musí být v @throws celou cestou až ke kontroleru, jinak ho Scramble nedá do
+# kontraktu (#207). Přes rozhraní a rodiče to hlídá CheckedThrowsCovarianceRule.
+parameters:
+    exceptions:
+        checkedExceptionClasses:
+            - App\Domain\Actions\Rejection
+        check:
+            missingCheckedExceptionInThrows: true
+
+services:
+    -
+        class: Tests\Support\PHPStan\CheckedThrowsCovarianceRule
+        arguments:
+            exceptions: @exceptionTypeResolver
+        tags:
+            - phpstan.rules.rule
+    # Closure či callable s odmítnutím jen do parametru `@param-immediately-invoked-callable` (pomocníci aplikace
+    # ho mají); jinak by odmítnutí PHPStan ani Scramble volající metodě nepřičetli.
+    -
+        class: Tests\Support\PHPStan\CheckedThrows
+        arguments:
+            exceptions: @exceptionTypeResolver
+    -
+        class: Tests\Support\PHPStan\DeferredClosureThrowsRule
+        tags:
+            - phpstan.rules.rule
+    # Vrácená closure s odmítnutím ho ztratí: návratový typ body vyhození nenese.
+    -
+        class: Tests\Support\PHPStan\ReturnedClosureThrowsRule
+        tags:
+            - phpstan.rules.rule
+    # Žádná metoda aplikace nesmí odmítnutí schovat za `@throws \Exception` (Scramble ho nevyčte).
+    -
+        class: Tests\Support\PHPStan\WideThrowsRule
+        arguments:
+            checked: %exceptions.checkedExceptionClasses%
+            namespaces: [App\, Tests\Fixtures\PHPStan\]
+        tags:
+            - phpstan.rules.rule

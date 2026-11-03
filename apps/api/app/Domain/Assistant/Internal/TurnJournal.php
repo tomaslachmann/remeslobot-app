@@ -195,6 +195,8 @@ final class TurnJournal
      *
      * @param  Closure(): T  $write
      * @return T
+     *
+     * @param-immediately-invoked-callable $write
      */
     private function write(string $companyId, Closure $write): mixed
     {

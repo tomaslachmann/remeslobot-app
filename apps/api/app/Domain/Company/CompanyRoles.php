@@ -9,6 +9,7 @@ use LogicException;
 /** Ověření práv ve firmě aktivní v kontextu akce. */
 final class CompanyRoles
 {
+    /** @throws Rejection */
     public static function requireOwner(ActionContext $context): void
     {
         // Řemeslník sám nebo parťák za něj; zákazníka odmítne už třída rizika (`CustomerNever`).

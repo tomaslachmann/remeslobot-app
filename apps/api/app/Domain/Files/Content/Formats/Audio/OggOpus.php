@@ -22,6 +22,7 @@ final class OggOpus extends MagicFormat
         return ['audio/ogg', 'application/ogg'];
     }
 
+    /** @throws FileRejected */
     public function validate(mixed $stream): void
     {
         $page = fread($stream, 65536);
@@ -35,6 +36,7 @@ final class OggOpus extends MagicFormat
         }
     }
 
+    /** @throws FileRejected */
     private static function reject(): never
     {
         throw new FileRejected(FileRejected::INVALID_CONTENT, 'Zvukový soubor nemá povolený formát.');

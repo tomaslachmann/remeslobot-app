@@ -59,6 +59,7 @@ final readonly class RefuseOutbound implements Action, Free
         return new self($roomId, $replyTo, $rejection->reasonCode, $rejection->getMessage());
     }
 
+    /** @throws Rejection */
     public function handle(ActionContext $context): array
     {
         throw new Rejection($this->code, $this->reason ?? 'Zprávu zákazníkovi není kam poslat: vstup, na který odpovídá, nebo příchozí zpráva místnosti chybí.');

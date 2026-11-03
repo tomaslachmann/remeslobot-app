@@ -2,6 +2,7 @@
 
 namespace App\Domain\Proposals\Types\Question;
 
+use App\Domain\Actions\Rejection;
 use App\Domain\Proposals\Proposal;
 use App\Domain\Proposals\SettlementOutcome;
 use App\Domain\Proposals\Subjects\SubjectRef;
@@ -63,6 +64,7 @@ final readonly class QuestionType implements ProposalType
         return new Answer(['text' => PayloadFields::text($answer, 'text', 'invalid_answer')]);
     }
 
+    /** @throws Rejection */
     public function settle(Proposal $proposal): Settlement
     {
         $content = $this->contents->of($proposal->payload, 'invalid_payload');

@@ -3,6 +3,7 @@
 namespace App\Domain\Users\SignIn;
 
 use App\Domain\Users\SignInSettings;
+use App\Support\Database\Transaction;
 use App\Support\Random\RandomToken;
 use Closure;
 use Illuminate\Support\Facades\DB;
@@ -37,10 +38,12 @@ final class SignInNonces
      * @return T
      *
      * @throws SignInRejected neznámý, prošlý nebo použitý nonce
+     *
+     * @param-immediately-invoked-callable $then
      */
     public function consume(string $nonce, Closure $then): mixed
     {
-        return DB::transaction(function () use ($nonce, $then) {
+        return Transaction::run(function () use ($nonce, $then) {
             $row = DB::table('sign_in_nonces')->where('nonce_hash', hash('sha256', $nonce))
                 ->where('expires_at', '>', now())->lockForUpdate()->first();
             if (! $row instanceof stdClass) {

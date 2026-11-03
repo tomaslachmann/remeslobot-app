@@ -23,6 +23,8 @@ final class Decisions
     /**
      * @param  array<string, mixed>  $answer
      * @return array<string, mixed>
+     *
+     * @throws Rejection
      */
     public static function answer(ActionContext $context, string $proposalId, array $answer, ?string $signedHash, ?string $signature): array
     {
@@ -52,6 +54,8 @@ final class Decisions
      * Stáhne návrh, který stojí ve stavu `$from`; stažení smí jen `$by`.
      *
      * @return array<string, mixed>
+     *
+     * @throws Rejection
      */
     public static function withdraw(ActionContext $context, string $proposalId, ProposalStatus $from, ActorKind $by): array
     {
@@ -63,6 +67,7 @@ final class Decisions
         return ['proposal_id' => $proposal->id, 'status' => ProposalStatus::Withdrawn->value];
     }
 
+    /** @throws Rejection */
     private static function actor(ActionContext $context, ActorKind $kind, string $code, string $message): void
     {
         if ($context->actor->kind !== $kind || ($kind === ActorKind::Tradesman && $context->actor->id === null)) {
@@ -76,6 +81,8 @@ final class Decisions
      *
      * @param  list<ProposalStatus>  $from
      * @param  array<string, mixed>  $changes
+     *
+     * @throws Rejection
      */
     private static function decide(Proposal $proposal, array $from, ProposalStatus $status, array $changes): void
     {

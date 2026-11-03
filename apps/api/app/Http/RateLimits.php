@@ -6,6 +6,7 @@ use App\Domain\Users\SignIn\SignInRejected;
 use App\Domain\Users\SignInSettings;
 use App\Http\Responses\SignInError;
 use App\Support\Network\ClientAddress;
+use Closure;
 use Illuminate\Cache\RateLimiting\Limit;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Cache;
@@ -36,18 +37,34 @@ final class RateLimits
 
     public static function register(): void
     {
-        RateLimiter::for(self::SIGN_IN_CODE, fn (Request $request) => [
-            self::respond(Limit::perHour(SignInSettings::positive('limits.codes_per_ip_per_hour'))->by('ip:'.ClientAddress::key($request->ip()))),
-            self::respond(Limit::perDay(SignInSettings::positive('limits.codes_per_day'))->by('sms-global')
-                ->after(fn (Response $response) => $response->getStatusCode() === 202), alertOperator: true),
-        ]);
-        RateLimiter::for(self::SIGN_IN, fn (Request $request) => self::respond(
-            Limit::perMinute(SignInSettings::positive('limits.attempts_per_ip_per_minute'))->by('ip:'.ClientAddress::key($request->ip())),
-        ));
-        // Throttle běží před ověřením tokenu, proto klíčem je otisk tokenu, ne ID uživatele.
-        RateLimiter::for(self::BUSINESS_REGISTER, fn (Request $request) => self::respond(
-            Limit::perMinute(self::BUSINESS_REGISTER_PER_MINUTE)->by('business-register:'.hash('sha256', (string) $request->bearerToken())),
-        ));
+        foreach (self::limiters() as $name => $limiter) {
+            RateLimiter::for($name, $limiter);
+        }
+    }
+
+    /** Je `$name` limiter odsud? Jeho 429 má tvar odmítnutí (`TooManyRequests` v kontraktu). */
+    public static function defines(string $name): bool
+    {
+        return array_key_exists($name, self::limiters());
+    }
+
+    /** @return array<string, Closure(Request): (Limit|list<Limit>)> */
+    private static function limiters(): array
+    {
+        return [
+            self::SIGN_IN_CODE => fn (Request $request) => [
+                self::respond(Limit::perHour(SignInSettings::positive('limits.codes_per_ip_per_hour'))->by('ip:'.ClientAddress::key($request->ip()))),
+                self::respond(Limit::perDay(SignInSettings::positive('limits.codes_per_day'))->by('sms-global')
+                    ->after(fn (Response $response) => $response->getStatusCode() === 202), alertOperator: true),
+            ],
+            self::SIGN_IN => fn (Request $request) => self::respond(
+                Limit::perMinute(SignInSettings::positive('limits.attempts_per_ip_per_minute'))->by('ip:'.ClientAddress::key($request->ip())),
+            ),
+            // Throttle běží před ověřením tokenu, proto klíčem je otisk tokenu, ne ID uživatele.
+            self::BUSINESS_REGISTER => fn (Request $request) => self::respond(
+                Limit::perMinute(self::BUSINESS_REGISTER_PER_MINUTE)->by('business-register:'.hash('sha256', (string) $request->bearerToken())),
+            ),
+        ];
     }
 
     private static function respond(Limit $limit, bool $alertOperator = false): Limit

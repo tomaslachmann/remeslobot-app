@@ -20,6 +20,7 @@ final readonly class RecordScan implements Action, ConfirmUntilGranted
 {
     public function __construct(public string $fileId, public ScanStatus $result, public ?string $signature = null) {}
 
+    /** @throws FileRejected */
     public function handle(ActionContext $context): array
     {
         if ($this->result === ScanStatus::Pending) {

@@ -19,6 +19,7 @@ final readonly class DeleteFile implements Action, ConfirmUntilGranted
 {
     public function __construct(public string $fileId) {}
 
+    /** @throws FileRejected */
     public function handle(ActionContext $context): array
     {
         $file = DB::table('files')->where('id', $this->fileId)->first();

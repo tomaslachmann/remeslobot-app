@@ -32,7 +32,11 @@ final class ContentPolicy
         return array_keys(self::LIMITS);
     }
 
-    /** @param resource $input */
+    /**
+     * @param  resource  $input
+     *
+     * @throws FileRejected
+     */
     public function prepare(mixed $input): PreparedContent
     {
         if (! is_resource($input) || get_resource_type($input) !== 'stream') {

@@ -6,6 +6,7 @@ use App\Domain\Actions\Action;
 use App\Domain\Actions\ActionContext;
 use App\Domain\Actions\AggregateVersion;
 use App\Domain\Actions\LockedAggregate;
+use App\Domain\Actions\Rejection;
 use App\Domain\Actions\Risk\ConfirmUntilGranted\ConfirmUntilGranted;
 use App\Domain\Actions\Risk\CustomerNever\CustomerNever;
 use App\Domain\Company\Company;
@@ -17,6 +18,7 @@ final readonly class SetPhoneRegion implements Action, ConfirmUntilGranted, Cust
 {
     public function __construct(public string $region, public int $expectedVersion) {}
 
+    /** @throws Rejection */
     public function handle(ActionContext $context): array
     {
         // Nastavení regionu smí měnit jen vlastník firmy (rozhodnutí #133).

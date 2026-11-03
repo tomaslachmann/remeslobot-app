@@ -28,6 +28,7 @@ final readonly class ReleaseLostHold implements Action, ConfirmUntilGranted
         public string $winnerAppointmentId,
     ) {}
 
+    /** @throws Rejection */
     public function handle(ActionContext $context): array
     {
         [$appointment, $party] = AppointmentAccess::locked($context, $this->appointmentId, null);

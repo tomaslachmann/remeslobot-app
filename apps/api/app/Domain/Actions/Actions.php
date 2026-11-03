@@ -7,6 +7,7 @@ use App\Domain\Actions\Internal\Owner;
 use App\Domain\Actions\Internal\WriteGuard;
 use App\Domain\Actions\Risk\RiskPolicy;
 use App\Domain\Events\EventLog;
+use App\Support\Database\Transaction;
 use App\Support\Tenancy\CompanyContext;
 use App\Support\Tenancy\UserContext;
 use Illuminate\Support\Facades\DB;
@@ -90,7 +91,7 @@ final class Actions
         }
 
         try {
-            $data = DB::transaction(fn () => $action->handle(new ActionContext($actor, $invocation, $this->events)));
+            $data = Transaction::run(fn () => $action->handle(new ActionContext($actor, $invocation, $this->events)));
         } catch (ConflictException $e) {
             return $this->finish($actor, $invocation, Outcome::Conflict, reason: $e->getMessage(), createsOwner: $createsOwner);
         } catch (Rejection $e) {

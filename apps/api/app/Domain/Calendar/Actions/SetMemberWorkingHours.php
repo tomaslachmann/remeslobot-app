@@ -23,6 +23,10 @@ final readonly class SetMemberWorkingHours implements Action, ConfirmUntilGrante
     /** @param array<mixed>|null $workingHours */
     public function __construct(public string $workerUserId, public ?array $workingHours, public ?int $expectedVersion) {}
 
+    /**
+     * @throws InvalidCalendarSettings
+     * @throws Rejection `own_working_hours_only`
+     */
     public function handle(ActionContext $context): array
     {
         $actor = $context->actor;

@@ -23,6 +23,8 @@ final class UserContext
      *
      * @param  Closure(): T  $callback
      * @return T
+     *
+     * @param-immediately-invoked-callable $callback
      */
     public static function run(string $userId, Closure $callback, ?string $connection = null): mixed
     {

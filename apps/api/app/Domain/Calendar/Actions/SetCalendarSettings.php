@@ -21,6 +21,7 @@ final readonly class SetCalendarSettings implements Action, ConfirmUntilGranted,
     /** @param array<mixed> $workingHours */
     public function __construct(public array $workingHours, public int $surveyMinutes, public ?int $expectedVersion) {}
 
+    /** @throws InvalidCalendarSettings */
     public function handle(ActionContext $context): array
     {
         try {

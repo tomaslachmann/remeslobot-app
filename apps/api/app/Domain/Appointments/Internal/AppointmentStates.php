@@ -27,6 +27,8 @@ final class AppointmentStates
      * {@see AppointmentRecords}); automat ho do domluveného, uvolněného ani zrušeného stavu nevede.
      *
      * @return array{appointment_id: string, state: string, version: int}
+     *
+     * @throws Rejection
      */
     public static function apply(ActionContext $context, Appointment $appointment, Transition $transition): array
     {
@@ -45,6 +47,8 @@ final class AppointmentStates
     /**
      * Domluvený původní termín přesunu skončí jako nahrazený. Původní, který mezitím zrušili,
      * přesun nenahradí: přesun se uvolní s ním (zakladatel 3. 11. 2026, bod 2), potvrzení se odmítne.
+     *
+     * @throws Rejection
      */
     private static function supersede(ActionContext $context, Appointment $appointment): ?string
     {
@@ -62,6 +66,7 @@ final class AppointmentStates
         return $original->id;
     }
 
+    /** @throws Rejection */
     private static function change(Appointment $appointment, AppointmentState $state, ?EndReason $reason, ?Timer $timer): void
     {
         $appointment->fill(['state' => $state, 'end_reason' => $reason]);

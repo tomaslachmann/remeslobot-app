@@ -29,6 +29,7 @@ final readonly class GoogleMethod implements SignInMethod
         return OidcSignIn::RULES;
     }
 
+    /** @param-immediately-invoked-callable $then */
     public function verify(array $credentials, SignInOrigin $origin, Closure $then): mixed
     {
         return $this->oidc->verify($credentials, $then, self::KEYS_URL, ['https://accounts.google.com', 'accounts.google.com'], 'services.google.client_ids');

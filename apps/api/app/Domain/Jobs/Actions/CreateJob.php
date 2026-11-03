@@ -38,6 +38,7 @@ final readonly class CreateJob implements Action, FreeForUser
         public ?string $closeNote = null,
     ) {}
 
+    /** @throws Rejection */
     public function handle(ActionContext $context): array
     {
         $title = trim($this->title);

@@ -28,6 +28,7 @@ final class Mp3 extends MagicFormat
         return parent::detect($header, $magic) || ($magic === 'application/octet-stream' && str_starts_with($header, 'ID3'));
     }
 
+    /** @throws FileRejected */
     public function validate(mixed $stream): void
     {
         $head = fread($stream, 10);
@@ -51,6 +52,7 @@ final class Mp3 extends MagicFormat
         }
     }
 
+    /** @throws FileRejected */
     private static function reject(): never
     {
         throw new FileRejected(FileRejected::INVALID_CONTENT, 'Zvukový soubor nemá povolený formát.');

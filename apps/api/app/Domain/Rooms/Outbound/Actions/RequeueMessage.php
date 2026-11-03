@@ -71,7 +71,11 @@ final readonly class RequeueMessage implements Action, ConfirmUntilGranted
         return ['message_id' => $message->id, 'attempt' => $message->attempt];
     }
 
-    /** Obrana do hloubky: schválený návrh místnosti zprávy, který žádá právě tuto zprávu. */
+    /**
+     * Obrana do hloubky: schválený návrh místnosti zprávy, který žádá právě tuto zprávu.
+     *
+     * @throws Rejection
+     */
     private function approved(RoomMessage $message): bool
     {
         $input = app(Proposals::class)->approvedInput($this->proposalId, RoomSubject::NAME, $message->room_id, ResendMessageCommand::NAME);

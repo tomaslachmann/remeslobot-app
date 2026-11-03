@@ -8,6 +8,7 @@ use App\Domain\Actions\UserAction;
 use App\Domain\Users\Consents\Consents;
 use App\Domain\Users\Consents\GivenConsents;
 use App\Domain\Users\LegalDocuments\RegistrationScreen;
+use App\Domain\Users\SignIn\SignInRejected;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Str;
 
@@ -38,6 +39,7 @@ final readonly class RegisterUser implements CreatesOwner, UserAction
         public ?string $name = null,
     ) {}
 
+    /** @throws SignInRejected */
     public function handle(ActionContext $context): array
     {
         // Jediná kontrola souhlasů; odmítnutí (`consents_required`, `consents_outdated`) vrátí přihlášení aplikaci.

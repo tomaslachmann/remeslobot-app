@@ -26,6 +26,7 @@ final readonly class JobSite
         return $text === '' ? null : new self($text);
     }
 
+    /** @throws Rejection */
     public function validated(): self
     {
         return trim($this->address) !== '' ? $this : throw new Rejection('invalid_job_site', 'Místo realizace musí mít adresu.');

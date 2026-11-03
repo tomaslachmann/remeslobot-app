@@ -4,6 +4,7 @@ namespace App\Domain\Proposals\Actions;
 
 use App\Domain\Actions\ActionContext;
 use App\Domain\Actions\Actor;
+use App\Domain\Actions\Rejection;
 use App\Domain\Actions\RequiresSignature;
 use App\Domain\Actions\Risk\AlwaysConfirm\AlwaysConfirm;
 use App\Domain\Proposals\Internal\Decisions;
@@ -27,6 +28,7 @@ final readonly class AnswerSignedProposal implements AlwaysConfirm, RequiresSign
         public string $signature,
     ) {}
 
+    /** @throws Rejection */
     public function handle(ActionContext $context): array
     {
         return Decisions::answer($context, $this->proposalId, $this->answer, $this->payloadHash, $this->signature);

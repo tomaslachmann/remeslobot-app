@@ -2,11 +2,11 @@
 
 namespace App\Http\Controllers\Company;
 
+use App\Domain\BusinessRegister\InvalidIco;
 use App\Domain\BusinessRegister\RegisterSearch;
 use App\Http\Controllers\Controller;
 use App\Http\Requests\Company\BusinessRegisterSearchRequest;
 use App\Http\Resources\BusinessRegister\LookupResource;
-use Dedoc\Scramble\Attributes\Response;
 
 final class BusinessRegisterController extends Controller
 {
@@ -17,9 +17,9 @@ final class BusinessRegisterController extends Controller
      * Jméno jde do registru beze změny. Když registr nikoho nenajde, najde příliš mnoho shod nebo
      * neodpovídá, odpověď je pořád 200 se stavem, aby seznámení mohlo pokračovat jinou cestou.
      * Neplatné IČO je odmítnutí `invalid_ico`. Na registr se čeká mimo transakci.
+     *
+     * @throws InvalidIco
      */
-    #[Response(422, 'Neplatný vstup (`errors`), nebo odmítnutí s kódem (`code`).', type: 'array{message: string, errors: array<string, list<string>>}|array{code: string, message: string}')]
-    #[Response(429, 'Příliš mnoho dotazů do registru (`rate_limited`).', type: 'array{message: string, code: string, retry_after: int|null}')]
     public function __invoke(BusinessRegisterSearchRequest $request, RegisterSearch $search): LookupResource
     {
         $ico = $request->searchedIco();

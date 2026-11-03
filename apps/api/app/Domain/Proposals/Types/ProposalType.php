@@ -33,6 +33,8 @@ interface ProposalType extends Named
      * s penězi)? Příznak volajícího podpis jen přidá, nikdy neubere.
      *
      * @param  array<string, mixed>  $payload  obsah, který už prošel {@see validate()}
+     *
+     * @throws Rejection
      */
     public function requiresSignature(array $payload): bool;
 
@@ -48,6 +50,10 @@ interface ProposalType extends Named
      */
     public function answer(Proposal $proposal, array $answer): Answer;
 
-    /** Jak zodpovězený návrh dopadne a jaký odložený příkaz se má provést. */
+    /**
+     * Jak zodpovězený návrh dopadne a jaký odložený příkaz se má provést.
+     *
+     * @throws Rejection
+     */
     public function settle(Proposal $proposal): Settlement;
 }

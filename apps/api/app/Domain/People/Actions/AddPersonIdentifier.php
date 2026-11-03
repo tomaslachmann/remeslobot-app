@@ -8,7 +8,9 @@ use App\Domain\Actions\AggregateVersion;
 use App\Domain\Actions\LockedAggregate;
 use App\Domain\Actions\Risk\CustomerNever\CustomerNever;
 use App\Domain\Actions\Risk\FreeForUser\FreeForUser;
+use App\Domain\People\Identifiers\IdentifierTaken;
 use App\Domain\People\Identifiers\IdentifierTypes;
+use App\Domain\People\Identifiers\InvalidIdentifier;
 use App\Domain\People\Internal\PersonRecords;
 use App\Domain\People\Person;
 
@@ -25,6 +27,10 @@ final readonly class AddPersonIdentifier implements Action, CustomerNever, FreeF
         public string $value,
     ) {}
 
+    /**
+     * @throws InvalidIdentifier
+     * @throws IdentifierTaken
+     */
     public function handle(ActionContext $context): array
     {
         [$identifier] = PersonRecords::lockIdentifiers($context, [app(IdentifierTypes::class)->identify($this->type, $this->value)]);

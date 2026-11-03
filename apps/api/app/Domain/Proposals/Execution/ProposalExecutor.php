@@ -5,6 +5,7 @@ namespace App\Domain\Proposals\Execution;
 use App\Domain\Actions\Actions;
 use App\Domain\Actions\Actor;
 use App\Domain\Actions\ActorKind;
+use App\Domain\Actions\Rejection;
 use App\Domain\Events\Consumer;
 use App\Domain\Events\StartFrom;
 use App\Domain\Events\StoredEvent;
@@ -73,7 +74,14 @@ final readonly class ProposalExecutor implements Consumer
 
     private function answered(Proposal $proposal): void
     {
-        $this->settle($proposal, $this->types->get($proposal->type)->settle($proposal));
+        try {
+            $settlement = $this->types->get($proposal->type)->settle($proposal);
+        } catch (Rejection $rejection) {
+            // Obsah i odpověď prošly validací při vzniku a odpovědi; odmítnutí tady je porušený
+            // invariant, ne odpověď pro klienta. Konzument transakci vrátí a událost zopakuje.
+            throw new LogicException("Návrh {$proposal->id} nejde vyřídit: {$rejection->getMessage()}", previous: $rejection);
+        }
+        $this->settle($proposal, $settlement);
     }
 
     private function settle(Proposal $proposal, Settlement $settlement): void

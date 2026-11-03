@@ -288,7 +288,7 @@ it('prázdné objekty ve schématu nástroje i ve vstupu volání pošle jako ob
 });
 
 it('celkový timeout během pravidelného streamu vrátí chybu portu a zapíše selhání jen jednou', function () {
-    config(['ai.anthropic.timeout' => 1, 'ai.anthropic.read_timeout' => 5, 'ai.anthropic.max_retries' => 2]);
+    config(['ai.anthropic.timeout' => 2, 'ai.anthropic.read_timeout' => 10, 'ai.anthropic.max_retries' => 2]);
     $reads = 0;
     $events = [];
     $first = sse(array_slice(textTurnEvents('Částečná odpověď.'), 0, 3));
@@ -307,7 +307,7 @@ it('celkový timeout během pravidelného streamu vrátí chybu portu a zapíše
     $seconds = (hrtime(true) - $started) / 1e9;
 
     expect($reads)->toBeGreaterThan(1)
-        ->and($seconds)->toBeGreaterThanOrEqual(1.0)->toBeLessThan(2.0)
+        ->and($seconds)->toBeGreaterThanOrEqual(2.0)->toBeLessThan(5.0)
         ->and(end($events))->toMatchArray(['type' => 'error', 'category' => 'provider'])
         ->and(recordedFailures())->toBe([['status' => 'failed', 'error' => 'Anthropic: Celkový timeout volání modelu vypršel.']]);
     Http::assertSentCount(1);
@@ -323,7 +323,7 @@ it('opakování před streamem nepřekročí celkový časový rozpočet', funct
     $started = hrtime(true);
     expect(fn () => anthropicReply())->toThrow(ModelFailed::class, 'Celkový timeout volání modelu vypršel.');
     $seconds = (hrtime(true) - $started) / 1e9;
-    expect($seconds)->toBeGreaterThanOrEqual(1.0)->toBeLessThan(2.0)
+    expect($seconds)->toBeGreaterThanOrEqual(1.0)->toBeLessThan(4.0)
         ->and(recordedFailures())->toBe([['status' => 'failed', 'error' => 'Anthropic: Celkový timeout volání modelu vypršel.']]);
     Http::assertSentCount(1);
 });

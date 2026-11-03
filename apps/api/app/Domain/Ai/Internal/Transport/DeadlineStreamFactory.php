@@ -24,7 +24,7 @@ final readonly class DeadlineStreamFactory implements StreamFactoryInterface
     public function createStreamFromResource($resource): StreamInterface
     {
         if (! stream_set_blocking($resource, false)) {
-            throw new \RuntimeException('Síťový stream nelze nastavit jako neblokující.');
+            throw TransportFailed::nonBlockingUnavailable();
         }
 
         return new DeadlineStream((new HttpFactory)->createStreamFromResource($resource), $this->deadline, $this->readTimeout);

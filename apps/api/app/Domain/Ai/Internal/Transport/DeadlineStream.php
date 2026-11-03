@@ -4,7 +4,6 @@ namespace App\Domain\Ai\Internal\Transport;
 
 use GuzzleHttp\Psr7\StreamDecoratorTrait;
 use Psr\Http\Message\StreamInterface;
-use RuntimeException;
 
 /** Neblokující síťové čtení respektuje termín i limit ticha mezi kusy. */
 final class DeadlineStream implements StreamInterface
@@ -30,8 +29,9 @@ final class DeadlineStream implements StreamInterface
             }
             $idleRemaining = $this->idleTimeout - (hrtime(true) / 1e9 - $started);
             if ($this->idleTimeout > 0 && $idleRemaining <= 0) {
-                throw new RuntimeException('Stream modelu překročil timeout čtení.');
+                throw TransportFailed::readTimeout();
             }
+            // TLS může mít již dešifrovaná data v interním bufferu; stream_select by je nemusel vidět.
             $wait = min($remaining, 0.05, $this->idleTimeout > 0 ? $idleRemaining : $remaining);
             usleep(max(1, (int) ceil($wait * 1_000_000)));
         }

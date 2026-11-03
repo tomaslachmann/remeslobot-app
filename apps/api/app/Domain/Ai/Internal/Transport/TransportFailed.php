@@ -15,6 +15,16 @@ final class TransportFailed extends RuntimeException
         return new self('Celkový timeout volání modelu vypršel.');
     }
 
+    public static function readTimeout(): self
+    {
+        return new self('Stream modelu překročil timeout čtení.');
+    }
+
+    public static function nonBlockingUnavailable(): self
+    {
+        return new self('Síťový stream nelze nastavit jako neblokující.');
+    }
+
     public static function rejected(int $status, string $body): self
     {
         $error = json_decode($body, true);

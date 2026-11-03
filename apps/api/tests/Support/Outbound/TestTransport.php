@@ -7,7 +7,7 @@ use App\Domain\Rooms\Channels\OutgoingMessage;
 use App\Domain\Rooms\Channels\Transport;
 
 /**
- * Odeslání kanálu registrované jen v testu (skutečná SMS je #37, e-mail #38). Pamatuje si
+ * Odeslání e-mailu registrované jen v testu (skutečný e-mail přinese #38). Pamatuje si
  * odeslané a dohledávané pokusy; `$send` a `$lookup` říkají, jak poskytovatel odpoví
  * (`timeout` při odeslání = výjimka, jako když poskytovatel neodpoví).
  */

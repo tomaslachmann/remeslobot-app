@@ -9,8 +9,9 @@ use App\Domain\Actions\Rejection;
 /**
  * Hranice {@see CustomerOutbox} zprávu neposlala, protože není kam odpovědět: vstup, na který
  * odpovídá, zmizel (výmaz člověka, #73, smaže všechny jeho zprávy), nebo místnost nemá žádnou
- * příchozí zprávu; nebo obsah nejde složit do textu ({@see OutboundContent::text()}). Odmítnutí je výsledek se stálým kódem v záznamu příkazu, ne výjimka, takže
- * volající (tah, exekutor návrhů) dopadne jako u každého jiného odmítnutí a nic nezasekne.
+ * příchozí zprávu; nebo obsah nejde složit do textu ({@see OutboundContent::text()}).
+ * Odmítnutí je výsledek se stálým kódem v záznamu příkazu, ne výjimka, takže volající (tah,
+ * exekutor návrhů) dopadne jako u každého jiného odmítnutí a nic nezasekne.
  */
 final readonly class RefuseOutbound implements Action
 {

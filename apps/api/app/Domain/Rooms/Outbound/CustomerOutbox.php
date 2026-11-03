@@ -37,12 +37,6 @@ final readonly class CustomerOutbox
         private Actions $actions,
     ) {}
 
-    /** Jsou odchozí zprávy (#36) napojené? Bez nich zákazník nic nedostane. */
-    public function available(): bool
-    {
-        return $this->container->bound(OutboundMessages::class);
-    }
-
     /** Je `$inputId` příchozí zpráva místnosti `$roomId` (vstup, na který jde odpovědět)? */
     public function canReplyTo(string $roomId, string $inputId): bool
     {
@@ -68,7 +62,7 @@ final readonly class CustomerOutbox
             $persona = $this->personas->of($companyId);
             $disclosure = $this->timeline->assistantWrote($roomId, $channel, $replyTo) ? null : AiDisclosure::text($persona);
 
-            return new OutboundMessage($roomId, $channel, $content, $initiatedBy, $persona, $disclosure);
+            return new OutboundMessage($companyId, $roomId, $channel, $content, $initiatedBy, $persona, $disclosure);
         });
 
         // Odmítnutí má vlastní klíč: klíč zprávy patří portu (#36) a jeho záznamu příkazu.

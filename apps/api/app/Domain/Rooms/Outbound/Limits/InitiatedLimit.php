@@ -18,7 +18,8 @@ use Illuminate\Support\Str;
  * (K10). Den je kalendářní den v čase firmy, půlnoc–půlnoc (rozhodnutí zakladatele
  * 3. 11. 2026, bod 4), podle `local_date` při zařazení. Počítá jen původy, které se do stropu
  * počítají ({@see MessageOrigins::limited()}), a všechny jejich zprávy toho dne bez ohledu
- * na stav (i vrácené a stažené: strop hlídá, jak často parťák zkusí zákazníka oslovit).
+ * na stav. Moje rozhodnutí (implementace): počítají se i vrácené a stažené, strop hlídá, jak
+ * často parťák zkusí zákazníka oslovit; „zákazník“ je místnost (člověk má jednu).
  *
  * Kontrola běží v transakci příkazu a drží zámek místnosti stropu až do commitu, takže dvě
  * souběžné zprávy se spočítají za sebou a čtvrtá neprojde ani v souběhu.

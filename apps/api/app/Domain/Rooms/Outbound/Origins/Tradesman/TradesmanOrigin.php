@@ -5,7 +5,8 @@ namespace App\Domain\Rooms\Outbound\Origins\Tradesman;
 use App\Domain\Rooms\Outbound\Origins\MessageOrigin;
 
 /**
- * Zprávu poslal parťák na pokyn řemeslníka („napiš mu…“, #43): odejde hned v kterémkoli kanálu a do stropu se nepočítá.
+ * Zprávu poslal parťák na pokyn řemeslníka („napiš mu…“, #43): odejde hned v kterémkoli
+ * kanálu a do stropu se nepočítá.
  */
 final readonly class TradesmanOrigin implements MessageOrigin
 {

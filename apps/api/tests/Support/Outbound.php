@@ -5,39 +5,42 @@ namespace Tests\Support;
 use App\Domain\Actions\Actor;
 use App\Domain\Actions\Result;
 use App\Domain\Company\Company;
-use App\Domain\People\AssistantMode;
+use App\Domain\People\ReplyMode;
 use App\Domain\Proposals\Proposal;
 use App\Domain\Rooms\IncomingMessage;
 use App\Domain\Rooms\InitiatedBy;
+use App\Domain\Rooms\Outbound\Actions\UndoMessage;
 use App\Domain\Rooms\Outbound\ApprovedReply;
 use App\Domain\Rooms\Outbound\CustomerOutbox;
 use App\Domain\Rooms\Outbound\MessageTemplate;
 use App\Domain\Rooms\Outbound\Settings\SetInitiationWindow;
 use App\Domain\Rooms\RoomMessage;
 use App\Domain\Rooms\RoomsServiceProvider;
+use App\Domain\Sms\Drivers\Fake\FakeSmsSender;
 use App\Domain\Steps\AssistantStep;
 use App\Support\Tenancy\CompanyContext;
 use Carbon\Carbon;
 use Carbon\CarbonImmutable;
+use DateTimeInterface;
 use Illuminate\Support\Facades\Artisan;
 use Illuminate\Support\Str;
 use Tests\Support\Outbound\PaidRecheck;
-use Tests\Support\Outbound\SetAssistantMode;
+use Tests\Support\Outbound\ReminderTemplate;
+use Tests\Support\Outbound\SetReplyMode;
 use Tests\Support\Outbound\TestTransport;
 
 /**
  * Harness pro testy odchozích zpráv (#36): zákazník, který napsal daným kanálem, zpráva
  * parťáka přes hranici {@see CustomerOutbox}, čas firmy (Praha) a jeden běh plánovače.
- * Odeslání SMS a e-mailu i přeověření „zaplatil“ jsou moduly registrované jen v testu.
+ * Odeslání e-mailu (do #38) i přeověření „zaplatil“ jsou moduly registrované jen v testu;
+ * SMS jde přes fake ovladač portu SMS.
  */
 final class Outbound
 {
     public static function registerTestModules(): void
     {
-        foreach (['sms', 'email'] as $channel) {
-            app()->bind("test.transport.{$channel}", fn () => new TestTransport($channel));
-            app()->tag(["test.transport.{$channel}"], RoomsServiceProvider::TRANSPORTS);
-        }
+        app()->bind('test.transport.email', fn () => new TestTransport('email'));
+        app()->tag(['test.transport.email'], RoomsServiceProvider::TRANSPORTS);
         app()->tag([PaidRecheck::class], RoomsServiceProvider::RECHECKS);
         TestTransport::reset();
         PaidRecheck::$paid = [];
@@ -78,10 +81,47 @@ final class Outbound
         return ['room' => (string) $received->roomId, 'input' => (string) $received->messageId, 'person' => $received->senderPersonId ?? $person];
     }
 
+    /**
+     * Zákazník z `customer()` napíše znovu týmž kanálem; vrátí ID jeho zprávy.
+     *
+     * @param  array{room: string, input: string, person: string}  $customer
+     */
+    public static function write(Company $company, array $customer, string $channel = 'storefront'): string
+    {
+        $received = Rooms::receive($company, new IncomingMessage($channel, $channel, (string) Str::uuid7(), 'A ještě jedna věc.', senderPersonId: $customer['person']));
+
+        return (string) $received->messageId;
+    }
+
+    /**
+     * Odchozí zprávy místnosti od nejstarší.
+     *
+     * @return list<RoomMessage>
+     */
+    public static function outgoing(Company $company, string $roomId): array
+    {
+        return CompanyContext::run($company->id, fn () => array_values(RoomMessage::query()
+            ->where('room_id', $roomId)->where('direction', 'outbound')->orderBy('created_at')->get()->all()));
+    }
+
     /** Zpráva parťáka zákazníkovi přes jedinou hranici odchozích zpráv. */
     public static function send(Company $company, string $roomId, MessageTemplate|ApprovedReply $content, InitiatedBy $initiatedBy, ?string $replyTo = null, ?string $key = null): Result
     {
         return app(CustomerOutbox::class)->send(Actor::assistant($company->id), $roomId, $content, $initiatedBy, $key ?? 'test:'.Str::uuid7(), $replyTo);
+    }
+
+    /** Zpráva, kterou parťák zákazníkovi (nový zákazník, kanál `$channel`) sám zahajuje. */
+    public static function initiated(Company $company, string $channel = 'sms'): RoomMessage
+    {
+        $customer = self::customer($company, $channel);
+
+        return self::queued($company, self::send($company, $customer['room'], new ReminderTemplate, InitiatedBy::Assistant));
+    }
+
+    /** Okamžik v UTC na minuty (`2026-11-04 07:00`), ať jdou časy porovnat čitelně. */
+    public static function zulu(?DateTimeInterface $at): ?string
+    {
+        return $at === null ? null : CarbonImmutable::instance($at)->utc()->format('Y-m-d H:i');
     }
 
     /** Jeden běh plánovače odchozích zpráv v čase firmy `$local`, když je zadaný. */
@@ -107,16 +147,40 @@ final class Outbound
     }
 
     /**
+     * Řemeslník nastaví okno, kdy parťák smí zákazníkům sám psát.
+     *
      * @param  array<mixed>  $week
      */
-    public static function window(Company $company, array $week): Result
+    public static function window(Company $company, array $week, ?Actor $actor = null): Result
     {
-        return CompanyActions::run($company, new SetInitiationWindow($week));
+        return CompanyActions::run($company, new SetInitiationWindow($week), actor: $actor ?? self::tradesman($company));
+    }
+
+    /** Řemeslník ťukne „Vrátit“. */
+    public static function undo(Company $company, string $messageId, ?Actor $actor = null): Result
+    {
+        return CompanyActions::run($company, new UndoMessage($messageId), actor: $actor ?? self::tradesman($company));
+    }
+
+    /** Řemeslník firmy (člen s přijatým členstvím) jako aktér. */
+    public static function tradesman(Company $company): Actor
+    {
+        return Actor::tradesman($company->id, Proposals::tradesman($company));
+    }
+
+    /**
+     * SMS, které fake ovladač portu SMS „odeslal“.
+     *
+     * @return list<array{phone: string, text: string}>
+     */
+    public static function sms(): array
+    {
+        return app(FakeSmsSender::class)->sent();
     }
 
     public static function silent(Company $company, string $personId): void
     {
-        CompanyActions::run($company, new SetAssistantMode($personId, AssistantMode::Silent));
+        CompanyActions::run($company, new SetReplyMode($personId, ReplyMode::Silent));
     }
 
     /**

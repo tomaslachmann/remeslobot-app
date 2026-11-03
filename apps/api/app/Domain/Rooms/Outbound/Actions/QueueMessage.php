@@ -7,8 +7,8 @@ use App\Domain\Actions\ActionContext;
 use App\Domain\Actions\AggregateLookup;
 use App\Domain\Actions\Rejection;
 use App\Domain\Company\Company;
-use App\Domain\People\AssistantMode;
 use App\Domain\People\Person;
+use App\Domain\People\ReplyMode;
 use App\Domain\Rooms\AuthorKind;
 use App\Domain\Rooms\Channels\Channels;
 use App\Domain\Rooms\InitiatedBy;
@@ -54,7 +54,7 @@ final readonly class QueueMessage implements Action
         RoomRecords::lock($context, $room);
 
         if (! $this->allowedWhenSilent && $room->person_id !== null
-            && Person::query()->findOrFail($room->person_id)->assistant_mode === AssistantMode::Silent) {
+            && Person::query()->findOrFail($room->person_id)->reply_mode === ReplyMode::Silent) {
             throw new Rejection('silent_mode', 'Zákazník je v režimu „mluvím jen já“: dostane jen šablonu předání.');
         }
 

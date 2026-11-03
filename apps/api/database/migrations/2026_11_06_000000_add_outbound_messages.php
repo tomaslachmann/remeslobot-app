@@ -40,6 +40,15 @@ return new class extends Migration
             $table->timestampTz('read_at', 6)->nullable();
             $table->unique(['company_id', 'idempotency_key']);
         });
+        // Odchozí zprávy zapsané před #36 (jen testovací) dostanou stav odeslané odpovědi, ať CHECK
+        // projde i na naplněné databázi.
+        DB::statement(<<<'SQL'
+            update room_messages m
+            set status = 'sent', initiated_by = 'reply', dispatch_after = m.created_at,
+                local_date = (m.created_at at time zone c.timezone)::date
+            from companies c
+            where c.id = m.company_id and m.direction = 'outbound' and m.status is null
+            SQL);
         DB::statement("alter table room_messages add constraint room_messages_status_check check (status in ('queued', 'undone', 'dispatching', 'sent', 'unknown', 'delivered', 'read', 'failed', 'withdrawn'))");
         DB::statement("alter table room_messages add constraint room_messages_initiated_by_check check (initiated_by in ('assistant', 'tradesman', 'reply'))");
         DB::statement("alter table room_messages add constraint room_messages_template_check check (template ~ '".Named::PATTERN."')");
@@ -80,9 +89,9 @@ return new class extends Migration
 
         Schema::table('persons', function (Blueprint $table) {
             // „Mluvím jen já“ (`silent`): parťák zákazníkovi posílá jen šablonu předání.
-            $table->string('assistant_mode', 16)->default('normal');
+            $table->string('reply_mode', 16)->default('normal');
         });
-        DB::statement("alter table persons add constraint persons_assistant_mode_check check (assistant_mode in ('normal', 'silent'))");
+        DB::statement("alter table persons add constraint persons_reply_mode_check check (reply_mode in ('normal', 'silent'))");
 
         Schema::create('outbound_settings', function (Blueprint $table) {
             $table->uuid('id')->primary();
@@ -99,8 +108,8 @@ return new class extends Migration
     public function down(): void
     {
         Schema::dropIfExists('outbound_settings');
-        DB::statement('alter table persons drop constraint persons_assistant_mode_check');
-        Schema::table('persons', fn (Blueprint $table) => $table->dropColumn('assistant_mode'));
+        DB::statement('alter table persons drop constraint persons_reply_mode_check');
+        Schema::table('persons', fn (Blueprint $table) => $table->dropColumn('reply_mode'));
         DB::statement('drop function outbound_messages_due(timestamptz, timestamptz, integer, text[], integer)');
         foreach (['status', 'initiated_by', 'template', 'outbound'] as $check) {
             DB::statement("alter table room_messages drop constraint room_messages_{$check}_check");

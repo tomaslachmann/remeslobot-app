@@ -13,6 +13,7 @@ use App\Domain\Rooms\InitiatedBy;
 final readonly class OutboundMessage
 {
     public function __construct(
+        public string $companyId,
         public string $roomId,
         public string $channel,
         public MessageTemplate|ApprovedReply $content,

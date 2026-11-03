@@ -13,7 +13,6 @@ use App\Domain\Proposals\SettlementOutcome;
 use App\Domain\Rooms\IncomingMessage;
 use App\Domain\Rooms\InitiatedBy;
 use App\Domain\Rooms\Outbound\ApprovedReply;
-use App\Domain\Rooms\Outbound\OutboundMessages;
 use App\Domain\Steps\AssistantStep;
 use App\Support\Tenancy\CompanyContext;
 use App\Support\Tenancy\Connections;
@@ -247,19 +246,6 @@ it('když zprávy místnosti zmizely (výmaz člověka), návrh odpovědi skonč
     'vstup, na který odpověď odpovídá, zmizel' => [true, 'input_gone'],
     'místnost bez příchozí zprávy' => [false, 'no_reply_channel'],
 ]);
-
-it('bez odchozích zpráv (#36) návrh odpovědi zákazníkovi nevznikne', function () {
-    app()->offsetUnset(OutboundMessages::class);
-    [$a] = Firmy::dve();
-    $room = Proposals::room($a);
-
-    $result = Proposals::send($a, Proposals::make('approval', ['text' => 'Poslat?', 'command' => ['type' => 'customer_reply', 'input' => [
-        'initiated_by' => 'assistant', 'reply' => [], 'reply_to_input_id' => null,
-    ]]], $room));
-
-    expect($result->data['code'])->toBe('command_unavailable')
-        ->and(People::count($a, 'proposals'))->toBe(0);
-});
 
 it('peněžní příkaz běží za řemeslníka a jeho vnitřní akce ověří stejný podpis souhlasu', function () {
     app()->bind(SignatureVerifier::class, AcceptSignatures::class);

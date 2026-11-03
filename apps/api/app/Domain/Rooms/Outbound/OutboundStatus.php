@@ -2,6 +2,8 @@
 
 namespace App\Domain\Rooms\Outbound;
 
+use App\Domain\Rooms\RoomTimeline;
+
 /**
  * Stav odchozí zprávy (datový model §9.4). Stejné hodnoty hlídá CHECK
  * `room_messages_status_check`; přechody jsou jen tady ({@see self::canMoveTo()}).
@@ -23,6 +25,17 @@ enum OutboundStatus: string
     case Failed = 'failed';
     /** Zahajovaná zpráva před odesláním přestala platit (přeověření), neodešla. */
     case Withdrawn = 'withdrawn';
+
+    /**
+     * Stavy, ve kterých zpráva k zákazníkovi nedošla a nedojde. Taková zpráva nenese oznámení
+     * AI za další zprávy kanálu ({@see RoomTimeline::assistantWrote()}).
+     *
+     * @return list<self>
+     */
+    public static function dropped(): array
+    {
+        return [self::Undone, self::Withdrawn, self::Failed];
+    }
 
     /** Smí zpráva v tomto stavu přejít do `$next`? */
     public function canMoveTo(self $next): bool

@@ -18,7 +18,7 @@ use Illuminate\Database\Eloquent\Relations\HasMany;
  * @property string $company_id
  * @property PersonKind $kind
  * @property string|null $display_name
- * @property AssistantMode $assistant_mode
+ * @property ReplyMode $reply_mode
  * @property int $version
  * @property-read Collection<int, RoleAssignment> $roles
  * @property-read Collection<int, PersonIdentifier> $identifiers
@@ -35,7 +35,7 @@ final class Person extends Model
     {
         return [
             'kind' => PersonKind::class,
-            'assistant_mode' => AssistantMode::class,
+            'reply_mode' => ReplyMode::class,
             'version' => 'integer',
         ];
     }

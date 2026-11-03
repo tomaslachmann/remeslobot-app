@@ -13,8 +13,9 @@ use App\Domain\Rooms\RoomMessage;
 /**
  * Zprávu ve stavu `unknown` zařadí znovu jako nový pokus: jen po souhlasu řemeslníka
  * (odložený příkaz `resend_message`, rozhodnutí zakladatele 3. 11. 2026, bod 5), nikdy sama.
- * Nový pokus má vlastní referenci u poskytovatele; okno na vrácení už nemá (řemeslník právě
- * řekl „pošli“), tiché hodiny a přeověření zahajované zprávy platí dál.
+ * Nový pokus má vlastní referenci u poskytovatele. Moje rozhodnutí (implementace): okno na
+ * vrácení už nemá (řemeslník právě řekl „pošli“), tiché hodiny a přeověření zahajované zprávy
+ * platí dál.
  */
 final readonly class RequeueMessage implements Action
 {

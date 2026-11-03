@@ -75,10 +75,10 @@ final readonly class CustomerMode implements TurnMode
         return FallbackReason::NoCustomerReply;
     }
 
-    /** Šablonu dostane, když tah má vstup, na který odpovídá, a odchozí zprávy už jsou (#36). */
+    /** Šablonu dostane, když tah má vstup, na který odpovídá. */
     public function notifiesCustomer(AssistantTurn $turn, TurnInputs $inputs): bool
     {
-        return ! $inputs->isEmpty() && $this->outbox->available();
+        return ! $inputs->isEmpty();
     }
 
     /** Šablona předání jako odpověď na poslední vstup tahu. */

@@ -28,8 +28,11 @@ final readonly class TradesmanQuestions
 {
     public function __construct(private Proposals $proposals) {}
 
-    /** Strop zahajovaných zpráv odmítl zprávu s klíčem `$key`. */
-    public function limitReached(string $companyId, string $roomId, string $key): Result
+    /**
+     * Strop zahajovaných zpráv odmítl zprávu do místnosti. Moje rozhodnutí (implementace): jedna
+     * otázka na zákazníka a den firmy, ne na každou odmítnutou zprávu, ať řemeslníka nezahltí.
+     */
+    public function limitReached(string $companyId, string $roomId): Result
     {
         $today = CompanyContext::run($companyId, fn () => (string) Company::current()->timezone->localDate(now()));
 
@@ -38,11 +41,15 @@ final readonly class TradesmanQuestions
             RoomSubject::NAME,
             $roomId,
             ['kind' => InitiatedLimitContent::NAME, 'local_date' => $today, 'limit' => InitiatedLimit::PER_DAY],
-            "{$key}:limit",
+            "outbound:limit:{$roomId}:{$today}",
         ));
     }
 
-    /** Ani dohledání neukázalo, jestli pokus zprávy došel; znovu jen po souhlasu. */
+    /**
+     * Ani dohledání neukázalo, jestli pokus zprávy došel; znovu jen po souhlasu. Moje rozhodnutí
+     * (implementace): jméno zákazníka v 1. pádě („pro zákazníka Jan Novák“), ne skloňované
+     * („Novákovi“), protože kód češtinu neskloňuje (ADR 0041).
+     */
     public function deliveryUnknown(RoomMessage $message): Result
     {
         $name = CompanyContext::run($message->company_id, fn () => Person::query()

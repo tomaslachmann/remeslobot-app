@@ -24,7 +24,7 @@ final class DispatchMessage implements ShouldQueue
      *
      * @param  array<string, mixed>  $queued  výsledek zařazení (`message_id`, `dispatch_after`, `held_until`)
      */
-    public static function queue(string $companyId, array $queued): void
+    public static function whenDue(string $companyId, array $queued): void
     {
         if ($queued['held_until'] !== null || ! is_string($queued['message_id']) || ! is_string($queued['dispatch_after'])) {
             return;
@@ -34,6 +34,6 @@ final class DispatchMessage implements ShouldQueue
 
     public function handle(Dispatcher $dispatcher): void
     {
-        $dispatcher->run($this->companyId, $this->messageId);
+        $dispatcher->dispatchQueued($this->companyId, $this->messageId);
     }
 }

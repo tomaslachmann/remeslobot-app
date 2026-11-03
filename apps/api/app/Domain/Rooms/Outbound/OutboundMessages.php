@@ -12,13 +12,14 @@ use App\Domain\Actions\Result;
  *
  * Kontrakt pro #36:
  * - obsah je jen {@see MessageTemplate} (vykreslí ji s personou zprávy), nebo
- *   {@see ApprovedReply} (tvrzení rozloží při odeslání); jiný obsah port nedostane;
+ *   {@see ApprovedReply} (text složí při zařazení); jiný obsah port nedostane;
  * - nese-li zpráva oznámení AI ({@see OutboundMessage::$disclosure}), odejde jím začínající,
  *   jinak vůbec (tvrdá hranice ADR 0033 na straně odchozích zpráv);
  * - odmítnutí (strop, pevná hranice) je výsledek `Result`, ne výjimka;
  * - platí kontrakt `DeferredCommand::execute()`: jen zápis v transakci, odeslání až po commitu.
  *
- * Volá ho jen {@see CustomerOutbox}. Implementaci váže #36; dokud není, zákazník nic nedostane.
+ * Volá ho jen {@see CustomerOutbox}. Implementace je {@see OutboundQueue} (#36); testy ji smí
+ * nahradit vlastní.
  */
 interface OutboundMessages
 {

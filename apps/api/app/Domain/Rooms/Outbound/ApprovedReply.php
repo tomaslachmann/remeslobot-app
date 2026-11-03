@@ -12,7 +12,7 @@ use App\Domain\Company\Persona\AssistantPersona;
  *
  * Do #104 (tvrzení a jejich fráze) umí jen odpověď bez tvrzení: pole `text` beze změny.
  * Odpověď s tvrzeními zatím odmítne (`unrenderable_reply`), aby zákazník nedostal zástupná
- * místa `{claim:n}` (volba implementace #36).
+ * místa `{claim:n}` (moje rozhodnutí, implementace #36).
  */
 final readonly class ApprovedReply implements OutboundContent
 {

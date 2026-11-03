@@ -9,7 +9,8 @@ use App\Domain\Rooms\RoomTimeline;
 
 /**
  * Zákazník po zařazení zahajované zprávy napsal (v pořadí místnosti za ní): rozhovor je
- * otevřený a odpoví mu tah, urgence by ho předběhla. Zpráva neodejde.
+ * otevřený a odpoví mu tah, urgence by ho předběhla. Zpráva neodejde. Moje rozhodnutí
+ * (implementace): stačí jakákoli příchozí zpráva místnosti v kterémkoli kanálu.
  */
 final readonly class CustomerWroteRecheck implements Recheck
 {

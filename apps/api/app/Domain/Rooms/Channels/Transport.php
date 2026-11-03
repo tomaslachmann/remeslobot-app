@@ -6,7 +6,7 @@ use App\Domain\Rooms\RoomsServiceProvider;
 use App\Support\Registry\Named;
 
 /**
- * Odeslání odchozí zprávy kanálem (SMS #37, e-mail #38, výloha): modul v podsložce kanálu
+ * Odeslání odchozí zprávy kanálem (výloha, SMS, e-mail s #38): modul v podsložce kanálu
  * registrovaný pod {@see RoomsServiceProvider::TRANSPORTS} se jménem kanálu. Odchozí zprávy se
  * podle kanálu nevětví: zprávu kanálu bez registrovaného odeslání nechají čekat ve frontě.
  *

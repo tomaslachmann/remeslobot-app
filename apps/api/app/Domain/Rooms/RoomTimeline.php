@@ -2,6 +2,7 @@
 
 namespace App\Domain\Rooms;
 
+use App\Domain\Rooms\Outbound\OutboundStatus;
 use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Support\Str;
 
@@ -55,14 +56,17 @@ final readonly class RoomTimeline
 
     /**
      * Psal už parťák do místnosti tímto kanálem (před zprávou `$beforeId` v pořadí místnosti,
-     * bez ní kdykoli)? První zpráva parťáka v kanálu musí říct, že je AI (ADR 0033).
+     * bez ní kdykoli)? První zpráva parťáka v kanálu musí říct, že je AI (ADR 0033). Zpráva,
+     * která k zákazníkovi nedošla (vrácená, stažená, neodeslaná), se nepočítá: oznámení ponese
+     * další zpráva.
      */
     public function assistantWrote(string $roomId, string $channel, ?string $beforeId = null): bool
     {
         $query = $this->messages($roomId)
             ->where('direction', MessageDirection::Outbound)
             ->where('author_kind', AuthorKind::Assistant)
-            ->where('channel', $channel);
+            ->where('channel', $channel)
+            ->whereNotIn('status', array_map(fn (OutboundStatus $status) => $status->value, OutboundStatus::dropped()));
 
         if ($beforeId !== null) {
             $query->whereRaw('(created_at, id) < (select created_at, id from room_messages where id = ?)', [$beforeId]);

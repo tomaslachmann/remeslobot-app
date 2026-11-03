@@ -10,7 +10,6 @@ use App\Domain\Actions\Result;
 use App\Domain\Rooms\Outbound\Actions\QueueMessage;
 use App\Domain\Rooms\Outbound\Dispatch\DispatchMessage;
 use App\Domain\Rooms\Outbound\Questions\TradesmanQuestions;
-use LogicException;
 
 /**
  * Modul odchozích zpráv (#36) za portem {@see OutboundMessages}: složí text (oznámení AI na
@@ -30,8 +29,7 @@ final readonly class OutboundQueue implements OutboundMessages
 
     public function send(Actor $actor, OutboundMessage $message, string $idempotencyKey): Result
     {
-        $companyId = $actor->companyId ?? throw new LogicException('Zprávu zákazníkovi posílá parťák za firmu.');
-
+        $companyId = $message->companyId;
         try {
             $body = $message->prefixed($message->content->text($message->persona));
         } catch (Rejection $rejection) {
@@ -52,9 +50,9 @@ final readonly class OutboundQueue implements OutboundMessages
 
         if ($result->outcome === Outcome::RejectedHardLimit) {
             $this->steps->refused($companyId, $result, $message->initiatedBy->value);
-            $this->questions->limitReached($companyId, $message->roomId, $idempotencyKey);
+            $this->questions->limitReached($companyId, $message->roomId);
         } elseif ($result->ok() && ! $result->replayed) {
-            DispatchMessage::queue($companyId, $result->data);
+            DispatchMessage::whenDue($companyId, $result->data);
         }
 
         return $result;

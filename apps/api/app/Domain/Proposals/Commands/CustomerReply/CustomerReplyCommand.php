@@ -26,9 +26,8 @@ use App\Domain\Rooms\Outbound\CustomerOutbox;
  * (`reply_to_input_id`, z tahu, který návrh založil), určí kanál; `null` (Hlídač, diktát bez
  * vstupu zákazníka) = kanál poslední příchozí zprávy. Zmizí-li vstup do provedení (výmaz člověka,
  * #73), hranice vrátí odmítnutí `input_gone` (bez příchozí zprávy `no_reply_channel`) a návrh
- * skončí `failed`. Odchozí zprávy (#36) nesmí port napojit dřív než #128
- * (kontrakt {@see DeferredCommand::execute()}: jen zápis v transakci, odeslání po commitu).
- * Dokud nejsou, návrh odpovědi zákazníkovi nevznikne (`command_unavailable`).
+ * skončí `failed`. Odchozí zprávy (#36) v transakci exekutora zprávu jen zařadí, odešle ji
+ * dispečer po commitu (kontrakt {@see DeferredCommand::execute()}).
  */
 final readonly class CustomerReplyCommand implements DeferredCommand
 {
@@ -53,9 +52,6 @@ final readonly class CustomerReplyCommand implements DeferredCommand
 
         if (is_string($replyTo) && ! $this->outbox->canReplyTo($subject->id, $replyTo)) {
             throw new Rejection('invalid_payload', 'Vstup, na který odpověď odpovídá, není příchozí zpráva místnosti.');
-        }
-        if (! $this->outbox->available()) {
-            throw new Rejection('command_unavailable', 'Odchozí zprávy zatím nejsou (#36), odpověď zákazníkovi nejde navrhnout.');
         }
     }
 

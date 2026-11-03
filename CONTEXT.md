@@ -40,9 +40,19 @@ Jak uživatel prokáže, kdo je: telefon s kódem z SMS, Apple, nebo Google. Tel
 _Kód_: SignInMethod
 
 **Souhlas při registraci**:
-Povinný souhlas, bez kterého registrace neskončí: obchodní podmínky a „asistent je AI a nic nepošle bez mého souhlasu“. Ukládá se s verzí textu.
+Povinný souhlas, bez kterého registrace neskončí: obchodní podmínky a pravidla fungování AI asistentky. Souhlas s pravidly znamená, že uživatel bere na vědomí, že parťák je AI, a pověřuje ho jednat v rozsahu, který nastaví (ADR 0033); kroky, které podle pevných hranic vyžadují schválení, schvaluje dál řemeslník. Přijetí nemění samostatnost ani kanály. Souhlas se váže ke znění právního dokumentu a ukládá se s jeho verzí.
 _Kód_: Consent
 _Avoid_: souhlas (bez upřesnění; souhlas zákazníka s nabídkou je jiný pojem)
+
+**Právní dokument**:
+Text, který uživatel vidí při registraci: obchodní podmínky, pravidla fungování AI asistentky, informace o zpracování údajů a krátké texty obrazovky registrace (políčka, tlačítko). Má verze ve tvaru `2026-11-03.1` (den vydání a pořadí). Každé znění je v repu jako soubor, vydané znění se nemění a změna textu je nová verze; otisk znění (SHA-256) počítá kód.
+_Kód_: LegalDocument, znění LegalText
+_Avoid_: doklad (Document je doklad pro zákazníka)
+
+**Informace o zpracování údajů**:
+Právní dokument o tom, jak provozovatel pracuje s údaji uživatele. Není to souhlas: aplikace ji ukáže pod souhlasy a u uživatele se zapíše, kterou verzi viděl.
+_Kód_: PrivacyNotice
+_Avoid_: souhlas se zpracováním údajů
 
 **Předplatné**:
 To, co firma platí za Remeslobot. Nikdy to nezaměňuj s fakturací řemeslníka jeho zákazníkům.

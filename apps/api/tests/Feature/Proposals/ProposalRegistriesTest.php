@@ -12,9 +12,9 @@ use App\Domain\Proposals\Types\Notice\NoticeType;
 use App\Domain\Proposals\Types\ProposalTypes;
 use App\Domain\Steps\StepKind;
 use Illuminate\Database\QueryException;
-use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Str;
 use Tests\Support\Akce\VlozRadek;
+use Tests\Support\CheckConstraints;
 use Tests\Support\Firmy;
 use Tests\Support\People;
 use Tests\Support\Proposals;
@@ -88,10 +88,7 @@ it('jméno modulu v datech má tvar ^[a-z][a-z_]{0,31}$ i mimo registr', functio
 ]);
 
 it('stavy návrhu a druhy kroku v kódu a CHECK v databázi se shodují', function (string $constraint, array $values) {
-    $check = (string) DB::scalar('select pg_get_constraintdef(oid) from pg_constraint where conname = ?', [$constraint]);
-    preg_match_all("/'([^']+)'/", $check, $inDatabase);
-
-    expect($inDatabase[1])->toEqualCanonicalizing($values);
+    expect(CheckConstraints::values($constraint))->toEqualCanonicalizing($values);
 })->with([
     'stav návrhu' => fn () => ['proposals_status_check', array_column(ProposalStatus::cases(), 'value')],
     'výsledek návrhu' => fn () => ['proposals_outcome_check', array_column(SettlementOutcome::cases(), 'value')],

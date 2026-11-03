@@ -1,5 +1,6 @@
 <?php
 
+use Tests\Support\Arch\EventLogCore;
 use Tests\Support\Arch\PhpFiles;
 
 /*
@@ -18,22 +19,39 @@ arch('jádro logu událostí nepoužívá jiné doménové moduly')
     ->not->toUse(array_map(fn (string $module) => "App\\Domain\\{$module}", $otherModules));
 
 test('jádro logu událostí neporovnává druh agregátu ani jméno události s literálem', function () {
-    $subject = '(\$\w+->(aggregate|name)\(\)|\$\w+->(aggregate_type|type)\b)';
-    $patterns = [
-        "~{$subject}\s*[!=]==?\s*['\"]~",
-        "~['\"]\s*[!=]==?\s*{$subject}~",
-        "~(match|switch)\s*\(\s*{$subject}~",
-        "~in_array\(\s*{$subject}~",
-    ];
     $violations = [];
-
     foreach (PhpFiles::under('app/Domain/Events') as $path => $code) {
-        foreach ($patterns as $pattern) {
-            if (preg_match($pattern, $code) === 1) {
-                $violations[] = $path;
-            }
+        if (EventLogCore::hasForbiddenBranch($code)) {
+            $violations[] = $path;
         }
     }
 
-    expect(array_values(array_unique($violations)))->toBe([]);
+    expect($violations)->toBe([]);
+});
+
+it('zachytí větvení jádra podle druhu agregátu nebo události', function (string $code) {
+    expect(EventLogCore::hasForbiddenBranch('<?php '.$code))->toBeTrue();
+})->with([
+    'porovnání' => ['$event->aggregate() === "job"'],
+    'opačné porovnání' => ['"job" !== $event->aggregate()'],
+    'jméno události' => ['$event->name() == "job.created"'],
+    'sloupec typu' => ['$event->aggregate_type === "job"'],
+    'match' => ['match ($event->aggregate()) { "job" => 1, default => 2 }'],
+    'switch' => ['switch ($event->type) { case "job": break; }'],
+    'in_array' => ['in_array($event->name(), ["a"], true)'],
+    'indexace tabulky' => ['$table[$event->aggregate()]'],
+    'přímá tabulka' => ['["job" => 1][$event->aggregate()]'],
+    'array_key_exists' => ['array_key_exists($event->aggregate(), $table)'],
+]);
+
+it('nepovažuje citaci zakázaného tvaru v komentáři za větvení', function () {
+    $code = <<<'PHP'
+        <?php
+        // $event->aggregate() === 'job'
+        /* array_key_exists($event->name(), $table) */
+        /** ['job' => 1][$event->aggregate()] */
+        $type = $event->aggregate();
+        PHP;
+
+    expect(EventLogCore::hasForbiddenBranch($code))->toBeFalse();
 });

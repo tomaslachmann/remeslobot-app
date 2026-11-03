@@ -5,7 +5,7 @@ use App\Domain\People\Actions\CreatePerson;
 use App\Domain\People\Identifiers\IdentifierTypes;
 use App\Domain\People\PersonKind;
 use App\Domain\People\Roles\PersonRole;
-use Illuminate\Support\Facades\DB;
+use Tests\Support\CheckConstraints;
 use Tests\Support\Firmy;
 use Tests\Support\People;
 
@@ -54,10 +54,7 @@ it('prázdné jméno uloží jako neznámé', function () {
 });
 
 it('hodnoty v kódu a CHECK v databázi se shodují', function (string $constraint, array $values) {
-    $check = (string) DB::scalar('select pg_get_constraintdef(oid) from pg_constraint where conname = ?', [$constraint]);
-    preg_match_all("/'([^']+)'/", $check, $inDatabase);
-
-    expect($inDatabase[1])->toEqualCanonicalizing($values);
+    expect(CheckConstraints::values($constraint))->toEqualCanonicalizing($values);
 })->with([
     'role' => fn () => ['person_roles_role_check', array_column(PersonRole::cases(), 'value')],
     'druh člověka' => fn () => ['persons_kind_check', array_column(PersonKind::cases(), 'value')],

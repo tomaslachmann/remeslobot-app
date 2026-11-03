@@ -8,7 +8,6 @@ use App\Domain\Actions\AggregateVersion;
 use App\Domain\Actions\Rejection;
 use App\Domain\Company\Company;
 use App\Domain\Rooms\Outbound\Events\OutboundSettingsChanged;
-use App\Support\Database\TransactionLock;
 
 /**
  * Společná kostra zápisu nastavení odchozích zpráv (okno, privilegia): mění ho jen řemeslník,
@@ -27,7 +26,7 @@ final class OutboundSettingsWrite
     /** Řádek nastavení firmy pod zámkem; když ještě není, nový s výchozím oknem (neuložený). */
     public static function locked(ActionContext $context): OutboundSettings
     {
-        TransactionLock::acquire('outbound_settings', $context->companyId());
+        OutboundSettingsLock::exclusive($context);
 
         return OutboundSettings::query()->first()
             ?? new OutboundSettings(['initiation_window' => InitiationWindow::default(Company::current()->timezone)->toArray(), 'version' => 1]);

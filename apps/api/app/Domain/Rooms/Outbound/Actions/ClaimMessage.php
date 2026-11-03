@@ -21,6 +21,7 @@ use App\Domain\Rooms\Outbound\Questions\Limit\LimitQuestion;
 use App\Domain\Rooms\Outbound\Questions\Resend\ResendQuestion;
 use App\Domain\Rooms\Outbound\QuietHours;
 use App\Domain\Rooms\Outbound\Rechecks\Rechecks;
+use App\Domain\Rooms\Outbound\Settings\OutboundSettingsLock;
 use App\Domain\Rooms\Outbound\StatusChange;
 use App\Domain\Rooms\Outbound\Windows\MessageWindow;
 use App\Domain\Rooms\Outbound\Windows\MessageWindows;
@@ -68,8 +69,9 @@ final readonly class ClaimMessage implements Action
 
     public function handle(ActionContext $context): array
     {
-        // Zámek místnosti před zámkem zprávy, ve stejném pořadí jako zařazení (místnost, pak řádek).
+        // Zámky ve stejném pořadí jako zařazení: nastavení (sdílený, okno se čte pod ním), místnost, řádek.
         $roomId = AggregateLookup::find(RoomMessage::class, $this->messageId)->room_id;
+        OutboundSettingsLock::shared($context);
         RoomRecords::lock($context, AggregateLookup::find(Room::class, $roomId));
         $message = LockedAggregate::find(RoomMessage::class, $this->messageId);
         $now = now()->toImmutable();
@@ -87,10 +89,9 @@ final readonly class ClaimMessage implements Action
             return $this->withdraw($context, $message, 'initiation_closed', null, $today);
         }
         // Obsah po své platnosti (připomínka po lhůtě) se neodešle; „Poslat i tak?“ k němu není.
+        // Na širší okno se Bára zeptala už při zdržení, stažení se znovu neptá (review #186, kolo 6, L-1).
         if ($message->valid_until !== null && $now >= $message->valid_until) {
-            $ask = $origin->heldByQuietHours() ? app(WindowQuestion::class)->of(Company::current(), $window, $message->dispatch_after ?? $now, $message->valid_until) : null;
-
-            return $this->withdraw($context, $message, self::PAST_VALID_UNTIL, $ask, $today);
+            return $this->withdraw($context, $message, self::PAST_VALID_UNTIL, null, $today);
         }
         if ($opensAt > $now) {
             $heldUntil = $this->hold($message, QuietHours::holdUntil($opensAt, $message->valid_until));

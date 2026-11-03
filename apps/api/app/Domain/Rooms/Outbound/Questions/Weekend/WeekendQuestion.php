@@ -16,7 +16,8 @@ use App\Domain\Rooms\RoomMessage;
 /**
  * Připomínka termínu neodešla, protože řemeslník má v okně zpráv víkend výslovně zakázaný
  * ({@see WeekendWindow}): Bára se ho zeptá, jestli zákaz platí i pro připomínky termínů.
- * Jedna otázka na firmu, dokud je otevřená; po odpovědi se okno už neptá ({@see WeekendWindow::wider()}).
+ * Jedna otázka na firmu: otevřená nebo zodpovězená otázka další nezaloží, i když se odpověď
+ * ještě neprovedla; po provedené odpovědi se už neptá ani okno ({@see WeekendWindow::wider()}).
  */
 final readonly class WeekendQuestion implements WithdrawalQuestion
 {
@@ -33,7 +34,8 @@ final readonly class WeekendQuestion implements WithdrawalQuestion
     {
         // Jedna otázka na firmu hlídaná doménově: klíč je za zprávu, druhá místnost by s pevným
         // klíčem narazila na konflikt klíče a zasekla konzumenta (review #186, kolo 5, B-1).
-        if ($this->proposals->hasOpen(QuestionType::NAME, ['kind' => WeekendRemindersContent::NAME])) {
+        // Počítá se i zodpovězená: zdržení zapsané před provedením odpovědi se už neptá (kolo 6, S-1).
+        if ($this->proposals->wasAsked(QuestionType::NAME, ['kind' => WeekendRemindersContent::NAME])) {
             return null;
         }
 

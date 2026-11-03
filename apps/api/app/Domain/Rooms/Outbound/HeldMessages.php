@@ -8,13 +8,16 @@ use App\Domain\Actions\AggregateVersion;
 use App\Domain\Actions\LockedAggregate;
 use App\Domain\Rooms\Internal\RoomRecords;
 use App\Domain\Rooms\Outbound\Actions\ClaimMessage;
+use App\Domain\Rooms\Outbound\Settings\OutboundSettingsLock;
 use App\Domain\Rooms\Room;
 use App\Domain\Rooms\RoomMessage;
 
 /**
  * Zprávy zdržené tichými hodinami, kterým se okno rozšířilo (řemeslník dovolil připomínky
  * o víkendu): zdržení zruší, ať převzetí ({@see ClaimMessage}) okno spočítá znovu a zpráva
- * odejde ještě ve své platnosti. Zámek místnosti před zámkem zprávy, jako zařazení a převzetí.
+ * odejde ještě ve své platnosti. Volá se pod výhradním zámkem nastavení ({@see OutboundSettingsLock}),
+ * takže zprávy zdržené podle starého nastavení už jsou zapsané a výběr je vidí. Zámek místnosti
+ * před zámkem zprávy, jako zařazení a převzetí.
  */
 final class HeldMessages
 {

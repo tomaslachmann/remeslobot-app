@@ -19,6 +19,7 @@ use App\Domain\Rooms\Outbound\Limits\InitiatedLimit;
 use App\Domain\Rooms\Outbound\Origins\MessageOrigins;
 use App\Domain\Rooms\Outbound\OutboundStatus;
 use App\Domain\Rooms\Outbound\QuietHours;
+use App\Domain\Rooms\Outbound\Settings\OutboundSettingsLock;
 use App\Domain\Rooms\Outbound\Windows\MessageWindows;
 use App\Domain\Rooms\Outbound\Windows\WindowQuestion;
 use App\Domain\Rooms\Room;
@@ -57,6 +58,8 @@ final readonly class QueueMessage implements Action
     public function handle(ActionContext $context): array
     {
         $room = AggregateLookup::find(Room::class, $this->roomId);
+        // Nastavení před místností: okno se čte pod sdíleným zámkem, změna nastavení počká (L-2).
+        OutboundSettingsLock::shared($context);
         RoomRecords::lock($context, $room);
 
         if (! $this->allowedWhenSilent && $room->person_id !== null

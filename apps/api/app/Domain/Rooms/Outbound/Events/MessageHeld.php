@@ -2,7 +2,6 @@
 
 namespace App\Domain\Rooms\Outbound\Events;
 
-use App\Domain\Events\EventType;
 use App\Domain\Events\Schema\Field;
 use App\Domain\Rooms\Outbound\Windows\MessageWindow;
 
@@ -12,7 +11,7 @@ use App\Domain\Rooms\Outbound\Windows\MessageWindow;
  * hned při zdržení (rozhodnutí zakladatele 3. 11. 2026 k review #186: „Hned při zdržení
  * (Doporučeno)“), ve stejném logu jako zdržení. Zdržení bez otázky událost nemá.
  */
-final class MessageHeld implements AsksTradesman, EventType
+final class MessageHeld implements AsksTradesman
 {
     public function name(): string
     {

@@ -2,7 +2,6 @@
 
 namespace App\Domain\Rooms\Outbound\Events;
 
-use App\Domain\Events\EventType;
 use App\Domain\Events\Schema\Field;
 use App\Domain\Rooms\Outbound\OutboundStatus;
 use App\Domain\Rooms\Outbound\Questions\WithdrawalQuestion;
@@ -14,7 +13,7 @@ use App\Domain\Rooms\Outbound\Questions\WithdrawalQuestion;
  * {@see WithdrawalQuestion}). Stažení při převzetí nese den firmy (`local_date`), za který převzetí
  * počítalo strop; podle něj vznikne otázka po stropu (review #186, kolo 3, O2).
  */
-final class MessageStatusChanged implements AsksTradesman, EventType
+final class MessageStatusChanged implements AsksTradesman
 {
     public function name(): string
     {

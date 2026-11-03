@@ -136,6 +136,26 @@ it('víkend výslovně zakázaný: připomínka o víkendu neodejde, Bára se ze
     expect(Outbound::zulu($message->held_until))->toBe('2026-11-07 11:00')
         ->and($held)->toEqual([['room_id' => $customer['room'], 'attempt' => 1, 'ask' => 'weekend_reminders']])
         ->and(Outbound::message($a, $message->id))->status->toBe(OutboundStatus::Withdrawn)->status_reason->toBe('past_valid_until')
+        ->and(statusChanges($a, $message->id)[0])->toMatchArray(['reason' => 'past_valid_until', 'ask' => null])
+        ->and(Outbound::sms())->toBe([]);
+});
+
+it('víkend výslovně zakázaný a zprávu zdrží až převzetí (zařazená v pátek 17:59:30, okno na vrácení skončí po 18:00): Bára se zeptá při převzetí', function () {
+    $a = Firmy::vytvor('Hájek podlahy');
+    Outbound::window($a, forbiddenWeekend());
+    $reminder = Outbound::appointmentReminder('2026-11-07 12:00');
+    Outbound::at('2026-11-06 17:59:30');
+    $customer = Outbound::customer($a, 'sms');
+    $message = Outbound::queued($a, Outbound::send($a, $customer['room'], $reminder, InitiatedBy::Assistant));
+    $atQueue = heldQuestions($a);
+
+    Outbound::dispatch('2026-11-06 18:01');
+
+    expect($message->held_until)->toBeNull()
+        ->and($atQueue)->toBe([])
+        ->and(Outbound::message($a, $message->id))->status->toBe(OutboundStatus::Queued)
+        ->and(Outbound::zulu(Outbound::message($a, $message->id)->held_until))->toBe('2026-11-07 11:00')
+        ->and(heldQuestions($a))->toEqual([['room_id' => $customer['room'], 'attempt' => 1, 'ask' => 'weekend_reminders']])
         ->and(Outbound::sms())->toBe([]);
 });
 

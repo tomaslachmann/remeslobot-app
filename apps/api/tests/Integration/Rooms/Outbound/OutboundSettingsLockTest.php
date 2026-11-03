@@ -1,0 +1,97 @@
+<?php
+
+use App\Domain\Company\Company;
+use App\Domain\Rooms\InitiatedBy;
+use App\Domain\Rooms\Outbound\Settings\InitiationWindow;
+use App\Support\Database\TransactionLock;
+use App\Support\Tenancy\Connections;
+use Illuminate\Support\Facades\DB;
+use Symfony\Component\Process\Process;
+use Tests\Support\AppProcess;
+use Tests\Support\CistaDatabaze;
+use Tests\Support\Firmy;
+use Tests\Support\Outbound;
+
+/*
+ * Zařazení a převzetí čtou okno zpráv pod sdíleným zámkem nastavení (review #186, kolo 6, L-2).
+ * Změna nastavení, která drží výhradní zámek (třeba „smí“ u připomínek o víkendu), tak
+ * nepřehlédne zprávu zdrženou souběžně podle starého nastavení: zpráva počká na commit změny a
+ * okno spočítá už s novým nastavením. Test drží výhradní zámek spojením vlastníka, mezitím
+ * nastavení změní a teprve pak zámek pustí. 6. 11. 2026 je pátek, 7. 11. sobota.
+ */
+
+uses(CistaDatabaze::class);
+
+beforeEach(fn () => Outbound::registerTestModules());
+afterEach(fn () => Outbound::resetClock());
+
+/**
+ * Pustí `$script` v procesu, počká, až čeká na zámek nastavení firmy, mezitím řemeslníkovo
+ * „smí“ zapíše přímo do nastavení a zámek pustí; vrátí skončený proces.
+ *
+ * @param  list<string>  $args
+ */
+function whileSettingsChange(Company $company, string $script, array $args): Process
+{
+    $owner = DB::connection(Connections::OWNER);
+    $key = TransactionLock::key('outbound_settings', $company->id);
+    $owner->select('select pg_advisory_lock(hashtextextended(?, 0))', [$key]);
+    try {
+        $process = AppProcess::start($script, $args);
+        AppProcess::waitUntilBlocked('outbound_settings_lock_test', 1, [$process]);
+        $owner->table('outbound_settings')->where('company_id', $company->id)->update(['weekend_reminders' => true]);
+    } finally {
+        $owner->select('select pg_advisory_unlock(hashtextextended(?, 0))', [$key]);
+    }
+    $process->wait();
+    expect($process->isSuccessful())->toBeTrue($process->getErrorOutput());
+
+    return $process;
+}
+
+function lockTestCompany(): Company
+{
+    $a = Firmy::vytvor('Hájek podlahy');
+    Outbound::window($a, array_fill_keys([1, 2, 3, 4, 5], InitiationWindow::DAYTIME) + [6 => [], 7 => []]);
+
+    return $a;
+}
+
+it('zařazení počká na změnu nastavení: připomínka v sobotu po souběžném „smí“ nezůstane zdržená', function () {
+    $a = lockTestCompany();
+    Outbound::at('2026-11-07 10:00');
+    $customer = Outbound::customer($a, 'sms');
+
+    $process = whileSettingsChange($a, <<<'PHP'
+        $now = Carbon\CarbonImmutable::parse('2026-11-07 10:00', 'Europe/Prague');
+        Carbon\Carbon::setTestNow($now);
+        Carbon\CarbonImmutable::setTestNow($now);
+        Illuminate\Support\Facades\DB::statement("set application_name = 'outbound_settings_lock_test'");
+        $result = app(App\Domain\Rooms\Outbound\CustomerOutbox::class)->send(
+            App\Domain\Actions\Actor::assistant($argv[1]), $argv[2], Tests\Support\Outbound::appointmentReminder('2026-11-07 12:00'),
+            App\Domain\Rooms\InitiatedBy::Assistant, 'test:settings-lock', null,
+        );
+        echo json_encode($result->data);
+        PHP, [$a->id, $customer['room']]);
+    $queued = json_decode(trim($process->getOutput()), true);
+
+    expect($queued['held_until'])->toBeNull()
+        ->and(Outbound::message($a, $queued['message_id'])->held_until)->toBeNull();
+});
+
+it('převzetí počká na změnu nastavení: zpráva zdržená až při převzetí v pátek po 18:00 čeká jen do soboty 8:00', function () {
+    $a = lockTestCompany();
+    Outbound::at('2026-11-06 17:59:30');
+    $customer = Outbound::customer($a, 'sms');
+    $message = Outbound::queued($a, Outbound::send($a, $customer['room'], Outbound::appointmentReminder('2026-11-07 12:00'), InitiatedBy::Assistant));
+
+    whileSettingsChange($a, <<<'PHP'
+        $now = Carbon\CarbonImmutable::parse('2026-11-06 18:01', 'Europe/Prague');
+        Carbon\Carbon::setTestNow($now);
+        Carbon\CarbonImmutable::setTestNow($now);
+        Illuminate\Support\Facades\DB::statement("set application_name = 'outbound_settings_lock_test'");
+        app(App\Domain\Rooms\Outbound\Dispatch\Dispatcher::class)->dispatchQueued($argv[1], $argv[2]);
+        PHP, [$a->id, $message->id]);
+
+    expect(Outbound::zulu(Outbound::message($a, $message->id)->held_until))->toBe('2026-11-07 07:00');
+});

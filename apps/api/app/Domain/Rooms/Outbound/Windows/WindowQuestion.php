@@ -12,15 +12,15 @@ use Carbon\CarbonImmutable;
 /**
  * Otázka řemeslníkovi na širší okno ({@see MessageWindow::wider()}): jen když zprávu do její
  * platnosti nepustí právě její okno a širší okno by ji pustilo (zeď 22–06 platí v obou).
- * Ptá se hned při zdržení (zařazení i převzetí, rozhodnutí zakladatele 3. 11. 2026 k review
- * #186: „Hned při zdržení (Doporučeno)“) a znovu při stažení po platnosti.
+ * Ptá se jen hned při zdržení (zařazení i převzetí, rozhodnutí zakladatele 3. 11. 2026 k review
+ * #186: „Hned při zdržení (Doporučeno)“); stažení po platnosti se už neptá.
  */
 final readonly class WindowQuestion
 {
     public function __construct(private QuietHours $quietHours) {}
 
     /** Jméno otázky ({@see Widening::$question}), nebo `null` = není se nač ptát. */
-    public function of(Company $company, MessageWindow $window, CarbonImmutable $from, ?CarbonImmutable $until): ?string
+    private function of(Company $company, MessageWindow $window, CarbonImmutable $from, ?CarbonImmutable $until): ?string
     {
         if ($until === null) {
             return null;

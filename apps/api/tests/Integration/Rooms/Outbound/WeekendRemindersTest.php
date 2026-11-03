@@ -105,3 +105,20 @@ it('řemeslník odpoví „ponechat“: zdržená připomínka neodejde, ve lhů
         ->and(Outbound::proposals($a))->toHaveCount(1)
         ->and(blockedQuestions($a))->toBe(0);
 });
+
+it('řemeslník odpoví „ponechat“ a další připomínka se zdrží dřív, než se odpověď provede: otázka zůstane jedna', function () {
+    $a = companyWithForbiddenWeekend();
+    Outbound::at('2026-11-07 10:00');
+    $novak = Outbound::customer($a, 'sms');
+    $dvorak = Outbound::customer($a, 'sms', '+420602111222');
+    weekendReminder($a, $novak, '2026-11-07 12:00');
+    app(EventConsumers::class)->run();
+
+    Proposals::answer($a, Proposals::tradesman($a), Outbound::proposals($a)[0]->id, ['option' => 'keep']);
+    weekendReminder($a, $dvorak, '2026-11-07 12:00');
+    app(EventConsumers::class)->run();
+
+    expect(CompanyContext::run($a->id, fn () => OutboundSettings::query()->first()?->weekend_reminders))->toBeFalse()
+        ->and(Outbound::proposals($a))->toHaveCount(1)
+        ->and(blockedQuestions($a))->toBe(0);
+});

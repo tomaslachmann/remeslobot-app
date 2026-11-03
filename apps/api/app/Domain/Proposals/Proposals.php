@@ -54,15 +54,16 @@ final readonly class Proposals
     }
 
     /**
-     * Je ve firmě z kontextu otevřený návrh typu `$type`, jehož obsah obsahuje `$payload`
-     * (třeba otázka `{"kind": "weekend_reminders"}`)? Pro moduly, které se na totéž ptají jednou
-     * na firmu, ne jednou na místnost.
+     * Zeptal se už ve firmě z kontextu někdo návrhem typu `$type`, jehož obsah obsahuje `$payload`
+     * (třeba otázka `{"kind": "weekend_reminders"}`), a otázka platí: je otevřená, nebo na ni
+     * řemeslník odpověděl? Stažená se nepočítá. Pro moduly, které se na totéž ptají jednou na
+     * firmu: po odpovědi se neptají znovu, ani když se odpověď ještě neprovedla (review #186, kolo 6).
      *
      * @param  array<string, mixed>  $payload
      */
-    public function hasOpen(string $type, array $payload): bool
+    public function wasAsked(string $type, array $payload): bool
     {
-        return Proposal::query()->where('type', $type)->whereIn('status', ProposalStatus::open())
+        return Proposal::query()->where('type', $type)->whereIn('status', [...ProposalStatus::open(), ProposalStatus::Answered])
             ->whereRaw('payload @> ?::jsonb', [json_encode($payload, JSON_THROW_ON_ERROR)])->exists();
     }
 

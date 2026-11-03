@@ -21,8 +21,9 @@ interface MessageWindow extends Named
 
     /**
      * Širší okno, které by řemeslník mohl dovolit, s otázkou na něj; `null`, když se není nač
-     * ptát (okno je plné, nebo řemeslník už odpověděl). Převzetí se zeptá, jen když zprávu
-     * zastavilo právě tohle okno a širší by ji pustilo.
+     * ptát (okno je plné, nebo řemeslník už odpověděl). Zařazení i převzetí se zeptají hned při
+     * zdržení ({@see WindowQuestion}), jen když zprávu do platnosti nepustí právě tohle okno a
+     * širší by ji pustilo.
      */
     public function wider(Company $company): ?Widening;
 }

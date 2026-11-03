@@ -27,7 +27,7 @@ Zkratka **[A]** u tabulky znamená kořen agregátu: jedna transakce mění prá
 
 ### Uživatelské tabulky (#100)
 
-`users` zpřístupňuje jen ID a jméno, kolegům výhradně přes aktivní členství. `user_identities` je přístupná jen vlastníkovi; do zavedení ověřování v #13 ji aplikace nesmí zapisovat. `UserAction` vlastní uživatel, jeho záznam je v `user_action_invocations`. `memberships` zůstává firemní tabulkou; pozvaný vidí vlastní členství a jen on je smí přijmout. Middleware #13 musí před nastavením firemního kontextu ověřit aktivní členství; výjimkou je úzce vymezené přijetí vlastní čekající pozvánky po ověření uživatele.
+`users` zpřístupňuje jen ID a jméno, kolegům výhradně přes aktivní členství. `user_identities` je přístupná jen vlastníkovi; aplikace do ní smí jen vkládat identitu, kterou v téže transakci ověřil způsob přihlášení (politika `user_identity_verified` a příznak `app.verified_identity`, #13), měnit ani mazat ne. `UserAction` vlastní uživatel, jeho záznam je v `user_action_invocations`. `memberships` zůstává firemní tabulkou; pozvaný vidí vlastní členství a jen on je smí přijmout. Middleware #13 musí před nastavením firemního kontextu ověřit aktivní členství; výjimkou je úzce vymezené přijetí vlastní čekající pozvánky po ověření uživatele.
 
 ## 2. Firma a přístupy
 
@@ -50,7 +50,12 @@ erDiagram
 | `user_identities` | `user_id`, `kind`, `identifier`, `verified_at` | jen vlastník; ověřený identifikátor je unikátní pro druh; neověřený nelze použít k přihlášení |
 | `user_action_invocations` | `user_id`, `actor_kind`, `actor_id`, `command_type`, `input`, `idempotency_key`, `outcome`, `result` | uživatelský záznam, RLS podle vlastníka; idempotence v rámci uživatele |
 | `memberships` | `user_id`, `role` (`owner`, `member`), `state` (`pending`, `active`) | přijetí jen pozvaným; pilot: jeden owner na firmu |
-| `devices` | `user_id`, `platform`, `push_token`, `live_activity_token`, `signing_public_key`, `key_created_at`, `revoked_at` | klíč pro podpis peněžních akcí vzniká v Secure Enclave / Keystore; server drží jen veřejný |
+| `devices` | `user_id`, `platform`, `push_token`, `live_activity_token`, `signing_public_key`, `key_created_at` | ID generuje telefon; zařízení jiného uživatele si nikdo nepřivlastní; odhlášení zařízení smaže i s push tokenem (rozhodnutí zakladatele v #13); klíč pro podpis peněžních akcí vzniká v Secure Enclave / Keystore, server drží jen veřejný (#13 zavádí `platform`, `push_token`, zbytek #50) |
+| `access_tokens` | `user_id`, `device_id`, `token_hash`, `last_used_at` | jen SHA-256 tokenu; token patří zařízení téhož uživatele (složený cizí klíč); vyprší po 90 dnech nečinnosti a použití ho prodlouží (rozhodnutí zakladatele v #13, `sign_in.token`); nové přihlášení na zařízení jeho dřívější tokeny smaže |
+| `user_consents` | `user_id`, `kind`, `version`, `given_at` | povinné souhlasy z registru při registraci, s verzí textu |
+| `sign_in_codes` | `phone_hash`, `code_hash`, `expires_at`, `sent_at`, `sent_count`, `sent_window_start` | technická tabulka bez RLS; jen HMAC otisky; denní strop SMS na číslo; retence `sign-in:prune` |
+| `sign_in_locks` | `key_hash`, `failed_attempts`, `window_start`, `locked_until` | technická tabulka bez RLS; zámky špatných kódů podle otisku klíče: 5 pokusů zamkne číslo pro adresu (IPv6 /64) a pro zařízení, 20 za hodinu ze všech adres ho zamkne pro všechny, vždy na 15 min (rozhodnutí zakladatele v #13) |
+| `sign_in_nonces` | `nonce_hash`, `expires_at` | technická tabulka bez RLS; jednorázový nonce pro Apple a Google (jen otisk); retence `sign-in:prune` |
 | `subscriptions` [A] | `plan`, `price_point`, `minutes_included`, `minutes_used_period`, `overage_cap`, `period_start`, `trial_ends_at` | minuty se počítají z hovorů, ne ručně |
 | `access_grants` [A] | `kind` (`calendar`, `call_forwarding`, `contacts`, `mailbox`, `bank`, `location`, `gallery`, `notifications`), `state` (`offered`, `granted`, `declined`, `revoked`), `snoozed_until`, `scope_note` | jeden živý záznam na `(company, kind)`; „Teď ne“ = `declined` + `snoozed_until` |
 

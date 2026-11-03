@@ -121,5 +121,6 @@ it('firma může při založení zvolit region pro národní čísla', function 
     $identifier = CompanyContext::run($companyId, fn () => app(IdentifierTypes::class)->identify('phone', '0905123456'));
 
     expect($result->ok())->toBeTrue()->and($identifier->value)->toBe('+421905123456')
-        ->and(fn () => new CreateCompany('invalid-company', 'Firma', 'XX'))->toThrow(InvalidArgumentException::class, 'Neplatný telefonní region');
+        ->and(app(Actions::class)->run(Actor::system($invalid = (string) Str::uuid7()), new CreateCompany('invalid-company', 'Firma', 'XX'))->data['code'])->toBe('invalid_phone_region')
+        ->and(CompanyContext::run($invalid, fn () => DB::table('action_invocations')->count()))->toBe(0);
 });

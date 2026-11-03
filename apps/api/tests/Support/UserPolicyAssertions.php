@@ -26,6 +26,10 @@ final class UserPolicyAssertions
         if ($name === 'users') {
             array_unshift($names, 'user_company_select');
         }
+        if ($name === 'user_identities') {
+            $names[] = 'user_identity_verified';
+            sort($names);
+        }
         expect(array_keys($byName))->toBe($names, "{$name}: nečekané politiky");
         $column = $name === 'users' ? 'id' : 'user_id';
         $owner = "({$column} = (NULLIF(current_setting('app.user_id'::text, true), ''::text))::uuid)";
@@ -33,6 +37,15 @@ final class UserPolicyAssertions
         $write = "({$owner} AND {$action})";
         foreach ($byName as $policy) {
             expect($policy->roles)->toBe('{public}');
+        }
+        if ($name === 'user_identities') {
+            // Restriktivní: vložit jde jen identitu ověřenou v téže transakci (#13).
+            $verified = DB::selectOne("select permissive, cmd, with_check from pg_policies where tablename = 'user_identities' and policyname = 'user_identity_verified'");
+            expect((array) $verified)->toBe([
+                'permissive' => 'RESTRICTIVE', 'cmd' => 'INSERT',
+                'with_check' => "((((kind)::text || ':'::text) || (identifier)::text) = current_setting('app.verified_identity'::text, true))",
+            ]);
+            unset($byName['user_identity_verified']);
         }
         expect($byName['user_select']->qual)->toBe($owner)
             ->and($byName['user_delete']->qual)->toBe($write)
@@ -52,7 +65,9 @@ final class UserPolicyAssertions
             expect(DB::scalar('select has_table_privilege(?, ?, ?)', [Roles::APP, 'users', 'DELETE']))->toBeFalse();
         }
         if ($name === 'user_identities') {
-            foreach (['INSERT', 'UPDATE', 'DELETE'] as $privilege) {
+            // Ověřenou identitu zapisuje jen registrace a doplnění telefonu (#13); měnit ani mazat ji aplikace nesmí.
+            expect(DB::scalar('select has_table_privilege(?, ?, ?)', [Roles::APP, $name, 'INSERT']))->toBeTrue();
+            foreach (['UPDATE', 'DELETE'] as $privilege) {
                 expect(DB::scalar('select has_table_privilege(?, ?, ?)', [Roles::APP, $name, $privilege]))->toBeFalse();
             }
         }

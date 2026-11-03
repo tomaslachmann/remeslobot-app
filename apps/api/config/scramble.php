@@ -1,6 +1,7 @@
 <?php
 
 use Dedoc\Scramble\Http\Middleware\RestrictedDocsAccess;
+use Dedoc\Scramble\SecurityDocumentation\MiddlewareAuthSecurityStrategy;
 
 return [
     /*
@@ -183,5 +184,6 @@ return [
      * ],
      */
     // 'security_strategy' => \Dedoc\Scramble\SecurityDocumentation\MiddlewareAuthSecurityStrategy::class,
-    'security_strategy' => null,
+    // Bearer token mobilu (#13) na routách s middlewarem `user`; ostatní jsou veřejné.
+    'security_strategy' => [MiddlewareAuthSecurityStrategy::class, ['middleware' => ['user']]],
 ];

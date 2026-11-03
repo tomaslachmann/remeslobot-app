@@ -88,20 +88,8 @@ return new class extends Migration
         DB::statement("create unique index user_action_invocations_idempotency on user_action_invocations (user_id, idempotency_key) where outcome in ('pending', 'ok', 'conflict')");
         UserTable::enableRls('user_action_invocations');
 
-        $ownerName = DB::scalar('select current_user');
-        assert(is_string($ownerName));
-        if (DB::scalar("select pg_has_role(?, ?, 'MEMBER')", [Roles::APP, $ownerName]) === true) {
-            throw new LogicException('Aplikační role nesmí být členem role vlastníka přihlašovacích funkcí.');
-        }
-        if (DB::scalar('select rolsuper or rolbypassrls from pg_roles where rolname = ?', [$ownerName]) !== true) {
-            throw new LogicException('Vlastník přihlašovacích funkcí musí mít BYPASSRLS.');
-        }
         foreach (['phone', 'apple', 'google'] as $provider) {
-            DB::statement("create or replace function public.find_user_id_by_{$provider}(identifier text) returns uuid
-                language sql stable security definer set search_path = pg_catalog, pg_temp
-                as 'select user_id from public.user_identities where kind = ''{$provider}'' and user_identities.identifier = \$1 and verified_at is not null'");
-            DB::statement("revoke all on function public.find_user_id_by_{$provider}(text) from public");
-            DB::statement("grant execute on function public.find_user_id_by_{$provider}(text) to {$role}");
+            UserTable::lookupFunction("find_user_id_by_{$provider}", "select user_id from public.user_identities where kind = '{$provider}' and user_identities.identifier = \$1 and verified_at is not null");
         }
         Schema::dropIfExists('sessions');
     }

@@ -11,6 +11,7 @@ use Illuminate\Support\Facades\DB;
 use Tests\Support\Akce\RejectUser;
 use Tests\Support\Akce\UpdateUserName;
 use Tests\Support\Akce\VlozRadek;
+use Tests\Support\CheckConstraints;
 use Tests\Support\Firmy;
 
 it('zapíše uživatelskou akci bez jakékoli firmy', function () {
@@ -81,9 +82,7 @@ it('odmítnutá uživatelská akce má stejný kontrakt a opakování jako firem
 });
 
 it('uživatelský záznam přijímá stejné výsledky akce jako firemní', function () {
-    $check = (string) DB::scalar("select pg_get_constraintdef(oid) from pg_constraint where conname = 'user_action_invocations_outcome_check'");
-    preg_match_all("/'([^']+)'/", $check, $values);
-    expect($values[1])->toEqualCanonicalizing(array_column(Outcome::cases(), 'value'));
+    expect(CheckConstraints::values('user_action_invocations_outcome_check'))->toEqualCanonicalizing(array_column(Outcome::cases(), 'value'));
 });
 
 it('povolí obecné klíče, které nejsou údaji účtu', function () {

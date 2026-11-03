@@ -1,0 +1,17 @@
+<?php
+
+use App\Domain\Sms\Drivers\SmsDrivers;
+use App\Domain\Users\Consents\Consents;
+use App\Domain\Users\Methods\SignInMethods;
+use Tests\Support\Arch\RegistryModules;
+
+it('registry obsahují všechny moduly ze svých podsložek', function () {
+    expect(app(SignInMethods::class)->names())->toEqualCanonicalizing(RegistryModules::names('app/Domain/Users', ['Methods']))
+        ->and(app(Consents::class)->names())->toEqualCanonicalizing(RegistryModules::names('app/Domain/Users', ['Consents']))
+        ->and(app(SmsDrivers::class)->names())->toEqualCanonicalizing(RegistryModules::names('app/Domain/Sms', ['Drivers']));
+});
+
+it('registrace vyžaduje všechny registrované souhlasy a uloží jejich verze', function () {
+    expect(app(Consents::class)->missingFrom(['terms']))->toBe(['ai_assistant'])
+        ->and(app(Consents::class)->missingFrom(['terms', 'ai_assistant']))->toBe([]);
+});

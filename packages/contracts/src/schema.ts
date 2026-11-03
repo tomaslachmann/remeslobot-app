@@ -4,6 +4,43 @@
  */
 
 export interface paths {
+    "/companies/{company}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Firma, ve které má přihlášený uživatel aktivní členství, a jeho role v ní */
+        get: operations["companies.show"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/devices/{device}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        /**
+         * Zaregistruje zařízení přihlášeného uživatele, nebo změní jeho platformu a push token
+         * @description ID zařízení vygeneruje aplikace. Zařízení jiného uživatele = 404.
+         */
+        put: operations["devices.update"];
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/health": {
         parameters: {
             query?: never;
@@ -21,11 +58,228 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/me": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Přihlášený uživatel, co mu chybí (`phone`) a jeho firmy s rolí */
+        get: operations["me"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/me/identities/{method}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Doplní přihlášenému uživateli ověřenou identitu (typicky telefon po registraci přes
+         *     Apple či Google; kód pošle `/auth/phone/code`). Identita jiného uživatele = `identity_taken`
+         */
+        post: operations["me.identities"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/auth/nonce": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Jednorázový nonce pro přihlášení přes Apple nebo Google
+         * @description Aplikace předá poskytovateli (Apple i Google) jeho SHA-256 v hex, takže ID token nese jen
+         *     otisk; surový nonce pak pošle spolu s ID tokenem na `/auth/{method}`. To je požadavek
+         *     našeho kontraktu, ne poskytovatelů. Platí jednou a krátce (`expires_in`).
+         */
+        post: operations["auth.nonce"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/auth/phone/code": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Pošle kód z SMS pro přihlášení či registraci telefonem
+         * @description Pro přihlášení i pro doplnění telefonu (`/me/identities/phone`). Odpověď neprozradí,
+         *     jestli číslo patří existujícímu uživateli.
+         */
+        post: operations["auth.phone.code"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/auth/{method}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Přihlášení či registrace (telefon s kódem z SMS, Apple, Google)
+         * @description Telefon posílá `phone` a `code` (kód z `/auth/phone/code`), Apple a Google `id_token`.
+         *     Nový uživatel musí poslat všechny souhlasy, jinak dostane `consents_required` a kód
+         *     z SMS platí dál; registrace založí i firmu s ním jako vlastníkem (201). Po registraci
+         *     přes Apple či Google chybí telefon (`missing`). Pět špatných kódů zamkne číslo na
+         *     15 minut (`locked`, `Retry-After`). Apple a Google posílají i `nonce` z `/auth/nonce`.
+         *     Zařízení, které patří jinému přihlášenému uživateli, vrací `device_taken`; aplikace pak
+         *     vygeneruje nové ID zařízení (po odhlášení je zařízení volné).
+         */
+        post: operations["auth.sign-in"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/auth/token": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post?: never;
+        /**
+         * Odhlášení: smaže tokeny zařízení z požadavku i zařízení samotné (s push tokenem)
+         * @description Zařízení se tím uvolní a na stejném telefonu se může přihlásit kdokoli další.
+         */
+        delete: operations["auth.sign-out"];
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
 }
 export type webhooks = Record<string, never>;
 export interface components {
-    schemas: never;
-    responses: never;
+    schemas: {
+        /** CompanyMembershipResource */
+        CompanyMembershipResource: {
+            id: string;
+            name: string;
+            /** @enum {string} */
+            role: "owner" | "member";
+        };
+        /** DeviceRequest */
+        DeviceRequest: {
+            platform: components["schemas"]["Platform"];
+            /** @description APNs/FCM token; null = zařízení oznámení nechce. */
+            push_token: string | null;
+        };
+        /** IdentityRequest */
+        IdentityRequest: {
+            phone?: string;
+            code?: string;
+            id_token?: string;
+            nonce?: string;
+        };
+        /** PhoneRequest */
+        PhoneRequest: {
+            phone: string;
+        };
+        /**
+         * Platform
+         * @description Platforma zařízení, na kterém běží mobilní aplikace.
+         * @enum {string}
+         */
+        Platform: "ios" | "android";
+        /**
+         * SignInRequest
+         * @description Přihlášení libovolným způsobem: údaje podle modulu způsobu ({@see CredentialsRules}),
+         *     zařízení a souhlasy (povinné jen pro registraci nového uživatele).
+         */
+        SignInRequest: {
+            phone?: string;
+            code?: string;
+            id_token?: string;
+            nonce?: string;
+            /** @description Jméno posílá Apple jen při prvním přihlášení. */
+            name?: string | null;
+            device: {
+                /** Format: uuid */
+                id: string;
+                platform: components["schemas"]["Platform"];
+            };
+            consents?: ("terms" | "ai_assistant")[];
+        };
+    };
+    responses: {
+        /** @description Validation error */
+        ValidationException: {
+            headers: {
+                [name: string]: unknown;
+            };
+            content: {
+                "application/json": {
+                    /** @description Errors overview. */
+                    message: string;
+                    /** @description A detailed description of each field that failed validation. */
+                    errors: {
+                        [key: string]: string[];
+                    };
+                };
+            };
+        };
+        /** @description Not found */
+        ModelNotFoundException: {
+            headers: {
+                [name: string]: unknown;
+            };
+            content: {
+                "application/json": {
+                    /** @description Error overview. */
+                    message: string;
+                };
+            };
+        };
+        /** @description Not found */
+        NotFoundHttpException: {
+            headers: {
+                [name: string]: unknown;
+            };
+            content: {
+                "application/json": {
+                    /** @description Error overview. */
+                    message: string;
+                };
+            };
+        };
+    };
     parameters: never;
     requestBodies: never;
     headers: never;
@@ -33,6 +287,57 @@ export interface components {
 }
 export type $defs = Record<string, never>;
 export interface operations {
+    "companies.show": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                company: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description `CompanyMembershipResource` */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["CompanyMembershipResource"];
+                };
+            };
+        };
+    };
+    "devices.update": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                device: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["DeviceRequest"];
+            };
+        };
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        id: string;
+                    };
+                };
+            };
+            404: components["responses"]["NotFoundHttpException"];
+            422: components["responses"]["ValidationException"];
+        };
+    };
     health: {
         parameters: {
             query?: never;
@@ -52,6 +357,255 @@ export interface operations {
                         status: "ok";
                     };
                 };
+            };
+        };
+    };
+    me: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        id: string;
+                        name: string | null;
+                        missing: string[];
+                        companies: components["schemas"]["CompanyMembershipResource"][];
+                    };
+                };
+            };
+            404: components["responses"]["ModelNotFoundException"];
+        };
+    };
+    "me.identities": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                method: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: {
+            content: {
+                "application/json": components["schemas"]["IdentityRequest"];
+            };
+        };
+        responses: {
+            /** @description No content */
+            204: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        message: string;
+                        code: string;
+                        retry_after: number | null;
+                    };
+                };
+            };
+            422: components["responses"]["ValidationException"];
+            429: {
+                headers: {
+                    "Retry-After"?: string;
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        message: string;
+                        code: string;
+                        retry_after: number | null;
+                    };
+                };
+            };
+        };
+    };
+    "auth.nonce": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            201: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        nonce: string;
+                        expires_in: number;
+                    };
+                };
+            };
+            /** @description Příliš mnoho požadavků z jedné adresy (`rate_limited`). */
+            429: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        message: string;
+                        code: string;
+                        retry_after: number | null;
+                    };
+                };
+            };
+        };
+    };
+    "auth.phone.code": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["PhoneRequest"];
+            };
+        };
+        responses: {
+            202: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        expires_in: number;
+                        resend_after: number;
+                    };
+                };
+            };
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        message: string;
+                        code: string;
+                        retry_after: number | null;
+                    };
+                };
+            };
+            422: components["responses"]["ValidationException"];
+            429: {
+                headers: {
+                    "Retry-After"?: string;
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        message: string;
+                        code: string;
+                        retry_after: number | null;
+                    };
+                };
+            };
+        };
+    };
+    "auth.sign-in": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                method: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["SignInRequest"];
+            };
+        };
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        token: string;
+                        user_id: string;
+                        registered: boolean;
+                        missing: string[];
+                    };
+                };
+            };
+            201: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        token: string;
+                        user_id: string;
+                        registered: boolean;
+                        missing: string[];
+                    };
+                };
+            };
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        message: string;
+                        code: string;
+                        retry_after: number | null;
+                    };
+                };
+            };
+            422: components["responses"]["ValidationException"];
+            429: {
+                headers: {
+                    "Retry-After"?: string;
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        message: string;
+                        code: string;
+                        retry_after: number | null;
+                    };
+                };
+            };
+        };
+    };
+    "auth.sign-out": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description No content */
+            204: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
             };
         };
     };

@@ -43,3 +43,6 @@ Artisan::command('files:clean-temporary', function (ObjectStore $store): int {
     return Command::SUCCESS;
 });
 Schedule::command('files:clean-temporary')->daily()->onOneServer()->withoutOverlapping(10);
+
+// Retence kódů z SMS a nonce pro přihlášení (#13, ADR 0040).
+Schedule::command('sign-in:prune')->hourly()->withoutOverlapping(5);

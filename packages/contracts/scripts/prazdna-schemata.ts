@@ -36,8 +36,8 @@ export function findUnspecifiedSchemas(document: unknown): string[] {
 const LISTS = ['allOf', 'anyOf', 'oneOf', 'prefixItems'] as const;
 const CHILDREN = ['items', 'additionalProperties', 'unevaluatedItems', 'unevaluatedProperties'] as const;
 const NON_TYPE_CHILDREN = ['not', 'if', 'then', 'else', 'contains', 'propertyNames'] as const;
-const MAPS = ['properties', 'patternProperties'] as const;
-const NON_TYPE_MAPS = ['$defs', 'dependentSchemas'] as const;
+const MAPS = ['properties', 'patternProperties', '$defs'] as const;
+const NON_TYPE_MAPS = ['dependentSchemas'] as const;
 const TYPE_KEYS = new Set([
   '$ref', '$dynamicRef', 'type', 'enum', 'const', 'allOf', 'anyOf', 'oneOf',
   'properties', 'patternProperties', 'additionalProperties', 'items', 'prefixItems',

@@ -10,12 +10,19 @@ use InvalidArgumentException;
  */
 final readonly class Transcript
 {
+    /** @var non-empty-list<TranscriptSegment> */
+    private array $segments;
+
     /** @var array<string, int> pořadí segmentu podle `segment_id` */
     private array $positions;
 
-    /** @param  non-empty-list<TranscriptSegment>  $segments */
-    public function __construct(private array $segments)
+    /** @param  list<TranscriptSegment>  $segments */
+    public function __construct(array $segments)
     {
+        if ($segments === []) {
+            throw new InvalidArgumentException('Přepis okna nemá žádný segment.');
+        }
+
         $positions = [];
 
         foreach ($segments as $position => $segment) {
@@ -26,6 +33,7 @@ final readonly class Transcript
             $positions[$segment->id] = $position;
         }
 
+        $this->segments = $segments;
         $this->positions = $positions;
     }
 
@@ -48,6 +56,6 @@ final readonly class Transcript
     /** Poslední segment, který model v okně viděl. */
     public function last(): TranscriptSegment
     {
-        return $this->segments[array_key_last($this->segments)];
+        return $this->segments[count($this->segments) - 1];
     }
 }

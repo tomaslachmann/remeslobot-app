@@ -3,57 +3,51 @@
 namespace App\Domain\Crystallization\Transcript;
 
 use IntlChar;
+use InvalidArgumentException;
+use Normalizer;
 
-/** Finální segment přepisu diktátu s `segment_id` od providera přepisu. */
+/**
+ * Finální segment přepisu diktátu s `segment_id` od providera přepisu.
+ *
+ * Text se normalizuje jednou, tady při vzniku segmentu, a to jen do Unicode NFC (složené
+ * `č` je jeden znak). Bílé znaky ani velikost písmen se nemění: model dostane přesně tento
+ * text a rozsah opravy se kontroluje nad ním, takže oba počítají znaky ve stejném řetězci.
+ */
 final readonly class TranscriptSegment
 {
-    public function __construct(public string $id, public string $text) {}
+    public string $text;
+
+    public function __construct(public string $id, string $text)
+    {
+        $normalized = Normalizer::normalize($text, Normalizer::FORM_C);
+
+        if (! is_string($normalized)) {
+            throw new InvalidArgumentException("Segment {$id} nemá platný text v UTF-8.");
+        }
+
+        $this->text = $normalized;
+    }
 
     /**
-     * Je rozsah znaků `[from, to)` neprázdný, uvnitř segmentu a cituje víc než mezery?
+     * Je rozsah `[from, to)` neprázdný, uvnitř textu segmentu a cituje víc než bílé znaky?
      *
-     * Kód text nečte: jediná normalizace je sloučení běhů bílých znaků do jedné mezery
-     * a ořez okrajů (návrh §3.3, M1). Rozsah se počítá nad takto normalizovaným textem,
-     * velikost písmen na délku vliv nemá.
+     * Jednotka jsou kódové body Unicode v textu {@see self::$text} (NFC), tedy přesně v tom
+     * textu, který dostal model. Kód text nečte, jen počítá znaky.
      */
     public function contains(int $from, int $to): bool
     {
-        $characters = $this->normalized();
+        $characters = mb_str_split($this->text);
 
         if ($from < 0 || $to <= $from || $to > count($characters)) {
             return false;
         }
 
         foreach (array_slice($characters, $from, $to - $from) as $character) {
-            if ($character !== ' ') {
+            if (! IntlChar::isUWhiteSpace($character)) {
                 return true;
             }
         }
 
         return false;
-    }
-
-    /** @return list<string> znaky textu s běhy bílých znaků sloučenými do jedné mezery, bez okrajových */
-    private function normalized(): array
-    {
-        $characters = [];
-        $pendingSpace = false;
-
-        foreach (mb_str_split($this->text) as $character) {
-            if (IntlChar::isUWhiteSpace($character)) {
-                $pendingSpace = $characters !== [];
-
-                continue;
-            }
-
-            if ($pendingSpace) {
-                $characters[] = ' ';
-                $pendingSpace = false;
-            }
-
-            $characters[] = $character;
-        }
-
-        return $characters;
     }
 }

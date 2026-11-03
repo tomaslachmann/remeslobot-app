@@ -5,6 +5,9 @@ namespace App\Domain\Crystallization\Discards;
 /** Proč stabilizátor položku z okna zahodil; zapisuje se do tahu a měří v evalu. */
 enum DiscardReason: string
 {
+    /** Slot v řádku, jehož `row_id` blok nezná (ADR 0042, M2). */
+    case UnknownRow = 'unknown_row';
+
     /** Zamčený slot kód nemění nikdy. */
     case Locked = 'locked';
 
@@ -17,7 +20,7 @@ enum DiscardReason: string
     /** Oprava odkazuje na segment, který přišel před ztuhnutím slotu nebo s ním. */
     case SegmentBeforeFreeze = 'segment_before_freeze';
 
-    /** Rozsah opravy není uvnitř segmentu, nebo cituje jen mezery. */
+    /** Rozsah opravy není uvnitř textu segmentu, nebo cituje jen bílé znaky. */
     case RangeOutsideSegment = 'range_outside_segment';
 
     /** Oprava bez změny téhož slotu ve stejném okně. */

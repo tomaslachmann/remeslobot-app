@@ -4,21 +4,26 @@ namespace Tests\Support\Crystallization;
 
 use App\Domain\Crystallization\Block;
 use App\Domain\Crystallization\Delta\Delta;
+use App\Domain\Crystallization\Delta\NewRow;
 use App\Domain\Crystallization\Delta\SlotChange;
 use App\Domain\Crystallization\Delta\SlotCorrection;
 use App\Domain\Crystallization\DictationWindow;
 use App\Domain\Crystallization\Discards\DiscardedEntry;
 use App\Domain\Crystallization\Sentences\SentenceKinds;
+use App\Domain\Crystallization\Sentences\ValueContext;
 use App\Domain\Crystallization\Slots\SlotQuestion;
 use App\Domain\Crystallization\Slots\SlotValue;
 use App\Domain\Crystallization\Stabilizer;
 use App\Domain\Crystallization\Transcript\Transcript;
 use App\Domain\Crystallization\Transcript\TranscriptSegment;
 use App\Domain\Crystallization\WindowResult;
+use App\Support\Time\Timezone;
+use DateTimeImmutable;
 
 /**
  * Posloupnost oken jednoho diktátu nad stabilizátorem s {@see FakeSentenceKind}. Segmenty
- * dostávají `segment_id` `s1`, `s2`… v pořadí, v jakém přišly.
+ * dostávají `segment_id` `s1`, `s2`… v pořadí, v jakém přišly; všechna okna běží ve stejném
+ * čase {@see self::context()}.
  */
 final class DictationRun
 {
@@ -43,13 +48,19 @@ final class DictationRun
         return new SlotValue(['druh' => 'text', 'hodnota' => $value]);
     }
 
+    public static function context(): ValueContext
+    {
+        return new ValueContext(new DateTimeImmutable('2026-11-03T09:30:00Z'), Timezone::fromName('Europe/Prague'));
+    }
+
     /**
      * @param  array<string, string|null>  $changes  `zmeny`: klíč slotu → hodnota, `null` = smazat
      * @param  list<array{string, string, int, int}>  $corrections  `opravy`: slot, segment, od, do
      * @param  array<string, string>  $questions  `nejasne`: klíč slotu → otázka
      * @param  non-empty-list<string>  $segments  texty nových finálních segmentů okna
+     * @param  list<array<string, string>>  $rows  `novy_radek`: pole řádku → hodnota
      */
-    public function window(array $changes = [], array $corrections = [], array $questions = [], array $segments = ['a pak ještě dvě hodiny práce']): WindowResult
+    public function window(array $changes = [], array $corrections = [], array $questions = [], array $segments = ['a pak ještě dvě hodiny práce'], array $rows = []): WindowResult
     {
         foreach ($segments as $text) {
             $this->segment($text);
@@ -70,15 +81,14 @@ final class DictationRun
             $slotChanges,
             array_map(fn (array $correction) => new SlotCorrection(...$correction), $corrections),
             $slotQuestions,
+            array_map(fn (array $values) => new NewRow(array_map(self::value(...), $values)), $rows),
         ));
     }
 
     /** Okno se surovou deltou (property test skládá i rozporné položky). */
     public function apply(Delta $delta): WindowResult
     {
-        /** @var non-empty-list<TranscriptSegment> $segments */
-        $segments = $this->segments;
-        $result = $this->stabilizer->apply($this->block, new DictationWindow(new Transcript($segments), $delta));
+        $result = $this->stabilizer->apply($this->block, new DictationWindow(new Transcript($this->segments), $delta, self::context()));
         $this->block = $result->block;
 
         return $result;

@@ -565,7 +565,7 @@ _Kód_: Slot
 _Avoid_: políčko, pole formuláře
 
 **Stav slotu**:
-Prázdný (nic neřečeno), kandidát (hodnota je, ale ještě se může změnit), ztuhlý (přežil další kus řeči beze změny a mění ho jen výslovná oprava), nejasný (parťák se po domluvení zeptá), nebo zamčený (řemeslník na něj ťukl a nic ho nezmění).
+Prázdný (nic neřečeno), kandidát (hodnota je, ale ještě se může změnit), ztuhlý (přežil další okno diktátu beze změny a mění ho jen výslovná oprava), nejasný (parťák se po domluvení zeptá), nebo zamčený (řemeslník na něj ťukl a nic ho nezmění).
 _Kód_: SlotState (Empty, Candidate, Frozen, Unclear, Locked)
 
 **Druh věty**:

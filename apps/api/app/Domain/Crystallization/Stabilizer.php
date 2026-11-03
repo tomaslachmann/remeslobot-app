@@ -2,10 +2,13 @@
 
 namespace App\Domain\Crystallization;
 
+use App\Domain\Crystallization\Corrections\CorrectionCheck;
+use App\Domain\Crystallization\Delta\NewRow;
+use App\Domain\Crystallization\Delta\SlotChange;
+use App\Domain\Crystallization\Delta\SlotEntries;
 use App\Domain\Crystallization\Discards\DiscardedEntry;
 use App\Domain\Crystallization\Discards\DiscardReason;
-use App\Domain\Crystallization\Internal\CorrectionCheck;
-use App\Domain\Crystallization\Internal\SlotEntries;
+use App\Domain\Crystallization\Rows\RowSlot;
 use App\Domain\Crystallization\Sentences\SentenceKind;
 use App\Domain\Crystallization\Sentences\SentenceKinds;
 use App\Domain\Crystallization\Slots\Slot;
@@ -21,8 +24,7 @@ use App\Domain\Crystallization\Transcript\Transcript;
  *   prázdný slot neztuhne nikdy.
  * - Ztuhlý slot změní jen oprava ověřená {@see CorrectionCheck} se změnou téhož slotu.
  * - `nejasne` z modelu udělá nejasný slot s otázkou; zamčený slot kód nezmění.
- *
- * TODO(#267): změna s neexistujícím `row_id` se zahodí, až moduly druhů vět dodají řádky.
+ * - Nový řádek dostane `row_id` od bloku; slot v řádku, který blok nezná, se zahodí.
  */
 final readonly class Stabilizer
 {
@@ -31,12 +33,21 @@ final readonly class Stabilizer
     public function apply(Block $block, DictationWindow $window): WindowResult
     {
         $kind = $this->kinds->get($window->delta->sentenceKind);
+        $delta = $window->delta;
+        [$block, $rowChanges] = $this->addRows($block, $delta->newRows);
         $discarded = [];
         $mentioned = [];
 
-        foreach (SlotEntries::of($window->delta) as $key => $entries) {
+        foreach (SlotEntries::of([...$rowChanges, ...$delta->changes], $delta->corrections, $delta->questions) as $key => $entries) {
             $key = (string) $key;
-            [$slot, $reasons] = $this->resolve($block->slot($key), $entries, $window->transcript, $kind);
+
+            if (! $block->canHold($key)) {
+                $discarded[] = new DiscardedEntry($key, DiscardReason::UnknownRow);
+
+                continue;
+            }
+
+            [$slot, $reasons] = $this->resolve($block->slot($key), $entries, $window, $kind);
             $block = $block->with($slot);
             $mentioned[$key] = $entries->mentions();
 
@@ -49,18 +60,40 @@ final readonly class Stabilizer
     }
 
     /**
+     * Nové řádky okna: blok jim přidělí `row_id` a jejich hodnoty jdou dál jako změny slotů.
+     *
+     * @param  list<NewRow>  $newRows
+     * @return array{Block, list<SlotChange>}
+     */
+    private function addRows(Block $block, array $newRows): array
+    {
+        $changes = [];
+
+        foreach ($newRows as $row) {
+            $rowId = $block->nextRowId();
+            $block = $block->withRow($rowId);
+
+            foreach ($row->values as $field => $value) {
+                $changes[] = SlotChange::set(RowSlot::key($rowId, (string) $field), $value);
+            }
+        }
+
+        return [$block, $changes];
+    }
+
+    /**
      * Položky okna k jednomu slotu: nový slot a důvody zahozených položek.
      *
      * @return array{Slot, list<DiscardReason>}
      */
-    private function resolve(Slot $slot, SlotEntries $entries, Transcript $transcript, SentenceKind $kind): array
+    private function resolve(Slot $slot, SlotEntries $entries, DictationWindow $window, SentenceKind $kind): array
     {
-        if ($entries->conflicting) {
-            return [$slot, [DiscardReason::ConflictingEntries]];
-        }
-
         if ($slot->state === SlotState::Locked) {
             return [$slot, [DiscardReason::Locked]];
+        }
+
+        if ($entries->conflicting) {
+            return [$slot, [DiscardReason::ConflictingEntries]];
         }
 
         $frozen = $slot->state === SlotState::Frozen;
@@ -70,7 +103,7 @@ final readonly class Stabilizer
             return $this->resolveWithoutChange($slot, $entries, $frozen);
         }
 
-        if ($frozen && ($reason = CorrectionCheck::reason($slot, $entries->correction, $transcript)) !== null) {
+        if ($frozen && ($reason = CorrectionCheck::reason($slot, $entries->correction, $window->transcript)) !== null) {
             return [$slot, [$reason]];
         }
 
@@ -80,7 +113,7 @@ final readonly class Stabilizer
             $next = $next->unclear($entries->question);
         }
 
-        $ruleQuestion = $next->value === null ? null : $kind->questionFor($next->key, $next->value);
+        $ruleQuestion = $next->value === null ? null : $kind->questionFor($next->key, $next->value, $window->context);
 
         return [$ruleQuestion === null ? $next : $next->unclear($ruleQuestion), []];
     }

@@ -18,6 +18,7 @@ interface SentenceKind extends Named
     /**
      * Deterministická pravidla nad strukturovanou hodnotou, nikdy nad textem (čas 0:00–5:59,
      * čas v minulosti, množství ≤ 0): otázka, když hodnota slotu není věrohodná, jinak `null`.
+     * „V minulosti“ se počítá vůči času okna v pásmu firmy z `$context`.
      */
-    public function questionFor(string $slot, SlotValue $value): ?SlotQuestion;
+    public function questionFor(string $slot, SlotValue $value, ValueContext $context): ?SlotQuestion;
 }

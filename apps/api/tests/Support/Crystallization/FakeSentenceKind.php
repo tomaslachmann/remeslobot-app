@@ -3,6 +3,7 @@
 namespace Tests\Support\Crystallization;
 
 use App\Domain\Crystallization\Sentences\SentenceKind;
+use App\Domain\Crystallization\Sentences\ValueContext;
 use App\Domain\Crystallization\Slots\SlotQuestion;
 use App\Domain\Crystallization\Slots\SlotValue;
 
@@ -19,14 +20,18 @@ final class FakeSentenceKind implements SentenceKind
     /** @var list<string> sloty, na které stabilizátor pravidla zavolal */
     public array $checked = [];
 
+    /** @var list<ValueContext> kontext každého volání pravidel */
+    public array $contexts = [];
+
     public function name(): string
     {
         return self::NAME;
     }
 
-    public function questionFor(string $slot, SlotValue $value): ?SlotQuestion
+    public function questionFor(string $slot, SlotValue $value, ValueContext $context): ?SlotQuestion
     {
         $this->checked[] = $slot;
+        $this->contexts[] = $context;
 
         return $value->data === DictationRun::value(self::IMPLAUSIBLE)->data
             ? new SlotQuestion($slot, 'Pravidlo: hodnota není věrohodná.')

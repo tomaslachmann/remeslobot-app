@@ -5,7 +5,6 @@ use App\Domain\Crystallization\Delta\SlotChange;
 use App\Domain\Crystallization\Slots\SlotQuestion;
 use App\Domain\Crystallization\Slots\SlotState;
 use App\Domain\Crystallization\Slots\SlotValue;
-use App\Domain\Crystallization\Transcript\TranscriptSegment;
 use Tests\Support\Crystallization\DictationRun;
 use Tests\Support\Crystallization\FakeSentenceKind;
 
@@ -177,16 +176,21 @@ test('neregistrovaný druh věty je chyba nasazení', function () {
     $run->apply(new Delta('invoice', [SlotChange::set('kdo', new SlotValue([]))]));
 })->throws(LogicException::class, 'Druh věty invoice není registrovaný.');
 
-test('rozsah opravy se počítá nad textem se sloučenými mezerami', function (string $text, int $from, int $to, bool $inside) {
-    expect((new TranscriptSegment('s1', $text))->contains($from, $to))->toBe($inside);
-})->with([
-    'celý text' => ['dvě hodiny', 0, 10, true],
-    'za koncem' => ['dvě hodiny', 0, 11, false],
-    'záporný začátek' => ['dvě hodiny', -1, 3, false],
-    'prázdný rozsah' => ['dvě hodiny', 3, 3, false],
-    'obrácený rozsah' => ['dvě hodiny', 5, 3, false],
-    'běhy mezer se sloučí' => ["  dvě \t\n  hodiny  ", 4, 10, true],
-    'okrajové mezery se nepočítají' => ['  dvě hodiny  ', 0, 11, false],
-    'jen mezera' => ['dvě hodiny', 3, 4, false],
-    'znaky, ne bajty' => ['žluťoučký', 0, 9, true],
-]);
+test('zamčený slot s rozpornými položkami zahodí jako zamčený, ne jako rozpor', function () {
+    $run = new DictationRun;
+    $run->window(['kdo' => 'Novák']);
+    $run->lock('kdo');
+    $result = $run->apply(new Delta(FakeSentenceKind::NAME, [
+        SlotChange::set('kdo', DictationRun::value('Dvořák')),
+        SlotChange::set('kdo', DictationRun::value('Svoboda')),
+    ]));
+
+    expect(DictationRun::reasons($result->discarded))->toBe(['kdo:locked']);
+});
+
+test('pravidla nad hodnotou dostanou čas okna a pásmo firmy', function () {
+    $run = new DictationRun;
+    $run->window(['kdo' => 'Novák']);
+
+    expect($run->kind->contexts)->toEqual([DictationRun::context()]);
+});

@@ -2,6 +2,8 @@
 
 namespace App\Domain\Crystallization\Slots;
 
+use App\Domain\Crystallization\Rows\RowSlot;
+
 /**
  * Jedno pole bloku: hodnota, stav, u nejasného slotu otázka a u opravy předchozí hodnota
  * (`CONTEXT.md`). Neměnný; přechody vracejí nový slot.
@@ -9,7 +11,7 @@ namespace App\Domain\Crystallization\Slots;
 final readonly class Slot
 {
     /**
-     * @param  string  $key  klíč slotu ve schématu druhu věty (`kdo`, `radky[row_id].mnozstvi`…)
+     * @param  string  $key  klíč slotu (`kdo`, slot v řádku `rows[r1].mnozstvi` podle {@see RowSlot}…)
      * @param  string|null  $frozenAfter  `segment_id` posledního segmentu, který model viděl, když slot ztuhl
      */
     private function __construct(

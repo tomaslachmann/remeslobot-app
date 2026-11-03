@@ -1,6 +1,6 @@
 <?php
 
-namespace App\Domain\Crystallization\Internal;
+namespace App\Domain\Crystallization\Corrections;
 
 use App\Domain\Crystallization\Delta\SlotCorrection;
 use App\Domain\Crystallization\Discards\DiscardReason;

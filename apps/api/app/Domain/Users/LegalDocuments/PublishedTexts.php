@@ -61,12 +61,12 @@ final readonly class PublishedTexts
         foreach ($documents as $document) {
             $current = $document->current();
 
-            if (! is_file($current->path)) {
-                $problems[] = "{$this->relative($current->path)}: aktuální znění dokumentu {$document->name()} chybí.";
+            if (! $current->exists()) {
+                $problems[] = "{$current->relativeTo($this->root)}: aktuální znění dokumentu {$document->name()} chybí.";
             }
 
-            foreach (LegalText::allIn($current->directory()) as $text) {
-                $found[$this->relative($text->path)] = $text->hash();
+            foreach ($current->history() as $text) {
+                $found[$text->relativeTo($this->root)] = $text->hash();
             }
         }
 
@@ -87,12 +87,5 @@ final readonly class PublishedTexts
         }
 
         return ['added' => $problems === [] ? array_keys($added) : [], 'problems' => $problems];
-    }
-
-    private function relative(string $path): string
-    {
-        $prefix = rtrim($this->root, '/').'/';
-
-        return str_starts_with($path, $prefix) ? substr($path, strlen($prefix)) : throw new LogicException("Znění {$path} není pod {$this->root}.");
     }
 }

@@ -24,12 +24,14 @@ final readonly class LegalText
     private const string FILE_PATTERN = '/^('.self::VERSION_PATTERN.')\.([a-z]{2})\.md$/';
 
     /**
-     * @param  string  $path  soubor se zněním
+     * @param  string  $path  absolutní cesta k souboru se zněním; ven nejde, do API ani do
+     *                        dat patří jen verze, jazyk, otisk a obsah (cesta vůči repu viz
+     *                        {@see relativeTo()})
      */
     private function __construct(
         public string $version,
         public string $language,
-        public string $path,
+        private string $path,
     ) {}
 
     /**
@@ -60,15 +62,32 @@ final readonly class LegalText
         return $texts;
     }
 
-    /** Složka dokumentu se všemi jeho zněními. */
-    public function directory(): string
+    /**
+     * Všechna znění téhož dokumentu včetně tohoto, i stará.
+     *
+     * @return list<self>
+     */
+    public function history(): array
     {
-        return dirname($this->path);
+        return self::allIn(dirname($this->path));
+    }
+
+    /** Cesta k souboru se zněním vůči kořeni (repu), například pro záznam otisků. */
+    public function relativeTo(string $root): string
+    {
+        $prefix = rtrim($root, '/').'/';
+
+        return str_starts_with($this->path, $prefix) ? substr($this->path, strlen($prefix)) : throw new LogicException("Znění {$this->path} není pod {$root}.");
+    }
+
+    public function exists(): bool
+    {
+        return is_file($this->path);
     }
 
     public function content(): string
     {
-        $content = is_file($this->path) ? file_get_contents($this->path) : false;
+        $content = $this->exists() ? file_get_contents($this->path) : false;
 
         return is_string($content) ? $content : throw new LogicException("Znění {$this->path} chybí.");
     }

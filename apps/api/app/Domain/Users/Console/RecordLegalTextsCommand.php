@@ -8,7 +8,9 @@ use Illuminate\Console\Command;
 
 /**
  * Zapíše otisky nových znění právních dokumentů do záznamu vydaných znění (#176). Pouští se
- * po přidání nové verze; změněné nebo smazané vydané znění odmítne a nezapíše nic.
+ * po přidání nové verze; změněné nebo smazané vydané znění odmítne a nezapíše nic. Mimo
+ * produkci (UsersServiceProvider). Že se záznam vůči main jen rozšiřuje, hlídá CI
+ * (`scripts/check-published-legal-texts.mjs`).
  */
 final class RecordLegalTextsCommand extends Command
 {
@@ -16,9 +18,9 @@ final class RecordLegalTextsCommand extends Command
 
     protected $description = 'Zapíše otisky nových znění podmínek, souhlasů a informace o údajích.';
 
-    public function handle(LegalDocuments $documents): int
+    public function handle(LegalDocuments $documents, PublishedTexts $published): int
     {
-        $result = PublishedTexts::inRepository()->record($documents->all());
+        $result = $published->record($documents->all());
 
         foreach ($result['problems'] as $problem) {
             $this->error($problem);

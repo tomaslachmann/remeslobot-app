@@ -3,6 +3,7 @@
 use App\Domain\Users\Consents\Consents;
 use App\Domain\Users\LegalDocuments\LegalDocuments;
 use App\Domain\Users\LegalDocuments\LegalText;
+use App\Domain\Users\LegalDocuments\PublishedTexts;
 use Tests\Support\Arch\RegistryModules;
 
 /*
@@ -16,8 +17,9 @@ function legalTextHashes(): array
     $hashes = [];
 
     foreach (app(LegalDocuments::class)->all() as $document) {
-        foreach (glob($document->current()->directory().'/*') ?: [] as $path) {
-            $hashes[substr($path, strlen(base_path()) + 1)] = hash('sha256', (string) file_get_contents($path));
+        foreach ($document->current()->history() as $text) {
+            $path = $text->relativeTo(base_path());
+            $hashes[$path] = hash('sha256', (string) file_get_contents(base_path($path)));
         }
     }
 
@@ -37,12 +39,25 @@ it('vydané znění se nemění: změna textu bez nové verze neprojde', functio
 it('každý dokument ukazuje aktuální znění: verzi, jazyk, cestu a otisk ze souboru', function () {
     foreach (app(LegalDocuments::class)->all() as $document) {
         $current = $document->current();
+        $file = base_path($current->relativeTo(base_path()));
 
         expect($current->version)->toMatch('/^'.LegalText::VERSION_PATTERN.'$/')
             ->and($current->language)->toBe('cs')
-            ->and($current->path)->toBeFile()
-            ->and($current->hash())->toBe(hash('sha256', (string) file_get_contents($current->path)))
+            ->and($file)->toBeFile()
+            ->and($current->hash())->toBe(hash('sha256', (string) file_get_contents($file)))
             ->and($current->content())->not->toContain('[NÁVRH');
+    }
+});
+
+it('každé znění uvádí v hlavičce svou verzi a nová verze má jiný text než stará', function () {
+    foreach (app(LegalDocuments::class)->all() as $document) {
+        $history = $document->current()->history();
+
+        foreach ($history as $text) {
+            expect($text->content())->toMatch('/\nVerze: '.preg_quote($text->version, '/').'[ \n]/');
+        }
+
+        expect(array_unique(array_map(fn (LegalText $text) => $text->hash(), $history)))->toHaveCount(count($history));
     }
 });
 
@@ -55,8 +70,20 @@ it('souhlasy jsou právní dokumenty, informace o údajích mezi souhlasy není'
         ->and(array_values(array_diff($documents, $consents)))->toBe(['privacy_notice']);
 });
 
-it('příkaz zápisu otisků na nezměněných zněních nic nepřidá', function () {
-    $this->artisan('legal-texts:record')
-        ->doesntExpectOutputToContain('Zapsáno')
-        ->assertSuccessful();
+it('příkaz zapisuje otisky jen do záznamu z kontejneru, repo nemění', function () {
+    // Dočasná kopie záznamu: test nesmí zapsat otisk do repa, jinak by nová verze bez
+    // zapsaného otisku byla v dalším běhu zelená.
+    $record = tempnam(sys_get_temp_dir(), 'published');
+    copy(app_path('Domain/Users/LegalDocuments/published.json'), $record);
+    $this->app->instance(PublishedTexts::class, new PublishedTexts($record, base_path()));
+
+    try {
+        $this->artisan('legal-texts:record')->doesntExpectOutputToContain('Zapsáno')->assertSuccessful();
+
+        file_put_contents($record, "{}\n");
+        $this->artisan('legal-texts:record')->expectsOutputToContain('Zapsáno')->assertSuccessful();
+        expect(json_decode((string) file_get_contents($record), true))->toBe(legalTextHashes());
+    } finally {
+        unlink($record);
+    }
 });

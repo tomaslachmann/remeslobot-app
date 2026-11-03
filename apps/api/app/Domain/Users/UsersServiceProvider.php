@@ -9,6 +9,7 @@ use App\Domain\Users\Console\PruneSignInRecordsCommand;
 use App\Domain\Users\Console\RecordLegalTextsCommand;
 use App\Domain\Users\LegalDocuments\LegalDocuments;
 use App\Domain\Users\LegalDocuments\PrivacyNotice\PrivacyNotice;
+use App\Domain\Users\LegalDocuments\PublishedTexts;
 use App\Domain\Users\Methods\Apple\AppleMethod;
 use App\Domain\Users\Methods\Google\GoogleMethod;
 use App\Domain\Users\Methods\Phone\PhoneMethod;
@@ -38,12 +39,18 @@ final class UsersServiceProvider extends ServiceProvider
 
         $this->app->tag([...$consents, PrivacyNotice::class], self::LEGAL_DOCUMENTS);
         LegalDocuments::bind($this->app, self::LEGAL_DOCUMENTS);
+        $this->app->singleton(PublishedTexts::class, fn () => PublishedTexts::inRepository());
     }
 
     public function boot(): void
     {
         if ($this->app->runningInConsole()) {
-            $this->commands([PruneSignInRecordsCommand::class, RecordLegalTextsCommand::class]);
+            $this->commands([PruneSignInRecordsCommand::class]);
+        }
+
+        // Zápis otisků mění soubor v kódu: patří k vývoji nové verze, ne do produkce.
+        if ($this->app->runningInConsole() && ! $this->app->isProduction()) {
+            $this->commands([RecordLegalTextsCommand::class]);
         }
     }
 }

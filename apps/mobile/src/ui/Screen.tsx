@@ -4,11 +4,12 @@ import { KeyboardAvoidingView, Platform, ScrollView, StyleSheet, Text, View } fr
 import { SafeAreaView, useSafeAreaInsets } from 'react-native-safe-area-context';
 import { colors } from './theme';
 
-type Props = { title: string; subtitle?: string; error?: string | null; children?: ReactNode; actions?: ReactNode };
+type Props = { title?: string; subtitle?: string; error?: string | null; children?: ReactNode; actions?: ReactNode };
 
 /**
  * Rozvržení obrazovky: obsah nahoře se dá posouvat (velké systémové písmo nic nezkrátí),
- * akce jsou dole na dosah palce. Čtečka čte v pořadí nadpis, obsah, chyba, akce.
+ * akce jsou dole na dosah palce. Čtečka čte v pořadí nadpis, obsah, chyba, akce. Bez nadpisu
+ * je obrazovka, jejíž obsah má nadpis sám (dokument v Markdownu).
  * Hlavička vnořených obrazovek je průhledná (`backOnlyHeader`), obsah proto začíná pod její
  * výškou, bez hlavičky pod stavovým řádkem.
  */
@@ -20,9 +21,11 @@ export function Screen({ title, subtitle, error, children, actions }: Props) {
     <SafeAreaView edges={['bottom', 'left', 'right']} style={[styles.safe, { paddingTop: Math.max(headerHeight, top) }]}>
       <KeyboardAvoidingView behavior={Platform.OS === 'ios' ? 'padding' : undefined} style={styles.fill}>
         <ScrollView contentContainerStyle={styles.content} keyboardShouldPersistTaps="handled">
-          <Text accessibilityRole="header" style={styles.title}>
-            {title}
-          </Text>
+          {title ? (
+            <Text accessibilityRole="header" style={styles.title}>
+              {title}
+            </Text>
+          ) : null}
           {subtitle ? <Text style={styles.subtitle}>{subtitle}</Text> : null}
           {children}
           {error ? (

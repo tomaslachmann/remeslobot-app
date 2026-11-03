@@ -6,6 +6,7 @@ use App\Domain\Users\Consents\RegistrationDocuments;
 use App\Domain\Users\LegalDocuments\LegalDocument;
 use App\Domain\Users\LegalDocuments\LegalDocuments;
 use App\Domain\Users\LegalDocuments\LegalText;
+use App\Domain\Users\LegalDocuments\ReadableDocument;
 use App\Domain\Users\LegalDocuments\RegistrationScreen;
 use Tests\Support\Kontrakt;
 use Tests\Support\Users\SignIns;
@@ -23,7 +24,9 @@ it('vrátí bez přihlášení aktuální souhlasy, texty registrace a informaci
     Kontrakt::odpovida($response, 'GET', '/legal-documents');
     expect(array_column($response->json('consents'), 'name'))->toBe(app(Consents::class)->names())
         ->and($response->json('registration_texts.name'))->toBe(app(RegistrationScreen::class)->name())
-        ->and(array_column($response->json('documents'), 'name'))->toBe(['privacy_notice']);
+        ->and(array_column($response->json('documents'), 'name'))->toBe(['privacy_notice'])
+        // Text odkazu dodá API, mobil ho nemá natvrdo (zakladatel a manažer u #178).
+        ->and($response->json('documents.0.title'))->toBe('Zásady ochrany osobních údajů');
 });
 
 it('texty obrazovky jsou rozložené na sekce, políčka sedí se souhlasy podle jména a otisk zůstává nad celým zněním', function () {
@@ -96,13 +99,18 @@ it('nový registrovaný dokument endpoint ukáže mezi dokumenty bez změny jád
     $directory = sys_get_temp_dir().'/legal-'.bin2hex(random_bytes(4));
     mkdir($directory);
     file_put_contents("{$directory}/2026-11-03.1.cs.md", "# Zkušební dokument\n");
-    $extra = new class($directory) implements LegalDocument
+    $extra = new class($directory) implements ReadableDocument
     {
         public function __construct(private string $directory) {}
 
         public function name(): string
         {
             return 'test_document';
+        }
+
+        public function title(): string
+        {
+            return 'Zkušební dokument';
         }
 
         public function current(): LegalText
@@ -116,9 +124,31 @@ it('nový registrovaný dokument endpoint ukáže mezi dokumenty bez změny jád
         $response = $this->getJson('/api/legal-documents')->assertOk();
 
         expect(array_column($response->json('documents'), 'name'))->toBe(['privacy_notice', 'test_document'])
-            ->and($response->json('documents.1.content'))->toBe("# Zkušební dokument\n");
+            ->and($response->json('documents.1.content'))->toBe("# Zkušební dokument\n")
+            ->and($response->json('documents.1.title'))->toBe('Zkušební dokument');
     } finally {
         unlink("{$directory}/2026-11-03.1.cs.md");
         rmdir($directory);
     }
+});
+
+it('dokument, který není souhlas, texty obrazovky ani dokument k přečtení, je chyba nasazení', function () {
+    $like = app(LegalDocuments::class)->get('privacy_notice');
+    $extra = new class($like) implements LegalDocument
+    {
+        public function __construct(private LegalDocument $like) {}
+
+        public function name(): string
+        {
+            return 'test_document';
+        }
+
+        public function current(): LegalText
+        {
+            return $this->like->current();
+        }
+    };
+    $this->app->instance(LegalDocuments::class, new LegalDocuments([...app(LegalDocuments::class)->all(), $extra]));
+
+    expect(fn () => app(RegistrationDocuments::class)->others())->toThrow(LogicException::class, 'Dokument test_document není');
 });

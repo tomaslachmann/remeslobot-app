@@ -113,6 +113,33 @@ final readonly class LegalText
     }
 
     /**
+     * Sloupce, kterými záznam u uživatele (přijetí souhlasu, zobrazení dokumentu) doloží toto
+     * znění: verze, otisk a jazyk.
+     *
+     * @return array{version: string, content_hash: string, language: string}
+     */
+    public function columns(): array
+    {
+        return ['version' => $this->version, 'content_hash' => $this->hash(), 'language' => $this->language];
+    }
+
+    /**
+     * Znění téhož dokumentu (aktuální i starší), které klient ukázal; `null`, když nesedí žádné
+     * vydané. Na rozdíl od {@see matches()} přijme i starší verzi: uživatel mohl dokument
+     * otevřít před vydáním nové (#178).
+     */
+    public function findShown(TextReference $reference): ?self
+    {
+        foreach ($this->history() as $text) {
+            if ($text->matches($reference)) {
+                return $text;
+            }
+        }
+
+        return null;
+    }
+
+    /**
      * @return array{0: string, 1: string, 2: string} jméno souboru, verze, jazyk
      */
     private static function assertFileName(string $directory, string $file): array

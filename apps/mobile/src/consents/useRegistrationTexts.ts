@@ -1,16 +1,22 @@
-import { useEffect, useState, useSyncExternalStore } from 'react';
-import { useServices } from '../services/ServicesContext';
-import { RegistrationTextsLoader, type TextsState } from './RegistrationTextsLoader';
+import { useEffect, useSyncExternalStore } from 'react';
+import type { TextsState } from './RegistrationTextsLoader';
+import { useRegistrationFlow } from './RegistrationFlow';
 
-/** Texty obrazovky registrace ze zdroje služeb a `reload` pro nové znění či „Zkusit znovu“. */
+/** Texty obrazovky registrace; obrazovka souhlasů je při otevření načte znovu (aktuální znění). */
 export function useRegistrationTexts(): { state: TextsState; reload: () => void } {
-  const { registrationTexts } = useServices();
-  const [loader] = useState(() => new RegistrationTextsLoader(registrationTexts));
-  const state = useSyncExternalStore(loader.subscribe, loader.state);
+  const { texts } = useRegistrationFlow();
+  const state = useLoadedTexts();
 
   useEffect(() => {
-    void loader.load();
-  }, [loader]);
+    void texts.load();
+  }, [texts]);
 
-  return { state, reload: () => void loader.load() };
+  return { state, reload: () => void texts.load() };
+}
+
+/** Už načtené texty registrace bez nového načtení, například pro obrazovku dokumentu. */
+export function useLoadedTexts(): TextsState {
+  const { texts } = useRegistrationFlow();
+
+  return useSyncExternalStore(texts.subscribe, texts.state);
 }

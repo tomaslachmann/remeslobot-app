@@ -1,5 +1,5 @@
 import type { ApiClient, paths } from '@remeslobot/contracts';
-import type { ConsentField, ConsentName, RegistrationTexts, RegistrationTextsSource } from './RegistrationTexts';
+import type { ConsentField, ConsentName, DocumentView, ReadableDocument, RegistrationTexts, RegistrationTextsSource } from './RegistrationTexts';
 
 type LegalDocuments = paths['/legal-documents']['get']['responses'][200]['content']['application/json'];
 
@@ -21,6 +21,7 @@ export function apiRegistrationTexts(api: ApiClient): RegistrationTextsSource {
 /**
  * Sekce obrazovky z `registration_texts.sections`; každé políčko dostane verzi a otisk znění
  * svého souhlasu z téže odpovědi. Každý povinný souhlas musí mít právě jedno políčko.
+ * Dokumenty k přečtení (`documents`) přebírá i s textem odkazu (`title`) beze změny.
  */
 export function registrationTextsOf(documents: LegalDocuments): RegistrationTexts {
   const { sections, version, hash } = documents.registration_texts;
@@ -34,6 +35,19 @@ export function registrationTextsOf(documents: LegalDocuments): RegistrationText
   });
   const missing = documents.consents.filter((consent) => !consents.some((field) => field.name === consent.name));
   if (missing.length > 0) throw new RegistrationTextsUnavailable(`Souhlas ${missing[0]?.name} nemá políčko.`);
+  const readable = documents.documents.map(
+    // Jména dokumentů k přečtení určuje server stejně jako jména souhlasů.
+    // TODO(#336): až kontrakt popíše jména v GET /legal-documents jako výčet, přetypování odpadne.
+    ({ name, title, version, hash, content }): ReadableDocument => ({ name: name as DocumentView['name'], title, version, hash, content }),
+  );
 
-  return { title: sections.title, explanation: sections.explanation, consents, note: sections.note, submit: sections.submit, version: { version, hash } };
+  return {
+    title: sections.title,
+    explanation: sections.explanation,
+    consents,
+    note: sections.note,
+    submit: sections.submit,
+    version: { version, hash },
+    documents: readable,
+  };
 }

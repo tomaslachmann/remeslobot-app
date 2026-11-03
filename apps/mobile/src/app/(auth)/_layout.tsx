@@ -1,16 +1,23 @@
 import { Stack } from 'expo-router';
+import { RegistrationFlowProvider } from '../../consents/RegistrationFlow';
 import { backOnlyHeader } from '../../ui/stackOptions';
 
 export const unstable_settings = { anchor: 'index' };
 
-/** Nepřihlášený uživatel: uvítání, telefon s kódem, Apple a Google, souhlasy při registraci. */
+/**
+ * Nepřihlášený uživatel: uvítání, telefon s kódem, Apple a Google, souhlasy při registraci
+ * a dokument k přečtení, který souhlasy otevřou (#178).
+ */
 export default function AuthLayout() {
   return (
-    <Stack screenOptions={backOnlyHeader}>
-      <Stack.Screen name="index" options={{ headerShown: false }} />
-      <Stack.Screen name="phone" />
-      <Stack.Screen name="code" />
-      <Stack.Screen name="consents" />
-    </Stack>
+    <RegistrationFlowProvider>
+      <Stack screenOptions={backOnlyHeader}>
+        <Stack.Screen name="index" options={{ headerShown: false }} />
+        <Stack.Screen name="phone" />
+        <Stack.Screen name="code" />
+        <Stack.Screen name="consents" />
+        <Stack.Screen name="document" />
+      </Stack>
+    </RegistrationFlowProvider>
   );
 }

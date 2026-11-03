@@ -50,8 +50,8 @@ _Kód_: LegalDocument, znění LegalText
 _Avoid_: doklad (Document je doklad pro zákazníka)
 
 **Informace o zpracování údajů**:
-Právní dokument o tom, jak provozovatel pracuje s údaji uživatele. Není to souhlas: aplikace ji ukáže pod souhlasy a u uživatele se zapíše, kterou verzi viděl.
-_Kód_: PrivacyNotice
+Právní dokument o tom, jak provozovatel pracuje s údaji uživatele. Není to souhlas: obrazovka registrace pod souhlasy nabídne samostatný odkaz „Zásady ochrany osobních údajů“ (text odkazu dodá API) a u každé registrace se u uživatele zapíše zobrazení: které znění (verze, otisk, jazyk) mu obrazovka nabídla a zvlášť které si otevřel, s časem. Zobrazení nic neblokuje a mezi souhlasy není.
+_Kód_: PrivacyNotice (dokument k přečtení ReadableDocument), zobrazení DocumentViews
 _Avoid_: souhlas se zpracováním údajů
 
 **Předplatné**:

@@ -22,6 +22,8 @@ return new class extends Migration
             // Verdikt se váže k obsahu; antivirovou kontrolu provede #160.
             $table->string('scan_status', 8)->default('pending');
             $table->uuid('deleted_file_id')->nullable();
+            $table->unsignedSmallInteger('recovery_attempts')->default(0);
+            $table->timestampTz('recovery_after')->nullable();
             $table->timestampsTz();
             $table->unique(['company_id', 'sha256']);
         });
@@ -77,7 +79,7 @@ return new class extends Migration
             language sql stable security definer set search_path = pg_catalog, pg_temp
             as $$
                 select o.company_id, o.id from public.file_objects o
-                where o.updated_at <= due_before and (
+                where o.updated_at <= due_before and (o.recovery_after is null or o.recovery_after <= now()) and (
                     o.status in ('pending', 'deleting') or
                     (o.status = 'ready' and exists (select 1 from public.files f where f.company_id = o.company_id and f.object_id = o.id and not f.announced))
                 )

@@ -4,8 +4,6 @@ namespace App\Domain\Files\Internal;
 
 use App\Domain\Actions\Actor;
 use App\Domain\Files\Files;
-use App\Domain\Files\Internal\Storage\LocalObjectStore;
-use App\Domain\Files\Internal\Storage\ObjectStore;
 use Illuminate\Console\Command;
 use Illuminate\Support\Facades\DB;
 use Throwable;
@@ -17,7 +15,7 @@ final class RecoverCommand extends Command
 
     protected $description = 'Obnoví nedokončené operace souborů';
 
-    public function handle(Files $files, ObjectStore $store): int
+    public function handle(Files $files): int
     {
         $minutes = max(1, (int) $this->option('minutes'));
         $limit = max(1, min(500, (int) $this->option('limit')));
@@ -40,9 +38,6 @@ final class RecoverCommand extends Command
             } catch (Throwable $e) {
                 report($e);
             }
-        }
-        if ($store instanceof LocalObjectStore) {
-            $store->cleanupTemporaryFiles(now()->subDay()->getTimestamp());
         }
         $this->info("Obnovené operace souborů: {$done} z ".count($rows));
 

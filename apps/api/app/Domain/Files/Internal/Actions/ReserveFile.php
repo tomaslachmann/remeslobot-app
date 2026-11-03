@@ -48,7 +48,7 @@ final readonly class ReserveFile implements Action
             $key = StorageKey::for($company, $this->sha256);
             $objects->insert([
                 'id' => $objectId, 'company_id' => $company, 'sha256' => $this->sha256,
-                'storage_key' => $key, 'mime' => $this->mime, 'size' => $this->size, 'status' => FileObjectStatus::Pending->value, 'created_at' => now(), 'updated_at' => now(),
+                'storage_key' => $key, 'mime' => $this->mime, 'size' => $this->size, 'scan_status' => ($this->origin === Origin::System ? ScanStatus::Clean : ScanStatus::Pending)->value, 'status' => FileObjectStatus::Pending->value, 'created_at' => now(), 'updated_at' => now(),
             ]);
             $status = FileObjectStatus::Pending->value;
         } else {

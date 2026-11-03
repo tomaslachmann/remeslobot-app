@@ -11,3 +11,7 @@ it('odmítne chybějící, kořenovou nebo veřejnou cestu k souborům', functio
     'kořen disku' => '/',
     'veřejný adresář' => fn () => public_path(),
 ]);
+
+it('testy nepoužívají perzistentní úložiště aplikace', function () {
+    expect(config('files.root'))->toBe('/tmp/remeslobot-test-files');
+});

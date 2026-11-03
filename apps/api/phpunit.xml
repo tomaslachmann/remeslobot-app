@@ -42,6 +42,7 @@
         <env name="DB_OWNER_URL" force="true" value=""/>
         <env name="DB_RETENTION_URL" force="true" value=""/>
         <!-- Laravel čte proměnné i z $_SERVER; bez těchto by DB_URL z prostředí kontejneru vyhrálo nad env výše. -->
+        <server name="FILE_STORAGE_ROOT" value="/tmp/remeslobot-test-files"/>
         <server name="APP_DEBUG" value="false"/>
         <server name="DB_DATABASE" value="remeslobot_test"/>
         <server name="DB_URL" value=""/>

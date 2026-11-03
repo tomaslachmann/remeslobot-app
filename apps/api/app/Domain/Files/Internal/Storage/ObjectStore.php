@@ -12,4 +12,6 @@ interface ObjectStore
     public function get(string $key): mixed;
 
     public function delete(string $key): void;
+
+    public function cleanupTemporaryFiles(int $olderThan, int $limit = 500): int;
 }

@@ -11,6 +11,7 @@ use App\Domain\Files\Internal\Actions\AttachFile;
 use App\Domain\Files\Internal\Actions\DeferRecovery;
 use App\Domain\Files\Internal\Actions\DeleteFile;
 use App\Domain\Files\Internal\Actions\DetachFile;
+use App\Domain\Files\Internal\Actions\ExpirePending;
 use App\Domain\Files\Internal\Actions\FinishDeletion;
 use App\Domain\Files\Internal\Actions\FinishFile;
 use App\Domain\Files\Internal\Actions\RecordScan;
@@ -70,7 +71,7 @@ final readonly class Files
                 }
                 $reservation = $this->actions->run($actor, new ReserveFile($prepared->sha256, $prepared->mime, $prepared->size, $subjectType, $subjectId, $retentionClass, $origin));
                 if (! $reservation->ok()) {
-                    throw new FileRejected(is_string($reservation->data['code'] ?? null) ? $reservation->data['code'] : 'file_rejected', $reservation->reason ?? 'Soubor nelze rezervovat.');
+                    throw FileRejected::fromResult($reservation, 'Soubor nelze rezervovat.');
                 }
                 $data = $reservation->data;
                 $key = $data['storage_key'];
@@ -97,7 +98,7 @@ final readonly class Files
     {
         $result = $this->actions->run($actor, new AttachFile($messageId, $fileId));
         if (! $result->ok()) {
-            throw new FileRejected(is_string($result->data['code'] ?? null) ? $result->data['code'] : 'file_rejected', $result->reason ?? 'Přílohu nelze vytvořit.');
+            throw FileRejected::fromResult($result, 'Přílohu nelze vytvořit.');
         }
         $id = $result->data['attachment_id'] ?? null;
 
@@ -112,7 +113,7 @@ final readonly class Files
         }
         $result = $this->actions->run($actor, new DetachFile($attachmentId));
         if (! $result->ok()) {
-            throw new FileRejected(is_string($result->data['code'] ?? null) ? $result->data['code'] : 'file_rejected', $result->reason ?? 'Přílohu nelze odebrat.');
+            throw FileRejected::fromResult($result, 'Přílohu nelze odebrat.');
         }
     }
 
@@ -142,7 +143,7 @@ final readonly class Files
         SessionLock::run('file_io', $company.':'.$sha256, function () use ($actor, $fileId): void {
             $result = $this->actions->run($actor, new DeleteFile($fileId));
             if (! $result->ok()) {
-                throw new FileRejected(is_string($result->data['code'] ?? null) ? $result->data['code'] : 'file_rejected', $result->reason ?? 'Soubor nelze smazat.');
+                throw FileRejected::fromResult($result, 'Soubor nelze smazat.');
             }
             $key = $result->data['storage_key'] ?? null;
             $object = $result->data['object_id'] ?? null;
@@ -186,6 +187,19 @@ final readonly class Files
             try {
                 $stream = $this->store->get($object->storage_key);
             } catch (ObjectMissing) {
+                if ($object->status !== FileObjectStatus::Pending->value || ! is_string($object->created_at) || now()->parse($object->created_at)->isAfter(now()->subDay())) {
+                    return false;
+                }
+                $expiration = $this->actions->run($actor, new ExpirePending($objectId));
+                if (! $expiration->ok()) {
+                    throw FileRejected::fromResult($expiration, 'Osiřelý objekt nelze uklidit.');
+                }
+                if (($expiration->data['expired'] ?? false) === true) {
+                    report(new RuntimeException('Neúplný objekt souboru byl po lhůtě odstraněn.'));
+
+                    return true;
+                }
+
                 return false;
             }
             try {
@@ -227,7 +241,7 @@ final readonly class Files
         }
         $outcome = $this->actions->run($actor, new RecordScan($fileId, $result));
         if (! $outcome->ok()) {
-            throw new FileRejected(is_string($outcome->data['code'] ?? null) ? $outcome->data['code'] : FileRejected::INVALID_SCAN, $outcome->reason ?? 'Výsledek kontroly nelze uložit.');
+            throw FileRejected::fromResult($outcome, 'Výsledek kontroly nelze uložit.');
         }
     }
 
@@ -251,7 +265,7 @@ final readonly class Files
             $file = DB::table('files')->join('file_objects', function (JoinClause $join) {
                 $join->on('files.object_id', '=', 'file_objects.id')->on('files.company_id', '=', 'file_objects.company_id');
             })->where('files.id', $fileId)->select('files.origin', 'file_objects.scan_status', 'files.announced', 'file_objects.status', 'file_objects.storage_key', 'file_objects.size')->first();
-            if ($file === null || ! $file->announced || ($file->scan_status === ScanStatus::Infected->value || ($file->origin === Origin::Incoming->value && $file->scan_status !== ScanStatus::Clean->value)) || $file->status !== FileObjectStatus::Ready->value || ! is_string($file->storage_key)) {
+            if ($file === null || ! $file->announced || $file->scan_status !== ScanStatus::Clean->value || $file->status !== FileObjectStatus::Ready->value || ! is_string($file->storage_key)) {
                 throw new ModelNotFoundException('Soubor nebo související záznam nebyl nalezen.');
             }
             $stream = $this->store->get($file->storage_key);

@@ -3,6 +3,20 @@
 namespace App\Domain\Files;
 
 use App\Domain\Events\EventsServiceProvider;
+use App\Domain\Files\Content\ContentFormats;
+use App\Domain\Files\Content\Formats\Aac;
+use App\Domain\Files\Content\Formats\Heic;
+use App\Domain\Files\Content\Formats\Isdoc;
+use App\Domain\Files\Content\Formats\Jpeg;
+use App\Domain\Files\Content\Formats\M4a;
+use App\Domain\Files\Content\Formats\Mov;
+use App\Domain\Files\Content\Formats\Mp3;
+use App\Domain\Files\Content\Formats\Mp4;
+use App\Domain\Files\Content\Formats\OggOpus;
+use App\Domain\Files\Content\Formats\Pdf;
+use App\Domain\Files\Content\Formats\Png;
+use App\Domain\Files\Content\Formats\Wav;
+use App\Domain\Files\Content\Formats\Webp;
 use App\Domain\Files\Events\AttachmentAdded;
 use App\Domain\Files\Events\AttachmentRemoved;
 use App\Domain\Files\Events\FileDeleted;
@@ -24,6 +38,8 @@ use LogicException;
 
 final class FilesServiceProvider extends ServiceProvider
 {
+    public const string FORMATS = 'files.formats';
+
     public const string SUBJECTS = 'files.subjects';
 
     public const string RETENTION_CLASSES = 'files.retention_classes';
@@ -44,6 +60,8 @@ final class FilesServiceProvider extends ServiceProvider
 
     public function register(): void
     {
+        $this->app->tag([M4a::class, Jpeg::class, Png::class, Heic::class, Webp::class, Pdf::class, Isdoc::class, Mp3::class, OggOpus::class, Aac::class, Wav::class, Mp4::class, Mov::class], self::FORMATS);
+        ContentFormats::bind($this->app, self::FORMATS);
         $this->app->tag([FileStored::class, FileScanned::class, FileDeleted::class, AttachmentAdded::class, AttachmentRemoved::class], EventsServiceProvider::TYPES);
         $this->app->tag([CompanySubject::class, PersonSubject::class, JobSubject::class, MessageSubject::class], self::SUBJECTS);
         FileSubjectTypes::bind($this->app, self::SUBJECTS);

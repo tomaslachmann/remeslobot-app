@@ -3,6 +3,7 @@
 namespace App\Domain\Files;
 
 use App\Domain\Actions\Rejection;
+use App\Domain\Actions\Result;
 
 /** Odmítnutí souborové operace se stabilním kódem bez obsahu souboru. */
 final class FileRejected extends Rejection
@@ -22,4 +23,9 @@ final class FileRejected extends Rejection
     public const string INVALID_SCAN = 'invalid_scan';
 
     public const string FILE_ATTACHED = 'file_attached';
+
+    public static function fromResult(Result $result, string $fallback): self
+    {
+        return new self(is_string($result->data['code'] ?? null) ? $result->data['code'] : 'file_rejected', $result->reason ?? $fallback);
+    }
 }

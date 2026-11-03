@@ -37,4 +37,9 @@ final class MemoryObjectStore implements ObjectStore
     {
         unset($this->objects[$key]);
     }
+
+    public function cleanupTemporaryFiles(int $olderThan, int $limit = 500): int
+    {
+        return 0;
+    }
 }

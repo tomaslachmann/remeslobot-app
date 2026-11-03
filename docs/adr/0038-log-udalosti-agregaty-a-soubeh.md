@@ -92,3 +92,14 @@ Nová firma nedostává tichou pracovní dobu ani odhad délky zaměření; nast
 ### Upřesnění: typované vazby události (#145)
 
 Typovanou vazbu (`domain_events.job_id`, později `person_id`, `document_id`) deklaruje typ události přes rozhraní `LinksAggregates` (sloupec => ID), `EventLog` ji jen zapíše. Jádro logu jména agregátů nezná a podle druhu události se nevětví (architektonický test). Vazbu nese každá událost, která k zakázce patří, i když je agregátem něco jiného (nabídka, termín): její typ vrátí `job_id` z payloadu. Vazba nesmí přepsat vlastní sloupec logu.
+
+
+### Upřesnění: termíny (#27)
+
+Rozhodnutí zakladatele (3. 11. 2026, doslova v #27) určují chování; níž je, jak je drží data. Body označené „moje rozhodnutí (implementace)“ zakladatel nerozhodl.
+
+- **Termín je kořen agregátu, jeho dny jsou části** (`appointments`, `appointment_days` s `tstzrange`). `EXCLUDE` proti překryvu u jednoho pracovníka platí jen pro domluvené části (`where state = 'agreed'`): čekající podržení se navzájem neblokují, domluvený termín ano (rozhodnutí 3). Stav části je kopie stavu termínu, kterou drží trigger, protože podmínka `EXCLUDE` nevidí jinou tabulku. Moje rozhodnutí (implementace).
+- **Čekající část nesmí překrýt domluvenou** (kromě termínu, který přesouvá). To `EXCLUDE` neumí, hlídá to trigger pod transakčním zámkem pracovníka; zámek bere každý zápis části, takže podržení a souběžné potvrzení jdou za sebou. Chyba má kód `exclusion_violation` jako `EXCLUDE` a akce ji vrátí jako odmítnutí `time_taken`. Moje rozhodnutí (implementace).
+- **Přesun domluveného termínu je nový termín** s `replaces_appointment_id`; původní platí, dokud druhá strana přesun nepotvrdí (rozhodnutí 4 a 5). **Potvrzení přesunu v jedné transakci změní dva termíny**: přesun na domluvený a původní na zrušený (`end_reason = superseded`), každý se svou událostí. Je to druhá výjimka z pravidla „agregát = jedna transakce“: ve dvou transakcích by `EXCLUDE` nepustil přesun na čas, který se s původním překrývá, a mezi nimi by platily oba. Zámky jdou v pořadí přesun → původní. Moje rozhodnutí (implementace).
+- **Časovače termínu** (uvolnění po lhůtě, připomínka zákazníkovi, otázka po lhůtě) jsou moduly v registru; termín nese jméno a čas dalšího (`timer`, `timer_at`). Plánovač (`appointments:timers`, každou minutu) je najde napříč firmami úzkou funkcí `SECURITY DEFINER` `appointment_timers_due` (vrací jen ID firmy, termínu, jméno a čas časovače) a provede je akcí firmy pod RLS se systémovým aktérem, stejně jako navazující kroky návrhů. Klíč idempotence nese čas časovače, takže každý proběhne nejvýš jednou.
+- **Otázky a oznámení řemeslníkovi vznikají z logu** (konzumenti modulu termínů), ne v transakci termínu: termín a návrh jsou různé agregáty. Odpověď na otázku termín změní odloženým příkazem exekutoru návrhů za řemeslníka, který odpověděl.

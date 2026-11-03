@@ -39,7 +39,7 @@ final class ActionsServiceProvider extends ServiceProvider
             /** @var iterable<HardLimit> $hardLimits */
             $hardLimits = $app->tagged(self::HARD_LIMITS);
 
-            return new Actions($hardLimits, $app->make(SignatureVerifier::class), $app->make(EventLog::class), $app->make(RiskPolicy::class));
+            return new Actions($hardLimits, $app->make(SignatureVerifier::class), $app->make(EventLog::class), $app->make(RiskPolicy::class), $app->make(ActiveMembers::class));
         });
     }
 }

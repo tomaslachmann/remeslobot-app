@@ -31,6 +31,6 @@ final readonly class FreeForUserRisk implements RiskClass
 
     public function decide(Actor $actor, Closure $granted): RiskDecision
     {
-        return $actor->actsForUser() ? RiskDecision::execute($this->name()) : $this->untilGranted->decide($actor, $granted);
+        return $actor->actsForUser() ? RiskDecision::execute($this->name()) : $this->untilGranted->decide($actor, $granted)->as($this->name());
     }
 }

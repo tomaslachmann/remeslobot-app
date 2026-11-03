@@ -60,6 +60,19 @@ it('povolení s rozsahem: jen pro jednoho zákazníka platí u něj, ne u jinéh
         ->and(GrantedAreas::$scopes)->toBe(['person-a', 'person-b', null]);
 });
 
+it('třída, která rozhodnutí převezme od jiné, ho hlásí svým jménem', function () {
+    GrantedAreas::install();
+
+    expect(app(RiskClasses::class)->get('free_for_user')->decide(Actor::assistant(ApprovedRiskTable::COMPANY), fn () => false)->riskClass)->toBe('free_for_user');
+});
+
+it('odmítnutí v Actions::run se povolení oblasti neptá', function () {
+    GrantedAreas::install(true);
+
+    expect(app(RiskPolicy::class)->refusal(Actor::assistantFor(ApprovedRiskTable::COMPANY, ApprovedRiskTable::USER), CommitToCustomer::class))->toBeNull()
+        ->and(GrantedAreas::$asked)->toBe([]);
+});
+
 it('typ bez třídy rizika je chyba nasazení, ne tichá výchozí třída', function () {
     $untyped = new class implements Action
     {
@@ -122,7 +135,9 @@ it('řemeslník tytéž změny provede; parťáka za uživatele Actions::run neo
     RiskActions::$executed = [];
 
     $byTradesman = $actions->run(Actor::tradesman($a->id, ApprovedRiskTable::USER), new ChangePriceList);
-    $byAssistant = $actions->run(Actor::assistantFor($a->id, ApprovedRiskTable::USER), new GiveDiscount);
+    $member = Firmy::user();
+    Firmy::clen($a, $member, 'member');
+    $byAssistant = $actions->run(Actor::assistantFor($a->id, $member->id), new GiveDiscount);
 
     expect($byTradesman->ok())->toBeTrue()
         ->and($byAssistant->ok())->toBeTrue()

@@ -23,6 +23,12 @@ final readonly class RiskDecision
         public ?string $code = null,
     ) {}
 
+    /** Totéž rozhodnutí jménem jiné třídy (třída, která rozhodnutí převzala od jiné). */
+    public function as(string $riskClass): self
+    {
+        return new self($this->verdict, $riskClass, $this->reason, $this->code);
+    }
+
     public static function execute(string $riskClass): self
     {
         return new self(Verdict::Execute, $riskClass);

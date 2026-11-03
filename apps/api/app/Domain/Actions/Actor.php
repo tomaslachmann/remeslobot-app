@@ -59,8 +59,9 @@ final readonly class Actor
 
     /**
      * Parťák jedná za uživatele firmy (rozhovor s parťákem, #219): `id` je uživatel, za kterého
-     * jedná, a musí pocházet z ověřeného členství (aktér ID neověřuje). Smí, co smí uživatel;
-     * pevné hranice parťáka ho neodmítnou, jestli se nejdřív zeptá, rozhoduje třída rizika.
+     * jedná; `Actions::run` u každé akce ověří, že je aktivním členem firmy (`not_a_member`).
+     * Smí, co smí uživatel; pevné hranice parťáka ho neodmítnou, jestli se nejdřív zeptá,
+     * rozhoduje třída rizika.
      */
     public static function assistantFor(string $companyId, string $userId): self
     {
@@ -73,7 +74,13 @@ final readonly class Actor
      */
     public function actsForUser(): bool
     {
-        return $this->kind === ActorKind::Tradesman || ($this->kind === ActorKind::Assistant && $this->id !== null);
+        return $this->kind === ActorKind::Tradesman || $this->assistsUser();
+    }
+
+    /** Je aktér parťák, který jedná za uživatele ({@see assistantFor()})? */
+    public function assistsUser(): bool
+    {
+        return $this->kind === ActorKind::Assistant && $this->id !== null;
     }
 
     /**

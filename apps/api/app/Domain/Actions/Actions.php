@@ -29,6 +29,7 @@ final class Actions
         private readonly SignatureVerifier $signatures,
         private readonly EventLog $events,
         private readonly RiskPolicy $risk,
+        private readonly ActiveMembers $members,
     ) {}
 
     public function run(Actor $actor, Action $action, ?string $idempotencyKey = null, ?string $signature = null): Result
@@ -74,7 +75,7 @@ final class Actions
             return $invocation;
         }
 
-        if (($refusal = $this->riskRefusal($actor, $action)) !== null) {
+        if (($refusal = $this->memberRefusal($actor) ?? $this->riskRefusal($actor, $action)) !== null) {
             return $this->rejected($actor, $invocation, $refusal, $createsOwner);
         }
 
@@ -112,7 +113,18 @@ final class Actions
      */
     private function riskRefusal(Actor $actor, Action $action): ?Rejection
     {
-        return $action instanceof UserAction ? null : $this->risk->decide($actor, $action::class)->refusal();
+        return $action instanceof UserAction ? null : $this->risk->refusal($actor, $action::class);
+    }
+
+    /**
+     * Parťák jedná jen za aktivního člena firmy (#212): tah běží asynchronně a člena mohli
+     * odebrat, než se volání nástroje nebo odložený krok provede. Řemeslníka ověří HTTP vrstva.
+     */
+    private function memberRefusal(Actor $actor): ?Rejection
+    {
+        return $actor->assistsUser() && ! $this->members->isActive((string) $actor->id)
+            ? new Rejection('not_a_member', 'Parťák jedná jen za aktivního člena firmy.')
+            : null;
     }
 
     /** Zámek brání výmazu vlastníka před koncem akce; logovací spojení jej sdílí. */

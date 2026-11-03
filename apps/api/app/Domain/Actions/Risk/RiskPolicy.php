@@ -3,6 +3,8 @@
 namespace App\Domain\Actions\Risk;
 
 use App\Domain\Actions\Actor;
+use App\Domain\Actions\Rejection;
+use Closure;
 use LogicException;
 
 /**
@@ -28,9 +30,30 @@ final readonly class RiskPolicy
     public function decide(Actor $actor, string $type, ?string $personId = null): RiskDecision
     {
         $known = null;
-        $granted = function () use ($actor, $type, $personId, &$known): bool {
+
+        return $this->fold($actor, $type, function () use ($actor, $type, $personId, &$known): bool {
             return $known ??= $this->permissions->granted($actor, $type, $personId);
-        };
+        });
+    }
+
+    /**
+     * Odmítnutí typu pro aktéra (`Actions::run`), bez dotazu na povolení oblasti: odmítají jen
+     * třídy, které se na povolení neptají (zákazník nikdy), takže na něm odmítnutí nezávisí.
+     * Schválená tabulka v testech to hlídá (verdikt „odmítni“ je stejný s povolením i bez).
+     *
+     * @param  class-string  $type
+     */
+    public function refusal(Actor $actor, string $type): ?Rejection
+    {
+        return $this->fold($actor, $type, fn (): bool => false)->refusal();
+    }
+
+    /**
+     * @param  class-string  $type
+     * @param  Closure(): bool  $granted
+     */
+    private function fold(Actor $actor, string $type, Closure $granted): RiskDecision
+    {
         $strictest = null;
 
         foreach ($this->classes->of($type) as $class) {

@@ -34,8 +34,12 @@ interface TurnTool extends Named
 
     /**
      * Zákazník, kterého se volání týká: rozsah povolení oblasti (povolení může platit jen pro
-     * jednoho zákazníka). Nástroj ho čte z tahu nebo z argumentů, které sám ověří; `null` =
-     * volání bez zákazníka.
+     * jednoho zákazníka). Pochází jen z tahu (zákazník místnosti) nebo z cílového agregátu, který
+     * nástroj načte (zákazník zakázky termínu), nikdy přímo z argumentu modelu; `null` = volání
+     * bez zákazníka.
+     *
+     * TODO(#213): nic zatím nespojuje rozsah, podle kterého brána rozhodla, se zákazníkem, jehož
+     * data `run()` změní; strop verdiktu z brány ponese i rozsah a provedení ověří stejného zákazníka.
      */
     public function person(ToolCall $call, AssistantTurn $turn): ?string;
 

@@ -25,6 +25,7 @@ it('ClamAV běží na arm64 i x86, má healthcheck a hlásí obsah nad limity m�
         ->and($clamav['environment']['CLAMD_CONF_AlertExceedsMax'])->toBe('yes')
         ->and($clamav['environment']['CLAMD_CONF_ConcurrentDatabaseReload'])->toBe('no')
         ->and($clamav['environment']['CLAMAV_NO_FRESHCLAMD'])->toBe('true')
+        ->and($clamav['environment']['CLAMD_CONF_SelfCheck'])->toBe('0')
         ->and($clamav)->not->toHaveKey('ports');
 });
 
@@ -37,13 +38,20 @@ it('limity kontroly pokryjí největší povolený upload z #146', function () {
     expect(clamavBytes($env['CLAMD_CONF_MaxScanSize']))->toBeGreaterThanOrEqual(clamavBytes($env['CLAMD_CONF_MaxFileSize']));
 });
 
-it('databázi virů aktualizuje jen služba v okně údržby, které sdílí s aplikací', function () {
-    $update = clamavServices()['clamav-update'];
+it('databázi virů aktualizuje jen služba v okně údržby, které má s aplikací jeden zdroj', function () {
+    $services = clamavServices();
+    $update = $services['clamav-update'];
 
     expect($update['command'])->toBe(['/docker/clamav/update-in-window.sh'])
-        ->and($update['environment']['FILES_MAINTENANCE_START'])->toBe('${FILES_MAINTENANCE_START:-'.config('files.maintenance.start').'}')
-        ->and($update['environment']['TZ'])->toBe('${FILES_MAINTENANCE_TIMEZONE:-'.config('files.maintenance.timezone').'}')
-        ->and($update['healthcheck']['test'][1])->toContain('daily.c')
+        ->and($update['healthcheck']['test'][1])->toContain('.last-update')
         ->and($update['volumes'])->toContain('clamav-db:/var/lib/clamav')
         ->and(config('files.clamav.host'))->toBe('clamav');
+    // Aplikace i aktualizace čtou okno z téže interpolace compose, ne každá z jiného .env.
+    foreach (['api', 'worker-default', 'scheduler'] as $service) {
+        expect($services[$service]['environment']['FILES_MAINTENANCE_START'])->toBe($update['environment']['FILES_MAINTENANCE_START'])
+            ->and($services[$service]['environment']['FILES_MAINTENANCE_MINUTES'])->toBe($update['environment']['FILES_MAINTENANCE_MINUTES'])
+            ->and($services[$service]['environment']['FILES_MAINTENANCE_TIMEZONE'])->toBe(str_replace('TZ', 'FILES_MAINTENANCE_TIMEZONE', '${FILES_MAINTENANCE_TIMEZONE:-'.config('files.maintenance.timezone').'}'));
+    }
+    expect($update['environment']['TZ'])->toBe($services['api']['environment']['FILES_MAINTENANCE_TIMEZONE'])
+        ->and($update['environment']['FILES_MAINTENANCE_START'])->toBe('${FILES_MAINTENANCE_START:-'.config('files.maintenance.start').'}');
 });

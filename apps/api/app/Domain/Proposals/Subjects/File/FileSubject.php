@@ -2,7 +2,7 @@
 
 namespace App\Domain\Proposals\Subjects\File;
 
-use App\Domain\Files\Files;
+use App\Domain\Files\StoredFiles;
 use App\Domain\Proposals\Subjects\ProposalSubject;
 use Illuminate\Database\Eloquent\ModelNotFoundException;
 
@@ -11,8 +11,6 @@ final readonly class FileSubject implements ProposalSubject
 {
     public const string NAME = 'file';
 
-    public function __construct(private Files $files) {}
-
     public function name(): string
     {
         return self::NAME;
@@ -20,7 +18,7 @@ final readonly class FileSubject implements ProposalSubject
 
     public function assertExists(string $id): void
     {
-        if (! $this->files->exists($id)) {
+        if (! StoredFiles::exists($id)) {
             throw new ModelNotFoundException('Soubor nebyl nalezen.');
         }
     }

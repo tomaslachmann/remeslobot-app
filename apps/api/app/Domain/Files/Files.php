@@ -88,11 +88,15 @@ final readonly class Files
                 if ($data['status'] !== FileObjectStatus::Ready->value) {
                     $this->store->put($key, $prepared->stream);
                 }
-                if (! $this->actions->run($actor, new FinishFile($object, $file))->ok()) {
+                $finished = $this->actions->run($actor, new FinishFile($object, $file));
+                if (! $finished->ok()) {
                     throw new LogicException('Soubor nelze dokončit.');
                 }
-                // Antivirová kontrola (#160); job nic nedělá, když už obsah verdikt má.
-                ScanFileObject::dispatch($actor->companyId ?? '', $object);
+                // Novou vazbu pošle ke kontrole konzument `file.stored`; tady jen opakované nahrání
+                // už ohlášené vazby, třeba po selhané kontrole (#160). Job bez verdiktu nic nedělá.
+                if (($finished->data['newly_announced'] ?? true) === false) {
+                    ScanFileObject::dispatch($actor->companyId ?? '', $object);
+                }
 
                 return $file;
             });
@@ -238,14 +242,6 @@ final readonly class Files
         if (! $this->actions->run($actor, new DeferRecovery($objectId))->ok()) {
             throw new LogicException('Pokus o obnovu nelze odložit.');
         }
-    }
-
-    /** Soubor existuje ve firmě z aktivního kontextu (subjekt návrhu, #160). */
-    public function exists(string $fileId): bool
-    {
-        CompanyContext::active();
-
-        return Str::isUuid($fileId) && DB::table('files')->where('id', $fileId)->exists();
     }
 
     /** Výsledek předává pouze systémový proces antivirové kontroly (#160). */

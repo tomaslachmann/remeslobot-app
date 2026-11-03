@@ -20,17 +20,20 @@ use Throwable;
 /**
  * Antivirová kontrola jednoho obsahu ve frontě (#160). Posílá ho konzument `file.stored`
  * (i po obnově po pádu) a nové nahrání už ohlášeného obsahu. Verdikt zapíše
- * `Files::recordScan`; upozornění založí konzument `file.scanned`. Zavirovaný nebo
- * neověřitelný obsah job smaže z disku (rozhodnutí zakladatele v #160). V nočním okně údržby
- * počká na jeho konec. Výpadek kontroly (výjimka) zopakuje; po vyčerpání pokusů obsah zůstane
+ * `Files::recordScan`; upozornění založí konzument `file.scanned`. Zavirovaný obsah job smaže
+ * z disku (rozhodnutí zakladatele v #160), neověřitelný jen zůstane skrytý. V nočním okně
+ * údržby počká na jeho konec. Výpadek kontroly (výjimka) zopakuje; po vyčerpání pokusů obsah zůstane
  * nedostupný a řemeslník dostane upozornění.
  */
 final class ScanFileObject implements ShouldQueue
 {
     use Queueable;
 
-    // Rozhodnutí zakladatele (#160): 3 pokusy; znovu kontrolu spustí nové nahrání.
-    public int $tries = 3;
+    // Rozhodnutí zakladatele (#160): 3 pokusy, tedy 3 výpadky kontroly. Odklad v okně údržby
+    // (`release`) se do nich nepočítá, proto je `tries` vyšší; znovu kontrolu spustí nové nahrání.
+    public int $maxExceptions = 3;
+
+    public int $tries = 10;
 
     /** @var list<int> */
     public array $backoff = [60, 300];
@@ -48,13 +51,15 @@ final class ScanFileObject implements ShouldQueue
         if ($object === null || $object->status !== FileObjectStatus::Ready->value || ! is_string($object->storage_key)) {
             return;
         }
-        if (in_array($object->scan_status, [ScanStatus::Infected->value, ScanStatus::Unverifiable->value], true)) {
+        $status = ScanStatus::tryFrom(is_string($object->scan_status) ? $object->scan_status : '');
+        if ($status?->deletesContent() === true) {
             $store->delete($object->storage_key);
-
+        }
+        if ($status !== ScanStatus::Pending) {
             return;
         }
         $fileIds = $this->fileIds();
-        if ($object->scan_status !== ScanStatus::Pending->value || $fileIds === []) {
+        if ($fileIds === []) {
             return;
         }
         $stream = $store->get($object->storage_key);
@@ -64,7 +69,7 @@ final class ScanFileObject implements ShouldQueue
             fclose($stream);
         }
         $files->recordScan(Actor::system($this->companyId), $fileIds[0], $verdict->status, $verdict->signature);
-        if (! $verdict->isClean()) {
+        if ($verdict->status->deletesContent()) {
             $store->delete($object->storage_key);
         }
     }
@@ -74,7 +79,7 @@ final class ScanFileObject implements ShouldQueue
     {
         $object = $this->object();
         if ($object !== null && $object->scan_status === ScanStatus::Pending->value) {
-            app(ScanNotices::class)->notify($this->companyId, $this->fileIds(), ScanNotices::FAILED, null);
+            app(ScanNotices::class)->notify($this->companyId, $this->fileIds(), null, null);
         }
     }
 

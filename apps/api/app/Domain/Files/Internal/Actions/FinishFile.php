@@ -6,6 +6,7 @@ use App\Domain\Actions\Action;
 use App\Domain\Actions\ActionContext;
 use App\Domain\Files\Events\FileStored;
 use App\Domain\Files\FileObjectStatus;
+use App\Domain\Files\Origin;
 use App\Domain\Files\ScanStatus;
 use App\Domain\Files\Subjects\FileSubjectTypes;
 use Illuminate\Database\Eloquent\ModelNotFoundException;
@@ -29,16 +30,19 @@ final readonly class FinishFile implements Action
         if ($object === null || $updated !== 1 || ! is_string($file->subject_type) || ! is_string($file->subject_id)) {
             throw new LogicException('Rozpracovaný soubor nelze dokončit.');
         }
-        if (! $file->announced) {
+        $newlyAnnounced = ! $file->announced;
+        if ($newlyAnnounced) {
             DB::table('files')->where('id', $this->fileId)->update(['announced' => true, 'updated_at' => now()]);
             $subject = app(FileSubjectTypes::class)->get($file->subject_type);
             $context->record(FileStored::class, $this->fileId, ['job_id' => $subject->jobId($file->subject_id)]);
             // Nová vazba na už zkontrolovaný obsah dostane výsledek hned (i zavirovaný, #160).
-            if (is_string($object->scan_status) && $object->scan_status !== ScanStatus::Pending->value) {
-                ScanEvents::record($context, $file, $object->scan_status);
+            // Systémový obsah se nekontroluje, je čistý od vzniku (#146): „zkontrolováno“ by lhalo.
+            $status = ScanStatus::tryFrom(is_string($object->scan_status) ? $object->scan_status : '');
+            if ($status !== null && $status !== ScanStatus::Pending && ($status->hidesContent() || $file->origin !== Origin::System->value)) {
+                ScanEvents::record($context, $file, $status->value);
             }
         }
 
-        return [];
+        return ['newly_announced' => $newlyAnnounced];
     }
 }

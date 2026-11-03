@@ -2,10 +2,10 @@
 
 namespace App\Domain\Calendar\Actions;
 
-use App\Domain\Actions\Action;
 use App\Domain\Actions\ActionContext;
 use App\Domain\Actions\AggregateVersion;
 use App\Domain\Actions\ConflictException;
+use App\Domain\Actions\ExpectsVersion;
 use App\Domain\Actions\Risk\ConfirmUntilGranted\ConfirmUntilGranted;
 use App\Domain\Actions\Risk\CustomerNever\CustomerNever;
 use App\Domain\Calendar\CalendarSettings;
@@ -16,7 +16,7 @@ use App\Domain\Calendar\SurveyLength;
 use InvalidArgumentException;
 
 /** Firemní nastavení; null očekávaná verze znamená první založení. */
-final readonly class SetCalendarSettings implements Action, ConfirmUntilGranted, CustomerNever
+final readonly class SetCalendarSettings implements ConfirmUntilGranted, CustomerNever, ExpectsVersion
 {
     /** @param array<mixed> $workingHours */
     public function __construct(public array $workingHours, public int $surveyMinutes, public ?int $expectedVersion) {}

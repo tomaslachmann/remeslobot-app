@@ -2,8 +2,8 @@
 
 namespace App\Domain\Appointments\Actions;
 
-use App\Domain\Actions\Action;
 use App\Domain\Actions\ActionContext;
+use App\Domain\Actions\ExpectsVersion;
 use App\Domain\Actions\Rejection;
 use App\Domain\Actions\Risk\ConfirmUntilGranted\ConfirmUntilGranted;
 use App\Domain\Appointments\Internal\AppointmentAccess;
@@ -13,7 +13,7 @@ use App\Domain\Appointments\Lifecycle\Command;
  * Strana, na kterou termín čeká, ho odmítne; termín se uvolní (u přesunu původní domluvený platí dál).
  * Co aktér smí, rozhodne stavový automat podle strany aktéra.
  */
-final readonly class DeclineAppointment implements Action, ConfirmUntilGranted
+final readonly class DeclineAppointment implements ConfirmUntilGranted, ExpectsVersion
 {
     public function __construct(
         public string $appointmentId,

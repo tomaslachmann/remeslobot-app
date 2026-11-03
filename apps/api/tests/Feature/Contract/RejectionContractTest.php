@@ -1,6 +1,11 @@
 <?php
 
+use App\Domain\Actions\Outcome;
+use App\Domain\Actions\Result;
+use App\Http\RateLimits;
+use App\Http\Responses\ActionFailure;
 use Dedoc\Scramble\Generator;
+use Illuminate\Routing\Middleware\ThrottleRequests;
 use Illuminate\Routing\Route as RoutingRoute;
 use Illuminate\Support\Facades\Route;
 use Illuminate\Testing\TestResponse;
@@ -11,6 +16,7 @@ use Tests\Support\Contract\Rejections\Gate;
 use Tests\Support\Contract\Rejections\GateEndpoint;
 use Tests\Support\Contract\Rejections\ServiceEndpoint;
 use Tests\Support\Contract\Rejections\ThrowingEndpoint;
+use Tests\Support\Contract\Rejections\VersionlessResultEndpoint;
 use Tests\Support\Kontrakt;
 use Tests\Support\Users\SignIns;
 
@@ -75,27 +81,48 @@ it('validace a odmítnutí 422 jsou dva odkazy na sdílená schémata s popisem 
     ]])->and($response['description'])->toBe('Neplatný vstup (`errors`) nebo odmítnutí s kódem (`code`).');
 });
 
-it('409 odkazuje na sdílené schéma odmítnutí', function () {
+it('409 má jen endpoint, jehož akce nese očekávanou verzi, a odkazuje na sdílené schéma odmítnutí', function () {
+    Route::post('/api/test-versioned', ActionResultEndpoint::class);
+    Route::post('/api/test-versionless', VersionlessResultEndpoint::class);
     $document = app(Generator::class)();
 
     $conflicts = collect($document['paths'])->flatMap(fn (array $operations, string $path) => collect($operations)
         ->filter(fn (array $operation) => isset($operation['responses']['409']))
         ->mapWithKeys(fn (array $operation, string $method) => ["{$method} {$path}" => $operation['responses']['409']['content']['application/json']['schema']]));
 
-    expect($conflicts)->not->toBeEmpty()->each->toBe(REJECTION_REF);
+    expect($conflicts)->toHaveKeys(['post /test-versioned', 'put /companies/{company}/details', 'put /companies/{company}/details/from-register'])
+        ->not->toHaveKey('post /test-versionless')
+        ->not->toHaveKey('post /me/document-views')
+        ->not->toHaveKey('put /companies/{company}/conversation/messages/{entry}')
+        ->each->toBe(REJECTION_REF)
+        ->and($document['paths']['/test-versionless']['post']['responses']['422']['content']['application/json']['schema'])->toBe(REJECTION_REF);
+    $response = $this->postJson('/api/test-versionless')->assertStatus(422)->assertJsonPath('code', 'versionless_rejected');
+    matchesGeneratedContract($document, $response, 'POST', '/test-versionless');
 });
 
-it('429 je v kontraktu jednou s hlavičkou Retry-After a každá routa za limiterem na ni odkazuje', function () {
-    Route::post('/api/test-throttled', fn () => response()->noContent())->middleware('throttle:sign-in');
+it('konflikt akce bez očekávané verze se za odmítnutí nevydává', function () {
+    expect(fn () => ActionFailure::rejection(new Result(Outcome::Conflict, 'example', [], 'Jiná verze.')))
+        ->toThrow(LogicException::class);
+});
+
+it('429 je v kontraktu jednou s hlavičkou Retry-After a každá routa za limiterem na ni odkazuje, ať je zapsaný jakkoli', function () {
+    $noContent = fn () => response()->noContent();
+    Route::middlewareGroup('test-throttled', ['throttle:'.RateLimits::SIGN_IN]);
+    Route::post('/api/test-throttled/alias', $noContent)->middleware('throttle:'.RateLimits::SIGN_IN);
+    Route::post('/api/test-throttled/class', $noContent)->middleware(ThrottleRequests::using(RateLimits::SIGN_IN));
+    Route::post('/api/test-throttled/group', $noContent)->middleware('test-throttled');
+    Route::post('/api/test-throttled/foreign', $noContent)->middleware('throttle:60,1');
     $document = app(Generator::class)();
 
     $throttled = collect(Route::getRoutes()->getRoutes())
-        ->filter(fn (RoutingRoute $route) => str_starts_with($route->uri(), 'api/')
-            && collect($route->gatherMiddleware())->contains(fn (mixed $middleware) => is_string($middleware) && str_starts_with($middleware, 'throttle:')))
+        ->filter(fn (RoutingRoute $route) => str_starts_with($route->uri(), 'api/') && RateLimits::guards($route))
         ->flatMap(fn (RoutingRoute $route) => collect($route->methods())->reject(fn (string $method) => $method === 'HEAD')
             ->mapWithKeys(fn (string $method) => [$method.' '.$route->uri() => $document['paths'][substr($route->uri(), 3)][strtolower($method)]['responses']['429'] ?? null]));
 
-    expect($throttled)->toHaveKey('POST api/test-throttled')->each->toBe(['$ref' => '#/components/responses/TooManyRequests']);
+    expect($throttled)->toHaveKeys(['POST api/test-throttled/alias', 'POST api/test-throttled/class', 'POST api/test-throttled/group', 'POST api/auth/nonce'])
+        ->not->toHaveKey('POST api/test-throttled/foreign')
+        ->each->toBe(['$ref' => '#/components/responses/TooManyRequests']);
+    expect($document['paths']['/test-throttled/foreign']['post']['responses'])->not->toHaveKey('429');
     $shared = $document['components']['responses']['TooManyRequests'];
     expect($shared['content']['application/json']['schema'])->toBe(REJECTION_REF)
         ->and($shared['headers']['Retry-After']['required'])->toBeTrue();

@@ -39,7 +39,13 @@ final readonly class ReminderTemplate extends MessageTemplate
         return WeekendWindow::NAME;
     }
 
-    /** Lhůta na potvrzení: po ní nabídka neplatí a připomínka nedává smysl. */
+    /**
+     * Lhůta na potvrzení: po ní nabídka neplatí a připomínka nedává smysl.
+     *
+     * TODO(#231): když řemeslník zvolí „ještě počkat“, lhůta se posune, ale připomínka už je
+     * stažená (stahuje se ve lhůtě, před eskalací). Novou připomínku nebo posun platnosti
+     * přinesou připomínky oběma stranám (#195, #231); tady se platnost bere jen při zařazení.
+     */
     public function validUntil(): ?CarbonImmutable
     {
         return $this->validUntil;

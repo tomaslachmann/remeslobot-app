@@ -123,7 +123,7 @@ final readonly class Dispatcher
         if ($message->lookups + 1 >= self::LOOKUPS) {
             $asked = CompanyContext::run($message->company_id, fn () => $this->questions->get(ResendQuestion::NAME)->ask($message, $message->attempt, null, null));
 
-            if (! $asked->ok()) {
+            if ($asked !== null && ! $asked->ok()) {
                 Log::warning('Otázka „Poslat znovu?“ se nezaložila, dohledání se zopakuje.', ['message_id' => $message->id, 'reason' => $asked->reason]);
 
                 return;

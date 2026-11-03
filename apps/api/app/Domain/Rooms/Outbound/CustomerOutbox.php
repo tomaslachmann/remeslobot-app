@@ -9,12 +9,10 @@ use App\Domain\Company\Persona\AssistantPersonas;
 use App\Domain\Rooms\Channels\Channels;
 use App\Domain\Rooms\InitiatedBy;
 use App\Domain\Rooms\MessageDirection;
-use App\Domain\Rooms\Outbound\Actions\ExtendMessageValidity;
 use App\Domain\Rooms\Outbound\Actions\RequeueMessage;
 use App\Domain\Rooms\RoomMessage;
 use App\Domain\Rooms\RoomTimeline;
 use App\Support\Tenancy\CompanyContext;
-use Carbon\CarbonImmutable;
 use Illuminate\Contracts\Container\Container;
 use Illuminate\Support\Str;
 use LogicException;
@@ -61,15 +59,6 @@ final readonly class CustomerOutbox
             : null;
 
         return $message !== null && RequeueMessage::resendable($message, $reason);
-    }
-
-    /**
-     * Zprávám ve frontě s klíčem začínajícím `$keyPrefix` posune platnost obsahu (lhůta, ke které
-     * se vztahují, se prodloužila); vrátí ID posunutých zpráv v `message_ids`.
-     */
-    public function extendValidity(Actor $actor, string $keyPrefix, CarbonImmutable $validUntil, string $idempotencyKey): Result
-    {
-        return $this->actions->run($actor, new ExtendMessageValidity($keyPrefix, $validUntil), $idempotencyKey);
     }
 
     /**

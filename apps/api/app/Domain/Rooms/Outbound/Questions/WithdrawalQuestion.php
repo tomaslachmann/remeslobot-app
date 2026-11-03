@@ -19,7 +19,8 @@ interface WithdrawalQuestion extends Named
     /**
      * @param  int  $attempt  pokus zprávy v okamžiku, kdy otázka vznikla
      * @param  string|null  $reason  kód důvodu (proč zprávu dispečer stáhl), `null` = neví se, jestli došla
+     *                               Vrátí výsledek založení návrhu, nebo `null`, když se modul už ptá (otevřená otázka).
      * @param  string|null  $localDate  den firmy, za který převzetí počítalo strop (z události stažení); `null` mimo převzetí (dohledání)
      */
-    public function ask(RoomMessage $message, int $attempt, ?string $reason, ?string $localDate): Result;
+    public function ask(RoomMessage $message, int $attempt, ?string $reason, ?string $localDate): ?Result;
 }

@@ -7,7 +7,6 @@ use App\Domain\Appointments\Calendar\StoredAppointments;
 use App\Domain\Appointments\Consumers\CustomerReminders;
 use App\Domain\Appointments\Consumers\LostCollisions;
 use App\Domain\Appointments\Consumers\OrphanedReschedules;
-use App\Domain\Appointments\Consumers\ReminderValidity;
 use App\Domain\Appointments\Consumers\StaleQuestions;
 use App\Domain\Appointments\Consumers\TradesmanNotices;
 use App\Domain\Appointments\Consumers\TradesmanQuestions;
@@ -76,7 +75,7 @@ final class AppointmentsServiceProvider extends ServiceProvider
             AppointmentHoldExtended::class,
         ], EventsServiceProvider::TYPES);
         $this->app->tag([
-            TradesmanQuestions::class, TradesmanNotices::class, CustomerReminders::class, ReminderValidity::class, StaleQuestions::class,
+            TradesmanQuestions::class, TradesmanNotices::class, CustomerReminders::class, StaleQuestions::class,
             OrphanedReschedules::class, LostCollisions::class,
         ], EventsServiceProvider::CONSUMERS);
     }

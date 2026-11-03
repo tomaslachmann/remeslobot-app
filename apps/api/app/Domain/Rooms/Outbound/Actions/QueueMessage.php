@@ -20,6 +20,7 @@ use App\Domain\Rooms\Outbound\Origins\MessageOrigins;
 use App\Domain\Rooms\Outbound\OutboundStatus;
 use App\Domain\Rooms\Outbound\QuietHours;
 use App\Domain\Rooms\Outbound\Windows\MessageWindows;
+use App\Domain\Rooms\Outbound\Windows\WindowQuestion;
 use App\Domain\Rooms\Room;
 use App\Domain\Rooms\RoomMessage;
 use Carbon\CarbonImmutable;
@@ -65,8 +66,9 @@ final readonly class QueueMessage implements Action
 
         $company = Company::current();
         $now = now()->toImmutable();
+        $window = app(MessageWindows::class)->get($this->sendWindow);
         $opensAt = app(MessageOrigins::class)->of($this->initiatedBy)->heldByQuietHours()
-            ? app(QuietHours::class)->opensAt($company, $now, app(MessageWindows::class)->get($this->sendWindow)->of($company)) ?? throw new Rejection('initiation_closed', 'Řemeslník parťákovi zahajování zpráv vypnul.')
+            ? app(QuietHours::class)->opensAt($company, $now, $window->of($company)) ?? throw new Rejection('initiation_closed', 'Řemeslník parťákovi zahajování zpráv vypnul.')
             : $now;
 
         $message = RoomMessage::query()->create([
@@ -81,6 +83,7 @@ final readonly class QueueMessage implements Action
             'dispatch_after' => app(Channels::class)->get($this->channel)->undoable() ? $now->addSeconds(self::UNDO_SECONDS) : $now,
             'held_until' => $opensAt > $now ? QuietHours::holdUntil($opensAt, $this->validUntil) : null,
             'send_window' => $this->sendWindow,
+            'attempt' => 1,
             'valid_until' => $this->validUntil,
             'local_date' => (string) $company->timezone->localDate($now),
             'idempotency_key' => $this->idempotencyKey,
@@ -89,6 +92,10 @@ final readonly class QueueMessage implements Action
             'approved_by' => $this->approvedBy,
         ]);
         $context->record(MessageQueued::class, $message->id, ['room_id' => $room->id, 'channel' => $message->channel, 'initiated_by' => $this->initiatedBy->value]);
+
+        if ($message->held_until !== null) {
+            app(WindowQuestion::class)->askIfHeld($context, $company, $window, $message, $now);
+        }
 
         return [
             'message_id' => $message->id,

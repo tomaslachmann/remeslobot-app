@@ -10,11 +10,11 @@ use Tests\Support\Outbound;
 use Tests\Support\Outbound\ReminderTemplate;
 
 /*
- * Okno a platnost podle obsahu zprávy (#36, review #186 kola 3 a 4). Připomínka termínu smí
+ * Okno a platnost podle obsahu zprávy (#36, review #186 kola 3 až 5). Připomínka termínu smí
  * odejít i o víkendu v běžných denních hodinách (zakladatel: „podle mě v normalnich hodinach
  * o vikendu poslat pripominku je ok“) a platí do lhůty na potvrzení: čeká nejdéle do ní a pak se
- * stáhne bez „Poslat i tak?“. Výslovně zakázaný víkend platí a Bára se řemeslníka zeptá (otázka
- * samotná: WeekendRemindersTest). Pevná zeď 22:00–06:00 platí dál. Firma je v Praze;
+ * stáhne bez „Poslat i tak?“. Výslovně zakázaný víkend platí a Bára se řemeslníka zeptá hned při
+ * zdržení (otázka samotná: WeekendRemindersTest). Pevná zeď 22:00–06:00 platí dál. Firma je v Praze;
  * 7. 11. 2026 je sobota, 3. 11. 2026 úterý, 26. 12. 2026 sobota a svátek.
  */
 
@@ -38,6 +38,16 @@ function statusChanges(Company $company, string $messageId): array
         CompanyActions::events($company, 'room.message_status_changed'),
         fn (array $event) => $event['aggregate_id'] === $messageId,
     )));
+}
+
+/**
+ * Zdržení, která zakládají otázku řemeslníkovi (payloady `room.message_held`).
+ *
+ * @return list<array<string, mixed>>
+ */
+function heldQuestions(Company $company): array
+{
+    return array_column(CompanyActions::events($company, 'room.message_held'), 'payload');
 }
 
 it('víkend v okně nenastavený: připomínka termínu v sobotu v 10:00 odejde hned, běžná zahajovaná zpráva počká do pondělí 8:00', function () {
@@ -112,19 +122,20 @@ it('lhůta připomínky padne před otevření okna: čeká jen do lhůty, pak s
         ->and(Outbound::sms())->toBe([]);
 });
 
-it('víkend výslovně zakázaný: připomínka o víkendu neodejde, ve lhůtě se stáhne a stažení se zeptá na víkend', function () {
+it('víkend výslovně zakázaný: připomínka o víkendu neodejde, Bára se zeptá hned při zdržení a ve lhůtě se zpráva stáhne', function () {
     $a = Firmy::vytvor('Hájek podlahy');
     Outbound::window($a, forbiddenWeekend());
     $reminder = Outbound::appointmentReminder('2026-11-07 12:00');
     Outbound::at('2026-11-07 10:00');
     $customer = Outbound::customer($a, 'sms');
     $message = Outbound::queued($a, Outbound::send($a, $customer['room'], $reminder, InitiatedBy::Assistant));
+    $held = heldQuestions($a);
 
     Outbound::dispatch('2026-11-07 12:00');
 
     expect(Outbound::zulu($message->held_until))->toBe('2026-11-07 11:00')
+        ->and($held)->toEqual([['room_id' => $customer['room'], 'attempt' => 1, 'ask' => 'weekend_reminders']])
         ->and(Outbound::message($a, $message->id))->status->toBe(OutboundStatus::Withdrawn)->status_reason->toBe('past_valid_until')
-        ->and(statusChanges($a, $message->id)[0])->toMatchArray(['reason' => 'past_valid_until', 'ask' => 'weekend_reminders'])
         ->and(Outbound::sms())->toBe([]);
 });
 
@@ -138,7 +149,8 @@ it('víkend výslovně zakázaný, ale lhůta padla do zdi: stažení se na vík
 
     Outbound::dispatch('2026-11-08 05:00');
 
-    expect(statusChanges($a, $message->id)[0])->toMatchArray(['reason' => 'past_valid_until', 'ask' => null]);
+    expect(heldQuestions($a))->toBe([])
+        ->and(statusChanges($a, $message->id)[0])->toMatchArray(['reason' => 'past_valid_until', 'ask' => null]);
 });
 
 it('řemeslník zahajování vypnul: připomínka termínu neodejde ani o víkendu', function () {

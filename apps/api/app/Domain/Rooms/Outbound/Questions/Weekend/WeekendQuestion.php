@@ -16,7 +16,7 @@ use App\Domain\Rooms\RoomMessage;
 /**
  * Připomínka termínu neodešla, protože řemeslník má v okně zpráv víkend výslovně zakázaný
  * ({@see WeekendWindow}): Bára se ho zeptá, jestli zákaz platí i pro připomínky termínů.
- * Jedna otázka na firmu (jeden klíč), dokud neodpoví; po odpovědi se okno už neptá.
+ * Jedna otázka na firmu, dokud je otevřená; po odpovědi se okno už neptá ({@see WeekendWindow::wider()}).
  */
 final readonly class WeekendQuestion implements WithdrawalQuestion
 {
@@ -29,14 +29,20 @@ final readonly class WeekendQuestion implements WithdrawalQuestion
         return self::NAME;
     }
 
-    public function ask(RoomMessage $message, int $attempt, ?string $reason, ?string $localDate): Result
+    public function ask(RoomMessage $message, int $attempt, ?string $reason, ?string $localDate): ?Result
     {
+        // Jedna otázka na firmu hlídaná doménově: klíč je za zprávu, druhá místnost by s pevným
+        // klíčem narazila na konflikt klíče a zasekla konzumenta (review #186, kolo 5, B-1).
+        if ($this->proposals->hasOpen(QuestionType::NAME, ['kind' => WeekendRemindersContent::NAME])) {
+            return null;
+        }
+
         return $this->proposals->raise(Actor::assistant($message->company_id), new RaiseProposal(
             QuestionType::NAME,
             RoomSubject::NAME,
             $message->room_id,
             ['kind' => WeekendRemindersContent::NAME],
-            'outbound:weekend_reminders',
+            "outbound:weekend_reminders:{$message->id}:{$attempt}",
         ));
     }
 }

@@ -54,6 +54,19 @@ final readonly class Proposals
     }
 
     /**
+     * Je ve firmě z kontextu otevřený návrh typu `$type`, jehož obsah obsahuje `$payload`
+     * (třeba otázka `{"kind": "weekend_reminders"}`)? Pro moduly, které se na totéž ptají jednou
+     * na firmu, ne jednou na místnost.
+     *
+     * @param  array<string, mixed>  $payload
+     */
+    public function hasOpen(string $type, array $payload): bool
+    {
+        return Proposal::query()->where('type', $type)->whereIn('status', ProposalStatus::open())
+            ->whereRaw('payload @> ?::jsonb', [json_encode($payload, JSON_THROW_ON_ERROR)])->exists();
+    }
+
+    /**
      * Vstup odloženého příkazu `$command` ze schváleného návrhu `$proposalId` k subjektu, nebo
      * `null` (návrh není, není schválený nebo žádá jiný příkaz či subjekt). Pro obranu do hloubky
      * v akcích jiných modulů, které smí běžet jen po souhlasu; tvar návrhu zná jen typ schválení.

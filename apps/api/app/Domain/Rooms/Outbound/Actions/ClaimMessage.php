@@ -24,6 +24,7 @@ use App\Domain\Rooms\Outbound\Rechecks\Rechecks;
 use App\Domain\Rooms\Outbound\StatusChange;
 use App\Domain\Rooms\Outbound\Windows\MessageWindow;
 use App\Domain\Rooms\Outbound\Windows\MessageWindows;
+use App\Domain\Rooms\Outbound\Windows\WindowQuestion;
 use App\Domain\Rooms\Room;
 use App\Domain\Rooms\RoomMessage;
 use App\Domain\Rooms\RoomTimeline;
@@ -36,8 +37,9 @@ use LogicException;
  * - tiché hodiny podle nastavení platného teď a okna zprávy (`send_window`; zpráva počká dál, `held`);
  * - platnost obsahu (`valid_until`): zpráva čeká nejdéle do ní a po ní se stáhne
  *   (`past_valid_until`) bez „Poslat i tak?“; připomínka nabídky po lhůtě nedává smysl
- *   (rozhodnutí manažera k review #186, kolo 3). Když ji nepustilo okno, které by řemeslník mohl
- *   rozšířit (výslovně zakázaný víkend), Bára se ho zeptá ({@see MessageWindow::wider()});
+ *   (rozhodnutí manažera k review #186, kolo 3). Když ji okno, které by řemeslník mohl rozšířit
+ *   (výslovně zakázaný víkend), do platnosti nepustí, Bára se ho zeptá hned při zdržení
+ *   ({@see MessageWindow::wider()}, zakladatel: „Hned při zdržení (Doporučeno)“);
  * - stáří: zpráva kanálu s omezením ({@see Channel::maxQueueHours()},
  *   e-mail 24 h) sama neodejde, stáhne se a rozhodne řemeslník („Poslat i tak?“);
  * - u zahajované zprávy přeověření ({@see Rechecks}): když už neplatí, neodešle se
@@ -86,10 +88,15 @@ final readonly class ClaimMessage implements Action
         }
         // Obsah po své platnosti (připomínka po lhůtě) se neodešle; „Poslat i tak?“ k němu není.
         if ($message->valid_until !== null && $now >= $message->valid_until) {
-            return $this->withdraw($context, $message, self::PAST_VALID_UNTIL, $origin->heldByQuietHours() ? $this->widening($window, $message) : null, $today);
+            $ask = $origin->heldByQuietHours() ? app(WindowQuestion::class)->of(Company::current(), $window, $message->dispatch_after ?? $now, $message->valid_until) : null;
+
+            return $this->withdraw($context, $message, self::PAST_VALID_UNTIL, $ask, $today);
         }
         if ($opensAt > $now) {
-            return ['outcome' => 'held', 'held_until' => $this->hold($message, QuietHours::holdUntil($opensAt, $message->valid_until))];
+            $heldUntil = $this->hold($message, QuietHours::holdUntil($opensAt, $message->valid_until));
+            app(WindowQuestion::class)->askIfHeld($context, Company::current(), $window, $message, $now);
+
+            return ['outcome' => 'held', 'held_until' => $heldUntil];
         }
         $stopped = $this->stopped($message, $origin, $now);
 
@@ -119,25 +126,6 @@ final readonly class ClaimMessage implements Action
         $message->fill(['held_until' => $opensAt])->save();
 
         return $opensAt->toIso8601ZuluString('microsecond');
-    }
-
-    /**
-     * Otázka řemeslníkovi, když zprávu do platnosti nepustilo právě její okno a širší okno, na
-     * které se jde zeptat ({@see MessageWindow::wider()}), by ji pustilo; jinak `null`.
-     */
-    private function widening(MessageWindow $window, RoomMessage $message): ?string
-    {
-        $company = Company::current();
-        $wider = $window->wider($company);
-        [$from, $until] = [$message->dispatch_after ?? throw new LogicException("Zpráva {$message->id} nemá okno na vrácení."), $message->valid_until];
-
-        if ($wider === null || $until === null) {
-            return null;
-        }
-        $current = app(QuietHours::class)->opensAt($company, $from, $window->of($company));
-        $widened = app(QuietHours::class)->opensAt($company, $from, $wider->window);
-
-        return ($current === null || $current >= $until) && $widened !== null && $widened < $until ? $wider->question : null;
     }
 
     /**

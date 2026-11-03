@@ -5,6 +5,7 @@ namespace App\Domain\Appointments\Actions;
 use App\Domain\Actions\Action;
 use App\Domain\Actions\ActionContext;
 use App\Domain\Actions\AggregateLookup;
+use App\Domain\Actions\Ceiling\ConcernsCustomer;
 use App\Domain\Actions\Rejection;
 use App\Domain\Actions\Risk\ConfirmUntilGranted\ConfirmUntilGranted;
 use App\Domain\Appointments\Appointment;
@@ -13,6 +14,7 @@ use App\Domain\Appointments\Booking\CalendarFit;
 use App\Domain\Appointments\Booking\HoldDeadline;
 use App\Domain\Appointments\Booking\OpenJob;
 use App\Domain\Appointments\Internal\AppointmentAccess;
+use App\Domain\Appointments\Internal\AppointmentCustomer;
 use App\Domain\Appointments\Internal\AppointmentRecords;
 use App\Domain\Appointments\Kinds\AppointmentKinds;
 use App\Domain\Appointments\Lifecycle\Command;
@@ -28,7 +30,7 @@ use Carbon\CarbonImmutable;
  * ho nahradí, až ho druhá strana potvrdí (rozhodnutí zakladatele 4 a 5). Druhý přesun téhož
  * termínu, dokud první čeká, je `reschedule_pending`: jedná se o tom prvním.
  */
-final readonly class ProposeAppointmentTime implements Action, ConfirmUntilGranted
+final readonly class ProposeAppointmentTime implements Action, ConcernsCustomer, ConfirmUntilGranted
 {
     /**
      * @param  list<TimeRange>  $during
@@ -39,12 +41,23 @@ final readonly class ProposeAppointmentTime implements Action, ConfirmUntilGrant
         public ?int $expectedVersion = null,
     ) {}
 
+    public function customerId(): string
+    {
+        return AppointmentCustomer::ofAppointment($this->appointmentId);
+    }
+
     /** @throws Rejection */
     public function handle(ActionContext $context): array
     {
         [$appointment, $party] = AppointmentAccess::locked($context, $this->appointmentId, $this->expectedVersion);
-        $transition = Lifecycle::transition(Command::Propose, $appointment->state, $party->side());
+        $transition = Lifecycle::transition(Command::Propose, $appointment->state, $party->side($context->actor));
         $proposer = $party->proposer() ?? throw new Rejection('not_a_party', 'Jiný čas navrhuje řemeslník nebo zákazník.');
+        // Nový čas navrhuje strana, za kterou navrhující mluví. Parťák s povolením oblasti
+        // potvrzuje za řemeslníka, ale čas drží za zákazníka: jiný čas za řemeslníka nenavrhne.
+        // TODO(#345): rozhodnutí zakladatele jen k potvrzení a držení času; přesun za řemeslníka nerozhodnut.
+        if ($proposer->side() !== $transition->side) {
+            throw new Rejection('not_a_party', 'Jiný čas navrhuje strana, za kterou navrhující mluví.');
+        }
         $job = AggregateLookup::find(Job::class, $appointment->job_id);
         app(OpenJob::class)->require($job);
         $kind = app(AppointmentKinds::class)->of($appointment->kind);

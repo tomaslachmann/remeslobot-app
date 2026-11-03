@@ -23,10 +23,9 @@ interface TurnTool extends Named
     /**
      * Typ, jehož statická třída rizika platí pro nástroj (ADR 0041: třída se nepíše ručně,
      * odvozuje se z typu akce): zápisový nástroj vrací typ akce, kterou provede, čtecí nástroj
-     * sebe se značkou `Free`. Brána ji čte odtud, nikdy z argumentů modelu.
-     *
-     * TODO(#213): nic zatím nespojuje `riskType()` s akcí, kterou {@see run()} doopravdy provede;
-     * pojistka je strop verdiktu z brány, který vynutí `Actions::run`.
+     * sebe se značkou `Free`. Brána ji čte odtud, nikdy z argumentů modelu. S akcí, kterou
+     * {@see run()} doopravdy provede, ho spojuje strop verdiktu z brány (#344): `Actions::run`
+     * rozhodne třídu rizika pro skutečný typ akce a přísnější akci, než brána pustila, odmítne.
      *
      * @return class-string
      */
@@ -36,10 +35,12 @@ interface TurnTool extends Named
      * Zákazník, kterého se volání týká: rozsah povolení oblasti (povolení může platit jen pro
      * jednoho zákazníka). Pochází jen z tahu (zákazník místnosti) nebo z cílového agregátu, který
      * nástroj načte (zákazník zakázky termínu), nikdy přímo z argumentu modelu; `null` = volání
-     * bez zákazníka.
+     * bez zákazníka. V rozhovoru se zákazníkem je to zákazník tahu: cílový agregát z argumentu
+     * modelu by zákazníkovi B dal rozsah zákazníka A.
      *
-     * TODO(#213): nic zatím nespojuje rozsah, podle kterého brána rozhodla, se zákazníkem, jehož
-     * data `run()` změní; strop verdiktu z brány ponese i rozsah a provedení ověří stejného zákazníka.
+     * Rozsah nese strop verdiktu z brány (#344) a `Actions::run` u akce, která zákazníka deklaruje
+     * (`ConcernsCustomer`, zákazník z načteného agregátu), ověří, že je to tentýž zákazník; jinak
+     * ji odmítne a nic neprovede.
      */
     public function person(ToolCall $call, AssistantTurn $turn): ?string;
 

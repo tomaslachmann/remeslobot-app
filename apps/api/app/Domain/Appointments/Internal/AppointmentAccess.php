@@ -44,6 +44,6 @@ final class AppointmentAccess
     {
         [$appointment, $party] = self::locked($context, $appointmentId, $version);
 
-        return AppointmentStates::apply($context, $appointment, Lifecycle::transition($command, $appointment->state, $party->side()));
+        return AppointmentStates::apply($context, $appointment, Lifecycle::transition($command, $appointment->state, $party->side($context->actor)));
     }
 }

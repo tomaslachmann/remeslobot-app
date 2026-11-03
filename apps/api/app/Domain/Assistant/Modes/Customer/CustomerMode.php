@@ -3,6 +3,7 @@
 namespace App\Domain\Assistant\Modes\Customer;
 
 use App\Domain\Actions\Actor;
+use App\Domain\Actions\Ceiling\VerdictCeiling;
 use App\Domain\Ai\Effort;
 use App\Domain\Ai\Thinking;
 use App\Domain\Assistant\AssistantMode;
@@ -93,10 +94,13 @@ final readonly class CustomerMode implements TurnMode
         return ! $inputs->isEmpty();
     }
 
-    /** Šablona předání jako odpověď na poslední vstup tahu. */
+    /**
+     * Šablona předání jako odpověď na poslední vstup tahu. Text je z kódu, ne z modelu, a jde mimo
+     * bránu: strop verdiktu nastaví výslovně ({@see VerdictCeiling::template()}, #344).
+     */
     public function fallBack(AssistantTurn $turn, TurnInputs $inputs): void
     {
-        $result = $this->outbox->send($this->actor($turn), $turn->subjectId, new HandoffTemplate, InitiatedBy::Reply, TurnKey::final($turn->id), $inputs->last()->id);
+        $result = $this->outbox->send($this->actor($turn)->under(VerdictCeiling::template()), $turn->subjectId, new HandoffTemplate, InitiatedBy::Reply, TurnKey::final($turn->id), $inputs->last()->id);
 
         if ($result->ok()) {
             Log::info('Zákazník dostal šablonu předání.', ['turn_id' => $turn->id]);

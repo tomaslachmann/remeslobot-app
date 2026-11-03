@@ -29,7 +29,7 @@ final readonly class ReleaseOrphanedReschedule implements Action, ConfirmUntilGr
     public function handle(ActionContext $context): array
     {
         [$appointment, $party] = AppointmentAccess::locked($context, $this->appointmentId, null);
-        $transition = Lifecycle::transition(Command::DropReschedule, $appointment->state, $party->side());
+        $transition = Lifecycle::transition(Command::DropReschedule, $appointment->state, $party->side($context->actor));
         $original = $appointment->replaces_appointment_id === null ? null : AggregateLookup::find(Appointment::class, $appointment->replaces_appointment_id);
         if ($original?->end_reason !== EndReason::Cancelled) {
             throw new Rejection('original_not_cancelled', 'Přesun se uvolní jen se zrušeným původním termínem.');

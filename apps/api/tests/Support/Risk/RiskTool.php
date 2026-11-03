@@ -29,6 +29,14 @@ final class RiskTool implements TurnTool
     public static ?string $person = null;
 
     /**
+     * Typ, který nástroj bráně tvrdí místo typu akce, kterou doopravdy provede (chyba nástroje,
+     * kterou má chytit strop verdiktu, #344); `null` = typ provedené akce. `register()` ho vynuluje.
+     *
+     * @var class-string|null
+     */
+    public static ?string $claims = null;
+
+    /**
      * @param  class-string<Action>  $action
      */
     public function __construct(
@@ -50,6 +58,7 @@ final class RiskTool implements TurnTool
         app()->forgetInstance(TurnTools::class);
         RiskActions::$executed = [];
         self::$person = null;
+        self::$claims = null;
     }
 
     public function name(): string
@@ -64,7 +73,7 @@ final class RiskTool implements TurnTool
 
     public function riskType(): string
     {
-        return $this->action;
+        return self::$claims ?? $this->action;
     }
 
     public function person(ToolCall $call, AssistantTurn $turn): ?string

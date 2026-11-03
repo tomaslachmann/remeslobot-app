@@ -2,6 +2,7 @@
 
 namespace App\Domain\Assistant\Gate\RiskClass;
 
+use App\Domain\Actions\Ceiling\VerdictCeiling;
 use App\Domain\Actions\Risk\RiskPolicy;
 use App\Domain\Ai\ToolCall;
 use App\Domain\Assistant\AssistantTurn;
@@ -20,8 +21,12 @@ use App\Domain\Assistant\Tools\TurnTools;
  * Třída je statická deklarace typu, argument modelu ji neobejde. Rozhodnutí
  * (proveď, proveď a oznam, navrhni, odmítni) je jméno modulu rozhodnutí brány.
  *
- * TODO(#213): tabulka brány třída × režim × samostatnost × scénář; tenhle modul v ní zůstane
- * jako krok třídy rizika.
+ * Rozhodnutí nastaví strop verdiktu s rozsahem zákazníka ({@see VerdictCeiling::gate()}, #344):
+ * `Actions::run` pak neprovede akci, kterou nástroj spustí, když je přísnější, než brána pustila,
+ * nebo se týká jiného zákazníka. Argument modelu tak neobejde ani třídu, ani rozsah.
+ *
+ * TODO(#345): tabulka brány třída × režim × samostatnost × scénář; tenhle modul v ní zůstane
+ * jako krok třídy rizika a strop nastaví z výsledku tabulky.
  */
 final readonly class RiskClassGate implements ToolGate
 {
@@ -40,9 +45,10 @@ final readonly class RiskClassGate implements ToolGate
             return $allowed;
         }
         $tool = $this->tools->get($call->name);
-        $decision = $this->risk->decide($this->modes->of($turn->mode)->actor($turn), $tool->riskType(), $tool->person($call, $turn));
+        $person = $tool->person($call, $turn);
+        $decision = $this->risk->decide($this->modes->of($turn->mode)->actor($turn), $tool->riskType(), $person);
 
-        return new GateVerdict($decision->verdict->value, $decision->reason);
+        return new GateVerdict($decision->verdict->value, $decision->reason, VerdictCeiling::gate($decision->verdict, $person));
     }
 
     public function refuse(ToolCall $call, string $reason): GateVerdict

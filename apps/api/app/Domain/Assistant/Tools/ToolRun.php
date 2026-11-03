@@ -18,7 +18,11 @@ final readonly class ToolRun
         private Actor $actor,
     ) {}
 
-    /** Zápisový nástroj jde přes `Actions::run` za parťáka tak, jak v tahu jedná režim. */
+    /**
+     * Zápisový nástroj jde přes `Actions::run` za parťáka tak, jak v tahu jedná režim, pod stropem
+     * verdiktu z rozhodnutí brány (#344): akci přísnější, než brána pustila, nebo jiného zákazníka
+     * `Actions::run` odmítne.
+     */
     public function actor(): Actor
     {
         return $this->actor;

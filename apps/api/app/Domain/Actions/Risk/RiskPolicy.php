@@ -2,7 +2,10 @@
 
 namespace App\Domain\Actions\Risk;
 
+use App\Domain\Actions\Action;
 use App\Domain\Actions\Actor;
+use App\Domain\Actions\Ceiling\ConcernsCustomer;
+use App\Domain\Actions\Ceiling\VerdictCeiling;
 use App\Domain\Actions\Rejection;
 use Closure;
 use LogicException;
@@ -10,7 +13,8 @@ use LogicException;
 /**
  * Rozhodnutí podle třídy rizika za běhu: co se stane s akcí daného typu, když ji chce aktér
  * provést. Třídu bere jen ze statické deklarace typu ({@see RiskClasses}), povolení oblasti
- * z {@see AreaPermissions}. Čte ji brána nástrojů parťáka i `Actions::run` (odmítnutí).
+ * z {@see AreaPermissions}. Čte ji brána nástrojů parťáka i `Actions::run` (odmítnutí a strop
+ * verdiktu).
  */
 final readonly class RiskPolicy
 {
@@ -46,6 +50,21 @@ final readonly class RiskPolicy
     public function refusal(Actor $actor, string $type): ?Rejection
     {
         return $this->fold($actor, $type, fn (): bool => false)->refusal();
+    }
+
+    /**
+     * Odmítnutí akce, kterou nepustí strop verdiktu aktéra ({@see VerdictCeiling}), nebo `null`
+     * (aktér bez stropu). Rozhodne třídu rizika pro skutečný typ akce v rozsahu jejího zákazníka
+     * ({@see ConcernsCustomer}), ne pro typ a zákazníka, kterého brána dostala od nástroje.
+     */
+    public function ceilingRefusal(Actor $actor, Action $action): ?Rejection
+    {
+        if ($actor->ceiling === null) {
+            return null;
+        }
+        $customerId = $action instanceof ConcernsCustomer ? $action->customerId() : null;
+
+        return $actor->ceiling->refusal($this->decide($actor, $action::class, $customerId), $customerId);
     }
 
     /**

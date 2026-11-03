@@ -2,6 +2,7 @@
 
 namespace App\Domain\Actions;
 
+use App\Domain\Actions\Ceiling\VerdictCeiling;
 use Illuminate\Support\Str;
 
 /**
@@ -16,11 +17,31 @@ final readonly class Actor
         public ActorKind $kind,
         ?string $companyId,
         public ?string $id = null,
+        /** Strop verdiktu, pod kterým aktér jedná (`null` = mimo bránu, bez stropu); {@see under()}. */
+        public ?VerdictCeiling $ceiling = null,
     ) {
         if (($kind === ActorKind::User) !== ($companyId === null) || ($kind === ActorKind::User && ($id === null || ! Str::isUuid($id)))) {
             throw new \InvalidArgumentException('Uživatelský aktér má vlastní UUID a žádnou firmu; ostatní aktéři musí mít firmu.');
         }
         $this->companyId = $companyId === null ? null : strtolower($companyId);
+    }
+
+    /**
+     * Týž aktér pod stropem verdiktu (#344): `Actions::run` mu neprovede akci přísnější než strop
+     * ani akci jiného zákazníka, než v jehož rozsahu brána rozhodla. `null` = bez stropu.
+     */
+    public function under(?VerdictCeiling $ceiling): self
+    {
+        return new self($this->kind, $this->companyId, $this->id, $ceiling);
+    }
+
+    /**
+     * Jedná parťák pod stropem brány, která mu oblast povolila ({@see VerdictCeiling::grantsArea()})?
+     * Pevné hranice a modul strany ho pak pustí za stranu řemeslníka.
+     */
+    public function actsWithGrant(): bool
+    {
+        return $this->kind === ActorKind::Assistant && $this->ceiling?->grantsArea() === true;
     }
 
     public static function user(string $userId): self

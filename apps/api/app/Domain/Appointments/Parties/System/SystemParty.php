@@ -17,7 +17,7 @@ final readonly class SystemParty implements Party
         return ActorKind::System->value;
     }
 
-    public function side(): ?Side
+    public function side(Actor $actor): ?Side
     {
         return null;
     }

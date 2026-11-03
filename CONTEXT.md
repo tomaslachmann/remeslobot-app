@@ -196,7 +196,7 @@ _Kód_: Appointment
 _Avoid_: událost, event, schůzka, rezervace (jen název v UI pro termín, který čeká na řemeslníka)
 
 **Podržení**:
-Termín, který z volného času založí parťák (jen zaměření) nebo zákazník (zaměření i práci, přes odkaz) a který čeká na řemeslníka. Zákazníka, který chce podržet práci na SMS nebo v hovoru, parťák předá řemeslníkovi. Zákazník smí svou čekající žádost stáhnout. Dvě podržení téhož času se navzájem neblokují, domluvený termín ano; o srážce se parťák zeptá řemeslníka s návrhem řešení. Podržení, jehož čas dostal jiný termín, se uvolní hned.
+Termín, který z volného času založí parťák (zaměření; práci jen s povolenou oblastí v rozsahu zákazníka) nebo zákazník (zaměření i práci, přes odkaz) a který čeká na řemeslníka. Zákazníka, který chce podržet práci na SMS nebo v hovoru, parťák bez povolené oblasti předá řemeslníkovi. Zákazník smí svou čekající žádost stáhnout. Dvě podržení téhož času se navzájem neblokují, domluvený termín ano; o srážce se parťák zeptá řemeslníka s návrhem řešení. Podržení, jehož čas dostal jiný termín, se uvolní hned.
 _Kód_: HoldAppointment
 
 **Lhůta na potvrzení**:
@@ -208,7 +208,7 @@ Nový čas domluveného termínu, který navrhne jedna ze stran. Je to nový ter
 _Kód_: `appointments.replaces_appointment_id`
 
 **Druh termínu**:
-Zaměření, nebo práce. Zaměření smí parťák zákazníkovi nabídnout sám, práci jen řemeslník; zákazník si sám smí podržet obojí. Práce může trvat víc dní.
+Zaměření, nebo práce. Zaměření smí parťák zákazníkovi nabídnout sám, práci jen řemeslník, nebo parťák s povolenou oblastí v rozsahu zákazníka; zákazník si sám smí podržet obojí. Práce může trvat víc dní.
 _Kód_: AppointmentKind
 
 **Zaměření**:
@@ -528,9 +528,14 @@ _Kód_: ToolGate
 _Avoid_: brána (bez přívlastku), guard, filtr, moderace
 
 **Třída rizika**:
-Co brána udělá s úkonem podle jeho typu, nikdy podle argumentů modelu. Volný úkon (čtení, poznámka) se provede. Úkon s penězi nebo závazkem je na potvrzení, dokud řemeslník parťákovi oblast nepovolí: bez povolení z něj je návrh, s povolením se provede a řemeslník dostane zprávu; povolení platí pro jednoho zákazníka, nebo pro všechny. Kontakty a zakázky zapíše parťák v rozhovoru s řemeslníkem rovnou. Sleva a změna vlastních pravidel, samostatnosti nebo přístupů parťáka jsou vždy na potvrzení. Pravidla, ceník ani data jiného člověka zákazník nezmění, ani přes odkaz, ani přes text zprávy.
+Co brána udělá s úkonem podle jeho typu, nikdy podle argumentů modelu. Volný úkon (čtení, poznámka) se provede. Úkon s penězi nebo závazkem je na potvrzení, dokud řemeslník parťákovi oblast nepovolí: bez povolení z něj je návrh, s povolením se provede a řemeslník dostane zprávu; povolení platí pro jednoho zákazníka, nebo pro všechny. Kontakty a zakázky zapíše parťák v rozhovoru s řemeslníkem rovnou. Sleva a změna vlastních pravidel, samostatnosti nebo přístupů parťáka jsou vždy na potvrzení. Pravidla, ceník ani data jiného člověka zákazník nezmění, ani přes odkaz, ani přes text zprávy. S povolenou oblastí v rozsahu zákazníka parťák i v rozhovoru se zákazníkem termín potvrdí za řemeslníka a podrží i práci.
 _Kód_: RiskClass
 _Avoid_: oprávnění, úroveň rizika
+
+**Strop verdiktu**:
+Co brána pustila u jednoho volání nástroje: nejpřísnější rozhodnutí třídy rizika, které se ještě provede, a zákazník, pro kterého brána rozhodla. Úkon, který nástroj opravdu udělá, se neprovede, když je přísnější, nebo se týká jiného zákazníka. Schválený návrh a šablona zprávy mají strop daný výslovně.
+_Kód_: VerdictCeiling
+_Avoid_: limit, oprávnění
 
 **Tvrzení**:
 Část odpovědi zákazníkovi, která odkazuje na ověřitelný záznam: položku ceníku, volný čas, termín, fakturu, nabídku, téma ze scénáře, předání, nebo diktát řemeslníka.

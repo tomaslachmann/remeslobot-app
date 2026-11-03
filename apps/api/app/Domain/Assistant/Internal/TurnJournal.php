@@ -140,6 +140,8 @@ final class TurnJournal
             ...$this->call($replySeq, $index, $call),
             'gate_decision' => $verdict->decision,
             'gate_reason' => $verdict->reason,
+            'ceiling' => $verdict->ceiling?->limit->value,
+            'ceiling_person_id' => $verdict->ceiling?->personId,
         ]);
     }
 

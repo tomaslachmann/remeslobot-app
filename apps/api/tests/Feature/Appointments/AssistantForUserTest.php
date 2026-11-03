@@ -1,5 +1,6 @@
 <?php
 
+use App\Domain\Actions\Ceiling\VerdictCeiling;
 use App\Domain\Actions\Outcome;
 use App\Domain\Actions\Risk\RiskPolicy;
 use App\Domain\Actions\Risk\Verdict;
@@ -8,12 +9,15 @@ use App\Domain\Appointments\Actions\HoldAppointment;
 use App\Domain\Calendar\AppointmentKind;
 use App\Domain\Calendar\AppointmentState;
 use Tests\Support\Appointments;
+use Tests\Support\Risk\GateCeiling;
 use Tests\Support\Risk\GrantedAreas;
 
 /*
  * Termíny a parťák za uživatele (#212): pevné hranice parťáka platí jen pro parťáka, který za
  * uživatele nejedná. Parťák v rozhovoru s řemeslníkem termín potvrdí a podrží i práci; jestli
  * se nejdřív zeptá, rozhoduje třída rizika podle povolení oblasti (brána), ne `Actions::run`.
+ * Parťák v rozhovoru se zákazníkem smí totéž jen pod stropem brány s povolenou oblastí v rozsahu
+ * zákazníka (#344, zakladatel 3. 11. 2026: „Potvrdit i držet čas na práci“).
  */
 
 beforeEach(fn () => $this->travelTo(Appointments::at('2026-11-09 10:00')));
@@ -38,13 +42,30 @@ it('parťák za uživatele potvrdí termín i podrží práci; bez povolení br�
     's povolením oblasti' => [true, Verdict::ExecuteAndNotify],
 ]);
 
-it('parťák bez uživatele (rozhovor se zákazníkem) termín nepotvrdí ani nepodrží práci: pevná hranice', function (bool $granted) {
-    GrantedAreas::install($granted);
+it('parťák v rozhovoru se zákazníkem mimo bránu (bez stropu) termín nepotvrdí ani nepodrží práci: pevná hranice', function (bool $granted) {
     $scene = Appointments::scene();
+    GrantedAreas::install($granted);
     $id = $scene->held($scene->assistant(), Appointments::slot('2026-11-11 09:00'));
 
-    // TODO(#213): s povolenou oblastí termínů smí i tady („Potvrdit i držet čas na práci“).
     expect($scene->hold($scene->assistant(), Appointments::slot('2026-11-12 09:00', 120), AppointmentKind::Work)->outcome)->toBe(Outcome::RejectedHardLimit)
         ->and($scene->confirm($scene->assistant(), $id)->outcome)->toBe(Outcome::RejectedHardLimit)
         ->and($scene->load($id)->state)->toBe(AppointmentState::AwaitingTradesman);
 })->with(['bez povolení oblasti' => false, 's povolením oblasti' => true]);
+
+it('parťák v rozhovoru se zákazníkem s povolením oblasti v jeho rozsahu termín potvrdí za řemeslníka i podrží práci; bez povolení ne', function (bool $granted, Outcome $outcome, ?string $code, AppointmentState $state) {
+    $scene = Appointments::scene();
+    GrantedAreas::install($granted, onlyFor: $scene->customerId);
+    $id = $scene->held($scene->assistant(), Appointments::slot('2026-11-11 09:00'));
+
+    $work = $scene->hold(GateCeiling::under($scene->assistant(), HoldAppointment::class, $scene->customerId), Appointments::slot('2026-11-12 09:00', 120), AppointmentKind::Work);
+    $confirm = $scene->confirm(GateCeiling::under($scene->assistant(), ConfirmAppointment::class, $scene->customerId), $id);
+
+    expect([$work->outcome, $work->data['code'] ?? null])->toBe([$outcome, $code])
+        ->and([$confirm->outcome, $confirm->data['code'] ?? null])->toBe([$outcome, $code])
+        ->and($scene->load($id)->state)->toBe($state)
+        ->and($scene->events('appointment.'))->toHaveCount($granted ? 3 : 1);
+})->with([
+    // Brána by navrhla: strop pustí jen volné akce, termín dál čeká na řemeslníka.
+    'bez povolení oblasti' => [false, Outcome::Rejected, VerdictCeiling::ABOVE_CEILING, AppointmentState::AwaitingTradesman],
+    's povolením oblasti' => [true, Outcome::Ok, null, AppointmentState::Agreed],
+]);

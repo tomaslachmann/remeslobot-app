@@ -5,12 +5,14 @@ namespace App\Domain\Appointments\Actions;
 use App\Domain\Actions\Action;
 use App\Domain\Actions\ActionContext;
 use App\Domain\Actions\AggregateLookup;
+use App\Domain\Actions\Ceiling\ConcernsCustomer;
 use App\Domain\Actions\Rejection;
 use App\Domain\Actions\Risk\ConfirmUntilGranted\ConfirmUntilGranted;
 use App\Domain\Appointments\Booking\AppointmentTimes;
 use App\Domain\Appointments\Booking\CalendarFit;
 use App\Domain\Appointments\Booking\HoldDeadline;
 use App\Domain\Appointments\Booking\OpenJob;
+use App\Domain\Appointments\Internal\AppointmentCustomer;
 use App\Domain\Appointments\Internal\AppointmentRecords;
 use App\Domain\Appointments\Kinds\AppointmentKinds;
 use App\Domain\Appointments\Parties\Parties;
@@ -25,14 +27,15 @@ use Illuminate\Database\Eloquent\ModelNotFoundException;
 /**
  * Založí termín k otevřené zakázce: parťák nebo zákazník podrží čas (čeká na řemeslníka),
  * řemeslník nabídne čas (čeká na zákazníka). Lhůta na potvrzení je 12:00 dalšího pracovního
- * dne. Parťák a zákazník vybírají jen z kalendáře ({@see CalendarFit}); práci parťák nepodrží
- * (pevná hranice `AssistantSurveysOnly`).
+ * dne. Parťák a zákazník vybírají jen z kalendáře ({@see CalendarFit}); práci parťák v rozhovoru
+ * se zákazníkem podrží jen s povolením oblasti (pevná hranice `AssistantSurveysOnly`, strop brány
+ * #344).
  *
  * Čas, který drží jiný čekající termín, podržet jde (čekající se navzájem neblokují); událost
  * nese srážku a řemeslník dostane otázku s návrhem řešení. Čas domluveného termínu odmítne
  * databáze (`time_taken`).
  */
-final readonly class HoldAppointment implements Action, ConfirmUntilGranted
+final readonly class HoldAppointment implements Action, ConcernsCustomer, ConfirmUntilGranted
 {
     /**
      * @param  list<TimeRange>  $during  části termínu, u zaměření jedna
@@ -43,6 +46,11 @@ final readonly class HoldAppointment implements Action, ConfirmUntilGranted
         public AppointmentKind $kind,
         public array $during,
     ) {}
+
+    public function customerId(): string
+    {
+        return AppointmentCustomer::ofJob($this->jobId);
+    }
 
     /** @throws Rejection */
     public function handle(ActionContext $context): array

@@ -17,8 +17,11 @@ use Illuminate\Database\Eloquent\ModelNotFoundException;
  */
 interface Party extends Named
 {
-    /** Strana dohody, za kterou aktér potvrzuje a mění (`null` = žádná, třeba parťák nebo systém). */
-    public function side(): ?Side;
+    /**
+     * Strana dohody, za kterou aktér potvrzuje a mění (`null` = žádná, třeba systém nebo parťák bez
+     * povolení oblasti). Modul ji smí odvodit z aktéra (parťák pod stropem brány s povolením, #344).
+     */
+    public function side(Actor $actor): ?Side;
 
     /** Jako kdo aktér navrhuje nový termín (`null` = nový termín založit nesmí). */
     public function proposer(): ?Proposer;

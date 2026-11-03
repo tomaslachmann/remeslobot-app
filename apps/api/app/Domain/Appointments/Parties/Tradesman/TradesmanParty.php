@@ -20,7 +20,7 @@ final readonly class TradesmanParty implements Party
         return ActorKind::Tradesman->value;
     }
 
-    public function side(): Side
+    public function side(Actor $actor): Side
     {
         return Side::Tradesman;
     }

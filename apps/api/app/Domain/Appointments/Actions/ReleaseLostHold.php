@@ -32,7 +32,7 @@ final readonly class ReleaseLostHold implements Action, ConfirmUntilGranted
     public function handle(ActionContext $context): array
     {
         [$appointment, $party] = AppointmentAccess::locked($context, $this->appointmentId, null);
-        $transition = Lifecycle::transition(Command::LoseCollision, $appointment->state, $party->side());
+        $transition = Lifecycle::transition(Command::LoseCollision, $appointment->state, $party->side($context->actor));
         $winner = AggregateLookup::find(Appointment::class, $this->winnerAppointmentId);
         if (! in_array($appointment->id, app(LostHolds::class)->of($winner), true)) {
             throw new Rejection('collision_not_lost', 'Podržení srážku neprohrálo: jiný termín ten čas nemá domluvený.');

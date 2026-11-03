@@ -4,19 +4,32 @@ namespace App\Domain\Files\Internal\Actions;
 
 use App\Domain\Actions\Action;
 use App\Domain\Actions\ActionContext;
+use App\Domain\Files\Events\FileStored;
+use App\Domain\Files\FileObjectStatus;
+use App\Domain\Files\Subjects\FileSubjectTypes;
+use Illuminate\Database\Eloquent\ModelNotFoundException;
 use Illuminate\Support\Facades\DB;
-use RuntimeException;
+use LogicException;
 
 final readonly class FinishFile implements Action
 {
-    public function __construct(public string $objectId) {}
+    public function __construct(public string $objectId, public string $fileId) {}
 
     public function handle(ActionContext $context): array
     {
-        $updated = DB::table('file_objects')->where('id', $this->objectId)->whereIn('status', ['pending', 'ready'])
-            ->update(['status' => 'ready', 'updated_at' => now()]);
-        if ($updated !== 1) {
-            throw new RuntimeException('Rozpracovaný soubor nelze dokončit.');
+        $file = DB::table('files')->where('id', $this->fileId)->where('object_id', $this->objectId)->lockForUpdate()->first();
+        if ($file === null) {
+            throw new ModelNotFoundException('Soubor nebo související záznam nebyl nalezen.');
+        }
+        $updated = DB::table('file_objects')->where('id', $this->objectId)->whereIn('status', [FileObjectStatus::Pending->value, FileObjectStatus::Ready->value])
+            ->update(['status' => FileObjectStatus::Ready->value, 'updated_at' => now()]);
+        if ($updated !== 1 || ! is_string($file->subject_type) || ! is_string($file->subject_id)) {
+            throw new LogicException('Rozpracovaný soubor nelze dokončit.');
+        }
+        if (! $file->announced) {
+            DB::table('files')->where('id', $this->fileId)->update(['announced' => true, 'updated_at' => now()]);
+            $subject = app(FileSubjectTypes::class)->get($file->subject_type);
+            $context->record(FileStored::class, $this->fileId, ['job_id' => $subject->jobId($file->subject_id)]);
         }
 
         return [];

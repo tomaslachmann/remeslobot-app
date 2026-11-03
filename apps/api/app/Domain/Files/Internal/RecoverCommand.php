@@ -1,0 +1,38 @@
+<?php
+
+namespace App\Domain\Files\Internal;
+
+use App\Domain\Actions\Actor;
+use App\Domain\Files\Files;
+use Illuminate\Console\Command;
+use Illuminate\Support\Facades\DB;
+use Throwable;
+
+/** Obnoví dokončené zápisy a výmazy; neúplné vstupy počkají na opakovaný upload. */
+final class RecoverCommand extends Command
+{
+    protected $signature = 'files:recover {--minutes=15} {--limit=100}';
+
+    protected $description = 'Obnoví nedokončené operace souborů';
+
+    public function handle(Files $files): int
+    {
+        $minutes = max(1, (int) $this->option('minutes'));
+        $limit = max(1, min(500, (int) $this->option('limit')));
+        /** @var list<object{company_id: string, object_id: string}> $rows */
+        $rows = DB::select('select company_id, object_id from files_recovery_due(?, ?)', [now()->subMinutes($minutes), $limit]);
+        $done = 0;
+        foreach ($rows as $row) {
+            try {
+                if ($files->recover(Actor::system($row->company_id), $row->object_id)) {
+                    $done++;
+                }
+            } catch (Throwable $e) {
+                report($e);
+            }
+        }
+        $this->info("Obnovené operace souborů: {$done} z ".count($rows));
+
+        return self::SUCCESS;
+    }
+}

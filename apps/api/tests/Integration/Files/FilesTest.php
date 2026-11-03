@@ -4,19 +4,29 @@ use App\Domain\Actions\Action;
 use App\Domain\Actions\ActionContext;
 use App\Domain\Actions\Actions;
 use App\Domain\Actions\Actor;
+use App\Domain\Files\FileRejected;
 use App\Domain\Files\Files;
+use App\Domain\Files\FilesServiceProvider;
+use App\Domain\Files\Internal\Storage\ObjectMissing;
 use App\Domain\Files\Internal\Storage\ObjectStore;
+use App\Domain\Files\Retention\RetentionClasses;
+use App\Domain\Files\ScanStatus;
 use App\Support\Tenancy\CompanyContext;
+use Illuminate\Database\Eloquent\ModelNotFoundException;
 use Illuminate\Database\QueryException;
 use Illuminate\Support\Facades\DB;
 use Tests\Support\CistaDatabaze;
 use Tests\Support\Files\FailingObjectStore;
+use Tests\Support\Files\FileFixtures;
 use Tests\Support\Files\MemoryObjectStore;
+use Tests\Support\Files\Retention\UndecidedRetention;
 use Tests\Support\Firmy;
 use Tests\Support\People;
 use Tests\Support\Rooms;
 
 uses(CistaDatabaze::class);
+
+beforeEach(fn () => FileFixtures::bindRetention());
 
 it('ukládá jednou, čte jen vlastní firmě a při poslední vazbě smaže objekt', function (string $adapter) {
     if ($adapter === 'memory') {
@@ -25,42 +35,50 @@ it('ukládá jednou, čte jen vlastní firmě a při poslední vazbě smaže obj
     [$first, $second] = Firmy::dve();
     $files = app(Files::class);
     $actor = Actor::system($first->id);
+    $user = Firmy::user();
+    Firmy::clen($first, $user);
+    $reader = Actor::tradesman($first->id, $user->id);
     $subject = People::create($first, 'První', '+420777123456');
-    $one = $files->storeTrusted($actor, 'photo data', 'person', $subject, 'communication');
-    $again = $files->storeTrusted($actor, 'photo data', 'person', $subject, 'communication');
+    $one = $files->storeTrusted($actor, FileFixtures::stream(FileFixtures::png()), 'person', $subject, 'communication');
+    $again = $files->storeTrusted($actor, FileFixtures::stream(FileFixtures::png()), 'person', $subject, 'communication');
     $anotherPerson = People::create($first, 'Druhý', '+420777654321');
-    $another = $files->storeTrusted($actor, 'photo data', 'person', $anotherPerson, 'communication');
+    $another = $files->storeTrusted($actor, FileFixtures::stream(FileFixtures::png()), 'person', $anotherPerson, 'communication');
     $stored = CompanyContext::run($first->id, fn () => DB::table('file_objects')->first());
 
     expect($again)->toBe($one)->and($another)->not->toBe($one)
-        ->and(CompanyContext::run($first->id, fn () => $files->read($one)))->toBe('photo data')
-        ->and($stored->sha256)->toBe(hash('sha256', 'photo data'))
-        ->and($stored->mime)->toBe('text/plain')
+        ->and(FileFixtures::contents($files->read($reader, $one)))->toBe(FileFixtures::png())
+        ->and($stored->sha256)->toBe(hash('sha256', FileFixtures::png()))
+        ->and($stored->mime)->toBe('image/png')
         ->and($stored->storage_key)->toStartWith($first->id.'/')
-        ->and(fn () => CompanyContext::run($second->id, fn () => $files->read($one)))->toThrow(RuntimeException::class, 'není dostupný');
+        ->and(fn () => $files->read(Actor::tradesman($second->id, $user->id), $one))->toThrow(ModelNotFoundException::class);
     expect(fn () => $files->delete(Actor::assistant($first->id), $one))->toThrow(LogicException::class, 'jen systémový proces');
     $files->delete($actor, $one);
-    expect(CompanyContext::run($first->id, fn () => $files->read($another)))->toBe('photo data');
+    expect(FileFixtures::contents($files->read($reader, $another)))->toBe(FileFixtures::png());
     $files->delete($actor, $another);
     expect(CompanyContext::run($first->id, fn () => DB::table('file_objects')->count()))->toBe(0)
-        ->and(fn () => app(ObjectStore::class)->get($stored->storage_key))->toThrow(Exception::class);
+        ->and(fn () => app(ObjectStore::class)->get($stored->storage_key))->toThrow(ObjectMissing::class);
 })->with(['memory', 'disk']);
 
 it('příchozí obsah je v karanténě a zpráva smí mít jen přílohu téže firmy', function () {
     app()->instance(ObjectStore::class, new MemoryObjectStore);
     [$first, $second] = Firmy::dve();
     $files = app(Files::class);
+    $user = Firmy::user();
+    Firmy::clen($first, $user);
+    $reader = Actor::tradesman($first->id, $user->id);
     $message = Rooms::sms($first, '777123456');
     $subject = People::create($first, 'První', '+420777654321');
     $otherSubject = People::create($second, 'Druhý', '+420777111222');
-    $file = $files->storeIncoming(Actor::system($first->id), 'inbound content', 'person', $subject, 'communication');
-    $foreign = $files->storeTrusted(Actor::system($second->id), 'foreign content', 'person', $otherSubject, 'communication');
+    $file = $files->storeIncoming(Actor::system($first->id), FileFixtures::stream(FileFixtures::png('inbound')), 'person', $subject, 'communication');
+    $foreign = $files->storeTrusted(Actor::system($second->id), FileFixtures::stream(FileFixtures::png('foreign')), 'person', $otherSubject, 'communication');
 
-    expect(fn () => CompanyContext::run($first->id, fn () => $files->read($file)))->toThrow(RuntimeException::class, 'není dostupný')
-        ->and(fn () => $files->storeTrusted(Actor::system($first->id), 'wrong owner', 'person', $otherSubject, 'communication'))->toThrow(RuntimeException::class, 'v této firmě neexistuje');
+    expect(fn () => $files->read($reader, $file))->toThrow(ModelNotFoundException::class)
+        ->and(fn () => $files->storeTrusted(Actor::system($first->id), FileFixtures::stream(FileFixtures::png('wrong')), 'person', $otherSubject, 'communication'))->toThrow(ModelNotFoundException::class);
     $attachment = $files->attach(Actor::system($first->id), $message->messageId, $file);
     expect($files->attach(Actor::system($first->id), $message->messageId, $file))->toBe($attachment)
-        ->and(fn () => $files->attach(Actor::system($first->id), $message->messageId, $foreign))->toThrow(QueryException::class);
+        ->and(fn () => $files->attach(Actor::system($first->id), $message->messageId, $foreign))->toThrow(ModelNotFoundException::class);
+    $files->recordScan(Actor::system($first->id), $file, ScanStatus::Clean);
+    expect(FileFixtures::contents($files->read($reader, $file)))->toBe(FileFixtures::png('inbound'));
 });
 
 it('po selhání zápisu nebo výmazu lze operaci bezpečně zopakovat', function () {
@@ -69,20 +87,23 @@ it('po selhání zápisu nebo výmazu lze operaci bezpečně zopakovat', functio
     [$company] = Firmy::dve();
     $files = app(Files::class);
     $actor = Actor::system($company->id);
+    $user = Firmy::user();
+    Firmy::clen($company, $user);
+    $reader = Actor::tradesman($company->id, $user->id);
     $subject = People::create($company, 'První', '+420777111222');
-    $upload = fn () => $files->storeTrusted($actor, 'recovery data', 'person', $subject, 'communication');
+    $upload = fn () => $files->storeTrusted($actor, FileFixtures::stream(FileFixtures::png('recovery')), 'person', $subject, 'communication');
     $store->failPut = true;
     expect($upload)->toThrow(RuntimeException::class, 'Porucha zápisu');
     $pending = CompanyContext::run($company->id, fn () => DB::table('file_objects')->first());
     expect($pending->status)->toBe('pending');
     $store->failPut = false;
     $file = $upload();
-    expect(CompanyContext::run($company->id, fn () => $files->read($file)))->toBe('recovery data');
+    expect(FileFixtures::contents($files->read($reader, $file)))->toBe(FileFixtures::png('recovery'));
 
     $store->failDelete = true;
     expect(fn () => $files->delete($actor, $file))->toThrow(RuntimeException::class, 'Porucha výmazu');
     $deleting = CompanyContext::run($company->id, fn () => DB::table('file_objects')->first());
-    expect($deleting->status)->toBe('deleting')->and(fn () => CompanyContext::run($company->id, fn () => $files->read($file)))->toThrow(RuntimeException::class);
+    expect($deleting->status)->toBe('deleting')->and(fn () => FileFixtures::contents($files->read($reader, $file)))->toThrow(ModelNotFoundException::class);
     $store->failDelete = false;
     $files->delete($actor, $file);
     expect(CompanyContext::run($company->id, fn () => DB::table('file_objects')->count()))->toBe(0);
@@ -93,7 +114,7 @@ it('retenční třídu záznamu nelze po vytvoření přepsat', function () {
     [$company] = Firmy::dve();
     $files = app(Files::class);
     $person = People::create($company, 'Jana', '+420777123456');
-    $file = $files->storeTrusted(Actor::system($company->id), 'retained', 'person', $person, 'communication');
+    $file = $files->storeTrusted(Actor::system($company->id), FileFixtures::stream(FileFixtures::png('retained')), 'person', $person, 'communication');
     $change = new class($file) implements Action
     {
         public function __construct(public string $fileId) {}
@@ -107,4 +128,94 @@ it('retenční třídu záznamu nelze po vytvoření přepsat', function () {
     };
     expect(fn () => app(Actions::class)->run(Actor::system($company->id), $change))
         ->toThrow(QueryException::class, 'Retenční třídu souboru nelze měnit');
+});
+
+it('neznámou retenční třídu odmítne a nerozhodnutou nevymaže', function () {
+    app()->tag([UndecidedRetention::class], FilesServiceProvider::RETENTION_CLASSES);
+    app()->forgetInstance(RetentionClasses::class);
+    app()->instance(ObjectStore::class, new MemoryObjectStore);
+    [$company] = Firmy::dve();
+    $person = People::create($company, 'Jana', '+420777123456');
+    $actor = Actor::system($company->id);
+    $files = app(Files::class);
+    try {
+        $files->storeTrusted($actor, FileFixtures::stream(FileFixtures::png()), 'person', $person, 'unknown');
+        test()->fail('Neznámá třída musí být odmítnuta.');
+    } catch (FileRejected $e) {
+        expect($e->reasonCode)->toBe(FileRejected::UNKNOWN_RETENTION);
+    }
+    $file = $files->storeTrusted($actor, FileFixtures::stream(FileFixtures::png()), 'person', $person, 'undecided');
+    try {
+        $files->delete($actor, $file);
+        test()->fail('Nerozhodnutou třídu nelze vymazat.');
+    } catch (FileRejected $e) {
+        expect($e->reasonCode)->toBe(FileRejected::RETENTION_UNDECIDED)
+            ->and(CompanyContext::run($company->id, fn () => DB::table('files')->where('id', $file)->exists()))->toBeTrue();
+    }
+});
+
+it('zavirovaný soubor zůstane skrytý a výsledek kontroly nelze přepsat', function () {
+    app()->instance(ObjectStore::class, new MemoryObjectStore);
+    [$company] = Firmy::dve();
+    $user = Firmy::user();
+    Firmy::clen($company, $user);
+    $reader = Actor::tradesman($company->id, $user->id);
+    $person = People::create($company, 'Jana', '+420777123456');
+    $actor = Actor::system($company->id);
+    $files = app(Files::class);
+    $file = $files->storeIncoming($actor, FileFixtures::stream(FileFixtures::png('infected')), 'person', $person, 'communication');
+    $files->recordScan($actor, $file, ScanStatus::Infected);
+    expect(fn () => $files->read($reader, $file))->toThrow(ModelNotFoundException::class)
+        ->and(fn () => $files->recordScan($actor, $file, ScanStatus::Clean))->toThrow(LogicException::class, 'nelze přepsat');
+});
+
+it('stejný obsah od systému a zvenčí má oddělenou kontrolu', function () {
+    app()->instance(ObjectStore::class, new MemoryObjectStore);
+    [$company] = Firmy::dve();
+    $user = Firmy::user();
+    Firmy::clen($company, $user);
+    $actor = Actor::system($company->id);
+    $reader = Actor::tradesman($company->id, $user->id);
+    $person = People::create($company, 'Jana', '+420777123456');
+    $files = app(Files::class);
+    $trusted = $files->storeTrusted($actor, FileFixtures::stream(FileFixtures::png()), 'person', $person, 'communication');
+    $incoming = $files->storeIncoming($actor, FileFixtures::stream(FileFixtures::png()), 'person', $person, 'communication');
+
+    expect($trusted)->not->toBe($incoming)
+        ->and(fn () => $files->read($reader, $incoming))->toThrow(ModelNotFoundException::class);
+    $files->recordScan($actor, $incoming, ScanStatus::Clean);
+    expect(FileFixtures::contents($files->read($reader, $incoming)))->toBe(FileFixtures::png())
+        ->and(CompanyContext::run($company->id, fn () => DB::table('file_objects')->count()))->toBe(1);
+});
+
+it('obnoví úspěšný zápis přerušený před potvrzením právě jednou', function () {
+    $store = new FailingObjectStore;
+    $store->failAfterPut = true;
+    app()->instance(ObjectStore::class, $store);
+    [$company] = Firmy::dve();
+    $actor = Actor::system($company->id);
+    $person = People::create($company, 'Jana', '+420777123456');
+    $files = app(Files::class);
+    expect(fn () => $files->storeTrusted($actor, FileFixtures::stream(FileFixtures::png()), 'person', $person, 'communication'))->toThrow(RuntimeException::class);
+    $object = CompanyContext::run($company->id, fn () => DB::table('file_objects')->first());
+    expect($files->recover($actor, $object->id))->toBeTrue();
+    expect(CompanyContext::run($company->id, fn () => DB::table('file_objects')->where('id', $object->id)->value('status')))->toBe('ready');
+    expect(CompanyContext::run($company->id, fn () => DB::table('domain_events')->where('type', 'file.stored')->count()))->toBe(1);
+});
+
+it('při novém nahrání dokončí přerušený výmaz', function () {
+    $store = new FailingObjectStore;
+    app()->instance(ObjectStore::class, $store);
+    [$company] = Firmy::dve();
+    $actor = Actor::system($company->id);
+    $person = People::create($company, 'Jana', '+420777123456');
+    $files = app(Files::class);
+    $upload = fn () => $files->storeTrusted($actor, FileFixtures::stream(FileFixtures::png()), 'person', $person, 'communication');
+    $first = $upload();
+    $store->failDelete = true;
+    expect(fn () => $files->delete($actor, $first))->toThrow(RuntimeException::class);
+    $store->failDelete = false;
+    $second = $upload();
+    expect($second)->not->toBe($first)
+        ->and(CompanyContext::run($company->id, fn () => DB::table('file_objects')->count()))->toBe(1);
 });

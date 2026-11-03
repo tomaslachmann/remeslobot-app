@@ -10,7 +10,7 @@ Výmaz zákazníka (čl. 17 GDPR) člověka anonymizuje a smaže zprávy, nahrá
 
 Retence je data: retenční třídy (daňové doklady 10 let, předávací protokoly a schválení nabídek po dobu právních nároků, komunikace do výmazu nebo stanovené doby od posledního kontaktu, logy volání modelu krátce) a `retain_until` na záznamech. `erasure_ledger` umožní výmaz zopakovat po obnově ze zálohy. Odhlášení z obchodních sdělení (zákon 480/2004 Sb.) si nechá minimální záznam, aby se člověk znovu neoslovil.
 
-Upřesnění implementace souborů (#146): stejný obsah se v rámci firmy ukládá do jednoho fyzického objektu; samostatné záznamy drží subjekt a od vzniku neměnnou retenční třídu. Příchozí soubor zůstává nepřístupný v karanténě; její schvalování potřebuje samostatný ticket. Neúplný zápis i výmaz objektu mají trvalý stav a jdou znovu provést. Výběr produkčního úložiště, retenční pravidla a limity obsahu jsou otevřené; výmaz podle retence a redakci záznamů příkazů s otisky musí řešit #73.
+Upřesnění implementace souborů (#146): stejný obsah se v rámci firmy ukládá do jednoho fyzického objektu; samostatné záznamy drží subjekt a od vzniku neměnnou retenční třídu. Produkční úložiště je lokální disk se soukromým kořenem sdíleným procesy aplikace. Příchozí soubor čeká na antivirovou kontrolu (#160); čistý soubor je dostupný oprávněnému uživateli, zavirovaný zůstává skrytý. Přístup modelu řeší extrakce (#105). Neúplný zápis i výmaz objektu mají trvalý stav a lze je obnovit. Retenční třídy a jejich lhůty určí navazující agendy; neznámou třídu nelze uložit a bez rozhodnuté politiky nelze soubor smazat. Výmaz osobních údajů a redakci záznamů příkazů s otisky řeší #73.
 
 ## Consequences
 

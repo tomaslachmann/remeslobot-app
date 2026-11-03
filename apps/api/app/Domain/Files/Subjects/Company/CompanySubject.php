@@ -16,4 +16,9 @@ final class CompanySubject implements FileSubject
     {
         return strtolower($id) === CompanyContext::active();
     }
+
+    public function jobId(string $id): ?string
+    {
+        return null;
+    }
 }

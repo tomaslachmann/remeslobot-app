@@ -31,3 +31,6 @@ Schedule::command('holidays:check-coverage')->daily();
 
 // Připomenutí otázek a nabídky zrušení schválení bez odpovědi (datový model §9.3).
 Schedule::command('proposals:follow-up')->everyMinute()->withoutOverlapping(5);
+
+// Obnova výpadků disku a procesu (#146).
+Schedule::command('files:recover')->everyFiveMinutes()->withoutOverlapping(5);

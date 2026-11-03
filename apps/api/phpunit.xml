@@ -29,6 +29,7 @@
              rezerva, ne tolik, aby schovala skutečný únik. -->
         <ini name="memory_limit" value="256M"/>
         <env name="APP_ENV" value="testing"/>
+        <env name="FILE_STORAGE_ROOT" value="/tmp/remeslobot-test-files" force="true"/>
         <!-- Chybové odpovědi v produkčním tvaru, ať je kontrakt ověřuje tak, jak je uvidí klient. -->
         <env name="APP_DEBUG" value="false" force="true"/>
         <env name="APP_MAINTENANCE_DRIVER" value="file"/>

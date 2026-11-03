@@ -1,5 +1,5 @@
 import type { ApiClient, paths } from '@remeslobot/contracts';
-import type { ConsentField, ConsentName, DocumentView, ReadableDocument, RegistrationTexts, RegistrationTextsSource } from './RegistrationTexts';
+import type { ConsentField, ReadableDocument, RegistrationTexts, RegistrationTextsSource } from './RegistrationTexts';
 
 type LegalDocuments = paths['/legal-documents']['get']['responses'][200]['content']['application/json'];
 
@@ -29,16 +29,12 @@ export function registrationTextsOf(documents: LegalDocuments): RegistrationText
     const document = documents.consents.find((consent) => consent.name === name);
     if (document === undefined) throw new RegistrationTextsUnavailable(`Políčko ${name} nemá znění souhlasu.`);
 
-    // Jména souhlasů určuje server: dokument je vydal jako povinný souhlas, registrace ho přijme.
-    // TODO(#336): až kontrakt popíše jména souhlasů v GET /legal-documents jako výčet, přetypování odpadne.
-    return { name: name as ConsentName, label, version: document.version, hash: document.hash };
+    return { name, label, version: document.version, hash: document.hash };
   });
   const missing = documents.consents.filter((consent) => !consents.some((field) => field.name === consent.name));
   if (missing.length > 0) throw new RegistrationTextsUnavailable(`Souhlas ${missing[0]?.name} nemá políčko.`);
   const readable = documents.documents.map(
-    // Jména dokumentů k přečtení určuje server stejně jako jména souhlasů.
-    // TODO(#336): až kontrakt popíše jména v GET /legal-documents jako výčet, přetypování odpadne.
-    ({ name, title, version, hash, content }): ReadableDocument => ({ name: name as DocumentView['name'], title, version, hash, content }),
+    ({ name, title, version, hash, content }): ReadableDocument => ({ name, title, version, hash, content }),
   );
 
   return {

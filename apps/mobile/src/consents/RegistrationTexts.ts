@@ -4,6 +4,10 @@ type SignInRequest = components['schemas']['SignInRequest'];
 
 /** Přijetí souhlasu: jméno, verze a otisk znění, které uživatel viděl (kontrakt, #177). */
 export type ConsentAcceptance = NonNullable<SignInRequest['consents']>[number];
+/**
+ * Výčet je zkompilovaný do vydané aplikace, server ale může přidat souhlas dřív, než se aplikace
+ * aktualizuje (#336). Jméno se jen přeposílá zpět; žádný vyčerpávající `switch` ani `Record<ConsentName, …>`.
+ */
 export type ConsentName = ConsentAcceptance['name'];
 
 /** Verze a otisk textů obrazovky registrace (`registration_texts`). */

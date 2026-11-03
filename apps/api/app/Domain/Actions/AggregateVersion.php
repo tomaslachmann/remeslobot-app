@@ -3,6 +3,7 @@
 namespace App\Domain\Actions;
 
 use Illuminate\Database\Eloquent\Model;
+use Illuminate\Support\Facades\Log;
 
 /**
  * Optimistické zamykání agregátu přes sloupec `version` (ADR 0038).
@@ -39,10 +40,19 @@ final class AggregateVersion
         }
     }
 
+    /**
+     * Text konfliktu jde klientovi (409) a ukazuje ho mobil, proto je obecný a pro člověka (#355).
+     * Který agregát to byl, patří jen do kontextu logu.
+     */
     private static function conflict(Model $aggregate, int $expected): ConflictException
     {
         $key = $aggregate->getKey();
+        Log::info('Konflikt verze agregátu.', [
+            'aggregate' => $aggregate::class,
+            'key' => is_scalar($key) ? (string) $key : null,
+            'expected_version' => $expected,
+        ]);
 
-        return new ConflictException(sprintf('%s %s má jinou verzi než %d.', $aggregate::class, is_scalar($key) ? (string) $key : '?', $expected));
+        return new ConflictException('Údaje se mezitím změnily. Načtěte je znovu a zkuste to ještě jednou.');
     }
 }

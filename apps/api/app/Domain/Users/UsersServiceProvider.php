@@ -10,6 +10,7 @@ use App\Domain\Users\Console\RecordLegalTextsCommand;
 use App\Domain\Users\LegalDocuments\LegalDocuments;
 use App\Domain\Users\LegalDocuments\PrivacyNotice\PrivacyNotice;
 use App\Domain\Users\LegalDocuments\PublishedTexts;
+use App\Domain\Users\LegalDocuments\RegistrationTexts\RegistrationTexts;
 use App\Domain\Users\Methods\Apple\AppleMethod;
 use App\Domain\Users\Methods\Google\GoogleMethod;
 use App\Domain\Users\Methods\Phone\PhoneMethod;
@@ -25,7 +26,7 @@ final class UsersServiceProvider extends ServiceProvider
     /** Povinné souhlasy při registraci se registrují pod tímto tagem. */
     public const string CONSENTS = 'users.consents';
 
-    /** Všechny právní dokumenty (souhlasy i informace o údajích) se registrují pod tímto tagem. */
+    /** Všechny právní dokumenty (souhlasy, informace o údajích, texty registrace) se registrují pod tímto tagem. */
     public const string LEGAL_DOCUMENTS = 'users.legal_documents';
 
     public function register(): void
@@ -37,7 +38,7 @@ final class UsersServiceProvider extends ServiceProvider
         $this->app->tag($consents, self::CONSENTS);
         Consents::bind($this->app, self::CONSENTS);
 
-        $this->app->tag([...$consents, PrivacyNotice::class], self::LEGAL_DOCUMENTS);
+        $this->app->tag([...$consents, PrivacyNotice::class, RegistrationTexts::class], self::LEGAL_DOCUMENTS);
         LegalDocuments::bind($this->app, self::LEGAL_DOCUMENTS);
         $this->app->singleton(PublishedTexts::class, fn () => PublishedTexts::inRepository());
     }

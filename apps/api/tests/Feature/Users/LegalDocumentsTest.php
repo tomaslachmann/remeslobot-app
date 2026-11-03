@@ -45,29 +45,32 @@ it('každý dokument ukazuje aktuální znění: verzi, jazyk, cestu a otisk ze 
             ->and($current->language)->toBe('cs')
             ->and($file)->toBeFile()
             ->and($current->hash())->toBe(hash('sha256', (string) file_get_contents($file)))
+            // Značky [NÁVRH] z draftu do znění nepatří, text pasáží ano (zakladatel u #187, Z1).
             ->and($current->content())->not->toContain('[NÁVRH');
     }
 });
 
-it('každé znění uvádí v hlavičce svou verzi a nová verze má jiný text než stará', function () {
+it('verze uvedená ve znění sedí s verzí souboru a nová verze má jiný text než stará', function () {
     foreach (app(LegalDocuments::class)->all() as $document) {
         $history = $document->current()->history();
 
         foreach ($history as $text) {
-            expect($text->content())->toMatch('/\nVerze: '.preg_quote($text->version, '/').'[ \n]/');
+            // Hlavičku „Verze: …“ mají dokumenty ke čtení; texty obrazovky registrace ji nemají.
+            preg_match_all('/^Verze: ('.LegalText::VERSION_PATTERN.')/m', $text->content(), $stated);
+            expect(array_unique($stated[1]))->toBeIn([[], [$text->version]]);
         }
 
         expect(array_unique(array_map(fn (LegalText $text) => $text->hash(), $history)))->toHaveCount(count($history));
     }
 });
 
-it('souhlasy jsou právní dokumenty, informace o údajích mezi souhlasy není', function () {
+it('souhlasy jsou právní dokumenty, informace o údajích ani texty registrace mezi souhlasy nejsou', function () {
     $documents = app(LegalDocuments::class)->names();
     $consents = app(Consents::class)->names();
 
     expect($documents)->toEqualCanonicalizing(RegistryModules::names('app/Domain/Users', ['Consents', 'LegalDocuments']))
         ->and(array_diff($consents, $documents))->toBe([])
-        ->and(array_values(array_diff($documents, $consents)))->toBe(['privacy_notice']);
+        ->and(array_values(array_diff($documents, $consents)))->toEqualCanonicalizing(['privacy_notice', 'registration_texts']);
 });
 
 it('příkaz zapisuje otisky jen do záznamu z kontejneru, repo nemění', function () {

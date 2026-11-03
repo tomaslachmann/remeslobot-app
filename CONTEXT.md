@@ -45,7 +45,7 @@ _Kód_: Consent
 _Avoid_: souhlas (bez upřesnění; souhlas zákazníka s nabídkou je jiný pojem)
 
 **Právní dokument**:
-Text, který uživatel vidí při registraci: obchodní podmínky, pravidla fungování AI asistentky a informace o zpracování údajů. Má verze ve tvaru `2026-11-03.1` (den vydání a pořadí). Každé znění je v repu jako soubor, vydané znění se nemění a změna textu je nová verze; otisk znění (SHA-256) počítá kód.
+Text, který uživatel vidí při registraci: obchodní podmínky, pravidla fungování AI asistentky, informace o zpracování údajů a krátké texty obrazovky registrace (políčka, tlačítko). Má verze ve tvaru `2026-11-03.1` (den vydání a pořadí). Každé znění je v repu jako soubor, vydané znění se nemění a změna textu je nová verze; otisk znění (SHA-256) počítá kód.
 _Kód_: LegalDocument, znění LegalText
 _Avoid_: doklad (Document je doklad pro zákazníka)
 

@@ -6,7 +6,7 @@ use App\Support\Registry\NamedRegistry;
 
 /**
  * Registr všech právních dokumentů: souhlasy i dokumenty, které souhlasem nejsou (informace
- * o zpracování údajů). Které z nich jsou povinné souhlasy, říká registr `Consents`.
+ * o zpracování údajů, krátké texty registrace). Které z nich jsou povinné souhlasy, říká registr `Consents`.
  *
  * @extends NamedRegistry<LegalDocument>
  */

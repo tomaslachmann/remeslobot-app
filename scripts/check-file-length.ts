@@ -14,13 +14,15 @@ const exceptions = ExceptionList.load(repo, {
   unusedHint: 'soubor chybí, je vyjmutý nebo pod limitem',
 });
 const problems = [...exceptions.errors];
+// Kód aplikací a balíčků, kontroly repa a nástroje v docs/fable/ (#340).
+const checkedFolders = ['apps', 'packages', 'scripts', 'docs/fable'];
 
 function isTest(path: string): boolean {
   if (path.endsWith('.php')) return path.startsWith('apps/api/tests/');
   return /(^|\/)__tests__\//.test(path) || /\.(test|spec)\.[cm]?tsx?$/.test(path);
 }
 
-for (const path of gitFiles(repo, ['--cached', '--others', '--exclude-standard', '--', 'apps', 'packages'])) {
+for (const path of gitFiles(repo, ['--cached', '--others', '--exclude-standard', '--', ...checkedFolders])) {
   if (!/\.(php|tsx?|mts|cts)$/.test(path) || excluded.some((pattern) => pattern.test(path))) continue;
   let stat: Stats;
   try {

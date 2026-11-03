@@ -2,6 +2,8 @@
 
 namespace App\Domain\Events;
 
+use App\Domain\Events\Internal\Blocked\ListBlockedCommand;
+use App\Domain\Events\Internal\Blocked\RetryBlockedCommand;
 use App\Domain\Events\Internal\WorkCommand;
 use Illuminate\Contracts\Foundation\Application;
 use Illuminate\Support\ServiceProvider;
@@ -38,7 +40,7 @@ final class EventsServiceProvider extends ServiceProvider
     public function boot(): void
     {
         if ($this->app->runningInConsole()) {
-            $this->commands([WorkCommand::class]);
+            $this->commands([WorkCommand::class, ListBlockedCommand::class, RetryBlockedCommand::class]);
         }
     }
 }

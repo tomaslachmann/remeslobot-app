@@ -22,7 +22,7 @@ interface Consumer
     /**
      * Zpracuje jednu událost. Běží v `CompanyContext::run()` firmy události, v téže transakci,
      * ve které se na konci posune kurzor: zápis do databáze (i přes `Actions::run`) se commitne
-     * s ním, nebo s ním zmizí. Výjimka vrátí obojí a událost se zkusí znovu s odkladem.
+     * s ním, nebo s ním zmizí. Výjimka vrátí obojí; po opakovaném selhání se pozastaví jen tato firma a její události se později zkusí v původním pořadí.
      *
      * Jen krátká práce v databázi: transakce, která zapisuje, drží hranici čtení všem
      * konzumentům. Účinky mimo databázi (push, volání modelu) patří do jobu odeslaného po

@@ -307,7 +307,7 @@ it('výjimka v příkazu vrátí celé vyřízení; další běh provede příka
 
     runProposalExecutor();
     $afterFailure = [$commandRuns(), array_column(proposalSteps($a), 'kind'), settledInRoom($a), Proposals::load($a, $approval)->settled_at];
-    DB::connection(Connections::OWNER)->update("update event_consumers set retry_at = null where name = 'proposals.executor'");
+    DB::connection(Connections::OWNER)->update("update event_consumer_blocks set retry_at = now() - interval '1 second' where consumer = 'proposals.executor'");
     runProposalExecutor();
     runProposalExecutor();
 

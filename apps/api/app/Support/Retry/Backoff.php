@@ -15,6 +15,12 @@ final class Backoff
     /** Exponent, od kterého je odklad vždy nejdelší (2^10 s > 900 s); dál by `power` jen přetékal. */
     private const int MAX_EXPONENT = 10;
 
+    /** SQL expression for consecutive failures on the same item. */
+    public static function failuresSql(string $previous, string $current, string $failures): string
+    {
+        return "case when {$previous} = {$current} then {$failures} + 1 else 1 end";
+    }
+
     /**
      * Odklad jako výraz SQL typu `interval`.
      *

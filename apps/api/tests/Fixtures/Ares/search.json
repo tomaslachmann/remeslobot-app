@@ -1,0 +1,45 @@
+{
+    "pocetCelkem": 3,
+    "ekonomickeSubjekty": [
+        {
+            "ico": "11111119",
+            "obchodniJmeno": "Petr Zkušební",
+            "sidlo": {
+                "kodStatu": "CZ",
+                "nazevObce": "Lhota",
+                "nazevCastiObce": "Lhota",
+                "cisloDomovni": 56,
+                "psc": 79852,
+                "textovaAdresa": "č.p. 56, 79852 Lhota",
+                "typCisloDomovni": 1
+            },
+            "pravniForma": "101",
+            "datumVzniku": "2009-05-12",
+            "datumZaniku": "2020-12-31",
+            "dic": "CZ6501011234",
+            "seznamRegistraci": {"stavZdrojeDph": "NEEXISTUJICI"}
+        },
+        {
+            "icoId": "subjekt-bez-ico",
+            "obchodniJmeno": "Subjekt bez IČO",
+            "sidlo": {"kodStatu": "CZ", "nazevObce": "Brno"}
+        },
+        {
+            "ico": "22222227",
+            "obchodniJmeno": "Petr Zkušební s.r.o.",
+            "sidlo": {
+                "kodStatu": "CZ",
+                "nazevObce": "Brno",
+                "nazevMestskeCastiObvodu": "Brno-střed",
+                "nazevUlice": "Zkušební",
+                "cisloDomovni": 12,
+                "psc": 60200,
+                "textovaAdresa": "Zkušební 12, 60200 Brno"
+            },
+            "pravniForma": "112",
+            "datumVzniku": "2018-01-02",
+            "seznamRegistraci": {"stavZdrojeDph": "AKTIVNI"},
+            "dic": "CZ22222227"
+        }
+    ]
+}

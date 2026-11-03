@@ -40,7 +40,7 @@ Jak uživatel prokáže, kdo je: telefon s kódem z SMS, Apple, nebo Google. Tel
 _Kód_: SignInMethod
 
 **Souhlas při registraci**:
-Povinný souhlas, bez kterého registrace neskončí: obchodní podmínky a pravidla fungování AI asistentky. Souhlas s pravidly znamená, že uživatel bere na vědomí, že parťák je AI, a pověřuje ho jednat v rozsahu, který nastaví (ADR 0033); kroky, které podle pevných hranic vyžadují schválení, schvaluje dál řemeslník. Přijetí nemění samostatnost ani kanály. Souhlas se váže ke znění právního dokumentu a ukládá se s jeho verzí.
+Povinný souhlas, bez kterého registrace neskončí: obchodní podmínky a pravidla fungování AI asistentky. Souhlas s pravidly znamená, že uživatel bere na vědomí, že parťák je AI, a pověřuje ho jednat v rozsahu, který nastaví (ADR 0033); kroky, které podle pevných hranic vyžadují schválení, schvaluje dál řemeslník. Přijetí nemění samostatnost ani kanály. Souhlas se váže ke znění právního dokumentu: k přijetí se ukládá verze, otisk a jazyk znění, čas a verze a otisk krátkých textů obrazovky registrace, u kterých ho uživatel odškrtl. Registrace se starším nebo jiným zněním neprojde.
 _Kód_: Consent
 _Avoid_: souhlas (bez upřesnění; souhlas zákazníka s nabídkou je jiný pojem)
 
@@ -87,6 +87,24 @@ _Avoid_: otevírací doba, směna
 Den pracovního klidu v ČR (státní i ostatní svátek, třeba Velký pátek nebo Štědrý den). Ten den se nepracuje a parťák ho nenabízí jako volný termín. Rok, pro který svátky chybí nebo nejsou úplné, je chyba, ne „žádný svátek“.
 _Kód_: HolidayCalendar
 _Avoid_: volno, dovolená
+
+**Údaje firmy**:
+Co firma uvádí na každém dokladu: jméno, IČO, DIČ, plátce DPH a sídlo. Řemeslník je potvrdí v seznámení buď ťuknutím na subjekt z registru firem, nebo je řekne sám (registr ho nenašel, je nová živnost, nebo registr neodpovídá). Potvrzené údaje si pamatují, kdy a odkud jsou.
+_Kód_: CompanyDetails
+_Avoid_: profil firmy, fakturační údaje
+
+**IČO**:
+Identifikační číslo osoby: osm číslic, poslední je kontrolní. U OSVČ je to osobní údaj, proto nepatří do událostí ani logu.
+_Kód_: Ico (sloupec `ico`)
+
+**DIČ**:
+Daňové identifikační číslo ve tvaru CZ a 8 až 10 číslic. U OSVČ obsahuje rodné číslo, je to tedy osobní údaj. Samotné DIČ neznamená plátce DPH: plátce je ten, kdo má aktivní registraci k DPH, i jako člen skupiny DPH, a ten na dokladech uvádí DIČ skupiny.
+_Kód_: dic
+
+**Registr firem**:
+Veřejný registr ekonomických subjektů, ve kterém se firma najde podle IČO nebo jména; dnes ARES Ministerstva financí. Když nikoho nenajde, najde příliš mnoho shod nebo neodpovídá, seznámení pokračuje jinou cestou.
+_Kód_: BusinessRegister
+_Avoid_: rejstřík (bez upřesnění), obchodní rejstřík
 
 ## Lidé
 

@@ -60,6 +60,7 @@
         <env name="NIGHTWATCH_ENABLED" value="false"/>
         <env name="AI_DRIVER" value="fake"/>
         <env name="FILES_SCANNER" value="fake"/>
+        <env name="BUSINESS_REGISTER_DRIVER" value="fake"/>
         <!-- Okno údržby podle skutečného času by sadu v noci shodilo; testy okna ho zapnou samy. -->
         <env name="FILES_MAINTENANCE_ENABLED" value="false" force="true"/>
         <env name="ANTHROPIC_API_KEY" value=""/>

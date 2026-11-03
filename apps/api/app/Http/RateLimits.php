@@ -14,17 +14,25 @@ use Illuminate\Support\Facades\RateLimiter;
 use Symfony\Component\HttpFoundation\Response;
 
 /**
- * Limity požadavků přihlášení (#13). Adresa klienta je IPv4, nebo IPv6 síť /64
- * ({@see ClientAddress}). Globální denní strop SMS počítá jen skutečně odeslané kódy (202),
+ * Limity požadavků přihlášení (#13) a dotazů do registru firem (#74). Adresa klienta je IPv4,
+ * nebo IPv6 síť /64 ({@see ClientAddress}). Globální denní strop SMS počítá jen skutečně odeslané kódy (202),
  * takže ho nevyčerpají neplatné požadavky; při jeho vyčerpání dostane upozornění jen
  * provozovatel (rozhodnutí zakladatele v #13). Odpověď 429 má tvar odmítnutí přihlášení
  * (`rate_limited`, `retry_after`).
+ *
+ * Registr firem: jeden uživatel nesmí vyčerpat limit ARES pro celý server (MF omezuje provoz
+ * nad 500 dotazů za minutu z jedné adresy). Odpověď 429 má stejný tvar jako u přihlášení.
  */
 final class RateLimits
 {
     public const string SIGN_IN_CODE = 'sign-in-code';
 
     public const string SIGN_IN = 'sign-in';
+
+    public const string BUSINESS_REGISTER = 'business-register';
+
+    /** Dotazů do registru za minutu na uživatele; seznámení jich potřebuje jednotky. */
+    private const int BUSINESS_REGISTER_PER_MINUTE = 20;
 
     public static function register(): void
     {
@@ -35,6 +43,10 @@ final class RateLimits
         ]);
         RateLimiter::for(self::SIGN_IN, fn (Request $request) => self::respond(
             Limit::perMinute(SignInSettings::positive('limits.attempts_per_ip_per_minute'))->by('ip:'.ClientAddress::key($request->ip())),
+        ));
+        // Throttle běží před ověřením tokenu, proto klíčem je otisk tokenu, ne ID uživatele.
+        RateLimiter::for(self::BUSINESS_REGISTER, fn (Request $request) => self::respond(
+            Limit::perMinute(self::BUSINESS_REGISTER_PER_MINUTE)->by('business-register:'.hash('sha256', (string) $request->bearerToken())),
         ));
     }
 

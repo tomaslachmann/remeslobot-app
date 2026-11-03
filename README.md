@@ -21,7 +21,7 @@ pnpm install
 pnpm dev
 ```
 
-`pnpm dev` při prvním spuštění vytvoří `apps/api/.env` s klíčem, spustí přes `docker compose up` celý backend (níž) s API na `http://localhost:8000/api` a otevře mobil v iOS simulátoru.
+`pnpm dev` při prvním spuštění vytvoří `apps/api/.env` s klíčem, spustí přes `docker compose up` celý backend (níž) s API na `http://localhost:8000/api` a sestaví a otevře mobil v iOS simulátoru (vývojové sestavení `expo run:ios`, viz Mobil níž).
 
 ### Procesy backendu
 
@@ -131,6 +131,15 @@ psql "$ADMIN_URL" -v ON_ERROR_STOP=1 \
   - kontroly počkají na konec okna;
   - testy okno vypínají (`FILES_MAINTENANCE_ENABLED=false` v `phpunit.xml`), aby sada nezávisela na denní době.
 - **První start** stahuje databázi virů několik minut.
+
+## Mobil (#32)
+
+- **Vývojové sestavení, ne Expo Go.** Push token, Apple a Google potřebují nativní kód, proto `pnpm --filter @remeslobot/mobile ios` (`expo run:ios`) a `android` (`expo run:android`) aplikaci sestaví. Potřebuješ Xcode (jako aktivní vývojářský adresář, `xcode-select`), CocoaPods a pro Android Android Studio. Složky `ios/` a `android/` se generují a necommitují.
+- **Konfigurace** jen v TypeScriptu: `app.json` a `app.config.ts`. Proměnné prostředí: `EXPO_PUBLIC_API_URL` (výchozí lokální API), `EXPO_PUBLIC_GOOGLE_WEB_CLIENT_ID` a `EXPO_PUBLIC_GOOGLE_IOS_CLIENT_ID` (bez nich je Google vypnutý; stejná ID patří do `GOOGLE_CLIENT_IDS` na serveru). Apple potřebuje na serveru `APPLE_CLIENT_IDS=cz.remeslobot.app`.
+- **Trasy** jsou tenké soubory v `src/app` (Expo Router); obrazovky a logika jsou v doménových složkách (`signIn`, `consents`, `session`, `device`, `api`). Kdo kam smí, určují chráněné trasy podle stavu sezení (`session/navigationGuards.ts`).
+- **API** jen přes generovaného klienta z `packages/contracts` (`api/createApi.ts`): token zařízení z `expo-secure-store`, při 401 ho aplikace zapomene. Každý zápis nese hlavičku `Idempotency-Key` (UUIDv7 z telefonu, ADR 0043); ťuknutí znovu po výpadku sítě pošle stejný klíč (`IdempotentWrite`). Fronta ani automatické opakování v mobilu nejsou (chování bez signálu je #112).
+- **Souhlasy při registraci:** texty obrazovky dodá endpoint z #179; do té doby je v `consents/placeholderRegistrationTexts.ts` šev, který ukazuje jen jména souhlasů z kontraktu.
+- **Testy** (`pnpm test`) jdou přes šev klienta API s falešným `fetch` (`src/testSupport`), bez React Native.
 
 ## Kontrakt API
 

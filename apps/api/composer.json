@@ -57,8 +57,10 @@
             "@php artisan dev"
         ],
         "test": [
+            "Composer\\Config::disableProcessTimeout",
             "@php artisan config:clear --ansi @no_additional_args",
-            "@php artisan test"
+            "@php vendor/bin/pest --parallel --exclude-testsuite=Integration",
+            "@php vendor/bin/pest --testsuite=Integration"
         ],
         "post-autoload-dump": [
             "Illuminate\\Foundation\\ComposerScripts::postAutoloadDump",
@@ -78,6 +80,9 @@
         "pre-package-uninstall": [
             "Illuminate\\Foundation\\ComposerScripts::prePackageUninstall"
         ]
+    },
+    "scripts-descriptions": {
+        "test": "Celá sada (#188): Unit, Feature a Arch paralelně, Integration potom sériově (konzumenti událostí čtou pod pg_snapshot_xmin celého serveru, souběžné transakce jiných procesů by je zfalšovaly)."
     },
     "extra": {
         "laravel": {

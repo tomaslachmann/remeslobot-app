@@ -33,6 +33,8 @@ final class ReplyAssembler
 
     private Usage $usage;
 
+    private ?Usage $observedUsage = null;
+
     public function __construct()
     {
         $this->usage = new Usage;
@@ -91,6 +93,12 @@ final class ReplyAssembler
     public function usage(Usage $usage): void
     {
         $this->usage = $usage;
+        $this->observedUsage = $usage;
+    }
+
+    public function observedUsage(): ?Usage
+    {
+        return $this->observedUsage;
     }
 
     /**

@@ -309,7 +309,10 @@ it('celkový timeout během pravidelného streamu vrátí chybu portu a zapíše
     expect($reads)->toBeGreaterThan(1)
         ->and($seconds)->toBeGreaterThanOrEqual(2.0)->toBeLessThan(5.0)
         ->and(end($events))->toMatchArray(['type' => 'error', 'category' => 'provider'])
-        ->and(recordedFailures())->toBe([['status' => 'failed', 'error' => 'Anthropic: Celkový timeout volání modelu vypršel.']]);
+        ->and(recordedFailures())->toBe([['status' => 'failed', 'error' => 'Anthropic: Celkový timeout volání modelu vypršel.']])
+        ->and(ModelCallRecords::all()->sole()->usage_state)->toBe('partial')
+        ->and(ModelCallRecords::all()->sole()->input_tokens)->toBe(50)
+        ->and(ModelCallRecords::all()->sole()->cost_microusd)->toBe(6);
     Http::assertSentCount(1);
 });
 
@@ -335,4 +338,57 @@ it('po vyčerpání opakování vrátí původní HTTP chybu poskytovatele', fun
 
     expect(fn () => anthropicReply())->toThrow(ModelFailed::class, 'Anthropic: HTTP 529: Overloaded');
     Http::assertSentCount(3);
+});
+
+it('přerušený stream zaznamená poslední známé tokeny a cenu včetně cache', function () {
+    $events = [
+        ['type' => 'message_start', 'message' => ['usage' => [
+            'input_tokens' => 1000, 'output_tokens' => 1, 'cache_read_input_tokens' => 500,
+            'cache_creation_input_tokens' => 200,
+            'cache_creation' => ['ephemeral_5m_input_tokens' => 100, 'ephemeral_1h_input_tokens' => 100],
+        ]]],
+        ['type' => 'message_delta', 'delta' => ['stop_reason' => null], 'usage' => ['output_tokens' => 100]],
+        ['type' => 'message_delta', 'delta' => ['stop_reason' => null], 'usage' => ['output_tokens' => 200]],
+        ['type' => 'error', 'error' => ['message' => 'stream se přerušil']],
+    ];
+    Http::fake([ANTHROPIC_URL => streamed(sse($events))]);
+
+    expect(fn () => anthropicReply())->toThrow(ModelFailed::class, 'stream se přerušil');
+    $call = ModelCallRecords::all()->sole();
+    expect($call->status)->toBe('failed')
+        ->and($call->usage_state)->toBe('partial')
+        ->and([$call->input_tokens, $call->output_tokens, $call->cache_read_tokens, $call->cache_write_5m_tokens, $call->cache_write_1h_tokens])->toBe([1000, 200, 500, 100, 100])
+        ->and($call->cost_microusd)->toBe(238)
+        ->and($call->response)->toBeNull();
+});
+
+it('přerušení před usage ponechá cenu neznámou, skutečná nula se pozná', function () {
+    Http::fakeSequence(ANTHROPIC_URL)
+        ->push(sse([['type' => 'error', 'error' => ['message' => 'bez usage']]]), 200, ['Content-Type' => 'text/event-stream'])
+        ->push(sse([
+            ['type' => 'message_start', 'message' => ['usage' => ['input_tokens' => 0, 'output_tokens' => 0]]],
+            ['type' => 'error', 'error' => ['message' => 'nulová usage']],
+        ]), 200, ['Content-Type' => 'text/event-stream']);
+
+    expect(fn () => anthropicReply())->toThrow(ModelFailed::class);
+    expect(fn () => anthropicReply())->toThrow(ModelFailed::class);
+    $calls = ModelCallRecords::all()->sortBy('created_at')->values();
+    expect([$calls[0]->usage_state, $calls[0]->cost_microusd])->toBe(['unknown', null])
+        ->and([$calls[1]->usage_state, $calls[1]->cost_microusd])->toBe(['partial', 0]);
+});
+
+it('uchová spotřebu i při přerušení streamu výjimkou volajícího', function () {
+    Http::fake([ANTHROPIC_URL => streamed(sse(textTurnEvents('Ahoj')))]);
+    $error = new RuntimeException('přerušeno volajícím');
+    try {
+        anthropicReply(onEvent: function () use ($error) {
+            throw $error;
+        });
+    } catch (RuntimeException $caught) {
+        expect($caught)->toBe($error);
+    }
+    $call = ModelCallRecords::all()->sole();
+    expect($call->usage_state)->toBe('partial')
+        ->and([$call->input_tokens, $call->output_tokens])->toBe([50, 1])
+        ->and($call->cost_microusd)->toBe(6);
 });

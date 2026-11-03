@@ -105,7 +105,24 @@ final class TurnJournal
     {
         return $this->write($turn->companyId, function () use ($turn, $modelCallId): int {
             $seq = $this->append($turn, TurnStepKind::ModelReply, ['model_call_id' => $modelCallId]);
-            DB::connection(Connections::LOG)->update(<<<'SQL'
+            $this->addCost($turn, $modelCallId);
+
+            return $seq;
+        });
+    }
+
+    /** Zaznamená i selhaný pokus; nikdy se neobnovuje jako odpověď modelu. */
+    public function recordFailure(AssistantTurn $turn, string $modelCallId): void
+    {
+        $this->write($turn->companyId, function () use ($turn, $modelCallId): void {
+            $this->append($turn, TurnStepKind::ModelFailure, ['model_call_id' => $modelCallId]);
+            $this->addCost($turn, $modelCallId);
+        });
+    }
+
+    private function addCost(AssistantTurn $turn, string $modelCallId): void
+    {
+        DB::connection(Connections::LOG)->update(<<<'SQL'
                 update assistant_turns t
                 set model = c.model,
                     input_tokens = t.input_tokens + c.input_tokens,
@@ -115,9 +132,6 @@ final class TurnJournal
                 from model_calls c
                 where t.id = ? and c.id = ?
                 SQL, [$turn->id, $modelCallId]);
-
-            return $seq;
-        });
     }
 
     public function recordVerdict(AssistantTurn $turn, int $replySeq, int $index, ToolCall $call, GateVerdict $verdict): void

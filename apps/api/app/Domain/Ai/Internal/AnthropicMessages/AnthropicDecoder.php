@@ -112,6 +112,7 @@ final class AnthropicDecoder implements Decoder
             $write5m,
             $write1h,
         ];
+        $this->reply->usage(new Usage(...$this->usage));
     }
 
     /**
@@ -205,7 +206,10 @@ final class AnthropicDecoder implements Decoder
 
     private function messageDelta(stdClass $data): void
     {
-        $this->reply->stop(self::stopReason(JsonFields::string(JsonFields::object($data, 'delta'), 'stop_reason')));
+        $reason = JsonFields::optionalString(JsonFields::object($data, 'delta'), 'stop_reason');
+        if ($reason !== null) {
+            $this->reply->stop(self::stopReason($reason));
+        }
         $usage = JsonFields::object($data, 'usage');
         [$input, , $cacheRead, $write5m, $write1h] = $this->usage;
         $total = JsonFields::optionalInt($usage, 'cache_creation_input_tokens');
@@ -232,6 +236,7 @@ final class AnthropicDecoder implements Decoder
             $write5m,
             $write1h,
         ];
+        $this->reply->usage(new Usage(...$this->usage));
     }
 
     private static function stopReason(string $value): StopReason

@@ -11,6 +11,16 @@ use Throwable;
  */
 final class ModelFailed extends RuntimeException
 {
+    public ?string $callId = null;
+
+    public function recordedAs(string $callId): self
+    {
+        $failure = new self($this->getMessage(), previous: $this->getPrevious());
+        $failure->callId = $callId;
+
+        return $failure;
+    }
+
     public static function because(string $reason, ?Throwable $previous = null): self
     {
         return new self($reason, previous: $previous);

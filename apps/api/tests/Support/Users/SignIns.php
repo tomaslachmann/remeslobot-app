@@ -45,7 +45,7 @@ final class SignIns
     /** @return array{version: string, hash: string} */
     public static function reference(LegalText $text): array
     {
-        return ['version' => $text->version, 'hash' => hash('sha256', $text->content())];
+        return ['version' => $text->version, 'hash' => $text->hash()];
     }
 
     /** @return array{id: string, platform: string} */

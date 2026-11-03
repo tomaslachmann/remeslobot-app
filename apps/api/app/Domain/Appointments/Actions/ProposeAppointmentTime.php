@@ -2,9 +2,9 @@
 
 namespace App\Domain\Appointments\Actions;
 
-use App\Domain\Actions\Action;
 use App\Domain\Actions\ActionContext;
 use App\Domain\Actions\AggregateLookup;
+use App\Domain\Actions\ExpectsVersion;
 use App\Domain\Actions\Rejection;
 use App\Domain\Actions\Risk\ConfirmUntilGranted\ConfirmUntilGranted;
 use App\Domain\Appointments\Appointment;
@@ -28,7 +28,7 @@ use Carbon\CarbonImmutable;
  * ho nahradí, až ho druhá strana potvrdí (rozhodnutí zakladatele 4 a 5). Druhý přesun téhož
  * termínu, dokud první čeká, je `reschedule_pending`: jedná se o tom prvním.
  */
-final readonly class ProposeAppointmentTime implements Action, ConfirmUntilGranted
+final readonly class ProposeAppointmentTime implements ConfirmUntilGranted, ExpectsVersion
 {
     /**
      * @param  list<TimeRange>  $during

@@ -5,8 +5,10 @@ use Symfony\Component\Process\Process;
 /*
  * Odmítnutí bez `@throws` (v metodě, rozhraní nebo rodiči), schované za `@throws \RuntimeException`
  * nebo v closure či callable, který metoda z vendoru volá později nebo který metoda vrátí, by
- * Scramble nedal do kontraktu (#207). PHPStan běží jako v CI, jen s konfigurací kontrolovaných
- * výjimek nad vzorovými třídami: jednou bez Larastanu a jednou s ním (fasády, kolekce).
+ * Scramble nedal do kontraktu (#207). Vrácený invokovatelný objekt jiný než `Closure` chyba není
+ * (`ReturnsInvokableRejecter`, #341): `@throws` jeho `__invoke` nese typ. PHPStan běží jako v CI,
+ * jen s konfigurací kontrolovaných výjimek nad vzorovými třídami: jednou bez Larastanu a jednou
+ * s ním (fasády, kolekce).
  */
 it('odmítnutí, které se ztratí cestou ke kontroleru, shodí PHPStan', function (string $configuration) {
     $root = dirname(__DIR__, 3);

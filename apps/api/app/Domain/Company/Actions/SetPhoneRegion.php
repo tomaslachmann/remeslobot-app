@@ -2,9 +2,9 @@
 
 namespace App\Domain\Company\Actions;
 
-use App\Domain\Actions\Action;
 use App\Domain\Actions\ActionContext;
 use App\Domain\Actions\AggregateVersion;
+use App\Domain\Actions\ExpectsVersion;
 use App\Domain\Actions\LockedAggregate;
 use App\Domain\Actions\Rejection;
 use App\Domain\Actions\Risk\ConfirmUntilGranted\ConfirmUntilGranted;
@@ -14,7 +14,7 @@ use App\Domain\Company\CompanyRoles;
 use App\Domain\Company\Events\PhoneRegionChanged;
 use App\Domain\Company\Phone\PhoneRegions;
 
-final readonly class SetPhoneRegion implements Action, ConfirmUntilGranted, CustomerNever
+final readonly class SetPhoneRegion implements ConfirmUntilGranted, CustomerNever, ExpectsVersion
 {
     public function __construct(public string $region, public int $expectedVersion) {}
 

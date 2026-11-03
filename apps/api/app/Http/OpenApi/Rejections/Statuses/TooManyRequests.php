@@ -11,7 +11,6 @@ use Dedoc\Scramble\Support\Generator\Response;
 use Dedoc\Scramble\Support\Generator\Schema;
 use Dedoc\Scramble\Support\Generator\Types\IntegerType;
 use Dedoc\Scramble\Support\RouteInfo;
-use Illuminate\Support\Str;
 
 /**
  * 429: limit požadavků (`rate_limited`) nebo čekání u přihlášení (`locked`, `too_soon`,
@@ -27,14 +26,10 @@ final class TooManyRequests implements RejectionStatus
         return 429;
     }
 
-    /** Routa za limiterem z {@see RateLimits} (middleware `throttle:{jméno}`). */
+    /** Routa za limiterem z {@see RateLimits}, ať je middleware zapsaný jakkoli. */
     public function rejects(RouteInfo $route): bool
     {
-        return collect($route->route->gatherMiddleware())->contains(
-            fn (mixed $middleware) => is_string($middleware)
-                && Str::startsWith($middleware, 'throttle:')
-                && RateLimits::defines(Str::after($middleware, 'throttle:')),
-        );
+        return RateLimits::guards($route->route);
     }
 
     /** Jiné tělo 429 než odmítnutí API nevrací, proto odkaz nahradí všechny odvozené varianty. */

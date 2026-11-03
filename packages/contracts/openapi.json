@@ -525,16 +525,6 @@
                     "204": {
                         "description": "No content"
                     },
-                    "409": {
-                        "description": "Odm\u00edtnut\u00ed s k\u00f3dem (`code`).",
-                        "content": {
-                            "application/json": {
-                                "schema": {
-                                    "$ref": "#/components/schemas/Rejection"
-                                }
-                            }
-                        }
-                    },
                     "422": {
                         "description": "Neplatn\u00fd vstup (`errors`) nebo odm\u00edtnut\u00ed s k\u00f3dem (`code`).",
                         "content": {
@@ -1930,27 +1920,7 @@
                 "content": {
                     "application/json": {
                         "schema": {
-                            "type": "object",
-                            "properties": {
-                                "message": {
-                                    "type": "string",
-                                    "description": "Errors overview."
-                                },
-                                "errors": {
-                                    "type": "object",
-                                    "description": "A detailed description of each field that failed validation.",
-                                    "additionalProperties": {
-                                        "type": "array",
-                                        "items": {
-                                            "type": "string"
-                                        }
-                                    }
-                                }
-                            },
-                            "required": [
-                                "message",
-                                "errors"
-                            ]
+                            "$ref": "#/components/schemas/ValidationError"
                         }
                     }
                 }

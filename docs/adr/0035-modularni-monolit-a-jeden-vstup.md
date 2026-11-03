@@ -38,6 +38,8 @@ Upřesnění ze systému nad agentem (ADR 0041, 0042):
 - Pro tah parťáka zápis záznamu volání modelu není best-effort: když selže, selže volání a tah se opakuje. Útrata do `company_spend_days` se zapisuje v téže transakci jako záznam volání; když transakce selže, zapíše se samostatně s opakováním z fronty a alarmem. Pro ostatní účely zůstává zápis záznamu best-effort.
 - S navrženou změnou ADR 0034 běží z image gateway dvě služby: gateway (WebSockety aplikace, výlohy a diktátu) a `voice` (telefon).
 
+- **Výjimka: hranice závislé na stavu fronty** (#36, rozhodnutí zakladatele 3. 11. 2026 k review #186: „Přijmout, dopsat do ADR“). Strop zahajovaných zpráv, tiché hodiny, přeověření a stáří zprávy ve frontě nejde rozhodnout při zařazení, protože závisí na tom, co mezitím odešlo. Kontroluje je převzetí k odeslání (`Rooms\Outbound\Actions\ClaimMessage`) pod zámkem místnosti. Je to pořád akce v `Actions::run` se záznamem, událostí a krokem v deníku; zprávu nad hranicí stáhne (`withdrawn` s důvodem) místo odmítnutí `HardLimit`, které by vrátilo celou transakci a stav by musela zapsat jiná akce.
+
 ## Considered Options
 
 - Mikroslužby po modulech: zamítnuto, provozní režie bez užitku pro jednoho vývojáře.

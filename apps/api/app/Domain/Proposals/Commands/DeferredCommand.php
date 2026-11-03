@@ -23,7 +23,7 @@ interface DeferredCommand extends Named
      *
      * @param  array<string, mixed>  $input
      *
-     * @throws Rejection `invalid_payload`, `invalid_subject`, `command_unavailable`
+     * @throws Rejection `invalid_payload`, `invalid_subject`
      */
     public function validate(array $input, SubjectRef $subject): void;
 

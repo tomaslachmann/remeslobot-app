@@ -11,7 +11,7 @@ use App\Domain\Rooms\Outbound\MessageTemplate;
  * „řemeslník“: oslovení (jméno, rod) zakladatel nerozhodl, přibude jako parametr šablony bez
  * změny volajících. Věta je v rodě neutrální, persona ji zatím nemění.
  */
-final readonly class HandoffTemplate implements MessageTemplate
+final readonly class HandoffTemplate extends MessageTemplate
 {
     public const string NAME = 'handoff';
 
@@ -23,5 +23,17 @@ final readonly class HandoffTemplate implements MessageTemplate
     public function render(AssistantPersona $persona): string
     {
         return 'Tohle vám řekne řemeslník sám, napíšu mu to.';
+    }
+
+    /** Předání smí ven i v režimu „mluvím jen já“: nic za řemeslníka neříká (návrh §1.3). */
+    public function allowedWhenSilent(): bool
+    {
+        return true;
+    }
+
+    /** Předání je odpověď tahu v rozhovoru: na hovor ho Bára řekne v hovoru (#45). */
+    public function partOfConversation(): bool
+    {
+        return true;
     }
 }

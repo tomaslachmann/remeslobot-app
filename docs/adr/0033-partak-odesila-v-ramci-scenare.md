@@ -14,3 +14,4 @@ Pořád platí: AI pracuje jen přes doménové akce (ADR 0007). Bez potvrzení 
 - Každá zpráva od parťáka je krok v deníku s původem a do krátké lhůty jde vrátit, dokud nedošla.
 - Pevné hranice (tiché hodiny 8–18, strop zpráv na zákazníka, vždy se představí jako AI) kontroluje kód před odesláním, ne model.
 - Upřesněno ADR 0041: tiché hodiny a strop zpráv platí jen pro zprávy, které parťák zahajuje sám; vrátit jde jen zprávu mailem a SMS.
+- Upřesněno v ADR 0038 (#36, rozhodnutí zakladatele 3. 11. 2026): tiché hodiny nejsou konstanta 8–18, ale nastavení firmy s výchozí hodnotou Po–Pá 8–18 bez svátků, které mění jen řemeslník; nad ním platí pevná zeď 22:00–06:00. Strop jsou 3 zahajované zprávy témuž zákazníkovi za kalendářní den firmy.

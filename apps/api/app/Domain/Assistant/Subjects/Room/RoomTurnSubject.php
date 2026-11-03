@@ -76,6 +76,8 @@ final readonly class RoomTurnSubject implements TurnSubject
                 'author' => $message->author_kind->value,
                 'received_at' => self::time($message->created_at)->utc()->format(DATE_ATOM),
                 'body' => $message->body,
+                // Odchozí zpráva nese stav: čekající nebo nejistá ještě zákazníkovi nedošla (#36).
+                ...($message->status === null ? [] : ['status' => $message->status->value]),
             ], $this->timeline->before($turn->subjectId, $inputs->first()->id, self::HISTORY_LIMIT)),
         ];
 

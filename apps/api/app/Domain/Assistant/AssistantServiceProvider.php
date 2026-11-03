@@ -22,6 +22,7 @@ use App\Domain\Assistant\Fallbacks\UnrecoverableRecord\UnrecoverableRecordFallba
 use App\Domain\Assistant\Gate\ModeAllowlist\ModeAllowlistGate;
 use App\Domain\Assistant\Gate\ToolGate;
 use App\Domain\Assistant\Modes\Customer\CustomerMode;
+use App\Domain\Assistant\Modes\Origins\ModeTurnOrigins;
 use App\Domain\Assistant\Modes\TurnMode;
 use App\Domain\Assistant\Modes\TurnModes;
 use App\Domain\Assistant\Subjects\Room\RoomTurnSubject;
@@ -31,6 +32,7 @@ use App\Domain\Assistant\Subjects\TurnSubjects;
 use App\Domain\Assistant\Tools\TurnTool;
 use App\Domain\Assistant\Tools\TurnTools;
 use App\Domain\Events\EventsServiceProvider;
+use App\Domain\Proposals\TurnOrigins;
 use App\Domain\Rooms\Channels\Channels;
 use Illuminate\Contracts\Foundation\Application;
 use Illuminate\Support\ServiceProvider;
@@ -76,6 +78,7 @@ final class AssistantServiceProvider extends ServiceProvider
         $this->app->bind(ToolGate::class, ModeAllowlistGate::class);
         $this->app->bind(Script::class, EmptyScript::class);
         $this->app->bind(MemoryRecall::class, NoMemories::class);
+        $this->app->bind(TurnOrigins::class, ModeTurnOrigins::class);
 
         $this->app->tag([RoomTurnTrigger::class], EventsServiceProvider::CONSUMERS);
     }

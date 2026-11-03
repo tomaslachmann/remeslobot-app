@@ -113,7 +113,7 @@ erDiagram
 | `jobs` [A] | `customer_person_id`, `title`, `job_site_address`, `status` (`JobStatus`), `status_overridden`, `close_reason`, `source_channel` | stav jen dopředu podle `JobStatusPolicy` (ADR 0014); koncové stavy se nemění |
 | `job_billing_state` | `job_id`, `state` (`none`, `due`, `overdue`, `paid`), `amount_due` | **odvozená** z dokladů a alokací plateb; nikdy se nepíše ručně |
 | `job_contacts` | `person_id`, `note` | kontaktní osoba je také `persons` |
-| `appointments` [A] | `job_id`, `kind` (`survey`, `work`), `state`, `proposed_by` (`customer`, `assistant`, `tradesman`), `hold_expires_at`, `hold_started_at`, `hold_extended_at`, `end_reason` (`expired`, `unconfirmed`, `declined`, `released`, `withdrawn`, `original_cancelled`, `lost_collision`, `cancelled`, `superseded`), `replaces_appointment_id`, `timer`, `timer_at`, `reminded_at`, `escalated_at`, `worker_user_id`, `version` | viz stavový automat 9.1; `kind = work` nesmí podržet parťák (zákazník smí); `hold_expires_at` je 12:00 dalšího pracovního dne, nejpozději začátek termínu; `hold_started_at` je poslední nový čas (od něj se měří délka lhůty), `hold_extended_at` jediné prodloužení odpovědí „Ještě počkat“; nejvýš jeden čekající přesun domluveného termínu (částečný UNIQUE) |
+| `appointments` [A] | `job_id`, `kind` (`survey`, `work`), `state`, `proposed_by` (`customer`, `assistant`, `tradesman`), `hold_expires_at`, `hold_extended_at`, `end_reason` (`expired`, `unconfirmed`, `declined`, `released`, `withdrawn`, `original_cancelled`, `lost_collision`, `cancelled`, `superseded`), `replaces_appointment_id`, `timer`, `timer_at`, `reminded_at`, `escalated_at`, `worker_user_id`, `version` | viz stavový automat 9.1; `kind = work` nesmí podržet parťák (zákazník smí přes odkaz; na SMS a v hovoru ho parťák předá řemeslníkovi); `hold_expires_at` je 12:00 dalšího pracovního dne, nejpozději začátek termínu; `hold_extended_at` je jediné prodloužení odpovědí „Ještě počkat“; nejvýš jeden čekající přesun domluveného termínu (částečný UNIQUE) |
 | `appointment_days` | `appointment_id`, `worker_user_id`, `during tstzrange`, `local_date`, `state` (kopie stavu termínu, drží ji trigger) | **EXCLUDE** překryvu `during` pro jednoho pracovníka jen mezi domluvenými částmi; čekající části se navzájem neblokují (rozhodnutí zakladatele 3 v #27), čekající část přes domluvenou nevznikne (trigger pod zámkem pracovníka, kromě přesouvaného termínu). Obsazené časy hlídá kontrola kalendáře, ne databáze |
 | `calendar_settings` [A] | `working_hours` (výchozí týdenní úseky), `survey_minutes`, `version` | nejvýš jedno firemní výchozí nastavení; délka zaměření je kladná |
 | `calendar_member_working_hours` [A] | `membership_id`, `working_hours`, `version` | vlastní úseky člena přepisují firemní výchozí; `null` obnoví výchozí a zachová verzi; složený cizí klíč drží stejnou firmu |
@@ -290,7 +290,7 @@ stateDiagram-v2
   awaiting_tradesman --> agreed: řemeslník potvrdil
   awaiting_customer --> agreed: zákazník potvrdil
   awaiting_tradesman --> released: lhůta, řemeslník odmítl, zákazník stáhl svou žádost, zrušený původní (přesun), nebo prohraná srážka
-  awaiting_customer --> released: zákazník odmítl, řemeslník uvolnil (odpověď „Uvolnit“), prodloužená lhůta, nebo zrušený původní (přesun)
+  awaiting_customer --> released: zákazník odmítl, řemeslník uvolnil (odpověď „Uvolnit“), prodloužená lhůta, začátek termínu bez potvrzení, nebo zrušený původní (přesun)
   awaiting_customer --> awaiting_customer: řemeslník odpověděl „Ještě počkat“ (lhůta se jednou prodlouží)
   awaiting_tradesman --> awaiting_customer: řemeslník navrhl jiný čas
   awaiting_customer --> awaiting_tradesman: zákazník navrhl jiný čas
@@ -302,13 +302,14 @@ stateDiagram-v2
 
 Invarianty:
 - `agreed` vyžaduje potvrzení obou stran; kdo čas navrhl, potvrzuje za svou stranu (parťák za zákazníka).
-- Parťák nikdy nepřevede termín do `agreed` a nepodrží práci (pevné hranice). Zákazník smí podržet i práci.
+- Parťák nikdy nepřevede termín do `agreed` a nepodrží práci (pevné hranice). Zákazník smí podržet i práci přes odkaz; když o práci žádá na SMS nebo v hovoru, parťák ho předá řemeslníkovi (rozhodnutí zakladatele k review #185, kolo 2; cestu přinese ticket nástroje parťáka).
 - Parťák a zákazník vybírají jen z kalendáře a jen čas, který začíná po lhůtě; řemeslník volí čas sám.
 - Lhůta `hold_expires_at` je 12:00 dalšího pracovního dne firmy (svátky se přeskočí), nejpozději začátek termínu.
-- Termín čekající na řemeslníka se po lhůtě uvolní. Termín čekající na zákazníka se po lhůtě sám neuvolní: zákazník dostane jednu připomínku (v okně zahajovaných zpráv, #36) a po lhůtě vznikne otázka řemeslníkovi „Uvolnit, nebo ještě počkat?“. Připomínka ani otázka nepřijdou po začátku termínu.
-- „Ještě počkat“ lhůtu jednou prodlouží o stejnou délku, nejpozději do začátku termínu. Když zákazník nepotvrdí ani pak, termín se uvolní sám (`unconfirmed`) a řemeslník dostane oznámení; druhá otázka nepřijde.
+- Termín čekající na řemeslníka se po lhůtě uvolní. Termín čekající na zákazníka se po lhůtě sám neuvolní: zákazník dostane jednu připomínku (v okně zahajovaných zpráv, #36) a po lhůtě vznikne otázka řemeslníkovi „Uvolnit, nebo ještě počkat?“. Připomínka ani otázka nepřijdou po začátku termínu: termín, kterému začátek uběhl bez otázky (lhůta končila začátkem, nebo výpadek plánovače), se uvolní (`unconfirmed`) a řemeslník dostane oznámení.
+- „Ještě počkat“ lhůtu jednou prodlouží, nejpozději do začátku termínu; po začátku termínu prodloužit nejde. Když zákazník nepotvrdí ani pak, termín se uvolní sám (`unconfirmed`) a řemeslník dostane oznámení; druhá otázka nepřijde. Délka je dočasná do myšlení Báry (zakladatel chce variabilní délku a připomínání oběma stranám): 12:00 dalšího pracovního dne od odpovědi.
+- Otázka řemeslníkovi nese verzi termínu a odpověď ji předá akci: stará odpověď po novém čase skončí konfliktem verze a otázky ke staršímu času parťák stáhne.
 - Přesun domluveného termínu je nový termín s `replaces_appointment_id`, který čeká na druhou stranu; původní platí, dokud přesun nepotvrdí. Potvrzený přesun původní zruší (`superseded`) v téže transakci (schválená výjimka z ADR 0038). Nejvýš jeden čekající přesun na termín.
-- Zrušení = nechci: se zrušeným původním termínem se čekající přesun uvolní (`original_cancelled`) a otázka k přesunu se stáhne. Chce-li zákazník nový čas, podrží ho znovu.
+- Zrušení = nechci: se zrušeným původním termínem (kteroukoli stranou) se čekající přesun uvolní (`original_cancelled`) a otázka k přesunu se stáhne. Chce-li zákazník nový čas, podrží ho znovu.
 - Dvě podržení stejného času se navzájem neblokují; o srážce se parťák zeptá řemeslníka s návrhem řešení a dvěma jinými časy. Když jiný termín ten čas dostane (je domluvený), podržení, které prohrálo, se uvolní hned (`lost_collision`); nabídku jiných časů zákazníkovi přinese pravidlo Hlídače v samostatném ticketu. Otázky k termínu, který už nečeká, parťák stáhne.
 
 ### 9.2 Zakázka (dvě osy, ADR 0014)

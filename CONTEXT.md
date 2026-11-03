@@ -163,12 +163,12 @@ _Kód_: JobSource
 _Kód_: JobAssignment
 
 **Termín**:
-Čas u zákazníka k jedné zakázce. Je domluvený, až když ho potvrdí obě strany. Do té doby čeká na řemeslníka, nebo na zákazníka. Termín čekající na řemeslníka se po lhůtě na potvrzení uvolní; termín čekající na zákazníka se sám neuvolní, zákazník dostane jednu připomínku a po lhůtě se parťák zeptá řemeslníka, jestli ho uvolnit, nebo ještě počkat. „Ještě počkat“ lhůtu jednou prodlouží (nejpozději do začátku termínu); pak se termín uvolní sám a řemeslník dostane oznámení.
+Čas u zákazníka k jedné zakázce. Je domluvený, až když ho potvrdí obě strany. Do té doby čeká na řemeslníka, nebo na zákazníka. Termín čekající na řemeslníka se po lhůtě na potvrzení uvolní; termín čekající na zákazníka se sám neuvolní, zákazník dostane jednu připomínku a po lhůtě se parťák zeptá řemeslníka, jestli ho uvolnit, nebo ještě počkat. „Ještě počkat“ lhůtu jednou prodlouží (nejpozději do začátku termínu); pak se termín uvolní sám a řemeslník dostane oznámení. Stejně se uvolní termín, kterému začátek uběhl bez potvrzení.
 _Kód_: Appointment
 _Avoid_: událost, event, schůzka, rezervace (jen název v UI pro termín, který čeká na řemeslníka)
 
 **Podržení**:
-Termín, který z volného času založí parťák (jen zaměření) nebo zákazník (zaměření i práci) a který čeká na řemeslníka. Zákazník smí svou čekající žádost stáhnout. Dvě podržení téhož času se navzájem neblokují, domluvený termín ano; o srážce se parťák zeptá řemeslníka s návrhem řešení. Podržení, jehož čas dostal jiný termín, se uvolní hned.
+Termín, který z volného času založí parťák (jen zaměření) nebo zákazník (zaměření i práci, přes odkaz) a který čeká na řemeslníka. Zákazníka, který chce podržet práci na SMS nebo v hovoru, parťák předá řemeslníkovi. Zákazník smí svou čekající žádost stáhnout. Dvě podržení téhož času se navzájem neblokují, domluvený termín ano; o srážce se parťák zeptá řemeslníka s návrhem řešení. Podržení, jehož čas dostal jiný termín, se uvolní hned.
 _Kód_: HoldAppointment
 
 **Lhůta na potvrzení**:

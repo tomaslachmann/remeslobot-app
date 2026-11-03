@@ -108,6 +108,14 @@ final class TableIsolationAssertions
                 $policies = array_values(array_filter($policies, fn ($p) => ! ($p['cmd'] === 'SELECT' && str_contains($p['qual'], 'app.user_id'))));
             }
 
+            // Řádky jednoho uživatele firmy (CompanyTable::ownedByUser): restriktivní politika vlastníka navíc.
+            if (in_array($t->table_name, UserOwnedCompanyTables::TABLES, true)) {
+                $owner = "(user_id = (NULLIF(current_setting('app.user_id'::text, true), ''::text))::uuid)";
+                $restrictive = array_values(array_filter($policies, fn ($p) => $p['permissive'] === 'RESTRICTIVE'));
+                expect($restrictive)->toBe([['cmd' => 'ALL', 'permissive' => 'RESTRICTIVE', 'qual' => $owner, 'with_check' => $owner]], "{$t->table_name}: čekám restriktivní politiku vlastníka");
+                $policies = array_values(array_filter($policies, fn ($p) => $p['permissive'] !== 'RESTRICTIVE'));
+            }
+
             expect($t->delete_guard)->toBeTrue("{$t->table_name}: chybí trigger proti mazání mimo akci")
                 ->and($policies)->toBe([
                     ['cmd' => 'DELETE', 'permissive' => 'PERMISSIVE', 'qual' => $write, 'with_check' => null],

@@ -1,0 +1,71 @@
+<?php
+
+use App\Domain\Actions\Actor;
+use App\Domain\Conversation\Kinds\EntryKinds;
+use App\Domain\Steps\Actions\RecordStep;
+use App\Domain\Steps\StepKind;
+use App\Domain\Steps\Steps;
+use Illuminate\Support\Str;
+use Tests\Support\Conversations;
+use Tests\Support\Firmy;
+use Tests\Support\Proposals;
+
+/*
+ * Druhy záznamů rozhovoru jsou moduly v registru: každý říká, kdo ho píše a jaký má obsah
+ * a odkazy. Jádro (`AppendEntry`) ověří jen členství a existenci odkazu ve firmě.
+ */
+
+beforeEach(function () {
+    [$this->company] = Firmy::dve();
+    $this->userId = Proposals::tradesman($this->company);
+    $this->assistant = Actor::assistant($this->company->id);
+});
+
+it('registr zná text řemeslníka, text parťáka, blok, odkaz na návrh a na krok', function () {
+    expect(app(EntryKinds::class)->names())->toBe(['text_user', 'text_assistant', 'block', 'proposal_ref', 'step_ref']);
+});
+
+it('neplatný obsah nebo odkazy jsou odmítnutí invalid_entry', function (string $kind, array $body, bool $proposal, bool $step) {
+    $proposalId = $proposal ? Proposals::question($this->company, Proposals::room($this->company)) : null;
+    $stepId = $step ? app(Steps::class)->record(Actor::system($this->company->id), new RecordStep(StepKind::Did), 'step:1')->data['step_id'] : null;
+
+    $result = Conversations::append($this->assistant, $this->userId, $kind, $body, $proposalId, $stepId);
+
+    expect($result->ok())->toBeFalse()->and($result->data['code'] ?? null)->toBe('invalid_entry')
+        ->and(Conversations::visible($this->company, $this->userId))->toBe(0);
+})->with([
+    'text bez textu' => ['text_assistant', [], false, false],
+    'prázdný text' => ['text_assistant', ['text' => '  '], false, false],
+    'text s polem navíc' => ['text_assistant', ['text' => 'x', 'price' => 100], false, false],
+    'text s odkazem na návrh' => ['text_assistant', ['text' => 'x'], true, false],
+    'text jako seznam' => ['text_assistant', ['x'], false, false],
+    'blok bez druhu' => ['block', [], false, false],
+    'blok s druhem mimo tvar' => ['block', ['type' => 'Faktura!'], false, false],
+    'blok s obsahem navíc' => ['block', ['type' => 'invoice', 'slots' => []], false, false],
+    'návrh bez odkazu' => ['proposal_ref', [], false, false],
+    'návrh s obsahem' => ['proposal_ref', ['text' => 'x'], true, false],
+    'návrh s odkazem na krok' => ['proposal_ref', [], true, true],
+    'krok bez odkazu' => ['step_ref', [], false, false],
+    'krok s odkazem na návrh' => ['step_ref', [], true, false],
+]);
+
+it('neznámý druh, neexistující krok a ID mimo tvar jsou odmítnutí, ne chyba', function () {
+    expect(Conversations::append($this->assistant, $this->userId, 'voice_note', ['text' => 'x'])->data['code'] ?? null)->toBe('unknown_entry_kind')
+        ->and(Conversations::append($this->assistant, $this->userId, 'step_ref', [], stepId: (string) Str::uuid7())->data['code'] ?? null)->toBe('unknown_step')
+        ->and(Conversations::append($this->assistant, $this->userId, 'text_assistant', ['text' => 'x'], turnId: 'tah-1')->data['code'] ?? null)->toBe('invalid_entry');
+});
+
+it('parťák i systém píší záznamy parťáka a pořadí roste bez mezer', function () {
+    $step = app(Steps::class)->record(Actor::system($this->company->id), new RecordStep(StepKind::Did), 'step:1')->data['step_id'];
+
+    $results = [
+        Conversations::append(Actor::tradesman($this->company->id, $this->userId), $this->userId, 'text_user', ['text' => 'Co mám dnes?']),
+        Conversations::assistantText($this->company, $this->userId),
+        Conversations::append(Actor::system($this->company->id), $this->userId, 'step_ref', [], stepId: $step),
+        Conversations::append($this->assistant, $this->userId, 'block', ['type' => 'invoice']),
+    ];
+
+    expect(array_map(fn ($result) => [$result->ok(), $result->data['seq']], $results))->toBe([[true, 1], [true, 2], [true, 3], [true, 4]])
+        ->and(Conversations::events($this->company->id))->toHaveCount(4)
+        ->and(Conversations::events($this->company->id))->toContainNoPersonalData(['Co mám dnes?', 'Hotovo, fakturu mám připravenou.']);
+});

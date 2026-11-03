@@ -284,6 +284,179 @@
                 "security": []
             }
         },
+        "/companies/{company}/conversation/day": {
+            "get": {
+                "operationId": "companies.conversation.day",
+                "description": "Bez `date` je to dne\u0161ek firmy (v jej\u00edm \u010dasov\u00e9m p\u00e1smu); odpov\u011b\u010f v\u017edy \u0159\u00edk\u00e1, kter\u00fd den vrac\u00ed.",
+                "summary": "Jeden den rozhovoru (den je str\u00e1nka) se z\u00e1znamy v po\u0159ad\u00ed rozhovoru",
+                "tags": [
+                    "Conversation"
+                ],
+                "parameters": [
+                    {
+                        "name": "company",
+                        "in": "path",
+                        "required": true,
+                        "schema": {
+                            "type": "string"
+                        }
+                    },
+                    {
+                        "name": "date",
+                        "in": "query",
+                        "schema": {
+                            "type": "string",
+                            "format": "date"
+                        }
+                    }
+                ],
+                "responses": {
+                    "200": {
+                        "description": "`ConversationDayResource`",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/ConversationDayResource"
+                                }
+                            }
+                        }
+                    },
+                    "422": {
+                        "$ref": "#/components/responses/ValidationException"
+                    }
+                }
+            }
+        },
+        "/companies/{company}/conversation/entries": {
+            "get": {
+                "operationId": "companies.conversation.entries",
+                "description": "Do\u010dten\u00ed po v\u00fdpadku spojen\u00ed nebo po konci streamu: aplikace po\u0161le `seq` posledn\u00edho z\u00e1znamu,\nkter\u00fd m\u00e1, a dostane, co p\u0159ibylo (nejv\u00fd\u0161 `limit`, v\u00fdchoz\u00ed a nejvy\u0161\u0161\u00ed 100). Kdy\u017e p\u0159ijde pln\u00fd\npo\u010det, \u010dte d\u00e1l po posledn\u00edm.",
+                "summary": "Z\u00e1znamy rozhovoru po kurzoru `after_seq`, nap\u0159\u00ed\u010d dny, od nejstar\u0161\u00edho",
+                "tags": [
+                    "Conversation"
+                ],
+                "parameters": [
+                    {
+                        "name": "company",
+                        "in": "path",
+                        "required": true,
+                        "schema": {
+                            "type": "string"
+                        }
+                    },
+                    {
+                        "name": "after_seq",
+                        "in": "query",
+                        "required": true,
+                        "schema": {
+                            "type": "integer",
+                            "minimum": 0
+                        }
+                    },
+                    {
+                        "name": "limit",
+                        "in": "query",
+                        "schema": {
+                            "type": "integer",
+                            "minimum": 1,
+                            "maximum": 100
+                        }
+                    }
+                ],
+                "responses": {
+                    "200": {
+                        "description": "`ConversationEntriesResource`",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/ConversationEntriesResource"
+                                }
+                            }
+                        }
+                    },
+                    "422": {
+                        "$ref": "#/components/responses/ValidationException"
+                    }
+                }
+            }
+        },
+        "/companies/{company}/conversation/messages/{entry}": {
+            "put": {
+                "operationId": "companies.conversation.messages.put",
+                "description": "ID z\u00e1znamu vygeneruje aplikace (UUIDv7) a je z\u00e1rove\u0148 kl\u00ed\u010dem idempotence: opakovan\u00fd\npo\u017eadavek po v\u00fdpadku vr\u00e1t\u00ed tent\u00fd\u017e z\u00e1znam a druh\u00fd nezalo\u017e\u00ed. Stejn\u00e9 ID s jin\u00fdm textem je\nodm\u00edtnut\u00ed `entry_id_taken`. Odpov\u011b\u010f par\u0165\u00e1ka (tah v re\u017eimu `tradesman`) tu je\u0161t\u011b nevznik\u00e1.",
+                "summary": "Zpr\u00e1va \u0159emesln\u00edka par\u0165\u00e1kovi do jeho rozhovoru",
+                "tags": [
+                    "Conversation"
+                ],
+                "parameters": [
+                    {
+                        "name": "company",
+                        "in": "path",
+                        "required": true,
+                        "schema": {
+                            "type": "string"
+                        }
+                    },
+                    {
+                        "name": "entry",
+                        "in": "path",
+                        "required": true,
+                        "schema": {
+                            "type": "string"
+                        }
+                    }
+                ],
+                "requestBody": {
+                    "required": true,
+                    "content": {
+                        "application/json": {
+                            "schema": {
+                                "$ref": "#/components/schemas/MessageRequest"
+                            }
+                        }
+                    }
+                },
+                "responses": {
+                    "200": {
+                        "description": "`ConversationEntryResource`",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/ConversationEntryResource"
+                                }
+                            }
+                        }
+                    },
+                    "409": {
+                        "description": "Odm\u00edtnut\u00ed s k\u00f3dem (`code`).",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/Rejection"
+                                }
+                            }
+                        }
+                    },
+                    "422": {
+                        "description": "Neplatn\u00fd vstup (`errors`) nebo odm\u00edtnut\u00ed s k\u00f3dem (`code`).",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "anyOf": [
+                                        {
+                                            "$ref": "#/components/schemas/ValidationError"
+                                        },
+                                        {
+                                            "$ref": "#/components/schemas/Rejection"
+                                        }
+                                    ]
+                                }
+                            }
+                        }
+                    }
+                }
+            }
+        },
         "/devices/{device}": {
             "put": {
                 "operationId": "devices.update",
@@ -1025,6 +1198,112 @@
                 ],
                 "title": "CompanyMembershipResource"
             },
+            "ConversationDayResource": {
+                "type": "object",
+                "properties": {
+                    "date": {
+                        "type": "string"
+                    },
+                    "entries": {
+                        "type": "array",
+                        "items": {
+                            "$ref": "#/components/schemas/ConversationEntryResource"
+                        }
+                    }
+                },
+                "required": [
+                    "date",
+                    "entries"
+                ],
+                "title": "ConversationDayResource"
+            },
+            "ConversationEntriesResource": {
+                "type": "object",
+                "properties": {
+                    "entries": {
+                        "type": "array",
+                        "items": {
+                            "$ref": "#/components/schemas/ConversationEntryResource"
+                        }
+                    }
+                },
+                "required": [
+                    "entries"
+                ],
+                "title": "ConversationEntriesResource"
+            },
+            "ConversationEntryResource": {
+                "type": "object",
+                "properties": {
+                    "id": {
+                        "type": "string"
+                    },
+                    "kind": {
+                        "type": "string"
+                    },
+                    "author": {
+                        "type": "string",
+                        "enum": [
+                            "tradesman",
+                            "assistant"
+                        ]
+                    },
+                    "seq": {
+                        "type": "integer"
+                    },
+                    "date": {
+                        "type": "string"
+                    },
+                    "created_at": {
+                        "type": "string"
+                    },
+                    "text": {
+                        "type": [
+                            "string",
+                            "null"
+                        ]
+                    },
+                    "block": {
+                        "type": [
+                            "object",
+                            "null"
+                        ],
+                        "properties": {
+                            "type": {
+                                "type": "string"
+                            }
+                        },
+                        "required": [
+                            "type"
+                        ]
+                    },
+                    "proposal_id": {
+                        "type": [
+                            "string",
+                            "null"
+                        ]
+                    },
+                    "step_id": {
+                        "type": [
+                            "string",
+                            "null"
+                        ]
+                    }
+                },
+                "required": [
+                    "id",
+                    "kind",
+                    "author",
+                    "seq",
+                    "date",
+                    "created_at",
+                    "text",
+                    "block",
+                    "proposal_id",
+                    "step_id"
+                ],
+                "title": "ConversationEntryResource"
+            },
             "DeviceRequest": {
                 "type": "object",
                 "properties": {
@@ -1132,6 +1411,20 @@
                     "matches"
                 ],
                 "title": "LookupResource"
+            },
+            "MessageRequest": {
+                "type": "object",
+                "description": "Zpr\u00e1va \u0159emesln\u00edka par\u0165\u00e1kovi: text, jak ho napsal nebo nadiktoval.",
+                "properties": {
+                    "text": {
+                        "type": "string",
+                        "maxLength": 10000
+                    }
+                },
+                "required": [
+                    "text"
+                ],
+                "title": "MessageRequest"
             },
             "PhoneRequest": {
                 "type": "object",

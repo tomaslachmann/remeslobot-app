@@ -64,6 +64,22 @@ final class CompanyTable
     }
 
     /**
+     * Firemní tabulka, jejíž řádky patří jednomu uživateli firmy (rozhovor řemeslníka s parťákem):
+     * k politikám z {@see enableRls()} přidá restriktivní politiku, takže číst, zapisovat i mazat
+     * jde jen řádky uživatele z `UserContext` (`app.user_id`). Kolega ve stejné firmě je nevidí
+     * a bez uživatelského kontextu (zákazník, portál) do nich nikdo nezapíše. Volá se po `enableRls`.
+     */
+    public static function ownedByUser(string $table, string $column = 'user_id', ?string $connection = null): void
+    {
+        $db = DB::connection($connection);
+        $owner = sprintf('%s = %s', $db->getQueryGrammar()->wrap($column), RowPolicies::CURRENT_USER);
+        $db->statement(sprintf(
+            'create policy company_user_owner on %s as restrictive for all using (%s) with check (%s)',
+            $db->getQueryGrammar()->wrapTable($table), $owner, $owner,
+        ));
+    }
+
+    /**
      * Místo `enableRls` pro firemní tabulku jen pro připisování (log událostí, ADR 0038):
      * číst jde jen data vlastní firmy, přidávat jen uvnitř `Actions::run`, měnit ani mazat
      * nic. Aplikační roli ({@see Roles::APP}) vezme UPDATE, DELETE i TRUNCATE, takže pokus

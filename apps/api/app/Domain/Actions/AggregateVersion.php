@@ -41,18 +41,19 @@ final class AggregateVersion
     }
 
     /**
-     * Text konfliktu jde klientovi (409) a ukazuje ho mobil, proto je obecný a pro člověka (#355).
-     * Který agregát to byl, patří jen do kontextu logu.
+     * Technický popis konfliktu (třída, klíč a očekávaná verze) zůstává ve zprávě výjimky, a tedy
+     * v uloženém důvodu záznamu příkazu, i v kontextu logu. Klientovi jde jen obecný český text
+     * z `ActionFailure::from` v HTTP vrstvě (#355).
      */
     private static function conflict(Model $aggregate, int $expected): ConflictException
     {
-        $key = $aggregate->getKey();
+        $key = is_scalar($aggregate->getKey()) ? (string) $aggregate->getKey() : null;
         Log::info('Konflikt verze agregátu.', [
             'aggregate' => $aggregate::class,
-            'key' => is_scalar($key) ? (string) $key : null,
+            'key' => $key,
             'expected_version' => $expected,
         ]);
 
-        return new ConflictException('Údaje se mezitím změnily. Načtěte je znovu a zkuste to ještě jednou.');
+        return new ConflictException(sprintf('%s %s má jinou verzi než %d.', $aggregate::class, $key ?? '?', $expected));
     }
 }

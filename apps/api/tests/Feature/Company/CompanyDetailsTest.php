@@ -145,7 +145,7 @@ it('zastaralá verze je konflikt 409 a nic nezmění', function () {
     $conflict = $this->withToken($this->token)->putJson("/api/companies/{$this->company}/details", ['name' => 'Jiné jméno', 'vat_payer' => false, 'version' => $version]);
 
     // Text pro člověka bez názvu třídy a ID agregátu; ty jsou jen v kontextu logu (#355).
-    $conflict->assertStatus(409)->assertExactJson(['code' => 'conflict', 'message' => 'Údaje se mezitím změnily. Načtěte je znovu a zkuste to ještě jednou.']);
+    $conflict->assertStatus(409)->assertExactJson(['code' => 'conflict', 'message' => 'Údaje se mezitím změnily. Načti je znovu a zkus to ještě jednou.']);
     expect($conflict->getContent())->not->toContain('App\\')->not->toContain($this->company);
     Log::shouldHaveReceived('info')->with('Konflikt verze agregátu.', ['aggregate' => Company::class, 'key' => $this->company, 'expected_version' => $version])->once();
     Kontrakt::odpovida($conflict, 'PUT', '/companies/{company}/details');

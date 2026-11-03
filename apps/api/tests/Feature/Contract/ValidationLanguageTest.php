@@ -1,6 +1,7 @@
 <?php
 
 use Illuminate\Support\Arr;
+use Illuminate\Validation\ValidationException;
 use Tests\Support\BusinessRegister\CompanyDetailsApi;
 use Tests\Support\Contract\RequestFields;
 
@@ -21,8 +22,8 @@ it('plátce DPH bez DIČ odmítne česky', function () {
 
     $this->withToken($token)->putJson("/api/companies/{$company}/details", ['name' => 'Jan', 'vat_payer' => true, 'version' => 1])
         ->assertUnprocessable()->assertExactJson([
-            'message' => 'Pole DIČ je povinné, když je zvoleno plátce DPH.',
-            'errors' => ['dic' => ['Pole DIČ je povinné, když je zvoleno plátce DPH.']],
+            'message' => 'Plátce DPH musí vyplnit DIČ.',
+            'errors' => ['dic' => ['Plátce DPH musí vyplnit DIČ.']],
         ]);
 });
 
@@ -31,14 +32,48 @@ it('den rozhovoru s neplatným datem odmítne česky', function () {
 
     $this->withToken($token)->getJson("/api/companies/{$company}/conversation/day?date=2026-13-45")
         ->assertUnprocessable()->assertExactJson([
-            'message' => 'Pole datum musí mít tvar Y-m-d.',
-            'errors' => ['date' => ['Pole datum musí mít tvar Y-m-d.']],
+            'message' => 'Pole datum musí mít tvar RRRR-MM-DD.',
+            'errors' => ['date' => ['Pole datum musí mít tvar RRRR-MM-DD.']],
         ]);
 });
 
-it('víc chyb najednou shrne česky', function () {
-    $this->postJson('/api/auth/phone', [])->assertUnprocessable()
-        ->assertJsonPath('message', fn (string $message) => preg_match('/^Pole .+ je povinné\. \(a ještě \d+ chyb[ay]?\)$/u', $message) === 1);
+it('hledání v registru podle IČO i jména odmítne česky a ve shodě rodu', function () {
+    ['token' => $token, 'company' => $company] = CompanyDetailsApi::owner($this);
+
+    $this->withToken($token)->postJson("/api/companies/{$company}/business-register/search", ['ico' => '27082440', 'name' => 'Jan'])
+        ->assertUnprocessable()->assertExactJson([
+            'message' => 'Když je vyplněno pole IČO, nesmí být vyplněno pole název.',
+            'errors' => ['ico' => ['Když je vyplněno pole IČO, nesmí být vyplněno pole název.']],
+        ]);
+    $this->withToken($token)->postJson("/api/companies/{$company}/business-register/search", [])
+        ->assertUnprocessable()->assertExactJson([
+            'message' => 'Pole IČO je povinné, když není vyplněno pole název. (a ještě 1 chyba)',
+            'errors' => [
+                'ico' => ['Pole IČO je povinné, když není vyplněno pole název.'],
+                'name' => ['Pole název je povinné, když není vyplněno pole IČO.'],
+            ],
+        ]);
+});
+
+it('jméno člověka při přihlášení není název', function () {
+    $this->postJson('/api/auth/apple', ['name' => str_repeat('a', 121)])->assertUnprocessable()
+        ->assertJsonPath('errors.name', ['Pole jméno smí mít nejvýš 120 znaků.']);
+});
+
+it('souhrn víc chyb skloňuje počet zbylých česky', function (int $more, string $summary) {
+    $messages = array_fill_keys(array_map(fn (int $field) => "field{$field}", range(0, $more)), ['Chyba.']);
+
+    expect(ValidationException::withMessages($messages)->getMessage())->toBe("Chyba. {$summary}");
+})->with([
+    'jedna' => [1, '(a ještě 1 chyba)'],
+    'dvě' => [2, '(a ještě 2 chyby)'],
+    'čtyři' => [4, '(a ještě 4 chyby)'],
+    'pět' => [5, '(a ještě 5 chyb)'],
+    'jedenáct' => [11, '(a ještě 11 chyb)'],
+]);
+
+it('jazyk i záložní jazyk je čeština', function () {
+    expect(config('app.locale'))->toBe('cs')->and(config('app.fallback_locale'))->toBe('cs');
 });
 
 it('každé pravidlo validace frameworku má český text', function () {

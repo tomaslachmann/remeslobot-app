@@ -2,14 +2,14 @@
 
 /*
  * České texty validace (#355): mobil ukazuje `message` odmítnutí řemeslníkovi, takže `message`
- * i `errors` jsou česky a pro člověka. Klíče pravidel odpovídají anglickým textům frameworku
- * (test hlídá, že žádné nechybí), jména polí v `attributes` pokrývají pole, která API přijímá
- * (test je bere z kontraktu).
+ * i `errors` jsou česky a pro člověka; kde text řemeslníka oslovuje, tyká mu (vize v4). Klíče
+ * pravidel odpovídají anglickým textům frameworku (test hlídá, že žádné nechybí), jména polí
+ * v `attributes` pokrývají pole, která API přijímá (test je bere z kontraktu).
  */
 
 return [
     'accepted' => 'Pole :attribute musí být přijato.',
-    'accepted_if' => 'Pole :attribute musí být přijato, když :other je :value.',
+    'accepted_if' => 'Pole :attribute musí být přijato, když pole :other má hodnotu :value.',
     'active_url' => 'Pole :attribute musí být platná adresa URL.',
     'after' => 'Pole :attribute musí být datum po :date.',
     'after_or_equal' => 'Pole :attribute musí být datum :date nebo pozdější.',
@@ -39,8 +39,8 @@ return [
     'date_format' => 'Pole :attribute musí mít tvar :format.',
     'decimal' => 'Pole :attribute musí mít :decimal desetinných míst.',
     'declined' => 'Pole :attribute musí být odmítnuto.',
-    'declined_if' => 'Pole :attribute musí být odmítnuto, když :other je :value.',
-    'different' => 'Pole :attribute a :other se musí lišit.',
+    'declined_if' => 'Pole :attribute musí být odmítnuto, když pole :other má hodnotu :value.',
+    'different' => 'Pole :attribute se musí lišit od pole :other.',
     'digits' => 'Pole :attribute musí mít :digits číslic.',
     'digits_between' => 'Pole :attribute musí mít :min až :max číslic.',
     'dimensions' => 'Obrázek v poli :attribute má nepovolené rozměry.',
@@ -71,7 +71,7 @@ return [
     'hex_color' => 'Pole :attribute musí být platná barva v šestnáctkovém zápisu.',
     'image' => 'Pole :attribute musí být obrázek.',
     'in' => 'Zvolená hodnota pole :attribute není platná.',
-    'in_array' => 'Pole :attribute musí být v :other.',
+    'in_array' => 'Hodnota pole :attribute musí být v poli :other.',
     'in_array_keys' => 'Pole :attribute musí obsahovat aspoň jeden z klíčů: :values.',
     'integer' => 'Pole :attribute musí být celé číslo.',
     'ip' => 'Pole :attribute musí být platná IP adresa.',
@@ -110,10 +110,10 @@ return [
     ],
     'min_digits' => 'Pole :attribute musí mít aspoň :min číslic.',
     'missing' => 'Pole :attribute nesmí být uvedeno.',
-    'missing_if' => 'Pole :attribute nesmí být uvedeno, když :other je :value.',
-    'missing_unless' => 'Pole :attribute nesmí být uvedeno, pokud :other není :value.',
-    'missing_with' => 'Pole :attribute nesmí být uvedeno, když je uvedeno :values.',
-    'missing_with_all' => 'Pole :attribute nesmí být uvedeno, když jsou uvedena :values.',
+    'missing_if' => 'Pole :attribute nesmí být uvedeno, když pole :other má hodnotu :value.',
+    'missing_unless' => 'Pole :attribute nesmí být uvedeno, pokud pole :other nemá hodnotu :value.',
+    'missing_with' => 'Pole :attribute nesmí být uvedeno, když je uvedeno pole :values.',
+    'missing_with_all' => 'Pole :attribute nesmí být uvedeno, když jsou uvedena pole :values.',
     'multiple_of' => 'Pole :attribute musí být násobkem :value.',
     'not_in' => 'Zvolená hodnota pole :attribute není platná.',
     'not_regex' => 'Pole :attribute nemá platný tvar.',
@@ -123,31 +123,31 @@ return [
         'mixed' => 'Pole :attribute musí obsahovat aspoň jedno velké a jedno malé písmeno.',
         'numbers' => 'Pole :attribute musí obsahovat aspoň jednu číslici.',
         'symbols' => 'Pole :attribute musí obsahovat aspoň jeden symbol.',
-        'uncompromised' => 'Zadaná hodnota pole :attribute se objevila v úniku dat. Zvolte jinou.',
+        'uncompromised' => 'Zadaná hodnota pole :attribute se objevila v úniku dat. Zvol jinou.',
     ],
     'present' => 'Pole :attribute musí být uvedeno.',
-    'present_if' => 'Pole :attribute musí být uvedeno, když :other je :value.',
-    'present_unless' => 'Pole :attribute musí být uvedeno, pokud :other není :value.',
-    'present_with' => 'Pole :attribute musí být uvedeno, když je uvedeno :values.',
-    'present_with_all' => 'Pole :attribute musí být uvedeno, když jsou uvedena :values.',
+    'present_if' => 'Pole :attribute musí být uvedeno, když pole :other má hodnotu :value.',
+    'present_unless' => 'Pole :attribute musí být uvedeno, pokud pole :other nemá hodnotu :value.',
+    'present_with' => 'Pole :attribute musí být uvedeno, když je uvedeno pole :values.',
+    'present_with_all' => 'Pole :attribute musí být uvedeno, když jsou uvedena pole :values.',
     'prohibited' => 'Pole :attribute nesmí být vyplněno.',
-    'prohibited_if' => 'Pole :attribute nesmí být vyplněno, když :other je :value.',
-    'prohibited_if_accepted' => 'Pole :attribute nesmí být vyplněno, když je zvoleno :other.',
-    'prohibited_if_declined' => 'Pole :attribute nesmí být vyplněno, když není zvoleno :other.',
-    'prohibited_unless' => 'Pole :attribute nesmí být vyplněno, pokud :other není jedno z: :values.',
-    'prohibits' => 'Když je vyplněno pole :attribute, nesmí být vyplněno :other.',
+    'prohibited_if' => 'Pole :attribute nesmí být vyplněno, když pole :other má hodnotu :value.',
+    'prohibited_if_accepted' => 'Pole :attribute nesmí být vyplněno, když má pole :other hodnotu ano.',
+    'prohibited_if_declined' => 'Pole :attribute nesmí být vyplněno, když má pole :other hodnotu ne.',
+    'prohibited_unless' => 'Pole :attribute nesmí být vyplněno, pokud pole :other nemá jednu z hodnot: :values.',
+    'prohibits' => 'Když je vyplněno pole :attribute, nesmí být vyplněno pole :other.',
     'regex' => 'Pole :attribute nemá platný tvar.',
     'required' => 'Pole :attribute je povinné.',
     'required_array_keys' => 'Pole :attribute musí obsahovat položky: :values.',
-    'required_if' => 'Pole :attribute je povinné, když :other je :value.',
-    'required_if_accepted' => 'Pole :attribute je povinné, když je zvoleno :other.',
-    'required_if_declined' => 'Pole :attribute je povinné, když není zvoleno :other.',
-    'required_unless' => 'Pole :attribute je povinné, pokud :other není jedno z: :values.',
-    'required_with' => 'Pole :attribute je povinné, když je vyplněno :values.',
-    'required_with_all' => 'Pole :attribute je povinné, když jsou vyplněna :values.',
-    'required_without' => 'Pole :attribute je povinné, když není vyplněno :values.',
-    'required_without_all' => 'Pole :attribute je povinné, když není vyplněno nic z: :values.',
-    'same' => 'Pole :attribute se musí shodovat s :other.',
+    'required_if' => 'Pole :attribute je povinné, když pole :other má hodnotu :value.',
+    'required_if_accepted' => 'Pole :attribute je povinné, když má pole :other hodnotu ano.',
+    'required_if_declined' => 'Pole :attribute je povinné, když má pole :other hodnotu ne.',
+    'required_unless' => 'Pole :attribute je povinné, pokud pole :other nemá jednu z hodnot: :values.',
+    'required_with' => 'Pole :attribute je povinné, když je vyplněno pole :values.',
+    'required_with_all' => 'Pole :attribute je povinné, když jsou vyplněna pole :values.',
+    'required_without' => 'Pole :attribute je povinné, když není vyplněno pole :values.',
+    'required_without_all' => 'Pole :attribute je povinné, když není vyplněno žádné z polí: :values.',
+    'same' => 'Pole :attribute se musí shodovat s polem :other.',
     'size' => [
         'array' => 'Pole :attribute musí mít :size položek.',
         'file' => 'Pole :attribute musí mít :size kilobajtů.',
@@ -164,7 +164,15 @@ return [
     'ulid' => 'Pole :attribute musí být platné ULID.',
     'uuid' => 'Pole :attribute musí být platné UUID.',
 
-    'custom' => [],
+    // Texty pro konkrétní pole, kde obecný text nezní přirozeně nebo by ukázal zápis z kódu.
+    'custom' => [
+        'dic' => [
+            'required_if_accepted' => 'Plátce DPH musí vyplnit DIČ.',
+        ],
+        'date' => [
+            'date_format' => 'Pole :attribute musí mít tvar RRRR-MM-DD.',
+        ],
+    ],
 
     // Jména polí, která API přijímá (těla požadavků i parametry dotazu z kontraktu).
     'attributes' => [

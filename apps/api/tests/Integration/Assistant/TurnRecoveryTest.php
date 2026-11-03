@@ -83,7 +83,7 @@ it('job vyprší ve frontě poprvé: bez předání zkusí jednou nový tah a te
 
     expect(Turns::all($a))->toBe([])
         ->and(Turns::handoffs($a))->toBe([]);
-    Queue::assertPushed(RunAssistantTurn::class, fn (RunAssistantTurn $job) => $job->round === 1 && $job->delay === 0);
+    Queue::assertPushed(RunAssistantTurn::class, fn (RunAssistantTurn $job) => $job->round === 1 && $job->delay === 0 && $job->untilInputId === $call->messageId);
 
     $model = FakeModel::swap([Reply::withText('Ozvu se mu.')]);
     expect(Turns::run($a, $room, AssistantMode::Tradesman))->toBeFalse()
@@ -97,13 +97,13 @@ it('job vyprší podruhé pro tytéž vstupy: vstupy dostane řemeslník jako sk
     $first = Rooms::sms($a, RECOVERY_PHONE, 'Kape mi baterie.');
     $room = (string) $first->roomId;
     Queue::fake();
-    $recover = fn (int $round) => app()->call([new RecoverAssistantTurn($a->id, 'room', $room, AssistantMode::Customer, round: $round), 'handle']);
+    $recover = fn (int $round, ?string $until = null) => app()->call([new RecoverAssistantTurn($a->id, 'room', $room, AssistantMode::Customer, round: $round, untilInputId: $until), 'handle']);
 
-    // Druhé vypršení: job kola 1 (pokus o nový tah) spadl a jeho úklid nese kolo dál.
-    (new RunAssistantTurn($a->id, 'room', $room, AssistantMode::Customer, round: 1))->failed(new MaxAttemptsExceededException('Job vypršel ve frontě.'));
-    Queue::assertPushed(RecoverAssistantTurn::class, fn (RecoverAssistantTurn $job) => $job->round === 1);
-    $recover(1);
-    $recover(1);
+    // Druhé vypršení: job kola 1 (pokus o nový tah) spadl a jeho úklid nese kolo i hranici vstupů dál.
+    (new RunAssistantTurn($a->id, 'room', $room, AssistantMode::Customer, round: 1, untilInputId: $first->messageId))->failed(new MaxAttemptsExceededException('Job vypršel ve frontě.'));
+    Queue::assertPushed(RecoverAssistantTurn::class, fn (RecoverAssistantTurn $job) => $job->round === 1 && $job->untilInputId === $first->messageId);
+    $recover(1, $first->messageId);
+    $recover(1, $first->messageId);
     [$turn] = Turns::all($a);
 
     expect($turn)->state->toBe('failed')->error->toBe('not_started')->model->toBeNull()
@@ -117,7 +117,7 @@ it('job vyprší podruhé pro tytéž vstupy: vstupy dostane řemeslník jako sk
     $second = Rooms::sms($a, RECOVERY_PHONE, 'Haló?');
     $recover(0);
     expect(Turns::all($a))->toHaveCount(1);
-    $recover(1);
+    $recover(1, $second->messageId);
     [, $next] = Turns::all($a);
 
     expect($next)->error->toBe('not_started')->after_input_id->toBe($first->messageId)->last_input_id->toBe($second->messageId)
@@ -126,6 +126,33 @@ it('job vyprší podruhé pro tytéž vstupy: vstupy dostane řemeslník jako sk
     FakeModel::swap([Reply::withText('Předám to.')]);
     expect(Turns::run($a, $room))->toBeFalse()
         ->and(Turns::all($a))->toHaveCount(2);
+});
+
+it('úklid kola ≥ 1 předá jen vstupy, které čekaly při prvním vypršení; novější zpráva projde normálním tahem (PROBE 11)', function () {
+    $a = Firmy::vytvor('Hájek instalatérství');
+    $vzkaz = fn (string $text) => Rooms::receive($a, new IncomingMessage('phone', 'telnyx', (string) Str::uuid7(), $text, senderAddress: RECOVERY_PHONE));
+    $first = $vzkaz('Vzkaz: ozvěte se.');
+    $room = (string) $first->roomId;
+
+    // Job kola 1 čekal na zámek za dlouhým tahem, který vstup z prvního vypršení mezitím zodpověděl.
+    FakeModel::swap([Reply::withText('Ozvu se mu.')]);
+    expect(Turns::run($a, $room, AssistantMode::Tradesman))->toBeFalse();
+    $second = $vzkaz('Vzkaz: a ještě kohoutek.');
+    Queue::fake();
+    (new RunAssistantTurn($a->id, 'room', $room, AssistantMode::Tradesman, round: 1, untilInputId: $first->messageId))->failed(new MaxAttemptsExceededException('Job vypršel ve frontě.'));
+    app()->call([Queue::pushed(RecoverAssistantTurn::class)->first(), 'handle']);
+
+    expect(array_column(Turns::all($a), 'state'))->toBe(['done'])
+        ->and(Turns::handoffs($a))->toBe([]);
+    Queue::assertPushed(RunAssistantTurn::class, fn (RunAssistantTurn $job) => $job->round === 0 && $job->untilInputId === null);
+
+    $model = FakeModel::swap([Reply::withText('Kohoutek mu připomenu.')]);
+    expect(Turns::run($a, $room, AssistantMode::Tradesman))->toBeFalse();
+    [, $next] = Turns::all($a);
+
+    expect($next)->state->toBe('done')->error->toBeNull()->last_input_id->toBe($second->messageId)
+        ->and($model->prompts())->toHaveCount(1)
+        ->and(Turns::handoffs($a))->toBe([]);
 });
 
 it('úklid bez tahu zdravý běžící tah neukončí, jen pošle job, který ho převezme', function () {
@@ -253,12 +280,13 @@ it('poslední pojistka bez předání tah nechá běžet a pošle job dalšího 
 
 it('úklid bez tahu, který selže, nechá stopu i pokračování: critical s firmou a job dalšího kola se zpožděním (PROBE 8)', function () {
     $a = Firmy::vytvor('Hájek instalatérství');
-    $room = (string) Rooms::sms($a, RECOVERY_PHONE, 'Kape mi baterie.')->roomId;
+    $message = Rooms::sms($a, RECOVERY_PHONE, 'Kape mi baterie.');
+    $room = (string) $message->roomId;
     Turns::breakInserts('proposals');
     Queue::fake();
     Log::spy();
     // Druhé vypršení (kolo 1): úklid zkusí předání not_started a to spadne.
-    $recover = new RecoverAssistantTurn($a->id, 'room', $room, AssistantMode::Customer, round: 1);
+    $recover = new RecoverAssistantTurn($a->id, 'room', $room, AssistantMode::Customer, round: 1, untilInputId: $message->messageId);
 
     expect(fn () => app()->call([$recover, 'handle']))->toThrow(RuntimeException::class);
     $recover->failed(new RuntimeException('Předání nejde založit.'));
@@ -280,11 +308,12 @@ it('trvalá chyba před založením tahu: řetěz Run → Recover má konečně 
     Turns::breakInserts('assistant_turns');
     Log::spy();
     $round = 0;
+    $until = null;
     $delays = [];
 
     while (count($delays) < 20) {
         Queue::fake();
-        $recover = new RecoverAssistantTurn($a->id, 'room', $room, AssistantMode::Customer, round: $round);
+        $recover = new RecoverAssistantTurn($a->id, 'room', $room, AssistantMode::Customer, round: $round, untilInputId: $until);
 
         try {
             app()->call([$recover, 'handle']);
@@ -298,6 +327,7 @@ it('trvalá chyba před založením tahu: řetěz Run → Recover má konečně 
         }
         $delays[] = $next->delay;
         $round = $next->round;
+        $until = $next->untilInputId;
     }
 
     expect($delays)->toBe([0, ...array_map(RecoverAssistantTurn::delayAfter(...), range(2, RecoverAssistantTurn::ROUNDS - 1))])

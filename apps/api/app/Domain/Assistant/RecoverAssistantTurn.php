@@ -16,9 +16,11 @@ use Throwable;
  * - selhal tah (`$turnId`, `$attempt` z {@see TurnFailed}): ukončí ho zálohou `retries_exhausted`
  *   s předáním, jen když pořád běží v tomtéž pokusu (nový ani převzatý tah neukončí);
  * - job selhal bez tahu (vypršel ve frontě): běží-li na subjektu tah, pošle job, který ho
- *   převezme. Jinak poprvé (kolo 0) jen zkusí jednou nový tah, bez předání (rozhodnutí
- *   manažera: krátký výpadek workerů nemá poslat předání všem čekajícím zákazníkům); podruhé
- *   vstupy zapíše jako tah skončený zálohou `not_started` s předáním.
+ *   převezme. Jinak poprvé jen zapamatuje hranici nezodpovězených vstupů (`$untilInputId`)
+ *   a zkusí jednou nový tah, bez předání (rozhodnutí manažera: krátký výpadek workerů nemá
+ *   poslat předání všem čekajícím zákazníkům); podruhé zapíše jako tah skončený zálohou
+ *   `not_started` s předáním jen vstupy do hranice. Novější vstupy, které samy nevypršely,
+ *   dostane normální tah.
  *
  * Řetěz selhání počítá `$round` (Run → Recover → Run …): každé další kolo čeká déle
  * ({@see delayAfter()}) a od {@see self::ROUNDS} se nový job už neposílá, zůstane `critical`
@@ -40,6 +42,8 @@ final class RecoverAssistantTurn implements ShouldQueue
         public ?string $turnId = null,
         public ?int $attempt = null,
         public int $round = 0,
+        /** Poslední vstup, který čekal při prvním vypršení; `null`, dokud žádný job bez tahu nevypršel. */
+        public ?string $untilInputId = null,
     ) {
         $this->onQueue('assistant');
     }
@@ -66,14 +70,20 @@ final class RecoverAssistantTurn implements ShouldQueue
 
             return;
         }
-        if ($this->round === 0 || $turns->isRunning($this->companyId, $this->subjectType, $this->subjectId)) {
-            if ($turns->hasWork($this->companyId, $this->subjectType, $this->subjectId, $this->mode)) {
-                $this->rerun($this->round + 1, 0);
+        if ($turns->isRunning($this->companyId, $this->subjectType, $this->subjectId)) {
+            $this->rerun($this->round + 1, 0, $this->untilInputId);
+
+            return;
+        }
+        if ($this->untilInputId === null) {
+            $until = $turns->unansweredRange($this->companyId, $this->subjectType, $this->subjectId, $this->mode)['last_input_id'];
+            if ($until !== null) {
+                $this->rerun($this->round + 1, 0, $until);
             }
 
             return;
         }
-        if ($turns->recover($this->companyId, $this->subjectType, $this->subjectId, $this->mode)) {
+        if ($turns->recover($this->companyId, $this->subjectType, $this->subjectId, $this->mode, $this->untilInputId)) {
             $this->rerun(0, 0);
         }
     }
@@ -90,7 +100,7 @@ final class RecoverAssistantTurn implements ShouldQueue
 
         if ($this->turnId === null) {
             Log::critical('Úklid jobu bez tahu selhal; vstupy zkusí další kolo.', [...$this->context(), 'exception' => $exception]);
-            $this->rerun($next, self::delayAfter($next));
+            $this->rerun($next, self::delayAfter($next), $this->untilInputId);
 
             return;
         }
@@ -106,13 +116,13 @@ final class RecoverAssistantTurn implements ShouldQueue
             });
         } catch (Throwable $e) {
             Log::critical('Poslední pojistka tahu selhala; tah zkusí další kolo.', [...$this->context(), 'turn_id' => $turnId, 'attempt' => $attempt, 'exception' => $e]);
-            $this->rerun($next, self::delayAfter($next));
+            $this->rerun($next, self::delayAfter($next), $this->untilInputId);
 
             return;
         }
 
         if (! $locked) {
-            $this->rerun($next, SubjectLock::WAIT);
+            $this->rerun($next, SubjectLock::WAIT, $this->untilInputId);
         } elseif ($pending) {
             $this->rerun(0, 0);
         }
@@ -130,16 +140,17 @@ final class RecoverAssistantTurn implements ShouldQueue
     }
 
     /**
-     * Pošle job tahu kola `$round`; od {@see self::ROUNDS} už ne a nechá trvalou stopu v logu.
+     * Pošle job tahu kola `$round` s hranicí vstupů `$untilInputId`; od {@see self::ROUNDS} už ne
+     * a nechá trvalou stopu v logu.
      */
-    private function rerun(int $round, int $delaySeconds): void
+    private function rerun(int $round, int $delaySeconds, ?string $untilInputId = null): void
     {
         if ($round >= self::ROUNDS) {
             Log::critical('Řetěz selhání tahu došel na strop kol; další job se neposílá, vstupy čekají na další podnět.', [...$this->context(), ...$this->inputs()]);
 
             return;
         }
-        dispatch(new RunAssistantTurn($this->companyId, $this->subjectType, $this->subjectId, $this->mode, $round))->delay($delaySeconds);
+        dispatch(new RunAssistantTurn($this->companyId, $this->subjectType, $this->subjectId, $this->mode, $round, $untilInputId))->delay($delaySeconds);
     }
 
     /**
@@ -147,7 +158,7 @@ final class RecoverAssistantTurn implements ShouldQueue
      */
     private function context(): array
     {
-        return ['company_id' => $this->companyId, 'subject_type' => $this->subjectType, 'subject_id' => $this->subjectId, 'round' => $this->round];
+        return ['company_id' => $this->companyId, 'subject_type' => $this->subjectType, 'subject_id' => $this->subjectId, 'round' => $this->round, 'until_input_id' => $this->untilInputId];
     }
 
     /**

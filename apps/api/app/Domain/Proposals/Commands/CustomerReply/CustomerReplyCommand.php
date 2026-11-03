@@ -24,7 +24,9 @@ use App\Domain\Rooms\Outbound\CustomerOutbox;
  * Zprávu předá stejnou hranicí jako tah ({@see CustomerOutbox}): kanál, persona a oznámení AI
  * platí i pro schválenou odpověď. Vstup místnosti, na který odpověď odpovídá
  * (`reply_to_input_id`, z tahu, který návrh založil), určí kanál; `null` (Hlídač, diktát bez
- * vstupu zákazníka) = kanál poslední příchozí zprávy. Odchozí zprávy (#36) nesmí port napojit dřív než #128
+ * vstupu zákazníka) = kanál poslední příchozí zprávy. Zmizí-li vstup do provedení (výmaz člověka,
+ * #73), hranice vrátí odmítnutí `input_gone` (bez příchozí zprávy `no_reply_channel`) a návrh
+ * skončí `failed`. Odchozí zprávy (#36) nesmí port napojit dřív než #128
  * (kontrakt {@see DeferredCommand::execute()}: jen zápis v transakci, odeslání po commitu).
  * Dokud nejsou, návrh odpovědi zákazníkovi nevznikne (`command_unavailable`).
  */

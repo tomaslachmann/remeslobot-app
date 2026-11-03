@@ -99,13 +99,6 @@ final readonly class AssistantTurns
         return $this->journal->running($companyId, $subjectType, $subjectId) !== null;
     }
 
-    /** Je na subjektu tah, nebo vstupy, na které ještě žádný tah neodpověděl? */
-    public function hasWork(string $companyId, string $subjectType, string $subjectId, AssistantMode $mode): bool
-    {
-        return $this->isRunning($companyId, $subjectType, $subjectId)
-            || $this->pending($companyId, $this->subjects->get($subjectType), $subjectId, $mode);
-    }
-
     /**
      * Rozsah nezodpovězených vstupů subjektu (`after_input_id` výlučně, `last_input_id`), do logu.
      *
@@ -119,23 +112,23 @@ final readonly class AssistantTurns
     }
 
     /**
-     * Job pro tytéž vstupy vypršel podruhé, aniž tah založil. Běžící tah nechá převzít dalším
-     * jobem (vrátí `true`). Jinak nezodpovězené vstupy zapíše jako tah, který hned skončí
-     * zálohou `not_started` bez volání modelu: řemeslník dostane předání tahu, kurzor se posune
-     * a tytéž vstupy už nevezme jiný tah. Vrátí, jestli čekají další vstupy.
+     * Job pro vstupy do `$untilInputId` (včetně, hranice z prvního vypršení) vypršel podruhé,
+     * aniž tah založil. Běžící tah nechá převzít dalším jobem (vrátí `true`). Jinak nezodpovězené
+     * vstupy do hranice zapíše jako tah, který hned skončí zálohou `not_started` bez volání
+     * modelu: řemeslník dostane předání tahu, kurzor se posune a tytéž vstupy už nevezme jiný
+     * tah. Novější vstupy, které samy nevypršely, nechá dalšímu tahu. Vrátí, jestli čekají vstupy.
      */
-    public function recover(string $companyId, string $subjectType, string $subjectId, AssistantMode $mode): bool
+    public function recover(string $companyId, string $subjectType, string $subjectId, AssistantMode $mode, string $untilInputId): bool
     {
         if ($this->journal->running($companyId, $subjectType, $subjectId) !== null) {
             return true;
         }
         $subject = $this->subjects->get($subjectType);
-        $turn = $this->start($companyId, $subject, $subjectId, $mode);
+        $turn = $this->start($companyId, $subject, $subjectId, $mode, $untilInputId);
 
-        if ($turn === null) {
-            return false;
+        if ($turn !== null) {
+            $this->loop->abandon($turn, $subject, FallbackReason::NotStarted);
         }
-        $this->loop->abandon($turn, $subject, FallbackReason::NotStarted);
 
         return $this->pending($companyId, $subject, $subjectId, $mode);
     }
@@ -191,9 +184,9 @@ final readonly class AssistantTurns
         return $turn !== null && $turn->id === $turnId && $this->journal->attempts($turn) === $attempt ? $turn : null;
     }
 
-    private function start(string $companyId, TurnSubject $subject, string $subjectId, AssistantMode $mode): ?AssistantTurn
+    private function start(string $companyId, TurnSubject $subject, string $subjectId, AssistantMode $mode, ?string $untilInputId = null): ?AssistantTurn
     {
-        [$after, $inputs] = $this->unanswered($companyId, $subject, $subjectId, $mode);
+        [$after, $inputs] = $this->unanswered($companyId, $subject, $subjectId, $mode, $untilInputId);
 
         if ($inputs->isEmpty()) {
             return null;
@@ -210,15 +203,16 @@ final readonly class AssistantTurns
     }
 
     /**
-     * Vstupy subjektu pro režim po posledním, na který už tah režimu odpověděl, a ta pozice.
+     * Vstupy subjektu pro režim po posledním, na který už tah režimu odpověděl (do
+     * `$untilInputId` včetně, bez něj do konce), a ta pozice.
      *
      * @return array{?string, TurnInputs}
      */
-    private function unanswered(string $companyId, TurnSubject $subject, string $subjectId, AssistantMode $mode): array
+    private function unanswered(string $companyId, TurnSubject $subject, string $subjectId, AssistantMode $mode, ?string $untilInputId = null): array
     {
         $after = $this->journal->answeredUntil($companyId, $mode, $subject->name(), $subjectId);
         $sources = $this->modes->of($mode)->sources();
 
-        return [$after, CompanyContext::run($companyId, fn () => $subject->inputs($subjectId, $sources, $after))];
+        return [$after, CompanyContext::run($companyId, fn () => $subject->inputs($subjectId, $sources, $after, $untilInputId))];
     }
 }

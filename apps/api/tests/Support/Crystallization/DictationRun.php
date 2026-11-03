@@ -58,7 +58,7 @@ final class DictationRun
      * @param  list<array{string, string, int, int}>  $corrections  `opravy`: slot, segment, od, do
      * @param  array<string, string>  $questions  `nejasne`: klíč slotu → otázka
      * @param  non-empty-list<string>  $segments  texty nových finálních segmentů okna
-     * @param  list<array<string, string>>  $rows  `novy_radek`: pole řádku → hodnota
+     * @param  array<string, array<string, string>>  $rows  `novy_radek`: `tmp_id` → (pole řádku → hodnota)
      */
     public function window(array $changes = [], array $corrections = [], array $questions = [], array $segments = ['a pak ještě dvě hodiny práce'], array $rows = []): WindowResult
     {
@@ -81,7 +81,7 @@ final class DictationRun
             $slotChanges,
             array_map(fn (array $correction) => new SlotCorrection(...$correction), $corrections),
             $slotQuestions,
-            array_map(fn (array $values) => new NewRow(array_map(self::value(...), $values)), $rows),
+            array_map(fn (string|int $tmpId, array $values) => new NewRow((string) $tmpId, array_map(self::value(...), $values)), array_keys($rows), $rows),
         ));
     }
 

@@ -14,4 +14,10 @@ final readonly class SlotQuestion
         public string $text,
         public array $options = [],
     ) {}
+
+    /** Táž otázka pod jiným klíčem slotu (jádro přeloží `tmp_id` nového řádku na `row_id`). */
+    public function withSlot(string $slot): static
+    {
+        return new self($slot, $this->text, $this->options);
+    }
 }

@@ -5,19 +5,29 @@ namespace App\Domain\Crystallization\Rows;
 use App\Domain\Crystallization\Block;
 
 /**
- * Klíč slotu v řádku bloku: `rows[<row_id>].<pole>` (ADR 0042, M2). Řádky jsou obecné pro
- * všechny druhy vět, takže tvar klíče zná jen jádro; `row_id` přiděluje kód ({@see Block}).
- * Klíč je strukturovaný identifikátor, ne přirozený jazyk.
+ * Klíč slotu v řádku bloku (ADR 0042, M2). Řádky jsou obecné pro všechny druhy vět, takže
+ * tvar klíče zná jen jádro; klíč je strukturovaný identifikátor, ne přirozený jazyk.
+ *
+ * - `rows[<row_id>].<pole>`: řádek, který blok zná; `row_id` přiděluje kód ({@see Block}).
+ * - `new_rows[<tmp_id>].<pole>`: řádek, který vzniká v tomtéž okně (`novy_radek`); `tmp_id`
+ *   dal model a jádro ho v okně přeloží na přidělený `row_id` ({@see WindowRows}).
  */
 final class RowSlot
 {
-    private const string PREFIX = 'rows[';
+    private const string ROW_PREFIX = 'rows[';
+
+    private const string NEW_ROW_PREFIX = 'new_rows[';
 
     private const string SEPARATOR = '].';
 
     public static function key(string $rowId, string $field): string
     {
-        return self::PREFIX.$rowId.self::SEPARATOR.$field;
+        return self::ROW_PREFIX.$rowId.self::SEPARATOR.$field;
+    }
+
+    public static function newRowKey(string $tmpId, string $field): string
+    {
+        return self::NEW_ROW_PREFIX.$tmpId.self::SEPARATOR.$field;
     }
 
     /**
@@ -26,12 +36,39 @@ final class RowSlot
      */
     public static function rowId(string $key): ?string
     {
-        if (! str_starts_with($key, self::PREFIX)) {
+        return self::parse(self::ROW_PREFIX, $key)[0] ?? null;
+    }
+
+    /**
+     * `tmp_id` nového řádku z téhož okna; `null` u klíče, který na nový řádek neodkazuje.
+     * Poškozený klíč (bez `tmp_id` nebo pole) vrátí prázdný `tmp_id`, který jádro nepřeloží.
+     */
+    public static function tmpId(string $key): ?string
+    {
+        return self::parse(self::NEW_ROW_PREFIX, $key)[0] ?? null;
+    }
+
+    /** Klíč téhož pole jako `$newRowKey`, ale v řádku s přiděleným `$rowId`. */
+    public static function inRow(string $newRowKey, string $rowId): string
+    {
+        return self::key($rowId, self::parse(self::NEW_ROW_PREFIX, $newRowKey)[1] ?? '');
+    }
+
+    /**
+     * `[id, pole]` klíče s předponou; `null` bez předpony, `['', '']` u poškozeného klíče.
+     *
+     * @return array{string, string}|null
+     */
+    private static function parse(string $prefix, string $key): ?array
+    {
+        if (! str_starts_with($key, $prefix)) {
             return null;
         }
 
-        $end = strpos($key, self::SEPARATOR, strlen(self::PREFIX));
+        $start = strlen($prefix);
+        $end = strpos($key, self::SEPARATOR, $start);
+        $field = $end === false ? '' : substr($key, $end + strlen(self::SEPARATOR));
 
-        return $end === false ? '' : substr($key, strlen(self::PREFIX), $end - strlen(self::PREFIX));
+        return $field === '' ? ['', ''] : [substr($key, $start, (int) $end - $start), $field];
     }
 }

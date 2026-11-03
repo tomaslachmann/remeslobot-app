@@ -15,4 +15,10 @@ final readonly class SlotCorrection
         public int $from,
         public int $to,
     ) {}
+
+    /** Táž oprava pod jiným klíčem slotu (jádro přeloží `tmp_id` nového řádku na `row_id`). */
+    public function withSlot(string $slot): static
+    {
+        return new self($slot, $this->segmentId, $this->from, $this->to);
+    }
 }

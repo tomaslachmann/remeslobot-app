@@ -3,12 +3,10 @@
 namespace App\Domain\Crystallization;
 
 use App\Domain\Crystallization\Corrections\CorrectionCheck;
-use App\Domain\Crystallization\Delta\NewRow;
-use App\Domain\Crystallization\Delta\SlotChange;
 use App\Domain\Crystallization\Delta\SlotEntries;
 use App\Domain\Crystallization\Discards\DiscardedEntry;
 use App\Domain\Crystallization\Discards\DiscardReason;
-use App\Domain\Crystallization\Rows\RowSlot;
+use App\Domain\Crystallization\Rows\WindowRows;
 use App\Domain\Crystallization\Sentences\SentenceKind;
 use App\Domain\Crystallization\Sentences\SentenceKinds;
 use App\Domain\Crystallization\Slots\Slot;
@@ -24,7 +22,8 @@ use App\Domain\Crystallization\Transcript\Transcript;
  *   prázdný slot neztuhne nikdy.
  * - Ztuhlý slot změní jen oprava ověřená {@see CorrectionCheck} se změnou téhož slotu.
  * - `nejasne` z modelu udělá nejasný slot s otázkou; zamčený slot kód nezmění.
- * - Nový řádek dostane `row_id` od bloku; slot v řádku, který blok nezná, se zahodí.
+ * - Nový řádek dostane `row_id` od bloku a položky okna na něj odkazují přes `tmp_id`;
+ *   slot v řádku, který blok před oknem neznal, se zahodí ({@see WindowRows}).
  */
 final readonly class Stabilizer
 {
@@ -33,20 +32,13 @@ final readonly class Stabilizer
     public function apply(Block $block, DictationWindow $window): WindowResult
     {
         $kind = $this->kinds->get($window->delta->sentenceKind);
-        $delta = $window->delta;
-        [$block, $rowChanges] = $this->addRows($block, $delta->newRows);
-        $discarded = [];
+        $rows = WindowRows::add($block, $window->delta->newRows);
+        [$delta, $discarded] = $rows->resolve($window->delta);
+        $block = $rows->block;
         $mentioned = [];
 
-        foreach (SlotEntries::of([...$rowChanges, ...$delta->changes], $delta->corrections, $delta->questions) as $key => $entries) {
+        foreach (SlotEntries::of([...$rows->changes, ...$delta->changes], $delta->corrections, $delta->questions) as $key => $entries) {
             $key = (string) $key;
-
-            if (! $block->canHold($key)) {
-                $discarded[] = new DiscardedEntry($key, DiscardReason::UnknownRow);
-
-                continue;
-            }
-
             [$slot, $reasons] = $this->resolve($block->slot($key), $entries, $window, $kind);
             $block = $block->with($slot);
             $mentioned[$key] = $entries->mentions();
@@ -57,28 +49,6 @@ final readonly class Stabilizer
         }
 
         return new WindowResult($this->freeze($block, $mentioned, $window->transcript), $discarded);
-    }
-
-    /**
-     * Nové řádky okna: blok jim přidělí `row_id` a jejich hodnoty jdou dál jako změny slotů.
-     *
-     * @param  list<NewRow>  $newRows
-     * @return array{Block, list<SlotChange>}
-     */
-    private function addRows(Block $block, array $newRows): array
-    {
-        $changes = [];
-
-        foreach ($newRows as $row) {
-            $rowId = $block->nextRowId();
-            $block = $block->withRow($rowId);
-
-            foreach ($row->values as $field => $value) {
-                $changes[] = SlotChange::set(RowSlot::key($rowId, (string) $field), $value);
-            }
-        }
-
-        return [$block, $changes];
     }
 
     /**

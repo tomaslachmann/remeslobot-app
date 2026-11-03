@@ -114,6 +114,16 @@ it('hledání chce právě jedno z IČO a jména', function (array $body) {
     Kontrakt::odpovida($response, 'POST', '/companies/{company}/business-register/search');
 })->with([[[]], [['ico' => '27082440', 'name' => 'Alza']], [['name' => '']]]);
 
+it('hledání IČO ani jméno z query stringu nebere', function () {
+    Businesses::fake()->add(Businesses::praha());
+
+    $this->withToken($this->token)->postJson("/api/companies/{$this->company}/business-register/search?ico=".Businesses::PRAHA)
+        ->assertStatus(422)->assertJsonValidationErrors(['ico', 'name']);
+    $this->withToken($this->token)->postJson("/api/companies/{$this->company}/business-register/search?ico=27082441", ['name' => 'Jan'])
+        ->assertOk()->assertJsonPath('status', 'not_found');
+    expect($this->register->queries())->toBe(['Jan']);
+});
+
 it('plátce DPH bez DIČ a neplatné DIČ nebo stát odmítne validace', function (array $input) {
     $this->withToken($this->token)->putJson("/api/companies/{$this->company}/details", ['name' => 'Jan', 'version' => 1, ...$input])
         ->assertStatus(422)->assertJsonStructure(['errors']);

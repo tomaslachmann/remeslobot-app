@@ -6,6 +6,7 @@ use App\Domain\Actions\Action;
 use App\Domain\Actions\ActionContext;
 use App\Domain\Actions\AggregateVersion;
 use App\Domain\Actions\LockedAggregate;
+use App\Domain\Actions\Rejection;
 use App\Domain\Company\Company;
 use App\Domain\Company\CompanyRoles;
 use App\Domain\Company\Details\CompanyDetails;
@@ -25,6 +26,10 @@ final readonly class ConfirmCompanyDetails implements Action
     {
         // Údaje na dokladech smí měnit jen vlastník firmy (stejně jako ostatní nastavení firmy).
         CompanyRoles::requireOwner($context);
+        // Plátce DPH má vždy DIČ, i když údaje přišly z registru (rozhodnutí zakladatele v #74).
+        if ($this->details->vatPayer && $this->details->dic === null) {
+            throw new Rejection('vat_id_required', 'Plátce DPH potřebuje DIČ. Údaje jde zadat ručně.');
+        }
         $company = LockedAggregate::find(Company::class, $context->companyId());
         AggregateVersion::expect($company, $this->expectedVersion);
         AggregateVersion::advance($company, $this->expectedVersion);

@@ -22,8 +22,8 @@ final class BusinessRegisterController extends Controller
     #[Response(429, 'Příliš mnoho dotazů do registru (`rate_limited`).', type: 'array{message: string, code: string, retry_after: int|null}')]
     public function __invoke(BusinessRegisterSearchRequest $request, RegisterSearch $search): LookupResource
     {
-        $ico = $request->input('ico');
+        $ico = $request->searchedIco();
 
-        return new LookupResource(is_string($ico) ? $search->byIco($ico) : $search->byName($request->string('name')->value()));
+        return new LookupResource($ico !== null ? $search->byIco($ico) : $search->byName($request->searchedName()));
     }
 }

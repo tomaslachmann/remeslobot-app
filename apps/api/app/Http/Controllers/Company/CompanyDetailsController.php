@@ -9,7 +9,6 @@ use App\Domain\Company\Actions\ConfirmCompanyDetails;
 use App\Domain\Company\Company;
 use App\Domain\Company\CompanyRoles;
 use App\Domain\Company\Details\CompanyDetails;
-use App\Domain\Company\MembershipRole;
 use App\Http\Controllers\Controller;
 use App\Http\Middleware\ActForCompany;
 use App\Http\Requests\Company\CompanyDetailsRequest;
@@ -45,8 +44,7 @@ final class CompanyDetailsController extends Controller
     #[Response(429, 'Příliš mnoho dotazů do registru (`rate_limited`).', type: 'array{message: string, code: string, retry_after: int|null}')]
     public function fromRegister(RegisterDetailsRequest $request, RegisterSearch $search, Actions $actions, string $company): CompanyDetailsResource|JsonResponse
     {
-        $role = $request->attributes->get(ActForCompany::ROLE);
-        CompanyRoles::requireOwnerRole($role instanceof MembershipRole ? $role : null);
+        CompanyRoles::requireOwnerRole(ActForCompany::role($request));
         $details = CompanyDetails::fromRegister($search->registered($request->string('ico')->value()));
 
         return $this->confirm($request, $actions, $company, $details, $request->integer('version'));

@@ -38,12 +38,14 @@ final class AresSubject
         $seat = self::object($subject, 'sidlo');
         $registrations = self::object($subject, 'seznamRegistraci') ?? [];
         // Člen skupiny DPH je plátce a na dokladech uvádí DIČ skupiny (rozhodnutí zakladatele v #74).
+        // Vlastní DIČ člena na doklad nepatří: bez DIČ skupiny zůstane DIČ prázdné a převzetí
+        // odmítne akce (plátce bez DIČ).
         $group = self::string($registrations, 'stavZdrojeSkDph') === self::ACTIVE;
 
         return new RegisteredBusiness(
             ico: $ico,
             name: $name,
-            dic: ($group ? self::string($subject, 'dicSkDph') : null) ?? self::string($subject, 'dic'),
+            dic: self::string($subject, $group ? 'dicSkDph' : 'dic'),
             vatPayer: $group || self::string($registrations, 'stavZdrojeDph') === self::ACTIVE,
             address: $seat === null ? null : self::address($seat),
             // TODO(#208): text právní formy z číselníku ARES a obor (CZ-NACE nebo živnosti z RŽP).

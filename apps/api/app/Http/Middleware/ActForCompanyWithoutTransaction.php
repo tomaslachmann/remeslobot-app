@@ -4,31 +4,58 @@ namespace App\Http\Middleware;
 
 use App\Support\Tenancy\CompanyContext;
 use Closure;
+use Illuminate\Contracts\Container\Container;
 use Illuminate\Http\Request;
+use Illuminate\Pipeline\Pipeline;
+use Illuminate\Routing\Router;
+use LogicException;
 use Symfony\Component\HttpFoundation\Response;
 
 /**
  * Pro požadavek, který čeká na síť mimo databázi (dotaz do ARES, #74): token a členství ověří
- * beze změny přes {@see AuthenticateUser} a {@see ActForCompany} v jejich krátké transakci,
- * kontroler pak běží jen v `CompanyContext::actingFor` bez transakce. Spojení tak při čekání
- * na síť nevisí `idle in transaction` (README, `actingFor`). Firemní data čte a zapisuje
- * kontroler sám v `CompanyContext::run` nebo přes `Actions::run`. Výsledek ověření je stejný
- * jako u `user` + `company`: neplatný token 401, cizí firma 404, role v atributu požadavku.
+ * middleware `user` a `company` ({@see AuthenticateUser}, {@see ActForCompany}) beze změny
+ * v jejich krátké transakci, kontroler pak běží jen v `CompanyContext::actingFor` bez transakce.
+ * Spojení tak při čekání na síť nevisí `idle in transaction` (README, `actingFor`). Firemní
+ * data čte a zapisuje kontroler sám v `CompanyContext::run` nebo přes `Actions::run`.
+ *
+ * Ověření je stejné jako u `user` + `company` (skládá middleware podle jejich aliasů): neplatný
+ * token 401, cizí firma 404, role v atributu požadavku.
  */
 final readonly class ActForCompanyWithoutTransaction
 {
-    public function __construct(private AuthenticateUser $user, private ActForCompany $company) {}
+    /** Aliasy ověřovacích middleware v pořadí, v jakém běží. */
+    private const array CHECKS = ['user', 'company'];
+
+    public function __construct(private Router $router, private Container $container) {}
 
     public function handle(Request $request, Closure $next): Response
     {
         // Ověřovací middleware dostanou místo kontroleru prázdnou odpověď; jejich transakce
-        // skončí dřív, než kontroler začne.
-        $this->user->handle($request, fn (Request $request) => $this->company->handle($request, fn () => new Response));
+        // skončí dřív, než kontroler začne. Kontroler běží, jen když řetěz došel až na konec:
+        // odpověď, kterou middleware vrátí místo výjimky (401, 404…), se vrátí beze změny.
+        $passed = false;
+        /** @var Response $response */
+        $response = (new Pipeline($this->container))->send($request)->through($this->checks())->then(function () use (&$passed) {
+            $passed = true;
+
+            return new Response;
+        });
+        if (! $passed) {
+            return $response;
+        }
         $company = $request->route('company');
 
         return CompanyContext::actingFor(strtolower(is_string($company) ? $company : ''), function () use ($request, $next) {
             /** @var Response */
             return $next($request);
         });
+    }
+
+    /** @return list<string> třídy middleware za aliasy {@see CHECKS} */
+    private function checks(): array
+    {
+        $aliases = $this->router->getMiddleware();
+
+        return array_map(fn (string $alias) => is_string($aliases[$alias] ?? null) ? $aliases[$alias] : throw new LogicException("Chybí middleware {$alias}."), self::CHECKS);
     }
 }

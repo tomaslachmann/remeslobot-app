@@ -5,6 +5,7 @@ use App\Support\Tenancy\CompanyContext;
 use Tests\Support\BusinessRegister\Businesses;
 use Tests\Support\BusinessRegister\CompanyDetailsApi;
 use Tests\Support\Firmy;
+use Tests\Support\Http\RespondingCheck;
 
 /*
  * Kdo smí údaje firmy číst a měnit: cizí firma je 404, člen jen čte a hledá, mění vlastník.
@@ -31,6 +32,19 @@ it('dotaz do registru bez platného tokenu je 401', function () {
     $this->withToken('neplatny-token')->putJson("/api/companies/{$company->id}/details/from-register", ['ico' => Businesses::PRAHA, 'version' => 1])
         ->assertUnauthorized();
 });
+
+it('odpověď, kterou ověřovací middleware vrátí místo výjimky, kontroler nepustí', function (string $alias) {
+    ['token' => $token, 'company' => $company] = CompanyDetailsApi::owner($this);
+    app('router')->aliasMiddleware($alias, RespondingCheck::class);
+    $lookups = 0;
+    Businesses::fake()->onLookup(function () use (&$lookups) {
+        $lookups++;
+    });
+
+    CompanyDetailsApi::search($this, $token, $company, ['name' => 'Jan'])->assertNotFound()->assertExactJson(['message' => 'Odmítnuto odpovědí.']);
+    $this->withToken($token)->putJson("/api/companies/{$company}/details/from-register", ['ico' => Businesses::PRAHA, 'version' => 1])->assertNotFound();
+    expect($lookups)->toBe(0);
+})->with(['user', 'company']);
 
 it('člen firmy údaje čte a hledá v registru, potvrdit je smí jen vlastník', function () {
     ['company' => $company] = CompanyDetailsApi::owner($this);

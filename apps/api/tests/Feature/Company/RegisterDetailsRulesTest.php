@@ -61,3 +61,18 @@ it('dlouhé obchodní jméno a adresa z registru se uloží celé, ne chybou 500
         ->assertOk()->assertJsonPath('name', $name)->assertJsonPath('address.street', $street);
     expect(strlen($name))->toBeGreaterThan(255);
 });
+
+it('plátce DPH bez DIČ z registru (skupina DPH bez DIČ skupiny) převzít nejde, ručně ano', function () {
+    $this->register->add(new RegisteredBusiness(
+        Ico::parse(Businesses::PRAHA), 'Jan Zkušební', null, true, null, '101', '2014-03-01', null,
+    ));
+
+    $rejected = $this->withToken($this->token)->putJson("/api/companies/{$this->company}/details/from-register", ['ico' => Businesses::PRAHA, 'version' => 1]);
+
+    $rejected->assertStatus(422)->assertJsonPath('code', 'vat_id_required');
+    Kontrakt::odpovida($rejected, 'PUT', '/companies/{company}/details/from-register');
+    expect(CompanyDetailsApi::events($this->company))->toBe([]);
+    $this->withToken($this->token)->putJson("/api/companies/{$this->company}/details", [
+        'name' => 'Jan Zkušební', 'ico' => Businesses::PRAHA, 'dic' => 'CZ699000001', 'vat_payer' => true, 'version' => 1,
+    ])->assertOk()->assertJsonPath('dic', 'CZ699000001');
+});

@@ -79,6 +79,16 @@ it('člen skupiny DPH je plátce s DIČ skupiny', function () {
     expect([$business->vatPayer, $business->dic])->toBe([true, 'CZ699000001']);
 });
 
+it('člen skupiny DPH bez DIČ skupiny nedostane vlastní DIČ (převzetí pak odmítne akce)', function () {
+    $subject = aresFixture('subject-praha.json');
+    $subject['seznamRegistraci']['stavZdrojeSkDph'] = 'AKTIVNI';
+    Http::fake([ARES.'*' => Http::response($subject)]);
+
+    $business = app(AresRegister::class)->findByIco(Ico::parse('08812349'))->single();
+
+    expect([$business->vatPayer, $business->dic])->toBe([true, null]);
+});
+
 it('IČO, které ARES nevede, je not_found', function () {
     Http::fake([ARES.'*' => Http::response(['kod' => 'NENALEZENO', 'subKod' => 'VYSTUP_SUBJEKT_NENALEZEN'], 404)]);
 

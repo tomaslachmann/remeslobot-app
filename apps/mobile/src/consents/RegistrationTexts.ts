@@ -16,10 +16,17 @@ export type Registration = { consents: ConsentAcceptance[]; registration_texts: 
 export type ConsentField = ConsentAcceptance & { label: string };
 
 /**
- * Texty obrazovky registrace (Právní dokument v `CONTEXT.md`): nadpis, políčka, řádek
- * s informacemi o zpracování údajů pod políčky (A5) a tlačítko, s verzí a otiskem.
+ * Texty obrazovky registrace (Právní dokument v `CONTEXT.md`): nadpis, vysvětlení, políčka,
+ * informace pod políčky (A5) a tlačítko, s verzí a otiskem. Všechno prostý text, ne Markdown.
  */
-export type RegistrationTexts = { title: string; consents: ConsentField[]; privacyNotice: string; submit: string; version: TextsVersion };
+export type RegistrationTexts = {
+  title: string;
+  explanation: string;
+  consents: ConsentField[];
+  note: string;
+  submit: string;
+  version: TextsVersion;
+};
 
 /** Odkud obrazovka registrace texty bere. Tvar odpovědi API zná jen implementace. */
 export interface RegistrationTextsSource {

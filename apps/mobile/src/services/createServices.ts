@@ -4,7 +4,7 @@ import { Platform } from 'react-native';
 import { apiBaseUrl } from '../api/baseUrl';
 import { createApi } from '../api/createApi';
 import { uuidv7 } from '../api/idempotency/uuidv7';
-import { placeholderRegistrationTexts } from '../consents/placeholderRegistrationTexts';
+import { apiRegistrationTexts } from '../consents/apiRegistrationTexts';
 import type { RegistrationTextsSource } from '../consents/RegistrationTexts';
 import { DeviceIdentity } from '../device/DeviceIdentity';
 import { Session } from '../session/Session';
@@ -39,7 +39,7 @@ export function createServices(): Services {
     session,
     device: new DeviceIdentity(secureStore, newUuid, Platform.OS === 'android' ? 'android' : 'ios'),
     pending: new PendingRegistration(),
-    registrationTexts: placeholderRegistrationTexts,
+    registrationTexts: apiRegistrationTexts(api),
     newUuid,
     sha256Hex: (value) => Crypto.digestStringAsync(Crypto.CryptoDigestAlgorithm.SHA256, value),
   };

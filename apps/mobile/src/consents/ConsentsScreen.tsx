@@ -15,7 +15,8 @@ import { useRegistrationTexts } from './useRegistrationTexts';
 
 /**
  * Registrace nového uživatele: povinné souhlasy, na začátku nezaškrtnuté (#13, #163 A5, A6).
- * Bez všech zaškrtnutých se registrace neodešle; každý souhlas odejde s verzí a otiskem znění.
+ * Texty jsou z `GET /legal-documents` (prostý text, zalomení řádků zůstávají). Bez všech
+ * zaškrtnutých se registrace neodešle; každý souhlas odejde s verzí a otiskem znění.
  */
 export function ConsentsScreen() {
   const router = useRouter();
@@ -26,7 +27,6 @@ export function ConsentsScreen() {
   const action = useCallback((key: RequestKey, registration: Registration) => register(services, registration, key), [services]);
   const { run, busy } = useIdempotentWrite(action);
 
-  // TODO(#179): dokud endpoint nedodá texty, registrace skončí hláškou o nedostupných textech.
   if (texts === null && failed) return <Screen title="Registraci teď nejde dokončit." error="Texty registrace se nepodařilo načíst. Zkus to později." />;
   if (texts === null) return <Loading />;
   const registration = registrationOf(texts, accepted);
@@ -54,14 +54,16 @@ export function ConsentsScreen() {
   return (
     <Screen
       title={texts.title}
+      subtitle={texts.explanation}
       error={error}
       actions={<Button label={texts.submit} onPress={() => void submit()} disabled={registration === null} busy={busy} />}
     >
       {texts.consents.map((field) => (
         <Checkbox key={field.name} label={field.label} checked={accepted.has(field.name)} onToggle={() => toggle(field.name)} />
       ))}
-      {/* TODO(#179): odkaz na Informace o zpracování údajů (dokument a jeho adresu dodá endpoint). */}
-      <Text style={styles.notice}>{texts.privacyNotice}</Text>
+      <Text style={styles.notice}>{texts.note}</Text>
+      {/* TODO(#178): pod textem samostatný odkaz „Zásady ochrany osobních údajů“, který otevře
+          `documents` → `privacy_notice` z `GET /legal-documents` a zaznamená, že se zobrazil. */}
     </Screen>
   );
 }

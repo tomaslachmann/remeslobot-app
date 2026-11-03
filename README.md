@@ -163,7 +163,7 @@ psql "$ADMIN_URL" -v ON_ERROR_STOP=1 \
 - **Trasy** jsou tenké soubory v `src/app` (Expo Router); obrazovky a logika jsou v doménových složkách (`signIn`, `consents`, `session`, `device`, `api`). Kdo kam smí, určují chráněné trasy podle stavu sezení (`session/navigationGuards.ts`).
 - **API** jen přes generovaného klienta z `packages/contracts` (`api/createApi.ts`): token zařízení z `expo-secure-store`, při 401 ho aplikace zapomene. Každý požadavek, i čtení, nese hlavičku `Idempotency-Key` (UUIDv7 z telefonu, ADR 0043). Ťuknutí znovu po výpadku sítě pošle stejný klíč (`IdempotentWrite`, `RequestKey`); u přihlášení přes Apple a Google i stejný nonce. Fronta ani automatické opakování v mobilu nejsou (chování bez signálu je #112).
 - **Zařízení** se po přihlášení registruje (`PUT /devices/{id}`) bez push tokenu (`push_token: null`); oprávnění k notifikacím a token řeší #75.
-- **Registrace** nového uživatele zatím nejde dokončit: znění, verze a otisky souhlasů dodá endpoint z #179. Do té doby šev `consents/placeholderRegistrationTexts.ts` texty nevydá a obrazovka registrace to řekne. Přihlášení existujícího uživatele funguje.
+- **Registrace:** texty obrazovky (nadpis, vysvětlení, políčka souhlasů, informace pod nimi, tlačítko) jsou z `GET /legal-documents` → `registration_texts.sections` (`consents/apiRegistrationTexts.ts`), prostý text. Registrace pošle ke každému souhlasu `name`, `version` a `hash` a k textům obrazovky `version` a `hash` z téže odpovědi. Odkaz na zásady ochrany osobních údajů a záznam o jejich zobrazení jsou #178.
 - **Testy** (`pnpm test`) jdou přes šev klienta API s falešným `fetch` (`src/testSupport`), bez React Native.
 
 ## Kontrakt API

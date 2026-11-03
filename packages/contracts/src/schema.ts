@@ -90,6 +90,70 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/companies/{company}/conversation/day": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Jeden den rozhovoru (den je stránka) se záznamy v pořadí rozhovoru
+         * @description Bez `date` je to dnešek firmy (v jejím časovém pásmu); odpověď vždy říká, který den vrací.
+         */
+        get: operations["companies.conversation.day"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/companies/{company}/conversation/entries": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Záznamy rozhovoru po kurzoru `after_seq`, napříč dny, od nejstaršího
+         * @description Dočtení po výpadku spojení nebo po konci streamu: aplikace pošle `seq` posledního záznamu,
+         *     který má, a dostane, co přibylo (nejvýš `limit`, výchozí a nejvyšší 100). Když přijde plný
+         *     počet, čte dál po posledním.
+         */
+        get: operations["companies.conversation.entries"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/companies/{company}/conversation/messages/{entry}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        /**
+         * Zpráva řemeslníka parťákovi do jeho rozhovoru
+         * @description ID záznamu vygeneruje aplikace (UUIDv7) a je zároveň klíčem idempotence: opakovaný
+         *     požadavek po výpadku vrátí tentýž záznam a druhý nezaloží. Stejné ID s jiným textem je
+         *     odmítnutí `entry_id_taken`. Odpověď parťáka (tah v režimu `tradesman`) tu ještě nevzniká.
+         */
+        put: operations["companies.conversation.messages.put"];
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/devices/{device}": {
         parameters: {
             query?: never;
@@ -375,6 +439,31 @@ export interface components {
             /** @enum {string} */
             role: "owner" | "member";
         };
+        /** ConversationDayResource */
+        ConversationDayResource: {
+            date: string;
+            entries: components["schemas"]["ConversationEntryResource"][];
+        };
+        /** ConversationEntriesResource */
+        ConversationEntriesResource: {
+            entries: components["schemas"]["ConversationEntryResource"][];
+        };
+        /** ConversationEntryResource */
+        ConversationEntryResource: {
+            id: string;
+            kind: string;
+            /** @enum {string} */
+            author: "tradesman" | "assistant";
+            seq: number;
+            date: string;
+            created_at: string;
+            text: string | null;
+            block: {
+                type: string;
+            } | null;
+            proposal_id: string | null;
+            step_id: string | null;
+        };
         /** DeviceRequest */
         DeviceRequest: {
             platform: components["schemas"]["Platform"];
@@ -419,6 +508,13 @@ export interface components {
             status: "found" | "not_found" | "too_many" | "unavailable";
             total: number | null;
             matches: components["schemas"]["RegisteredBusinessResource"][];
+        };
+        /**
+         * MessageRequest
+         * @description Zpráva řemeslníka parťákovi: text, jak ho napsal nebo nadiktoval.
+         */
+        MessageRequest: {
+            text: string;
         };
         /** PhoneRequest */
         PhoneRequest: {
@@ -802,6 +898,93 @@ export interface operations {
                 };
             };
             429: components["responses"]["TooManyRequests"];
+        };
+    };
+    "companies.conversation.day": {
+        parameters: {
+            query?: {
+                date?: string;
+            };
+            header?: never;
+            path: {
+                company: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description `ConversationDayResource` */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ConversationDayResource"];
+                };
+            };
+            422: components["responses"]["ValidationException"];
+        };
+    };
+    "companies.conversation.entries": {
+        parameters: {
+            query: {
+                after_seq: number;
+                limit?: number;
+            };
+            header?: never;
+            path: {
+                company: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description `ConversationEntriesResource` */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ConversationEntriesResource"];
+                };
+            };
+            422: components["responses"]["ValidationException"];
+        };
+    };
+    "companies.conversation.messages.put": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                company: string;
+                entry: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["MessageRequest"];
+            };
+        };
+        responses: {
+            /** @description `ConversationEntryResource` */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ConversationEntryResource"];
+                };
+            };
+            /** @description Neplatný vstup (`errors`) nebo odmítnutí s kódem (`code`). */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ValidationError"] | components["schemas"]["Rejection"];
+                };
+            };
         };
     };
     "devices.update": {

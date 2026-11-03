@@ -15,6 +15,12 @@ final class RowPolicies
 
     public const USER_ACTION = "current_setting('app.in_action', true) = 'user:' || current_setting('app.user_id', true)";
 
+    /** Řádek patří uživateli z `UserContext` (`app.user_id`): výraz politiky nad sloupcem vlastníka. */
+    public static function owner(Connection $db, string $column): string
+    {
+        return $db->getQueryGrammar()->wrap($column).' = '.self::CURRENT_USER;
+    }
+
     /** @param array<'select'|'insert'|'update'|'delete', array{using?: string, check?: string}> $policies */
     public static function enable(Connection $db, string $table, array $policies, string $prefix = 'company'): void
     {

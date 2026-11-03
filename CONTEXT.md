@@ -445,6 +445,11 @@ Konverzace řemeslníka s jeho parťákem. Je hlavním místem aplikace.
 _Kód_: Conversation
 _Avoid_: chat, vlákno, thread
 
+**Záznam rozhovoru**:
+Jedna věc v rozhovoru řemeslníka s parťákem: zpráva řemeslníka, odpověď parťáka, blok, nebo místo, kde se v rozhovoru objevil návrh či krok. Každý člen firmy má vlastní rozhovor; zákazník do něj nikdy nepíše. Rozhovor se čte po dnech firmy.
+_Kód_: ConversationEntry
+_Avoid_: zpráva (ta je v místnosti), message, post
+
 **Místnost**:
 Veškerá komunikace s jedním člověkem (typicky zákazníkem, ale bez ohledu na roli) napříč zakázkami a kanály, kde píše on, parťák i řemeslník osobně. Když za zákazníka píše kontaktní osoba, zpráva je v místnosti zákazníka a autorem je ona. Zpráva ze skrytého nebo neplatného čísla jde do místnosti bez člověka: jedné na rozhovor (třeba hovor), jinak vlastní, aby se neztratila a nesmíchala se zprávami jiných neznámých lidí.
 _Kód_: Room

@@ -5,6 +5,7 @@ namespace App\Domain\Company;
 use App\Domain\Company\Details\DetailsSource;
 use App\Support\Tenancy\CompanyContext;
 use App\Support\Tenancy\CompanyScope;
+use App\Support\Time\LocalDate;
 use App\Support\Time\Timezone;
 use App\Support\Time\TimezoneCast;
 use Carbon\CarbonImmutable;
@@ -56,6 +57,12 @@ final class Company extends Model
     public static function current(): self
     {
         return self::query()->findOrFail(CompanyContext::active());
+    }
+
+    /** Dnešek firmy v jejím časovém pásmu: den, na který patří, co se právě zapisuje. */
+    public function today(): LocalDate
+    {
+        return $this->timezone->localDate(now());
     }
 
     protected static function booted(): void

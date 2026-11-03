@@ -8,6 +8,7 @@ use App\Http\Controllers\Auth\SignOutController;
 use App\Http\Controllers\Company\BusinessRegisterController;
 use App\Http\Controllers\Company\CompanyDetailsController;
 use App\Http\Controllers\CompanyController;
+use App\Http\Controllers\Conversation\ConversationController;
 use App\Http\Controllers\DeviceController;
 use App\Http\Controllers\HealthController;
 use App\Http\Controllers\LegalDocumentsController;
@@ -41,6 +42,11 @@ Route::middleware('user')->group(function () {
         // Údaje firmy (#74), pro obrazovky i seznámení (#75).
         Route::get('/companies/{company}/details', [CompanyDetailsController::class, 'show'])->whereUuid('company')->name('companies.details.show');
         Route::put('/companies/{company}/details', [CompanyDetailsController::class, 'update'])->whereUuid('company')->name('companies.details.update');
+        // Rozhovor přihlášeného uživatele s parťákem (#218).
+        Route::get('/companies/{company}/conversation/day', [ConversationController::class, 'day'])->whereUuid('company')->name('companies.conversation.day');
+        Route::get('/companies/{company}/conversation/entries', [ConversationController::class, 'entries'])->whereUuid('company')->name('companies.conversation.entries');
+        Route::put('/companies/{company}/conversation/messages/{entry}', [ConversationController::class, 'message'])->whereUuid(['company', 'entry'])
+            ->name('companies.conversation.messages.put');
     });
 });
 

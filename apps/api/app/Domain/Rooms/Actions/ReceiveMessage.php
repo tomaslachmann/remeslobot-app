@@ -5,6 +5,7 @@ namespace App\Domain\Rooms\Actions;
 use App\Domain\Actions\Action;
 use App\Domain\Actions\ActionContext;
 use App\Domain\Actions\AggregateLookup;
+use App\Domain\Actions\Risk\Free\Free;
 use App\Domain\People\Person;
 use App\Domain\Rooms\AuthorKind;
 use App\Domain\Rooms\Events\MessageReceived;
@@ -28,7 +29,7 @@ use App\Support\Database\TransactionLock;
  * - Bez autora i bez místnosti (skryté nebo neplatné číslo) jde zpráva do místnosti bez
  *   člověka: podle `conversationKey` do místnosti téhož rozhovoru, bez něj do vlastní.
  */
-final readonly class ReceiveMessage implements Action
+final readonly class ReceiveMessage implements Action, Free
 {
     private const string LOCK_SCOPE = 'inbound_message';
 

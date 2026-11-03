@@ -4,12 +4,13 @@ namespace Tests\Support\Events;
 
 use App\Domain\Actions\Action;
 use App\Domain\Actions\ActionContext;
+use App\Domain\Actions\Risk\Free\Free;
 use App\Domain\Events\EventType;
 
 /**
  * Testovací akce: zapíše jednu událost daného typu s daným agregátem a payloadem.
  */
-final readonly class RecordEvent implements Action
+final readonly class RecordEvent implements Action, Free
 {
     /**
      * @param  class-string<EventType>  $type

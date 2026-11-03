@@ -4,6 +4,7 @@ namespace Tests\Support\Events;
 
 use App\Domain\Actions\Action;
 use App\Domain\Actions\ActionContext;
+use App\Domain\Actions\Risk\Free\Free;
 use Closure;
 use Illuminate\Support\Str;
 use RuntimeException;
@@ -11,7 +12,7 @@ use RuntimeException;
 /**
  * Testovací akce: zapíše testovací událost s hodnotou, před tím pustí `$during` a případně selže.
  */
-final class RecordTestEvent implements Action
+final class RecordTestEvent implements Action, Free
 {
     /** Pustí se uvnitř transakce akce, před zápisem události. */
     public static ?Closure $during = null;

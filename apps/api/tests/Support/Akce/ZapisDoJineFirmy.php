@@ -4,6 +4,7 @@ namespace Tests\Support\Akce;
 
 use App\Domain\Actions\Action;
 use App\Domain\Actions\ActionContext;
+use App\Domain\Actions\Risk\Free\Free;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Str;
 
@@ -11,7 +12,7 @@ use Illuminate\Support\Str;
  * Testovací akce, která se uvnitř pokusí zapsat do jiné firmy přepnutím `app.company_id`
  * přímo v databázi, mimo `CompanyContext` (ten přepnutí firmy uvnitř `run()` nedovolí).
  */
-final readonly class ZapisDoJineFirmy implements Action
+final readonly class ZapisDoJineFirmy implements Action, Free
 {
     public function __construct(
         public string $jinaFirma,

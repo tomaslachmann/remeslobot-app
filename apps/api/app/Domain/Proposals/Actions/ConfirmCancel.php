@@ -6,6 +6,7 @@ use App\Domain\Actions\Action;
 use App\Domain\Actions\ActionContext;
 use App\Domain\Actions\ActorKind;
 use App\Domain\Actions\Rejection;
+use App\Domain\Actions\Risk\AlwaysConfirm\AlwaysConfirm;
 use App\Domain\Proposals\Internal\Decisions;
 use App\Domain\Proposals\ProposalStatus;
 
@@ -14,7 +15,7 @@ use App\Domain\Proposals\ProposalStatus;
  * z `cancel_offered`; čekající návrh stahuje parťák ({@see WithdrawProposal}). Jinak
  * `withdraw_not_allowed`, rozhodnutý návrh `already_decided`.
  */
-final readonly class ConfirmCancel implements Action
+final readonly class ConfirmCancel implements Action, AlwaysConfirm
 {
     public function __construct(public string $proposalId) {}
 

@@ -4,6 +4,7 @@ namespace App\Domain\Proposals\Actions;
 
 use App\Domain\Actions\Action;
 use App\Domain\Actions\ActionContext;
+use App\Domain\Actions\Risk\ConfirmUntilGranted\ConfirmUntilGranted;
 use App\Domain\Proposals\Internal\FollowUpCommand;
 use App\Support\Retry\Backoff;
 use Illuminate\Support\Facades\DB;
@@ -14,7 +15,7 @@ use stdClass;
  * návrh nezkoušel plánovač každou minutu ({@see FollowUpCommand}). Návrh bez naplánovaného
  * kroku nechá být.
  */
-final readonly class DeferFollowUp implements Action
+final readonly class DeferFollowUp implements Action, ConfirmUntilGranted
 {
     public function __construct(public string $proposalId) {}
 

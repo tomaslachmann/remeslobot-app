@@ -486,7 +486,7 @@ _Kód_: AutonomyLevel
 _Avoid_: oprávnění, režim
 
 **Pevná hranice**:
-Omezení parťáka, které žádné pravidlo ani samostatnost nepřebije a které řemeslník nemůže vypnout (např. peníze nikdy nepotvrdí sám, vždy řekne, že je AI).
+Omezení parťáka, které žádné pravidlo ani samostatnost nepřebije a které řemeslník nemůže vypnout; chrání zákazníka (např. vždy řekne, že je AI, zeď 22–06). Co parťák dělá sám a na co se ptá, určuje třída rizika a samostatnost, ne pevná hranice.
 _Kód_: HardLimit
 _Avoid_: pravidlo, dohoda
 
@@ -531,6 +531,11 @@ _Avoid_: funkce, plugin, MCP
 Kontrola každého úkonu, který chce parťák v tahu udělat: úkon se provede, stane se z něj návrh ke schválení, nebo se odmítne.
 _Kód_: ToolGate
 _Avoid_: brána (bez přívlastku), guard, filtr, moderace
+
+**Třída rizika**:
+Co brána udělá s úkonem podle jeho typu, nikdy podle argumentů modelu. Volný úkon (čtení, poznámka) se provede. Úkon s penězi nebo závazkem je na potvrzení, dokud řemeslník parťákovi oblast nepovolí: bez povolení z něj je návrh, s povolením se provede a řemeslník dostane zprávu; povolení platí pro jednoho zákazníka, nebo pro všechny. Kontakty a zakázky zapíše parťák v rozhovoru s řemeslníkem rovnou. Sleva a změna vlastních pravidel, samostatnosti nebo přístupů parťáka jsou vždy na potvrzení. Pravidla, ceník ani data jiného člověka zákazník nezmění, ani přes odkaz, ani přes text zprávy.
+_Kód_: RiskClass
+_Avoid_: oprávnění, úroveň rizika
 
 **Tvrzení**:
 Část odpovědi zákazníkovi, která odkazuje na ověřitelný záznam: položku ceníku, volný čas, termín, fakturu, nabídku, téma ze scénáře, předání, nebo diktát řemeslníka.

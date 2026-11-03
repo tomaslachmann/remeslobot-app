@@ -6,6 +6,7 @@ use App\Domain\Actions\Action;
 use App\Domain\Actions\ActionContext;
 use App\Domain\Actions\AggregateLookup;
 use App\Domain\Actions\Rejection;
+use App\Domain\Actions\Risk\ConfirmUntilGranted\ConfirmUntilGranted;
 use App\Domain\Appointments\Appointment;
 use App\Domain\Appointments\Consumers\OrphanedReschedules;
 use App\Domain\Appointments\EndReason;
@@ -20,7 +21,7 @@ use App\Domain\Appointments\Lifecycle\Lifecycle;
  * z logu ({@see OrphanedReschedules}), ne v transakci zrušení:
  * termíny jsou různé agregáty (ADR 0038).
  */
-final readonly class ReleaseOrphanedReschedule implements Action
+final readonly class ReleaseOrphanedReschedule implements Action, ConfirmUntilGranted
 {
     public function __construct(public string $appointmentId) {}
 

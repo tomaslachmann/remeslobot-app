@@ -46,7 +46,7 @@ final readonly class ToolCalls
 
         foreach ($calls as $index => $call) {
             $verdict = $steps->verdict($replySeq, $index) ?? $this->decide($turn, $mode, $replySeq, $index, $call, $budget);
-            $results[] = $this->apply($turn, $replySeq, $index, $call, $verdict, $steps);
+            $results[] = $this->apply($turn, $mode, $replySeq, $index, $call, $verdict, $steps);
         }
 
         return $results;
@@ -71,11 +71,11 @@ final readonly class ToolCalls
         return $index > 0 && ! $mode->parallelToolCalls() ? self::ONE_PER_REPLY : null;
     }
 
-    private function apply(AssistantTurn $turn, int $replySeq, int $index, ToolCall $call, GateVerdict $verdict, TurnSteps $steps): ToolResult
+    private function apply(AssistantTurn $turn, TurnMode $mode, int $replySeq, int $index, ToolCall $call, GateVerdict $verdict, TurnSteps $steps): ToolResult
     {
         $started = hrtime(true);
         $outcome = $this->decisions->get($verdict->decision)
-            ->apply($call, new ToolRun($turn, TurnKey::call($turn->id, $replySeq, $index)), $verdict);
+            ->apply($call, new ToolRun($turn, TurnKey::call($turn->id, $replySeq, $index), $mode->actor($turn)), $verdict);
 
         if (! $steps->hasResult($replySeq, $index)) {
             $this->journal->recordResult($turn, $replySeq, $index, $call, $outcome, (int) round((hrtime(true) - $started) / 1_000_000));

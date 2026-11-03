@@ -7,6 +7,7 @@ use App\Domain\Actions\ActionContext;
 use App\Domain\Actions\AggregateVersion;
 use App\Domain\Actions\LockedAggregate;
 use App\Domain\Actions\Rejection;
+use App\Domain\Actions\Risk\Free\Free;
 use App\Domain\Steps\AssistantStep;
 use App\Domain\Steps\Events\StepResultChanged;
 use App\Domain\Steps\Steps;
@@ -17,7 +18,7 @@ use App\Domain\Steps\Steps;
  * ani odkazy kroku se nemění. Deník je stopa: měnit jde jen stav ({@see self::STATE}), odkaz na
  * zprávu jen doplnit, ne přepsat (`step_result_locked`). Volá ho {@see Steps::update()}.
  */
-final readonly class UpdateStepResult implements Action
+final readonly class UpdateStepResult implements Action, Free
 {
     /**
      * @param  array<string, mixed>  $changes  klíče výsledku, které se přepíšou

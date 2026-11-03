@@ -73,10 +73,16 @@ it('stejný region nezmění verzi ani nevytvoří další událost', function (
     $actor = phoneRegionOwner($company);
     $changed = $actions->run($actor, new SetPhoneRegion('SK', 1));
     $same = $actions->run($actor, new SetPhoneRegion('SK', 2));
+    $member = Firmy::user();
+    Firmy::clen($company, $member, 'member');
 
     expect($changed->data['version'])->toBe(2)->and($same->data['version'])->toBe(2)
         ->and(CompanyContext::run($company->id, fn () => DB::table('domain_events')->where('type', 'company.phone_region_changed')->count()))->toBe(1)
-        ->and(fn () => $actions->run(Actor::assistant($company->id), new SetPhoneRegion('CZ', 2)))->toThrow(LogicException::class);
+        // Parťák v rozhovoru se zákazníkem nastavení firmy nemění: třída rizika ho odmítne (#212).
+        ->and($actions->run(Actor::assistant($company->id), new SetPhoneRegion('CZ', 2))->data['code'] ?? null)->toBe('forbidden_for_customer')
+        // Parťák jedná jen za aktivního člena firmy; za člena smí jen to, co člen (vlastník mění region).
+        ->and($actions->run(Actor::assistantFor($company->id, (string) Str::uuid7()), new SetPhoneRegion('CZ', 2))->data['code'] ?? null)->toBe('not_a_member')
+        ->and($actions->run(Actor::assistantFor($company->id, $member->id), new SetPhoneRegion('CZ', 2))->data['code'] ?? null)->toBe('owner_required');
 });
 
 it('normalizace telefonu vyžaduje aktivní kontext firmy', function () {

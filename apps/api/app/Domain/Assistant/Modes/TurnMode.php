@@ -2,6 +2,7 @@
 
 namespace App\Domain\Assistant\Modes;
 
+use App\Domain\Actions\Actor;
 use App\Domain\Ai\Effort;
 use App\Domain\Ai\Thinking;
 use App\Domain\Assistant\AssistantMode;
@@ -22,6 +23,13 @@ use App\Support\Registry\Named;
 interface TurnMode extends Named
 {
     public function mode(): AssistantMode;
+
+    /**
+     * Za koho parťák v tahu jedná: s tím aktérem jdou nástroje přes `Actions::run` a podle něj
+     * rozhoduje třída rizika. Rozhovor se zákazníkem `Actor::assistant` (strana zákazníka),
+     * rozhovor s parťákem `Actor::assistantFor` uživatele rozhovoru (#219).
+     */
+    public function actor(AssistantTurn $turn): Actor;
 
     /**
      * Kolik volání nástrojů smí tah udělat (návrh §1.3), i uvnitř jedné odpovědi modelu: volání

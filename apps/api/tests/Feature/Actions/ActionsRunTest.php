@@ -9,6 +9,7 @@ use App\Domain\Actions\HardLimit;
 use App\Domain\Actions\IdempotencyKeyConflict;
 use App\Domain\Actions\Outcome;
 use App\Domain\Actions\RequiresSignature;
+use App\Domain\Actions\Risk\Free\Free;
 use App\Domain\Company\Actions\RenameCompany;
 use App\Domain\Company\Company;
 use App\Support\Tenancy\CompanyContext;
@@ -207,7 +208,7 @@ it('akce s podpisem se bez ověření podpisu neprovede', function () {
 
 it('po chybě uvnitř akce nezůstane povolený zápis ani kontext firmy', function () {
     [$a] = Firmy::dve();
-    $chyba = new class implements Action
+    $chyba = new class implements Action, Free
     {
         public function handle(ActionContext $context): array
         {
@@ -226,7 +227,7 @@ it('po chybě uvnitř akce nezůstane povolený zápis ani kontext firmy', funct
 
 it('akce za firmu A nepřepne CompanyContext na firmu B', function () {
     [$a, $b] = Firmy::dve();
-    $prepni = new readonly class($b->id) implements Action
+    $prepni = new readonly class($b->id) implements Action, Free
     {
         public function __construct(private string $jinaFirma) {}
 
@@ -331,7 +332,7 @@ it('odmítnutý příkaz za neexistující firmu selže uvnitř akce', function 
 
 it('anonymní akce s klíčem neprojde', function () {
     [$a] = Firmy::dve();
-    $anonymni = new class implements Action
+    $anonymni = new class implements Action, Free
     {
         public function handle(ActionContext $context): array
         {

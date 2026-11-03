@@ -4,6 +4,7 @@ use App\Domain\Actions\Action;
 use App\Domain\Actions\ActionContext;
 use App\Domain\Actions\Actions;
 use App\Domain\Actions\Actor;
+use App\Domain\Actions\Risk\Free\Free;
 use App\Domain\Company\Actions\AcceptMembership;
 use App\Domain\Company\Actions\AddMember;
 use App\Domain\Company\Membership;
@@ -33,7 +34,7 @@ it('pozvání může aktivovat pouze pozvaný aktér s vlastním kontextem', fun
     Firmy::clen($a, $victim);
     $invitation = app(Actions::class)->run(Actor::system($b->id), new AddMember($victim->id, 'member'));
     $membershipId = $invitation->data['membership_id'];
-    $activate = new class($membershipId) implements Action
+    $activate = new class($membershipId) implements Action, Free
     {
         public function __construct(public string $id) {}
 

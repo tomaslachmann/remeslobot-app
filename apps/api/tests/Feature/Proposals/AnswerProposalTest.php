@@ -4,6 +4,7 @@ use App\Domain\Actions\Actions;
 use App\Domain\Actions\Actor;
 use App\Domain\Actions\Outcome;
 use App\Domain\Actions\SignatureVerifier;
+use App\Domain\Company\Company;
 use App\Domain\Proposals\DeviceSignature;
 use App\Domain\Proposals\Proposals as DomainProposals;
 use App\Domain\Proposals\ProposalStatus;
@@ -83,17 +84,19 @@ it('stejný požadavek z telefonu se stejným klíčem vrátí uložený výsled
     expect($again->ok())->toBeTrue()->and($again->replayed)->toBeTrue();
 });
 
-it('na návrh odpovídá jen řemeslník: parťák ani systém mlčení za souhlas nevydávají', function (Closure $actor) {
+it('na návrh odpovídá jen řemeslník: parťák ani systém mlčení za souhlas nevydávají', function (Closure $actor, string $code) {
     [$a] = Firmy::dve();
     $approval = Proposals::approval($a, Proposals::room($a));
 
-    $result = app(DomainProposals::class)->answer($actor($a->id), $approval, ['decision' => 'approve'], (string) Str::uuid7());
+    $result = app(DomainProposals::class)->answer($actor($a), $approval, ['decision' => 'approve'], (string) Str::uuid7());
 
-    expect($result->data['code'])->toBe('answer_by_tradesman')
+    expect($result->data['code'])->toBe($code)
         ->and(Proposals::load($a, $approval)->status)->toBe(ProposalStatus::Pending);
 })->with([
-    'parťák' => [fn (string $company) => Actor::assistant($company)],
-    'systém' => [fn (string $company) => Actor::system($company)],
+    // Parťák bez uživatele stojí na straně zákazníka: třída rizika ho odmítne dřív než návrh (#212).
+    'parťák' => [fn (Company $company) => Actor::assistant($company->id), 'forbidden_for_customer'],
+    'parťák za uživatele' => [fn (Company $company) => Actor::assistantFor($company->id, Proposals::tradesman($company)), 'answer_by_tradesman'],
+    'systém' => [fn (Company $company) => Actor::system($company->id), 'answer_by_tradesman'],
 ]);
 
 it('souhlas s návrhem, který vyžaduje podpis, bez podpisu zařízení neprojde; zamítnutí ano', function () {

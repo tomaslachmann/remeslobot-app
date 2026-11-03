@@ -43,9 +43,53 @@ final readonly class Actor
         return new self(ActorKind::CustomerLink, $companyId, $personId);
     }
 
+    /**
+     * Parťák sám za sebe: v rozhovoru se zákazníkem, v odložených příkazech a konzumentech.
+     * Obsah, nad kterým jedná, může pocházet od zákazníka (injekce v textu), proto stojí na
+     * straně zákazníka ({@see actsForCustomer()}).
+     *
+     * TODO(#192): myslící tah (Hlídač) jedná podle pravidla řemeslníka; u `AlwaysConfirm`
+     * a `CustomerNever` jen navrhuje (nic neprovede, ale ani neodmítne, podnět může nést text od
+     * zákazníka). Dostane vlastního aktéra, ne tenhle.
+     */
     public static function assistant(string $companyId): self
     {
         return new self(ActorKind::Assistant, $companyId);
+    }
+
+    /**
+     * Parťák jedná za uživatele firmy (rozhovor s parťákem, #219): `id` je uživatel, za kterého
+     * jedná; `Actions::run` u každé akce ověří, že je aktivním členem firmy (`not_a_member`).
+     * Smí, co smí uživatel; pevné hranice parťáka ho neodmítnou, jestli se nejdřív zeptá,
+     * rozhoduje třída rizika.
+     */
+    public static function assistantFor(string $companyId, string $userId): self
+    {
+        return new self(ActorKind::Assistant, $companyId, strtolower($userId));
+    }
+
+    /**
+     * Jedná aktér za uživatele firmy: řemeslník sám, nebo parťák za něj ({@see assistantFor()})?
+     * Jediné místo, kde se to rozlišuje.
+     */
+    public function actsForUser(): bool
+    {
+        return $this->kind === ActorKind::Tradesman || $this->assistsUser();
+    }
+
+    /** Je aktér parťák, který jedná za uživatele ({@see assistantFor()})? */
+    public function assistsUser(): bool
+    {
+        return $this->kind === ActorKind::Assistant && $this->id !== null;
+    }
+
+    /**
+     * Stojí aktér na straně zákazníka: zákazník přes odkaz, nebo parťák, který nejedná za
+     * uživatele (jeho podnět může nést text od zákazníka)?
+     */
+    public function actsForCustomer(): bool
+    {
+        return $this->kind === ActorKind::CustomerLink || ($this->kind === ActorKind::Assistant && $this->id === null);
     }
 
     public static function system(string $companyId): self

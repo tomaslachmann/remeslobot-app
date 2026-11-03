@@ -5,6 +5,7 @@ use App\Domain\Actions\ActionContext;
 use App\Domain\Actions\Actions;
 use App\Domain\Actions\Actor;
 use App\Domain\Actions\Outcome;
+use App\Domain\Actions\Risk\Free\Free;
 use App\Domain\Company\Actions\RenameCompany;
 use App\Domain\Company\Company;
 use App\Domain\Company\Membership;
@@ -134,7 +135,7 @@ it('firma B nevidí události firmy A a nezapíše událost za ni ani s odkazem 
 
 it('události aplikace nezmění ani nesmaže, ani v akci vlastní firmy: chyba, ne tichá nula', function (string $sql) {
     [$a] = Firmy::dve();
-    $action = new class($sql) implements Action
+    $action = new class($sql) implements Action, Free
     {
         public function __construct(public string $sql) {}
 

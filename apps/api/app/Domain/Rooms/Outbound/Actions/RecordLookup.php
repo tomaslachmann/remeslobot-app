@@ -6,6 +6,7 @@ use App\Domain\Actions\Action;
 use App\Domain\Actions\ActionContext;
 use App\Domain\Actions\AggregateVersion;
 use App\Domain\Actions\LockedAggregate;
+use App\Domain\Actions\Risk\ConfirmUntilGranted\ConfirmUntilGranted;
 use App\Domain\Rooms\Outbound\OutboundStatus;
 use App\Domain\Rooms\RoomMessage;
 
@@ -13,7 +14,7 @@ use App\Domain\Rooms\RoomMessage;
  * Dohledání pokusu `$attempt` u poskytovatele výsledek neukázalo: započte se, zpráva zůstane
  * `unknown` a znovu se naslepo neposílá. Po posledním dohledání se dispečer zeptá řemeslníka.
  */
-final readonly class RecordLookup implements Action
+final readonly class RecordLookup implements Action, ConfirmUntilGranted
 {
     public function __construct(public string $messageId, public int $attempt) {}
 

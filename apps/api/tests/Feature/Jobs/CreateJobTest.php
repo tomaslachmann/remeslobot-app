@@ -13,6 +13,7 @@ use Illuminate\Support\Facades\DB;
 use Tests\Support\Firmy;
 use Tests\Support\Jobs;
 use Tests\Support\People;
+use Tests\Support\Proposals;
 
 /*
  * Založení zakázky: počáteční stav, zdroj, místo realizace a idempotenční klíč
@@ -179,6 +180,16 @@ it('jiný počáteční stav než poptávku smí jen uživatel firmy, zdroj o to
         ->and(Jobs::load($a, (string) $fromSmsThread->data['job_id'])->status)->toBe(JobStatus::Agreed)
         ->and(Jobs::load($a, (string) $fromSmsThread->data['job_id'])->source_channel)->toBe('sms')
         ->and($enquiryByAssistant->outcome)->toBe(Outcome::Ok);
+});
+
+it('parťák, který jedná za uživatele, importuje starou zakázku přes chat i s jiným stavem než poptávka', function () {
+    [$a] = Firmy::dve();
+    $customer = People::create($a, 'Jan Novák', '777123456');
+
+    $imported = Jobs::run($a, new CreateJob($customer, 'Koupelna 2024', status: JobStatus::Completed), actor: Actor::assistantFor($a->id, Proposals::tradesman($a)));
+
+    expect($imported->outcome)->toBe(Outcome::Ok)
+        ->and(Jobs::load($a, (string) $imported->data['job_id'])->status)->toBe(JobStatus::Completed);
 });
 
 it('události zakázky nesou typovanou vazbu job_id, jiné agregáty ne', function () {

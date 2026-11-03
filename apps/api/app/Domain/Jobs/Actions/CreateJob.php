@@ -6,6 +6,7 @@ use App\Domain\Actions\Action;
 use App\Domain\Actions\ActionContext;
 use App\Domain\Actions\AggregateLookup;
 use App\Domain\Actions\Rejection;
+use App\Domain\Actions\Risk\FreeForUser\FreeForUser;
 use App\Domain\Jobs\CloseReason;
 use App\Domain\Jobs\Internal\JobRecords;
 use App\Domain\Jobs\JobSite;
@@ -25,7 +26,7 @@ use App\Domain\People\Person;
  * Idempotenční klíč řeší `Actions::run`: druhé volání se stejným klíčem vrátí uložený
  * výsledek a nic nezaloží.
  */
-final readonly class CreateJob implements Action
+final readonly class CreateJob implements Action, FreeForUser
 {
     public function __construct(
         public string $customerPersonId,

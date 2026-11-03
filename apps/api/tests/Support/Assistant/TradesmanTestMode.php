@@ -2,6 +2,7 @@
 
 namespace Tests\Support\Assistant;
 
+use App\Domain\Actions\Actor;
 use App\Domain\Ai\Effort;
 use App\Domain\Ai\Thinking;
 use App\Domain\Assistant\AssistantMode;
@@ -29,8 +30,12 @@ final class TradesmanTestMode implements TurnMode
 
     public static bool $parallel = true;
 
+    /** Uživatel, za kterého parťák v testovacím rozhovoru jedná; `null` = parťák sám za sebe. */
+    public static ?string $actsFor = null;
+
     public static function reset(): void
     {
+        self::$actsFor = null;
         self::$ended = [];
         self::$fellBack = [];
         self::$limit = 8;
@@ -45,6 +50,11 @@ final class TradesmanTestMode implements TurnMode
     public function mode(): AssistantMode
     {
         return AssistantMode::Tradesman;
+    }
+
+    public function actor(AssistantTurn $turn): Actor
+    {
+        return self::$actsFor === null ? Actor::assistant($turn->companyId) : Actor::assistantFor($turn->companyId, self::$actsFor);
     }
 
     public function toolCallLimit(): int

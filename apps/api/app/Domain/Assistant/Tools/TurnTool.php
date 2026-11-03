@@ -6,6 +6,7 @@ use App\Domain\Ai\Tool;
 use App\Domain\Ai\ToolCall;
 use App\Domain\Assistant\AssistantMode;
 use App\Domain\Assistant\AssistantServiceProvider;
+use App\Domain\Assistant\AssistantTurn;
 use App\Support\Registry\Named;
 
 /**
@@ -18,6 +19,36 @@ interface TurnTool extends Named
 {
     /** Definice pro model (vrstva 1 kontextu); jméno definice je jméno modulu. */
     public function definition(): Tool;
+
+    /**
+     * Typ, jehož statická třída rizika platí pro nástroj (ADR 0041: třída se nepíše ručně,
+     * odvozuje se z typu akce): zápisový nástroj vrací typ akce, kterou provede, čtecí nástroj
+     * sebe se značkou `Free`. Brána ji čte odtud, nikdy z argumentů modelu.
+     *
+     * TODO(#213): nic zatím nespojuje `riskType()` s akcí, kterou {@see run()} doopravdy provede;
+     * pojistka je strop verdiktu z brány, který vynutí `Actions::run`.
+     *
+     * @return class-string
+     */
+    public function riskType(): string;
+
+    /**
+     * Zákazník, kterého se volání týká: rozsah povolení oblasti (povolení může platit jen pro
+     * jednoho zákazníka). Pochází jen z tahu (zákazník místnosti) nebo z cílového agregátu, který
+     * nástroj načte (zákazník zakázky termínu), nikdy přímo z argumentu modelu; `null` = volání
+     * bez zákazníka.
+     *
+     * TODO(#213): nic zatím nespojuje rozsah, podle kterého brána rozhodla, se zákazníkem, jehož
+     * data `run()` změní; strop verdiktu z brány ponese i rozsah a provedení ověří stejného zákazníka.
+     */
+    public function person(ToolCall $call, AssistantTurn $turn): ?string;
+
+    /**
+     * Návrh místo provedení (brána rozhodla „navrhni“ nebo „proveď a oznam“): subjekt návrhu,
+     * shrnutí pro řemeslníka a odložený příkaz, který po souhlasu volání provede. Volný
+     * nástroj, který se nikdy nenavrhuje, vrací `null`.
+     */
+    public function defer(ToolCall $call, ToolRun $run): ?Deferral;
 
     /**
      * Režimy, ve kterých model nástroj dostane.

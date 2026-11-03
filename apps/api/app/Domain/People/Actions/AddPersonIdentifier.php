@@ -6,6 +6,8 @@ use App\Domain\Actions\Action;
 use App\Domain\Actions\ActionContext;
 use App\Domain\Actions\AggregateVersion;
 use App\Domain\Actions\LockedAggregate;
+use App\Domain\Actions\Risk\CustomerNever\CustomerNever;
+use App\Domain\Actions\Risk\FreeForUser\FreeForUser;
 use App\Domain\People\Identifiers\IdentifierTaken;
 use App\Domain\People\Identifiers\IdentifierTypes;
 use App\Domain\People\Identifiers\InvalidIdentifier;
@@ -17,7 +19,7 @@ use App\Domain\People\Person;
  * odmítne (`identifier_taken` s `owner_person_id`): lidé se slučují jen potvrzením, ne
  * přepsáním čísla. Přidání je množinové, příkaz nenese očekávanou verzi (ADR 0038).
  */
-final readonly class AddPersonIdentifier implements Action
+final readonly class AddPersonIdentifier implements Action, CustomerNever, FreeForUser
 {
     public function __construct(
         public string $personId,

@@ -6,6 +6,7 @@ use App\Domain\Actions\Action;
 use App\Domain\Actions\ActionContext;
 use App\Domain\Actions\AggregateLookup;
 use App\Domain\Actions\LockedAggregate;
+use App\Domain\Actions\Risk\ConfirmUntilGranted\ConfirmUntilGranted;
 use App\Domain\Jobs\Internal\JobRecords;
 use App\Domain\Jobs\Job;
 use App\Domain\People\Person;
@@ -14,7 +15,7 @@ use App\Domain\People\Person;
  * Odpojí kontaktní osobu od zakázky. Když u zakázky není, nic se nezmění a verze zůstane;
  * člověk z jiné firmy nebo ID, které není UUID, je 404 přes {@see AggregateLookup}.
  */
-final readonly class RemoveJobContact implements Action
+final readonly class RemoveJobContact implements Action, ConfirmUntilGranted
 {
     public function __construct(
         public string $jobId,

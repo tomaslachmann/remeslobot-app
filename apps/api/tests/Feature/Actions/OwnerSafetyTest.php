@@ -4,6 +4,7 @@ use App\Domain\Actions\ActionContext;
 use App\Domain\Actions\Actions;
 use App\Domain\Actions\Actor;
 use App\Domain\Actions\CreatesOwner;
+use App\Domain\Actions\Risk\Free\Free;
 use App\Domain\Actions\UserAction;
 use Illuminate\Support\Str;
 use Tests\Support\Actions\CountingUserAction;
@@ -85,7 +86,7 @@ it('akce zakládající vlastníka nemůže skončit úspěchem bez jeho vytvoř
                 return [];
             }
         }
-    : new class implements CreatesOwner
+    : new class implements CreatesOwner, Free
     {
         public function handle(ActionContext $context): array
         {

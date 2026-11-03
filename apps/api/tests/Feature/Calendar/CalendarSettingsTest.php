@@ -113,7 +113,8 @@ it('člen má firemní výchozí dobu, vlastní přepsání i návrat k výchoz�
         ->and($read($worker->id))->toBe([1 => [['10:00', '12:00']]])
         ->and($read($colleague->id))->toBe([1 => [['08:00', '10:00']]])
         ->and(fn () => $read($outsider->id))->toThrow(ModelNotFoundException::class)
-        ->and(fn () => app(Actions::class)->run(Actor::tradesman($company->id, $colleague->id), new SetMemberWorkingHours($worker->id, [], 2)))->toThrow(LogicException::class);
+        ->and(app(Actions::class)->run(Actor::tradesman($company->id, $colleague->id), new SetMemberWorkingHours($worker->id, [], 2))->data['code'] ?? null)->toBe('own_working_hours_only')
+        ->and(app(Actions::class)->run(Actor::assistantFor($company->id, $colleague->id), new SetMemberWorkingHours($worker->id, [], 2))->data['code'] ?? null)->toBe('own_working_hours_only');
     $reset = app(Actions::class)->run($actor, new SetMemberWorkingHours($worker->id, null, 1));
     expect($reset->data['version'])->toBe(2)->and($read($worker->id))->toBe([1 => [['08:00', '10:00']]]);
 });
@@ -121,14 +122,20 @@ it('člen má firemní výchozí dobu, vlastní přepsání i návrat k výchoz�
 it('nastavení změní jen oprávněná akce a stejná hodnota nevytvoří událost', function () {
     [$company] = Firmy::dve();
     $command = new SetCalendarSettings([1 => [['08:00', '10:00']]], 30, null);
-    expect(fn () => app(Actions::class)->run(Actor::assistant($company->id), $command))->toThrow(LogicException::class);
+    $worker = Firmy::user();
+    Firmy::clen($company, $worker);
+    // Parťák v rozhovoru se zákazníkem nastavení firmy nemění: třída rizika ho odmítne (#212).
+    expect(app(Actions::class)->run(Actor::assistant($company->id), $command)->data['code'] ?? null)->toBe('forbidden_for_customer');
     $first = app(Actions::class)->run(Actor::system($company->id), $command);
     $same = app(Actions::class)->run(Actor::system($company->id), new SetCalendarSettings([1 => [['08:00', '10:00']]], 30, 1));
     $second = app(Actions::class)->run(Actor::system($company->id), new SetCalendarSettings([1 => [['09:00', '11:00']]], 45, 1));
+    // Parťák za uživatele nastavení změní (zeptat se, dokud nemá povolení, je věc brány).
+    $byAssistant = app(Actions::class)->run(Actor::assistantFor($company->id, $worker->id), new SetCalendarSettings([1 => [['10:00', '12:00']]], 45, 2));
     expect($first->data['version'])->toBe(1)->and($same->data['version'])->toBe(1)
         ->and($second->data['calendar_settings_id'])->toBe($first->data['calendar_settings_id'])
         ->and($second->data['version'])->toBe(2)
-        ->and(CompanyContext::run($company->id, fn () => DB::table('domain_events')->where('type', 'calendar.settings_changed')->count()))->toBe(2);
+        ->and($byAssistant->data['version'] ?? null)->toBe(3)
+        ->and(CompanyContext::run($company->id, fn () => DB::table('domain_events')->where('type', 'calendar.settings_changed')->count()))->toBe(3);
 });
 
 it('chybné nastavení je odmítnutí se záznamem akce', function (array $week, int $minutes, string $code) {

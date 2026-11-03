@@ -6,7 +6,6 @@ use App\Domain\Proposals\SettlementOutcome;
 use App\Domain\Rooms\InitiatedBy;
 use App\Domain\Rooms\Outbound\Dispatch\Dispatcher;
 use App\Domain\Rooms\Outbound\OutboundStatus;
-use App\Domain\Steps\StepKind;
 use Tests\Support\CistaDatabaze;
 use Tests\Support\Firmy;
 use Tests\Support\Outbound;
@@ -28,6 +27,19 @@ afterEach(fn () => Outbound::resetClock());
 function settleOutbound(): void
 {
     app(EventConsumers::class)->run();
+}
+
+/**
+ * Kroky deníku k odchozí zprávě: druh a stav.
+ *
+ * @return list<array{string, string|null}>
+ */
+function replySteps(Company $company, string $messageId): array
+{
+    return array_values(array_map(
+        fn ($step) => [$step->kind->value, $step->result['status'] ?? null],
+        array_filter(Outbound::steps($company), fn ($step) => ($step->result['message_id'] ?? null) === $messageId),
+    ));
 }
 
 /**
@@ -95,8 +107,7 @@ it('řemeslník počtvrté za den řekne „napiš Novákovi“: po schválení 
     expect($sent)->toHaveCount(1)
         ->and($sent[0])->status->toBe(OutboundStatus::Sent)->initiated_by->toBe(InitiatedBy::Tradesman)->body->toBe('Zítra v 9 jsem u vás.')
         ->and(Outbound::sms())->toHaveCount(4)
-        ->and(array_map(fn ($step) => $step->kind, array_values(array_filter(Outbound::steps($a), fn ($step) => ($step->result['message_id'] ?? null) === $sent[0]->id))))
-        ->toBe([StepKind::Did]);
+        ->and(replySteps($a, $sent[0]->id))->toBe([['did', 'sent']]);
 });
 
 it('zákazník v režimu „mluvím jen já“: odpověď, kterou řemeslník schválil jako návrh, odejde', function () {
@@ -118,7 +129,7 @@ it('zákazník v režimu „mluvím jen já“: odpověď, kterou řemeslník sc
         ->and($sent[0]->body)->toEndWith('Podlaha vyjde na 30 tisíc.');
 });
 
-// Moje rozhodnutí (manažer): hranice nesmí jít obejít daty od parťáka (review #186, S3 a otázka 3).
+// Rozhodnutí zakladatele 3. 11. 2026 (review #186): původ určí kód podle vzniku návrhu, ne payload.
 it('návrh parťáka s původem reply bez vstupu, na který odpovídá, nejde obejít zeď 22–06', function () {
     $a = Firmy::vytvor('Hájek podlahy');
     Outbound::at('2026-11-01 10:00');
@@ -159,3 +170,61 @@ it('původ z návrhu platí jen ten, který dovolí tah návrhu; jiný tvrzený 
     'diktát, tradesman' => [InitiatedBy::Tradesman, 'tradesman', InitiatedBy::Tradesman],
     'návrh bez známého tahu tvrdí reply' => [null, 'reply', InitiatedBy::Assistant],
 ]);
+
+it('schválená odpověď má v deníku jediný krok, jehož stav se mění: řemeslník ji vrátí, krok je „vráceno“', function () {
+    $a = Firmy::vytvor('Hájek podlahy');
+    Outbound::at('2026-11-03 10:00');
+    $customer = Outbound::customer($a, 'sms');
+    FixedTurnOrigins::allow(InitiatedBy::Reply);
+    $approval = Proposals::approval($a, $customer['room'], ['type' => 'customer_reply', 'input' => [
+        'initiated_by' => 'reply', 'reply' => ['text' => 'Ozvu se.'], 'reply_to_input_id' => $customer['input'],
+    ]]);
+    Proposals::answer($a, Proposals::tradesman($a), $approval, ['decision' => 'approve']);
+    settleOutbound();
+    $message = Outbound::outgoing($a, $customer['room'])[0];
+
+    Outbound::undo($a, $message->id);
+    settleOutbound();
+    Outbound::dispatch('2026-11-03 10:02');
+    settleOutbound();
+
+    expect(replySteps($a, $message->id))->toBe([['did', 'undone']])
+        ->and(Outbound::sms())->toBe([]);
+});
+
+it('e-mail starší 24 hodin sám neodejde: řemeslník dostane „Poslat i tak?“ a po souhlasu odejde', function () {
+    $a = Firmy::vytvor('Hájek podlahy');
+    Outbound::at('2026-11-03 10:00');
+    $message = Outbound::initiated($a, 'email');
+
+    Outbound::dispatch('2026-11-04 10:05');
+    $proposal = Outbound::proposals($a)[0];
+    Proposals::answer($a, Proposals::tradesman($a), $proposal->id, ['decision' => 'approve']);
+    settleOutbound();
+    Outbound::dispatch('2026-11-04 10:06');
+
+    expect($proposal->payload['command'])->toEqual(['type' => 'resend_message', 'input' => [
+        'message_id' => $message->id, 'person_id' => Outbound::roomPerson($a, $message->room_id), 'reason' => 'expired',
+    ]])
+        ->and(Outbound::message($a, $message->id))->status->toBe(OutboundStatus::Sent)->attempt->toBe(2)->confirmed_at->not->toBeNull()
+        ->and(TestTransport::$sent)->toHaveCount(1);
+});
+
+it('„Pošli znovu“, ale zákazník mezitím napsal: kód zprávu tiše nezahodí, rozhodne znovu řemeslník', function () {
+    $a = Firmy::vytvor('Hájek podlahy');
+    [$message, $proposal] = unknownDelivery($a);
+    Proposals::answer($a, Proposals::tradesman($a), $proposal, ['decision' => 'approve']);
+    settleOutbound();
+    Outbound::write($a, ['room' => Outbound::message($a, $message)->room_id, 'input' => '', 'person' => (string) Outbound::roomPerson($a, Outbound::message($a, $message)->room_id)], 'email');
+    TestTransport::$send = 'sent';
+
+    Outbound::dispatch('2026-11-03 10:10');
+    $asked = Outbound::proposals($a)[1] ?? null;
+    Proposals::answer($a, Proposals::tradesman($a), (string) $asked?->id, ['decision' => 'approve']);
+    settleOutbound();
+    Outbound::dispatch('2026-11-03 10:11');
+
+    expect($asked?->payload['command']['input']['reason'] ?? null)->toBe('customer_wrote')
+        ->and(Outbound::message($a, $message))->status->toBe(OutboundStatus::Sent)->attempt->toBe(3)
+        ->and(TestTransport::$sent)->toHaveCount(2);
+});

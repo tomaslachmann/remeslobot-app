@@ -1,38 +1,60 @@
 <?php
 
-use App\Domain\Actions\Outcome;
 use App\Domain\Assistant\Replies\HandoffTemplate;
 use App\Domain\Rooms\InitiatedBy;
-use App\Domain\Steps\StepKind;
+use App\Domain\Rooms\Outbound\OutboundStatus;
+use App\Domain\Rooms\RoomMessage;
 use Tests\Support\Firmy;
 use Tests\Support\Outbound;
 use Tests\Support\Outbound\ReminderTemplate;
 
 /*
  * Strop zahajovaných zpráv (#36, K10): parťák témuž zákazníkovi sám zahájí nejvýš 3 zprávy za
- * kalendářní den v čase firmy. Odpovědi a zprávy na pokyn řemeslníka se nepočítají.
+ * kalendářní den v čase firmy. Počítají se jen odeslané a den podle odeslání (rozhodnutí
+ * zakladatele 3. 11. 2026 k review #186); vrácené a stažené ne. Odpovědi a zprávy na pokyn
+ * řemeslníka se nepočítají. Hlídá ho převzetí k odeslání pod zámkem místnosti.
  */
 
 beforeEach(fn () => Outbound::registerTestModules());
 afterEach(fn () => Outbound::resetClock());
 
-it('čtvrtou zprávu, kterou parťák zahajuje témuž zákazníkovi za den, odmítne pevná hranice a vznikne otázka řemeslníkovi', function () {
+/**
+ * @return list<string>
+ */
+function outboundStatuses(array $messages): array
+{
+    return array_map(fn (RoomMessage $message) => $message->status?->value.($message->status_reason === null ? '' : ":{$message->status_reason}"), $messages);
+}
+
+it('čtvrtou zprávu, kterou parťák zahajuje témuž zákazníkovi za den, dispečer neodešle a řemeslník dostane otázku', function () {
     $a = Firmy::vytvor('Hájek podlahy');
     Outbound::at('2026-11-03 10:00');
     $customer = Outbound::customer($a, 'sms');
     $results = array_map(fn () => Outbound::send($a, $customer['room'], new ReminderTemplate, InitiatedBy::Assistant), range(1, 5));
-    $proposals = Outbound::proposals($a);
-    $steps = Outbound::steps($a);
 
-    expect(array_map(fn ($result) => $result->outcome, $results))
-        ->toBe([Outcome::Ok, Outcome::Ok, Outcome::Ok, Outcome::RejectedHardLimit, Outcome::RejectedHardLimit])
-        ->and(Outbound::outgoing($a, $customer['room']))->toHaveCount(3)
+    Outbound::dispatch('2026-11-03 10:01');
+    $proposals = Outbound::proposals($a);
+
+    expect(array_map(fn ($result) => $result->ok(), $results))->toBe([true, true, true, true, true])
+        ->and(outboundStatuses(Outbound::outgoing($a, $customer['room'])))
+        ->toBe(['sent', 'sent', 'sent', 'withdrawn:initiated_limit', 'withdrawn:initiated_limit'])
+        ->and(Outbound::sms())->toHaveCount(3)
         ->and($proposals)->toHaveCount(1)
         ->and($proposals[0])->type->toBe('question')->subject_type->toBe('room')->subject_id->toBe($customer['room'])
-        ->and($proposals[0]->payload)->toEqual(['kind' => 'initiated_limit', 'local_date' => '2026-11-03', 'limit' => 3])
-        ->and(array_map(fn ($step) => $step->kind, $steps))->toBe([StepKind::Discarded, StepKind::Discarded])
-        ->and($steps[0]->result)->toMatchArray(['initiated_by' => 'assistant', 'outcome' => 'rejected_hard_limit'])
-        ->and($steps[0]->action_invocation_id)->toBe($results[3]->invocationId);
+        ->and($proposals[0]->payload)->toEqual(['kind' => 'initiated_limit', 'local_date' => '2026-11-03', 'limit' => 3]);
+});
+
+it('vrácená ani stažená zpráva se do stropu nepočítá', function () {
+    $a = Firmy::vytvor('Hájek podlahy');
+    Outbound::at('2026-11-03 10:00');
+    $customer = Outbound::customer($a, 'sms');
+    $messages = array_map(fn () => Outbound::queued($a, Outbound::send($a, $customer['room'], new ReminderTemplate, InitiatedBy::Assistant)), range(1, 4));
+    Outbound::undo($a, $messages[0]->id);
+
+    Outbound::dispatch('2026-11-03 10:01');
+
+    expect(outboundStatuses(Outbound::outgoing($a, $customer['room'])))->toBe(['undone', 'sent', 'sent', 'sent'])
+        ->and(Outbound::proposals($a))->toBe([]);
 });
 
 it('strop počítá každého zákazníka zvlášť', function () {
@@ -43,8 +65,12 @@ it('strop počítá každého zákazníka zvlášť', function () {
     foreach (range(1, 3) as $ignored) {
         Outbound::send($a, $first['room'], new ReminderTemplate, InitiatedBy::Assistant);
     }
+    $other = Outbound::queued($a, Outbound::send($a, $second['room'], new ReminderTemplate, InitiatedBy::Assistant));
 
-    expect(Outbound::send($a, $second['room'], new ReminderTemplate, InitiatedBy::Assistant)->ok())->toBeTrue();
+    Outbound::dispatch('2026-11-03 10:01');
+
+    expect(Outbound::message($a, $other->id)->status)->toBe(OutboundStatus::Sent)
+        ->and(Outbound::sms())->toHaveCount(4);
 });
 
 it('zákazník píše ve výloze počtvrté za den a parťák odpovídá: odpověď odejde', function () {
@@ -54,13 +80,11 @@ it('zákazník píše ve výloze počtvrté za den a parťák odpovídá: odpov�
     foreach (range(1, 3) as $ignored) {
         Outbound::send($a, $customer['room'], new ReminderTemplate, InitiatedBy::Assistant);
     }
-    $results = [];
     foreach (range(1, 4) as $ignored) {
-        $input = Outbound::write($a, $customer);
-        $results[] = Outbound::send($a, $customer['room'], new HandoffTemplate, InitiatedBy::Reply, $input);
+        Outbound::send($a, $customer['room'], new HandoffTemplate, InitiatedBy::Reply, Outbound::write($a, $customer));
     }
 
-    expect(array_map(fn ($result) => $result->ok(), $results))->toBe([true, true, true, true])
+    expect(outboundStatuses(Outbound::outgoing($a, $customer['room'])))->toBe(array_fill(0, 7, 'sent'))
         ->and(Outbound::proposals($a))->toBe([]);
 });
 
@@ -71,23 +95,29 @@ it('řemeslník počtvrté za den řekne „napiš Novákovi“: zpráva na jeho
     foreach (range(1, 3) as $ignored) {
         Outbound::send($a, $customer['room'], new ReminderTemplate, InitiatedBy::Assistant);
     }
+    foreach (range(1, 4) as $ignored) {
+        Outbound::send($a, $customer['room'], new ReminderTemplate, InitiatedBy::Tradesman);
+    }
 
-    $results = array_map(fn () => Outbound::send($a, $customer['room'], new ReminderTemplate, InitiatedBy::Tradesman), range(1, 4));
+    Outbound::dispatch('2026-11-03 10:01');
 
-    expect(array_map(fn ($result) => $result->ok(), $results))->toBe([true, true, true, true]);
+    expect(Outbound::sms())->toHaveCount(7);
 });
 
-it('parťák zahajuje 3 zprávy ve 23:00 a další v 0:30: ta v 0:30 je první zpráva nového dne v čase firmy', function () {
+it('den podle odeslání: zpráva zařazená večer a odeslaná ráno patří do dne odeslání', function () {
     $a = Firmy::vytvor('Hájek podlahy');
-    Outbound::at('2026-11-03 23:00');
+    Outbound::at('2026-11-03 10:00');
     $customer = Outbound::customer($a, 'sms');
     foreach (range(1, 3) as $ignored) {
         Outbound::send($a, $customer['room'], new ReminderTemplate, InitiatedBy::Assistant);
     }
+    Outbound::dispatch('2026-11-03 10:01');
+    Outbound::at('2026-11-03 20:00');
+    $evening = Outbound::queued($a, Outbound::send($a, $customer['room'], new ReminderTemplate, InitiatedBy::Assistant));
 
-    Outbound::at('2026-11-04 00:30');
-    $message = Outbound::queued($a, Outbound::send($a, $customer['room'], new ReminderTemplate, InitiatedBy::Assistant));
+    Outbound::dispatch('2026-11-04 08:00');
 
-    expect($message->local_date)->toBe('2026-11-04')
-        ->and(Outbound::zulu($message->held_until))->toBe('2026-11-04 07:00');
+    expect($evening->local_date)->toBe('2026-11-03')
+        ->and(Outbound::message($a, $evening->id))->status->toBe(OutboundStatus::Sent)->local_date->toBe('2026-11-04')
+        ->and(Outbound::sms())->toHaveCount(4);
 });

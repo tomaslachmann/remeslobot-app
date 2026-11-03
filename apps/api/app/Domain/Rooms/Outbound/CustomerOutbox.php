@@ -9,6 +9,7 @@ use App\Domain\Company\Persona\AssistantPersonas;
 use App\Domain\Rooms\Channels\Channels;
 use App\Domain\Rooms\InitiatedBy;
 use App\Domain\Rooms\MessageDirection;
+use App\Domain\Rooms\Outbound\Actions\RequeueMessage;
 use App\Domain\Rooms\RoomMessage;
 use App\Domain\Rooms\RoomTimeline;
 use App\Support\Tenancy\CompanyContext;
@@ -48,19 +49,23 @@ final readonly class CustomerOutbox
     }
 
     /**
-     * Je `$messageId` odchozí zpráva místnosti `$roomId`, o které se neví, jestli došla (jen tu
-     * jde po souhlasu řemeslníka poslat znovu)?
+     * Jde odchozí zprávu `$messageId` místnosti `$roomId` po souhlasu řemeslníka poslat znovu
+     * ({@see RequeueMessage::resendable()}; `$reason` = důvod, proč ji dispečer stáhl)?
      */
-    public function deliveryUnknown(string $roomId, string $messageId): bool
+    public function resendable(string $roomId, string $messageId, ?string $reason): bool
     {
-        return Str::isUuid($messageId) && RoomMessage::query()->whereKey($messageId)->where('room_id', $roomId)
-            ->where('direction', MessageDirection::Outbound)->where('status', OutboundStatus::Unknown)->exists();
+        $message = Str::isUuid($messageId)
+            ? RoomMessage::query()->whereKey($messageId)->where('room_id', $roomId)->where('direction', MessageDirection::Outbound)->first()
+            : null;
+
+        return $message !== null && RequeueMessage::resendable($message, $reason);
     }
 
     /**
      * Jediné pravidlo výběru kanálu: kanál vstupu, na který zpráva odpovídá (`$replyTo`; `null` =
      * poslední příchozí zprávy místnosti), převedený modulem kanálu na kanál psané odpovědi (na
-     * hovor SMS, ADR 0036). Zmizelý vstup se nenahrazuje jinou zprávou.
+     * hovor SMS, ADR 0036). Zmizelý vstup se nenahrazuje jinou zprávou. Šablonu tahu na hovor
+     * neposílá: řekne ji Bára v hovoru (`spoken_in_call`, šev pro #45).
      *
      * @param  string|null  $replyTo  vstup místnosti, na který zpráva odpovídá
      */
@@ -72,7 +77,11 @@ final readonly class CustomerOutbox
             if ($inbound === null) {
                 return RefuseOutbound::nowhere($roomId, $replyTo);
             }
-            $channel = $this->channels->get($inbound->channel)->replyVia();
+            $source = $this->channels->get($inbound->channel);
+            if ($source->spokenReplies() && $content->partOfConversation()) {
+                return RefuseOutbound::spoken($roomId, $replyTo);
+            }
+            $channel = $source->replyVia();
 
             return new OutboundMessage($companyId, $roomId, $channel, $inbound->id, $content, $initiatedBy, $this->personas->of($companyId));
         });

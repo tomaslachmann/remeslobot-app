@@ -16,7 +16,8 @@ use App\Domain\Proposals\Types\Settlement;
 
 /**
  * Schválení: odložený příkaz, který čeká na souhlas (`{"text": …, "command": {"type": …,
- * "input": {…}}}`). Odpověď je `{"decision": "approve" | "decline"}`; souhlas je závazný
+ * "input": {…}}}`). Text je nepovinný: bez něj větu složí aplikace z typu a vstupu příkazu
+ * (jen odkazy, žádná kopie jména; rozhodnutí zakladatele 3. 11. 2026 k „Poslat znovu?“). Odpověď je `{"decision": "approve" | "decline"}`; souhlas je závazný
  * a u návrhu s podpisem ho musí podepsat zařízení. Podpis vyžaduje příkaz sám
  * ({@see DeferredCommand::requiresSignature()}), volající ho může jen přidat. Bez odpovědi nikdy nevyprší do
  * „schváleno“, jen po 24 h nabídne zrušení.
@@ -38,8 +39,11 @@ final readonly class ApprovalType implements ProposalType
 
     public function validate(array $payload, SubjectRef $subject): void
     {
-        PayloadFields::only($payload, ['text', 'command'], [], 'invalid_payload');
-        PayloadFields::text($payload, 'text', 'invalid_payload');
+        PayloadFields::only($payload, ['command'], ['text'], 'invalid_payload');
+
+        if (array_key_exists('text', $payload)) {
+            PayloadFields::text($payload, 'text', 'invalid_payload');
+        }
         $call = $this->call($payload);
         $this->command($call)->validate($call->input, $subject);
     }

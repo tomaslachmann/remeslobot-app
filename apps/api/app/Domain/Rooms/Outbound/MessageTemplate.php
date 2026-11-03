@@ -26,6 +26,12 @@ abstract readonly class MessageTemplate implements Named, OutboundContent
         return false;
     }
 
+    /** Šablona je odpověď tahu v rozhovoru. */
+    public function partOfConversation(): bool
+    {
+        return true;
+    }
+
     public function references(): array
     {
         return ['template' => $this->name()];

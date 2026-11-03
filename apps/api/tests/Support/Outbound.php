@@ -14,6 +14,7 @@ use App\Domain\Rooms\Outbound\ApprovedReply;
 use App\Domain\Rooms\Outbound\CustomerOutbox;
 use App\Domain\Rooms\Outbound\MessageTemplate;
 use App\Domain\Rooms\Outbound\Settings\SetInitiationWindow;
+use App\Domain\Rooms\Room;
 use App\Domain\Rooms\RoomMessage;
 use App\Domain\Rooms\RoomsServiceProvider;
 use App\Domain\Sms\Drivers\Fake\FakeSmsSender;
@@ -139,6 +140,14 @@ final class Outbound
         expect($result->ok())->toBeTrue((string) $result->reason);
 
         return self::message($company, CompanyActions::string($result->data['message_id'] ?? null, 'Zpráva se nezařadila.'));
+    }
+
+    /** Člověk místnosti. */
+    public static function roomPerson(Company $company, string $roomId): ?string
+    {
+        $personId = CompanyContext::run($company->id, fn () => Room::query()->whereKey($roomId)->value('person_id'));
+
+        return is_string($personId) ? $personId : null;
     }
 
     public static function message(Company $company, string $messageId): RoomMessage

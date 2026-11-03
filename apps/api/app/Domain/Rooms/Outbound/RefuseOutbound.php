@@ -19,6 +19,8 @@ final readonly class RefuseOutbound implements Action
 
     public const string NO_REPLY_CHANNEL = 'no_reply_channel';
 
+    public const string SPOKEN_IN_CALL = 'spoken_in_call';
+
     private function __construct(
         public string $roomId,
         public ?string $replyTo,
@@ -30,6 +32,15 @@ final readonly class RefuseOutbound implements Action
     public static function nowhere(string $roomId, ?string $replyTo): self
     {
         return new self($roomId, $replyTo, $replyTo === null ? self::NO_REPLY_CHANNEL : self::INPUT_GONE);
+    }
+
+    /**
+     * Odpověď tahu na hovor se říká v hovoru, ne SMS s oknem na vrácení (rozhodnutí zakladatele
+     * 3. 11. 2026: „Řekne to v hovoru, vzkaz předá“). Šev pro #45: modul hovoru ji řekne sám.
+     */
+    public static function spoken(string $roomId, ?string $replyTo): self
+    {
+        return new self($roomId, $replyTo, self::SPOKEN_IN_CALL, 'Odpověď na hovor řekne Bára v hovoru (#45), písemně se neposílá.');
     }
 
     /** Obsah zprávy nejde složit; kód a důvod jsou z odmítnutí obsahu. */

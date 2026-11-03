@@ -6,6 +6,7 @@ use App\Domain\Actions\Actions;
 use App\Domain\Actions\Actor;
 use App\Domain\Actions\Result;
 use App\Domain\Steps\Actions\RecordStep;
+use App\Domain\Steps\Actions\UpdateStepResult;
 
 /**
  * Deník parťáka (CONTEXT: Deník): jediný vstup pro zápis kroku. Do deníku jdou jen zápisy
@@ -19,5 +20,11 @@ final readonly class Steps
     public function record(Actor $actor, RecordStep $step, string $idempotencyKey): Result
     {
         return $this->actions->run($actor, $step, $idempotencyKey);
+    }
+
+    /** Doplní výsledek kroku, který pokračuje (stav odpovědi zákazníkovi). */
+    public function update(Actor $actor, UpdateStepResult $update, string $idempotencyKey): Result
+    {
+        return $this->actions->run($actor, $update, $idempotencyKey);
     }
 }

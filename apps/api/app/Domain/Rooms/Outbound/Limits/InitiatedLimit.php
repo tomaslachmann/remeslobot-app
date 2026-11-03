@@ -2,50 +2,47 @@
 
 namespace App\Domain\Rooms\Outbound\Limits;
 
-use App\Domain\Actions\Action;
-use App\Domain\Actions\Actor;
-use App\Domain\Actions\HardLimit;
-use App\Domain\Company\Company;
 use App\Domain\Rooms\MessageDirection;
-use App\Domain\Rooms\Outbound\Actions\QueueMessage;
+use App\Domain\Rooms\Outbound\Actions\ClaimMessage;
 use App\Domain\Rooms\Outbound\Origins\MessageOrigins;
+use App\Domain\Rooms\Outbound\OutboundStatus;
 use App\Domain\Rooms\RoomMessage;
-use App\Support\Database\TransactionLock;
-use Illuminate\Support\Str;
 
 /**
  * Pevná hranice: parťák témuž zákazníkovi (místnosti) sám zahájí nejvýš 3 zprávy za den
  * (K10). Den je kalendářní den v čase firmy, půlnoc–půlnoc (rozhodnutí zakladatele
- * 3. 11. 2026, bod 4), podle `local_date` při zařazení. Počítá jen původy, které se do stropu
- * počítají ({@see MessageOrigins::limited()}), a všechny jejich zprávy toho dne bez ohledu
- * na stav. Moje rozhodnutí (implementace): počítají se i vrácené a stažené, strop hlídá, jak
- * často parťák zkusí zákazníka oslovit; „zákazník“ je místnost (člověk má jednu).
+ * 3. 11. 2026, bod 4). Počítají se jen odeslané zprávy a den podle odeslání (rozhodnutí
+ * zakladatele 3. 11. 2026 k review #186: „Jen odeslané, den podle odeslání“); vrácené ani
+ * stažené ne. Počítá jen původy, které se do stropu počítají ({@see MessageOrigins::limited()}).
  *
- * Kontrola běží v transakci příkazu a drží zámek místnosti stropu až do commitu, takže dvě
- * souběžné zprávy se spočítají za sebou a čtvrtá neprojde ani v souběhu.
+ * Hlídá ji dispečer při převzetí ({@see ClaimMessage}), pod zámkem místnosti, takže dvě
+ * souběžná převzetí se spočítají za sebou a čtvrtá zpráva neodejde ani v souběhu. Moje
+ * rozhodnutí (implementace): za odeslanou se bere i zpráva, která se právě odesílá nebo
+ * o které se neví, jestli došla (`dispatching`, `unknown`), ať strop nepřekročí ani nejistota.
  */
-final readonly class InitiatedLimit implements HardLimit
+final readonly class InitiatedLimit
 {
     public const int PER_DAY = 3;
 
+    /** Důvod stažení zprávy nad stropem (`status_reason`). */
+    public const string REASON = 'initiated_limit';
+
     public function __construct(private MessageOrigins $origins) {}
 
-    public function check(Actor $actor, Action $action): ?string
+    /** Odešlo by `$message` dnes (`$localDate`, den firmy) zákazníkovi nad strop? Volá se pod zámkem místnosti. */
+    public function reached(RoomMessage $message, string $localDate): bool
     {
-        if (! $action instanceof QueueMessage || ! $this->origins->of($action->initiatedBy)->countsTowardLimit() || ! Str::isUuid($action->roomId)) {
-            return null;
+        if ($message->initiated_by === null || ! $this->origins->of($message->initiated_by)->countsTowardLimit()) {
+            return false;
         }
-        TransactionLock::acquire('outbound_limit', "{$actor->companyId}:{$action->roomId}");
-        $today = (string) Company::current()->timezone->localDate(now());
-        $count = RoomMessage::query()
-            ->where('room_id', $action->roomId)
+
+        return RoomMessage::query()
+            ->where('room_id', $message->room_id)
             ->where('direction', MessageDirection::Outbound)
             ->whereIn('initiated_by', $this->origins->limited())
-            ->where('local_date', $today)
-            ->count();
-
-        return $count >= self::PER_DAY
-            ? sprintf('Parťák dnes tomuto zákazníkovi sám napsal už %d zprávy, víc než %d za den sám nezahájí.', $count, self::PER_DAY)
-            : null;
+            ->whereIn('status', array_map(fn (OutboundStatus $status) => $status->value, OutboundStatus::left()))
+            ->where('local_date', $localDate)
+            ->whereKeyNot($message->id)
+            ->count() >= self::PER_DAY;
     }
 }

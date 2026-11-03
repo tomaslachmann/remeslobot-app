@@ -2,7 +2,6 @@
 
 namespace App\Domain\Rooms;
 
-use App\Domain\Actions\ActionsServiceProvider;
 use App\Domain\Events\EventsServiceProvider;
 use App\Domain\People\Identifiers\IdentifierTypes;
 use App\Domain\Rooms\Channels\Channel;
@@ -22,7 +21,6 @@ use App\Domain\Rooms\Outbound\Dispatch\DispatchCommand;
 use App\Domain\Rooms\Outbound\Events\MessageQueued;
 use App\Domain\Rooms\Outbound\Events\MessageStatusChanged;
 use App\Domain\Rooms\Outbound\Events\OutboundSettingsChanged;
-use App\Domain\Rooms\Outbound\Limits\InitiatedLimit;
 use App\Domain\Rooms\Outbound\Origins\Assistant\AssistantOrigin;
 use App\Domain\Rooms\Outbound\Origins\MessageOrigin;
 use App\Domain\Rooms\Outbound\Origins\MessageOrigins;
@@ -80,7 +78,6 @@ final class RoomsServiceProvider extends ServiceProvider
         $this->app->tag([AssistantOrigin::class, TradesmanOrigin::class, ReplyOrigin::class], self::ORIGINS);
         $this->app->singleton(MessageOrigins::class, fn (Application $app) => new MessageOrigins($app->tagged(self::ORIGINS)));
 
-        $this->app->tag([InitiatedLimit::class], ActionsServiceProvider::HARD_LIMITS);
         $this->app->tag([RecordMessageSteps::class], EventsServiceProvider::CONSUMERS);
         $this->app->bind(OutboundMessages::class, OutboundQueue::class);
 

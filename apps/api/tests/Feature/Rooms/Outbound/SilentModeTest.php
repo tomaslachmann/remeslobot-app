@@ -37,17 +37,21 @@ it('v režimu „mluvím jen já“ jiná šablona než předání zákazníkovi
 
     expect($result->data['code'] ?? null)->toBe('silent_mode')
         ->and(Outbound::outgoing($a, $customer['room']))->toBe([]);
-})->with(['storefront', 'phone'])->with([InitiatedBy::Reply, InitiatedBy::Assistant]);
+})->with(['storefront', 'sms'])->with([InitiatedBy::Reply, InitiatedBy::Assistant]);
 
-it('mluvím jen já + hovor: volající dostane šablonu předání (vzkaz a take_message řídí tah, #45)', function () {
+// Rozhodnutí zakladatele 3. 11. 2026: „Řekne to v hovoru, vzkaz předá“ (bez SMS a okna na vrácení, #45).
+it('mluvím jen já + hovor: šablona předání nejde SMS, Bára ji řekne v hovoru (šev pro #45)', function (bool $silent) {
     $a = Firmy::vytvor('Hájek podlahy');
     Outbound::at('2026-11-03 20:00');
     $call = Outbound::customer($a, 'phone');
-    Outbound::silent($a, $call['person']);
+    if ($silent) {
+        Outbound::silent($a, $call['person']);
+    }
 
-    $message = Outbound::queued($a, Outbound::send($a, $call['room'], new HandoffTemplate, InitiatedBy::Reply, $call['input']));
+    $result = Outbound::send($a, $call['room'], new HandoffTemplate, InitiatedBy::Reply, $call['input']);
     Outbound::dispatch('2026-11-03 20:01');
 
-    expect(Outbound::message($a, $message->id))->status->toBe(OutboundStatus::Sent)->channel->toBe('sms')
-        ->and(Outbound::sms()[0]['text'] ?? null)->toEndWith('Tohle vám řekne řemeslník sám, napíšu mu to.');
-});
+    expect($result->data['code'] ?? null)->toBe('spoken_in_call')
+        ->and(Outbound::outgoing($a, $call['room']))->toBe([])
+        ->and(Outbound::sms())->toBe([]);
+})->with(['mluvím jen já' => true, 'běžný režim' => false]);

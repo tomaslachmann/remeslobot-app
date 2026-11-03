@@ -10,8 +10,8 @@ use App\Domain\Rooms\InitiatedBy;
  * tahu `proposals.turn_id`), ne data od parťáka. Implementuje ho modul Assistant, ať Proposals
  * nezávisí na tazích.
  *
- * Moje rozhodnutí (manažer): hranice nesmí jít obejít daty od parťáka (zeď 22–06, tiché hodiny
- * ani strop zahajovaných zpráv). Zakladatel se ještě vyjádří (review #186, otázka 3).
+ * Rozhodnutí zakladatele 3. 11. 2026 (review #186): „Kód podle vzniku“; parťák původ nastavit
+ * nemůže, takže neobejde zeď 22–06, tiché hodiny ani strop zahajovaných zpráv.
  */
 interface TurnOrigins
 {

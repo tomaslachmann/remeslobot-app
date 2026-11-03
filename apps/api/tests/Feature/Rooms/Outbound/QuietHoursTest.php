@@ -46,17 +46,7 @@ it('řemeslník píše sám ve 20:00: odejde hned po okně na vrácení, tiché 
         ->and(Outbound::message($a, $message->id)->status)->toBe(OutboundStatus::Sent);
 });
 
-it('hovor ve 20:00: Bára odpoví, tiché hodiny odpověď nezdrží', function () {
-    $a = Firmy::vytvor('Hájek podlahy');
-    Outbound::at('2026-11-03 20:00');
-    $call = Outbound::customer($a, 'phone');
-    $message = Outbound::queued($a, Outbound::send($a, $call['room'], new HandoffTemplate, InitiatedBy::Reply, $call['input']));
-
-    Outbound::dispatch('2026-11-03 20:01');
-
-    expect($message->held_until)->toBeNull()
-        ->and(Outbound::message($a, $message->id)->status)->toBe(OutboundStatus::Sent);
-});
+// „Hovor ve 20:00: Bára odpoví“ řeší #45: odpověď na hovor zazní v hovoru (SilentModeTest, spoken_in_call).
 
 it('odpověď do výlohy odejde hned i v noci, pevná zeď platí jen pro zahajované zprávy', function (string $local) {
     $a = Firmy::vytvor('Hájek podlahy');

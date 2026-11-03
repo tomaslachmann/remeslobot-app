@@ -29,4 +29,16 @@ final class EmailChannel implements Channel
     {
         return true;
     }
+
+    /** E-mail starší 24 h sám neodejde, rozhodne řemeslník (rozhodnutí zakladatele 3. 11. 2026). */
+    public function maxQueueHours(): int
+    {
+        return 24;
+    }
+
+    /** Odpověď v rozhovoru se píše. */
+    public function spokenReplies(): bool
+    {
+        return false;
+    }
 }

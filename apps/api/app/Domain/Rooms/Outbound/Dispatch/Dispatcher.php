@@ -27,7 +27,7 @@ use Throwable;
  * naslepo: dohledá se u poskytovatele, nejvýš {@see self::LOOKUPS}× (jednou za běh plánovače),
  * a když ani to neukáže výsledek, řemeslník dostane „Poslat znovu?“ (rozhodnutí zakladatele
  * 3. 11. 2026, bod 5). Zpráva, která zůstala `dispatching` po pádu workeru, je `unknown` taky.
- * Moje rozhodnutí (implementace): tři dohledání po minutě a 5 minut na zaseknuté odesílání.
+ * Tři dohledání po minutě a 5 minut na zaseknuté odesílání schválil zakladatel (3. 11. 2026).
  */
 final readonly class Dispatcher
 {
@@ -84,6 +84,7 @@ final readonly class Dispatcher
     private function dispatch(RoomMessage $message, Transport $transport): void
     {
         $claim = $this->actions->run(Actor::system($message->company_id), new ClaimMessage($message->id));
+        $this->ask($message, $claim);
         // Převzetí mohlo zprávě přidat oznámení AI: posílá se text uložený po převzetí.
         $claimed = $claim->ok() && ($claim->data['outcome'] ?? null) === 'dispatching'
             ? $this->load($message->company_id, $message->id)[0]
@@ -117,9 +118,25 @@ final readonly class Dispatcher
         }
         // Otázka dřív než poslední započtené dohledání: když se nezaloží, plánovač to zkusí znovu.
         if ($message->lookups + 1 >= self::LOOKUPS) {
-            $this->questions->deliveryUnknown($message);
+            $this->questions->resend($message);
         }
         $this->actions->run(Actor::system($message->company_id), new RecordLookup($message->id, $message->attempt));
+    }
+
+    /**
+     * Stažená zpráva, o které rozhodne řemeslník: nad stropem otázka, jinak „Poslat i tak?“.
+     * Moje rozhodnutí (implementace): když se otázka nezaloží, zpráva zůstane stažená a chyba se
+     * nahlásí; klíč návrhu je odvozený ze zprávy, opakování druhý nezaloží.
+     */
+    private function ask(RoomMessage $message, Result $claim): void
+    {
+        $reason = $claim->data['reason'] ?? null;
+
+        match ($claim->ok() ? $claim->data['ask'] ?? null : null) {
+            'limit' => $this->questions->limitReached($message->company_id, $message->room_id),
+            'resend' => $this->questions->resend($message, is_string($reason) ? $reason : null),
+            default => null,
+        };
     }
 
     private function record(RoomMessage $message, DispatchResult $result, string $step): Result

@@ -25,8 +25,8 @@ use App\Domain\Rooms\Outbound\CustomerOutbox;
  *
  * Původ z obsahu je jen tvrzení parťáka. Platí, jen když ho dovolí tah, který návrh založil
  * ({@see TurnOrigins}), a `reply` navíc jen s `reply_to_input_id`; jinak se zpráva bere jako
- * `assistant` (zeď 22–06, tiché hodiny, strop). Moje rozhodnutí (manažer): hranice nesmí jít
- * obejít daty od parťáka; zakladatel se ještě vyjádří (review #186, otázka 3).
+ * `assistant` (zeď 22–06, tiché hodiny, strop). Rozhodnutí zakladatele 3. 11. 2026 (review
+ * #186): „Kód podle vzniku“.
  *
  * Zprávu předá stejnou hranicí jako tah ({@see CustomerOutbox}): kanál, persona a oznámení AI
  * platí i pro schválenou odpověď. Vstup místnosti, na který odpověď odpovídá

@@ -29,4 +29,16 @@ final class SmsChannel implements Channel
     {
         return true;
     }
+
+    /** Zpráva čeká ve frontě bez omezení stáří. */
+    public function maxQueueHours(): ?int
+    {
+        return null;
+    }
+
+    /** Odpověď v rozhovoru se píše. */
+    public function spokenReplies(): bool
+    {
+        return false;
+    }
 }

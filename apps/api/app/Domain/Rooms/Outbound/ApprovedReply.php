@@ -42,6 +42,12 @@ final readonly class ApprovedReply implements OutboundContent
         return true;
     }
 
+    /** Schválená odpověď je psaná zpráva, i na vzkaz z hovoru (ADR 0036). */
+    public function partOfConversation(): bool
+    {
+        return false;
+    }
+
     public function references(): array
     {
         return ['proposal_id' => $this->proposalId, 'approved_by' => $this->approvedBy];

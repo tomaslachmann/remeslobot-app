@@ -17,14 +17,19 @@ use App\Domain\Rooms\RoomMessage;
 use Illuminate\Support\Str;
 
 /**
- * Zprávu ve stavu `unknown` zařadí znovu jako nový pokus: jen po souhlasu řemeslníka
- * (odložený příkaz `resend_message`, rozhodnutí zakladatele 3. 11. 2026, bod 5), nikdy sama.
- * Nový pokus má vlastní referenci u poskytovatele. Moje rozhodnutí (implementace): okno na
- * vrácení už nemá (řemeslník právě řekl „pošli“), tiché hodiny a přeověření zahajované zprávy
- * platí dál.
+ * Zprávu znovu zařadí jako nový pokus jen po souhlasu řemeslníka (odložený příkaz
+ * `resend_message`), nikdy sama:
+ * - `unknown` (rozhodnutí zakladatele 3. 11. 2026, bod 5): neví se, jestli došla;
+ * - `withdrawn`, kterou dispečer stáhl a rozhodnutí nechal řemeslníkovi ({@see ClaimMessage},
+ *   `ask = resend`): e-mail starší 24 h (rozhodnutí zakladatele 3. 11. 2026: „24 hodin, pak
+ *   otázka“), nebo opakované odeslání, když přeověření neprošlo (zákazník mezitím napsal).
+ *   Důvod v návrhu musí sedět na důvod stažení. Řemeslník řekl „pošli i tak“, proto se
+ *   pokus označí `confirmed_at` a stáří ani přeověření ho znovu nezastaví.
  *
- * Akci smí provést jen odložený příkaz schváleného návrhu „Poslat znovu?“ k této zprávě
- * (ověří ho sama, `not_approved`).
+ * Nový pokus má vlastní referenci u poskytovatele. Moje rozhodnutí (implementace): okno na
+ * vrácení už nemá (řemeslník právě řekl „pošli“), tiché hodiny a strop platí dál. Akci smí
+ * provést jen odložený příkaz schváleného návrhu „Poslat znovu?“ k této zprávě (ověří ho sama,
+ * `not_approved`).
  */
 final readonly class RequeueMessage implements Action
 {
@@ -32,6 +37,16 @@ final readonly class RequeueMessage implements Action
      * @param  string  $proposalId  schválený návrh „Poslat znovu?“ právě k této zprávě
      */
     public function __construct(public string $messageId, public string $proposalId) {}
+
+    /** Jde zprávu po souhlasu poslat znovu? `$reason` musí sedět na důvod stažení. */
+    public static function resendable(RoomMessage $message, ?string $reason): bool
+    {
+        return match ($message->status) {
+            OutboundStatus::Unknown => $reason === null,
+            OutboundStatus::Withdrawn => $reason !== null && $reason === $message->status_reason,
+            default => false,
+        };
+    }
 
     public function handle(ActionContext $context): array
     {
@@ -41,14 +56,18 @@ final readonly class RequeueMessage implements Action
             throw new Rejection('not_approved', 'Znovu jde poslat jen zprávu, kterou řemeslník schválil návrhem „Poslat znovu?“.');
         }
 
-        if ($message->status !== OutboundStatus::Unknown) {
-            throw new Rejection('not_unknown', 'Znovu jde poslat jen zprávu, o které se neví, jestli došla.', ['status' => $message->status?->value]);
+        $reason = $message->status === OutboundStatus::Withdrawn ? $message->status_reason : null;
+
+        if (! self::resendable($message, $reason)) {
+            throw new Rejection('not_resendable', 'Znovu jde poslat jen zprávu, o které se neví, jestli došla, nebo kterou dispečer stáhl s otázkou.', ['status' => $message->status?->value]);
         }
         StatusChange::apply($context, $message, OutboundStatus::Queued, [
             'attempt' => $message->attempt + 1,
             'lookups' => 0,
             'dispatch_after' => now(),
             'held_until' => null,
+            'status_reason' => null,
+            'confirmed_at' => $reason === null ? $message->confirmed_at : now(),
         ]);
 
         return ['message_id' => $message->id, 'attempt' => $message->attempt];

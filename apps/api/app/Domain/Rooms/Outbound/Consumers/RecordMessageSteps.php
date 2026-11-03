@@ -15,7 +15,8 @@ use App\Domain\Rooms\RoomMessage;
  * odeslaná zpráva je „udělal“, stažená před odesláním „zahodil“ s důvodem. Krok vzniká
  * z události změny stavu, která je v transakci se změnou, takže se po pádu workeru neztratí
  * (klíč kroku je odvozený ze zprávy, opakované zpracování ho nezapíše dvakrát). Zprávu
- * smazanou výmazem člověka přeskočí.
+ * smazanou výmazem člověka přeskočí. Schválená odpověď nový krok nedostane, jen změní stav kroku
+ * exekutora návrhu ({@see MessageSteps::replied()}).
  */
 final readonly class RecordMessageSteps implements Consumer
 {
@@ -40,6 +41,14 @@ final readonly class RecordMessageSteps implements Consumer
         $message = $status === null ? null : RoomMessage::query()->find($event->aggregateId);
 
         if ($message === null) {
+            return;
+        }
+        if ($message->proposal_id !== null) {
+            // Převzetí k odeslání stav kroku nemění, jen výsledek: odesláno, vráceno, neodešlo, nevím.
+            if ($status !== OutboundStatus::Dispatching) {
+                $this->steps->replied($message, $status);
+            }
+
             return;
         }
         match ($status) {

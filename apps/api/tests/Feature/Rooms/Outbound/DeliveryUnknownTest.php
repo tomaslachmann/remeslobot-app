@@ -1,12 +1,13 @@
 <?php
 
-use App\Domain\Assistant\Replies\HandoffTemplate;
 use App\Domain\Rooms\InitiatedBy;
+use App\Domain\Rooms\Outbound\ApprovedReply;
 use App\Domain\Rooms\Outbound\Dispatch\Dispatcher;
 use App\Domain\Rooms\Outbound\OutboundStatus;
 use Tests\Support\Firmy;
 use Tests\Support\Outbound;
 use Tests\Support\Outbound\TestTransport;
+use Tests\Support\Proposals;
 use Tests\Support\Rooms;
 
 /*
@@ -66,9 +67,9 @@ it('stav neznámé a ani dohledání neukáže výsledek: vznikne otázka „Nev
         ->and(Outbound::message($a, $message->id))->status->toBe(OutboundStatus::Unknown)->lookups->toBe(Dispatcher::LOOKUPS)
         ->and($proposals)->toHaveCount(1)
         ->and($proposals[0])->type->toBe('approval')->subject_id->toBe($message->room_id)
-        ->and($proposals[0]->payload)->toBe([
-            'text' => 'Nevím, jestli zpráva pro zákazníka Jan Novák došla. Poslat znovu?',
-            'command' => ['type' => 'resend_message', 'input' => ['message_id' => $message->id]],
+        // Jen odkazy, větu složí aplikace; jméno zákazníka se do návrhu nekopíruje (rozhodnutí zakladatele 3. 11. 2026).
+        ->and($proposals[0]->payload)->toEqual([
+            'command' => ['type' => 'resend_message', 'input' => ['message_id' => $message->id, 'person_id' => Outbound::roomPerson($a, $message->room_id)]],
         ]);
 });
 
@@ -90,7 +91,12 @@ it('SMS do místnosti bez čísla nemá kam odejít: selhalo s důvodem, bez ode
     $a = Firmy::vytvor('Hájek podlahy');
     Outbound::at('2026-11-03 10:00');
     $call = Rooms::hiddenCall($a, 'call-1');
-    $message = Outbound::queued($a, Outbound::send($a, (string) $call->roomId, new HandoffTemplate, InitiatedBy::Reply, $call->messageId));
+    // Schválená psaná odpověď na vzkaz jde SMS (ADR 0036); šablonu tahu by řekla Bára v hovoru (#45).
+    $proposal = Proposals::approval($a, (string) $call->roomId, ['type' => 'customer_reply', 'input' => [
+        'initiated_by' => 'reply', 'reply' => ['text' => 'Ozvu se.'], 'reply_to_input_id' => $call->messageId,
+    ]]);
+    $reply = new ApprovedReply($proposal, ['text' => 'Ozvu se.'], Proposals::tradesman($a));
+    $message = Outbound::queued($a, Outbound::send($a, (string) $call->roomId, $reply, InitiatedBy::Reply, $call->messageId));
 
     Outbound::dispatch('2026-11-03 10:01');
 

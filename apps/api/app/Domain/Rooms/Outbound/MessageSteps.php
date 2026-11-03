@@ -6,14 +6,20 @@ use App\Domain\Actions\Actor;
 use App\Domain\Actions\Result;
 use App\Domain\Rooms\RoomMessage;
 use App\Domain\Steps\Actions\RecordStep;
+use App\Domain\Steps\Actions\UpdateStepResult;
+use App\Domain\Steps\AssistantStep;
 use App\Domain\Steps\StepKind;
 use App\Domain\Steps\Steps;
 
 /**
  * Zprávy parťáka zákazníkovi v deníku (CONTEXT: Krok; ADR 0033: každá zpráva od parťáka je
- * krok s původem): odeslaná zpráva je „udělal“, zpráva, kterou zastavila pevná hranice nebo
- * přeověření, „zahodil“. Výsledek kroku nese zprávu, její původ a důvod; text ne. Klíč je
- * odvozený ze zprávy nebo záznamu příkazu, takže se krok nezapíše dvakrát.
+ * krok s původem): odeslaná zpráva je „udělal“, zpráva, kterou dispečer před odesláním stáhl
+ * (strop, přeověření, stáří), „zahodil“. Výsledek kroku nese zprávu, její původ a důvod; text
+ * ne. Klíč je odvozený ze zprávy, takže se krok nezapíše dvakrát.
+ *
+ * Schválená odpověď (zpráva s návrhem) má jediný krok, ten, který zapsal exekutor návrhu
+ * („odpověděl zákazníkovi“); mění se jen jeho stav: odesláno, vráceno, neodešlo (rozhodnutí
+ * zakladatele 3. 11. 2026: „Jeden krok se stavem“).
  */
 final readonly class MessageSteps
 {
@@ -40,15 +46,17 @@ final readonly class MessageSteps
         ], $invocationId, "outbound:{$message->id}:withdrawn:step");
     }
 
-    /** Pevná hranice zprávu odmítla dřív, než vznikla; krok odkazuje na záznam příkazu. */
-    public function refused(string $companyId, string $roomId, Result $refusal, string $initiatedBy): Result
+    /** Stav schválené odpovědi v kroku exekutora návrhu; krok chybí = návrh ještě nevyřízen, nic. */
+    public function replied(RoomMessage $message, OutboundStatus $status): ?Result
     {
-        return $this->record($companyId, StepKind::Discarded, null, [
-            'room_id' => $roomId,
-            'initiated_by' => $initiatedBy,
-            'outcome' => $refusal->outcome->value,
-            'reason' => $refusal->reason,
-        ], $refusal->invocationId, "outbound:refused:{$refusal->invocationId}:step");
+        $stepId = $message->proposal_id === null ? null : AssistantStep::query()
+            ->where('proposal_id', $message->proposal_id)->where('kind', StepKind::Did)->value('id');
+
+        return is_string($stepId) ? $this->steps->update(
+            Actor::system($message->company_id),
+            new UpdateStepResult($stepId, ['message_id' => $message->id, 'status' => $status->value, 'status_reason' => $message->status_reason]),
+            "outbound:{$message->id}:{$message->attempt}:{$status->value}:step",
+        ) : null;
     }
 
     /**

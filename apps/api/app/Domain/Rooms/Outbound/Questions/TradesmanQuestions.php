@@ -5,7 +5,6 @@ namespace App\Domain\Rooms\Outbound\Questions;
 use App\Domain\Actions\Actor;
 use App\Domain\Actions\Result;
 use App\Domain\Company\Company;
-use App\Domain\People\Person;
 use App\Domain\Proposals\Actions\RaiseProposal;
 use App\Domain\Proposals\Commands\ResendMessage\ResendMessageCommand;
 use App\Domain\Proposals\Proposals;
@@ -20,8 +19,9 @@ use App\Support\Tenancy\CompanyContext;
 
 /**
  * Co se odchozí zprávy ptají řemeslníka (návrh v místnosti zprávy, #31): po stropu
- * zahajovaných zpráv otázka (rozhodnutí zakladatele 3. 11. 2026, bod 3) a u zprávy, o které
- * se ani po dohledání neví, jestli došla, schválení „Poslat znovu?“ (bod 5). Klíč je odvozený
+ * zahajovaných zpráv otázka (rozhodnutí zakladatele 3. 11. 2026, bod 3), u zprávy, o které
+ * se ani po dohledání neví, jestli došla, schválení „Poslat znovu?“ (bod 5) a u zprávy, kterou
+ * dispečer stáhl s otázkou, „Poslat i tak?“. Klíč je odvozený
  * z podnětu, takže opakování druhý návrh nezaloží.
  */
 final readonly class TradesmanQuestions
@@ -29,7 +29,7 @@ final readonly class TradesmanQuestions
     public function __construct(private Proposals $proposals) {}
 
     /**
-     * Strop zahajovaných zpráv odmítl zprávu do místnosti. Moje rozhodnutí (implementace): jedna
+     * Strop zahajovaných zpráv stáhl zprávu do místnosti. Moje rozhodnutí (implementace): jedna
      * otázka na zákazníka a den firmy, ne na každou odmítnutou zprávu, ať řemeslníka nezahltí.
      */
     public function limitReached(string $companyId, string $roomId): Result
@@ -46,25 +46,22 @@ final readonly class TradesmanQuestions
     }
 
     /**
-     * Ani dohledání neukázalo, jestli pokus zprávy došel; znovu jen po souhlasu. Moje rozhodnutí
-     * (implementace): jméno zákazníka v 1. pádě („pro zákazníka Jan Novák“), ne skloňované
-     * („Novákovi“), protože kód češtinu neskloňuje (ADR 0041).
+     * Ani dohledání neukázalo, jestli pokus zprávy došel (`$reason = null`, „Poslat znovu?“), nebo
+     * ji dispečer stáhl a rozhodnutí nechal řemeslníkovi (`$reason`: `expired`, důvod
+     * přeověření; „Poslat i tak?“). Návrh nese jen odkazy (zprávu, člověka, důvod), větu složí
+     * aplikace (rozhodnutí zakladatele 3. 11. 2026: „Odkazy, větu složí aplikace“).
      */
-    public function deliveryUnknown(RoomMessage $message): Result
+    public function resend(RoomMessage $message, ?string $reason = null): Result
     {
-        $name = CompanyContext::run($message->company_id, fn () => Person::query()
-            ->whereKey(Room::query()->whereKey($message->room_id)->value('person_id'))
-            ->value('display_name'));
-        $text = is_string($name) && $name !== ''
-            ? "Nevím, jestli zpráva pro zákazníka {$name} došla. Poslat znovu?"
-            : 'Nevím, jestli zpráva zákazníkovi došla. Poslat znovu?';
+        $personId = CompanyContext::run($message->company_id, fn () => Room::query()->whereKey($message->room_id)->value('person_id'));
+        $input = ['message_id' => $message->id, 'person_id' => is_string($personId) ? $personId : null, ...($reason === null ? [] : ['reason' => $reason])];
 
         return $this->proposals->raise(Actor::assistant($message->company_id), new RaiseProposal(
             ApprovalType::NAME,
             RoomSubject::NAME,
             $message->room_id,
-            ['text' => $text, 'command' => ['type' => ResendMessageCommand::NAME, 'input' => ['message_id' => $message->id]]],
-            "outbound:{$message->id}:{$message->attempt}:unknown",
+            ['command' => ['type' => ResendMessageCommand::NAME, 'input' => $input]],
+            "outbound:{$message->id}:{$message->attempt}:".($reason ?? 'unknown'),
         ));
     }
 }

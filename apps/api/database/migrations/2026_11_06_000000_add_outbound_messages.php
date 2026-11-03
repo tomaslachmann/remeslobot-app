@@ -25,7 +25,7 @@ return new class extends Migration
             $table->timestampTz('dispatch_after', 6)->nullable();
             // Zahajovaná zpráva čeká na konec tichých hodin; před odesláním se přepočítá znovu.
             $table->timestampTz('held_until', 6)->nullable();
-            // Den firmy při zařazení (ADR 0038): podle něj se počítá strop zahajovaných zpráv.
+            // Den firmy při zařazení, při převzetí k odeslání den odeslání: podle něj se počítá strop.
             $table->date('local_date')->nullable();
             $table->string('idempotency_key')->nullable();
             // Příchozí zpráva, na kterou odpověď odpovídá: komu a na jaký kontakt ji poslat.
@@ -35,6 +35,8 @@ return new class extends Migration
             $table->string('status_reason', 32)->nullable();
             // Začíná text oznámením AI? Přidá ho až převzetí k odeslání, nejvýš jednou.
             $table->boolean('ai_disclosure')->default(false);
+            // Řemeslník potvrdil „Poslat i tak?“: stáří ani přeověření pokus znovu nezastaví.
+            $table->timestampTz('confirmed_at', 6)->nullable();
             // Šablona zprávy (stálé jméno), nebo návrh, kterým odpověď schválil řemeslník.
             $table->string('template', 32)->nullable();
             CompanyTable::foreign($table, 'proposal_id', 'proposals')->nullable();
@@ -127,7 +129,7 @@ return new class extends Migration
             $table->dropUnique(['company_id', 'idempotency_key']);
             $table->dropForeign(['company_id', 'proposal_id']);
             $table->dropIndex(['company_id', 'proposal_id']);
-            $table->dropColumn(['status', 'initiated_by', 'dispatch_after', 'held_until', 'local_date', 'idempotency_key', 'reply_to_id', 'status_reason', 'ai_disclosure', 'template', 'proposal_id', 'approved_by', 'attempt', 'lookups', 'delivered_at', 'read_at']);
+            $table->dropColumn(['status', 'initiated_by', 'dispatch_after', 'held_until', 'local_date', 'idempotency_key', 'reply_to_id', 'status_reason', 'ai_disclosure', 'confirmed_at', 'template', 'proposal_id', 'approved_by', 'attempt', 'lookups', 'delivered_at', 'read_at']);
         });
     }
 };

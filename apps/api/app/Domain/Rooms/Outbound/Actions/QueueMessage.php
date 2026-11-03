@@ -26,7 +26,7 @@ use App\Domain\Rooms\RoomMessage;
  * Zařadí odchozí zprávu parťáka do místnosti ve stavu `queued` (agregát zpráva, §9.4).
  * Odešle ji až dispečer po commitu: po konci okna na vrácení (mail a SMS 1 minuta, rozhodnutí
  * zakladatele 3. 11. 2026, bod 1; jinak hned) a u zahajované zprávy po konci tichých hodin.
- * Strop zahajovaných zpráv hlídá pevná hranice {@see InitiatedLimit} ještě před akcí.
+ * Strop zahajovaných zpráv počítá odeslané zprávy, hlídá ho až převzetí ({@see InitiatedLimit}).
  *
  * Režim „mluvím jen já“ pustí jen obsah, který smí ven bez řemeslníka (šablona předání,
  * schválená odpověď); jiný odmítne `silent_mode`.

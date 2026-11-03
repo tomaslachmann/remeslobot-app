@@ -30,4 +30,16 @@ final class PhoneChannel implements Channel
     {
         return false;
     }
+
+    /** Zpráva čeká ve frontě bez omezení stáří. */
+    public function maxQueueHours(): ?int
+    {
+        return null;
+    }
+
+    /** Odpověď parťáka během hovoru zazní v hovoru, ne SMS (rozhodnutí zakladatele 3. 11. 2026; řeší #45). */
+    public function spokenReplies(): bool
+    {
+        return true;
+    }
 }

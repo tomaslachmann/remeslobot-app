@@ -26,6 +26,12 @@ interface OutboundContent
     public function allowedWhenSilent(): bool;
 
     /**
+     * Je zpráva odpověď parťáka přímo v rozhovoru (šablona tahu)? V hovoru ji neposílá hranice
+     * psaně, řekne ji modul hovoru (#45). Psaná odpověď, kterou schválil řemeslník, ne.
+     */
+    public function partOfConversation(): bool;
+
+    /**
      * Odkud obsah je, v datech zprávy: šablona (`template`), nebo návrh a kdo ho schválil
      * (`proposal_id`, `approved_by`).
      *

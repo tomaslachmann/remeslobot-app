@@ -23,8 +23,18 @@ enum OutboundStatus: string
     case Delivered = 'delivered';
     case Read = 'read';
     case Failed = 'failed';
-    /** Zahajovaná zpráva před odesláním přestala platit (přeověření), neodešla. */
+    /** Dispečer ji před odesláním stáhl (přeověření, strop, stáří), neodešla; důvod je ve `status_reason`. */
     case Withdrawn = 'withdrawn';
+
+    /**
+     * Stavy, ve kterých zpráva odešla nebo mohla odejít; počítají se do stropu zahajovaných zpráv.
+     *
+     * @return list<self>
+     */
+    public static function left(): array
+    {
+        return [self::Dispatching, self::Sent, self::Unknown, self::Delivered, self::Read];
+    }
 
     /**
      * Stavy, ve kterých zpráva k zákazníkovi nedošla a nedojde; v historii místnosti pro model
@@ -58,7 +68,9 @@ enum OutboundStatus: string
             self::Unknown => [self::Sent, self::Failed, self::Queued],
             self::Sent => [self::Delivered, self::Failed],
             self::Delivered => [self::Read],
-            self::Undone, self::Read, self::Failed, self::Withdrawn => [],
+            // Staženou s otázkou řemeslníkovi („Poslat i tak?“) vrátí do fronty jen jeho souhlas.
+            self::Withdrawn => [self::Queued],
+            self::Undone, self::Read, self::Failed => [],
         }, true);
     }
 }

@@ -1,23 +1,12 @@
-import { test } from 'node:test';
+import { test, type TestContext } from 'node:test';
 import assert from 'node:assert/strict';
-import { mkdtempSync, mkdirSync, rmSync, writeFileSync } from 'node:fs';
-import { tmpdir } from 'node:os';
-import { dirname, join } from 'node:path';
-import { spawnSync, execFileSync } from 'node:child_process';
-import { fileURLToPath } from 'node:url';
+import { runScript, tempRepo } from './shared/temp-repo.ts';
 
-const script = fileURLToPath(new URL('./check-file-length.mjs', import.meta.url));
+const script = new URL('./check-file-length.ts', import.meta.url);
 
-function fixture(t) {
-  const root = mkdtempSync(join(tmpdir(), 'file-length-'));
-  t.after(() => rmSync(root, { recursive: true, force: true }));
-  execFileSync('git', ['init', '-q'], { cwd: root });
-  const write = (path, content) => {
-    const file = join(root, path);
-    mkdirSync(dirname(file), { recursive: true });
-    writeFileSync(file, content);
-  };
-  const run = () => spawnSync(process.execPath, [script, root], { encoding: 'utf8' });
+function fixture(t: TestContext) {
+  const { root, write } = tempRepo(t, 'file-length-');
+  const run = () => runScript(script, root);
   write('scripts/file-length-exceptions.json', '{}');
   return { write, run };
 }

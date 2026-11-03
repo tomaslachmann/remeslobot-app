@@ -1,0 +1,11 @@
+{
+  "extends": "../tsconfig.base.json",
+  // Skripty běží v Node bez build kroku (type stripping), proto jen mazatelná syntaxe
+  // a importy s příponou .ts. Kontroluje se i nástroj v docs/fable, který nemá vlastní balíček.
+  "include": ["**/*.ts", "../docs/fable/**/*.ts"],
+  "compilerOptions": {
+    "allowImportingTsExtensions": true,
+    "erasableSyntaxOnly": true,
+    "types": ["node"]
+  }
+}

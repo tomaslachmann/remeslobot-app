@@ -1,19 +1,7 @@
 <?php
 
 use App\Support\Queue\QueueWorkers;
-use Symfony\Component\Yaml\Yaml;
-
-/**
- * Služby z `docker-compose.yml` (v kontejneru připojený přes `DOCKER_COMPOSE_YML`).
- *
- * @return array<string, array<string, mixed>>
- */
-function composeServices(): array
-{
-    $file = env('DOCKER_COMPOSE_YML', base_path('../../docker-compose.yml'));
-
-    return Yaml::parseFile($file)['services'];
-}
+use Tests\Support\Compose\ComposeFile;
 
 /** Doba v zápisu Compose (`210s`, `3m30s`) v sekundách. */
 function composeSeconds(string $duration): int
@@ -24,7 +12,7 @@ function composeSeconds(string $duration): int
 }
 
 it('každá fronta z konfigurace má v docker-compose svůj worker', function () {
-    $services = composeServices();
+    $services = ComposeFile::services();
     $workers = app(QueueWorkers::class);
 
     foreach ($workers->queues() as $queue) {

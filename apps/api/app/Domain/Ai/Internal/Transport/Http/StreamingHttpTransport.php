@@ -3,6 +3,8 @@
 namespace App\Domain\Ai\Internal\Transport\Http;
 
 use App\Domain\Ai\Internal\Provider\ProviderRequest;
+use App\Domain\Ai\Internal\Transport\Deadline;
+use App\Domain\Ai\Internal\Transport\DeadlineStreamFactory;
 use App\Domain\Ai\Internal\Transport\SseEvent;
 use App\Domain\Ai\Internal\Transport\SseReader;
 use App\Domain\Ai\Internal\Transport\Transport;
@@ -27,7 +29,7 @@ final readonly class StreamingHttpTransport implements Transport
 
     /**
      * @param  string  $baseUrl  adresa endpointu formátu (např. `https://api.anthropic.com`)
-     * @param  int  $timeout  sekundy na navázání spojení a přijetí hlaviček
+     * @param  int  $timeout  sekundy na celé volání včetně opakování a streamu
      * @param  int  $connectTimeout  sekundy na navázání spojení
      * @param  int  $readTimeout  nejdelší ticho ve streamu, v sekundách
      */
@@ -45,16 +47,34 @@ final readonly class StreamingHttpTransport implements Transport
      */
     public function stream(ProviderRequest $request): Generator
     {
-        $response = Http::baseUrl($this->baseUrl)
-            ->withHeaders($this->authentication->headers())
-            ->accept('text/event-stream')
-            ->withHeaders($request->headers)
-            ->withBody($request->body, 'application/json')
-            ->timeout($this->timeout)
-            ->connectTimeout($this->connectTimeout)
-            ->withOptions(['stream' => true, 'read_timeout' => $this->readTimeout])
-            ->retry($this->maxRetries + 1, self::delay(...), self::retryable(...), throw: false)
-            ->post($request->path);
+        // Jeden rozpočet zahrnuje i připojení, čekání před opakováním a všechny pokusy.
+        $deadline = new Deadline($this->timeout);
+        try {
+            $response = retry($this->maxRetries + 1, function (int $attempt) use ($request, $deadline) {
+                $remaining = $deadline->remaining();
+                $response = Http::baseUrl($this->baseUrl)
+                    ->withHeaders($this->authentication->headers())
+                    ->accept('text/event-stream')
+                    ->withHeaders($request->headers)
+                    ->withBody($request->body, 'application/json')
+                    ->timeout($remaining)
+                    ->connectTimeout(min($this->connectTimeout, $remaining))
+                    ->withOptions(['stream' => true, 'read_timeout' => $this->readTimeout,
+                        'stream_factory' => new DeadlineStreamFactory($deadline, $this->readTimeout)])
+                    ->post($request->path);
+                $deadline->remaining();
+                $failure = $response->toException();
+                if ($failure !== null && $attempt <= $this->maxRetries && self::retryable($failure)) {
+                    $response->throw();
+                }
+
+                return $response;
+            }, fn (int $attempt, Throwable $error) => min(self::delay($attempt, $error), (int) ceil($deadline->remaining() * 1000)), self::retryable(...));
+        } catch (Throwable $e) {
+            // Pokud doběhl termín při spojování, vrať jednotnou chybu celkového timeoutu.
+            $deadline->remaining();
+            throw $e;
+        }
 
         if (! $response->successful()) {
             throw TransportFailed::rejected($response->status(), $response->body());
@@ -65,7 +85,7 @@ final readonly class StreamingHttpTransport implements Transport
             throw TransportFailed::notStream($response->header('Content-Type'));
         }
 
-        yield from SseReader::read($response->toPsrResponse()->getBody());
+        yield from SseReader::read($response->toPsrResponse()->getBody(), $deadline);
     }
 
     private static function retryable(Throwable $e): bool

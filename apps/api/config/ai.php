@@ -31,7 +31,7 @@ return [
         'api_key' => env('ANTHROPIC_API_KEY'),
         // Volitelná základní URL; výchozí je https://api.anthropic.com.
         'base_url' => env('AI_ANTHROPIC_BASE_URL') ?: null,
-        // Sekundy: navázání spojení a odpověď s hlavičkami, navázání a ticho ve streamu.
+        // Sekundy: celé volání včetně opakování a streamu, navázání spojení a ticho ve streamu.
         'timeout' => (int) env('AI_ANTHROPIC_TIMEOUT', 60),
         'connect_timeout' => (int) env('AI_ANTHROPIC_CONNECT_TIMEOUT', 5),
         'read_timeout' => (int) env('AI_ANTHROPIC_READ_TIMEOUT', 30),

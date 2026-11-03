@@ -17,9 +17,9 @@ final class ListBlockedCommand extends Command
         $limit = max(1, min(500, (int) $this->option('limit')));
         $offset = max(0, (int) $this->option('offset'));
         $rows = array_map(fn (object $row) => [
-            $row->consumer, $row->company_id, $row->event_id ?? '-', $row->failed_seq, $row->failures, $row->retry_at,
+            $row->consumer, $row->company_id, $row->event_id ?? '-', $row->failed_seq, $row->failures, $row->status, $row->retry_at ?? '-',
         ], $consumers->blocked($limit, $offset));
-        $this->table(['Konzument', 'Firma', 'ID události', 'Pořadí', 'Selhání', 'Další pokus'], $rows);
+        $this->table(['Konzument', 'Firma', 'ID události', 'Pořadí', 'Selhání', 'Stav', 'Další pokus'], $rows);
 
         return self::SUCCESS;
     }

@@ -2,9 +2,10 @@
 
 namespace App\Domain\Events\Internal\Blocked;
 
-use App\Domain\Events\BlockedWriter;
 use App\Domain\Events\Internal\Position;
+use App\Support\Tenancy\CompanyContext;
 use Illuminate\Support\Facades\DB;
+use Illuminate\Support\Str;
 use LogicException;
 use stdClass;
 
@@ -20,9 +21,13 @@ final class BlockedCompanies
         return $rows;
     }
 
-    public static function find(string $consumer): ?stdClass
+    public static function find(string $consumer, bool $due = false): ?stdClass
     {
-        $row = DB::table('event_consumer_blocks')->where('consumer', $consumer)->first();
+        $query = DB::table('event_consumer_blocks')->where('consumer', $consumer);
+        if ($due) {
+            $query->where('status', 'retrying')->where('retry_at', '<=', DB::raw('now()'));
+        }
+        $row = $query->first();
 
         return $row instanceof stdClass ? $row : null;
     }
@@ -38,21 +43,28 @@ final class BlockedCompanies
 
     public static function block(string $company, string $consumer, Position $from, Position $failed, int $failures): void
     {
-        app(BlockedWriter::class)->block($company, $consumer, $from->txId, $from->seq, $failed->seq, $failures);
+        DB::select('select event_consumer_block_insert(?::uuid, ?, ?::xid8, ?, ?)', [(string) Str::uuid7(), $consumer, $from->txId, $from->seq, $failed->seq]);
     }
 
     public static function advance(string $company, string $consumer, Position $position, int $nextSeq): void
     {
-        app(BlockedWriter::class)->advance($company, $consumer, $position->txId, $position->seq, $nextSeq);
+        DB::select('select event_consumer_block_advance(?, ?::xid8, ?, ?)', [$consumer, $position->txId, $position->seq, $nextSeq]);
     }
 
     public static function release(string $company, string $consumer): void
     {
-        app(BlockedWriter::class)->release($company, $consumer);
+        DB::select('select event_consumer_block_release(?)', [$consumer]);
     }
 
     public static function retry(string $company, string $consumer, ?int $failedSeq = null): bool
     {
-        return app(BlockedWriter::class)->retry($company, $consumer, $failedSeq);
+        return CompanyContext::run($company, fn () => DB::scalar('select event_consumer_block_retry(?)', [$consumer]) === true);
+    }
+
+    public static function fail(string $consumer, int $failedSeq, bool $internal): ?stdClass
+    {
+        $row = DB::selectOne('select * from event_consumer_block_fail(?, ?, ?)', [$consumer, $failedSeq, $internal]);
+
+        return $row instanceof stdClass ? $row : null;
     }
 }

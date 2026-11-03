@@ -28,16 +28,23 @@ final readonly class BlockedReplay
             }
             $next = null;
             $previous = null;
+            $failures = null;
+            $failedSeq = null;
             try {
-                $processed += (int) CompanyContext::run($entry->company_id, function () use ($consumer, $entry, $frontier, &$next, &$previous): bool {
+                $processed += (int) CompanyContext::run($entry->company_id, function () use ($consumer, $entry, $frontier, &$next, &$previous, &$failures, &$failedSeq): bool {
                     if (! Cursor::claim($consumer->name(), $frontier)) {
                         return false;
                     }
-                    $block = BlockedCompanies::find($consumer->name());
-                    if ($block === null || ! is_string($block->retry_at) || now()->parse($block->retry_at)->isFuture()) {
+                    $block = BlockedCompanies::find($consumer->name(), true);
+                    if ($block === null) {
                         return false;
                     }
+                    if (! is_numeric($block->failures ?? null) || ! is_numeric($block->failed_seq ?? null)) {
+                        throw new \RuntimeException('Neplatný stav odložené firmy.');
+                    }
                     $previous = BlockedCompanies::position($block);
+                    $failures = (int) $block->failures;
+                    $failedSeq = (int) $block->failed_seq;
                     Cursor::assertSameCluster($previous, $frontier);
                     $next = Cursor::companyPending($previous, $frontier);
                     if ($next === null) {
@@ -56,8 +63,8 @@ final readonly class BlockedReplay
                     return true;
                 });
             } catch (Throwable $e) {
-                if ($next instanceof Position && $previous instanceof Position) {
-                    $this->failed($consumer, $entry->company_id, $frontier, $previous, $next, $e);
+                if ($previous instanceof Position && $failures !== null && $failedSeq !== null) {
+                    $this->failed($consumer, $entry->company_id, $previous, $failures, $failedSeq, $next, $e);
                 } else {
                     report($e);
                 }
@@ -67,28 +74,32 @@ final readonly class BlockedReplay
         return $processed;
     }
 
-    private function failed(Consumer $consumer, string $company, Position $frontier, Position $previous, Position $failed, Throwable $e): void
+    private function failed(Consumer $consumer, string $company, Position $previous, int $failures, int $failedSeq, ?Position $failed, Throwable $e): void
     {
         try {
-            $newFailure = CompanyContext::run($company, function () use ($consumer, $company, $frontier, $previous, $failed): bool {
-                if (! Cursor::claim($consumer->name(), $frontier)) {
-                    return false;
+            $result = CompanyContext::run($company, function () use ($consumer, $previous, $failures, $failedSeq, $failed): ?object {
+                if (! Cursor::lock($consumer->name())) {
+                    return null;
                 }
                 $block = BlockedCompanies::find($consumer->name());
-                if ($block === null || BlockedCompanies::position($block) != $previous) {
-                    return false;
+                if ($block === null || ! is_numeric($block->failures ?? null) || BlockedCompanies::position($block) != $previous || (int) $block->failures !== $failures || $block->status !== 'retrying') {
+                    return null;
                 }
-                $new = is_numeric($block->failed_seq ?? null) && ((int) $block->failed_seq !== $failed->seq || (is_numeric($block->failures ?? null) && (int) $block->failures === 0));
-                BlockedCompanies::retry($company, $consumer->name(), $failed->seq);
 
-                return $new;
+                return BlockedCompanies::fail($consumer->name(), $failed instanceof Position ? $failed->seq : $failedSeq, $failed === null);
             });
-            if ($newFailure) {
-                report(ConsumerFailed::at($consumer->name(), $failed, $e));
+            if ($result === null) {
+                return;
+            }
+            if ($result->first_error) {
+                report($failed === null ? $e : ConsumerFailed::at($consumer->name(), $failed, $e));
+            }
+            if ($result->status === 'stopped') {
+                report(new ConsumerBlocked($consumer->name(), $company, $failed instanceof Position ? $failed->seq : $failedSeq));
             }
         } catch (Throwable $notRecorded) {
             report($notRecorded);
-            report(ConsumerFailed::at($consumer->name(), $failed, $e));
+            report($failed === null ? $e : ConsumerFailed::at($consumer->name(), $failed, $e));
         }
     }
 }

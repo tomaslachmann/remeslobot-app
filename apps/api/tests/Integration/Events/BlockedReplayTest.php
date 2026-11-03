@@ -65,7 +65,7 @@ it('provozní funkce poskytuje jen technický stav bez obsahu a není veřejná'
     $function = 'event_consumer_block_positions(text,boolean,integer,integer)';
     $rows = $consumer->blocked();
     expect($consumer->blocked(1, 1))->toBe([])
-        ->and(array_keys((array) $rows[0]))->toBe(['id', 'company_id', 'consumer', 'failed_seq', 'failures', 'retry_at', 'event_id'])
+        ->and(array_keys((array) $rows[0]))->toBe(['id', 'company_id', 'consumer', 'failed_seq', 'failures', 'retry_at', 'event_id', 'status'])
         ->and(DB::scalar('select has_function_privilege(?, ?, ?)', [Roles::RETENTION, $function, 'execute']))->toBeFalse()
         ->and(DB::scalar('select prosecdef from pg_proc where oid = ?::regprocedure', [$function]))->toBeTrue();
 });

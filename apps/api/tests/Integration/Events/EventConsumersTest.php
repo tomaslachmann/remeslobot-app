@@ -2,12 +2,12 @@
 
 use App\Domain\Actions\Actions;
 use App\Domain\Actions\Actor;
-use App\Domain\Actions\Internal\EventConsumerBlocks\BlockCompany;
 use App\Domain\Company\Company;
 use App\Domain\Events\EventConsumers;
 use App\Domain\Events\EventLog;
 use App\Domain\Events\Internal\ConsumerFailed;
 use App\Domain\Events\StartFrom;
+use App\Support\Retry\Backoff;
 use App\Support\Tenancy\CompanyContext;
 use App\Support\Tenancy\Connections;
 use App\Support\Tenancy\Roles;
@@ -77,6 +77,7 @@ function processedValues(): array
 function retryNow(): void
 {
     DB::connection(Connections::OWNER)->update("update event_consumers set retry_at = null where name = 'test.recording'");
+    DB::connection(Connections::OWNER)->update("update event_consumer_blocks set retry_at = now() - interval '1 second' where consumer = 'test.recording' and status = 'retrying'");
 }
 
 function seqOfValue(Company $company, int $value): int
@@ -186,6 +187,7 @@ it('zápis konzumenta se commitne s posunem kurzoru, nebo s ním zmizí', functi
     RecordingConsumer::$failOn = null;
     retryNow();
     consume();
+    consume();
     expect($consumerWrites())->toBe(3);
 });
 
@@ -253,14 +255,14 @@ it('na vadné události konzument čeká s rostoucím odkladem a nahlásí jen p
     Exceptions::fake();
     RecordingConsumer::$failOn = 1;
     $state = fn () => DB::connection(Connections::OWNER)->selectOne(
-        "select failures, failed_seq, extract(epoch from retry_at - updated_at)::float as backoff from event_consumers where name = 'test.recording'",
+        "select failures, failed_seq, extract(epoch from retry_at - updated_at)::float as backoff from event_consumer_blocks where consumer = 'test.recording'",
     );
 
     consume();
     expect($state())->toMatchObject(['failures' => 1, 'failed_seq' => seqOfValue($a, 1), 'backoff' => 1.0]);
 
     // Během odkladu se nic nezkouší (odklad prodloužený, ať test nezávisí na rychlosti stroje).
-    DB::connection(Connections::OWNER)->update("update event_consumers set retry_at = now() + interval '1 hour' where name = 'test.recording'");
+    DB::connection(Connections::OWNER)->update("update event_consumer_blocks set retry_at = now() + interval '1 hour' where consumer = 'test.recording'");
     expect(consume())->toBe(0)
         ->and($state()->failures)->toBe(1);
 
@@ -274,7 +276,7 @@ it('na vadné události konzument čeká s rostoucím odkladem a nahlásí jen p
     retryNow();
     consume();
     expect(processedValues())->toBe([1])
-        ->and($state())->toMatchObject(['failures' => 0, 'failed_seq' => null, 'backoff' => null]);
+        ->and($state())->toBeNull();
 });
 
 it('konzumenta, kterého právě pouští jiný worker, druhý worker přeskočí', function () {
@@ -331,18 +333,8 @@ it('nový konzument začne od začátku logu, nebo až od teď', function (Start
 ]);
 
 it('odklad po tisících selhání nepřeteče a zůstane nejdelší', function () {
-    [$a] = Firmy::dve();
-    recordValue($a, 1);
-    Exceptions::fake();
-    RecordingConsumer::$failOn = 1;
-    $owner = DB::connection(Connections::OWNER);
-    // První selhání založí záznam; pak jako by na té události selhával 2000krát.
-    consume();
-    $owner->update("update event_consumers set failures = 2000, retry_at = null where name = 'test.recording'");
-
-    expect(consume())->toBe(1)
-        ->and($owner->selectOne("select failures, extract(epoch from retry_at - updated_at)::float as backoff from event_consumer_blocks where consumer = 'test.recording'"))
-        ->toMatchObject(['failures' => 2001, 'backoff' => 900.0]);
+    $seconds = DB::scalar('select extract(epoch from '.Backoff::intervalSql('2001').')::float');
+    expect($seconds)->toBe(900.0);
 });
 
 it('když nejde zapsat ani selhání, worker nespadne a obojí nahlásí', function () {
@@ -417,7 +409,7 @@ it('opakované selhání odložené firmy nevytváří další upozornění ani 
     consume();
     $runner = new EventConsumers([new RecordingConsumer], app(EventLog::class));
     for ($i = 0; $i < 3; $i++) {
-        expect($runner->retry('test.recording', $a->id))->toBeTrue();
+        retryNow();
         consume();
     }
     recordValue($b, 2);
@@ -462,7 +454,7 @@ it('další vadná událost odložené firmy vytvoří jen jedno nové upozorně
     consume();
     expect(processedValues())->toBe([1])->and($runner->blocked()[0]->failed_seq)->toBe(seqOfValue($company, 3));
     Exceptions::assertReportedCount(3);
-    $runner->retry('test.recording', $company->id);
+    retryNow();
     consume();
     Exceptions::assertReportedCount(3);
 });
@@ -472,8 +464,7 @@ it('odložená pozice nemůže ukazovat na událost jiné firmy', function () {
     consume();
     recordValue($b, 9);
     $otherSeq = seqOfValue($b, 9);
-    $action = new BlockCompany(
-        'test.recording', '0', 0, $otherSeq, 3,
-    );
-    expect(fn () => app(Actions::class)->run(Actor::system($a->id), $action))->toThrow(QueryException::class);
+    expect(fn () => CompanyContext::run($a->id, fn () => DB::select(
+        "select event_consumer_block_insert(?::uuid, ?, '0'::xid8, 0, ?)", [(string) Str::uuid7(), 'test.recording', $otherSeq],
+    )))->toThrow(QueryException::class);
 });

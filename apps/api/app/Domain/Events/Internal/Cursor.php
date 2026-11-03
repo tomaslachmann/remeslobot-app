@@ -92,6 +92,11 @@ final class Cursor
         ) === true;
     }
 
+    public static function lock(string $consumer): bool
+    {
+        return DB::scalar('select pg_try_advisory_xact_lock(hashtextextended(?, 0))', ['event_consumer:'.$consumer]) === true;
+    }
+
     /**
      * Na konci transakce události posune kurzor, jen když pořád stojí na `$from`, a smaže
      * záznam o selhání.
@@ -116,10 +121,10 @@ final class Cursor
         $row = DB::selectOne(sprintf(<<<'SQL'
             update event_consumers c
             set failed_seq = ?, failures = n.failures, updated_at = now(), retry_at = now() + %s
-            from (select case when failed_seq = ? then failures + 1 else 1 end as failures from event_consumers where name = ?) n
+            from (select %s as failures from event_consumers where name = ?) n
             where c.name = ?
             returning c.failures
-            SQL, Backoff::intervalSql('n.failures')), [$at->seq, $at->seq, $consumer, $consumer]);
+            SQL, Backoff::intervalSql('n.failures'), Backoff::failuresSql('failed_seq', '?', 'failures')), [$at->seq, $at->seq, $consumer, $consumer]);
 
         return $row instanceof stdClass && is_int($row->failures) ? $row->failures : 1;
     }

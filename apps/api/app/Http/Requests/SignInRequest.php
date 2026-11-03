@@ -7,7 +7,6 @@ use App\Domain\Users\Consents\GivenConsents;
 use App\Domain\Users\Consents\RegistrationDocuments;
 use App\Domain\Users\DeviceInfo;
 use App\Domain\Users\DocumentViews\GivenDocuments;
-use App\Domain\Users\LegalDocuments\LegalText;
 use App\Domain\Users\LegalDocuments\TextReference;
 use App\Domain\Users\Platform;
 use App\Domain\Users\SignIn\SignInOrigin;
@@ -22,11 +21,9 @@ use Illuminate\Validation\Rule;
  */
 final class SignInRequest extends FormRequest
 {
-    private const string HASH_RULE = 'regex:/^'.LegalText::HASH_PATTERN.'$/';
-
     /**
      * Moje rozhodnutí (implementace): u souhlasů a textů registrace validace hlídá jen tvar
-     * (jméno z registru, verze jako text, otisk podle {@see LegalText::HASH_PATTERN}); zda
+     * (jméno z registru, verze jako text, otisk, {@see TextReferenceRules}); zda
      * jde o aktuální znění, rozhoduje registrace.
      *
      * @return array<string, mixed>
@@ -45,9 +42,7 @@ final class SignInRequest extends FormRequest
             // registrace odmítne (`consents_outdated`).
             'consents' => ['sometimes', 'array'],
             'consents.*' => ['required', 'array'],
-            'consents.*.name' => ['required', 'string', 'distinct', Rule::in(app(Consents::class)->names())],
-            'consents.*.version' => ['required', 'string', 'max:32'],
-            'consents.*.hash' => ['required', 'string', self::HASH_RULE],
+            ...TextReferenceRules::of('consents.*.', app(Consents::class)->names(), distinct: true),
             /**
              * Jen nový uživatel: verze a otisk textů obrazovky registrace, u kterých souhlasy
              * odškrtl. Posílají se oba údaje.
@@ -56,7 +51,7 @@ final class SignInRequest extends FormRequest
              */
             'registration_texts' => ['sometimes', 'array'],
             'registration_texts.version' => ['required_with:registration_texts', 'string', 'max:32'],
-            'registration_texts.hash' => ['required_with:registration_texts', 'string', self::HASH_RULE],
+            'registration_texts.hash' => ['required_with:registration_texts', 'string', TextReferenceRules::HASH],
             // Jen nový uživatel, nepovinné (nic neblokují, #178): dokumenty ze skupiny `documents`
             // (`GET /legal-documents`), které obrazovka registrace nabídla odkazem, každý s verzí
             // a otiskem znění. Mobil pošle každý nabídnutý dokument; chybějící ani znění, které
@@ -111,9 +106,7 @@ final class SignInRequest extends FormRequest
     {
         return [
             "{$field}.*" => ['required', 'array'],
-            "{$field}.*.name" => ['required', 'string', 'distinct', Rule::in(app(RegistrationDocuments::class)->otherNames())],
-            "{$field}.*.version" => ['required', 'string', 'max:32'],
-            "{$field}.*.hash" => ['required', 'string', self::HASH_RULE],
+            ...TextReferenceRules::of("{$field}.*.", app(RegistrationDocuments::class)->otherNames(), distinct: true),
         ];
     }
 

@@ -174,6 +174,30 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/me/document-views": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Zapíše, že si přihlášený uživatel otevřel dokument k přečtení (#342)
+         * @description Například informaci o zpracování údajů z účtu: jméno, verze a otisk znění, které aplikace
+         *     ukázala (`GET /legal-documents`, skupina `documents`). Server u uživatele zapíše svoje
+         *     hodnoty znění s časem otevření, mimo souhlasy; přijme i starší vydanou verzi. Opakované
+         *     otevření téhož znění jen posune čas otevření. Znění, které nesedí s žádným vydaným, je
+         *     odmítnutí `unknown_document_text`: aplikace má dokumenty načíst znovu.
+         */
+        post: operations["me.document-views"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/health": {
         parameters: {
             query?: never;
@@ -445,6 +469,18 @@ export interface components {
             platform: components["schemas"]["Platform"];
             /** @description APNs/FCM token; null = zařízení oznámení nechce. */
             push_token: string | null;
+        };
+        /**
+         * DocumentViewRequest
+         * @description Dokument k přečtení, který si přihlášený uživatel otevřel (#342): jméno ze skupiny `documents`
+         *     v `GET /legal-documents`, verze a otisk znění, které aplikace ukázala, ve stejném tvaru jako
+         *     `opened_documents` při registraci.
+         */
+        DocumentViewRequest: {
+            /** @enum {string} */
+            name: "privacy_notice";
+            version: string;
+            hash: string;
         };
         /** IdentityRequest */
         IdentityRequest: {
@@ -978,6 +1014,46 @@ export interface operations {
             };
             404: components["responses"]["NotFoundHttpException"];
             422: components["responses"]["ValidationException"];
+        };
+    };
+    "me.document-views": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["DocumentViewRequest"];
+            };
+        };
+        responses: {
+            /** @description No content */
+            204: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Odmítnutí s kódem (`code`). */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Rejection"];
+                };
+            };
+            /** @description Neplatný vstup (`errors`) nebo odmítnutí s kódem (`code`). */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ValidationError"] | components["schemas"]["Rejection"];
+                };
+            };
         };
     };
     health: {

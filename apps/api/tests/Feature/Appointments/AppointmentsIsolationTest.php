@@ -42,12 +42,13 @@ it('firma B nezmění termín firmy A: každý příkaz s jeho ID je 404', funct
         'propose' => fn () => $b->propose($b->tradesman(), $id, Appointments::slot('2026-11-12 09:00')),
         'decline' => fn () => $b->decline($b->customer(), $id),
         'cancel' => fn () => $b->cancel($b->tradesman(), $id),
+        'release' => fn () => $b->release($b->tradesman(), $id),
     };
 
     expect($run)->toThrow(ModelNotFoundException::class)
         ->and($a->load($id)->state)->toBe(AppointmentState::AwaitingCustomer)
         ->and($a->load($id)->version)->toBe(1);
-})->with(['confirm', 'propose', 'decline', 'cancel']);
+})->with(['confirm', 'propose', 'decline', 'cancel', 'release']);
 
 it('firma A nezaloží termín k zakázce ani pro pracovníka firmy B', function () {
     $a = Appointments::scene();

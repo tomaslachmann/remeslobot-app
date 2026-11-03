@@ -55,6 +55,12 @@ final class Appointment extends Model
         ];
     }
 
+    /** Začátek termínu (první části). */
+    public function startsAt(): CarbonImmutable
+    {
+        return $this->days()->firstOrFail()->starts_at;
+    }
+
     /**
      * @return HasMany<AppointmentDay, $this>
      */

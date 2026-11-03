@@ -3,6 +3,7 @@
 namespace App\Domain\Appointments\Booking;
 
 use App\Domain\Actions\Rejection;
+use App\Domain\Appointments\Calendar\AgreedAppointments;
 use App\Domain\Appointments\Calendar\StoredAppointments;
 use App\Domain\Appointments\Kinds\KindRule;
 use App\Domain\Calendar\Availability;
@@ -18,7 +19,9 @@ use Carbon\CarbonImmutable;
  * - leží ve volném okně člena. Okna se počítají jen proti domluveným termínům: čekající
  *   podržení se navzájem neblokují (rozhodnutí 3), srážku řeší otázka řemeslníkovi.
  *
- * Kontrola je před zápisem; souběh s domluveným termínem drží až databáze.
+ * Kontrola je před zápisem; souběh s domluveným termínem drží až databáze. Dokud nejsou
+ * napojené zdroje obsazení (#79) a nepřítomností (#80), čas z kalendáře nabídnout nejde
+ * (`calendar_sources_missing`; moje rozhodnutí (manažer): odmítnutí, ne prázdné zdroje).
  */
 final readonly class CalendarFit
 {
@@ -29,11 +32,11 @@ final readonly class CalendarFit
     ) {}
 
     /**
-     * @param  string|null  $except  přesouvaný termín, jehož čas přesun neblokuje
+     * @param  list<string>  $except  přesouvaný termín a jeho původní, jejichž čas přesun neblokuje
      *
-     * @throws Rejection `before_hold_deadline`, `calendar_not_configured`, `invalid_length`, `time_not_free`
+     * @throws Rejection `before_hold_deadline`, `calendar_sources_missing`, `calendar_not_configured`, `invalid_length`, `time_not_free`
      */
-    public function check(string $workerUserId, KindRule $kind, AppointmentTimes $times, CarbonImmutable $deadline, ?string $except): void
+    public function check(string $workerUserId, KindRule $kind, AppointmentTimes $times, CarbonImmutable $deadline, array $except = []): void
     {
         foreach ($times->ranges() as $range) {
             if ($range->start < $deadline) {
@@ -42,18 +45,20 @@ final readonly class CalendarFit
                 ]);
             }
         }
-        $snapshot = $this->calendar->snapshot($workerUserId, $times->span());
+        if (! $this->calendar->connected()) {
+            throw new Rejection('calendar_sources_missing', 'Kalendář ještě nezná obsazené časy a nepřítomnosti, čas z něj nabídnout nejde. Termín domluví řemeslník.');
+        }
+        $snapshot = $this->calendar->snapshot($workerUserId, $times->span(), new AgreedAppointments($this->appointments, $except));
         if ($snapshot instanceof CalendarNotConfigured) {
             throw new Rejection('calendar_not_configured', 'Firma ještě nemá nastavenou pracovní dobu.');
         }
         $minutes = $kind->offeredMinutes($snapshot);
-        $agreed = $snapshot->withAppointments($this->appointments->agreedFor($workerUserId, $snapshot->coverage, $except));
 
         foreach ($times->ranges() as $range) {
             if ($minutes !== null && (int) $range->start->diffInMinutes($range->end) !== $minutes) {
                 throw new Rejection('invalid_length', "Čas z kalendáře trvá {$minutes} minut.", ['minutes' => $minutes]);
             }
-            $windows = $this->availability->slots($agreed, $range);
+            $windows = $this->availability->slots($snapshot, $range);
             if (array_filter($windows, fn (TimeRange $window) => $window->contains($range)) === []) {
                 throw new Rejection('time_not_free', 'Ten čas v kalendáři volný není.');
             }

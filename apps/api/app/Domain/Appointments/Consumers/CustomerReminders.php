@@ -15,6 +15,8 @@ use App\Domain\Jobs\Job;
 use App\Domain\Rooms\InitiatedBy;
 use App\Domain\Rooms\Outbound\CustomerOutbox;
 use App\Domain\Rooms\Room;
+use Carbon\CarbonImmutable;
+use RuntimeException;
 
 /**
  * Jediná připomínka zákazníkovi k termínu, který čeká na jeho potvrzení (rozhodnutí zakladatele
@@ -23,8 +25,11 @@ use App\Domain\Rooms\Room;
  * {@see CustomerOutbox} (zápis v transakci, odeslání po commitu). Klíč je z ID události:
  * opakované zpracování druhou zprávu nepošle.
  *
- * Termín, který už nečeká na zákazníka, místnost bez zákazníka a odchozí zprávy, které ještě
- * nejsou napojené (#36), připomínku nemají.
+ * Termín, který už nečeká na zákazníka nebo jehož lhůta uplynula, a místnost bez zákazníka
+ * připomínku nemají. Dokud nejsou napojené odchozí zprávy (#36), konzument připomínku
+ * nespotřebuje: selže a firma se odloží (ADR 0038, #128), takže se připomínka po napojení
+ * přehraje (`events:retry`) a neztratí se. Po sloučení #186 je port zapojený trvale a tahle
+ * větev zmizí.
  */
 final readonly class CustomerReminders implements Consumer
 {
@@ -42,13 +47,17 @@ final readonly class CustomerReminders implements Consumer
 
     public function handle(StoredEvent $event): void
     {
-        if (! $event->is(AppointmentReminded::class) || ! $this->outbox->available()) {
+        if (! $event->is(AppointmentReminded::class)) {
             return;
+        }
+        if (! $this->outbox->available()) {
+            throw new RuntimeException('Odchozí zprávy (#36) nejsou napojené, připomínka termínu počká.');
         }
         $appointment = Appointment::query()->find($event->aggregateId);
         $job = $appointment === null ? null : Job::query()->find($appointment->job_id);
         $roomId = $job === null ? null : Room::query()->where('person_id', $job->customer_person_id)->value('id');
-        if ($appointment?->state !== AppointmentState::AwaitingCustomer || ! is_string($roomId)) {
+        $expired = $appointment?->hold_expires_at === null || $appointment->hold_expires_at <= CarbonImmutable::now();
+        if ($appointment?->state !== AppointmentState::AwaitingCustomer || $expired || ! is_string($roomId)) {
             return;
         }
 

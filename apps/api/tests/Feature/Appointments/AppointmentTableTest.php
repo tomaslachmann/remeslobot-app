@@ -200,9 +200,11 @@ it('systém po lhůtě termín čekající na zákazníka neuvolní, jen se jedn
     $scene = Appointments::scene();
     $id = $scene->held($scene->tradesman(), Appointments::slot('2026-11-11 09:00'));
 
+    $this->travelTo(Appointments::at('2026-11-10 09:00'));
+    Appointments::timers();
+    $this->travelTo(Appointments::at('2026-11-10 12:00'));
+    Appointments::timers();
     $this->travelTo(Appointments::at('2026-11-11 08:00'));
-    Appointments::timers();
-    Appointments::timers();
     Appointments::timers();
 
     expect($scene->load($id)->state)->toBe(AppointmentState::AwaitingCustomer)

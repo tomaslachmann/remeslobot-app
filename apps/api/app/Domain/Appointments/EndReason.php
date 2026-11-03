@@ -13,6 +13,8 @@ enum EndReason: string
     case Released = 'released';
     /** Domluvený termín zrušila jedna ze stran. */
     case Cancelled = 'cancelled';
+    /** Zákazník stáhl vlastní čekající žádost (rozhodnutí zakladatele k review #185, otázka 3). */
+    case Withdrawn = 'withdrawn';
     /** Domluvený termín nahradil potvrzený přesun. */
     case Superseded = 'superseded';
 }

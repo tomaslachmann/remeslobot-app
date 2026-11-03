@@ -2,13 +2,13 @@
 
 namespace App\Domain\Appointments\Events;
 
+use App\Domain\Appointments\Appointment;
 use App\Domain\Appointments\EndReason;
-use App\Domain\Events\EventType;
 use App\Domain\Events\LinksAggregates;
 use App\Domain\Events\Schema\Field;
 
 /** Domluvený termín skončil: zrušila ho jedna ze stran, nebo ho nahradil potvrzený přesun. */
-final class AppointmentCancelled implements ChangeNotice, EventType, LinksAggregates
+final class AppointmentCancelled implements ChangeNotice, LinksAggregates, TransitionEvent
 {
     use BelongsToAppointment;
 
@@ -34,5 +34,10 @@ final class AppointmentCancelled implements ChangeNotice, EventType, LinksAggreg
     public function noticeText(array $payload): ?string
     {
         return $payload['reason'] === EndReason::Cancelled->value ? 'Zákazník zrušil domluvený termín.' : null;
+    }
+
+    public function payloadOf(Appointment $appointment, ?string $superseded): array
+    {
+        return ['job_id' => $appointment->job_id, 'reason' => $appointment->end_reason?->value];
     }
 }

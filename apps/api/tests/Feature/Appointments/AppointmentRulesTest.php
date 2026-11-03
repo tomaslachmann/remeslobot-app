@@ -27,7 +27,7 @@ it('odmítne krok, který automat v tomto stavu nedovolí', function () {
 
     expect($result->outcome)->toBe(Outcome::Rejected)
         ->and($result->data)->toMatchArray(['code' => 'transition_not_allowed', 'command' => 'confirm', 'state' => 'awaiting_tradesman'])
-        ->and($scene->cancel($scene->customer(), $id)->data['code'])->toBe('transition_not_allowed')
+        ->and($scene->decline($scene->customer(), $id)->data['code'])->toBe('transition_not_allowed')
         ->and($scene->load($id)->state)->toBe(AppointmentState::AwaitingTradesman);
 });
 

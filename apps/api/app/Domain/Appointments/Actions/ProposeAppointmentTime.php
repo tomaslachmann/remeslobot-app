@@ -10,6 +10,7 @@ use App\Domain\Appointments\Appointment;
 use App\Domain\Appointments\Booking\AppointmentTimes;
 use App\Domain\Appointments\Booking\CalendarFit;
 use App\Domain\Appointments\Booking\HoldDeadline;
+use App\Domain\Appointments\Booking\OpenJob;
 use App\Domain\Appointments\Internal\AppointmentAccess;
 use App\Domain\Appointments\Internal\AppointmentRecords;
 use App\Domain\Appointments\Kinds\AppointmentKinds;
@@ -43,12 +44,15 @@ final readonly class ProposeAppointmentTime implements Action
         [$appointment, $party] = AppointmentAccess::locked($context, $this->appointmentId, $this->expectedVersion);
         $transition = Lifecycle::transition(Command::Propose, $appointment->state, $party->side());
         $proposer = $party->proposer() ?? throw new Rejection('not_a_party', 'Jiný čas navrhuje řemeslník nebo zákazník.');
+        $job = AggregateLookup::find(Job::class, $appointment->job_id);
+        app(OpenJob::class)->require($job);
         $kind = app(AppointmentKinds::class)->of($appointment->kind);
         $times = AppointmentTimes::of($this->during, Company::current()->timezone);
         $kind->validate($times->ranges());
         $deadline = app(HoldDeadline::class)->after(CarbonImmutable::now());
         if ($party->offersFromCalendar()) {
-            app(CalendarFit::class)->check($appointment->worker_user_id, $kind, $times, $deadline, $appointment->id);
+            $except = array_values(array_filter([$appointment->id, $appointment->replaces_appointment_id]));
+            app(CalendarFit::class)->check($appointment->worker_user_id, $kind, $times, $deadline, $except);
         }
 
         if (! $transition->replacement) {
@@ -64,7 +68,6 @@ final readonly class ProposeAppointmentTime implements Action
         if (is_string($pending)) {
             throw new Rejection('reschedule_pending', 'Přesun tohoto termínu už čeká na potvrzení.', ['appointment_id' => $pending]);
         }
-        $job = AggregateLookup::find(Job::class, $appointment->job_id);
         $replacement = AppointmentRecords::create($context, $job, $appointment->worker_user_id, $appointment->kind, $proposer, $times, $deadline, $appointment);
 
         return [

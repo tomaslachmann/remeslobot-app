@@ -5,6 +5,7 @@ namespace App\Domain\Appointments;
 use App\Domain\Actions\ActionsServiceProvider;
 use App\Domain\Appointments\Calendar\StoredAppointments;
 use App\Domain\Appointments\Consumers\CustomerReminders;
+use App\Domain\Appointments\Consumers\StaleQuestions;
 use App\Domain\Appointments\Consumers\TradesmanNotices;
 use App\Domain\Appointments\Consumers\TradesmanQuestions;
 use App\Domain\Appointments\Events\AppointmentAgreed;
@@ -68,7 +69,7 @@ final class AppointmentsServiceProvider extends ServiceProvider
             AppointmentRequested::class, AppointmentAgreed::class, AppointmentReleased::class,
             AppointmentCancelled::class, AppointmentReminded::class, AppointmentUnconfirmed::class,
         ], EventsServiceProvider::TYPES);
-        $this->app->tag([TradesmanQuestions::class, TradesmanNotices::class, CustomerReminders::class], EventsServiceProvider::CONSUMERS);
+        $this->app->tag([TradesmanQuestions::class, TradesmanNotices::class, CustomerReminders::class, StaleQuestions::class], EventsServiceProvider::CONSUMERS);
     }
 
     public function boot(): void

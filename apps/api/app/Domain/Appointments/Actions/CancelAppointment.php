@@ -9,6 +9,7 @@ use App\Domain\Appointments\Lifecycle\Command;
 
 /**
  * Kterákoli strana zruší domluvený termín; zákazník přes odkaz kdykoli (rozhodnutí zakladatele 4, v pilotu bez storno pravidel).
+ * Zákazník tím stáhne i vlastní čekající žádost (termín se uvolní, `withdrawn`).
  * Co aktér smí, rozhodne stavový automat podle strany aktéra.
  */
 final readonly class CancelAppointment implements Action

@@ -19,6 +19,9 @@ final readonly class EscalateUnconfirmed implements Timer
 {
     public const string NAME = 'escalate_unconfirmed';
 
+    /** Kolik minut po začátku termínu otázka ještě smí přijít (zpoždění plánovače). */
+    private const int GRACE_MINUTES = 5;
+
     public function name(): string
     {
         return self::NAME;
@@ -36,10 +39,17 @@ final readonly class EscalateUnconfirmed implements Timer
 
     public function fire(ActionContext $context, Appointment $appointment): void
     {
-        $appointment->fill(['escalated_at' => CarbonImmutable::now()]);
+        // Otázka nesmí přijít po začátku termínu (review #185, L4). Lhůta končí nejpozději jím,
+        // plánovač ji provede do pár minut; po delším výpadku, kdy termín už běží, se neptá
+        // a termín zůstane čekat. Tolerance i to, co pak s termínem, je moje rozhodnutí
+        // (implementace); zakladatel to nerozhodl.
+        $started = CarbonImmutable::now() > $appointment->startsAt()->addMinutes(self::GRACE_MINUTES);
+        $appointment->fill(['escalated_at' => $started ? null : CarbonImmutable::now()]);
         AppointmentRecords::schedule($appointment, null);
         AggregateVersion::advance($appointment, $appointment->version);
         $appointment->save();
-        $context->record(AppointmentUnconfirmed::class, $appointment->id, ['job_id' => $appointment->job_id]);
+        if (! $started) {
+            $context->record(AppointmentUnconfirmed::class, $appointment->id, ['job_id' => $appointment->job_id]);
+        }
     }
 }

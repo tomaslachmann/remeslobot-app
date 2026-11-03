@@ -7,14 +7,11 @@ use App\Domain\Actions\AggregateVersion;
 use App\Domain\Actions\LockedAggregate;
 use App\Domain\Appointments\Appointment;
 use App\Domain\Appointments\EndReason;
-use App\Domain\Appointments\Events\AppointmentAgreed;
 use App\Domain\Appointments\Events\AppointmentCancelled;
-use App\Domain\Appointments\Events\AppointmentReleased;
+use App\Domain\Appointments\Events\TransitionEvent;
 use App\Domain\Appointments\Lifecycle\Transition;
 use App\Domain\Appointments\Timers\AppointmentTimers;
 use App\Domain\Calendar\AppointmentState;
-use App\Domain\Events\EventType;
-use LogicException;
 
 /**
  * Přechody termínu do domluveného, uvolněného a zrušeného stavu podle automatu. Potvrzený
@@ -23,12 +20,21 @@ use LogicException;
  */
 final class AppointmentStates
 {
-    /** @return array{appointment_id: string, state: string, version: int} */
+    /**
+     * Přechod s událostí z řádku automatu. Návrh nového času sem nepatří (zapisuje ho
+     * {@see AppointmentRecords}); automat ho do domluveného, uvolněného ani zrušeného stavu nevede.
+     *
+     * @return array{appointment_id: string, state: string, version: int}
+     */
     public static function apply(ActionContext $context, Appointment $appointment, Transition $transition): array
     {
         $superseded = $transition->to === AppointmentState::Agreed ? self::supersede($context, $appointment) : null;
         self::change($appointment, $transition->to, $transition->endReason);
-        $context->record(...self::event($appointment, $transition->endReason, $superseded));
+        if ($transition->event !== null) {
+            /** @var TransitionEvent $event */
+            $event = app($transition->event);
+            $context->record($transition->event, $appointment->id, $event->payloadOf($appointment, $superseded));
+        }
 
         return ['appointment_id' => $appointment->id, 'state' => $appointment->state->value, 'version' => $appointment->version];
     }
@@ -45,7 +51,7 @@ final class AppointmentStates
             return null;
         }
         self::change($original, AppointmentState::Cancelled, EndReason::Superseded);
-        $context->record(AppointmentCancelled::class, $original->id, ['job_id' => $original->job_id, 'reason' => EndReason::Superseded->value]);
+        $context->record(AppointmentCancelled::class, $original->id, (new AppointmentCancelled)->payloadOf($original, null));
 
         return $original->id;
     }
@@ -56,20 +62,5 @@ final class AppointmentStates
         AppointmentRecords::schedule($appointment, app(AppointmentTimers::class)->startingIn($state));
         AggregateVersion::advance($appointment, $appointment->version);
         AppointmentRecords::guarded(fn () => $appointment->save());
-    }
-
-    /**
-     * @return array{class-string<EventType>, string, array<string, mixed>}
-     */
-    private static function event(Appointment $appointment, ?EndReason $reason, ?string $superseded): array
-    {
-        $payload = ['job_id' => $appointment->job_id];
-
-        return match ($appointment->state) {
-            AppointmentState::Agreed => [AppointmentAgreed::class, $appointment->id, [...$payload, 'superseded_appointment_id' => $superseded]],
-            AppointmentState::Released => [AppointmentReleased::class, $appointment->id, [...$payload, 'reason' => $reason?->value]],
-            AppointmentState::Cancelled => [AppointmentCancelled::class, $appointment->id, [...$payload, 'reason' => $reason?->value]],
-            default => throw new LogicException("Do stavu {$appointment->state->value} vede jen nový čas, ne přechod."),
-        };
     }
 }

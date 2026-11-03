@@ -8,6 +8,7 @@ use App\Domain\Actions\Rejection;
 use App\Domain\Appointments\Appointment;
 use App\Domain\Appointments\AppointmentDay;
 use App\Domain\Appointments\Booking\AppointmentTimes;
+use App\Domain\Appointments\Calendar\StoredAppointments;
 use App\Domain\Appointments\Events\AppointmentRequested;
 use App\Domain\Appointments\Proposer;
 use App\Domain\Appointments\Timers\AppointmentTimers;
@@ -47,13 +48,13 @@ final class AppointmentRecords
             'kind' => $kind,
             'state' => $state,
             'proposed_by' => $proposer,
-            'hold_expires_at' => $deadline,
+            'hold_expires_at' => $times->expiry($deadline),
             'replaces_appointment_id' => $replaced?->id,
             'version' => 1,
         ]);
         self::schedule($appointment, app(AppointmentTimers::class)->startingIn($state));
         self::guarded(fn () => $appointment->save());
-        self::requested($context, $appointment, $times);
+        self::requested($context, $appointment, $times, true);
 
         return $appointment;
     }
@@ -65,14 +66,14 @@ final class AppointmentRecords
         $appointment->fill([
             'state' => $state,
             'proposed_by' => $proposer,
-            'hold_expires_at' => $deadline,
+            'hold_expires_at' => $times->expiry($deadline),
             'reminded_at' => null,
             'escalated_at' => null,
         ]);
         self::schedule($appointment, app(AppointmentTimers::class)->startingIn($state));
         AggregateVersion::advance($appointment, $appointment->version);
         self::guarded(fn () => $appointment->save());
-        self::requested($context, $appointment, $times);
+        self::requested($context, $appointment, $times, false);
     }
 
     /** Naplánuje časovač (nebo žádný); uloží volající. */
@@ -104,7 +105,8 @@ final class AppointmentRecords
         }
     }
 
-    private static function requested(ActionContext $context, Appointment $appointment, AppointmentTimes $times): void
+    /** @param bool $initial nový termín (`true`), nebo nový čas čekajícího termínu */
+    private static function requested(ActionContext $context, Appointment $appointment, AppointmentTimes $times, bool $initial): void
     {
         foreach ($times->days as [$range, $date]) {
             self::guarded(fn () => DB::insert(
@@ -119,31 +121,11 @@ final class AppointmentRecords
             'worker_user_id' => $appointment->worker_user_id,
             'kind' => $appointment->kind->value,
             'state' => $appointment->state->value,
+            'initial' => $initial,
             'replaces_appointment_id' => $appointment->replaces_appointment_id,
-            'collides_with_appointment_id' => self::collision($appointment, $times),
+            // Čte se až po zápisu částí: zámek pracovníka z hlídače částí drží do konce transakce,
+            // takže souběžné podržení stejného času uvidí to první.
+            'collides_with_appointment_id' => app(StoredAppointments::class)->heldOverlapping($appointment->worker_user_id, $times->ranges(), $appointment->id),
         ]);
-    }
-
-    /**
-     * Jiný čekající termín pracovníka, který se s časem překrývá (srážka dvou podržení). Čte se
-     * až po zápisu částí: zámek pracovníka z hlídače částí drží do konce transakce, takže
-     * souběžné podržení stejného času uvidí to první.
-     */
-    private static function collision(Appointment $appointment, AppointmentTimes $times): ?string
-    {
-        $awaiting = [AppointmentState::AwaitingTradesman->value, AppointmentState::AwaitingCustomer->value];
-        $day = AppointmentDay::query()
-            ->where('worker_user_id', $appointment->worker_user_id)
-            ->whereIn('state', $awaiting)
-            ->where('appointment_id', '<>', $appointment->id)
-            ->where(function ($query) use ($times) {
-                foreach ($times->ranges() as $range) {
-                    $query->orWhereRaw("during && tstzrange(?, ?, '[)')", [$range->start, $range->end]);
-                }
-            })
-            ->orderByRaw('lower(during)')
-            ->first();
-
-        return $day?->appointment_id;
     }
 }

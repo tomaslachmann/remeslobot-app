@@ -6,6 +6,7 @@ use App\Domain\Actions\Rejection;
 use App\Support\Time\LocalDate;
 use App\Support\Time\TimeRange;
 use App\Support\Time\Timezone;
+use Carbon\CarbonImmutable;
 
 /**
  * Části termínu, jak je přinese příkaz: neprázdný seznam úseků `[od, do)` seřazených bez
@@ -52,6 +53,15 @@ final readonly class AppointmentTimes
     public function ranges(): array
     {
         return array_map(fn (array $day) => $day[0], $this->days);
+    }
+
+    /**
+     * Lhůta na potvrzení termínu s tímto časem: 12:00 dalšího pracovního dne, nejpozději ale
+     * začátek termínu (zakladatel k review #185, otázka 6).
+     */
+    public function expiry(CarbonImmutable $deadline): CarbonImmutable
+    {
+        return min($deadline, $this->days[0][0]->start);
     }
 
     /** Celý rozsah od začátku první části do konce poslední. */

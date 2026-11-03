@@ -12,13 +12,11 @@ use App\Domain\Events\Consumer;
 use App\Domain\Events\StartFrom;
 use App\Domain\Events\StoredEvent;
 use App\Domain\Proposals\Actions\RaiseProposal;
-use App\Domain\Proposals\Proposals;
 use App\Domain\Proposals\Subjects\Appointment\AppointmentSubject;
 use App\Support\Time\TimeRange;
-use RuntimeException;
 
 /**
- * Otázky řemeslníkovi k termínům (návrhy přes {@see Proposals::raise()}, rozhodnutí zakladatele
+ * Otázky řemeslníkovi k termínům (návrhy přes {@see RaisedProposals}, rozhodnutí zakladatele
  * 3 a 6 v #27), založené z logu, takže se po pádu neztratí:
  * - srážka: nové podržení čeká na řemeslníka a překrývá jiné čekající → otázka s návrhem řešení
  *   (dřívější podržení čas dostane, pozdějšímu parťák nabídne 2 jiné volné časy);
@@ -30,7 +28,7 @@ use RuntimeException;
 final readonly class TradesmanQuestions implements Consumer
 {
     public function __construct(
-        private Proposals $proposals,
+        private RaisedProposals $proposals,
         private AlternativeSlots $alternatives,
     ) {}
 
@@ -83,11 +81,8 @@ final readonly class TradesmanQuestions implements Consumer
     /** @param array<string, mixed> $payload */
     private function raise(StoredEvent $event, Appointment $appointment, string $topic, array $payload): void
     {
-        $result = $this->proposals->raise(Actor::assistant($event->companyId), new RaiseProposal(
+        $this->proposals->raise(Actor::assistant($event->companyId), new RaiseProposal(
             'question', AppointmentSubject::NAME, $appointment->id, $payload, "appointment:{$appointment->id}:{$topic}:{$event->id}",
         ));
-        if (! $result->ok()) {
-            throw new RuntimeException("Otázku k termínu nejde založit: {$result->reason}");
-        }
     }
 }

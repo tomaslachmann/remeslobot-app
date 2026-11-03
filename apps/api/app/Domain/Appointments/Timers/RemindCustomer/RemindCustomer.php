@@ -17,7 +17,8 @@ use Carbon\CarbonImmutable;
  * Jedna připomínka zákazníkovi ráno v den lhůty (3 hodiny před ní, tedy v 9:00), aby ji stihl
  * potvrdit (rozhodnutí zakladatele 6; čas připomínky je moje rozhodnutí (implementace)). Zprávu pošle konzument události `appointment.reminded`
  * přes odchozí zprávy jako zahájenou parťákem (`initiated_by = assistant`): tiché hodiny i zeď
- * 22:00–06:00 hlídá #36. Pak čeká lhůta.
+ * 22:00–06:00 hlídá #36. Pak čeká lhůta. Lhůta končí nejpozději začátkem termínu, takže
+ * připomínka přijde vždy před ním.
  */
 final readonly class RemindCustomer implements Timer
 {
@@ -40,10 +41,15 @@ final readonly class RemindCustomer implements Timer
 
     public function fire(ActionContext $context, Appointment $appointment): void
     {
-        $appointment->fill(['reminded_at' => CarbonImmutable::now()]);
+        // Po výpadku plánovače, kdy lhůta (a s ní začátek termínu) už uplynula, se nepřipomíná:
+        // připomínka by přišla pozdě a hned za ní otázka řemeslníkovi (review #185, L4).
+        $late = $appointment->hold_expires_at === null || CarbonImmutable::now() >= $appointment->hold_expires_at;
+        $appointment->fill(['reminded_at' => $late ? null : CarbonImmutable::now()]);
         AppointmentRecords::schedule($appointment, app(AppointmentTimers::class)->get(EscalateUnconfirmed::NAME));
         AggregateVersion::advance($appointment, $appointment->version);
         $appointment->save();
-        $context->record(AppointmentReminded::class, $appointment->id, ['job_id' => $appointment->job_id]);
+        if (! $late) {
+            $context->record(AppointmentReminded::class, $appointment->id, ['job_id' => $appointment->job_id]);
+        }
     }
 }

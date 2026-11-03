@@ -64,13 +64,15 @@ return new class extends Migration
         DB::statement("alter table appointments add constraint appointments_kind_check check (kind in ('survey', 'work'))");
         DB::statement("alter table appointments add constraint appointments_state_check check (state in ('awaiting_tradesman', 'awaiting_customer', 'agreed', 'released', 'cancelled'))");
         DB::statement("alter table appointments add constraint appointments_proposed_by_check check (proposed_by in ('customer', 'assistant', 'tradesman'))");
-        DB::statement("alter table appointments add constraint appointments_end_reason_check check (end_reason in ('expired', 'declined', 'released', 'cancelled', 'superseded'))");
+        DB::statement("alter table appointments add constraint appointments_end_reason_check check (end_reason in ('expired', 'declined', 'released', 'withdrawn', 'cancelled', 'superseded'))");
         DB::statement("alter table appointments add constraint appointments_end_reason_required_check check ((state in ('released', 'cancelled')) = (end_reason is not null))");
         DB::statement('alter table appointments add constraint appointments_hold_check check (state not in '.self::AWAITING.' or hold_expires_at is not null)');
         DB::statement("alter table appointments add constraint appointments_timer_name_check check (timer ~ '".Named::PATTERN."')");
         DB::statement('alter table appointments add constraint appointments_timer_check check ((timer is null) = (timer_at is null))');
         DB::statement('alter table appointments add constraint appointments_version_check check (version >= 1)');
         DB::statement('create index appointments_timer_due on appointments (timer_at) where timer_at is not null');
+        // Jeden čekající přesun domluveného termínu; aplikace to hlídá pod zámkem původního, tohle je pojistka.
+        DB::statement('create unique index appointments_one_pending_reschedule on appointments (company_id, replaces_appointment_id) where state in '.self::AWAITING);
         CompanyTable::enableRls('appointments');
 
         Schema::create('appointment_days', function (Blueprint $table) {

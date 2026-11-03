@@ -9,6 +9,7 @@ use App\Domain\Actions\Rejection;
 use App\Domain\Appointments\Booking\AppointmentTimes;
 use App\Domain\Appointments\Booking\CalendarFit;
 use App\Domain\Appointments\Booking\HoldDeadline;
+use App\Domain\Appointments\Booking\OpenJob;
 use App\Domain\Appointments\Internal\AppointmentRecords;
 use App\Domain\Appointments\Kinds\AppointmentKinds;
 use App\Domain\Appointments\Parties\Parties;
@@ -16,7 +17,6 @@ use App\Domain\Calendar\AppointmentKind;
 use App\Domain\Company\Company;
 use App\Domain\Company\Membership;
 use App\Domain\Jobs\Job;
-use App\Domain\Jobs\JobStatusPolicy;
 use App\Support\Time\TimeRange;
 use Carbon\CarbonImmutable;
 use Illuminate\Database\Eloquent\ModelNotFoundException;
@@ -49,9 +49,7 @@ final readonly class HoldAppointment implements Action
         $proposer = $party->proposer() ?? throw new Rejection('not_a_party', 'Termín zakládá řemeslník, zákazník nebo parťák.');
         $job = AggregateLookup::find(Job::class, $this->jobId);
         $party->authorize($context->actor, $job);
-        if (! in_array($job->status, app(JobStatusPolicy::class)->openStatuses(), true)) {
-            throw new Rejection('job_closed', 'Uzavřená zakázka nový termín nemá.');
-        }
+        app(OpenJob::class)->require($job);
         if (Membership::activeFor($this->workerUserId) === null) {
             throw (new ModelNotFoundException)->setModel(Membership::class, [$this->workerUserId]);
         }
@@ -60,7 +58,7 @@ final readonly class HoldAppointment implements Action
         $kind->validate($times->ranges());
         $deadline = app(HoldDeadline::class)->after(CarbonImmutable::now());
         if ($party->offersFromCalendar()) {
-            app(CalendarFit::class)->check($this->workerUserId, $kind, $times, $deadline, null);
+            app(CalendarFit::class)->check($this->workerUserId, $kind, $times, $deadline);
         }
 
         $appointment = AppointmentRecords::create($context, $job, $this->workerUserId, $this->kind, $proposer, $times, $deadline);
@@ -68,7 +66,7 @@ final readonly class HoldAppointment implements Action
         return [
             'appointment_id' => $appointment->id,
             'state' => $appointment->state->value,
-            'hold_expires_at' => $deadline->toIso8601String(),
+            'hold_expires_at' => $appointment->hold_expires_at?->toIso8601String(),
             'version' => $appointment->version,
         ];
     }

@@ -9,8 +9,8 @@ use App\Domain\Events\LinksAggregates;
 use App\Domain\Events\Schema\Field;
 
 /**
- * Termín čeká na stranu (`state`) s novým časem: nové podržení, návrh jiného času, nebo
- * přesun domluveného termínu (`replaces_appointment_id`). `collides_with_appointment_id`
+ * Termín čeká na stranu (`state`) s novým časem: nový termín (`initial`, podržení nebo nabídka),
+ * návrh jiného času, nebo přesun domluveného termínu (`replaces_appointment_id`). `collides_with_appointment_id`
  * je jiný čekající termín pracovníka, který se s tímto časem překrývá (srážka, rozhodnutí 3).
  */
 final class AppointmentRequested implements ChangeNotice, EventType, LinksAggregates
@@ -34,6 +34,7 @@ final class AppointmentRequested implements ChangeNotice, EventType, LinksAggreg
             'worker_user_id' => Field::id(),
             'kind' => Field::oneOf(...AppointmentKind::cases()),
             'state' => Field::oneOf(AppointmentState::AwaitingTradesman, AppointmentState::AwaitingCustomer),
+            'initial' => Field::boolean(),
             'replaces_appointment_id' => Field::id()->nullable(),
             'collides_with_appointment_id' => Field::id()->nullable(),
         ];
@@ -41,8 +42,10 @@ final class AppointmentRequested implements ChangeNotice, EventType, LinksAggreg
 
     public function noticeText(array $payload): string
     {
-        return $payload['replaces_appointment_id'] === null
-            ? 'Zákazník navrhuje jiný čas termínu.'
-            : 'Zákazník chce domluvený termín přesunout. Původní termín platí, dokud přesun nepotvrdíš.';
+        return match (true) {
+            $payload['replaces_appointment_id'] !== null => 'Zákazník chce domluvený termín přesunout. Původní termín platí, dokud přesun nepotvrdíš.',
+            $payload['initial'] === true => 'Zákazník si vybral termín, čeká na tvoje potvrzení.',
+            default => 'Zákazník navrhuje jiný čas termínu.',
+        };
     }
 }

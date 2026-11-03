@@ -5,15 +5,20 @@ use App\Http\Controllers\Auth\NonceController;
 use App\Http\Controllers\Auth\PhoneCodeController;
 use App\Http\Controllers\Auth\SignInController;
 use App\Http\Controllers\Auth\SignOutController;
+use App\Http\Controllers\Company\BusinessRegisterController;
+use App\Http\Controllers\Company\CompanyDetailsController;
 use App\Http\Controllers\CompanyController;
 use App\Http\Controllers\DeviceController;
 use App\Http\Controllers\HealthController;
+use App\Http\Controllers\LegalDocumentsController;
 use App\Http\Controllers\MeController;
 use App\Http\Controllers\MyIdentityController;
 use App\Http\RateLimits;
 use Illuminate\Support\Facades\Route;
 
 Route::get('/health', HealthController::class)->name('health');
+// Před registrací, tedy bez přihlášení (#179).
+Route::get('/legal-documents', LegalDocumentsController::class)->name('legal-documents');
 
 // Limity přihlášení běží před middlewarem `user`, tedy mimo transakci požadavku (#13).
 $methods = app(SignInMethods::class)->names();
@@ -30,5 +35,16 @@ Route::middleware('user')->group(function () {
 
     Route::middleware('company')->group(function () {
         Route::get('/companies/{company}', [CompanyController::class, 'show'])->whereUuid('company')->name('companies.show');
+        // Údaje firmy (#74), pro obrazovky i seznámení (#75).
+        Route::get('/companies/{company}/details', [CompanyDetailsController::class, 'show'])->whereUuid('company')->name('companies.details.show');
+        Route::put('/companies/{company}/details', [CompanyDetailsController::class, 'update'])->whereUuid('company')->name('companies.details.update');
     });
+});
+
+// Dotazy do registru firem (#74) čekají na ARES mimo transakci požadavku (ActForCompanyWithoutTransaction).
+Route::middleware(['throttle:'.RateLimits::BUSINESS_REGISTER, 'company.without_transaction'])->group(function () {
+    Route::post('/companies/{company}/business-register/search', BusinessRegisterController::class)->whereUuid('company')
+        ->name('companies.business-register.search');
+    Route::put('/companies/{company}/details/from-register', [CompanyDetailsController::class, 'fromRegister'])->whereUuid('company')
+        ->name('companies.details.from-register');
 });

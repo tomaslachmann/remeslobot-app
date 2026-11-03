@@ -6,6 +6,7 @@ use App\Domain\Ai\Calls\ModelCalls;
 use App\Domain\Ai\Canonical\UnsupportedFormatVersion;
 use App\Domain\Ai\Message;
 use App\Domain\Ai\Model;
+use App\Domain\Ai\ModelFailed;
 use App\Domain\Ai\Prompt;
 use App\Domain\Ai\Reply;
 use App\Domain\Ai\ToolCall;
@@ -114,7 +115,15 @@ final readonly class TurnLoop
      */
     private function ask(AssistantTurn $turn, Prompt $prompt): array
     {
-        $reply = CompanyContext::actingFor($turn->companyId, fn () => $this->model->reply($prompt));
+        try {
+            $reply = CompanyContext::actingFor($turn->companyId, fn () => $this->model->reply($prompt));
+        } catch (ModelFailed $failure) {
+            if ($failure->callId !== null) {
+                $this->journal->recordFailure($turn, $failure->callId);
+            }
+
+            throw $failure;
+        }
 
         return [$reply, $this->journal->recordReply($turn, $reply->callId ?? throw new LogicException('Odpověď tahu nemá záznam volání.'))];
     }

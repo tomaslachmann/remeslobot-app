@@ -20,6 +20,14 @@ final class ActForCompany
     /** Atribut požadavku s rolí uživatele ve firmě ({@see MembershipRole}). */
     public const string ROLE = 'company_role';
 
+    /** Role uživatele ve firmě, kterou ověřil tento middleware; bez něj null. */
+    public static function role(Request $request): ?MembershipRole
+    {
+        $role = $request->attributes->get(self::ROLE);
+
+        return $role instanceof MembershipRole ? $role : null;
+    }
+
     public function handle(Request $request, Closure $next): Response
     {
         $company = $request->route('company');

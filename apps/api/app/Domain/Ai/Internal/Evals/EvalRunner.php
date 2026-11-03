@@ -53,6 +53,7 @@ final readonly class EvalRunner
         $call = $this->model->measure($case->prompt);
         // I odmítnutá odpověď (mimo schéma) utratila tokeny; report je ukáže.
         $reply = $call->received();
+        $usage = $call->usage();
         $failure = $call->failure();
         $failures = $failure !== null || $reply === null ? ["volání selhalo: {$failure?->getMessage()}"] : $case->expect->failures($reply);
 
@@ -61,8 +62,8 @@ final readonly class EvalRunner
             'passed' => $failures === [],
             'failures' => $failures,
             'latency_ms' => $call->latencyMs,
-            'input_tokens' => $reply->usage->inputTokens ?? 0,
-            'output_tokens' => $reply->usage->outputTokens ?? 0,
+            'input_tokens' => $usage->inputTokens ?? 0,
+            'output_tokens' => $usage->outputTokens ?? 0,
             'cost_microusd' => $call->costMicroUsd,
             'text' => $reply?->text() ?? '',
             'tools_called' => $reply?->toolNames() ?? [],

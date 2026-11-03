@@ -14,7 +14,7 @@ use Closure;
  * tak selže v konkrétním volání a zaznamená se jako jeho selhání; nerozbije sestavení
  * tříd, které si model jen nechávají injektovat.
  */
-final readonly class LazyModel implements Model
+final readonly class LazyModel implements Model, ObservesUsage
 {
     /**
      * @param  Closure(): Model  $resolve
@@ -24,6 +24,15 @@ final readonly class LazyModel implements Model
     public function reply(Prompt $prompt, ?Closure $onEvent = null): Reply
     {
         return ($this->resolve)()->reply($prompt, $onEvent);
+    }
+
+    public function replyWithUsage(Prompt $prompt, ?Closure $onEvent, Closure $onUsage): Reply
+    {
+        $inner = ($this->resolve)();
+
+        return $inner instanceof ObservesUsage
+            ? $inner->replyWithUsage($prompt, $onEvent, $onUsage)
+            : $inner->reply($prompt, $onEvent);
     }
 
     public function assertSupports(Thinking $thinking, ?Effort $effort = null): void

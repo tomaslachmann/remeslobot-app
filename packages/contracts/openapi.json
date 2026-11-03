@@ -595,7 +595,7 @@
                                         "consents": {
                                             "type": "array",
                                             "items": {
-                                                "$ref": "#/components/schemas/LegalDocumentResource"
+                                                "$ref": "#/components/schemas/ConsentResource"
                                             }
                                         },
                                         "registration_texts": {
@@ -1230,6 +1230,43 @@
                 ],
                 "title": "CompanyMembershipResource"
             },
+            "ConsentResource": {
+                "type": "object",
+                "properties": {
+                    "name": {
+                        "type": "string",
+                        "description": "Jm\u00e9no souhlasu; jde do `consents[].name` p\u0159i registraci.",
+                        "enum": [
+                            "terms",
+                            "ai_assistant"
+                        ]
+                    },
+                    "version": {
+                        "type": "string",
+                        "description": "Verze zn\u011bn\u00ed, nap\u0159\u00edklad `2026-11-03.1`; pos\u00edl\u00e1 se zp\u011bt p\u0159i registraci."
+                    },
+                    "language": {
+                        "type": "string",
+                        "description": "Jazyk zn\u011bn\u00ed (`cs`)."
+                    },
+                    "hash": {
+                        "type": "string",
+                        "description": "Otisk zn\u011bn\u00ed: SHA-256 nad UTF-8 bajty `content`, hex mal\u00fdmi p\u00edsmeny; pos\u00edl\u00e1 se zp\u011bt p\u0159i registraci."
+                    },
+                    "content": {
+                        "type": "string",
+                        "description": "Zn\u011bn\u00ed v Markdownu."
+                    }
+                },
+                "required": [
+                    "name",
+                    "version",
+                    "language",
+                    "hash",
+                    "content"
+                ],
+                "title": "ConsentResource"
+            },
             "ConversationDayResource": {
                 "type": "object",
                 "properties": {
@@ -1405,39 +1442,6 @@
                 },
                 "title": "IdentityRequest"
             },
-            "LegalDocumentResource": {
-                "type": "object",
-                "properties": {
-                    "name": {
-                        "type": "string",
-                        "description": "Jm\u00e9no dokumentu; u souhlasu jde do `consents[].name` p\u0159i registraci."
-                    },
-                    "version": {
-                        "type": "string",
-                        "description": "Verze zn\u011bn\u00ed, nap\u0159\u00edklad `2026-11-03.1`; pos\u00edl\u00e1 se zp\u011bt p\u0159i registraci."
-                    },
-                    "language": {
-                        "type": "string",
-                        "description": "Jazyk zn\u011bn\u00ed (`cs`)."
-                    },
-                    "hash": {
-                        "type": "string",
-                        "description": "Otisk zn\u011bn\u00ed: SHA-256 nad UTF-8 bajty `content`, hex mal\u00fdmi p\u00edsmeny; pos\u00edl\u00e1 se zp\u011bt p\u0159i registraci."
-                    },
-                    "content": {
-                        "type": "string",
-                        "description": "Zn\u011bn\u00ed v Markdownu."
-                    }
-                },
-                "required": [
-                    "name",
-                    "version",
-                    "language",
-                    "hash",
-                    "content"
-                ],
-                "title": "LegalDocumentResource"
-            },
             "LookupResource": {
                 "type": "object",
                 "properties": {
@@ -1511,7 +1515,10 @@
                 "properties": {
                     "name": {
                         "type": "string",
-                        "description": "Jm\u00e9no dokumentu; u souhlasu jde do `consents[].name` p\u0159i registraci."
+                        "description": "Jm\u00e9no dokumentu; jde do `documents[].name` a `opened_documents[].name` p\u0159i registraci.",
+                        "enum": [
+                            "privacy_notice"
+                        ]
                     },
                     "version": {
                         "type": "string",
@@ -1640,7 +1647,11 @@
                             "type": "object",
                             "properties": {
                                 "name": {
-                                    "type": "string"
+                                    "type": "string",
+                                    "enum": [
+                                        "terms",
+                                        "ai_assistant"
+                                    ]
                                 },
                                 "label": {
                                     "type": "string"
@@ -1675,7 +1686,7 @@
                 "properties": {
                     "name": {
                         "type": "string",
-                        "description": "Jm\u00e9no dokumentu; u souhlasu jde do `consents[].name` p\u0159i registraci."
+                        "description": "Jm\u00e9no dokumentu."
                     },
                     "version": {
                         "type": "string",

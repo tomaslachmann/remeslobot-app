@@ -3,6 +3,7 @@
 namespace App\Http\Resources;
 
 use App\Domain\Users\LegalDocuments\RegistrationScreenTexts;
+use App\Http\OpenApi\Names\Registries\ConsentName;
 use Illuminate\Http\Request;
 use Illuminate\Http\Resources\Json\JsonResource;
 
@@ -18,7 +19,11 @@ final class RegistrationScreenTextsResource extends JsonResource
     /** Bez obalu `data`, stejně jako ostatní odpovědi API. */
     public static $wrap = null;
 
-    /** @return array{title: string, explanation: string, consents: list<array{name: string, label: string}>, note: string, submit: string} */
+    /**
+     * `consents[].name` je v kontraktu výčet {@see ConsentName} z inline `@var` níž, PHPStan v něm vidí `string`.
+     *
+     * @return array{title: string, explanation: string, consents: list<array{name: string, label: string}>, note: string, submit: string}
+     */
     public function toArray(Request $request): array
     {
         $labels = $this->resource->consentLabels;
@@ -31,7 +36,7 @@ final class RegistrationScreenTextsResource extends JsonResource
             /**
              * Popisek nezaškrtnutého políčka každého povinného souhlasu; `name` je jméno souhlasu z `consents`, `label` prostý text, ne Markdown.
              *
-             * @var list<array{name: string, label: string}>
+             * @var list<array{name: ConsentName, label: string}>
              */
             'consents' => array_map(fn (string $name, string $label) => ['name' => $name, 'label' => $label], array_keys($labels), $labels),
             /** Informace pod políčky; prostý text, ne Markdown. */

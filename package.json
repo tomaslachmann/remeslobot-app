@@ -1,6 +1,7 @@
 {
   "name": "remeslobot",
   "private": true,
+  "type": "module",
   "packageManager": "pnpm@11.24.0",
   "scripts": {
     "dev": "test -f apps/api/.env || cp apps/api/.env.example apps/api/.env; docker volume create remeslobot-composer-cache > /dev/null && docker compose up -d && pnpm --filter @remeslobot/mobile ios",

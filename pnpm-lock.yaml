@@ -101,6 +101,12 @@ importers:
         specifier: ^7.13.0
         version: 7.13.0(typescript@6.0.3)
 
+  scripts:
+    devDependencies:
+      '@types/node':
+        specifier: ^26.6.6
+        version: 26.6.6
+
 packages:
 
   2g@1.0.1:

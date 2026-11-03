@@ -1757,6 +1757,7 @@
                     },
                     "documents": {
                         "type": "array",
+                        "description": "Jen nov\u00fd u\u017eivatel, nepovinn\u00e9 (nic neblokuj\u00ed, #178): dokumenty ze skupiny `documents`\n(`GET /legal-documents`), kter\u00e9 obrazovka registrace nab\u00eddla odkazem, ka\u017ed\u00fd s verz\u00ed\na otiskem zn\u011bn\u00ed. Mobil po\u0161le ka\u017ed\u00fd nab\u00eddnut\u00fd dokument; chyb\u011bj\u00edc\u00ed ani zn\u011bn\u00ed, kter\u00e9\nnesed\u00ed s \u017e\u00e1dn\u00fdm vydan\u00fdm, registraci neodm\u00edtne, jen se nezap\u00ed\u0161e.",
                         "items": {
                             "type": "object",
                             "properties": {
@@ -1785,6 +1786,7 @@
                     },
                     "opened_documents": {
                         "type": "array",
+                        "description": "Jen nov\u00fd u\u017eivatel, nepovinn\u00e9 (nic neblokuj\u00ed, #178): dokumenty ze skupiny `documents`\n(`GET /legal-documents`), kter\u00e9 si u\u017eivatel na obrazovce registrace otev\u0159el, ka\u017ed\u00fd\ns verz\u00ed a otiskem zn\u011bn\u00ed, kter\u00e9 vid\u011bl. Zn\u011bn\u00ed, kter\u00e9 nesed\u00ed s \u017e\u00e1dn\u00fdm vydan\u00fdm, se jen nezap\u00ed\u0161e.",
                         "items": {
                             "type": "object",
                             "properties": {

@@ -496,12 +496,23 @@ export interface components {
                 version: string;
                 hash: string;
             };
+            /**
+             * @description Jen nový uživatel, nepovinné (nic neblokují, #178): dokumenty ze skupiny `documents`
+             *     (`GET /legal-documents`), které obrazovka registrace nabídla odkazem, každý s verzí
+             *     a otiskem znění. Mobil pošle každý nabídnutý dokument; chybějící ani znění, které
+             *     nesedí s žádným vydaným, registraci neodmítne, jen se nezapíše.
+             */
             documents?: {
                 /** @enum {string} */
                 name: "privacy_notice";
                 version: string;
                 hash: string;
             }[];
+            /**
+             * @description Jen nový uživatel, nepovinné (nic neblokují, #178): dokumenty ze skupiny `documents`
+             *     (`GET /legal-documents`), které si uživatel na obrazovce registrace otevřel, každý
+             *     s verzí a otiskem znění, které viděl. Znění, které nesedí s žádným vydaným, se jen nezapíše.
+             */
             opened_documents?: {
                 /** @enum {string} */
                 name: "privacy_notice";

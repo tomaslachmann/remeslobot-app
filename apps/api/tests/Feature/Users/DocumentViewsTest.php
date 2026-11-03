@@ -142,6 +142,26 @@ it('bez dokumentů registrace projde a nic se nezapíše', function () {
     expect(documentViewsOf($response->json('user_id')))->toBe([]);
 });
 
+it('registrace bez nabídnutého dokumentu projde a zůstane po ní varování se jménem dokumentu', function (Closure $opened) {
+    Log::spy();
+
+    $response = registerOffering($this, [], $opened())->assertCreated();
+
+    expect(array_column(documentViewsOf($response->json('user_id')), 'offered_at'))->each->toBeNull();
+    Log::shouldHaveReceived('warning')->once()->withArgs(fn (string $message, array $context) => $context === ['document' => 'privacy_notice']);
+})->with([
+    'bez dokumentů' => [fn () => []],
+    'jen otevřený' => [fn () => [privacyNotice()]],
+]);
+
+it('nabídnutý dokument varování o chybějícím nabídnutí nezanechá', function () {
+    Log::spy();
+
+    registerOffering($this, [privacyNotice()])->assertCreated();
+
+    Log::shouldNotHaveReceived('warning', [Mockery::any(), ['document' => 'privacy_notice']]);
+});
+
 it('znění, které nesedí s žádným vydaným, registraci neblokuje, nezapíše se a zůstane po něm varování', function (Closure $change) {
     Log::spy();
     $wrong = $change(privacyNotice());

@@ -57,11 +57,16 @@ final class SignInRequest extends FormRequest
             'registration_texts.version' => ['required_with:registration_texts', 'string', 'max:32'],
             'registration_texts.hash' => ['required_with:registration_texts', 'string', self::HASH_RULE],
             // Jen nový uživatel, nepovinné (nic neblokují, #178): dokumenty ze skupiny `documents`
-            // (`GET /legal-documents`), které obrazovka registrace nabídla odkazem (`documents`)
-            // a které si uživatel otevřel (`opened_documents`), každý s verzí a otiskem znění.
-            // Znění, které nesedí s žádným vydaným, se jen nezapíše.
-            ...$this->documentRules('documents'),
-            ...$this->documentRules('opened_documents'),
+            // (`GET /legal-documents`), které obrazovka registrace nabídla odkazem, každý s verzí
+            // a otiskem znění. Mobil pošle každý nabídnutý dokument; chybějící ani znění, které
+            // nesedí s žádným vydaným, registraci neodmítne, jen se nezapíše.
+            'documents' => ['sometimes', 'array'],
+            ...$this->documentItemRules('documents'),
+            // Jen nový uživatel, nepovinné (nic neblokují, #178): dokumenty ze skupiny `documents`
+            // (`GET /legal-documents`), které si uživatel na obrazovce registrace otevřel, každý
+            // s verzí a otiskem znění, které viděl. Znění, které nesedí s žádným vydaným, se jen nezapíše.
+            'opened_documents' => ['sometimes', 'array'],
+            ...$this->documentItemRules('opened_documents'),
         ];
     }
 
@@ -95,14 +100,14 @@ final class SignInRequest extends FormRequest
     }
 
     /**
-     * Pravidla seznamu dokumentů k přečtení: každý jednou, jméno ze skupiny `documents`.
+     * Pravidla položek seznamu dokumentů k přečtení: každý jednou, jméno ze skupiny `documents`.
+     * Klíč seznamu s popisem pro kontrakt zůstává v {@see rules()}, Scramble čte popis jen u něj.
      *
      * @return array<string, list<mixed>>
      */
-    private function documentRules(string $field): array
+    private function documentItemRules(string $field): array
     {
         return [
-            $field => ['sometimes', 'array'],
             "{$field}.*" => ['required', 'array'],
             "{$field}.*.name" => ['required', 'string', 'distinct', Rule::in(app(RegistrationDocuments::class)->otherNames())],
             "{$field}.*.version" => ['required', 'string', 'max:32'],

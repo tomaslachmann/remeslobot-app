@@ -23,6 +23,8 @@ use Illuminate\Support\Str;
  * před vydáním nového (je to pravda o tom, co uživatel dostal). Verze a otisk, které nesedí
  * s žádným vydaným zněním, se nezapíšou a registraci neodmítnou; zůstane po nich varování
  * v logu (jméno dokumentu a poslaná verze, žádné osobní údaje), protože jde o chybu klienta.
+ * Stejně tak varování (jen jméno dokumentu) zůstane, když registrace nabídnuté znění dokumentu
+ * k přečtení vůbec neposlala: bez něj chybí záznam o nabídnutí a jinak by to nikdo nezjistil.
  * Zapisuje se jen uvnitř akce uživatele (RLS uživatelských tabulek).
  */
 final readonly class DocumentViews
@@ -37,6 +39,8 @@ final readonly class DocumentViews
         $rows = [];
 
         foreach ($this->documents->others() as $document) {
+            $this->warnIfNotOffered($document, $given);
+
             foreach (['offered_at' => $given->offered, 'opened_at' => $given->opened] as $column => $references) {
                 $text = $this->published($document, $references[$document->name()] ?? null);
 
@@ -51,6 +55,16 @@ final readonly class DocumentViews
         foreach ($rows as $row) {
             DB::table('user_document_views')->insert([
                 'id' => (string) Str::uuid7(), 'user_id' => $userId, ...$row, 'created_at' => $at, 'updated_at' => $at,
+            ]);
+        }
+    }
+
+    /** Varování, když klient nabídnuté znění dokumentu neposlal; registraci to neodmítá. */
+    private function warnIfNotOffered(ReadableDocument $document, GivenDocuments $given): void
+    {
+        if (! isset($given->offered[$document->name()])) {
+            Log::warning('Registrace neposlala nabídnuté znění dokumentu k přečtení, nabídnutí se nezapíše.', [
+                'document' => $document->name(),
             ]);
         }
     }

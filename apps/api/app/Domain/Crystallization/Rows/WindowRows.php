@@ -6,10 +6,9 @@ use App\Domain\Crystallization\Block;
 use App\Domain\Crystallization\Delta\Delta;
 use App\Domain\Crystallization\Delta\NewRow;
 use App\Domain\Crystallization\Delta\SlotChange;
-use App\Domain\Crystallization\Delta\SlotCorrection;
+use App\Domain\Crystallization\Delta\SlotEntry;
 use App\Domain\Crystallization\Discards\DiscardedEntry;
 use App\Domain\Crystallization\Discards\DiscardReason;
-use App\Domain\Crystallization\Slots\SlotQuestion;
 
 /**
  * Řádky jednoho okna (ADR 0042, M2; rozhodnutí 7 k PR #346: `row_id` přiděluje jen jádro).
@@ -72,7 +71,7 @@ final readonly class WindowRows
     }
 
     /**
-     * @template T of SlotChange|SlotCorrection|SlotQuestion
+     * @template T of SlotEntry
      *
      * @param  list<T>  $entries
      * @param  array<string, DiscardedEntry>  $discarded
@@ -104,7 +103,7 @@ final readonly class WindowRows
             return $this->known->canHold($key) ? $key : DiscardReason::UnknownRow;
         }
 
-        if (! array_key_exists($tmpId, $this->tmpRows) || $tmpId === '') {
+        if (! array_key_exists($tmpId, $this->tmpRows)) {
             return DiscardReason::UnknownRow;
         }
 

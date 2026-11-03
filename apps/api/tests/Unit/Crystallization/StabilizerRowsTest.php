@@ -119,6 +119,24 @@ test('nejasnost a změna nového řádku přes tmp_id ve stejném okně patří 
         ->and($run->block()->slot(RowSlot::key('r2', 'polozka'))->value)->toEqual(DictationRun::value('vinyl'));
 });
 
+test('odkaz přes tmp_id při víc nových řádcích v okně patří řádku s tímto tmp_id', function () {
+    $run = new DictationRun;
+    $run->window(rows: ['t1' => ['mnozstvi' => '1']]);
+    $result = $run->window(
+        questions: [RowSlot::newRowKey('t2', 'mnozstvi') => 'Tři, nebo čtyři?'],
+        rows: ['t1' => ['mnozstvi' => '2'], 't2' => ['mnozstvi' => '3']],
+    );
+    $second = $run->block()->slot(RowSlot::key('r3', 'mnozstvi'));
+
+    expect($result->discarded)->toBe([])
+        ->and($run->block()->rows())->toBe(['r1', 'r2', 'r3'])
+        ->and($second->state)->toBe(SlotState::Unclear)
+        ->and($second->value)->toEqual(DictationRun::value('3'))
+        ->and(array_map(fn (SlotQuestion $question) => $question->slot, $run->block()->questions()))->toBe([RowSlot::key('r3', 'mnozstvi')])
+        ->and($run->block()->slot(RowSlot::key('r2', 'mnozstvi'))->state)->toBe(SlotState::Candidate)
+        ->and($run->block()->slot(RowSlot::key('r2', 'mnozstvi'))->value)->toEqual(DictationRun::value('2'));
+});
+
 test('oprava přes tmp_id se přeloží na row_id a bez změny se zahodí', function () {
     $run = new DictationRun;
     $run->segment('dvě hodiny');
@@ -159,6 +177,10 @@ test('tmp_id víc nových řádků je nejednoznačný a odkaz na něj se zahodí
         ->and($run->block()->rows())->toBe(['r1', 'r2'])
         ->and($run->block()->slot(RowSlot::key('r2', 'mnozstvi'))->value)->toEqual(DictationRun::value('3'));
 });
+
+test('nový řádek bez tmp_id nevznikne', function () {
+    new NewRow('');
+})->throws(InvalidArgumentException::class, 'Nový řádek nemá tmp_id.');
 
 test('klíč slotu v řádku čte jen strukturovaný identifikátor', function () {
     expect(RowSlot::rowId(RowSlot::key('r1', 'mnozstvi')))->toBe('r1')

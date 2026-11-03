@@ -4,6 +4,7 @@ use App\Domain\Crystallization\Delta\Delta;
 use App\Domain\Crystallization\Delta\NewRow;
 use App\Domain\Crystallization\Delta\SlotChange;
 use App\Domain\Crystallization\Delta\SlotCorrection;
+use App\Domain\Crystallization\Delta\SlotEntry;
 use App\Domain\Crystallization\Rows\RowSlot;
 use App\Domain\Crystallization\Slots\Slot;
 use App\Domain\Crystallization\Slots\SlotQuestion;
@@ -21,7 +22,7 @@ use Tests\Support\Crystallization\FakeSentenceKind;
  * hodnota je ve `zmeny`. Kdy slot ztuhl a za kterým segmentem, neříká stabilizátor, ale
  * nezávislý stínový model v testu podle návrhu §3.3. Generátor míchá platné i neplatné opravy,
  * rozpory, nejasnosti, mazání, nevěrohodné hodnoty a zamčení, nové řádky s odkazy přes `tmp_id`
- * (i neznámý a nejednoznačný) a odkazy na `row_id` přidělený až v tomtéž okně. Které klíče
+ * (i víc řádků v okně, neznámý a nejednoznačný `tmp_id`) a odkazy na `row_id` přidělený až v tomtéž okně. Které klíče
  * okna patří kterému řádku, si stínový model odvozuje sám z §3.2 a rozhodnutí 7. Seed je
  * v chybové zprávě, případ jde zopakovat.
  */
@@ -29,6 +30,9 @@ use Tests\Support\Crystallization\FakeSentenceKind;
 const PROPERTY_SLOTS = ['kdo', 'mnozstvi', 'cena'];
 
 const PROPERTY_ROW_FIELD = 'mnozstvi';
+
+// `tmp_id` nových řádků: dva řádky okna dostanou různé, nebo (duplicita) stejné `tmp_id`.
+const PROPERTY_TMP_IDS = ['t1', 't2'];
 
 // Běhy mezer, tabulátor, konec řádku i pevná mezera: rozsah se počítá nad textem tak, jak je.
 const PROPERTY_TEXTS = ['dvě hodiny', 'ne počkej, tři', 'Novák  ne, Dvořák', "  dvě\thodiny ", "tři\u{00A0}\u{00A0}metry", "ne\n\npočkej", 'a pak ještě baterie za čtrnáct set'];
@@ -52,12 +56,12 @@ function randomDelta(Randomizer $random, DictationRun $run, array $rows): Delta
         ...PROPERTY_SLOTS,
         ...array_map(fn (string $row) => RowSlot::key($row, PROPERTY_ROW_FIELD), $rows),
         RowSlot::key('r'.(count($rows) + 1), PROPERTY_ROW_FIELD),
-        RowSlot::newRowKey('t1', PROPERTY_ROW_FIELD),
+        ...array_map(fn (string $tmpId) => RowSlot::newRowKey($tmpId, PROPERTY_ROW_FIELD), PROPERTY_TMP_IDS),
         RowSlot::newRowKey('t9', PROPERTY_ROW_FIELD),
     ];
 
-    for ($i = $random->getInt(0, 2) === 0 ? ($random->getInt(0, 9) === 0 ? 2 : 1) : 0; $i > 0; $i--) {
-        $newRows[] = new NewRow('t1', $random->getInt(0, 1) === 0 ? [] : [PROPERTY_ROW_FIELD => DictationRun::value((string) $random->getInt(1, 5))]);
+    for ($i = $random->getInt(0, 2) === 0 ? ($random->getInt(0, 4) === 0 ? 2 : 1) : 0; $i > 0; $i--) {
+        $newRows[] = new NewRow(PROPERTY_TMP_IDS[$random->getInt(0, count(PROPERTY_TMP_IDS) - 1)], $random->getInt(0, 1) === 0 ? [] : [PROPERTY_ROW_FIELD => DictationRun::value((string) $random->getInt(1, 5))]);
     }
 
     foreach ($slots as $slot) {
@@ -128,14 +132,14 @@ function shadowDelta(Delta $delta, array $rowsBefore, array $newRowIds): Delta
 /**
  * Položky delty k jednomu slotu.
  *
- * @template T of SlotChange|SlotCorrection|SlotQuestion
+ * @template T of SlotEntry
  *
  * @param  list<T>  $entries
  * @return list<T>
  */
 function entriesFor(array $entries, string $slot): array
 {
-    return array_values(array_filter($entries, fn (SlotChange|SlotCorrection|SlotQuestion $entry) => $entry->slot === $slot));
+    return array_values(array_filter($entries, fn (SlotEntry $entry) => $entry->slot === $slot));
 }
 
 /**
@@ -217,7 +221,7 @@ function expectedCorrected(Slot $old, Slot $new, Delta $delta): bool
 }
 
 test('stabilizátor odpovídá stínovému modelu a ztuhlý slot změní jen doložená oprava', function () {
-    $frozenChanges = $provenCorrections = $freezes = $rowFreezes = $newRowMentions = 0;
+    $frozenChanges = $provenCorrections = $freezes = $rowFreezes = $newRowMentions = $laterRowMentions = 0;
 
     for ($seed = 1; $seed <= 300; $seed++) {
         $random = new Randomizer(new Mt19937($seed));
@@ -248,8 +252,13 @@ test('stabilizátor odpovídá stínovému modelu a ztuhlý slot změní jen dol
                 $shadow[RowSlot::key($row, PROPERTY_ROW_FIELD)] = shadowEmpty();
             }
 
-            foreach ($raw->questions as $question) {
-                $newRowMentions += (int) (RowSlot::tmpId($question->slot) === 't1' && count($newRowIds) === 1);
+            // Odkazy přes `tmp_id`, který má v okně jediný řádek; zvlášť ty na jiný než první nový řádek.
+            $tmpIds = array_map(fn (NewRow $row) => $row->tmpId, $raw->newRows);
+            foreach ([...$raw->changes, ...$raw->questions] as $entry) {
+                $position = array_search(RowSlot::tmpId($entry->slot), $tmpIds, true);
+                $unique = $position !== false && count(array_keys($tmpIds, $tmpIds[$position], true)) === 1;
+                $newRowMentions += (int) $unique;
+                $laterRowMentions += (int) ($unique && $position > 0);
             }
 
             expect(array_map(fn (Slot $slot) => $slot->key, $after->slots()))->each->toBeIn(array_keys($shadow), "seed {$seed}, okno {$window}: vznikl slot, který okno nemohlo oslovit");
@@ -289,5 +298,5 @@ test('stabilizátor odpovídá stínovému modelu a ztuhlý slot změní jen dol
 
     // Generátor musí všechny větve opravdu projít, jinak property nic netvrdí.
     expect($frozenChanges)->toBeGreaterThan(20)->and($provenCorrections)->toBeGreaterThan(20)->and($freezes)->toBeGreaterThan(200)
-        ->and($rowFreezes)->toBeGreaterThan(50)->and($newRowMentions)->toBeGreaterThan(20);
+        ->and($rowFreezes)->toBeGreaterThan(50)->and($newRowMentions)->toBeGreaterThan(20)->and($laterRowMentions)->toBeGreaterThan(20);
 });

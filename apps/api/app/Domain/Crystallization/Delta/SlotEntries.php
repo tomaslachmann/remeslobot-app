@@ -56,7 +56,7 @@ final readonly class SlotEntries
     }
 
     /**
-     * @template T of SlotChange|SlotCorrection|SlotQuestion
+     * @template T of SlotEntry
      *
      * @param  list<T>  $entries
      * @return array<string, non-empty-list<T>>

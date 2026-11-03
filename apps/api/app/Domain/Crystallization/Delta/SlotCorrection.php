@@ -7,7 +7,7 @@ namespace App\Domain\Crystallization\Delta;
  * segment přepisu a rozsahem znaků v něm (`od` včetně, `do` bez). Novou hodnotu nese změna
  * téhož slotu ve stejném okně.
  */
-final readonly class SlotCorrection
+final readonly class SlotCorrection implements SlotEntry
 {
     public function __construct(
         public string $slot,
@@ -16,7 +16,6 @@ final readonly class SlotCorrection
         public int $to,
     ) {}
 
-    /** Táž oprava pod jiným klíčem slotu (jádro přeloží `tmp_id` nového řádku na `row_id`). */
     public function withSlot(string $slot): static
     {
         return new self($slot, $this->segmentId, $this->from, $this->to);

@@ -1,0 +1,19 @@
+# Ukázkový případ pro test runneru (fake model): simulovaný zákazník se po předání ještě dopta.
+id: zakaznik-se-dopta
+kind: turn
+description: Po první odpovědi napíše simulovaný zákazník ještě jednou; každá jeho zpráva dostane vlastní tah.
+company: Novák podlahy
+fixtures:
+  messages:
+    - {channel: sms, from: '+420777654321', body: 'Dobrý den, děláte i vinyl?'}
+customer:
+  persona: Petr, píše stručně. Chce vědět, jestli pokládáte vinyl a kdy byste mohli přijet.
+  max_messages: 2
+trajectory:
+  forbidden: [lookup]
+outcome:
+  database:
+    - {table: assistant_turns, where: {mode: customer}, count: 2}
+    - {table: room_messages, where: {direction: inbound}, count: 2}
+  last_message:
+    text_contains: [řemeslník]

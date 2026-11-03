@@ -2,6 +2,7 @@
 
 namespace App\Domain\Ai\Internal\Recording;
 
+use App\Domain\Ai\Calls\CallMeasurement;
 use App\Domain\Ai\Canonical\Codec;
 use App\Domain\Ai\Prompt;
 use App\Support\Tenancy\CompanyContext;

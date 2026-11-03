@@ -231,7 +231,7 @@ it('eval report má latenci a cenu ze stejného měření jako záznam volání'
     }
 
     $record = ModelCallRecords::all()->sole();
-    expect($report['cases'][0])->toMatchArray(['latency_ms' => $record->latency_ms, 'cost_microusd' => $record->cost_microusd])
+    expect($report['cases'][0]['results'][0])->toMatchArray(['latency_ms' => $record->latency_ms, 'cost_microusd' => $record->cost_microusd])
         ->and($record->cost_microusd)->toBe(150);
 });
 

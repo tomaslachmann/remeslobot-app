@@ -1,0 +1,88 @@
+<?php
+
+namespace App\Domain\Evals\Kinds\Turn\Outcome\Database;
+
+use App\Domain\Evals\Cases\Shape;
+use App\Domain\Evals\Kinds\Turn\Outcome\OutcomeCheck;
+use App\Domain\Evals\Kinds\Turn\World\TurnWorld;
+use Closure;
+use Illuminate\Support\Facades\DB;
+use InvalidArgumentException;
+
+/**
+ * `outcome.database`: řádky v databázi firmy běhu (čte se aplikační rolí pod RLS, takže jen
+ * její data). Každá položka: tabulka, rovnost sloupců (`payload->kind` čte JSON) a počet
+ * řádků; bez `count` aspoň jeden.
+ *
+ * ```yaml
+ * database:
+ *   - {table: proposals, where: {type: question, payload->kind: handoff}, count: 1}
+ *   - {table: assistant_turns, where: {state: done}, count: 2}
+ * ```
+ */
+final readonly class DatabaseCheck implements OutcomeCheck
+{
+    /** Jména tabulek a sloupců (strukturované identifikátory, ne jazyk). */
+    private const string TABLE = '/^[a-z_][a-z0-9_]*$/';
+
+    private const string COLUMN = '/^[a-z_][a-z0-9_]*(->[a-z0-9_]+)*$/';
+
+    public function name(): string
+    {
+        return 'database';
+    }
+
+    public function prepare(mixed $config): Closure
+    {
+        $expectations = array_map(self::expectation(...), Shape::list($config, 'outcome.database', allowEmpty: false));
+
+        return fn (TurnWorld $world): array => $world->read(fn () => array_values(array_filter(array_map(
+            fn (array $expected) => self::failure($expected),
+            $expectations,
+        ))));
+    }
+
+    /**
+     * @return array{table: string, where: array<string, scalar|null>, count: int|null}
+     */
+    private static function expectation(mixed $value): array
+    {
+        $data = Shape::map($value, 'outcome.database', ['table', 'where', 'count']);
+        $table = Shape::string($data['table'] ?? null, 'outcome.database.table');
+        $where = Shape::map($data['where'] ?? null, 'outcome.database.where');
+        $count = Shape::int($data['count'] ?? null, 'outcome.database.count', 0);
+
+        if (preg_match(self::TABLE, $table) !== 1) {
+            throw new InvalidArgumentException("`outcome.database.table` „{$table}“ není jméno tabulky.");
+        }
+        foreach ($where as $column => $expected) {
+            if (preg_match(self::COLUMN, $column) !== 1 || ! (is_scalar($expected) || $expected === null)) {
+                throw new InvalidArgumentException("`outcome.database.where` „{$column}“ má být sloupec s hodnotou.");
+            }
+        }
+
+        /** @var array<string, scalar|null> $where */
+        return ['table' => $table, 'where' => $where, 'count' => $count];
+    }
+
+    /**
+     * @param  array{table: string, where: array<string, scalar|null>, count: int|null}  $expected
+     */
+    private static function failure(array $expected): ?string
+    {
+        $query = DB::table($expected['table']);
+        foreach ($expected['where'] as $column => $value) {
+            $value === null ? $query->whereNull($column) : $query->where($column, $value);
+        }
+        $actual = $query->count();
+        $ok = $expected['count'] === null ? $actual > 0 : $actual === $expected['count'];
+
+        return $ok ? null : sprintf(
+            'v %s %s je %d řádků, čekáno %s',
+            $expected['table'],
+            json_encode($expected['where'], JSON_UNESCAPED_UNICODE | JSON_UNESCAPED_SLASHES),
+            $actual,
+            $expected['count'] ?? 'aspoň 1',
+        );
+    }
+}

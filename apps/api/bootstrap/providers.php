@@ -8,6 +8,7 @@ use App\Domain\BusinessRegister\BusinessRegisterServiceProvider;
 use App\Domain\Calendar\CalendarServiceProvider;
 use App\Domain\Company\CompanyServiceProvider;
 use App\Domain\Conversation\ConversationServiceProvider;
+use App\Domain\Evals\EvalsServiceProvider;
 use App\Domain\Events\EventsServiceProvider;
 use App\Domain\Files\FilesServiceProvider;
 use App\Domain\Jobs\JobsServiceProvider;
@@ -38,4 +39,5 @@ return [
     AssistantServiceProvider::class,
     SmsServiceProvider::class,
     UsersServiceProvider::class,
+    EvalsServiceProvider::class,
 ];

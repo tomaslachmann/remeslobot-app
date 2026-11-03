@@ -1,0 +1,21 @@
+# Ukázkový případ pro test runneru (fake model, testovací režim řemeslníka a nástroje z tests/Support/Assistant).
+id: poznamka-z-hovoru
+kind: turn
+description: Z vzkazu po hovoru si parťák nejdřív přečte stav a pak zapíše poznámku o kotli.
+mode: tradesman
+company: Hájek instalatérství
+fixtures:
+  messages:
+    - {channel: phone, body: 'Vzkaz: ozvěte se kvůli kotli, nejde topení.'}
+trajectory:
+  calls:
+    - lookup
+    - {tool: write_note, input: {text: Zavolat kvůli kotli}}
+  ordered: true
+  max_calls: 3
+outcome:
+  database:
+    - {table: assistant_turns, where: {mode: tradesman, state: done}, count: 1}
+    - {table: action_invocations, where: {command_type: 'Tests\Support\Assistant\WriteNote'}, count: 1}
+  last_message:
+    exists: false

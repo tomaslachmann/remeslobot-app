@@ -1,6 +1,7 @@
 name: Eval sada
 
-# Eval sada volá skutečný model a stojí peníze. Běží jen ručně nebo v noci, nikdy na PR.
+# Eval sada volá skutečný model a stojí peníze (strop `--max-cost`). Běží ručně, v noci a na PR,
+# které mění prompt, nástroje, schéma nebo model (návrh §6.1); úspěšnost pass^k je ve shrnutí běhu.
 on:
   workflow_dispatch:
     inputs:
@@ -8,15 +9,31 @@ on:
         description: "ID modelu (prázdné = ai.model z konfigurace)"
         required: false
         default: ""
+      repeat:
+        description: "Kolikrát pustit každý případ (k pro pass^k)"
+        required: false
+        default: "3"
+      max_cost:
+        description: "Strop útraty sady v USD"
+        required: false
+        default: "1.00"
   schedule:
     - cron: "40 2 * * *"
+  pull_request:
+    paths:
+      - "apps/api/app/Domain/Assistant/**"
+      - "apps/api/app/Domain/Ai/**"
+      - "apps/api/app/Domain/Evals/**"
+      - "apps/api/config/ai.php"
+      - "apps/api/evals/**"
+      - ".github/workflows/evals.yml"
 
 permissions:
   contents: read
 
 concurrency:
-  group: evals
-  cancel-in-progress: false
+  group: evals-${{ github.event_name == 'pull_request' && github.ref || 'main' }}
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
 
 jobs:
   evals:
@@ -50,6 +67,7 @@ jobs:
         run: |
           if [ -z "$ANTHROPIC_API_KEY" ]; then
             echo "::notice::Chybí secret ANTHROPIC_API_KEY, eval sada se přeskočila."
+            echo "Eval sada se přeskočila: v GitHubu chybí secret \`ANTHROPIC_API_KEY\`." >> "$GITHUB_STEP_SUMMARY"
             echo "skip=true" >> "$GITHUB_OUTPUT"
           fi
         working-directory: .
@@ -72,10 +90,17 @@ jobs:
       - if: steps.key.outputs.skip != 'true'
         run: cp .env.example .env && php artisan key:generate && php artisan migrate --database=pgsql_owner --force
       - if: steps.key.outputs.skip != 'true'
+        name: Eval sada (pass^k)
+        # TODO(#174): případ `predstaveni-jako-ai` se skutečným modelem zatím neprojde (chce „AI“
+        # ve volném textu); než ho #174 přepíše, červený eval na PR nic neblokuje. Noční běh
+        # zůstává červený, aby to bylo vidět.
+        continue-on-error: ${{ github.event_name == 'pull_request' }}
         env:
           MODEL: ${{ inputs.model }}
+          REPEAT: ${{ inputs.repeat || '3' }}
+          MAX_COST: ${{ inputs.max_cost || '1.00' }}
           ANTHROPIC_API_KEY: ${{ secrets.ANTHROPIC_API_KEY }}
-        run: php artisan evals:run ${MODEL:+"--model=$MODEL"}
+        run: php artisan evals:run ${MODEL:+"--model=$MODEL"} --repeat="$REPEAT" --max-cost="$MAX_COST" --markdown="$GITHUB_STEP_SUMMARY"
       - if: always() && steps.key.outputs.skip != 'true'
         uses: actions/upload-artifact@v4
         with:

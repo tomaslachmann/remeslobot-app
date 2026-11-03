@@ -3,17 +3,20 @@
 namespace App\Domain\Ai\Canonical;
 
 use App\Domain\Ai\Block;
+use App\Domain\Ai\Effort;
 use App\Domain\Ai\Internal\Canonical\PromptFields;
 use App\Domain\Ai\Internal\JsonFields;
 use App\Domain\Ai\Internal\JsonObject;
 use App\Domain\Ai\Message;
 use App\Domain\Ai\OpaqueBlock;
+use App\Domain\Ai\OutputSchema;
 use App\Domain\Ai\PrefixSegment;
 use App\Domain\Ai\Prompt;
 use App\Domain\Ai\Reply;
 use App\Domain\Ai\Role;
 use App\Domain\Ai\StopReason;
 use App\Domain\Ai\Text;
+use App\Domain\Ai\Thinking;
 use App\Domain\Ai\Tool;
 use App\Domain\Ai\ToolCall;
 use App\Domain\Ai\Usage;
@@ -66,6 +69,21 @@ final class Codec
             JsonFields::string($request, 'purpose'),
             ...PromptFields::canonical()->read($request),
         );
+    }
+
+    /**
+     * Pole `Promptu` vedle systému a zpráv (nástroje, schéma odpovědi, úsilí, přemýšlení,
+     * paralelní volání, stabilní prefix) z ručního zápisu v kanonickém tvaru, tedy z eval
+     * případu: chybějící klíč nechá výchozí hodnotu `Promptu`. Vrací pojmenované argumenty
+     * konstruktoru `Prompt`.
+     *
+     * @return array{tools?: list<Tool>, maxTokens?: ?int, outputSchema?: ?OutputSchema, effort?: ?Effort, thinking?: Thinking, parallelToolCalls?: bool, stablePrefix?: list<PrefixSegment>}
+     *
+     * @throws InvalidArgumentException když pole má špatný tvar
+     */
+    public static function promptOptions(stdClass $draft): array
+    {
+        return PromptFields::withDefaults()->read($draft);
     }
 
     /**

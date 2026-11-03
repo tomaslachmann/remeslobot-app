@@ -2,8 +2,8 @@
 
 namespace App\Domain\Ai;
 
+use App\Domain\Ai\Calls\CallMeters;
 use App\Domain\Ai\Internal\Drivers;
-use App\Domain\Ai\Internal\Evals\RunEvalsCommand;
 use App\Domain\Ai\Internal\Fake\FakeDriver;
 use App\Domain\Ai\Internal\LazyModel;
 use App\Domain\Ai\Internal\Recording\ModelCall;
@@ -17,7 +17,8 @@ use Illuminate\Support\ServiceProvider;
 use InvalidArgumentException;
 
 /**
- * Modul AI: zapojí port {@see Model} podle `config/ai.php`, záznam volání, jeho mazání a eval sadu.
+ * Modul AI: zapojí port {@see Model} podle `config/ai.php`, záznam volání, jeho mazání a měření
+ * útraty ({@see CallMeters}, eval sada).
  *
  * @phpstan-import-type PriceList from Pricing
  */
@@ -26,6 +27,7 @@ final class AiServiceProvider extends ServiceProvider
     public function register(): void
     {
         $this->app->singleton(FakeModel::class, fn () => new FakeModel);
+        $this->app->singleton(CallMeters::class);
 
         // Nový poskytovatel = nový ovladač u svého transportu a řádek tady.
         $this->app->tag([AnthropicDriver::class, FakeDriver::class], Drivers::TAG);
@@ -50,7 +52,7 @@ final class AiServiceProvider extends ServiceProvider
                 ? throw ModelFailed::because($invalid->getMessage(), $invalid)
                 : $app->make(Drivers::class)->get($driver)->model());
 
-            return new RecordingModel($inner, provider: $driver, model: Config::string('ai.model'), pricing: $app->make(Pricing::class), defaultEffort: $defaultEffort);
+            return new RecordingModel($inner, provider: $driver, model: Config::string('ai.model'), pricing: $app->make(Pricing::class), defaultEffort: $defaultEffort, meters: $app->make(CallMeters::class));
         });
         $this->app->alias(RecordingModel::class, Model::class);
     }
@@ -64,8 +66,6 @@ final class AiServiceProvider extends ServiceProvider
             if ($invalid !== null) {
                 report($invalid);
             }
-
-            $this->commands([RunEvalsCommand::class]);
         }
 
         $this->callAfterResolving(Schedule::class, function (Schedule $schedule): void {

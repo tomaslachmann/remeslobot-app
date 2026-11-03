@@ -14,15 +14,22 @@ services:
             exceptions: @exceptionTypeResolver
         tags:
             - phpstan.rules.rule
-    # Closure s odmítnutím jen do parametru `@param-immediately-invoked-callable` (pomocníci aplikace
+    # Closure či callable s odmítnutím jen do parametru `@param-immediately-invoked-callable` (pomocníci aplikace
     # ho mají); jinak by odmítnutí PHPStan ani Scramble volající metodě nepřičetli.
     -
-        class: Tests\Support\PHPStan\DeferredClosureThrowsRule
+        class: Tests\Support\PHPStan\CheckedThrows
         arguments:
             exceptions: @exceptionTypeResolver
+    -
+        class: Tests\Support\PHPStan\DeferredClosureThrowsRule
         tags:
             - phpstan.rules.rule
-    # Veřejná metoda aplikace nesmí odmítnutí schovat za `@throws \Exception` (Scramble ho nevyčte).
+    # Vrácená closure s odmítnutím ho ztratí: návratový typ body vyhození nenese.
+    -
+        class: Tests\Support\PHPStan\ReturnedClosureThrowsRule
+        tags:
+            - phpstan.rules.rule
+    # Žádná metoda aplikace nesmí odmítnutí schovat za `@throws \Exception` (Scramble ho nevyčte).
     -
         class: Tests\Support\PHPStan\WideThrowsRule
         arguments:

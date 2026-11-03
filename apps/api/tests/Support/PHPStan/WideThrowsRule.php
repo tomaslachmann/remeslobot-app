@@ -11,10 +11,10 @@ use PHPStan\Rules\RuleErrorBuilder;
 use PHPStan\Type\ObjectType;
 
 /**
- * Veřejná metoda aplikace nesmí v `@throws` uvést předka kontrolované výjimky (`\Exception`,
- * `\RuntimeException`, `\Throwable`): PHPStan by ho bral jako deklaraci odmítnutí, ale Scramble
- * z něj kód ani status odmítnutí nevyčte a do kontraktu by se nedostalo (#207). Hlídá jen
- * `@throws` napsané u metody samotné.
+ * Metoda aplikace nesmí v `@throws` uvést předka kontrolované výjimky (`\Exception`, `\RuntimeException`,
+ * `\Throwable`): PHPStan by ho bral jako deklaraci odmítnutí, ale Scramble z něj kód ani status
+ * odmítnutí nevyčte a do kontraktu by se nedostalo (#207). Platí i pro neveřejné metody, jinak by
+ * odmítnutí schovaly veřejné, která je volá. Hlídá jen `@throws` napsané u metody samotné.
  *
  * @implements Rule<InClassMethodNode>
  */
@@ -39,7 +39,7 @@ final class WideThrowsRule implements Rule
         $inApp = array_filter($this->namespaces, fn (string $namespace) => str_starts_with($class, $namespace));
         // `@throws` zděděné z rozhraní vendoru (PSR deklaruje `\RuntimeException`) změnit nejde.
         $ownThrows = str_contains($node->getOriginalNode()->getDocComment()?->getText() ?? '', '@throws');
-        if (! $method->isPublic() || $inApp === [] || ! $ownThrows) {
+        if ($inApp === [] || ! $ownThrows) {
             return [];
         }
 

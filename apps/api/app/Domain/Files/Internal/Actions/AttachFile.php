@@ -20,6 +20,12 @@ final readonly class AttachFile implements Action, ConcernsCustomer, ConfirmUnti
 {
     public function __construct(public string $messageId, public string $fileId) {}
 
+    /**
+     * Zákazník místnosti zprávy, ke které se soubor přikládá.
+     *
+     * TODO(#345): nástroj, který parťákovi dovolí přiložit soubor, ověří přes `TurnTool::person()`,
+     * že soubor patří témuž zákazníkovi jako místnost (zákazník akce je jen jeden).
+     */
     public function customerId(): ?string
     {
         return RoomCustomer::ofMessage($this->messageId);

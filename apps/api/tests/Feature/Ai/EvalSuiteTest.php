@@ -64,16 +64,16 @@ it('neúspěšný případ ukáže důvody a skončí chybou', function () {
 
 it('když se změní model, eval sada běží proti novému', function () {
     config([
-        'ai.driver' => 'bedrock',
-        'ai.bedrock.api_key' => 'test-bedrock-key',
-        'ai.bedrock.max_retries' => 0,
+        'ai.driver' => 'anthropic',
+        'ai.anthropic.api_key' => 'test-anthropic-key',
+        'ai.anthropic.max_retries' => 0,
     ]);
-    Http::fake(['bedrock-runtime.eu-central-1.amazonaws.com/*' => Http::response(sse(textTurnEvents('Jsem AI.')), 200, ['Content-Type' => 'text/event-stream'])]);
+    Http::fake(['api.anthropic.com/*' => Http::response(sse(textTurnEvents('Jsem AI.')), 200, ['Content-Type' => 'text/event-stream'])]);
 
-    $this->artisan('evals:run', ['--model' => 'eu.anthropic.claude-sonnet-5-5'])->assertFailed();
+    $this->artisan('evals:run', ['--model' => 'claude-sonnet-5-5'])->assertFailed();
 
-    Http::assertSent(fn (Request $request) => $request->data()['model'] === 'eu.anthropic.claude-sonnet-5-5');
-    expect(lastReport($this->reports)['model'])->toBe('eu.anthropic.claude-sonnet-5-5');
+    Http::assertSent(fn (Request $request) => $request->data()['model'] === 'claude-sonnet-5-5');
+    expect(lastReport($this->reports)['model'])->toBe('claude-sonnet-5-5');
 });
 
 it('pustí jen vybrané případy a odmítne vadný soubor', function () {
@@ -228,7 +228,7 @@ it('odpověď mimo schéma report ukáže jako selhání i s tokeny a cenou, kte
     $dir = storage_path('framework/testing/cases-'.uniqid());
     File::ensureDirectoryExists($dir);
     File::put($dir.'/a.yaml', OPTIONS_CASE);
-    config(['ai.model' => 'eu.anthropic.claude-haiku-5-5']);
+    config(['ai.model' => 'claude-haiku-5-5']);
     FakeModel::swap([Reply::withText('Ahoj, jsem Bára.', new Usage(inputTokens: 1000, outputTokens: 200))]);
 
     try {

@@ -167,7 +167,7 @@ it('v tahu je nezaznamenané volání selháním: nástroje se nevrátí a strea
 });
 
 it('selhání modelu ukončí stream událostí error s kategorií; detail chyby jde jen do záznamu', function () {
-    FakeModel::swap([fn () => throw ModelFailed::because('Bedrock: HTTP 400: messages.1.content: tělo od poskytovatele')]);
+    FakeModel::swap([fn () => throw ModelFailed::because('Anthropic: HTTP 400: messages.1.content: tělo od poskytovatele')]);
     $events = [];
 
     $collect = function (Event $event) use (&$events) {
@@ -178,5 +178,5 @@ it('selhání modelu ukončí stream událostí error s kategorií; detail chyby
         ->and($events)->toBe([['type' => 'error', 'category' => 'provider', 'message' => 'Model teď neodpověděl.']])
         ->and(json_encode($events, JSON_UNESCAPED_UNICODE))->not->toContain('tělo od poskytovatele')
         ->and(DB::connection(Connections::RETENTION)->table('model_calls')->value('error'))
-        ->toBe('Bedrock: HTTP 400: messages.1.content: tělo od poskytovatele');
+        ->toBe('Anthropic: HTTP 400: messages.1.content: tělo od poskytovatele');
 });

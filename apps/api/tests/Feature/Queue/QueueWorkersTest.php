@@ -27,7 +27,7 @@ it('job s timeoutem 0 (bez limitu) test odmítne', function () {
 });
 
 it('volání modelu skončí timeoutem dřív než tah, ve kterém běží', function () {
-    expect(config()->integer('ai.bedrock.timeout'))->toBeLessThan(app(QueueWorkers::class)->worker('assistant')->timeout);
+    expect(config()->integer('ai.anthropic.timeout'))->toBeLessThan(app(QueueWorkers::class)->worker('assistant')->timeout);
 });
 
 it('worker každé fronty má timeout s rezervou kratší než retry_after', function () {

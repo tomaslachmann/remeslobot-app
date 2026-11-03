@@ -3,9 +3,11 @@
 namespace App\Domain\Proposals;
 
 use App\Domain\Events\EventsServiceProvider;
+use App\Domain\Proposals\Commands\ConfirmAppointment\ConfirmAppointmentCommand;
 use App\Domain\Proposals\Commands\CustomerReply\CustomerReplyCommand;
 use App\Domain\Proposals\Commands\DeferredCommand;
 use App\Domain\Proposals\Commands\DeferredCommands;
+use App\Domain\Proposals\Commands\ReleaseAppointment\ReleaseAppointmentCommand;
 use App\Domain\Proposals\Events\ProposalAnswered;
 use App\Domain\Proposals\Events\ProposalCancelOffered;
 use App\Domain\Proposals\Events\ProposalRaised;
@@ -18,6 +20,7 @@ use App\Domain\Proposals\FollowUps\FollowUp;
 use App\Domain\Proposals\FollowUps\FollowUps;
 use App\Domain\Proposals\FollowUps\Reminder\RemindOnce;
 use App\Domain\Proposals\Internal\FollowUpCommand;
+use App\Domain\Proposals\Subjects\Appointment\AppointmentSubject;
 use App\Domain\Proposals\Subjects\File\FileSubject;
 use App\Domain\Proposals\Subjects\ProposalSubject;
 use App\Domain\Proposals\Subjects\ProposalSubjects;
@@ -26,6 +29,8 @@ use App\Domain\Proposals\Types\Approval\ApprovalType;
 use App\Domain\Proposals\Types\Notice\NoticeType;
 use App\Domain\Proposals\Types\ProposalType;
 use App\Domain\Proposals\Types\ProposalTypes;
+use App\Domain\Proposals\Types\Question\Contents\AppointmentCollision\CollisionContent;
+use App\Domain\Proposals\Types\Question\Contents\AppointmentUnconfirmed\UnconfirmedContent;
 use App\Domain\Proposals\Types\Question\Contents\Handoff\HandoffContent;
 use App\Domain\Proposals\Types\Question\Contents\Text\TextContent;
 use App\Domain\Proposals\Types\Question\QuestionContent;
@@ -59,9 +64,9 @@ final class ProposalsServiceProvider extends ServiceProvider
     {
         $this->app->tag([NoticeType::class, QuestionType::class, ApprovalType::class], self::TYPES);
         $this->app->tag([RemindOnce::class, OfferCancel::class], self::FOLLOW_UPS);
-        $this->app->tag([CustomerReplyCommand::class], self::COMMANDS);
-        $this->app->tag([RoomSubject::class, FileSubject::class], self::SUBJECTS);
-        $this->app->tag([TextContent::class, HandoffContent::class], self::QUESTION_CONTENTS);
+        $this->app->tag([CustomerReplyCommand::class, ReleaseAppointmentCommand::class, ConfirmAppointmentCommand::class], self::COMMANDS);
+        $this->app->tag([RoomSubject::class, FileSubject::class, AppointmentSubject::class], self::SUBJECTS);
+        $this->app->tag([TextContent::class, HandoffContent::class, UnconfirmedContent::class, CollisionContent::class], self::QUESTION_CONTENTS);
 
         ProposalTypes::bind($this->app, self::TYPES);
         FollowUps::bind($this->app, self::FOLLOW_UPS);

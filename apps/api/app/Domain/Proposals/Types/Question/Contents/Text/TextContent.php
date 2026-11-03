@@ -31,4 +31,9 @@ final readonly class TextContent implements QuestionContent
         /** @var list<string> */
         return $payload['options'] ?? [];
     }
+
+    public function command(array $payload, array $answer): null
+    {
+        return null;
+    }
 }

@@ -1,0 +1,65 @@
+<?php
+
+namespace App\Domain\Appointments;
+
+use App\Domain\Calendar\AppointmentKind;
+use App\Domain\Calendar\AppointmentState;
+use App\Support\Tenancy\BelongsToCompany;
+use Carbon\CarbonImmutable;
+use Illuminate\Database\Eloquent\Concerns\HasUuids;
+use Illuminate\Database\Eloquent\Model;
+use Illuminate\Database\Eloquent\Relations\HasMany;
+
+/**
+ * Termín (CONTEXT: Termín): čas u zákazníka k jedné zakázce, domluvený až po potvrzení obou
+ * stran. Kořen agregátu; části (dny) a stav se mění jen akcemi modulu přes {@see Appointments}.
+ *
+ * @property string $id
+ * @property string $company_id
+ * @property string $job_id
+ * @property string $worker_user_id
+ * @property AppointmentKind $kind
+ * @property AppointmentState $state
+ * @property Proposer $proposed_by
+ * @property CarbonImmutable|null $hold_expires_at
+ * @property string|null $timer
+ * @property CarbonImmutable|null $timer_at
+ * @property CarbonImmutable|null $reminded_at
+ * @property CarbonImmutable|null $escalated_at
+ * @property EndReason|null $end_reason
+ * @property string|null $replaces_appointment_id
+ * @property int $version
+ * @property CarbonImmutable $created_at
+ */
+final class Appointment extends Model
+{
+    use BelongsToCompany, HasUuids;
+
+    protected $table = 'appointments';
+
+    protected $guarded = [];
+
+    protected function casts(): array
+    {
+        return [
+            'kind' => AppointmentKind::class,
+            'state' => AppointmentState::class,
+            'proposed_by' => Proposer::class,
+            'end_reason' => EndReason::class,
+            'hold_expires_at' => 'immutable_datetime',
+            'timer_at' => 'immutable_datetime',
+            'reminded_at' => 'immutable_datetime',
+            'escalated_at' => 'immutable_datetime',
+            'created_at' => 'immutable_datetime',
+            'version' => 'integer',
+        ];
+    }
+
+    /**
+     * @return HasMany<AppointmentDay, $this>
+     */
+    public function days(): HasMany
+    {
+        return $this->hasMany(AppointmentDay::class)->orderByRaw('lower(during)');
+    }
+}

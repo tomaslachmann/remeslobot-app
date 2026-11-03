@@ -1,0 +1,71 @@
+<?php
+
+namespace App\Domain\Proposals\Types\Question\Contents\AppointmentCollision;
+
+use App\Domain\Actions\Rejection;
+use App\Domain\Proposals\Types\CommandCall;
+use App\Domain\Proposals\Types\PayloadFields;
+use App\Domain\Proposals\Types\Question\QuestionContent;
+use DateTimeImmutable;
+
+/**
+ * Dvě čekající podržení na stejný čas (rozhodnutí zakladatele 3 v #27): „Novák i Dvořák chtějí
+ * úterý 10:00. Navrhuju: Novák úterý 10:00, Dvořákovi nabídnu středu 9:00 nebo čtvrtek 14:00.“
+ *
+ * `{"kind": "appointment_collision", "appointment_id": …, "kept_appointment_id": …,
+ * "alternatives": [{"starts_at": …, "ends_at": …}, …]}`: `kept_appointment_id` je dřívější
+ * podržení, které čas dostane, `appointment_id` pozdější, kterému parťák nabídne `alternatives`
+ * (nejvýš 2 volné časy z kalendáře, ISO 8601). Větu složí aplikace. `accept` potvrdí dřívější
+ * podržení za řemeslníka; nabídnutí jiných časů pozdějšímu zákazníkovi je na parťákovi.
+ */
+final readonly class CollisionContent implements QuestionContent
+{
+    private const string ACCEPT = 'accept';
+
+    private const string DECLINE = 'decline';
+
+    public function name(): string
+    {
+        return 'appointment_collision';
+    }
+
+    public function validate(array $payload, string $code): void
+    {
+        PayloadFields::only($payload, ['kind', 'appointment_id', 'kept_appointment_id', 'alternatives'], [], $code);
+        PayloadFields::id($payload, 'appointment_id', $code);
+        PayloadFields::id($payload, 'kept_appointment_id', $code);
+        $alternatives = $payload['alternatives'];
+
+        if (! is_array($alternatives) || ! array_is_list($alternatives) || count($alternatives) > 2) {
+            throw new Rejection($code, 'Návrh řešení má nejvýš dva jiné časy.');
+        }
+        foreach ($alternatives as $alternative) {
+            /** @var array<string, mixed> $slot */
+            $slot = is_array($alternative) ? $alternative : [];
+            PayloadFields::only($slot, ['starts_at', 'ends_at'], [], $code);
+            $start = self::instant($slot['starts_at'], $code);
+            if ($start >= self::instant($slot['ends_at'], $code)) {
+                throw new Rejection($code, 'Jiný čas musí mít kladnou délku.');
+            }
+        }
+    }
+
+    public function options(array $payload): array
+    {
+        return [self::ACCEPT, self::DECLINE];
+    }
+
+    public function command(array $payload, array $answer): ?CommandCall
+    {
+        return ($answer['option'] ?? null) === self::ACCEPT
+            ? new CommandCall('confirm_appointment', ['appointment_id' => $payload['kept_appointment_id']])
+            : null;
+    }
+
+    private static function instant(mixed $value, string $code): DateTimeImmutable
+    {
+        $instant = is_string($value) ? DateTimeImmutable::createFromFormat(DATE_ATOM, $value) : false;
+
+        return $instant !== false ? $instant : throw new Rejection($code, 'Čas musí být ISO 8601 s posunem.');
+    }
+}

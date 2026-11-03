@@ -4,6 +4,7 @@ namespace App\Domain\Appointments\Parties;
 
 use App\Domain\Actions\Actor;
 use App\Domain\Appointments\AppointmentsServiceProvider;
+use App\Domain\Appointments\Booking\LostHolds;
 use App\Domain\Appointments\Proposer;
 use App\Domain\Appointments\Side;
 use App\Domain\Jobs\Job;
@@ -31,6 +32,14 @@ interface Party extends Named
      * podle druhu a začátek až po lhůtě na potvrzení. Řemeslník určuje čas sám.
      */
     public function offersFromCalendar(): bool;
+
+    /**
+     * Smí aktér navrhnout čas, jehož domluva by uvolnila čekající podržení jiného zákazníka
+     * ({@see LostHolds::ifAgreed()})? Řemeslník ano, srážku tím rozhodl sám. Zákazník ano, jeho
+     * návrh čeká na řemeslníka a ten srážku rozhodne potvrzením. Parťák ne: jeho návrh čeká na
+     * zákazníka, jehož potvrzení by podržení jiného zákazníka tiše uvolnilo (review #348, kolo 3).
+     */
+    public function offersOverHolds(): bool;
 
     /**
      * Smí aktér jednat o termínech této zakázky?

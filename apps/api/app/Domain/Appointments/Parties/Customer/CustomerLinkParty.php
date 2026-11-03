@@ -36,6 +36,11 @@ final readonly class CustomerLinkParty implements Party
         return true;
     }
 
+    public function offersOverHolds(): bool
+    {
+        return true;
+    }
+
     public function authorize(Actor $actor, Job $job): void
     {
         if ($actor->id === null || strtolower($job->customer_person_id) !== strtolower($actor->id)) {

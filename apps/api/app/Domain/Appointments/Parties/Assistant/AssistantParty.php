@@ -14,7 +14,8 @@ use App\Domain\Jobs\Job;
  * Parťák, který nejedná za uživatele (rozhovor se zákazníkem): podrží čas za zákazníka (termín
  * čeká na řemeslníka), jen z kalendáře. Bez povolení oblasti za žádnou stranu nepotvrzuje ani
  * nemění. S povolením oblasti v rozsahu zákazníka (strop brány, {@see Actor::actsWithGrant()})
- * jedná za stranu řemeslníka: potvrdí, podržení je rovnou domluvené, navrhne jiný čas, odmítne,
+ * jedná za stranu řemeslníka: potvrdí, podržení je rovnou domluvené, navrhne jiný čas (ne přes
+ * čekající podržení jiného zákazníka, {@see self::offersOverHolds()}), odmítne,
  * uvolní, zruší i prodlouží lhůtu (zakladatel 3. 11. 2026: „Potvrdit i držet čas na práci“, k PR
  * #348 „Rovnou domluvený“ a „proste idealni asistent“; odmítnutí, uvolnění, zrušení a prodloužení
  * moje rozhodnutí (manažer) podle „nesmíme asistentovi uříznout ruce“). Řemeslník o každém
@@ -41,6 +42,15 @@ final readonly class AssistantParty implements Party
     public function offersFromCalendar(): bool
     {
         return true;
+    }
+
+    /**
+     * Ani s povolením oblasti: srážku dvou zákazníků parťák nerozhodne sám, navrhne řešení
+     * řemeslníkovi (zakladatel 3. 11. 2026, #352).
+     */
+    public function offersOverHolds(): bool
+    {
+        return false;
     }
 
     public function authorize(Actor $actor, Job $job): void {}

@@ -14,12 +14,14 @@ use App\Domain\Appointments\Booking\AlternativeSlots;
 use App\Domain\Appointments\Booking\AppointmentTimes;
 use App\Domain\Appointments\Booking\CalendarFit;
 use App\Domain\Appointments\Booking\HoldDeadline;
+use App\Domain\Appointments\Booking\LostHolds;
 use App\Domain\Appointments\Booking\OpenJob;
 use App\Domain\Appointments\Internal\AppointmentAccess;
 use App\Domain\Appointments\Internal\AppointmentRecords;
 use App\Domain\Appointments\Kinds\AppointmentKinds;
 use App\Domain\Appointments\Lifecycle\Command;
 use App\Domain\Appointments\Lifecycle\Lifecycle;
+use App\Domain\Appointments\Parties\Party;
 use App\Domain\Company\Company;
 use App\Domain\Jobs\Job;
 use App\Support\Time\TimeRange;
@@ -35,6 +37,8 @@ use Carbon\CarbonImmutable;
  * navrhne jiný čas sám za řemeslníka a termín pak čeká na zákazníka (zakladatel 3. 11. 2026 k PR
  * #348: „proste idealni asistent“). Čas vybírá z volných oken kalendáře ({@see CalendarFit}, #26);
  * jak ho vybrat podle dojezdu a ostatních zakázek, řeší {@see AlternativeSlots} (TODO(#143)).
+ * Čas, jehož potvrzení by uvolnilo čekající podržení jiného zákazníka, parťák nenabídne
+ * (`collides_with_hold`): srážku rozhodne řemeslník (review #348, kolo 3).
  */
 final readonly class ProposeAppointmentTime implements ConcernsCustomer, ConfirmUntilGranted, ExpectsVersion
 {
@@ -71,6 +75,7 @@ final readonly class ProposeAppointmentTime implements ConcernsCustomer, Confirm
 
         if (! $transition->replacement) {
             AppointmentRecords::move($context, $appointment, $proposer, $times, $transition->to, $deadline);
+            $this->requireNoCollision($party, $appointment);
 
             return ['appointment_id' => $appointment->id, 'state' => $appointment->state->value, 'version' => $appointment->version];
         }
@@ -82,6 +87,7 @@ final readonly class ProposeAppointmentTime implements ConcernsCustomer, Confirm
         // Stav přesunu je z přechodu automatu, ne ze strany navrhujícího: parťák s povolením navrhuje
         // za řemeslníka, takže přesun čeká na zákazníka (review #348, kolo 2, B1).
         $replacement = AppointmentRecords::create($context, $job, $appointment->worker_user_id, $appointment->kind, $proposer, $transition->to, $times, $deadline, $appointment);
+        $this->requireNoCollision($party, $replacement);
 
         return [
             'appointment_id' => $replacement->id,
@@ -89,5 +95,22 @@ final readonly class ProposeAppointmentTime implements ConcernsCustomer, Confirm
             'state' => $replacement->state->value,
             'version' => $replacement->version,
         ];
+    }
+
+    /**
+     * Nabídnutý čas čeká na zákazníka a jeho potvrzení uvolní podržení, která čas překrývají
+     * ({@see LostHolds::of()}). Srážku dvou zákazníků parťák nerozhodne sám ani s povolením
+     * (zakladatel 3. 11. 2026: „Navrhnout optimalni reseni a zeptat se jestli souhlasi nebo co
+     * chce zmenit zase brat v potaz vse“), takže takový čas nenabídne; nabídka řemeslníka zůstává.
+     * Čte se po zápisu částí pod zámkem pracovníka jako u podržení, odmítnutí zápis vrátí.
+     *
+     * @throws Rejection
+     */
+    private function requireNoCollision(Party $party, Appointment $offered): void
+    {
+        // TODO(#352): místo odmítnutí navrhnout řemeslníkovi řešení srážky; souhlasí, nebo ho změní.
+        if (! $party->offersOverHolds() && app(LostHolds::class)->ifAgreed($offered) !== []) {
+            throw new Rejection('collides_with_hold', 'Čas se kryje s jiným čekajícím podržením; srážku rozhodne řemeslník.');
+        }
     }
 }

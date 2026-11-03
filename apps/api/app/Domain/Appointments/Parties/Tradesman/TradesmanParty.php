@@ -35,6 +35,11 @@ final readonly class TradesmanParty implements Party
         return false;
     }
 
+    public function offersOverHolds(): bool
+    {
+        return true;
+    }
+
     public function authorize(Actor $actor, Job $job): void {}
 
     public function notifiesTradesman(): bool

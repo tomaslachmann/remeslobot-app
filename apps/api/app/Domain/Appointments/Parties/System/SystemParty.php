@@ -32,6 +32,12 @@ final readonly class SystemParty implements Party
         return false;
     }
 
+    /** Systém čas nenavrhuje. */
+    public function offersOverHolds(): bool
+    {
+        return false;
+    }
+
     public function authorize(Actor $actor, Job $job): void {}
 
     /**

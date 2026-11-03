@@ -23,7 +23,9 @@ use App\Domain\Appointments\Booking\LostHolds;
  *
  * Srážka se čte před transakcí akce, bez zámku pracovníka. Podržení, které vznikne souběžně
  * mezi kontrolou a potvrzením, je pozdější než potvrzovaný termín, takže prohraje i podle #27.
- * Jestli smí parťák s povolením srážky řešit sám, je otevřená otázka pro zakladatele (PR #348).
+ * Srážku dvou zákazníků parťák nerozhodne sám ani s povolením (zakladatel 3. 11. 2026: „Navrhnout
+ * optimalni reseni a zeptat se jestli souhlasi nebo co chce zmenit zase brat v potaz vse“); návrh
+ * řešení řemeslníkovi přinese #352. Totéž u návrhu času hlídá `ProposeAppointmentTime`.
  */
 final readonly class AssistantNeverConfirms implements HardLimit
 {

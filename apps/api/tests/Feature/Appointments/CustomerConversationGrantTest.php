@@ -152,6 +152,47 @@ it('parťák s povolením nepotvrdí termín, který by uvolnil jiné čekajíc�
     'dřívější podržení (A)' => ['A'],
 ]);
 
+/** Termín zákazníka scény v 13:00: čekající podržení, nebo domluvený (návrh pak založí přesun). */
+dataset('nabízený termín', [
+    'čekající podržení' => [fn (Appointments $s) => $s->held($s->assistant(), Appointments::slot('2026-11-11 13:00'))],
+    'domluvený termín (přesun)' => [fn (Appointments $s) => $s->agreed(Appointments::slot('2026-11-11 13:00'))],
+]);
+
+it('parťák s povolením nenabídne čas, jehož potvrzení by uvolnilo čekající podržení jiného zákazníka; volný čas nabídne', function (Closure $offered) {
+    $a = Appointments::scene();
+    $b = $a->otherCustomer();
+    GrantedAreas::install(true, onlyFor: $a->customerId);
+    $holdOfB = $b->held($b->customer(), Appointments::slot('2026-11-11 09:00'));
+    $id = $offered($a);
+    $before = [$a->load($id)->state, $a->load($id)->version, count($a->events())];
+    $assistant = GateCeiling::under($a->assistant(), ProposeAppointmentTime::class, $a->customerId);
+
+    $over = $a->propose($assistant, $id, Appointments::slot('2026-11-11 09:00'));
+
+    // Zakladatel 3. 11. 2026: srážku dvou zákazníků parťák nerozhodne sám, ani s povolením (#352).
+    expect([$over->outcome, $over->data['code'] ?? null])->toBe([Outcome::Rejected, 'collides_with_hold'])
+        ->and($b->load($holdOfB)->state)->toBe(AppointmentState::AwaitingTradesman)
+        ->and([$a->load($id)->state, $a->load($id)->version, count($a->events())])->toBe($before);
+
+    $free = Appointments::ok($a->propose($assistant, $id, Appointments::slot('2026-11-11 11:00')));
+
+    expect($a->load(Appointments::id($free))->state)->toBe(AppointmentState::AwaitingCustomer)
+        ->and($b->load($holdOfB)->state)->toBe(AppointmentState::AwaitingTradesman);
+})->with('nabízený termín');
+
+it('řemeslník čas přes čekající podržení jiného zákazníka nabídne jako dřív: srážku tím rozhodl sám', function (Closure $offered) {
+    $a = Appointments::scene();
+    $b = $a->otherCustomer();
+    GrantedAreas::install(true, onlyFor: $a->customerId);
+    $holdOfB = $b->held($b->customer(), Appointments::slot('2026-11-11 09:00'));
+    $id = $offered($a);
+
+    $offer = Appointments::ok($a->propose($a->tradesman(), $id, Appointments::slot('2026-11-11 09:00')));
+
+    expect($a->load(Appointments::id($offer))->state)->toBe(AppointmentState::AwaitingCustomer)
+        ->and($b->load($holdOfB)->state)->toBe(AppointmentState::AwaitingTradesman);
+})->with('nabízený termín');
+
 it('akce termínu spouštěné systémem deklarují zákazníka: pod stropem zákazníka B termín zákazníka A neuvolní', function (Closure $action) {
     $a = Appointments::scene();
     $b = $a->otherCustomer();

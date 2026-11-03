@@ -1,13 +1,7 @@
 <?php
 
 use App\Domain\Files\Content\ContentPolicy;
-use Symfony\Component\Yaml\Yaml;
-
-/** @return array<string, array<string, mixed>> */
-function clamavServices(): array
-{
-    return Yaml::parseFile(env('DOCKER_COMPOSE_YML', base_path('../../docker-compose.yml')))['services'];
-}
+use Tests\Support\Compose\ComposeFile;
 
 /** Výchozí hodnota z `${PROMĚNNÁ:-hodnota}` v compose, ve velikosti ClamAV (`210M`) v bajtech. */
 function clamavBytes(string $value): int
@@ -18,7 +12,7 @@ function clamavBytes(string $value): int
 }
 
 it('ClamAV běží na arm64 i x86, má healthcheck a hlásí obsah nad limity místo „čistý“', function () {
-    $clamav = clamavServices()['clamav'];
+    $clamav = ComposeFile::services()['clamav'];
 
     expect($clamav['image'])->toStartWith('clamav/clamav-debian:')
         ->and($clamav['healthcheck']['test'])->toContain('clamdcheck.sh')
@@ -30,7 +24,7 @@ it('ClamAV běží na arm64 i x86, má healthcheck a hlásí obsah nad limity m�
 });
 
 it('limity kontroly pokryjí největší povolený upload z #146', function () {
-    $env = clamavServices()['clamav']['environment'];
+    $env = ComposeFile::services()['clamav']['environment'];
 
     foreach (['CLAMD_CONF_StreamMaxLength', 'CLAMD_CONF_MaxFileSize', 'CLAMD_CONF_MaxScanSize'] as $limit) {
         expect(clamavBytes($env[$limit]))->toBeGreaterThanOrEqual(ContentPolicy::largestUpload(), "{$limit} nepokryje největší upload.");
@@ -39,7 +33,7 @@ it('limity kontroly pokryjí největší povolený upload z #146', function () {
 });
 
 it('databázi virů aktualizuje jen služba v okně údržby, které má s aplikací jeden zdroj', function () {
-    $services = clamavServices();
+    $services = ComposeFile::services();
     $update = $services['clamav-update'];
 
     expect($update['command'])->toBe(['/docker/clamav/update-in-window.sh'])

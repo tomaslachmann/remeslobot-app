@@ -49,6 +49,9 @@
         <server name="DB_URL" value=""/>
         <server name="DB_OWNER_URL" value=""/>
         <server name="DB_RETENTION_URL" value=""/>
+        <!-- Paralelní běh (pest s volbou parallel): databázi procesu zakládá Tests\Support\Database\ParallelDatabase pro
+             všechna spojení; vestavěná v Laravelu by přepnula jen výchozí spojení. -->
+        <server name="LARAVEL_PARALLEL_TESTING_WITHOUT_DATABASES" value="1"/>
         <env name="MAIL_MAILER" value="array"/>
         <env name="QUEUE_CONNECTION" value="sync"/>
         <env name="SESSION_DRIVER" value="array"/>

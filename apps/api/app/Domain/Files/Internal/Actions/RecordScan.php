@@ -27,8 +27,8 @@ final readonly class RecordScan implements Action
         }
         $object = DB::table('file_objects')->where('id', $file->object_id)->lockForUpdate()->first();
         $file = DB::table('files')->where('id', $this->fileId)->lockForUpdate()->first();
-        if ($file === null || $file->origin !== Origin::Incoming->value || $object === null || $object->status !== FileObjectStatus::Ready->value || ! $file->announced || ! is_string($file->subject_type) || ! is_string($file->subject_id)) {
-            throw new FileRejected(FileRejected::INVALID_SCAN, 'Kontrolovat lze jen dokončený příchozí soubor.');
+        if ($file === null || $object === null || $object->status !== FileObjectStatus::Ready->value || ! $file->announced || ! is_string($file->subject_type) || ! is_string($file->subject_id)) {
+            throw new FileRejected(FileRejected::INVALID_SCAN, 'Kontrolovat lze jen dokončený soubor.');
         }
         if ($object->scan_status !== ScanStatus::Pending->value && $object->scan_status !== $this->result->value) {
             throw new FileRejected(FileRejected::INVALID_SCAN, 'Dokončený výsledek antivirové kontroly nelze přepsat.');

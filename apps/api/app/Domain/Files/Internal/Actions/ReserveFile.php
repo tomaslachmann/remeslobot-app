@@ -55,6 +55,8 @@ final readonly class ReserveFile implements Action
             $objectId = $object->id;
             $key = $object->storage_key;
             $status = $object->status;
+            // Nový pokus uživatele nesmí zdědit odklad předchozí neúspěšné obnovy.
+            $objects->where('id', $objectId)->update(['recovery_attempts' => 0, 'recovery_after' => null, 'updated_at' => now()]);
         }
         if ($object !== null && $object->scan_status === ScanStatus::Infected->value && $this->origin === Origin::System) {
             throw new FileRejected(FileRejected::INFECTED, 'Zavirovaný obsah nelze použít.');

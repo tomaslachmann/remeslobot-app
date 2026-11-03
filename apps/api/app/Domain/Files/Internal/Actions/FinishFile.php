@@ -26,7 +26,7 @@ final readonly class FinishFile implements Action
             throw new ModelNotFoundException('Soubor nebo související záznam nebyl nalezen.');
         }
         $updated = DB::table('file_objects')->where('id', $this->objectId)->whereIn('status', [FileObjectStatus::Pending->value, FileObjectStatus::Ready->value])
-            ->update(['status' => FileObjectStatus::Ready->value, 'updated_at' => now()]);
+            ->update(['status' => FileObjectStatus::Ready->value, 'recovery_attempts' => 0, 'recovery_after' => null, 'updated_at' => now()]);
         if ($object === null || $updated !== 1 || ! is_string($file->subject_type) || ! is_string($file->subject_id)) {
             throw new LogicException('Rozpracovaný soubor nelze dokončit.');
         }

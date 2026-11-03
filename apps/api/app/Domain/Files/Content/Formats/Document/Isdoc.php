@@ -1,7 +1,8 @@
 <?php
 
-namespace App\Domain\Files\Content\Formats;
+namespace App\Domain\Files\Content\Formats\Document;
 
+use App\Domain\Files\Content\Formats\MagicFormat;
 use App\Domain\Files\FileRejected;
 use XMLReader;
 

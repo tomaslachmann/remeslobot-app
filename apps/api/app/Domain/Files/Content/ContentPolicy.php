@@ -4,6 +4,7 @@ namespace App\Domain\Files\Content;
 
 use App\Domain\Files\FileRejected;
 use finfo;
+use LogicException;
 use RuntimeException;
 
 /** Potvrzený výčet a limity (#146); velikosti MB zde znamenají milion bajtů. */
@@ -18,6 +19,12 @@ final class ContentPolicy
     ];
 
     public function __construct(private ContentFormats $formats) {}
+
+    /** @return list<string> */
+    public static function supportedFormats(): array
+    {
+        return array_keys(self::LIMITS);
+    }
 
     /** @param resource $input */
     public function prepare(mixed $input): PreparedContent
@@ -42,10 +49,10 @@ final class ContentPolicy
                     break;
                 }
             }
-            $limit = $format !== null ? self::LIMITS[$format->name()] ?? null : null;
-            if ($format === null || $limit === null) {
+            if ($format === null) {
                 throw new FileRejected(FileRejected::INVALID_CONTENT, 'Typ souboru není povolený.');
             }
+            $limit = self::LIMITS[$format->name()] ?? throw new LogicException('Chybí limit registrovaného formátu.');
             $hash = hash_init('sha256');
             $size = 0;
             do {

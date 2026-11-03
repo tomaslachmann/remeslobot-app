@@ -49,7 +49,7 @@ final readonly class DeleteFile implements Action
             return [];
         }
         DB::table('file_objects')->where('id', $object->id)->update([
-            'status' => FileObjectStatus::Deleting->value, 'deleted_file_id' => $this->fileId, 'updated_at' => now(),
+            'status' => FileObjectStatus::Deleting->value, 'deleted_file_id' => $this->fileId, 'recovery_attempts' => 0, 'recovery_after' => null, 'updated_at' => now(),
         ]);
 
         return ['object_id' => $object->id, 'storage_key' => $object->storage_key];

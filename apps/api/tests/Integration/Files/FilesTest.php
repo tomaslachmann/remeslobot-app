@@ -338,3 +338,48 @@ it('po dni uklidí jen neohlášený objekt bez dat a příloh', function () {
         ->and(CompanyContext::run($company->id, fn () => DB::table('file_objects')->count()))->toBe(0)
         ->and(CompanyContext::run($company->id, fn () => DB::table('files')->count()))->toBe(0);
 });
+
+it('po smazání příchozí vazby lze dokončit kontrolu systémové kopie', function () {
+    app()->instance(ObjectStore::class, new MemoryObjectStore);
+    [$company] = Firmy::dve();
+    $actor = Actor::system($company->id);
+    $user = Firmy::user();
+    Firmy::clen($company, $user);
+    $reader = Actor::tradesman($company->id, $user->id);
+    $person = People::create($company, 'Jana', '+420777123456');
+    $files = app(Files::class);
+    $incoming = $files->storeIncoming($actor, FileFixtures::stream(FileFixtures::png('copied')), 'person', $person, 'communication');
+    $trusted = $files->storeTrusted($actor, FileFixtures::stream(FileFixtures::png('copied')), 'person', $person, 'communication');
+    $files->delete($actor, $incoming);
+    expect(fn () => $files->read($reader, $trusted))->toThrow(ModelNotFoundException::class);
+    $files->recordScan($actor, $trusted, ScanStatus::Clean);
+    expect(FileFixtures::contents($files->read($reader, $trusted)))->toBe(FileFixtures::png('copied'))
+        ->and(CompanyContext::run($company->id, fn () => DB::table('domain_events')->where('type', 'file.scanned')->count()))->toBe(0);
+});
+
+it('nový pokus o nahrání a zahájení výmazu vynulují odklad obnovy', function () {
+    $store = new FailingObjectStore;
+    app()->instance(ObjectStore::class, $store);
+    [$company] = Firmy::dve();
+    $actor = Actor::system($company->id);
+    $person = People::create($company, 'Jana', '+420777123456');
+    $files = app(Files::class);
+    $upload = fn () => $files->storeTrusted($actor, FileFixtures::stream(FileFixtures::png('retry')), 'person', $person, 'communication');
+    $store->failPut = true;
+    expect($upload)->toThrow(RuntimeException::class);
+    $object = CompanyContext::run($company->id, fn () => DB::table('file_objects')->first());
+    $files->deferRecovery($actor, $object->id);
+    $files->deferRecovery($actor, $object->id);
+    $store->failPut = false;
+    $store->failAfterPut = true;
+    expect($upload)->toThrow(RuntimeException::class);
+    $state = CompanyContext::run($company->id, fn () => DB::table('file_objects')->first());
+    expect($state->recovery_attempts)->toBe(0)->and($state->recovery_after)->toBeNull();
+    expect($files->recover($actor, $object->id))->toBeTrue();
+    $file = CompanyContext::run($company->id, fn () => DB::table('files')->value('id'));
+    $files->deferRecovery($actor, $object->id);
+    $store->failDelete = true;
+    expect(fn () => $files->delete($actor, $file))->toThrow(RuntimeException::class);
+    $state = CompanyContext::run($company->id, fn () => DB::table('file_objects')->first());
+    expect($state->recovery_attempts)->toBe(0)->and($state->recovery_after)->toBeNull();
+});

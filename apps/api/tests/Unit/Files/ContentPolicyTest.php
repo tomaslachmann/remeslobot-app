@@ -1,6 +1,9 @@
 <?php
 
+use App\Domain\Files\Content\ContentFormats;
 use App\Domain\Files\Content\ContentPolicy;
+use App\Domain\Files\Content\Formats\Audio\M4a;
+use App\Domain\Files\Content\Formats\Video\Mp4;
 use App\Domain\Files\FileRejected;
 use Tests\Support\Files\FileFixtures;
 use Tests\TestCase;
@@ -62,4 +65,20 @@ it('povolí AAC ADTS a MP3 s dlouhým ID3 tagem', function () {
         expect($result->mime)->toBe($mime);
         fclose($result->stream);
     }
+});
+
+it('registrované formáty přesně odpovídají limitům', function () {
+    expect(app(ContentFormats::class)->names())
+        ->toEqualCanonicalizing(ContentPolicy::supportedFormats());
+});
+
+it('M4A rozliší od MP4 nezávisle na pořadí detektorů', function () {
+    $audio = new M4a;
+    $video = new Mp4;
+    foreach (['M4A ', 'M4B ', 'M4P '] as $brand) {
+        $header = "\x00\x00\x00\x18ftyp".$brand.str_repeat("\0", 12);
+        expect($audio->detect($header, 'video/mp4'))->toBeTrue()
+            ->and($video->detect($header, 'video/mp4'))->toBeFalse();
+    }
+    expect($video->detect("\x00\x00\x00\x18ftypisom", 'video/mp4'))->toBeTrue();
 });

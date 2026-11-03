@@ -1,6 +1,9 @@
 <?php
 
-namespace App\Domain\Files\Content\Formats;
+namespace App\Domain\Files\Content\Formats\Audio;
+
+use App\Domain\Files\Content\Formats\IsoMedia;
+use App\Domain\Files\Content\Formats\MagicFormat;
 
 final class M4a extends MagicFormat
 {
@@ -21,7 +24,6 @@ final class M4a extends MagicFormat
 
     public function detect(string $header, ?string $magic): bool
     {
-        return parent::detect($header, $magic) || ($magic === 'video/mp4' && substr($header, 4, 4) === 'ftyp'
-            && in_array(substr($header, 8, 4), ['M4A ', 'M4B ', 'M4P '], true));
+        return parent::detect($header, $magic) || ($magic === 'video/mp4' && IsoMedia::hasAudioBrand($header));
     }
 }

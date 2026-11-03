@@ -1,6 +1,8 @@
 <?php
 
-namespace App\Domain\Files\Content\Formats;
+namespace App\Domain\Files\Content\Formats\Audio;
+
+use App\Domain\Files\Content\Formats\MagicFormat;
 
 final class Aac extends MagicFormat
 {

@@ -31,7 +31,7 @@ final readonly class BlockedReplay
             $failures = null;
             $failedSeq = null;
             try {
-                $processed += (int) CompanyContext::run($entry->company_id, function () use ($consumer, $entry, $frontier, &$next, &$previous, &$failures, &$failedSeq): bool {
+                $processed += (int) CompanyContext::run($entry->company_id, function () use ($consumer, $frontier, &$next, &$previous, &$failures, &$failedSeq): bool {
                     if (! Cursor::claim($consumer->name(), $frontier)) {
                         return false;
                     }
@@ -48,16 +48,16 @@ final readonly class BlockedReplay
                     Cursor::assertSameCluster($previous, $frontier);
                     $next = Cursor::companyPending($previous, $frontier);
                     if ($next === null) {
-                        BlockedCompanies::release($entry->company_id, $consumer->name());
+                        BlockedCompanies::release($consumer->name());
 
                         return true;
                     }
                     $consumer->handle($this->log->find($next->seq));
                     $following = Cursor::companyPending($next, $frontier);
                     if ($following === null) {
-                        BlockedCompanies::release($entry->company_id, $consumer->name());
+                        BlockedCompanies::release($consumer->name());
                     } else {
-                        BlockedCompanies::advance($entry->company_id, $consumer->name(), $next, $following->seq);
+                        BlockedCompanies::advance($consumer->name(), $next, $following->seq);
                     }
 
                     return true;
@@ -78,11 +78,9 @@ final readonly class BlockedReplay
     {
         try {
             $result = CompanyContext::run($company, function () use ($consumer, $previous, $failures, $failedSeq, $failed): ?object {
-                if (! Cursor::lock($consumer->name())) {
-                    return null;
-                }
+                Cursor::lock($consumer->name());
                 $block = BlockedCompanies::find($consumer->name());
-                if ($block === null || ! is_numeric($block->failures ?? null) || BlockedCompanies::position($block) != $previous || (int) $block->failures !== $failures || $block->status !== 'retrying') {
+                if ($block === null || ! is_numeric($block->failures ?? null) || BlockedCompanies::position($block) != $previous || (int) $block->failures !== $failures || $block->status !== BlockStatus::Retrying->value) {
                     return null;
                 }
 
@@ -94,7 +92,7 @@ final readonly class BlockedReplay
             if ($result->first_error) {
                 report($failed === null ? $e : ConsumerFailed::at($consumer->name(), $failed, $e));
             }
-            if ($result->status === 'stopped') {
+            if ($result->status === BlockStatus::Stopped->value) {
                 report(new ConsumerBlocked($consumer->name(), $company, $failed instanceof Position ? $failed->seq : $failedSeq));
             }
         } catch (Throwable $notRecorded) {

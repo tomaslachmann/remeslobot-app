@@ -33,6 +33,7 @@ return new class extends Migration
         });
         DB::statement("alter table event_consumer_blocks add column last_tx_id xid8 not null default '0'");
         DB::statement('alter table event_consumer_blocks add constraint event_consumer_blocks_failures_check check (failures >= 0)');
+        DB::statement("alter table event_consumer_blocks add constraint event_consumer_blocks_status_check check (status in ('retrying', 'stopped'))");
         CompanyTable::enableRls('event_consumer_blocks');
 
         // Provozní přehled a nalezení splatných firem: jen ID a technický stav, nikdy payload.
@@ -87,8 +88,9 @@ return new class extends Migration
                 select exists (select 1 from changed)
             $$
             SQL);
+        DB::statement('drop function if exists event_consumer_block_fail(text, bigint, boolean)');
         DB::statement(sprintf(<<<'SQL'
-            create or replace function event_consumer_block_fail(p_consumer text, p_failed bigint, p_internal boolean)
+            create or replace function event_consumer_block_fail(p_consumer text, p_failed bigint, p_internal boolean, p_limit integer)
             returns table (failures integer, status text, first_error boolean)
             language sql security definer set search_path = pg_catalog, pg_temp as $$
                 with previous as (
@@ -98,15 +100,15 @@ return new class extends Migration
                     where b.company_id = nullif(current_setting('app.company_id', true), '')::uuid and b.consumer = p_consumer
                 ), changed as (
                     update public.event_consumer_blocks b set failed_seq = p_failed, failures = p.attempts,
-                        status = case when p.attempts >= 3 then 'stopped' else 'retrying' end,
-                        retry_at = case when p.attempts >= 3 then null else now() + %s end,
+                        status = case when p.attempts >= p_limit then 'stopped' else 'retrying' end,
+                        retry_at = case when p.attempts >= p_limit then null else now() + %s end,
                         internal_error = p_internal, updated_at = now()
                     from previous p where b.id = p.id returning b.failures, b.status::text, p.first_error
                 ) select * from changed
             $$
             SQL, Backoff::failuresSql('b.failed_seq', 'p_failed', 'b.failures'), Backoff::intervalSql('p.attempts')));
         foreach (['event_consumer_block_insert(uuid, text, xid8, bigint, bigint)', 'event_consumer_block_advance(text, xid8, bigint, bigint)',
-            'event_consumer_block_release(text)', 'event_consumer_block_retry(text)', 'event_consumer_block_fail(text, bigint, boolean)'] as $function) {
+            'event_consumer_block_release(text)', 'event_consumer_block_retry(text)', 'event_consumer_block_fail(text, bigint, boolean, integer)'] as $function) {
             DB::statement('revoke all on function '.$function.' from public');
             DB::statement('grant execute on function '.$function.' to '.Roles::APP);
         }
@@ -116,7 +118,7 @@ return new class extends Migration
     public function down(): void
     {
         DB::statement('drop function if exists event_consumer_block_positions(text, boolean, integer, integer)');
-        foreach (['event_consumer_block_insert(uuid, text, xid8, bigint, bigint)', 'event_consumer_block_advance(text, xid8, bigint, bigint)', 'event_consumer_block_release(text)', 'event_consumer_block_retry(text)', 'event_consumer_block_fail(text, bigint, boolean)'] as $function) {
+        foreach (['event_consumer_block_insert(uuid, text, xid8, bigint, bigint)', 'event_consumer_block_advance(text, xid8, bigint, bigint)', 'event_consumer_block_release(text)', 'event_consumer_block_retry(text)', 'event_consumer_block_fail(text, bigint, boolean, integer)'] as $function) {
             DB::statement('drop function if exists '.$function);
         }
         Schema::dropIfExists('event_consumer_blocks');

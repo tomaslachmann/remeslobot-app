@@ -105,11 +105,11 @@ final class EventConsumers
                 report(ConsumerFailed::at($consumer->name(), $at, $e));
             }
 
-            return CompanyContext::run($company, function () use ($consumer, $from, $at, $company, $failures): bool {
+            return CompanyContext::run($company, function () use ($consumer, $from, $at): bool {
                 if (! Cursor::claim($consumer->name(), $from)) {
                     return false;
                 }
-                BlockedCompanies::block($company, $consumer->name(), $from, $at, $failures);
+                BlockedCompanies::block($consumer->name(), $from, $at);
                 Cursor::advance($consumer->name(), $from, $at)
                     ?: throw new \RuntimeException('Odložený kurzor nelze posunout.');
 

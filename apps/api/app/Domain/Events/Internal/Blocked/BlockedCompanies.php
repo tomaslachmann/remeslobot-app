@@ -12,6 +12,8 @@ use stdClass;
 /** Technický stav odložených firem; obsah logu se čte jen pod RLS. */
 final class BlockedCompanies
 {
+    private const int MAX_FAILURES = 3;
+
     /** @return list<stdClass> */
     public static function positions(?string $consumer, bool $dueOnly, int $limit, int $offset = 0): array
     {
@@ -25,7 +27,7 @@ final class BlockedCompanies
     {
         $query = DB::table('event_consumer_blocks')->where('consumer', $consumer);
         if ($due) {
-            $query->where('status', 'retrying')->where('retry_at', '<=', DB::raw('now()'));
+            $query->where('status', BlockStatus::Retrying->value)->where('retry_at', '<=', DB::raw('now()'));
         }
         $row = $query->first();
 
@@ -41,29 +43,29 @@ final class BlockedCompanies
         return new Position($row->last_tx_id, (int) $row->last_seq);
     }
 
-    public static function block(string $company, string $consumer, Position $from, Position $failed, int $failures): void
+    public static function block(string $consumer, Position $from, Position $failed): void
     {
         DB::select('select event_consumer_block_insert(?::uuid, ?, ?::xid8, ?, ?)', [(string) Str::uuid7(), $consumer, $from->txId, $from->seq, $failed->seq]);
     }
 
-    public static function advance(string $company, string $consumer, Position $position, int $nextSeq): void
+    public static function advance(string $consumer, Position $position, int $nextSeq): void
     {
         DB::select('select event_consumer_block_advance(?, ?::xid8, ?, ?)', [$consumer, $position->txId, $position->seq, $nextSeq]);
     }
 
-    public static function release(string $company, string $consumer): void
+    public static function release(string $consumer): void
     {
         DB::select('select event_consumer_block_release(?)', [$consumer]);
     }
 
-    public static function retry(string $company, string $consumer, ?int $failedSeq = null): bool
+    public static function retry(string $company, string $consumer): bool
     {
         return CompanyContext::run($company, fn () => DB::scalar('select event_consumer_block_retry(?)', [$consumer]) === true);
     }
 
     public static function fail(string $consumer, int $failedSeq, bool $internal): ?stdClass
     {
-        $row = DB::selectOne('select * from event_consumer_block_fail(?, ?, ?)', [$consumer, $failedSeq, $internal]);
+        $row = DB::selectOne('select * from event_consumer_block_fail(?, ?, ?, ?)', [$consumer, $failedSeq, $internal, self::MAX_FAILURES]);
 
         return $row instanceof stdClass ? $row : null;
     }

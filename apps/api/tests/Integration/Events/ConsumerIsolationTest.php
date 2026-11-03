@@ -7,6 +7,7 @@ use App\Domain\Events\EventLog;
 use App\Support\Tenancy\CompanyContext;
 use App\Support\Tenancy\Connections;
 use App\Support\Tenancy\Roles;
+use Illuminate\Database\QueryException;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Exceptions;
 use Tests\Support\CistaDatabaze;
@@ -35,6 +36,8 @@ it('odloží první chybu hned a v téže dávce zpracuje další firmu bez tech
         ->and($runner->blocked()[0]->status)->toBe('retrying')
         ->and($count())->toBe($before);
     expect(DB::scalar('select has_table_privilege(?, ?, ?)', [Roles::APP, 'event_consumer_blocks', 'insert']))->toBeFalse();
+    expect(fn () => DB::connection(Connections::OWNER)->update("update event_consumer_blocks set status = 'unknown'"))
+        ->toThrow(QueryException::class, 'event_consumer_blocks_status_check');
 });
 
 it('při chybě uložení odkladu zachová odklad globálního pokusu a po opravě pokračuje', function () {
@@ -101,7 +104,7 @@ it('zaznamená selhání opakování i když jiný worker mezitím posunul glob�
     $owner->update("update event_consumer_blocks set retry_at = now() - interval '1 second'");
     $advance = true;
     DB::beforeExecuting(function (string $sql) use (&$advance, $owner) {
-        if ($advance && str_starts_with($sql, 'select pg_try_advisory_xact_lock') && ! str_contains($sql, ' and exists')) {
+        if ($advance && str_starts_with($sql, 'select pg_advisory_xact_lock')) {
             $advance = false;
             $owner->update(<<<'SQL'
                 update event_consumers c set last_tx_id = e.tx_id, last_seq = e.seq

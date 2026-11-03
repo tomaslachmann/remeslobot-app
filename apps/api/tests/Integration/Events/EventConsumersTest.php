@@ -7,7 +7,6 @@ use App\Domain\Events\EventConsumers;
 use App\Domain\Events\EventLog;
 use App\Domain\Events\Internal\ConsumerFailed;
 use App\Domain\Events\StartFrom;
-use App\Support\Retry\Backoff;
 use App\Support\Tenancy\CompanyContext;
 use App\Support\Tenancy\Connections;
 use App\Support\Tenancy\Roles;
@@ -332,9 +331,24 @@ it('nový konzument začne od začátku logu, nebo až od teď', function (Start
     'od teď' => [StartFrom::Now, [2]],
 ]);
 
-it('odklad po tisících selhání nepřeteče a zůstane nejdelší', function () {
-    $seconds = DB::scalar('select extract(epoch from '.Backoff::intervalSql('2001').')::float');
-    expect($seconds)->toBe(900.0);
+it('odklad po tisících selhání zápisu odložené firmy nepřeteče', function () {
+    [$a] = Firmy::dve();
+    consume();
+    recordValue($a, 1);
+    Exceptions::fake();
+    RecordingConsumer::$failOn = 1;
+    DB::beforeExecuting(function (string $sql) {
+        if (str_contains($sql, 'select event_consumer_block_insert')) {
+            throw new RuntimeException('Odložení není dostupné.');
+        }
+    });
+    consume();
+    $owner = DB::connection(Connections::OWNER);
+    $owner->update("update event_consumers set failures = 2000, retry_at = null where name = 'test.recording'");
+    consume();
+    expect($owner->selectOne("select failures, extract(epoch from retry_at - updated_at)::float as backoff from event_consumers where name = 'test.recording'"))
+        ->toMatchObject(['failures' => 2001, 'backoff' => 900.0]);
+    Exceptions::assertReportedCount(2);
 });
 
 it('když nejde zapsat ani selhání, worker nespadne a obojí nahlásí', function () {

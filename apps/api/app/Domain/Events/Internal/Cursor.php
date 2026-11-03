@@ -5,7 +5,7 @@ namespace App\Domain\Events\Internal;
 use App\Domain\Events\StartFrom;
 use App\Support\Retry\Backoff;
 use Illuminate\Support\Facades\DB;
-use LogicException;
+use RuntimeException;
 use stdClass;
 
 /**
@@ -48,7 +48,7 @@ final class Cursor
     public static function assertSameCluster(Position $after, Position $through): void
     {
         if (DB::scalar('select ?::xid8 > pg_snapshot_xmax(pg_current_snapshot()) or ?::xid8 > pg_snapshot_xmax(pg_current_snapshot())', [$after->txId, $through->txId]) === true) {
-            throw new LogicException('Kurzor je z jiného clusteru (cursor from another cluster), viz README.');
+            throw new RuntimeException('Kurzor je z jiného clusteru (cursor from another cluster), viz README.');
         }
     }
 
@@ -92,9 +92,10 @@ final class Cursor
         ) === true;
     }
 
-    public static function lock(string $consumer): bool
+    /** Při zápisu selhání vyčká na jiného workera a poté znovu ověří stav firmy. */
+    public static function lock(string $consumer): void
     {
-        return DB::scalar('select pg_try_advisory_xact_lock(hashtextextended(?, 0))', ['event_consumer:'.$consumer]) === true;
+        DB::select('select pg_advisory_xact_lock(hashtextextended(?, 0))', ['event_consumer:'.$consumer]);
     }
 
     /**

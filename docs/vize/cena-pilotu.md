@@ -76,7 +76,7 @@ Předpoklad: parťák mluví asi **50 % hovoru**. Při **~850 znacích za minutu
 | | Google WaveNet / Chirp 3 HD | 4 / 30 $ za 1M znaků | ano | [P] cloud.google.com/text-to-speech/pricing |
 | | ElevenLabs Flash | 0,04 $ / 1k znaků → 0,017 $/min hovoru | ano | [P] elevenlabs.io/pricing/api |
 | | Cartesia Sonic 3.6 | ~0,04 $ / 1k znaků | ano | [P] cartesia.ai/pricing |
-| Model | **Claude Haiku 5.5** přes Anthropic API | 0,10 / 0,50 $ za 1M tokenů, cache 0,01 $ | ano | [P] ceník Claude API (skill claude-api, stav k 6. 10. 2026); přirážku +10 % za EU převzal dokument b-proaktivni-pilot.md, dříve odhadovaná regionální přirážka se pro přímé API nepoužívá |
+| Model | **Claude Haiku 5.5** přes Anthropic API | 0,10 / 0,50 $ za 1M tokenů, cache 0,01 $ | ano | [P] ceník Claude API (stav k 6. 10. 2026); výpočet níže konzervativně zahrnuje 10% rezervu |
 
 **Model během hovoru:** přibližně 8 tahů na tříminutový hovor. Scénář, ceník a sloty jsou v cache (~3 000 tokenů), historie hovoru ~1 000 tokenů, výstup ~80 tokenů na tah. Vychází to pod 0,001 $/min. Do modelu dávám konzervativně **0,003 $/min**, což je i cena, kterou Retell uvádí za „Claude 5.5 Haiku“ [P, retellai.com/pricing]. Shrnutí hovoru pro Frantu stojí 0,01 Kč za hovor.
 
@@ -102,7 +102,7 @@ Spike VoIP ve fázi 0 rozhodne, na kterém se startuje. Vize v sekci 13 odhadova
 
 ### 2.4 Náklady mimo telefon
 
-LLM je Haiku 5.5; výpočet níže historicky obsahuje rezervu 10 % na region. Celý součet LLM násobím **×3** jako rezervu na delší kontexty, než odhaduji.
+LLM je Haiku 5.5; výpočet níže konzervativně obsahuje rezervu 10 %. Celý součet LLM násobím **×3** jako rezervu na delší kontexty, než odhaduji.
 
 | Činnost | Tokeny (odhad) | Cena za kus |
 |---|---|---|

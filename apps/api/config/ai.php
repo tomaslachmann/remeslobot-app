@@ -10,6 +10,7 @@ return [
     // Výchozí Claude přes Anthropic; fake je určený pro testy bez sítě.
     'driver' => env('AI_DRIVER', 'anthropic'),
 
+    // ID modelu u poskytovatele, který je zvolený ovladačem.
     'model' => env('AI_MODEL', 'claude-haiku-5-5'),
 
     // Výchozí strop výstupních tokenů jednoho volání.
@@ -28,7 +29,9 @@ return [
 
     'anthropic' => [
         'api_key' => env('ANTHROPIC_API_KEY'),
+        // Volitelná základní URL; výchozí je https://api.anthropic.com.
         'base_url' => env('AI_ANTHROPIC_BASE_URL') ?: null,
+        // Sekundy: navázání spojení a odpověď s hlavičkami, navázání a ticho ve streamu.
         'timeout' => (int) env('AI_ANTHROPIC_TIMEOUT', 60),
         'connect_timeout' => (int) env('AI_ANTHROPIC_CONNECT_TIMEOUT', 5),
         'read_timeout' => (int) env('AI_ANTHROPIC_READ_TIMEOUT', 30),
@@ -46,7 +49,7 @@ return [
     // Haiku nad 100 000 vstupních tokenů používá vyšší sazbu.
     'prices' => [
         'claude-haiku-5-5' => ['input' => 0.10, 'output' => 0.50, 'cache_read' => 0.01, 'cache_write_5m' => 0.125, 'cache_write_1h' => 0.20,
-            'over_100k' => ['input' => 0.50, 'output' => 2.50, 'cache_read' => 0.05, 'cache_write_5m' => 0.625, 'cache_write_1h' => 1.00]],
+            'long_prompt' => ['above_tokens' => 100_000, 'prices' => ['input' => 0.50, 'output' => 2.50, 'cache_read' => 0.05, 'cache_write_5m' => 0.625, 'cache_write_1h' => 1.00]]],
         'claude-sonnet-5-5' => ['input' => 2.0, 'output' => 10.0, 'cache_read' => 0.10, 'cache_write_5m' => 2.50, 'cache_write_1h' => 4.0],
     ],
 

@@ -37,7 +37,7 @@ final readonly class AnthropicTranslator implements Translator
     public const string FORMAT = 'anthropic-messages';
 
     /** Verze API, kterou posílalo i dřívější SDK. */
-    private const string VERSION = '2023-06-01';
+    private const string VERSION = '2026-10-21';
 
     /** Nejvíc breakpointů cache v jednom requestu. */
     private const int MAX_CACHE_BREAKPOINTS = 4;

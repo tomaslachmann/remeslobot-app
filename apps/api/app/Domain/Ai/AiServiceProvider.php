@@ -18,6 +18,8 @@ use InvalidArgumentException;
 
 /**
  * Modul AI: zapojí port {@see Model} podle `config/ai.php`, záznam volání, jeho mazání a eval sadu.
+ *
+ * @phpstan-import-type PriceList from Pricing
  */
 final class AiServiceProvider extends ServiceProvider
 {
@@ -30,7 +32,7 @@ final class AiServiceProvider extends ServiceProvider
         $this->app->bind(Drivers::class, fn (Application $app) => new Drivers($app->tagged(Drivers::TAG)));
 
         $this->app->bind(Pricing::class, function (): Pricing {
-            /** @var array<string, array{input: float|int, output: float|int, cache_read: float|int, cache_write_5m: float|int, cache_write_1h: float|int, over_100k?: array{input: float|int, output: float|int, cache_read: float|int, cache_write_5m: float|int, cache_write_1h: float|int}}> $prices */
+            /** @var PriceList $prices */
             $prices = Config::array('ai.prices');
 
             return new Pricing($prices);

@@ -1,6 +1,6 @@
 <?php
 
-namespace App\Domain\Ai\Internal\Transport\Anthropic;
+namespace App\Domain\Ai\Internal\Transport\Http;
 
 /** Ověření transportu je vyměnitelné nezávisle na formátu zpráv. */
 interface Authentication

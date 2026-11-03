@@ -6,6 +6,7 @@ use App\Domain\Ai\Internal\AnthropicMessages\AnthropicTranslator;
 use App\Domain\Ai\Internal\Driver;
 use App\Domain\Ai\Internal\Provider\Images;
 use App\Domain\Ai\Internal\Provider\ProviderModel;
+use App\Domain\Ai\Internal\Transport\Http\StreamingHttpTransport;
 use App\Domain\Ai\Model;
 use App\Domain\Ai\ModelFailed;
 use Illuminate\Support\Facades\Config;
@@ -38,7 +39,7 @@ final readonly class AnthropicDriver implements Driver
                 maxTokens: Config::integer('ai.max_tokens'),
                 images: new Images(Storage::disk(Config::string('ai.images.disk'))),
             ),
-            new AnthropicTransport(
+            new StreamingHttpTransport(
                 baseUrl: is_string($baseUrl) && $baseUrl !== '' ? $baseUrl : 'https://api.anthropic.com',
                 authentication: new ApiKey($apiKey),
                 timeout: Config::integer('ai.anthropic.timeout'),

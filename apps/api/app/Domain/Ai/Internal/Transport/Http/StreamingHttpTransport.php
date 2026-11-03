@@ -1,6 +1,6 @@
 <?php
 
-namespace App\Domain\Ai\Internal\Transport\Anthropic;
+namespace App\Domain\Ai\Internal\Transport\Http;
 
 use App\Domain\Ai\Internal\Provider\ProviderRequest;
 use App\Domain\Ai\Internal\Transport\SseEvent;
@@ -14,20 +14,20 @@ use Illuminate\Support\Facades\Http;
 use Throwable;
 
 /**
- * Anthropic Messages API s vyměnitelným ověřením. HTTP jde přes Laravel
+ * HTTP transport streamu s vyměnitelným ověřením. HTTP jde přes Laravel
  * klienta, takže na něj platí `Http::fake` a `preventStrayRequests`.
  *
  * Odmítnutý request se opakuje jen před začátkem streamu (408, 409, 429, 5xx a výpadek spojení),
  * s rostoucí pauzou nebo podle `retry-after`; rozběhnutý stream se neopakuje.
  */
-final readonly class AnthropicTransport implements Transport
+final readonly class StreamingHttpTransport implements Transport
 {
     /** Nejdelší pauza před opakováním, v milisekundách. */
     private const int MAX_DELAY_MS = 8_000;
 
     /**
      * @param  string  $baseUrl  adresa endpointu formátu (např. `https://api.anthropic.com`)
-     * @param  int  $timeout  sekundy na celé volání
+     * @param  int  $timeout  sekundy na navázání spojení a přijetí hlaviček
      * @param  int  $connectTimeout  sekundy na navázání spojení
      * @param  int  $readTimeout  nejdelší ticho ve streamu, v sekundách
      */

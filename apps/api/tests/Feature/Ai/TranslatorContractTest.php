@@ -40,7 +40,7 @@ const CONTRACT_MODEL = 'test-model';
 
 /** Skutečné modely pro pole, která překladač mapuje podle modelu (přemýšlení). */
 const OPTIONS_MODELS = [
-    'anthropic-messages' => 'eu.anthropic.claude-haiku-5-5',
+    'anthropic-messages' => 'claude-haiku-5-5',
     'openai-responses' => 'gpt-6-luna',
 ];
 
@@ -204,8 +204,8 @@ it('neprůhledný blok pošle beze změny i po změně modelu nebo geo profilu, 
         ->and($assistant)->toContain(json_decode($blocks[$format], true))
         ->and(json_encode($sent))->not->toContain($format === AnthropicTranslator::FORMAT ? 'rs_luna' : 'sig-haiku');
 })->with([AnthropicTranslator::FORMAT, OpenAiTranslator::FORMAT])->with([
-    'jiný model (přechod Sonnet → Haiku)' => 'eu.anthropic.claude-sonnet-5-5',
-    'jiný geo profil' => 'global.anthropic.claude-haiku-5-5',
+    'jiný model (přechod Sonnet → Haiku)' => 'claude-sonnet-5-5',
+    'jiná verze Haiku' => 'claude-haiku-4-5',
 ]);
 
 it('obrázek, který neodpovídá otisku, nepošle', function (string $format) {
@@ -372,10 +372,10 @@ it('přemýšlení mimo možnosti modelu odmítne před odesláním requestu i v
         ->and(fn () => $adapter->assertSupports($thinking, $effort))->toThrow(ModelFailed::class, 'neumí přemýšlení')
         ->and($transport->sent)->toBe([]);
 })->with([
-    'Sonnet 5.5 přemýšlení nevypne' => [AnthropicTranslator::FORMAT, 'eu.anthropic.claude-sonnet-5-5', Thinking::Off, null],
-    'Opus 5.5 umí jen adaptive' => [AnthropicTranslator::FORMAT, 'eu.anthropic.claude-opus-5-5', Thinking::Off, null],
-    'Haiku 5.5 bez přemýšlení jen do úsilí high' => [AnthropicTranslator::FORMAT, 'eu.anthropic.claude-haiku-5-5', Thinking::Off, Effort::Xhigh],
-    'Sonnet 5.5 between_tools jen do úsilí high' => [AnthropicTranslator::FORMAT, 'eu.anthropic.claude-sonnet-5-5', Thinking::Minimal, Effort::Max],
+    'Sonnet 5.5 přemýšlení nevypne' => [AnthropicTranslator::FORMAT, 'claude-sonnet-5-5', Thinking::Off, null],
+    'Opus 5.5 umí jen adaptive' => [AnthropicTranslator::FORMAT, 'claude-opus-5-5', Thinking::Off, null],
+    'Haiku 5.5 bez přemýšlení jen do úsilí high' => [AnthropicTranslator::FORMAT, 'claude-haiku-5-5', Thinking::Off, Effort::Xhigh],
+    'Sonnet 5.5 between_tools jen do úsilí high' => [AnthropicTranslator::FORMAT, 'claude-sonnet-5-5', Thinking::Minimal, Effort::Max],
     'neznámý model jen adaptive' => [AnthropicTranslator::FORMAT, CONTRACT_MODEL, Thinking::Minimal, null],
     'GPT-6 Astra neumí none' => [OpenAiTranslator::FORMAT, 'gpt-6-astra', Thinking::Off, null],
     'neznámý model OpenAI jen adaptive' => [OpenAiTranslator::FORMAT, CONTRACT_MODEL, Thinking::Minimal, null],
@@ -384,8 +384,8 @@ it('přemýšlení mimo možnosti modelu odmítne před odesláním requestu i v
 it('kombinaci, kterou model umí, dotaz na schopnosti pustí', function (string $format, string $model, Thinking $thinking, ?Effort $effort) {
     expect(fn () => translator($format, $model)->assertSupports($thinking, $effort))->not->toThrow(ModelFailed::class);
 })->with([
-    'Haiku 5.5 bez přemýšlení s úsilím high' => [AnthropicTranslator::FORMAT, 'eu.anthropic.claude-haiku-5-5', Thinking::Off, Effort::High],
-    'Opus 5.5 minimal' => [AnthropicTranslator::FORMAT, 'eu.anthropic.claude-opus-5-5', Thinking::Minimal, Effort::Max],
+    'Haiku 5.5 bez přemýšlení s úsilím high' => [AnthropicTranslator::FORMAT, 'claude-haiku-5-5', Thinking::Off, Effort::High],
+    'Opus 5.5 minimal' => [AnthropicTranslator::FORMAT, 'claude-opus-5-5', Thinking::Minimal, Effort::Max],
     'neznámý model adaptive' => [OpenAiTranslator::FORMAT, CONTRACT_MODEL, Thinking::Adaptive, Effort::Max],
     'GPT-6.1 Sol minimal' => [OpenAiTranslator::FORMAT, 'gpt-6.1-sol', Thinking::Minimal, null],
 ]);
@@ -395,9 +395,9 @@ it('přemýšlení přeloží podle modelu na nejméně, co model dovolí', func
 
     expect($format === AnthropicTranslator::FORMAT ? $body->thinking : $body->reasoning)->toEqual((object) $expected);
 })->with([
-    'Haiku 5.5 off' => [AnthropicTranslator::FORMAT, 'eu.anthropic.claude-haiku-5-5', Thinking::Off, ['type' => 'disabled']],
-    'Sonnet 5.5 minimal' => [AnthropicTranslator::FORMAT, 'eu.anthropic.claude-sonnet-5-5', Thinking::Minimal, ['type' => 'between_tools']],
-    'Opus 5.5 minimal' => [AnthropicTranslator::FORMAT, 'eu.anthropic.claude-opus-5-5', Thinking::Minimal, ['type' => 'adaptive']],
+    'Haiku 5.5 off' => [AnthropicTranslator::FORMAT, 'claude-haiku-5-5', Thinking::Off, ['type' => 'disabled']],
+    'Sonnet 5.5 minimal' => [AnthropicTranslator::FORMAT, 'claude-sonnet-5-5', Thinking::Minimal, ['type' => 'between_tools']],
+    'Opus 5.5 minimal' => [AnthropicTranslator::FORMAT, 'claude-opus-5-5', Thinking::Minimal, ['type' => 'adaptive']],
     'GPT-6 Luna off' => [OpenAiTranslator::FORMAT, 'gpt-6-luna', Thinking::Off, ['effort' => 'none']],
     'GPT-6 Astra minimal' => [OpenAiTranslator::FORMAT, 'gpt-6-astra', Thinking::Minimal, ['effort' => 'low']],
 ]);
@@ -406,6 +406,6 @@ it('tabulka rodin určuje jen omezené přemýšlení; adaptive je chyba volají
     $families = ['claude-haiku-5-5' => ['off' => 'disabled', 'minimal' => 'disabled']];
 
     expect(ModelFamily::limitedThinking('eu.anthropic.claude-haiku-5-5', Thinking::Minimal, $families))->toBe('disabled')
-        ->and(fn () => ModelFamily::limitedThinking('eu.anthropic.claude-haiku-5-5', Thinking::Adaptive, $families))->toThrow(LogicException::class)
+        ->and(fn () => ModelFamily::limitedThinking('claude-haiku-5-5', Thinking::Adaptive, $families))->toThrow(LogicException::class)
         ->and(fn () => ModelFamily::limitedThinking('gpt-7', Thinking::Off, $families))->toThrow(ModelFailed::class, 'neumí přemýšlení `off`');
 });

@@ -5,8 +5,8 @@ use App\Domain\Ai\Effort;
 use App\Domain\Ai\Internal\AnthropicMessages\AnthropicTranslator;
 use App\Domain\Ai\Internal\Provider\Images;
 use App\Domain\Ai\Internal\Provider\ProviderModel;
-use App\Domain\Ai\Internal\Transport\Anthropic\AnthropicTransport;
 use App\Domain\Ai\Internal\Transport\Anthropic\ApiKey;
+use App\Domain\Ai\Internal\Transport\Http\StreamingHttpTransport;
 use App\Domain\Ai\Message;
 use App\Domain\Ai\Model;
 use App\Domain\Ai\ModelFailed;
@@ -88,7 +88,7 @@ it('volá Anthropic Messages API s modelem z konfigurace', function () {
         return $request->url() === ANTHROPIC_URL
             && $request->method() === 'POST'
             && $request->hasHeader('x-api-key', 'test-anthropic-key')
-            && $request->hasHeader('anthropic-version')
+            && $request->hasHeader('anthropic-version', '2026-10-21')
             && $body['model'] === 'claude-haiku-5-5'
             && $body['stream'] === true
             && $body['max_tokens'] === 8192
@@ -236,7 +236,7 @@ it('chybu uprostřed streamu vrátí jako ModelFailed, výjimku z $onEvent volaj
     $adapter = new ProviderModel(
         'Anthropic',
         new AnthropicTranslator('claude-haiku-5-5', maxTokens: 100, images: new Images(Storage::fake('images'))),
-        new AnthropicTransport('https://api.anthropic.com', new ApiKey('test-anthropic-key'), timeout: 60, connectTimeout: 5, readTimeout: 30, maxRetries: 0),
+        new StreamingHttpTransport('https://api.anthropic.com', new ApiKey('test-anthropic-key'), timeout: 60, connectTimeout: 5, readTimeout: 30, maxRetries: 0),
     );
 
     expect(fn () => anthropicReply())->toThrow(ModelFailed::class, 'Overloaded')

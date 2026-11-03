@@ -182,7 +182,7 @@ it('složí request ve tvaru API: výsledek i chyba nástroje, obrázek z úlož
         ->and(json_decode($sent[0]->body))->toEqual(json_decode((string) file_get_contents(base_path("tests/Fixtures/Ai/{$format}/request.json"))));
 })->with([AnthropicTranslator::FORMAT, OpenAiTranslator::FORMAT]);
 
-it('neprůhledný blok pošle beze změny i po změně modelu nebo geo profilu, blok jiného formátu vynechá', function (string $format, string $producedBy) {
+it('neprůhledný blok pošle beze změny i po změně modelu, blok jiného formátu vynechá', function (string $format, string $producedBy) {
     // Co cílový model číst neumí, zahodí API samo (Anthropic: Preserving thinking blocks).
     $blocks = [
         AnthropicTranslator::FORMAT => '{"type":"thinking","thinking":"","signature":"sig-haiku"}',

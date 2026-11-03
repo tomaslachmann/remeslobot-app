@@ -46,7 +46,7 @@ return [
     ],
 
     // USD za milion tokenů; https://platform.claude.com/docs/en/about-claude/pricing
-    // Haiku nad 100 000 vstupních tokenů používá vyšší sazbu.
+    // `long_prompt`: nad `above_tokens` tokenů promptu (vstup včetně cache) platí pro celé volání vyšší sazba.
     'prices' => [
         'claude-haiku-5-5' => ['input' => 0.10, 'output' => 0.50, 'cache_read' => 0.01, 'cache_write_5m' => 0.125, 'cache_write_1h' => 0.20,
             'long_prompt' => ['above_tokens' => 100_000, 'prices' => ['input' => 0.50, 'output' => 2.50, 'cache_read' => 0.05, 'cache_write_5m' => 0.625, 'cache_write_1h' => 1.00]]],

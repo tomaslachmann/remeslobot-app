@@ -1,0 +1,42 @@
+<?php
+
+namespace App\Domain\Rooms\Outbound\Actions;
+
+use App\Domain\Actions\Action;
+use App\Domain\Actions\ActionContext;
+use App\Domain\Actions\LockedAggregate;
+use App\Domain\Rooms\Outbound\OutboundStatus;
+use App\Domain\Rooms\Outbound\StatusChange;
+use App\Domain\Rooms\RoomMessage;
+
+/**
+ * Zapíše, jak dopadlo odeslání nebo dohledání pokusu `$attempt` u poskytovatele: odesláno
+ * (s ID u poskytovatele), neodešlo, nebo se neví. Výsledek starého pokusu ani přechod, který
+ * §9.4 nedovolí (zpráva už je dál), nic nezmění: `applied = false`.
+ */
+final readonly class RecordDispatch implements Action
+{
+    public function __construct(
+        public string $messageId,
+        public int $attempt,
+        public OutboundStatus $status,
+        public ?string $provider = null,
+        public ?string $providerMessageId = null,
+        public ?string $reason = null,
+    ) {}
+
+    public function handle(ActionContext $context): array
+    {
+        $message = LockedAggregate::find(RoomMessage::class, $this->messageId);
+
+        if ($message->attempt !== $this->attempt || $message->status === null || ! $message->status->canMoveTo($this->status)) {
+            return ['applied' => false, 'status' => $message->status?->value];
+        }
+        StatusChange::apply($context, $message, $this->status, array_filter([
+            'provider' => $this->provider,
+            'provider_message_id' => $this->providerMessageId,
+        ], fn (?string $value) => $value !== null));
+
+        return ['applied' => true, 'status' => $this->status->value, 'reason' => $this->reason];
+    }
+}

@@ -2,6 +2,7 @@
 
 namespace App\Domain\Rooms;
 
+use App\Domain\Rooms\Outbound\OutboundStatus;
 use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Support\Str;
 
@@ -41,48 +42,66 @@ final readonly class RoomTimeline
     }
 
     /**
-     * Posledních `$limit` zpráv obou směrů před zprávou `$beforeId`, od nejstarší.
+     * Posledních `$limit` zpráv obou směrů před zprávou `$beforeId`, od nejstarší. Odchozí zpráva,
+     * která k zákazníkovi nedošla a nedojde (vrácená, stažená, neodeslaná), v historii není;
+     * čekající a nejistá nese svůj stav ({@see RoomMessage::$status}), ať ji model nebere jako
+     * odeslanou.
      *
      * @return list<RoomMessage>
      */
     public function before(string $roomId, string $beforeId, int $limit): array
     {
         $query = $this->messages($roomId)
+            ->where(fn (Builder $query) => $query->whereNull('status')->orWhereNotIn('status', self::values(OutboundStatus::dropped())))
             ->whereRaw('(created_at, id) < (select created_at, id from room_messages where id = ?)', [$beforeId]);
 
         return array_reverse($this->newestFirst($query, $limit));
     }
 
     /**
-     * Psal už parťák do místnosti tímto kanálem (před zprávou `$beforeId` v pořadí místnosti,
-     * bez ní kdykoli)? První zpráva parťáka v kanálu musí říct, že je AI (ADR 0033).
+     * Došla už zákazníkovi do místnosti tímto kanálem nějaká zpráva parťáka? Rozhoduje se jen
+     * podle zpráv, o kterých víme, že odešly ({@see OutboundStatus::reached()}): první zpráva
+     * parťáka v kanálu musí říct, že je AI (ADR 0033), a zpráva, která se ještě může vrátit
+     * nebo selhat, to za další zprávy neřekne.
      */
-    public function assistantWrote(string $roomId, string $channel, ?string $beforeId = null): bool
+    public function assistantReached(string $roomId, string $channel): bool
     {
-        $query = $this->messages($roomId)
+        return $this->messages($roomId)
             ->where('direction', MessageDirection::Outbound)
             ->where('author_kind', AuthorKind::Assistant)
-            ->where('channel', $channel);
-
-        if ($beforeId !== null) {
-            $query->whereRaw('(created_at, id) < (select created_at, id from room_messages where id = ?)', [$beforeId]);
-        }
-
-        return $query->exists();
+            ->where('channel', $channel)
+            ->whereIn('status', self::values(OutboundStatus::reached()))
+            ->exists();
     }
 
     /**
-     * Kanál, kterým odpovědět: kanál příchozí zprávy `$messageId` této místnosti, bez ní kanál
-     * poslední příchozí zprávy místnosti; `null`, když taková zpráva není.
+     * Příchozí zpráva, na kterou odpovědět: `$messageId` této místnosti, bez ní poslední příchozí
+     * zpráva místnosti; `null`, když taková zpráva není.
      */
-    public function replyChannel(string $roomId, ?string $messageId): ?string
+    public function replyInput(string $roomId, ?string $messageId): ?RoomMessage
     {
         $query = $messageId === null
             ? $this->messages($roomId)->where('direction', MessageDirection::Inbound)->orderByDesc('created_at')->orderByDesc('id')
             : $this->messages($roomId)->where('direction', MessageDirection::Inbound)->whereKey(Str::isUuid($messageId) ? $messageId : null);
-        $channel = $query->value('channel');
 
-        return is_string($channel) ? $channel : null;
+        return $query->first();
+    }
+
+    /**
+     * Kanál, kterým odpovědět: kanál příchozí zprávy {@see self::replyInput()}.
+     */
+    public function replyChannel(string $roomId, ?string $messageId): ?string
+    {
+        return $this->replyInput($roomId, $messageId)?->channel;
+    }
+
+    /**
+     * @param  list<OutboundStatus>  $statuses
+     * @return list<string>
+     */
+    private static function values(array $statuses): array
+    {
+        return array_map(fn (OutboundStatus $status) => $status->value, $statuses);
     }
 
     /**

@@ -1,0 +1,84 @@
+<?php
+
+namespace App\Domain\Rooms\Outbound\Actions;
+
+use App\Domain\Actions\Action;
+use App\Domain\Actions\ActionContext;
+use App\Domain\Actions\LockedAggregate;
+use App\Domain\Actions\Rejection;
+use App\Domain\Proposals\Commands\ResendMessage\ResendMessageCommand;
+use App\Domain\Proposals\Proposals;
+use App\Domain\Proposals\Subjects\Room\RoomSubject;
+use App\Domain\Rooms\Outbound\OutboundStatus;
+use App\Domain\Rooms\Outbound\StatusChange;
+use App\Domain\Rooms\RoomMessage;
+
+/**
+ * Zprávu znovu zařadí jako nový pokus jen po souhlasu řemeslníka (odložený příkaz
+ * `resend_message`), nikdy sama:
+ * - `unknown` (rozhodnutí zakladatele 3. 11. 2026, bod 5): neví se, jestli došla;
+ * - `withdrawn`, kterou dispečer stáhl a rozhodnutí nechal řemeslníkovi ({@see ClaimMessage},
+ *   `ask = resend`): e-mail starší 24 h (rozhodnutí zakladatele 3. 11. 2026: „24 hodin, pak
+ *   otázka“), nebo opakované odeslání, když přeověření neprošlo (zákazník mezitím napsal).
+ *   Důvod v návrhu musí sedět na důvod stažení. Řemeslník řekl „pošli i tak“, proto se
+ *   pokus označí `confirmed_at` a stáří ani přeověření ho znovu nezastaví.
+ *
+ * Nový pokus má vlastní referenci u poskytovatele. Moje rozhodnutí (implementace): okno na
+ * vrácení už nemá (řemeslník právě řekl „pošli“), tiché hodiny a strop platí dál. Akci smí
+ * provést jen odložený příkaz schváleného návrhu „Poslat znovu?“ k této zprávě (ověří ho sama,
+ * `not_approved`).
+ */
+final readonly class RequeueMessage implements Action
+{
+    /**
+     * @param  string  $proposalId  schválený návrh „Poslat znovu?“ právě k této zprávě
+     */
+    public function __construct(public string $messageId, public string $proposalId) {}
+
+    /** Jde zprávu po souhlasu poslat znovu? `$reason` musí sedět na důvod stažení. */
+    public static function resendable(RoomMessage $message, ?string $reason): bool
+    {
+        return match ($message->status) {
+            OutboundStatus::Unknown => $reason === null,
+            OutboundStatus::Withdrawn => $reason !== null && $reason === $message->status_reason,
+            default => false,
+        };
+    }
+
+    public function handle(ActionContext $context): array
+    {
+        $message = LockedAggregate::find(RoomMessage::class, $this->messageId);
+
+        if (! $this->approved($message)) {
+            throw new Rejection('not_approved', 'Znovu jde poslat jen zprávu, kterou řemeslník schválil návrhem „Poslat znovu?“.');
+        }
+
+        $reason = $message->status === OutboundStatus::Withdrawn ? $message->status_reason : null;
+
+        if (! self::resendable($message, $reason)) {
+            throw new Rejection('not_resendable', 'Znovu jde poslat jen zprávu, o které se neví, jestli došla, nebo kterou dispečer stáhl s otázkou.', ['status' => $message->status?->value]);
+        }
+        StatusChange::apply($context, $message, OutboundStatus::Queued, [
+            'attempt' => $message->attempt + 1,
+            'lookups' => 0,
+            'dispatch_after' => now(),
+            'held_until' => null,
+            'status_reason' => null,
+            'confirmed_at' => $reason === null ? $message->confirmed_at : now(),
+        ]);
+
+        return ['message_id' => $message->id, 'attempt' => $message->attempt];
+    }
+
+    /**
+     * Obrana do hloubky: schválený návrh místnosti zprávy, který žádá právě tuto zprávu.
+     *
+     * @throws Rejection
+     */
+    private function approved(RoomMessage $message): bool
+    {
+        $input = app(Proposals::class)->approvedInput($this->proposalId, RoomSubject::NAME, $message->room_id, ResendMessageCommand::NAME);
+
+        return ($input['message_id'] ?? null) === $message->id;
+    }
+}

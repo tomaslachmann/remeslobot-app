@@ -1,0 +1,84 @@
+<?php
+
+use App\Domain\Actions\Actor;
+use App\Domain\Rooms\Outbound\OutboundStatus;
+use App\Domain\Rooms\Outbound\Settings\SetInitiationWindow;
+use Illuminate\Database\Eloquent\ModelNotFoundException;
+use Illuminate\Database\QueryException;
+use Illuminate\Support\Str;
+use Tests\Support\Akce\VlozRadek;
+use Tests\Support\CompanyActions;
+use Tests\Support\Firmy;
+use Tests\Support\Outbound;
+
+/*
+ * Odchozí zprávy a nastavení tichých hodin jsou data firmy (ADR 0038): firma A proti ID firmy B
+ * dostane 404, RLS je zapnutá, události nenesou osobní údaje (ADR 0040).
+ */
+
+beforeEach(fn () => Outbound::registerTestModules());
+afterEach(fn () => Outbound::resetClock());
+
+it('firma A nevrátí zprávu firmy B: její ID u ní neexistuje (404)', function () {
+    [$a, $b] = Firmy::dve();
+    Outbound::at('2026-11-03 10:00');
+    $message = Outbound::initiated($b);
+
+    expect(fn () => Outbound::undo($a, $message->id))->toThrow(ModelNotFoundException::class)
+        ->and(Outbound::message($b, $message->id)->status)->toBe(OutboundStatus::Queued);
+});
+
+it('firma B nevidí odchozí zprávy ani nastavení tichých hodin firmy A', function () {
+    [$a, $b] = Firmy::dve();
+    Outbound::at('2026-11-03 10:00');
+    Outbound::initiated($a);
+    Outbound::window($a, [1 => [['09:00', '17:00']]]);
+
+    expect(CompanyActions::count($b, 'room_messages'))->toBe(0)
+        ->and(CompanyActions::count($b, 'outbound_settings'))->toBe(0)
+        ->and(CompanyActions::events($b, 'room.message_'))->toBe([])
+        ->and(CompanyActions::count($a, 'outbound_settings'))->toBe(1);
+});
+
+it('nastavení tichých hodin s firmou B nejde zapsat za firmu A', function () {
+    [$a, $b] = Firmy::dve();
+
+    expect(fn () => CompanyActions::run($a, new VlozRadek('outbound_settings', ['id' => (string) Str::uuid7(), 'company_id' => $b->id, 'initiation_window' => '{}'])))
+        ->toThrow(QueryException::class);
+});
+
+it('okno tichých hodin mění jen řemeslník: parťák ani systém ho nezmění a neplatné okno je odmítnutí', function () {
+    $a = Firmy::vytvor('Hájek podlahy');
+    $week = [1 => [['09:00', '17:00']]];
+
+    expect(Outbound::window($a, $week, Actor::assistant($a->id))->data['code'] ?? null)->toBe('tradesman_only')
+        ->and(CompanyActions::run($a, new SetInitiationWindow($week))->data['code'] ?? null)->toBe('tradesman_only')
+        ->and(Outbound::window($a, [1 => [['18:00', '09:00']]])->data['code'] ?? null)->toBe('invalid_initiation_window')
+        ->and(CompanyActions::count($a, 'outbound_settings'))->toBe(0);
+});
+
+it('změna okna posune verzi nastavení a zapíše událost jen s verzí; stejné okno nic nezmění', function () {
+    $a = Firmy::vytvor('Hájek podlahy');
+    $tradesman = Outbound::tradesman($a);
+    $week = [1 => [['09:00', '17:00']]];
+
+    $first = Outbound::window($a, $week, $tradesman);
+    $same = Outbound::window($a, $week, $tradesman);
+    $changed = Outbound::window($a, [1 => [['08:00', '17:00']]], $tradesman);
+
+    expect([$first->data['version'], $same->data['version'], $changed->data['version']])->toBe([1, 1, 2])
+        ->and(array_column(CompanyActions::events($a, 'outbound.'), 'payload'))->toBe([['version' => 1], ['version' => 2]]);
+});
+
+it('události odchozí zprávy nenesou text ani adresáta', function () {
+    $a = Firmy::vytvor('Hájek podlahy');
+    Outbound::at('2026-11-03 10:00');
+    $message = Outbound::initiated($a);
+    Outbound::dispatch('2026-11-03 10:01');
+    $events = CompanyActions::events($a, 'room.message_');
+
+    expect(array_column($events, 'type'))->toBe(['room.message_received', 'room.message_queued', 'room.message_status_changed', 'room.message_status_changed'])
+        ->and($events[1]['payload'])->toEqual(['room_id' => $message->room_id, 'channel' => 'sms', 'initiated_by' => 'assistant'])
+        ->and(array_column(array_column(array_slice($events, 2), 'payload'), 'status'))->toBe(['dispatching', 'sent'])
+        ->and($events)->toContainNoPersonalData(['Jan Novák', '+420731000111', $message->body]);
+});

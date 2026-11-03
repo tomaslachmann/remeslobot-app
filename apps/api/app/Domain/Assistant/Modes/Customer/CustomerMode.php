@@ -70,15 +70,21 @@ final readonly class CustomerMode implements TurnMode
         return ['storefront', 'email', 'sms', 'share'];
     }
 
+    /** Návrh z rozhovoru se zákazníkem odpovídá na jeho zprávu. */
+    public function proposalOrigin(): InitiatedBy
+    {
+        return InitiatedBy::Reply;
+    }
+
     public function finish(TurnEnd $end): FallbackReason
     {
         return FallbackReason::NoCustomerReply;
     }
 
-    /** Šablonu dostane, když tah má vstup, na který odpovídá, a odchozí zprávy už jsou (#36). */
+    /** Šablonu dostane, když tah má vstup, na který odpovídá. */
     public function notifiesCustomer(AssistantTurn $turn, TurnInputs $inputs): bool
     {
-        return ! $inputs->isEmpty() && $this->outbox->available();
+        return ! $inputs->isEmpty();
     }
 
     /** Šablona předání jako odpověď na poslední vstup tahu. */

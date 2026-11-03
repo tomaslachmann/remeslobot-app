@@ -4,12 +4,15 @@ namespace App\Domain\Proposals;
 
 use App\Domain\Actions\Actions;
 use App\Domain\Actions\Actor;
+use App\Domain\Actions\Rejection;
 use App\Domain\Actions\Result;
 use App\Domain\Proposals\Actions\AnswerProposal;
 use App\Domain\Proposals\Actions\AnswerSignedProposal;
 use App\Domain\Proposals\Actions\ConfirmCancel;
 use App\Domain\Proposals\Actions\RaiseProposal;
 use App\Domain\Proposals\Actions\WithdrawProposal;
+use App\Domain\Proposals\Types\ProposalTypes;
+use Illuminate\Support\Str;
 
 /**
  * Návrhy parťáka (CONTEXT: Návrh): vznik, odpověď, stažení a potvrzení zrušení, každé jako příkaz přes
@@ -18,7 +21,7 @@ use App\Domain\Proposals\Actions\WithdrawProposal;
  */
 final readonly class Proposals
 {
-    public function __construct(private Actions $actions) {}
+    public function __construct(private Actions $actions, private ProposalTypes $types) {}
 
     /** Klíč příkazu je klíč návrhu: opakování vrátí uložený výsledek, druhý návrh nevznikne. */
     public function raise(Actor $actor, RaiseProposal $proposal): Result
@@ -49,5 +52,41 @@ final readonly class Proposals
     public function confirmCancel(Actor $actor, string $proposalId, string $idempotencyKey): Result
     {
         return $this->actions->run($actor, new ConfirmCancel($proposalId), $idempotencyKey);
+    }
+
+    /**
+     * Zeptal se už ve firmě z kontextu někdo návrhem typu `$type`, jehož obsah obsahuje `$payload`
+     * (třeba otázka `{"kind": "weekend_reminders"}`), a otázka platí: je otevřená, nebo na ni
+     * řemeslník odpověděl? Stažená se nepočítá. Pro moduly, které se na totéž ptají jednou na
+     * firmu: po odpovědi se neptají znovu, ani když se odpověď ještě neprovedla (review #186, kolo 6).
+     *
+     * @param  array<string, mixed>  $payload
+     */
+    public function wasAsked(string $type, array $payload): bool
+    {
+        return Proposal::query()->where('type', $type)->whereIn('status', [...ProposalStatus::open(), ProposalStatus::Answered])
+            ->whereRaw('payload @> ?::jsonb', [json_encode($payload, JSON_THROW_ON_ERROR)])->exists();
+    }
+
+    /**
+     * Vstup odloženého příkazu `$command` ze schváleného návrhu `$proposalId` k subjektu, nebo
+     * `null` (návrh není, není schválený nebo žádá jiný příkaz či subjekt). Pro obranu do hloubky
+     * v akcích jiných modulů, které smí běžet jen po souhlasu; tvar návrhu zná jen typ schválení.
+     *
+     * @return array<string, mixed>|null
+     *
+     * @throws Rejection
+     */
+    public function approvedInput(string $proposalId, string $subjectType, string $subjectId, string $command): ?array
+    {
+        $proposal = Str::isUuid($proposalId) ? Proposal::query()->whereKey($proposalId)->first() : null;
+
+        if ($proposal === null || $proposal->status !== ProposalStatus::Answered || $proposal->subject_type !== $subjectType || $proposal->subject_id !== $subjectId) {
+            return null;
+        }
+        // Vyřízení zná tvar návrhu svého typu: příkaz vrátí jen u souhlasu.
+        $call = $this->types->get($proposal->type)->settle($proposal)->command;
+
+        return $call?->name === $command ? $call->input : null;
     }
 }

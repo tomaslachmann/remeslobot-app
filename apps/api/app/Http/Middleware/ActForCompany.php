@@ -15,10 +15,15 @@ use Symfony\Component\HttpKernel\Exception\NotFoundHttpException;
  * členství (databáze to u `Actor::tradesman` neověřuje). Cizí firma i čekající pozvánka = 404.
  * Patří za {@see AuthenticateUser}.
  */
-final class ActForCompany
+final class ActForCompany implements RejectingMiddleware
 {
     /** Atribut požadavku s rolí uživatele ve firmě ({@see MembershipRole}). */
     public const string ROLE = 'company_role';
+
+    public static function rejections(): array
+    {
+        return [NotFoundHttpException::class];
+    }
 
     /** Role uživatele ve firmě, kterou ověřil tento middleware; bez něj null. */
     public static function role(Request $request): ?MembershipRole

@@ -1,0 +1,89 @@
+<?php
+
+use App\Http\Middleware\AuthenticateUser;
+use Dedoc\Scramble\Generator;
+use Illuminate\Routing\Route as RoutingRoute;
+use Illuminate\Support\Facades\Route;
+use Illuminate\Support\Str;
+use Tests\Support\BusinessRegister\CompanyDetailsApi;
+use Tests\Support\Kontrakt;
+
+/*
+ * Odmítnutí z middleware routy (#354): za `user` neplatný token 401, za `company` cizí firma 404.
+ * Kontrakt je popisuje u každé routy za tím middlewarem, ať je zapsaný jakkoli, a skutečná
+ * odpověď API mu odpovídá.
+ */
+
+const UNAUTHENTICATED_REF = ['$ref' => '#/components/responses/AuthenticationException'];
+const FOREIGN_COMPANY_REF = ['$ref' => '#/components/responses/NotFoundHttpException'];
+
+it('odhlášený token dostane 401 podle kontraktu u routy za `user`, `company` i bez transakce', function () {
+    ['token' => $token, 'company' => $company] = CompanyDetailsApi::owner($this);
+    $this->withToken($token)->deleteJson('/api/auth/token')->assertNoContent();
+
+    Kontrakt::odpovida($this->withToken($token)->getJson('/api/me')->assertUnauthorized(), 'GET', '/me');
+    Kontrakt::odpovida($this->withToken($token)->getJson("/api/companies/{$company}")->assertUnauthorized(), 'GET', '/companies/{company}');
+    Kontrakt::odpovida(
+        CompanyDetailsApi::search($this, $token, $company, ['name' => 'Jan'])->assertUnauthorized(),
+        'POST', '/companies/{company}/business-register/search',
+    );
+});
+
+it('cizí firma dostane 404 podle kontraktu u routy za `company` i bez transakce', function () {
+    ['token' => $token] = CompanyDetailsApi::owner($this);
+    ['company' => $foreign] = CompanyDetailsApi::owner($this);
+    $entry = (string) Str::uuid7();
+
+    Kontrakt::odpovida($this->withToken($token)->getJson("/api/companies/{$foreign}")->assertNotFound(), 'GET', '/companies/{company}');
+    Kontrakt::odpovida(
+        $this->withToken($token)->putJson("/api/companies/{$foreign}/details", ['name' => 'Cizí', 'vat_payer' => false, 'version' => 1])->assertNotFound(),
+        'PUT', '/companies/{company}/details',
+    );
+    Kontrakt::odpovida(
+        $this->withToken($token)->putJson("/api/companies/{$foreign}/conversation/messages/{$entry}", ['text' => 'Ahoj'])->assertNotFound(),
+        'PUT', '/companies/{company}/conversation/messages/{entry}',
+    );
+    Kontrakt::odpovida(
+        CompanyDetailsApi::search($this, $token, $foreign, ['name' => 'Jan'])->assertNotFound(),
+        'POST', '/companies/{company}/business-register/search',
+    );
+});
+
+it('každá routa za `user` má v kontraktu 401 a za `company` 404, ať je middleware zapsaný jakkoli', function () {
+    $noContent = fn () => response()->noContent();
+    Route::middlewareGroup('test-guarded', ['user']);
+    Route::post('/api/test-guarded/alias', $noContent)->middleware('user');
+    Route::post('/api/test-guarded/class', $noContent)->middleware(AuthenticateUser::class);
+    Route::post('/api/test-guarded/group', $noContent)->middleware('test-guarded');
+    Route::post('/api/test-guarded/company/{company}', $noContent)->middleware(['user', 'company']);
+    Route::post('/api/test-guarded/public', $noContent);
+    $document = app(Generator::class)();
+
+    // Očekávání z aliasů na routě, ne z mechanismu, který kontrakt píše.
+    $guarded = fn (array $aliases) => collect(Route::getRoutes()->getRoutes())
+        ->filter(fn (RoutingRoute $route) => str_starts_with($route->uri(), 'api/') && array_intersect($aliases, $route->gatherMiddleware()) !== [])
+        ->flatMap(fn (RoutingRoute $route) => collect($route->methods())->reject(fn (string $method) => $method === 'HEAD')
+            ->mapWithKeys(fn (string $method) => [$method.' '.$route->uri() => $document['paths'][substr($route->uri(), 3)][strtolower($method)]['responses']]));
+    $unauthenticated = $guarded(['user', 'test-guarded', AuthenticateUser::class, 'company.without_transaction']);
+    $foreignCompany = $guarded(['company', 'company.without_transaction']);
+
+    expect($unauthenticated->keys())->toContain('POST api/test-guarded/alias', 'POST api/test-guarded/class', 'POST api/test-guarded/group', 'GET api/me', 'DELETE api/auth/token')
+        ->and($unauthenticated->map(fn (array $responses) => $responses['401'] ?? null))->each->toBe(UNAUTHENTICATED_REF)
+        ->and($foreignCompany->keys())->toContain('POST api/test-guarded/company/{company}', 'GET api/companies/{company}', 'POST api/companies/{company}/business-register/search')
+        ->and($foreignCompany->map(fn (array $responses) => $responses['404'] ?? null))->each->toBe(FOREIGN_COMPANY_REF)
+        ->and($document['paths']['/test-guarded/alias']['post']['responses'])->not->toHaveKey('404')
+        ->and($document['paths']['/test-guarded/public']['post']['responses'])->not->toHaveKeys(['401', '404'])
+        ->and($document['paths']['/health']['get']['responses'])->not->toHaveKeys(['401', '404']);
+    expect($document['components']['responses']['AuthenticationException']['content']['application/json']['schema'])->toBe([
+        'type' => 'object',
+        'properties' => ['message' => ['type' => 'string', 'description' => 'Error overview.']],
+        'required' => ['message'],
+    ]);
+});
+
+it('jiné tělo stejného stavu, než vrací middleware, export shodí místo tichého přepsání', function () {
+    Route::post('/api/test-guarded/own-404/{company}', fn () => response()->json(['code' => 'gone', 'message' => 'Pryč.'], 404))
+        ->middleware(['user', 'company']);
+
+    expect(fn () => app(Generator::class)())->toThrow(LogicException::class, 'už má jiné tělo odpovědi 404');
+});

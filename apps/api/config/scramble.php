@@ -1,5 +1,6 @@
 <?php
 
+use App\Http\OpenApi\MiddlewareResponses;
 use App\Http\OpenApi\Names\RegistryNamesToSchema;
 use App\Http\OpenApi\RejectionResponses;
 use App\Http\OpenApi\Rejections\ValidationErrorResponse;
@@ -162,7 +163,7 @@ return [
         RestrictedDocsAccess::class,
     ],
 
-    'extensions' => [RejectionResponses::class, ValidationErrorResponse::class, RegistryNamesToSchema::class],
+    'extensions' => [MiddlewareResponses::class, RejectionResponses::class, ValidationErrorResponse::class, RegistryNamesToSchema::class],
 
     /*
      * Automatically document API security (OpenAPI `security` / `securitySchemes`) based on route

@@ -1,22 +1,27 @@
-import { IDEMPOTENCY_HEADER } from './idempotencyMiddleware';
+import { requestKey, type RequestKey } from './RequestKey';
 
 /**
  * Jedna akce uživatele, kterou jde po výpadku sítě zopakovat (ťuknout znovu). Opakování nese
  * stejný klíč, takže když první požadavek na server došel, akce se neprovede dvakrát (ADR 0043).
- * Klíč se obnoví, až server odpoví (jakoukoli odpovědí): další ťuknutí je už nová akce.
- * Nic se samo neopakuje ani nečeká ve frontě; automatické opakování po připojení řeší #112.
+ * Klíč se obnoví, až server odpoví (jakoukoli odpovědí), nebo když uživatel změní vstup
+ * (`reset`): další ťuknutí je pak nová akce. Nic se samo neopakuje ani nečeká ve frontě;
+ * opakování po připojení řeší #112.
  */
 export class IdempotentWrite {
-  private key: string;
+  private readonly key: ReturnType<typeof requestKey>;
 
-  constructor(private readonly newKey: () => string) {
-    this.key = newKey();
+  constructor(newKey: () => string) {
+    this.key = requestKey(newKey);
   }
 
-  async run<T>(request: (headers: Record<string, string>) => Promise<T>): Promise<T> {
-    const result = await request({ [IDEMPOTENCY_HEADER]: this.key });
-    this.key = this.newKey();
+  async run<T>(request: (key: RequestKey) => Promise<T>): Promise<T> {
+    const result = await request(this.key);
+    this.key.reset();
 
     return result;
+  }
+
+  reset(): void {
+    this.key.reset();
   }
 }

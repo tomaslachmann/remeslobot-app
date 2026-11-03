@@ -1,5 +1,6 @@
 import { useRouter } from 'expo-router';
 import { useCallback, useState } from 'react';
+import type { RequestKey } from '../../api/idempotency/RequestKey';
 import { useIdempotentWrite } from '../../api/idempotency/useIdempotentWrite';
 import { useServices } from '../../services/ServicesContext';
 import { Button } from '../../ui/Button';
@@ -29,10 +30,10 @@ function CodeForm({ purpose, phone, resendAfter, consentsRoute }: Omit<Props, 'p
   const [error, setError] = useState<string | null>(null);
   const { remaining, restart } = useCountdown(Number.isFinite(resendAfter) ? resendAfter : 0);
   const submitAction = useCallback(
-    (headers: Record<string, string>, entered: string) => purpose.submit(services, phone, entered, headers),
+    (key: RequestKey, entered: string) => purpose.submit(services, phone, entered, key),
     [purpose, services, phone],
   );
-  const resendAction = useCallback((headers: Record<string, string>) => requestPhoneCode(services.api, phone, headers), [services, phone]);
+  const resendAction = useCallback((key: RequestKey) => requestPhoneCode(services.api, phone, key), [services, phone]);
   const submit = useIdempotentWrite(submitAction);
   const resend = useIdempotentWrite(resendAction);
 
@@ -71,7 +72,10 @@ function CodeForm({ purpose, phone, resendAfter, consentsRoute }: Omit<Props, 'p
       <TextField
         label="Kód"
         value={code}
-        onChangeText={setCode}
+        onChangeText={(value) => {
+          setCode(value);
+          submit.reset();
+        }}
         keyboardType="number-pad"
         textContentType="oneTimeCode"
         autoComplete="sms-otp"

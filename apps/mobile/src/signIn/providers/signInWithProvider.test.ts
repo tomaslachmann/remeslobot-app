@@ -1,8 +1,13 @@
 import { describe, expect, it } from 'vitest';
+import { IdempotentWrite } from '../../api/idempotency/IdempotentWrite';
+import { requestKey } from '../../api/idempotency/RequestKey';
 import { me, type Recorded } from '../../testSupport/fakeServer';
 import { signInDeps } from '../../testSupport/signInDeps';
 import type { ProviderCredential, ProviderMethod } from './ProviderMethod';
-import { signInWithProvider } from './signInWithProvider';
+import { signInWithProvider, type HeldCredentials } from './signInWithProvider';
+
+const key = () => requestKey(() => 'tap-1');
+const nothingHeld = (): HeldCredentials => ({ current: null });
 
 /** Web Crypto jako nezávislá kontrola otisku (aplikace používá expo-crypto). */
 async function sha256Hex(value: string): Promise<string> {
@@ -39,7 +44,7 @@ describe('přihlášení přes poskytovatele', () => {
     const { server: api, deps } = signInDeps(server);
     const { method, nonces } = provider(async () => ({ idToken: 'id-token', name: 'František Hájek' }));
 
-    expect(await signInWithProvider({ ...deps, sha256Hex }, method)).toEqual({ status: 'signedIn' });
+    expect(await signInWithProvider({ ...deps, sha256Hex }, method, key(), nothingHeld())).toEqual({ status: 'signedIn' });
     expect(nonces).toEqual(['2c5d107938053a2275f022c153c9a71f65ee07754b8bca543ee97a0c3cc66990']);
     expect(api.requests[1]?.path).toBe('/auth/apple');
     expect(api.requests[1]?.body).toMatchObject({ id_token: 'id-token', nonce: 'raw-nonce', name: 'František Hájek' });
@@ -48,14 +53,42 @@ describe('přihlášení přes poskytovatele', () => {
   it('zrušené přihlášení u poskytovatele nic neodešle', async () => {
     const { server: api, deps } = signInDeps(server);
 
-    expect(await signInWithProvider({ ...deps, sha256Hex }, provider(async () => null).method)).toEqual({ status: 'cancelled' });
+    expect(await signInWithProvider({ ...deps, sha256Hex }, provider(async () => null).method, key(), nothingHeld())).toEqual({ status: 'cancelled' });
     expect(api.requests.map((r) => r.path)).toEqual(['/auth/nonce']);
   });
 
   it('chyba poskytovatele je odmítnutí, ne pád', async () => {
     const { deps } = signInDeps(server);
-    const outcome = await signInWithProvider({ ...deps, sha256Hex }, provider(async () => Promise.reject(new Error('native'))).method);
+    const outcome = await signInWithProvider({ ...deps, sha256Hex }, provider(async () => Promise.reject(new Error('native'))).method, key(), nothingHeld());
 
     expect(outcome.status).toBe('rejected');
+  });
+
+  it('výpadek během přihlášení: další ťuknutí pošle stejný klíč i stejný nonce a o nový nonce nežádá', async () => {
+    let failNext = true;
+    const { server: api, deps } = signInDeps((request) => {
+      if (request.path === '/auth/apple' && failNext) {
+        failNext = false;
+
+        return 'network';
+      }
+
+      return server(request);
+    });
+    const { method, nonces } = provider(async () => ({ idToken: 'id-token', name: null }));
+    const write = new IdempotentWrite(api.newKey);
+    const held = nothingHeld();
+    const tap = () => write.run((k) => signInWithProvider({ ...deps, sha256Hex }, method, k, held));
+
+    await expect(tap()).rejects.toThrow();
+    expect(await tap()).toEqual({ status: 'signedIn' });
+
+    const attempts = api.requests.filter((r) => r.path === '/auth/apple');
+    expect(api.requests.filter((r) => r.path === '/auth/nonce')).toHaveLength(1);
+    expect(nonces).toHaveLength(1);
+    expect(attempts).toHaveLength(2);
+    expect(attempts[1]?.headers.get('Idempotency-Key')).toBe(attempts[0]?.headers.get('Idempotency-Key'));
+    expect(attempts[1]?.body).toEqual(attempts[0]?.body);
+    expect(held.current).toBeNull();
   });
 });

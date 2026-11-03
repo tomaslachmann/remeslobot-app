@@ -1,19 +1,40 @@
 import type { components } from '@remeslobot/contracts';
 
-export type ConsentName = NonNullable<components['schemas']['SignInRequest']['consents']>[number];
+type SignInRequest = components['schemas']['SignInRequest'];
 
-/** Políčko souhlasu na obrazovce registrace. */
-export type ConsentField = { name: ConsentName; label: string };
+/** Přijetí souhlasu: jméno, verze a otisk znění, které uživatel viděl (kontrakt, #177). */
+export type ConsentAcceptance = NonNullable<SignInRequest['consents']>[number];
+export type ConsentName = ConsentAcceptance['name'];
 
-/** Texty obrazovky registrace (Právní dokument v `CONTEXT.md`): nadpis, políčka, tlačítko. */
-export type RegistrationTexts = { title: string; consents: ConsentField[]; submit: string };
+/** Verze a otisk textů obrazovky registrace (`registration_texts`). */
+export type TextsVersion = NonNullable<SignInRequest['registration_texts']>;
+
+/** Co registrace posílá navíc k údajům přihlášení. */
+export type Registration = { consents: ConsentAcceptance[]; registration_texts: TextsVersion };
+
+/** Políčko souhlasu na obrazovce registrace se zněním, ke kterému se váže. */
+export type ConsentField = ConsentAcceptance & { label: string };
+
+/**
+ * Texty obrazovky registrace (Právní dokument v `CONTEXT.md`): nadpis, políčka, řádek
+ * s informacemi o zpracování údajů pod políčky (A5) a tlačítko, s verzí a otiskem.
+ */
+export type RegistrationTexts = { title: string; consents: ConsentField[]; privacyNotice: string; submit: string; version: TextsVersion };
 
 /** Odkud obrazovka registrace texty bere. Tvar odpovědi API zná jen implementace. */
 export interface RegistrationTextsSource {
   load(): Promise<RegistrationTexts>;
 }
 
-/** Registrace odejde, jen když jsou zaškrtnuté všechny povinné souhlasy. */
-export function allAccepted(fields: readonly ConsentField[], accepted: ReadonlySet<ConsentName>): boolean {
-  return fields.length > 0 && fields.every((field) => accepted.has(field.name));
+/**
+ * Registrace s odškrtnutými souhlasy; `null`, dokud nejsou zaškrtnuté všechny povinné.
+ * Každý souhlas odejde s verzí a otiskem znění, které obrazovka ukázala.
+ */
+export function registrationOf(texts: RegistrationTexts, accepted: ReadonlySet<ConsentName>): Registration | null {
+  if (texts.consents.length === 0 || !texts.consents.every((field) => accepted.has(field.name))) return null;
+
+  return {
+    consents: texts.consents.map(({ name, version, hash }) => ({ name, version, hash })),
+    registration_texts: texts.version,
+  };
 }

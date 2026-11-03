@@ -1,6 +1,9 @@
 import { describe, expect, it } from 'vitest';
 import { fakeServer, me, memoryStore } from '../testSupport/fakeServer';
+import { requestKey } from '../api/idempotency/RequestKey';
 import { Session } from './Session';
+
+const key = () => requestKey(() => 'tap-1');
 
 function sessionWith(handler: Parameters<typeof fakeServer>[0], stored: Record<string, string> = {}) {
   const server = fakeServer(handler);
@@ -48,7 +51,7 @@ describe('sezení', () => {
   it('odhlášení: server odpojí zařízení, pak aplikace token zapomene', async () => {
     const { server, store, session } = sessionWith((r) => (r.method === 'DELETE' ? { status: 204 } : { status: 200, body: me }), { 'session.token': 't-1' });
     await session.restore();
-    await session.signOut();
+    expect(await session.signOut(key())).toEqual({ status: 'signedOut' });
 
     expect(server.requests.at(-1)?.method).toBe('DELETE');
     expect(server.requests.at(-1)?.path).toBe('/auth/token');
@@ -63,9 +66,17 @@ describe('sezení', () => {
     await session.restore();
     online = false;
 
-    await expect(session.signOut()).rejects.toThrow();
+    await expect(session.signOut(key())).rejects.toThrow();
     expect(store.values.get('session.token')).toBe('t-1');
     expect(session.getState().status).toBe('signedIn');
+  });
+
+  it('chyba serveru při odhlášení je odmítnutí a uživatel zůstane přihlášený', async () => {
+    const { store, session } = sessionWith((r) => (r.method === 'DELETE' ? { status: 503 } : { status: 200, body: me }), { 'session.token': 't-1' });
+    await session.restore();
+
+    expect(await session.signOut(key())).toMatchObject({ status: 'rejected', rejection: { message: 'Odhlášení se teď nepodařilo. Zkus to znovu.' } });
+    expect(store.values.get('session.token')).toBe('t-1');
   });
 
   it('token, který server odmítne, aplikace zapomene', async () => {

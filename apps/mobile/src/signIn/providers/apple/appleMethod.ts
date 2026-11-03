@@ -9,7 +9,8 @@ export const appleMethod: ProviderMethod = {
   async requestIdToken(hashedNonce) {
     try {
       const credential = await AppleAuthentication.signInAsync({
-        requestedScopes: [AppleAuthentication.AppleAuthenticationScope.FULL_NAME, AppleAuthentication.AppleAuthenticationScope.EMAIL],
+        // Jen jméno: e-mail server nepoužívá (minimalizace údajů).
+        requestedScopes: [AppleAuthentication.AppleAuthenticationScope.FULL_NAME],
         nonce: hashedNonce,
       });
       if (credential.identityToken === null) throw new Error('Apple nevrátil ID token.');

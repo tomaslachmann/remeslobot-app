@@ -18,28 +18,29 @@ export type Services = {
   device: DeviceIdentity;
   pending: PendingRegistration;
   registrationTexts: RegistrationTextsSource;
-  newIdempotencyKey: () => string;
+  /** UUIDv7 z telefonu: idempotenční klíče a ID zařízení. */
+  newUuid: () => string;
   sha256Hex: (value: string) => Promise<string>;
 };
 
 export function createServices(): Services {
-  const newIdempotencyKey = () => uuidv7(Date.now(), Crypto.getRandomBytes(10));
+  const newUuid = () => uuidv7(Date.now(), Crypto.getRandomBytes(10));
   let session: Session | undefined;
   const api = createApi({
     baseUrl: apiBaseUrl,
     token: () => session?.token() ?? null,
     onUnauthorized: () => session?.expire(),
-    newIdempotencyKey,
+    newIdempotencyKey: newUuid,
   });
   session = new Session(secureStore, api);
 
   return {
     api,
     session,
-    device: new DeviceIdentity(secureStore, newIdempotencyKey, Platform.OS === 'android' ? 'android' : 'ios'),
+    device: new DeviceIdentity(secureStore, newUuid, Platform.OS === 'android' ? 'android' : 'ios'),
     pending: new PendingRegistration(),
     registrationTexts: placeholderRegistrationTexts,
-    newIdempotencyKey,
+    newUuid,
     sha256Hex: (value) => Crypto.digestStringAsync(Crypto.CryptoDigestAlgorithm.SHA256, value),
   };
 }

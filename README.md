@@ -156,11 +156,13 @@ psql "$ADMIN_URL" -v ON_ERROR_STOP=1 \
 
 ## Mobil (#32)
 
-- **Vývojové sestavení, ne Expo Go.** Push token, Apple a Google potřebují nativní kód, proto `pnpm --filter @remeslobot/mobile ios` (`expo run:ios`) a `android` (`expo run:android`) aplikaci sestaví. Potřebuješ Xcode (jako aktivní vývojářský adresář, `xcode-select`), CocoaPods a pro Android Android Studio. Složky `ios/` a `android/` se generují a necommitují.
+- **Vývojové sestavení, ne Expo Go.** Apple a Google potřebují nativní kód, proto `pnpm --filter @remeslobot/mobile ios` (`expo run:ios`) a `android` (`expo run:android`) aplikaci sestaví. Potřebuješ Xcode, CocoaPods a pro Android Android Studio. Když `xcode-select` ukazuje na Command Line Tools, spusť sestavení s `DEVELOPER_DIR=/Applications/Xcode.app/Contents/Developer`. Složky `ios/` a `android/` se generují a necommitují.
+- **Verze** Expo a nativních balíčků jsou připnuté přesně (Expo SDK 58, `expo` 58.0.16, bez `~` a `^`); nové verze jen po dvou týdnech od vydání (`minimumReleaseAge`).
 - **Konfigurace** jen v TypeScriptu: `app.json` a `app.config.ts`. Proměnné prostředí: `EXPO_PUBLIC_API_URL` (výchozí lokální API), `EXPO_PUBLIC_GOOGLE_WEB_CLIENT_ID` a `EXPO_PUBLIC_GOOGLE_IOS_CLIENT_ID` (bez nich je Google vypnutý; stejná ID patří do `GOOGLE_CLIENT_IDS` na serveru). Apple potřebuje na serveru `APPLE_CLIENT_IDS=cz.remeslobot.app`.
 - **Trasy** jsou tenké soubory v `src/app` (Expo Router); obrazovky a logika jsou v doménových složkách (`signIn`, `consents`, `session`, `device`, `api`). Kdo kam smí, určují chráněné trasy podle stavu sezení (`session/navigationGuards.ts`).
-- **API** jen přes generovaného klienta z `packages/contracts` (`api/createApi.ts`): token zařízení z `expo-secure-store`, při 401 ho aplikace zapomene. Každý zápis nese hlavičku `Idempotency-Key` (UUIDv7 z telefonu, ADR 0043); ťuknutí znovu po výpadku sítě pošle stejný klíč (`IdempotentWrite`). Fronta ani automatické opakování v mobilu nejsou (chování bez signálu je #112).
-- **Souhlasy při registraci:** texty obrazovky dodá endpoint z #179; do té doby je v `consents/placeholderRegistrationTexts.ts` šev, který ukazuje jen jména souhlasů z kontraktu.
+- **API** jen přes generovaného klienta z `packages/contracts` (`api/createApi.ts`): token zařízení z `expo-secure-store`, při 401 ho aplikace zapomene. Každý požadavek, i čtení, nese hlavičku `Idempotency-Key` (UUIDv7 z telefonu, ADR 0043). Ťuknutí znovu po výpadku sítě pošle stejný klíč (`IdempotentWrite`, `RequestKey`); u přihlášení přes Apple a Google i stejný nonce. Fronta ani automatické opakování v mobilu nejsou (chování bez signálu je #112).
+- **Zařízení** se po přihlášení registruje (`PUT /devices/{id}`) bez push tokenu (`push_token: null`); oprávnění k notifikacím a token řeší #75.
+- **Registrace** nového uživatele zatím nejde dokončit: znění, verze a otisky souhlasů dodá endpoint z #179. Do té doby šev `consents/placeholderRegistrationTexts.ts` texty nevydá a obrazovka registrace to řekne. Přihlášení existujícího uživatele funguje.
 - **Testy** (`pnpm test`) jdou přes šev klienta API s falešným `fetch` (`src/testSupport`), bez React Native.
 
 ## Kontrakt API

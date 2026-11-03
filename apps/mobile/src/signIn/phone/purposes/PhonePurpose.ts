@@ -1,3 +1,4 @@
+import type { RequestKey } from '../../../api/idempotency/RequestKey';
 import type { SignInDependencies, SignInOutcome } from '../../submitSignIn';
 
 /**
@@ -10,5 +11,5 @@ export interface PhonePurpose {
   readonly phoneTitle: string;
   readonly phoneSubtitle: string;
   /** Výpadek sítě vyhodí výjimku. */
-  submit(deps: SignInDependencies, phone: string, code: string, headers: Record<string, string>): Promise<SignInOutcome>;
+  submit(deps: SignInDependencies, phone: string, code: string, key: RequestKey): Promise<SignInOutcome>;
 }

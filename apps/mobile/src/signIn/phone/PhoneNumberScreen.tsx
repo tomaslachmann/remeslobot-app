@@ -1,5 +1,6 @@
 import { useRouter, type Href } from 'expo-router';
 import { useCallback, useState } from 'react';
+import type { RequestKey } from '../../api/idempotency/RequestKey';
 import { useIdempotentWrite } from '../../api/idempotency/useIdempotentWrite';
 import { useServices } from '../../services/ServicesContext';
 import { Button } from '../../ui/Button';
@@ -17,8 +18,8 @@ export function PhoneNumberScreen({ purposeName, codeRoute }: Props) {
   const purpose = findPhonePurpose(purposeName);
   const [phone, setPhone] = useState('');
   const [error, setError] = useState<string | null>(null);
-  const action = useCallback((headers: Record<string, string>, number: string) => requestPhoneCode(api, number, headers), [api]);
-  const { run, busy } = useIdempotentWrite(action);
+  const action = useCallback((key: RequestKey, number: string) => requestPhoneCode(api, number, key), [api]);
+  const { run, busy, reset } = useIdempotentWrite(action);
 
   if (purpose === undefined) return null;
 
@@ -40,7 +41,10 @@ export function PhoneNumberScreen({ purposeName, codeRoute }: Props) {
       <TextField
         label="Telefon"
         value={phone}
-        onChangeText={setPhone}
+        onChangeText={(value) => {
+          setPhone(value);
+          reset();
+        }}
         keyboardType="phone-pad"
         textContentType="telephoneNumber"
         autoComplete="tel"

@@ -1,4 +1,6 @@
 import type { ApiClient, paths } from '@remeslobot/contracts';
+import type { RequestKey } from '../api/idempotency/RequestKey';
+import { rejected, type Rejected } from '../api/rejection';
 import type { SecretStore } from '../storage/SecretStore';
 
 export type Me = paths['/me']['get']['responses'][200]['content']['application/json'];
@@ -65,14 +67,18 @@ export class Session {
 
   /**
    * Odhlášení: server smaže token i zařízení s push tokenem, teprve pak aplikace token zapomene.
-   * Bez signálu nebo při chybě serveru odhlášení selže (vyhodí) a uživatel zůstane přihlášený;
-   * jinak by server dál posílal oznámení na telefon, který už nikomu nepatří. Moje rozhodnutí
+   * Bez signálu (vyhodí) nebo při chybě serveru (odmítnutí) uživatel zůstane přihlášený; jinak
+   * by server dál posílal oznámení na telefon, který už nikomu nepatří. Moje rozhodnutí
    * (implementace). Token, který server už nezná (401), aplikace zapomene vždy.
    */
-  async signOut(headers: Record<string, string> = {}): Promise<void> {
-    const { response } = await this.api.DELETE('/auth/token', { headers });
-    if (!response.ok && response.status !== 401) throw new Error(`Odhlášení selhalo (${response.status}).`);
+  async signOut(key: RequestKey): Promise<{ status: 'signedOut' } | Rejected> {
+    const { response } = await this.api.DELETE('/auth/token', { headers: key.headers() });
+    if (!response.ok && response.status !== 401) {
+      return rejected({ code: null, message: 'Odhlášení se teď nepodařilo. Zkus to znovu.', retryAfter: null });
+    }
     await this.forget();
+
+    return { status: 'signedOut' };
   }
 
   /** Server token odmítl (vypršel po nečinnosti): aplikace ho zapomene. */

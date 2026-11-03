@@ -1,7 +1,8 @@
 import type { ApiClient } from '@remeslobot/contracts';
+import type { RequestKey } from '../api/idempotency/RequestKey';
 import { rejected, rejectionOf, type Rejected } from '../api/rejection';
-import type { ConsentName } from '../consents/RegistrationTexts';
-import type { DeviceIdentity } from '../device/DeviceIdentity';
+import type { Registration } from '../consents/RegistrationTexts';
+import type { DeviceIdentity, DeviceInfo } from '../device/DeviceIdentity';
 import type { Session } from '../session/Session';
 import type { PendingRegistration, SignInCredentials } from './SignInCredentials';
 
@@ -14,28 +15,31 @@ export type SignInDependencies = {
   pending: PendingRegistration;
 };
 
+/** Kódy, po kterých nový uživatel potřebuje (znovu) obrazovku souhlasů. */
+const CONSENTS_NEEDED = new Set(['consents_required', 'consents_outdated']);
+
 /**
- * Přihlášení či registrace libovolným způsobem (`POST /auth/{method}`). Nový uživatel bez
- * souhlasů dostane `consents_required`: údaje počkají v paměti na obrazovku souhlasů.
- * Zařízení jiného uživatele (`device_taken`) dostane nové ID a přihlášení se zkusí jednou znovu
- * s novým idempotenčním klíčem (jiné tělo požadavku). Výpadek sítě vyhodí výjimku.
+ * Přihlášení či registrace libovolným způsobem (`POST /auth/{method}`) s klíčem ťuknutí.
+ * Nový uživatel bez souhlasů dostane `consents_required`: údaje počkají v paměti na obrazovku
+ * souhlasů. Zařízení jiného uživatele (`device_taken`) dostane nové ID a přihlášení se zkusí
+ * jednou znovu s novým klíčem, protože tělo je jiné. Výpadek sítě vyhodí výjimku.
  */
 export async function submitSignIn(
   deps: SignInDependencies,
   method: string,
   credentials: SignInCredentials,
-  consents: ConsentName[] = [],
-  headers: Record<string, string> = {},
+  registration: Registration | null,
+  key: RequestKey,
 ): Promise<SignInOutcome> {
-  const attempt = async (device: Awaited<ReturnType<DeviceIdentity['current']>>, attemptHeaders: Record<string, string>) =>
+  const attempt = (device: DeviceInfo, headers: Record<string, string>) =>
     deps.api.POST('/auth/{method}', {
       params: { path: { method } },
-      body: { ...credentials, device, ...(consents.length > 0 ? { consents } : {}) },
-      headers: attemptHeaders,
+      body: { ...credentials, device, ...registration },
+      headers,
     });
 
-  let result = await attempt(await deps.device.current(), headers);
-  if (rejectionOf(result.error).code === 'device_taken') result = await attempt(await deps.device.renew(), {});
+  let result = await attempt(await deps.device.current(), key.headers());
+  if (rejectionOf(result.error).code === 'device_taken') result = await attempt(await deps.device.renew(), key.renew());
 
   if (result.data !== undefined) {
     deps.pending.clear();
@@ -44,7 +48,7 @@ export async function submitSignIn(
     return { status: 'signedIn' };
   }
   const rejection = rejectionOf(result.error);
-  if (rejection.code === 'consents_required') {
+  if (rejection.code !== null && CONSENTS_NEEDED.has(rejection.code)) {
     deps.pending.set({ method, credentials });
 
     return { status: 'consentsRequired' };

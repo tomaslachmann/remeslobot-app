@@ -1,12 +1,12 @@
 import { describe, expect, it } from 'vitest';
-import { prazdnaSchemata } from './prazdna-schemata.ts';
+import { findUnspecifiedSchemas } from './prazdna-schemata.ts';
 
 const json = (schema: unknown) => ({ description: '', content: { 'application/json': { schema } } });
 
-describe('prazdnaSchemata', () => {
+describe('findUnspecifiedSchemas', () => {
   it('projde kontrakt bez prázdných schémat', () => {
     expect(
-      prazdnaSchemata({
+      findUnspecifiedSchemas({
         paths: {
           '/health': {
             get: { responses: { '200': json({ type: 'object', properties: { status: { type: 'string' } } }) } },
@@ -19,7 +19,7 @@ describe('prazdnaSchemata', () => {
 
   it('ukáže přesné místo prázdné vlastnosti, prvku pole i odpovědi', () => {
     expect(
-      prazdnaSchemata({
+      findUnspecifiedSchemas({
         paths: {
           '/jobs/{job}': {
             get: {
@@ -65,7 +65,7 @@ describe('neomezená schémata', () => {
     ['prefixItems', { type: 'array', prefixItems: [annotation] }, '/prefixItems/0'],
   ])('najde %s', (_name, schema, suffix) => {
     const contract = { components: { schemas: { Test: schema } } };
-    expect(prazdnaSchemata(contract)).toContain('#/components/schemas/Test' + suffix);
+    expect(findUnspecifiedSchemas(contract)).toContain('#/components/schemas/Test' + suffix);
   });
 
   it('najde kořen, request body a parametry operace, cesty i komponent', () => {
@@ -80,7 +80,7 @@ describe('neomezená schémata', () => {
         post: { parameters: [{ name: 'filter', in: 'query', schema: annotation }], requestBody: json(annotation) },
       } },
     };
-    expect(prazdnaSchemata(contract)).toEqual([
+    expect(findUnspecifiedSchemas(contract)).toEqual([
       '#/components/schemas/Empty', '#/components/schemas/Open',
       '#/components/requestBodies/Input/content/application~1json/schema', '#/components/parameters/Filter/schema',
       '#/paths/~1test/parameters/0/schema', '#/paths/~1test/post/parameters/0/schema',
@@ -89,7 +89,7 @@ describe('neomezená schémata', () => {
   });
 
   it('zachytí i neomezená boolean schémata a objekt v typu unie', () => {
-    expect(prazdnaSchemata({ components: { schemas: { Any: true, Union: { type: ['object', 'null'] }, Never: false } } })).toEqual([
+    expect(findUnspecifiedSchemas({ components: { schemas: { Any: true, Union: { type: ['object', 'null'] }, Never: false } } })).toEqual([
       '#/components/schemas/Any', '#/components/schemas/Union',
     ]);
   });
@@ -102,6 +102,34 @@ describe('neomezená schémata', () => {
       Map: { type: 'object', additionalProperties: { type: 'integer' } },
       Record: { type: 'object', properties: { title: { type: 'string' } } },
     };
-    expect(prazdnaSchemata({ components: { schemas } })).toEqual([]);
+    expect(findUnspecifiedSchemas({ components: { schemas } })).toEqual([]);
+  });
+});
+
+describe('omezení bez výsledného typu', () => {
+  it.each([
+    { format: 'date-time' },
+    { required: ['a'] },
+    { minLength: 1 },
+    { minimum: 0 },
+    { type: 'object', anyOf: [{ required: ['a'] }] },
+  ])('zachytí schéma, které samo neurčuje typ', (schema) => {
+    expect(findUnspecifiedSchemas({ components: { schemas: { Test: schema } } }).length).toBeGreaterThan(0);
+  });
+
+  it('nehlásí prázdná schémata v pozicích bez vlivu na výsledný typ', () => {
+    const schemas = {
+      String: { type: 'string', not: {}, if: {}, then: {}, else: {} },
+      Array: { type: 'array', items: { type: 'string' }, contains: {} },
+      Map: { type: 'object', additionalProperties: { type: 'string' }, propertyNames: {} },
+    };
+    expect(findUnspecifiedSchemas({ components: { schemas } })).toEqual([]);
+  });
+
+  it('projde vnořené vlastnosti i v pozicích, které samy typ neurčují', () => {
+    const schemas = { String: { type: 'string', not: { properties: { a: {} } } } };
+    expect(findUnspecifiedSchemas({ components: { schemas } })).toEqual([
+      '#/components/schemas/String/not/properties/a',
+    ]);
   });
 });

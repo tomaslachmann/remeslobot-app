@@ -8,6 +8,7 @@ use Opis\JsonSchema\Validator;
 use PHPUnit\Framework\Assert;
 use stdClass;
 use Symfony\Component\HttpFoundation\Response;
+use Tests\Support\Contract\JsonPointer;
 use Tests\Support\Contract\StrictSchema;
 
 /**
@@ -61,7 +62,7 @@ final class Kontrakt
 
         $validator = new Validator;
         $validator->resolver()?->registerRaw($prisny, self::ID);
-        $result = $validator->validate(json_decode((string) $response->getContent()), self::ID.self::ukazatel($ukazatel));
+        $result = $validator->validate(json_decode((string) $response->getContent()), self::ID.JsonPointer::encode($ukazatel));
 
         Assert::assertTrue(
             $result->isValid(),
@@ -105,11 +106,11 @@ final class Kontrakt
             Assert::assertNotContains($ref, $videne, "Kontrakt má cyklický odkaz {$ref}.");
             $videne[] = $ref;
 
-            $ukazatel = self::segmenty($ref);
-            $odpoved = self::najdi($document, $ukazatel);
+            $ukazatel = JsonPointer::segments($ref);
+            $odpoved = JsonPointer::find($document, $ukazatel);
         }
 
-        Assert::assertInstanceOf(stdClass::class, $odpoved, 'Odpověď v kontraktu '.self::ukazatel($ukazatel).' není objekt.');
+        Assert::assertInstanceOf(stdClass::class, $odpoved, 'Odpověď v kontraktu '.JsonPointer::encode($ukazatel).' není objekt.');
 
         return [$odpoved, $ukazatel];
     }
@@ -125,56 +126,10 @@ final class Kontrakt
         Assert::assertInstanceOf(stdClass::class, $kopie);
 
         $klic = array_pop($ukazatel);
-        $rodic = self::najdi($kopie, $ukazatel);
+        $rodic = JsonPointer::find($kopie, $ukazatel);
         Assert::assertInstanceOf(stdClass::class, $rodic);
         $rodic->{(string) $klic} = (new StrictSchema($document, $kopie))->close($schema);
 
         return $kopie;
-    }
-
-    /**
-     * @param  list<string>  $segmenty
-     */
-    private static function najdi(stdClass $document, array $segmenty): mixed
-    {
-        $uzel = $document;
-
-        foreach ($segmenty as $segment) {
-            if ($uzel instanceof stdClass && property_exists($uzel, $segment)) {
-                $uzel = $uzel->{$segment};
-            } elseif (is_array($uzel) && ctype_digit($segment) && array_key_exists((int) $segment, $uzel)) {
-                $uzel = $uzel[(int) $segment];
-            } else {
-                Assert::fail('Kontrakt nemá '.self::ukazatel($segmenty).'.');
-            }
-        }
-
-        return $uzel;
-    }
-
-    /**
-     * @return list<string>
-     */
-    private static function segmenty(string $ref): array
-    {
-        Assert::assertStringStartsWith('#/', $ref, "Kontrakt odkazuje mimo sebe: {$ref}.");
-
-        return array_map(
-            fn (string $segment) => str_replace(['~1', '~0'], ['/', '~'], rawurldecode($segment)),
-            explode('/', substr($ref, 2)),
-        );
-    }
-
-    /**
-     * JSON Pointer jako fragment URI: `~` a `/` podle RFC 6901, zbytek (třeba `{}` v cestě) podle RFC 3986.
-     *
-     * @param  list<string>  $segmenty
-     */
-    private static function ukazatel(array $segmenty): string
-    {
-        return '#/'.implode('/', array_map(
-            fn (string $segment) => rawurlencode(str_replace(['~', '/'], ['~0', '~1'], $segment)),
-            $segmenty,
-        ));
     }
 }

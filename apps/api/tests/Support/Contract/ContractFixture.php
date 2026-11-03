@@ -13,29 +13,29 @@ final class ContractFixture
      */
     public static function create(): string
     {
-        $schemaOdpovedi = fn (array $schema) => ['description' => '', 'content' => ['application/json' => ['schema' => $schema]]];
-        $zakazka = ['$ref' => '#/components/schemas/Zakazka'];
+        $responseSchema = fn (array $schema) => ['description' => '', 'content' => ['application/json' => ['schema' => $schema]]];
+        $job = ['$ref' => '#/components/schemas/Zakazka'];
 
-        $soubor = tempnam(sys_get_temp_dir(), 'kontrakt');
-        file_put_contents($soubor, json_encode([
+        $file = tempnam(sys_get_temp_dir(), 'kontrakt');
+        file_put_contents($file, json_encode([
             'openapi' => '3.1.0',
             'info' => ['title' => 'Test', 'version' => '0'],
             'paths' => [
-                '/tree' => ['get' => ['responses' => ['200' => $schemaOdpovedi(['$ref' => '#/components/schemas/Node'])]]],
-                '/tree-composed' => ['get' => ['responses' => ['200' => $schemaOdpovedi(['$ref' => '#/components/schemas/TreeComposed'])]]],
-                '/mutual' => ['get' => ['responses' => ['200' => $schemaOdpovedi(['$ref' => '#/components/schemas/First'])]]],
-                '/free' => ['get' => ['responses' => ['200' => $schemaOdpovedi(['type' => 'object'])]]],
-                '/free-ref' => ['get' => ['responses' => ['200' => $schemaOdpovedi(['$ref' => '#/components/schemas/Free'])]]],
+                '/tree' => ['get' => ['responses' => ['200' => $responseSchema(['$ref' => '#/components/schemas/Node'])]]],
+                '/tree-composed' => ['get' => ['responses' => ['200' => $responseSchema(['$ref' => '#/components/schemas/TreeComposed'])]]],
+                '/mutual' => ['get' => ['responses' => ['200' => $responseSchema(['$ref' => '#/components/schemas/First'])]]],
+                '/free' => ['get' => ['responses' => ['200' => $responseSchema(['type' => 'object'])]]],
+                '/free-ref' => ['get' => ['responses' => ['200' => $responseSchema(['$ref' => '#/components/schemas/Free'])]]],
                 '/jobs' => [
                     'get' => ['responses' => [
-                        '200' => $schemaOdpovedi(['type' => 'array', 'items' => [
-                            'allOf' => [$zakazka, ['type' => 'object', 'properties' => ['stav' => ['type' => 'string']], 'required' => ['stav']]],
+                        '200' => $responseSchema(['type' => 'array', 'items' => [
+                            'allOf' => [$job, ['type' => 'object', 'properties' => ['stav' => ['type' => 'string']], 'required' => ['stav']]],
                         ]]),
                     ]],
                 ],
                 '/jobs/{job}' => [
                     'get' => ['responses' => [
-                        '200' => $schemaOdpovedi($zakazka),
+                        '200' => $responseSchema($job),
                         '404' => ['$ref' => '#/components/responses/ModelNotFoundException'],
                         '422' => ['$ref' => '#/components/responses/ValidationException'],
                     ]],
@@ -65,12 +65,12 @@ final class ContractFixture
                     ],
                 ],
                 'responses' => [
-                    'ModelNotFoundException' => $schemaOdpovedi([
+                    'ModelNotFoundException' => $responseSchema([
                         'type' => 'object',
                         'properties' => ['message' => ['type' => 'string']],
                         'required' => ['message'],
                     ]),
-                    'ValidationException' => $schemaOdpovedi([
+                    'ValidationException' => $responseSchema([
                         'type' => 'object',
                         'properties' => [
                             'message' => ['type' => 'string'],
@@ -82,14 +82,14 @@ final class ContractFixture
             ],
         ], JSON_THROW_ON_ERROR));
 
-        return $soubor;
+        return $file;
     }
 
     /**
      * @return TestResponse<JsonResponse>
      */
-    public static function response(mixed $telo, int $status = 200): TestResponse
+    public static function response(mixed $body, int $status = 200): TestResponse
     {
-        return TestResponse::fromBaseResponse(response()->json($telo, $status));
+        return TestResponse::fromBaseResponse(response()->json($body, $status));
     }
 }

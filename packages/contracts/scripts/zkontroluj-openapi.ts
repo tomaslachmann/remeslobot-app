@@ -1,10 +1,10 @@
 // Selže, když kontrakt obsahuje neomezené schéma (typ `mixed` v API).
 // Spouští se po exportu z API v `pnpm contracts` i v CI.
 import { readFileSync } from 'node:fs';
-import { prazdnaSchemata } from './prazdna-schemata.ts';
+import { findUnspecifiedSchemas } from './prazdna-schemata.ts';
 
 const soubor = new URL('../openapi.json', import.meta.url);
-const nalezy = prazdnaSchemata(JSON.parse(readFileSync(soubor, 'utf8')));
+const nalezy = findUnspecifiedSchemas(JSON.parse(readFileSync(soubor, 'utf8')));
 
 if (nalezy.length > 0) {
   console.error(

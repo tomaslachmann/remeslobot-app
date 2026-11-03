@@ -21,6 +21,9 @@ final class StrictSchema
     /** @var array<string, string> */
     private array $recursive = [];
 
+    /** @var array<string, string> */
+    private array $origins = [];
+
     public function __construct(private stdClass $original, private stdClass $copy) {}
 
     public function close(mixed $schema): mixed
@@ -41,7 +44,7 @@ final class StrictSchema
                 $schema->{'$ref'} = $this->recursiveReference($ref, $inPlace);
             } else {
                 unset($schema->{'$ref'});
-                $schema->allOf = [...(is_array($schema->allOf ?? null) ? $schema->allOf : []), $this->resolve($ref)];
+                $schema->allOf = [...(is_array($schema->allOf ?? null) ? $schema->allOf : []), JsonPointer::resolve($this->original, $ref)];
                 $stack = [...$stack, $ref];
             }
         }
@@ -81,17 +84,25 @@ final class StrictSchema
         return $schema;
     }
 
-    private function hasObjectShape(stdClass $schema): bool
+    /** @param list<string> $seen */
+    private function hasObjectShape(stdClass $schema, array $seen = []): bool
     {
         if (isset($schema->properties) || isset($schema->patternProperties)) {
             return true;
+        }
+        $ref = $schema->{'$ref'} ?? null;
+        if (is_string($ref) && str_starts_with($ref, '#/') && ! in_array($ref, $seen, true)) {
+            $target = JsonPointer::resolve($this->original, $this->origins[$ref] ?? $ref);
+            if ($target instanceof stdClass && $this->hasObjectShape($target, [...$seen, $ref])) {
+                return true;
+            }
         }
         foreach (self::IN_PLACE as $key) {
             if (! is_array($schema->{$key} ?? null)) {
                 continue;
             }
             foreach ($schema->{$key} as $item) {
-                if ($item instanceof stdClass && $this->hasObjectShape($item)) {
+                if ($item instanceof stdClass && $this->hasObjectShape($item, $seen)) {
                     return true;
                 }
             }
@@ -116,28 +127,14 @@ final class StrictSchema
                 $name .= '_';
             }
             $this->recursive[$cacheKey] = $name;
+            $this->origins['#/components/schemas/'.$name] = $ref;
+            // In-place větve musí zůstat otevřené, aby rodič uzavřel všechny jejich vlastnosti společně.
+            // Samostatné potomky uzavírá vlastní kopie, včetně dalších úrovní rekurze.
             // Název se uloží před průchodem: další výskyt cyklu už jen odkáže na stejnou kopii.
             $schemas->{$name} = new stdClass;
-            $schemas->{$name} = $this->walk($this->resolve($ref), $inPlace, [$ref]);
+            $schemas->{$name} = $this->walk(JsonPointer::resolve($this->original, $ref), $inPlace, [$ref]);
         }
 
         return '#/components/schemas/'.$this->recursive[$cacheKey];
-    }
-
-    private function resolve(string $ref): mixed
-    {
-        $node = $this->original;
-        foreach (explode('/', substr($ref, 2)) as $part) {
-            $part = str_replace(['~1', '~0'], ['/', '~'], rawurldecode($part));
-            if ($node instanceof stdClass && property_exists($node, $part)) {
-                $node = $node->{$part};
-            } elseif (is_array($node) && ctype_digit($part) && array_key_exists((int) $part, $node)) {
-                $node = $node[(int) $part];
-            } else {
-                Assert::fail("Kontrakt nemá {$ref}.");
-            }
-        }
-
-        return $node;
     }
 }

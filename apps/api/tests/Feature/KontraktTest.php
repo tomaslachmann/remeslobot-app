@@ -91,3 +91,49 @@ it('rekurzivní skládání zachová pole všech větví a odmítne neznámá', 
     expect(fn () => Kontrakt::odpovida(ContractFixture::response($tree), 'GET', '/tree-composed', $this->kontrakt))
         ->toThrow(AssertionFailedError::class, 'neodpovídá kontraktu');
 });
+
+it('uzavírá cyklické odkazy ve skládání i přes alias', function (array $schemas, array $valid, array $invalid) {
+    $document = json_decode(file_get_contents($this->kontrakt), true, flags: JSON_THROW_ON_ERROR);
+    $document['components']['schemas'] = [...$document['components']['schemas'], ...$schemas];
+    $document['paths']['/recursive'] = ['get' => ['responses' => ['200' => [
+        'description' => '', 'content' => ['application/json' => ['schema' => ['$ref' => '#/components/schemas/Root']]],
+    ]]]];
+    file_put_contents($this->kontrakt, json_encode($document, JSON_THROW_ON_ERROR));
+    Kontrakt::odpovida(ContractFixture::response($valid), 'GET', '/recursive', $this->kontrakt);
+    expect(fn () => Kontrakt::odpovida(ContractFixture::response($invalid), 'GET', '/recursive', $this->kontrakt))
+        ->toThrow(AssertionFailedError::class, 'neodpovídá kontraktu');
+})->with([
+    'nullable Scramble' => [
+        ['Root' => ['type' => 'object', 'properties' => ['children' => ['type' => 'array', 'items' => ['anyOf' => [['$ref' => '#/components/schemas/Root'], ['type' => 'null']]]]]]],
+        ['children' => [['children' => [null]]]],
+        ['children' => [['children' => [], 'extra' => true]]],
+    ],
+    'alias' => [
+        ['Root' => ['type' => 'object', 'properties' => ['children' => ['type' => 'array', 'items' => ['$ref' => '#/components/schemas/Alias']]]], 'Alias' => ['$ref' => '#/components/schemas/Root']],
+        ['children' => [['children' => []]]],
+        ['children' => [['children' => [], 'extra' => true]]],
+    ],
+    'allOf reference' => [
+        ['Root' => ['type' => 'object', 'properties' => ['next' => ['allOf' => [['$ref' => '#/components/schemas/Root']], 'description' => 'next']]]],
+        ['next' => (object) []],
+        ['next' => ['extra' => true]],
+    ],
+    'recursive composed base' => [
+        ['Root' => ['allOf' => [['$ref' => '#/components/schemas/Base'], ['type' => 'object', 'properties' => ['age' => ['type' => 'integer']]]]],
+            'Base' => ['type' => 'object', 'properties' => ['parent' => ['anyOf' => [['$ref' => '#/components/schemas/Root'], ['type' => 'null']]]]]],
+        ['age' => 1, 'parent' => ['age' => 2, 'parent' => null]],
+        ['age' => 1, 'parent' => ['age' => 2, 'parent' => null, 'extra' => true]],
+    ],
+]);
+
+it('nezmění komponentu se jménem kolidujícím s kopií rekurze', function () {
+    $document = json_decode(file_get_contents($this->kontrakt), true, flags: JSON_THROW_ON_ERROR);
+    $name = '__strict_'.sha1('closed:#/components/schemas/Node');
+    $document['components']['schemas'][$name] = ['type' => 'string'];
+    file_put_contents($this->kontrakt, json_encode($document, JSON_THROW_ON_ERROR));
+    $valid = ['name' => 'root', 'children' => [['name' => 'child', 'children' => []]]];
+    Kontrakt::odpovida(ContractFixture::response($valid), 'GET', '/tree', $this->kontrakt);
+    $valid['children'][0]['extra'] = true;
+    expect(fn () => Kontrakt::odpovida(ContractFixture::response($valid), 'GET', '/tree', $this->kontrakt))
+        ->toThrow(AssertionFailedError::class, 'neodpovídá kontraktu');
+});

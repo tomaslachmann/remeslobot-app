@@ -2,20 +2,18 @@
 
 use App\Domain\Actions\ExpectsVersion;
 use App\Domain\Company\Actions\ConfirmCompanyDetails;
-use App\Domain\Users\Actions\RecordOpenedDocument;
 use Tests\Support\Arch\ActionTypes;
 
 /*
- * Konflikt verze (409) vrací API jen u akce, která nese očekávanou verzi agregátu (#341). Značku
- * `ExpectsVersion` má proto právě akce s vlastností `expectedVersion`; na značku se váže
- * `ActionFailure::from`, takže 409 v kontraktu má jen endpoint, jehož akce konflikt vrátit může.
+ * Konflikt verze (409) vrací API jen u akce, která nese očekávanou verzi agregátu (#341). Že akce se
+ * značkou `ExpectsVersion` vlastnost `expectedVersion` má, vynutí rozhraní samo (vlastnost
+ * v rozhraní); test hlídá druhý směr: akce s vlastností `expectedVersion` bez značky by konflikt
+ * vrátit mohla, ale `ActionFailure::from` by ji nepřijal a 409 by v kontraktu chyběla.
  */
-test('značku ExpectsVersion má právě akce s očekávanou verzí (expectedVersion)', function () {
-    $actions = ActionTypes::all();
-    $expecting = array_values(array_filter($actions, fn (string $class) => property_exists($class, 'expectedVersion')));
-    $marked = array_values(array_filter($actions, fn (string $class) => is_subclass_of($class, ExpectsVersion::class)));
+test('akce s očekávanou verzí (expectedVersion) má značku ExpectsVersion', function () {
+    $expecting = array_values(array_filter(ActionTypes::all(), fn (string $class) => property_exists($class, 'expectedVersion')));
+    $unmarked = array_values(array_filter($expecting, fn (string $class) => ! is_subclass_of($class, ExpectsVersion::class)));
 
-    expect($marked)->toEqualCanonicalizing($expecting)
-        ->and($marked)->toContain(ConfirmCompanyDetails::class)
-        ->not->toContain(RecordOpenedDocument::class);
+    expect($expecting)->toContain(ConfirmCompanyDetails::class)
+        ->and($unmarked)->toBe([]);
 });

@@ -8,7 +8,6 @@ use App\Http\Responses\SignInError;
 use App\Support\Network\ClientAddress;
 use Closure;
 use Illuminate\Cache\RateLimiting\Limit;
-use Illuminate\Contracts\Http\Kernel as HttpKernel;
 use Illuminate\Http\Request;
 use Illuminate\Routing\Middleware\ThrottleRequests;
 use Illuminate\Routing\Route;
@@ -49,12 +48,11 @@ final class RateLimits
     /**
      * Hlídá routu limiter odsud? Jeho 429 má tvar odmítnutí (`TooManyRequests` v kontraktu).
      * Middleware v jakémkoli tvaru: `throttle:{jméno}`, `ThrottleRequests::using(…)` i ve skupině.
+     * Aliasy a skupiny middleware zná router až od vytvoření HTTP kernelu; mimo požadavek (export
+     * kontraktu) ho musí vytvořit volající.
      */
     public static function guards(Route $route): bool
     {
-        // Aliasy a skupiny middleware dá routeru až HTTP kernel; v konzoli (export kontraktu) jinak chybí.
-        app(HttpKernel::class);
-
         return collect(RouteFacade::gatherRouteMiddleware($route))->contains(function (mixed $middleware): bool {
             if (! is_string($middleware)) {
                 return false;

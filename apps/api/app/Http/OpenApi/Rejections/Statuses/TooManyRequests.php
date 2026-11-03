@@ -11,6 +11,7 @@ use Dedoc\Scramble\Support\Generator\Response;
 use Dedoc\Scramble\Support\Generator\Schema;
 use Dedoc\Scramble\Support\Generator\Types\IntegerType;
 use Dedoc\Scramble\Support\RouteInfo;
+use Illuminate\Contracts\Http\Kernel as HttpKernel;
 
 /**
  * 429: limit požadavků (`rate_limited`) nebo čekání u přihlášení (`locked`, `too_soon`,
@@ -29,6 +30,9 @@ final class TooManyRequests implements RejectionStatus
     /** Routa za limiterem z {@see RateLimits}, ať je middleware zapsaný jakkoli. */
     public function rejects(RouteInfo $route): bool
     {
+        // Aliasy a skupiny middleware dá routeru až HTTP kernel; v konzoli (export kontraktu) jinak chybí.
+        app(HttpKernel::class);
+
         return RateLimits::guards($route->route);
     }
 

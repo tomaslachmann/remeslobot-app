@@ -4,6 +4,7 @@ namespace App\Domain\Files\Internal\Actions;
 
 use App\Domain\Actions\Action;
 use App\Domain\Actions\ActionContext;
+use App\Domain\Actions\Risk\ConfirmUntilGranted\ConfirmUntilGranted;
 use App\Domain\Files\FileObjectStatus;
 use App\Domain\Files\FileRejected;
 use App\Domain\Files\Internal\Storage\StorageKey;
@@ -16,7 +17,7 @@ use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Str;
 
 /** Rezervace obsahově adresovaného objektu i jeho samostatné retenční vazby. */
-final readonly class ReserveFile implements Action
+final readonly class ReserveFile implements Action, ConfirmUntilGranted
 {
     public function __construct(
         public string $sha256,

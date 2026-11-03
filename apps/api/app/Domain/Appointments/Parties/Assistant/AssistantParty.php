@@ -4,14 +4,17 @@ namespace App\Domain\Appointments\Parties\Assistant;
 
 use App\Domain\Actions\Actor;
 use App\Domain\Actions\ActorKind;
+use App\Domain\Appointments\Parties\Parties;
 use App\Domain\Appointments\Parties\Party;
 use App\Domain\Appointments\Proposer;
 use App\Domain\Appointments\Side;
 use App\Domain\Jobs\Job;
 
 /**
- * Parťák: podrží čas za zákazníka (termín čeká na řemeslníka), jen z kalendáře. Za žádnou
- * stranu nepotvrzuje ani nemění (pevná hranice: nikdy nedomluví termín za řemeslníka).
+ * Parťák, který nejedná za uživatele (rozhovor se zákazníkem): podrží čas za zákazníka (termín
+ * čeká na řemeslníka), jen z kalendáře. Za žádnou stranu nepotvrzuje ani nemění (pevná hranice:
+ * nikdy nedomluví termín za řemeslníka). Parťák za uživatele jedná jako řemeslník
+ * ({@see Parties::of()}).
  */
 final readonly class AssistantParty implements Party
 {

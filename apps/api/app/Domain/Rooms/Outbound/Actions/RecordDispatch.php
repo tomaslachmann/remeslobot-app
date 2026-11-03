@@ -5,6 +5,7 @@ namespace App\Domain\Rooms\Outbound\Actions;
 use App\Domain\Actions\Action;
 use App\Domain\Actions\ActionContext;
 use App\Domain\Actions\LockedAggregate;
+use App\Domain\Actions\Risk\ConfirmUntilGranted\ConfirmUntilGranted;
 use App\Domain\Rooms\Outbound\OutboundStatus;
 use App\Domain\Rooms\Outbound\StatusChange;
 use App\Domain\Rooms\RoomMessage;
@@ -14,7 +15,7 @@ use App\Domain\Rooms\RoomMessage;
  * (s ID u poskytovatele), neodešlo, nebo se neví. Výsledek starého pokusu ani přechod, který
  * §9.4 nedovolí (zpráva už je dál), nic nezmění: `applied = false`.
  */
-final readonly class RecordDispatch implements Action
+final readonly class RecordDispatch implements Action, ConfirmUntilGranted
 {
     public function __construct(
         public string $messageId,

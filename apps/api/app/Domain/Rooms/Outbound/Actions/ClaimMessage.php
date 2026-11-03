@@ -7,6 +7,7 @@ use App\Domain\Actions\ActionContext;
 use App\Domain\Actions\AggregateLookup;
 use App\Domain\Actions\AggregateVersion;
 use App\Domain\Actions\LockedAggregate;
+use App\Domain\Actions\Risk\ConfirmUntilGranted\ConfirmUntilGranted;
 use App\Domain\Company\Company;
 use App\Domain\Company\Persona\AssistantPersonas;
 use App\Domain\Rooms\Channels\Channel;
@@ -57,7 +58,7 @@ use LogicException;
  * nebo `skipped`. Potvrzený pokus (`confirmed_at`: řemeslník řekl „pošli i tak“) stáří ani
  * přeověření znovu nezastaví; tiché hodiny a strop platí dál.
  */
-final readonly class ClaimMessage implements Action
+final readonly class ClaimMessage implements Action, ConfirmUntilGranted
 {
     /** Zpráva je ve frontě moc dlouho (e-mail po 24 h): rozhodne řemeslník („Poslat i tak?“). */
     public const string EXPIRED = 'expired';

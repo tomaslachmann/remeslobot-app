@@ -19,7 +19,7 @@ Platí pro každý ticket, i když to ticket výslovně neopakuje. Ticket je hot
 ## Chování
 - Pojmy v kódu, UI a textech odpovídají `CONTEXT.md`.
 - Parťák u zákazníka vždy řekne, že je AI, v první zprávě každého kanálu (ADR 0033).
-- Pevné hranice platí: tiché hodiny 8–18 a strop zpráv drží jen zprávy, které parťák zákazníkovi zahajuje sám (`initiated_by = assistant`); odpověď zákazníkovi a zpráva na pokyn řemeslníka odejdou hned v kterémkoli kanálu (ADR 0041); peníze nikdy nepotvrdí sám, slevu, storno, doklad ani eskalaci dluhu neudělá sám.
+- Pevné hranice platí: tiché hodiny 8–18 a strop zpráv drží jen zprávy, které parťák zákazníkovi zahajuje sám (`initiated_by = assistant`); odpověď zákazníkovi a zpráva na pokyn řemeslníka odejdou hned v kterémkoli kanálu (ADR 0041). Natvrdo platí jen ochrana proti zákazníkovi (zeď 22–06, strop zahajovaných zpráv, parťák řekne, že je AI; zákazník nezmění pravidla, ceník ani cizí data). Peníze a závazky dělá parťák jen s povolenou oblastí, jinak se zeptá; slevy a vlastní pravidla parťáka jsou vždy na potvrzení (třída rizika, ADR 0041).
 - Mlčení nikdy neznamená souhlas.
 - Každá věc, kterou parťák udělal, je krok v deníku s původem.
 

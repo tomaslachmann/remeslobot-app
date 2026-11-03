@@ -10,7 +10,8 @@ use App\Domain\Assistant\Tools\ToolRun;
 use App\Support\Registry\Named;
 
 /**
- * Co se stane s voláním nástroje podle rozhodnutí brány (proveď, odmítni; návrh přidá #104).
+ * Co se stane s voláním nástroje podle rozhodnutí brány: proveď, proveď a oznam, navrhni, odmítni
+ * (jména odpovídají `Actions\Risk\Verdict`).
  * Modul v podsložce `Decisions/<Rozhodnutí>` registrovaný pod
  * {@see AssistantServiceProvider::DECISIONS}; jméno je v kroku `gate_decision`, takže obnovený
  * tah najde modul podle uloženého jména. Jádro tahu se podle rozhodnutí nevětví.

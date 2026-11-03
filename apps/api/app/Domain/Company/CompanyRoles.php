@@ -3,7 +3,6 @@
 namespace App\Domain\Company;
 
 use App\Domain\Actions\ActionContext;
-use App\Domain\Actions\ActorKind;
 use App\Domain\Actions\Rejection;
 use LogicException;
 
@@ -13,7 +12,8 @@ final class CompanyRoles
     /** @throws Rejection */
     public static function requireOwner(ActionContext $context): void
     {
-        if ($context->actor->kind !== ActorKind::Tradesman || $context->actor->id === null) {
+        // Řemeslník sám nebo parťák za něj; zákazníka odmítne už třída rizika (`CustomerNever`).
+        if (! $context->actor->actsForUser() || $context->actor->id === null) {
             throw new LogicException('Nastavení vlastníka vyžaduje uživatelského aktéra.');
         }
 

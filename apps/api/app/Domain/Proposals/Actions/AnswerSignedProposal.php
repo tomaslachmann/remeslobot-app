@@ -6,6 +6,7 @@ use App\Domain\Actions\ActionContext;
 use App\Domain\Actions\Actor;
 use App\Domain\Actions\Rejection;
 use App\Domain\Actions\RequiresSignature;
+use App\Domain\Actions\Risk\AlwaysConfirm\AlwaysConfirm;
 use App\Domain\Proposals\Internal\Decisions;
 use App\Domain\Proposals\ProposalSignature;
 
@@ -15,7 +16,7 @@ use App\Domain\Proposals\ProposalSignature;
  * je firemní akce, která klíč zařízení jen čte (ADR 0038, vlastnictví akce). Podepsaná
  * zpráva je {@see ProposalSignature} s odpovědí přesně tak, jak ji telefon posílá.
  */
-final readonly class AnswerSignedProposal implements RequiresSignature
+final readonly class AnswerSignedProposal implements AlwaysConfirm, RequiresSignature
 {
     /**
      * @param  array<string, mixed>  $answer

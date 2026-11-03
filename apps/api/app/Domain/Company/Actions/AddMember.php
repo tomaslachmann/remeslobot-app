@@ -4,10 +4,11 @@ namespace App\Domain\Company\Actions;
 
 use App\Domain\Actions\Action;
 use App\Domain\Actions\ActionContext;
+use App\Domain\Actions\Risk\AlwaysConfirm\AlwaysConfirm;
 use App\Domain\Company\Events\MemberAdded;
 use App\Domain\Company\Membership;
 
-final readonly class AddMember implements Action
+final readonly class AddMember implements Action, AlwaysConfirm
 {
     public function __construct(
         public string $userId,

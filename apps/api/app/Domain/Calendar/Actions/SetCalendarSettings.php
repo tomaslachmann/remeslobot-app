@@ -4,19 +4,19 @@ namespace App\Domain\Calendar\Actions;
 
 use App\Domain\Actions\Action;
 use App\Domain\Actions\ActionContext;
-use App\Domain\Actions\ActorKind;
 use App\Domain\Actions\AggregateVersion;
 use App\Domain\Actions\ConflictException;
+use App\Domain\Actions\Risk\ConfirmUntilGranted\ConfirmUntilGranted;
+use App\Domain\Actions\Risk\CustomerNever\CustomerNever;
 use App\Domain\Calendar\CalendarSettings;
 use App\Domain\Calendar\Events\CalendarSettingsChanged;
 use App\Domain\Calendar\Internal\CalendarRecords;
 use App\Domain\Calendar\InvalidCalendarSettings;
 use App\Domain\Calendar\SurveyLength;
 use InvalidArgumentException;
-use LogicException;
 
 /** Firemní nastavení; null očekávaná verze znamená první založení. */
-final readonly class SetCalendarSettings implements Action
+final readonly class SetCalendarSettings implements Action, ConfirmUntilGranted, CustomerNever
 {
     /** @param array<mixed> $workingHours */
     public function __construct(public array $workingHours, public int $surveyMinutes, public ?int $expectedVersion) {}
@@ -24,9 +24,6 @@ final readonly class SetCalendarSettings implements Action
     /** @throws InvalidCalendarSettings */
     public function handle(ActionContext $context): array
     {
-        if (! in_array($context->actor->kind, [ActorKind::Tradesman, ActorKind::System], true)) {
-            throw new LogicException('Nastavení kalendáře mění jen řemeslník nebo systém.');
-        }
         try {
             $length = new SurveyLength($this->surveyMinutes);
         } catch (InvalidArgumentException) {

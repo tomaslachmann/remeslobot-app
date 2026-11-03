@@ -5,6 +5,7 @@ namespace App\Domain\Appointments\Actions;
 use App\Domain\Actions\Action;
 use App\Domain\Actions\ActionContext;
 use App\Domain\Actions\LockedAggregate;
+use App\Domain\Actions\Risk\ConfirmUntilGranted\ConfirmUntilGranted;
 use App\Domain\Appointments\Appointment;
 use App\Domain\Appointments\Timers\AppointmentTimers;
 use Carbon\CarbonImmutable;
@@ -13,7 +14,7 @@ use Carbon\CarbonImmutable;
  * Provede časovač termínu, na který přišla řada (`appointments:timers`). Termín, který mezitím
  * změnil stav nebo časovač, nechá být, takže každý časovač proběhne nejvýš jednou.
  */
-final readonly class RunAppointmentTimer implements Action
+final readonly class RunAppointmentTimer implements Action, ConfirmUntilGranted
 {
     public function __construct(
         public string $appointmentId,

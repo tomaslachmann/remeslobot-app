@@ -5,6 +5,7 @@ use App\Domain\Actions\ActionContext;
 use App\Domain\Actions\Actions;
 use App\Domain\Actions\Actor;
 use App\Domain\Actions\Outcome;
+use App\Domain\Actions\Risk\Free\Free;
 use App\Support\Tenancy\CompanyContext;
 use App\Support\Tenancy\UserContext;
 use Illuminate\Support\Facades\DB;
@@ -35,7 +36,7 @@ it('uživatelské akce a jejich vstupy nikdy neloguje do firmy', function () {
 it('nelze vnořit uživatelskou akci do firemní transakce', function () {
     [$company] = Firmy::dve();
     $user = Firmy::user();
-    $outer = new class($user->id) implements Action
+    $outer = new class($user->id) implements Action, Free
     {
         public function __construct(public string $userId) {}
 
@@ -87,7 +88,7 @@ it('uživatelský záznam přijímá stejné výsledky akce jako firemní', func
 
 it('povolí obecné klíče, které nejsou údaji účtu', function () {
     [$company] = Firmy::dve();
-    $result = app(Actions::class)->run(Actor::system($company->id), new class implements Action
+    $result = app(Actions::class)->run(Actor::system($company->id), new class implements Action, Free
     {
         public string $publicKey = 'bank-certificate';
 

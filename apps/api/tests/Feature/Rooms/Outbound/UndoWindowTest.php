@@ -69,13 +69,16 @@ it('po odeslání už vrátit nejde', function () {
         ->and(Outbound::message($a, $message->id)->status)->toBe(OutboundStatus::Sent);
 });
 
-it('vrátit zprávu smí jen řemeslník, parťák ne', function () {
+it('vrátit zprávu smí řemeslník nebo parťák za něj; parťák v rozhovoru se zákazníkem ani systém ne', function () {
     $a = Firmy::vytvor('Hájek podlahy');
     Outbound::at('2026-11-03 10:00');
     $message = Outbound::initiated($a);
 
-    expect(Outbound::undo($a, $message->id, Actor::assistant($a->id))->data['code'] ?? null)->toBe('tradesman_only')
-        ->and(Outbound::message($a, $message->id)->status)->toBe(OutboundStatus::Queued);
+    expect(Outbound::undo($a, $message->id, Actor::assistant($a->id))->data['code'] ?? null)->toBe('forbidden_for_customer')
+        ->and(Outbound::undo($a, $message->id, Actor::system($a->id))->data['code'] ?? null)->toBe('tradesman_only')
+        ->and(Outbound::message($a, $message->id)->status)->toBe(OutboundStatus::Queued)
+        ->and(Outbound::undo($a, $message->id, Actor::assistantFor($a->id, (string) Outbound::tradesman($a)->id))->ok())->toBeTrue()
+        ->and(Outbound::message($a, $message->id)->status)->toBe(OutboundStatus::Undone);
 });
 
 it('vrácenou zprávu jde vrátit znovu (dvojí ťuknutí) beze změny; staženou vrátit nejde', function () {

@@ -79,6 +79,12 @@ final readonly class Appointments
         return Actor::assistant($this->company->id);
     }
 
+    /** Parťák v rozhovoru s řemeslníkem, který jedná za něj (#212). */
+    public function assistantFor(): Actor
+    {
+        return Actor::assistantFor($this->company->id, $this->workerId);
+    }
+
     public function customer(): Actor
     {
         return Actor::customerLink($this->company->id, $this->customerId);

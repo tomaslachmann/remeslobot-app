@@ -7,6 +7,7 @@ use App\Domain\Actions\ActionContext;
 use App\Domain\Actions\AggregateLookup;
 use App\Domain\Actions\LockedAggregate;
 use App\Domain\Actions\Rejection;
+use App\Domain\Actions\Risk\FreeForUser\FreeForUser;
 use App\Domain\Jobs\Internal\JobRecords;
 use App\Domain\Jobs\Job;
 use App\Domain\People\Person;
@@ -18,7 +19,7 @@ use App\Domain\People\Person;
  * Zákazník sám kontaktní osobou být nemůže; člověk z jiné firmy je 404, ne tichý záznam
  * bez vazby (složený cizí klíč to drží i v databázi).
  */
-final readonly class AddJobContact implements Action
+final readonly class AddJobContact implements Action, FreeForUser
 {
     public function __construct(
         public string $jobId,

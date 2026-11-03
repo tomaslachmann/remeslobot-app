@@ -6,6 +6,7 @@ use App\Domain\Actions\Action;
 use App\Domain\Actions\ActionContext;
 use App\Domain\Actions\AggregateLookup;
 use App\Domain\Actions\Rejection;
+use App\Domain\Actions\Risk\ConfirmUntilGranted\ConfirmUntilGranted;
 use App\Domain\Company\Company;
 use App\Domain\People\Person;
 use App\Domain\People\ReplyMode;
@@ -35,7 +36,7 @@ use Carbon\CarbonImmutable;
  * Režim „mluvím jen já“ pustí jen obsah, který smí ven bez řemeslníka (šablona předání,
  * schválená odpověď); jiný odmítne `silent_mode`.
  */
-final readonly class QueueMessage implements Action
+final readonly class QueueMessage implements Action, ConfirmUntilGranted
 {
     /** Okno na vrácení zprávy mailem a SMS. */
     public const int UNDO_SECONDS = 60;

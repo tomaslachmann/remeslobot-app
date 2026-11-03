@@ -4,6 +4,8 @@ namespace App\Domain\People\Actions;
 
 use App\Domain\Actions\Action;
 use App\Domain\Actions\ActionContext;
+use App\Domain\Actions\Risk\CustomerNever\CustomerNever;
+use App\Domain\Actions\Risk\FreeForUser\FreeForUser;
 use App\Domain\People\Identifiers\IdentifierTaken;
 use App\Domain\People\Identifiers\IdentifierTypes;
 use App\Domain\People\Identifiers\InvalidIdentifier;
@@ -25,7 +27,7 @@ use App\Domain\People\Roles\PersonRole;
  * i soukromé kontakty (filtry `Rooms\Screening`, moduly přidá #44): jinak by z nich vznikl
  * zákazník.
  */
-final readonly class ResolveSender implements Action
+final readonly class ResolveSender implements Action, CustomerNever, FreeForUser
 {
     public function __construct(
         public string $type,

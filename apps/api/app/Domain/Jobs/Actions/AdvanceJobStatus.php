@@ -6,6 +6,7 @@ use App\Domain\Actions\Action;
 use App\Domain\Actions\ActionContext;
 use App\Domain\Actions\LockedAggregate;
 use App\Domain\Actions\Rejection;
+use App\Domain\Actions\Risk\ConfirmUntilGranted\ConfirmUntilGranted;
 use App\Domain\Jobs\CloseReason;
 use App\Domain\Jobs\Internal\JobRecords;
 use App\Domain\Jobs\Job;
@@ -17,7 +18,7 @@ use App\Domain\Jobs\JobStatusPolicy;
  * {@see JobStatusPolicy::allows()}. Volá ho událost jiného modulu (#47 nabídka, #55 protokol)
  * pod zámkem řádku; očekávanou verzi nenese, protože rozhoduje podle aktuálního stavu.
  */
-final readonly class AdvanceJobStatus implements Action
+final readonly class AdvanceJobStatus implements Action, ConfirmUntilGranted
 {
     public function __construct(
         public string $jobId,

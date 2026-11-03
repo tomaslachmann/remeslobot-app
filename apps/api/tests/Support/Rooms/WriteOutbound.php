@@ -5,6 +5,7 @@ namespace Tests\Support\Rooms;
 use App\Domain\Actions\Action;
 use App\Domain\Actions\ActionContext;
 use App\Domain\Actions\Rejection;
+use App\Domain\Actions\Risk\Free\Free;
 use App\Domain\Rooms\AuthorKind;
 use App\Domain\Rooms\MessageDirection;
 use App\Domain\Rooms\Outbound\OutboundStatus;
@@ -16,7 +17,7 @@ use App\Domain\Rooms\RoomMessage;
  * `$rejectWith` ji odchozí zprávy odmítnou (strop, pevná hranice #36). `$createdAt` zkouší
  * zadaný čas (import s časem poskytovatele), který trigger databáze přepíše.
  */
-final readonly class WriteOutbound implements Action
+final readonly class WriteOutbound implements Action, Free
 {
     public function __construct(
         public string $roomId,

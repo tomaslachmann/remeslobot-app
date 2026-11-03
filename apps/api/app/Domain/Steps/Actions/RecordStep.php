@@ -4,6 +4,7 @@ namespace App\Domain\Steps\Actions;
 
 use App\Domain\Actions\Action;
 use App\Domain\Actions\ActionContext;
+use App\Domain\Actions\Risk\Free\Free;
 use App\Domain\Company\Company;
 use App\Domain\Steps\AssistantStep;
 use App\Domain\Steps\Events\StepRecorded;
@@ -14,7 +15,7 @@ use App\Domain\Steps\Steps;
  * Zapíše krok do deníku (agregát krok, ADR 0038). Den kroku je den firmy v okamžiku zápisu
  * a později se nemění. Volá ho {@see Steps::record()}.
  */
-final readonly class RecordStep implements Action
+final readonly class RecordStep implements Action, Free
 {
     /**
      * @param  array<string, mixed>|null  $result  výsledek příkazu (výsledek `Actions::run`, důvod odmítnutí)

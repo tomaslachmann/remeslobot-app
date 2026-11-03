@@ -47,17 +47,13 @@ final readonly class DocumentViews
 
                 if ($text !== null) {
                     $key = "{$document->name()}:{$text->version}:{$text->language}";
-                    $rows[$key] ??= ['kind' => $document->name(), ...$text->columns(), 'offered_at' => null, 'opened_at' => null];
+                    $rows[$key] ??= $this->row($userId, $document->name(), $text, $at);
                     $rows[$key][$column] = $at;
                 }
             }
         }
 
-        foreach ($rows as $row) {
-            DB::table('user_document_views')->insert([
-                'id' => (string) Str::uuid7(), 'user_id' => $userId, ...$row, 'created_at' => $at, 'updated_at' => $at,
-            ]);
-        }
+        DB::table('user_document_views')->insert(array_values($rows));
     }
 
     /**
@@ -72,14 +68,11 @@ final readonly class DocumentViews
     public function recordOpened(string $userId, string $name, TextReference $reference, DateTimeInterface $at): ?LegalText
     {
         $document = array_find($this->documents->others(), fn (ReadableDocument $document) => $document->name() === $name);
-        $text = $document?->current()->findShown($reference);
+        $text = $this->shown($document, $reference);
 
         if ($text !== null) {
             DB::table('user_document_views')->upsert(
-                [[
-                    'id' => (string) Str::uuid7(), 'user_id' => $userId, 'kind' => $name, ...$text->columns(),
-                    'offered_at' => null, 'opened_at' => $at, 'created_at' => $at, 'updated_at' => $at,
-                ]],
+                [[...$this->row($userId, $name, $text, $at), 'opened_at' => $at]],
                 ['user_id', 'kind', 'version', 'language'],
                 ['opened_at', 'updated_at'],
             );
@@ -101,7 +94,7 @@ final readonly class DocumentViews
     /** Vydané znění dokumentu, které klient ukázal; `null`, když nic neposlal nebo nic nesedí. */
     private function published(ReadableDocument $document, ?TextReference $reference): ?LegalText
     {
-        $text = $reference === null ? null : $document->current()->findShown($reference);
+        $text = $this->shown($document, $reference);
 
         if ($reference !== null && $text === null) {
             Log::warning('Zobrazení dokumentu nesedí s žádným vydaným zněním, nezapíše se.', [
@@ -110,5 +103,24 @@ final readonly class DocumentViews
         }
 
         return $text;
+    }
+
+    /** Vydané znění dokumentu, které sedí s verzí a otiskem od klienta; `null`, když nic nesedí. */
+    private function shown(?ReadableDocument $document, ?TextReference $reference): ?LegalText
+    {
+        return $reference === null ? null : $document?->current()->findShown($reference);
+    }
+
+    /**
+     * Řádek znění dokumentu u uživatele; čas nabídnutí a otevření doplní volající.
+     *
+     * @return array<string, mixed>
+     */
+    private function row(string $userId, string $name, LegalText $text, DateTimeInterface $at): array
+    {
+        return [
+            'id' => (string) Str::uuid7(), 'user_id' => $userId, 'kind' => $name, ...$text->columns(),
+            'offered_at' => null, 'opened_at' => null, 'created_at' => $at, 'updated_at' => $at,
+        ];
     }
 }

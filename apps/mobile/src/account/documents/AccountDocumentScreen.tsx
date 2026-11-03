@@ -1,13 +1,13 @@
 import { useLocalSearchParams } from 'expo-router';
-import { useCallback, useEffect, useState, useSyncExternalStore } from 'react';
+import { useCallback } from 'react';
 import { DocumentScreen } from '../../consents/documents/DocumentScreen';
 import type { ReadableDocument } from '../../consents/RegistrationTexts';
-import { RegistrationTextsLoader } from '../../consents/RegistrationTextsLoader';
 import { useServices } from '../../services/ServicesContext';
 import { Button } from '../../ui/Button';
 import { Loading } from '../../ui/Loading';
 import { Screen } from '../../ui/Screen';
 import { recordDocumentView } from './recordDocumentView';
+import { useReadableDocuments } from './useReadableDocuments';
 
 /**
  * Dokument k přečtení, který si přihlášený uživatel otevřel z účtu (#342), například informace
@@ -16,22 +16,17 @@ import { recordDocumentView } from './recordDocumentView';
  * zůstane na obrazovce a zapíše se při dalším otevření (nic se neodkládá, ADR 0043).
  */
 export function AccountDocumentScreen() {
-  const { api, registrationTexts } = useServices();
+  const { api } = useServices();
   const { name } = useLocalSearchParams<{ name: string }>();
-  const [loader] = useState(() => new RegistrationTextsLoader(registrationTexts));
-  const state = useSyncExternalStore(loader.subscribe, loader.state);
+  const { state, reload } = useReadableDocuments();
   const record = useCallback((shown: ReadableDocument) => void recordDocumentView(api, shown).catch(() => false), [api]);
-
-  useEffect(() => {
-    void loader.load();
-  }, [loader]);
 
   if (state.status === 'failed') {
     return (
       <Screen
         title="Dokument teď nejde otevřít."
         error="Dokument se nepodařilo načíst. Zkus to znovu."
-        actions={<Button label="Zkusit znovu" onPress={() => void loader.load()} />}
+        actions={<Button label="Zkusit znovu" onPress={reload} />}
       />
     );
   }

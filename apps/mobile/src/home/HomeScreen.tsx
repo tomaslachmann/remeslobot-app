@@ -1,4 +1,4 @@
-import { PrivacyNoticeLink } from '../account/documents/PrivacyNoticeLink';
+import { ReadableDocumentLinks } from '../account/documents/ReadableDocumentLinks';
 import { useSessionState } from '../session/useSession';
 import { useSignOut } from '../session/useSignOut';
 import { Button } from '../ui/Button';
@@ -6,7 +6,7 @@ import { Screen } from '../ui/Screen';
 
 /**
  * Hlavní obrazovka kostry. Moje rozhodnutí (implementace): zatím jen kdo je přihlášený, jeho
- * firmy, odkaz na informaci o zpracování údajů (#342) a odhlášení; rozhovor s parťákem a návrhy
+ * firmy, odkazy na dokumenty k přečtení (#342) a odhlášení; rozhovor s parťákem a návrhy
  * sem přinese #171.
  */
 export function HomeScreen() {
@@ -24,7 +24,7 @@ export function HomeScreen() {
       actions={
         <>
           {/* TODO(#315): přesunout do přehledu účtu */}
-          <PrivacyNoticeLink />
+          <ReadableDocumentLinks />
           <Button label="Odhlásit" variant="secondary" onPress={() => void signOut()} busy={busy} />
         </>
       }

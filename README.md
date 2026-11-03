@@ -82,7 +82,11 @@ docker compose run --rm api php artisan evals:run [--model=…] [--case=…]
 
 Potřebuje `AI_DRIVER=anthropic` a `ANTHROPIC_API_KEY` v `apps/api/.env` (pro testy se používá `fake`, který nikam nevolá); report se uloží do `apps/api/storage/app/evals`. Přímé API je vývojová konfigurace; zpracování v EU není tímto nastavením zaručeno, pro pilot a produkci je potřeba zvolit odpovídající poskytování.
 
-Délku zdrojových souborů lze lokálně ověřit příkazem `node scripts/check-file-length.mjs`.
+Kontroly repa ve `scripts/` jsou v TypeScriptu a Node 24 je spouští bez build kroku (type stripping); testy a typy kontrol běží v `pnpm test` a `pnpm typecheck`. Lokálně:
+
+- `node scripts/check-file-length.ts`: délka zdrojových souborů (výjimky s důvodem v `scripts/file-length-exceptions.json`),
+- `node scripts/check-typescript-only.ts`: mimo PHP jen TypeScript; JavaScript (`.js`, `.mjs`, `.cjs`, `.jsx`) v gitu mimo `docs/design/`, `node_modules` a `vendor` shodí CI (výjimky s důvodem a odkazem na dokumentaci v `scripts/typescript-only-exceptions.json`),
+- `node scripts/check-published-legal-texts.ts <základní revize>`: vydaná znění právních textů se nemění.
 
 ## Databáze a oddělení firem
 

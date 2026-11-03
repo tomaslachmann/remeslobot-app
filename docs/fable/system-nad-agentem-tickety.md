@@ -4,7 +4,7 @@
 >
 > Součty: 87 otevřených: **41 beze změny, 4 jen Blokováno, 37 přepsat (z toho 3 rozdělit), 5 zavřít**; **19 nových** (N0a, N0b, N2–N11, N13–N16, N17a, N17b, N18; N1 je přepsaný #29, N12 zrušeno).
 >
-> Závislosti jsou jen v jednom souboru: `docs/fable/system-nad-agentem-blokovano.tsv` (dnešní „Blokováno“ všech otevřených issues plus změny z návrhu; řádky `closed` a `to_close` jsou zavřené a zavírané tickety jako data). Část 3 níže vypisuje jen změněné řádky. Vlny a kritické cesty v části 4 generuje `node docs/fable/system-nad-agentem-vlny.mjs --check` (Node 18+, bez závislostí; neznámé ID a duplicitní řádek jsou chyba).
+> Závislosti jsou jen v jednom souboru: `docs/fable/system-nad-agentem-blokovano.tsv` (dnešní „Blokováno“ všech otevřených issues plus změny z návrhu; řádky `closed` a `to_close` jsou zavřené a zavírané tickety jako data). Část 3 níže vypisuje jen změněné řádky. Vlny a kritické cesty v části 4 generuje `node docs/fable/system-nad-agentem-vlny.ts --check` (Node 24 jako v CI, bez závislostí; neznámé ID a duplicitní řádek jsou chyba).
 
 ## 1. Otevřené issues
 
@@ -213,7 +213,7 @@
 
 ## 4. Vlny a kritické cesty (výstup skriptu, 2. 11. 2026, po přidání #123)
 
-`node docs/fable/system-nad-agentem-vlny.mjs` po přidání #123 (jednotky, `needs-info`): 102 ticketů (13 zavřených jako data), 7 vln, bez cyklu. `--check` proti GitHubu teď neprojde z důvodů mimo #123: N-tickety už mají čísla issues (#102–#120), #16, #59, #94, #97 a #98 jsou zavřené a #122 v tabulce chybí; srovnání tabulky s GitHubem je samostatný úklid.
+`node docs/fable/system-nad-agentem-vlny.ts` po přidání #123 (jednotky, `needs-info`): 102 ticketů (13 zavřených jako data), 7 vln, bez cyklu. `--check` proti GitHubu teď neprojde z důvodů mimo #123: N-tickety už mají čísla issues (#102–#120), #16, #59, #94, #97 a #98 jsou zavřené a #122 v tabulce chybí; srovnání tabulky s GitHubem je samostatný úklid.
 
 | Vlna | Tickety |
 |---|---|

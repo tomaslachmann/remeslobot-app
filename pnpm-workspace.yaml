@@ -2,6 +2,7 @@ packages:
   - apps/mobile
   - apps/gateway
   - packages/*
+  - scripts
 allowBuilds:
   esbuild: true
 # Nová verze balíčku smí do lockfile až dva týdny po vydání (20160 minut).

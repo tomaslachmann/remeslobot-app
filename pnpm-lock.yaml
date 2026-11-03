@@ -97,6 +97,12 @@ importers:
 
   packages/krystalizace: {}
 
+  scripts:
+    devDependencies:
+      '@types/node':
+        specifier: ^26.6.6
+        version: 26.6.6
+
 packages:
 
   2g@1.0.1:

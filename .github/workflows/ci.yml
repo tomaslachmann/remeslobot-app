@@ -13,6 +13,17 @@ jobs:
       - run: node scripts/check-file-length.mjs
       - run: node --test scripts/check-file-length.test.mjs
 
+  # Vydaná znění právních dokumentů se nemění (#176): do záznamu otisků se vůči základní
+  # revizi jen přidává (u PR cílová větev, u push do main předchozí stav main).
+  legal-texts:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+      - run: node scripts/check-published-legal-texts.mjs "${{ github.event.pull_request.base.sha || github.event.before }}"
+      - run: node --test scripts/check-published-legal-texts.test.mjs
+
   api:
     runs-on: ubuntu-latest
     env:

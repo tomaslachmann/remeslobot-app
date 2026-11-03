@@ -26,4 +26,9 @@ final readonly class YesNoContent implements QuestionContent
     {
         return ['ano', 'ne'];
     }
+
+    public function command(array $payload, array $answer): null
+    {
+        return null;
+    }
 }

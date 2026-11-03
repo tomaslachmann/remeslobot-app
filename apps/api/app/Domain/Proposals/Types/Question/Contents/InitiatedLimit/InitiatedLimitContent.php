@@ -40,4 +40,10 @@ final readonly class InitiatedLimitContent implements QuestionContent
     {
         return [];
     }
+
+    /** Odpověď vlastními slovy dostane parťák v dalším tahu; kód jí nerozumí. */
+    public function command(array $payload, array $answer): null
+    {
+        return null;
+    }
 }

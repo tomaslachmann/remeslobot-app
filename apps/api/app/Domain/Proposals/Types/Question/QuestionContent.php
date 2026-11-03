@@ -4,6 +4,7 @@ namespace App\Domain\Proposals\Types\Question;
 
 use App\Domain\Actions\Rejection;
 use App\Domain\Proposals\ProposalsServiceProvider;
+use App\Domain\Proposals\Types\CommandCall;
 use App\Support\Registry\Named;
 
 /**
@@ -30,4 +31,13 @@ interface QuestionContent extends Named
      * @return list<string>
      */
     public function options(array $payload): array;
+
+    /**
+     * Odložený příkaz, který odpověď deterministicky provede (třeba „Uvolnit“ uvolní termín),
+     * nebo `null`: odpověď pak dostane parťák v dalším tahu a kód jí nerozumí.
+     *
+     * @param  array<string, mixed>  $payload  ověřený obsah
+     * @param  array<string, mixed>  $answer  uložená odpověď
+     */
+    public function command(array $payload, array $answer): ?CommandCall;
 }

@@ -1,0 +1,26 @@
+<?php
+
+namespace App\Domain\Proposals\Subjects\Appointment;
+
+use App\Domain\Actions\AggregateLookup;
+use App\Domain\Appointments\Appointment;
+use App\Domain\Proposals\Subjects\ProposalSubject;
+
+/**
+ * Návrh k termínu (#27): otázka po lhůtě, srážka dvou podržení, oznámení o změně od zákazníka.
+ * Podrobnosti (zákazník, čas) ukáže aplikace podle termínu.
+ */
+final readonly class AppointmentSubject implements ProposalSubject
+{
+    public const string NAME = 'appointment';
+
+    public function name(): string
+    {
+        return self::NAME;
+    }
+
+    public function assertExists(string $id): void
+    {
+        AggregateLookup::find(Appointment::class, $id);
+    }
+}

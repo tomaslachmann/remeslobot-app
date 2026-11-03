@@ -3,12 +3,12 @@
 use Tests\Support\Arch\RegistryModules;
 
 /*
- * Způsoby přihlášení (telefon s SMS, Apple, Google), povinné souhlasy a ovladače SMS jsou
- * moduly v registrech (CLAUDE.md, #13): jádro se podle nich nevětví, jejich jména ani třídy
- * nezná. Registruje je jen service provider modulu.
+ * Způsoby přihlášení (telefon s SMS, Apple, Google), povinné souhlasy, právní dokumenty
+ * (#176) a ovladače SMS jsou moduly v registrech (CLAUDE.md, #13): jádro se podle nich
+ * nevětví, jejich jména ani třídy nezná. Registruje je jen service provider modulu.
  */
 dataset('registry modulů', [
-    'uživatelé' => ['app/Domain/Users', ['Methods', 'Consents'], ['UsersServiceProvider.php']],
+    'uživatelé' => ['app/Domain/Users', ['Methods', 'Consents', 'LegalDocuments'], ['UsersServiceProvider.php']],
     'SMS' => ['app/Domain/Sms', ['Drivers'], ['SmsServiceProvider.php']],
 ]);
 

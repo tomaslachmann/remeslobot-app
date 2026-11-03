@@ -71,11 +71,14 @@ it('e-mail po 24 h, „Poslat i tak?“, souhlas a pak strop: druhé stažení t
     $discarded = array_values(array_filter(Outbound::steps($a), fn ($step) => $step->kind === StepKind::Discarded && ($step->result['message_id'] ?? null) === $old->id));
 
     $limit = array_values(array_filter(Outbound::proposals($a), fn ($proposal) => ($proposal->payload['kind'] ?? null) === 'initiated_limit'));
+    // Den stažení je den události v logu: určuje ho databáze (v testu skutečný čas, ne hodiny testu).
+    $withdrawnOn = DB::connection(Connections::OWNER)->table('domain_events')->where('aggregate_id', $old->id)
+        ->where('type', 'room.message_status_changed')->whereRaw("payload->>'reason' = 'initiated_limit'")->value('local_date');
 
     expect(Outbound::message($a, $old->id))->status->toBe(OutboundStatus::Withdrawn)->status_reason->toBe('initiated_limit')->attempt->toBe(2)
         ->and(array_map(fn ($step) => $step->result['reason'], $discarded))->toBe(['expired', 'initiated_limit'])
         ->and($limit)->toHaveCount(1)
         ->and($limit[0])->type->toBe('question')->subject_id->toBe($customer['room'])
-        ->and($limit[0]->payload)->toEqual(['kind' => 'initiated_limit', 'local_date' => '2026-11-04', 'limit' => 3])
+        ->and($limit[0]->payload)->toEqual(['kind' => 'initiated_limit', 'local_date' => $withdrawnOn, 'limit' => 3])
         ->and(DB::connection(Connections::OWNER)->table('event_consumer_blocks')->where('company_id', $a->id)->count())->toBe(0);
 });

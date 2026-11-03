@@ -113,6 +113,22 @@ final readonly class LegalText
     }
 
     /**
+     * Znění téhož dokumentu (aktuální i starší), které klient ukázal; `null`, když nesedí žádné
+     * vydané. Na rozdíl od {@see matches()} přijme i starší verzi: uživatel mohl dokument
+     * otevřít před vydáním nové (#178).
+     */
+    public function findShown(TextReference $reference): ?self
+    {
+        foreach ($this->history() as $text) {
+            if ($text->matches($reference)) {
+                return $text;
+            }
+        }
+
+        return null;
+    }
+
+    /**
      * @return array{0: string, 1: string, 2: string} jméno souboru, verze, jazyk
      */
     private static function assertFileName(string $directory, string $file): array

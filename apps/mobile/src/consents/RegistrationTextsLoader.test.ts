@@ -9,6 +9,7 @@ const texts = (version: string): RegistrationTexts => ({
   note: 'Informace',
   submit: 'Vytvořit účet',
   version: { version, hash: 'c'.repeat(64) },
+  documents: [],
 });
 
 /** Zdroj, jehož odpovědi test pouští ručně jednu po druhé. */

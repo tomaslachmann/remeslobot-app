@@ -10,6 +10,7 @@ import { Loading } from '../ui/Loading';
 import { Screen } from '../ui/Screen';
 import { colors } from '../ui/theme';
 import { register } from './register';
+import { useRegistrationFlow } from './RegistrationFlow';
 import { registrationOf, type ConsentName, type Registration } from './RegistrationTexts';
 import { useRegistrationTexts } from './useRegistrationTexts';
 
@@ -17,15 +18,18 @@ import { useRegistrationTexts } from './useRegistrationTexts';
  * Registrace nového uživatele: povinné souhlasy, na začátku nezaškrtnuté (#13, #163 A5, A6).
  * Texty jsou z `GET /legal-documents` (prostý text, zalomení řádků zůstávají). Bez všech
  * zaškrtnutých se registrace neodešle; každý souhlas odejde s verzí a otiskem znění.
+ * Pod informací pod políčky je samostatný odkaz na každý dokument k přečtení s textem z API
+ * (zakladatel u #178: „Samostatný odkaz pod textem“); otevřené dokumenty odejdou s registrací.
  */
 export function ConsentsScreen() {
   const router = useRouter();
   const services = useServices();
+  const { views } = useRegistrationFlow();
   const { state, reload } = useRegistrationTexts();
   const [accepted, setAccepted] = useState<ReadonlySet<ConsentName>>(new Set());
   const [error, setError] = useState<string | null>(null);
   const action = useCallback((key: RequestKey, registration: Registration) => register(services, registration, key), [services]);
-  const { run, busy } = useIdempotentWrite(action);
+  const { run, busy, reset } = useIdempotentWrite(action);
 
   if (state.status === 'failed') {
     return (
@@ -40,7 +44,8 @@ export function ConsentsScreen() {
   const { texts } = state;
   // Nové znění se načítá: staré texty zůstanou vidět, ale nejde je potvrdit.
   const reloading = state.status === 'loading';
-  const registration = registrationOf(texts, accepted);
+  // Otevřené dokumenty se čtou až při odeslání: návrat z dokumentu obrazovku nepřekreslí.
+  const ready = registrationOf(texts, accepted, []) !== null;
 
   const toggle = (name: ConsentName) => {
     const next = new Set(accepted);
@@ -48,7 +53,14 @@ export function ConsentsScreen() {
     setAccepted(next);
   };
 
+  // Otevřený dokument mění, co registrace pošle: další odeslání je nový požadavek s novým klíčem.
+  const openDocument = (name: string) => {
+    reset();
+    router.push({ pathname: '/(auth)/document', params: { name } });
+  };
+
   const submit = async () => {
+    const registration = registrationOf(texts, accepted, views.all());
     if (registration === null) return;
     setError(null);
     const outcome = await run(registration);
@@ -67,14 +79,20 @@ export function ConsentsScreen() {
       title={texts.title}
       subtitle={texts.explanation}
       error={error}
-      actions={<Button label={texts.submit} onPress={() => void submit()} disabled={registration === null || reloading} busy={busy} />}
+      actions={<Button label={texts.submit} onPress={() => void submit()} disabled={!ready || reloading} busy={busy} />}
     >
       {texts.consents.map((field) => (
         <Checkbox key={field.name} label={field.label} checked={accepted.has(field.name)} disabled={reloading} onToggle={() => toggle(field.name)} />
       ))}
       <Text style={styles.notice}>{texts.note}</Text>
-      {/* TODO(#178): pod textem samostatný odkaz „Zásady ochrany osobních údajů“, který otevře
-          `documents` → `privacy_notice` z `GET /legal-documents` a zaznamená, že se zobrazil. */}
+      {texts.documents.map((document) => (
+        <Button
+          key={document.name}
+          label={document.title}
+          variant="secondary"
+          onPress={() => openDocument(document.name)}
+        />
+      ))}
     </Screen>
   );
 }

@@ -4,6 +4,7 @@ namespace App\Http\Requests;
 
 use App\Domain\Users\Consents\Consents;
 use App\Domain\Users\Consents\GivenConsents;
+use App\Domain\Users\Consents\RegistrationDocuments;
 use App\Domain\Users\DeviceInfo;
 use App\Domain\Users\LegalDocuments\LegalText;
 use App\Domain\Users\LegalDocuments\TextReference;
@@ -14,7 +15,8 @@ use Illuminate\Validation\Rule;
 
 /**
  * Přihlášení libovolným způsobem: údaje podle modulu způsobu ({@see CredentialsRules}),
- * zařízení, souhlasy a texty obrazovky registrace (povinné jen pro registraci nového uživatele).
+ * zařízení, souhlasy a texty obrazovky registrace (povinné jen pro registraci nového uživatele)
+ * a otevřené dokumenty k přečtení (nepovinné, jen pro registraci).
  */
 final class SignInRequest extends FormRequest
 {
@@ -53,6 +55,14 @@ final class SignInRequest extends FormRequest
             'registration_texts' => ['sometimes', 'array'],
             'registration_texts.version' => ['required_with:registration_texts', 'string', 'max:32'],
             'registration_texts.hash' => ['required_with:registration_texts', 'string', self::HASH_RULE],
+            // Jen nový uživatel, nepovinné: dokumenty ze skupiny `documents` (`GET /legal-documents`),
+            // které si na obrazovce registrace otevřel, s verzí a otiskem znění, které viděl (#178).
+            // Registraci neblokují; znění, které nesedí s žádným vydaným, se jen nezapíše.
+            'documents' => ['sometimes', 'array'],
+            'documents.*' => ['required', 'array'],
+            'documents.*.name' => ['required', 'string', 'distinct', Rule::in(app(RegistrationDocuments::class)->otherNames())],
+            'documents.*.version' => ['required', 'string', 'max:32'],
+            'documents.*.hash' => ['required', 'string', self::HASH_RULE],
         ];
     }
 
@@ -73,16 +83,29 @@ final class SignInRequest extends FormRequest
         $given = $this->validated('consents', []);
         /** @var array{version?: string, hash?: string} $screen */
         $screen = $this->validated('registration_texts', []);
-        $consents = [];
-
-        foreach ($given as $consent) {
-            $consents[$consent['name']] = new TextReference($consent['version'], $consent['hash']);
-        }
+        /** @var list<array{name: string, version: string, hash: string}> $viewed */
+        $viewed = $this->validated('documents', []);
 
         return new GivenConsents(
-            $consents,
+            self::byName($given),
             isset($screen['version'], $screen['hash']) ? new TextReference($screen['version'], $screen['hash']) : null,
+            self::byName($viewed),
         );
+    }
+
+    /**
+     * @param  list<array{name: string, version: string, hash: string}>  $references
+     * @return array<string, TextReference>
+     */
+    private static function byName(array $references): array
+    {
+        $byName = [];
+
+        foreach ($references as $reference) {
+            $byName[$reference['name']] = new TextReference($reference['version'], $reference['hash']);
+        }
+
+        return $byName;
     }
 
     /** @return array<string, mixed> */

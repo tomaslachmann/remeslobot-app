@@ -17,6 +17,7 @@ const registration: Registration = {
     { name: 'ai_assistant', version: '2026-11-03.1', hash: 'b'.repeat(64) },
   ],
   registration_texts: { version: '2026-11-03.1', hash: 'c'.repeat(64) },
+  documents: [],
 };
 const deviceOf = (request: Recorded | undefined) => (request?.body as { device: { id: string } }).device.id;
 

@@ -17,14 +17,17 @@ const exceptions = ExceptionList.load(repo, {
   unusedHint: 'soubor chybí, je vyjmutý nebo pod limitem',
 });
 const problems = [...exceptions.errors];
+// Přípona bez ohledu na velikost písmen, stejně jako v check-typescript-only (Tool.TS je taky TypeScript).
+const source = /\.(php|tsx?|mts|cts)$/i;
 
+// PHP test je cokoli ve složce tests/ v kořeni aplikace nebo balíčku (apps/api/tests/, packages/x/tests/).
 function isTest(path: string): boolean {
-  if (path.endsWith('.php')) return path.startsWith('apps/api/tests/');
-  return /(^|\/)__tests__\//.test(path) || /\.(test|spec)\.[cm]?tsx?$/.test(path);
+  if (/\.php$/i.test(path)) return /^(apps|packages)\/[^/]+\/tests\//.test(path);
+  return /(^|\/)__tests__\//.test(path) || /\.(test|spec)\.[cm]?tsx?$/i.test(path);
 }
 
 for (const path of repoFiles(repo, { untracked: true, excluded })) {
-  if (!/\.(php|tsx?|mts|cts)$/.test(path)) continue;
+  if (!source.test(path)) continue;
   let stat: Stats;
   try {
     stat = lstatSync(resolve(repo, path));

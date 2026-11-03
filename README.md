@@ -83,7 +83,7 @@ Potřebuje `AI_DRIVER=anthropic` a `ANTHROPIC_API_KEY` v `apps/api/.env` (pro te
 
 Kontroly repa ve `scripts/` jsou v TypeScriptu a Node 24 je spouští bez build kroku (type stripping); testy a typy kontrol běží v `pnpm test` a `pnpm typecheck`. Lokálně:
 
-- `node scripts/check-file-length.ts`: délka zdrojových souborů v celém repu (index i nové nesledované soubory) mimo `docs/design/`, `node_modules` a `apps/api/vendor/` (výjimky s důvodem v `scripts/file-length-exceptions.json`),
+- `node scripts/check-file-length.ts`: délka zdrojových souborů v celém repu (index i nové nesledované soubory) mimo `docs/design/`, `node_modules` a `apps/api/vendor/`; navíc se neberou migrace a konfigurace Laravelu (`apps/api/database/migrations/`, `apps/api/config/`) a generovaný `packages/contracts/src/schema.ts` (výjimky s důvodem v `scripts/file-length-exceptions.json`),
 - `node scripts/check-typescript-only.ts`: mimo PHP jen TypeScript; JavaScript (`.js`, `.mjs`, `.cjs`, `.jsx`, i velkými písmeny) v gitu mimo `docs/design/`, `node_modules` a `apps/api/vendor/` shodí CI (výjimky s důvodem a odkazem na dokumentaci v `scripts/typescript-only-exceptions.json`),
 - `node scripts/check-published-legal-texts.ts <základní revize>`: vydaná znění právních textů se nemění.
 

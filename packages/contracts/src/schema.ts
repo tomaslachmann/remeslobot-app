@@ -144,7 +144,8 @@ export interface paths {
          *     odkazu, který je otevře (pod informací pod políčky). Registrace (`POST /auth/{method}`)
          *     pošle ke každému souhlasu jeho `name`, `version` a `hash` a k textům obrazovky jejich
          *     `version` a `hash`; když se mezitím znění změní, dostane `consents_outdated` a má dokumenty
-         *     načíst znovu. Otevřené dokumenty k přečtení pošle v `documents` stejně jako souhlasy.
+         *     načíst znovu. Nabídnuté dokumenty k přečtení pošle v `documents` a otevřené v
+         *     `opened_documents`, oba ve tvaru jako souhlasy.
          *     Veřejné, bez přihlášení.
          */
         get: operations["legal-documents"];
@@ -250,8 +251,9 @@ export interface paths {
          * @description Telefon posílá `phone` a `code` (kód z `/auth/phone/code`), Apple a Google `id_token`.
          *     Nový uživatel musí poslat všechny souhlasy s verzí a otiskem znění, které viděl, a verzi
          *     a otisk textů obrazovky registrace (`registration_texts`), jinak dostane `consents_required`.
-         *     Dokumenty k přečtení (`documents`), které si na obrazovce registrace otevřel, pošle
-         *     s verzí a otiskem znění; server zapíše jejich zobrazení a registraci kvůli nim neodmítne.
+         *     Dokumenty k přečtení, které obrazovka registrace nabídla odkazem (`documents`) a které si
+         *     uživatel otevřel (`opened_documents`), pošle s verzí a otiskem znění; server zapíše jejich
+         *     zobrazení a registraci kvůli nim neodmítne.
          *     Když znění není aktuální, dostane `consents_outdated` a má ho načíst znovu. V obou
          *     případech kód z SMS platí dál; registrace založí i firmu s ním jako vlastníkem (201). Po registraci
          *     přes Apple či Google chybí telefon (`missing`). Pět špatných kódů zamkne číslo na
@@ -461,7 +463,7 @@ export interface components {
          * SignInRequest
          * @description Přihlášení libovolným způsobem: údaje podle modulu způsobu ({@see CredentialsRules}),
          *     zařízení, souhlasy a texty obrazovky registrace (povinné jen pro registraci nového uživatele)
-         *     a otevřené dokumenty k přečtení (nepovinné, jen pro registraci).
+         *     a nabídnuté a otevřené dokumenty k přečtení (nepovinné, jen pro registraci).
          */
         SignInRequest: {
             phone?: string;
@@ -494,12 +496,13 @@ export interface components {
                 version: string;
                 hash: string;
             };
-            /**
-             * @description Jen nový uživatel, nepovinné: dokumenty ze skupiny `documents` (`GET /legal-documents`),
-             *     které si na obrazovce registrace otevřel, s verzí a otiskem znění, které viděl (#178).
-             *     Registraci neblokují; znění, které nesedí s žádným vydaným, se jen nezapíše.
-             */
             documents?: {
+                /** @enum {string} */
+                name: "privacy_notice";
+                version: string;
+                hash: string;
+            }[];
+            opened_documents?: {
                 /** @enum {string} */
                 name: "privacy_notice";
                 version: string;

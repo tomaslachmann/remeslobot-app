@@ -12,6 +12,7 @@ const registration: Registration = {
   ],
   registration_texts: { version: '2026-11-03.1', hash: 'c'.repeat(64) },
   documents: [{ name: 'privacy_notice', version: '2026-11-03.1', hash: 'd'.repeat(64) }],
+  opened_documents: [{ name: 'privacy_notice', version: '2026-11-03.1', hash: 'd'.repeat(64) }],
 };
 const key = () => requestKey(() => 'tap-1');
 const outdated = { status: 422, body: { message: 'Načtěte aktuální znění a potvrďte ho znovu.', code: 'consents_outdated', retry_after: null } };

@@ -90,6 +90,7 @@ export function ConsentsScreen() {
           key={document.name}
           label={document.title}
           variant="secondary"
+          disabled={busy}
           onPress={() => openDocument(document.name)}
         />
       ))}

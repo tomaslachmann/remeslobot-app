@@ -10,8 +10,10 @@ use Illuminate\Support\Facades\Schema;
 
 /**
  * Zobrazení dokumentu k přečtení u uživatele (#178), například informace o zpracování údajů:
- * jméno dokumentu, verze, otisk a jazyk znění a čas. Patří k uživateli (RLS jako ostatní
- * uživatelská data z #13), mezi souhlasy (`user_consents`) ne.
+ * jedno znění (jméno dokumentu, verze, otisk a jazyk) s časem, kdy ho obrazovka registrace
+ * nabídla odkazem, a zvlášť kdy si ho uživatel otevřel (zakladatel u #178: „Nabídnutou verzi
+ * i otevření (Doporučeno)“). Patří k uživateli (RLS jako ostatní uživatelská data z #13),
+ * mezi souhlasy (`user_consents`) ne.
  */
 return new class extends Migration
 {
@@ -24,9 +26,12 @@ return new class extends Migration
             $table->string('version', 32);
             $table->char('content_hash', 64);
             $table->string('language', 2);
-            $table->timestampTz('viewed_at');
+            // Znění, které uživatel otevřel, nemusí být to, které obrazovka naposledy nabídla
+            // (nové vydání mezi otevřením a registrací), proto oba časy smí chybět, ne však oba.
+            $table->timestampTz('offered_at')->nullable();
+            $table->timestampTz('opened_at')->nullable();
             $table->timestampsTz();
-            $table->unique(['user_id', 'kind', 'version']);
+            $table->unique(['user_id', 'kind', 'version', 'language']);
         });
 
         // Jméno dokumentu z registru (App\Domain\Users\LegalDocuments), stejný tvar jako Named::PATTERN.
@@ -34,7 +39,8 @@ return new class extends Migration
         $version = "'^".LegalText::VERSION_PATTERN."$'";
         $hash = "'^".LegalText::HASH_PATTERN."$'";
         DB::statement('alter table user_document_views add constraint user_document_views_text_check check ('
-            ."kind ~ {$kind} and version ~ {$version} and content_hash ~ {$hash} and language ~ '^[a-z]{2}$')");
+            ."kind ~ {$kind} and version ~ {$version} and content_hash ~ {$hash} and language ~ '^[a-z]{2}$'"
+            .' and (offered_at is not null or opened_at is not null))');
         UserTable::enableRls('user_document_views');
     }
 

@@ -6,6 +6,7 @@ use App\Domain\Users\Consents\Consents;
 use App\Domain\Users\Consents\GivenConsents;
 use App\Domain\Users\Consents\RegistrationDocuments;
 use App\Domain\Users\DeviceInfo;
+use App\Domain\Users\DocumentViews\GivenDocuments;
 use App\Domain\Users\LegalDocuments\LegalText;
 use App\Domain\Users\LegalDocuments\TextReference;
 use App\Domain\Users\Platform;
@@ -16,7 +17,7 @@ use Illuminate\Validation\Rule;
 /**
  * Přihlášení libovolným způsobem: údaje podle modulu způsobu ({@see CredentialsRules}),
  * zařízení, souhlasy a texty obrazovky registrace (povinné jen pro registraci nového uživatele)
- * a otevřené dokumenty k přečtení (nepovinné, jen pro registraci).
+ * a nabídnuté a otevřené dokumenty k přečtení (nepovinné, jen pro registraci).
  */
 final class SignInRequest extends FormRequest
 {
@@ -55,14 +56,12 @@ final class SignInRequest extends FormRequest
             'registration_texts' => ['sometimes', 'array'],
             'registration_texts.version' => ['required_with:registration_texts', 'string', 'max:32'],
             'registration_texts.hash' => ['required_with:registration_texts', 'string', self::HASH_RULE],
-            // Jen nový uživatel, nepovinné: dokumenty ze skupiny `documents` (`GET /legal-documents`),
-            // které si na obrazovce registrace otevřel, s verzí a otiskem znění, které viděl (#178).
-            // Registraci neblokují; znění, které nesedí s žádným vydaným, se jen nezapíše.
-            'documents' => ['sometimes', 'array'],
-            'documents.*' => ['required', 'array'],
-            'documents.*.name' => ['required', 'string', 'distinct', Rule::in(app(RegistrationDocuments::class)->otherNames())],
-            'documents.*.version' => ['required', 'string', 'max:32'],
-            'documents.*.hash' => ['required', 'string', self::HASH_RULE],
+            // Jen nový uživatel, nepovinné (nic neblokují, #178): dokumenty ze skupiny `documents`
+            // (`GET /legal-documents`), které obrazovka registrace nabídla odkazem (`documents`)
+            // a které si uživatel otevřel (`opened_documents`), každý s verzí a otiskem znění.
+            // Znění, které nesedí s žádným vydaným, se jen nezapíše.
+            ...$this->documentRules('documents'),
+            ...$this->documentRules('opened_documents'),
         ];
     }
 
@@ -83,14 +82,32 @@ final class SignInRequest extends FormRequest
         $given = $this->validated('consents', []);
         /** @var array{version?: string, hash?: string} $screen */
         $screen = $this->validated('registration_texts', []);
-        /** @var list<array{name: string, version: string, hash: string}> $viewed */
-        $viewed = $this->validated('documents', []);
+        /** @var list<array{name: string, version: string, hash: string}> $offered */
+        $offered = $this->validated('documents', []);
+        /** @var list<array{name: string, version: string, hash: string}> $opened */
+        $opened = $this->validated('opened_documents', []);
 
         return new GivenConsents(
             self::byName($given),
             isset($screen['version'], $screen['hash']) ? new TextReference($screen['version'], $screen['hash']) : null,
-            self::byName($viewed),
+            new GivenDocuments(self::byName($offered), self::byName($opened)),
         );
+    }
+
+    /**
+     * Pravidla seznamu dokumentů k přečtení: každý jednou, jméno ze skupiny `documents`.
+     *
+     * @return array<string, list<mixed>>
+     */
+    private function documentRules(string $field): array
+    {
+        return [
+            $field => ['sometimes', 'array'],
+            "{$field}.*" => ['required', 'array'],
+            "{$field}.*.name" => ['required', 'string', 'distinct', Rule::in(app(RegistrationDocuments::class)->otherNames())],
+            "{$field}.*.version" => ['required', 'string', 'max:32'],
+            "{$field}.*.hash" => ['required', 'string', self::HASH_RULE],
+        ];
     }
 
     /**

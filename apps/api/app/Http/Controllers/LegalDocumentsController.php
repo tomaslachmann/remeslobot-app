@@ -21,7 +21,8 @@ final class LegalDocumentsController extends Controller
      * odkazu, který je otevře (pod informací pod políčky). Registrace (`POST /auth/{method}`)
      * pošle ke každému souhlasu jeho `name`, `version` a `hash` a k textům obrazovky jejich
      * `version` a `hash`; když se mezitím znění změní, dostane `consents_outdated` a má dokumenty
-     * načíst znovu. Otevřené dokumenty k přečtení pošle v `documents` stejně jako souhlasy.
+     * načíst znovu. Nabídnuté dokumenty k přečtení pošle v `documents` a otevřené v
+     * `opened_documents`, oba ve tvaru jako souhlasy.
      * Veřejné, bez přihlášení.
      */
     public function __invoke(RegistrationDocuments $documents): JsonResponse

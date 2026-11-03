@@ -68,7 +68,8 @@ describe('registrace se souhlasy', () => {
         { name: 'ai_assistant', version: '2026-11-03.1', hash: hash('b') },
       ],
       registration_texts: { version: '2026-11-03.1', hash: hash('c') },
-      documents: [],
+      documents: [{ name: 'privacy_notice', version: '2026-11-03.1', hash: hash('d') }],
+      opened_documents: [],
     });
   });
 
@@ -76,10 +77,21 @@ describe('registrace se souhlasy', () => {
     expect(registrationOf({ ...texts, consents: [] }, new Set(), [])).toBeNull();
   });
 
-  it('otevřené dokumenty odejdou ve znění, které uživatel viděl, i když se mezitím načetlo nové', () => {
+  it('nabídnuté dokumenty odejdou v aktuálním znění, otevřené ve znění, které uživatel viděl', () => {
     const seen = { name: 'privacy_notice', version: '2026-11-03.1', hash: hash('d') } as const;
-    const newer = { ...texts, documents: [{ ...seen, version: '2026-11-10.1', hash: hash('e'), title: 'Zásady', content: '# Nové' }] };
+    const offered = { ...seen, version: '2026-11-10.1', hash: hash('e') };
+    const newer = { ...texts, documents: [{ ...offered, title: 'Zásady', content: '# Nové' }] };
+    const registration = registrationOf(newer, new Set<ConsentName>(['terms', 'ai_assistant']), [seen]);
 
-    expect(registrationOf(newer, new Set<ConsentName>(['terms', 'ai_assistant']), [seen])?.documents).toEqual([seen]);
+    expect(registration?.documents).toEqual([offered]);
+    expect(registration?.opened_documents).toEqual([seen]);
+  });
+
+  it('otevřený dokument, který v aktuálních textech už není, neodejde (registraci neblokuje)', () => {
+    const seen = { name: 'privacy_notice', version: '2026-11-03.1', hash: hash('d') } as const;
+    const registration = registrationOf({ ...texts, documents: [] }, new Set<ConsentName>(['terms', 'ai_assistant']), [seen]);
+
+    expect(registration?.documents).toEqual([]);
+    expect(registration?.opened_documents).toEqual([]);
   });
 });

@@ -12,21 +12,24 @@ use Illuminate\Http\Resources\Json\JsonResource;
  *
  * Moje rozhodnutí (implementace): skládá pole z {@see LegalDocumentResource}, nedědí z něj.
  * Scramble u kolekce potomka potomka `JsonResource` ukáže v kontraktu schéma rodiče.
- *
- * @property ReadableDocument $resource
  */
 final class ReadableDocumentResource extends JsonResource
 {
     /** Bez obalu `data`, stejně jako ostatní odpovědi API. */
     public static $wrap = null;
 
+    public function __construct(private readonly ReadableDocument $document)
+    {
+        parent::__construct($document);
+    }
+
     /** @return array{name: string, version: string, language: string, hash: string, content: string, title: string} */
     public function toArray(Request $request): array
     {
         return [
-            ...(new LegalDocumentResource($this->resource))->toArray($request),
+            ...(new LegalDocumentResource($this->document))->toArray($request),
             /** Text odkazu nebo tlačítka, které dokument otevře; prostý text, ne Markdown. */
-            'title' => $this->resource->title(),
+            'title' => $this->document->title(),
         ];
     }
 }

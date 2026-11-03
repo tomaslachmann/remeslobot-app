@@ -18,6 +18,7 @@ const registration: Registration = {
   ],
   registration_texts: { version: '2026-11-03.1', hash: 'c'.repeat(64) },
   documents: [],
+  opened_documents: [],
 };
 const deviceOf = (request: Recorded | undefined) => (request?.body as { device: { id: string } }).device.id;
 

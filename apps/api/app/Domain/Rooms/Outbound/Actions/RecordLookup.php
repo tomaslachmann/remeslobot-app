@@ -4,8 +4,8 @@ namespace App\Domain\Rooms\Outbound\Actions;
 
 use App\Domain\Actions\Action;
 use App\Domain\Actions\ActionContext;
-use App\Domain\Actions\LockedAggregate;
 use App\Domain\Actions\AggregateVersion;
+use App\Domain\Actions\LockedAggregate;
 use App\Domain\Rooms\Outbound\OutboundStatus;
 use App\Domain\Rooms\RoomMessage;
 

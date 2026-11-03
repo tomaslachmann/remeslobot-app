@@ -4,7 +4,7 @@ namespace App\Domain\Users\LegalDocuments;
 
 /**
  * Znění, které klient uživateli ukázal: verze a otisk, jak je dostal z endpointu dokumentů
- * (#179). Server ho porovná s aktuálním zněním ({@see LegalText::matches()}) a uloží až
+ * (`GET /legal-documents`, #179). Server ho porovná s aktuálním zněním ({@see LegalText::matches()}) a uloží až
  * vlastní hodnoty (#177).
  */
 final readonly class TextReference

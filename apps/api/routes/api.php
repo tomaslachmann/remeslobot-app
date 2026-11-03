@@ -10,12 +10,15 @@ use App\Http\Controllers\Company\CompanyDetailsController;
 use App\Http\Controllers\CompanyController;
 use App\Http\Controllers\DeviceController;
 use App\Http\Controllers\HealthController;
+use App\Http\Controllers\LegalDocumentsController;
 use App\Http\Controllers\MeController;
 use App\Http\Controllers\MyIdentityController;
 use App\Http\RateLimits;
 use Illuminate\Support\Facades\Route;
 
 Route::get('/health', HealthController::class)->name('health');
+// Před registrací, tedy bez přihlášení (#179).
+Route::get('/legal-documents', LegalDocumentsController::class)->name('legal-documents');
 
 // Limity přihlášení běží před middlewarem `user`, tedy mimo transakci požadavku (#13).
 $methods = app(SignInMethods::class)->names();

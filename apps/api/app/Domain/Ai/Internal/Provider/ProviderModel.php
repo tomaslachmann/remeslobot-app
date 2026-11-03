@@ -3,6 +3,7 @@
 namespace App\Domain\Ai\Internal\Provider;
 
 use App\Domain\Ai\Effort;
+use App\Domain\Ai\Internal\ObservesUsage;
 use App\Domain\Ai\Internal\Transport\SseEvent;
 use App\Domain\Ai\Internal\Transport\Transport;
 use App\Domain\Ai\Model;
@@ -22,7 +23,7 @@ use Throwable;
  * chybu (`TypeError` z události v nečekaném tvaru). Výjimka z `$onEvent` volajícího vzniká
  * mimo ně a projde beze změny.
  */
-final readonly class ProviderModel implements Model
+final readonly class ProviderModel implements Model, ObservesUsage
 {
     /**
      * @param  string  $provider  jméno poskytovatele do chybových zpráv
@@ -34,6 +35,11 @@ final readonly class ProviderModel implements Model
     ) {}
 
     public function reply(Prompt $prompt, ?Closure $onEvent = null): Reply
+    {
+        return $this->replyWithUsage($prompt, $onEvent, static function (): void {});
+    }
+
+    public function replyWithUsage(Prompt $prompt, ?Closure $onEvent, Closure $onUsage): Reply
     {
         $assembler = new ReplyAssembler;
 
@@ -48,7 +54,15 @@ final readonly class ProviderModel implements Model
             try {
                 $decoder->add($event);
             } catch (Throwable $e) {
+                if ($assembler->observedUsage() !== null) {
+                    $onUsage($assembler->observedUsage());
+                }
+
                 throw $this->failed($e);
+            }
+
+            if ($assembler->observedUsage() !== null) {
+                $onUsage($assembler->observedUsage());
             }
 
             foreach ($assembler->drain() as $out) {

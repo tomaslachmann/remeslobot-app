@@ -51,8 +51,9 @@ final class OpenAiDecoder implements Decoder
             'response.refusal.delta' => $this->refusal(JsonFields::int($data, 'output_index'), JsonFields::string($data, 'delta'), JsonFields::int($data, 'content_index')),
             'response.function_call_arguments.delta' => $this->reply->toolCallDelta(JsonFields::int($data, 'output_index'), JsonFields::string($data, 'delta')),
             'response.output_item.done' => $this->done(JsonFields::int($data, 'output_index'), JsonFields::object($data, 'item')),
+            'response.created', 'response.in_progress' => $this->observeUsage(JsonFields::object($data, 'response')),
             'response.completed', 'response.incomplete' => $this->finished(JsonFields::object($data, 'response')),
-            'response.failed' => throw ModelFailed::because(JsonFields::string(JsonFields::object(JsonFields::object($data, 'response'), 'error'), 'message')),
+            'response.failed' => $this->failed(JsonFields::object($data, 'response')),
             'error' => throw ModelFailed::because(JsonFields::string($data, 'message')),
             // created, in_progress, content_part, *.done a události, které API přidá později
             default => null,
@@ -103,6 +104,18 @@ final class OpenAiDecoder implements Decoder
             default => (is_string($reason) ? self::INCOMPLETE[$reason] ?? null : null) ?? self::unknown($status, $reason),
         });
 
+        $this->observeUsage($response);
+    }
+
+    private function failed(stdClass $response): never
+    {
+        $this->observeUsage($response);
+
+        throw ModelFailed::because(JsonFields::string(JsonFields::object($response, 'error'), 'message'));
+    }
+
+    private function observeUsage(stdClass $response): void
+    {
         $usage = JsonFields::optionalObject($response, 'usage');
 
         if ($usage !== null) {

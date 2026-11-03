@@ -3,6 +3,7 @@
 namespace App\Domain\Ai\Internal\Recording;
 
 use App\Domain\Ai\Effort;
+use App\Domain\Ai\Internal\ObservesUsage;
 use App\Domain\Ai\Internal\Schemas\ReplyCheck;
 use App\Domain\Ai\Model;
 use App\Domain\Ai\ModelFailed;
@@ -14,6 +15,7 @@ use App\Domain\Ai\Stream\Failed;
 use App\Domain\Ai\Stream\FailureCategory;
 use App\Domain\Ai\Stream\TextDelta;
 use App\Domain\Ai\Thinking;
+use App\Domain\Ai\Usage;
 use Closure;
 use RuntimeException;
 use Throwable;
@@ -93,12 +95,22 @@ final readonly class RecordingModel implements Model
             }
         };
 
+        $usage = null;
+        $observe = static function (Usage $observed) use (&$usage): void {
+            $usage = $observed;
+        };
+
         try {
-            $reply = $this->inner->reply($prompt, $forward);
+            $reply = $this->inner instanceof ObservesUsage
+                ? $this->inner->replyWithUsage($prompt, $forward, $observe)
+                : $this->inner->reply($prompt, $forward);
         } catch (Throwable $e) {
             $failure = $callerFailed === null ? $e : new RuntimeException('Odpověď přerušil volající.', previous: $callerFailed);
-            $call = CallMeasurement::failed($this->provider, $this->model, $failure, self::msSince($started), $firstText);
-            $this->record($companyId, $prompt, $call);
+            $call = CallMeasurement::failed($this->provider, $this->model, $failure, self::msSince($started), $firstText, $usage, $usage === null ? null : $this->pricing->microUsd($this->model, $usage));
+            $callId = $this->record($companyId, $prompt, $call);
+            if ($callId !== null) {
+                $call = $call->recordedAs($callId);
+            }
 
             if ($callerFailed !== null || ! $e instanceof ModelFailed) {
                 throw $callerFailed ?? $e;

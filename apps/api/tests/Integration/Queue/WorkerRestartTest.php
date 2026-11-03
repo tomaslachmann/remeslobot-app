@@ -4,6 +4,7 @@ use App\Domain\Assistant\AssistantMode;
 use App\Domain\Assistant\RunAssistantTurn;
 use App\Support\Tenancy\Connections;
 use Illuminate\Support\Facades\DB;
+use Tests\Support\AppProcess;
 use Tests\Support\Assistant\AssistantWorker;
 use Tests\Support\Assistant\Turns;
 use Tests\Support\CistaDatabaze;
@@ -21,25 +22,42 @@ it('worker po restartu pokračuje v rozpracovaném tahu bez druhého volání mo
     $room = (string) Rooms::sms($a, '+420777123456', 'Kape mi baterie.')->roomId;
     config(['queue.default' => 'database']);
     dispatch(new RunAssistantTurn($a->id, 'room', $room, AssistantMode::Customer));
-    $queued = fn () => DB::connection(Connections::OWNER)->table('queue_jobs')->count();
+    $owner = DB::connection(Connections::OWNER);
+    $queued = fn () => $owner->table('queue_jobs')->count();
 
-    $killed = AssistantWorker::run('worker-killed', 'kill', WORKER_TEST_RETRY_AFTER);
-    $killedAt = time();
+    // Worker „early“ se zavede předem a frontu přečte až po pádu prvního: jeho start pod zátěží
+    // tak nespotřebuje okno do retry_after.
+    $owner->select('select pg_advisory_lock(?)', [AssistantWorker::START_LOCK]);
+    try {
+        $early = AssistantWorker::startHeld('worker-early', 'idle', WORKER_TEST_RETRY_AFTER);
+        AppProcess::waitUntilBlocked('worker-early', 1, [$early]);
+        $killed = AssistantWorker::run('worker-killed', 'kill', WORKER_TEST_RETRY_AFTER);
+        $redeliveredAt = (int) $owner->table('queue_jobs')->value('reserved_at') + WORKER_TEST_RETRY_AFTER;
+    } finally {
+        $owner->select('select pg_advisory_unlock(?)', [AssistantWorker::START_LOCK]);
+    }
 
     expect($killed->hasBeenSignaled() && $killed->getTermSignal() === SIGKILL)->toBeTrue('Worker měl spadnout uprostřed nástroje: '.$killed->getErrorOutput())
         ->and(ModelCallRecords::all())->toHaveCount(1)
         ->and(Turns::steps($a))->toBe(['model_reply', 'gate_decision:execute'])
-        ->and(array_column(Turns::all($a), 'state'))->toBe(['running'])
-        ->and($queued())->toBe(1);
+        ->and(array_column(Turns::all($a), 'state'))->toBe(['running']);
 
     // Než uplyne retry_after, další worker rozpracovaný tah nevezme: nikdy neběží dvakrát vedle sebe.
-    $early = AssistantWorker::run('worker-early', 'idle', WORKER_TEST_RETRY_AFTER);
+    // Ověřuje to jen worker, který doběhl dřív, než fronta job znovu vydá.
+    $early->wait();
+    $earlyDoneAt = time();
 
-    expect($early->isSuccessful())->toBeTrue($early->getErrorOutput())
+    expect($earlyDoneAt)->toBeLessThan($redeliveredAt, 'Worker „early“ doběhl až po retry_after, souběh tak test neověřil.')
+        ->and($early->isSuccessful())->toBeTrue($early->getErrorOutput())
         ->and(Turns::steps($a))->toBe(['model_reply', 'gate_decision:execute'])
         ->and($queued())->toBe(1);
 
-    sleep(max(0, $killedAt + WORKER_TEST_RETRY_AFTER + 1 - time()));
+    // Obnovený worker běží s `--stop-when-empty`, pustí se tedy, až fronta job vydá (`available_at`,
+    // `reserved_at` + `retry_after`) a zámek subjektu vyprší (`expiration`). Ten okamžik test čte
+    // z databáze v celých sekundách, jak ho porovnává fronta i zámek, ne pevně od pádu workeru.
+    $job = $owner->table('queue_jobs')->sole();
+    $resumableAt = max((int) $job->available_at, (int) $job->reserved_at + WORKER_TEST_RETRY_AFTER, (int) $owner->table('cache_locks')->max('expiration'));
+    sleep(max(0, $resumableAt - time()));
     $resumed = AssistantWorker::run('worker-resumed', 'finish', WORKER_TEST_RETRY_AFTER);
     $calls = ModelCallRecords::all();
 
@@ -51,5 +69,5 @@ it('worker po restartu pokračuje v rozpracovaném tahu bez druhého volání mo
         ->and(array_column(Turns::all($a), 'state'))->toBe(['done'])
         ->and(Turns::outbound($a, $room))->toHaveCount(1)
         ->and($queued())->toBe(0)
-        ->and(DB::connection(Connections::OWNER)->table('failed_jobs')->count())->toBe(0);
+        ->and($owner->table('failed_jobs')->count())->toBe(0);
 });

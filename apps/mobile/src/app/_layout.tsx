@@ -14,7 +14,11 @@ export default function RootLayout() {
   );
 }
 
-/** Které části aplikace jsou dostupné, určuje stav přihlášení; přechody řeší chráněné trasy. */
+/**
+ * Které části aplikace jsou dostupné, určuje stav přihlášení; přechody řeší chráněné trasy.
+ * Každá skupina má vlastní `index`: nedostupná trasa přesměruje na první dostupnou skupinu
+ * (`/(auth)`…), tedy na její index. Bez něj by start aplikace na `/` skončil „Unmatched Route“.
+ */
 function RootNavigator() {
   const { session } = useServices();
   const state = useSessionState();

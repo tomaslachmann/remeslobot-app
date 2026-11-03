@@ -50,7 +50,7 @@ export function ConsentsScreen() {
     setError(null);
     const outcome = await run(registration);
     // Údaje přihlášení se ztratily (restart aplikace): začne se znovu od uvítání.
-    if (outcome === null) return router.replace('/welcome');
+    if (outcome === null) return router.replace('/(auth)');
     if (outcome.status === 'rejected') setError(outcome.rejection.message);
   };
 

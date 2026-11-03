@@ -11,7 +11,7 @@ type Props = { title: string; subtitle?: string; error?: string | null; children
  */
 export function Screen({ title, subtitle, error, children, actions }: Props) {
   return (
-    <SafeAreaView edges={['bottom', 'left', 'right']} style={styles.safe}>
+    <SafeAreaView edges={['top', 'bottom', 'left', 'right']} style={styles.safe}>
       <KeyboardAvoidingView behavior={Platform.OS === 'ios' ? 'padding' : undefined} style={styles.fill}>
         <ScrollView contentContainerStyle={styles.content} keyboardShouldPersistTaps="handled">
           <Text accessibilityRole="header" style={styles.title}>

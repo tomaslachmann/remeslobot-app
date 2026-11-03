@@ -9,7 +9,7 @@ use App\Domain\Ai\Internal\LazyModel;
 use App\Domain\Ai\Internal\Recording\ModelCall;
 use App\Domain\Ai\Internal\Recording\Pricing;
 use App\Domain\Ai\Internal\Recording\RecordingModel;
-use App\Domain\Ai\Internal\Transport\Bedrock\BedrockDriver;
+use App\Domain\Ai\Internal\Transport\Anthropic\AnthropicDriver;
 use Illuminate\Console\Scheduling\Schedule;
 use Illuminate\Contracts\Foundation\Application;
 use Illuminate\Support\Facades\Config;
@@ -18,6 +18,8 @@ use InvalidArgumentException;
 
 /**
  * Modul AI: zapojí port {@see Model} podle `config/ai.php`, záznam volání, jeho mazání a eval sadu.
+ *
+ * @phpstan-import-type PriceList from Pricing
  */
 final class AiServiceProvider extends ServiceProvider
 {
@@ -26,11 +28,11 @@ final class AiServiceProvider extends ServiceProvider
         $this->app->singleton(FakeModel::class, fn () => new FakeModel);
 
         // Nový poskytovatel = nový ovladač u svého transportu a řádek tady.
-        $this->app->tag([BedrockDriver::class, FakeDriver::class], Drivers::TAG);
+        $this->app->tag([AnthropicDriver::class, FakeDriver::class], Drivers::TAG);
         $this->app->bind(Drivers::class, fn (Application $app) => new Drivers($app->tagged(Drivers::TAG)));
 
         $this->app->bind(Pricing::class, function (): Pricing {
-            /** @var array<string, array{input: float|int, output: float|int, cache_read: float|int, cache_write_5m: float|int, cache_write_1h: float|int}> $prices */
+            /** @var PriceList $prices */
             $prices = Config::array('ai.prices');
 
             return new Pricing($prices);

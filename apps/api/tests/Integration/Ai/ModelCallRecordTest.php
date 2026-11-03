@@ -36,7 +36,7 @@ uses(CistaDatabaze::class);
 
 it('zaznamená každé volání: firmu z actingFor, vstup, výstup, model, latenci, tokeny a cenu', function () {
     $a = Firmy::vytvor('Hájek podlahy');
-    config(['ai.model' => 'eu.anthropic.claude-sonnet-5-5', 'ai.calls.retention_days' => 7]);
+    config(['ai.model' => 'claude-sonnet-5-5', 'ai.calls.retention_days' => 7]);
     FakeModel::swap([Reply::withText('Jsem AI.', new Usage(inputTokens: 1000, outputTokens: 200, cacheReadTokens: 500))]);
 
     ModelCallRecords::callFor($a, 'Dobrý den');
@@ -46,7 +46,7 @@ it('zaznamená každé volání: firmu z actingFor, vstup, výstup, model, laten
     expect($call->company_id)->toBe($a->id)
         ->and($call->purpose)->toBe('test')
         ->and($call->provider)->toBe('fake')
-        ->and($call->model)->toBe('eu.anthropic.claude-sonnet-5-5')
+        ->and($call->model)->toBe('claude-sonnet-5-5')
         ->and($call->status)->toBe('ok')
         ->and($call->stop_reason)->toBe('end_turn')
         ->and(json_decode($call->request, true)['messages'][0]['content'][0]['text'])->toBe('Dobrý den')
@@ -54,8 +54,8 @@ it('zaznamená každé volání: firmu z actingFor, vstup, výstup, model, laten
         ->and($call->input_tokens)->toBe(1000)
         ->and($call->output_tokens)->toBe(200)
         ->and($call->cache_read_tokens)->toBe(500)
-        // 1000 × 2,2 + 200 × 11 + 500 × 0,11 (čtení z cache 0,05× vstupu) = 4455 µUSD
-        ->and($call->cost_microusd)->toBe(4455)
+        // 1000 × 2 + 200 × 10 + 500 × 0,1 = 4050 µUSD
+        ->and($call->cost_microusd)->toBe(4050)
         ->and($call->latency_ms)->toBeGreaterThanOrEqual(0)
         ->and($call->first_text_ms)->not->toBeNull()
         ->and($call->retention_days)->toBe(7)
@@ -64,7 +64,7 @@ it('zaznamená každé volání: firmu z actingFor, vstup, výstup, model, laten
 
 it('počítá zápis do krátké a hodinové cache každý svou cenou (usage z dokumentace)', function () {
     $a = Firmy::vytvor('Hájek podlahy');
-    config(['ai.model' => 'eu.anthropic.claude-haiku-5-5']);
+    config(['ai.model' => 'claude-haiku-5-5']);
     // Usage z dokumentace Anthropicu k hodinové cache: 5m a 1h zápis zvlášť.
     FakeModel::swap([Reply::withText('Jsem AI.', new Usage(inputTokens: 2048, outputTokens: 503, cacheReadTokens: 1800, cacheWrite5mTokens: 148, cacheWrite1hTokens: 100))]);
 
@@ -74,8 +74,21 @@ it('počítá zápis do krátké a hodinové cache každý svou cenou (usage z d
 
     expect($call->cache_write_5m_tokens)->toBe(148)
         ->and($call->cache_write_1h_tokens)->toBe(100)
-        // 2048 × 0,11 + 503 × 0,55 + 1800 × 0,011 + 148 × 0,1375 + 100 × 0,22 = 564 µUSD
-        ->and($call->cost_microusd)->toBe(564);
+        // 2048 × 0,1 + 503 × 0,5 + 1800 × 0,01 + 148 × 0,125 + 100 × 0,2 = 513 µUSD
+        ->and($call->cost_microusd)->toBe(513);
+});
+
+it('cenu Haiku určuje délka celého vstupu včetně tokenů cache', function () {
+    $a = Firmy::vytvor('Hájek podlahy');
+    config(['ai.model' => 'claude-haiku-5-5']);
+    FakeModel::swap([
+        Reply::withText('ok', new Usage(inputTokens: 1000, outputTokens: 10, cacheReadTokens: 99000)),
+        Reply::withText('ok', new Usage(inputTokens: 1000, outputTokens: 10, cacheReadTokens: 99000, cacheWrite1hTokens: 1)),
+    ]);
+    ModelCallRecords::callFor($a);
+    ModelCallRecords::callFor($a);
+    $prices = ModelCallRecords::all()->pluck('cost_microusd')->sort()->values()->all();
+    expect($prices)->toBe([1095, 5476]);
 });
 
 it('volání v actingFor firmy (mimo run) zapíše záznam za firmu a hlavní spojení během něj nedrží transakci', function () {
@@ -202,7 +215,7 @@ it('zápis záznamu v transakci, která firmu zakládá, nečeká: firmu ještě
 
 it('eval report má latenci a cenu ze stejného měření jako záznam volání', function () {
     $reports = storage_path('framework/testing/evals-'.uniqid());
-    config(['ai.evals.reports' => $reports, 'ai.model' => 'eu.anthropic.claude-haiku-5-5']);
+    config(['ai.evals.reports' => $reports, 'ai.model' => 'claude-haiku-5-5']);
     FakeModel::swap([function () {
         usleep(5_000);
 
@@ -218,12 +231,12 @@ it('eval report má latenci a cenu ze stejného měření jako záznam volání'
 
     $record = ModelCallRecords::all()->sole();
     expect($report['cases'][0])->toMatchArray(['latency_ms' => $record->latency_ms, 'cost_microusd' => $record->cost_microusd])
-        ->and($record->cost_microusd)->toBe(165);
+        ->and($record->cost_microusd)->toBe(150);
 });
 
 it('odpověď mimo schéma je selhání, ale záznam nese odpověď, tokeny i cenu, protože se utratila', function () {
     $a = Firmy::vytvor('Hájek podlahy');
-    config(['ai.model' => 'eu.anthropic.claude-haiku-5-5']);
+    config(['ai.model' => 'claude-haiku-5-5']);
     FakeModel::swap([Reply::withToolCall('reply_customer', ['text' => 1], usage: new Usage(inputTokens: 1000, outputTokens: 200))]);
     $prompt = new Prompt('', [Message::user('Kolik stojí baterie?')], Prompt::PURPOSE_TURN, tools: [
         new Tool('reply_customer', 'Odpoví zákazníkovi.', '{"type":"object","properties":{"text":{"type":"string"}},"required":["text"],"additionalProperties":false}', strict: true),
@@ -247,7 +260,7 @@ it('odpověď mimo schéma je selhání, ale záznam nese odpověď, tokeny i ce
 
 it('když kontrola schématu sama selže, je to porušení: útrata i odpověď zůstanou v záznamu', function () {
     $a = Firmy::vytvor('Hájek podlahy');
-    config(['ai.model' => 'eu.anthropic.claude-haiku-5-5']);
+    config(['ai.model' => 'claude-haiku-5-5']);
     Exceptions::fake();
     FakeModel::swap([Reply::withToolCall('reply_customer', ['text' => 'Dobrý den.'], usage: new Usage(inputTokens: 1000, outputTokens: 200))]);
     // Rozbitý `$ref` konstruktor nástroje nepustí (kompiluje schéma); tady se obchází, aby se

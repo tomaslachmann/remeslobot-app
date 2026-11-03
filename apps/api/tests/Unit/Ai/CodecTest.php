@@ -40,7 +40,7 @@ function canonicalReply(): Reply
 {
     return new Reply(
         [
-            new OpaqueBlock('{"type":"thinking","thinking":"","signature":"sig","extra":{}}', 'anthropic-messages', 'eu.anthropic.claude-haiku-5-5'),
+            new OpaqueBlock('{"type":"thinking","thinking":"","signature":"sig","extra":{}}', 'anthropic-messages', 'claude-haiku-5-5'),
             new Text('Podívám se.'),
             new ToolCall('call_1', 'hledej', '{}'),
             new ToolCall('call_2', 'hledej', '{"filtry":{},"seznam":[],"pocet":1.0}'),
@@ -78,7 +78,7 @@ it('má vlastní tvar s verzí: druhy bloků, parameters_schema, doménový dův
         ->and(array_column($request['messages'][2]['content'], 'kind'))->toBe(['tool_result', 'tool_result'])
         ->and($request['messages'][2]['content'][1])->toBe(['kind' => 'tool_result', 'tool_call_id' => 'call_2', 'content' => 'Nástroj nejde použít.', 'is_error' => true])
         ->and(array_column($response['content'], 'kind'))->toBe(['opaque', 'text', 'tool_call', 'tool_call'])
-        ->and($response['content'][0])->toMatchArray(['format' => 'anthropic-messages', 'model' => 'eu.anthropic.claude-haiku-5-5'])
+        ->and($response['content'][0])->toMatchArray(['format' => 'anthropic-messages', 'model' => 'claude-haiku-5-5'])
         ->and(array_keys($request['tools'][0]))->toBe(['name', 'description', 'parameters_schema', 'strict'])
         ->and($request)->toMatchArray(['output_schema' => null, 'effort' => null, 'thinking' => 'adaptive', 'parallel_calls' => true])
         ->and($request['stable_prefix'])->toBe([

@@ -6,11 +6,15 @@ use App\Domain\Ai\Usage;
 
 /**
  * Cena volání z ceníku v konfiguraci (USD za milion tokenů). Počítá se při zápisu, ne zpětně.
+ *
+ * @phpstan-type Rates array{input: float|int, output: float|int, cache_read: float|int, cache_write_5m: float|int, cache_write_1h: float|int}
+ * @phpstan-type Price array{input: float|int, output: float|int, cache_read: float|int, cache_write_5m: float|int, cache_write_1h: float|int, long_prompt?: array{above_tokens: int, prices: Rates}}
+ * @phpstan-type PriceList array<string, Price>
  */
 final readonly class Pricing
 {
     /**
-     * @param  array<string, array{input: float|int, output: float|int, cache_read: float|int, cache_write_5m: float|int, cache_write_1h: float|int}>  $prices
+     * @param  PriceList  $prices
      */
     public function __construct(private array $prices) {}
 
@@ -23,6 +27,11 @@ final readonly class Pricing
 
         if ($price === null) {
             return null;
+        }
+
+        $promptTokens = $usage->inputTokens + $usage->cacheReadTokens + $usage->cacheWrite5mTokens + $usage->cacheWrite1hTokens;
+        if (isset($price['long_prompt']) && $promptTokens > $price['long_prompt']['above_tokens']) {
+            $price = $price['long_prompt']['prices'];
         }
 
         // Cena za milion tokenů × počet tokenů = cena v miliontinách dolaru.

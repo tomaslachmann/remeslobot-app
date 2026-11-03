@@ -24,7 +24,7 @@ use App\Domain\Ai\ToolCall;
 use App\Domain\Ai\ToolResult;
 
 /**
- * Překladač Anthropic Messages API (Claude přímo i přes Bedrock). Odpověď se vždy streamuje
+ * Překladač Anthropic Messages API (Claude přes Messages API). Odpověď se vždy streamuje
  * (SSE), čte ji {@see AnthropicDecoder}.
  *
  * Pole `Promptu`: strict nástroj → `strict`, schéma odpovědi a úsilí → `output_config`,

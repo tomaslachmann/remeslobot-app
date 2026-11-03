@@ -48,7 +48,7 @@ const FIRST_HANDOFF = 'Dobrý den, jsem Bára, AI asistentka řemeslníka. Tohle
 it('model trvale selhává: po vyčerpání pokusů skončí tah failed, řemeslník dostane předání, zákazník šablonu a další zpráva založí nový tah', function () {
     $a = Firmy::vytvor('Hájek instalatérství');
     $room = (string) Rooms::sms($a, FALLBACK_PHONE, 'Kape mi baterie.')->roomId;
-    FakeModel::swap([fn () => throw ModelFailed::because('Bedrock nedostupný.')]);
+    FakeModel::swap([fn () => throw ModelFailed::because('Anthropic nedostupný.')]);
 
     // Fronta `sync`: po výjimce zavolá `failed()` jobu, jako fronta po `MaxExceptions`.
     expect(fn () => dispatch(new RunAssistantTurn($a->id, 'room', $room, AssistantMode::Customer)))->toThrow(TurnFailed::class);

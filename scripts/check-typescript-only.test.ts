@@ -18,7 +18,7 @@ function fixture(t: TestContext) {
   return { add, write, exceptions, run };
 }
 
-test('čisté repo projde, docs/design/, node_modules a vendor se nekontrolují', (t) => {
+test('čisté repo projde, docs/design/, node_modules a apps/api/vendor/ se nekontrolují', (t) => {
   const { add, run } = fixture(t);
   for (const path of ['apps/mobile/app.tsx', 'apps/gateway/src/main.ts', 'scripts/check.ts', 'apps/api/app/A.php', 'package.json', 'docs/design/bara/support.js', 'docs/design/x/app.jsx', 'apps/mobile/node_modules/a/index.js', 'apps/api/vendor/b/c.mjs']) {
     add(path);
@@ -28,9 +28,9 @@ test('čisté repo projde, docs/design/, node_modules a vendor se nekontrolují'
   assert.match(result.stdout, /Mimo docs\/design\/ je jen TypeScript\./);
 });
 
-test('každá přípona JavaScriptu v gitu shodí kontrolu, i v cestě s mezerou', (t) => {
+test('každá přípona JavaScriptu v gitu shodí kontrolu, i velkými písmeny, v cestě s mezerou a ve vlastní složce vendor', (t) => {
   const { add, run } = fixture(t);
-  const paths = ['scripts/a.js', 'scripts/b.mjs', 'apps/mobile/babel.config.cjs', 'apps/mobile/moje slozka/c.jsx', 'docs/fable/d.mjs', 'docs/designer/e.js'];
+  const paths = ['scripts/a.js', 'scripts/b.mjs', 'apps/mobile/babel.config.cjs', 'apps/mobile/moje slozka/c.jsx', 'docs/fable/d.mjs', 'docs/designer/e.js', 'apps/mobile/Upper.JS', 'scripts/f.MJS', 'apps/mobile/src/vendor/lib.js'];
   for (const path of paths) add(path);
   const result = run();
   assert.equal(result.status, 1);

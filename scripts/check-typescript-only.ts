@@ -7,10 +7,11 @@ import { gitFiles, repoRoot, report } from './shared/repo.ts';
 // typescript-only-exceptions.json s důvodem a odkazem na dokumentaci nástroje.
 // Použití: node scripts/check-typescript-only.ts [kořen repa]
 const repo = repoRoot(process.argv[2]);
-const javascript = /\.[cm]?jsx?$/;
+// Přípona bez ohledu na velikost písmen (Upper.JS je taky JavaScript).
+const javascript = /\.[cm]?jsx?$/i;
 // docs/design/ je export designu, jen reference (rozhodnutí zakladatele 3. 11. 2026);
-// node_modules a vendor jsou cizí kód.
-const excluded = [/^docs\/design\//, /(^|\/)node_modules\//, /(^|\/)vendor\//];
+// node_modules a vendor Composeru (apps/api/vendor/) jsou cizí kód; jiná složka vendor ne.
+const excluded = [/^docs\/design\//, /(^|\/)node_modules\//, /^apps\/api\/vendor\//];
 
 const requireDocsLink: ReasonRule = (reason) =>
   requireReason(reason) ?? (/https:\/\/\S/.test(reason) ? null : 'nemá odkaz na dokumentaci');

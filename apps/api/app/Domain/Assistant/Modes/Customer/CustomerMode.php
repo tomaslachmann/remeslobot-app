@@ -10,12 +10,15 @@ use App\Domain\Assistant\AssistantMode;
 use App\Domain\Assistant\AssistantTurn;
 use App\Domain\Assistant\FallbackReason;
 use App\Domain\Assistant\Modes\TurnMode;
+use App\Domain\Assistant\Modes\TurnScope;
 use App\Domain\Assistant\Replies\HandoffTemplate;
 use App\Domain\Assistant\Subjects\TurnInputs;
 use App\Domain\Assistant\TurnEnd;
 use App\Domain\Proposals\TurnKey;
 use App\Domain\Rooms\InitiatedBy;
 use App\Domain\Rooms\Outbound\CustomerOutbox;
+use App\Domain\Rooms\RoomCustomer;
+use App\Support\Tenancy\CompanyContext;
 use Illuminate\Support\Facades\Log;
 
 /**
@@ -45,6 +48,12 @@ final readonly class CustomerMode implements TurnMode
     public function actor(AssistantTurn $turn): Actor
     {
         return Actor::assistant($turn->companyId);
+    }
+
+    /** Rozsah dává zákazník místnosti, ne nástroj (review #348 S2). */
+    public function scope(AssistantTurn $turn): TurnScope
+    {
+        return TurnScope::customer(CompanyContext::run($turn->companyId, fn () => RoomCustomer::of($turn->subjectId)));
     }
 
     public function toolCallLimit(): int
@@ -96,11 +105,11 @@ final readonly class CustomerMode implements TurnMode
 
     /**
      * Šablona předání jako odpověď na poslední vstup tahu. Text je z kódu, ne z modelu, a jde mimo
-     * bránu: strop verdiktu nastaví výslovně ({@see VerdictCeiling::template()}, #344).
+     * bránu: strop verdiktu nastaví výslovně ({@see VerdictCeiling::explicit()}, #344).
      */
     public function fallBack(AssistantTurn $turn, TurnInputs $inputs): void
     {
-        $result = $this->outbox->send($this->actor($turn)->under(VerdictCeiling::template()), $turn->subjectId, new HandoffTemplate, InitiatedBy::Reply, TurnKey::final($turn->id), $inputs->last()->id);
+        $result = $this->outbox->send($this->actor($turn)->under(VerdictCeiling::explicit()), $turn->subjectId, new HandoffTemplate, InitiatedBy::Reply, TurnKey::final($turn->id), $inputs->last()->id);
 
         if ($result->ok()) {
             Log::info('Zákazník dostal šablonu předání.', ['turn_id' => $turn->id]);

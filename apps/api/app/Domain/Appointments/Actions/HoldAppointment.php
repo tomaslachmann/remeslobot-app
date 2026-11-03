@@ -12,14 +12,17 @@ use App\Domain\Appointments\Booking\AppointmentTimes;
 use App\Domain\Appointments\Booking\CalendarFit;
 use App\Domain\Appointments\Booking\HoldDeadline;
 use App\Domain\Appointments\Booking\OpenJob;
-use App\Domain\Appointments\Internal\AppointmentCustomer;
 use App\Domain\Appointments\Internal\AppointmentRecords;
+use App\Domain\Appointments\Internal\AppointmentStates;
 use App\Domain\Appointments\Kinds\AppointmentKinds;
+use App\Domain\Appointments\Lifecycle\Command;
+use App\Domain\Appointments\Lifecycle\Lifecycle;
 use App\Domain\Appointments\Parties\Parties;
 use App\Domain\Calendar\AppointmentKind;
 use App\Domain\Company\Company;
 use App\Domain\Company\Membership;
 use App\Domain\Jobs\Job;
+use App\Domain\Jobs\JobCustomer;
 use App\Support\Time\TimeRange;
 use Carbon\CarbonImmutable;
 use Illuminate\Database\Eloquent\ModelNotFoundException;
@@ -29,7 +32,7 @@ use Illuminate\Database\Eloquent\ModelNotFoundException;
  * řemeslník nabídne čas (čeká na zákazníka). Lhůta na potvrzení je 12:00 dalšího pracovního
  * dne. Parťák a zákazník vybírají jen z kalendáře ({@see CalendarFit}); práci parťák v rozhovoru
  * se zákazníkem podrží jen s povolením oblasti (pevná hranice `AssistantSurveysOnly`, strop brány
- * #344).
+ * #344). S povolením oblasti je podržení parťáka rovnou domluvený termín (CONTEXT: Podržení).
  *
  * Čas, který drží jiný čekající termín, podržet jde (čekající se navzájem neblokují); událost
  * nese srážku a řemeslník dostane otázku s návrhem řešení. Čas domluveného termínu odmítne
@@ -49,7 +52,7 @@ final readonly class HoldAppointment implements Action, ConcernsCustomer, Confir
 
     public function customerId(): string
     {
-        return AppointmentCustomer::ofJob($this->jobId);
+        return JobCustomer::of($this->jobId);
     }
 
     /** @throws Rejection */
@@ -72,6 +75,13 @@ final readonly class HoldAppointment implements Action, ConcernsCustomer, Confir
         }
 
         $appointment = AppointmentRecords::create($context, $job, $this->workerUserId, $this->kind, $proposer, $times, $deadline);
+        // Podržení je zároveň domluva, když aktér smí potvrdit i za stranu, na kterou termín čeká:
+        // parťák s povolením oblasti drží čas za zákazníka a potvrzuje za řemeslníka (zakladatel
+        // 3. 11. 2026 k PR #348: „Rovnou domluvený“). Řemeslník dostane zprávu z brány a může ho zrušit.
+        $side = $party->side($context->actor);
+        if ($side?->awaiting() === $appointment->state) {
+            AppointmentStates::apply($context, $appointment, Lifecycle::transition(Command::Confirm, $appointment->state, $side));
+        }
 
         return [
             'appointment_id' => $appointment->id,

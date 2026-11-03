@@ -196,7 +196,7 @@ _Kód_: Appointment
 _Avoid_: událost, event, schůzka, rezervace (jen název v UI pro termín, který čeká na řemeslníka)
 
 **Podržení**:
-Termín, který z volného času založí parťák (zaměření; práci jen s povolenou oblastí v rozsahu zákazníka) nebo zákazník (zaměření i práci, přes odkaz) a který čeká na řemeslníka. Zákazníka, který chce podržet práci na SMS nebo v hovoru, parťák bez povolené oblasti předá řemeslníkovi. Zákazník smí svou čekající žádost stáhnout. Dvě podržení téhož času se navzájem neblokují, domluvený termín ano; o srážce se parťák zeptá řemeslníka s návrhem řešení. Podržení, jehož čas dostal jiný termín, se uvolní hned.
+Termín, který z volného času založí parťák (zaměření; práci jen s povolenou oblastí v rozsahu zákazníka) nebo zákazník (zaměření i práci, přes odkaz) a který čeká na řemeslníka. Když má parťák oblast termínů povolenou v rozsahu zákazníka, je jeho podržení zároveň domluva: termín je rovnou domluvený, řemeslník dostane zprávu (třeba „Domluvil jsem středu 8–12 s p. Novákem“) a může ho zrušit. Bez povolení čeká na řemeslníka. Zákazníka, který chce podržet práci na SMS nebo v hovoru, parťák bez povolené oblasti předá řemeslníkovi. Zákazník smí svou čekající žádost stáhnout. Dvě podržení téhož času se navzájem neblokují, domluvený termín ano; o srážce se parťák zeptá řemeslníka s návrhem řešení. Podržení, jehož čas dostal jiný termín, se uvolní hned.
 _Kód_: HoldAppointment
 
 **Lhůta na potvrzení**:
@@ -533,12 +533,12 @@ _Kód_: ToolGate
 _Avoid_: brána (bez přívlastku), guard, filtr, moderace
 
 **Třída rizika**:
-Co brána udělá s úkonem podle jeho typu, nikdy podle argumentů modelu. Volný úkon (čtení, poznámka) se provede. Úkon s penězi nebo závazkem je na potvrzení, dokud řemeslník parťákovi oblast nepovolí: bez povolení z něj je návrh, s povolením se provede a řemeslník dostane zprávu; povolení platí pro jednoho zákazníka, nebo pro všechny. Kontakty a zakázky zapíše parťák v rozhovoru s řemeslníkem rovnou. Sleva a změna vlastních pravidel, samostatnosti nebo přístupů parťáka jsou vždy na potvrzení. Pravidla, ceník ani data jiného člověka zákazník nezmění, ani přes odkaz, ani přes text zprávy. S povolenou oblastí v rozsahu zákazníka parťák i v rozhovoru se zákazníkem termín potvrdí za řemeslníka a podrží i práci.
+Co brána udělá s úkonem podle jeho typu, nikdy podle argumentů modelu. Volný úkon (čtení, poznámka) se provede. Úkon s penězi nebo závazkem je na potvrzení, dokud řemeslník parťákovi oblast nepovolí: bez povolení z něj je návrh, s povolením se provede a řemeslník dostane zprávu; povolení platí pro jednoho zákazníka, nebo pro všechny. Kontakty a zakázky zapíše parťák v rozhovoru s řemeslníkem rovnou. Sleva a změna vlastních pravidel, samostatnosti nebo přístupů parťáka jsou vždy na potvrzení. Pravidla, ceník ani data jiného člověka zákazník nezmění, ani přes odkaz, ani přes text zprávy. S povolenou oblastí termínů v rozsahu zákazníka parťák i v rozhovoru se zákazníkem jedná za řemeslníka: termín potvrdí, podrží i práci (rovnou domluvenou), navrhne jiný čas, odmítne, uvolní, zruší i prodlouží lhůtu; o každém kroku dostane řemeslník zprávu.
 _Kód_: RiskClass
 _Avoid_: oprávnění, úroveň rizika
 
 **Strop verdiktu**:
-Co brána pustila u jednoho volání nástroje: nejpřísnější rozhodnutí třídy rizika, které se ještě provede, a zákazník, pro kterého brána rozhodla. Úkon, který nástroj opravdu udělá, se neprovede, když je přísnější, nebo se týká jiného zákazníka. Schválený návrh a šablona zprávy mají strop daný výslovně.
+Co brána pustila u jednoho volání nástroje: nejpřísnější rozhodnutí třídy rizika, které se ještě provede, zákazník, pro kterého brána rozhodla, a jestli úkon pustila podle povolení oblasti. V rozhovoru se zákazníkem je to vždy zákazník rozhovoru, ne ten, o kterém mluví nástroj. Úkon, který nástroj opravdu udělá, se neprovede, když je přísnější, nebo se týká jiného zákazníka; úkon, který neřekne, kterého zákazníka se týká, povolení nedostane. Nástroj bez stropu neběží: bez rozhodnutí brány smí jen volné úkony. Schválený návrh a šablona zprávy mají strop daný výslovně.
 _Kód_: VerdictCeiling
 _Avoid_: limit, oprávnění
 

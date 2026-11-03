@@ -9,6 +9,7 @@ use App\Domain\Assistant\AssistantMode;
 use App\Domain\Assistant\AssistantTurn;
 use App\Domain\Assistant\FallbackReason;
 use App\Domain\Assistant\Modes\TurnMode;
+use App\Domain\Assistant\Modes\TurnScope;
 use App\Domain\Assistant\Subjects\TurnInputs;
 use App\Domain\Assistant\TurnEnd;
 use App\Domain\Rooms\InitiatedBy;
@@ -55,6 +56,12 @@ final class TradesmanTestMode implements TurnMode
     public function actor(AssistantTurn $turn): Actor
     {
         return self::$actsFor === null ? Actor::assistant($turn->companyId) : Actor::assistantFor($turn->companyId, self::$actsFor);
+    }
+
+    /** Rozhovor s řemeslníkem: rozsah určí nástroj. */
+    public function scope(AssistantTurn $turn): TurnScope
+    {
+        return TurnScope::byTool();
     }
 
     public function toolCallLimit(): int

@@ -4,6 +4,7 @@ namespace App\Domain\Files\Internal\Actions;
 
 use App\Domain\Actions\Action;
 use App\Domain\Actions\ActionContext;
+use App\Domain\Actions\Ceiling\ConcernsNoCustomer;
 use App\Domain\Actions\Risk\ConfirmUntilGranted\ConfirmUntilGranted;
 use App\Domain\Files\Events\FileStored;
 use App\Domain\Files\FileObjectStatus;
@@ -14,7 +15,7 @@ use Illuminate\Database\Eloquent\ModelNotFoundException;
 use Illuminate\Support\Facades\DB;
 use LogicException;
 
-final readonly class FinishFile implements Action, ConfirmUntilGranted
+final readonly class FinishFile implements Action, ConcernsNoCustomer, ConfirmUntilGranted
 {
     public function __construct(public string $objectId, public string $fileId) {}
 

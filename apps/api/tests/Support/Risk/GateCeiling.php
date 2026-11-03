@@ -17,6 +17,8 @@ final class GateCeiling
      */
     public static function under(Actor $actor, string $type, ?string $personId): Actor
     {
-        return $actor->under(VerdictCeiling::gate(app(RiskPolicy::class)->decide($actor, $type, $personId)->verdict, $personId));
+        $decision = app(RiskPolicy::class)->decide($actor, $type, $personId);
+
+        return $actor->under(VerdictCeiling::gate($decision->verdict, $personId, $decision->granted));
     }
 }

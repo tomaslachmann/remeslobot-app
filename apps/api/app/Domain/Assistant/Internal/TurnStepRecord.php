@@ -26,6 +26,7 @@ use Illuminate\Database\Eloquent\Model;
  * @property string|null $gate_reason
  * @property string|null $ceiling
  * @property string|null $ceiling_person_id
+ * @property bool $ceiling_granted
  * @property bool $is_error
  * @property int|null $latency_ms
  * @property CarbonImmutable $created_at
@@ -48,6 +49,7 @@ final class TurnStepRecord extends Model
             'reply_seq' => 'integer',
             'tool_index' => 'integer',
             'is_error' => 'boolean',
+            'ceiling_granted' => 'boolean',
             'latency_ms' => 'integer',
             'created_at' => 'immutable_datetime',
         ];

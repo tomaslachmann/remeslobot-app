@@ -1,9 +1,16 @@
 <?php
 
+use App\Domain\Actions\Ceiling\ConcernsCustomer;
+use App\Domain\Actions\Ceiling\ConcernsNoCustomer;
+use App\Domain\Actions\RequiresSignature;
+use App\Domain\Actions\Risk\AlwaysConfirm\AlwaysConfirm;
+use App\Domain\Actions\Risk\ConfirmUntilGranted\ConfirmUntilGranted;
 use App\Domain\Actions\Risk\RiskClass;
 use Tests\Support\Arch\ActionTypes;
 use Tests\Support\Arch\PhpFiles;
 use Tests\Support\Arch\RegistryModules;
+use Tests\Support\Risk\CommitToCustomer;
+use Tests\Support\Risk\UndeclaredCommit;
 
 /*
  * Odvozená třída rizika (#212, ADR 0041): třída je statická deklarace na typu akce (značka
@@ -54,4 +61,26 @@ test('jádro akcí nezná jména tříd rizika ani jejich moduly, jen rozhraní 
     expect($names)->toContain('free', 'customer_never')
         ->and(RegistryModules::literalsInCore(RISK_DIR, ['Risk'], $names))->toBe([])
         ->and(RegistryModules::moduleClassesInCore(RISK_DIR, ['Risk'], ['ActionsServiceProvider.php']))->toBe([]);
+});
+
+/**
+ * Typy, které se ptají na povolení nebo potvrzení (`ConfirmUntilGranted`, `RequiresSignature`,
+ * `AlwaysConfirm`) a nedeklarují právě jedno z `ConcernsCustomer` a `ConcernsNoCustomer`.
+ *
+ * @param  list<class-string>  $types
+ * @return list<class-string>
+ */
+function undeclaredCustomers(array $types): array
+{
+    $asks = fn (string $type): bool => array_filter([ConfirmUntilGranted::class, RequiresSignature::class, AlwaysConfirm::class], fn (string $marker) => is_a($type, $marker, true)) !== [];
+
+    return array_values(array_filter($types, fn (string $type) => $asks($type) && is_a($type, ConcernsCustomer::class, true) === is_a($type, ConcernsNoCustomer::class, true)));
+}
+
+test('rozsah zákazníka (review #348 S3): každá akce, která se ptá na povolení nebo potvrzení, deklaruje zákazníka, nebo výslovně žádného', function () {
+    expect(undeclaredCustomers(ActionTypes::company()))->toBe([]);
+});
+
+test('test deklarace zákazníka umí selhat: akce bez deklarace neprojde', function () {
+    expect(undeclaredCustomers([UndeclaredCommit::class, CommitToCustomer::class]))->toBe([UndeclaredCommit::class]);
 });

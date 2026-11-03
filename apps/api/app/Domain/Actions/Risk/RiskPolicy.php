@@ -5,6 +5,7 @@ namespace App\Domain\Actions\Risk;
 use App\Domain\Actions\Action;
 use App\Domain\Actions\Actor;
 use App\Domain\Actions\Ceiling\ConcernsCustomer;
+use App\Domain\Actions\Ceiling\ConcernsNoCustomer;
 use App\Domain\Actions\Ceiling\VerdictCeiling;
 use App\Domain\Actions\Rejection;
 use Closure;
@@ -55,7 +56,9 @@ final readonly class RiskPolicy
     /**
      * Odmítnutí akce, kterou nepustí strop verdiktu aktéra ({@see VerdictCeiling}), nebo `null`
      * (aktér bez stropu). Rozhodne třídu rizika pro skutečný typ akce v rozsahu jejího zákazníka
-     * ({@see ConcernsCustomer}), ne pro typ a zákazníka, kterého brána dostala od nástroje.
+     * ({@see ConcernsCustomer}), ne pro typ a zákazníka, kterého brána dostala od nástroje. Akce,
+     * která zákazníka nedeklaruje ani nenese {@see ConcernsNoCustomer}, povolení oblasti nedostane
+     * (fail-closed, review #348 S3): pod stropem z brány projde jen jako volná.
      */
     public function ceilingRefusal(Actor $actor, Action $action): ?Rejection
     {
@@ -63,8 +66,11 @@ final readonly class RiskPolicy
             return null;
         }
         $customerId = $action instanceof ConcernsCustomer ? $action->customerId() : null;
+        $decision = $action instanceof ConcernsCustomer || $action instanceof ConcernsNoCustomer
+            ? $this->decide($actor, $action::class, $customerId)
+            : $this->fold($actor, $action::class, fn (): bool => false);
 
-        return $actor->ceiling->refusal($this->decide($actor, $action::class, $customerId), $customerId);
+        return $actor->ceiling->refusal($decision, $customerId);
     }
 
     /**

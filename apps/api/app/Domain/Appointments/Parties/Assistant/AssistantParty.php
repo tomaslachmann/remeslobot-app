@@ -14,9 +14,12 @@ use App\Domain\Jobs\Job;
  * Parťák, který nejedná za uživatele (rozhovor se zákazníkem): podrží čas za zákazníka (termín
  * čeká na řemeslníka), jen z kalendáře. Bez povolení oblasti za žádnou stranu nepotvrzuje ani
  * nemění. S povolením oblasti v rozsahu zákazníka (strop brány, {@see Actor::actsWithGrant()})
- * potvrzuje a mění za stranu řemeslníka (zakladatel 3. 11. 2026: „Potvrdit i držet čas na
- * práci“); typ akce i zákazníka ověřil `Actions::run` proti stropu. Parťák za uživatele jedná jako
- * řemeslník ({@see Parties::of()}).
+ * jedná za stranu řemeslníka: potvrdí, podržení je rovnou domluvené, navrhne jiný čas, odmítne,
+ * uvolní, zruší i prodlouží lhůtu (zakladatel 3. 11. 2026: „Potvrdit i držet čas na práci“, k PR
+ * #348 „Rovnou domluvený“ a „proste idealni asistent“; odmítnutí, uvolnění, zrušení a prodloužení
+ * moje rozhodnutí (manažer) podle „nesmíme asistentovi uříznout ruce“). Řemeslník o každém
+ * kroku dostane zprávu z brány (proveď a oznam). Typ akce i zákazníka ověřil `Actions::run` proti
+ * stropu. Parťák za uživatele jedná jako řemeslník ({@see Parties::of()}).
  */
 final readonly class AssistantParty implements Party
 {

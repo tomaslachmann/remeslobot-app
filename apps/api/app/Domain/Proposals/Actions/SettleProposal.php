@@ -5,6 +5,7 @@ namespace App\Domain\Proposals\Actions;
 use App\Domain\Actions\Action;
 use App\Domain\Actions\ActionContext;
 use App\Domain\Actions\AggregateVersion;
+use App\Domain\Actions\Ceiling\ConcernsNoCustomer;
 use App\Domain\Actions\LockedAggregate;
 use App\Domain\Actions\Risk\ConfirmUntilGranted\ConfirmUntilGranted;
 use App\Domain\Proposals\Events\ProposalSettled;
@@ -15,7 +16,7 @@ use App\Domain\Proposals\SettlementOutcome;
  * Exekutor zapíše, jak rozhodnutý návrh dopadl, a vloží do jeho subjektu (místnost,
  * rozhovor) událost `proposal.settled`. Vyřízený návrh nechá být.
  */
-final readonly class SettleProposal implements Action, ConfirmUntilGranted
+final readonly class SettleProposal implements Action, ConcernsNoCustomer, ConfirmUntilGranted
 {
     public function __construct(
         public string $proposalId,

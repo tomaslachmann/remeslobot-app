@@ -92,7 +92,7 @@ it('po schválení provede exekutor odložený příkaz za aktéra, kterého zvo
     expect(TestCommand::$executed)->toHaveCount(1)
         ->and(TestCommand::$executed[0]['actor'])->kind->toBe(ActorKind::Tradesman)->id->toBe($user)
         // Schválený odložený příkaz má strop verdiktu výslovně (#344), ne od brány.
-        ->and(TestCommand::$executed[0]['actor']->ceiling)->toEqual(VerdictCeiling::approved())
+        ->and(TestCommand::$executed[0]['actor']->ceiling)->toEqual(VerdictCeiling::explicit())
         ->and(TestCommand::$executed[0]['command'])
         ->companyId->toBe($a->id)->approvedBy->toBe($user)->proposalId->toBe($approval)->payloadHash->toBe($proposal->payload_hash)
         ->idempotencyKey->toBe("proposal:{$approval}:command")
@@ -172,7 +172,7 @@ it('schválená odpověď zákazníkovi jde za parťáka do místnosti návrhu s
         ->and($sent[0]['message']->content)->toBeInstanceOf(ApprovedReply::class)->reply->toEqual($reply)
         ->proposalId->toBe($approval)->approvedBy->toBe($user)
         ->and($sent[0]['actor'])->kind->toBe(ActorKind::Assistant)->companyId->toBe($a->id)->id->toBeNull()
-        ->and($sent[0]['actor']->ceiling)->toEqual(VerdictCeiling::approved())
+        ->and($sent[0]['actor']->ceiling)->toEqual(VerdictCeiling::explicit())
         ->and(array_column(proposalSteps($a), 'kind'))->toBe(['proposed', 'did'])
         ->and(proposalSteps($a)[1]['deferred_command'])->toBe('customer_reply');
 })->with(InitiatedBy::cases());

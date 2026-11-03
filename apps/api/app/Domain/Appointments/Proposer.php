@@ -12,7 +12,11 @@ enum Proposer: string
     case Assistant = 'assistant';
     case Tradesman = 'tradesman';
 
-    /** Strana, za kterou navrhující mluví: parťák drží čas za zákazníka. */
+    /**
+     * Strana, za kterou navrhující zakládá termín: parťák drží čas za zákazníka. Nový čas
+     * existujícího termínu dostane stranu z přechodu automatu (parťák s povolením oblasti navrhuje
+     * i za řemeslníka); `proposed_by` pak jen říká, kdo čas navrhl.
+     */
     public function side(): Side
     {
         return match ($this) {

@@ -52,7 +52,7 @@ it('parťák v rozhovoru se zákazníkem mimo bránu (bez stropu) termín nepotv
         ->and($scene->load($id)->state)->toBe(AppointmentState::AwaitingTradesman);
 })->with(['bez povolení oblasti' => false, 's povolením oblasti' => true]);
 
-it('parťák v rozhovoru se zákazníkem s povolením oblasti v jeho rozsahu termín potvrdí za řemeslníka i podrží práci; bez povolení ne', function (bool $granted, Outcome $outcome, ?string $code, AppointmentState $state) {
+it('parťák v rozhovoru se zákazníkem s povolením oblasti v jeho rozsahu termín potvrdí za řemeslníka i podrží práci (rovnou domluvenou); bez povolení ne', function (bool $granted, Outcome $outcome, ?string $code, AppointmentState $state) {
     $scene = Appointments::scene();
     GrantedAreas::install($granted, onlyFor: $scene->customerId);
     $id = $scene->held($scene->assistant(), Appointments::slot('2026-11-11 09:00'));
@@ -63,7 +63,11 @@ it('parťák v rozhovoru se zákazníkem s povolením oblasti v jeho rozsahu ter
     expect([$work->outcome, $work->data['code'] ?? null])->toBe([$outcome, $code])
         ->and([$confirm->outcome, $confirm->data['code'] ?? null])->toBe([$outcome, $code])
         ->and($scene->load($id)->state)->toBe($state)
-        ->and($scene->events('appointment.'))->toHaveCount($granted ? 3 : 1);
+        // S povolením je podržená práce rovnou domluvená (zakladatel k PR #348: „Rovnou domluvený“).
+        ->and($scene->events('appointment.'))->toHaveCount($granted ? 4 : 1);
+    if ($granted) {
+        expect($scene->load(Appointments::id($work))->state)->toBe(AppointmentState::Agreed);
+    }
 })->with([
     // Brána by navrhla: strop pustí jen volné akce, termín dál čeká na řemeslníka.
     'bez povolení oblasti' => [false, Outcome::Rejected, VerdictCeiling::ABOVE_CEILING, AppointmentState::AwaitingTradesman],

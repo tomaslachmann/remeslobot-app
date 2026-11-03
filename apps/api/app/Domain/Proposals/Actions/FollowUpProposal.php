@@ -5,6 +5,7 @@ namespace App\Domain\Proposals\Actions;
 use App\Domain\Actions\Action;
 use App\Domain\Actions\ActionContext;
 use App\Domain\Actions\AggregateVersion;
+use App\Domain\Actions\Ceiling\ConcernsNoCustomer;
 use App\Domain\Actions\LockedAggregate;
 use App\Domain\Actions\Risk\ConfirmUntilGranted\ConfirmUntilGranted;
 use App\Domain\Proposals\FollowUps\FollowUps;
@@ -16,7 +17,7 @@ use App\Domain\Proposals\ProposalStatus;
  * mezitím někdo rozhodl, nebo krok, který už proběhl, nechá být. Krok se pak odplánuje,
  * takže proběhne nejvýš jednou.
  */
-final readonly class FollowUpProposal implements Action, ConfirmUntilGranted
+final readonly class FollowUpProposal implements Action, ConcernsNoCustomer, ConfirmUntilGranted
 {
     public function __construct(public string $proposalId) {}
 

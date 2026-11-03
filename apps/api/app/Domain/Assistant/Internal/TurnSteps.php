@@ -25,7 +25,10 @@ final readonly class TurnSteps
         return $replies === [] ? null : $replies[array_key_last($replies)];
     }
 
-    /** Uložené rozhodnutí brány o volání `$index` odpovědi `$replySeq`, i se stropem verdiktu. */
+    /**
+     * Uložené rozhodnutí brány o volání `$index` odpovědi `$replySeq`, i se stropem verdiktu. Krok
+     * uložený bez stropu (před #344) dostane nejpřísnější strop ({@see GateVerdict}), ne žádný.
+     */
     public function verdict(int $replySeq, int $index): ?GateVerdict
     {
         $step = $this->call(TurnStepKind::GateDecision, $replySeq, $index);
@@ -33,7 +36,7 @@ final readonly class TurnSteps
         return $step === null ? null : new GateVerdict(
             (string) $step->gate_decision,
             $step->gate_reason,
-            $step->ceiling === null ? null : VerdictCeiling::gate(Verdict::from($step->ceiling), $step->ceiling_person_id),
+            $step->ceiling === null ? null : VerdictCeiling::gate(Verdict::from($step->ceiling), $step->ceiling_person_id, $step->ceiling_granted === true),
         );
     }
 

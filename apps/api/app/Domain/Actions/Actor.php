@@ -4,6 +4,7 @@ namespace App\Domain\Actions;
 
 use App\Domain\Actions\Ceiling\VerdictCeiling;
 use Illuminate\Support\Str;
+use LogicException;
 
 /**
  * Kdo příkaz posílá a za kterou firmu (ADR 0013, 0035).
@@ -28,10 +29,17 @@ final readonly class Actor
 
     /**
      * Týž aktér pod stropem verdiktu (#344): `Actions::run` mu neprovede akci přísnější než strop
-     * ani akci jiného zákazníka, než v jehož rozsahu brána rozhodla. `null` = bez stropu.
+     * ani akci jiného zákazníka, než v jehož rozsahu brána rozhodla. Strop jde jen nastavit, ne
+     * odebrat ani vyměnit: kdo dostal aktéra pod stropem (nástroj z `ToolRun`), z něj nevyleze.
+     *
+     * @throws LogicException aktér už strop má
      */
-    public function under(?VerdictCeiling $ceiling): self
+    public function under(VerdictCeiling $ceiling): self
     {
+        if ($this->ceiling !== null) {
+            throw new LogicException('Aktér už jedná pod stropem verdiktu; strop jde jen nastavit, ne vyměnit.');
+        }
+
         return new self($this->kind, $this->companyId, $this->id, $ceiling);
     }
 
@@ -51,7 +59,7 @@ final readonly class Actor
 
     public function ownerKey(): string
     {
-        return $this->companyId ?? 'user:'.strtolower($this->id ?? throw new \LogicException('Uživatelská akce potřebuje ID uživatele.'));
+        return $this->companyId ?? 'user:'.strtolower($this->id ?? throw new LogicException('Uživatelská akce potřebuje ID uživatele.'));
     }
 
     public static function tradesman(string $companyId, string $userId): self

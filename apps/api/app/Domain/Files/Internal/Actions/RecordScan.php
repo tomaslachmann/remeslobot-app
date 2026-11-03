@@ -4,6 +4,7 @@ namespace App\Domain\Files\Internal\Actions;
 
 use App\Domain\Actions\Action;
 use App\Domain\Actions\ActionContext;
+use App\Domain\Actions\Ceiling\ConcernsNoCustomer;
 use App\Domain\Actions\Risk\ConfirmUntilGranted\ConfirmUntilGranted;
 use App\Domain\Files\FileObjectStatus;
 use App\Domain\Files\FileRejected;
@@ -16,7 +17,7 @@ use Illuminate\Support\Facades\DB;
  * přepsat. Událost `file.scanned` dostanou všechny ohlášené vazby obsahu (i systémové), aby
  * se o skrytí dozvěděl řemeslník u každé z nich.
  */
-final readonly class RecordScan implements Action, ConfirmUntilGranted
+final readonly class RecordScan implements Action, ConcernsNoCustomer, ConfirmUntilGranted
 {
     public function __construct(public string $fileId, public ScanStatus $result, public ?string $signature = null) {}
 

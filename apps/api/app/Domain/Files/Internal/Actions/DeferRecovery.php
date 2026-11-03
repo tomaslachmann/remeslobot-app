@@ -4,11 +4,12 @@ namespace App\Domain\Files\Internal\Actions;
 
 use App\Domain\Actions\Action;
 use App\Domain\Actions\ActionContext;
+use App\Domain\Actions\Ceiling\ConcernsNoCustomer;
 use App\Domain\Actions\Risk\ConfirmUntilGranted\ConfirmUntilGranted;
 use Illuminate\Support\Facades\DB;
 
 /** Rostoucí prodleva brání opakovanému zahlcování logu chybnými objekty. */
-final readonly class DeferRecovery implements Action, ConfirmUntilGranted
+final readonly class DeferRecovery implements Action, ConcernsNoCustomer, ConfirmUntilGranted
 {
     public function __construct(public string $objectId) {}
 

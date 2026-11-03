@@ -9,13 +9,15 @@ use App\Domain\Actions\Risk\Verdict;
 
 /**
  * Strop verdiktu (#344): nejpřísnější rozhodnutí třídy rizika, které se pod ním ještě provede,
- * a zákazník, v jehož rozsahu brána rozhodla. Nese ho aktér ({@see Actor::under()}) a vynucuje
- * `Actions::run`: akci přísnější než strop odmítne `above_ceiling`, akci jiného zákazníka než
- * rozsahu `outside_ceiling_scope` (zákazník B textem „týká se pana Nováka“ nedostane povolení
- * zákazníka A). Akce bez stropu (parťák mimo bránu) se chová jako dřív.
+ * zákazník, v jehož rozsahu brána rozhodla, a jestli brána pustila akci, protože řemeslník
+ * oblast povolil. Nese ho aktér ({@see Actor::under()}) a vynucuje `Actions::run`: akci přísnější
+ * než strop odmítne `above_ceiling`, akci jiného zákazníka než rozsahu `outside_ceiling_scope`
+ * (zákazník B textem „týká se pana Nováka“ nedostane povolení zákazníka A). Aktér bez stropu
+ * (řemeslník, systém, parťák mimo nástroj) se chová jako dřív; nástroj bez stropu neběží nikdy.
  *
- * Strop nastaví brána nástrojů z rozhodnutí o volání ({@see gate()}), schválený odložený příkaz
- * ({@see approved()}) a šablona režimu ({@see template()}) výslovně.
+ * Strop nastaví brána nástrojů z rozhodnutí o volání ({@see gate()}), bez rozhodnutí platí
+ * nejpřísnější ({@see freeOnly()}); schválený odložený příkaz a šablona režimu mají výslovný
+ * strop ({@see explicit()}).
  */
 final readonly class VerdictCeiling
 {
@@ -30,46 +32,56 @@ final readonly class VerdictCeiling
         public ?string $personId,
         /** Ověřuje strop zákazníka akce? */
         public bool $scoped,
+        /** Pustila brána akce, protože řemeslník parťákovi oblast povolil ({@see grantsArea()})? */
+        public bool $granted,
     ) {}
 
     /**
      * Strop z rozhodnutí brány o volání nástroje v rozsahu zákazníka `$personId`, kterého se volání
-     * týká (z tahu nebo z načteného agregátu, nikdy z argumentu modelu). Proveď a proveď a oznam
-     * pustí akce do svého verdiktu; navrhni a odmítni jen volné akce (třeba založení návrhu), nic,
-     * co by mělo čekat na řemeslníka.
+     * týká (z režimu tahu, nikdy z argumentu modelu). Proveď a proveď a oznam pustí akce do svého
+     * verdiktu; navrhni a odmítni jen volné akce (třeba založení návrhu), nic, co by mělo čekat na
+     * řemeslníka. `$granted` je výslovný příznak rozhodnutí brány ({@see RiskDecision::$granted}),
+     * neodvozuje se z verdiktu: proveď a oznam může v tabulce brány (#345) vzniknout i jinak.
      */
-    public static function gate(Verdict $verdict, ?string $personId): self
+    public static function gate(Verdict $verdict, ?string $personId, bool $granted): self
     {
-        return new self($verdict->executes() ? $verdict : Verdict::Execute, $personId === null ? null : strtolower($personId), true);
+        $executes = $verdict->executes();
+
+        return new self($executes ? $verdict : Verdict::Execute, $personId === null ? null : strtolower($personId), true, $granted && $executes);
     }
 
     /**
-     * Schválený odložený příkaz: řemeslník souhlasil s konkrétním příkazem, provede se i to, co by
-     * jinak byl návrh. Odmítnutí třídy rizika platí dál (`Actions::run` ho vrací dřív).
+     * Nejpřísnější strop: jen volné akce, bez zákazníka a bez povolení. Platí pro nástroj, kterému
+     * brána strop nedala (allowlist režimu, odmítnutí, krok tahu uložený bez stropu): nástroj nikdy
+     * neběží bez stropu (fail-closed).
      */
-    public static function approved(): self
+    public static function freeOnly(): self
     {
-        return new self(Verdict::Propose, null, false);
+        return self::gate(Verdict::Reject, null, false);
     }
 
     /**
-     * Šablona režimu (šablona předání): text z kódu, ne z modelu, smí ven bez řemeslníka (návrh
-     * §1.3). Hranice odchozích zpráv platí dál.
+     * Výslovný strop mimo bránu, rozhodl člověk nebo kód: schválený odložený příkaz (řemeslník
+     * souhlasil s konkrétním příkazem, provede se i to, co by jinak byl návrh) a šablona režimu
+     * (text z kódu, ne z modelu, smí ven bez řemeslníka, návrh §1.3). Pustí akci do „navrhni“ bez
+     * kontroly rozsahu a bez povolení oblasti; odmítnutí třídy rizika platí dál (`Actions::run`
+     * ho vrací dřív) a hranice odchozích zpráv taky.
      */
-    public static function template(): self
+    public static function explicit(): self
     {
-        return new self(Verdict::Propose, null, false);
+        return new self(Verdict::Propose, null, false, false);
     }
 
     /**
-     * Pustila brána akci, protože řemeslník parťákovi oblast povolil (proveď a oznam)? `Actions::run`
-     * před pevnými hranicemi ověřil, že akce do stropu i rozsahu patří, takže povolení platí pro
-     * její typ i jejího zákazníka. Podle toho pevné hranice a modul strany pustí parťáka v rozhovoru
-     * se zákazníkem za stranu řemeslníka (zakladatel 3. 11. 2026: „Potvrdit i držet čas na práci“).
+     * Pustila brána akci, protože řemeslník parťákovi oblast povolil? Příznak je z rozhodnutí brány
+     * ({@see gate()}); `Actions::run` před pevnými hranicemi ověřil, že akce do stropu i rozsahu
+     * patří, takže povolení platí pro její typ i jejího zákazníka. Podle toho pevné hranice a modul
+     * strany pustí parťáka v rozhovoru se zákazníkem za stranu řemeslníka (zakladatel 3. 11. 2026:
+     * „Potvrdit i držet čas na práci“).
      */
     public function grantsArea(): bool
     {
-        return $this->limit === Verdict::ExecuteAndNotify;
+        return $this->granted;
     }
 
     /**

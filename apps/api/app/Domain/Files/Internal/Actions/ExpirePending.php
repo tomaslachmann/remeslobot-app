@@ -4,12 +4,13 @@ namespace App\Domain\Files\Internal\Actions;
 
 use App\Domain\Actions\Action;
 use App\Domain\Actions\ActionContext;
+use App\Domain\Actions\Ceiling\ConcernsNoCustomer;
 use App\Domain\Actions\Risk\ConfirmUntilGranted\ConfirmUntilGranted;
 use App\Domain\Files\FileObjectStatus;
 use Illuminate\Support\Facades\DB;
 
 /** Osiřelý neohlášený záznam bez objektu a příloh lze po lhůtě odstranit. */
-final readonly class ExpirePending implements Action, ConfirmUntilGranted
+final readonly class ExpirePending implements Action, ConcernsNoCustomer, ConfirmUntilGranted
 {
     public function __construct(public string $objectId) {}
 

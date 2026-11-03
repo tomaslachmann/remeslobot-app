@@ -101,8 +101,6 @@ importers:
         specifier: ^7.13.0
         version: 7.13.0(typescript@6.0.3)
 
-  packages/krystalizace: {}
-
 packages:
 
   2g@1.0.1:

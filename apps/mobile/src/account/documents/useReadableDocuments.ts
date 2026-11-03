@@ -1,5 +1,6 @@
-import { useEffect, useState, useSyncExternalStore } from 'react';
+import { useState } from 'react';
 import { RegistrationTextsLoader, type TextsState } from '../../consents/RegistrationTextsLoader';
+import { useTextsOf } from '../../consents/useTextsOf';
 import { useServices } from '../../services/ServicesContext';
 
 /**
@@ -9,11 +10,6 @@ import { useServices } from '../../services/ServicesContext';
 export function useReadableDocuments(): { state: TextsState; reload: () => void } {
   const { registrationTexts } = useServices();
   const [loader] = useState(() => new RegistrationTextsLoader(registrationTexts));
-  const state = useSyncExternalStore(loader.subscribe, loader.state);
 
-  useEffect(() => {
-    void loader.load();
-  }, [loader]);
-
-  return { state, reload: () => void loader.load() };
+  return useTextsOf(loader);
 }

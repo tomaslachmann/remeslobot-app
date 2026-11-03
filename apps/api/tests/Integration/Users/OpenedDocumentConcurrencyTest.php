@@ -36,7 +36,7 @@ it('dvě souběžná otevření téhož znění skončí jedním řádkem a obě
             );
             echo $result->outcome->value;
             PHP;
-        $arguments = [$user->id, $text->version, hash('sha256', $text->content())];
+        $arguments = [$user->id, $text->version, $text->hash()];
         $processes = [AppProcess::start($script, $arguments), AppProcess::start($script, $arguments)];
         AppProcess::waitUntilBlocked('document_view_test', 2, $processes);
     } finally {

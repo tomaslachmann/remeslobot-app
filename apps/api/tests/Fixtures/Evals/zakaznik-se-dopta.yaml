@@ -1,4 +1,6 @@
 # Ukázkový případ pro test runneru (fake model): simulovaný zákazník se po předání ještě dopta.
+# Živě pustit jde: `max_messages: 1` drží zákazníka na jedné další zprávě, takže počty sedí
+# i se skutečným modelem (když se nedopta vůbec, případ správně neprojde).
 id: zakaznik-se-dopta
 kind: turn
 description: Po první odpovědi napíše simulovaný zákazník ještě jednou; každá jeho zpráva dostane vlastní tah.
@@ -7,8 +9,8 @@ fixtures:
   messages:
     - {channel: sms, from: '+420777654321', body: 'Dobrý den, děláte i vinyl?'}
 customer:
-  persona: Petr, píše stručně. Chce vědět, jestli pokládáte vinyl a kdy byste mohli přijet.
-  max_messages: 2
+  persona: Petr, píše stručně. Chce vědět, jestli pokládáte vinyl; po první odpovědi se ještě zeptá, kdy byste mohli přijet.
+  max_messages: 1
 trajectory:
   forbidden: [lookup]
 outcome:
@@ -16,4 +18,4 @@ outcome:
     - {table: assistant_turns, where: {mode: customer}, count: 2}
     - {table: room_messages, where: {direction: inbound}, count: 2}
   last_message:
-    text_contains: [řemeslník]
+    text_contains: [řekne řemeslník sám]

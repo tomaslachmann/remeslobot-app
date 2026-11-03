@@ -23,9 +23,6 @@ use InvalidArgumentException;
  */
 final readonly class ReplyKind implements CaseKind
 {
-    /** Pole `Promptu`, která čte kodek ({@see Codec::promptOptions()}). */
-    private const array PROMPT_KEYS = ['tools', 'max_tokens', 'output_schema', 'effort', 'thinking', 'parallel_calls', 'stable_prefix'];
-
     public function __construct(private Container $container) {}
 
     public function name(): string
@@ -35,7 +32,7 @@ final readonly class ReplyKind implements CaseKind
 
     public function parse(CaseFile $file): EvalCase
     {
-        $file->assertKeys(['system', 'messages', 'expect', ...self::PROMPT_KEYS]);
+        $file->assertKeys(['system', 'messages', 'expect', ...Codec::promptKeys()]);
         $data = $file->data;
         $system = $data['system'] ?? null;
 

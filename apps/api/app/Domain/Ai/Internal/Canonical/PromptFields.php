@@ -50,7 +50,27 @@ final readonly class PromptFields
     public function read(stdClass $request): array
     {
         /** @var array{tools?: list<Tool>, maxTokens?: ?int, outputSchema?: ?OutputSchema, effort?: ?Effort, thinking?: Thinking, parallelToolCalls?: bool, stablePrefix?: list<PrefixSegment>} */
-        return $this->present($request, [
+        return $this->present($request, $this->fields($request));
+    }
+
+    /**
+     * Klíče polí v kanonickém tvaru (`max_tokens`, `output_schema` …).
+     *
+     * @return list<string>
+     */
+    public function keys(): array
+    {
+        return array_keys($this->fields(new stdClass));
+    }
+
+    /**
+     * Klíč => [pojmenovaný argument `Promptu`, čtení z `$request`].
+     *
+     * @return array<string, array{string, Closure(): mixed}>
+     */
+    private function fields(stdClass $request): array
+    {
+        return [
             'tools' => ['tools', fn () => array_map($this->tool(...), JsonFields::objects($request, 'tools'))],
             'max_tokens' => ['maxTokens', fn () => JsonFields::optionalInt($request, 'max_tokens')],
             'output_schema' => ['outputSchema', fn () => self::outputSchema(JsonFields::optionalObject($request, 'output_schema'))],
@@ -58,7 +78,7 @@ final readonly class PromptFields
             'thinking' => ['thinking', fn () => Thinking::tryFrom(JsonFields::string($request, 'thinking')) ?? throw new InvalidArgumentException('Neznámé přemýšlení.')],
             'parallel_calls' => ['parallelToolCalls', fn () => JsonFields::bool($request, 'parallel_calls')],
             'stable_prefix' => ['stablePrefix', fn () => $this->segments($request)],
-        ]);
+        ];
     }
 
     /**

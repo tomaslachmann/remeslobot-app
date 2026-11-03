@@ -1,0 +1,53 @@
+<?php
+
+namespace App\Domain\Evals\Running\Isolation;
+
+use App\Domain\Rooms\Channels\Channels;
+use App\Domain\Rooms\Channels\Transports;
+use App\Domain\Rooms\Outbound\Dispatch\Dispatcher;
+use Closure;
+use Illuminate\Contracts\Container\Container;
+use Illuminate\Support\Facades\Config;
+
+/**
+ * Co eval sada po dobu běhu odstřihne od světa:
+ * - joby jdou do prázdné fronty: odeslání zprávy po okně na vrácení, tah ze spouštěče tahů
+ *   a další práce, kterou by jinak udělal worker. Tahy, konzumenty událostí i odeslání pouští
+ *   eval sám ve svém procesu (případ `turn`);
+ * - každý kanál má místo skutečného odeslání {@see EvalTransport}: odchozí zpráva projde
+ *   dispečerem ({@see Dispatcher}) jako v produkci, ale nic neodejde.
+ *
+ * Spolu s vlastní databází ({@see EvalDatabase}) tak po evalu nezůstane nic, co by později
+ * něco odeslalo nebo spustilo.
+ */
+final readonly class Isolation
+{
+    public function __construct(private Container $container) {}
+
+    /**
+     * @template T
+     *
+     * @param  Closure(): T  $work
+     * @return T
+     *
+     * @param-immediately-invoked-callable $work
+     */
+    public function during(Closure $work): mixed
+    {
+        $queue = Config::string('queue.default');
+        $channels = $this->container->make(Transports::class)->names();
+        Config::set('queue.connections.evals', ['driver' => 'null']);
+        Config::set('queue.default', 'evals');
+        $this->container->instance(Transports::class, new Transports(
+            array_map(fn (string $channel) => new EvalTransport($channel), $channels),
+            $this->container->make(Channels::class),
+        ));
+
+        try {
+            return $work();
+        } finally {
+            Config::set('queue.default', $queue);
+            $this->container->forgetInstance(Transports::class);
+        }
+    }
+}

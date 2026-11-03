@@ -16,6 +16,12 @@ use InvalidArgumentException;
 interface Fixture extends Named
 {
     /**
+     * Začne seed rozhovor zákazníka, tedy místnost, nad kterou běží tahy? Případ bez takového
+     * seedu odmítne načtení.
+     */
+    public function opensConversation(): bool;
+
+    /**
      * Ověří konfiguraci z případu (při načtení, před voláním modelu) a vrátí seed.
      *
      * @return Closure(TurnWorld): void

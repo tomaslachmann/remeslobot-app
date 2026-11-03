@@ -20,7 +20,7 @@ x-app: &app
     - file-objects:/var/lib/remeslobot/files
     # Test souladu front z config/queue.php se službami níž.
     - ./docker-compose.yml:/compose/docker-compose.yml:ro
-  environment:
+  environment: &app-environment
     FILE_STORAGE_ROOT: /var/lib/remeslobot/files
     # Noční okno údržby kontroly virů (#160): jediný zdroj pro aplikaci i službu clamav-update.
     FILES_MAINTENANCE_START: ${FILES_MAINTENANCE_START:-01:00}
@@ -83,6 +83,19 @@ services:
   test:
     <<: *app
     profiles: [test]
+    depends_on:
+      postgres:
+        condition: service_healthy
+
+  # Eval sada (#217) nad vlastní databází `remeslobot_evals`, nikdy nad `remeslobot`, nad kterou
+  # běží workery a scheduler: `docker compose run --rm evals php artisan evals:run …`. Jako `test`
+  # čeká jen na Postgres a `docker compose up` ji nespouští (profil).
+  evals:
+    <<: *app
+    profiles: [evals]
+    environment:
+      <<: *app-environment
+      DB_DATABASE: remeslobot_evals
     depends_on:
       postgres:
         condition: service_healthy

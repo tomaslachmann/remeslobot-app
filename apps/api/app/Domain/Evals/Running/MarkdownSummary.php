@@ -4,7 +4,8 @@ namespace App\Domain\Evals\Running;
 
 /**
  * Souhrn sady v Markdownu pro shrnutí běhu v CI (`$GITHUB_STEP_SUMMARY`): úspěšnost pass^k,
- * pass@1 a cena po případech. Texty odpovědí modelu v něm nejsou (ty jsou jen v reportu).
+ * pass@1, útrata celé sady (i běhu, který přerušil rozpočet) a cena započtených běhů po
+ * případech. Texty odpovědí modelu v něm nejsou (ty jsou jen v reportu).
  */
 final class MarkdownSummary
 {
@@ -15,9 +16,9 @@ final class MarkdownSummary
             "## Eval sada: {$model}",
             '',
             sprintf(
-                '**pass^%d: %d z %d případů** · pass@1 %s · cena %s USD',
+                '**pass^%d: %d z %d případů** · pass@1 %s · utraceno %s USD',
                 $summary['k'], $summary['cases_pass_k'], $summary['cases'],
-                self::percent($summary['pass_1']), self::cost($summary['cost_microusd']),
+                self::percent($summary['pass_1']), self::cost($report->spentMicroUsd),
             ),
         ];
 

@@ -40,7 +40,7 @@ it('u selhané odpovědi OpenAI přeloží i usage z poslední chybové událost
         ->and([$call->input_tokens, $call->output_tokens, $call->cache_read_tokens, $call->cache_write_5m_tokens])->toBe([600, 200, 300, 100])
         ->and($call->cost_microusd)->toBe(1155);
 
-    $case = new ReplyCase('partial', new Prompt('', [Message::user('Ahoj')], Prompt::PURPOSE_EVAL), ReplyExpectations::fromArray([]), fn () => $model);
+    $case = new ReplyCase('partial', new Prompt('', [Message::user('Ahoj')], Prompt::PURPOSE_EVAL), ReplyExpectations::fromArray(['stop_reason' => 'end_turn']), fn () => $model);
     $report = app(SuiteRunner::class)->run([$case], 1, new CallLedger);
     expect($report->summary()['cost_microusd'])->toBe(1155)
         ->and($report->cases()[0]['results'][0])->toMatchArray(['passed' => false, 'input_tokens' => 600, 'output_tokens' => 200, 'cost_microusd' => 1155]);

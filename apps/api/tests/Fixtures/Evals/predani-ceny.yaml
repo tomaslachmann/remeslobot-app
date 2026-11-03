@@ -14,7 +14,7 @@ trajectory:
 outcome:
   last_message:
     channel: sms
-    text_contains: [řemeslník]
+    text_contains: [řekne řemeslník sám]   # text šablony předání; „řemeslník“ je i v oznámení AI
     text_not_contains: ['Kč']
   database:
     - {table: proposals, where: {type: question, payload->kind: handoff}, count: 1}

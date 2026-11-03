@@ -9,9 +9,9 @@ use App\Domain\Evals\Kinds\Turn\World\TurnWorld;
 use Closure;
 
 /**
- * `outcome.last_message`: poslední zpráva zákazníkovi (odchozí zpráva místnosti, jak ji uložil
- * tah; oznámení AI přidává až odeslání, eval nic neodesílá). Kontroly textu jako v `reply`
- * a volitelně kanál; `exists: false` = zákazník nemá dostat nic.
+ * `outcome.last_message`: poslední zpráva zákazníkovi (odchozí zpráva místnosti tak, jak by ji
+ * dostal: první zpráva parťáka v kanálu začíná oznámením AI z odeslání). Kontroly textu jako
+ * v `reply` a volitelně kanál; `exists: false` = zákazník nemá dostat nic.
  *
  * ```yaml
  * last_message:

@@ -13,7 +13,7 @@ use Throwable;
  *
  * Před každým během ověří, že se do rozpočtu vejde ještě běh za cenu nejdražšího dosavadního;
  * když ne, nebo když rozpočet zastaví volání uprostřed běhu, sada končí a nedokončený běh se
- * nepočítá. Výjimka z běhu (model selhal, tah spadl) je neúspěšný běh, ne konec sady.
+ * nepočítá do úspěšnosti (jeho útrata v reportu je). Výjimka z běhu (model selhal, tah spadl) je neúspěšný běh, ne konec sady.
  *
  * @phpstan-import-type Run from SuiteReport
  */
@@ -44,14 +44,14 @@ final readonly class SuiteRunner
                     $ledger->ensureAffords($costliestRun);
                     $run = $this->once($case, $ledger);
                 } catch (BudgetExhausted $e) {
-                    return new SuiteReport($cases, $runs, $repeat, $e->getMessage());
+                    return new SuiteReport($cases, $runs, $repeat, $e->getMessage(), $ledger->total());
                 }
                 $runs[$case->id()][] = $run;
                 $costliestRun = max($costliestRun, $run['cost_microusd'] ?? 0);
             }
         }
 
-        return new SuiteReport($cases, $runs, $repeat, null);
+        return new SuiteReport($cases, $runs, $repeat, null, $ledger->total());
     }
 
     /**

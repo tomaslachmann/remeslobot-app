@@ -13,8 +13,10 @@ use App\Domain\Ai\Reply;
  *
  * Rozpočet (`--max-cost`) se hlídá před každým voláním: když by utracené plus nejdražší
  * dosavadní volání přesáhlo strop, model se nezavolá ({@see BudgetExhausted}). Cenu volání
- * předem nezná nikdo, proto odhad podle nejdražšího volání; první volání projde vždy.
- * Model bez ceníku rozpočet hlídat nedovolí.
+ * předem nezná nikdo, proto odhad podle nejdražšího volání. Je to měkký strop: překročit ho
+ * může poslední volání (první projde vždy, kontext v tahu roste, jedno volání drahého modelu
+ * může stát víc než celý dosavadní běh) a každý proces má vlastní rozpočet. Tvrdý strop je
+ * limit účtu nebo workspace u poskytovatele. Model bez ceníku rozpočet hlídat nedovolí.
  */
 final class CallLedger implements CallMeter
 {
@@ -78,6 +80,15 @@ final class CallLedger implements CallMeter
     public function spent(): int
     {
         return $this->spent;
+    }
+
+    /**
+     * Útrata celé sady včetně běhu, který rozpočet přerušil; `null`, když některé volání nemá
+     * cenu (model bez ceníku).
+     */
+    public function total(): ?int
+    {
+        return $this->unpriced ? null : $this->spent;
     }
 
     /**

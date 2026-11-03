@@ -87,6 +87,16 @@ final class Codec
     }
 
     /**
+     * Klíče, které {@see self::promptOptions()} čte (eval případ je smí mít vedle systému a zpráv).
+     *
+     * @return list<string>
+     */
+    public static function promptKeys(): array
+    {
+        return PromptFields::withDefaults()->keys();
+    }
+
+    /**
      * @throws UnsupportedFormatVersion když je záznam v jiné verzi formátu
      * @throws InvalidArgumentException když záznam nemá kanonický tvar
      */

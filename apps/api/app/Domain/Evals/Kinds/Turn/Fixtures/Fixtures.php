@@ -17,7 +17,8 @@ use Throwable;
 final class Fixtures extends NamedRegistry
 {
     /**
-     * Seedy z `fixtures` případu v pořadí registrace modulů.
+     * Seedy z `fixtures` případu v pořadí registrace modulů. Aspoň jeden musí začít rozhovor
+     * zákazníka ({@see Fixture::opensConversation()}), jinak by tahy neměly místnost.
      *
      * @return list<Closure(TurnWorld): void>
      */
@@ -25,14 +26,20 @@ final class Fixtures extends NamedRegistry
     {
         $fixtures = Shape::map($config, 'fixtures', $this->names());
         $seeds = [];
+        $conversation = [];
 
         foreach ($this->all() as $fixture) {
+            if ($fixture->opensConversation()) {
+                $conversation[] = $fixture->name();
+            }
             if (array_key_exists($fixture->name(), $fixtures)) {
                 $seeds[] = $fixture->prepare($fixtures[$fixture->name()]);
             }
         }
 
-        return $seeds;
+        return array_intersect($conversation, array_keys($fixtures)) === []
+            ? throw new InvalidArgumentException('`fixtures` nezačínají rozhovor zákazníka: chybí '.implode(' nebo ', array_map(fn (string $name) => "`{$name}`", $conversation)).'.')
+            : $seeds;
     }
 
     protected function kind(): string

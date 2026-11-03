@@ -69,7 +69,7 @@ final class TurnWorld
 
     /**
      * Rozhovor v místnosti od nejstarší zprávy: kdo psal (`customer`, `assistant`, `tradesman`),
-     * kanál a text. Odchozí zprávy jsou, jak je uložil tah (oznámení AI přidává až odeslání).
+     * kanál a text. Odchozí zprávy jsou, jak by je dostal zákazník (s oznámením AI z odeslání).
      *
      * @return list<array{from: string, channel: string, body: string}>
      */

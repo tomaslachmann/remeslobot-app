@@ -45,6 +45,12 @@ final readonly class TextChecks
         );
     }
 
+    /** Nic nekontroluje (žádný z klíčů {@see self::KEYS}). */
+    public function isEmpty(): bool
+    {
+        return $this->contains === [] && $this->notContains === [] && $this->matches === [];
+    }
+
     /**
      * @return list<string>
      */

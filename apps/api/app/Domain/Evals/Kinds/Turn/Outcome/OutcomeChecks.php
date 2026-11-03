@@ -17,7 +17,8 @@ use Throwable;
 final class OutcomeChecks extends NamedRegistry
 {
     /**
-     * Kontroly z `outcome` případu v pořadí registrace modulů.
+     * Kontroly z `outcome` případu v pořadí registrace modulů. Prázdný `outcome` by neověřil
+     * nic, proto aspoň jedna.
      *
      * @return list<Closure(TurnWorld): list<string>>
      */
@@ -32,7 +33,9 @@ final class OutcomeChecks extends NamedRegistry
             }
         }
 
-        return $checks;
+        return $checks === []
+            ? throw new InvalidArgumentException('`outcome` nic neověřuje: případ `turn` potřebuje aspoň jednu kontrolu koncového stavu.')
+            : $checks;
     }
 
     protected function kind(): string

@@ -73,13 +73,14 @@ docker compose run --rm test composer test                 # celá sada
 - **Opcache je zapnutá i pro CLI** a ověřuje změnu souborů při každém načtení, takže upravený kód platí hned.
 - Sdílený image, cache Composeru ve volume, opcache pro CLI a `pest --parallel` rozhodl zakladatel. Implementační rozhodnutí (#188): tag image podle otisku Dockerfile hlídaný buildem i testem, externí volume, služba `test` s profilem, Integration sériově, šablona databáze pro paralelní běh, CI pouští sadu stejně (`composer test`).
 
-Eval sada (`apps/api/evals/cases`) volá skutečný model, proto běží jen ručně, v noci a na PR, které mění prompt, nástroje, schéma nebo model (`.github/workflows/evals.yml`; bez secretu `ANTHROPIC_API_KEY` se přeskočí):
+Eval sada (`apps/api/evals/cases`) volá skutečný model, proto běží jen ručně, v noci a na PR, které mění prompt, nástroje, schéma nebo model (`.github/workflows/evals.yml`; bez secretu `ANTHROPIC_API_KEY` se přeskočí). Lokálně běží ve službě `evals` nad vlastní databází `remeslobot_evals` (nad jinou a v produkci příkaz odmítne běžet):
 
 ```bash
-docker compose run --rm api php artisan evals:run [--model=…] [--case=…] [--repeat=3] [--max-cost=0.50]
+docker compose run --rm evals php artisan migrate --database=pgsql_owner --force   # jednou a po nové migraci
+docker compose run --rm evals php artisan evals:run [--model=…] [--case=…] [--repeat=3] [--max-cost=0.50]
 ```
 
-Potřebuje `AI_DRIVER=anthropic` a `ANTHROPIC_API_KEY` v `apps/api/.env` (pro testy se používá `fake`, který nikam nevolá); report s úspěšností pass^k a cenou se uloží do `apps/api/storage/app/evals`. Formát případů (`reply`, `turn` se seedem, trajektorií, koncovým stavem a simulovaným zákazníkem) a jak přidat případ: `apps/api/evals/README.md`. Případ `turn` si pro každý běh založí firmu a nic neodesílá; pouštěj ho proti samostatné databázi, ne vedle běžících workerů. Přímé API je vývojová konfigurace; zpracování v EU není tímto nastavením zaručeno, pro pilot a produkci je potřeba zvolit odpovídající poskytování.
+Potřebuje `AI_DRIVER=anthropic` a `ANTHROPIC_API_KEY` v `apps/api/.env` (pro testy se používá `fake`, který nikam nevolá); report s úspěšností pass^k a útratou se uloží do `apps/api/storage/app/evals`. `--max-cost` je měkký strop (může ho překročit poslední volání), tvrdý strop je limit klíče v Anthropic Console. Databázi `remeslobot_evals` založí `init.sql` na novém svazku; starší svazek: `docker compose down -v`, nebo ji založ ručně (`apps/api/evals/README.md`). Formát případů, jak eval odstřihne odeslání a workery, a jak přidat případ: `apps/api/evals/README.md`. Přímé API je vývojová konfigurace; zpracování v EU není tímto nastavením zaručeno, pro pilot a produkci je potřeba zvolit odpovídající poskytování.
 
 Kontroly repa ve `scripts/` jsou v TypeScriptu a Node 24 je spouští bez build kroku (type stripping); testy a typy kontrol běží v `pnpm test` a `pnpm typecheck`. Lokálně:
 

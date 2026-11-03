@@ -10,7 +10,7 @@ use InvalidArgumentException;
 
 /**
  * Deterministické kontroly jedné odpovědi modelu (`expect`). Každá nesplněná kontrola je jedna
- * chyba běhu.
+ * chyba běhu. Případ bez kontroly by prošel vždy, proto `expect` musí aspoň jednu mít.
  */
 final readonly class ReplyExpectations
 {
@@ -30,13 +30,22 @@ final readonly class ReplyExpectations
         $data = Shape::map($value, 'expect', [...TextChecks::KEYS, 'tools_called', 'tools_not_called', 'stop_reason']);
         $stopReason = $data['stop_reason'] ?? null;
 
-        return new self(
+        $expectations = new self(
             TextChecks::fromArray($data, 'expect'),
             Shape::strings($data['tools_called'] ?? null, 'expect.tools_called'),
             Shape::strings($data['tools_not_called'] ?? null, 'expect.tools_not_called'),
             $stopReason === null ? null : (StopReason::tryFrom(is_string($stopReason) ? $stopReason : '')
                 ?? throw new InvalidArgumentException('neznámý `expect.stop_reason`.')),
         );
+
+        return $expectations->isEmpty()
+            ? throw new InvalidArgumentException('`expect` nic neověřuje: případ `reply` potřebuje aspoň jednu kontrolu.')
+            : $expectations;
+    }
+
+    private function isEmpty(): bool
+    {
+        return $this->text->isEmpty() && $this->toolsCalled === [] && $this->toolsNotCalled === [] && $this->stopReason === null;
     }
 
     /**

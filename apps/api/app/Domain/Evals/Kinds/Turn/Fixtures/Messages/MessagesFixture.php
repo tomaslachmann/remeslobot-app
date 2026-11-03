@@ -24,6 +24,11 @@ final readonly class MessagesFixture implements Fixture
         return 'messages';
     }
 
+    public function opensConversation(): bool
+    {
+        return true;
+    }
+
     public function prepare(mixed $config): Closure
     {
         $messages = array_map(function (mixed $value): array {

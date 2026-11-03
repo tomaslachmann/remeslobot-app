@@ -4,6 +4,8 @@ namespace App\Domain\Evals;
 
 use App\Domain\Evals\Cases\CaseLoader;
 use App\Domain\Evals\Running\CallLedger;
+use App\Domain\Evals\Running\Isolation\EvalDatabase;
+use App\Domain\Evals\Running\Isolation\Isolation;
 use App\Domain\Evals\Running\MarkdownSummary;
 use App\Domain\Evals\Running\Money;
 use App\Domain\Evals\Running\SuiteReport;
@@ -18,8 +20,8 @@ use InvalidArgumentException;
  * Spouštěč eval sady. Volá skutečný model, takže stojí peníze: běží ručně, v noci a na PR, které
  * mění prompt, schéma nebo model (`.github/workflows/evals.yml`), nikdy v běžném CI.
  *
- * Eval nic neposílá ven: joby, které tahy pošlou do fronty (odeslání zpráv zákazníkovi), jdou
- * do prázdné fronty. Firmy běhů zůstávají v databázi, proto eval patří do samostatné databáze.
+ * Běží jen nad vlastní databází a nikdy v produkci ({@see EvalDatabase}); firmy běhů v ní
+ * zůstávají. Po dobu sady nic neodejde ven ani nezůstane pro workery ({@see Isolation}).
  */
 final class RunEvalsCommand extends Command
 {
@@ -28,13 +30,19 @@ final class RunEvalsCommand extends Command
         {--case=* : pustit jen tyto případy (id)}
         {--path= : složka s případy místo ai.evals.cases}
         {--repeat=1 : kolikrát pustit každý případ (k pro pass^k)}
-        {--max-cost= : strop útraty celé sady v USD; před voláním, které by ho mohlo přesáhnout, sada skončí}
+        {--max-cost= : měkký strop útraty sady v USD (odhad před každým voláním; překročit ho může poslední volání, tvrdý strop je limit účtu)}
         {--markdown= : soubor, na jehož konec se připíše souhrn v Markdownu (CI)}';
 
     protected $description = 'Pustí eval sadu proti modelu z konfigurace a uloží report s úspěšností pass^k a cenou.';
 
-    public function handle(CaseLoader $loader, SuiteRunner $runner): int
+    public function handle(CaseLoader $loader, SuiteRunner $runner, EvalDatabase $database, Isolation $isolation): int
     {
+        $refusal = $database->refusal();
+        if ($refusal !== null) {
+            $this->components->error($refusal);
+
+            return self::FAILURE;
+        }
         $model = $this->option('model');
         if (is_string($model) && $model !== '') {
             Config::set('ai.model', $model);
@@ -59,10 +67,10 @@ final class RunEvalsCommand extends Command
         }
 
         $modelId = Config::string('ai.model');
-        $this->components->info(sprintf('Eval sada: %d případů × %d proti %s (%s)%s.', count($cases), $repeat, $modelId, Config::string('ai.driver'), $limit === null ? '' : ', strop '.Money::usd($limit).' USD'));
+        $this->components->info(sprintf('Eval sada: %d případů × %d proti %s (%s)%s.', count($cases), $repeat, $modelId, Config::string('ai.driver'), $limit === null ? '' : ', měkký strop '.Money::usd($limit).' USD'));
 
         $startedAt = now()->toIso8601String();
-        $report = $this->withoutQueue(fn () => $runner->run($cases, $repeat, new CallLedger($limit)));
+        $report = $isolation->during(fn () => $runner->run($cases, $repeat, new CallLedger($limit)));
 
         $this->printReport($report);
         $this->writeReport($report, $modelId, $startedAt, $limit);
@@ -87,30 +95,6 @@ final class RunEvalsCommand extends Command
         return is_string($limit) && $limit !== '' ? Money::microUsd($limit) : null;
     }
 
-    /**
-     * Joby, které běh pošle do fronty, se zahodí: eval nic neodešle a worker nad stejnou
-     * databází po něm nic nedodělá.
-     *
-     * @template T
-     *
-     * @param  \Closure(): T  $work
-     * @return T
-     *
-     * @param-immediately-invoked-callable $work
-     */
-    private function withoutQueue(\Closure $work): mixed
-    {
-        $default = Config::string('queue.default');
-        Config::set('queue.connections.evals', ['driver' => 'null']);
-        Config::set('queue.default', 'evals');
-
-        try {
-            return $work();
-        } finally {
-            Config::set('queue.default', $default);
-        }
-    }
-
     private function printReport(SuiteReport $report): void
     {
         $this->table(
@@ -124,7 +108,11 @@ final class RunEvalsCommand extends Command
             ], $report->cases()),
         );
         $summary = $report->summary();
-        $this->line(sprintf('pass^%d: %d z %d případů, pass@1: %s.', $summary['k'], $summary['cases_pass_k'], $summary['cases'], $summary['pass_1'] ?? '–'));
+        $this->line(sprintf(
+            'pass^%d: %d z %d případů, pass@1: %s, utraceno %s USD.',
+            $summary['k'], $summary['cases_pass_k'], $summary['cases'], $summary['pass_1'] ?? '–',
+            $report->spentMicroUsd === null ? '?' : Money::usd($report->spentMicroUsd),
+        ));
 
         if ($report->stopped !== null) {
             $this->components->error("Sada skončila dřív: {$report->stopped}");
@@ -144,6 +132,7 @@ final class RunEvalsCommand extends Command
             'repeat' => $report->repeat,
             'max_cost_microusd' => $limit,
             'stopped' => $report->stopped,
+            'spent_microusd' => $report->spentMicroUsd,
             'summary' => $report->summary(),
             'cases' => $report->cases(),
         ], JSON_PRETTY_PRINT | JSON_UNESCAPED_UNICODE | JSON_UNESCAPED_SLASHES | JSON_THROW_ON_ERROR)."\n");

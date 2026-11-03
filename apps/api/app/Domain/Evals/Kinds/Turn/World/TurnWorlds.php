@@ -5,13 +5,15 @@ namespace App\Domain\Evals\Kinds\Turn\World;
 use App\Domain\Actions\Actions;
 use App\Domain\Actions\Actor;
 use App\Domain\Company\Actions\CreateCompany;
+use App\Domain\Evals\Running\Isolation\EvalDatabase;
 use App\Domain\Rooms\Inbox;
 use Illuminate\Support\Str;
 use RuntimeException;
 
 /**
  * Zakládá svět běhu ({@see TurnWorld}): pro každý běh novou firmu stejnou akcí jako registrace.
- * Firmy eval běhů v databázi zůstávají; eval patří do samostatné databáze (CI).
+ * Firmy eval běhů v databázi zůstávají (nemažou se); eval běží jen nad vlastní databází
+ * ({@see EvalDatabase}).
  */
 final readonly class TurnWorlds
 {

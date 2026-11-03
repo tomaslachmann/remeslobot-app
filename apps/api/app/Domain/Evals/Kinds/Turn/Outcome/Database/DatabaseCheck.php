@@ -12,7 +12,8 @@ use InvalidArgumentException;
 /**
  * `outcome.database`: řádky v databázi firmy běhu (čte se aplikační rolí pod RLS, takže jen
  * její data). Každá položka: tabulka, rovnost sloupců (`payload->kind` čte JSON) a počet
- * řádků; bez `count` aspoň jeden.
+ * řádků; bez `count` aspoň jeden. Tabulka bez RLS (třeba `queue_jobs`) by ukázala i řádky
+ * jiných běhů, kontrola nad ní proto neprojde.
  *
  * ```yaml
  * database:
@@ -70,6 +71,9 @@ final readonly class DatabaseCheck implements OutcomeCheck
      */
     private static function failure(array $expected): ?string
     {
+        if (DB::scalar('select coalesce((select relrowsecurity from pg_class where oid = to_regclass(?)), false)', [$expected['table']]) !== true) {
+            return "tabulka {$expected['table']} nemá data firmy pod RLS, kontrola by viděla i jiné běhy";
+        }
         $query = DB::table($expected['table']);
         foreach ($expected['where'] as $column => $value) {
             $value === null ? $query->whereNull($column) : $query->where($column, $value);

@@ -11,6 +11,7 @@ use App\Domain\Evals\Kinds\Reply\ReplyKind;
 use Illuminate\Http\Client\Request;
 use Illuminate\Support\Facades\File;
 use Illuminate\Support\Facades\Http;
+use Tests\Support\Evals\EvalRuns;
 
 /*
  * Eval sada, druh `reply` (jedno volání nad ručně napsaným promptem), přes příkaz `evals:run`
@@ -18,24 +19,12 @@ use Illuminate\Support\Facades\Http;
  */
 
 beforeEach(function () {
-    $this->reports = storage_path('framework/testing/evals-'.uniqid());
-    config(['ai.evals.reports' => $this->reports]);
+    $this->reports = EvalRuns::prepare();
 });
 
 afterEach(function () {
     File::deleteDirectory($this->reports);
 });
-
-/**
- * @return array<string, mixed>
- */
-function lastReport(string $dir): array
-{
-    $files = glob($dir.'/*.json') ?: [];
-    expect($files)->toHaveCount(1);
-
-    return json_decode((string) file_get_contents($files[0]), true);
-}
 
 /**
  * První běh prvního případu v reportu.
@@ -62,7 +51,7 @@ it('pustí ukázkový případ proti modelu a uloží report', function () {
 
     $this->artisan('evals:run')->assertSuccessful();
 
-    $report = lastReport($this->reports);
+    $report = EvalRuns::report($this->reports);
     expect($report['model'])->toBe(config('ai.model'))
         ->and($report['driver'])->toBe('fake')
         ->and($report['summary'])->toMatchArray(['cases' => 1, 'k' => 1, 'cases_pass_k' => 1, 'runs' => 1, 'passed_runs' => 1])
@@ -77,7 +66,7 @@ it('neúspěšný případ ukáže důvody a skončí chybou', function () {
 
     $this->artisan('evals:run')->assertFailed();
 
-    $run = firstRun(lastReport($this->reports));
+    $run = firstRun(EvalRuns::report($this->reports));
     expect($run['passed'])->toBeFalse()
         ->and($run['failures'])->toBe([
             'text obsahuje zakázané „Kč“',
@@ -97,7 +86,7 @@ it('když se změní model, eval sada běží proti novému', function () {
     $this->artisan('evals:run', ['--model' => 'claude-sonnet-5-5'])->assertFailed();
 
     Http::assertSent(fn (Request $request) => $request->data()['model'] === 'claude-sonnet-5-5');
-    expect(lastReport($this->reports)['model'])->toBe('claude-sonnet-5-5');
+    expect(EvalRuns::report($this->reports)['model'])->toBe('claude-sonnet-5-5');
 });
 
 it('pustí jen vybrané případy a odmítne vadný soubor', function () {
@@ -113,6 +102,24 @@ it('pustí jen vybrané případy a odmítne vadný soubor', function () {
 
     File::deleteDirectory($dir);
 });
+
+it('případ `reply` bez kontroly odmítne dřív, než zavolá model: prošel by vždy', function (string $expect) {
+    $dir = storage_path('framework/testing/cases-'.uniqid());
+    replyCase($dir, 'a.yaml', "id: a\nsystem: ''\nmessages:\n  - {role: user, content: Ahoj}\n".$expect);
+    $fake = FakeModel::swap([Reply::withText('Ahoj')]);
+
+    try {
+        $this->artisan('evals:run', ['--path' => $dir])->expectsOutputToContain('`expect` nic neověřuje')->assertFailed();
+    } finally {
+        File::deleteDirectory($dir);
+    }
+
+    expect($fake->remaining())->toBe(1);
+})->with([
+    'bez expect' => [''],
+    'prázdný expect' => ["expect: {}\n"],
+    'prázdné kontroly' => ["expect:\n  text_contains: []\n  tools_called: []\n"],
+]);
 
 it('schéma parametrů nástroje z YAML pošle modelu s prázdnými objekty jako objekty', function () {
     $dir = storage_path('framework/testing/cases-'.uniqid());
@@ -254,7 +261,7 @@ it('odpověď mimo schéma report ukáže jako selhání i s tokeny a cenou, kte
 
     try {
         $this->artisan('evals:run', ['--path' => $dir])->assertFailed();
-        $report = lastReport($this->reports);
+        $report = EvalRuns::report($this->reports);
     } finally {
         File::deleteDirectory($dir);
     }

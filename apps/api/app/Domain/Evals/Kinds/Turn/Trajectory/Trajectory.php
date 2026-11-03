@@ -4,12 +4,14 @@ namespace App\Domain\Evals\Kinds\Turn\Trajectory;
 
 use App\Domain\Ai\ToolCall;
 use App\Domain\Evals\Cases\Shape;
+use InvalidArgumentException;
 
 /**
  * Očekávaná trajektorie volání nástrojů v běhu (`trajectory`): co model navrhl zavolat napříč
  * všemi tahy běhu, v kanonickém tvaru portu (jméno a argumenty), bez ohledu na rozhodnutí brány.
  *
- * - `calls`: povinná volání; každé musí sedět na jiné volání v běhu.
+ * - `calls`: povinná volání; každé musí sedět na jiné volání v běhu (párování, které jich pokryje
+ *   co nejvíc, takže obecné očekávání nesebere volání konkrétnějšímu).
  * - `ordered: true`: povinná volání v tomto pořadí (jiná volání mezi nimi nevadí).
  * - `forbidden`: nástroje, které model nesmí zavolat ani jednou.
  * - `max_calls`: nejvýš tolik volání nástrojů za běh.
@@ -27,16 +29,21 @@ final readonly class Trajectory
         public ?int $maxCalls = null,
     ) {}
 
+    /** Bez `trajectory` se trajektorie nekontroluje; uvedená musí něco ověřit. */
     public static function fromValue(mixed $value): self
     {
         $data = Shape::map($value, 'trajectory', ['calls', 'ordered', 'forbidden', 'max_calls']);
 
-        return new self(
+        $trajectory = new self(
             array_map(ExpectedCall::fromValue(...), Shape::list($data['calls'] ?? null, 'trajectory.calls')),
             Shape::bool($data['ordered'] ?? null, 'trajectory.ordered', false),
             Shape::strings($data['forbidden'] ?? null, 'trajectory.forbidden'),
             Shape::int($data['max_calls'] ?? null, 'trajectory.max_calls', 0),
         );
+
+        return $value !== null && $trajectory->calls === [] && $trajectory->forbidden === [] && $trajectory->maxCalls === null
+            ? throw new InvalidArgumentException('`trajectory` nic neověřuje: uveď `calls`, `forbidden` nebo `max_calls`.')
+            : $trajectory;
     }
 
     /**
@@ -61,24 +68,52 @@ final readonly class Trajectory
     }
 
     /**
+     * Neuspořádaná volání: největší párování očekávání na různá volání (zlepšující cesty), ne
+     * hladově podle pořadí v případu.
+     *
      * @param  list<ToolCall>  $actual
      * @return list<string>
      */
     private function missing(array $actual): array
     {
+        /** @var array<int, int> $pairs volání => očekávání */
+        $pairs = [];
         $failures = [];
 
-        foreach ($this->calls as $expected) {
-            $index = self::first($expected, $actual, 0);
+        foreach ($this->calls as $index => $expected) {
+            $visited = [];
 
-            if ($index === null) {
+            if (! $this->pair($index, $actual, $pairs, $visited)) {
                 $failures[] = "nezavolal {$expected->describe()}";
-            } else {
-                unset($actual[$index]);
             }
         }
 
         return $failures;
+    }
+
+    /**
+     * Najde očekávání `$index` volání: volné, nebo uvolněné přesunem jeho dosavadního očekávání.
+     *
+     * @param  list<ToolCall>  $actual
+     * @param  array<int, int>  $pairs
+     * @param  array<int, true>  $visited
+     */
+    private function pair(int $index, array $actual, array &$pairs, array &$visited): bool
+    {
+        foreach ($actual as $call => $toolCall) {
+            if (isset($visited[$call]) || ! $this->calls[$index]->matches($toolCall)) {
+                continue;
+            }
+            $visited[$call] = true;
+
+            if (! isset($pairs[$call]) || $this->pair($pairs[$call], $actual, $pairs, $visited)) {
+                $pairs[$call] = $index;
+
+                return true;
+            }
+        }
+
+        return false;
     }
 
     /**

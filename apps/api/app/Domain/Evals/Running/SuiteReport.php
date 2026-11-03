@@ -12,7 +12,8 @@ use App\Domain\Evals\Cases\EvalCase;
  *   `null`, když případ nedoběhl všech `k` běhů (rozpočet).
  * - `summary.pass_k`: podíl případů s pass^k; `summary.pass_1`: podíl úspěšných běhů.
  *
- * Sada prošla, když doběhla celá a každý případ má pass^k.
+ * Sada prošla, když doběhla celá a každý případ má pass^k. `spentMicroUsd` je útrata celé sady
+ * včetně běhu, který přerušil rozpočet (`summary.cost_microusd` sčítá jen započtené běhy).
  *
  * @phpstan-type Run array{passed: bool, failures: list<string>, model_calls: int, latency_ms: int, input_tokens: int, output_tokens: int, cost_microusd: int|null, details: array<string, mixed>}
  * @phpstan-type CaseSummary array{id: string, kind: string, runs: int, passed_runs: int, pass_rate: float|null, pass_k: bool|null, cost_microusd: int|null, results: list<Run>}
@@ -24,12 +25,14 @@ final readonly class SuiteReport
      * @param  list<EvalCase>  $cases
      * @param  array<string, list<Run>>  $runs  běhy podle id případu
      * @param  string|null  $stopped  proč sada skončila dřív (rozpočet); `null` = doběhla
+     * @param  int|null  $spentMicroUsd  útrata celé sady; `null` = model bez ceníku
      */
     public function __construct(
         private array $cases,
         private array $runs,
         public int $repeat,
         public ?string $stopped,
+        public ?int $spentMicroUsd,
     ) {}
 
     /**

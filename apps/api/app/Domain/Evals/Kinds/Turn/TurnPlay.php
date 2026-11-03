@@ -7,6 +7,7 @@ use App\Domain\Ai\Reply;
 use App\Domain\Ai\ToolCall;
 use App\Domain\Assistant\AssistantTurns;
 use App\Domain\Assistant\Subjects\Room\RoomTurnSubject;
+use App\Domain\Evals\Kinds\Turn\Background\BackgroundWork;
 use App\Domain\Evals\Kinds\Turn\Customer\SimulatedCustomer;
 use App\Domain\Evals\Kinds\Turn\World\TurnWorld;
 use App\Domain\Evals\Kinds\Turn\World\TurnWorlds;
@@ -14,6 +15,7 @@ use App\Domain\Evals\Running\CallLedger;
 use App\Domain\Evals\Running\RunResult;
 use Illuminate\Contracts\Container\Container;
 use RuntimeException;
+use Throwable;
 
 /**
  * Jeden běh případu `turn`: nová firma se seedem, tahy parťáka nad místností zákazníka tak, jak
@@ -21,7 +23,11 @@ use RuntimeException;
  * zákazníkem další kola. Pak trajektorie z odpovědí modelu v tazích a kontroly koncového stavu.
  *
  * Tahy běží synchronně v procesu evalu; spouštěč tahů z logu událostí ani fronta se nepoužijí
- * (příkaz pouští joby do prázdné fronty, nic se neodešle).
+ * (příkaz pouští joby do prázdné fronty). Po tazích eval hned udělá i práci na pozadí
+ * ({@see BackgroundWork}: konzumenti událostí, odeslání zpráv neodesílajícím kanálem), i když
+ * běh spadne, takže po něm nezůstane nic k odeslání ani ke zpracování.
+ *
+ * Běh, ve kterém neproběhl ani jeden tah (model se v tahu nezavolal), neprojde: nic by neměřil.
  */
 final readonly class TurnPlay
 {
@@ -32,20 +38,39 @@ final readonly class TurnPlay
         private Container $container,
         private TurnWorlds $worlds,
         private SimulatedCustomer $customer,
+        private BackgroundWork $background,
     ) {}
 
     public function run(TurnCase $case, CallLedger $calls): RunResult
     {
         $world = $this->worlds->create($case->company);
 
+        try {
+            return $this->play($case, $world, $calls);
+        } catch (Throwable $e) {
+            // Ani přerušený běh (rozpočet, chyba modelu) nenechá zprávu ve frontě ani událost pro `events:work`.
+            try {
+                $this->background->settle($world);
+            } catch (Throwable $cleanup) {
+                report($cleanup);
+            }
+
+            throw $e;
+        }
+    }
+
+    private function play(TurnCase $case, TurnWorld $world, CallLedger $calls): RunResult
+    {
         foreach ($case->fixtures as $seed) {
             $seed($world);
         }
         $this->settle($case, $world);
         $customerMessages = $case->customer === null ? 0 : $this->converse($case, $world);
 
-        $toolCalls = array_merge(...array_map(fn (Reply $reply) => $reply->toolCalls(), $calls->replies(Prompt::PURPOSE_TURN)));
-        $failures = $case->trajectory->failures($toolCalls);
+        $turns = $calls->replies(Prompt::PURPOSE_TURN);
+        $toolCalls = array_merge(...array_map(fn (Reply $reply) => $reply->toolCalls(), $turns));
+        $failures = $turns === [] ? ['neproběhl žádný tah parťáka (přišly zprávy kanálem režimu?)'] : [];
+        array_push($failures, ...$case->trajectory->failures($toolCalls));
         foreach ($case->outcome as $check) {
             array_push($failures, ...$check($world));
         }
@@ -78,7 +103,7 @@ final readonly class TurnPlay
         return $written;
     }
 
-    /** Tahy nad místností, dokud v ní zůstávají nezodpovězené zprávy. */
+    /** Tahy nad místností, dokud v ní zůstávají nezodpovězené zprávy, a po nich práce na pozadí. */
     private function settle(TurnCase $case, TurnWorld $world): void
     {
         // Sestaví se až teď: moduly tahu i model jsou z konfigurace v tu chvíli.
@@ -89,5 +114,6 @@ final readonly class TurnPlay
                 throw new RuntimeException(sprintf('Po %d tazích pořád čekají nezodpovězené zprávy.', $turn));
             }
         }
+        $this->background->settle($world);
     }
 }

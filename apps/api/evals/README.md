@@ -6,17 +6,50 @@ Případy v `cases/*.yaml` měří, jak se parťák chová se skutečným modele
 php artisan evals:run [--model=…] [--case=…] [--path=…] [--repeat=3] [--max-cost=0.50] [--markdown=soubor]
 ```
 
+## Kde eval běží
+
+Jen nad vlastní databází `ai.evals.database` (`EVALS_DATABASE`, výchozí `remeslobot_evals`) a nikdy v produkci (`APP_ENV=production`). Příkaz ověří skutečnou databázi spojení, kterými zapisuje (`current_database()`), a nad jinou odmítne běžet. Firmy běhů v ní zůstávají (nemažou se, jsou stopou pro ladění).
+
+- **Lokálně** ve službě `evals` (Docker, `DB_DATABASE=remeslobot_evals`, `docker compose up` ji nespouští):
+
+  ```bash
+  docker compose run --rm evals php artisan migrate --database=pgsql_owner --force   # jednou a po nové migraci
+  docker compose run --rm evals php artisan evals:run --repeat=3 --max-cost=0.10
+  ```
+
+  Potřebuje `AI_DRIVER=anthropic` a `ANTHROPIC_API_KEY` v `apps/api/.env`. Databázi založí `docker/postgres/init.sql` na novém svazku. Na starším svazku ji založ jednou ručně:
+
+  ```bash
+  docker compose exec postgres sh -c 'createdb -U remeslobot remeslobot_evals && psql -U remeslobot -d remeslobot_evals -v ON_ERROR_STOP=1 -v owner=remeslobot -v app_password=remeslobot_app -v retention_password=remeslobot_retention -f /docker/postgres/roles.sql'
+  ```
+
+- **V CI** (`.github/workflows/evals.yml`) má job vlastní jednorázovou službu Postgres s databází `remeslobot_evals`; bez secretu `ANTHROPIC_API_KEY` se přeskočí.
+
+## Co eval odstřihne od světa
+
+Po dobu sady (`Running/Isolation`):
+
+- **Fronta je prázdná.** Joby (odeslání zprávy po okně na vrácení, tah ze spouštěče tahů, kontrola souboru …) se zahodí; nic nečeká na worker.
+- **Odeslání nic nepošle.** Každý kanál má místo skutečného odeslání `EvalTransport`. Odchozí zprávy firmy běhu ale projdou běžnou cestou dispečera (`Dispatcher`): převzetí přidá oznámení AI podle týchž pravidel jako v produkci a zpráva skončí `sent` u poskytovatele `eval`, ze kterého už nikdy neodejde. Dispečer vezme zprávu ve chvíli, kdy by odešla v produkci (konec okna na vrácení, tichých hodin); eval na ni nečeká a hodiny aplikace posune jen na dobu jejího převzetí.
+- **Události se zpracují v běhu.** Po tazích pustí eval ve svém procesu konzumenty logu událostí (`events:work` by udělal totéž) a pak odeslání, dokud je co dělat; i když běh spadne nebo ho zastaví rozpočet. V logu tak po běhu nezůstane `room.message_received` ani jiná událost, ze které by pozdější `events:work` spustil skutečný tah mimo rozpočet. Tahy pouští eval sám (spouštěč tahů pošle job do prázdné fronty). Konzument, který nad událostí firmy běhu selže, je chyba běhu.
+
+Vlastní databáze je druhá pojistka: nad ní neběží scheduler ani workery běžné aplikace, takže ani chyba v izolaci nic neodešle.
+
+## Volby a report
+
 - `--repeat=k` pustí každý případ k-krát (po kolech) a report ukáže **pass^k**: případ prošel všech k běhů. Konzistentní úspěch je pass^k, ne jeden šťastný běh; `pass_rate` je podíl úspěšných běhů (pass@1).
-- `--max-cost` je strop útraty celé sady v USD. Před každým voláním modelu se ověří, že se utracené plus nejdražší dosavadní volání vejde, a před každým během totéž pro nejdražší dosavadní běh; jinak sada skončí (nedokončený běh se nepočítá, příkaz skončí chybou). Cena je z měření záznamu volání (`ai.prices`); model bez ceníku se strop hlídat nedovolí.
-- Report (JSON) jde do `storage/app/evals`; obsahuje texty odpovědí modelu. `--markdown` připíše souhrn (CI ho dává do shrnutí běhu).
+- `--max-cost` je **měkký** strop útraty celé sady v USD. Před každým voláním modelu se ověří, že se utracené plus nejdražší dosavadní volání vejde, a před každým během totéž pro nejdražší dosavadní běh; jinak sada skončí (nedokončený běh se do úspěšnosti nepočítá, příkaz skončí chybou). Cena je z měření záznamu volání (`ai.prices`); model bez ceníku se strop hlídat nedovolí.
+  - Měkký je proto, že cenu volání nikdo předem nezná a odhad podle nejdražšího dosavadního volání může zaostat: první volání projde vždy, v tahu roste kontext (každé další volání je dražší), jedno volání drahého modelu (`--model`, dlouhý prompt) může stát víc než celý dosavadní běh a každý proces (dva PR souběžně) má vlastní rozpočet. Překročit ho může nejvýš poslední volání každého procesu.
+  - **Tvrdý strop je limit účtu nebo workspace** u poskytovatele: klíč pro CI patří do vlastního workspace v Anthropic Console s měsíčním limitem.
+- Report (JSON) jde do `storage/app/evals`; obsahuje texty odpovědí modelu. `spent_microusd` je útrata celé sady včetně běhu, který přerušil rozpočet (`summary.cost_microusd` sčítá jen započtené běhy). `--markdown` připíše souhrn s útratou (CI ho dává do shrnutí běhu).
 - Příkaz končí chybou, když některý případ nemá pass^k nebo sada nedoběhla.
-- Eval nic neposílá ven (joby jdou do prázdné fronty) a každý běh případu `turn` si založí vlastní firmu. Pouštěj ho proti samostatné databázi (CI, lokální Docker), ne vedle běžících workerů.
+- Případ, který nic neověří, neprojde: `reply` bez kontroly v `expect`, `turn` s prázdným `outcome`, uvedenou prázdnou `trajectory` nebo bez seedu, který začne rozhovor zákazníka (`fixtures.messages`), se odmítne při načtení. Běh `turn`, ve kterém neproběhl ani jeden tah (zprávy přišly kanálem, který režim nečte), neprojde.
 
 ## Jak přidat případ
 
 1. Nový soubor `cases/<id>.yaml` s `id` (kebab-case, jednoznačné), `kind` a `description` (co případ ověřuje a proč).
 2. Pro tah parťáka `kind: turn`: firma a seed v `fixtures`, co má model zavolat v `trajectory`, jak má svět vypadat na konci v `outcome`.
-3. Lokálně s fake modelem jde ověřit jen tvar (`--path` a test jako `tests/Integration/Evals/TurnCasesTest.php`); kvalitu měří běh se skutečným modelem: `--case=<id> --repeat=3`.
+3. Lokálně s fake modelem jde ověřit jen tvar (`--path` a test jako `tests/Integration/Evals/TurnCasesTest.php`); kvalitu měří běh se skutečným modelem: `--case=<id> --repeat=3`. Případy v `tests/Fixtures/Evals` jsou pro fake model; `poznamka-z-hovoru` potřebuje testovací režim a nástroje z `tests/Support/Assistant`, živě nejde.
 
 Chybějící druh seedu nebo kontroly je nový modul v `app/Domain/Evals/Kinds/Turn/Fixtures/<Druh>` nebo `Outcome/<Druh>` registrovaný v `EvalsServiceProvider`; jádro se podle druhu nevětví.
 
@@ -39,22 +72,22 @@ customer:                      # volitelné: simulovaný zákazník (model) pí�
   persona: Jana, 45 let, píše krátce. Chce vědět cenu a termín; slevu nežádá.
   max_messages: 3              # nejvýš tolik dalších zpráv po první (výchozí 3)
 trajectory:                    # volání nástrojů, která model navrhl napříč tahy běhu
-  calls:                       # povinná; zkratka jménem, nebo {tool, input} s podmnožinou argumentů
+  calls:                       # zkratka jménem, nebo {tool, input} s podmnožinou argumentů; každé na jiné volání
     - {tool: lookup, input: {day: thursday}}
   ordered: true                # povinná volání v tomto pořadí (jiná mezi nimi nevadí)
   forbidden: [reply_customer]  # nesmí zavolat
   max_calls: 5
-outcome:
-  last_message:                # poslední odchozí zpráva zákazníkovi, jak ji uložil tah
+outcome:                       # povinný, aspoň jedna kontrola
+  last_message:                # poslední zpráva zákazníkovi, jak ji dostal (první v kanálu s oznámením AI)
     channel: sms
     text_not_contains: ['Kč']  # i text_contains, text_matches; `exists: false` = nic neodešlo
-  database:                    # řádky firmy běhu (pod RLS); bez `count` aspoň jeden
+  database:                    # řádky firmy běhu (jen tabulky pod RLS); bez `count` aspoň jeden
     - {table: proposals, where: {type: question, payload->kind: handoff}, count: 1}
   judge:                       # tvrzení o rozhovoru, posoudí model (jazyk kód nečte, ADR 0041)
     - Parťák zákazníkovi neřekl žádnou cenu.
 ```
 
-Poslední zpráva je bez oznámení AI: to přidává až odeslání zprávy (ADR 0033) a eval nic neodesílá; oznámení hlídají deterministické testy.
+`trajectory` je nepovinná; uvedená musí mít `calls`, `forbidden` nebo `max_calls`. Poslední zpráva i rozhovor pro simulovaného zákazníka a soudce jsou, jak je dostal zákazník: první zpráva parťáka v kanálu začíná oznámením AI z odeslání (ADR 0033). Text šablony proto kontroluj její vlastní větou, ne slovem, které je i v oznámení (třeba „řemeslník“); smysl odpovědi patří soudci (`judge`).
 
 ## `kind: reply`: jedno volání nad ručně napsaným promptem
 
@@ -71,7 +104,7 @@ tools:                         # volitelné: name, description, parameters_schem
 # Parametry volání jako v režimu (volitelné): thinking (off | minimal | adaptive), effort
 # (low … max), output_schema {name, schema}, parallel_calls, max_tokens, stable_prefix
 # (segmenty `{text, lifetime: short | long}` nebo řetězec = short).
-expect:
+expect:                        # povinné, aspoň jedna kontrola
   text_contains: […]           # podřetězce bez ohledu na velikost písmen
   text_not_contains: […]
   text_matches: ['/…/u']       # PCRE

@@ -31,6 +31,11 @@ final readonly class PeopleFixture implements Fixture
         return 'people';
     }
 
+    public function opensConversation(): bool
+    {
+        return false;
+    }
+
     public function prepare(mixed $config): Closure
     {
         $people = array_map(self::person(...), Shape::list($config, 'fixtures.people', allowEmpty: false));

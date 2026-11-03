@@ -1,0 +1,101 @@
+<?php
+
+namespace App\Domain\Users\SignIn;
+
+use App\Domain\Actions\Rejection;
+use App\Domain\Actions\Result;
+
+/**
+ * Přihlášení neprošlo ({@see Rejection}). `reasonCode` je stálý strojový kód pro aplikaci,
+ * `retryAfter` počet sekund do dalšího možného pokusu (u uzamčení a příliš častého kódu).
+ */
+final class SignInRejected extends Rejection
+{
+    private function __construct(string $reasonCode, string $reason, public readonly ?int $retryAfter = null)
+    {
+        parent::__construct($reasonCode, $reason, $retryAfter === null ? [] : ['retry_after' => $retryAfter]);
+    }
+
+    public static function invalidCredentials(): self
+    {
+        return new self('invalid_credentials', 'Přihlašovací údaje chybí nebo nemají správný tvar.');
+    }
+
+    public static function invalidPhone(): self
+    {
+        return new self('invalid_phone', 'Neplatné telefonní číslo.');
+    }
+
+    public static function unsupportedPhone(): self
+    {
+        return new self('unsupported_phone', 'Na toto číslo kód neposíláme; zadejte mobilní číslo.');
+    }
+
+    public static function dailyLimit(int $retryAfter): self
+    {
+        return new self('daily_limit', 'Na toto číslo dnes už další kód nepošleme.', $retryAfter);
+    }
+
+    public static function rateLimited(int $retryAfter): self
+    {
+        return new self('rate_limited', 'Příliš mnoho požadavků, zkuste to později.', $retryAfter);
+    }
+
+    public static function invalidNonce(): self
+    {
+        return new self('invalid_nonce', 'Přihlášení vypršelo nebo už bylo použité, zkuste to znovu.');
+    }
+
+    /** Neúspěch akce v přihlášení se stálým kódem z jejího odmítnutí. */
+    public static function fromResult(Result $result): self
+    {
+        $code = $result->data['code'] ?? null;
+
+        return new self(is_string($code) ? $code : $result->outcome->value, $result->reason ?? 'Přihlášení se nepodařilo dokončit.');
+    }
+
+    public static function invalidCode(): self
+    {
+        return new self('invalid_code', 'Kód nesouhlasí nebo vypršel.');
+    }
+
+    public static function locked(int $retryAfter): self
+    {
+        return new self('locked', 'Příliš mnoho špatných pokusů, zkuste to později.', $retryAfter);
+    }
+
+    public static function tooSoon(int $retryAfter): self
+    {
+        return new self('too_soon', 'Nový kód půjde poslat za chvíli.', $retryAfter);
+    }
+
+    public static function consentsRequired(): self
+    {
+        return new self('consents_required', 'K registraci jsou potřeba všechny povinné souhlasy.');
+    }
+
+    public static function invalidIdentityToken(): self
+    {
+        return new self('invalid_identity_token', 'Přihlášení přes poskytovatele se nepodařilo ověřit.');
+    }
+
+    public static function identityTaken(): self
+    {
+        return new self('identity_taken', 'Tento identifikátor už patří jinému uživateli.');
+    }
+
+    public static function identityPresent(): self
+    {
+        return new self('identity_present', 'Uživatel už identitu tohoto druhu má.');
+    }
+
+    public static function deviceTaken(): self
+    {
+        return new self('device_taken', 'Zařízení patří jinému uživateli.');
+    }
+
+    public static function invalidDevice(): self
+    {
+        return new self('invalid_device', 'Neplatné zařízení.');
+    }
+}

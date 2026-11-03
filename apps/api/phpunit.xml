@@ -25,10 +25,10 @@
     </source>
     <php>
         <!-- Arch testy drží AST celé aplikace. Špička paměti po sloučení #21, #100 a #103
-             (586 testů): celá sada 131M, jen Arch 87M, zbytek 72M. 256M = zhruba dvojnásobná
-             rezerva, ne tolik, aby schovala skutečný únik. Po rozšíření projektu a testů konzumentů
-             (#128) arch test parseru překročil 256M; 384M ponechává rezervu. -->
-        <ini name="memory_limit" value="384M"/>
+             (586 testů): celá sada 131M, jen Arch 87M, zbytek 72M. Po #29, #146 a #13
+             (1206 testů): jen Arch 205M (main bez #13 187M), celá sada 273M. 512M = zhruba
+             dvojnásobná rezerva, ne tolik, aby schovala skutečný únik. -->
+        <ini name="memory_limit" value="512M"/>
         <env name="APP_ENV" value="testing"/>
         <env name="FILE_STORAGE_ROOT" value="/tmp/remeslobot-test-files" force="true"/>
         <!-- Chybové odpovědi v produkčním tvaru, ať je kontrakt ověřuje tak, jak je uvidí klient. -->

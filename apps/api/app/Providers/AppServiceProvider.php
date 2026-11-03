@@ -2,6 +2,7 @@
 
 namespace App\Providers;
 
+use App\Http\RateLimits;
 use App\Support\Queue\RunWorkerCommand;
 use App\Support\Tenancy\Connections;
 use App\Support\Time\DatabaseHolidayCalendar;
@@ -24,6 +25,7 @@ class AppServiceProvider extends ServiceProvider
     public function boot(): void
     {
         Connections::register($this->app->make(DatabaseManager::class), $this->app->make(ConnectionFactory::class));
+        RateLimits::register();
 
         if ($this->app->runningInConsole()) {
             $this->commands([RunWorkerCommand::class]);

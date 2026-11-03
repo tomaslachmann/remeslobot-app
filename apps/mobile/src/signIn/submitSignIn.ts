@@ -6,7 +6,8 @@ import type { DeviceIdentity, DeviceInfo } from '../device/DeviceIdentity';
 import type { Session } from '../session/Session';
 import type { PendingRegistration, SignInCredentials } from './SignInCredentials';
 
-export type SignInOutcome = { status: 'signedIn' } | { status: 'consentsRequired' } | Rejected;
+/** `consentsRequired` nese text serveru: na obrazovce souhlasů vysvětlí, proč je potvrdit znovu. */
+export type SignInOutcome = { status: 'signedIn' } | { status: 'consentsRequired'; message: string } | Rejected;
 
 export type SignInDependencies = {
   api: ApiClient;
@@ -51,7 +52,7 @@ export async function submitSignIn(
   if (rejection.code !== null && CONSENTS_NEEDED.has(rejection.code)) {
     deps.pending.set({ method, credentials });
 
-    return { status: 'consentsRequired' };
+    return { status: 'consentsRequired', message: rejection.message };
   }
 
   return rejected(rejection);

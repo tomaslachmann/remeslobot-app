@@ -4,12 +4,18 @@ import { Button } from '../../ui/Button';
 import { Screen } from '../../ui/Screen';
 import { ProviderButton } from '../providers/ProviderButton';
 import { useAvailableProviders } from '../providers/useAvailableProviders';
+import { useSignInLock } from './useSignInLock';
 
-/** Uvítání (návrh 14a): registrace telefonem, Apple, Google, nebo přihlášení vracejícího se uživatele. */
+/**
+ * Uvítání (návrh 14a): registrace telefonem, Apple, Google, nebo přihlášení vracejícího se
+ * uživatele. Během přihlášení přes poskytovatele jsou ostatní způsoby neaktivní (`SignInLock`).
+ */
 export function WelcomeScreen() {
   const router = useRouter();
   const providers = useAvailableProviders();
   const [error, setError] = useState<string | null>(null);
+  const { lock, running } = useSignInLock();
+  const locked = running !== null;
 
   return (
     <Screen
@@ -18,11 +24,11 @@ export function WelcomeScreen() {
       error={error}
       actions={
         <>
-          <Button label="Začít s telefonem" onPress={() => router.push({ pathname: '/phone', params: { purpose: 'register' } })} />
+          <Button label="Začít s telefonem" disabled={locked} onPress={() => router.push({ pathname: '/phone', params: { purpose: 'register' } })} />
           {providers.map((method) => (
-            <ProviderButton key={method.name} method={method} onError={setError} />
+            <ProviderButton key={method.name} method={method} lock={lock} running={running} onError={setError} />
           ))}
-          <Button label="Už mám účet" variant="secondary" onPress={() => router.push({ pathname: '/phone', params: { purpose: 'signIn' } })} />
+          <Button label="Už mám účet" variant="secondary" disabled={locked} onPress={() => router.push({ pathname: '/phone', params: { purpose: 'signIn' } })} />
         </>
       }
     />

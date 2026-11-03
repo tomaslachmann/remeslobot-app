@@ -6,6 +6,7 @@
     "@remeslobot/contracts": "workspace:*",
     "expo": "58.0.16",
     "expo-apple-authentication": "58.0.2",
+    "expo-build-properties": "58.0.11",
     "expo-constants": "58.0.12",
     "expo-crypto": "58.0.7",
     "expo-linking": "58.0.13",

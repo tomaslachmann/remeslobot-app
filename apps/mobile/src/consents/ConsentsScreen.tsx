@@ -4,11 +4,12 @@ import { StyleSheet, Text } from 'react-native';
 import type { RequestKey } from '../api/idempotency/RequestKey';
 import { useIdempotentWrite } from '../api/idempotency/useIdempotentWrite';
 import { useServices } from '../services/ServicesContext';
-import { submitSignIn } from '../signIn/submitSignIn';
 import { Button } from '../ui/Button';
 import { Checkbox } from '../ui/Checkbox';
+import { Loading } from '../ui/Loading';
 import { Screen } from '../ui/Screen';
 import { colors } from '../ui/theme';
+import { register } from './register';
 import { registrationOf, type ConsentName, type Registration } from './RegistrationTexts';
 import { useRegistrationTexts } from './useRegistrationTexts';
 
@@ -19,24 +20,15 @@ import { useRegistrationTexts } from './useRegistrationTexts';
 export function ConsentsScreen() {
   const router = useRouter();
   const services = useServices();
-  const { texts, failed } = useRegistrationTexts();
+  const { texts, failed, reload } = useRegistrationTexts();
   const [accepted, setAccepted] = useState<ReadonlySet<ConsentName>>(new Set());
   const [error, setError] = useState<string | null>(null);
-  const action = useCallback(
-    async (key: RequestKey, registration: Registration) => {
-      const pending = services.pending.get();
-      if (pending === null) return null;
-
-      return submitSignIn(services, pending.method, pending.credentials, registration, key);
-    },
-    [services],
-  );
+  const action = useCallback((key: RequestKey, registration: Registration) => register(services, registration, key), [services]);
   const { run, busy } = useIdempotentWrite(action);
 
-  if (texts === null) {
-    // TODO(#179): dokud endpoint nedodá texty, registrace tady skončí touto hláškou.
-    return <Screen title="Registraci teď nejde dokončit." error={failed ? 'Texty registrace se nepodařilo načíst. Zkus to později.' : null} />;
-  }
+  // TODO(#179): dokud endpoint nedodá texty, registrace skončí hláškou o nedostupných textech.
+  if (texts === null && failed) return <Screen title="Registraci teď nejde dokončit." error="Texty registrace se nepodařilo načíst. Zkus to později." />;
+  if (texts === null) return <Loading />;
   const registration = registrationOf(texts, accepted);
 
   const toggle = (name: ConsentName) => {
@@ -45,20 +37,25 @@ export function ConsentsScreen() {
     setAccepted(next);
   };
 
-  const register = async () => {
+  const submit = async () => {
     if (registration === null) return;
     setError(null);
     const outcome = await run(registration);
-    // Údaje přihlášení se ztratily (restart aplikace): začne se znovu od uvítání.
-    if (outcome === null) return router.replace('/(auth)');
+    if (outcome.status === 'restart') return router.replace('/(auth)');
     if (outcome.status === 'rejected') setError(outcome.rejection.message);
+    if (outcome.status === 'textsOutdated') {
+      // Nové znění: souhlasy se potvrzují znovu nad čerstvě načtenými texty.
+      setError(outcome.message);
+      setAccepted(new Set());
+      reload();
+    }
   };
 
   return (
     <Screen
       title={texts.title}
       error={error}
-      actions={<Button label={texts.submit} onPress={() => void register()} disabled={registration === null} busy={busy} />}
+      actions={<Button label={texts.submit} onPress={() => void submit()} disabled={registration === null} busy={busy} />}
     >
       {texts.consents.map((field) => (
         <Checkbox key={field.name} label={field.label} checked={accepted.has(field.name)} onToggle={() => toggle(field.name)} />

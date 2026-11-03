@@ -24,7 +24,7 @@ describe('přihlášení telefonem', () => {
   it('nový uživatel bez souhlasů počká na obrazovku souhlasů a pak se zaregistruje se stejnými údaji', async () => {
     const { server, deps } = signInDeps(meOr((r) => ((r.body as { consents?: unknown }).consents ? signedIn : rejection(422, 'consents_required'))));
 
-    expect(await submitSignIn(deps, 'phone', { phone: '603118427', code: '482913' }, null, key())).toEqual({ status: 'consentsRequired' });
+    expect(await submitSignIn(deps, 'phone', { phone: '603118427', code: '482913' }, null, key())).toEqual({ status: 'consentsRequired', message: 'odmítnuto: consents_required' });
     expect(deps.pending.get()).toEqual({ method: 'phone', credentials: { phone: '603118427', code: '482913' } });
     expect(deps.session.getState().status).toBe('restoring');
 
@@ -38,7 +38,7 @@ describe('přihlášení telefonem', () => {
   it('zastaralé znění souhlasů vrátí uživatele na obrazovku souhlasů', async () => {
     const { deps } = signInDeps(meOr(() => rejection(422, 'consents_outdated')));
 
-    expect(await submitSignIn(deps, 'phone', { phone: '603118427', code: '1' }, registration, key())).toEqual({ status: 'consentsRequired' });
+    expect(await submitSignIn(deps, 'phone', { phone: '603118427', code: '1' }, registration, key())).toEqual({ status: 'consentsRequired', message: 'odmítnuto: consents_outdated' });
   });
 
   it('přihlášení uloží token a pošle zařízení s platformou a klíčem ťuknutí', async () => {

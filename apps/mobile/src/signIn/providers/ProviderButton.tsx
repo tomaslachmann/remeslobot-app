@@ -4,28 +4,33 @@ import type { RequestKey } from '../../api/idempotency/RequestKey';
 import { useIdempotentWrite } from '../../api/idempotency/useIdempotentWrite';
 import { useServices } from '../../services/ServicesContext';
 import { Button } from '../../ui/Button';
+import type { SignInCredentials } from '../SignInCredentials';
+import type { SignInLock } from '../welcome/SignInLock';
 import type { ProviderMethod } from './ProviderMethod';
-import { signInWithProvider, type HeldCredentials } from './signInWithProvider';
+import { signInWithProvider } from './signInWithProvider';
 
-type Props = { method: ProviderMethod; onError: (message: string | null) => void };
+type Props = { method: ProviderMethod; lock: SignInLock; running: string | null; onError: (message: string | null) => void };
 
 /**
  * Tlačítko jednoho poskytovatele. Každé má vlastní klíč ťuknutí a údaje k opakování, takže
- * opakování po výpadku nepomíchá Apple a Google.
+ * opakování po výpadku nepomíchá Apple a Google. Kdo právě běží, určuje zámek obrazovky.
  */
-export function ProviderButton({ method, onError }: Props) {
+export function ProviderButton({ method, lock, running, onError }: Props) {
   const router = useRouter();
   const services = useServices();
-  const held = useRef<HeldCredentials>({ current: null });
-  const action = useCallback((key: RequestKey) => signInWithProvider(services, method, key, held.current), [services, method]);
-  const { run, busy } = useIdempotentWrite(action);
+  const held = useRef<SignInCredentials | null>(null);
+  const action = useCallback((key: RequestKey) => signInWithProvider(services, method, key, held), [services, method]);
+  const { run } = useIdempotentWrite(action);
 
   const press = async () => {
     onError(null);
-    const outcome = await run();
+    const outcome = await lock.run(method.name, run);
+    if (outcome === null) return;
     if (outcome.status === 'rejected') onError(outcome.rejection.message);
     if (outcome.status === 'consentsRequired') router.push('/consents');
   };
 
-  return <Button label={method.label} variant="secondary" busy={busy} onPress={() => void press()} />;
+  const busy = running === method.name;
+
+  return <Button label={method.label} variant="secondary" busy={busy} disabled={running !== null && !busy} onPress={() => void press()} />;
 }

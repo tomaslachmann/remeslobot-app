@@ -18,6 +18,9 @@ final class SignInController extends Controller
      * Telefon posílá `phone` a `code` (kód z `/auth/phone/code`), Apple a Google `id_token`.
      * Nový uživatel musí poslat všechny souhlasy s verzí a otiskem znění, které viděl, a verzi
      * a otisk textů obrazovky registrace (`registration_texts`), jinak dostane `consents_required`.
+     * Dokumenty k přečtení, které obrazovka registrace nabídla odkazem (`documents`) a které si
+     * uživatel otevřel (`opened_documents`), pošle s verzí a otiskem znění; server zapíše jejich
+     * zobrazení a registraci kvůli nim neodmítne.
      * Když znění není aktuální, dostane `consents_outdated` a má ho načíst znovu. V obou
      * případech kód z SMS platí dál; registrace založí i firmu s ním jako vlastníkem (201). Po registraci
      * přes Apple či Google chybí telefon (`missing`). Pět špatných kódů zamkne číslo na

@@ -4,7 +4,9 @@ namespace App\Http\Requests;
 
 use App\Domain\Users\Consents\Consents;
 use App\Domain\Users\Consents\GivenConsents;
+use App\Domain\Users\Consents\RegistrationDocuments;
 use App\Domain\Users\DeviceInfo;
+use App\Domain\Users\DocumentViews\GivenDocuments;
 use App\Domain\Users\LegalDocuments\LegalText;
 use App\Domain\Users\LegalDocuments\TextReference;
 use App\Domain\Users\Platform;
@@ -15,7 +17,8 @@ use Illuminate\Validation\Rule;
 
 /**
  * Přihlášení libovolným způsobem: údaje podle modulu způsobu ({@see CredentialsRules}),
- * zařízení, souhlasy a texty obrazovky registrace (povinné jen pro registraci nového uživatele).
+ * zařízení, souhlasy a texty obrazovky registrace (povinné jen pro registraci nového uživatele)
+ * a nabídnuté a otevřené dokumenty k přečtení (nepovinné, jen pro registraci).
  */
 final class SignInRequest extends FormRequest
 {
@@ -54,6 +57,17 @@ final class SignInRequest extends FormRequest
             'registration_texts' => ['sometimes', 'array'],
             'registration_texts.version' => ['required_with:registration_texts', 'string', 'max:32'],
             'registration_texts.hash' => ['required_with:registration_texts', 'string', self::HASH_RULE],
+            // Jen nový uživatel, nepovinné (nic neblokují, #178): dokumenty ze skupiny `documents`
+            // (`GET /legal-documents`), které obrazovka registrace nabídla odkazem, každý s verzí
+            // a otiskem znění. Mobil pošle každý nabídnutý dokument; chybějící ani znění, které
+            // nesedí s žádným vydaným, registraci neodmítne, jen se nezapíše.
+            'documents' => ['sometimes', 'array'],
+            ...$this->documentItemRules('documents'),
+            // Jen nový uživatel, nepovinné (nic neblokují, #178): dokumenty ze skupiny `documents`
+            // (`GET /legal-documents`), které si uživatel na obrazovce registrace otevřel, každý
+            // s verzí a otiskem znění, které viděl. Znění, které nesedí s žádným vydaným, se jen nezapíše.
+            'opened_documents' => ['sometimes', 'array'],
+            ...$this->documentItemRules('opened_documents'),
         ];
     }
 
@@ -75,16 +89,47 @@ final class SignInRequest extends FormRequest
         $given = $this->validated('consents', []);
         /** @var array{version?: string, hash?: string} $screen */
         $screen = $this->validated('registration_texts', []);
-        $consents = [];
-
-        foreach ($given as $consent) {
-            $consents[$consent['name']] = new TextReference($consent['version'], $consent['hash']);
-        }
+        /** @var list<array{name: string, version: string, hash: string}> $offered */
+        $offered = $this->validated('documents', []);
+        /** @var list<array{name: string, version: string, hash: string}> $opened */
+        $opened = $this->validated('opened_documents', []);
 
         return new GivenConsents(
-            $consents,
+            self::byName($given),
             isset($screen['version'], $screen['hash']) ? new TextReference($screen['version'], $screen['hash']) : null,
+            new GivenDocuments(self::byName($offered), self::byName($opened)),
         );
+    }
+
+    /**
+     * Pravidla položek seznamu dokumentů k přečtení: každý jednou, jméno ze skupiny `documents`.
+     * Klíč seznamu s popisem pro kontrakt zůstává v {@see rules()}, Scramble čte popis jen u něj.
+     *
+     * @return array<string, list<mixed>>
+     */
+    private function documentItemRules(string $field): array
+    {
+        return [
+            "{$field}.*" => ['required', 'array'],
+            "{$field}.*.name" => ['required', 'string', 'distinct', Rule::in(app(RegistrationDocuments::class)->otherNames())],
+            "{$field}.*.version" => ['required', 'string', 'max:32'],
+            "{$field}.*.hash" => ['required', 'string', self::HASH_RULE],
+        ];
+    }
+
+    /**
+     * @param  list<array{name: string, version: string, hash: string}>  $references
+     * @return array<string, TextReference>
+     */
+    private static function byName(array $references): array
+    {
+        $byName = [];
+
+        foreach ($references as $reference) {
+            $byName[$reference['name']] = new TextReference($reference['version'], $reference['hash']);
+        }
+
+        return $byName;
     }
 
     /** @return array<string, mixed> */

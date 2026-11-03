@@ -140,9 +140,12 @@ export interface paths {
          *     dokumenty k přečtení (`documents`, například informace o zpracování údajů), každý
          *     s verzí, jazykem, otiskem a zněním. Texty obrazovky jsou navíc rozložené na sekce
          *     (`registration_texts.sections`): nadpis, vysvětlení, políčko ke každému souhlasu podle
-         *     jména, informace pod políčky a tlačítko. Registrace (`POST /auth/{method}`) pošle ke každému
-         *     souhlasu jeho `name`, `version` a `hash` a k textům obrazovky jejich `version` a `hash`;
-         *     když se mezitím znění změní, dostane `consents_outdated` a má dokumenty načíst znovu.
+         *     jména, informace pod políčky a tlačítko. Dokumenty k přečtení mají navíc `title`, text
+         *     odkazu, který je otevře (pod informací pod políčky). Registrace (`POST /auth/{method}`)
+         *     pošle ke každému souhlasu jeho `name`, `version` a `hash` a k textům obrazovky jejich
+         *     `version` a `hash`; když se mezitím znění změní, dostane `consents_outdated` a má dokumenty
+         *     načíst znovu. Nabídnuté dokumenty k přečtení pošle v `documents` a otevřené v
+         *     `opened_documents`, oba ve tvaru jako souhlasy.
          *     Veřejné, bez přihlášení.
          */
         get: operations["legal-documents"];
@@ -248,6 +251,9 @@ export interface paths {
          * @description Telefon posílá `phone` a `code` (kód z `/auth/phone/code`), Apple a Google `id_token`.
          *     Nový uživatel musí poslat všechny souhlasy s verzí a otiskem znění, které viděl, a verzi
          *     a otisk textů obrazovky registrace (`registration_texts`), jinak dostane `consents_required`.
+         *     Dokumenty k přečtení, které obrazovka registrace nabídla odkazem (`documents`) a které si
+         *     uživatel otevřel (`opened_documents`), pošle s verzí a otiskem znění; server zapíše jejich
+         *     zobrazení a registraci kvůli nim neodmítne.
          *     Když znění není aktuální, dostane `consents_outdated` a má ho načíst znovu. V obou
          *     případech kód z SMS platí dál; registrace založí i firmu s ním jako vlastníkem (201). Po registraci
          *     přes Apple či Google chybí telefon (`missing`). Pět špatných kódů zamkne číslo na
@@ -388,6 +394,21 @@ export interface components {
          * @enum {string}
          */
         Platform: "ios" | "android";
+        /** ReadableDocumentResource */
+        ReadableDocumentResource: {
+            /** @description Jméno dokumentu; u souhlasu jde do `consents[].name` při registraci. */
+            name: string;
+            /** @description Verze znění, například `2026-11-03.1`; posílá se zpět při registraci. */
+            version: string;
+            /** @description Jazyk znění (`cs`). */
+            language: string;
+            /** @description Otisk znění: SHA-256 nad UTF-8 bajty `content`, hex malými písmeny; posílá se zpět při registraci. */
+            hash: string;
+            /** @description Znění v Markdownu. */
+            content: string;
+            /** @description Text odkazu nebo tlačítka, které dokument otevře; prostý text, ne Markdown. */
+            title: string;
+        };
         /**
          * RegisterDetailsRequest
          * @description Potvrzení subjektu z registru ťuknutím: IČO vybraného subjektu a verze firmy.
@@ -450,7 +471,8 @@ export interface components {
         /**
          * SignInRequest
          * @description Přihlášení libovolným způsobem: údaje podle modulu způsobu ({@see CredentialsRules}),
-         *     zařízení, souhlasy a texty obrazovky registrace (povinné jen pro registraci nového uživatele).
+         *     zařízení, souhlasy a texty obrazovky registrace (povinné jen pro registraci nového uživatele)
+         *     a nabídnuté a otevřené dokumenty k přečtení (nepovinné, jen pro registraci).
          */
         SignInRequest: {
             phone?: string;
@@ -483,6 +505,29 @@ export interface components {
                 version: string;
                 hash: string;
             };
+            /**
+             * @description Jen nový uživatel, nepovinné (nic neblokují, #178): dokumenty ze skupiny `documents`
+             *     (`GET /legal-documents`), které obrazovka registrace nabídla odkazem, každý s verzí
+             *     a otiskem znění. Mobil pošle každý nabídnutý dokument; chybějící ani znění, které
+             *     nesedí s žádným vydaným, registraci neodmítne, jen se nezapíše.
+             */
+            documents?: {
+                /** @enum {string} */
+                name: "privacy_notice";
+                version: string;
+                hash: string;
+            }[];
+            /**
+             * @description Jen nový uživatel, nepovinné (nic neblokují, #178): dokumenty ze skupiny `documents`
+             *     (`GET /legal-documents`), které si uživatel na obrazovce registrace otevřel, každý
+             *     s verzí a otiskem znění, které viděl. Znění, které nesedí s žádným vydaným, se jen nezapíše.
+             */
+            opened_documents?: {
+                /** @enum {string} */
+                name: "privacy_notice";
+                version: string;
+                hash: string;
+            }[];
         };
         /** ValidationError */
         ValidationError: {
@@ -791,7 +836,7 @@ export interface operations {
                     "application/json": {
                         consents: components["schemas"]["LegalDocumentResource"][];
                         registration_texts: components["schemas"]["RegistrationTextsResource"];
-                        documents: components["schemas"]["LegalDocumentResource"][];
+                        documents: components["schemas"]["ReadableDocumentResource"][];
                     };
                 };
             };

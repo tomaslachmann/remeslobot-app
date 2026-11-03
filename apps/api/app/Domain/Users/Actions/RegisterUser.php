@@ -7,6 +7,7 @@ use App\Domain\Actions\CreatesOwner;
 use App\Domain\Actions\UserAction;
 use App\Domain\Users\Consents\Consents;
 use App\Domain\Users\Consents\GivenConsents;
+use App\Domain\Users\DocumentViews\DocumentViews;
 use App\Domain\Users\LegalDocuments\RegistrationScreen;
 use App\Domain\Users\SignIn\SignInRejected;
 use Illuminate\Support\Facades\DB;
@@ -19,6 +20,8 @@ use Illuminate\Support\Str;
  * K přijetí souhlasu se ukládá verze, otisk a jazyk znění a čas (zakladatel v #163: „Verze,
  * hash, jazyk, čas“) a verze a otisk textů obrazovky registrace (zakladatel u #176, Z3).
  * Ukládají se hodnoty serveru; klientské jen musí sedět ({@see Consents::assertGiven()}).
+ * Dokumenty k přečtení, které obrazovka nabídla a které uživatel otevřel, se zapíšou zvlášť
+ * jako zobrazení, ne mezi souhlasy ({@see DocumentViews}, #178).
  *
  * Moje rozhodnutí (implementace): jazyk určuje server podle znění, kterému sedí verze
  * a otisk (klient ho neposílá). Verze a otisk textů obrazovky registrace jsou ve sloupcích
@@ -30,7 +33,7 @@ final readonly class RegisterUser implements CreatesOwner, UserAction
     /**
      * @param  string  $identityKind  jméno způsobu přihlášení
      * @param  string  $identifier  ověřený identifikátor (E.164, `sub` poskytovatele)
-     * @param  GivenConsents  $consents  souhlasy a texty obrazovky registrace od klienta
+     * @param  GivenConsents  $consents  souhlasy, texty obrazovky registrace a nabídnuté a otevřené dokumenty od klienta
      */
     public function __construct(
         public string $identityKind,
@@ -56,12 +59,12 @@ final readonly class RegisterUser implements CreatesOwner, UserAction
         foreach ($this->consents->names() as $name) {
             $text = $registry->get($name)->current();
             DB::table('user_consents')->insert([
-                'id' => (string) Str::uuid7(), 'user_id' => $userId, 'kind' => $name,
-                'version' => $text->version, 'content_hash' => $text->hash(), 'language' => $text->language,
+                'id' => (string) Str::uuid7(), 'user_id' => $userId, 'kind' => $name, ...$text->columns(),
                 'registration_texts_version' => $screen->version, 'registration_texts_hash' => $screen->hash(),
                 'given_at' => $now, 'created_at' => $now, 'updated_at' => $now,
             ]);
         }
+        app(DocumentViews::class)->record($userId, $this->consents->documents, $now);
 
         return ['user_id' => $userId];
     }

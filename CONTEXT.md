@@ -88,6 +88,20 @@ Den pracovního klidu v ČR (státní i ostatní svátek, třeba Velký pátek n
 _Kód_: HolidayCalendar
 _Avoid_: volno, dovolená
 
+**Údaje firmy**:
+Co firma uvádí na každém dokladu: jméno, IČO, DIČ, plátce DPH a sídlo. Řemeslník je potvrdí v seznámení buď ťuknutím na subjekt z registru firem, nebo je řekne sám (registr ho nenašel, je nová živnost, nebo registr neodpovídá). Potvrzené údaje si pamatují, kdy a odkud jsou.
+_Kód_: CompanyDetails
+_Avoid_: profil firmy, fakturační údaje
+
+**IČO**:
+Identifikační číslo osoby: osm číslic, poslední je kontrolní. U OSVČ je to osobní údaj, proto nepatří do událostí ani logu.
+_Kód_: Ico (sloupec `ico`)
+
+**Registr firem**:
+Veřejný registr ekonomických subjektů, ve kterém se firma najde podle IČO nebo jména; dnes ARES Ministerstva financí. Když nikoho nenajde, najde příliš mnoho shod nebo neodpovídá, seznámení pokračuje jinou cestou.
+_Kód_: BusinessRegister
+_Avoid_: rejstřík (bez upřesnění), obchodní rejstřík
+
 ## Lidé
 
 **Člověk**:

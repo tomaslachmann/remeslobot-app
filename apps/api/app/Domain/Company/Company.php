@@ -2,10 +2,12 @@
 
 namespace App\Domain\Company;
 
+use App\Domain\Company\Details\DetailsSource;
 use App\Support\Tenancy\CompanyContext;
 use App\Support\Tenancy\CompanyScope;
 use App\Support\Time\Timezone;
 use App\Support\Time\TimezoneCast;
+use Carbon\CarbonImmutable;
 use Illuminate\Database\Eloquent\Concerns\HasUuids;
 use Illuminate\Database\Eloquent\Model;
 use LogicException;
@@ -17,6 +19,16 @@ use LogicException;
  * @property string $slug
  * @property string $phone_region
  * @property string $name
+ * @property string|null $ico
+ * @property string|null $dic
+ * @property bool $vat_payer
+ * @property string|null $address_street
+ * @property string|null $address_building_number
+ * @property string|null $address_city
+ * @property string|null $address_postal_code
+ * @property string|null $address_country
+ * @property DetailsSource|null $details_source
+ * @property CarbonImmutable|null $details_confirmed_at
  * @property Timezone $timezone
  * @property string $mode
  * @property int $version
@@ -71,6 +83,8 @@ final class Company extends Model
         return [
             'timezone' => TimezoneCast::class,
             'vat_payer' => 'boolean',
+            'details_source' => DetailsSource::class,
+            'details_confirmed_at' => 'immutable_datetime',
             'version' => 'integer',
         ];
     }

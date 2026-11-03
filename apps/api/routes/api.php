@@ -5,6 +5,8 @@ use App\Http\Controllers\Auth\NonceController;
 use App\Http\Controllers\Auth\PhoneCodeController;
 use App\Http\Controllers\Auth\SignInController;
 use App\Http\Controllers\Auth\SignOutController;
+use App\Http\Controllers\Company\BusinessRegisterController;
+use App\Http\Controllers\Company\CompanyDetailsController;
 use App\Http\Controllers\CompanyController;
 use App\Http\Controllers\DeviceController;
 use App\Http\Controllers\HealthController;
@@ -30,5 +32,12 @@ Route::middleware('user')->group(function () {
 
     Route::middleware('company')->group(function () {
         Route::get('/companies/{company}', [CompanyController::class, 'show'])->whereUuid('company')->name('companies.show');
+        // Registr firem a údaje firmy (#74), pro obrazovky i seznámení (#75).
+        Route::get('/companies/{company}/business-register', BusinessRegisterController::class)->whereUuid('company')
+            ->middleware('throttle:'.RateLimits::BUSINESS_REGISTER)->name('companies.business-register');
+        Route::get('/companies/{company}/details', [CompanyDetailsController::class, 'show'])->whereUuid('company')->name('companies.details.show');
+        Route::put('/companies/{company}/details', [CompanyDetailsController::class, 'update'])->whereUuid('company')->name('companies.details.update');
+        Route::put('/companies/{company}/details/from-register', [CompanyDetailsController::class, 'fromRegister'])->whereUuid('company')
+            ->middleware('throttle:'.RateLimits::BUSINESS_REGISTER)->name('companies.details.from-register');
     });
 });

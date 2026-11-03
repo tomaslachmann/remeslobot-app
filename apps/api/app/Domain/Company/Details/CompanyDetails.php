@@ -1,0 +1,35 @@
+<?php
+
+namespace App\Domain\Company\Details;
+
+use App\Domain\BusinessRegister\BusinessAddress;
+use App\Domain\BusinessRegister\Ico;
+use App\Domain\BusinessRegister\RegisteredBusiness;
+
+/**
+ * Údaje firmy, které jdou na každý doklad (CONTEXT: Údaje firmy): jméno, IČO, DIČ, plátce DPH
+ * a sídlo. Z registru se převezmou celé; ručně řečené smí být bez IČO (nová živnost) i bez sídla.
+ */
+final readonly class CompanyDetails
+{
+    private function __construct(
+        public string $name,
+        public ?Ico $ico,
+        public ?string $dic,
+        public bool $vatPayer,
+        public ?BusinessAddress $address,
+        public DetailsSource $source,
+    ) {}
+
+    /** Subjekt z registru, jak ho řemeslník vybral. */
+    public static function fromRegister(RegisteredBusiness $business): self
+    {
+        return new self($business->name, $business->ico, $business->dic, $business->vatPayer, $business->address, DetailsSource::Register);
+    }
+
+    /** Údaje, které řemeslník řekl sám; IČO jen ověřené ({@see Ico::parse()}), registr se neptá. */
+    public static function told(string $name, ?Ico $ico, ?string $dic, bool $vatPayer, ?BusinessAddress $address): self
+    {
+        return new self($name, $ico, $dic, $vatPayer, $address, DetailsSource::Manual);
+    }
+}

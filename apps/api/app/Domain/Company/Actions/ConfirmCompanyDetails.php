@@ -1,0 +1,51 @@
+<?php
+
+namespace App\Domain\Company\Actions;
+
+use App\Domain\Actions\Action;
+use App\Domain\Actions\ActionContext;
+use App\Domain\Actions\AggregateVersion;
+use App\Domain\Actions\LockedAggregate;
+use App\Domain\Company\Company;
+use App\Domain\Company\CompanyRoles;
+use App\Domain\Company\Details\CompanyDetails;
+use App\Domain\Company\Events\CompanyDetailsConfirmed;
+
+/**
+ * Uloží údaje firmy, které řemeslník potvrdil (z registru nebo řečené sám), a zapíše, kdy a odkud.
+ * Údaje celé nahradí, takže chybějící sídlo nebo DIČ smaže i dřívější hodnotu. Registr akce
+ * nevolá: údaje z něj dodá volající předem, aby transakce nečekala na síť.
+ */
+final readonly class ConfirmCompanyDetails implements Action
+{
+    public function __construct(public CompanyDetails $details, public int $expectedVersion) {}
+
+    public function handle(ActionContext $context): array
+    {
+        // Údaje na dokladech smí měnit jen vlastník firmy (stejně jako ostatní nastavení firmy).
+        CompanyRoles::requireOwner($context);
+        $company = LockedAggregate::find(Company::class, $context->companyId());
+        AggregateVersion::expect($company, $this->expectedVersion);
+        AggregateVersion::advance($company, $this->expectedVersion);
+        $address = $this->details->address;
+        $company->update([
+            'name' => $this->details->name,
+            'ico' => $this->details->ico?->value,
+            'dic' => $this->details->dic,
+            'vat_payer' => $this->details->vatPayer,
+            'address_street' => $address?->street,
+            'address_building_number' => $address?->buildingNumber,
+            'address_city' => $address?->city,
+            'address_postal_code' => $address?->postalCode,
+            'address_country' => $address?->country,
+            'details_source' => $this->details->source,
+            'details_confirmed_at' => now(),
+        ]);
+        $context->record(CompanyDetailsConfirmed::class, $company->id, [
+            'version' => $company->version,
+            'source' => $this->details->source->value,
+        ]);
+
+        return ['version' => $company->version];
+    }
+}

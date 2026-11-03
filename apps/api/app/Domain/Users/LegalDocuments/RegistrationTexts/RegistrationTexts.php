@@ -8,7 +8,7 @@ use App\Domain\Users\LegalDocuments\RegistrationScreen;
 /**
  * Krátké texty obrazovky registrace: nadpis, vysvětlení, znění obou políček, informace pod
  * nimi a tlačítko (rozhodnutí zakladatele u #187: „Ano, verzovat“, aby šlo doložit, co přesně
- * uživatel odškrtl). Je to dokument, ne souhlas; mobil (#32) ho načte z endpointu #179 a při
+ * uživatel odškrtl). Je to dokument, ne souhlas; mobil (#32) ho načte z `GET /legal-documents` (#179) a při
  * registraci pošle jeho verzi a otisk spolu se souhlasy (#177).
  */
 final class RegistrationTexts implements RegistrationScreen

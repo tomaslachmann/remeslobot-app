@@ -18,4 +18,11 @@ interface MessageWindow extends Named
 {
     /** Týdenní okno firmy z aktivního kontextu; prázdné = zahajování je vypnuté. */
     public function of(Company $company): WorkingHours;
+
+    /**
+     * Širší okno, které by řemeslník mohl dovolit, s otázkou na něj; `null`, když se není nač
+     * ptát (okno je plné, nebo řemeslník už odpověděl). Převzetí se zeptá, jen když zprávu
+     * zastavilo právě tohle okno a širší by ji pustilo.
+     */
+    public function wider(Company $company): ?Widening;
 }

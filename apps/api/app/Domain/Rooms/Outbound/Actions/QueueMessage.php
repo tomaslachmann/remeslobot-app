@@ -19,6 +19,7 @@ use App\Domain\Rooms\Outbound\Limits\InitiatedLimit;
 use App\Domain\Rooms\Outbound\Origins\MessageOrigins;
 use App\Domain\Rooms\Outbound\OutboundStatus;
 use App\Domain\Rooms\Outbound\QuietHours;
+use App\Domain\Rooms\Outbound\Windows\MessageWindows;
 use App\Domain\Rooms\Room;
 use App\Domain\Rooms\RoomMessage;
 use Carbon\CarbonImmutable;
@@ -65,7 +66,7 @@ final readonly class QueueMessage implements Action
         $company = Company::current();
         $now = now()->toImmutable();
         $opensAt = app(MessageOrigins::class)->of($this->initiatedBy)->heldByQuietHours()
-            ? app(QuietHours::class)->opensAt($company, $now, $this->sendWindow) ?? throw new Rejection('initiation_closed', 'Řemeslník parťákovi zahajování zpráv vypnul.')
+            ? app(QuietHours::class)->opensAt($company, $now, app(MessageWindows::class)->get($this->sendWindow)->of($company)) ?? throw new Rejection('initiation_closed', 'Řemeslník parťákovi zahajování zpráv vypnul.')
             : $now;
 
         $message = RoomMessage::query()->create([
@@ -78,7 +79,7 @@ final readonly class QueueMessage implements Action
             'status' => OutboundStatus::Queued,
             'initiated_by' => $this->initiatedBy,
             'dispatch_after' => app(Channels::class)->get($this->channel)->undoable() ? $now->addSeconds(self::UNDO_SECONDS) : $now,
-            'held_until' => $opensAt > $now ? $opensAt : null,
+            'held_until' => $opensAt > $now ? QuietHours::holdUntil($opensAt, $this->validUntil) : null,
             'send_window' => $this->sendWindow,
             'valid_until' => $this->validUntil,
             'local_date' => (string) $company->timezone->localDate($now),

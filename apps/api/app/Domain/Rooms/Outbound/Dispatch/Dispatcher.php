@@ -13,6 +13,7 @@ use App\Domain\Rooms\Outbound\Actions\RecordDispatch;
 use App\Domain\Rooms\Outbound\Actions\RecordLookup;
 use App\Domain\Rooms\Outbound\OutboundStatus;
 use App\Domain\Rooms\Outbound\Questions\Resend\ResendQuestion;
+use App\Domain\Rooms\Outbound\Questions\WithdrawalQuestions;
 use App\Domain\Rooms\RoomMessage;
 use App\Support\Tenancy\CompanyContext;
 use Illuminate\Support\Facades\Log;
@@ -40,7 +41,7 @@ final readonly class Dispatcher
     public function __construct(
         private Actions $actions,
         private Transports $transports,
-        private ResendQuestion $resend,
+        private WithdrawalQuestions $questions,
     ) {}
 
     /**
@@ -120,7 +121,7 @@ final readonly class Dispatcher
         // Otázka dřív než poslední započtené dohledání: když se nezaloží (výjimka i odmítnutí),
         // dohledání se nezapočte a plánovač to zkusí znovu.
         if ($message->lookups + 1 >= self::LOOKUPS) {
-            $asked = CompanyContext::run($message->company_id, fn () => $this->resend->ask($message, $message->attempt, null, null));
+            $asked = CompanyContext::run($message->company_id, fn () => $this->questions->get(ResendQuestion::NAME)->ask($message, $message->attempt, null, null));
 
             if (! $asked->ok()) {
                 Log::warning('Otázka „Poslat znovu?“ se nezaložila, dohledání se zopakuje.', ['message_id' => $message->id, 'reason' => $asked->reason]);

@@ -5,6 +5,7 @@ namespace App\Domain\Rooms\Outbound\Windows\Company;
 use App\Domain\Company\Company;
 use App\Domain\Rooms\Outbound\Settings\InitiationWindow;
 use App\Domain\Rooms\Outbound\Windows\MessageWindow;
+use App\Domain\Rooms\Outbound\Windows\Widening;
 use App\Support\Time\WorkingHours;
 
 /**
@@ -22,5 +23,11 @@ final readonly class CompanyWindow implements MessageWindow
     public function of(Company $company): WorkingHours
     {
         return InitiationWindow::of($company);
+    }
+
+    /** Okno firmy mění jen řemeslník sám (`SetInitiationWindow`), parťák se na ně neptá. */
+    public function wider(Company $company): ?Widening
+    {
+        return null;
     }
 }

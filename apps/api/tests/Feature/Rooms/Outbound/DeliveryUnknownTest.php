@@ -9,6 +9,7 @@ use Illuminate\Support\Str;
 use Tests\Support\CompanyActions;
 use Tests\Support\Firmy;
 use Tests\Support\Outbound;
+use Tests\Support\Outbound\RefusingResendQuestion;
 use Tests\Support\Outbound\TestTransport;
 use Tests\Support\Proposals;
 use Tests\Support\Rooms;
@@ -74,6 +75,26 @@ it('stav neznámé a ani dohledání neukáže výsledek: vznikne otázka „Nev
         ->and($proposals[0]->payload)->toEqual([
             'command' => ['type' => 'resend_message', 'input' => ['message_id' => $message->id, 'person_id' => Outbound::roomPerson($a, $message->room_id)]],
         ]);
+});
+
+it('otázka „Poslat znovu?“ se nezaloží (odmítnutí výsledkem): poslední dohledání se nezapočte a další běh se zeptá znovu', function () {
+    $a = Firmy::vytvor('Hájek podlahy');
+    RefusingResendQuestion::bind();
+    Outbound::at('2026-11-03 10:00');
+    $message = Outbound::initiated($a, 'email');
+    TestTransport::$send = 'timeout';
+    Outbound::dispatch('2026-11-03 10:01');
+
+    foreach (range(1, Dispatcher::LOOKUPS + 2) as $minute) {
+        Outbound::dispatch(sprintf('2026-11-03 10:%02d', $minute + 1));
+    }
+    $refused = Outbound::message($a, $message->id)->lookups;
+    RefusingResendQuestion::$refuse = false;
+    Outbound::dispatch('2026-11-03 10:10');
+
+    expect($refused)->toBe(Dispatcher::LOOKUPS - 1)
+        ->and(Outbound::message($a, $message->id)->lookups)->toBe(Dispatcher::LOOKUPS)
+        ->and(Outbound::proposals($a))->toHaveCount(1);
 });
 
 it('poskytovatel zprávu odmítl: stav selhalo, nic se neopakuje', function () {

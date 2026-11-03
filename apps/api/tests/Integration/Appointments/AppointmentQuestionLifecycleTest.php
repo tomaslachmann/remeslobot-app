@@ -145,6 +145,33 @@ it('firma pracuje v sobotu: připomínka k sobotní lhůtě odejde v sobotu v 10
         ->and(Outbound::zulu($sent[0]->valid_until))->toBe('2026-11-14 11:00');
 });
 
+it('řemeslník zvolí „ještě počkat“: čekající připomínce se posune platnost na novou lhůtu a odejde v pondělí', function () {
+    $scene = Appointments::scene();
+    CompanyActions::run($scene->company, new SetCalendarSettings(array_fill(1, 6, [['08:00', '16:00']]), Appointments::SURVEY_MINUTES, 1));
+    Outbound::window($scene->company, array_fill_keys([1, 2, 3, 4, 5], [['08:00', '18:00']]) + [6 => [], 7 => []]);
+    $this->travelTo(Appointments::at('2026-11-13 10:00'));
+    $scene->held($scene->tradesman(), Appointments::slot('2026-11-18 09:00'));
+    app()->bind(OutboundMessages::class, OutboundQueue::class);
+    $this->travelTo(Appointments::at('2026-11-14 09:00'));
+    Appointments::timers();
+    app(EventConsumers::class)->run();
+    $this->travelTo(Appointments::at('2026-11-14 12:00'));
+    Appointments::timers();
+    app(EventConsumers::class)->run();
+
+    Proposals::answer($scene->company, $scene->workerId, $scene->proposals('question')[0]->id, ['option' => 'wait']);
+    app(EventConsumers::class)->run();
+    app(EventConsumers::class)->run();
+    Outbound::dispatch('2026-11-14 12:01');
+    $roomId = (string) CompanyContext::run($scene->company->id, fn () => Room::query()->where('person_id', $scene->customerId)->value('id'));
+    $held = Outbound::outgoing($scene->company, $roomId)[0];
+    Outbound::dispatch('2026-11-16 08:00');
+
+    expect(Outbound::zulu($held->valid_until))->toBe('2026-11-16 11:00')
+        ->and(Outbound::zulu($held->held_until))->toBe('2026-11-16 07:00')
+        ->and(Outbound::outgoing($scene->company, $roomId)[0]->status)->toBe(OutboundStatus::Sent);
+});
+
 it('odmítnutí připomínky hranicí je výsledek: firma se neodloží a druhá připomínka nevznikne', function () {
     $scene = Appointments::scene();
     $scene->held($scene->tradesman(), Appointments::slot('2026-11-11 09:00'));

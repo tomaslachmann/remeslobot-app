@@ -4,6 +4,7 @@ namespace Tests\Support;
 
 use App\Domain\Actions\Actor;
 use App\Domain\Actions\Result;
+use App\Domain\Appointments\Reminders\ReminderTemplate as AppointmentReminder;
 use App\Domain\Company\Company;
 use App\Domain\People\ReplyMode;
 use App\Domain\Proposals\Proposal;
@@ -20,6 +21,8 @@ use App\Domain\Rooms\RoomsServiceProvider;
 use App\Domain\Sms\Drivers\Fake\FakeSmsSender;
 use App\Domain\Steps\AssistantStep;
 use App\Support\Tenancy\CompanyContext;
+use App\Support\Time\TimeRange;
+use App\Support\Time\Timezone;
 use Carbon\Carbon;
 use Carbon\CarbonImmutable;
 use DateTimeInterface;
@@ -117,6 +120,17 @@ final class Outbound
         $customer = self::customer($company, $channel);
 
         return self::queued($company, self::send($company, $customer['room'], new ReminderTemplate, InitiatedBy::Assistant));
+    }
+
+    /**
+     * Připomínka termínu (modul Appointments) k termínu v pondělí 9. 11. 2026 v 9:00 s lhůtou na
+     * potvrzení `$validUntil` (čas firmy): okno i o víkendu, platnost do lhůty.
+     */
+    public static function appointmentReminder(string $validUntil): AppointmentReminder
+    {
+        $start = CarbonImmutable::parse('2026-11-09 09:00', 'Europe/Prague');
+
+        return new AppointmentReminder(new TimeRange($start, $start->addHour()), Timezone::fromName('Europe/Prague'), CarbonImmutable::parse($validUntil, 'Europe/Prague'));
     }
 
     /** Okamžik v UTC na minuty (`2026-11-04 07:00`), ať jdou časy porovnat čitelně. */

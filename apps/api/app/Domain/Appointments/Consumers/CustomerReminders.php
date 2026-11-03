@@ -32,6 +32,12 @@ final readonly class CustomerReminders implements Consumer
 {
     public function __construct(private CustomerOutbox $outbox) {}
 
+    /** Začátek klíče připomínky termínu; podle něj ji najde i posun lhůty ({@see ReminderValidity}). */
+    public static function key(string $appointmentId): string
+    {
+        return "appointment:{$appointmentId}:reminder";
+    }
+
     public function name(): string
     {
         return 'appointments.customer_reminders';
@@ -60,7 +66,7 @@ final readonly class CustomerReminders implements Consumer
             $roomId,
             new ReminderTemplate($appointment->days()->firstOrFail()->during(), Company::current()->timezone, $appointment->hold_expires_at),
             InitiatedBy::Assistant,
-            "appointment:{$appointment->id}:reminder:{$event->id}",
+            self::key($appointment->id).":{$event->id}",
         );
     }
 }

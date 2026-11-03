@@ -60,21 +60,22 @@ it('dispečer spadne hned po stažení: otázku „Poslat i tak?“ založí kon
 });
 
 it('e-mail po 24 h, „Poslat i tak?“, souhlas a pak strop: druhé stažení téže zprávy má vlastní krok a firmu neodloží', function () {
+    // Hodiny testu daleko od skutečného data: den otázky musí být den převzetí, ne den, kdy událost zapsala databáze.
     $a = Firmy::vytvor('Hájek podlahy');
-    Outbound::at('2026-11-03 10:00');
+    Outbound::at('2030-11-05 10:00');
     $customer = Outbound::customer($a, 'email');
     $old = Outbound::queued($a, Outbound::send($a, $customer['room'], new ReminderTemplate, InitiatedBy::Assistant));
-    Outbound::at('2026-11-04 10:00');
+    Outbound::at('2030-11-06 10:00');
     foreach (range(1, 3) as $ignored) {
         Outbound::send($a, $customer['room'], new ReminderTemplate, InitiatedBy::Assistant);
     }
-    Outbound::dispatch('2026-11-04 10:05');
+    Outbound::dispatch('2030-11-06 10:05');
     settleWithdrawals();
     $asked = Outbound::proposals($a)[0];
 
     Proposals::answer($a, Proposals::tradesman($a), $asked->id, ['decision' => 'approve']);
     settleWithdrawals();
-    Outbound::dispatch('2026-11-04 10:06');
+    Outbound::dispatch('2030-11-06 10:06');
     settleWithdrawals();
     $discarded = array_values(array_filter(Outbound::steps($a), fn ($step) => $step->kind === StepKind::Discarded && ($step->result['message_id'] ?? null) === $old->id));
 
@@ -84,7 +85,7 @@ it('e-mail po 24 h, „Poslat i tak?“, souhlas a pak strop: druhé stažení t
         ->and(array_map(fn ($step) => $step->result['reason'], $discarded))->toBe(['expired', 'initiated_limit'])
         ->and($limit)->toHaveCount(1)
         ->and($limit[0])->type->toBe('question')->subject_id->toBe($customer['room'])
-        ->and($limit[0]->payload)->toEqual(['kind' => 'initiated_limit', 'local_date' => '2026-11-04', 'limit' => 3])
+        ->and($limit[0]->payload)->toEqual(['kind' => 'initiated_limit', 'local_date' => '2030-11-06', 'limit' => 3])
         ->and(DB::connection(Connections::OWNER)->table('event_consumer_blocks')->where('company_id', $a->id)->count())->toBe(0);
 });
 

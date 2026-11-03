@@ -31,6 +31,7 @@ use App\Domain\Rooms\Outbound\OutboundQueue;
 use App\Domain\Rooms\Outbound\Questions\AskTradesman;
 use App\Domain\Rooms\Outbound\Questions\Limit\LimitQuestion;
 use App\Domain\Rooms\Outbound\Questions\Resend\ResendQuestion;
+use App\Domain\Rooms\Outbound\Questions\Weekend\WeekendQuestion;
 use App\Domain\Rooms\Outbound\Questions\WithdrawalQuestion;
 use App\Domain\Rooms\Outbound\Questions\WithdrawalQuestions;
 use App\Domain\Rooms\Outbound\Rechecks\CustomerWrote\CustomerWroteRecheck;
@@ -90,7 +91,7 @@ final class RoomsServiceProvider extends ServiceProvider
         $this->app->bind(Transports::class, fn (Application $app) => new Transports($app->tagged(self::TRANSPORTS), $app->make(Channels::class)));
         $this->app->tag([CustomerWroteRecheck::class], self::RECHECKS);
         $this->app->bind(Rechecks::class, fn (Application $app) => new Rechecks($app->tagged(self::RECHECKS)));
-        $this->app->tag([LimitQuestion::class, ResendQuestion::class], self::QUESTIONS);
+        $this->app->tag([LimitQuestion::class, ResendQuestion::class, WeekendQuestion::class], self::QUESTIONS);
         $this->app->bind(WithdrawalQuestions::class, fn (Application $app) => new WithdrawalQuestions($app->tagged(self::QUESTIONS)));
         $this->app->tag([CompanyWindow::class, WeekendWindow::class], self::WINDOWS);
         $this->app->bind(MessageWindows::class, fn (Application $app) => new MessageWindows($app->tagged(self::WINDOWS)));

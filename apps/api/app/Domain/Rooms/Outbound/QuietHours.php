@@ -4,9 +4,7 @@ namespace App\Domain\Rooms\Outbound;
 
 use App\Domain\Company\Company;
 use App\Domain\Rooms\Outbound\Settings\InitiationWindow;
-use App\Domain\Rooms\Outbound\Windows\Company\CompanyWindow;
 use App\Domain\Rooms\Outbound\Windows\MessageWindow;
-use App\Domain\Rooms\Outbound\Windows\MessageWindows;
 use App\Support\Time\HolidayCalendar;
 use App\Support\Time\NoHolidays;
 use App\Support\Time\WorkingHours;
@@ -24,16 +22,15 @@ final readonly class QuietHours
     /** Bezpečnostní mez hledání průniku okna a zdi; skutečná okna se protnou za pár kroků. */
     private const int MAX_STEPS = 32;
 
-    public function __construct(private HolidayCalendar $holidays, private MessageWindows $windows) {}
+    public function __construct(private HolidayCalendar $holidays) {}
 
     /**
      * Nejbližší okamžik od `$now` (včetně), kdy smí zahajovaná zpráva odejít: `$now`, když
      * tiché hodiny nejsou; `null`, když okno do roka nezačne (řemeslník zahajování vypnul).
-     * Firma je z aktivního kontextu, `$window` je jméno okna zprávy.
+     * Firma je z aktivního kontextu, `$window` je okno zprávy ({@see MessageWindow::of()}).
      */
-    public function opensAt(Company $company, CarbonImmutable $now, string $window = CompanyWindow::NAME): ?CarbonImmutable
+    public function opensAt(Company $company, CarbonImmutable $now, WorkingHours $window): ?CarbonImmutable
     {
-        $window = $this->windows->get($window)->of($company);
         $wall = self::wall($company);
         $at = $now;
 
@@ -48,6 +45,15 @@ final readonly class QuietHours
         }
 
         return null;
+    }
+
+    /**
+     * Do kdy zpráva počká: na otevření okna, nejdéle do konce své platnosti. Po ní ji převzetí
+     * stáhne, takže zpráva po platnosti nevisí ve frontě jako čekající (review #186, kolo 4, L-4).
+     */
+    public static function holdUntil(CarbonImmutable $opensAt, ?CarbonImmutable $validUntil): CarbonImmutable
+    {
+        return $validUntil !== null && $validUntil < $opensAt ? $validUntil : $opensAt;
     }
 
     /** Kdy zahajovaná zpráva mimo zeď smí odejít: denně 06:00–22:00 času firmy, i ve svátek. */

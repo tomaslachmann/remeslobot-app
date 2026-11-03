@@ -57,7 +57,7 @@ return new class extends Migration
         // projde i na naplněné databázi.
         DB::statement(<<<'SQL'
             update room_messages m
-            set status = 'sent', initiated_by = 'reply', dispatch_after = m.created_at,
+            set status = 'sent', initiated_by = 'reply', dispatch_after = m.created_at, send_window = 'company',
                 local_date = (m.created_at at time zone c.timezone)::date
             from companies c
             where c.id = m.company_id and m.direction = 'outbound' and m.status is null
@@ -69,8 +69,8 @@ return new class extends Migration
         DB::statement(<<<'SQL'
             alter table room_messages add constraint room_messages_outbound_check check (
                 case direction
-                    when 'inbound' then status is null and initiated_by is null and dispatch_after is null and local_date is null
-                    else status is not null and initiated_by is not null and dispatch_after is not null and local_date is not null
+                    when 'inbound' then status is null and initiated_by is null and dispatch_after is null and local_date is null and send_window is null
+                    else status is not null and initiated_by is not null and dispatch_after is not null and local_date is not null and send_window is not null
                 end
             )
             SQL);
@@ -113,6 +113,8 @@ return new class extends Migration
             $table->unique('company_id');
             // Kdy parťák smí zákazníkovi sám zahájit zprávu (pracovní doba po dnech v týdnu).
             $table->jsonb('initiation_window');
+            // Privilegium: smí připomínka termínu o víkendu, který řemeslník v okně zakázal? `null` = neodpověděl. TODO(#194)
+            $table->boolean('weekend_reminders')->nullable();
             $table->unsignedInteger('version')->default(1);
             $table->timestampsTz();
         });

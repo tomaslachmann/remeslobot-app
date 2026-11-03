@@ -40,7 +40,6 @@ final class CompanyDetailsController extends Controller
      * a registr, který neodpovídá, `register_unavailable`: pak zbývají údaje řečené ručně.
      * Zastaralá verze je 409.
      */
-    #[Response(422, 'Neplatný vstup (`errors`), nebo odmítnutí s kódem (`code`).', type: 'array{message: string, errors: array<string, list<string>>}|array{code: string, message: string}')]
     #[Response(429, 'Příliš mnoho dotazů do registru (`rate_limited`).', type: 'array{message: string, code: string, retry_after: int|null}')]
     public function fromRegister(RegisterDetailsRequest $request, RegisterSearch $search, Actions $actions, string $company): CompanyDetailsResource|JsonResponse
     {
@@ -56,7 +55,6 @@ final class CompanyDetailsController extends Controller
      * IČO je nepovinné a registr se na ně neptá, ověří se jen tvar a kontrolní číslice.
      * Zastaralá verze je 409.
      */
-    #[Response(422, 'Neplatný vstup (`errors`), nebo odmítnutí s kódem (`code`).', type: 'array{message: string, errors: array<string, list<string>>}|array{code: string, message: string}')]
     public function update(CompanyDetailsRequest $request, Actions $actions, string $company): CompanyDetailsResource|JsonResponse
     {
         return $this->confirm($request, $actions, $company, $request->details(), $request->integer('version'));

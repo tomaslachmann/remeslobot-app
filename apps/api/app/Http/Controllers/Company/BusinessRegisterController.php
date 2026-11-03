@@ -18,7 +18,6 @@ final class BusinessRegisterController extends Controller
      * neodpovídá, odpověď je pořád 200 se stavem, aby seznámení mohlo pokračovat jinou cestou.
      * Neplatné IČO je odmítnutí `invalid_ico`. Na registr se čeká mimo transakci.
      */
-    #[Response(422, 'Neplatný vstup (`errors`), nebo odmítnutí s kódem (`code`).', type: 'array{message: string, errors: array<string, list<string>>}|array{code: string, message: string}')]
     #[Response(429, 'Příliš mnoho dotazů do registru (`rate_limited`).', type: 'array{message: string, code: string, retry_after: int|null}')]
     public function __invoke(BusinessRegisterSearchRequest $request, RegisterSearch $search): LookupResource
     {

@@ -61,6 +61,7 @@ it('registrace se starou verzí nebo nesedícím otiskem je odmítnutá a kód p
     [$rejected, $phone, $code] = registerAccepting($this, $change);
 
     $rejected->assertStatus(422)->assertJsonPath('code', 'consents_outdated');
+    Kontrakt::odpovida($rejected, 'POST', '/auth/{method}');
     expect(DB::scalar('select public.find_user_id_by_phone(?)', [PhoneNumbers::normalize($phone)]))->toBeNull();
     SignIns::withCode($this, $phone, $code, SignIns::CONSENTS)->assertCreated();
 })->with([
@@ -74,6 +75,7 @@ it('bez textů obrazovky registrace registrace neskončí', function () {
     [$rejected] = registerAccepting($this, fn (array $given) => array_diff_key($given, ['registration_texts' => true]));
 
     $rejected->assertStatus(422)->assertJsonPath('code', 'consents_required');
+    Kontrakt::odpovida($rejected, 'POST', '/auth/{method}');
 });
 
 it('tvar přijetí hlídá validace: souhlas dvakrát, otisk jiného tvaru, bez otisku nebo jako samotné jméno', function (Closure $change, string $field) {

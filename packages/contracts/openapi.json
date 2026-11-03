@@ -58,53 +58,6 @@
                             }
                         }
                     },
-                    "422": {
-                        "description": "Neplatn\u00fd vstup (`errors`), nebo odm\u00edtnut\u00ed s k\u00f3dem (`code`).",
-                        "content": {
-                            "application/json": {
-                                "schema": {
-                                    "anyOf": [
-                                        {
-                                            "type": "object",
-                                            "properties": {
-                                                "message": {
-                                                    "type": "string"
-                                                },
-                                                "errors": {
-                                                    "type": "object",
-                                                    "additionalProperties": {
-                                                        "type": "array",
-                                                        "items": {
-                                                            "type": "string"
-                                                        }
-                                                    }
-                                                }
-                                            },
-                                            "required": [
-                                                "message",
-                                                "errors"
-                                            ]
-                                        },
-                                        {
-                                            "type": "object",
-                                            "properties": {
-                                                "code": {
-                                                    "type": "string"
-                                                },
-                                                "message": {
-                                                    "type": "string"
-                                                }
-                                            },
-                                            "required": [
-                                                "code",
-                                                "message"
-                                            ]
-                                        }
-                                    ]
-                                }
-                            }
-                        }
-                    },
                     "429": {
                         "description": "P\u0159\u00edli\u0161 mnoho dotaz\u016f do registru (`rate_limited`).",
                         "content": {
@@ -129,6 +82,43 @@
                                         "message",
                                         "code",
                                         "retry_after"
+                                    ]
+                                }
+                            }
+                        }
+                    },
+                    "422": {
+                        "description": "Neplatn\u00fd vstup nebo odm\u00edtnut\u00ed s k\u00f3dem.",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "anyOf": [
+                                        {
+                                            "type": "object",
+                                            "properties": {
+                                                "message": {
+                                                    "type": "string",
+                                                    "description": "Errors overview."
+                                                },
+                                                "errors": {
+                                                    "type": "object",
+                                                    "description": "A detailed description of each field that failed validation.",
+                                                    "additionalProperties": {
+                                                        "type": "array",
+                                                        "items": {
+                                                            "type": "string"
+                                                        }
+                                                    }
+                                                }
+                                            },
+                                            "required": [
+                                                "message",
+                                                "errors"
+                                            ]
+                                        },
+                                        {
+                                            "$ref": "#/components/schemas/Rejection"
+                                        }
                                     ]
                                 }
                             }
@@ -260,7 +250,7 @@
                         }
                     },
                     "422": {
-                        "description": "Neplatn\u00fd vstup (`errors`), nebo odm\u00edtnut\u00ed s k\u00f3dem (`code`).",
+                        "description": "Neplatn\u00fd vstup nebo odm\u00edtnut\u00ed s k\u00f3dem.",
                         "content": {
                             "application/json": {
                                 "schema": {
@@ -269,10 +259,12 @@
                                             "type": "object",
                                             "properties": {
                                                 "message": {
-                                                    "type": "string"
+                                                    "type": "string",
+                                                    "description": "Errors overview."
                                                 },
                                                 "errors": {
                                                     "type": "object",
+                                                    "description": "A detailed description of each field that failed validation.",
                                                     "additionalProperties": {
                                                         "type": "array",
                                                         "items": {
@@ -287,19 +279,7 @@
                                             ]
                                         },
                                         {
-                                            "type": "object",
-                                            "properties": {
-                                                "code": {
-                                                    "type": "string"
-                                                },
-                                                "message": {
-                                                    "type": "string"
-                                                }
-                                            },
-                                            "required": [
-                                                "code",
-                                                "message"
-                                            ]
+                                            "$ref": "#/components/schemas/Rejection"
                                         }
                                     ]
                                 }
@@ -370,53 +350,6 @@
                             }
                         }
                     },
-                    "422": {
-                        "description": "Neplatn\u00fd vstup (`errors`), nebo odm\u00edtnut\u00ed s k\u00f3dem (`code`).",
-                        "content": {
-                            "application/json": {
-                                "schema": {
-                                    "anyOf": [
-                                        {
-                                            "type": "object",
-                                            "properties": {
-                                                "message": {
-                                                    "type": "string"
-                                                },
-                                                "errors": {
-                                                    "type": "object",
-                                                    "additionalProperties": {
-                                                        "type": "array",
-                                                        "items": {
-                                                            "type": "string"
-                                                        }
-                                                    }
-                                                }
-                                            },
-                                            "required": [
-                                                "message",
-                                                "errors"
-                                            ]
-                                        },
-                                        {
-                                            "type": "object",
-                                            "properties": {
-                                                "code": {
-                                                    "type": "string"
-                                                },
-                                                "message": {
-                                                    "type": "string"
-                                                }
-                                            },
-                                            "required": [
-                                                "code",
-                                                "message"
-                                            ]
-                                        }
-                                    ]
-                                }
-                            }
-                        }
-                    },
                     "429": {
                         "description": "P\u0159\u00edli\u0161 mnoho dotaz\u016f do registru (`rate_limited`).",
                         "content": {
@@ -441,6 +374,43 @@
                                         "message",
                                         "code",
                                         "retry_after"
+                                    ]
+                                }
+                            }
+                        }
+                    },
+                    "422": {
+                        "description": "Neplatn\u00fd vstup nebo odm\u00edtnut\u00ed s k\u00f3dem.",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "anyOf": [
+                                        {
+                                            "type": "object",
+                                            "properties": {
+                                                "message": {
+                                                    "type": "string",
+                                                    "description": "Errors overview."
+                                                },
+                                                "errors": {
+                                                    "type": "object",
+                                                    "description": "A detailed description of each field that failed validation.",
+                                                    "additionalProperties": {
+                                                        "type": "array",
+                                                        "items": {
+                                                            "type": "string"
+                                                        }
+                                                    }
+                                                }
+                                            },
+                                            "required": [
+                                                "message",
+                                                "errors"
+                                            ]
+                                        },
+                                        {
+                                            "$ref": "#/components/schemas/Rejection"
+                                        }
                                     ]
                                 }
                             }
@@ -686,7 +656,41 @@
                         }
                     },
                     "422": {
-                        "$ref": "#/components/responses/ValidationException"
+                        "description": "Neplatn\u00fd vstup nebo odm\u00edtnut\u00ed s k\u00f3dem.",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "anyOf": [
+                                        {
+                                            "type": "object",
+                                            "properties": {
+                                                "message": {
+                                                    "type": "string",
+                                                    "description": "Errors overview."
+                                                },
+                                                "errors": {
+                                                    "type": "object",
+                                                    "description": "A detailed description of each field that failed validation.",
+                                                    "additionalProperties": {
+                                                        "type": "array",
+                                                        "items": {
+                                                            "type": "string"
+                                                        }
+                                                    }
+                                                }
+                                            },
+                                            "required": [
+                                                "message",
+                                                "errors"
+                                            ]
+                                        },
+                                        {
+                                            "$ref": "#/components/schemas/Rejection"
+                                        }
+                                    ]
+                                }
+                            }
+                        }
                     }
                 }
             }
@@ -862,7 +866,41 @@
                         }
                     },
                     "422": {
-                        "$ref": "#/components/responses/ValidationException"
+                        "description": "Neplatn\u00fd vstup nebo odm\u00edtnut\u00ed s k\u00f3dem.",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "anyOf": [
+                                        {
+                                            "type": "object",
+                                            "properties": {
+                                                "message": {
+                                                    "type": "string",
+                                                    "description": "Errors overview."
+                                                },
+                                                "errors": {
+                                                    "type": "object",
+                                                    "description": "A detailed description of each field that failed validation.",
+                                                    "additionalProperties": {
+                                                        "type": "array",
+                                                        "items": {
+                                                            "type": "string"
+                                                        }
+                                                    }
+                                                }
+                                            },
+                                            "required": [
+                                                "message",
+                                                "errors"
+                                            ]
+                                        },
+                                        {
+                                            "$ref": "#/components/schemas/Rejection"
+                                        }
+                                    ]
+                                }
+                            }
+                        }
                     }
                 },
                 "security": []
@@ -1029,7 +1067,41 @@
                         }
                     },
                     "422": {
-                        "$ref": "#/components/responses/ValidationException"
+                        "description": "Neplatn\u00fd vstup nebo odm\u00edtnut\u00ed s k\u00f3dem.",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "anyOf": [
+                                        {
+                                            "type": "object",
+                                            "properties": {
+                                                "message": {
+                                                    "type": "string",
+                                                    "description": "Errors overview."
+                                                },
+                                                "errors": {
+                                                    "type": "object",
+                                                    "description": "A detailed description of each field that failed validation.",
+                                                    "additionalProperties": {
+                                                        "type": "array",
+                                                        "items": {
+                                                            "type": "string"
+                                                        }
+                                                    }
+                                                }
+                                            },
+                                            "required": [
+                                                "message",
+                                                "errors"
+                                            ]
+                                        },
+                                        {
+                                            "$ref": "#/components/schemas/Rejection"
+                                        }
+                                    ]
+                                }
+                            }
+                        }
                     }
                 },
                 "security": []
@@ -1460,6 +1532,28 @@
                     "ceased_on"
                 ],
                 "title": "RegisteredBusinessResource"
+            },
+            "Rejection": {
+                "type": "object",
+                "properties": {
+                    "code": {
+                        "type": "string"
+                    },
+                    "message": {
+                        "type": "string"
+                    },
+                    "retry_after": {
+                        "type": [
+                            "integer",
+                            "null"
+                        ]
+                    }
+                },
+                "required": [
+                    "code",
+                    "message"
+                ],
+                "title": "Rejection"
             },
             "SignInRequest": {
                 "type": "object",

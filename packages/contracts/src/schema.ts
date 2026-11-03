@@ -127,6 +127,33 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/legal-documents": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Aktuální právní dokumenty k registraci
+         * @description Povinné souhlasy (`consents`), texty obrazovky registrace (`registration_texts`) a ostatní
+         *     dokumenty k přečtení (`documents`, například informace o zpracování údajů), každý
+         *     s verzí, jazykem, otiskem a zněním. Texty obrazovky jsou navíc rozložené na sekce
+         *     (`registration_texts.sections`): nadpis, vysvětlení, políčko ke každému souhlasu podle
+         *     jména, informace pod políčky a tlačítko. Registrace (`POST /auth/{method}`) pošle ke každému
+         *     souhlasu jeho `name`, `version` a `hash` a k textům obrazovky jejich `version` a `hash`;
+         *     když se mezitím znění změní, dostane `consents_outdated` a má dokumenty načíst znovu.
+         *     Veřejné, bez přihlášení.
+         */
+        get: operations["legal-documents"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/me": {
         parameters: {
             query?: never;
@@ -331,6 +358,19 @@ export interface components {
             id_token?: string;
             nonce?: string;
         };
+        /** LegalDocumentResource */
+        LegalDocumentResource: {
+            /** @description Jméno dokumentu; u souhlasu jde do `consents[].name` při registraci. */
+            name: string;
+            /** @description Verze znění, například `2026-11-03.1`; posílá se zpět při registraci. */
+            version: string;
+            /** @description Jazyk znění (`cs`). */
+            language: string;
+            /** @description Otisk znění: SHA-256 nad UTF-8 bajty `content`, hex malými písmeny; posílá se zpět při registraci. */
+            hash: string;
+            /** @description Znění v Markdownu. */
+            content: string;
+        };
         /** LookupResource */
         LookupResource: {
             /** @enum {string} */
@@ -367,6 +407,37 @@ export interface components {
             established_on: string | null;
             ceased_on: string | null;
         };
+        /** RegistrationScreenTextsResource */
+        RegistrationScreenTextsResource: {
+            /** @description Nadpis obrazovky; prostý text, ne Markdown. */
+            title: string;
+            /** @description Vysvětlení pod nadpisem; prostý text, ne Markdown. */
+            explanation: string;
+            /** @description Popisek nezaškrtnutého políčka každého povinného souhlasu; `name` je jméno souhlasu z `consents`, `label` prostý text, ne Markdown. */
+            consents: {
+                name: string;
+                label: string;
+            }[];
+            /** @description Informace pod políčky; prostý text, ne Markdown. */
+            note: string;
+            /** @description Text tlačítka; prostý text, ne Markdown. */
+            submit: string;
+        };
+        /** RegistrationTextsResource */
+        RegistrationTextsResource: {
+            /** @description Jméno dokumentu; u souhlasu jde do `consents[].name` při registraci. */
+            name: string;
+            /** @description Verze znění, například `2026-11-03.1`; posílá se zpět při registraci. */
+            version: string;
+            /** @description Jazyk znění (`cs`). */
+            language: string;
+            /** @description Otisk znění: SHA-256 nad UTF-8 bajty `content`, hex malými písmeny; posílá se zpět při registraci. */
+            hash: string;
+            /** @description Znění v Markdownu. */
+            content: string;
+            /** @description Sekce obrazovky rozložené podle strojových klíčů znění; každá sekce je prostý text, ne Markdown. */
+            sections: components["schemas"]["RegistrationScreenTextsResource"];
+        };
         /**
          * SignInRequest
          * @description Přihlášení libovolným způsobem: údaje podle modulu způsobu ({@see CredentialsRules}),
@@ -386,7 +457,7 @@ export interface components {
             };
             /**
              * @description Jen nový uživatel: každý povinný souhlas jednou (jméno se nesmí opakovat), s verzí
-             *     a otiskem znění, které viděl (endpoint dokumentů, #179). Jiné než aktuální znění
+             *     a otiskem znění, které viděl (`GET /legal-documents`, #179). Jiné než aktuální znění
              *     registrace odmítne (`consents_outdated`).
              */
             consents?: {
@@ -721,6 +792,29 @@ export interface operations {
                     "application/json": {
                         /** @constant */
                         status: "ok";
+                    };
+                };
+            };
+        };
+    };
+    "legal-documents": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        consents: components["schemas"]["LegalDocumentResource"][];
+                        registration_texts: components["schemas"]["RegistrationTextsResource"];
+                        documents: components["schemas"]["LegalDocumentResource"][];
                     };
                 };
             };

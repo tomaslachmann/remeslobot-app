@@ -2,5 +2,6 @@
     "app/Domain/Users/Consents/AiAssistant/texts/2026-11-03.1.cs.md": "a8ad5657ac821e84c985b2fcf61dab3c73304b61f64008801eb45ac6e58c6f16",
     "app/Domain/Users/Consents/Terms/texts/2026-11-03.1.cs.md": "d7a637562e0b48fec75550942991bc08c5b5cd260fe74da1e2518d83d24b0d2b",
     "app/Domain/Users/LegalDocuments/PrivacyNotice/texts/2026-11-03.1.cs.md": "2323347eccea43fdf0bfa76883d11413db0fef221d97a31c5415b6cb0b0f654b",
-    "app/Domain/Users/LegalDocuments/RegistrationTexts/texts/2026-11-03.1.cs.md": "5ee74c4f2e4558d2e92063478b5907c831031dc4838fe56115a66b3406e23842"
+    "app/Domain/Users/LegalDocuments/RegistrationTexts/texts/2026-11-03.1.cs.md": "5ee74c4f2e4558d2e92063478b5907c831031dc4838fe56115a66b3406e23842",
+    "app/Domain/Users/LegalDocuments/RegistrationTexts/texts/2026-11-03.2.cs.md": "4ae86b1b19667f7c0c994131a5b5559feabc6b99ef33361ae81d39d49e33fbf5"
 }

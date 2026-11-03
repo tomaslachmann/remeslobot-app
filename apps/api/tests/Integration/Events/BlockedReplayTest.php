@@ -1,0 +1,92 @@
+<?php
+
+use App\Domain\Actions\Actions;
+use App\Domain\Actions\Actor;
+use App\Domain\Events\EventConsumers;
+use App\Domain\Events\EventLog;
+use App\Support\Tenancy\CompanyContext;
+use App\Support\Tenancy\Connections;
+use App\Support\Tenancy\Roles;
+use Illuminate\Support\Facades\DB;
+use Illuminate\Support\Facades\Exceptions;
+use Tests\Support\Akce\Pocitadlo;
+use Tests\Support\AppProcess;
+use Tests\Support\CistaDatabaze;
+use Tests\Support\Events\RecordingConsumer;
+use Tests\Support\Events\RecordTestEvent;
+use Tests\Support\Events\TestEvents;
+use Tests\Support\Firmy;
+
+uses(CistaDatabaze::class);
+
+beforeEach(fn () => TestEvents::register());
+
+it('souběžní workeři přehrají odloženou událost jen jednou', function () {
+    [$company] = Firmy::dve();
+    $consumer = new EventConsumers([new RecordingConsumer], app(EventLog::class));
+    $consumer->run();
+    app(Actions::class)->run(Actor::system($company->id), new RecordTestEvent(1));
+    Exceptions::fake();
+    RecordingConsumer::$failOn = 1;
+    for ($i = 0; $i < 3; $i++) {
+        DB::connection(Connections::OWNER)->update("update event_consumers set retry_at = null where name = 'test.recording'");
+        $consumer->run();
+    }
+    expect($consumer->retry('test.recording', $company->id))->toBeTrue();
+    $script = <<<'SCRIPT'
+        Tests\Support\Events\TestEvents::register();
+        Tests\Support\Events\RecordingConsumer::$effect = function ($event) {
+            if ($event->is(Tests\Support\Events\TestEvent::class)) {
+                app(App\Domain\Actions\Actions::class)->run(App\Domain\Actions\Actor::system($event->companyId), new Tests\Support\Akce\Pocitadlo);
+            }
+        };
+        (new App\Domain\Events\EventConsumers([new Tests\Support\Events\RecordingConsumer], app(App\Domain\Events\EventLog::class)))->run();
+        SCRIPT;
+    $processes = [AppProcess::start($script), AppProcess::start($script)];
+    foreach ($processes as $process) {
+        $process->wait();
+        expect($process->isSuccessful())->toBeTrue($process->getErrorOutput());
+    }
+    expect(CompanyContext::run($company->id, fn () => DB::table('action_invocations')->where('command_type', Pocitadlo::class)->count()))->toBe(1)
+        ->and($consumer->blocked())->toBe([]);
+});
+
+it('provozní funkce poskytuje jen technický stav bez obsahu a není veřejná', function () {
+    [$company] = Firmy::dve();
+    $consumer = new EventConsumers([new RecordingConsumer], app(EventLog::class));
+    $consumer->run();
+    app(Actions::class)->run(Actor::system($company->id), new RecordTestEvent(1));
+    Exceptions::fake();
+    RecordingConsumer::$failOn = 1;
+    for ($i = 0; $i < 3; $i++) {
+        DB::connection(Connections::OWNER)->update("update event_consumers set retry_at = null where name = 'test.recording'");
+        $consumer->run();
+    }
+    $function = 'event_consumer_block_positions(text,boolean,integer,integer)';
+    $rows = $consumer->blocked();
+    expect($consumer->blocked(1, 1))->toBe([])
+        ->and(array_keys((array) $rows[0]))->toBe(['id', 'company_id', 'consumer', 'failed_seq', 'failures', 'retry_at', 'event_id'])
+        ->and(DB::scalar('select has_function_privilege(?, ?, ?)', [Roles::RETENTION, $function, 'execute']))->toBeFalse()
+        ->and(DB::scalar('select prosecdef from pg_proc where oid = ?::regprocedure', [$function]))->toBeTrue();
+});
+
+it('kurzor odložené firmy z jiného clusteru nesmaže ani neposune', function () {
+    [$company] = Firmy::dve();
+    $consumer = new EventConsumers([new RecordingConsumer], app(EventLog::class));
+    $consumer->run();
+    app(Actions::class)->run(Actor::system($company->id), new RecordTestEvent(1));
+    Exceptions::fake();
+    RecordingConsumer::$failOn = 1;
+    for ($i = 0; $i < 3; $i++) {
+        DB::connection(Connections::OWNER)->update("update event_consumers set retry_at = null where name = 'test.recording'");
+        $consumer->run();
+    }
+    DB::connection(Connections::OWNER)->update(<<<'SQL'
+        update event_consumer_blocks set retry_at = now() - interval '1 second',
+            last_tx_id = (pg_snapshot_xmax(pg_current_snapshot())::text::numeric + 1000)::text::xid8
+        SQL);
+    RecordingConsumer::$failOn = null;
+    $consumer->run();
+    expect($consumer->blocked())->toHaveCount(1)->and(RecordingConsumer::$processed)->toHaveCount(2);
+    Exceptions::assertReported(fn (LogicException $e) => str_contains($e->getMessage(), 'cursor from another cluster'));
+});

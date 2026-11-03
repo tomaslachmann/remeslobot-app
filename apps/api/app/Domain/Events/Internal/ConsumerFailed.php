@@ -6,7 +6,7 @@ use RuntimeException;
 use Throwable;
 
 /**
- * Konzument událost nezpracoval; kurzor zůstal před ní a další běh to zkusí znovu.
+ * Konzument událost nezpracoval; opakování proběhne s odkladem.
  */
 final class ConsumerFailed extends RuntimeException
 {

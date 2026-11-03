@@ -5,6 +5,7 @@ namespace App\Domain\Events\Internal;
 use App\Domain\Events\StartFrom;
 use App\Support\Retry\Backoff;
 use Illuminate\Support\Facades\DB;
+use LogicException;
 use stdClass;
 
 /**
@@ -30,6 +31,33 @@ final class Cursor
         $row = DB::selectOne(
             'select last_tx_id::text as tx_id, last_seq as seq from event_consumers where name = ? and (retry_at is null or retry_at <= now())',
             [$consumer],
+        );
+
+        return $row instanceof stdClass ? self::position($row) : null;
+    }
+
+    /** Aktuální globální kurzor i během odkladu. */
+    public static function current(string $consumer): ?Position
+    {
+        $row = DB::selectOne('select last_tx_id::text as tx_id, last_seq as seq from event_consumers where name = ?', [$consumer]);
+
+        return $row instanceof stdClass ? self::position($row) : null;
+    }
+
+    /** Staré kurzory z logické obnovy se nesmí použít ani k předčasnému uvolnění firmy. */
+    public static function assertSameCluster(Position $after, Position $through): void
+    {
+        if (DB::scalar('select ?::xid8 > pg_snapshot_xmax(pg_current_snapshot()) or ?::xid8 > pg_snapshot_xmax(pg_current_snapshot())', [$after->txId, $through->txId]) === true) {
+            throw new LogicException('Kurzor je z jiného clusteru (cursor from another cluster), viz README.');
+        }
+    }
+
+    /** První odložená událost firmy nejvýše po již zpracovaný globální kurzor (pod RLS). */
+    public static function companyPending(Position $after, Position $through): ?Position
+    {
+        $row = DB::selectOne(
+            'select tx_id::text as tx_id, seq, company_id from domain_events where (tx_id, seq) > (?::xid8, ?) and (tx_id, seq) <= (?::xid8, ?) order by tx_id, seq limit 1',
+            [$after->txId, $after->seq, $through->txId, $through->seq],
         );
 
         return $row instanceof stdClass ? self::position($row) : null;

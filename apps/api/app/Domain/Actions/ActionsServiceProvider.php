@@ -2,7 +2,9 @@
 
 namespace App\Domain\Actions;
 
+use App\Domain\Actions\Internal\EventConsumerBlocks\ActionBlockedWriter;
 use App\Domain\Actions\Internal\RejectAllSignatures;
+use App\Domain\Events\BlockedWriter;
 use App\Domain\Events\EventLog;
 use Illuminate\Contracts\Foundation\Application;
 use Illuminate\Support\ServiceProvider;
@@ -16,6 +18,7 @@ final class ActionsServiceProvider extends ServiceProvider
 
     public function register(): void
     {
+        $this->app->bind(BlockedWriter::class, ActionBlockedWriter::class);
         $this->app->bind(SignatureVerifier::class, RejectAllSignatures::class);
 
         $this->app->bind(Actions::class, function (Application $app): Actions {

@@ -27,3 +27,5 @@ Upřesnění implementace souborů (#146): stejný obsah se v rámci firmy uklá
 ### Uživatelské záznamy akcí (#100)
 
 Účet, přihlašovací identity, zařízení a `user_action_invocations` patří uživateli. Jejich výmaz či redakci provede privilegovaná role v rámci výmazu účtu; firma tyto záznamy nevidí. Firemní `action_invocations` zůstává firmě a nesmí obsahovat přihlašovací údaje účtu; ve firemní stopě po výmazu zůstane jen pseudonymní identifikátor podle pravidel výmazu. #96 umožňuje privilegované databázové roli mazat v mezích udělených práv; konkrétní postup výmazu a redakce implementuje #73.
+
+- Odložené firemní kurzory konzumentů (`event_consumer_blocks`, #128) odkazují složeným klíčem na událost: řízený výmaz události nebo firmy v #73 musí nejdřív odstranit její odpovídající odložené kurzory.

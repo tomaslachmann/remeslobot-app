@@ -2,7 +2,9 @@
 
 namespace App\Domain\Ai\Internal\Recording;
 
+use App\Domain\Ai\ModelFailed;
 use App\Domain\Ai\Reply;
+use App\Domain\Ai\Usage;
 use LogicException;
 use Throwable;
 
@@ -23,6 +25,7 @@ final readonly class CallMeasurement
         public int $latencyMs,
         public ?int $firstTextMs,
         public ?int $costMicroUsd,
+        private ?Usage $partialUsage = null,
     ) {}
 
     public static function replied(string $provider, string $model, Reply $reply, int $latencyMs, ?int $firstTextMs, ?int $costMicroUsd): self
@@ -30,9 +33,9 @@ final readonly class CallMeasurement
         return new self($provider, $model, $reply, null, $latencyMs, $firstTextMs, $costMicroUsd);
     }
 
-    public static function failed(string $provider, string $model, Throwable $error, int $latencyMs, ?int $firstTextMs): self
+    public static function failed(string $provider, string $model, Throwable $error, int $latencyMs, ?int $firstTextMs, ?Usage $usage = null, ?int $costMicroUsd = null): self
     {
-        return new self($provider, $model, null, $error, $latencyMs, $firstTextMs, null);
+        return new self($provider, $model, null, $error, $latencyMs, $firstTextMs, $costMicroUsd, $usage);
     }
 
     /**
@@ -40,9 +43,11 @@ final readonly class CallMeasurement
      */
     public function recordedAs(string $callId): self
     {
-        return $this->received === null
-            ? $this
-            : new self($this->provider, $this->model, $this->received->recordedAs($callId), $this->error, $this->latencyMs, $this->firstTextMs, $this->costMicroUsd);
+        return new self(
+            $this->provider, $this->model, $this->received?->recordedAs($callId),
+            $this->error instanceof ModelFailed ? $this->error->recordedAs($callId) : $this->error,
+            $this->latencyMs, $this->firstTextMs, $this->costMicroUsd, $this->partialUsage,
+        );
     }
 
     /**
@@ -50,7 +55,12 @@ final readonly class CallMeasurement
      */
     public function failedWith(Throwable $error): self
     {
-        return new self($this->provider, $this->model, $this->received, $error, $this->latencyMs, $this->firstTextMs, $this->costMicroUsd);
+        return new self($this->provider, $this->model, $this->received, $error, $this->latencyMs, $this->firstTextMs, $this->costMicroUsd, $this->partialUsage);
+    }
+
+    public function usage(): ?Usage
+    {
+        return $this->received === null ? $this->partialUsage : $this->received->usage;
     }
 
     /**

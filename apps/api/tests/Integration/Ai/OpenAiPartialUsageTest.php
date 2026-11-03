@@ -1,0 +1,45 @@
+<?php
+
+use App\Domain\Ai\Internal\Evals\EvalCase;
+use App\Domain\Ai\Internal\Evals\EvalRunner;
+use App\Domain\Ai\Internal\Evals\Expectations;
+use App\Domain\Ai\Internal\OpenAiResponses\OpenAiTranslator;
+use App\Domain\Ai\Internal\Provider\Images;
+use App\Domain\Ai\Internal\Provider\ProviderModel;
+use App\Domain\Ai\Internal\Recording\Pricing;
+use App\Domain\Ai\Internal\Recording\RecordingModel;
+use App\Domain\Ai\Message;
+use App\Domain\Ai\ModelFailed;
+use App\Domain\Ai\Prompt;
+use Illuminate\Support\Facades\Storage;
+use Tests\Support\CistaDatabaze;
+use Tests\Support\ModelCallRecords;
+use Tests\Support\RecordedTransport;
+
+uses(CistaDatabaze::class);
+
+it('u selhané odpovědi OpenAI přeloží i usage z poslední chybové události', function () {
+    $events = [
+        ['type' => 'response.in_progress', 'response' => ['usage' => ['input_tokens' => 500, 'output_tokens' => 10]]],
+        ['type' => 'response.failed', 'response' => [
+            'error' => ['message' => 'přerušeno'],
+            'usage' => ['input_tokens' => 1000, 'output_tokens' => 200, 'input_tokens_details' => ['cached_tokens' => 300, 'cache_write_tokens' => 100]],
+        ]],
+    ];
+    Storage::fake('images');
+    $translator = new OpenAiTranslator('test-model', 1024, new Images(Storage::disk('images')));
+    $inner = new ProviderModel('OpenAI', $translator, new RecordedTransport(sse($events)));
+    $rates = ['input' => 1, 'output' => 2, 'cache_read' => 0.1, 'cache_write_5m' => 1.25, 'cache_write_1h' => 2];
+    $model = new RecordingModel($inner, 'openai', 'test-model', new Pricing(['test-model' => $rates]));
+
+    expect(fn () => $model->reply(new Prompt('', [Message::user('Ahoj')], Prompt::PURPOSE_EVAL)))->toThrow(ModelFailed::class, 'přerušeno');
+    $call = ModelCallRecords::all()->sole();
+    expect($call->usage_state)->toBe('partial')
+        ->and([$call->input_tokens, $call->output_tokens, $call->cache_read_tokens, $call->cache_write_5m_tokens])->toBe([600, 200, 300, 100])
+        ->and($call->cost_microusd)->toBe(1155);
+
+    $case = new EvalCase('partial', '', new Prompt('', [Message::user('Ahoj')], Prompt::PURPOSE_EVAL), new Expectations);
+    $report = (new EvalRunner($model))->run([$case], 'test-model', 'openai');
+    expect($report['summary']['cost_microusd'])->toBe(1155)
+        ->and($report['cases'][0])->toMatchArray(['passed' => false, 'input_tokens' => 600, 'output_tokens' => 200, 'cost_microusd' => 1155]);
+});

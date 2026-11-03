@@ -42,7 +42,8 @@ use Throwable;
  * @property int $cache_read_tokens
  * @property int $cache_write_5m_tokens
  * @property int $cache_write_1h_tokens
- * @property int|null $cost_microusd
+ * @property int|null $cost_microusd cena dostupné usage; u partial nemusí být konečná
+ * @property string $usage_state unknown, partial nebo complete
  * @property int $latency_ms
  * @property int|null $first_text_ms
  * @property int $retention_days
@@ -89,7 +90,7 @@ final class ModelCall extends Model
         try {
             // I odpověď, která se nesmí použít: její tokeny a cena se utratily.
             $reply = $call->received();
-            $usage = $reply?->usage;
+            $usage = $call->usage();
             $write = fn (): string => self::on(Connections::LOG)->create([
                 'company_id' => $companyId,
                 'purpose' => $prompt->purpose,
@@ -106,6 +107,7 @@ final class ModelCall extends Model
                 'cache_write_5m_tokens' => $usage->cacheWrite5mTokens ?? 0,
                 'cache_write_1h_tokens' => $usage->cacheWrite1hTokens ?? 0,
                 'cost_microusd' => $call->costMicroUsd,
+                'usage_state' => ($usage === null ? UsageState::Unknown : ($reply === null ? UsageState::Partial : UsageState::Complete))->value,
                 'latency_ms' => $call->latencyMs,
                 'first_text_ms' => $call->firstTextMs,
                 'retention_days' => Config::integer('ai.calls.retention_days'),

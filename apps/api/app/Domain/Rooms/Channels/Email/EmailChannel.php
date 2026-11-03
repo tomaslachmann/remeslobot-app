@@ -18,4 +18,9 @@ final class EmailChannel implements Channel
     {
         return 'email';
     }
+
+    public function replyVia(): string
+    {
+        return $this->name();
+    }
 }

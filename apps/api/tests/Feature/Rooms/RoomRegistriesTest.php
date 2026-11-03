@@ -10,11 +10,11 @@ use App\Domain\Rooms\Screening\SenderScreens;
 use Illuminate\Support\Facades\DB;
 use Tests\Support\Rooms\BlockedSenders;
 
-function channel(string $name, ?string $identifierType): Channel
+function channel(string $name, ?string $identifierType, ?string $replyVia = null): Channel
 {
-    return new class($name, $identifierType) implements Channel
+    return new class($name, $identifierType, $replyVia ?? $name) implements Channel
     {
-        public function __construct(private string $channelName, private ?string $identifierType) {}
+        public function __construct(private string $channelName, private ?string $identifierType, private string $via) {}
 
         public function name(): string
         {
@@ -24,6 +24,11 @@ function channel(string $name, ?string $identifierType): Channel
         public function senderIdentifierType(): ?string
         {
             return $this->identifierType;
+        }
+
+        public function replyVia(): string
+        {
+            return $this->via;
         }
     };
 }
@@ -47,6 +52,13 @@ it('registr kanálů odmítne dva kanály se stejným jménem', function () {
 it('registr kanálů odmítne kanál, který označuje odesílatele neznámým druhem identifikátoru', function () {
     expect(fn () => new Channels([channel('fax', 'fax')], app(IdentifierTypes::class)))
         ->toThrow(LogicException::class, 'Kanál fax označuje odesílatele neznámým druhem identifikátoru fax.');
+});
+
+it('registr kanálů odmítne kanál, který odpovídá neznámým kanálem; na hovor se odpovídá SMS (ADR 0036)', function () {
+    expect(fn () => new Channels([channel('fax', null, 'pigeon')], app(IdentifierTypes::class)))
+        ->toThrow(LogicException::class, 'Kanál fax odpovídá neznámým kanálem pigeon.')
+        ->and(app(Channels::class)->get('phone')->replyVia())->toBe('sms')
+        ->and(app(Channels::class)->get('email')->replyVia())->toBe('email');
 });
 
 it('testovací kanál registrovaný jen v testu projde registrem beze změny jádra', function () {

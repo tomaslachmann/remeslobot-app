@@ -1,0 +1,60 @@
+<?php
+
+namespace App\Domain\Proposals\Types\Question\Contents\Handoff;
+
+use App\Domain\Actions\Rejection;
+use App\Domain\Proposals\Types\PayloadFields;
+use App\Domain\Proposals\Types\Question\QuestionContent;
+use App\Support\Registry\Named;
+
+/**
+ * Otázka s předáním (CONTEXT: Předání; rozhodnutí zakladatele 2. 11. 2026: řemeslník se
+ * dozví, „co přesně se má stát, co kdo chtěl“): `{"kind": "handoff", …}`. Jen odkazy a kód,
+ * žádná věta z kódu; text z nich složí aplikace. Řemeslník odpovídá vlastními slovy:
+ *
+ * - `reason`: kód důvodu (modul zálohy tahu, třeba `retries_exhausted`);
+ * - `after_input_id`, `last_input_id`: rozsah vstupů subjektu, kdo co chtěl;
+ * - `pending_tools`: volání nástrojů bez výsledku, co se mělo stát;
+ * - `customer_notified`: dostane zákazník šablonu předání.
+ *
+ * Tah je v `proposals.turn_id`.
+ */
+final readonly class HandoffContent implements QuestionContent
+{
+    public const string NAME = 'handoff';
+
+    public function name(): string
+    {
+        return self::NAME;
+    }
+
+    /**
+     * @throws Rejection
+     */
+    public function validate(array $payload, string $code): void
+    {
+        PayloadFields::only($payload, ['kind', 'reason', 'after_input_id', 'last_input_id', 'pending_tools', 'customer_notified'], [], $code);
+        $reason = PayloadFields::text($payload, 'reason', $code);
+        PayloadFields::id($payload, 'after_input_id', $code, nullable: true);
+        PayloadFields::id($payload, 'last_input_id', $code);
+        PayloadFields::flag($payload, 'customer_notified', $code);
+        $tools = $payload['pending_tools'];
+
+        if (preg_match('/'.Named::PATTERN.'/', $reason) !== 1 || ! is_array($tools) || ! array_is_list($tools)) {
+            throw new Rejection($code, 'Kód důvodu je jméno modulu a čekající nástroje seznam.');
+        }
+        foreach ($tools as $tool) {
+            /** @var array<string, mixed> $tool */
+            $tool = is_array($tool) ? $tool : [];
+            PayloadFields::only($tool, ['reply_seq', 'tool_index', 'tool_name'], [], $code);
+            PayloadFields::count($tool, 'reply_seq', $code);
+            PayloadFields::count($tool, 'tool_index', $code);
+            PayloadFields::text($tool, 'tool_name', $code);
+        }
+    }
+
+    public function options(array $payload): array
+    {
+        return [];
+    }
+}

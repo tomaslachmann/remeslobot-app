@@ -20,4 +20,9 @@ final class ShareChannel implements Channel
     {
         return null;
     }
+
+    public function replyVia(): string
+    {
+        return $this->name();
+    }
 }

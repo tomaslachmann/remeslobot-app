@@ -1,0 +1,114 @@
+<?php
+
+namespace App\Domain\Assistant\Internal;
+
+use App\Domain\Assistant\Gate\GateVerdict;
+
+/**
+ * Uložené kroky tahu, ze kterých obnovený tah pokračuje (návrh §1.3, H3): poslední odpověď
+ * modelu, rozhodnutí brány a které nástroje už mají výsledek.
+ */
+final readonly class TurnSteps
+{
+    /**
+     * @param  list<TurnStepRecord>  $steps  v pořadí `seq`
+     */
+    public function __construct(private array $steps) {}
+
+    /** Poslední uložená odpověď modelu, nebo `null`, když tah model ještě nevolal. */
+    public function lastReply(): ?TurnStepRecord
+    {
+        $replies = $this->of(TurnStepKind::ModelReply);
+
+        return $replies === [] ? null : $replies[array_key_last($replies)];
+    }
+
+    /** Uložené rozhodnutí brány o volání `$index` odpovědi `$replySeq`. */
+    public function verdict(int $replySeq, int $index): ?GateVerdict
+    {
+        $step = $this->call(TurnStepKind::GateDecision, $replySeq, $index);
+
+        return $step === null ? null : new GateVerdict((string) $step->gate_decision, $step->gate_reason);
+    }
+
+    public function hasResult(int $replySeq, int $index): bool
+    {
+        return $this->call(TurnStepKind::ToolResult, $replySeq, $index) !== null;
+    }
+
+    /** Kolik volání nástrojů tah už měl (každé má právě jedno rozhodnutí brány). */
+    public function toolCalls(): int
+    {
+        return count($this->of(TurnStepKind::GateDecision));
+    }
+
+    /** Kolik volání nástrojů měly odpovědi modelu před krokem `$replySeq`. */
+    public function toolCallsBefore(int $replySeq): int
+    {
+        return count(array_filter($this->of(TurnStepKind::GateDecision), fn (TurnStepRecord $step) => $step->reply_seq < $replySeq));
+    }
+
+    /**
+     * Volání odpovědi `$replySeq` (jména nástrojů v pořadí odpovědi) bez výsledku, i bez
+     * rozhodnutí brány: co se mělo stát, když tah skončil.
+     *
+     * @param  list<string>  $toolNames
+     * @return list<array{reply_seq: int, tool_index: int, tool_name: string}>
+     */
+    public function unfinished(int $replySeq, array $toolNames): array
+    {
+        $pending = [];
+
+        foreach ($toolNames as $index => $name) {
+            if (! $this->hasResult($replySeq, $index)) {
+                $pending[] = ['reply_seq' => $replySeq, 'tool_index' => $index, 'tool_name' => $name];
+            }
+        }
+
+        return $pending;
+    }
+
+    /**
+     * Volání nástrojů s rozhodnutím brány a bez výsledku; náhrada {@see unfinished()}, když
+     * odpověď modelu nejde obnovit.
+     *
+     * @return list<array{reply_seq: int, tool_index: int, tool_name: string}>
+     */
+    public function pendingTools(): array
+    {
+        $pending = array_filter(
+            $this->of(TurnStepKind::GateDecision),
+            fn (TurnStepRecord $step) => ! $this->hasResult((int) $step->reply_seq, (int) $step->tool_index),
+        );
+
+        return array_values(array_map(
+            fn (TurnStepRecord $step) => ['reply_seq' => (int) $step->reply_seq, 'tool_index' => (int) $step->tool_index, 'tool_name' => (string) $step->tool_name],
+            $pending,
+        ));
+    }
+
+    /** Má tah už krok s tímto návrhem? */
+    public function hasProposal(string $proposalId): bool
+    {
+        return array_filter($this->of(TurnStepKind::Proposal), fn (TurnStepRecord $step) => $step->proposal_id === $proposalId) !== [];
+    }
+
+    private function call(TurnStepKind $kind, int $replySeq, int $index): ?TurnStepRecord
+    {
+        foreach ($this->of($kind) as $step) {
+            if ($step->reply_seq === $replySeq && $step->tool_index === $index) {
+                return $step;
+            }
+        }
+
+        return null;
+    }
+
+    /**
+     * @return list<TurnStepRecord>
+     */
+    private function of(TurnStepKind $kind): array
+    {
+        return array_values(array_filter($this->steps, fn (TurnStepRecord $step) => $step->kind === $kind));
+    }
+}

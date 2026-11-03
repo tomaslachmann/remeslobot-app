@@ -19,4 +19,16 @@ final class TurnKey
     {
         return "turn:{$turnId}:final";
     }
+
+    /** Předání řemeslníkovi, co tah sám nezvládl (záloha tahu). Jedno na tah. */
+    public static function handoff(string $turnId): string
+    {
+        return "turn:{$turnId}:handoff";
+    }
+
+    /** Poslední pojistka: předání v jednoduchém tvaru, když se to plné založit nepovedlo. */
+    public static function lastResort(string $turnId): string
+    {
+        return "turn:{$turnId}:handoff:last-resort";
+    }
 }

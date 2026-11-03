@@ -30,8 +30,20 @@ final class RoomMessage extends Model
 
     protected $guarded = [];
 
-    /** Čas s mikrosekundami: pořadí zpráv v místnosti je (`created_at`, `id`). */
+    /**
+     * Čas s mikrosekundami: pořadí zpráv v místnosti je (`created_at`, `id`). Při zápisu ho
+     * přepíše trigger časem databáze (`clock_timestamp()`), i když ho volající zadá; čas od
+     * poskytovatele patří do vlastního sloupce. Po zápisu se čas načte z databáze, aby model
+     * nedržel čas PHP.
+     */
     protected $dateFormat = 'Y-m-d H:i:s.uO';
+
+    protected static function booted(): void
+    {
+        self::created(function (self $message): void {
+            $message->setRawAttributes([...$message->getAttributes(), 'created_at' => $message->newQuery()->whereKey($message->id)->value('created_at')], sync: true);
+        });
+    }
 
     protected function casts(): array
     {

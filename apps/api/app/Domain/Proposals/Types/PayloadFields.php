@@ -3,6 +3,7 @@
 namespace App\Domain\Proposals\Types;
 
 use App\Domain\Actions\Rejection;
+use Illuminate\Support\Str;
 
 /**
  * Kontrola tvaru obsahu a odpovědi návrhu, společná modulům druhů. Hlídá jen strukturu
@@ -87,5 +88,43 @@ final class PayloadFields
 
         /** @var array<string, mixed> $value */
         return $value;
+    }
+
+    /**
+     * Ano/ne.
+     *
+     * @param  array<string, mixed>  $data
+     */
+    public static function flag(array $data, string $field, string $code): bool
+    {
+        $value = $data[$field] ?? null;
+
+        return is_bool($value) ? $value : throw new Rejection($code, "Pole {$field} musí být true, nebo false.");
+    }
+
+    /**
+     * Celé číslo od nuly.
+     *
+     * @param  array<string, mixed>  $data
+     */
+    public static function count(array $data, string $field, string $code): int
+    {
+        $value = $data[$field] ?? null;
+
+        return is_int($value) && $value >= 0 ? $value : throw new Rejection($code, "Pole {$field} musí být celé číslo od nuly.");
+    }
+
+    /**
+     * Odkaz na záznam (UUID); s `$nullable` i `null`.
+     *
+     * @param  array<string, mixed>  $data
+     */
+    public static function id(array $data, string $field, string $code, bool $nullable = false): ?string
+    {
+        $value = $data[$field] ?? null;
+
+        return ($nullable && $value === null) || (is_string($value) && Str::isUuid($value))
+            ? $value
+            : throw new Rejection($code, "Pole {$field} musí být UUID".($nullable ? ', nebo null.' : '.'));
     }
 }

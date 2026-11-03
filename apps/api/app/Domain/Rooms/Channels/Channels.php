@@ -9,7 +9,8 @@ use LogicException;
 
 /**
  * Registr kanálů (pod {@see RoomsServiceProvider::CHANNELS}). Sestaví se jednou za proces;
- * dva kanály se stejným jménem nebo kanál s neznámým druhem identifikátoru jsou chyba.
+ * dva kanály se stejným jménem, kanál s neznámým druhem identifikátoru nebo kanál, který
+ * odpovídá neznámým kanálem, jsou chyba.
  *
  * @extends NamedRegistry<Channel>
  */
@@ -27,6 +28,12 @@ final class Channels extends NamedRegistry
 
             if ($type !== null && ! in_array($type, $identifierTypes->names(), true)) {
                 throw new LogicException("Kanál {$channel->name()} označuje odesílatele neznámým druhem identifikátoru {$type}.");
+            }
+        }
+
+        foreach ($this->all() as $channel) {
+            if ($this->find($channel->replyVia()) === null) {
+                throw new LogicException("Kanál {$channel->name()} odpovídá neznámým kanálem {$channel->replyVia()}.");
             }
         }
     }

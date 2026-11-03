@@ -6,7 +6,6 @@ use App\Domain\Actions\Actor;
 use App\Domain\Actions\Result;
 use App\Domain\Company\Company;
 use App\Domain\Proposals\Actions\RaiseProposal;
-use App\Domain\Proposals\Commands\CustomerReply\CustomerReplies;
 use App\Domain\Proposals\Commands\DeferredCommands;
 use App\Domain\Proposals\DeviceSignature;
 use App\Domain\Proposals\FollowUps\FollowUps;
@@ -16,6 +15,7 @@ use App\Domain\Proposals\ProposalsServiceProvider;
 use App\Domain\Proposals\Subjects\ProposalSubjects;
 use App\Domain\Proposals\TurnKey;
 use App\Domain\Proposals\Types\ProposalTypes;
+use App\Domain\Proposals\Types\Question\QuestionContents;
 use App\Support\Tenancy\CompanyContext;
 use Illuminate\Support\Facades\Artisan;
 use Illuminate\Support\Str;
@@ -23,10 +23,11 @@ use Tests\Support\Proposals\AcceptSignatures;
 use Tests\Support\Proposals\MoneyCommand;
 use Tests\Support\Proposals\Nudge;
 use Tests\Support\Proposals\PollType;
-use Tests\Support\Proposals\RecordingReplies;
 use Tests\Support\Proposals\RenameUserCommand;
 use Tests\Support\Proposals\TestCommand;
 use Tests\Support\Proposals\TestSubject;
+use Tests\Support\Proposals\YesNoContent;
+use Tests\Support\Rooms\RecordingOutbound;
 
 /**
  * Harness pro testy návrhů: vznik za parťáka, odpověď za řemeslníka a čtení v kontextu firmy.
@@ -35,7 +36,8 @@ final class Proposals
 {
     /**
      * Moduly registrované jen v testu (druh `poll`, krok `nudge`, příkazy `test_command`,
-     * `test_money`, `test_rename_user`, subjekt `test_subject`) a odchozí zprávy (#36),
+     * `test_money`, `test_rename_user`, subjekt `test_subject`, obsah otázky `test_yes_no`)
+     * a odchozí zprávy (#36),
      * které si pamatují, co dostaly.
      */
     public static function registerTestModules(): void
@@ -44,11 +46,11 @@ final class Proposals
         app()->tag([Nudge::class], ProposalsServiceProvider::FOLLOW_UPS);
         app()->tag([TestCommand::class, MoneyCommand::class, RenameUserCommand::class], ProposalsServiceProvider::COMMANDS);
         app()->tag([TestSubject::class], ProposalsServiceProvider::SUBJECTS);
-        foreach ([ProposalTypes::class, FollowUps::class, DeferredCommands::class, ProposalSubjects::class] as $registry) {
+        app()->tag([YesNoContent::class], ProposalsServiceProvider::QUESTION_CONTENTS);
+        foreach ([ProposalTypes::class, FollowUps::class, DeferredCommands::class, ProposalSubjects::class, QuestionContents::class] as $registry) {
             app()->forgetInstance($registry);
         }
-        app()->bind(CustomerReplies::class, RecordingReplies::class);
-        RecordingReplies::$sent = [];
+        RecordingOutbound::reset();
         TestCommand::$executed = [];
         TestCommand::$thrown = false;
         Nudge::$failures = 0;
@@ -99,7 +101,7 @@ final class Proposals
     /** Otázka s možnostmi; vrátí ID návrhu. */
     public static function question(Company $company, string $roomId): string
     {
-        return self::id(self::raise($company, 'question', ['text' => 'Kdy můžeš k Novákům?', 'options' => ['zítra', 'v pátek']], $roomId));
+        return self::id(self::raise($company, 'question', ['kind' => 'text', 'text' => 'Kdy můžeš k Novákům?', 'options' => ['zítra', 'v pátek']], $roomId));
     }
 
     /**

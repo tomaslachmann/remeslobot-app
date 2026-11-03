@@ -1,5 +1,6 @@
 <?php
 
+use App\Domain\Actions\Actions;
 use App\Domain\Actions\Actor;
 use App\Domain\People\Actions\ResolveSender;
 use App\Domain\People\Roles\PersonRole;
@@ -9,12 +10,14 @@ use App\Domain\Rooms\IncomingMessage;
 use App\Domain\Rooms\MessageDirection;
 use App\Domain\Rooms\RoomsServiceProvider;
 use App\Support\Tenancy\CompanyContext;
+use Carbon\CarbonImmutable;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Str;
 use Tests\Support\Firmy;
 use Tests\Support\People;
 use Tests\Support\Rooms;
 use Tests\Support\Rooms\BlockedSenders;
+use Tests\Support\Rooms\WriteOutbound;
 
 it('zpráva z neznámého čísla založí zákazníka a jeho místnost, další zpráva jde do téže', function () {
     [$a] = Firmy::dve();
@@ -182,4 +185,30 @@ it('aktér a druh autora z adaptéru se zapíšou (sdílení řemeslníkem)', fu
 
     expect(Rooms::message($a, (string) $zprava->messageId)->author_kind)->toBe(AuthorKind::Tradesman)
         ->and((array) $prikaz)->toBe(['actor_kind' => 'tradesman', 'actor_id' => $remeslnik]);
+});
+
+it('čas zprávy bere databáze, ne hodiny PHP: pořadí místnosti nezávisí na posunu hodin serverů', function () {
+    $a = Firmy::vytvor('Hájek instalatérství');
+    $this->travel(-1)->days();
+    $message = Rooms::sms($a, '+420777123456', 'Kape mi baterie.');
+    $this->travelBack();
+
+    $createdAt = CompanyContext::run($a->id, fn () => DB::table('room_messages')->where('id', $message->messageId)->value('created_at'));
+
+    expect(abs(CarbonImmutable::parse((string) $createdAt)->diffInSeconds(CarbonImmutable::parse((string) DB::scalar('select now()')))))->toBeLessThan(60);
+});
+
+it('čas zadaný při zápisu trigger přepíše a model po zápisu drží čas databáze', function () {
+    $a = Firmy::vytvor('Hájek instalatérství');
+    $room = (string) Rooms::sms($a, '+420777123456', 'Kape mi baterie.')->roomId;
+    $now = fn () => CarbonImmutable::parse((string) DB::scalar('select now()'));
+    $this->travel(-1)->days();
+
+    // Zadaný čas (import s časem poskytovatele) trigger přepíše: patří do vlastního sloupce.
+    $written = app(Actions::class)->run(Actor::assistant($a->id), new WriteOutbound($room, 'sms', 'Ozvu se.', 'reply', createdAt: '2020-01-01 00:00:00+00'), 'test:clock');
+    $this->travelBack();
+    $stored = CompanyContext::run($a->id, fn () => DB::table('room_messages')->where('id', $written->data['message_id'])->value('created_at'));
+
+    expect(CarbonImmutable::parse((string) $written->data['created_at'])->equalTo(CarbonImmutable::parse((string) $stored)))->toBeTrue()
+        ->and(abs(CarbonImmutable::parse((string) $stored)->diffInSeconds($now())))->toBeLessThan(60);
 });

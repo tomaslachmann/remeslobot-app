@@ -1,0 +1,29 @@
+<?php
+
+namespace App\Domain\Assistant;
+
+use App\Domain\Assistant\Modes\TurnMode;
+
+/**
+ * Režim tahu (CONTEXT: Režim): v jakém kanálu a za koho tah běží (ADR 0041, návrh §1.5). Hodnota
+ * je v `assistant_turns.mode` a hlídá ji CHECK. Co režim znamená (strop volání, instrukce,
+ * nastavení modelu, co s odpovědí), říká jeho modul ({@see TurnMode}); jádro tahu se podle
+ * režimu nevětví.
+ */
+enum AssistantMode: string
+{
+    /** Rozhovor s řemeslníkem v aplikaci. */
+    case Tradesman = 'tradesman';
+
+    /** Zákazník: výloha, mail, SMS, sdílená zpráva. */
+    case Customer = 'customer';
+
+    /** Hovor (služba `voice`, ADR 0036). */
+    case Phone = 'phone';
+
+    /** Hlídač a zametač na pozadí. */
+    case Watcher = 'watcher';
+
+    /** Živá krystalizace diktátu. */
+    case Dictation = 'dictation';
+}

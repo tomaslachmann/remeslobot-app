@@ -18,4 +18,10 @@ final class PhoneChannel implements Channel
     {
         return 'phone';
     }
+
+    /** Na hovor se odpovídá SMS na číslo volajícího (ADR 0036). */
+    public function replyVia(): string
+    {
+        return 'sms';
+    }
 }

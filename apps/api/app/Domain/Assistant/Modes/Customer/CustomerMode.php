@@ -1,0 +1,95 @@
+<?php
+
+namespace App\Domain\Assistant\Modes\Customer;
+
+use App\Domain\Actions\Actor;
+use App\Domain\Ai\Effort;
+use App\Domain\Ai\Thinking;
+use App\Domain\Assistant\AssistantMode;
+use App\Domain\Assistant\AssistantTurn;
+use App\Domain\Assistant\FallbackReason;
+use App\Domain\Assistant\Modes\TurnMode;
+use App\Domain\Assistant\Replies\HandoffTemplate;
+use App\Domain\Assistant\Subjects\TurnInputs;
+use App\Domain\Assistant\TurnEnd;
+use App\Domain\Proposals\TurnKey;
+use App\Domain\Rooms\InitiatedBy;
+use App\Domain\Rooms\Outbound\CustomerOutbox;
+use Illuminate\Support\Facades\Log;
+
+/**
+ * Režim zákazník (návrh §1.5): odpověď zákazníkovi, který napsal z výlohy, mailem, SMS nebo
+ * sdílením. Haiku-třída nastavení (`effort: low`, `thinking: off`), jeden nástroj na odpověď,
+ * strop 5 volání nástrojů.
+ *
+ * Zákazníkovi vede jen `reply_customer` s tvrzeními, nebo šablona z kódu (invariant §1.3);
+ * text modelu mimo nástroj ne. `reply_customer` přinese #104, do té doby tah v tomto režimu
+ * vždy končí zálohou invariantu: zákazník dostane šablonu předání a řemeslník návrh předání.
+ */
+final readonly class CustomerMode implements TurnMode
+{
+    public function __construct(private CustomerOutbox $outbox) {}
+
+    public function name(): string
+    {
+        return AssistantMode::Customer->value;
+    }
+
+    public function mode(): AssistantMode
+    {
+        return AssistantMode::Customer;
+    }
+
+    public function toolCallLimit(): int
+    {
+        return 5;
+    }
+
+    public function instructions(): string
+    {
+        return (string) file_get_contents(__DIR__.'/instructions.md');
+    }
+
+    public function thinking(): Thinking
+    {
+        return Thinking::Off;
+    }
+
+    public function effort(): Effort
+    {
+        return Effort::Low;
+    }
+
+    public function parallelToolCalls(): bool
+    {
+        return false;
+    }
+
+    public function sources(): array
+    {
+        return ['storefront', 'email', 'sms', 'share'];
+    }
+
+    public function finish(TurnEnd $end): FallbackReason
+    {
+        return FallbackReason::NoCustomerReply;
+    }
+
+    /** Šablonu dostane, když tah má vstup, na který odpovídá, a odchozí zprávy už jsou (#36). */
+    public function notifiesCustomer(AssistantTurn $turn, TurnInputs $inputs): bool
+    {
+        return ! $inputs->isEmpty() && $this->outbox->available();
+    }
+
+    /** Šablona předání jako odpověď na poslední vstup tahu. */
+    public function fallBack(AssistantTurn $turn, TurnInputs $inputs): void
+    {
+        $result = $this->outbox->send(Actor::assistant($turn->companyId), $turn->subjectId, new HandoffTemplate, InitiatedBy::Reply, TurnKey::final($turn->id), $inputs->last()->id);
+
+        if ($result->ok()) {
+            Log::info('Zákazník dostal šablonu předání.', ['turn_id' => $turn->id]);
+        } else {
+            Log::warning('Odchozí zprávy šablonu předání odmítly, předání řemeslníkovi slibuje víc.', ['turn_id' => $turn->id, 'code' => $result->data['code'] ?? null, 'reason' => $result->reason]);
+        }
+    }
+}

@@ -42,8 +42,17 @@ it('návrh každého druhu vznikne čekající, s otiskem obsahu a původem v ta
         ]]);
 })->with([
     'oznámení' => ['notice', ['text' => 'Novák zaplatil zálohu.'], null, null],
-    'otázka' => ['question', ['text' => 'Kdy můžeš k Novákům?', 'options' => ['zítra', 'v pátek']], 'remind_once', 2],
+    'otázka' => ['question', ['kind' => 'text', 'text' => 'Kdy můžeš k Novákům?', 'options' => ['zítra', 'v pátek']], 'remind_once', 2],
     'schválení' => ['approval', ['text' => 'Poslat?', 'command' => ['type' => 'test_command', 'input' => []]], 'offer_cancel', 24],
+    // Klíče v pořadí, jak je vrací jsonb (délka, pak abeceda).
+    'otázka s předáním z tahu' => ['question', [
+        'kind' => 'handoff',
+        'reason' => 'retries_exhausted',
+        'last_input_id' => '01a19d9d-c08c-73f4-b6b1-fc00da0f5d69',
+        'pending_tools' => [['reply_seq' => 1, 'tool_name' => 'lookup', 'tool_index' => 0]],
+        'after_input_id' => null,
+        'customer_notified' => true,
+    ], 'remind_once', 2],
 ]);
 
 it('otisk obsahu nezávisí na pořadí klíčů', function () {
@@ -96,6 +105,15 @@ it('klíč tahu má tvar turn:{turn_id}:{krok}:{index}, závěrečný text turn:
         ->and(TurnKey::final('t1'))->toBe('turn:t1:final');
 });
 
+const HANDOFF_PAYLOAD = [
+    'kind' => 'handoff',
+    'reason' => 'tool_limit',
+    'after_input_id' => null,
+    'last_input_id' => '01a19d9d-c08c-73f4-b6b1-fc00da0f5d69',
+    'pending_tools' => [],
+    'customer_notified' => false,
+];
+
 it('neplatný návrh nevznikne a parťák dostane kód důvodu', function (string $type, array $payload, string $code, bool $signed = false) {
     [$a] = Firmy::dve();
     $room = Proposals::room($a);
@@ -109,12 +127,20 @@ it('neplatný návrh nevznikne a parťák dostane kód důvodu', function (strin
     'neznámý druh' => ['proposal', ['text' => 'x'], 'unknown_type'],
     'oznámení bez textu' => ['notice', ['text' => ' '], 'invalid_payload'],
     'pole navíc' => ['notice', ['text' => 'x', 'price' => 1], 'invalid_payload'],
-    'otázka s opakovanou možností' => ['question', ['text' => 'Kdy?', 'options' => ['zítra', 'zítra']], 'invalid_payload'],
+    'otázka s opakovanou možností' => ['question', ['kind' => 'text', 'text' => 'Kdy?', 'options' => ['zítra', 'zítra']], 'invalid_payload'],
     'schválení bez příkazu' => ['approval', ['text' => 'Poslat?'], 'invalid_payload'],
     'neznámý příkaz' => ['approval', ['text' => 'Poslat?', 'command' => ['type' => 'issue_invoice', 'input' => []]], 'invalid_payload'],
     'neplatný vstup příkazu' => ['approval', ['text' => 'Poslat?', 'command' => ['type' => 'test_command', 'input' => ['x' => 1]]], 'invalid_payload'],
-    'podpis u otázky' => ['question', ['text' => 'Kdy?'], 'signature_not_applicable', true],
-    'odpověď zákazníkovi s cizím polem' => ['approval', ['text' => 'Poslat?', 'command' => ['type' => 'customer_reply', 'input' => ['room_id' => 'x', 'initiated_by' => 'reply', 'reply' => []]]], 'invalid_payload'],
+    'podpis u otázky' => ['question', ['kind' => 'text', 'text' => 'Kdy?'], 'signature_not_applicable', true],
+    'předání s volným textem' => ['question', [...HANDOFF_PAYLOAD, 'text' => 'Zákazník chtěl termín.'], 'invalid_payload'],
+    'předání s neplatným odkazem na vstup' => ['question', [...HANDOFF_PAYLOAD, 'last_input_id' => 'zprava-1'], 'invalid_payload'],
+    'předání s důvodem mimo tvar jména' => ['question', [...HANDOFF_PAYLOAD, 'reason' => 'Model selhal.'], 'invalid_payload'],
+    'předání s čekajícím nástrojem bez jména' => ['question', [...HANDOFF_PAYLOAD, 'pending_tools' => [['reply_seq' => 1, 'tool_index' => 0]]], 'invalid_payload'],
+    'otázka bez druhu obsahu' => ['question', ['text' => 'Kdy?'], 'invalid_payload'],
+    'otázka s neznámým druhem obsahu' => ['question', ['kind' => 'attachment', 'text' => 'Kdy?'], 'invalid_payload'],
+    'odpověď zákazníkovi s cizím polem' => ['approval', ['text' => 'Poslat?', 'command' => ['type' => 'customer_reply', 'input' => ['room_id' => 'x', 'initiated_by' => 'reply', 'reply' => [], 'reply_to_input_id' => null]]], 'invalid_payload'],
+    'odpověď zákazníkovi bez vstupu, na který odpovídá' => ['approval', ['text' => 'Poslat?', 'command' => ['type' => 'customer_reply', 'input' => ['initiated_by' => 'reply', 'reply' => []]]], 'invalid_payload'],
+    'odpověď zákazníkovi s neplatným vstupem' => ['approval', ['text' => 'Poslat?', 'command' => ['type' => 'customer_reply', 'input' => ['initiated_by' => 'reply', 'reply' => [], 'reply_to_input_id' => 'zprava-1']]], 'invalid_payload'],
 ]);
 
 it('podpis určuje příkaz: příkaz s penězi ho vyžaduje, i když ho volající nežádá; příznak volajícího podpis jen přidá', function (string $command, bool $requested, bool $required) {
@@ -135,7 +161,7 @@ it('odpověď zákazníkovi patří do místnosti: u jiného subjektu návrh nev
     [$a] = Firmy::dve();
 
     $result = Proposals::raise($a, 'approval', ['text' => 'Poslat?', 'command' => ['type' => 'customer_reply', 'input' => [
-        'initiated_by' => 'reply', 'reply' => [],
+        'initiated_by' => 'reply', 'reply' => [], 'reply_to_input_id' => null,
     ]]], (string) Str::uuid7(), subjectType: 'test_subject');
 
     expect($result->data['code'])->toBe('invalid_subject')

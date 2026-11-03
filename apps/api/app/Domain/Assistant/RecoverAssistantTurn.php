@@ -1,0 +1,177 @@
+<?php
+
+namespace App\Domain\Assistant;
+
+use DateTimeInterface;
+use Illuminate\Contracts\Queue\ShouldQueue;
+use Illuminate\Foundation\Queue\Queueable;
+use Illuminate\Queue\Attributes\MaxExceptions;
+use Illuminate\Support\Facades\Log;
+use Throwable;
+
+/**
+ * Úklid po jobu tahu, který vyčerpal pokusy (V1 review #157), ve frontě `assistant` pod stejným
+ * zámkem subjektu jako {@see RunAssistantTurn}:
+ *
+ * - selhal tah (`$turnId`, `$attempt` z {@see TurnFailed}): ukončí ho zálohou `retries_exhausted`
+ *   s předáním, jen když pořád běží v tomtéž pokusu (nový ani převzatý tah neukončí);
+ * - job selhal bez tahu (vypršel ve frontě): běží-li na subjektu tah, pošle job, který ho
+ *   převezme. Jinak poprvé jen zapamatuje hranici nezodpovězených vstupů (`$untilInputId`)
+ *   a zkusí jednou nový tah, bez předání (rozhodnutí manažera: krátký výpadek workerů nemá
+ *   poslat předání všem čekajícím zákazníkům); podruhé zapíše jako tah skončený zálohou
+ *   `not_started` s předáním jen vstupy do hranice. Novější vstupy, které samy nevypršely,
+ *   dostane normální tah.
+ *
+ * Řetěz selhání počítá `$round` (Run → Recover → Run …): každé další kolo čeká déle
+ * ({@see delayAfter()}) a od {@see self::ROUNDS} se nový job už neposílá, zůstane `critical`
+ * s firmou, subjektem a rozsahem vstupů. Další podnět začne od nuly.
+ */
+#[MaxExceptions(3)]
+final class RecoverAssistantTurn implements ShouldQueue
+{
+    use Queueable;
+
+    /** Od kolikátého kola řetězu selhání se další job už neposílá (moje rozhodnutí, implementace). */
+    public const int ROUNDS = AssistantTurns::HANDOFF_ATTEMPTS;
+
+    public function __construct(
+        public string $companyId,
+        public string $subjectType,
+        public string $subjectId,
+        public AssistantMode $mode,
+        public ?string $turnId = null,
+        public ?int $attempt = null,
+        public int $round = 0,
+        /** Poslední vstup, který čekal při prvním vypršení; `null`, dokud žádný job bez tahu nevypršel. */
+        public ?string $untilInputId = null,
+    ) {
+        $this->onQueue('assistant');
+    }
+
+    /**
+     * @return list<object>
+     */
+    public function middleware(): array
+    {
+        return [$this->lock()];
+    }
+
+    public function retryUntil(): DateTimeInterface
+    {
+        return now()->addMinutes(10);
+    }
+
+    public function handle(AssistantTurns $turns): void
+    {
+        if ($this->turnId !== null) {
+            if ($turns->abandon($this->companyId, $this->subjectType, $this->subjectId, $this->mode, $this->turnId, (int) $this->attempt, FallbackReason::RetriesExhausted)) {
+                $this->rerun(0, 0);
+            }
+
+            return;
+        }
+        if ($turns->isRunning($this->companyId, $this->subjectType, $this->subjectId)) {
+            $this->rerun($this->round + 1, 0, $this->untilInputId);
+
+            return;
+        }
+        if ($this->untilInputId === null) {
+            $until = $turns->unansweredRange($this->companyId, $this->subjectType, $this->subjectId, $this->mode)['last_input_id'];
+            if ($until !== null) {
+                $this->rerun($this->round + 1, 0, $until);
+            }
+
+            return;
+        }
+        if ($turns->recover($this->companyId, $this->subjectType, $this->subjectId, $this->mode, $this->untilInputId)) {
+            $this->rerun(0, 0);
+        }
+    }
+
+    /**
+     * Poslední pojistka. Bez tahu: zapíše `critical` a pošle job dalšího kola se zpožděním.
+     * S tahem: pod zámkem subjektu bez čekání ukončí tah s jednoduchým předáním. Drží-li zámek
+     * jiný worker, pošle job, který tah převezme; když nejde založit ani jednoduché předání, tah
+     * nechá běžet a pošle job dalšího kola se zpožděním.
+     */
+    public function failed(?Throwable $exception = null): void
+    {
+        $next = $this->round + 1;
+
+        if ($this->turnId === null) {
+            Log::critical('Úklid jobu bez tahu selhal; vstupy zkusí další kolo.', [...$this->context(), 'exception' => $exception]);
+            $this->rerun($next, self::delayAfter($next), $this->untilInputId);
+
+            return;
+        }
+        $turnId = $this->turnId;
+        $attempt = (int) $this->attempt;
+        $pending = false;
+
+        try {
+            $locked = $this->lock()->attempt(function () use ($turnId, $attempt, &$pending): void {
+                $pending = app(AssistantTurns::class)->lastResort(
+                    $this->companyId, $this->subjectType, $this->subjectId, $this->mode, $turnId, $attempt, FallbackReason::RetriesExhausted,
+                );
+            });
+        } catch (Throwable $e) {
+            Log::critical('Poslední pojistka tahu selhala; tah zkusí další kolo.', [...$this->context(), 'turn_id' => $turnId, 'attempt' => $attempt, 'exception' => $e]);
+            $this->rerun($next, self::delayAfter($next), $this->untilInputId);
+
+            return;
+        }
+
+        if (! $locked) {
+            $this->rerun($next, SubjectLock::WAIT, $this->untilInputId);
+        } elseif ($pending) {
+            $this->rerun(0, 0);
+        }
+    }
+
+    /** Zpoždění kola řetězu selhání v sekundách: 2^kolo minut, nejvýš hodina (moje rozhodnutí, implementace). */
+    public static function delayAfter(int $round): int
+    {
+        return min(2 ** max($round, 0), 60) * 60;
+    }
+
+    private function lock(): SubjectLock
+    {
+        return new SubjectLock($this->companyId, $this->subjectType, $this->subjectId);
+    }
+
+    /**
+     * Pošle job tahu kola `$round` s hranicí vstupů `$untilInputId`; od {@see self::ROUNDS} už ne
+     * a nechá trvalou stopu v logu.
+     */
+    private function rerun(int $round, int $delaySeconds, ?string $untilInputId = null): void
+    {
+        if ($round >= self::ROUNDS) {
+            Log::critical('Řetěz selhání tahu došel na strop kol; další job se neposílá, vstupy čekají na další podnět.', [...$this->context(), ...$this->inputs()]);
+
+            return;
+        }
+        dispatch(new RunAssistantTurn($this->companyId, $this->subjectType, $this->subjectId, $this->mode, $round, $untilInputId))->delay($delaySeconds);
+    }
+
+    /**
+     * @return array<string, mixed>
+     */
+    private function context(): array
+    {
+        return ['company_id' => $this->companyId, 'subject_type' => $this->subjectType, 'subject_id' => $this->subjectId, 'round' => $this->round, 'until_input_id' => $this->untilInputId];
+    }
+
+    /**
+     * Rozsah čekajících vstupů do stopy; když ho nejde přečíst, aspoň chyba.
+     *
+     * @return array<string, mixed>
+     */
+    private function inputs(): array
+    {
+        try {
+            return app(AssistantTurns::class)->unansweredRange($this->companyId, $this->subjectType, $this->subjectId, $this->mode);
+        } catch (Throwable $e) {
+            return ['inputs_error' => $e->getMessage()];
+        }
+    }
+}

@@ -12,7 +12,8 @@ use Dedoc\Scramble\Support\Generator\Types\Type;
 
 /**
  * Sdílená schémata těla odmítnutí (`Rejection`) a chyby validace (`ValidationError`)
- * v `components/schemas`. Tělo odpovědi, které jim tvarem odpovídá, nahradí odkaz.
+ * v `components/schemas`. Tělo s tvarem odmítnutí nahradí odkaz; validace odkaz dostane
+ * už v odpovědi na `ValidationException`.
  */
 final readonly class RejectionSchemas
 {
@@ -21,8 +22,6 @@ final readonly class RejectionSchemas
     public const string VALIDATION_ERROR = 'ValidationError';
 
     private const array REJECTION_FIELDS = ['code', 'message', 'retry_after'];
-
-    private const array VALIDATION_FIELDS = ['errors', 'message'];
 
     public function __construct(public Components $components) {}
 
@@ -43,23 +42,20 @@ final readonly class RejectionSchemas
         return new Reference('schemas', self::REJECTION, $this->components);
     }
 
-    /**
-     * Odkaz, který tělo zastoupí: odmítnutí a validace mají sdílené schéma, jiné tělo
-     * zůstane, jak je. Schéma validace přebírá tvar, který odvodil Scramble.
-     */
-    public function shared(Type $body): Type
+    /** Odkaz na `ValidationError`; tvar těla validace dodá Scramble ({@see ValidationErrorResponse}). */
+    public function validationError(Type $body): Reference
     {
-        if (self::isRejection($body)) {
-            return $this->rejection();
-        }
-        if (! $body instanceof ObjectType || self::fields($body) !== self::VALIDATION_FIELDS) {
-            return $body;
-        }
         if (! $this->components->hasSchema(self::VALIDATION_ERROR)) {
             $this->add(self::VALIDATION_ERROR, $body);
         }
 
         return new Reference('schemas', self::VALIDATION_ERROR, $this->components);
+    }
+
+    /** Tělo s tvarem odmítnutí zastoupí odkaz na `Rejection`, jiné tělo zůstane, jak je. */
+    public function shared(Type $body): Type
+    {
+        return self::isRejection($body) ? $this->rejection() : $body;
     }
 
     /** Má tělo tvar odmítnutí (`code`, `message`, případně `retry_after`)? */

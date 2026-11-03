@@ -5,8 +5,11 @@ use Symfony\Component\Process\Process;
 /*
  * Odmítnutí bez `@throws` (v metodě, rozhraní nebo rodiči), schované za `@throws \RuntimeException`
  * nebo v closure či callable, který metoda z vendoru volá později nebo který metoda vrátí, by
- * Scramble nedal do kontraktu (#207). PHPStan běží jako v CI, jen s konfigurací kontrolovaných
- * výjimek nad vzorovými třídami: jednou bez Larastanu a jednou s ním (fasády, kolekce).
+ * Scramble nedal do kontraktu (#207). Invokovatelný objekt vrácený pod svým typem chyba není
+ * (`ReturnsInvokableRejecter`, #341): `@throws` jeho `__invoke` nese typ; pod `callable` či `mixed`
+ * ano (`ReturnsInvokableAsCallable`). PHPStan běží jako v CI,
+ * jen s konfigurací kontrolovaných výjimek nad vzorovými třídami: jednou bez Larastanu a jednou
+ * s ním (fasády, kolekce).
  */
 it('odmítnutí, které se ztratí cestou ke kontroleru, shodí PHPStan', function (string $configuration) {
     $root = dirname(__DIR__, 3);
@@ -40,6 +43,8 @@ it('odmítnutí, které se ztratí cestou ke kontroleru, shodí PHPStan', functi
         'RejectsThroughStoredClosure: throws.checkedInDeferredClosure',
         'RejectsThroughStoredClosure: throws.checkedInDeferredClosure',
         'RejectsWithoutThrows: missingType.checkedException',
+        'ReturnsInvokableAsCallable: throws.checkedInReturnedClosure',
+        'ReturnsInvokableAsCallable: throws.checkedInReturnedClosure',
     ]);
 })->with([
     'bez Larastanu' => 'tests/Support/PHPStan/checked-exceptions.neon',

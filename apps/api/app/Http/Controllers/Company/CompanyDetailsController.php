@@ -70,10 +70,11 @@ final class CompanyDetailsController extends Controller
     {
         $userId = $request->user()?->getAuthIdentifier();
         $actor = Actor::tradesman($company, is_string($userId) ? $userId : throw new LogicException('Uživatele ověřuje middleware user.'));
-        $result = $actions->run($actor, new ConfirmCompanyDetails($details, $version));
+        $action = new ConfirmCompanyDetails($details, $version);
+        $result = $actions->run($actor, $action);
 
         return $result->ok()
             ? new CompanyDetailsResource(CompanyContext::run(strtolower($company), fn () => Company::current()))
-            : ActionFailure::from($result);
+            : ActionFailure::from($action, $result);
     }
 }

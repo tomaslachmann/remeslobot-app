@@ -1,13 +1,17 @@
 # Procesy aplikace (#118): API, worker každé fronty, scheduler a konzumenti logu událostí.
 # Všechny běží z téhož image a kódu; `setup` je napřed jednou připraví (závislosti, klíč, migrace).
 x-app: &app
-  build: ./apps/api
   # Všechny služby sdílí jeden pojmenovaný image; bez `image` by Compose stejný image označil
   # zvlášť pro každou službu. Jméno nezávisí na COMPOSE_PROJECT_NAME, takže ho sdílí všechny
   # checkouty a worktree a nový worktree nic nestaví (#188). Tag je otisk apps/api/Dockerfile
   # (prvních 12 znaků sha256; implementační rozhodnutí), takže souběžné checkouty s jiným
-  # Dockerfile se nepřepisují; po změně Dockerfile nový tag řekne test (tests/Feature/Compose).
-  image: remeslobot-api:f9754ee03c8d
+  # Dockerfile se nepřepisují. Build s jiným otiskem selže dřív, než image označí (poslední
+  # krok Dockerfile); tag a DOCKERFILE_SHA256 drží v souladu test (tests/Feature/Compose).
+  build:
+    context: ./apps/api
+    args:
+      DOCKERFILE_SHA256: 9d128c189d0f
+  image: remeslobot-api:9d128c189d0f
   working_dir: /app
   volumes:
     - ./apps/api:/app

@@ -2,13 +2,15 @@
 
 use Tests\Support\Compose\ComposeFile;
 
-it('image API sdílí všechny checkouty: jméno nezávisí na projektu, tag je otisk Dockerfile', function () {
-    $expected = 'remeslobot-api:'.substr((string) hash_file('sha256', base_path('Dockerfile')), 0, 12);
+it('image API sdílí všechny checkouty: jméno nezávisí na projektu, tag i kontrola buildu jsou otisk Dockerfile', function () {
+    $fingerprint = substr((string) hash_file('sha256', base_path('Dockerfile')), 0, 12);
     $fromCode = array_filter(ComposeFile::services(), fn (array $service) => isset($service['build']));
 
     expect(array_keys($fromCode))->toContain('setup', 'api', 'test', 'events');
     foreach ($fromCode as $name => $service) {
-        expect($service['image'])->toBe($expected, "{$name}: po změně apps/api/Dockerfile patří do docker-compose.yml tag {$expected}.");
+        $hint = "{$name}: po změně apps/api/Dockerfile patří do docker-compose.yml tag image i DOCKERFILE_SHA256 {$fingerprint}.";
+        expect($service['image'])->toBe("remeslobot-api:{$fingerprint}", $hint)
+            ->and($service['build']['args']['DOCKERFILE_SHA256'])->toBe($fingerprint, $hint);
     }
 });
 

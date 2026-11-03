@@ -31,16 +31,22 @@ test('kontroly ve scripts/ a nástroje v docs/fable/ mají stejné limity', (t) 
   write('scripts/check-boundary.ts', 'line\n'.repeat(300));
   write('scripts/check-boundary.test.ts', 'line\n'.repeat(500));
   write('docs/fable/tool.ts', 'line\n'.repeat(300));
+  write('docs/fable/tool.test.ts', 'line\n'.repeat(500));
+  write('docs/fable/sub/nested.ts', 'line\n'.repeat(300));
   write('docs/fable/notes.md', 'line\n'.repeat(700));
   assert.equal(run().status, 0);
   write('scripts/shared/helper.ts', 'line\n'.repeat(301));
   write('scripts/check-boundary.test.ts', 'line\n'.repeat(501));
   write('docs/fable/tool.ts', 'line\n'.repeat(301));
+  write('docs/fable/tool.test.ts', 'line\n'.repeat(501));
+  write('docs/fable/sub/nested.ts', 'line\n'.repeat(301));
   const result = run();
   assert.equal(result.status, 1);
   assert.match(result.stderr, /scripts\/shared\/helper\.ts: 301 řádků \(limit 300\)/);
   assert.match(result.stderr, /scripts\/check-boundary\.test\.ts: 501 řádků \(limit 500\)/);
   assert.match(result.stderr, /docs\/fable\/tool\.ts: 301 řádků \(limit 300\)/);
+  assert.match(result.stderr, /docs\/fable\/tool\.test\.ts: 501 řádků \(limit 500\)/);
+  assert.match(result.stderr, /docs\/fable\/sub\/nested\.ts: 301 řádků \(limit 300\)/);
   assert.doesNotMatch(result.stderr, /notes\.md/);
 });
 
@@ -67,6 +73,19 @@ test('vyjmuté a ignorované soubory se nekontrolují, nové soubory ano', (t) =
   assert.equal(run().status, 0);
   write('apps/api/app/New.php', 'line\n'.repeat(301));
   assert.match(run().stderr, /New\.php: 301/);
+});
+
+test('výjimka pro migrace platí jen pro migrace Laravelu', (t) => {
+  const { write, run } = fixture(t);
+  write('apps/api/database/migrations/large.php', 'line\n'.repeat(700));
+  assert.equal(run().status, 0);
+  write('scripts/migrations/large.ts', 'line\n'.repeat(301));
+  write('apps/api/app/Domain/Migrations/migrations/Large.php', 'line\n'.repeat(301));
+  const result = run();
+  assert.equal(result.status, 1);
+  assert.match(result.stderr, /scripts\/migrations\/large\.ts: 301 řádků/);
+  assert.match(result.stderr, /Migrations\/migrations\/Large\.php: 301 řádků/);
+  assert.doesNotMatch(result.stderr, /database\/migrations/);
 });
 
 test('výjimka vyžaduje důvod a musí být skutečně použitá', (t) => {

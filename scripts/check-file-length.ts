@@ -7,8 +7,8 @@ import { gitFiles, repoRoot, report } from './shared/repo.ts';
 // v file-length-exceptions.json.
 // Použití: node scripts/check-file-length.ts [kořen repa]
 const repo = repoRoot(process.argv[2]);
-// Migrace a konfigurace frameworku mají vlastní strukturu; schema.ts generuje OpenAPI.
-const excluded = [/(^|\/)migrations\//, /^apps\/api\/config\//, /^packages\/contracts\/src\/schema\.ts$/];
+// Migrace a konfigurace Laravelu mají vlastní strukturu; schema.ts generuje OpenAPI.
+const excluded = [/^apps\/api\/database\/migrations\//, /^apps\/api\/config\//, /^packages\/contracts\/src\/schema\.ts$/];
 const exceptions = ExceptionList.load(repo, {
   file: 'scripts/file-length-exceptions.json',
   unusedHint: 'soubor chybí, je vyjmutý nebo pod limitem',

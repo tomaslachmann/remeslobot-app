@@ -17,9 +17,11 @@ use App\Domain\Proposals\Types\Settlement;
  */
 final readonly class NoticeType implements ProposalType
 {
+    public const string NAME = 'notice';
+
     public function name(): string
     {
-        return 'notice';
+        return self::NAME;
     }
 
     public function validate(array $payload, SubjectRef $subject): void

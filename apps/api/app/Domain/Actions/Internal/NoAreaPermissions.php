@@ -1,0 +1,23 @@
+<?php
+
+namespace App\Domain\Actions\Internal;
+
+use App\Domain\Actions\Actor;
+use App\Domain\Actions\Risk\AreaPermissions;
+
+/**
+ * Vázaná odpověď, dokud povolení nedodá samostatnost a privilegia: žádná oblast povolená není,
+ * parťák se na akci s penězi nebo závazkem vždy zeptá.
+ *
+ * TODO(#58): nahradit čtením `autonomy_settings` (samostatnost pro druh práce a rozsah); rozsah
+ * (osoba, zakázka) přidat do {@see AreaPermissions::granted()}, až ho #58 zavede.
+ * TODO(#194): asistent za uživatele (`Actor::assistantFor`) nesmí mít víc povolení, než má
+ * uživatel podle svých privilegií.
+ */
+final class NoAreaPermissions implements AreaPermissions
+{
+    public function granted(Actor $actor, string $type): bool
+    {
+        return false;
+    }
+}

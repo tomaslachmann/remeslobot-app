@@ -5,6 +5,7 @@ namespace App\Domain\Company\Actions;
 use App\Domain\Actions\Action;
 use App\Domain\Actions\ActionContext;
 use App\Domain\Actions\ActorKind;
+use App\Domain\Actions\Risk\AlwaysConfirm\AlwaysConfirm;
 use App\Domain\Company\Events\MemberAccepted;
 use App\Domain\Company\Membership;
 use App\Domain\Company\MembershipState;
@@ -12,7 +13,7 @@ use App\Support\Tenancy\UserContext;
 use LogicException;
 
 /** Přijetí pozvání je firemní akce, kterou smí provést jen pozvaný. */
-final readonly class AcceptMembership implements Action
+final readonly class AcceptMembership implements Action, AlwaysConfirm
 {
     public function __construct(public string $membershipId) {}
 

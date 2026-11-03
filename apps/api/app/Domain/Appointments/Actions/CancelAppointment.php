@@ -4,6 +4,7 @@ namespace App\Domain\Appointments\Actions;
 
 use App\Domain\Actions\Action;
 use App\Domain\Actions\ActionContext;
+use App\Domain\Actions\Risk\ConfirmUntilGranted\ConfirmUntilGranted;
 use App\Domain\Appointments\Internal\AppointmentAccess;
 use App\Domain\Appointments\Lifecycle\Command;
 
@@ -12,7 +13,7 @@ use App\Domain\Appointments\Lifecycle\Command;
  * Zákazník tím stáhne i vlastní čekající žádost (termín se uvolní, `withdrawn`).
  * Co aktér smí, rozhodne stavový automat podle strany aktéra.
  */
-final readonly class CancelAppointment implements Action
+final readonly class CancelAppointment implements Action, ConfirmUntilGranted
 {
     public function __construct(
         public string $appointmentId,

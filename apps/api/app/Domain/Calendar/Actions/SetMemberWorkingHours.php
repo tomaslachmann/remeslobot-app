@@ -7,6 +7,7 @@ use App\Domain\Actions\ActionContext;
 use App\Domain\Actions\ActorKind;
 use App\Domain\Actions\AggregateVersion;
 use App\Domain\Actions\ConflictException;
+use App\Domain\Actions\Risk\AlwaysConfirm\AlwaysConfirm;
 use App\Domain\Calendar\CalendarMemberWorkingHours;
 use App\Domain\Calendar\CalendarSettings;
 use App\Domain\Calendar\Events\MemberWorkingHoursChanged;
@@ -16,7 +17,7 @@ use App\Support\Database\TransactionLock;
 use LogicException;
 
 /** Vlastní doba nahrazuje firemní; null obnoví výchozí při zachování verze. */
-final readonly class SetMemberWorkingHours implements Action
+final readonly class SetMemberWorkingHours implements Action, AlwaysConfirm
 {
     /** @param array<mixed>|null $workingHours */
     public function __construct(public string $workerUserId, public ?array $workingHours, public ?int $expectedVersion) {}

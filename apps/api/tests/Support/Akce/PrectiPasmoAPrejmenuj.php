@@ -4,12 +4,13 @@ namespace Tests\Support\Akce;
 
 use App\Domain\Actions\Action;
 use App\Domain\Actions\ActionContext;
+use App\Domain\Actions\Risk\Free\Free;
 use App\Domain\Company\Company;
 
 /**
  * Testovací akce: přečte pásmo firmy a uloží jinou změnu (jméno).
  */
-final readonly class PrectiPasmoAPrejmenuj implements Action
+final readonly class PrectiPasmoAPrejmenuj implements Action, Free
 {
     public function __construct(
         public string $name,

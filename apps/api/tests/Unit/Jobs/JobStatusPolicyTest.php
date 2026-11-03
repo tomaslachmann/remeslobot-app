@@ -1,7 +1,6 @@
 <?php
 
 use App\Domain\Actions\Actor;
-use App\Domain\Actions\ActorKind;
 use App\Domain\Jobs\CloseReason;
 use App\Domain\Jobs\JobStatus;
 use App\Domain\Jobs\JobStatusPolicy;
@@ -10,6 +9,10 @@ use App\Domain\Jobs\JobStatusPolicy;
  * Stavový automat zakázky (ADR 0014): tabulkový test povolených a zakázaných přechodů.
  * Přechod jde jen dopředu, ale přeskočení je povolené; uzavření má vlastní data.
  */
+
+const JOB_POLICY_COMPANY = '0194f1d2-7c1e-7a3b-9c4d-5e6f7a8b9c0d';
+
+const JOB_POLICY_USER = '0194f1d2-7c1e-7a3b-9c4d-5e6f7a8b9c0e';
 
 it('povolí přechod vpřed, i s přeskočením stavu', function (JobStatus $from, JobStatus $to) {
     expect((new JobStatusPolicy)->allows($from, $to))->toBeTrue();
@@ -62,22 +65,22 @@ it('ruční přepis smí i dozadu, ale ne na tentýž stav, z koncového stavu a
     'zrušeno → domluveno' => [JobStatus::Cancelled, JobStatus::Agreed, false],
 ]);
 
-it('jiný počáteční stav než poptávku smí jen uživatel firmy, zákazník a ostatní začínají poptávkou', function (JobStatus $status, ActorKind $kind, bool $allowed) {
-    $actor = new Actor($kind, '0194f1d2-7c1e-7a3b-9c4d-5e6f7a8b9c0d', '0194f1d2-7c1e-7a3b-9c4d-5e6f7a8b9c0e');
-
-    expect((new JobStatusPolicy)->allowsInitial($status, $actor))->toBe($allowed);
+it('jiný počáteční stav než poptávku smí jen uživatel firmy (i parťák za něj), zákazník a ostatní začínají poptávkou', function (JobStatus $status, Closure $actor, bool $allowed) {
+    expect((new JobStatusPolicy)->allowsInitial($status, $actor()))->toBe($allowed);
 })->with([
-    'uživatel: poptávka' => [JobStatus::Enquiry, ActorKind::Tradesman, true],
-    'uživatel: domluveno' => [JobStatus::Agreed, ActorKind::Tradesman, true],
-    'uživatel: dokončeno' => [JobStatus::Completed, ActorKind::Tradesman, true],
-    'uživatel: ztraceno' => [JobStatus::Lost, ActorKind::Tradesman, true],
-    'zákazník: poptávka' => [JobStatus::Enquiry, ActorKind::CustomerLink, true],
-    'zákazník: domluveno' => [JobStatus::Agreed, ActorKind::CustomerLink, false],
-    'zákazník: dokončeno' => [JobStatus::Completed, ActorKind::CustomerLink, false],
-    // Asistent za uživatele se od zákaznického rozhovoru zatím nerozliší (#104).
-    'asistent: poptávka' => [JobStatus::Enquiry, ActorKind::Assistant, true],
-    'asistent: domluveno' => [JobStatus::Agreed, ActorKind::Assistant, false],
-    'systém: domluveno' => [JobStatus::Agreed, ActorKind::System, false],
+    'uživatel: poptávka' => [JobStatus::Enquiry, fn () => Actor::tradesman(JOB_POLICY_COMPANY, JOB_POLICY_USER), true],
+    'uživatel: domluveno' => [JobStatus::Agreed, fn () => Actor::tradesman(JOB_POLICY_COMPANY, JOB_POLICY_USER), true],
+    'uživatel: dokončeno' => [JobStatus::Completed, fn () => Actor::tradesman(JOB_POLICY_COMPANY, JOB_POLICY_USER), true],
+    'uživatel: ztraceno' => [JobStatus::Lost, fn () => Actor::tradesman(JOB_POLICY_COMPANY, JOB_POLICY_USER), true],
+    // Import starých zakázek přes chat: parťák jedná za uživatele (#212).
+    'parťák za uživatele: dokončeno' => [JobStatus::Completed, fn () => Actor::assistantFor(JOB_POLICY_COMPANY, JOB_POLICY_USER), true],
+    'parťák za uživatele: domluveno' => [JobStatus::Agreed, fn () => Actor::assistantFor(JOB_POLICY_COMPANY, JOB_POLICY_USER), true],
+    'zákazník: poptávka' => [JobStatus::Enquiry, fn () => Actor::customerLink(JOB_POLICY_COMPANY, JOB_POLICY_USER), true],
+    'zákazník: domluveno' => [JobStatus::Agreed, fn () => Actor::customerLink(JOB_POLICY_COMPANY, JOB_POLICY_USER), false],
+    'zákazník: dokončeno' => [JobStatus::Completed, fn () => Actor::customerLink(JOB_POLICY_COMPANY, JOB_POLICY_USER), false],
+    'parťák v rozhovoru se zákazníkem: poptávka' => [JobStatus::Enquiry, fn () => Actor::assistant(JOB_POLICY_COMPANY), true],
+    'parťák v rozhovoru se zákazníkem: domluveno' => [JobStatus::Agreed, fn () => Actor::assistant(JOB_POLICY_COMPANY), false],
+    'systém: domluveno' => [JobStatus::Agreed, fn () => Actor::system(JOB_POLICY_COMPANY), false],
 ]);
 
 it('výchozí počáteční stav je poptávka', function () {

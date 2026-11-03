@@ -3,7 +3,6 @@
 namespace App\Domain\Jobs;
 
 use App\Domain\Actions\Actor;
-use App\Domain\Actions\ActorKind;
 use App\Domain\Actions\Rejection;
 
 /**
@@ -61,18 +60,14 @@ final class JobStatusPolicy
      * zakaznika, pouze od uzivatele“. Že uživatel smí kterýkoli stav včetně koncových, je
      * výklad manažera projektu, ne výslovné rozhodnutí zakladatele.
      *
-     * Uživatel firmy (`Tradesman`) smí jakýkoli stav, i ze zákaznického vlákna. Zákazník
-     * (`CustomerLink`) a ostatní aktéři jen poptávku. Asistent zatím také jen poptávku:
-     * `Actor` dnes nerozliší tah za uživatele v chatu s parťákem od zákaznického rozhovoru;
-     * rozlišení přinese #104 a pak se asistent za uživatele přidá sem.
-     *
-     * @var list<ActorKind>
+     * Uživatel firmy smí jakýkoli stav, i ze zákaznického vlákna: řemeslník sám i parťák, který
+     * za něj jedná v rozhovoru (import starých zakázek přes chat). Kdo jedná za uživatele, říká
+     * jediné místo, {@see Actor::actsForUser()}. Zákazník (`CustomerLink`), parťák v rozhovoru se
+     * zákazníkem a ostatní aktéři jen poptávku.
      */
-    private const array USER_ACTORS = [ActorKind::Tradesman];
-
     public function allowsInitial(JobStatus $status, Actor $actor): bool
     {
-        return $status === $this->initialStatus() || in_array($actor->kind, self::USER_ACTORS, true);
+        return $status === $this->initialStatus() || $actor->actsForUser();
     }
 
     /** Výchozí stav nové zakázky: první stav workflow. */

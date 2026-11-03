@@ -25,11 +25,13 @@ it('čekající návrh stáhne jen parťák, nabídnuté zrušení potvrdí jen 
         'řemeslník stahuje čekající' => $proposals->withdraw($tradesman, $pending, (string) Str::uuid7()),
         'řemeslník potvrzuje zrušení čekajícího' => $proposals->confirmCancel($tradesman, $pending, (string) Str::uuid7()),
         'parťák stahuje nabídnuté zrušení' => $proposals->withdraw($assistant, $offered, (string) Str::uuid7()),
-        'parťák potvrzuje zrušení' => $proposals->confirmCancel($assistant, $offered, (string) Str::uuid7()),
+        'parťák za uživatele potvrzuje zrušení' => $proposals->confirmCancel(Actor::assistantFor($a->id, $user), $offered, (string) Str::uuid7()),
         'systém stahuje čekající' => $proposals->withdraw(Actor::system($a->id), $pending, (string) Str::uuid7()),
     ];
 
     expect(array_map(fn ($result) => $result->data['code'] ?? null, $refused))->each->toBe('withdraw_not_allowed')
+        // Parťák v rozhovoru se zákazníkem zrušení nepotvrdí vůbec: třída rizika (#212).
+        ->and($proposals->confirmCancel($assistant, $offered, (string) Str::uuid7())->data['code'] ?? null)->toBe('forbidden_for_customer')
         ->and(Proposals::load($a, $pending)->status)->toBe(ProposalStatus::Pending)
         ->and(Proposals::load($a, $offered)->status)->toBe(ProposalStatus::CancelOffered)
         ->and($proposals->withdraw($assistant, $pending, (string) Str::uuid7())->ok())->toBeTrue()

@@ -11,7 +11,7 @@ use App\Domain\Assistant\Gate\ToolGate;
 use App\Domain\Assistant\Tools\TurnTools;
 
 /**
- * Brána, dokud ji #104 nenahradí tabulkou: provede jen nástroj, který režim tahu má; cokoli
+ * Krok brány podle režimu: provede jen nástroj, který režim tahu má; cokoli
  * jiného odmítne (návrh §2.3, bod 1: nástroj není v režimu → chyba pro model).
  */
 final readonly class ModeAllowlistGate implements ToolGate

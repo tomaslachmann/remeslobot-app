@@ -6,6 +6,7 @@ use App\Domain\Actions\Action;
 use App\Domain\Actions\ActionContext;
 use App\Domain\Actions\AggregateVersion;
 use App\Domain\Actions\LockedAggregate;
+use App\Domain\Actions\Risk\ConfirmUntilGranted\ConfirmUntilGranted;
 use App\Domain\Jobs\CloseReason;
 use App\Domain\Jobs\Internal\JobRecords;
 use App\Domain\Jobs\Job;
@@ -18,7 +19,7 @@ use App\Domain\Jobs\JobStatusPolicy;
  * Přepis se zapíše do `status_overridden` a do události; pozdější automatický přechod
  * ho přebije. Verze se ověří dřív než pravidla: zastaralý příkaz je konflikt (ADR 0038).
  */
-final readonly class OverrideJobStatus implements Action
+final readonly class OverrideJobStatus implements Action, ConfirmUntilGranted
 {
     public function __construct(
         public string $jobId,

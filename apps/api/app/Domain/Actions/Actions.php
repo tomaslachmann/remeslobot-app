@@ -5,6 +5,7 @@ namespace App\Domain\Actions;
 use App\Domain\Actions\Internal\InvocationLog;
 use App\Domain\Actions\Internal\Owner;
 use App\Domain\Actions\Internal\WriteGuard;
+use App\Domain\Actions\Risk\RiskPolicy;
 use App\Domain\Events\EventLog;
 use App\Support\Tenancy\CompanyContext;
 use App\Support\Tenancy\UserContext;
@@ -27,6 +28,7 @@ final class Actions
         private readonly iterable $hardLimits,
         private readonly SignatureVerifier $signatures,
         private readonly EventLog $events,
+        private readonly RiskPolicy $risk,
     ) {}
 
     public function run(Actor $actor, Action $action, ?string $idempotencyKey = null, ?string $signature = null): Result
@@ -72,6 +74,10 @@ final class Actions
             return $invocation;
         }
 
+        if (($refusal = $this->riskRefusal($actor, $action)) !== null) {
+            return $this->rejected($actor, $invocation, $refusal, $createsOwner);
+        }
+
         foreach ($this->hardLimits as $limit) {
             if (($reason = $limit->check($actor, $action)) !== null) {
                 return $this->finish($actor, $invocation, Outcome::RejectedHardLimit, reason: $reason, createsOwner: $createsOwner);
@@ -87,10 +93,26 @@ final class Actions
         } catch (ConflictException $e) {
             return $this->finish($actor, $invocation, Outcome::Conflict, reason: $e->getMessage(), createsOwner: $createsOwner);
         } catch (Rejection $e) {
-            return $this->finish($actor, $invocation, Outcome::Rejected, [...$e->data, 'code' => $e->reasonCode], $e->getMessage(), createsOwner: $createsOwner);
+            return $this->rejected($actor, $invocation, $e, $createsOwner);
         }
 
         return $this->finish($actor, $invocation, Outcome::Ok, $data, createsOwner: $createsOwner);
+    }
+
+    private function rejected(Actor $actor, string $invocation, Rejection $rejection, bool $createsOwner): Result
+    {
+        return $this->finish($actor, $invocation, Outcome::Rejected, [...$rejection->data, 'code' => $rejection->reasonCode], $rejection->getMessage(), createsOwner: $createsOwner);
+    }
+
+    /**
+     * Třída rizika typu akce (ADR 0041), dřív než pevné hranice a podpis: co aktér nesmí nikdy
+     * (zákazník přes odkaz ani přes text zprávy nezmění pravidla, ceník ani cizí data), skončí
+     * odmítnutím. Návrh místo provedení dělá brána nástrojů, ne tady: schválený odložený příkaz
+     * parťáka se musí provést. Akce uživatele mění jen jeho vlastní data a třídu rizika nemají.
+     */
+    private function riskRefusal(Actor $actor, Action $action): ?Rejection
+    {
+        return $action instanceof UserAction ? null : $this->risk->decide($actor, $action::class)->refusal();
     }
 
     /** Zámek brání výmazu vlastníka před koncem akce; logovací spojení jej sdílí. */

@@ -6,6 +6,7 @@ use App\Domain\Actions\Action;
 use App\Domain\Actions\ActionContext;
 use App\Domain\Actions\AggregateLookup;
 use App\Domain\Actions\Rejection;
+use App\Domain\Actions\Risk\ConfirmUntilGranted\ConfirmUntilGranted;
 use App\Domain\Appointments\Appointment;
 use App\Domain\Appointments\Booking\LostHolds;
 use App\Domain\Appointments\Consumers\LostCollisions;
@@ -20,7 +21,7 @@ use App\Domain\Appointments\Lifecycle\Lifecycle;
  * přes pravidlo Hlídače v samostatném ticketu; důvod v události je pro něj signál. Pouští ji
  * systém z logu ({@see LostCollisions}).
  */
-final readonly class ReleaseLostHold implements Action
+final readonly class ReleaseLostHold implements Action, ConfirmUntilGranted
 {
     public function __construct(
         public string $appointmentId,

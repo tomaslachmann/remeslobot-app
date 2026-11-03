@@ -7,6 +7,7 @@ use App\Domain\Actions\ActionContext;
 use App\Domain\Actions\ActorKind;
 use App\Domain\Actions\AggregateVersion;
 use App\Domain\Actions\ConflictException;
+use App\Domain\Actions\Risk\AlwaysConfirm\AlwaysConfirm;
 use App\Domain\Calendar\CalendarSettings;
 use App\Domain\Calendar\Events\CalendarSettingsChanged;
 use App\Domain\Calendar\Internal\CalendarRecords;
@@ -16,7 +17,7 @@ use InvalidArgumentException;
 use LogicException;
 
 /** Firemní nastavení; null očekávaná verze znamená první založení. */
-final readonly class SetCalendarSettings implements Action
+final readonly class SetCalendarSettings implements Action, AlwaysConfirm
 {
     /** @param array<mixed> $workingHours */
     public function __construct(public array $workingHours, public int $surveyMinutes, public ?int $expectedVersion) {}

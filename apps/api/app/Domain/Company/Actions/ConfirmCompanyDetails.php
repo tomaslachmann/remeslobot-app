@@ -7,6 +7,7 @@ use App\Domain\Actions\ActionContext;
 use App\Domain\Actions\AggregateVersion;
 use App\Domain\Actions\LockedAggregate;
 use App\Domain\Actions\Rejection;
+use App\Domain\Actions\Risk\AlwaysConfirm\AlwaysConfirm;
 use App\Domain\Company\Company;
 use App\Domain\Company\CompanyRoles;
 use App\Domain\Company\Details\CompanyDetails;
@@ -18,7 +19,7 @@ use App\Domain\Company\Events\CompanyDetailsConfirmed;
  * nevolá: údaje z něj načte volající předem. Volající, který na registr čeká, nesmí mít otevřenou
  * transakci (API to zajišťuje middlewarem `company.without_transaction`, tah parťáka `actingFor`).
  */
-final readonly class ConfirmCompanyDetails implements Action
+final readonly class ConfirmCompanyDetails implements Action, AlwaysConfirm
 {
     public function __construct(public CompanyDetails $details, public int $expectedVersion) {}
 

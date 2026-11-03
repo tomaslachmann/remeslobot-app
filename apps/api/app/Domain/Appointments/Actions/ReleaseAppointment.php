@@ -4,6 +4,7 @@ namespace App\Domain\Appointments\Actions;
 
 use App\Domain\Actions\Action;
 use App\Domain\Actions\ActionContext;
+use App\Domain\Actions\Risk\ConfirmUntilGranted\ConfirmUntilGranted;
 use App\Domain\Appointments\Internal\AppointmentAccess;
 use App\Domain\Appointments\Lifecycle\Command;
 
@@ -11,7 +12,7 @@ use App\Domain\Appointments\Lifecycle\Command;
  * Řemeslník uvolní termín čekající na zákazníka (odpověď „Uvolnit“ na otázku po lhůtě, rozhodnutí zakladatele 6).
  * Co aktér smí, rozhodne stavový automat podle strany aktéra.
  */
-final readonly class ReleaseAppointment implements Action
+final readonly class ReleaseAppointment implements Action, ConfirmUntilGranted
 {
     public function __construct(
         public string $appointmentId,

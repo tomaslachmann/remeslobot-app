@@ -6,6 +6,7 @@ use App\Domain\Actions\Actions;
 use App\Domain\Ai\Tool;
 use App\Domain\Ai\ToolCall;
 use App\Domain\Assistant\AssistantMode;
+use App\Domain\Assistant\Tools\Deferral;
 use App\Domain\Assistant\Tools\ToolOutcome;
 use App\Domain\Assistant\Tools\ToolRun;
 use App\Domain\Assistant\Tools\TurnTool;
@@ -26,6 +27,16 @@ final readonly class NoteTool implements TurnTool
     public function definition(): Tool
     {
         return new Tool('write_note', 'Zapíše poznámku.', '{"type":"object","properties":{"text":{"type":"string"}},"required":["text"]}');
+    }
+
+    public function riskType(): string
+    {
+        return WriteNote::class;
+    }
+
+    public function defer(ToolCall $call, ToolRun $run): ?Deferral
+    {
+        return null;
     }
 
     public function modes(): array

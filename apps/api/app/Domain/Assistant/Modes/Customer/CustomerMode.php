@@ -40,6 +40,12 @@ final readonly class CustomerMode implements TurnMode
         return AssistantMode::Customer;
     }
 
+    /** Parťák v rozhovoru se zákazníkem nejedná za uživatele: stojí na straně zákazníka. */
+    public function actor(AssistantTurn $turn): Actor
+    {
+        return Actor::assistant($turn->companyId);
+    }
+
     public function toolCallLimit(): int
     {
         return 5;
@@ -90,7 +96,7 @@ final readonly class CustomerMode implements TurnMode
     /** Šablona předání jako odpověď na poslední vstup tahu. */
     public function fallBack(AssistantTurn $turn, TurnInputs $inputs): void
     {
-        $result = $this->outbox->send(Actor::assistant($turn->companyId), $turn->subjectId, new HandoffTemplate, InitiatedBy::Reply, TurnKey::final($turn->id), $inputs->last()->id);
+        $result = $this->outbox->send($this->actor($turn), $turn->subjectId, new HandoffTemplate, InitiatedBy::Reply, TurnKey::final($turn->id), $inputs->last()->id);
 
         if ($result->ok()) {
             Log::info('Zákazník dostal šablonu předání.', ['turn_id' => $turn->id]);

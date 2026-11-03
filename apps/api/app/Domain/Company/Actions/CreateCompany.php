@@ -4,6 +4,7 @@ namespace App\Domain\Company\Actions;
 
 use App\Domain\Actions\ActionContext;
 use App\Domain\Actions\CreatesOwner;
+use App\Domain\Actions\Risk\AlwaysConfirm\AlwaysConfirm;
 use App\Domain\Company\Company;
 use App\Domain\Company\Events\CompanyCreated;
 use App\Domain\Company\Phone\PhoneRegions;
@@ -11,7 +12,7 @@ use App\Domain\Company\Phone\PhoneRegions;
 /**
  * Založí firmu s ID z kontextu příkazu.
  */
-final readonly class CreateCompany implements CreatesOwner
+final readonly class CreateCompany implements AlwaysConfirm, CreatesOwner
 {
     public function __construct(
         public string $slug,

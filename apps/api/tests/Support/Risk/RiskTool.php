@@ -1,0 +1,81 @@
+<?php
+
+namespace Tests\Support\Risk;
+
+use App\Domain\Actions\Action;
+use App\Domain\Actions\Actions;
+use App\Domain\Ai\Tool;
+use App\Domain\Ai\ToolCall;
+use App\Domain\Assistant\AssistantMode;
+use App\Domain\Assistant\AssistantServiceProvider;
+use App\Domain\Assistant\Tools\Deferral;
+use App\Domain\Assistant\Tools\ToolOutcome;
+use App\Domain\Assistant\Tools\ToolRun;
+use App\Domain\Assistant\Tools\TurnTool;
+use App\Domain\Assistant\Tools\TurnTools;
+use App\Domain\Proposals\Subjects\Room\RoomSubject;
+use App\Domain\Proposals\Subjects\SubjectRef;
+use App\Domain\Proposals\Types\CommandCall;
+
+/**
+ * Zápisový nástroj registrovaný jen v testu: provede jednu testovací akci třídy rizika přes
+ * `Actions::run` za aktéra tahu. Třídu rizika bere z typu akce; návrh je odložený testovací příkaz
+ * `test_command` k místnosti tahu.
+ */
+final readonly class RiskTool implements TurnTool
+{
+    /**
+     * @param  class-string<Action>  $action
+     */
+    public function __construct(
+        private string $name,
+        private string $action,
+    ) {}
+
+    /**
+     * Zaregistruje nástroje `jméno => typ akce` vedle ostatních testovacích nástrojů.
+     *
+     * @param  array<string, class-string<Action>>  $tools
+     */
+    public static function register(array $tools): void
+    {
+        foreach ($tools as $name => $action) {
+            app()->bind("test.risk_tool.{$name}", fn () => new self($name, $action));
+            app()->tag(["test.risk_tool.{$name}"], AssistantServiceProvider::TOOLS);
+        }
+        app()->forgetInstance(TurnTools::class);
+        RiskActions::$executed = [];
+    }
+
+    public function name(): string
+    {
+        return $this->name;
+    }
+
+    public function definition(): Tool
+    {
+        return new Tool($this->name, 'Testovací nástroj třídy rizika.', '{"type":"object","properties":{}}');
+    }
+
+    public function riskType(): string
+    {
+        return $this->action;
+    }
+
+    public function defer(ToolCall $call, ToolRun $run): Deferral
+    {
+        return new Deferral(new SubjectRef(RoomSubject::NAME, $run->turn->subjectId), "Test: {$this->name}", new CommandCall('test_command', []));
+    }
+
+    public function modes(): array
+    {
+        return [AssistantMode::Customer, AssistantMode::Tradesman];
+    }
+
+    public function run(ToolCall $call, ToolRun $run): ToolOutcome
+    {
+        $result = app(Actions::class)->run($run->actor(), new ($this->action), $run->idempotencyKey);
+
+        return ToolOutcome::fromAction($result, $result->ok() ? 'Hotovo.' : "Neprovedeno: {$result->reason}");
+    }
+}

@@ -15,11 +15,12 @@ final readonly class ToolRun
     public function __construct(
         public AssistantTurn $turn,
         public string $idempotencyKey,
+        private Actor $actor,
     ) {}
 
-    /** Zápisový nástroj jde přes `Actions::run` za parťáka firmy tahu. */
+    /** Zápisový nástroj jde přes `Actions::run` za parťáka tak, jak v tahu jedná režim. */
     public function actor(): Actor
     {
-        return Actor::assistant($this->turn->companyId);
+        return $this->actor;
     }
 }

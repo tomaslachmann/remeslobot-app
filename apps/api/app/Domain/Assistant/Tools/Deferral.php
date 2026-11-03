@@ -1,0 +1,20 @@
+<?php
+
+namespace App\Domain\Assistant\Tools;
+
+use App\Domain\Proposals\Subjects\SubjectRef;
+use App\Domain\Proposals\Types\CommandCall;
+
+/**
+ * Volání nástroje jako odložený příkaz (ADR 0041: návrh je odložený příkaz): ke kterému
+ * subjektu návrh patří, co řemeslník uvidí a co se po jeho souhlasu provede.
+ */
+final readonly class Deferral
+{
+    public function __construct(
+        public SubjectRef $subject,
+        /** Co volání udělá, česky pro řemeslníka (text návrhu i zprávy o provedení). */
+        public string $summary,
+        public CommandCall $command,
+    ) {}
+}

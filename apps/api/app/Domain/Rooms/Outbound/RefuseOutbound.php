@@ -5,6 +5,7 @@ namespace App\Domain\Rooms\Outbound;
 use App\Domain\Actions\Action;
 use App\Domain\Actions\ActionContext;
 use App\Domain\Actions\Rejection;
+use App\Domain\Actions\Risk\Free\Free;
 
 /**
  * Hranice {@see CustomerOutbox} zprávu neposlala, protože není kam odpovědět: vstup, na který
@@ -13,7 +14,7 @@ use App\Domain\Actions\Rejection;
  * Odmítnutí je výsledek se stálým kódem v záznamu příkazu, ne výjimka, takže volající (tah,
  * exekutor návrhů) dopadne jako u každého jiného odmítnutí a nic nezasekne.
  */
-final readonly class RefuseOutbound implements Action
+final readonly class RefuseOutbound implements Action, Free
 {
     public const string INPUT_GONE = 'input_gone';
 

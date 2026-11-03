@@ -6,6 +6,7 @@ use App\Domain\Actions\Action;
 use App\Domain\Actions\ActionContext;
 use App\Domain\Actions\AggregateLookup;
 use App\Domain\Actions\Rejection;
+use App\Domain\Actions\Risk\ConfirmUntilGranted\ConfirmUntilGranted;
 use App\Domain\Appointments\Booking\AppointmentTimes;
 use App\Domain\Appointments\Booking\CalendarFit;
 use App\Domain\Appointments\Booking\HoldDeadline;
@@ -31,7 +32,7 @@ use Illuminate\Database\Eloquent\ModelNotFoundException;
  * nese srážku a řemeslník dostane otázku s návrhem řešení. Čas domluveného termínu odmítne
  * databáze (`time_taken`).
  */
-final readonly class HoldAppointment implements Action
+final readonly class HoldAppointment implements Action, ConfirmUntilGranted
 {
     /**
      * @param  list<TimeRange>  $during  části termínu, u zaměření jedna

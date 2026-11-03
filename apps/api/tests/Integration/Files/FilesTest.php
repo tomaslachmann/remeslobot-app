@@ -4,6 +4,7 @@ use App\Domain\Actions\Action;
 use App\Domain\Actions\ActionContext;
 use App\Domain\Actions\Actions;
 use App\Domain\Actions\Actor;
+use App\Domain\Actions\Risk\Free\Free;
 use App\Domain\Files\FileRejected;
 use App\Domain\Files\Files;
 use App\Domain\Files\FilesServiceProvider;
@@ -121,7 +122,7 @@ it('retenční třídu záznamu nelze po vytvoření přepsat', function () {
     $files = app(Files::class);
     $person = People::create($company, 'Jana', '+420777123456');
     $file = $files->storeTrusted(Actor::system($company->id), FileFixtures::stream(FileFixtures::png('retained')), 'person', $person, 'communication');
-    $change = new class($file) implements Action
+    $change = new class($file) implements Action, Free
     {
         public function __construct(public string $fileId) {}
 

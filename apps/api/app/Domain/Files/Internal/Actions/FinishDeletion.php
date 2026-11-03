@@ -4,11 +4,12 @@ namespace App\Domain\Files\Internal\Actions;
 
 use App\Domain\Actions\Action;
 use App\Domain\Actions\ActionContext;
+use App\Domain\Actions\Risk\ConfirmUntilGranted\ConfirmUntilGranted;
 use App\Domain\Files\FileObjectStatus;
 use Illuminate\Support\Facades\DB;
 use RuntimeException;
 
-final readonly class FinishDeletion implements Action
+final readonly class FinishDeletion implements Action, ConfirmUntilGranted
 {
     public function __construct(public string $objectId) {}
 

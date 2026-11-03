@@ -121,7 +121,9 @@ it('člen má firemní výchozí dobu, vlastní přepsání i návrat k výchoz�
 it('nastavení změní jen oprávněná akce a stejná hodnota nevytvoří událost', function () {
     [$company] = Firmy::dve();
     $command = new SetCalendarSettings([1 => [['08:00', '10:00']]], 30, null);
-    expect(fn () => app(Actions::class)->run(Actor::assistant($company->id), $command))->toThrow(LogicException::class);
+    // Parťák v rozhovoru se zákazníkem nastavení firmy nemění: třída rizika ho odmítne (#212).
+    expect(app(Actions::class)->run(Actor::assistant($company->id), $command)->data['code'] ?? null)->toBe('forbidden_for_customer')
+        ->and(fn () => app(Actions::class)->run(Actor::assistantFor($company->id, (string) Str::uuid7()), $command))->toThrow(LogicException::class);
     $first = app(Actions::class)->run(Actor::system($company->id), $command);
     $same = app(Actions::class)->run(Actor::system($company->id), new SetCalendarSettings([1 => [['08:00', '10:00']]], 30, 1));
     $second = app(Actions::class)->run(Actor::system($company->id), new SetCalendarSettings([1 => [['09:00', '11:00']]], 45, 1));

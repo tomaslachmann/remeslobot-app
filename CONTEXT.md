@@ -527,6 +527,11 @@ Kontrola každého úkonu, který chce parťák v tahu udělat: úkon se provede
 _Kód_: ToolGate
 _Avoid_: brána (bez přívlastku), guard, filtr, moderace
 
+**Třída rizika**:
+Co brána udělá s úkonem podle jeho typu, nikdy podle argumentů modelu. Volný úkon (čtení, poznámka) se provede. Úkon s penězi nebo závazkem je na potvrzení, dokud řemeslník parťákovi oblast nepovolí: bez povolení z něj je návrh, s povolením se provede a řemeslník dostane zprávu. Sleva a změna vlastních pravidel, samostatnosti nebo přístupů parťáka jsou vždy na potvrzení. Pravidla, ceník ani data jiného člověka zákazník nezmění, ani přes odkaz, ani přes text zprávy.
+_Kód_: RiskClass
+_Avoid_: oprávnění, úroveň rizika
+
 **Tvrzení**:
 Část odpovědi zákazníkovi, která odkazuje na ověřitelný záznam: položku ceníku, volný čas, termín, fakturu, nabídku, téma ze scénáře, předání, nebo diktát řemeslníka.
 _Kód_: Claim

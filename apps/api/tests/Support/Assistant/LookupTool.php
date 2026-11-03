@@ -2,9 +2,11 @@
 
 namespace Tests\Support\Assistant;
 
+use App\Domain\Actions\Risk\Free\Free;
 use App\Domain\Ai\Tool;
 use App\Domain\Ai\ToolCall;
 use App\Domain\Assistant\AssistantMode;
+use App\Domain\Assistant\Tools\Deferral;
 use App\Domain\Assistant\Tools\ToolOutcome;
 use App\Domain\Assistant\Tools\ToolRun;
 use App\Domain\Assistant\Tools\TurnTool;
@@ -14,7 +16,7 @@ use RuntimeException;
  * Čtecí nástroj registrovaný jen v testu. `$crashes` nechá tolik dalších spuštění spadnout
  * výjimkou jako pád workeru uprostřed nástrojů; `$killOnce` zabije proces workeru (SIGKILL).
  */
-final class LookupTool implements TurnTool
+final class LookupTool implements Free, TurnTool
 {
     /** @var list<string> klíče idempotence, se kterými nástroj běžel */
     public static array $runs = [];
@@ -31,6 +33,17 @@ final class LookupTool implements TurnTool
     public function definition(): Tool
     {
         return new Tool('lookup', 'Přečte stav.', '{"type":"object","properties":{}}');
+    }
+
+    /** Čtecí nástroj nese třídu rizika sám. */
+    public function riskType(): string
+    {
+        return self::class;
+    }
+
+    public function defer(ToolCall $call, ToolRun $run): ?Deferral
+    {
+        return null;
     }
 
     public function modes(): array

@@ -20,6 +20,22 @@ interface TurnTool extends Named
     public function definition(): Tool;
 
     /**
+     * Typ, jehož statická třída rizika platí pro nástroj (ADR 0041: třída se nepíše ručně,
+     * odvozuje se z typu akce): zápisový nástroj vrací typ akce, kterou provede, čtecí nástroj
+     * sebe se značkou `Free`. Brána ji čte odtud, nikdy z argumentů modelu.
+     *
+     * @return class-string
+     */
+    public function riskType(): string;
+
+    /**
+     * Návrh místo provedení (brána rozhodla „navrhni“ nebo „proveď a oznam“): subjekt návrhu,
+     * shrnutí pro řemeslníka a odložený příkaz, který po souhlasu volání provede. Volný
+     * nástroj, který se nikdy nenavrhuje, vrací `null`.
+     */
+    public function defer(ToolCall $call, ToolRun $run): ?Deferral;
+
+    /**
      * Režimy, ve kterých model nástroj dostane.
      *
      * @return list<AssistantMode>

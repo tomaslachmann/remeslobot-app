@@ -5,6 +5,7 @@ namespace App\Domain\Proposals\Actions;
 use App\Domain\Actions\Action;
 use App\Domain\Actions\ActionContext;
 use App\Domain\Actions\Rejection;
+use App\Domain\Actions\Risk\Free\Free;
 use App\Domain\Proposals\Events\ProposalRaised;
 use App\Domain\Proposals\FollowUps\FollowUps;
 use App\Domain\Proposals\Internal\PayloadHash;
@@ -24,7 +25,7 @@ use App\Domain\Proposals\Types\ProposalTypes;
  * Zda souhlas musí podepsat zařízení, určí obsah (druh, příkaz); `requiresSignature`
  * volajícího podpis jen přidá, ubrat ho nemůže.
  */
-final readonly class RaiseProposal implements Action
+final readonly class RaiseProposal implements Action, Free
 {
     /**
      * @param  array<string, mixed>  $payload

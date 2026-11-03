@@ -1,0 +1,35 @@
+<?php
+
+namespace App\Http\Resources\BusinessRegister;
+
+use App\Domain\BusinessRegister\RegisteredBusiness;
+use Illuminate\Http\Request;
+use Illuminate\Http\Resources\Json\JsonResource;
+
+/**
+ * Subjekt z registru, jak ho řemeslník uvidí na kartě. `legal_form` je kód právní formy
+ * z číselníku ARES (101 = fyzická osoba podnikající podle živnostenského zákona).
+ *
+ * @property RegisteredBusiness $resource
+ */
+final class RegisteredBusinessResource extends JsonResource
+{
+    public static $wrap = null;
+
+    /** @return array{ico: string, name: string, dic: string|null, vat_payer: bool, address: BusinessAddressResource|null, legal_form: string|null, established_on: string|null, ceased_on: string|null} */
+    public function toArray(Request $request): array
+    {
+        $business = $this->resource;
+
+        return [
+            'ico' => $business->ico->value,
+            'name' => $business->name,
+            'dic' => $business->dic,
+            'vat_payer' => $business->vatPayer,
+            'address' => $business->address === null ? null : new BusinessAddressResource($business->address),
+            'legal_form' => $business->legalForm,
+            'established_on' => $business->establishedOn,
+            'ceased_on' => $business->ceasedOn,
+        ];
+    }
+}

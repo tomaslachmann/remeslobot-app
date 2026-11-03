@@ -4,6 +4,29 @@
  */
 
 export interface paths {
+    "/companies/{company}/business-register/search": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Najde subjekt v registru (ARES) podle IČO, nebo podle jména
+         * @description IČO i jméno jsou v těle, ne v adrese, aby osobní údaje OSVČ nekončily v access logu.
+         *     Jméno jde do registru beze změny. Když registr nikoho nenajde, najde příliš mnoho shod nebo
+         *     neodpovídá, odpověď je pořád 200 se stavem, aby seznámení mohlo pokračovat jinou cestou.
+         *     Neplatné IČO je odmítnutí `invalid_ico`. Na registr se čeká mimo transakci.
+         */
+        post: operations["companies.business-register.search"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/companies/{company}": {
         parameters: {
             query?: never;
@@ -14,6 +37,52 @@ export interface paths {
         /** Firma, ve které má přihlášený uživatel aktivní členství, a jeho role v ní */
         get: operations["companies.show"];
         put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/companies/{company}/details": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Údaje firmy na dokladech a verze pro jejich změnu */
+        get: operations["companies.details.show"];
+        /**
+         * Potvrdí údaje firmy, které řemeslník řekl sám (nenašel se, nová živnost, registr neodpovídá)
+         * @description IČO je nepovinné a registr se na ně neptá, ověří se jen tvar a kontrolní číslice.
+         *     Zastaralá verze je 409.
+         */
+        put: operations["companies.details.update"];
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/companies/{company}/details/from-register": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        /**
+         * Potvrdí údaje firmy podle subjektu, který řemeslník vybral z registru
+         * @description Údaje server znovu načte z registru podle IČO, z klienta je nepřebírá; na registr čeká
+         *     mimo transakci. Smí jen vlastník (`owner_required`, ověří se před dotazem do registru).
+         *     Subjekt, který registr nevede, je odmítnutí `not_in_register`, zaniklý `business_ceased`
+         *     a registr, který neodpovídá, `register_unavailable`: pak zbývají údaje řečené ručně.
+         *     Zastaralá verze je 409.
+         */
+        put: operations["companies.details.from-register"];
         post?: never;
         delete?: never;
         options?: never;
@@ -190,6 +259,58 @@ export interface paths {
 export type webhooks = Record<string, never>;
 export interface components {
     schemas: {
+        /** BusinessAddressResource */
+        BusinessAddressResource: {
+            street: string | null;
+            building_number: string | null;
+            city: string | null;
+            postal_code: string | null;
+            country: string | null;
+        };
+        /**
+         * BusinessRegisterSearchRequest
+         * @description Hledání v registru: buď `ico`, nebo `name`. Co z věty řemeslníka je IČO a co jméno, rozhodne
+         *     volající (model nebo obrazovka), server text nerozkládá (ADR 0041).
+         */
+        BusinessRegisterSearchRequest: {
+            /** @description Tvar a kontrolní číslici ověří doména (odmítnutí `invalid_ico`). */
+            ico?: string;
+            /** @description Obchodní jméno, jak ho řemeslník řekl; ARES přijme nejvýš 2 000 znaků. */
+            name?: string;
+        };
+        /**
+         * CompanyDetailsRequest
+         * @description Údaje firmy řečené ručně: registr subjekt nenašel, je to nová živnost, nebo registr neodpovídá.
+         *     IČO a sídlo jsou nepovinné; DIČ a stát se jen kontrolují tvarem (strukturované identifikátory).
+         */
+        CompanyDetailsRequest: {
+            /** @description Stejný strop jako hledání jménem v ARES. */
+            name: string;
+            ico?: string | null;
+            /** @description Plátce DPH má vždy DIČ. */
+            dic?: string | null;
+            vat_payer: boolean;
+            address?: {
+                street?: string | null;
+                building_number?: string | null;
+                city?: string | null;
+                postal_code?: string | null;
+                country?: string | null;
+            };
+            version: number;
+        };
+        /** CompanyDetailsResource */
+        CompanyDetailsResource: {
+            name: string;
+            ico: string | null;
+            dic: string | null;
+            vat_payer: boolean;
+            address: components["schemas"]["BusinessAddressResource"] | null;
+            /** @enum {string|null} */
+            source: "register" | "manual" | null;
+            confirmed_at: string | null;
+            version: number;
+        };
         /** CompanyMembershipResource */
         CompanyMembershipResource: {
             id: string;
@@ -210,6 +331,13 @@ export interface components {
             id_token?: string;
             nonce?: string;
         };
+        /** LookupResource */
+        LookupResource: {
+            /** @enum {string} */
+            status: "found" | "not_found" | "too_many" | "unavailable";
+            total: number | null;
+            matches: components["schemas"]["RegisteredBusinessResource"][];
+        };
         /** PhoneRequest */
         PhoneRequest: {
             phone: string;
@@ -220,6 +348,25 @@ export interface components {
          * @enum {string}
          */
         Platform: "ios" | "android";
+        /**
+         * RegisterDetailsRequest
+         * @description Potvrzení subjektu z registru ťuknutím: IČO vybraného subjektu a verze firmy.
+         */
+        RegisterDetailsRequest: {
+            ico: string;
+            version: number;
+        };
+        /** RegisteredBusinessResource */
+        RegisteredBusinessResource: {
+            ico: string;
+            name: string;
+            dic: string | null;
+            vat_payer: boolean;
+            address: components["schemas"]["BusinessAddressResource"] | null;
+            legal_form: string | null;
+            established_on: string | null;
+            ceased_on: string | null;
+        };
         /**
          * SignInRequest
          * @description Přihlášení libovolným způsobem: údaje podle modulu způsobu ({@see CredentialsRules}),
@@ -307,6 +454,62 @@ export interface components {
 }
 export type $defs = Record<string, never>;
 export interface operations {
+    "companies.business-register.search": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                company: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: {
+            content: {
+                "application/json": components["schemas"]["BusinessRegisterSearchRequest"];
+            };
+        };
+        responses: {
+            /** @description `LookupResource` */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["LookupResource"];
+                };
+            };
+            /** @description Neplatný vstup (`errors`), nebo odmítnutí s kódem (`code`). */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        message: string;
+                        errors: {
+                            [key: string]: string[];
+                        };
+                    } | {
+                        code: string;
+                        message: string;
+                    };
+                };
+            };
+            /** @description Příliš mnoho dotazů do registru (`rate_limited`). */
+            429: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        message: string;
+                        code: string;
+                        retry_after: number | null;
+                    };
+                };
+            };
+        };
+    };
     "companies.show": {
         parameters: {
             query?: never;
@@ -325,6 +528,149 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["CompanyMembershipResource"];
+                };
+            };
+        };
+    };
+    "companies.details.show": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                company: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description `CompanyDetailsResource` */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["CompanyDetailsResource"];
+                };
+            };
+        };
+    };
+    "companies.details.update": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                company: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["CompanyDetailsRequest"];
+            };
+        };
+        responses: {
+            /** @description `CompanyDetailsResource` */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["CompanyDetailsResource"];
+                };
+            };
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        code: string;
+                        message: string;
+                    };
+                };
+            };
+            /** @description Neplatný vstup (`errors`), nebo odmítnutí s kódem (`code`). */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        message: string;
+                        errors: {
+                            [key: string]: string[];
+                        };
+                    } | {
+                        code: string;
+                        message: string;
+                    };
+                };
+            };
+        };
+    };
+    "companies.details.from-register": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                company: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["RegisterDetailsRequest"];
+            };
+        };
+        responses: {
+            /** @description `CompanyDetailsResource` */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["CompanyDetailsResource"];
+                };
+            };
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        code: string;
+                        message: string;
+                    };
+                };
+            };
+            /** @description Neplatný vstup (`errors`), nebo odmítnutí s kódem (`code`). */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        message: string;
+                        errors: {
+                            [key: string]: string[];
+                        };
+                    } | {
+                        code: string;
+                        message: string;
+                    };
+                };
+            };
+            /** @description Příliš mnoho dotazů do registru (`rate_limited`). */
+            429: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        message: string;
+                        code: string;
+                        retry_after: number | null;
+                    };
                 };
             };
         };

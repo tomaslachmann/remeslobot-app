@@ -1,0 +1,52 @@
+{
+    "ico": "08812349",
+    "obchodniJmeno": "Jan Zkušební",
+    "sidlo": {
+        "kodStatu": "CZ",
+        "nazevStatu": "Česká republika",
+        "kodKraje": 19,
+        "nazevKraje": "Hlavní město Praha",
+        "kodObce": 554782,
+        "nazevObce": "Praha",
+        "kodSpravnihoObvodu": 76,
+        "nazevSpravnihoObvodu": "Praha 6",
+        "kodMestskehoObvodu": 76,
+        "nazevMestskehoObvodu": "Praha 6",
+        "kodMestskeCastiObvodu": 500054,
+        "kodUlice": 999999,
+        "nazevMestskeCastiObvodu": "Praha 6",
+        "nazevUlice": "Zkušební",
+        "cisloDomovni": 1522,
+        "kodCastiObce": 490067,
+        "cisloOrientacni": 53,
+        "cisloOrientacniPismeno": "a",
+        "nazevCastiObce": "Střešovice",
+        "kodAdresnihoMista": 12345678,
+        "psc": 16200,
+        "textovaAdresa": "Zkušební 1522/53a, Střešovice, 16200 Praha 6",
+        "standardizaceAdresy": true,
+        "typCisloDomovni": 1
+    },
+    "pravniForma": "101",
+    "pravniFormaRos": "101",
+    "financniUrad": "006",
+    "datumVzniku": "2014-03-01",
+    "datumAktualizace": "2026-07-24",
+    "dic": "CZ7801011234",
+    "icoId": "08812349",
+    "adresaDorucovaci": {
+        "radekAdresy1": "Zkušební 1522/53a",
+        "radekAdresy2": "Střešovice",
+        "radekAdresy3": "16200 Praha 6"
+    },
+    "seznamRegistraci": {
+        "stavZdrojeRos": "AKTIVNI",
+        "stavZdrojeVr": "NEEXISTUJICI",
+        "stavZdrojeRes": "AKTIVNI",
+        "stavZdrojeRzp": "AKTIVNI",
+        "stavZdrojeDph": "AKTIVNI",
+        "stavZdrojeSkDph": "NEEXISTUJICI"
+    },
+    "primarniZdroj": "ros",
+    "czNace": ["43330"]
+}

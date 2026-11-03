@@ -20,6 +20,124 @@
         }
     ],
     "paths": {
+        "/companies/{company}/business-register/search": {
+            "post": {
+                "operationId": "companies.business-register.search",
+                "description": "I\u010cO i jm\u00e9no jsou v t\u011ble, ne v adrese, aby osobn\u00ed \u00fadaje OSV\u010c nekon\u010dily v access logu.\nJm\u00e9no jde do registru beze zm\u011bny. Kdy\u017e registr nikoho nenajde, najde p\u0159\u00edli\u0161 mnoho shod nebo\nneodpov\u00edd\u00e1, odpov\u011b\u010f je po\u0159\u00e1d 200 se stavem, aby sezn\u00e1men\u00ed mohlo pokra\u010dovat jinou cestou.\nNeplatn\u00e9 I\u010cO je odm\u00edtnut\u00ed `invalid_ico`. Na registr se \u010dek\u00e1 mimo transakci.",
+                "summary": "Najde subjekt v registru (ARES) podle I\u010cO, nebo podle jm\u00e9na",
+                "tags": [
+                    "BusinessRegister"
+                ],
+                "parameters": [
+                    {
+                        "name": "company",
+                        "in": "path",
+                        "required": true,
+                        "schema": {
+                            "type": "string"
+                        }
+                    }
+                ],
+                "requestBody": {
+                    "content": {
+                        "application/json": {
+                            "schema": {
+                                "$ref": "#/components/schemas/BusinessRegisterSearchRequest"
+                            }
+                        }
+                    }
+                },
+                "responses": {
+                    "200": {
+                        "description": "`LookupResource`",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/LookupResource"
+                                }
+                            }
+                        }
+                    },
+                    "422": {
+                        "description": "Neplatn\u00fd vstup (`errors`), nebo odm\u00edtnut\u00ed s k\u00f3dem (`code`).",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "anyOf": [
+                                        {
+                                            "type": "object",
+                                            "properties": {
+                                                "message": {
+                                                    "type": "string"
+                                                },
+                                                "errors": {
+                                                    "type": "object",
+                                                    "additionalProperties": {
+                                                        "type": "array",
+                                                        "items": {
+                                                            "type": "string"
+                                                        }
+                                                    }
+                                                }
+                                            },
+                                            "required": [
+                                                "message",
+                                                "errors"
+                                            ]
+                                        },
+                                        {
+                                            "type": "object",
+                                            "properties": {
+                                                "code": {
+                                                    "type": "string"
+                                                },
+                                                "message": {
+                                                    "type": "string"
+                                                }
+                                            },
+                                            "required": [
+                                                "code",
+                                                "message"
+                                            ]
+                                        }
+                                    ]
+                                }
+                            }
+                        }
+                    },
+                    "429": {
+                        "description": "P\u0159\u00edli\u0161 mnoho dotaz\u016f do registru (`rate_limited`).",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "type": "object",
+                                    "properties": {
+                                        "message": {
+                                            "type": "string"
+                                        },
+                                        "code": {
+                                            "type": "string"
+                                        },
+                                        "retry_after": {
+                                            "type": [
+                                                "integer",
+                                                "null"
+                                            ]
+                                        }
+                                    },
+                                    "required": [
+                                        "message",
+                                        "code",
+                                        "retry_after"
+                                    ]
+                                }
+                            }
+                        }
+                    }
+                },
+                "security": []
+            }
+        },
         "/companies/{company}": {
             "get": {
                 "operationId": "companies.show",
@@ -49,6 +167,287 @@
                         }
                     }
                 }
+            }
+        },
+        "/companies/{company}/details": {
+            "get": {
+                "operationId": "companies.details.show",
+                "summary": "\u00dadaje firmy na dokladech a verze pro jejich zm\u011bnu",
+                "tags": [
+                    "CompanyDetails"
+                ],
+                "parameters": [
+                    {
+                        "name": "company",
+                        "in": "path",
+                        "required": true,
+                        "schema": {
+                            "type": "string"
+                        }
+                    }
+                ],
+                "responses": {
+                    "200": {
+                        "description": "`CompanyDetailsResource`",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/CompanyDetailsResource"
+                                }
+                            }
+                        }
+                    }
+                }
+            },
+            "put": {
+                "operationId": "companies.details.update",
+                "description": "I\u010cO je nepovinn\u00e9 a registr se na n\u011b nept\u00e1, ov\u011b\u0159\u00ed se jen tvar a kontroln\u00ed \u010d\u00edslice.\nZastaral\u00e1 verze je 409.",
+                "summary": "Potvrd\u00ed \u00fadaje firmy, kter\u00e9 \u0159emesln\u00edk \u0159ekl s\u00e1m (nena\u0161el se, nov\u00e1 \u017eivnost, registr neodpov\u00edd\u00e1)",
+                "tags": [
+                    "CompanyDetails"
+                ],
+                "parameters": [
+                    {
+                        "name": "company",
+                        "in": "path",
+                        "required": true,
+                        "schema": {
+                            "type": "string"
+                        }
+                    }
+                ],
+                "requestBody": {
+                    "required": true,
+                    "content": {
+                        "application/json": {
+                            "schema": {
+                                "$ref": "#/components/schemas/CompanyDetailsRequest"
+                            }
+                        }
+                    }
+                },
+                "responses": {
+                    "200": {
+                        "description": "`CompanyDetailsResource`",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/CompanyDetailsResource"
+                                }
+                            }
+                        }
+                    },
+                    "409": {
+                        "description": "",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "type": "object",
+                                    "properties": {
+                                        "code": {
+                                            "type": "string"
+                                        },
+                                        "message": {
+                                            "type": "string"
+                                        }
+                                    },
+                                    "required": [
+                                        "code",
+                                        "message"
+                                    ]
+                                }
+                            }
+                        }
+                    },
+                    "422": {
+                        "description": "Neplatn\u00fd vstup (`errors`), nebo odm\u00edtnut\u00ed s k\u00f3dem (`code`).",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "anyOf": [
+                                        {
+                                            "type": "object",
+                                            "properties": {
+                                                "message": {
+                                                    "type": "string"
+                                                },
+                                                "errors": {
+                                                    "type": "object",
+                                                    "additionalProperties": {
+                                                        "type": "array",
+                                                        "items": {
+                                                            "type": "string"
+                                                        }
+                                                    }
+                                                }
+                                            },
+                                            "required": [
+                                                "message",
+                                                "errors"
+                                            ]
+                                        },
+                                        {
+                                            "type": "object",
+                                            "properties": {
+                                                "code": {
+                                                    "type": "string"
+                                                },
+                                                "message": {
+                                                    "type": "string"
+                                                }
+                                            },
+                                            "required": [
+                                                "code",
+                                                "message"
+                                            ]
+                                        }
+                                    ]
+                                }
+                            }
+                        }
+                    }
+                }
+            }
+        },
+        "/companies/{company}/details/from-register": {
+            "put": {
+                "operationId": "companies.details.from-register",
+                "description": "\u00dadaje server znovu na\u010dte z registru podle I\u010cO, z klienta je nep\u0159eb\u00edr\u00e1; na registr \u010dek\u00e1\nmimo transakci. Sm\u00ed jen vlastn\u00edk (`owner_required`, ov\u011b\u0159\u00ed se p\u0159ed dotazem do registru).\nSubjekt, kter\u00fd registr nevede, je odm\u00edtnut\u00ed `not_in_register`, zanikl\u00fd `business_ceased`\na registr, kter\u00fd neodpov\u00edd\u00e1, `register_unavailable`: pak zb\u00fdvaj\u00ed \u00fadaje \u0159e\u010den\u00e9 ru\u010dn\u011b.\nZastaral\u00e1 verze je 409.",
+                "summary": "Potvrd\u00ed \u00fadaje firmy podle subjektu, kter\u00fd \u0159emesln\u00edk vybral z registru",
+                "tags": [
+                    "CompanyDetails"
+                ],
+                "parameters": [
+                    {
+                        "name": "company",
+                        "in": "path",
+                        "required": true,
+                        "schema": {
+                            "type": "string"
+                        }
+                    }
+                ],
+                "requestBody": {
+                    "required": true,
+                    "content": {
+                        "application/json": {
+                            "schema": {
+                                "$ref": "#/components/schemas/RegisterDetailsRequest"
+                            }
+                        }
+                    }
+                },
+                "responses": {
+                    "200": {
+                        "description": "`CompanyDetailsResource`",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/CompanyDetailsResource"
+                                }
+                            }
+                        }
+                    },
+                    "409": {
+                        "description": "",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "type": "object",
+                                    "properties": {
+                                        "code": {
+                                            "type": "string"
+                                        },
+                                        "message": {
+                                            "type": "string"
+                                        }
+                                    },
+                                    "required": [
+                                        "code",
+                                        "message"
+                                    ]
+                                }
+                            }
+                        }
+                    },
+                    "422": {
+                        "description": "Neplatn\u00fd vstup (`errors`), nebo odm\u00edtnut\u00ed s k\u00f3dem (`code`).",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "anyOf": [
+                                        {
+                                            "type": "object",
+                                            "properties": {
+                                                "message": {
+                                                    "type": "string"
+                                                },
+                                                "errors": {
+                                                    "type": "object",
+                                                    "additionalProperties": {
+                                                        "type": "array",
+                                                        "items": {
+                                                            "type": "string"
+                                                        }
+                                                    }
+                                                }
+                                            },
+                                            "required": [
+                                                "message",
+                                                "errors"
+                                            ]
+                                        },
+                                        {
+                                            "type": "object",
+                                            "properties": {
+                                                "code": {
+                                                    "type": "string"
+                                                },
+                                                "message": {
+                                                    "type": "string"
+                                                }
+                                            },
+                                            "required": [
+                                                "code",
+                                                "message"
+                                            ]
+                                        }
+                                    ]
+                                }
+                            }
+                        }
+                    },
+                    "429": {
+                        "description": "P\u0159\u00edli\u0161 mnoho dotaz\u016f do registru (`rate_limited`).",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "type": "object",
+                                    "properties": {
+                                        "message": {
+                                            "type": "string"
+                                        },
+                                        "code": {
+                                            "type": "string"
+                                        },
+                                        "retry_after": {
+                                            "type": [
+                                                "integer",
+                                                "null"
+                                            ]
+                                        }
+                                    },
+                                    "required": [
+                                        "message",
+                                        "code",
+                                        "retry_after"
+                                    ]
+                                }
+                            }
+                        }
+                    }
+                },
+                "security": []
             }
         },
         "/devices/{device}": {
@@ -660,6 +1059,209 @@
             }
         },
         "schemas": {
+            "BusinessAddressResource": {
+                "type": "object",
+                "properties": {
+                    "street": {
+                        "type": [
+                            "string",
+                            "null"
+                        ]
+                    },
+                    "building_number": {
+                        "type": [
+                            "string",
+                            "null"
+                        ]
+                    },
+                    "city": {
+                        "type": [
+                            "string",
+                            "null"
+                        ]
+                    },
+                    "postal_code": {
+                        "type": [
+                            "string",
+                            "null"
+                        ]
+                    },
+                    "country": {
+                        "type": [
+                            "string",
+                            "null"
+                        ]
+                    }
+                },
+                "required": [
+                    "street",
+                    "building_number",
+                    "city",
+                    "postal_code",
+                    "country"
+                ],
+                "title": "BusinessAddressResource"
+            },
+            "BusinessRegisterSearchRequest": {
+                "type": "object",
+                "description": "Hled\u00e1n\u00ed v registru: bu\u010f `ico`, nebo `name`. Co z v\u011bty \u0159emesln\u00edka je I\u010cO a co jm\u00e9no, rozhodne\nvolaj\u00edc\u00ed (model nebo obrazovka), server text nerozkl\u00e1d\u00e1 (ADR 0041).",
+                "properties": {
+                    "ico": {
+                        "type": "string",
+                        "description": "Tvar a kontroln\u00ed \u010d\u00edslici ov\u011b\u0159\u00ed dom\u00e9na (odm\u00edtnut\u00ed `invalid_ico`).",
+                        "maxLength": 32
+                    },
+                    "name": {
+                        "type": "string",
+                        "description": "Obchodn\u00ed jm\u00e9no, jak ho \u0159emesln\u00edk \u0159ekl; ARES p\u0159ijme nejv\u00fd\u0161 2 000 znak\u016f.",
+                        "maxLength": 2000
+                    }
+                },
+                "title": "BusinessRegisterSearchRequest"
+            },
+            "CompanyDetailsRequest": {
+                "type": "object",
+                "description": "\u00dadaje firmy \u0159e\u010den\u00e9 ru\u010dn\u011b: registr subjekt nena\u0161el, je to nov\u00e1 \u017eivnost, nebo registr neodpov\u00edd\u00e1.\nI\u010cO a s\u00eddlo jsou nepovinn\u00e9; DI\u010c a st\u00e1t se jen kontroluj\u00ed tvarem (strukturovan\u00e9 identifik\u00e1tory).",
+                "properties": {
+                    "name": {
+                        "type": "string",
+                        "description": "Stejn\u00fd strop jako hled\u00e1n\u00ed jm\u00e9nem v ARES.",
+                        "maxLength": 2000
+                    },
+                    "ico": {
+                        "type": [
+                            "string",
+                            "null"
+                        ],
+                        "maxLength": 32
+                    },
+                    "dic": {
+                        "type": [
+                            "string",
+                            "null"
+                        ],
+                        "description": "Pl\u00e1tce DPH m\u00e1 v\u017edy DI\u010c.",
+                        "pattern": "^CZ[0-9]{8,10}$"
+                    },
+                    "vat_payer": {
+                        "type": "boolean"
+                    },
+                    "address": {
+                        "type": "object",
+                        "properties": {
+                            "street": {
+                                "type": [
+                                    "string",
+                                    "null"
+                                ],
+                                "maxLength": 255
+                            },
+                            "building_number": {
+                                "type": [
+                                    "string",
+                                    "null"
+                                ],
+                                "maxLength": 32
+                            },
+                            "city": {
+                                "type": [
+                                    "string",
+                                    "null"
+                                ],
+                                "maxLength": 255
+                            },
+                            "postal_code": {
+                                "type": [
+                                    "string",
+                                    "null"
+                                ],
+                                "maxLength": 16
+                            },
+                            "country": {
+                                "type": [
+                                    "string",
+                                    "null"
+                                ],
+                                "pattern": "^[A-Z]{2}$"
+                            }
+                        }
+                    },
+                    "version": {
+                        "type": "integer",
+                        "minimum": 1
+                    }
+                },
+                "required": [
+                    "name",
+                    "vat_payer",
+                    "version"
+                ],
+                "title": "CompanyDetailsRequest"
+            },
+            "CompanyDetailsResource": {
+                "type": "object",
+                "properties": {
+                    "name": {
+                        "type": "string"
+                    },
+                    "ico": {
+                        "type": [
+                            "string",
+                            "null"
+                        ]
+                    },
+                    "dic": {
+                        "type": [
+                            "string",
+                            "null"
+                        ]
+                    },
+                    "vat_payer": {
+                        "type": "boolean"
+                    },
+                    "address": {
+                        "anyOf": [
+                            {
+                                "$ref": "#/components/schemas/BusinessAddressResource"
+                            },
+                            {
+                                "type": "null"
+                            }
+                        ]
+                    },
+                    "source": {
+                        "type": [
+                            "string",
+                            "null"
+                        ],
+                        "enum": [
+                            "register",
+                            "manual",
+                            null
+                        ]
+                    },
+                    "confirmed_at": {
+                        "type": [
+                            "string",
+                            "null"
+                        ]
+                    },
+                    "version": {
+                        "type": "integer"
+                    }
+                },
+                "required": [
+                    "name",
+                    "ico",
+                    "dic",
+                    "vat_payer",
+                    "address",
+                    "source",
+                    "confirmed_at",
+                    "version"
+                ],
+                "title": "CompanyDetailsResource"
+            },
             "CompanyMembershipResource": {
                 "type": "object",
                 "properties": {
@@ -727,6 +1329,38 @@
                 },
                 "title": "IdentityRequest"
             },
+            "LookupResource": {
+                "type": "object",
+                "properties": {
+                    "status": {
+                        "type": "string",
+                        "enum": [
+                            "found",
+                            "not_found",
+                            "too_many",
+                            "unavailable"
+                        ]
+                    },
+                    "total": {
+                        "type": [
+                            "integer",
+                            "null"
+                        ]
+                    },
+                    "matches": {
+                        "type": "array",
+                        "items": {
+                            "$ref": "#/components/schemas/RegisteredBusinessResource"
+                        }
+                    }
+                },
+                "required": [
+                    "status",
+                    "total",
+                    "matches"
+                ],
+                "title": "LookupResource"
+            },
             "PhoneRequest": {
                 "type": "object",
                 "properties": {
@@ -748,6 +1382,84 @@
                     "android"
                 ],
                 "title": "Platform"
+            },
+            "RegisterDetailsRequest": {
+                "type": "object",
+                "description": "Potvrzen\u00ed subjektu z registru \u0165uknut\u00edm: I\u010cO vybran\u00e9ho subjektu a verze firmy.",
+                "properties": {
+                    "ico": {
+                        "type": "string",
+                        "maxLength": 32
+                    },
+                    "version": {
+                        "type": "integer",
+                        "minimum": 1
+                    }
+                },
+                "required": [
+                    "ico",
+                    "version"
+                ],
+                "title": "RegisterDetailsRequest"
+            },
+            "RegisteredBusinessResource": {
+                "type": "object",
+                "properties": {
+                    "ico": {
+                        "type": "string"
+                    },
+                    "name": {
+                        "type": "string"
+                    },
+                    "dic": {
+                        "type": [
+                            "string",
+                            "null"
+                        ]
+                    },
+                    "vat_payer": {
+                        "type": "boolean"
+                    },
+                    "address": {
+                        "anyOf": [
+                            {
+                                "$ref": "#/components/schemas/BusinessAddressResource"
+                            },
+                            {
+                                "type": "null"
+                            }
+                        ]
+                    },
+                    "legal_form": {
+                        "type": [
+                            "string",
+                            "null"
+                        ]
+                    },
+                    "established_on": {
+                        "type": [
+                            "string",
+                            "null"
+                        ]
+                    },
+                    "ceased_on": {
+                        "type": [
+                            "string",
+                            "null"
+                        ]
+                    }
+                },
+                "required": [
+                    "ico",
+                    "name",
+                    "dic",
+                    "vat_payer",
+                    "address",
+                    "legal_form",
+                    "established_on",
+                    "ceased_on"
+                ],
+                "title": "RegisteredBusinessResource"
             },
             "SignInRequest": {
                 "type": "object",

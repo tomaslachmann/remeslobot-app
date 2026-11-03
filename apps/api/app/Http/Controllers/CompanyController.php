@@ -3,7 +3,6 @@
 namespace App\Http\Controllers;
 
 use App\Domain\Company\Company;
-use App\Domain\Company\MembershipRole;
 use App\Domain\Users\CompanyMembership;
 use App\Http\Middleware\ActForCompany;
 use App\Http\Resources\CompanyMembershipResource;
@@ -18,10 +17,9 @@ final class CompanyController extends Controller
     public function show(Request $request): CompanyMembershipResource
     {
         $company = Company::current();
-        $role = $request->attributes->get(ActForCompany::ROLE);
 
         return new CompanyMembershipResource(new CompanyMembership(
-            $company->id, $company->name, $role instanceof MembershipRole ? $role : throw new LogicException('Roli ve firmě ověřuje middleware company.'),
+            $company->id, $company->name, ActForCompany::role($request) ?? throw new LogicException('Roli ve firmě ověřuje middleware company.'),
         ));
     }
 }

@@ -1,0 +1,44 @@
+<?php
+
+namespace Tests\Support\BusinessRegister;
+
+use App\Domain\BusinessRegister\BusinessAddress;
+use App\Domain\BusinessRegister\BusinessRegister;
+use App\Domain\BusinessRegister\Drivers\Fake\FakeBusinessRegister;
+use App\Domain\BusinessRegister\Ico;
+use App\Domain\BusinessRegister\RegisteredBusiness;
+use PHPUnit\Framework\Assert;
+
+/** Vymyšlené subjekty registru a fake registr, který testy používají místo ARES. */
+final class Businesses
+{
+    public const string PRAHA = '08812349';
+
+    public const string LHOTA = '11111119';
+
+    public static function fake(): FakeBusinessRegister
+    {
+        $register = app(BusinessRegister::class);
+        Assert::assertInstanceOf(FakeBusinessRegister::class, $register, 'Testy běží s BUSINESS_REGISTER_DRIVER=fake.');
+
+        return $register;
+    }
+
+    /** Plátce DPH v Praze. */
+    public static function praha(): RegisteredBusiness
+    {
+        return new RegisteredBusiness(
+            Ico::parse(self::PRAHA), 'Jan Zkušební', 'CZ7801011234', true,
+            new BusinessAddress('Zkušební', '1522/53a', 'Praha 6', '16200', 'CZ'), '101', '2014-03-01', null,
+        );
+    }
+
+    /** Neplátce v obci bez ulic. */
+    public static function lhota(): RegisteredBusiness
+    {
+        return new RegisteredBusiness(
+            Ico::parse(self::LHOTA), 'Jan Zkušební', null, false,
+            new BusinessAddress('Lhota', '56', 'Lhota', '79852', 'CZ'), '101', '2009-05-12', null,
+        );
+    }
+}

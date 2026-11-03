@@ -1,3 +1,5 @@
+# Image staví jen z tohoto souboru (žádné COPY z kontextu). Jeho otisk je tag image
+# v docker-compose.yml, sdílený všemi checkouty a worktree; soulad hlídá test (tests/Feature/Compose).
 FROM php:8.5-cli
 
 RUN apt-get update \
@@ -6,5 +8,10 @@ RUN apt-get update \
  && rm -rf /var/lib/apt/lists/*
 
 COPY --from=composer:2 /usr/bin/composer /usr/bin/composer
+
+# Opcache i pro CLI (#188): testy, artisan a workery. Kód je připojený z hostitele a mění se,
+# proto opcache změnu souboru ověří při každém načtení (validate_timestamps, revalidate_freq=0).
+RUN printf '%s\n' opcache.enable_cli=1 opcache.validate_timestamps=1 opcache.revalidate_freq=0 \
+    > /usr/local/etc/php/conf.d/opcache-cli.ini
 
 WORKDIR /app

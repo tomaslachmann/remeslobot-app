@@ -15,10 +15,12 @@ use Symfony\Component\Process\Process;
  */
 final class AppProcess
 {
-    /** Proces musí mířit na testovací databázi i přes `DB_*_URL` z lokálního `.env`. */
+    /**
+     * Proces musí mířit na testovací databázi i přes `DB_*_URL` z lokálního `.env`; na tutéž
+     * jako test, i když má při `pest --parallel` každý proces vlastní.
+     */
     private const ENV = [
-        'APP_ENV' => 'testing', 'DB_DATABASE' => 'remeslobot_test', 'DB_URL' => '',
-        'DB_OWNER_URL' => '', 'DB_RETENTION_URL' => '',
+        'APP_ENV' => 'testing', 'DB_URL' => '', 'DB_OWNER_URL' => '', 'DB_RETENTION_URL' => '',
     ];
 
     private const BOOTSTRAP = <<<'PHP'
@@ -34,7 +36,8 @@ final class AppProcess
      */
     public static function start(string $script, array $args = [], array $env = []): Process
     {
-        $process = new Process([PHP_BINARY, '-r', self::BOOTSTRAP.$script, ...$args], base_path(), $env + self::ENV);
+        $database = ['DB_DATABASE' => DB::connection(Connections::APP)->getDatabaseName()];
+        $process = new Process([PHP_BINARY, '-r', self::BOOTSTRAP.$script, ...$args], base_path(), $env + $database + self::ENV);
         $process->start();
 
         return $process;

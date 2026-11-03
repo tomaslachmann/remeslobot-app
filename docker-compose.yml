@@ -3,12 +3,15 @@
 x-app: &app
   build: ./apps/api
   # Všechny služby sdílí jeden pojmenovaný image; bez `image` by Compose stejný image označil
-  # zvlášť pro každou službu. Jméno je podle projektu, aby se image souběžných checkoutů
-  # s různým COMPOSE_PROJECT_NAME nepřepisovaly (bez něj `remeslobot-api`).
-  image: ${COMPOSE_PROJECT_NAME:-remeslobot}-api
+  # zvlášť pro každou službu. Jméno nezávisí na COMPOSE_PROJECT_NAME, takže ho sdílí všechny
+  # checkouty a worktree a nový worktree nic nestaví (#188). Tag je otisk apps/api/Dockerfile
+  # (prvních 12 znaků sha256; implementační rozhodnutí), takže souběžné checkouty s jiným
+  # Dockerfile se nepřepisují; po změně Dockerfile nový tag řekne test (tests/Feature/Compose).
+  image: remeslobot-api:f9754ee03c8d
   working_dir: /app
   volumes:
     - ./apps/api:/app
+    - composer-cache:/composer-cache
     - ./packages/contracts:/contracts
     - file-objects:/var/lib/remeslobot/files
     # Test souladu front z config/queue.php se službami níž.
@@ -20,6 +23,7 @@ x-app: &app
     FILES_MAINTENANCE_MINUTES: ${FILES_MAINTENANCE_MINUTES:-30}
     FILES_MAINTENANCE_TIMEZONE: ${FILES_MAINTENANCE_TIMEZONE:-Europe/Prague}
     OPENAPI_CONTRACT: /contracts/openapi.json
+    COMPOSER_CACHE_DIR: /composer-cache
     DOCKER_COMPOSE_YML: /compose/docker-compose.yml
     # Init (tini) pošle signál celé skupině procesů, tedy i příkazům, které pouští schedule:run;
     # ty na SIGTERM uvolní svůj zámek withoutOverlapping.
@@ -65,6 +69,16 @@ services:
       sh -c "composer install --no-interaction
       && (grep -q '^APP_KEY=base64' .env || php artisan key:generate)
       && php artisan migrate --database=pgsql_owner --force"
+    depends_on:
+      postgres:
+        condition: service_healthy
+
+  # Testy bez `setup` (#188, implementační rozhodnutí): `docker compose run --rm test composer test`.
+  # Čeká jen na Postgres, `composer install` ani migrace nepouští (vendor/ připraví `setup`,
+  # třeba `docker compose run --rm setup`). `docker compose up` ji nespouští (profil).
+  test:
+    <<: *app
+    profiles: [test]
     depends_on:
       postgres:
         condition: service_healthy
@@ -158,3 +172,10 @@ volumes:
   postgres-data:
   file-objects:
   clamav-db:
+  # Cache Composeru sdílená všemi checkouty a worktree (#188): nový worktree nestahuje vendor/
+  # znovu. Externí (implementační rozhodnutí), aby ji `docker compose down -v` nesmazal; jednou
+  # na počítači ji založí `docker volume create remeslobot-composer-cache` (dělají to i
+  # `pnpm dev` a `pnpm test:api`).
+  composer-cache:
+    external: true
+    name: remeslobot-composer-cache

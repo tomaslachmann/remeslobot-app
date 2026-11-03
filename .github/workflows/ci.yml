@@ -49,7 +49,8 @@ jobs:
         run: psql -h 127.0.0.1 -U remeslobot -d remeslobot_test -v ON_ERROR_STOP=1 -v owner=remeslobot -v app_password=remeslobot_app -v retention_password=remeslobot_retention -f docker/postgres/roles.sql
       - run: vendor/bin/pint --test
       - run: vendor/bin/phpstan analyse --no-progress --memory-limit=1G
-      - run: vendor/bin/pest
+      # Stejně jako lokálně (#188): Unit, Feature a Arch paralelně, Integration sériově.
+      - run: composer test
         env:
           DB_HOST: 127.0.0.1
       # Export čte sloupce modelů, proto běží nad čerstvě zmigrovanou
@@ -89,6 +90,8 @@ jobs:
     steps:
       - uses: actions/checkout@v4
       - run: cp apps/api/.env.example apps/api/.env
+      # Cache Composeru sdílená projekty je externí volume (#188).
+      - run: docker volume create remeslobot-composer-cache
       - name: Všechny služby naběhnou
         run: docker compose up -d --build --wait --wait-timeout 600 --scale scheduler=2
       - name: Každý worker zpracuje job své fronty

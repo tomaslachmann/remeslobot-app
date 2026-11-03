@@ -7,6 +7,7 @@ use Illuminate\Database\Connection;
 use Illuminate\Foundation\Testing\TestCase as BaseTestCase;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Http;
+use Tests\Support\Database\ParallelDatabase;
 
 abstract class TestCase extends BaseTestCase
 {
@@ -19,6 +20,16 @@ abstract class TestCase extends BaseTestCase
      * @var list<string>
      */
     protected array $connectionsToTransact = [Connections::APP, Connections::LOG];
+
+    /** Při `pest --parallel` má každý proces vlastní testovací databázi ({@see ParallelDatabase}). */
+    public function createApplication()
+    {
+        ParallelDatabase::select();
+        $app = parent::createApplication();
+        ParallelDatabase::prepare();
+
+        return $app;
+    }
 
     protected function setUp(): void
     {

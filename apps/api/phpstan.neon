@@ -8,3 +8,5 @@ parameters:
         - config
         - database
         - routes
+        - tests/Support/Kontrakt.php
+        - tests/Support/Contract

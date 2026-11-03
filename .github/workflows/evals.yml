@@ -38,6 +38,7 @@ jobs:
           --health-interval 2s
           --health-retries 30
     env:
+      FILE_STORAGE_ROOT: /tmp/remeslobot-evals-files
       DB_HOST: 127.0.0.1
       AI_DRIVER: bedrock
     # Klíč k Bedrocku dostanou jen dva kroky níž, ne akce třetích stran ani composer.

@@ -1,5 +1,6 @@
 <?php
 
+use App\Domain\Actions\Rejection;
 use App\Http\Middleware\ActForCompany;
 use App\Http\Middleware\AuthenticateUser;
 use Illuminate\Foundation\Application;
@@ -20,6 +21,7 @@ return Application::configure(basePath: dirname(__DIR__))
         $middleware->alias(['user' => AuthenticateUser::class, 'company' => ActForCompany::class]);
     })
     ->withExceptions(function (Exceptions $exceptions): void {
+        $exceptions->render(fn (Rejection $error) => response()->json(['code' => $error->reasonCode, 'message' => $error->getMessage()], 422));
         $exceptions->shouldRenderJsonWhen(
             fn (Request $request) => $request->is('api/*') || $request->expectsJson(),
         );

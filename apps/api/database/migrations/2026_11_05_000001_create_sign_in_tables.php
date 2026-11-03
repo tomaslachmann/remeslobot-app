@@ -98,10 +98,17 @@ return new class extends Migration
         UserTable::lookupFunction('find_user_id_by_access_token', <<<'SQL'
             select user_id from public.access_tokens where token_hash = $1
             SQL);
+        // Retence: tokeny po nečinnosti a jejich zařízení najde jen tato funkce (jen ID), smaže
+        // je pak akce za uživatele pod jeho RLS (#13).
+        UserTable::retentionFunction('idle_access_token_devices', 'idle_before timestamptz, max_rows integer',
+            'table (user_id uuid, device_id uuid)', <<<'SQL'
+                select user_id, device_id from public.access_tokens where last_used_at < $1 order by last_used_at limit $2
+                SQL);
     }
 
     public function down(): void
     {
+        DB::statement('drop function if exists public.idle_access_token_devices(timestamptz, integer)');
         DB::statement('drop function if exists public.find_user_id_by_access_token(text)');
         Schema::dropIfExists('sign_in_nonces');
         Schema::dropIfExists('sign_in_locks');

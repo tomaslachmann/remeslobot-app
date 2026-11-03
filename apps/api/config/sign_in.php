@@ -20,7 +20,11 @@ return [
         // (a pro dané zařízení) na 15 minut.
         'attempts' => (int) env('SIGN_IN_LOCK_ATTEMPTS', 5),
         'seconds' => (int) env('SIGN_IN_LOCK_SECONDS', 900),
+        // Moje rozhodnutí (implementace): špatné kódy pro adresu a zařízení se počítají v okně
+        // 15 min, takže starý překlep se nepočítá ještě druhý den.
+        'window_seconds' => (int) env('SIGN_IN_LOCK_WINDOW_SECONDS', 900),
         // Rozhodnutí zakladatele (#13): pojistka na číslo ze všech adres dohromady, 20 za hodinu.
+        // Zámek počítání nevynuluje: další špatný kód v téže hodině číslo zamkne znovu.
         'phone_attempts' => (int) env('SIGN_IN_PHONE_LOCK_ATTEMPTS', 20),
         'phone_window_seconds' => (int) env('SIGN_IN_PHONE_LOCK_WINDOW_SECONDS', 3600),
     ],

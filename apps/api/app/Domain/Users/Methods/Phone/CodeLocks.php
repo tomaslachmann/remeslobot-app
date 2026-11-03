@@ -3,54 +3,49 @@
 namespace App\Domain\Users\Methods\Phone;
 
 use App\Domain\Users\SignIn\SignInRejected;
-use App\Domain\Users\SignInSettings;
-use Illuminate\Support\Carbon;
+use App\Support\Time\DatabaseTime;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Str;
+use LogicException;
 use stdClass;
 
 /**
- * Zámky špatných kódů (rozhodnutí zakladatele v #13): `sign_in.lock.attempts` špatných kódů
- * zamkne číslo pro danou adresu a pro dané zařízení, takže útočník zamkne číslo jen sobě.
- * Pojistka na samotné číslo (`sign_in.lock.phone_attempts` za `phone_window_seconds` ze všech
- * adres) ho pak zamkne pro všechny. Klíče jsou HMAC otisky; řádky se zamykají `FOR UPDATE`
- * vždy ve stejném pořadí, takže souběžné pokusy se počítají všechny.
+ * Zámky špatných kódů podle klíčů ({@see LockKey}). Špatné pokusy se počítají v okně klíče
+ * od prvního špatného pokusu; zámek počítání nevynuluje, takže po jeho skončení zamkne klíč
+ * znovu každý další špatný pokus v témže okně. Klíče jsou HMAC otisky; řádky se zamykají
+ * `FOR UPDATE` vždy ve stejném pořadí, takže souběžné pokusy se počítají všechny.
  */
 final class CodeLocks
 {
-    /** Klíč pojistky na celé číslo (zámek pro všechny). */
-    public const string PHONE = 'phone';
-
     /**
-     * Zamkne řádky klíčů pro zápis (chybějící založí) a vrátí je podle klíče.
+     * Zamkne řádky klíčů pro zápis (chybějící založí).
      *
-     * @param  array<string, string>  $keys  druh klíče => otisk
-     * @return array<string, stdClass>
+     * @param  list<LockKey>  $keys
+     * @return list<array{LockKey, stdClass}>
      */
     public function acquire(array $keys): array
     {
-        $byHash = array_flip($keys);
-        ksort($byHash);
-        $rows = [];
-        foreach ($byHash as $hash => $kind) {
-            DB::table('sign_in_locks')->insertOrIgnore(['id' => (string) Str::uuid7(), 'key_hash' => $hash, 'created_at' => now(), 'updated_at' => now()]);
-            $row = DB::table('sign_in_locks')->where('key_hash', $hash)->lockForUpdate()->first();
-            $rows[$kind] = $row instanceof stdClass ? $row : throw new \LogicException('Zámek kódu chybí.');
+        usort($keys, fn (LockKey $a, LockKey $b) => strcmp($a->hash, $b->hash));
+        $locks = [];
+        foreach ($keys as $key) {
+            DB::table('sign_in_locks')->insertOrIgnore(['id' => (string) Str::uuid7(), 'key_hash' => $key->hash, 'created_at' => now(), 'updated_at' => now()]);
+            $row = DB::table('sign_in_locks')->where('key_hash', $key->hash)->lockForUpdate()->first();
+            $locks[] = [$key, $row instanceof stdClass ? $row : throw new LogicException('Zámek kódu chybí.')];
         }
 
-        return $rows;
+        return $locks;
     }
 
     /**
-     * @param  array<string, stdClass>  $rows
+     * @param  list<array{LockKey, stdClass}>  $locks
      *
      * @throws SignInRejected některý klíč je zamčený
      */
-    public function assertUnlocked(array $rows): void
+    public function assertUnlocked(array $locks): void
     {
-        foreach ($rows as $row) {
-            $until = self::time($row->locked_until);
-            if ($until !== null && ($wait = (int) ceil(now()->diffInSeconds($until, false))) > 0) {
+        foreach ($locks as [, $row]) {
+            $until = DatabaseTime::parse($row->locked_until);
+            if ($until !== null && ($wait = DatabaseTime::secondsUntil($until)) > 0) {
                 throw SignInRejected::locked($wait);
             }
         }
@@ -58,55 +53,48 @@ final class CodeLocks
 
     /**
      * Započítá špatný pokus do všech klíčů. Vrátí odmítnutí (`locked`, když se některý klíč
-     * právě zamkl) a jestli se zamkla pojistka na celé číslo.
+     * zamkl) a jestli se zamkl klíč, který zneplatní poslaný kód.
      *
-     * @param  array<string, stdClass>  $rows
+     * @param  list<array{LockKey, stdClass}>  $locks
      * @return array{SignInRejected, bool}
      */
-    public function fail(array $rows): array
+    public function fail(array $locks): array
     {
-        $locked = false;
-        $phoneLocked = false;
-        foreach ($rows as $kind => $row) {
-            $global = $kind === self::PHONE;
-            [$limit, $window] = $global
-                ? [SignInSettings::positive('lock.phone_attempts'), SignInSettings::positive('lock.phone_window_seconds')]
-                : [SignInSettings::positive('lock.attempts'), null];
-            $start = self::time($row->window_start);
-            $fresh = self::time($row->locked_until) !== null || ($window !== null && ($start === null || $start->lt(now()->subSeconds($window))));
+        $lockedFor = null;
+        $invalidateCode = false;
+        foreach ($locks as [$key, $row]) {
+            $start = DatabaseTime::parse($row->window_start);
+            $fresh = $start === null || $start->lte(now()->subSeconds($key->windowSeconds));
             $failed = ($fresh || ! is_numeric($row->failed_attempts) ? 0 : (int) $row->failed_attempts) + 1;
-            $reached = $failed >= $limit;
+            $reached = $failed >= $key->attempts;
             DB::table('sign_in_locks')->where('id', $row->id)->update([
-                'failed_attempts' => $reached ? 0 : $failed,
-                'window_start' => $fresh || $start === null ? now() : $start,
-                'locked_until' => $reached ? now()->addSeconds(SignInSettings::positive('lock.seconds')) : null,
+                'failed_attempts' => $failed,
+                'window_start' => $fresh ? now() : $start,
+                'locked_until' => $reached ? now()->addSeconds($key->lockSeconds) : null,
                 'updated_at' => now(),
             ]);
-            $locked = $locked || $reached;
-            $phoneLocked = $phoneLocked || ($global && $reached);
+            if ($reached) {
+                $lockedFor = max($lockedFor ?? 0, $key->lockSeconds);
+                $invalidateCode = $invalidateCode || $key->invalidatesCode;
+            }
         }
 
-        return [$locked ? SignInRejected::locked(SignInSettings::positive('lock.seconds')) : SignInRejected::invalidCode(), $phoneLocked];
+        return [$lockedFor === null ? SignInRejected::invalidCode() : SignInRejected::locked($lockedFor), $invalidateCode];
     }
 
     /**
-     * Po úspěchu se počítání pro adresu a zařízení vynuluje; pojistka na číslo běží dál.
+     * Po úspěchu vynuluje klíče, které to mají v politice (adresa, zařízení).
      *
-     * @param  array<string, stdClass>  $rows
+     * @param  list<array{LockKey, stdClass}>  $locks
      */
-    public function clear(array $rows): void
+    public function clear(array $locks): void
     {
         $ids = [];
-        foreach ($rows as $kind => $row) {
-            if ($kind !== self::PHONE) {
+        foreach ($locks as [$key, $row]) {
+            if ($key->resetOnSuccess) {
                 $ids[] = $row->id;
             }
         }
         DB::table('sign_in_locks')->whereIn('id', $ids)->delete();
-    }
-
-    private static function time(mixed $value): ?Carbon
-    {
-        return is_string($value) ? Carbon::parse($value) : null;
     }
 }

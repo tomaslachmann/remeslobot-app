@@ -9,6 +9,7 @@ use App\Domain\Users\Actions\SignOutDevice;
 use App\Domain\Users\Actions\TouchAccessToken;
 use App\Domain\Users\SignIn\SignInRejected;
 use App\Support\Random\RandomToken;
+use App\Support\Tenancy\UserContext;
 use Illuminate\Support\Carbon;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Str;
@@ -77,7 +78,32 @@ final readonly class AccessTokens
     /** Odhlášení tokenem; volá se v `UserContext::run` jeho uživatele. */
     public function revoke(string $userId, string $token): void
     {
-        $this->actions->run(Actor::user($userId), new SignOutDevice(self::hash($token)));
+        $deviceId = DB::table('access_tokens')->where('token_hash', self::hash($token))->value('device_id');
+        if (is_string($deviceId)) {
+            $this->actions->run(Actor::user($userId), new SignOutDevice($deviceId));
+        }
+    }
+
+    /**
+     * Retence: smaže tokeny po `sign_in.token.idle_days` nečinnosti a jejich zařízení
+     * (i s push tokenem), každé akcí za jeho uživatele. Vrátí počet smazaných zařízení.
+     */
+    public function pruneIdle(int $limit = 500): int
+    {
+        $rows = DB::select('select user_id, device_id from public.idle_access_token_devices(?, ?)', [
+            now()->subDays(SignInSettings::positive('token.idle_days')), $limit,
+        ]);
+        $pruned = 0;
+        foreach ($rows as $row) {
+            $userId = $row instanceof \stdClass ? $row->user_id : null;
+            $deviceId = $row instanceof \stdClass ? $row->device_id : null;
+            if (is_string($userId) && is_string($deviceId)) {
+                UserContext::run($userId, fn () => $this->actions->run(Actor::user($userId), new SignOutDevice($deviceId)));
+                $pruned++;
+            }
+        }
+
+        return $pruned;
     }
 
     private static function hash(string $token): string

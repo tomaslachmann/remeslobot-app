@@ -6,8 +6,8 @@ use App\Domain\Sms\SmsSender;
 use App\Domain\Users\SignIn\SignInOrigin;
 use App\Domain\Users\SignIn\SignInRejected;
 use App\Domain\Users\SignInSettings;
+use App\Support\Time\DatabaseTime;
 use Closure;
-use Illuminate\Support\Carbon;
 use Illuminate\Support\Facades\Config;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Str;
@@ -41,15 +41,15 @@ final readonly class PhoneCodes
         DB::transaction(function () use ($phoneHash, $code, $origin) {
             $row = $this->row($phoneHash, create: true) ?? throw new \LogicException('Záznam kódu chybí.');
             $this->locks->assertUnlocked($this->locks->acquire($this->lockKeys($phoneHash, $origin)));
-            $sentAt = self::time($row->sent_at);
-            if ($sentAt !== null && ($wait = self::secondsUntil($sentAt->addSeconds(SignInSettings::positive('code.resend_seconds')))) > 0) {
+            $sentAt = DatabaseTime::parse($row->sent_at);
+            if ($sentAt !== null && ($wait = DatabaseTime::secondsUntil($sentAt->addSeconds(SignInSettings::positive('code.resend_seconds')))) > 0) {
                 throw SignInRejected::tooSoon($wait);
             }
-            $window = self::time($row->sent_window_start);
-            $fresh = $window === null || self::secondsUntil($window->copy()->addSeconds(self::DAY_SECONDS)) <= 0;
+            $window = DatabaseTime::parse($row->sent_window_start);
+            $fresh = $window === null || DatabaseTime::secondsUntil($window->copy()->addSeconds(self::DAY_SECONDS)) <= 0;
             $sent = $fresh || ! is_numeric($row->sent_count) ? 0 : (int) $row->sent_count;
             if ($window !== null && ! $fresh && $sent >= SignInSettings::positive('limits.codes_per_phone_per_day')) {
-                throw SignInRejected::dailyLimit(self::secondsUntil($window->addSeconds(self::DAY_SECONDS)));
+                throw SignInRejected::dailyLimit(DatabaseTime::secondsUntil($window->addSeconds(self::DAY_SECONDS)));
             }
             DB::table('sign_in_codes')->where('id', $row->id)->update([
                 'sent_count' => $sent + 1,
@@ -87,11 +87,11 @@ final readonly class PhoneCodes
             }
             $locks = $this->locks->acquire($this->lockKeys($phoneHash, $origin));
             $this->locks->assertUnlocked($locks);
-            $valid = is_string($row->code_hash) && self::time($row->expires_at)?->isFuture() === true
+            $valid = is_string($row->code_hash) && DatabaseTime::parse($row->expires_at)?->isFuture() === true
                 && hash_equals($row->code_hash, $this->hash('code', $phoneHash.':'.$code));
             if (! $valid) {
-                [$rejection, $phoneLocked] = $this->locks->fail($locks);
-                if ($phoneLocked) {
+                [$rejection, $invalidateCode] = $this->locks->fail($locks);
+                if ($invalidateCode) {
                     // Zámek pro všechny zneplatní i poslaný kód.
                     DB::table('sign_in_codes')->where('id', $row->id)->update(['code_hash' => null, 'updated_at' => now()]);
                 }
@@ -108,28 +108,28 @@ final readonly class PhoneCodes
         return $outcome[0] === null ? $outcome[1] : throw $outcome[0];
     }
 
-    /** @return array<string, string> druh klíče zámku => otisk */
+    /**
+     * Klíče zámku pro číslo (rozhodnutí zakladatele v #13): číslo + adresa a číslo + zařízení
+     * zamknou číslo jen pro daný původ a úspěch je vynuluje; pojistka na samotné číslo ho
+     * zamkne pro všechny a zneplatní poslaný kód.
+     *
+     * @return list<LockKey>
+     */
     private function lockKeys(string $phoneHash, SignInOrigin $origin): array
     {
-        $keys = [
-            CodeLocks::PHONE => $this->hash('lock', $phoneHash),
-            'address' => $this->hash('lock', $phoneHash.':address:'.$origin->address),
-        ];
+        $lock = SignInSettings::positive('lock.seconds');
+        $origins = ['address:'.$origin->address];
         if ($origin->deviceId !== null) {
-            $keys['device'] = $this->hash('lock', $phoneHash.':device:'.strtolower($origin->deviceId));
+            $origins[] = 'device:'.strtolower($origin->deviceId);
+        }
+        $keys = [new LockKey($this->hash('lock', $phoneHash), SignInSettings::positive('lock.phone_attempts'),
+            SignInSettings::positive('lock.phone_window_seconds'), $lock, resetOnSuccess: false, invalidatesCode: true)];
+        foreach ($origins as $suffix) {
+            $keys[] = new LockKey($this->hash('lock', $phoneHash.':'.$suffix), SignInSettings::positive('lock.attempts'),
+                SignInSettings::positive('lock.window_seconds'), $lock, resetOnSuccess: true, invalidatesCode: false);
         }
 
         return $keys;
-    }
-
-    private static function time(mixed $value): ?Carbon
-    {
-        return is_string($value) ? Carbon::parse($value) : null;
-    }
-
-    private static function secondsUntil(Carbon $time): int
-    {
-        return (int) ceil(now()->diffInSeconds($time, false));
     }
 
     private function row(string $phoneHash, bool $create): ?stdClass

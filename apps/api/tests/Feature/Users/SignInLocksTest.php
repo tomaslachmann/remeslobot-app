@@ -1,9 +1,5 @@
 <?php
 
-use App\Domain\Users\AccessTokens;
-use App\Domain\Users\Actions\TouchAccessToken;
-use App\Support\Tenancy\UserContext;
-use Illuminate\Support\Facades\DB;
 use Illuminate\Testing\TestResponse;
 use Tests\Support\Users\SignIns;
 use Tests\TestCase;
@@ -62,35 +58,39 @@ it('dvacet špatných kódů za hodinu ze všech adres zamkne číslo pro všech
     attemptFrom($this, '192.0.2.10', $phone, SignIns::lastCode($phone))->assertStatus(429)->assertJsonPath('code', 'locked');
     $this->withServerVariables(['REMOTE_ADDR' => '192.0.2.10'])->postJson('/api/auth/phone/code', ['phone' => $phone])->assertStatus(429);
 
-    // Po zámku je poslaný kód neplatný; po 15 minutách projde nový.
+    // Po zámku je poslaný kód neplatný. Po 15 minutách jde poslat nový, ale každý další špatný
+    // kód v téže hodině číslo zamkne znovu: pojistka je 20 za hodinu, ne za 15 minut.
     $this->travel(16)->minutes();
-    attemptFrom($this, '192.0.2.10', $phone, SignIns::lastCode($phone))->assertStatus(422)->assertJsonPath('code', 'invalid_code');
     $this->withServerVariables(['REMOTE_ADDR' => '192.0.2.10'])->postJson('/api/auth/phone/code', ['phone' => $phone])->assertStatus(202);
+    attemptFrom($this, '198.51.100.200', $phone, wrongCode($phone))->assertStatus(429)->assertJsonPath('code', 'locked');
+
+    // Po skončení hodiny se počítá znovu a majitel se přihlásí.
+    $this->travel(61)->minutes();
+    $this->withServerVariables(['REMOTE_ADDR' => '192.0.2.10'])->postJson('/api/auth/phone/code', ['phone' => $phone])->assertStatus(202);
+    attemptFrom($this, '198.51.100.201', $phone, wrongCode($phone))->assertStatus(422)->assertJsonPath('code', 'invalid_code');
     attemptFrom($this, '192.0.2.10', $phone, SignIns::lastCode($phone))->assertCreated();
 });
 
-it('token vyprší po 90 dnech nečinnosti a každé použití ho prodlouží', function () {
-    $token = SignIns::newUser($this);
-    $userId = (string) app(AccessTokens::class)->userId($token);
+it('starý překlep se do zámku adresy po uplynutí okna nepočítá', function () {
+    $phone = SignIns::freshPhone();
+    SignIns::requestCode($this, $phone);
+    foreach (range(1, 4) as $_) {
+        attemptFrom($this, '198.51.100.7', $phone, wrongCode($phone))->assertStatus(422);
+    }
 
-    $this->travel(89)->days();
-    $this->withToken($token)->getJson('/api/me')->assertOk();
-    $this->travel(89)->days();
-    $this->withToken($token)->getJson('/api/me')->assertOk();
-    expect(UserContext::run($userId, fn () => DB::table('access_tokens')->value('last_used_at')))->toStartWith(now()->toDateString());
-
-    $this->travel(91)->days();
-    $this->withToken($token)->getJson('/api/me')->assertUnauthorized();
+    $this->travel(20)->hours();
+    SignIns::requestCode($this, $phone)->assertStatus(202);
+    attemptFrom($this, '198.51.100.7', $phone, wrongCode($phone))->assertStatus(422)->assertJsonPath('code', 'invalid_code');
+    attemptFrom($this, '198.51.100.7', $phone, SignIns::lastCode($phone))->assertCreated();
 });
 
-it('použití tokenu se zapíše nejvýš jednou za hodinu', function () {
-    $token = SignIns::newUser($this);
-    $userId = (string) app(AccessTokens::class)->userId($token);
-    $touches = fn () => UserContext::run($userId, fn () => DB::table('user_action_invocations')->where('command_type', TouchAccessToken::class)->count());
+it('IPv4 mapované v IPv6 jsou samostatné adresy', function () {
+    $phone = SignIns::freshPhone();
+    SignIns::requestCode($this, $phone);
+    foreach (range(1, 5) as $_) {
+        attemptFrom($this, '::ffff:198.51.100.7', $phone, wrongCode($phone));
+    }
 
-    $this->travel(2)->hours();
-    $this->withToken($token)->getJson('/api/me')->assertOk();
-    $this->withToken($token)->getJson('/api/me')->assertOk();
-
-    expect($touches())->toBe(1);
+    attemptFrom($this, '::ffff:198.51.100.7', $phone, SignIns::lastCode($phone))->assertStatus(429);
+    attemptFrom($this, '::ffff:192.0.2.10', $phone, SignIns::lastCode($phone))->assertCreated();
 });

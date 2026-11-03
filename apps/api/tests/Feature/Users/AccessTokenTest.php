@@ -1,6 +1,7 @@
 <?php
 
 use App\Domain\Users\AccessTokens;
+use App\Domain\Users\Actions\TouchAccessToken;
 use App\Models\User;
 use App\Support\Tenancy\UserContext;
 use Illuminate\Support\Facades\DB;
@@ -107,6 +108,49 @@ it('funkce pro token vrátí jen ID uživatele a jen aplikaci', function () {
 
     expect($function->result)->toBe('uuid')->and($function->prosecdef)->toBeTrue()->and($function->config)->toBe('{"search_path=pg_catalog, pg_temp"}')
         ->and(DB::scalar("select has_function_privilege('public', 'public.find_user_id_by_access_token(text)', 'EXECUTE')"))->toBeFalse();
+});
+
+it('token vyprší po 90 dnech nečinnosti a každé použití ho prodlouží', function () {
+    $token = SignIns::newUser($this);
+    $userId = (string) app(AccessTokens::class)->userId($token);
+
+    $this->travel(89)->days();
+    $this->withToken($token)->getJson('/api/me')->assertOk();
+    $this->travel(89)->days();
+    $this->withToken($token)->getJson('/api/me')->assertOk();
+    expect(UserContext::run($userId, fn () => DB::table('access_tokens')->value('last_used_at')))->toStartWith(now()->toDateString());
+
+    $this->travel(91)->days();
+    $this->withToken($token)->getJson('/api/me')->assertUnauthorized();
+});
+
+it('použití tokenu se zapíše nejvýš jednou za hodinu', function () {
+    $token = SignIns::newUser($this);
+    $userId = (string) app(AccessTokens::class)->userId($token);
+    $touches = fn () => UserContext::run($userId, fn () => DB::table('user_action_invocations')->where('command_type', TouchAccessToken::class)->count());
+
+    $this->travel(2)->hours();
+    $this->withToken($token)->getJson('/api/me')->assertOk();
+    $this->withToken($token)->getJson('/api/me')->assertOk();
+
+    expect($touches())->toBe(1);
+});
+
+it('retence smaže token vypršelý nečinností i jeho zařízení s push tokenem', function () {
+    $device = SignIns::device();
+    $idle = SignIns::phone($this, SignIns::freshPhone(), device: $device)->json('token');
+    $idleUser = (string) app(AccessTokens::class)->userId($idle);
+    $this->withToken($idle)->putJson("/api/devices/{$device['id']}", ['platform' => 'ios', 'push_token' => 'apns-1'])->assertOk();
+    $this->travel(60)->days();
+    $active = SignIns::newUser($this);
+    $activeUser = (string) app(AccessTokens::class)->userId($active);
+    $this->travel(31)->days();
+
+    $this->artisan('sign-in:prune')->assertSuccessful();
+
+    expect(UserContext::run($idleUser, fn () => [DB::table('devices')->count(), DB::table('access_tokens')->count()]))->toBe([0, 0])
+        ->and(UserContext::run($activeUser, fn () => DB::table('devices')->count()))->toBe(1);
+    $this->withToken($active)->getJson('/api/me')->assertOk();
 });
 
 /**

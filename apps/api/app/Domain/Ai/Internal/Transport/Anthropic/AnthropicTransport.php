@@ -1,6 +1,6 @@
 <?php
 
-namespace App\Domain\Ai\Internal\Transport\Bedrock;
+namespace App\Domain\Ai\Internal\Transport\Anthropic;
 
 use App\Domain\Ai\Internal\Provider\ProviderRequest;
 use App\Domain\Ai\Internal\Transport\SseEvent;
@@ -14,26 +14,26 @@ use Illuminate\Support\Facades\Http;
 use Throwable;
 
 /**
- * Amazon Bedrock (`bedrock-runtime`) s API klíčem jako bearer tokenem. HTTP jde přes Laravel
+ * Anthropic Messages API s vyměnitelným ověřením. HTTP jde přes Laravel
  * klienta, takže na něj platí `Http::fake` a `preventStrayRequests`.
  *
  * Odmítnutý request se opakuje jen před začátkem streamu (408, 409, 429, 5xx a výpadek spojení),
  * s rostoucí pauzou nebo podle `retry-after`; rozběhnutý stream se neopakuje.
  */
-final readonly class BedrockTransport implements Transport
+final readonly class AnthropicTransport implements Transport
 {
     /** Nejdelší pauza před opakováním, v milisekundách. */
     private const int MAX_DELAY_MS = 8_000;
 
     /**
-     * @param  string  $baseUrl  adresa endpointu formátu (např. `https://bedrock-runtime.eu-central-1.amazonaws.com/anthropic`)
+     * @param  string  $baseUrl  adresa endpointu formátu (např. `https://api.anthropic.com`)
      * @param  int  $timeout  sekundy na celé volání
      * @param  int  $connectTimeout  sekundy na navázání spojení
      * @param  int  $readTimeout  nejdelší ticho ve streamu, v sekundách
      */
     public function __construct(
         private string $baseUrl,
-        private string $apiKey,
+        private Authentication $authentication,
         private int $timeout,
         private int $connectTimeout,
         private int $readTimeout,
@@ -46,7 +46,7 @@ final readonly class BedrockTransport implements Transport
     public function stream(ProviderRequest $request): Generator
     {
         $response = Http::baseUrl($this->baseUrl)
-            ->withToken($this->apiKey)
+            ->withHeaders($this->authentication->headers())
             ->accept('text/event-stream')
             ->withHeaders($request->headers)
             ->withBody($request->body, 'application/json')

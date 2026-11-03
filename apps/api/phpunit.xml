@@ -59,6 +59,6 @@
         <env name="FILES_SCANNER" value="fake"/>
         <!-- Okno údržby podle skutečného času by sadu v noci shodilo; testy okna ho zapnou samy. -->
         <env name="FILES_MAINTENANCE_ENABLED" value="false" force="true"/>
-        <env name="AWS_BEARER_TOKEN_BEDROCK" value=""/>
+        <env name="ANTHROPIC_API_KEY" value=""/>
     </php>
 </phpunit>

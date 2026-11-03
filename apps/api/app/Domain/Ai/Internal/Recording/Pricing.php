@@ -10,7 +10,7 @@ use App\Domain\Ai\Usage;
 final readonly class Pricing
 {
     /**
-     * @param  array<string, array{input: float|int, output: float|int, cache_read: float|int, cache_write_5m: float|int, cache_write_1h: float|int}>  $prices
+     * @param  array<string, array{input: float|int, output: float|int, cache_read: float|int, cache_write_5m: float|int, cache_write_1h: float|int, over_100k?: array{input: float|int, output: float|int, cache_read: float|int, cache_write_5m: float|int, cache_write_1h: float|int}}>  $prices
      */
     public function __construct(private array $prices) {}
 
@@ -23,6 +23,11 @@ final readonly class Pricing
 
         if ($price === null) {
             return null;
+        }
+
+        $promptTokens = $usage->inputTokens + $usage->cacheReadTokens + $usage->cacheWrite5mTokens + $usage->cacheWrite1hTokens;
+        if ($promptTokens > 100_000 && isset($price['over_100k'])) {
+            $price = $price['over_100k'];
         }
 
         // Cena za milion tokenů × počet tokenů = cena v miliontinách dolaru.

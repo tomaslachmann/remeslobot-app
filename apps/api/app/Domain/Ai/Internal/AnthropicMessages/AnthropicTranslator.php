@@ -24,7 +24,7 @@ use App\Domain\Ai\ToolCall;
 use App\Domain\Ai\ToolResult;
 
 /**
- * Překladač Anthropic Messages API (Claude přímo i přes Bedrock). Odpověď se vždy streamuje
+ * Překladač Anthropic Messages API (Claude přes Messages API). Odpověď se vždy streamuje
  * (SSE), čte ji {@see AnthropicDecoder}.
  *
  * Pole `Promptu`: strict nástroj → `strict`, schéma odpovědi a úsilí → `output_config`,
@@ -37,7 +37,7 @@ final readonly class AnthropicTranslator implements Translator
     public const string FORMAT = 'anthropic-messages';
 
     /** Verze API, kterou posílalo i dřívější SDK. */
-    private const string VERSION = '2026-10-21';
+    private const string VERSION = '2023-06-01';
 
     /** Nejvíc breakpointů cache v jednom requestu. */
     private const int MAX_CACHE_BREAKPOINTS = 4;

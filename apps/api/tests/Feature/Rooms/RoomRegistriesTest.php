@@ -8,6 +8,7 @@ use App\Domain\Rooms\Channels\Sms\SmsChannel;
 use App\Domain\Rooms\MessageDirection;
 use App\Domain\Rooms\Screening\SenderScreens;
 use Illuminate\Support\Facades\DB;
+use Tests\Support\CheckConstraints;
 use Tests\Support\Rooms\BlockedSenders;
 
 function channel(string $name, ?string $identifierType, ?string $replyVia = null): Channel
@@ -34,10 +35,7 @@ function channel(string $name, ?string $identifierType, ?string $replyVia = null
 }
 
 it('hodnoty v kódu a CHECK v databázi se shodují', function (string $constraint, array $values) {
-    $check = (string) DB::scalar('select pg_get_constraintdef(oid) from pg_constraint where conname = ?', [$constraint]);
-    preg_match_all("/'([^']+)'/", $check, $inDatabase);
-
-    expect($inDatabase[1])->toEqualCanonicalizing($values);
+    expect(CheckConstraints::values($constraint))->toEqualCanonicalizing($values);
 })->with([
     'kanál' => fn () => ['room_messages_channel_check', app(Channels::class)->names()],
     'směr' => fn () => ['room_messages_direction_check', array_column(MessageDirection::cases(), 'value')],

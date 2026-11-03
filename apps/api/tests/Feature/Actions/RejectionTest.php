@@ -8,6 +8,7 @@ use App\Domain\Company\Membership;
 use App\Support\Tenancy\CompanyContext;
 use Illuminate\Support\Facades\DB;
 use Tests\Support\Actions\RejectAfterWrite;
+use Tests\Support\CheckConstraints;
 use Tests\Support\Firmy;
 
 it('odmítnutí akcí vrátí kód důvodu a data, text v reason, a nic nezapíše kromě záznamu příkazu', function () {
@@ -38,8 +39,5 @@ it('po odmítnutí jde stejný příkaz pod stejným klíčem znovu, jiný vstup
 });
 
 it('výsledky příkazu v kódu a CHECK v databázi mají stejné hodnoty', function () {
-    $check = (string) DB::scalar("select pg_get_constraintdef(oid) from pg_constraint where conname = 'action_invocations_outcome_check'");
-    preg_match_all("/'([^']+)'/", $check, $values);
-
-    expect($values[1])->toEqualCanonicalizing(array_column(Outcome::cases(), 'value'));
+    expect(CheckConstraints::values('action_invocations_outcome_check'))->toEqualCanonicalizing(array_column(Outcome::cases(), 'value'));
 });

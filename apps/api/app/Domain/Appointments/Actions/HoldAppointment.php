@@ -84,7 +84,7 @@ final readonly class HoldAppointment implements Action, ConcernsCustomer, Confir
         // srážku rozhodne řemeslník otázkou a dřívější čas dostane (#27, rozhodnutí 3; review #348,
         // kolo 2, B2 a kolo 3, B1). Čte se po zápisu částí pod zámkem pracovníka, takže souběžný
         // termín téhož času uvidí.
-        // TODO(#352): při srážce podržení jen nečeká, parťák navrhne řemeslníkovi řešení.
+        // TODO(#352): při srážce podržení jen čeká; parťák má řemeslníkovi navrhnout řešení.
         $side = $party->side($context->actor);
         if ($side?->awaiting() === $appointment->state && ! app(LostHolds::class)->collidesIfAgreed($appointment)) {
             AppointmentStates::apply($context, $appointment, Lifecycle::transition(Command::Confirm, $appointment->state, $side));

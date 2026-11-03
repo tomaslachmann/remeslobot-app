@@ -56,21 +56,27 @@ final readonly class RiskPolicy
     /**
      * Odmítnutí akce, kterou nepustí strop verdiktu aktéra ({@see VerdictCeiling}), nebo `null`
      * (aktér bez stropu). Rozhodne třídu rizika pro skutečný typ akce v rozsahu jejího zákazníka
-     * ({@see ConcernsCustomer}), ne pro typ a zákazníka, kterého brána dostala od nástroje. Akce,
-     * která zákazníka nedeklaruje ani nenese {@see ConcernsNoCustomer}, povolení oblasti nedostane
-     * (fail-closed, review #348 S3): pod stropem z brány projde jen jako volná.
+     * ({@see ConcernsCustomer}; i akce bez zákazníka je mimo rozsah zákazníka,
+     * {@see VerdictCeiling::scopeRefusal()}), ne pro typ a zákazníka, kterého brána dostala od
+     * nástroje. Akce, která zákazníka nedeklaruje ani nenese {@see ConcernsNoCustomer}, povolení
+     * oblasti nedostane (fail-closed, review #348 S3): pod stropem z brány projde jen jako volná.
      */
     public function ceilingRefusal(Actor $actor, Action $action): ?Rejection
     {
-        if ($actor->ceiling === null) {
+        $ceiling = $actor->ceiling;
+        if ($ceiling === null) {
             return null;
         }
-        $customerId = $action instanceof ConcernsCustomer ? $action->customerId() : null;
-        $decision = $action instanceof ConcernsCustomer || $action instanceof ConcernsNoCustomer
-            ? $this->decide($actor, $action::class, $customerId)
-            : $this->fold($actor, $action::class, fn (): bool => false);
+        if ($action instanceof ConcernsCustomer) {
+            $customerId = $action->customerId();
+            $decision = $this->decide($actor, $action::class, $customerId);
 
-        return $actor->ceiling->refusal($decision, $customerId);
+            return $ceiling->scopeRefusal($decision, $customerId) ?? $ceiling->refusal($decision);
+        }
+
+        return $ceiling->refusal($action instanceof ConcernsNoCustomer
+            ? $this->decide($actor, $action::class)
+            : $this->fold($actor, $action::class, fn (): bool => false));
     }
 
     /**

@@ -143,7 +143,8 @@ it('parťák s povolením nepotvrdí termín, který by uvolnil jiné čekajíc�
 
     $result = $scene->confirm(GateCeiling::under($scene->assistant(), ConfirmAppointment::class, $scene->customerId), $ids[$confirmed]);
 
-    expect($result->outcome)->toBe(Outcome::RejectedHardLimit)
+    // Kontrola běží v transakci potvrzení pod zámkem pracovníka (review #348, kolo 3, L1).
+    expect([$result->outcome, $result->data['code'] ?? null])->toBe([Outcome::Rejected, 'collides_with_hold'])
         ->and($a->load($ids['A'])->state)->toBe(AppointmentState::AwaitingTradesman)
         ->and($b->load($ids['B'])->state)->toBe(AppointmentState::AwaitingTradesman)
         ->and($a->events('appointment.agreed'))->toBe([]);
@@ -208,3 +209,40 @@ it('akce termínu spouštěné systémem deklarují zákazníka: pod stropem zá
     'přesun se zrušeným původním' => [fn (string $id) => new ReleaseOrphanedReschedule($id)],
     'časovač termínu' => [fn (string $id) => new RunAppointmentTimer($id, 'release_unconfirmed')],
 ]);
+
+/** Nabídka řemeslníka zákazníkovi B na středu 9:00, která čeká na zákazníka. */
+dataset('nabídka řemeslníka B', [
+    'nový termín' => [fn (Appointments $b) => $b->held($b->tradesman(), Appointments::slot('2026-11-11 09:00'))],
+    'přesun domluveného termínu' => [fn (Appointments $b) => Appointments::id(Appointments::ok(
+        $b->propose($b->tradesman(), $b->agreed(Appointments::slot('2026-11-12 09:00')), Appointments::slot('2026-11-11 09:00')),
+    ))],
+]);
+
+it('parťák s povolením pro zákazníka A nezabere čas, který řemeslník nabídl zákazníkovi B: srážku rozhodne řemeslník a nabídka B platí', function (Closure $path, array $expected, Closure $offer) {
+    $a = Appointments::scene();
+    $b = $a->otherCustomer();
+    GrantedAreas::install(true, onlyFor: $a->customerId);
+    $offerOfB = $offer($b);
+    $before = [$b->load($offerOfB)->state, $b->load($offerOfB)->version];
+
+    $result = $path($a);
+
+    // Review #348, kolo 3, B1: podržení čeká na řemeslníka, návrh i potvrzení se odmítnou.
+    expect([$result->outcome, $result->data['code'] ?? $result->data['state'] ?? null])->toBe($expected)
+        ->and([$b->load($offerOfB)->state, $b->load($offerOfB)->version])->toBe($before)
+        ->and($before[0])->toBe(AppointmentState::AwaitingCustomer)
+        ->and(Appointments::ok($b->confirm($b->customer(), $offerOfB))->data['state'])->toBe('agreed');
+})->with([
+    'podržení' => [
+        fn (Appointments $a) => $a->hold(GateCeiling::under($a->assistant(), HoldAppointment::class, $a->customerId), Appointments::slot('2026-11-11 09:00')),
+        [Outcome::Ok, 'awaiting_tradesman'],
+    ],
+    'návrh času' => [
+        fn (Appointments $a) => $a->propose(GateCeiling::under($a->assistant(), ProposeAppointmentTime::class, $a->customerId), $a->held($a->assistant(), Appointments::slot('2026-11-11 13:00')), Appointments::slot('2026-11-11 09:00')),
+        [Outcome::Rejected, 'collides_with_hold'],
+    ],
+    'potvrzení' => [
+        fn (Appointments $a) => $a->confirm(GateCeiling::under($a->assistant(), ConfirmAppointment::class, $a->customerId), $a->held($a->customer(), Appointments::slot('2026-11-11 09:00'))),
+        [Outcome::Rejected, 'collides_with_hold'],
+    ],
+])->with('nabídka řemeslníka B');

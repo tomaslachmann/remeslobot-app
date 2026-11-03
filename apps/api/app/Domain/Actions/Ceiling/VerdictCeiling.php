@@ -85,17 +85,31 @@ final readonly class VerdictCeiling
     }
 
     /**
-     * Odmítnutí akce, kterou strop nepustí, nebo `null`.
+     * Odmítnutí akce zákazníka ({@see ConcernsCustomer}) mimo rozsah stropu, nebo `null`. Zákazník
+     * se porovná přesně, i `null`: akce bez zákazníka (místnost bez člověka) rozsah zákazníka A
+     * nepřejde, takže jí povolení pro všechny zákazníky v rozhovoru s A nepomůže (fail-closed,
+     * review #348, kolo 3, S1). Akce bez zákazníka ({@see ConcernsNoCustomer}) rozsah neověřuje.
+     *
+     * TODO(#345): rozsah podle zákazníka dvě místnosti bez člověka nerozliší; nástroj nad místností
+     * musí brát místnost z režimu tahu (`subjectId`), ne z argumentu modelu.
      *
      * @param  RiskDecision  $decision  rozhodnutí třídy rizika pro skutečný typ akce a jejího zákazníka
-     * @param  string|null  $customerId  zákazník, kterého se akce týká (z načteného agregátu), `null` = žádný
+     * @param  string|null  $customerId  zákazník z načteného agregátu akce, `null` = agregát zákazníka nemá
      */
-    public function refusal(RiskDecision $decision, ?string $customerId): ?Rejection
+    public function scopeRefusal(RiskDecision $decision, ?string $customerId): ?Rejection
     {
-        if ($this->scoped && $customerId !== null && strtolower($customerId) !== $this->personId) {
-            return new Rejection(self::OUTSIDE_SCOPE, 'Akce se týká jiného zákazníka, než pro kterého brána rozhodla: neprovede se.', ['risk_class' => $decision->riskClass]);
-        }
+        return $this->scoped && ($customerId === null ? null : strtolower($customerId)) !== $this->personId
+            ? new Rejection(self::OUTSIDE_SCOPE, 'Akce se týká jiného zákazníka, než pro kterého brána rozhodla: neprovede se.', ['risk_class' => $decision->riskClass])
+            : null;
+    }
 
+    /**
+     * Odmítnutí akce přísnější než strop, nebo `null`.
+     *
+     * @param  RiskDecision  $decision  rozhodnutí třídy rizika pro skutečný typ akce
+     */
+    public function refusal(RiskDecision $decision): ?Rejection
+    {
         return $decision->verdict->severity() > $this->limit->severity()
             ? new Rejection(self::ABOVE_CEILING, 'Akce je přísnější, než brána pustila: neprovede se.', [
                 'risk_class' => $decision->riskClass,

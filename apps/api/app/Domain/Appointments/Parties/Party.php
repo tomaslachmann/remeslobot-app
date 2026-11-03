@@ -34,12 +34,14 @@ interface Party extends Named
     public function offersFromCalendar(): bool;
 
     /**
-     * Smí aktér navrhnout čas, jehož domluva by uvolnila čekající podržení jiného zákazníka
-     * ({@see LostHolds::ifAgreed()})? Řemeslník ano, srážku tím rozhodl sám. Zákazník ano, jeho
-     * návrh čeká na řemeslníka a ten srážku rozhodne potvrzením. Parťák ne: jeho návrh čeká na
-     * zákazníka, jehož potvrzení by podržení jiného zákazníka tiše uvolnilo (review #348, kolo 3).
+     * Rozhoduje aktér srážku s jiným čekajícím termínem pracovníka ({@see LostHolds::collidesIfAgreed()}),
+     * když nabídne nebo potvrdí čas, který se s ním kryje? Řemeslník ano, srážku tím rozhodl sám.
+     * Zákazník ano: jeho návrh čeká na řemeslníka a potvrzuje jen to, co mu nabídl řemeslník.
+     * Parťák ne, ani s povolením oblasti: jeho návrh čeká na zákazníka a jeho potvrzení by čekající
+     * termín jiného zákazníka (podržení i nabídku řemeslníka) odsunulo bez řemeslníka (review #348,
+     * kolo 3, B1; zakladatel 3. 11. 2026, #352).
      */
-    public function offersOverHolds(): bool;
+    public function decidesCollisions(): bool;
 
     /**
      * Smí aktér jednat o termínech této zakázky?

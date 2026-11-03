@@ -36,7 +36,7 @@ final readonly class CustomerLinkParty implements Party
         return true;
     }
 
-    public function offersOverHolds(): bool
+    public function decidesCollisions(): bool
     {
         return true;
     }

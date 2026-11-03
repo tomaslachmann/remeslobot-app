@@ -58,13 +58,37 @@ final readonly class StoredAppointments implements AppointmentSource
      */
     public function heldIn(string $workerUserId, array $ranges, array $except): array
     {
+        return $this->inStates($workerUserId, $ranges, $except, [AppointmentState::AwaitingTradesman]);
+    }
+
+    /**
+     * Všechny čekající termíny pracovníka, které se s časem překrývají, bez `$except`: podržení
+     * (čeká na řemeslníka) i nabídky a přesuny (čekají na zákazníka); v pořadí začátku.
+     *
+     * @param  list<TimeRange>  $ranges
+     * @param  list<string>  $except
+     * @return list<string>
+     */
+    public function pendingIn(string $workerUserId, array $ranges, array $except): array
+    {
+        return $this->inStates($workerUserId, $ranges, $except, [AppointmentState::AwaitingTradesman, AppointmentState::AwaitingCustomer]);
+    }
+
+    /**
+     * @param  list<TimeRange>  $ranges
+     * @param  list<string>  $except
+     * @param  list<AppointmentState>  $states
+     * @return list<string>
+     */
+    private function inStates(string $workerUserId, array $ranges, array $except, array $states): array
+    {
         if ($ranges === []) {
             return [];
         }
 
         /** @var list<string> */
         return $this->overlapping($workerUserId, $ranges)
-            ->where('state', AppointmentState::AwaitingTradesman->value)
+            ->whereIn('state', array_column($states, 'value'))
             ->whereNotIn('appointment_id', $except)
             ->pluck('appointment_id')->unique()->values()->all();
     }

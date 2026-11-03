@@ -32,8 +32,8 @@ final readonly class SystemParty implements Party
         return false;
     }
 
-    /** Systém čas nenavrhuje. */
-    public function offersOverHolds(): bool
+    /** Systém čas nenavrhuje ani nepotvrzuje. */
+    public function decidesCollisions(): bool
     {
         return false;
     }

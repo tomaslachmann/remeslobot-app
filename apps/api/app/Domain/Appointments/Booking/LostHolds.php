@@ -6,6 +6,7 @@ use App\Domain\Appointments\Appointment;
 use App\Domain\Appointments\AppointmentDay;
 use App\Domain\Appointments\Calendar\StoredAppointments;
 use App\Domain\Calendar\AppointmentState;
+use App\Support\Time\TimeRange;
 
 /**
  * Podržení, která prohrála srážku s domluveným termínem: čekají na řemeslníka a překrývají jeho
@@ -20,22 +21,39 @@ final readonly class LostHolds
     /** @return list<string> */
     public function of(Appointment $winner): array
     {
-        return $winner->state === AppointmentState::Agreed ? $this->ifAgreed($winner) : [];
+        return $winner->state === AppointmentState::Agreed
+            ? $this->appointments->heldIn($winner->worker_user_id, $this->ranges($winner), $this->except($winner))
+            : [];
     }
 
     /**
-     * Podržení, která by srážku prohrála, kdyby se termín domluvil. Parťák bez řemeslníka termín
-     * nedomluví, když by tím jiné podržení uvolnil: srážku rozhodne řemeslník, dřívější podržení
-     * čas dostane (#27, rozhodnutí 3; manažer k review #348, kolo 2, B2).
+     * Kryl by se termín po domluvě s jiným čekajícím termínem pracovníka? Podržení, které čeká na
+     * řemeslníka, by prohrálo ({@see self::of()}); nabídka nebo přesun řemeslníka, který čeká na
+     * zákazníka, by už nešel potvrdit (`time_taken`). Obojí je srážka, kterou rozhoduje řemeslník,
+     * ne parťák s povolením (zakladatel 3. 11. 2026, #352; review #348, kolo 3, B1). Čte se pod
+     * zámkem pracovníka, po zápisu částí termínu.
+     */
+    public function collidesIfAgreed(Appointment $appointment): bool
+    {
+        return $this->appointments->pendingIn($appointment->worker_user_id, $this->ranges($appointment), $this->except($appointment)) !== [];
+    }
+
+    /** @return list<TimeRange> */
+    private function ranges(Appointment $appointment): array
+    {
+        return array_values($appointment->days()->get()->map(fn (AppointmentDay $day) => $day->during())->all());
+    }
+
+    /**
+     * Termín sám, jeho přesuny a termín, který sám nahrazuje: se svým časem se nesráží.
      *
      * @return list<string>
      */
-    public function ifAgreed(Appointment $appointment): array
+    private function except(Appointment $appointment): array
     {
         /** @var list<string> $reschedules */
         $reschedules = Appointment::query()->where('replaces_appointment_id', $appointment->id)->pluck('id')->all();
-        $ranges = array_values($appointment->days()->get()->map(fn (AppointmentDay $day) => $day->during())->all());
 
-        return $this->appointments->heldIn($appointment->worker_user_id, $ranges, [$appointment->id, ...$reschedules]);
+        return array_values(array_filter([$appointment->id, $appointment->replaces_appointment_id, ...$reschedules]));
     }
 }

@@ -16,7 +16,8 @@ interface ConcernsCustomer
     /**
      * Zákazník, kterého se akce týká, z agregátu načteného ve firmě akce (zakázka termínu,
      * místnost zprávy), nikdy ze vstupu, který by mohl tvrdit model; `null` = agregát zákazníka
-     * nemá (místnost bez člověka). Volá ho `Actions::run` v kontextu firmy dřív, než akci provede.
+     * nemá (místnost bez člověka), pod stropem s rozsahem zákazníka je pak mimo rozsah. Volá ho
+     * `Actions::run` v kontextu firmy dřív, než akci provede.
      *
      * @throws ModelNotFoundException cizí nebo neexistující agregát (404, jako akce sama)
      */

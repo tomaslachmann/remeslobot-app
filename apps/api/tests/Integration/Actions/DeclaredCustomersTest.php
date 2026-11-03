@@ -21,11 +21,16 @@ use App\Domain\Proposals\Actions\DeferFollowUp;
 use App\Domain\Proposals\Actions\FollowUpProposal;
 use App\Domain\Proposals\Actions\SettleProposal;
 use App\Domain\Proposals\SettlementOutcome;
+use App\Domain\Rooms\InitiatedBy;
+use App\Domain\Rooms\MessageDirection;
 use App\Domain\Rooms\Outbound\Actions\ClaimMessage;
+use App\Domain\Rooms\Outbound\Actions\QueueMessage;
 use App\Domain\Rooms\Outbound\Actions\RecordDispatch;
 use App\Domain\Rooms\Outbound\Actions\RecordLookup;
 use App\Domain\Rooms\Outbound\Actions\RequeueMessage;
 use App\Domain\Rooms\Outbound\OutboundStatus;
+use App\Domain\Rooms\Outbound\Windows\Company\CompanyWindow;
+use App\Domain\Rooms\RoomMessage;
 use App\Support\Tenancy\CompanyContext;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Queue;
@@ -103,3 +108,18 @@ it('akce nad agregátem zákazníka A deklaruje zákazníka A a pod stropem zák
     'založení zakázky' => [fn (array $a) => new CreateJob($a['scene']->customerId, 'Nová podlaha')],
     'kontakt zakázky' => [fn (array $a, Appointments $b) => new AddJobContact($a['scene']->jobId, $b->customerId)],
 ]);
+
+it('akce zákazníka bez zákazníka (místnost bez člověka) rozsah zákazníka A nepřejde ani s povolením pro všechny', function () {
+    $scene = Appointments::scene();
+    GrantedAreas::install(true);
+    $anonymous = Rooms::hiddenCall($scene->company, 'hovor-bez-cisla');
+    $roomId = (string) $anonymous->roomId;
+    $queue = new QueueMessage($roomId, 'sms', (string) $anonymous->messageId, 'Dobrý den, ozveme se.', InitiatedBy::Assistant, false, 'cizi-mistnost', CompanyWindow::NAME);
+
+    // Tah v rozhovoru se zákazníkem A, nástroj zařadí zprávu do cizí místnosti bez člověka (review #348, kolo 3, S1).
+    $result = app(Actions::class)->run(GateCeiling::under($scene->assistant(), QueueMessage::class, $scene->customerId), $queue);
+
+    expect(CompanyContext::run($scene->company->id, fn () => $queue->customerId()))->toBeNull()
+        ->and([$result->outcome, $result->data['code'] ?? null])->toBe([Outcome::Rejected, VerdictCeiling::OUTSIDE_SCOPE])
+        ->and(CompanyContext::run($scene->company->id, fn () => RoomMessage::query()->where('room_id', $roomId)->where('direction', MessageDirection::Outbound->value)->count()))->toBe(0);
+});

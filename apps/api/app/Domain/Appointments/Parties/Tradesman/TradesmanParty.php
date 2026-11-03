@@ -35,7 +35,7 @@ final readonly class TradesmanParty implements Party
         return false;
     }
 
-    public function offersOverHolds(): bool
+    public function decidesCollisions(): bool
     {
         return true;
     }

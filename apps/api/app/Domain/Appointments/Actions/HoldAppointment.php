@@ -34,7 +34,7 @@ use Illuminate\Database\Eloquent\ModelNotFoundException;
  * dne. Parťák a zákazník vybírají jen z kalendáře ({@see CalendarFit}); práci parťák v rozhovoru
  * se zákazníkem podrží jen s povolením oblasti (pevná hranice `AssistantSurveysOnly`, strop brány
  * #344). S povolením oblasti je podržení parťáka rovnou domluvený termín (CONTEXT: Podržení),
- * pokud nepřekrývá jiné čekající podržení; to čeká a srážku rozhodne řemeslník.
+ * pokud nepřekrývá jiný čekající termín (podržení i nabídku); to čeká a srážku rozhodne řemeslník.
  *
  * Čas, který drží jiný čekající termín, podržet jde (čekající se navzájem neblokují); událost
  * nese srážku a řemeslník dostane otázku s návrhem řešení. Čas domluveného termínu odmítne
@@ -80,11 +80,13 @@ final readonly class HoldAppointment implements Action, ConcernsCustomer, Confir
         // Podržení je zároveň domluva, když aktér smí potvrdit i za stranu, na kterou termín čeká:
         // parťák s povolením oblasti drží čas za zákazníka a potvrzuje za řemeslníka (zakladatel
         // 3. 11. 2026 k PR #348: „Rovnou domluvený“). Řemeslník dostane zprávu z brány a může ho zrušit.
-        // Jen když by domluva neuvolnila jiné podržení: srážku rozhodne řemeslník otázkou a dřívější
-        // čas dostane (#27, rozhodnutí 3; manažer k review #348, kolo 2, B2). Čte se po zápisu částí
-        // pod zámkem pracovníka, takže souběžné podržení téhož času uvidí.
+        // Jen když se nekryje s jiným čekajícím termínem pracovníka (podržení i nabídka řemeslníka):
+        // srážku rozhodne řemeslník otázkou a dřívější čas dostane (#27, rozhodnutí 3; review #348,
+        // kolo 2, B2 a kolo 3, B1). Čte se po zápisu částí pod zámkem pracovníka, takže souběžný
+        // termín téhož času uvidí.
+        // TODO(#352): při srážce podržení jen nečeká, parťák navrhne řemeslníkovi řešení.
         $side = $party->side($context->actor);
-        if ($side?->awaiting() === $appointment->state && app(LostHolds::class)->ifAgreed($appointment) === []) {
+        if ($side?->awaiting() === $appointment->state && ! app(LostHolds::class)->collidesIfAgreed($appointment)) {
             AppointmentStates::apply($context, $appointment, Lifecycle::transition(Command::Confirm, $appointment->state, $side));
         }
 

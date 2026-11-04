@@ -1,7 +1,6 @@
 <?php
 
 use App\Domain\Ai\FakeModel;
-use App\Domain\Ai\Message;
 use App\Domain\Ai\Reply;
 use App\Domain\Ai\StopReason;
 use App\Domain\Ai\ToolCall;
@@ -66,7 +65,7 @@ it('v režimu bez paralelních volání brána odmítne každé další volání
     Turns::run($a, $room);
 
     expect(LookupTool::$runs)->toHaveCount(1)
-        ->and($model->prompts()[1]->messages[2])->toEqual(Message::toolResults(
+        ->and($model->prompts()[1]->messages[2])->toEqual(Turns::toolResults(3,
             new ToolResult('call_1', 'Stav: vše v pořádku.'),
             new ToolResult('call_2', ToolCalls::ONE_PER_REPLY, true),
         ))

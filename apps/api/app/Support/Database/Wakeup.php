@@ -13,8 +13,8 @@ use Pdo\Pgsql;
  * čeká nejvýš `$seconds` a pak se podívá sám. Polling tak zůstává pojistkou: upozornění ztracené
  * pádem spojení nebo poslané dřív, než proces začal poslouchat, práci zdrží nejvýš o tuto dobu.
  *
- * Poslouchá na výchozím spojení procesu, druhé trvalé spojení nepotřebuje. Jestli spojení
- * poslouchá, se ptá databáze, ne paměť procesu: dotaz zároveň ověří spojení, Laravel po jeho
+ * Poslouchá na výchozím spojení procesu, druhé trvalé spojení nepotřebuje. `LISTEN` posílá
+ * před každým čekáním, nespoléhá na paměť procesu: dotaz zároveň ověří spojení, Laravel po jeho
  * ztrátě připojí nové a to začne poslouchat znovu. `LISTEN` patří k sezení, potřebuje tedy přímé
  * spojení do Postgresu (nebo pooler v režimu session); pooler v režimu transakcí aplikace kvůli
  * proměnným sezení pro RLS stejně nesmí (ADR 0011 v `docs/fable/adr-navrhy`).
@@ -40,10 +40,13 @@ final class Wakeup
             throw new LogicException('Na probuzení se čeká mimo transakci: upozornění chodí jen mezi transakcemi.');
         }
 
-        if ($connection->scalar('select ? = any(array(select pg_listening_channels()))', [$channel]) !== true) {
-            // Upozornění z doby před LISTEN proces neuvidí; práci, kterou ohlásilo, dožene pojistka.
-            $connection->statement('listen "'.str_replace('"', '""', $channel).'"');
-        }
+        // Upozornění z doby před prvním LISTEN proces neuvidí; práci, kterou ohlásilo, dožene pojistka.
+        // Na kanálu, který sezení už poslouchá, LISTEN nic nedělá. Bez připraveného dotazu (PDO::exec):
+        // připravený by pdo_pgsql s libpq < 17 uvolnil dotazem DEALLOCATE (testy podle posledního
+        // dotazu v pg_stat_activity poznávají, že proces čeká). LISTEN parametry nebere: kanál jde
+        // do dotazu jako identifikátor v uvozovkách se zdvojenými uvozovkami uvnitř.
+        // @phpstan-ignore argument.type
+        $connection->unprepared('listen "'.str_replace('"', '""', $channel).'"');
         $pdo = $connection->getPdo();
         if (! $pdo instanceof Pgsql) {
             throw new LogicException('Probuzení umí jen spojení PostgreSQL.');

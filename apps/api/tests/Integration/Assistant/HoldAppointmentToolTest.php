@@ -9,6 +9,7 @@ use App\Domain\Calendar\AppointmentState;
 use App\Domain\Company\Persona\AssistantGender;
 use App\Domain\Company\Persona\AssistantPersona;
 use App\Domain\Company\Persona\AssistantPersonas;
+use App\Domain\Company\Persona\TradesmanAddress;
 use App\Domain\Jobs\Actions\OverrideJobStatus;
 use App\Domain\Jobs\CloseReason;
 use App\Domain\Jobs\Job;
@@ -18,6 +19,7 @@ use App\Support\Tenancy\CompanyContext;
 use Illuminate\Support\Str;
 use Tests\Support\Appointments;
 use Tests\Support\Assistant\HoldTurns;
+use Tests\Support\Assistant\RecordingDecision;
 use Tests\Support\Assistant\Turns;
 use Tests\Support\CistaDatabaze;
 use Tests\Support\CompanyActions;
@@ -62,7 +64,7 @@ it('bez povolení oblasti se čas podrží hned, čeká na řemeslníka do lhůt
         ->and(HoldTurns::otherProposals($scene))->toBe([])
         ->and(Turns::handoffs($scene->company))->toBe([])
         ->and($result->isError)->toBeFalse()
-        ->and($result->content)->toStartWith('Termín je podržený a čeká na potvrzení řemeslníka do hold_expires_at.')
+        ->and($result->text)->toStartWith('Termín je podržený a čeká na potvrzení řemeslníka do hold_expires_at.')
         ->and(HoldTurns::facts($result))->toMatchArray(['appointment_id' => $appointment->id, 'state' => 'awaiting_tradesman', 'new_enquiry_job_id' => null])
         // TODO(#214): zákazník zatím dostane šablonu předání; termín mu řekne `reply_customer`.
         ->and(Turns::outbound($scene->company, HoldTurns::room($scene)))->toHaveCount(1);
@@ -105,7 +107,7 @@ it('s povolením oblasti je termín rovnou domluvený a zpráva řemeslníkovi t
         ->and(array_column($scene->events(), 'type'))->toBe(['appointment.requested', 'appointment.agreed'])
         ->and(HoldTurns::otherProposals($scene))->toBe([['notice', 'Domluvila jsem termín středa 11. 11. v 9:00. Oblast termínů je povolená; když se ti nehodí, zruš ho.']])
         ->and(HoldTurns::questions($scene))->not->toContain('appointment_request')
-        ->and($result->content)->toStartWith('Termín je domluvený a řemeslník dostal zprávu.');
+        ->and($result->text)->toStartWith('Termín je domluvený a řemeslník dostal zprávu.');
 });
 
 // Review #404, L7: zpráva řemeslníkovi mluví v rodě parťáka firmy (persona), ne natvrdo.
@@ -114,7 +116,7 @@ it('parťák muž: zpráva řemeslníkovi je v mužském rodě', function () {
     {
         public function of(string $companyId): AssistantPersona
         {
-            return new AssistantPersona('Karel', AssistantGender::Male);
+            return new AssistantPersona('Karel', AssistantGender::Male, TradesmanAddress::Informal);
         }
     });
     $scene = Appointments::scene();
@@ -138,7 +140,7 @@ it('s povolením oblasti je i práce o víc částech rovnou domluvená a zpráv
         ->and([$appointment->kind->value, $appointment->state])->toBe(['work', AppointmentState::Agreed])
         ->and(CompanyContext::run($scene->company->id, fn () => $appointment->days()->count()))->toBe(2)
         ->and($result->isError)->toBeFalse()
-        ->and($result->content)->toStartWith('Termín je domluvený a řemeslník dostal zprávu.')
+        ->and($result->text)->toStartWith('Termín je domluvený a řemeslník dostal zprávu.')
         ->and(HoldTurns::otherProposals($scene))->toBe([['notice', 'Domluvila jsem termín čtvrtek 12. 11. v 9:00. Oblast termínů je povolená; když se ti nehodí, zruš ho.']]);
 });
 
@@ -150,7 +152,7 @@ it('čas před lhůtou se nepodrží a model dostane volné časy až po lhůtě
 
     expect(HoldTurns::appointments($scene))->toBe([])
         ->and($result->isError)->toBeTrue()
-        ->and($result->content)->toStartWith('Termín se nepodržel: Takový čas se nenabízí')
+        ->and($result->text)->toStartWith('Termín se nepodržel: Takový čas se nenabízí')
         ->and(HoldTurns::freeSlots($result))->toBe(['2026-11-10 12:00', '2026-11-11 08:00']);
 });
 
@@ -164,7 +166,7 @@ it('čas před lhůtou u nové poptávky poptávku nezaloží: nevznikne zakázk
     expect(HoldTurns::enquiries($scene))->toBe([])
         ->and(HoldTurns::appointments($scene))->toBe([])
         ->and($result->isError)->toBeTrue()
-        ->and($result->content)->toStartWith('Termín se nepodržel: Takový čas se nenabízí')
+        ->and($result->text)->toStartWith('Termín se nepodržel: Takový čas se nenabízí')
         ->and(HoldTurns::facts($result))->not->toHaveKey('new_enquiry_job_id')
         ->and(HoldTurns::freeSlots($result))->toBe(['2026-11-10 12:00', '2026-11-11 08:00']);
 });
@@ -208,7 +210,7 @@ it('zakázka, která není otevřenou zakázkou zákazníka tahu: nic se nepodr�
 
     $result = HoldTurns::turn($scene, HoldTurns::input(Appointments::slot('2026-11-11 09:00'), $jobId($scene)));
 
-    expect($result->content)->toBe(HoldScene::NOT_OPEN_JOB)
+    expect($result->text)->toBe(HoldScene::NOT_OPEN_JOB)
         ->and(HoldTurns::appointments($scene))->toBe([])
         ->and(HoldTurns::enquiries($scene))->toBe([]);
 })->with([
@@ -228,7 +230,7 @@ it('zakázka jiného zákazníka z argumentu modelu: brána volání odmítne a 
     $result = HoldTurns::turn($scene, HoldTurns::input(Appointments::slot('2026-11-11 09:00'), $other->jobId));
 
     expect(Turns::steps($scene->company))->toContain('gate_decision:reject')
-        ->and($result->content)->toBe(CustomerScopeStep::OTHER_CUSTOMER)
+        ->and($result->text)->toBe(CustomerScopeStep::OTHER_CUSTOMER)
         ->and(HoldTurns::appointments($scene))->toBe([]);
 });
 
@@ -238,7 +240,7 @@ it('práci bez povolení parťák nepodrží a poptávku k ní nezaloží (pevn�
 
     $result = HoldTurns::turn($scene, HoldTurns::input(Appointments::slot('2026-11-12 09:00', 120), null, 'Pokládka podlahy', 'work'));
 
-    expect($result->content)->toBe('Termín se nepodržel: Tenhle druh termínu nabízí jen řemeslník.')
+    expect($result->text)->toBe('Termín se nepodržel: Tenhle druh termínu nabízí jen řemeslník.')
         ->and(HoldTurns::appointments($scene))->toBe([])
         ->and(HoldTurns::enquiries($scene))->toBe([])
         ->and(HoldTurns::questions($scene))->toBe(['handoff']);
@@ -251,7 +253,7 @@ it('ve firmě s víc členy parťák nehádá, kdo pojede: nic nepodrží a pře
 
     $result = HoldTurns::turn($scene, HoldTurns::input(Appointments::slot('2026-11-11 09:00'), $scene->jobId));
 
-    expect($result->content)->toBe(HoldScene::NO_WORKER)
+    expect($result->text)->toBe(HoldScene::NO_WORKER)
         ->and(HoldTurns::appointments($scene))->toBe([])
         ->and(HoldTurns::questions($scene))->toBe(['handoff']);
 });
@@ -261,11 +263,11 @@ it('místnost bez člověka termín nedostane: předání řemeslníkovi', funct
     GrantedAreas::install(false);
     // SMS bez čísla: místnost bez člověka.
     $room = (string) Rooms::sms($scene->company, null, 'Můžete ve středu?')->roomId;
-    $model = FakeModel::swap([Reply::withToolCall(HoldAppointmentTool::NAME, HoldTurns::input(Appointments::slot('2026-11-11 09:00'), null, 'Zaměření'), id: 'call_hold'), Reply::withText('Hotovo.')]);
+    FakeModel::swap([Reply::withToolCall(HoldAppointmentTool::NAME, HoldTurns::input(Appointments::slot('2026-11-11 09:00'), null, 'Zaměření'), id: 'call_hold'), Reply::withText('Hotovo.')]);
 
     Turns::run($scene->company, $room);
 
-    expect(HoldTurns::resultIn($model->prompts()[1])->content)->toBe(HoldScene::NO_CUSTOMER)
+    expect(RecordingDecision::output('call_hold')->text)->toBe(HoldScene::NO_CUSTOMER)
         ->and(HoldTurns::appointments($scene))->toBe([])
         ->and(HoldTurns::questions($scene))->toBe(['handoff']);
 });

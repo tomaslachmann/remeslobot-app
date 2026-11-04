@@ -3,9 +3,9 @@
 namespace App\Domain\Company\Persona;
 
 /**
- * Šev persony parťáka: jméno a rod parťáka firmy. Výchozí implementace je
+ * Šev persony parťáka: jméno a rod parťáka firmy a oslovení řemeslníka. Výchozí implementace je
  * {@see CompanyAssistantPersonas}; volbu jména z předvoleb a rodu v nastavení asistenta
- * přinese #75 jinou implementací tohoto portu, volající se nemění.
+ * přinese #75 a volbu „Vykej“ #303 jinou implementací tohoto portu, volající se nemění.
  */
 interface AssistantPersonas
 {

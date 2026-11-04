@@ -42,23 +42,24 @@ final readonly class PhoneCodes
         Transaction::run(function () use ($phoneHash, $code, $origin) {
             $row = $this->row($phoneHash, create: true) ?? throw new \LogicException('Záznam kódu chybí.');
             $this->locks->assertUnlocked($this->locks->acquire($this->lockKeys($phoneHash, $origin)));
+            $now = now()->toImmutable();
             $sentAt = DatabaseTime::parse($row->sent_at);
-            if ($sentAt !== null && ($wait = DatabaseTime::secondsUntil($sentAt->addSeconds(SignInSettings::positive('code.resend_seconds')))) > 0) {
+            if ($sentAt !== null && ($wait = DatabaseTime::secondsUntil($sentAt->addSeconds(SignInSettings::positive('code.resend_seconds')), $now)) > 0) {
                 throw SignInRejected::tooSoon($wait);
             }
             $window = DatabaseTime::parse($row->sent_window_start);
-            $fresh = $window === null || DatabaseTime::secondsUntil($window->copy()->addSeconds(self::DAY_SECONDS)) <= 0;
+            $fresh = $window === null || DatabaseTime::secondsUntil($window->copy()->addSeconds(self::DAY_SECONDS), $now) <= 0;
             $sent = $fresh || ! is_numeric($row->sent_count) ? 0 : (int) $row->sent_count;
             if ($window !== null && ! $fresh && $sent >= SignInSettings::positive('limits.codes_per_phone_per_day')) {
-                throw SignInRejected::dailyLimit(DatabaseTime::secondsUntil($window->addSeconds(self::DAY_SECONDS)));
+                throw SignInRejected::dailyLimit(DatabaseTime::secondsUntil($window->addSeconds(self::DAY_SECONDS), $now));
             }
             DB::table('sign_in_codes')->where('id', $row->id)->update([
                 'sent_count' => $sent + 1,
-                'sent_window_start' => $fresh ? now() : $window,
+                'sent_window_start' => $fresh ? $now : $window,
                 'code_hash' => $this->hash('code', $phoneHash.':'.$code),
-                'expires_at' => now()->addSeconds(SignInSettings::positive('code.valid_seconds')),
-                'sent_at' => now(),
-                'updated_at' => now(),
+                'expires_at' => $now->addSeconds(SignInSettings::positive('code.valid_seconds')),
+                'sent_at' => $now,
+                'updated_at' => $now,
             ]);
         });
 

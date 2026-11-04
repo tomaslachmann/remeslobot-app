@@ -32,7 +32,8 @@ final class OpenProposalResource extends JsonResource
             /** @var ProposalTypeName */
             'type' => $proposal->type,
             /**
-             * Jen otevřené stavy, výpis jiné nevrací.
+             * Jen otevřené stavy, výpis jiné nevrací. Výčet opakuje `ProposalStatus::open()`
+             * (výběr `Proposals::open()`); shodu hlídá test kontraktu v `ProposalsApiTest`.
              *
              * @var 'pending'|'cancel_offered'
              */

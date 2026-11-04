@@ -223,6 +223,7 @@ return [
         'after_seq' => 'pořadí posledního záznamu',
         'limit' => 'počet záznamů',
         'text' => 'text',
+        'seq' => 'pořadí viděného záznamu',
         'answer' => 'odpověď',
         'Idempotency-Key' => 'klíč požadavku',
     ],

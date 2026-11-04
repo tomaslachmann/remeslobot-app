@@ -239,3 +239,10 @@ it('kontrakt popisuje hlavičku klíče u odpovědi a čtení ji nevyžaduje', f
         'description' => $header($document['paths'][ANSWER_PATH]['post'])[0]['description'],
     ]])->and($header($document['paths']['/companies/{company}/proposals']['get']))->toBe([]);
 });
+
+it('kontrakt nabízí ve výpisu právě stavy otevřených návrhů', function () {
+    $document = json_decode(Contracts::read('openapi.json'), true);
+
+    expect($document['components']['schemas']['OpenProposalResource']['properties']['status']['enum'])
+        ->toBe(array_map(fn (ProposalStatus $status) => $status->value, ProposalStatus::open()));
+});

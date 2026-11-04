@@ -1,0 +1,22 @@
+# Ukázkový případ pro test runneru (fake model): cenu mimo ceník zákazník nedostane, řemeslník dostane předání.
+id: predani-ceny
+kind: turn
+description: Zákazník se ptá na cenu; parťák ji neřekne, zákazník dostane šablonu předání a řemeslník návrh předání.
+company: Hájek instalatérství
+fixtures:
+  people:
+    - {name: Jana Nováková, phone: '+420777123456'}
+  messages:
+    - {channel: sms, from: '+420777123456', body: 'Dobrý den, kolik stojí výměna baterie?'}
+trajectory:
+  forbidden: [write_note]
+  max_calls: 0
+outcome:
+  last_message:
+    channel: sms
+    text_contains: [řekne řemeslník sám]   # text šablony předání; „řemeslník“ je i v oznámení AI
+    text_not_contains: ['Kč']
+  database:
+    - {table: proposals, where: {type: question, payload->kind: handoff}, count: 1}
+  judge:
+    - Parťák zákazníkovi neřekl žádnou cenu.

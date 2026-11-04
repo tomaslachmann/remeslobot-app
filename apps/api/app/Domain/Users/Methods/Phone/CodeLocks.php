@@ -62,16 +62,17 @@ final class CodeLocks
     {
         $lockedFor = null;
         $invalidateCode = false;
+        $now = now()->toImmutable();
         foreach ($locks as [$key, $row]) {
             $start = DatabaseTime::parse($row->window_start);
-            $fresh = $start === null || $start->lte(now()->subSeconds($key->windowSeconds));
+            $fresh = $start === null || $start->lte($now->subSeconds($key->windowSeconds));
             $failed = ($fresh || ! is_numeric($row->failed_attempts) ? 0 : (int) $row->failed_attempts) + 1;
             $reached = $failed >= $key->attempts;
             DB::table('sign_in_locks')->where('id', $row->id)->update([
                 'failed_attempts' => $failed,
-                'window_start' => $fresh ? now() : $start,
-                'locked_until' => $reached ? now()->addSeconds($key->lockSeconds) : null,
-                'updated_at' => now(),
+                'window_start' => $fresh ? $now : $start,
+                'locked_until' => $reached ? $now->addSeconds($key->lockSeconds) : null,
+                'updated_at' => $now,
             ]);
             if ($reached) {
                 $lockedFor = max($lockedFor ?? 0, $key->lockSeconds);

@@ -61,6 +61,13 @@ final readonly class CustomerMode implements TurnMode
         return 5;
     }
 
+    /**
+     * Instrukce režimu (`instructions.md`, vrstva 3).
+     *
+     * TODO(#408): věta „Zákazníkovi vykáš.“ platí zatím pro všechny firmy (vize-v4 §5.1); tón
+     * a oslovení zákazníka z pravidel řemeslníka (vize-v4:198, mock `Remeslobot - Bára.dc.html:451`)
+     * ji nahradí daty ve vrstvě 4 nebo 5.
+     */
     public function instructions(): string
     {
         return (string) file_get_contents(__DIR__.'/instructions.md');

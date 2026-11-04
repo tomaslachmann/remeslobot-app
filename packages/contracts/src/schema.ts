@@ -100,6 +100,14 @@ export interface paths {
         /**
          * Jeden den rozhovoru (den je stránka) se záznamy v pořadí rozhovoru
          * @description Bez `date` je to dnešek firmy (v jejím časovém pásmu); odpověď vždy říká, který den vrací.
+         *     Nad stránkou je v `previous_day` poslední dřívější den, kdy byla nějaká věc, složený do
+         *     jednoho řádku (`line`, třeba „pátek · 5 věcí“); `null`, když takový den není. Věc je každý
+         *     záznam, který nenapsal řemeslník sám.
+         *
+         *     U dneška je v `changes.sentence` jedna věta o tom, co se změnilo: od Minule (`seen_seq`,
+         *     poslední záznam, který řemeslník viděl na obrazovce, poslaný na `PUT …/conversation/seen`),
+         *     a dokud Minule není, od začátku dneška (`seen_seq` i `seen_on` jsou null). `waiting` jsou
+         *     všechny otevřené návrhy firmy, i starší. U jiného dne je `changes` null.
          */
         get: operations["companies.conversation.day"];
         put?: never;
@@ -147,6 +155,32 @@ export interface paths {
          *     odmítnutí `entry_id_taken`. Odpověď parťáka (tah v režimu `tradesman`) tu ještě nevzniká.
          */
         put: operations["companies.conversation.messages.put"];
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/companies/{company}/conversation/seen": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        /**
+         * Řemeslník viděl na obrazovce svůj rozhovor po záznam `seq` (Minule)
+         * @description Aplikace posílá `seq` posledního záznamu, který řemeslník skutečně viděl na obrazovce, ne
+         *     okamžik otevření: když aplikaci jen otevře a hned zavře, věta o změnách v
+         *     `GET …/conversation/day` ho příště upozorní znovu. Minule se posouvá jen dopředu: starší
+         *     `seq` nic nezmění a odpověď vrátí to platné. `seq` začíná od 1; `seq`, který v rozhovoru
+         *     není, je odmítnutí `unknown_seq`.
+         *
+         *     TODO(#171): obrazovka rozhovoru posílá `seq` posledního záznamu, který byl vidět na obrazovce.
+         */
+        put: operations["companies.conversation.seen"];
         post?: never;
         delete?: never;
         options?: never;
@@ -518,6 +552,18 @@ export interface components {
         ConversationDayResource: {
             date: string;
             entries: components["schemas"]["ConversationEntryResource"][];
+            previous_day: {
+                date: string;
+                things: number;
+                line: string;
+            } | null;
+            changes: {
+                seen_seq: number | null;
+                seen_on: string | null;
+                things: number;
+                waiting: number;
+                sentence: string;
+            } | null;
         };
         /** ConversationEntriesResource */
         ConversationEntriesResource: {
@@ -538,6 +584,10 @@ export interface components {
             } | null;
             proposal_id: string | null;
             step_id: string | null;
+        };
+        /** ConversationSeenResource */
+        ConversationSeenResource: {
+            seen_seq: number;
         };
         /** DeviceRequest */
         DeviceRequest: {
@@ -596,7 +646,8 @@ export interface components {
             /** @enum {string} */
             type: "notice" | "question" | "approval";
             /**
-             * @description Jen otevřené stavy, výpis jiné nevrací.
+             * @description Jen otevřené stavy, výpis jiné nevrací. Výčet opakuje `ProposalStatus::open()`
+             *     (výběr `Proposals::open()`); shodu hlídá test kontraktu v `ProposalsApiTest`.
              * @enum {string}
              */
             status: "pending" | "cancel_offered";
@@ -697,6 +748,13 @@ export interface components {
             message: string;
             /** @description Jen u 429: za kolik sekund to zkusit znovu (stejně jako hlavička `Retry-After`). U 409 a 422 chybí nebo je `null`. */
             retry_after?: number | null;
+        };
+        /**
+         * SeenRequest
+         * @description Kam řemeslník v rozhovoru dočetl: `seq` posledního záznamu, který viděl na obrazovce (ne otevření aplikace).
+         */
+        SeenRequest: {
+            seq: number;
         };
         /**
          * SignInRequest
@@ -1091,6 +1149,43 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["ConversationEntryResource"];
+                };
+            };
+            401: components["responses"]["AuthenticationException"];
+            404: components["responses"]["NotFoundHttpException"];
+            /** @description Neplatný vstup (`errors`) nebo odmítnutí s kódem (`code`). */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ValidationError"] | components["schemas"]["Rejection"];
+                };
+            };
+        };
+    };
+    "companies.conversation.seen": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                company: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["SeenRequest"];
+            };
+        };
+        responses: {
+            /** @description `ConversationSeenResource` */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ConversationSeenResource"];
                 };
             };
             401: components["responses"]["AuthenticationException"];

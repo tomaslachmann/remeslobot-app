@@ -14,6 +14,7 @@ use Tests\Support\Akce\VlozRadek;
 use Tests\Support\Firmy;
 use Tests\Support\People;
 use Tests\Support\Proposals;
+use Tests\Support\TickingClock;
 
 beforeEach(fn () => Proposals::registerTestModules());
 
@@ -60,15 +61,12 @@ it('lhůta navazujícího kroku se měří od vzniku návrhu, i když hodiny bě
     [$a] = Firmy::dve();
     $room = Proposals::room($a);
     // Každé čtení hodin je o sekundu dál: dvě čtení by lhůtu zkrátila o celou sekundu.
-    $tick = CarbonImmutable::parse('2026-11-04 09:00:00');
-    CarbonImmutable::setTestNow(function () use (&$tick) {
-        return $tick = $tick->addSecond();
-    });
+    TickingClock::immutable(CarbonImmutable::parse('2026-11-04 09:00:00'));
 
     try {
         $proposal = Proposals::load($a, Proposals::id(Proposals::raise($a, 'approval', ['text' => 'Poslat?', 'command' => ['type' => 'test_command', 'input' => []]], $room)));
     } finally {
-        CarbonImmutable::setTestNow();
+        TickingClock::reset();
     }
 
     expect($proposal->follow_up_at?->diffInSeconds($proposal->created_at, true))->toBe(24.0 * 3600)

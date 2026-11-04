@@ -1,12 +1,10 @@
 <?php
 
-use App\Domain\Company\Company;
 use App\Domain\Rules\Kinds\RuleKinds;
 use App\Domain\Rules\RuleOrigin;
 use App\Domain\Rules\RuleState;
 use App\Domain\Rules\Scopes\ScopeTypes;
 use Illuminate\Database\QueryException;
-use Illuminate\Support\Str;
 use Tests\Support\Actions\RunStatement;
 use Tests\Support\Akce\VlozRadek;
 use Tests\Support\CheckConstraints;
@@ -21,27 +19,18 @@ use Tests\Support\Rules;
 /** Platné ukončení otevřené verze: samo o sobě projde, s jinou změnou ne. */
 const CLOSE = "valid_during = tstzrange(lower(valid_during), lower(valid_during) + interval '1 hour')";
 
-/** Dohoda (identita) zapsaná mimo akci dohod, pro surové verze. */
-function ruleRow(Company $company): string
-{
-    $id = (string) Str::uuid7();
-    Rules::run($company, new VlozRadek('rules', ['id' => $id, 'company_id' => $company->id, 'state' => 'active', 'version' => 1]));
-
-    return $id;
-}
-
 // Řádek 2.
 it('dvě vynucené dohody téhož druhu na stejné úrovni a rozsahu s překryvem platnosti: uložení odmítne databáze (EXCLUDE)', function () {
     $a = Firmy::vytvor('Hájek podlahy');
-    Rules::run($a, new VlozRadek('rule_versions', Rules::row($a, ruleRow($a), 'never_initiate', 'Sama nepiš.', '[2026-11-01 00:00+00,2026-11-10 00:00+00)')));
+    Rules::run($a, new VlozRadek('rule_versions', Rules::row($a, Rules::identity($a), 'never_initiate', 'Sama nepiš.', '[2026-11-01 00:00+00,2026-11-10 00:00+00)')));
 
-    expect(fn () => Rules::run($a, new VlozRadek('rule_versions', Rules::row($a, ruleRow($a), 'never_initiate', 'Klidně piš.', '[2026-11-05 00:00+00,)'))))
+    expect(fn () => Rules::run($a, new VlozRadek('rule_versions', Rules::row($a, Rules::identity($a), 'never_initiate', 'Klidně piš.', '[2026-11-05 00:00+00,)'))))
         ->toThrow(QueryException::class, 'rule_versions_enforced_overlap');
 });
 
 it('EXCLUDE pustí navazující platnost, jiný rozsah i překryv volného druhu', function () {
     $a = Firmy::vytvor('Hájek podlahy');
-    $insert = fn (string $kind, string $range, string $scopeType = 'company', ?string $scopeId = null) => Rules::run($a, new VlozRadek('rule_versions', Rules::row($a, ruleRow($a), $kind, 'Věta.', $range, $scopeType, $scopeId)));
+    $insert = fn (string $kind, string $range, string $scopeType = 'company', ?string $scopeId = null) => Rules::run($a, new VlozRadek('rule_versions', Rules::row($a, Rules::identity($a), $kind, 'Věta.', $range, $scopeType, $scopeId)));
 
     $insert('never_initiate', '[2026-11-01 00:00+00,2026-11-10 00:00+00)');
     $insert('never_initiate', '[2026-11-10 00:00+00,)');
@@ -80,12 +69,46 @@ it('verze je neměnná, změnit jde jen otevřenou platnost na ukončenou', func
 
 it('ukončenou platnost už nejde změnit ani znovu otevřít', function (string $range) {
     $a = Firmy::vytvor('Hájek podlahy');
-    $row = Rules::row($a, ruleRow($a), 'tone', 'Věta.', '[2026-11-01 00:00+00,2026-11-02 00:00+00)');
+    $row = Rules::row($a, Rules::identity($a), 'tone', 'Věta.', '[2026-11-01 00:00+00,2026-11-02 00:00+00)');
     Rules::run($a, new VlozRadek('rule_versions', $row));
 
     expect(fn () => Rules::run($a, new RunStatement('update rule_versions set valid_during = ?::tstzrange where id = ?', [$range, $row['id']])))
         ->toThrow(QueryException::class, 'rule_versions_immutable');
 })->with(['[2026-11-01 00:00+00,)', '[2026-11-01 00:00+00,2026-11-03 00:00+00)']);
+
+it('platnost verze má konečný začátek; konec chybí, dokud verze platí, jinak je konečný', function () {
+    $a = Firmy::vytvor('Hájek podlahy');
+    $open = Rules::row($a, Rules::identity($a), 'tone', 'Věta.', '[2026-11-01 00:00+00,)');
+    Rules::run($a, new VlozRadek('rule_versions', $open));
+    Rules::run($a, new VlozRadek('rule_versions', Rules::row($a, Rules::identity($a), 'tone', 'Věta.', '[2026-11-01 00:00+00,2026-11-02 00:00+00)')));
+    Rules::run($a, new RunStatement('update rule_versions set '.CLOSE.' where id = ?', [$open['id']]));
+
+    expect(Rules::count($a))->toBe(2)
+        ->and(Rules::version($a, $open['id'])->valid_until)->not->toBeNull();
+});
+
+it('databáze odmítne platnost verze s nekonečnou nebo chybějící mezí', function (string $range) {
+    $a = Firmy::vytvor('Hájek podlahy');
+
+    expect(fn () => Rules::run($a, new VlozRadek('rule_versions', Rules::row($a, Rules::identity($a), 'tone', 'Věta.', $range))))
+        ->toThrow(QueryException::class, 'rule_versions_valid_during_check');
+})->with([
+    'od minus nekonečna' => '[-infinity,2026-11-02 00:00+00)',
+    'od minus nekonečna bez konce' => '[-infinity,)',
+    'do nekonečna' => '[2026-11-01 00:00+00,infinity)',
+    'bez začátku' => '(,2026-11-02 00:00+00)',
+    'prázdná' => 'empty',
+]);
+
+// Ukončení na `infinity` by trigger neměnnosti pustil a verze by platila navždy bez možnosti nahrazení.
+it('platnost verze nejde ukončit na nekonečno', function () {
+    $a = Firmy::vytvor('Hájek podlahy');
+    $row = Rules::row($a, Rules::identity($a), 'tone', 'Věta.', '[2026-11-01 00:00+00,)');
+    Rules::run($a, new VlozRadek('rule_versions', $row));
+
+    expect(fn () => Rules::run($a, new RunStatement("update rule_versions set valid_during = tstzrange(lower(valid_during), 'infinity') where id = ?", [$row['id']])))
+        ->toThrow(QueryException::class, 'rule_versions_valid_during_check');
+});
 
 it('hodnoty v kódu a CHECK v databázi se shodují', function (string $constraint, array $values) {
     expect(CheckConstraints::values($constraint))->toEqualCanonicalizing($values);

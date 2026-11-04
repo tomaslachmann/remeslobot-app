@@ -15,6 +15,7 @@ use App\Support\Tenancy\CompanyContext;
 use Carbon\CarbonInterface;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Str;
+use Tests\Support\Akce\VlozRadek;
 
 /**
  * Harness pro testy dohod: potvrzení dohody řemeslníkem přes `Actions::run` a čtení v kontextu firmy.
@@ -45,6 +46,15 @@ final class Rules
     public static function id(Result $result): string
     {
         return CompanyActions::string($result->data['rule_version_id'] ?? null, 'Akce dohodu nepotvrdila: '.json_encode($result->data));
+    }
+
+    /** Dohoda (identita) zapsaná mimo akci dohod, pro surové verze. */
+    public static function identity(Company $company): string
+    {
+        $id = (string) Str::uuid7();
+        self::run($company, new VlozRadek('rules', ['id' => $id, 'company_id' => $company->id, 'state' => 'active', 'version' => 1]));
+
+        return $id;
     }
 
     /** Akce za firmu (systém), třeba testovací zápis řádku. */

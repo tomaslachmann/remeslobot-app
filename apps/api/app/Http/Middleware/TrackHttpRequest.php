@@ -16,6 +16,8 @@ use Symfony\Component\HttpFoundation\Response;
  * Job spuštěný ve stejném procesu během požadavku (připojení fronty `sync`, `dispatchSync`)
  * běží uvnitř něj a vidí `true`, takže jeho odmítnutí se nenahlásí. V produkci dnes žádná
  * taková cesta není (fronta jde přes `database` a workery); kdo ji zavede, musí to vyřešit.
+ * V testech ano: `phpunit.xml` nastavuje `QUEUE_CONNECTION=sync`, takže i job odeslaný během
+ * požadavku má odmítnutí ztlumená.
  *
  * Singleton (`bootstrap/app.php`): stav musí sdílet middleware i rozhodnutí o hlášení.
  */

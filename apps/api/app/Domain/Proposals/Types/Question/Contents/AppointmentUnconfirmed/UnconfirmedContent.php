@@ -4,7 +4,7 @@ namespace App\Domain\Proposals\Types\Question\Contents\AppointmentUnconfirmed;
 
 use App\Domain\Actions\PayloadFields;
 use App\Domain\Proposals\Types\CommandCall;
-use App\Domain\Proposals\Types\Question\QuestionContent;
+use App\Domain\Proposals\Types\Question\QuestionContentModule;
 
 /**
  * Zákazník termín do lhůty nepotvrdil (rozhodnutí zakladatele 6 v #27): „Novák nepotvrdil úterý
@@ -12,7 +12,7 @@ use App\Domain\Proposals\Types\Question\QuestionContent;
  * větu složí aplikace z termínu. `release` termín uvolní, `wait` jednou prodlouží lhůtu; když
  * zákazník nepotvrdí ani pak, termín se uvolní sám (zakladatel 3. 11. 2026, bod 7).
  */
-final readonly class UnconfirmedContent implements QuestionContent
+final readonly class UnconfirmedContent extends QuestionContentModule
 {
     private const string RELEASE = 'release';
 

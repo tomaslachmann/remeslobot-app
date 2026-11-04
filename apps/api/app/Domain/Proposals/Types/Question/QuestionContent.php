@@ -11,7 +11,8 @@ use App\Support\Registry\Named;
  * Obsah otázky (druh návrhu `question`): modul v podsložce `Contents/<Obsah>` registrovaný pod
  * {@see ProposalsServiceProvider::QUESTION_CONTENTS}. Jméno modulu je diskriminátor `kind`
  * v obsahu návrhu (`{"kind": "text", …}`), podle kterého obsah pozná i aplikace. Druh otázky
- * se podle obsahu nevětví: ověření a nabídnuté možnosti říká modul.
+ * se podle obsahu nevětví: ověření a nabídnuté možnosti říká modul. Modul dědí
+ * {@see QuestionContentModule}, který dává výchozí vlastnosti (fail-closed).
  */
 interface QuestionContent extends Named
 {
@@ -40,4 +41,12 @@ interface QuestionContent extends Named
      * @param  array<string, mixed>  $answer  uložená odpověď
      */
     public function command(array $payload, array $answer): ?CommandCall;
+
+    /**
+     * Nahrazuje otázka s tímto obsahem, položená z volání nástroje v tahu, zálohu předání
+     * (rozhodnutí k #345 S3 „otázka z nástroje nahrazuje předání“, Q2)? Ano jen u otázky, která
+     * řemeslníkovi nese, co zákazník chce a na co čeká (`ask_tradesman`); poznámka o paměti
+     * z G3 předání nenahrazuje. Výchozí `false`: předání dostane řemeslník vždy.
+     */
+    public function replacesHandoff(): bool;
 }

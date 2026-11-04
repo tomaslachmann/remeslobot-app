@@ -20,4 +20,10 @@ interface TurnFallback extends Named
 
     /** Dostane zákazník od režimu zprávu (šablonu předání)? Bez vstupů není komu psát. */
     public function tellsCustomer(): bool;
+
+    /**
+     * Stačí řemeslníkovi otázka, kterou mu tah už položil a která předání nahrazuje? Pak záloha
+     * předání nepřidá (#345 S3 „otázka z nástroje nahrazuje předání“). Zákazník šablonu dostane dál.
+     */
+    public function questionSuffices(): bool;
 }

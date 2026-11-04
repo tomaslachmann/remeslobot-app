@@ -4,7 +4,7 @@ namespace App\Domain\Proposals\Types\Question\Contents\InitiatedLimit;
 
 use App\Domain\Actions\PayloadFields;
 use App\Domain\Actions\Rejection;
-use App\Domain\Proposals\Types\Question\QuestionContent;
+use App\Domain\Proposals\Types\Question\QuestionContentModule;
 use App\Support\Time\LocalDate;
 use InvalidArgumentException;
 
@@ -15,7 +15,7 @@ use InvalidArgumentException;
  * neposlal. Jen odkazy a čísla, větu složí aplikace. Řemeslník odpovídá vlastními slovy;
  * jeho pokyn („napiš mu“) je pak zpráva na pokyn řemeslníka a do stropu se nepočítá.
  */
-final readonly class InitiatedLimitContent implements QuestionContent
+final readonly class InitiatedLimitContent extends QuestionContentModule
 {
     public const string NAME = 'initiated_limit';
 

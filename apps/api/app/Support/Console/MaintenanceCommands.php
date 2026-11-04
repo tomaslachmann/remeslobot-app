@@ -22,7 +22,10 @@ use Symfony\Component\Console\Input\ArgvInput;
  *
  * `down`/`up` tu nejsou (review #373 L1): s modelem, který režimy neumí, vrací HTTP 500 dřív, než
  * se ke slovu dostane middleware údržby, takže údržbový režim nic neopraví ani neukáže 503. Deploy,
- * který začíná `down`, se s chybnou konfigurací zastaví hned na začátku.
+ * který začíná `down`, se s chybnou konfigurací zastaví hned na začátku. V obvyklém pořadí `down`
+ * (stará konfigurace) → `migrate` → `up` ale chybná nová konfigurace modelu shodí až `up`, takže
+ * aplikace zůstane v údržbě, dokud se konfigurace neopraví (fail-closed); deploy proto má
+ * konfiguraci modelu ověřit už před `down` (review #375 L2, #119).
  *
  * Pozor na nasazení (review #373 L2, #119): `migrate` (i `migrate --seed` a `migrate:fresh --seed`,
  * seedery běží ve stejném procesu) s modelem, který režimy neumí, proběhne. Deploy na chybné

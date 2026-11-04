@@ -35,6 +35,8 @@ it('krok bez názoru je neutrální prvek z obou stran: povolení neubere ani u 
     'proveď bez povolení' => [Verdict::Execute, false],
     'proveď a oznam s povolením' => [Verdict::ExecuteAndNotify, true],
     'návrh' => [Verdict::Propose, false],
+    // Odmítnutí bez názoru nepřebije z žádné strany (review #375 L1).
+    'odmítnutí' => [Verdict::Reject, false],
 ]);
 
 it('samotný krok bez názoru je proveď bez povolení (nejpřísnější strop provedení)', function () {

@@ -12,4 +12,10 @@ abstract readonly class FallbackModule implements TurnFallback
     {
         return $this->reason()->value;
     }
+
+    /** Výchozí: předání nese, co tah nezvládl (důvod, čekající nástroje), dostane ho řemeslník vždy. */
+    public function questionSuffices(): bool
+    {
+        return false;
+    }
 }

@@ -8,7 +8,6 @@ use App\Domain\Assistant\Gate\GateVerdict;
 use App\Domain\Assistant\Tools\ToolOutcome;
 use App\Domain\Assistant\Tools\ToolRun;
 use App\Domain\Assistant\Tools\TurnTools;
-use App\Domain\Proposals\Actions\RaiseProposal;
 use App\Domain\Proposals\Proposals;
 use App\Domain\Proposals\Types\Approval\ApprovalType;
 
@@ -40,20 +39,9 @@ final readonly class ProposeDecision implements GateDecision
         if ($deferral === null) {
             return ToolOutcome::error("Nástroj {$call->name} jde jen provést, navrhnout řemeslníkovi ho neumíš. Pokračuj bez něj.");
         }
-        $result = $this->proposals->raise($run->actor(), new RaiseProposal(
-            type: ApprovalType::NAME,
-            subjectType: $deferral->subject->type,
-            subjectId: $deferral->subject->id,
-            payload: ['text' => $deferral->summary, 'command' => ['type' => $deferral->command->name, 'input' => $deferral->command->input]],
-            idempotencyKey: $run->idempotencyKey,
-            turnId: $run->turn->id,
-            toolCallId: $call->id,
-            agentVersion: $run->turn->agentVersion,
-        ));
-        $proposalId = $result->data['proposal_id'] ?? null;
+        $payload = ['text' => $deferral->summary, 'command' => ['type' => $deferral->command->name, 'input' => $deferral->command->input]];
+        $result = $this->proposals->raise($run->actor(), $run->proposal($call, ApprovalType::NAME, $deferral->subject, $payload));
 
-        return $result->ok() && is_string($proposalId)
-            ? new ToolOutcome(self::PENDING, actionInvocationId: $result->invocationId, proposalId: $proposalId)
-            : ToolOutcome::fromAction($result, "Návrh nešel založit: {$result->reason}");
+        return ToolOutcome::ofProposal($result, self::PENDING, 'Návrh nešel založit');
     }
 }

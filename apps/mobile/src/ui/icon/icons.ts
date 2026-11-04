@@ -5,6 +5,7 @@ import { CalendarBlankIcon } from 'phosphor-react-native/src/icons/CalendarBlank
 import { CalendarCheckIcon } from 'phosphor-react-native/src/icons/CalendarCheck';
 import { CaretLeftIcon } from 'phosphor-react-native/src/icons/CaretLeft';
 import { CaretRightIcon } from 'phosphor-react-native/src/icons/CaretRight';
+import { ChatTextIcon } from 'phosphor-react-native/src/icons/ChatText';
 import { CheckIcon } from 'phosphor-react-native/src/icons/Check';
 import { CheckCircleIcon } from 'phosphor-react-native/src/icons/CheckCircle';
 import { ChecksIcon } from 'phosphor-react-native/src/icons/Checks';
@@ -22,15 +23,18 @@ import { MicrophoneIcon } from 'phosphor-react-native/src/icons/Microphone';
 import { NavigationArrowIcon } from 'phosphor-react-native/src/icons/NavigationArrow';
 import { NotebookIcon } from 'phosphor-react-native/src/icons/Notebook';
 import { NotepadIcon } from 'phosphor-react-native/src/icons/Notepad';
+import { PhoneIcon } from 'phosphor-react-native/src/icons/Phone';
 import { PhoneIncomingIcon } from 'phosphor-react-native/src/icons/PhoneIncoming';
 import { ReceiptIcon } from 'phosphor-react-native/src/icons/Receipt';
 import { SparkleIcon } from 'phosphor-react-native/src/icons/Sparkle';
 import { StopIcon } from 'phosphor-react-native/src/icons/Stop';
+import { StorefrontIcon } from 'phosphor-react-native/src/icons/Storefront';
 import { TagIcon } from 'phosphor-react-native/src/icons/Tag';
 import { TrashIcon } from 'phosphor-react-native/src/icons/Trash';
 import { UsersIcon } from 'phosphor-react-native/src/icons/Users';
 import { WarningIcon } from 'phosphor-react-native/src/icons/Warning';
 import { WarningCircleIcon } from 'phosphor-react-native/src/icons/WarningCircle';
+import { WaveformIcon } from 'phosphor-react-native/src/icons/Waveform';
 import { XIcon } from 'phosphor-react-native/src/icons/X';
 
 /** Ikona z Phosphoru a řez, ve kterém ji kreslí návrh. */
@@ -46,6 +50,7 @@ export const icons = {
   bank: { glyph: BankIcon, weight: 'bold' },
   bell: { glyph: BellIcon, weight: 'bold' },
   calendar: { glyph: CalendarBlankIcon, weight: 'bold' },
+  chatText: { glyph: ChatTextIcon, weight: 'bold' },
   check: { glyph: CheckIcon, weight: 'bold' },
   checkCircle: { glyph: CheckCircleIcon, weight: 'fill' },
   checks: { glyph: ChecksIcon, weight: 'bold' },
@@ -61,14 +66,17 @@ export const icons = {
   hammer: { glyph: HammerIcon, weight: 'bold' },
   microphone: { glyph: MicrophoneIcon, weight: 'fill' },
   navigate: { glyph: NavigationArrowIcon, weight: 'bold' },
+  phone: { glyph: PhoneIcon, weight: 'bold' },
   phoneIncoming: { glyph: PhoneIncomingIcon, weight: 'bold' },
   receipt: { glyph: ReceiptIcon, weight: 'bold' },
   sparkle: { glyph: SparkleIcon, weight: 'fill' },
   stop: { glyph: StopIcon, weight: 'fill' },
+  storefront: { glyph: StorefrontIcon, weight: 'bold' },
   trash: { glyph: TrashIcon, weight: 'bold' },
   users: { glyph: UsersIcon, weight: 'bold' },
   warning: { glyph: WarningCircleIcon, weight: 'bold' },
   warningTriangle: { glyph: WarningIcon, weight: 'bold' },
+  waveform: { glyph: WaveformIcon, weight: 'bold' },
   // Linkové ikony (regular) na dlaždicích Šuplíku, v „Odnes si všechno“ a nehotový krok kapitoly (#427).
   calendarCheckLine: { glyph: CalendarCheckIcon, weight: 'regular' },
   circleLine: { glyph: CircleIcon, weight: 'regular' },

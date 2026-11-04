@@ -33,5 +33,5 @@ const styles = StyleSheet.create({
     borderRadius: radii.panel,
   },
   title: { ...typography.sectionTitle, color: colors.text.ink },
-  message: { ...typography.subhead, color: colors.text.inkSoft },
+  message: { ...typography.remark, color: colors.text.inkSoft },
 });

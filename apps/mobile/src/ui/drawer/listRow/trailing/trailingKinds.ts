@@ -1,18 +1,20 @@
 import { amountTrailing } from './amount/amountTrailing';
 import { badgeTrailing } from './badge/badgeTrailing';
 import { chevronTrailing } from './chevron/chevronTrailing';
+import { priceTrailing } from './price/priceTrailing';
 import type { TrailingKind } from './trailingKind';
 import { valueTrailing } from './value/valueTrailing';
 
 /**
  * Registr obsahu vpravo v řádku seznamu (návrh „Řádek seznamu a dlaždice“: hodnota, odznak
- * nebo šipka; v dokladech částka se stavem). Nový druh = nový modul a záznam tady; řádek se
+ * nebo šipka; v dokladech částka se stavem, v kartě widgetu částka položky). Nový druh = nový modul a záznam tady; řádek se
  * podle druhu nevětví.
  */
 const kinds = {
   value: valueTrailing,
   badge: badgeTrailing,
   amount: amountTrailing,
+  price: priceTrailing,
   chevron: chevronTrailing,
 } as const;
 

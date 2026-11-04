@@ -18,6 +18,6 @@ export function ChapterStepRow({ state, label, note }: ChapterStep) {
 
 const styles = StyleSheet.create({
   step: { flexDirection: 'row', alignItems: 'center', gap: spacing.m },
-  label: { ...typography.subhead, flex: 1 },
+  label: { ...typography.remark, flex: 1 },
   note: { ...typography.footnote, color: colors.text.gray },
 });

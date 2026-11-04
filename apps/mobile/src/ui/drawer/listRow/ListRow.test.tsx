@@ -1,5 +1,5 @@
 import { afterEach, expect, it, vi } from 'vitest';
-import { byType, pressByLabel, readableOf, renderNative, textsOf, unmountAll, visibleToReaderOf } from '../../../testSupport/renderNative';
+import { byLabel, byType, labelledOf, readableOf, renderNative, tap, textsOf, unmountAll } from '../../../testSupport/renderNative';
 import { Avatar } from '../../identity/avatar/Avatar';
 import { CategoryTile } from '../category/CategoryTile';
 import { ListRow } from './ListRow';
@@ -16,7 +16,7 @@ it('ťuknutí na řádek otevře detail', async () => {
   const onPress = vi.fn();
   const row = await renderNative(<ListRow leading={jana} title="Jana Horáková" subtitle="Podlaha 2026" onPress={onPress} />);
 
-  await pressByLabel(row, 'Jana Horáková, Podlaha 2026');
+  await tap(byLabel(row, 'Jana Horáková, Podlaha 2026'));
 
   expect(onPress).toHaveBeenCalledOnce();
 });
@@ -45,6 +45,7 @@ it.each([
   [{ kind: 'value', text: 'za 2 dny' } as const, ['Út 9:00 · Kučerová', 'obhlídka kuchyně', 'za 2 dny'], 'Út 9:00 · Kučerová, obhlídka kuchyně, za 2 dny'],
   [{ kind: 'badge', badge: 'overdue' } as const, ['Út 9:00 · Kučerová', 'obhlídka kuchyně', 'Po splatnosti'], 'Út 9:00 · Kučerová, obhlídka kuchyně, Po splatnosti'],
   [{ kind: 'amount', amount: '2 375', badge: 'overdue' } as const, ['Út 9:00 · Kučerová', 'obhlídka kuchyně', '2 375', 'Po splatnosti'], 'Út 9:00 · Kučerová, obhlídka kuchyně, 2 375, Po splatnosti'],
+  [{ kind: 'price', price: '8 400' } as const, ['Út 9:00 · Kučerová', 'obhlídka kuchyně', '8 400'], 'Út 9:00 · Kučerová, obhlídka kuchyně, 8 400'],
 ])('obsah vpravo %o řádek ukáže místo šipky a čtečka ho přečte s řádkem', async (trailing, texts, spoken) => {
   const row = await renderNative(<ListRow leading={<CategoryTile category="appointment" />} title="Út 9:00 · Kučerová" subtitle="obhlídka kuchyně" trailing={trailing} onPress={vi.fn()} />);
 
@@ -60,9 +61,9 @@ it('akce vpravo je samostatné tlačítko: spustí akci, ne řádek', async () =
     <ListRow leading={<CategoryTile category="system" icon="bank" />} title="Banka" subtitle="jen příchozí platby" action={{ label: 'Připojit', onPress: connect }} onPress={openRow} />,
   );
 
-  await pressByLabel(row, 'Připojit');
+  await tap(byLabel(row, 'Připojit'));
 
   expect(connect).toHaveBeenCalledOnce();
   expect(openRow).not.toHaveBeenCalled();
-  expect(visibleToReaderOf(row).filter((node) => node.props.accessibilityLabel).map((node) => node.props.accessibilityLabel)).toEqual(['Banka, jen příchozí platby', 'Připojit']);
+  expect(labelledOf(row).map((node) => node.props.accessibilityLabel)).toEqual(['Banka, jen příchozí platby', 'Připojit']);
 });

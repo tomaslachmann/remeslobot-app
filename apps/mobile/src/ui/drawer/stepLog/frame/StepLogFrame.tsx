@@ -44,6 +44,6 @@ const styles = StyleSheet.create({
   open: { flex: 1, minHeight: minimumTouchTarget, flexDirection: 'row', alignItems: 'center', gap: spacing.m, paddingVertical: spacing.m },
   time: { ...typography.footnote, minWidth: drawerSizes.logTimeWidth, color: colors.text.gray },
   texts: { flex: 1 },
-  step: { ...typography.subheadStrong, color: colors.text.ink },
-  origin: { ...typography.origin, color: colors.text.gray },
+  step: { ...typography.choice, color: colors.text.ink },
+  origin: { ...typography.note, color: colors.text.gray },
 });

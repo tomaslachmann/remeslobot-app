@@ -22,6 +22,6 @@ export function MemoryNote({ text, origin }: Props) {
 }
 
 const styles = StyleSheet.create({
-  text: { ...typography.subhead, color: colors.text.ink },
-  origin: { ...typography.origin, color: colors.text.gray },
+  text: { ...typography.remark, color: colors.text.ink },
+  origin: { ...typography.note, color: colors.text.gray },
 });

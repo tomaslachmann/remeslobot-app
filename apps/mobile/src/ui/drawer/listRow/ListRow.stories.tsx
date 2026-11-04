@@ -65,5 +65,5 @@ export const Design: StoryObj = {
 
 const styles = StyleSheet.create({
   category: { alignItems: 'center', gap: spacing.xs },
-  caption: { ...typography.origin, color: colors.text.gray },
+  caption: { ...typography.note, color: colors.text.gray },
 });

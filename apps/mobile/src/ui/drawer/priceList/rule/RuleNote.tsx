@@ -24,5 +24,5 @@ export function RuleNote({ sentence, origin }: Props) {
 const styles = StyleSheet.create({
   rule: { gap: spacing.xxs, paddingVertical: spacing.ml, paddingHorizontal: spacing.l, borderRadius: radii.panel, backgroundColor: colors.fill.surfaceSoft },
   sentence: { ...typography.calloutStrong, color: colors.text.ink },
-  origin: { ...typography.origin, color: colors.text.gray },
+  origin: { ...typography.note, color: colors.text.gray },
 });

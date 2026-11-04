@@ -1,6 +1,5 @@
 import { afterEach, expect, it, vi } from 'vitest';
-import type { TestInstance } from 'test-renderer';
-import { pressByLabel, renderNative, textsOf, unmountAll, visibleToReaderOf } from '../../../testSupport/renderNative';
+import { byLabel, labelledOf, renderNative, tap, textsOf, unmountAll } from '../../../testSupport/renderNative';
 import { StepLogRow } from './StepLogRow';
 
 vi.mock('react-native', async () => (await import('../../../testSupport/nativeMock')).reactNativeMock);
@@ -8,14 +7,12 @@ vi.mock('../../icon/Icon', async () => (await import('../../../testSupport/nativ
 
 afterEach(unmountAll);
 
-/** Prvky, které čtečka přečte s popiskem: odkaz na krok i tlačítko „Vrátit“ (to není `accessible` výslovně). */
-const labelledOf = (row: TestInstance) => visibleToReaderOf(row).filter((node) => node.props.accessibilityLabel);
 
 it('ťuknutí na krok vede zpět do rozhovoru', async () => {
   const onOpen = vi.fn();
   const row = await renderNative(<StepLogRow state="taken" time="15:07" icon="email" step="Odeslala nabídku Horákové" origin="schválil jsi ty" onOpen={onOpen} />);
 
-  await pressByLabel(row, '15:07, Odeslala nabídku Horákové, schválil jsi ty');
+  await tap(byLabel(row, '15:07, Odeslala nabídku Horákové, schválil jsi ty'));
 
   expect(onOpen).toHaveBeenCalledOnce();
 });
@@ -27,7 +24,7 @@ it('krok, který ještě nedošel k zákazníkovi, jde vrátit; vrácení neotev
     <StepLogRow state="taken" time="14:40" icon="email" step="Odeslán e-mail Svobodovi" origin="schválil jsi ty" onOpen={onOpen} onUndo={onUndo} />,
   );
 
-  await pressByLabel(row, 'Vrátit');
+  await tap(byLabel(row, 'Vrátit'));
 
   expect(onUndo).toHaveBeenCalledOnce();
   expect(onOpen).not.toHaveBeenCalled();
@@ -57,7 +54,7 @@ it('zahozený krok řekne slovem „zahodila“ i s důvodem a čtečka to pře�
 
   expect(textsOf(row)).toEqual(['7:20', 'Návrh slevy pro Dvořáka', 'zahodila, nesedí s pravidly']);
 
-  await pressByLabel(row, '7:20, Návrh slevy pro Dvořáka, zahodila, nesedí s pravidly');
+  await tap(byLabel(row, '7:20, Návrh slevy pro Dvořáka, zahodila, nesedí s pravidly'));
 
   expect(onOpen).toHaveBeenCalledOnce();
 });

@@ -1,5 +1,5 @@
 import { afterEach, expect, it, vi } from 'vitest';
-import { pressByLabel, readableOf, renderNative, textsOf, unmountAll } from '../../../testSupport/renderNative';
+import { byLabel, readableOf, renderNative, tap, textsOf, unmountAll } from '../../../testSupport/renderNative';
 import { DayRow } from './DayRow';
 
 vi.mock('react-native', async () => (await import('../../../testSupport/nativeMock')).reactNativeMock);
@@ -13,7 +13,7 @@ it('ťuknutí na řádek otevře den', async () => {
   const onPress = vi.fn();
   const row = await renderNative(<DayRow {...today} onPress={onPress} />);
 
-  await pressByLabel(row, 'čtvrtek 29. října, Dnes · 11 věcí, Svoboda hotovo, nabídka odeslaná');
+  await tap(byLabel(row, 'čtvrtek 29. října, Dnes · 11 věcí, Svoboda hotovo, nabídka odeslaná'));
 
   expect(onPress).toHaveBeenCalledOnce();
 });

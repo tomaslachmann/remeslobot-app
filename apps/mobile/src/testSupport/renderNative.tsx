@@ -50,18 +50,16 @@ export const readableOf = (container: TestInstance) => visibleToReaderOf(contain
 /** Prvky, které chytí dotyk: ani ony, ani žádný předek nemají `pointerEvents="none"`. */
 export const touchableOf = (container: TestInstance) => container.queryAll((node) => typeof node.type === 'string' && !ancestry(node).some((each) => each.props.pointerEvents === 'none'));
 
-/** Prvek, který čtečka přečte s daným popiskem (řádek, tlačítko, dlaždice). */
-export const byLabel = (container: TestInstance, label: string) => {
-  const node = visibleToReaderOf(container).find((each) => each.props.accessibilityLabel === label);
-  if (!node) throw new Error(`Čtečka nenašla prvek „${label}“.`);
+/** Prvek, který čtečka přečte s daným popiskem (řádek, tlačítko, dlaždice); `undefined`, když tam není. */
+export const byLabel = (container: TestInstance, label: string) => visibleToReaderOf(container).find((node) => node.props.accessibilityLabel === label);
 
-  return node;
-};
+/** Prvky, které čtečka přečte s popiskem, i ty, které nejsou `accessible` výslovně (tlačítko vedle řádku). */
+export const labelledOf = (container: TestInstance) => visibleToReaderOf(container).filter((node) => node.props.accessibilityLabel);
 
-/** Ťukne na prvek s popiskem pro čtečku jako prst: vypnutý (`disabled`) stisk nepustí, stejně jako `Pressable`. */
-export async function pressByLabel(container: TestInstance, label: string) {
-  const node = byLabel(container, label);
+/** Ťukne na prvek jako prst: vypnutý (`disabled`) stisk nepustí, stejně jako `Pressable`. */
+export async function tap(target: TestInstance | undefined) {
+  if (!target) throw new Error('Prvek, na který se má ťuknout, čtečka nenašla.');
   await act(async () => {
-    if (!node.props.disabled) node.props.onPress();
+    if (!target.props.disabled) target.props.onPress();
   });
 }

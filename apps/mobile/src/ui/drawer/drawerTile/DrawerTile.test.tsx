@@ -1,5 +1,5 @@
 import { afterEach, expect, it, vi } from 'vitest';
-import { byType, pressByLabel, readableOf, renderNative, textsOf, unmountAll } from '../../../testSupport/renderNative';
+import { byLabel, byType, readableOf, renderNative, tap, textsOf, unmountAll } from '../../../testSupport/renderNative';
 import { DrawerTile } from './DrawerTile';
 
 vi.mock('react-native', async () => (await import('../../../testSupport/nativeMock')).reactNativeMock);
@@ -11,7 +11,7 @@ it('ťuknutí na dlaždici otevře část Šuplíku', async () => {
   const onPress = vi.fn();
   const tile = await renderNative(<DrawerTile icon="usersLine" title="Lidé" count="24 lidí" onPress={onPress} />);
 
-  await pressByLabel(tile, 'Lidé, 24 lidí');
+  await tap(byLabel(tile, 'Lidé, 24 lidí'));
 
   expect(onPress).toHaveBeenCalledOnce();
 });

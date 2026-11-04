@@ -1,5 +1,5 @@
 import { afterEach, expect, it, vi } from 'vitest';
-import { byLabel, pressByLabel, renderNative, textsOf, unmountAll } from '../../../testSupport/renderNative';
+import { byLabel, renderNative, tap, textsOf, unmountAll } from '../../../testSupport/renderNative';
 import { ExportAllCard } from './ExportAllCard';
 
 vi.mock('react-native', async () => (await import('../../../testSupport/nativeMock')).reactNativeMock);
@@ -11,7 +11,7 @@ it('„Stáhnout“ spustí export celého Šuplíku', async () => {
   const onDownload = vi.fn();
   const card = await renderNative(<ExportAllCard onDownload={onDownload} />);
 
-  await pressByLabel(card, 'Stáhnout');
+  await tap(byLabel(card, 'Stáhnout'));
 
   expect(onDownload).toHaveBeenCalledOnce();
   expect(textsOf(card)).toEqual(['Odnes si všechno', 'kdykoli, bez podmínek', 'Stáhnout']);
@@ -21,8 +21,8 @@ it('při přípravě exportu čtečka slyší, že tlačítko pracuje, a znovu �
   const onDownload = vi.fn();
   const card = await renderNative(<ExportAllCard onDownload={onDownload} busy />);
 
-  await pressByLabel(card, 'Stáhnout');
+  await tap(byLabel(card, 'Stáhnout'));
 
   expect(onDownload).not.toHaveBeenCalled();
-  expect(byLabel(card, 'Stáhnout').props.accessibilityState).toMatchObject({ busy: true });
+  expect(byLabel(card, 'Stáhnout')?.props.accessibilityState).toMatchObject({ busy: true });
 });

@@ -14,15 +14,16 @@ use App\Domain\Assistant\Subjects\TurnSubject;
 use App\Domain\Assistant\Tools\TurnTool;
 use App\Domain\Assistant\Tools\TurnTools;
 use App\Domain\Company\Company;
+use App\Domain\Company\Persona\AssistantPersonas;
 
 /**
  * Kontext tahu ve vrstvách 1–6 (návrh §1.2): deterministicky z režimu, firmy, subjektu a vstupů.
  *
  * 1. nástroje režimu ve stabilním pořadí; 2. sdílený systém (`constitution.md`); 3. instrukce
- * režimu; 4. firma a scénář ({@see Script}); 5. subjekt ({@see TurnSubject::describe()});
- * 6. vstupy v obalu `{source, received_at, body}`. Vrstvy 2–4 jsou stabilní prefix, 5 proměnná
- * část systému, 6 první zpráva rozhovoru. Obnovený tah kontext neskládá znovu, bere ho ze
- * záznamu volání modelu.
+ * režimu; 4. firma, persona parťáka ({@see PersonaBrief}) a scénář ({@see Script}); 5. subjekt
+ * ({@see TurnSubject::describe()}); 6. vstupy v obalu `{source, received_at, body}`. Vrstvy 2–4
+ * jsou stabilní prefix, 5 proměnná část systému, 6 první zpráva rozhovoru. Obnovený tah kontext
+ * neskládá znovu, bere ho ze záznamu volání modelu.
  */
 final readonly class TurnContext
 {
@@ -30,6 +31,7 @@ final readonly class TurnContext
         private TurnModes $modes,
         private TurnTools $tools,
         private Script $script,
+        private AssistantPersonas $personas,
     ) {}
 
     /** Čte ve firmě tahu z `CompanyContext::run()` volajícího. */
@@ -76,7 +78,7 @@ final readonly class TurnContext
     {
         $company = Company::query()->findOrFail($turn->companyId);
 
-        return "Firma: {$company->name}\n\nScénář:\n"
+        return "Firma: {$company->name}\n\n".PersonaBrief::of($this->personas->of($turn->companyId))."\n\nScénář:\n"
             .$this->script->for($turn->companyId, $inputs->personId, $inputs->last()->source, $turn->startedAt);
     }
 

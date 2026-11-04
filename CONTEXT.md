@@ -419,7 +419,7 @@ _Avoid_: magic link (v UI), token
 ## Parťák
 
 **Parťák**:
-AI, která za řemeslníka mluví se zákazníky a vede jeho administrativu. Jméno jí dává řemeslník. Zákazníkům se vždy představí jako asistent nebo asistentka řemeslníka a řekne, že je AI.
+AI, která za řemeslníka mluví se zákazníky a vede jeho administrativu. Jméno jí dává řemeslník. Zákazníkům se vždy představí jako asistent nebo asistentka řemeslníka a řekne, že je AI. Zákazníkům vyká, řemeslníkovi tyká, pokud si v seznámení nezvolí vykání. O sobě mluví v rodě, který má v nastavení asistenta.
 _Kód_: Assistant
 _Avoid_: bot, chatbot, agent, AI, Bára (to je jen výchozí jméno)
 

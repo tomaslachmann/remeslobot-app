@@ -15,6 +15,7 @@ use App\Domain\Assistant\TurnFailed;
 use App\Domain\Company\Persona\AssistantGender;
 use App\Domain\Company\Persona\AssistantPersona;
 use App\Domain\Company\Persona\AssistantPersonas;
+use App\Domain\Company\Persona\TradesmanAddress;
 use App\Domain\Proposals\TurnKey;
 use App\Domain\Rooms\IncomingMessage;
 use App\Support\Tenancy\Connections;
@@ -78,7 +79,7 @@ it('parťák muž se představí svým jménem a mužským tvarem', function () 
     {
         public function of(string $companyId): AssistantPersona
         {
-            return new AssistantPersona('Karel', AssistantGender::Male);
+            return new AssistantPersona('Karel', AssistantGender::Male, TradesmanAddress::Informal);
         }
     });
     $a = Firmy::vytvor('Hájek instalatérství');

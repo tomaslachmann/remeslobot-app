@@ -3,11 +3,13 @@ export { auraShape, type AuraSky, type AuraSkyName, type AuraStop } from './colo
 export { brandColors } from './colors/brand';
 export { colors } from './colors/colors';
 export { emberPlaces, type EmberColor } from './colors/ember';
+export { gradientColorAt, type GradientStop } from './colors/gradient';
 export { contrastRatio, minimumTextContrast } from './colors/contrast';
 export type { ColorPair } from './colors/pair';
 export { personColor } from './colors/people';
 export type { FillColor, LineColor, TextColor } from './colors/roles';
 export { shadows } from './colors/shadows';
+export { mixSkies } from './colors/skyMix';
 export type { Status } from './colors/status';
 export { placeholderColorProps, textColorStyle } from './colors/textColorStyle';
 export { motion } from './motion';

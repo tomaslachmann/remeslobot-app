@@ -9,8 +9,10 @@ it.each(kinds)('%s má popisek pro čtečku a cíl dotyku aspoň 44', (_name, ki
   expect(kind.size).toBeGreaterThanOrEqual(minimumTouchTarget);
 });
 
-it('Žár má jen nahrávání, kde Bára poslouchá; ostatní jsou inkoust a šedá', () => {
-  const withEmber = kinds.filter(([, kind]) => [kind.background, kind.pressedBackground].includes(colors.bara.ember)).map(([name]) => name);
+it('Žár (podklad, stisk i kruh) má jen nahrávání, kde Bára poslouchá; ostatní jsou inkoust a šedá', () => {
+  const withEmber = kinds
+    .filter(([, kind]) => [kind.background, kind.pressedBackground, kind.halo?.fill].includes(colors.bara.ember))
+    .map(([name]) => name);
 
   expect(withEmber).toEqual(['recording']);
 });

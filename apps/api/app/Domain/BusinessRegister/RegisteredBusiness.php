@@ -11,6 +11,7 @@ namespace App\Domain\BusinessRegister;
  */
 final readonly class RegisteredBusiness
 {
+    /** @param list<EconomicActivity>|null $economicActivities */
     public function __construct(
         public Ico $ico,
         public string $name,
@@ -20,5 +21,7 @@ final readonly class RegisteredBusiness
         public ?string $legalForm,
         public ?string $establishedOn,
         public ?string $ceasedOn,
+        public ?string $legalFormName = null,
+        public ?array $economicActivities = null,
     ) {}
 }

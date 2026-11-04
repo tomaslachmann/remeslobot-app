@@ -20,15 +20,21 @@ const paintFaded = (color: EmberColor, opacity: number) =>
   channelsToHex([...hexChannels(color as unknown as string), opacity * 255]) as unknown as FillColor;
 
 /**
- * Výslovný seznam míst, kde smí být Žár (Q9): koule, tlačítko nahrávání a záře widgetu při
- * příchodu (rozhodnutí manažera k #425). Nové místo je nový záznam a rozhodnutí zakladatele,
- * ne výjimka v kódu.
+ * Výslovný seznam míst, kde smí být Žár (Q9): koule, tlačítko nahrávání, hlas při nahrávání
+ * (rozhodnutí manažera k #426) a záře widgetu při příchodu (rozhodnutí manažera k #425). Nové
+ * místo je nový záznam a rozhodnutí zakladatele, ne výjimka v kódu.
  */
 export const emberPlaces = {
   /** Koule Báry a její stavy (#424). */
   orb: paint,
   /** Tlačítko nahrávání: Bára poslouchá (#423). */
   recordButton: paint,
+  /**
+   * Hlas při nahrávání, Bára poslouchá: rámeček lišty, vlnka a prosvícení spodku (#426).
+   * Rozhodnutí manažera k #426 podle Q9 („jen na výslovném seznamu míst ‚Bára poslouchá /
+   * je tady‘“).
+   */
+  listening: paint,
   /**
    * Bára podává blok: záře widgetu při příchodu (#425). Stejná kategorie jako Q9 „Bára
    * poslouchá / je tady“; rozhodnutí manažera k #425, zakladatel ho může zvrátit.

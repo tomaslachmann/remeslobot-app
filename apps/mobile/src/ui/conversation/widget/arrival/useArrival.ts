@@ -24,7 +24,7 @@ export function useArrival(arriving: boolean) {
       return undefined;
     }
     played.current = true;
-    const [x1, y1, x2, y2] = pop.bezier;
+    const [x1, y1, x2, y2] = motion.arrivalCurve;
     const animations = [
       Animated.timing(values.pop, { toValue: 1, duration: pop.duration, easing: Easing.bezier(x1, y1, x2, y2), useNativeDriver: true }),
       Animated.timing(values.glow, { toValue: 1, duration: glow.duration, easing: Easing.inOut(Easing.ease), useNativeDriver: true }),

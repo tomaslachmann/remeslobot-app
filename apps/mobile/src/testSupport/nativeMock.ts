@@ -110,7 +110,13 @@ export const reactNativeMock = {
     Value,
     View: 'Animated.View',
     timing,
-    sequence: idle,
+    /** Řada spustí a zastaví své části (smyčka v řadě se tak počítá do `loops`). */
+    sequence: (animations: { start: () => void; stop: () => void }[]) => ({
+      start: () => animations.forEach((animation) => animation.start()),
+      stop: () => animations.forEach((animation) => animation.stop()),
+    }),
+    delay: idle,
+    add: () => ({}),
     multiply: () => ({}),
     loop: () => {
       const loop = { start: () => nativeSystem.loops.add(loop), stop: () => nativeSystem.loops.delete(loop) };
@@ -118,14 +124,16 @@ export const reactNativeMock = {
     },
   },
   KeyboardAvoidingView: 'KeyboardAvoidingView',
+  Modal: 'Modal',
   Platform: { OS: 'ios' },
   ScrollView: 'ScrollView',
-  Easing: { linear: () => 0, ease: () => 0, inOut: () => () => 0, bezier: () => () => 0 },
+  Easing: { linear: () => 0, ease: () => 0, inOut: () => () => 0, out: () => () => 0, bezier: () => () => 0 },
   Pressable,
   StyleSheet: { create: <T,>(styles: T) => styles, absoluteFill: {} },
   Text: 'Text',
   TextInput: 'TextInput',
   View: 'View',
+  useWindowDimensions: () => ({ width: 390, height: 844, scale: 3, fontScale: 1 }),
 };
 
 const svgElement = (name: string) => (props: { children?: ReactNode }) => createElement(name, props);

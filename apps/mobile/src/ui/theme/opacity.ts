@@ -1,6 +1,8 @@
 /** Průhlednost celého prvku: vypnuté ovládání bez vlastní barvy, kruh nahrávání, skrytý prvek. */
 export const opacity = {
   disabled: 0.5,
+  /** Poslední slovo přepisu, kterým si Bára ještě není jistá (návrh „Hlas · nahrávání“). */
+  tentative: 0.35,
   /** Kruh kolem nahrávání (Žár na 20 %). */
   halo: 0.2,
   /** Prvek, který drží místo, ale není vidět (popisek tlačítka při „pracuju“). */

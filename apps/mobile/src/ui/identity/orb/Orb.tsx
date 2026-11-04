@@ -9,14 +9,14 @@ import { OrbRing } from './OrbRing';
 import { orbStates, type OrbState } from './orbStates';
 import { useOrbAnimation } from './useOrbAnimation';
 
-/** Velikost koule: velikosti identity a podpis 14 v popisku bubliny. */
+/** Velikost koule: velikosti identity, podpis 14 v popisku bubliny a koule lišty a hlasu 36 / 64 / 76. */
 export type OrbSize = keyof typeof orbSizes;
 
 type Props = { size: OrbSize; state?: OrbState };
 
 /**
- * Koule Báry (návrh „Identita“): vždy stejná, to je identita. Když Bára mluví, přechod se
- * otáčí a koule dýchá; velikost se mění podle stavu. Při „Omezit pohyb“ se nehýbe.
+ * Koule Báry (návrh „Identita“): vždy stejná, to je identita. Když Bára mluví nebo poslouchá
+ * nahrávání, přechod se otáčí a koule dýchá tempem stavu; velikost se mění podle stavu. Při „Omezit pohyb“ se nehýbe.
  * Čtečka přečte „Bára“ a slovo stavu.
  */
 export function Orb({ size, state = 'silent' }: Props) {
@@ -25,7 +25,7 @@ export function Orb({ size, state = 'silent' }: Props) {
   const geometry = useMemo(() => orbGeometry(diameter), [diameter]);
   const reduceMotion = useReduceMotion();
   const play = orbMotion(state, reduceMotion);
-  const animation = useOrbAnimation(play, look.scale);
+  const animation = useOrbAnimation(play, look.scale, look.tempo);
 
   return (
     <Animated.View

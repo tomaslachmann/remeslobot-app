@@ -11,7 +11,8 @@ type FillName = keyof typeof colors.fill;
 /**
  * Podklady, na kterých smí stát každá barva textu. Typ vyžaduje záznam pro každou barvu
  * z `colors.text`, takže nová barva textu bez ověřeného kontrastu neprojde typovou kontrolou.
- * Šedá na Ploše tu není: má jen 4.4 : 1, popisky proto stojí na Papíru.
+ * Šedá na Ploše tu není: má jen 4.4 : 1, popisky proto stojí na Papíru a nápověda na Ploše
+ * (lišta „Zeptej se Báry“) je měkkým inkoustem.
  */
 const textBackgrounds = {
   ink: ['paper', 'surface', 'surfaceSoft'],

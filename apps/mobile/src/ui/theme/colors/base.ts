@@ -52,6 +52,12 @@ export const baseFill = {
   inkPressed: fillColor('#000000'),
   /** Dráha vypnutého přepínače. */
   track: fillColor(palette.control),
+  /** Pilulka Šuplík nad aurou v hlavičce rozhovoru: papír na 85 % (`rgba(255,255,255,.85)`). */
+  paperOnAura: fillColor('#ffffffd9'),
+  /** Zámek nahrávání nad prosvíceným spodkem: papír na 90 % (`rgba(255,255,255,.9)`). */
+  paperOnGlow: fillColor('#ffffffe6'),
+  /** Rozhovor pod spodním listem ztmavne (prototyp Šuplíku, `rgba(20,20,30,.3)`). */
+  scrim: fillColor('#14141e4d'),
 } as const;
 
 export const baseLine = {
@@ -67,6 +73,8 @@ export const baseLine = {
   subtle: lineColor('#f1f1f1'),
   /** Okraj bubliny Báry v místnosti. */
   bubble: lineColor('#e6e6e6'),
+  /** Úchyt spodního listu. */
+  handle: lineColor('#dddddd'),
   /** Podtržení ceny s jednotkou v ceníku (obrazovka 11f). */
   priceUnderline: lineColor(palette.mutedLine),
   /** Čárkovaný okraj prázdného stavu. */

@@ -1,10 +1,13 @@
 import type { Icon, IconWeight } from 'phosphor-react-native';
+import { ArchiveIcon } from 'phosphor-react-native/src/icons/Archive';
+import { ArrowUpIcon } from 'phosphor-react-native/src/icons/ArrowUp';
 import { BankIcon } from 'phosphor-react-native/src/icons/Bank';
 import { BellIcon } from 'phosphor-react-native/src/icons/Bell';
 import { CalendarBlankIcon } from 'phosphor-react-native/src/icons/CalendarBlank';
 import { CalendarCheckIcon } from 'phosphor-react-native/src/icons/CalendarCheck';
 import { CaretLeftIcon } from 'phosphor-react-native/src/icons/CaretLeft';
 import { CaretRightIcon } from 'phosphor-react-native/src/icons/CaretRight';
+import { CaretUpIcon } from 'phosphor-react-native/src/icons/CaretUp';
 import { ChatTextIcon } from 'phosphor-react-native/src/icons/ChatText';
 import { CheckIcon } from 'phosphor-react-native/src/icons/Check';
 import { CheckCircleIcon } from 'phosphor-react-native/src/icons/CheckCircle';
@@ -19,6 +22,8 @@ import { EyeIcon } from 'phosphor-react-native/src/icons/Eye';
 import { GearIcon } from 'phosphor-react-native/src/icons/Gear';
 import { HammerIcon } from 'phosphor-react-native/src/icons/Hammer';
 import { HandshakeIcon } from 'phosphor-react-native/src/icons/Handshake';
+import { KeyboardIcon } from 'phosphor-react-native/src/icons/Keyboard';
+import { LockSimpleIcon } from 'phosphor-react-native/src/icons/LockSimple';
 import { MicrophoneIcon } from 'phosphor-react-native/src/icons/Microphone';
 import { NavigationArrowIcon } from 'phosphor-react-native/src/icons/NavigationArrow';
 import { NotebookIcon } from 'phosphor-react-native/src/icons/Notebook';
@@ -32,6 +37,7 @@ import { StorefrontIcon } from 'phosphor-react-native/src/icons/Storefront';
 import { TagIcon } from 'phosphor-react-native/src/icons/Tag';
 import { TrashIcon } from 'phosphor-react-native/src/icons/Trash';
 import { UsersIcon } from 'phosphor-react-native/src/icons/Users';
+import { UsersThreeIcon } from 'phosphor-react-native/src/icons/UsersThree';
 import { WarningIcon } from 'phosphor-react-native/src/icons/Warning';
 import { WarningCircleIcon } from 'phosphor-react-native/src/icons/WarningCircle';
 import { WaveformIcon } from 'phosphor-react-native/src/icons/Waveform';
@@ -46,10 +52,13 @@ export type IconEntry = { readonly glyph: Icon; readonly weight: IconWeight };
  * ze zdrojů balíčku, ať se do aplikace nedostane celá sada. Nová ikona = nový záznam tady.
  */
 export const icons = {
+  archive: { glyph: ArchiveIcon, weight: 'bold' },
+  arrowUp: { glyph: ArrowUpIcon, weight: 'bold' },
   back: { glyph: CaretLeftIcon, weight: 'bold' },
   bank: { glyph: BankIcon, weight: 'bold' },
   bell: { glyph: BellIcon, weight: 'bold' },
   calendar: { glyph: CalendarBlankIcon, weight: 'bold' },
+  caretUp: { glyph: CaretUpIcon, weight: 'bold' },
   chatText: { glyph: ChatTextIcon, weight: 'bold' },
   check: { glyph: CheckIcon, weight: 'bold' },
   checkCircle: { glyph: CheckCircleIcon, weight: 'fill' },
@@ -64,6 +73,7 @@ export const icons = {
   eye: { glyph: EyeIcon, weight: 'bold' },
   gear: { glyph: GearIcon, weight: 'bold' },
   hammer: { glyph: HammerIcon, weight: 'bold' },
+  lock: { glyph: LockSimpleIcon, weight: 'bold' },
   microphone: { glyph: MicrophoneIcon, weight: 'fill' },
   navigate: { glyph: NavigationArrowIcon, weight: 'bold' },
   phone: { glyph: PhoneIcon, weight: 'bold' },
@@ -74,16 +84,18 @@ export const icons = {
   storefront: { glyph: StorefrontIcon, weight: 'bold' },
   trash: { glyph: TrashIcon, weight: 'bold' },
   users: { glyph: UsersIcon, weight: 'bold' },
+  usersThree: { glyph: UsersThreeIcon, weight: 'bold' },
   warning: { glyph: WarningCircleIcon, weight: 'bold' },
   warningTriangle: { glyph: WarningIcon, weight: 'bold' },
   waveform: { glyph: WaveformIcon, weight: 'bold' },
-  // Linkové ikony (regular) na dlaždicích Šuplíku, v „Odnes si všechno“ a nehotový krok kapitoly (#427).
+  // Linkové ikony (regular): dlaždice Šuplíku, „Odnes si všechno“, nehotový krok kapitoly (#427) a klávesnice v liště (#426).
   calendarCheckLine: { glyph: CalendarCheckIcon, weight: 'regular' },
   circleLine: { glyph: CircleIcon, weight: 'regular' },
   coinsLine: { glyph: CoinsIcon, weight: 'regular' },
   downloadLine: { glyph: DownloadSimpleIcon, weight: 'regular' },
   hammerLine: { glyph: HammerIcon, weight: 'regular' },
   handshakeLine: { glyph: HandshakeIcon, weight: 'regular' },
+  keyboardLine: { glyph: KeyboardIcon, weight: 'regular' },
   notebookLine: { glyph: NotebookIcon, weight: 'regular' },
   notepadLine: { glyph: NotepadIcon, weight: 'regular' },
   receiptLine: { glyph: ReceiptIcon, weight: 'regular' },

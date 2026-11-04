@@ -1,0 +1,36 @@
+import { StyleSheet, Text, View } from 'react-native';
+import { colors, spacing, typography } from '../../theme';
+import { HeaderPill } from '../pill/HeaderPill';
+
+type Props = {
+  title: string;
+  /** Jedna věta, co tu najdeš („62 faktur a nabídek od března.“). */
+  lead: string;
+  /** Pilulka Zpět s názvem stránky, kam se vracíš („Zpět k Báře“); skládá ho volající. */
+  back: { label: string; onPress: () => void };
+};
+
+/**
+ * Hlavička stránky Šuplíku (návrh „Hlavička stránky“): pilulka Zpět, nadpis 34 a jedna věta.
+ * Nadpis čtečka ohlásí jako nadpis.
+ */
+export function PageHeader({ title, lead, back }: Props) {
+  return (
+    <View style={styles.header}>
+      <HeaderPill kind="back" {...back} />
+      <View style={styles.titles}>
+        <Text accessibilityRole="header" style={styles.title}>
+          {title}
+        </Text>
+        <Text style={styles.lead}>{lead}</Text>
+      </View>
+    </View>
+  );
+}
+
+const styles = StyleSheet.create({
+  header: { gap: spacing.m, alignItems: 'flex-start' },
+  titles: { gap: spacing.xxs },
+  title: { ...typography.pageTitle, color: colors.text.ink },
+  lead: { ...typography.remark, color: colors.text.gray },
+});

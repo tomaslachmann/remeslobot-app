@@ -15,6 +15,8 @@ export type { Middleware } from 'openapi-fetch';
  * vrátí český text 503 místo HTML. Hlavička je tady, protože přes tuhle funkci jde každý klient
  * API (mobil i kdokoli další s kontraktem). Hlavičky z `options` i z jednotlivého požadavku se
  * přidají k ní a `Accept` smí přepsat; `Content-Type` u JSON i `FormData` dál řeší openapi-fetch.
+ * Hlavičky klienta se tu slijí předem, takže `null` v `options.headers` hlavičku neodebere jako
+ * v openapi-fetch; u jednotlivého požadavku `null` funguje dál.
  */
 export function createApiClient(baseUrl: string, options: Omit<ClientOptions, 'baseUrl'> = {}) {
   return createClient<paths>({ ...options, baseUrl, headers: mergeHeaders({ Accept: 'application/json' }, options.headers) });

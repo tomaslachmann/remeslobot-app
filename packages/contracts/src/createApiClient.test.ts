@@ -58,4 +58,11 @@ describe('klient API posílá Accept: application/json (#382)', () => {
     expect(requests[0]?.headers.get('Accept')).toBe('application/json');
     expect(requests[1]?.headers.get('Accept')).toBe('text/plain');
   });
+
+  it('Accept z nastavení klienta přepíše výchozí', async () => {
+    const { api, requests } = recordingClient({ headers: { Accept: 'application/problem+json' } });
+    await api.GET('/health');
+
+    expect(requests[0]?.headers.get('Accept')).toBe('application/problem+json');
+  });
 });

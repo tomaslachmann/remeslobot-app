@@ -10,7 +10,10 @@ export type Rejection = {
   retryAfter: NonNullable<ServerRejection['retry_after']> | null;
 };
 
-/** Server odmítl bez vysvětlení (prázdná 502, 500 bez `message`, HTML z proxy). */
+/**
+ * Server odmítl bez vysvětlení (prázdná 502, 500 bez `message`, HTML z proxy). Stejný text posílá
+ * server u 500 (`GenericErrorMessages::MESSAGES` v `apps/api`): kdo mění jeden, mění oba.
+ */
 export const SERVER_FAILURE_MESSAGE = 'Něco se pokazilo na naší straně. Zkus to znovu.';
 
 /**

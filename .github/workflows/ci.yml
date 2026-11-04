@@ -27,7 +27,8 @@ jobs:
         run: node scripts/check-typescript-only.ts
 
   # Vydaná znění právních dokumentů se nemění (#176): do záznamu otisků se vůči základní
-  # revizi jen přidává (u PR cílová větev, u push do main předchozí stav main).
+  # revizi jen přidává (u PR cílová větev, u push do main předchozí stav main,
+  # u ručního běhu bez základu sám commit, tedy beze změn).
   legal-texts:
     runs-on: runs-on=${{ github.run_id }}/runner=2cpu-linux-x64
     timeout-minutes: 5
@@ -38,10 +39,10 @@ jobs:
       - uses: actions/setup-node@v4
         with:
           node-version: 24
-      - run: node scripts/check-published-legal-texts.ts "${{ github.event.pull_request.base.sha || github.event.before }}"
+      - run: node scripts/check-published-legal-texts.ts "${{ github.event.pull_request.base.sha || github.event.before || github.sha }}"
 
   api:
-    runs-on: runs-on=${{ github.run_id }}/cpu=4/ram=16
+    runs-on: runs-on=${{ github.run_id }}/runner=4cpu-linux-x64
     # Zaseknutý test nesmí blokovat runner do výchozích 6 h; dnes job trvá 4–6 min.
     timeout-minutes: 25
     env:

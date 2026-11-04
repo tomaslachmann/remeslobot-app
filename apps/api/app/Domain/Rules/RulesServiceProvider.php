@@ -1,0 +1,44 @@
+<?php
+
+namespace App\Domain\Rules;
+
+use App\Domain\Events\EventsServiceProvider;
+use App\Domain\Rules\Events\RuleAgreed;
+use App\Domain\Rules\Kinds\NeverInitiate\NeverInitiateKind;
+use App\Domain\Rules\Kinds\RuleKind;
+use App\Domain\Rules\Kinds\RuleKinds;
+use App\Domain\Rules\Kinds\Tone\ToneKind;
+use App\Domain\Rules\Scopes\Company\CompanyScopeType;
+use App\Domain\Rules\Scopes\Group\GroupScopeType;
+use App\Domain\Rules\Scopes\Job\JobScopeType;
+use App\Domain\Rules\Scopes\Person\PersonScopeType;
+use App\Domain\Rules\Scopes\Role\RoleScopeType;
+use App\Domain\Rules\Scopes\ScopeType;
+use App\Domain\Rules\Scopes\ScopeTypes;
+use Illuminate\Support\ServiceProvider;
+
+/**
+ * Modul dohod (CONTEXT: Dohoda, v kódu pravidlo): druhy, typy rozsahu a typy událostí.
+ *
+ * TODO(#260): druhy `autonomy`, `initiation_window` a `briefing_time` (vynucené, `EXCLUDE` je
+ * na ně připravený). TODO(#261): volná věta `free`.
+ */
+final class RulesServiceProvider extends ServiceProvider
+{
+    /** Druhy dohod ({@see RuleKind}) se registrují pod tímto tagem. */
+    public const string KINDS = 'rules.kinds';
+
+    /** Typy rozsahu ({@see ScopeType}) se registrují pod tímto tagem. */
+    public const string SCOPES = 'rules.scopes';
+
+    public function register(): void
+    {
+        $this->app->tag([NeverInitiateKind::class, ToneKind::class], self::KINDS);
+        $this->app->tag([CompanyScopeType::class, RoleScopeType::class, GroupScopeType::class, PersonScopeType::class, JobScopeType::class], self::SCOPES);
+
+        RuleKinds::bind($this->app, self::KINDS);
+        ScopeTypes::bind($this->app, self::SCOPES);
+
+        $this->app->tag([RuleAgreed::class], EventsServiceProvider::TYPES);
+    }
+}

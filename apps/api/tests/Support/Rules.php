@@ -1,0 +1,116 @@
+<?php
+
+namespace Tests\Support;
+
+use App\Domain\Actions\Action;
+use App\Domain\Actions\Actor;
+use App\Domain\Actions\Result;
+use App\Domain\Company\Company;
+use App\Domain\Rules\Actions\AgreeRule;
+use App\Domain\Rules\RuleInEffect;
+use App\Domain\Rules\RulesInEffect;
+use App\Domain\Rules\RuleTarget;
+use App\Support\Tenancy\CompanyContext;
+use Carbon\CarbonInterface;
+use Illuminate\Support\Facades\DB;
+use Illuminate\Support\Str;
+
+/**
+ * Harness pro testy dohod: potvrzení dohody řemeslníkem přes `Actions::run` a čtení v kontextu firmy.
+ */
+final class Rules
+{
+    /**
+     * @param  array<mixed>  $params
+     */
+    public static function agree(
+        Company $company,
+        string $kind,
+        string $scopeType,
+        ?string $scopeId,
+        string $sentence,
+        array $params = [],
+        ?string $supersedes = null,
+        ?Actor $actor = null,
+    ): Result {
+        return CompanyActions::run(
+            $company,
+            new AgreeRule($kind, $scopeType, $scopeId, $sentence, 'sentence', $params, supersedes: $supersedes),
+            actor: $actor ?? self::tradesman($company),
+        );
+    }
+
+    /** ID verze z výsledku akce; odmítnutí shodí test se jménem důvodu. */
+    public static function id(Result $result): string
+    {
+        return CompanyActions::string($result->data['rule_version_id'] ?? null, 'Akce dohodu nepotvrdila: '.json_encode($result->data));
+    }
+
+    /** Akce za firmu (systém), třeba testovací zápis řádku. */
+    public static function run(Company $company, Action $action): Result
+    {
+        return CompanyActions::run($company, $action);
+    }
+
+    /**
+     * Surový řádek verze pro zápis mimo akci dohod (testy databázových pojistek).
+     *
+     * @return array<string, mixed>
+     */
+    public static function row(Company $company, string $ruleId, string $kind, string $sentence, string $validDuring, string $scopeType = 'company', ?string $scopeId = null): array
+    {
+        return [
+            'id' => (string) Str::uuid7(),
+            'company_id' => $company->id,
+            'rule_id' => $ruleId,
+            'kind' => $kind,
+            'params' => $kind === 'never_initiate' ? '{"forbids": true}' : '{}',
+            'scope_type' => $scopeType,
+            'scope_id' => $scopeId ?? $company->id,
+            'canonical_sentence' => $sentence,
+            'origin' => 'sentence',
+            'confirmed_by' => (string) Str::uuid7(),
+            'confirmed_at' => now(),
+            'valid_during' => $validDuring,
+        ];
+    }
+
+    public static function tradesman(Company $company): Actor
+    {
+        return Actor::tradesman($company->id, (string) Str::uuid7());
+    }
+
+    public static function inEffect(Company $company, string $kind, RuleTarget $target, ?CarbonInterface $at = null): ?RuleInEffect
+    {
+        return CompanyContext::run($company->id, fn () => app(RulesInEffect::class)->of($kind, $target, $at));
+    }
+
+    /**
+     * Verze dohody s rozloženou platností.
+     *
+     * @return object{id: string, rule_id: string, kind: string, canonical_sentence: string, supersedes_id: string|null, valid_from: string, valid_until: string|null}
+     */
+    public static function version(Company $company, string $id): object
+    {
+        /** @var object{id: string, rule_id: string, kind: string, canonical_sentence: string, supersedes_id: string|null, valid_from: string, valid_until: string|null} */
+        return CompanyContext::run($company->id, fn () => DB::selectOne(
+            'select id, rule_id, kind, canonical_sentence, supersedes_id, lower(valid_during) as valid_from, upper(valid_during) as valid_until from rule_versions where id = ?',
+            [$id],
+        ));
+    }
+
+    /**
+     * Uložený řádek verze, jak je v databázi.
+     *
+     * @return array<string, mixed>
+     */
+    public static function stored(Company $company, string $id): array
+    {
+        return (array) CompanyContext::run($company->id, fn () => DB::table('rule_versions')->where('id', $id)->first());
+    }
+
+    public static function count(Company $company, string $table = 'rule_versions'): int
+    {
+        return CompanyActions::count($company, $table);
+    }
+}

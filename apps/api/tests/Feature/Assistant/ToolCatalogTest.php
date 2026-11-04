@@ -1,0 +1,66 @@
+<?php
+
+use App\Domain\Assistant\AssistantMode;
+use App\Domain\Assistant\Modes\TurnMode;
+use App\Domain\Assistant\Modes\TurnModes;
+use App\Domain\Assistant\Tools\TurnTools;
+use Tests\Support\Assistant\LookupTool;
+use Tests\Support\Assistant\NoteTool;
+use Tests\Support\Assistant\StrictCatalogTool;
+use Tests\Support\Assistant\ToolClasses;
+use Tests\Support\Risk\ChangePriceList;
+use Tests\Support\Risk\CommitToCustomer;
+use Tests\Support\Risk\RiskTool;
+
+/*
+ * Katalog nástrojů a režimy (#345, návrh §1.3, §1.7, §2.1): stropy volání podle režimu, jeden
+ * nástroj na odpověď v režimech zákazníka, rozpočet strict schémat každého režimu a v režimech
+ * zákazníka jen čtení, otázky a úkony vůči zákazníkovi; zápis bez dopadu ven jen
+ * `note_from_customer`.
+ */
+
+/**
+ * Strop volání nástrojů podle režimu (návrh §1.3); režim, který tu není, je chyba. V produkci je
+ * dnes registrovaný jen `customer`: `phone` a `tradesman` test ověří, až se jejich režim zaregistruje.
+ */
+const MODE_CALL_LIMITS = ['customer' => 5, 'phone' => 5, 'tradesman' => 8];
+
+/** Režimy zákazníka: jeden nástroj na odpověď modelu (návrh §1.3). */
+const CUSTOMER_MODES = ['customer', 'phone'];
+
+it('strop volání a paralelní volání registrovaných režimů: zákazník 5 a jedno na odpověď (telefon 5 a řemeslník 8 až s jejich režimem)', function () {
+    $registry = app(TurnModes::class);
+    $modes = array_combine($registry->names(), $registry->all());
+    $limits = array_map(fn (TurnMode $mode) => $mode->toolCallLimit(), $modes);
+    $parallel = array_map(fn (TurnMode $mode) => $mode->parallelToolCalls(), array_intersect_key($modes, array_flip(CUSTOMER_MODES)));
+
+    expect($modes)->toHaveKey('customer')
+        ->and($limits)->toBe(array_intersect_key(MODE_CALL_LIMITS, $limits))
+        ->and(array_diff_key($limits, MODE_CALL_LIMITS))->toBe([])
+        ->and(array_filter($parallel))->toBe([]);
+});
+
+it('strict schémata každého režimu se vejdou do rozpočtu jednoho requestu', function (AssistantMode $mode) {
+    expect(app(TurnTools::class)->budget($mode)->violations())->toBe([]);
+})->with(AssistantMode::cases());
+
+it('katalog, jehož strict schémata se do rozpočtu režimu nevejdou, je chyba registrace', function () {
+    $strict = array_map(fn (int $i) => new StrictCatalogTool('strict_'.chr(96 + $i)), range(1, 13));
+
+    expect(fn () => new TurnTools($strict))->toThrow(LogicException::class, 'Nástroje režimu customer se nevejdou do rozpočtu schémat: 13 strict nástrojů, nejvýš 12.');
+});
+
+it('režimy zákazníka mají jen čtení, otázky a úkony vůči zákazníkovi; zápis bez dopadu ven jen note_from_customer', function () {
+    expect(ToolClasses::customerViolations(app(TurnTools::class)))->toBe([]);
+});
+
+it('test allowlistu režimů zákazníka umí selhat: zápis bez dopadu ven a ceník neprojdou, čtení a závazek ano', function () {
+    $tools = new TurnTools([
+        app(NoteTool::class),
+        new LookupTool,
+        new RiskTool('price_list', ChangePriceList::class),
+        new RiskTool('commit', CommitToCustomer::class),
+    ]);
+
+    expect(ToolClasses::customerViolations($tools))->toEqualCanonicalizing(['write_note' => 'write_internal', 'price_list' => 'forbidden_for_customer']);
+});

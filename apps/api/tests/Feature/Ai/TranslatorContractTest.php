@@ -390,6 +390,23 @@ it('kombinaci, kterou model umí, dotaz na schopnosti pustí', function (string 
     'GPT-6.1 Sol minimal' => [OpenAiTranslator::FORMAT, 'gpt-6.1-sol', Thinking::Minimal, null],
 ]);
 
+it('adaptivní přemýšlení s jakýmkoli úsilím pustí každý překladač u každého modelu, i neznámého (invariant portu)', function () {
+    // Start aplikace na tom rozlišuje chybu konfigurace od režimu, který model neumí (review #373 L3).
+    $translators = array_map(fn (string $file) => 'App\\Domain\\Ai\\Internal\\'.basename(dirname($file)).'\\'.basename($file, '.php'), glob(app_path('Domain/Ai/Internal/*/*Translator.php')) ?: []);
+    $formats = array_map(fn (string $class) => $class::FORMAT, array_filter($translators, fn (string $class) => is_subclass_of($class, Translator::class)));
+    $models = [CONTRACT_MODEL, 'claude-haiku-5-5', 'claude-sonnet-5-5', 'claude-opus-5-5', 'gpt-6-luna', 'gpt-6-astra', 'gpt-6.1-sol'];
+
+    // Test není prázdný a nový překladač ho shodí, dokud ho autor do `translator()` nepřidá.
+    expect($formats)->toEqualCanonicalizing([AnthropicTranslator::FORMAT, OpenAiTranslator::FORMAT]);
+    foreach ($formats as $format) {
+        foreach ($models as $model) {
+            foreach ([null, ...Effort::cases()] as $effort) {
+                expect(fn () => translator($format, $model)->assertSupports(Thinking::Adaptive, $effort))->not->toThrow(ModelFailed::class);
+            }
+        }
+    }
+});
+
 it('přemýšlení přeloží podle modelu na nejméně, co model dovolí', function (string $format, string $model, Thinking $thinking, mixed $expected) {
     $body = requestBody($format, new Prompt('', [Message::user('Ahoj')], 'test', thinking: $thinking), $model);
 

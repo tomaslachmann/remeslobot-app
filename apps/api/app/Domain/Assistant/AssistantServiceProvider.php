@@ -22,8 +22,14 @@ use App\Domain\Assistant\Fallbacks\ToolLimit\ToolLimitFallback;
 use App\Domain\Assistant\Fallbacks\TurnFallback;
 use App\Domain\Assistant\Fallbacks\TurnFallbacks;
 use App\Domain\Assistant\Fallbacks\UnrecoverableRecord\UnrecoverableRecordFallback;
-use App\Domain\Assistant\Gate\RiskClass\RiskClassGate;
+use App\Domain\Assistant\Gate\CustomerScope\CustomerScopeStep;
+use App\Domain\Assistant\Gate\GateStep;
+use App\Domain\Assistant\Gate\GateSteps;
+use App\Domain\Assistant\Gate\ModeAllowlist\ModeAllowlistStep;
+use App\Domain\Assistant\Gate\RiskClass\RiskClassStep;
+use App\Domain\Assistant\Gate\Table\GateTable;
 use App\Domain\Assistant\Gate\ToolGate;
+use App\Domain\Assistant\Gate\ToolInput\ToolInputStep;
 use App\Domain\Assistant\Modes\Customer\CustomerMode;
 use App\Domain\Assistant\Modes\Origins\ModeTurnOrigins;
 use App\Domain\Assistant\Modes\TurnMode;
@@ -42,9 +48,9 @@ use Illuminate\Contracts\Foundation\Application;
 use Illuminate\Support\ServiceProvider;
 
 /**
- * Modul tahu parťáka (#29): režimy, subjekty, nástroje, rozhodnutí brány a důvody zálohy jako moduly
- * v registrech, spouštěč tahů z příchozích zpráv a dočasné implementace bran a vrstev
- * kontextu, které nahradí #104 (brána, scénář, katalog nástrojů) a #69 (paměť).
+ * Modul tahu parťáka (#29): režimy, subjekty, nástroje, kroky a rozhodnutí brány a důvody zálohy
+ * jako moduly v registrech, spouštěč tahů z příchozích zpráv a dočasné vrstvy kontextu, které
+ * nahradí #28 (scénář) a #69 (paměť).
  */
 final class AssistantServiceProvider extends ServiceProvider
 {
@@ -60,6 +66,9 @@ final class AssistantServiceProvider extends ServiceProvider
     /** Rozhodnutí brány ({@see GateDecision}). */
     public const string DECISIONS = 'assistant.decisions';
 
+    /** Kroky brány ({@see GateStep}), sloupce tabulky v pořadí, ve kterém se brána ptá. */
+    public const string GATE_STEPS = 'assistant.gate_steps';
+
     /** Důvody zálohy ({@see TurnFallback}). */
     public const string FALLBACKS = 'assistant.fallbacks';
 
@@ -67,6 +76,7 @@ final class AssistantServiceProvider extends ServiceProvider
     {
         $this->app->tag([CustomerMode::class], self::MODES);
         $this->app->tag([RoomTurnSubject::class], self::SUBJECTS);
+        $this->app->tag([ModeAllowlistStep::class, ToolInputStep::class, CustomerScopeStep::class, RiskClassStep::class], self::GATE_STEPS);
         $this->app->tag([ExecuteDecision::class, ExecuteAndNotifyDecision::class, ProposeDecision::class, RejectDecision::class], self::DECISIONS);
         $this->app->tag([
             ToolLimitFallback::class, NoCustomerReplyFallback::class, UnrecoverableRecordFallback::class,
@@ -77,9 +87,10 @@ final class AssistantServiceProvider extends ServiceProvider
         $this->app->singleton(TurnTools::class, fn (Application $app) => new TurnTools($app->tagged(self::TOOLS)));
         TurnSubjects::bind($this->app, self::SUBJECTS);
         GateDecisions::bind($this->app, self::DECISIONS);
+        GateSteps::bind($this->app, self::GATE_STEPS);
         $this->app->singleton(TurnFallbacks::class, fn (Application $app) => new TurnFallbacks($app->tagged(self::FALLBACKS)));
 
-        $this->app->bind(ToolGate::class, RiskClassGate::class);
+        $this->app->bind(ToolGate::class, GateTable::class);
         $this->app->bind(Script::class, EmptyScript::class);
         $this->app->bind(MemoryRecall::class, NoMemories::class);
         $this->app->bind(TurnOrigins::class, ModeTurnOrigins::class);
@@ -89,9 +100,9 @@ final class AssistantServiceProvider extends ServiceProvider
 
     /**
      * Start aplikace (HTTP, worker, příkaz) odmítne režim, jehož přemýšlení nebo úsilí model
-     * z konfigurace neumí (#345, návrh §1.7). Vynechá jen údržbové příkazy frameworku, aby šla
-     * aplikace nainstalovat a opravit ({@see MaintenanceCommands}). Až po zavedení všech modulů:
-     * režimy potřebují registr kanálů.
+     * z konfigurace neumí, a katalog nástrojů, který se do rozpočtu schémat režimu nevejde (#345,
+     * návrh §1.7). Vynechá jen údržbové příkazy frameworku, aby šla aplikace nainstalovat a opravit
+     * ({@see MaintenanceCommands}). Až po zavedení všech modulů: režimy potřebují registr kanálů.
      */
     public function boot(): void
     {
@@ -100,6 +111,8 @@ final class AssistantServiceProvider extends ServiceProvider
                 return;
             }
             $app->make(TurnModes::class)->assertSupportedBy($app->make(Model::class));
+            // Katalog ověří rozpočet schémat každého režimu už při sestavení.
+            $app->make(TurnTools::class);
         });
     }
 }

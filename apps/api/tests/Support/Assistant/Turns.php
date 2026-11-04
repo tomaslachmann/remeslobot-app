@@ -37,9 +37,11 @@ final class Turns
         LookupTool::$runs = [];
         LookupTool::$crashes = 0;
         LookupTool::$killOnce = false;
+        LookupTool::$person = null;
         CountingGate::$decided = [];
         WriteNote::$executed = [];
         NoteTool::$modes = null;
+        NoteTool::$personFromInput = false;
     }
 
     /** Text první zprávy rozhovoru, který dostal model (vstupy tahu v obalu). */

@@ -14,6 +14,10 @@ enum Thinking: string
     /** Nejméně přemýšlení, které model dovolí (u modelu, který ho umí vypnout, žádné). */
     case Minimal = 'minimal';
 
-    /** Model sám rozhodne, kdy a jak dlouho přemýšlet. */
+    /**
+     * Model sám rozhodne, kdy a jak dlouho přemýšlet. Umí ho každý model s jakýmkoli úsilím, i model,
+     * který překladač nezná (invariant portu, drží ho kontraktní test překladačů): start aplikace
+     * podle něj rozliší chybu konfigurace od režimu, který model neumí (review #373 L3).
+     */
     case Adaptive = 'adaptive';
 }

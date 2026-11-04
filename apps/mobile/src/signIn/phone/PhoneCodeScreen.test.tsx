@@ -3,7 +3,7 @@ import type { TestInstance } from 'test-renderer';
 import { afterEach, beforeEach, expect, it, vi } from 'vitest';
 import { fakeServices } from '../../testSupport/fakeServices';
 import { nativeSystem, resetNativeSystem } from '../../testSupport/nativeMock';
-import { byLabel, renderNative, unmountAll, visibleToReaderOf } from '../../testSupport/renderNative';
+import { buttonNamed, renderNative, unmountAll, visibleToReaderOf } from '../../testSupport/renderNative';
 import { provideServices } from '../../testSupport/servicesMock';
 import { PhoneCodeScreen } from './PhoneCodeScreen';
 
@@ -36,7 +36,7 @@ const renderScreen = (codeLength: number) =>
 
 /** Ťukne na tlačítko a počká na odpověď falešného serveru. */
 async function press(screen: TestInstance, label: string) {
-  const button = byLabel(screen, label);
+  const button = buttonNamed(screen, label);
   expect(button?.props.disabled).toBe(false);
   await act(async () => {
     button?.props.onPress();

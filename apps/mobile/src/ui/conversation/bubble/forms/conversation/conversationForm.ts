@@ -8,7 +8,7 @@ import type { BubbleForm } from '../bubbleForm';
  */
 export const conversationForm: BubbleForm<object> = {
   message: { maxWidth: bubbleSizes.maxWidth.conversation },
-  frame: { borderRadius: radii.bubble, ...bubbleSizes.conversation },
+  frame: { borderRadius: radii.panel, ...bubbleSizes.conversation },
   text: typography.calloutStrong,
   details: () => [],
   Label: () => null,

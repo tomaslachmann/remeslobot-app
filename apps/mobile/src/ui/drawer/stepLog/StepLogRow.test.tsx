@@ -1,12 +1,11 @@
 import { afterEach, expect, it, vi } from 'vitest';
-import { byLabel, labelledOf, renderNative, tap, textsOf, unmountAll } from '../../../testSupport/renderNative';
+import { buttonNamed, byLabel, labelledOf, renderNative, tap, textsOf, unmountAll } from '../../../testSupport/renderNative';
 import { StepLogRow } from './StepLogRow';
 
 vi.mock('react-native', async () => (await import('../../../testSupport/nativeMock')).reactNativeMock);
 vi.mock('../../icon/Icon', async () => (await import('../../../testSupport/nativeMock')).iconMock);
 
 afterEach(unmountAll);
-
 
 it('ťuknutí na krok vede zpět do rozhovoru', async () => {
   const onOpen = vi.fn();
@@ -24,7 +23,7 @@ it('krok, který ještě nedošel k zákazníkovi, jde vrátit; vrácení neotev
     <StepLogRow state="taken" time="14:40" icon="email" step="Odeslán e-mail Svobodovi" origin="schválil jsi ty" onOpen={onOpen} onUndo={onUndo} />,
   );
 
-  await tap(byLabel(row, 'Vrátit'));
+  await tap(buttonNamed(row, 'Vrátit'));
 
   expect(onUndo).toHaveBeenCalledOnce();
   expect(onOpen).not.toHaveBeenCalled();

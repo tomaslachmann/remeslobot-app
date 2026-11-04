@@ -10,7 +10,7 @@ import { roomDetails, type RoomStamp } from './roomStamp';
  */
 export const roomForm: BubbleForm<RoomStamp> = {
   message: { maxWidth: bubbleSizes.maxWidth.room },
-  frame: { borderRadius: radii.roomBubble, ...bubbleSizes.room },
+  frame: { borderRadius: radii.panel, ...bubbleSizes.room },
   text: typography.message,
   details: roomDetails,
   Label: RoomLabel,

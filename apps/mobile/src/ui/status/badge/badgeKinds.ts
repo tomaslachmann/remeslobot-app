@@ -26,9 +26,9 @@ export const badgeKinds = {
   paid: badgeKind('Zaplaceno', 'checkCircle', colors.status.done),
   waitingForYou: badgeKind('Čeká na tebe', 'clock', colors.status.attention),
   overdue: badgeKind('Po splatnosti', 'warningTriangle', colors.status.attention),
-  draft: badgeKind('Koncept', null, { background: colors.fill.surface, foreground: colors.text.inkSoft }),
-  /** Rozdělaná zakázka v kapitole (návrh „Kapitola (zakázka)“): neutrální jako Koncept. */
-  inProgress: badgeKind('Rozdělaná', null, { background: colors.fill.surface, foreground: colors.text.ink }),
+  draft: badgeKind('Koncept', null, { background: colors.fill.surface, foreground: colors.text.ink }),
+  /** Rozdělaná zakázka v kapitole (návrh „Kapitola (zakázka)“): neutrální Plocha, popředí inkSoft (rozhodnutí manažera k #427). */
+  inProgress: badgeKind('Rozdělaná', null, { background: colors.fill.surface, foreground: colors.text.inkSoft }),
   ai: badgeKind('AI', 'sparkle', { background: colors.fill.ink, foreground: colors.text.onInk }),
 } as const;
 

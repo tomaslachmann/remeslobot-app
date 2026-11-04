@@ -3,7 +3,7 @@ import { Text } from 'react-native';
 import type { TestInstance } from 'test-renderer';
 import { afterEach, beforeEach, expect, it, vi } from 'vitest';
 import { nativeSystem, resetNativeSystem, setReduceMotion } from '../../../testSupport/nativeMock';
-import { byLabel, byType, readableOf, renderNative, tap, textsOf, unmountAll } from '../../../testSupport/renderNative';
+import { buttonNamed, byType, readableOf, renderNative, tap, textsOf, unmountAll } from '../../../testSupport/renderNative';
 import { Widget } from './Widget';
 
 vi.mock('react-native', async () => (await import('../../../testSupport/nativeMock')).reactNativeMock);
@@ -32,7 +32,7 @@ it('ťuknutí na schválení pod kartou zavolá jeho akci', async () => {
   const onPress = vi.fn();
   const widget = await renderNative(<Widget kind="card" content={email} approval={{ label: 'Pošli e-mail', onPress }} />);
 
-  await tap(byLabel(widget, 'Pošli e-mail'));
+  await tap(buttonNamed(widget, 'Pošli e-mail'));
 
   expect(onPress).toHaveBeenCalledOnce();
 });
@@ -41,7 +41,7 @@ it('vypnuté schválení ťuknutí nepustí', async () => {
   const onPress = vi.fn();
   const widget = await renderNative(<Widget kind="card" content={email} approval={{ label: 'Pošli e-mail', onPress, disabled: true }} />);
 
-  await tap(byLabel(widget, 'Pošli e-mail'));
+  await tap(buttonNamed(widget, 'Pošli e-mail'));
 
   expect(onPress).not.toHaveBeenCalled();
 });
@@ -50,7 +50,7 @@ it('odpověď pod widgetem pošle obrazovce, kterou si vybral', async () => {
   const onReply = vi.fn();
   const widget = await renderNative(<Widget kind="card" content={email} replies={{ options: [{ label: 'Ještě ne.' }], onReply }} />);
 
-  await tap(byLabel(widget, 'Ještě ne.'));
+  await tap(buttonNamed(widget, 'Ještě ne.'));
 
   expect(onReply).toHaveBeenCalledExactlyOnceWith({ label: 'Ještě ne.' });
 });
@@ -59,7 +59,7 @@ it('„Vrátit“ ve stopě zavolá vrácení', async () => {
   const onUndo = vi.fn();
   const widget = await renderNative(<Widget kind="trace" content={{ text: 'Svoboda · faktura vystavena', onUndo }} />);
 
-  await tap(byLabel(widget, 'Vrátit'));
+  await tap(buttonNamed(widget, 'Vrátit'));
 
   expect(onUndo).toHaveBeenCalledOnce();
 });
@@ -67,7 +67,7 @@ it('„Vrátit“ ve stopě zavolá vrácení', async () => {
 it('stopa toho, co už vrátit nejde, „Vrátit“ nemá', async () => {
   const widget = await renderNative(<Widget kind="trace" content={{ text: 'Svoboda · faktura odeslána' }} />);
 
-  expect(byLabel(widget, 'Vrátit')).toBeUndefined();
+  expect(buttonNamed(widget, 'Vrátit')).toBeUndefined();
   expect(textsOf(widget)).toEqual(['Svoboda · faktura odeslána']);
 });
 

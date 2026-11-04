@@ -20,6 +20,8 @@ const palette = {
   control: '#e2e2e2',
   /** Vypnuté primary a okraj vypnutého outline. */
   disabled: '#d6d6d6',
+  /** Tlumená linka: okraj nezaškrtnutého zaškrtávátka a podtržení ceny. */
+  mutedLine: '#c4c4c4',
 } as const;
 
 /**
@@ -58,13 +60,15 @@ export const baseLine = {
   /** Okraj prázdného pole, čipu a segmentu. */
   control: lineColor(palette.control),
   /** Okraj nezaškrtnutého zaškrtávátka. */
-  checkbox: lineColor('#c4c4c4'),
+  checkbox: lineColor(palette.mutedLine),
   /** Okraj aktivního pole, zaškrtnutého políčka a outline tlačítka. */
   strong: lineColor(palette.ink),
   /** Oddělovač řádků uvnitř karty widgetu (patička má plný `divider`). */
   subtle: lineColor('#f1f1f1'),
   /** Okraj bubliny Báry v místnosti. */
   bubble: lineColor('#e6e6e6'),
+  /** Podtržení ceny s jednotkou v ceníku (obrazovka 11f). */
+  priceUnderline: lineColor(palette.mutedLine),
   /** Čárkovaný okraj prázdného stavu. */
   empty: lineColor(palette.disabled),
 } as const;

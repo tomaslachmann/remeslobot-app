@@ -15,7 +15,7 @@ function QuietBody({ text }: QuietContent) {
  */
 export const quietKind: WidgetKind<QuietContent> = {
   frame: { backgroundColor: colors.fill.surfaceSoft, padding: spacing.ml },
-  radius: radii.bubble,
+  radius: radii.panel,
   Body: QuietBody,
 };
 

@@ -1,5 +1,5 @@
 import { afterEach, expect, it, vi } from 'vitest';
-import { byLabel, byType, labelledOf, readableOf, renderNative, tap, textsOf, unmountAll } from '../../../testSupport/renderNative';
+import { buttonNamed, byLabel, byType, labelledOf, readableOf, renderNative, tap, textsOf, unmountAll } from '../../../testSupport/renderNative';
 import { Avatar } from '../../identity/avatar/Avatar';
 import { CategoryTile } from '../category/CategoryTile';
 import { ListRow } from './ListRow';
@@ -61,7 +61,7 @@ it('akce vpravo je samostatné tlačítko: spustí akci, ne řádek', async () =
     <ListRow leading={<CategoryTile category="system" icon="bank" />} title="Banka" subtitle="jen příchozí platby" action={{ label: 'Připojit', onPress: connect }} onPress={openRow} />,
   );
 
-  await tap(byLabel(row, 'Připojit'));
+  await tap(buttonNamed(row, 'Připojit'));
 
   expect(connect).toHaveBeenCalledOnce();
   expect(openRow).not.toHaveBeenCalled();

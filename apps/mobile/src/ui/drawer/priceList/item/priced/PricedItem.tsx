@@ -21,5 +21,5 @@ export function PricedItem({ name, detail, price, unit }: PricedItemProps) {
 }
 
 const styles = StyleSheet.create({
-  price: { ...typography.amount, color: colors.text.ink, textDecorationLine: 'underline', textDecorationColor: colors.line.checkbox },
+  price: { ...typography.amount, color: colors.text.ink, textDecorationLine: 'underline', textDecorationColor: colors.line.priceUnderline },
 });

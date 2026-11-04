@@ -9,7 +9,7 @@ export type Target = {
   statusSha: string;
   // Commit, který se checkoutuje a z něhož se čte ci.yml a docker-compose.yml.
   checkoutSha: string;
-  // Hodnota výrazu `github.event.pull_request.base.sha || github.event.before`.
+  // Hodnota výrazu `github.event.pull_request.base.sha || github.event.before || github.sha`.
   baseSha: string;
   label: string;
   pr?: string;

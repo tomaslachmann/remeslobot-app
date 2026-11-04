@@ -55,7 +55,7 @@ const NON_LINUX = /windows|macos/i;
 function runnerProblem(value: unknown): string | undefined {
   if (value === GITHUB_RUNNER) return undefined;
   const labels = typeof value === 'string' ? RUNS_ON_LABEL.exec(value)?.[1] : undefined;
-  if (labels === undefined) return `lokální CI umí jen ${GITHUB_RUNNER} a štítky RunsOn runs-on=\${{ github.run_id }}/…, ne „${JSON.stringify(value)}“.`;
+  if (labels === undefined) return `lokální CI umí jen ${GITHUB_RUNNER} a štítky RunsOn runs-on=\${{ github.run_id }}/…, ne „${typeof value === 'string' ? value : JSON.stringify(value)}“.`;
   const foreign = labels
     .slice(1)
     .split('/')

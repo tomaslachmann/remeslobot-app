@@ -16,7 +16,9 @@ export type JobState = {
 export type Condition = (state: JobState) => boolean;
 
 const values: Record<string, (context: ExpressionContext) => string> = {
-  'github.event.pull_request.base.sha || github.event.before': (context) => context.baseSha,
+  // Základ jobu legal-texts. `github.sha` platí jen při ručním běhu bez události s base nebo
+  // before; lokální běh má základ vždy (PR, nebo commit a jeho rodič).
+  'github.event.pull_request.base.sha || github.event.before || github.sha': (context) => context.baseSha,
 };
 
 // Stavové funkce z `if:` (https://docs.github.com/actions/learn-github-actions/expressions#status-check-functions).

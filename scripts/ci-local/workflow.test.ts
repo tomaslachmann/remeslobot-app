@@ -85,7 +85,7 @@ test('co lokální CI neumí, je chyba se jménem místa, ne tichý přeskok', a
     ['neznámý výraz', oneJob('      - run: echo ${{ secrets.TOKEN }}\n'), /nezná výraz \$\{\{ secrets\.TOKEN \}\}/],
     ['neznámá podmínka', oneJob('      - if: github.ref == \'main\'\n        run: a\n'), /nezná podmínku/],
     ['neznámý klíč jobu', oneJob('      - run: a\n', '    strategy: {}\n'), /jobs\.check: lokální CI nezná strategy/],
-    ['jiný runner', oneJob('      - run: a\n').replace('ubuntu-latest', 'macos-latest'), /umí jen ubuntu-latest a štítky RunsOn.*„"macos-latest"“/],
+    ['jiný runner', oneJob('      - run: a\n').replace('ubuntu-latest', 'macos-latest'), /umí jen ubuntu-latest a štítky RunsOn.*„macos-latest“/],
     ['self-hosted bez RunsOn', oneJob('      - run: a\n').replace('ubuntu-latest', 'self-hosted'), /umí jen ubuntu-latest/],
     ['RunsOn bez štítků', oneJob('      - run: a\n').replace('ubuntu-latest', 'runs-on=${{ github.run_id }}'), /umí jen ubuntu-latest/],
     ['RunsOn s obrazem Windows', oneJob('      - run: a\n').replace('ubuntu-latest', 'runs-on=${{ github.run_id }}/image=windows25-full-x64'), /jen linuxové runnery, štítek RunsOn „image=windows25-full-x64“ není Linux/],

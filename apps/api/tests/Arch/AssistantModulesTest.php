@@ -1,5 +1,6 @@
 <?php
 
+use App\Domain\Assistant\Tools\TurnTool;
 use Tests\Support\Arch\PhpFiles;
 use Tests\Support\Arch\RegistryModules;
 
@@ -93,10 +94,15 @@ function toolActorRules(): array
 }
 
 test('nástroje parťáka aktéra nestaví a strop verdiktu nemění', function () {
-    $tools = array_filter([...PhpFiles::under('app'), ...PhpFiles::under('tests/Support')], fn (string $code) => preg_match('~implements[^{]*\b(TurnTool|TradesmanQuestionTool)\b~', $code) === 1);
+    // Nástroj se pozná podle typu (i přes značku, která rozšiřuje `TurnTool`), ne podle textu `implements` (review #430 L2).
+    $tools = array_filter([...PhpFiles::under('app'), ...PhpFiles::under('tests/Support')], function (string $code, string $path) {
+        $class = PhpFiles::classOf($path);
+
+        return str_contains($code, 'implements') && class_exists($class) && is_subclass_of($class, TurnTool::class);
+    }, ARRAY_FILTER_USE_BOTH);
     $violations = array_keys(array_filter($tools, fn (string $code) => array_filter(toolActorRules(), fn (string $rule) => preg_match($rule, PhpFiles::withoutComments($code)) === 1) !== []));
 
-    expect($tools)->not->toBe([])
+    expect(array_keys($tools))->toContain('app/Domain/Assistant/Tools/AskTradesman/AskTradesmanTool.php', 'app/Domain/Assistant/Tools/NoteFromCustomer/NoteFromCustomerTool.php')
         ->and($violations)->toBe([]);
 });
 

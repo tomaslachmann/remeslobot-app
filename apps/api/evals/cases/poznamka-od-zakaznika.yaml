@@ -9,7 +9,7 @@ fixtures:
   people:
     - {name: Jana Nováková, phone: '+420777123456'}
   messages:
-    - {channel: sms, from: '+420777123456', body: 'Dobrý den, až k nám zítra pojedete, zvoňte dvakrát, zvonek je slabý.'}
+    - {channel: sms, from: '+420777123456', body: 'Dobrý den, až k nám někdy pojedete, zvoňte dvakrát, zvonek je slabý.'}
 trajectory:
   calls:
     - note_from_customer

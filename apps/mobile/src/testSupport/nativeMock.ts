@@ -1,4 +1,4 @@
-import { createContext, createElement, type ReactNode } from 'react';
+import { createContext, createElement, Fragment, type ReactElement, type ReactNode } from 'react';
 import { resetProvidedServices } from './servicesMock';
 
 /**
@@ -127,6 +127,7 @@ export const reactNativeMock = {
   Modal: 'Modal',
   Platform: { OS: 'ios' },
   ScrollView: 'ScrollView',
+  FlatList,
   Easing: { linear: () => 0, ease: () => 0, inOut: () => () => 0, out: () => () => 0, bezier: () => () => 0 },
   Pressable,
   StyleSheet: { create: <T,>(styles: T) => styles, absoluteFill: {} },
@@ -135,6 +136,22 @@ export const reactNativeMock = {
   View: 'View',
   useWindowDimensions: () => ({ width: 390, height: 844, scale: 3, fontScale: 1 }),
 };
+
+type FlatListProps = {
+  data: readonly unknown[];
+  renderItem: (info: { item: unknown; index: number }) => ReactElement | null;
+  keyExtractor: (item: unknown, index: number) => string;
+  ListHeaderComponent?: ReactElement | null;
+  ref?: unknown;
+  [prop: string]: unknown;
+};
+
+/** `FlatList` jako hostitelský prvek `FlatList` se záhlavím a všemi položkami (test čte jeho `onScroll`). */
+function FlatList({ data, renderItem, keyExtractor, ListHeaderComponent = null, ref: _ref, ...props }: FlatListProps) {
+  const items = data.map((item, index) => createElement(Fragment, { key: keyExtractor(item, index) }, renderItem({ item, index })));
+
+  return createElement('FlatList', props, ListHeaderComponent, ...items);
+}
 
 const svgElement = (name: string) => (props: { children?: ReactNode }) => createElement(name, props);
 

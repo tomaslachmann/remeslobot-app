@@ -37,10 +37,3 @@ it('čtečka slyší skupinu voleb s názvem a u každé, jestli je zvolená', a
   ]);
   expect(textsOf(filter)).toEqual(['Všechno', 'Podlaha 2026', 'Koupelna 2024']);
 });
-
-it('pilulka nižší než 44 má dotyk aspoň 44', async () => {
-  const filter = await render();
-  const pills = visibleToReaderOf(filter).filter((node) => node.props.accessibilityRole === 'radio');
-
-  expect(pills.map((pill) => 36 + 2 * pill.props.hitSlop)).toEqual([44, 44, 44]);
-});

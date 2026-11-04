@@ -1,9 +1,10 @@
 import type { ReactElement } from 'react';
 import type { RoomStamp } from '../../../ui/conversation/bubble/forms/room/roomStamp';
+import type { BadgeKindName } from '../../../ui/status/badge/badgeKinds';
 import type { RoomMessage } from '../../history/roomSource';
 
-/** Co bublina zprávy potřebuje kromě zprávy samotné: popisek (čas, kanál) a místnost. */
-export type AuthorContext = { readonly stamp: RoomStamp; readonly roomId: string };
+/** Co bublina zprávy potřebuje kromě zprávy samotné: popisek (čas, kanál), místnost a odznak stavu. */
+export type AuthorContext = { readonly stamp: RoomStamp; readonly roomId: string; readonly badge?: BadgeKindName };
 
 /**
  * Autor zprávy v místnosti (`author_kind` z API): z jeho zprávy udělá bublinu jeho druhu

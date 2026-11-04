@@ -1,21 +1,23 @@
-import { Pressable, StyleSheet, Text } from 'react-native';
-import { Icon } from '../../icon/Icon';
+import { Pressable, StyleSheet, Text, View } from 'react-native';
 import { colors, headerPillSizes, radii, typography } from '../../theme';
 import { headerPillKinds, type HeaderPillKindName } from './headerPillKinds';
 
 /** Pilulka v hlavičce: druh a co se stane po ťuknutí. */
 export type HeaderPillAction = {
   kind: HeaderPillKindName;
-  /** Popisek na pilulce i pro čtečku („Šuplík“, „Zpět k Báře“); skládá ho volající. */
+  /** Co ťuknutí udělá, pro čtečku („Šuplík“, „Zpět k Báře“); skládá ho volající. */
   label: string;
+  /** Text na pilulce, když se liší od popisku pro čtečku (pilulka „Bára“, čtečka „Zpět k Báře“). */
+  title?: string;
   onPress: () => void;
 };
 
 /**
- * Pilulka 44 v hlavičce s ikonou a popiskem (návrh „Vstup a hlavička“): Šuplík, nebo Zpět.
- * Je to navigace, ne jeden ze čtyř typů tlačítek, proto má vlastní registr druhů.
+ * Pilulka 44 v hlavičce se značkou a textem (návrh „Vstup a hlavička“, 17a): Šuplík, Zpět,
+ * nebo Bára v místnosti. Je to navigace, ne jeden ze čtyř typů tlačítek, proto má vlastní
+ * registr druhů. Čtečka přečte jen popisek, značku přeskočí.
  */
-export function HeaderPill({ kind, label, onPress }: HeaderPillAction) {
+export function HeaderPill({ kind, label, title = label, onPress }: HeaderPillAction) {
   const look = headerPillKinds[kind];
 
   return (
@@ -23,10 +25,15 @@ export function HeaderPill({ kind, label, onPress }: HeaderPillAction) {
       accessibilityRole="button"
       accessibilityLabel={label}
       onPress={onPress}
-      style={({ pressed }) => [styles.pill, { paddingStart: look.paddingStart, backgroundColor: pressed ? look.pressedBackground : look.background }]}
+      style={({ pressed }) => [
+        styles.pill,
+        { paddingStart: look.paddingStart, paddingEnd: look.paddingEnd, backgroundColor: pressed ? look.pressedBackground : look.background },
+      ]}
     >
-      <Icon name={look.icon} size={look.iconSize} tint={colors.text.ink} />
-      <Text style={styles.label}>{label}</Text>
+      <View accessibilityElementsHidden importantForAccessibility="no-hide-descendants">
+        {look.mark}
+      </View>
+      <Text style={styles.label}>{title}</Text>
     </Pressable>
   );
 }
@@ -34,7 +41,6 @@ export function HeaderPill({ kind, label, onPress }: HeaderPillAction) {
 const styles = StyleSheet.create({
   pill: {
     minHeight: headerPillSizes.height,
-    paddingEnd: headerPillSizes.paddingEnd,
     borderRadius: radii.pill,
     flexDirection: 'row',
     alignItems: 'center',

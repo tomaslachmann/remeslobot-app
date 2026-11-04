@@ -1,9 +1,11 @@
-import { Fragment, useRef } from 'react';
-import { ActivityIndicator, ScrollView, StyleSheet, type NativeScrollEvent, type NativeSyntheticEvent, type ScrollViewInstance } from 'react-native';
+import { useRef } from 'react';
+import { ActivityIndicator, FlatList, StyleSheet, View, type NativeScrollEvent, type NativeSyntheticEvent } from 'react-native';
 import { channelNamed } from '../../ui/conversation/channel/channelKinds';
 import { colors, spacing } from '../../ui/theme';
 import type { RoomMessage } from '../history/roomSource';
+import { roomTexts } from '../roomTexts';
 import { roomAuthors } from './authors/roomAuthors';
+import { badgeOf } from './status/statusBadges';
 import { messageTime } from './time/messageTime';
 
 type Props = {
@@ -13,7 +15,7 @@ type Props = {
   now: Date;
   /** Načítají se starší zprávy (nahoře se točí kolečko). */
   loadingOlder: boolean;
-  /** Ťuknutí nebo posun k nejstarší zprávě: dočti starší. */
+  /** Posun k nejstarší zprávě: dočti starší. */
   onReachTop: () => void;
 };
 
@@ -22,11 +24,12 @@ const EDGE = 80;
 
 /**
  * Historie místnosti od nejstarší zprávy nahoře po nejnovější dole (17a): každá zpráva je
- * bublina svého autora s kanálem a časem. Po otevření stojí dole u nejnovější; když dojedeš
- * nahoru, dočtou se starší a pohled zůstane na místě.
+ * bublina svého autora s kanálem, časem a stavem. Po otevření stojí dole u nejnovější; když
+ * dojedeš nahoru, dočtou se starší a pohled zůstane na místě. Seznam vykreslí jen zprávy
+ * kolem obrazovky, takže dlouhá dočtená historie nedrží v paměti všechno.
  */
 export function RoomMessages({ roomId, messages, now, loadingOlder, onReachTop }: Props) {
-  const scroll = useRef<ScrollViewInstance>(null);
+  const list = useRef<FlatList<RoomMessage>>(null);
   const atBottom = useRef(true);
   const onScroll = ({ nativeEvent }: NativeSyntheticEvent<NativeScrollEvent>) => {
     const { contentOffset, contentSize, layoutMeasurement } = nativeEvent;
@@ -35,26 +38,28 @@ export function RoomMessages({ roomId, messages, now, loadingOlder, onReachTop }
   };
 
   return (
-    <ScrollView
-      ref={scroll}
+    <FlatList
+      ref={list}
+      data={messages}
+      keyExtractor={(message) => message.id}
+      extraData={now}
+      renderItem={({ item: message }) =>
+        roomAuthors[message.author_kind](message, {
+          roomId,
+          stamp: { time: messageTime(new Date(message.created_at), now), channel: channelNamed(message.channel) },
+          badge: badgeOf(message.status),
+        })
+      }
+      // Kolečko nahoře je vždy první prvek seznamu (i prázdné), pozici drží první zpráva za ním.
+      ListHeaderComponent={<View>{loadingOlder ? <ActivityIndicator accessibilityLabel={roomTexts.loadingOlder} color={colors.text.ink} /> : null}</View>}
       contentContainerStyle={styles.content}
-      maintainVisibleContentPosition={{ minIndexForVisible: 0 }}
+      maintainVisibleContentPosition={{ minIndexForVisible: 1 }}
       scrollEventThrottle={16}
       onScroll={onScroll}
       onContentSizeChange={() => {
-        if (atBottom.current) scroll.current?.scrollToEnd({ animated: false });
+        if (atBottom.current) list.current?.scrollToEnd({ animated: false });
       }}
-    >
-      {loadingOlder ? <ActivityIndicator accessibilityLabel="Načítám starší zprávy" color={colors.text.ink} /> : null}
-      {messages.map((message) => (
-        <Fragment key={message.id}>
-          {roomAuthors[message.author_kind](message, {
-            roomId,
-            stamp: { time: messageTime(new Date(message.created_at), now), channel: channelNamed(message.channel) },
-          })}
-        </Fragment>
-      ))}
-    </ScrollView>
+    />
   );
 }
 

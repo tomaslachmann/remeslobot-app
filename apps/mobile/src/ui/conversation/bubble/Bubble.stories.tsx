@@ -42,7 +42,7 @@ export const Design: Story = {
   ),
 };
 
-/** Bubliny pod sebou jako v místnosti: zákazník a Bára zleva, ty zprava; dlouhá zpráva nejvýš 85 % šířky. */
+/** Bubliny pod sebou jako v místnosti (17a): zákazník zleva, Bára za tebe a ty zprava; dlouhá zpráva nejvýš 85 % šířky. */
 export const Room: Story = {
   name: 'Místnost pod sebou',
   render: () => (

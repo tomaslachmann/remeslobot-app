@@ -1,4 +1,4 @@
-import { networkFailure, type Rejection } from '../../api/rejection';
+import type { Rejection } from '../../api/rejection';
 import { ROOM_PAGE, type Room, type RoomMessage, type RoomSource } from './roomSource';
 
 /**
@@ -18,11 +18,12 @@ export type RoomHistoryState = {
 /**
  * Historie místnosti: hlavička, nejnovější stránka zpráv, zúžení na zakázku a dočtení starších.
  * Všechno je online, nic se nikam neukládá (ADR 0043). Odpověď, která patří ke staršímu
- * zúžení, se zahodí.
+ * zúžení, se zahodí. „Zkusit znovu“ zopakuje to, co selhalo, načtené stránky nezahodí.
  */
 export class RoomHistory {
   private current: RoomHistoryState;
   private attempt = 0;
+  private failed: () => Promise<void> = async () => undefined;
   private readonly listeners = new Set<() => void>();
 
   constructor(
@@ -49,7 +50,7 @@ export class RoomHistory {
       const [room, messages] = await Promise.all([this.current.room ?? this.source.room(), this.source.messages({ jobId })]);
       if (attempt === this.attempt) this.set({ room, messages, hasOlder: messages.length === ROOM_PAGE, loading: false });
     } catch (failure) {
-      if (attempt === this.attempt) this.fail(failure);
+      if (attempt === this.attempt) this.fail(failure, this.load);
     }
   };
 
@@ -71,12 +72,18 @@ export class RoomHistory {
       const older = await this.source.messages({ jobId, beforeId: first.id });
       if (attempt === this.attempt) this.set({ messages: [...older, ...messages], hasOlder: older.length === ROOM_PAGE, loading: false });
     } catch (failure) {
-      if (attempt === this.attempt) this.fail(failure);
+      if (attempt === this.attempt) this.fail(failure, this.older);
     }
   };
 
-  private fail(failure: unknown): void {
-    this.set({ loading: false, failure: isRejection(failure) ? failure : networkFailure });
+  /** Zopakuje načtení, které selhalo: první stránku, nebo starší zprávy. */
+  readonly retry = (): Promise<void> => this.failed();
+
+  /** Odmítnutí z API ukáže, chybu v kódu nechá spadnout, ať se neschová za „Zkus to znovu“. */
+  private fail(failure: unknown, again: () => Promise<void>): void {
+    if (!isRejection(failure)) throw failure;
+    this.failed = again;
+    this.set({ loading: false, failure });
   }
 
   private set(change: Partial<RoomHistoryState>): void {

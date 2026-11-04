@@ -26,7 +26,7 @@ export function RoomScreen({ companyId, roomId, jobId }: Props) {
       onBack={() => router.back()}
       onNarrow={(job) => void history.narrow(job)}
       onOlder={() => void history.older()}
-      onRetry={() => void history.load()}
+      onRetry={() => void history.retry()}
     />
   );
 }

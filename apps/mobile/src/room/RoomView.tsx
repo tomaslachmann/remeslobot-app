@@ -3,7 +3,7 @@ import { SafeAreaView } from 'react-native-safe-area-context';
 import { Button } from '../ui/controls/button/Button';
 import { FilterPills } from '../ui/controls/filterPills/FilterPills';
 import { EmptyState } from '../ui/drawer/emptyState/EmptyState';
-import { BaraPill } from '../ui/headers/room/BaraPill';
+import { HeaderPill } from '../ui/headers/pill/HeaderPill';
 import { RoomHeader } from '../ui/headers/room/RoomHeader';
 import { RoomWash } from '../ui/headers/room/RoomWash';
 import { InfoStrip } from '../ui/status/strip/InfoStrip';
@@ -26,12 +26,13 @@ type Props = {
 /**
  * Místnost se zákazníkem (17a „Rozhovor tří · všechno“): podklad v barvě člověka, hlavička
  * s pilulkou Báry, filtr zakázek a historie, ve které je u každé zprávy autor a kanál.
- * Bez signálu zůstanou poslední data a proužek řekne, že nejsi online (27d, ADR 0043).
+ * Bez signálu zůstanou poslední data a proužek řekne, že nejsi online (27d, ADR 0043); jiná
+ * chyba řekne, co se stalo.
  * TODO(#184): pod historií psaní do místnosti (Píšu sám / Diktuju Báře).
  */
 export function RoomView({ state, now, onBack, onNarrow, onOlder, onRetry }: Props) {
   const { room, jobId, messages, loading, failure } = state;
-  const back = { label: roomTexts.back, onPress: onBack };
+  const back = { label: roomTexts.back, title: roomTexts.assistantName, onPress: onBack };
 
   return (
     <View style={styles.screen}>
@@ -41,7 +42,7 @@ export function RoomView({ state, now, onBack, onNarrow, onOlder, onRetry }: Pro
           <RoomHeader back={back} person={roomPerson(room)} context={roomContext(room, jobId)} />
         ) : (
           <View style={styles.bare}>
-            <BaraPill {...back} />
+            <HeaderPill kind="bara" {...back} />
           </View>
         )}
         {room && room.jobs.length > 0 ? (
@@ -51,7 +52,7 @@ export function RoomView({ state, now, onBack, onNarrow, onOlder, onRetry }: Pro
         ) : null}
         {failure ? (
           <View style={styles.failure}>
-            <InfoStrip kind="warning" message={messages ? roomTexts.offline : failure.message} />
+            <InfoStrip kind="warning" message={failure.code === 'network' && messages !== null ? roomTexts.offline : failure.message} />
             <Button label={roomTexts.retry} variant="secondary" size="S" busy={loading} onPress={onRetry} />
           </View>
         ) : null}
@@ -72,7 +73,7 @@ export function RoomView({ state, now, onBack, onNarrow, onOlder, onRetry }: Pro
 const styles = StyleSheet.create({
   screen: { flex: 1, backgroundColor: colors.fill.paper },
   fill: { flex: 1 },
-  bare: { paddingTop: spacing.xxs, paddingBottom: spacing.s, paddingHorizontal: spacing.l },
+  bare: { alignItems: 'flex-start', paddingTop: spacing.xxs, paddingBottom: spacing.s, paddingHorizontal: spacing.l },
   filter: { paddingHorizontal: spacing.l, paddingBottom: spacing.s },
   failure: { paddingHorizontal: spacing.l, paddingBottom: spacing.s, gap: spacing.s, alignItems: 'flex-start' },
   center: { flex: 1, alignItems: 'center', justifyContent: 'center' },

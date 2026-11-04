@@ -1,6 +1,6 @@
 import type { Meta, StoryObj } from '@storybook/react-native';
 import { StyleSheet, View } from 'react-native';
-import { identitySizes, spacing } from '../../theme';
+import { identitySizes, personSoftFill, spacing } from '../../theme';
 import { StorySection } from '../../stories/StorySection';
 import { identitySizeNames } from '../identitySize';
 import { storyPeople } from '../stories/people';
@@ -59,6 +59,19 @@ export const People: Story = {
   ),
 };
 
+/** Papírový prstenec 2 nad podkladem v barvě člověka, jako v hlavičce místnosti (17a). */
+export const Ring: Story = {
+  name: 'Prstenec',
+  render: () => (
+    <View style={[styles.wash, { backgroundColor: personSoftFill(horakova.personId) }]}>
+      <StorySection title="Bez prstence / papírový">
+        <Avatar kind="person" {...horakova} size="small" />
+        <Avatar kind="person" {...horakova} size="small" ring="paper" />
+      </StorySection>
+    </View>
+  ),
+};
+
 export const Playground: Story = { name: 'Jeden avatar' };
 
-const styles = StyleSheet.create({ column: { gap: spacing.xxl } });
+const styles = StyleSheet.create({ column: { gap: spacing.xxl }, wash: { padding: spacing.l } });

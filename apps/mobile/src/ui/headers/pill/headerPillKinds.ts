@@ -1,34 +1,16 @@
-import type { IconName } from '../../icon/icons';
-import { colors, headerPillSizes, type FillColor } from '../../theme';
-
-/** Druh pilulky v hlavičce: ikona, její velikost, odsazení zleva a podklad v klidu a při stisku. */
-export type HeaderPillKind = {
-  readonly icon: IconName;
-  readonly iconSize: number;
-  readonly paddingStart: number;
-  readonly background: FillColor;
-  readonly pressedBackground: FillColor;
-};
+import type { HeaderPillKind } from './headerPillKind';
+import { backPill } from './kinds/back/backPill';
+import { baraPill } from './kinds/bara/baraPill';
+import { drawerPill } from './kinds/drawer/drawerPill';
 
 /**
- * Registr pilulek hlavičky (návrh „Vstup a hlavička“, „Hlavička stránky“). Zpět je na Ploše
- * s šipkou a nese název, kam se vracíš („Zpět k Báře“). Šuplík stojí nad aurou rozhovoru,
- * proto má poloprůhledný Papír. Stisk návrh nekreslí: Zpět ztmavne jako secondary, Šuplík
- * přejde na plný Papír (volba agenta k #426). Nový druh = nový záznam.
+ * Registr pilulek hlavičky (návrh „Vstup a hlavička“, „Hlavička stránky“, 17a): Zpět, Šuplík
+ * a Bára v místnosti. Nový druh = nový modul a záznam tady, pilulka se podle druhu nevětví.
  */
 export const headerPillKinds = {
-  back: {
-    icon: 'back',
-    ...headerPillSizes.back,
-    background: colors.fill.surface,
-    pressedBackground: colors.fill.surfacePressed,
-  },
-  drawer: {
-    icon: 'archive',
-    ...headerPillSizes.drawer,
-    background: colors.fill.paperOnAura,
-    pressedBackground: colors.fill.paper,
-  },
+  back: backPill,
+  drawer: drawerPill,
+  bara: baraPill,
 } as const satisfies Record<string, HeaderPillKind>;
 
 export type HeaderPillKindName = keyof typeof headerPillKinds;

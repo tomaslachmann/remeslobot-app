@@ -118,8 +118,10 @@ erDiagram
 | `appointment_days` | `appointment_id`, `worker_user_id`, `during tstzrange`, `local_date`, `state` (kopie stavu termínu, drží ji trigger) | **EXCLUDE** překryvu `during` pro jednoho pracovníka jen mezi domluvenými částmi; čekající části se navzájem neblokují (rozhodnutí zakladatele 3 v #27), čekající část přes domluvenou nevznikne (trigger pod zámkem pracovníka, kromě přesouvaného termínu). Obsazené časy hlídá kontrola kalendáře, ne databáze |
 | `calendar_settings` [A] | `working_hours` (výchozí týdenní úseky), `survey_minutes`, `version` | nejvýš jedno firemní výchozí nastavení; délka zaměření je kladná |
 | `calendar_member_working_hours` [A] | `membership_id`, `working_hours`, `version` | vlastní úseky člena přepisují firemní výchozí; `null` obnoví výchozí a zachová verzi; složený cizí klíč drží stejnou firmu |
-| `busy_times` | `worker_user_id`, `during tstzrange`, `source` (`external_calendar`, `said`), `external_ref` | důvod se neukládá; zákazník vidí jen „obsazeno“ |
-| `absences` [A] | `worker_user_id`, `during daterange`, `return_date`, `state` (`active`, `ended`) | během nepřítomnosti scénář nabízí termíny až od `return_date` |
+| `busy_times` | `membership_id`, `during tstzrange`, `source` (`external_calendar`, `said`), `external_ref` | složený FK `(company_id, membership_id) → memberships(company_id, id)`; důvod se neukládá; zákazník vidí jen „obsazeno“ |
+| `absences` [A] | `membership_id`, `during daterange`, `return_date`, `state` (`active`, `ended`), `version` | složený FK `(company_id, membership_id) → memberships(company_id, id)`; během nepřítomnosti scénář nabízí termíny až od `return_date` |
+
+Výmaz účtu a zachování firemních dat řeší #73: `memberships.user_id` zatím výmaz uživatele omezuje a termíny se stále vážou na `(company_id, worker_user_id)`. Samotná vazba `membership_id` výmaz účtu zatím nezpřístupňuje.
 | `holidays` | `date`, `name` | české svátky jako data, sdílená tabulka bez RLS |
 | `measurements` [A] | `job_id`, `waste_bp` (prořez v setinách procenta), `origin_ref` | výměru počítá deterministicky `MeasurementTotals` v PHP s golden fixtures (ADR 0042) |
 | `measured_areas` | `name`, `length_mm`, `width_mm`, `area_mm2`, `perimeter_mm`, `door_count`, `door_width_mm` | délky v milimetrech, žádné floaty |

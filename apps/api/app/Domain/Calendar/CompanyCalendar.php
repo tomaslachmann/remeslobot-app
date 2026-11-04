@@ -42,8 +42,8 @@ final readonly class CompanyCalendar
         $override = CalendarMemberWorkingHours::query()->where('membership_id', $member->id)->first();
         $coverage = self::coverage($company->timezone, $range);
         $appointments = ($appointments ?? $this->container->make(AppointmentSource::class))->forWorker($workerUserId, $coverage);
-        $busy = $this->container->make(BusyTimeSource::class)->forWorker($workerUserId, $coverage);
-        $absences = $this->container->make(AbsenceSource::class)->forWorker($workerUserId, $coverage);
+        $busy = $this->container->make(BusyTimeSource::class)->forMember($member->id, $coverage);
+        $absences = $this->container->make(AbsenceSource::class)->forMember($member->id, $coverage);
         $week = $override === null ? $settings->working_hours : ($override->working_hours ?? $settings->working_hours);
 
         return new CalendarSnapshot($workerUserId, $company->timezone, $week, $settings->survey_minutes, $coverage, $appointments, $busy, $absences);

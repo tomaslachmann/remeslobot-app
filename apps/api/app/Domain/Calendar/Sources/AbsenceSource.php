@@ -8,6 +8,6 @@ use App\Support\Time\TimeRange;
 /** #80 dodá úplné nepřítomnosti člena zasahující do rozsahu. */
 interface AbsenceSource
 {
-    /** @return list<Absence> */
-    public function forWorker(string $workerUserId, TimeRange $range): array;
+    /** @return list<Absence> Členství náleží aktivní firmě. */
+    public function forMember(string $membershipId, TimeRange $range): array;
 }

@@ -18,7 +18,7 @@ final readonly class EmptyCalendarSources implements AbsenceSource, BusyTimeSour
         app()->bind(AbsenceSource::class, self::class);
     }
 
-    public function forWorker(string $workerUserId, TimeRange $range): array
+    public function forMember(string $membershipId, TimeRange $range): array
     {
         return [];
     }

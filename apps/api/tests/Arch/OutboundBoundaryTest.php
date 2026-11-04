@@ -1,16 +1,21 @@
 <?php
 
+use App\Domain\Rooms\Outbound\Actions\QueueMessage;
 use App\Domain\Rooms\Outbound\CustomerOutbox;
 use App\Domain\Rooms\Outbound\MessageTemplate;
 use App\Domain\Rooms\Outbound\OutboundMessage;
 use App\Domain\Rooms\Outbound\OutboundMessages;
 use App\Domain\Rooms\Outbound\OutboundQueue;
+use App\Domain\Rooms\Outbound\Settings\OutboundSettingsLock;
+use App\Domain\Rooms\Outbound\Tradesman\TradesmanMessages;
+use App\Domain\Rooms\Outbound\Tradesman\TradesmanText;
+use App\Http\Controllers\Rooms\RoomController;
 use Tests\Support\Arch\PhpFiles;
 
 /*
  * Invariant odchozí zprávy (návrh §1.3): zprávu zákazníkovi skládá jen hranice CustomerOutbox
  * a obsah je šablona z kódu, nebo schválená odpověď. Šablona nesmí vzít volný text (třeba
- * výstup modelu) zvenku.
+ * výstup modelu) zvenku. Jediný volný text je ten, který řemeslník napsal sám (#180).
  */
 
 /**
@@ -39,6 +44,23 @@ function templateViolations(ReflectionClass $class): array
 arch('odchozí zprávu zákazníkovi skládá jen hranice CustomerOutbox')
     ->expect(OutboundMessage::class)
     ->toOnlyBeUsedIn([CustomerOutbox::class, OutboundMessages::class, OutboundQueue::class, 'Tests']);
+
+// Volný text jde zákazníkovi jen od řemeslníka, který píše sám (#180); parťák ho složit nemůže.
+arch('text řemeslníka skládá jen „Píšu sám“ za řemeslníka')
+    ->expect(TradesmanText::class)
+    ->toOnlyBeUsedIn([TradesmanMessages::class, CustomerOutbox::class, OutboundMessage::class, OutboundMessages::class, 'Tests']);
+
+// „Píšu sám“ volá jen HTTP vstup řemeslníka (aktér z přihlášeného uživatele), nikdy parťák ani
+// odložený příkaz s vyrobeným `Actor::tradesman` (review PR #463, S2).
+arch('„Píšu sám“ volá jen HTTP vstup řemeslníka')
+    ->expect(TradesmanMessages::class)
+    ->toOnlyBeUsedIn([RoomController::class, 'Tests']);
+
+// Zařazení zprávy (autor, původ, text) skládá jen modul odchozích zpráv za hranicí, takže
+// `author: Tradesman` nikdo nepošle mimo „Píšu sám“ (review PR #463, 2. kolo, L5).
+arch('zprávu do fronty zařazuje jen modul odchozích zpráv')
+    ->expect(QueueMessage::class)
+    ->toOnlyBeUsedIn([OutboundQueue::class, OutboundSettingsLock::class, 'Tests']);
 
 test('šablony zpráv jsou final třídy bez textu v konstruktoru', function () {
     $templates = array_values(array_filter(

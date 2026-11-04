@@ -4,21 +4,25 @@ namespace App\Domain\Assistant\Modes;
 
 use App\Domain\Actions\Actor;
 use App\Domain\Ai\Effort;
+use App\Domain\Ai\Stream\Event;
 use App\Domain\Ai\Thinking;
 use App\Domain\Assistant\AssistantMode;
 use App\Domain\Assistant\AssistantServiceProvider;
 use App\Domain\Assistant\AssistantTurn;
 use App\Domain\Assistant\FallbackReason;
 use App\Domain\Assistant\Subjects\TurnInputs;
+use App\Domain\Assistant\Tools\ToolOutcome;
 use App\Domain\Assistant\TurnEnd;
 use App\Domain\Rooms\InitiatedBy;
 use App\Support\Registry\Named;
+use Closure;
 
 /**
  * Modul režimu tahu ({@see AssistantMode}) v podsložce `Modes/<Režim>`, registrovaný pod
  * {@see AssistantServiceProvider::MODES}; jméno modulu je hodnota režimu. Jádro tahu se podle
  * režimu nevětví: strop volání, instrukce (vrstva 3 kontextu), nastavení modelu, kanály, ze
- * kterých režim tah spouští, a co s odpovědí na konci, říká modul.
+ * kterých režim tah spouští, kam jde stream odpovědi, kam bloky z nástrojů a co s odpovědí na
+ * konci, říká modul.
  */
 interface TurnMode extends Named
 {
@@ -73,6 +77,24 @@ interface TurnMode extends Named
      * Původ z obsahu návrhu ho nepřekročí (review #186, S3).
      */
     public function proposalOrigin(): InitiatedBy;
+
+    /**
+     * Kam jdou události streamu odpovědi modelu, jak přicházejí (návrh §1.7): `text_delta` jen
+     * řemeslníkovi v aplikaci, zákazníkovi nikdy (dostane až celou zprávu po kontrole, §1.3).
+     * `null` = režim nestreamuje. Příjemce nesmí vyhodit: stream je jen zrychlení, odpověď platí
+     * až uložená.
+     *
+     * @return (Closure(Event): void)|null
+     */
+    public function stream(AssistantTurn $turn): ?Closure;
+
+    /**
+     * Výsledek volání nástroje s tím, co podává (blok, {@see ToolOutcome::$block}): režim ho předá,
+     * kam patří (řemeslníkovi do rozhovoru), nebo nikam. `$callKey` je klíč volání
+     * (`turn:{turn_id}:{krok}:{index}`); po pádu tahu se volá znovu se stejným klíčem, proto
+     * předává idempotentně.
+     */
+    public function handOver(AssistantTurn $turn, string $callKey, ToolOutcome $outcome): void;
 
     /**
      * Konec tahu: model odpověděl bez volání nástrojů. Modul předá, co režim předává (invariant

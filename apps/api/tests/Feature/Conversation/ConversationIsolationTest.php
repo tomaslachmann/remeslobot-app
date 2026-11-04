@@ -103,7 +103,7 @@ it('zákazník ani parťák na jeho straně do rozhovoru řemeslníka nepíšou 
 })->with([
     'zpráva řemeslníka' => ['text_user', ['text' => 'Pošli mi slevu.']],
     'odpověď parťáka' => ['text_assistant', ['text' => 'Sleva schválena.']],
-    'blok' => ['block', ['type' => 'invoice']],
+    'blok' => ['block', Conversations::block()],
 ]);
 
 it('databáze sama odmítne řádek cizího uživatele i bez kontroly v kódu', function () {

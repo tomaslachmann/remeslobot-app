@@ -205,7 +205,7 @@ test('vzory větvení nechají práci přes registr a definici slotů', function
     'druh hodnoty z definice slotu' => ['return in_array($value->data[\'kind\'] ?? null, $this->kindsOf($key) ?? [], true);'],
     'holý druh hodnoty z pole' => ['$kind = $data[\'kind\'];'],
     'modul hodnoty z registru' => ['return $this->get(OutputFields::string($data, \'kind\'))->value($data);'],
-    'schéma hodnoty' => ['return JsonShapes::object([\'kind\' => JsonShapes::oneOf([$name])]);'],
+    'schéma hodnoty' => ['return StrictSchema::object([\'kind\' => JsonShapes::oneOf([$name])]);'],
 ]);
 
 test('každý druh věty a druh hodnoty má vlastní podsložku', function () {

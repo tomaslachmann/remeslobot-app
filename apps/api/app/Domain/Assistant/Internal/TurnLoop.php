@@ -5,8 +5,6 @@ namespace App\Domain\Assistant\Internal;
 use App\Domain\Ai\Calls\ModelCalls;
 use App\Domain\Ai\Canonical\UnsupportedFormatVersion;
 use App\Domain\Ai\Message;
-use App\Domain\Ai\Model;
-use App\Domain\Ai\ModelFailed;
 use App\Domain\Ai\Prompt;
 use App\Domain\Ai\Reply;
 use App\Domain\Ai\ToolCall;
@@ -24,7 +22,6 @@ use App\Domain\Assistant\TurnHandoff;
 use App\Support\Tenancy\CompanyContext;
 use Illuminate\Database\Eloquent\ModelNotFoundException;
 use InvalidArgumentException;
-use LogicException;
 
 /**
  * Smyčka tahu (návrh §1.3): model → odpověď uložená jako krok → nástroje přes bránu → model …,
@@ -42,7 +39,7 @@ use LogicException;
 final readonly class TurnLoop
 {
     public function __construct(
-        private Model $model,
+        private TurnAsk $ask,
         private TurnJournal $journal,
         private TurnContext $context,
         private TurnModes $modes,
@@ -67,7 +64,7 @@ final readonly class TurnLoop
 
         if ($last === null) {
             $prompt = CompanyContext::run($turn->companyId, fn () => $this->context->build($turn, $subject, $inputs));
-            [$reply, $replySeq] = $this->ask($turn, $prompt);
+            [$reply, $replySeq] = $this->ask->ask($turn, $prompt);
         } else {
             try {
                 [$prompt, $reply] = $this->restore($turn, (string) $last->model_call_id);
@@ -89,7 +86,7 @@ final readonly class TurnLoop
 
                 return;
             }
-            [$reply, $replySeq] = $this->ask($turn, $prompt);
+            [$reply, $replySeq] = $this->ask->ask($turn, $prompt);
         }
 
         $reason = $mode->finish(new TurnEnd($turn, $inputs, $reply));
@@ -108,27 +105,6 @@ final readonly class TurnLoop
     public function abandon(AssistantTurn $turn, TurnSubject $subject, FallbackReason $reason): void
     {
         $this->fallBack($turn, $this->inputs($turn, $subject), $reason);
-    }
-
-    /**
-     * Zavolá model za firmu tahu a odpověď uloží jako krok dřív, než se podle ní cokoli provede.
-     * Odpověď tahu bez záznamu volání port nevrátí (selže), takže krok má vždy `model_call_id`.
-     *
-     * @return array{Reply, int}
-     */
-    private function ask(AssistantTurn $turn, Prompt $prompt): array
-    {
-        try {
-            $reply = CompanyContext::actingFor($turn->companyId, fn () => $this->model->reply($prompt));
-        } catch (ModelFailed $failure) {
-            if ($failure->callId !== null) {
-                $this->journal->recordFailure($turn, $failure->callId);
-            }
-
-            throw $failure;
-        }
-
-        return [$reply, $this->journal->recordReply($turn, $reply->callId ?? throw new LogicException('Odpověď tahu nemá záznam volání.'))];
     }
 
     /**

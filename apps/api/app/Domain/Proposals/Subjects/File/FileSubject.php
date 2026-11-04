@@ -28,4 +28,9 @@ final readonly class FileSubject implements ProposalSubject
     {
         return FileCustomer::ofFile($id);
     }
+
+    public function ownedBySubjectUser(): bool
+    {
+        return false;
+    }
 }

@@ -190,7 +190,7 @@ it('neznámý subjekt návrh odmítne', function () {
     [$a] = Firmy::dve();
 
     $result = app(DomainProposals::class)->raise(Actor::assistant($a->id), new RaiseProposal(
-        'notice', 'conversation', (string) Str::uuid7(), ['text' => 'x'], 'turn:y:1:0',
+        'notice', 'invoice', (string) Str::uuid7(), ['text' => 'x'], 'turn:y:1:0',
     ));
 
     expect($result->data['code'])->toBe('unknown_subject');

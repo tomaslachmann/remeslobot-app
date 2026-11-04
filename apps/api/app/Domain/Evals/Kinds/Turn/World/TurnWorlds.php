@@ -13,17 +13,24 @@ use RuntimeException;
 /**
  * Zakládá svět běhu ({@see TurnWorld}): pro každý běh novou firmu stejnou akcí jako registrace.
  * Firmy eval běhů v databázi zůstávají (nemažou se); eval běží jen nad vlastní databází
- * ({@see EvalDatabase}).
+ * ({@see EvalDatabase}). Pojistku ověří i tady, nejen příkaz `evals:run`: seed světa zapisuje mimo
+ * běžné cesty aplikace (třeba ověřenou identitu řemeslníka bez přihlášení), takže nad jinou
+ * databází svět nevznikne, ať ho založí kdokoli.
  */
 final readonly class TurnWorlds
 {
     public function __construct(
         private Actions $actions,
         private Inbox $inbox,
+        private EvalDatabase $database,
     ) {}
 
     public function create(string $companyName): TurnWorld
     {
+        $refusal = $this->database->refusal();
+        if ($refusal !== null) {
+            throw new RuntimeException($refusal);
+        }
         $id = (string) Str::uuid7();
         $result = $this->actions->run(Actor::system($id), new CreateCompany('eval-'.Str::lower(Str::random(10)), $companyName));
 

@@ -4,6 +4,7 @@ namespace Tests\Support\Outbound;
 
 use App\Domain\Rooms\Channels\DispatchResult;
 use App\Domain\Rooms\Channels\OutgoingMessage;
+use App\Domain\Rooms\Channels\Recipient;
 use App\Domain\Rooms\Channels\Transport;
 
 /**
@@ -62,5 +63,11 @@ final class TestTransport implements Transport
             'failed' => DispatchResult::failed('not_delivered'),
             default => DispatchResult::unknown(),
         };
+    }
+
+    /** Testovací poskytovatel doručí vždy. */
+    public function reaches(Recipient $recipient): bool
+    {
+        return true;
     }
 }

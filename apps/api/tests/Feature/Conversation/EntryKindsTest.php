@@ -40,8 +40,11 @@ it('neplatný obsah nebo odkazy jsou odmítnutí invalid_entry', function (strin
     'text s odkazem na návrh' => ['text_assistant', ['text' => 'x'], true, false],
     'text jako seznam' => ['text_assistant', ['x'], false, false],
     'blok bez druhu' => ['block', [], false, false],
-    'blok s druhem mimo tvar' => ['block', ['type' => 'Faktura!'], false, false],
-    'blok s obsahem navíc' => ['block', ['type' => 'invoice', 'slots' => []], false, false],
+    'blok s druhem mimo tvar' => ['block', ['type' => 'Faktura!', 'slots' => []], false, false],
+    'blok neznámého druhu' => ['block', ['type' => 'invoice', 'slots' => []], false, false],
+    'blok bez slotů' => ['block', ['type' => 'free_time'], false, false],
+    'blok se sloty mimo schéma' => ['block', ['type' => 'free_time', 'slots' => ['from' => '2026-11-05']], false, false],
+    'blok s obsahem navíc' => ['block', [...Conversations::block(), 'text' => 'x'], false, false],
     'návrh bez odkazu' => ['proposal_ref', [], false, false],
     'návrh s obsahem' => ['proposal_ref', ['text' => 'x'], true, false],
     'návrh s odkazem na krok' => ['proposal_ref', [], true, true],
@@ -62,7 +65,7 @@ it('parťák i systém píší záznamy parťáka a pořadí roste bez mezer', f
         Conversations::append(Actor::tradesman($this->company->id, $this->userId), $this->userId, 'text_user', ['text' => 'Co mám dnes?']),
         Conversations::assistantText($this->company, $this->userId),
         Conversations::append(Actor::system($this->company->id), $this->userId, 'step_ref', [], stepId: $step),
-        Conversations::append($this->assistant, $this->userId, 'block', ['type' => 'invoice']),
+        Conversations::append($this->assistant, $this->userId, 'block', Conversations::block()),
     ];
 
     expect(array_map(fn ($result) => [$result->ok(), $result->data['seq']], $results))->toBe([[true, 1], [true, 2], [true, 3], [true, 4]])

@@ -12,9 +12,11 @@ use App\Domain\Assistant\Modes\TurnMode;
 use App\Domain\Assistant\Modes\TurnScope;
 use App\Domain\Assistant\StructuredTurns;
 use App\Domain\Assistant\Subjects\TurnInputs;
+use App\Domain\Assistant\Tools\ToolOutcome;
 use App\Domain\Assistant\TurnEnd;
 use App\Domain\Dictation\Dictation;
 use App\Domain\Rooms\InitiatedBy;
+use Closure;
 
 /**
  * Režim diktát (návrh §1.5, ADR 0042): živá krystalizace. Vstup je okno finálních segmentů
@@ -86,6 +88,18 @@ final readonly class DictationMode implements TurnMode
     {
         return InitiatedBy::Tradesman;
     }
+
+    /**
+     * Okno diktátu odpovídá strukturovaně podle schématu, ne textem: stream nemá co nést. Změny
+     * slotů dostane telefon ve stavu diktátu po okně.
+     */
+    public function stream(AssistantTurn $turn): ?Closure
+    {
+        return null;
+    }
+
+    /** Nástroje režim nemá, takže ani bloky z nich. */
+    public function handOver(AssistantTurn $turn, string $callKey, ToolOutcome $outcome): void {}
 
     /** Odpověď okna uložil průchod diktátu, režim dál nic nepředává. */
     public function finish(TurnEnd $end): ?FallbackReason

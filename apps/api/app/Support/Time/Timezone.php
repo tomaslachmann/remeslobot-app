@@ -65,6 +65,18 @@ final readonly class Timezone
     }
 
     /**
+     * Celé místní dny od `$first` do `$last` (včetně) jako interval okamžiků: od půlnoci prvního
+     * dne do konce posledního.
+     */
+    public function days(LocalDate $first, LocalDate $last): TimeRange
+    {
+        [$start] = $this->day($first)->occurrences(LocalTime::fromString('00:00'));
+        [, $end] = $this->day($last)->endOccurrences(LocalTime::fromString('24:00'));
+
+        return new TimeRange($start, $end);
+    }
+
+    /**
      * Kanonický IANA název, nebo null, když název pásmo z databáze pásem neoznačuje.
      *
      * Zpětně kompatibilní názvy převádí ICU, takže nezávisí na tom, jestli databáze

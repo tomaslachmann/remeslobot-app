@@ -2,14 +2,16 @@
 
 namespace App\Domain\Conversation\Kinds;
 
+use App\Domain\Conversation\Blocks\Block;
+
 /**
- * Obsah záznamu, jak ho ukáže aplikace: text, nebo druh bloku. Odkazy na návrh a krok jsou
- * na záznamu samém, pro všechny druhy stejně.
+ * Obsah záznamu, jak ho ukáže aplikace: text, nebo blok (druh a sloty). Odkazy na návrh a krok
+ * jsou na záznamu samém, pro všechny druhy stejně.
  */
 final readonly class EntryView
 {
     public function __construct(
         public ?string $text = null,
-        public ?string $blockType = null,
+        public ?Block $block = null,
     ) {}
 }

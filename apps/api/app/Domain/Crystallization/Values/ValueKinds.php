@@ -2,6 +2,7 @@
 
 namespace App\Domain\Crystallization\Values;
 
+use App\Domain\Ai\Schemas\StrictSchema;
 use App\Domain\Crystallization\Output\OutputFields;
 use App\Domain\Crystallization\Schemas\JsonShapes;
 use App\Domain\Crystallization\Slots\SlotValue;
@@ -22,7 +23,7 @@ final class ValueKinds extends NamedRegistry
      */
     public function schema(string $name): array
     {
-        return JsonShapes::object(['kind' => JsonShapes::oneOf([$name]), ...$this->get($name)->properties()]);
+        return StrictSchema::object(['kind' => JsonShapes::oneOf([$name]), ...$this->get($name)->properties()]);
     }
 
     /**

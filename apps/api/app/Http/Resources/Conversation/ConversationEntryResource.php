@@ -6,14 +6,19 @@ use App\Domain\Conversation\ConversationEntry;
 use App\Domain\Conversation\Kinds\EntryKind;
 use App\Domain\Conversation\Kinds\EntryKinds;
 use App\Domain\Conversation\Kinds\EntryView;
+use App\Http\OpenApi\Blocks\ConversationBlock;
 use Illuminate\Http\Request;
 use Illuminate\Http\Resources\Json\JsonResource;
 
 /**
  * Záznam rozhovoru pro aplikaci. Co je v `text` a `block`, říká druh záznamu (`kind`): text
  * řemeslníka a parťáka má `text`, blok má `block`, odkaz na návrh `proposal_id` a na krok deníku
- * `step_id`; ostatní pole jsou null. `author` říká, kdo záznam psal. `seq` je pořadí v rozhovoru
- * napříč dny (kurzor pro dočtení), `date` den firmy, na který záznam patří.
+ * `step_id`; ostatní pole jsou null. Blok má druh (`block.type`) a sloty podle druhu
+ * (`block.slots`); tvar slotů každého druhu je schéma jeho modulu v `app/Domain/Conversation/Blocks`
+ * a kontrakt ho popisuje sjednocením podle `type` (`ConversationBlock`).
+ * `author` říká, kdo záznam psal. `seq` je pořadí v rozhovoru napříč dny (kurzor pro dočtení),
+ * `date` den firmy, na který záznam patří. `turn_id` je tah parťáka, který záznam zapsal (stejné ID
+ * nese stream `turn_event`, záznam nahradí jeho průběžný text); text řemeslníka ho nemá (null).
  *
  * @property ConversationEntry $resource
  */
@@ -21,7 +26,7 @@ final class ConversationEntryResource extends JsonResource
 {
     public static $wrap = null;
 
-    /** @return array{id: string, kind: string, author: 'tradesman'|'assistant', seq: int, date: string, created_at: string, text: string|null, block: array{type: string}|null, proposal_id: string|null, step_id: string|null} */
+    /** @return array{id: string, kind: string, author: 'tradesman'|'assistant', seq: int, date: string, created_at: string, text: string|null, block: array{type: string, slots: array<string, mixed>}|null, proposal_id: string|null, step_id: string|null, turn_id: string|null} */
     public function toArray(Request $request): array
     {
         $entry = $this->resource;
@@ -36,19 +41,18 @@ final class ConversationEntryResource extends JsonResource
             'date' => $entry->local_date,
             'created_at' => $entry->created_at->toIso8601ZuluString('microsecond'),
             'text' => $view->text,
+            /** @var ConversationBlock|null */
             'block' => self::block($view),
             'proposal_id' => $entry->proposal_id,
             'step_id' => $entry->step_id,
+            'turn_id' => $entry->turn_id,
         ];
     }
 
-    /** @return array{type: string}|null */
+    /** @return array{type: string, slots: array<string, mixed>}|null */
     private static function block(EntryView $view): ?array
     {
-        $type = $view->blockType;
-
-        // Přetypování říká odvození kontraktu, že `type` v bloku null není.
-        return $type === null ? null : ['type' => (string) $type];
+        return $view->block === null ? null : ['type' => $view->block->type, 'slots' => $view->block->slots];
     }
 
     /** Modul druhu záznamu (typ návratu pomáhá odvodit tvar kontraktu). */

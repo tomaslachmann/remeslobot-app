@@ -4,18 +4,16 @@ namespace App\Domain\Assistant;
 
 use App\Domain\Ai\Effort;
 use App\Domain\Ai\Message;
-use App\Domain\Ai\Model;
 use App\Domain\Ai\ModelFailed;
 use App\Domain\Ai\OutputSchema;
 use App\Domain\Ai\PrefixSegment;
 use App\Domain\Ai\Prompt;
 use App\Domain\Ai\StopReason;
 use App\Domain\Assistant\Context\AgentVersion;
+use App\Domain\Assistant\Internal\TurnAsk;
 use App\Domain\Assistant\Internal\TurnJournal;
 use App\Domain\Assistant\Internal\TurnState;
 use App\Domain\Assistant\Modes\TurnModes;
-use App\Support\Tenancy\CompanyContext;
-use LogicException;
 use RuntimeException;
 use UnexpectedValueException;
 
@@ -36,7 +34,7 @@ final readonly class StructuredTurns
     public const string ABANDONED = 'abandoned';
 
     public function __construct(
-        private Model $model,
+        private TurnAsk $calls,
         private TurnJournal $journal,
         private TurnModes $modes,
     ) {}
@@ -114,19 +112,7 @@ final readonly class StructuredTurns
      */
     public function ask(AssistantTurn $turn, Prompt $prompt): array
     {
-        try {
-            $reply = CompanyContext::actingFor($turn->companyId, fn () => $this->model->reply($prompt));
-        } catch (ModelFailed $failure) {
-            if ($failure->callId !== null && $this->owns($turn)) {
-                $this->journal->recordFailure($turn, $failure->callId);
-            }
-
-            throw $failure;
-        }
-        if (! $this->owns($turn)) {
-            throw new TurnAbandoned($turn->id);
-        }
-        $this->journal->recordReply($turn, $reply->callId ?? throw new LogicException('Odpověď tahu nemá záznam volání.'));
+        [$reply] = $this->calls->ask($turn, $prompt, fn (): bool => $this->owns($turn));
 
         if ($reply->stopReason !== StopReason::EndTurn) {
             throw new UnexpectedValueException("Model neodpověděl podle schématu (stop_reason {$reply->stopReason->value}).");

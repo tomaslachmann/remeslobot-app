@@ -233,6 +233,7 @@ return [
         'segments.*.text' => 'text segmentu',
         'segments.*.start_ms' => 'začátek segmentu',
         'segments.*.end_ms' => 'konec segmentu',
+        'channel' => 'kanál',
         'Idempotency-Key' => 'klíč požadavku',
     ],
 ];

@@ -14,9 +14,11 @@ use App\Domain\Conversation\Kinds\TextBody;
  */
 final readonly class TextAssistantKind implements EntryKind
 {
+    public const string NAME = 'text_assistant';
+
     public function name(): string
     {
-        return 'text_assistant';
+        return self::NAME;
     }
 
     public function author(): EntryAuthor

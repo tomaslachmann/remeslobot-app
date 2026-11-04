@@ -18,6 +18,7 @@ use App\Domain\Proposals\TurnKey;
  * `turn:{turn_id}:{krok}:{index}`. Po obnově se rozhodnutí bere z kroku (brána znovu
  * nerozhoduje) a volání se provede znovu se stejným klíčem: čtecí nástroj čte aktuální stav,
  * zápisový dostane uložený výsledek z `Actions::run`. Chybějící krok `tool_result` se doplní.
+ * Co volání podává (blok), předá režim ({@see TurnMode::handOver()}) se stejným klíčem.
  *
  * Strop volání režimu platí i uvnitř odpovědi (návrh §1.7: odpověď se vždy ověří lokálně):
  * volání nad zbývající rozpočet a v režimu bez paralelních volání každé další volání téže
@@ -74,8 +75,9 @@ final readonly class ToolCalls
     private function apply(AssistantTurn $turn, TurnMode $mode, int $replySeq, int $index, ToolCall $call, GateVerdict $verdict, TurnSteps $steps): ToolResult
     {
         $started = hrtime(true);
-        $outcome = $this->decisions->get($verdict->decision)
-            ->apply($call, new ToolRun($turn, TurnKey::call($turn->id, $replySeq, $index), $mode->actor($turn)->under($verdict->ceiling)), $verdict);
+        $key = TurnKey::call($turn->id, $replySeq, $index);
+        $outcome = $this->decisions->get($verdict->decision)->apply($call, new ToolRun($turn, $key, $mode->actor($turn)->under($verdict->ceiling)), $verdict);
+        $mode->handOver($turn, $key, $outcome);
 
         if (! $steps->hasResult($replySeq, $index)) {
             $this->journal->recordResult($turn, $replySeq, $index, $call, $outcome, (int) round((hrtime(true) - $started) / 1_000_000));

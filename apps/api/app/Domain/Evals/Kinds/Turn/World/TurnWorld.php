@@ -2,6 +2,8 @@
 
 namespace App\Domain\Evals\Kinds\Turn\World;
 
+use App\Domain\Evals\Kinds\Turn\World\Subjects\Room\RoomWorldSubject;
+use App\Domain\Evals\Kinds\Turn\World\Subjects\WorldSubject;
 use App\Domain\Rooms\Inbox;
 use App\Domain\Rooms\IncomingMessage;
 use App\Domain\Rooms\MessageDirection;
@@ -14,15 +16,16 @@ use RuntimeException;
 
 /**
  * Svět jednoho běhu případu nad databází: vlastní nová firma (data jiných běhů pod RLS nevidí)
- * a místnost, ve které píše zákazník. Zprávy zákazníka jdou přes `Inbox` jako od poskytovatele
- * kanálu; zprávy jednoho běhu bez odesílatele (skryté číslo) drží v jedné místnosti klíč rozhovoru.
+ * a subjekt, nad kterým běží tahy ({@see WorldSubject}): místnost, ve které píše zákazník, nebo
+ * rozhovor řemeslníka. Zprávy zákazníka jdou přes `Inbox` jako od poskytovatele kanálu; zprávy
+ * jednoho běhu bez odesílatele (skryté číslo) drží v jedné místnosti klíč rozhovoru.
  */
 final class TurnWorld
 {
     /** Poskytovatel příchozích zpráv eval sady (s ID zprávy ji určuje jednoznačně). */
     public const string PROVIDER = 'eval';
 
-    private ?string $roomId = null;
+    private ?WorldSubject $subject = null;
 
     /** @var array{channel: string, from: string|null}|null kudy zákazník psal naposledy */
     private ?array $sender = null;
@@ -58,10 +61,11 @@ final class TurnWorld
         if ($received->roomId === null) {
             throw new RuntimeException(sprintf('Zprávu kanálem %s Inbox nepřijal: %s.', $channel, $received->rejected ?? $received->excludedBy ?? 'neznámý důvod'));
         }
-        if ($this->roomId !== null && $received->roomId !== $this->roomId) {
+        $room = new RoomWorldSubject($received->roomId);
+        if ($this->subject !== null && ! self::same($this->subject, $room)) {
             throw new RuntimeException(sprintf('Zpráva kanálem %s přišla do jiné místnosti než první zpráva případu: tahy i simulovaný zákazník běží nad jednou místností, `fixtures.messages` mají být od jednoho zákazníka.', $channel));
         }
-        $this->roomId = $received->roomId;
+        $this->subject = $room;
         $this->sender = ['channel' => $channel, 'from' => $from];
     }
 
@@ -73,36 +77,50 @@ final class TurnWorld
         $this->receive($sender['channel'], $sender['from'], $body);
     }
 
-    public function room(): string
+    /**
+     * Otevře subjekt tahů (seed, který začne rozhovor). Druhý jiný subjekt je chyba případu:
+     * tahy, soudce i simulovaný zákazník běží nad jedním.
+     */
+    public function open(WorldSubject $subject): void
     {
-        return $this->roomId ?? throw new LogicException('Případ nemá žádnou zprávu zákazníka (`fixtures.messages`).');
+        if ($this->subject !== null && ! self::same($this->subject, $subject)) {
+            throw new RuntimeException(sprintf('Případ začíná dva rozhovory (%s a %s): tahy běží nad jedním subjektem.', $this->subject->type(), $subject->type()));
+        }
+        $this->subject = $subject;
+    }
+
+    public function subject(): WorldSubject
+    {
+        return $this->subject ?? throw new LogicException('Případ nezačíná žádný rozhovor (`fixtures.messages` nebo `fixtures.tradesman_messages`).');
     }
 
     /**
-     * Rozhovor v místnosti od nejstarší zprávy: kdo psal (`customer`, `assistant`, `tradesman`),
-     * kanál a text. Odchozí zprávy jsou, jak by je dostal zákazník (s oznámením AI z odeslání).
+     * Rozhovor subjektu od nejstaršího záznamu ({@see WorldSubject::transcript()}).
      *
      * @return list<array{from: string, channel: string, body: string}>
      */
     public function transcript(): array
     {
-        return $this->read(fn () => array_values(RoomMessage::query()->where('room_id', $this->room())
-            ->orderBy('created_at')->orderBy('id')->get()
-            ->map(fn (RoomMessage $message) => ['from' => $message->author_kind->value, 'channel' => $message->channel, 'body' => $message->body])
-            ->all()));
+        return $this->subject()->transcript($this);
     }
 
     /**
-     * Poslední odchozí zpráva místnosti (zákazníkovi), nebo `null`.
+     * Poslední odchozí zpráva zákazníkovi ve firmě běhu (kterékoli místnosti; v případu nad
+     * místností je jen jedna), nebo `null`.
      *
      * @return array{channel: string, body: string}|null
      */
     public function lastOutbound(): ?array
     {
-        $message = $this->read(fn () => RoomMessage::query()->where('room_id', $this->room())
+        $message = $this->read(fn () => RoomMessage::query()
             ->where('direction', MessageDirection::Outbound)->orderByDesc('created_at')->orderByDesc('id')->first());
 
         return $message === null ? null : ['channel' => $message->channel, 'body' => $message->body];
+    }
+
+    private static function same(WorldSubject $a, WorldSubject $b): bool
+    {
+        return $a->type() === $b->type() && $a->id() === $b->id();
     }
 
     /**

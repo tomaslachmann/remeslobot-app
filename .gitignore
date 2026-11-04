@@ -1,6 +1,7 @@
 /*
 !/.gitignore
 !/.npmrc
+!/.env.example
 !/.github/
 !/CONTEXT.md
 !/CLAUDE.md

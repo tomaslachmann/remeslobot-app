@@ -4,6 +4,7 @@ namespace App\Domain\Rooms\Outbound;
 
 use App\Domain\Actions\Rejection;
 use App\Domain\Company\Persona\AssistantPersona;
+use App\Domain\Rooms\AuthorKind;
 use App\Domain\Rooms\Outbound\Windows\Company\CompanyWindow;
 use Carbon\CarbonImmutable;
 
@@ -48,6 +49,12 @@ final readonly class ApprovedReply implements OutboundContent
     public function partOfConversation(): bool
     {
         return false;
+    }
+
+    /** Odpověď složil parťák; řemeslník ji jen schválil. */
+    public function author(): AuthorKind
+    {
+        return AuthorKind::Assistant;
     }
 
     public function sendWindow(): string

@@ -480,6 +480,9 @@ export interface paths {
          * Místnost: člověk, se kterým se v ní mluví, a zakázky, na které jde historii zúžit
          * @description Zakázky jsou všechny zakázky člověka místnosti (i uzavřené) a zakázky, o kterých se
          *     v místnosti mluvilo, od nejnovější. Místnost bez člověka (skryté číslo) má `person` null.
+         *     `channels` jsou kanály, kterými jde zákazníkovi teď napsat (bez hovoru a bez kanálů, kterými
+         *     zpráva nedojde). `reply_channel` je výchozí z nich, kanál, kterým zákazník psal naposledy;
+         *     null, když jím teď doručit nejde nebo zákazník nic nenapsal.
          */
         get: operations["companies.rooms.show"];
         put?: never;
@@ -507,7 +510,19 @@ export interface paths {
          */
         get: operations["companies.rooms.messages"];
         put?: never;
-        post?: never;
+        /**
+         * Píšu sám: řemeslník napíše zákazníkovi sám, bez parťáka
+         * @description Text odejde přesně tak, jak přišel, ani o znak jinak (bez ořezu mezer i oznámení AI), pod
+         *     jménem řemeslníka (`author_kind` `tradesman`). Do stropu zpráv, které parťák zahajuje, se
+         *     nepočítá a tiché hodiny ho nedrží. `channel` vybere kanál z `channels` místnosti; bez něj
+         *     jde zpráva kanálem, kterým zákazník psal naposledy (`reply_channel` místnosti). Odpověď
+         *     (201) je zařazená zpráva ve tvaru historie: mailem a SMS odejde po minutě na vrácení,
+         *     výlohou hned. Kanál mimo nabídku (i výchozí, kterým doručit nejde) je odmítnutí
+         *     `unreachable_channel`, kanál hovoru `spoken_in_call`, neznámý kanál `unknown_channel`,
+         *     místnost bez zprávy od zákazníka `no_reply_channel`. Opakovaný požadavek se stejným
+         *     `Idempotency-Key` zprávu nepošle znovu a vrátí tutéž (201).
+         */
+        post: operations["companies.rooms.messages.write"];
         delete?: never;
         options?: never;
         head?: never;
@@ -663,6 +678,11 @@ export interface components {
             /** @description Znění v Markdownu. */
             content: string;
         };
+        /**
+         * ConversationBlock
+         * @description Blok v rozhovoru; druh je `type`, tvar `slots` určuje modul druhu.
+         */
+        ConversationBlock: components["schemas"]["ScheduleDayBlock"] | components["schemas"]["ScheduleWeekBlock"] | components["schemas"]["ScheduleMonthBlock"] | components["schemas"]["FreeTimeBlock"] | components["schemas"]["VisitsBlock"];
         /** ConversationDayResource */
         ConversationDayResource: {
             date: string;
@@ -694,11 +714,10 @@ export interface components {
             date: string;
             created_at: string;
             text: string | null;
-            block: {
-                type: string;
-            } | null;
+            block: components["schemas"]["ConversationBlock"] | null;
             proposal_id: string | null;
             step_id: string | null;
+            turn_id: string | null;
         };
         /** ConversationSeenResource */
         ConversationSeenResource: {
@@ -770,6 +789,23 @@ export interface components {
         EconomicActivityResource: {
             code: string;
             name: string | null;
+        };
+        /** FreeTimeBlock */
+        FreeTimeBlock: {
+            /**
+             * @description discriminator enum property added by openapi-typescript
+             * @enum {string}
+             */
+            type: "free_time";
+            slots: {
+                from: string;
+                to: string;
+                windows: {
+                    start: string;
+                    end: string;
+                }[];
+                unknown: ("busy_time" | "absence")[];
+            };
         };
         /** IdentityRequest */
         IdentityRequest: {
@@ -947,6 +983,69 @@ export interface components {
                 initial: string | null;
             } | null;
             jobs: components["schemas"]["RoomJobResource"][];
+            channels: string[];
+            reply_channel: string | null;
+        };
+        /** ScheduleDayBlock */
+        ScheduleDayBlock: {
+            /**
+             * @description discriminator enum property added by openapi-typescript
+             * @enum {string}
+             */
+            type: "schedule_day";
+            slots: {
+                date: string;
+                appointments: {
+                    appointment_id: string;
+                    start: string;
+                    end: string;
+                    kind: string;
+                    state: string;
+                    customer: string | null;
+                    job: string;
+                }[];
+            };
+        };
+        /** ScheduleMonthBlock */
+        ScheduleMonthBlock: {
+            /**
+             * @description discriminator enum property added by openapi-typescript
+             * @enum {string}
+             */
+            type: "schedule_month";
+            slots: {
+                month: string;
+                appointments: {
+                    appointment_id: string;
+                    start: string;
+                    end: string;
+                    kind: string;
+                    state: string;
+                    customer: string | null;
+                    job: string;
+                }[];
+            };
+        };
+        /** ScheduleWeekBlock */
+        ScheduleWeekBlock: {
+            /**
+             * @description discriminator enum property added by openapi-typescript
+             * @enum {string}
+             */
+            type: "schedule_week";
+            slots: {
+                from: string;
+                to: string;
+                appointments: {
+                    appointment_id: string;
+                    start: string;
+                    end: string;
+                    kind: string;
+                    state: string;
+                    customer: string | null;
+                    job: string;
+                }[];
+            };
         };
         /**
          * SeenRequest
@@ -1024,6 +1123,35 @@ export interface components {
             errors: {
                 [key: string]: string[];
             };
+        };
+        /** VisitsBlock */
+        VisitsBlock: {
+            /**
+             * @description discriminator enum property added by openapi-typescript
+             * @enum {string}
+             */
+            type: "visits";
+            slots: {
+                customer: string;
+                visits: {
+                    appointment_id: string;
+                    start: string;
+                    end: string;
+                    kind: string;
+                    state: string;
+                    customer: string | null;
+                    job: string;
+                }[];
+            };
+        };
+        /**
+         * WriteRoomMessageRequest
+         * @description „Píšu sám“ (#180): text, který řemeslník zákazníkovi napsal, beze změny, a kanál, který
+         *     vybral z nabídky místnosti (bez něj výchozí). Kanál mimo nabídku odmítne doména.
+         */
+        WriteRoomMessageRequest: {
+            text: string;
+            channel?: string | null;
         };
     };
     responses: {
@@ -1887,6 +2015,47 @@ export interface operations {
             401: components["responses"]["AuthenticationException"];
             404: components["responses"]["NotFoundHttpException"];
             422: components["responses"]["ValidationException"];
+        };
+    };
+    "companies.rooms.messages.write": {
+        parameters: {
+            query?: never;
+            header: {
+                /** @description UUIDv7 z telefonu, stejný pro každé opakování téže akce. Opakovaný požadavek se stejným klíčem akci neprovede znovu a vrátí původní výsledek. */
+                "Idempotency-Key": string;
+            };
+            path: {
+                company: string;
+                room: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["WriteRoomMessageRequest"];
+            };
+        };
+        responses: {
+            /** @description `RoomMessageResource` */
+            201: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["RoomMessageResource"];
+                };
+            };
+            401: components["responses"]["AuthenticationException"];
+            404: components["responses"]["NotFoundHttpException"];
+            /** @description Neplatný vstup (`errors`) nebo odmítnutí s kódem (`code`). */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ValidationError"] | components["schemas"]["Rejection"];
+                };
+            };
         };
     };
     "auth.sign-in": {

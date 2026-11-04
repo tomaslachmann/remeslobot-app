@@ -29,4 +29,9 @@ final readonly class AppointmentSubject implements ProposalSubject
     {
         return AppointmentCustomer::ofAppointment($id);
     }
+
+    public function ownedBySubjectUser(): bool
+    {
+        return false;
+    }
 }

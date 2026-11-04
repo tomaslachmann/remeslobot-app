@@ -58,7 +58,7 @@ it('strop volání a paralelní volání registrovaných režimů: zákazník 5 
  * (#226, #284/#261, #48).
  */
 const MODE_TOOLS = [
-    'tradesman' => ['ask_tradesman'],
+    'tradesman' => ['ask_tradesman', 'day_schedule', 'free_time', 'month_schedule', 'visits', 'week_schedule'],
     'customer' => ['ask_tradesman', 'hold_appointment', 'job_status', 'note_from_customer', 'open_jobs'],
     'phone' => ['ask_tradesman', 'hold_appointment', 'job_status', 'note_from_customer', 'open_jobs'],
     'watcher' => ['ask_tradesman'],

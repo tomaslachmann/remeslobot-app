@@ -3,6 +3,7 @@
 namespace App\Domain\Crystallization\Schemas;
 
 use App\Domain\Ai\OutputSchema;
+use App\Domain\Ai\Schemas\StrictSchema;
 use App\Domain\Crystallization\Delta\Delta;
 use App\Domain\Crystallization\Delta\SlotChange;
 use App\Domain\Crystallization\Discards\DiscardedEntry;
@@ -30,7 +31,7 @@ final readonly class Router
     {
         $who = array_map($this->values->schema(...), $this->whoKinds());
 
-        return JsonShapes::output(self::NAME, JsonShapes::object([
+        return JsonShapes::output(self::NAME, StrictSchema::object([
             'sentence_kind' => JsonShapes::oneOf($this->kinds->names()),
             SentenceSlots::WHO => ['anyOf' => [...$who, ['type' => 'null']]],
         ]));

@@ -4,7 +4,8 @@ use Tests\Support\Compose\ComposeFile;
 
 it('image API sdílí všechny checkouty: jméno nezávisí na projektu, tag i kontrola buildu jsou otisk Dockerfile', function () {
     $fingerprint = substr((string) hash_file('sha256', base_path('Dockerfile')), 0, 12);
-    $fromCode = array_filter(ComposeFile::services(), fn (array $service) => isset($service['build']));
+    // Služby z kódu API; gateway má vlastní image (apps/gateway/Dockerfile).
+    $fromCode = array_filter(ComposeFile::services(), fn (array $service) => ($service['build']['context'] ?? null) === './apps/api');
 
     expect(array_keys($fromCode))->toContain('setup', 'api', 'test', 'events');
     foreach ($fromCode as $name => $service) {

@@ -6,6 +6,8 @@ services:
     ports: !reset []
   api:
     ports: !reset []
+  gateway:
+    ports: !reset []
 
   # Runner jobu z ci.yml (náhrada ubuntu-latest, docker/ci-local/runner). Checkout i gitový
   # adresář repa jsou na stejné cestě jako na hostiteli, aby v kontejneru fungoval git worktree.

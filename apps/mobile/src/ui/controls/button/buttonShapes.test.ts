@@ -10,6 +10,7 @@ it.each([
   const form = buttonShapes.pill(size);
 
   expect(form.frame.minHeight).toBe(height);
+  expect(form.padding).toEqual({ horizontal: controlSizes[size].paddingHorizontal });
   expect(form.hitSlop).toBe(slop);
   expect(height + 2 * form.hitSlop).toBeGreaterThanOrEqual(minimumTouchTarget);
 });

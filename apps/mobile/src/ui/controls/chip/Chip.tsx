@@ -2,7 +2,8 @@ import { Pressable, StyleSheet, Text } from 'react-native';
 import { Icon } from '../../icon/Icon';
 import type { IconName } from '../../icon/icons';
 import { choiceSizes, opacity, radii, spacing, textColorStyle, typography } from '../../theme';
-import { choiceAccessibilityState, choiceFrameStyle, choiceLook } from '../choice/choiceLooks';
+import { choiceAccessibilityState, choiceLook } from '../choice/choiceLooks';
+import { frameStyle } from '../frame/frameStyle';
 
 type Props = { label: string; selected: boolean; onToggle: () => void; icon?: IconName; disabled?: boolean };
 
@@ -21,7 +22,7 @@ export function Chip({ label, selected, onToggle, icon, disabled = false }: Prop
       accessibilityState={choiceAccessibilityState(selected, disabled)}
       disabled={disabled}
       onPress={onToggle}
-      style={[styles.chip, choiceFrameStyle(look), disabled && styles.disabled]}
+      style={[styles.chip, frameStyle(look, chipPadding), disabled && styles.disabled]}
     >
       {glyph ? <Icon name={glyph} size={choiceSizes.chipIconSize} tint={look.label} /> : null}
       <Text style={[styles.label, textColorStyle(look.label)]}>{label}</Text>
@@ -29,11 +30,12 @@ export function Chip({ label, selected, onToggle, icon, disabled = false }: Prop
   );
 }
 
+/** Odsazení obsahu čipu; okraj nezapnutého čipu v něm započte `frameStyle`, čip tak nemění šířku. */
+const chipPadding = { start: choiceSizes.chipPaddingStart, end: choiceSizes.chipPaddingEnd };
+
 const styles = StyleSheet.create({
   chip: {
     minHeight: choiceSizes.chipHeight,
-    paddingStart: choiceSizes.chipPaddingStart,
-    paddingEnd: choiceSizes.chipPaddingEnd,
     borderRadius: radii.pill,
     flexDirection: 'row',
     alignItems: 'center',

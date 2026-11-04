@@ -38,6 +38,8 @@ export const iconButtonKinds = {
     icon: 'stop',
     label: 'Zastavit nahrávání',
     background: colors.bara.ember,
+    // Při stisku zůstává Žár: tmavší Žár návrh nemá a vymyšlený odstín by byl nová barva Báry
+    // mimo paletu (8a).
     pressedBackground: colors.bara.ember,
     tint: colors.text.onInk,
     halo: { fill: colors.bara.ember, width: iconButtonSizes.recording.halo },

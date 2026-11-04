@@ -1,7 +1,8 @@
 import { useState } from 'react';
 import { StyleSheet, Text, TextInput, View } from 'react-native';
 import { codeSizes, colors, opacity, radii, spacing, typography } from '../../theme';
-import { codeCells, codeDigits } from './codeCells';
+import { codeCells } from './codeCells';
+import { codeInputProps } from './codeInputProps';
 
 type Props = {
   /** Co pole chce („Kód z SMS“); čte ho čtečka. */
@@ -15,30 +16,26 @@ type Props = {
 /**
  * Kód z SMS po číslicích (návrh „Kód z SMS“): políčka 44 × 56, aktivní má okraj inkoustem.
  * Píše se do jednoho skrytého pole nad políčky, takže iOS i Android nabídnou kód z SMS
- * z klávesnice a čtečka čte jedno pole s celým kódem.
+ * z klávesnice a čtečka čte jedno pole s celým kódem; políčka jsou pro ni skrytá.
  */
 export function CodeInput({ label, value, onChange, length, autoFocus }: Props) {
   const [focused, setFocused] = useState(false);
 
   return (
-    <View style={styles.row}>
-      {codeCells(value, length, focused).map((cell, index) => (
-        <View key={index} style={[styles.cell, cell.active && styles.active]}>
-          <Text style={styles.digit}>{cell.digit}</Text>
-        </View>
-      ))}
+    <View style={styles.field}>
+      <View accessibilityElementsHidden importantForAccessibility="no-hide-descendants" style={styles.row}>
+        {codeCells(value, length, focused).map((cell, index) => (
+          <View key={index} style={[styles.cell, cell.active && styles.active]}>
+            <Text style={styles.digit}>{cell.digit}</Text>
+          </View>
+        ))}
+      </View>
       <TextInput
-        accessibilityLabel={label}
+        {...codeInputProps({ label, length, onChange })}
         value={value}
-        onChangeText={(text) => onChange(codeDigits(text, length))}
         onFocus={() => setFocused(true)}
         onBlur={() => setFocused(false)}
-        keyboardType="number-pad"
-        textContentType="oneTimeCode"
-        autoComplete="sms-otp"
-        maxLength={length}
         autoFocus={autoFocus}
-        caretHidden
         style={styles.input}
       />
     </View>
@@ -46,7 +43,8 @@ export function CodeInput({ label, value, onChange, length, autoFocus }: Props) 
 }
 
 const styles = StyleSheet.create({
-  row: { flexDirection: 'row', gap: spacing.s, alignSelf: 'flex-start' },
+  field: { alignSelf: 'flex-start' },
+  row: { flexDirection: 'row', gap: spacing.sm },
   cell: {
     width: codeSizes.width,
     height: codeSizes.height,

@@ -1,15 +1,18 @@
-import { Switch as NativeSwitch, StyleSheet } from 'react-native';
-import { colors } from '../../theme';
+import { StyleSheet, View } from 'react-native';
+import { colors, radii, switchSizes } from '../../theme';
 import { ToggleRow } from '../toggleRow/ToggleRow';
+import { switchLook } from './switchLooks';
 
 type Props = { label: string; value: boolean; disabled?: boolean; onToggle: () => void };
 
 /**
- * Přepínač s textem přes celou šířku řádku (návrh „Zaškrtávátko · přepínač“): systémový
- * přepínač 51 × 31 s dráhou z tokenů, zapnutý inkoust, vypnutý šedá dráha. Ťuká se na celý
- * řádek; čtečka čte řádek, samotný přepínač je pro ni skrytý, ať nezazní dvakrát.
+ * Přepínač s textem přes celou šířku řádku (návrh „Zaškrtávátko · přepínač“): vlastní dráha
+ * 51 × 31 s jezdcem 27 z tokenů, stejná na iOS i Androidu. Ťuká se na celý řádek a čtečka
+ * ho čte jako jeden přepínač s textem a stavem; dráha je jen kresba.
  */
 export function Switch({ label, value, disabled = false, onToggle }: Props) {
+  const look = switchLook(value);
+
   return (
     <ToggleRow
       role="switch"
@@ -18,20 +21,22 @@ export function Switch({ label, value, disabled = false, onToggle }: Props) {
       disabled={disabled}
       onToggle={onToggle}
       trailing={
-        <NativeSwitch
-          accessibilityElementsHidden
-          importantForAccessibility="no-hide-descendants"
-          value={value}
-          disabled={disabled}
-          onValueChange={onToggle}
-          trackColor={{ false: colors.fill.track, true: colors.fill.ink }}
-          ios_backgroundColor={colors.fill.track}
-          thumbColor={colors.fill.paper}
-          style={styles.switch}
-        />
+        <View style={[styles.track, { backgroundColor: look.track, justifyContent: look.thumbSide }]}>
+          <View style={[styles.thumb, { boxShadow: look.thumbShadow }]} />
+        </View>
       }
     />
   );
 }
 
-const styles = StyleSheet.create({ switch: { flexShrink: 0 } });
+const styles = StyleSheet.create({
+  track: {
+    width: switchSizes.width,
+    height: switchSizes.height,
+    padding: switchSizes.padding,
+    borderRadius: radii.pill,
+    flexDirection: 'row',
+    flexShrink: 0,
+  },
+  thumb: { width: switchSizes.thumb, height: switchSizes.thumb, borderRadius: radii.pill, backgroundColor: colors.fill.paper },
+});

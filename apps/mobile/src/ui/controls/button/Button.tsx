@@ -1,8 +1,10 @@
-import { ActivityIndicator, Pressable, StyleSheet, Text, View } from 'react-native';
+import { Pressable, StyleSheet, Text } from 'react-native';
 import { Icon } from '../../icon/Icon';
 import type { IconName } from '../../icon/icons';
-import { opacity, spacing, textColorStyle, type ControlSize } from '../../theme';
-import { buttonAccessibilityState, buttonFrameStyle, buttonLook } from './buttonLook';
+import { textColorStyle, type ControlSize } from '../../theme';
+import { frameStyle } from '../frame/frameStyle';
+import { BusyContent } from './BusyContent';
+import { buttonAccessibilityState, buttonLook } from './buttonLook';
 import { buttonShapes } from './buttonShapes';
 import { buttonVariants, type ButtonVariantName } from './buttonVariants';
 
@@ -11,7 +13,7 @@ type Props = {
   onPress: () => void;
   variant?: ButtonVariantName;
   size?: ControlSize;
-  /** Ikona vlevo od popisku (Navigovat, Stáhnout, Apple, Google). */
+  /** Ikona vlevo od popisku (Navigovat, Stáhnout). */
   icon?: IconName;
   disabled?: boolean;
   busy?: boolean;
@@ -39,16 +41,13 @@ export function Button({ label, onPress, variant = 'primary', size = 'L', icon, 
       hitSlop={form.hitSlop}
       onPress={onPress}
       testOnly_pressed={testOnly_pressed}
-      style={({ pressed }) => [styles.button, form.frame, buttonFrameStyle(lookOf(pressed))]}
+      style={({ pressed }) => [styles.button, form.frame, frameStyle(lookOf(pressed), form.padding)]}
     >
       {({ pressed }) => (
-        <>
-          <View style={[styles.content, busy && styles.hidden]}>
-            {icon ? <Icon name={icon} size={form.iconSize} tint={lookOf(pressed).label} /> : null}
-            <Text style={[form.label, styles.label, textColorStyle(lookOf(pressed).label)]}>{label}</Text>
-          </View>
-          {busy ? <ActivityIndicator style={StyleSheet.absoluteFill} {...textColorStyle(lookOf(pressed).label)} /> : null}
-        </>
+        <BusyContent busy={busy} tint={lookOf(pressed).label}>
+          {icon ? <Icon name={icon} size={form.iconSize} tint={lookOf(pressed).label} /> : null}
+          <Text style={[form.label, styles.label, textColorStyle(lookOf(pressed).label)]}>{label}</Text>
+        </BusyContent>
       )}
     </Pressable>
   );
@@ -56,7 +55,5 @@ export function Button({ label, onPress, variant = 'primary', size = 'L', icon, 
 
 const styles = StyleSheet.create({
   button: { alignItems: 'center', justifyContent: 'center' },
-  content: { flexDirection: 'row', alignItems: 'center', gap: spacing.s },
   label: { textAlign: 'center', flexShrink: 1 },
-  hidden: { opacity: opacity.hidden },
 });

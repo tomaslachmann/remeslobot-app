@@ -1,6 +1,7 @@
 import { Platform } from 'react-native';
 import { GoogleOneTapSignIn, isCancelledResponse, isNoSavedCredentialFoundResponse, isSuccessResponse } from 'react-native-nitro-google-signin';
 import type { ProviderMethod } from '../ProviderMethod';
+import { GoogleSignInButton } from './GoogleSignInButton';
 
 /**
  * ID OAuth klientů z Google Cloud Console. Bez nich je Google vypnutý (tlačítko se neukáže),
@@ -16,8 +17,7 @@ const iosClientId = process.env.EXPO_PUBLIC_GOOGLE_IOS_CLIENT_ID ?? '';
  */
 export const googleMethod: ProviderMethod = {
   name: 'google',
-  label: 'Pokračovat přes Google',
-  icon: 'googleLogo',
+  SignInButton: GoogleSignInButton,
   isAvailable: async () => webClientId !== '' && (Platform.OS !== 'ios' || iosClientId !== ''),
   async requestIdToken(hashedNonce) {
     GoogleOneTapSignIn.configure({ webClientId, iosClientId: iosClientId === '' ? null : iosClientId, nonce: hashedNonce });

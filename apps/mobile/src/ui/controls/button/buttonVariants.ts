@@ -1,14 +1,12 @@
-import { colors, outlineWidths, type FillColor, type LineColor, type TextColor } from '../../theme';
+import { colors, outlineWidths, type TextColor } from '../../theme';
+import type { FrameLook, Outline } from '../frame/frameStyle';
 import type { ButtonShapeName } from './buttonShapes';
 
-/** Obrys tlačítka: barva okraje a jeho šířka. */
-export type ButtonOutline = { readonly line: LineColor; readonly width: number };
-
 /**
- * Vzhled tlačítka v jednom stavu. Podklad `null` je odkaz bez plochy (stojí na papíru),
- * text je jen barva textu, okraj jen barva okraje.
+ * Vzhled tlačítka v jednom stavu: rám (podklad `null` je odkaz bez plochy, stojí na papíru)
+ * a barva popisku.
  */
-export type ButtonLook = { readonly background: FillColor | null; readonly label: TextColor; readonly outline: ButtonOutline | null };
+export type ButtonLook = FrameLook & { readonly label: TextColor };
 
 /** Vzhled varianty v klidu, při stisku a vypnuté. */
 export type ButtonLooks = { readonly idle: ButtonLook; readonly pressed: ButtonLook; readonly disabled: ButtonLook };
@@ -16,7 +14,7 @@ export type ButtonLooks = { readonly idle: ButtonLook; readonly pressed: ButtonL
 /** Varianta tlačítka: tvar (pilulka, nebo podtržený odkaz) a vzhled ve stavech. */
 export type ButtonVariant = ButtonLooks & { readonly shape: ButtonShapeName };
 
-const strong = (width: number): ButtonOutline => ({ line: colors.line.strong, width });
+const strong = (width: number): Outline => ({ line: colors.line.strong, width });
 
 /**
  * Registr variant tlačítka podle návrhu („Tlačítka“: čtyři typy, nic jiného). Tlačítka jsou

@@ -1,4 +1,3 @@
-import type { ViewStyle } from 'react-native';
 import type { ButtonLook, ButtonLooks } from './buttonVariants';
 
 type ButtonState = { readonly disabled: boolean; readonly busy: boolean; readonly pressed: boolean };
@@ -14,11 +13,6 @@ export function buttonLook(looks: ButtonLooks, { disabled, busy, pressed }: Butt
   }
 
   return pressed && !busy ? looks.pressed : looks.idle;
-}
-
-/** Podklad a okraj vzhledu jako styl; odkaz bez podkladu a okraje zůstane průhledný. */
-export function buttonFrameStyle({ background, outline }: ButtonLook): ViewStyle {
-  return { backgroundColor: background ?? undefined, borderWidth: outline?.width ?? 0, borderColor: outline?.line };
 }
 
 /**

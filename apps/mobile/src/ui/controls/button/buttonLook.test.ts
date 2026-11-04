@@ -1,6 +1,5 @@
 import { expect, it } from 'vitest';
-import { colors } from '../../theme';
-import { buttonAccessibilityState, buttonFrameStyle, buttonLook } from './buttonLook';
+import { buttonAccessibilityState, buttonLook } from './buttonLook';
 import { buttonVariants } from './buttonVariants';
 
 const variants = Object.entries(buttonVariants);
@@ -24,13 +23,4 @@ it.each([
   [{ disabled: false, busy: false }, { disabled: false, busy: false }],
 ])('vypnuté i „pracuju“ stisk nepustí a čtečka je hlásí jako nedostupné (%o)', (input, state) => {
   expect(buttonAccessibilityState(input)).toEqual(state);
-});
-
-it('odkaz nemá podklad ani okraj, outline má okraj z registru', () => {
-  expect(buttonFrameStyle(buttonVariants.link.idle)).toEqual({ backgroundColor: undefined, borderWidth: 0, borderColor: undefined });
-  expect(buttonFrameStyle(buttonVariants.outline.pressed)).toEqual({
-    backgroundColor: colors.fill.surfaceSoft,
-    borderWidth: 2,
-    borderColor: colors.line.strong,
-  });
 });

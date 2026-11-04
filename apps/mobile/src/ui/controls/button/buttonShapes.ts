@@ -1,8 +1,18 @@
 import type { TextStyle, ViewStyle } from 'react-native';
 import { controlSizes, minimumTouchTarget, radii, typography, type ControlSize } from '../../theme';
+import type { FramePadding } from '../frame/frameStyle';
 
-/** Rozměry tlačítka ve velikosti: rám, písmo popisku, ikona a přesah dotyku. */
-export type ButtonForm = { readonly frame: ViewStyle; readonly label: TextStyle; readonly iconSize: number; readonly hitSlop: number };
+/**
+ * Rozměry tlačítka ve velikosti: rám, odsazení obsahu (okraj v něm započte `frameStyle`),
+ * písmo popisku, ikona a přesah dotyku.
+ */
+export type ButtonForm = {
+  readonly frame: ViewStyle;
+  readonly padding: FramePadding;
+  readonly label: TextStyle;
+  readonly iconSize: number;
+  readonly hitSlop: number;
+};
 
 type ButtonShape = (size: ControlSize) => ButtonForm;
 
@@ -20,10 +30,17 @@ export const buttonShapes = {
   pill: (size) => {
     const { height, paddingHorizontal, label, iconSize } = controlSizes[size];
 
-    return { frame: { minHeight: height, paddingHorizontal, borderRadius: radii.pill }, label, iconSize, hitSlop: touchSlop(height) };
+    return {
+      frame: { minHeight: height, borderRadius: radii.pill },
+      padding: { horizontal: paddingHorizontal },
+      label,
+      iconSize,
+      hitSlop: touchSlop(height),
+    };
   },
   link: () => ({
     frame: { minHeight: minimumTouchTarget, alignSelf: 'center' },
+    padding: {},
     label: { ...typography.calloutStrong, textDecorationLine: 'underline' },
     iconSize: controlSizes.M.iconSize,
     hitSlop: 0,

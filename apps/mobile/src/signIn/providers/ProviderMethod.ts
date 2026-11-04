@@ -1,7 +1,10 @@
-import type { IconName } from '../../ui/icon/icons';
+import type { ComponentType } from 'react';
 
 /** ID token od poskytovatele; jméno posílá jen Apple a jen při prvním přihlášení. */
 export type ProviderCredential = { idToken: string; name: string | null };
+
+/** Stav tlačítka poskytovatele: stisk, „pracuju“ a vypnuté (běží jiný způsob přihlášení). */
+export type ProviderButtonProps = { onPress: () => void; busy: boolean; disabled: boolean };
 
 /**
  * Způsob přihlášení přes poskytovatele (Apple, Google). Nový poskytovatel = nový modul
@@ -10,10 +13,11 @@ export type ProviderCredential = { idToken: string; name: string | null };
 export interface ProviderMethod {
   /** Jméno způsobu v API (`POST /auth/{method}`). */
   readonly name: string;
-  /** Text tlačítka na uvítací obrazovce. */
-  readonly label: string;
-  /** Logo poskytovatele vlevo od textu tlačítka. */
-  readonly icon: IconName;
+  /**
+   * Tlačítko na uvítací obrazovce podle pravidel značky poskytovatele (logo, barvy, text).
+   * Každý poskytovatel kreslí svoje, tok přihlášení se podle druhu nevětví.
+   */
+  readonly SignInButton: ComponentType<ProviderButtonProps>;
   isAvailable(): Promise<boolean>;
   /**
    * Přihlášení u poskytovatele s otiskem nonce (SHA-256 v hex), který poskytovatel vloží do

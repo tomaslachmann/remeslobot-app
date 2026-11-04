@@ -72,14 +72,16 @@ export const Velikosti: Story = {
   ),
 };
 
-/** Akce dole na obrazovce (uvítání 14a): tady je tlačítko přes celou šířku. */
+/**
+ * Akce dole na obrazovce (uvítání 14a): tady je tlačítko přes celou šířku. Apple a Google
+ * mají vlastní tlačítka podle pravidel značky (příběh „Přihlášení / Poskytovatelé“).
+ */
 export const AkceObrazovky: Story = {
   name: 'Akce obrazovky',
   render: () => (
     <StorySection title="Akce dole · přes celou šířku" layout="column">
       <Button label="Začít s telefonem" onPress={noop} />
-      <Button label="Pokračovat přes Apple" icon="appleLogo" variant="outline" onPress={noop} />
-      <Button label="Pokračovat přes Google" icon="googleLogo" variant="outline" onPress={noop} />
+      <Button label="Připojit kalendář" variant="outline" onPress={noop} />
       <Button label="Už mám účet" variant="link" onPress={noop} />
     </StorySection>
   ),

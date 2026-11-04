@@ -1,6 +1,7 @@
 import { Pressable, StyleSheet, Text, View } from 'react-native';
 import { choiceSizes, radii, spacing, textColorStyle, typography } from '../../theme';
-import { choiceAccessibilityState, choiceFrameStyle, choiceLook } from '../choice/choiceLooks';
+import { choiceAccessibilityState, choiceLook } from '../choice/choiceLooks';
+import { frameStyle } from '../frame/frameStyle';
 
 export type SegmentOption<Value extends string> = { readonly value: Value; readonly label: string };
 
@@ -30,7 +31,7 @@ export function Segment<Value extends string>({ label, options, value, onChange 
             accessibilityLabel={option.label}
             accessibilityState={choiceAccessibilityState(selected, false)}
             onPress={() => onChange(option.value)}
-            style={[styles.option, choiceFrameStyle(look)]}
+            style={[styles.option, frameStyle(look, segmentPadding)]}
           >
             <Text style={[styles.label, textColorStyle(look.label)]}>{option.label}</Text>
           </Pressable>
@@ -40,6 +41,9 @@ export function Segment<Value extends string>({ label, options, value, onChange 
   );
 }
 
+/** Odsazení textu od okraje volby; okraj nezapnuté volby v něm započte `frameStyle`. */
+const segmentPadding = { horizontal: spacing.m };
+
 const styles = StyleSheet.create({
   group: { flexDirection: 'row', gap: spacing.s },
   option: {
@@ -48,7 +52,6 @@ const styles = StyleSheet.create({
     borderRadius: radii.pill,
     alignItems: 'center',
     justifyContent: 'center',
-    paddingHorizontal: spacing.m,
   },
   label: { ...typography.choice, textAlign: 'center' },
 });

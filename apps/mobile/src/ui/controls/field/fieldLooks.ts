@@ -1,11 +1,9 @@
-import type { ViewStyle } from 'react-native';
-import { colors, fieldSizes, type FillColor, type LineColor, type TextColor } from '../../theme';
+import type { TextStyle } from 'react-native';
+import { colors, fieldSizes, typography, type FillColor, type TextColor } from '../../theme';
+import type { FrameLook } from '../frame/frameStyle';
 
-/** Okraj pole: barva a šířka. */
-export type FieldOutline = { readonly line: LineColor; readonly width: number };
-
-/** Podklad, okraj a barva nápovědy pole v jednom stavu. */
-export type FieldLook = { readonly background: FillColor; readonly outline: FieldOutline | null; readonly placeholder: TextColor };
+/** Rám pole (podklad má vždy) a barva nápovědy v jednom stavu. */
+export type FieldLook = FrameLook & { readonly background: FillColor; readonly placeholder: TextColor };
 
 /**
  * Registr stavů pole podle návrhu („Prázdné / aktivní / vyplněné / chyba“): prázdné s jemným
@@ -44,8 +42,14 @@ export function fieldState({ focused, value, error }: FieldInput): FieldState {
   return value === '' ? 'empty' : 'filled';
 }
 
-export function fieldFrameStyle({ background, outline }: FieldLook): ViewStyle {
-  return { backgroundColor: background, borderWidth: outline?.width ?? 0, borderColor: outline?.line };
+/**
+ * Písmo v poli podle návrhu: nápověda prázdného pole obyčejným řezem, napsaná hodnota
+ * polotučně. Velikost je stejná, takže se při psaní nic nepohne.
+ */
+export function fieldFont(value: string): TextStyle {
+  const weight = value === '' ? typography.body.fontWeight : typography.control.fontWeight;
+
+  return { fontSize: typography.control.fontSize, fontWeight: weight };
 }
 
 /**

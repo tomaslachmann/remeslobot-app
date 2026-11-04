@@ -1,4 +1,6 @@
 import type { Meta, StoryObj } from '@storybook/react-native';
+import { AppleSignInButton } from '../../signIn/providers/apple/AppleSignInButton';
+import { GoogleSignInButton } from '../../signIn/providers/google/GoogleSignInButton';
 import { Button } from '../controls/button/Button';
 import { Loading } from './Loading';
 import { Screen } from './Screen';
@@ -28,8 +30,8 @@ export const Uvitani: Story = {
       actions={
         <>
           <Button label="Začít s telefonem" onPress={() => undefined} />
-          <Button label="Pokračovat přes Apple" icon="appleLogo" variant="outline" onPress={() => undefined} />
-          <Button label="Pokračovat přes Google" icon="googleLogo" variant="outline" onPress={() => undefined} />
+          <AppleSignInButton busy={false} disabled={false} onPress={() => undefined} />
+          <GoogleSignInButton busy={false} disabled={false} onPress={() => undefined} />
           <Button label="Už mám účet" variant="link" onPress={() => undefined} />
         </>
       }

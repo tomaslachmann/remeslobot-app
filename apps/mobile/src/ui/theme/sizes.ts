@@ -45,6 +45,9 @@ export const checkboxSizes = { box: 26, borderWidth: 1.5, iconSize: 15 } as cons
 /** Čip: výška 46, ikona 17, vlevo 12 a vpravo 16. Segment: 44, mezi volbami 8. */
 export const choiceSizes = { chipHeight: 46, chipIconSize: 17, chipPaddingStart: 12, chipPaddingEnd: 16, segmentHeight: 44 } as const;
 
+/** Přepínač 51 × 31: dráha s odsazením 2 a jezdec 27. */
+export const switchSizes = { width: 51, height: 31, padding: 2, thumb: 27 } as const;
+
 /** Okraj outline tlačítka a čipu: v klidu 1, outline při stisku 2. */
 export const outlineWidths = { idle: 1, pressed: 2 } as const;
 

@@ -2,8 +2,10 @@ import { useState } from 'react';
 import { StyleSheet, Text, TextInput, View, type TextInputProps } from 'react-native';
 import { Icon } from '../../icon/Icon';
 import type { IconName } from '../../icon/icons';
+import { useAnnouncement } from '../../accessibility/useAnnouncement';
 import { colors, fieldSizes, placeholderColorProps, radii, spacing, textColorStyle, typography } from '../../theme';
-import { fieldAccessibility, fieldFrameStyle, fieldLooks, fieldState } from './fieldLooks';
+import { frameStyle } from '../frame/frameStyle';
+import { fieldAccessibility, fieldFont, fieldLooks, fieldState } from './fieldLooks';
 
 type Props = Omit<TextInputProps, 'style'> & {
   /** Co pole chce; čte ho čtečka (pole viditelný popisek nemá, jen nápovědu uvnitř). */
@@ -22,23 +24,25 @@ type Props = Omit<TextInputProps, 'style'> & {
 export function TextField({ label, icon, error, valid = false, onFocus, onBlur, onChangeText, ...input }: Props) {
   const [focused, setFocused] = useState(false);
   const [text, setText] = useState(input.value ?? input.defaultValue ?? '');
-  const look = fieldLooks[fieldState({ focused, value: input.value ?? text, error })];
+  const value = input.value ?? text;
+  const look = fieldLooks[fieldState({ focused, value, error })];
   const filled = look === fieldLooks.filled;
+  useAnnouncement(error);
 
   return (
     <View style={styles.field}>
-      <View style={[styles.frame, fieldFrameStyle(look)]}>
+      <View style={[styles.frame, frameStyle(look, fieldPadding)]}>
         {icon ? <Icon name={icon} size={fieldSizes.iconSize} tint={colors.text.ink} /> : null}
         <TextInput
           {...fieldAccessibility(label, error)}
           {...placeholderColorProps(look.placeholder)}
           selectionColor={colors.bara.ember}
           cursorColor={colors.bara.ember}
-          style={styles.input}
+          style={[styles.input, fieldFont(value)]}
           {...input}
-          onChangeText={(value) => {
-            setText(value);
-            onChangeText?.(value);
+          onChangeText={(next) => {
+            setText(next);
+            onChangeText?.(next);
           }}
           onFocus={(event) => {
             setFocused(true);
@@ -51,8 +55,9 @@ export function TextField({ label, icon, error, valid = false, onFocus, onBlur, 
         />
         {valid && filled ? <Icon name="checkCircle" size={fieldSizes.iconSize} tint={colors.status.done.foreground} /> : null}
       </View>
+      {/* Chybu čtečka přečte jako nápovědu pole a ohlásí ji `useAnnouncement`; text pod polem proto není živá oblast. */}
       {error ? (
-        <View accessibilityLiveRegion="polite" accessibilityRole="alert" style={styles.error}>
+        <View style={styles.error}>
           <Icon name="warning" size={fieldSizes.errorIconSize} tint={colors.status.irreversible.foreground} />
           <Text style={[styles.errorText, textColorStyle(colors.status.irreversible.foreground)]}>{error}</Text>
         </View>
@@ -60,6 +65,9 @@ export function TextField({ label, icon, error, valid = false, onFocus, onBlur, 
     </View>
   );
 }
+
+/** Odsazení obsahu od okraje pole; silnější okraj aktivního pole v něm započte `frameStyle`. */
+const fieldPadding = { horizontal: spacing.l };
 
 const styles = StyleSheet.create({
   field: { gap: spacing.xs },
@@ -69,15 +77,8 @@ const styles = StyleSheet.create({
     flexDirection: 'row',
     alignItems: 'center',
     gap: spacing.sm,
-    paddingHorizontal: spacing.l,
   },
-  input: {
-    flex: 1,
-    alignSelf: 'stretch',
-    fontSize: typography.control.fontSize,
-    fontWeight: typography.control.fontWeight,
-    color: colors.text.ink,
-  },
+  input: { flex: 1, alignSelf: 'stretch', color: colors.text.ink },
   error: { flexDirection: 'row', alignItems: 'center', gap: spacing.xs },
   errorText: { ...typography.footnote, flex: 1 },
 });

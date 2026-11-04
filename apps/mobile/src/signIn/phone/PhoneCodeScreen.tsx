@@ -14,6 +14,7 @@ import { requestPhoneCode } from './requestPhoneCode';
 /**
  * Délka kódu z SMS. Server ji má v `config/sign_in.php` (`code.digits`, výchozí 6) a API ji
  * mobilu neposílá; když se změní tam, musí se změnit i tady.
+ * TODO(#438): brát délku z odpovědi API, ne natvrdo.
  */
 const smsCodeLength = 6;
 

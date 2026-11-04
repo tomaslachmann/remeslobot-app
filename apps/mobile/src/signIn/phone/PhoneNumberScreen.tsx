@@ -11,7 +11,10 @@ import { requestPhoneCode } from './requestPhoneCode';
 
 type Props = { purposeName: string | undefined; codeRoute: '/code' | '/missing-phone-code' };
 
-/** Číslo, na které přijde kód z SMS. Společné pro registraci, přihlášení i doplnění telefonu. */
+/**
+ * Číslo, na které přijde kód z SMS. Společné pro registraci, přihlášení i doplnění telefonu.
+ * Zamítnutí serveru se týká čísla, proto je chyba pod polem (pole je ve stavu chyby).
+ */
 export function PhoneNumberScreen({ purposeName, codeRoute }: Props) {
   const router = useRouter();
   const { api } = useServices();
@@ -35,7 +38,6 @@ export function PhoneNumberScreen({ purposeName, codeRoute }: Props) {
     <Screen
       title={purpose.phoneTitle}
       subtitle={purpose.phoneSubtitle}
-      error={error}
       actions={<Button label="Poslat kód" onPress={() => void send()} disabled={phone.trim() === ''} busy={busy} />}
     >
       <TextField
@@ -49,6 +51,7 @@ export function PhoneNumberScreen({ purposeName, codeRoute }: Props) {
         textContentType="telephoneNumber"
         autoComplete="tel"
         placeholder="+420"
+        error={error}
         autoFocus
       />
     </Screen>

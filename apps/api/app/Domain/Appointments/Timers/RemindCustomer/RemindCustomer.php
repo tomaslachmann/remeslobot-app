@@ -41,10 +41,11 @@ final readonly class RemindCustomer implements Timer
 
     public function fire(ActionContext $context, Appointment $appointment): void
     {
+        $now = CarbonImmutable::now();
         // Po výpadku plánovače, kdy lhůta (a s ní začátek termínu) už uplynula, se nepřipomíná:
         // připomínka by přišla pozdě a hned za ní otázka řemeslníkovi (review #185, L4).
-        $late = $appointment->hold_expires_at === null || CarbonImmutable::now() >= $appointment->hold_expires_at;
-        $appointment->fill(['reminded_at' => $late ? null : CarbonImmutable::now()]);
+        $late = $appointment->hold_expires_at === null || $now >= $appointment->hold_expires_at;
+        $appointment->fill(['reminded_at' => $late ? null : $now]);
         AppointmentRecords::schedule($appointment, app(AppointmentTimers::class)->get(EscalateUnconfirmed::NAME));
         AggregateVersion::advance($appointment, $appointment->version);
         $appointment->save();

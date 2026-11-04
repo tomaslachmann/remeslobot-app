@@ -22,12 +22,13 @@ enum RuleSource: string
 
     /**
      * Věta, jak ji parťák dostane: dohodu řekl řemeslník svými slovy (často v 1. osobě, „tykám“),
-     * proto je citovaná; výchozí věta je pokyn parťákovi, tedy bez uvozovek (#408).
+     * proto je citovaná a za ní jde pokyn `$follow`, co z ní má parťák udělat; výchozí věta je
+     * pokyn parťákovi sama, tedy bez uvozovek a bez pokynu navíc (#408, review #449).
      */
-    public function cite(string $sentence): string
+    public function cite(string $sentence, string $follow): string
     {
         return match ($this) {
-            self::Agreement => "„{$sentence}“",
+            self::Agreement => "„{$sentence}“ {$follow}",
             self::Default => $sentence,
         };
     }

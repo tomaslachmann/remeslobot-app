@@ -5,7 +5,6 @@ namespace App\Domain\Assistant\Context;
 use App\Domain\Rules\Kinds\Tone\ToneKind;
 use App\Domain\Rules\RuleInEffect;
 use App\Domain\Rules\RulesInEffect;
-use App\Domain\Rules\RuleSource;
 use App\Domain\Rules\RuleTarget;
 use App\Domain\Rules\Scopes\Person\PersonScopeType;
 use Carbon\CarbonImmutable;
@@ -43,10 +42,7 @@ final readonly class ToneBrief
     {
         $tone = $this->rules->of(ToneKind::NAME, new RuleTarget, $at) ?? throw new LogicException('Druh tone nemá výchozí větu.');
 
-        $line = self::HEADING.' ('.$tone->source->label().'): '.$tone->source->cite($tone->sentence);
-
-        // Výchozí věta už je pokyn parťákovi; dohoda je věta řemeslníka, pokyn k ní přidáme (review #449).
-        return $tone->source === RuleSource::Agreement ? "{$line} ".self::FOLLOW_COMPANY : $line;
+        return self::HEADING.' ('.$tone->source->label().'): '.$tone->source->cite($tone->sentence, self::FOLLOW_COMPANY);
     }
 
     /**
@@ -63,6 +59,6 @@ final readonly class ToneBrief
     private static function personal(RuleInEffect $tone): string
     {
         return self::HEADING.' v tomto rozhovoru ('.$tone->source->label().' jen pro tohoto člověka): '
-            .$tone->source->cite($tone->sentence).' '.self::FOLLOW_PERSON;
+            .$tone->source->cite($tone->sentence, self::FOLLOW_PERSON);
     }
 }

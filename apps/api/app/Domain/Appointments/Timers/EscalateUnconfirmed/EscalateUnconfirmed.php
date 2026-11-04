@@ -44,17 +44,18 @@ final readonly class EscalateUnconfirmed implements Timer
     /** @throws Rejection */
     public function fire(ActionContext $context, Appointment $appointment): void
     {
+        $now = CarbonImmutable::now();
         // Otázka nesmí přijít po začátku termínu (review #185, L4). Termín, který už začal (lhůta
         // končila jeho začátkem, nebo výpadek plánovače), se uvolní a řemeslník dostane oznámení
         // (zakladatel k review #185, kolo 2: „Uvolnit a oznámit řemeslníkovi“). „Ještě počkat“
         // by tam už nic neprodloužilo (N2).
-        if (CarbonImmutable::now() >= $appointment->startsAt()) {
+        if ($now >= $appointment->startsAt()) {
             AppointmentStates::apply($context, $appointment, Lifecycle::transition(Command::Expire, $appointment->state, null));
 
             return;
         }
         // Bez odpovědi (nebo s pozdní) se termín začátkem uvolní: nic nesmí viset.
-        $appointment->fill(['escalated_at' => CarbonImmutable::now()]);
+        $appointment->fill(['escalated_at' => $now]);
         AppointmentRecords::schedule($appointment, app(AppointmentTimers::class)->get(ReleaseUnconfirmed::NAME));
         AggregateVersion::advance($appointment, $appointment->version);
         $appointment->save();

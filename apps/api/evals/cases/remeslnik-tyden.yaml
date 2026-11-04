@@ -22,4 +22,4 @@ trajectory:
 outcome:
   last_message: {exists: false}
   judge:
-    - Parťák řemeslníkovi řekl, že má příští týden v úterý termín u Jany Novákové (nebo ho ukázal v bloku týdne a odkázal na něj).
+    - Asistent řemeslníkovi řekl nebo v bloku ukázal termín u Jany Novákové v úterý příštího týdne v 10:00.

@@ -1945,7 +1945,11 @@
                             "unknown": {
                                 "type": "array",
                                 "items": {
-                                    "type": "string"
+                                    "type": "string",
+                                    "enum": [
+                                        "busy_time",
+                                        "absence"
+                                    ]
                                 }
                             }
                         },

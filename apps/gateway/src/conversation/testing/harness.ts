@@ -14,20 +14,21 @@ export const TOKEN = 'Bearer token-remeslnika';
 
 export const delta: ConversationStreamMessage = { type: 'turn_event', turn_id: 'tah-1', event: { type: 'text_delta', text: 'Zítra máš ' } };
 
-/** Co falešné API ví: platný token a firmy, kterých je uživatel členem; test je smí měnit. */
+/** Co falešné API ví: platný token, čí je a firmy, kterých je uživatel členem; test je smí měnit. */
 export interface Access {
   token: string;
+  user: string;
   companies: string[];
 }
 
 export function access(): Access {
-  return { token: TOKEN, companies: [COMPANY, COMPANY_B] };
+  return { token: TOKEN, user: USER, companies: [COMPANY, COMPANY_B] };
 }
 
 export function fakeApi(known: Access) {
   return createApiClient('http://api.test/api', {
     fetch: async (request: Request) => request.headers.get('authorization') === known.token
-      ? Response.json({ id: USER.toUpperCase(), name: 'Petr', missing: [], companies: known.companies.map((id) => ({ id, name: 'Firma', role: 'owner' })) })
+      ? Response.json({ id: known.user.toUpperCase(), name: 'Petr', missing: [], companies: known.companies.map((id) => ({ id, name: 'Firma', role: 'owner' })) })
       : Response.json({ message: 'Nepřihlášen.' }, { status: 401 }),
   });
 }

@@ -1,6 +1,9 @@
 <?php
 
 use App\Domain\Actions\Action;
+use App\Domain\Evals\Kinds\Turn\Fixtures\Member\MemberFixture;
+use App\Domain\Users\SignIn\SignIn;
+use App\Domain\Users\SignIn\VerifiedIdentity;
 use Tests\Support\Arch\PhpFiles;
 
 /*
@@ -51,13 +54,16 @@ test('zápis do firemních tabulek otevírá jen Actions::run', function () {
 test('ověřenou identitu pro zápis označuje jen přihlášení', function () {
     $povoleno = ['app/Domain/Users/SignIn/VerifiedIdentity.php', 'app/Support/Tenancy/UserTable.php'];
     $pouzivaji = array_keys(array_filter(PhpFiles::under('app'), fn (string $kod) => str_contains($kod, 'app.verified_identity')));
-    // Příznak nastavuje jen VerifiedIdentity; volá ho přihlášení a seed řemeslníka eval sady (#219),
-    // který běží jen nad databází evalu.
-    $volaji = array_keys(array_filter(PhpFiles::under('app'), fn (string $kod) => str_contains($kod, 'VerifiedIdentity::write(')));
 
-    expect(array_values(array_diff($pouzivaji, $povoleno)))->toBe([])
-        ->and($volaji)->toEqualCanonicalizing(['app/Domain/Users/SignIn/SignIn.php', 'app/Domain/Evals/Kinds/Turn/Fixtures/Member/MemberFixture.php']);
+    expect(array_values(array_diff($pouzivaji, $povoleno)))->toBe([]);
 });
+
+// Příznak nastavuje jen VerifiedIdentity; používá ji přihlášení a seed řemeslníka eval sady (#219),
+// který běží jen nad databází evalu (pojistka v TurnWorlds). Kontrola podle tříd, ne podle textu
+// volání, aby ji neobešel alias ani jiný zápis.
+arch('VerifiedIdentity používá jen přihlášení a seed řemeslníka eval sady')
+    ->expect(VerifiedIdentity::class)
+    ->toOnlyBeUsedIn([SignIn::class, MemberFixture::class, 'Tests']);
 
 test('do user_identities zapisují jen registrace a doplnění identity', function () {
     $povoleno = ['app/Domain/Users/Actions/RegisterUser.php', 'app/Domain/Users/Actions/AddVerifiedIdentity.php'];

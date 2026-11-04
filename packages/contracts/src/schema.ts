@@ -637,7 +637,7 @@ export interface components {
                     start: string;
                     end: string;
                 }[];
-                unknown: string[];
+                unknown: ("busy_time" | "absence")[];
             };
         };
         /** IdentityRequest */

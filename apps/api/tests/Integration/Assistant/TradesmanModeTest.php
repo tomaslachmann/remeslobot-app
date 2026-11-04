@@ -106,6 +106,16 @@ it('odpověď parťáka jde do aplikace řemeslníka jako stream text_delta a ko
         ->toBe([[$scene->company->id, $scene->workerId, 'turn_event', $turn->id]]);
 });
 
+it('záznamy tahu nesou v API stejné turn_id jako stream, aby je aplikace spárovala s průběžným textem', function () {
+    $scene = Appointments::scene();
+    askFreeTime($scene);
+    [$turn] = Turns::all($scene->company);
+
+    expect(array_map(fn (array $entry) => [$entry['kind'], $entry['turn_id']], TradesmanTurns::api($scene)))
+        ->toBe([['text_user', null], ['block', $turn->id], ['text_assistant', $turn->id]])
+        ->and(array_unique(array_column(array_column(RecordingStream::$published, 'message'), 'turn_id')))->toBe([$turn->id]);
+});
+
 it('kousky textu se slučují: tah neposílá gateway požadavek na každé slovo', function () {
     $scene = Appointments::scene();
     $long = implode(' ', array_fill(0, 200, 'slovo'));
@@ -115,13 +125,13 @@ it('kousky textu se slučují: tah neposílá gateway požadavek na každé slov
         ->and(count(RecordingStream::$published))->toBeLessThan(10);
 });
 
-it('gateway zprávu nepřevezme: relé do konce volání modelu mlčí a tah odpověď stejně zapíše do rozhovoru', function () {
+it('gateway zprávu nepřevezme: relé do konce volání modelu mlčí, konec pošle jednou a tah odpověď stejně zapíše do rozhovoru', function () {
     $scene = Appointments::scene();
     RecordingStream::$accepts = false;
     askFreeTime($scene);
 
-    // Dvě volání modelu, v každém jediný pokus.
-    expect(RecordingStream::$published)->toHaveCount(2)
+    // Dvě volání modelu: první je jen konec, ve druhém první kousek textu relé umlčí a pak už jde jen konec.
+    expect(array_map(fn (string $message) => strstr($message, ':', true), RecordingStream::messages()))->toBe(['done', 'text_delta', 'done'])
         ->and(array_column(TradesmanTurns::entries($scene), 0))->toBe(['text_user', 'block', 'text_assistant']);
 });
 

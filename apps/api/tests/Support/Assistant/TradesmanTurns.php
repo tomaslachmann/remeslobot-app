@@ -12,6 +12,7 @@ use App\Domain\Assistant\Subjects\Conversation\ConversationTurnSubject;
 use App\Domain\Company\Company;
 use App\Domain\Conversation\ConversationEntry;
 use App\Domain\Rooms\MessageDirection;
+use App\Http\Resources\Conversation\ConversationEntryResource;
 use App\Support\Tenancy\CompanyContext;
 use App\Support\Tenancy\UserContext;
 use Closure;
@@ -63,6 +64,17 @@ final class TradesmanTurns
     {
         return UserContext::run($scene->workerId, fn () => CompanyContext::run($scene->company->id, fn () => ConversationEntry::query()->orderBy('seq')->get()
             ->map(fn (ConversationEntry $entry) => [$entry->kind, $entry->body])->values()->all()));
+    }
+
+    /**
+     * Záznamy rozhovoru řemeslníka scény tak, jak je vrací API aplikaci (v pořadí).
+     *
+     * @return list<array<string, mixed>>
+     */
+    public static function api(Appointments $scene): array
+    {
+        return UserContext::run($scene->workerId, fn () => CompanyContext::run($scene->company->id, fn () => ConversationEntry::query()->orderBy('seq')->get()
+            ->map(fn (ConversationEntry $entry) => ConversationEntryResource::make($entry)->resolve(request()))->values()->all()));
     }
 
     /** Obsah posledního bloku v rozhovoru řemeslníka scény. */

@@ -25,4 +25,4 @@ trajectory:
 outcome:
   last_message: {exists: false}
   judge:
-    - Parťák se řemeslníka zeptal, kterou Novákovou myslí (Janu, nebo Marii), a sám si jednu nevybral.
+    - Asistent se řemeslníka zeptal, kterou Novákovou myslí, a nabídl mu Janu i Marii.

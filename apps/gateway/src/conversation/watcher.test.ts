@@ -35,6 +35,18 @@ describe('hygiena spojení', () => {
     expect(await again.closed).toBe(CLOSE_UNAUTHORIZED);
   });
 
+  it('když token mezitím patří jinému uživateli, stream přestane', async () => {
+    const known = access();
+    const ports = await start({ relaySecret: SECRET, identify: identifyWith(fakeApi(known)), recheckMs: 20 });
+    const app = await connected(ports.app);
+    await tick(60);
+    expect(app.ws.readyState).toBe(app.ws.OPEN);
+
+    known.user = '0195bbbb-0000-7000-8000-000000000009';
+
+    expect(await app.closed).toBe(CLOSE_UNAUTHORIZED);
+  });
+
   it('příliš velkou zprávu od aplikace gateway nepřijme', async () => {
     const { app } = await start();
     const conn = await connected(app);

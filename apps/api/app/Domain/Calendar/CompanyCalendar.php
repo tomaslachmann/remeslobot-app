@@ -18,8 +18,11 @@ use Illuminate\Contracts\Container\Container;
  */
 final readonly class CompanyCalendar
 {
-    /** Soukromé zdroje člena podle jména (jméno vidí řemeslník v bloku volna): obsazeno (#79) a nepřítomnosti (#80). */
-    private const array PRIVATE_SOURCES = ['busy_time' => BusyTimeSource::class, 'absence' => AbsenceSource::class];
+    /**
+     * Soukromé zdroje člena podle jména: obsazeno (#79) a nepřítomnosti (#80). Jména vidí řemeslník
+     * v bloku volna (`unknown`) a výčet z nich má i kontrakt bloku.
+     */
+    public const array PRIVATE_SOURCES = ['busy_time' => BusyTimeSource::class, 'absence' => AbsenceSource::class];
 
     /** Prázdný zdroj místo nenapojeného, jen pro snímek {@see self::known()}. */
     private const array UNKNOWN = [BusyTimeSource::class => UnknownBusyTime::class, AbsenceSource::class => UnknownAbsences::class];

@@ -2,13 +2,15 @@
 
 namespace App\Domain\Conversation\Blocks\FreeTime;
 
+use App\Domain\Calendar\CompanyCalendar;
 use App\Domain\Conversation\Blocks\BlockType;
 use App\Domain\Conversation\Blocks\ScheduleSlots;
 
 /**
  * Volno řemeslníka („Kdy mám volno?“): dny, na které se díval, celá volná okna z kalendáře
- * (`Availability`, #26) v pořadí začátku a zdroje, které kalendář ještě nezná (`unknown`: obsazeno,
- * nepřítomnosti); okna jsou volná jen podle toho, co kalendář zná.
+ * (`Availability`, #26) v pořadí začátku a zdroje, které kalendář ještě nezná (`unknown`: jména
+ * soukromých zdrojů {@see CompanyCalendar::PRIVATE_SOURCES}, obsazeno a nepřítomnosti); okna jsou
+ * volná jen podle toho, co kalendář zná.
  */
 final readonly class FreeTimeBlock implements BlockType
 {
@@ -22,6 +24,6 @@ final readonly class FreeTimeBlock implements BlockType
     public function schema(): string
     {
         return ScheduleSlots::object(['from' => ScheduleSlots::DATE, 'to' => ScheduleSlots::DATE, 'windows' => '{"type":"array","items":'.ScheduleSlots::WINDOW.'}',
-            'unknown' => '{"type":"array","items":{"type":"string"}}']);
+            'unknown' => '{"type":"array","items":{"type":"string","enum":'.json_encode(array_keys(CompanyCalendar::PRIVATE_SOURCES), JSON_THROW_ON_ERROR).'}}']);
     }
 }

@@ -17,8 +17,8 @@ use Illuminate\Http\Resources\Json\JsonResource;
  * (`block.slots`); tvar slotů každého druhu je schéma jeho modulu v `app/Domain/Conversation/Blocks`
  * a kontrakt ho popisuje sjednocením podle `type` (`ConversationBlock`).
  * `author` říká, kdo záznam psal. `seq` je pořadí v rozhovoru napříč dny (kurzor pro dočtení),
- * `date` den firmy, na který záznam patří. `turn_id` je tah parťáka, který záznam zapsal, nebo
- * tah, který text řemeslníka zpracoval (stejné ID nese stream `turn_event`); jinak null.
+ * `date` den firmy, na který záznam patří. `turn_id` je tah parťáka, který záznam zapsal (stejné ID
+ * nese stream `turn_event`, záznam nahradí jeho průběžný text); text řemeslníka ho nemá (null).
  *
  * @property ConversationEntry $resource
  */

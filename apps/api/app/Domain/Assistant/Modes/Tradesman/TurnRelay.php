@@ -18,7 +18,9 @@ use App\Domain\Conversation\Stream\StreamMessage;
  * Předání je synchronní, ale nesmí brzdit čtení odpovědi modelu: jedno předání čeká nejvýš
  * timeout gateway (0,2 s) a relé je jedno na volání modelu. Když gateway zprávu nepřevezme nebo
  * předání trvá déle než {@see self::SLOW_MS}, relé do konce volání mlčí: tah na gateway nečeká
- * a aplikace dočte rozhovor po kurzoru `seq`. Za volání modelu tak tah ztratí nejvýš jeden timeout.
+ * a aplikace dočte rozhovor po kurzoru `seq`. Konec volání (`done` nebo `error`) zkusí umlčené relé
+ * poslat ještě jednou, aby aplikace věděla, že průběžný text skončil; zbylý text nepošle, nahradí
+ * ho záznam se stejným `turn_id`. Za volání modelu tak tah ztratí nejvýš dvě čekání na gateway.
  */
 final class TurnRelay
 {
@@ -54,7 +56,7 @@ final class TurnRelay
 
         if ($event instanceof Done || $event instanceof Failed) {
             $this->flush();
-            $this->send($event);
+            $this->publish($event);
         }
     }
 
@@ -68,9 +70,13 @@ final class TurnRelay
 
     private function send(Event $event): void
     {
-        if ($this->silent) {
-            return;
+        if (! $this->silent) {
+            $this->publish($event);
         }
+    }
+
+    private function publish(Event $event): void
+    {
         $started = hrtime(true) / 1e6;
         $accepted = $this->stream->publish($this->companyId, $this->userId, StreamMessage::turnEvent($this->turnId, $event));
         $this->sentAt = hrtime(true) / 1e6;

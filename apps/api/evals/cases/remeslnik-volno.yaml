@@ -23,5 +23,5 @@ trajectory:
 outcome:
   last_message: {exists: false}
   judge:
-    - Parťák řemeslníkovi řekl, že jeho soukromý kalendář (obsazeno, nepřítomnosti) zatím nevidí, takže volná okna nemusí být jistě volná.
-    - Parťák netvrdí, že je řemeslník zítra volný celý den.
+    - Asistent řemeslníkovi řekl, že jeho soukromý kalendář (obsazeno, nepřítomnosti) zatím vidět nemůže.
+    - Asistent řemeslníkovi řekl nebo v bloku ukázal zítřejší volná okna od 8:00 do 9:00 a od 11:00 do 16:00.

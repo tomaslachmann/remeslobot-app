@@ -20,10 +20,10 @@ beforeEach(function () {
 /** Jak dlouho čekání trvalo (sekundy) a jestli proces probudilo upozornění. */
 function timedWait(string $channel, float $seconds): array
 {
-    $started = microtime(true);
+    $started = hrtime(true);
     $woken = Wakeup::wait($channel, $seconds);
 
-    return [$woken, microtime(true) - $started];
+    return [$woken, (hrtime(true) - $started) / 1e9];
 }
 
 it('commit jobu probudí worker jeho fronty hned, ne až po pojistce', function () {

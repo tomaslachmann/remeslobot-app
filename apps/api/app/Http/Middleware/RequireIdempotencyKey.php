@@ -43,7 +43,8 @@ final class RequireIdempotencyKey implements RejectingMiddleware
 
     /**
      * Ověřený klíč požadavku pro {@see Actions::run()}, malými písmeny. Volat ho smí jen kód, který
-     * klíč do `Actions::run` opravdu předá: middleware pak ví, že zápis je chráněný.
+     * klíč do `Actions::run` opravdu předá: middleware pak ví, že zápis je chráněný. U streamované
+     * odpovědi musí klíč převzít před vrácením odpovědi, ne až v callbacku streamu.
      */
     public static function key(Request $request): string
     {

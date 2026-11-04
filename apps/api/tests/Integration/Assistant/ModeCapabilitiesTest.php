@@ -1,8 +1,8 @@
 <?php
 
 use App\Domain\Ai\SchemaBudget;
-use Symfony\Component\Process\Process;
 use Tests\Support\AppProcess;
+use Tests\Support\BoundedProcess;
 
 /*
  * Kontrola schopností modelu a rozpočtu schémat při startu aplikace (#345, návrh §1.7): režim s přemýšlením nebo
@@ -51,7 +51,7 @@ function startWithModel(string $model, string $effort = ''): array
  */
 function artisanWithModel(string $command, string $model): array
 {
-    $process = new Process([PHP_BINARY, 'artisan', $command, '--no-interaction'], base_path(), modelEnv($model, env: ['APP_ENV' => 'testing']));
+    $process = new BoundedProcess([PHP_BINARY, 'artisan', $command, '--no-interaction'], base_path(), modelEnv($model, env: ['APP_ENV' => 'testing']));
     $process->run();
 
     return [$process->isSuccessful(), AppProcess::output($process)];
@@ -71,7 +71,7 @@ function httpWithModel(string $model): array
         echo $app->make(Illuminate\Contracts\Http\Kernel::class)->handle(Illuminate\Http\Request::create('/up'))->getStatusCode();
         PHP;
     $env = modelEnv($model, env: ['APP_ENV' => 'testing', 'APP_RUNNING_IN_CONSOLE' => 'false', 'LOG_CHANNEL' => 'stderr']);
-    $process = new Process([PHP_BINARY, '-r', $script], base_path(), $env);
+    $process = new BoundedProcess([PHP_BINARY, '-r', $script], base_path(), $env);
     $process->run();
 
     return [(int) $process->getOutput(), $process->getErrorOutput()];

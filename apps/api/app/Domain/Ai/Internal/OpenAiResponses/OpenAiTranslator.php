@@ -8,8 +8,10 @@ use App\Domain\Ai\Image;
 use App\Domain\Ai\Internal\JsonObject;
 use App\Domain\Ai\Internal\Provider\Decoder;
 use App\Domain\Ai\Internal\Provider\Images;
+use App\Domain\Ai\Internal\Provider\Instructions;
 use App\Domain\Ai\Internal\Provider\ProviderRequest;
 use App\Domain\Ai\Internal\Provider\ReplyAssembler;
+use App\Domain\Ai\Internal\Provider\ToolOutput;
 use App\Domain\Ai\Internal\Provider\Translator;
 use App\Domain\Ai\Message;
 use App\Domain\Ai\ModelFailed;
@@ -37,13 +39,11 @@ final readonly class OpenAiTranslator implements Translator
 {
     public const string FORMAT = 'openai-responses';
 
-    /** Výsledek nástroje s chybou: Responses API nemá příznak chyby, nese ho text. */
-    private const string ERROR_PREFIX = 'Chyba nástroje: ';
-
     public function __construct(
         private string $model,
         private int $maxTokens,
         private Images $images,
+        private ?string $deployment = null,
     ) {}
 
     /**
@@ -52,9 +52,9 @@ final readonly class OpenAiTranslator implements Translator
     public function request(Prompt $prompt): ProviderRequest
     {
         $reasoning = ReasoningModes::param($this->model, $prompt->thinking, $prompt->effort);
-        $instructions = implode("\n\n", [...self::prefixTexts($prompt), ...($prompt->system === '' ? [] : [$prompt->system])]);
+        $instructions = Instructions::of($prompt);
         $body = array_filter([
-            'model' => $this->model,
+            'model' => $this->deployment ?? $this->model,
             'instructions' => $instructions === '' ? null : $instructions,
             'input' => $this->items($prompt->messages),
             'tools' => $prompt->tools === [] ? null : array_map(self::tool(...), $prompt->tools),
@@ -174,7 +174,7 @@ final readonly class OpenAiTranslator implements Translator
     {
         return match (true) {
             $block instanceof Text => ['type' => $role === Role::User ? 'input_text' : 'output_text', 'text' => $block->text],
-            $block instanceof Image => ['type' => 'input_image', 'image_url' => "data:{$block->mediaType};base64,{$this->images->base64($block)}", 'detail' => 'auto'],
+            $block instanceof Image => ['type' => 'input_image', 'image_url' => $this->images->dataUrl($block), 'detail' => 'auto'],
             default => null,
         };
     }
@@ -183,7 +183,7 @@ final readonly class OpenAiTranslator implements Translator
     {
         return match (true) {
             $block instanceof ToolCall => ['type' => 'function_call', 'call_id' => $block->id, 'name' => $block->name, 'arguments' => $block->inputJson],
-            $block instanceof ToolResult => ['type' => 'function_call_output', 'call_id' => $block->toolCallId, 'output' => ($block->isError ? self::ERROR_PREFIX : '').$block->content],
+            $block instanceof ToolResult => ['type' => 'function_call_output', 'call_id' => $block->toolCallId, 'output' => ToolOutput::text($block)],
             // Položka jiného formátu by poskytovatel odmítl.
             $block instanceof OpaqueBlock => $block->belongsTo(self::FORMAT) ? JsonObject::decode($block->json, 'Blok odpovědi') : null,
             default => throw ModelFailed::because(sprintf('Blok `%s` překladač neumí.', $block::kind())),

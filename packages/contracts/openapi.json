@@ -315,7 +315,7 @@
         "/companies/{company}/conversation/day": {
             "get": {
                 "operationId": "companies.conversation.day",
-                "description": "Bez `date` je to dne\u0161ek firmy (v jej\u00edm \u010dasov\u00e9m p\u00e1smu); odpov\u011b\u010f v\u017edy \u0159\u00edk\u00e1, kter\u00fd den vrac\u00ed.",
+                "description": "Bez `date` je to dne\u0161ek firmy (v jej\u00edm \u010dasov\u00e9m p\u00e1smu); odpov\u011b\u010f v\u017edy \u0159\u00edk\u00e1, kter\u00fd den vrac\u00ed.\nNad str\u00e1nkou je v `previous_day` posledn\u00ed d\u0159\u00edv\u011bj\u0161\u00ed den, kdy byla n\u011bjak\u00e1 v\u011bc, slo\u017een\u00fd do\njednoho \u0159\u00e1dku (`line`, t\u0159eba \u201ep\u00e1tek \u00b7 5 v\u011bc\u00ed\u201c); `null`, kdy\u017e takov\u00fd den nen\u00ed. V\u011bc je ka\u017ed\u00fd\nz\u00e1znam, kter\u00fd nenapsal \u0159emesln\u00edk s\u00e1m.\n\nU dne\u0161ka je v `changes.sentence` jedna v\u011bta o tom, co se zm\u011bnilo: od Minule (`seen_seq`,\nposledn\u00ed z\u00e1znam, kter\u00fd \u0159emesln\u00edk vid\u011bl na obrazovce, poslan\u00fd na `PUT \u2026/conversation/seen`),\na dokud Minule nen\u00ed, od za\u010d\u00e1tku dne\u0161ka (`seen_seq` i `seen_on` jsou null). `waiting` jsou\nv\u0161echny otev\u0159en\u00e9 n\u00e1vrhy firmy, i star\u0161\u00ed. U jin\u00e9ho dne je `changes` null.",
                 "summary": "Jeden den rozhovoru (den je str\u00e1nka) se z\u00e1znamy v po\u0159ad\u00ed rozhovoru",
                 "tags": [
                     "Conversation"
@@ -463,6 +463,71 @@
                             "application/json": {
                                 "schema": {
                                     "$ref": "#/components/schemas/ConversationEntryResource"
+                                }
+                            }
+                        }
+                    },
+                    "422": {
+                        "description": "Neplatn\u00fd vstup (`errors`) nebo odm\u00edtnut\u00ed s k\u00f3dem (`code`).",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "anyOf": [
+                                        {
+                                            "$ref": "#/components/schemas/ValidationError"
+                                        },
+                                        {
+                                            "$ref": "#/components/schemas/Rejection"
+                                        }
+                                    ]
+                                }
+                            }
+                        }
+                    },
+                    "401": {
+                        "$ref": "#/components/responses/AuthenticationException"
+                    },
+                    "404": {
+                        "$ref": "#/components/responses/NotFoundHttpException"
+                    }
+                }
+            }
+        },
+        "/companies/{company}/conversation/seen": {
+            "put": {
+                "operationId": "companies.conversation.seen",
+                "description": "Aplikace pos\u00edl\u00e1 `seq` posledn\u00edho z\u00e1znamu, kter\u00fd \u0159emesln\u00edk skute\u010dn\u011b vid\u011bl na obrazovce, ne\nokam\u017eik otev\u0159en\u00ed: kdy\u017e aplikaci jen otev\u0159e a hned zav\u0159e, v\u011bta o zm\u011bn\u00e1ch v\n`GET \u2026/conversation/day` ho p\u0159\u00ed\u0161t\u011b upozorn\u00ed znovu. Minule se posouv\u00e1 jen dop\u0159edu: star\u0161\u00ed\n`seq` nic nezm\u011bn\u00ed a odpov\u011b\u010f vr\u00e1t\u00ed to platn\u00e9. `seq` za\u010d\u00edn\u00e1 od 1; `seq`, kter\u00fd v rozhovoru\nnen\u00ed, je odm\u00edtnut\u00ed `unknown_seq`.\n\nTODO(#171): obrazovka rozhovoru pos\u00edl\u00e1 `seq` posledn\u00edho z\u00e1znamu, kter\u00fd byl vid\u011bt na obrazovce.",
+                "summary": "\u0158emesln\u00edk vid\u011bl na obrazovce sv\u016fj rozhovor po z\u00e1znam `seq` (Minule)",
+                "tags": [
+                    "Conversation"
+                ],
+                "parameters": [
+                    {
+                        "name": "company",
+                        "in": "path",
+                        "required": true,
+                        "schema": {
+                            "type": "string"
+                        }
+                    }
+                ],
+                "requestBody": {
+                    "required": true,
+                    "content": {
+                        "application/json": {
+                            "schema": {
+                                "$ref": "#/components/schemas/SeenRequest"
+                            }
+                        }
+                    }
+                },
+                "responses": {
+                    "200": {
+                        "description": "`ConversationSeenResource`",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/ConversationSeenResource"
                                 }
                             }
                         }
@@ -908,6 +973,127 @@
                 "security": []
             }
         },
+        "/companies/{company}/proposals": {
+            "get": {
+                "operationId": "companies.proposals.index",
+                "description": "Ka\u017ed\u00fd n\u00e1vrh nese obsah podle sv\u00e9ho druhu a odpov\u011bdi, kter\u00e9 na n\u011bj jde poslat.",
+                "summary": "N\u00e1vrhy firmy, kter\u00e9 \u010dekaj\u00ed na rozhodnut\u00ed, od nejstar\u0161\u00edho",
+                "tags": [
+                    "Proposal"
+                ],
+                "parameters": [
+                    {
+                        "name": "company",
+                        "in": "path",
+                        "required": true,
+                        "schema": {
+                            "type": "string"
+                        }
+                    }
+                ],
+                "responses": {
+                    "200": {
+                        "description": "`OpenProposalsResource`",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/OpenProposalsResource"
+                                }
+                            }
+                        }
+                    },
+                    "401": {
+                        "$ref": "#/components/responses/AuthenticationException"
+                    },
+                    "404": {
+                        "$ref": "#/components/responses/NotFoundHttpException"
+                    }
+                }
+            }
+        },
+        "/companies/{company}/proposals/{proposal}/answer": {
+            "post": {
+                "operationId": "companies.proposals.answer",
+                "description": "Opakovan\u00fd po\u017eadavek se stejn\u00fdm `Idempotency-Key` odpov\u011b\u010f neprovede znovu a vr\u00e1t\u00ed p\u016fvodn\u00ed\nv\u00fdsledek. Kdy\u017e n\u00e1vrh mezit\u00edm vy\u0159\u00eddil jin\u00fd telefon, je to odm\u00edtnut\u00ed `already_decided`\n(\u201eU\u017e vy\u0159\u00edzeno.\u201c). Souhlas s n\u00e1vrhem, kter\u00fd mus\u00ed podepsat za\u0159\u00edzen\u00ed, tu neprojde\n(`signature_required`, #50). Odpov\u011b\u010f, kterou druh n\u00e1vrhu nezn\u00e1, je `invalid_answer`.",
+                "summary": "Odpov\u011b\u010f \u0159emesln\u00edka na n\u00e1vrh",
+                "tags": [
+                    "Proposal"
+                ],
+                "parameters": [
+                    {
+                        "name": "company",
+                        "in": "path",
+                        "required": true,
+                        "schema": {
+                            "type": "string"
+                        }
+                    },
+                    {
+                        "name": "proposal",
+                        "in": "path",
+                        "required": true,
+                        "schema": {
+                            "type": "string"
+                        }
+                    },
+                    {
+                        "name": "Idempotency-Key",
+                        "in": "header",
+                        "required": true,
+                        "description": "UUIDv7 z telefonu, stejn\u00fd pro ka\u017ed\u00e9 opakov\u00e1n\u00ed t\u00e9\u017ee akce. Opakovan\u00fd po\u017eadavek se stejn\u00fdm kl\u00ed\u010dem akci neprovede znovu a vr\u00e1t\u00ed p\u016fvodn\u00ed v\u00fdsledek.",
+                        "schema": {
+                            "type": "string",
+                            "format": "uuid"
+                        }
+                    }
+                ],
+                "requestBody": {
+                    "required": true,
+                    "content": {
+                        "application/json": {
+                            "schema": {
+                                "$ref": "#/components/schemas/AnswerRequest"
+                            }
+                        }
+                    }
+                },
+                "responses": {
+                    "200": {
+                        "description": "`AnsweredProposalResource`",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/AnsweredProposalResource"
+                                }
+                            }
+                        }
+                    },
+                    "422": {
+                        "description": "Neplatn\u00fd vstup (`errors`) nebo odm\u00edtnut\u00ed s k\u00f3dem (`code`).",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "anyOf": [
+                                        {
+                                            "$ref": "#/components/schemas/ValidationError"
+                                        },
+                                        {
+                                            "$ref": "#/components/schemas/Rejection"
+                                        }
+                                    ]
+                                }
+                            }
+                        }
+                    },
+                    "401": {
+                        "$ref": "#/components/responses/AuthenticationException"
+                    },
+                    "404": {
+                        "$ref": "#/components/responses/NotFoundHttpException"
+                    }
+                }
+            }
+        },
         "/auth/{method}": {
             "post": {
                 "operationId": "auth.sign-in",
@@ -1064,6 +1250,37 @@
             }
         },
         "schemas": {
+            "AnswerRequest": {
+                "type": "object",
+                "description": "Odpov\u011b\u010f \u0159emesln\u00edka na n\u00e1vrh: jedna z voleb, kter\u00e9 n\u00e1vrh nab\u00edz\u00ed ve v\u00fdpisu (`answer_options`),\nnebo odpov\u011b\u010f vlastn\u00edmi slovy v poli `free_text_field`. Co je platn\u00e1 odpov\u011b\u010f, rozhodne druh\nn\u00e1vrhu (`invalid_answer`).",
+                "properties": {
+                    "answer": {
+                        "description": "Odpov\u011b\u010f p\u0159esn\u011b v tvaru volby z v\u00fdpisu, t\u0159eba `{\"decision\": \"approve\"}`.",
+                        "$ref": "#/components/schemas/JsonObject"
+                    }
+                },
+                "required": [
+                    "answer"
+                ],
+                "title": "AnswerRequest"
+            },
+            "AnsweredProposalResource": {
+                "type": "object",
+                "properties": {
+                    "proposal_id": {
+                        "type": "string"
+                    },
+                    "status": {
+                        "type": "string",
+                        "const": "answered"
+                    }
+                },
+                "required": [
+                    "proposal_id",
+                    "status"
+                ],
+                "title": "AnsweredProposalResource"
+            },
             "BusinessAddressResource": {
                 "type": "object",
                 "properties": {
@@ -1339,11 +1556,71 @@
                         "items": {
                             "$ref": "#/components/schemas/ConversationEntryResource"
                         }
+                    },
+                    "previous_day": {
+                        "type": [
+                            "object",
+                            "null"
+                        ],
+                        "properties": {
+                            "date": {
+                                "type": "string"
+                            },
+                            "things": {
+                                "type": "integer"
+                            },
+                            "line": {
+                                "type": "string"
+                            }
+                        },
+                        "required": [
+                            "date",
+                            "things",
+                            "line"
+                        ]
+                    },
+                    "changes": {
+                        "type": [
+                            "object",
+                            "null"
+                        ],
+                        "properties": {
+                            "seen_seq": {
+                                "type": [
+                                    "integer",
+                                    "null"
+                                ]
+                            },
+                            "seen_on": {
+                                "type": [
+                                    "string",
+                                    "null"
+                                ]
+                            },
+                            "things": {
+                                "type": "integer"
+                            },
+                            "waiting": {
+                                "type": "integer"
+                            },
+                            "sentence": {
+                                "type": "string"
+                            }
+                        },
+                        "required": [
+                            "seen_seq",
+                            "seen_on",
+                            "things",
+                            "waiting",
+                            "sentence"
+                        ]
                     }
                 },
                 "required": [
                     "date",
-                    "entries"
+                    "entries",
+                    "previous_day",
+                    "changes"
                 ],
                 "title": "ConversationDayResource"
             },
@@ -1434,6 +1711,18 @@
                 ],
                 "title": "ConversationEntryResource"
             },
+            "ConversationSeenResource": {
+                "type": "object",
+                "properties": {
+                    "seen_seq": {
+                        "type": "integer"
+                    }
+                },
+                "required": [
+                    "seen_seq"
+                ],
+                "title": "ConversationSeenResource"
+            },
             "DeviceRequest": {
                 "type": "object",
                 "properties": {
@@ -1503,6 +1792,57 @@
                 },
                 "title": "IdentityRequest"
             },
+            "JsonObject": {
+                "type": "object",
+                "description": "Objekt JSON, jeho\u017e tvar ur\u010duje modul (druh n\u00e1vrhu, obsah ot\u00e1zky).",
+                "additionalProperties": {
+                    "$ref": "#/components/schemas/JsonValue"
+                },
+                "title": "JsonObject"
+            },
+            "JsonValue": {
+                "description": "Hodnota JSON v objektu.",
+                "anyOf": [
+                    {
+                        "type": "string"
+                    },
+                    {
+                        "type": "number"
+                    },
+                    {
+                        "type": "boolean"
+                    },
+                    {
+                        "type": "null"
+                    },
+                    {
+                        "$ref": "#/components/schemas/JsonObject"
+                    },
+                    {
+                        "type": "array",
+                        "items": {
+                            "anyOf": [
+                                {
+                                    "type": "string"
+                                },
+                                {
+                                    "type": "number"
+                                },
+                                {
+                                    "type": "boolean"
+                                },
+                                {
+                                    "type": "null"
+                                },
+                                {
+                                    "$ref": "#/components/schemas/JsonObject"
+                                }
+                            ]
+                        }
+                    }
+                ],
+                "title": "JsonValue"
+            },
             "LookupResource": {
                 "type": "object",
                 "properties": {
@@ -1548,6 +1888,77 @@
                     "text"
                 ],
                 "title": "MessageRequest"
+            },
+            "OpenProposalResource": {
+                "type": "object",
+                "properties": {
+                    "id": {
+                        "type": "string"
+                    },
+                    "type": {
+                        "type": "string",
+                        "enum": [
+                            "notice",
+                            "question",
+                            "approval"
+                        ]
+                    },
+                    "status": {
+                        "type": "string",
+                        "description": "Jen otev\u0159en\u00e9 stavy, v\u00fdpis jin\u00e9 nevrac\u00ed. V\u00fd\u010det opakuje `ProposalStatus::open()`\n(v\u00fdb\u011br `Proposals::open()`); shodu hl\u00edd\u00e1 test kontraktu v `ProposalsApiTest`.",
+                        "enum": [
+                            "pending",
+                            "cancel_offered"
+                        ]
+                    },
+                    "payload": {
+                        "$ref": "#/components/schemas/JsonObject"
+                    },
+                    "answer_options": {
+                        "type": "array",
+                        "items": {
+                            "$ref": "#/components/schemas/JsonObject"
+                        }
+                    },
+                    "free_text_field": {
+                        "type": [
+                            "string",
+                            "null"
+                        ]
+                    },
+                    "requires_signature": {
+                        "type": "boolean"
+                    },
+                    "created_at": {
+                        "type": "string"
+                    }
+                },
+                "required": [
+                    "id",
+                    "type",
+                    "status",
+                    "payload",
+                    "answer_options",
+                    "free_text_field",
+                    "requires_signature",
+                    "created_at"
+                ],
+                "title": "OpenProposalResource"
+            },
+            "OpenProposalsResource": {
+                "type": "object",
+                "properties": {
+                    "proposals": {
+                        "type": "array",
+                        "items": {
+                            "$ref": "#/components/schemas/OpenProposalResource"
+                        }
+                    }
+                },
+                "required": [
+                    "proposals"
+                ],
+                "title": "OpenProposalsResource"
             },
             "PhoneRequest": {
                 "type": "object",
@@ -1804,6 +2215,20 @@
                     "message"
                 ],
                 "title": "Rejection"
+            },
+            "SeenRequest": {
+                "type": "object",
+                "description": "Kam \u0159emesln\u00edk v rozhovoru do\u010detl: `seq` posledn\u00edho z\u00e1znamu, kter\u00fd vid\u011bl na obrazovce (ne otev\u0159en\u00ed aplikace).",
+                "properties": {
+                    "seq": {
+                        "type": "integer",
+                        "minimum": 1
+                    }
+                },
+                "required": [
+                    "seq"
+                ],
+                "title": "SeenRequest"
             },
             "SignInRequest": {
                 "type": "object",

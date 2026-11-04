@@ -37,6 +37,14 @@ final class Conversations
         return self::append(Actor::assistantFor($company->id, $userId), $userId, 'text_assistant', ['text' => $text]);
     }
 
+    /** `$count` odpovědí parťáka do rozhovoru uživatele (každá je jedna věc). */
+    public static function assistantTexts(Company $company, string $userId, int $count): void
+    {
+        for ($i = 1; $i <= $count; $i++) {
+            self::assistantText($company, $userId, "Hotovo {$i}.");
+        }
+    }
+
     /**
      * Počet záznamů, které vidí uživatel `$viewer` ve firmě `$company` (RLS firmy i uživatele).
      */

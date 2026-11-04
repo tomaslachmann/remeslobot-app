@@ -22,3 +22,6 @@ Mobilní aplikace i všechny kanály běží online. V telefonu není fronta akc
 - Nahrazuje navržený ADR 0025 (a s ním 0020). Upřesňuje ADR 0038: identita UUIDv7 z telefonu slouží idempotenci požadavku, ne frontě, a „zastaralé“ platí pro dvě zařízení.
 - Definice hotovo místo „funguje bez signálu“ chce online chování podle tohoto ADR.
 - Mobilní tickety nestaví outbox ani replay; testují stav „nejsi online“ a opakování odpovědi z oznámení.
+
+Upřesnění z implementace (#170):
+- Idempotenční klíč požadavku nese hlavička `Idempotency-Key` s UUIDv7 (rozhodnutí manažera k #32). Na serveru ho ověří sdílené middleware `idempotent` (`RequireIdempotencyKey`), zatím jen u odpovědi na návrh (rozšíření na ostatní zápisové endpointy je #414), a kontroler ho předá `Actions::run`; idempotence sama zůstává jen tam (ADR 0035). Bez platného klíče je požadavek 422, klíč jiného příkazu (jiné tělo nebo jiný endpoint) je u takového požadavku odmítnutí `idempotency_key_reused`; kolize klíče, který odvodil server, zůstává chybou 500. Kontrakt hlavičku u takových endpointů uvádí jako povinnou.

@@ -100,6 +100,14 @@ export interface paths {
         /**
          * Jeden den rozhovoru (den je stránka) se záznamy v pořadí rozhovoru
          * @description Bez `date` je to dnešek firmy (v jejím časovém pásmu); odpověď vždy říká, který den vrací.
+         *     Nad stránkou je v `previous_day` poslední dřívější den, kdy byla nějaká věc, složený do
+         *     jednoho řádku (`line`, třeba „pátek · 5 věcí“); `null`, když takový den není. Věc je každý
+         *     záznam, který nenapsal řemeslník sám.
+         *
+         *     U dneška je v `changes.sentence` jedna věta o tom, co se změnilo: od Minule (`seen_seq`,
+         *     poslední záznam, který řemeslník viděl na obrazovce, poslaný na `PUT …/conversation/seen`),
+         *     a dokud Minule není, od začátku dneška (`seen_seq` i `seen_on` jsou null). `waiting` jsou
+         *     všechny otevřené návrhy firmy, i starší. U jiného dne je `changes` null.
          */
         get: operations["companies.conversation.day"];
         put?: never;
@@ -147,6 +155,32 @@ export interface paths {
          *     odmítnutí `entry_id_taken`. Odpověď parťáka (tah v režimu `tradesman`) tu ještě nevzniká.
          */
         put: operations["companies.conversation.messages.put"];
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/companies/{company}/conversation/seen": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        /**
+         * Řemeslník viděl na obrazovce svůj rozhovor po záznam `seq` (Minule)
+         * @description Aplikace posílá `seq` posledního záznamu, který řemeslník skutečně viděl na obrazovce, ne
+         *     okamžik otevření: když aplikaci jen otevře a hned zavře, věta o změnách v
+         *     `GET …/conversation/day` ho příště upozorní znovu. Minule se posouvá jen dopředu: starší
+         *     `seq` nic nezmění a odpověď vrátí to platné. `seq` začíná od 1; `seq`, který v rozhovoru
+         *     není, je odmítnutí `unknown_seq`.
+         *
+         *     TODO(#171): obrazovka rozhovoru posílá `seq` posledního záznamu, který byl vidět na obrazovce.
+         */
+        put: operations["companies.conversation.seen"];
         post?: never;
         delete?: never;
         options?: never;
@@ -325,6 +359,49 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/companies/{company}/proposals": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Návrhy firmy, které čekají na rozhodnutí, od nejstaršího
+         * @description Každý návrh nese obsah podle svého druhu a odpovědi, které na něj jde poslat.
+         */
+        get: operations["companies.proposals.index"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/companies/{company}/proposals/{proposal}/answer": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Odpověď řemeslníka na návrh
+         * @description Opakovaný požadavek se stejným `Idempotency-Key` odpověď neprovede znovu a vrátí původní
+         *     výsledek. Když návrh mezitím vyřídil jiný telefon, je to odmítnutí `already_decided`
+         *     („Už vyřízeno.“). Souhlas s návrhem, který musí podepsat zařízení, tu neprojde
+         *     (`signature_required`, #50). Odpověď, kterou druh návrhu nezná, je `invalid_answer`.
+         */
+        post: operations["companies.proposals.answer"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/auth/{method}": {
         parameters: {
             query?: never;
@@ -380,6 +457,22 @@ export interface paths {
 export type webhooks = Record<string, never>;
 export interface components {
     schemas: {
+        /**
+         * AnswerRequest
+         * @description Odpověď řemeslníka na návrh: jedna z voleb, které návrh nabízí ve výpisu (`answer_options`),
+         *     nebo odpověď vlastními slovy v poli `free_text_field`. Co je platná odpověď, rozhodne druh
+         *     návrhu (`invalid_answer`).
+         */
+        AnswerRequest: {
+            /** @description Odpověď přesně v tvaru volby z výpisu, třeba `{"decision": "approve"}`. */
+            answer: components["schemas"]["JsonObject"];
+        };
+        /** AnsweredProposalResource */
+        AnsweredProposalResource: {
+            proposal_id: string;
+            /** @constant */
+            status: "answered";
+        };
         /** BusinessAddressResource */
         BusinessAddressResource: {
             street: string | null;
@@ -459,6 +552,18 @@ export interface components {
         ConversationDayResource: {
             date: string;
             entries: components["schemas"]["ConversationEntryResource"][];
+            previous_day: {
+                date: string;
+                things: number;
+                line: string;
+            } | null;
+            changes: {
+                seen_seq: number | null;
+                seen_on: string | null;
+                things: number;
+                waiting: number;
+                sentence: string;
+            } | null;
         };
         /** ConversationEntriesResource */
         ConversationEntriesResource: {
@@ -479,6 +584,10 @@ export interface components {
             } | null;
             proposal_id: string | null;
             step_id: string | null;
+        };
+        /** ConversationSeenResource */
+        ConversationSeenResource: {
+            seen_seq: number;
         };
         /** DeviceRequest */
         DeviceRequest: {
@@ -505,6 +614,18 @@ export interface components {
             id_token?: string;
             nonce?: string;
         };
+        /**
+         * JsonObject
+         * @description Objekt JSON, jehož tvar určuje modul (druh návrhu, obsah otázky).
+         */
+        JsonObject: {
+            [key: string]: components["schemas"]["JsonValue"];
+        };
+        /**
+         * JsonValue
+         * @description Hodnota JSON v objektu.
+         */
+        JsonValue: string | number | boolean | null | components["schemas"]["JsonObject"] | (string | number | boolean | null | components["schemas"]["JsonObject"])[];
         /** LookupResource */
         LookupResource: {
             /** @enum {string} */
@@ -518,6 +639,27 @@ export interface components {
          */
         MessageRequest: {
             text: string;
+        };
+        /** OpenProposalResource */
+        OpenProposalResource: {
+            id: string;
+            /** @enum {string} */
+            type: "notice" | "question" | "approval";
+            /**
+             * @description Jen otevřené stavy, výpis jiné nevrací. Výčet opakuje `ProposalStatus::open()`
+             *     (výběr `Proposals::open()`); shodu hlídá test kontraktu v `ProposalsApiTest`.
+             * @enum {string}
+             */
+            status: "pending" | "cancel_offered";
+            payload: components["schemas"]["JsonObject"];
+            answer_options: components["schemas"]["JsonObject"][];
+            free_text_field: string | null;
+            requires_signature: boolean;
+            created_at: string;
+        };
+        /** OpenProposalsResource */
+        OpenProposalsResource: {
+            proposals: components["schemas"]["OpenProposalResource"][];
         };
         /** PhoneRequest */
         PhoneRequest: {
@@ -606,6 +748,13 @@ export interface components {
             message: string;
             /** @description Jen u 429: za kolik sekund to zkusit znovu (stejně jako hlavička `Retry-After`). U 409 a 422 chybí nebo je `null`. */
             retry_after?: number | null;
+        };
+        /**
+         * SeenRequest
+         * @description Kam řemeslník v rozhovoru dočetl: `seq` posledního záznamu, který viděl na obrazovce (ne otevření aplikace).
+         */
+        SeenRequest: {
+            seq: number;
         };
         /**
          * SignInRequest
@@ -1015,6 +1164,43 @@ export interface operations {
             };
         };
     };
+    "companies.conversation.seen": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                company: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["SeenRequest"];
+            };
+        };
+        responses: {
+            /** @description `ConversationSeenResource` */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ConversationSeenResource"];
+                };
+            };
+            401: components["responses"]["AuthenticationException"];
+            404: components["responses"]["NotFoundHttpException"];
+            /** @description Neplatný vstup (`errors`) nebo odmítnutí s kódem (`code`). */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ValidationError"] | components["schemas"]["Rejection"];
+                };
+            };
+        };
+    };
     "devices.update": {
         parameters: {
             query?: never;
@@ -1258,6 +1444,71 @@ export interface operations {
                 };
             };
             429: components["responses"]["TooManyRequests"];
+        };
+    };
+    "companies.proposals.index": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                company: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description `OpenProposalsResource` */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["OpenProposalsResource"];
+                };
+            };
+            401: components["responses"]["AuthenticationException"];
+            404: components["responses"]["NotFoundHttpException"];
+        };
+    };
+    "companies.proposals.answer": {
+        parameters: {
+            query?: never;
+            header: {
+                /** @description UUIDv7 z telefonu, stejný pro každé opakování téže akce. Opakovaný požadavek se stejným klíčem akci neprovede znovu a vrátí původní výsledek. */
+                "Idempotency-Key": string;
+            };
+            path: {
+                company: string;
+                proposal: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["AnswerRequest"];
+            };
+        };
+        responses: {
+            /** @description `AnsweredProposalResource` */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["AnsweredProposalResource"];
+                };
+            };
+            401: components["responses"]["AuthenticationException"];
+            404: components["responses"]["NotFoundHttpException"];
+            /** @description Neplatný vstup (`errors`) nebo odmítnutí s kódem (`code`). */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ValidationError"] | components["schemas"]["Rejection"];
+                };
+            };
         };
     };
     "auth.sign-in": {

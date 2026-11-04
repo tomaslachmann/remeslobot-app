@@ -1,0 +1,36 @@
+import { colors, radii, shadows, widgetSizes } from '../../../../theme';
+import type { WidgetKind } from '../../widgetKind';
+import { CardHeader } from './CardHeader';
+import { CardRows } from './CardRows';
+import { CardText } from './CardText';
+import { CardTotal } from './CardTotal';
+import type { CardContent } from './cardContent';
+
+/** Obsah karty pod sebou: hlavička, text, řádky a patička se součtem; co obrazovka nepodá, není. */
+function CardBody({ header, text, rows, total }: CardContent) {
+  return (
+    <>
+      {header ? <CardHeader {...header} /> : null}
+      {text ? <CardText {...text} /> : null}
+      {rows ? <CardRows rows={rows} /> : null}
+      {total ? <CardTotal {...total} /> : null}
+    </>
+  );
+}
+
+/**
+ * Karta (návrh „Widget“): všechno, co Bára podá, v jedné kartě s rádiusem 24, linkou a stínem.
+ * Uvnitř hlavička, řádky a patička. Schvalovací tlačítko je pod kartou, ne v ní.
+ */
+export const cardKind: WidgetKind<CardContent> = {
+  frame: {
+    backgroundColor: colors.fill.paper,
+    borderWidth: widgetSizes.borderWidth,
+    borderColor: colors.line.divider,
+    borderRadius: radii.card,
+    boxShadow: [shadows.card],
+    overflow: 'hidden',
+  },
+  radius: radii.card,
+  Body: CardBody,
+};

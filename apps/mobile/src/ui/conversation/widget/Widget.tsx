@@ -1,0 +1,64 @@
+import { Animated, StyleSheet, View } from 'react-native';
+import { Button } from '../../controls/button/Button';
+import { shadows, spacing } from '../../theme';
+import { SuggestedReplies, type SuggestedReply } from '../suggestedReply/SuggestedReplies';
+import { useArrival } from './arrival/useArrival';
+import { widgetKinds, type WidgetContent, type WidgetKindName } from './widgetKinds';
+
+/** Druh widgetu a jeho obsah jako vstup (řádky a součet karty, věta tiché varianty, stopa). */
+type KindProps = { [Kind in WidgetKindName]: { readonly kind: Kind; readonly content: WidgetContent<Kind> } }[WidgetKindName];
+
+/** Schválení pod kartou: jediná hlavní akce (primary), třeba „Pošli e-mail“. */
+type Approval = { readonly label: string; readonly onPress: () => void; readonly disabled?: boolean; readonly busy?: boolean };
+
+type Props = KindProps & {
+  /** Widget právě přišel: karta jednou vyjede a zazáří (bez „Omezit pohyb“). */
+  arriving?: boolean;
+  approval?: Approval;
+  /** Odpovědi pod schválením („Ještě ne.“). */
+  replies?: { readonly options: readonly SuggestedReply[]; readonly onReply: (reply: SuggestedReply) => void; readonly disabled?: boolean };
+};
+
+/**
+ * Widget (návrh „Widget“): co Bára podá, v rámu druhu z registru `widgetKinds`, pod ním
+ * nanejvýš jedno schválení a odpovědi jako bubliny. Obsah skládá druh ze vstupu, widget nezná
+ * druhy dokladů ani se podle druhu nevětví.
+ */
+export function Widget(props: Props) {
+  const { arriving = false, approval, replies } = props;
+  const arrival = useArrival(arriving);
+
+  return (
+    <View style={styles.widget}>
+      <Animated.View style={arrival.card}>
+        <WidgetGlow kind={props.kind} opacity={arrival.glow.opacity} />
+        <WidgetFrame kind={props.kind} content={props.content} />
+      </Animated.View>
+      {approval ? <Button variant="primary" {...approval} /> : null}
+      {replies ? <SuggestedReplies replies={replies.options} onReply={replies.onReply} disabled={replies.disabled} /> : null}
+    </View>
+  );
+}
+
+/** Rám druhu s obsahem ze vstupu. */
+function WidgetFrame<Kind extends WidgetKindName>({ kind, content }: { readonly kind: Kind; readonly content: WidgetContent<Kind> }) {
+  const { frame, Body } = widgetKinds[kind];
+
+  return (
+    <View style={frame}>
+      <Body {...content} />
+    </View>
+  );
+}
+
+/** Záře pod rámem ve tvaru druhu; viditelná jen během příchodu. */
+function WidgetGlow({ kind, opacity }: { kind: WidgetKindName; opacity: Animated.AnimatedInterpolation<number> }) {
+  return (
+    <Animated.View
+      pointerEvents="none"
+      style={[StyleSheet.absoluteFill, { borderRadius: widgetKinds[kind].radius, boxShadow: shadows.arrivalGlow, opacity }]}
+    />
+  );
+}
+
+const styles = StyleSheet.create({ widget: { gap: spacing.sm } });

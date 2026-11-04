@@ -7,13 +7,17 @@ import { CloudSlashIcon } from 'phosphor-react-native/src/icons/CloudSlash';
 import { DownloadSimpleIcon } from 'phosphor-react-native/src/icons/DownloadSimple';
 import { EnvelopeSimpleIcon } from 'phosphor-react-native/src/icons/EnvelopeSimple';
 import { EyeIcon } from 'phosphor-react-native/src/icons/Eye';
+import { HammerIcon } from 'phosphor-react-native/src/icons/Hammer';
 import { MicrophoneIcon } from 'phosphor-react-native/src/icons/Microphone';
 import { NavigationArrowIcon } from 'phosphor-react-native/src/icons/NavigationArrow';
+import { PhoneIcon } from 'phosphor-react-native/src/icons/Phone';
 import { PhoneIncomingIcon } from 'phosphor-react-native/src/icons/PhoneIncoming';
+import { ReceiptIcon } from 'phosphor-react-native/src/icons/Receipt';
 import { SparkleIcon } from 'phosphor-react-native/src/icons/Sparkle';
 import { StopIcon } from 'phosphor-react-native/src/icons/Stop';
 import { WarningIcon } from 'phosphor-react-native/src/icons/Warning';
 import { WarningCircleIcon } from 'phosphor-react-native/src/icons/WarningCircle';
+import { WaveformIcon } from 'phosphor-react-native/src/icons/Waveform';
 import { XIcon } from 'phosphor-react-native/src/icons/X';
 
 /** Ikona z Phosphoru a řez, ve kterém ji kreslí návrh. */
@@ -34,13 +38,17 @@ export const icons = {
   download: { glyph: DownloadSimpleIcon, weight: 'bold' },
   email: { glyph: EnvelopeSimpleIcon, weight: 'bold' },
   eye: { glyph: EyeIcon, weight: 'bold' },
+  hammer: { glyph: HammerIcon, weight: 'bold' },
   microphone: { glyph: MicrophoneIcon, weight: 'fill' },
   navigate: { glyph: NavigationArrowIcon, weight: 'bold' },
+  phone: { glyph: PhoneIcon, weight: 'bold' },
   phoneIncoming: { glyph: PhoneIncomingIcon, weight: 'bold' },
+  receipt: { glyph: ReceiptIcon, weight: 'bold' },
   sparkle: { glyph: SparkleIcon, weight: 'fill' },
   stop: { glyph: StopIcon, weight: 'fill' },
   warning: { glyph: WarningCircleIcon, weight: 'bold' },
   warningTriangle: { glyph: WarningIcon, weight: 'bold' },
+  waveform: { glyph: WaveformIcon, weight: 'bold' },
 } as const satisfies Record<string, IconEntry>;
 
 export type IconName = keyof typeof icons;

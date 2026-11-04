@@ -65,3 +65,17 @@ export const progressSizes = {
   line: { height: 4, gap: 0, valueRadius: 2 },
   split: { height: 10, gap: 2, valueRadius: 0 },
 } as const;
+
+/**
+ * Bubliny (návrh „Odpovědi a bubliny“): navrhovaná odpověď vysoká aspoň 48 s okrajem 18 a ikonou
+ * 17; tvoje bublina 10 × 16, bublina v místnosti 9 × 13; ikona u „hlasem“ 12.
+ */
+export const bubbleSizes = {
+  reply: { minHeight: 48, paddingHorizontal: 18, iconSize: 17 },
+  conversation: { paddingVertical: 10, paddingHorizontal: 16 },
+  room: { paddingVertical: 9, paddingHorizontal: 13 },
+  noteIconSize: 12,
+} as const;
+
+/** Widget (návrh „Widget“): ikona hlavičky 17, ikona stopy 20, okraj karty 1. */
+export const widgetSizes = { headerIconSize: 17, traceIconSize: 20, borderWidth: 1 } as const;

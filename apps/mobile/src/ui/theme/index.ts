@@ -6,7 +6,7 @@ export { emberPlaces, type EmberColor } from './colors/ember';
 export { gradientColorAt } from './colors/gradient';
 export { contrastRatio, minimumTextContrast } from './colors/contrast';
 export type { ColorPair } from './colors/pair';
-export { personColor } from './colors/people';
+export { personColor, personSoftFill } from './colors/people';
 export type { FillColor, LineColor, TextColor } from './colors/roles';
 export { shadows } from './colors/shadows';
 export { mixSkies } from './colors/skyMix';
@@ -17,6 +17,7 @@ export { opacity } from './opacity';
 export { radii } from './radii';
 export {
   badgeSizes,
+  bubbleSizes,
   checkboxSizes,
   choiceSizes,
   codeSizes,
@@ -30,6 +31,7 @@ export {
   stripSizes,
   switchSizes,
   touchTarget,
+  widgetSizes,
   type ControlSize,
 } from './sizes';
 export { spacing } from './spacing';

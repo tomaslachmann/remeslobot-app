@@ -1,0 +1,19 @@
+import type { ReactElement } from 'react';
+import type { IconName } from '../../../../icon/icons';
+import type { BadgeKindName } from '../../../../status/badge/badgeKinds';
+
+/**
+ * Obsah karty widgetu. Karta nezná druhy dokladů: faktura, nabídka i e-mail jsou jen hlavička,
+ * text, řádky a součet, které podá obrazovka.
+ */
+export type CardContent = {
+  /** Hlavička: ikona, název („Faktura 2026-042“) a odznak stavu („Koncept“). */
+  readonly header?: { readonly icon?: IconName; readonly title: string; readonly badge?: BadgeKindName };
+  /** Text: nadpis („E-mail pro Svobodu“) a ukázka obsahu. */
+  readonly text?: { readonly title?: string; readonly body: string };
+  // TODO(#427): řádky jsou řádky seznamu z #427 (dlaždice kategorie nebo avatar, dva řádky textu, hodnota vpravo).
+  /** Řádky položek pod sebou; karta mezi ně dá oddělovače. */
+  readonly rows?: readonly ReactElement[];
+  /** Patička se součtem („Celkem“, „15 130 Kč“). */
+  readonly total?: { readonly label: string; readonly value: string };
+};

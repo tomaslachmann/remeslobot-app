@@ -1,0 +1,57 @@
+import type { Meta, StoryObj } from '@storybook/react-native';
+import { StyleSheet, View } from 'react-native';
+import { spacing } from '../../theme';
+import { storyPeople } from '../../identity/stories/people';
+import { StoryPage, StorySection } from '../../stories/StorySection';
+import { AssistantSentence } from '../assistantSentence/AssistantSentence';
+import { Bubble } from './Bubble';
+
+const horakova = storyPeople[3];
+
+const meta = {
+  title: 'Rozhovor/Bubliny',
+  component: Bubble,
+  args: { kind: 'toAssistant', text: 'Vystav.' },
+} satisfies Meta<typeof Bubble>;
+
+export default meta;
+
+type Story = StoryObj<typeof meta>;
+
+/** Jako v návrhu „Odpovědi a bubliny“: tvoje zpráva textem a hlasem, věta Báry a bubliny v místnosti. */
+export const Design: Story = {
+  name: 'Jako v návrhu',
+  render: () => (
+    <StoryPage>
+      <StorySection title="Odeslaná uživatelem · text / hlasem">
+        <Bubble kind="toAssistant" text="Vystav." />
+        <Bubble kind="toAssistant" text="Hájek, podlahy, Praha" voice={{ seconds: 6 }} />
+      </StorySection>
+      <StorySection title="Věta Báry (hlavní hlas)">
+        <AssistantSentence assistantName="Bára" text="Dvořák nabídku bere. Mám mu nabídnout první týden?" />
+      </StorySection>
+      <StorySection title="Místnost · zákazník / Bára jako AI / ty">
+        <Bubble kind="customer" name={horakova.name} personId={horakova.personId} text="Šlo by to i v chodbě?" />
+        <Bubble kind="assistant" assistantName="Bára" text="Ano, pan Hájek doměří." />
+        <Bubble kind="tradesman" text="V sobotu se stavím." />
+      </StorySection>
+    </StoryPage>
+  ),
+};
+
+/** Bubliny pod sebou jako v rozhovoru: zákazník a Bára zleva, ty zprava. */
+export const Room: Story = {
+  name: 'Místnost pod sebou',
+  render: () => (
+    <View style={styles.room}>
+      <Bubble kind="customer" name={horakova.name} personId={horakova.personId} text="Dobrý den, šlo by to i v chodbě? Je tam stejná podlaha." />
+      <Bubble kind="assistant" assistantName="Bára" text="Dobrý den, ano, pan Hájek chodbu v sobotu doměří." />
+      <Bubble kind="tradesman" text="V sobotu se stavím kolem desáté." />
+      <Bubble kind="toAssistant" text="Pošli Dvořákovi, že můžu od prvního." voice={{ seconds: 6 }} />
+    </View>
+  ),
+};
+
+export const Playground: Story = { name: 'Jedna bublina' };
+
+const styles = StyleSheet.create({ room: { gap: spacing.ml } });

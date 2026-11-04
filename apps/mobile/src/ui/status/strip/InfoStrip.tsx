@@ -1,19 +1,23 @@
 import { StyleSheet, Text, View } from 'react-native';
-import { colors, radii, spacing, typography } from '../../theme';
+import { useAnnouncement } from '../../accessibility/useAnnouncement';
+import { Icon } from '../../icon/Icon';
+import { colors, radii, spacing, stripSizes, textColorStyle, typography } from '../../theme';
 import { stripKinds, type StripKindName } from './stripKinds';
 
 type Props = { kind: StripKindName; message: string };
 
 /**
  * Proužek s informací (návrh „Stavy a odznaky“), např. „Nejsi online. Ukazuju poslední
- * stav.“ Celá věta, žádné zkracování; čtečka ho přečte jako text.
+ * stav.“ Celá věta, žádné zkracování. Upozornění čtečka ohlásí, jakmile se objeví.
  */
 export function InfoStrip({ kind, message }: Props) {
-  // TODO(#437): `accessibilityLiveRegion` umí jen Android. Na iOS ohlásit upozornění sdíleným
-  // `useAnnouncement` z #437 (ui/accessibility), řízeno polem registru; druhý hook nevznikne.
+  const look = stripKinds[kind];
+
+  useAnnouncement(look.announce ? message : null);
+
   return (
-    <View accessibilityLiveRegion={stripKinds[kind].liveRegion} style={[styles.strip, { backgroundColor: stripKinds[kind].background }]}>
-      {/* TODO(#423): ikona proužku v barvě stripKinds[kind].icon podle návrhu. */}
+    <View style={[styles.strip, { backgroundColor: look.background }]}>
+      <Icon name={look.icon} size={stripSizes.iconSize} tint={look.tint} />
       <Text style={styles.message}>{message}</Text>
     </View>
   );
@@ -28,5 +32,5 @@ const styles = StyleSheet.create({
     paddingHorizontal: spacing.m,
     borderRadius: radii.field,
   },
-  message: { ...typography.footnote, flex: 1, color: colors.text.inkSoft },
+  message: { ...typography.footnote, flex: 1, ...textColorStyle(colors.text.inkSoft) },
 });

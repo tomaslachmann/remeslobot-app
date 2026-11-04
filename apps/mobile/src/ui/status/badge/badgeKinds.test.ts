@@ -12,11 +12,11 @@ it('odznak bez slova nejde vytvořit (typová kontrola, ověřuje `tsc`)', () =>
   const unknownText: string = 'Zaplaceno';
 
   // @ts-expect-error Odznak bez textu: prázdné slovo typ nepustí.
-  badgeKind('', look);
+  badgeKind('', null, look);
   // @ts-expect-error Obecný řetězec může být prázdný, odznak chce konkrétní slovo.
-  badgeKind(unknownText, look);
+  badgeKind(unknownText, null, look);
 
-  expect(badgeKind('Zaplaceno', look).label).toBe('Zaplaceno');
+  expect(badgeKind('Zaplaceno', 'checkCircle', look).label).toBe('Zaplaceno');
 });
 
 it('odznaky mají barvu stavu z 8a: Zaplaceno je Hotovo, Čeká na tebe a Po splatnosti jsou Pozor', () => {

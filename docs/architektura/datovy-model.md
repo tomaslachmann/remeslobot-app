@@ -1,6 +1,6 @@
 # Datový model Remeslobotu
 
-Nový model pro relaunch (čistá databáze, ADR 0001). Pojmy jsou z `CONTEXT.md`; v tabulkách se používá kódový název. Rozhodnutí, ze kterých model vychází: ADR 0003, 0004, 0006, 0007, 0014, 0032–0043.
+Nový model pro relaunch (čistá databáze, ADR 0001). Pojmy jsou z `CONTEXT.md`; v tabulkách se používá kódový název. Rozhodnutí, ze kterých model vychází: ADR 0003, 0004, 0006, 0007, 0014, 0032–0044.
 
 Dokument popisuje **tvar dat a invarianty**, ne migrace. Sloupce jsou uvedené tam, kde nesou rozhodnutí; běžné (`created_at`, `updated_at`) se nevypisují.
 
@@ -188,14 +188,27 @@ erDiagram
 | `proposals` [A] | `type` (`notice`, `question`, `approval`; modul v registru), `subject_type/id` (`room`), `payload jsonb`, `payload_hash`, `status` (viz 9.3), `requires_signature`, `answered_by_device_id`, `answer`, `answered_by`, `answered_at`, `signature`, `follow_up`, `follow_up_at`, `reminded_at`, `cancel_offered_at`, `withdrawn_at`, `outcome` (`approved`, `declined`, `answered`, `withdrawn`, `failed`), `settled_at`, `group_key`, `rule_version_id`, `idempotency_key`, `turn_id`, `tool_call_id`, `agent_version` | rozhodnutí `UPDATE … WHERE status IN ('pending', 'cancel_offered')`, první vyhrává; podpis se ověřuje proti `payload_hash` a klíči zařízení; **UNIQUE `(company_id, idempotency_key)`** (`turn:{turn_id}:{krok}:{index}`) |
 | `assistant_steps` [A] | `kind` (`did`, `proposed`, `discarded`), `deferred_command`, `result`, `rule_version_id`, `proposal_id`, `action_invocation_id`, `turn_id`, `undoable_until`, `undone_at`, `local_date` | deník „Co udělala Bára“; zapisuje se jen přes `Steps::record`; vrácení je kompenzační příkaz |
 | `action_invocations` | `actor_kind` (`tradesman`, `customer_link`, `assistant`, `system`), `actor_id`, `command_type`, `input jsonb`, `idempotency_key`, `outcome` (`pending`, `ok`, `rejected_hard_limit`, `rejected_signature`, `conflict`, `rejected`), `result jsonb` | **UNIQUE `(company_id, idempotency_key)`**; zapisuje i odmítnuté příkazy |
-| `rules` [A] | `state` (`active`, `ended`, `disabled_auto`) | identita pravidla |
-| `rule_versions` | `rule_id`, `catalog_version`, `signal_type`, `action_type`, `scope_type` (`company`, `role`, `group`, `person`, `job`), `scope_id`, `definition jsonb` (AST z katalogu), `canonical_sentence`, `origin` (`template`, `sentence`, `proposal`), `origin_ref`, `confirmed_by`, `confirmed_at`, `valid_during tstzrange`, `supersedes_id` | **EXCLUDE `(company_id, signal_type, action_type, scope_type, scope_id WITH =, valid_during WITH &&)`**; neměnné |
-| `rule_templates` | `trade`, `catalog_version`, `definition`, `canonical_sentence` | sdílená data oborů, bez RLS |
-| `watcher_firings` | `rule_version_id`, `trigger_key`, `step_id` | **UNIQUE `(rule_version_id, trigger_key)`**: idempotence Hlídače |
+| `rules` [A] | `state` (`active`, `ended`, `disabled_auto`) | identita dohody (v kódu pravidlo); `disabled_auto` jen u volné věty po třech zahozených krocích v řadě, vynucené druhy se samy nevypnou (#433) |
+| `rule_versions` | `rule_id`, `kind` (druh dohody), `params jsonb` (parametry druhu, ověří modul druhu), `scope_type` (`company`, `role`, `group`, `person`, `job`), `scope_id`, `canonical_sentence`, `origin` (`sentence`, `onboarding`, `template`, `proposal`), `origin_ref`, `confirmed_by`, `confirmed_at`, `valid_during tstzrange`, `supersedes_id` | **EXCLUDE `(company_id, kind, scope_type, scope_id WITH =, valid_during WITH &&)` jen pro druhy vynucené kódem** (#259); neměnné, nahrazení (jen téhož druhu na stejném rozsahu) ukončí `valid_during` staré verze a nesmaže ji |
+| `rule_templates` | `trade`, `catalog_version`, `definition`, `canonical_sentence` | sdílená data oborů, bez RLS; sloupce šablon upraví #262, katalog z ADR 0032 nevzniká |
+| `assistant_cues` | subjekt, zdroj (událost logu, kterou její typ označí jako podnět, `Cueing`; vypršení lhůty agregátu zapsané jako událost; „podívej se znovu“ z dřívějšího tahu; čas porady) | **UNIQUE na zdroj**: idempotence podnětu; slučuje je jen zámek subjektu, tah vezme všechny čekající podněty subjektu (ADR 0044) |
+| `assistant_decisions` | druh (akce, `revisit_at`, nebo `stay_silent`), důvod z výčtu, poznámka, `revisit_at`, tah | myslící tah skončí právě jedním rozhodnutím; v deníku se mlčení skládá do jednoho řádku za den (ADR 0044) |
 | `autonomy_settings` | `work_kind`, `scope_type`, `scope_id`, `level` (`ask`, `do_and_tell`, `alone`), `locked` | zamčené druhy (`invoice`, `price`, `discount`, `delete`) jen `ask`; konkrétnější rozsah vyhrává |
 | `autonomy_offers` | `work_kind`, `evidence jsonb`, `answered`, `do_not_ask_until` | odmítnutí se pamatuje |
 
+Samostatnost je po ADR 0044 po oblastech (termíny, peníze, zprávy), ne po druzích práce; `work_kind` v `autonomy_settings` a `autonomy_offers` změní #58 a #260.
+
 Pevné hranice jsou kód, ne tabulka.
+
+Podněty a rozhodnutí myšlení parťáka jsou podle ADR 0044; `watcher_firings` z ADR 0032 nevzniká a katalog pravidel chování taky ne. `rules` a `rule_versions` drží dohody (v aplikaci „dohoda“, v kódu `Rule`) se sloupci podle #259. Sloupce `assistant_cues` a `assistant_decisions` doplní tickety myšlení (#191, #192); `assistant_turns.trigger` níž zatím nezná podnět ani čas porady (doplní #192).
+
+Upřesnění z implementace (#259):
+- Dohodu potvrzuje jen řemeslník akcí `Rules\Actions\AgreeRule` (třída rizika „vždy na potvrzení“, parťák ji jen navrhne); `confirmed_by` je on a nemá cizí klíč na `users` (jako `proposals.answered_by`). Vznikne dohoda (`rules`, stav `active`) s první verzí, nebo s `supersedes` nová verze téže dohody, která nahradí platnou verzi téhož druhu na stejném rozsahu (jiný druh `supersede_other_kind`, jiný rozsah `supersede_other_scope`): stará dostane konec `valid_during` (okamžik nahrazení), nová od téhož okamžiku platí a odkazuje na ni (`supersedes_id`, nahrazena nejvýš jednou). Událost `rule.agreed` nese jen ID verze, druh, typ rozsahu, původ a `supersedes_id`.
+- Verze je neměnná: trigger `rule_versions_immutable` pustí jen ukončení otevřené platnosti se stejným začátkem. Mazání verzí trigger neblokuje: co s dohodou pro člověka (věta ho může jmenovat) udělá výmaz člověka, rozhodne #73.
+- `params jsonb` (objekt) nese parametry druhu a ověří je modul druhu; `scope_id` je text: ID firmy, člověka nebo zakázky, jméno role (`PersonRole`) nebo skupiny (`PersonGroup`: `regular`, `new`). Člověk a zakázka jiné firmy jsou 404.
+- Druh (`Kinds/<Druh>`) a typ rozsahu (`Scopes/<Typ>`) jsou moduly v registrech modulu `Rules`, CHECK jen tvar jména. Druh říká, jestli ho vynucuje kód, na kterých rozsazích smí platit, jaké má parametry a jakou výchozí větu bez dohody; rozsah svou konkrétnost a koho pokrývá. Zatím `never_initiate` (vynucený; parametr `forbids`, `false` = konkrétnější dohoda zákaz ruší, „Novákovi piš“) a `tone` (volná věta pro model, firma a člověk, výchozí „Zákazníkovi vykáš.“). Zbylé tři vynucené druhy přidá #260, `free` #261; `EXCLUDE` už má zmrazený seznam všech čtyř vynucených.
+- Platnou dohodu druhu pro cíl (člověk, zakázka, role, skupiny) vrací `RulesInEffect::of`: nejkonkrétnější rozsah vyhrává, na stejném rozsahu novější verze; jen aktivní dohody v okamžiku dotazu. Bez dohody vrátí výchozí větu se zdrojem `default` („výchozí, bez dohody“), nebo nic. Na vynucené dohodě se stejné úrovni nová dohoda odmítne `rule_conflict` s `conflicting_rule_version_id` (nabídka nahrazení); zápisy na stejném druhu a rozsahu řadí transakční zámek, `EXCLUDE` je pojistka. Odporující volné věty posoudí model (#261). Kontrola i `EXCLUDE` rozhodují jen podle platnosti verze, ne podle stavu dohody: ukončení dohody (#262) proto musí zavřít `valid_during`.
+- Zakladatel 4. 11. 2026 potvrdil parametr `forbids` v `params` („Ano, parametr (Doporučeno)“) a pojmenovaný druh `tone` („A) Štítek tón (Doporučeno)“). Tvar `scope_id`, hodnoty skupin, pořadí na stejné úrovni podle novější verze a kódy odmítnutí přijal manažer (PR #442).
 
 Upřesnění z implementace (#31):
 - Návrh vzniká jen přes `Proposals::raise` (akce `RaiseProposal`), odpovídá se přes `Proposals::answer`, parťák ho stahuje přes `Proposals::withdraw` a řemeslník nabídnuté zrušení potvrzuje přes `Proposals::confirmCancel`, vše přes `Actions::run` s klíčem idempotence. Klíč návrhu z tahu je `turn:{turn_id}:{krok}:{index}` (`TurnKey`) a je zároveň klíčem příkazu: opakovaný tah vrátí uložený návrh, stejný klíč pro jiný obsah je `IdempotencyKeyConflict` a databáze klíč drží unikátní ve firmě.
@@ -390,15 +403,15 @@ stateDiagram-v2
 
 Oprava vystaveného dokladu = nový doklad typu dobropis s `credit_note_for_id`.
 
-### 9.6 Verze pravidla
+### 9.6 Verze pravidla (dohody)
 
 ```mermaid
 stateDiagram-v2
-  [*] --> proposed: z věty, šablony, nebo pozorování
+  [*] --> proposed: z věty, seznámení, šablony, nebo návrhu parťáka (i po třech stejných pokynech, #433)
   proposed --> active: řemeslník potvrdil kanonickou větu
   proposed --> [*]: odmítnuto
   active --> ended: nahrazeno novou verzí nebo zrušeno
-  active --> disabled_auto: 3× v řadě zahozené kroky
+  active --> disabled_auto: 3× v řadě zahozené kroky (jen volná věta, #433)
   disabled_auto --> active: zapnuto větou
 ```
 
@@ -411,10 +424,10 @@ stateDiagram-v2
 3. Vystavený doklad a jeho položky nejde změnit ani smazat (trigger).
 4. Dvě čísla dokladu v jedné řadě nejsou stejná (UNIQUE).
 5. Dva domluvené termíny jednoho pracovníka se nepřekrývají (EXCLUDE) a čekající část nevznikne přes domluvenou (trigger pod zámkem pracovníka); čekající podržení se navzájem neblokují a podržení, které srážku prohrálo, se po domluvení vítězného uvolní (#27).
-6. Dvě platné verze pravidla na stejné úrovni rozsahu se nepřekrývají (EXCLUDE).
+6. Dvě platné verze dohody téhož druhu vynuceného kódem na stejné úrovni rozsahu se nepřekrývají (EXCLUDE).
 7. Tentýž příkaz se stejným klíčem se neprovede dvakrát (UNIQUE na `action_invocations`).
 8. Tatáž příchozí zpráva od poskytovatele se neuloží dvakrát (UNIQUE).
-9. Hlídač nespustí totéž pravidlo na tutéž událost dvakrát (UNIQUE na `watcher_firings`).
+9. Tentýž zdroj nezaloží podnět k zamyšlení dvakrát (UNIQUE na `assistant_cues`, ADR 0044).
 10. `domain_events` nejde měnit ani mazat aplikační rolí.
 11. Součet alokací na dokladu nepřekročí jeho částku (trigger nebo deferred constraint).
 

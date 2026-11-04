@@ -1,0 +1,148 @@
+<?php
+
+namespace App\Domain\Rules\Internal;
+
+use App\Domain\Actions\ActionContext;
+use App\Domain\Actions\AggregateLookup;
+use App\Domain\Actions\AggregateVersion;
+use App\Domain\Actions\LockedAggregate;
+use App\Domain\Actions\Rejection;
+use App\Domain\Rules\Events\RuleAgreed;
+use App\Domain\Rules\Rule;
+use App\Domain\Rules\RuleState;
+use App\Domain\Rules\RuleVersion;
+use App\Support\Database\TransactionLock;
+use Carbon\CarbonImmutable;
+use Illuminate\Support\Facades\DB;
+
+/**
+ * Zápisy dohod: nová dohoda s první verzí a nahrazení verze. Zápisy na stejném druhu a rozsahu
+ * jdou za sebou (zámek rozsahu), takže kontrola vynucené dohody na stejné úrovni vidí i souběžnou;
+ * `EXCLUDE` v databázi je pojistka. Každý zápis zaznamená `rule.agreed`.
+ */
+final class RuleRecords
+{
+    /**
+     * @return array{rule_id: string, rule_version_id: string, version: int}
+     *
+     * @throws Rejection `rule_conflict`
+     */
+    public static function agree(ActionContext $context, RuleDraft $draft): array
+    {
+        $now = CarbonImmutable::now();
+        self::lockScope($context, $draft);
+        self::refuseConflict($draft, $now, null);
+
+        $rule = Rule::query()->create(['state' => RuleState::Active, 'version' => 1]);
+
+        return self::insert($context, $rule, $draft, $now, null);
+    }
+
+    /**
+     * Nahradí platnou verzi na stejné úrovni rozsahu: ukončí její platnost a založí novou verzi
+     * téže dohody, která na ni odkazuje. Jen verzi stejného druhu na stejném rozsahu: jinak by
+     * třeba dohoda o tónu tiše ukončila vynucený zákaz.
+     *
+     * @return array{rule_id: string, rule_version_id: string, version: int}
+     *
+     * @throws Rejection `rule_version_not_current`, `supersede_other_kind`, `supersede_other_scope`, `rule_conflict`
+     */
+    public static function supersede(ActionContext $context, RuleDraft $draft, string $supersededId): array
+    {
+        $now = CarbonImmutable::now();
+        $old = AggregateLookup::find(RuleVersion::class, $supersededId);
+        $rule = LockedAggregate::find(Rule::class, $old->rule_id);
+        self::lockScope($context, $draft);
+
+        if ($rule->state !== RuleState::Active || ! self::open($old->id)) {
+            throw new Rejection('rule_version_not_current', 'Tahle verze dohody už neplatí.');
+        }
+        if ($old->kind !== $draft->kind->name()) {
+            throw new Rejection('supersede_other_kind', 'Nahradit jde jen dohodu stejného druhu.');
+        }
+        if ($old->scope_type !== $draft->scopeType || $old->scope_id !== $draft->scopeId) {
+            throw new Rejection('supersede_other_scope', 'Nahradit jde jen dohodu na stejné úrovni.');
+        }
+        self::refuseConflict($draft, $now, $old->id);
+
+        DB::update(
+            "update rule_versions set valid_during = tstzrange(lower(valid_during), ?, '[)'), updated_at = now() where id = ?",
+            [$now->toIso8601ZuluString('microsecond'), $old->id],
+        );
+        AggregateVersion::advance($rule, $rule->version);
+
+        return self::insert($context, $rule, $draft, $now, $old->id);
+    }
+
+    /**
+     * @return array{rule_id: string, rule_version_id: string, version: int}
+     */
+    private static function insert(ActionContext $context, Rule $rule, RuleDraft $draft, CarbonImmutable $now, ?string $supersedes): array
+    {
+        $version = RuleVersion::query()->create([
+            'rule_id' => $rule->id,
+            'kind' => $draft->kind->name(),
+            'params' => json_encode((object) $draft->params, JSON_THROW_ON_ERROR),
+            'scope_type' => $draft->scopeType,
+            'scope_id' => $draft->scopeId,
+            'canonical_sentence' => $draft->sentence,
+            'origin' => $draft->origin,
+            'origin_ref' => $draft->originRef,
+            'confirmed_by' => $context->actor->id,
+            'confirmed_at' => $now,
+            'valid_during' => '['.$now->toIso8601ZuluString('microsecond').',)',
+            'supersedes_id' => $supersedes,
+        ]);
+
+        $context->record(RuleAgreed::class, $rule->id, [
+            'rule_version_id' => $version->id,
+            'kind' => $draft->kind->name(),
+            'scope_type' => $draft->scopeType,
+            'origin' => $draft->origin->value,
+            'supersedes_id' => $supersedes,
+        ]);
+
+        return ['rule_id' => $rule->id, 'rule_version_id' => $version->id, 'version' => $rule->version];
+    }
+
+    /**
+     * Vynucená dohoda téhož druhu, která na stejné úrovni rozsahu platí od `$now` dál, je
+     * nabídka nahrazení: odmítnutí s jejím ID. Volné druhy se můžou překrývat. Stav dohody se
+     * tu (stejně jako v `EXCLUDE`) nečte, rozhoduje jen platnost verze.
+     * TODO(#262): ukončení dohody (vypínač) musí zavřít `valid_during` platné verze, jinak by tu
+     * ukončená vynucená dohoda dál blokovala novou a nešla by ani nahradit.
+     *
+     * @throws Rejection
+     */
+    private static function refuseConflict(RuleDraft $draft, CarbonImmutable $now, ?string $superseded): void
+    {
+        if (! $draft->kind->enforced()) {
+            return;
+        }
+        $conflicting = DB::table('rule_versions')
+            ->where('kind', $draft->kind->name())
+            ->where('scope_type', $draft->scopeType)
+            ->where('scope_id', $draft->scopeId)
+            ->whereRaw("valid_during && tstzrange(?, null, '[)')", [$now->toIso8601ZuluString('microsecond')])
+            ->when($superseded !== null, fn ($query) => $query->where('id', '<>', $superseded))
+            ->value('id');
+
+        if (is_string($conflicting)) {
+            throw new Rejection(
+                'rule_conflict',
+                'Na stejné úrovni už platí dohoda stejného druhu. Chceš ji nahradit?',
+                ['conflicting_rule_version_id' => $conflicting],
+            );
+        }
+    }
+
+    private static function open(string $versionId): bool
+    {
+        return DB::table('rule_versions')->where('id', $versionId)->whereRaw('upper_inf(valid_during)')->exists();
+    }
+
+    private static function lockScope(ActionContext $context, RuleDraft $draft): void
+    {
+        TransactionLock::acquire('rule_scope', implode(':', [$context->companyId(), $draft->kind->name(), $draft->scopeType, $draft->scopeId]));
+    }
+}

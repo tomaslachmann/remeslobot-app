@@ -1,5 +1,5 @@
 import { StyleSheet, Text, View } from 'react-native';
-import { colors, spacing, typography } from '../../theme';
+import { colors, spacing, textColorStyle, typography } from '../../theme';
 import { Orb } from '../orb/Orb';
 import { orbStates, type OrbState } from '../orb/orbStates';
 
@@ -28,6 +28,6 @@ export function BaraPresence({ state }: Props) {
 
 const styles = StyleSheet.create({
   row: { flexDirection: 'row', alignItems: 'center', gap: spacing.sm },
-  name: { ...typography.calloutStrong, color: colors.text.ink },
-  word: { ...typography.caption, color: colors.text.ink },
+  name: { ...typography.calloutStrong, ...textColorStyle(colors.text.ink) },
+  word: { ...typography.caption, ...textColorStyle(colors.text.ink) },
 });

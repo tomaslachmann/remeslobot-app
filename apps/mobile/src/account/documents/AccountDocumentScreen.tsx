@@ -4,7 +4,7 @@ import { requestKey } from '../../api/idempotency/RequestKey';
 import { DocumentScreen } from '../../consents/documents/DocumentScreen';
 import type { ReadableDocument } from '../../consents/RegistrationTexts';
 import { useServices } from '../../services/ServicesContext';
-import { Button } from '../../ui/button/Button';
+import { Button } from '../../ui/controls/button/Button';
 import { Loading } from '../../ui/screen/Loading';
 import { Screen } from '../../ui/screen/Screen';
 import { recordDocumentView } from './recordDocumentView';

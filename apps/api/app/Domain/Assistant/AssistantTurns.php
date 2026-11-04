@@ -38,7 +38,7 @@ final readonly class AssistantTurns
     /** Od kolikátého převzetí tah skončí i bez předání, když předání nejde založit (moje rozhodnutí, implementace). */
     public const int HANDOFF_ATTEMPTS = self::MAX_ATTEMPTS + 3;
 
-    /** Chyba tahu, který skončil bez předání: stopa pro aplikaci a Zametač. */
+    /** Chyba tahu, který skončil bez předání: stopa pro aplikaci a poradu (ADR 0044). */
     public const string HANDOFF_FAILED = 'handoff_failed';
 
     public function __construct(

@@ -20,7 +20,7 @@ function provider(result: () => Promise<ProviderCredential | null>) {
   const nonces: string[] = [];
   const method: ProviderMethod = {
     name: 'apple',
-    label: 'Pokračovat přes Apple',
+    SignInButton: () => null,
     isAvailable: async () => true,
     requestIdToken: async (hashedNonce) => {
       nonces.push(hashedNonce);

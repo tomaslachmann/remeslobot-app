@@ -1,5 +1,5 @@
 import { StyleSheet, Text, View } from 'react-native';
-import { identitySizes } from '../../theme';
+import { identitySizes, textColorStyle } from '../../theme';
 import type { IdentitySize } from '../identitySize';
 import { avatarInitials } from './avatarInitials';
 import { avatarTone, type AvatarInput, type AvatarKindName } from './avatarKinds';
@@ -35,7 +35,7 @@ export function Avatar(props: Props) {
       accessibilityLabel={name}
       style={[styles.circle, { width: diameter, height: diameter, borderRadius: diameter / 2, backgroundColor: tone.background }]}
     >
-      <Text allowFontScaling={false} numberOfLines={1} style={[avatarInitials[size], { color: tone.foreground }]}>
+      <Text allowFontScaling={false} numberOfLines={1} style={[avatarInitials[size], textColorStyle(tone.foreground)]}>
         {initials}
       </Text>
     </View>

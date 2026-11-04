@@ -3,13 +3,20 @@ import { useCallback, useState } from 'react';
 import type { RequestKey } from '../../api/idempotency/RequestKey';
 import { useIdempotentWrite } from '../../api/idempotency/useIdempotentWrite';
 import { useServices } from '../../services/ServicesContext';
-import { Button } from '../../ui/button/Button';
+import { Button } from '../../ui/controls/button/Button';
 import { Screen } from '../../ui/screen/Screen';
-import { TextField } from '../../ui/field/TextField';
+import { CodeInput } from '../../ui/controls/codeInput/CodeInput';
 import { formatSeconds, useCountdown } from '../../ui/useCountdown';
 import type { PhonePurpose } from './purposes/PhonePurpose';
 import { findPhonePurpose } from './purposes/phonePurposes';
 import { requestPhoneCode } from './requestPhoneCode';
+
+/**
+ * Délka kódu z SMS. Server ji má v `config/sign_in.php` (`code.digits`, výchozí 6) a API ji
+ * mobilu neposílá; když se změní tam, musí se změnit i tady.
+ * TODO(#438): brát délku z odpovědi API, ne natvrdo.
+ */
+const smsCodeLength = 6;
 
 type Props = { purposeName: string | undefined; phone: string; resendAfter: number; consentsRoute?: '/consents' };
 
@@ -47,7 +54,8 @@ function CodeForm({ purpose, phone, resendAfter, consentsRoute }: Omit<Props, 'p
   const sendAgain = async () => {
     setError(null);
     const outcome = await resend.run();
-    if (outcome.status === 'rejected') return setError(outcome.rejection.message);
+    // Číslo server přijal už při prvním kódu; kdyby ho teď odmítl, je to chyba obrazovky.
+    if (outcome.status !== 'sent') return setError(outcome.rejection.message);
     restart(outcome.resendAfter);
   };
 
@@ -69,17 +77,14 @@ function CodeForm({ purpose, phone, resendAfter, consentsRoute }: Omit<Props, 'p
         </>
       }
     >
-      <TextField
-        label="Kód"
+      <CodeInput
+        label="Kód z SMS"
         value={code}
-        onChangeText={(value) => {
+        onChange={(value) => {
           setCode(value);
           submit.reset();
         }}
-        keyboardType="number-pad"
-        textContentType="oneTimeCode"
-        autoComplete="sms-otp"
-        maxLength={16}
+        length={smsCodeLength}
         autoFocus
       />
     </Screen>

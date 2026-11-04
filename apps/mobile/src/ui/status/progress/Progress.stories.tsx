@@ -18,7 +18,7 @@ type Story = StoryObj<typeof meta>;
 export const Design: Story = {
   name: 'Jako v návrhu',
   render: () => (
-    <StorySection title="Průběh" wrap={false}>
+    <StorySection title="Průběh" layout="column">
       <Progress kind="line" done={45} total={100} label="Hotovo" />
       <Progress kind="split" done={43400} total={43400 + 15130} label="Zaplaceno" />
     </StorySection>
@@ -29,7 +29,7 @@ export const Design: Story = {
 export const Edges: Story = {
   name: 'Krajní hodnoty',
   render: () => (
-    <StorySection title="0 · 50 · 100 %" wrap={false}>
+    <StorySection title="0 · 50 · 100 %" layout="column">
       {[0, 50, 100].flatMap((done) =>
         (Object.keys(progressKinds) as ProgressKindName[]).map((kind) => <Progress key={`${kind}-${done}`} kind={kind} done={done} total={100} label="Hotovo" />),
       )}

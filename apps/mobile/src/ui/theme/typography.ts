@@ -3,9 +3,10 @@ import type { TextStyle } from 'react-native';
 /**
  * Typografická škála z návrhu („Komponenty · náš bootstrap“, 14a) v systémovém písmu:
  * SF Pro na iOS, Roboto na Androidu (rozhodnutí zakladatele „Systémové písmo“). Proto tu není
- * `fontFamily` a aplikace nestahuje žádná písma. Velikosti rostou s velkým systémovým písmem;
- * řádkování je kvůli háčkům nad verzálkami o kousek větší než v návrhu (1.05 → 1.08–1.1).
- * Prostrkání návrhu (−0.035 až −0.02 em) je přepočtené na body.
+ * `fontFamily` a aplikace jiná písma nemá. Jediná výjimka je Google Sans v tlačítku „Pokračovat
+ * přes Google“, které ho má podle pravidel značky (`signIn/providers/google/font`). Velikosti
+ * rostou s velkým systémovým písmem; řádkování je kvůli háčkům nad verzálkami o kousek větší
+ * než v návrhu (1.05 → 1.08–1.1). Prostrkání návrhu (−0.035 až −0.02 em) je přepočtené na body.
  */
 export const typography = {
   /** Uvítání (14a): 36, extra tučně. */
@@ -22,16 +23,28 @@ export const typography = {
   body: { fontSize: 16, lineHeight: 23, fontWeight: '400' },
   /** Věta pod nadpisem kroku, popis: 15. */
   callout: { fontSize: 15, lineHeight: 22, fontWeight: '400' },
-  /** Popisek tlačítka L (`controlSizes.L`) a hodnota v poli: 16, polotučně. */
+  /** Popisek tlačítka L (`controlSizes.L.label`) a hodnota v poli: 16, polotučně. */
   control: { fontSize: 16, lineHeight: 20, fontWeight: '600' },
-  /** Text volby a odkaz: 15, polotučně. */
+  /** Text volby, odkaz a popisek tlačítka M (`controlSizes.M.label`): 15, polotučně. */
   calloutStrong: { fontSize: 15, lineHeight: 20, fontWeight: '600' },
+  /** Čip a segment: 14, polotučně. */
+  choice: { fontSize: 14, lineHeight: 18, fontWeight: '600' },
+  /** Popisek tlačítka S (`controlSizes.S.label`): 13, polotučně. */
+  controlSmall: { fontSize: 13, lineHeight: 16, fontWeight: '600' },
   /** Popisek pole, chyba pod polem, podrobnost: 13. */
   footnote: { fontSize: 13, lineHeight: 19, fontWeight: '400' },
   /** Odznak, „povinné“: 12, polotučně. */
   caption: { fontSize: 12, lineHeight: 16, fontWeight: '600' },
-  /** Fajfka v zaškrtávátku: 16, tučně. */
-  tick: { fontSize: 16, lineHeight: 20, fontWeight: '700' },
+  /** Iniciály v avataru 96: 37 přepočtené podle 72 → 28 (rozhodnutí zakladatele k #424). */
+  initialsLarge: { fontSize: 37, lineHeight: 41, fontWeight: '800' },
+  /** Iniciály v avataru 48: 17, tučně. */
+  initialsMedium: { fontSize: 17, lineHeight: 20, fontWeight: '700' },
+  /** Iniciály v avataru 40: 15, tučně. */
+  initialsSmall: { fontSize: 15, lineHeight: 18, fontWeight: '700' },
+  // TODO(#441): avatar 18 dokreslí návrh; zatím 7 přepočtené podle 40 → 15.
+  initialsTiny: { fontSize: 7, lineHeight: 9, fontWeight: '700' },
+  /** Číslice v kódu z SMS: 24, tučně. */
+  code: { fontSize: 24, lineHeight: 28, fontWeight: '700' },
 } as const satisfies Record<string, TextStyle>;
 
 export type TypographyRole = keyof typeof typography;

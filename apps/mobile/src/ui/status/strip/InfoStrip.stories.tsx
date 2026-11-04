@@ -18,7 +18,7 @@ type Story = StoryObj<typeof meta>;
 export const Both: Story = {
   name: 'Proužky',
   render: () => (
-    <StorySection title="Proužek s informací" wrap={false}>
+    <StorySection title="Proužek s informací" layout="column">
       <InfoStrip kind="warning" message="Nejsi online. Ukazuju poslední stav." />
       <InfoStrip kind="info" message="Horáková vidí tvoje i Bářiny zprávy." />
     </StorySection>

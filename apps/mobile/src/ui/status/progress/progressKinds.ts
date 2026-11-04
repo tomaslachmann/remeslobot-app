@@ -1,4 +1,4 @@
-import { colors, type FillColor } from '../../theme';
+import { colors, progressSizes, type FillColor } from '../../theme';
 
 /**
  * Tvar a barvy průběhu: výška, mezera mezi hotovou částí a zbytkem, zaoblení hotové části,
@@ -18,8 +18,8 @@ export type ProgressKind = {
  * šedé dráze a dělený průběh 10, kde hotovou část a zbytek dělí mezera 2 v barvě Papíru.
  */
 export const progressKinds = {
-  line: { height: 4, gap: 0, valueRadius: 2, track: colors.progress.track, value: colors.progress.value, rest: colors.progress.track },
-  split: { height: 10, gap: 2, valueRadius: 0, track: colors.fill.paper, value: colors.progress.value, rest: colors.progress.rest },
+  line: { ...progressSizes.line, track: colors.progress.track, value: colors.progress.value, rest: colors.progress.track },
+  split: { ...progressSizes.split, track: colors.fill.paper, value: colors.progress.value, rest: colors.progress.rest },
 } as const satisfies Record<string, ProgressKind>;
 
 export type ProgressKindName = keyof typeof progressKinds;

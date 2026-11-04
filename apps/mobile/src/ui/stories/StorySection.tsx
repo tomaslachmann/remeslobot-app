@@ -1,25 +1,32 @@
 import type { ReactNode } from 'react';
-import { StyleSheet, Text, View } from 'react-native';
+import { ScrollView, StyleSheet, Text, View } from 'react-native';
 import { colors, spacing, typography } from '../theme';
 
-type Props = { title: string; children: ReactNode; wrap?: boolean };
+/** Stránka příběhu ovládání: sekce pod sebou, posouvá se při velkém písmu. */
+export function StoryPage({ children }: { children: ReactNode }) {
+  return <ScrollView contentContainerStyle={styles.page}>{children}</ScrollView>;
+}
 
 /**
- * Oddíl příběhu jako v návrhu „Komponenty · náš bootstrap“: popisek verzálkami a pod ním
- * prvky v řadě s mezerou 10 (nebo pod sebou).
+ * Sekce s popiskem jako v návrhu („Primary · default / hover / disabled“). Prvky stojí vedle
+ * sebe a zalomí se (`row`), nebo pod sebou přes celou šířku (`column`, pole a akce obrazovky).
  */
-export function StorySection({ title, children, wrap = true }: Props) {
+export function StorySection({ title, layout = 'row', children }: { title: string; layout?: keyof typeof layouts; children: ReactNode }) {
   return (
     <View style={styles.section}>
-      <Text style={styles.title}>{title.toUpperCase()}</Text>
-      <View style={wrap ? styles.row : styles.column}>{children}</View>
+      <Text style={styles.caption}>{title}</Text>
+      <View style={layouts[layout]}>{children}</View>
     </View>
   );
 }
 
-const styles = StyleSheet.create({
-  section: { gap: spacing.s },
-  title: { ...typography.caption, color: colors.text.gray, letterSpacing: 0.66 },
+const layouts = StyleSheet.create({
   row: { flexDirection: 'row', flexWrap: 'wrap', alignItems: 'center', gap: spacing.sm },
-  column: { gap: spacing.s },
+  column: { gap: spacing.sm },
+});
+
+const styles = StyleSheet.create({
+  page: { gap: spacing.xxl, paddingBottom: spacing.xxl },
+  section: { gap: spacing.s },
+  caption: { ...typography.caption, textTransform: 'uppercase', letterSpacing: 0.66, color: colors.text.gray },
 });

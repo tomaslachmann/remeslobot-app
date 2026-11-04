@@ -95,14 +95,16 @@ function toolActorRules(): array
 
 test('nástroje parťáka aktéra nestaví a strop verdiktu nemění', function () {
     // Nástroj se pozná podle typu (i přes značku, která rozšiřuje `TurnTool`), ne podle textu `implements` (review #430 L2).
-    $tools = array_filter([...PhpFiles::under('app'), ...PhpFiles::under('tests/Support')], function (string $code, string $path) {
+    // Bez předfiltru textem: nástroj, který značku jen dědí (`extends`), musí projít také (review #430 L4).
+    $tools = array_filter([...PhpFiles::under('app'), ...PhpFiles::under('tests/Support')], function (string $path) {
         $class = PhpFiles::classOf($path);
 
-        return str_contains($code, 'implements') && class_exists($class) && is_subclass_of($class, TurnTool::class);
-    }, ARRAY_FILTER_USE_BOTH);
+        return class_exists($class) && is_subclass_of($class, TurnTool::class);
+    }, ARRAY_FILTER_USE_KEY);
     $violations = array_keys(array_filter($tools, fn (string $code) => array_filter(toolActorRules(), fn (string $rule) => preg_match($rule, PhpFiles::withoutComments($code)) === 1) !== []));
 
-    expect(array_keys($tools))->toContain('app/Domain/Assistant/Tools/AskTradesman/AskTradesmanTool.php', 'app/Domain/Assistant/Tools/NoteFromCustomer/NoteFromCustomerTool.php')
+    // Nástroj z `tests/Support` hlídá, že změna kořenů v `PhpFiles::PSR4` nástroje z testů tiše nevyřadí (L5).
+    expect(array_keys($tools))->toContain('app/Domain/Assistant/Tools/AskTradesman/AskTradesmanTool.php', 'app/Domain/Assistant/Tools/NoteFromCustomer/NoteFromCustomerTool.php', 'tests/Support/Assistant/MarkedQuestionTool.php')
         ->and($violations)->toBe([]);
 });
 

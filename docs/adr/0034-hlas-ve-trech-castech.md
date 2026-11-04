@@ -6,7 +6,7 @@ status: accepted, upřesněno ADR 0042; změna telefonu navržená, přijme ji s
 
 Hlas má dvě úplně různé podoby. **Telefon** (parťák bere nepřijaté hovory zákazníků) jde přes hotovou hlasovou platformu: přepis, syntéza a řízení hovoru v reálném čase nestavíme. České číslo pro hlas i SMS je u Telnyxu (Twilio obojí na jednom českém čísle neumí). Navržená změna níže nahrazuje hotovou platformu vlastní službou `voice` nad Telnyxem; zatím neplatí, přijme ji spike #18. **Krystalizace** (řemeslník mluví a v rozhovoru živě vzniká blok) jde přes tenkou gateway v Node, protože Laravel na PHP-FPM dlouhá WebSocket spojení neudrží. Řeč se přepisuje jen na serveru, streamovaně přes gateway; rozpoznávání v telefonu se nepoužívá a Laravel vrací stav slotů na každé okno diktátu synchronně, bez SSE z PHP (ADR 0042).
 
-Obě cesty jsou jen vstup a výstup. Agent, nástroje, pravidla, scénář a doménové akce jsou jen v Laravelu (ADR 0007, 0032, 0033). Gateway ani hlasová platforma nemají vlastní logiku ani přístup k databázi a volají Laravel stejně jako mobilní aplikace.
+Obě cesty jsou jen vstup a výstup. Agent, nástroje, pravidla, scénář a doménové akce jsou jen v Laravelu (ADR 0007, 0032 z části nahrazené ADR 0044, 0033). Gateway ani hlasová platforma nemají vlastní logiku ani přístup k databázi a volají Laravel stejně jako mobilní aplikace.
 
 ## Considered Options
 

@@ -12,7 +12,8 @@ export type EmberColor = { readonly [ember]: true };
 
 export const emberColor = (hex: string) => hex as unknown as EmberColor;
 
-const paint = (color: EmberColor) => color as unknown as FillColor;
+/** Barva pro místo ze seznamu; registr místa může míchat Žár s běžnými výplněmi. */
+const paint = (color: FillColor | EmberColor) => color as unknown as FillColor;
 
 /**
  * Výslovný seznam míst, kde smí být Žár (Q9). Nové místo je nový záznam a rozhodnutí

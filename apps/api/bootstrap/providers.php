@@ -16,6 +16,7 @@ use App\Domain\Jobs\JobsServiceProvider;
 use App\Domain\People\PeopleServiceProvider;
 use App\Domain\Proposals\ProposalsServiceProvider;
 use App\Domain\Rooms\RoomsServiceProvider;
+use App\Domain\Rules\RulesServiceProvider;
 use App\Domain\Sms\SmsServiceProvider;
 use App\Domain\Steps\StepsServiceProvider;
 use App\Domain\Subscriptions\SubscriptionsServiceProvider;
@@ -39,6 +40,7 @@ return [
     StepsServiceProvider::class,
     ConversationServiceProvider::class,
     ProposalsServiceProvider::class,
+    RulesServiceProvider::class,
     AssistantServiceProvider::class,
     CrystallizationServiceProvider::class,
     SmsServiceProvider::class,

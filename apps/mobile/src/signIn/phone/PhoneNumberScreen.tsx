@@ -3,21 +3,26 @@ import { useCallback, useState } from 'react';
 import type { RequestKey } from '../../api/idempotency/RequestKey';
 import { useIdempotentWrite } from '../../api/idempotency/useIdempotentWrite';
 import { useServices } from '../../services/ServicesContext';
-import { Button } from '../../ui/button/Button';
+import { Button } from '../../ui/controls/button/Button';
 import { Screen } from '../../ui/screen/Screen';
-import { TextField } from '../../ui/field/TextField';
+import { TextField } from '../../ui/controls/field/TextField';
 import { findPhonePurpose } from './purposes/phonePurposes';
 import { requestPhoneCode } from './requestPhoneCode';
 
 type Props = { purposeName: string | undefined; codeRoute: '/code' | '/missing-phone-code' };
 
-/** Číslo, na které přijde kód z SMS. Společné pro registraci, přihlášení i doplnění telefonu. */
+/**
+ * Číslo, na které přijde kód z SMS. Společné pro registraci, přihlášení i doplnění telefonu.
+ * Chyba čísla (422) je pod polem, které přejde do stavu chyby; jiné odmítnutí (moc pokusů,
+ * porucha serveru) se čísla netýká a je v chybě obrazovky.
+ */
 export function PhoneNumberScreen({ purposeName, codeRoute }: Props) {
   const router = useRouter();
   const { api } = useServices();
   const purpose = findPhonePurpose(purposeName);
   const [phone, setPhone] = useState('');
   const [error, setError] = useState<string | null>(null);
+  const [phoneError, setPhoneError] = useState<string | null>(null);
   const action = useCallback((key: RequestKey, number: string) => requestPhoneCode(api, number, key), [api]);
   const { run, busy, reset } = useIdempotentWrite(action);
 
@@ -25,7 +30,9 @@ export function PhoneNumberScreen({ purposeName, codeRoute }: Props) {
 
   const send = async () => {
     setError(null);
+    setPhoneError(null);
     const outcome = await run(phone.trim());
+    if (outcome.status === 'invalidPhone') return setPhoneError(outcome.rejection.message);
     if (outcome.status === 'rejected') return setError(outcome.rejection.message);
     const href: Href = { pathname: codeRoute, params: { purpose: purpose.name, phone: phone.trim(), resendAfter: String(outcome.resendAfter) } };
     router.push(href);
@@ -49,6 +56,7 @@ export function PhoneNumberScreen({ purposeName, codeRoute }: Props) {
         textContentType="telephoneNumber"
         autoComplete="tel"
         placeholder="+420"
+        error={phoneError}
         autoFocus
       />
     </Screen>

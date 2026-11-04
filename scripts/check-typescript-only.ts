@@ -1,5 +1,6 @@
 import { ExceptionList, requireReason, type ReasonRule } from './shared/exceptions.ts';
-import { gitFiles, repoRoot, report } from './shared/repo.ts';
+import { repoFiles } from './shared/repo-files.ts';
+import { repoRoot, report } from './shared/repo.ts';
 
 // Mimo PHP se píše jen TypeScript (#203): soubor .js, .mjs, .cjs nebo .jsx v repu shodí build.
 // Bere jen soubory v gitu (index), ne nesledované soubory na disku.
@@ -9,9 +10,6 @@ import { gitFiles, repoRoot, report } from './shared/repo.ts';
 const repo = repoRoot(process.argv[2]);
 // Přípona bez ohledu na velikost písmen (Upper.JS je taky JavaScript).
 const javascript = /\.[cm]?jsx?$/i;
-// docs/design/ je export designu, jen reference (rozhodnutí zakladatele 3. 11. 2026);
-// node_modules a vendor Composeru (apps/api/vendor/) jsou cizí kód; jiná složka vendor ne.
-const excluded = [/^docs\/design\//, /(^|\/)node_modules\//, /^apps\/api\/vendor\//];
 
 const requireDocsLink: ReasonRule = (reason) =>
   requireReason(reason) ?? (/https:\/\/\S/.test(reason) ? null : 'nemá odkaz na dokumentaci');
@@ -23,8 +21,9 @@ const exceptions = ExceptionList.load(repo, {
 });
 const problems = [...exceptions.errors];
 
-for (const path of gitFiles(repo, ['--cached'])) {
-  if (!javascript.test(path) || excluded.some((pattern) => pattern.test(path))) continue;
+// docs/design/, node_modules a apps/api/vendor/ vyřazuje repoFiles.
+for (const path of repoFiles(repo, { untracked: false })) {
+  if (!javascript.test(path)) continue;
   if (!exceptions.covers(path)) problems.push(`${path}: JavaScript mimo docs/design/; přepiš ho do TypeScriptu.`);
 }
 problems.push(...exceptions.unusedErrors());

@@ -76,11 +76,15 @@ return [
     | by Laravel's translation / localization methods. This option can be
     | set to any locale for which you plan to have translation strings.
     |
+    | Jazyk i záložní jazyk je napevno čeština, ne z `.env` (#355): texty
+    | odmítnutí ukazuje mobil řemeslníkovi, takže žádné prostředí nesmí
+    | odpovídat anglicky jen proto, že v něm chybí nebo zůstalo `APP_LOCALE`.
+    |
     */
 
-    'locale' => env('APP_LOCALE', 'en'),
+    'locale' => 'cs',
 
-    'fallback_locale' => env('APP_FALLBACK_LOCALE', 'en'),
+    'fallback_locale' => 'cs',
 
     'faker_locale' => env('APP_FAKER_LOCALE', 'en_US'),
 

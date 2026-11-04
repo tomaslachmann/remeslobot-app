@@ -5,10 +5,10 @@ import { runScript, tempRepo } from './shared/temp-repo.ts';
 const script = new URL('./check-file-length.ts', import.meta.url);
 
 function fixture(t: TestContext) {
-  const { root, write } = tempRepo(t, 'file-length-');
+  const { root, git, write } = tempRepo(t, 'file-length-');
   const run = () => runScript(script, root);
   write('scripts/file-length-exceptions.json', '{}');
-  return { write, run };
+  return { git, write, run };
 }
 
 test('hranice řádků a cesty s mezerami', (t) => {
@@ -52,16 +52,65 @@ test('kontroly ve scripts/ a nástroje v docs/fable/ mají stejné limity', (t) 
 
 test('testy PHP a TS se rozpoznávají bez výjimky pro produkční soubory', (t) => {
   const { write, run } = fixture(t);
-  for (const path of ['apps/api/tests/Example.php', 'apps/mobile/demo.test.ts', 'packages/x/demo.spec.tsx', 'apps/mobile/__tests__/demo.ts']) {
+  for (const path of ['apps/api/tests/Example.php', 'packages/billing/tests/Unit/BillingTest.php', 'apps/mobile/demo.test.ts', 'packages/x/demo.spec.tsx', 'apps/mobile/__tests__/demo.ts']) {
     write(path, 'line\n'.repeat(500));
   }
   write('apps/api/app/Domain/Test/Runner.php', 'line\n'.repeat(450));
   write('apps/api/app/Domain/LatestTest.php', 'line\n'.repeat(450));
+  write('apps/api/app/Domain/tests/Fixture.php', 'line\n'.repeat(450));
   const result = run();
   assert.equal(result.status, 1);
   assert.match(result.stderr, /Test\/Runner\.php: 450/);
   assert.match(result.stderr, /LatestTest\.php: 450/);
-  assert.doesNotMatch(result.stderr, /Example\.php|demo/);
+  assert.match(result.stderr, /Domain\/tests\/Fixture\.php: 450/);
+  assert.doesNotMatch(result.stderr, /Example\.php|BillingTest\.php|demo/);
+});
+
+test('kontroluje se celé repo, ne jen vyjmenované složky, v indexu i mimo něj', (t) => {
+  const { git, write, run } = fixture(t);
+  const paths = ['docs/vize/tool.ts', 'docker/x.php', '.github/scripts/ci.ts', '.scratch/pokus.tsx', 'tool.mts', 'docs/vize/tool.test.ts'];
+  for (const path of paths) write(path, 'line\n'.repeat(path.includes('.test.') ? 500 : 300));
+  // Polovina v indexu gitu (jako v CI po checkoutu), polovina nesledovaná (lokální nový soubor).
+  git('add', '--', 'docs/vize/tool.ts', 'docker/x.php', 'docs/vize/tool.test.ts');
+  assert.equal(run().status, 0);
+  for (const path of paths) write(path, 'line\n'.repeat(path.includes('.test.') ? 501 : 301));
+  const result = run();
+  assert.equal(result.status, 1);
+  for (const path of paths) assert.ok(result.stderr.includes(`${path}: `), path);
+  assert.match(result.stderr, /docs\/vize\/tool\.test\.ts: 501 řádků \(limit 500\)/);
+});
+
+test('přípony se poznají bez ohledu na velikost písmen', (t) => {
+  const { git, write, run } = fixture(t);
+  write('apps/mobile/Tool.TS', 'line\n'.repeat(300));
+  write('docker/Big.PHP', 'line\n'.repeat(300));
+  write('apps/mobile/Tool.Test.TSX', 'line\n'.repeat(500));
+  git('add', '--', 'apps/mobile/Tool.TS');
+  assert.equal(run().status, 0);
+  write('apps/mobile/Tool.TS', 'line\n'.repeat(301));
+  write('docker/Big.PHP', 'line\n'.repeat(301));
+  write('apps/mobile/Tool.Test.TSX', 'line\n'.repeat(501));
+  const result = run();
+  assert.equal(result.status, 1);
+  assert.match(result.stderr, /apps\/mobile\/Tool\.TS: 301 řádků \(limit 300\)/);
+  assert.match(result.stderr, /docker\/Big\.PHP: 301 řádků \(limit 300\)/);
+  assert.match(result.stderr, /apps\/mobile\/Tool\.Test\.TSX: 501 řádků \(limit 500\)/);
+});
+
+test('docs/design/, node_modules a apps/api/vendor/ se nekontrolují ani v gitu, jiné složky design a vendor ano', (t) => {
+  const { git, write, run } = fixture(t);
+  for (const path of ['docs/design/bara/app.tsx', 'apps/mobile/node_modules/a/large.ts', 'apps/api/vendor/b/Large.php']) {
+    write(path, 'line\n'.repeat(700));
+    git('add', '-f', '--', path);
+  }
+  assert.equal(run().status, 0);
+  write('docs/designer/app.tsx', 'line\n'.repeat(301));
+  write('apps/mobile/src/vendor/lib.ts', 'line\n'.repeat(301));
+  const result = run();
+  assert.equal(result.status, 1);
+  assert.match(result.stderr, /docs\/designer\/app\.tsx: 301 řádků/);
+  assert.match(result.stderr, /src\/vendor\/lib\.ts: 301 řádků/);
+  assert.doesNotMatch(result.stderr, /docs\/design\/|node_modules|apps\/api\/vendor/);
 });
 
 test('vyjmuté a ignorované soubory se nekontrolují, nové soubory ano', (t) => {

@@ -8,7 +8,7 @@ use stdClass;
 /** Uzavírá odpověď v kopii kontraktu, včetně rekurzivních odkazů. */
 final class StrictSchema
 {
-    private const IN_PLACE = ['allOf', 'anyOf', 'oneOf'];
+    public const IN_PLACE = ['allOf', 'anyOf', 'oneOf'];
 
     private const CONDITIONS = ['if', 'then', 'else'];
 

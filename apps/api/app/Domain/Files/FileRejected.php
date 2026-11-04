@@ -26,8 +26,9 @@ final class FileRejected extends Rejection
 
     public const string MAINTENANCE = 'file_maintenance';
 
+    /** Neprovedený příkaz souborové akce; konflikt verze odmítnutí není ({@see Result::rejectionCode()}). */
     public static function fromResult(Result $result, string $fallback): self
     {
-        return new self(is_string($result->data['code'] ?? null) ? $result->data['code'] : 'file_rejected', $result->reason ?? $fallback);
+        return new self($result->rejectionCode('file_rejected'), $result->reason ?? $fallback);
     }
 }

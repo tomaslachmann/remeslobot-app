@@ -1,7 +1,9 @@
 import { auraSkies } from './aura';
 import { baraColors, orbColors } from './bara';
+import { categoryColors } from './category';
 import { baseFill, baseLine, baseText, disabledColors } from './base';
 import { progressColors } from './progress';
+import { markerColors } from './marker';
 import { lineColor } from './roles';
 import { statusColors } from './status';
 
@@ -23,4 +25,8 @@ export const colors = {
   /** Aura za Bárou podle denní doby (8c). */
   aura: auraSkies,
   progress: progressColors,
+  /** Dlaždice kategorie v řádku seznamu (#427). */
+  category: categoryColors,
+  /** Značka na dlaždici Šuplíku, že se v části něco děje (#427). */
+  marker: markerColors,
 } as const;

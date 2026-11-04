@@ -1,17 +1,33 @@
 import type { Icon, IconWeight } from 'phosphor-react-native';
+import { BankIcon } from 'phosphor-react-native/src/icons/Bank';
+import { BellIcon } from 'phosphor-react-native/src/icons/Bell';
+import { CalendarBlankIcon } from 'phosphor-react-native/src/icons/CalendarBlank';
+import { CalendarCheckIcon } from 'phosphor-react-native/src/icons/CalendarCheck';
 import { CaretLeftIcon } from 'phosphor-react-native/src/icons/CaretLeft';
+import { CaretRightIcon } from 'phosphor-react-native/src/icons/CaretRight';
 import { CheckIcon } from 'phosphor-react-native/src/icons/Check';
 import { CheckCircleIcon } from 'phosphor-react-native/src/icons/CheckCircle';
+import { ChecksIcon } from 'phosphor-react-native/src/icons/Checks';
+import { CircleIcon } from 'phosphor-react-native/src/icons/Circle';
 import { ClockIcon } from 'phosphor-react-native/src/icons/Clock';
 import { CloudSlashIcon } from 'phosphor-react-native/src/icons/CloudSlash';
+import { CoinsIcon } from 'phosphor-react-native/src/icons/Coins';
 import { DownloadSimpleIcon } from 'phosphor-react-native/src/icons/DownloadSimple';
 import { EnvelopeSimpleIcon } from 'phosphor-react-native/src/icons/EnvelopeSimple';
 import { EyeIcon } from 'phosphor-react-native/src/icons/Eye';
+import { GearIcon } from 'phosphor-react-native/src/icons/Gear';
+import { HammerIcon } from 'phosphor-react-native/src/icons/Hammer';
+import { HandshakeIcon } from 'phosphor-react-native/src/icons/Handshake';
 import { MicrophoneIcon } from 'phosphor-react-native/src/icons/Microphone';
 import { NavigationArrowIcon } from 'phosphor-react-native/src/icons/NavigationArrow';
+import { NotebookIcon } from 'phosphor-react-native/src/icons/Notebook';
+import { NotepadIcon } from 'phosphor-react-native/src/icons/Notepad';
 import { PhoneIncomingIcon } from 'phosphor-react-native/src/icons/PhoneIncoming';
+import { ReceiptIcon } from 'phosphor-react-native/src/icons/Receipt';
 import { SparkleIcon } from 'phosphor-react-native/src/icons/Sparkle';
 import { StopIcon } from 'phosphor-react-native/src/icons/Stop';
+import { TagIcon } from 'phosphor-react-native/src/icons/Tag';
+import { UsersIcon } from 'phosphor-react-native/src/icons/Users';
 import { WarningIcon } from 'phosphor-react-native/src/icons/Warning';
 import { WarningCircleIcon } from 'phosphor-react-native/src/icons/WarningCircle';
 import { XIcon } from 'phosphor-react-native/src/icons/X';
@@ -21,26 +37,48 @@ export type IconEntry = { readonly glyph: Icon; readonly weight: IconWeight };
 
 /**
  * Registr ikon aplikace (Phosphor jako v návrhu: bold pro linku, fill pro aktivní stav
- * a mikrofon). Ikony se berou po jedné ze zdrojů balíčku, ať se do aplikace nedostane celá
- * sada. Nová ikona = nový záznam tady.
+ * a mikrofon, regular pro linkové ikony Šuplíku s příponou `Line`). Ikony se berou po jedné
+ * ze zdrojů balíčku, ať se do aplikace nedostane celá sada. Nová ikona = nový záznam tady.
  */
 export const icons = {
   back: { glyph: CaretLeftIcon, weight: 'bold' },
+  bank: { glyph: BankIcon, weight: 'bold' },
+  bell: { glyph: BellIcon, weight: 'bold' },
+  calendar: { glyph: CalendarBlankIcon, weight: 'bold' },
   check: { glyph: CheckIcon, weight: 'bold' },
   checkCircle: { glyph: CheckCircleIcon, weight: 'fill' },
+  checks: { glyph: ChecksIcon, weight: 'bold' },
+  chevron: { glyph: CaretRightIcon, weight: 'bold' },
+  circle: { glyph: CircleIcon, weight: 'regular' },
   clock: { glyph: ClockIcon, weight: 'bold' },
   close: { glyph: XIcon, weight: 'bold' },
   cloudSlash: { glyph: CloudSlashIcon, weight: 'bold' },
+  coins: { glyph: CoinsIcon, weight: 'bold' },
   download: { glyph: DownloadSimpleIcon, weight: 'bold' },
   email: { glyph: EnvelopeSimpleIcon, weight: 'bold' },
   eye: { glyph: EyeIcon, weight: 'bold' },
+  gear: { glyph: GearIcon, weight: 'bold' },
+  hammer: { glyph: HammerIcon, weight: 'bold' },
   microphone: { glyph: MicrophoneIcon, weight: 'fill' },
   navigate: { glyph: NavigationArrowIcon, weight: 'bold' },
   phoneIncoming: { glyph: PhoneIncomingIcon, weight: 'bold' },
+  receipt: { glyph: ReceiptIcon, weight: 'bold' },
   sparkle: { glyph: SparkleIcon, weight: 'fill' },
   stop: { glyph: StopIcon, weight: 'fill' },
+  users: { glyph: UsersIcon, weight: 'bold' },
   warning: { glyph: WarningCircleIcon, weight: 'bold' },
   warningTriangle: { glyph: WarningIcon, weight: 'bold' },
+  // Linkové ikony (regular) na dlaždicích Šuplíku a v „Odnes si všechno“ (#427).
+  calendarCheckLine: { glyph: CalendarCheckIcon, weight: 'regular' },
+  coinsLine: { glyph: CoinsIcon, weight: 'regular' },
+  downloadLine: { glyph: DownloadSimpleIcon, weight: 'regular' },
+  hammerLine: { glyph: HammerIcon, weight: 'regular' },
+  handshakeLine: { glyph: HandshakeIcon, weight: 'regular' },
+  notebookLine: { glyph: NotebookIcon, weight: 'regular' },
+  notepadLine: { glyph: NotepadIcon, weight: 'regular' },
+  receiptLine: { glyph: ReceiptIcon, weight: 'regular' },
+  tagLine: { glyph: TagIcon, weight: 'regular' },
+  usersLine: { glyph: UsersIcon, weight: 'regular' },
 } as const satisfies Record<string, IconEntry>;
 
 export type IconName = keyof typeof icons;

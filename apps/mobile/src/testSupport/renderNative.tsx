@@ -49,3 +49,16 @@ export const readableOf = (container: TestInstance) => visibleToReaderOf(contain
 
 /** Prvky, které chytí dotyk: ani ony, ani žádný předek nemají `pointerEvents="none"`. */
 export const touchableOf = (container: TestInstance) => container.queryAll((node) => typeof node.type === 'string' && !ancestry(node).some((each) => each.props.pointerEvents === 'none'));
+
+/** Prvek, který čtečka přečte s daným popiskem (řádek, tlačítko, dlaždice). */
+export const byLabel = (container: TestInstance, label: string) => {
+  const node = visibleToReaderOf(container).find((each) => each.props.accessibilityLabel === label);
+  if (!node) throw new Error(`Čtečka nenašla prvek „${label}“.`);
+
+  return node;
+};
+
+/** Ťukne na prvek s popiskem pro čtečku, jako by na něj ťukl prst. */
+export async function pressByLabel(container: TestInstance, label: string) {
+  await act(async () => byLabel(container, label).props.onPress());
+}

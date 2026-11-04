@@ -21,6 +21,7 @@ export {
   choiceSizes,
   codeSizes,
   controlSizes,
+  drawerSizes,
   fieldSizes,
   iconButtonSizes,
   identitySizes,

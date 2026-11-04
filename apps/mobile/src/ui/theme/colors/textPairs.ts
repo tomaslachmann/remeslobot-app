@@ -33,4 +33,5 @@ export const textPairs: readonly TextPair[] = [
     { ...pair, name: `stav ${status} na papíru`, background: colors.fill.paper },
   ]),
   ...peopleColors.map((pair, index) => ({ ...pair, name: `člověk ${peopleHues[index]}° na svém podkladu` })),
+  ...Object.entries(colors.category).map(([category, pair]) => ({ ...pair, name: `kategorie ${category} na svém podkladu` })),
 ];

@@ -1,0 +1,58 @@
+import { afterEach, expect, it, vi } from 'vitest';
+import { byType, pressByLabel, readableOf, renderNative, textsOf, unmountAll, visibleToReaderOf } from '../../../testSupport/renderNative';
+import { Avatar } from '../../identity/avatar/Avatar';
+import { CategoryTile } from '../category/CategoryTile';
+import { ListRow } from './ListRow';
+
+vi.mock('react-native', async () => (await import('../../../testSupport/nativeMock')).reactNativeMock);
+vi.mock('../../icon/Icon', async () => (await import('../../../testSupport/nativeMock')).iconMock);
+
+afterEach(unmountAll);
+
+const jana = <Avatar kind="person" personId="0192f0c1-7a3e-7000-8000-000000000003" initials="JH" name="Jana Horáková" size="small" />;
+const iconsOf = (row: Awaited<ReturnType<typeof renderNative>>) => byType(row, 'Icon').map((icon) => icon.props.name);
+
+it('ťuknutí na řádek otevře detail', async () => {
+  const onPress = vi.fn();
+  const row = await renderNative(<ListRow leading={jana} title="Jana Horáková" subtitle="Podlaha 2026" onPress={onPress} />);
+
+  await pressByLabel(row, 'Jana Horáková, Podlaha 2026');
+
+  expect(onPress).toHaveBeenCalledOnce();
+});
+
+it('řádek s ťuknutím a bez obsahu vpravo má šipku, řádek bez ťuknutí ne', async () => {
+  const opens = await renderNative(<ListRow leading={jana} title="Jana Horáková" onPress={vi.fn()} />);
+  const plain = await renderNative(<ListRow leading={jana} title="Jana Horáková" />);
+
+  expect(iconsOf(opens)).toEqual(['chevron']);
+  expect(iconsOf(plain)).toEqual([]);
+});
+
+it('avatar vlevo čtečka přeskočí, jméno přečte jednou z názvu řádku', async () => {
+  const row = await renderNative(<ListRow leading={jana} title="Jana Horáková" subtitle="Podlaha 2026" onPress={vi.fn()} />);
+
+  expect(readableOf(row).map((node) => [node.props.accessibilityRole, node.props.accessibilityLabel])).toEqual([['button', 'Jana Horáková, Podlaha 2026']]);
+});
+
+it.each([
+  [{ kind: 'value', text: 'za 2 dny' } as const, ['Út 9:00 · Kučerová', 'obhlídka kuchyně', 'za 2 dny'], 'Út 9:00 · Kučerová, obhlídka kuchyně, za 2 dny'],
+  [{ kind: 'badge', badge: 'overdue' } as const, ['Út 9:00 · Kučerová', 'obhlídka kuchyně', 'Po splatnosti'], 'Út 9:00 · Kučerová, obhlídka kuchyně, Po splatnosti'],
+  [{ kind: 'amount', amount: '2 375', badge: 'overdue' } as const, ['Út 9:00 · Kučerová', 'obhlídka kuchyně', '2 375', 'Po splatnosti'], 'Út 9:00 · Kučerová, obhlídka kuchyně, 2 375, Po splatnosti'],
+])('obsah vpravo %o řádek ukáže místo šipky a čtečka ho přečte s řádkem', async (trailing, texts, spoken) => {
+  const row = await renderNative(<ListRow leading={<CategoryTile category="appointment" />} title="Út 9:00 · Kučerová" subtitle="obhlídka kuchyně" trailing={trailing} onPress={vi.fn()} />);
+
+  expect(textsOf(row)).toEqual(texts);
+  expect(iconsOf(row)).not.toContain('chevron');
+  expect(readableOf(row).map((node) => node.props.accessibilityLabel)).toEqual([spoken]);
+});
+
+it('akce vpravo je samostatné tlačítko: spustí akci, ne řádek', async () => {
+  const connect = vi.fn();
+  const row = await renderNative(<ListRow leading={<CategoryTile category="system" icon="bank" />} title="Banka" subtitle="jen příchozí platby" action={{ label: 'Připojit', onPress: connect }} />);
+
+  await pressByLabel(row, 'Připojit');
+
+  expect(connect).toHaveBeenCalledOnce();
+  expect(visibleToReaderOf(row).filter((node) => node.props.accessibilityLabel).map((node) => node.props.accessibilityLabel)).toEqual(['Banka, jen příchozí platby', 'Připojit']);
+});

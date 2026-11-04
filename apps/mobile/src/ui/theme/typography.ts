@@ -31,9 +31,23 @@ export const typography = {
   choice: { fontSize: 14, lineHeight: 18, fontWeight: '600' },
   /** Popisek tlačítka S (`controlSizes.S.label`): 13, polotučně. */
   controlSmall: { fontSize: 13, lineHeight: 16, fontWeight: '600' },
+  /** Číslo dne v dlaždici dne: 20, extra tučně. */
+  dayNumber: { fontSize: 20, lineHeight: 22, fontWeight: '800' },
+  /** Název kapitoly (zakázky): 18, tučně. */
+  cardTitle: { fontSize: 18, lineHeight: 23, fontWeight: '700' },
+  /** Cena v ceníku: 18, extra tučně. */
+  amount: { fontSize: 18, lineHeight: 23, fontWeight: '800' },
+  /** Nadpis prázdného stavu a skupiny poznámek: 17, tučně. */
+  sectionTitle: { fontSize: 17, lineHeight: 22, fontWeight: '700' },
+  /** Text v kartě Šuplíku (krok kapitoly, deník, paměť, věta prázdného stavu): 14. */
+  subhead: { fontSize: 14, lineHeight: 20, fontWeight: '400' },
+  /** Název dlaždice Šuplíku: 14, polotučně. */
+  subheadStrong: { fontSize: 14, lineHeight: 17, fontWeight: '600' },
   /** Popisek pole, chyba pod polem, podrobnost: 13. */
   footnote: { fontSize: 13, lineHeight: 19, fontWeight: '400' },
-  /** Odznak, „povinné“: 12, polotučně. */
+  /** Původ údaje (kdo a kdy), počet na dlaždici: 12. */
+  origin: { fontSize: 12, lineHeight: 16, fontWeight: '400' },
+  /** Odznak, „povinné“, čas v deníku: 12, polotučně. */
   caption: { fontSize: 12, lineHeight: 16, fontWeight: '600' },
   /** Iniciály v avataru 96: 37 přepočtené podle 72 → 28 (rozhodnutí zakladatele k #424). */
   initialsLarge: { fontSize: 37, lineHeight: 41, fontWeight: '800' },
@@ -43,6 +57,8 @@ export const typography = {
   initialsSmall: { fontSize: 15, lineHeight: 18, fontWeight: '700' },
   // TODO(#441): avatar 18 dokreslí návrh; zatím 7 přepočtené podle 40 → 15.
   initialsTiny: { fontSize: 7, lineHeight: 9, fontWeight: '700' },
+  /** Zkratka dne v dlaždici dne („ČT“): 11, polotučně. */
+  dayName: { fontSize: 11, lineHeight: 13, fontWeight: '600' },
   /** Číslice v kódu z SMS: 24, tučně. */
   code: { fontSize: 24, lineHeight: 28, fontWeight: '700' },
 } as const satisfies Record<string, TextStyle>;

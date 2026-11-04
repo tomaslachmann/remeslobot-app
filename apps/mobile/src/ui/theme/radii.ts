@@ -2,8 +2,14 @@
 export const radii = {
   /** Zaškrtávátko. */
   checkbox: 8,
-  /** Dlaždice kategorie, políčko kódu. */
+  /** Dlaždice s datem v řádku dne, políčko kódu. */
   tile: 14,
+  /** Dlaždice kategorie 40 v řádku seznamu. */
+  smallTile: 12,
+  /** Dlaždice části na domovské stránce Šuplíku. */
+  drawerTile: 18,
+  /** Ceník, pravidlo, odnes si všechno, prázdný stav a sbalená kapitola. */
+  panel: 20,
   /** Pole, proužek s informací. */
   field: 16,
   /** Skupina řádků v kartě (souhlasy 14a). */

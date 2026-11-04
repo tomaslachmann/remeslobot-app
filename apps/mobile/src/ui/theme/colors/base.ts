@@ -58,6 +58,10 @@ export const baseLine = {
   checkbox: lineColor('#c4c4c4'),
   /** Okraj aktivního pole, zaškrtnutého políčka a outline tlačítka. */
   strong: lineColor(palette.ink),
+  /** Oddělovač řádků uvnitř karty (seznam, deník, ceník). */
+  row: lineColor('#f1f1f1'),
+  /** Čárkovaný okraj prázdného stavu. */
+  empty: lineColor(palette.disabled),
 } as const;
 
 /**

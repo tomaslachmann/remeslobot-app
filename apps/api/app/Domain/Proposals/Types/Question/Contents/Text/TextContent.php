@@ -11,9 +11,11 @@ use App\Domain\Proposals\Types\Question\QuestionContent;
  */
 final readonly class TextContent implements QuestionContent
 {
+    public const string NAME = 'text';
+
     public function name(): string
     {
-        return 'text';
+        return self::NAME;
     }
 
     public function validate(array $payload, string $code): void

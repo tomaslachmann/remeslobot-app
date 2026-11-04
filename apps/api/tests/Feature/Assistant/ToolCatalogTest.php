@@ -43,6 +43,29 @@ it('strop volání nástrojů a paralelní volání podle režimu: zákazník a 
         ->and(array_filter($parallel))->toBe([]);
 });
 
+/**
+ * Seznam nástrojů každého režimu (#345, #212); nový nástroj nebo režim se tu připíše vědomě.
+ * Zbytek katalogu v1 (`hold_survey`, `propose_*`, `note_from_customer`, čtecí nástroje subjektu)
+ * čeká na rozhodnutí zakladatele v #345.
+ */
+const MODE_TOOLS = [
+    'tradesman' => ['ask_tradesman'],
+    'customer' => ['ask_tradesman'],
+    'phone' => ['ask_tradesman'],
+    'watcher' => ['ask_tradesman'],
+    'dictation' => [],
+];
+
+it('každý režim má připnutý seznam nástrojů', function () {
+    $tools = app(TurnTools::class);
+    $lists = array_combine(
+        array_map(fn (AssistantMode $mode) => $mode->value, AssistantMode::cases()),
+        array_map(fn (AssistantMode $mode) => array_map(fn (TurnTool $tool) => $tool->name(), $tools->forMode($mode)), AssistantMode::cases()),
+    );
+
+    expect($lists)->toBe(MODE_TOOLS);
+});
+
 it('strict schémata každého režimu se vejdou do rozpočtu jednoho requestu', function (AssistantMode $mode) {
     expect(app(TurnTools::class)->budget($mode)->violations())->toBe([]);
 })->with(AssistantMode::cases());

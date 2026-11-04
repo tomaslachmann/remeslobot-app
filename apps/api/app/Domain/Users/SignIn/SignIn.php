@@ -9,6 +9,9 @@ use App\Domain\Company\Actions\AcceptMembership;
 use App\Domain\Company\Actions\AddMember;
 use App\Domain\Company\Actions\CreateCompany;
 use App\Domain\Company\MembershipRole;
+use App\Domain\Subscriptions\Actions\StartSubscription;
+use App\Domain\Subscriptions\Periods\Month\MonthlyBilling;
+use App\Domain\Subscriptions\Plans\Assistant\AssistantPlan;
 use App\Domain\Users\AccessTokens;
 use App\Domain\Users\Actions\AddVerifiedIdentity;
 use App\Domain\Users\Actions\RegisterUser;
@@ -122,6 +125,8 @@ final readonly class SignIn
         $membership = $this->succeeded($this->actions->run($owner, new AddMember($userId, MembershipRole::Owner->value)));
         $membershipId = $membership->data['membership_id'] ?? null;
         $this->succeeded($this->actions->run($owner, new AcceptMembership(is_string($membershipId) ? $membershipId : '')));
+        // Předplatné vzniká s firmou (#317): jediný tarif Parťák, měsíční platba, zkušební období.
+        $this->succeeded($this->actions->run($owner, new StartSubscription(AssistantPlan::NAME, MonthlyBilling::NAME)));
     }
 
     /** @throws SignInRejected */

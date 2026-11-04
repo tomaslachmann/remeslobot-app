@@ -59,6 +59,19 @@ To, co firma platí za Remeslobot. Nikdy to nezaměňuj s fakturací řemeslník
 _Kód_: Subscription
 _Avoid_: billing, fakturace
 
+**Tarif**:
+Co firma za předplatné dostane, třeba minuty hlasu v ceně. Dnes je jen jeden tarif „Parťák“, bez modulů.
+_Kód_: Plan
+
+**Cenový bod**:
+Měsíční cena tarifu, kterou firma platí. V pilotu má tarif tři cenové body a každá firma dostane jeden losem; obsah tarifu je ve všech stejný. Ukládá se bez DPH, řemeslníkovi se ukazuje s DPH.
+_Kód_: PricePoint
+
+**Období platby**:
+Na jak dlouho firma předplatné platí: měsíc, nebo rok. Roční platba jsou dva měsíce zdarma.
+_Kód_: BillingPeriod
+_Avoid_: fakturační období
+
 **Zkušební období**:
 Měsíc zdarma s omezeným počtem minut hovorů, které parťák vyřídí.
 _Kód_: Trial

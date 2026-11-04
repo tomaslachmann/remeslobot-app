@@ -31,7 +31,7 @@ use LogicException;
  * @property DetailsSource|null $details_source
  * @property CarbonImmutable|null $details_confirmed_at
  * @property Timezone $timezone
- * @property string $mode
+ * @property CompanyMode $mode
  * @property int $version
  */
 final class Company extends Model
@@ -90,6 +90,7 @@ final class Company extends Model
         return [
             'timezone' => TimezoneCast::class,
             'vat_payer' => 'boolean',
+            'mode' => CompanyMode::class,
             'details_source' => DetailsSource::class,
             'details_confirmed_at' => 'immutable_datetime',
             'version' => 'integer',

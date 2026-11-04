@@ -57,7 +57,7 @@ erDiagram
 | `sign_in_codes` | `phone_hash`, `code_hash`, `expires_at`, `sent_at`, `sent_count`, `sent_window_start` | technická tabulka bez RLS; jen HMAC otisky; denní strop SMS na číslo; retence `sign-in:prune` |
 | `sign_in_locks` | `key_hash`, `failed_attempts`, `window_start`, `locked_until` | technická tabulka bez RLS; zámky špatných kódů podle otisku klíče: 5 pokusů zamkne číslo pro adresu (IPv6 /64) a pro zařízení, 20 za hodinu ze všech adres ho zamkne pro všechny, vždy na 15 min (rozhodnutí zakladatele v #13) |
 | `sign_in_nonces` | `nonce_hash`, `expires_at` | technická tabulka bez RLS; jednorázový nonce pro Apple a Google (jen otisk); retence `sign-in:prune` |
-| `subscriptions` [A] | `plan`, `price_point`, `minutes_included`, `minutes_used_period`, `overage_cap`, `period_start`, `trial_ends_at` | minuty se počítají z hovorů, ne ručně |
+| `subscriptions` [A] | `plan` (modul tarifu), `price_point` (měsíční cena v haléřích bez DPH), `currency`, `billing_period` (modul období: `month`, `year`), `minutes_included`, `minutes_used_period`, `overage_cap` (haléře), `period_start`, `trial_ends_at` | právě jedno na firmu (UNIQUE `company_id`, vzniká s firmou při registraci, #317); minuty se počítají z hovorů, ne ručně; stav firmy je `companies.mode` |
 | `access_grants` [A] | `kind` (`calendar`, `call_forwarding`, `contacts`, `mailbox`, `bank`, `location`, `gallery`, `notifications`), `state` (`offered`, `granted`, `declined`, `revoked`), `snoozed_until`, `scope_note` | jeden živý záznam na `(company, kind)`; „Teď ne“ = `declined` + `snoozed_until` |
 
 ---

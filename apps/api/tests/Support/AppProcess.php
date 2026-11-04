@@ -6,8 +6,10 @@ use App\Support\Tenancy\Connections;
 use Closure;
 use Illuminate\Support\Facades\DB;
 use RuntimeException;
+use Symfony\Component\Process\Exception\ExceptionInterface;
 use Symfony\Component\Process\Exception\ProcessSignaledException;
 use Symfony\Component\Process\Process;
+use Throwable;
 
 /**
  * Samostatný proces aplikace proti testovací databázi: souběžný požadavek, druhá replika
@@ -82,8 +84,9 @@ final class AppProcess
     /**
      * Počká, až `$count` spojení s `application_name` = `$applicationName` (proces si ho nastaví
      * sám) čeká v databázi na zámek. Skončí chybou, když některý proces skončí dřív nebo když
-     * do 10 s nečekají všechna; chyba uvádí, kolik jich na zámku čekalo naposledy. Čte
-     * `pg_stat_activity` spojením vlastníka (i v jeho transakci).
+     * do 10 s nečekají všechna; chyba uvádí, kolik jich na zámku čekalo naposledy. Při chybě
+     * procesy zastaví ({@see self::waitUntil()}). Čte `pg_stat_activity` spojením vlastníka
+     * (i v jeho transakci).
      *
      * @param  list<Process>  $processes
      */
@@ -120,6 +123,10 @@ final class AppProcess
      * `$failure`, když některý z `$processes` skončí dřív nebo když se to do `$seconds` nestane.
      * Closure jako `$failure` sestaví text až při chybě, takže může uvést poslední stav.
      *
+     * Když čekání selže (i výjimkou z `$done`), zastaví před vyhozením chyby všechny `$processes`
+     * ({@see self::stop()}). Výjimka by jinak držela odkaz na pole procesů, takže by je nezastavil
+     * ani destruktor `Process`, a běžely by dál do dalších testů (#417).
+     *
      * @template T
      *
      * @param  callable(): T  $done
@@ -131,19 +138,48 @@ final class AppProcess
     {
         $deadline = microtime(true) + $seconds;
 
-        while (($result = $done()) === null || $result === false) {
-            foreach ($processes as $process) {
-                if (! $process->isRunning()) {
-                    throw new RuntimeException(self::failure($failure).': proces skončil. '.self::output($process));
+        try {
+            while (($result = $done()) === null || $result === false) {
+                foreach ($processes as $process) {
+                    if (! $process->isRunning()) {
+                        throw new RuntimeException(self::failure($failure).': proces skončil. '.self::output($process));
+                    }
                 }
+                if (microtime(true) > $deadline) {
+                    throw new RuntimeException(self::failure($failure)." do {$seconds} s.");
+                }
+                usleep(10_000);
             }
-            if (microtime(true) > $deadline) {
-                throw new RuntimeException(self::failure($failure)." do {$seconds} s.");
-            }
-            usleep(10_000);
+        } catch (Throwable $e) {
+            self::stop($processes);
+
+            throw $e;
         }
 
         return $result;
+    }
+
+    /**
+     * Zastaví procesy: všechny běžící dostanou SIGTERM najednou a ty, které do `$seconds` neskončí,
+     * SIGKILL. Celé zastavení tak trvá nejvýš jednu lhůtu, ne lhůtu na každý proces. Na už
+     * skončeném procesu nic nedělá.
+     *
+     * @param  list<Process>  $processes
+     */
+    public static function stop(array $processes, float $seconds = 10): void
+    {
+        foreach ($processes as $process) {
+            try {
+                $process->signal(SIGTERM);
+            } catch (ExceptionInterface) {
+                // Proces už neběží: není co zastavit.
+            }
+        }
+        $deadline = microtime(true) + $seconds;
+        foreach ($processes as $process) {
+            // Počká na zbytek společné lhůty a pak pošle SIGKILL.
+            $process->stop(max(0, $deadline - microtime(true)));
+        }
     }
 
     /** @param  string|Closure(): string  $failure */

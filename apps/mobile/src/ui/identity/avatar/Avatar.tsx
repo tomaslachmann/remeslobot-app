@@ -2,13 +2,15 @@ import { StyleSheet, Text, View } from 'react-native';
 import { identitySizes } from '../../theme';
 import type { IdentitySize } from '../identitySize';
 import { avatarInitials } from './avatarInitials';
-import { avatarKinds, type AvatarKindName } from './avatarKinds';
+import { avatarTone, type AvatarInput, type AvatarKindName } from './avatarKinds';
 
-type Props = {
-  /** Člověk (výchozí), nebo vlastní avatar uživatele. */
-  kind?: AvatarKindName;
-  /** Stabilní ID člověka z API; u člověka určí jeho barvu navždy (`personColor`). */
-  personId: string;
+/**
+ * Druh avataru a to, co potřebuje: člověk (`kind="person"`) stabilní ID z API, které určí
+ * jeho barvu navždy (`personColor`); vlastní avatar (`kind="self"`) nic.
+ */
+type KindProps = { [Kind in AvatarKindName]: { readonly kind: Kind } & AvatarInput<Kind> }[AvatarKindName];
+
+type Props = KindProps & {
   /** Iniciály, jak je ukázat („JH“, „N“); skládá je volající z dat, ne komponenta ze jména. */
   initials: string;
   /** Celé jméno pro čtečku. */
@@ -21,9 +23,10 @@ type Props = {
  * U člověka je text tmavý odstín téže barvy, nikdy bílý (8b, pravidlo 2). Velikosti jako
  * koule Báry.
  */
-export function Avatar({ kind = 'person', personId, initials, name, size }: Props) {
+export function Avatar(props: Props) {
+  const { initials, name, size } = props;
   const diameter = identitySizes[size];
-  const tone = avatarKinds[kind].tone(personId);
+  const tone = avatarTone(props.kind, props);
 
   return (
     <View

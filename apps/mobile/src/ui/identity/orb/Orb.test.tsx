@@ -1,5 +1,5 @@
 import { act } from 'react';
-import { create, type ReactTestRenderer } from 'react-test-renderer';
+import { createRoot, type Root } from 'test-renderer';
 import { afterEach, beforeEach, expect, it, vi } from 'vitest';
 import { Orb } from './Orb';
 import type { OrbState } from './orbStates';
@@ -69,7 +69,7 @@ declare global {
   var IS_REACT_ACT_ENVIRONMENT: boolean;
 }
 
-let renderer: ReactTestRenderer | undefined;
+let root: Root | undefined;
 
 beforeEach(() => {
   globalThis.IS_REACT_ACT_ENVIRONMENT = true;
@@ -77,14 +77,13 @@ beforeEach(() => {
 });
 
 afterEach(async () => {
-  await act(async () => renderer?.unmount());
-  renderer = undefined;
+  await act(async () => root?.unmount());
+  root = undefined;
 });
 
 async function renderOrb(state: OrbState) {
-  await act(async () => {
-    renderer = create(<Orb size="large" state={state} />);
-  });
+  root = createRoot();
+  await act(async () => root?.render(<Orb size="large" state={state} />));
 }
 
 it('s „Omezit pohyb“ se koule, která mluví, nehýbe: neotáčí se, nedýchá a velikost neanimuje', async () => {

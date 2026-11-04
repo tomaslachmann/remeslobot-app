@@ -27,21 +27,22 @@ export const auraPhases = [
   { sky: 'night', word: 'noc', at: (sun) => sun.sunset + 4.5 * hour },
 ] as const satisfies readonly AuraPhase[];
 
-/** Aura v okamžiku: obloha `from` a přes ni obloha `to` s průhledností `mix` (0–1). */
+/** Aura v okamžiku: podíl `mix` (0–1) cesty od oblohy `from` k obloze `to`. */
 export type AuraBlend = { readonly from: AuraPhase; readonly to: AuraPhase; readonly mix: number };
 
 /**
- * Plynulá aura v okamžiku `at` (ms): mezi dvěma sousedními body dne se oblohy prolínají
- * podle uplynulého podílu. Mimo body (hluboká noc) je čistá noc.
+ * Plynulá aura v okamžiku `at` (ms): mezi dvěma sousedními body se oblohy prolínají podle
+ * uplynulého podílu. `days` jsou slunce po sobě jdoucích dnů; jejich body tvoří jednu časovou
+ * osu, takže prolínání plynule přejde přes půlnoc. Mimo osu je čistá noc.
  */
-export function auraBlend(at: number, sun: SunTimes): AuraBlend {
-  const times = auraPhases.map((phase) => phase.at(sun));
-  const index = times.findLastIndex((time) => time <= at);
-  const next = index + 1;
+export function auraBlend(at: number, days: readonly SunTimes[]): AuraBlend {
+  const points = days.flatMap((sun) => auraPhases.map((phase) => ({ phase, time: phase.at(sun) })));
+  const index = points.findLastIndex((point) => point.time <= at);
+  const [from, to] = [points.at(index), points.at(index + 1)];
 
-  if (index < 0 || next >= times.length) {
+  if (index < 0 || !from || !to) {
     return { from: auraPhases[0], to: auraPhases[0], mix: 0 };
   }
 
-  return { from: auraPhases[index], to: auraPhases[next], mix: (at - times[index]) / (times[next] - times[index]) };
+  return { from: from.phase, to: to.phase, mix: (at - from.time) / (to.time - from.time) };
 }

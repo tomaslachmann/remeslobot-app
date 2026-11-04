@@ -9,7 +9,7 @@ const time = (hour: number, minute = 0) => Date.UTC(2026, 9, 15, hour, minute);
 const stripDay = { sunrise: time(7), noon: time(12, 15), sunset: time(17, 30) };
 
 const blendAt = (hour: number, minute = 0) => {
-  const blend = auraBlend(time(hour, minute), stripDay);
+  const blend = auraBlend(time(hour, minute), [stripDay]);
 
   return [blend.from.sky, blend.to.sky, Number(blend.mix.toFixed(3))];
 };

@@ -9,6 +9,8 @@ type Props = { kind: StripKindName; message: string };
  * stav.“ Celá věta, žádné zkracování; čtečka ho přečte jako text.
  */
 export function InfoStrip({ kind, message }: Props) {
+  // TODO(#437): `accessibilityLiveRegion` umí jen Android. Na iOS ohlásit upozornění sdíleným
+  // `useAnnouncement` z #437 (ui/accessibility), řízeno polem registru; druhý hook nevznikne.
   return (
     <View accessibilityLiveRegion={stripKinds[kind].liveRegion} style={[styles.strip, { backgroundColor: stripKinds[kind].background }]}>
       {/* TODO(#423): ikona proužku v barvě stripKinds[kind].icon podle návrhu. */}

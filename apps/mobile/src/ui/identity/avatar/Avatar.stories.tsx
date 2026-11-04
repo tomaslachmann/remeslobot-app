@@ -11,7 +11,7 @@ const [svoboda, , , horakova] = storyPeople;
 const meta = {
   title: 'Identita/Avatar',
   component: Avatar,
-  args: { ...horakova, size: 'small' },
+  args: { kind: 'person', ...horakova, size: 'small' },
   argTypes: { size: { control: 'select', options: identitySizeNames } },
 } satisfies Meta<typeof Avatar>;
 
@@ -24,9 +24,9 @@ export const Design: Story = {
   name: 'Jako v návrhu',
   render: () => (
     <StorySection title="Avatar">
-      <Avatar kind="self" personId="0192f0c1-7a3e-7000-8000-000000000099" initials="FH" name="František Hájek (ty)" size="medium" />
-      <Avatar {...horakova} size="small" />
-      <Avatar {...svoboda} size="small" />
+      <Avatar kind="self" initials="FH" name="František Hájek (ty)" size="medium" />
+      <Avatar kind="person" {...horakova} size="small" />
+      <Avatar kind="person" {...svoboda} size="small" />
     </StorySection>
   ),
 };
@@ -37,7 +37,7 @@ export const Sizes: Story = {
   render: () => (
     <StorySection title="Velikosti">
       {identitySizeNames.map((size) => (
-        <Avatar key={size} {...horakova} size={size} />
+        <Avatar key={size} kind="person" {...horakova} size={size} />
       ))}
     </StorySection>
   ),
@@ -51,7 +51,7 @@ export const People: Story = {
       {identitySizeNames.map((size) => (
         <StorySection key={size} title={`Velikost ${identitySizes[size]}`}>
           {storyPeople.map((person) => (
-            <Avatar key={person.personId} {...person} size={size} />
+            <Avatar key={person.personId} kind="person" {...person} size={size} />
           ))}
         </StorySection>
       ))}

@@ -9,7 +9,7 @@ import { auraAt } from './auraAt';
 import { auraPhases } from './auraPhases';
 import { prague, sunTimes } from './sun/sunTimes';
 
-/** Den v Praze, kdy slunce vychází v 7:04 a zapadá v 17:31: skoro přesně den pruhu 8c. */
+/** Den v Praze, kdy slunce podle NOAA vychází v 7:01 a zapadá v 17:30: skoro přesně den pruhu 8c. */
 const stripDay = '2026-02-21';
 
 /** Okamžik v Praze (SEČ) ve dni `day`. */

@@ -1,5 +1,6 @@
 import { ScrollView, StyleSheet, Text, View } from 'react-native';
 import { colors, radii, spacing, typography } from '..';
+import { emberTokenSwatch } from '../colors/ember';
 import { peopleColors, peopleHues } from '../colors/people';
 import type { Status } from '../colors/status';
 import { Group, Swatch } from './Swatch';
@@ -37,7 +38,7 @@ export function Palette() {
         <Swatch name="Vypnutý text" swatch={colors.disabled.text} />
       </Group>
       <Group title="Bára" note="Do 5 %. Žár nikdy na tlačítku ani na čísle.">
-        <Swatch name="Žár" swatch={colors.bara.ember} note="koule, poslech, čára „teď“" />
+        <Swatch name="Žár" swatch={emberTokenSwatch(colors.bara.ember)} note="koule, poslech, čára „teď“" />
       </Group>
       <Group title="Lidé" note="Kolem 15 %. Šest chladných odstínů; text je tmavý odstín téže barvy.">
         <View style={styles.people}>

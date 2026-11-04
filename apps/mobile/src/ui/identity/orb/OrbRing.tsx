@@ -1,6 +1,6 @@
 import { memo, useId } from 'react';
 import Svg, { Defs, FeGaussianBlur, Filter, G, Path } from 'react-native-svg';
-import { colors } from '../../theme';
+import { colors, emberPlaces } from '../../theme';
 import { conicWedges } from './conicWedges';
 import { wedgePath } from './orbGeometry';
 
@@ -10,7 +10,7 @@ const wedgeCount = 72;
 /** O kolik stupňů výseč přesahuje sousední, aby mezi nimi neprosvítala mezera. */
 const seam = 0.6;
 
-const wedges = conicWedges(colors.orb.ring, wedgeCount);
+const wedges = conicWedges(colors.orb.ring.map(emberPlaces.orb), wedgeCount);
 
 type Props = { size: number; blur: number };
 

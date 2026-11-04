@@ -1,4 +1,4 @@
-import { channelsToHex, hexChannels } from '../../theme/colors/hex';
+import { mixHex } from '../../theme/colors/mix';
 
 /** Výseč kuželového přechodu: úhly ve stupních po směru hodin od dvanácti a její barva výplně. */
 export type ConicWedge = { readonly from: number; readonly to: number; readonly fill: string };
@@ -22,8 +22,6 @@ export function conicWedges(ring: readonly string[], count: number): ConicWedge[
 export function colorAt(ring: readonly string[], position: number): string {
   const scaled = position * ring.length;
   const index = Math.floor(scaled) % ring.length;
-  const [from, to] = [hexChannels(ring[index]), hexChannels(ring[(index + 1) % ring.length])];
-  const share = scaled - Math.floor(scaled);
 
-  return channelsToHex(from.map((channel, place) => channel + (to[place] - channel) * share));
+  return mixHex(ring[index], ring[(index + 1) % ring.length], scaled - Math.floor(scaled));
 }

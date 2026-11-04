@@ -1,6 +1,8 @@
 import { memo, useId } from 'react';
 import Svg, { Circle, Defs, RadialGradient, Stop } from 'react-native-svg';
-import { colors } from '../../theme';
+import { colors, emberPlaces } from '../../theme';
+
+const highlight = emberPlaces.orb(colors.orb.highlight);
 
 type Props = { size: number; light: { cx: number; cy: number; r: number } };
 
@@ -12,8 +14,8 @@ export const OrbLight = memo(function OrbLight({ size, light }: Props) {
     <Svg width={size} height={size} style={{ position: 'absolute' }}>
       <Defs>
         <RadialGradient id={gradientId} gradientUnits="userSpaceOnUse" cx={light.cx} cy={light.cy} r={light.r} fx={light.cx} fy={light.cy}>
-          <Stop offset={0} stopColor={colors.orb.highlight} stopOpacity={colors.orb.highlightOpacity} />
-          <Stop offset={1} stopColor={colors.orb.highlight} stopOpacity={0} />
+          <Stop offset={0} stopColor={highlight} stopOpacity={colors.orb.highlightOpacity} />
+          <Stop offset={1} stopColor={highlight} stopOpacity={0} />
         </RadialGradient>
       </Defs>
       <Circle cx={size / 2} cy={size / 2} r={size / 2} fill={`url(#${gradientId})`} />

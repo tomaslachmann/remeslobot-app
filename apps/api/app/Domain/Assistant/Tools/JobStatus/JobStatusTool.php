@@ -8,7 +8,7 @@ use App\Domain\Ai\ToolCall;
 use App\Domain\Appointments\Appointment;
 use App\Domain\Assistant\AssistantMode;
 use App\Domain\Assistant\AssistantTurn;
-use App\Domain\Assistant\Context\CustomerJobs;
+use App\Domain\Assistant\Tools\CustomerJobs;
 use App\Domain\Assistant\Tools\Deferral;
 use App\Domain\Assistant\Tools\JobPerson;
 use App\Domain\Assistant\Tools\SourcedResult;
@@ -23,7 +23,8 @@ use App\Support\Time\IsoTimeRange;
 /**
  * Čtecí nástroj subjektu `job_status(job_id)` (#345, část 4c; zakladatel 4. 11. 2026: „Nástroje
  * open_jobs + job_status“): stav jedné zakázky zákazníka tahu a její termíny. Zakázka má tvar jako
- * v `open_jobs` ({@see CustomerJobs}), termín `id`, `state` a části s časem.
+ * v nástroji `open_jobs` ({@see CustomerJobs}), termín `id`, `state` a části s časem. ID zakázky
+ * model zná jen z `open_jobs` (zakladatel 4. 11. 2026: „Zakázky jen nástrojem“).
  *
  * Zákazník je zákazník místnosti tahu, nikdy argument modelu. Zakázku jiného zákazníka odmítne
  * brána ({@see JobPerson}: zákazník načtené zakázky ≠ rozsah režimu, `OTHER_CUSTOMER`) a nástroj
@@ -34,13 +35,13 @@ final readonly class JobStatusTool implements Free, TurnTool
 {
     public const string NAME = 'job_status';
 
-    public const string NOT_FOUND = 'Zakázka mezi zakázkami zákazníka z místnosti není. Pošli ID zakázky z open_jobs.';
+    public const string NOT_FOUND = 'Zakázka mezi zakázkami zákazníka z místnosti není. Přečti zakázky nástrojem open_jobs a pošli ID odtud.';
 
     private const string DESCRIPTION = 'Stav jedné zakázky zákazníka z místnosti a její termíny (id, state, části s časem). '
-        .'Termíny zakázky v open_jobs z místnosti nejsou; jestli zakázka termín má, zjistíš jen tady.';
+        .'ID zakázky vezmi z nástroje open_jobs. Termíny zakázky open_jobs nevrací; jestli zakázka termín má, zjistíš jen tady.';
 
     private const string SCHEMA = '{"type":"object","properties":{'
-        .'"job_id":{"type":"string","description":"ID zakázky zákazníka z open_jobs."}'
+        .'"job_id":{"type":"string","description":"ID zakázky zákazníka z nástroje open_jobs."}'
         .'},"required":["job_id"]}';
 
     public function name(): string

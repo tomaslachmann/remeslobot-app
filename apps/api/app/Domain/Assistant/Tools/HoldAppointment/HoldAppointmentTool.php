@@ -56,7 +56,8 @@ use LogicException;
  * takže založenou poptávku nejde vrátit spolu s termínem a zavřít ji by znamenalo vymyslet jí stav
  * a důvod. Řemeslník ji uvidí v předání tahu (žádná otázka ho nenahradila). Model dostane
  * `new_enquiry_job_id`, takže další pokus v tahu ji použije místo druhé poptávky; ke které zakázce
- * žádost patří, posuzuje model (G5), kód to nehádá.
+ * žádost patří, posuzuje model (G5) podle zakázek z nástroje `open_jobs` (kontext tahu je nenese,
+ * zakladatel 4. 11. 2026: „Zakázky jen nástrojem“), kód to nehádá.
  *
  * Srážky a čas, který podržet nejde: nástroj vrátí modelu fakta s volnými časy po lhůtě
  * ({@see AlternativeSlots}) a model je zákazníkovi nabídne; žádná nová pravidla (#345).
@@ -90,7 +91,7 @@ final readonly class HoldAppointmentTool implements TurnTool
         $schema = '{"type":"object","additionalProperties":false,"required":["kind","parts","job_id","title"],"properties":{'
             .'"kind":{"type":"string","enum":'.json_encode($this->kinds->names(), JSON_THROW_ON_ERROR).',"description":"Druh termínu."},'
             .'"parts":{"type":"array","description":"Části termínu po sobě; zaměření má jednu.","items":{"type":"object","additionalProperties":false,"required":["starts_at","ends_at"],"properties":{"starts_at":'.$time.',"ends_at":'.$time.'}}},'
-            .'"job_id":{"type":["string","null"],"description":"ID otevřené zakázky zákazníka z open_jobs (nebo new_enquiry_job_id z výsledku tohoto nástroje v tahu), ke které žádost patří; null = nová poptávka."},'
+            .'"job_id":{"type":["string","null"],"description":"ID otevřené zakázky zákazníka, ke které žádost patří: nejdřív přečti zakázky nástrojem open_jobs (nebo vezmi new_enquiry_job_id z výsledku tohoto nástroje v tahu). null jen pro žádost, která k žádné otevřené zakázce nepatří: založí novou poptávku."},'
             .'"title":{"type":["string","null"],"description":"Krátký název nové poptávky (co zákazník chce); u otevřené zakázky null."}'
             .'}}';
 

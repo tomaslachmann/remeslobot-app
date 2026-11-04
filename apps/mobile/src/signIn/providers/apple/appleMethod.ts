@@ -1,10 +1,11 @@
 import * as AppleAuthentication from 'expo-apple-authentication';
 import type { ProviderMethod } from '../ProviderMethod';
+import { AppleSignInButton } from './AppleSignInButton';
 
 /** Sign in with Apple (jen iOS; jinde `isAvailable` vrátí false). */
 export const appleMethod: ProviderMethod = {
   name: 'apple',
-  label: 'Pokračovat přes Apple',
+  SignInButton: AppleSignInButton,
   isAvailable: () => AppleAuthentication.isAvailableAsync(),
   async requestIdToken(hashedNonce) {
     try {

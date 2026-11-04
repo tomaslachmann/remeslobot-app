@@ -1,7 +1,7 @@
 import { ReadableDocumentLinks } from '../account/documents/ReadableDocumentLinks';
 import { useSessionState } from '../session/useSession';
 import { useSignOut } from '../session/useSignOut';
-import { Button } from '../ui/button/Button';
+import { Button } from '../ui/controls/button/Button';
 import { Screen } from '../ui/screen/Screen';
 
 /**

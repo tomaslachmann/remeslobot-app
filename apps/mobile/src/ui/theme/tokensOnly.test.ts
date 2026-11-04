@@ -27,14 +27,16 @@ const colorLiteral = /['"`]\s*(?:#[0-9a-f]{3,8}\b|(?:rgba?|hsla?|oklch)\()|\b\w*
 const textColorUse = /\b(?:color|placeholderTextColor)\s*[:=]\s*\{?\s*([^\s,}]+)/g;
 
 /**
- * Text smí mít jen barvu z `colors.text` nebo z registru, jehož typ dovolí jen barvu textu
- * (`.label` tlačítka, `.foreground` stavu a člověka). Okraj, výplň ani vypnutý text ne.
+ * Text, ikona a indikátor smí mít u `color` jen barvu z `colors.text`. Barva z registru vzhledu
+ * (popisek tlačítka, popředí stavu a člověka) jde jen přes `textColorStyle(…)`, jehož parametr
+ * je `TextColor` (nápověda pole přes `placeholderColorProps(…)`): okraj, výplň ani vypnutý text
+ * tak neprojde ani přes lokální objekt.
  */
-const allowedTextColor = /^colors\.text\.\w+$|\.(?:label|foreground)$/;
+const allowedTextColor = /^colors\.text\.\w+$/;
 
 it('kontrola našla zdrojáky komponent, obrazovek i Storybooku', () => {
   expect(Object.keys(sources)).toEqual(
-    expect.arrayContaining(['../button/Button.tsx', '../../consents/ConsentsScreen.tsx', '../../../.rnstorybook/preview.tsx']),
+    expect.arrayContaining(['../controls/button/Button.tsx', '../../consents/ConsentsScreen.tsx', '../../../.rnstorybook/preview.tsx']),
   );
 });
 

@@ -114,13 +114,13 @@ it('spojení ukončené během čekání čekání ukončí bez chyby', function
     $channel = app(QueueWorkers::class)->channel('default');
     Wakeup::wait($channel, 0.1);
     $pid = DB::scalar('select pg_backend_pid()');
-    // Druhý proces ukončí spojení testu, až čeká: spojení je nečinné po kontrole
-    // `pg_listening_channels`, posledním dotazu `Wakeup::wait` před `getNotify`. Dřívější ukončení
-    // by Laravel tiše obnovil a test by spadl se zavádějící zprávou. Čekání na stav má mez 10 s.
+    // Druhý proces ukončí spojení testu, až čeká: spojení je nečinné po `LISTEN`, posledním
+    // dotazu `Wakeup::wait` před `getNotify`. Dřívější ukončení by Laravel tiše obnovil a test
+    // by spadl se zavádějící zprávou. Čekání na stav má mez 10 s.
     $killer = AppProcess::start(<<<'SCRIPT'
         $owner = Illuminate\Support\Facades\DB::connection(App\Support\Tenancy\Connections::OWNER);
         Tests\Support\AppProcess::waitUntil(fn () => $owner->scalar(
-            "select exists(select from pg_stat_activity where pid = ? and state = 'idle' and query like '%pg_listening_channels%')",
+            "select exists(select from pg_stat_activity where pid = ? and state = 'idle' and query like 'listen %')",
             [(int) $argv[1]],
         ), [], 'Spojení testu nezačalo čekat na upozornění');
         $owner->select('select pg_terminate_backend(?)', [(int) $argv[1]]);

@@ -35,8 +35,8 @@ final class QueuePipeline
 
     public const string APPLICATION = 'queue-pipeline';
 
-    /** Spojení, které čeká na upozornění: nečinné po `LISTEN` nebo po kontrole, že poslouchá. */
-    private const string LISTENING = "state = 'idle' and (query like 'listen %' or query like '%pg_listening_channels%')";
+    /** Spojení, které čeká na upozornění: nečinné po `LISTEN`, posledním dotazu `Wakeup::wait`. */
+    private const string LISTENING = "state = 'idle' and query like 'listen %'";
 
     /** Jak dlouho nejvýš čekat na naběhnutí procesů a na odeslanou odpověď jedné zprávy (sekundy). */
     private const int TIMEOUT = 20;

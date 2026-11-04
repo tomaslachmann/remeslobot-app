@@ -14,6 +14,11 @@ final readonly class Images
 {
     public function __construct(private Filesystem $disk) {}
 
+    public function dataUrl(Image $image): string
+    {
+        return "data:{$image->mediaType};base64,{$this->base64($image)}";
+    }
+
     public function base64(Image $image): string
     {
         $bytes = $this->disk->get($image->ref) ?? throw ModelFailed::because("Obrázek `{$image->ref}` v úložišti není.");

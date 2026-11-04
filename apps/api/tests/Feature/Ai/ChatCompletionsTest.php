@@ -4,6 +4,9 @@ use App\Domain\Ai\Effort;
 use App\Domain\Ai\Internal\ChatCompletions\ChatTranslator;
 use App\Domain\Ai\Internal\Provider\Images;
 use App\Domain\Ai\Internal\Provider\ProviderModel;
+use App\Domain\Ai\Internal\Provider\ProviderRequest;
+use App\Domain\Ai\Internal\Transport\SseEvent;
+use App\Domain\Ai\Internal\Transport\Transport;
 use App\Domain\Ai\Message;
 use App\Domain\Ai\ModelFailed;
 use App\Domain\Ai\OpaqueBlock;
@@ -13,10 +16,12 @@ use App\Domain\Ai\Prompt;
 use App\Domain\Ai\Reply;
 use App\Domain\Ai\StopReason;
 use App\Domain\Ai\Stream\Event;
+use App\Domain\Ai\Text;
 use App\Domain\Ai\Thinking;
 use App\Domain\Ai\Tool;
 use App\Domain\Ai\ToolCall;
 use App\Domain\Ai\ToolResult;
+use Illuminate\Support\Facades\Log;
 use Illuminate\Support\Facades\Storage;
 use Tests\Support\RecordedTransport;
 
@@ -121,4 +126,75 @@ it('přijme argumenty jako objekt a chybové ukončení nevrátí jako úspěšn
     $error = ['choices' => [['index' => 0, 'delta' => ['content' => 'Část'], 'finish_reason' => 'error']]];
     expect(fn () => chatModel(chatEvent($error))->reply(new Prompt('', [Message::user('Ahoj')], 'test')))
         ->toThrow(ModelFailed::class, 'ukončil stream chybou');
+});
+
+it('průběžně předává zahájení a delty nástrojů před koncem streamu', function () {
+    $events = [];
+    $transport = new class($events) implements Transport
+    {
+        private array $events;
+
+        public function __construct(array &$events)
+        {
+            $this->events = &$events;
+        }
+
+        public function stream(ProviderRequest $request): Generator
+        {
+            $first = ['choices' => [['index' => 0, 'delta' => ['tool_calls' => [['index' => 0, 'id' => 'abcdefghi', 'function' => ['name' => 'lookup', 'arguments' => '{']]]], 'finish_reason' => null]]];
+            yield new SseEvent('', json_encode($first, JSON_THROW_ON_ERROR));
+            expect(array_column($this->events, 'type'))->toContain('tool_call_start', 'tool_call_delta')->not->toContain('tool_call_end');
+            $last = ['choices' => [['index' => 0, 'delta' => ['tool_calls' => [['index' => 0, 'function' => ['arguments' => '}']]]], 'finish_reason' => 'tool_calls']]];
+            yield new SseEvent('', json_encode($last, JSON_THROW_ON_ERROR));
+        }
+    };
+    Storage::fake('images');
+    $model = new ProviderModel('Mistral', new ChatTranslator('mistral-small-2603', 1024, new Images(Storage::disk('images'))), $transport);
+    $reply = $model->reply(new Prompt('', [Message::user('Ahoj')], 'test'), function (Event $event) use (&$events) {
+        $events[] = $event->payload();
+    });
+    expect($reply->toolCalls()[0]->inputJson)->toBe('{}')
+        ->and(array_column($events, 'type'))->toBe(['tool_call_start', 'tool_call_delta', 'tool_call_delta', 'tool_call_end']);
+});
+
+it('nastaví úsilí podle schopností rodiny a u vypnutého ignoruje úsilí', function (string $model, Thinking $thinking, ?Effort $effort, ?string $expected) {
+    Storage::fake('images');
+    $translator = new ChatTranslator($model, 1024, new Images(Storage::disk('images')));
+    $prompt = new Prompt('', [Message::user('Ahoj')], 'test', thinking: $thinking, effort: $effort);
+    $translator->assertSupports($thinking, $effort);
+    $body = json_decode($translator->request($prompt)->body, true, flags: JSON_THROW_ON_ERROR);
+    expect($body['reasoning_effort'] ?? null)->toBe($expected);
+})->with([
+    ['mistral-small-2603', Thinking::Adaptive, Effort::Max, 'high'],
+    ['mistral-small-2603', Thinking::Off, Effort::High, 'none'],
+    ['mistral-medium-3-5', Thinking::Off, Effort::Max, 'none'],
+    ['mistral-large-4-0', Thinking::Adaptive, Effort::Max, 'high'],
+    ['mistral-large-4-0', Thinking::Adaptive, Effort::Low, 'low'],
+    ['unknown-model', Thinking::Adaptive, Effort::Max, 'xhigh'],
+    ['unknown-model', Thinking::Adaptive, null, null],
+]);
+
+it('do historie nepropustí neprůhledný blok jiného poskytovatele', function () {
+    Storage::fake('images');
+    $translator = new ChatTranslator('mistral-small-2603', 1024, new Images(Storage::disk('images')));
+    $reply = new Reply([new OpaqueBlock('{"type":"thinking","thinking":"cizí"}', 'anthropic-messages', 'claude'), new Text('Viditelné')], StopReason::EndTurn);
+    $prompt = new Prompt('', [Message::user('Ahoj'), Message::assistant($reply), Message::user('Dále')], 'test');
+    $body = $translator->request($prompt)->body;
+    expect($body)->toContain('Viditelné')->not->toContain('cizí');
+});
+
+it('překládá důvody zastavení a neznámé zaznamená', function (string $reason, StopReason $expected) {
+    if ($expected === StopReason::Unknown) {
+        Log::shouldReceive('warning')->once()->withArgs(fn ($message, $context) => $context['reason'] === $reason);
+    }
+    $event = ['choices' => [['index' => 0, 'delta' => ['content' => 'Text'], 'finish_reason' => $reason]]];
+    expect(chatModel(chatEvent($event))->reply(new Prompt('', [Message::user('Ahoj')], 'test'))->stopReason)->toBe($expected);
+})->with([
+    ['length', StopReason::MaxTokens], ['model_length', StopReason::MaxTokens],
+    ['content_filter', StopReason::Refused], ['future', StopReason::Unknown],
+]);
+
+it('předá zprávu chyby ve streamu', function () {
+    $stream = chatEvent(['error' => ['message' => 'Vyčerpán limit']]);
+    expect(fn () => chatModel($stream)->reply(new Prompt('', [Message::user('Ahoj')], 'test')))->toThrow(ModelFailed::class, 'Vyčerpán limit');
 });

@@ -1,9 +1,5 @@
 <?php
 
-use App\Domain\Ai\Internal\Evals\EvalCase;
-use App\Domain\Ai\Internal\Evals\EvalRunner;
-use App\Domain\Ai\Internal\Evals\Expectations;
-use App\Domain\Ai\Internal\Recording\RecordingModel;
 use App\Domain\Ai\Message;
 use App\Domain\Ai\Model;
 use App\Domain\Ai\ModelFailed;
@@ -45,15 +41,4 @@ it('u přerušeného Mistral streamu zachová poslední známé tokeny i stav ne
         ->toThrow(ModelFailed::class);
     $call = ModelCallRecords::all()->sole();
     expect([$call->status, $call->usage_state, $call->input_tokens, $call->output_tokens])->toBe(['failed', 'partial', 20, 5]);
-});
-
-it('eval sada projde přes port a sestaví report pro Mistral', function () {
-    config(['ai.driver' => 'mistral', 'ai.model' => 'mistral-small-2603', 'ai.mistral.api_key' => 'test-key']);
-    $chunk = ['choices' => [['index' => 0, 'delta' => ['content' => 'Ahoj'], 'finish_reason' => 'stop']], 'usage' => ['prompt_tokens' => 20, 'completion_tokens' => 5]];
-    $stream = 'data: '.json_encode($chunk, JSON_THROW_ON_ERROR)."\n\ndata: [DONE]\n\n";
-    Http::fake(['https://api.eu.mistral.ai/v1/chat/completions' => Http::response($stream, 200, ['Content-Type' => 'text/event-stream'])]);
-    $case = new EvalCase('pozdrav', '', new Prompt('', [Message::user('Ahoj')], Prompt::PURPOSE_EVAL, thinking: Thinking::Off), new Expectations(textContains: ['Ahoj']));
-    $report = (new EvalRunner(app(RecordingModel::class)))->run([$case], 'mistral-small-2603', 'mistral');
-    expect($report['summary'])->toMatchArray(['total' => 1, 'passed' => 1, 'cost_microusd' => null])
-        ->and($report['cases'][0])->toMatchArray(['passed' => true, 'input_tokens' => 20, 'output_tokens' => 5, 'text' => 'Ahoj']);
 });

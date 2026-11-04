@@ -6,10 +6,10 @@ use App\Domain\Ai\Effort;
 use App\Domain\Ai\Internal\JsonObject;
 use App\Domain\Ai\Internal\Provider\Decoder;
 use App\Domain\Ai\Internal\Provider\Images;
+use App\Domain\Ai\Internal\Provider\Instructions;
 use App\Domain\Ai\Internal\Provider\ProviderRequest;
 use App\Domain\Ai\Internal\Provider\ReplyAssembler;
 use App\Domain\Ai\Internal\Provider\Translator;
-use App\Domain\Ai\ModelFailed;
 use App\Domain\Ai\Prompt;
 use App\Domain\Ai\Thinking;
 use App\Domain\Ai\Tool;
@@ -23,14 +23,11 @@ final readonly class ChatTranslator implements Translator
 
     public function request(Prompt $prompt): ProviderRequest
     {
-        $reasoning = self::reasoning($this->model, $prompt->thinking, $prompt->effort);
-        $system = array_map(fn ($part) => $part->text, $prompt->stablePrefix);
-        if ($prompt->system !== '') {
-            $system[] = $prompt->system;
-        }
+        $reasoning = ReasoningModes::param($this->model, $prompt->thinking, $prompt->effort);
+        $system = Instructions::of($prompt);
         $messages = (new ChatMessages($this->images))->convert($prompt->messages);
-        if ($system !== []) {
-            array_unshift($messages, ['role' => 'system', 'content' => implode("\n\n", $system)]);
+        if ($system !== '') {
+            array_unshift($messages, ['role' => 'system', 'content' => $system]);
         }
         $body = [
             'model' => $this->model,
@@ -60,21 +57,7 @@ final readonly class ChatTranslator implements Translator
 
     public function assertSupports(Thinking $thinking, ?Effort $effort): void
     {
-        self::reasoning($this->model, $thinking, $effort);
-    }
-
-    public static function reasoning(string $model, Thinking $thinking, ?Effort $effort): ?string
-    {
-        $small = str_contains($model, 'mistral-small-2603') || str_contains($model, 'mistral-small-4');
-        if ($thinking !== Thinking::Adaptive) {
-            if (! $small || ($effort !== null && $effort !== Effort::Low)) {
-                throw ModelFailed::because("Model `{$model}` neumí přemýšlení `{$thinking->value}` s tímto úsilím.");
-            }
-
-            return 'none';
-        }
-
-        return $effort?->value;
+        ReasoningModes::param($this->model, $thinking, $effort);
     }
 
     public function decoder(ReplyAssembler $reply, Prompt $prompt): Decoder

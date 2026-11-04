@@ -12,12 +12,13 @@ use App\Domain\Ai\OpaqueBlock;
 use App\Domain\Ai\Reply;
 use App\Domain\Ai\StopReason;
 use App\Domain\Ai\Usage;
+use Illuminate\Support\Facades\Log;
 use stdClass;
 
 /** Přeloží průběžné delty, volání funkcí a kumulativní usage do portu. */
 final class ChatDecoder implements Decoder
 {
-    /** @var array<int, array{id: string, name: string, arguments: list<string>}> */
+    /** @var array<int, array{id: string, name: string, arguments: list<string>, block: int, started: bool}> */
     private array $calls = [];
 
     private int $part = 0;
@@ -38,6 +39,10 @@ final class ChatDecoder implements Decoder
         if ($usage !== null) {
             $this->usage($usage);
         }
+        $error = JsonFields::optionalObject($data, 'error');
+        if ($error !== null) {
+            throw ModelFailed::because(JsonFields::string($error, 'message'));
+        }
         $choices = JsonFields::values($data, 'choices');
         foreach ($choices as $choice) {
             if (! $choice instanceof stdClass || JsonFields::int($choice, 'index') !== 0) {
@@ -57,9 +62,9 @@ final class ChatDecoder implements Decoder
                 $this->reply->stop(match ($reason) {
                     'stop' => StopReason::EndTurn,
                     'tool_calls', 'function_call' => StopReason::ToolCall,
-                    'length' => StopReason::MaxTokens,
+                    'length', 'model_length' => StopReason::MaxTokens,
                     'content_filter' => StopReason::Refused,
-                    default => StopReason::Unknown,
+                    default => self::unknown($reason),
                 });
             }
         }
@@ -97,15 +102,26 @@ final class ChatDecoder implements Decoder
                 throw ModelFailed::because('Neplatné volání nástroje ve streamu.');
             }
             $index = $this->callIndex($call);
-            $this->calls[$index] ??= ['id' => '', 'name' => '', 'arguments' => []];
+            if (! isset($this->calls[$index])) {
+                $this->flushThinking();
+                $block = ++$this->part;
+                $this->part++;
+                $this->calls[$index] = ['id' => '', 'name' => '', 'arguments' => [], 'block' => $block, 'started' => false];
+            }
             $id = JsonFields::optionalString($call, 'id');
             if ($id !== null && $id !== $this->calls[$index]['id']) {
+                if ($this->calls[$index]['started']) {
+                    throw ModelFailed::because('ID zahájeného volání se změnilo.');
+                }
                 $this->calls[$index]['id'] .= $id;
             }
             $function = JsonFields::optionalObject($call, 'function');
             if ($function !== null) {
                 $name = JsonFields::optionalString($function, 'name');
                 if ($name !== null && $name !== $this->calls[$index]['name']) {
+                    if ($this->calls[$index]['started']) {
+                        throw ModelFailed::because('Jméno zahájeného volání se změnilo.');
+                    }
                     $this->calls[$index]['name'] .= $name;
                 }
                 $arguments = $function->arguments ?? null;
@@ -119,6 +135,7 @@ final class ChatDecoder implements Decoder
                     $this->calls[$index]['arguments'][] = $arguments;
                 }
             }
+            $this->streamCall($index);
         }
     }
 
@@ -173,6 +190,21 @@ final class ChatDecoder implements Decoder
         $this->thinking = null;
     }
 
+    private function streamCall(int $index): void
+    {
+        $call = &$this->calls[$index];
+        if (! $call['started'] && $call['id'] !== '' && $call['name'] !== '') {
+            $this->reply->toolCallStart($call['block'], $call['id'], $call['name']);
+            $call['started'] = true;
+        }
+        if ($call['started']) {
+            foreach ($call['arguments'] as $piece) {
+                $this->reply->toolCallDelta($call['block'], $piece);
+            }
+            $call['arguments'] = [];
+        }
+    }
+
     private function finishCalls(): void
     {
         if ($this->toolsFinished) {
@@ -180,17 +212,19 @@ final class ChatDecoder implements Decoder
         }
         $this->toolsFinished = true;
         ksort($this->calls);
-        foreach ($this->calls as $index => $call) {
-            if ($call['id'] === '' || $call['name'] === '') {
+        foreach ($this->calls as $call) {
+            if (! $call['started']) {
                 throw ModelFailed::because('Neúplné volání nástroje ve streamu.');
             }
-            $block = $this->part + 1 + $index;
-            $this->reply->toolCallStart($block, $call['id'], $call['name']);
-            foreach ($call['arguments'] as $piece) {
-                $this->reply->toolCallDelta($block, $piece);
-            }
-            $this->reply->toolCallEnd($block);
+            $this->reply->toolCallEnd($call['block']);
         }
+    }
+
+    private static function unknown(string $reason): StopReason
+    {
+        Log::warning('Mistral vrátil neznámý důvod konce odpovědi.', ['reason' => $reason]);
+
+        return StopReason::Unknown;
     }
 
     private function usage(stdClass $usage): void

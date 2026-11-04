@@ -6,14 +6,12 @@ use App\Domain\Ai\Effort;
 use App\Domain\Ai\Internal\Driver;
 use App\Domain\Ai\Internal\OpenAiResponses\OpenAiTranslator;
 use App\Domain\Ai\Internal\OpenAiResponses\ReasoningModes;
-use App\Domain\Ai\Internal\Provider\Images;
 use App\Domain\Ai\Internal\Provider\ProviderModel;
-use App\Domain\Ai\Internal\Transport\Http\StreamingHttpTransport;
+use App\Domain\Ai\Internal\Transport\Http\ProviderServices;
 use App\Domain\Ai\Model;
 use App\Domain\Ai\ModelFailed;
 use App\Domain\Ai\Thinking;
 use Illuminate\Support\Facades\Config;
-use Illuminate\Support\Facades\Storage;
 
 /** Azure OpenAI v1 Responses; zdroj a region určuje nasazení v Azure. */
 final readonly class AzureDriver implements Driver
@@ -36,8 +34,8 @@ final readonly class AzureDriver implements Driver
             throw ModelFailed::because('AZURE_OPENAI_ENDPOINT musí být HTTPS adresa zdroje Azure.');
         }
 
-        return new ProviderModel('Azure', new OpenAiTranslator(Config::string('ai.model'), Config::integer('ai.max_tokens'), new Images(Storage::disk(Config::string('ai.images.disk'))), $deployment), new StreamingHttpTransport(
-            rtrim($endpoint, '/').'/openai/v1', new ApiKey($key), Config::integer('ai.azure.timeout'), Config::integer('ai.azure.connect_timeout'), Config::integer('ai.azure.read_timeout'), Config::integer('ai.azure.max_retries'),
+        return new ProviderModel('Azure', new OpenAiTranslator(Config::string('ai.model'), Config::integer('ai.max_tokens'), ProviderServices::images(), $deployment), ProviderServices::transport(
+            'azure', rtrim($endpoint, '/').'/openai/v1', new ApiKey($key),
         ));
     }
 

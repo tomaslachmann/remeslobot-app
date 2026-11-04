@@ -52,7 +52,6 @@ return [
 
     'mistral' => [
         'api_key' => env('MISTRAL_API_KEY'),
-        'base_url' => env('AI_MISTRAL_BASE_URL', 'https://api.eu.mistral.ai'),
         'timeout' => (int) env('AI_MISTRAL_TIMEOUT', 60),
         'connect_timeout' => (int) env('AI_MISTRAL_CONNECT_TIMEOUT', 5),
         'read_timeout' => (int) env('AI_MISTRAL_READ_TIMEOUT', 30),

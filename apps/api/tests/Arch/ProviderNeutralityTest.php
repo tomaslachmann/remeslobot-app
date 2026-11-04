@@ -12,6 +12,7 @@ const PROVIDER_KEYS = [
     'disable_parallel_tool_use', 'input_json_delta', 'tool_calls', 'function_call',
     'between_tools', 'json_schema', 'parallel_tool_calls', 'prompt_cache_key', 'max_output_tokens',
     'ephemeral', 'prompt_cache_retention', 'cache_creation',
+    'finish_reason', 'reasoning_effort', 'response_format', 'prompt_tokens', 'completion_tokens',
 ];
 
 /** Adresáře formátu API vůči `app/`. Každý podporovaný formát má vlastní adresář. */
@@ -119,16 +120,18 @@ test('hlavičky providera jsou jen v příslušném překladači a ověření', 
     $allowed = [
         'anthropic-version' => 'app/Domain/Ai/Internal/AnthropicMessages/',
         'x-api-key' => 'app/Domain/Ai/Internal/Transport/Anthropic/',
+        'api-key' => 'app/Domain/Ai/Internal/Transport/Azure/',
     ];
     $violations = [];
     foreach ($files as $path => $code) {
         foreach ($allowed as $header => $directory) {
-            if (stripos($code, $header) !== false && ! str_starts_with($path, $directory)) {
+            if (preg_match('/(?<![a-z0-9-])'.preg_quote($header, '/').'(?![a-z0-9-])/i', $code) === 1 && ! str_starts_with($path, $directory)) {
                 $violations[$path][] = $header;
             }
         }
     }
     expect($violations)->toBe([])
         ->and($files['app/Domain/Ai/Internal/AnthropicMessages/AnthropicTranslator.php'])->toContain('anthropic-version')
-        ->and($files['app/Domain/Ai/Internal/Transport/Anthropic/ApiKey.php'])->toContain('x-api-key');
+        ->and($files['app/Domain/Ai/Internal/Transport/Anthropic/ApiKey.php'])->toContain('x-api-key')
+        ->and($files['app/Domain/Ai/Internal/Transport/Azure/ApiKey.php'])->toContain('api-key');
 });

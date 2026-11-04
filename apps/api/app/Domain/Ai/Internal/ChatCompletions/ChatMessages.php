@@ -5,6 +5,7 @@ namespace App\Domain\Ai\Internal\ChatCompletions;
 use App\Domain\Ai\Image;
 use App\Domain\Ai\Internal\JsonObject;
 use App\Domain\Ai\Internal\Provider\Images;
+use App\Domain\Ai\Internal\Provider\ToolOutput;
 use App\Domain\Ai\Message;
 use App\Domain\Ai\ModelFailed;
 use App\Domain\Ai\OpaqueBlock;
@@ -33,7 +34,7 @@ final readonly class ChatMessages
                 if ($block instanceof Text) {
                     $parts[] = ['type' => 'text', 'text' => $block->text];
                 } elseif ($block instanceof Image) {
-                    $parts[] = ['type' => 'image_url', 'image_url' => ['url' => "data:{$block->mediaType};base64,{$this->images->base64($block)}"]];
+                    $parts[] = ['type' => 'image_url', 'image_url' => ['url' => $this->images->dataUrl($block)]];
                 } elseif ($block instanceof ToolCall) {
                     // Pořadí rozhovoru zaručuje stabilní id i při jeho opakovaném překladu.
                     $id = str_pad(base_convert((string) ++$next, 10, 36), 9, '0', STR_PAD_LEFT);
@@ -44,7 +45,7 @@ final readonly class ChatMessages
                     $calls[] = ['id' => $id, 'type' => 'function', 'function' => ['name' => $block->name, 'arguments' => $block->inputJson]];
                 } elseif ($block instanceof ToolResult) {
                     $id = array_shift($ids) ?? throw ModelFailed::because('Výsledek nemá volání nástroje.');
-                    $items[] = ['role' => 'tool', 'tool_call_id' => $id, 'content' => ($block->isError ? 'Chyba nástroje: ' : '').$block->content];
+                    $items[] = ['role' => 'tool', 'tool_call_id' => $id, 'content' => ToolOutput::text($block)];
                 } elseif ($block instanceof OpaqueBlock && $block->belongsTo(ChatTranslator::FORMAT)) {
                     $parts[] = JsonObject::decode($block->json, 'Blok odpovědi');
                 }

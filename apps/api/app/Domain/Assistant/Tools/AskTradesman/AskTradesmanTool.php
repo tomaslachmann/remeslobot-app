@@ -36,7 +36,7 @@ use App\Domain\Proposals\Types\Question\Contents\Text\TextContent;
  * (#345 Q1, bez pevného počtu v kódu), související dotazy smí sloučit a žádný se neztratí;
  * možnosti jsou odpovědi řemeslníka v 1. osobě na celou otázku, místo kombinací otázka bez možností.
  *
- * TODO(#217): případy v eval sadě, až runner trajektorie umí: „Můžete mi při výměně kotle odvézt
+ * TODO(#30): případy v eval sadě (runner trajektorie už je): „Můžete mi při výměně kotle odvézt
  * i ten starý?“ → otázka řemeslníkovi tyká, parťák mluví ve svém rodě a možnosti jsou odpovědi
  * řemeslníka v 1. osobě (soudce, #398); „odvezete kotel? a můžu platit kartou?“ → dvě otázky,
  * každá s vlastními možnostmi, pass^3 (#399); zpráva se 6 dotazy (víc, než je volání v tahu) →

@@ -49,3 +49,9 @@ export const readableOf = (container: TestInstance) => visibleToReaderOf(contain
 
 /** Prvky, které chytí dotyk: ani ony, ani žádný předek nemají `pointerEvents="none"`. */
 export const touchableOf = (container: TestInstance) => container.queryAll((node) => typeof node.type === 'string' && !ancestry(node).some((each) => each.props.pointerEvents === 'none'));
+
+/**
+ * Prvek, ke kterému se čtečka dostane, s popiskem `label` (`accessibilityLabel`); `undefined`,
+ * když takový není. Test ho stiskne přes `props.onPress()`.
+ */
+export const byLabel = (container: TestInstance, label: string) => visibleToReaderOf(container).find((node) => node.props.accessibilityLabel === label);

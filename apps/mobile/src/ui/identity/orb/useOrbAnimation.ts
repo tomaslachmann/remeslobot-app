@@ -1,5 +1,6 @@
 import { useEffect, useMemo, useState } from 'react';
 import { Animated, Easing } from 'react-native';
+import { useLoop } from '../../motion/useLoop';
 import { motion } from '../../theme';
 import type { OrbMotion } from './orbMotion';
 
@@ -46,18 +47,4 @@ export function useOrbAnimation(play: OrbMotion, scale: number) {
     }),
     [spin, breath, stateScale],
   );
-}
-
-/** Smyčka animace `once`, dokud `playing`; po zastavení vrátí hodnotu do klidu. */
-function useLoop(value: Animated.Value, playing: boolean, once: (value: Animated.Value) => Animated.CompositeAnimation) {
-  useEffect(() => {
-    if (!playing) {
-      value.setValue(0);
-      return;
-    }
-    const loop = Animated.loop(once(value));
-    loop.start();
-
-    return () => loop.stop();
-  }, [playing, value, once]);
 }

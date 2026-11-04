@@ -7,7 +7,15 @@ import { AccessibilityInfo } from 'react-native';
  * https://reactnative.dev/docs/accessibilityinfo
  */
 export function useReduceMotion(): boolean {
-  const [reduceMotion, setReduceMotion] = useState(true);
+  return useReduceMotionAnswer() ?? true;
+}
+
+/**
+ * „Omezit pohyb“, jak ho systém řekl; `null`, dokud neodpověděl. Pro pohyb, který se hraje
+ * jen jednou při objevení (spodní list), a proto musí počkat na odpověď.
+ */
+export function useReduceMotionAnswer(): boolean | null {
+  const [reduceMotion, setReduceMotion] = useState<boolean | null>(null);
 
   useEffect(() => {
     let active = true;

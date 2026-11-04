@@ -21,6 +21,8 @@ export const typography = {
   lead: { fontSize: 17, lineHeight: 25, fontWeight: '400' },
   /** Běžný text: 16. */
   body: { fontSize: 16, lineHeight: 23, fontWeight: '400' },
+  /** Věta pod nadpisem stránky Šuplíku: 14. */
+  bodySmall: { fontSize: 14, lineHeight: 20, fontWeight: '400' },
   /** Věta pod nadpisem kroku, popis: 15. */
   callout: { fontSize: 15, lineHeight: 22, fontWeight: '400' },
   /** Popisek tlačítka L (`controlSizes.L.label`) a hodnota v poli: 16, polotučně. */

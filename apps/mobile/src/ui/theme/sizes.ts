@@ -25,12 +25,17 @@ export const touchTarget = controlSizes.L.height;
  */
 export const minimumTouchTarget = 44;
 
-/** Ikonová tlačítka: mikrofon a nahrávání 52 (ikona 22 a 20), zpět a zavřít 44 (ikona 16). */
+/**
+ * Ikonová tlačítka: mikrofon a nahrávání 52 (ikona 22 a 20), zpět a zavřít 44 (ikona 16).
+ * Šipka Odeslat: 56 vedle lišty při nahrávání (ikona 22) a 38 v poli, když píšeš (ikona 17).
+ */
 export const iconButtonSizes = {
   microphone: { size: 52, iconSize: 22 },
   recording: { size: 52, iconSize: 20, halo: 6 },
   back: { size: 44, iconSize: 16 },
   close: { size: 44, iconSize: 16 },
+  send: { size: 56, iconSize: 22 },
+  sendInline: { size: 38, iconSize: 17 },
 } as const;
 
 /** Pole v přihlášení a registraci: 56, ikona 19, chyba pod polem s ikonou 15. */
@@ -53,6 +58,70 @@ export const outlineWidths = { idle: 1, pressed: 2 } as const;
 
 /** Identita: koule Báry a avatary lidí 96 / 48 / 40 / 18. */
 export const identitySizes = { large: 96, medium: 48, small: 40, tiny: 18 } as const;
+
+/**
+ * Koule Báry má navíc velikosti z lišty a hlasu (návrh „Hledání přes Báru“ 36, „Hlas ·
+ * nahrávání“: Poslouchám 64, Drž a mluv 76). Avatar lidí je dál jen ve velikostech identity.
+ */
+export const orbSizes = { ...identitySizes, bar: 36, listening: 64, holding: 76 } as const;
+
+/**
+ * Lišta „Zeptej se Báry“ (návrh „Vstup a hlavička“, „Hlas · nahrávání“, 12a): pole 52, při
+ * nahrávání 56 s obíhajícím rámečkem 2 (čtverec přechodu 420). Pole začíná
+ * ikonou klávesnice 19 s odsazením 18, nebo koulí s odsazením 8; když píšeš, končí šipkou 7
+ * od okraje. Vlnka má 16 sloupků 3 × 22 s mezerou 3, v tichu na 35 % výšky. Zámek nahrávání
+ * 52 × 86 (zámek 18, šipka 14), mikrofon na kouli Drž a mluv 26 a koule přesahuje lištu
+ * (−10 / −6 / −6). Prosvícení spodku je 300 vysoké a sahá 16 pod lištu.
+ */
+export const barSizes = {
+  height: 52,
+  voiceHeight: 56,
+  frame: 2,
+  frameRing: 420,
+  keyboardPaddingStart: 18,
+  orbPaddingStart: 8,
+  paddingEnd: 16,
+  typingPaddingEnd: 7,
+  voicePaddingStart: 16,
+  voicePaddingEnd: 8,
+  gap: 10,
+  voiceGap: 8,
+  keyboardIconSize: 19,
+  wave: { count: 16, width: 3, height: 22, gap: 3, radius: 2, quiet: 0.35 },
+  lock: { width: 52, height: 86, iconSize: 18, caretSize: 14, paddingTop: 12, paddingBottom: 8, inset: 6 },
+  holdingMicSize: 26,
+  holdingOverhang: { top: -10, end: -6, bottom: -6 },
+  cancelCaretSize: 14,
+  pulse: { lineWidth: 2, lineInset: -10 },
+  orbGap: 14,
+  glow: { height: 300, below: 16 },
+} as const;
+
+/**
+ * Pilulka v hlavičce (návrh „Vstup a hlavička“, „Hlavička stránky“): výška 44, Zpět s šipkou 16
+ * (vlevo 12, vpravo 16), Šuplík s ikonou 18 (16 z obou stran), mezera 7.
+ */
+export const headerPillSizes = {
+  height: 44,
+  paddingEnd: 16,
+  gap: 7,
+  back: { paddingStart: 12, iconSize: 16 },
+  drawer: { paddingStart: 16, iconSize: 18 },
+} as const;
+
+/**
+ * Spodní list (návrh „Spodní list · hlavička“): úchyt 40 × 5, odsazení 10 nahoře, 18 po
+ * stranách a 16 dole (nad výřezem displeje), mezi úchytem, nadpisem a obsahem 14.
+ */
+export const sheetSizes = {
+  handleWidth: 40,
+  handleHeight: 5,
+  handleRadius: 3,
+  paddingTop: 10,
+  paddingHorizontal: 18,
+  paddingBottom: 16,
+  gap: 14,
+} as const;
 
 /** Odznak: výška 26, okraj 10, mezera mezi ikonou a slovem 5, ikona 13. */
 export const badgeSizes = { height: 26, paddingHorizontal: 10, gap: 5, iconSize: 13 } as const;

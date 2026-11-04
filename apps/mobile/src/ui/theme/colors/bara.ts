@@ -20,4 +20,28 @@ export const orbColors = {
   /** Světlo na kouli: bílá s průhledností 0.9 ve středu, k okraji světla zmizí. */
   highlight: emberColor('#ffffff'),
   highlightOpacity: 0.9,
+  /**
+   * Kruh, který se při nahrávání šíří od koule (návrh „Hlas · nahrávání“, `brPulse`):
+   * u Poslouchám okraj Žáru na 50 %, u Drž a mluv výplň Žáru na 25 %.
+   */
+  pulseLine: emberColor('#ff7a5080'),
+  pulseFill: emberColor('#ff7a5040'),
+} as const;
+
+/**
+ * Bára poslouchá (návrh „Hlas · nahrávání“): jediné místo v aplikaci, kde se barva hýbe.
+ * Rámeček lišty je kuželový přechod koule (`orbColors.ring`); tady je vlnka, prosvícení spodku
+ * a stín rámečku. Všechno jsou `EmberColor`, vydá je jen `emberPlaces.listening`.
+ */
+export const listeningColors = {
+  /** Sloupky vlnky zleva doprava, pak znovu od začátku (`brWave`). */
+  wave: ['#ff7a50', '#ffb347', '#ffc15e', '#f68f7d', '#f46fa0', '#c873d8', '#8a78ff'].map(emberColor),
+  /** Prosvícení spodku obrazovky: `radial-gradient(120% 70% at 50% 100%, …)`. */
+  glow: [
+    { color: emberColor('#ffc15e47'), at: 0 },
+    { color: emberColor('#f46fa024'), at: 0.45 },
+    { color: emberColor('#ffffff00'), at: 0.75 },
+  ],
+  /** Stín pod rámečkem lišty: `0 10px 30px rgba(244,111,160,.25)`. */
+  frameShadow: emberColor('#f46fa040'),
 } as const;

@@ -1,5 +1,6 @@
 /** Rozestupy z návrhu. Okraj obrazovky je 24 (`screen`). */
 export const spacing = {
+  xxxs: 2,
   xxs: 4,
   xs: 6,
   s: 8,

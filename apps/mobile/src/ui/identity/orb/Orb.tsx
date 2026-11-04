@@ -1,8 +1,7 @@
 import { useMemo } from 'react';
 import { Animated, StyleSheet, View } from 'react-native';
 import { useReduceMotion } from '../../motion/useReduceMotion';
-import { identitySizes } from '../../theme';
-import type { IdentitySize } from '../identitySize';
+import { orbSizes } from '../../theme';
 import { orbGeometry } from './orbGeometry';
 import { OrbLight } from './OrbLight';
 import { orbMotion } from './orbMotion';
@@ -10,7 +9,10 @@ import { OrbRing } from './OrbRing';
 import { orbStates, type OrbState } from './orbStates';
 import { useOrbAnimation } from './useOrbAnimation';
 
-type Props = { size: IdentitySize; state?: OrbState };
+/** Velikost koule: velikosti identity 96 / 48 / 40 / 18 a koule lišty a hlasu 36 / 64 / 76. */
+export type OrbSize = keyof typeof orbSizes;
+
+type Props = { size: OrbSize; state?: OrbState };
 
 /**
  * Koule Báry (návrh „Identita“): vždy stejná, to je identita. Když Bára mluví, přechod se
@@ -18,7 +20,7 @@ type Props = { size: IdentitySize; state?: OrbState };
  * Čtečka přečte „Bára“ a slovo stavu.
  */
 export function Orb({ size, state = 'silent' }: Props) {
-  const diameter = identitySizes[size];
+  const diameter = orbSizes[size];
   const look = orbStates[state];
   const geometry = useMemo(() => orbGeometry(diameter), [diameter]);
   const reduceMotion = useReduceMotion();

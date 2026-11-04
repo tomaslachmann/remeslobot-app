@@ -47,6 +47,12 @@ export const baseFill = {
   inkPressed: fillColor('#000000'),
   /** Dráha vypnutého přepínače. */
   track: fillColor(palette.control),
+  /** Pilulka Šuplík nad aurou v hlavičce rozhovoru: papír na 85 % (`rgba(255,255,255,.85)`). */
+  paperOnAura: fillColor('#ffffffd9'),
+  /** Zámek nahrávání nad prosvíceným spodkem: papír na 90 % (`rgba(255,255,255,.9)`). */
+  paperOnGlow: fillColor('#ffffffe6'),
+  /** Rozhovor pod spodním listem ztmavne (prototyp Šuplíku, `rgba(20,20,30,.3)`). */
+  scrim: fillColor('#14141e4d'),
 } as const;
 
 export const baseLine = {
@@ -58,6 +64,8 @@ export const baseLine = {
   checkbox: lineColor('#c4c4c4'),
   /** Okraj aktivního pole, zaškrtnutého políčka a outline tlačítka. */
   strong: lineColor(palette.ink),
+  /** Úchyt spodního listu. */
+  handle: lineColor('#dddddd'),
 } as const;
 
 /**

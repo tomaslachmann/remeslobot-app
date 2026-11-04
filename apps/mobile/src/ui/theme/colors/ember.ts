@@ -23,6 +23,12 @@ export const emberPlaces = {
   orb: paint,
   /** Tlačítko nahrávání: Bára poslouchá (#423). */
   recordButton: paint,
+  /**
+   * Hlas při nahrávání, Bára poslouchá: rámeček lišty, vlnka a prosvícení spodku (#426).
+   * Rozhodnutí manažera k #426 podle Q9 („jen na výslovném seznamu míst ‚Bára poslouchá /
+   * je tady‘“).
+   */
+  listening: paint,
 } as const;
 
 /**

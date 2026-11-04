@@ -56,6 +56,28 @@ function translator(string $format, string $model = CONTRACT_MODEL): Translator
 }
 
 /**
+ * Překladače providerů: každá konkrétní třída pod `Domain/Ai/Internal` v jakékoli hloubce
+ * a s jakýmkoli jménem, která implementuje {@see Translator} (review #375 L3).
+ *
+ * @return list<class-string<Translator>>
+ */
+function internalTranslators(): array
+{
+    $root = app_path('Domain/Ai/Internal');
+    $translators = [];
+
+    /** @var SplFileInfo $file */
+    foreach (new RecursiveIteratorIterator(new RecursiveDirectoryIterator($root, FilesystemIterator::SKIP_DOTS)) as $file) {
+        $class = 'App\\Domain\\Ai\\Internal\\'.str_replace('/', '\\', substr($file->getPathname(), strlen($root) + 1, -strlen('.php')));
+        if ($file->getExtension() === 'php' && is_subclass_of($class, Translator::class) && (new ReflectionClass($class))->isInstantiable()) {
+            $translators[] = $class;
+        }
+    }
+
+    return $translators;
+}
+
+/**
  * Zavolá model přes skutečný překladač a transport, který přehraje nahraný stream.
  *
  * @return array{reply: Reply, events: list<array<string, string|int>>, transport: RecordedTransport}
@@ -392,8 +414,7 @@ it('kombinaci, kterou model umí, dotaz na schopnosti pustí', function (string 
 
 it('adaptivní přemýšlení s jakýmkoli úsilím pustí každý překladač u každého modelu, i neznámého (invariant portu)', function () {
     // Start aplikace na tom rozlišuje chybu konfigurace od režimu, který model neumí (review #373 L3).
-    $translators = array_map(fn (string $file) => 'App\\Domain\\Ai\\Internal\\'.basename(dirname($file)).'\\'.basename($file, '.php'), glob(app_path('Domain/Ai/Internal/*/*Translator.php')) ?: []);
-    $formats = array_map(fn (string $class) => $class::FORMAT, array_filter($translators, fn (string $class) => is_subclass_of($class, Translator::class)));
+    $formats = array_map(fn (string $class) => $class::FORMAT, internalTranslators());
     $models = [CONTRACT_MODEL, 'claude-haiku-5-5', 'claude-sonnet-5-5', 'claude-opus-5-5', 'gpt-6-luna', 'gpt-6-astra', 'gpt-6.1-sol'];
 
     // Test není prázdný a nový překladač ho shodí, dokud ho autor do `translator()` nepřidá.

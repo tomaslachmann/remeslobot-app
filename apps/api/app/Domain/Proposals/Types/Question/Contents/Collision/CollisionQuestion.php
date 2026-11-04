@@ -5,7 +5,7 @@ namespace App\Domain\Proposals\Types\Question\Contents\Collision;
 use App\Domain\Actions\PayloadFields;
 use App\Domain\Actions\Rejection;
 use App\Domain\Proposals\Types\CommandCall;
-use App\Domain\Proposals\Types\Question\QuestionContent;
+use App\Domain\Proposals\Types\Question\QuestionContentModule;
 use DateTimeImmutable;
 
 /**
@@ -20,7 +20,7 @@ use DateTimeImmutable;
  * srážku pak řemeslník rozhodne sám. Jak návrh přijmout, říká modul podle toho, na koho dřívější
  * termín čeká.
  */
-abstract readonly class CollisionQuestion implements QuestionContent
+abstract readonly class CollisionQuestion extends QuestionContentModule
 {
     private const string ACCEPT = 'accept';
 

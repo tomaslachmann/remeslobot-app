@@ -3,13 +3,13 @@
 namespace Tests\Support\Proposals;
 
 use App\Domain\Actions\PayloadFields;
-use App\Domain\Proposals\Types\Question\QuestionContent;
+use App\Domain\Proposals\Types\Question\QuestionContentModule;
 
 /**
  * Obsah otázky registrovaný jen v testu: `{"kind": "test_yes_no", "text": …}` s pevnými
  * možnostmi „ano“ a „ne“. Druh otázky ho obslouží bez jediné změny.
  */
-final readonly class YesNoContent implements QuestionContent
+final readonly class YesNoContent extends QuestionContentModule
 {
     public function name(): string
     {

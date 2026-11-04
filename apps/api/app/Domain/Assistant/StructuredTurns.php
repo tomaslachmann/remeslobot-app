@@ -1,0 +1,134 @@
+<?php
+
+namespace App\Domain\Assistant;
+
+use App\Domain\Ai\Effort;
+use App\Domain\Ai\Message;
+use App\Domain\Ai\Model;
+use App\Domain\Ai\ModelFailed;
+use App\Domain\Ai\OutputSchema;
+use App\Domain\Ai\PrefixSegment;
+use App\Domain\Ai\Prompt;
+use App\Domain\Ai\StopReason;
+use App\Domain\Assistant\Context\TurnContext;
+use App\Domain\Assistant\Internal\TurnJournal;
+use App\Domain\Assistant\Internal\TurnState;
+use App\Domain\Assistant\Modes\TurnModes;
+use App\Support\Tenancy\CompanyContext;
+use JsonException;
+use LogicException;
+use RuntimeException;
+use UnexpectedValueException;
+
+/**
+ * Tah bez nástrojů, ve kterém model odpoví JSON objektem podle schématu, synchronně v požadavku
+ * (živá krystalizace diktátu, návrh §3.1: POST okna vrací stav slotů hned, žádná fronta).
+ * Volající tah založí, položí jednu nebo víc otázek ({@see ask()}) a ukončí ho; mezi tím zapisuje,
+ * co tah zahodil ({@see discard()}). Kroky a útratu vede tentýž deník jako smyčka tahu, takže
+ * tah jde přehrát a změřit stejně. Podle režimu se nevětví: nastavení modelu a instrukce
+ * (vrstva 3) dává modul režimu.
+ *
+ * Zámek subjektu drží volající: na subjektu běží nejvýš jeden tah a tah, který po pádu požadavku
+ * zůstal běžet, {@see start()} ukončí jako `failed`, protože synchronní tah po pádu nikdo nedokončí.
+ */
+final readonly class StructuredTurns
+{
+    /** Chyba tahu, který ukončil až další tah téhož subjektu (požadavek spadl uprostřed). */
+    public const string ABANDONED = 'abandoned';
+
+    public function __construct(
+        private Model $model,
+        private TurnJournal $journal,
+        private TurnModes $modes,
+        private TurnContext $context,
+    ) {}
+
+    /**
+     * Založí běžící tah subjektu se vstupy po `$afterInputId` (výlučně) až po `$lastInputId`.
+     * `$trigger` je podnět tahu (`assistant_turns.trigger`).
+     */
+    public function start(string $companyId, AssistantMode $mode, string $subjectType, string $subjectId, ?string $afterInputId, string $lastInputId, string $trigger): AssistantTurn
+    {
+        $abandoned = $this->journal->running($companyId, $subjectType, $subjectId);
+
+        if ($abandoned !== null) {
+            $this->journal->finish($abandoned, TurnState::Failed, self::ABANDONED);
+        }
+
+        return $this->journal->start($companyId, $mode, $subjectType, $subjectId, $afterInputId, $lastInputId, $this->context->agentVersion($mode), $trigger)
+            ?? throw new RuntimeException("Na subjektu {$subjectType} {$subjectId} mezitím začal jiný tah; zámek subjektu drží volající.");
+    }
+
+    /**
+     * Otázka tahu: instrukce režimu (vrstva 3) a `$company` (vrstva 4, data firmy) jako stabilní
+     * prefix, `$system` jako proměnná část systému a `$message` jako první zpráva. Přemýšlení dává
+     * režim, úsilí taky, pokud ho volající nezvýší (finální průchod diktátu).
+     */
+    public function prompt(AssistantMode $mode, string $company, string $system, string $message, OutputSchema $schema, ?Effort $effort = null): Prompt
+    {
+        $module = $this->modes->of($mode);
+
+        return new Prompt(
+            system: $system,
+            messages: [Message::user($message)],
+            purpose: Prompt::PURPOSE_TURN,
+            outputSchema: $schema,
+            effort: $effort ?? $module->effort(),
+            thinking: $module->thinking(),
+            parallelToolCalls: false,
+            stablePrefix: [PrefixSegment::short($module->instructions()), PrefixSegment::long($company)],
+        );
+    }
+
+    /**
+     * Zavolá model za firmu tahu, odpověď uloží jako krok (i selhané volání) a vrátí její JSON
+     * objekt, který port ověřil proti schématu promptu.
+     *
+     * @return array<string, mixed>
+     *
+     * @throws ModelFailed když model selže
+     * @throws UnexpectedValueException když model neskončil odpovědí podle schématu (useknutá, odmítnutá)
+     */
+    public function ask(AssistantTurn $turn, Prompt $prompt): array
+    {
+        try {
+            $reply = CompanyContext::actingFor($turn->companyId, fn () => $this->model->reply($prompt));
+        } catch (ModelFailed $failure) {
+            if ($failure->callId !== null) {
+                $this->journal->recordFailure($turn, $failure->callId);
+            }
+
+            throw $failure;
+        }
+        $this->journal->recordReply($turn, $reply->callId ?? throw new LogicException('Odpověď tahu nemá záznam volání.'));
+
+        if ($reply->stopReason !== StopReason::EndTurn) {
+            throw new UnexpectedValueException("Model neodpověděl podle schématu (stop_reason {$reply->stopReason->value}).");
+        }
+
+        try {
+            $output = json_decode($reply->text(), true, flags: JSON_THROW_ON_ERROR);
+        } catch (JsonException $e) {
+            throw new UnexpectedValueException('Odpověď podle schématu není JSON.', previous: $e);
+        }
+
+        if (! is_array($output) || array_is_list($output)) {
+            throw new UnexpectedValueException('Odpověď podle schématu není JSON objekt.');
+        }
+
+        /** @var array<string, mixed> $output */
+        return $output;
+    }
+
+    /** Položka, kterou tah zahodil (klíč slotu a důvod), jako krok tahu pro eval. */
+    public function discard(AssistantTurn $turn, string $slot, string $reason): void
+    {
+        $this->journal->recordDiscard($turn, $slot, $reason);
+    }
+
+    /** Ukončí tah: bez chyby `done`, s chybou `failed`. */
+    public function finish(AssistantTurn $turn, ?string $error = null): void
+    {
+        $this->journal->finish($turn, $error === null ? TurnState::Done : TurnState::Failed, $error);
+    }
+}

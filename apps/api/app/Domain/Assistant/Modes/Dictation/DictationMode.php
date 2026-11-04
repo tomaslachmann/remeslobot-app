@@ -1,0 +1,102 @@
+<?php
+
+namespace App\Domain\Assistant\Modes\Dictation;
+
+use App\Domain\Actions\Actor;
+use App\Domain\Ai\Effort;
+use App\Domain\Ai\Thinking;
+use App\Domain\Assistant\AssistantMode;
+use App\Domain\Assistant\AssistantTurn;
+use App\Domain\Assistant\FallbackReason;
+use App\Domain\Assistant\Modes\TurnMode;
+use App\Domain\Assistant\Modes\TurnScope;
+use App\Domain\Assistant\StructuredTurns;
+use App\Domain\Assistant\Subjects\TurnInputs;
+use App\Domain\Assistant\TurnEnd;
+use App\Domain\Dictation\Dictation;
+use App\Domain\Rooms\InitiatedBy;
+
+/**
+ * Režim diktát (návrh §1.5, ADR 0042): živá krystalizace. Vstup je okno finálních segmentů
+ * a předchozí blok, výstup seznam změn slotů ve strict schématu druhu věty, žádné nástroje.
+ * Haiku-třída nastavení (`effort: low`, `thinking: off`); finální průchod zvýší úsilí na `medium`
+ * sám (`App\Domain\Dictation`).
+ *
+ * Tah běží synchronně v požadavku okna ({@see StructuredTurns}), ne ve frontě: zprávy místnosti
+ * ho nespouští ({@see sources()} je prázdné) a smyčka tahu s nástroji ho nevede. Odpověď modelu
+ * převede a uloží průchod diktátu, režim zákazníkovi nic nepředává.
+ */
+final readonly class DictationMode implements TurnMode
+{
+    public function name(): string
+    {
+        return AssistantMode::Dictation->value;
+    }
+
+    public function mode(): AssistantMode
+    {
+        return AssistantMode::Dictation;
+    }
+
+    /** Diktát je řemeslníka: parťák zapisuje za člověka, který diktuje. */
+    public function actor(AssistantTurn $turn): Actor
+    {
+        return Actor::assistantFor($turn->companyId, Dictation::ownerOf($turn->companyId, $turn->subjectId));
+    }
+
+    /** Zákazník tahu není; nástroje režim nemá. */
+    public function scope(AssistantTurn $turn): TurnScope
+    {
+        return TurnScope::byTool();
+    }
+
+    public function toolCallLimit(): int
+    {
+        return 0;
+    }
+
+    /** Instrukce režimu (`instructions.md`, vrstva 3). */
+    public function instructions(): string
+    {
+        return (string) file_get_contents(__DIR__.'/instructions.md');
+    }
+
+    public function thinking(): Thinking
+    {
+        return Thinking::Off;
+    }
+
+    public function effort(): Effort
+    {
+        return Effort::Low;
+    }
+
+    public function parallelToolCalls(): bool
+    {
+        return false;
+    }
+
+    public function sources(): array
+    {
+        return [];
+    }
+
+    /** Návrh z diktátu je pokyn řemeslníka. */
+    public function proposalOrigin(): InitiatedBy
+    {
+        return InitiatedBy::Tradesman;
+    }
+
+    /** Odpověď okna uložil průchod diktátu, režim dál nic nepředává. */
+    public function finish(TurnEnd $end): ?FallbackReason
+    {
+        return null;
+    }
+
+    public function notifiesCustomer(AssistantTurn $turn, TurnInputs $inputs): bool
+    {
+        return false;
+    }
+
+    public function fallBack(AssistantTurn $turn, TurnInputs $inputs): void {}
+}

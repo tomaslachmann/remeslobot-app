@@ -52,6 +52,11 @@ it('vrátí migraci nad selhaným pokusem a historické odpovědi po opětovné 
         if (! Schema::hasColumn('model_calls', 'usage_state')) {
             $migration->up();
         }
+        // Pozdější migrace (#268) výčet druhů kroku rozšířila o `discard`; `up()` výše ho vrátil
+        // na starší výčet, takže ji zopakujeme, ať další testy mají schéma jako po migraci.
+        $discards = require database_path('migrations/2026_11_14_000000_add_discards_to_assistant_turn_steps.php');
+        $discards->down();
+        $discards->up();
         DB::setDefaultConnection($default);
     }
 });

@@ -48,8 +48,9 @@ final class TurnJournal
 
     /**
      * Založí běžící tah. `null`, když na subjektu už jiný běží (nejvýš jeden, unikátní index).
+     * `$trigger` je podnět tahu (`assistant_turns.trigger`): zpráva subjektu, nebo diktát.
      */
-    public function start(string $companyId, AssistantMode $mode, string $subjectType, string $subjectId, ?string $afterInputId, string $lastInputId, string $agentVersion): ?AssistantTurn
+    public function start(string $companyId, AssistantMode $mode, string $subjectType, string $subjectId, ?string $afterInputId, string $lastInputId, string $agentVersion, string $trigger = 'message'): ?AssistantTurn
     {
         try {
             return $this->write($companyId, fn () => TurnRecord::on(Connections::LOG)->create([
@@ -57,7 +58,7 @@ final class TurnJournal
                 'mode' => $mode,
                 'subject_type' => $subjectType,
                 'subject_id' => $subjectId,
-                'trigger' => 'message',
+                'trigger' => $trigger,
                 'after_input_id' => $afterInputId,
                 'last_input_id' => $lastInputId,
                 'agent_version' => $agentVersion,
@@ -156,6 +157,12 @@ final class TurnJournal
             'is_error' => $outcome->isError,
             'latency_ms' => $latencyMs,
         ]);
+    }
+
+    /** Položka okna diktátu, kterou tah zahodil: klíč slotu a důvod (metrika evalu). */
+    public function recordDiscard(AssistantTurn $turn, string $slot, string $reason): void
+    {
+        $this->append($turn, TurnStepKind::Discard, ['slot' => $slot, 'discard_reason' => $reason]);
     }
 
     public function recordProposal(AssistantTurn $turn, string $proposalId): void

@@ -227,6 +227,12 @@ return [
         'text' => 'text',
         'seq' => 'pořadí viděného záznamu',
         'answer' => 'odpověď',
+        'segments' => 'segmenty přepisu',
+        'segments.*' => 'segment přepisu',
+        'segments.*.segment_id' => 'ID segmentu',
+        'segments.*.text' => 'text segmentu',
+        'segments.*.start_ms' => 'začátek segmentu',
+        'segments.*.end_ms' => 'konec segmentu',
         'Idempotency-Key' => 'klíč požadavku',
     ],
 ];

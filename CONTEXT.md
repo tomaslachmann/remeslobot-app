@@ -686,6 +686,16 @@ _Kód_: SlotQuestion
 Kód, který po každém okně rozhodne, který slot ztuhne a jestli se ztuhlý slot smí změnit. Text přepisu nečte.
 _Kód_: Stabilizer
 
+**Živost diktátu**:
+Jak dlouho model zpracovává okna diktátu hned, jak přijdou: nejvýš 40 oken a 3 minuty od začátku. Potom se okna jen uloží a blok dokončí finální průchod.
+_Kód_: DictationLimits
+_Avoid_: timeout, limit oken
+
+**Finální průchod**:
+Když řemeslník domluví, model projde celý diktát ještě jednou a doplní nebo opraví blok; po něm vzniknou otázky po domluvení.
+_Kód_: DictationPasses::final
+_Avoid_: dopočet, závěrečné zpracování
+
 ## Zápisník
 
 Věci řemeslníka samotného, které jde odškrtnout.

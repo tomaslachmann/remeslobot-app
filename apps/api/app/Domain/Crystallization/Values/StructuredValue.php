@@ -33,6 +33,20 @@ abstract readonly class StructuredValue implements ValueKind
         return false;
     }
 
+    public function reference(array $data): ?string
+    {
+        $field = $this->referenceField();
+        $id = $field === null ? null : $data[$field] ?? null;
+
+        return is_string($id) ? $id : null;
+    }
+
+    /** Pole s id z kontextu firmy, na které hodnota odkazuje; `null` = neodkazuje. */
+    protected function referenceField(): ?string
+    {
+        return null;
+    }
+
     /**
      * Textová pole, která nesmí být prázdná (id, jak to řemeslník řekl).
      *

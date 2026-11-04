@@ -11,10 +11,9 @@ use App\Domain\Crystallization\Sentences\SentenceKinds;
 /**
  * Které schéma model v dalším okně vyplní a jak se jeho výstup převede (ADR 0042): blok bez
  * druhu věty dostane {@see Router}, jinak `<Druh>Delta` druhu, který model vrátil naposledy.
- * Druh si blok nese ze stabilizátoru, takže přepnutí platí od dalšího okna.
- *
- * TODO(#268): okno diktátu pošle modelu {@see next()} v režimu `dictation` a odpověď převede
- * {@see read()} se stejným blokem.
+ * Druh si blok nese ze stabilizátoru, takže přepnutí platí od dalšího okna. Průchod diktátu
+ * pošle modelu {@see next()} v tahu režimu `dictation` a odpověď převede {@see read()} se
+ * stejným blokem.
  */
 final readonly class WindowSchemas
 {

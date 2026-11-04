@@ -27,4 +27,7 @@ enum TurnStepKind: string
     case Proposal = 'proposal';
 
     case Event = 'event';
+
+    /** Položka okna diktátu, kterou zahodil převod výstupu nebo stabilizátor: slot a důvod. */
+    case Discard = 'discard';
 }

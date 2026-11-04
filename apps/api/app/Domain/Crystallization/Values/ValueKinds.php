@@ -63,6 +63,12 @@ final class ValueKinds extends NamedRegistry
         return $this->get(OutputFields::string($data, 'kind'))->value($data);
     }
 
+    /** Id z kontextu firmy, na které hodnota slotu odkazuje; `null` = neodkazuje. */
+    public function reference(SlotValue $value): ?string
+    {
+        return $this->get(OutputFields::string($value->data, 'kind'))->reference($value->data);
+    }
+
     protected function kind(): string
     {
         return 'Druh hodnoty slotu';

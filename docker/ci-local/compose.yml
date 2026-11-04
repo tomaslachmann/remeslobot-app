@@ -1,0 +1,42 @@
+# Lokální CI (#402, scripts/ci-local.ts): override k docker-compose.yml testovaného commitu.
+# Projekt nepublikuje porty na hostiteli, takže běží vedle `pnpm dev` i dalších běhů. Cesty
+# a image runneru dosadí skript proměnnými CI_LOCAL_*.
+services:
+  postgres:
+    ports: !reset []
+  api:
+    ports: !reset []
+
+  # Runner jobu z ci.yml (náhrada ubuntu-latest, docker/ci-local/runner). Checkout i gitový
+  # adresář repa jsou na stejné cestě jako na hostiteli, aby v kontejneru fungoval git worktree.
+  ci-runner:
+    image: ${CI_LOCAL_RUNNER_IMAGE:?}
+    profiles: [ci-local]
+    command: sleep infinity
+    init: true
+    working_dir: ${CI_LOCAL_CHECKOUT:?}
+    volumes:
+      - ${CI_LOCAL_CHECKOUT:?}:${CI_LOCAL_CHECKOUT:?}
+      - ${CI_LOCAL_GIT_DIR:?}:${CI_LOCAL_GIT_DIR:?}
+      # Náhrada `cache: pnpm` z setup-node: store a pnpm z corepacku přežijí běh.
+      - pnpm-cache:/ci-local/pnpm
+      - composer-cache:/ci-local/composer
+    environment:
+      CI: "true"
+      COREPACK_HOME: /ci-local/pnpm/corepack
+      COREPACK_ENABLE_DOWNLOAD_PROMPT: "0"
+      npm_config_store_dir: /ci-local/pnpm/store
+      COMPOSER_CACHE_DIR: /ci-local/composer
+      # Soubory checkoutu patří uživateli hostitele, ne rootu v kontejneru.
+      GIT_CONFIG_COUNT: "1"
+      GIT_CONFIG_KEY_0: safe.directory
+      GIT_CONFIG_VALUE_0: "*"
+
+  # Job se službou z ci.yml (services:) dostane runner `ci-runner-service`, který s ní sdílí
+  # síť; obojí skládá scripts/ci-local/services/compose-service.ts přímo z ci.yml.
+
+volumes:
+  # Externí jako remeslobot-composer-cache, aby ji `docker compose down -v` nesmazal.
+  pnpm-cache:
+    external: true
+    name: remeslobot-ci-local-pnpm

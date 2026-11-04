@@ -70,7 +70,7 @@ it('nástroj, který režim nemá, dostane se špatným vstupem „tu ho nemáš
     Turns::run($a, $room);
 
     expect(WriteNote::$executed)->toBe([])
-        ->and(toolResultsSeen($model))->toEqual(Message::toolResults(
+        ->and(toolResultsSeen($model))->toEqual(Turns::toolResults(4,
             new ToolResult('call_foreign', 'Nástroj write_note tu nemáš. Pokračuj bez něj.', true),
         ));
 });
@@ -84,7 +84,7 @@ it('strop jádra (jedno volání na odpověď) odmítne volání dřív, než br
     Turns::run($a, $room);
 
     expect(CountingGate::$decided)->toBe(['call_1'])
-        ->and(toolResultsSeen($model)->content[1])->toEqual(new ToolResult('call_2', ToolCalls::ONE_PER_REPLY, true));
+        ->and(toolResultsSeen($model)->content[1])->toEqual(Turns::toolResults(3, new ToolResult('call_2', ToolCalls::ONE_PER_REPLY, true))->content[0]);
 });
 
 it('vstup se ověří před rozsahem zákazníka: nástroj, který čte zákazníka z argumentu, dostane se špatným vstupem porušení schématu', function () {

@@ -81,8 +81,8 @@ final readonly class TurnLoop
 
         while ($reply->toolCalls() !== []) {
             $results = $this->calls->run($turn, $mode, $replySeq, $reply->toolCalls(), $steps);
-            $prompt = $prompt->followedBy(Message::assistant($reply), Message::toolResults(...$results));
             $steps = $this->journal->steps($turn);
+            $prompt = $prompt->followedBy(Message::assistant($reply), $this->context->toolResults($mode, $steps->toolCalls(), ...$results));
 
             if ($steps->toolCalls() >= $mode->toolCallLimit()) {
                 $this->fallBack($turn, $inputs, FallbackReason::ToolLimit);

@@ -3,7 +3,7 @@
 namespace App\Domain\Assistant\Tools\HoldAppointment;
 
 use App\Domain\Actions\Result;
-use App\Domain\Company\Persona\AssistantGender;
+use App\Domain\Company\Persona\AssistantPersona;
 use App\Support\Time\IsoTimeRange;
 use App\Support\Time\SpokenTime;
 use App\Support\Time\TimeRange;
@@ -25,15 +25,25 @@ final readonly class HoldTexts
         'awaiting_tradesman' => 'Termín je podržený a čeká na potvrzení řemeslníka do hold_expires_at. Řemeslník ho potvrdí, navrhne jiný čas, nebo odmítne; nic, co na tom závisí, neslibuj.',
     ];
 
-    /** Zpráva řemeslníkovi podle stavu termínu v ženském a mužském rodě parťáka; `%s` je čas termínu česky. */
+    /**
+     * Zpráva řemeslníkovi podle stavu termínu: věta parťáka v jeho rodě (žena, muž; `%s` je čas
+     * termínu česky) a výzva v oslovení řemeslníka (ty, vy; #398).
+     */
     private const array STATE_NOTICE = [
-        'agreed' => ['Domluvila jsem termín %s. Oblast termínů je povolená; když se ti nehodí, zruš ho.', 'Domluvil jsem termín %s. Oblast termínů je povolená; když se ti nehodí, zruš ho.'],
-        'awaiting_tradesman' => ['Podržela jsem termín %s, čeká na tvoje potvrzení.', 'Podržel jsem termín %s, čeká na tvoje potvrzení.'],
+        'agreed' => [
+            ['Domluvila jsem termín %s.', 'Domluvil jsem termín %s.'],
+            [' Oblast termínů je povolená; když se ti nehodí, zruš ho.', ' Oblast termínů je povolená; když se vám nehodí, zrušte ho.'],
+        ],
+        'awaiting_tradesman' => [
+            ['Podržela jsem termín %s,', 'Podržel jsem termín %s,'],
+            [' čeká na tvoje potvrzení.', ' čeká na vaše potvrzení.'],
+        ],
     ];
 
     private const string COLLISION_TEXT = ' Kryje se s jiným čekajícím termínem a srážku rozhodne řemeslník.';
 
-    private const string COLLISION_NOTICE = ' Kryje se s jiným čekajícím termínem, srážku rozhodneš v otázce ke srážce.';
+    /** Srážka v oslovení řemeslníka (ty, vy). */
+    private const array COLLISION_NOTICE = [' Kryje se s jiným čekajícím termínem, srážku rozhodneš v otázce ke srážce.', ' Kryje se s jiným čekajícím termínem, srážku rozhodnete v otázce ke srážce.'];
 
     private const string FREE_SLOTS = ' Zákazníkovi můžeš nabídnout volné časy z free_slots; podrž až ten, který si vybere.';
 
@@ -77,16 +87,18 @@ final readonly class HoldTexts
 
     /**
      * Zpráva řemeslníkovi o podržení, které prošlo (`$start` je začátek termínu), v rodě parťáka
-     * (`$gender`, jako oznámení AI); řekne i o nové poptávce, kterou volání založilo (`$enquiryJobId`).
+     * a v oslovení řemeslníka z persony (jako oznámení AI a vrstva 4 kontextu, #398); řekne i o nové
+     * poptávce, kterou volání založilo (`$enquiryJobId`).
      */
-    public static function notice(Result $hold, CarbonImmutable $start, Timezone $timezone, ?string $enquiryJobId, AssistantGender $gender): string
+    public static function notice(Result $hold, CarbonImmutable $start, Timezone $timezone, ?string $enquiryJobId, AssistantPersona $persona): string
     {
         $state = self::state($hold);
-        $notice = self::STATE_NOTICE[$state] ?? throw new LogicException("Podržení skončilo ve stavu {$state}.");
+        [$said, $ask] = self::STATE_NOTICE[$state] ?? throw new LogicException("Podržení skončilo ve stavu {$state}.");
 
-        return sprintf($gender->pick(...$notice), SpokenTime::of($start, $timezone))
-            .(self::collides($hold) ? self::COLLISION_NOTICE : '')
-            .($enquiryJobId === null ? '' : $gender->pick(...self::ENQUIRY_NOTICE));
+        return sprintf($persona->gender->pick(...$said), SpokenTime::of($start, $timezone))
+            .$persona->tradesmanAddress->pick(...$ask)
+            .(self::collides($hold) ? $persona->tradesmanAddress->pick(...self::COLLISION_NOTICE) : '')
+            .($enquiryJobId === null ? '' : $persona->gender->pick(...self::ENQUIRY_NOTICE));
     }
 
     /** Jiný čekající termín, se kterým se podržení kryje a o kterém rozhodne řemeslník otázkou srážky. */

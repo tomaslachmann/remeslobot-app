@@ -3,9 +3,9 @@ import { choiceLooks, type ChoiceLook } from '../choice/choiceLooks';
 
 /**
  * Zapnutá a vypnutá volba filtru nad podkladem místnosti (17a): zapnutá je inkoust s bílým
- * textem jako čip a segment, vypnutá papír na 90 % bez okraje.
+ * textem jako čip a segment, vypnutá papír na 90 % s jemným okrajem jako vypnutý čip.
  */
 export const filterLooks = {
   selected: choiceLooks.selected,
-  unselected: { background: colors.fill.paperOnGlow, label: colors.text.ink, outline: null },
+  unselected: { ...choiceLooks.unselected, background: colors.fill.paperOnGlow },
 } as const satisfies Record<string, ChoiceLook>;

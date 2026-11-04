@@ -23,10 +23,12 @@ final class Wakeup
 {
     /**
      * Počká na upozornění v kanálu `$channel`, nejvýš `$seconds` sekund. Vrátí `true`, když
-     * proces probudilo upozornění, jinak `false`. Dřív bez upozornění skončí po signálu (worker
-     * má hned skončit) nebo na mrtvém spojení; další čekání začne dotazem, po kterém Laravel
-     * připojí nové spojení, takže z toho smyčka bez čekání nevznikne. Ani spojení, které poslouchat
-     * neumí, smyčku nezpůsobí: i po `LISTEN` se čeká celou dobu.
+     * proces probudilo upozornění v tomto kanálu, jinak `false`. Upozornění jiných kanálů, které
+     * spojení poslouchá, čekání neukončí a s probuzením se zahodí (proces v provozu čeká jen na
+     * jednom kanálu). Dřív bez upozornění skončí po signálu (worker má hned skončit) nebo na
+     * mrtvém spojení; další čekání začne dotazem, po kterém Laravel připojí nové spojení, takže
+     * z toho smyčka bez čekání nevznikne. Ani spojení, které poslouchat neumí, smyčku nezpůsobí:
+     * i po `LISTEN` se čeká celou dobu.
      */
     public static function wait(string $channel, float $seconds): bool
     {
@@ -47,12 +49,21 @@ final class Wakeup
             throw new LogicException('Probuzení umí jen spojení PostgreSQL.');
         }
 
-        if ($pdo->getNotify(PDO::FETCH_ASSOC, (int) ceil($seconds * 1000)) === false) {
-            return false;
-        }
-        // Upozornění, která přišla mezitím, nic nového neřeknou: proces se podívá jednou za všechna.
-        while ($pdo->getNotify() !== false);
+        $deadline = microtime(true) + $seconds;
+        while (($left = $deadline - microtime(true)) > 0) {
+            $notification = $pdo->getNotify(PDO::FETCH_ASSOC, (int) ceil($left * 1000));
+            if ($notification === false) {
+                return false;
+            }
+            if ($notification['message'] === $channel) {
+                // Upozornění, která přišla mezitím, nic nového neřeknou: proces se podívá jednou za všechna.
+                while ($pdo->getNotify() !== false);
 
-        return true;
+                return true;
+            }
+            // Upozornění jiného kanálu, který spojení také poslouchá, proces nebudí: čeká dál.
+        }
+
+        return false;
     }
 }

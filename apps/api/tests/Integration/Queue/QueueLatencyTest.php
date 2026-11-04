@@ -29,7 +29,7 @@ it('konzumenti i workery čekají na probuzení, ne na polling', function () {
         ->and($legs['after_turn'])->toBeLessThan(2.0);
 });
 
-it('bez zátěže je medián prodlevy front ve stovkách milisekund', function () {
+it('bez zátěže je medián prodlevy front pod sekundu, ne v sekundách pollingu', function () {
     // Výchozí pojistky příkazů jako v docker-compose (events:work 1 s, workers:run 3 s).
     $pipeline = new QueuePipeline(Firmy::vytvor('Hájek instalatérství'));
     $count = max(1, (int) (getenv('QUEUE_LATENCY_SAMPLES') ?: 9));
@@ -47,6 +47,8 @@ it('bez zátěže je medián prodlevy front ve stovkách milisekund', function (
         fwrite(STDERR, sprintf("  %s medián %.3f  min %.3f  max %.3f\n", mb_str_pad($labels[$leg], 28), $stats['median'], $stats['min'], $stats['max']));
     }
 
-    expect($summary['before_turn']['median'])->toBeLessThan(0.5)
-        ->and($summary['after_turn']['median'])->toBeLessThan(0.5);
+    // Lokálně medián 0,06 s, v CI 0,23 s; polling dává 1,5–3 s. Limit 1 s je rezerva pro pomalý
+    // runner a probouzení od pollingu pořád rozliší.
+    expect($summary['before_turn']['median'])->toBeLessThan(1.0)
+        ->and($summary['after_turn']['median'])->toBeLessThan(1.0);
 });

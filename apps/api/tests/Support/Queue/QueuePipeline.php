@@ -6,7 +6,6 @@ use App\Domain\Company\Company;
 use App\Support\Tenancy\CompanyContext;
 use App\Support\Tenancy\Connections;
 use Illuminate\Support\Facades\DB;
-use RuntimeException;
 use stdClass;
 use Symfony\Component\Process\Process;
 use Tests\Support\AppProcess;
@@ -35,7 +34,10 @@ final class QueuePipeline
 
     public const string APPLICATION = 'queue-pipeline';
 
-    /** Jak dlouho nejvýš čekat na odeslanou odpověď jedné zprávy (sekundy). */
+    /** Spojení, které čeká na upozornění: nečinné po `LISTEN` nebo po kontrole, že poslouchá. */
+    private const string LISTENING = "state = 'idle' and (query like 'listen %' or query like '%pg_listening_channels%')";
+
+    /** Jak dlouho nejvýš čekat na naběhnutí procesů a na odeslanou odpověď jedné zprávy (sekundy). */
     private const int TIMEOUT = 20;
 
     /** @var list<Process> */
@@ -56,9 +58,15 @@ final class QueuePipeline
             AppProcess::start(self::SCRIPT, ['workers:run', 'default', $sleep]),
         ];
         // Konzument tahů začíná od chvíle, kdy poprvé běží (StartFrom::Now): dřívější zprávu by přeskočil.
+        AppProcess::waitUntil(
+            fn () => DB::connection(Connections::OWNER)->table('event_consumers')->where('name', 'assistant.room_turns')->exists(),
+            $this->processes, 'Konzument tahů nenaběhl', self::TIMEOUT,
+        );
         // Upozornění z doby před LISTEN by proces neviděl: měří se, až všechny procesy čekají.
-        $this->until(fn () => DB::connection(Connections::OWNER)->table('event_consumers')->where('name', 'assistant.room_turns')->exists()
-            && $this->listening() === count($this->processes), 'Procesy nenaběhly');
+        AppProcess::waitUntil(
+            fn () => AppProcess::sessions(self::APPLICATION, self::LISTENING) === count($this->processes),
+            $this->processes, 'Procesy nečekají na probuzení (LISTEN): probouzení chybí', self::TIMEOUT,
+        );
     }
 
     /**
@@ -72,7 +80,7 @@ final class QueuePipeline
         usleep(random_int(200_000, 1_000_000));
         $customer = Outbound::customer($this->company, 'storefront', sprintf('+42073100%04d', ++$this->customers));
 
-        return $this->until(fn () => $this->legs($customer['input']), 'Odpověď neodešla');
+        return AppProcess::waitUntil(fn () => $this->legs($customer['input']), $this->processes, 'Odpověď neodešla', self::TIMEOUT);
     }
 
     /**
@@ -100,43 +108,6 @@ final class QueuePipeline
         foreach ($this->processes as $process) {
             $process->stop(10, SIGTERM);
         }
-    }
-
-    /**
-     * @template T
-     *
-     * @param  callable(): T  $done
-     * @return T
-     */
-    private function until(callable $done, string $failure): mixed
-    {
-        $deadline = microtime(true) + self::TIMEOUT;
-
-        while (($result = $done()) === null || $result === false) {
-            foreach ($this->processes as $process) {
-                if (! $process->isRunning()) {
-                    throw new RuntimeException("{$failure}: proces skončil. ".$process->getOutput().$process->getErrorOutput());
-                }
-            }
-            if (microtime(true) > $deadline) {
-                throw new RuntimeException("{$failure} do ".self::TIMEOUT.' s.');
-            }
-            usleep(10_000);
-        }
-
-        return $result;
-    }
-
-    /** Kolik procesů čeká na upozornění (spojení nečinné po `LISTEN` nebo po kontrole, že poslouchá). */
-    private function listening(): int
-    {
-        $owner = DB::connection(Connections::OWNER);
-        $owner->statement('select pg_stat_clear_snapshot()');
-
-        return (int) $owner->scalar(
-            "select count(*) from pg_stat_activity where application_name = ? and state = 'idle' and (query like 'listen %' or query like '%pg_listening_channels%')",
-            [self::APPLICATION],
-        );
     }
 
     /** @return array{before_turn: float, turn: float, after_turn: float}|null */

@@ -51,7 +51,9 @@ final class QueueWorkers
 
     /**
      * Kanál, kterým databáze po commitu zařazení jobu probudí worker fronty `$queue` (#357,
-     * trigger `notify_insert` nad tabulkou fronty).
+     * trigger `notify_insert` nad tabulkou fronty). Trigger má jen `queue_jobs`, jiná tabulka
+     * fronty probouzení vypne (viz `config/queue.php`). Postgres jméno kanálu delší než 63 bajtů
+     * odmítne, a s ním zápis jobu; hlídá to `QueueChannelsTest`.
      */
     public function channel(string $queue): string
     {

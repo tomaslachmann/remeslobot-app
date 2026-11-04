@@ -45,6 +45,36 @@ it('commit jobu probudí worker jeho fronty hned, ne až po pojistce', function 
     );
 });
 
+it('upozornění z více commitů proces probudí jednou, další čekání doběhne do pojistky', function () {
+    $channel = app(QueueWorkers::class)->channel('assistant');
+    Wakeup::wait($channel, 0.1);
+    // Dvě transakce, dvě upozornění; vlastní spojení je dostane ještě před koncem commitu.
+    DB::transaction(fn () => dispatch((new ShortJob)->onQueue('assistant')));
+    DB::transaction(fn () => dispatch((new ShortJob)->onQueue('assistant')));
+
+    expect(timedWait($channel, 5))->sequence(
+        fn ($woken) => $woken->toBeTrue('Zařazení jobů worker neprobudilo.'),
+        fn ($took) => $took->toBeLessThan(0.5),
+    );
+    expect(timedWait($channel, 0.3))->sequence(
+        fn ($woken) => $woken->toBeFalse('Nahromaděné upozornění probudilo worker podruhé.'),
+        fn ($took) => $took->toBeGreaterThanOrEqual(0.29),
+    );
+});
+
+it('upozornění jiného kanálu, který spojení také poslouchá, čekání neukončí', function () {
+    $workers = app(QueueWorkers::class);
+    Wakeup::wait($workers->channel('default'), 0.1);
+    Wakeup::wait($workers->channel('assistant'), 0.1);
+
+    dispatch((new ShortJob)->onQueue('default'));
+
+    expect(timedWait($workers->channel('assistant'), 0.3))->sequence(
+        fn ($woken) => $woken->toBeFalse('Upozornění fronty default probudilo čekání fronty assistant.'),
+        fn ($took) => $took->toBeGreaterThanOrEqual(0.29),
+    );
+});
+
 it('job jiné fronty ani zrušená transakce worker nebudí', function () {
     $channel = app(QueueWorkers::class)->channel('assistant');
     Wakeup::wait($channel, 0.1);

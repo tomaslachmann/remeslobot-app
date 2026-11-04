@@ -7,8 +7,10 @@ use App\Domain\Crystallization\Delta\SlotEntries;
 use App\Domain\Crystallization\Discards\DiscardedEntry;
 use App\Domain\Crystallization\Discards\DiscardReason;
 use App\Domain\Crystallization\Rows\WindowRows;
+use App\Domain\Crystallization\Sentences\AcceptedValues;
 use App\Domain\Crystallization\Sentences\SentenceKind;
 use App\Domain\Crystallization\Sentences\SentenceKinds;
+use App\Domain\Crystallization\Sentences\SentenceSlots;
 use App\Domain\Crystallization\Slots\Slot;
 use App\Domain\Crystallization\Slots\SlotState;
 use App\Domain\Crystallization\Transcript\Transcript;
@@ -18,12 +20,16 @@ use App\Domain\Crystallization\Transcript\Transcript;
  * a změnami z jednoho okna. Rozhoduje, kdy slot ztuhne a kdy se smí změnit; text přepisu
  * nečte. Pravidla nad hodnotou volá přes modul druhu věty a podle druhu se nevětví.
  *
- * - Slot s hodnotou ztuhne, když ho další okno neuvede ve `zmeny` ani v `nejasne`;
+ * - Slot s hodnotou ztuhne, když ho další okno neuvede ve `changes` ani v `questions`;
  *   prázdný slot neztuhne nikdy.
  * - Ztuhlý slot změní jen oprava ověřená {@see CorrectionCheck} se změnou téhož slotu.
- * - `nejasne` z modelu udělá nejasný slot s otázkou; zamčený slot kód nezmění.
+ * - `questions` z modelu udělá nejasný slot s otázkou; zamčený slot kód nezmění.
  * - Nový řádek dostane `row_id` od bloku a položky okna na něj odkazují přes `tmp_id`;
  *   slot v řádku, který blok před oknem neznal, se zahodí ({@see WindowRows}).
+ * - Jiný druh věty, než blok měl, přepne blok na nový druh ({@see Block::withSentenceKind()});
+ *   sloty i jejich stav zůstanou, platí ale jen sloty druhu. Položka ke slotu, který druh nemá,
+ *   se zahodí (`unknown_slot`), hodnota druhu, který slot nebere, taky (`wrong_value_kind`).
+ *   Druh věty bez řádků nové řádky nezaloží.
  */
 final readonly class Stabilizer
 {
@@ -32,13 +38,24 @@ final readonly class Stabilizer
     public function apply(Block $block, DictationWindow $window): WindowResult
     {
         $kind = $this->kinds->get($window->delta->sentenceKind);
-        $rows = WindowRows::add($block, $window->delta->newRows);
-        [$delta, $discarded] = $rows->resolve($window->delta);
+        $slots = $kind->slots();
+        $newRows = $slots->holdsRows() ? $window->delta->newRows : [];
+        $rows = WindowRows::add($block->withSentenceKind($kind->name()), $newRows);
+        [$delta, $resolveDiscarded] = $rows->resolve($window->delta);
+        [$changes, $questions, $wrongKinds] = AcceptedValues::filter($slots, [...$rows->changes, ...$delta->changes], $delta->questions);
+        $discarded = [...($slots->holdsRows() ? [] : WindowRows::rowless($window->delta->newRows)), ...$resolveDiscarded, ...$wrongKinds];
         $block = $rows->block;
         $mentioned = [];
 
-        foreach (SlotEntries::of([...$rows->changes, ...$delta->changes], $delta->corrections, $delta->questions) as $key => $entries) {
+        foreach (SlotEntries::of($changes, $delta->corrections, $questions) as $key => $entries) {
             $key = (string) $key;
+
+            if (! $slots->holds($key)) {
+                $discarded[] = new DiscardedEntry($key, DiscardReason::UnknownSlot);
+
+                continue;
+            }
+
             [$slot, $reasons] = $this->resolve($block->slot($key), $entries, $window, $kind);
             $block = $block->with($slot);
             $mentioned[$key] = $entries->mentions();
@@ -48,7 +65,7 @@ final readonly class Stabilizer
             }
         }
 
-        return new WindowResult($this->freeze($block, $mentioned, $window->transcript), $discarded);
+        return new WindowResult($this->freeze($block, $slots, $mentioned, $window->transcript), $discarded);
     }
 
     /**
@@ -110,14 +127,15 @@ final readonly class Stabilizer
     }
 
     /**
-     * Kandidáti, které okno neuvedlo, ztuhnou za posledním segmentem, který model viděl.
+     * Kandidáti druhu věty, které okno neuvedlo, ztuhnou za posledním segmentem, který model
+     * viděl. Sloty jiného druhu model v okně neviděl, takže zůstanou, jak jsou.
      *
      * @param  array<string, bool>  $mentioned
      */
-    private function freeze(Block $block, array $mentioned, Transcript $transcript): Block
+    private function freeze(Block $block, SentenceSlots $slots, array $mentioned, Transcript $transcript): Block
     {
         foreach ($block->slots() as $slot) {
-            if ($slot->canFreeze() && ! ($mentioned[$slot->key] ?? false)) {
+            if ($slot->canFreeze() && $slots->holds($slot->key) && ! ($mentioned[$slot->key] ?? false)) {
                 $block = $block->with($slot->frozen($transcript->last()->id));
             }
         }

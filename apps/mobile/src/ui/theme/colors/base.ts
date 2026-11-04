@@ -54,7 +54,10 @@ export const baseFill = {
   track: fillColor(palette.control),
   /** Pilulka Šuplík nad aurou v hlavičce rozhovoru: papír na 85 % (`rgba(255,255,255,.85)`). */
   paperOnAura: fillColor('#ffffffd9'),
-  /** Zámek nahrávání nad prosvíceným spodkem: papír na 90 % (`rgba(255,255,255,.9)`). */
+  /**
+   * Papír na 90 % (`rgba(255,255,255,.9)`): zámek nahrávání nad prosvíceným spodkem, pilulka
+   * Báry a volby zakázek nad podkladem místnosti (17a).
+   */
   paperOnGlow: fillColor('#ffffffe6'),
   /** Rozhovor pod spodním listem ztmavne (prototyp Šuplíku, `rgba(20,20,30,.3)`). */
   scrim: fillColor('#14141e4d'),

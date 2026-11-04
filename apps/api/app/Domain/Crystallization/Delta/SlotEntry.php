@@ -3,7 +3,7 @@
 namespace App\Domain\Crystallization\Delta;
 
 /**
- * Položka okna k jednomu slotu (`zmeny`, `opravy`, `nejasne`). Jádro s položkami pracuje
+ * Položka okna k jednomu slotu (`changes`, `corrections`, `questions`). Jádro s položkami pracuje
  * jen přes klíč slotu, takže nový druh položky stačí napsat jako další implementaci.
  */
 interface SlotEntry

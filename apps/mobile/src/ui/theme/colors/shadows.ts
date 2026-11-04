@@ -15,6 +15,8 @@ export const shadows = {
   reply: { offsetX: 0, offsetY: 2, blurRadius: 10, color: 'rgba(0, 0, 0, 0.06)' },
   /** Karta widgetu v klidu a otevřená kapitola zakázky: `0 6px 20px rgba(0,0,0,.07)`. */
   card: { offsetX: 0, offsetY: 6, blurRadius: 20, color: 'rgba(0, 0, 0, 0.07)' },
+  /** Prstenec avataru nad podkladem v barvě člověka (hlavička místnosti, 17a): `0 0 0 2px #fff`. */
+  paperRing: { offsetX: 0, offsetY: 0, blurRadius: 0, spreadDistance: 2, color: '#ffffff' },
 } as const;
 
 /**

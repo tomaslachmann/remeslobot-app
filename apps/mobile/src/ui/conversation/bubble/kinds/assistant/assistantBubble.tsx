@@ -10,11 +10,12 @@ const orbMark = <Orb size="signature" />;
 
 /**
  * Bublina Báry v místnosti, kde píše zákazníkovi jako AI za tebe (návrh „Místnost · Bára jako
- * AI“): bílá s jemnou linkou, zleva. Podepíše se vždy jako AI: popisek „Bára · AI za tebe“
- * s malou koulí, čtečka „Bára, AI za tebe“.
+ * AI“): bílá s jemnou linkou, vpravo na tvé straně jako tvoje zprávy, protože píše za tebe
+ * (obrazovky 17a a 17b; list komponent ji kreslí zleva). Podepíše se vždy jako AI: popisek
+ * „Bára · AI za tebe“ s malou koulí, čtečka „Bára, AI za tebe“.
  */
 export const assistantBubble: BubbleKind<AssistantAuthor, 'room'> = {
-  side: 'start',
+  side: 'end',
   form: 'room',
   look: () => ({ background: colors.fill.paper, outline: { line: colors.line.bubble, width: outlineWidths.idle }, text: colors.text.ink }),
   signature: ({ assistantName }) => ({ speaker: [assistantName, 'AI za tebe'], tint: colors.text.inkSoft, mark: orbMark }),

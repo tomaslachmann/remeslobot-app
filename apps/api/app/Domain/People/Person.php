@@ -55,4 +55,19 @@ final class Person extends Model
     {
         return $this->hasMany(PersonIdentifier::class);
     }
+
+    /**
+     * Iniciála člověka do avataru (vize §15 bod 3, návrh 17a „H“), jediné místo, odkud ji berou
+     * obrazovky; `null`, když člověk jméno nemá.
+     *
+     * TODO(#458): dočasné pravidlo „první písmeno posledního slova jména“; iniciálu, krátké
+     * jméno a tvary jména dodá model jako data, kód příjmení ze jména nehádá.
+     */
+    public function initial(): ?string
+    {
+        $words = preg_split('/\s+/u', trim((string) $this->display_name), -1, PREG_SPLIT_NO_EMPTY);
+        $last = $words === false ? false : end($words);
+
+        return $last === false ? null : mb_strtoupper(mb_substr($last, 0, 1));
+    }
 }

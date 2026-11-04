@@ -2,14 +2,16 @@ import type { ApiClient } from '@remeslobot/contracts';
 import { createApi } from '../api/createApi';
 import type { SecretStore } from '../storage/SecretStore';
 
-export type Recorded = { method: string; path: string; headers: Headers; body: unknown };
+/** Zaznamenaný požadavek; `query` jsou parametry adresy (`job_id=…&limit=50`). */
+export type Recorded = { method: string; path: string; query: Record<string, string>; headers: Headers; body: unknown };
 /** `text`: syrové tělo (např. HTML z proxy) místo JSON. */
 type Reply = { status: number; body?: unknown; text?: string } | 'network';
-type Handler = (request: Recorded) => Reply;
+type Handler = (request: Recorded) => Reply | Promise<Reply>;
 
 /**
- * Falešný server pro testy přes šev klienta API: zaznamená požadavky (metoda, cesta, hlavičky,
- * tělo) a odpoví podle `handler`. `'network'` = výpadek sítě uprostřed požadavku.
+ * Falešný server pro testy přes šev klienta API: zaznamená požadavky (metoda, cesta, parametry,
+ * hlavičky, tělo) a odpoví podle `handler`. `'network'` = výpadek sítě uprostřed požadavku;
+ * odpověď jako `Promise` dorazí, až ji test pustí (pozdní odpověď).
  */
 export function fakeServer(handler: Handler) {
   const requests: Recorded[] = [];
@@ -19,9 +21,10 @@ export function fakeServer(handler: Handler) {
   const fetch = async (input: RequestInfo | URL, init?: RequestInit): Promise<Response> => {
     const request = input instanceof Request ? input : new Request(input, init);
     const text = await request.clone().text();
-    const recorded = { method: request.method, path: new URL(request.url).pathname.replace(/^\/api/, ''), headers: request.headers, body: text === '' ? undefined : JSON.parse(text) };
+    const url = new URL(request.url);
+    const recorded = { method: request.method, path: url.pathname.replace(/^\/api/, ''), query: Object.fromEntries(url.searchParams), headers: request.headers, body: text === '' ? undefined : JSON.parse(text) };
     requests.push(recorded);
-    const reply = handler(recorded);
+    const reply = await handler(recorded);
     if (reply === 'network') throw new TypeError('Network request failed');
 
     if (reply.text !== undefined) return new Response(reply.text, { status: reply.status, headers: { 'Content-Type': 'text/html' } });

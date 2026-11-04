@@ -7,9 +7,10 @@ use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Support\Str;
 
 /**
- * Čtení zpráv místnosti v jejím pořadí (`created_at`, `id`) pro tah parťáka (#29). Čte ve firmě
- * z `CompanyContext::run()`; místnost jiné firmy pod RLS neexistuje. Pozici v místnosti určuje
- * ID zprávy: „po zprávě“ znamená v pořadí místnosti za ní, nikdy čas porovnaný s hodinami.
+ * Čtení zpráv místnosti v jejím pořadí (`created_at`, `id`) pro tah parťáka (#29) a historii
+ * v aplikaci (#183). Čte ve firmě z `CompanyContext::run()`; místnost jiné firmy pod RLS
+ * neexistuje. Pozici v místnosti určuje ID zprávy: „po zprávě“ znamená v pořadí místnosti za
+ * ní, nikdy čas porovnaný s hodinami.
  *
  * Pořadí stojí na tom, že zprávy místnosti zapisuje jen `RoomRecords` pod zámkem místnosti
  * (`TransactionLock`) až do commitu a `created_at` dává trigger z hodin databáze
@@ -51,11 +52,51 @@ final readonly class RoomTimeline
      */
     public function before(string $roomId, string $beforeId, int $limit): array
     {
-        $query = $this->messages($roomId)
-            ->where(fn (Builder $query) => $query->whereNull('status')->orWhereNotIn('status', self::values(OutboundStatus::dropped())))
-            ->whereRaw('(created_at, id) < (select created_at, id from room_messages where id = ?)', [$beforeId]);
+        $query = $this->beforeMessage($this->without($this->messages($roomId), OutboundStatus::dropped()), $roomId, $beforeId);
 
         return array_reverse($this->newestFirst($query, $limit));
+    }
+
+    /**
+     * Historie místnosti pro řemeslníka v aplikaci (#183): posledních `$limit` zpráv obou směrů
+     * před zprávou `$beforeId` (bez ní do konce), od nejstarší; s `$jobId` jen zprávy té
+     * kapitoly zakázky. Kurzor i zakázku ověří volající ({@see self::contains()}, zakázky
+     * místnosti). Na rozdíl od
+     * {@see self::before()} v ní je i nedoručená a stažená zpráva se svým stavem, ať řemeslník
+     * vidí, co k zákazníkovi nedošlo; jen zprávu, kterou sám vrátil, ne.
+     *
+     * @return list<RoomMessage>
+     */
+    public function history(string $roomId, ?string $jobId, ?string $beforeId, int $limit): array
+    {
+        $query = $this->without($this->messages($roomId), OutboundStatus::retracted());
+        if ($jobId !== null) {
+            $query->where('job_id', $jobId);
+        }
+        if ($beforeId !== null) {
+            $this->beforeMessage($query, $roomId, $beforeId);
+        }
+
+        return array_reverse($this->newestFirst($query, $limit));
+    }
+
+    /** Je zpráva `$messageId` v místnosti `$roomId`? Kurzor odjinud historii neposouvá. */
+    public function contains(string $roomId, string $messageId): bool
+    {
+        return $this->messages($roomId)->whereKey(Str::isUuid($messageId) ? $messageId : null)->exists();
+    }
+
+    /**
+     * Zakázky, o kterých se v místnosti mluvilo (kapitoly u zpráv), bez pořadí.
+     *
+     * @return list<string>
+     */
+    public function jobIds(string $roomId): array
+    {
+        return array_values(array_filter(
+            $this->messages($roomId)->whereNotNull('job_id')->distinct()->pluck('job_id')->all(),
+            'is_string',
+        ));
     }
 
     /**
@@ -110,6 +151,32 @@ final readonly class RoomTimeline
     private function messages(string $roomId): Builder
     {
         return RoomMessage::query()->where('room_id', Str::isUuid($roomId) ? $roomId : null);
+    }
+
+    /**
+     * Bez odchozích zpráv ve stavech `$statuses`; příchozí zprávy stav nemají a zůstanou.
+     *
+     * @param  Builder<RoomMessage>  $query
+     * @param  list<OutboundStatus>  $statuses
+     * @return Builder<RoomMessage>
+     */
+    private function without(Builder $query, array $statuses): Builder
+    {
+        return $query->where(fn (Builder $query) => $query->whereNull('status')->orWhereNotIn('status', self::values($statuses)));
+    }
+
+    /**
+     * Jen zprávy v pořadí místnosti před zprávou `$beforeId` téže místnosti.
+     *
+     * @param  Builder<RoomMessage>  $query
+     * @return Builder<RoomMessage>
+     */
+    private function beforeMessage(Builder $query, string $roomId, string $beforeId): Builder
+    {
+        return $query->whereRaw(
+            '(created_at, id) < (select created_at, id from room_messages where id = ? and room_id = ?)',
+            [Str::isUuid($beforeId) ? $beforeId : null, Str::isUuid($roomId) ? $roomId : null],
+        );
     }
 
     /**

@@ -5,8 +5,8 @@ namespace App\Domain\Crystallization\Delta;
 use App\Domain\Crystallization\Slots\SlotQuestion;
 
 /**
- * Položky jednoho okna k jednomu slotu. Uvádí-li okno tentýž slot víckrát ve `zmeny`,
- * `opravy` nebo `nejasne`, je to rozpor a stabilizátor slot nezmění.
+ * Položky jednoho okna k jednomu slotu. Uvádí-li okno tentýž slot víckrát ve `changes`,
+ * `corrections` nebo `questions`, je to rozpor a stabilizátor slot nezmění.
  */
 final readonly class SlotEntries
 {
@@ -18,9 +18,9 @@ final readonly class SlotEntries
     ) {}
 
     /**
-     * @param  list<SlotChange>  $changes  `zmeny` okna, včetně hodnot nových řádků
-     * @param  list<SlotCorrection>  $corrections  `opravy`
-     * @param  list<SlotQuestion>  $questions  `nejasne`
+     * @param  list<SlotChange>  $changes  `changes` okna, včetně hodnot nových řádků
+     * @param  list<SlotCorrection>  $corrections  `corrections`
+     * @param  list<SlotQuestion>  $questions  `questions`
      * @return array<string, self> podle klíče slotu, v pořadí prvního výskytu
      */
     public static function of(array $changes, array $corrections, array $questions): array
@@ -49,7 +49,19 @@ final readonly class SlotEntries
         return $entries;
     }
 
-    /** Okno slot zmínilo (`zmeny` nebo `nejasne`), takže v tomto okně neztuhne. */
+    /**
+     * Sloty, které okno uvádí víckrát: rozpor má přednost, takže druh ani platnost jejich
+     * hodnot se nekontroluje a slot zůstane beze změny s `conflicting_entries`.
+     *
+     * @param  list<string>  $slots  klíče slotů položek jednoho seznamu okna
+     * @return array<string, true>
+     */
+    public static function repeated(array $slots): array
+    {
+        return array_fill_keys(array_map(strval(...), array_keys(array_filter(array_count_values($slots), fn (int $count) => $count > 1))), true);
+    }
+
+    /** Okno slot zmínilo (`changes` nebo `questions`), takže v tomto okně neztuhne. */
     public function mentions(): bool
     {
         return $this->change !== null || $this->question !== null;

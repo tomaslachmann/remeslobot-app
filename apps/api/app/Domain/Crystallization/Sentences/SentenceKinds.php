@@ -5,7 +5,7 @@ namespace App\Domain\Crystallization\Sentences;
 use App\Support\Registry\NamedRegistry;
 
 /**
- * Registr modulů druhů vět podle jména (`veta`).
+ * Registr modulů druhů vět podle jména (`sentence_kind`).
  *
  * @extends NamedRegistry<SentenceKind>
  */

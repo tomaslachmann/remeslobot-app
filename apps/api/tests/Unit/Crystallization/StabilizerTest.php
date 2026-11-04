@@ -135,7 +135,7 @@ test('nejasný slot vytvoří otázku, jednu na slot', function () {
     $run = new DictationRun;
     $run->window(['kdo' => 'Novák', 'mnozstvi' => FakeSentenceKind::IMPLAUSIBLE], questions: ['kdo' => 'Který Novák?']);
 
-    expect($run->block()->questions())->toEqual([
+    expect($run->block()->questions($run->kind->slots()))->toEqual([
         new SlotQuestion('kdo', 'Který Novák?'),
         new SlotQuestion('mnozstvi', 'Pravidlo: hodnota není věrohodná.'),
     ]);
@@ -145,7 +145,7 @@ test('pravidlo nad hodnotou má přednost před nejasností z modelu', function 
     $run = new DictationRun;
     $run->window(['kdo' => FakeSentenceKind::IMPLAUSIBLE], questions: ['kdo' => 'Který?']);
 
-    expect($run->block()->questions())->toEqual([new SlotQuestion('kdo', 'Pravidlo: hodnota není věrohodná.')]);
+    expect($run->block()->questions($run->kind->slots()))->toEqual([new SlotQuestion('kdo', 'Pravidlo: hodnota není věrohodná.')]);
 });
 
 test('pravidla nad hodnotou volá jen pro novou hodnotu', function () {

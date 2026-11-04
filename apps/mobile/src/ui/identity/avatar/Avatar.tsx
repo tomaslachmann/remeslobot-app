@@ -3,6 +3,7 @@ import { identitySizes, textColorStyle } from '../../theme';
 import type { IdentitySize } from '../identitySize';
 import { avatarInitials } from './avatarInitials';
 import { avatarTone, type AvatarInput, type AvatarKindName } from './avatarKinds';
+import { avatarRings, type AvatarRingName } from './avatarRings';
 
 /**
  * Druh avataru a to, co potřebuje: člověk (`kind="person"`) stabilní ID z API, které určí
@@ -16,15 +17,17 @@ type Props = KindProps & {
   /** Celé jméno pro čtečku. */
   name: string;
   size: IdentitySize;
+  /** Prstenec kolem kolečka; papírový nad podkladem v barvě člověka (17a). Výchozí žádný. */
+  ring?: AvatarRingName;
 };
 
 /**
  * Avatar (návrh „Identita“, 8a): kolečko s iniciálami v barvě druhu z registru `avatarKinds`.
  * U člověka je text tmavý odstín téže barvy, nikdy bílý (8b, pravidlo 2). Velikosti jako
- * koule Báry.
+ * koule Báry, prstenec z registru `avatarRings`.
  */
 export function Avatar(props: Props) {
-  const { initials, name, size } = props;
+  const { initials, name, size, ring = 'none' } = props;
   const diameter = identitySizes[size];
   const tone = avatarTone(props.kind, props);
 
@@ -33,7 +36,7 @@ export function Avatar(props: Props) {
       accessible
       accessibilityRole="image"
       accessibilityLabel={name}
-      style={[styles.circle, { width: diameter, height: diameter, borderRadius: diameter / 2, backgroundColor: tone.background }]}
+      style={[styles.circle, { width: diameter, height: diameter, borderRadius: diameter / 2, backgroundColor: tone.background, boxShadow: avatarRings[ring] }]}
     >
       <Text allowFontScaling={false} numberOfLines={1} style={[avatarInitials[size], textColorStyle(tone.foreground)]}>
         {initials}

@@ -11,6 +11,18 @@ enum DiscardReason: string
      */
     case UnknownRow = 'unknown_row';
 
+    /**
+     * Slot, který druh věty z okna nemá (ani jako pole řádku), i nový řádek u druhu věty bez
+     * řádků (klíč `new_rows[<tmp_id>].<pole>`).
+     */
+    case UnknownSlot = 'unknown_slot';
+
+    /** Hodnota druhu, který slot nebere (číslo v `who`, cena v množství…). */
+    case WrongValueKind = 'wrong_value_kind';
+
+    /** Hodnota, kterou její druh neuzná (prázdné id, prázdný text); zahodí ji převod výstupu. */
+    case InvalidValue = 'invalid_value';
+
     /** Slot v novém řádku s `tmp_id`, který okno dalo víc novým řádkům. */
     case DuplicateTmpId = 'duplicate_tmp_id';
 
@@ -32,15 +44,12 @@ enum DiscardReason: string
     /** Oprava bez změny téhož slotu ve stejném okně. */
     case CorrectionWithoutChange = 'correction_without_change';
 
-    /** Okno uvádí tentýž slot víckrát v `zmeny`, `opravy` nebo `nejasne`. */
+    /** Okno uvádí tentýž slot víckrát v `changes`, `corrections` nebo `questions`. */
     case ConflictingEntries = 'conflicting_entries';
 
     /**
-     * Položka `opravy`, která jmenuje dva sloty; oprava mění právě jeden slot a kód se po
-     * domluvení zeptá (návrh §3.4).
-     *
-     * TODO(#267): převod schématu ji zahodí a vrátí vedle delty jako {@see DiscardedEntry}
-     * s tímto důvodem, jednu na každý jmenovaný slot.
+     * Položka `corrections`, která jmenuje dva sloty; oprava mění právě jeden slot a kód se po
+     * domluvení zeptá (návrh §3.4). Zahodí ji převod výstupu, jednu na každý jmenovaný slot.
      */
     case CorrectionMultipleSlots = 'correction_multiple_slots';
 }

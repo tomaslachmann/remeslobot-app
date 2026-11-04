@@ -16,6 +16,12 @@ final readonly class ToolOutcome
         public bool $isError = false,
         public ?string $actionInvocationId = null,
         public ?string $proposalId = null,
+        /**
+         * Co volání doopravdy udělalo, česky pro řemeslníka, složené z výsledku akce: text zprávy
+         * u „proveď a oznam“ místo shrnutí z `TurnTool::defer()`, které výsledek nezná (#345:
+         * „Domluvil jsem…“ smí jen domluvený termín).
+         */
+        public ?string $notice = null,
     ) {}
 
     public static function error(string $text): self

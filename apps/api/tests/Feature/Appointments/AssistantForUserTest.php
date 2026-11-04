@@ -52,7 +52,7 @@ it('parťák v rozhovoru se zákazníkem mimo bránu (bez stropu) termín nepotv
         ->and($scene->load($id)->state)->toBe(AppointmentState::AwaitingTradesman);
 })->with(['bez povolení oblasti' => false, 's povolením oblasti' => true]);
 
-it('parťák v rozhovoru se zákazníkem s povolením oblasti v jeho rozsahu termín potvrdí za řemeslníka i podrží práci (rovnou domluvenou); bez povolení ne', function (bool $granted, Outcome $outcome, ?string $code, AppointmentState $state) {
+it('parťák v rozhovoru se zákazníkem s povolením oblasti v jeho rozsahu termín potvrdí za řemeslníka i podrží práci (rovnou domluvenou); bez povolení ne', function (bool $granted, Outcome $outcome, ?string $code, AppointmentState $state, Outcome $workOutcome) {
     $scene = Appointments::scene();
     GrantedAreas::install($granted, onlyFor: $scene->customerId);
     $id = $scene->held($scene->assistant(), Appointments::slot('2026-11-11 09:00'));
@@ -60,7 +60,7 @@ it('parťák v rozhovoru se zákazníkem s povolením oblasti v jeho rozsahu ter
     $work = $scene->hold(GateCeiling::under($scene->assistant(), HoldAppointment::class, $scene->customerId), Appointments::slot('2026-11-12 09:00', 120), AppointmentKind::Work);
     $confirm = $scene->confirm(GateCeiling::under($scene->assistant(), ConfirmAppointment::class, $scene->customerId), $id);
 
-    expect([$work->outcome, $work->data['code'] ?? null])->toBe([$outcome, $code])
+    expect($work->outcome)->toBe($workOutcome)
         ->and([$confirm->outcome, $confirm->data['code'] ?? null])->toBe([$outcome, $code])
         ->and($scene->load($id)->state)->toBe($state)
         // S povolením je podržená práce rovnou domluvená (zakladatel k PR #348: „Rovnou domluvený“).
@@ -69,7 +69,8 @@ it('parťák v rozhovoru se zákazníkem s povolením oblasti v jeho rozsahu ter
         expect($scene->load(Appointments::id($work))->state)->toBe(AppointmentState::Agreed);
     }
 })->with([
-    // Brána by navrhla: strop pustí jen volné akce, termín dál čeká na řemeslníka.
-    'bez povolení oblasti' => [false, Outcome::Rejected, VerdictCeiling::ABOVE_CEILING, AppointmentState::AwaitingTradesman],
-    's povolením oblasti' => [true, Outcome::Ok, null, AppointmentState::Agreed],
+    // Potvrzení by brána navrhla: strop pustí jen volné akce, termín dál čeká na řemeslníka. Podržení
+    // brána bez povolení pustí (G1 k #345), práci ale bez povolení odmítne pevná hranice.
+    'bez povolení oblasti' => [false, Outcome::Rejected, VerdictCeiling::ABOVE_CEILING, AppointmentState::AwaitingTradesman, Outcome::RejectedHardLimit],
+    's povolením oblasti' => [true, Outcome::Ok, null, AppointmentState::Agreed, Outcome::Ok],
 ]);

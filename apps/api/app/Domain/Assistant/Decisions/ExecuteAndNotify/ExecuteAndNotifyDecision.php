@@ -5,6 +5,7 @@ namespace App\Domain\Assistant\Decisions\ExecuteAndNotify;
 use App\Domain\Ai\ToolCall;
 use App\Domain\Assistant\Decisions\GateDecision;
 use App\Domain\Assistant\Gate\GateVerdict;
+use App\Domain\Assistant\Subjects\TurnSubjects;
 use App\Domain\Assistant\Tools\ToolOutcome;
 use App\Domain\Assistant\Tools\ToolRun;
 use App\Domain\Assistant\Tools\TurnTools;
@@ -16,8 +17,9 @@ use LogicException;
 
 /**
  * Proveď a oznam: řemeslník parťákovi oblast povolil, nástroj se provede a řemeslník dostane
- * zprávu (oznámení), co parťák udělal. Pevné hranice, podpis a idempotence dál hlídá
- * `Actions::run` uvnitř nástroje. Oznámení má klíč odvozený z klíče volání, takže obnovený tah
+ * zprávu (oznámení), co parťák udělal: text z výsledku nástroje ({@see ToolOutcome::$notice}),
+ * jinak shrnutí odloženého volání. Subjekt zprávy je subjekt odloženého volání, jinak subjekt tahu.
+ * Pevné hranice, podpis a idempotence dál hlídá `Actions::run` uvnitř nástroje. Oznámení má klíč odvozený z klíče volání, takže obnovený tah
  * ho nezaloží podruhé; když ho založit nejde, tah spadne a obnoví se (akce se znovu neprovede).
  */
 final readonly class ExecuteAndNotifyDecision implements GateDecision
@@ -27,6 +29,7 @@ final readonly class ExecuteAndNotifyDecision implements GateDecision
     public function __construct(
         private TurnTools $tools,
         private Proposals $proposals,
+        private TurnSubjects $subjects,
     ) {}
 
     public function name(): string
@@ -42,10 +45,13 @@ final readonly class ExecuteAndNotifyDecision implements GateDecision
         if ($outcome->isError) {
             return $outcome;
         }
-        $deferral = $tool->defer($call, $run) ?? throw new LogicException("Nástroj {$call->name} nemá shrnutí pro zprávu řemeslníkovi.");
+        $deferral = $tool->defer($call, $run);
+        $text = $outcome->notice ?? ($deferral === null
+            ? throw new LogicException("Nástroj {$call->name} nemá shrnutí pro zprávu řemeslníkovi.")
+            : "Provedeno bez ptaní, oblast je povolená: {$deferral->summary}");
         $key = TurnKey::notice($run->idempotencyKey);
-        $payload = ['text' => "Provedeno bez ptaní, oblast je povolená: {$deferral->summary}"];
-        $result = $this->proposals->raise($run->actor(), $run->proposal($call, NoticeType::NAME, $deferral->subject, $payload, $key));
+        $subject = $deferral->subject ?? $this->subjects->proposalSubjectOf($run->turn);
+        $result = $this->proposals->raise($run->actor(), $run->proposal($call, NoticeType::NAME, $subject, ['text' => $text], $key));
         $proposalId = RaisedProposal::require($result, "Zprávu řemeslníkovi o provedení ({$key})");
 
         return new ToolOutcome($outcome->text, false, $outcome->actionInvocationId, $proposalId);

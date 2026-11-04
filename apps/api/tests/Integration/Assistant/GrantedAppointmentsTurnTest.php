@@ -19,6 +19,7 @@ use Tests\Support\Risk\GrantedAreas;
  * termínů v rozsahu zákazníka parťák sám potvrdí, podrží (rovnou domluvené), navrhne jiný čas
  * za řemeslníka, odmítne, uvolní, zruší i prodlouží lhůtu a řemeslník o tom dostane zprávu
  * (proveď a oznam). Bez povolení se ptá: vznikne návrh ke schválení a termín zůstane, jak byl.
+ * Podržení má skutečný nástroj `hold_appointment` (#345) a testy v `HoldAppointmentToolTest`.
  */
 
 uses(CistaDatabaze::class);
@@ -64,9 +65,6 @@ it('parťák s povolením oblasti jedná o termínu za řemeslníka a řemeslní
             : [['approval', null]]);
 })->with([
     'potvrdit podržení zákazníka' => [fn (Appointments $s) => [AppointmentTool::CONFIRM, ['appointment_id' => $id = $s->held($s->assistant(), Appointments::slot('2026-11-11 09:00'))], $id], AppointmentState::Agreed, AppointmentState::AwaitingTradesman],
-    // Zakladatel k PR #348: „Rovnou domluvený (Doporučeno)“.
-    'podržet zaměření: rovnou domluvené' => [fn (Appointments $s) => ['hold_appointment', ['job_id' => $s->jobId, 'worker_user_id' => $s->workerId, 'kind' => 'survey', ...AppointmentTool::during(Appointments::slot('2026-11-11 09:00'))], null], AppointmentState::Agreed, null],
-    'podržet práci: rovnou domluvená' => [fn (Appointments $s) => ['hold_appointment', ['job_id' => $s->jobId, 'worker_user_id' => $s->workerId, 'kind' => 'work', ...AppointmentTool::during(Appointments::slot('2026-11-12 09:00', 120))], null], AppointmentState::Agreed, null],
     // Zakladatel k PR #348: „proste idealni asistent“; termín pak čeká na zákazníka.
     'navrhnout jiný čas za řemeslníka' => [fn (Appointments $s) => ['propose_appointment_time', ['appointment_id' => $id = $s->held($s->assistant(), Appointments::slot('2026-11-11 09:00')), ...AppointmentTool::during(Appointments::slot('2026-11-11 13:00'))], $id], AppointmentState::AwaitingCustomer, AppointmentState::AwaitingTradesman],
     // Review #348, kolo 2, B1: přesun domluveného čeká na zákazníka (nejnovější termín), bez povolení zůstane jen původní domluvený.
@@ -90,18 +88,3 @@ it('parťák s povolením oblasti jedná o termínu za řemeslníka a řemeslní
         return ['extend_appointment_hold', ['appointment_id' => $id], $id];
     }, AppointmentState::AwaitingCustomer, AppointmentState::AwaitingCustomer],
 ])->with(['s povolením oblasti' => true, 'bez povolení oblasti' => false]);
-
-it('podržení s povolením je rovnou domluvené a řemeslník ho může zrušit', function () {
-    $scene = Appointments::scene();
-    GrantedAreas::install(true, onlyFor: $scene->customerId);
-    $room = (string) CompanyContext::run($scene->company->id, fn () => Room::query()->where('person_id', $scene->customerId)->value('id'));
-    FakeModel::swap([Reply::withToolCall('hold_appointment', ['job_id' => $scene->jobId, 'worker_user_id' => $scene->workerId, ...AppointmentTool::during(Appointments::slot('2026-11-11 09:00'))], id: 'call_hold'), Reply::withText('Hotovo.')]);
-    Turns::run($scene->company, $room);
-    $id = (string) grantedLatest($scene)?->id;
-
-    $cancel = $scene->cancel($scene->tradesman(), $id);
-
-    expect($cancel->ok())->toBeTrue()
-        ->and($scene->load($id)->state)->toBe(AppointmentState::Cancelled)
-        ->and(array_column($scene->events(), 'type'))->toBe(['appointment.requested', 'appointment.agreed', 'appointment.cancelled']);
-});

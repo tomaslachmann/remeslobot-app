@@ -45,15 +45,15 @@ it('strop volání a paralelní volání registrovaných režimů: zákazník 5 
 
 /**
  * Seznam nástrojů každého režimu (#345, #212); nový nástroj nebo režim se tu připíše vědomě.
- * Zbytek katalogu v1 přijde v dalším PR #345 podle rozhodnutí G1–G5: nástroj podržení termínu
- * (G1, G2), `note_from_customer` (G3) a čtecí nástroje subjektu. Samostatný `propose_*` v1 nemá
+ * Nástroj podržení termínu `hold_appointment` je v režimech zákazníka (G1, G2, G5); zbytek katalogu
+ * v1 přijde v dalším PR #345: `note_from_customer` (G3) a čtecí nástroje subjektu. Samostatný `propose_*` v1 nemá
  * (G4): návrh vzniká rozhodnutím brány „navrhni“, explicitní `propose_*` přijdou s doménami
  * (#226, #284/#261, #48).
  */
 const MODE_TOOLS = [
     'tradesman' => ['ask_tradesman'],
-    'customer' => ['ask_tradesman'],
-    'phone' => ['ask_tradesman'],
+    'customer' => ['ask_tradesman', 'hold_appointment'],
+    'phone' => ['ask_tradesman', 'hold_appointment'],
     'watcher' => ['ask_tradesman'],
     'dictation' => [],
 ];

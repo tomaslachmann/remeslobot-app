@@ -7,6 +7,7 @@ use App\Domain\Assistant\AssistantTurn;
 use App\Domain\Assistant\Subjects\TurnSubjects;
 use App\Domain\Proposals\Proposal;
 use App\Domain\Proposals\Proposals;
+use App\Domain\Proposals\TurnKey;
 use App\Domain\Proposals\Types\Question\QuestionContent;
 use App\Domain\Proposals\Types\Question\QuestionContents;
 use App\Domain\Proposals\Types\Question\QuestionType;
@@ -31,13 +32,15 @@ final readonly class TurnQuestion
 
     /**
      * Položí otázku s obsahem `$content`; model dostane `$asked`, nebo důvod, proč nešla položit.
+     * Nástroj, který v témž volání provede i jinou akci (podržení termínu), dá otázce vlastní klíč
+     * odvozený z klíče volání (`$key`, {@see TurnKey::question()}).
      *
      * @param  array<string, mixed>  $content
      */
-    public function ask(ToolCall $call, ToolRun $run, array $content, string $asked): ToolOutcome
+    public function ask(ToolCall $call, ToolRun $run, array $content, string $asked, ?string $key = null): ToolOutcome
     {
         $subject = $this->subjects->proposalSubjectOf($run->turn);
-        $result = $this->proposals->raise($run->actor(), $run->proposal($call, QuestionType::NAME, $subject, $content));
+        $result = $this->proposals->raise($run->actor(), $run->proposal($call, QuestionType::NAME, $subject, $content, $key));
 
         return ToolOutcome::ofProposal($result, $asked, 'Otázku nešlo položit');
     }

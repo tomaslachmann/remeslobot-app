@@ -46,6 +46,10 @@ function RootNavigator() {
       <Stack.Protected guard={guards.ready}>
         <Stack.Screen name="(app)" />
       </Stack.Protected>
+      {/* Storybook komponent jen ve vývojovém buildu; v produkci ho Metro z balíčku vyřadí. */}
+      <Stack.Protected guard={__DEV__}>
+        <Stack.Screen name="storybook" />
+      </Stack.Protected>
     </Stack>
   );
 }

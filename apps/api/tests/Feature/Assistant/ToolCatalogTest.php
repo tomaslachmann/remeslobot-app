@@ -4,10 +4,13 @@ use App\Domain\Assistant\AssistantMode;
 use App\Domain\Assistant\Modes\TurnMode;
 use App\Domain\Assistant\Modes\TurnModes;
 use App\Domain\Assistant\Tools\AskTradesman\AskTradesmanTool;
+use App\Domain\Assistant\Tools\NoteFromCustomer\NoteFromCustomerTool;
+use App\Domain\Assistant\Tools\TradesmanQuestionTool;
 use App\Domain\Assistant\Tools\TurnTool;
 use App\Domain\Assistant\Tools\TurnTools;
 use App\Domain\Proposals\Actions\RaiseProposal;
 use Tests\Support\Assistant\LookupTool;
+use Tests\Support\Assistant\MarkedQuestionTool;
 use Tests\Support\Assistant\NoteTool;
 use Tests\Support\Assistant\StrictCatalogTool;
 use Tests\Support\Assistant\ToolClasses;
@@ -45,15 +48,15 @@ it('strop volání a paralelní volání registrovaných režimů: zákazník 5 
 
 /**
  * Seznam nástrojů každého režimu (#345, #212); nový nástroj nebo režim se tu připíše vědomě.
- * Nástroj podržení termínu `hold_appointment` je v režimech zákazníka (G1, G2, G5); zbytek katalogu
- * v1 přijde v dalším PR #345: `note_from_customer` (G3) a čtecí nástroje subjektu. Samostatný `propose_*` v1 nemá
+ * Nástroj podržení termínu `hold_appointment` (G1, G2, G5) a poznámka od zákazníka `note_from_customer`
+ * (G3) jsou v režimech zákazníka; čtecí nástroje subjektu přijdou v dalším PR #345. Samostatný `propose_*` v1 nemá
  * (G4): návrh vzniká rozhodnutím brány „navrhni“, explicitní `propose_*` přijdou s doménami
  * (#226, #284/#261, #48).
  */
 const MODE_TOOLS = [
     'tradesman' => ['ask_tradesman'],
-    'customer' => ['ask_tradesman', 'hold_appointment'],
-    'phone' => ['ask_tradesman', 'hold_appointment'],
+    'customer' => ['ask_tradesman', 'hold_appointment', 'note_from_customer'],
+    'phone' => ['ask_tradesman', 'hold_appointment', 'note_from_customer'],
     'watcher' => ['ask_tradesman'],
     'dictation' => [],
 ];
@@ -79,12 +82,35 @@ it('katalog, jehož strict schémata se do rozpočtu režimu nevejdou, je chyba 
 });
 
 it('režimy zákazníka mají jen čtení, otázky a úkony vůči zákazníkovi; zápis bez dopadu ven jen note_from_customer', function () {
-    expect(ToolClasses::customerViolations(app(TurnTools::class)))->toBe([]);
+    $tools = app(TurnTools::class);
+    $writeInternal = fn (AssistantMode $mode) => array_values(array_map(
+        fn (TurnTool $tool) => $tool->name(),
+        array_filter($tools->forMode($mode), fn (TurnTool $tool) => ToolClasses::of($tool) === 'write_internal'),
+    ));
+
+    // Kritérium #345: allowlist `customer`/`phone` s jediným `write_internal: note_from_customer` (G3).
+    expect(ToolClasses::customerViolations($tools))->toBe([])
+        ->and($writeInternal(AssistantMode::Customer))->toBe([NoteFromCustomerTool::NAME])
+        ->and($writeInternal(AssistantMode::Phone))->toBe([NoteFromCustomerTool::NAME]);
 });
 
 it('ask_tradesman je třída otázka řemeslníkovi (návrh §1.4), ne zápis bez dopadu ven', function () {
     // Rozhodnutí manažera k #379 S5: kritérium „jediný write_internal: note_from_customer“ platí dál.
     expect(ToolClasses::of(app(TurnTools::class)->get(AskTradesmanTool::NAME)))->toBe('ask');
+});
+
+it('nástroj se značkou otázky řemeslníkovi má typ rizika RaiseProposal; značka s jiným typem třídu otázky nedá (review #379 L1)', function () {
+    $marked = array_filter(app(TurnTools::class)->all(), fn (TurnTool $tool) => $tool instanceof TradesmanQuestionTool);
+    $tools = new TurnTools([
+        new MarkedQuestionTool('marked_question', RaiseProposal::class),
+        new MarkedQuestionTool('marked_commit', CommitToCustomer::class),
+        new MarkedQuestionTool('marked_price_list', ChangePriceList::class),
+    ]);
+
+    expect($marked)->not->toBe([])
+        ->and(array_filter($marked, fn (TurnTool $tool) => $tool->riskType() !== RaiseProposal::class))->toBe([])
+        ->and(array_combine($tools->names(), array_map(fn (TurnTool $tool) => ToolClasses::of($tool), $tools->all())))
+        ->toEqual(['marked_question' => 'ask', 'marked_commit' => 'outbound', 'marked_price_list' => 'forbidden_for_customer']);
 });
 
 it('test allowlistu režimů zákazníka umí selhat: zápis bez dopadu ven a ceník neprojdou, čtení a závazek ano', function () {

@@ -4,6 +4,7 @@ namespace App\Http\OpenApi;
 
 use App\Http\Middleware\Rejections\MiddlewareRejections;
 use App\Http\Middleware\Rejections\RejectingMiddleware;
+use App\Http\OpenApi\Rejections\RejectionSchemas;
 use App\Http\OpenApi\Rejections\StatusResponses;
 use Dedoc\Scramble\Extensions\OperationExtension;
 use Dedoc\Scramble\Support\Generator\Operation;
@@ -24,18 +25,22 @@ final class MiddlewareResponses extends OperationExtension
 {
     public function handle(Operation $operation, RouteInfo $routeInfo): void
     {
+        $schemas = new RejectionSchemas($this->openApiTransformer->getComponents());
         foreach (MiddlewareRejections::ofRoute($routeInfo->route) as $exception) {
             $response = $this->openApiTransformer->toResponse(new ObjectType($exception))
                 ?? throw new LogicException("Scramble nezná odpověď na {$exception}.");
-            self::add($operation, $response);
+            self::add($operation, $routeInfo, $response, $schemas);
         }
     }
 
     /**
-     * Stav, který operace už popisuje se stejným tělem (třeba 404 nenalezeného modelu), zůstane;
-     * jiné tělo se stejným stavem by kontrakt tiše ztratil, proto export shodí.
+     * Stav, který operace už popisuje jen stejným tělem (třeba 404 nenalezeného modelu), zůstane.
+     * Stejné tělo vedle jiných se stejným stavem zůstane jen u odmítnutí, která pak
+     * {@see RejectionResponses} sloučí do jedné odpovědi (422 validace klíče vedle `invalid_ico`,
+     * #414). Jinak by kontrakt jiné tělo tiše ztratil (serializace nechá jednu odpověď na stav),
+     * proto export shodí.
      */
-    private static function add(Operation $operation, Response|Reference $response): void
+    private static function add(Operation $operation, RouteInfo $route, Response|Reference $response, RejectionSchemas $schemas): void
     {
         $resolved = $response instanceof Reference ? $response->resolve() : $response;
         if (! $resolved instanceof Response) {
@@ -43,13 +48,16 @@ final class MiddlewareResponses extends OperationExtension
         }
         $code = (int) $resolved->code;
         $existing = StatusResponses::of($operation, $code);
-        foreach ($existing as $documented) {
-            if (self::body($documented) !== self::body($resolved)) {
-                throw new LogicException("Operace {$operation->method} {$operation->path} už má jiné tělo odpovědi {$code}, než vrací middleware. Sjednoť tělo s tím, které vrací middleware, nebo popis rozšiř o obě varianty.");
-            }
-        }
         if ($existing === []) {
             $operation->addResponse($response);
+
+            return;
+        }
+        $bodies = array_values(array_unique(array_map(self::body(...), $existing)));
+        $described = $bodies === [self::body($resolved)]
+            || (in_array(self::body($resolved), $bodies, true) && RejectionResponses::merges($operation, $route, $code, $schemas));
+        if (! $described) {
+            throw new LogicException("Operace {$operation->method} {$operation->path} už má jiné tělo odpovědi {$code}, než vrací middleware. Sjednoť tělo s tím, které vrací middleware, nebo popis rozšiř o obě varianty.");
         }
     }
 

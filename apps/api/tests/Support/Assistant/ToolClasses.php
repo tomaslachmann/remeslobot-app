@@ -7,7 +7,7 @@ use App\Domain\Actions\RequiresSignature;
 use App\Domain\Actions\Risk\RiskClass;
 use App\Domain\Actions\Risk\RiskClasses;
 use App\Domain\Assistant\AssistantMode;
-use App\Domain\Assistant\Tools\AsksTradesman;
+use App\Domain\Assistant\Tools\TradesmanQuestionTool;
 use App\Domain\Assistant\Tools\TurnTool;
 use App\Domain\Assistant\Tools\TurnTools;
 use App\Domain\Proposals\Actions\RaiseProposal;
@@ -18,7 +18,7 @@ use App\Domain\Proposals\Actions\RaiseProposal;
  * nesmí (třídy `customer_never`, `always_confirm`), zápis bez dopadu ven (akce jen třídy `free`)
  * a ostatní úkony vůči zákazníkovi (na povolení: termíny, zakázky, zprávy).
  *
- * Otázku řemeslníkovi (`ask`, návrh §1.4) říká nástroj sám ({@see AsksTradesman}), ne typ výstupu:
+ * Otázku řemeslníkovi (`ask`, návrh §1.4) říká nástroj sám ({@see TradesmanQuestionTool}), ne typ výstupu:
  * návrh (`RaiseProposal`) zakládá i zápis bez dopadu ven `note_from_customer` (G3), který tak
  * zůstane `write_internal` z allowlistu (review #379 L3). `ask_tradesman` je `ask`, ne
  * `write_internal` (rozhodnutí manažera k #379 S5). Nástroj se značkou, který by prováděl jinou
@@ -39,7 +39,7 @@ final class ToolClasses
 
         return match (true) {
             ! is_a($type, Action::class, true) => 'read',
-            $tool instanceof AsksTradesman && is_a($type, RaiseProposal::class, true) => 'ask',
+            $tool instanceof TradesmanQuestionTool && is_a($type, RaiseProposal::class, true) => 'ask',
             is_a($type, RequiresSignature::class, true) => 'money_or_irreversible',
             array_intersect($risk, ['customer_never', 'always_confirm']) !== [] => 'forbidden_for_customer',
             $risk === ['free'] => 'write_internal',

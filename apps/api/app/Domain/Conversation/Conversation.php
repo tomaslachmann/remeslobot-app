@@ -48,10 +48,13 @@ final readonly class Conversation
         }
     }
 
-    /** Řemeslník viděl svůj rozhovor po záznam `$seq` (CONTEXT: Minule); posouvá se jen dopředu. */
-    public function markSeen(Actor $actor, int $seq): Result
+    /**
+     * Řemeslník viděl svůj rozhovor po záznam `$seq` (CONTEXT: Minule); posouvá se jen dopředu.
+     * `$idempotencyKey` je klíč požadavku z telefonu (#414).
+     */
+    public function markSeen(Actor $actor, int $seq, ?string $idempotencyKey = null): Result
     {
-        return $this->actions->run($actor, new MarkSeen(UserContext::active(), $seq));
+        return $this->actions->run($actor, new MarkSeen(UserContext::active(), $seq), $idempotencyKey);
     }
 
     /** Dnešek firmy z kontextu: den, na který se píší nové záznamy. */

@@ -13,6 +13,9 @@ use RecursiveIteratorIterator;
  */
 final class PhpFiles
 {
+    /** Kořeny PSR-4 z `composer.json` (`autoload`, `autoload-dev`): složka => jmenný prostor. */
+    private const array PSR4 = ['app' => 'App', 'tests' => 'Tests'];
+
     /** Absolutní cesta k `apps/api`. */
     public static function root(): string
     {
@@ -53,8 +56,8 @@ final class PhpFiles
     }
 
     /**
-     * Jména tříd (i rozhraní a enumů) ze souborů pod `app/…`, seřazená podle cesty. Jestli
-     * třída existuje, ověří volající.
+     * Jména tříd (i rozhraní a enumů) ze souborů pod `app/…` nebo `tests/…`, seřazená podle cesty.
+     * Jestli třída existuje, ověří volající.
      *
      * @return list<string>
      */
@@ -64,15 +67,18 @@ final class PhpFiles
     }
 
     /**
-     * Jméno třídy nebo jmenného prostoru podle PSR-4 `App\`: `app/Domain/Rooms/Channels.php`
-     * => `App\Domain\Rooms\Channels`, `app/Domain/Rooms` => `App\Domain\Rooms`.
+     * Jméno třídy nebo jmenného prostoru podle PSR-4 kořenů z `composer.json` (`App\` = `app/`,
+     * `Tests\` = `tests/`): `app/Domain/Rooms/Channels.php` => `App\Domain\Rooms\Channels`,
+     * `app/Domain/Rooms` => `App\Domain\Rooms`.
      */
     public static function classOf(string $path): string
     {
-        if ($path !== 'app' && ! str_starts_with($path, 'app/')) {
-            throw new LogicException("Třídy podle PSR-4 App\\ jsou jen pod app/, ne v {$path}.");
+        foreach (self::PSR4 as $dir => $namespace) {
+            if ($path === $dir || str_starts_with($path, "{$dir}/")) {
+                return $namespace.str_replace('/', '\\', substr(preg_replace('/\.php$/', '', $path) ?? $path, strlen($dir)));
+            }
         }
 
-        return 'App'.str_replace('/', '\\', substr(preg_replace('/\.php$/', '', $path) ?? $path, strlen('app')));
+        throw new LogicException("Třídy podle PSR-4 jsou jen pod app/ a tests/, ne v {$path}.");
     }
 }

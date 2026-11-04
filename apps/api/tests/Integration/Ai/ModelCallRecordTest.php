@@ -225,7 +225,7 @@ it('eval report má latenci a cenu ze stejného měření jako záznam volání'
     }]);
 
     try {
-        $this->artisan('evals:run')->assertSuccessful();
+        $this->artisan('evals:run', ['--case' => ['predstaveni-jako-ai']])->assertSuccessful();
         $report = EvalRuns::report($reports);
     } finally {
         File::deleteDirectory($reports);

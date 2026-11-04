@@ -5,6 +5,7 @@ namespace App\Http\Controllers;
 use App\Domain\Actions\Actions;
 use App\Domain\Actions\Actor;
 use App\Domain\Users\Actions\RegisterDevice;
+use App\Http\Middleware\RequireIdempotencyKey;
 use App\Http\Requests\DeviceRequest;
 use App\Support\Tenancy\UserContext;
 use Illuminate\Http\JsonResponse;
@@ -22,7 +23,7 @@ final class DeviceController extends Controller
         $pushToken = $request->input('push_token');
         $result = $actions->run(Actor::user(UserContext::active()), new RegisterDevice(
             strtolower($device), $request->string('platform')->value(), is_string($pushToken) ? $pushToken : null,
-        ));
+        ), RequireIdempotencyKey::key($request));
         if (! $result->ok()) {
             throw new NotFoundHttpException;
         }

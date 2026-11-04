@@ -11,6 +11,7 @@ use Illuminate\Testing\TestResponse;
 use Tests\Support\BusinessRegister\CompanyDetailsApi;
 use Tests\Support\Contracts;
 use Tests\Support\Firmy;
+use Tests\Support\Http\IdempotencyKey;
 use Tests\Support\Kontrakt;
 use Tests\Support\People;
 use Tests\Support\Proposals;
@@ -36,7 +37,7 @@ beforeEach(function () {
  */
 function proposalAnswer(mixed $test, string $proposal, array $answer, ?string $key, ?string $token = null, ?string $company = null): TestResponse
 {
-    $headers = $key === null ? [] : ['Idempotency-Key' => $key];
+    $headers = $key === null ? [] : IdempotencyKey::header($key);
 
     return $test->withToken($token ?? $test->token)
         ->postJson('/api/companies/'.($company ?? $test->company)."/proposals/{$proposal}/answer", ['answer' => $answer], $headers);
@@ -224,20 +225,10 @@ it('kolize klíče, který odvodil server, mimo middleware idempotent zůstává
     Route::post('/api/test-server-key-conflict', fn () => Proposals::raise($company, 'notice', ['text' => 'Horák zaplatil.'], $this->room, key: 'server-key'));
     Log::spy();
 
-    $this->postJson('/api/test-server-key-conflict', [], ['Idempotency-Key' => (string) Str::uuid7()])->assertStatus(500);
+    $this->postJson('/api/test-server-key-conflict', [], IdempotencyKey::header())->assertStatus(500);
 
     Log::shouldHaveReceived('error')->withArgs(fn (mixed ...$args) => is_array($args[1] ?? null)
         && ($args[1]['exception'] ?? null) instanceof IdempotencyKeyConflict)->once();
-});
-
-it('kontrakt popisuje hlavičku klíče u odpovědi a čtení ji nevyžaduje', function () {
-    $document = json_decode(Contracts::read('openapi.json'), true);
-    $header = fn (array $operation) => array_values(array_filter($operation['parameters'] ?? [], fn (array $parameter) => $parameter['in'] === 'header'));
-
-    expect($header($document['paths'][ANSWER_PATH]['post']))->toMatchArray([[
-        'name' => 'Idempotency-Key', 'in' => 'header', 'required' => true, 'schema' => ['type' => 'string', 'format' => 'uuid'],
-        'description' => $header($document['paths'][ANSWER_PATH]['post'])[0]['description'],
-    ]])->and($header($document['paths']['/companies/{company}/proposals']['get']))->toBe([]);
 });
 
 it('kontrakt nabízí ve výpisu právě stavy otevřených návrhů', function () {

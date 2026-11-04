@@ -19,6 +19,8 @@ use App\Http\Controllers\Proposals\ProposalController;
 use App\Http\RateLimits;
 use Illuminate\Support\Facades\Route;
 
+// Zápisové routy volané z mobilu nesou `idempotent` (#170, #414): bez klíče z telefonu 422, opakování
+// se stejným klíčem akci neprovede znovu. Výjimky se zdůvodněním hlídá tests/Arch/IdempotentWritesTest.php.
 Route::get('/health', HealthController::class)->name('health');
 // Před registrací, tedy bez přihlášení (#179).
 Route::get('/legal-documents', LegalDocumentsController::class)->name('legal-documents');
@@ -35,22 +37,24 @@ Route::middleware('user')->group(function () {
     Route::delete('/auth/token', SignOutController::class)->name('auth.sign-out');
     Route::get('/me', MeController::class)->name('me');
     // Otevření dokumentu k přečtení po registraci (#342), například informace o zpracování údajů.
-    Route::post('/me/document-views', DocumentViewController::class)->name('me.document-views');
-    Route::put('/devices/{device}', DeviceController::class)->whereUuid('device')->name('devices.update');
+    Route::post('/me/document-views', DocumentViewController::class)->middleware('idempotent')->name('me.document-views');
+    Route::put('/devices/{device}', DeviceController::class)->whereUuid('device')->middleware('idempotent')->name('devices.update');
 
     Route::middleware('company')->group(function () {
         Route::get('/companies/{company}', [CompanyController::class, 'show'])->whereUuid('company')->name('companies.show');
         // Údaje firmy (#74), pro obrazovky i seznámení (#75).
         Route::get('/companies/{company}/details', [CompanyDetailsController::class, 'show'])->whereUuid('company')->name('companies.details.show');
-        Route::put('/companies/{company}/details', [CompanyDetailsController::class, 'update'])->whereUuid('company')->name('companies.details.update');
+        Route::put('/companies/{company}/details', [CompanyDetailsController::class, 'update'])->whereUuid('company')
+            ->middleware('idempotent')->name('companies.details.update');
         // Rozhovor přihlášeného uživatele s parťákem (#218).
         Route::get('/companies/{company}/conversation/day', [ConversationController::class, 'day'])->whereUuid('company')->name('companies.conversation.day');
         Route::get('/companies/{company}/conversation/entries', [ConversationController::class, 'entries'])->whereUuid('company')->name('companies.conversation.entries');
         Route::put('/companies/{company}/conversation/messages/{entry}', [ConversationController::class, 'message'])->whereUuid(['company', 'entry'])
             ->name('companies.conversation.messages.put');
         // Minule v rozhovoru (#220): od kterého záznamu mluví věta o změnách.
-        Route::put('/companies/{company}/conversation/seen', [ConversationController::class, 'seen'])->whereUuid('company')->name('companies.conversation.seen');
-        // Návrhy parťáka pro mobil (#170); odpověď nese idempotenční klíč z telefonu.
+        Route::put('/companies/{company}/conversation/seen', [ConversationController::class, 'seen'])->whereUuid('company')
+            ->middleware('idempotent')->name('companies.conversation.seen');
+        // Návrhy parťáka pro mobil (#170).
         Route::get('/companies/{company}/proposals', [ProposalController::class, 'index'])->whereUuid('company')->name('companies.proposals.index');
         Route::post('/companies/{company}/proposals/{proposal}/answer', [ProposalController::class, 'answer'])->whereUuid(['company', 'proposal'])
             ->middleware('idempotent')->name('companies.proposals.answer');
@@ -62,5 +66,5 @@ Route::middleware(['throttle:'.RateLimits::BUSINESS_REGISTER, 'company.without_t
     Route::post('/companies/{company}/business-register/search', BusinessRegisterController::class)->whereUuid('company')
         ->name('companies.business-register.search');
     Route::put('/companies/{company}/details/from-register', [CompanyDetailsController::class, 'fromRegister'])->whereUuid('company')
-        ->name('companies.details.from-register');
+        ->middleware('idempotent')->name('companies.details.from-register');
 });

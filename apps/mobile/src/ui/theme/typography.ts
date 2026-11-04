@@ -1,0 +1,37 @@
+import type { TextStyle } from 'react-native';
+
+/**
+ * Typografická škála z návrhu („Komponenty · náš bootstrap“, 14a) v systémovém písmu:
+ * SF Pro na iOS, Roboto na Androidu (rozhodnutí zakladatele „Systémové písmo“). Proto tu není
+ * `fontFamily` a aplikace nestahuje žádná písma. Velikosti rostou s velkým systémovým písmem;
+ * řádkování je kvůli háčkům nad verzálkami o kousek větší než v návrhu (1.05 → 1.08–1.1).
+ * Prostrkání návrhu (−0.035 až −0.02 em) je přepočtené na body.
+ */
+export const typography = {
+  /** Uvítání (14a): 36, extra tučně. */
+  display: { fontSize: 36, lineHeight: 40, fontWeight: '800', letterSpacing: -1.26 },
+  /** Hlavička stránky Šuplíku: 34. */
+  pageTitle: { fontSize: 34, lineHeight: 37, fontWeight: '800', letterSpacing: -1 },
+  /** Spodní list a kroky registrace (14a): 30. */
+  title: { fontSize: 30, lineHeight: 33, fontWeight: '800', letterSpacing: -0.9 },
+  /** Hlavička detailu a věta Báry: 24. */
+  heading: { fontSize: 24, lineHeight: 27, fontWeight: '800', letterSpacing: -0.48 },
+  /** Úvodní věta pod nadpisem uvítání: 17. */
+  lead: { fontSize: 17, lineHeight: 25, fontWeight: '400' },
+  /** Běžný text: 16. */
+  body: { fontSize: 16, lineHeight: 23, fontWeight: '400' },
+  /** Věta pod nadpisem kroku, popis: 15. */
+  callout: { fontSize: 15, lineHeight: 22, fontWeight: '400' },
+  /** Popisek tlačítka L (`controlSizes.L`) a hodnota v poli: 16, polotučně. */
+  control: { fontSize: 16, lineHeight: 20, fontWeight: '600' },
+  /** Text volby a odkaz: 15, polotučně. */
+  calloutStrong: { fontSize: 15, lineHeight: 20, fontWeight: '600' },
+  /** Popisek pole, chyba pod polem, podrobnost: 13. */
+  footnote: { fontSize: 13, lineHeight: 19, fontWeight: '400' },
+  /** Odznak, „povinné“: 12, polotučně. */
+  caption: { fontSize: 12, lineHeight: 16, fontWeight: '600' },
+  /** Fajfka v zaškrtávátku: 16, tučně. */
+  tick: { fontSize: 16, lineHeight: 20, fontWeight: '700' },
+} as const satisfies Record<string, TextStyle>;
+
+export type TypographyRole = keyof typeof typography;

@@ -1,6 +1,10 @@
 {
   "extends": "expo/tsconfig.base.json",
   "compilerOptions": {
-    "strict": true
-  }
+    "strict": true,
+    // metro.config.ts načítá Node bez build kroku: import vlastního modulu musí mít příponu .ts.
+    "allowImportingTsExtensions": true
+  },
+  // Výchozí include přeskakuje složky s tečkou; konfigurace Storybooku se kontroluje taky.
+  "include": ["**/*.ts", "**/*.tsx", ".rnstorybook/**/*.ts", ".rnstorybook/**/*.tsx"]
 }

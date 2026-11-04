@@ -3,7 +3,6 @@
 namespace App\Http\OpenApi;
 
 use App\Http\Middleware\RequireIdempotencyKey;
-use App\Http\Routing\RouteMiddleware;
 use Dedoc\Scramble\Extensions\OperationExtension;
 use Dedoc\Scramble\Support\Generator\Operation;
 use Dedoc\Scramble\Support\Generator\Parameter;
@@ -20,7 +19,7 @@ final class IdempotencyKeyHeader extends OperationExtension
 {
     public function handle(Operation $operation, RouteInfo $routeInfo): void
     {
-        if (! in_array(RequireIdempotencyKey::class, array_column(RouteMiddleware::of($routeInfo->route), 'class'), true)) {
+        if (! RequireIdempotencyKey::guards($routeInfo->route)) {
             return;
         }
 

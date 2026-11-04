@@ -3,7 +3,7 @@ export { auraShape, type AuraSky, type AuraSkyName, type AuraStop } from './colo
 export { brandColors } from './colors/brand';
 export { colors } from './colors/colors';
 export { emberPlaces, type EmberColor } from './colors/ember';
-export { gradientColorAt, type GradientStop } from './colors/gradient';
+export { gradientColorAt } from './colors/gradient';
 export { contrastRatio, minimumTextContrast } from './colors/contrast';
 export type { ColorPair } from './colors/pair';
 export { personColor } from './colors/people';

@@ -1,7 +1,6 @@
-import type { TestInstance } from 'test-renderer';
 import { afterEach, beforeEach, expect, it, vi } from 'vitest';
 import { resetNativeSystem } from '../../../testSupport/nativeMock';
-import { byType, renderNative, textsOf, unmountAll } from '../../../testSupport/renderNative';
+import { readableOf, renderNative, textsOf, unmountAll } from '../../../testSupport/renderNative';
 import { orbStateNames, orbStates } from '../orb/orbStates';
 import { BaraPresence } from './BaraPresence';
 
@@ -11,20 +10,12 @@ vi.mock('react-native-svg', async () => (await import('../../../testSupport/nati
 beforeEach(resetNativeSystem);
 afterEach(unmountAll);
 
-it.each(orbStateNames)('Bára ve stavu %s ukáže jméno a slovo stavu; čtečka je přečte jednou', async (state) => {
-  const presence = await renderNative(<BaraPresence state={state} />);
-  const word = orbStates[state].word;
-
-  const [row] = presence.children as TestInstance[];
-
-  expect(textsOf(presence)).toEqual(['Bára', word]);
-  expect(row.props).toMatchObject({ accessible: true, accessibilityLabel: `Bára, ${word}` });
+it.each(orbStateNames)('Bára ve stavu %s ukáže jméno a slovo stavu', async (state) => {
+  expect(textsOf(await renderNative(<BaraPresence state={state} />))).toEqual(['Bára', orbStates[state].word]);
 });
 
-it('koule uvnitř je pro čtečku skrytá, aby „Bára, mluví“ nezaznělo dvakrát', async () => {
-  const presence = await renderNative(<BaraPresence state="speaking" />);
-  const orb = byType(presence, 'Animated.View')[0];
-  const hiding = orb.parent;
+it.each(orbStateNames)('čtečka přečte Báru ve stavu %s jednou, koule uvnitř nezazní zvlášť', async (state) => {
+  const presence = await renderNative(<BaraPresence state={state} />);
 
-  expect(hiding?.props).toMatchObject({ accessibilityElementsHidden: true, importantForAccessibility: 'no-hide-descendants' });
+  expect(readableOf(presence).map((node) => node.props.accessibilityLabel)).toEqual([`Bára, ${orbStates[state].word}`]);
 });

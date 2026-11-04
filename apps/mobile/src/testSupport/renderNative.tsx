@@ -33,5 +33,19 @@ export const byType = (container: TestInstance, type: string) => container.query
 /** Texty, které komponenta ukáže (obsah prvků `Text`). */
 export const textsOf = (container: TestInstance) => byType(container, 'Text').flatMap((node) => node.children.filter((child) => typeof child === 'string'));
 
-/** Prvky, které čtečka přečte jako jeden celek (`accessible`). */
-export const accessibleOf = (container: TestInstance) => container.queryAll((node) => node.props.accessible === true);
+const ancestry = (node: TestInstance) => {
+  const chain: TestInstance[] = [];
+  for (let current: TestInstance | null = node; current; current = current.parent) chain.push(current);
+  return chain;
+};
+
+const hidesFromReader = (node: TestInstance) => node.props.accessibilityElementsHidden === true || node.props.importantForAccessibility === 'no-hide-descendants';
+
+/** Prvky, ke kterým se čtečka dostane: ani ony, ani žádný předek nejsou pro čtečku skryté. */
+export const visibleToReaderOf = (container: TestInstance) => container.queryAll((node) => typeof node.type === 'string' && !ancestry(node).some(hidesFromReader));
+
+/** Co čtečka přečte: prvky `accessible` (každý jako jeden celek), ke kterým se dostane. */
+export const readableOf = (container: TestInstance) => visibleToReaderOf(container).filter((node) => node.props.accessible === true);
+
+/** Prvky, které chytí dotyk: ani ony, ani žádný předek nemají `pointerEvents="none"`. */
+export const touchableOf = (container: TestInstance) => container.queryAll((node) => typeof node.type === 'string' && !ancestry(node).some((each) => each.props.pointerEvents === 'none'));

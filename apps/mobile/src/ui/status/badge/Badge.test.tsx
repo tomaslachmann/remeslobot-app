@@ -4,10 +4,7 @@ import { Badge } from './Badge';
 import { badgeKinds, type BadgeKindName } from './badgeKinds';
 
 vi.mock('react-native', async () => (await import('../../../testSupport/nativeMock')).reactNativeMock);
-vi.mock('../../icon/Icon', async () => {
-  const { createElement } = await import('react');
-  return { Icon: (props: object) => createElement('Icon', props) };
-});
+vi.mock('../../icon/Icon', async () => (await import('../../../testSupport/nativeMock')).iconMock);
 
 afterEach(unmountAll);
 

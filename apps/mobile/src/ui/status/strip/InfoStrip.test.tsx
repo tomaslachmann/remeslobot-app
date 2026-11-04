@@ -4,10 +4,7 @@ import { byType, renderNative, rerenderNative, textsOf, unmountAll } from '../..
 import { InfoStrip } from './InfoStrip';
 
 vi.mock('react-native', async () => (await import('../../../testSupport/nativeMock')).reactNativeMock);
-vi.mock('../../icon/Icon', async () => {
-  const { createElement } = await import('react');
-  return { Icon: (props: object) => createElement('Icon', props) };
-});
+vi.mock('../../icon/Icon', async () => (await import('../../../testSupport/nativeMock')).iconMock);
 
 beforeEach(resetNativeSystem);
 afterEach(unmountAll);

@@ -1,7 +1,7 @@
 import { act } from 'react';
 import { afterEach, beforeEach, expect, it, vi } from 'vitest';
 import { nativeSystem, resetNativeSystem, setReduceMotion } from '../../../testSupport/nativeMock';
-import { accessibleOf, renderNative, unmountAll } from '../../../testSupport/renderNative';
+import { readableOf, renderNative, unmountAll } from '../../../testSupport/renderNative';
 import { Orb } from './Orb';
 import { orbStateNames, orbStates, type OrbState } from './orbStates';
 
@@ -41,7 +41,7 @@ it('zapnutí „Omezit pohyb“ za běhu kouli zastaví', async () => {
 });
 
 it.each(orbStateNames)('čtečka přečte kouli ve stavu %s jako obrázek „Bára“ se slovem stavu', async (state) => {
-  const [orb] = accessibleOf(await renderOrb(state));
+  const [orb] = readableOf(await renderOrb(state));
 
   expect(orb.props).toMatchObject({ accessibilityRole: 'image', accessibilityLabel: `Bára, ${orbStates[state].word}` });
 });

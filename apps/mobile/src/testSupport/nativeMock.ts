@@ -33,6 +33,18 @@ class Value {
   }
 }
 
+type PressableProps = {
+  children?: ReactNode | ((state: { pressed: boolean }) => ReactNode);
+  style?: unknown;
+  [prop: string]: unknown;
+};
+
+/** `Pressable` jako hostitelský prvek: styl a obsah dané funkcí dostanou stav „nezmáčknuto“; klik je `props.onPress()`. */
+function Pressable({ children, style, ...props }: PressableProps) {
+  const idleState = { pressed: false };
+  return createElement('Pressable', { ...props, style: typeof style === 'function' ? style(idleState) : style }, typeof children === 'function' ? children(idleState) : children);
+}
+
 const idle = () => ({ start: () => undefined, stop: () => undefined });
 
 /**
@@ -60,8 +72,10 @@ export const reactNativeMock = {
     },
   },
   Easing: { linear: () => 0, ease: () => 0, inOut: () => () => 0, bezier: () => () => 0 },
+  Pressable,
   StyleSheet: { create: <T,>(styles: T) => styles, absoluteFill: {} },
   Text: 'Text',
+  TextInput: 'TextInput',
   View: 'View',
 };
 
@@ -71,3 +85,6 @@ const svgElement = (name: string) => (props: { children?: ReactNode }) => create
 export const svgMock = Object.fromEntries(
   ['Svg', 'Circle', 'Defs', 'FeGaussianBlur', 'Filter', 'G', 'Path', 'RadialGradient', 'Stop'].map((name) => [name === 'Svg' ? 'default' : name, svgElement(name)]),
 );
+
+/** `ui/icon/Icon` pro `vi.mock`: ikona jako hostitelský prvek `Icon`, test čte její `name`. */
+export const iconMock = { Icon: (props: object) => createElement('Icon', props) };

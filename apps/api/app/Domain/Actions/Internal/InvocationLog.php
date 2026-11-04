@@ -37,7 +37,7 @@ final class InvocationLog
             throw new LogicException('Akce s idempotenčním klíčem musí být pojmenovaná třída.');
         }
 
-        $input = json_encode(get_object_vars($action), JSON_THROW_ON_ERROR);
+        $input = self::input($action);
         if ($actor->companyId !== null) {
             /** @var array<array-key, mixed> $decoded */
             $decoded = json_decode($input, true, flags: JSON_THROW_ON_ERROR);
@@ -89,6 +89,12 @@ final class InvocationLog
         }
 
         return $id;
+    }
+
+    /** Vstup příkazu, jak se ukládá do záznamu a porovnává při opakování: veřejné vlastnosti akce jako JSON. */
+    public static function input(Action $action): string
+    {
+        return json_encode(get_object_vars($action), JSON_THROW_ON_ERROR);
     }
 
     /**

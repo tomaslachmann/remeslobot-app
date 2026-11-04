@@ -4,6 +4,7 @@ namespace App\Http\Resources\BusinessRegister;
 
 use App\Domain\BusinessRegister\RegisteredBusiness;
 use Illuminate\Http\Request;
+use Illuminate\Http\Resources\Json\AnonymousResourceCollection;
 use Illuminate\Http\Resources\Json\JsonResource;
 
 /**
@@ -16,7 +17,7 @@ final class RegisteredBusinessResource extends JsonResource
 {
     public static $wrap = null;
 
-    /** @return array{ico: string, name: string, dic: string|null, vat_payer: bool, address: BusinessAddressResource|null, legal_form: string|null, established_on: string|null, ceased_on: string|null} */
+    /** @return array{ico: string, name: string, dic: string|null, vat_payer: bool, address: BusinessAddressResource|null, legal_form: string|null, legal_form_name: string|null, economic_activities: AnonymousResourceCollection<int, EconomicActivityResource>|null, established_on: string|null, ceased_on: string|null} */
     public function toArray(Request $request): array
     {
         $business = $this->resource;
@@ -28,6 +29,8 @@ final class RegisteredBusinessResource extends JsonResource
             'vat_payer' => $business->vatPayer,
             'address' => $business->address === null ? null : new BusinessAddressResource($business->address),
             'legal_form' => $business->legalForm,
+            'legal_form_name' => $business->legalFormName,
+            'economic_activities' => $business->economicActivities === null ? null : EconomicActivityResource::collection($business->economicActivities),
             'established_on' => $business->establishedOn,
             'ceased_on' => $business->ceasedOn,
         ];

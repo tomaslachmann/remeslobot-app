@@ -1493,6 +1493,27 @@
                     "vat_payer": {
                         "type": "boolean"
                     },
+                    "legal_form": {
+                        "type": [
+                            "string",
+                            "null"
+                        ]
+                    },
+                    "legal_form_name": {
+                        "type": [
+                            "string",
+                            "null"
+                        ]
+                    },
+                    "economic_activities": {
+                        "type": [
+                            "array",
+                            "null"
+                        ],
+                        "items": {
+                            "$ref": "#/components/schemas/EconomicActivityResource"
+                        }
+                    },
                     "address": {
                         "anyOf": [
                             {
@@ -1529,6 +1550,9 @@
                     "ico",
                     "dic",
                     "vat_payer",
+                    "legal_form",
+                    "legal_form_name",
+                    "economic_activities",
                     "address",
                     "source",
                     "confirmed_at",
@@ -1821,6 +1845,25 @@
                     "hash"
                 ],
                 "title": "DocumentViewRequest"
+            },
+            "EconomicActivityResource": {
+                "type": "object",
+                "properties": {
+                    "code": {
+                        "type": "string"
+                    },
+                    "name": {
+                        "type": [
+                            "string",
+                            "null"
+                        ]
+                    }
+                },
+                "required": [
+                    "code",
+                    "name"
+                ],
+                "title": "EconomicActivityResource"
             },
             "IdentityRequest": {
                 "type": "object",
@@ -2128,6 +2171,21 @@
                             "null"
                         ]
                     },
+                    "legal_form_name": {
+                        "type": [
+                            "string",
+                            "null"
+                        ]
+                    },
+                    "economic_activities": {
+                        "type": [
+                            "array",
+                            "null"
+                        ],
+                        "items": {
+                            "$ref": "#/components/schemas/EconomicActivityResource"
+                        }
+                    },
                     "established_on": {
                         "type": [
                             "string",
@@ -2148,6 +2206,8 @@
                     "vat_payer",
                     "address",
                     "legal_form",
+                    "legal_form_name",
+                    "economic_activities",
                     "established_on",
                     "ceased_on"
                 ],

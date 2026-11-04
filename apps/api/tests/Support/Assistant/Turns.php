@@ -107,7 +107,7 @@ final class Turns
     }
 
     /** Tabulky, jejichž zápis test umí rozbít. */
-    private const array BREAKABLE = ['proposals', 'assistant_turns', 'assistant_turn_steps'];
+    private const array BREAKABLE = ['proposals', 'assistant_turns', 'assistant_turn_steps', 'appointments'];
 
     /**
      * Rozbije zápis do `$table` (předání nebo tah nejde založit, dokud se neopraví); s `$kind`

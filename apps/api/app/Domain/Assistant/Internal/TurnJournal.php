@@ -152,6 +152,7 @@ final class TurnJournal
             ...$this->call($replySeq, $index, $call),
             'action_invocation_id' => $outcome->actionInvocationId,
             'proposal_id' => $outcome->proposalId,
+            'pending_question' => $outcome->pendingQuestion,
             'is_error' => $outcome->isError,
             'latency_ms' => $latencyMs,
         ]);

@@ -31,7 +31,7 @@ use LogicException;
  * @property DetailsSource|null $details_source
  * @property CarbonImmutable|null $details_confirmed_at
  * @property Timezone $timezone
- * @property string $mode
+ * @property CompanyMode $mode
  * @property int $version
  */
 final class Company extends Model
@@ -44,13 +44,14 @@ final class Company extends Model
 
     /**
      * Výchozí hodnoty jsou dostupné i před uložením modelu. Pásmo nemá výchozí hodnotu v databázi;
-     * telefonní region ji má kvůli existujícím firmám při migraci.
+     * telefonní region a stav ji mají i tam (stav `trial` jako v migraci `create_companies_and_memberships`).
      *
      * @var array<string, mixed>
      */
     protected $attributes = [
         'timezone' => 'Europe/Prague',
         'phone_region' => self::DEFAULT_PHONE_REGION,
+        'mode' => CompanyMode::Trial->value,
     ];
 
     /** Firma v aktivním databázovém kontextu. */
@@ -90,6 +91,7 @@ final class Company extends Model
         return [
             'timezone' => TimezoneCast::class,
             'vat_payer' => 'boolean',
+            'mode' => CompanyMode::class,
             'details_source' => DetailsSource::class,
             'details_confirmed_at' => 'immutable_datetime',
             'version' => 'integer',

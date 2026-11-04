@@ -12,8 +12,10 @@ use Throwable;
 /**
  * Obecné české texty chyb, které vykreslí framework (#365): mobil ukáže řemeslníkovi každou
  * neprázdnou `message`, takže v ní nesmí být anglický text frameworku, název PHP třídy ani ID
- * (`No query results for model [App\…] 01a1…`, `Server Error`, `Unauthenticated.`). Mění se jen
- * text, tvar těla (`{message}` z kontraktu, #354) zůstává. Technický detail zůstává v logu:
+ * (`No query results for model [App\…] 01a1…`, `Server Error`, `Unauthenticated.`), ani cesta routy
+ * (`The GET method is not supported for route api/…`, #371). Mění se jen text, tvar těla
+ * (`{message}` z kontraktu, #354) i hlavičky (`Allow` u 405, `Retry-After` u 503 z `artisan down
+ * --retry`) zůstávají. Technický detail zůstává v logu:
  * neošetřenou výjimku (500) nahlásí framework sám, nenalezený model zapíše {@see logMissing()}.
  * Texty řemeslníkovi tykají (vize v4, #364).
  *
@@ -22,6 +24,12 @@ use Throwable;
  * neznámé routy) touž výjimkou, takže záměrný text od nich nejde spolehlivě odlišit. Vlastní
  * text 404 patří do odpovědi kontroleru nebo do `Rejection`, ne do `abort` (moje rozhodnutí,
  * implementace).
+ *
+ * Stejně 503: text platí pro každou 503 z výjimky, nejen z údržby (`artisan down`), protože
+ * jinou 503 dnes server nevrací a vlastní text patří do `Rejection` (moje rozhodnutí, #371).
+ * Údržba s `--render` nebo `--redirect` výjimku nevyhodí a pošle HTML nebo přesměrování každému
+ * požadavku bez `Accept: application/json`, tedy i mobilu; proto se API stahuje jen `artisan down`
+ * bez nich.
  */
 final class GenericErrorMessages
 {
@@ -33,7 +41,9 @@ final class GenericErrorMessages
     public const array MESSAGES = [
         401 => 'Přihlášení už neplatí. Přihlas se znovu.',
         404 => 'Hledaná věc neexistuje, nebo k ní nemáš přístup.',
+        405 => 'Tuhle akci server nezná. Aktualizuj aplikaci a zkus to znovu.',
         500 => 'Něco se pokazilo na naší straně. Zkus to znovu.',
+        503 => 'Probíhá údržba. Zkus to za pár minut znovu.',
     ];
 
     public static function register(Exceptions $exceptions): void

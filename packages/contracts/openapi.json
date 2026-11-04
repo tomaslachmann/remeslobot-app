@@ -1150,6 +1150,126 @@
                 }
             }
         },
+        "/companies/{company}/rooms/{room}": {
+            "get": {
+                "operationId": "companies.rooms.show",
+                "description": "Zak\u00e1zky jsou v\u0161echny zak\u00e1zky \u010dlov\u011bka m\u00edstnosti (i uzav\u0159en\u00e9) a zak\u00e1zky, o kter\u00fdch se\nv m\u00edstnosti mluvilo, od nejnov\u011bj\u0161\u00ed. M\u00edstnost bez \u010dlov\u011bka (skryt\u00e9 \u010d\u00edslo) m\u00e1 `person` null.",
+                "summary": "M\u00edstnost: \u010dlov\u011bk, se kter\u00fdm se v n\u00ed mluv\u00ed, a zak\u00e1zky, na kter\u00e9 jde historii z\u00fa\u017eit",
+                "tags": [
+                    "Room"
+                ],
+                "parameters": [
+                    {
+                        "name": "company",
+                        "in": "path",
+                        "required": true,
+                        "schema": {
+                            "type": "string"
+                        }
+                    },
+                    {
+                        "name": "room",
+                        "in": "path",
+                        "required": true,
+                        "schema": {
+                            "type": "string"
+                        }
+                    }
+                ],
+                "responses": {
+                    "200": {
+                        "description": "`RoomResource`",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/RoomResource"
+                                }
+                            }
+                        }
+                    },
+                    "401": {
+                        "$ref": "#/components/responses/AuthenticationException"
+                    },
+                    "404": {
+                        "$ref": "#/components/responses/NotFoundHttpException"
+                    }
+                }
+            }
+        },
+        "/companies/{company}/rooms/{room}/messages": {
+            "get": {
+                "operationId": "companies.rooms.messages",
+                "description": "Bez `before_id` p\u0159ijde nejnov\u011bj\u0161\u00edch `limit` zpr\u00e1v (v\u00fdchoz\u00ed 50, nejv\u00fd\u0161 100); star\u0161\u00ed na\u010dte\ndal\u0161\u00ed \u010dten\u00ed s `before_id` prvn\u00ed vr\u00e1cen\u00e9 zpr\u00e1vy. S `job_id` jsou to jen zpr\u00e1vy kapitoly t\u00e9\nzak\u00e1zky; zak\u00e1zka, kter\u00e1 do m\u00edstnosti nepat\u0159\u00ed, je 404. Odchoz\u00ed zpr\u00e1va, kter\u00e1 k z\u00e1kazn\u00edkovi\nnedo\u0161la a nedojde (vr\u00e1cen\u00e1, sta\u017een\u00e1, neodeslan\u00e1), v historii nen\u00ed.",
+                "summary": "Historie m\u00edstnosti od nejstar\u0161\u00ed zpr\u00e1vy, nap\u0159\u00ed\u010d zak\u00e1zkami a kan\u00e1ly",
+                "tags": [
+                    "Room"
+                ],
+                "parameters": [
+                    {
+                        "name": "company",
+                        "in": "path",
+                        "required": true,
+                        "schema": {
+                            "type": "string"
+                        }
+                    },
+                    {
+                        "name": "room",
+                        "in": "path",
+                        "required": true,
+                        "schema": {
+                            "type": "string"
+                        }
+                    },
+                    {
+                        "name": "job_id",
+                        "in": "query",
+                        "schema": {
+                            "type": "string",
+                            "format": "uuid"
+                        }
+                    },
+                    {
+                        "name": "before_id",
+                        "in": "query",
+                        "schema": {
+                            "type": "string",
+                            "format": "uuid"
+                        }
+                    },
+                    {
+                        "name": "limit",
+                        "in": "query",
+                        "schema": {
+                            "type": "integer",
+                            "minimum": 1,
+                            "maximum": 100
+                        }
+                    }
+                ],
+                "responses": {
+                    "200": {
+                        "description": "`RoomMessagesResource`",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/RoomMessagesResource"
+                                }
+                            }
+                        }
+                    },
+                    "404": {
+                        "$ref": "#/components/responses/NotFoundHttpException"
+                    },
+                    "422": {
+                        "$ref": "#/components/responses/ValidationException"
+                    },
+                    "401": {
+                        "$ref": "#/components/responses/AuthenticationException"
+                    }
+                }
+            }
+        },
         "/auth/{method}": {
             "post": {
                 "operationId": "auth.sign-in",
@@ -2331,6 +2451,132 @@
                     "message"
                 ],
                 "title": "Rejection"
+            },
+            "RoomJobResource": {
+                "type": "object",
+                "properties": {
+                    "id": {
+                        "type": "string"
+                    },
+                    "title": {
+                        "type": "string"
+                    }
+                },
+                "required": [
+                    "id",
+                    "title"
+                ],
+                "title": "RoomJobResource"
+            },
+            "RoomMessageResource": {
+                "type": "object",
+                "properties": {
+                    "id": {
+                        "type": "string"
+                    },
+                    "author_kind": {
+                        "type": "string",
+                        "enum": [
+                            "customer",
+                            "assistant",
+                            "tradesman"
+                        ]
+                    },
+                    "author_person_id": {
+                        "type": [
+                            "string",
+                            "null"
+                        ]
+                    },
+                    "author_name": {
+                        "type": [
+                            "string",
+                            "null"
+                        ]
+                    },
+                    "channel": {
+                        "type": "string"
+                    },
+                    "body": {
+                        "type": "string"
+                    },
+                    "job_id": {
+                        "type": [
+                            "string",
+                            "null"
+                        ]
+                    },
+                    "created_at": {
+                        "type": "string"
+                    }
+                },
+                "required": [
+                    "id",
+                    "author_kind",
+                    "author_person_id",
+                    "author_name",
+                    "channel",
+                    "body",
+                    "job_id",
+                    "created_at"
+                ],
+                "title": "RoomMessageResource"
+            },
+            "RoomMessagesResource": {
+                "type": "object",
+                "properties": {
+                    "messages": {
+                        "type": "array",
+                        "items": {
+                            "$ref": "#/components/schemas/RoomMessageResource"
+                        }
+                    }
+                },
+                "required": [
+                    "messages"
+                ],
+                "title": "RoomMessagesResource"
+            },
+            "RoomResource": {
+                "type": "object",
+                "properties": {
+                    "id": {
+                        "type": "string"
+                    },
+                    "person": {
+                        "type": [
+                            "object",
+                            "null"
+                        ],
+                        "properties": {
+                            "id": {
+                                "type": "string"
+                            },
+                            "name": {
+                                "type": [
+                                    "string",
+                                    "null"
+                                ]
+                            }
+                        },
+                        "required": [
+                            "id",
+                            "name"
+                        ]
+                    },
+                    "jobs": {
+                        "type": "array",
+                        "items": {
+                            "$ref": "#/components/schemas/RoomJobResource"
+                        }
+                    }
+                },
+                "required": [
+                    "id",
+                    "person",
+                    "jobs"
+                ],
+                "title": "RoomResource"
             },
             "SeenRequest": {
                 "type": "object",

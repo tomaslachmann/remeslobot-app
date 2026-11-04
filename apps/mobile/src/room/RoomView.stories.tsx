@@ -1,0 +1,81 @@
+import type { Meta, StoryObj } from '@storybook/react-native';
+import { useEffect, useState, useSyncExternalStore } from 'react';
+import { networkFailure } from '../api/rejection';
+import { RoomHistory } from './history/RoomHistory';
+import type { Room, RoomMessage, RoomSource } from './history/roomSource';
+import { RoomView } from './RoomView';
+
+/**
+ * Místnost se zákazníkem (17a) nad zprávami v paměti, bez serveru a navigace: filtr zakázek
+ * jde přepínat ťuknutím. Dny a časy jsou vůči „teď“ jako v návrhu (út 9:38, dnes 15:20).
+ */
+const horakova = '0192f0c1-7a3e-7000-8000-000000000003';
+const [floor, bathroom] = ['job-floor', 'job-bathroom'];
+
+const room: Room = {
+  id: 'room-1',
+  person: { id: horakova, name: 'Jana Horáková' },
+  jobs: [
+    { id: floor, title: 'Podlaha 2026' },
+    { id: bathroom, title: 'Koupelna 2024' },
+  ],
+};
+
+/** Okamžik `daysAgo` dní před dneškem v `hour:minute`. */
+function at(daysAgo: number, hour: number, minute: number): string {
+  const day = new Date();
+  day.setDate(day.getDate() - daysAgo);
+  day.setHours(hour, minute, 0, 0);
+
+  return day.toISOString();
+}
+
+const customer = { author_person_id: horakova, author_name: 'Jana Horáková' };
+const nobody = { author_person_id: null, author_name: null };
+
+const messages: readonly RoomMessage[] = [
+  { id: 'm1', author_kind: 'customer', ...customer, channel: 'storefront', body: 'Dobrý den, šedý vinyl by šel i do chodby?', job_id: floor, created_at: at(1, 9, 38) },
+  { id: 'm2', author_kind: 'assistant', ...nobody, channel: 'storefront', body: 'Dobrý den, ano. Chodbu pan Hájek doměří v sobotu a cenu doplní do nabídky.', job_id: floor, created_at: at(1, 9, 41) },
+  { id: 'm3', author_kind: 'tradesman', ...nobody, channel: 'sms', body: 'V sobotu jsem tam v 8.', job_id: floor, created_at: at(1, 12, 10) },
+  { id: 'm4', author_kind: 'customer', ...customer, channel: 'sms', body: 'Super. A dala by se udělat i dlažba v koupelně?', job_id: bathroom, created_at: at(0, 15, 20) },
+  { id: 'm5', author_kind: 'customer', ...customer, channel: 'email', body: 'Posílám fotku koupelny.', job_id: bathroom, created_at: at(0, 15, 24) },
+];
+
+const memory = (shown: readonly RoomMessage[]): RoomSource => ({
+  room: async () => room,
+  messages: async ({ jobId }) => shown.filter((message) => jobId === null || message.job_id === jobId),
+});
+
+const offline: RoomSource = { room: async () => room, messages: async () => Promise.reject(networkFailure) };
+
+function Room17({ source, jobId }: { source: RoomSource; jobId: string | null }) {
+  const [history] = useState(() => new RoomHistory(source, jobId));
+  const state = useSyncExternalStore(history.subscribe, history.state);
+  const [now] = useState(() => new Date());
+  useEffect(() => void history.load(), [history]);
+
+  return <RoomView state={state} now={now} onBack={() => undefined} onNarrow={(job) => void history.narrow(job)} onOlder={() => undefined} onRetry={() => void history.load()} />;
+}
+
+const meta = {
+  title: 'Obrazovky/Místnost',
+  component: Room17,
+  parameters: { layout: 'fullscreen' },
+  args: { source: memory(messages), jobId: null },
+} satisfies Meta<typeof Room17>;
+
+export default meta;
+
+type Story = StoryObj<typeof meta>;
+
+/** 17a: celá historie napříč zakázkami a kanály. */
+export const Vsechno: Story = { name: 'Rozhovor tří · všechno' };
+
+/** Zúžená na zakázku, jak ji otevře „Do místnosti“ u zakázky (25b). */
+export const Zuzeno: Story = { name: 'Zúženo na Podlaha 2026', args: { jobId: floor } };
+
+/** Místnost, ve které se ještě nic nenapsalo. */
+export const Prazdna: Story = { name: 'Prázdná', args: { source: memory([]) } };
+
+/** Bez signálu (27d): historie nepřišla, proužek a „Zkusit znovu“. */
+export const BezSignalu: Story = { name: 'Bez signálu', args: { source: offline } };

@@ -15,7 +15,7 @@ export const nativeSystem = {
   /** Kolik přechodů se kdy spustilo. */
   timings: 0,
   /** Přechody, které obrazovka požádala router udělat (`routerMock`). */
-  navigations: [] as { method: 'push' | 'replace'; href: unknown }[],
+  navigations: [] as { method: 'push' | 'replace' | 'back'; href?: unknown }[],
 };
 
 /** Výchozí stav systému před každým testem, včetně služeb podstrčených přes `provideServices`. */
@@ -158,7 +158,7 @@ export const navigationMock = { HeaderHeightContext: createContext<number | unde
 const router = {
   push: (href: unknown) => nativeSystem.navigations.push({ method: 'push', href }),
   replace: (href: unknown) => nativeSystem.navigations.push({ method: 'replace', href }),
-  back: () => undefined,
+  back: () => nativeSystem.navigations.push({ method: 'back' }),
 };
 
 /** `expo-router` pro `vi.mock`: router zapíše přechody do `nativeSystem.navigations`. */

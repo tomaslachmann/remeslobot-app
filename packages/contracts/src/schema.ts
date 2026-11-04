@@ -406,6 +406,50 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/companies/{company}/rooms/{room}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Místnost: člověk, se kterým se v ní mluví, a zakázky, na které jde historii zúžit
+         * @description Zakázky jsou všechny zakázky člověka místnosti (i uzavřené) a zakázky, o kterých se
+         *     v místnosti mluvilo, od nejnovější. Místnost bez člověka (skryté číslo) má `person` null.
+         */
+        get: operations["companies.rooms.show"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/companies/{company}/rooms/{room}/messages": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Historie místnosti od nejstarší zprávy, napříč zakázkami a kanály
+         * @description Bez `before_id` přijde nejnovějších `limit` zpráv (výchozí 50, nejvýš 100); starší načte
+         *     další čtení s `before_id` první vrácené zprávy. S `job_id` jsou to jen zprávy kapitoly té
+         *     zakázky; zakázka, která do místnosti nepatří, je 404. Odchozí zpráva, která k zákazníkovi
+         *     nedošla a nedojde (vrácená, stažená, neodeslaná), v historii není.
+         */
+        get: operations["companies.rooms.messages"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/auth/{method}": {
         parameters: {
             query?: never;
@@ -762,6 +806,36 @@ export interface components {
             message: string;
             /** @description Jen u 429: za kolik sekund to zkusit znovu (stejně jako hlavička `Retry-After`). U 409 a 422 chybí nebo je `null`. */
             retry_after?: number | null;
+        };
+        /** RoomJobResource */
+        RoomJobResource: {
+            id: string;
+            title: string;
+        };
+        /** RoomMessageResource */
+        RoomMessageResource: {
+            id: string;
+            /** @enum {string} */
+            author_kind: "customer" | "assistant" | "tradesman";
+            author_person_id: string | null;
+            author_name: string | null;
+            channel: string;
+            body: string;
+            job_id: string | null;
+            created_at: string;
+        };
+        /** RoomMessagesResource */
+        RoomMessagesResource: {
+            messages: components["schemas"]["RoomMessageResource"][];
+        };
+        /** RoomResource */
+        RoomResource: {
+            id: string;
+            person: {
+                id: string;
+                name: string | null;
+            } | null;
+            jobs: components["schemas"]["RoomJobResource"][];
         };
         /**
          * SeenRequest
@@ -1539,6 +1613,61 @@ export interface operations {
                     "application/json": components["schemas"]["ValidationError"] | components["schemas"]["Rejection"];
                 };
             };
+        };
+    };
+    "companies.rooms.show": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                company: string;
+                room: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description `RoomResource` */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["RoomResource"];
+                };
+            };
+            401: components["responses"]["AuthenticationException"];
+            404: components["responses"]["NotFoundHttpException"];
+        };
+    };
+    "companies.rooms.messages": {
+        parameters: {
+            query?: {
+                job_id?: string;
+                before_id?: string;
+                limit?: number;
+            };
+            header?: never;
+            path: {
+                company: string;
+                room: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description `RoomMessagesResource` */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["RoomMessagesResource"];
+                };
+            };
+            401: components["responses"]["AuthenticationException"];
+            404: components["responses"]["NotFoundHttpException"];
+            422: components["responses"]["ValidationException"];
         };
     };
     "auth.sign-in": {

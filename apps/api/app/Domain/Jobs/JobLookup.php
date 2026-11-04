@@ -2,6 +2,7 @@
 
 namespace App\Domain\Jobs;
 
+use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Support\Str;
 
 /**
@@ -29,6 +30,27 @@ final readonly class JobLookup
             ->whereIn('status', array_map(fn (JobStatus $status) => $status->value, $this->policy->openStatuses()))
             ->orderBy('created_at')
             ->orderBy('id')
+            ->get()
+            ->all());
+    }
+
+    /**
+     * Zakázky místnosti pro zúžení historie (#183), od nejnovější: všechny zakázky člověka
+     * místnosti (i uzavřené) a zakázky, o kterých se v místnosti mluvilo (`$jobIds`, třeba když
+     * za zákazníka píše kontaktní osoba). Čte ve firmě z `CompanyContext::run()`.
+     *
+     * @param  list<string>  $jobIds
+     * @return list<Job>
+     */
+    public function inRoom(?string $personId, array $jobIds): array
+    {
+        $personIds = $personId !== null && Str::isUuid($personId) ? [$personId] : [];
+        $jobIds = array_values(array_filter($jobIds, fn (string $id) => Str::isUuid($id)));
+
+        return array_values(Job::query()
+            ->where(fn (Builder $query) => $query->whereIn('customer_person_id', $personIds)->orWhereIn('id', $jobIds))
+            ->orderByDesc('created_at')
+            ->orderByDesc('id')
             ->get()
             ->all());
     }

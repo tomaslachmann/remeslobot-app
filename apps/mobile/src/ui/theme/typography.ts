@@ -29,7 +29,9 @@ export const typography = {
   control: { fontSize: 16, lineHeight: 20, fontWeight: '600' },
   /** Text volby, odkaz, popisek tlačítka M (`controlSizes.M.label`), navrhovaná odpověď, tvoje bublina a nadpis textu ve widgetu: 15, polotučně. */
   calloutStrong: { fontSize: 15, lineHeight: 20, fontWeight: '600' },
-  /** Čip, segment a hlavička widgetu: 14, polotučně. */
+  /** Jméno člověka v hlavičce místnosti (17a): 16, tučně. */
+  personName: { fontSize: 16, lineHeight: 20, fontWeight: '700' },
+  /** Čip, segment, hlavička widgetu a jméno v pilulce Báry (17a): 14, polotučně. */
   choice: { fontSize: 14, lineHeight: 18, fontWeight: '600' },
   /** Název dlaždice Šuplíku (návrh 14 / 1.2, polotučně) a krok v deníku (11h): 14, řádkování 17. */
   itemTitle: { fontSize: 14, lineHeight: 17, fontWeight: '600' },

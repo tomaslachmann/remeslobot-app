@@ -1,0 +1,80 @@
+import { ActivityIndicator, StyleSheet, View } from 'react-native';
+import { SafeAreaView } from 'react-native-safe-area-context';
+import { Button } from '../ui/controls/button/Button';
+import { FilterPills } from '../ui/controls/filterPills/FilterPills';
+import { EmptyState } from '../ui/drawer/emptyState/EmptyState';
+import { BaraPill } from '../ui/headers/room/BaraPill';
+import { RoomHeader } from '../ui/headers/room/RoomHeader';
+import { RoomWash } from '../ui/headers/room/RoomWash';
+import { InfoStrip } from '../ui/status/strip/InfoStrip';
+import { colors, spacing } from '../ui/theme';
+import { jobOfOption, jobOptions, optionOfJob } from './header/jobFilter';
+import { roomContext, roomPerson } from './header/roomPerson';
+import type { RoomHistoryState } from './history/RoomHistory';
+import { RoomMessages } from './messages/RoomMessages';
+import { roomTexts } from './roomTexts';
+
+type Props = {
+  state: RoomHistoryState;
+  now: Date;
+  onBack: () => void;
+  onNarrow: (jobId: string | null) => void;
+  onOlder: () => void;
+  onRetry: () => void;
+};
+
+/**
+ * Místnost se zákazníkem (17a „Rozhovor tří · všechno“): podklad v barvě člověka, hlavička
+ * s pilulkou Báry, filtr zakázek a historie, ve které je u každé zprávy autor a kanál.
+ * Bez signálu zůstanou poslední data a proužek řekne, že nejsi online (27d, ADR 0043).
+ * TODO(#184): pod historií psaní do místnosti (Píšu sám / Diktuju Báře).
+ */
+export function RoomView({ state, now, onBack, onNarrow, onOlder, onRetry }: Props) {
+  const { room, jobId, messages, loading, failure } = state;
+  const back = { label: roomTexts.back, onPress: onBack };
+
+  return (
+    <View style={styles.screen}>
+      {room ? <RoomWash personId={roomPerson(room).personId} /> : null}
+      <SafeAreaView edges={['top', 'left', 'right', 'bottom']} style={styles.fill}>
+        {room ? (
+          <RoomHeader back={back} person={roomPerson(room)} context={roomContext(room, jobId)} />
+        ) : (
+          <View style={styles.bare}>
+            <BaraPill {...back} />
+          </View>
+        )}
+        {room && room.jobs.length > 0 ? (
+          <View style={styles.filter}>
+            <FilterPills label={roomTexts.filter} options={jobOptions(room)} value={optionOfJob(jobId)} onChange={(value) => onNarrow(jobOfOption(value))} />
+          </View>
+        ) : null}
+        {failure ? (
+          <View style={styles.failure}>
+            <InfoStrip kind="warning" message={messages ? roomTexts.offline : failure.message} />
+            <Button label={roomTexts.retry} variant="secondary" size="S" busy={loading} onPress={onRetry} />
+          </View>
+        ) : null}
+        {messages === null ? (
+          <View style={styles.center}>{loading ? <ActivityIndicator accessibilityLabel={roomTexts.loading} color={colors.text.ink} size="large" /> : null}</View>
+        ) : messages.length === 0 ? (
+          <View style={styles.empty}>
+            <EmptyState {...(jobId === null ? roomTexts.empty : roomTexts.emptyJob)} />
+          </View>
+        ) : (
+          <RoomMessages roomId={state.room?.id ?? ''} messages={messages} now={now} loadingOlder={loading} onReachTop={onOlder} />
+        )}
+      </SafeAreaView>
+    </View>
+  );
+}
+
+const styles = StyleSheet.create({
+  screen: { flex: 1, backgroundColor: colors.fill.paper },
+  fill: { flex: 1 },
+  bare: { paddingTop: spacing.xxs, paddingBottom: spacing.s, paddingHorizontal: spacing.l },
+  filter: { paddingHorizontal: spacing.l, paddingBottom: spacing.s },
+  failure: { paddingHorizontal: spacing.l, paddingBottom: spacing.s, gap: spacing.s, alignItems: 'flex-start' },
+  center: { flex: 1, alignItems: 'center', justifyContent: 'center' },
+  empty: { flex: 1, justifyContent: 'flex-end', padding: spacing.l },
+});

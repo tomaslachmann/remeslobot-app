@@ -1,0 +1,38 @@
+<?php
+
+namespace App\Http\Resources\Rooms;
+
+use App\Domain\Jobs\Job;
+use App\Domain\People\Person;
+use App\Domain\Rooms\Room;
+use Illuminate\Http\Request;
+use Illuminate\Http\Resources\Json\AnonymousResourceCollection;
+use Illuminate\Http\Resources\Json\JsonResource;
+
+/**
+ * Místnost pro hlavičku obrazovky (#183): člověk, se kterým se v ní mluví (`null` u místnosti
+ * bez člověka, třeba skryté číslo; `name` je `null`, když ho nikdo nepojmenoval), a zakázky, na
+ * které jde historii zúžit, od nejnovější.
+ *
+ * @property Room $resource
+ */
+final class RoomResource extends JsonResource
+{
+    public static $wrap = null;
+
+    /** @param  list<Job>  $jobs */
+    public function __construct(Room $room, private readonly ?Person $person, private readonly array $jobs)
+    {
+        parent::__construct($room);
+    }
+
+    /** @return array{id: string, person: array{id: string, name: string|null}|null, jobs: AnonymousResourceCollection<int, RoomJobResource>} */
+    public function toArray(Request $request): array
+    {
+        return [
+            'id' => $this->resource->id,
+            'person' => $this->person === null ? null : ['id' => $this->person->id, 'name' => $this->person->display_name],
+            'jobs' => RoomJobResource::collection($this->jobs),
+        ];
+    }
+}

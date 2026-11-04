@@ -61,10 +61,10 @@ export const identitySizes = { large: 96, medium: 48, small: 40, tiny: 18 } as c
 
 /**
  * Koule Báry: velikosti identity a navíc podpis 14 v popisku nad bublinou v místnosti (9a, 17a),
- * koule v liště 36 (návrh „Hledání přes Báru“) a v hlasu Poslouchám 64 a Drž a mluv 76 („Hlas ·
+ * koule 32 v pilulce Báry v hlavičce místnosti (17a), koule v liště 36 (návrh „Hledání přes Báru“) a v hlasu Poslouchám 64 a Drž a mluv 76 („Hlas ·
  * nahrávání“). Avatar lidí je dál jen ve velikostech identity.
  */
-export const orbSizes = { ...identitySizes, signature: 14, bar: 36, listening: 64, holding: 76 } as const;
+export const orbSizes = { ...identitySizes, signature: 14, pill: 32, bar: 36, listening: 64, holding: 76 } as const;
 
 /**
  * Lišta „Zeptej se Báry“ (návrh „Vstup a hlavička“, „Hlas · nahrávání“, 12a): pole 52, při
@@ -114,6 +114,12 @@ export const headerPillSizes = {
  * Hlavička detailu (návrh „Hlavička detailu“): dvě akce vedle sebe dělí šířku v poměru
  * 1 : 1.4 (`flex: 1` a `flex: 1.4`), nezávisle na délce popisku.
  */
+/**
+ * Hlavička místnosti (17a): pilulka Báry 44 s koulí 32 (vlevo 6, vpravo 14, mezera 7), podklad
+ * v barvě člověka sahá 260 od horního okraje a vybledne do bílé.
+ */
+export const roomHeaderSizes = { pill: { height: 44, paddingStart: 6, paddingEnd: 14, gap: 7 }, washHeight: 260 } as const;
+
 export const detailHeaderSizes = { actionShares: [1, 1.4] } as const;
 
 /**

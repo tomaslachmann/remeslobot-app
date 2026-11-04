@@ -7,9 +7,10 @@ use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Support\Str;
 
 /**
- * Čtení zpráv místnosti v jejím pořadí (`created_at`, `id`) pro tah parťáka (#29). Čte ve firmě
- * z `CompanyContext::run()`; místnost jiné firmy pod RLS neexistuje. Pozici v místnosti určuje
- * ID zprávy: „po zprávě“ znamená v pořadí místnosti za ní, nikdy čas porovnaný s hodinami.
+ * Čtení zpráv místnosti v jejím pořadí (`created_at`, `id`) pro tah parťáka (#29) a historii
+ * v aplikaci (#183). Čte ve firmě z `CompanyContext::run()`; místnost jiné firmy pod RLS
+ * neexistuje. Pozici v místnosti určuje ID zprávy: „po zprávě“ znamená v pořadí místnosti za
+ * ní, nikdy čas porovnaný s hodinami.
  *
  * Pořadí stojí na tom, že zprávy místnosti zapisuje jen `RoomRecords` pod zámkem místnosti
  * (`TransactionLock`) až do commitu a `created_at` dává trigger z hodin databáze
@@ -51,11 +52,44 @@ final readonly class RoomTimeline
      */
     public function before(string $roomId, string $beforeId, int $limit): array
     {
-        $query = $this->messages($roomId)
-            ->where(fn (Builder $query) => $query->whereNull('status')->orWhereNotIn('status', self::values(OutboundStatus::dropped())))
+        $query = $this->delivered($this->messages($roomId))
             ->whereRaw('(created_at, id) < (select created_at, id from room_messages where id = ?)', [$beforeId]);
 
         return array_reverse($this->newestFirst($query, $limit));
+    }
+
+    /**
+     * Historie místnosti pro řemeslníka v aplikaci (#183): posledních `$limit` zpráv obou směrů
+     * před zprávou `$beforeId` (bez ní do konce), od nejstarší; s `$jobId` jen zprávy té
+     * kapitoly zakázky. Odchozí zpráva, která k zákazníkovi nedošla a nedojde, v historii není,
+     * stejně jako u {@see self::before()}.
+     *
+     * @return list<RoomMessage>
+     */
+    public function history(string $roomId, ?string $jobId, ?string $beforeId, int $limit): array
+    {
+        $query = $this->delivered($this->messages($roomId));
+        if ($jobId !== null) {
+            $query->where('job_id', Str::isUuid($jobId) ? $jobId : null);
+        }
+        if ($beforeId !== null) {
+            $query->whereRaw('(created_at, id) < (select created_at, id from room_messages where id = ?)', [Str::isUuid($beforeId) ? $beforeId : null]);
+        }
+
+        return array_reverse($this->newestFirst($query, $limit));
+    }
+
+    /**
+     * Zakázky, o kterých se v místnosti mluvilo (kapitoly u zpráv), bez pořadí.
+     *
+     * @return list<string>
+     */
+    public function jobIds(string $roomId): array
+    {
+        return array_values(array_filter(
+            $this->messages($roomId)->whereNotNull('job_id')->distinct()->pluck('job_id')->all(),
+            'is_string',
+        ));
     }
 
     /**
@@ -110,6 +144,17 @@ final readonly class RoomTimeline
     private function messages(string $roomId): Builder
     {
         return RoomMessage::query()->where('room_id', Str::isUuid($roomId) ? $roomId : null);
+    }
+
+    /**
+     * Bez odchozích zpráv, které k zákazníkovi nedošly a nedojdou (vrácená, stažená, neodeslaná).
+     *
+     * @param  Builder<RoomMessage>  $query
+     * @return Builder<RoomMessage>
+     */
+    private function delivered(Builder $query): Builder
+    {
+        return $query->where(fn (Builder $query) => $query->whereNull('status')->orWhereNotIn('status', self::values(OutboundStatus::dropped())));
     }
 
     /**

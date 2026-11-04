@@ -7,6 +7,8 @@ import { radii, spacing } from '../theme';
 import { ConversationHeader } from './conversation/ConversationHeader';
 import { DetailHeader } from './detail/DetailHeader';
 import { PageHeader } from './page/PageHeader';
+import { RoomHeader } from './room/RoomHeader';
+import { RoomWash } from './room/RoomWash';
 
 const noop = () => undefined;
 
@@ -21,7 +23,7 @@ export default meta;
 
 type Story = StoryObj<typeof meta>;
 
-/** Návrh „Vstup a hlavička“, „Hlavička stránky“ a „Hlavička detailu“. */
+/** Návrh „Vstup a hlavička“, hlavička místnosti (17a), „Hlavička stránky“ a „Hlavička detailu“. */
 export const Hlavicky: Story = {
   name: 'Hlavičky',
   args: { baraState: 'silent', action: { kind: 'drawer', label: 'Šuplík', onPress: noop } },
@@ -33,6 +35,13 @@ export const Hlavicky: Story = {
           <ConversationHeader baraState="speaking" action={{ kind: 'drawer', label: 'Šuplík', onPress: noop }} />
         </View>
         <ConversationHeader baraState="silent" action={{ kind: 'back', label: 'Zpět k Báře', onPress: noop }} />
+      </StorySection>
+      <StorySection title="Hlavička místnosti · všechno / zúženo" layout="column">
+        <View style={styles.aura}>
+          <RoomWash personId={horakova.personId} />
+          <RoomHeader back={{ label: 'Zpět k Báře', onPress: noop }} person={horakova} context="Místnost · Jana Horáková vidí tvoje i Bářiny zprávy" />
+        </View>
+        <RoomHeader back={{ label: 'Zpět k Báře', onPress: noop }} person={horakova} context="Místnost · zúženo na Podlaha 2026" />
       </StorySection>
       <StorySection title="Hlavička stránky" layout="column">
         <PageHeader title="Doklady" lead="62 faktur a nabídek od března." back={{ label: 'Zpět k Báře', onPress: noop }} />

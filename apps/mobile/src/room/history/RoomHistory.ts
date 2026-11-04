@@ -1,0 +1,90 @@
+import { networkFailure, type Rejection } from '../../api/rejection';
+import { ROOM_PAGE, type Room, type RoomMessage, type RoomSource } from './roomSource';
+
+/**
+ * Co obrazovka místnosti ukazuje. `messages` je `null`, dokud pro zvolenou zakázku (`jobId`,
+ * `null` = všechno) nepřišla první stránka. `failure` je poslední neúspěch; data, která už
+ * přišla, zůstávají (bez signálu aplikace ukáže poslední stav, ADR 0043).
+ */
+export type RoomHistoryState = {
+  readonly room: Room | null;
+  readonly jobId: string | null;
+  readonly messages: readonly RoomMessage[] | null;
+  readonly hasOlder: boolean;
+  readonly loading: boolean;
+  readonly failure: Rejection | null;
+};
+
+/**
+ * Historie místnosti: hlavička, nejnovější stránka zpráv, zúžení na zakázku a dočtení starších.
+ * Všechno je online, nic se nikam neukládá (ADR 0043). Odpověď, která patří ke staršímu
+ * zúžení, se zahodí.
+ */
+export class RoomHistory {
+  private current: RoomHistoryState;
+  private attempt = 0;
+  private readonly listeners = new Set<() => void>();
+
+  constructor(
+    private readonly source: RoomSource,
+    jobId: string | null,
+  ) {
+    this.current = { room: null, jobId, messages: null, hasOlder: false, loading: true, failure: null };
+  }
+
+  readonly state = (): RoomHistoryState => this.current;
+
+  readonly subscribe = (listener: () => void): (() => void) => {
+    this.listeners.add(listener);
+
+    return () => this.listeners.delete(listener);
+  };
+
+  /** Načte hlavičku (když ještě není) a nejnovější zprávy zvoleného zúžení. */
+  readonly load = async (): Promise<void> => {
+    const attempt = ++this.attempt;
+    const { jobId } = this.current;
+    this.set({ loading: true, failure: null });
+    try {
+      const [room, messages] = await Promise.all([this.current.room ?? this.source.room(), this.source.messages({ jobId })]);
+      if (attempt === this.attempt) this.set({ room, messages, hasOlder: messages.length === ROOM_PAGE, loading: false });
+    } catch (failure) {
+      if (attempt === this.attempt) this.fail(failure);
+    }
+  };
+
+  /** Zúží historii na zakázku (`null` = všechno) a načte její nejnovější zprávy. */
+  readonly narrow = async (jobId: string | null): Promise<void> => {
+    if (jobId === this.current.jobId && this.current.messages !== null) return;
+    this.set({ jobId, messages: null, hasOlder: false });
+    await this.load();
+  };
+
+  /** Dočte starší zprávy před první, kterou obrazovka má. */
+  readonly older = async (): Promise<void> => {
+    const { messages, hasOlder, loading, jobId } = this.current;
+    const first = messages?.[0];
+    if (!hasOlder || loading || messages === null || first === undefined) return;
+    const attempt = ++this.attempt;
+    this.set({ loading: true, failure: null });
+    try {
+      const older = await this.source.messages({ jobId, beforeId: first.id });
+      if (attempt === this.attempt) this.set({ messages: [...older, ...messages], hasOlder: older.length === ROOM_PAGE, loading: false });
+    } catch (failure) {
+      if (attempt === this.attempt) this.fail(failure);
+    }
+  };
+
+  private fail(failure: unknown): void {
+    this.set({ loading: false, failure: isRejection(failure) ? failure : networkFailure });
+  }
+
+  private set(change: Partial<RoomHistoryState>): void {
+    this.current = { ...this.current, ...change };
+    this.listeners.forEach((listener) => listener());
+  }
+}
+
+function isRejection(value: unknown): value is Rejection {
+  return typeof value === 'object' && value !== null && 'message' in value && 'code' in value;
+}

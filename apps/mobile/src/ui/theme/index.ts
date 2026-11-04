@@ -35,6 +35,7 @@ export {
   orbSizes,
   outlineWidths,
   progressSizes,
+  roomHeaderSizes,
   sheetSizes,
   stripSizes,
   switchSizes,

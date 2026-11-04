@@ -1,18 +1,20 @@
 <?php
 
-namespace App\Domain\Ai\Internal\Viewing;
+namespace App\Domain\Ai\Calls;
 
 use Illuminate\Support\Facades\Config;
 
 /**
- * Tajemství pryč ze záznamu volání, než ho někdo uvidí (eval report, `model:calls`). Kanonický
- * záznam hlavičky ani klíče nenese; může je ale zopakovat text, který do záznamu přišel zvenku
- * (chyba poskytovatele, výjimka transportu).
+ * Tajemství pryč z textu, než ho někdo uvidí nebo než se uloží: záznam volání (sloupec `error`,
+ * eval report, `model:calls`) i report eval sady s konzolí a souhrnem. Kanonický záznam hlavičky
+ * ani klíče nenese; může je ale zopakovat text, který přišel zvenku (chyba poskytovatele,
+ * výjimka transportu).
  *
  * Skryje hodnotu každého klíče z `config/ai.php`, jehož jméno končí na `key`, `token`, `secret`
  * nebo `password` (klíč nového poskytovatele tak pokryje sám), a hodnotu hlavičky
- * `Authorization` ve tvaru HTTP (`Authorization: Bearer …`). Hlavičky jednotlivých
- * poskytovatelů nese jen jejich transport; jejich hodnotou je klíč z konfigurace.
+ * `Authorization` ve tvaru HTTP (`Authorization: Bearer …`) i ve výpisu hlaviček jako pole
+ * (`"Authorization": ["Bearer …"]`). Hlavičky jednotlivých poskytovatelů nese jen jejich
+ * transport; jejich hodnotou je klíč z konfigurace. Opakovaná redakce text už nemění.
  */
 final class Secrets
 {
@@ -23,30 +25,39 @@ final class Secrets
 
     private const string SECRET_NAME = '/(^|_)(key|token|secret|password)$/i';
 
-    private const string AUTHORIZATION = '/\b((?:proxy-)?authorization["\']?\s*[:=]\s*["\']?)(?:(bearer|basic)\s+)?[^\s"\',;]+/i';
+    /**
+     * Jméno hlavičky, oddělovač (`:`, `=`, `=>`), u pole `[` s uvozovkou, volitelné schéma a hodnota.
+     * Pole jen s uvozovkou, aby maska `[skryto]` zůstala hodnotou a redakce se neopakovala.
+     */
+    private const string AUTHORIZATION = '/\b((?:proxy-)?authorization["\']?\s*(?:=>|[:=])\s*(?:\[\s*["\']|["\'])?)(?:(bearer|basic)\s+)?[^\s"\',;]+/i';
 
     /**
-     * @template TKey of array-key
+     * @template T of array<array-key, mixed>
      *
-     * @param  array<TKey, mixed>  $value
-     * @return array<TKey, mixed>
+     * @param  T  $value
+     * @return T
      */
     public static function redact(array $value): array
     {
         $secrets = self::configured(Config::array('ai'));
         array_walk_recursive($value, function (mixed &$item) use ($secrets): void {
             if (is_string($item)) {
-                $item = self::text($item, $secrets);
+                $item = self::mask($item, $secrets);
             }
         });
 
         return $value;
     }
 
+    public static function text(string $text): string
+    {
+        return self::mask($text, self::configured(Config::array('ai')));
+    }
+
     /**
      * @param  list<string>  $secrets
      */
-    private static function text(string $text, array $secrets): string
+    private static function mask(string $text, array $secrets): string
     {
         $text = str_replace($secrets, self::MASK, $text);
 

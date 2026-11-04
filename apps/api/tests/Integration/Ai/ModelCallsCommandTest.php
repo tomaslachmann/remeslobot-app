@@ -1,5 +1,6 @@
 <?php
 
+use App\Domain\Ai\Calls\ModelCalls;
 use App\Domain\Ai\FakeModel;
 use App\Domain\Ai\Message;
 use App\Domain\Ai\ModelFailed;
@@ -11,7 +12,10 @@ use App\Domain\Ai\Tool;
 use App\Domain\Ai\ToolCall;
 use App\Domain\Ai\ToolResult;
 use App\Domain\Ai\Usage;
+use App\Support\Tenancy\CompanyContext;
+use App\Support\Tenancy\Roles;
 use Illuminate\Support\Facades\Artisan;
+use Illuminate\Support\Facades\DB;
 use Tests\Support\CistaDatabaze;
 use Tests\Support\Firmy;
 use Tests\Support\ModelCallRecords;
@@ -103,6 +107,24 @@ it('čte jen pod RLS firmy záznamu: cizí firma ho nenajde, eval bez firmy neuk
         ->and(ModelCallRecords::all())->toHaveCount(2);
 });
 
+it('detail čte pod RLS: mimo kontext firmy ani v kontextu cizí firmy záznam nevidí', function () {
+    FakeModel::swap([Reply::withText('Dobrý den.')]);
+    $id = ModelCallRecords::callFor($this->a, 'dotaz A')->callId;
+
+    expect(ModelCalls::stored($id))->toBeNull()
+        ->and(CompanyContext::run($this->b->id, fn () => ModelCalls::stored($id)))->toBeNull()
+        ->and(CompanyContext::run($this->a->id, fn () => ModelCalls::stored($id))['request']['messages'][0]['content'][0]['text'] ?? null)->toBe('dotaz A');
+});
+
+it('přehled napříč firmami je úzká funkce: security definer, spustí ji jen aplikace', function () {
+    $function = 'model_call_overview(uuid,text,uuid,integer)';
+    $executes = fn (string $role) => DB::scalar('select has_function_privilege(?, ?, ?)', [$role, $function, 'execute']);
+
+    expect($executes(Roles::RETENTION))->toBeFalse()
+        ->and($executes(Roles::APP))->toBeTrue()
+        ->and(DB::scalar('select prosecdef from pg_proc where oid = ?::regprocedure', [$function]))->toBeTrue();
+});
+
 it('na výstupu nejsou klíče žádného poskytovatele ani hlavičky autorizace', function (string $key) {
     config([$key => 'tajny-klic-411-'.$key]);
     $secret = 'tajny-klic-411-'.$key;
@@ -116,6 +138,8 @@ it('na výstupu nejsou klíče žádného poskytovatele ani hlavičky autorizace
     [$status, $output] = modelCalls(['id' => $id ?? '']);
 
     expect($status)->toBe(0)
+        // Chyba je bez tajemství už v tabulce: po výměně klíče by ho redakce při čtení nepoznala.
+        ->and(ModelCallRecords::all()->sole()->error)->toBe('HTTP 401: klíč [skryto] neplatí; authorization: Bearer [skryto]')
         ->and($output)->not->toContain($secret)->not->toContain('docasny-token-411')
         ->toContain('Chyba: HTTP 401: klíč [skryto] neplatí; authorization: Bearer [skryto]')
         ->toContain('Mám klíč [skryto]?');

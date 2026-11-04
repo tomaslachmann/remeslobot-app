@@ -5,6 +5,7 @@ namespace App\Domain\Ai\Internal\Viewing;
 use App\Domain\Ai\Calls\CallOverview;
 use App\Domain\Ai\Calls\MicroUsd;
 use App\Domain\Ai\Calls\ModelCalls;
+use App\Domain\Ai\Calls\Secrets;
 use App\Support\Tenancy\CompanyContext;
 use Illuminate\Console\Command;
 use Illuminate\Support\Str;

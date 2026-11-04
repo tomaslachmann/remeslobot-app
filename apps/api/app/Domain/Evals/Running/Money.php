@@ -6,15 +6,11 @@ use App\Domain\Ai\Calls\MicroUsd;
 use InvalidArgumentException;
 
 /**
- * Převod mezi USD z příkazové řádky a mikro-USD, ve kterých počítá záznam volání.
+ * Převod USD z příkazové řádky na mikro-USD, ve kterých počítá záznam volání (zpět
+ * {@see MicroUsd::format()}).
  */
 final class Money
 {
-    public static function usd(int $microUsd): string
-    {
-        return MicroUsd::format($microUsd);
-    }
-
     /**
      * @throws InvalidArgumentException když `$usd` není kladné číslo
      */

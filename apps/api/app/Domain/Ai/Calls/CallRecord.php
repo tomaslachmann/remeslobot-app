@@ -5,7 +5,6 @@ namespace App\Domain\Ai\Calls;
 use App\Domain\Ai\Canonical\Codec;
 use App\Domain\Ai\Internal\Recording\ModelCall;
 use App\Domain\Ai\Internal\Recording\UsageState;
-use App\Domain\Ai\Internal\Viewing\Secrets;
 use App\Domain\Ai\Prompt;
 
 /**
@@ -20,7 +19,8 @@ final class CallRecord
 {
     /**
      * Sloupce záznamu z měření volání: všechno kromě firmy, retence a času (ty doplní zápis
-     * a databáze). `request` a `response` jsou kanonický JSON.
+     * a databáze). `request` a `response` jsou kanonický JSON beze změny (obnovuje se z nich
+     * tah); chyba je bez tajemství už při zápisu, aby v ní nezůstal klíč, který se pak vymění.
      *
      * @return array<string, mixed>
      */
@@ -29,16 +29,17 @@ final class CallRecord
         // I odpověď, která se nesmí použít: její tokeny a cena se utratily.
         $reply = $call->received();
         $usage = $call->usage();
+        $failure = $call->failure();
 
         return [
             'purpose' => $prompt->purpose,
             'provider' => $call->provider,
             'model' => $call->model,
-            'status' => $call->failure() === null ? 'ok' : 'failed',
+            'status' => $failure === null ? 'ok' : 'failed',
             'stop_reason' => $reply?->stopReason->value,
             'request' => Codec::toCanonical($prompt),
             'response' => $reply === null ? null : Codec::toCanonical($reply),
-            'error' => $call->failure()?->getMessage(),
+            'error' => $failure === null ? null : Secrets::text($failure->getMessage()),
             'input_tokens' => $usage->inputTokens ?? 0,
             'output_tokens' => $usage->outputTokens ?? 0,
             'cache_read_tokens' => $usage->cacheReadTokens ?? 0,

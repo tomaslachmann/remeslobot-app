@@ -5,6 +5,7 @@ use App\Domain\Ai\ModelFailed;
 use App\Domain\Ai\Prompt;
 use App\Domain\Ai\Reply;
 use App\Domain\Ai\Usage;
+use Illuminate\Support\Facades\Artisan;
 use Illuminate\Support\Facades\File;
 use Tests\Support\Evals\EvalRuns;
 
@@ -92,17 +93,31 @@ it('uloží volání i sady, kterou zastavil rozpočet', function () {
         ->and($report['interrupted'])->toBeNull();
 });
 
-it('spadlé volání export ukáže s chybou, ale bez klíčů a hlaviček autorizace', function () {
+it('spadlé volání: v reportu, exportu, na konzoli ani v souhrnu nejsou klíče ani hlavičky autorizace', function () {
     config(['ai.anthropic.api_key' => 'sk-ant-tajny-klic-411']);
-    $leak = 'HTTP 401: klíč sk-ant-tajny-klic-411 neplatí; Authorization: Bearer docasny-token-411';
+    $leak = 'HTTP 401: klíč sk-ant-tajny-klic-411 neplatí; Authorization: Bearer docasny-token-411; hlavičky {"Authorization": ["Bearer pole-token-411"]}';
+    $masked = 'HTTP 401: klíč [skryto] neplatí; Authorization: Bearer [skryto]; hlavičky {"Authorization": ["Bearer [skryto]"]}';
     FakeModel::swap([fn () => throw ModelFailed::because($leak), exportReply('Ahoj')]);
+    $markdown = $this->reports.'-summary.md';
 
-    $this->artisan('evals:run', ['--path' => $this->cases])->assertFailed();
+    $status = Artisan::call('evals:run', ['--path' => $this->cases, '--markdown' => $markdown]);
+    $console = Artisan::output();
+    $summary = File::get($markdown);
+    File::delete($markdown);
 
-    $raw = File::get(glob($this->reports.'/*.model-calls.json')[0]);
+    $written = implode("\n", array_map(File::get(...), glob($this->reports.'/*.json') ?: []));
     $call = exportedRun(EvalRuns::calls($this->reports), 'a', 1)['model_calls'][0];
-    expect($raw)->not->toContain('sk-ant-tajny-klic-411')->not->toContain('docasny-token-411')
-        ->and($call)->toMatchArray(['status' => 'failed', 'response' => null])
-        ->and($call['error'])->toBe('HTTP 401: klíč [skryto] neplatí; Authorization: Bearer [skryto]')
-        ->and(EvalRuns::report($this->reports)['cases'][0]['results'][0]['model_call_ids'])->toBe([$call['id']]);
+    $failed = EvalRuns::report($this->reports)['cases'][0]['results'][0];
+    expect($status)->toBe(1)
+        ->and(glob($this->reports.'/*.json'))->toHaveCount(2);
+    foreach (['sk-ant-tajny-klic-411', 'docasny-token-411', 'pole-token-411'] as $secret) {
+        expect($written)->not->toContain($secret)
+            ->and($console)->not->toContain($secret)
+            ->and($summary)->not->toContain($secret);
+    }
+    expect($call)->toMatchArray(['status' => 'failed', 'response' => null, 'error' => $masked])
+        ->and($failed['model_call_ids'])->toBe([$call['id']])
+        ->and($failed['failures'][0])->toContain($masked)
+        ->and($console)->toContain('klíč [skryto] neplatí')
+        ->and($summary)->toContain('klíč [skryto] neplatí');
 });

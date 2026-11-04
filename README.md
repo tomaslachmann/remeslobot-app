@@ -81,6 +81,9 @@ docker compose run --rm api php artisan evals:run [--model=…] [--case=…]
 
 Potřebuje `AI_DRIVER=anthropic` a `ANTHROPIC_API_KEY` v `apps/api/.env` (pro testy se používá `fake`, který nikam nevolá); report se uloží do `apps/api/storage/app/evals`. Přímé API je vývojová konfigurace; zpracování v EU není tímto nastavením zaručeno, pro pilot a produkci je potřeba zvolit odpovídající poskytování.
 
+Pro porovnání kandidátů v #333 lze v `apps/api/.env` zvolit `AI_DRIVER=azure` a `AI_MODEL=gpt-6-luna` a doplnit `AZURE_OPENAI_ENDPOINT`, `AZURE_OPENAI_DEPLOYMENT` a `AZURE_OPENAI_API_KEY`. Název nasazení se posílá do Azure, zatímco ID modelu slouží k určení schopností a ceny; region a Data Zone EU musí odpovídat zřízenému nasazení. Pro Mistral použijte `AI_DRIVER=mistral`, `AI_MODEL=mistral-small-2603` a `MISTRAL_API_KEY`; volání jde na regionální EU endpoint. Pro modely bez sazeb v `ai.prices` report ponechá cenu neznámou (`?`), takže před porovnáním nákladů je potřeba doplnit ověřený ceník. Noční GitHub workflow je nadále nastavené pro Anthropic; ostatní evaly se spouštějí ručně.
+
+
 Kontroly repa ve `scripts/` jsou v TypeScriptu a Node 24 je spouští bez build kroku (type stripping); testy a typy kontrol běží v `pnpm test` a `pnpm typecheck`. Lokálně:
 
 - `node scripts/check-file-length.ts`: délka zdrojových souborů v celém repu (index i nové nesledované soubory) mimo `docs/design/`, `node_modules` a `apps/api/vendor/`; navíc se neberou migrace a konfigurace Laravelu (`apps/api/database/migrations/`, `apps/api/config/`) a generovaný `packages/contracts/src/schema.ts` (výjimky s důvodem v `scripts/file-length-exceptions.json`),

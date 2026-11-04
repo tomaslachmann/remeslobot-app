@@ -44,6 +44,7 @@ final readonly class OpenAiTranslator implements Translator
         private string $model,
         private int $maxTokens,
         private Images $images,
+        private ?string $deployment = null,
     ) {}
 
     /**
@@ -54,7 +55,7 @@ final readonly class OpenAiTranslator implements Translator
         $reasoning = ReasoningModes::param($this->model, $prompt->thinking, $prompt->effort);
         $instructions = implode("\n\n", [...self::prefixTexts($prompt), ...($prompt->system === '' ? [] : [$prompt->system])]);
         $body = array_filter([
-            'model' => $this->model,
+            'model' => $this->deployment ?? $this->model,
             'instructions' => $instructions === '' ? null : $instructions,
             'input' => $this->items($prompt->messages),
             'tools' => $prompt->tools === [] ? null : array_map(self::tool(...), $prompt->tools),

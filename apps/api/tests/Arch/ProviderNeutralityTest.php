@@ -14,10 +14,11 @@ const PROVIDER_KEYS = [
     'ephemeral', 'prompt_cache_retention', 'cache_creation',
 ];
 
-/** Adresáře formátu API vůči `app/`. Od #110 přibude `Domain/Ai/Internal/ChatCompletions`. */
+/** Adresáře formátu API vůči `app/`. Každý podporovaný formát má vlastní adresář. */
 const FORMAT_DIRECTORIES = [
     'Domain/Ai/Internal/AnthropicMessages/',
     'Domain/Ai/Internal/OpenAiResponses/',
+    'Domain/Ai/Internal/ChatCompletions/',
 ];
 
 /**

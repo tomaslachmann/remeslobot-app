@@ -11,6 +11,8 @@ use App\Domain\Ai\Internal\Recording\ModelCall;
 use App\Domain\Ai\Internal\Recording\Pricing;
 use App\Domain\Ai\Internal\Recording\RecordingModel;
 use App\Domain\Ai\Internal\Transport\Anthropic\AnthropicDriver;
+use App\Domain\Ai\Internal\Transport\Azure\AzureDriver;
+use App\Domain\Ai\Internal\Transport\Mistral\MistralDriver;
 use Illuminate\Console\Scheduling\Schedule;
 use Illuminate\Contracts\Foundation\Application;
 use Illuminate\Support\Facades\Config;
@@ -29,7 +31,7 @@ final class AiServiceProvider extends ServiceProvider
         $this->app->singleton(FakeModel::class, fn () => new FakeModel);
 
         // Nový poskytovatel = nový ovladač u svého transportu a řádek tady.
-        $this->app->tag([AnthropicDriver::class, FakeDriver::class], Drivers::TAG);
+        $this->app->tag([AnthropicDriver::class, AzureDriver::class, MistralDriver::class, FakeDriver::class], Drivers::TAG);
         $this->app->bind(Drivers::class, fn (Application $app) => new Drivers($app->tagged(Drivers::TAG)));
 
         $this->app->bind(Pricing::class, function (): Pricing {

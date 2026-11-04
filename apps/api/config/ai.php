@@ -39,6 +39,26 @@ return [
         'max_retries' => (int) env('AI_ANTHROPIC_MAX_RETRIES', 2),
     ],
 
+    // Eval přes Azure Responses: model je ID rodiny, deployment je jméno nasazení na Azure.
+    'azure' => [
+        'api_key' => env('AZURE_OPENAI_API_KEY'),
+        'endpoint' => env('AZURE_OPENAI_ENDPOINT'),
+        'deployment' => env('AZURE_OPENAI_DEPLOYMENT'),
+        'timeout' => (int) env('AI_AZURE_TIMEOUT', 60),
+        'connect_timeout' => (int) env('AI_AZURE_CONNECT_TIMEOUT', 5),
+        'read_timeout' => (int) env('AI_AZURE_READ_TIMEOUT', 30),
+        'max_retries' => (int) env('AI_AZURE_MAX_RETRIES', 2),
+    ],
+
+    'mistral' => [
+        'api_key' => env('MISTRAL_API_KEY'),
+        'base_url' => env('AI_MISTRAL_BASE_URL', 'https://api.eu.mistral.ai'),
+        'timeout' => (int) env('AI_MISTRAL_TIMEOUT', 60),
+        'connect_timeout' => (int) env('AI_MISTRAL_CONNECT_TIMEOUT', 5),
+        'read_timeout' => (int) env('AI_MISTRAL_READ_TIMEOUT', 30),
+        'max_retries' => (int) env('AI_MISTRAL_MAX_RETRIES', 2),
+    ],
+
     // Záznam volání modelu: obsahuje vstup a výstup (osobní údaje), proto krátká retence,
     // nejvýš 30 dní (ADR 0035, 0040). Datum vzniku i konec retence počítá databáze; delší
     // retenci odmítne a chyba zápisu se nahlásí.

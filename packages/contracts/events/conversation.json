@@ -9,7 +9,7 @@
   ],
   "$defs": {
     "turn_event": {
-      "description": "Průběh odpovědi parťáka v tahu turn_id: text po kouscích (text_delta), konec volání modelu (done) nebo selhání (error) ze slovníku událostí modelu. Rozepsaný text platí, dokud nepřijde error; celá odpověď pak přijde jako záznam rozhovoru (entry_added) se stejným turn_id a průběžný text tahu nahradí. Stream je jen náhled: když gateway zprávu nepřevezme, relé zbytek textu nepošle a konec (done nebo error) zkusí poslat jednou, takže stream může skončit i bez done; konec tahu pak aplikace pozná podle záznamů se stejným turn_id.",
+      "description": "Průběh odpovědi parťáka v tahu turn_id: text po kouscích (text_delta), konec volání modelu (done) nebo selhání (error) ze slovníku událostí modelu. Rozepsaný text platí, dokud nepřijde error; celá odpověď pak přijde jako záznam rozhovoru (entry_added) se stejným turn_id a průběžný text tahu nahradí. Stream je jen náhled: když gateway zprávu nepřevezme nebo ji převezme pozdě (předání trvá déle než limit relé), relé zbytek textu nepošle a konec (done nebo error) zkusí poslat jednou, takže stream může skončit i bez done; konec tahu pak aplikace pozná podle záznamů se stejným turn_id.",
       "type": "object",
       "properties": {
         "type": { "const": "turn_event" },

@@ -80,8 +80,8 @@ final class Actions
     }
 
     /**
-     * Úspěšný výsledek příkazu typu `$type`, který aktér pod klíčem `$idempotencyKey` už provedl
-     * a jehož vstup obsahuje `$input` (část vstupu, kterou určil volající), nebo `null`. Nic
+     * Konečný výsledek příkazu typu `$type` (úspěch nebo konflikt verze), jehož vstup obsahuje
+     * `$input` (část vstupu, kterou určil volající), nebo `null`. Nic
      * neprovede ani nezapíše a zámek klíče nebere. Na rozdíl od {@see self::completed()} vstup
      * porovná: klíč, který patří jinému příkazu, je `IdempotencyKeyConflict` jako při přehrání
      * v {@see self::run()}. Slouží požadavku z telefonu, který před akcí čeká na něco mimo

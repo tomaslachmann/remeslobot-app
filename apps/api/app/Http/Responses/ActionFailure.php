@@ -36,8 +36,14 @@ final class ActionFailure
     public static function from(ExpectsVersion $action, Result $result): JsonResponse
     {
         return $result->outcome === Outcome::Conflict
-            ? response()->json(['code' => self::code($result), 'message' => self::CONFLICT_MESSAGE], 409)
+            ? self::versionConflict()
             : response()->json(['code' => self::code($result), 'message' => (string) $result->reason], 422);
+    }
+
+    /** Konečný konflikt verze, i při přehrání před opětovným načtením vstupu akce. */
+    public static function versionConflict(): JsonResponse
+    {
+        return response()->json(['code' => Outcome::Conflict->value, 'message' => self::CONFLICT_MESSAGE], 409);
     }
 
     /**

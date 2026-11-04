@@ -31,3 +31,17 @@ it('kontroler, který klíč vezme, projde a odmítnutí před zápisem klíč n
         ->assertOk()->assertExactJson(['key' => '019a4f6e-8b7a-7c3d-9e2f-1a2b3c4d5e70']);
     $this->putJson('/api/test-rejects-early', [], IdempotencyKey::header())->assertUnprocessable()->assertJsonPath('code', 'owner_required');
 });
+
+it('stream převezme klíč před vrácením odpovědi, ne až při odesílání', function () {
+    Route::put('/api/test-stream-key-before', function (Request $request) {
+        $key = RequireIdempotencyKey::key($request);
+
+        return response()->stream(fn () => print ($key));
+    })->middleware('idempotent');
+    Route::put('/api/test-stream-key-late', fn (Request $request) => response()->stream(fn () => print (RequireIdempotencyKey::key($request))))
+        ->middleware('idempotent');
+
+    $this->putJson('/api/test-stream-key-before', [], IdempotencyKey::header('019a4f6e-8b7a-7c3d-9e2f-1a2b3c4d5e70'))
+        ->assertOk()->assertStreamedContent('019a4f6e-8b7a-7c3d-9e2f-1a2b3c4d5e70');
+    $this->putJson('/api/test-stream-key-late', [], IdempotencyKey::header())->assertStatus(500);
+});

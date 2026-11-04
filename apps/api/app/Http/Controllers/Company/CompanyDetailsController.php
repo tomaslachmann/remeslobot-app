@@ -43,8 +43,8 @@ final class CompanyDetailsController extends Controller
      * Subjekt, který registr nevede, je odmítnutí `not_in_register`, zaniklý `business_ceased`
      * a registr, který neodpovídá, `register_unavailable`: pak zbývají údaje řečené ručně.
      * Zastaralá verze je 409. Opakování hotového požadavku se stejným `Idempotency-Key` (stejné
-     * IČO a verze) se registru neptá a údaje znovu nezapíše; vrátí aktuální údaje firmy, které
-     * mezitím mohl změnit jiný telefon.
+     * IČO a verze) se registru neptá a údaje znovu nezapíše; úspěšné vrátí aktuální údaje firmy,
+     * které mezitím mohl změnit jiný telefon, a konflikt vrátí znovu 409.
      *
      * @throws Rejection|InvalidIco|RegisterRejected
      */
@@ -54,8 +54,9 @@ final class CompanyDetailsController extends Controller
         $ico = Ico::parse($request->string('ico')->value());
         $version = $request->integer('version');
         $key = RequireIdempotencyKey::key($request);
-        if ($actions->completedWith(self::actor($request, $company), ConfirmCompanyDetails::class, $key, ConfirmCompanyDetails::fromRegisterInput($ico, $version)) !== null) {
-            return self::current($company);
+        $completed = $actions->completedWith(self::actor($request, $company), ConfirmCompanyDetails::class, $key, ConfirmCompanyDetails::fromRegisterInput($ico, $version));
+        if ($completed !== null) {
+            return $completed->ok() ? self::current($company) : ActionFailure::versionConflict();
         }
         $details = CompanyDetails::fromRegister($search->registered($ico->value));
 

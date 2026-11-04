@@ -92,6 +92,9 @@ function approvedActionClasses(): array
         'App\Domain\Rooms\Outbound\Settings\SetWeekendReminders' => $always,
         'App\Domain\Steps\Actions\RecordStep' => $free,
         'App\Domain\Steps\Actions\UpdateStepResult' => $free,
+        // Předplatné (#317): vzniká s firmou jako ostatní kroky registrace, období platby je nastavení firmy.
+        'App\Domain\Subscriptions\Actions\ChooseBillingPeriod' => $settings,
+        'App\Domain\Subscriptions\Actions\StartSubscription' => $always,
     ];
 }
 

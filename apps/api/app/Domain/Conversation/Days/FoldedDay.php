@@ -2,7 +2,7 @@
 
 namespace App\Domain\Conversation\Days;
 
-use App\Domain\Conversation\Things;
+use App\Domain\Conversation\Things\Things;
 use App\Support\Time\LocalDate;
 use Carbon\CarbonImmutable;
 

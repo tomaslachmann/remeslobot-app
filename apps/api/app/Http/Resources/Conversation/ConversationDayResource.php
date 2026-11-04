@@ -9,9 +9,9 @@ use Illuminate\Http\Resources\Json\JsonResource;
 
 /**
  * Jeden den rozhovoru (den je stránka): den firmy a jeho záznamy v pořadí rozhovoru. Nad ním
- * předchozí den složený do jednoho řádku (`previous_day.line`, „středa · 9 věcí“; `null`, když
- * v něm žádná věc nebyla) a u dneška jedna věta o tom, co se změnilo od Minule
- * (`changes.sentence`; `null` u jiného dne a dokud aplikace Minule nikdy neposunula).
+ * poslední dřívější den s věcmi složený do jednoho řádku (`previous_day.line`, „pátek · 5 věcí“;
+ * `null`, když takový není) a u dneška jedna věta o tom, co se změnilo (`changes.sentence`; od
+ * Minule, bez něj od začátku dneška, kdy `seen_seq` a `seen_on` jsou null; u jiného dne `null`).
  *
  * @property ConversationPage $resource
  */
@@ -19,7 +19,7 @@ final class ConversationDayResource extends JsonResource
 {
     public static $wrap = null;
 
-    /** @return array{date: string, entries: AnonymousResourceCollection<int, ConversationEntryResource>, previous_day: array{date: string, things: int, line: string}|null, changes: array{seen_seq: int, seen_on: string, things: int, waiting: int, sentence: string}|null} */
+    /** @return array{date: string, entries: AnonymousResourceCollection<int, ConversationEntryResource>, previous_day: array{date: string, things: int, line: string}|null, changes: array{seen_seq: int|null, seen_on: string|null, things: int, waiting: int, sentence: string}|null} */
     public function toArray(Request $request): array
     {
         $page = $this->resource;
@@ -32,7 +32,7 @@ final class ConversationDayResource extends JsonResource
             'previous_day' => $previous === null ? null : ['date' => (string) $previous->date, 'things' => $previous->things, 'line' => $previous->line()],
             'changes' => $changes === null ? null : [
                 'seen_seq' => $changes->seenSeq,
-                'seen_on' => (string) $changes->seenOn,
+                'seen_on' => $changes->seenOn === null ? null : (string) $changes->seenOn,
                 'things' => $changes->things,
                 'waiting' => $changes->waiting,
                 'sentence' => (string) $page->changeSentence,

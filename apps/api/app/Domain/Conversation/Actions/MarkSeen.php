@@ -16,11 +16,11 @@ use App\Support\Tenancy\UserContext;
 use LogicException;
 
 /**
- * Řemeslník viděl svůj rozhovor po záznam `seq` (CONTEXT: Minule). Volá ho {@see Conversation}.
+ * Řemeslník viděl na obrazovce svůj rozhovor po záznam `seq` (CONTEXT: Minule; zakladatel
+ * 4. 11. 2026 v #220: Minule je poslední záznam, který skutečně viděl). Volá ho {@see Conversation}.
  * Minule se posouvá jen dopředu: starší `seq` (pozdě doručený požadavek z druhého telefonu) nic
  * nezmění. Stejné `seq` posune jen čas, kdy řemeslník rozhovor viděl (otevřel aplikaci a nic
- * nového nebylo). `seq`, který v rozhovoru ještě není, je odmítnutí `unknown_seq`. Kdy aplikace
- * Minule posune, rozhoduje ona.
+ * nového nebylo). `seq`, který v rozhovoru ještě není, je odmítnutí `unknown_seq`.
  *
  * Třída rizika: zápis bez dopadu ven (`Free`); strana zákazníka do rozhovoru řemeslníka nesahá
  * nikdy (`CustomerNever`).

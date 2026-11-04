@@ -13,6 +13,7 @@ use App\Domain\Conversation\Actions\MarkSeen;
 use App\Domain\Conversation\Changes\ChangeSentence;
 use App\Domain\Conversation\Changes\ChangesSinceSeen;
 use App\Domain\Conversation\Days\FoldedDay;
+use App\Domain\Conversation\Things\Things;
 use App\Support\Tenancy\UserContext;
 use App\Support\Time\LocalDate;
 
@@ -60,23 +61,33 @@ final readonly class Conversation
     }
 
     /**
-     * Den rozhovoru uživatele z kontextu, jak ho řemeslník otevře: záznamy dne, předchozí den
-     * složený do řádku a u dneška firmy věta o změnách od Minule ({@see ConversationPage}).
+     * Den rozhovoru uživatele z kontextu, jak ho řemeslník otevře: záznamy dne, nad nimi poslední
+     * dřívější den s věcmi složený do řádku a u dneška firmy věta o změnách ({@see ConversationPage}).
+     * Bez `$date` je to dnešek firmy; dnešek se počítá jednou, aby stránka i věta mluvily o témže dni.
      */
-    public function page(LocalDate $date): ConversationPage
+    public function page(?LocalDate $date = null): ConversationPage
     {
         $today = $this->today();
-        $changes = $date->compare($today) === 0 ? $this->changes->find() : null;
+        $date ??= $today;
+        $changes = $date->compare($today) === 0 ? $this->changes->find($today) : null;
 
-        return new ConversationPage($this->day($date), $this->folded($date->previous()), $changes, $changes === null ? null : $this->sentence->say($changes, $today));
+        return new ConversationPage($this->day($date), $this->foldedBefore($date), $changes, $changes === null ? null : $this->sentence->say($changes, $today));
     }
 
-    /** Den složený do jednoho řádku, nebo `null`, když v něm žádná věc nebyla ({@see Things}). */
-    public function folded(LocalDate $date): ?FoldedDay
+    /**
+     * Poslední den před `$date`, kdy v rozhovoru byla nějaká věc ({@see Things}), složený do
+     * jednoho řádku; `null`, když žádný takový není (zakladatel 4. 11. 2026 v #220: prázdný
+     * včerejšek nahradí poslední den, kdy něco bylo).
+     */
+    public function foldedBefore(LocalDate $date): ?FoldedDay
     {
-        $things = $this->things->count(ConversationEntry::query()->where('user_id', UserContext::active())->where('local_date', (string) $date));
+        $things = $this->things->only(ConversationEntry::query()->where('user_id', UserContext::active()));
+        $last = (clone $things)->where('local_date', '<', (string) $date)->max('local_date');
+        if (! is_string($last)) {
+            return null;
+        }
 
-        return $things === 0 ? null : new FoldedDay($date, $things);
+        return new FoldedDay(LocalDate::fromString($last), $things->where('local_date', $last)->count());
     }
 
     /** Záznamy jednoho dne rozhovoru uživatele z kontextu, v pořadí rozhovoru (den je stránka). */

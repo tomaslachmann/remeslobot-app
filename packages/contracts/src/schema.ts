@@ -100,10 +100,14 @@ export interface paths {
         /**
          * Jeden den rozhovoru (den je stránka) se záznamy v pořadí rozhovoru
          * @description Bez `date` je to dnešek firmy (v jejím časovém pásmu); odpověď vždy říká, který den vrací.
-         *     Předchozí den firmy je složený do jednoho řádku `previous_day.line` („středa · 9 věcí“).
-         *     U dneška je v `changes.sentence` jedna věta o tom, co se změnilo od Minule (od `seq`, které
-         *     aplikace naposledy poslala na `PUT …/conversation/seen`); dokud ho nikdy neposlala, je
-         *     `changes` null.
+         *     Nad stránkou je v `previous_day` poslední dřívější den, kdy byla nějaká věc, složený do
+         *     jednoho řádku (`line`, třeba „pátek · 5 věcí“); `null`, když takový den není. Věc je každý
+         *     záznam, který nenapsal řemeslník sám.
+         *
+         *     U dneška je v `changes.sentence` jedna věta o tom, co se změnilo: od Minule (`seen_seq`,
+         *     poslední záznam, který řemeslník viděl na obrazovce, poslaný na `PUT …/conversation/seen`),
+         *     a dokud Minule není, od začátku dneška (`seen_seq` i `seen_on` jsou null). `waiting` jsou
+         *     všechny otevřené návrhy z rozhovoru, i starší. U jiného dne je `changes` null.
          */
         get: operations["companies.conversation.day"];
         put?: never;
@@ -167,11 +171,14 @@ export interface paths {
         };
         get?: never;
         /**
-         * Řemeslník viděl svůj rozhovor po záznam `seq` (Minule)
-         * @description Od tohoto záznamu se počítá věta o změnách v `GET …/conversation/day`. Kdy ho poslat (po
-         *     otevření aplikace, po dočtení dne), rozhoduje aplikace. Minule se posouvá jen dopředu:
-         *     starší `seq` nic nezmění a odpověď vrátí to platné. `seq`, který v rozhovoru není, je
-         *     odmítnutí `unknown_seq`.
+         * Řemeslník viděl na obrazovce svůj rozhovor po záznam `seq` (Minule)
+         * @description Aplikace posílá `seq` posledního záznamu, který řemeslník skutečně viděl na obrazovce, ne
+         *     okamžik otevření: když aplikaci jen otevře a hned zavře, věta o změnách v
+         *     `GET …/conversation/day` ho příště upozorní znovu. Minule se posouvá jen dopředu: starší
+         *     `seq` nic nezmění a odpověď vrátí to platné. `seq`, který v rozhovoru není, je odmítnutí
+         *     `unknown_seq`.
+         *
+         *     TODO(#171): obrazovka rozhovoru posílá `seq` posledního záznamu, který byl vidět na obrazovce.
          */
         put: operations["companies.conversation.seen"];
         post?: never;
@@ -492,8 +499,8 @@ export interface components {
                 line: string;
             } | null;
             changes: {
-                seen_seq: number;
-                seen_on: string;
+                seen_seq: number | null;
+                seen_on: string | null;
                 things: number;
                 waiting: number;
                 sentence: string;
@@ -652,7 +659,7 @@ export interface components {
         };
         /**
          * SeenRequest
-         * @description Kam řemeslník v rozhovoru dočetl: `seq` posledního záznamu, který aplikace ukázala.
+         * @description Kam řemeslník v rozhovoru dočetl: `seq` posledního záznamu, který viděl na obrazovce (ne otevření aplikace).
          */
         SeenRequest: {
             seq: number;

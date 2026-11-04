@@ -459,17 +459,22 @@ _Kód_: Conversation
 _Avoid_: chat, vlákno, thread
 
 **Záznam rozhovoru**:
-Jedna věc v rozhovoru řemeslníka s parťákem: zpráva řemeslníka, odpověď parťáka, blok, nebo místo, kde se v rozhovoru objevil návrh či krok. Každý člen firmy má vlastní rozhovor; zákazník do něj nikdy nepíše. Rozhovor se čte po dnech firmy.
+Jedna položka rozhovoru řemeslníka s parťákem: zpráva řemeslníka, odpověď parťáka, blok, nebo místo, kde se v rozhovoru objevil návrh či krok. Každý člen firmy má vlastní rozhovor; zákazník do něj nikdy nepíše. Rozhovor se čte po dnech firmy.
 _Kód_: ConversationEntry
 _Avoid_: zpráva (ta je v místnosti), message, post
 
+**Věc**:
+Co udělala Bára: každý záznam rozhovoru, který nenapsal řemeslník sám (odpověď parťáka, návrh, krok). Zprávy řemeslníka se nepočítají.
+_Kód_: Things
+_Avoid_: akce, událost
+
 **Složený den**:
-Den rozhovoru v jednom řádku: den v týdnu a počet věcí („středa · 9 věcí“). Nad dneškem se tak složí včerejšek podle dne firmy; den bez věcí se neskládá. Věcí je záznam rozhovoru, který nenapsal řemeslník sám (odpověď parťáka, blok, návrh, krok).
+Den rozhovoru složený do jednoho řádku: den v týdnu a počet věcí („středa · 9 věcí“). Nad dneškem se tak složí poslední den, kdy něco bylo.
 _Kód_: FoldedDay
 _Avoid_: souhrn dne
 
 **Minule**:
-Do kterého záznamu řemeslník svůj rozhovor naposledy viděl a kdy. Od něj parťák po otevření aplikace jednou větou řekne, co se změnilo („Od včera se stalo 9 věcí, 3 čekají na tebe.“). Posouvá ho aplikace, jen dopředu; každý člen firmy má svoje.
+Poslední záznam, který řemeslník ve svém rozhovoru skutečně viděl na obrazovce, a kdy to bylo. Od něj parťák po otevření aplikace jednou větou řekne, co se změnilo od minula; když řemeslník aplikaci jen otevře a hned zavře, příště ho upozorní znovu.
 _Kód_: ConversationRead
 _Avoid_: přečteno, last seen
 

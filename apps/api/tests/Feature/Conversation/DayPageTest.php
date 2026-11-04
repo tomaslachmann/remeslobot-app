@@ -11,8 +11,9 @@ use Tests\Support\Firmy;
 use Tests\Support\Kontrakt;
 
 /*
- * Šev 1 (#220): den rozhovoru je stránka a předchozí den firmy se nad ní složí do jednoho řádku
- * („středa · 9 věcí“). Věc je záznam, který nenapsal řemeslník sám. Den určuje pásmo firmy.
+ * Šev 1 (#220): den rozhovoru je stránka a poslední dřívější den s věcmi se nad ní složí do
+ * jednoho řádku („středa · 9 věcí“). Věc je záznam, který nenapsal řemeslník sám. Den určuje
+ * pásmo firmy (zakladatel 4. 11. 2026).
  */
 
 beforeEach(function () {
@@ -45,13 +46,15 @@ it('nad dneškem je včerejšek složený do jednoho řádku; zprávy řemeslní
     expect(dayPage($this, '2026-11-04')->json('previous_day'))->toBe(['date' => '2026-11-03', 'things' => 2, 'line' => 'úterý · 2 věci']);
 });
 
-it('prázdný včerejšek se nesloží a dřívější den za něj nenastoupí', function () {
+it('prázdný včerejšek nahradí poslední den, kdy něco bylo; den jen se zprávami řemeslníka se nepočítá', function () {
     $this->travelTo('2026-11-04 09:00:00');
     Conversations::assistantTexts(Firmy::find($this->company), $this->userId, 4);
-    $this->travelTo('2026-11-06 09:00:00');
+    $this->travelTo('2026-11-05 09:00:00');
+    $this->withToken($this->token)->putJson("/api/companies/{$this->company}/conversation/messages/".Str::uuid7(), ['text' => 'Jen já.'])->assertOk();
+    $this->travelTo('2026-11-07 09:00:00');
 
-    expect(dayPage($this)->json('previous_day'))->toBeNull()
-        ->and(dayPage($this, '2026-11-05')->json('previous_day'))->toBe(['date' => '2026-11-04', 'things' => 4, 'line' => 'středa · 4 věci']);
+    expect(dayPage($this)->json('previous_day'))->toBe(['date' => '2026-11-04', 'things' => 4, 'line' => 'středa · 4 věci'])
+        ->and(dayPage($this, '2026-11-04')->json('previous_day'))->toBeNull();
 });
 
 it('řádek má správný tvar po číslovce', function (int $things, string $line) {

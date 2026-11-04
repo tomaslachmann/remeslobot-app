@@ -66,7 +66,7 @@ it('Minule má každý člen firmy svoje: moje posunutí kolegovi větu nezměn�
     $this->withToken($colleagueToken)->putJson("/api/companies/{$company}/conversation/seen", ['seq' => 1])
         ->assertStatus(422)->assertJsonPath('code', 'unknown_seq');
 
-    $this->withToken($colleagueToken)->getJson("/api/companies/{$company}/conversation/day")->assertOk()->assertJsonPath('changes', null);
+    $this->withToken($colleagueToken)->getJson("/api/companies/{$company}/conversation/day")->assertOk()->assertJsonPath('changes.seen_seq', null);
     $this->withToken($token)->getJson("/api/companies/{$company}/conversation/day")->assertOk()->assertJsonPath('changes.seen_seq', 1);
     expect(visibleReads($company, $colleague->id))->toBe(0)->and(visibleReads($company, $owner->id))->toBe(1);
 });

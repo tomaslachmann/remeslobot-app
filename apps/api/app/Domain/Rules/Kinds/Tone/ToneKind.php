@@ -10,10 +10,8 @@ use App\Domain\Rules\Scopes\Person\PersonScopeType;
 /**
  * Tón a oslovení zákazníka (#259, #408): volná věta pro model („tykám zákazníkům“), ne vynucený
  * druh. Platí pro firmu, nebo pro jednoho člověka (zakladatel 4. 11. 2026: „Firma i člověk“);
- * dohoda pro člověka přebije firemní. Bez dohody platí výchozí vykání.
- *
- * TODO(#408): tah čte tón odsud (firma do vrstvy firmy, člověk do vrstvy subjektu) a věta
- * „Zákazníkovi vykáš.“ z instrukcí režimu customer zmizí; do té doby je výchozí věta na obou místech.
+ * dohoda pro člověka přebije firemní. Bez dohody platí výchozí vykání. Tah ho čte
+ * jako data se zdrojem (`ToneBrief`, #408): firmu do vrstvy firmy, člověka do vrstvy subjektu.
  */
 final readonly class ToneKind implements RuleKind
 {

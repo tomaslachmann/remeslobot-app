@@ -23,8 +23,9 @@ use LogicException;
  * Kontext tahu ve vrstvách 1–6 (návrh §1.2): deterministicky z režimu, firmy, subjektu a vstupů.
  *
  * 1. nástroje režimu ve stabilním pořadí; 2. sdílený systém (`constitution.md`); 3. instrukce
- * režimu a počet volání nástrojů v tahu ze stropu režimu; 4. firma, persona parťáka ({@see PersonaBrief}) a scénář ({@see Script}); 5. subjekt
- * ({@see TurnSubject::describe()}); 6. vstupy v obalu `{source, received_at, body}`. Vrstvy 2–4
+ * režimu a počet volání nástrojů v tahu ze stropu režimu; 4. firma, persona parťáka ({@see PersonaBrief}),
+ * tón firmy k zákazníkovi ({@see ToneBrief}) a scénář ({@see Script}); 5. subjekt
+ * ({@see TurnSubject::describe()}) a tón jen pro jeho člověka; 6. vstupy v obalu `{source, received_at, body}`. Vrstvy 2–4
  * jsou stabilní prefix, 5 proměnná část systému, 6 první zpráva rozhovoru. Obnovený tah kontext
  * neskládá znovu, bere ho ze záznamu volání modelu.
  */
@@ -47,6 +48,7 @@ final readonly class TurnContext
         private TurnTools $tools,
         private Script $script,
         private AssistantPersonas $personas,
+        private ToneBrief $tone,
     ) {}
 
     /** Čte ve firmě tahu z `CompanyContext::run()` volajícího. */
@@ -55,7 +57,7 @@ final readonly class TurnContext
         $mode = $this->modes->of($turn->mode);
 
         return new Prompt(
-            system: $subject->describe($turn, $inputs),
+            system: $this->subject($turn, $subject, $inputs),
             messages: [Message::user($inputs->envelopeJson())],
             purpose: Prompt::PURPOSE_TURN,
             tools: $this->definitions($turn->mode),
@@ -113,8 +115,16 @@ final readonly class TurnContext
     {
         $company = Company::query()->findOrFail($turn->companyId);
 
-        return "Firma: {$company->name}\n\n".PersonaBrief::of($this->personas->of($turn->companyId))."\n\nScénář:\n"
-            .$this->script->for($turn->companyId, $inputs->personId, $inputs->last()->source, $turn->startedAt);
+        return "Firma: {$company->name}\n\n".PersonaBrief::of($this->personas->of($turn->companyId))."\n\n".$this->tone->company()
+            ."\n\nScénář:\n".$this->script->for($turn->companyId, $inputs->personId, $inputs->last()->source, $turn->startedAt);
+    }
+
+    /** Vrstva 5: subjekt a dohoda o tónu jen pro jeho člověka, když nějaká platí. */
+    private function subject(AssistantTurn $turn, TurnSubject $subject, TurnInputs $inputs): string
+    {
+        $tone = $this->tone->person($inputs->personId);
+
+        return $subject->describe($turn, $inputs).($tone === null ? '' : "\n\n{$tone}");
     }
 
     private static function constitution(): string

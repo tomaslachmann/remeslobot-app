@@ -6,6 +6,7 @@ use App\Domain\Actions\Action;
 use App\Domain\Actions\ActionContext;
 use App\Domain\Actions\AggregateLookup;
 use App\Domain\Actions\AggregateVersion;
+use App\Domain\Actions\Ceiling\ConcernsCustomer;
 use App\Domain\Actions\LockedAggregate;
 use App\Domain\Actions\Risk\ConfirmUntilGranted\ConfirmUntilGranted;
 use App\Domain\Company\Company;
@@ -28,6 +29,7 @@ use App\Domain\Rooms\Outbound\Windows\MessageWindow;
 use App\Domain\Rooms\Outbound\Windows\MessageWindows;
 use App\Domain\Rooms\Outbound\Windows\WindowQuestion;
 use App\Domain\Rooms\Room;
+use App\Domain\Rooms\RoomCustomer;
 use App\Domain\Rooms\RoomMessage;
 use App\Domain\Rooms\RoomTimeline;
 use Carbon\CarbonImmutable;
@@ -58,7 +60,7 @@ use LogicException;
  * nebo `skipped`. Potvrzený pokus (`confirmed_at`: řemeslník řekl „pošli i tak“) stáří ani
  * přeověření znovu nezastaví; tiché hodiny a strop platí dál.
  */
-final readonly class ClaimMessage implements Action, ConfirmUntilGranted
+final readonly class ClaimMessage implements Action, ConcernsCustomer, ConfirmUntilGranted
 {
     /** Zpráva je ve frontě moc dlouho (e-mail po 24 h): rozhodne řemeslník („Poslat i tak?“). */
     public const string EXPIRED = 'expired';
@@ -67,6 +69,12 @@ final readonly class ClaimMessage implements Action, ConfirmUntilGranted
     public const string PAST_VALID_UNTIL = 'past_valid_until';
 
     public function __construct(public string $messageId) {}
+
+    /** Zákazník místnosti zprávy: pod stropem neprojde krok nad zprávou jiného zákazníka. */
+    public function customerId(): ?string
+    {
+        return RoomCustomer::ofMessage($this->messageId);
+    }
 
     public function handle(ActionContext $context): array
     {

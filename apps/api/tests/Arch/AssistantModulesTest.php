@@ -76,3 +76,35 @@ test('test větvení umí selhat na obcházkách z review', function (string $co
     'vnořený přístup' => ['if ($end->turn->mode === AssistantMode::Customer) {}'],
     'hodnota vlevo' => ['if (AssistantMode::Customer === $turn->mode) {}'],
 ]);
+
+/**
+ * Co nástroj parťáka nesmí: postavit si aktéra, nebo strop verdiktu nastavit či vyměnit (review
+ * #348 L2). Jedná jen s aktérem z `ToolRun::actor()`, pod stropem brány.
+ *
+ * @return array<string, string>
+ */
+function toolActorRules(): array
+{
+    return [
+        'továrna aktéra' => '~\bActor::[a-zA-Z]+\s*\(~',
+        'nový aktér' => '~\bnew\s+[A-Za-z\\\\]*Actor\s*\(~',
+        'strop verdiktu' => '~->under\s*\(~',
+    ];
+}
+
+test('nástroje parťáka aktéra nestaví a strop verdiktu nemění', function () {
+    $tools = array_filter([...PhpFiles::under('app'), ...PhpFiles::under('tests/Support')], fn (string $code) => preg_match('~implements[^{]*\bTurnTool\b~', $code) === 1);
+    $violations = array_keys(array_filter($tools, fn (string $code) => array_filter(toolActorRules(), fn (string $rule) => preg_match($rule, PhpFiles::withoutComments($code)) === 1) !== []));
+
+    expect($tools)->not->toBe([])
+        ->and($violations)->toBe([]);
+});
+
+test('test aktéra nástrojů umí selhat', function (string $code) {
+    expect(array_filter(toolActorRules(), fn (string $rule) => preg_match($rule, $code) === 1))->not->toBe([]);
+})->with([
+    'odebraný strop' => ['$this->actions->run($run->actor()->under(VerdictCeiling::explicit()), $action);'],
+    'vlastní parťák' => ['$this->actions->run(Actor::assistant($run->turn->companyId), $action);'],
+    'nový aktér' => ['$actor = new Actor(ActorKind::Assistant, $companyId);'],
+    'plné jméno' => ['$actor = new \\App\\Domain\\Actions\\Actor(ActorKind::Assistant, $companyId);'],
+]);

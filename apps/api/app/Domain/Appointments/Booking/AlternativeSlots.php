@@ -14,12 +14,17 @@ use App\Support\Time\Timezone;
 use Carbon\CarbonImmutable;
 
 /**
- * Jiné volné časy pro termín, který prohrál srážku (rozhodnutí zakladatele 3 v #27): první
- * volné místo v každém volném okně člena, nejvýš jedno za den, od lhůty, kterou by mělo nové
- * podržení teď (parťák nenabízí čas před lhůtou, rozhodnutí 2), na dva týdny dopředu. Volná okna
- * počítají s čekajícími i domluvenými termíny, takže sporný čas mezi nimi není. Délka je délka
- * zaměření, u práce délka první části. Konkrétní nabízené časy a dojezdy zpřesní #143. Výběr
- * časů (první místo v okně, nejvýš jeden za den, dva týdny) je moje rozhodnutí (implementace).
+ * Jiné volné časy pro termín, který prohrál srážku (rozhodnutí zakladatele 3 v #27), a odkud
+ * parťák s povolením oblasti bere jiný čas, který navrhne za řemeslníka (zakladatel 3. 11. 2026
+ * k PR #348): první volné místo v každém volném okně člena (#26), nejvýš jedno za den, od lhůty,
+ * kterou by mělo nové podržení teď (parťák nenabízí čas před lhůtou, rozhodnutí 2), na dva týdny
+ * dopředu. Volná okna počítají s čekajícími i domluvenými termíny, takže sporný čas mezi nimi
+ * není. Délka je délka zaměření, u práce délka první části. Výběr časů (první místo v okně, nejvýš
+ * jeden za den, dva týdny) je moje rozhodnutí (implementace).
+ *
+ * TODO(#143): vybírat podle vzdálenosti od domu a od ostatních zakázek toho dne (dojezdy), ne jen
+ * první volné místo v okně; zakladatel: „i podle vzdálenosti od domu/ostatbivh zakazek atd, proste
+ * idealni asistent“.
  *
  * Jiné časy jsou jen návrh v otázce: když je spočítat nejde (člen už není aktivní, kalendář
  * není nastavený nebo nemá napojené zdroje), otázka je nemá. Konzument kvůli nim neselže.

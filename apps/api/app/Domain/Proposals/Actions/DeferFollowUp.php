@@ -4,8 +4,10 @@ namespace App\Domain\Proposals\Actions;
 
 use App\Domain\Actions\Action;
 use App\Domain\Actions\ActionContext;
+use App\Domain\Actions\Ceiling\ConcernsCustomer;
 use App\Domain\Actions\Risk\ConfirmUntilGranted\ConfirmUntilGranted;
 use App\Domain\Proposals\Internal\FollowUpCommand;
+use App\Domain\Proposals\Internal\ProposalCustomer;
 use App\Support\Retry\Backoff;
 use Illuminate\Support\Facades\DB;
 use stdClass;
@@ -15,9 +17,15 @@ use stdClass;
  * návrh nezkoušel plánovač každou minutu ({@see FollowUpCommand}). Návrh bez naplánovaného
  * kroku nechá být.
  */
-final readonly class DeferFollowUp implements Action, ConfirmUntilGranted
+final readonly class DeferFollowUp implements Action, ConcernsCustomer, ConfirmUntilGranted
 {
     public function __construct(public string $proposalId) {}
+
+    /** Zákazník subjektu návrhu: pod stropem neprojde krok nad návrhem jiného zákazníka. */
+    public function customerId(): ?string
+    {
+        return ProposalCustomer::of($this->proposalId);
+    }
 
     public function handle(ActionContext $context): array
     {

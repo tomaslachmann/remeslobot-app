@@ -5,6 +5,7 @@ namespace App\Domain\Rooms\Outbound\Actions;
 use App\Domain\Actions\Action;
 use App\Domain\Actions\ActionContext;
 use App\Domain\Actions\AggregateLookup;
+use App\Domain\Actions\Ceiling\ConcernsCustomer;
 use App\Domain\Actions\Rejection;
 use App\Domain\Actions\Risk\ConfirmUntilGranted\ConfirmUntilGranted;
 use App\Domain\Company\Company;
@@ -24,6 +25,7 @@ use App\Domain\Rooms\Outbound\Settings\OutboundSettingsLock;
 use App\Domain\Rooms\Outbound\Windows\MessageWindows;
 use App\Domain\Rooms\Outbound\Windows\WindowQuestion;
 use App\Domain\Rooms\Room;
+use App\Domain\Rooms\RoomCustomer;
 use App\Domain\Rooms\RoomMessage;
 use Carbon\CarbonImmutable;
 
@@ -36,7 +38,7 @@ use Carbon\CarbonImmutable;
  * Režim „mluvím jen já“ pustí jen obsah, který smí ven bez řemeslníka (šablona předání,
  * schválená odpověď); jiný odmítne `silent_mode`.
  */
-final readonly class QueueMessage implements Action, ConfirmUntilGranted
+final readonly class QueueMessage implements Action, ConcernsCustomer, ConfirmUntilGranted
 {
     /** Okno na vrácení zprávy mailem a SMS. */
     public const int UNDO_SECONDS = 60;
@@ -55,6 +57,11 @@ final readonly class QueueMessage implements Action, ConfirmUntilGranted
         public ?string $proposalId = null,
         public ?string $approvedBy = null,
     ) {}
+
+    public function customerId(): ?string
+    {
+        return RoomCustomer::of($this->roomId);
+    }
 
     public function handle(ActionContext $context): array
     {

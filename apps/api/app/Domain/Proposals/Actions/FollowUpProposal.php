@@ -5,9 +5,11 @@ namespace App\Domain\Proposals\Actions;
 use App\Domain\Actions\Action;
 use App\Domain\Actions\ActionContext;
 use App\Domain\Actions\AggregateVersion;
+use App\Domain\Actions\Ceiling\ConcernsCustomer;
 use App\Domain\Actions\LockedAggregate;
 use App\Domain\Actions\Risk\ConfirmUntilGranted\ConfirmUntilGranted;
 use App\Domain\Proposals\FollowUps\FollowUps;
+use App\Domain\Proposals\Internal\ProposalCustomer;
 use App\Domain\Proposals\Proposal;
 use App\Domain\Proposals\ProposalStatus;
 
@@ -16,9 +18,15 @@ use App\Domain\Proposals\ProposalStatus;
  * mezitím někdo rozhodl, nebo krok, který už proběhl, nechá být. Krok se pak odplánuje,
  * takže proběhne nejvýš jednou.
  */
-final readonly class FollowUpProposal implements Action, ConfirmUntilGranted
+final readonly class FollowUpProposal implements Action, ConcernsCustomer, ConfirmUntilGranted
 {
     public function __construct(public string $proposalId) {}
+
+    /** Zákazník subjektu návrhu: pod stropem neprojde krok nad návrhem jiného zákazníka. */
+    public function customerId(): ?string
+    {
+        return ProposalCustomer::of($this->proposalId);
+    }
 
     public function handle(ActionContext $context): array
     {

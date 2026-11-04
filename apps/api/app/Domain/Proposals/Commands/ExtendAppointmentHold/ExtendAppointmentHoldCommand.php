@@ -14,7 +14,7 @@ final readonly class ExtendAppointmentHoldCommand extends AppointmentCommand
         return 'extend_appointment_hold';
     }
 
-    protected function action(string $appointmentId, int $version): Action
+    protected function action(string $appointmentId, int $version, array $related): Action
     {
         return new ExtendAppointmentHold($appointmentId, $version);
     }

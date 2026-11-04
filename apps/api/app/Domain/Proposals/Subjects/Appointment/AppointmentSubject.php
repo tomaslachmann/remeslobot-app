@@ -4,6 +4,7 @@ namespace App\Domain\Proposals\Subjects\Appointment;
 
 use App\Domain\Actions\AggregateLookup;
 use App\Domain\Appointments\Appointment;
+use App\Domain\Appointments\AppointmentCustomer;
 use App\Domain\Proposals\Subjects\ProposalSubject;
 
 /**
@@ -22,5 +23,10 @@ final readonly class AppointmentSubject implements ProposalSubject
     public function assertExists(string $id): void
     {
         AggregateLookup::find(Appointment::class, $id);
+    }
+
+    public function customerId(string $id): string
+    {
+        return AppointmentCustomer::ofAppointment($id);
     }
 }

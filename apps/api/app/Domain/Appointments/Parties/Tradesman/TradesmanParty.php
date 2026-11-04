@@ -20,7 +20,7 @@ final readonly class TradesmanParty implements Party
         return ActorKind::Tradesman->value;
     }
 
-    public function side(): Side
+    public function side(Actor $actor): Side
     {
         return Side::Tradesman;
     }
@@ -33,6 +33,11 @@ final readonly class TradesmanParty implements Party
     public function offersFromCalendar(): bool
     {
         return false;
+    }
+
+    public function decidesCollisions(): bool
+    {
+        return true;
     }
 
     public function authorize(Actor $actor, Job $job): void {}

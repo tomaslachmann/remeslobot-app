@@ -2,6 +2,7 @@
 
 namespace App\Domain\Proposals\Subjects;
 
+use App\Domain\Actions\Ceiling\ConcernsCustomer;
 use App\Domain\Proposals\ProposalsServiceProvider;
 use App\Support\Registry\Named;
 use Illuminate\Database\Eloquent\ModelNotFoundException;
@@ -19,4 +20,12 @@ interface ProposalSubject extends Named
      * @throws ModelNotFoundException ID není UUID, nebo patří jiné firmě (404)
      */
     public function assertExists(string $id): void;
+
+    /**
+     * Zákazník, kterého se subjekt týká ({@see ConcernsCustomer}): kroky systému nad návrhem ho
+     * deklarují, takže pod stropem neprojdou za jiného zákazníka. `null` = subjekt zákazníka nemá.
+     *
+     * @throws ModelNotFoundException ID není UUID, nebo patří jiné firmě (404)
+     */
+    public function customerId(string $id): ?string;
 }

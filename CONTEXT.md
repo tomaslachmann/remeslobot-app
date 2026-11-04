@@ -484,14 +484,14 @@ _Kód_: Room
 _Avoid_: vlákno, chat, thread, konverzace
 
 **Pravidlo**:
-Uložená dohoda: neměnná verze věty s původem, rozsahem a potvrzením řemeslníka; změna je nová verze, stará se ukončí. Pravidlo samo nic nespouští: kdy se ozvat, rozhoduje parťák v myslícím tahu. Katalog pravidel chování (signál → podmínka → akce) není.
+Jméno dohody v kódu: uložená dohoda jako neměnná verze věty s původem, rozsahem a potvrzením řemeslníka; změna je nová verze, stará se ukončí. V aplikaci a textech pro uživatele se mu říká dohoda. Pravidlo samo nic nespouští: kdy se ozvat, rozhoduje parťák v myslícím tahu. Katalog pravidel chování (signál → podmínka → akce) není.
 _Kód_: Rule, RuleVersion
-_Avoid_: spouštěč, automatizace, katalog pravidel, nastavení
+_Avoid_: pravidlo v UI (tam je to dohoda), spouštěč, automatizace, katalog pravidel, nastavení
 
 **Dohoda**:
-Věta řemeslníka, kterou se parťák řídí („nabídky urguj po pěti dnech“, „tchánovi nikdy nepřipomínej“), vždy s původem a rozsahem; konkrétnější rozsah vyhrává. Platí až po potvrzení řemeslníkem. Kód vynucuje jen čtyři druhy: nikdy nezahajuj zprávu, samostatnost pro oblast a rozsah, okno zahajovaných zpráv a čas porad. Ostatní dohody jsou věty, které parťák následuje, když přemýšlí; žádnou neodmítne slovy „tohle zatím neumím hlídat“.
+Věta řemeslníka, kterou se parťák řídí („nabídky urguj po pěti dnech“, „tchánovi nikdy nepřipomínej“), vždy s původem a rozsahem; konkrétnější rozsah vyhrává. Platí až po potvrzení řemeslníkem. Kód vynucuje jen čtyři druhy: nikdy nezahajuj zprávu, samostatnost pro oblast a rozsah, okno zahajovaných zpráv a čas porad. Ostatní dohody jsou věty, které parťák následuje, když přemýšlí; žádnou neodmítne slovy „tohle zatím neumím hlídat“. Dohoda, jejíž kroky řemeslník třikrát v řadě zahodí, se sama vypne a parťák to řekne. V aplikaci a textech pro uživatele se říká „dohoda“, v kódu zůstává `Rule`.
 _Kód_: Rule (`rules`, `rule_versions`)
-_Avoid_: nastavení, automatizace, pevná hranice
+_Avoid_: pravidlo (jen v kódu), nastavení, automatizace, pevná hranice
 
 **Scénář**:
 Co parťák smí zákazníkovi sám říct a udělat: otázky ze seznámení, potvrzené položky ceníku, volné časy z kalendáře a šablony potvrzení a urgencí. Cokoli mimo scénář předá řemeslníkovi.
@@ -514,7 +514,7 @@ _Kód_: RuleTemplate
 _Avoid_: preset, automatizace, spouštěč
 
 **Samostatnost**:
-Kolik smí parťák u jednoho druhu práce sám: zeptá se, udělá a řekne, nebo sama. Má rozsah jako dohoda, takže u jednoho člověka může platit jinak než ve firmě.
+Kolik smí parťák sám v jedné oblasti (termíny, peníze, zprávy) na jedné ze tří úrovní: zeptá se, udělá a řekne, nebo sama. O vyšší úroveň si parťák řekne s důkazem. Má rozsah jako dohoda, takže u jednoho člověka může platit jinak než ve firmě.
 _Kód_: AutonomyLevel
 _Avoid_: oprávnění, režim
 

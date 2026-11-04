@@ -12,6 +12,7 @@ status: superseded by ADR 0044 (z části, viz poznámka pod nadpisem)
 > - kanonická věta kódem,
 > - pravidla ticha jako stráže a test ticha v CI,
 > - idempotence.
+> - samovypnutí po třech zahozených krocích, teď u dohody (rozhodnutí zakladatele 4. 11. 2026: „Ponechat“).
 
 Proaktivita parťáka nestojí na pravidlech napsaných v kódu (navržený ADR 0027), ale na **pravidlech jako datech** každé firmy. Kód zná jen stavební kameny: signál (událost, uplynulý čas, stav), podmínku s ověřením reality, doménovou akci, rozsah a samostatnost. Konkrétní pravidlo („nabídky urguj po pěti dnech“, „tchánovi nikdy nepřipomínej“) je záznam s původem. Vzniká ze šablony oboru, z věty řemeslníka, nebo z návrhu parťáka, a platí vždy až po potvrzení řemeslníkem. Nechceme přidávat pravidla natvrdo pro každý obor a každý zvyk; řemeslníci se liší a pravidlo, které nejde změnit větou, je pro ně formulář navíc.
 

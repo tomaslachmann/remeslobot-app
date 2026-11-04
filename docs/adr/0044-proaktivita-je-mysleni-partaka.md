@@ -16,7 +16,7 @@ Parťák se ozývá, protože se nad věcí zamyslel, ne protože sepnulo pravid
 
 **Co drží kód a model nerozhoduje:** pevné hranice (peníze a podpis, parťák nepotvrdí termín ani platbu, strop tří zahajovaných zpráv, tiché hodiny a zeď 22–06, oznámení AI, okno na vrácení, RLS); lhůty a časovače agregátů (lhůta termínu, splatnost, platnost nabídky, okno a dohledání zprávy, navazující kroky návrhů), které jen mění stav a zapisují události; adresát, kanál, částky, časy a tvrzení; stráže ceny a frekvence.
 
-**Dohody.** Věta řemeslníka s původem a rozsahem (firma, role, skupina, člověk, zakázka; konkrétnější vyhrává), uložená jako neměnná verze (`rule_versions`, `EXCLUDE` na stejné úrovni) a potvrzená řemeslníkem. Kód vynucuje jen čtyři druhy: nikdy nezahajuj zprávu (rozsah, volitelně druh), samostatnost pro oblast a rozsah, okno zahajovaných zpráv, čas porad. Ostatní dohody jsou věty v kontextu, které model následuje; žádná věta není „tohle zatím neumím hlídat“. Autonomie je po oblastech (termíny, peníze, zprávy) na třech úrovních a parťák si o vyšší říká s důkazem.
+**Dohody.** Věta řemeslníka s původem a rozsahem (firma, role, skupina, člověk, zakázka; konkrétnější vyhrává), uložená jako neměnná verze (`rule_versions`, `EXCLUDE` na stejné úrovni) a potvrzená řemeslníkem. Kód vynucuje jen čtyři druhy: nikdy nezahajuj zprávu (rozsah, volitelně druh), samostatnost pro oblast a rozsah, okno zahajovaných zpráv, čas porad. Ostatní dohody jsou věty v kontextu, které model následuje; žádná věta není „tohle zatím neumím hlídat“. Autonomie je po oblastech (termíny, peníze, zprávy) na třech úrovních a parťák si o vyšší říká s důkazem. Dohoda, jejíž kroky řemeslník třikrát v řadě zahodí, se sama vypne a parťák to řekne (zůstává z ADR 0032; rozhodnutí zakladatele 4. 11. 2026: „Ponechat“).
 
 **Test ticha a eval.** Pevné hranice, podněty a stráže se testují deterministicky. Kvalitu rozhodnutí měří eval sada „složka → rozhodnutí“ nad strukturovaným výstupem; test ticha běží nad 90denní simulací s nahraným modelem a vedle něj deterministický horní odhad ze stráží.
 
@@ -29,7 +29,7 @@ Parťák se ozývá, protože se nad věcí zamyslel, ne protože sepnulo pravid
 
 ## Consequences
 
-- Nahrazuje jádro ADR 0032; z něj zůstávají dohody s rozsahem, neměnné verze s původem a potvrzením, kanonická věta kódem, pravidla ticha jako stráže a test ticha v CI, idempotence.
+- Nahrazuje jádro ADR 0032; z něj zůstávají dohody s rozsahem, neměnné verze s původem a potvrzením, kanonická věta kódem, pravidla ticha jako stráže a test ticha v CI, idempotence a samovypnutí dohody po třech zahozených krocích.
 - Upřesňuje ADR 0041: režim `watcher` je myslící tah s podněty, složkou, rozhodnutím a zálohou výstupním schématem; podrežim `background` je porada a noční konsolidace.
 - Upřesňuje ADR 0038: tabulky `assistant_cues` a `assistant_decisions`; `watcher_firings` nevzniká; časovače agregátů jen mění stav a zapisují události.
 - Tabulky testů šablon Hlídače (#41, #53, #55, #56) se stávají eval případy „složka → rozhodnutí“; šablony zpráv z kódu a fakty do složky zůstávají.

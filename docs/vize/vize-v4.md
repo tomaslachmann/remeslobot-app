@@ -3,7 +3,7 @@
 > Verze 4, 31. 10. 2026; sekce 5 přepsaná 1. 11. 2026 podle uzavřeného UI researche a návrhu (`docs/design/bara/`). Nahrazuje v3 (`/Users/tomaslachmann/Downloads/vize.md`). Vznikla ze tří kol review (Claude), z druhého názoru (GPT) a z komentářů zakladatele.
 > Technický stack tu není, s výjimkami: nativní aplikace iOS a Android v React Native od prvního dne (5.9); backend je přepis podle ADR 0001 na Laravel 13 + PostgreSQL (ADR 0010, přijato 31. 10.), starý PHP backend končí. Grilling vize v4 proběhl 31. 10. 2026, jeho rozhodnutí jsou zapracovaná a shrnutá v sekci 15. Rozhodnutí z grillingu jsou v `docs/grilling/rozhodnuti.md` (Q22 PWA tím padá, Q18 cena a Q21 fakturace se mění podle sekcí 9 a 3.4), ADR v `docs/adr/` a `docs/fable/adr-navrhy-v2/`. Soubor `research-log.md` neexistuje; podklady k trhu jsou v `docs/research/01-konkurence-a-ux.md` a v sekci 13 tohoto dokumentu.
 > Upraveno 2. 11. 2026 podle ADR 0041–0043 (systém nad agentem, krystalizace strukturovaným výstupem, online aplikace): tiché hodiny a „mluvím jen já“ (3.2, 4.3, 5.6, U5), online (5), přepis jen na serveru (5.3, 10, 11, 13, 15), metry místo běžných metrů.
-> Upraveno 4. 11. 2026 podle ADR 0044 (proaktivita je myšlení parťáka): poznámka ve 4 a 4.1.
+> Upraveno 4. 11. 2026 podle ADR 0044 (proaktivita je myšlení parťáka): poznámky ve 4, 4.1, 4.2, 4.3, 5.7, 10, 11, 12 a 15.
 > Co je označené *(ověřit)*, se nepodařilo potvrdit v primárním zdroji. Ověřená fakta mají v sekci 13 zdroj a datum.
 
 ---
@@ -182,6 +182,8 @@ Technicky je to Hlídač z ADR 0027, rozšířený o pravidla jako data (ADR k n
 
 ### 4.2 Napojení na důvěru
 
+> *Upřesněno 4. 11. 2026 (ADR 0044):* samostatnost je po oblastech (termíny, peníze, zprávy) na třech úrovních, ne na každé pravidlo zvlášť; o vyšší si Bára řekne s důkazem. Dohoda zahozená třikrát v řadě se dál sama vypne.
+
 Tři úrovně na každé pravidlo zvlášť: **vždy se zeptej / udělej a dej vědět / dělej sám.** Parťák si o víc říká sám: „Posledních 15 prvních připomínek jsi schválil beze změny. Mám je posílat sám?“ Pravidlo zahozené třikrát v řadě se samo vypne a řekne to.
 
 **Může časem běžet samo:** párování plateb, první připomínka, follow-up nabídky, potvrzení termínu, odpovědi podle scénáře.
@@ -195,6 +197,8 @@ Tři úrovně na každé pravidlo zvlášť: **vždy se zeptej / udělej a dej v
 **Učení napříč uživateli.** Šablony oborů se zlepšují z agregovaných, anonymních vzorců chování (časování, typy pravidel, míra schválení), s možností vypnout. **Ceny, zákazníci a texty nikdy neopustí šuplík svého řemeslníka.** Musí to stát ve smlouvě o zpracování.
 
 ### 4.3 Ochrany
+
+> *Upřesněno 4. 11. 2026 (ADR 0044):* pravidla ticha a test ticha zůstávají jako stráže v kódu nad myšlením parťáka, ne jako pravidla v datech; „pravidlo řemeslníka“ je dohoda.
 
 - Jedna připomínka na kanál a událost; cooldown 3 dny na dvojici (epizoda, pravidlo); nejvýš dvakrát.
 - Tiché hodiny: zprávy, které parťák zahajuje sám (urgence, připomínky, Hlídač), jen 8–18 v pracovní dny; odpověď zákazníkovi, který napsal nebo volá první, odejde hned v kterémkoli kanálu (mail a SMS dál s oknem na vrácení). Frantovi nic mimo jeho pracovní dobu.
@@ -308,6 +312,8 @@ Většinu komunikace se zákazníky vyřizuje Bára a řemeslníkovi ji tlumoč�
 - Z místnosti vede vždy jasná cesta zpátky k Báře.
 
 ### 5.7 Šuplík: devět pevných přihrádek
+
+> *Upřesněno 4. 11. 2026 (ADR 0044):* oddíl „Pravidla“ v přihrádce Dohody se v aplikaci jmenuje „Dohody“ (rozhodnutí zakladatele 4. 11. 2026: „Rule / „dohoda““: v kódu `Rule`, pro uživatele dohoda). Šablony Hlídače jsou výchozí dohody oboru, ne pravidla, která samy sepnou.
 
 Šuplík je jediné záměrně „klasické“ místo. Řemeslník se v něm dívá sám, bez ptaní, a má pocit, že má všechno pod kontrolou. Šuplík patří jemu, ne Báře: Bára tu nemluví, nanejvýš jednou nenápadnou nabídkou („Novákovi můžu poslat druhou připomínku. Chceš?“).
 
@@ -438,6 +444,8 @@ Jeden tarif „Parťák“, bez modulů. Žádný free tarif: parťák má provo
 
 ## 10. MVP: tři smyčky
 
+> *Upřesněno 4. 11. 2026 (ADR 0044):* „Hlídač s pravidly jako daty … a zametačem“ je dnes myšlení parťáka: podněty, myslící tah, porada ráno a večer místo zametače a dohody.
+
 MVP se nedefinuje seznamem funkcí, ale třemi smyčkami, které pilot musí zažít celé.
 
 **Start pilotu: 1. 4. 2027.** Staví zakladatel sám s AI agenty. Když nebude čas, padá v tomto pořadí:
@@ -468,6 +476,8 @@ Potřebuje: šuplík s devíti přihrádkami, zeptej se paměti, pečeť, Odnes 
 
 ## 11. Fáze
 
+> *Upřesněno 4. 11. 2026 (ADR 0044):* „šablony pravidel“ jsou výchozí dohody oboru; Hlídač je myšlení parťáka, ne pravidla jako data.
+
 **Fáze 0: Rozhovory, prototyp, spiky, UI research (3 týdny).** 10 rozhovorů s terénními řemeslníky včetně podlahářů (tchán a jeho síť; rozhovory jsou zároveň nábor do pilotu). UI research je uzavřený (1. 11. 2026, sekce 5, návrh v `docs/design/bara/`). Klikací prototyp podle návrhu: ráno s parťákem, schválení na zamčené obrazovce, místnost se zákazníkem, šuplík, video krystalizace, výloha. Ověřit: strach z parťáka, který mluví se zákazníky; ochotu přesměrovat nepřijaté hovory; jestli rozhodování z oznámení a rozhovor bez menu stačí; ochotu platit na třech cenových bodech. Spiky: provider přepisu češtiny na vlastních nahrávkách (přepis jen na serveru, ADR 0042); české VoIP číslo s media streamem a cena minuty; přesměrování u tří operátorů; nativní plochy podle `docs/research/04-rn-nativni-plochy.md` (akce v oznámení, potvrzovací list s Face ID).
 
 **Fáze 1: Tři smyčky (pilot od 1. 4. 2027).** Podle sekce 10. Tchán + 9 platících z jeho sítě. Telefon od prvního dne. Podmínka startu: spiky z fáze 0 (provider přepisu, české VoIP číslo) mají výsledek.
@@ -483,6 +493,8 @@ Potřebuje: šuplík s devíti přihrádkami, zeptej se paměti, pečeť, Odnes 
 ---
 
 ## 12. Metriky
+
+> *Upřesněno 4. 11. 2026 (ADR 0044):* „Hlídač“ v tabulce je myšlení parťáka a „pravidla v Dohodách“ jsou dohody.
 
 | Metrika | Cíl pilotu | Co dokazuje |
 |---|---|---|
@@ -564,6 +576,8 @@ Rozpoznávání v telefonu se nepoužívá (ADR 0042, 2. 11. 2026); fakta níže
 ---
 
 ## 15. Otevřené otázky
+
+> *Upřesněno 4. 11. 2026 (ADR 0044):* bod 6 a řádek Q19, Q22 (pravidla jako data a zametač) nahrazuje ADR 0044: myslící tah nad podněty, porada místo zametače, pravidla jako dohody.
 
 **Rozhodnuto zakladatelem 31. 10. (před grillingem):** mobil v React Native od prvního dne; telefon v pilotu od prvního dne; cenové body spočítány v `docs/vize/cena-pilotu.md` (sekce 9); kadeřnice a spol. až fáze 4; právník později (před tím parťák vždy ohlásí AI a nahrávání, viz 13); spiky fáze 0 jsou podmínka fáze 1.
 

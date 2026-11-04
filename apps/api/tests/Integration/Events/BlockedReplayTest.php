@@ -42,7 +42,7 @@ it('souběžní workeři přehrají odloženou událost jen jednou', function ()
     $processes = [AppProcess::start($script), AppProcess::start($script)];
     foreach ($processes as $process) {
         $process->wait();
-        expect($process->isSuccessful())->toBeTrue($process->getErrorOutput());
+        expect($process->isSuccessful())->toBeTrue(AppProcess::output($process));
     }
     expect(CompanyContext::run($company->id, fn () => DB::table('action_invocations')->where('command_type', Pocitadlo::class)->count()))->toBe(1)
         ->and($consumer->blocked())->toBe([]);
@@ -126,7 +126,7 @@ it('při souběhu o zámek vyčká a zapíše selhání přehrávání', functio
         $owner->select("select pg_advisory_unlock({$lock})");
         $locked = false;
         $process->wait();
-        expect($process->isSuccessful())->toBeTrue($process->getErrorOutput())
+        expect($process->isSuccessful())->toBeTrue(AppProcess::output($process))
             ->and($consumer->blocked()[0]->failures)->toBe(2);
     } finally {
         if ($locked) {

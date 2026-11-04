@@ -23,10 +23,13 @@ it('víc výsledků z ARES: řemeslník vybere ťuknutím a údaje se uloží z 
 
     $search = CompanyDetailsApi::search($this, $this->token, $this->company, ['name' => 'Jan Zkušební, podlahy']);
     $search->assertOk()->assertJsonPath('status', 'found')->assertJsonPath('total', 2)->assertJsonCount(2, 'matches')
+        ->assertJsonPath('matches.0.legal_form_name', 'Fyzická osoba podnikající dle živnostenského zákona')
+        ->assertJsonPath('matches.0.economic_activities', [['code' => '43330', 'name' => 'Obkládání stěn a pokládání podlahových krytin']])
         ->assertJsonPath('matches.1', [
             'ico' => Businesses::LHOTA, 'name' => 'Jan Zkušební', 'dic' => null, 'vat_payer' => false,
             'address' => ['street' => 'Lhota', 'building_number' => '56', 'city' => 'Lhota', 'postal_code' => '79852', 'country' => 'CZ'],
-            'legal_form' => '101', 'established_on' => '2009-05-12', 'ceased_on' => null,
+            'legal_form' => '101', 'legal_form_name' => 'Fyzická osoba podnikající dle živnostenského zákona', 'economic_activities' => null,
+            'established_on' => '2009-05-12', 'ceased_on' => null,
         ]);
     Kontrakt::odpovida($search, 'POST', '/companies/{company}/business-register/search');
     expect($this->register->queries())->toBe(['Jan Zkušební, podlahy']);
@@ -38,7 +41,14 @@ it('víc výsledků z ARES: řemeslník vybere ťuknutím a údaje se uloží z 
         'name' => 'Jan Zkušební', 'ico' => Businesses::PRAHA, 'dic' => 'CZ7801011234', 'vat_payer' => true,
         'address' => ['street' => 'Zkušební', 'building_number' => '1522/53a', 'city' => 'Praha 6', 'postal_code' => '16200', 'country' => 'CZ'],
         'source' => 'register', 'version' => $version + 1,
+        'legal_form' => '101', 'legal_form_name' => 'Fyzická osoba podnikající dle živnostenského zákona',
+        'economic_activities' => [['code' => '43330', 'name' => 'Obkládání stěn a pokládání podlahových krytin']],
     ]);
+    $details = $this->withToken($this->token)->getJson("/api/companies/{$this->company}/details")->assertOk()
+        ->assertJsonPath('legal_form', '101')
+        ->assertJsonPath('legal_form_name', 'Fyzická osoba podnikající dle živnostenského zákona')
+        ->assertJsonPath('economic_activities.0.name', 'Obkládání stěn a pokládání podlahových krytin');
+    Kontrakt::odpovida($details, 'GET', '/companies/{company}/details');
     expect($confirmed->json('confirmed_at'))->toBeString();
     Kontrakt::odpovida($confirmed, 'PUT', '/companies/{company}/details/from-register');
     $this->withToken($this->token)->getJson("/api/companies/{$this->company}")->assertJsonPath('name', 'Jan Zkušební');
@@ -158,13 +168,13 @@ it('ruční údaje celé nahradí dřívější z registru', function () {
     $this->withToken($this->token)->putJson("/api/companies/{$this->company}/details/from-register", ['ico' => Businesses::PRAHA, 'version' => 1], IdempotencyKey::header())->assertOk();
 
     $this->withToken($this->token)->putJson("/api/companies/{$this->company}/details", ['name' => 'Jan Zkušební', 'vat_payer' => false, 'version' => 2], IdempotencyKey::header())
-        ->assertOk()->assertJson(['ico' => null, 'dic' => null, 'vat_payer' => false, 'address' => null, 'source' => 'manual', 'version' => 3]);
+        ->assertOk()->assertJson(['ico' => null, 'dic' => null, 'vat_payer' => false, 'address' => null, 'source' => 'manual', 'version' => 3, 'legal_form' => null, 'legal_form_name' => null, 'economic_activities' => null]);
 });
 
 it('nepotvrzená firma má údaje bez zdroje a času potvrzení', function () {
     $response = $this->withToken($this->token)->getJson("/api/companies/{$this->company}/details");
 
-    $response->assertOk()->assertJson(['ico' => null, 'vat_payer' => false, 'address' => null, 'source' => null, 'confirmed_at' => null]);
+    $response->assertOk()->assertJson(['ico' => null, 'vat_payer' => false, 'address' => null, 'source' => null, 'confirmed_at' => null, 'legal_form' => null, 'legal_form_name' => null, 'economic_activities' => null]);
     Kontrakt::odpovida($response, 'GET', '/companies/{company}/details');
 });
 

@@ -2,12 +2,16 @@
 
 namespace App\Domain\Conversation\Changes;
 
+use App\Domain\Conversation\ConversationEntry;
 use App\Domain\Conversation\Things\Things;
+use App\Domain\Proposals\Proposal;
 use App\Support\Time\LocalDate;
 
 /**
  * Co se v rozhovoru změnilo (vize 5.1, zakladatel 4. 11. 2026 v #220): kolik věcí přibylo
- * ({@see Things}) a kolik otevřených návrhů firmy na řemeslníka čeká, i těch starších.
+ * ({@see Things}) a kolik otevřených návrhů firmy na řemeslníka čeká, i těch starších, a k tomu
+ * seznam změn (#461): poslední věci v pořadí rozhovoru a poslední čekající návrhy, nejvýš
+ * {@see ChangesSinceSeen::LISTED} a {@see ChangesSinceSeen::LISTED_WAITING}. Počty jsou vždy celé.
  *
  * Od Minule: `seenSeq` je poslední záznam, který řemeslník viděl na obrazovce, `seenOn` den firmy,
  * kdy ho viděl. Bez Minule (`seenSeq` a `seenOn` jsou `null`) jsou to věci dneška od začátku dne;
@@ -17,11 +21,32 @@ use App\Support\Time\LocalDate;
  */
 final readonly class ChangesSince
 {
+    /**
+     * @param  list<ConversationEntry>  $entries  poslední věci od Minule, od nejstarší
+     * @param  list<Proposal>  $waitingProposals  poslední čekající návrhy, od nejstaršího
+     */
     public function __construct(
         public ?LocalDate $seenOn,
         public ?int $seenSeq,
         public int $things,
         public int $waiting,
         public bool $started = true,
+        public array $entries = [],
+        public array $waitingProposals = [],
     ) {}
+
+    /**
+     * Otisk změn tak, jak je řemeslník uvidí dne `$today`: věta složená nad jiným otiskem je
+     * zastaralá (jiné Minule, nová věc, jiné čekající návrhy, jiný den, a tedy jiné „od včera“).
+     * Záznamy se nemění a `seq` roste, takže věci určí počet a poslední `seq`.
+     */
+    public function fingerprint(LocalDate $today): string
+    {
+        $last = $this->entries === [] ? null : $this->entries[array_key_last($this->entries)]->seq;
+
+        return hash('sha256', json_encode([
+            (string) $today, $this->seenSeq, $this->seenOn === null ? null : (string) $this->seenOn, $this->started,
+            $this->things, $last, $this->waiting, array_map(fn (Proposal $proposal) => $proposal->id, $this->waitingProposals),
+        ], JSON_THROW_ON_ERROR));
+    }
 }

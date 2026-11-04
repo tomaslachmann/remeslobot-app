@@ -483,6 +483,11 @@ Poslední záznam, který řemeslník ve svém rozhovoru skutečně viděl na ob
 _Kód_: ConversationRead
 _Avoid_: přečteno, last seen
 
+**Věta o změnách**:
+Jedna věta, kterou parťák řekne po otevření aplikace o tom, co se v rozhovoru stalo od Minule: jmenuje lidi a věci („Od rána: Horáková potvrdila, Novák zaplatil.“). Parťák ji skládá předem; dokud pro aktuální změny není hotová, řekne větu z počtů. Sama není věc.
+_Kód_: ChangeSentence
+_Avoid_: souhrn, notifikace
+
 **Místnost**:
 Veškerá komunikace s jedním člověkem (typicky zákazníkem, ale bez ohledu na roli) napříč zakázkami a kanály, kde píše on, parťák i řemeslník osobně. Když za zákazníka píše kontaktní osoba, zpráva je v místnosti zákazníka a autorem je ona. Zpráva ze skrytého nebo neplatného čísla jde do místnosti bez člověka: jedné na rozhovor (třeba hovor), jinak vlastní, aby se neztratila a nesmíchala se zprávami jiných neznámých lidí.
 _Kód_: Room

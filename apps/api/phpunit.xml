@@ -59,6 +59,8 @@
         <env name="TELESCOPE_ENABLED" value="false"/>
         <env name="NIGHTWATCH_ENABLED" value="false"/>
         <env name="AI_DRIVER" value="fake"/>
+        <!-- Příprava věty o změnách by v synchronní frontě volala model uprostřed cizích testů; testy přípravy ji zapnou samy. -->
+        <env name="AI_CHANGE_SENTENCE" value="false" force="true"/>
         <env name="FILES_SCANNER" value="fake"/>
         <env name="BUSINESS_REGISTER_DRIVER" value="fake"/>
         <!-- Okno údržby podle skutečného času by sadu v noci shodilo; testy okna ho zapnou samy. -->

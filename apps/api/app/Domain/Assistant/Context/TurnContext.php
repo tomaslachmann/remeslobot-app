@@ -130,7 +130,8 @@ final readonly class TurnContext
         return ($tone === null ? '' : "{$tone}\n\n").$subject->describe($turn, $inputs);
     }
 
-    private static function constitution(): string
+    /** Vrstva 2: sdílený systém parťáka pro všechny režimy a firmy. */
+    public static function constitution(): string
     {
         return (string) file_get_contents(__DIR__.'/constitution.md');
     }

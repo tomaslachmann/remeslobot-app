@@ -54,6 +54,8 @@ function approvedActionClasses(): array
         'App\Domain\Company\Actions\SetPhoneRegion' => $settings,
         // Záznam rozhovoru (#218): volný, ale zákazník do rozhovoru řemeslníka nepíše nikdy (#212).
         'App\Domain\Conversation\Actions\AppendEntry' => ['customer_never', 'free'],
+        // Věta o změnách z tahu (#461): ukládá ji systém, strana zákazníka do rozhovoru nesahá.
+        'App\Domain\Conversation\Actions\KeepChangeSentence' => ['customer_never', 'free'],
         // Minule v rozhovoru (#220): stejně jako záznam, strana zákazníka do rozhovoru nesahá.
         'App\Domain\Conversation\Actions\MarkSeen' => ['customer_never', 'free'],
         'App\Domain\Files\Internal\Actions\AttachFile' => $untilGranted,

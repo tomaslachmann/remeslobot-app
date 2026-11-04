@@ -9,8 +9,6 @@ use App\Domain\Conversation\Blocks\ScheduleDay\ScheduleDayBlock;
 use App\Domain\Conversation\Blocks\ScheduleMonth\ScheduleMonthBlock;
 use App\Domain\Conversation\Blocks\ScheduleWeek\ScheduleWeekBlock;
 use App\Domain\Conversation\Blocks\Visits\VisitsBlock;
-use App\Domain\Conversation\Changes\ChangeSentence;
-use App\Domain\Conversation\Changes\Sentences\FromData\DataChangeSentence;
 use App\Domain\Conversation\Events\EntryAdded;
 use App\Domain\Conversation\Kinds\Block\BlockKind;
 use App\Domain\Conversation\Kinds\EntryKind;
@@ -29,7 +27,8 @@ use Illuminate\Support\ServiceProvider;
 /**
  * Modul rozhovoru: druhy záznamů a druhy bloků jako moduly v registrech, typ události, stream do
  * aplikace řemeslníka a konzumenti, kteří do rozhovoru připisují návrhy a hlásí nové záznamy.
- * Nový druh záznamu nebo bloku = nový modul a registrace tady.
+ * Nový druh záznamu nebo bloku = nový modul a registrace tady. Větu o změnách
+ * ({@see Changes\ChangeSentence}) skládá tah `tradesman` (#461), proto ji váže modul parťáka.
  */
 final class ConversationServiceProvider extends ServiceProvider
 {
@@ -46,12 +45,6 @@ final class ConversationServiceProvider extends ServiceProvider
         $this->app->tag([ScheduleDayBlock::class, ScheduleWeekBlock::class, ScheduleMonthBlock::class, FreeTimeBlock::class, VisitsBlock::class], self::BLOCK_TYPES);
         BlockTypes::bind($this->app, self::BLOCK_TYPES);
         $this->app->bind(ConversationStream::class, fn (): ConversationStream => GatewayConfig::stream());
-        // TODO(#461): větu o změnách složí tah `tradesman` nad seznamem změn (šev 3); režim
-        // `tradesman` je od #219, věta z tahu ne. Vstup `ChangeSentence` (`Changes\ChangesSince`)
-        // dnes nese jen počty: do něj přibude seznam změn, nebo se vstup rozhraní rozšíří. Jestli
-        // věta z kódu zůstane jako záloha a jak se věta z tahu (asynchronní) dostane do dne, je
-        // otevřené.
-        $this->app->bind(ChangeSentence::class, DataChangeSentence::class);
 
         $this->app->tag([EntryAdded::class], EventsServiceProvider::TYPES);
         $this->app->tag([ProposalEntries::class, EntryRelay::class], EventsServiceProvider::CONSUMERS);

@@ -22,6 +22,13 @@ return [
     // (kontrola režimů při startu, #345).
     'effort' => env('AI_EFFORT') ?: null,
 
+    // Věta o změnách od Minule z tahu `tradesman` (#461): připravuje se předem, po nové věci
+    // v rozhovoru a při otevření aplikace se zastaralou větou. Vypnutá příprava = jen věta z kódu
+    // (testy ji vypínají, ať job nevolá model mimo jejich odpovědi; testy přípravy ji zapnou).
+    'change_sentence' => [
+        'prepare' => (bool) env('AI_CHANGE_SENTENCE', true),
+    ],
+
     // Úložiště obrázků, které jdou modelu (`Image::$ref`). Překladač je načte až při odeslání;
     // do záznamu volání jde jen odkaz a otisk.
     'images' => [

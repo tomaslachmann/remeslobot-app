@@ -115,6 +115,21 @@ fixtures:
     - Co mám zítra?
 ```
 
+### Věta o změnách (`outcome.change_sentence`, #461)
+
+Po tazích běhu složí tah `tradesman` větu o změnách od Minule stejnou přípravou jako na pozadí v aplikaci a ověří se, že ji aplikace dostane v `GET …/conversation/day`. Věta, která nevznikla (aplikace by dostala větu z kódu), je chyba běhu. Tvrzení o větě posoudí soudce nad větou, rozhovorem a počtem záznamů, které řemeslník viděl. Minule nastaví seed `seen`: řemeslník viděl rozhovor po poslední záznam seedu (své zprávy), takže změny jsou odpovědi parťáka z tahů běhu.
+
+```yaml
+fixtures:
+  member: {name: Petr Hájek}
+  tradesman_messages:
+    - Co mám zítra?
+  seen: true                   # Minule po poslední záznam seedu
+outcome:
+  change_sentence:             # tvrzení o větě o změnách, posoudí soudce
+    - Věta jmenuje Janu Novákovou.
+```
+
 `trajectory` je nepovinná; uvedená musí mít `calls`, `forbidden` nebo `max_calls`. Poslední zpráva i rozhovor pro simulovaného zákazníka a soudce jsou, jak je dostal zákazník: první zpráva parťáka v kanálu začíná oznámením AI z odeslání (ADR 0033). Text šablony proto kontroluj její vlastní větou, ne slovem, které je i v oznámení (třeba „řemeslník“); smysl odpovědi patří soudci (`judge`).
 
 ## `kind: reply`: jedno volání nad ručně napsaným promptem

@@ -24,7 +24,18 @@ final readonly class Things
      */
     public function only(Builder $entries): Builder
     {
-        return $entries->whereIn('kind', $this->kinds->writtenBy(EntryAuthor::Assistant));
+        return $entries->whereIn('kind', $this->kinds());
+    }
+
+    /**
+     * Jména druhů záznamů, které jsou věcí (píše je parťák nebo systém), pro konzumenty logu,
+     * kteří znají jen druh záznamu z události.
+     *
+     * @return list<string>
+     */
+    public function kinds(): array
+    {
+        return $this->kinds->writtenBy(EntryAuthor::Assistant);
     }
 
     /** @param  Builder<ConversationEntry>  $entries */

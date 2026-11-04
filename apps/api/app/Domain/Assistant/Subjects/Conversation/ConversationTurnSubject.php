@@ -41,6 +41,7 @@ final readonly class ConversationTurnSubject implements TurnSubject
     public function __construct(
         private EntryKinds $kinds,
         private MemoryRecall $memory,
+        private EntryDigest $digest,
     ) {}
 
     public function name(): string
@@ -72,7 +73,7 @@ final readonly class ConversationTurnSubject implements TurnSubject
         $history = UserContext::run($turn->subjectId, fn () => ConversationEntry::query()
             ->where('seq', '<', ConversationEntry::query()->whereKey($inputs->first()->id)->select('seq'))
             ->orderByDesc('seq')->limit(self::HISTORY_LIMIT)->get()->reverse()->values()
-            ->map(fn (ConversationEntry $entry) => $this->said($entry, $timezone))->all());
+            ->map(fn (ConversationEntry $entry) => $this->digest->brief($entry, $timezone))->all());
         $conversation = [
             'today' => $now->format('Y-m-d'),
             'weekday' => self::weekday($now),
@@ -90,27 +91,8 @@ final readonly class ConversationTurnSubject implements TurnSubject
         return ConversationSubject::NAME;
     }
 
-    /**
-     * Záznam historie pro model: kdo, kdy a co (text, nebo druh bloku); návrh a krok jen odkazem.
-     *
-     * @return array<string, mixed>
-     */
-    private function said(ConversationEntry $entry, string $timezone): array
-    {
-        $kind = $this->kind($entry);
-        $view = $kind->view($entry);
-
-        return array_filter([
-            'author' => $kind->author()->value,
-            'at' => $entry->created_at->setTimezone($timezone)->format(DATE_ATOM),
-            'text' => $view->text,
-            'block' => $view->block?->type,
-            'proposal_id' => $entry->proposal_id,
-        ], fn (mixed $value) => $value !== null);
-    }
-
     /** Den v týdnu česky (pro model, aby „zítra“ a „ve čtvrtek“ přepočítal na data). */
-    private static function weekday(CarbonImmutable $now): string
+    public static function weekday(CarbonImmutable $now): string
     {
         $czech = $now->locale('cs');
 

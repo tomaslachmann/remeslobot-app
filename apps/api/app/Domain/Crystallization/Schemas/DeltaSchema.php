@@ -13,10 +13,11 @@ use Illuminate\Support\Str;
 
 /**
  * Strict schéma `<Druh>Delta` druhu věty pro další okna diktátu (návrh §3.2): jen změny slotů,
- * nikdy celý blok. Tvar je pro všechny druhy stejný, druh dodá své sloty a druhy hodnot:
+ * nikdy celý blok. Tvar je pro všechny druhy stejný, druh dodá své sloty a druhy hodnot, které
+ * sloty berou:
  *
  * - `sentence_kind`: jeden z registrovaných druhů; jiný než dosud přepne schéma od dalšího okna,
- * - `changes`: `{slot, value}`, hodnota nebo `{kind: 'clear'}`,
+ * - `changes`: `{slot, value}`, hodnota nebo smazání (druh hodnoty, který bere každý slot),
  * - `new_rows`: `{tmp_id, values: [{field, value}]}` (jen druh s řádky); `row_id` přidělí kód,
  * - `corrections`: `{slots, segment_id, from, to}`, rozsah znaků ve finálním segmentu,
  * - `questions`: `{slot, question, options}`,
@@ -32,10 +33,10 @@ final readonly class DeltaSchema
     public function for(SentenceKind $kind): OutputSchema
     {
         $slots = $kind->slots();
-        $slot = JsonShapes::text(self::slotDescription($slots));
-        $newRows = $slots->rowFields === [] ? [] : ['new_rows' => JsonShapes::listOf([
+        $slot = JsonShapes::text($this->slotDescription($slots));
+        $newRows = ! $slots->holdsRows() ? [] : ['new_rows' => JsonShapes::listOf([
             'tmp_id' => JsonShapes::text('tvoje id nového řádku, platí jen v tomto okně'),
-            'values' => JsonShapes::listOf(['field' => JsonShapes::oneOf($slots->rowFields), 'value' => JsonShapes::VALUE]),
+            'values' => JsonShapes::listOf(['field' => JsonShapes::oneOf(array_keys($slots->rowFields)), 'value' => JsonShapes::VALUE]),
         ])];
 
         return JsonShapes::output(Str::studly($kind->name()).'Delta', [
@@ -56,22 +57,29 @@ final readonly class DeltaSchema
                 ]),
                 'remainder' => JsonShapes::text(),
             ]),
-            '$defs' => ['value' => $this->values->union($kind->valueKinds())],
+            '$defs' => ['value' => $this->values->union($slots->valueKinds())],
         ]);
     }
 
-    /** Které klíče slotů druh věty má, pro popis pole `slot`. */
-    private static function slotDescription(SentenceSlots $slots): string
+    /** Které klíče slotů druh věty má a jaké druhy hodnot berou, pro popis pole `slot`. */
+    private function slotDescription(SentenceSlots $slots): string
     {
-        $description = 'klíč slotu: '.implode(', ', $slots->fields);
+        $description = 'klíč slotu (druhy hodnot, které bere; '.implode(', ', $this->values->everySlot()).' bere každý): '.self::listed($slots->fields);
 
-        if ($slots->rowFields === []) {
+        if (! $slots->holdsRows()) {
             return $description;
         }
 
-        $field = '<'.implode('|', $slots->rowFields).'>';
+        $field = '<pole>';
 
         return $description.'; slot v řádku '.RowSlot::key('<row_id>', $field)
-            .'; slot nového řádku z tohoto okna '.RowSlot::newRowKey('<tmp_id>', $field);
+            .', slot nového řádku z tohoto okna '.RowSlot::newRowKey('<tmp_id>', $field)
+            .', pole řádku: '.self::listed($slots->rowFields);
+    }
+
+    /** @param  array<string, list<string>>  $fields */
+    private static function listed(array $fields): string
+    {
+        return implode(', ', array_map(fn (string $field, array $kinds) => $field.' ('.implode('|', $kinds).')', array_keys($fields), $fields));
     }
 }

@@ -14,7 +14,7 @@ final readonly class SlotChange implements SlotEntry
         return new self($slot, $value);
     }
 
-    /** `{ kind: 'clear' }`: slot se vyprázdní. */
+    /** Smazání (druh hodnoty, který bere každý slot): slot se vyprázdní. */
     public static function clear(string $slot): self
     {
         return new self($slot, null);

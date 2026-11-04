@@ -635,7 +635,7 @@ _Avoid_: zametač, report
 ## Krystalizace
 
 **Blok**:
-Věc, kterou parťák podá řemeslníkovi k potvrzení: faktura, nabídka, položka, termín, výměra, nebo záznam do zápisníku. Při diktátu vzniká živě po slotech.
+Věc, kterou parťák podá řemeslníkovi k potvrzení: faktura, nabídka, položka ceníku, termín, výměra, nebo záznam do zápisníku. Při diktátu vzniká živě po slotech.
 _Kód_: Block
 _Avoid_: karta, formulář
 
@@ -649,13 +649,13 @@ Prázdný (nic neřečeno), kandidát (hodnota je, ale ještě se může změnit
 _Kód_: SlotState (Empty, Candidate, Frozen, Unclear, Locked)
 
 **Druh věty**:
-Co řemeslník diktuje: faktura, položka, termín; další přibudou po pilotu. Každý druh je modul se schématem změn a pravidly nad hodnotou.
+Co řemeslník diktuje: faktura, položka ceníku, termín; další přibudou po pilotu. Každý druh je modul se schématem změn, pravidly nad hodnotou a sloty, které určují, jaké druhy hodnot který slot bere. Při přepnutí druhu blok sloty i jejich stav ponechá; co z nich platí, určí druh.
 _Kód_: SentenceKind (moduly `invoice`, `item`, `appointment`)
 _Avoid_: intent, typ bloku
 
 **Druh hodnoty slotu**:
-Jaký tvar má hodnota, kterou model do slotu vrátí: osoba, položka ceníku, číslo, jednotka, cena, čas, nebo smazání slotu. Každý druh je modul; druh věty říká, které druhy hodnot jeho schéma nabízí.
-_Kód_: ValueKind (`person`, `item`, `number`, `unit`, `price`, `time`, `clear`)
+Jaký tvar má hodnota, kterou model do slotu vrátí: osoba z kontextu, nový člověk, položka ceníku, volná položka (mimo ceník), číslo, jednotka, cena, čas (den a čas), den bez času, druh termínu, volný text, nebo smazání slotu. Každý druh je modul a sám kontroluje svá data (osoba i položka ceníku mají neprázdné id); druh věty říká, které druhy hodnot bere který slot. Smazání bere každý slot. Hodnota druhu, který slot nebere, se zahodí, stejně jako hodnota, kterou její druh neuzná.
+_Kód_: ValueKind (`person`, `new_person`, `item`, `free_item`, `number`, `unit`, `price`, `time`, `day`, `appointment_kind`, `text`, `clear`)
 _Avoid_: typ hodnoty, datový typ
 
 **Okno diktátu**:

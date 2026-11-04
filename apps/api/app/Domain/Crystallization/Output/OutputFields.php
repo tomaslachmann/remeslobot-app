@@ -15,7 +15,7 @@ final class OutputFields
     {
         $value = $data[$key] ?? null;
 
-        return is_string($value) ? $value : throw self::invalid($key, 'text');
+        return is_string($value) ? $value : throw self::invalid($key, 'řetězec');
     }
 
     /** @param  array<mixed>  $data */

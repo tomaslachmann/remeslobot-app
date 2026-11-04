@@ -47,7 +47,7 @@ final class DictationRun
 
     public static function value(string $value): SlotValue
     {
-        return new SlotValue(['druh' => 'text', 'hodnota' => $value]);
+        return new SlotValue(['kind' => 'text', 'said' => $value]);
     }
 
     public static function context(): ValueContext
@@ -88,10 +88,10 @@ final class DictationRun
         ));
     }
 
-    /** Okno se surovou deltou (property test skládá i rozporné položky). */
-    public function apply(Delta $delta): WindowResult
+    /** Okno se surovou deltou (property test skládá i rozporné položky), volitelně v jiném čase. */
+    public function apply(Delta $delta, ?ValueContext $context = null): WindowResult
     {
-        $result = $this->stabilizer->apply($this->block, new DictationWindow(new Transcript($this->segments), $delta, self::context()));
+        $result = $this->stabilizer->apply($this->block, new DictationWindow(new Transcript($this->segments), $delta, $context ?? self::context()));
         $this->block = $result->block;
 
         return $result;

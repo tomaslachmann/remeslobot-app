@@ -25,6 +25,8 @@ const OUTPUT_NOVAK = ['kind' => 'person', 'person_id' => 'p1', 'said' => 'Novák
 
 const OUTPUT_VINYL = ['kind' => 'item', 'item_id' => 'i1', 'said_name' => 'vinyl'];
 
+const OUTPUT_DVORAK = ['kind' => 'new_person', 'said' => 'Dvořák'];
+
 /**
  * Výstup okna bloku `$block` ověřený schématem z {@see WindowSchemas::next()} a převedený.
  *
@@ -65,8 +67,38 @@ test('Router: první okno řekne druh věty a komu', function (?array $who, arra
         ->and($output->discarded)->toBe([]);
 })->with([
     'komu už řekl' => [OUTPUT_NOVAK, [SlotChange::set('who', new SlotValue(OUTPUT_NOVAK))]],
+    'nový člověk, kterého kontext nezná' => [OUTPUT_DVORAK, [SlotChange::set('who', new SlotValue(OUTPUT_DVORAK))]],
     'komu ještě neřekl' => [null, []],
 ]);
+
+test('Router: člověk bez id převod zahodí jako invalid_value', function (array $who) {
+    $output = readOutput(new Block, ['sentence_kind' => 'invoice', 'who' => $who]);
+
+    expect($output->delta->changes)->toBe([])
+        ->and($output->discarded)->toEqual([new DiscardedEntry('who', DiscardReason::InvalidValue)]);
+})->with([
+    'prázdné id' => [['kind' => 'person', 'person_id' => '', 'said' => 'Novák']],
+    'id z mezer' => [['kind' => 'person', 'person_id' => '  ', 'said' => 'Novák']],
+    'nový člověk bez jména' => [['kind' => 'new_person', 'said' => '']],
+]);
+
+test('hodnota, kterou její druh neuzná, se zahodí jako invalid_value ve změnách, řádcích i možnostech', function () {
+    $emptyItem = ['kind' => 'item', 'item_id' => '', 'said_name' => 'vinyl'];
+    $output = readOutput(new Block(sentenceKind: 'invoice'), invoiceOutput([
+        'changes' => [['slot' => 'who', 'value' => ['kind' => 'person', 'person_id' => '', 'said' => 'Novák']]],
+        'new_rows' => [['tmp_id' => 't1', 'values' => [['field' => 'item', 'value' => $emptyItem], ['field' => 'quantity', 'value' => numberValue(2)]]]],
+        'questions' => [['slot' => 'who', 'question' => 'Novák, nebo Dvořák?', 'options' => [OUTPUT_DVORAK, ['kind' => 'new_person', 'said' => ' ']]]],
+    ]));
+
+    expect($output->delta->changes)->toBe([])
+        ->and($output->delta->newRows)->toEqual([new NewRow('t1', ['quantity' => new SlotValue(numberValue(2))])])
+        ->and($output->delta->questions)->toEqual([new SlotQuestion('who', 'Novák, nebo Dvořák?', [new SlotValue(OUTPUT_DVORAK)])])
+        ->and(array_map(fn (DiscardedEntry $entry) => $entry->slot.':'.$entry->reason->value, $output->discarded))->toBe([
+            'who:invalid_value',
+            'who:invalid_value',
+            RowSlot::newRowKey('t1', 'item').':invalid_value',
+        ]);
+});
 
 test('změny: hodnota, nebo smazání slotu', function () {
     $output = readOutput(new Block(sentenceKind: 'invoice'), invoiceOutput([
@@ -126,6 +158,15 @@ test('pole nového řádku uvedené dvakrát je rozpor a převod ho zahodí', fu
 test('oprava jednoho slotu je segment_id a rozsah', function () {
     $output = readOutput(new Block(sentenceKind: 'invoice'), invoiceOutput([
         'corrections' => [['slots' => ['who'], 'segment_id' => 's3', 'from' => 4, 'to' => 10]],
+    ]));
+
+    expect($output->delta->corrections)->toEqual([new SlotCorrection('who', 's3', 4, 10)])
+        ->and($output->discarded)->toBe([]);
+});
+
+test('oprava, která jmenuje týž slot dvakrát, je oprava jednoho slotu', function () {
+    $output = readOutput(new Block(sentenceKind: 'invoice'), invoiceOutput([
+        'corrections' => [['slots' => ['who', 'who'], 'segment_id' => 's3', 'from' => 4, 'to' => 10]],
     ]));
 
     expect($output->delta->corrections)->toEqual([new SlotCorrection('who', 's3', 4, 10)])

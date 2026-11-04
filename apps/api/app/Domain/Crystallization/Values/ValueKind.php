@@ -7,10 +7,11 @@ use App\Domain\Crystallization\Slots\SlotValue;
 use App\Support\Registry\Named;
 
 /**
- * Druh hodnoty slotu (osoba, položka ceníku, číslo, jednotka, cena, čas, smazání; návrh §3.2).
- * Hodnota ve výstupu modelu je objekt s diskriminátorem `kind` a poli druhu. Každý druh je
- * modul v podsložce `Values/<Druh>` registrovaný pod {@see CrystallizationServiceProvider::VALUE_KINDS};
- * jádro (schémata, převod výstupu) se podle druhu nevětví, najde modul podle `kind`.
+ * Druh hodnoty slotu (osoba, nový člověk, položka ceníku, volná položka, číslo, jednotka, cena,
+ * čas, den, druh termínu, text, smazání; návrh §3.2). Hodnota ve výstupu modelu je objekt
+ * s diskriminátorem `kind` a poli druhu. Každý druh je modul v podsložce `Values/<Druh>`
+ * registrovaný pod {@see CrystallizationServiceProvider::VALUE_KINDS}; jádro (schémata, převod
+ * výstupu, stabilizátor) se podle druhu nevětví, najde modul podle `kind`.
  */
 interface ValueKind extends Named
 {
@@ -23,9 +24,20 @@ interface ValueKind extends Named
     public function properties(): array;
 
     /**
-     * Hodnota slotu z objektu, který prošel schématem; `null` = slot se vyprázdní.
+     * Platí data hodnoty, která schéma nehlídá (neprázdné id, neprázdný text)? Neplatnou hodnotu
+     * převod zahodí jako `invalid_value`. Tvar dne a času hlídají pravidla otázkou, ne tady.
+     *
+     * @param  array<string, mixed>  $data  objekt hodnoty včetně `kind`, který prošel schématem
+     */
+    public function valid(array $data): bool;
+
+    /**
+     * Hodnota slotu z platného objektu; `null` = slot se vyprázdní.
      *
      * @param  array<string, mixed>  $data  objekt hodnoty včetně `kind`
      */
     public function value(array $data): ?SlotValue;
+
+    /** Smí hodnota do každého slotu bez ohledu na to, co slot bere (smazání)? */
+    public function fitsEverySlot(): bool;
 }

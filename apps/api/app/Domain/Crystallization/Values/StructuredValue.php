@@ -10,8 +10,36 @@ use App\Domain\Crystallization\Slots\SlotValue;
  */
 abstract readonly class StructuredValue implements ValueKind
 {
+    public function valid(array $data): bool
+    {
+        foreach ($this->nonEmpty() as $field) {
+            $value = $data[$field] ?? null;
+
+            if (! is_string($value) || trim($value) === '') {
+                return false;
+            }
+        }
+
+        return true;
+    }
+
     public function value(array $data): SlotValue
     {
         return new SlotValue($data);
+    }
+
+    public function fitsEverySlot(): bool
+    {
+        return false;
+    }
+
+    /**
+     * Textová pole, která nesmí být prázdná (id, jak to řemeslník řekl).
+     *
+     * @return list<string>
+     */
+    protected function nonEmpty(): array
+    {
+        return [];
     }
 }

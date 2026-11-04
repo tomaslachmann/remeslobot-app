@@ -3,18 +3,21 @@
 namespace Tests\Support\Crystallization;
 
 use App\Domain\Crystallization\Block;
+use App\Domain\Crystallization\Rules\SlotRules;
+use App\Domain\Crystallization\Rules\ValueRule;
 use App\Domain\Crystallization\Sentences\BlockProposal;
 use App\Domain\Crystallization\Sentences\SentenceKind;
 use App\Domain\Crystallization\Sentences\SentenceSlots;
 use App\Domain\Crystallization\Sentences\ValueContext;
 use App\Domain\Crystallization\Slots\SlotQuestion;
 use App\Domain\Crystallization\Slots\SlotValue;
-use App\Domain\Crystallization\Values\Clear\ClearValue;
+use App\Domain\Crystallization\Values\Text\TextValue;
 
 /**
- * Modul druhu věty pro testy jádra: jediné pravidlo nad hodnotou udělá z hodnoty
- * {@see self::IMPLAUSIBLE} nejasný slot. Výchozí sloty jsou ty, které používají testy
- * stabilizátoru; jiné jméno a sloty slouží testům přepnutí druhu věty.
+ * Modul druhu věty pro testy jádra. Bez vlastních pravidel udělá jediné pravidlo z hodnoty
+ * {@see self::IMPLAUSIBLE} nejasný slot; s pravidly (`$rules`) skládá jen ta. Výchozí sloty
+ * jsou ty, které používají testy stabilizátoru, a berou text ({@see DictationRun::value()}),
+ * pokud test nedá jiné druhy hodnot; jiné jméno a sloty slouží testům přepnutí druhu věty.
  */
 final class FakeSentenceKind implements SentenceKind
 {
@@ -31,11 +34,15 @@ final class FakeSentenceKind implements SentenceKind
     /**
      * @param  list<string>  $fields
      * @param  list<string>  $rowFields
+     * @param  array<string, list<ValueRule>>|null  $rules  pravidla podle pole místo výchozího
+     * @param  list<string>  $valueKinds  druhy hodnot, které berou všechny sloty
      */
     public function __construct(
         private string $name = self::NAME,
         private array $fields = ['kdo', 'mnozstvi', 'cena'],
         private array $rowFields = ['mnozstvi', 'polozka'],
+        private ?array $rules = null,
+        private array $valueKinds = [TextValue::NAME],
     ) {}
 
     public function name(): string
@@ -45,18 +52,19 @@ final class FakeSentenceKind implements SentenceKind
 
     public function slots(): SentenceSlots
     {
-        return new SentenceSlots($this->fields, $this->rowFields);
-    }
+        $accepting = fn (array $fields) => array_fill_keys($fields, $this->valueKinds);
 
-    public function valueKinds(): array
-    {
-        return [ClearValue::NAME];
+        return new SentenceSlots($accepting($this->fields), $accepting($this->rowFields));
     }
 
     public function questionFor(string $slot, SlotValue $value, ValueContext $context): ?SlotQuestion
     {
         $this->checked[] = $slot;
         $this->contexts[] = $context;
+
+        if ($this->rules !== null) {
+            return (new SlotRules($this->rules))->questionFor($slot, $value, $context);
+        }
 
         return $value->data === DictationRun::value(self::IMPLAUSIBLE)->data
             ? new SlotQuestion($slot, 'Pravidlo: hodnota není věrohodná.')

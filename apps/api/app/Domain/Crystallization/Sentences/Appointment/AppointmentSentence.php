@@ -2,32 +2,27 @@
 
 namespace App\Domain\Crystallization\Sentences\Appointment;
 
-use App\Domain\Crystallization\Block;
-use App\Domain\Crystallization\Rules\SlotRules;
 use App\Domain\Crystallization\Rules\Time\NightTimeRule;
 use App\Domain\Crystallization\Rules\Time\PastTimeRule;
 use App\Domain\Crystallization\Rules\Time\UnreadableTimeRule;
-use App\Domain\Crystallization\Sentences\BlockProposal;
-use App\Domain\Crystallization\Sentences\SentenceKind;
 use App\Domain\Crystallization\Sentences\SentenceSlots;
-use App\Domain\Crystallization\Sentences\ValueContext;
-use App\Domain\Crystallization\Slots\SlotQuestion;
-use App\Domain\Crystallization\Slots\SlotValue;
-use App\Domain\Crystallization\Values\Clear\ClearValue;
-use App\Domain\Crystallization\Values\Person\PersonValue;
+use App\Domain\Crystallization\Sentences\Shared\RuledSentence;
+use App\Domain\Crystallization\Sentences\Shared\SharedSlots;
+use App\Domain\Crystallization\Values\AppointmentKind\AppointmentKindValue;
+use App\Domain\Crystallization\Values\Day\DayValue;
+use App\Domain\Crystallization\Values\Text\TextValue;
 use App\Domain\Crystallization\Values\Time\TimeValue;
 
-/** Termín (CONTEXT: Termín): s kým a kdy, včetně druhu termínu. */
-final readonly class AppointmentSentence implements SentenceKind
+/**
+ * Termín (CONTEXT: Termín): s kým, zaměření nebo práce, odkdy dokdy (den s časem, nebo jen den)
+ * a k čemu, jak to řemeslník řekl.
+ *
+ * TODO(#269): délku při prázdném konci, zakázku a konec před začátkem (vztah dvou slotů, ne
+ * pravidlo nad hodnotou) řeší návrh termínu.
+ */
+final readonly class AppointmentSentence extends RuledSentence
 {
     public const string NAME = 'appointment';
-
-    private SlotRules $rules;
-
-    public function __construct()
-    {
-        $this->rules = new SlotRules(['time' => [new UnreadableTimeRule, new NightTimeRule, new PastTimeRule]]);
-    }
 
     public function name(): string
     {
@@ -36,21 +31,21 @@ final readonly class AppointmentSentence implements SentenceKind
 
     public function slots(): SentenceSlots
     {
-        return new SentenceSlots([SentenceSlots::WHO, 'time']);
+        $when = [TimeValue::NAME, DayValue::NAME];
+
+        return new SentenceSlots([
+            ...SharedSlots::WHO,
+            'kind' => [AppointmentKindValue::NAME],
+            'time' => $when,
+            'end' => $when,
+            'about' => [TextValue::NAME],
+        ]);
     }
 
-    public function valueKinds(): array
+    protected function rules(): array
     {
-        return [PersonValue::NAME, TimeValue::NAME, ClearValue::NAME];
-    }
+        $when = [new UnreadableTimeRule, new NightTimeRule, new PastTimeRule];
 
-    public function questionFor(string $slot, SlotValue $value, ValueContext $context): ?SlotQuestion
-    {
-        return $this->rules->questionFor($slot, $value, $context);
-    }
-
-    public function proposal(Block $block): BlockProposal
-    {
-        return new BlockProposal(self::NAME, $block->values($this->slots()->fields));
+        return ['time' => $when, 'end' => $when];
     }
 }

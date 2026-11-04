@@ -20,8 +20,13 @@ final readonly class ItemValue extends StructuredValue
     public function properties(): array
     {
         return [
-            'item_id' => ['type' => 'string', 'description' => 'id položky ceníku z kontextu firmy; prázdné, když ji ceník nemá'],
+            'item_id' => ['type' => 'string', 'description' => 'id položky ceníku z kontextu firmy; položku, kterou ceník nemá, vrať jako free_item'],
             'said_name' => ['type' => 'string', 'description' => 'jak řemeslník položku řekl'],
         ];
+    }
+
+    protected function nonEmpty(): array
+    {
+        return ['item_id'];
     }
 }

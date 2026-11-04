@@ -7,10 +7,12 @@ use App\Domain\Crystallization\Sentences\ValueContext;
 use App\Domain\Crystallization\Slots\SlotQuestion;
 use App\Domain\Crystallization\Slots\SlotValue;
 use App\Support\Time\SpokenTime;
+use Illuminate\Support\Str;
 
 /**
  * Čas v minulosti je nejasný (ADR 0042, návrh §3.3). „V minulosti“ se počítá v pásmu firmy
- * vůči času okna; čas v podzimní dvojí hodině je v minulosti až po svém posledním výskytu.
+ * vůči času okna: den s časem po posledním výskytu (podzimní dvojí hodina), den bez času,
+ * když je před dnešním dnem firmy.
  */
 final readonly class PastTimeRule implements ValueRule
 {
@@ -18,18 +20,15 @@ final readonly class PastTimeRule implements ValueRule
     {
         $time = AppointmentTime::of($value);
 
-        if ($time === null) {
+        if ($time === null || ! $time->isPast($context)) {
             return null;
         }
 
-        [, $last] = $context->timezone->day($time->day)->occurrences($time->time);
+        $last = $time->lastInstant($context);
+        $spoken = $last === null
+            ? SpokenTime::day($time->day).' už bylo'
+            : SpokenTime::of($last, $context->timezone).' je už pryč';
 
-        if ($last >= $context->now) {
-            return null;
-        }
-
-        $spoken = SpokenTime::of($last, $context->timezone);
-
-        return new SlotQuestion($slot, mb_strtoupper(mb_substr($spoken, 0, 1)).mb_substr($spoken, 1).' je už pryč. Na kdy to mám dát?');
+        return new SlotQuestion($slot, Str::ucfirst($spoken).'. Na kdy to mám dát?');
     }
 }

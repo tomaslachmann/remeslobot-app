@@ -2,48 +2,67 @@
 
 namespace App\Domain\Crystallization\Rules\Time;
 
+use App\Domain\Crystallization\Sentences\ValueContext;
 use App\Domain\Crystallization\Slots\SlotValue;
 use App\Support\Time\LocalDate;
 use App\Support\Time\LocalTime;
+use Carbon\CarbonImmutable;
 use InvalidArgumentException;
 
 /**
- * Den a čas ze strukturované hodnoty času (`day`, `time`), jak je vrátil model. Čte jen pole
- * hodnoty, nikdy text přepisu.
+ * Den a případně čas ze strukturované hodnoty (`day`, `time`), jak je vrátil model: den s časem,
+ * nebo jen den. Čte jen pole hodnoty, nikdy text přepisu.
  */
 final readonly class AppointmentTime
 {
-    private function __construct(public LocalDate $day, public LocalTime $time) {}
+    private function __construct(public LocalDate $day, public ?LocalTime $time) {}
 
-    /** Nese hodnota den a čas? Jiná hodnota pravidlům času nepatří. */
+    /** Nese hodnota den? Jiná hodnota pravidlům času nepatří. */
     public static function carries(SlotValue $value): bool
     {
-        return self::fields($value) !== null;
+        return is_string($value->data['day'] ?? null);
     }
 
-    /** Den a čas hodnoty; `null`, když je hodnota nenese, nebo nejdou přečíst. */
+    /** Den a čas hodnoty; `null`, když hodnota den nenese, nebo den či čas nejdou přečíst. */
     public static function of(SlotValue $value): ?self
     {
-        $fields = self::fields($value);
+        $day = $value->data['day'] ?? null;
+        $time = $value->data['time'] ?? null;
 
-        if ($fields === null) {
+        if (! is_string($day) || ($time !== null && ! is_string($time))) {
             return null;
         }
 
         try {
-            return new self(LocalDate::fromString($fields[0]), LocalTime::fromString($fields[1]));
+            return new self(LocalDate::fromString($day), $time === null ? null : LocalTime::fromString($time));
         } catch (InvalidArgumentException) {
             return null;
         }
     }
 
-    /** @return array{string, string}|null `day` a `time` hodnoty */
-    private static function fields(SlotValue $value): ?array
+    /** Tentýž den v čase `$seconds` od půlnoci. */
+    public function at(int $seconds): self
     {
-        $day = $value->data['day'] ?? null;
-        $time = $value->data['time'] ?? null;
+        return new self($this->day, LocalTime::fromString(self::value($seconds)));
+    }
 
-        return is_string($day) && is_string($time) ? [$day, $time] : null;
+    /**
+     * Už je pryč? Den bez času, když je před dnešním dnem firmy; den s časem po posledním výskytu
+     * času (podzimní dvojí hodina) před časem okna.
+     */
+    public function isPast(ValueContext $context): bool
+    {
+        $last = $this->lastInstant($context);
+
+        return $last === null
+            ? $this->day->compare($context->timezone->localDate($context->now)) < 0
+            : $last < $context->now;
+    }
+
+    /** Poslední okamžik, kdy čas v pásmu firmy nastane; `null` u dne bez času. */
+    public function lastInstant(ValueContext $context): ?CarbonImmutable
+    {
+        return $this->time === null ? null : $context->timezone->day($this->day)->occurrences($this->time)[1];
     }
 
     /** Čas dne pro text člověku („3:00“, „15:30“). */

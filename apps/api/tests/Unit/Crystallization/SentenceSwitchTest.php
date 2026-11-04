@@ -6,6 +6,7 @@ use App\Domain\Crystallization\Delta\SlotChange;
 use App\Domain\Crystallization\Rows\RowSlot;
 use App\Domain\Crystallization\Schemas\WindowSchemas;
 use App\Domain\Crystallization\Sentences\SentenceKinds;
+use App\Domain\Crystallization\Slots\SlotQuestion;
 use App\Domain\Crystallization\Slots\SlotState;
 use App\Domain\Crystallization\Slots\SlotValue;
 use Tests\Support\Crystallization\DictationRun;
@@ -14,13 +15,17 @@ use Tests\TestCase;
 
 /*
  * Šev 4: přepnutí druhu věty (návrh §3.2). Když model vrátí jiný druh, kód od dalšího okna
- * přepne schéma, společné sloty i jejich stav si ponechá a sloty nového druhu začínají jako
- * kandidáti. Hotový blok převede modul druhu věty na obsah návrhu.
+ * přepne schéma. Blok si ponechá všechny sloty i jejich stav (i zamčené); co z nich platí,
+ * určí druh. Hotový blok převede modul druhu věty na obsah návrhu.
  */
 
 uses(TestCase::class);
 
 const SWITCH_NOVAK = ['kind' => 'person', 'person_id' => 'p1', 'said' => 'Novák'];
+
+const SWITCH_VINYL = ['kind' => 'item', 'item_id' => 'i1', 'said_name' => 'vinyl'];
+
+const SWITCH_TWO = ['kind' => 'number', 'value' => 2];
 
 function pilotRun(): DictationRun
 {
@@ -30,17 +35,30 @@ function pilotRun(): DictationRun
     return $run;
 }
 
-test('jiný druh věty přepne schéma od dalšího okna; společný slot i jeho stav zůstanou', function () {
+/** Faktura Novákovi s řádkem r1 (vinyl, 2) po jednom okně. */
+function invoiceRun(): DictationRun
+{
     $run = pilotRun();
     $run->apply(new Delta('invoice', [SlotChange::set('who', new SlotValue(SWITCH_NOVAK))], newRows: [
-        new NewRow('t1', ['quantity' => new SlotValue(['kind' => 'number', 'value' => 2])]),
+        new NewRow('t1', ['item' => new SlotValue(SWITCH_VINYL), 'quantity' => new SlotValue(SWITCH_TWO)]),
     ]));
+
+    return $run;
+}
+
+function proposalOf(string $kind, DictationRun $run): mixed
+{
+    return app(SentenceKinds::class)->get($kind)->proposal($run->block())->content;
+}
+
+test('jiný druh věty přepne schéma od dalšího okna; společný slot i jeho stav zůstanou', function () {
+    $run = invoiceRun();
     $run->segment('vlastně ne, termín');
     $run->apply(new Delta('invoice'));
     $frozen = $run->block()->slot('who');
 
     $run->segment('zítra v deset');
-    $time = new SlotValue(['kind' => 'time', 'day' => '2026-11-04', 'time' => '10:00', 'appointment_kind' => 'work']);
+    $time = new SlotValue(['kind' => 'time', 'day' => '2026-11-04', 'time' => '10:00']);
     $result = $run->apply(new Delta('appointment', [SlotChange::set('time', $time)]));
     $block = $result->block;
 
@@ -49,18 +67,45 @@ test('jiný druh věty přepne schéma od dalšího okna; společný slot i jeho
         ->and(app(WindowSchemas::class)->next($block)->name)->toBe('AppointmentDelta')
         ->and($block->slot('who'))->toEqual($frozen)
         ->and($block->slot('time')->state)->toBe(SlotState::Candidate)
-        // Řádky termín nemá: sloty v nich zmizí, `row_id` se ale neopakuje.
-        ->and($block->slot(RowSlot::key('r1', 'quantity'))->state)->toBe(SlotState::Empty)
-        ->and(array_map(fn ($slot) => $slot->key, $block->slots()))->toBe(['who', 'time'])
-        ->and($block->rows())->toBe(['r1'])
-        ->and($result->discarded)->toBe([]);
+        ->and($result->discarded)->toBe([])
+        // Faktura → termín ponechá komu i v návrhu termínu.
+        ->and(proposalOf('appointment', $run))->toBe(['who' => SWITCH_NOVAK, 'kind' => null, 'time' => $time->data, 'end' => null, 'about' => null]);
+});
+
+test('druh věty bez řádků nové řádky nezaloží: row_id nepřidělí a hodnoty zahodí jako unknown_slot', function () {
+    $run = invoiceRun();
+    $result = $run->apply(new Delta('appointment', newRows: [new NewRow('t1', ['quantity' => new SlotValue(SWITCH_TWO)])]));
+
+    expect($result->block->rows())->toBe(['r1'])
+        ->and(DictationRun::reasons($result->discarded))->toBe([RowSlot::newRowKey('t1', 'quantity').':unknown_slot']);
+
+    $run->apply(new Delta('invoice'));
+
+    // Návrat k faktuře nenechá v návrhu prázdný řádek.
+    expect(proposalOf('invoice', $run)['lines'])->toBe([
+        ['row_id' => 'r1', 'item' => SWITCH_VINYL, 'unit' => null, 'price' => null, 'quantity' => SWITCH_TWO],
+    ]);
+});
+
+test('faktura → termín → faktura vrátí hodnoty řádků i zámek', function () {
+    $run = invoiceRun();
+    $run->lock(RowSlot::key('r1', 'quantity'));
+    $locked = $run->block()->slot(RowSlot::key('r1', 'quantity'));
+
+    $run->apply(new Delta('appointment'));
+    $back = $run->apply(new Delta('invoice', [SlotChange::set(RowSlot::key('r1', 'quantity'), new SlotValue(['kind' => 'number', 'value' => 3]))]));
+
+    expect($locked->state)->toBe(SlotState::Locked)
+        ->and($back->block->slot(RowSlot::key('r1', 'quantity')))->toEqual($locked)
+        ->and(DictationRun::reasons($back->discarded))->toBe([RowSlot::key('r1', 'quantity').':locked'])
+        ->and(proposalOf('invoice', $run)['lines'][0]['item'])->toBe(SWITCH_VINYL);
 });
 
 test('položka ke slotu, který druh věty nemá, se zahodí jako unknown_slot', function () {
     $run = pilotRun();
     $result = $run->apply(new Delta('appointment', [
         SlotChange::set('who', new SlotValue(SWITCH_NOVAK)),
-        SlotChange::set('quantity', new SlotValue(['kind' => 'number', 'value' => 2])),
+        SlotChange::set('quantity', new SlotValue(SWITCH_TWO)),
     ]));
 
     expect(DictationRun::reasons($result->discarded))->toBe(['quantity:unknown_slot'])
@@ -68,42 +113,58 @@ test('položka ke slotu, který druh věty nemá, se zahodí jako unknown_slot',
         ->and($result->block->slot('who')->state)->toBe(SlotState::Candidate);
 });
 
-test('jádro přepíná podle slotů modulu, ne podle jména druhu: sloty, které nový druh nemá, zmizí', function () {
+test('hodnota druhu, který slot nebere, se zahodí jako wrong_value_kind; smazání smí všude', function () {
+    $run = invoiceRun();
+    $price = new SlotValue(['kind' => 'price', 'amount' => 800, 'relation' => 'per_unit']);
+    $result = $run->apply(new Delta(
+        'invoice',
+        [SlotChange::set('who', new SlotValue(SWITCH_TWO)), SlotChange::clear(RowSlot::key('r1', 'item'))],
+        questions: [new SlotQuestion(RowSlot::key('r1', 'quantity'), 'Dvě, nebo osm set?', [new SlotValue(SWITCH_TWO), $price])],
+        newRows: [new NewRow('t2', ['quantity' => $price])],
+    ));
+
+    expect(DictationRun::reasons($result->discarded))->toBe([
+        RowSlot::key('r2', 'quantity').':wrong_value_kind',
+        'who:wrong_value_kind',
+        RowSlot::key('r1', 'quantity').':wrong_value_kind',
+    ])
+        ->and($result->block->slot('who')->value?->data)->toBe(SWITCH_NOVAK)
+        ->and($result->block->slot(RowSlot::key('r1', 'item'))->value)->toBeNull()
+        ->and($result->block->slot(RowSlot::key('r1', 'quantity'))->question?->options)->toEqual([new SlotValue(SWITCH_TWO)]);
+});
+
+test('jádro přepíná podle slotů modulu, ne podle jména druhu: sloty jiného druhu zůstanou mimo hru', function () {
     $run = new DictationRun(new FakeSentenceKind('other', ['kdo']));
     $run->window(['kdo' => 'Novák', 'cena' => '350']);
     $run->window(['mnozstvi' => '2']);
 
     $switched = $run->window(kind: 'other')->block;
 
-    expect($run->block()->sentenceKind)->toBe('other')
+    expect($switched->sentenceKind)->toBe('other')
         ->and($switched->slot('kdo')->state)->toBe(SlotState::Frozen)
-        ->and($switched->slot('cena')->state)->toBe(SlotState::Empty)
-        ->and($switched->slot('mnozstvi')->state)->toBe(SlotState::Empty);
+        ->and($switched->slot('cena')->state)->toBe(SlotState::Frozen)
+        // Kandidát, kterého druh `other` nemá, model v okně neviděl, takže neztuhne.
+        ->and($switched->slot('mnozstvi')->state)->toBe(SlotState::Candidate)
+        ->and($run->kind->proposal($switched)->content)->toBe(['kdo' => DictationRun::value('Novák')->data, 'mnozstvi' => DictationRun::value('2')->data, 'cena' => DictationRun::value('350')->data]);
 });
 
 test('hotový blok převede modul druhu věty na obsah návrhu', function () {
-    $run = pilotRun();
-    $vinyl = ['kind' => 'item', 'item_id' => 'i1', 'said_name' => 'vinyl'];
-    $twenty = ['kind' => 'number', 'value' => 20];
-    $run->apply(new Delta('invoice', [SlotChange::set('who', new SlotValue(SWITCH_NOVAK))], newRows: [
-        new NewRow('t1', ['item' => new SlotValue($vinyl), 'quantity' => new SlotValue($twenty)]),
-    ]));
-
-    $proposal = app(SentenceKinds::class)->get('invoice')->proposal($run->block());
-
-    expect($proposal->sentenceKind)->toBe('invoice')
-        ->and($proposal->content)->toBe([
-            'who' => SWITCH_NOVAK,
-            'lines' => [['row_id' => 'r1', 'item' => $vinyl, 'quantity' => $twenty, 'unit' => null, 'price' => null]],
-        ]);
+    expect(proposalOf('invoice', invoiceRun()))->toBe([
+        'who' => SWITCH_NOVAK,
+        'lines' => [['row_id' => 'r1', 'item' => SWITCH_VINYL, 'unit' => null, 'price' => null, 'quantity' => SWITCH_TWO]],
+    ]);
 });
 
-test('termín a položka dají do návrhu svoje sloty', function (string $kind, array $content) {
-    $run = pilotRun();
-    $run->apply(new Delta($kind, [SlotChange::set('who', new SlotValue(SWITCH_NOVAK))]));
-
-    expect(app(SentenceKinds::class)->get($kind)->proposal($run->block())->content)->toBe($content);
+test('položka ceníku dá do návrhu jen řádky, termín svoje sloty', function (string $kind, array $content) {
+    expect(proposalOf($kind, invoiceRun()))->toBe($content);
 })->with([
-    'termín' => ['appointment', ['who' => SWITCH_NOVAK, 'time' => null]],
-    'položka' => ['item', ['who' => SWITCH_NOVAK, 'item' => null, 'quantity' => null, 'unit' => null, 'price' => null]],
+    'položka ceníku' => ['item', ['lines' => [['row_id' => 'r1', 'item' => SWITCH_VINYL, 'unit' => null, 'price' => null]]]],
+    'termín' => ['appointment', ['who' => SWITCH_NOVAK, 'kind' => null, 'time' => null, 'end' => null, 'about' => null]],
 ]);
+
+test('návrh vynechá řádek, jehož pole jsou všechna smazaná', function () {
+    $run = invoiceRun();
+    $run->apply(new Delta('invoice', [SlotChange::clear(RowSlot::key('r1', 'item')), SlotChange::clear(RowSlot::key('r1', 'quantity'))]));
+
+    expect(proposalOf('invoice', $run)['lines'])->toBe([]);
+});

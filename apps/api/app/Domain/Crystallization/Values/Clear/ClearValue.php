@@ -20,8 +20,18 @@ final readonly class ClearValue implements ValueKind
         return [];
     }
 
+    public function valid(array $data): bool
+    {
+        return true;
+    }
+
     public function value(array $data): ?SlotValue
     {
         return null;
+    }
+
+    public function fitsEverySlot(): bool
+    {
+        return true;
     }
 }

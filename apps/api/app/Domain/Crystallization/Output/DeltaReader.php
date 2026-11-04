@@ -19,6 +19,7 @@ use App\Domain\Crystallization\Values\ValueKinds;
  * Klíče slotů ani `row_id`/`tmp_id` nepřekládá (to dělá jádro ve stabilizátoru), text přepisu
  * nečte. Zahodí jen to, co do doménových typů nejde:
  *
+ * - hodnota, kterou její druh neuzná (prázdné id…): {@see DiscardReason::InvalidValue},
  * - oprava, která jmenuje víc slotů: jedna {@see DiscardReason::CorrectionMultipleSlots} na každý
  *   jmenovaný slot (oprava mění právě jeden slot, návrh §3.4); oprava bez slotu se jen vynechá,
  * - nový řádek bez `tmp_id`: jeho hodnoty jako {@see DiscardReason::UnknownRow},
@@ -34,21 +35,59 @@ final readonly class DeltaReader
     public function read(array $output): WindowOutput
     {
         $discarded = [];
+        $questions = [];
+
+        foreach (OutputFields::objects($output, 'questions') as $question) {
+            $questions[] = $this->question($question, $discarded);
+        }
+
         $delta = new Delta(
             OutputFields::string($output, 'sentence_kind'),
-            array_map($this->change(...), OutputFields::objects($output, 'changes')),
+            $this->changes(OutputFields::objects($output, 'changes'), $discarded),
             $this->corrections(OutputFields::objects($output, 'corrections'), $discarded),
-            array_map($this->question(...), OutputFields::objects($output, 'questions')),
+            $questions,
             $this->newRows(OutputFields::objects($output, 'new_rows'), $discarded),
         );
 
         return new WindowOutput($delta, $discarded, OutputFields::string($output, 'remainder'));
     }
 
-    /** @param  array<string, mixed>  $change */
-    private function change(array $change): SlotChange
+    /**
+     * Platí hodnota pro svůj druh? Neplatnou zapíše jako zahozenou ke slotu `$slot`.
+     *
+     * @param  array<string, mixed>  $value
+     * @param  list<DiscardedEntry>  $discarded
+     */
+    private function valid(array $value, string $slot, array &$discarded): bool
     {
-        return SlotChange::of(OutputFields::string($change, 'slot'), $this->values->read(OutputFields::object($change, 'value')));
+        if ($this->values->valid($value)) {
+            return true;
+        }
+
+        $discarded[] = new DiscardedEntry($slot, DiscardReason::InvalidValue);
+
+        return false;
+    }
+
+    /**
+     * @param  list<array<string, mixed>>  $changes
+     * @param  list<DiscardedEntry>  $discarded
+     * @return list<SlotChange>
+     */
+    private function changes(array $changes, array &$discarded): array
+    {
+        $read = [];
+
+        foreach ($changes as $change) {
+            $slot = OutputFields::string($change, 'slot');
+            $value = OutputFields::object($change, 'value');
+
+            if ($this->valid($value, $slot, $discarded)) {
+                $read[] = SlotChange::of($slot, $this->values->read($value));
+            }
+        }
+
+        return $read;
     }
 
     /**
@@ -78,16 +117,24 @@ final readonly class DeltaReader
         return $read;
     }
 
-    /** @param  array<string, mixed>  $question */
-    private function question(array $question): SlotQuestion
+    /**
+     * @param  array<string, mixed>  $question
+     * @param  list<DiscardedEntry>  $discarded
+     */
+    private function question(array $question, array &$discarded): SlotQuestion
     {
-        $options = array_map($this->values->read(...), OutputFields::objects($question, 'options'));
+        $slot = OutputFields::string($question, 'slot');
+        $options = [];
 
-        return new SlotQuestion(
-            OutputFields::string($question, 'slot'),
-            OutputFields::string($question, 'question'),
-            array_values(array_filter($options, fn (?SlotValue $option) => $option !== null)),
-        );
+        foreach (OutputFields::objects($question, 'options') as $option) {
+            $value = $this->valid($option, $slot, $discarded) ? $this->values->read($option) : null;
+
+            if ($value instanceof SlotValue) {
+                $options[] = $value;
+            }
+        }
+
+        return new SlotQuestion($slot, OutputFields::string($question, 'question'), $options);
     }
 
     /**
@@ -101,23 +148,7 @@ final readonly class DeltaReader
 
         foreach ($rows as $row) {
             $tmpId = OutputFields::string($row, 'tmp_id');
-            $byField = [];
-            $values = [];
-
-            foreach (OutputFields::objects($row, 'values') as $entry) {
-                $byField[OutputFields::string($entry, 'field')][] = OutputFields::object($entry, 'value');
-            }
-
-            foreach ($byField as $field => $entries) {
-                $field = (string) $field;
-                $value = count($entries) === 1 ? $this->values->read($entries[0]) : null;
-
-                if (count($entries) > 1) {
-                    $discarded[] = new DiscardedEntry(RowSlot::newRowKey($tmpId, $field), DiscardReason::ConflictingEntries);
-                } elseif ($value !== null) {
-                    $values[$field] = $value;
-                }
-            }
+            $values = $this->rowValues($tmpId, OutputFields::objects($row, 'values'), $discarded);
 
             if ($tmpId !== '') {
                 $read[] = new NewRow($tmpId, $values);
@@ -127,5 +158,34 @@ final readonly class DeltaReader
         }
 
         return $read;
+    }
+
+    /**
+     * Hodnoty polí nového řádku; pole uvedené víckrát je rozpor.
+     *
+     * @param  list<array<string, mixed>>  $entries
+     * @param  list<DiscardedEntry>  $discarded
+     * @return array<string, SlotValue>
+     */
+    private function rowValues(string $tmpId, array $entries, array &$discarded): array
+    {
+        $byField = [];
+        $values = [];
+
+        foreach ($entries as $entry) {
+            $byField[OutputFields::string($entry, 'field')][] = OutputFields::object($entry, 'value');
+        }
+
+        foreach ($byField as $field => $fieldValues) {
+            $key = RowSlot::newRowKey($tmpId, (string) $field);
+
+            if (count($fieldValues) > 1) {
+                $discarded[] = new DiscardedEntry($key, DiscardReason::ConflictingEntries);
+            } elseif ($this->valid($fieldValues[0], $key, $discarded) && ($value = $this->values->read($fieldValues[0])) !== null) {
+                $values[(string) $field] = $value;
+            }
+        }
+
+        return $values;
     }
 }

@@ -78,17 +78,47 @@ test('rozpočet schémat: Router má 0 volitelných a nejvýš 3 union parametry
         ->and($budget->unionParameters)->toBeLessThanOrEqual(SENTENCE_SCHEMA_MAX_UNIONS);
 });
 
+test('hodnota je jediná definice: každé schéma má dnes právě 1 union parametr', function () {
+    $schemas = [app(Router::class)->schema(), ...array_map(fn (SentenceKind $kind) => app(DeltaSchema::class)->for($kind), app(SentenceKinds::class)->all())];
+
+    expect(array_map(fn (OutputSchema $schema) => SchemaBudget::of([], $schema)->unionParameters, $schemas))->toBe([1, 1, 1, 1]);
+});
+
+/** @return list<string> druhy hodnot ve `$defs.value` schématu */
+function offeredValueKinds(array $schema): array
+{
+    return array_map(fn (array $value) => $value['properties']['kind']['enum'][0], $schema['$defs']['value']['anyOf']);
+}
+
 test('<Druh>Delta je seznam změn s novými řádky, opravami, nejasnostmi a zbytkem', function () {
     $invoice = schemaOf(app(DeltaSchema::class)->for(app(SentenceKinds::class)->get('invoice')));
+    $item = schemaOf(app(DeltaSchema::class)->for(app(SentenceKinds::class)->get('item')));
     $appointment = schemaOf(app(DeltaSchema::class)->for(app(SentenceKinds::class)->get('appointment')));
+    $rowField = fn (array $schema) => $schema['properties']['new_rows']['items']['properties']['values']['items']['properties']['field']['enum'];
 
     expect(array_keys($invoice['properties']))->toBe(['sentence_kind', 'changes', 'new_rows', 'corrections', 'questions', 'remainder'])
         ->and(array_keys($invoice['properties']['corrections']['items']['properties']))->toBe(['slots', 'segment_id', 'from', 'to'])
-        ->and($invoice['properties']['new_rows']['items']['properties']['values']['items']['properties']['field']['enum'])->toBe(['item', 'quantity', 'unit', 'price'])
-        ->and(array_column($invoice['$defs']['value']['anyOf'], 'properties'))->each->toHaveKey('kind')
+        ->and($rowField($invoice))->toBe(['item', 'unit', 'price', 'quantity'])
+        ->and(offeredValueKinds($invoice))->toBe(['person', 'new_person', 'item', 'free_item', 'unit', 'price', 'number', 'clear'])
+        // Položka ceníku: jen řádky s položkou, jednotkou a cenou, bez komu a množství.
+        ->and($rowField($item))->toBe(['item', 'unit', 'price'])
+        ->and(offeredValueKinds($item))->toBe(['item', 'free_item', 'unit', 'price', 'clear'])
         // Termín řádky nemá, takže mu schéma nové řádky ani nenabídne.
         ->and(array_keys($appointment['properties']))->toBe(['sentence_kind', 'changes', 'corrections', 'questions', 'remainder'])
-        ->and(array_map(fn (array $value) => $value['properties']['kind']['enum'][0], $appointment['$defs']['value']['anyOf']))->toBe(['person', 'time', 'clear']);
+        ->and(offeredValueKinds($appointment))->toBe(['person', 'new_person', 'appointment_kind', 'time', 'day', 'text', 'clear']);
+});
+
+test('popis slotu říká modelu, které druhy hodnot slot bere', function () {
+    $appointment = schemaOf(app(DeltaSchema::class)->for(app(SentenceKinds::class)->get('appointment')));
+
+    expect($appointment['properties']['changes']['items']['properties']['slot']['description'])
+        ->toContain('who (person|new_person)', 'kind (appointment_kind)', 'time (time|day)', 'end (time|day)', 'about (text)');
+});
+
+test('Router bere who ze stejné definice jako druhy vět: člověk z kontextu, nový člověk, nebo nic', function () {
+    $who = schemaOf(app(Router::class)->schema())['properties']['who']['anyOf'];
+
+    expect(array_map(fn (array $value) => $value['properties']['kind']['enum'][0] ?? $value['type'], $who))->toBe(['person', 'new_person', 'null']);
 });
 
 test('blok bez druhu věty dostane Router, jinak schéma druhu, který model vrátil naposledy', function () {
@@ -99,9 +129,6 @@ test('blok bez druhu věty dostane Router, jinak schéma druhu, který model vr�
         ->and($schemas->next(new Block(sentenceKind: 'appointment'))->name)->toBe('AppointmentDelta');
 });
 
-test('modul druhu věty smí nabídnout jen registrované druhy hodnot', function (string $name) {
-    $kind = app(SentenceKinds::class)->get($name);
-    assert($kind instanceof SentenceKind);
-
-    expect(array_diff($kind->valueKinds(), app(ValueKinds::class)->names()))->toBe([]);
+test('sloty druhu věty berou jen registrované druhy hodnot', function (string $name) {
+    expect(array_diff(app(SentenceKinds::class)->get($name)->slots()->valueKinds(), app(ValueKinds::class)->names()))->toBe([]);
 })->with(registeredKinds());

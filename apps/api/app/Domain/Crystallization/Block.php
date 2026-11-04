@@ -11,6 +11,7 @@ use InvalidArgumentException;
 
 /**
  * Stav slotů bloku, který při diktátu vzniká živě (`CONTEXT.md`), jeho řádky a druh věty.
+ * Blok drží i sloty druhu, který model vrátil dřív; co z nich platí, určí druh věty.
  * Neměnný; slot, který blok nezná, je prázdný. Řádky mají stabilní `row_id`, který přiděluje
  * kód a model ho od dalšího okna jen vrací (ADR 0042, M2); řádek se nikdy neodebere. Blok bez
  * druhu věty ještě neprošel prvním oknem: model dostane schéma `Router`.
@@ -81,18 +82,13 @@ final readonly class Block
 
     /**
      * Blok pro druh věty, který model v okně vrátil. Jiný druh než dosud přepne schéma od
-     * dalšího okna: společné sloty i jejich stav zůstanou, sloty, které nový druh nemá, zmizí
-     * (návrh §3.2). Řádky zůstávají, `row_id` se neopakuje.
+     * dalšího okna (návrh §3.2). Sloty i jejich stav zůstanou všechny, i ty, které nový druh
+     * nemá, a zamčené: co je z bloku vidět v okně a v návrhu, určí druh. Návrat k předchozímu
+     * druhu tak vrátí i jeho hodnoty a zámky.
      */
-    public function forKind(string $sentenceKind, SentenceSlots $slots): self
+    public function withSentenceKind(string $sentenceKind): self
     {
-        if ($this->sentenceKind === $sentenceKind) {
-            return $this;
-        }
-
-        $kept = array_filter($this->slots, fn (Slot $slot) => $slots->holds($slot->key));
-
-        return new self(array_values($kept), $this->rows, $sentenceKind);
+        return $this->sentenceKind === $sentenceKind ? $this : new self($this->slots(), $this->rows, $sentenceKind);
     }
 
     /** Patří slot bloku? Slot mimo řádky ano, slot v řádku jen tehdy, když blok řádek zná. */
@@ -115,30 +111,39 @@ final readonly class Block
     }
 
     /**
-     * Hodnoty polí každého řádku v pořadí, v jakém řádky vznikly, s jejich `row_id`.
+     * Hodnoty polí každého řádku, který má aspoň jedno pole vyplněné, v pořadí, v jakém řádky
+     * vznikly, s jejich `row_id`. Řádek bez hodnot (všechna pole smazaná) se vynechá.
      *
      * @param  list<string>  $fields
      * @return list<array<string, mixed>>
      */
     public function rowValues(array $fields): array
     {
-        return array_map(fn (string $rowId) => ['row_id' => $rowId, ...array_combine(
-            $fields,
-            array_map(fn (string $field) => $this->slot(RowSlot::key($rowId, $field))->value?->data, $fields),
-        )], $this->rows);
+        $rows = [];
+
+        foreach ($this->rows as $rowId) {
+            $values = array_combine($fields, array_map(fn (string $field) => $this->slot(RowSlot::key($rowId, $field))->value?->data, $fields));
+
+            if (array_filter($values, fn (?array $value) => $value !== null) !== []) {
+                $rows[] = ['row_id' => $rowId, ...$values];
+            }
+        }
+
+        return $rows;
     }
 
     /**
      * Otázky nejasných slotů, jedna na slot; po domluvení se z nich stanou otázky řemeslníkovi.
+     * Se sloty druhu věty jen otázky slotů, které druh má (blok drží i sloty dřívějšího druhu).
      *
      * @return list<SlotQuestion>
      */
-    public function questions(): array
+    public function questions(?SentenceSlots $of = null): array
     {
         $questions = [];
 
         foreach ($this->slots as $slot) {
-            if ($slot->state === SlotState::Unclear && $slot->question !== null) {
+            if ($slot->state === SlotState::Unclear && $slot->question !== null && ($of?->holds($slot->key) ?? true)) {
                 $questions[] = $slot->question;
             }
         }

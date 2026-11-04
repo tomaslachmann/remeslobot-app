@@ -22,4 +22,9 @@ final readonly class UnitValue extends StructuredValue
     {
         return ['value' => ['type' => 'string']];
     }
+
+    protected function nonEmpty(): array
+    {
+        return ['value'];
+    }
 }

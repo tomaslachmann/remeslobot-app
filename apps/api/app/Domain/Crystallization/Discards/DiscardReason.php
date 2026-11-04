@@ -11,8 +11,17 @@ enum DiscardReason: string
      */
     case UnknownRow = 'unknown_row';
 
-    /** Slot, který druh věty z okna nemá (ani jako pole řádku). */
+    /**
+     * Slot, který druh věty z okna nemá (ani jako pole řádku), i nový řádek u druhu věty bez
+     * řádků (klíč `new_rows[<tmp_id>].<pole>`).
+     */
     case UnknownSlot = 'unknown_slot';
+
+    /** Hodnota druhu, který slot nebere (číslo v `who`, cena v množství…). */
+    case WrongValueKind = 'wrong_value_kind';
+
+    /** Hodnota, kterou její druh neuzná (prázdné id, prázdný text); zahodí ji převod výstupu. */
+    case InvalidValue = 'invalid_value';
 
     /** Slot v novém řádku s `tmp_id`, který okno dalo víc novým řádkům. */
     case DuplicateTmpId = 'duplicate_tmp_id';

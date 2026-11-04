@@ -2,10 +2,12 @@
 
 namespace App\Domain\Crystallization\Values\Time;
 
-use App\Domain\Calendar\AppointmentKind;
 use App\Domain\Crystallization\Values\StructuredValue;
 
-/** Čas termínu v pásmu firmy: den, čas a druh termínu (návrh §3.2). */
+/**
+ * Den a čas v pásmu firmy (návrh §3.2). Řekl-li řemeslník jen den, je to `day`. Tvar dne a času
+ * hlídají pravidla otázkou (nečitelný čas), ne převod.
+ */
 final readonly class TimeValue extends StructuredValue
 {
     public const string NAME = 'time';
@@ -20,7 +22,6 @@ final readonly class TimeValue extends StructuredValue
         return [
             'day' => ['type' => 'string', 'description' => 'den ve tvaru YYYY-MM-DD'],
             'time' => ['type' => 'string', 'description' => 'čas ve tvaru HH:MM, 24hodinový'],
-            'appointment_kind' => ['type' => 'string', 'enum' => array_column(AppointmentKind::cases(), 'value')],
         ];
     }
 }

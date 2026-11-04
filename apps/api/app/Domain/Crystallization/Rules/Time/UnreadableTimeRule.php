@@ -8,8 +8,9 @@ use App\Domain\Crystallization\Slots\SlotQuestion;
 use App\Domain\Crystallization\Slots\SlotValue;
 
 /**
- * Čas, jehož den nebo čas nejde přečíst (`day` mimo YYYY-MM-DD, `time` mimo HH:MM), je nejasný:
- * strict schéma tvar textu nehlídá, kontrolu dělá PHP po parsování (návrh §1.7).
+ * Den nebo čas, který nejde přečíst (`day` mimo YYYY-MM-DD, `time` mimo HH:MM), je nejasný:
+ * strict schéma tvar textu nehlídá, kontrolu dělá PHP po parsování (návrh §1.7). Termín se raději
+ * zeptá, než aby ho tiše ztratil.
  */
 final readonly class UnreadableTimeRule implements ValueRule
 {

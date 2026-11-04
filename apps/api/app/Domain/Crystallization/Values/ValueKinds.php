@@ -3,12 +3,13 @@
 namespace App\Domain\Crystallization\Values;
 
 use App\Domain\Crystallization\Output\OutputFields;
+use App\Domain\Crystallization\Schemas\JsonShapes;
 use App\Domain\Crystallization\Slots\SlotValue;
 use App\Support\Registry\NamedRegistry;
 
 /**
- * Registr druhů hodnot slotu podle `kind`. Skládá z modulů schéma hodnoty a čte hodnotu
- * z výstupu modelu, aniž by se podle druhu větvil.
+ * Registr druhů hodnot slotu podle `kind`. Skládá z modulů schéma hodnoty, ověří a přečte
+ * hodnotu z výstupu modelu, aniž by se podle druhu větvil.
  *
  * @extends NamedRegistry<ValueKind>
  */
@@ -21,29 +22,39 @@ final class ValueKinds extends NamedRegistry
      */
     public function schema(string $name): array
     {
-        $properties = ['kind' => ['type' => 'string', 'enum' => [$name]], ...$this->get($name)->properties()];
-
-        return [
-            'type' => 'object',
-            'properties' => $properties,
-            'required' => array_keys($properties),
-            'additionalProperties' => false,
-        ];
+        return JsonShapes::object(['kind' => JsonShapes::oneOf([$name]), ...$this->get($name)->properties()]);
     }
 
     /**
-     * Schéma hodnoty, která je jedním z druhů `$names` (jeden union parametr).
+     * Schéma hodnoty, která je jedním z druhů `$names` nebo z druhů, které smí do každého
+     * slotu (jeden union parametr).
      *
-     * @param  non-empty-list<string>  $names
+     * @param  list<string>  $names
      * @return array<string, mixed>
      */
     public function union(array $names): array
     {
-        return ['anyOf' => array_map($this->schema(...), $names)];
+        return ['anyOf' => array_map($this->schema(...), array_values(array_unique([...$names, ...$this->everySlot()])))];
     }
 
     /**
-     * Hodnota slotu z objektu hodnoty ve výstupu modelu; `null` = smazat.
+     * Druhy hodnot, které smí do každého slotu (smazání).
+     *
+     * @return list<string>
+     */
+    public function everySlot(): array
+    {
+        return array_values(array_map(fn (ValueKind $kind) => $kind->name(), array_filter($this->all(), fn (ValueKind $kind) => $kind->fitsEverySlot())));
+    }
+
+    /** @param  array<string, mixed>  $data  objekt hodnoty, který prošel schématem */
+    public function valid(array $data): bool
+    {
+        return $this->get(OutputFields::string($data, 'kind'))->valid($data);
+    }
+
+    /**
+     * Hodnota slotu z platného objektu hodnoty ve výstupu modelu; `null` = smazat.
      *
      * @param  array<string, mixed>  $data
      */

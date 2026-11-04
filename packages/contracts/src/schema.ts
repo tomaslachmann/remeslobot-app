@@ -522,11 +522,9 @@ export interface components {
             ico: string | null;
             dic: string | null;
             vat_payer: boolean;
+            legal_form: string | null;
             legal_form_name: string | null;
-            economic_activities: {
-                code: string;
-                name: string | null;
-            }[] | null;
+            economic_activities: components["schemas"]["EconomicActivityResource"][] | null;
             address: components["schemas"]["BusinessAddressResource"] | null;
             /** @enum {string|null} */
             source: "register" | "manual" | null;
@@ -614,6 +612,11 @@ export interface components {
             name: "privacy_notice";
             version: string;
             hash: string;
+        };
+        /** EconomicActivityResource */
+        EconomicActivityResource: {
+            code: string;
+            name: string | null;
         };
         /** IdentityRequest */
         IdentityRequest: {
@@ -714,10 +717,7 @@ export interface components {
             address: components["schemas"]["BusinessAddressResource"] | null;
             legal_form: string | null;
             legal_form_name: string | null;
-            economic_activities: {
-                code: string;
-                name: string | null;
-            }[] | null;
+            economic_activities: components["schemas"]["EconomicActivityResource"][] | null;
             established_on: string | null;
             ceased_on: string | null;
         };

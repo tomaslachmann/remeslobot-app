@@ -102,9 +102,14 @@ _Kód_: HolidayCalendar
 _Avoid_: volno, dovolená
 
 **Údaje firmy**:
-Co firma uvádí na každém dokladu: jméno, IČO, DIČ, plátce DPH a sídlo. Řemeslník je potvrdí v seznámení buď ťuknutím na subjekt z registru firem, nebo je řekne sám (registr ho nenašel, je nová živnost, nebo registr neodpovídá). Potvrzené údaje si pamatují, kdy a odkud jsou.
+Jméno, IČO, DIČ, plátcovství DPH a sídlo firmy pro doklady; při převzetí z registru také právní forma a ekonomické činnosti z registru. Řemeslník je potvrdí v seznámení buď ťuknutím na subjekt z registru firem, nebo je řekne sám (registr ho nenašel, je nová živnost, nebo registr neodpovídá). Potvrzené údaje si pamatují, kdy a odkud jsou.
 _Kód_: CompanyDetails
 _Avoid_: profil firmy, fakturační údaje
+
+**Ekonomická činnost z registru**:
+Činnost evidovaná u ekonomického subjektu podle klasifikace CZ-NACE. Firma jich může mít více. Není to obor řemeslníka, který se zjišťuje při seznámení, ani údaj o živnostenském oprávnění.
+_Kód_: EconomicActivity
+_Avoid_: obor
 
 **IČO**:
 Identifikační číslo osoby: osm číslic, poslední je kontrolní. U OSVČ je to osobní údaj, proto nepatří do událostí ani logu.

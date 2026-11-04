@@ -11,7 +11,7 @@ namespace App\Domain\BusinessRegister;
  */
 final readonly class RegisteredBusiness
 {
-    /** @param list<array{code: string, name: string|null}>|null $economicActivities */
+    /** @param list<EconomicActivity>|null $economicActivities */
     public function __construct(
         public Ico $ico,
         public string $name,

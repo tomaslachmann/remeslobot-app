@@ -10,6 +10,7 @@ use App\Domain\Actions\LockedAggregate;
 use App\Domain\Actions\Rejection;
 use App\Domain\Actions\Risk\ConfirmUntilGranted\ConfirmUntilGranted;
 use App\Domain\Actions\Risk\CustomerNever\CustomerNever;
+use App\Domain\BusinessRegister\EconomicActivity;
 use App\Domain\BusinessRegister\Ico;
 use App\Domain\Company\Company;
 use App\Domain\Company\CompanyRoles;
@@ -56,8 +57,11 @@ final readonly class ConfirmCompanyDetails implements ConcernsNoCustomer, Confir
             'ico' => $this->details->ico?->value,
             'dic' => $this->details->dic,
             'vat_payer' => $this->details->vatPayer,
+            'legal_form' => $this->details->legalForm,
             'legal_form_name' => $this->details->legalFormName,
-            'economic_activities' => $this->details->economicActivities,
+            'economic_activities' => $this->details->economicActivities === null ? null : array_map(
+                fn (EconomicActivity $activity) => $activity->toArray(), $this->details->economicActivities,
+            ),
             'address_street' => $address?->street,
             'address_building_number' => $address?->buildingNumber,
             'address_city' => $address?->city,

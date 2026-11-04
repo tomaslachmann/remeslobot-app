@@ -1493,6 +1493,12 @@
                     "vat_payer": {
                         "type": "boolean"
                     },
+                    "legal_form": {
+                        "type": [
+                            "string",
+                            "null"
+                        ]
+                    },
                     "legal_form_name": {
                         "type": [
                             "string",
@@ -1505,22 +1511,7 @@
                             "null"
                         ],
                         "items": {
-                            "type": "object",
-                            "properties": {
-                                "code": {
-                                    "type": "string"
-                                },
-                                "name": {
-                                    "type": [
-                                        "string",
-                                        "null"
-                                    ]
-                                }
-                            },
-                            "required": [
-                                "code",
-                                "name"
-                            ]
+                            "$ref": "#/components/schemas/EconomicActivityResource"
                         }
                     },
                     "address": {
@@ -1559,6 +1550,7 @@
                     "ico",
                     "dic",
                     "vat_payer",
+                    "legal_form",
                     "legal_form_name",
                     "economic_activities",
                     "address",
@@ -1853,6 +1845,25 @@
                     "hash"
                 ],
                 "title": "DocumentViewRequest"
+            },
+            "EconomicActivityResource": {
+                "type": "object",
+                "properties": {
+                    "code": {
+                        "type": "string"
+                    },
+                    "name": {
+                        "type": [
+                            "string",
+                            "null"
+                        ]
+                    }
+                },
+                "required": [
+                    "code",
+                    "name"
+                ],
+                "title": "EconomicActivityResource"
             },
             "IdentityRequest": {
                 "type": "object",
@@ -2172,22 +2183,7 @@
                             "null"
                         ],
                         "items": {
-                            "type": "object",
-                            "properties": {
-                                "code": {
-                                    "type": "string"
-                                },
-                                "name": {
-                                    "type": [
-                                        "string",
-                                        "null"
-                                    ]
-                                }
-                            },
-                            "required": [
-                                "code",
-                                "name"
-                            ]
+                            "$ref": "#/components/schemas/EconomicActivityResource"
                         }
                     },
                     "established_on": {

@@ -5,6 +5,7 @@ namespace Tests\Support\BusinessRegister;
 use App\Domain\BusinessRegister\BusinessAddress;
 use App\Domain\BusinessRegister\BusinessRegister;
 use App\Domain\BusinessRegister\Drivers\Fake\FakeBusinessRegister;
+use App\Domain\BusinessRegister\EconomicActivity;
 use App\Domain\BusinessRegister\Ico;
 use App\Domain\BusinessRegister\RegisteredBusiness;
 use PHPUnit\Framework\Assert;
@@ -30,7 +31,7 @@ final class Businesses
         return new RegisteredBusiness(
             Ico::parse(self::PRAHA), 'Jan Zkušební', 'CZ7801011234', true,
             new BusinessAddress('Zkušební', '1522/53a', 'Praha 6', '16200', 'CZ'), '101', '2014-03-01', null,
-            'Fyzická osoba podnikající dle živnostenského zákona', [['code' => '43330', 'name' => 'Obkládání stěn a pokládání podlahových krytin']],
+            'Fyzická osoba podnikající dle živnostenského zákona', [new EconomicActivity('43330', 'Obkládání stěn a pokládání podlahových krytin')],
         );
     }
 

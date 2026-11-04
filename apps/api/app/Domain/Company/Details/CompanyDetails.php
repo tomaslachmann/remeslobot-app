@@ -3,16 +3,17 @@
 namespace App\Domain\Company\Details;
 
 use App\Domain\BusinessRegister\BusinessAddress;
+use App\Domain\BusinessRegister\EconomicActivity;
 use App\Domain\BusinessRegister\Ico;
 use App\Domain\BusinessRegister\RegisteredBusiness;
 
 /**
- * Údaje firmy, které jdou na každý doklad (CONTEXT: Údaje firmy): jméno, IČO, DIČ, plátce DPH
- * a sídlo. Z registru se převezmou celé; ručně řečené smí být bez IČO (nová živnost) i bez sídla.
+ * Potvrzené údaje firmy (CONTEXT: Údaje firmy), včetně právní formy a ekonomických činností
+ * převzatých z registru. Ručně řečené smí být bez IČO (nová živnost) i bez sídla.
  */
 final readonly class CompanyDetails
 {
-    /** @param list<array{code: string, name: string|null}>|null $economicActivities */
+    /** @param list<EconomicActivity>|null $economicActivities */
     private function __construct(
         public string $name,
         public ?Ico $ico,
@@ -21,13 +22,14 @@ final readonly class CompanyDetails
         public ?BusinessAddress $address,
         public DetailsSource $source,
         public ?string $legalFormName = null,
+        public ?string $legalForm = null,
         public ?array $economicActivities = null,
     ) {}
 
     /** Subjekt z registru, jak ho řemeslník vybral. */
     public static function fromRegister(RegisteredBusiness $business): self
     {
-        return new self($business->name, $business->ico, $business->dic, $business->vatPayer, $business->address, DetailsSource::Register, $business->legalFormName, $business->economicActivities);
+        return new self($business->name, $business->ico, $business->dic, $business->vatPayer, $business->address, DetailsSource::Register, $business->legalFormName, $business->legalForm, $business->economicActivities);
     }
 
     /**

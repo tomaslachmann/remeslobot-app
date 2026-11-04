@@ -23,6 +23,7 @@ use LogicException;
  * @property string|null $ico
  * @property string|null $dic
  * @property bool $vat_payer
+ * @property string|null $legal_form
  * @property string|null $legal_form_name
  * @property list<array{code: string, name: string|null}>|null $economic_activities
  * @property string|null $address_street

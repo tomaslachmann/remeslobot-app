@@ -2,6 +2,8 @@
 
 namespace App\Domain\BusinessRegister\Drivers\Ares;
 
+use App\Domain\BusinessRegister\EconomicActivity;
+
 /**
  * Lokální snímek českých názvů z ARES REST API 1.4, číselníky PravniForma/res a CzNace/res,
  * stav 4. 11. 2026: https://ares.gov.cz/ekonomicke-subjekty-v-be/rest/v3/api-docs
@@ -27,7 +29,7 @@ final class AresCatalog
 
     /**
      * @param  mixed  $codes  ARES `czNace` (2025)
-     * @return list<array{code: string, name: string|null}>|null
+     * @return list<EconomicActivity>|null
      */
     public static function activities(mixed $codes): ?array
     {
@@ -40,7 +42,7 @@ final class AresCatalog
             if (! is_string($code) || $code === '') {
                 continue;
             }
-            $items[$code] = ['code' => $code, 'name' => self::$activities[$code] ?? null];
+            $items[$code] = new EconomicActivity($code, self::$activities[$code] ?? null);
         }
 
         return array_values($items);

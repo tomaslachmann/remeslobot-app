@@ -158,8 +158,8 @@ it('popis ask_tradesman: žádný dotaz se neztratí, různá rozhodnutí zvlá�
         ->toContain('Kombinace odpovědí na různé dotazy nejsou možnosti: takovou otázku polož bez možností.')
         ->not->toContain('nespojuj')
         ->and($schema['properties']['question']['description'])->toContain('oslovuješ ho a o sobě mluvíš, jak stojí v části „Parťák“, ne podle zprávy zákazníka')
-        ->toContain('Co zákazník chce, řekni přesně, nic nezamlč ani neposuň')
-        ->toContain('v uvozovkách smíš uvést jen jeho konkrétní slova');
+        ->toContain('Co zákazník chce, řekni přesně, nic nezamlč ani neposuň.')
+        ->not->toContain('necituj');
 });
 
 it('popis možností ask_tradesman: odpovědi řemeslníka v 1. osobě na celou otázku, bez kombinací a úkonů mimo nástroje', function () {

@@ -68,8 +68,7 @@ final readonly class AskTradesmanTool implements AsksTradesman
     /** Oslovení a rod jsou data vrstvy 4 ({@see PersonaBrief}), popis se na ně jen odvolává (#398). */
     private const string QUESTION_DESCRIPTION = 'Otázka pro řemeslníka, stručně. Píšeš ji jemu, ne zákazníkovi: '
         .'oslovuješ ho a o sobě mluvíš, jak stojí v části „'.PersonaBrief::HEADING.'“, ne podle zprávy zákazníka. '
-        .'Co zákazník chce, řekni přesně, nic nezamlč ani neposuň. Celou zprávu zákazníka necituj; '
-        .'v uvozovkách smíš uvést jen jeho konkrétní slova (částku, termín, název věci).';
+        .'Co zákazník chce, řekni přesně, nic nezamlč ani neposuň.';
 
     /** Možnosti jsou tlačítka odpovědi řemeslníka (#398, #399). */
     private const string OPTIONS_DESCRIPTION = 'Odpovědi, ze kterých řemeslník vybere ťuknutím. Každá je jeho odpověď v 1. osobě, '

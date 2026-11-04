@@ -6,6 +6,7 @@ use App\Domain\Ai\PrefixSegment;
 use App\Domain\Ai\Reply;
 use App\Domain\Ai\Thinking;
 use App\Domain\Ai\Usage;
+use App\Domain\Assistant\Modes\Customer\CustomerMode;
 use App\Domain\Evals\Cases\CaseFile;
 use App\Domain\Evals\Kinds\Reply\ReplyKind;
 use Illuminate\Http\Client\Request;
@@ -54,6 +55,7 @@ it('pustí ukázkový případ proti modelu a uloží report', function () {
     $this->artisan('evals:run')->assertSuccessful();
 
     $report = EvalRuns::report($this->reports);
+    $mode = app(CustomerMode::class);
     expect($report['model'])->toBe(config('ai.model'))
         ->and($report['driver'])->toBe('fake')
         ->and($report['summary'])->toMatchArray(['cases' => 1, 'k' => 1, 'cases_pass_k' => 1, 'runs' => 1, 'passed_runs' => 1])
@@ -61,7 +63,9 @@ it('pustí ukázkový případ proti modelu a uloží report', function () {
         ->and(firstRun($report)['details'])->toMatchArray(['text' => '', 'tools_called' => ['ask_tradesman']])
         ->and($fake->prompts()[0]->purpose)->toBe('eval')
         ->and($fake->prompts()[0]->tools[0]->name)->toBe('ask_tradesman')
-        ->and([$fake->prompts()[0]->thinking, $fake->prompts()[0]->effort, $fake->prompts()[0]->parallelToolCalls])->toBe([Thinking::Minimal, Effort::Low, false]);
+        // Úsilí a souběžná volání jako režim zákazník; přemýšlení je výslovná výjimka (`minimal`, viz případ).
+        ->and([$fake->prompts()[0]->effort, $fake->prompts()[0]->parallelToolCalls])->toBe([$mode->effort(), $mode->parallelToolCalls()])
+        ->and($fake->prompts()[0]->thinking)->toBe(Thinking::Minimal);
 });
 
 it('neúspěšný případ ukáže důvody a skončí chybou', function () {

@@ -4,6 +4,9 @@ use App\Domain\Appointments\Actions\HoldAppointment;
 use App\Domain\Calendar\AppointmentState;
 use App\Domain\Events\EventConsumers;
 use App\Domain\Proposals\ProposalStatus;
+use App\Domain\Proposals\SettlementOutcome;
+use App\Domain\Steps\AssistantStep;
+use App\Support\Tenancy\CompanyContext;
 use Tests\Support\Appointments;
 use Tests\Support\CistaDatabaze;
 use Tests\Support\Proposals;
@@ -121,3 +124,29 @@ it('parťák s povolením zákazníka A podrží čas, který řemeslník nabíd
         $b->propose($b->tradesman(), $b->agreed(Appointments::slot('2026-11-12 09:00')), Appointments::slot('2026-11-11 09:00')),
     ))],
 ]);
+
+it('stará odpověď na otázku srážky s nabídkou podržení neuvolní: zákazník A ho mezitím posunul a odpověď skončí konfliktem verze', function () {
+    $a = Appointments::scene();
+    $b = $a->otherCustomer();
+    GrantedAreas::install(true, onlyFor: $a->customerId);
+    $offerOfB = $b->held($b->tradesman(), Appointments::slot('2026-11-11 09:00'));
+    $ofA = $a->held(GateCeiling::under($a->assistant(), HoldAppointment::class, $a->customerId), Appointments::slot('2026-11-11 09:00'));
+    runDependentReleases();
+    $question = $a->proposals('question')[0];
+
+    // Review #348, kolo 5, S1: posunuté podržení dál čeká na řemeslníka a s nabídkou B se pořád kryje,
+    // takže překryv ve `lostTo` sám nestačí; čas 9:30 řemeslník neviděl, chrání ho jen verze z otázky.
+    Appointments::ok($a->propose($a->customer(), $ofA, Appointments::slot('2026-11-11 09:30')));
+    $moved = [$a->load($ofA)->state, $a->load($ofA)->version];
+    Proposals::answer($a->company, $a->workerId, $question->id, ['option' => 'accept']);
+    runDependentReleases();
+
+    expect($question->payload['kind'])->toBe('appointment_offer_collision')
+        ->and($moved[0])->toBe(AppointmentState::AwaitingTradesman)
+        ->and([$a->load($ofA)->state, $a->load($ofA)->version])->toBe($moved)
+        ->and(array_filter($a->events('appointment.released'), fn (array $event) => $event['aggregate_id'] === $ofA))->toBe([])
+        ->and(Proposals::load($a->company, $question->id)->outcome)->toBe(SettlementOutcome::Failed)
+        ->and(CompanyContext::run($a->company->id, fn () => AssistantStep::query()->where('proposal_id', $question->id)->whereNotNull('deferred_command')->sole()->result['outcome'] ?? null))
+        ->toBe('conflict')
+        ->and($b->load($offerOfB)->state)->toBe(AppointmentState::AwaitingCustomer);
+});

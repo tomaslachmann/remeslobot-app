@@ -2,9 +2,11 @@
 
 namespace App\Domain\Appointments\Booking;
 
+use App\Domain\Appointments\Actions\ReleaseLostHold;
 use App\Domain\Appointments\Appointment;
 use App\Domain\Appointments\AppointmentDay;
 use App\Domain\Appointments\Calendar\StoredAppointments;
+use App\Domain\Appointments\Consumers\StaleQuestions;
 use App\Domain\Appointments\Parties\Party;
 use App\Domain\Calendar\AppointmentState;
 use App\Support\Time\TimeRange;
@@ -52,9 +54,13 @@ final readonly class LostHolds
 
     /**
      * Prohrálo podržení srážku s termínem `$winner`? Po domluvě vítěze vždy ({@see self::of()}).
-     * S vítězem, který ještě čeká (nabídka řemeslníka jinému zákazníkovi), jen když srážku rozhodl
-     * aktér, který srážky rozhoduje ({@see Party::decidesCollisions()}): řemeslník odpovědí na otázku
-     * srážky (review #348, kolo 4, S1; rozhodnutí manažera z „proste idealni asistent“).
+     * S vítězem, který ještě čeká, jen když srážku rozhodl aktér, který srážky rozhoduje
+     * ({@see Party::decidesCollisions()}): řemeslník odpovědí na otázku srážky (review #348, kolo 4,
+     * S1; rozhodnutí manažera z „proste idealni asistent“). Čekající vítěz je jakýkoli čekající
+     * termín, se kterým se podržení kryje ({@see self::pendingAgainst()}): nabídka řemeslníka jinému
+     * zákazníkovi i jiné podržení, které čeká na řemeslníka; komu čas dá, rozhoduje řemeslník
+     * (review #348, kolo 5, L2). Proti staré odpovědi chrání stažení otázky ({@see StaleQuestions}),
+     * nové ověření překryvu tady a verze podržení z otázky ({@see ReleaseLostHold}).
      */
     public function lostTo(Appointment $hold, Appointment $winner, Party $decider): bool
     {

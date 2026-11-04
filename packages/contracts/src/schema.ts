@@ -595,8 +595,11 @@ export interface components {
             id: string;
             /** @enum {string} */
             type: "notice" | "question" | "approval";
-            /** @enum {string} */
-            status: "pending" | "answered" | "withdrawn" | "cancel_offered";
+            /**
+             * @description Jen otevřené stavy, výpis jiné nevrací.
+             * @enum {string}
+             */
+            status: "pending" | "cancel_offered";
             payload: components["schemas"]["JsonObject"];
             answer_options: components["schemas"]["JsonObject"][];
             free_text_field: string | null;

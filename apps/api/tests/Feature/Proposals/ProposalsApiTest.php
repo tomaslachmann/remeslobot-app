@@ -1,8 +1,11 @@
 <?php
 
+use App\Domain\Actions\IdempotencyKeyConflict;
 use App\Domain\Proposals\ProposalStatus;
 use App\Support\Tenancy\CompanyContext;
 use Illuminate\Support\Facades\DB;
+use Illuminate\Support\Facades\Log;
+use Illuminate\Support\Facades\Route;
 use Illuminate\Support\Str;
 use Illuminate\Testing\TestResponse;
 use Tests\Support\BusinessRegister\CompanyDetailsApi;
@@ -124,8 +127,9 @@ it('opakování se stejným klíčem po výpadku nerozhodne podruhé a vrátí s
     $question = Proposals::question(Firmy::find($this->company), $this->room);
     $key = (string) Str::uuid7();
 
-    $first = proposalAnswer($this, $question, ['option' => 'zítra'], $key)->assertOk();
-    // Telefon odpověď nedostal a pošle týž požadavek znovu, i s klíčem velkými písmeny.
+    // ID návrhu i klíč se porovnávají bez ohledu na velikost písmen.
+    $first = proposalAnswer($this, strtoupper($question), ['option' => 'zítra'], $key)->assertOk();
+    // Telefon odpověď nedostal a pošle týž požadavek znovu, s klíčem velkými a ID malými písmeny.
     $retry = proposalAnswer($this, $question, ['option' => 'zítra'], strtoupper($key));
 
     $retry->assertOk()->assertExactJson($first->json());
@@ -198,6 +202,8 @@ it('stejný klíč s jinou odpovědí je odmítnutí, ne chyba serveru, a první
     $other = Proposals::question(Firmy::find($this->company), Proposals::room(Firmy::find($this->company), '+420777000111'));
     $key = (string) Str::uuid7();
     proposalAnswer($this, $question, ['option' => 'zítra'], $key)->assertOk();
+    // Skutečné hlášení: falešný handler výjimek by ji zapsal ještě před převodem na odmítnutí.
+    Log::spy();
 
     $changed = proposalAnswer($this, $question, ['option' => 'v pátek'], $key);
     $elsewhere = proposalAnswer($this, $other, ['option' => 'zítra'], $key);
@@ -207,8 +213,21 @@ it('stejný klíč s jinou odpovědí je odmítnutí, ne chyba serveru, a první
     ]);
     Kontrakt::odpovida($changed, 'POST', ANSWER_PATH);
     $elsewhere->assertUnprocessable()->assertJsonPath('code', 'idempotency_key_reused');
+    Log::shouldNotHaveReceived('error');
     expect(Proposals::load(Firmy::find($this->company), $question)->answer)->toBe(['option' => 'zítra'])
         ->and(Proposals::load(Firmy::find($this->company), $other)->status)->toBe(ProposalStatus::Pending);
+});
+
+it('kolize klíče, který odvodil server, mimo middleware idempotent zůstává chybou 500 a hlásí se', function () {
+    $company = Firmy::find($this->company);
+    Proposals::raise($company, 'notice', ['text' => 'Novák zaplatil.'], $this->room, key: 'server-key');
+    Route::post('/api/test-server-key-conflict', fn () => Proposals::raise($company, 'notice', ['text' => 'Horák zaplatil.'], $this->room, key: 'server-key'));
+    Log::spy();
+
+    $this->postJson('/api/test-server-key-conflict', [], ['Idempotency-Key' => (string) Str::uuid7()])->assertStatus(500);
+
+    Log::shouldHaveReceived('error')->withArgs(fn (mixed ...$args) => is_array($args[1] ?? null)
+        && ($args[1]['exception'] ?? null) instanceof IdempotencyKeyConflict)->once();
 });
 
 it('kontrakt popisuje hlavičku klíče u odpovědi a čtení ji nevyžaduje', function () {

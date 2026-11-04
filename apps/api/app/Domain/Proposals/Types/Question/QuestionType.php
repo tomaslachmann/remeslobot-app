@@ -55,9 +55,8 @@ final readonly class QuestionType implements ProposalType
     {
         if (array_key_exists('option', $answer)) {
             PayloadFields::only($answer, ['option'], [], 'invalid_answer');
-            $options = $this->contents->of($proposal->payload, 'invalid_answer')->options($proposal->payload);
 
-            return new Answer(['option' => PayloadFields::oneOf($answer, 'option', $options, 'invalid_answer')]);
+            return new Answer(['option' => PayloadFields::oneOf($answer, 'option', $this->options($proposal, 'invalid_answer'), 'invalid_answer')]);
         }
 
         PayloadFields::only($answer, ['text'], [], 'invalid_answer');
@@ -68,9 +67,19 @@ final readonly class QuestionType implements ProposalType
     /** Možnosti z obsahu (`{"option": …}`) a vždy i odpověď vlastními slovy (`{"text": …}`). */
     public function answerOptions(Proposal $proposal): AnswerOptions
     {
-        $options = $this->contents->of($proposal->payload, 'invalid_payload')->options($proposal->payload);
+        return new AnswerOptions(array_map(fn (string $option) => ['option' => $option], $this->options($proposal, 'invalid_payload')), 'text');
+    }
 
-        return new AnswerOptions(array_map(fn (string $option) => ['option' => $option], $options), 'text');
+    /**
+     * Možnosti, které obsah otázky nabízí; neznámý obsah je odmítnutí `$code`.
+     *
+     * @return list<string>
+     *
+     * @throws Rejection
+     */
+    private function options(Proposal $proposal, string $code): array
+    {
+        return $this->contents->of($proposal->payload, $code)->options($proposal->payload);
     }
 
     /** @throws Rejection */

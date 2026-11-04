@@ -41,6 +41,12 @@ final class RequireIdempotencyKey implements RejectingMiddleware
         return is_string($key) ? $key : throw new LogicException('Klíč požadavku ověřuje middleware idempotent.');
     }
 
+    /** Prošel požadavek tímto middlewarem, tedy nese ověřený klíč z telefonu? */
+    public static function has(Request $request): bool
+    {
+        return is_string($request->attributes->get(self::ATTRIBUTE));
+    }
+
     public function handle(Request $request, Closure $next): Response
     {
         $header = [self::HEADER => $request->header(self::HEADER)];

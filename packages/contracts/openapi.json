@@ -1768,10 +1768,9 @@
                     },
                     "status": {
                         "type": "string",
+                        "description": "Jen otev\u0159en\u00e9 stavy, v\u00fdpis jin\u00e9 nevrac\u00ed.",
                         "enum": [
                             "pending",
-                            "answered",
-                            "withdrawn",
                             "cancel_offered"
                         ]
                     },

@@ -31,6 +31,11 @@ final class OpenProposalResource extends JsonResource
             'id' => $proposal->id,
             /** @var ProposalTypeName */
             'type' => $proposal->type,
+            /**
+             * Jen otevřené stavy, výpis jiné nevrací.
+             *
+             * @var 'pending'|'cancel_offered'
+             */
             'status' => $proposal->status->value,
             /** @var JsonObject */
             'payload' => $proposal->payload,

@@ -26,6 +26,6 @@ final class Drivers extends NamedRegistry
 
     protected function missing(string $name): ModelFailed
     {
-        return ModelFailed::because("Neznámý ovladač modelu `{$name}` v config/ai.php.");
+        return ModelFailed::because("Neznámý ovladač modelu `{$name}` (AI_DRIVER).");
     }
 }

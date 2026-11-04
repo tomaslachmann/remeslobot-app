@@ -28,8 +28,10 @@ use Throwable;
  * Stejně 503: text platí pro každou 503 z výjimky, nejen z údržby (`artisan down`), protože
  * jinou 503 dnes server nevrací a vlastní text patří do `Rejection` (moje rozhodnutí, #371).
  * Údržba s `--render` nebo `--redirect` výjimku nevyhodí a pošle HTML nebo přesměrování každému
- * požadavku bez `Accept: application/json`, tedy i mobilu; proto se API stahuje jen `artisan down`
- * bez nich.
+ * požadavku bez `Accept: application/json`. Klient z kontraktu (`createApiClient` v
+ * `packages/contracts`, tedy i mobil) tu hlavičku posílá u každého požadavku (#382), takže text
+ * údržby dostane i tehdy. Stahovat API jen `artisan down [--retry]` zůstává doporučení (#119):
+ * chrání klienty mimo kontrakt.
  */
 final class GenericErrorMessages
 {

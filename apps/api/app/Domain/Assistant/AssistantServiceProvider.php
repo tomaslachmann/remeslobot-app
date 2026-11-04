@@ -2,6 +2,7 @@
 
 namespace App\Domain\Assistant;
 
+use App\Domain\Ai\Model;
 use App\Domain\Assistant\Context\EmptyScript;
 use App\Domain\Assistant\Context\MemoryRecall;
 use App\Domain\Assistant\Context\NoMemories;
@@ -36,6 +37,7 @@ use App\Domain\Assistant\Tools\TurnTools;
 use App\Domain\Events\EventsServiceProvider;
 use App\Domain\Proposals\TurnOrigins;
 use App\Domain\Rooms\Channels\Channels;
+use App\Support\Console\MaintenanceCommands;
 use Illuminate\Contracts\Foundation\Application;
 use Illuminate\Support\ServiceProvider;
 
@@ -83,5 +85,21 @@ final class AssistantServiceProvider extends ServiceProvider
         $this->app->bind(TurnOrigins::class, ModeTurnOrigins::class);
 
         $this->app->tag([RoomTurnTrigger::class], EventsServiceProvider::CONSUMERS);
+    }
+
+    /**
+     * Start aplikace (HTTP, worker, příkaz) odmítne režim, jehož přemýšlení nebo úsilí model
+     * z konfigurace neumí (#345, návrh §1.7). Vynechá jen údržbové příkazy frameworku, aby šla
+     * aplikace nainstalovat a opravit ({@see MaintenanceCommands}). Až po zavedení všech modulů:
+     * režimy potřebují registr kanálů.
+     */
+    public function boot(): void
+    {
+        $this->app->booted(function (Application $app): void {
+            if (MaintenanceCommands::running($app)) {
+                return;
+            }
+            $app->make(TurnModes::class)->assertSupportedBy($app->make(Model::class));
+        });
     }
 }

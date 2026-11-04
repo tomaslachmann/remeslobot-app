@@ -19,7 +19,7 @@ final readonly class CompanyCalendar
 {
     public function __construct(private Container $container) {}
 
-    /** Jsou napojené všechny povinné zdroje? Bez nich snímek sestavit nejde (obsazeno #79, nepřítomnosti #80). */
+    /** Jsou napojené všechny povinné zdroje? Bez nich snímek sestavit nejde (obsazeno #311–#313, nepřítomnosti #314). */
     public function connected(): bool
     {
         foreach ([AppointmentSource::class, BusyTimeSource::class, AbsenceSource::class] as $source) {
@@ -42,8 +42,8 @@ final readonly class CompanyCalendar
         $override = CalendarMemberWorkingHours::query()->where('membership_id', $member->id)->first();
         $coverage = self::coverage($company->timezone, $range);
         $appointments = ($appointments ?? $this->container->make(AppointmentSource::class))->forWorker($workerUserId, $coverage);
-        $busy = $this->container->make(BusyTimeSource::class)->forMember($member->id, $coverage);
-        $absences = $this->container->make(AbsenceSource::class)->forMember($member->id, $coverage);
+        $busy = $this->container->make(BusyTimeSource::class)->forMembership($member->id, $coverage);
+        $absences = $this->container->make(AbsenceSource::class)->forMembership($member->id, $coverage);
         $week = $override === null ? $settings->working_hours : ($override->working_hours ?? $settings->working_hours);
 
         return new CalendarSnapshot($workerUserId, $company->timezone, $week, $settings->survey_minutes, $coverage, $appointments, $busy, $absences);

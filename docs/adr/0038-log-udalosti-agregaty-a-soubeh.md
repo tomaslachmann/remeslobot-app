@@ -86,9 +86,14 @@ Přihlašovací identity jsou odděleny do `user_identities` s RLS a nejsou sou�
 
 Firemní pracovní doba je výchozí; člen si ji může přepsat vlastní. Firemní nastavení a přepsání jednotlivých členů jsou samostatně verzované agregáty ve firemních tabulkách. Záznamy termínů, obsazených časů a nepřítomností se vážou na konkrétního člena; vlastnictví firmou samo o sobě neurčuje, kdo smí vidět obsah soukromého kalendáře. Adaptéry musí chránit soukromí a nepředávat důvody soukromého obsazení.
 
-Upřesnění #310: vlastní pracovní doba, obsazené časy a nepřítomnosti odkazují složeným klíčem na konkrétní členství ve stejné firmě. Postup výmazu účtu a zachování těchto firemních záznamů, včetně stávající vazby termínů na uživatele, řeší #73; dnes fyzický výmaz účtu ještě není umožněn.
-
 Nová firma nedostává tichou pracovní dobu ani odhad délky zaměření; nastavení se zjistí při seznámení (#75) a do té doby výpočet vrací typovaný stav nenastaveného kalendáře. #26 poskytuje pouze celá volná okna. Konkrétní nabízené časy, adresy, geocoding a dojezdy řeší až #143; volné okno není rezervace.
+
+
+### Upřesnění: data člena přes členství (#310, rozhodnutí zakladatele 4. 11. 2026)
+
+Zakladatel rozhodl „Přes členství (Doporučeno)“: vlastní pracovní doba, obsazené časy a nepřítomnosti patří konkrétnímu členství ve firmě. Výmaz účtu řeší #73 (rozhodnutí zakladatele 4. 11. 2026); dnes jej omezují vazby členství a termínů na uživatele.
+
+Volba implementace (#310): složené cizí klíče přes `CompanyTable::foreign` drží stejnou firmu, CHECK hlídá konečné neprázdné intervaly `[od, do)` a nepřítomnost má vlastní `version`. `return_date` je generovaný z konce intervalu.
 
 
 ### Upřesnění: typované vazby události (#145)

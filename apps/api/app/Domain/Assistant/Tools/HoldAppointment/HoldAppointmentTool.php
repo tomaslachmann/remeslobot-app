@@ -199,7 +199,7 @@ final readonly class HoldAppointmentTool implements TurnTool
     {
         $kept = HoldTexts::collidesWith($hold);
         [$slots, $collision, $notice] = CompanyContext::run($run->turn->companyId, fn () => [
-            $kept === null ? [] : app(AlternativeSlots::class)->for(Appointment::query()->findOrFail(is_string($hold->data['appointment_id'] ?? null) ? $hold->data['appointment_id'] : '')),
+            $kept === null ? [] : app(AlternativeSlots::class)->for(Appointment::query()->whereKey($hold->data['appointment_id'] ?? null)->firstOrFail()),
             $kept === null ? null : app(CollisionQuestions::class)->kind($kept),
             HoldTexts::notice($hold, $request->parts[0]->start, Company::current()->timezone, $enquiryJobId),
         ]);

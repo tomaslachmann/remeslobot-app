@@ -9,8 +9,9 @@ use Closure;
 
 /**
  * `fixtures.messages`: příchozí zprávy zákazníka v pořadí, jak je doručí poskytovatel kanálu
- * (přes `Inbox`). Místnost první zprávy je místnost případu; simulovaný zákazník pokračuje
- * kanálem a odesílatelem poslední. Bez `from` je odesílatel skrytý.
+ * (přes `Inbox`). Všechny musí přijít do jedné místnosti, místnosti případu (jinak běh spadne
+ * při seedu, {@see TurnWorld::receive()}); simulovaný zákazník pokračuje kanálem a odesílatelem
+ * poslední. Bez `from` je odesílatel skrytý.
  *
  * ```yaml
  * messages:

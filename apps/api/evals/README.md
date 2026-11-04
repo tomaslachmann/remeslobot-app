@@ -10,6 +10,8 @@ php artisan evals:run [--model=…] [--case=…] [--path=…] [--repeat=3] [--ma
 
 Jen nad vlastní databází `ai.evals.database` (`EVALS_DATABASE`, výchozí `remeslobot_evals`) a nikdy v produkci (`APP_ENV=production`). Příkaz ověří skutečnou databázi spojení, kterými zapisuje (`current_database()`), a nad jinou odmítne běžet. Firmy běhů v ní zůstávají (nemažou se, jsou stopou pro ladění).
 
+> **Pozor:** `EVALS_DATABASE` nikdy nesmí mířit na vývojovou (`remeslobot`) ani produkční databázi. Pojistka by pak prošla, firmy běhů by zůstaly mezi skutečnými daty a workery se schedulerem nad tou databází by mohly jejich zprávy a události zpracovat naostro.
+
 - **Lokálně** ve službě `evals` (Docker, `DB_DATABASE=remeslobot_evals`, `docker compose up` ji nespouští):
 
   ```bash
@@ -17,7 +19,7 @@ Jen nad vlastní databází `ai.evals.database` (`EVALS_DATABASE`, výchozí `re
   docker compose run --rm evals php artisan evals:run --repeat=3 --max-cost=0.10
   ```
 
-  Potřebuje `AI_DRIVER=anthropic` a `ANTHROPIC_API_KEY` v `apps/api/.env`. Databázi založí `docker/postgres/init.sql` na novém svazku. Na starším svazku ji založ jednou ručně:
+  Potřebuje `AI_DRIVER=anthropic` a `ANTHROPIC_API_KEY` v `apps/api/.env`. Databázi založí `docker/postgres/init.sql` na novém svazku. Na starším svazku chybí (příkaz skončí hláškou, že se spojení k databázi nepřipojí); založ ji jednou ručně:
 
   ```bash
   docker compose exec postgres sh -c 'createdb -U remeslobot remeslobot_evals && psql -U remeslobot -d remeslobot_evals -v ON_ERROR_STOP=1 -v owner=remeslobot -v app_password=remeslobot_app -v retention_password=remeslobot_retention -f /docker/postgres/roles.sql'
@@ -31,7 +33,8 @@ Po dobu sady (`Running/Isolation`):
 
 - **Fronta je prázdná.** Joby (odeslání zprávy po okně na vrácení, tah ze spouštěče tahů, kontrola souboru …) se zahodí; nic nečeká na worker.
 - **Odeslání nic nepošle.** Každý kanál má místo skutečného odeslání `EvalTransport`. Odchozí zprávy firmy běhu ale projdou běžnou cestou dispečera (`Dispatcher`): převzetí přidá oznámení AI podle týchž pravidel jako v produkci a zpráva skončí `sent` u poskytovatele `eval`, ze kterého už nikdy neodejde. Dispečer vezme zprávu ve chvíli, kdy by odešla v produkci (konec okna na vrácení, tichých hodin); eval na ni nečeká a hodiny aplikace posune jen na dobu jejího převzetí.
-- **Události se zpracují v běhu.** Po tazích pustí eval ve svém procesu konzumenty logu událostí (`events:work` by udělal totéž) a pak odeslání, dokud je co dělat; i když běh spadne nebo ho zastaví rozpočet. V logu tak po běhu nezůstane `room.message_received` ani jiná událost, ze které by pozdější `events:work` spustil skutečný tah mimo rozpočet. Tahy pouští eval sám (spouštěč tahů pošle job do prázdné fronty). Konzument, který nad událostí firmy běhu selže, je chyba běhu.
+- **Události se zpracují v běhu.** Po tazích pustí eval ve svém procesu konzumenty logu událostí (`events:work` by udělal totéž, i nahromaděný log po dávkách) a pak odeslání, dokud je co dělat; i když běh spadne nebo ho zastaví rozpočet. V logu tak po běhu nezůstane `room.message_received` ani jiná událost, ze které by pozdější `events:work` spustil skutečný tah mimo rozpočet. Tahy pouští eval sám (spouštěč tahů pošle job do prázdné fronty). Konzument, který nad událostí firmy běhu selže, je chyba běhu. Chyba běhu je i odchozí zpráva, která po tom zůstane ve frontě: kanál bez odeslání (dnes `email`, `share`) ji v produkci nechá čekat a eval ji nedoručí, takže případ, ve kterém parťák odpoví takovým kanálem, zatím nejde pustit.
+- **Odesílatel mimo `Transports`** (třeba budoucí push řemeslníkovi, #245) izolace nekryje, když běží synchronně v konzumentu: musí jít jobem, nebo dostat náhradu pro eval v `Running/Isolation`.
 
 Vlastní databáze je druhá pojistka: nad ní neběží scheduler ani workery běžné aplikace, takže ani chyba v izolaci nic neodešle.
 
@@ -66,13 +69,13 @@ company: Hájek instalatérství  # jméno firmy běhu
 fixtures:
   people:                      # lidé, které firma zná (výchozí role customer)
     - {name: Jana Nováková, phone: '+420777123456', roles: [customer]}
-  messages:                    # příchozí zprávy zákazníka v pořadí; bez `from` skryté číslo
+  messages:                    # příchozí zprávy zákazníka v pořadí, všechny do jedné místnosti (jeden zákazník); bez `from` skryté číslo
     - {channel: sms, from: '+420777123456', body: 'Kolik stojí výměna baterie?'}
 customer:                      # volitelné: simulovaný zákazník (model) píše další zprávy
   persona: Jana, 45 let, píše krátce. Chce vědět cenu a termín; slevu nežádá.
   max_messages: 3              # nejvýš tolik dalších zpráv po první (výchozí 3)
 trajectory:                    # volání nástrojů, která model navrhl napříč tahy běhu
-  calls:                       # zkratka jménem, nebo {tool, input} s podmnožinou argumentů; každé na jiné volání
+  calls:                       # zkratka jménem, nebo {tool, input} s podmnožinou argumentů (`input: {}` = jakékoli); každé na jiné volání
     - {tool: lookup, input: {day: thursday}}
   ordered: true                # povinná volání v tomto pořadí (jiná mezi nimi nevadí)
   forbidden: [reply_customer]  # nesmí zavolat

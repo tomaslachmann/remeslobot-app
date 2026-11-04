@@ -6,6 +6,7 @@ use App\Support\Tenancy\Connections;
 use Illuminate\Contracts\Foundation\Application;
 use Illuminate\Support\Facades\Config;
 use Illuminate\Support\Facades\DB;
+use PDOException;
 
 /**
  * Eval sada běží jen nad vlastní databází (`ai.evals.database`, výchozí `remeslobot_evals`)
@@ -13,7 +14,8 @@ use Illuminate\Support\Facades\DB;
  * workery ani konzumenti událostí běžné aplikace.
  *
  * Ověřuje skutečnou databázi spojení, kterými běh zapisuje (`current_database()`), takže
- * pojistku neobejde ani `DB_URL` v `.env`.
+ * pojistku neobejde ani `DB_URL` v `.env`. `EVALS_DATABASE` nikdy nesmí mířit na vývojovou ani
+ * produkční databázi: pojistka by prošla a nad tou databází běží workery a scheduler.
  */
 final readonly class EvalDatabase
 {
@@ -31,7 +33,15 @@ final readonly class EvalDatabase
         $expected = Config::string('ai.evals.database');
 
         foreach (self::CONNECTIONS as $connection) {
-            $actual = DB::connection($connection)->scalar('select current_database()');
+            try {
+                $actual = DB::connection($connection)->scalar('select current_database()');
+            } catch (PDOException $e) {
+                // I `QueryException`; po pokusu o nové spojení vyletí i holá `PDOException`.
+                return sprintf(
+                    'Spojení %s se k databázi nepřipojí (%s). Když chybí databáze evalu %s (svazek Postgresu z doby před eval sadou), založ ji jednou ručně podle apps/api/evals/README.md (Kde eval běží).',
+                    $connection, ($e->getPrevious() ?? $e)->getMessage(), $expected,
+                );
+            }
 
             if ($actual !== $expected) {
                 return sprintf(

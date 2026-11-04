@@ -50,7 +50,7 @@ final readonly class TurnPlay
         } catch (Throwable $e) {
             // Ani přerušený běh (rozpočet, chyba modelu) nenechá zprávu ve frontě ani událost pro `events:work`.
             try {
-                $this->background->settle($world);
+                $this->background->cleanUp($world);
             } catch (Throwable $cleanup) {
                 report($cleanup);
             }

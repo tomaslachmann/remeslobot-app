@@ -19,6 +19,11 @@ use Illuminate\Support\Facades\Config;
  *
  * Spolu s vlastní databází ({@see EvalDatabase}) tak po evalu nezůstane nic, co by později
  * něco odeslalo nebo spustilo.
+ *
+ * Mimo izolaci zůstává odesílatel mimo `Transports`, který běží synchronně v konzumentu událostí
+ * (konzumenty pouští eval ve svém procesu naostro). Takový zatím není; nový musí jít jobem
+ * (prázdná fronta ho zahodí), nebo dostat náhradu pro eval tady, vedle kanálů.
+ * TODO(#245): push řemeslníkovi (odesílání z workeru) jobem, nebo s náhradou v eval izolaci.
  */
 final readonly class Isolation
 {

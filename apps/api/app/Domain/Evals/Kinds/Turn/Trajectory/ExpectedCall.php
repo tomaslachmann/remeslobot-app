@@ -8,7 +8,9 @@ use App\Domain\Evals\Cases\Shape;
 /**
  * Očekávané volání nástroje v trajektorii: jméno a volitelně podmnožina argumentů. Argument
  * sedí, když je stejný; objekt i jako podmnožina (klíče navíc ve volání nevadí), seznam
- * a hodnota přesně.
+ * a hodnota přesně. Prázdná podmnožina (`input: {}`) sedí na jakékoli argumenty, stejně jako
+ * volání bez `input`. Prázdná hodnota uvnitř (`{a: {}}`) je prázdný seznam: YAML i JSON modelu
+ * se v PHP čtou stejně a prázdný objekt od prázdného seznamu nerozliší.
  */
 final readonly class ExpectedCall
 {
@@ -28,10 +30,9 @@ final readonly class ExpectedCall
         }
         $call = Shape::map($value, 'trajectory.calls', ['tool', 'input']);
 
-        return new self(
-            Shape::string($call['tool'] ?? null, 'trajectory.calls.tool'),
-            array_key_exists('input', $call) ? Shape::map($call['input'], 'trajectory.calls.input') : null,
-        );
+        $input = array_key_exists('input', $call) ? Shape::map($call['input'], 'trajectory.calls.input') : null;
+
+        return new self(Shape::string($call['tool'] ?? null, 'trajectory.calls.tool'), $input === [] ? null : $input);
     }
 
     public function matches(ToolCall $call): bool

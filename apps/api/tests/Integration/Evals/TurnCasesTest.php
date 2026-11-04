@@ -6,9 +6,11 @@ use App\Domain\Ai\Reply;
 use App\Domain\Ai\Usage;
 use App\Domain\Evals\Running\Isolation\EvalTransport;
 use App\Domain\Events\EventConsumers;
+use App\Domain\Rooms\Channels\Transports;
 use App\Domain\Rooms\Outbound\OutboundMessages;
 use App\Domain\Rooms\Outbound\OutboundQueue;
 use App\Support\Tenancy\Connections;
+use Illuminate\Support\Carbon;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\File;
 use Tests\Support\Assistant\Turns;
@@ -75,6 +77,22 @@ function expectDisclosed(mixed $body): void
 function casesById(array $report): array
 {
     return array_column($report['cases'], null, 'id');
+}
+
+/** Pustí `evals:run` nad jediným případem v YAML; vrátí důvody neúspěchu prvního běhu. */
+function failuresOfCase(string $yaml): array
+{
+    $dir = storage_path('framework/testing/cases-'.uniqid());
+    File::ensureDirectoryExists($dir);
+    File::put($dir.'/a.yaml', $yaml);
+
+    try {
+        test()->artisan('evals:run', ['--path' => $dir])->assertFailed();
+    } finally {
+        File::deleteDirectory($dir);
+    }
+
+    return EvalRuns::report(test()->reports)['cases'][0]['results'][0]['failures'];
 }
 
 it('ukázkové případy projdou: seed, tahy, simulovaný zákazník, trajektorie a koncový stav', function () {
@@ -304,4 +322,43 @@ it('případ `turn`, který by nic neověřil, odmítne při načtení', functio
         "fixtures:\n  messages:\n    - {channel: sms, from: '+420777123456', body: Ahoj}\ntrajectory:\n  ordered: true\noutcome:\n  last_message: {}\n",
         '`trajectory` nic neověřuje',
     ],
+]);
+
+it('odpověď kanálem bez odeslání (e-mail) je srozumitelná chyba běhu, ne zacyklení', function () {
+    $model = scriptedModel(['turn' => [Reply::withText('Stojí to 1 500 Kč.')]]);
+
+    $failures = failuresOfCase("id: a\nkind: turn\ncompany: Hájek\nfixtures:\n  messages:\n    - {channel: email, from: jana@example.com, body: 'Kolik stojí výměna baterie?'}\noutcome:\n  database:\n    - {table: proposals, where: {type: question, payload->kind: handoff}, count: 1}\n");
+
+    // Šablona předání čeká ve frontě e-mailu jako v produkci; nic neodešlo.
+    expect($failures)->toBe(['běh spadl: RuntimeException: Odchozí zpráva zůstala ve frontě: kanál email nemá odeslání, eval zprávu nedoručí a případ nad ním zatím nejde pustit.'])
+        ->and(count($model->prompts()))->toBe(1)
+        ->and(DB::connection(Connections::OWNER)->table('room_messages')->where('direction', 'outbound')->get(['channel', 'status', 'provider'])->map(fn ($row) => (array) $row)->all())
+        ->toBe([['channel' => 'email', 'status' => 'queued', 'provider' => null]]);
+});
+
+it('zprávy seedu do dvou místností (dva zákazníci) jsou chyba běhu dřív, než zavolá model', function () {
+    $model = scriptedModel([]);
+
+    $failures = failuresOfCase("id: a\nkind: turn\ncompany: Hájek\nfixtures:\n  messages:\n    - {channel: sms, from: '+420777123456', body: Ahoj}\n    - {channel: sms, from: '+420777999888', body: Dobrý den}\noutcome:\n  last_message: {}\n");
+
+    expect($failures)->toBe(['běh spadl: RuntimeException: Zpráva kanálem sms přišla do jiné místnosti než první zpráva případu: tahy i simulovaný zákazník běží nad jednou místností, `fixtures.messages` mají být od jednoho zákazníka.'])
+        ->and($model->prompts())->toBe([]);
+});
+
+it('po sadě vrátí frontu, skutečné odeslání kanálů i hodiny, i když běh spadne', function (array $judge, bool $passes) {
+    $queue = config('queue.default');
+    scriptedModel(['turn' => [Reply::withText('Stojí to 1 500 Kč.')], 'judge' => $judge]);
+
+    $run = $this->artisan('evals:run', ['--path' => EXAMPLES, '--case' => ['predani-ceny']]);
+    $passes ? $run->assertSuccessful() : $run->assertFailed();
+    $run->run();
+
+    // Odeslání posunulo hodiny na konec okna na vrácení; po něm (i po pádu běhu) jsou zpátky.
+    expect(DB::connection(Connections::OWNER)->table('room_messages')->where('direction', 'outbound')->pluck('status')->all())->toBe(['sent'])
+        ->and(Carbon::getTestNow())->toBeNull()
+        ->and(config('queue.default'))->toBe($queue)
+        ->and(app(Transports::class)->find('sms'))->not->toBeInstanceOf(EvalTransport::class);
+})->with([
+    'běh prošel' => [[verdict('holds')], true],
+    'běh spadl (soudce bez odpovědi)' => [[], false],
 ]);

@@ -34,7 +34,10 @@ final class TurnWorld
     ) {}
 
     /**
-     * Příchozí zpráva zákazníka. Zpráva, kterou `Inbox` odmítne nebo vyřadí, je chyba případu.
+     * Příchozí zpráva zákazníka. Zpráva, kterou `Inbox` odmítne nebo vyřadí, je chyba případu,
+     * stejně jako zpráva, která přijde do jiné místnosti než první: tahy i simulovaný zákazník
+     * běží nad jednou místností. Jestli dvě adresy patří jedné místnosti (známý člověk s telefonem
+     * i e-mailem), ví až `Inbox`, proto se to ověří tady, při seedu, ještě před voláním modelu.
      */
     public function receive(string $channel, ?string $from, string $body): void
     {
@@ -50,7 +53,10 @@ final class TurnWorld
         if ($received->roomId === null) {
             throw new RuntimeException(sprintf('Zprávu kanálem %s Inbox nepřijal: %s.', $channel, $received->rejected ?? $received->excludedBy ?? 'neznámý důvod'));
         }
-        $this->roomId ??= $received->roomId;
+        if ($this->roomId !== null && $received->roomId !== $this->roomId) {
+            throw new RuntimeException(sprintf('Zpráva kanálem %s přišla do jiné místnosti než první zpráva případu: tahy i simulovaný zákazník běží nad jednou místností, `fixtures.messages` mají být od jednoho zákazníka.', $channel));
+        }
+        $this->roomId = $received->roomId;
         $this->sender = ['channel' => $channel, 'from' => $from];
     }
 

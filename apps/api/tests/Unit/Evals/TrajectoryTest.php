@@ -39,3 +39,11 @@ it('uvedená trajektorie, která nic neověřuje, se odmítne; bez trajektorie s
         ->and(Trajectory::fromValue(null)->failures([proposedCall('lookup')]))->toBe([])
         ->and(Trajectory::fromValue(['max_calls' => 0])->failures([proposedCall('lookup')]))->toBe(['volal nástroje 1×, nejvýš 0×']);
 });
+
+it('`input: {}` je prázdná podmnožina: sedí na jakékoli argumenty, jako volání bez `input`', function () {
+    $trajectory = Trajectory::fromValue(['calls' => [['tool' => 'write_note', 'input' => []]]]);
+
+    expect($trajectory->failures([proposedCall('write_note', ['text' => 'Cokoli'])]))->toBe([])
+        ->and($trajectory->failures([proposedCall('write_note')]))->toBe([])
+        ->and($trajectory->failures([proposedCall('lookup')]))->toBe(['nezavolal write_note']);
+});

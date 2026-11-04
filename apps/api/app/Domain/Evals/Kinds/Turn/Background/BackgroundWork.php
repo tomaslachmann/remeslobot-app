@@ -16,33 +16,52 @@ use RuntimeException;
  *   nezůstane nic, co by později zpracoval `events:work` a spustil skutečný tah mimo rozpočet;
  * - odchozí zprávy firmy běhu doručí dispečer ({@see OutboundDelivery}).
  *
- * Opakuje obojí, dokud je co dělat. Konzument, který nad událostí firmy běhu selhal, je chyba
- * běhu: jeho události by zůstaly nezpracované.
+ * Kolo = konzumenti, dokud mají co zpracovat (po dávkách, i nahromaděný log), a pak odeslání.
+ * Kola se opakují, dokud nějaké nic neudělá ({@see Rounds}).
  */
 final readonly class BackgroundWork
 {
-    /** Nejvýš tolik kol konzumentů a odeslání po sobě (pojistka proti zacyklení). */
+    /** Nejvýš tolik kol konzumentů a odeslání, která něco udělají (pojistka proti zacyklení). */
     private const int MAX_ROUNDS = 10;
+
+    /**
+     * Nejvýš tolik dávek konzumentů v jednom kole (po 100 událostech na konzumenta): dožene
+     * i log nového konzumenta od začátku eval databáze, nekonečné zacyklení zastaví.
+     */
+    private const int MAX_BATCHES = 1000;
 
     public function __construct(
         private Container $container,
         private OutboundDelivery $delivery,
     ) {}
 
+    /**
+     * Udělá práci na pozadí a ověří, že po ní nic nezůstalo: odchozí zpráva ve frontě (kanál bez
+     * odeslání) i konzument, který nad událostí firmy běhu selhal, jsou chyba běhu.
+     */
     public function settle(TurnWorld $world): void
+    {
+        $this->cleanUp($world);
+
+        $stuck = $this->delivery->stuck($world);
+        if ($stuck !== []) {
+            throw new RuntimeException('Odchozí zpráva zůstala ve frontě: '.implode('; ', $stuck).'.');
+        }
+        $blocked = $world->read(fn () => $this->container->make(EventConsumers::class)->blockedInCurrentCompany());
+        if ($blocked !== []) {
+            throw new RuntimeException(sprintf('Konzument %s selhal nad událostí firmy běhu (podrobnosti v logu).', implode(', ', $blocked)));
+        }
+    }
+
+    /** Jen práce, bez kontrol: úklid po běhu, který spadl. */
+    public function cleanUp(TurnWorld $world): void
     {
         $consumers = $this->container->make(EventConsumers::class);
 
-        for ($round = 1; $consumers->run() + $this->delivery->deliver($world) > 0; $round++) {
-            if ($round >= self::MAX_ROUNDS) {
-                throw new RuntimeException(sprintf('Po %d kolech pořád čekají události nebo odchozí zprávy.', $round));
-            }
-        }
-
-        foreach ($consumers->blocked() as $block) {
-            if (($block->company_id ?? null) === $world->companyId) {
-                throw new RuntimeException(sprintf('Konzument %s selhal nad událostí firmy běhu (podrobnosti v logu).', is_string($block->consumer ?? null) ? $block->consumer : '?'));
-            }
-        }
+        Rounds::untilIdle(self::MAX_ROUNDS, fn () => Rounds::untilIdle(
+            self::MAX_BATCHES,
+            fn () => $consumers->run(),
+            'Konzumenti událostí mají pořád co zpracovat po %d dávkách.',
+        ) + $this->delivery->deliver($world), 'Po %d kolech pořád čekají události nebo odchozí zprávy.');
     }
 }

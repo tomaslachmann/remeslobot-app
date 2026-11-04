@@ -2,19 +2,13 @@ import { describe, expect, it } from 'vitest';
 import { IdempotentWrite } from '../../api/idempotency/IdempotentWrite';
 import { requestKey } from '../../api/idempotency/RequestKey';
 import { me, type Recorded } from '../../testSupport/fakeServer';
+import { sha256Hex } from '../../testSupport/sha256Hex';
 import { signInDeps } from '../../testSupport/signInDeps';
 import type { ProviderCredential, ProviderMethod } from './ProviderMethod';
 import { signInWithProvider, type HeldCredentials } from './signInWithProvider';
 
 const key = () => requestKey(() => 'tap-1');
 const nothingHeld = (): HeldCredentials => ({ current: null });
-
-/** Web Crypto jako nezávislá kontrola otisku (aplikace používá expo-crypto). */
-async function sha256Hex(value: string): Promise<string> {
-  const digest = await crypto.subtle.digest('SHA-256', new TextEncoder().encode(value));
-
-  return Array.from(new Uint8Array(digest), (byte) => byte.toString(16).padStart(2, '0')).join('');
-}
 
 function provider(result: () => Promise<ProviderCredential | null>) {
   const nonces: string[] = [];

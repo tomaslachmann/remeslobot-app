@@ -1,7 +1,6 @@
 import { expect, it } from 'vitest';
 import { requestKey } from '../../api/idempotency/RequestKey';
 import { fakeServer } from '../../testSupport/fakeServer';
-import { codeCells } from '../../ui/controls/codeInput/codeCells';
 import { phoneCodeParams, sentPhoneCode } from './phoneCodeParams';
 import { requestPhoneCode } from './requestPhoneCode';
 
@@ -12,14 +11,13 @@ const sendCode = (codeLength: number) =>
     requestKey(() => 'tap-1'),
   );
 
-it.each([4, 6, 8])('obrazovka kódu vykreslí tolik políček, kolik číslic hlásí server (%i)', async (codeLength) => {
+it.each([4, 6, 8])('délka kódu z odpovědi serveru projde parametry routy na obrazovku kódu (%i)', async (codeLength) => {
   const outcome = await sendCode(codeLength);
   if (outcome.status !== 'sent') throw new Error('Kód se neodeslal.');
 
   const sent = sentPhoneCode(phoneCodeParams(outcome));
 
   expect(sent).toEqual({ resendAfter: 60, codeLength });
-  expect(codeCells('', sent?.codeLength ?? 0, true)).toHaveLength(codeLength);
 });
 
 it.each([
@@ -28,7 +26,7 @@ it.each([
   ['s nulovou délkou', { resendAfter: '60', codeLength: '0' }],
   ['s neceločíselnou délkou', { resendAfter: '60', codeLength: '4.5' }],
   ['s délkou, která není číslo', { resendAfter: '60', codeLength: 'šest' }],
-])('routa %s nemá podle čeho vykreslit políčka', (_name, params) => {
+])('routa %s nenese platnou délku kódu', (_name, params) => {
   expect(sentPhoneCode(params)).toBeUndefined();
 });
 

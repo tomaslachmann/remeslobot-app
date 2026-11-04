@@ -10,11 +10,13 @@ export const nativeSystem = {
   announcements: [] as string[],
   loops: new Set<object>(),
   timings: 0,
+  /** Přechody, které obrazovka požádala router udělat (`routerMock`). */
+  navigations: [] as { method: 'push' | 'replace'; href: unknown }[],
 };
 
 /** Výchozí stav systému před každým testem. */
 export function resetNativeSystem() {
-  Object.assign(nativeSystem, { reduceMotion: false, listeners: [], announcements: [], loops: new Set(), timings: 0 });
+  Object.assign(nativeSystem, { reduceMotion: false, listeners: [], announcements: [], loops: new Set(), timings: 0, navigations: [] });
 }
 
 /** Zapne nebo vypne „Omezit pohyb“ za běhu, jako přepnutí v nastavení systému. */
@@ -101,3 +103,12 @@ export const safeAreaMock = {
 
 /** `expo-router/react-navigation` pro `vi.mock`: obrazovka mimo navigaci, bez hlavičky. */
 export const navigationMock = { HeaderHeightContext: createContext<number | undefined>(undefined) };
+
+const router = {
+  push: (href: unknown) => nativeSystem.navigations.push({ method: 'push', href }),
+  replace: (href: unknown) => nativeSystem.navigations.push({ method: 'replace', href }),
+  back: () => undefined,
+};
+
+/** `expo-router` pro `vi.mock`: router zapíše přechody do `nativeSystem.navigations`. */
+export const routerMock = { useRouter: () => router };

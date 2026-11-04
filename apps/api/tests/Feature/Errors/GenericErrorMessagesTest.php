@@ -49,11 +49,38 @@ it('500 vrátí obecný český text a výjimka se nahlásí s detailem', functi
     Exceptions::assertReported(fn (RuntimeException $error) => $error->getMessage() === 'Tajný detail App\\Domain\\Company\\Company 01a1');
 });
 
+it('v ladicím režimu zůstane trasa a skutečný text výjimky v exception_message', function () {
+    config(['app.debug' => true]);
+    Route::get('/api/test-errors/crash', fn () => throw new RuntimeException('Skutečný detail'));
+
+    $body = $this->getJson('/api/test-errors/crash')->assertStatus(500)->json();
+
+    expect($body['message'])->toBe('Něco se pokazilo na naší straně. Zkus to znovu.')
+        ->and($body['exception_message'])->toBe('Skutečný detail')
+        ->and($body['exception'])->toBe(RuntimeException::class)
+        ->and($body)->toHaveKey('trace');
+});
+
+it('text z abort(404) se přepíše také: vlastní text 404 patří do odpovědi kontroleru', function () {
+    Route::get('/api/test-errors/abort', fn () => abort(404, 'Pozvánka vypršela.'));
+
+    $this->getJson('/api/test-errors/abort')
+        ->assertNotFound()->assertExactJson(['message' => 'Hledaná věc neexistuje, nebo k ní nemáš přístup.']);
+});
+
+it('odpověď mimo JSON (HTML z prohlížeče) zůstane beze změny', function () {
+    $response = $this->get('/test-errors/neexistujici-stranka', ['Accept' => 'text/html']);
+
+    $response->assertNotFound();
+    expect($response->headers->get('Content-Type'))->toStartWith('text/html')
+        ->and($response->getContent())->not->toContain('Hledaná věc neexistuje');
+});
+
 it('401 bez platného tokenu vrátí obecný český text podle kontraktu', function (?string $token) {
     $request = $token === null ? $this : $this->withToken($token);
 
     $response = $request->getJson('/api/me')
-        ->assertUnauthorized()->assertExactJson(['message' => 'Přihlášení neplatí. Přihlas se znovu.']);
+        ->assertUnauthorized()->assertExactJson(['message' => 'Přihlášení už neplatí. Přihlas se znovu.']);
 
     Kontrakt::odpovida($response, 'GET', '/me');
 })->with([

@@ -16,12 +16,22 @@ use Throwable;
  * text, tvar těla (`{message}` z kontraktu, #354) zůstává. Technický detail zůstává v logu:
  * neošetřenou výjimku (500) nahlásí framework sám, nenalezený model zapíše {@see logMissing()}.
  * Texty řemeslníkovi tykají (vize v4, #364).
+ *
+ * Text se přepíše vždy, i u `abort(404, '…')` nebo `new NotFoundHttpException('…')` z našeho
+ * kódu: framework posílá svoje texty (třídu modelu a ID z `ModelNotFoundException`, cestu
+ * neznámé routy) touž výjimkou, takže záměrný text od nich nejde spolehlivě odlišit. Vlastní
+ * text 404 patří do odpovědi kontroleru nebo do `Rejection`, ne do `abort` (moje rozhodnutí,
+ * implementace).
  */
 final class GenericErrorMessages
 {
-    /** Text pro člověka podle stavu odpovědi z výjimky; jiné stavy nesou vlastní text. */
+    /**
+     * Text pro člověka podle stavu odpovědi z výjimky; jiné stavy nesou vlastní text.
+     * Text 500 je stejný jako `SERVER_FAILURE_MESSAGE` v `apps/mobile/src/api/rejection.ts`
+     * (500 bez těla, 502 z proxy): kdo mění jeden, mění oba.
+     */
     public const array MESSAGES = [
-        401 => 'Přihlášení neplatí. Přihlas se znovu.',
+        401 => 'Přihlášení už neplatí. Přihlas se znovu.',
         404 => 'Hledaná věc neexistuje, nebo k ní nemáš přístup.',
         500 => 'Něco se pokazilo na naší straně. Zkus to znovu.',
     ];
@@ -36,8 +46,9 @@ final class GenericErrorMessages
     }
 
     /**
-     * Ostatní pole těla nechá: v ladicím režimu (`APP_DEBUG`) výjimku a trasu, které vývojář
-     * potřebuje; v produkci tam žádná nejsou.
+     * V produkci je tělo přesně `{message}`. V ladicím režimu (`APP_DEBUG`) nechá výjimku a trasu
+     * a původní text výjimky dá do `exception_message`, protože právě ten vývojář potřebuje.
+     * HTML a jiné odpovědi než JSON nechá, jak jsou.
      */
     private static function withGenericMessage(Response $response): Response
     {
@@ -46,8 +57,11 @@ final class GenericErrorMessages
             return $response;
         }
         $body = $response->getData(true);
+        if (! config()->boolean('app.debug') || ! is_array($body)) {
+            return $response->setData(['message' => $message]);
+        }
 
-        return $response->setData(['message' => $message] + (is_array($body) ? $body : []));
+        return $response->setData(['message' => $message, 'exception_message' => $body['message'] ?? null] + $body);
     }
 
     /**

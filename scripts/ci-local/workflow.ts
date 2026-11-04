@@ -1,0 +1,124 @@
+import { readFileSync } from 'node:fs';
+import { parse } from 'yaml';
+import { condition, substitute, type Condition, type ExpressionContext } from './expressions.ts';
+
+// Joby a kroky z .github/workflows/ci.yml, jediného zdroje příkazů CI (#402). Čte se jen to,
+// co lokální CI umí provést stejně jako Actions; každý jiný klíč je chyba, ne tichý přeskok.
+
+export type Step = {
+  // Jméno kroku pro log a popis statusu: `name`, jinak první řádek `run`, jinak `uses`.
+  label: string;
+  run?: string;
+  uses?: string;
+  with: Record<string, string>;
+  condition: Condition;
+  env: Record<string, string>;
+  // Cesta v checkoutu relativně ke kořeni repa (working-directory kroku nebo defaults jobu).
+  workingDirectory: string;
+};
+
+export type Service = {
+  image: string;
+  env: Record<string, string>;
+};
+
+export type Job = {
+  name: string;
+  timeoutMinutes: number;
+  env: Record<string, string>;
+  services: Record<string, Service>;
+  steps: Step[];
+};
+
+type Raw = Record<string, unknown>;
+
+const WORKFLOW_KEYS = ['name', 'on', 'jobs'];
+const JOB_KEYS = ['runs-on', 'timeout-minutes', 'env', 'defaults', 'services', 'steps'];
+const STEP_KEYS = ['name', 'uses', 'with', 'run', 'if', 'env', 'working-directory'];
+// ports a options služby Actions potřebuje pro síť a healthcheck; lokálně je řeší služba
+// Compose, na kterou se služba mapuje (scripts/ci-local/services).
+const SERVICE_KEYS = ['image', 'env', 'ports', 'options'];
+// Lokální runner nahrazuje jen tenhle obraz runneru Actions (docker/ci-local/runner).
+const RUNS_ON = 'ubuntu-latest';
+
+function object(value: unknown, where: string): Raw {
+  if (!value || typeof value !== 'object' || Array.isArray(value)) throw new Error(`${where}: očekáván objekt.`);
+  return value as Raw;
+}
+
+function only(raw: Raw, allowed: string[], where: string): void {
+  const unknown = Object.keys(raw).filter((key) => !allowed.includes(key));
+  if (unknown.length) throw new Error(`${where}: lokální CI nezná ${unknown.join(', ')} (doplň podporu do scripts/ci-local).`);
+}
+
+function text(value: unknown, where: string): string {
+  if (typeof value === 'string') return value;
+  if (typeof value === 'number' || typeof value === 'boolean') return String(value);
+  throw new Error(`${where}: očekáván text.`);
+}
+
+function strings(value: unknown, where: string, context: ExpressionContext): Record<string, string> {
+  if (value === undefined) return {};
+  const raw = object(value, where);
+  return Object.fromEntries(Object.entries(raw).map(([key, item]) => [key, substitute(text(item, `${where}.${key}`), context, `${where}.${key}`)]));
+}
+
+function jobDirectory(raw: Raw, where: string): string {
+  if (raw.defaults === undefined) return '.';
+  const defaults = object(raw.defaults, `${where}.defaults`);
+  only(defaults, ['run'], `${where}.defaults`);
+  const run = object(defaults.run, `${where}.defaults.run`);
+  only(run, ['working-directory'], `${where}.defaults.run`);
+  return text(run['working-directory'], `${where}.defaults.run.working-directory`);
+}
+
+function step(value: unknown, where: string, directory: string, context: ExpressionContext): Step {
+  const raw = object(value, where);
+  only(raw, STEP_KEYS, where);
+  if ((raw.run === undefined) === (raw.uses === undefined)) throw new Error(`${where}: krok má mít právě jedno z run a uses.`);
+  const run = raw.run === undefined ? undefined : substitute(text(raw.run, `${where}.run`), context, `${where}.run`);
+  const uses = raw.uses === undefined ? undefined : text(raw.uses, `${where}.uses`);
+  const name = raw.name === undefined ? undefined : text(raw.name, `${where}.name`);
+  const firstLine = run?.trim().split('\n')[0];
+  return {
+    label: name ?? firstLine ?? uses ?? '',
+    ...(run === undefined ? {} : { run }),
+    ...(uses === undefined ? {} : { uses }),
+    with: strings(raw.with, `${where}.with`, context),
+    condition: condition(raw.if === undefined ? undefined : text(raw.if, `${where}.if`), where),
+    env: strings(raw.env, `${where}.env`, context),
+    workingDirectory: raw['working-directory'] === undefined ? directory : text(raw['working-directory'], `${where}.working-directory`),
+  };
+}
+
+function service(value: unknown, where: string, context: ExpressionContext): Service {
+  const raw = object(value, where);
+  only(raw, SERVICE_KEYS, where);
+  return { image: text(raw.image, `${where}.image`), env: strings(raw.env, `${where}.env`, context) };
+}
+
+function job(name: string, value: unknown, context: ExpressionContext): Job {
+  const where = `jobs.${name}`;
+  const raw = object(value, where);
+  only(raw, JOB_KEYS, where);
+  if (raw['runs-on'] !== RUNS_ON) throw new Error(`${where}.runs-on: lokální CI umí jen ${RUNS_ON}.`);
+  const timeout = raw['timeout-minutes'];
+  if (typeof timeout !== 'number' || timeout <= 0) throw new Error(`${where}.timeout-minutes: očekáváno kladné číslo (bez něj by job mohl viset 6 h).`);
+  if (!Array.isArray(raw.steps) || !raw.steps.length) throw new Error(`${where}.steps: očekáván neprázdný seznam.`);
+  const directory = jobDirectory(raw, where);
+  const services = raw.services === undefined ? {} : object(raw.services, `${where}.services`);
+  return {
+    name,
+    timeoutMinutes: timeout,
+    env: strings(raw.env, `${where}.env`, context),
+    services: Object.fromEntries(Object.entries(services).map(([key, item]) => [key, service(item, `${where}.services.${key}`, context)])),
+    steps: raw.steps.map((item, index) => step(item, `${where}.steps[${index}]`, directory, context)),
+  };
+}
+
+// Načte joby workflow v pořadí ze souboru a dosadí výrazy z kontextu.
+export function loadWorkflow(path: string, context: ExpressionContext): Job[] {
+  const raw = object(parse(readFileSync(path, 'utf8'), { uniqueKeys: true }), path);
+  only(raw, WORKFLOW_KEYS, path);
+  return Object.entries(object(raw.jobs, `${path}: jobs`)).map(([name, value]) => job(name, value, context));
+}

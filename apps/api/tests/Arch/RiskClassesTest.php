@@ -7,6 +7,7 @@ use App\Domain\Actions\Risk\AlwaysConfirm\AlwaysConfirm;
 use App\Domain\Actions\Risk\ConfirmUntilGranted\ConfirmUntilGranted;
 use App\Domain\Actions\Risk\CustomerNever\CustomerNever;
 use App\Domain\Actions\Risk\FreeForUser\FreeForUser;
+use App\Domain\Actions\Risk\RequestUntilGranted\RequestUntilGranted;
 use App\Domain\Actions\Risk\RiskClass;
 use App\Domain\People\Actions\CreatePerson;
 use Tests\Support\Arch\ActionTypes;
@@ -55,7 +56,7 @@ test('odvozená třída rizika: každý typ akce nad daty firmy deklaruje aspoň
         }
     }
 
-    expect(array_map(fn (RiskClass $module) => $module->name(), $modules))->toEqualCanonicalizing(['free', 'free_for_user', 'confirm_until_granted', 'always_confirm', 'customer_never'])
+    expect(array_map(fn (RiskClass $module) => $module->name(), $modules))->toEqualCanonicalizing(['free', 'free_for_user', 'confirm_until_granted', 'request_until_granted', 'always_confirm', 'customer_never'])
         ->and($undeclared)->toBe([]);
 });
 
@@ -68,8 +69,8 @@ test('jádro akcí nezná jména tříd rizika ani jejich moduly, jen rozhraní 
 });
 
 /**
- * Typy, které se ptají na povolení nebo potvrzení (`ConfirmUntilGranted`, `RequiresSignature`,
- * `AlwaysConfirm`, a `FreeForUser`, který se parťáka v rozhovoru se zákazníkem ptá jako
+ * Typy, které se ptají na povolení nebo potvrzení (`ConfirmUntilGranted`, `RequestUntilGranted`,
+ * `RequiresSignature`, `AlwaysConfirm`, a `FreeForUser`, který se parťáka v rozhovoru se zákazníkem ptá jako
  * `ConfirmUntilGranted`) a nedeklarují právě jedno z `ConcernsCustomer` a `ConcernsNoCustomer`.
  * `FreeForUser` s `CustomerNever` (data lidí) parťák v rozhovoru se zákazníkem nedostane nikdy,
  * takže zákazníka deklarovat nemusí (review #348, kolo 2, L1).
@@ -79,7 +80,7 @@ test('jádro akcí nezná jména tříd rizika ani jejich moduly, jen rozhraní 
  */
 function undeclaredCustomers(array $types): array
 {
-    $asks = fn (string $type): bool => array_filter([ConfirmUntilGranted::class, RequiresSignature::class, AlwaysConfirm::class], fn (string $marker) => is_a($type, $marker, true)) !== []
+    $asks = fn (string $type): bool => array_filter([ConfirmUntilGranted::class, RequestUntilGranted::class, RequiresSignature::class, AlwaysConfirm::class], fn (string $marker) => is_a($type, $marker, true)) !== []
         || (is_a($type, FreeForUser::class, true) && ! is_a($type, CustomerNever::class, true));
 
     return array_values(array_filter($types, fn (string $type) => $asks($type) && is_a($type, ConcernsCustomer::class, true) === is_a($type, ConcernsNoCustomer::class, true)));
@@ -95,14 +96,26 @@ test('test deklarace zákazníka umí selhat: akce bez deklarace neprojde', func
 
 /*
  * `Actor::actsWithGrant()` nese příznak brány pro typ nástroje, ne rozhodnutí akce samé. Spolehnout
- * se na něj jde jen u akcí `ConfirmUntilGranted`: ty pod stropem s povolením projdou jen s vlastním
- * povolením pro svůj typ i zákazníka (review #348, kolo 2, L2). Čtou ho jen moduly termínů.
+ * se na něj jde jen u akcí `ConfirmUntilGranted` a `RequestUntilGranted`: ty pod stropem s povolením
+ * projdou jen s vlastním povolením pro svůj typ i zákazníka (review #348, kolo 2, L2). Čtou ho jen
+ * moduly termínů a třída rizika `RequestUntilGranted`, která tu pojistku drží (#345).
  */
-test('příznak povolení čtou jen moduly termínů a všechny akce termínů jsou ConfirmUntilGranted', function () {
+test('příznak povolení čtou jen moduly termínů a všechny akce termínů jsou ConfirmUntilGranted nebo RequestUntilGranted', function () {
     $readers = array_keys(array_filter(PhpFiles::under('app'), fn (string $code) => str_contains($code, 'actsWithGrant()')));
     $appointmentActions = array_filter(ActionTypes::company(), fn (string $type) => str_starts_with($type, 'App\\Domain\\Appointments\\Actions\\'));
 
-    expect(array_values(array_filter($readers, fn (string $path) => $path !== 'app/Domain/Actions/Actor.php' && ! str_starts_with($path, 'app/Domain/Appointments/'))))->toBe([])
+    expect(array_values(array_filter($readers, fn (string $path) => ! in_array($path, ['app/Domain/Actions/Actor.php', 'app/Domain/Actions/Risk/RequestUntilGranted/RequestUntilGrantedRisk.php'], true) && ! str_starts_with($path, 'app/Domain/Appointments/'))))->toBe([])
         ->and($appointmentActions)->not->toBe([])
-        ->and(array_values(array_filter($appointmentActions, fn (string $type) => ! is_a($type, ConfirmUntilGranted::class, true))))->toBe([]);
+        ->and(array_values(array_filter($appointmentActions, fn (string $type) => ! is_a($type, ConfirmUntilGranted::class, true) && ! is_a($type, RequestUntilGranted::class, true))))->toBe([]);
+});
+
+/*
+ * Poptávka z rozhovoru se zákazníkem je volná jen jako součást podržení termínu (rozhodnutí
+ * manažera G5 k #345: „Pustit se má jen založení poptávky spojené s podržením“). Jinde se zakázka
+ * zakládá přes `CreateJob`, který parťák v rozhovoru se zákazníkem dostane jen s povolením.
+ */
+test('volnou poptávku OpenEnquiry zakládá jen nástroj podržení termínu', function () {
+    $creators = array_keys(array_filter(PhpFiles::under('app'), fn (string $code) => preg_match('~\bnew\s+(?:\\\\?App\\\\Domain\\\\Jobs\\\\Actions\\\\)?OpenEnquiry\s*\(~', PhpFiles::withoutComments($code)) === 1));
+
+    expect($creators)->toBe(['app/Domain/Assistant/Tools/HoldAppointment/HoldAppointmentTool.php']);
 });

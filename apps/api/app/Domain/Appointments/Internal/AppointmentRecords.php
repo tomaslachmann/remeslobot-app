@@ -33,6 +33,9 @@ final class AppointmentRecords
      * Nový termín ve stavu `$state`: u podržení a nabídky čeká na druhou stranu navrhujícího,
      * u přesunu domluveného termínu na stranu z přechodu automatu (review #348, kolo 2, B1).
      *
+     * @return array{Appointment, ?string} termín a jiný čekající termín, o jehož srážce s ním
+     *                                     rozhodne řemeslník otázkou ({@see CollisionGuard::collision()})
+     *
      * @throws Rejection
      */
     public static function create(
@@ -45,7 +48,7 @@ final class AppointmentRecords
         AppointmentTimes $times,
         CarbonImmutable $deadline,
         ?Appointment $replaced = null,
-    ): Appointment {
+    ): array {
         $appointment = new Appointment([
             'id' => (string) Str::uuid7(),
             'job_id' => $job->id,
@@ -59,9 +62,8 @@ final class AppointmentRecords
         ]);
         self::schedule($appointment, app(AppointmentTimers::class)->startingIn($state));
         self::guarded(fn () => $appointment->save());
-        self::requested($context, $appointment, $times, true);
 
-        return $appointment;
+        return [$appointment, self::requested($context, $appointment, $times, true)];
     }
 
     /**
@@ -121,10 +123,11 @@ final class AppointmentRecords
 
     /**
      * @param  bool  $initial  nový termín (`true`), nebo nový čas čekajícího termínu
+     * @return string|null jiný čekající termín, se kterým se nový čas sráží
      *
      * @throws Rejection
      */
-    private static function requested(ActionContext $context, Appointment $appointment, AppointmentTimes $times, bool $initial): void
+    private static function requested(ActionContext $context, Appointment $appointment, AppointmentTimes $times, bool $initial): ?string
     {
         foreach ($times->days as [$range, $date]) {
             self::guarded(fn () => DB::insert(
@@ -134,6 +137,9 @@ final class AppointmentRecords
             ));
         }
 
+        // Čte se až po zápisu částí: zámek pracovníka z hlídače částí drží do konce transakce,
+        // takže souběžné podržení stejného času uvidí to první.
+        $collision = app(CollisionGuard::class)->collision($context->actor, $appointment, $times->ranges());
         $context->record(AppointmentRequested::class, $appointment->id, [
             'job_id' => $appointment->job_id,
             'worker_user_id' => $appointment->worker_user_id,
@@ -142,9 +148,9 @@ final class AppointmentRecords
             'initial' => $initial,
             'version' => $appointment->version,
             'replaces_appointment_id' => $appointment->replaces_appointment_id,
-            // Čte se až po zápisu částí: zámek pracovníka z hlídače částí drží do konce transakce,
-            // takže souběžné podržení stejného času uvidí to první.
-            'collides_with_appointment_id' => app(CollisionGuard::class)->collision($context->actor, $appointment, $times->ranges()),
+            'collides_with_appointment_id' => $collision,
         ]);
+
+        return $collision;
     }
 }

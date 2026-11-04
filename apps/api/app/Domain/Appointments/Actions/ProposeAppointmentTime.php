@@ -11,20 +11,16 @@ use App\Domain\Actions\Risk\ConfirmUntilGranted\ConfirmUntilGranted;
 use App\Domain\Appointments\Appointment;
 use App\Domain\Appointments\AppointmentCustomer;
 use App\Domain\Appointments\Booking\AlternativeSlots;
-use App\Domain\Appointments\Booking\AppointmentTimes;
 use App\Domain\Appointments\Booking\CalendarFit;
 use App\Domain\Appointments\Booking\CollisionGuard;
-use App\Domain\Appointments\Booking\HoldDeadline;
+use App\Domain\Appointments\Booking\OfferedTimes;
 use App\Domain\Appointments\Booking\OpenJob;
 use App\Domain\Appointments\Internal\AppointmentAccess;
 use App\Domain\Appointments\Internal\AppointmentRecords;
-use App\Domain\Appointments\Kinds\AppointmentKinds;
 use App\Domain\Appointments\Lifecycle\Command;
 use App\Domain\Appointments\Lifecycle\Lifecycle;
-use App\Domain\Company\Company;
 use App\Domain\Jobs\Job;
 use App\Support\Time\TimeRange;
-use Carbon\CarbonImmutable;
 
 /**
  * Strana navrhne jiný čas; termín pak čeká na druhou stranu s novou lhůtou. Čekající termín
@@ -63,14 +59,8 @@ final readonly class ProposeAppointmentTime implements ConcernsCustomer, Confirm
         $proposer = $party->proposer() ?? throw new Rejection('not_a_party', 'Jiný čas navrhuje řemeslník nebo zákazník.');
         $job = AggregateLookup::find(Job::class, $appointment->job_id);
         app(OpenJob::class)->require($job);
-        $kind = app(AppointmentKinds::class)->of($appointment->kind);
-        $times = AppointmentTimes::of($this->during, Company::current()->timezone);
-        $kind->validate($times->ranges());
-        $deadline = app(HoldDeadline::class)->after(CarbonImmutable::now());
-        if ($party->offersFromCalendar()) {
-            $except = array_values(array_filter([$appointment->id, $appointment->replaces_appointment_id]));
-            app(CalendarFit::class)->check($appointment->worker_user_id, $kind, $times, $deadline, $except);
-        }
+        $except = array_values(array_filter([$appointment->id, $appointment->replaces_appointment_id]));
+        [$times, $deadline] = app(OfferedTimes::class)->check($party, $appointment->worker_user_id, $appointment->kind, $this->during, $except);
 
         if (! $transition->replacement) {
             AppointmentRecords::move($context, $appointment, $proposer, $times, $transition->to, $deadline);
@@ -85,7 +75,7 @@ final readonly class ProposeAppointmentTime implements ConcernsCustomer, Confirm
         }
         // Stav přesunu je z přechodu automatu, ne ze strany navrhujícího: parťák s povolením navrhuje
         // za řemeslníka, takže přesun čeká na zákazníka (review #348, kolo 2, B1).
-        $replacement = AppointmentRecords::create($context, $job, $appointment->worker_user_id, $appointment->kind, $proposer, $transition->to, $times, $deadline, $appointment);
+        [$replacement] = AppointmentRecords::create($context, $job, $appointment->worker_user_id, $appointment->kind, $proposer, $transition->to, $times, $deadline, $appointment);
         app(CollisionGuard::class)->require($party, $replacement);
 
         return [

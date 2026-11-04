@@ -5,6 +5,7 @@ namespace App\Domain\Assistant\Internal;
 use App\Domain\Actions\Ceiling\VerdictCeiling;
 use App\Domain\Actions\Risk\Verdict;
 use App\Domain\Assistant\Gate\GateVerdict;
+use App\Domain\Assistant\Tools\ToolOutcome;
 
 /**
  * Uložené kroky tahu, ze kterých obnovený tah pokračuje (návrh §1.3, H3): poslední odpověď
@@ -94,6 +95,17 @@ final readonly class TurnSteps
             fn (TurnStepRecord $step) => ['reply_seq' => (int) $step->reply_seq, 'tool_index' => (int) $step->tool_index, 'tool_name' => (string) $step->tool_name],
             $pending,
         ));
+    }
+
+    /**
+     * Druhy obsahu otázek řemeslníkovi, které volání tahu zajistila mimo tah
+     * ({@see ToolOutcome::$pendingQuestion}).
+     *
+     * @return list<string>
+     */
+    public function pendingQuestions(): array
+    {
+        return array_values(array_filter(array_map(fn (TurnStepRecord $step) => $step->pending_question, $this->of(TurnStepKind::ToolResult))));
     }
 
     /** Má tah už krok s tímto návrhem? */

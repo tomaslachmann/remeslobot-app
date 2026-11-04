@@ -52,7 +52,7 @@ function runSchedulerReplicas(string $minute, string $mode = 'configured'): arra
 
     return array_map(function ($process) {
         $process->wait();
-        expect($process->isSuccessful())->toBeTrue($process->getErrorOutput());
+        expect($process->isSuccessful())->toBeTrue(AppProcess::output($process));
 
         return $process->getOutput();
     }, $processes);

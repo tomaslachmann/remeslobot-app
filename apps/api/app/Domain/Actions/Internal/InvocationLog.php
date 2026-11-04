@@ -129,16 +129,39 @@ final class InvocationLog
         return new Result($outcome, $id, $data, $reason);
     }
 
+    /**
+     * Úspěšný pokus příkazu typu `$type` od aktéra s tímto klíčem, nebo `null`; vstup neporovná
+     * a zámek klíče nebere (proč a kdy smí, viz `Actions::completed`).
+     *
+     * @param  class-string<Action>  $type
+     */
+    public static function completed(Actor $actor, string $type, string $idempotencyKey): ?Result
+    {
+        $row = self::active($actor, $idempotencyKey);
+
+        return $row !== null
+            && $row->outcome === Outcome::Ok->value
+            && $row->command_type === $type
+            && self::sameActor($row, $actor)
+            ? self::resume($row)
+            : null;
+    }
+
     private static function assertSameCommand(stdClass $row, Actor $actor, Action $action, string $input): void
     {
         $sameCommand = $row->command_type === $action::class
-            && $row->actor_kind === $actor->kind->value
-            && strtolower(is_string($row->actor_id) ? $row->actor_id : '') === strtolower($actor->id ?? '')
+            && self::sameActor($row, $actor)
             && DB::scalar('select ?::jsonb = ?::jsonb', [$row->input, $input]) === true;
 
         if (! $sameCommand) {
             throw new IdempotencyKeyConflict('Idempotenční klíč už patří jinému příkazu.');
         }
+    }
+
+    private static function sameActor(stdClass $row, Actor $actor): bool
+    {
+        return $row->actor_kind === $actor->kind->value
+            && strtolower(is_string($row->actor_id) ? $row->actor_id : '') === strtolower($actor->id ?? '');
     }
 
     private static function resume(stdClass $row): Result

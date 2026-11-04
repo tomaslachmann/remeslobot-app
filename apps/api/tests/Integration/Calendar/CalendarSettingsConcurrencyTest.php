@@ -39,7 +39,7 @@ it('dvě současné změny téže verze skončí jedním zápisem a jedním konf
     $outcomes = [];
     foreach ($processes as $process) {
         $process->wait();
-        expect($process->isSuccessful())->toBeTrue($process->getErrorOutput());
+        expect($process->isSuccessful())->toBeTrue(AppProcess::output($process));
         $outcomes[] = trim($process->getOutput());
     }
     sort($outcomes);
@@ -89,7 +89,7 @@ it('dvě souběžné změny různých členů se vzájemně neodmítnou', functi
     }
     foreach ($processes as $process) {
         $process->wait();
-        expect($process->isSuccessful())->toBeTrue($process->getErrorOutput())
+        expect($process->isSuccessful())->toBeTrue(AppProcess::output($process))
             ->and(trim($process->getOutput()))->toBe('ok');
     }
     expect($owner->table('calendar_member_working_hours')->where('company_id', $company->id)->where('version', 2)->count())->toBe(2)

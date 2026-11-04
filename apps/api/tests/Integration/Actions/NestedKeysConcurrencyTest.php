@@ -38,7 +38,7 @@ it('křížené vnořené klíče se odmítnou před deadlockem a oba pokusy se 
         $process->wait();
     }
     foreach ($processes as $process) {
-        expect($process->isSuccessful())->toBeTrue($process->getErrorOutput())
+        expect($process->isSuccessful())->toBeTrue(AppProcess::output($process))
             ->and(trim($process->getOutput()))->toBe('blocked');
     }
     expect($owner->table('action_invocations')->where('company_id', $company->id)->whereIn('idempotency_key', ['k1', 'k2'])->count())->toBe(0);

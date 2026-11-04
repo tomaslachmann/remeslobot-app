@@ -21,6 +21,18 @@ final class TurnKey
         return "{$callKey}:notice";
     }
 
+    /** Otázka řemeslníkovi z volání, které provedlo i jinou akci (podržení termínu, #345). */
+    public static function question(string $callKey): string
+    {
+        return "{$callKey}:question";
+    }
+
+    /** Poptávka, kterou volání založilo před svou akcí (nástroj podržení, #345 G5). */
+    public static function enquiry(string $callKey): string
+    {
+        return "{$callKey}:enquiry";
+    }
+
     public static function final(string $turnId): string
     {
         return "turn:{$turnId}:final";

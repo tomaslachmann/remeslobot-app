@@ -80,6 +80,10 @@ final class RoomMessage extends Model
     /**
      * Nejdřívější okamžik, kdy smí dispečer odchozí zprávu vzít k odeslání: konec okna na
      * vrácení, nebo tichých hodin, které ji drží, podle toho, co je později. Příchozí zpráva ho nemá.
+     *
+     * SQL dvojče tohoto pravidla je podmínka čekající zprávy ve funkci `outbound_messages_due`
+     * (migrace `2026_11_06_000000_add_outbound_messages.php`), podle které dispečer zprávy
+     * vybírá. Mění se spolu.
      */
     public function dueAt(): ?CarbonImmutable
     {

@@ -228,3 +228,14 @@ it('u zprávy držené tichými hodinami je undo_until jejich konec', function (
     expect(Outbound::zulu($held->held_until))->toBe('2026-11-04 07:00')
         ->and($message['undo_until'] ?? null)->toBe('2026-11-04T07:00:00.000000Z');
 });
+
+it('když okno na vrácení skončí až po tichých hodinách, je undo_until konec okna', function () {
+    // Zařazeno v 07:59:30, tiché hodiny drží do 08:00, minuta na vrácení běží do 08:00:30.
+    $room = undoRoom($this, local: '2026-11-04 07:59:30');
+    $held = Outbound::queued($room['company'], Outbound::send($room['company'], $room['room'], new ReminderTemplate, InitiatedBy::Assistant));
+
+    $message = collect(undoHistory($this, $room))->firstWhere('id', $held->id);
+
+    expect([$held->held_until?->utc()->format('H:i:s'), $held->dispatch_after?->utc()->format('H:i:s')])->toBe(['07:00:00', '07:00:30'])
+        ->and($message['undo_until'] ?? null)->toBe('2026-11-04T07:00:30.000000Z');
+});

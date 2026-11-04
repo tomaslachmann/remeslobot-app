@@ -43,7 +43,7 @@ final readonly class ReferenceCheck
             fn (SlotValue $option) => $keeps($question->slot, $option),
         ))), $delta->questions);
 
-        return new WindowOutput(new Delta($delta->sentenceKind, $changes, $delta->corrections, $questions, $rows), $discarded, $output->remainder);
+        return new WindowOutput(new Delta($delta->sentenceKind, $changes, $delta->corrections, $questions, $rows), $discarded, $output->remainder, $output->ambiguous);
     }
 
     /**

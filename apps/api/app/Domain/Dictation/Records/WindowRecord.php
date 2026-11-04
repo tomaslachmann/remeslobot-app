@@ -16,6 +16,7 @@ use Illuminate\Database\Eloquent\Model;
  * @property string $dictation_id
  * @property int $seq
  * @property bool $live
+ * @property string $outcome
  * @property string|null $turn_id
  * @property string|null $remainder
  * @property CarbonImmutable $received_at

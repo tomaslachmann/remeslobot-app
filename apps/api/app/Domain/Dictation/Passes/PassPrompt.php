@@ -7,6 +7,7 @@ use App\Domain\Crystallization\Sentences\SentenceKinds;
 use App\Domain\Crystallization\Sentences\ValueContext;
 use App\Domain\Crystallization\Slots\Slot;
 use App\Domain\Crystallization\Transcript\TranscriptSegment;
+use DateTimeZone;
 use IntlDateFormatter;
 
 /**
@@ -16,25 +17,38 @@ use IntlDateFormatter;
  */
 final readonly class PassPrompt
 {
+    /** Šablona systému: čas firmy, pásmo a blok jako JSON. */
+    public const string SYSTEM = "Teď je %s (pásmo firmy %s).\n\nBlok:\n%s";
+
+    /** Pole první zprávy a jednoho segmentu v ní. */
+    public const array MESSAGE = ['final_pass', 'segments' => ['segment_id', 'text', 'new']];
+
     private const int JSON = JSON_THROW_ON_ERROR | JSON_UNESCAPED_UNICODE | JSON_UNESCAPED_SLASHES;
 
     public function __construct(private SentenceKinds $kinds) {}
+
+    /**
+     * Šablona otázky pro verzi agenta: co je na ní pro všechny firmy stejné.
+     *
+     * @return list<mixed>
+     */
+    public static function template(): array
+    {
+        return [self::SYSTEM, self::MESSAGE];
+    }
 
     public function system(Block $block, ValueContext $context): string
     {
         $kind = $block->sentenceKind;
         $slots = $kind === null ? [] : $block->slotsOf($this->kinds->get($kind)->slots());
-        $now = IntlDateFormatter::formatObject(
-            $context->now->setTimezone(new \DateTimeZone($context->timezone->name)),
-            'EEEE d. M. yyyy, H:mm',
-            'cs_CZ',
-        );
+        $zone = $context->timezone->name;
+        $now = IntlDateFormatter::formatObject($context->now->setTimezone(new DateTimeZone($zone)), 'EEEE d. M. yyyy, H:mm', 'cs_CZ');
 
-        return "Teď je {$now} (pásmo firmy {$context->timezone->name}).\n\nBlok:\n".json_encode([
+        return sprintf(self::SYSTEM, $now, $zone, json_encode([
             'sentence_kind' => $kind,
             'rows' => $block->rows(),
             'slots' => array_map(fn (Slot $slot) => $slot->toArray(), $slots),
-        ], self::JSON);
+        ], self::JSON));
     }
 
     /**

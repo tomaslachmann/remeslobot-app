@@ -3,6 +3,7 @@
 namespace App\Domain\Dictation;
 
 use App\Domain\Crystallization\Block;
+use App\Domain\Dictation\Corrections\OpenCorrection;
 use App\Support\Tenancy\BelongsToCompany;
 use App\Support\Tenancy\CompanyContext;
 use Carbon\CarbonImmutable;
@@ -22,7 +23,8 @@ use Illuminate\Database\Eloquent\Model;
  * @property int $live_windows
  * @property int $seen_segments
  * @property array{sentence_kind: string|null, rows: list<string>, slots: list<array<string, mixed>>} $block
- * @property list<list<string>> $corrections
+ * @property list<array<string, mixed>> $corrections otevřené opravy se dvěma a více sloty (`OpenCorrection::toArray()`)
+ * @property string|null $remainder
  * @property list<array<string, mixed>>|null $questions
  * @property CarbonImmutable|null $finished_at
  */
@@ -46,6 +48,15 @@ final class Dictation extends Model
     public function block(): Block
     {
         return Block::fromArray($this->block);
+    }
+
+    /** @return list<OpenCorrection> */
+    public function openCorrections(): array
+    {
+        /** @var list<array{slots: non-empty-list<string>, segment_id: string, from: int, to: int, quote: string, options: list<array{slot: string, value: array<string, mixed>|null}>}> $corrections */
+        $corrections = $this->corrections;
+
+        return array_map(OpenCorrection::fromArray(...), $corrections);
     }
 
     public function finished(): bool

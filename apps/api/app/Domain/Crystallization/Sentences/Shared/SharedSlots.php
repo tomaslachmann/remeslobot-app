@@ -16,10 +16,16 @@ final class SharedSlots
     /** Kdo: člověk z kontextu firmy, nebo nový (faktura, termín). */
     public const array WHO = [SentenceSlots::WHO => [PersonValue::NAME, NewPersonValue::NAME]];
 
+    /** Jméno slotu „kdo“ pro řemeslníka (zakladatel 4. 11. 2026). */
+    public const array WHO_LABEL = [SentenceSlots::WHO => 'komu'];
+
     /** Pole řádku s položkou: položka ceníku nebo volná, jednotka, řečená cena (faktura, položka ceníku). */
     public const array PRICED_ROW = [
         'item' => [ItemValue::NAME, FreeItemValue::NAME],
         'unit' => [UnitValue::NAME],
         'price' => [PriceValue::NAME],
     ];
+
+    /** Jména polí řádku s položkou pro řemeslníka. */
+    public const array PRICED_ROW_LABELS = ['item' => 'položku', 'unit' => 'jednotku', 'price' => 'cenu'];
 }

@@ -29,6 +29,17 @@ final readonly class WindowSchemas
         return $block->sentenceKind === null ? $this->router->schema() : $this->schema->for($this->kinds->get($block->sentenceKind));
     }
 
+    /**
+     * Všechna schémata, která okno může modelu poslat: {@see Router} a `<Druh>Delta` každého
+     * registrovaného druhu věty (otisk verze agenta diktátu).
+     *
+     * @return list<OutputSchema>
+     */
+    public function all(): array
+    {
+        return [$this->router->schema(), ...array_map($this->schema->for(...), $this->kinds->all())];
+    }
+
     /** @param  array<string, mixed>  $output  výstup podle {@see next()} téhož bloku, ověřený portem */
     public function read(Block $block, array $output): WindowOutput
     {

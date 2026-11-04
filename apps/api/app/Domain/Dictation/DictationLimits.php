@@ -15,7 +15,11 @@ final class DictationLimits
 
     public const int MAX_SECONDS = 180;
 
-    /** Zpracuje model okno, které přišlo v `$at`, ještě živě? */
+    /**
+     * Zpracuje model okno, které přišlo v `$at`, ještě živě?
+     *
+     * TODO(#234): nad měkkým rozpočtem firmy (ADR 0042, Degradace) živost končí taky.
+     */
     public static function live(Dictation $dictation, DateTimeInterface $at): bool
     {
         return ! $dictation->finished()

@@ -10,12 +10,11 @@ use App\Domain\Ai\OutputSchema;
 use App\Domain\Ai\PrefixSegment;
 use App\Domain\Ai\Prompt;
 use App\Domain\Ai\StopReason;
-use App\Domain\Assistant\Context\TurnContext;
+use App\Domain\Assistant\Context\AgentVersion;
 use App\Domain\Assistant\Internal\TurnJournal;
 use App\Domain\Assistant\Internal\TurnState;
 use App\Domain\Assistant\Modes\TurnModes;
 use App\Support\Tenancy\CompanyContext;
-use JsonException;
 use LogicException;
 use RuntimeException;
 use UnexpectedValueException;
@@ -29,7 +28,7 @@ use UnexpectedValueException;
  * (vrstva 3) dává modul režimu.
  *
  * Zámek subjektu drží volající: na subjektu běží nejvýš jeden tah a tah, který po pádu požadavku
- * zůstal běžet, {@see start()} ukončí jako `failed`, protože synchronní tah po pádu nikdo nedokončí.
+ * zůstal běžet, {@see start()} ukončí ({@see abandon()}).
  */
 final readonly class StructuredTurns
 {
@@ -40,23 +39,46 @@ final readonly class StructuredTurns
         private Model $model,
         private TurnJournal $journal,
         private TurnModes $modes,
-        private TurnContext $context,
     ) {}
 
     /**
      * Založí běžící tah subjektu se vstupy po `$afterInputId` (výlučně) až po `$lastInputId`.
-     * `$trigger` je podnět tahu (`assistant_turns.trigger`).
+     * `$trigger` je podnět tahu (`assistant_turns.trigger`), `$versioned` co kromě instrukcí
+     * režimu jde modelu stejně pro všechny firmy ({@see AgentVersion()}).
+     *
+     * @param  list<mixed>  $versioned
      */
-    public function start(string $companyId, AssistantMode $mode, string $subjectType, string $subjectId, ?string $afterInputId, string $lastInputId, string $trigger): AssistantTurn
+    public function start(string $companyId, AssistantMode $mode, string $subjectType, string $subjectId, ?string $afterInputId, string $lastInputId, string $trigger, array $versioned): AssistantTurn
+    {
+        $this->abandon($companyId, $subjectType, $subjectId);
+
+        return $this->journal->start($companyId, $mode, $subjectType, $subjectId, $afterInputId, $lastInputId, $this->agentVersion($mode, $versioned), $trigger)
+            ?? throw new RuntimeException("Na subjektu {$subjectType} {$subjectId} mezitím začal jiný tah; zámek subjektu drží volající.");
+    }
+
+    /**
+     * Ukončí tah subjektu, který po pádu požadavku zůstal běžet, jako `failed` s chybou
+     * {@see ABANDONED}; synchronní tah po pádu nikdo nedokončí.
+     */
+    public function abandon(string $companyId, string $subjectType, string $subjectId): void
     {
         $abandoned = $this->journal->running($companyId, $subjectType, $subjectId);
 
         if ($abandoned !== null) {
             $this->journal->finish($abandoned, TurnState::Failed, self::ABANDONED);
         }
+    }
 
-        return $this->journal->start($companyId, $mode, $subjectType, $subjectId, $afterInputId, $lastInputId, $this->context->agentVersion($mode), $trigger)
-            ?? throw new RuntimeException("Na subjektu {$subjectType} {$subjectId} mezitím začal jiný tah; zámek subjektu drží volající.");
+    /**
+     * Verze agenta tahu podle výstupního schématu: instrukce režimu (vrstva 3) a `$versioned`,
+     * tedy výstupní schémata a šablona otázky, které volající modelu posílá. Konstituce ani věta
+     * o počtu nástrojů tah bez nástrojů nedostane, proto v otisku nejsou.
+     *
+     * @param  list<mixed>  $versioned
+     */
+    public function agentVersion(AssistantMode $mode, array $versioned): string
+    {
+        return AgentVersion::of([$this->modes->of($mode)->instructions(), ...$versioned]);
     }
 
     /**
@@ -87,6 +109,7 @@ final readonly class StructuredTurns
      * @return array<string, mixed>
      *
      * @throws ModelFailed když model selže
+     * @throws TurnAbandoned když tah mezitím převzal jiný požadavek (zámek subjektu vypršel)
      * @throws UnexpectedValueException když model neskončil odpovědí podle schématu (useknutá, odmítnutá)
      */
     public function ask(AssistantTurn $turn, Prompt $prompt): array
@@ -94,11 +117,14 @@ final readonly class StructuredTurns
         try {
             $reply = CompanyContext::actingFor($turn->companyId, fn () => $this->model->reply($prompt));
         } catch (ModelFailed $failure) {
-            if ($failure->callId !== null) {
+            if ($failure->callId !== null && $this->owns($turn)) {
                 $this->journal->recordFailure($turn, $failure->callId);
             }
 
             throw $failure;
+        }
+        if (! $this->owns($turn)) {
+            throw new TurnAbandoned($turn->id);
         }
         $this->journal->recordReply($turn, $reply->callId ?? throw new LogicException('Odpověď tahu nemá záznam volání.'));
 
@@ -106,18 +132,13 @@ final readonly class StructuredTurns
             throw new UnexpectedValueException("Model neodpověděl podle schématu (stop_reason {$reply->stopReason->value}).");
         }
 
-        try {
-            $output = json_decode($reply->text(), true, flags: JSON_THROW_ON_ERROR);
-        } catch (JsonException $e) {
-            throw new UnexpectedValueException('Odpověď podle schématu není JSON.', previous: $e);
-        }
+        return $reply->outputObject();
+    }
 
-        if (! is_array($output) || array_is_list($output)) {
-            throw new UnexpectedValueException('Odpověď podle schématu není JSON objekt.');
-        }
-
-        /** @var array<string, mixed> $output */
-        return $output;
+    /** Běží tah pořád jako ten jediný na svém subjektu (nepřevzal ho jiný požadavek)? */
+    private function owns(AssistantTurn $turn): bool
+    {
+        return $this->journal->running($turn->companyId, $turn->subjectType, $turn->subjectId)?->id === $turn->id;
     }
 
     /** Položka, kterou tah zahodil (klíč slotu a důvod), jako krok tahu pro eval. */

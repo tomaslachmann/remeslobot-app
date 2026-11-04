@@ -2,6 +2,7 @@
 
 namespace App\Domain\Crystallization\Output;
 
+use App\Domain\Crystallization\Delta\AmbiguousCorrection;
 use App\Domain\Crystallization\Delta\Delta;
 use App\Domain\Crystallization\Delta\NewRow;
 use App\Domain\Crystallization\Delta\SlotChange;
@@ -24,7 +25,8 @@ use App\Domain\Crystallization\Values\ValueKinds;
  *   víckrát je rozpor, který má přednost ({@see SlotEntries::repeated()}), takže jeho hodnoty se
  *   nekontrolují a rozpor pozná stabilizátor (v nových řádcích už převod),
  * - oprava, která jmenuje víc slotů: jedna {@see DiscardReason::CorrectionMultipleSlots} na každý
- *   jmenovaný slot (oprava mění právě jeden slot, návrh §3.4); oprava bez slotu se jen vynechá,
+ *   jmenovaný slot (oprava mění právě jeden slot, návrh §3.4) a celá jako {@see AmbiguousCorrection}
+ *   pro otázku po domluvení; oprava bez slotu se jen vynechá,
  * - nový řádek bez `tmp_id`: jeho hodnoty jako {@see DiscardReason::UnknownRow},
  * - pole nového řádku uvedené víckrát: {@see DiscardReason::ConflictingEntries}.
  *
@@ -38,6 +40,7 @@ final readonly class DeltaReader
     public function read(array $output): WindowOutput
     {
         $discarded = [];
+        $ambiguous = [];
         $questions = [];
         $asked = OutputFields::objects($output, 'questions');
         $repeated = self::repeated($asked);
@@ -49,12 +52,12 @@ final readonly class DeltaReader
         $delta = new Delta(
             OutputFields::string($output, 'sentence_kind'),
             $this->changes(OutputFields::objects($output, 'changes'), $discarded),
-            $this->corrections(OutputFields::objects($output, 'corrections'), $discarded),
+            $this->corrections(OutputFields::objects($output, 'corrections'), $discarded, $ambiguous),
             $questions,
             $this->newRows(OutputFields::objects($output, 'new_rows'), $discarded),
         );
 
-        return new WindowOutput($delta, $discarded, OutputFields::string($output, 'remainder'));
+        return new WindowOutput($delta, $discarded, OutputFields::string($output, 'remainder'), $ambiguous);
     }
 
     /**
@@ -110,23 +113,21 @@ final readonly class DeltaReader
     /**
      * @param  list<array<string, mixed>>  $corrections
      * @param  list<DiscardedEntry>  $discarded
+     * @param  list<AmbiguousCorrection>  $ambiguous
      * @return list<SlotCorrection>
      */
-    private function corrections(array $corrections, array &$discarded): array
+    private function corrections(array $corrections, array &$discarded, array &$ambiguous): array
     {
         $read = [];
 
         foreach ($corrections as $correction) {
             $slots = array_values(array_unique(OutputFields::strings($correction, 'slots')));
+            [$segment, $from, $to] = [OutputFields::string($correction, 'segment_id'), OutputFields::int($correction, 'from'), OutputFields::int($correction, 'to')];
 
             if (count($slots) === 1) {
-                $read[] = new SlotCorrection(
-                    $slots[0],
-                    OutputFields::string($correction, 'segment_id'),
-                    OutputFields::int($correction, 'from'),
-                    OutputFields::int($correction, 'to'),
-                );
-            } elseif (count($slots) > 1) {
+                $read[] = new SlotCorrection($slots[0], $segment, $from, $to);
+            } elseif ($slots !== []) {
+                $ambiguous[] = new AmbiguousCorrection($slots, $segment, $from, $to);
                 array_push($discarded, ...array_map(fn (string $slot) => new DiscardedEntry($slot, DiscardReason::CorrectionMultipleSlots), $slots));
             }
         }

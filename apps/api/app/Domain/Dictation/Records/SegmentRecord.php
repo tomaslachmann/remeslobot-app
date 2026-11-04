@@ -14,7 +14,7 @@ use Illuminate\Database\Eloquent\Model;
  * @property string $id
  * @property string $company_id
  * @property string $dictation_id
- * @property string $window_id
+ * @property int $seq
  * @property string $segment_id
  * @property int $position
  * @property string $content
@@ -41,6 +41,6 @@ final class SegmentRecord extends Model
 
     protected function casts(): array
     {
-        return ['position' => 'integer', 'start_ms' => 'integer', 'end_ms' => 'integer'];
+        return ['seq' => 'integer', 'position' => 'integer', 'start_ms' => 'integer', 'end_ms' => 'integer'];
     }
 }

@@ -23,7 +23,7 @@ final readonly class InvoiceSentence extends RuledSentence
 
     public function slots(): SentenceSlots
     {
-        return new SentenceSlots(SharedSlots::WHO, [...SharedSlots::PRICED_ROW, 'quantity' => [NumberValue::NAME]]);
+        return new SentenceSlots(SharedSlots::WHO, [...SharedSlots::PRICED_ROW, 'quantity' => [NumberValue::NAME]], [...SharedSlots::WHO_LABEL, ...SharedSlots::PRICED_ROW_LABELS, 'quantity' => 'množství']);
     }
 
     protected function rules(): array

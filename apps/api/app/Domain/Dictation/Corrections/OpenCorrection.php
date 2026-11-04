@@ -1,0 +1,81 @@
+<?php
+
+namespace App\Domain\Dictation\Corrections;
+
+use App\Domain\Crystallization\Delta\AmbiguousCorrection;
+use App\Domain\Crystallization\Delta\SlotChange;
+use App\Domain\Crystallization\Delta\SlotCorrection;
+use App\Domain\Crystallization\Transcript\Transcript;
+
+/**
+ * Oprava se dvěma a více sloty, na kterou se parťák po domluvení zeptá (návrh §3.4; rozhodnutí
+ * manažera k PR #466): citace řečeného úseku, jmenované sloty jako možnosti a u každého hodnota,
+ * kterou model ve stejném průchodu navrhl (`null`, když žádnou), aby návrh (#269) měl po odpovědi
+ * co doplnit. Jedna oprava je jeden úsek segmentu: oprava téhož úseku z pozdějšího průchodu ji
+ * nahradí ({@see covers()}).
+ */
+final readonly class OpenCorrection
+{
+    /**
+     * @param  non-empty-list<string>  $slots
+     * @param  list<array{slot: string, value: array<string, mixed>|null}>  $options  jmenované sloty s navrženou hodnotou
+     */
+    public function __construct(
+        public array $slots,
+        public string $segmentId,
+        public int $from,
+        public int $to,
+        public string $quote,
+        public array $options,
+    ) {}
+
+    /**
+     * Otevřená oprava z průchodu; `null`, když rozsah v přepisu neplatí (není co citovat).
+     *
+     * @param  list<SlotChange>  $changes  změny téhož průchodu (navržené hodnoty)
+     */
+    public static function of(AmbiguousCorrection $correction, Transcript $transcript, array $changes): ?self
+    {
+        $quote = $transcript->find($correction->segmentId)?->quote($correction->from, $correction->to);
+
+        if ($quote === null) {
+            return null;
+        }
+        $proposed = [];
+        foreach ($changes as $change) {
+            $proposed[$change->slot] = $change->value?->data;
+        }
+
+        return new self($correction->slots, $correction->segmentId, $correction->from, $correction->to, $quote, array_map(
+            fn (string $slot) => ['slot' => $slot, 'value' => $proposed[$slot] ?? null],
+            $correction->slots,
+        ));
+    }
+
+    /** Týká se tatáž oprava téhož úseku (stejný segment, překryv rozsahu)? */
+    public function covers(string $segmentId, int $from, int $to): bool
+    {
+        return $this->segmentId === $segmentId && $from < $this->to && $this->from < $to;
+    }
+
+    /** Vyřešila ji platná oprava jednoho ze jmenovaných slotů nad týmž úsekem? */
+    public function resolvedBy(SlotCorrection $correction): bool
+    {
+        return in_array($correction->slot, $this->slots, true) && $this->covers($correction->segmentId, $correction->from, $correction->to);
+    }
+
+    /** @return array{slots: non-empty-list<string>, segment_id: string, from: int, to: int, quote: string, options: list<array{slot: string, value: array<string, mixed>|null}>} */
+    public function toArray(): array
+    {
+        return ['slots' => $this->slots, 'segment_id' => $this->segmentId, 'from' => $this->from, 'to' => $this->to, 'quote' => $this->quote, 'options' => $this->options];
+    }
+
+    /** @param  array{slots: non-empty-list<string>, segment_id: string, from: int, to: int, quote: string, options: list<array{slot: string, value: array<string, mixed>|null}>}  $data  z {@see toArray()} */
+    public static function fromArray(array $data): self
+    {
+        return new self($data['slots'], $data['segment_id'], $data['from'], $data['to'], $data['quote'], array_map(
+            fn (array $option) => ['slot' => $option['slot'], 'value' => $option['value']],
+            $data['options'],
+        ));
+    }
+}

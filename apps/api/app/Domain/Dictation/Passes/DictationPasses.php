@@ -3,19 +3,22 @@
 namespace App\Domain\Dictation\Passes;
 
 use App\Domain\Ai\Effort;
+use App\Domain\Ai\OutputSchema;
 use App\Domain\Assistant\AssistantMode;
 use App\Domain\Assistant\AssistantTurn;
 use App\Domain\Assistant\StructuredTurns;
 use App\Domain\Crystallization\Block;
+use App\Domain\Crystallization\Delta\AmbiguousCorrection;
+use App\Domain\Crystallization\Delta\SlotCorrection;
 use App\Domain\Crystallization\DictationWindow;
 use App\Domain\Crystallization\Discards\DiscardedEntry;
-use App\Domain\Crystallization\Discards\DiscardReason;
 use App\Domain\Crystallization\References\ReferenceCheck;
 use App\Domain\Crystallization\Schemas\WindowSchemas;
 use App\Domain\Crystallization\Sentences\ValueContext;
 use App\Domain\Crystallization\Stabilizer;
 use App\Domain\Crystallization\Transcript\Transcript;
 use App\Domain\Crystallization\Transcript\TranscriptSegment;
+use App\Domain\Dictation\Corrections\OpenCorrection;
 use Throwable;
 
 /**
@@ -36,6 +39,7 @@ final readonly class DictationPasses
         private ReferenceCheck $references,
         private Stabilizer $stabilizer,
         private PassPrompt $prompt,
+        private DictationContext $context,
     ) {}
 
     /**
@@ -57,11 +61,34 @@ final readonly class DictationPasses
     public function final(string $companyId, string $dictationId, Block $block, array $segments, ValueContext $context, string $lastInputId): PassResult
     {
         return $this->turn($companyId, $dictationId, null, $lastInputId, function (AssistantTurn $turn) use ($block, $segments, $context): PassResult {
-            $routed = $block->sentenceKind === null ? $this->ask($turn, $block, $segments, 0, $context, true) : null;
-            $result = $this->ask($turn, $routed->block ?? $block, $segments, 0, $context, true);
+            if ($block->sentenceKind !== null) {
+                return $this->ask($turn, $block, $segments, 0, $context, true);
+            }
+            $routed = $this->ask($turn, $block, $segments, 0, $context, true);
 
-            return new PassResult($result->block, $turn->id, [...$routed->corrections ?? [], ...$result->corrections], $result->remainder);
+            return $routed->then($this->ask($turn, $routed->block, $segments, 0, $context, true));
         });
+    }
+
+    /** Ukončí tah diktátu, který po pádu požadavku zůstal běžet. */
+    public function abandon(string $companyId, string $dictationId): void
+    {
+        $this->turns->abandon($companyId, self::SUBJECT, $dictationId);
+    }
+
+    /**
+     * Verze agenta diktátu: instrukce režimu, registr výstupních schémat oken (`Router`
+     * a `<Druh>Delta`) a šablona otázky průchodu, tedy to, co skutečně jde modelu.
+     */
+    public function agentVersion(): string
+    {
+        return $this->turns->agentVersion(AssistantMode::Dictation, $this->versioned());
+    }
+
+    /** @return list<mixed> */
+    private function versioned(): array
+    {
+        return [array_map(fn (OutputSchema $schema) => [$schema->name, $schema->schema], $this->schemas->all()), PassPrompt::template()];
     }
 
     /**
@@ -72,7 +99,7 @@ final readonly class DictationPasses
      */
     private function turn(string $companyId, string $dictationId, ?string $after, string $last, callable $pass): PassResult
     {
-        $turn = $this->turns->start($companyId, AssistantMode::Dictation, self::SUBJECT, $dictationId, $after, $last, self::SUBJECT);
+        $turn = $this->turns->start($companyId, AssistantMode::Dictation, self::SUBJECT, $dictationId, $after, $last, self::SUBJECT, $this->versioned());
 
         try {
             $result = $pass($turn);
@@ -89,7 +116,7 @@ final readonly class DictationPasses
     /** @param  list<TranscriptSegment>  $segments */
     private function ask(AssistantTurn $turn, Block $block, array $segments, int $seen, ValueContext $context, bool $final): PassResult
     {
-        [$company, $known] = DictationContext::of($turn->companyId);
+        [$company, $known] = $this->context->of($turn->companyId);
         $prompt = $this->turns->prompt(
             AssistantMode::Dictation,
             $company,
@@ -99,16 +126,22 @@ final readonly class DictationPasses
             $final ? Effort::Medium : null,
         );
         $output = $this->references->filter($this->schemas->read($block, $this->turns->ask($turn, $prompt)), $known);
-        $result = $this->stabilizer->apply($block, new DictationWindow(new Transcript($segments), $output->delta, $context));
+        $transcript = new Transcript($segments);
+        $result = $this->stabilizer->apply($block, new DictationWindow($transcript, $output->delta, $context));
+        $discarded = [...$output->discarded, ...$result->discarded];
 
-        foreach ([...$output->discarded, ...$result->discarded] as $entry) {
+        foreach ($discarded as $entry) {
             $this->turns->discard($turn, $entry->slot, $entry->reason->value);
         }
-        $ambiguous = array_values(array_map(
-            fn (DiscardedEntry $entry) => $entry->slot,
-            array_filter($output->discarded, fn (DiscardedEntry $entry) => $entry->reason === DiscardReason::CorrectionMultipleSlots),
-        ));
+        $rejected = array_map(fn (DiscardedEntry $entry) => $entry->slot, $result->discarded);
+        $raised = array_map(fn (AmbiguousCorrection $correction) => OpenCorrection::of($correction, $transcript, $output->delta->changes), $output->ambiguous);
 
-        return new PassResult($result->block, $turn->id, $ambiguous === [] ? [] : [$ambiguous], $output->remainder);
+        return new PassResult(
+            $result->block,
+            $turn->id,
+            array_values(array_filter($raised)),
+            array_values(array_filter($output->delta->corrections, fn (SlotCorrection $correction) => ! in_array($correction->slot, $rejected, true))),
+            $output->remainder,
+        );
     }
 }

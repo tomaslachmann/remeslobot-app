@@ -2,6 +2,7 @@
 
 use App\Domain\Assistant\TurnFailed;
 use App\Support\Tenancy\Connections;
+use Illuminate\Database\Connection;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Http;
 use Illuminate\Support\Facades\Schema;
@@ -15,6 +16,18 @@ uses(CistaDatabaze::class);
 
 beforeEach(fn () => Turns::registerTestModules());
 afterEach(fn () => Turns::repairInserts());
+
+/**
+ * Kontrolní omezení tabulek, které migrace mění, s definicí (`pg_get_constraintdef`).
+ *
+ * @return list<object{tablename: string, conname: string, definition: string}>
+ */
+function partialUsageConstraints(Connection $owner): array
+{
+    /** @var list<object{tablename: string, conname: string, definition: string}> */
+    return $owner->select("select c.conrelid::regclass::text as tablename, c.conname, pg_get_constraintdef(c.oid) as definition from pg_constraint c
+        where c.contype = 'c' and c.conrelid in ('assistant_turn_steps'::regclass, 'model_calls'::regclass) order by c.conname");
+}
 
 it('vrátí migraci nad selhaným pokusem a historické odpovědi po opětovné migraci označí jako úplné', function () {
     $company = Firmy::vytvor('Hájek instalatérství');
@@ -36,6 +49,9 @@ it('vrátí migraci nad selhaným pokusem a historické odpovědi po opětovné 
     $migration = require database_path('migrations/2026_11_07_000001_add_model_call_usage_state.php');
     $default = DB::getDefaultConnection();
     DB::setDefaultConnection(Connections::OWNER);
+    // Pozdější migrace můžou omezení týchž tabulek měnit (výčet druhů kroku…); `up()` staré
+    // migrace je vrátí na její verzi, proto se po testu obnoví, jak byla před ním.
+    $constraints = partialUsageConstraints($owner);
 
     try {
         $migration->down();
@@ -52,11 +68,10 @@ it('vrátí migraci nad selhaným pokusem a historické odpovědi po opětovné 
         if (! Schema::hasColumn('model_calls', 'usage_state')) {
             $migration->up();
         }
-        // Pozdější migrace (#268) výčet druhů kroku rozšířila o `discard`; `up()` výše ho vrátil
-        // na starší výčet, takže ji zopakujeme, ať další testy mají schéma jako po migraci.
-        $discards = require database_path('migrations/2026_11_14_000000_add_discards_to_assistant_turn_steps.php');
-        $discards->down();
-        $discards->up();
+        foreach ($constraints as $constraint) {
+            $owner->statement("ALTER TABLE {$constraint->tablename} DROP CONSTRAINT IF EXISTS {$constraint->conname}");
+            $owner->statement("ALTER TABLE {$constraint->tablename} ADD CONSTRAINT {$constraint->conname} {$constraint->definition}");
+        }
         DB::setDefaultConnection($default);
     }
 });

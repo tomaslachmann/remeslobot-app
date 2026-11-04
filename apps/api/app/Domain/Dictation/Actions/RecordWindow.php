@@ -8,106 +8,90 @@ use App\Domain\Actions\Rejection;
 use App\Domain\Actions\Risk\CustomerNever\CustomerNever;
 use App\Domain\Actions\Risk\Free\Free;
 use App\Domain\Dictation\Dictation;
-use App\Domain\Dictation\Records\SegmentRecord;
 use App\Domain\Dictation\Records\WindowRecord;
-use App\Domain\Dictation\Windows\IncomingSegment;
+use App\Domain\Dictation\Windows\WindowOutcome;
 
 /**
- * Zapíše přijaté okno diktátu: nové segmenty za ty, které diktát má, okno s `seq` a u živého
- * okna blok po stabilizátoru, opravy se dvěma sloty a kolik segmentů model viděl. Pod zámkem
- * řádku diktátu ověří, že `seq` je vyšší než poslední přijaté (jinak `stale_window`) a diktát
- * neskončil (`dictation_finished`).
+ * Zapíše přijaté okno diktátu (segmenty už uložila {@see AppendSegments}): okno s `seq`, jestli
+ * přišlo během živosti, co se s ním stalo, a u okna zpracovaného modelem blok po stabilizátoru,
+ * otevřené opravy a kolik segmentů model viděl.
+ *
+ * Pod zámkem řádku diktátu ověří, že diktát neskončil (`dictation_finished`), `seq` je vyšší než
+ * poslední přijaté a poslední přijaté je pořád to, nad kterým okno model zpracoval (jinak
+ * `stale_window`): kdyby zámek diktátu vypršel během volání modelu a mezitím prošlo jiné okno,
+ * starší výsledek ho nepřepíše.
  *
  * Třída rizika jako {@see StartDictation}.
  */
 final readonly class RecordWindow implements Action, CustomerNever, Free
 {
     /**
-     * @param  list<array{segment_id: string, text: string, start_ms: int, end_ms: int}>  $segments  nové segmenty okna v pořadí
-     * @param  array{sentence_kind: string|null, rows: list<string>, slots: list<array<string, mixed>>}|null  $block  blok po stabilizátoru; `null` u okna mimo živost
-     * @param  list<list<string>>  $corrections  opravy okna, které jmenovaly víc slotů
+     * @param  int  $expectedLastSeq  poslední přijaté `seq`, nad kterým okno běželo
+     * @param  array{sentence_kind: string|null, rows: list<string>, slots: list<array<string, mixed>>}|null  $block  blok po stabilizátoru; `null`, když model okno nezpracoval
+     * @param  list<array<string, mixed>>  $corrections  otevřené opravy diktátu po okně (`OpenCorrection::toArray()`)
+     * @param  int  $seenSegments  kolik segmentů model po okně viděl
      */
     public function __construct(
         public string $dictationId,
         public string $windowId,
         public int $seq,
-        public array $segments,
+        public int $expectedLastSeq,
+        public bool $live,
+        public WindowOutcome $outcome,
         public ?array $block = null,
         public array $corrections = [],
+        public int $seenSegments = 0,
         public ?string $turnId = null,
         public ?string $remainder = null,
     ) {}
 
-    /**
-     * Segmenty okna jako vstup akce.
-     *
-     * @param  list<IncomingSegment>  $segments
-     * @return list<array{segment_id: string, text: string, start_ms: int, end_ms: int}>
-     */
-    public static function segments(array $segments): array
-    {
-        return array_map(fn (IncomingSegment $segment) => [
-            'segment_id' => $segment->segmentId, 'text' => $segment->text, 'start_ms' => $segment->startMs, 'end_ms' => $segment->endMs,
-        ], $segments);
-    }
-
     /** @throws Rejection */
     public function handle(ActionContext $context): array
     {
-        $dictation = Dictation::query()->whereKey($this->dictationId)->lockForUpdate()->firstOrFail();
+        $dictation = self::current($this->dictationId, $this->seq);
 
-        if ($dictation->finished()) {
-            throw new Rejection('dictation_finished', 'Diktát už skončil.');
+        if ($dictation->last_seq !== $this->expectedLastSeq) {
+            throw new Rejection('stale_window', 'Diktát mezitím změnilo jiné okno.');
         }
-        if ($this->seq <= $dictation->last_seq) {
-            throw new Rejection('stale_window', 'Novější okno diktátu už přišlo.');
-        }
-
         WindowRecord::query()->create([
             'id' => $this->windowId,
             'dictation_id' => $dictation->id,
             'seq' => $this->seq,
-            'live' => $this->block !== null,
+            'live' => $this->live,
+            'outcome' => $this->outcome->value,
             'turn_id' => $this->turnId,
             'remainder' => $this->remainder,
             'received_at' => now(),
         ]);
-        $count = $this->append($dictation);
         $dictation->last_seq = $this->seq;
 
         if ($this->block !== null) {
             $dictation->block = $this->block;
             $dictation->live_windows++;
-            $dictation->seen_segments = $count;
-            $dictation->corrections = [...$dictation->corrections, ...$this->corrections];
+            $dictation->seen_segments = $this->seenSegments;
+            $dictation->corrections = $this->corrections;
         }
         $dictation->save();
 
         return ['window_id' => $this->windowId];
     }
 
-    /** Připíše segmenty, které diktát ještě nemá; vrátí, kolik segmentů diktát pak má. */
-    private function append(Dictation $dictation): int
+    /**
+     * Diktát pod zámkem řádku, do kterého ještě smí okno `$seq`.
+     *
+     * @throws Rejection `dictation_finished`, `stale_window`
+     */
+    public static function current(string $dictationId, int $seq): Dictation
     {
-        $known = SegmentRecord::query()->where('dictation_id', $dictation->id)->pluck('segment_id')->all();
-        $position = count($known);
+        $dictation = Dictation::query()->whereKey($dictationId)->lockForUpdate()->firstOrFail();
 
-        foreach ($this->segments as $segment) {
-            if (in_array($segment['segment_id'], $known, true)) {
-                continue;
-            }
-            SegmentRecord::query()->create([
-                'dictation_id' => $dictation->id,
-                'window_id' => $this->windowId,
-                'segment_id' => $segment['segment_id'],
-                'position' => $position++,
-                'content' => $segment['text'],
-                'start_ms' => $segment['start_ms'],
-                'end_ms' => $segment['end_ms'],
-            ]);
-            $known[] = $segment['segment_id'];
+        if ($dictation->finished()) {
+            throw new Rejection('dictation_finished', 'Diktát už skončil.');
+        }
+        if ($seq <= $dictation->last_seq) {
+            throw new Rejection('stale_window', 'Novější okno diktátu už přišlo.');
         }
 
-        return $position;
+        return $dictation;
     }
 }

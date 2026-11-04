@@ -27,7 +27,7 @@ final readonly class ItemSentence extends RuledSentence
 
     public function slots(): SentenceSlots
     {
-        return new SentenceSlots([], SharedSlots::PRICED_ROW);
+        return new SentenceSlots([], SharedSlots::PRICED_ROW, SharedSlots::PRICED_ROW_LABELS);
     }
 
     protected function rules(): array

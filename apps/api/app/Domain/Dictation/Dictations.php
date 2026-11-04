@@ -6,13 +6,17 @@ use App\Domain\Actions\Action;
 use App\Domain\Actions\Actions;
 use App\Domain\Actions\Actor;
 use App\Domain\Actions\Rejection;
+use App\Domain\Assistant\TurnAbandoned;
 use App\Domain\Company\Company;
 use App\Domain\Crystallization\Sentences\SentenceKinds;
 use App\Domain\Crystallization\Sentences\ValueContext;
 use App\Domain\Crystallization\Transcript\TranscriptSegment;
+use App\Domain\Dictation\Actions\AppendSegments;
 use App\Domain\Dictation\Actions\FinishDictation;
 use App\Domain\Dictation\Actions\RecordWindow;
 use App\Domain\Dictation\Actions\StartDictation;
+use App\Domain\Dictation\Corrections\OpenCorrection;
+use App\Domain\Dictation\Corrections\OpenCorrections;
 use App\Domain\Dictation\Passes\DictationPasses;
 use App\Domain\Dictation\Questions\FinalQuestions;
 use App\Domain\Dictation\Records\SegmentRecord;
@@ -39,6 +43,9 @@ use LogicException;
  */
 final readonly class Dictations
 {
+    /** Odmítnutí okna, které už není nejnovější (`RecordWindow`). */
+    private const string STALE = 'stale_window';
+
     public function __construct(
         private Actions $actions,
         private DictationLock $lock,
@@ -63,7 +70,9 @@ final readonly class Dictations
     }
 
     /**
-     * Okno diktátu `$seq` s finálními segmenty; segment, který diktát už má, se přeskočí.
+     * Okno diktátu `$seq` s finálními segmenty; segment, který diktát už má, se přeskočí. Nové
+     * segmenty se uloží hned, ještě před modelem; model dostane okno, když je diktát živý a má
+     * segmenty, které model ještě neviděl.
      *
      * @param  list<IncomingSegment>  $segments
      *
@@ -81,26 +90,37 @@ final readonly class Dictations
                 throw new Rejection('dictation_finished', 'Diktát už skončil.');
             }
             if ($seq <= $dictation->last_seq) {
-                Log::info('Zastaralé okno diktátu se zahodilo.', ['dictation_id' => $dictationId, 'seq' => $seq, 'last_seq' => $dictation->last_seq]);
-
-                return DictationView::of($dictation, $this->kinds, $now, WindowOutcome::Stale);
+                return $this->stale($dictation, $seq, $now);
             }
-            $stored = $this->segments($companyId, $dictationId);
-            $known = array_fill_keys(array_map(fn (TranscriptSegment $segment) => $segment->id, $stored), true);
-            $new = array_values(array_filter($segments, fn (IncomingSegment $segment) => ! isset($known[$segment->segmentId])));
-            $windowId = (string) Str::uuid7();
             $live = DictationLimits::live($dictation, $now);
+            $count = $this->run($actor, new AppendSegments($dictationId, $seq, AppendSegments::segments($segments)))['segments'] ?? null;
+            $windowId = (string) Str::uuid7();
 
-            if (! $live || $new === []) {
-                $this->run($actor, new RecordWindow($dictationId, $windowId, $seq, RecordWindow::segments($new)));
+            if (! $live || $count === $dictation->seen_segments) {
+                $outcome = $live ? WindowOutcome::Unchanged : WindowOutcome::NotLive;
+                $this->run($actor, new RecordWindow($dictationId, $windowId, $seq, $dictation->last_seq, $live, $outcome));
 
-                return $this->view($companyId, $dictationId, $now, $live ? WindowOutcome::Unchanged : WindowOutcome::NotLive);
+                return $this->view($companyId, $dictationId, $now, $outcome);
             }
-            $all = [...$stored, ...array_map(fn (IncomingSegment $segment) => new TranscriptSegment($segment->segmentId, $segment->text), $new)];
-            $pass = $this->passes->window($companyId, $dictationId, $dictation->block(), $all, $dictation->seen_segments, $this->context($companyId, $now), $windowId, $this->lastWindow($companyId, $dictationId));
-            $this->run($actor, new RecordWindow(
-                $dictationId, $windowId, $seq, RecordWindow::segments($new), $pass->block->toArray(), $pass->corrections, $pass->turnId, $pass->remainder === '' ? null : $pass->remainder,
-            ));
+            $all = $this->segments($companyId, $dictationId);
+
+            try {
+                $pass = $this->passes->window($companyId, $dictationId, $dictation->block(), $all, $dictation->seen_segments, $this->context($companyId, $now), $windowId, $this->lastWindow($companyId, $dictationId));
+            } catch (TurnAbandoned) {
+                // Zámek vypršel během modelu a tah převzalo novější okno: výsledek se zahodí.
+                return $this->stale($dictation, $seq, $now);
+            }
+            $corrections = OpenCorrections::after($dictation->openCorrections(), $pass->raised, $pass->resolved);
+
+            try {
+                $this->run($actor, new RecordWindow(
+                    $dictationId, $windowId, $seq, $dictation->last_seq, true, WindowOutcome::Processed, $pass->block->toArray(),
+                    self::arrays($corrections), count($all), $pass->turnId, $pass->remainder === '' ? null : $pass->remainder,
+                ));
+            } catch (Rejection $rejection) {
+                // Zámek vypršel během modelu a diktát mezitím změnilo jiné okno: výsledek se zahodí.
+                return $rejection->reasonCode === self::STALE ? $this->stale($dictation, $seq, $now) : throw $rejection;
+            }
 
             return $this->view($companyId, $dictationId, $now, WindowOutcome::Processed);
         });
@@ -108,11 +128,12 @@ final readonly class Dictations
 
     /**
      * Řemeslník domluvil (nebo gateway diktát ukončila): finální průchod přes celý diktát, otázky
-     * po domluvení a konec. Diktát, který už skončil, vrátí, jak skončil.
+     * po domluvení a konec. Diktát, který už skončil (i souběžným koncem), vrátí, jak skončil.
+     * Tah diktátu, který po pádu požadavku zůstal běžet, ukončí.
      *
      * TODO(#269): hotový blok jako návrh ke schválení a otázky po domluvení řemeslníkovi.
      *
-     * @throws Rejection `dictation_busy`
+     * @throws Rejection `dictation_busy`, `dictation_changed`
      */
     public function finish(Actor $actor, string $dictationId): DictationView
     {
@@ -125,19 +146,54 @@ final readonly class Dictations
             if ($dictation->finished()) {
                 return DictationView::of($dictation, $this->kinds, $now);
             }
+            $this->passes->abandon($companyId, $dictationId);
             $segments = $this->segments($companyId, $dictationId);
-            $block = $dictation->block();
-            $corrections = [];
+            [$block, $corrections, $remainder] = [$dictation->block(), $dictation->openCorrections(), null];
 
             if ($segments !== []) {
-                $pass = $this->passes->final($companyId, $dictationId, $block, $segments, $this->context($companyId, $now), $this->lastWindow($companyId, $dictationId) ?? $dictationId);
-                [$block, $corrections] = [$pass->block, $pass->corrections];
+                try {
+                    $pass = $this->passes->final($companyId, $dictationId, $block, $segments, $this->context($companyId, $now), $this->lastWindow($companyId, $dictationId) ?? $dictationId);
+                } catch (TurnAbandoned) {
+                    // Zámek vypršel během modelu a diktát převzal jiný požadavek (souběžný konec, okno).
+                    return $this->superseded($companyId, $dictationId, $now);
+                }
+                [$block, $remainder] = [$pass->block, $pass->remainder === '' ? null : $pass->remainder];
+                $corrections = OpenCorrections::after($corrections, $pass->raised, $pass->resolved);
             }
-            $questions = $this->questions->of($block, [...$dictation->corrections, ...$corrections]);
-            $this->run($actor, new FinishDictation($dictationId, $block->toArray(), $corrections, $questions));
+            $questions = $this->questions->of($companyId, $block, $corrections);
+            $this->run($actor, new FinishDictation($dictationId, $dictation->last_seq, count($segments), $block->toArray(), self::arrays($corrections), $questions, $remainder));
 
             return $this->view($companyId, $dictationId, $now);
         });
+    }
+
+    /**
+     * Konec, který převzal jiný požadavek: skončený diktát vrátí, jak skončil, jinak se změnil.
+     *
+     * @throws Rejection `dictation_changed`
+     */
+    private function superseded(string $companyId, string $dictationId, CarbonImmutable $now): DictationView
+    {
+        $view = $this->view($companyId, $dictationId, $now);
+
+        return $view->finished ? $view : throw new Rejection('dictation_changed', 'Diktát se během konce změnil. Pošli konec znovu.');
+    }
+
+    /** Zastaralé okno: zahodí se bez zápisu a vrátí platný stav. */
+    private function stale(Dictation $dictation, int $seq, CarbonImmutable $now): DictationView
+    {
+        Log::info('Zastaralé okno diktátu se zahodilo.', ['dictation_id' => $dictation->id, 'seq' => $seq]);
+
+        return $this->view($dictation->company_id, $dictation->id, $now, WindowOutcome::Stale);
+    }
+
+    /**
+     * @param  list<OpenCorrection>  $corrections
+     * @return list<array<string, mixed>>
+     */
+    private static function arrays(array $corrections): array
+    {
+        return array_map(fn (OpenCorrection $correction) => $correction->toArray(), $corrections);
     }
 
     /** @return array{string, string} firma a uživatel aktéra */
@@ -178,13 +234,15 @@ final readonly class Dictations
         return DictationView::of(CompanyContext::run($companyId, fn () => Dictation::query()->findOrFail($dictationId)), $this->kinds, $now, $outcome);
     }
 
-    /** @throws Rejection */
-    private function run(Actor $actor, Action $action): void
+    /**
+     * @return array<string, mixed> data výsledku akce
+     *
+     * @throws Rejection
+     */
+    private function run(Actor $actor, Action $action): array
     {
         $result = $this->actions->run($actor, $action);
 
-        if (! $result->ok()) {
-            throw new Rejection($result->rejectionCode('rejected'), $result->reason ?? 'Zápis diktátu se nepovedl.');
-        }
+        return $result->ok() ? $result->data : throw new Rejection($result->rejectionCode('rejected'), $result->reason ?? 'Zápis diktátu se nepovedl.');
     }
 }

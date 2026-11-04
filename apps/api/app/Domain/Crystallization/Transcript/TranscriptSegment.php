@@ -29,6 +29,15 @@ final readonly class TranscriptSegment
     }
 
     /**
+     * Citace rozsahu `[from, to)` (kódové body jako {@see contains()}), nebo `null`, když rozsah
+     * neplatí. Kód text nečte, jen vyřízne doložený úsek, aby ho parťák mohl řemeslníkovi zopakovat.
+     */
+    public function quote(int $from, int $to): ?string
+    {
+        return $this->contains($from, $to) ? mb_substr($this->text, $from, $to - $from) : null;
+    }
+
+    /**
      * Je rozsah `[from, to)` neprázdný, uvnitř textu segmentu a cituje víc než bílé znaky?
      *
      * Jednotka jsou kódové body Unicode v textu {@see self::$text} (NFC), tedy přesně v tom

@@ -32,8 +32,10 @@ return new class extends Migration
             // Kolik segmentů už model viděl v živém okně; další jsou pro něj nové.
             $table->unsignedInteger('seen_segments')->default(0);
             $table->jsonb('block');
-            // Opravy, které jmenovaly víc slotů (seznamy klíčů slotů); po domluvení z nich jsou otázky.
+            // Otevřené opravy, které jmenovaly víc slotů (OpenCorrection); po domluvení z nich jsou otázky.
             $table->jsonb('corrections')->default('[]');
+            // Co finální průchod do slotů nedal (`remainder`).
+            $table->text('remainder')->nullable();
             // Otázky po domluvení; `null`, dokud diktát neskončil.
             $table->jsonb('questions')->nullable();
             $table->timestampTz('finished_at', 6)->nullable();
@@ -50,8 +52,10 @@ return new class extends Migration
             CompanyTable::scope($table);
             CompanyTable::foreign($table, 'dictation_id', 'dictations', index: false);
             $table->unsignedInteger('seq');
-            // Zpracované živě (s modelem), nebo po konci živosti jen přijaté pro finální průchod.
+            // Přijaté během živosti, nebo po jejím konci jen pro finální průchod.
             $table->boolean('live');
+            // Co se s oknem stalo (WindowOutcome): zpracované modelem, beze změny, mimo živost.
+            $table->string('outcome', 16);
             // Tah okna (technický log s vlastní retencí, proto bez cizího klíče).
             $table->uuid('turn_id')->nullable();
             // Co model z okna do slotů nedal (`remainder`).
@@ -62,13 +66,16 @@ return new class extends Migration
         });
         DB::statement('alter table dictation_windows add constraint dictation_windows_seq_check check (seq >= 1)');
         DB::statement('alter table dictation_windows add constraint dictation_windows_live_check check (live or (turn_id is null and remainder is null))');
+        DB::statement("alter table dictation_windows add constraint dictation_windows_outcome_check check (outcome in ('processed', 'unchanged', 'not_live') and (outcome = 'processed') = (turn_id is not null))");
         CompanyTable::enableRls('dictation_windows');
 
         Schema::create('dictation_segments', function (Blueprint $table) {
             $table->uuid('id')->primary();
             CompanyTable::scope($table);
             CompanyTable::foreign($table, 'dictation_id', 'dictations', index: false);
-            CompanyTable::foreign($table, 'window_id', 'dictation_windows');
+            // `seq` okna, které segment přineslo. Segment se uloží dřív, než okno doběhne (i když
+            // model selže), proto bez cizího klíče na okno.
+            $table->unsignedInteger('seq');
             // `segment_id` od providera přepisu; na něj odkazuje oprava slotu.
             $table->string('segment_id', 128);
             // Pořadí v diktátu od 0: rozhoduje, jestli segment přišel až po ztuhnutí slotu.

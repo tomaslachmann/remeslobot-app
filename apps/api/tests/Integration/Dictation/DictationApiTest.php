@@ -5,7 +5,11 @@ use App\Domain\Ai\FakeModel;
 use App\Domain\Ai\ModelFailed;
 use App\Domain\Ai\Prompt;
 use App\Domain\Ai\Text;
-use App\Domain\Dictation\Questions\FinalQuestions;
+use App\Domain\Assistant\AssistantMode;
+use App\Domain\Assistant\Context\PersonaBrief;
+use App\Domain\Assistant\StructuredTurns;
+use App\Domain\Company\Persona\AssistantPersonas;
+use App\Domain\Dictation\Passes\DictationPasses;
 use App\Support\Tenancy\CompanyContext;
 use App\Support\Tenancy\Connections;
 use Illuminate\Support\Facades\DB;
@@ -158,9 +162,13 @@ it('po 3 minutách od začátku živost končí i před 40 okny', function () {
 
     $late->assertOk()->assertJson(['outcome' => 'not_live', 'live' => false]);
     expect($model->prompts())->toHaveCount(2);
-    $model->push(DictationReplies::appointment(['changes' => [['slot' => 'about', 'value' => DictationReplies::about('koupelna')]]]));
+    $model->push(DictationReplies::appointment(['changes' => [['slot' => 'about', 'value' => DictationReplies::about('koupelna')]], 'remainder' => 'a zavolat Petrovi']));
     DictationApi::finish($this, $this->token, $this->company, $id)->assertOk()->assertJsonPath('finished', true);
-    expect(dictationMessage($model->prompts()[2])['final_pass'])->toBeTrue();
+    expect(dictationMessage($model->prompts()[2])['final_pass'])->toBeTrue()
+        // Každé okno nese živost a výsledek; zbytek finálního průchodu zůstane u diktátu.
+        ->and(CompanyContext::run($this->company, fn () => DB::table('dictation_windows')->orderBy('seq')->get(['seq', 'live', 'outcome'])->map(fn ($w) => [(int) $w->seq, (bool) $w->live, $w->outcome])->all()))
+        ->toBe([[1, true, 'processed'], [2, true, 'processed'], [3, false, 'not_live']])
+        ->and(CompanyContext::run($this->company, fn () => DB::table('dictations')->value('remainder')))->toBe('a zavolat Petrovi');
 });
 
 it('zahozené položky převodu výstupu i stabilizátoru zapíše tah', function () {
@@ -185,7 +193,7 @@ it('po domluvení je z nejasného slotu i z opravy se dvěma sloty otázka', fun
     $model = FakeModel::swap([
         DictationReplies::router('appointment', null),
         DictationReplies::appointment(['questions' => [['slot' => 'who', 'question' => 'Novák, nebo Dvořák?', 'options' => $options]]]),
-        DictationReplies::appointment(['corrections' => [['slots' => ['who', 'about'], 'segment_id' => 's3', 'from' => 0, 'to' => 5]]]),
+        DictationReplies::appointment(['corrections' => [['slots' => ['who', 'about'], 'segment_id' => 's3', 'from' => 4, 'to' => 20]]]),
         DictationReplies::appointment(),
     ]);
     $id = DictationApi::started($this, $this->token, $this->company);
@@ -198,7 +206,11 @@ it('po domluvení je z nejasného slotu i z opravy se dvěma sloty otázka', fun
     $running->assertJsonPath('questions', []);
     $finished->assertOk()->assertJsonPath('questions', [
         ['slots' => ['who'], 'question' => 'Novák, nebo Dvořák?', 'options' => $options],
-        ['slots' => ['who', 'about'], 'question' => FinalQuestions::CORRECTION, 'options' => []],
+        [
+            'slots' => ['who', 'about'],
+            'question' => 'Slyšela jsem „kuchyň u Dvořáka“, ale nevím, čeho se to týká. Mám změnit komu, nebo k čemu?',
+            'options' => [['slot' => 'who', 'value' => null], ['slot' => 'about', 'value' => null]],
+        ],
     ]);
     expect($model->remaining())->toBe(0)
         ->and(array_column(dictationDiscards($this->company), 'discard_reason'))->toBe(['correction_multiple_slots', 'correction_multiple_slots']);
@@ -253,4 +265,71 @@ it('diktát vidí jen ten, kdo ho začal: kolega ve firmě i cizí firma dostano
     DictationApi::window($this, $otherToken, $other, $id, 1, ['zaměření'])->assertNotFound();
     DictationApi::finish($this, $otherToken, $this->company, $id)->assertNotFound();
     expect(CompanyContext::run($this->company, fn () => DB::table('dictations')->value('last_seq')))->toBe(0);
+});
+
+it('finální průchod nad blokem bez druhu věty se zeptá Routeru, pak druhu věty a vyplní sloty', function () {
+    $this->travelTo('2026-11-09 08:00:00');
+    $who = ['kind' => 'new_person', 'said' => 'Novák'];
+    $model = FakeModel::swap([
+        DictationReplies::router('appointment', $who),
+        DictationReplies::appointment(['changes' => [['slot' => 'about', 'value' => DictationReplies::about('koupelna')]]]),
+    ]);
+    $id = DictationApi::started($this, $this->token, $this->company);
+    $this->travelTo('2026-11-09 08:03:00');
+    DictationApi::window($this, $this->token, $this->company, $id, 1, ['zaměření u Nováka, koupelna'])->assertJsonPath('outcome', 'not_live');
+
+    $finished = DictationApi::finish($this, $this->token, $this->company, $id);
+
+    $finished->assertOk()->assertJson(['sentence_kind' => 'appointment', 'finished' => true]);
+    expect(array_map(fn (Prompt $prompt) => $prompt->outputSchema?->name, $model->prompts()))->toBe(['Router', 'AppointmentDelta'])
+        ->and(dictationSlot($finished, 'who')['value'])->toBe($who)
+        ->and(dictationSlot($finished, 'about')['value'])->toBe(DictationReplies::about('koupelna'));
+});
+
+it('segmenty okna, ve kterém model selhal, dostane finální průchod', function () {
+    $model = FakeModel::swap([
+        DictationReplies::router('appointment', null),
+        fn () => throw ModelFailed::because('Výpadek poskytovatele.'),
+        DictationReplies::appointment(),
+    ]);
+    $id = DictationApi::started($this, $this->token, $this->company);
+    DictationApi::window($this, $this->token, $this->company, $id, 1, ['zaměření'])->assertOk();
+    DictationApi::window($this, $this->token, $this->company, $id, 2, ['zaměření', 'v pondělí v deset'])->assertStatus(500);
+
+    DictationApi::finish($this, $this->token, $this->company, $id)->assertOk()->assertJsonPath('last_seq', 1);
+
+    expect(array_column(dictationMessage($model->prompts()[2])['segments'], 'text'))->toBe(['zaměření', 'v pondělí v deset']);
+});
+
+it('stav vrací jen sloty aktuálního druhu věty, ne sloty druhu, ze kterého řemeslník přešel', function () {
+    FakeModel::swap([
+        DictationReplies::router('appointment', ['kind' => 'new_person', 'said' => 'Novák']),
+        DictationReplies::appointment(['sentence_kind' => 'item']),
+    ]);
+    $id = DictationApi::started($this, $this->token, $this->company);
+    DictationApi::window($this, $this->token, $this->company, $id, 1, ['zaměření u Nováka'])->assertJsonPath('slots.0.slot', 'who');
+
+    $switched = DictationApi::window($this, $this->token, $this->company, $id, 2, ['zaměření u Nováka', 'ne, přidej do ceníku kotvení']);
+
+    $switched->assertOk()->assertJsonPath('sentence_kind', 'item')->assertJsonPath('slots', []);
+    expect(array_column(CompanyContext::run($this->company, fn () => json_decode((string) DB::table('dictations')->value('block'), true))['slots'], 'slot'))->toBe(['who']);
+});
+
+it('tah diktátu, který po pádu požadavku zůstal běžet, konec ukončí jako abandoned', function () {
+    $id = DictationApi::started($this, $this->token, $this->company);
+    $turn = app(StructuredTurns::class)->start($this->company, AssistantMode::Dictation, DictationPasses::SUBJECT, $id, null, $id, DictationPasses::SUBJECT, []);
+
+    DictationApi::finish($this, $this->token, $this->company, $id)->assertOk()->assertJsonPath('finished', true);
+
+    expect(CompanyContext::run($this->company, fn () => DB::connection(Connections::LOG)->table('assistant_turns')->where('id', $turn->id)->first(['state', 'error']), Connections::LOG))
+        ->toEqual((object) ['state' => 'failed', 'error' => StructuredTurns::ABANDONED]);
+});
+
+it('kontext firmy v okně diktátu nese personu parťáka (vrstva 4)', function () {
+    $model = FakeModel::swap([DictationReplies::router('appointment', null)]);
+    $id = DictationApi::started($this, $this->token, $this->company);
+
+    DictationApi::window($this, $this->token, $this->company, $id, 1, ['zaměření'])->assertJsonPath('outcome', 'processed');
+
+    expect(implode("\n", array_map(fn ($segment) => $segment->text, $model->prompts()[0]->stablePrefix)))->toContain(PersonaBrief::of(app(AssistantPersonas::class)->of($this->company)));
 });

@@ -137,6 +137,17 @@ final class EventConsumers
         return BlockedCompanies::positions(null, false, $limit, $offset);
     }
 
+    /**
+     * Konzumenti odložení pro firmu aktuálního kontextu (pod RLS jen její bloky), bez ohledu na
+     * to, kolik bloků mají jiné firmy. Bez kontextu firmy prázdné.
+     *
+     * @return list<string> jména konzumentů
+     */
+    public function blockedInCurrentCompany(): array
+    {
+        return array_values(array_filter(array_keys($this->consumers), fn (string $name) => BlockedCompanies::find($name) !== null));
+    }
+
     /** Operátor v bezpečném provozním prostředí naplánuje okamžité opakování. */
     public function retry(string $consumer, string $company): bool
     {

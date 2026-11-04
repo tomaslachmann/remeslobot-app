@@ -1,6 +1,6 @@
 <?php
 
-namespace App\Domain\Ai\Internal\Recording;
+namespace App\Domain\Ai\Calls;
 
 use App\Domain\Ai\ModelFailed;
 use App\Domain\Ai\Reply;
@@ -10,7 +10,8 @@ use Throwable;
 
 /**
  * Změřené volání modelu: odpověď, nebo selhání, a k tomu latence, cena a id záznamu. Měří ho jen
- * {@see RecordingModel}; záznam volání i eval report čtou tytéž hodnoty.
+ * záznam volání portu (`RecordingModel`); záznam volání i eval report ({@see CallMeter}) čtou
+ * tytéž hodnoty.
  *
  * Selhání může mít i odpověď, která přišla, ale nesmí se použít (mimo schéma, nezaznamenaná
  * v tahu): její tokeny a cena se utratily a záznam i eval je musí ukázat.

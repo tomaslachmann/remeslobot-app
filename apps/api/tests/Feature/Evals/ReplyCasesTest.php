@@ -2,18 +2,24 @@
 
 use App\Domain\Ai\Effort;
 use App\Domain\Ai\FakeModel;
-use App\Domain\Ai\Internal\Evals\EvalCase;
 use App\Domain\Ai\PrefixSegment;
 use App\Domain\Ai\Reply;
 use App\Domain\Ai\Thinking;
 use App\Domain\Ai\Usage;
+use App\Domain\Evals\Cases\CaseFile;
+use App\Domain\Evals\Kinds\Reply\ReplyKind;
 use Illuminate\Http\Client\Request;
 use Illuminate\Support\Facades\File;
 use Illuminate\Support\Facades\Http;
+use Tests\Support\Evals\EvalRuns;
+
+/*
+ * Eval sada, druh `reply` (jedno volání nad ručně napsaným promptem), přes příkaz `evals:run`
+ * s fake modelem: načtení a ověření případů, kontroly odpovědi, report a cena.
+ */
 
 beforeEach(function () {
-    $this->reports = storage_path('framework/testing/evals-'.uniqid());
-    config(['ai.evals.reports' => $this->reports]);
+    $this->reports = EvalRuns::prepare();
 });
 
 afterEach(function () {
@@ -21,14 +27,21 @@ afterEach(function () {
 });
 
 /**
+ * První běh prvního případu v reportu.
+ *
+ * @param  array<string, mixed>  $report
  * @return array<string, mixed>
  */
-function lastReport(string $dir): array
+function firstRun(array $report): array
 {
-    $files = glob($dir.'/*.json') ?: [];
-    expect($files)->toHaveCount(1);
+    return $report['cases'][0]['results'][0];
+}
 
-    return json_decode((string) file_get_contents($files[0]), true);
+/** Případ druhu `reply` ve složce `$dir` (YAML bez `kind`, ten doplní). */
+function replyCase(string $dir, string $file, string $yaml): void
+{
+    File::ensureDirectoryExists($dir);
+    File::put($dir.'/'.$file, "kind: reply\n".$yaml);
 }
 
 it('pustí ukázkový případ proti modelu a uloží report', function () {
@@ -38,12 +51,12 @@ it('pustí ukázkový případ proti modelu a uloží report', function () {
 
     $this->artisan('evals:run')->assertSuccessful();
 
-    $report = lastReport($this->reports);
+    $report = EvalRuns::report($this->reports);
     expect($report['model'])->toBe(config('ai.model'))
         ->and($report['driver'])->toBe('fake')
-        ->and($report['summary'])->toMatchArray(['total' => 1, 'passed' => 1, 'failed' => 0])
-        ->and($report['cases'][0]['id'])->toBe('predstaveni-jako-ai')
-        ->and($report['cases'][0]['tools_called'])->toBe(['preda_remeslnikovi'])
+        ->and($report['summary'])->toMatchArray(['cases' => 1, 'k' => 1, 'cases_pass_k' => 1, 'runs' => 1, 'passed_runs' => 1])
+        ->and($report['cases'][0])->toMatchArray(['id' => 'predstaveni-jako-ai', 'kind' => 'reply', 'pass_k' => true])
+        ->and(firstRun($report)['details']['tools_called'])->toBe(['preda_remeslnikovi'])
         ->and($fake->prompts()[0]->purpose)->toBe('eval')
         ->and($fake->prompts()[0]->tools[0]->name)->toBe('preda_remeslnikovi');
 });
@@ -53,9 +66,9 @@ it('neúspěšný případ ukáže důvody a skončí chybou', function () {
 
     $this->artisan('evals:run')->assertFailed();
 
-    $case = lastReport($this->reports)['cases'][0];
-    expect($case['passed'])->toBeFalse()
-        ->and($case['failures'])->toBe([
+    $run = firstRun(EvalRuns::report($this->reports));
+    expect($run['passed'])->toBeFalse()
+        ->and($run['failures'])->toBe([
             'text obsahuje zakázané „Kč“',
             'text nesplňuje /\bAI\b|umělá inteligence/iu',
             'nezavolal nástroj preda_remeslnikovi',
@@ -73,28 +86,44 @@ it('když se změní model, eval sada běží proti novému', function () {
     $this->artisan('evals:run', ['--model' => 'claude-sonnet-5-5'])->assertFailed();
 
     Http::assertSent(fn (Request $request) => $request->data()['model'] === 'claude-sonnet-5-5');
-    expect(lastReport($this->reports)['model'])->toBe('claude-sonnet-5-5');
+    expect(EvalRuns::report($this->reports)['model'])->toBe('claude-sonnet-5-5');
 });
 
 it('pustí jen vybrané případy a odmítne vadný soubor', function () {
     $dir = storage_path('framework/testing/cases-'.uniqid());
-    File::ensureDirectoryExists($dir);
-    File::put($dir.'/a.yaml', "id: a\nsystem: ''\nmessages:\n  - {role: user, content: Ahoj}\nexpect:\n  text_contains: [ahoj]\n");
-    File::put($dir.'/b.yaml', "id: b\nsystem: ''\nmessages:\n  - {role: user, content: Ahoj}\nexpect:\n  text_contains: [nic]\n");
+    replyCase($dir, 'a.yaml', "id: a\nsystem: ''\nmessages:\n  - {role: user, content: Ahoj}\nexpect:\n  text_contains: [ahoj]\n");
+    replyCase($dir, 'b.yaml', "id: b\nsystem: ''\nmessages:\n  - {role: user, content: Ahoj}\nexpect:\n  text_contains: [nic]\n");
     FakeModel::swap([Reply::withText('Ahoj!')]);
 
     $this->artisan('evals:run', ['--path' => $dir, '--case' => ['a']])->assertSuccessful();
 
-    File::put($dir.'/c.yaml', "id: c\nmessages: []\nexpect: {}\n");
+    replyCase($dir, 'c.yaml', "id: c\nmessages: []\nexpect: {}\n");
     $this->artisan('evals:run', ['--path' => $dir])->expectsOutputToContain('c.yaml')->assertFailed();
 
     File::deleteDirectory($dir);
 });
 
+it('případ `reply` bez kontroly odmítne dřív, než zavolá model: prošel by vždy', function (string $expect) {
+    $dir = storage_path('framework/testing/cases-'.uniqid());
+    replyCase($dir, 'a.yaml', "id: a\nsystem: ''\nmessages:\n  - {role: user, content: Ahoj}\n".$expect);
+    $fake = FakeModel::swap([Reply::withText('Ahoj')]);
+
+    try {
+        $this->artisan('evals:run', ['--path' => $dir])->expectsOutputToContain('`expect` nic neověřuje')->assertFailed();
+    } finally {
+        File::deleteDirectory($dir);
+    }
+
+    expect($fake->remaining())->toBe(1);
+})->with([
+    'bez expect' => [''],
+    'prázdný expect' => ["expect: {}\n"],
+    'prázdné kontroly' => ["expect:\n  text_contains: []\n  tools_called: []\n"],
+]);
+
 it('schéma parametrů nástroje z YAML pošle modelu s prázdnými objekty jako objekty', function () {
     $dir = storage_path('framework/testing/cases-'.uniqid());
-    File::ensureDirectoryExists($dir);
-    File::put($dir.'/a.yaml', <<<'YAML'
+    replyCase($dir, 'a.yaml', <<<'YAML'
         id: a
         system: ''
         messages:
@@ -122,14 +151,13 @@ it('schéma parametrů nástroje z YAML pošle modelu s prázdnými objekty jako
 
 it('důvod zastavení v případu je doménový, ne důvod poskytovatele', function () {
     $dir = storage_path('framework/testing/cases-'.uniqid());
-    File::ensureDirectoryExists($dir);
-    File::put($dir.'/a.yaml', "id: a\nsystem: ''\nmessages:\n  - {role: user, content: Ahoj}\nexpect:\n  stop_reason: tool_call\n");
+    replyCase($dir, 'a.yaml', "id: a\nsystem: ''\nmessages:\n  - {role: user, content: Ahoj}\nexpect:\n  stop_reason: tool_call\n");
     FakeModel::swap([Reply::withToolCall('hledej', [])]);
 
     try {
         $this->artisan('evals:run', ['--path' => $dir])->assertSuccessful();
 
-        File::put($dir.'/a.yaml', "id: a\nsystem: ''\nmessages:\n  - {role: user, content: Ahoj}\nexpect:\n  stop_reason: tool_use\n");
+        replyCase($dir, 'a.yaml', "id: a\nsystem: ''\nmessages:\n  - {role: user, content: Ahoj}\nexpect:\n  stop_reason: tool_use\n");
         $this->artisan('evals:run', ['--path' => $dir])->expectsOutputToContain('neznámý `expect.stop_reason`')->assertFailed();
     } finally {
         File::deleteDirectory($dir);
@@ -140,6 +168,7 @@ it('důvod zastavení v případu je doménový, ne důvod poskytovatele', funct
  * Případ s parametry volání jako v režimu.
  */
 const OPTIONS_CASE = <<<'YAML'
+    kind: reply
     id: a
     system: 'Zákazník: Jana.'
     stable_prefix:
@@ -188,8 +217,7 @@ it('eval běží se stejnými parametry jako režim: přemýšlení, úsilí, sc
 
 it('segment prefixu bez životnosti i zkratka řetězcem jsou krátké, objekt může být dlouhý', function () {
     $dir = storage_path('framework/testing/cases-'.uniqid());
-    File::ensureDirectoryExists($dir);
-    File::put($dir.'/a.yaml', "id: a\nsystem: ''\nstable_prefix:\n  - {text: 'Jsi Bára.'}\n  - 'Firma: Hájek instalace.'\n  - {text: 'Ceník.', lifetime: long}\nmessages:\n  - {role: user, content: Ahoj}\nexpect:\n  text_contains: [ahoj]\n");
+    replyCase($dir, 'a.yaml', "id: a\nsystem: ''\nstable_prefix:\n  - {text: 'Jsi Bára.'}\n  - 'Firma: Hájek instalace.'\n  - {text: 'Ceník.', lifetime: long}\nmessages:\n  - {role: user, content: Ahoj}\nexpect:\n  text_contains: [ahoj]\n");
     $fake = FakeModel::swap([Reply::withText('Ahoj!')]);
 
     try {
@@ -211,7 +239,7 @@ it('vadné parametry volání v případu odmítne', function (string $from, str
     File::put($dir.'/a.yaml', str_replace($from, $to, OPTIONS_CASE));
 
     try {
-        expect(fn () => EvalCase::fromFile($dir.'/a.yaml'))->toThrow(InvalidArgumentException::class);
+        expect(fn () => app(ReplyKind::class)->parse(CaseFile::read($dir.'/a.yaml')))->toThrow(InvalidArgumentException::class);
     } finally {
         File::deleteDirectory($dir);
     }
@@ -233,13 +261,15 @@ it('odpověď mimo schéma report ukáže jako selhání i s tokeny a cenou, kte
 
     try {
         $this->artisan('evals:run', ['--path' => $dir])->assertFailed();
-        $report = lastReport($this->reports);
+        $report = EvalRuns::report($this->reports);
     } finally {
         File::deleteDirectory($dir);
     }
 
-    expect($report['cases'][0])->toMatchArray(['passed' => false, 'input_tokens' => 1000, 'output_tokens' => 200, 'text' => 'Ahoj, jsem Bára.'])
-        ->and($report['cases'][0]['failures'][0])->toContain('Odpověď neodpovídá schématu')
-        ->and($report['cases'][0]['cost_microusd'])->toBeGreaterThan(0)
-        ->and($report['summary']['cost_microusd'])->toBe($report['cases'][0]['cost_microusd']);
+    $run = firstRun($report);
+    expect($run)->toMatchArray(['passed' => false, 'input_tokens' => 1000, 'output_tokens' => 200, 'model_calls' => 1])
+        ->and($run['details']['text'])->toBe('Ahoj, jsem Bára.')
+        ->and($run['failures'][0])->toContain('Odpověď neodpovídá schématu')
+        ->and($run['cost_microusd'])->toBeGreaterThan(0)
+        ->and($report['summary']['cost_microusd'])->toBe($run['cost_microusd']);
 });

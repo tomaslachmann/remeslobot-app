@@ -6,6 +6,7 @@ import { brandColors, controlSizes, opacity, radii, textColorStyle } from '../..
 import type { ProviderButtonProps } from '../ProviderMethod';
 import { googleButtonForm } from './googleButtonForm';
 import { googleButtonLook } from './googleButtonLooks';
+import { useGoogleSans } from './font/useGoogleSans';
 
 /** Text tlačítka: česky „Continue with Google“, pravidla Google překlad doporučují. */
 const label = 'Pokračovat přes Google';
@@ -21,11 +22,12 @@ const form = googleButtonForm(controlSizes.L.height);
 
 /**
  * Tlačítko „Pokračovat přes Google“ podle pravidel značky Google: světlé téma, pilulka,
- * barevné „G“ a rozměry z pravidel zvětšené na výšku L. Písmo je systémové v řezu Medium;
- * Google Sans aplikace nemá (otázka pro zakladatele v PR #437).
+ * barevné „G“, písmo Google Sans Medium (jen tady, rozhodnutí zakladatele v PR #437)
+ * a rozměry z pravidel zvětšené na výšku L.
  */
 export function GoogleSignInButton({ onPress, busy, disabled }: ProviderButtonProps) {
   const state = buttonAccessibilityState({ disabled, busy });
+  const font = useGoogleSans();
 
   return (
     <Pressable
@@ -38,7 +40,7 @@ export function GoogleSignInButton({ onPress, busy, disabled }: ProviderButtonPr
     >
       <BusyContent busy={busy} tint={brandColors.google.text} gap={form.gap}>
         <Image source={logo} style={styles.logo} accessibilityIgnoresInvertColors />
-        <Text style={[form.label, styles.label, textColorStyle(brandColors.google.text)]}>{label}</Text>
+        <Text style={[form.label, font, styles.label, textColorStyle(brandColors.google.text)]}>{label}</Text>
       </BusyContent>
     </Pressable>
   );

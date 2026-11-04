@@ -12,8 +12,8 @@ type Props = {
 
 /**
  * Obsah tlačítka v řádku. Při „pracuju“ zůstane obsah skrytý na svém místě (tlačítko nezmění
- * šířku) a nad ním se točí indikátor v barvě popisku. Sdílí ho naše tlačítko i tlačítka
- * poskytovatelů přihlášení.
+ * šířku) a nad ním se točí indikátor v barvě popisku. Sdílí ho naše tlačítko i tlačítko
+ * Google.
  */
 export function BusyContent({ busy, tint, children, gap = spacing.s }: Props) {
   return (

@@ -1,6 +1,4 @@
 import type { Meta, StoryObj } from '@storybook/react-native';
-import { AppleSignInButton } from '../../signIn/providers/apple/AppleSignInButton';
-import { GoogleSignInButton } from '../../signIn/providers/google/GoogleSignInButton';
 import { Button } from '../controls/button/Button';
 import { Loading } from './Loading';
 import { Screen } from './Screen';
@@ -20,7 +18,11 @@ export default meta;
 
 type Story = StoryObj<typeof meta>;
 
-/** Uvítání (14a): velký nadpis uprostřed, úvodní věta, akce dole na dosah palce. */
+/**
+ * Velký nadpis uvítání (14a) uprostřed, úvodní věta, akce dole na dosah palce. Celé uvítání
+ * s tlačítky Apple a Google je v příběhu „Přihlášení / Uvítání“ (`signIn/welcome`), vrstva
+ * `ui` přihlášení nezná.
+ */
 export const Uvitani: Story = {
   name: 'Uvítání',
   args: { heading: 'display' },
@@ -30,8 +32,6 @@ export const Uvitani: Story = {
       actions={
         <>
           <Button label="Začít s telefonem" onPress={() => undefined} />
-          <AppleSignInButton busy={false} disabled={false} onPress={() => undefined} />
-          <GoogleSignInButton busy={false} disabled={false} onPress={() => undefined} />
           <Button label="Už mám účet" variant="link" onPress={() => undefined} />
         </>
       }

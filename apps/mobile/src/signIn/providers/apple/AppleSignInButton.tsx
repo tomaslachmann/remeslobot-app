@@ -1,47 +1,62 @@
 import * as AppleAuthentication from 'expo-apple-authentication';
-import { StyleSheet, View } from 'react-native';
-import { BusyContent } from '../../../ui/controls/button/BusyContent';
-import { colors, controlSizes, opacity } from '../../../ui/theme';
+import { ActivityIndicator, StyleSheet, View } from 'react-native';
+import { buttonAccessibilityState } from '../../../ui/controls/button/buttonLook';
+import { buttonVariants } from '../../../ui/controls/button/buttonVariants';
+import { frameStyle } from '../../../ui/controls/frame/frameStyle';
+import { colors, controlSizes, opacity, radii, textColorStyle } from '../../../ui/theme';
 import type { ProviderButtonProps } from '../ProviderMethod';
 
 /** Velikost L jako ostatní tlačítka přihlášení (Apple chce tlačítko ne menší než ostatní). */
 const height = controlSizes.L.height;
+
+/** Popisek pro čtečku, když tlačítko nejde stisknout (systémové tlačítko pak čtečka nečte). */
+const label = 'Pokračovat přes Apple';
 
 /**
  * Systémové tlačítko „Pokračovat přes Apple“ (`ASAuthorizationAppleIDButton` z balíčku
  * `expo-apple-authentication`, který aplikace už má). Pravidla Apple (HIG, Sign in with Apple)
  * dovolují bílé tlačítko s černým obrysem na světlém podkladu; systémové tlačítko má oficiální
  * logo, schválený text v jazyce zařízení a poměry, které Apple vyžaduje, a poloměr smí
- * odpovídat ostatním tlačítkům (pilulka). Vlastní kresba by potřebovala logo z podkladů Apple,
- * ty se stahují jen se souhlasem s licencí.
+ * odpovídat ostatním tlačítkům (pilulka).
  *
- * Při „pracuju“ zůstane tlačítko skryté na místě a točí se indikátor jako u našeho tlačítka.
- * Systémové tlačítko neumí stav vypnuto, proto stisk vypnutého a pracujícího nic neudělá
- * a vypnuté zbledne.
+ * Systémové tlačítko neumí stav vypnuto ani „pracuju“ a obsah skrýt nejde. Při „pracuju“
+ * proto na jeho místě stojí stejný rám (bílá pilulka s obrysem) s indikátorem, jako drží rám
+ * naše tlačítko a Google; vypnuté zbledne. V obou stavech je čtečce jedním tlačítkem s
+ * popiskem a stavem nedostupné, stisk nic neudělá.
  */
 export function AppleSignInButton({ onPress, busy, disabled }: ProviderButtonProps) {
-  const blocked = busy || disabled;
+  const state = buttonAccessibilityState({ disabled, busy });
 
   return (
-    <View style={[styles.frame, disabled && styles.disabled, blocked && styles.blocked]}>
-      <BusyContent busy={busy} tint={colors.text.ink}>
+    <View
+      accessible={state.disabled}
+      accessibilityRole={state.disabled ? 'button' : undefined}
+      accessibilityLabel={state.disabled ? label : undefined}
+      accessibilityState={state.disabled ? state : undefined}
+      style={[disabled && styles.disabled, state.disabled && styles.blocked]}
+    >
+      {busy ? (
+        <View style={[styles.busy, frameStyle(buttonVariants.outline.idle)]}>
+          <ActivityIndicator {...textColorStyle(colors.text.ink)} />
+        </View>
+      ) : (
         <AppleAuthentication.AppleAuthenticationButton
           buttonType={AppleAuthentication.AppleAuthenticationButtonType.CONTINUE}
           buttonStyle={AppleAuthentication.AppleAuthenticationButtonStyle.WHITE_OUTLINE}
           cornerRadius={height / 2}
           onPress={() => {
-            if (!blocked) onPress();
+            if (!state.disabled) onPress();
           }}
           style={styles.button}
         />
-      </BusyContent>
+      )}
     </View>
   );
 }
 
 const styles = StyleSheet.create({
-  frame: { justifyContent: 'center' },
-  button: { flex: 1, height },
+  button: { height },
+  busy: { height, borderRadius: radii.pill, alignItems: 'center', justifyContent: 'center' },
   disabled: { opacity: opacity.disabled },
   blocked: { pointerEvents: 'none' },
 });

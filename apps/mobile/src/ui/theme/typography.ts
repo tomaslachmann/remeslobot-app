@@ -3,9 +3,10 @@ import type { TextStyle } from 'react-native';
 /**
  * Typografická škála z návrhu („Komponenty · náš bootstrap“, 14a) v systémovém písmu:
  * SF Pro na iOS, Roboto na Androidu (rozhodnutí zakladatele „Systémové písmo“). Proto tu není
- * `fontFamily` a aplikace nestahuje žádná písma. Velikosti rostou s velkým systémovým písmem;
- * řádkování je kvůli háčkům nad verzálkami o kousek větší než v návrhu (1.05 → 1.08–1.1).
- * Prostrkání návrhu (−0.035 až −0.02 em) je přepočtené na body.
+ * `fontFamily` a aplikace jiná písma nemá. Jediná výjimka je Google Sans v tlačítku „Pokračovat
+ * přes Google“, které ho má podle pravidel značky (`signIn/providers/google/font`). Velikosti
+ * rostou s velkým systémovým písmem; řádkování je kvůli háčkům nad verzálkami o kousek větší
+ * než v návrhu (1.05 → 1.08–1.1). Prostrkání návrhu (−0.035 až −0.02 em) je přepočtené na body.
  */
 export const typography = {
   /** Uvítání (14a): 36, extra tučně. */

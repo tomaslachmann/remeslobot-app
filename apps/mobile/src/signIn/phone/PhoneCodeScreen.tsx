@@ -54,7 +54,8 @@ function CodeForm({ purpose, phone, resendAfter, consentsRoute }: Omit<Props, 'p
   const sendAgain = async () => {
     setError(null);
     const outcome = await resend.run();
-    if (outcome.status === 'rejected') return setError(outcome.rejection.message);
+    // Číslo server přijal už při prvním kódu; kdyby ho teď odmítl, je to chyba obrazovky.
+    if (outcome.status !== 'sent') return setError(outcome.rejection.message);
     restart(outcome.resendAfter);
   };
 

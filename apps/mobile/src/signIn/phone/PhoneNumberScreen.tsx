@@ -13,7 +13,8 @@ type Props = { purposeName: string | undefined; codeRoute: '/code' | '/missing-p
 
 /**
  * Číslo, na které přijde kód z SMS. Společné pro registraci, přihlášení i doplnění telefonu.
- * Zamítnutí serveru se týká čísla, proto je chyba pod polem (pole je ve stavu chyby).
+ * Chyba čísla (422) je pod polem, které přejde do stavu chyby; jiné odmítnutí (moc pokusů,
+ * porucha serveru) se čísla netýká a je v chybě obrazovky.
  */
 export function PhoneNumberScreen({ purposeName, codeRoute }: Props) {
   const router = useRouter();
@@ -21,6 +22,7 @@ export function PhoneNumberScreen({ purposeName, codeRoute }: Props) {
   const purpose = findPhonePurpose(purposeName);
   const [phone, setPhone] = useState('');
   const [error, setError] = useState<string | null>(null);
+  const [phoneError, setPhoneError] = useState<string | null>(null);
   const action = useCallback((key: RequestKey, number: string) => requestPhoneCode(api, number, key), [api]);
   const { run, busy, reset } = useIdempotentWrite(action);
 
@@ -28,7 +30,9 @@ export function PhoneNumberScreen({ purposeName, codeRoute }: Props) {
 
   const send = async () => {
     setError(null);
+    setPhoneError(null);
     const outcome = await run(phone.trim());
+    if (outcome.status === 'invalidPhone') return setPhoneError(outcome.rejection.message);
     if (outcome.status === 'rejected') return setError(outcome.rejection.message);
     const href: Href = { pathname: codeRoute, params: { purpose: purpose.name, phone: phone.trim(), resendAfter: String(outcome.resendAfter) } };
     router.push(href);
@@ -38,6 +42,7 @@ export function PhoneNumberScreen({ purposeName, codeRoute }: Props) {
     <Screen
       title={purpose.phoneTitle}
       subtitle={purpose.phoneSubtitle}
+      error={error}
       actions={<Button label="Poslat kód" onPress={() => void send()} disabled={phone.trim() === ''} busy={busy} />}
     >
       <TextField
@@ -51,7 +56,7 @@ export function PhoneNumberScreen({ purposeName, codeRoute }: Props) {
         textContentType="telephoneNumber"
         autoComplete="tel"
         placeholder="+420"
-        error={error}
+        error={phoneError}
         autoFocus
       />
     </Screen>

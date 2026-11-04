@@ -9,7 +9,7 @@ it('ve výšce 44 má tlačítko přesně rozměry z pravidel Google pro iOS', (
     logo: 20,
     padding: { start: 16, end: 16 },
     gap: 12,
-    label: { fontSize: 14, lineHeight: 20, fontWeight: '500' },
+    label: { fontSize: 14, lineHeight: 20 },
   });
 });
 
@@ -19,7 +19,7 @@ it('ve výšce 52 zachová poměry z pravidel a zaokrouhlí na celé body', () =
     logo: 24,
     padding: { start: 19, end: 19 },
     gap: 14,
-    label: { fontSize: 17, lineHeight: 24, fontWeight: '500' },
+    label: { fontSize: 17, lineHeight: 24 },
   });
   expect(googleButtonSpec.height).toBe(44);
 });

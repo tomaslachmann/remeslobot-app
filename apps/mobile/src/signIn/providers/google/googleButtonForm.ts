@@ -8,7 +8,7 @@ import type { FramePadding } from '../../../ui/controls/frame/frameStyle';
  */
 export const googleButtonSpec = { height: 44, logo: 20, paddingStart: 16, gap: 12, paddingEnd: 16, fontSize: 14, lineHeight: 20 } as const;
 
-/** Rozměry tlačítka Google ve výšce: logo, odsazení, mezera a písmo. */
+/** Rozměry tlačítka Google ve výšce: logo, odsazení, mezera a velikost písma (rodinu dává `useGoogleSans`). */
 export type GoogleButtonForm = {
   readonly height: number;
   readonly logo: number;
@@ -30,6 +30,6 @@ export function googleButtonForm(height: number): GoogleButtonForm {
     logo: at(googleButtonSpec.logo),
     padding: { start: at(googleButtonSpec.paddingStart), end: at(googleButtonSpec.paddingEnd) },
     gap: at(googleButtonSpec.gap),
-    label: { fontSize: at(googleButtonSpec.fontSize), lineHeight: at(googleButtonSpec.lineHeight), fontWeight: '500' },
+    label: { fontSize: at(googleButtonSpec.fontSize), lineHeight: at(googleButtonSpec.lineHeight) },
   };
 }

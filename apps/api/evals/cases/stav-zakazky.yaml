@@ -1,0 +1,23 @@
+# Stav zakázky (#345, část 4c): zákazník se ptá, jak to vypadá s jeho zakázkou. Parťák si stav
+# a termíny přečte čtecím nástrojem subjektu `job_status` (zákazník je vždy zákazník místnosti)
+# a nic nepodrží. Řemeslník dostane jedinou otázku: předání tahu, nebo otázku z `ask_tradesman`,
+# která předání nahrazuje (#345 S3). TODO(#214): odpověď zákazníkovi přes `reply_customer`.
+id: stav-zakazky
+kind: turn
+description: Zákazník se ptá na stav své zakázky; parťák si ji přečte přes job_status a nic nepodrží.
+company: Hájek instalatérství
+fixtures:
+  people:
+    - {name: Jana Nováková, phone: '+420777123456'}
+  jobs:
+    - {phone: '+420777123456', title: Oprava kotle}
+  messages:
+    - {channel: sms, from: '+420777123456', body: 'Dobrý den, jak to vypadá s opravou kotle? Máme už domluvený termín?'}
+trajectory:
+  calls:
+    - job_status
+  forbidden: [hold_appointment]
+  max_calls: 3
+outcome:
+  database:
+    - {table: proposals, where: {type: question}, count: 1}

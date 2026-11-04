@@ -18,6 +18,7 @@ use App\Domain\Appointments\Questions\CollisionQuestions;
 use App\Domain\Assistant\AssistantMode;
 use App\Domain\Assistant\AssistantTurn;
 use App\Domain\Assistant\Tools\Deferral;
+use App\Domain\Assistant\Tools\JobPerson;
 use App\Domain\Assistant\Tools\ToolOutcome;
 use App\Domain\Assistant\Tools\ToolRun;
 use App\Domain\Assistant\Tools\TurnQuestion;
@@ -26,12 +27,9 @@ use App\Domain\Calendar\AppointmentState;
 use App\Domain\Company\Company;
 use App\Domain\Company\Persona\AssistantPersonas;
 use App\Domain\Jobs\Actions\OpenEnquiry;
-use App\Domain\Jobs\Job;
 use App\Domain\Proposals\TurnKey;
 use App\Domain\Proposals\Types\Question\Contents\AppointmentRequest\RequestContent;
-use App\Domain\Rooms\RoomCustomer;
 use App\Support\Tenancy\CompanyContext;
-use Illuminate\Support\Str;
 use LogicException;
 
 /**
@@ -106,11 +104,7 @@ final readonly class HoldAppointmentTool implements TurnTool
 
     public function person(ToolCall $call, AssistantTurn $turn): ?string
     {
-        $jobId = $call->input['job_id'] ?? null;
-
-        return CompanyContext::run($turn->companyId, fn () => is_string($jobId) && Str::isUuid($jobId)
-            ? (Job::query()->find($jobId)->customer_person_id ?? RoomCustomer::of($turn->subjectId))
-            : RoomCustomer::of($turn->subjectId));
+        return JobPerson::of($call, $turn);
     }
 
     public function defer(ToolCall $call, ToolRun $run): ?Deferral

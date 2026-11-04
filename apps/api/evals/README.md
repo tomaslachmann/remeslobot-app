@@ -71,6 +71,8 @@ company: Hájek instalatérství  # jméno firmy běhu
 fixtures:
   people:                      # lidé, které firma zná (výchozí role customer)
     - {name: Jana Nováková, phone: '+420777123456', roles: [customer]}
+  jobs:                        # zakázky lidí výše (zákazník podle telefonu), založené jako poptávka
+    - {phone: '+420777123456', title: Oprava kotle}
   messages:                    # příchozí zprávy zákazníka v pořadí, všechny do jedné místnosti (jeden zákazník); bez `from` skryté číslo
     - {channel: sms, from: '+420777123456', body: 'Kolik stojí výměna baterie?'}
 customer:                      # volitelné: simulovaný zákazník (model) píše další zprávy

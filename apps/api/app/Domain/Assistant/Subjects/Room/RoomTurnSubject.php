@@ -3,12 +3,11 @@
 namespace App\Domain\Assistant\Subjects\Room;
 
 use App\Domain\Assistant\AssistantTurn;
+use App\Domain\Assistant\Context\CustomerJobs;
 use App\Domain\Assistant\Context\MemoryRecall;
 use App\Domain\Assistant\Subjects\TurnInput;
 use App\Domain\Assistant\Subjects\TurnInputs;
 use App\Domain\Assistant\Subjects\TurnSubject;
-use App\Domain\Jobs\Job;
-use App\Domain\Jobs\JobLookup;
 use App\Domain\People\Person;
 use App\Domain\People\Roles\RoleAssignment;
 use App\Domain\Proposals\Subjects\Room\RoomSubject;
@@ -35,7 +34,7 @@ final readonly class RoomTurnSubject implements TurnSubject
 
     public function __construct(
         private RoomTimeline $timeline,
-        private JobLookup $jobs,
+        private CustomerJobs $jobs,
         private MemoryRecall $memory,
     ) {}
 
@@ -66,11 +65,8 @@ final readonly class RoomTurnSubject implements TurnSubject
                 'name' => $person->display_name,
                 'roles' => $person->roles->map(fn (RoleAssignment $role) => $role->role->value)->values()->all(),
             ],
-            'open_jobs' => array_map(
-                // ID podle něj nástroj podržení pozná zakázku, ke které žádost patří (#345 G5).
-                fn (Job $job) => ['id' => $job->id, 'title' => $job->title, 'status' => $job->status->value],
-                $person === null ? [] : $this->jobs->forPerson($person->id),
-            ),
+            // ID podle něj nástroj podržení pozná zakázku, ke které žádost patří (#345 G5).
+            'open_jobs' => $this->jobs->open($person?->id),
             'memory' => $this->memory->for($turn),
             'history' => array_map(fn (RoomMessage $message) => [
                 'source' => $message->channel,

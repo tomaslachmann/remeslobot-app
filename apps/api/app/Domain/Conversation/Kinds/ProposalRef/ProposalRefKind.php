@@ -15,9 +15,11 @@ use App\Domain\Conversation\Kinds\EntryView;
  */
 final readonly class ProposalRefKind implements EntryKind
 {
+    public const string NAME = 'proposal_ref';
+
     public function name(): string
     {
-        return 'proposal_ref';
+        return self::NAME;
     }
 
     public function author(): EntryAuthor

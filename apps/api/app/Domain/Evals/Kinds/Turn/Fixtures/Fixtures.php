@@ -18,7 +18,7 @@ final class Fixtures extends NamedRegistry
 {
     /**
      * Seedy z `fixtures` případu v pořadí registrace modulů. Aspoň jeden musí začít rozhovor
-     * zákazníka ({@see Fixture::opensConversation()}), jinak by tahy neměly místnost.
+     * ({@see Fixture::opensConversation()}), jinak by tahy neměly subjekt.
      *
      * @return list<Closure(TurnWorld): void>
      */
@@ -38,7 +38,7 @@ final class Fixtures extends NamedRegistry
         }
 
         return array_intersect($conversation, array_keys($fixtures)) === []
-            ? throw new InvalidArgumentException('`fixtures` nezačínají rozhovor zákazníka: chybí '.implode(' nebo ', array_map(fn (string $name) => "`{$name}`", $conversation)).'.')
+            ? throw new InvalidArgumentException('`fixtures` nezačínají rozhovor: chybí '.implode(' nebo ', array_map(fn (string $name) => "`{$name}`", $conversation)).'.')
             : $seeds;
     }
 

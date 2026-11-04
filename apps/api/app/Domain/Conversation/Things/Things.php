@@ -4,14 +4,13 @@ namespace App\Domain\Conversation\Things;
 
 use App\Domain\Conversation\ConversationEntry;
 use App\Domain\Conversation\EntryAuthor;
-use App\Domain\Conversation\Kinds\EntryKind;
 use App\Domain\Conversation\Kinds\EntryKinds;
 use Illuminate\Database\Eloquent\Builder;
 
 /**
  * Věci v rozhovoru (CONTEXT: Věc; zakladatel 4. 11. 2026 v #220): co udělal parťák, tedy každý
  * záznam rozhovoru, který nenapsal řemeslník sám. Zprávy řemeslníka se nepočítají. Kdo záznam
- * píše, říká modul druhu; jádro druhy nezná. Jediné místo, kde se to pravidlo rozhoduje.
+ * píše, říká modul druhu ({@see EntryKinds::writtenBy()}); jádro druhy nezná.
  */
 final readonly class Things
 {
@@ -25,12 +24,7 @@ final readonly class Things
      */
     public function only(Builder $entries): Builder
     {
-        $kinds = array_map(fn (EntryKind $kind) => $kind->name(), array_filter(
-            $this->kinds->all(),
-            fn (EntryKind $kind) => $kind->author() !== EntryAuthor::Tradesman,
-        ));
-
-        return $entries->whereIn('kind', array_values($kinds));
+        return $entries->whereIn('kind', $this->kinds->writtenBy(EntryAuthor::Assistant));
     }
 
     /** @param  Builder<ConversationEntry>  $entries */

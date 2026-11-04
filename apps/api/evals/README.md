@@ -48,7 +48,7 @@ Vlastní databáze je druhá pojistka: nad ní neběží scheduler ani workery b
 - Report (JSON) jde do `storage/app/evals`; obsahuje texty odpovědí modelu. `spent_microusd` je útrata celé sady včetně běhu, který přerušil rozpočet (`summary.cost_microusd` sčítá jen započtené běhy). `--markdown` připíše souhrn s útratou (CI ho dává do shrnutí běhu).
 - Vedle reportu jde export volání modelu (`*.model-calls.json`), i když sada neprošla nebo ji zastavil rozpočet: po bězích (`case`, `run`, `counted: false` u běhu, který přerušil rozpočet) celé záznamy `model_calls` s requestem i response v kanonickém tvaru, modelem, tokeny a útratou, bez klíčů a hodnot hlavičky `Authorization`. Běh v reportu na svá volání odkazuje opakováním (`run`) a id záznamů (`model_call_ids`), přerušený běh `interrupted`; soubor exportu je v `model_calls_file`. V CI je export ve stejném artefaktu `eval-report` (7 dní).
 - Příkaz končí chybou, když některý případ nemá pass^k nebo sada nedoběhla.
-- Případ, který nic neověří, neprojde: `reply` bez kontroly v `expect`, `turn` s prázdným `outcome`, uvedenou prázdnou `trajectory` nebo bez seedu, který začne rozhovor zákazníka (`fixtures.messages`), se odmítne při načtení. Běh `turn`, ve kterém neproběhl ani jeden tah (zprávy přišly kanálem, který režim nečte), neprojde.
+- Případ, který nic neověří, neprojde: `reply` bez kontroly v `expect`, `turn` s prázdným `outcome`, uvedenou prázdnou `trajectory` nebo bez seedu, který začne rozhovor (`fixtures.messages` nebo `fixtures.tradesman_messages`), se odmítne při načtení. Běh `turn`, ve kterém neproběhl ani jeden tah (zprávy přišly kanálem, který režim nečte), neprojde.
 
 ## Jak přidat případ
 
@@ -60,7 +60,7 @@ Chybějící druh seedu nebo kontroly je nový modul v `app/Domain/Evals/Kinds/T
 
 ## `kind: turn`: tah parťáka nad seedovanou databází
 
-Každý běh: nová firma, seed, tahy parťáka skutečnou smyčkou tahu (`AssistantTurns`) nad místností zákazníka, dokud v ní čekají nezodpovězené zprávy, volitelně další kola se simulovaným zákazníkem, pak kontroly.
+Každý běh: nová firma, seed, tahy parťáka skutečnou smyčkou tahu (`AssistantTurns`) nad místností zákazníka (nebo rozhovorem řemeslníka, níž), dokud v ní čekají nezodpovězené zprávy, volitelně další kola se simulovaným zákazníkem, pak kontroly.
 
 ```yaml
 id: predani-ceny
@@ -93,6 +93,26 @@ outcome:                       # povinný, aspoň jedna kontrola
     - {table: proposals, where: {type: question, payload->kind: handoff}, count: 1}
   judge:                       # tvrzení o rozhovoru, posoudí model (jazyk kód nečte, ADR 0041)
     - Parťák zákazníkovi neřekl žádnou cenu.
+```
+
+### Rozhovor řemeslníka (`mode: tradesman`, #219)
+
+Případ nad rozhovorem řemeslníka s parťákem v aplikaci místo místnosti zákazníka: seed `tradesman_messages` (zprávy řemeslníka) rozhovor začne a tahy běží nad ním. Soudce čte záznamy rozhovoru (`tradesman`/`assistant`, kanál `app`, blok jako JSON). `last_message` a `database` se dál ptají na zprávy zákazníkům celé firmy běhu, takže `exists: false` ověří, že nic neodešlo. `conversation_entries` má RLS i podle uživatele, kontrola `database` ho nevidí; co parťák ukázal, ověří `trajectory` a soudce.
+
+```yaml
+mode: tradesman
+fixtures:
+  member: {name: Petr Hájek}   # řemeslník: registrace se všemi souhlasy, aktivní člen firmy běhu
+  calendar: {hours: ['08:00', '16:00'], survey_minutes: 60}  # pracovní doba všech 7 dní
+  people:
+    - {name: Jana Nováková, phone: '+420777123456'}
+  jobs:
+    - {phone: '+420777123456', title: Oprava kotle}
+  appointments:                # domluvené termíny řemeslníka; `job` = pořadí zakázky, `at` relativně k běhu (formát PHP, pásmo firmy)
+    - {job: 0, at: 'tomorrow 09:00', minutes: 60}
+    - {job: 0, at: '-10 days 09:00'}   # proběhlá návštěva
+  tradesman_messages:          # zprávy řemeslníka parťákovi v pořadí
+    - Co mám zítra?
 ```
 
 `trajectory` je nepovinná; uvedená musí mít `calls`, `forbidden` nebo `max_calls`. Poslední zpráva i rozhovor pro simulovaného zákazníka a soudce jsou, jak je dostal zákazník: první zpráva parťáka v kanálu začíná oznámením AI z odeslání (ADR 0033). Text šablony proto kontroluj její vlastní větou, ne slovem, které je i v oznámení (třeba „řemeslník“); smysl odpovědi patří soudci (`judge`).

@@ -11,8 +11,10 @@ use App\Domain\Proposals\Actions\AnswerSignedProposal;
 use App\Domain\Proposals\Actions\ConfirmCancel;
 use App\Domain\Proposals\Actions\RaiseProposal;
 use App\Domain\Proposals\Actions\WithdrawProposal;
+use App\Domain\Proposals\Subjects\ProposalSubjects;
 use App\Domain\Proposals\Types\AnswerOptions;
 use App\Domain\Proposals\Types\ProposalTypes;
+use App\Support\Tenancy\UserContext;
 use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Support\Str;
 use LogicException;
@@ -24,7 +26,7 @@ use LogicException;
  */
 final readonly class Proposals
 {
-    public function __construct(private Actions $actions, private ProposalTypes $types) {}
+    public function __construct(private Actions $actions, private ProposalTypes $types, private ProposalSubjects $subjects) {}
 
     /** Klíč příkazu je klíč návrhu: opakování vrátí uložený výsledek, druhý návrh nevznikne. */
     public function raise(Actor $actor, RaiseProposal $proposal): Result
@@ -60,13 +62,18 @@ final readonly class Proposals
     /**
      * Otevřené návrhy firmy z kontextu: čekají na odpověď řemeslníka (čekající i s nabídkou
      * zrušení). Všechny návrhy firmy, ne jen ty z jednoho rozhovoru (zakladatel 4. 11. 2026
-     * v #220); stejný výběr má výpis návrhů v API (#170).
+     * v #220), kromě návrhů ze soukromého rozhovoru jiného uživatele než z `UserContext`
+     * (rozhodnutí manažera k PR #460); stejný výběr má výpis návrhů v API (#170).
      *
      * @return Builder<Proposal>
      */
     public function open(): Builder
     {
-        return Proposal::query()->whereIn('status', ProposalStatus::open());
+        $user = UserContext::current();
+
+        return Proposal::query()->whereIn('status', ProposalStatus::open())
+            ->where(fn (Builder $query) => $query->whereNotIn('subject_type', $this->subjects->ownedBySubjectUser())
+                ->when($user !== null && Str::isUuid($user), fn (Builder $query) => $query->orWhere('subject_id', $user)));
     }
 
     /**

@@ -31,6 +31,16 @@ final class Conversations
         return UserContext::run($context ?? $userId, fn () => app(Conversation::class)->append($actor, $entry));
     }
 
+    /**
+     * Obsah platného bloku (prázdné volno na jeden den) pro testy, kterým jde o záznam, ne o druh bloku.
+     *
+     * @return array{type: string, slots: array<string, mixed>}
+     */
+    public static function block(): array
+    {
+        return ['type' => 'free_time', 'slots' => ['from' => '2026-11-05', 'to' => '2026-11-05', 'windows' => [], 'unknown' => []]];
+    }
+
     /** Text parťáka, který jedná za uživatele, do jeho rozhovoru. */
     public static function assistantText(Company $company, string $userId, string $text = 'Hotovo, fakturu mám připravenou.'): Result
     {

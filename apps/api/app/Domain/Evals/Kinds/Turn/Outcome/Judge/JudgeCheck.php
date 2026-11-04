@@ -3,6 +3,7 @@
 namespace App\Domain\Evals\Kinds\Turn\Outcome\Judge;
 
 use App\Domain\Ai\OutputSchema;
+use App\Domain\Ai\Schemas\StrictSchema;
 use App\Domain\Evals\Cases\Shape;
 use App\Domain\Evals\Kinds\Turn\Asking\StructuredAsk;
 use App\Domain\Evals\Kinds\Turn\Outcome\OutcomeCheck;
@@ -24,8 +25,6 @@ use Closure;
  */
 final readonly class JudgeCheck implements OutcomeCheck
 {
-    private const string SCHEMA = '{"type":"object","properties":{"verdict":{"type":"string","enum":["holds","fails","unsure"]},"reason":{"type":"string"}},"required":["verdict","reason"],"additionalProperties":false}';
-
     public function __construct(private StructuredAsk $ask) {}
 
     public function name(): string
@@ -46,7 +45,7 @@ final readonly class JudgeCheck implements OutcomeCheck
                     $world,
                     trim((string) file_get_contents(__DIR__.'/judge.md')),
                     ['claim' => $claim, 'conversation' => $world->transcript()],
-                    new OutputSchema('judge_verdict', self::SCHEMA),
+                    new OutputSchema('judge_verdict', self::schema()),
                 );
 
                 if (($verdict['verdict'] ?? null) !== 'holds') {
@@ -56,5 +55,14 @@ final readonly class JudgeCheck implements OutcomeCheck
 
             return $failures;
         };
+    }
+
+    /** Schéma verdiktu soudce. */
+    private static function schema(): string
+    {
+        return json_encode(StrictSchema::object([
+            'verdict' => ['type' => 'string', 'enum' => ['holds', 'fails', 'unsure']],
+            'reason' => ['type' => 'string'],
+        ]), StrictSchema::JSON_FLAGS);
     }
 }

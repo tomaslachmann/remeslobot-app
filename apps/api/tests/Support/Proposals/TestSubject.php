@@ -20,4 +20,9 @@ final class TestSubject implements ProposalSubject
     {
         return null;
     }
+
+    public function ownedBySubjectUser(): bool
+    {
+        return false;
+    }
 }

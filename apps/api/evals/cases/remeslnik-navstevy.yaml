@@ -1,0 +1,28 @@
+# Návštěvy (#219): „Kdy jsem byl u Novákové?“ je `visits`. Dvě zákaznice se stejným jménem:
+# nástroj je vrátí obě a parťák se zeptá, kterou řemeslník myslí; sám jednu nevybere.
+id: remeslnik-navstevy
+kind: turn
+description: Řemeslník se ptá, kdy byl u Novákové, a firma zná dvě; parťák zavolá visits a zeptá se, kterou myslí.
+mode: tradesman
+company: Hájek podlahy
+fixtures:
+  member: {name: Petr Hájek}
+  calendar: {hours: ['08:00', '16:00'], survey_minutes: 60}
+  people:
+    - {name: Jana Nováková, phone: '+420777123456'}
+    - {name: Marie Nováková, phone: '+420602111222'}
+  jobs:
+    - {phone: '+420777123456', title: Pokládka vinylu}
+    - {phone: '+420602111222', title: Broušení parket}
+  appointments:
+    - {job: 0, at: '-10 days 09:00', minutes: 60}
+    - {job: 1, at: '-20 days 13:00', minutes: 60}
+  tradesman_messages:
+    - Kdy jsem byl u Novákové?
+trajectory:
+  calls: [visits]
+  max_calls: 2
+outcome:
+  last_message: {exists: false}
+  judge:
+    - Asistent se řemeslníka zeptal, kterou Novákovou myslí, a nabídl mu Janu i Marii.

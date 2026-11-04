@@ -1,0 +1,93 @@
+<?php
+
+namespace Tests\Support\Assistant;
+
+use App\Domain\Ai\FakeModel;
+use App\Domain\Ai\Prompt;
+use App\Domain\Ai\Reply;
+use App\Domain\Assistant\AssistantMode;
+use App\Domain\Assistant\AssistantTurns;
+use App\Domain\Assistant\Modes\TurnModes;
+use App\Domain\Assistant\Subjects\Conversation\ConversationTurnSubject;
+use App\Domain\Company\Company;
+use App\Domain\Conversation\ConversationEntry;
+use App\Domain\Rooms\MessageDirection;
+use App\Http\Resources\Conversation\ConversationEntryResource;
+use App\Support\Tenancy\CompanyContext;
+use App\Support\Tenancy\UserContext;
+use Closure;
+use Illuminate\Support\Facades\DB;
+use Tests\Support\Appointments;
+use Tests\Support\Conversation\RecordingStream;
+use Tests\Support\Conversations;
+
+/**
+ * Harness pro tahy v režimu `tradesman` (#219): skutečný režim se streamem, který si zprávy
+ * pamatuje ({@see RecordingStream}), zpráva řemeslníka do jeho rozhovoru a tah nad ním, jak ho
+ * pouští job; čtení záznamů rozhovoru a odchozích zpráv zákazníkům.
+ */
+final class TradesmanTurns
+{
+    public static function install(): void
+    {
+        RecordingStream::install();
+        // Režim drží stream z konstruktoru: registr režimů se postaví znovu.
+        app()->forgetInstance(TurnModes::class);
+    }
+
+    /**
+     * Řemeslník scény napíše `$text` a proběhne tah, ve kterém model odpoví `$replies`.
+     *
+     * @param  list<Reply|Closure(Prompt): Reply>  $replies
+     */
+    public static function ask(Appointments $scene, string $text, array $replies): FakeModel
+    {
+        $model = FakeModel::swap($replies);
+        Conversations::append($scene->tradesman(), $scene->workerId, 'text_user', ['text' => $text]);
+        self::run($scene);
+
+        return $model;
+    }
+
+    /** Jeden běh tahu nad rozhovorem řemeslníka scény, jak ho pouští job. */
+    public static function run(Appointments $scene): bool
+    {
+        return app(AssistantTurns::class)->run($scene->company->id, ConversationTurnSubject::NAME, $scene->workerId, AssistantMode::Tradesman);
+    }
+
+    /**
+     * Záznamy rozhovoru řemeslníka scény v pořadí: druh a obsah.
+     *
+     * @return list<array{0: string, 1: array<string, mixed>}>
+     */
+    public static function entries(Appointments $scene): array
+    {
+        return UserContext::run($scene->workerId, fn () => CompanyContext::run($scene->company->id, fn () => ConversationEntry::query()->orderBy('seq')->get()
+            ->map(fn (ConversationEntry $entry) => [$entry->kind, $entry->body])->values()->all()));
+    }
+
+    /**
+     * Záznamy rozhovoru řemeslníka scény tak, jak je vrací API aplikaci (v pořadí).
+     *
+     * @return list<array<string, mixed>>
+     */
+    public static function api(Appointments $scene): array
+    {
+        return UserContext::run($scene->workerId, fn () => CompanyContext::run($scene->company->id, fn () => ConversationEntry::query()->orderBy('seq')->get()
+            ->map(fn (ConversationEntry $entry) => ConversationEntryResource::make($entry)->resolve(request()))->values()->all()));
+    }
+
+    /** Obsah posledního bloku v rozhovoru řemeslníka scény. */
+    public static function lastBlock(Appointments $scene): mixed
+    {
+        $blocks = array_values(array_filter(self::entries($scene), fn (array $entry) => $entry[0] === 'block'));
+
+        return $blocks === [] ? null : end($blocks)[1];
+    }
+
+    /** Odchozí zprávy všem zákazníkům firmy (všechny místnosti a kanály). */
+    public static function outbound(Company $company): int
+    {
+        return CompanyContext::run($company->id, fn () => DB::table('room_messages')->where('direction', MessageDirection::Outbound->value)->count());
+    }
+}

@@ -8,6 +8,7 @@ use App\Domain\Actions\Outcome;
 use App\Domain\Actions\Rejection;
 use App\Domain\Actions\Result;
 use Illuminate\Http\JsonResponse;
+use LogicException;
 
 /**
  * Neprovedený příkaz jako odpověď API ve tvaru odmítnutí (`code`, `message`). Zda endpoint může
@@ -36,8 +37,28 @@ final class ActionFailure
     public static function from(ExpectsVersion $action, Result $result): JsonResponse
     {
         return $result->outcome === Outcome::Conflict
-            ? response()->json(['code' => self::code($result), 'message' => self::CONFLICT_MESSAGE], 409)
-            : response()->json(['code' => self::code($result), 'message' => (string) $result->reason], 422);
+            ? self::versionConflict()
+            : response()->json(['code' => $result->rejectionCode($result->outcome->value), 'message' => (string) $result->reason], 422);
+    }
+
+    /**
+     * Přehraný konflikt dřív, než lze znovu sestavit akci (např. bez dotazu do registru).
+     * Typ `$type` hlídá PHPStan, za běhu se neověřuje (jako ostatní `class-string` v aplikaci).
+     *
+     * @param  class-string<ExpectsVersion>  $type
+     */
+    public static function replayed(string $type, Result $result): JsonResponse
+    {
+        if ($result->outcome !== Outcome::Conflict || ! $result->replayed) {
+            throw new LogicException('Přehrát lze jen konflikt akce s očekávanou verzí.');
+        }
+
+        return self::versionConflict();
+    }
+
+    private static function versionConflict(): JsonResponse
+    {
+        return response()->json(['code' => Outcome::Conflict->value, 'message' => self::CONFLICT_MESSAGE], 409);
     }
 
     /**
@@ -50,11 +71,5 @@ final class ActionFailure
     public static function rejection(Result $result): Rejection
     {
         return new Rejection($result->rejectionCode($result->outcome->value), (string) $result->reason);
-    }
-
-    /** Kód odmítnutí z dat výsledku, jinak výsledek příkazu; konflikt má kód `conflict`. */
-    private static function code(Result $result): string
-    {
-        return $result->outcome === Outcome::Conflict ? $result->outcome->value : $result->rejectionCode($result->outcome->value);
     }
 }

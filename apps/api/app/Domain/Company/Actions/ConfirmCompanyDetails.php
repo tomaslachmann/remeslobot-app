@@ -56,7 +56,7 @@ final readonly class ConfirmCompanyDetails implements ConcernsNoCustomer, Confir
             'ico' => $this->details->ico?->value,
             'dic' => $this->details->dic,
             'vat_payer' => $this->details->vatPayer,
-            'legal_form' => $this->details->legalForm,
+            'legal_form' => $this->details->legalForm?->value,
             'legal_form_name' => $this->details->legalFormName,
             'economic_activities' => $this->details->economicActivities,
             'address_street' => $address?->street,

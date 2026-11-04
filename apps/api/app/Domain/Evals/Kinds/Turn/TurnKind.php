@@ -42,13 +42,18 @@ final readonly class TurnKind implements CaseKind
             throw new InvalidArgumentException('Případ `turn` potřebuje `fixtures` a `outcome`.');
         }
 
+        $fixtures = $this->fixtures->prepare($data['fixtures']);
+        $trajectory = Trajectory::fromValue($data['trajectory'] ?? null);
+        // `prepare` už ověřil, že `fixtures` jsou mapa druhů seedu.
+        $trajectory->assertSeeded((array) $data['fixtures']);
+
         return new TurnCase(
             id: $file->id(),
             mode: AssistantMode::tryFrom($mode) ?? throw new InvalidArgumentException("Neznámý `mode` „{$mode}“."),
             company: Shape::string($data['company'] ?? null, 'company'),
-            fixtures: $this->fixtures->prepare($data['fixtures']),
+            fixtures: $fixtures,
             customer: ($data['customer'] ?? null) === null ? null : CustomerPersona::fromValue($data['customer']),
-            trajectory: Trajectory::fromValue($data['trajectory'] ?? null),
+            trajectory: $trajectory,
             outcome: $this->outcome->prepare($data['outcome']),
             play: $this->play,
         );

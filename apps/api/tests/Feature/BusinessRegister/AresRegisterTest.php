@@ -27,7 +27,7 @@ it('podle IČO převezme jméno, DIČ, plátcovství a sídlo po částech', fun
 
     expect($lookup->status)->toBe(LookupStatus::Found)->and($lookup->total)->toBe(1);
     $business = $lookup->matches[0];
-    expect([$business->ico->value, $business->name, $business->dic, $business->vatPayer, $business->legalForm, $business->establishedOn, $business->ceasedOn])
+    expect([$business->ico->value, $business->name, $business->dic, $business->vatPayer, $business->legalForm?->value, $business->establishedOn, $business->ceasedOn])
         ->toBe(['08812349', 'Jan Zkušební', 'CZ7801011234', true, '101', '2014-03-01', null])
         ->and($business->legalFormName)->toBe('Fyzická osoba podnikající dle živnostenského zákona')
         ->and($business->economicActivities)->toEqual([new EconomicActivity('43330', 'Obkládání stěn a pokládání podlahových krytin')])
@@ -133,7 +133,7 @@ it('u neznámých kódů zachová kód a nevymýšlí název; chybějící činn
     unset($withoutActivities['czNace']);
     Http::fakeSequence(ARES.'*')->push($subject)->push($withoutActivities);
     $business = app(AresRegister::class)->findByIco(Ico::parse('08812349'))->single();
-    expect($business->legalForm)->toBe('999')->and($business->legalFormName)->toBeNull()
+    expect($business->legalForm?->value)->toBe('999')->and($business->legalFormName)->toBeNull()
         ->and($business->economicActivities)->toEqual([
             new EconomicActivity('43330', 'Obkládání stěn a pokládání podlahových krytin'),
             new EconomicActivity('99999', null),
@@ -162,4 +162,4 @@ it('neplatný tvar právní formy z ARES nezabrání převzetí ostatních údaj
     expect($business->name)->toBe('Jan Zkušební')
         ->and($business->legalForm)->toBeNull()
         ->and($business->legalFormName)->toBeNull();
-})->with(['krátký' => ['10'], 'dlouhý' => ['1234'], 'písmena' => ['1A1'], 'číslo' => [101]]);
+})->with(['krátký' => ['10'], 'dlouhý' => ['1234'], 'písmena' => ['1A1'], 'koncový řádek' => ["101\n"], 'číslo' => [101]]);

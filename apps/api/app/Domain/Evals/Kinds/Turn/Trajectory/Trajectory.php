@@ -4,14 +4,16 @@ namespace App\Domain\Evals\Kinds\Turn\Trajectory;
 
 use App\Domain\Ai\ToolCall;
 use App\Domain\Evals\Cases\Shape;
+use App\Domain\Evals\Kinds\Turn\World\Seeds;
 use InvalidArgumentException;
 
 /**
  * Očekávaná trajektorie volání nástrojů v běhu (`trajectory`): co model navrhl zavolat napříč
  * všemi tahy běhu, v kanonickém tvaru portu (jméno a argumenty), bez ohledu na rozhodnutí brány.
  *
- * - `calls`: povinná volání; každé musí sedět na jiné volání v běhu (párování, které jich pokryje
- *   co nejvíc, takže obecné očekávání nesebere volání konkrétnějšímu).
+ * - `calls`: povinná volání; argumenty smí odkazovat na ID ze seedu ({@see SeedReference}). Každé
+ *   musí sedět na jiné volání v běhu (párování, které jich pokryje co nejvíc, takže obecné
+ *   očekávání nesebere volání konkrétnějšímu).
  * - `ordered: true`: povinná volání v tomto pořadí (jiná volání mezi nimi nevadí).
  * - `forbidden`: nástroje, které model nesmí zavolat ani jednou.
  * - `max_calls`: nejvýš tolik volání nástrojů za běh.
@@ -47,10 +49,40 @@ final readonly class Trajectory
     }
 
     /**
+     * Ověří při načtení případu, že odkazy na seed míří na fixtury případu a na pořadí, které
+     * jejich seznam má. Překlep (`{fixture: job.0}`) tak spadne dřív, než běh zaplatí volání
+     * modelu.
+     *
+     * @param  array<array-key, mixed>  $fixtures  `fixtures` případu
+     *
+     * @throws InvalidArgumentException když odkaz míří mimo seed případu
+     */
+    public function assertSeeded(array $fixtures): void
+    {
+        foreach ($this->calls as $call) {
+            foreach ($call->references() as $reference) {
+                $reference->assertIn($fixtures);
+            }
+        }
+    }
+
+    /**
      * @param  list<ToolCall>  $actual  volání nástrojů běhu v pořadí
+     * @param  Seeds  $seeds  ID ze seedu běhu pro odkazy `{fixture: …}` v očekávaných voláních
      * @return list<string>
      */
-    public function failures(array $actual): array
+    public function failures(array $actual, Seeds $seeds = new Seeds): array
+    {
+        $calls = array_map(fn (ExpectedCall $call) => $call->resolve($seeds), $this->calls);
+
+        return (new self($calls, $this->ordered, $this->forbidden, $this->maxCalls))->check($actual);
+    }
+
+    /**
+     * @param  list<ToolCall>  $actual
+     * @return list<string>
+     */
+    private function check(array $actual): array
     {
         $failures = $this->ordered ? $this->missingInOrder($actual) : $this->missing($actual);
         $names = array_map(fn (ToolCall $call) => $call->name, $actual);

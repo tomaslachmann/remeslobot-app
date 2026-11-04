@@ -5,6 +5,8 @@ namespace App\Domain\BusinessRegister\Drivers\Ares;
 use App\Domain\BusinessRegister\BusinessAddress;
 use App\Domain\BusinessRegister\Ico;
 use App\Domain\BusinessRegister\InvalidIco;
+use App\Domain\BusinessRegister\InvalidLegalForm;
+use App\Domain\BusinessRegister\LegalForm;
 use App\Domain\BusinessRegister\RegisteredBusiness;
 
 /**
@@ -41,11 +43,7 @@ final class AresSubject
         // Vlastní DIČ člena na doklad nepatří: bez DIČ skupiny zůstane DIČ prázdné a převzetí
         // odmítne akce (plátce bez DIČ).
         $group = self::string($registrations, 'stavZdrojeSkDph') === self::ACTIVE;
-        // Chybný kód z registru nebrání potvrzení ostatních údajů.
-        $legalForm = self::string($subject, 'pravniForma');
-        if ($legalForm !== null && preg_match('/^[0-9]{3}$/D', $legalForm) !== 1) {
-            $legalForm = null;
-        }
+        $legalForm = self::legalForm($subject);
 
         return new RegisteredBusiness(
             ico: $ico,
@@ -59,6 +57,21 @@ final class AresSubject
             legalFormName: AresCatalog::legalForm($legalForm),
             economicActivities: AresCatalog::activities($subject['czNace'] ?? null),
         );
+    }
+
+    /**
+     * Kód právní formy; chybný kód z registru se zahodí, aby nebránil potvrzení ostatních údajů.
+     *
+     * @param  array<mixed>  $subject
+     */
+    private static function legalForm(array $subject): ?LegalForm
+    {
+        $code = self::string($subject, 'pravniForma');
+        try {
+            return $code === null ? null : LegalForm::parse($code);
+        } catch (InvalidLegalForm) {
+            return null;
+        }
     }
 
     /**

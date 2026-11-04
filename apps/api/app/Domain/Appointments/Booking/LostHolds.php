@@ -4,12 +4,10 @@ namespace App\Domain\Appointments\Booking;
 
 use App\Domain\Appointments\Actions\ReleaseLostHold;
 use App\Domain\Appointments\Appointment;
-use App\Domain\Appointments\AppointmentDay;
 use App\Domain\Appointments\Calendar\StoredAppointments;
 use App\Domain\Appointments\Consumers\StaleQuestions;
 use App\Domain\Appointments\Parties\Party;
 use App\Domain\Calendar\AppointmentState;
-use App\Support\Time\TimeRange;
 
 /**
  * Podržení, která prohrála srážku s domluveným termínem: čekají na řemeslníka a překrývají jeho
@@ -25,7 +23,7 @@ final readonly class LostHolds
     public function of(Appointment $winner): array
     {
         return $winner->state === AppointmentState::Agreed
-            ? $this->appointments->heldIn($winner->worker_user_id, $this->ranges($winner), $this->except($winner))
+            ? $this->appointments->heldIn($winner->worker_user_id, $winner->parts(), $this->except($winner))
             : [];
     }
 
@@ -49,7 +47,7 @@ final readonly class LostHolds
      */
     public function pendingAgainst(Appointment $appointment): array
     {
-        return $this->appointments->pendingIn($appointment->worker_user_id, $this->ranges($appointment), $this->except($appointment));
+        return $this->appointments->pendingIn($appointment->worker_user_id, $appointment->parts(), $this->except($appointment));
     }
 
     /**
@@ -66,12 +64,6 @@ final readonly class LostHolds
     {
         return in_array($hold->id, $this->of($winner), true)
             || ($decider->decidesCollisions() && in_array($winner->id, $this->pendingAgainst($hold), true));
-    }
-
-    /** @return list<TimeRange> */
-    private function ranges(Appointment $appointment): array
-    {
-        return array_values($appointment->days()->get()->map(fn (AppointmentDay $day) => $day->during())->all());
     }
 
     /**

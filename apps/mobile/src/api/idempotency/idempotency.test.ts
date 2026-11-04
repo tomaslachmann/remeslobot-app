@@ -1,10 +1,14 @@
+import type { paths } from '@remeslobot/contracts';
 import { describe, expect, it } from 'vitest';
 import { fakeServer } from '../../testSupport/fakeServer';
 import { IDEMPOTENCY_HEADER } from './idempotencyMiddleware';
 import { IdempotentWrite } from './IdempotentWrite';
 import { uuidv7 } from './uuidv7';
 
-const sent = { status: 202, body: { expires_in: 600, resend_after: 60 } };
+type PhoneCodeSentBody = paths['/auth/phone/code']['post']['responses'][202]['content']['application/json'];
+
+/** Atrapa odpovědi podle kontraktu: typecheck ji shodí, když kontrakt přidá nebo změní pole. */
+const sent = { status: 202, body: { code_length: 6, expires_in: 600, resend_after: 60 } satisfies PhoneCodeSentBody };
 
 describe('idempotenční klíč', () => {
   it('každý požadavek nese klíč, i čtení', async () => {

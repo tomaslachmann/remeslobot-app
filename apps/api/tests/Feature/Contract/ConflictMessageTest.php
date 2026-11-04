@@ -3,7 +3,9 @@
 use App\Domain\Actions\Actions;
 use App\Domain\Actions\Actor;
 use App\Domain\Actions\Outcome;
+use App\Domain\Actions\Result;
 use App\Domain\Calendar\Actions\SetCalendarSettings;
+use App\Domain\Company\Actions\ConfirmCompanyDetails;
 use App\Domain\Company\Actions\RenameCompany;
 use App\Domain\Company\Company;
 use App\Http\Responses\ActionFailure;
@@ -50,4 +52,15 @@ it('konflikt nastavení kalendáře vrátí stejný obecný text', function () {
         ->and($result->reason)->toBe('Nastavení kalendáře má jinou verzi.')
         ->and($response->status())->toBe(409)
         ->and($response->getData(true))->toBe(CONFLICT_BODY);
+});
+
+it('přehrání 409 připouští jen přehrávaný konflikt akce s verzí', function () {
+    $response = ActionFailure::replayed(ConfirmCompanyDetails::class, new Result(Outcome::Conflict, 'id', replayed: true));
+
+    expect($response->getStatusCode())->toBe(409)
+        ->and($response->getData(true))->toBe(CONFLICT_BODY)
+        ->and(fn () => ActionFailure::replayed(ConfirmCompanyDetails::class, new Result(Outcome::Rejected, 'id', replayed: true)))
+        ->toThrow(LogicException::class)
+        ->and(fn () => ActionFailure::replayed(ConfirmCompanyDetails::class, new Result(Outcome::Conflict, 'id')))
+        ->toThrow(LogicException::class);
 });

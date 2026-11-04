@@ -1,0 +1,33 @@
+import type { IconName } from '../../icon/icons';
+import { colors, type ColorPair } from '../../theme';
+
+/** Popisek odznaku: konkrétní neprázdné slovo. Prázdný řetězec ani obecný `string` neprojde. */
+export type BadgeLabel<Label extends string> = string extends Label ? never : Label extends '' ? never : Label;
+
+/**
+ * Odznak: slovo, ikona před ním (nebo žádná) a podklad s textem. Stav má vždy slovo, nikdy
+ * jen barvu ani jen ikonu (8b, pravidlo 3).
+ */
+export type BadgeKind<Label extends string = string> = { readonly label: Label; readonly icon: IconName | null; readonly look: ColorPair };
+
+/** Nový druh odznaku; bez slova ho typová kontrola nepustí. */
+export function badgeKind<const Label extends string>(label: BadgeLabel<Label>, icon: IconName | null, look: ColorPair): BadgeKind<Label> {
+  return { label, icon, look };
+}
+
+/**
+ * Registr odznaků (návrh „Stavy a odznaky“). Barvy stavů z tokenů 8a: Zaplaceno je
+ * Hotovo (zelená), Čeká na tebe a Po splatnosti jsou Pozor (jantarová, 8a „chybí údaj, po
+ * splatnosti“; rozhodnutí zakladatele k #424). Koncept je neutrální Plocha, AI inkoust.
+ * Červená (Nevratné) zůstává pro dobropis, smazání a chybu. Ikony podle návrhu (13 b):
+ * check-circle, hodiny, výstražný trojúhelník a jiskra; Koncept ikonu nemá.
+ */
+export const badgeKinds = {
+  paid: badgeKind('Zaplaceno', 'checkCircle', colors.status.done),
+  waitingForYou: badgeKind('Čeká na tebe', 'clock', colors.status.attention),
+  overdue: badgeKind('Po splatnosti', 'warningTriangle', colors.status.attention),
+  draft: badgeKind('Koncept', null, { background: colors.fill.surface, foreground: colors.text.ink }),
+  ai: badgeKind('AI', 'sparkle', { background: colors.fill.ink, foreground: colors.text.onInk }),
+} as const;
+
+export type BadgeKindName = keyof typeof badgeKinds;

@@ -1,5 +1,11 @@
 <?php
 
+use App\Domain\Actions\Actions;
+use App\Domain\Actions\Actor;
+use App\Domain\Actions\IdempotencyKeyConflict;
+use App\Domain\Actions\Outcome;
+use App\Domain\Company\Actions\ConfirmCompanyDetails;
+use App\Domain\Company\Details\CompanyDetails;
 use App\Http\Middleware\RequireIdempotencyKey;
 use App\Support\Tenancy\CompanyContext;
 use App\Support\Tenancy\UserContext;
@@ -9,6 +15,7 @@ use Illuminate\Support\Facades\Route;
 use Illuminate\Support\Str;
 use Illuminate\Testing\TestResponse;
 use Symfony\Component\HttpFoundation\Response;
+use Tests\Support\Actions\InvocationRows;
 use Tests\Support\BusinessRegister\Businesses;
 use Tests\Support\BusinessRegister\CompanyDetailsApi;
 use Tests\Support\Contracts;
@@ -169,3 +176,46 @@ it('stejný klíč převzetí z registru s jiným IČO nebo verzí je odmítnut�
     'jiné IČO' => [['ico' => Businesses::LHOTA]],
     'jiná verze' => [['version' => 99]],
 ]);
+
+it('opakování konfliktu z registru vrátí původní 409 i při výpadku registru', function () {
+    $register = Businesses::fake();
+    $register->add(Businesses::praha(), Businesses::lhota());
+    $lookups = 0;
+    $register->onLookup(function () use (&$lookups) {
+        $lookups++;
+    });
+    $write = ['body' => ['ico' => Businesses::PRAHA, 'version' => 99]] + keyedWrite($this, 'details/from-register');
+    $key = (string) Str::uuid7();
+    $first = sendWrite($this, $write, IdempotencyKey::header($key))->assertStatus(409);
+    $register->unavailable();
+
+    $retry = sendWrite($this, $write, IdempotencyKey::header(strtoupper($key)));
+
+    $retry->assertStatus(409)->assertExactJson($first->json());
+    expect($lookups)->toBe(1)->and(writeInvocations($this, $key))->toBe(1);
+    Kontrakt::odpovida($retry, 'PUT', '/companies/{company}/details/from-register');
+    foreach ([['ico' => Businesses::LHOTA], ['version' => 100]] as $changed) {
+        sendWrite($this, ['body' => $changed + $write['body']] + $write, IdempotencyKey::header($key))
+            ->assertUnprocessable()->assertJsonPath('code', 'idempotency_key_reused');
+    }
+    expect($lookups)->toBe(1);
+});
+
+it('rozpracované převzetí nepřehraje a před dalším pokusem se ptá registru', function () {
+    $key = (string) Str::uuid7();
+    $register = Businesses::fake();
+    $register->add(Businesses::praha());
+    $action = new ConfirmCompanyDetails(CompanyDetails::fromRegister(Businesses::praha()), 1);
+    InvocationRows::insert(Actor::tradesman($this->company, $this->userId), $action, $key, Outcome::Pending);
+    $lookups = 0;
+    $register->onLookup(function () use (&$lookups) {
+        $lookups++;
+    });
+
+    sendWrite($this, keyedWrite($this, 'details/from-register'), IdempotencyKey::header($key))
+        ->assertUnprocessable()->assertJsonPath('code', 'idempotency_key_reused');
+    // API dá stejnou 422 i cizímu příkazu se stejným klíčem; rozpracovaný stejný příkaz pozná doména.
+    expect($lookups)->toBe(1)->and(writeInvocations($this, $key))->toBe(1)
+        ->and(fn () => app(Actions::class)->run(Actor::tradesman($this->company, $this->userId), $action, $key))
+        ->toThrow(IdempotencyKeyConflict::class, 'právě provádí');
+});

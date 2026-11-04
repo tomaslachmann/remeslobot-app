@@ -247,7 +247,7 @@
         "/companies/{company}/details/from-register": {
             "put": {
                 "operationId": "companies.details.from-register",
-                "description": "\u00dadaje server znovu na\u010dte z registru podle I\u010cO, z klienta je nep\u0159eb\u00edr\u00e1; na registr \u010dek\u00e1\nmimo transakci. Sm\u00ed jen vlastn\u00edk (`owner_required`, ov\u011b\u0159\u00ed se p\u0159ed dotazem do registru).\nSubjekt, kter\u00fd registr nevede, je odm\u00edtnut\u00ed `not_in_register`, zanikl\u00fd `business_ceased`\na registr, kter\u00fd neodpov\u00edd\u00e1, `register_unavailable`: pak zb\u00fdvaj\u00ed \u00fadaje \u0159e\u010den\u00e9 ru\u010dn\u011b.\nZastaral\u00e1 verze je 409. Opakov\u00e1n\u00ed hotov\u00e9ho po\u017eadavku se stejn\u00fdm `Idempotency-Key` (stejn\u00e9\nI\u010cO a verze) se registru nept\u00e1 a \u00fadaje znovu nezap\u00ed\u0161e; vr\u00e1t\u00ed aktu\u00e1ln\u00ed \u00fadaje firmy, kter\u00e9\nmezit\u00edm mohl zm\u011bnit jin\u00fd telefon.",
+                "description": "\u00dadaje server znovu na\u010dte z registru podle I\u010cO, z klienta je nep\u0159eb\u00edr\u00e1; na registr \u010dek\u00e1\nmimo transakci. Sm\u00ed jen vlastn\u00edk (`owner_required`, ov\u011b\u0159\u00ed se p\u0159ed dotazem do registru).\nSubjekt, kter\u00fd registr nevede, je odm\u00edtnut\u00ed `not_in_register`, zanikl\u00fd `business_ceased`\na registr, kter\u00fd neodpov\u00edd\u00e1, `register_unavailable`: pak zb\u00fdvaj\u00ed \u00fadaje \u0159e\u010den\u00e9 ru\u010dn\u011b.\nZastaral\u00e1 verze je 409. Opakov\u00e1n\u00ed hotov\u00e9ho po\u017eadavku se stejn\u00fdm `Idempotency-Key` (stejn\u00e9\nI\u010cO a verze) se registru nept\u00e1 a \u00fadaje znovu nezap\u00ed\u0161e; \u00fasp\u011b\u0161n\u00e9 vr\u00e1t\u00ed aktu\u00e1ln\u00ed \u00fadaje firmy,\nkter\u00e9 mezit\u00edm mohl zm\u011bnit jin\u00fd telefon, a konflikt vr\u00e1t\u00ed znovu 409.",
                 "summary": "Potvrd\u00ed \u00fadaje firmy podle subjektu, kter\u00fd \u0159emesln\u00edk vybral z registru",
                 "tags": [
                     "CompanyDetails"
@@ -953,7 +953,7 @@
         "/auth/phone/code": {
             "post": {
                 "operationId": "auth.phone.code",
-                "description": "Pro p\u0159ihl\u00e1\u0161en\u00ed i pro dopln\u011bn\u00ed telefonu (`/me/identities/phone`). Odpov\u011b\u010f neprozrad\u00ed,\njestli \u010d\u00edslo pat\u0159\u00ed existuj\u00edc\u00edmu u\u017eivateli.",
+                "description": "Pro p\u0159ihl\u00e1\u0161en\u00ed i pro dopln\u011bn\u00ed telefonu (`/me/identities/phone`). Odpov\u011b\u010f neprozrad\u00ed,\njestli \u010d\u00edslo pat\u0159\u00ed existuj\u00edc\u00edmu u\u017eivateli. `code_length` je po\u010det \u010d\u00edslic k\u00f3du, podle\nn\u011bj mobil vykresl\u00ed pol\u00ed\u010dka.",
                 "summary": "Po\u0161le k\u00f3d z SMS pro p\u0159ihl\u00e1\u0161en\u00ed \u010di registraci telefonem",
                 "tags": [
                     "PhoneCode"
@@ -976,6 +976,9 @@
                                 "schema": {
                                     "type": "object",
                                     "properties": {
+                                        "code_length": {
+                                            "type": "integer"
+                                        },
                                         "expires_in": {
                                             "type": "integer"
                                         },
@@ -984,6 +987,7 @@
                                         }
                                     },
                                     "required": [
+                                        "code_length",
                                         "expires_in",
                                         "resend_after"
                                     ]

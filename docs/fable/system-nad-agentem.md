@@ -43,7 +43,7 @@ Kontext skládá deterministická funkce `TurnContext::build(Actor, AssistantMod
 | 2 Sdílený systém | ústava parťáka („jsem AI“, nikdy nevymýšlí ceny ani termíny, ptá se řemeslníka, ne zákazníka), politika nedůvěryhodného obsahu, formát odpovědí a tvrzení | všechny firmy | soubor v repu, verzovaný |
 | 3 Režim | 10–30 řádků: co v tomto kanálu dělat a nedělat, rozpočet (stručnost, jeden nástroj na tah u zákazníka) | všechny firmy | soubor v repu |
 | 4 Firma | jméno parťáka, tykání/vykání, oslovení; profil (obor, plátce DPH, pracovní doba); **scénář** jako data (`Script::for(firma, člověk, kanál, teď)` z #28: potvrzené položky ceníku s `id`, volné časy zaměření s `id`, otázky oboru, šablony s `id`); kanonické věty aktivních pravidel a souhrn samostatnosti (jen v `tradesman` a `watcher`) | jedna firma | moduly Scénář, Ceník, Kalendář, Hlídač |
-| 5 Subjekt | člověk a jeho role, zakázka a stav, paměť k subjektu podle režimu (4.2), poslední zprávy místnosti jako JSON se zdrojem | ne | `MemoryRecall`, Místnost |
+| 5 Subjekt | člověk a jeho role, paměť k subjektu podle režimu (4.2), poslední zprávy místnosti jako JSON se zdrojem; zakázky a jejich stav model čte čtecími nástroji subjektu `open_jobs` a `job_status`, ne z kontextu (zakladatel 4. 11. 2026: „Zakázky jen nástrojem“, https://github.com/tomaslachmann/remeslobot-app/pull/440#issuecomment-6633297855) | ne | `MemoryRecall`, Místnost |
 | 6 Vstup | aktuální zpráva, diktát, událost; vždy v `tool_result`-stylu obalu `{source, received_at, body}`, pokud nejde od řemeslníka | ne | adaptér kanálu |
 
 Vrstvy 1–3 jsou identické napříč firmami, vrstva 4 napříč tahy jedné firmy. Identita parťáka (jméno, tykání) je v tomto návrhu ve vrstvě 4, protože se liší po firmách.

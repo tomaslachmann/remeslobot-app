@@ -18,7 +18,8 @@ final class PhoneCodeController extends Controller
      * Pošle kód z SMS pro přihlášení či registraci telefonem.
      *
      * Pro přihlášení i pro doplnění telefonu (`/me/identities/phone`). Odpověď neprozradí,
-     * jestli číslo patří existujícímu uživateli.
+     * jestli číslo patří existujícímu uživateli. `code_length` je počet číslic kódu, podle
+     * něj mobil vykreslí políčka.
      */
     public function __invoke(PhoneRequest $request, PhoneCodes $codes): JsonResponse
     {
@@ -29,6 +30,7 @@ final class PhoneCodeController extends Controller
         }
 
         return response()->json([
+            'code_length' => SignInSettings::positive('code.digits'),
             'expires_in' => SignInSettings::positive('code.valid_seconds'),
             'resend_after' => SignInSettings::positive('code.resend_seconds'),
         ], 202);

@@ -82,8 +82,8 @@ export interface paths {
          *     Subjekt, který registr nevede, je odmítnutí `not_in_register`, zaniklý `business_ceased`
          *     a registr, který neodpovídá, `register_unavailable`: pak zbývají údaje řečené ručně.
          *     Zastaralá verze je 409. Opakování hotového požadavku se stejným `Idempotency-Key` (stejné
-         *     IČO a verze) se registru neptá a údaje znovu nezapíše; vrátí aktuální údaje firmy, které
-         *     mezitím mohl změnit jiný telefon.
+         *     IČO a verze) se registru neptá a údaje znovu nezapíše; úspěšné vrátí aktuální údaje firmy,
+         *     které mezitím mohl změnit jiný telefon, a konflikt vrátí znovu 409.
          */
         put: operations["companies.details.from-register"];
         post?: never;
@@ -353,7 +353,8 @@ export interface paths {
         /**
          * Pošle kód z SMS pro přihlášení či registraci telefonem
          * @description Pro přihlášení i pro doplnění telefonu (`/me/identities/phone`). Odpověď neprozradí,
-         *     jestli číslo patří existujícímu uživateli.
+         *     jestli číslo patří existujícímu uživateli. `code_length` je počet číslic kódu, podle
+         *     něj mobil vykreslí políčka.
          */
         post: operations["auth.phone.code"];
         delete?: never;
@@ -1448,6 +1449,7 @@ export interface operations {
                 };
                 content: {
                     "application/json": {
+                        code_length: number;
                         expires_in: number;
                         resend_after: number;
                     };

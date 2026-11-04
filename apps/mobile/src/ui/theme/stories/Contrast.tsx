@@ -1,6 +1,6 @@
 import { ScrollView, StyleSheet, Text, View } from 'react-native';
-import { colors, contrastRatio, radii, spacing, typography } from '..';
-import { buttonTextPairs } from '../../button/buttonTextPairs';
+import { colors, contrastRatio, radii, spacing, textColorStyle, typography } from '..';
+import { buttonTextPairs } from '../../controls/button/buttonTextPairs';
 import { textPairs } from '../colors/textPairs';
 
 const pairs = [...textPairs, ...buttonTextPairs];
@@ -11,8 +11,8 @@ export function Contrast() {
     <ScrollView contentContainerStyle={styles.page}>
       {pairs.map((pair) => (
         <View key={pair.name} style={[styles.pair, { backgroundColor: pair.background }]}>
-          <Text style={[styles.label, { color: pair.foreground }]}>{pair.name}</Text>
-          <Text style={[styles.ratio, { color: pair.foreground }]}>{`${contrastRatio(pair.foreground, pair.background).toFixed(2)} : 1`}</Text>
+          <Text style={[styles.label, textColorStyle(pair.foreground)]}>{pair.name}</Text>
+          <Text style={[styles.ratio, textColorStyle(pair.foreground)]}>{`${contrastRatio(pair.foreground, pair.background).toFixed(2)} : 1`}</Text>
         </View>
       ))}
     </ScrollView>

@@ -37,7 +37,7 @@ final class InvocationLog
             throw new LogicException('Akce s idempotenčním klíčem musí být pojmenovaná třída.');
         }
 
-        $input = json_encode(get_object_vars($action), JSON_THROW_ON_ERROR);
+        $input = self::input($action);
         if ($actor->companyId !== null) {
             /** @var array<array-key, mixed> $decoded */
             $decoded = json_decode($input, true, flags: JSON_THROW_ON_ERROR);
@@ -91,6 +91,12 @@ final class InvocationLog
         return $id;
     }
 
+    /** Vstup příkazu, jak se ukládá do záznamu a porovnává při opakování: veřejné vlastnosti akce jako JSON. */
+    public static function input(Action $action): string
+    {
+        return json_encode(get_object_vars($action), JSON_THROW_ON_ERROR);
+    }
+
     /**
      * @param  array<string, mixed>  $data
      */
@@ -141,16 +147,15 @@ final class InvocationLog
 
         return $row !== null
             && $row->outcome === Outcome::Ok->value
-            && $row->command_type === $type
-            && self::sameActor($row, $actor)
+            && self::sameTypeAndActor($row, $type, $actor)
             ? self::resume($row)
             : null;
     }
 
     /**
-     * Úspěšný pokus s tímto klíčem, jehož uložený vstup obsahuje `$input` (JSON obsažení), nebo
-     * `null`, když klíč ještě nic úspěšně neprovedl. Klíč úspěšného příkazu jiného typu, aktéra
-     * nebo vstupu je `IdempotencyKeyConflict` jako při přehrání (viz `Actions::completedWith`).
+     * Konečný pokus (úspěch nebo konflikt verze), jehož vstup obsahuje `$input` (JSON obsažení),
+     * nebo `null`, pokud neexistuje nebo ještě není hotový. Jiný typ, aktér nebo vstup je `IdempotencyKeyConflict`
+     * jako při přehrání (viz `Actions::completedWith`).
      *
      * @param  class-string<Action>  $type
      * @param  array<string, mixed>  $input
@@ -158,11 +163,10 @@ final class InvocationLog
     public static function completedWith(Actor $actor, string $type, string $idempotencyKey, array $input): ?Result
     {
         $row = self::active($actor, $idempotencyKey);
-        if ($row === null || $row->outcome !== Outcome::Ok->value) {
+        if ($row === null || ! in_array($row->outcome, [Outcome::Ok->value, Outcome::Conflict->value], true)) {
             return null;
         }
-        $sameCommand = $row->command_type === $type
-            && self::sameActor($row, $actor)
+        $sameCommand = self::sameTypeAndActor($row, $type, $actor)
             && DB::scalar('select ?::jsonb @> ?::jsonb', [$row->input, json_encode($input, JSON_THROW_ON_ERROR)]) === true;
 
         return $sameCommand ? self::resume($row) : throw new IdempotencyKeyConflict('Idempotenční klíč už patří jinému příkazu.');
@@ -170,8 +174,7 @@ final class InvocationLog
 
     private static function assertSameCommand(stdClass $row, Actor $actor, Action $action, string $input): void
     {
-        $sameCommand = $row->command_type === $action::class
-            && self::sameActor($row, $actor)
+        $sameCommand = self::sameTypeAndActor($row, $action::class, $actor)
             && DB::scalar('select ?::jsonb = ?::jsonb', [$row->input, $input]) === true;
 
         if (! $sameCommand) {
@@ -179,9 +182,11 @@ final class InvocationLog
         }
     }
 
-    private static function sameActor(stdClass $row, Actor $actor): bool
+    /** @param class-string<Action> $type */
+    private static function sameTypeAndActor(stdClass $row, string $type, Actor $actor): bool
     {
-        return $row->actor_kind === $actor->kind->value
+        return $row->command_type === $type
+            && $row->actor_kind === $actor->kind->value
             && strtolower(is_string($row->actor_id) ? $row->actor_id : '') === strtolower($actor->id ?? '');
     }
 

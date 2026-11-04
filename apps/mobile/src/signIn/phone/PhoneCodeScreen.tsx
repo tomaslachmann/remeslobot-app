@@ -3,32 +3,35 @@ import { useCallback, useState } from 'react';
 import type { RequestKey } from '../../api/idempotency/RequestKey';
 import { useIdempotentWrite } from '../../api/idempotency/useIdempotentWrite';
 import { useServices } from '../../services/ServicesContext';
-import { Button } from '../../ui/button/Button';
+import { Button } from '../../ui/controls/button/Button';
 import { Screen } from '../../ui/screen/Screen';
-import { TextField } from '../../ui/field/TextField';
+import { CodeInput } from '../../ui/controls/codeInput/CodeInput';
 import { formatSeconds, useCountdown } from '../../ui/useCountdown';
 import type { PhonePurpose } from './purposes/PhonePurpose';
 import { findPhonePurpose } from './purposes/phonePurposes';
-import { requestPhoneCode } from './requestPhoneCode';
+import { requestPhoneCode, type SentPhoneCode } from './requestPhoneCode';
 
-type Props = { purposeName: string | undefined; phone: string; resendAfter: number; consentsRoute?: '/consents' };
+type Props = { purposeName: string | undefined; phone: string; sent: SentPhoneCode | undefined; consentsRoute?: '/consents' };
+type FormProps = Omit<Props, 'purposeName' | 'sent'> & { purpose: PhonePurpose; sent: SentPhoneCode };
 
 /**
  * Kód z SMS (iOS i Android ho nabídnou z klávesnice). Po přihlášení přepne aplikaci stav sezení,
- * nový uživatel bez souhlasů pokračuje na obrazovku souhlasů.
+ * nový uživatel bez souhlasů pokračuje na obrazovku souhlasů. Počet políček je počet číslic
+ * z odpovědi serveru na odeslání kódu (#438).
  */
-export function PhoneCodeScreen({ purposeName, ...props }: Props) {
+export function PhoneCodeScreen({ purposeName, sent, ...props }: Props) {
   const purpose = findPhonePurpose(purposeName);
 
-  return purpose === undefined ? null : <CodeForm purpose={purpose} {...props} />;
+  return purpose === undefined || sent === undefined ? null : <CodeForm purpose={purpose} sent={sent} {...props} />;
 }
 
-function CodeForm({ purpose, phone, resendAfter, consentsRoute }: Omit<Props, 'purposeName'> & { purpose: PhonePurpose }) {
+function CodeForm({ purpose, phone, sent, consentsRoute }: FormProps) {
   const router = useRouter();
   const services = useServices();
   const [code, setCode] = useState('');
+  const [codeLength, setCodeLength] = useState(sent.codeLength);
   const [error, setError] = useState<string | null>(null);
-  const { remaining, restart } = useCountdown(Number.isFinite(resendAfter) ? resendAfter : 0);
+  const { remaining, restart } = useCountdown(sent.resendAfter);
   const submitAction = useCallback(
     (key: RequestKey, entered: string) => purpose.submit(services, phone, entered, key),
     [purpose, services, phone],
@@ -47,7 +50,9 @@ function CodeForm({ purpose, phone, resendAfter, consentsRoute }: Omit<Props, 'p
   const sendAgain = async () => {
     setError(null);
     const outcome = await resend.run();
-    if (outcome.status === 'rejected') return setError(outcome.rejection.message);
+    // Číslo server přijal už při prvním kódu; kdyby ho teď odmítl, je to chyba obrazovky.
+    if (outcome.status !== 'sent') return setError(outcome.rejection.message);
+    setCodeLength(outcome.codeLength);
     restart(outcome.resendAfter);
   };
 
@@ -69,17 +74,14 @@ function CodeForm({ purpose, phone, resendAfter, consentsRoute }: Omit<Props, 'p
         </>
       }
     >
-      <TextField
-        label="Kód"
+      <CodeInput
+        label="Kód z SMS"
         value={code}
-        onChangeText={(value) => {
+        onChange={(value) => {
           setCode(value);
           submit.reset();
         }}
-        keyboardType="number-pad"
-        textContentType="oneTimeCode"
-        autoComplete="sms-otp"
-        maxLength={16}
+        length={codeLength}
         autoFocus
       />
     </Screen>

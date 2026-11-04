@@ -10,7 +10,7 @@ it('správný kód z SMS vydá token a založí firmu s uživatelem jako vlastn�
     $phone = '+420 777 123 456';
 
     $code = SignIns::requestCode($this, $phone);
-    $code->assertStatus(202)->assertExactJson(['expires_in' => 600, 'resend_after' => 60]);
+    $code->assertStatus(202)->assertExactJson(['code_length' => 6, 'expires_in' => 600, 'resend_after' => 60]);
     Kontrakt::odpovida($code, 'POST', '/auth/phone/code');
 
     $signIn = SignIns::withCode($this, $phone, SignIns::lastCode($phone), SignIns::CONSENTS);
@@ -32,6 +32,18 @@ it('správný kód z SMS vydá token a založí firmu s uživatelem jako vlastn�
             ->and(DB::table('user_consents')->orderBy('kind')->pluck('version', 'kind')->all())->toBe(['ai_assistant' => '2026-11-03.1', 'terms' => '2026-11-03.1'])
             ->and(DB::table('memberships')->pluck('state')->all())->toBe(['active']);
     });
+});
+
+it('odpověď na odeslání kódu nese počet číslic z nastavení a kód v SMS jich má právě tolik', function () {
+    config(['sign_in.code.digits' => 4]);
+    $phone = SignIns::freshPhone();
+
+    $code = SignIns::requestCode($this, $phone);
+
+    $code->assertStatus(202)->assertJsonPath('code_length', 4);
+    Kontrakt::odpovida($code, 'POST', '/auth/phone/code');
+    expect(SignIns::lastCode($phone))->toHaveLength(4);
+    SignIns::withCode($this, $phone, SignIns::lastCode($phone), SignIns::CONSENTS)->assertCreated();
 });
 
 it('existující uživatel se přihlásí bez souhlasů a druhá firma nevznikne', function () {

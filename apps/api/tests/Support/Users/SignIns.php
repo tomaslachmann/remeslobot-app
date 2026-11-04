@@ -67,7 +67,7 @@ final class SignIns
         Assert::assertInstanceOf(FakeSmsSender::class, $sms);
         $text = $sms->lastTo(PhoneNumbers::normalize($phone));
         Assert::assertIsString($text, 'Na číslo nepřišla SMS.');
-        Assert::assertSame(1, preg_match('/(\d{6})$/', $text, $code));
+        Assert::assertSame(1, preg_match('/(\d+)$/', $text, $code));
 
         return $code[1];
     }

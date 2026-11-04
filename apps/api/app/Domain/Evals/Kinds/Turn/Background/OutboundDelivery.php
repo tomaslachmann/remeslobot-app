@@ -40,7 +40,7 @@ final readonly class OutboundDelivery
         $moved = 0;
 
         foreach ($this->queued($world) as $message) {
-            self::at(self::due($message), fn () => $dispatcher->run($world->companyId, $message->id));
+            self::at($message->dueAt(), fn () => $dispatcher->run($world->companyId, $message->id));
             $after = $world->read(fn () => RoomMessage::query()->find($message->id));
 
             if ($after === null || $after->status !== OutboundStatus::Queued || self::heldUntil($after) !== self::heldUntil($message)) {
@@ -71,14 +71,6 @@ final readonly class OutboundDelivery
         return array_values($world->read(fn () => RoomMessage::query()
             ->where('direction', MessageDirection::Outbound)->where('status', OutboundStatus::Queued)
             ->orderBy('created_at')->orderBy('id')->get()->all()));
-    }
-
-    /** Kdy by zpráva odešla: konec okna na vrácení, nebo tichých hodin, které ji drží. */
-    private static function due(RoomMessage $message): ?CarbonImmutable
-    {
-        return $message->held_until !== null && ($message->dispatch_after === null || $message->held_until > $message->dispatch_after)
-            ? $message->held_until
-            : $message->dispatch_after;
     }
 
     private static function heldUntil(RoomMessage $message): ?string

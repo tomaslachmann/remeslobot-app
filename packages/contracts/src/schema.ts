@@ -466,6 +466,31 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/companies/{company}/rooms/{room}/messages/{message}/undo": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Vrátit: řemeslník zastaví čekající odchozí zprávu místnosti dřív, než odejde
+         * @description Platí pro každou zprávu, která čeká ve frontě (`status` `queued`, do kdy říká `undo_until`):
+         *     tu, kterou napsal sám, i schválenou odpověď parťáka. Odpověď je vrácená zpráva ve tvaru
+         *     historie se stavem `undone` a s textem, aby ho šlo opravit a poslat znovu; v historii už
+         *     není. Zprávu, kterou dispečer už vzal k odeslání, vrátit nejde (`already_dispatched`),
+         *     zprávu, která nečeká a neodejde, taky ne (`not_queued`). Zpráva jiné místnosti je 404.
+         *     Opakovaný požadavek se stejným `Idempotency-Key` vrátí totéž.
+         */
+        post: operations["companies.rooms.messages.undo"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/auth/{method}": {
         parameters: {
             query?: never;
@@ -840,6 +865,7 @@ export interface components {
             job_id: string | null;
             /** @enum {string|null} */
             status: "queued" | "undone" | "dispatching" | "sent" | "unknown" | "delivered" | "read" | "failed" | "withdrawn" | null;
+            undo_until: string | null;
             created_at: string;
         };
         /** RoomMessagesResource */
@@ -1721,6 +1747,44 @@ export interface operations {
         responses: {
             /** @description `RoomMessageResource` */
             201: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["RoomMessageResource"];
+                };
+            };
+            401: components["responses"]["AuthenticationException"];
+            404: components["responses"]["NotFoundHttpException"];
+            /** @description Neplatný vstup (`errors`) nebo odmítnutí s kódem (`code`). */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ValidationError"] | components["schemas"]["Rejection"];
+                };
+            };
+        };
+    };
+    "companies.rooms.messages.undo": {
+        parameters: {
+            query?: never;
+            header: {
+                /** @description UUIDv7 z telefonu, stejný pro každé opakování téže akce. Opakovaný požadavek se stejným klíčem akci neprovede znovu a vrátí původní výsledek. */
+                "Idempotency-Key": string;
+            };
+            path: {
+                company: string;
+                room: string;
+                message: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description `RoomMessageResource` */
+            200: {
                 headers: {
                     [name: string]: unknown;
                 };

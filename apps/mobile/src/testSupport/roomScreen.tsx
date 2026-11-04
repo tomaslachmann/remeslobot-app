@@ -45,6 +45,7 @@ export function message(author: RoomMessage['author_kind'], channel: string, bod
     body,
     job_id: job,
     status: customer ? null : 'sent',
+    undo_until: null,
     created_at: new Date(2026, 10, day, hour, minute).toISOString(),
   };
 }

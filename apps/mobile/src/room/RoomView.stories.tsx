@@ -32,8 +32,8 @@ function at(daysAgo: number, hour: number, minute: number): string {
   return day.toISOString();
 }
 
-const customer = { author_person_id: horakova, author_name: 'Jana Horáková', status: null };
-const nobody = { author_person_id: null, author_name: null, status: 'sent' } as const;
+const customer = { author_person_id: horakova, author_name: 'Jana Horáková', status: null, undo_until: null };
+const nobody = { author_person_id: null, author_name: null, status: 'sent', undo_until: null } as const;
 
 const messages: readonly RoomMessage[] = [
   { id: 'm1', author_kind: 'customer', ...customer, channel: 'storefront', body: 'Dobrý den, šedý vinyl by šel i do chodby?', job_id: floor, created_at: at(1, 9, 38) },
@@ -48,7 +48,7 @@ const statuses: readonly RoomMessage[] = [
   ...messages.slice(0, 2),
   { id: 's1', author_kind: 'tradesman', ...nobody, status: 'failed', channel: 'sms', body: 'V sobotu jsem tam v 8.', job_id: floor, created_at: at(1, 12, 10) },
   { id: 's2', author_kind: 'assistant', ...nobody, status: 'withdrawn', channel: 'sms', body: 'Posílám vám nabídku na koupelnu.', job_id: bathroom, created_at: at(0, 15, 30) },
-  { id: 's3', author_kind: 'tradesman', ...nobody, status: 'queued', channel: 'sms', body: 'Zítra se ozvu.', job_id: bathroom, created_at: at(0, 15, 40) },
+  { id: 's3', author_kind: 'tradesman', ...nobody, status: 'queued', undo_until: at(0, 15, 41), channel: 'sms', body: 'Zítra se ozvu.', job_id: bathroom, created_at: at(0, 15, 40) },
   { id: 's4', author_kind: 'assistant', ...nobody, status: 'unknown', channel: 'sms', body: 'Potvrzuju sobotu v 8.', job_id: floor, created_at: at(0, 15, 45) },
 ];
 

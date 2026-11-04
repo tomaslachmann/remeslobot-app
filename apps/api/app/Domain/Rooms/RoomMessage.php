@@ -77,6 +77,17 @@ final class RoomMessage extends Model
         return $this->belongsTo(Person::class, 'author_person_id');
     }
 
+    /**
+     * Nejdřívější okamžik, kdy smí dispečer odchozí zprávu vzít k odeslání: konec okna na
+     * vrácení, nebo tichých hodin, které ji drží, podle toho, co je později. Příchozí zpráva ho nemá.
+     */
+    public function dueAt(): ?CarbonImmutable
+    {
+        return $this->held_until !== null && ($this->dispatch_after === null || $this->held_until > $this->dispatch_after)
+            ? $this->held_until
+            : $this->dispatch_after;
+    }
+
     protected function casts(): array
     {
         return [

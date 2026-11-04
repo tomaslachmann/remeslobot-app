@@ -699,6 +699,18 @@ export interface components {
                 "application/json": components["schemas"]["Rejection"];
             };
         };
+        /** @description Unauthenticated */
+        AuthenticationException: {
+            headers: {
+                [name: string]: unknown;
+            };
+            content: {
+                "application/json": {
+                    /** @description Error overview. */
+                    message: string;
+                };
+            };
+        };
         /** @description Not found */
         ModelNotFoundException: {
             headers: {
@@ -755,6 +767,8 @@ export interface operations {
                     "application/json": components["schemas"]["LookupResource"];
                 };
             };
+            401: components["responses"]["AuthenticationException"];
+            404: components["responses"]["NotFoundHttpException"];
             /** @description Neplatný vstup (`errors`) nebo odmítnutí s kódem (`code`). */
             422: {
                 headers: {
@@ -787,6 +801,8 @@ export interface operations {
                     "application/json": components["schemas"]["CompanyMembershipResource"];
                 };
             };
+            401: components["responses"]["AuthenticationException"];
+            404: components["responses"]["NotFoundHttpException"];
         };
     };
     "companies.details.show": {
@@ -809,6 +825,8 @@ export interface operations {
                     "application/json": components["schemas"]["CompanyDetailsResource"];
                 };
             };
+            401: components["responses"]["AuthenticationException"];
+            404: components["responses"]["NotFoundHttpException"];
         };
     };
     "companies.details.update": {
@@ -835,6 +853,8 @@ export interface operations {
                     "application/json": components["schemas"]["CompanyDetailsResource"];
                 };
             };
+            401: components["responses"]["AuthenticationException"];
+            404: components["responses"]["NotFoundHttpException"];
             /** @description Odmítnutí s kódem (`code`). */
             409: {
                 headers: {
@@ -879,6 +899,8 @@ export interface operations {
                     "application/json": components["schemas"]["CompanyDetailsResource"];
                 };
             };
+            401: components["responses"]["AuthenticationException"];
+            404: components["responses"]["NotFoundHttpException"];
             /** @description Odmítnutí s kódem (`code`). */
             409: {
                 headers: {
@@ -922,6 +944,8 @@ export interface operations {
                     "application/json": components["schemas"]["ConversationDayResource"];
                 };
             };
+            401: components["responses"]["AuthenticationException"];
+            404: components["responses"]["NotFoundHttpException"];
             422: components["responses"]["ValidationException"];
         };
     };
@@ -948,6 +972,8 @@ export interface operations {
                     "application/json": components["schemas"]["ConversationEntriesResource"];
                 };
             };
+            401: components["responses"]["AuthenticationException"];
+            404: components["responses"]["NotFoundHttpException"];
             422: components["responses"]["ValidationException"];
         };
     };
@@ -976,6 +1002,8 @@ export interface operations {
                     "application/json": components["schemas"]["ConversationEntryResource"];
                 };
             };
+            401: components["responses"]["AuthenticationException"];
+            404: components["responses"]["NotFoundHttpException"];
             /** @description Neplatný vstup (`errors`) nebo odmítnutí s kódem (`code`). */
             422: {
                 headers: {
@@ -1012,6 +1040,7 @@ export interface operations {
                     };
                 };
             };
+            401: components["responses"]["AuthenticationException"];
             404: components["responses"]["NotFoundHttpException"];
             422: components["responses"]["ValidationException"];
         };
@@ -1036,6 +1065,7 @@ export interface operations {
                 };
                 content?: never;
             };
+            401: components["responses"]["AuthenticationException"];
             /** @description Neplatný vstup (`errors`) nebo odmítnutí s kódem (`code`). */
             422: {
                 headers: {
@@ -1114,6 +1144,7 @@ export interface operations {
                     };
                 };
             };
+            401: components["responses"]["AuthenticationException"];
             404: components["responses"]["ModelNotFoundException"];
         };
     };
@@ -1139,6 +1170,7 @@ export interface operations {
                 };
                 content?: never;
             };
+            401: components["responses"]["AuthenticationException"];
             /** @description Odmítnutí s kódem (`code`). */
             409: {
                 headers: {
@@ -1306,6 +1338,7 @@ export interface operations {
                 };
                 content?: never;
             };
+            401: components["responses"]["AuthenticationException"];
         };
     };
 }

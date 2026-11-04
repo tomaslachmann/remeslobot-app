@@ -1,10 +1,11 @@
 <?php
 
+use App\Http\OpenApi\MiddlewareResponses;
 use App\Http\OpenApi\Names\RegistryNamesToSchema;
 use App\Http\OpenApi\RejectionResponses;
 use App\Http\OpenApi\Rejections\ValidationErrorResponse;
+use App\Http\OpenApi\Security\BearerTokenSecurity;
 use Dedoc\Scramble\Http\Middleware\RestrictedDocsAccess;
-use Dedoc\Scramble\SecurityDocumentation\MiddlewareAuthSecurityStrategy;
 
 return [
     /*
@@ -162,7 +163,7 @@ return [
         RestrictedDocsAccess::class,
     ],
 
-    'extensions' => [RejectionResponses::class, ValidationErrorResponse::class, RegistryNamesToSchema::class],
+    'extensions' => [MiddlewareResponses::class, RejectionResponses::class, ValidationErrorResponse::class, RegistryNamesToSchema::class],
 
     /*
      * Automatically document API security (OpenAPI `security` / `securitySchemes`) based on route
@@ -187,6 +188,7 @@ return [
      * ],
      */
     // 'security_strategy' => \Dedoc\Scramble\SecurityDocumentation\MiddlewareAuthSecurityStrategy::class,
-    // Bearer token mobilu (#13) na routách s middlewarem `user`; ostatní jsou veřejné.
-    'security_strategy' => [MiddlewareAuthSecurityStrategy::class, ['middleware' => ['user']]],
+    // Bearer token mobilu (#13) na routách, které middleware odmítne neplatným tokenem (401);
+    // ostatní jsou veřejné.
+    'security_strategy' => BearerTokenSecurity::class,
 ];

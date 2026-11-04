@@ -37,6 +37,13 @@ final class RiskTool implements TurnTool
     public static ?string $claims = null;
 
     /**
+     * Režimy nástroje místo výchozích (zákazník a řemeslník); `register()` je vynuluje.
+     *
+     * @var list<AssistantMode>|null
+     */
+    public static ?array $modes = null;
+
+    /**
      * @param  class-string<Action>  $action
      */
     public function __construct(
@@ -59,6 +66,7 @@ final class RiskTool implements TurnTool
         RiskActions::$executed = [];
         self::$person = null;
         self::$claims = null;
+        self::$modes = null;
     }
 
     public function name(): string
@@ -88,7 +96,7 @@ final class RiskTool implements TurnTool
 
     public function modes(): array
     {
-        return [AssistantMode::Customer, AssistantMode::Tradesman];
+        return self::$modes ?? [AssistantMode::Customer, AssistantMode::Tradesman];
     }
 
     public function run(ToolCall $call, ToolRun $run): ToolOutcome

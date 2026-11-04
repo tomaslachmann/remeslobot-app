@@ -87,6 +87,21 @@ it('po odmítnutí se další sloupec neptá: nástroj mimo režim nic nenačte'
         ->and(GrantedAreas::$asked)->toBe([]);
 });
 
+it('nástroj, který režim tahu nemá, brána odmítne dřív, než se zeptá na povolení', function () {
+    GrantedAreas::install(true);
+    TestGateStep::register(StepVerdict::pass());
+    RiskTool::$modes = [AssistantMode::Customer];
+    $a = Firmy::vytvor('Hájek instalatérství');
+
+    $model = tableTurn($a, 'commit');
+
+    expect(array_column(tableVerdicts($a), 'gate_decision'))->toBe(['reject'])
+        ->and(json_encode($model->prompts()[1]->messages, JSON_UNESCAPED_UNICODE))->toContain('Nástroj commit tu nemáš.')
+        ->and(TestGateStep::$asked)->toBe([])
+        ->and(GrantedAreas::$asked)->toBe([])
+        ->and(RiskActions::$executed)->toBe([]);
+});
+
 it('odmítnutí sloupce dostane model jako důvod', function () {
     TestGateStep::register(StepVerdict::reject('Tohle je mimo scénář, předej to řemeslníkovi.'));
     $a = Firmy::vytvor('Hájek instalatérství');

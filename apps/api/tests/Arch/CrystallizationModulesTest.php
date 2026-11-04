@@ -1,9 +1,11 @@
 <?php
 
-use App\Domain\Crystallization\Sentences\SentenceKind;
-use App\Domain\Crystallization\Values\ValueKind;
+use App\Domain\Crystallization\CrystallizationServiceProvider;
+use App\Domain\Crystallization\Sentences\SentenceKinds;
+use App\Domain\Crystallization\Values\ValueKinds;
 use Tests\Support\Arch\PhpFiles;
 use Tests\Support\Arch\RegistryModules;
+use Tests\TestCase;
 
 /*
  * Druhy vět, druhy hodnot slotu a pravidla nad hodnotou jsou moduly v registrech (ADR 0042,
@@ -12,6 +14,8 @@ use Tests\Support\Arch\RegistryModules;
  * který je registruje. Porozumění řeči dělá model: v kódu krystalizace není regex ani slovník nad
  * přepisem (ADR 0041).
  */
+uses(TestCase::class);
+
 const CRYSTALLIZATION_DIR = 'app/Domain/Crystallization';
 
 /** Složky s moduly v podsložkách; `Rules/<Pole>/` jsou pravidla, která znají pole hodnot. */
@@ -25,7 +29,8 @@ const CRYSTALLIZATION_REGISTRIES = ['Sentences', 'Values', 'Rules'];
 function crystallizationBranchRules(): array
 {
     $sentence = '(sentenceKind|sentence_kind[\'"]\]|->name\(\))';
-    $value = '[\'"]kind[\'"]\s*[\])]';
+    // `'kind']` nebo `'kind')`, případně v závorce s `??` (`($data['kind'] ?? null) === …`).
+    $value = '[\'"]kind[\'"]\s*[\])](\s*\?\?[^)]*\))?';
 
     return [
         'match nebo switch nad druhem věty' => "~(match|switch)\\s*\\([^)]*{$sentence}~",
@@ -36,6 +41,7 @@ function crystallizationBranchRules(): array
         'instanceof modulu' => '~instanceof\s+[A-Za-z]+Sentence\b~',
         'druh hodnoty porovnaný s hodnotou' => "~{$value}\\s*[!=]==?~",
         'hodnota porovnaná s druhem hodnoty' => "~[\'\"]\\s*[!=]==?\\s*[^;&|?]*[\'\"]kind[\'\"]~",
+        'funkce nad druhem hodnoty' => '~\b(str_starts_with|str_ends_with|str_contains|substr|strn?cmp|strn?casecmp|stri?pos|strstr)\s*\([^,;]*[\'"]kind[\'"]~',
         'match nebo switch nad druhem hodnoty' => '~(match|switch)\s*\([^)]*[\'"]kind[\'"]~',
         'druh hodnoty v pevném seznamu' => '~\bin_array\s*\([^,]*[\'"]kind[\'"][^,]*,\s*\[~',
         'tabulka podle druhu hodnoty' => '~[\w\])]\s*\[[^\]]*[\'"]kind[\'"]\s*\)~',
@@ -55,29 +61,31 @@ function crystallizationBranches(string $code): array
 }
 
 /**
- * Je soubor modul? Modul je jen instancovatelná třída, která implementuje rozhraní druhu věty
- * nebo druhu hodnoty (registrují se pod `SENTENCE_KINDS` a `VALUE_KINDS`). Všechno ostatní,
- * i pomocné třídy v podsložce modulu, společný základ a pravidla nad hodnotou, je jádro.
+ * Třídy modulů: jen druhy vět a druhy hodnot registrované pod `SENTENCE_KINDS` a `VALUE_KINDS`.
+ * Všechno ostatní, i třída s rozhraním modulu mimo registr, pomocné třídy v podsložce modulu,
+ * společný základ a pravidla nad hodnotou, je jádro.
+ *
+ * @return list<class-string>
  */
+function crystallizationModules(): array
+{
+    $registered = [
+        ...app()->tagged(CrystallizationServiceProvider::SENTENCE_KINDS),
+        ...app()->tagged(CrystallizationServiceProvider::VALUE_KINDS),
+    ];
+
+    return array_map(fn (object $module) => $module::class, $registered);
+}
+
 function crystallizationIsModule(string $path): bool
 {
-    $class = PhpFiles::classOf($path);
-
-    if (! class_exists($class)) {
-        return false;
-    }
-
-    $reflection = new ReflectionClass($class);
-
-    return $reflection->isInstantiable()
-        && ($reflection->implementsInterface(SentenceKind::class) || $reflection->implementsInterface(ValueKind::class));
+    return in_array(PhpFiles::classOf($path), crystallizationModules(), true);
 }
 
 /**
  * Pole hodnot a řádků, která se jmenují stejně jako druh hodnoty nebo druh věty (`day`, `time`,
- * `item`…).
- * Jsou to klíče strukturovaných dat, ne větvení podle druhu; jiný literál v těchto souborech
- * test dál chytí.
+ * `item`…). V těchto souborech je jméno povolené jen jako klíč strukturovaných dat (`['day']`,
+ * `'day' =>`); porovnání s ním nebo jiný výskyt test dál chytí, stejně jako větvení.
  *
  * @var array<string, list<string>>
  */
@@ -91,65 +99,40 @@ const CRYSTALLIZATION_FIELD_NAMES = [
  * Porušení v souborech jádra (cesta => kód): větvení podle druhu a jména druhů vět či hodnot.
  *
  * @param  array<string, string>  $files
- * @param  list<string>  $sentences  jména druhů vět
- * @param  list<string>  $values  jména druhů hodnot
- * @return list<string> `soubor: pravidlo`
+ * @return list<string> `soubor: pravidlo` nebo `soubor: jméno`
  */
-function crystallizationCoreViolations(array $files, array $sentences, array $values): array
+function crystallizationCoreViolations(array $files): array
 {
+    $core = array_filter($files, fn (string $path) => ! crystallizationIsModule($path), ARRAY_FILTER_USE_KEY);
     $violations = [];
 
-    foreach ($files as $path => $code) {
-        if (crystallizationIsModule($path)) {
-            continue;
-        }
-
+    foreach ($core as $path => $code) {
         foreach (crystallizationBranches($code) as $rule) {
             $violations[] = "{$path}: {$rule}";
         }
-
-        foreach (array_diff(array_unique([...$sentences, ...$values]), CRYSTALLIZATION_FIELD_NAMES[$path] ?? []) as $name) {
-            if (str_contains($code, "'{$name}'") || str_contains($code, "\"{$name}\"")) {
-                $violations[] = "{$path}: {$name}";
-            }
-        }
     }
 
-    return $violations;
+    $names = array_values(array_unique([...app(SentenceKinds::class)->names(), ...app(ValueKinds::class)->names()]));
+
+    return [...$violations, ...RegistryModules::literalsIn($core, $names, CRYSTALLIZATION_FIELD_NAMES)];
 }
 
-/** @return array{list<string>, list<string>} jména modulů druhů vět a druhů hodnot */
-function crystallizationNames(): array
-{
-    $names = [SentenceKind::class => [], ValueKind::class => []];
-
-    foreach (array_keys(PhpFiles::under(CRYSTALLIZATION_DIR)) as $path) {
-        if (crystallizationIsModule($path)) {
-            $module = (new ReflectionClass(PhpFiles::classOf($path)))->newInstanceWithoutConstructor();
-            $names[$module instanceof SentenceKind ? SentenceKind::class : ValueKind::class][] = $module->name();
-        }
-    }
-
-    return [$names[SentenceKind::class], $names[ValueKind::class]];
-}
-
-test('moduly jsou jen druhy vět a druhy hodnot; společný základ a pomocné třídy jsou jádro', function () {
+test('moduly jsou jen registrované druhy vět a hodnot; rozhraní bez registrace modul nedělá', function () {
     expect(crystallizationIsModule(CRYSTALLIZATION_DIR.'/Sentences/Invoice/InvoiceSentence.php'))->toBeTrue()
         ->and(crystallizationIsModule(CRYSTALLIZATION_DIR.'/Values/Person/PersonValue.php'))->toBeTrue()
         ->and(crystallizationIsModule(CRYSTALLIZATION_DIR.'/Sentences/Shared/RuledSentence.php'))->toBeFalse()
-        ->and(crystallizationIsModule(CRYSTALLIZATION_DIR.'/Rules/Time/AppointmentTime.php'))->toBeFalse();
+        ->and(crystallizationIsModule(CRYSTALLIZATION_DIR.'/Rules/Time/AppointmentTime.php'))->toBeFalse()
+        // Implementuje SentenceKind, ale registrovaná není.
+        ->and(crystallizationIsModule('tests/Support/Crystallization/FakeSentenceKind.php'))->toBeFalse();
 });
 
 test('jádro krystalizace se nevětví podle druhu a nezná jména druhů vět ani druhů hodnot', function () {
-    [$sentences, $values] = crystallizationNames();
-
-    expect($sentences)->toContain('invoice', 'item', 'appointment')
-        ->and($values)->toContain('person', 'new_person', 'item', 'free_item', 'number', 'unit', 'price', 'time', 'day', 'appointment_kind', 'text', 'clear')
-        ->and(crystallizationCoreViolations(PhpFiles::under(CRYSTALLIZATION_DIR), $sentences, $values))->toBe([]);
+    expect(app(SentenceKinds::class)->names())->toBe(['invoice', 'item', 'appointment'])
+        ->and(app(ValueKinds::class)->names())->toContain('person', 'new_person', 'item', 'free_item', 'number', 'unit', 'price', 'time', 'day', 'appointment_kind', 'text', 'clear')
+        ->and(crystallizationCoreViolations(PhpFiles::under(CRYSTALLIZATION_DIR)))->toBe([]);
 });
 
 test('pomocná třída s name() mimo registr modulem není a větvení v ní test chytí', function () {
-    [$sentences, $values] = crystallizationNames();
     $probe = <<<'PHP'
         <?php
         namespace App\Domain\Crystallization\Sentences\Common;
@@ -164,10 +147,22 @@ test('pomocná třída s name() mimo registr modulem není a větvení v ní tes
         }
         PHP;
 
-    expect(crystallizationCoreViolations([CRYSTALLIZATION_DIR.'/Sentences/Common/KindSwitch.php' => $probe], $sentences, $values))->toBe([
+    expect(crystallizationCoreViolations([CRYSTALLIZATION_DIR.'/Sentences/Common/KindSwitch.php' => $probe]))->toBe([
         CRYSTALLIZATION_DIR.'/Sentences/Common/KindSwitch.php: druh věty porovnaný s hodnotou',
         CRYSTALLIZATION_DIR.'/Sentences/Common/KindSwitch.php: invoice',
     ]);
+});
+
+test('jméno pole s výjimkou smí jen na pozici klíče; porovnání s ním test chytí', function () {
+    $path = 'app/Domain/Crystallization/Rules/Time/AppointmentTime.php';
+    $keys = "<?php \$day = \$value->data['day'] ?? null; \$value = new SlotValue([\"day\" => \$day]);";
+    $compared = $keys." if ((\$value->data['kind'] ?? null) === 'day') { return true; }";
+
+    expect(crystallizationCoreViolations([$path => $keys]))->toBe([])
+        ->and(crystallizationCoreViolations([$path => $compared]))->toBe([
+            "{$path}: druh hodnoty porovnaný s hodnotou",
+            "{$path}: day",
+        ]);
 });
 
 test('jádro krystalizace neodkazuje na třídy modulů, jen na jejich rozhraní a registry', function () {
@@ -191,6 +186,10 @@ test('vzory větvení chytí větvení podle druhu', function (string $code) {
     'match nad druhem hodnoty' => ['return match ($data[\'kind\']) { \'time\' => 1 };'],
     'druh hodnoty v pevném seznamu' => ['if (in_array($data[\'kind\'], [\'time\', \'day\'], true)) {}'],
     'tabulka podle druhu hodnoty' => ['$rule = self::RULES[OutputFields::string($data, \'kind\')];'],
+    'F1: druh hodnoty přes ?? porovnaný' => ['if (($value->data[\'kind\'] ?? null) === \'day\') { return true; }'],
+    'F2: neznámé jméno druhu přes ??' => ['if (($value->data[\'kind\'] ?? null) === \'zzz\') {}'],
+    'F3: jméno porovnané s druhem přes ??' => ['if (\'time\' === ($value->data[\'kind\'] ?? null)) {}'],
+    'F4: předpona druhu hodnoty' => ['$new = str_starts_with($change->value?->data[\'kind\'] ?? \'\', \'new_\');'],
 ]);
 
 test('vzory větvení nechají práci přes registr a definici slotů', function (string $code) {

@@ -47,17 +47,42 @@ final class RegistryModules
      */
     public static function literalsInCore(string $dir, array $registries, array $names): array
     {
+        return self::literalsIn(self::coreFiles($dir, $registries), $names);
+    }
+
+    /**
+     * Soubory jádra (cesta => kód, jádro vybírá volající), které znají jméno modulu jako hodnotu
+     * v kódu. `$keys` povolí jménu v daném souboru jen pozici klíče strukturovaných dat
+     * (`['day']`, `'day' =>`), když se pole jmenuje stejně jako modul; jinde ho test chytí.
+     *
+     * @param  array<string, string>  $files
+     * @param  list<string>  $names
+     * @param  array<string, list<string>>  $keys  cesta => jména povolená jako klíč
+     * @return list<string> `soubor: jméno`
+     */
+    public static function literalsIn(array $files, array $names, array $keys = []): array
+    {
         $violations = [];
 
-        foreach (self::coreFiles($dir, $registries) as $path => $code) {
+        foreach ($files as $path => $code) {
             foreach ($names as $name) {
-                if (str_contains($code, "'{$name}'") || str_contains($code, "\"{$name}\"")) {
+                $rest = in_array($name, $keys[$path] ?? [], true) ? self::withoutKey($code, $name) : $code;
+
+                if (str_contains($rest, "'{$name}'") || str_contains($rest, "\"{$name}\"")) {
                     $violations[] = "{$path}: {$name}";
                 }
             }
         }
 
         return $violations;
+    }
+
+    /** Kód bez výskytů `$name` na pozici klíče: index `['day']` a klíč pole `'day' =>`. */
+    private static function withoutKey(string $code, string $name): string
+    {
+        $quoted = fn (int $group) => "(['\"])".preg_quote($name, '~')."\\{$group}";
+
+        return (string) preg_replace('~\[\s*'.$quoted(1).'\s*\]|'.$quoted(2).'\s*=>~', '', $code);
     }
 
     /**

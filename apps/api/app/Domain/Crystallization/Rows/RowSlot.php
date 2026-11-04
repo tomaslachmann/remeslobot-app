@@ -9,7 +9,7 @@ use App\Domain\Crystallization\Block;
  * tvar klíče zná jen jádro; klíč je strukturovaný identifikátor, ne přirozený jazyk.
  *
  * - `rows[<row_id>].<pole>`: řádek, který blok zná; `row_id` přiděluje kód ({@see Block}).
- * - `new_rows[<tmp_id>].<pole>`: řádek, který vzniká v tomtéž okně (`novy_radek`); `tmp_id`
+ * - `new_rows[<tmp_id>].<pole>`: řádek, který vzniká v tomtéž okně (`new_rows`); `tmp_id`
  *   dal model a jádro ho v okně přeloží na přidělený `row_id` ({@see WindowRows}).
  */
 final class RowSlot
@@ -46,6 +46,15 @@ final class RowSlot
     public static function tmpId(string $key): ?string
     {
         return self::parse(self::NEW_ROW_PREFIX, $key)[0] ?? null;
+    }
+
+    /**
+     * Pole řádku, do kterého slot patří (`rows[r1].quantity` → `quantity`, stejně u `new_rows`);
+     * `null` u slotu mimo řádky. Poškozený klíč řádku vrátí prázdné pole, které žádný druh věty nemá.
+     */
+    public static function field(string $key): ?string
+    {
+        return (self::parse(self::ROW_PREFIX, $key) ?? self::parse(self::NEW_ROW_PREFIX, $key))[1] ?? null;
     }
 
     /** Klíč téhož pole jako `$newRowKey`, ale v řádku s přiděleným `$rowId`. */

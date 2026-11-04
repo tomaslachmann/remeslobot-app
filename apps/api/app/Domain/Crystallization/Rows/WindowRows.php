@@ -53,6 +53,26 @@ final readonly class WindowRows
     }
 
     /**
+     * Nové řádky okna u druhu věty, který řádky nemá: řádek nevznikne (`row_id` se nepřidělí)
+     * a jeho hodnoty se zahodí pod klíčem `new_rows[<tmp_id>].<pole>`.
+     *
+     * @param  list<NewRow>  $newRows
+     * @return list<DiscardedEntry>
+     */
+    public static function rowless(array $newRows): array
+    {
+        $discarded = [];
+
+        foreach ($newRows as $row) {
+            foreach (array_keys($row->values) as $field) {
+                $discarded[] = new DiscardedEntry(RowSlot::newRowKey($row->tmpId, (string) $field), DiscardReason::UnknownSlot);
+            }
+        }
+
+        return $discarded;
+    }
+
+    /**
      * Položky delty s klíči přeloženými na řádky bloku a zahozené položky, jedna na klíč.
      *
      * @return array{Delta, list<DiscardedEntry>}

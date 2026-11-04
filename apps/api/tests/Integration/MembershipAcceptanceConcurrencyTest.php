@@ -41,7 +41,7 @@ it('souběžné přijetí stejného pozvání zapíše jedinou událost', functi
 
     foreach ($processes as $process) {
         $process->wait();
-        expect($process->isSuccessful())->toBeTrue($process->getErrorOutput());
+        expect($process->isSuccessful())->toBeTrue(AppProcess::output($process));
     }
     expect($owner->table('memberships')->where('id', $membershipId)->value('state'))->toBe('active')
         ->and($owner->table('domain_events')->where('aggregate_id', $membershipId)->where('type', 'member.accepted')->count())->toBe(1);

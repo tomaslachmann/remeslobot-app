@@ -45,7 +45,7 @@ function raceAppointments(Appointments $scene, array $commands): array
     $outcomes = [];
     foreach ($processes as $process) {
         $process->wait();
-        expect($process->isSuccessful())->toBeTrue($process->getErrorOutput());
+        expect($process->isSuccessful())->toBeTrue(AppProcess::output($process));
         $outcomes[] = trim($process->getOutput());
     }
     sort($outcomes);

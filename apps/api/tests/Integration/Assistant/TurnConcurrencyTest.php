@@ -36,7 +36,7 @@ it('dva joby jedné místnosti v souběžných workerech: druhý počká ve fron
 
         // Druhý worker vezme druhý job, zámek místnosti nedostane a job vrátí do fronty.
         $second = AssistantWorker::run('turn-second', 'idle');
-        expect($second->isSuccessful())->toBeTrue($second->getErrorOutput())
+        expect($second->isSuccessful())->toBeTrue(AppProcess::output($second))
             ->and($queue()->count())->toBe(2)
             ->and($queue()->whereNull('reserved_at')->value('attempts'))->toBe(1)
             ->and(Turns::all($a))->toHaveCount(1);
@@ -46,7 +46,7 @@ it('dva joby jedné místnosti v souběžných workerech: druhý počká ve fron
     $first->wait();
     [$turn] = Turns::all($a);
 
-    expect($first->isSuccessful())->toBeTrue($first->getErrorOutput())
+    expect($first->isSuccessful())->toBeTrue(AppProcess::output($first))
         ->and($turn->state)->toBe('done')
         ->and(ModelCallRecords::questions(ModelCallRecords::all()))->toHaveCount(1)
         ->and(ModelCallRecords::questions(ModelCallRecords::all())[0])->toContain('Kape mi baterie.')->toContain('kohoutek')
@@ -56,7 +56,7 @@ it('dva joby jedné místnosti v souběžných workerech: druhý počká ve fron
     $queue()->update(['available_at' => time()]);
     $last = AssistantWorker::run('turn-last', 'idle');
 
-    expect($last->isSuccessful())->toBeTrue($last->getErrorOutput())
+    expect($last->isSuccessful())->toBeTrue(AppProcess::output($last))
         ->and($queue()->count())->toBe(0)
         ->and(Turns::all($a))->toHaveCount(1)
         ->and(Turns::outbound($a, $room))->toHaveCount(1)

@@ -25,6 +25,12 @@ final class NoteTool implements TurnTool
      */
     public static ?array $modes = null;
 
+    /**
+     * Zákazníka volání čte {@see person()} z argumentu `customer_id` (jako nástroj, který načte
+     * agregát podle argumentu modelu); jinak žádný. `Turns::registerTestModules()` ho vynuluje.
+     */
+    public static bool $personFromInput = false;
+
     public function __construct(private readonly Actions $actions) {}
 
     public function name(): string
@@ -34,7 +40,7 @@ final class NoteTool implements TurnTool
 
     public function definition(): Tool
     {
-        return new Tool('write_note', 'Zapíše poznámku.', '{"type":"object","properties":{"text":{"type":"string"}},"required":["text"]}');
+        return new Tool('write_note', 'Zapíše poznámku.', '{"type":"object","properties":{"text":{"type":"string"},"customer_id":{"type":"string"}},"required":["text"]}');
     }
 
     public function riskType(): string
@@ -49,7 +55,10 @@ final class NoteTool implements TurnTool
 
     public function person(ToolCall $call, AssistantTurn $turn): ?string
     {
-        return null;
+        $claimed = self::$personFromInput ? $call->input['customer_id'] ?? null : null;
+
+        // Argument bere, jak přišel: bez ověřeného vstupu tvrdí zákazníka „5“.
+        return is_scalar($claimed) ? (string) $claimed : null;
     }
 
     public function modes(): array

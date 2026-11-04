@@ -76,6 +76,17 @@ it('volnější sloupec rozhodnutí třídy rizika nezmění: proveď a oznam s 
         ->and(RiskActions::$executed)->toBe([CommitToCustomer::class]);
 });
 
+it('sloupec se stejnou přísností bez povolení povolení třídy rizika nepřidá: strop proveď a oznam bez povolení', function () {
+    // Samostatnost „proveď a oznam“ bez povolení ho nastavit nesmí (#345 z 3. 11., review #375 L1).
+    GrantedAreas::install(true);
+    TestGateStep::register(StepVerdict::of(new RiskDecision(Verdict::ExecuteAndNotify, 'test')));
+    $a = Firmy::vytvor('Hájek instalatérství');
+
+    tableTurn($a, 'commit');
+
+    expect(tableVerdicts($a))->toBe([['gate_decision' => 'execute_and_notify', 'ceiling' => 'execute_and_notify', 'ceiling_granted' => false]]);
+});
+
 it('po odmítnutí se další sloupec neptá: nástroj mimo režim nic nenačte', function () {
     TestGateStep::register(StepVerdict::pass());
     $a = Firmy::vytvor('Hájek instalatérství');

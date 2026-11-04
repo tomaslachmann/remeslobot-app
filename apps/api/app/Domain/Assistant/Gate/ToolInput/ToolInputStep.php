@@ -1,6 +1,6 @@
 <?php
 
-namespace App\Domain\Assistant\Gate\InputSchema;
+namespace App\Domain\Assistant\Gate\ToolInput;
 
 use App\Domain\Ai\SchemaValidator;
 use App\Domain\Assistant\Gate\GateCall;
@@ -14,9 +14,10 @@ use App\Domain\Assistant\Gate\StepVerdict;
  *
  * Je hned za allowlistem režimu (review #373 L3): nástroj, který režim nemá, dostane „tu ho
  * nemáš“, ne radu opravit vstup, a model se nedozví jeho schéma. Před rozsahem zákazníka: ten
- * čte zákazníka z argumentů volání, které už musí odpovídat schématu.
+ * čte zákazníka z argumentů volání, které už musí odpovídat schématu. Pořadí drží
+ * `GateStepOrderTest` a `ToolInputValidationTest`.
  */
-final readonly class InputSchemaStep implements GateStep
+final readonly class ToolInputStep implements GateStep
 {
     public const string INVALID_INPUT = 'Vstup nástroje neodpovídá schématu, nic se neprovedlo. Oprav ho a zavolej nástroj znovu:';
 

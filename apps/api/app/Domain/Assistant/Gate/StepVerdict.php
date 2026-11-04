@@ -15,12 +15,17 @@ final readonly class StepVerdict
         public Verdict $verdict,
         public ?string $reason,
         public bool $granted,
+        /** Krok o volání nic neřekl ({@see pass()}): v {@see and()} je neutrální prvek. */
+        private bool $neutral = false,
     ) {}
 
-    /** Krok volání pustí dál; o výsledku rozhodnou ostatní. */
+    /**
+     * Krok volání pustí dál a o výsledku nic neříká; rozhodnou ostatní kroky. Samotné (žádný krok
+     * s názorem) znamená „proveď“ bez povolení, tedy nejpřísnější strop provedení.
+     */
     public static function pass(): self
     {
-        return new self(Verdict::Execute, null, false);
+        return new self(Verdict::Execute, null, false, neutral: true);
     }
 
     /** Krok volání odmítne; `$reason` je instruktivní text pro model. */
@@ -36,11 +41,19 @@ final readonly class StepVerdict
     }
 
     /**
-     * Přísnější z obou rozhodnutí. Při stejné přísnosti platí povolení, jen když stojí na povolení
-     * obě: krok, který povolení nezná, ho nepřidá.
+     * Přísnější z obou rozhodnutí. Krok bez názoru ({@see pass()}) výsledek nezmění, povolení
+     * tedy ani neubere (review #375 S1). Při stejné přísnosti dvou kroků s názorem platí povolení,
+     * jen když na něm stojí oba: krok, který povolení nedává, ho nepřidá (fail-closed; samostatnost
+     * „proveď a oznam“ bez povolení ho nesmí nastavit, #345 z 3. 11.).
      */
     public function and(self $other): self
     {
+        if ($other->neutral) {
+            return $this;
+        }
+        if ($this->neutral) {
+            return $other;
+        }
         if ($this->verdict->severity() !== $other->verdict->severity()) {
             return $other->verdict->severity() > $this->verdict->severity() ? $other : $this;
         }

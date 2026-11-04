@@ -7,7 +7,8 @@ use App\Domain\Ai\StopReason;
 use App\Domain\Ai\ToolCall;
 use App\Domain\Ai\ToolResult;
 use App\Domain\Assistant\AssistantMode;
-use App\Domain\Assistant\Gate\InputSchema\InputSchemaStep;
+use App\Domain\Assistant\Gate\CustomerScope\CustomerScopeStep;
+use App\Domain\Assistant\Gate\ToolInput\ToolInputStep;
 use App\Domain\Assistant\Internal\ToolCalls;
 use Tests\Support\Assistant\CountingGate;
 use Tests\Support\Assistant\NoteTool;
@@ -45,7 +46,7 @@ it('neplatný vstup nestrict nástroje vrátí modelu porušení schématu a ná
         ->and($result)->toBeInstanceOf(ToolResult::class)
         ->and($result->toolCallId)->toBe('call_bad')
         ->and($result->isError)->toBeTrue()
-        ->and($result->content)->toStartWith(InputSchemaStep::INVALID_INPUT.' /text: ')
+        ->and($result->content)->toStartWith(ToolInputStep::INVALID_INPUT.' /text: ')
         ->and(Turns::steps($a))->toContain('gate_decision:reject');
 });
 
@@ -84,4 +85,19 @@ it('strop jádra (jedno volání na odpověď) odmítne volání dřív, než br
 
     expect(CountingGate::$decided)->toBe(['call_1'])
         ->and(toolResultsSeen($model)->content[1])->toEqual(new ToolResult('call_2', ToolCalls::ONE_PER_REPLY, true));
+});
+
+it('vstup se ověří před rozsahem zákazníka: nástroj, který čte zákazníka z argumentu, dostane se špatným vstupem porušení schématu', function () {
+    // Rozsah čte zákazníka z argumentů volání, které už musí odpovídat schématu (review #373 L4).
+    NoteTool::$personFromInput = true;
+    $a = Firmy::vytvor('Hájek instalatérství');
+    $room = (string) Rooms::sms($a, '+420777123456', 'Zapište si to.')->roomId;
+    $model = FakeModel::swap([Reply::withToolCall('write_note', ['text' => 'x', 'customer_id' => 5], id: 'call_bad'), Reply::withText('Předám to.')]);
+
+    Turns::run($a, $room);
+    [$result] = toolResultsSeen($model)->content;
+
+    expect(WriteNote::$executed)->toBe([])
+        ->and($result->content)->toStartWith(ToolInputStep::INVALID_INPUT.' /customer_id: ')
+        ->and($result->content)->not->toContain(CustomerScopeStep::OTHER_CUSTOMER);
 });

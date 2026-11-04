@@ -53,7 +53,12 @@ final class TurnTools extends NamedRegistry
         return $tools;
     }
 
-    /** Rozpočet strict schémat requestu s nástroji režimu. */
+    /**
+     * Rozpočet strict schémat requestu s nástroji režimu.
+     *
+     * TODO(#214): až režim pošle vedle nástrojů schéma odpovědi (`reply_customer`, 7–8 unionů,
+     * návrh §1.7), musí ho rozpočet započítat (`SchemaBudget::of(…, $outputSchema)`).
+     */
     public function budget(AssistantMode $mode): SchemaBudget
     {
         return SchemaBudget::of(array_map(fn (TurnTool $tool) => $tool->definition(), $this->forMode($mode)));

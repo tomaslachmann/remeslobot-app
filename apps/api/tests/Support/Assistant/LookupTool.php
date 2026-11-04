@@ -26,6 +26,9 @@ final class LookupTool implements Free, TurnTool
 
     public static bool $killOnce = false;
 
+    /** Zákazník, o kterém nástroj tvrdí, že čte jeho data ({@see person()}); `null` = žádný. */
+    public static ?string $person = null;
+
     public function name(): string
     {
         return 'lookup';
@@ -49,7 +52,7 @@ final class LookupTool implements Free, TurnTool
 
     public function person(ToolCall $call, AssistantTurn $turn): ?string
     {
-        return null;
+        return self::$person;
     }
 
     public function modes(): array

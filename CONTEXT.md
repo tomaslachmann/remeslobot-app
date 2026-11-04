@@ -464,7 +464,7 @@ _Kód_: ConversationEntry
 _Avoid_: zpráva (ta je v místnosti), message, post
 
 **Věc**:
-Co udělala Bára: každý záznam rozhovoru, který nenapsal řemeslník sám (odpověď parťáka, návrh, krok). Zprávy řemeslníka se nepočítají.
+Co udělal parťák: každý záznam rozhovoru, který nenapsal řemeslník sám (odpověď parťáka, návrh, krok). Zprávy řemeslníka se nepočítají.
 _Kód_: Things
 _Avoid_: akce, událost
 

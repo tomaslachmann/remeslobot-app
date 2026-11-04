@@ -107,7 +107,8 @@ export interface paths {
          *     U dneška je v `changes.sentence` jedna věta o tom, co se změnilo: od Minule (`seen_seq`,
          *     poslední záznam, který řemeslník viděl na obrazovce, poslaný na `PUT …/conversation/seen`),
          *     a dokud Minule není, od začátku dneška (`seen_seq` i `seen_on` jsou null). `waiting` jsou
-         *     všechny otevřené návrhy z rozhovoru, i starší. U jiného dne je `changes` null.
+         *     všechny otevřené návrhy firmy, i starší (stejný výběr jako výpis návrhů). U jiného dne je
+         *     `changes` null.
          */
         get: operations["companies.conversation.day"];
         put?: never;
@@ -175,8 +176,8 @@ export interface paths {
          * @description Aplikace posílá `seq` posledního záznamu, který řemeslník skutečně viděl na obrazovce, ne
          *     okamžik otevření: když aplikaci jen otevře a hned zavře, věta o změnách v
          *     `GET …/conversation/day` ho příště upozorní znovu. Minule se posouvá jen dopředu: starší
-         *     `seq` nic nezmění a odpověď vrátí to platné. `seq`, který v rozhovoru není, je odmítnutí
-         *     `unknown_seq`.
+         *     `seq` nic nezmění a odpověď vrátí to platné. `seq` začíná od 1; `seq`, který v rozhovoru
+         *     není, je odmítnutí `unknown_seq`.
          *
          *     TODO(#171): obrazovka rozhovoru posílá `seq` posledního záznamu, který byl vidět na obrazovce.
          */

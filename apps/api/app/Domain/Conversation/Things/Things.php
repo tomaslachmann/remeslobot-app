@@ -9,7 +9,7 @@ use App\Domain\Conversation\Kinds\EntryKinds;
 use Illuminate\Database\Eloquent\Builder;
 
 /**
- * Věci v rozhovoru (CONTEXT: Věc; zakladatel 4. 11. 2026 v #220): co udělala Bára, tedy každý
+ * Věci v rozhovoru (CONTEXT: Věc; zakladatel 4. 11. 2026 v #220): co udělal parťák, tedy každý
  * záznam rozhovoru, který nenapsal řemeslník sám. Zprávy řemeslníka se nepočítají. Kdo záznam
  * píše, říká modul druhu; jádro druhy nezná. Jediné místo, kde se to pravidlo rozhoduje.
  */

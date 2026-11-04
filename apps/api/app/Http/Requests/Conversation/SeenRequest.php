@@ -11,7 +11,7 @@ final class SeenRequest extends FormRequest
     public function rules(): array
     {
         return [
-            'seq' => ['required', 'integer', 'min:0'],
+            'seq' => ['required', 'integer', 'min:1'],
         ];
     }
 

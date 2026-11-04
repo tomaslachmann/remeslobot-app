@@ -78,3 +78,21 @@ it('souběžná posunutí Minule čekají na zámek: jeden řádek, žádná kol
     expect($outputs)->toBeIn([['5', '5'], ['3', '5']])
         ->and($owner->table('conversation_reads')->where('company_id', $company->id)->pluck('seen_seq')->all())->toBe([5]);
 });
+
+it('souběžná posunutí už existující Minule čekají na zámek: pozdější starší seq ji nevrátí dozadu', function () {
+    [$company] = Firmy::dve();
+    $me = Proposals::tradesman($company);
+    Conversations::assistantTexts($company, $me, 5);
+    $owner = DB::connection(Connections::OWNER);
+    // Minule už je zapsané (seq 1); jiný telefon ho právě posouvá a drží zámek Minule.
+    $owner->table('conversation_reads')->insert([
+        'id' => (string) Str::uuid7(), 'company_id' => $company->id, 'user_id' => $me, 'seen_seq' => 1, 'seen_at' => now(),
+    ]);
+    $owner->beginTransaction();
+    $owner->select('select pg_advisory_xact_lock(hashtextextended(?, 0))', [TransactionLock::key('conversation_read', "{$company->id}:{$me}")]);
+
+    $outputs = concurrentSeen($owner, $company->id, $me, [5, 3]);
+
+    expect($outputs)->toBeIn([['5', '5'], ['3', '5']])
+        ->and($owner->table('conversation_reads')->where('company_id', $company->id)->pluck('seen_seq')->all())->toBe([5]);
+});

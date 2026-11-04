@@ -6,28 +6,26 @@ use App\Domain\Company\Company;
 use App\Domain\Conversation\ConversationEntry;
 use App\Domain\Conversation\Seen\ConversationRead;
 use App\Domain\Conversation\Things\Things;
-use App\Domain\Proposals\Proposal;
-use App\Domain\Proposals\ProposalStatus;
+use App\Domain\Proposals\Proposals;
 use App\Support\Tenancy\UserContext;
 use App\Support\Time\LocalDate;
 
 /**
  * Změny v rozhovoru uživatele z kontextu ({@see ChangesSince}): věci po Minule, bez Minule věci
- * dneška od začátku dne. Na řemeslníka čekají všechny otevřené návrhy z jeho rozhovoru, i ty
- * starší než Minule (zakladatel 4. 11. 2026 v #220).
+ * dneška od začátku dne. Na řemeslníka čekají všechny otevřené návrhy firmy, i ty starší než
+ * Minule; zakladatel na otázku, které návrhy má řemeslník vidět v „čeká na tebe“, odpověděl
+ * „Všechny návrhy firmy (Doporučeno)“ (4. 11. 2026 v #220).
  */
 final readonly class ChangesSinceSeen
 {
-    public function __construct(private Things $things) {}
+    public function __construct(private Things $things, private Proposals $proposals) {}
 
     /** `$today` je dnešek firmy. */
     public function find(LocalDate $today): ChangesSince
     {
         $userId = UserContext::active();
         $conversation = ConversationEntry::query()->where('user_id', $userId);
-        // Návrh, na který odkazuje víc záznamů, čeká jen jednou.
-        $waiting = Proposal::query()->whereIn('status', ProposalStatus::open())
-            ->whereIn('id', (clone $conversation)->whereNotNull('proposal_id')->select('proposal_id')->toBase())->count();
+        $waiting = $this->proposals->open()->count();
         $read = ConversationRead::query()->where('user_id', $userId)->first();
 
         if ($read === null) {

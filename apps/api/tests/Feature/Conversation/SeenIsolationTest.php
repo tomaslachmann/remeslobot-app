@@ -28,16 +28,16 @@ function visibleReads(string $companyId, string $viewer): int
 }
 
 /** Vloží Minule mimo modul, jen přes `Actions::run` (příznak akce): zkouší samotnou databázi. */
-function rawRead(string $companyId, string $userId, string $contextUserId): void
+function rawRead(string $companyId, string $userId, string $contextUserId, int $seq = 1): void
 {
-    $insert = new class($userId) implements Action, Free
+    $insert = new class($userId, $seq) implements Action, Free
     {
-        public function __construct(public string $userId) {}
+        public function __construct(public string $userId, public int $seq) {}
 
         public function handle(ActionContext $context): array
         {
             DB::table('conversation_reads')->insert([
-                'id' => (string) Str::uuid7(), 'company_id' => $context->companyId(), 'user_id' => $this->userId, 'seen_seq' => 0, 'seen_at' => now(),
+                'id' => (string) Str::uuid7(), 'company_id' => $context->companyId(), 'user_id' => $this->userId, 'seen_seq' => $this->seq, 'seen_at' => now(),
             ]);
 
             return [];
@@ -50,7 +50,7 @@ it('firma A s ID firmy B dostane 404 a Minule ve firmě B nevznikne', function (
     ['token' => $token] = CompanyDetailsApi::owner($this);
     ['company' => $foreign, 'user' => $owner] = CompanyDetailsApi::owner($this);
 
-    $this->withToken($token)->putJson("/api/companies/{$foreign}/conversation/seen", ['seq' => 0])->assertNotFound();
+    $this->withToken($token)->putJson("/api/companies/{$foreign}/conversation/seen", ['seq' => 1])->assertNotFound();
 
     expect(visibleReads($foreign, $owner->id))->toBe(0);
 });
@@ -76,10 +76,21 @@ it('Minule posune jen řemeslník sám, ne parťák ani systém', function (stri
     $me = Proposals::tradesman($company);
     $actors = ['parťák' => Actor::assistantFor($company->id, $me), 'systém' => Actor::system($company->id), 'kolega' => Actor::tradesman($company->id, Proposals::tradesman($company))];
 
-    $result = UserContext::run($me, fn () => app(Actions::class)->run($actors[$actor], new MarkSeen($me, 0)));
+    $result = UserContext::run($me, fn () => app(Actions::class)->run($actors[$actor], new MarkSeen($me, 1)));
 
     expect($result->data['code'] ?? null)->toBe('not_conversation_owner')->and(visibleReads($company->id, $me))->toBe(0);
 })->with(['parťák', 'systém', 'kolega']);
+
+it('Minule bez viděného záznamu nevznikne ani mimo HTTP: seq 0 odmítne akce i databáze', function () {
+    [$company] = Firmy::dve();
+    $me = Proposals::tradesman($company);
+
+    $result = UserContext::run($me, fn () => app(Actions::class)->run(Actor::tradesman($company->id, $me), new MarkSeen($me, 0)));
+
+    expect($result->data['code'] ?? null)->toBe('unknown_seq')
+        ->and(fn () => rawRead($company->id, $me, $me, 0))->toThrow(QueryException::class, 'conversation_reads_seen_seq_check')
+        ->and(visibleReads($company->id, $me))->toBe(0);
+});
 
 it('databáze sama odmítne Minule cizího uživatele i bez kontroly v kódu', function () {
     [$company] = Firmy::dve();

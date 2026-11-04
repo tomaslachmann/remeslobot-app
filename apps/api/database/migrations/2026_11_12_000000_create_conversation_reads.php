@@ -20,13 +20,13 @@ return new class extends Migration
             CompanyTable::scope($table);
             $table->uuid('user_id');
             $table->foreign(['company_id', 'user_id'])->references(['company_id', 'user_id'])->on('memberships')->restrictOnDelete();
-            // `seq` posledního viděného záznamu; 0 = rozhovor byl při otevření prázdný.
+            // `seq` posledního viděného záznamu (záznamy začínají 1, prázdný rozhovor Minule nemá).
             $table->unsignedBigInteger('seen_seq');
             // Kdy se Minule naposledy posunulo: podle dne firmy z tohoto času mluví věta o změnách.
             $table->timestampTz('seen_at', 6);
             $table->unique(['company_id', 'user_id']);
         });
-        DB::statement('alter table conversation_reads add constraint conversation_reads_seen_seq_check check (seen_seq >= 0)');
+        DB::statement('alter table conversation_reads add constraint conversation_reads_seen_seq_check check (seen_seq >= 1)');
         CompanyTable::enableRls('conversation_reads');
         CompanyTable::ownedByUser('conversation_reads');
     }

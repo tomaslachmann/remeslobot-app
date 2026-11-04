@@ -2,6 +2,7 @@
 
 use App\Support\Queue\QueueWorkers;
 use Illuminate\Contracts\Queue\ShouldQueue;
+use Tests\Support\Queue\InProcessWorker;
 use Tests\Support\Queue\JobTimeouts;
 use Tests\Support\Queue\OverlongJob;
 use Tests\Support\Queue\ShortJob;
@@ -57,8 +58,12 @@ it('worker neznámé fronty nenaběhne', function () {
 
 it('worker zpracuje joby své fronty s jejím nastavením a skončí, když je prázdná', function () {
     config(['queue.default' => 'database']);
+    // Dva joby: worker, který skončí po prvním (třeba kvůli limitu paměti), frontu nevyprázdní.
+    dispatch((new ShortJob)->onQueue('watcher'));
     dispatch((new ShortJob)->onQueue('watcher'));
     dispatch((new ShortJob)->onQueue('default'));
+    // Limit paměti workeru nepočítá paměť, kterou proces testů zabral před ním (#372).
+    InProcessWorker::swap($this->app);
 
     $this->artisan('workers:run', ['queue' => 'watcher', '--sleep' => 0, '--stop-when-empty' => true])->assertSuccessful();
 

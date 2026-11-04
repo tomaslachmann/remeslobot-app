@@ -142,7 +142,7 @@ final class ChatDecoder implements Decoder
             return 0;
         }
         if (count($this->calls) === 1) {
-            return array_key_first($this->calls) ?? 0;
+            return array_key_first($this->calls);
         }
         throw ModelFailed::because('Nejednoznačná delta paralelního volání bez indexu.');
     }

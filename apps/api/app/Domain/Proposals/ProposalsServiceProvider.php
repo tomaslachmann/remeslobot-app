@@ -38,6 +38,7 @@ use App\Domain\Proposals\Types\Question\Contents\AppointmentCollision\CollisionC
 use App\Domain\Proposals\Types\Question\Contents\AppointmentOfferCollision\OfferCollisionContent;
 use App\Domain\Proposals\Types\Question\Contents\AppointmentRequest\RequestContent;
 use App\Domain\Proposals\Types\Question\Contents\AppointmentUnconfirmed\UnconfirmedContent;
+use App\Domain\Proposals\Types\Question\Contents\CustomerNote\CustomerNoteContent;
 use App\Domain\Proposals\Types\Question\Contents\Handoff\HandoffContent;
 use App\Domain\Proposals\Types\Question\Contents\InitiatedLimit\InitiatedLimitContent;
 use App\Domain\Proposals\Types\Question\Contents\Text\TextContent;
@@ -75,7 +76,7 @@ final class ProposalsServiceProvider extends ServiceProvider
         $this->app->tag([RemindOnce::class, OfferCancel::class], self::FOLLOW_UPS);
         $this->app->tag([CustomerReplyCommand::class, ResendMessageCommand::class, ReleaseAppointmentCommand::class, ConfirmAppointmentCommand::class, DeclineAppointmentCommand::class, ReleaseLostCollisionCommand::class, ExtendAppointmentHoldCommand::class, WeekendRemindersCommand::class], self::COMMANDS);
         $this->app->tag([RoomSubject::class, FileSubject::class, AppointmentSubject::class], self::SUBJECTS);
-        $this->app->tag([TextContent::class, HandoffContent::class, InitiatedLimitContent::class, UnconfirmedContent::class, RequestContent::class, CollisionContent::class, OfferCollisionContent::class, WeekendRemindersContent::class], self::QUESTION_CONTENTS);
+        $this->app->tag([TextContent::class, HandoffContent::class, InitiatedLimitContent::class, UnconfirmedContent::class, RequestContent::class, CollisionContent::class, OfferCollisionContent::class, WeekendRemindersContent::class, CustomerNoteContent::class], self::QUESTION_CONTENTS);
 
         ProposalTypes::bind($this->app, self::TYPES);
         FollowUps::bind($this->app, self::FOLLOW_UPS);

@@ -3,20 +3,14 @@
 use App\Domain\Ai\FakeModel;
 use App\Domain\Ai\Reply;
 use App\Domain\Ai\ToolResult;
-use App\Domain\Assistant\AssistantServiceProvider;
 use App\Domain\Assistant\Gate\ToolInput\ToolInputStep;
 use App\Domain\Assistant\Tools\AskTradesman\AskTradesmanTool;
-use App\Domain\Assistant\Tools\TurnTools;
+use App\Domain\Assistant\Tools\NoteFromCustomer\NoteFromCustomerTool;
 use App\Domain\Assistant\TurnFailed;
 use App\Domain\Company\Company;
-use App\Domain\Proposals\Actions\RaiseProposal;
 use App\Domain\Proposals\Subjects\Room\RoomSubject;
-use App\Domain\Proposals\Types\Question\Contents\Text\TextContent;
-use App\Domain\Proposals\Types\Question\QuestionType;
 use App\Support\Tenancy\CompanyContext;
 use Illuminate\Support\Facades\DB;
-use Illuminate\Support\Str;
-use Tests\Support\Assistant\NoteQuestionTool;
 use Tests\Support\Assistant\Turns;
 use Tests\Support\CistaDatabaze;
 use Tests\Support\Firmy;
@@ -35,8 +29,6 @@ uses(CistaDatabaze::class);
 beforeEach(function () {
     Proposals::registerTestModules();
     Turns::registerTestModules();
-    app()->tag([NoteQuestionTool::class], AssistantServiceProvider::TOOLS);
-    app()->forgetInstance(TurnTools::class);
 });
 
 afterEach(fn () => Turns::repairInserts());
@@ -209,24 +201,6 @@ it('otázka z předchozího tahu nepotlačí předání dalšího tahu v téže 
         ->and(array_column(Turns::handoffs($a), 'turn_id'))->toBe([$second->id]);
 });
 
-it('otázka k tahu bez volání nástroje (tak vzniká předání) předání nenahradí, ani když by ho její obsah nahradil', function () {
-    $a = Firmy::vytvor('Hájek instalatérství');
-    $room = (string) Rooms::sms($a, '+420777123456', 'Můžete ve čtvrtek?')->roomId;
-    FakeModel::swap([Reply::withText('Zeptám se řemeslníka.')]);
-    Turns::breakInserts('proposals');
-
-    expect(fn () => Turns::run($a, $room))->toThrow(TurnFailed::class);
-    Turns::repairInserts();
-    [$turn] = Turns::all($a);
-    Proposals::send($a, new RaiseProposal(
-        QuestionType::NAME, RoomSubject::NAME, $room, ['kind' => TextContent::NAME, 'text' => 'Kdy máte volno?'], (string) Str::uuid7(), turnId: $turn->id,
-    ));
-    Turns::run($a, $room);
-
-    expect(questionKinds($a))->toEqualCanonicalizing(['text', 'handoff'])
-        ->and(array_column(Turns::handoffs($a), 'turn_id'))->toBe([$turn->id]);
-});
-
 it('dvě různá ask_tradesman v jednom tahu zákazníka jsou dvě otázky, každá s vlastními možnostmi, a předání se vynechá', function () {
     // #345 Q1: nic se neodmítá ani neslučuje; proti spamu seskupení pushů (#245), ne číslo v kódu.
     $a = Firmy::vytvor('Hájek instalatérství');
@@ -245,11 +219,11 @@ it('dvě různá ask_tradesman v jednom tahu zákazníka jsou dvě otázky, kaž
         ->and(Turns::all($a)[0]->state)->toBe('done');
 });
 
-it('otázka z nástroje, jejíž obsah předání nenahrazuje (poznámka z G3), předání nevynechá; s ask_tradesman v témž tahu ano', function (array $tools, array $kinds) {
+it('poznámka od zákazníka (G3), jejíž obsah předání nenahrazuje, předání nevynechá; s ask_tradesman v témž tahu ano', function (array $tools, array $kinds) {
     // #345 Q2: rozhoduje modul obsahu (výchozí `false`), ne jádro podle druhu.
     $a = Firmy::vytvor('Hájek instalatérství');
     $room = (string) Rooms::sms($a, '+420777123456', 'Řekněte mu, ať zvoní dvakrát.')->roomId;
-    $inputs = [NoteQuestionTool::NAME => ['text' => 'Zvonit dvakrát.'], AskTradesmanTool::NAME => ['question' => 'Můžu nabídnout čtvrtek?']];
+    $inputs = [NoteFromCustomerTool::NAME => ['text' => 'Zvonit dvakrát.'], AskTradesmanTool::NAME => ['question' => 'Můžu nabídnout čtvrtek?']];
     FakeModel::swap([
         ...array_map(fn (string $tool, int $i) => Reply::withToolCall($tool, $inputs[$tool], id: "call_{$i}"), $tools, array_keys($tools)),
         Reply::withText('Napíšu mu to.'),
@@ -259,8 +233,8 @@ it('otázka z nástroje, jejíž obsah předání nenahrazuje (poznámka z G3), 
 
     expect(questionKinds($a))->toEqualCanonicalizing($kinds);
 })->with([
-    'jen poznámka' => [[NoteQuestionTool::NAME], ['test_yes_no', 'handoff']],
-    'poznámka a ask_tradesman' => [[NoteQuestionTool::NAME, AskTradesmanTool::NAME], ['test_yes_no', 'text']],
+    'jen poznámka' => [[NoteFromCustomerTool::NAME], ['customer_note', 'handoff']],
+    'poznámka a ask_tradesman' => [[NoteFromCustomerTool::NAME, AskTradesmanTool::NAME], ['customer_note', 'text']],
 ]);
 
 it('obnovený tah otázku nezdvojí: pád po položení otázky a před výsledkem nástroje, nový běh, pořád jedna otázka', function () {

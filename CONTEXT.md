@@ -519,7 +519,7 @@ _Kód_: HardLimit
 _Avoid_: pravidlo, dohoda
 
 **Paměť**:
-Fakt, který parťák ví, s původem: o člověku („zvonit dvakrát, mají psa“), o zakázce („klíče pod rohožkou“), o řemeslníkovi („kolínko = přechodová lišta“, „mezi 12 a 13 má klid“), nebo bez vazby. Parťák si ji smí zapsat sám a jde ji zapomenout. Neříká parťákovi, co dělat; to je pravidlo.
+Fakt, který parťák ví, s původem: o člověku („zvonit dvakrát, mají psa“), o zakázce („klíče pod rohožkou“), o řemeslníkovi („kolínko = přechodová lišta“, „mezi 12 a 13 má klid“), nebo bez vazby. Parťák si ji smí zapsat sám a jde ji zapomenout. Co si má podle zákazníka pamatovat, si v rozhovoru se zákazníkem sám nezapíše: řemeslník dostane otázku se slovy zákazníka a původem „od zákazníka“ a rozhodne „Zapamatovat“, nebo „Zahodit“. Neříká parťákovi, co dělat; to je pravidlo.
 _Kód_: Memory
 _Avoid_: poznámka, co si pamatuju, naučené
 

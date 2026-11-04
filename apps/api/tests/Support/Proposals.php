@@ -5,6 +5,7 @@ namespace Tests\Support;
 use App\Domain\Actions\Actor;
 use App\Domain\Actions\Result;
 use App\Domain\Company\Company;
+use App\Domain\Proposals\Actions\RaisedProposal;
 use App\Domain\Proposals\Actions\RaiseProposal;
 use App\Domain\Proposals\Commands\DeferredCommands;
 use App\Domain\Proposals\DeviceSignature;
@@ -144,8 +145,6 @@ final class Proposals
 
     public static function id(Result $result): string
     {
-        $id = $result->data['proposal_id'] ?? null;
-
-        return is_string($id) ? $id : throw new \UnexpectedValueException("Návrh nevznikl: {$result->outcome->value} {$result->reason}");
+        return RaisedProposal::require($result, 'Návrh');
     }
 }

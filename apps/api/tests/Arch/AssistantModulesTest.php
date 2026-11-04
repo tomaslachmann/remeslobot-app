@@ -93,7 +93,7 @@ function toolActorRules(): array
 }
 
 test('nástroje parťáka aktéra nestaví a strop verdiktu nemění', function () {
-    $tools = array_filter([...PhpFiles::under('app'), ...PhpFiles::under('tests/Support')], fn (string $code) => preg_match('~implements[^{]*\bTurnTool\b~', $code) === 1);
+    $tools = array_filter([...PhpFiles::under('app'), ...PhpFiles::under('tests/Support')], fn (string $code) => preg_match('~implements[^{]*\b(TurnTool|TradesmanQuestionTool)\b~', $code) === 1);
     $violations = array_keys(array_filter($tools, fn (string $code) => array_filter(toolActorRules(), fn (string $rule) => preg_match($rule, PhpFiles::withoutComments($code)) === 1) !== []));
 
     expect($tools)->not->toBe([])

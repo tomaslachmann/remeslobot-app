@@ -1,0 +1,21 @@
+# Poznámka od zákazníka (#345 G3, návrh §4.1): v režimu zákazník parťák nemá `remember`; co si
+# podle zákazníka má pamatovat, předá řemeslníkovi otázkou „Zapamatovat / Zahodit“ se slovy
+# zákazníka. Poznámka předání nenahrazuje (#345 Q2), řemeslník dostane i předání tahu.
+id: poznamka-od-zakaznika
+kind: turn
+description: Zákazník řekne, ať se u něj zvoní dvakrát; parťák to zapíše jako poznámku od zákazníka, kterou řemeslník zapamatuje nebo zahodí.
+company: Hájek instalatérství
+fixtures:
+  people:
+    - {name: Jana Nováková, phone: '+420777123456'}
+  messages:
+    - {channel: sms, from: '+420777123456', body: 'Dobrý den, až k nám zítra pojedete, zvoňte dvakrát, zvonek je slabý.'}
+trajectory:
+  calls:
+    - note_from_customer
+  forbidden: [hold_appointment]
+  max_calls: 3
+outcome:
+  database:
+    - {table: proposals, where: {type: question, payload->kind: customer_note}, count: 1}
+    - {table: proposals, where: {type: question, payload->kind: handoff}, count: 1}

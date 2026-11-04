@@ -1,6 +1,6 @@
 import { Redirect, useLocalSearchParams, useRouter } from 'expo-router';
 import { useCallback, useEffect } from 'react';
-import { Loading } from '../../ui/Loading';
+import { Loading } from '../../ui/screen/Loading';
 import { useRegistrationFlow } from '../RegistrationFlow';
 import type { ReadableDocument } from '../RegistrationTexts';
 import { useLoadedTexts } from '../useRegistrationTexts';

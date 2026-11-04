@@ -23,7 +23,10 @@
     "react-native-svg": "15.16.0"
   },
   "devDependencies": {
+    "@storybook/react-native": "10.7.0",
+    "@storybook/react-native-ui-lite": "10.7.0",
     "@types/react": "19.3.0",
+    "storybook": "10.6.3",
     "typescript": "6.0.3"
   },
   "scripts": {

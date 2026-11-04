@@ -1,8 +1,8 @@
 import { ReadableDocumentLinks } from '../account/documents/ReadableDocumentLinks';
 import { useSessionState } from '../session/useSession';
 import { useSignOut } from '../session/useSignOut';
-import { Button } from '../ui/Button';
-import { Screen } from '../ui/Screen';
+import { Button } from '../ui/button/Button';
+import { Screen } from '../ui/screen/Screen';
 
 /**
  * Hlavní obrazovka kostry. Moje rozhodnutí (implementace): zatím jen kdo je přihlášený, jeho

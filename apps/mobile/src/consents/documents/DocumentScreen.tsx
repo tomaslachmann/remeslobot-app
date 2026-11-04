@@ -1,6 +1,6 @@
 import { useEffect } from 'react';
 import { Markdown } from '../../ui/markdown/Markdown';
-import { Screen } from '../../ui/Screen';
+import { Screen } from '../../ui/screen/Screen';
 import type { ReadableDocument } from '../RegistrationTexts';
 
 type Props = {

@@ -1,0 +1,37 @@
+import { colors } from './colors';
+import type { ColorPair } from './pair';
+import { peopleColors, peopleHues } from './people';
+
+/** Text a podklad, na kterém stojí, s názvem pro test a příběh. */
+export type TextPair = ColorPair & { readonly name: string };
+
+type TextName = keyof typeof colors.text;
+type FillName = keyof typeof colors.fill;
+
+/**
+ * Podklady, na kterých smí stát každá barva textu. Typ vyžaduje záznam pro každou barvu
+ * z `colors.text`, takže nová barva textu bez ověřeného kontrastu neprojde typovou kontrolou.
+ * Šedá na Ploše tu není: má jen 4.4 : 1, popisky proto stojí na Papíru.
+ */
+const textBackgrounds = {
+  ink: ['paper', 'surface', 'surfaceSoft'],
+  inkSoft: ['paper'],
+  gray: ['paper', 'surfaceSoft'],
+  onInk: ['ink', 'inkPressed'],
+  emberDark: ['paper'],
+} as const satisfies { readonly [Name in TextName]: readonly FillName[] };
+
+/**
+ * Dvojice text/podklad, které tokeny dovolují (mimo tlačítka, ta mají vlastní registr).
+ * Každá musí mít kontrast aspoň 4.5 : 1 (návrh 8b, pravidlo 6).
+ */
+export const textPairs: readonly TextPair[] = [
+  ...(Object.entries(textBackgrounds) as [TextName, readonly FillName[]][]).flatMap(([text, fills]) =>
+    fills.map((fill) => ({ name: `${text} na ${fill}`, foreground: colors.text[text], background: colors.fill[fill] })),
+  ),
+  ...Object.entries(colors.status).flatMap(([status, pair]) => [
+    { ...pair, name: `stav ${status} na svém podkladu` },
+    { ...pair, name: `stav ${status} na papíru`, background: colors.fill.paper },
+  ]),
+  ...peopleColors.map((pair, index) => ({ ...pair, name: `člověk ${peopleHues[index]}° na svém podkladu` })),
+];

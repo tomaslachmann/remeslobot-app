@@ -4,11 +4,11 @@ import { StyleSheet, Text } from 'react-native';
 import type { RequestKey } from '../api/idempotency/RequestKey';
 import { useIdempotentWrite } from '../api/idempotency/useIdempotentWrite';
 import { useServices } from '../services/ServicesContext';
-import { Button } from '../ui/Button';
-import { Checkbox } from '../ui/Checkbox';
-import { Loading } from '../ui/Loading';
-import { Screen } from '../ui/Screen';
-import { colors } from '../ui/theme';
+import { Button } from '../ui/button/Button';
+import { Checkbox } from '../ui/checkbox/Checkbox';
+import { Loading } from '../ui/screen/Loading';
+import { Screen } from '../ui/screen/Screen';
+import { colors, typography } from '../ui/theme';
 import { register } from './register';
 import { useRegistrationFlow } from './RegistrationFlow';
 import { registrationOf, type ConsentName, type Registration } from './RegistrationTexts';
@@ -98,4 +98,4 @@ export function ConsentsScreen() {
   );
 }
 
-const styles = StyleSheet.create({ notice: { fontSize: 15, color: colors.muted } });
+const styles = StyleSheet.create({ notice: { ...typography.callout, color: colors.text.gray } });

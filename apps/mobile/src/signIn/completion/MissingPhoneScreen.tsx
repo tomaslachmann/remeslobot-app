@@ -1,7 +1,7 @@
 import { useRouter } from 'expo-router';
 import { useSignOut } from '../../session/useSignOut';
-import { Button } from '../../ui/Button';
-import { Screen } from '../../ui/Screen';
+import { Button } from '../../ui/button/Button';
+import { Screen } from '../../ui/screen/Screen';
 import { addPhonePurpose } from '../phone/purposes/addPhone/addPhonePurpose';
 
 /**

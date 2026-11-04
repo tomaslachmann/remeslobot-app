@@ -10,7 +10,6 @@ use stdClass;
 use Symfony\Component\Process\Process;
 use Tests\Support\AppProcess;
 use Tests\Support\Outbound;
-use Throwable;
 
 /**
  * Cesta zprávy z výlohy přes fronty jako v docker-compose (#357): konzumenti logu
@@ -59,23 +58,17 @@ final class QueuePipeline
             AppProcess::start(self::SCRIPT, ['workers:run', 'default', $sleep]),
         ];
         // Když procesy nenaběhnou, test se k `stop()` ve svém `finally` nedostane: zastaví je
-        // konstruktor. Jinak běží dál a berou joby dalším testům.
-        try {
-            // Konzument tahů začíná od chvíle, kdy poprvé běží (StartFrom::Now): dřívější zprávu by přeskočil.
-            AppProcess::waitUntil(
-                fn () => DB::connection(Connections::OWNER)->table('event_consumers')->where('name', 'assistant.room_turns')->exists(),
-                $this->processes, 'Konzument tahů nenaběhl', self::TIMEOUT,
-            );
-            // Upozornění z doby před LISTEN by proces neviděl: měří se, až všechny procesy čekají.
-            AppProcess::waitUntil(
-                fn () => AppProcess::sessions(self::APPLICATION, self::LISTENING) === count($this->processes),
-                $this->processes, 'Procesy nečekají na probuzení (LISTEN): probouzení chybí', self::TIMEOUT,
-            );
-        } catch (Throwable $failure) {
-            $this->stop();
-
-            throw $failure;
-        }
+        // `waitUntil` sám. Jinak by běžely dál a braly joby dalším testům.
+        // Konzument tahů začíná od chvíle, kdy poprvé běží (StartFrom::Now): dřívější zprávu by přeskočil.
+        AppProcess::waitUntil(
+            fn () => DB::connection(Connections::OWNER)->table('event_consumers')->where('name', 'assistant.room_turns')->exists(),
+            $this->processes, 'Konzument tahů nenaběhl', self::TIMEOUT,
+        );
+        // Upozornění z doby před LISTEN by proces neviděl: měří se, až všechny procesy čekají.
+        AppProcess::waitUntil(
+            fn () => AppProcess::sessions(self::APPLICATION, self::LISTENING) === count($this->processes),
+            $this->processes, 'Procesy nečekají na probuzení (LISTEN): probouzení chybí', self::TIMEOUT,
+        );
     }
 
     /**
@@ -114,9 +107,7 @@ final class QueuePipeline
 
     public function stop(): void
     {
-        foreach ($this->processes as $process) {
-            $process->stop(10, SIGTERM);
-        }
+        AppProcess::stop($this->processes);
     }
 
     /** @return array{before_turn: float, turn: float, after_turn: float}|null */

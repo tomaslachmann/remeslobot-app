@@ -3,6 +3,7 @@
 namespace Tests\Support;
 
 use App\Support\Tenancy\Connections;
+use Closure;
 use Illuminate\Support\Facades\DB;
 use RuntimeException;
 use Symfony\Component\Process\Exception\ProcessSignaledException;
@@ -64,16 +65,24 @@ final class AppProcess
     /**
      * Počká, až `$count` spojení s `application_name` = `$applicationName` (proces si ho nastaví
      * sám) čeká v databázi na zámek. Skončí chybou, když některý proces skončí dřív nebo když
-     * do 10 s nečekají všechna. Čte `pg_stat_activity` spojením vlastníka (i v jeho transakci).
+     * do 10 s nečekají všechna; chyba uvádí, kolik jich na zámku čekalo naposledy. Čte
+     * `pg_stat_activity` spojením vlastníka (i v jeho transakci).
      *
      * @param  list<Process>  $processes
      */
     public static function waitUntilBlocked(string $applicationName, int $count, array $processes): void
     {
+        $waiting = 0;
         self::waitUntil(
-            fn () => self::sessions($applicationName, "wait_event_type = 'Lock'") === $count,
+            function () use ($applicationName, $count, &$waiting) {
+                $waiting = self::sessions($applicationName, "wait_event_type = 'Lock'");
+
+                return $waiting === $count;
+            },
             $processes,
-            "Na zámek nečekají všechny procesy {$applicationName} ({$count})",
+            function () use ($applicationName, $count, &$waiting) {
+                return "Na zámek čeká {$waiting} z {$count} procesů {$applicationName}";
+            },
         );
     }
 
@@ -92,29 +101,37 @@ final class AppProcess
     /**
      * Počká, až `$done` vrátí něco jiného než `null` nebo `false`, a vrátí to. Skončí chybou
      * `$failure`, když některý z `$processes` skončí dřív nebo když se to do `$seconds` nestane.
+     * Closure jako `$failure` sestaví text až při chybě, takže může uvést poslední stav.
      *
      * @template T
      *
      * @param  callable(): T  $done
      * @param  list<Process>  $processes
+     * @param  string|Closure(): string  $failure
      * @return T
      */
-    public static function waitUntil(callable $done, array $processes, string $failure, int $seconds = 10): mixed
+    public static function waitUntil(callable $done, array $processes, string|Closure $failure, int $seconds = 10): mixed
     {
         $deadline = microtime(true) + $seconds;
 
         while (($result = $done()) === null || $result === false) {
             foreach ($processes as $process) {
                 if (! $process->isRunning()) {
-                    throw new RuntimeException("{$failure}: proces skončil. ".$process->getOutput().$process->getErrorOutput());
+                    throw new RuntimeException(self::failure($failure).': proces skončil. '.$process->getOutput().$process->getErrorOutput());
                 }
             }
             if (microtime(true) > $deadline) {
-                throw new RuntimeException("{$failure} do {$seconds} s.");
+                throw new RuntimeException(self::failure($failure)." do {$seconds} s.");
             }
             usleep(10_000);
         }
 
         return $result;
+    }
+
+    /** @param  string|Closure(): string  $failure */
+    private static function failure(string|Closure $failure): string
+    {
+        return $failure instanceof Closure ? $failure() : $failure;
     }
 }

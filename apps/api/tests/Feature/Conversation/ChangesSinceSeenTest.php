@@ -82,6 +82,13 @@ it('při úplném startu, kdy v rozhovoru nic není, se parťák zeptá, jestli 
     expect(changesToday($this))->toBe(['seen_seq' => null, 'seen_on' => null, 'things' => 0, 'waiting' => 0, 'sentence' => 'Mám něco udělat?']);
 });
 
+it('nový člen s prázdným rozhovorem, kterému ve firmě čeká návrh, nemá úplný start', function () {
+    $company = Firmy::find($this->company);
+    Proposals::question($company, Proposals::room($company));
+
+    expect(changesToday($this))->toBe(['seen_seq' => null, 'seen_on' => null, 'things' => 0, 'waiting' => 1, 'sentence' => 'Dnes nic nového, 1 čeká na tebe.']);
+});
+
 it('na řemeslníka čekají všechny otevřené návrhy, i ty starší než Minule', function () {
     threeThingsOneWaiting($this);
     markSeen($this, 3)->assertOk();

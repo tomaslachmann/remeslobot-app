@@ -38,8 +38,7 @@ final class ConversationController extends Controller
      * U dneška je v `changes.sentence` jedna věta o tom, co se změnilo: od Minule (`seen_seq`,
      * poslední záznam, který řemeslník viděl na obrazovce, poslaný na `PUT …/conversation/seen`),
      * a dokud Minule není, od začátku dneška (`seen_seq` i `seen_on` jsou null). `waiting` jsou
-     * všechny otevřené návrhy firmy, i starší (stejný výběr jako výpis návrhů). U jiného dne je
-     * `changes` null.
+     * všechny otevřené návrhy firmy, i starší. U jiného dne je `changes` null.
      */
     public function day(ConversationDayRequest $request, Conversation $conversation): ConversationDayResource
     {

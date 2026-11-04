@@ -58,7 +58,9 @@ final readonly class Proposals
     /**
      * Otevřené návrhy firmy z kontextu: čekají na odpověď řemeslníka (čekající i s nabídkou
      * zrušení). Všechny návrhy firmy, ne jen ty z jednoho rozhovoru (zakladatel 4. 11. 2026
-     * v #220); stejný výběr má výpis návrhů v API (#170).
+     * v #220).
+     *
+     * TODO(#170): výpis návrhů firmy v API vybírá tímto dotazem.
      *
      * @return Builder<Proposal>
      */

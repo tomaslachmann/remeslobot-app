@@ -88,15 +88,16 @@ it('každé pravidlo validace frameworku má český text', function () {
 
 it('pravidla, která jmenují jiné pole, ho jmenují slovem „pole“ kvůli shodě rodu', function () {
     // Jméno pole má jakýkoli rod (IČO, název, datum), shodu drží jen slovo „pole“ před ním (#359).
-    // Pravidla bere ze souboru a o tom, zda `:values`/`:other` je pole, nebo hodnota, rozhodne
-    // framework svým nahrazením: jméno pole přeloží na `$name`, hodnotu nechá.
+    // Pravidla bere ze souboru a o tom, zda zástupný symbol (`:values`, `:other`, `:date`,
+    // `:value`…) nese pole, nebo hodnotu, rozhodne framework svým nahrazením: jméno pole přeloží
+    // na `$name`, hodnotu nechá. Druhé pole v datech chybí, takže jméno dosadí i `gt`/`lt` (#378).
+    // Dvojčata v `compared_to_field` se ověří přes pravidlo, ke kterému patří.
     $name = '[jméno pole]';
     $validator = Validator::make([], [], [], ['other_field' => $name]);
-    $lines = Arr::dot(Arr::except(require lang_path('cs/validation.php'), ['custom', 'attributes']));
-    $withPlaceholder = array_filter($lines, fn (string $line) => Str::contains($line, [':values', ':other']));
+    $lines = Arr::dot(Arr::except(require lang_path('cs/validation.php'), ['custom', 'attributes', 'compared_to_field']));
 
     $naming = [];
-    foreach ($withPlaceholder as $key => $line) {
+    foreach ($lines as $key => $line) {
         $rule = Str::before($key, '.');
         $message = $validator->makeReplacements($line, 'field', Str::studly($rule), ['other_field', 'value']);
         if (Str::contains($message, $name)) {
@@ -106,9 +107,25 @@ it('pravidla, která jmenují jiné pole, ho jmenují slovem „pole“ kvůli s
     $withoutField = array_filter($naming, fn (string $message) => substr_count($message, $name)
         !== preg_match_all('/(?<!\S)pol(?:e|i|em|í:) '.preg_quote($name, '/').'/u', $message));
 
-    expect(array_keys($naming))->toContain('required_with', 'missing_with', 'prohibits', 'same')
+    expect(array_keys($naming))->toContain('required_with', 'missing_with', 'prohibits', 'same', 'after', 'date_equals', 'gt.numeric', 'lte.array')
         ->and($withoutField)->toBe([]);
 });
+
+it('porovnání s hodnotou jmenuje hodnotu, porovnání s jiným polem slovem „pole“', function (array $data, string $rule, string $message) {
+    // Jméno jiného pole dosadí Laravel u data vždy, u velikosti jen když druhé pole nemá hodnotu.
+    $validator = Validator::make($data, ['end' => $rule], ['end.lt' => 'Vlastní text: :value.'], ['end' => 'konec', 'start' => 'začátek']);
+
+    expect($validator->errors()->all())->toBe([$message]);
+})->with([
+    'datum po datu' => [['end' => '2026-01-01'], 'date|after:2026-01-01', 'Pole konec musí být datum po 2026-01-01.'],
+    'datum po poli' => [['end' => '2026-01-01', 'start' => '2026-02-01'], 'date|after:start', 'Pole konec musí být datum po datu z pole začátek.'],
+    'datum stejné jako v poli' => [['end' => '2026-01-01', 'start' => '2026-02-01'], 'date|date_equals:start', 'Pole konec musí být stejné datum jako v poli začátek.'],
+    'číslo větší než číslo' => [['end' => 0], 'numeric|gt:0', 'Pole konec musí být větší než 0.'],
+    'číslo větší než vyplněné pole' => [['end' => 1, 'start' => 5], 'numeric|gt:start', 'Pole konec musí být větší než 5.'],
+    'číslo větší než prázdné pole' => [['end' => 1], 'numeric|gt:start', 'Pole konec musí být větší než pole začátek.'],
+    'seznam s nejvýš tolika položkami jako prázdné pole' => [['end' => [1]], 'array|lte:start', 'Pole konec nesmí mít víc položek než pole začátek.'],
+    'vlastní text zůstane' => [['end' => 5], 'numeric|lt:start', 'Vlastní text: začátek.'],
+]);
 
 it('každé pole, které API přijímá, má české jméno', function () {
     // Validace hledá jména polí v `validation.attributes` po rozbalení tečkou.

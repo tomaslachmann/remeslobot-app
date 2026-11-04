@@ -164,6 +164,40 @@ return [
     'ulid' => 'Pole :attribute musí být platné ULID.',
     'uuid' => 'Pole :attribute musí být platné UUID.',
 
+    // Dvojčata textů s `:date` a `:value` pro porovnání s jiným polem: Laravel tam místo hodnoty
+    // dosadí jméno pole a to potřebuje slovo „pole“ (#378). Vybírá je FieldComparisonValidator.
+    'compared_to_field' => [
+        'after' => 'Pole :attribute musí být datum po datu z pole :date.',
+        'after_or_equal' => 'Pole :attribute musí být datum z pole :date nebo pozdější.',
+        'before' => 'Pole :attribute musí být datum před datem z pole :date.',
+        'before_or_equal' => 'Pole :attribute musí být datum z pole :date nebo dřívější.',
+        'date_equals' => 'Pole :attribute musí být stejné datum jako v poli :date.',
+        'gt' => [
+            'array' => 'Pole :attribute musí mít víc položek než pole :value.',
+            'file' => 'Pole :attribute musí mít víc kilobajtů než pole :value.',
+            'numeric' => 'Pole :attribute musí být větší než pole :value.',
+            'string' => 'Pole :attribute musí mít víc znaků než pole :value.',
+        ],
+        'gte' => [
+            'array' => 'Pole :attribute nesmí mít méně položek než pole :value.',
+            'file' => 'Pole :attribute nesmí mít méně kilobajtů než pole :value.',
+            'numeric' => 'Pole :attribute nesmí být menší než pole :value.',
+            'string' => 'Pole :attribute nesmí mít méně znaků než pole :value.',
+        ],
+        'lt' => [
+            'array' => 'Pole :attribute musí mít méně položek než pole :value.',
+            'file' => 'Pole :attribute musí mít méně kilobajtů než pole :value.',
+            'numeric' => 'Pole :attribute musí být menší než pole :value.',
+            'string' => 'Pole :attribute musí mít méně znaků než pole :value.',
+        ],
+        'lte' => [
+            'array' => 'Pole :attribute nesmí mít víc položek než pole :value.',
+            'file' => 'Pole :attribute nesmí mít víc kilobajtů než pole :value.',
+            'numeric' => 'Pole :attribute nesmí být větší než pole :value.',
+            'string' => 'Pole :attribute nesmí mít víc znaků než pole :value.',
+        ],
+    ],
+
     // Texty pro konkrétní pole, kde obecný text nezní přirozeně nebo by ukázal zápis z kódu.
     'custom' => [
         'dic' => [

@@ -102,7 +102,7 @@ node scripts/ci-local.ts 402 --job api    # jen vybrané joby (--job jde opakova
 - **Úklid** proběhne vždy, i po selhání nebo Ctrl-C: `docker compose down -v` projektu každého jobu a smazání dočasných checkoutů. Store pnpm a cache Composeru jsou externí volume (`remeslobot-ci-local-pnpm`, `remeslobot-composer-cache`) a zůstávají.
 - **Jeden běh naráz.** Druhý běh na stejném počítači počká ve frontě s hláškou, kdo běží; zámek procesu, který už neběží, smaže.
 - **Logy** každého jobu jsou v `.ci-local/logs/<commit>/<job>.log` (gitignorované, jako všechno mimo seznam v `.gitignore`). Popis statusu nese čas a u selhání krok s návratovým kódem a cestu k logu, nikdy výstup ani hodnoty proměnných. Na konci skript vypíše souhrnnou tabulku; návratový kód je nenulový, když některý job neprošel.
-- Celý běh trvá zhruba 10–15 minut, nejdéle `api` a `compose`. Až bude server (#119), poběží skript tam.
+- Celý běh trvá kolem 6 minut, nejdéle `api`; první běh na počítači déle (postaví image runneru a naplní store pnpm). Až bude server (#119), poběží skript tam.
 
 ## Databáze a oddělení firem
 

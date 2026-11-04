@@ -2,6 +2,7 @@
 
 namespace App\Domain\Conversation\Blocks\ScheduleDay;
 
+use App\Domain\Ai\Schemas\StrictSchema;
 use App\Domain\Conversation\Blocks\BlockType;
 use App\Domain\Conversation\Blocks\ScheduleSlots;
 
@@ -19,6 +20,6 @@ final readonly class ScheduleDayBlock implements BlockType
 
     public function schema(): string
     {
-        return ScheduleSlots::object(['date' => ScheduleSlots::DATE, 'appointments' => ScheduleSlots::APPOINTMENTS]);
+        return StrictSchema::objectJson(['date' => ScheduleSlots::DATE, 'appointments' => ScheduleSlots::appointments()]);
     }
 }

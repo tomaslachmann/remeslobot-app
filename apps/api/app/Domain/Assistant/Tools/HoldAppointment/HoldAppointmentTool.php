@@ -5,6 +5,7 @@ namespace App\Domain\Assistant\Tools\HoldAppointment;
 use App\Domain\Actions\Actions;
 use App\Domain\Actions\Rejection;
 use App\Domain\Actions\Result;
+use App\Domain\Ai\Schemas\StrictSchema;
 use App\Domain\Ai\Tool;
 use App\Domain\Ai\ToolCall;
 use App\Domain\Appointments\Actions\HoldAppointment;
@@ -87,15 +88,15 @@ final readonly class HoldAppointmentTool implements TurnTool
 
     public function definition(): Tool
     {
-        $time = '{"type":"string","description":"ISO 8601 s posunem, např. 2026-11-10T09:00:00+01:00."}';
-        $schema = '{"type":"object","additionalProperties":false,"required":["kind","parts","job_id","title"],"properties":{'
-            .'"kind":{"type":"string","enum":'.json_encode($this->kinds->names(), JSON_THROW_ON_ERROR).',"description":"Druh termínu."},'
-            .'"parts":{"type":"array","description":"Části termínu po sobě; zaměření má jednu.","items":{"type":"object","additionalProperties":false,"required":["starts_at","ends_at"],"properties":{"starts_at":'.$time.',"ends_at":'.$time.'}}},'
-            .'"job_id":{"type":["string","null"],"description":"ID otevřené zakázky zákazníka, ke které žádost patří: nejdřív přečti zakázky nástrojem open_jobs (nebo vezmi new_enquiry_job_id z výsledku tohoto nástroje v tahu). null jen pro žádost, která k žádné otevřené zakázce nepatří: založí novou poptávku."},'
-            .'"title":{"type":["string","null"],"description":"Krátký název nové poptávky (co zákazník chce); u otevřené zakázky null."}'
-            .'}}';
+        $time = ['type' => 'string', 'description' => 'ISO 8601 s posunem, např. 2026-11-10T09:00:00+01:00.'];
+        $schema = StrictSchema::object([
+            'kind' => ['type' => 'string', 'enum' => $this->kinds->names(), 'description' => 'Druh termínu.'],
+            'parts' => ['type' => 'array', 'description' => 'Části termínu po sobě; zaměření má jednu.', 'items' => StrictSchema::object(['starts_at' => $time, 'ends_at' => $time])],
+            'job_id' => ['type' => ['string', 'null'], 'description' => 'ID otevřené zakázky zákazníka, ke které žádost patří: nejdřív přečti zakázky nástrojem open_jobs (nebo vezmi new_enquiry_job_id z výsledku tohoto nástroje v tahu). null jen pro žádost, která k žádné otevřené zakázce nepatří: založí novou poptávku.'],
+            'title' => ['type' => ['string', 'null'], 'description' => 'Krátký název nové poptávky (co zákazník chce); u otevřené zakázky null.'],
+        ]);
 
-        return new Tool(self::NAME, 'Podrží zákazníkovi termín z kalendáře. Řemeslník ho potvrdí, nebo je rovnou domluvený, když to výsledek řekne.', $schema, strict: true);
+        return new Tool(self::NAME, 'Podrží zákazníkovi termín z kalendáře. Řemeslník ho potvrdí, nebo je rovnou domluvený, když to výsledek řekne.', json_encode($schema, StrictSchema::JSON_FLAGS), strict: true);
     }
 
     public function riskType(): string

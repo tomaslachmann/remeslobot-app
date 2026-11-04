@@ -2,6 +2,7 @@
 
 namespace App\Domain\Conversation\Blocks\FreeTime;
 
+use App\Domain\Ai\Schemas\StrictSchema;
 use App\Domain\Calendar\CompanyCalendar;
 use App\Domain\Conversation\Blocks\BlockType;
 use App\Domain\Conversation\Blocks\ScheduleSlots;
@@ -23,7 +24,7 @@ final readonly class FreeTimeBlock implements BlockType
 
     public function schema(): string
     {
-        return ScheduleSlots::object(['from' => ScheduleSlots::DATE, 'to' => ScheduleSlots::DATE, 'windows' => '{"type":"array","items":'.ScheduleSlots::WINDOW.'}',
+        return StrictSchema::objectJson(['from' => ScheduleSlots::DATE, 'to' => ScheduleSlots::DATE, 'windows' => '{"type":"array","items":'.ScheduleSlots::window().'}',
             'unknown' => '{"type":"array","items":{"type":"string","enum":'.json_encode(array_keys(CompanyCalendar::PRIVATE_SOURCES), JSON_THROW_ON_ERROR).'}}']);
     }
 }

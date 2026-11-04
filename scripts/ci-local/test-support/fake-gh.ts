@@ -6,15 +6,17 @@ import type { TestContext } from 'node:test';
 export const FAKE_REPO = 'owner/repo';
 
 // Falešné `gh` pro testy lokálního CI, bez sítě. Stav workflow drží v souboru; `nextState`
-// ho přepne po prvním přečtení (přepnutí režimu během běhu). `pr` je odpověď `gh pr view`.
+// ho přepne po prvním přečtení (přepnutí režimu během běhu). `pr` je odpověď `gh pr view`,
+// `nextPr` odpověď od druhého volání (GitHub mezitím přepočítal merge commit).
 // Každé volání zapíše do logu `calls`.
-export function fakeGh(t: TestContext, options: { state: string; nextState?: string; pr?: object }) {
+export function fakeGh(t: TestContext, options: { state: string; nextState?: string; pr?: object; nextPr?: object }) {
   const directory = mkdtempSync(join(tmpdir(), 'fake-gh-'));
   t.after(() => rmSync(directory, { recursive: true, force: true }));
   const file = (name: string): string => join(directory, name);
   writeFileSync(file('state'), options.state);
   if (options.nextState !== undefined) writeFileSync(file('next'), options.nextState);
   writeFileSync(file('pr.json'), JSON.stringify(options.pr ?? {}));
+  if (options.nextPr !== undefined) writeFileSync(file('next-pr.json'), JSON.stringify(options.nextPr));
   writeFileSync(
     file('gh'),
     `#!/bin/bash
@@ -26,7 +28,9 @@ case "$*" in
     if [ -f '${file('next')}' ]; then mv '${file('next')}' '${file('state')}'; fi ;;
   "workflow disable ci.yml --repo ${FAKE_REPO}") printf disabled_manually > '${file('state')}' ;;
   "workflow enable ci.yml --repo ${FAKE_REPO}") printf active > '${file('state')}' ;;
-  "pr view "*) cat '${file('pr.json')}' ;;
+  "pr view "*)
+    cat '${file('pr.json')}'
+    if [ -f '${file('next-pr.json')}' ]; then mv '${file('next-pr.json')}' '${file('pr.json')}'; fi ;;
   "api --method POST repos/${FAKE_REPO}/statuses/"*) echo '{}' ;;
   *) echo "nečekané volání gh: $*" >&2; exit 1 ;;
 esac

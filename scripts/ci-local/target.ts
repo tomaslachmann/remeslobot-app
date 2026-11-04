@@ -15,7 +15,8 @@ export type Target = {
   pr?: string;
 };
 
-// PR nejde sloučit s cílovou větví: lokální CI ho netestuje a jobům zapíše `error`.
+// PR je v konfliktu s cílovou větví (mergeable CONFLICTING): lokální CI ho netestuje a jobům
+// zapíše `error`.
 export class UnmergeableError extends Error {
   readonly headSha: string;
   constructor(message: string, headSha: string) {
@@ -56,7 +57,9 @@ async function mergeCommit(repo: string, repository: string, number: string, ret
       if (parents[0] === pr.baseRefOid && parents[1] === pr.headRefOid) return { pr, merge };
     }
     if (attempt >= retry.attempts) {
-      if (!merge) throw new UnmergeableError(`PR #${number} nemá merge commit (refs/pull/${number}/merge), nejspíš kvůli konfliktu s ${pr.baseRefName}. Vyřeš konflikt a pushni.`, pr.headRefOid);
+      // Chybějící merge commit bez konfliktu: GitHub ho ještě nespočítal (mergeable UNKNOWN),
+      // není to vina PR, proto žádný status.
+      if (!merge) throw new Error(`PR #${number} zatím nemá merge commit (refs/pull/${number}/merge, mergeable: ${pr.mergeable}) ani po ${retry.attempts} pokusech; GitHub ho nejspíš ještě počítá, zkus to za chvíli znovu.`);
       throw new Error(`Merge commit PR #${number} neodpovídá hlavě ${pr.headRefOid.slice(0, 7)} a cíli ${pr.baseRefOid.slice(0, 7)} ani po ${retry.attempts} pokusech; zkus to za chvíli znovu.`);
     }
     await sleep(retry.delayMs);

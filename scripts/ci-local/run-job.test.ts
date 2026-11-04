@@ -18,7 +18,8 @@ function job(steps: Step[], timeoutMinutes = 5): Job {
 }
 
 // Executor bez Dockeru: `ok` projde, `fail` skončí kódem 1, `hang` čeká na přerušení.
-function fakeExecutor(options: { startError?: Error } = {}) {
+// `capture` vrací `head` (HEAD checkoutu pro náhradu actions/checkout).
+function fakeExecutor(options: { startError?: Error; stopError?: Error; head?: string } = {}) {
   const executed: string[] = [];
   let stopped = false;
   const executor: Executor = {
@@ -31,9 +32,10 @@ function fakeExecutor(options: { startError?: Error } = {}) {
       if (command.script === 'hang') return new Promise((resolve) => signal.addEventListener('abort', () => resolve(143), { once: true }));
       return Promise.resolve(command.script.startsWith('fail') ? 1 : 0);
     },
-    capture: async () => '',
+    capture: async () => options.head ?? '',
     async stop() {
       stopped = true;
+      if (options.stopError) throw options.stopError;
     },
   };
   return { executor, executed, stopped: () => stopped };
@@ -68,10 +70,10 @@ test('nenulový kód: failure s krokem a kódem, další krok ne, !cancelled() a
 test('přerušení: error, kroky s !cancelled() ani failure() už neběží, úklid ano', async (t) => {
   const fake = fakeExecutor();
   const interrupt = new AbortController();
-  setTimeout(() => interrupt.abort(), 50);
+  setTimeout(() => interrupt.abort('SIGHUP'), 50);
   const { result } = await run(t, job([step('hang'), step('ok', '${{ !cancelled() }}'), step('ok 2', 'failure()'), step('ok 3', 'always()')]), fake, interrupt.signal);
   assert.equal(result.outcome, 'error');
-  assert.equal(result.cause, 'přerušeno (Ctrl-C)');
+  assert.equal(result.cause, 'přerušeno (SIGHUP)');
   assert.deepEqual(fake.executed, ['hang', 'ok 3']);
   assert.equal(fake.stopped(), true);
 });
@@ -92,4 +94,29 @@ test('chyba přípravy: příčina bez textu chyby, ten je jen v logu', async (t
   assert.match(log, /token=tajne123/);
   assert.deepEqual(fake.executed, []);
   assert.equal(fake.stopped(), true);
+});
+
+const checkoutStep: Step = { label: 'actions/checkout@v4', uses: 'actions/checkout@v4', with: {}, condition: condition(undefined, 'checkout'), env: {}, workingDirectory: '.' };
+
+test('akce z uses, která selže (checkout na jiném commitu), dá failure s krokem, ne success', async (t) => {
+  const fake = fakeExecutor({ head: 'b'.repeat(40) });
+  const { result, log } = await run(t, job([checkoutStep, step('ok')]), fake);
+  assert.equal(result.outcome, 'failure');
+  assert.equal(result.cause, 'krok „actions/checkout@v4“ selhal');
+  assert.match(log, /checkout je na bbbbbbb, ne na aaaaaaa/);
+  assert.deepEqual(fake.executed, []);
+});
+
+test('akce z uses, která projde (checkout na testovaném commitu), job nezastaví', async (t) => {
+  const fake = fakeExecutor({ head: 'a'.repeat(40) });
+  const { result } = await run(t, job([checkoutStep, step('ok')]), fake);
+  assert.equal(result.outcome, 'success');
+  assert.deepEqual(fake.executed, ['ok']);
+});
+
+test('neúspěšný úklid jobu (docker compose down) dá failure, ne success', async (t) => {
+  const fake = fakeExecutor({ stopError: new Error('down skončil kódem 1') });
+  const { result } = await run(t, job([step('ok')]), fake);
+  assert.equal(result.outcome, 'failure');
+  assert.equal(result.cause, 'úklid jobu selhal');
 });

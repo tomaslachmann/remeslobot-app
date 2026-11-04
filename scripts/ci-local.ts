@@ -38,8 +38,8 @@ const interrupt = new AbortController();
 for (const signal of ['SIGINT', 'SIGTERM', 'SIGHUP'] as const) {
   process.on(signal, () => {
     if (interrupt.signal.aborted) return say('Už uklízím, chvíli strpení.');
-    say('Přerušeno: ukončuji běžící job a uklízím (projekty Compose, dočasné checkouty, zámek).');
-    interrupt.abort();
+    say(`Přerušeno (${signal}): ukončuji běžící job a uklízím (projekty Compose, dočasné checkouty, zámek).`);
+    interrupt.abort(signal);
   });
 }
 
@@ -90,8 +90,8 @@ async function runAll(target: Target): Promise<number> {
   const logPath = (job: string): string => join(logDirectory, `${job}.log`);
   const shownLog = (path: string): string => relative(tools, path);
   const writer = statusWriter(repository, target.statusSha, () => {
-    console.error(`${GITHUB_MODE}\nRežim se během běhu přepnul na github: končím a další statusy nezapisuji.`);
-    interrupt.abort();
+    console.error(`${GITHUB_MODE}\nRežim se během běhu přepnul na github: končím, vlastní pending uzavřu a další statusy nezapisuji.`);
+    interrupt.abort('přepnuto na github');
   });
 
   // Čistý checkout pro každý job zvlášť, jako má každý job na Actions vlastní stroj.

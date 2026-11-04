@@ -21,7 +21,7 @@ export type JobResult = {
 type Run = {
   setup: Omit<ExecutorSetup, 'job'>;
   logPath: string;
-  // Přerušení celého běhu (Ctrl-C, SIGTERM).
+  // Přerušení celého běhu; důvod (`reason`) je jméno signálu, třeba SIGINT nebo SIGHUP.
   interrupt: AbortSignal;
   progress: (line: string) => void;
   // Výběr místa běhu (šev pro testy); výchozí je registr executorů.
@@ -95,7 +95,7 @@ export async function runJob(job: Job, { setup, logPath, interrupt, progress, ex
   await new Promise<void>((resolve) => log.end(resolve));
 
   const durationMs = Date.now() - started;
-  if (interrupt.aborted) return { job: job.name, outcome: 'error', durationMs, cause: 'přerušeno (Ctrl-C)', logPath };
+  if (interrupt.aborted) return { job: job.name, outcome: 'error', durationMs, cause: `přerušeno (${typeof interrupt.reason === 'string' ? interrupt.reason : 'signál'})`, logPath };
   if (timeout.aborted) return { job: job.name, outcome: 'failure', durationMs, cause: `překročen timeout ${job.timeoutMinutes} min${current === undefined ? '' : ` v kroku „${current}“`}`, logPath };
   return { job: job.name, outcome: state.failed ? 'failure' : 'success', durationMs, ...(cause === undefined ? {} : { cause }), logPath };
 }

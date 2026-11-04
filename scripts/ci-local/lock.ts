@@ -42,9 +42,11 @@ function tryCreate(path: string, target: string): boolean {
 }
 
 // Zastaralý zámek převezme atomicky: přejmenuje ho na unikátní jméno a smaže ho, jen když
-// v něm je pořád mrtvý proces. Když mezitím zámek převzal jiný běh, vrátí ho zpět (link selže,
-// pokud už na cestě je zámek jiného běhu, a cizí zámek se tak nikdy nesmaže).
-function removeStale(path: string, deadPid: number): void {
+// v něm je pořád mrtvý proces. Když mezitím zámek převzal jiný běh, vrátí ho zpět; `link`
+// nepřepíše zámek, který na cestě mezitím vznikl. Zbývá souběh tří čekajících: když v okně mezi
+// přejmenováním a vrácením vytvoří zámek třetí běh, vrácení selže a běží dva běhy. Tehdy se
+// cizí zámek nesmaže (zůstane v `moved`) a `say` to ohlásí.
+export function removeStale(path: string, deadPid: number, say: (line: string) => void): void {
   const moved = `${path}.stale-${process.pid}-${randomBytes(4).toString('hex')}`;
   try {
     renameSync(path, moved);
@@ -52,11 +54,13 @@ function removeStale(path: string, deadPid: number): void {
     // Zámek mezitím převzal nebo smazal jiný čekající běh.
     return;
   }
-  if (holder(moved)?.pid !== deadPid) {
+  const owner = holder(moved);
+  if (owner?.pid !== deadPid) {
     try {
       linkSync(moved, path);
     } catch {
-      // Na cestě už je zámek dalšího běhu; ten vrácený by byl druhý, proto zůstane jen jeho.
+      say(`Zámek běhu PID ${owner?.pid ?? '?'} se nepodařilo vrátit, mezitím vznikl zámek dalšího běhu; mohou běžet dva běhy naráz. Zámek zůstal v ${moved}.`);
+      return;
     }
   }
   unlinkSync(moved);
@@ -73,7 +77,7 @@ export async function acquireLock(path: string, target: string, say: (line: stri
     const current = holder(path);
     if (current && !alive(current.pid)) {
       say(`Mažu zastaralý zámek ${path}: běh PID ${current.pid} (${current.target}) už neběží.`);
-      removeStale(path, current.pid);
+      removeStale(path, current.pid, say);
       continue;
     }
     if (current && announced !== current.pid) {

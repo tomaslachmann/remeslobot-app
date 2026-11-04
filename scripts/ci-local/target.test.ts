@@ -50,12 +50,31 @@ test('PR pozadu za main: testuje merge commit s main, statusy jdou na hlavu', as
   assert.equal(git(repo, 'show', `${target.checkoutSha}:main.txt`), 'main po odbočení');
 });
 
-test('PR v konfliktu nebo bez merge commitu se netestuje a nese hlavu pro status error', async (t) => {
+test('PR v konfliktu se netestuje a nese hlavu pro status error', async (t) => {
   const { repo, head, base } = origin(t);
   fakeGh(t, { state: 'disabled_manually', pr: pr(head, base, 'CONFLICTING') }).install();
   await assert.rejects(resolveTarget(repo, FAKE_REPO, '1', quiet, fast), (error) => error instanceof UnmergeableError && error.headSha === head && /konflikt/.test(error.message));
-  fakeGh(t, { state: 'disabled_manually', pr: pr(head, base) }).install();
-  await assert.rejects(resolveTarget(repo, FAKE_REPO, '2', quiet, fast), (error) => error instanceof UnmergeableError && /nemá merge commit \(refs\/pull\/2\/merge\)/.test(error.message));
+});
+
+test('chybějící merge commit bez konfliktu (mergeable UNKNOWN) je obecná chyba bez statusů, ne konflikt', async (t) => {
+  const { repo, head, base } = origin(t);
+  fakeGh(t, { state: 'disabled_manually', pr: pr(head, base, 'UNKNOWN') }).install();
+  await assert.rejects(resolveTarget(repo, FAKE_REPO, '2', quiet, fast), (error) => {
+    assert.ok(!(error instanceof UnmergeableError), 'žádný status error');
+    assert.match((error as Error).message, /zatím nemá merge commit \(refs\/pull\/2\/merge, mergeable: UNKNOWN\)/);
+    assert.doesNotMatch((error as Error).message, /konflikt/);
+    return true;
+  });
+});
+
+test('zastaralý merge commit, který GitHub při dalším pokusu přepočítá, se otestuje', async (t) => {
+  const { repo, start, head, base, merge } = origin(t);
+  const gh = fakeGh(t, { state: 'disabled_manually', pr: pr(head, start, 'UNKNOWN'), nextPr: pr(head, base) });
+  gh.install();
+  const target = await resolveTarget(repo, FAKE_REPO, '1', quiet, fast);
+  assert.equal(target.checkoutSha, merge);
+  assert.equal(target.baseSha, base);
+  assert.equal(gh.calls().filter((call) => call.startsWith('pr view')).length, 2);
 });
 
 test('zastaralý merge commit (rodiče nesedí s hlavou a cílem) je chyba, ne tichý běh nad starým stavem', async (t) => {

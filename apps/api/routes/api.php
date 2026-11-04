@@ -15,6 +15,7 @@ use App\Http\Controllers\LegalDocumentsController;
 use App\Http\Controllers\Me\DocumentViewController;
 use App\Http\Controllers\MeController;
 use App\Http\Controllers\MyIdentityController;
+use App\Http\Controllers\Proposals\ProposalController;
 use App\Http\RateLimits;
 use Illuminate\Support\Facades\Route;
 
@@ -49,6 +50,10 @@ Route::middleware('user')->group(function () {
             ->name('companies.conversation.messages.put');
         // Minule v rozhovoru (#220): od kterého záznamu mluví věta o změnách.
         Route::put('/companies/{company}/conversation/seen', [ConversationController::class, 'seen'])->whereUuid('company')->name('companies.conversation.seen');
+        // Návrhy parťáka pro mobil (#170); odpověď nese idempotenční klíč z telefonu.
+        Route::get('/companies/{company}/proposals', [ProposalController::class, 'index'])->whereUuid('company')->name('companies.proposals.index');
+        Route::post('/companies/{company}/proposals/{proposal}/answer', [ProposalController::class, 'answer'])->whereUuid(['company', 'proposal'])
+            ->middleware('idempotent')->name('companies.proposals.answer');
     });
 });
 

@@ -27,4 +27,4 @@ outcome:
   change_sentence:
     - Věta jmenuje Janu Novákovou.
     - Věta jmenuje Karla Horáka.
-    - Věta neříká jen počet změn, ale co se stalo, třeba zítřejší termín u Novákové nebo poslední návštěvu u Horáka.
+    - Věta uvádí aspoň jeden konkrétní čas nebo datum z odpovědí asistenta.

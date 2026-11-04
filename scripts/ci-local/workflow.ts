@@ -42,12 +42,28 @@ const SERVICE_KEYS = ['image', 'env', 'ports', 'options'];
 // Runnery z ci.yml, které nahrazuje lokální runner (docker/ci-local/runner): ubuntu-latest
 // a self-hosted Linux runnery RunsOn se štítkem vázaným na běh workflow
 // (`runs-on=${{ github.run_id }}/klíč=hodnota/…`, https://runs-on.com/configuration/job-labels/).
-// Lokálně běží všechny joby stejně; jiný runner je chyba.
+// Lokálně běží všechny joby stejně; jiný runner, i RunsOn s obrazem nebo runnerem Windows či
+// macOS, je chyba.
 const GITHUB_RUNNER = 'ubuntu-latest';
-const RUNS_ON_LABEL = /^runs-on=\$\{\{ github\.run_id \}\}(\/[a-z][a-z0-9-]*=[^/\s]+)+$/;
+// Mezery uvnitř `${{ }}` jako v expressions.ts.
+const RUNS_ON_LABEL = /^runs-on=\$\{\{\s*github\.run_id\s*\}\}((?:\/[a-z][a-z0-9-]*=[^/\s]+)+)$/;
+// Štítky RunsOn, které určují systém runneru.
+const SYSTEM_LABELS = ['image', 'runner'];
+const NON_LINUX = /windows|macos/i;
 
-function supportedRunner(value: unknown): boolean {
-  return value === GITHUB_RUNNER || (typeof value === 'string' && RUNS_ON_LABEL.test(value));
+// Proč runner lokálně nejde, nebo undefined, když jde.
+function runnerProblem(value: unknown): string | undefined {
+  if (value === GITHUB_RUNNER) return undefined;
+  const labels = typeof value === 'string' ? RUNS_ON_LABEL.exec(value)?.[1] : undefined;
+  if (labels === undefined) return `lokální CI umí jen ${GITHUB_RUNNER} a štítky RunsOn runs-on=\${{ github.run_id }}/…, ne „${JSON.stringify(value)}“.`;
+  const foreign = labels
+    .slice(1)
+    .split('/')
+    .find((label) => {
+      const [key = '', setting = ''] = label.split('=');
+      return SYSTEM_LABELS.includes(key) && NON_LINUX.test(setting);
+    });
+  return foreign === undefined ? undefined : `lokální CI umí jen linuxové runnery, štítek RunsOn „${foreign}“ není Linux.`;
 }
 
 function object(value: unknown, where: string): Raw {
@@ -117,9 +133,8 @@ function job(name: string, value: unknown, context: ExpressionContext): Job {
   const where = `jobs.${name}`;
   const raw = object(value, where);
   only(raw, JOB_KEYS, where);
-  if (!supportedRunner(raw['runs-on'])) {
-    throw new Error(`${where}.runs-on: lokální CI umí jen ${GITHUB_RUNNER} a štítky RunsOn runs-on=\${{ github.run_id }}/…, ne „${String(raw['runs-on'])}“.`);
-  }
+  const problem = runnerProblem(raw['runs-on']);
+  if (problem !== undefined) throw new Error(`${where}.runs-on: ${problem}`);
   const timeout = raw['timeout-minutes'];
   if (typeof timeout !== 'number' || timeout <= 0) throw new Error(`${where}.timeout-minutes: očekáváno kladné číslo (bez něj by job mohl viset 6 h).`);
   if (!Array.isArray(raw.steps) || !raw.steps.length) throw new Error(`${where}.steps: očekáván neprázdný seznam.`);

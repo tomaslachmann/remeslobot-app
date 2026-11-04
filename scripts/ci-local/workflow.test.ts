@@ -41,7 +41,7 @@ test('ci.yml repa jde lokálně celé: každá akce, vstup, služba a výraz má
 });
 
 test('runner: ubuntu-latest i štítky RunsOn vázané na běh, lokálně oba v kontejneru runneru', (t) => {
-  for (const runner of ['ubuntu-latest', 'runs-on=${{ github.run_id }}/runner=2cpu-linux-x64', 'runs-on=${{ github.run_id }}/cpu=4/ram=16']) {
+  for (const runner of ['ubuntu-latest', 'runs-on=${{ github.run_id }}/runner=2cpu-linux-x64', 'runs-on=${{ github.run_id }}/cpu=4/ram=16', 'runs-on=${{github.run_id}}/runner=2cpu-linux-x64', 'runs-on=${{ github.run_id }}/image=ubuntu24-full-x64']) {
     const [job] = loadWorkflow(workflow(t, oneJob('      - run: a\n').replace('ubuntu-latest', runner)), context);
     assert.equal(job!.name, 'check', runner);
   }
@@ -85,9 +85,12 @@ test('co lokální CI neumí, je chyba se jménem místa, ne tichý přeskok', a
     ['neznámý výraz', oneJob('      - run: echo ${{ secrets.TOKEN }}\n'), /nezná výraz \$\{\{ secrets\.TOKEN \}\}/],
     ['neznámá podmínka', oneJob('      - if: github.ref == \'main\'\n        run: a\n'), /nezná podmínku/],
     ['neznámý klíč jobu', oneJob('      - run: a\n', '    strategy: {}\n'), /jobs\.check: lokální CI nezná strategy/],
-    ['jiný runner', oneJob('      - run: a\n').replace('ubuntu-latest', 'macos-latest'), /umí jen ubuntu-latest a štítky RunsOn.*„macos-latest“/],
+    ['jiný runner', oneJob('      - run: a\n').replace('ubuntu-latest', 'macos-latest'), /umí jen ubuntu-latest a štítky RunsOn.*„"macos-latest"“/],
     ['self-hosted bez RunsOn', oneJob('      - run: a\n').replace('ubuntu-latest', 'self-hosted'), /umí jen ubuntu-latest/],
     ['RunsOn bez štítků', oneJob('      - run: a\n').replace('ubuntu-latest', 'runs-on=${{ github.run_id }}'), /umí jen ubuntu-latest/],
+    ['RunsOn s obrazem Windows', oneJob('      - run: a\n').replace('ubuntu-latest', 'runs-on=${{ github.run_id }}/image=windows25-full-x64'), /jen linuxové runnery, štítek RunsOn „image=windows25-full-x64“ není Linux/],
+    ['RunsOn s runnerem macOS', oneJob('      - run: a\n').replace('ubuntu-latest', 'runs-on=${{ github.run_id }}/cpu=4/runner=macos-arm64'), /štítek RunsOn „runner=macos-arm64“ není Linux/],
+    ['runner jako objekt', oneJob('      - run: a\n').replace('ubuntu-latest', '{ group: large }'), /ne „\{"group":"large"\}“/],
     ['RunsOn bez run_id', oneJob('      - run: a\n').replace('ubuntu-latest', 'runs-on=123/runner=2cpu-linux-x64'), /umí jen ubuntu-latest/],
     ['bez timeout-minutes', oneJob('      - run: a\n').replace('    timeout-minutes: 5\n', ''), /timeout-minutes/],
     ['run i uses', oneJob('      - run: a\n        uses: actions/checkout@v4\n'), /právě jedno z run a uses/],

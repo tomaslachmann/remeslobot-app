@@ -1,0 +1,150 @@
+<?php
+
+namespace App\Domain\Evals;
+
+use App\Domain\Evals\Cases\CaseLoader;
+use App\Domain\Evals\Running\CallLedger;
+use App\Domain\Evals\Running\Isolation\EvalDatabase;
+use App\Domain\Evals\Running\Isolation\Isolation;
+use App\Domain\Evals\Running\MarkdownSummary;
+use App\Domain\Evals\Running\Money;
+use App\Domain\Evals\Running\SuiteReport;
+use App\Domain\Evals\Running\SuiteRunner;
+use Illuminate\Console\Command;
+use Illuminate\Support\Facades\Config;
+use Illuminate\Support\Facades\File;
+use Illuminate\Support\Str;
+use InvalidArgumentException;
+
+/**
+ * Spouštěč eval sady. Volá skutečný model, takže stojí peníze: běží jen ručně, lokálně nebo přes
+ * `workflow_dispatch` (`.github/workflows/evals.yml`), v rozpočtu schváleném zakladatelem.
+ *
+ * Běží jen nad vlastní databází a nikdy v produkci ({@see EvalDatabase}); firmy běhů v ní
+ * zůstávají. Po dobu sady nic neodejde ven ani nezůstane pro workery ({@see Isolation}).
+ */
+final class RunEvalsCommand extends Command
+{
+    protected $signature = 'evals:run
+        {--model= : ID modelu místo ai.model z konfigurace}
+        {--case=* : pustit jen tyto případy (id)}
+        {--path= : složka s případy místo ai.evals.cases}
+        {--repeat=1 : kolikrát pustit každý případ (k pro pass^k)}
+        {--max-cost= : měkký strop útraty sady v USD (odhad před každým voláním; překročit ho může poslední volání, tvrdý strop je limit účtu)}
+        {--markdown= : soubor, na jehož konec se připíše souhrn v Markdownu (CI)}';
+
+    protected $description = 'Pustí eval sadu proti modelu z konfigurace a uloží report s úspěšností pass^k a cenou.';
+
+    public function handle(CaseLoader $loader, SuiteRunner $runner, EvalDatabase $database, Isolation $isolation): int
+    {
+        $refusal = $database->refusal();
+        if ($refusal !== null) {
+            $this->components->error($refusal);
+
+            return self::FAILURE;
+        }
+        $model = $this->option('model');
+        if (is_string($model) && $model !== '') {
+            Config::set('ai.model', $model);
+        }
+        $path = $this->option('path');
+        $path = is_string($path) && $path !== '' ? $path : Config::string('ai.evals.cases');
+
+        try {
+            [$repeat, $limit] = [$this->repeat(), $this->limit()];
+            /** @var list<string> $only */
+            $only = $this->option('case');
+            $cases = $loader->load($path, $only);
+        } catch (InvalidArgumentException $e) {
+            $this->components->error($e->getMessage());
+
+            return self::FAILURE;
+        }
+        if ($cases === []) {
+            $this->components->error("Žádné případy v {$path}.");
+
+            return self::FAILURE;
+        }
+
+        $modelId = Config::string('ai.model');
+        $this->components->info(sprintf('Eval sada: %d případů × %d proti %s (%s)%s.', count($cases), $repeat, $modelId, Config::string('ai.driver'), $limit === null ? '' : ', měkký strop '.Money::usd($limit).' USD'));
+
+        $startedAt = now()->toIso8601String();
+        $report = $isolation->during(fn () => $runner->run($cases, $repeat, new CallLedger($limit)));
+
+        $this->printReport($report);
+        $this->writeReport($report, $modelId, $startedAt, $limit);
+        $this->appendMarkdown($report, $modelId);
+
+        return $report->passed() ? self::SUCCESS : self::FAILURE;
+    }
+
+    private function repeat(): int
+    {
+        $repeat = $this->option('repeat');
+
+        return is_string($repeat) && ctype_digit($repeat) && (int) $repeat > 0
+            ? (int) $repeat
+            : throw new InvalidArgumentException('`--repeat` má být kladné celé číslo.');
+    }
+
+    private function limit(): ?int
+    {
+        $limit = $this->option('max-cost');
+
+        return is_string($limit) && $limit !== '' ? Money::microUsd($limit) : null;
+    }
+
+    private function printReport(SuiteReport $report): void
+    {
+        $this->table(
+            ['Případ', 'pass^k', 'Prošlo', 'Cena USD', 'Důvody'],
+            array_map(fn (array $case) => [
+                $case['id'],
+                $case['pass_k'] === null ? 'nedoběhl' : ($case['pass_k'] ? 'ano' : 'ne'),
+                "{$case['passed_runs']}/{$case['runs']}",
+                $case['cost_microusd'] === null ? '?' : Money::usd($case['cost_microusd']),
+                implode('; ', array_unique(array_merge(...array_column($case['results'], 'failures')))) ?: '',
+            ], $report->cases()),
+        );
+        $summary = $report->summary();
+        $this->line(sprintf(
+            'pass^%d: %d z %d případů, pass@1: %s, utraceno %s USD.',
+            $summary['k'], $summary['cases_pass_k'], $summary['cases'], $summary['pass_1'] ?? '–',
+            $report->spentMicroUsd === null ? '?' : Money::usd($report->spentMicroUsd),
+        ));
+
+        if ($report->stopped !== null) {
+            $this->components->error("Sada skončila dřív: {$report->stopped}");
+        }
+    }
+
+    private function writeReport(SuiteReport $report, string $modelId, string $startedAt, ?int $limit): void
+    {
+        $dir = Config::string('ai.evals.reports');
+        File::ensureDirectoryExists($dir);
+        $file = $dir.'/'.now()->format('Ymd-His').'-'.Str::slug($modelId).'.json';
+
+        File::put($file, json_encode([
+            'model' => $modelId,
+            'driver' => Config::string('ai.driver'),
+            'started_at' => $startedAt,
+            'repeat' => $report->repeat,
+            'max_cost_microusd' => $limit,
+            'stopped' => $report->stopped,
+            'spent_microusd' => $report->spentMicroUsd,
+            'summary' => $report->summary(),
+            'cases' => $report->cases(),
+        ], JSON_PRETTY_PRINT | JSON_UNESCAPED_UNICODE | JSON_UNESCAPED_SLASHES | JSON_THROW_ON_ERROR)."\n");
+        $this->line("Report: {$file}");
+    }
+
+    private function appendMarkdown(SuiteReport $report, string $modelId): void
+    {
+        $target = $this->option('markdown');
+
+        if (is_string($target) && $target !== '') {
+            File::append($target, MarkdownSummary::of($report, $modelId));
+        }
+    }
+}

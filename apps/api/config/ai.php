@@ -76,6 +76,8 @@ return [
     'evals' => [
         'cases' => base_path('evals/cases'),
         'reports' => storage_path('app/evals'),
+        // Jediná databáze, nad kterou `evals:run` smí běžet (firmy běhů v ní zůstávají).
+        'database' => env('EVALS_DATABASE', 'remeslobot_evals'),
     ],
 
 ];

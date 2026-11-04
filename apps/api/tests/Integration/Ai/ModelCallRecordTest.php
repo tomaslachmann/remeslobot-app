@@ -24,6 +24,7 @@ use Illuminate\Support\Facades\Exceptions;
 use Illuminate\Support\Facades\File;
 use Illuminate\Support\Str;
 use Tests\Support\CistaDatabaze;
+use Tests\Support\Evals\EvalRuns;
 use Tests\Support\Firmy;
 use Tests\Support\ModelCallRecords;
 
@@ -215,8 +216,8 @@ it('zápis záznamu v transakci, která firmu zakládá, nečeká: firmu ještě
 });
 
 it('eval report má latenci a cenu ze stejného měření jako záznam volání', function () {
-    $reports = storage_path('framework/testing/evals-'.uniqid());
-    config(['ai.evals.reports' => $reports, 'ai.model' => 'claude-haiku-5-5']);
+    $reports = EvalRuns::prepare();
+    config(['ai.model' => 'claude-haiku-5-5']);
     FakeModel::swap([function () {
         usleep(5_000);
 
@@ -225,13 +226,13 @@ it('eval report má latenci a cenu ze stejného měření jako záznam volání'
 
     try {
         $this->artisan('evals:run')->assertSuccessful();
-        $report = json_decode((string) file_get_contents(glob($reports.'/*.json')[0]), true);
+        $report = EvalRuns::report($reports);
     } finally {
         File::deleteDirectory($reports);
     }
 
     $record = ModelCallRecords::all()->sole();
-    expect($report['cases'][0])->toMatchArray(['latency_ms' => $record->latency_ms, 'cost_microusd' => $record->cost_microusd])
+    expect($report['cases'][0]['results'][0])->toMatchArray(['latency_ms' => $record->latency_ms, 'cost_microusd' => $record->cost_microusd])
         ->and($record->cost_microusd)->toBe(150);
 });
 

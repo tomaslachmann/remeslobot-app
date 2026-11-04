@@ -73,13 +73,14 @@ docker compose run --rm test composer test                 # celá sada
 - **Opcache je zapnutá i pro CLI** a ověřuje změnu souborů při každém načtení, takže upravený kód platí hned.
 - Sdílený image, cache Composeru ve volume, opcache pro CLI a `pest --parallel` rozhodl zakladatel. Implementační rozhodnutí (#188): tag image podle otisku Dockerfile hlídaný buildem i testem, externí volume, služba `test` s profilem, Integration sériově, šablona databáze pro paralelní běh, CI pouští sadu stejně (`composer test`).
 
-Eval sada (`apps/api/evals/cases`) volá skutečný model, proto běží jen ručně nebo v noci (`.github/workflows/evals.yml`):
+Eval sada (`apps/api/evals/cases`) volá skutečný model a stojí peníze, proto běží jen ručně: lokálně, nebo v GitHub Actions přes `workflow_dispatch` se stropem `max_cost` (`.github/workflows/evals.yml`; bez secretu `ANTHROPIC_API_KEY` se přeskočí). Noční běh ani běh na PR není (rozhodnutí zakladatele 4. 11. 2026). Běh nad rozpočet, který zakladatel schválil, potřebuje jeho souhlas předem. Lokálně běží ve službě `evals` nad vlastní databází `remeslobot_evals` (nad jinou a v produkci příkaz odmítne běžet):
 
 ```bash
-docker compose run --rm api php artisan evals:run [--model=…] [--case=…]
+docker compose run --rm evals php artisan migrate --database=pgsql_owner --force   # jednou a po nové migraci
+docker compose run --rm evals php artisan evals:run [--model=…] [--case=…] [--repeat=3] [--max-cost=0.50]
 ```
 
-Potřebuje `AI_DRIVER=anthropic` a `ANTHROPIC_API_KEY` v `apps/api/.env` (pro testy se používá `fake`, který nikam nevolá); report se uloží do `apps/api/storage/app/evals`. Přímé API je vývojová konfigurace; zpracování v EU není tímto nastavením zaručeno, pro pilot a produkci je potřeba zvolit odpovídající poskytování.
+Potřebuje `AI_DRIVER=anthropic` a `ANTHROPIC_API_KEY` v `apps/api/.env` (pro testy se používá `fake`, který nikam nevolá); report s úspěšností pass^k a útratou se uloží do `apps/api/storage/app/evals`. `--max-cost` je měkký strop (může ho překročit poslední volání), tvrdý strop je limit klíče v Anthropic Console. Databázi `remeslobot_evals` založí `init.sql` na novém svazku; starší svazek: `docker compose down -v`, nebo ji založ ručně (`apps/api/evals/README.md`). Formát případů, jak eval odstřihne odeslání a workery, a jak přidat případ: `apps/api/evals/README.md`. Přímé API je vývojová konfigurace; zpracování v EU není tímto nastavením zaručeno, pro pilot a produkci je potřeba zvolit odpovídající poskytování.
 
 Pro porovnání kandidátů v #333 lze v `apps/api/.env` zvolit `AI_DRIVER=azure` a `AI_MODEL=gpt-6-luna` a doplnit `AZURE_OPENAI_ENDPOINT`, `AZURE_OPENAI_DEPLOYMENT` a `AZURE_OPENAI_API_KEY`. Název nasazení se posílá do Azure, zatímco ID modelu slouží k určení schopností a ceny; region a Data Zone EU musí odpovídat zřízenému nasazení. Pro Mistral použijte `AI_DRIVER=mistral`, `AI_MODEL=mistral-small-2603` a `MISTRAL_API_KEY`; volání jde na regionální EU endpoint. Pro modely bez sazeb v `ai.prices` report ponechá cenu neznámou (`?`), takže před porovnáním nákladů a spuštěním evalů s cenovým limitem je potřeba doplnit ověřený ceník. Noční GitHub workflow je nadále nastavené pro Anthropic; ostatní evaly se spouštějí ručně.
 

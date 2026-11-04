@@ -1,4 +1,4 @@
-import { createElement, type ReactNode } from 'react';
+import { createContext, createElement, type ReactNode } from 'react';
 
 /**
  * Napodobený systém pro test komponent bez nativní části: „Omezit pohyb“ a jeho posluchači,
@@ -52,6 +52,7 @@ const idle = () => ({ start: () => undefined, stop: () => undefined });
  * takže test čte jejich vlastnosti; systémové služby jdou přes `nativeSystem`.
  */
 export const reactNativeMock = {
+  ActivityIndicator: 'ActivityIndicator',
   AccessibilityInfo: {
     isReduceMotionEnabled: () => Promise.resolve(nativeSystem.reduceMotion),
     addEventListener: (_event: string, listener: (enabled: boolean) => void) => {
@@ -71,6 +72,9 @@ export const reactNativeMock = {
       return loop;
     },
   },
+  KeyboardAvoidingView: 'KeyboardAvoidingView',
+  Platform: { OS: 'ios' },
+  ScrollView: 'ScrollView',
   Easing: { linear: () => 0, ease: () => 0, inOut: () => () => 0, bezier: () => () => 0 },
   Pressable,
   StyleSheet: { create: <T,>(styles: T) => styles, absoluteFill: {} },
@@ -88,3 +92,12 @@ export const svgMock = Object.fromEntries(
 
 /** `ui/icon/Icon` pro `vi.mock`: ikona jako hostitelský prvek `Icon`, test čte její `name`. */
 export const iconMock = { Icon: (props: object) => createElement('Icon', props) };
+
+/** `react-native-safe-area-context` pro `vi.mock`: obrazovka bez výřezů displeje. */
+export const safeAreaMock = {
+  SafeAreaView: 'SafeAreaView',
+  useSafeAreaInsets: () => ({ top: 0, right: 0, bottom: 0, left: 0 }),
+};
+
+/** `expo-router/react-navigation` pro `vi.mock`: obrazovka mimo navigaci, bez hlavičky. */
+export const navigationMock = { HeaderHeightContext: createContext<number | undefined>(undefined) };

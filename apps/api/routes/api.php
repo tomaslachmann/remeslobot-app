@@ -47,6 +47,8 @@ Route::middleware('user')->group(function () {
         Route::get('/companies/{company}/conversation/entries', [ConversationController::class, 'entries'])->whereUuid('company')->name('companies.conversation.entries');
         Route::put('/companies/{company}/conversation/messages/{entry}', [ConversationController::class, 'message'])->whereUuid(['company', 'entry'])
             ->name('companies.conversation.messages.put');
+        // Minule v rozhovoru (#220): od kterého záznamu mluví věta o změnách.
+        Route::put('/companies/{company}/conversation/seen', [ConversationController::class, 'seen'])->whereUuid('company')->name('companies.conversation.seen');
     });
 });
 

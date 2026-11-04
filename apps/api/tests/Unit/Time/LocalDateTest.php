@@ -31,3 +31,12 @@ it('řadí kalendářní dny a přechází přes konec měsíce a přestupný de
         ->and($leap->compare($leap->next()))->toBeLessThan(0)
         ->and($leap->compare($leap))->toBe(0);
 });
+
+it('předchozí den přechází přes začátek měsíce, roku i přestupný den', function (string $datum, string $predchozi) {
+    expect((string) LocalDate::fromString($datum)->previous())->toBe($predchozi);
+})->with([
+    'začátek měsíce' => ['2026-11-01', '2026-10-31'],
+    'začátek roku' => ['2027-01-01', '2026-12-31'],
+    'po přestupném dni' => ['2028-03-01', '2028-02-29'],
+    'den změny času' => ['2026-10-26', '2026-10-25'],
+]);

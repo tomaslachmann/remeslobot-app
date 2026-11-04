@@ -459,9 +459,24 @@ _Kód_: Conversation
 _Avoid_: chat, vlákno, thread
 
 **Záznam rozhovoru**:
-Jedna věc v rozhovoru řemeslníka s parťákem: zpráva řemeslníka, odpověď parťáka, blok, nebo místo, kde se v rozhovoru objevil návrh či krok. Každý člen firmy má vlastní rozhovor; zákazník do něj nikdy nepíše. Rozhovor se čte po dnech firmy.
+Jedna položka rozhovoru řemeslníka s parťákem: zpráva řemeslníka, odpověď parťáka, blok, nebo místo, kde se v rozhovoru objevil návrh či krok. Každý člen firmy má vlastní rozhovor; zákazník do něj nikdy nepíše. Rozhovor se čte po dnech firmy.
 _Kód_: ConversationEntry
 _Avoid_: zpráva (ta je v místnosti), message, post
+
+**Věc**:
+Co udělal parťák: každý záznam rozhovoru, který nenapsal řemeslník sám (odpověď parťáka, návrh, krok). Zprávy řemeslníka se nepočítají.
+_Kód_: Things
+_Avoid_: akce, událost
+
+**Složený den**:
+Den rozhovoru složený do jednoho řádku: den v týdnu a počet věcí („středa · 9 věcí“). Nad dneškem se tak složí poslední den, kdy něco bylo.
+_Kód_: FoldedDay
+_Avoid_: souhrn dne
+
+**Minule**:
+Poslední záznam, který řemeslník ve svém rozhovoru skutečně viděl na obrazovce, a kdy to bylo. Od něj parťák po otevření aplikace jednou větou řekne, co se změnilo od minula; když řemeslník aplikaci jen otevře a hned zavře, příště ho upozorní znovu.
+_Kód_: ConversationRead
+_Avoid_: přečteno, last seen
 
 **Místnost**:
 Veškerá komunikace s jedním člověkem (typicky zákazníkem, ale bez ohledu na roli) napříč zakázkami a kanály, kde píše on, parťák i řemeslník osobně. Když za zákazníka píše kontaktní osoba, zpráva je v místnosti zákazníka a autorem je ona. Zpráva ze skrytého nebo neplatného čísla jde do místnosti bez člověka: jedné na rozhovor (třeba hovor), jinak vlastní, aby se neztratila a nesmíchala se zprávami jiných neznámých lidí.

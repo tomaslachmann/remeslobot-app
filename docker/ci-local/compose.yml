@@ -9,7 +9,7 @@ services:
 
   # Runner jobu z ci.yml (náhrada ubuntu-latest, docker/ci-local/runner). Checkout i gitový
   # adresář repa jsou na stejné cestě jako na hostiteli, aby v kontejneru fungoval git worktree.
-  ci-runner: &runner
+  ci-runner:
     image: ${CI_LOCAL_RUNNER_IMAGE:?}
     profiles: [ci-local]
     command: sleep infinity
@@ -32,15 +32,8 @@ services:
       GIT_CONFIG_KEY_0: safe.directory
       GIT_CONFIG_VALUE_0: "*"
 
-  # Job se službou postgres (services v ci.yml): runner sdílí síť se službou postgres, takže
-  # Postgres je jako na Actions na 127.0.0.1:5432. Databázi remeslobot_test a role založí
-  # docker/postgres/init.sql; roles.sql jde pustit znovu, jak to dělá krok jobu api.
-  ci-runner-postgres:
-    <<: *runner
-    network_mode: service:postgres
-    depends_on:
-      postgres:
-        condition: service_healthy
+  # Job se službou z ci.yml (services:) dostane runner `ci-runner-service`, který s ní sdílí
+  # síť; obojí skládá scripts/ci-local/services/compose-service.ts přímo z ci.yml.
 
 volumes:
   # Externí jako remeslobot-composer-cache, aby ji `docker compose down -v` nesmazal.

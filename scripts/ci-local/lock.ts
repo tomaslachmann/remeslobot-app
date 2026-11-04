@@ -1,4 +1,5 @@
-import { closeSync, openSync, readFileSync, unlinkSync, writeSync } from 'node:fs';
+import { randomBytes } from 'node:crypto';
+import { closeSync, linkSync, openSync, readFileSync, renameSync, unlinkSync, writeSync } from 'node:fs';
 import { setTimeout as sleep } from 'node:timers/promises';
 
 // Na stroji běží vždy jen jeden běh lokálního CI (#402): další čeká ve frontě, až zámek
@@ -40,21 +41,39 @@ function tryCreate(path: string, target: string): boolean {
   return true;
 }
 
+// Zastaralý zámek převezme atomicky: přejmenuje ho na unikátní jméno a smaže ho, jen když
+// v něm je pořád mrtvý proces. Když mezitím zámek převzal jiný běh, vrátí ho zpět (link selže,
+// pokud už na cestě je zámek jiného běhu, a cizí zámek se tak nikdy nesmaže).
+function removeStale(path: string, deadPid: number): void {
+  const moved = `${path}.stale-${process.pid}-${randomBytes(4).toString('hex')}`;
+  try {
+    renameSync(path, moved);
+  } catch {
+    // Zámek mezitím převzal nebo smazal jiný čekající běh.
+    return;
+  }
+  if (holder(moved)?.pid !== deadPid) {
+    try {
+      linkSync(moved, path);
+    } catch {
+      // Na cestě už je zámek dalšího běhu; ten vrácený by byl druhý, proto zůstane jen jeho.
+    }
+  }
+  unlinkSync(moved);
+}
+
 export type Lock = { release(): void };
 
 // Počká na zámek; `say` dostane hlášku o čekání jednou na každého držitele.
 export async function acquireLock(path: string, target: string, say: (line: string) => void, signal: AbortSignal): Promise<Lock> {
+  signal.throwIfAborted();
   let announced: number | undefined;
   while (!tryCreate(path, target)) {
     signal.throwIfAborted();
     const current = holder(path);
     if (current && !alive(current.pid)) {
       say(`Mažu zastaralý zámek ${path}: běh PID ${current.pid} (${current.target}) už neběží.`);
-      try {
-        unlinkSync(path);
-      } catch {
-        // Smazal ho souběžně jiný čekající běh.
-      }
+      removeStale(path, current.pid);
       continue;
     }
     if (current && announced !== current.pid) {

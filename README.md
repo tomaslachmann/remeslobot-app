@@ -100,22 +100,26 @@ node scripts/ci-mode.ts github    # gh workflow enable ci.yml: kontroly zase dě
 ```
 
 - **`local`**: vypnutý workflow nespustí běh na žádnou událost (`pull_request` ani `push`), v PR jsou jen statusy z lokálního CI a slučuje se podle nich.
-- **`github`**: workflow běží v Actions jako dřív; `scripts/ci-local.ts` odmítne běžet (návratový kód 2), aby statusy nevisely vedle check runů se stejnými jmény. Dokud nejsou zaplacené minuty, každý job v Actions skončí za pár sekund chybou o platbě, proto na `github` přepni až s minutami. Zapnutí nespustí zpětně běhy pro dřívější pushe; PR dostane kontroly z Actions až dalším pushem.
+- **`github`**: workflow běží v Actions jako dřív; `scripts/ci-local.ts` odmítne běžet (návratový kód 2), aby statusy nevisely vedle check runů se stejnými jmény. Režim ověří i po čekání ve frontě a před každým zápisem statusu; když se mezitím přepnul na `github`, skončí a další statusy nezapíše. Dokud nejsou zaplacené minuty, každý job v Actions skončí za pár sekund chybou o platbě, proto na `github` přepni až s minutami. Zapnutí nespustí zpětně běhy pro dřívější pushe; PR dostane kontroly z Actions až dalším pushem.
+
+Hlava PR pushnutá ještě před vypnutím workflow má vedle statusů z lokálního CI i neúspěšné check runy z Actions se stejnými jmény (padly na platbě) a `gh pr checks` je ukáže obojí. Vyřeší to nový push do PR (třeba `git commit --allow-empty`) a lokální CI nad novou hlavou.
 
 Lokální CI pusť nad PR před sloučením a po každém pushi do PR:
 
 ```bash
-node scripts/ci-local.ts 402              # číslo PR (hlava a základ z GitHubu)
-node scripts/ci-local.ts <commit>         # commit, který už je na GitHubu
+node scripts/ci-local.ts 402              # číslo PR: merge commit s cílovou větví, statusy na hlavu
+node scripts/ci-local.ts <commit>         # commit na GitHubu (push do main), testuje se on sám
 node scripts/ci-local.ts 402 --job api    # jen vybrané joby (--job jde opakovat)
 ```
 
 - **Jediný zdroj příkazů je `ci.yml`.** Skript čte joby a kroky z `ci.yml` testovaného commitu a pouští je stejně jako Actions (`bash -e`, `if:`, `env`, `working-directory`, `timeout-minutes`). Akce z `uses:` mají vyjmenované lokální náhrady (`scripts/ci-local/actions`): checkout je dočasný worktree, `setup-php`, `setup-node` a `pnpm/action-setup` jen ověří, že runner má verze z `ci.yml`. Akce, vstup, služba, výraz nebo klíč, který skript nezná, běh shodí ještě před startem; nový krok v `ci.yml` tedy buď poběží lokálně stejně, nebo si řekne o náhradu.
-- **Kde joby běží.** Každý job má jako na Actions vlastní čistý checkout (dočasný git worktree commitu, nic z pracovní kopie ani z jiného jobu) a vlastní projekt Compose s unikátním jménem a override `docker/ci-local/compose.yml`, který nepublikuje porty, takže běh nepřekáží `pnpm dev`. Joby kromě `compose` běží v kontejneru runneru (`docker/ci-local/runner`: image API s PHP + Node 24, pnpm a psql); služba `postgres` z `ci.yml` je služba `postgres` z `docker-compose.yml` na `127.0.0.1:5432` runneru. Job `compose` sám řídí Docker, proto běží na hostiteli s `COMPOSE_PROJECT_NAME` a `COMPOSE_FILE` izolovaného projektu.
-- **Úklid** proběhne vždy, i po selhání nebo Ctrl-C: `docker compose down -v` projektu každého jobu a smazání dočasných checkoutů. Store pnpm a cache Composeru jsou externí volume (`remeslobot-ci-local-pnpm`, `remeslobot-composer-cache`) a zůstávají.
-- **Hlava PR** se určí na začátku běhu a statusy patří tomuto commitu. Když do PR během běhu přibude push, nový commit statusy nemá (`gh pr checks` ukazuje jen hlavu); skript to na konci napíše a běh je potřeba zopakovat.
-- **Jeden běh naráz.** Druhý běh na stejném počítači počká ve frontě s hláškou, kdo běží; zámek procesu, který už neběží, smaže.
-- **Logy** každého jobu jsou v `.ci-local/logs/<commit>/<job>.log` (gitignorované, jako všechno mimo seznam v `.gitignore`). Popis statusu nese čas a u selhání krok s návratovým kódem a cestu k logu, nikdy výstup ani hodnoty proměnných. Na konci skript vypíše souhrnnou tabulku; návratový kód je nenulový, když některý job neprošel.
+- **U PR se testuje merge commit** `refs/pull/<N>/merge` (hlava sloučená s aktuální cílovou větví) jako `actions/checkout` u `pull_request`; z něj je i `ci.yml` a `docker-compose.yml`. Skript ověří, že rodiči merge commitu jsou cíl a hlava PR; zastaralý merge commit chvíli zkouší znovu. Statusy jdou na hlavu PR, kam je zapisují i check runy Actions. PR v konfliktu s cílovou větví se netestuje: skript to napíše a jobům zapíše `error`.
+- **Kde joby běží.** Každý job má jako na Actions vlastní čistý checkout (dočasný git worktree commitu, nic z pracovní kopie ani z jiného jobu) a vlastní projekt Compose s unikátním jménem a override `docker/ci-local/compose.yml`, který nepublikuje porty, takže běh nepřekáží `pnpm dev`. Joby kromě `compose` běží v kontejneru runneru (`docker/ci-local/runner`: image API s PHP + Node 24, pnpm a psql); služba jobu z `ci.yml` (`services:`) vzniká přímo z `ci.yml` (image, `env`, healthcheck z `options`, bez volume a init skriptů z `docker-compose.yml`) a runner s ní sdílí síť, takže Postgres je jako na Actions na `127.0.0.1:5432`. Job `compose` sám řídí Docker, proto běží na hostiteli s `COMPOSE_PROJECT_NAME` a `COMPOSE_FILE` izolovaného projektu.
+- **Úklid** proběhne vždy, i po selhání, Ctrl-C, SIGTERM nebo zavření terminálu (SIGHUP): `docker compose down -v` projektu každého jobu a smazání dočasných checkoutů. Store pnpm a cache Composeru jsou externí volume (`remeslobot-ci-local-pnpm`, `remeslobot-composer-cache`) a zůstávají.
+- **Hlava PR** se určí po získání zámku (změnu během čekání ve frontě skript ohlásí a testuje novou hlavu) a statusy patří tomuto commitu. Když do PR během běhu přibude push, nový commit statusy nemá (`gh pr checks` ukazuje jen hlavu); skript to na konci napíše a běh je potřeba zopakovat.
+- **Jeden běh naráz.** Druhý běh na stejném počítači počká ve frontě s hláškou, kdo běží; zámek procesu, který už neběží, atomicky převezme. Ctrl-C během čekání nic nespustí ani nezapíše. Žádný job nezůstane na `pending`: po chybě skriptu dostane `error`.
+- **Logy** každého jobu jsou v `.ci-local/logs/<commit>/<job>.log` (gitignorované, jako všechno mimo seznam v `.gitignore`). Popis statusu nese čas a u selhání jméno kroku s návratovým kódem a cestu k logu; text chyb a výstup jsou jen v logu, hodnoty proměnných nikde. Na konci skript vypíše souhrnnou tabulku; návratový kód je nenulový, když některý job neprošel.
+- **Mez:** `fetch-depth` z `actions/checkout` se nerespektuje, checkout má vždy celou historii repa. Krok, který na Actions bez `fetch-depth: 0` potřebuje historii (`git log`, `git merge-base`), lokálně projde, ale na Actions by padl.
 - Celý běh trvá kolem 6 minut, nejdéle `api`; první běh na počítači déle (postaví image runneru a naplní store pnpm). Až bude server (#119), poběží skript tam.
 
 ## Databáze a oddělení firem

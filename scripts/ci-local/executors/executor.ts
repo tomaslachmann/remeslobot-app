@@ -1,5 +1,5 @@
 import type { Writable } from 'node:stream';
-import type { Checkout, ComposeService } from '../compose.ts';
+import type { Checkout } from '../compose.ts';
 import type { RunnerImage } from '../runner-image.ts';
 import type { Job } from '../workflow.ts';
 
@@ -30,8 +30,6 @@ export type ExecutorSetup = {
   // Cesta k docker/ci-local/compose.yml (z checkoutu skriptu, ne testovaného commitu).
   override: string;
   runnerImage: RunnerImage;
-  // Konfigurace docker-compose.yml testovaného commitu.
-  compose: Record<string, ComposeService>;
 };
 
 export type ExecutorFactory = (setup: ExecutorSetup) => Executor;

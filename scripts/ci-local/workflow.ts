@@ -20,6 +20,9 @@ export type Step = {
 export type Service = {
   image: string;
   env: Record<string, string>;
+  ports: string[];
+  // Volby `docker create` (healthcheck), lokálně je překládá scripts/ci-local/services.
+  options?: string;
 };
 
 export type Job = {
@@ -35,8 +38,6 @@ type Raw = Record<string, unknown>;
 const WORKFLOW_KEYS = ['name', 'on', 'jobs'];
 const JOB_KEYS = ['runs-on', 'timeout-minutes', 'env', 'defaults', 'services', 'steps'];
 const STEP_KEYS = ['name', 'uses', 'with', 'run', 'if', 'env', 'working-directory'];
-// ports a options služby Actions potřebuje pro síť a healthcheck; lokálně je řeší služba
-// Compose, na kterou se služba mapuje (scripts/ci-local/services).
 const SERVICE_KEYS = ['image', 'env', 'ports', 'options'];
 // Lokální runner nahrazuje jen tenhle obraz runneru Actions (docker/ci-local/runner).
 const RUNS_ON = 'ubuntu-latest';
@@ -94,7 +95,14 @@ function step(value: unknown, where: string, directory: string, context: Express
 function service(value: unknown, where: string, context: ExpressionContext): Service {
   const raw = object(value, where);
   only(raw, SERVICE_KEYS, where);
-  return { image: text(raw.image, `${where}.image`), env: strings(raw.env, `${where}.env`, context) };
+  if (raw.ports !== undefined && !Array.isArray(raw.ports)) throw new Error(`${where}.ports: očekáván seznam.`);
+  const ports = (raw.ports ?? []).map((port, index) => text(port, `${where}.ports[${index}]`));
+  return {
+    image: text(raw.image, `${where}.image`),
+    env: strings(raw.env, `${where}.env`, context),
+    ports,
+    ...(raw.options === undefined ? {} : { options: text(raw.options, `${where}.options`) }),
+  };
 }
 
 function job(name: string, value: unknown, context: ExpressionContext): Job {
@@ -116,9 +124,13 @@ function job(name: string, value: unknown, context: ExpressionContext): Job {
   };
 }
 
-// Načte joby workflow v pořadí ze souboru a dosadí výrazy z kontextu.
+// Joby workflow v pořadí z textu (`where` je jméno pro chyby) s dosazenými výrazy z kontextu.
+export function parseWorkflow(text: string, where: string, context: ExpressionContext): Job[] {
+  const raw = object(parse(text, { uniqueKeys: true }), where);
+  only(raw, WORKFLOW_KEYS, where);
+  return Object.entries(object(raw.jobs, `${where}: jobs`)).map(([name, value]) => job(name, value, context));
+}
+
 export function loadWorkflow(path: string, context: ExpressionContext): Job[] {
-  const raw = object(parse(readFileSync(path, 'utf8'), { uniqueKeys: true }), path);
-  only(raw, WORKFLOW_KEYS, path);
-  return Object.entries(object(raw.jobs, `${path}: jobs`)).map(([name, value]) => job(name, value, context));
+  return parseWorkflow(readFileSync(path, 'utf8'), path, context);
 }

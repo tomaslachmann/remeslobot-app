@@ -5,7 +5,7 @@ import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { checkActions } from './actions/registry.ts';
-import { checkServices } from './services/registry.ts';
+import { checkServices } from './services/compose-service.ts';
 import { loadWorkflow, type Job } from './workflow.ts';
 
 const ciYml = fileURLToPath(new URL('../../.github/workflows/ci.yml', import.meta.url));
@@ -88,11 +88,13 @@ test('co lokální CI neumí, je chyba se jménem místa, ne tichý přeskok', a
   }
 });
 
-test('neznámá akce, vstup akce nebo služba shodí ověření před během', async (t) => {
+test('neznámá akce, vstup akce nebo volba služby shodí ověření před během', async (t) => {
   const cases: [string, string, RegExp][] = [
     ['akce', oneJob('      - uses: actions/cache@v4\n'), /steps\[0\]: lokální CI nezná akci actions\/cache@v4/],
     ['vstup', oneJob('      - uses: actions/setup-node@v4\n        with:\n          registry-url: x\n'), /nezná vstup registry-url/],
-    ['služba', oneJob('      - run: a\n', '    services:\n      redis:\n        image: redis\n'), /nezná službu redis/],
+    ['volba služby', oneJob('      - run: a\n', '    services:\n      db:\n        image: postgres\n        options: --health-cmd "x" --memory 1g\n'), /nezná volbu --memory/],
+    ['port služby', oneJob('      - run: a\n', '    services:\n      db:\n        image: postgres\n        ports: ["15432:5432"]\n'), /stejný port/],
+    ['dvě služby', oneJob('      - run: a\n', '    services:\n      a:\n        image: x\n      b:\n        image: y\n'), /nejvýš jednu službu/],
   ];
   for (const [name, yaml, error] of cases) {
     await t.test(name, (t) => assert.throws(() => loadWorkflow(workflow(t, yaml), context).forEach(check), error));

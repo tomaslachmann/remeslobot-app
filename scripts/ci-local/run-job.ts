@@ -1,6 +1,6 @@
 import { createWriteStream } from 'node:fs';
 import { action } from './actions/registry.ts';
-import type { Executor, ExecutorSetup } from './executors/executor.ts';
+import type { Executor, ExecutorFactory, ExecutorSetup } from './executors/executor.ts';
 import { executorFor } from './executors/registry.ts';
 import type { JobState } from './expressions.ts';
 import { formatDuration } from './report.ts';
@@ -12,7 +12,8 @@ export type JobResult = {
   job: string;
   outcome: JobOutcome;
   durationMs: number;
-  // Krátká příčina selhání pro status: jméno kroku a návratový kód, nikdy výstup ani proměnné.
+  // Krátká příčina selhání pro status: jméno kroku a návratový kód, nikdy výstup ani proměnné
+  // (text chyby jde jen do logu).
   cause?: string;
   logPath: string;
 };
@@ -23,6 +24,8 @@ type Run = {
   // Přerušení celého běhu (Ctrl-C, SIGTERM).
   interrupt: AbortSignal;
   progress: (line: string) => void;
+  // Výběr místa běhu (šev pro testy); výchozí je registr executorů.
+  executorFor?: ExecutorFactory;
 };
 
 function firstLine(error: unknown): string {
@@ -31,7 +34,7 @@ function firstLine(error: unknown): string {
 
 // Provede job jako Actions: kroky popořadě podle `if:`, timeout-minutes, a na konci vždy smaže
 // projekt Compose jobu. Výstup kroků jde do logu jobu, na konzoli jen průběh.
-export async function runJob(job: Job, { setup, logPath, interrupt, progress }: Run): Promise<JobResult> {
+export async function runJob(job: Job, { setup, logPath, interrupt, progress, executorFor: choose = executorFor }: Run): Promise<JobResult> {
   const log = createWriteStream(logPath);
   const started = Date.now();
   const timeout = AbortSignal.timeout(job.timeoutMinutes * 60_000);
@@ -39,7 +42,7 @@ export async function runJob(job: Job, { setup, logPath, interrupt, progress }: 
   const state: JobState = { failed: false, cancelled: signal.aborted };
   signal.addEventListener('abort', () => (state.cancelled = true), { once: true });
   let cause: string | undefined;
-  let current = 'příprava jobu';
+  let current: string | undefined;
   const fail = (reason: string): void => {
     state.failed = true;
     cause ??= reason;
@@ -52,7 +55,7 @@ export async function runJob(job: Job, { setup, logPath, interrupt, progress }: 
         await action(item.uses).run(item.with, { checkout: setup.checkout, executor: runner, log, signal });
       } catch (error) {
         log.write(`${firstLine(error)}\n`);
-        fail(firstLine(error));
+        fail(`krok „${item.label}“ selhal`);
       }
       return;
     }
@@ -62,7 +65,7 @@ export async function runJob(job: Job, { setup, logPath, interrupt, progress }: 
   };
 
   try {
-    executor = executorFor({ job, ...setup });
+    executor = choose({ job, ...setup });
     log.write(`Job ${job.name}: ${executor.description}\n`);
     await executor.start(log, signal);
     for (const item of job.steps) {
@@ -80,19 +83,19 @@ export async function runJob(job: Job, { setup, logPath, interrupt, progress }: 
     }
   } catch (error) {
     log.write(`${error instanceof Error ? (error.stack ?? error.message) : String(error)}\n`);
-    fail(`${current}: ${firstLine(error)}`);
+    fail(current === undefined ? 'příprava jobu selhala' : `krok „${current}“ selhal`);
   } finally {
     try {
       await executor?.stop(log);
     } catch (error) {
       log.write(`${firstLine(error)}\n`);
-      fail(`úklid jobu selhal: ${firstLine(error)}`);
+      fail('úklid jobu selhal');
     }
   }
   await new Promise<void>((resolve) => log.end(resolve));
 
   const durationMs = Date.now() - started;
   if (interrupt.aborted) return { job: job.name, outcome: 'error', durationMs, cause: 'přerušeno (Ctrl-C)', logPath };
-  if (timeout.aborted) return { job: job.name, outcome: 'failure', durationMs, cause: `překročen timeout ${job.timeoutMinutes} min v kroku „${current}“`, logPath };
+  if (timeout.aborted) return { job: job.name, outcome: 'failure', durationMs, cause: `překročen timeout ${job.timeoutMinutes} min${current === undefined ? '' : ` v kroku „${current}“`}`, logPath };
   return { job: job.name, outcome: state.failed ? 'failure' : 'success', durationMs, ...(cause === undefined ? {} : { cause }), logPath };
 }

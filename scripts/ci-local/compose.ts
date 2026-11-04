@@ -36,7 +36,8 @@ function projectName(sha: string, job: string): string {
   return `ci-local-${sha.slice(0, 7)}-${safeJob}-${randomBytes(2).toString('hex')}`;
 }
 
-export function composeProject(checkout: Checkout, job: string, override: string, runnerImage: string): ComposeProject {
+// `files`: další soubory Compose po override (služba jobu z ci.yml).
+export function composeProject(checkout: Checkout, job: string, override: string, runnerImage: string, files: string[] = []): ComposeProject {
   const name = projectName(checkout.sha, job);
   return {
     name,
@@ -44,7 +45,7 @@ export function composeProject(checkout: Checkout, job: string, override: string
     env: {
       ...hostEnv(),
       COMPOSE_PROJECT_NAME: name,
-      COMPOSE_FILE: [`${checkout.path}/docker-compose.yml`, override].join(':'),
+      COMPOSE_FILE: [`${checkout.path}/docker-compose.yml`, override, ...files].join(':'),
       CI_LOCAL_CHECKOUT: checkout.path,
       CI_LOCAL_GIT_DIR: checkout.gitDir,
       CI_LOCAL_RUNNER_IMAGE: runnerImage,

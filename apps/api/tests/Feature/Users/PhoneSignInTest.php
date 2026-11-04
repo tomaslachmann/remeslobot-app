@@ -56,7 +56,8 @@ it('po pěti špatných kódech jde další pokus až po 15 minutách', function
         SignIns::withCode($this, $phone, $wrong, SignIns::CONSENTS)->assertStatus(422)->assertJsonPath('code', 'invalid_code');
     }
     SignIns::withCode($this, $phone, $wrong, SignIns::CONSENTS)
-        ->assertStatus(429)->assertJsonPath('code', 'locked')->assertHeader('Retry-After', '900');
+        ->assertStatus(429)->assertJsonPath('code', 'locked')->assertHeader('Retry-After', '900')
+        ->assertJsonPath('message', 'Příliš mnoho špatných pokusů, zkus to později.');
 
     SignIns::withCode($this, $phone, $correct, SignIns::CONSENTS)->assertStatus(429)->assertJsonPath('code', 'locked');
     $this->travel(14)->minutes();

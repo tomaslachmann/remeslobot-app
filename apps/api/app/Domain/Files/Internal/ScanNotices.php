@@ -45,7 +45,7 @@ final readonly class ScanNotices
         return match ($result) {
             ScanStatus::Infected => 'Soubor obsahoval virus'.($signature === null ? '' : " ({$signature})").', proto jsme ho smazali.',
             ScanStatus::Unverifiable => 'Soubor nešlo ověřit: kontrola virů ho nedokázala celý prohlédnout, proto zůstane skrytý.',
-            default => 'Soubor se nepodařilo zkontrolovat na viry, proto zatím zůstává skrytý. Nahrajte ho prosím znovu.',
+            default => 'Soubor se nepodařilo zkontrolovat na viry, proto zatím zůstává skrytý. Nahraj ho prosím znovu.',
         };
     }
 }

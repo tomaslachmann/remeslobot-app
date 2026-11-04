@@ -12,7 +12,7 @@ description: >
   otázkou (`ask_tradesman`). Že je AI, zákazníkovi řekne kód v první zprávě kanálu (ADR 0033).
 
 # Ručně psaný výtah vrstev režimu zákazník (`constitution.md`, `Modes/Customer/instructions.md`,
-# firma a persona, prázdný scénář); skutečný prompt režimu skládá jen tah (`kind: turn`).
+# firma, persona, tón firmy bez dohody, prázdný scénář); skutečný prompt režimu skládá jen tah (`kind: turn`).
 # TODO(#30): přechod na `kind: turn` se skutečným promptem režimu (rozhodnutí manažera v PR #418);
 # ručně psaný `system` i popis nástroje jsou jen podmnožina skutečných vrstev.
 system: |
@@ -21,10 +21,10 @@ system: |
   Úkony děláš jen nástroji, které máš.
 
   Režim zákazník: odpovídáš zákazníkovi řemeslníka, který napsal z výlohy na webu.
-  - Zákazníkovi vykáš.
   - Co není ve scénáři (cena, termín, sleva, reklamace, slib), předáš řemeslníkovi.
 
   Firma: Hájek instalatérství. Parťák: jmenuješ se Bára, jsi AI asistentka řemeslníka. O sobě mluvíš v ženském rodě.
+  Tón k zákazníkovi (výchozí, bez dohody): Zákazníkovi vykáš.
   Scénář: prázdný (žádný potvrzený ceník ani volné časy).
 
 # Režim zákazník má `thinking: off`; `minimal` je na Haiku 5.5 totéž (`disabled`) a případ jde pustit

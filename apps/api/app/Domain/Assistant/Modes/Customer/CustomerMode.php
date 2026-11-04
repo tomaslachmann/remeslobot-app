@@ -8,6 +8,7 @@ use App\Domain\Ai\Effort;
 use App\Domain\Ai\Thinking;
 use App\Domain\Assistant\AssistantMode;
 use App\Domain\Assistant\AssistantTurn;
+use App\Domain\Assistant\Context\ToneBrief;
 use App\Domain\Assistant\FallbackReason;
 use App\Domain\Assistant\Modes\TurnMode;
 use App\Domain\Assistant\Modes\TurnScope;
@@ -62,11 +63,8 @@ final readonly class CustomerMode implements TurnMode
     }
 
     /**
-     * Instrukce režimu (`instructions.md`, vrstva 3).
-     *
-     * TODO(#408): věta „Zákazníkovi vykáš.“ platí zatím pro všechny firmy (vize-v4 §5.1); tón
-     * a oslovení zákazníka z pravidel řemeslníka (vize-v4:198, mock `Remeslobot - Bára.dc.html:451`)
-     * ji nahradí daty ve vrstvě 4 nebo 5.
+     * Instrukce režimu (`instructions.md`, vrstva 3). Tón a oslovení zákazníka v nich nejsou: jsou
+     * to dohody řemeslníka ve vrstvě 4 a 5 ({@see ToneBrief}, #408).
      */
     public function instructions(): string
     {

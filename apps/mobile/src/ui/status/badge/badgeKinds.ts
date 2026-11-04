@@ -12,15 +12,17 @@ export function badgeKind<const Label extends string>(label: BadgeLabel<Label>, 
 }
 
 /**
- * Registr odznaků (návrh „Stavy a odznaky“). Barvy stavů z tokenů 8a: zelená hotovo,
- * jantarová čeká na tebe, červená po splatnosti; Koncept je neutrální Plocha, AI inkoust.
+ * Registr odznaků (návrh „Stavy a odznaky“). Barvy stavů z tokenů 8a: Zaplaceno je
+ * Hotovo (zelená), Čeká na tebe a Po splatnosti jsou Pozor (jantarová, 8a „chybí údaj, po
+ * splatnosti“; rozhodnutí zakladatele k #424). Koncept je neutrální Plocha, AI inkoust.
+ * Červená (Nevratné) zůstává pro dobropis, smazání a chybu.
  * TODO(#423): ikony z návrhu (check-circle fill, clock bold, warning bold, sparkle fill, 13 b)
  * přidá komponenta ikon z #423.
  */
 export const badgeKinds = {
   paid: badgeKind('Zaplaceno', colors.status.done),
   waitingForYou: badgeKind('Čeká na tebe', colors.status.attention),
-  overdue: badgeKind('Po splatnosti', colors.status.irreversible),
+  overdue: badgeKind('Po splatnosti', colors.status.attention),
   draft: badgeKind('Koncept', { background: colors.fill.surface, foreground: colors.text.ink }),
   ai: badgeKind('AI', { background: colors.fill.ink, foreground: colors.text.onInk }),
 } as const;

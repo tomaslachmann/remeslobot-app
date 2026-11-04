@@ -18,3 +18,9 @@ it('odznak bez slova nejde vytvořit (typová kontrola, ověřuje `tsc`)', () =>
 
   expect(badgeKind('Zaplaceno', look).label).toBe('Zaplaceno');
 });
+
+it('odznaky mají barvu stavu z 8a: Zaplaceno je Hotovo, Čeká na tebe a Po splatnosti jsou Pozor', () => {
+  expect(badgeKinds.paid.look).toBe(colors.status.done);
+  expect(badgeKinds.waitingForYou.look).toBe(colors.status.attention);
+  expect(badgeKinds.overdue.look).toBe(colors.status.attention);
+});

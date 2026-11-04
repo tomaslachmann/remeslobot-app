@@ -6,7 +6,7 @@ import { orbStates, type OrbState } from '../orb/orbStates';
 type Props = { state: OrbState };
 
 /**
- * Bára se stavem (návrh 8c): koule 40, jméno a slovo stavu. Stav má vždy slovo, koule ho
+ * Bára se stavem (návrh 8c): koule 40, jméno a slovo stavu inkoustem. Stav má vždy slovo, koule ho
  * jen podtrhne (8b, pravidlo 3). Čtečka přečte „Bára, mluví“ jako jeden prvek.
  */
 export function BaraPresence({ state }: Props) {
@@ -14,10 +14,13 @@ export function BaraPresence({ state }: Props) {
 
   return (
     <View accessible accessibilityLabel={`Bára, ${look.word}`} style={styles.row}>
-      <Orb size="small" state={state} />
+      {/* Koule je pro čtečku skrytá: „Bára, mluví“ přečte celý řádek jednou (TalkBack). */}
+      <View accessibilityElementsHidden importantForAccessibility="no-hide-descendants">
+        <Orb size="small" state={state} />
+      </View>
       <View>
         <Text style={styles.name}>Bára</Text>
-        <Text style={[styles.word, { color: look.foreground }]}>{look.word}</Text>
+        <Text style={styles.word}>{look.word}</Text>
       </View>
     </View>
   );
@@ -26,5 +29,5 @@ export function BaraPresence({ state }: Props) {
 const styles = StyleSheet.create({
   row: { flexDirection: 'row', alignItems: 'center', gap: spacing.sm },
   name: { ...typography.calloutStrong, color: colors.text.ink },
-  word: typography.caption,
+  word: { ...typography.caption, color: colors.text.ink },
 });

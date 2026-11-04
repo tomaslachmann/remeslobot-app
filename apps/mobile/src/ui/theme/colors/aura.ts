@@ -1,42 +1,44 @@
 import { fillColor, type FillColor } from './roles';
 
-/** Bod přechodu aury: barva (může mít průhlednost `#rrggbbaa`) a místo od středu (0–1). */
+/** Bod přechodu aury: barva (může mít průhlednost `#rrggbbaa`) a místo od horního okraje (0–1). */
 export type AuraStop = { readonly color: FillColor; readonly at: number };
 
+/** Obloha jedné fáze dne: body přechodu od horního okraje obrazovky dolů. */
+export type AuraSky = { readonly stops: readonly AuraStop[] };
+
 /**
- * Obloha jedné fáze: eliptický přechod od horního okraje dolů (CSS `radial-gradient(<x> <y>
- * at 50% 0%, …)`), který k textu vybledne do bílé.
+ * Tvar aury na obrazovce (prototyp obrazovky dne v návrhu): elipsa 150 % šířky a 36 % výšky
+ * se středem nahoře, takže barva je vidět jen v horní třetině a k textu vybledne (8c).
  */
-export type AuraSky = { readonly size: { readonly x: `${number}%`; readonly y: `${number}%` }; readonly stops: readonly AuraStop[] };
+export const auraShape = { x: '150%', y: '36%' } as const;
 
 const fade = fillColor('#ffffff00');
 
 /**
- * Aura za Bárou podle denní doby (návrh 8c). Barvy z karet 8c (východ, den, západ, modrá
- * hodina), ráno z obrazovky dne (prototyp „Cesta · ranní světlo“). Noc kreslí návrh jen na
- * pruhu 8c (#2f3f78 v 5:00 a 22:00, #6a6fb8 na 9 %); rozložení bodů noci je podle východu.
+ * Oblohy fází dne (návrh 8c). Východ, ráno, den a modrá hodina jsou z obrazovky dne
+ * v prototypu („Ráno · východ slunce“, „Cesta · ranní světlo“, „Odpoledne · den“, „Večer ·
+ * modrá hodina“). Západ prototyp na obrazovce nemá, je z karty 8c.
  */
 export const auraSkies = {
+  // TODO(#441): světlejší noc dokreslí návrh. Dnes jen barvy pruhu 8c (#2f3f78, #6a6fb8),
+  // na kterých inkoust nemá kontrast 4.5 : 1.
   night: {
-    size: { x: '150%', y: '58%' },
     stops: [
       { color: fillColor('#2f3f78'), at: 0 },
-      { color: fillColor('#6a6fb8'), at: 0.3 },
-      { color: fillColor('#6a6fb88c'), at: 0.55 },
-      { color: fade, at: 0.78 },
+      { color: fillColor('#6a6fb8'), at: 0.35 },
+      { color: fillColor('#6a6fb880'), at: 0.62 },
+      { color: fade, at: 0.88 },
     ],
   },
   sunrise: {
-    size: { x: '150%', y: '58%' },
     stops: [
       { color: fillColor('#f6a9ae'), at: 0 },
-      { color: fillColor('#ffc9a4'), at: 0.3 },
-      { color: fillColor('#ffe4c48c'), at: 0.55 },
-      { color: fade, at: 0.78 },
+      { color: fillColor('#ffc9a4'), at: 0.35 },
+      { color: fillColor('#ffe4c480'), at: 0.62 },
+      { color: fade, at: 0.88 },
     ],
   },
   morning: {
-    size: { x: '150%', y: '58%' },
     stops: [
       { color: fillColor('#ffd9a0'), at: 0 },
       { color: fillColor('#ffe8bd'), at: 0.35 },
@@ -45,16 +47,14 @@ export const auraSkies = {
     ],
   },
   noon: {
-    size: { x: '150%', y: '55%' },
     stops: [
       { color: fillColor('#cfe4ff'), at: 0 },
-      { color: fillColor('#e6f0ff'), at: 0.28 },
-      { color: fillColor('#fff3d699'), at: 0.5 },
-      { color: fade, at: 0.76 },
+      { color: fillColor('#e6f0ff'), at: 0.32 },
+      { color: fillColor('#fff3d680'), at: 0.6 },
+      { color: fade, at: 0.86 },
     ],
   },
   sunset: {
-    size: { x: '150%', y: '58%' },
     stops: [
       { color: fillColor('#ff9a6b'), at: 0 },
       { color: fillColor('#ff8a7a'), at: 0.22 },
@@ -64,13 +64,11 @@ export const auraSkies = {
     ],
   },
   blueHour: {
-    size: { x: '150%', y: '58%' },
     stops: [
       { color: fillColor('#a3b1ef'), at: 0 },
-      { color: fillColor('#b4bdf3'), at: 0.24 },
-      { color: fillColor('#c3c8f4'), at: 0.44 },
-      { color: fillColor('#e1e4fa8c'), at: 0.6 },
-      { color: fade, at: 0.8 },
+      { color: fillColor('#b8c1f3'), at: 0.3 },
+      { color: fillColor('#d6dbf88c'), at: 0.58 },
+      { color: fade, at: 0.86 },
     ],
   },
 } as const satisfies Record<string, AuraSky>;

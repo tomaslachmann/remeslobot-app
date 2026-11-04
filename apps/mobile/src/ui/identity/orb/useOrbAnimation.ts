@@ -1,27 +1,31 @@
-import { useEffect, useRef } from 'react';
+import { useEffect, useMemo, useState } from 'react';
 import { Animated, Easing } from 'react-native';
 import { motion } from '../../theme';
 import type { OrbMotion } from './orbMotion';
 
+/** Jedna otočka přechodu koule. */
+const spinOnce = (value: Animated.Value) =>
+  Animated.timing(value, { toValue: 1, duration: motion.orbSpin.duration, easing: Easing.linear, useNativeDriver: true });
+
+/** Jeden nádech a výdech koule. */
+const breatheOnce = (value: Animated.Value) =>
+  Animated.sequence([
+    Animated.timing(value, { toValue: 1, duration: motion.orbBreathe.duration / 2, easing: Easing.inOut(Easing.ease), useNativeDriver: true }),
+    Animated.timing(value, { toValue: 0, duration: motion.orbBreathe.duration / 2, easing: Easing.inOut(Easing.ease), useNativeDriver: true }),
+  ]);
+
 /**
  * Hodnoty animace koule: otáčení přechodu, dýchání a velikost podle stavu. Hraje jen to, co
  * dovolí `orbMotion`; zastavená koule se vrátí do klidu (bez otočení, bez nádechu).
- * Animace běží v nativním vlákně (`useNativeDriver`), jen `transform`.
+ * Animace běží v nativním vlákně (`useNativeDriver`), jen `transform`. Uzly animace vzniknou
+ * jednou, takže překreslení rodiče nativní graf znovu nenapojuje.
  */
 export function useOrbAnimation(play: OrbMotion, scale: number) {
-  const spin = useRef(new Animated.Value(0)).current;
-  const breath = useRef(new Animated.Value(0)).current;
-  const stateScale = useRef(new Animated.Value(scale)).current;
+  const [values] = useState(() => ({ spin: new Animated.Value(0), breath: new Animated.Value(0), stateScale: new Animated.Value(scale) }));
+  const { spin, breath, stateScale } = values;
 
-  useLoop(spin, play.spin, Animated.timing(spin, { toValue: 1, duration: motion.orbSpin.duration, easing: Easing.linear, useNativeDriver: true }));
-  useLoop(
-    breath,
-    play.breathe,
-    Animated.sequence([
-      Animated.timing(breath, { toValue: 1, duration: motion.orbBreathe.duration / 2, easing: Easing.inOut(Easing.ease), useNativeDriver: true }),
-      Animated.timing(breath, { toValue: 0, duration: motion.orbBreathe.duration / 2, easing: Easing.inOut(Easing.ease), useNativeDriver: true }),
-    ]),
-  );
+  useLoop(spin, play.spin, spinOnce);
+  useLoop(breath, play.breathe, breatheOnce);
 
   useEffect(() => {
     if (!play.animateScale) {
@@ -35,25 +39,25 @@ export function useOrbAnimation(play: OrbMotion, scale: number) {
     return () => animation.stop();
   }, [play.animateScale, scale, stateScale]);
 
-  return {
-    rotate: spin.interpolate({ inputRange: [0, 1], outputRange: ['0deg', '360deg'] }),
-    scale: Animated.multiply(stateScale, breath.interpolate({ inputRange: [0, 1], outputRange: [1, motion.orbBreathe.scale] })),
-  };
+  return useMemo(
+    () => ({
+      rotate: spin.interpolate({ inputRange: [0, 1], outputRange: ['0deg', '360deg'] }),
+      scale: Animated.multiply(stateScale, breath.interpolate({ inputRange: [0, 1], outputRange: [1, motion.orbBreathe.scale] })),
+    }),
+    [spin, breath, stateScale],
+  );
 }
 
-/** Smyčka animace, dokud `playing`; po zastavení vrátí hodnotu do klidu. */
-function useLoop(value: Animated.Value, playing: boolean, animation: Animated.CompositeAnimation) {
-  const latest = useRef(animation);
-  latest.current = animation;
-
+/** Smyčka animace `once`, dokud `playing`; po zastavení vrátí hodnotu do klidu. */
+function useLoop(value: Animated.Value, playing: boolean, once: (value: Animated.Value) => Animated.CompositeAnimation) {
   useEffect(() => {
     if (!playing) {
       value.setValue(0);
       return;
     }
-    const loop = Animated.loop(latest.current);
+    const loop = Animated.loop(once(value));
     loop.start();
 
     return () => loop.stop();
-  }, [playing, value]);
+  }, [playing, value, once]);
 }

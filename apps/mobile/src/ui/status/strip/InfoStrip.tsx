@@ -10,7 +10,7 @@ type Props = { kind: StripKindName; message: string };
  */
 export function InfoStrip({ kind, message }: Props) {
   return (
-    <View style={[styles.strip, { backgroundColor: stripKinds[kind].background }]}>
+    <View accessibilityLiveRegion={stripKinds[kind].liveRegion} style={[styles.strip, { backgroundColor: stripKinds[kind].background }]}>
       {/* TODO(#423): ikona proužku v barvě stripKinds[kind].icon podle návrhu. */}
       <Text style={styles.message}>{message}</Text>
     </View>

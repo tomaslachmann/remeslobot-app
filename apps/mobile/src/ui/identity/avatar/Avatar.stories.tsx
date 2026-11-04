@@ -19,11 +19,12 @@ export default meta;
 
 type Story = StoryObj<typeof meta>;
 
-/** Jako v návrhu „Identita“: JH a PS ve velikosti 40. */
+/** Jako v návrhu „Identita“: vlastní avatar FH ve velikosti 48, JH a PS ve velikosti 40. */
 export const Design: Story = {
   name: 'Jako v návrhu',
   render: () => (
     <StorySection title="Avatar">
+      <Avatar kind="self" personId="0192f0c1-7a3e-7000-8000-000000000099" initials="FH" name="František Hájek (ty)" size="medium" />
       <Avatar {...horakova} size="small" />
       <Avatar {...svoboda} size="small" />
     </StorySection>

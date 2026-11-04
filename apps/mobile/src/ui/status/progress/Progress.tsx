@@ -1,5 +1,5 @@
 import { StyleSheet, View } from 'react-native';
-import { progressKinds, progressShare, type ProgressKindName } from './progressKinds';
+import { progressAccessibilityValue, progressKinds, progressShare, type ProgressKindName } from './progressKinds';
 
 type Props = {
   kind: ProgressKindName;
@@ -23,7 +23,7 @@ export function Progress({ kind, done, total, label }: Props) {
       accessible
       accessibilityRole="progressbar"
       accessibilityLabel={label}
-      accessibilityValue={{ min: 0, max: 100, now: Math.round(share * 100) }}
+      accessibilityValue={progressAccessibilityValue(done, total)}
       style={[styles.bar, { height: look.height, borderRadius: look.height / 2, gap: share > 0 && share < 1 ? look.gap : 0, backgroundColor: look.track }]}
     >
       <View style={{ flex: share, borderRadius: look.valueRadius, backgroundColor: look.value }} />

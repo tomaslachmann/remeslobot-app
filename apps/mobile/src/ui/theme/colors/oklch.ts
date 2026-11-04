@@ -1,3 +1,5 @@
+import { channelsToHex } from './hex';
+
 /** Barva v prostoru OKLCH jako v návrhu: světlost 0–1, sytost a odstín ve stupních. */
 export type Oklch = { readonly l: number; readonly c: number; readonly h: number };
 
@@ -20,15 +22,12 @@ export function toHex({ l, c, h }: Oklch): string {
   const green = -1.2684380046 * long + 2.6097574011 * medium - 0.3413193965 * short;
   const blue = -0.0041960863 * long - 0.7034186147 * medium + 1.707614701 * short;
 
-  return `#${[red, green, blue].map(encode).join('')}`;
+  return channelsToHex([red, green, blue].map(encode));
 }
 
-/** Lineární složka → 8bitová složka sRGB v šestnáctkové soustavě. */
-function encode(linear: number): string {
+/** Lineární složka → složka sRGB 0–255. */
+function encode(linear: number): number {
   const clipped = Math.min(1, Math.max(0, linear));
-  const gamma = clipped <= 0.0031308 ? 12.92 * clipped : 1.055 * clipped ** (1 / 2.4) - 0.055;
 
-  return Math.round(gamma * 255)
-    .toString(16)
-    .padStart(2, '0');
+  return 255 * (clipped <= 0.0031308 ? 12.92 * clipped : 1.055 * clipped ** (1 / 2.4) - 0.055);
 }

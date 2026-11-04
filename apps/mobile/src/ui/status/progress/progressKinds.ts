@@ -28,3 +28,8 @@ export type ProgressKindName = keyof typeof progressKinds;
 export function progressShare(done: number, total: number): number {
   return total > 0 ? Math.min(1, Math.max(0, done / total)) : 0;
 }
+
+/** Hodnota průběhu pro čtečku v procentech („45 procent“). */
+export function progressAccessibilityValue(done: number, total: number) {
+  return { min: 0, max: 100, now: Math.round(progressShare(done, total) * 100) };
+}

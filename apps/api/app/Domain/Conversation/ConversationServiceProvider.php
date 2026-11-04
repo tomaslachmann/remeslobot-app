@@ -2,6 +2,8 @@
 
 namespace App\Domain\Conversation;
 
+use App\Domain\Conversation\Changes\ChangeSentence;
+use App\Domain\Conversation\Changes\Sentences\FromData\DataChangeSentence;
 use App\Domain\Conversation\Events\EntryAdded;
 use App\Domain\Conversation\Kinds\Block\BlockKind;
 use App\Domain\Conversation\Kinds\EntryKind;
@@ -26,6 +28,9 @@ final class ConversationServiceProvider extends ServiceProvider
     {
         $this->app->tag([TextUserKind::class, TextAssistantKind::class, BlockKind::class, ProposalRefKind::class, StepRefKind::class], self::KINDS);
         EntryKinds::bind($this->app, self::KINDS);
+        // TODO(#219): větu o změnách od Minule složí tah `tradesman` nad seznamem změn (šev 3);
+        // seznam změn dává `Changes\ChangesSinceSeen`. Jestli věta z kódu zůstane jako záloha, rozhodne #219.
+        $this->app->bind(ChangeSentence::class, DataChangeSentence::class);
 
         $this->app->tag([EntryAdded::class], EventsServiceProvider::TYPES);
     }

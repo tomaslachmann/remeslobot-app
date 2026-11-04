@@ -100,6 +100,10 @@ export interface paths {
         /**
          * Jeden den rozhovoru (den je stránka) se záznamy v pořadí rozhovoru
          * @description Bez `date` je to dnešek firmy (v jejím časovém pásmu); odpověď vždy říká, který den vrací.
+         *     Předchozí den firmy je složený do jednoho řádku `previous_day.line` („středa · 9 věcí“).
+         *     U dneška je v `changes.sentence` jedna věta o tom, co se změnilo od Minule (od `seq`, které
+         *     aplikace naposledy poslala na `PUT …/conversation/seen`); dokud ho nikdy neposlala, je
+         *     `changes` null.
          */
         get: operations["companies.conversation.day"];
         put?: never;
@@ -147,6 +151,29 @@ export interface paths {
          *     odmítnutí `entry_id_taken`. Odpověď parťáka (tah v režimu `tradesman`) tu ještě nevzniká.
          */
         put: operations["companies.conversation.messages.put"];
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/companies/{company}/conversation/seen": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        /**
+         * Řemeslník viděl svůj rozhovor po záznam `seq` (Minule)
+         * @description Od tohoto záznamu se počítá věta o změnách v `GET …/conversation/day`. Kdy ho poslat (po
+         *     otevření aplikace, po dočtení dne), rozhoduje aplikace. Minule se posouvá jen dopředu:
+         *     starší `seq` nic nezmění a odpověď vrátí to platné. `seq`, který v rozhovoru není, je
+         *     odmítnutí `unknown_seq`.
+         */
+        put: operations["companies.conversation.seen"];
         post?: never;
         delete?: never;
         options?: never;
@@ -459,6 +486,18 @@ export interface components {
         ConversationDayResource: {
             date: string;
             entries: components["schemas"]["ConversationEntryResource"][];
+            previous_day: {
+                date: string;
+                things: number;
+                line: string;
+            } | null;
+            changes: {
+                seen_seq: number;
+                seen_on: string;
+                things: number;
+                waiting: number;
+                sentence: string;
+            } | null;
         };
         /** ConversationEntriesResource */
         ConversationEntriesResource: {
@@ -479,6 +518,10 @@ export interface components {
             } | null;
             proposal_id: string | null;
             step_id: string | null;
+        };
+        /** ConversationSeenResource */
+        ConversationSeenResource: {
+            seen_seq: number;
         };
         /** DeviceRequest */
         DeviceRequest: {
@@ -606,6 +649,13 @@ export interface components {
             message: string;
             /** @description Jen u 429: za kolik sekund to zkusit znovu (stejně jako hlavička `Retry-After`). U 409 a 422 chybí nebo je `null`. */
             retry_after?: number | null;
+        };
+        /**
+         * SeenRequest
+         * @description Kam řemeslník v rozhovoru dočetl: `seq` posledního záznamu, který aplikace ukázala.
+         */
+        SeenRequest: {
+            seq: number;
         };
         /**
          * SignInRequest
@@ -1000,6 +1050,43 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["ConversationEntryResource"];
+                };
+            };
+            401: components["responses"]["AuthenticationException"];
+            404: components["responses"]["NotFoundHttpException"];
+            /** @description Neplatný vstup (`errors`) nebo odmítnutí s kódem (`code`). */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ValidationError"] | components["schemas"]["Rejection"];
+                };
+            };
+        };
+    };
+    "companies.conversation.seen": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                company: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["SeenRequest"];
+            };
+        };
+        responses: {
+            /** @description `ConversationSeenResource` */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ConversationSeenResource"];
                 };
             };
             401: components["responses"]["AuthenticationException"];

@@ -9,6 +9,10 @@ use App\Domain\Actions\Rejection;
 use App\Domain\Actions\Result;
 use App\Domain\Company\Company;
 use App\Domain\Conversation\Actions\AppendEntry;
+use App\Domain\Conversation\Actions\MarkSeen;
+use App\Domain\Conversation\Changes\ChangeSentence;
+use App\Domain\Conversation\Changes\ChangesSinceSeen;
+use App\Domain\Conversation\Days\FoldedDay;
 use App\Support\Tenancy\UserContext;
 use App\Support\Time\LocalDate;
 
@@ -20,7 +24,12 @@ use App\Support\Time\LocalDate;
  */
 final readonly class Conversation
 {
-    public function __construct(private Actions $actions) {}
+    public function __construct(
+        private Actions $actions,
+        private Things $things,
+        private ChangesSinceSeen $changes,
+        private ChangeSentence $sentence,
+    ) {}
 
     /**
      * Připíše záznam. Klíč idempotence je ID záznamu, které smí vygenerovat telefon (ADR 0043):
@@ -38,10 +47,36 @@ final readonly class Conversation
         }
     }
 
+    /** Řemeslník viděl svůj rozhovor po záznam `$seq` (CONTEXT: Minule); posouvá se jen dopředu. */
+    public function markSeen(Actor $actor, int $seq): Result
+    {
+        return $this->actions->run($actor, new MarkSeen(UserContext::active(), $seq));
+    }
+
     /** Dnešek firmy z kontextu: den, na který se píší nové záznamy. */
     public function today(): LocalDate
     {
         return Company::current()->today();
+    }
+
+    /**
+     * Den rozhovoru uživatele z kontextu, jak ho řemeslník otevře: záznamy dne, předchozí den
+     * složený do řádku a u dneška firmy věta o změnách od Minule ({@see ConversationPage}).
+     */
+    public function page(LocalDate $date): ConversationPage
+    {
+        $today = $this->today();
+        $changes = $date->compare($today) === 0 ? $this->changes->find() : null;
+
+        return new ConversationPage($this->day($date), $this->folded($date->previous()), $changes, $changes === null ? null : $this->sentence->say($changes, $today));
+    }
+
+    /** Den složený do jednoho řádku, nebo `null`, když v něm žádná věc nebyla ({@see Things}). */
+    public function folded(LocalDate $date): ?FoldedDay
+    {
+        $things = $this->things->count(ConversationEntry::query()->where('user_id', UserContext::active())->where('local_date', (string) $date));
+
+        return $things === 0 ? null : new FoldedDay($date, $things);
     }
 
     /** Záznamy jednoho dne rozhovoru uživatele z kontextu, v pořadí rozhovoru (den je stránka). */

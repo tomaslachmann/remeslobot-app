@@ -73,7 +73,7 @@ it('den rozhovoru je den firmy: po půlnoci v Praze je nový den, i když v UTC 
     $this->withToken($this->token)->getJson("/api/companies/{$this->company}/conversation/day?date=2026-11-09")
         ->assertJsonPath('date', '2026-11-09')->assertJsonCount(1, 'entries')->assertJsonPath('entries.0.text', 'Ráno k Novákům.');
     $this->withToken($this->token)->getJson("/api/companies/{$this->company}/conversation/day?date=2026-10-01")
-        ->assertOk()->assertExactJson(['date' => '2026-10-01', 'entries' => []]);
+        ->assertOk()->assertExactJson(['date' => '2026-10-01', 'entries' => [], 'previous_day' => null, 'changes' => null]);
 });
 
 it('záznamy parťáka: text, blok, návrh a krok mají v aplikaci svá pole', function () {

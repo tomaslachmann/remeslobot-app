@@ -12,12 +12,15 @@ use App\Http\Controllers\Controller;
 use App\Http\Requests\Conversation\ConversationDayRequest;
 use App\Http\Requests\Conversation\ConversationEntriesRequest;
 use App\Http\Requests\Conversation\MessageRequest;
+use App\Http\Requests\Conversation\SeenRequest;
 use App\Http\Resources\Conversation\ConversationDayResource;
 use App\Http\Resources\Conversation\ConversationEntriesResource;
 use App\Http\Resources\Conversation\ConversationEntryResource;
+use App\Http\Resources\Conversation\ConversationSeenResource;
 use App\Http\Responses\ActionFailure;
 use App\Support\Tenancy\CompanyContext;
 use App\Support\Tenancy\UserContext;
+use LogicException;
 
 /**
  * Rozhovor přihlášeného uživatele s parťákem ve firmě. Každý člen firmy vidí jen svůj rozhovor.
@@ -28,12 +31,38 @@ final class ConversationController extends Controller
      * Jeden den rozhovoru (den je stránka) se záznamy v pořadí rozhovoru.
      *
      * Bez `date` je to dnešek firmy (v jejím časovém pásmu); odpověď vždy říká, který den vrací.
+     * Předchozí den firmy je složený do jednoho řádku `previous_day.line` („středa · 9 věcí“).
+     * U dneška je v `changes.sentence` jedna věta o tom, co se změnilo od Minule (od `seq`, které
+     * aplikace naposledy poslala na `PUT …/conversation/seen`); dokud ho nikdy neposlala, je
+     * `changes` null.
      */
     public function day(ConversationDayRequest $request, Conversation $conversation): ConversationDayResource
     {
         $date = $request->day() ?? $conversation->today();
 
-        return new ConversationDayResource($conversation->day($date));
+        return new ConversationDayResource($conversation->page($date));
+    }
+
+    /**
+     * Řemeslník viděl svůj rozhovor po záznam `seq` (Minule).
+     *
+     * Od tohoto záznamu se počítá věta o změnách v `GET …/conversation/day`. Kdy ho poslat (po
+     * otevření aplikace, po dočtení dne), rozhoduje aplikace. Minule se posouvá jen dopředu:
+     * starší `seq` nic nezmění a odpověď vrátí to platné. `seq`, který v rozhovoru není, je
+     * odmítnutí `unknown_seq`.
+     *
+     * @throws Rejection
+     */
+    public function seen(SeenRequest $request, Conversation $conversation, string $company): ConversationSeenResource
+    {
+        $result = $conversation->markSeen(Actor::tradesman($company, UserContext::active()), $request->seq());
+        if (! $result->ok()) {
+            throw ActionFailure::rejection($result);
+        }
+
+        $seq = $result->data['seen_seq'] ?? null;
+
+        return new ConversationSeenResource(is_int($seq) ? $seq : throw new LogicException('Výsledek MarkSeen nese seen_seq.'));
     }
 
     /**

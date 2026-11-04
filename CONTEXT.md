@@ -463,6 +463,16 @@ Jedna věc v rozhovoru řemeslníka s parťákem: zpráva řemeslníka, odpově�
 _Kód_: ConversationEntry
 _Avoid_: zpráva (ta je v místnosti), message, post
 
+**Složený den**:
+Den rozhovoru v jednom řádku: den v týdnu a počet věcí („středa · 9 věcí“). Nad dneškem se tak složí včerejšek podle dne firmy; den bez věcí se neskládá. Věcí je záznam rozhovoru, který nenapsal řemeslník sám (odpověď parťáka, blok, návrh, krok).
+_Kód_: FoldedDay
+_Avoid_: souhrn dne
+
+**Minule**:
+Do kterého záznamu řemeslník svůj rozhovor naposledy viděl a kdy. Od něj parťák po otevření aplikace jednou větou řekne, co se změnilo („Od včera se stalo 9 věcí, 3 čekají na tebe.“). Posouvá ho aplikace, jen dopředu; každý člen firmy má svoje.
+_Kód_: ConversationRead
+_Avoid_: přečteno, last seen
+
 **Místnost**:
 Veškerá komunikace s jedním člověkem (typicky zákazníkem, ale bez ohledu na roli) napříč zakázkami a kanály, kde píše on, parťák i řemeslník osobně. Když za zákazníka píše kontaktní osoba, zpráva je v místnosti zákazníka a autorem je ona. Zpráva ze skrytého nebo neplatného čísla jde do místnosti bez člověka: jedné na rozhovor (třeba hovor), jinak vlastní, aby se neztratila a nesmíchala se zprávami jiných neznámých lidí.
 _Kód_: Room

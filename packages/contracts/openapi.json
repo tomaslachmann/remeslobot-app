@@ -315,7 +315,7 @@
         "/companies/{company}/conversation/day": {
             "get": {
                 "operationId": "companies.conversation.day",
-                "description": "Bez `date` je to dne\u0161ek firmy (v jej\u00edm \u010dasov\u00e9m p\u00e1smu); odpov\u011b\u010f v\u017edy \u0159\u00edk\u00e1, kter\u00fd den vrac\u00ed.",
+                "description": "Bez `date` je to dne\u0161ek firmy (v jej\u00edm \u010dasov\u00e9m p\u00e1smu); odpov\u011b\u010f v\u017edy \u0159\u00edk\u00e1, kter\u00fd den vrac\u00ed.\nP\u0159edchoz\u00ed den firmy je slo\u017een\u00fd do jednoho \u0159\u00e1dku `previous_day.line` (\u201est\u0159eda \u00b7 9 v\u011bc\u00ed\u201c).\nU dne\u0161ka je v `changes.sentence` jedna v\u011bta o tom, co se zm\u011bnilo od Minule (od `seq`, kter\u00e9\naplikace naposledy poslala na `PUT \u2026/conversation/seen`); dokud ho nikdy neposlala, je\n`changes` null.",
                 "summary": "Jeden den rozhovoru (den je str\u00e1nka) se z\u00e1znamy v po\u0159ad\u00ed rozhovoru",
                 "tags": [
                     "Conversation"
@@ -463,6 +463,71 @@
                             "application/json": {
                                 "schema": {
                                     "$ref": "#/components/schemas/ConversationEntryResource"
+                                }
+                            }
+                        }
+                    },
+                    "422": {
+                        "description": "Neplatn\u00fd vstup (`errors`) nebo odm\u00edtnut\u00ed s k\u00f3dem (`code`).",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "anyOf": [
+                                        {
+                                            "$ref": "#/components/schemas/ValidationError"
+                                        },
+                                        {
+                                            "$ref": "#/components/schemas/Rejection"
+                                        }
+                                    ]
+                                }
+                            }
+                        }
+                    },
+                    "401": {
+                        "$ref": "#/components/responses/AuthenticationException"
+                    },
+                    "404": {
+                        "$ref": "#/components/responses/NotFoundHttpException"
+                    }
+                }
+            }
+        },
+        "/companies/{company}/conversation/seen": {
+            "put": {
+                "operationId": "companies.conversation.seen",
+                "description": "Od tohoto z\u00e1znamu se po\u010d\u00edt\u00e1 v\u011bta o zm\u011bn\u00e1ch v `GET \u2026/conversation/day`. Kdy ho poslat (po\notev\u0159en\u00ed aplikace, po do\u010dten\u00ed dne), rozhoduje aplikace. Minule se posouv\u00e1 jen dop\u0159edu:\nstar\u0161\u00ed `seq` nic nezm\u011bn\u00ed a odpov\u011b\u010f vr\u00e1t\u00ed to platn\u00e9. `seq`, kter\u00fd v rozhovoru nen\u00ed, je\nodm\u00edtnut\u00ed `unknown_seq`.",
+                "summary": "\u0158emesln\u00edk vid\u011bl sv\u016fj rozhovor po z\u00e1znam `seq` (Minule)",
+                "tags": [
+                    "Conversation"
+                ],
+                "parameters": [
+                    {
+                        "name": "company",
+                        "in": "path",
+                        "required": true,
+                        "schema": {
+                            "type": "string"
+                        }
+                    }
+                ],
+                "requestBody": {
+                    "required": true,
+                    "content": {
+                        "application/json": {
+                            "schema": {
+                                "$ref": "#/components/schemas/SeenRequest"
+                            }
+                        }
+                    }
+                },
+                "responses": {
+                    "200": {
+                        "description": "`ConversationSeenResource`",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/ConversationSeenResource"
                                 }
                             }
                         }
@@ -1339,11 +1404,65 @@
                         "items": {
                             "$ref": "#/components/schemas/ConversationEntryResource"
                         }
+                    },
+                    "previous_day": {
+                        "type": [
+                            "object",
+                            "null"
+                        ],
+                        "properties": {
+                            "date": {
+                                "type": "string"
+                            },
+                            "things": {
+                                "type": "integer"
+                            },
+                            "line": {
+                                "type": "string"
+                            }
+                        },
+                        "required": [
+                            "date",
+                            "things",
+                            "line"
+                        ]
+                    },
+                    "changes": {
+                        "type": [
+                            "object",
+                            "null"
+                        ],
+                        "properties": {
+                            "seen_seq": {
+                                "type": "integer"
+                            },
+                            "seen_on": {
+                                "type": "string"
+                            },
+                            "things": {
+                                "type": "integer"
+                            },
+                            "waiting": {
+                                "type": "integer"
+                            },
+                            "sentence": {
+                                "type": "string"
+                            }
+                        },
+                        "required": [
+                            "seen_seq",
+                            "seen_on",
+                            "things",
+                            "waiting",
+                            "sentence"
+                        ]
                     }
                 },
                 "required": [
                     "date",
-                    "entries"
+                    "entries",
+                    "previous_day",
+                    "changes"
                 ],
                 "title": "ConversationDayResource"
             },
@@ -1433,6 +1552,18 @@
                     "step_id"
                 ],
                 "title": "ConversationEntryResource"
+            },
+            "ConversationSeenResource": {
+                "type": "object",
+                "properties": {
+                    "seen_seq": {
+                        "type": "integer"
+                    }
+                },
+                "required": [
+                    "seen_seq"
+                ],
+                "title": "ConversationSeenResource"
             },
             "DeviceRequest": {
                 "type": "object",
@@ -1804,6 +1935,20 @@
                     "message"
                 ],
                 "title": "Rejection"
+            },
+            "SeenRequest": {
+                "type": "object",
+                "description": "Kam \u0159emesln\u00edk v rozhovoru do\u010detl: `seq` posledn\u00edho z\u00e1znamu, kter\u00fd aplikace uk\u00e1zala.",
+                "properties": {
+                    "seq": {
+                        "type": "integer",
+                        "minimum": 0
+                    }
+                },
+                "required": [
+                    "seq"
+                ],
+                "title": "SeenRequest"
             },
             "SignInRequest": {
                 "type": "object",

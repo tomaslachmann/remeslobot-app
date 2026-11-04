@@ -5,6 +5,7 @@ namespace App\Support\Database\Wipe;
 use Illuminate\Database\Console\WipeCommand;
 use Illuminate\Database\DatabaseManager;
 use Illuminate\Database\PostgresConnection;
+use Override;
 
 /**
  * `db:wipe` Laravelu, který v PostgreSQL smaže s tabulkami i funkce aplikace (#377). Stejný
@@ -17,6 +18,7 @@ final class WipeWithFunctionsCommand extends WipeCommand
     /**
      * @param  string  $database  jako u rodiče; bez `--database` je null (výchozí spojení)
      */
+    #[Override]
     protected function dropAllTables($database): void
     {
         parent::dropAllTables($database);

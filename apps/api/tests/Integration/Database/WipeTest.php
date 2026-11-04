@@ -2,6 +2,7 @@
 
 use App\Support\Tenancy\Connections;
 use App\Support\Tenancy\Roles;
+use Illuminate\Database\QueryException;
 use Illuminate\Support\Facades\Artisan;
 use Illuminate\Support\Facades\DB;
 use Tests\Support\CistaDatabaze;
@@ -11,6 +12,11 @@ use Tests\Support\CistaDatabaze;
 uses(CistaDatabaze::class);
 
 const PRICE_POINT_COUNTS = 'subscription_price_point_counts(text)';
+
+// Aplikace dnes procedury ani agregace nemá; test je zakládá, aby wipe nezúžil druh rutin.
+const PROBE_PROCEDURE = 'wipe_probe_procedure()';
+const PROBE_AGGREGATE = 'wipe_probe_aggregate(integer)';
+const OTHER_SCHEMA = 'wipe_other';
 
 /**
  * Funkce ve schématu aplikace jako signatura => oid: jen funkce rozšíření, nebo jen ostatní.
@@ -37,10 +43,14 @@ function canExecute(string $role, string $function): bool
     return DB::connection(Connections::OWNER)->scalar('select has_function_privilege(?, ?, ?)', [$role, $function, 'execute']);
 }
 
-it('db:wipe smaže funkce aplikace i triggerové, funkce rozšíření nechá', function () {
+it('db:wipe smaže funkce aplikace i triggerové, procedury a agregace, funkce rozšíření nechá', function () {
+    $owner = DB::connection(Connections::OWNER);
+    $owner->unprepared('create or replace procedure '.PROBE_PROCEDURE." language sql as 'select 1';\n"
+        .'create or replace aggregate '.PROBE_AGGREGATE.' (sfunc = int4pl, stype = integer);');
     $extension = publicRoutines(fromExtension: true);
     expect($extension)->not->toBe([])
-        ->and(publicRoutines(fromExtension: false))->toHaveKeys(['notify_insert()', PRICE_POINT_COUNTS]);
+        ->and(publicRoutines(fromExtension: false))
+        ->toHaveKeys(['notify_insert()', PRICE_POINT_COUNTS, PROBE_PROCEDURE, PROBE_AGGREGATE]);
 
     try {
         Artisan::call('db:wipe', ['--database' => Connections::OWNER, '--force' => true]);
@@ -48,6 +58,7 @@ it('db:wipe smaže funkce aplikace i triggerové, funkce rozšíření nechá', 
         expect(publicRoutines(fromExtension: false))->toBe([])
             ->and(publicRoutines(fromExtension: true))->toBe($extension);
     } finally {
+        $owner->statement('drop routine if exists '.PROBE_PROCEDURE.', '.PROBE_AGGREGATE);
         Artisan::call('migrate', ['--database' => Connections::OWNER, '--force' => true]);
     }
 });
@@ -58,7 +69,15 @@ it('po migrate:fresh platí funkce přesně podle migrací', function (string $s
     $owner->unprepared($staleDefinition);
     $before = publicRoutines(fromExtension: false);
 
-    Artisan::call('migrate:fresh', ['--database' => Connections::OWNER, '--force' => true]);
+    try {
+        Artisan::call('migrate:fresh', ['--database' => Connections::OWNER, '--force' => true]);
+    } catch (Throwable $e) {
+        // Wipe spadl v půlce: bez zastaralé funkce projdou migrace dalších testů i tak.
+        $owner->statement('drop function if exists '.PRICE_POINT_COUNTS);
+        Artisan::call('migrate', ['--database' => Connections::OWNER, '--force' => true]);
+
+        throw $e;
+    }
 
     $after = publicRoutines(fromExtension: false);
     expect(array_keys($after))->toEqualCanonicalizing(array_keys($before))
@@ -73,5 +92,35 @@ it('po migrate:fresh platí funkce přesně podle migrací', function (string $s
     'starý návratový typ' => [
         'drop function '.PRICE_POINT_COUNTS.";\n"
         .'create function '.PRICE_POINT_COUNTS." returns integer language sql as 'select 1';",
+    ],
+]);
+
+it('db:wipe nesmaže potichu objekt mimo schéma aplikace, který visí na její funkci', function (string $dependent, string $describedAs, string $stillExists) {
+    $owner = DB::connection(Connections::OWNER);
+    $owner->unprepared('create schema '.OTHER_SCHEMA.";\n".$dependent);
+
+    try {
+        expect(fn () => Artisan::call('db:wipe', ['--database' => Connections::OWNER, '--force' => true]))
+            ->toThrow(QueryException::class, $describedAs.' depends on function '.PRICE_POINT_COUNTS)
+            ->and($owner->scalar($stillExists))->toBeTrue()
+            ->and(publicRoutines(fromExtension: false))->toHaveKey(PRICE_POINT_COUNTS);
+    } finally {
+        $owner->statement('drop schema if exists '.OTHER_SCHEMA.' cascade');
+        // Wipe smazal tabulky, než spadl na funkcích; bez tabulky migrací fresh jen migruje.
+        Artisan::call('migrate:fresh', ['--database' => Connections::OWNER, '--force' => true]);
+    }
+})->with([
+    'pohled' => [
+        'create view '.OTHER_SCHEMA.".v as select * from public.subscription_price_point_counts('basic');",
+        'view '.OTHER_SCHEMA.'.v',
+        "select to_regclass('".OTHER_SCHEMA.".v') is not null",
+    ],
+    'RLS politika' => [
+        'create table '.OTHER_SCHEMA.".t (id integer);\n"
+        .'alter table '.OTHER_SCHEMA.".t enable row level security;\n"
+        .'create policy only_basic on '.OTHER_SCHEMA.'.t as restrictive '
+        ."using (exists (select from public.subscription_price_point_counts('basic')));",
+        'policy only_basic on table '.OTHER_SCHEMA.'.t',
+        "select exists (select from pg_policies where schemaname = '".OTHER_SCHEMA."' and policyname = 'only_basic')",
     ],
 ]);

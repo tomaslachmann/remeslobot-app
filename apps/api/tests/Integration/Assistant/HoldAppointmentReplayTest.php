@@ -39,12 +39,13 @@ afterEach(fn () => HoldTurns::repair());
 
 /**
  * Tah s voláním `$input`, který spadne na rozbitém zápisu (`$table`, u kroků jen `$kind`), a jeho
- * obnova po opravě (a po `$meanwhile`); vrátí výstup volání, který dostal model po obnově.
+ * obnova po opravě (a po `$meanwhile`); vrátí výstup volání z obnovy, se kterým výsledek pro model
+ * začíná.
  */
 function holdCrashed(Appointments $scene, array $input, string $table, ?string $kind = null, ?Closure $meanwhile = null): ToolOutcome
 {
     $room = HoldTurns::room($scene);
-    FakeModel::swap([HoldTurns::call($input), Reply::withText('Hotovo.')]);
+    $model = FakeModel::swap([HoldTurns::call($input), Reply::withText('Hotovo.')]);
     Turns::breakInserts($table, $kind);
 
     expect(fn () => Turns::run($scene->company, $room))->toThrow(TurnFailed::class);
@@ -52,9 +53,13 @@ function holdCrashed(Appointments $scene, array $input, string $table, ?string $
     if ($meanwhile !== null) {
         $meanwhile();
     }
+    RecordingDecision::forget();
     Turns::run($scene->company, $room);
+    $output = RecordingDecision::output('call_hold');
 
-    return RecordingDecision::output('call_hold');
+    expect(array_last($model->prompts()[1]->messages)->content[0]->content)->toStartWith($output->text);
+
+    return $output;
 }
 
 it('obnovený tah po pádu před výsledkem nástroje nepodrží podruhé ani nezaloží druhou poptávku či otázku', function () {

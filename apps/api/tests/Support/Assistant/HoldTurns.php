@@ -3,7 +3,6 @@
 namespace Tests\Support\Assistant;
 
 use App\Domain\Ai\FakeModel;
-use App\Domain\Ai\Prompt;
 use App\Domain\Ai\Reply;
 use App\Domain\Appointments\Appointment;
 use App\Domain\Assistant\Tools\HoldAppointment\HoldAppointmentTool;
@@ -63,19 +62,20 @@ final class HoldTurns
     }
 
     /**
-     * Druhé volání v témž tahu, jehož vstup závisí na výsledku prvního (`$input` dostane fakta).
+     * Druhé volání v témž tahu, jehož vstup závisí na výstupu volání `$after` (`$input` dostane
+     * fakta z něj).
      *
      * @param  Closure(array<string, mixed>): array<string, mixed>  $input
-     * @return Closure(Prompt): Reply
+     * @return Closure(): Reply
      */
-    public static function retry(Closure $input, ?Closure $before = null): Closure
+    public static function retry(Closure $input, ?Closure $before = null, string $after = 'call_hold'): Closure
     {
-        return function (Prompt $prompt) use ($input, $before): Reply {
+        return function () use ($input, $before, $after): Reply {
             if ($before !== null) {
                 $before();
             }
 
-            return self::call($input(self::facts(RecordingDecision::last())), 'call_hold_retry');
+            return self::call($input(self::facts(RecordingDecision::output($after))), 'call_hold_retry');
         };
     }
 

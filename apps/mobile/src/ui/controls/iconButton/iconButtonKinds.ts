@@ -1,8 +1,8 @@
 import type { IconName } from '../../icon/icons';
-import { colors, iconButtonSizes, type FillColor, type TextColor } from '../../theme';
+import { colors, iconButtonSizes, type EmberColor, type FillColor, type TextColor } from '../../theme';
 
 /** Kruh kolem tlačítka: barva a šířka (nahrávání má Žár na 20 %). */
-export type IconButtonHalo = { readonly fill: FillColor; readonly width: number };
+export type IconButtonHalo = { readonly fill: FillColor | EmberColor; readonly width: number };
 
 /** Druh ikonového tlačítka: kruh, ikona, barvy a popisek pro čtečku. */
 export type IconButtonKind = {
@@ -11,8 +11,9 @@ export type IconButtonKind = {
   readonly icon: IconName;
   /** Popisek pro čtečku; tlačítko nemá viditelný text. */
   readonly label: string;
-  readonly background: FillColor;
-  readonly pressedBackground: FillColor;
+  /** Podklad; Žár (`EmberColor`) smí jen tlačítko nahrávání, vykreslí ho `emberPlaces.recordButton`. */
+  readonly background: FillColor | EmberColor;
+  readonly pressedBackground: FillColor | EmberColor;
   readonly tint: TextColor;
   readonly halo: IconButtonHalo | null;
 };

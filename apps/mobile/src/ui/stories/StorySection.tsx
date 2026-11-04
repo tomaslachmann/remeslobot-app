@@ -1,6 +1,6 @@
 import type { ReactNode } from 'react';
 import { ScrollView, StyleSheet, Text, View } from 'react-native';
-import { colors, spacing, typography } from '../../theme';
+import { colors, spacing, typography } from '../theme';
 
 /** Stránka příběhu ovládání: sekce pod sebou, posouvá se při velkém písmu. */
 export function StoryPage({ children }: { children: ReactNode }) {
@@ -28,5 +28,5 @@ const layouts = StyleSheet.create({
 const styles = StyleSheet.create({
   page: { gap: spacing.xxl, paddingBottom: spacing.xxl },
   section: { gap: spacing.s },
-  caption: { ...typography.caption, textTransform: 'uppercase', color: colors.text.gray },
+  caption: { ...typography.caption, textTransform: 'uppercase', letterSpacing: 0.66, color: colors.text.gray },
 });

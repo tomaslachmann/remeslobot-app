@@ -1,6 +1,6 @@
 import { Pressable, StyleSheet, View } from 'react-native';
 import { Icon } from '../../icon/Icon';
-import { opacity, radii } from '../../theme';
+import { emberPlaces, opacity, radii } from '../../theme';
 import { iconButtonKinds, type IconButtonKindName } from './iconButtonKinds';
 
 type Props = {
@@ -29,12 +29,12 @@ export function IconButton({ kind, onPress, accessibilityLabel, disabled = false
       style={({ pressed }) => [
         styles.button,
         circle,
-        { backgroundColor: pressed ? look.pressedBackground : look.background },
+        { backgroundColor: emberPlaces.recordButton(pressed ? look.pressedBackground : look.background) },
         disabled && styles.disabled,
       ]}
     >
       {look.halo ? (
-        <View style={[styles.halo, haloInset(look.halo.width), { backgroundColor: look.halo.fill }]} />
+        <View style={[styles.halo, haloInset(look.halo.width), { backgroundColor: emberPlaces.recordButton(look.halo.fill) }]} />
       ) : null}
       <Icon name={look.icon} size={look.iconSize} tint={look.tint} />
     </Pressable>

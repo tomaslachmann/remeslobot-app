@@ -3,6 +3,7 @@
 namespace App\Domain\Crystallization\Schemas;
 
 use App\Domain\Ai\OutputSchema;
+use App\Domain\Ai\Schemas\StrictSchema;
 use App\Domain\Crystallization\Output\DeltaReader;
 use App\Domain\Crystallization\Rows\RowSlot;
 use App\Domain\Crystallization\Sentences\SentenceKind;
@@ -40,7 +41,7 @@ final readonly class DeltaSchema
         ])];
 
         return JsonShapes::output(Str::studly($kind->name()).'Delta', [
-            ...JsonShapes::object([
+            ...StrictSchema::object([
                 'sentence_kind' => JsonShapes::oneOf($this->kinds->names()),
                 'changes' => JsonShapes::listOf(['slot' => $slot, 'value' => JsonShapes::VALUE]),
                 ...$newRows,

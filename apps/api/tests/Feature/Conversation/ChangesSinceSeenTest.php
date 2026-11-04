@@ -53,7 +53,7 @@ function threeThingsOneWaiting(mixed $test): string
     $company = Firmy::find($test->company);
     $question = Proposals::question($company, Proposals::room($company));
     Conversations::assistantText($company, $test->userId, 'Novák zaplatil.');
-    Conversations::append(Actor::assistantFor($company->id, $test->userId), $test->userId, 'block', ['type' => 'day']);
+    Conversations::append(Actor::assistantFor($company->id, $test->userId), $test->userId, 'block', Conversations::block());
     Conversations::append(Actor::assistantFor($company->id, $test->userId), $test->userId, 'proposal_ref', [], proposalId: $question);
 
     return $question;

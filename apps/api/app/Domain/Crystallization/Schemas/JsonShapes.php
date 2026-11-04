@@ -3,10 +3,12 @@
 namespace App\Domain\Crystallization\Schemas;
 
 use App\Domain\Ai\OutputSchema;
+use App\Domain\Ai\Schemas\StrictSchema;
 
 /**
  * Stavební kameny strict schémat krystalizace v průniku omezení poskytovatelů (návrh §1.7):
- * objekt se všemi vlastnostmi povinnými a bez dalších, seznam objektů, text.
+ * seznam objektů, text, výčet a odkaz na hodnotu slotu. Objekt (všechny vlastnosti povinné, nic
+ * navíc) staví sdílený {@see StrictSchema} u portu modelu.
  */
 final class JsonShapes
 {
@@ -17,23 +19,9 @@ final class JsonShapes
      * @param  array<string, array<string, mixed>>  $properties
      * @return array<string, mixed>
      */
-    public static function object(array $properties): array
-    {
-        return [
-            'type' => 'object',
-            'properties' => $properties,
-            'required' => array_keys($properties),
-            'additionalProperties' => false,
-        ];
-    }
-
-    /**
-     * @param  array<string, array<string, mixed>>  $properties
-     * @return array<string, mixed>
-     */
     public static function listOf(array $properties): array
     {
-        return ['type' => 'array', 'items' => self::object($properties)];
+        return ['type' => 'array', 'items' => StrictSchema::object($properties)];
     }
 
     /** @return array<string, mixed> */
@@ -54,6 +42,6 @@ final class JsonShapes
     /** @param  array<string, mixed>  $schema */
     public static function output(string $name, array $schema): OutputSchema
     {
-        return new OutputSchema($name, json_encode($schema, JSON_THROW_ON_ERROR | JSON_UNESCAPED_UNICODE | JSON_UNESCAPED_SLASHES));
+        return new OutputSchema($name, json_encode($schema, StrictSchema::JSON_FLAGS));
     }
 }

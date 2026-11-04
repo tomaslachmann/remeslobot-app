@@ -11,13 +11,14 @@ use InvalidArgumentException;
 /**
  * Druh seedu databáze případu (klíč v `fixtures`): modul v podsložce `Fixtures/<Druh>`
  * registrovaný pod {@see EvalsServiceProvider::FIXTURES}. Seedy běží v pořadí registrace
- * (lidé před zprávami), každý jen přes doménové akce a `Inbox`, nikdy zápisem do tabulek.
+ * (řemeslník a lidé před termíny a zprávami), každý jen přes doménové akce a `Inbox`, nikdy
+ * zápisem do tabulek.
  */
 interface Fixture extends Named
 {
     /**
-     * Začne seed rozhovor zákazníka, tedy místnost, nad kterou běží tahy? Případ bez takového
-     * seedu odmítne načtení.
+     * Začne seed rozhovor, tedy subjekt, nad kterým běží tahy (místnost zákazníka, rozhovor
+     * řemeslníka)? Případ bez takového seedu odmítne načtení.
      */
     public function opensConversation(): bool;
 

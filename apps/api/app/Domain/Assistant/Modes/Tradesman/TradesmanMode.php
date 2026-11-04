@@ -1,0 +1,136 @@
+<?php
+
+namespace App\Domain\Assistant\Modes\Tradesman;
+
+use App\Domain\Actions\Actor;
+use App\Domain\Ai\Effort;
+use App\Domain\Ai\Thinking;
+use App\Domain\Assistant\AssistantMode;
+use App\Domain\Assistant\AssistantTurn;
+use App\Domain\Assistant\FallbackReason;
+use App\Domain\Assistant\Modes\TurnMode;
+use App\Domain\Assistant\Modes\TurnScope;
+use App\Domain\Assistant\Subjects\TurnInputs;
+use App\Domain\Assistant\Tools\ToolOutcome;
+use App\Domain\Assistant\TurnEnd;
+use App\Domain\Conversation\Kinds\Block\BlockKind;
+use App\Domain\Conversation\Kinds\TextAssistant\TextAssistantKind;
+use App\Domain\Conversation\Stream\ConversationStream;
+use App\Domain\Proposals\TurnKey;
+use App\Domain\Rooms\InitiatedBy;
+use Closure;
+
+/**
+ * Režim řemeslník (návrh §1.5, #219): rozhovor řemeslníka s parťákem v aplikaci. Haiku-třída
+ * nastavení (`effort: low`, `thinking: off`), strop 8 volání nástrojů (§1.3), víc nástrojů v jedné
+ * odpovědi smí (jedno volání na odpověď platí jen v režimech zákazníka).
+ *
+ * Řemeslníkovi jde odpověď jako stream `text_delta` do aplikace ({@see TurnRelay}) a pak celá
+ * jako záznam rozhovoru; bloky z nástrojů jako záznamy rozhovoru ({@see ConversationDelivery}).
+ * Parťák jedná za ověřeného vlastníka rozhovoru ({@see ConversationOwner}).
+ *
+ * Invariant §1.3: z tohoto režimu nejde zákazníkovi žádná zpráva, jen návrh. Režim nemá odchozí
+ * zprávy, při záloze zákazníkovi nic nepředá a zálohou je jen otázka řemeslníkovi.
+ *
+ * TODO(#214): `reply_customer` s tvrzením `tradesman_said` (vždy schválení, návrh zákazníkovi).
+ * TODO(#69): nástroje paměti (`remember`, `propose_rule`, `search_memory`) a vybavování paměti.
+ * TODO(#70): nástroje zápisníku (nákup, úkoly, připomínky).
+ */
+final readonly class TradesmanMode implements TurnMode
+{
+    public function __construct(
+        private ConversationDelivery $delivery,
+        private ConversationStream $stream,
+    ) {}
+
+    public function name(): string
+    {
+        return AssistantMode::Tradesman->value;
+    }
+
+    public function mode(): AssistantMode
+    {
+        return AssistantMode::Tradesman;
+    }
+
+    /** Parťák jedná za vlastníka rozhovoru, ověřeného členstvím (z #212). */
+    public function actor(AssistantTurn $turn): Actor
+    {
+        return Actor::assistantFor($turn->companyId, ConversationOwner::of($turn));
+    }
+
+    /** Zákazník tahu není: rozsah určí nástroj z cílového agregátu. */
+    public function scope(AssistantTurn $turn): TurnScope
+    {
+        return TurnScope::byTool();
+    }
+
+    public function toolCallLimit(): int
+    {
+        return 8;
+    }
+
+    public function instructions(): string
+    {
+        return (string) file_get_contents(__DIR__.'/instructions.md');
+    }
+
+    public function thinking(): Thinking
+    {
+        return Thinking::Off;
+    }
+
+    public function effort(): Effort
+    {
+        return Effort::Low;
+    }
+
+    public function parallelToolCalls(): bool
+    {
+        return true;
+    }
+
+    /** Zprávy místnosti tah v tomto režimu nespouštějí; spouští ho zpráva řemeslníka v rozhovoru. */
+    public function sources(): array
+    {
+        return [];
+    }
+
+    /** Návrh z rozhovoru s řemeslníkem je na jeho pokyn. */
+    public function proposalOrigin(): InitiatedBy
+    {
+        return InitiatedBy::Tradesman;
+    }
+
+    public function stream(AssistantTurn $turn): Closure
+    {
+        return (new TurnRelay($this->stream, $turn->companyId, ConversationOwner::of($turn), $turn->id))(...);
+    }
+
+    public function handOver(AssistantTurn $turn, string $callKey, ToolOutcome $outcome): void
+    {
+        if ($outcome->block !== null) {
+            $this->delivery->append($turn, $callKey, BlockKind::NAME, $outcome->block->body());
+        }
+    }
+
+    /** Celá odpověď parťáka jako záznam rozhovoru; bez textu (stačily bloky) nic. */
+    public function finish(TurnEnd $end): ?FallbackReason
+    {
+        $text = trim($end->reply->text());
+
+        if ($text !== '') {
+            $this->delivery->append($end->turn, TurnKey::final($end->turn->id), TextAssistantKind::NAME, ['text' => $text]);
+        }
+
+        return null;
+    }
+
+    /** Invariant §1.3: zákazník z režimu řemeslníka nedostane nic, ani šablonu předání. */
+    public function notifiesCustomer(AssistantTurn $turn, TurnInputs $inputs): bool
+    {
+        return false;
+    }
+
+    public function fallBack(AssistantTurn $turn, TurnInputs $inputs): void {}
+}

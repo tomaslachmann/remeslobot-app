@@ -4,6 +4,7 @@ namespace App\Domain\Conversation\Kinds;
 
 use App\Domain\Actions\Rejection;
 use App\Domain\Conversation\ConversationServiceProvider;
+use App\Domain\Conversation\EntryAuthor;
 use App\Support\Registry\NamedRegistry;
 use Throwable;
 
@@ -24,6 +25,20 @@ final class EntryKinds extends NamedRegistry
     protected function type(): string
     {
         return EntryKind::class;
+    }
+
+    /**
+     * Jména druhů záznamů, které píše `$author` (říká to modul druhu). Jediné místo, kde se
+     * rozhoduje, co je zpráva řemeslníka a co věc parťáka.
+     *
+     * @return list<string>
+     */
+    public function writtenBy(EntryAuthor $author): array
+    {
+        return array_values(array_map(
+            fn (EntryKind $kind) => $kind->name(),
+            array_filter($this->all(), fn (EntryKind $kind) => $kind->author() === $author),
+        ));
     }
 
     /** Modul druhu uloženého záznamu; chybějící modul je `LogicException`, ne odmítnutí čtenáře. */

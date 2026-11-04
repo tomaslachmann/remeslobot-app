@@ -8,6 +8,7 @@ use App\Domain\Company\Actions\AcceptMembership;
 use App\Domain\Company\Actions\AddMember;
 use App\Domain\Company\Actions\CreateCompany;
 use App\Domain\Company\Company;
+use App\Domain\Company\Membership;
 use App\Models\User;
 use App\Support\Tenancy\CompanyContext;
 use App\Support\Tenancy\UserContext;
@@ -41,12 +42,20 @@ final class Firmy
         return [self::vytvor('Hájek podlahy'), self::vytvor('Novák instalace')];
     }
 
-    public static function clen(Company $firma, User $uzivatel, string $role = 'owner'): void
+    public static function clen(Company $firma, User $uzivatel, string $role = 'owner'): string
     {
         $result = app(Actions::class)->run(Actor::system($firma->id), new AddMember($uzivatel->id, $role));
         UserContext::run($uzivatel->id, fn () => app(Actions::class)->run(
             Actor::tradesman($firma->id, $uzivatel->id), new AcceptMembership($result->data['membership_id']),
         ));
+
+        return $result->data['membership_id'];
+    }
+
+    /** ID členství uživatele ve firmě. */
+    public static function membershipId(Company $company, User $user): string
+    {
+        return CompanyContext::run($company->id, fn () => Membership::activeFor($user->id)?->id ?? throw new \LogicException('Chybí aktivní členství.'));
     }
 
     /** Vytvoří uživatele stejnou akcí a kontextem jako ostatní zápisy. */

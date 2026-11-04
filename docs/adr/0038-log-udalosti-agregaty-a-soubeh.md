@@ -89,6 +89,13 @@ Firemní pracovní doba je výchozí; člen si ji může přepsat vlastní. Fire
 Nová firma nedostává tichou pracovní dobu ani odhad délky zaměření; nastavení se zjistí při seznámení (#75) a do té doby výpočet vrací typovaný stav nenastaveného kalendáře. #26 poskytuje pouze celá volná okna. Konkrétní nabízené časy, adresy, geocoding a dojezdy řeší až #143; volné okno není rezervace.
 
 
+### Upřesnění: data člena přes členství (#310, rozhodnutí zakladatele 4. 11. 2026)
+
+Zakladatel rozhodl „Přes členství (Doporučeno)“: vlastní pracovní doba, obsazené časy a nepřítomnosti patří konkrétnímu členství ve firmě. Výmaz účtu řeší #73 (rozhodnutí zakladatele 4. 11. 2026); dnes jej omezují vazby členství a termínů na uživatele.
+
+Volba implementace (#310): složené cizí klíče přes `CompanyTable::foreign` drží stejnou firmu, CHECK hlídá konečné neprázdné intervaly `[od, do)` a nepřítomnost má vlastní `version`. `return_date` je generovaný z konce intervalu.
+
+
 ### Upřesnění: typované vazby události (#145)
 
 Typovanou vazbu (`domain_events.job_id`, později `person_id`, `document_id`) deklaruje typ události přes rozhraní `LinksAggregates` (sloupec => ID), `EventLog` ji jen zapíše. Jádro logu jména agregátů nezná a podle druhu události se nevětví (architektonický test). Vazbu nese každá událost, která k zakázce patří, i když je agregátem něco jiného (nabídka, termín): její typ vrátí `job_id` z payloadu. Vazba nesmí přepsat vlastní sloupec logu.

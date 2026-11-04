@@ -29,6 +29,7 @@ beforeEach(function () {
     TestEvents::register();
     $this->consumers = new EventConsumers([new RecordingConsumer], app(EventLog::class));
     app()->instance(EventConsumers::class, $this->consumers);
+    config(['ai.evals.database' => DB::scalar('select current_database()')]);
     $this->world = app(TurnWorlds::class)->create('Hájek instalatérství');
 });
 

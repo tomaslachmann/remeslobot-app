@@ -31,10 +31,17 @@ uses(CistaDatabaze::class);
  */
 const TOOL_ARGUMENTS = [
     'ask_tradesman' => ['options', 'question'],
+    // Čtecí nástroje režimu `tradesman` (#219) čtou jen kalendář řemeslníka, za kterého parťák
+    // jedná; zákazníka (`name`, `person_id`) u `visits` určuje řemeslník svou otázkou.
+    'day_schedule' => ['date'],
+    'free_time' => ['from', 'to'],
     'hold_appointment' => ['job_id', 'kind', 'parts', 'parts.ends_at', 'parts.starts_at', 'title'],
     'job_status' => ['job_id'],
+    'month_schedule' => ['month'],
     'note_from_customer' => ['text'],
     'open_jobs' => [],
+    'visits' => ['name', 'person_id'],
+    'week_schedule' => ['date'],
 ];
 
 /**

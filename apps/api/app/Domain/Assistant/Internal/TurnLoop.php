@@ -111,7 +111,8 @@ final readonly class TurnLoop
     }
 
     /**
-     * Zavolá model za firmu tahu a odpověď uloží jako krok dřív, než se podle ní cokoli provede.
+     * Zavolá model za firmu tahu (průběh jde, kam ho režim streamuje) a odpověď uloží jako krok
+     * dřív, než se podle ní cokoli provede.
      * Odpověď tahu bez záznamu volání port nevrátí (selže), takže krok má vždy `model_call_id`.
      *
      * @return array{Reply, int}
@@ -119,7 +120,8 @@ final readonly class TurnLoop
     private function ask(AssistantTurn $turn, Prompt $prompt): array
     {
         try {
-            $reply = CompanyContext::actingFor($turn->companyId, fn () => $this->model->reply($prompt));
+            $stream = $this->modes->of($turn->mode)->stream($turn);
+            $reply = CompanyContext::actingFor($turn->companyId, fn () => $this->model->reply($prompt, $stream));
         } catch (ModelFailed $failure) {
             if ($failure->callId !== null) {
                 $this->journal->recordFailure($turn, $failure->callId);

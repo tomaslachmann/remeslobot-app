@@ -3,24 +3,28 @@
 namespace App\Domain\Conversation\Kinds\Block;
 
 use App\Domain\Actions\PayloadFields;
-use App\Domain\Actions\Rejection;
+use App\Domain\Conversation\Blocks\Block;
+use App\Domain\Conversation\Blocks\BlockTypes;
 use App\Domain\Conversation\ConversationEntry;
 use App\Domain\Conversation\EntryAuthor;
 use App\Domain\Conversation\Kinds\EntryContent;
 use App\Domain\Conversation\Kinds\EntryKind;
 use App\Domain\Conversation\Kinds\EntryView;
-use App\Support\Registry\Named;
 
 /**
- * Blok parťáka v rozhovoru (CONTEXT: Blok): `{"type": …}` s druhem bloku (den, nabídka,
- * faktura…). TODO(#219): obsah bloku (sloty) a druhy bloků jako moduly přinese režim `tradesman`;
- * tady je jen druh, aby tabulka i kontrakt blok unesly.
+ * Blok parťáka v rozhovoru (CONTEXT: Blok): `{"type": …, "slots": {…}}` ({@see Block}). Druh
+ * bloku (den, volno, návštěvy…) je modul v registru ({@see BlockTypes}) a sloty ověří jeho
+ * schéma; tady se podle druhu nevětví.
  */
 final readonly class BlockKind implements EntryKind
 {
+    public const string NAME = 'block';
+
+    public function __construct(private BlockTypes $types) {}
+
     public function name(): string
     {
-        return 'block';
+        return self::NAME;
     }
 
     public function author(): EntryAuthor
@@ -31,16 +35,19 @@ final readonly class BlockKind implements EntryKind
     public function validate(EntryContent $content): void
     {
         $content->assertRefs([]);
-        PayloadFields::only($content->body, ['type'], [], EntryContent::INVALID);
-        if (preg_match('/'.Named::PATTERN.'/', PayloadFields::text($content->body, 'type', EntryContent::INVALID)) !== 1) {
-            throw new Rejection(EntryContent::INVALID, 'Druh bloku musí být stálé jméno ('.Named::PATTERN.').');
-        }
+        PayloadFields::only($content->body, ['type', 'slots'], [], EntryContent::INVALID);
+        $this->types->validate(
+            PayloadFields::text($content->body, 'type', EntryContent::INVALID),
+            PayloadFields::object($content->body, 'slots', EntryContent::INVALID),
+        );
     }
 
     public function view(ConversationEntry $entry): EntryView
     {
         $type = $entry->body['type'] ?? null;
+        /** @var array<string, mixed>|null $slots ověřené při zápisu */
+        $slots = $entry->body['slots'] ?? null;
 
-        return new EntryView(blockType: is_string($type) ? $type : null);
+        return is_string($type) ? new EntryView(block: new Block($type, is_array($slots) ? $slots : [])) : new EntryView;
     }
 }

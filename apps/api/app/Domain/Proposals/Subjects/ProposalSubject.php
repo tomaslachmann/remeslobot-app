@@ -28,4 +28,10 @@ interface ProposalSubject extends Named
      * @throws ModelNotFoundException ID není UUID, nebo patří jiné firmě (404)
      */
     public function customerId(string $id): ?string;
+
+    /**
+     * Návrh nad subjektem vidí a zodpoví jen uživatel, jehož ID je ID subjektu (soukromý rozhovor
+     * řemeslníka, #219), ne každý člen firmy.
+     */
+    public function ownedBySubjectUser(): bool;
 }

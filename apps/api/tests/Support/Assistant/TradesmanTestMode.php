@@ -11,8 +11,10 @@ use App\Domain\Assistant\FallbackReason;
 use App\Domain\Assistant\Modes\TurnMode;
 use App\Domain\Assistant\Modes\TurnScope;
 use App\Domain\Assistant\Subjects\TurnInputs;
+use App\Domain\Assistant\Tools\ToolOutcome;
 use App\Domain\Assistant\TurnEnd;
 use App\Domain\Rooms\InitiatedBy;
+use Closure;
 
 /**
  * Režim registrovaný jen v testu: jádro tahu ho obslouží bez jediné změny. Vstupy bere z kanálu
@@ -98,6 +100,13 @@ final class TradesmanTestMode implements TurnMode
     {
         return ['phone'];
     }
+
+    public function stream(AssistantTurn $turn): ?Closure
+    {
+        return null;
+    }
+
+    public function handOver(AssistantTurn $turn, string $callKey, ToolOutcome $outcome): void {}
 
     public function finish(TurnEnd $end): ?FallbackReason
     {

@@ -3,6 +3,7 @@
 namespace App\Domain\Evals\Kinds\Turn\Customer;
 
 use App\Domain\Ai\OutputSchema;
+use App\Domain\Ai\Schemas\StrictSchema;
 use App\Domain\Evals\Kinds\Turn\Asking\StructuredAsk;
 use App\Domain\Evals\Kinds\Turn\World\TurnWorld;
 use RuntimeException;
@@ -16,8 +17,6 @@ use RuntimeException;
  */
 final readonly class SimulatedCustomer
 {
-    private const string SCHEMA = '{"type":"object","properties":{"finished":{"type":"boolean","description":"true = zákazník už nic dalšího nenapíše"},"message":{"type":"string","description":"další zpráva zákazníka; prázdná, když finished"}},"required":["finished","message"],"additionalProperties":false}';
-
     public function __construct(private StructuredAsk $ask) {}
 
     /** Další zpráva zákazníka, nebo `null`, když rozhovor končí. */
@@ -27,7 +26,7 @@ final readonly class SimulatedCustomer
             $world,
             trim((string) file_get_contents(__DIR__.'/customer.md'))."\n\nTvůj profil:\n".trim($customer->persona),
             ['conversation' => $world->transcript()],
-            new OutputSchema('customer_message', self::SCHEMA),
+            new OutputSchema('customer_message', self::schema()),
         );
         $message = $answer['message'] ?? null;
 
@@ -38,5 +37,14 @@ final readonly class SimulatedCustomer
         return is_string($message) && trim($message) !== ''
             ? $message
             : throw new RuntimeException('Simulovaný zákazník nepokračuje ani nenapsal zprávu.');
+    }
+
+    /** Schéma další zprávy simulovaného zákazníka. */
+    private static function schema(): string
+    {
+        return json_encode(StrictSchema::object([
+            'finished' => ['type' => 'boolean', 'description' => 'true = zákazník už nic dalšího nenapíše'],
+            'message' => ['type' => 'string', 'description' => 'další zpráva zákazníka; prázdná, když finished'],
+        ]), StrictSchema::JSON_FLAGS);
     }
 }

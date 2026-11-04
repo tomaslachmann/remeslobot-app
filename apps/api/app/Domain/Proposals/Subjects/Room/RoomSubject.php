@@ -29,4 +29,9 @@ final readonly class RoomSubject implements ProposalSubject
     {
         return RoomCustomer::of($id);
     }
+
+    public function ownedBySubjectUser(): bool
+    {
+        return false;
+    }
 }

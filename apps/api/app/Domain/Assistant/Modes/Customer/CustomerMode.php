@@ -14,12 +14,14 @@ use App\Domain\Assistant\Modes\TurnMode;
 use App\Domain\Assistant\Modes\TurnScope;
 use App\Domain\Assistant\Replies\HandoffTemplate;
 use App\Domain\Assistant\Subjects\TurnInputs;
+use App\Domain\Assistant\Tools\ToolOutcome;
 use App\Domain\Assistant\TurnEnd;
 use App\Domain\Proposals\TurnKey;
 use App\Domain\Rooms\InitiatedBy;
 use App\Domain\Rooms\Outbound\CustomerOutbox;
 use App\Domain\Rooms\RoomCustomer;
 use App\Support\Tenancy\CompanyContext;
+use Closure;
 use Illuminate\Support\Facades\Log;
 
 /**
@@ -96,6 +98,15 @@ final readonly class CustomerMode implements TurnMode
     {
         return InitiatedBy::Reply;
     }
+
+    /** Zákazníkovi se tokeny nestreamují (návrh §1.3): dostane jen celou zprávu po kontrole. */
+    public function stream(AssistantTurn $turn): ?Closure
+    {
+        return null;
+    }
+
+    /** Zákazník bloky nedostává; nástroje, které je podávají, režim zákazník nemá. */
+    public function handOver(AssistantTurn $turn, string $callKey, ToolOutcome $outcome): void {}
 
     public function finish(TurnEnd $end): FallbackReason
     {

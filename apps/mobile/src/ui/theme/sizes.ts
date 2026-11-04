@@ -67,18 +67,20 @@ export const progressSizes = {
 } as const;
 
 /**
- * Prvky Šuplíku (návrh „Komponenty · náš bootstrap“, Dlaždice kategorie až Řádek seznamu).
- * Dlaždice části má linkovou ikonu 24 (popis v návrhu) a tečku 8; dlaždice dne 48 × 52;
- * dlaždice kategorie 40 s ikonou 19; čas v deníku má šířku aspoň 40 a cena v ceníku aspoň 44.
+ * Prvky Šuplíku (návrh „Komponenty · náš bootstrap“, Dlaždice kategorie až Řádek seznamu,
+ * a obrazovky Šuplíku 11d až 11i). Dlaždice části má linkovou ikonu 22 jako všech 27
+ * nakreslených dlaždic (rozhodnutí manažera k #427), odsazení 11 / 11 / 10, mezi názvem
+ * a počtem 1 a tečku 8; dlaždice dne 48 × 52; dlaždice kategorie 40 s ikonou 19; čas
+ * v deníku má šířku aspoň 38 (11h); prázdný stav má svislé odsazení 22.
  */
 export const drawerSizes = {
-  drawerTile: { minHeight: 92, iconSize: 24, marker: 8, markerInset: 10 },
+  drawerTile: { minHeight: 92, iconSize: 22, marker: 8, markerInset: 10, paddingTop: 11, paddingHorizontal: 11, paddingBottom: 10, textGap: 1 },
   dayTile: { width: 48, height: 52 },
   categoryTile: { size: 40, iconSize: 19 },
   chevronSize: 16,
   stepIconSize: 20,
   logIconSize: 17,
-  logTimeWidth: 40,
+  logTimeWidth: 38,
   exportIconSize: 24,
-  priceMinWidth: 44,
+  emptyPaddingVertical: 22,
 } as const;

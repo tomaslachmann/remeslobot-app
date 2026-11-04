@@ -1,3 +1,4 @@
+import { mixHex } from './mix';
 import { fillColor, lineColor, textColor } from './roles';
 
 /**
@@ -32,6 +33,8 @@ export const baseText = {
   gray: textColor(palette.gray),
   /** Text na inkoustu (primary). */
   onInk: textColor(palette.paper),
+  /** Tlumený text na inkoustu: bílá 75 % na inkoustu (zkratka dne v dlaždici dneška). */
+  onInkSoft: textColor(mixHex(palette.ink, palette.paper, 0.75)),
 } as const;
 
 export const baseFill = {
@@ -58,8 +61,6 @@ export const baseLine = {
   checkbox: lineColor('#c4c4c4'),
   /** Okraj aktivního pole, zaškrtnutého políčka a outline tlačítka. */
   strong: lineColor(palette.ink),
-  /** Oddělovač řádků uvnitř karty (seznam, deník, ceník). */
-  row: lineColor('#f1f1f1'),
   /** Čárkovaný okraj prázdného stavu. */
   empty: lineColor(palette.disabled),
 } as const;

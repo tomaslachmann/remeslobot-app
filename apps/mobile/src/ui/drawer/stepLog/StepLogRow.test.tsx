@@ -13,9 +13,9 @@ const labelledOf = (row: TestInstance) => visibleToReaderOf(row).filter((node) =
 
 it('ťuknutí na krok vede zpět do rozhovoru', async () => {
   const onOpen = vi.fn();
-  const row = await renderNative(<StepLogRow time="15:12" icon="checks" step="Horáková přečetla nabídku" onOpen={onOpen} />);
+  const row = await renderNative(<StepLogRow state="taken" time="15:07" icon="email" step="Odeslala nabídku Horákové" origin="schválil jsi ty" onOpen={onOpen} />);
 
-  await pressByLabel(row, '15:12, Horáková přečetla nabídku');
+  await pressByLabel(row, '15:07, Odeslala nabídku Horákové, schválil jsi ty');
 
   expect(onOpen).toHaveBeenCalledOnce();
 });
@@ -23,7 +23,9 @@ it('ťuknutí na krok vede zpět do rozhovoru', async () => {
 it('krok, který ještě nedošel k zákazníkovi, jde vrátit; vrácení neotevře rozhovor', async () => {
   const onOpen = vi.fn();
   const onUndo = vi.fn();
-  const row = await renderNative(<StepLogRow time="14:40" icon="email" step="Odeslán e-mail Svobodovi" onOpen={onOpen} onUndo={onUndo} />);
+  const row = await renderNative(
+    <StepLogRow state="taken" time="14:40" icon="email" step="Odeslán e-mail Svobodovi" origin="schválil jsi ty" onOpen={onOpen} onUndo={onUndo} />,
+  );
 
   await pressByLabel(row, 'Vrátit');
 
@@ -31,18 +33,31 @@ it('krok, který ještě nedošel k zákazníkovi, jde vrátit; vrácení neotev
   expect(onOpen).not.toHaveBeenCalled();
 });
 
-it('krok bez možnosti vrácení „Vrátit“ neukáže', async () => {
-  const row = await renderNative(<StepLogRow time="14:38" icon="receipt" step="Vystavena faktura 2026-042" onOpen={vi.fn()} />);
+it('krok bez možnosti vrácení ukáže čas, krok a odkud je, bez „Vrátit“', async () => {
+  const row = await renderNative(<StepLogRow state="taken" time="9:41" icon="phoneIncoming" step="Vzala hovor od Horákové" origin="představila se jako AI · 1:12" onOpen={vi.fn()} />);
 
-  expect(textsOf(row)).toEqual(['14:38', 'Vystavena faktura 2026-042']);
-  expect(labelledOf(row).map((node) => node.props.accessibilityLabel)).toEqual(['14:38, Vystavena faktura 2026-042']);
+  expect(textsOf(row)).toEqual(['9:41', 'Vzala hovor od Horákové', 'představila se jako AI · 1:12']);
+  expect(labelledOf(row).map((node) => node.props.accessibilityLabel)).toEqual(['9:41, Vzala hovor od Horákové, představila se jako AI · 1:12']);
 });
 
 it('čtečka přečte krok jako odkaz a „Vrátit“ jako samostatné tlačítko', async () => {
-  const row = await renderNative(<StepLogRow time="14:40" icon="email" step="Odeslán e-mail Svobodovi" onOpen={vi.fn()} onUndo={vi.fn()} />);
+  const row = await renderNative(
+    <StepLogRow state="taken" time="14:40" icon="email" step="Odeslán e-mail Svobodovi" origin="schválil jsi ty" onOpen={vi.fn()} onUndo={vi.fn()} />,
+  );
 
   expect(labelledOf(row).map((node) => [node.props.accessibilityRole, node.props.accessibilityLabel])).toEqual([
-    ['link', '14:40, Odeslán e-mail Svobodovi'],
+    ['link', '14:40, Odeslán e-mail Svobodovi, schválil jsi ty'],
     ['button', 'Vrátit'],
   ]);
+});
+
+it('zahozený krok řekne slovem „zahodila“ i s důvodem a čtečka to přečte s krokem', async () => {
+  const onOpen = vi.fn();
+  const row = await renderNative(<StepLogRow state="discarded" time="7:20" step="Návrh slevy pro Dvořáka" reason="nesedí s pravidly" onOpen={onOpen} />);
+
+  expect(textsOf(row)).toEqual(['7:20', 'Návrh slevy pro Dvořáka', 'zahodila, nesedí s pravidly']);
+
+  await pressByLabel(row, '7:20, Návrh slevy pro Dvořáka, zahodila, nesedí s pravidly');
+
+  expect(onOpen).toHaveBeenCalledOnce();
 });

@@ -24,7 +24,7 @@ export type StepState = {
  */
 export const stepStates = {
   done: { icon: 'checkCircle', tint: colors.text.ink, spoken: ({ label, note }) => `${label}, hotovo ${note}` },
-  waiting: { icon: 'circle', tint: colors.text.gray, spoken: ({ label, note }) => `${label}, ${note}` },
+  waiting: { icon: 'circleLine', tint: colors.text.gray, spoken: ({ label, note }) => `${label}, ${note}` },
 } as const satisfies Record<string, StepState>;
 
 export type StepStateName = keyof typeof stepStates;

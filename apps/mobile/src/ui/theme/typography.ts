@@ -29,25 +29,27 @@ export const typography = {
   calloutStrong: { fontSize: 15, lineHeight: 20, fontWeight: '600' },
   /** Čip a segment: 14, polotučně. */
   choice: { fontSize: 14, lineHeight: 18, fontWeight: '600' },
-  /** Popisek tlačítka S (`controlSizes.S.label`): 13, polotučně. */
+  /** Popisek tlačítka S (`controlSizes.S.label`) a „řekni Báře“ u položky ceníku bez ceny: 13, polotučně. */
   controlSmall: { fontSize: 13, lineHeight: 16, fontWeight: '600' },
   /** Číslo dne v dlaždici dne: 20, extra tučně. */
   dayNumber: { fontSize: 20, lineHeight: 22, fontWeight: '800' },
   /** Název kapitoly (zakázky): 18, tučně. */
   cardTitle: { fontSize: 18, lineHeight: 23, fontWeight: '700' },
-  /** Cena v ceníku: 18, extra tučně. */
+  /** Cena s jednotkou v ceníku: 18, extra tučně. */
   amount: { fontSize: 18, lineHeight: 23, fontWeight: '800' },
   /** Nadpis prázdného stavu a skupiny poznámek: 17, tučně. */
   sectionTitle: { fontSize: 17, lineHeight: 22, fontWeight: '700' },
   /** Text v kartě Šuplíku (krok kapitoly, deník, paměť, věta prázdného stavu): 14. */
   subhead: { fontSize: 14, lineHeight: 20, fontWeight: '400' },
-  /** Název dlaždice Šuplíku: 14, polotučně. */
+  /** Název dlaždice Šuplíku a krok v deníku: 14, polotučně. */
   subheadStrong: { fontSize: 14, lineHeight: 17, fontWeight: '600' },
-  /** Popisek pole, chyba pod polem, podrobnost: 13. */
+  /** Popisek pole, chyba pod polem, podrobnost, čas v deníku: 13. */
   footnote: { fontSize: 13, lineHeight: 19, fontWeight: '400' },
-  /** Původ údaje (kdo a kdy), počet na dlaždici: 12. */
+  /** Původ údaje (kdo a kdy): 12. */
   origin: { fontSize: 12, lineHeight: 16, fontWeight: '400' },
-  /** Odznak, „povinné“, čas v deníku: 12, polotučně. */
+  /** Počet na dlaždici Šuplíku: 12, řádkování 15 jako v návrhu. */
+  tileCount: { fontSize: 12, lineHeight: 15, fontWeight: '400' },
+  /** Odznak, „povinné“: 12, polotučně. */
   caption: { fontSize: 12, lineHeight: 16, fontWeight: '600' },
   /** Iniciály v avataru 96: 37 přepočtené podle 72 → 28 (rozhodnutí zakladatele k #424). */
   initialsLarge: { fontSize: 37, lineHeight: 41, fontWeight: '800' },

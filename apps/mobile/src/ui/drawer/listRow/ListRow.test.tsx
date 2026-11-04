@@ -29,6 +29,12 @@ it('řádek s ťuknutím a bez obsahu vpravo má šipku, řádek bez ťuknutí n
   expect(iconsOf(plain)).toEqual([]);
 });
 
+it('řádek bez ťuknutí čtečka nečte jako tlačítko, nic neslibuje', async () => {
+  const plain = await renderNative(<ListRow leading={jana} title="Jana Horáková" subtitle="Podlaha 2026" />);
+
+  expect(readableOf(plain).map((node) => [node.props.accessibilityRole, node.props.accessibilityLabel])).toEqual([[undefined, 'Jana Horáková, Podlaha 2026']]);
+});
+
 it('avatar vlevo čtečka přeskočí, jméno přečte jednou z názvu řádku', async () => {
   const row = await renderNative(<ListRow leading={jana} title="Jana Horáková" subtitle="Podlaha 2026" onPress={vi.fn()} />);
 
@@ -49,10 +55,14 @@ it.each([
 
 it('akce vpravo je samostatné tlačítko: spustí akci, ne řádek', async () => {
   const connect = vi.fn();
-  const row = await renderNative(<ListRow leading={<CategoryTile category="system" icon="bank" />} title="Banka" subtitle="jen příchozí platby" action={{ label: 'Připojit', onPress: connect }} />);
+  const openRow = vi.fn();
+  const row = await renderNative(
+    <ListRow leading={<CategoryTile category="system" icon="bank" />} title="Banka" subtitle="jen příchozí platby" action={{ label: 'Připojit', onPress: connect }} onPress={openRow} />,
+  );
 
   await pressByLabel(row, 'Připojit');
 
   expect(connect).toHaveBeenCalledOnce();
+  expect(openRow).not.toHaveBeenCalled();
   expect(visibleToReaderOf(row).filter((node) => node.props.accessibilityLabel).map((node) => node.props.accessibilityLabel)).toEqual(['Banka, jen příchozí platby', 'Připojit']);
 });

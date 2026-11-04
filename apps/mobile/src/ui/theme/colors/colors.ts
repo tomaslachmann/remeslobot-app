@@ -1,9 +1,9 @@
 import { auraSkies } from './aura';
 import { baraColors, orbColors } from './bara';
-import { categoryColors } from './category';
 import { baseFill, baseLine, baseText, disabledColors } from './base';
-import { progressColors } from './progress';
+import { categoryColors } from './category';
 import { markerColors } from './marker';
+import { progressColors } from './progress';
 import { lineColor } from './roles';
 import { statusColors } from './status';
 

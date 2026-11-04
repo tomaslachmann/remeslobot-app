@@ -18,7 +18,11 @@ it('„Stáhnout“ spustí export celého Šuplíku', async () => {
 });
 
 it('při přípravě exportu čtečka slyší, že tlačítko pracuje, a znovu ťuknout nejde', async () => {
-  const card = await renderNative(<ExportAllCard onDownload={vi.fn()} busy />);
+  const onDownload = vi.fn();
+  const card = await renderNative(<ExportAllCard onDownload={onDownload} busy />);
 
-  expect(byLabel(card, 'Stáhnout').props).toMatchObject({ accessibilityState: { busy: true, disabled: true }, disabled: true });
+  await pressByLabel(card, 'Stáhnout');
+
+  expect(onDownload).not.toHaveBeenCalled();
+  expect(byLabel(card, 'Stáhnout').props.accessibilityState).toMatchObject({ busy: true });
 });

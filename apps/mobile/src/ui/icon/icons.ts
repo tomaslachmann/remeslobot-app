@@ -27,6 +27,7 @@ import { ReceiptIcon } from 'phosphor-react-native/src/icons/Receipt';
 import { SparkleIcon } from 'phosphor-react-native/src/icons/Sparkle';
 import { StopIcon } from 'phosphor-react-native/src/icons/Stop';
 import { TagIcon } from 'phosphor-react-native/src/icons/Tag';
+import { TrashIcon } from 'phosphor-react-native/src/icons/Trash';
 import { UsersIcon } from 'phosphor-react-native/src/icons/Users';
 import { WarningIcon } from 'phosphor-react-native/src/icons/Warning';
 import { WarningCircleIcon } from 'phosphor-react-native/src/icons/WarningCircle';
@@ -49,7 +50,6 @@ export const icons = {
   checkCircle: { glyph: CheckCircleIcon, weight: 'fill' },
   checks: { glyph: ChecksIcon, weight: 'bold' },
   chevron: { glyph: CaretRightIcon, weight: 'bold' },
-  circle: { glyph: CircleIcon, weight: 'regular' },
   clock: { glyph: ClockIcon, weight: 'bold' },
   close: { glyph: XIcon, weight: 'bold' },
   cloudSlash: { glyph: CloudSlashIcon, weight: 'bold' },
@@ -65,11 +65,13 @@ export const icons = {
   receipt: { glyph: ReceiptIcon, weight: 'bold' },
   sparkle: { glyph: SparkleIcon, weight: 'fill' },
   stop: { glyph: StopIcon, weight: 'fill' },
+  trash: { glyph: TrashIcon, weight: 'bold' },
   users: { glyph: UsersIcon, weight: 'bold' },
   warning: { glyph: WarningCircleIcon, weight: 'bold' },
   warningTriangle: { glyph: WarningIcon, weight: 'bold' },
-  // Linkové ikony (regular) na dlaždicích Šuplíku a v „Odnes si všechno“ (#427).
+  // Linkové ikony (regular) na dlaždicích Šuplíku, v „Odnes si všechno“ a nehotový krok kapitoly (#427).
   calendarCheckLine: { glyph: CalendarCheckIcon, weight: 'regular' },
+  circleLine: { glyph: CircleIcon, weight: 'regular' },
   coinsLine: { glyph: CoinsIcon, weight: 'regular' },
   downloadLine: { glyph: DownloadSimpleIcon, weight: 'regular' },
   hammerLine: { glyph: HammerIcon, weight: 'regular' },

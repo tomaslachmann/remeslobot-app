@@ -9,7 +9,7 @@ type Props = {
 };
 
 /**
- * Pravidlo k ceníku (návrh „Ceník a pravidlo“, v kódu `Rule`): věta tvými slovy v uvozovkách
+ * Dohoda k ceníku (návrh „Ceník a pravidlo“, v kódu `Rule`): věta tvými slovy v uvozovkách
  * a pod ní původ. Čtečka přečte větu i původ jako jeden celek.
  */
 export function RuleNote({ sentence, origin }: Props) {

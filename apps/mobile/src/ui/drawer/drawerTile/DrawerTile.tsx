@@ -16,7 +16,7 @@ type Props = {
 };
 
 /**
- * Dlaždice části Šuplíku (návrh „Dlaždice kategorie“): linková ikona 24, název a počet.
+ * Dlaždice části Šuplíku (návrh „Dlaždice kategorie“): linková ikona 22, název a počet.
  * Ťukne se na celou dlaždici; čtečka ji čte jako tlačítko s názvem a počtem.
  */
 export function DrawerTile({ icon, title, count, attention = false, onPress }: Props) {
@@ -32,12 +32,14 @@ export function DrawerTile({ icon, title, count, attention = false, onPress }: P
   );
 }
 
-const { minHeight, marker, markerInset } = drawerSizes.drawerTile;
+const { minHeight, marker, markerInset, paddingTop, paddingHorizontal, paddingBottom, textGap } = drawerSizes.drawerTile;
 
 const styles = StyleSheet.create({
   tile: {
     minHeight,
-    padding: spacing.sm,
+    paddingTop,
+    paddingHorizontal,
+    paddingBottom,
     gap: spacing.s,
     borderWidth: 1,
     borderColor: colors.line.divider,
@@ -53,7 +55,7 @@ const styles = StyleSheet.create({
     borderRadius: marker / 2,
     backgroundColor: colors.marker.attention,
   },
-  texts: { gap: 1 },
+  texts: { gap: textGap },
   title: { ...typography.subheadStrong, color: colors.text.ink },
-  count: { ...typography.origin, color: colors.text.gray },
+  count: { ...typography.tileCount, color: colors.text.gray },
 });

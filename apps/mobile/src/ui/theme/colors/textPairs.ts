@@ -15,9 +15,10 @@ type FillName = keyof typeof colors.fill;
  */
 const textBackgrounds = {
   ink: ['paper', 'surface', 'surfaceSoft'],
-  inkSoft: ['paper'],
+  inkSoft: ['paper', 'surface'],
   gray: ['paper', 'surfaceSoft'],
   onInk: ['ink', 'inkPressed'],
+  onInkSoft: ['ink'],
 } as const satisfies { readonly [Name in TextName]: readonly FillName[] };
 
 /**
@@ -32,6 +33,7 @@ export const textPairs: readonly TextPair[] = [
     { ...pair, name: `stav ${status} na svém podkladu` },
     { ...pair, name: `stav ${status} na papíru`, background: colors.fill.paper },
   ]),
+  { name: 'ink na podkladu stavu attention', foreground: colors.text.ink, background: colors.status.attention.background },
   ...peopleColors.map((pair, index) => ({ ...pair, name: `člověk ${peopleHues[index]}° na svém podkladu` })),
   ...Object.entries(colors.category).map(([category, pair]) => ({ ...pair, name: `kategorie ${category} na svém podkladu` })),
 ];

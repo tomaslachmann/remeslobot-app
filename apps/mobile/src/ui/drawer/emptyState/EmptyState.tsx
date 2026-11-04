@@ -1,5 +1,5 @@
 import { StyleSheet, Text, View } from 'react-native';
-import { colors, radii, spacing, typography } from '../../theme';
+import { colors, drawerSizes, radii, spacing, typography } from '../../theme';
 
 type Props = {
   /** Co v části chybí („Ceník je zatím prázdný“). */
@@ -25,7 +25,7 @@ const styles = StyleSheet.create({
   box: {
     alignItems: 'flex-start',
     gap: spacing.xs,
-    paddingVertical: spacing.xxl,
+    paddingVertical: drawerSizes.emptyPaddingVertical,
     paddingHorizontal: spacing.xl,
     borderWidth: 1,
     borderStyle: 'dashed',

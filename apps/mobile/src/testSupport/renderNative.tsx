@@ -58,7 +58,10 @@ export const byLabel = (container: TestInstance, label: string) => {
   return node;
 };
 
-/** Ťukne na prvek s popiskem pro čtečku, jako by na něj ťukl prst. */
+/** Ťukne na prvek s popiskem pro čtečku jako prst: vypnutý (`disabled`) stisk nepustí, stejně jako `Pressable`. */
 export async function pressByLabel(container: TestInstance, label: string) {
-  await act(async () => byLabel(container, label).props.onPress());
+  const node = byLabel(container, label);
+  await act(async () => {
+    if (!node.props.disabled) node.props.onPress();
+  });
 }

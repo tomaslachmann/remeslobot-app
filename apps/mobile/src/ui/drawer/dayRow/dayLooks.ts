@@ -8,7 +8,7 @@ export type DayLook = { readonly background: FillColor; readonly dayName: TextCo
  * Řádek se podle dne nevětví, bere vzhled odsud.
  */
 export const dayLooks = {
-  today: { background: colors.fill.ink, dayName: colors.text.onInk, dayNumber: colors.text.onInk },
+  today: { background: colors.fill.ink, dayName: colors.text.onInkSoft, dayNumber: colors.text.onInk },
   earlier: { background: colors.fill.surfaceSoft, dayName: colors.text.gray, dayNumber: colors.text.ink },
 } as const satisfies Record<string, DayLook>;
 

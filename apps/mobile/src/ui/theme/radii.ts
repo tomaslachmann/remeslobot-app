@@ -8,7 +8,7 @@ export const radii = {
   smallTile: 12,
   /** Dlaždice části na domovské stránce Šuplíku. */
   drawerTile: 18,
-  /** Ceník, pravidlo, odnes si všechno, prázdný stav a sbalená kapitola. */
+  /** Skupina řádků Šuplíku, ceník, dohoda, odnes si všechno, prázdný stav a sbalená kapitola. */
   panel: 20,
   /** Pole, proužek s informací. */
   field: 16,

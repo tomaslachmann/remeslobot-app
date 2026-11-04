@@ -2,6 +2,7 @@
 
 namespace App\Http\Responses;
 
+use App\Domain\Actions\AggregateVersion;
 use App\Domain\Actions\ExpectsVersion;
 use App\Domain\Actions\Outcome;
 use App\Domain\Actions\Rejection;
@@ -16,18 +17,23 @@ use LogicException;
 final class ActionFailure
 {
     /**
-     * Neprovedený příkaz akce s očekávanou verzí: zastaralá verze je 409 s kódem `conflict`,
-     * odmítnutí 422 s kódem akce (třeba `owner_required`). `$action` musí být akce, z níž `$result`
-     * vzešel, ale použije se jen jako typ (nic se z ní nečte ani neověřuje): 409 se do kontraktu
-     * endpointu dostane jen přes akci, která konflikt vrátit může.
+     * Text každého 409 pro řemeslníka, tyká mu (#355). Důvod konfliktu v záznamu příkazu je
+     * technický (který agregát a jaká verze, {@see AggregateVersion}) a klientovi nejde nikdy,
+     * ani při opakování se stejným idempotenčním klíčem.
+     */
+    public const string CONFLICT_MESSAGE = 'Údaje se mezitím změnily. Načti je znovu a zkus to ještě jednou.';
+
+    /**
+     * Neprovedený příkaz akce s očekávanou verzí: zastaralá verze je 409 s kódem `conflict`
+     * a obecným textem, odmítnutí 422 s kódem akce (třeba `owner_required`). `$action` musí být
+     * akce, z níž `$result` vzešel, ale použije se jen jako typ (nic se z ní nečte ani neověřuje):
+     * 409 se do kontraktu endpointu dostane jen přes akci, která konflikt vrátit může.
      */
     public static function from(ExpectsVersion $action, Result $result): JsonResponse
     {
-        $body = ['code' => self::code($result), 'message' => (string) $result->reason];
-
         return $result->outcome === Outcome::Conflict
-            ? response()->json($body, 409)
-            : response()->json($body, 422);
+            ? response()->json(['code' => self::code($result), 'message' => self::CONFLICT_MESSAGE], 409)
+            : response()->json(['code' => self::code($result), 'message' => (string) $result->reason], 422);
     }
 
     /**

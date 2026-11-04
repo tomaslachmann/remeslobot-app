@@ -9,7 +9,8 @@ use LogicException;
 use Throwable;
 
 /**
- * Změřené volání modelu: odpověď, nebo selhání, a k tomu latence, cena a id záznamu. Měří ho jen
+ * Změřené volání modelu: odpověď, nebo selhání, a k tomu latence, cena a id záznamu
+ * (`recordId`, `null`, dokud se záznam nezapsal). Měří ho jen
  * záznam volání portu (`RecordingModel`); záznam volání i eval report ({@see CallMeter}) čtou
  * tytéž hodnoty.
  *
@@ -27,6 +28,7 @@ final readonly class CallMeasurement
         public ?int $firstTextMs,
         public ?int $costMicroUsd,
         private ?Usage $partialUsage = null,
+        public ?string $recordId = null,
     ) {}
 
     public static function replied(string $provider, string $model, Reply $reply, int $latencyMs, ?int $firstTextMs, ?int $costMicroUsd): self
@@ -47,7 +49,7 @@ final readonly class CallMeasurement
         return new self(
             $this->provider, $this->model, $this->received?->recordedAs($callId),
             $this->error instanceof ModelFailed ? $this->error->recordedAs($callId) : $this->error,
-            $this->latencyMs, $this->firstTextMs, $this->costMicroUsd, $this->partialUsage,
+            $this->latencyMs, $this->firstTextMs, $this->costMicroUsd, $this->partialUsage, $callId,
         );
     }
 
@@ -56,7 +58,7 @@ final readonly class CallMeasurement
      */
     public function failedWith(Throwable $error): self
     {
-        return new self($this->provider, $this->model, $this->received, $error, $this->latencyMs, $this->firstTextMs, $this->costMicroUsd, $this->partialUsage);
+        return new self($this->provider, $this->model, $this->received, $error, $this->latencyMs, $this->firstTextMs, $this->costMicroUsd, $this->partialUsage, $this->recordId);
     }
 
     public function usage(): ?Usage

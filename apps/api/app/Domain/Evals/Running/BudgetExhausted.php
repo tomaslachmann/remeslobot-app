@@ -2,6 +2,7 @@
 
 namespace App\Domain\Evals\Running;
 
+use App\Domain\Ai\Calls\MicroUsd;
 use RuntimeException;
 use Throwable;
 
@@ -15,7 +16,7 @@ final class BudgetExhausted extends RuntimeException
     {
         return new self(sprintf(
             'Rozpočet %s USD: utraceno %s USD a další útrata podle nejdražší dosavadní může být %s USD.',
-            Money::usd($limitMicroUsd), Money::usd($spentMicroUsd), Money::usd($nextMicroUsd),
+            MicroUsd::format($limitMicroUsd), MicroUsd::format($spentMicroUsd), MicroUsd::format($nextMicroUsd),
         ));
     }
 

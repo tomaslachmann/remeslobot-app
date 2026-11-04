@@ -22,7 +22,8 @@ use LogicException;
 use Tests\Support\Rooms\RecordingOutbound;
 
 /**
- * Harness pro testy tahu parťáka: testovací režim, nástroje, počítající brána a odchozí zprávy
+ * Harness pro testy tahu parťáka: testovací režim, nástroje, počítající brána, zapamatované výstupy
+ * volání ({@see RecordingDecision}) a odchozí zprávy
  * zapisované do místnosti; čtení tahů, kroků, návrhů předání a odchozích zpráv v kontextu firmy.
  */
 final class Turns
@@ -34,6 +35,7 @@ final class Turns
         app()->forgetInstance(TurnModes::class);
         app()->forgetInstance(TurnTools::class);
         app()->bind(ToolGate::class, CountingGate::class);
+        RecordingDecision::install();
         RecordingOutbound::reset();
         TradesmanTestMode::reset();
         LookupTool::$runs = [];

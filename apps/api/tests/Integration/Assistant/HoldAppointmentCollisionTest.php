@@ -43,7 +43,7 @@ it('srážka bez povolení: řemeslník dostane jen otázku srážky, žádné p
 
     expect(HoldTurns::appointments($scene)[1]->state)->toBe(AppointmentState::AwaitingTradesman)
         ->and($result->isError)->toBeFalse()
-        ->and($result->content)->toContain('Kryje se s jiným čekajícím termínem a srážku rozhodne řemeslník.')
+        ->and($result->text)->toContain('Kryje se s jiným čekajícím termínem a srážku rozhodne řemeslník.')
         ->and(HoldTurns::questions($scene))->toBe(['appointment_collision'])
         ->and(Turns::handoffs($scene->company))->toBe([])
         // Jen oznámení o podržení druhého zákazníka, z tahu nic.
@@ -68,7 +68,7 @@ it('srážka s povolením: zpráva řemeslníkovi a otázka srážky, žádné p
         ])
         ->and(HoldTurns::questions($scene))->toBe(['appointment_collision'])
         ->and(Turns::handoffs($scene->company))->toBe([])
-        ->and($result->content)->toContain('Kryje se s jiným čekajícím termínem a srážku rozhodne řemeslník.')
+        ->and($result->text)->toContain('Kryje se s jiným čekajícím termínem a srážku rozhodne řemeslník.')
         ->and(HoldTurns::freeSlots($result))->toBe(['2026-11-10 12:00', '2026-11-11 08:00']);
 });
 

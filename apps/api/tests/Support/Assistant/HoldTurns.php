@@ -5,9 +5,9 @@ namespace Tests\Support\Assistant;
 use App\Domain\Ai\FakeModel;
 use App\Domain\Ai\Prompt;
 use App\Domain\Ai\Reply;
-use App\Domain\Ai\ToolResult;
 use App\Domain\Appointments\Appointment;
 use App\Domain\Assistant\Tools\HoldAppointment\HoldAppointmentTool;
+use App\Domain\Assistant\Tools\ToolOutcome;
 use App\Domain\Events\EventConsumers;
 use App\Domain\Jobs\Job;
 use App\Domain\Proposals\Proposal;
@@ -23,7 +23,7 @@ use Tests\Support\Appointments;
 
 /**
  * Harness pro testy nástroje podržení `hold_appointment` přes tah zákazníka (#345): vstup
- * nástroje, tah s voláním, fakta z výsledku pro model a co v datech zůstalo.
+ * nástroje, tah s voláním, výstup volání a fakta z něj a co v datech zůstalo.
  */
 final class HoldTurns
 {
@@ -47,13 +47,13 @@ final class HoldTurns
         return (string) CompanyContext::run($scene->company->id, fn () => Room::query()->where('person_id', $scene->customerId)->value('id'));
     }
 
-    /** Tah zákazníka, ve kterém model zavolá `hold_appointment` se vstupem `$input`; vrátí výsledek volání. */
-    public static function turn(Appointments $scene, array $input): ToolResult
+    /** Tah zákazníka, ve kterém model zavolá `hold_appointment` se vstupem `$input`; vrátí výstup volání. */
+    public static function turn(Appointments $scene, array $input): ToolOutcome
     {
-        $model = FakeModel::swap([self::call($input), Reply::withText('Hotovo.')]);
+        FakeModel::swap([self::call($input), Reply::withText('Hotovo.')]);
         Turns::run($scene->company, self::room($scene));
 
-        return self::resultIn($model->prompts()[1]);
+        return RecordingDecision::output('call_hold');
     }
 
     /** Odpověď modelu s voláním `hold_appointment`. */
@@ -75,28 +75,22 @@ final class HoldTurns
                 $before();
             }
 
-            return self::call($input(self::facts(self::resultIn($prompt))), 'call_hold_retry');
+            return self::call($input(self::facts(RecordingDecision::last())), 'call_hold_retry');
         };
     }
 
-    /** Výsledek posledního volání nástroje v rozhovoru. */
-    public static function resultIn(Prompt $prompt): ToolResult
+    /** Fakta z výstupu nástroje (jeho poslední řádek, JSON). @return array<string, mixed> */
+    public static function facts(ToolOutcome $output): array
     {
-        return $prompt->messages[array_key_last($prompt->messages)]->content[0];
-    }
-
-    /** Fakta z výsledku pro model (poslední řádek, JSON). @return array<string, mixed> */
-    public static function facts(ToolResult $result): array
-    {
-        $lines = explode("\n", $result->content);
+        $lines = explode("\n", $output->text);
 
         return json_decode((string) end($lines), true, flags: JSON_THROW_ON_ERROR);
     }
 
     /** Volné časy z faktů jako lokální začátky. @return list<string> */
-    public static function freeSlots(ToolResult $result): array
+    public static function freeSlots(ToolOutcome $output): array
     {
-        return array_map(fn (array $slot) => CarbonImmutable::parse($slot['starts_at'])->setTimezone(Appointments::TIMEZONE)->format('Y-m-d H:i'), self::facts($result)['free_slots'] ?? []);
+        return array_map(fn (array $slot) => CarbonImmutable::parse($slot['starts_at'])->setTimezone(Appointments::TIMEZONE)->format('Y-m-d H:i'), self::facts($output)['free_slots'] ?? []);
     }
 
     /** Termíny firmy scény od nejstaršího. @return list<Appointment> */

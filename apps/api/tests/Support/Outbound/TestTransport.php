@@ -23,6 +23,9 @@ final class TestTransport implements Transport
 
     public static string $lookup = 'unknown';
 
+    /** Kód důvodu, se kterým poskytovatel zprávu při odeslání odmítne (`$send = 'failed'`). */
+    public static string $failure = 'rejected_by_provider';
+
     public function __construct(private string $channel) {}
 
     public static function reset(): void
@@ -31,6 +34,7 @@ final class TestTransport implements Transport
         self::$lookedUp = [];
         self::$send = 'sent';
         self::$lookup = 'unknown';
+        self::$failure = 'rejected_by_provider';
     }
 
     public function name(): string
@@ -44,7 +48,7 @@ final class TestTransport implements Transport
 
         return match (self::$send) {
             'timeout' => throw new \RuntimeException('Poskytovatel neodpověděl.'),
-            'failed' => DispatchResult::failed('rejected_by_provider'),
+            'failed' => DispatchResult::failed(self::$failure),
             default => DispatchResult::sent('test', $message->reference),
         };
     }

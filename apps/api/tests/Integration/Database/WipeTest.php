@@ -13,8 +13,6 @@ use Tests\Support\CistaDatabaze;
 uses(CistaDatabaze::class);
 
 const PRICE_POINT_COUNTS = 'subscription_price_point_counts(text)';
-// Migrace, která funkci PRICE_POINT_COUNTS zakládá.
-const PRICE_POINT_MIGRATION = '2026_11_09_000000_create_subscriptions';
 
 // Aplikace dnes procedury, agregace ani okenní funkce nemá; test je zakládá, aby wipe nezúžil
 // druh rutin. Okenní funkce jde založit i v SQL, smysl má jen v C.
@@ -99,10 +97,12 @@ it('db:wipe smaže funkce aplikace i triggerové, procedury, agregace a okenní,
 
 it('po migrate:fresh platí funkce přesně podle migrací', function (string $staleDefinition) {
     $owner = DB::connection(Connections::OWNER);
+    // Úklid níž se řídí tím, jestli je zapsaná každá migrace, ne jménem té, která funkci zakládá:
+    // přesun funkce do jiné migrace ho tak nevypne. Prázdný seznam by úklid vypnul potichu.
+    $files = array_keys(app('migrator')->getMigrationFiles(database_path('migrations')));
     $migrated = fn () => Schema::connection(Connections::OWNER)->hasTable('migrations')
-        && $owner->table('migrations')->where('migration', PRICE_POINT_MIGRATION)->exists();
-    // Úklid níž se řídí touto migrací, takže její jméno musí sedět.
-    expect($migrated())->toBeTrue();
+        && array_diff($files, $owner->table('migrations')->pluck('migration')->all()) === [];
+    expect($files)->not->toBe([]);
     // Stav po starší verzi migrace: funkce zůstala z minulého běhu s jiným grantem či výstupem.
     $owner->unprepared($staleDefinition);
     $before = publicRoutines(fromExtension: false);
@@ -110,10 +110,12 @@ it('po migrate:fresh platí funkce přesně podle migrací', function (string $s
     try {
         Artisan::call('migrate:fresh', ['--database' => Connections::OWNER, '--force' => true]);
     } catch (Throwable $e) {
-        // Selhaný wipe nechá databázi celou a další wipe ji spraví. Zastaralá funkce by ale
-        // shodila `migrate` dalších testů (#389), když migrace, která funkci zakládá, není
+        // Zastaralá funkce by shodila `migrate` dalších testů (#389), když některá migrace není
         // zapsaná: wipe atomický nebyl a tabulky zmizely, nebo wipe funkce nesmazal a `migrate`
-        // spadl právě na ní (tabulka `migrations` je, ta migrace v ní chybí).
+        // spadl právě na ní. Selhal-li wipe atomicky, databáze zůstala celá i se zastaralou
+        // funkcí a spraví ji až další wipe, tedy další běh tohoto testu; integrační testy,
+        // které funkci volají (`tests/Integration/Subscriptions`), do té doby samostatně padají.
+        // Vrátit ji sem by znamenalo zopakovat definici a granty z migrace.
         if (! $migrated()) {
             $owner->statement('drop function if exists '.PRICE_POINT_COUNTS);
             Artisan::call('migrate', ['--database' => Connections::OWNER, '--force' => true]);

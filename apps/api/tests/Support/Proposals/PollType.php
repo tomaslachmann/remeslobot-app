@@ -7,6 +7,7 @@ use App\Domain\Proposals\Proposal;
 use App\Domain\Proposals\SettlementOutcome;
 use App\Domain\Proposals\Subjects\SubjectRef;
 use App\Domain\Proposals\Types\Answer;
+use App\Domain\Proposals\Types\AnswerOptions;
 use App\Domain\Proposals\Types\ProposalType;
 use App\Domain\Proposals\Types\Settlement;
 
@@ -50,6 +51,11 @@ final class PollType implements ProposalType
         return is_int($score) && $score >= 1 && $score <= 5
             ? new Answer(['score' => $score])
             : throw new Rejection('invalid_answer', 'Hlas je číslo 1–5.');
+    }
+
+    public function answerOptions(Proposal $proposal): AnswerOptions
+    {
+        return new AnswerOptions(array_map(fn (int $score) => ['score' => $score], range(1, 5)));
     }
 
     public function settle(Proposal $proposal): Settlement

@@ -11,9 +11,11 @@ use App\Domain\Proposals\Actions\AnswerSignedProposal;
 use App\Domain\Proposals\Actions\ConfirmCancel;
 use App\Domain\Proposals\Actions\RaiseProposal;
 use App\Domain\Proposals\Actions\WithdrawProposal;
+use App\Domain\Proposals\Types\AnswerOptions;
 use App\Domain\Proposals\Types\ProposalTypes;
 use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Support\Str;
+use LogicException;
 
 /**
  * Návrhy parťáka (CONTEXT: Návrh): vznik, odpověď, stažení a potvrzení zrušení, každé jako příkaz přes
@@ -58,9 +60,7 @@ final readonly class Proposals
     /**
      * Otevřené návrhy firmy z kontextu: čekají na odpověď řemeslníka (čekající i s nabídkou
      * zrušení). Všechny návrhy firmy, ne jen ty z jednoho rozhovoru (zakladatel 4. 11. 2026
-     * v #220).
-     *
-     * TODO(#170): výpis návrhů firmy v API vybírá tímto dotazem.
+     * v #220); stejný výběr má výpis návrhů v API (#170).
      *
      * @return Builder<Proposal>
      */
@@ -103,5 +103,31 @@ final readonly class Proposals
         $call = $this->types->get($proposal->type)->settle($proposal)->command;
 
         return $call?->name === $command ? $call->input : null;
+    }
+
+    /**
+     * Otevřené návrhy firmy z kontextu ({@see open()}) pro výpis v aplikaci (#170), od nejstaršího,
+     * každý s odpověďmi, které nabízí jeho druh.
+     *
+     * @return list<OpenProposal>
+     */
+    public function waiting(): array
+    {
+        $proposals = $this->open()->orderBy('created_at')->orderBy('id')->get();
+
+        return array_values($proposals->map(fn (Proposal $proposal) => new OpenProposal($proposal, $this->answerOptions($proposal)))->all());
+    }
+
+    /**
+     * Obsah uloženého návrhu prošel při vzniku ověřením druhu, takže odmítnutí tu je chyba
+     * v datech nebo v modulu, ne vstup, který opraví klient.
+     */
+    private function answerOptions(Proposal $proposal): AnswerOptions
+    {
+        try {
+            return $this->types->get($proposal->type)->answerOptions($proposal);
+        } catch (Rejection $e) {
+            throw new LogicException("Uložený návrh {$proposal->id} nemá platný obsah: {$e->getMessage()}", previous: $e);
+        }
     }
 }

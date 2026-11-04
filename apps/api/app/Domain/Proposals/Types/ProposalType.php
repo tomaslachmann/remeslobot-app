@@ -51,6 +51,13 @@ interface ProposalType extends Named
     public function answer(Proposal $proposal, array $answer): Answer;
 
     /**
+     * Odpovědi, které návrh řemeslníkovi nabízí, ve tvaru pro {@see answer()}.
+     *
+     * @throws Rejection
+     */
+    public function answerOptions(Proposal $proposal): AnswerOptions;
+
+    /**
      * Jak zodpovězený návrh dopadne a jaký odložený příkaz se má provést.
      *
      * @throws Rejection

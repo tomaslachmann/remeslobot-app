@@ -25,3 +25,8 @@ it('proces, který překročí mez, shodí test se zprávou a celým výstupem p
             ->and($e->getPrevious())->toBeInstanceOf(ProcessTimedOutException::class);
     })->and($process->isRunning())->toBeFalse();
 });
+
+it('příkazovou řádku shellu odmítne, místo aby tiše zahodila vstup a mez', function () {
+    expect(fn () => BoundedProcess::fromShellCommandline('echo 1', input: 'vstup', timeout: 5))
+        ->toThrow(LogicException::class, 'Podproces testu se zadává polem argumentů');
+});

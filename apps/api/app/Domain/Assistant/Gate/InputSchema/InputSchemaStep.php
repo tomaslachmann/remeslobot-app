@@ -22,7 +22,7 @@ final readonly class InputSchemaStep implements GateStep
 
     public function name(): string
     {
-        return 'input_schema';
+        return 'tool_input';
     }
 
     public function decide(GateCall $call): StepVerdict

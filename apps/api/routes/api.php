@@ -16,7 +16,9 @@ use App\Http\Controllers\Me\DocumentViewController;
 use App\Http\Controllers\MeController;
 use App\Http\Controllers\MyIdentityController;
 use App\Http\Controllers\Proposals\ProposalController;
+use App\Http\Controllers\Rooms\RoomController;
 use App\Http\RateLimits;
+use App\Http\Requests\Rooms\WriteRoomMessageRequest;
 use Illuminate\Support\Facades\Route;
 
 // Zápisové routy volané z mobilu nesou `idempotent` (#170, #414): bez klíče z telefonu 422, opakování
@@ -54,6 +56,13 @@ Route::middleware('user')->group(function () {
         // Minule v rozhovoru (#220): od kterého záznamu mluví věta o změnách.
         Route::put('/companies/{company}/conversation/seen', [ConversationController::class, 'seen'])->whereUuid('company')
             ->middleware('idempotent')->name('companies.conversation.seen');
+        // Místnost se zákazníkem v aplikaci (#183): hlavička a historie s autorem a kanálem.
+        Route::get('/companies/{company}/rooms/{room}', [RoomController::class, 'show'])->whereUuid(['company', 'room'])->name('companies.rooms.show');
+        Route::get('/companies/{company}/rooms/{room}/messages', [RoomController::class, 'messages'])->whereUuid(['company', 'room'])
+            ->name('companies.rooms.messages');
+        // Píšu sám (#180): řemeslník napíše zákazníkovi do místnosti sám, beze změny a bez parťáka.
+        Route::post('/companies/{company}/rooms/{room}/messages', [RoomController::class, 'write'])->whereUuid(['company', 'room'])
+            ->middleware('idempotent')->name(WriteRoomMessageRequest::ROUTE);
         // Návrhy parťáka pro mobil (#170).
         Route::get('/companies/{company}/proposals', [ProposalController::class, 'index'])->whereUuid('company')->name('companies.proposals.index');
         Route::post('/companies/{company}/proposals/{proposal}/answer', [ProposalController::class, 'answer'])->whereUuid(['company', 'proposal'])

@@ -1,3 +1,5 @@
+import { hexChannels } from './hex';
+
 /**
  * Kontrastní poměr dvou barev `#rrggbb` podle WCAG 2.2 (1 : 1 až 21 : 1).
  * https://www.w3.org/TR/WCAG22/#dfn-contrast-ratio
@@ -12,7 +14,7 @@ export function contrastRatio(foreground: string, background: string): number {
 export const minimumTextContrast = 4.5;
 
 function luminance(hex: string): number {
-  const [red, green, blue] = [1, 3, 5].map((start) => linear(parseInt(hex.slice(start, start + 2), 16) / 255));
+  const [red, green, blue] = hexChannels(hex).map((channel) => linear(channel / 255));
 
   return 0.2126 * red + 0.7152 * green + 0.0722 * blue;
 }

@@ -953,7 +953,7 @@
         "/auth/phone/code": {
             "post": {
                 "operationId": "auth.phone.code",
-                "description": "Pro p\u0159ihl\u00e1\u0161en\u00ed i pro dopln\u011bn\u00ed telefonu (`/me/identities/phone`). Odpov\u011b\u010f neprozrad\u00ed,\njestli \u010d\u00edslo pat\u0159\u00ed existuj\u00edc\u00edmu u\u017eivateli.",
+                "description": "Pro p\u0159ihl\u00e1\u0161en\u00ed i pro dopln\u011bn\u00ed telefonu (`/me/identities/phone`). Odpov\u011b\u010f neprozrad\u00ed,\njestli \u010d\u00edslo pat\u0159\u00ed existuj\u00edc\u00edmu u\u017eivateli. `code_length` je po\u010det \u010d\u00edslic k\u00f3du, podle\nn\u011bj mobil vykresl\u00ed pol\u00ed\u010dka.",
                 "summary": "Po\u0161le k\u00f3d z SMS pro p\u0159ihl\u00e1\u0161en\u00ed \u010di registraci telefonem",
                 "tags": [
                     "PhoneCode"
@@ -976,6 +976,9 @@
                                 "schema": {
                                     "type": "object",
                                     "properties": {
+                                        "code_length": {
+                                            "type": "integer"
+                                        },
                                         "expires_in": {
                                             "type": "integer"
                                         },
@@ -984,6 +987,7 @@
                                         }
                                     },
                                     "required": [
+                                        "code_length",
                                         "expires_in",
                                         "resend_after"
                                     ]
@@ -1142,6 +1146,207 @@
                     },
                     "404": {
                         "$ref": "#/components/responses/NotFoundHttpException"
+                    }
+                }
+            }
+        },
+        "/companies/{company}/rooms/{room}": {
+            "get": {
+                "operationId": "companies.rooms.show",
+                "description": "Zak\u00e1zky jsou v\u0161echny zak\u00e1zky \u010dlov\u011bka m\u00edstnosti (i uzav\u0159en\u00e9) a zak\u00e1zky, o kter\u00fdch se\nv m\u00edstnosti mluvilo, od nejnov\u011bj\u0161\u00ed. M\u00edstnost bez \u010dlov\u011bka (skryt\u00e9 \u010d\u00edslo) m\u00e1 `person` null.\n`channels` jsou kan\u00e1ly, kter\u00fdmi jde z\u00e1kazn\u00edkovi te\u010f napsat (bez hovoru a bez kan\u00e1l\u016f, kter\u00fdmi\nzpr\u00e1va nedojde). `reply_channel` je v\u00fdchoz\u00ed z nich, kan\u00e1l, kter\u00fdm z\u00e1kazn\u00edk psal naposledy;\nnull, kdy\u017e j\u00edm te\u010f doru\u010dit nejde nebo z\u00e1kazn\u00edk nic nenapsal.",
+                "summary": "M\u00edstnost: \u010dlov\u011bk, se kter\u00fdm se v n\u00ed mluv\u00ed, a zak\u00e1zky, na kter\u00e9 jde historii z\u00fa\u017eit",
+                "tags": [
+                    "Room"
+                ],
+                "parameters": [
+                    {
+                        "name": "company",
+                        "in": "path",
+                        "required": true,
+                        "schema": {
+                            "type": "string"
+                        }
+                    },
+                    {
+                        "name": "room",
+                        "in": "path",
+                        "required": true,
+                        "schema": {
+                            "type": "string"
+                        }
+                    }
+                ],
+                "responses": {
+                    "200": {
+                        "description": "`RoomResource`",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/RoomResource"
+                                }
+                            }
+                        }
+                    },
+                    "401": {
+                        "$ref": "#/components/responses/AuthenticationException"
+                    },
+                    "404": {
+                        "$ref": "#/components/responses/NotFoundHttpException"
+                    }
+                }
+            }
+        },
+        "/companies/{company}/rooms/{room}/messages": {
+            "get": {
+                "operationId": "companies.rooms.messages",
+                "description": "Bez `before_id` p\u0159ijde nejnov\u011bj\u0161\u00edch `limit` zpr\u00e1v (v\u00fdchoz\u00ed 50, nejv\u00fd\u0161 100); star\u0161\u00ed na\u010dte\ndal\u0161\u00ed \u010dten\u00ed s `before_id` prvn\u00ed vr\u00e1cen\u00e9 zpr\u00e1vy. S `job_id` jsou to jen zpr\u00e1vy kapitoly t\u00e9\nzak\u00e1zky. Zak\u00e1zka, kter\u00e1 do m\u00edstnosti nepat\u0159\u00ed, i `before_id` zpr\u00e1vy odjinud jsou 404.\nOdchoz\u00ed zpr\u00e1va nese sv\u016fj stav (`status`): nedoru\u010den\u00e1 a sta\u017een\u00e1 v historii jsou, a\u0165\n\u0159emesln\u00edk v\u00ed, co k z\u00e1kazn\u00edkovi nedo\u0161lo; zpr\u00e1vu, kterou s\u00e1m vr\u00e1til, historie nem\u00e1.",
+                "summary": "Historie m\u00edstnosti od nejstar\u0161\u00ed zpr\u00e1vy, nap\u0159\u00ed\u010d zak\u00e1zkami a kan\u00e1ly",
+                "tags": [
+                    "Room"
+                ],
+                "parameters": [
+                    {
+                        "name": "company",
+                        "in": "path",
+                        "required": true,
+                        "schema": {
+                            "type": "string"
+                        }
+                    },
+                    {
+                        "name": "room",
+                        "in": "path",
+                        "required": true,
+                        "schema": {
+                            "type": "string"
+                        }
+                    },
+                    {
+                        "name": "job_id",
+                        "in": "query",
+                        "schema": {
+                            "type": "string",
+                            "format": "uuid"
+                        }
+                    },
+                    {
+                        "name": "before_id",
+                        "in": "query",
+                        "schema": {
+                            "type": "string",
+                            "format": "uuid"
+                        }
+                    },
+                    {
+                        "name": "limit",
+                        "in": "query",
+                        "schema": {
+                            "type": "integer",
+                            "minimum": 1,
+                            "maximum": 100
+                        }
+                    }
+                ],
+                "responses": {
+                    "200": {
+                        "description": "`RoomMessagesResource`",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/RoomMessagesResource"
+                                }
+                            }
+                        }
+                    },
+                    "404": {
+                        "$ref": "#/components/responses/NotFoundHttpException"
+                    },
+                    "422": {
+                        "$ref": "#/components/responses/ValidationException"
+                    },
+                    "401": {
+                        "$ref": "#/components/responses/AuthenticationException"
+                    }
+                }
+            },
+            "post": {
+                "operationId": "companies.rooms.messages.write",
+                "description": "Text odejde p\u0159esn\u011b tak, jak p\u0159i\u0161el, ani o znak jinak (bez o\u0159ezu mezer i ozn\u00e1men\u00ed AI), pod\njm\u00e9nem \u0159emesln\u00edka (`author_kind` `tradesman`). Do stropu zpr\u00e1v, kter\u00e9 par\u0165\u00e1k zahajuje, se\nnepo\u010d\u00edt\u00e1 a tich\u00e9 hodiny ho nedr\u017e\u00ed. `channel` vybere kan\u00e1l z `channels` m\u00edstnosti; bez n\u011bj\njde zpr\u00e1va kan\u00e1lem, kter\u00fdm z\u00e1kazn\u00edk psal naposledy (`reply_channel` m\u00edstnosti). Odpov\u011b\u010f\n(201) je za\u0159azen\u00e1 zpr\u00e1va ve tvaru historie: mailem a SMS odejde po minut\u011b na vr\u00e1cen\u00ed,\nv\u00fdlohou hned. Kan\u00e1l mimo nab\u00eddku (i v\u00fdchoz\u00ed, kter\u00fdm doru\u010dit nejde) je odm\u00edtnut\u00ed\n`unreachable_channel`, kan\u00e1l hovoru `spoken_in_call`, nezn\u00e1m\u00fd kan\u00e1l `unknown_channel`,\nm\u00edstnost bez zpr\u00e1vy od z\u00e1kazn\u00edka `no_reply_channel`. Opakovan\u00fd po\u017eadavek se stejn\u00fdm\n`Idempotency-Key` zpr\u00e1vu nepo\u0161le znovu a vr\u00e1t\u00ed tut\u00e9\u017e (201).",
+                "summary": "P\u00ed\u0161u s\u00e1m: \u0159emesln\u00edk nap\u00ed\u0161e z\u00e1kazn\u00edkovi s\u00e1m, bez par\u0165\u00e1ka",
+                "tags": [
+                    "Room"
+                ],
+                "parameters": [
+                    {
+                        "name": "company",
+                        "in": "path",
+                        "required": true,
+                        "schema": {
+                            "type": "string"
+                        }
+                    },
+                    {
+                        "name": "room",
+                        "in": "path",
+                        "required": true,
+                        "schema": {
+                            "type": "string"
+                        }
+                    },
+                    {
+                        "name": "Idempotency-Key",
+                        "in": "header",
+                        "required": true,
+                        "description": "UUIDv7 z telefonu, stejn\u00fd pro ka\u017ed\u00e9 opakov\u00e1n\u00ed t\u00e9\u017ee akce. Opakovan\u00fd po\u017eadavek se stejn\u00fdm kl\u00ed\u010dem akci neprovede znovu a vr\u00e1t\u00ed p\u016fvodn\u00ed v\u00fdsledek.",
+                        "schema": {
+                            "type": "string",
+                            "format": "uuid"
+                        }
+                    }
+                ],
+                "requestBody": {
+                    "required": true,
+                    "content": {
+                        "application/json": {
+                            "schema": {
+                                "$ref": "#/components/schemas/WriteRoomMessageRequest"
+                            }
+                        }
+                    }
+                },
+                "responses": {
+                    "201": {
+                        "description": "`RoomMessageResource`",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/RoomMessageResource"
+                                }
+                            }
+                        }
+                    },
+                    "404": {
+                        "$ref": "#/components/responses/NotFoundHttpException"
+                    },
+                    "422": {
+                        "description": "Neplatn\u00fd vstup (`errors`) nebo odm\u00edtnut\u00ed s k\u00f3dem (`code`).",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "anyOf": [
+                                        {
+                                            "$ref": "#/components/schemas/ValidationError"
+                                        },
+                                        {
+                                            "$ref": "#/components/schemas/Rejection"
+                                        }
+                                    ]
+                                }
+                            }
+                        }
+                    },
+                    "401": {
+                        "$ref": "#/components/responses/AuthenticationException"
                     }
                 }
             }
@@ -1621,6 +1826,37 @@
                 ],
                 "title": "ConsentResource"
             },
+            "ConversationBlock": {
+                "description": "Blok v rozhovoru; druh je `type`, tvar `slots` ur\u010duje modul druhu.",
+                "oneOf": [
+                    {
+                        "$ref": "#/components/schemas/ScheduleDayBlock"
+                    },
+                    {
+                        "$ref": "#/components/schemas/ScheduleWeekBlock"
+                    },
+                    {
+                        "$ref": "#/components/schemas/ScheduleMonthBlock"
+                    },
+                    {
+                        "$ref": "#/components/schemas/FreeTimeBlock"
+                    },
+                    {
+                        "$ref": "#/components/schemas/VisitsBlock"
+                    }
+                ],
+                "discriminator": {
+                    "propertyName": "type",
+                    "mapping": {
+                        "schedule_day": "#/components/schemas/ScheduleDayBlock",
+                        "schedule_week": "#/components/schemas/ScheduleWeekBlock",
+                        "schedule_month": "#/components/schemas/ScheduleMonthBlock",
+                        "free_time": "#/components/schemas/FreeTimeBlock",
+                        "visits": "#/components/schemas/VisitsBlock"
+                    }
+                },
+                "title": "ConversationBlock"
+            },
             "ConversationDayResource": {
                 "type": "object",
                 "properties": {
@@ -1747,17 +1983,13 @@
                         ]
                     },
                     "block": {
-                        "type": [
-                            "object",
-                            "null"
-                        ],
-                        "properties": {
-                            "type": {
-                                "type": "string"
+                        "anyOf": [
+                            {
+                                "$ref": "#/components/schemas/ConversationBlock"
+                            },
+                            {
+                                "type": "null"
                             }
-                        },
-                        "required": [
-                            "type"
                         ]
                     },
                     "proposal_id": {
@@ -1767,6 +1999,12 @@
                         ]
                     },
                     "step_id": {
+                        "type": [
+                            "string",
+                            "null"
+                        ]
+                    },
+                    "turn_id": {
                         "type": [
                             "string",
                             "null"
@@ -1783,7 +2021,8 @@
                     "text",
                     "block",
                     "proposal_id",
-                    "step_id"
+                    "step_id",
+                    "turn_id"
                 ],
                 "title": "ConversationEntryResource"
             },
@@ -1864,6 +2103,72 @@
                     "name"
                 ],
                 "title": "EconomicActivityResource"
+            },
+            "FreeTimeBlock": {
+                "type": "object",
+                "properties": {
+                    "type": {
+                        "type": "string",
+                        "enum": [
+                            "free_time"
+                        ]
+                    },
+                    "slots": {
+                        "type": "object",
+                        "properties": {
+                            "from": {
+                                "type": "string",
+                                "pattern": "^\\d{4}-\\d{2}-\\d{2}$"
+                            },
+                            "to": {
+                                "type": "string",
+                                "pattern": "^\\d{4}-\\d{2}-\\d{2}$"
+                            },
+                            "windows": {
+                                "type": "array",
+                                "items": {
+                                    "type": "object",
+                                    "properties": {
+                                        "start": {
+                                            "type": "string"
+                                        },
+                                        "end": {
+                                            "type": "string"
+                                        }
+                                    },
+                                    "required": [
+                                        "start",
+                                        "end"
+                                    ],
+                                    "additionalProperties": false
+                                }
+                            },
+                            "unknown": {
+                                "type": "array",
+                                "items": {
+                                    "type": "string",
+                                    "enum": [
+                                        "busy_time",
+                                        "absence"
+                                    ]
+                                }
+                            }
+                        },
+                        "required": [
+                            "from",
+                            "to",
+                            "windows",
+                            "unknown"
+                        ],
+                        "additionalProperties": false
+                    }
+                },
+                "required": [
+                    "type",
+                    "slots"
+                ],
+                "additionalProperties": false,
+                "title": "FreeTimeBlock"
             },
             "IdentityRequest": {
                 "type": "object",
@@ -2328,6 +2633,396 @@
                 ],
                 "title": "Rejection"
             },
+            "RoomJobResource": {
+                "type": "object",
+                "properties": {
+                    "id": {
+                        "type": "string"
+                    },
+                    "title": {
+                        "type": "string"
+                    }
+                },
+                "required": [
+                    "id",
+                    "title"
+                ],
+                "title": "RoomJobResource"
+            },
+            "RoomMessageResource": {
+                "type": "object",
+                "properties": {
+                    "id": {
+                        "type": "string"
+                    },
+                    "author_kind": {
+                        "type": "string",
+                        "enum": [
+                            "customer",
+                            "assistant",
+                            "tradesman"
+                        ]
+                    },
+                    "author_person_id": {
+                        "type": [
+                            "string",
+                            "null"
+                        ]
+                    },
+                    "author_name": {
+                        "type": [
+                            "string",
+                            "null"
+                        ]
+                    },
+                    "channel": {
+                        "type": "string"
+                    },
+                    "body": {
+                        "type": "string"
+                    },
+                    "job_id": {
+                        "type": [
+                            "string",
+                            "null"
+                        ]
+                    },
+                    "status": {
+                        "type": [
+                            "string",
+                            "null"
+                        ],
+                        "enum": [
+                            "queued",
+                            "undone",
+                            "dispatching",
+                            "sent",
+                            "unknown",
+                            "delivered",
+                            "read",
+                            "failed",
+                            "withdrawn",
+                            null
+                        ]
+                    },
+                    "created_at": {
+                        "type": "string"
+                    }
+                },
+                "required": [
+                    "id",
+                    "author_kind",
+                    "author_person_id",
+                    "author_name",
+                    "channel",
+                    "body",
+                    "job_id",
+                    "status",
+                    "created_at"
+                ],
+                "title": "RoomMessageResource"
+            },
+            "RoomMessagesResource": {
+                "type": "object",
+                "properties": {
+                    "messages": {
+                        "type": "array",
+                        "items": {
+                            "$ref": "#/components/schemas/RoomMessageResource"
+                        }
+                    }
+                },
+                "required": [
+                    "messages"
+                ],
+                "title": "RoomMessagesResource"
+            },
+            "RoomResource": {
+                "type": "object",
+                "properties": {
+                    "id": {
+                        "type": "string"
+                    },
+                    "person": {
+                        "type": [
+                            "object",
+                            "null"
+                        ],
+                        "properties": {
+                            "id": {
+                                "type": "string"
+                            },
+                            "name": {
+                                "type": [
+                                    "string",
+                                    "null"
+                                ]
+                            },
+                            "initial": {
+                                "type": [
+                                    "string",
+                                    "null"
+                                ]
+                            }
+                        },
+                        "required": [
+                            "id",
+                            "name",
+                            "initial"
+                        ]
+                    },
+                    "jobs": {
+                        "type": "array",
+                        "items": {
+                            "$ref": "#/components/schemas/RoomJobResource"
+                        }
+                    },
+                    "channels": {
+                        "type": "array",
+                        "items": {
+                            "type": "string"
+                        }
+                    },
+                    "reply_channel": {
+                        "type": [
+                            "string",
+                            "null"
+                        ]
+                    }
+                },
+                "required": [
+                    "id",
+                    "person",
+                    "jobs",
+                    "channels",
+                    "reply_channel"
+                ],
+                "title": "RoomResource"
+            },
+            "ScheduleDayBlock": {
+                "type": "object",
+                "properties": {
+                    "type": {
+                        "type": "string",
+                        "enum": [
+                            "schedule_day"
+                        ]
+                    },
+                    "slots": {
+                        "type": "object",
+                        "properties": {
+                            "date": {
+                                "type": "string",
+                                "pattern": "^\\d{4}-\\d{2}-\\d{2}$"
+                            },
+                            "appointments": {
+                                "type": "array",
+                                "items": {
+                                    "type": "object",
+                                    "properties": {
+                                        "appointment_id": {
+                                            "type": "string"
+                                        },
+                                        "start": {
+                                            "type": "string"
+                                        },
+                                        "end": {
+                                            "type": "string"
+                                        },
+                                        "kind": {
+                                            "type": "string"
+                                        },
+                                        "state": {
+                                            "type": "string"
+                                        },
+                                        "customer": {
+                                            "type": [
+                                                "string",
+                                                "null"
+                                            ]
+                                        },
+                                        "job": {
+                                            "type": "string"
+                                        }
+                                    },
+                                    "required": [
+                                        "appointment_id",
+                                        "start",
+                                        "end",
+                                        "kind",
+                                        "state",
+                                        "customer",
+                                        "job"
+                                    ],
+                                    "additionalProperties": false
+                                }
+                            }
+                        },
+                        "required": [
+                            "date",
+                            "appointments"
+                        ],
+                        "additionalProperties": false
+                    }
+                },
+                "required": [
+                    "type",
+                    "slots"
+                ],
+                "additionalProperties": false,
+                "title": "ScheduleDayBlock"
+            },
+            "ScheduleMonthBlock": {
+                "type": "object",
+                "properties": {
+                    "type": {
+                        "type": "string",
+                        "enum": [
+                            "schedule_month"
+                        ]
+                    },
+                    "slots": {
+                        "type": "object",
+                        "properties": {
+                            "month": {
+                                "type": "string",
+                                "pattern": "^\\d{4}-\\d{2}$"
+                            },
+                            "appointments": {
+                                "type": "array",
+                                "items": {
+                                    "type": "object",
+                                    "properties": {
+                                        "appointment_id": {
+                                            "type": "string"
+                                        },
+                                        "start": {
+                                            "type": "string"
+                                        },
+                                        "end": {
+                                            "type": "string"
+                                        },
+                                        "kind": {
+                                            "type": "string"
+                                        },
+                                        "state": {
+                                            "type": "string"
+                                        },
+                                        "customer": {
+                                            "type": [
+                                                "string",
+                                                "null"
+                                            ]
+                                        },
+                                        "job": {
+                                            "type": "string"
+                                        }
+                                    },
+                                    "required": [
+                                        "appointment_id",
+                                        "start",
+                                        "end",
+                                        "kind",
+                                        "state",
+                                        "customer",
+                                        "job"
+                                    ],
+                                    "additionalProperties": false
+                                }
+                            }
+                        },
+                        "required": [
+                            "month",
+                            "appointments"
+                        ],
+                        "additionalProperties": false
+                    }
+                },
+                "required": [
+                    "type",
+                    "slots"
+                ],
+                "additionalProperties": false,
+                "title": "ScheduleMonthBlock"
+            },
+            "ScheduleWeekBlock": {
+                "type": "object",
+                "properties": {
+                    "type": {
+                        "type": "string",
+                        "enum": [
+                            "schedule_week"
+                        ]
+                    },
+                    "slots": {
+                        "type": "object",
+                        "properties": {
+                            "from": {
+                                "type": "string",
+                                "pattern": "^\\d{4}-\\d{2}-\\d{2}$"
+                            },
+                            "to": {
+                                "type": "string",
+                                "pattern": "^\\d{4}-\\d{2}-\\d{2}$"
+                            },
+                            "appointments": {
+                                "type": "array",
+                                "items": {
+                                    "type": "object",
+                                    "properties": {
+                                        "appointment_id": {
+                                            "type": "string"
+                                        },
+                                        "start": {
+                                            "type": "string"
+                                        },
+                                        "end": {
+                                            "type": "string"
+                                        },
+                                        "kind": {
+                                            "type": "string"
+                                        },
+                                        "state": {
+                                            "type": "string"
+                                        },
+                                        "customer": {
+                                            "type": [
+                                                "string",
+                                                "null"
+                                            ]
+                                        },
+                                        "job": {
+                                            "type": "string"
+                                        }
+                                    },
+                                    "required": [
+                                        "appointment_id",
+                                        "start",
+                                        "end",
+                                        "kind",
+                                        "state",
+                                        "customer",
+                                        "job"
+                                    ],
+                                    "additionalProperties": false
+                                }
+                            }
+                        },
+                        "required": [
+                            "from",
+                            "to",
+                            "appointments"
+                        ],
+                        "additionalProperties": false
+                    }
+                },
+                "required": [
+                    "type",
+                    "slots"
+                ],
+                "additionalProperties": false,
+                "title": "ScheduleWeekBlock"
+            },
             "SeenRequest": {
                 "type": "object",
                 "description": "Kam \u0159emesln\u00edk v rozhovoru do\u010detl: `seq` posledn\u00edho z\u00e1znamu, kter\u00fd vid\u011bl na obrazovce (ne otev\u0159en\u00ed aplikace).",
@@ -2521,6 +3216,99 @@
                     "errors"
                 ],
                 "title": "ValidationError"
+            },
+            "VisitsBlock": {
+                "type": "object",
+                "properties": {
+                    "type": {
+                        "type": "string",
+                        "enum": [
+                            "visits"
+                        ]
+                    },
+                    "slots": {
+                        "type": "object",
+                        "properties": {
+                            "customer": {
+                                "type": "string"
+                            },
+                            "visits": {
+                                "type": "array",
+                                "items": {
+                                    "type": "object",
+                                    "properties": {
+                                        "appointment_id": {
+                                            "type": "string"
+                                        },
+                                        "start": {
+                                            "type": "string"
+                                        },
+                                        "end": {
+                                            "type": "string"
+                                        },
+                                        "kind": {
+                                            "type": "string"
+                                        },
+                                        "state": {
+                                            "type": "string"
+                                        },
+                                        "customer": {
+                                            "type": [
+                                                "string",
+                                                "null"
+                                            ]
+                                        },
+                                        "job": {
+                                            "type": "string"
+                                        }
+                                    },
+                                    "required": [
+                                        "appointment_id",
+                                        "start",
+                                        "end",
+                                        "kind",
+                                        "state",
+                                        "customer",
+                                        "job"
+                                    ],
+                                    "additionalProperties": false
+                                }
+                            }
+                        },
+                        "required": [
+                            "customer",
+                            "visits"
+                        ],
+                        "additionalProperties": false
+                    }
+                },
+                "required": [
+                    "type",
+                    "slots"
+                ],
+                "additionalProperties": false,
+                "title": "VisitsBlock"
+            },
+            "WriteRoomMessageRequest": {
+                "type": "object",
+                "description": "\u201eP\u00ed\u0161u s\u00e1m\u201c (#180): text, kter\u00fd \u0159emesln\u00edk z\u00e1kazn\u00edkovi napsal, beze zm\u011bny, a kan\u00e1l, kter\u00fd\nvybral z nab\u00eddky m\u00edstnosti (bez n\u011bj v\u00fdchoz\u00ed). Kan\u00e1l mimo nab\u00eddku odm\u00edtne dom\u00e9na.",
+                "properties": {
+                    "text": {
+                        "type": "string",
+                        "maxLength": 10000
+                    },
+                    "channel": {
+                        "type": [
+                            "string",
+                            "null"
+                        ],
+                        "maxLength": 32
+                    }
+                },
+                "required": [
+                    "text"
+                ],
+                "title": "WriteRoomMessageRequest"
             }
         },
         "responses": {

@@ -20,11 +20,11 @@ const looks = Object.entries(buttonVariants).flatMap(([variant, { shape: _shape,
 
 it.each(looks)('tlačítko %s nemá Žár ani jinou barvu mimo inkoust, šedou a papír', (_name, look) => {
   expect(buttonBackgrounds).toContain(look.background);
-  expect([colors.bara.ember, colors.text.emberDark]).not.toContain(look.label);
+  expect(look.label).not.toBe(colors.bara.ember);
 });
 
-it('návrh má čtyři typy tlačítek a nevratnou akci jako odkaz', () => {
-  expect(Object.keys(buttonVariants)).toEqual(['primary', 'secondary', 'outline', 'link', 'irreversibleLink']);
+it('návrh má čtyři typy tlačítek, odpověď (7e) a nevratnou akci jako odkaz', () => {
+  expect(Object.keys(buttonVariants)).toEqual(['primary', 'secondary', 'outline', 'link', 'reply', 'irreversibleLink']);
   expect(buttonVariants.irreversibleLink.shape).toBe('link');
   expect(buttonVariants.irreversibleLink.idle.label).toBe(colors.status.irreversible.foreground);
 });

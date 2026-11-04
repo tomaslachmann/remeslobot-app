@@ -3,7 +3,6 @@
 use App\Domain\Ai\FakeModel;
 use App\Domain\Ai\Prompt;
 use App\Domain\Ai\Reply;
-use App\Domain\Ai\Tool;
 use App\Domain\Ai\ToolResult;
 use App\Domain\Assistant\AssistantMode;
 use App\Domain\Assistant\Modes\TurnModes;
@@ -71,12 +70,6 @@ function usePersona(AssistantPersona $persona): void
     });
 }
 
-/** Vrstvy 1–3: ústava, instrukce režimu a definice nástrojů. */
-function sharedLayers(Prompt $prompt): string
-{
-    return json_encode([$prompt->stablePrefix[0]->text, $prompt->stablePrefix[1]->text, array_map(fn (Tool $tool) => [$tool->name, $tool->description, $tool->parametersSchema], $prompt->tools)], JSON_UNESCAPED_UNICODE | JSON_THROW_ON_ERROR);
-}
-
 it('vrstva 4 nese výchozí personu firmy: Bára, ženský rod a tykání řemeslníkovi', function () {
     $company = personaTurnPrompt()->stablePrefix[2]->text;
 
@@ -115,8 +108,8 @@ it('verze agenta a vrstvy 1–3 se se změnou persony nemění, vrstva 4 ano', f
     usePersona(new AssistantPersona('Karel', AssistantGender::Male, TradesmanAddress::Formal));
     $male = personaTurnPrompt($company);
 
-    expect(sharedLayers($male))->toBe(sharedLayers($female))
-        ->and(sharedLayers($female))->not->toContain('Bára')->not->toContain('tykáš')
+    expect(Turns::sharedLayers($male))->toBe(Turns::sharedLayers($female))
+        ->and(Turns::sharedLayers($female))->not->toContain('Bára')->not->toContain('tykáš')
         ->and($female->stablePrefix[0]->text)->toContain('v části „Parťák“')
         ->and($male->stablePrefix[2]->text)->not->toBe($female->stablePrefix[2]->text)
         ->and(array_unique(array_column(Turns::all($company), 'agent_version')))->toHaveCount(1);
@@ -180,7 +173,7 @@ it('instrukce režimu zákazník: žádný dotaz se neztratí, bez pevného poč
         ->toContain('Různá rozhodnutí polož jako samostatné otázky, jednu po druhé, i když přišla v jedné zprávě')
         ->toContain('Sloučit smíš jen dotazy na tutéž věc, nebo zbylé dotazy')
         ->toContain('Otázka na víc rozhodnutí je bez možností.')
-        ->toContain('Zákazníkovi vykáš.')
+        ->not->toContain('vykáš')
         ->not->toContain('s vlastními možnostmi')
         ->not->toContain('nejvýš jeden nástroj');
 });

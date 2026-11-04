@@ -2,6 +2,7 @@
 
 use App\Domain\Ai\FakeModel;
 use App\Domain\Ai\Reply;
+use App\Domain\Evals\Kinds\Turn\World\TurnWorlds;
 use Illuminate\Support\Facades\File;
 use Tests\Support\Evals\EvalRuns;
 
@@ -37,4 +38,11 @@ it('v produkci neběží ani nad databází evalu', function () {
     $this->artisan('evals:run')->expectsOutputToContain('Eval sada v produkci neběží.')->assertFailed();
 
     expect($fake->remaining())->toBe(1);
+});
+
+it('svět běhu (a s ním seed řemeslníka s ověřenou identitou) nad jinou databází nevznikne ani mimo příkaz', function () {
+    config(['ai.evals.database' => 'remeslobot_evals']);
+
+    expect(fn () => app(TurnWorlds::class)->create('Hájek podlahy'))
+        ->toThrow(RuntimeException::class, 'Eval sada běží jen nad vlastní databází remeslobot_evals');
 });

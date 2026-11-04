@@ -32,17 +32,27 @@ use App\Domain\Assistant\Gate\ToolGate;
 use App\Domain\Assistant\Gate\ToolInput\ToolInputStep;
 use App\Domain\Assistant\Modes\Customer\CustomerMode;
 use App\Domain\Assistant\Modes\Origins\ModeTurnOrigins;
+use App\Domain\Assistant\Modes\Tradesman\TradesmanMode;
 use App\Domain\Assistant\Modes\TurnMode;
 use App\Domain\Assistant\Modes\TurnModes;
+use App\Domain\Assistant\Subjects\Conversation\ConversationTurnSubject;
+use App\Domain\Assistant\Subjects\Conversation\ConversationTurnTrigger;
 use App\Domain\Assistant\Subjects\Room\RoomTurnSubject;
 use App\Domain\Assistant\Subjects\Room\RoomTurnTrigger;
 use App\Domain\Assistant\Subjects\TurnSubject;
 use App\Domain\Assistant\Subjects\TurnSubjects;
 use App\Domain\Assistant\Tools\AskTradesman\AskTradesmanTool;
+use App\Domain\Assistant\Tools\DaySchedule\DayScheduleTool;
+use App\Domain\Assistant\Tools\FreeTime\FreeTimeTool;
 use App\Domain\Assistant\Tools\HoldAppointment\HoldAppointmentTool;
+use App\Domain\Assistant\Tools\JobStatus\JobStatusTool;
+use App\Domain\Assistant\Tools\MonthSchedule\MonthScheduleTool;
 use App\Domain\Assistant\Tools\NoteFromCustomer\NoteFromCustomerTool;
+use App\Domain\Assistant\Tools\OpenJobs\OpenJobsTool;
 use App\Domain\Assistant\Tools\TurnTool;
 use App\Domain\Assistant\Tools\TurnTools;
+use App\Domain\Assistant\Tools\Visits\VisitsTool;
+use App\Domain\Assistant\Tools\WeekSchedule\WeekScheduleTool;
 use App\Domain\Events\EventsServiceProvider;
 use App\Domain\Proposals\TurnOrigins;
 use App\Domain\Rooms\Channels\Channels;
@@ -52,8 +62,8 @@ use Illuminate\Support\ServiceProvider;
 
 /**
  * Modul tahu parťáka (#29): režimy, subjekty, nástroje, kroky a rozhodnutí brány a důvody zálohy
- * jako moduly v registrech, spouštěč tahů z příchozích zpráv a dočasné vrstvy kontextu, které
- * nahradí #28 (scénář) a #69 (paměť).
+ * jako moduly v registrech, spouštěče tahů z příchozích zpráv místnosti a ze zpráv řemeslníka
+ * v rozhovoru (#219) a dočasné vrstvy kontextu, které nahradí #28 (scénář) a #69 (paměť).
  */
 final class AssistantServiceProvider extends ServiceProvider
 {
@@ -77,9 +87,12 @@ final class AssistantServiceProvider extends ServiceProvider
 
     public function register(): void
     {
-        $this->app->tag([CustomerMode::class], self::MODES);
-        $this->app->tag([RoomTurnSubject::class], self::SUBJECTS);
-        $this->app->tag([AskTradesmanTool::class, HoldAppointmentTool::class, NoteFromCustomerTool::class], self::TOOLS);
+        $this->app->tag([CustomerMode::class, TradesmanMode::class], self::MODES);
+        $this->app->tag([RoomTurnSubject::class, ConversationTurnSubject::class], self::SUBJECTS);
+        $this->app->tag([
+            AskTradesmanTool::class, HoldAppointmentTool::class, JobStatusTool::class, NoteFromCustomerTool::class, OpenJobsTool::class,
+            DayScheduleTool::class, WeekScheduleTool::class, MonthScheduleTool::class, FreeTimeTool::class, VisitsTool::class,
+        ], self::TOOLS);
         $this->app->tag([ModeAllowlistStep::class, ToolInputStep::class, CustomerScopeStep::class, RiskClassStep::class], self::GATE_STEPS);
         $this->app->tag([ExecuteDecision::class, ExecuteAndNotifyDecision::class, ProposeDecision::class, RejectDecision::class], self::DECISIONS);
         $this->app->tag([
@@ -99,7 +112,7 @@ final class AssistantServiceProvider extends ServiceProvider
         $this->app->bind(MemoryRecall::class, NoMemories::class);
         $this->app->bind(TurnOrigins::class, ModeTurnOrigins::class);
 
-        $this->app->tag([RoomTurnTrigger::class], EventsServiceProvider::CONSUMERS);
+        $this->app->tag([RoomTurnTrigger::class, ConversationTurnTrigger::class], EventsServiceProvider::CONSUMERS);
     }
 
     /**

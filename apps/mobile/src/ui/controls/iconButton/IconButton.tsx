@@ -1,6 +1,7 @@
 import { Pressable, StyleSheet, View } from 'react-native';
 import { Icon } from '../../icon/Icon';
-import { opacity, radii } from '../../theme';
+import { emberPlaces, opacity, radii } from '../../theme';
+import { touchSlop } from '../button/buttonShapes';
 import { iconButtonKinds, type IconButtonKindName } from './iconButtonKinds';
 
 type Props = {
@@ -13,7 +14,10 @@ type Props = {
   testOnly_pressed?: boolean;
 };
 
-/** Kulaté tlačítko jen s ikonou (mikrofon, nahrávání, zpět, zavřít) z registru `iconButtonKinds`. */
+/**
+ * Kulaté tlačítko jen s ikonou (mikrofon, nahrávání, odeslat, zpět, zavřít) z registru
+ * `iconButtonKinds`. Menší než 44 (odeslat v poli 38) má zvětšenou plochu dotyku.
+ */
 export function IconButton({ kind, onPress, accessibilityLabel, disabled = false, testOnly_pressed }: Props) {
   const look = iconButtonKinds[kind];
   const circle = { width: look.size, height: look.size, borderRadius: radii.pill };
@@ -24,17 +28,18 @@ export function IconButton({ kind, onPress, accessibilityLabel, disabled = false
       accessibilityLabel={accessibilityLabel ?? look.label}
       accessibilityState={{ disabled }}
       disabled={disabled}
+      hitSlop={touchSlop(look.size)}
       onPress={onPress}
       testOnly_pressed={testOnly_pressed}
       style={({ pressed }) => [
         styles.button,
         circle,
-        { backgroundColor: pressed ? look.pressedBackground : look.background },
+        { backgroundColor: emberPlaces.recordButton(pressed ? look.pressedBackground : look.background) },
         disabled && styles.disabled,
       ]}
     >
       {look.halo ? (
-        <View style={[styles.halo, haloInset(look.halo.width), { backgroundColor: look.halo.fill }]} />
+        <View style={[styles.halo, haloInset(look.halo.width), { backgroundColor: emberPlaces.recordButton(look.halo.fill) }]} />
       ) : null}
       <Icon name={look.icon} size={look.iconSize} tint={look.tint} />
     </Pressable>

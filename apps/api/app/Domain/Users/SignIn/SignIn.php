@@ -76,7 +76,7 @@ final readonly class SignIn
                 throw SignInRejected::identityTaken();
             }
             if ($owner === null) {
-                $this->asVerified($signInMethod->name(), $identifier, fn () => $this->succeeded(
+                VerifiedIdentity::write($signInMethod->name(), $identifier, fn () => $this->succeeded(
                     $this->actions->run(Actor::user($userId), new AddVerifiedIdentity($signInMethod->name(), $identifier)),
                 ));
             }
@@ -110,7 +110,7 @@ final readonly class SignIn
     /** @throws SignInRejected */
     private function register(string $userId, string $kind, string $identifier, GivenConsents $consents, ?string $name): void
     {
-        $this->asVerified($kind, $identifier, fn () => $this->succeeded(
+        VerifiedIdentity::write($kind, $identifier, fn () => $this->succeeded(
             $this->actions->run(Actor::user($userId), new RegisterUser($kind, $identifier, $consents, $name)),
         ));
 
@@ -131,27 +131,6 @@ final readonly class SignIn
     private function succeeded(Result $result): Result
     {
         return $result->ok() ? $result : throw SignInRejected::fromResult($result);
-    }
-
-    /**
-     * Zápis identity, kterou v této transakci ověřil způsob přihlášení: jen s příznakem
-     * `app.verified_identity` ji politika `user_identity_verified` pustí do `user_identities`.
-     * Po chybě příznak vrátí rollback transakce.
-     *
-     * @template T
-     *
-     * @param  Closure(): T  $write
-     * @return T
-     *
-     * @param-immediately-invoked-callable $write
-     */
-    private function asVerified(string $kind, string $identifier, Closure $write): mixed
-    {
-        DB::select("select set_config('app.verified_identity', ?, true)", ["{$kind}:{$identifier}"]);
-        $result = $write();
-        DB::select("select set_config('app.verified_identity', '', true)");
-
-        return $result;
     }
 
     /**

@@ -5,15 +5,18 @@ namespace Tests\Support\Assistant;
 use App\Domain\Ai\Message;
 use App\Domain\Ai\Prompt;
 use App\Domain\Ai\Text;
+use App\Domain\Ai\Tool;
 use App\Domain\Ai\ToolResult;
 use App\Domain\Assistant\AssistantMode;
 use App\Domain\Assistant\AssistantServiceProvider;
 use App\Domain\Assistant\AssistantTurns;
 use App\Domain\Assistant\Gate\ToolGate;
+use App\Domain\Assistant\Modes\TurnMode;
 use App\Domain\Assistant\Modes\TurnModes;
 use App\Domain\Assistant\Subjects\Room\RoomTurnSubject;
 use App\Domain\Assistant\Tools\TurnTools;
 use App\Domain\Company\Company;
+use App\Domain\Rooms\Channels\Channels;
 use App\Domain\Rooms\MessageDirection;
 use App\Support\Tenancy\CompanyContext;
 use App\Support\Tenancy\Connections;
@@ -30,7 +33,11 @@ final class Turns
 {
     public static function registerTestModules(): void
     {
-        app()->tag([TradesmanTestMode::class], AssistantServiceProvider::MODES);
+        // Testovací režim nahradí skutečný režim `tradesman` (#219): jádro tahu ho obslouží stejně.
+        app()->singleton(TurnModes::class, fn ($app) => new TurnModes([
+            ...array_filter(iterator_to_array($app->tagged(AssistantServiceProvider::MODES), false), fn (TurnMode $mode) => $mode->name() !== AssistantMode::Tradesman->value),
+            $app->make(TradesmanTestMode::class),
+        ], $app->make(Channels::class)));
         app()->tag([NoteTool::class, LookupTool::class], AssistantServiceProvider::TOOLS);
         app()->forgetInstance(TurnModes::class);
         app()->forgetInstance(TurnTools::class);
@@ -54,6 +61,15 @@ final class Turns
         $block = $prompt->messages[0]->content[0];
 
         return $block instanceof Text ? $block->text : throw new LogicException('První zpráva tahu není text.');
+    }
+
+    /**
+     * Vrstvy 1–3, které dostal model: ústava, instrukce režimu a definice nástrojů. Pro všechny
+     * firmy stejné, z nich je verze agenta (persona #398, tón #408).
+     */
+    public static function sharedLayers(Prompt $prompt): string
+    {
+        return json_encode([$prompt->stablePrefix[0]->text, $prompt->stablePrefix[1]->text, array_map(fn (Tool $tool) => [$tool->name, $tool->description, $tool->parametersSchema], $prompt->tools)], JSON_UNESCAPED_UNICODE | JSON_THROW_ON_ERROR);
     }
 
     /** Jeden běh tahu nad místností, jak ho pouští job; vrátí, jestli zůstaly nezodpovězené vstupy. */

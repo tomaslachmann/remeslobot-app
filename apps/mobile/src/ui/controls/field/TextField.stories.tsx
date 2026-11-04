@@ -1,5 +1,5 @@
 import type { Meta, StoryObj } from '@storybook/react-native';
-import { StoryPage, StorySection } from '../stories/StorySection';
+import { StoryPage, StorySection } from '../../stories/StorySection';
 import { TextField } from './TextField';
 
 const meta = {

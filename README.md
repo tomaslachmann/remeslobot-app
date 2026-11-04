@@ -20,7 +20,7 @@ pnpm install
 pnpm dev
 ```
 
-`pnpm dev` při prvním spuštění vytvoří `apps/api/.env` s klíčem, spustí přes `docker compose up` celý backend (níž) s API na `http://localhost:8000/api` a sestaví a otevře mobil v iOS simulátoru (vývojové sestavení `expo run:ios`, viz Mobil níž).
+`pnpm dev` při prvním spuštění vytvoří `apps/api/.env` s klíčem a `.env` v kořeni s vygenerovaným tajemstvím relé gateway (`scripts/dev-env.ts`, existující hodnoty nemění), spustí přes `docker compose up` celý backend (níž) s API na `http://localhost:8000/api` a sestaví a otevře mobil v iOS simulátoru (vývojové sestavení `expo run:ios`, viz Mobil níž).
 
 Docker sdílí mezi všemi checkouty a worktree dvě věci (#188):
 
@@ -38,6 +38,9 @@ Docker sdílí mezi všemi checkouty a worktree dvě věci (#188):
 | `worker-assistant`, `worker-watcher`, `worker-default` | `artisan workers:run {fronta}` | worker fronty `database` (tah parťáka, Hlídač, ostatní) |
 | `scheduler` | `artisan schedule:work` | každou minutu `schedule:run` |
 | `events` | `artisan events:work` | konzumenti logu událostí |
+| `gateway` | `tsx src/main.ts` (vlastní image z `apps/gateway/Dockerfile`) | WebSocket aplikací na portu 8080 (simulátor), interní relé streamu rozhovoru na 8081 jen v síti compose |
+
+- **Stream rozhovoru (#219):** API, workery, scheduler a `events` dostanou `GATEWAY_URL=http://gateway:8081` a `GATEWAY_RELAY_SECRET`, gateway totéž tajemství a `API_URL=http://api:8000/api` (ověření aplikace přes `GET /me`). Tajemství je jen v `.env` v kořeni (vzor `.env.example`, `pnpm dev` ho vygeneruje); bez něj zůstane `GATEWAY_URL` prázdná a stream je vypnutý. Změnu zdrojáků gateway načte `docker compose restart gateway`.
 
 - **Fronty, timeouty, pokusy a backoff jsou v `config/queue.php` (`workers`).** Nová fronta = nový záznam tam a nová služba `worker-{fronta}` tady; soulad hlídá test (`tests/Feature/Queue`). `workers:run` pustí `queue:work` s nastavením fronty, po hodině skončí (uvolní paměť) a Docker ho pustí znovu. Na `docker compose stop` worker rozpracovaný job dokončí; čekání (`stop_grace_period`) je aspoň `retry_after`.
 - **`retry_after` je nejdelší timeout fronty + rezerva 30 s.** Teprve po něm fronta pustí job spadlého workeru znovu, takže běžící job nikdy nemá druhou kopii vedle sebe. Job s vlastním timeoutem (`#[Timeout]`, `$timeout`), který se do `retry_after` nevejde nebo je 0, shodí test.
@@ -221,7 +224,7 @@ Odmítnutí (409, 422, 429) má v kontraktu jedno schéma `Rejection` (`code`, `
 
 ## Přihlášení a zařízení (#13)
 
-- `POST /api/auth/phone/code` pošle kód z SMS (jen na mobilní čísla z `SIGN_IN_SMS_REGIONS`; kód, zámky, limity, nonce, platnost tokenu a retence jsou v `config/sign_in.php` a jdou měnit proměnnými `SIGN_IN_*`), `POST /api/auth/nonce` vydá jednorázový nonce pro Apple a Google, `POST /api/auth/{phone|apple|google}` přihlásí nebo zaregistruje (s `device` a u nového uživatele všemi `consents`). Odhlášení zařízení uvolní. Token vyprší po 90 dnech nečinnosti. Limity podle adresy berou `REMOTE_ADDR` (IPv6 jen /64); kdyby před API přibyl load balancer nebo CDN, je nutné `trustProxies` jen pro něj, jinak by všichni sdíleli jednu adresu. Registrace založí uživatele a firmu s ním jako vlastníkem. Odpověď nese token pro `Authorization: Bearer`; server drží jen jeho SHA-256.
+- `POST /api/auth/phone/code` pošle kód z SMS (jen na mobilní čísla z `SIGN_IN_SMS_REGIONS`; kód, zámky, limity, nonce, platnost tokenu a retence jsou v `config/sign_in.php` a jdou měnit proměnnými `SIGN_IN_*`), `POST /api/auth/nonce` vydá jednorázový nonce pro Apple a Google, `POST /api/auth/{phone|apple|google}` přihlásí nebo zaregistruje (s `device` a u nového uživatele všemi `consents`). Odhlášení zařízení uvolní. Token vyprší po 90 dnech nečinnosti. Limity podle adresy berou `REMOTE_ADDR` (IPv6 jen /64); kdyby před API přibyl load balancer nebo CDN, je nutné `trustProxies` jen pro něj, jinak by všichni sdíleli jednu adresu. Registrace založí uživatele a firmu s ním jako vlastníkem. Odpověď nese token pro `Authorization: Bearer`; server drží jen jeho SHA-256. Odpověď na odeslání kódu nese počet jeho číslic `code_length` (`SIGN_IN_CODE_DIGITS`); podle něj mobil vykreslí políčka (#438).
 - Způsoby přihlášení (`app/Domain/Users/Methods`), souhlasy (`app/Domain/Users/Consents`) a ovladače SMS (`app/Domain/Sms/Drivers`) jsou moduly v registrech; nový = nový modul a registrace v service provideru. Modul způsobu přihlášení dodá i pravidla validace svých údajů (`rules()`). Nový způsob potřebuje i funkci `find_user_id_by_{jméno}` (`UserTable::lookupFunction`) a druh v `user_identities_kind_check` (test hlídá soulad).
 - SMS: `SMS_DRIVER=fake` nikam neposílá, lokálně (`APP_ENV=local`) zapíše kód do logu. Apple a Google: `APPLE_CLIENT_IDS`, `GOOGLE_CLIENT_IDS` (čárkou oddělené ID aplikací); prázdné = vypnuto.
 - Routy s middlewarem `user` běží v `UserContext::run` uživatele tokenu; `company` (za ním) otevře `CompanyContext::run` firmy z `{company}` jen aktivnímu členovi. `company.without_transaction` ověří totéž (token a aktivní členství, role) v krátké transakci a kontroler pustí jen v `CompanyContext::actingFor`, bez transakce; patří na routy, které čekají na síť (dotazy do ARES).

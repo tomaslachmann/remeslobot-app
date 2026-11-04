@@ -35,8 +35,18 @@ x-app: &app
   # Signály (docker compose stop) dostane PHP proces, ne PID 1 bez obsluhy.
   init: true
 
+# Stream rozhovoru (#219): API a workery posílají kousky odpovědi na interní port gateway.
+# Tajemství je jen v `.env` v kořeni (`pnpm dev` ho vygeneruje z `.env.example`), nikdy tady.
+# Bez něj zůstane adresa prázdná a stream je vypnutý; adresa bez tajemství by API shodila
+# (GatewayConfig).
+x-process-environment: &process-environment
+  <<: *app-environment
+  GATEWAY_URL: ${GATEWAY_RELAY_SECRET:+http://gateway:8081}
+  GATEWAY_RELAY_SECRET: ${GATEWAY_RELAY_SECRET:-}
+
 x-process: &process
   <<: *app
+  environment: *process-environment
   restart: unless-stopped
   depends_on:
     setup:
@@ -134,6 +144,30 @@ services:
   events:
     <<: *process
     command: php artisan events:work
+
+  # Gateway (#219, ADR 0034): WebSocket aplikací na portu 8080 (simulátor), interní relé na
+  # 8081 jen v síti compose. Zdrojáky jsou připojené jako u API; změnu načte restart služby.
+  gateway:
+    build:
+      context: .
+      dockerfile: apps/gateway/Dockerfile
+    volumes:
+      - ./apps/gateway/src:/repo/apps/gateway/src:ro
+      - ./packages/contracts/src:/repo/packages/contracts/src:ro
+    environment:
+      PORT: "8080"
+      INTERNAL_PORT: "8081"
+      # Ověření aplikace přes `GET /me`; adresa včetně `/api` jako `servers` v kontraktu.
+      API_URL: http://api:8000/api
+      GATEWAY_RELAY_SECRET: ${GATEWAY_RELAY_SECRET:-}
+    ports:
+      - "8080:8080"
+    init: true
+    restart: unless-stopped
+    healthcheck:
+      test: ["CMD", "node", "-e", "fetch('http://localhost:8080/health').then((r) => process.exit(r.ok ? 0 : 1), () => process.exit(1))"]
+      interval: 2s
+      retries: 30
 
   # Antivirová kontrola (#160): ClamAV na stejném serveru, soubory server neopustí. Debianí image
   # běží na amd64 i arm64 (Mac s Apple Silicon). Databázi virů aktualizuje jen služba

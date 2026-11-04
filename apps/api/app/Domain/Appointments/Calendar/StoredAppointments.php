@@ -18,9 +18,26 @@ final readonly class StoredAppointments implements AppointmentSource
 {
     public function forWorker(string $workerUserId, TimeRange $range): array
     {
+        return $this->booked($this->occupyingQuery($workerUserId, $range));
+    }
+
+    /**
+     * Části termínů člena, které drží čas (čekající i domluvené) a překrývají se s `$range`,
+     * v pořadí začátku; pro kalendář, jak ho čte parťák řemeslníkovi (#219).
+     *
+     * @return list<AppointmentDay>
+     */
+    public function occupying(string $workerUserId, TimeRange $range): array
+    {
+        return array_values($this->occupyingQuery($workerUserId, $range)->get()->all());
+    }
+
+    /** @return Builder<AppointmentDay> */
+    private function occupyingQuery(string $workerUserId, TimeRange $range): Builder
+    {
         $states = array_values(array_filter(AppointmentState::cases(), fn (AppointmentState $state) => $state->occupiesTime()));
 
-        return $this->booked($this->overlapping($workerUserId, [$range])->whereIn('state', array_column($states, 'value')));
+        return $this->overlapping($workerUserId, [$range])->whereIn('state', array_column($states, 'value'));
     }
 
     /**

@@ -2,11 +2,13 @@
 
 namespace App\Domain\Rooms;
 
+use App\Domain\People\Person;
 use App\Domain\Rooms\Outbound\OutboundStatus;
 use App\Support\Tenancy\BelongsToCompany;
 use Carbon\CarbonImmutable;
 use Illuminate\Database\Eloquent\Concerns\HasUuids;
 use Illuminate\Database\Eloquent\Model;
+use Illuminate\Database\Eloquent\Relations\BelongsTo;
 
 /**
  * Zpráva v místnosti (CONTEXT: Zpráva), kořen agregátu. Vždy s autorem a kanálem.
@@ -40,6 +42,7 @@ use Illuminate\Database\Eloquent\Model;
  * @property string|null $approved_by kdo odpověď schválil
  * @property int $attempt pokus o odeslání
  * @property int $lookups dohledání u poskytovatele v tomto pokusu
+ * @property-read Person|null $author člověk, který zprávu napsal (`author_person_id`)
  */
 final class RoomMessage extends Model
 {
@@ -62,6 +65,16 @@ final class RoomMessage extends Model
         self::created(function (self $message): void {
             $message->setRawAttributes([...$message->getAttributes(), 'created_at' => $message->newQuery()->whereKey($message->id)->value('created_at')], sync: true);
         });
+    }
+
+    /**
+     * Člověk, který zprávu napsal (zákazník, i kontaktní osoba); parťák a řemeslník ho nemají.
+     *
+     * @return BelongsTo<Person, $this>
+     */
+    public function author(): BelongsTo
+    {
+        return $this->belongsTo(Person::class, 'author_person_id');
     }
 
     protected function casts(): array

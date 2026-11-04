@@ -6,8 +6,12 @@ import { requestPhoneCode } from './requestPhoneCode';
 
 const send = (reply: { status: number; body?: unknown }) => requestPhoneCode(fakeServer(() => reply).api, '603 118 427', requestKey(() => 'tap-1'));
 
-it('odeslaný kód vrátí, za kolik sekund jde poslat znovu', async () => {
-  expect(await send({ status: 202, body: { expires_in: 600, resend_after: 60 } })).toEqual({ status: 'sent', resendAfter: 60 });
+it.each([6, 4])('odeslaný kód vrátí, za kolik sekund jde poslat znovu a kolik má číslic (%i)', async (codeLength) => {
+  expect(await send({ status: 202, body: { code_length: codeLength, expires_in: 600, resend_after: 60 } })).toEqual({
+    status: 'sent',
+    resendAfter: 60,
+    codeLength,
+  });
 });
 
 it.each([

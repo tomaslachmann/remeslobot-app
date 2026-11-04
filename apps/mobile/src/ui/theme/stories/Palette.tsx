@@ -1,5 +1,6 @@
 import { ScrollView, StyleSheet, Text, View } from 'react-native';
 import { colors, radii, spacing, textColorStyle, typography } from '..';
+import { emberTokenSwatch } from '../colors/ember';
 import { peopleColors, peopleHues } from '../colors/people';
 import type { Status } from '../colors/status';
 import { Group, Swatch } from './Swatch';
@@ -16,7 +17,7 @@ export function Palette() {
         <Swatch name="Měkký inkoust" swatch={colors.text.inkSoft} note="věta pod nadpisem" />
         <Swatch name="Šedá" swatch={colors.text.gray} note="popisky, nejsvětlejší text" />
         <Swatch name="Na inkoustu" swatch={colors.text.onInk} note="text primary" />
-        <Swatch name="Tmavý Žár" swatch={colors.text.emberDark} note="text „poslouchá“, „mluví“" />
+        <Swatch name="Na inkoustu tlumeně" swatch={colors.text.onInkSoft} note="zkratka dne v dlaždici dneška" />
       </Group>
       <Group title="Výplně" note="Základ: 80 % plochy. Tlačítka barvu nemají, primary je inkoust.">
         <Swatch name="Papír" swatch={colors.fill.paper} note="pozadí, karty" />
@@ -26,6 +27,7 @@ export function Palette() {
         <Swatch name="Inkoust" swatch={colors.fill.ink} note="primary" />
         <Swatch name="Inkoust při stisku" swatch={colors.fill.inkPressed} />
         <Swatch name="Dráha" swatch={colors.fill.track} note="vypnutý přepínač" />
+        <Swatch name="Značka Pozor" swatch={colors.marker.attention} note="tečka na dlaždici Šuplíku, vždy vedle slova" />
       </Group>
       <Group title="Okraje" note="Nikdy text.">
         <Swatch name="Linka" swatch={colors.line.divider} note="oddělovače, okraje karet" />
@@ -33,6 +35,7 @@ export function Palette() {
         <Swatch name="Okraj zaškrtávátka" swatch={colors.line.checkbox} />
         <Swatch name="Silný okraj" swatch={colors.line.strong} note="aktivní pole, outline" />
         <Swatch name="Okraj chyby" swatch={colors.line.irreversible} note="pole s chybou" />
+        <Swatch name="Okraj prázdného stavu" swatch={colors.line.empty} note="čárkovaný" />
       </Group>
       <Group title="Vypnuté" note="Bez požadavku na kontrast (WCAG 1.4.3).">
         <Swatch name="Vypnuté" swatch={colors.disabled.fill} />
@@ -40,7 +43,7 @@ export function Palette() {
         <Swatch name="Vypnutý okraj" swatch={colors.disabled.line} note="outline" />
       </Group>
       <Group title="Bára" note="Do 5 %. Žár nikdy na tlačítku ani na čísle.">
-        <Swatch name="Žár" swatch={colors.bara.ember} note="koule, poslech, čára „teď“" />
+        <Swatch name="Žár" swatch={emberTokenSwatch(colors.bara.ember)} note="koule, poslech, čára „teď“" />
       </Group>
       <Group title="Lidé" note="Kolem 15 %. Šest chladných odstínů; text je tmavý odstín téže barvy.">
         <View style={styles.people}>

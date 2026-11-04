@@ -26,7 +26,7 @@ final readonly class HoldScene
 
     public const string NO_WORKER = 'Firma má víc členů a není jasné, kdo termín udělá. Nic se nepodrželo; termín domluví řemeslník.';
 
-    public const string NOT_OPEN_JOB = 'Zakázka není mezi otevřenými zakázkami zákazníka z místnosti (open_jobs). Nic se nepodrželo; pošli její ID, nebo job_id null pro novou poptávku.';
+    public const string NOT_OPEN_JOB = 'Zakázka není mezi otevřenými zakázkami zákazníka z místnosti. Nic se nepodrželo; přečti je nástrojem open_jobs a pošli ID odtud, nebo job_id null pro novou poptávku.';
 
     private function __construct(
         public string $customerId,

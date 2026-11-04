@@ -1,7 +1,9 @@
 <?php
 
 use App\Domain\Ai\ToolCall;
+use App\Domain\Evals\Kinds\Turn\Trajectory\ExpectedCall;
 use App\Domain\Evals\Kinds\Turn\Trajectory\Trajectory;
+use App\Domain\Evals\Kinds\Turn\World\Seeds;
 
 /*
  * Očekávaná trajektorie volání nástrojů: pořadí, párování povinných volání a prázdná trajektorie.
@@ -46,4 +48,31 @@ it('`input: {}` je prázdná podmnožina: sedí na jakékoli argumenty, jako vol
     expect($trajectory->failures([proposedCall('write_note', ['text' => 'Cokoli'])]))->toBe([])
         ->and($trajectory->failures([proposedCall('write_note')]))->toBe([])
         ->and($trajectory->failures([proposedCall('lookup')]))->toBe(['nezavolal write_note']);
+});
+
+it('odkaz `{fixture: jobs.0}` sedí jen na ID ze seedu, ne na jiné ID ani null', function () {
+    $seeds = new Seeds;
+    $seeds->add('jobs', 'job-a');
+    $seeds->add('jobs', 'job-b');
+    $trajectory = Trajectory::fromValue(['calls' => [['tool' => 'hold', 'input' => ['job_id' => ['fixture' => 'jobs.1'], 'title' => null]]]]);
+
+    expect($trajectory->failures([proposedCall('hold', ['job_id' => 'job-b', 'title' => null])], $seeds))->toBe([])
+        ->and($trajectory->failures([proposedCall('hold', ['job_id' => 'job-a', 'title' => null])], $seeds))->toBe(['nezavolal hold {"job_id":"job-b","title":null}'])
+        ->and($trajectory->failures([proposedCall('hold', ['job_id' => null, 'title' => null])], $seeds))->toBe(['nezavolal hold {"job_id":"job-b","title":null}'])
+        ->and(ExpectedCall::fromValue(['tool' => 'hold', 'input' => ['a' => ['b' => ['fixture' => 'jobs.0']]]])->describe())->toBe('hold {"a":{"b":{"fixture":"jobs.0"}}}');
+});
+
+it('odkaz na seed ve špatném tvaru se odmítne při načtení, odkaz na nezaložený agregát je chyba běhu', function () {
+    $seeds = new Seeds;
+    $seeds->add('jobs', 'job-a');
+    $call = fn (mixed $reference) => Trajectory::fromValue(['calls' => [['tool' => 'hold', 'input' => ['job_id' => ['fixture' => $reference]]]]]);
+
+    expect(fn () => $call('jobs'))->toThrow(InvalidArgumentException::class, '`trajectory.calls.input.job_id`: odkaz na seed má tvar')
+        ->and(fn () => $call('jobs.x'))->toThrow(InvalidArgumentException::class, 'odkaz na seed má tvar')
+        ->and(fn () => $call('.0'))->toThrow(InvalidArgumentException::class, 'odkaz na seed má tvar')
+        ->and(fn () => $call(0))->toThrow(InvalidArgumentException::class, 'odkaz na seed má tvar')
+        ->and(fn () => $call('jobs.1')->failures([], $seeds))->toThrow(RuntimeException::class, 'Odkaz `{fixture: jobs.1}` v trajektorii míří na agregát, který seed (`fixtures.jobs`) nezaložil.')
+        ->and(fn () => $call('people.0')->failures([], $seeds))->toThrow(RuntimeException::class, '`fixtures.people`')
+        ->and(Trajectory::fromValue(['calls' => [['tool' => 'hold', 'input' => ['job_id' => ['fixture' => 'jobs.0', 'x' => 1]]]]])
+            ->failures([proposedCall('hold', ['job_id' => ['fixture' => 'jobs.0', 'x' => 1]])], $seeds))->toBe([]);
 });

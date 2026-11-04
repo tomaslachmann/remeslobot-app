@@ -1,0 +1,114 @@
+<?php
+
+use App\Domain\Ai\ToolCall;
+use App\Domain\Assistant\AssistantMode;
+use App\Domain\Assistant\AssistantTurn;
+use App\Domain\Assistant\Subjects\Room\RoomTurnSubject;
+use App\Domain\Assistant\Tools\TurnTool;
+use App\Domain\Assistant\Tools\TurnTools;
+use App\Domain\Company\Company;
+use Carbon\CarbonImmutable;
+use Illuminate\Support\Facades\File;
+use Illuminate\Support\Str;
+use Tests\Support\CistaDatabaze;
+use Tests\Support\Firmy;
+use Tests\Support\Rooms;
+
+/*
+ * Nástroje v1 berou místnost z tahu (`subjectId`), žádný argument modelu ji neurčuje (review #440,
+ * kolo 2, S3; dřív úkol pro #345 ve `VerdictCeiling::scopeRefusal()`). Rozsah stropu podle zákazníka
+ * dvě místnosti bez člověka nerozliší, proto model nesmí mít jak jinou místnost pojmenovat:
+ * argumenty nástrojů jsou připnuté, kód nástrojů z argumentů čte jen je a argumenty navíc
+ * (místnost, zpráva, subjekt, zákazník) zákazníka nástroje nezmění.
+ */
+
+uses(CistaDatabaze::class);
+
+/**
+ * Argumenty každého nástroje v1 (cesty vlastností schématu); nový nástroj nebo argument se tu
+ * připíše vědomě. Žádný neurčuje místnost, zprávu, subjekt ani zákazníka; `job_id` určuje zakázku,
+ * jejíhož zákazníka brána porovná se zákazníkem místnosti tahu (`TurnTool::person()`).
+ */
+const TOOL_ARGUMENTS = [
+    'ask_tradesman' => ['options', 'question'],
+    // Čtecí nástroje režimu `tradesman` (#219) čtou jen kalendář řemeslníka, za kterého parťák
+    // jedná; zákazníka (`name`, `person_id`) u `visits` určuje řemeslník svou otázkou.
+    'day_schedule' => ['date'],
+    'free_time' => ['from', 'to'],
+    'hold_appointment' => ['job_id', 'kind', 'parts', 'parts.ends_at', 'parts.starts_at', 'title'],
+    'job_status' => ['job_id'],
+    'month_schedule' => ['month'],
+    'note_from_customer' => ['text'],
+    'open_jobs' => [],
+    'visits' => ['name', 'person_id'],
+    'week_schedule' => ['date'],
+];
+
+/**
+ * Cesty vlastností schématu (`parts.starts_at` = vlastnost položky seznamu `parts`), seřazené.
+ *
+ * @param  array<string, mixed>  $schema
+ * @return list<string>
+ */
+function argumentPaths(array $schema, string $prefix = ''): array
+{
+    $paths = [];
+    foreach ($schema['properties'] ?? [] as $name => $property) {
+        $paths[] = $prefix.$name;
+        array_push($paths, ...argumentPaths($property['items'] ?? $property, $prefix.$name.'.'));
+    }
+    sort($paths);
+
+    return $paths;
+}
+
+function roomTurn(Company $company, string $room): AssistantTurn
+{
+    return new AssistantTurn((string) Str::uuid7(), $company->id, AssistantMode::Customer, RoomTurnSubject::NAME, $room, null, (string) Str::uuid7(), 'test-1', CarbonImmutable::now());
+}
+
+it('argumenty nástrojů v1 jsou připnuté a žádný neurčuje místnost', function () {
+    $tools = app(TurnTools::class)->all();
+    $arguments = array_combine(
+        array_map(fn (TurnTool $tool) => $tool->name(), $tools),
+        array_map(fn (TurnTool $tool) => argumentPaths(json_decode($tool->definition()->parametersSchema, true, flags: JSON_THROW_ON_ERROR)), $tools),
+    );
+    ksort($arguments);
+
+    expect($arguments)->toBe(TOOL_ARGUMENTS);
+});
+
+it('kód nástrojů čte z argumentů modelu jen připnuté argumenty', function () {
+    $read = [];
+    foreach (File::allFiles(app_path('Domain/Assistant/Tools')) as $file) {
+        // Strukturovaný přístup k poli argumentů v kódu (`input['…']`), ne přirozený jazyk.
+        preg_match_all("/input\\['([a-z_]+)'\\]/", $file->getContents(), $matches);
+        array_push($read, ...$matches[1]);
+    }
+    $pinned = array_merge(...array_values(TOOL_ARGUMENTS));
+
+    expect($read)->not->toBe([])
+        ->and(array_values(array_unique(array_diff($read, $pinned))))->toBe([]);
+});
+
+it('argumenty navíc (jiná místnost, zpráva, zákazník) zákazníka nástroje nezmění: je z místnosti tahu', function () {
+    $a = Firmy::vytvor('Hájek instalatérství');
+    $ours = Rooms::sms($a, '+420777123456', 'Dobrý den.');
+    $other = Rooms::sms($a, '+420602111222', 'Dobrý den.');
+    $anonymous = Rooms::sms($a, null, 'Dobrý den.');
+    $foreign = [
+        'room_id' => $other->roomId, 'subject_id' => $other->roomId, 'message_id' => $other->messageId,
+        'customer_id' => $other->senderPersonId, 'person_id' => $other->senderPersonId,
+    ];
+
+    foreach ([$ours, $anonymous] as $room) {
+        $turn = roomTurn($a, (string) $room->roomId);
+        foreach (app(TurnTools::class)->all() as $tool) {
+            $clean = $tool->person(new ToolCall('call_clean', $tool->name(), '{}'), $turn);
+            $withForeign = $tool->person(new ToolCall('call_foreign', $tool->name(), json_encode($foreign, JSON_THROW_ON_ERROR)), $turn);
+
+            expect($withForeign)->toBe($clean, $tool->name())
+                ->and($clean)->toBeIn([null, $room->senderPersonId]);
+        }
+    }
+});

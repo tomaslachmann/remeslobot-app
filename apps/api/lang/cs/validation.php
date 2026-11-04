@@ -222,9 +222,12 @@ return [
         'date' => 'datum',
         'after_seq' => 'pořadí posledního záznamu',
         'limit' => 'počet záznamů',
+        'job_id' => 'zakázka',
+        'before_id' => 'zpráva, před kterou číst',
         'text' => 'text',
         'seq' => 'pořadí viděného záznamu',
         'answer' => 'odpověď',
+        'channel' => 'kanál',
         'Idempotency-Key' => 'klíč požadavku',
     ],
 ];

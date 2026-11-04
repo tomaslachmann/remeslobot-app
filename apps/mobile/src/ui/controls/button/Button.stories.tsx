@@ -1,6 +1,6 @@
 import type { Meta, StoryObj } from '@storybook/react-native';
 import { controlSizes, type ControlSize } from '../../theme';
-import { StoryPage, StorySection } from '../stories/StorySection';
+import { StoryPage, StorySection } from '../../stories/StorySection';
 import { Button } from './Button';
 
 const meta = { title: 'Ovládání/Tlačítko', component: Button, args: { label: 'Pošli za mě', onPress: () => undefined } } satisfies Meta<

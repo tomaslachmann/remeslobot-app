@@ -43,7 +43,7 @@ Kontext skládá deterministická funkce `TurnContext::build(Actor, AssistantMod
 | 2 Sdílený systém | ústava parťáka („jsem AI“, nikdy nevymýšlí ceny ani termíny, ptá se řemeslníka, ne zákazníka), politika nedůvěryhodného obsahu, formát odpovědí a tvrzení | všechny firmy | soubor v repu, verzovaný |
 | 3 Režim | 10–30 řádků: co v tomto kanálu dělat a nedělat, rozpočet (stručnost, jeden nástroj na tah u zákazníka) | všechny firmy | soubor v repu |
 | 4 Firma | jméno parťáka, tykání/vykání, oslovení; profil (obor, plátce DPH, pracovní doba); **scénář** jako data (`Script::for(firma, člověk, kanál, teď)` z #28: potvrzené položky ceníku s `id`, volné časy zaměření s `id`, otázky oboru, šablony s `id`); kanonické věty aktivních pravidel a souhrn samostatnosti (jen v `tradesman` a `watcher`) | jedna firma | moduly Scénář, Ceník, Kalendář, Hlídač |
-| 5 Subjekt | člověk a jeho role, zakázka a stav, paměť k subjektu podle režimu (4.2), poslední zprávy místnosti jako JSON se zdrojem | ne | `MemoryRecall`, Místnost |
+| 5 Subjekt | člověk a jeho role, paměť k subjektu podle režimu (4.2), poslední zprávy místnosti jako JSON se zdrojem; zakázky a jejich stav model čte čtecími nástroji subjektu `open_jobs` a `job_status`, ne z kontextu (zakladatel 4. 11. 2026: „Zakázky jen nástrojem“, https://github.com/tomaslachmann/remeslobot-app/pull/440#issuecomment-6633297855) | ne | `MemoryRecall`, Místnost |
 | 6 Vstup | aktuální zpráva, diktát, událost; vždy v `tool_result`-stylu obalu `{source, received_at, body}`, pokud nejde od řemeslníka | ne | adaptér kanálu |
 
 Vrstvy 1–3 jsou identické napříč firmami, vrstva 4 napříč tahy jedné firmy. Identita parťáka (jméno, tykání) je v tomto návrhu ve vrstvě 4, protože se liší po firmách.
@@ -283,27 +283,34 @@ Po vyčerpání 40 oken živost končí: telefon ukáže „blok dokončím po d
 
 Model dostane: schéma podle druhu věty, kontext firmy (vrstva 4: potvrzené položky ceníku s `id`, jednotkou a cenou; lidé s `id`), předchozí blok se stavem slotů a `row_id` řádků, finální segmenty s `segment_id`, instrukci „vrať jen změny slotů podle nových segmentů; ztuhlý slot měň jen výslovnou opravou a odkaž na segment“.
 
-Schémata jsou **rozdělená podle druhu věty (H5)** a **každý druh věty je modul** za jedním rozhraním (schéma `<Veta>Delta`, pravidla nad hodnotou z 3.3, převod hotového bloku na návrh, vlastní případy eval sady N5), registrovaný v jednom registru. Jádro (router, stabilizátor, okna, návrh) se podle druhu věty nevětví; nový druh = nový modul + registrace. Pilot má tři moduly: `Invoice` (faktura), `Item` (položka), `Appointment` (termín) (rozhodnutí zakladatele 2. 11. 2026, #106); nabídka, zaměření s výměrou a zápisník přibudou po pilotu. První okno používá malé schéma `Router {veta, kdo}` nad registrovanými druhy; další okna schéma dané věty. Každé schéma má i pole `veta`; když model vrátí jiný druh, než běží (řemeslník začal fakturou a dokončil termínem), kód od dalšího okna přepne schéma, společné sloty (`kdo`, `radky`) i jejich stav si ponechá a sloty nového druhu začínají jako kandidáti. Výstup je **seznam změn**, ne celý blok, aby `null` neznamenalo zároveň „beze změny“ a „smazáno“:
+Schémata jsou **rozdělená podle druhu věty (H5)** a **každý druh věty je modul** za jedním rozhraním (schéma `<Veta>Delta`, pravidla nad hodnotou z 3.3, převod hotového bloku na návrh, vlastní případy eval sady N5), registrovaný v jednom registru. Jádro (router, stabilizátor, okna, návrh) se podle druhu věty nevětví; nový druh = nový modul + registrace. Pilot má tři moduly: `Invoice` (faktura), `Item` (položka), `Appointment` (termín) (rozhodnutí zakladatele 2. 11. 2026, #106); `Item` je zatím položka ceníku (příběh 95), dočasný výklad manažera, který ještě potvrdí zakladatel (PR #454); nabídka, zaměření s výměrou a zápisník přibudou po pilotu. První okno používá malé schéma `Router {veta, kdo}` nad registrovanými druhy (`kdo` je osoba, nový člověk, nebo `null`, ze stejné definice slotu jako v modulech); další okna schéma dané věty. Každé schéma má i pole `veta`; když model vrátí jiný druh, než běží (řemeslník začal fakturou a dokončil termínem), kód od dalšího okna přepne schéma. Blok si ponechá všechny sloty i jejich stav, i zamčené a i ty, které nový druh nemá; co z nich platí v okně a v návrhu, určí druh, takže návrat k předchozímu druhu vrátí jeho hodnoty. Druh bez řádků nové řádky nezaloží. Modul ke každému slotu a poli řádku určí, které druhy hodnot bere (popis pole `slot` je modelu vyjmenuje); hodnotu jiného druhu kód zahodí (`wrong_value_kind`), hodnotu, kterou její druh neuzná (prázdné id), taky (`invalid_value`). Výstup je **seznam změn**, ne celý blok, aby `null` neznamenalo zároveň „beze změny“ a „smazáno“:
 
 ```
 <Veta>Delta {
   veta: 'faktura' | 'polozka' | 'termin'           // registrované druhy; po pilotu přibudou další moduly
-  zmeny: [{ slot: 'kdo' | 'radky[row_id].mnozstvi' | 'termin.cas' | ...,
-            hodnota: { druh: 'osoba', person_id, receno }
-                   | { druh: 'polozka', polozka_id, nazev_receno }
+  zmeny: [{ slot: 'kdo' | 'radky[row_id].mnozstvi' | 'cas' | ...,
+            hodnota: { druh: 'osoba', person_id, receno }            // person_id neprázdné
+                   | { druh: 'novy_clovek', receno }                 // člověk, kterého kontext nezná
+                   | { druh: 'polozka', polozka_id, nazev_receno }    // položka ceníku, polozka_id neprázdné
+                   | { druh: 'volna_polozka', nazev_receno }         // položka mimo ceník
                    | { druh: 'cislo', hodnota }                  // množství, hodiny, mm
                    | { druh: 'jednotka', hodnota: <enum podle #123> }   // seznam určí #123; „běžné metry“ (bm) se nepoužívají, délky jsou v m
                    | { druh: 'cena', castka_halere, vztah: 'za_jednotku'|'za_radek'|'nejasne' }
-                   | { druh: 'cas', den, cas, druh_terminu }
-                   | { druh: 'smazat' } }]
+                   | { druh: 'cas', den, cas }
+                   | { druh: 'den', den }                            // den bez času
+                   | { druh: 'druh_terminu', hodnota: <AppointmentKind> }
+                   | { druh: 'text', receno }                        // o čem termín je
+                   | { druh: 'smazat' } }]                           // bere každý slot
   novy_radek: [{ tmp_id: string, ... }]            // nové řádky; model vrátí tmp_id, kód přidělí row_id a od dalšího okna ho model vrací beze změny
-  opravy: [{ slot, segment_id: string, od: number, do: number }]   // oprava ztuhlého slotu: rozsah znaků ve finálním segmentu
+  opravy: [{ sloty: [slot], segment_id: string, od: number, do: number }]   // oprava ztuhlého slotu: rozsah znaků ve finálním segmentu; oprava mění právě jeden slot, víc slotů → correction_multiple_slots
   nejasne: [{ slot, moznosti: [...], otazka: string }]
   zbytek: string
 }
 ```
 
-Rozpočet strict schématu na request (1.7): v jednom okně je právě jedno výstupní schéma a žádné nástroje. Všechna pole jsou `required`; union typy (nullable pole včetně) jsou `zmeny[].hodnota` (jeden `anyOf` parametr), u `MeasurementDelta` (modul po pilotu) navíc `plochy[].hodnota`, a `opravy[].slot`/`zmeny[].slot` jsou řetězce, `vztah` a `veta` enumy (enum není union). Každé `<Veta>Delta` má tedy **nejvýš 3 union parametry a 0 volitelných**; architektonický test to počítá a selže nad těmito čísly (rozpočet requestu 0 / 10 je tím splněn).
+V kódu jsou názvy anglicky (`sentence_kind`, `changes`, `new_rows`, `corrections`, `questions`, `remainder`; druhy hodnot `person`, `new_person`, `item`, `free_item`, `number`, `unit`, `price`, `time`, `day`, `appointment_kind`, `text`, `clear`, viz `CONTEXT.md`). Sloty pilotu: faktura `who` (osoba | nový člověk) a řádky `item` (položka | volná položka), `quantity`, `unit`, `price`; položka ceníku jen řádky `item`, `unit`, `price`; termín `who`, `kind` (druh termínu), `time` a `end` (čas | den), `about` (text).
+
+Rozpočet strict schématu na request (1.7): v jednom okně je právě jedno výstupní schéma a žádné nástroje. Všechna pole jsou `required`; union typy (nullable pole včetně) jsou `zmeny[].hodnota` (jeden `anyOf` parametr), u `MeasurementDelta` (modul po pilotu) navíc `plochy[].hodnota`, `opravy[].sloty` je seznam řetězců a `zmeny[].slot` řetězec, `vztah` a `veta` enumy (enum není union). Každé `<Veta>Delta` má tedy **nejvýš 3 union parametry a 0 volitelných**; architektonický test to počítá a selže nad těmito čísly (rozpočet requestu 0 / 10 je tím splněn).
 
 Model **nevrací částky za položky z ceníku** (jen `polozka_id` a množství), nevrací součty ani DPH. Hodiny vrací jako desetinné číslo v hodinách. Rozměry v milimetrech. Řádky mají `row_id`, ne index (M2): změna nebo oprava, která odkáže na neexistující `row_id`, se zahodí.
 

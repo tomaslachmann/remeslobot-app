@@ -30,7 +30,8 @@ use App\Domain\Rooms\RoomMessage;
 use Carbon\CarbonImmutable;
 
 /**
- * Zařadí odchozí zprávu parťáka do místnosti ve stavu `queued` (agregát zpráva, §9.4).
+ * Zařadí odchozí zprávu parťáka, nebo řemeslníka, který píše sám (#180), do místnosti ve stavu
+ * `queued` (agregát zpráva, §9.4).
  * Odešle ji až dispečer po commitu: po konci okna na vrácení (mail a SMS 1 minuta, rozhodnutí
  * zakladatele 3. 11. 2026, bod 1; jinak hned) a u zahajované zprávy po konci tichých hodin.
  * Strop zahajovaných zpráv počítá odeslané zprávy, hlídá ho až převzetí ({@see InitiatedLimit}).
@@ -56,6 +57,8 @@ final readonly class QueueMessage implements Action, ConcernsCustomer, ConfirmUn
         public ?string $template = null,
         public ?string $proposalId = null,
         public ?string $approvedBy = null,
+        /** Za koho zpráva mluví: parťák, nebo řemeslník, který píše sám (#180). */
+        public AuthorKind $author = AuthorKind::Assistant,
     ) {}
 
     public function customerId(): ?string
@@ -85,7 +88,7 @@ final readonly class QueueMessage implements Action, ConcernsCustomer, ConfirmUn
         $message = RoomMessage::query()->create([
             'room_id' => $room->id,
             'direction' => MessageDirection::Outbound,
-            'author_kind' => AuthorKind::Assistant,
+            'author_kind' => $this->author,
             'channel' => app(Channels::class)->get($this->channel)->name(),
             'body' => $this->body,
             'reply_to_id' => $this->replyToId,

@@ -21,4 +21,10 @@ final readonly class SlotQuestion implements SlotEntry
     {
         return new self($slot, $this->text, $this->options);
     }
+
+    /** @param  list<SlotValue>  $options */
+    public function withOptions(array $options): self
+    {
+        return new self($this->slot, $this->text, $options);
+    }
 }

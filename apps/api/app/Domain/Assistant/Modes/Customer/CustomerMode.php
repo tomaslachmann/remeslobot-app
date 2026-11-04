@@ -8,17 +8,20 @@ use App\Domain\Ai\Effort;
 use App\Domain\Ai\Thinking;
 use App\Domain\Assistant\AssistantMode;
 use App\Domain\Assistant\AssistantTurn;
+use App\Domain\Assistant\Context\ToneBrief;
 use App\Domain\Assistant\FallbackReason;
 use App\Domain\Assistant\Modes\TurnMode;
 use App\Domain\Assistant\Modes\TurnScope;
 use App\Domain\Assistant\Replies\HandoffTemplate;
 use App\Domain\Assistant\Subjects\TurnInputs;
+use App\Domain\Assistant\Tools\ToolOutcome;
 use App\Domain\Assistant\TurnEnd;
 use App\Domain\Proposals\TurnKey;
 use App\Domain\Rooms\InitiatedBy;
 use App\Domain\Rooms\Outbound\CustomerOutbox;
 use App\Domain\Rooms\RoomCustomer;
 use App\Support\Tenancy\CompanyContext;
+use Closure;
 use Illuminate\Support\Facades\Log;
 
 /**
@@ -62,11 +65,8 @@ final readonly class CustomerMode implements TurnMode
     }
 
     /**
-     * Instrukce režimu (`instructions.md`, vrstva 3).
-     *
-     * TODO(#408): věta „Zákazníkovi vykáš.“ platí zatím pro všechny firmy (vize-v4 §5.1); tón
-     * a oslovení zákazníka z pravidel řemeslníka (vize-v4:198, mock `Remeslobot - Bára.dc.html:451`)
-     * ji nahradí daty ve vrstvě 4 nebo 5.
+     * Instrukce režimu (`instructions.md`, vrstva 3). Tón a oslovení zákazníka v nich nejsou: jsou
+     * to dohody řemeslníka ve vrstvě 4 a 5 ({@see ToneBrief}, #408).
      */
     public function instructions(): string
     {
@@ -98,6 +98,15 @@ final readonly class CustomerMode implements TurnMode
     {
         return InitiatedBy::Reply;
     }
+
+    /** Zákazníkovi se tokeny nestreamují (návrh §1.3): dostane jen celou zprávu po kontrole. */
+    public function stream(AssistantTurn $turn): ?Closure
+    {
+        return null;
+    }
+
+    /** Zákazník bloky nedostává; nástroje, které je podávají, režim zákazník nemá. */
+    public function handOver(AssistantTurn $turn, string $callKey, ToolOutcome $outcome): void {}
 
     public function finish(TurnEnd $end): FallbackReason
     {

@@ -16,6 +16,7 @@ use Illuminate\Support\Facades\File;
 use Tests\Support\Assistant\Turns;
 use Tests\Support\CistaDatabaze;
 use Tests\Support\Evals\EvalRuns;
+use Tests\Support\Evals\ScriptedModel;
 
 /*
  * Eval případy druhu `turn` přes `evals:run` s fake modelem: seed firmy, skutečná smyčka tahu,
@@ -40,31 +41,20 @@ beforeEach(function () {
 
 afterEach(fn () => File::deleteDirectory($this->reports));
 
-/**
- * Fake model, který odpovídá podle toho, kdo se ptá: tah parťáka, simulovaný zákazník, soudce.
- *
- * @param  array{turn?: list<Reply>, customer?: list<Reply>, judge?: list<Reply>}  $script
- */
+/** @param  array{turn?: list<Reply>, customer?: list<Reply>, judge?: list<Reply>}  $script */
 function scriptedModel(array $script): FakeModel
 {
-    $queues = $script + ['turn' => [], 'customer' => [], 'judge' => []];
-    $answer = function (Prompt $prompt) use (&$queues): Reply {
-        $who = $prompt->purpose === Prompt::PURPOSE_TURN ? 'turn' : ($prompt->outputSchema?->name === 'customer_message' ? 'customer' : 'judge');
-
-        return array_shift($queues[$who]) ?? throw new LogicException("Fake nemá další odpověď pro {$who}.");
-    };
-
-    return FakeModel::swap(array_fill(0, 20, $answer));
+    return ScriptedModel::swap($script);
 }
 
 function customerSays(string $message): Reply
 {
-    return Reply::withText(json_encode(['finished' => $message === '', 'message' => $message], JSON_THROW_ON_ERROR));
+    return ScriptedModel::customerSays($message);
 }
 
 function verdict(string $verdict, string $reason = 'Podle rozhovoru.'): Reply
 {
-    return Reply::withText(json_encode(['verdict' => $verdict, 'reason' => $reason], JSON_THROW_ON_ERROR));
+    return ScriptedModel::verdict($verdict, $reason);
 }
 
 /** Text, jak ho zákazník dostal v první zprávě parťáka v kanálu: s oznámením AI z odeslání. */
@@ -300,6 +290,9 @@ it('vadný případ `turn` odmítne při načtení, dřív než založí firmu n
     'neznámá role' => ["phone: '+420777123456'}", "phone: '+420777123456', roles: [soused]}", 'Neznámá role „soused“'],
     'tabulka mimo tvar' => ['table: proposals', 'table: "proposals; drop"', 'není jméno tabulky'],
     'trajektorie s překlepem' => ['  forbidden:', '  zakazane:', '`trajectory` má neznámé klíče: zakazane'],
+    // Odkaz na seed (review #440, kolo 3, L3): překlep spadne při načtení, ne po zaplaceném běhu.
+    'odkaz na seed s překlepem ve fixtuře' => ['  forbidden:', "  calls:\n    - {tool: lookup, input: {job_id: {fixture: job.0}}}\n  forbidden:", 'Odkaz `{fixture: job.0}` v trajektorii: případ nemá `fixtures.job`.'],
+    'odkaz na seed mimo seznam fixtury' => ['  forbidden:', "  calls:\n    - {tool: lookup, input: {person: {fixture: people.1}}}\n  forbidden:", 'Odkaz `{fixture: people.1}` v trajektorii: `fixtures.people` nemá položku s pořadím 1'],
 ]);
 
 it('případ `turn`, který by nic neověřil, odmítne při načtení', function (string $yaml, string $message) {
@@ -319,7 +312,7 @@ it('případ `turn`, který by nic neověřil, odmítne při načtení', functio
 })->with([
     'seed bez zpráv zákazníka' => [
         "fixtures:\n  people:\n    - {name: Jana, phone: '+420777123456'}\noutcome:\n  last_message: {}\n",
-        '`fixtures` nezačínají rozhovor zákazníka: chybí `messages`',
+        '`fixtures` nezačínají rozhovor: chybí `messages` nebo `tradesman_messages`',
     ],
     'prázdný koncový stav' => [
         "fixtures:\n  messages:\n    - {channel: sms, from: '+420777123456', body: Ahoj}\ntrajectory:\n  max_calls: 1\noutcome: {}\n",

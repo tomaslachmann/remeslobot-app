@@ -103,8 +103,15 @@ test('nástroje parťáka aktéra nestaví a strop verdiktu nemění', function 
     }, ARRAY_FILTER_USE_KEY);
     $violations = array_keys(array_filter($tools, fn (string $code) => array_filter(toolActorRules(), fn (string $rule) => preg_match($rule, PhpFiles::withoutComments($code)) === 1) !== []));
 
-    // Nástroj z `tests/Support` hlídá, že změna kořenů v `PhpFiles::PSR4` nástroje z testů tiše nevyřadí (L5).
-    expect(array_keys($tools))->toContain('app/Domain/Assistant/Tools/AskTradesman/AskTradesmanTool.php', 'app/Domain/Assistant/Tools/NoteFromCustomer/NoteFromCustomerTool.php', 'tests/Support/Assistant/MarkedQuestionTool.php')
+    // Nástroj z `tests/Support` hlídá, že změna kořenů v `PhpFiles::PSR4` nástroje z testů tiše nevyřadí (L5);
+    // `InheritedQuestionTool` značku jen dědí a v souboru nemá text `implements`, takže vrácení předfiltru
+    // textem test shodí (review #436 kolo 2 L1).
+    expect(array_keys($tools))->toContain(
+        'app/Domain/Assistant/Tools/AskTradesman/AskTradesmanTool.php',
+        'app/Domain/Assistant/Tools/NoteFromCustomer/NoteFromCustomerTool.php',
+        'tests/Support/Assistant/MarkedQuestionTool.php',
+        'tests/Support/Assistant/InheritedQuestionTool.php',
+    )
         ->and($violations)->toBe([]);
 });
 

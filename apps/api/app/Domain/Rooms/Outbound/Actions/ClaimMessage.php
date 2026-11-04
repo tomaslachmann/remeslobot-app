@@ -11,6 +11,7 @@ use App\Domain\Actions\LockedAggregate;
 use App\Domain\Actions\Risk\ConfirmUntilGranted\ConfirmUntilGranted;
 use App\Domain\Company\Company;
 use App\Domain\Company\Persona\AssistantPersonas;
+use App\Domain\Rooms\AuthorKind;
 use App\Domain\Rooms\Channels\Channel;
 use App\Domain\Rooms\Channels\Channels;
 use App\Domain\Rooms\Internal\RoomRecords;
@@ -52,8 +53,9 @@ use LogicException;
  * - strop zahajovaných zpráv ({@see InitiatedLimit}): počítá odeslané a den podle odeslání,
  *   nad stropem se zpráva stáhne a řemeslník dostane otázku;
  * - oznámení AI (ADR 0033): když zákazníkovi v kanálu ještě žádná zpráva parťáka neodešla,
- *   zpráva jím začne. Rozhoduje se až tady, ne při zařazení, takže ho neztratí vrácená ani
- *   stažená dřívější zpráva; zámek místnosti řadí převzetí zpráv jedné místnosti za sebou.
+ *   zpráva parťáka jím začne (zpráva, kterou řemeslník napsal sám, ne). Rozhoduje se až tady,
+ *   ne při zařazení, takže ho neztratí vrácená ani stažená dřívější zpráva; zámek místnosti
+ *   řadí převzetí zpráv jedné místnosti za sebou.
  *
  * Zprávu, kterou mezitím někdo vrátil nebo vzal, nechá být. Výsledek `outcome`:
  * `dispatching`, `held`, `withdrawn` (s `reason` a `ask`: modul otázky řemeslníkovi, nebo `null`),
@@ -116,8 +118,10 @@ final readonly class ClaimMessage implements Action, ConcernsCustomer, ConfirmUn
         if (app(InitiatedLimit::class)->reached($message, $today)) {
             return $this->withdraw($context, $message, InitiatedLimit::REASON, LimitQuestion::NAME, $today);
         }
-        // Opakovaný pokus (`resend_message`) už oznámení nese, podruhé se nepřidá.
-        $disclose = ! $message->ai_disclosure && ! app(RoomTimeline::class)->assistantReached($message->room_id, $message->channel);
+        // Opakovaný pokus (`resend_message`) už oznámení nese, podruhé se nepřidá. Zpráva, kterou
+        // řemeslník napsal sám, odejde beze změny (#180): oznámení AI patří jen zprávě parťáka.
+        $disclose = $message->author_kind === AuthorKind::Assistant && ! $message->ai_disclosure
+            && ! app(RoomTimeline::class)->assistantReached($message->room_id, $message->channel);
         StatusChange::apply($context, $message, OutboundStatus::Dispatching, [
             'local_date' => $today,
             ...($disclose ? [

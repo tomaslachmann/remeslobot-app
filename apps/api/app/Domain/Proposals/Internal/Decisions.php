@@ -10,7 +10,9 @@ use App\Domain\Proposals\Events\ProposalAnswered;
 use App\Domain\Proposals\Events\ProposalWithdrawn;
 use App\Domain\Proposals\Proposal;
 use App\Domain\Proposals\ProposalStatus;
+use App\Domain\Proposals\Subjects\ProposalSubjects;
 use App\Domain\Proposals\Types\ProposalTypes;
+use Illuminate\Database\Eloquent\ModelNotFoundException;
 use Illuminate\Support\Facades\DB;
 
 /**
@@ -29,7 +31,7 @@ final class Decisions
     public static function answer(ActionContext $context, string $proposalId, array $answer, ?string $signedHash, ?string $signature): array
     {
         self::actor($context, ActorKind::Tradesman, 'answer_by_tradesman', 'Na návrh odpovídá jen řemeslník.');
-        $proposal = AggregateLookup::find(Proposal::class, $proposalId);
+        $proposal = self::load($context, $proposalId);
         $accepted = app(ProposalTypes::class)->get($proposal->type)->answer($proposal, $answer);
 
         if ($proposal->requires_signature && $accepted->binding && $signature === null) {
@@ -60,7 +62,7 @@ final class Decisions
     public static function withdraw(ActionContext $context, string $proposalId, ProposalStatus $from, ActorKind $by): array
     {
         self::actor($context, $by, 'withdraw_not_allowed', 'Tento návrh teď takhle stáhnout nejde.');
-        $proposal = AggregateLookup::find(Proposal::class, $proposalId);
+        $proposal = self::load($context, $proposalId);
         self::decide($proposal, [$from], ProposalStatus::Withdrawn, ['withdrawn_at' => now()]);
         $context->record(ProposalWithdrawn::class, $proposal->id);
 
@@ -106,5 +108,22 @@ final class Decisions
                 ? new Rejection('withdraw_not_allowed', 'Tento návrh teď takhle stáhnout nejde.', ['status' => $current->value])
                 : new Rejection('already_decided', 'Už vyřízeno.', ['status' => $current->value]);
         }
+    }
+
+    /**
+     * Návrh, o kterém aktér rozhoduje. Návrh soukromého subjektu (rozhovor jiného uživatele, #219)
+     * řemeslník nevidí: 404 jako cizí návrh, nic neprozradí.
+     *
+     * @throws ModelNotFoundException
+     */
+    private static function load(ActionContext $context, string $proposalId): Proposal
+    {
+        $proposal = AggregateLookup::find(Proposal::class, $proposalId);
+
+        if ($context->actor->kind === ActorKind::Tradesman && ! app(ProposalSubjects::class)->visibleTo($proposal->subject_type, $proposal->subject_id, $context->actor->id)) {
+            throw (new ModelNotFoundException)->setModel(Proposal::class, [$proposalId]);
+        }
+
+        return $proposal;
     }
 }

@@ -1,8 +1,8 @@
 import type { IconName } from '../../icon/icons';
-import { colors, iconButtonSizes, type FillColor, type TextColor } from '../../theme';
+import { colors, iconButtonSizes, type EmberColor, type FillColor, type TextColor } from '../../theme';
 
 /** Kruh kolem tlačítka: barva a šířka (nahrávání má Žár na 20 %). */
-export type IconButtonHalo = { readonly fill: FillColor; readonly width: number };
+export type IconButtonHalo = { readonly fill: FillColor | EmberColor; readonly width: number };
 
 /** Druh ikonového tlačítka: kruh, ikona, barvy a popisek pro čtečku. */
 export type IconButtonKind = {
@@ -11,14 +11,16 @@ export type IconButtonKind = {
   readonly icon: IconName;
   /** Popisek pro čtečku; tlačítko nemá viditelný text. */
   readonly label: string;
-  readonly background: FillColor;
-  readonly pressedBackground: FillColor;
+  /** Podklad; Žár (`EmberColor`) smí jen tlačítko nahrávání, vykreslí ho `emberPlaces.recordButton`. */
+  readonly background: FillColor | EmberColor;
+  readonly pressedBackground: FillColor | EmberColor;
   readonly tint: TextColor;
   readonly halo: IconButtonHalo | null;
 };
 
 /**
- * Registr ikonových tlačítek z návrhu („Ikonová · mikrofon 52, zpět 44, zavřít 44“).
+ * Registr ikonových tlačítek z návrhu („Ikonová · mikrofon 52, zpět 44, zavřít 44“, lišta
+ * „Zeptej se Báry“).
  * Nahrávání je Bára, která poslouchá, proto jako jediné smí mít Žár (8a). Stisk návrh
  * nekreslí; podklad ztmavne jako u primary a secondary. Nový druh = nový záznam.
  */
@@ -43,6 +45,36 @@ export const iconButtonKinds = {
     pressedBackground: colors.bara.ember,
     tint: colors.text.onInk,
     halo: { fill: colors.bara.ember, width: iconButtonSizes.recording.halo },
+  },
+  /** Mikrofon vedle pole, do kterého píšeš: ustoupí na plochu (návrh 12a „Píšeš“). */
+  microphoneQuiet: {
+    ...iconButtonSizes.microphone,
+    icon: 'microphone',
+    label: 'Mluvit',
+    background: colors.fill.surface,
+    pressedBackground: colors.fill.surfacePressed,
+    tint: colors.text.ink,
+    halo: null,
+  },
+  /** Odeslat vedle lišty při nahrávání (návrh „Hlas · nahrávání“). */
+  send: {
+    ...iconButtonSizes.send,
+    icon: 'arrowUp',
+    label: 'Odeslat',
+    background: colors.fill.ink,
+    pressedBackground: colors.fill.inkPressed,
+    tint: colors.text.onInk,
+    halo: null,
+  },
+  /** Odeslat v poli, když píšeš (návrh 12a „Píšeš“). */
+  sendInline: {
+    ...iconButtonSizes.sendInline,
+    icon: 'arrowUp',
+    label: 'Odeslat',
+    background: colors.fill.ink,
+    pressedBackground: colors.fill.inkPressed,
+    tint: colors.text.onInk,
+    halo: null,
   },
   back: {
     ...iconButtonSizes.back,

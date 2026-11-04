@@ -1,6 +1,6 @@
 import { colors } from './colors';
 import type { ColorPair } from './pair';
-import { peopleColors, peopleHues } from './people';
+import { peopleColors, peopleHues, peopleSoftFills } from './people';
 
 /** Text a podklad, na kterém stojí, s názvem pro test a příběh. */
 export type TextPair = ColorPair & { readonly name: string };
@@ -11,14 +11,15 @@ type FillName = keyof typeof colors.fill;
 /**
  * Podklady, na kterých smí stát každá barva textu. Typ vyžaduje záznam pro každou barvu
  * z `colors.text`, takže nová barva textu bez ověřeného kontrastu neprojde typovou kontrolou.
- * Šedá na Ploše tu není: má jen 4.4 : 1, popisky proto stojí na Papíru.
+ * Šedá na Ploše tu není: má jen 4.4 : 1, popisky proto stojí na Papíru a nápověda na Ploše
+ * (lišta „Zeptej se Báry“) je měkkým inkoustem.
  */
 const textBackgrounds = {
   ink: ['paper', 'surface', 'surfaceSoft'],
-  inkSoft: ['paper'],
+  inkSoft: ['paper', 'surface'],
   gray: ['paper', 'surfaceSoft'],
   onInk: ['ink', 'inkPressed'],
-  emberDark: ['paper'],
+  onInkSoft: ['ink'],
 } as const satisfies { readonly [Name in TextName]: readonly FillName[] };
 
 /**
@@ -33,5 +34,9 @@ export const textPairs: readonly TextPair[] = [
     { ...pair, name: `stav ${status} na svém podkladu` },
     { ...pair, name: `stav ${status} na papíru`, background: colors.fill.paper },
   ]),
+  { name: 'ink na podkladu stavu attention', foreground: colors.text.ink, background: colors.status.attention.background },
   ...peopleColors.map((pair, index) => ({ ...pair, name: `člověk ${peopleHues[index]}° na svém podkladu` })),
+  ...peopleColors.map((pair, index) => ({ ...pair, background: colors.fill.paper, name: `jméno člověka ${peopleHues[index]}° na papíru (popisek v místnosti)` })),
+  ...peopleSoftFills.map((background, index) => ({ foreground: colors.text.ink, background, name: `inkoust na světlém podkladu člověka ${peopleHues[index]}°` })),
+  ...Object.entries(colors.category).map(([category, pair]) => ({ ...pair, name: `kategorie ${category} na svém podkladu` })),
 ];

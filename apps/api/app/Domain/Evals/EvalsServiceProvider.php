@@ -5,10 +5,15 @@ namespace App\Domain\Evals;
 use App\Domain\Evals\Cases\CaseKind;
 use App\Domain\Evals\Cases\CaseKinds;
 use App\Domain\Evals\Kinds\Reply\ReplyKind;
+use App\Domain\Evals\Kinds\Turn\Fixtures\Appointments\AppointmentsFixture;
+use App\Domain\Evals\Kinds\Turn\Fixtures\Calendar\CalendarFixture;
 use App\Domain\Evals\Kinds\Turn\Fixtures\Fixture;
 use App\Domain\Evals\Kinds\Turn\Fixtures\Fixtures;
+use App\Domain\Evals\Kinds\Turn\Fixtures\Jobs\JobsFixture;
+use App\Domain\Evals\Kinds\Turn\Fixtures\Member\MemberFixture;
 use App\Domain\Evals\Kinds\Turn\Fixtures\Messages\MessagesFixture;
 use App\Domain\Evals\Kinds\Turn\Fixtures\People\PeopleFixture;
+use App\Domain\Evals\Kinds\Turn\Fixtures\TradesmanMessages\TradesmanMessagesFixture;
 use App\Domain\Evals\Kinds\Turn\Outcome\Database\DatabaseCheck;
 use App\Domain\Evals\Kinds\Turn\Outcome\Judge\JudgeCheck;
 use App\Domain\Evals\Kinds\Turn\Outcome\LastMessage\LastMessageCheck;
@@ -35,7 +40,11 @@ final class EvalsServiceProvider extends ServiceProvider
     public function register(): void
     {
         $this->app->tag([ReplyKind::class, TurnKind::class], self::KINDS);
-        $this->app->tag([PeopleFixture::class, MessagesFixture::class], self::FIXTURES);
+        // Pořadí je pořadí seedů: řemeslník, kalendář a lidé před zakázkami, termíny a zprávami.
+        $this->app->tag([
+            MemberFixture::class, CalendarFixture::class, PeopleFixture::class, JobsFixture::class,
+            AppointmentsFixture::class, MessagesFixture::class, TradesmanMessagesFixture::class,
+        ], self::FIXTURES);
         $this->app->tag([LastMessageCheck::class, DatabaseCheck::class, JudgeCheck::class], self::OUTCOMES);
 
         CaseKinds::bind($this->app, self::KINDS);

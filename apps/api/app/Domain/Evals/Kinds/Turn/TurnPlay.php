@@ -6,7 +6,6 @@ use App\Domain\Ai\Prompt;
 use App\Domain\Ai\Reply;
 use App\Domain\Ai\ToolCall;
 use App\Domain\Assistant\AssistantTurns;
-use App\Domain\Assistant\Subjects\Room\RoomTurnSubject;
 use App\Domain\Evals\Kinds\Turn\Background\BackgroundWork;
 use App\Domain\Evals\Kinds\Turn\Customer\SimulatedCustomer;
 use App\Domain\Evals\Kinds\Turn\World\TurnWorld;
@@ -18,8 +17,8 @@ use RuntimeException;
 use Throwable;
 
 /**
- * Jeden běh případu `turn`: nová firma se seedem, tahy parťáka nad místností zákazníka tak, jak
- * je pouští job (`AssistantTurns::run`, dokud zůstávají nezodpovězené zprávy), a se simulovaným
+ * Jeden běh případu `turn`: nová firma se seedem, tahy parťáka nad subjektem, který seed otevřel
+ * (místnost zákazníka, rozhovor řemeslníka; {@see TurnWorld::subject()}), tak, jak je pouští job (`AssistantTurns::run`, dokud zůstávají nezodpovězené zprávy), a se simulovaným
  * zákazníkem další kola. Pak trajektorie z odpovědí modelu v tazích a kontroly koncového stavu.
  *
  * Tahy běží synchronně v procesu evalu; spouštěč tahů z logu událostí ani fronta se nepoužijí
@@ -70,7 +69,7 @@ final readonly class TurnPlay
         $turns = $calls->replies(Prompt::PURPOSE_TURN);
         $toolCalls = array_merge(...array_map(fn (Reply $reply) => $reply->toolCalls(), $turns));
         $failures = $turns === [] ? ['neproběhl žádný tah parťáka (přišly zprávy kanálem režimu?)'] : [];
-        array_push($failures, ...$case->trajectory->failures($toolCalls));
+        array_push($failures, ...$case->trajectory->failures($toolCalls, $world->seeds));
         foreach ($case->outcome as $check) {
             array_push($failures, ...$check($world));
         }
@@ -103,13 +102,14 @@ final readonly class TurnPlay
         return $written;
     }
 
-    /** Tahy nad místností, dokud v ní zůstávají nezodpovězené zprávy, a po nich práce na pozadí. */
+    /** Tahy nad subjektem, dokud v něm zůstávají nezodpovězené zprávy, a po nich práce na pozadí. */
     private function settle(TurnCase $case, TurnWorld $world): void
     {
         // Sestaví se až teď: moduly tahu i model jsou z konfigurace v tu chvíli.
         $turns = $this->container->make(AssistantTurns::class);
+        $subject = $world->subject();
 
-        for ($turn = 1; $turns->run($world->companyId, RoomTurnSubject::NAME, $world->room(), $case->mode); $turn++) {
+        for ($turn = 1; $turns->run($world->companyId, $subject->type(), $subject->id(), $case->mode); $turn++) {
             if ($turn >= self::MAX_TURNS_PER_MESSAGE) {
                 throw new RuntimeException(sprintf('Po %d tazích pořád čekají nezodpovězené zprávy.', $turn));
             }

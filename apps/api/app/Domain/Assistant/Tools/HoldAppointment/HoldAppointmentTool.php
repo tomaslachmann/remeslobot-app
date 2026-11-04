@@ -5,6 +5,7 @@ namespace App\Domain\Assistant\Tools\HoldAppointment;
 use App\Domain\Actions\Actions;
 use App\Domain\Actions\Rejection;
 use App\Domain\Actions\Result;
+use App\Domain\Ai\Schemas\StrictSchema;
 use App\Domain\Ai\Tool;
 use App\Domain\Ai\ToolCall;
 use App\Domain\Appointments\Actions\HoldAppointment;
@@ -18,6 +19,7 @@ use App\Domain\Appointments\Questions\CollisionQuestions;
 use App\Domain\Assistant\AssistantMode;
 use App\Domain\Assistant\AssistantTurn;
 use App\Domain\Assistant\Tools\Deferral;
+use App\Domain\Assistant\Tools\JobPerson;
 use App\Domain\Assistant\Tools\ToolOutcome;
 use App\Domain\Assistant\Tools\ToolRun;
 use App\Domain\Assistant\Tools\TurnQuestion;
@@ -26,12 +28,9 @@ use App\Domain\Calendar\AppointmentState;
 use App\Domain\Company\Company;
 use App\Domain\Company\Persona\AssistantPersonas;
 use App\Domain\Jobs\Actions\OpenEnquiry;
-use App\Domain\Jobs\Job;
 use App\Domain\Proposals\TurnKey;
 use App\Domain\Proposals\Types\Question\Contents\AppointmentRequest\RequestContent;
-use App\Domain\Rooms\RoomCustomer;
 use App\Support\Tenancy\CompanyContext;
-use Illuminate\Support\Str;
 use LogicException;
 
 /**
@@ -58,15 +57,16 @@ use LogicException;
  * takže založenou poptávku nejde vrátit spolu s termínem a zavřít ji by znamenalo vymyslet jí stav
  * a důvod. Řemeslník ji uvidí v předání tahu (žádná otázka ho nenahradila). Model dostane
  * `new_enquiry_job_id`, takže další pokus v tahu ji použije místo druhé poptávky; ke které zakázce
- * žádost patří, posuzuje model (G5), kód to nehádá.
+ * žádost patří, posuzuje model (G5) podle zakázek z nástroje `open_jobs` (kontext tahu je nenese,
+ * zakladatel 4. 11. 2026: „Zakázky jen nástrojem“), kód to nehádá.
  *
  * Srážky a čas, který podržet nejde: nástroj vrátí modelu fakta s volnými časy po lhůtě
  * ({@see AlternativeSlots}) a model je zákazníkovi nabídne; žádná nová pravidla (#345).
  *
- * TODO(#217): případ v eval sadě (trajektorie volání `hold_appointment`), až runner trajektorie umí;
- * mimo jiné, že parťák termín podrží, i když instrukce zákaznického režimu říkají „Co není ve scénáři
- * (cena, termín, sleva, reklamace, slib), předáš řemeslníkovi.“ (věta jde proti nástroji podržení;
- * instrukce mění #404).
+ * TODO(#444): kdy čas podržet a kdy předat řemeslníkovi, posoudí model podle kontextu, kalendáře
+ * a dohod řemeslníka; instrukce zákaznického režimu zatím říká „Co není ve scénáři (cena, termín,
+ * sleva, reklamace, slib), předáš řemeslníkovi.“ (věta jde proti nástroji podržení). Eval případ
+ * `termin-k-zakazce` proto o podržení žádá výslovně; přirozenou zprávu zákazníka přinese #444.
  * TODO(#214): termín, který domluví parťák, zákazník zatím dostane jen přes předání řemeslníkovi.
  */
 final readonly class HoldAppointmentTool implements TurnTool
@@ -88,15 +88,15 @@ final readonly class HoldAppointmentTool implements TurnTool
 
     public function definition(): Tool
     {
-        $time = '{"type":"string","description":"ISO 8601 s posunem, např. 2026-11-10T09:00:00+01:00."}';
-        $schema = '{"type":"object","additionalProperties":false,"required":["kind","parts","job_id","title"],"properties":{'
-            .'"kind":{"type":"string","enum":'.json_encode($this->kinds->names(), JSON_THROW_ON_ERROR).',"description":"Druh termínu."},'
-            .'"parts":{"type":"array","description":"Části termínu po sobě; zaměření má jednu.","items":{"type":"object","additionalProperties":false,"required":["starts_at","ends_at"],"properties":{"starts_at":'.$time.',"ends_at":'.$time.'}}},'
-            .'"job_id":{"type":["string","null"],"description":"ID otevřené zakázky zákazníka z open_jobs (nebo new_enquiry_job_id z výsledku tohoto nástroje v tahu), ke které žádost patří; null = nová poptávka."},'
-            .'"title":{"type":["string","null"],"description":"Krátký název nové poptávky (co zákazník chce); u otevřené zakázky null."}'
-            .'}}';
+        $time = ['type' => 'string', 'description' => 'ISO 8601 s posunem, např. 2026-11-10T09:00:00+01:00.'];
+        $schema = StrictSchema::object([
+            'kind' => ['type' => 'string', 'enum' => $this->kinds->names(), 'description' => 'Druh termínu.'],
+            'parts' => ['type' => 'array', 'description' => 'Části termínu po sobě; zaměření má jednu.', 'items' => StrictSchema::object(['starts_at' => $time, 'ends_at' => $time])],
+            'job_id' => ['type' => ['string', 'null'], 'description' => 'ID otevřené zakázky zákazníka, ke které žádost patří: nejdřív přečti zakázky nástrojem open_jobs (nebo vezmi new_enquiry_job_id z výsledku tohoto nástroje v tahu). null jen pro žádost, která k žádné otevřené zakázce nepatří: založí novou poptávku.'],
+            'title' => ['type' => ['string', 'null'], 'description' => 'Krátký název nové poptávky (co zákazník chce); u otevřené zakázky null.'],
+        ]);
 
-        return new Tool(self::NAME, 'Podrží zákazníkovi termín z kalendáře. Řemeslník ho potvrdí, nebo je rovnou domluvený, když to výsledek řekne.', $schema, strict: true);
+        return new Tool(self::NAME, 'Podrží zákazníkovi termín z kalendáře. Řemeslník ho potvrdí, nebo je rovnou domluvený, když to výsledek řekne.', json_encode($schema, StrictSchema::JSON_FLAGS), strict: true);
     }
 
     public function riskType(): string
@@ -106,11 +106,7 @@ final readonly class HoldAppointmentTool implements TurnTool
 
     public function person(ToolCall $call, AssistantTurn $turn): ?string
     {
-        $jobId = $call->input['job_id'] ?? null;
-
-        return CompanyContext::run($turn->companyId, fn () => is_string($jobId) && Str::isUuid($jobId)
-            ? (Job::query()->find($jobId)->customer_person_id ?? RoomCustomer::of($turn->subjectId))
-            : RoomCustomer::of($turn->subjectId));
+        return JobPerson::of($call, $turn);
     }
 
     public function defer(ToolCall $call, ToolRun $run): ?Deferral

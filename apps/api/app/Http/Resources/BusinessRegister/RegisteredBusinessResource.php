@@ -28,7 +28,7 @@ final class RegisteredBusinessResource extends JsonResource
             'dic' => $business->dic,
             'vat_payer' => $business->vatPayer,
             'address' => $business->address === null ? null : new BusinessAddressResource($business->address),
-            'legal_form' => $business->legalForm,
+            'legal_form' => $business->legalForm?->value,
             'legal_form_name' => $business->legalFormName,
             'economic_activities' => $business->economicActivities === null ? null : EconomicActivityResource::collection($business->economicActivities),
             'established_on' => $business->establishedOn,

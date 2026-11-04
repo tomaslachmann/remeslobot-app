@@ -5,6 +5,7 @@ namespace App\Domain\Company\Details;
 use App\Domain\BusinessRegister\BusinessAddress;
 use App\Domain\BusinessRegister\EconomicActivity;
 use App\Domain\BusinessRegister\Ico;
+use App\Domain\BusinessRegister\LegalForm;
 use App\Domain\BusinessRegister\RegisteredBusiness;
 
 /**
@@ -22,7 +23,7 @@ final readonly class CompanyDetails
         public ?BusinessAddress $address,
         public DetailsSource $source,
         public ?string $legalFormName = null,
-        public ?string $legalForm = null,
+        public ?LegalForm $legalForm = null,
         public ?array $economicActivities = null,
     ) {}
 

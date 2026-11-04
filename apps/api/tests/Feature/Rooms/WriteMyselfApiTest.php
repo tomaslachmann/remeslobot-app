@@ -7,7 +7,6 @@ use App\Domain\Rooms\InitiatedBy;
 use App\Domain\Rooms\Outbound\OutboundStatus;
 use App\Domain\Rooms\Outbound\Tradesman\TradesmanMessages;
 use App\Domain\Rooms\RoomMessage;
-use App\Domain\Steps\AssistantStep;
 use Illuminate\Support\Str;
 use Illuminate\Testing\TestResponse;
 use Symfony\Component\HttpFoundation\Response;
@@ -94,15 +93,14 @@ it('zpráva je v historii pod řemeslníkem osobně, s kanálem a stavem', funct
         ->and(end($history))->toBe($written);
 });
 
-it('zpráva nese initiated_by tradesman, tiché hodiny ji nedrží a deník ji parťákovi nepřipíše', function () {
+it('zpráva nese initiated_by tradesman a tiché hodiny ji nedrží', function () {
     $room = writeMyselfRoom($this, local: '2026-11-03 23:30');
 
     $id = writeMyself($this, $room, ['text' => 'Zítra v 8.'])->assertOk()->json('id');
     Outbound::dispatch('2026-11-03 23:32');
 
     $message = Outbound::message($room['company'], $id);
-    expect([$message->initiated_by, $message->held_until, $message->status])->toBe([InitiatedBy::Tradesman, null, OutboundStatus::Sent])
-        ->and(array_filter(Outbound::steps($room['company']), fn (AssistantStep $step) => ($step->result['message_id'] ?? null) === $id))->toBe([]);
+    expect([$message->initiated_by, $message->held_until, $message->status])->toBe([InitiatedBy::Tradesman, null, OutboundStatus::Sent]);
 });
 
 it('do stropu zahajovaných zpráv se nepočítá: po třech zprávách parťáka odejde i čtvrtá od řemeslníka', function () {

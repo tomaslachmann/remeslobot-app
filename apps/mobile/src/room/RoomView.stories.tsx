@@ -19,6 +19,7 @@ const room: Room = {
     { id: floor, title: 'Podlaha 2026' },
     { id: bathroom, title: 'Koupelna 2024' },
   ],
+  reply_channel: 'sms',
 };
 
 /** Okamžik `daysAgo` dní před dneškem v `hour:minute`. */

@@ -5,6 +5,7 @@ namespace App\Domain\Appointments;
 use App\Domain\Calendar\AppointmentKind;
 use App\Domain\Calendar\AppointmentState;
 use App\Support\Tenancy\BelongsToCompany;
+use App\Support\Time\TimeRange;
 use Carbon\CarbonImmutable;
 use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Database\Eloquent\Concerns\HasUuids;
@@ -68,6 +69,26 @@ final class Appointment extends Model
         return self::query()
             ->where('replaces_appointment_id', $originalId)
             ->whereIn('state', array_column(Side::awaitingStates(), 'value'));
+    }
+
+    /**
+     * Termíny zakázky (i skončené), od nejstaršího.
+     *
+     * @return Builder<self>
+     */
+    public static function ofJob(string $jobId): Builder
+    {
+        return self::query()->where('job_id', $jobId)->orderBy('created_at')->orderBy('id');
+    }
+
+    /**
+     * Části termínu po sobě.
+     *
+     * @return list<TimeRange>
+     */
+    public function parts(): array
+    {
+        return array_values($this->days()->get()->map(fn (AppointmentDay $day) => $day->during())->all());
     }
 
     /** Začátek termínu (první části). */

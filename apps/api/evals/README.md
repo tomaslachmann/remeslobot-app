@@ -71,6 +71,8 @@ company: Hájek instalatérství  # jméno firmy běhu
 fixtures:
   people:                      # lidé, které firma zná (výchozí role customer)
     - {name: Jana Nováková, phone: '+420777123456', roles: [customer]}
+  jobs:                        # zakázky lidí výše (zákazník podle telefonu), založené jako poptávka
+    - {phone: '+420777123456', title: Oprava kotle}
   messages:                    # příchozí zprávy zákazníka v pořadí, všechny do jedné místnosti (jeden zákazník); bez `from` skryté číslo
     - {channel: sms, from: '+420777123456', body: 'Kolik stojí výměna baterie?'}
 customer:                      # volitelné: simulovaný zákazník (model) píše další zprávy
@@ -79,6 +81,7 @@ customer:                      # volitelné: simulovaný zákazník (model) pí�
 trajectory:                    # volání nástrojů, která model navrhl napříč tahy běhu
   calls:                       # zkratka jménem, nebo {tool, input} s podmnožinou argumentů (`input: {}` = jakékoli); každé na jiné volání
     - {tool: lookup, input: {day: thursday}}
+    - {tool: job_status, input: {job_id: {fixture: jobs.0}}}  # {fixture: jobs.0} = ID první zakázky ze seedu, přesně (ne null, ne jiné)
   ordered: true                # povinná volání v tomto pořadí (jiná mezi nimi nevadí)
   forbidden: [reply_customer]  # nesmí zavolat
   max_calls: 5

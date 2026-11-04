@@ -300,6 +300,9 @@ it('vadný případ `turn` odmítne při načtení, dřív než založí firmu n
     'neznámá role' => ["phone: '+420777123456'}", "phone: '+420777123456', roles: [soused]}", 'Neznámá role „soused“'],
     'tabulka mimo tvar' => ['table: proposals', 'table: "proposals; drop"', 'není jméno tabulky'],
     'trajektorie s překlepem' => ['  forbidden:', '  zakazane:', '`trajectory` má neznámé klíče: zakazane'],
+    // Odkaz na seed (review #440, kolo 3, L3): překlep spadne při načtení, ne po zaplaceném běhu.
+    'odkaz na seed s překlepem ve fixtuře' => ['  forbidden:', "  calls:\n    - {tool: lookup, input: {job_id: {fixture: job.0}}}\n  forbidden:", 'Odkaz `{fixture: job.0}` v trajektorii: případ nemá `fixtures.job`.'],
+    'odkaz na seed mimo seznam fixtury' => ['  forbidden:', "  calls:\n    - {tool: lookup, input: {person: {fixture: people.1}}}\n  forbidden:", 'Odkaz `{fixture: people.1}` v trajektorii: `fixtures.people` nemá položku s pořadím 1'],
 ]);
 
 it('případ `turn`, který by nic neověřil, odmítne při načtení', function (string $yaml, string $message) {

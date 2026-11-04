@@ -27,11 +27,16 @@ final class TurnWorld
     /** @var array{channel: string, from: string|null}|null kudy zákazník psal naposledy */
     private ?array $sender = null;
 
+    /** ID agregátů, které založil seed běhu (odkazy z trajektorie). */
+    public readonly Seeds $seeds;
+
     public function __construct(
         public readonly string $companyId,
         private readonly Inbox $inbox,
         private readonly string $conversationKey,
-    ) {}
+    ) {
+        $this->seeds = new Seeds;
+    }
 
     /**
      * Příchozí zpráva zákazníka. Zpráva, kterou `Inbox` odmítne nebo vyřadí, je chyba případu,

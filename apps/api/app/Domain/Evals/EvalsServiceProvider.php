@@ -7,6 +7,7 @@ use App\Domain\Evals\Cases\CaseKinds;
 use App\Domain\Evals\Kinds\Reply\ReplyKind;
 use App\Domain\Evals\Kinds\Turn\Fixtures\Fixture;
 use App\Domain\Evals\Kinds\Turn\Fixtures\Fixtures;
+use App\Domain\Evals\Kinds\Turn\Fixtures\Jobs\JobsFixture;
 use App\Domain\Evals\Kinds\Turn\Fixtures\Messages\MessagesFixture;
 use App\Domain\Evals\Kinds\Turn\Fixtures\People\PeopleFixture;
 use App\Domain\Evals\Kinds\Turn\Outcome\Database\DatabaseCheck;
@@ -35,7 +36,7 @@ final class EvalsServiceProvider extends ServiceProvider
     public function register(): void
     {
         $this->app->tag([ReplyKind::class, TurnKind::class], self::KINDS);
-        $this->app->tag([PeopleFixture::class, MessagesFixture::class], self::FIXTURES);
+        $this->app->tag([PeopleFixture::class, JobsFixture::class, MessagesFixture::class], self::FIXTURES);
         $this->app->tag([LastMessageCheck::class, DatabaseCheck::class, JudgeCheck::class], self::OUTCOMES);
 
         CaseKinds::bind($this->app, self::KINDS);

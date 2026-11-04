@@ -32,4 +32,17 @@ final readonly class JobLookup
             ->get()
             ->all());
     }
+
+    /**
+     * Zakázka člověka (i uzavřená) ve firmě z `CompanyContext::run()`, nebo `null`, když taková
+     * není nebo patří jinému člověku: čtení za zákazníka nikdy neprozradí cizí zakázku.
+     */
+    public function ofPerson(string $personId, string $jobId): ?Job
+    {
+        if (! Str::isUuid($personId) || ! Str::isUuid($jobId)) {
+            return null;
+        }
+
+        return Job::query()->whereKey($jobId)->where('customer_person_id', $personId)->first();
+    }
 }

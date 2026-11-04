@@ -2,9 +2,11 @@
 
 namespace App\Domain\Evals\Kinds\Turn\Outcome\ChangeSentence;
 
+use App\Domain\Assistant\Modes\Tradesman\Changes\ChangesDigest;
 use App\Domain\Assistant\Modes\Tradesman\Changes\ChangeSentencePreparation;
+use App\Domain\Company\Company;
+use App\Domain\Conversation\Changes\ChangesSinceSeen;
 use App\Domain\Conversation\Conversation;
-use App\Domain\Conversation\Seen\ConversationRead;
 use App\Domain\Evals\Cases\Shape;
 use App\Domain\Evals\Kinds\Turn\Asking\Judge;
 use App\Domain\Evals\Kinds\Turn\Outcome\OutcomeCheck;
@@ -17,7 +19,8 @@ use Illuminate\Contracts\Container\Container;
  * `outcome.change_sentence`: po tazích běhu tah `tradesman` složí větu o změnách od Minule (#461)
  * stejnou přípravou jako na pozadí v aplikaci a aplikace ji pak dostane v `GET …/conversation/day`.
  * Věta, která nevznikla (platí věta z kódu), je chyba běhu. Tvrzení o větě posoudí soudce
- * ({@see Judge}) nad větou, rozhovorem a tím, kolik záznamů řemeslník viděl.
+ * ({@see Judge}) nad větou, rozhovorem a týmiž daty o změnách, ze kterých tah větu skládal
+ * ({@see ChangesDigest}).
  *
  * ```yaml
  * change_sentence:
@@ -29,6 +32,8 @@ final readonly class ChangeSentenceCheck implements OutcomeCheck
     public function __construct(
         private Container $container,
         private Conversation $conversation,
+        private ChangesSinceSeen $changes,
+        private ChangesDigest $digest,
         private Judge $judge,
     ) {}
 
@@ -51,13 +56,13 @@ final readonly class ChangeSentenceCheck implements OutcomeCheck
             if ($sentence === null) {
                 return ['věta o změnách z tahu nevznikla, aplikace by dostala větu z kódu'];
             }
-            [$shown, $seen] = $world->read(fn () => UserContext::run($member, fn () => [
+            [$shown, $changes] = $world->read(fn () => UserContext::run($member, fn () => [
                 $this->conversation->page()->changeSentence,
-                ConversationRead::query()->value('seen_seq') ?? 0,
+                $this->digest->of($this->changes->find($today = Company::current()->today()), $today),
             ]));
             $failures = $shown === $sentence ? [] : [sprintf('aplikace dostala jinou větu („%s“) než z tahu („%s“)', $shown, $sentence)];
 
-            return [...$failures, ...$this->judge->failures($world, $claims, ['change_sentence' => $sentence, 'seen_entries' => $seen])];
+            return [...$failures, ...$this->judge->failures($world, $claims, ['change_sentence' => $sentence, 'sentence_data' => $changes])];
         };
     }
 }

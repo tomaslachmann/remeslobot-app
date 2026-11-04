@@ -42,7 +42,7 @@ function judgePrompts(array $prompts): array
     return array_values(array_filter($prompts, fn (Prompt $prompt) => $prompt->outputSchema?->name === 'judge_verdict'));
 }
 
-it('věta nad rozhovorem po Minule: změny jsou odpovědi z tahů, soudce dostane větu a kolik řemeslník viděl', function () {
+it('věta nad rozhovorem po Minule: změny jsou odpovědi z tahů, soudce dostane větu a data, ze kterých vznikla', function () {
     $model = ScriptedModel::swap([
         'turn' => [Reply::withToolCall('day_schedule', ['date' => sentenceRunTomorrow()]), Reply::withToolCall('visits', ['name' => 'Horák']), Reply::withText('Zítra v 9:00 Nováková, u Horáka jsi byl před 12 dny.')],
         'sentence' => [ScriptedModel::sentence('Od rána: zítra v 9:00 máš Janu Novákovou a u Karla Horáka jsi byl naposledy před 12 dny.')],
@@ -57,7 +57,7 @@ it('věta nad rozhovorem po Minule: změny jsou odpovědi z tahů, soudce dostan
         ->and(array_column(ChangeSentences::data($sentence)['changes'], 'author'))->toBe(['assistant', 'assistant', 'assistant'])
         ->and(ChangeSentences::data($sentence)['changes_total'])->toBe(3)
         ->and($judge['change_sentence'])->toBe('Od rána: zítra v 9:00 máš Janu Novákovou a u Karla Horáka jsi byl naposledy před 12 dny.')
-        ->and($judge['seen_entries'])->toBe(1)
+        ->and(array_diff_key($judge['sentence_data'], ['now' => 0]))->toBe(array_diff_key(ChangeSentences::data($sentence), ['now' => 0]))
         ->and(array_column($judge['conversation'], 'from'))->toBe(['tradesman', 'assistant', 'assistant', 'assistant']);
 });
 

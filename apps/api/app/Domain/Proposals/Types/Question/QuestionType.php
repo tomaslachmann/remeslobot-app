@@ -8,6 +8,7 @@ use App\Domain\Proposals\Proposal;
 use App\Domain\Proposals\SettlementOutcome;
 use App\Domain\Proposals\Subjects\SubjectRef;
 use App\Domain\Proposals\Types\Answer;
+use App\Domain\Proposals\Types\AnswerOptions;
 use App\Domain\Proposals\Types\ProposalType;
 use App\Domain\Proposals\Types\Settlement;
 
@@ -62,6 +63,14 @@ final readonly class QuestionType implements ProposalType
         PayloadFields::only($answer, ['text'], [], 'invalid_answer');
 
         return new Answer(['text' => PayloadFields::text($answer, 'text', 'invalid_answer')]);
+    }
+
+    /** Možnosti z obsahu (`{"option": …}`) a vždy i odpověď vlastními slovy (`{"text": …}`). */
+    public function answerOptions(Proposal $proposal): AnswerOptions
+    {
+        $options = $this->contents->of($proposal->payload, 'invalid_payload')->options($proposal->payload);
+
+        return new AnswerOptions(array_map(fn (string $option) => ['option' => $option], $options), 'text');
     }
 
     /** @throws Rejection */

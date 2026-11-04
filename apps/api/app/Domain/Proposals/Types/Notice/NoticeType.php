@@ -8,6 +8,7 @@ use App\Domain\Proposals\Proposal;
 use App\Domain\Proposals\SettlementOutcome;
 use App\Domain\Proposals\Subjects\SubjectRef;
 use App\Domain\Proposals\Types\Answer;
+use App\Domain\Proposals\Types\AnswerOptions;
 use App\Domain\Proposals\Types\ProposalType;
 use App\Domain\Proposals\Types\Settlement;
 
@@ -53,6 +54,11 @@ final readonly class NoticeType implements ProposalType
         }
 
         return new Answer(['acknowledged' => true]);
+    }
+
+    public function answerOptions(Proposal $proposal): AnswerOptions
+    {
+        return new AnswerOptions([['acknowledged' => true]]);
     }
 
     public function settle(Proposal $proposal): Settlement

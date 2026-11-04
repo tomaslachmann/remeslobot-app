@@ -10,6 +10,7 @@ use App\Domain\Proposals\Proposal;
 use App\Domain\Proposals\SettlementOutcome;
 use App\Domain\Proposals\Subjects\SubjectRef;
 use App\Domain\Proposals\Types\Answer;
+use App\Domain\Proposals\Types\AnswerOptions;
 use App\Domain\Proposals\Types\CommandCall;
 use App\Domain\Proposals\Types\ProposalType;
 use App\Domain\Proposals\Types\Settlement;
@@ -70,6 +71,12 @@ final readonly class ApprovalType implements ProposalType
         $decision = PayloadFields::oneOf($answer, 'decision', [self::APPROVE, self::DECLINE], 'invalid_answer');
 
         return new Answer(['decision' => $decision], binding: $decision === self::APPROVE);
+    }
+
+    /** Souhlas návrhu, který vyžaduje podpis, nabízí taky; bez podpisu ho odpověď odmítne. */
+    public function answerOptions(Proposal $proposal): AnswerOptions
+    {
+        return new AnswerOptions([['decision' => self::APPROVE], ['decision' => self::DECLINE]]);
     }
 
     /** @throws Rejection */

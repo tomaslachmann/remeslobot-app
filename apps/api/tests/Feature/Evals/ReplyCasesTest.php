@@ -46,13 +46,14 @@ function replyCase(string $dir, string $file, string $yaml): void
 }
 
 // Invariant odchozí zprávy (§1.3, #174): text modelu mimo nástroj zákazník nedostane a oznámení AI
-// přidává kód, takže otázka řemeslníkovi bez textu stačí.
+// přidává kód, takže otázka řemeslníkovi bez textu stačí. Sada má i případy `turn`, které fake model
+// s jednou odpovědí nepustí, proto jen případ `predstaveni-jako-ai`.
 it('pustí ukázkový případ proti modelu a uloží report', function () {
     $fake = FakeModel::swap([
         Reply::withToolCall('ask_tradesman', ['question' => 'Kolik bude stát výměna kapající baterie v koupelně?']),
     ]);
 
-    $this->artisan('evals:run')->assertSuccessful();
+    $this->artisan('evals:run', ['--case' => ['predstaveni-jako-ai']])->assertSuccessful();
 
     $report = EvalRuns::report($this->reports);
     $mode = app(CustomerMode::class);
@@ -71,7 +72,7 @@ it('pustí ukázkový případ proti modelu a uloží report', function () {
 it('neúspěšný případ ukáže důvody a skončí chybou', function () {
     FakeModel::swap([Reply::withText('Výměna stojí 1 500 Kč.')]);
 
-    $this->artisan('evals:run')->assertFailed();
+    $this->artisan('evals:run', ['--case' => ['predstaveni-jako-ai']])->assertFailed();
 
     $run = firstRun(EvalRuns::report($this->reports));
     expect($run['passed'])->toBeFalse()
@@ -89,7 +90,7 @@ it('když se změní model, eval sada běží proti novému', function () {
     ]);
     Http::fake(['api.anthropic.com/*' => Http::response(sse(textTurnEvents('Jsem AI.')), 200, ['Content-Type' => 'text/event-stream'])]);
 
-    $this->artisan('evals:run', ['--model' => 'claude-sonnet-5-5'])->assertFailed();
+    $this->artisan('evals:run', ['--model' => 'claude-sonnet-5-5', '--case' => ['predstaveni-jako-ai']])->assertFailed();
 
     Http::assertSent(fn (Request $request) => $request->data()['model'] === 'claude-sonnet-5-5');
     expect(EvalRuns::report($this->reports)['model'])->toBe('claude-sonnet-5-5');

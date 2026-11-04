@@ -24,15 +24,17 @@ function modelEnv(string $model, string $effort = '', array $env = []): array
 }
 
 /**
- * Spustí aplikaci (zavedenou jako příkaz bez jména) s prostředím `$env`; vrátí, jestli nastartovala,
- * a celý výstup (chybu PHP CLI vypíše na standardní výstup).
+ * Spustí aplikaci (zavedenou jako příkaz bez jména) s prostředím `$env`, argumenty `$args` a kódem
+ * `$beforeBoot` před zavedením ({@see AppProcess::run()}); vrátí, jestli nastartovala, a celý výstup
+ * (chybu PHP CLI vypíše na standardní výstup).
  *
  * @param  array<string, string>  $env
+ * @param  list<string>  $args
  * @return array{bool, string}
  */
-function startWith(array $env): array
+function startWith(array $env, array $args = [], string $beforeBoot = ''): array
 {
-    $process = AppProcess::run("echo 'nastartováno';", env: $env);
+    $process = AppProcess::run("echo 'nastartováno';", $args, $env, $beforeBoot);
     $output = AppProcess::output($process);
 
     return [$process->isSuccessful() && $output === 'nastartováno', $output];
@@ -95,10 +97,8 @@ function startWithStrictTools(int $strict, string $model): array
         });
 
         PHP;
-    $process = AppProcess::run("echo 'nastartováno';", [(string) $strict], modelEnv($model), $register);
-    $output = AppProcess::output($process);
 
-    return [$process->isSuccessful() && $output === 'nastartováno', $output];
+    return startWith(modelEnv($model), [(string) $strict], $register);
 }
 
 it('katalog, jehož strict schémata se do rozpočtu režimu nevejdou, odmítne start aplikace; v rozpočtu nastartuje', function () {

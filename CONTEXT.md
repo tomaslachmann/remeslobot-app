@@ -519,9 +519,9 @@ _Kód_: HardLimit
 _Avoid_: pravidlo, dohoda
 
 **Paměť**:
-Fakt, který parťák ví, s původem: o člověku („zvonit dvakrát, mají psa“), o zakázce („klíče pod rohožkou“), o řemeslníkovi („kolínko = přechodová lišta“, „mezi 12 a 13 má klid“), nebo bez vazby. Parťák si ji smí zapsat sám a jde ji zapomenout. Neříká parťákovi, co dělat; to je pravidlo.
+Fakt, který parťák ví, s původem: o člověku („zvonit dvakrát, mají psa“), o zakázce („klíče pod rohožkou“), o řemeslníkovi („kolínko = přechodová lišta“, „mezi 12 a 13 má klid“), nebo bez vazby. Parťák si ji smí zapsat sám a jde ji zapomenout. Neříká parťákovi, co dělat; to je pravidlo. Co si má parťák podle zákazníka pamatovat, je poznámka od zákazníka: návrh paměti, ne paměť. Řemeslník dostane otázku se slovy zákazníka a paměť vznikne, jen když zvolí „Zapamatovat“; „Zahodit“ ji zahodí.
 _Kód_: Memory
-_Avoid_: poznámka, co si pamatuju, naučené
+_Avoid_: poznámka (kromě poznámky od zákazníka, která je návrh paměti), co si pamatuju, naučené
 
 **Diktát**:
 Hlasový nebo textový vstup řemeslníka, ze kterého vznikne blok (faktura, nabídka, výměra…) nebo zpráva zákazníkovi. Co řemeslník napíše zákazníkovi sám, diktát není.

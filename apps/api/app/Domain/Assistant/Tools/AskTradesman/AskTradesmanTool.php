@@ -8,10 +8,10 @@ use App\Domain\Assistant\AssistantMode;
 use App\Domain\Assistant\AssistantTurn;
 use App\Domain\Assistant\Context\PersonaBrief;
 use App\Domain\Assistant\Context\TurnContext;
-use App\Domain\Assistant\Tools\AsksTradesman;
 use App\Domain\Assistant\Tools\Deferral;
 use App\Domain\Assistant\Tools\ToolOutcome;
 use App\Domain\Assistant\Tools\ToolRun;
+use App\Domain\Assistant\Tools\TradesmanQuestionTool;
 use App\Domain\Assistant\Tools\TurnQuestion;
 use App\Domain\Proposals\Actions\RaiseProposal;
 use App\Domain\Proposals\Types\Question\Contents\Text\TextContent;
@@ -21,7 +21,7 @@ use App\Domain\Proposals\Types\Question\Contents\Text\TextContent;
  * otázka větou parťáka (`{"kind": "text", "text", "options"?}`) k subjektu tahu přes
  * {@see TurnQuestion}. Subjekt dává tah, nikdy argument modelu.
  *
- * Třída nástroje je „otázka řemeslníkovi“ z §1.4 ({@see AsksTradesman}), ne `write_internal`
+ * Třída nástroje je „otázka řemeslníkovi“ z §1.4 ({@see TradesmanQuestionTool}), ne `write_internal`
  * (rozhodnutí manažera k #379 S5): otázka nic neslibuje zákazníkovi ani nemění data mimo návrhy, proto je ve všech režimech,
  * kde ji návrh má (řemeslník, zákazník, telefon, Hlídač). V zákaznických režimech zákazník dostane
  * „ozvu se“; kritérium „jediný `write_internal`: `note_from_customer`“ platí dál.
@@ -43,7 +43,7 @@ use App\Domain\Proposals\Types\Question\Contents\Text\TextContent;
  * žádný dotaz se neztratí: každý je v některé otázce, žádné kombinace možností, pass^3 (#399).
  * TODO(#226): pojistka proti opakování téže otázky (`group_key`) v kódu, ne v modelu.
  */
-final readonly class AskTradesmanTool implements AsksTradesman
+final readonly class AskTradesmanTool implements TradesmanQuestionTool
 {
     public const string NAME = 'ask_tradesman';
 

@@ -5,7 +5,7 @@ namespace App\Domain\Proposals\Types\Question\Contents\WeekendReminders;
 use App\Domain\Actions\PayloadFields;
 use App\Domain\Proposals\Commands\WeekendReminders\WeekendRemindersCommand;
 use App\Domain\Proposals\Types\CommandCall;
-use App\Domain\Proposals\Types\Question\QuestionContent;
+use App\Domain\Proposals\Types\Question\QuestionContentModule;
 
 /**
  * „Víkend máš v okně zpráv zakázaný. Platí to i pro připomínky termínů?“ (#36, zakladatel
@@ -13,7 +13,7 @@ use App\Domain\Proposals\Types\Question\QuestionContent;
  * tyhle veci atd. privilegia davame vpodstate na vse“). `{"kind": "weekend_reminders"}`; větu
  * složí aplikace. `allow` připomínky o víkendu dovolí, `keep` zákaz potvrdí; obojí se pamatuje.
  */
-final readonly class WeekendRemindersContent implements QuestionContent
+final readonly class WeekendRemindersContent extends QuestionContentModule
 {
     public const string NAME = 'weekend_reminders';
 

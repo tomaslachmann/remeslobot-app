@@ -5,6 +5,7 @@ namespace App\Domain\Assistant;
 use App\Domain\Actions\Actor;
 use App\Domain\Assistant\Internal\TurnJournal;
 use App\Domain\Assistant\Subjects\TurnSubjects;
+use App\Domain\Proposals\Actions\RaisedProposal;
 use App\Domain\Proposals\Actions\RaiseProposal;
 use App\Domain\Proposals\Proposal;
 use App\Domain\Proposals\Proposals;
@@ -12,7 +13,6 @@ use App\Domain\Proposals\TurnKey;
 use App\Domain\Proposals\Types\Question\Contents\Handoff\HandoffContent;
 use App\Domain\Proposals\Types\Question\QuestionType;
 use App\Support\Tenancy\CompanyContext;
-use RuntimeException;
 
 /**
  * Předání řemeslníkovi (CONTEXT: Předání; #31): co parťák sám nezvládl, dostane řemeslník jako
@@ -79,20 +79,18 @@ final readonly class TurnHandoff
      */
     private function raise(AssistantTurn $turn, string $key, array $handoff): string
     {
+        $subject = $this->subjects->proposalSubjectOf($turn);
         $result = $this->proposals->raise(Actor::assistant($turn->companyId), new RaiseProposal(
             type: QuestionType::NAME,
-            subjectType: $this->subjects->get($turn->subjectType)->proposalSubject(),
-            subjectId: $turn->subjectId,
+            subjectType: $subject->type,
+            subjectId: $subject->id,
             payload: ['kind' => HandoffContent::NAME, ...$handoff],
             idempotencyKey: $key,
             turnId: $turn->id,
             agentVersion: $turn->agentVersion,
         ));
-        $proposalId = $result->data['proposal_id'] ?? null;
 
-        return $result->ok() && is_string($proposalId)
-            ? $proposalId
-            : throw new RuntimeException("Předání řemeslníkovi ({$key}) nešlo založit: {$result->reason}.");
+        return RaisedProposal::require($result, "Předání řemeslníkovi ({$key})");
     }
 
     /**

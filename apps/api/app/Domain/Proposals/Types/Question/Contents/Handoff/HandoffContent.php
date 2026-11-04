@@ -4,7 +4,7 @@ namespace App\Domain\Proposals\Types\Question\Contents\Handoff;
 
 use App\Domain\Actions\PayloadFields;
 use App\Domain\Actions\Rejection;
-use App\Domain\Proposals\Types\Question\QuestionContent;
+use App\Domain\Proposals\Types\Question\QuestionContentModule;
 use App\Support\Registry\Named;
 
 /**
@@ -19,7 +19,7 @@ use App\Support\Registry\Named;
  *
  * Tah je v `proposals.turn_id`.
  */
-final readonly class HandoffContent implements QuestionContent
+final readonly class HandoffContent extends QuestionContentModule
 {
     public const string NAME = 'handoff';
 

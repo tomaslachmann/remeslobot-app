@@ -49,9 +49,10 @@ final class Wakeup
             throw new LogicException('Probuzení umí jen spojení PostgreSQL.');
         }
 
-        $deadline = microtime(true) + $seconds;
-        while (($left = $deadline - microtime(true)) > 0) {
-            $notification = $pdo->getNotify(PDO::FETCH_ASSOC, (int) ceil($left * 1000));
+        // Monotónní čas (nanosekundy): posun hodin systému termín neposune.
+        $deadline = hrtime(true) + (int) ($seconds * 1e9);
+        while (($left = $deadline - hrtime(true)) > 0) {
+            $notification = $pdo->getNotify(PDO::FETCH_ASSOC, (int) ceil($left / 1e6));
             if ($notification === false) {
                 return false;
             }

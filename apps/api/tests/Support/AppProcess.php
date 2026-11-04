@@ -12,7 +12,7 @@ use Symfony\Component\Process\Process;
 /**
  * Samostatný proces aplikace proti testovací databázi: souběžný požadavek, druhá replika
  * scheduleru, worker, který spadne. Skript dostane zavedenou aplikaci v `$app` a argumenty
- * v `$argv[1…]`.
+ * v `$argv[1…]`. Horní mez běhu má sdílenou s ostatními podprocesy testů ({@see BoundedProcess}).
  */
 final class AppProcess
 {
@@ -46,7 +46,7 @@ final class AppProcess
     {
         $database = ['DB_DATABASE' => DB::connection(Connections::APP)->getDatabaseName()];
         $code = self::LOAD.$beforeBoot.self::BOOT.$script;
-        $process = new Process([PHP_BINARY, '-r', $code, ...$args], base_path(), $env + $database + self::ENV);
+        $process = new BoundedProcess([PHP_BINARY, '-r', $code, ...$args], base_path(), $env + $database + self::ENV);
         $process->start();
 
         return $process;

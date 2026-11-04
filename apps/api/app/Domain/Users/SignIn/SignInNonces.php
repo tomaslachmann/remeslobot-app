@@ -20,9 +20,10 @@ final class SignInNonces
     public function issue(): string
     {
         $nonce = RandomToken::urlSafe();
+        $now = now()->toImmutable();
         DB::table('sign_in_nonces')->insert([
             'id' => (string) Str::uuid7(), 'nonce_hash' => hash('sha256', $nonce),
-            'expires_at' => now()->addSeconds(SignInSettings::positive('nonce_seconds')), 'created_at' => now(),
+            'expires_at' => $now->addSeconds(SignInSettings::positive('nonce_seconds')), 'created_at' => $now,
         ]);
 
         return $nonce;

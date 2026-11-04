@@ -80,13 +80,50 @@ docker compose run --rm evals php artisan migrate --database=pgsql_owner --force
 docker compose run --rm evals php artisan evals:run [--model=…] [--case=…] [--repeat=3] [--max-cost=0.50]
 ```
 
-Potřebuje `AI_DRIVER=anthropic` a `ANTHROPIC_API_KEY` v `apps/api/.env` (pro testy se používá `fake`, který nikam nevolá); report s úspěšností pass^k a útratou se uloží do `apps/api/storage/app/evals`. `--max-cost` je měkký strop (může ho překročit poslední volání), tvrdý strop je limit klíče v Anthropic Console. Databázi `remeslobot_evals` založí `init.sql` na novém svazku; starší svazek: `docker compose down -v`, nebo ji založ ručně (`apps/api/evals/README.md`). Formát případů, jak eval odstřihne odeslání a workery, a jak přidat případ: `apps/api/evals/README.md`. Přímé API je vývojová konfigurace; zpracování v EU není tímto nastavením zaručeno, pro pilot a produkci je potřeba zvolit odpovídající poskytování.
+Výchozí je `AI_DRIVER=anthropic` s `ANTHROPIC_API_KEY` v `apps/api/.env` (pro testy se používá `fake`, který nikam nevolá); report s úspěšností pass^k a útratou se uloží do `apps/api/storage/app/evals`. `--max-cost` je měkký strop (může ho překročit poslední volání), tvrdý strop je limit klíče u poskytovatele (Anthropic Console, Mistral, Azure). Databázi `remeslobot_evals` založí `init.sql` na novém svazku; starší svazek: `docker compose down -v`, nebo ji založ ručně (`apps/api/evals/README.md`). Formát případů, jak eval odstřihne odeslání a workery, a jak přidat případ: `apps/api/evals/README.md`. Přímé API je vývojová konfigurace; zpracování v EU není tímto nastavením zaručeno, pro pilot a produkci je potřeba zvolit odpovídající poskytování.
+
+Pro porovnání kandidátů v #333 lze v `apps/api/.env` zvolit `AI_DRIVER=azure` a `AI_MODEL=gpt-6-luna` a doplnit `AZURE_OPENAI_ENDPOINT`, `AZURE_OPENAI_DEPLOYMENT` a `AZURE_OPENAI_API_KEY`. Název nasazení se posílá do Azure, zatímco ID modelu slouží k určení schopností a ceny; region a Data Zone EU musí odpovídat zřízenému nasazení. Pro Mistral použijte `AI_DRIVER=mistral`, `AI_MODEL=mistral-small-2603` a `MISTRAL_API_KEY`; volání jde na regionální EU endpoint. Ceník v `ai.prices` počítá pro Mistral s regionálním EU endpointem a pro GPT-6 Luna s Azure Data Zone Standard EU; jiný typ nasazení nebo individuální sazby vyžadují úpravu ceníku. Pro modely bez sazeb zůstane cena neznámá (`?`) a eval s cenovým limitem nepokračuje. GitHub workflow používá Anthropic; ostatní poskytovatelé se spouštějí ručně.
 
 Kontroly repa ve `scripts/` jsou v TypeScriptu a Node 24 je spouští bez build kroku (type stripping); testy a typy kontrol běží v `pnpm test` a `pnpm typecheck`. Lokálně:
 
 - `node scripts/check-file-length.ts`: délka zdrojových souborů v celém repu (index i nové nesledované soubory) mimo `docs/design/`, `node_modules` a `apps/api/vendor/`; navíc se neberou migrace a konfigurace Laravelu (`apps/api/database/migrations/`, `apps/api/config/`) a generovaný `packages/contracts/src/schema.ts` (výjimky s důvodem v `scripts/file-length-exceptions.json`),
 - `node scripts/check-typescript-only.ts`: mimo PHP jen TypeScript; JavaScript (`.js`, `.mjs`, `.cjs`, `.jsx`, i velkými písmeny) v gitu mimo `docs/design/`, `node_modules` a `apps/api/vendor/` shodí CI (výjimky s důvodem a odkazem na dokumentaci v `scripts/typescript-only-exceptions.json`),
 - `node scripts/check-published-legal-texts.ts <základní revize>`: vydaná znění právních textů se nemění.
+
+### Lokální CI se statusy v PR (#402)
+
+GitHub Actions teď nepoběží (vyčerpaný limit). Joby z `.github/workflows/ci.yml` proto pouští lokálně skript a výsledek každého jobu zapíše do PR jako status commitu se jménem jobu (`file-length`, `legal-texts`, `api`, `compose`, `js`), takže ho ukáže `gh pr checks`.
+
+**Běží buď lokální CI, nebo Actions, nikdy oboje** (rozhodnutí zakladatele). Režim určuje jen stav workflow `ci.yml` na GitHubu, žádné jiné nastavení:
+
+```bash
+node scripts/ci-mode.ts           # vypíše režim
+node scripts/ci-mode.ts local     # gh workflow disable ci.yml: Actions nespouští nic, kontroly dělá lokální CI
+node scripts/ci-mode.ts github    # gh workflow enable ci.yml: kontroly zase dělají Actions
+```
+
+- **`local`**: vypnutý workflow nespustí běh na žádnou událost (`pull_request` ani `push`), v PR jsou jen statusy z lokálního CI a slučuje se podle nich.
+- **`github`**: workflow běží v Actions jako dřív; `scripts/ci-local.ts` odmítne běžet (návratový kód 2), aby statusy nevisely vedle check runů se stejnými jmény. Režim ověří i po čekání ve frontě a před každým zápisem statusu; když se mezitím přepnul na `github`, skončí, nový `pending` ani výsledek už nezapíše a jen svým `pending` zapíše `error` „CI přepnuto na GitHub Actions, lokální běh zastaven“ (smazat status API neumí). Výsledek pak dodají Actions po dalším pushi. Dokud nejsou zaplacené minuty, každý job v Actions skončí za pár sekund chybou o platbě, proto na `github` přepni až s minutami. Zapnutí nespustí zpětně běhy pro dřívější pushe; PR dostane kontroly z Actions až dalším pushem.
+
+Hlava PR pushnutá ještě před vypnutím workflow má vedle statusů z lokálního CI i neúspěšné check runy z Actions se stejnými jmény (padly na platbě) a `gh pr checks` je ukáže obojí. Vyřeší to nový push do PR (třeba `git commit --allow-empty`) a lokální CI nad novou hlavou.
+
+Lokální CI pusť nad PR před sloučením a po každém pushi do PR:
+
+```bash
+node scripts/ci-local.ts 402              # číslo PR: merge commit s cílovou větví, statusy na hlavu
+node scripts/ci-local.ts <commit>         # commit na GitHubu (push do main), testuje se on sám
+node scripts/ci-local.ts 402 --job api    # jen vybrané joby (--job jde opakovat)
+```
+
+- **Jediný zdroj příkazů je `ci.yml`.** Skript čte joby a kroky z `ci.yml` testovaného commitu a pouští je stejně jako Actions (`bash -e`, `if:`, `env`, `working-directory`, `timeout-minutes`). `runs-on` smí být `ubuntu-latest` nebo štítky RunsOn `runs-on=${{ github.run_id }}/…`; lokálně všechny tyto joby běží stejně v kontejneru runneru. Jiný runner je chyba, stejně jako štítek RunsOn s obrazem nebo runnerem Windows či macOS (`image=`, `runner=`). Akce z `uses:` mají vyjmenované lokální náhrady (`scripts/ci-local/actions`): checkout je dočasný worktree, `setup-php`, `setup-node` a `pnpm/action-setup` jen ověří, že runner má verze z `ci.yml`. Akce, vstup, služba, výraz nebo klíč, který skript nezná, běh shodí ještě před startem; nový krok v `ci.yml` tedy buď poběží lokálně stejně, nebo si řekne o náhradu.
+- **U PR se testuje merge commit** `refs/pull/<N>/merge` (hlava sloučená s aktuální cílovou větví) jako `actions/checkout` u `pull_request`; z něj je i `ci.yml` a `docker-compose.yml`. Skript ověří, že rodiči merge commitu jsou cíl a hlava PR; zastaralý merge commit chvíli zkouší znovu. Statusy jdou na hlavu PR, kam je zapisují i check runy Actions. PR v konfliktu s cílovou větví se netestuje: skript to napíše a jobům zapíše `error`.
+- **Kde joby běží.** Každý job má jako na Actions vlastní čistý checkout (dočasný git worktree commitu, nic z pracovní kopie ani z jiného jobu) a vlastní projekt Compose s unikátním jménem a override `docker/ci-local/compose.yml`, který nepublikuje porty, takže běh nepřekáží `pnpm dev`. Joby kromě `compose` běží v kontejneru runneru (`docker/ci-local/runner`: image API s PHP + Node 24, pnpm a psql); služba jobu z `ci.yml` (`services:`) vzniká přímo z `ci.yml` (image, `env`, healthcheck z `options`, bez volume a init skriptů z `docker-compose.yml`) a runner s ní sdílí síť, takže Postgres je jako na Actions na `127.0.0.1:5432`. Job `compose` sám řídí Docker, proto běží na hostiteli s `COMPOSE_PROJECT_NAME` a `COMPOSE_FILE` izolovaného projektu.
+- **Úklid** proběhne vždy, i po selhání, Ctrl-C, SIGTERM nebo zavření terminálu (SIGHUP): `docker compose down -v` projektu každého jobu a smazání dočasných checkoutů. Store pnpm a cache Composeru jsou externí volume (`remeslobot-ci-local-pnpm`, `remeslobot-composer-cache`) a zůstávají.
+- **Hlava PR** se určí po získání zámku (změnu během čekání ve frontě skript ohlásí a testuje novou hlavu) a statusy patří tomuto commitu. Když do PR během běhu přibude push, nový commit statusy nemá (`gh pr checks` ukazuje jen hlavu); skript to na konci napíše a běh je potřeba zopakovat.
+- **Jeden běh naráz.** Druhý běh na stejném počítači počká ve frontě s hláškou, kdo běží; zámek procesu, který už neběží, atomicky převezme (zbývá jen zanedbatelný souběh tří čekajících najednou, ten skript ohlásí). Ctrl-C během čekání nic nespustí ani nezapíše. Žádný job nezůstane na `pending`: po chybě skriptu dostane `error`.
+- **Logy** každého jobu jsou v `.ci-local/logs/<commit>/<job>.log` (gitignorované, jako všechno mimo seznam v `.gitignore`). Popis statusu nese čas a u selhání jméno kroku s návratovým kódem a cestu k logu; text chyb a výstup jsou jen v logu, hodnoty proměnných nikde. Na konci skript vypíše souhrnnou tabulku; návratový kód je nenulový, když některý job neprošel.
+- **Mez:** `fetch-depth` z `actions/checkout` se nerespektuje, checkout má vždy celou historii repa. Krok, který na Actions bez `fetch-depth: 0` potřebuje historii (`git log`, `git merge-base`), lokálně projde, ale na Actions by padl.
+- Celý běh trvá kolem 6 minut, nejdéle `api`; první běh na počítači déle (postaví image runneru a naplní store pnpm). Až bude server (#119), poběží skript tam.
 
 ## Databáze a oddělení firem
 

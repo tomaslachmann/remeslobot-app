@@ -9,6 +9,11 @@ use App\Domain\Actions\Rejection;
 use App\Domain\Actions\Result;
 use App\Domain\Company\Company;
 use App\Domain\Conversation\Actions\AppendEntry;
+use App\Domain\Conversation\Actions\MarkSeen;
+use App\Domain\Conversation\Changes\ChangeSentence;
+use App\Domain\Conversation\Changes\ChangesSinceSeen;
+use App\Domain\Conversation\Days\FoldedDay;
+use App\Domain\Conversation\Things\Things;
 use App\Support\Tenancy\UserContext;
 use App\Support\Time\LocalDate;
 
@@ -20,7 +25,12 @@ use App\Support\Time\LocalDate;
  */
 final readonly class Conversation
 {
-    public function __construct(private Actions $actions) {}
+    public function __construct(
+        private Actions $actions,
+        private Things $things,
+        private ChangesSinceSeen $changes,
+        private ChangeSentence $sentence,
+    ) {}
 
     /**
      * Připíše záznam. Klíč idempotence je ID záznamu, které smí vygenerovat telefon (ADR 0043):
@@ -38,10 +48,46 @@ final readonly class Conversation
         }
     }
 
+    /** Řemeslník viděl svůj rozhovor po záznam `$seq` (CONTEXT: Minule); posouvá se jen dopředu. */
+    public function markSeen(Actor $actor, int $seq): Result
+    {
+        return $this->actions->run($actor, new MarkSeen(UserContext::active(), $seq));
+    }
+
     /** Dnešek firmy z kontextu: den, na který se píší nové záznamy. */
     public function today(): LocalDate
     {
         return Company::current()->today();
+    }
+
+    /**
+     * Den rozhovoru uživatele z kontextu, jak ho řemeslník otevře: záznamy dne, nad nimi poslední
+     * dřívější den s věcmi složený do řádku a u dneška firmy věta o změnách ({@see ConversationPage}).
+     * Bez `$date` je to dnešek firmy; dnešek se počítá jednou, aby stránka i věta mluvily o témže dni.
+     */
+    public function page(?LocalDate $date = null): ConversationPage
+    {
+        $today = $this->today();
+        $date ??= $today;
+        $changes = $date->compare($today) === 0 ? $this->changes->find($today) : null;
+
+        return new ConversationPage($this->day($date), $this->foldedBefore($date), $changes, $changes === null ? null : $this->sentence->say($changes, $today));
+    }
+
+    /**
+     * Poslední den před `$date`, kdy v rozhovoru byla nějaká věc ({@see Things}), složený do
+     * jednoho řádku; `null`, když žádný takový není (zakladatel 4. 11. 2026 v #220: prázdný
+     * včerejšek nahradí poslední den, kdy něco bylo).
+     */
+    public function foldedBefore(LocalDate $date): ?FoldedDay
+    {
+        $things = $this->things->only(ConversationEntry::query()->where('user_id', UserContext::active()));
+        $last = (clone $things)->where('local_date', '<', (string) $date)->max('local_date');
+        if (! is_string($last)) {
+            return null;
+        }
+
+        return new FoldedDay(LocalDate::fromString($last), $things->where('local_date', $last)->count());
     }
 
     /** Záznamy jednoho dne rozhovoru uživatele z kontextu, v pořadí rozhovoru (den je stránka). */

@@ -2,6 +2,7 @@
 
 namespace App\Support\Time;
 
+use Carbon\CarbonInterface;
 use Illuminate\Support\Carbon;
 
 /** Čas přečtený z databáze (řetězec nebo NULL) a sekundy do okamžiku, zaokrouhlené nahoru. */
@@ -12,8 +13,8 @@ final class DatabaseTime
         return is_string($value) ? Carbon::parse($value) : null;
     }
 
-    public static function secondsUntil(Carbon $time): int
+    public static function secondsUntil(Carbon $time, ?CarbonInterface $at = null): int
     {
-        return (int) ceil(now()->diffInSeconds($time, false));
+        return (int) ceil(($at ?? now())->diffInSeconds($time, false));
     }
 }

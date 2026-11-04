@@ -103,11 +103,12 @@ it('čte jen pod RLS firmy záznamu: cizí firma ho nenajde, eval bez firmy neuk
         ->and(ModelCallRecords::all())->toHaveCount(2);
 });
 
-it('na výstupu nejsou klíče ani hlavičky autorizace', function () {
-    config(['ai.anthropic.api_key' => 'sk-ant-tajny-klic-411']);
-    FakeModel::swap([fn () => throw ModelFailed::because('HTTP 401: klíč sk-ant-tajny-klic-411 neplatí; authorization: Bearer docasny-token-411')]);
+it('na výstupu nejsou klíče žádného poskytovatele ani hlavičky autorizace', function (string $key) {
+    config([$key => 'tajny-klic-411-'.$key]);
+    $secret = 'tajny-klic-411-'.$key;
+    FakeModel::swap([fn () => throw ModelFailed::because("HTTP 401: klíč {$secret} neplatí; authorization: Bearer docasny-token-411")]);
     try {
-        callModelFor($this->a, ModelCallRecords::prompt('Mám klíč sk-ant-tajny-klic-411?'));
+        callModelFor($this->a, ModelCallRecords::prompt("Mám klíč {$secret}?"));
     } catch (ModelFailed $e) {
         $id = $e->callId;
     }
@@ -115,7 +116,7 @@ it('na výstupu nejsou klíče ani hlavičky autorizace', function () {
     [$status, $output] = modelCalls(['id' => $id ?? '']);
 
     expect($status)->toBe(0)
-        ->and($output)->not->toContain('sk-ant-tajny-klic-411')->not->toContain('docasny-token-411')
+        ->and($output)->not->toContain($secret)->not->toContain('docasny-token-411')
         ->toContain('Chyba: HTTP 401: klíč [skryto] neplatí; authorization: Bearer [skryto]')
         ->toContain('Mám klíč [skryto]?');
-});
+})->with(['ai.anthropic.api_key', 'ai.azure.api_key', 'ai.mistral.api_key']);

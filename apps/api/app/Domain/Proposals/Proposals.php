@@ -12,6 +12,7 @@ use App\Domain\Proposals\Actions\ConfirmCancel;
 use App\Domain\Proposals\Actions\RaiseProposal;
 use App\Domain\Proposals\Actions\WithdrawProposal;
 use App\Domain\Proposals\Types\ProposalTypes;
+use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Support\Str;
 
 /**
@@ -52,6 +53,20 @@ final readonly class Proposals
     public function confirmCancel(Actor $actor, string $proposalId, string $idempotencyKey): Result
     {
         return $this->actions->run($actor, new ConfirmCancel($proposalId), $idempotencyKey);
+    }
+
+    /**
+     * Otevřené návrhy firmy z kontextu: čekají na odpověď řemeslníka (čekající i s nabídkou
+     * zrušení). Všechny návrhy firmy, ne jen ty z jednoho rozhovoru (zakladatel 4. 11. 2026
+     * v #220).
+     *
+     * TODO(#170): výpis návrhů firmy v API vybírá tímto dotazem.
+     *
+     * @return Builder<Proposal>
+     */
+    public function open(): Builder
+    {
+        return Proposal::query()->whereIn('status', ProposalStatus::open());
     }
 
     /**

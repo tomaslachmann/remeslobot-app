@@ -69,7 +69,7 @@ export const progressSizes = {
 /**
  * Prvky Šuplíku (návrh „Komponenty · náš bootstrap“, Dlaždice kategorie až Řádek seznamu).
  * Dlaždice části má linkovou ikonu 24 (popis v návrhu) a tečku 8; dlaždice dne 48 × 52;
- * dlaždice kategorie 40 s ikonou 19; čas v deníku má šířku 40 a cena v ceníku aspoň 44.
+ * dlaždice kategorie 40 s ikonou 19; čas v deníku má šířku aspoň 40 a cena v ceníku aspoň 44.
  */
 export const drawerSizes = {
   drawerTile: { minHeight: 92, iconSize: 24, marker: 8, markerInset: 10 },

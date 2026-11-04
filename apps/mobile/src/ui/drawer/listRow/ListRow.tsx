@@ -45,7 +45,7 @@ export function ListRow({ leading, title, subtitle, trailing, action, onPress }:
           <Text style={styles.title}>{title}</Text>
           {subtitle ? <Text style={styles.subtitle}>{subtitle}</Text> : null}
         </View>
-        {end ? renderTrailing(end) : null}
+        {end ? <View style={styles.trailing}>{renderTrailing(end)}</View> : null}
       </Pressable>
       {action ? <Button label={action.label} variant="outline" size="S" onPress={action.onPress} /> : null}
     </View>
@@ -56,6 +56,8 @@ const styles = StyleSheet.create({
   row: { flexDirection: 'row', alignItems: 'center', gap: spacing.m, paddingHorizontal: spacing.l },
   content: { flex: 1, minHeight: minimumTouchTarget, flexDirection: 'row', alignItems: 'center', gap: spacing.m, paddingVertical: spacing.m },
   texts: { flex: 1, minWidth: 0 },
+  /** S velkým písmem dostane obsah vpravo nejvýš necelou polovinu, název se nezmáčkne. */
+  trailing: { flexShrink: 1, maxWidth: '45%', alignItems: 'flex-end' },
   title: { ...typography.calloutStrong, color: colors.text.ink },
   subtitle: { ...typography.footnote, color: colors.text.gray },
 });

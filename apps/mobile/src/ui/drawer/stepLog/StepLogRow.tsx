@@ -41,6 +41,6 @@ export function StepLogRow({ time, icon, step, onOpen, onUndo }: Props) {
 const styles = StyleSheet.create({
   row: { flexDirection: 'row', alignItems: 'center', gap: spacing.m, paddingHorizontal: spacing.l },
   open: { flex: 1, minHeight: minimumTouchTarget, flexDirection: 'row', alignItems: 'center', gap: spacing.m, paddingVertical: spacing.m },
-  time: { ...typography.caption, width: drawerSizes.logTimeWidth, color: colors.text.gray },
+  time: { ...typography.caption, minWidth: drawerSizes.logTimeWidth, color: colors.text.gray },
   step: { ...typography.subhead, flex: 1, color: colors.text.ink },
 });

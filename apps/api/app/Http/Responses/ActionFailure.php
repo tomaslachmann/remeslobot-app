@@ -8,7 +8,6 @@ use App\Domain\Actions\Outcome;
 use App\Domain\Actions\Rejection;
 use App\Domain\Actions\Result;
 use Illuminate\Http\JsonResponse;
-use LogicException;
 
 /**
  * Neprovedený příkaz jako odpověď API ve tvaru odmítnutí (`code`, `message`). Zda endpoint může
@@ -45,18 +44,12 @@ final class ActionFailure
      */
     public static function rejection(Result $result): Rejection
     {
-        if ($result->outcome === Outcome::Conflict) {
-            throw new LogicException('Konflikt akce bez očekávané verze: akce s verzí patří do ActionFailure::from, akce bez verze musí načíst agregát pod zámkem (LockedAggregate::find).');
-        }
-
-        return new Rejection(self::code($result), (string) $result->reason);
+        return new Rejection($result->rejectionCode($result->outcome->value), (string) $result->reason);
     }
 
-    /** Kód odmítnutí z dat výsledku, jinak výsledek příkazu (`conflict`). */
+    /** Kód odmítnutí z dat výsledku, jinak výsledek příkazu; konflikt má kód `conflict`. */
     private static function code(Result $result): string
     {
-        $code = $result->data['code'] ?? null;
-
-        return is_string($code) ? $code : $result->outcome->value;
+        return $result->outcome === Outcome::Conflict ? $result->outcome->value : $result->rejectionCode($result->outcome->value);
     }
 }

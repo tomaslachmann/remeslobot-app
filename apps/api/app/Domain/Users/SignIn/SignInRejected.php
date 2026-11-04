@@ -46,12 +46,13 @@ final class SignInRejected extends Rejection
         return new self('invalid_nonce', 'Přihlášení vypršelo nebo už bylo použité, zkuste to znovu.');
     }
 
-    /** Neúspěch akce v přihlášení se stálým kódem z jejího odmítnutí. */
+    /**
+     * Neúspěch akce v přihlášení se stálým kódem z jejího odmítnutí; konflikt verze odmítnutí
+     * není ({@see Result::rejectionCode()}).
+     */
     public static function fromResult(Result $result): self
     {
-        $code = $result->data['code'] ?? null;
-
-        return new self(is_string($code) ? $code : $result->outcome->value, $result->reason ?? 'Přihlášení se nepodařilo dokončit.');
+        return new self($result->rejectionCode($result->outcome->value), $result->reason ?? 'Přihlášení se nepodařilo dokončit.');
     }
 
     public static function invalidCode(): self

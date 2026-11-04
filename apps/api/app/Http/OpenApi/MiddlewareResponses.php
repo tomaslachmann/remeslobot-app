@@ -2,8 +2,8 @@
 
 namespace App\Http\OpenApi;
 
-use App\Http\Middleware\RejectingMiddleware;
-use App\Http\Middleware\RouteMiddleware;
+use App\Http\Middleware\Rejections\MiddlewareRejections;
+use App\Http\Middleware\Rejections\RejectingMiddleware;
 use App\Http\OpenApi\Rejections\StatusResponses;
 use Dedoc\Scramble\Extensions\OperationExtension;
 use Dedoc\Scramble\Support\Generator\Operation;
@@ -12,7 +12,6 @@ use Dedoc\Scramble\Support\Generator\Response;
 use Dedoc\Scramble\Support\RouteInfo;
 use Dedoc\Scramble\Support\Type\ObjectType;
 use LogicException;
-use Throwable;
 
 /**
  * Popíše odpovědi, kterými požadavek odmítne middleware routy dřív, než dojde ke kontroleru
@@ -25,22 +24,11 @@ final class MiddlewareResponses extends OperationExtension
 {
     public function handle(Operation $operation, RouteInfo $routeInfo): void
     {
-        foreach (self::rejections($routeInfo) as $exception) {
+        foreach (MiddlewareRejections::ofRoute($routeInfo->route) as $exception) {
             $response = $this->openApiTransformer->toResponse(new ObjectType($exception))
                 ?? throw new LogicException("Scramble nezná odpověď na {$exception}.");
             self::add($operation, $response);
         }
-    }
-
-    /** @return list<class-string<Throwable>> */
-    private static function rejections(RouteInfo $route): array
-    {
-        $rejections = array_map(
-            fn (array $middleware) => is_a($middleware['class'], RejectingMiddleware::class, true) ? $middleware['class']::rejections() : [],
-            RouteMiddleware::of($route->route),
-        );
-
-        return array_values(array_unique(array_merge(...$rejections)));
     }
 
     /**
@@ -57,7 +45,7 @@ final class MiddlewareResponses extends OperationExtension
         $existing = StatusResponses::of($operation, $code);
         foreach ($existing as $documented) {
             if (self::body($documented) !== self::body($resolved)) {
-                throw new LogicException("Operace {$operation->method} {$operation->path} už má jiné tělo odpovědi {$code}, než vrací middleware.");
+                throw new LogicException("Operace {$operation->method} {$operation->path} už má jiné tělo odpovědi {$code}, než vrací middleware. Sjednoť tělo s tím, které vrací middleware, nebo popis rozšiř o obě varianty.");
             }
         }
         if ($existing === []) {

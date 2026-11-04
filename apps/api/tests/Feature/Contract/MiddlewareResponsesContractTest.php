@@ -1,10 +1,14 @@
 <?php
 
+use App\Http\Middleware\ActForCompanyWithoutTransaction;
 use App\Http\Middleware\AuthenticateUser;
 use Dedoc\Scramble\Generator;
+use Illuminate\Auth\AuthenticationException;
+use Illuminate\Contracts\Http\Kernel as HttpKernel;
 use Illuminate\Routing\Route as RoutingRoute;
 use Illuminate\Support\Facades\Route;
 use Illuminate\Support\Str;
+use Symfony\Component\HttpKernel\Exception\NotFoundHttpException;
 use Tests\Support\BusinessRegister\CompanyDetailsApi;
 use Tests\Support\Kontrakt;
 
@@ -16,6 +20,18 @@ use Tests\Support\Kontrakt;
 
 const UNAUTHENTICATED_REF = ['$ref' => '#/components/responses/AuthenticationException'];
 const FOREIGN_COMPANY_REF = ['$ref' => '#/components/responses/NotFoundHttpException'];
+
+/** Testovací routy s `user` zapsaným aliasem, třídou i skupinou, za `user` + `company` a veřejná. */
+function registerGuardedTestRoutes(): void
+{
+    $noContent = fn () => response()->noContent();
+    Route::middlewareGroup('test-guarded', ['user']);
+    Route::post('/api/test-guarded/alias', $noContent)->middleware('user');
+    Route::post('/api/test-guarded/class', $noContent)->middleware(AuthenticateUser::class);
+    Route::post('/api/test-guarded/group', $noContent)->middleware('test-guarded');
+    Route::post('/api/test-guarded/company/{company}', $noContent)->middleware(['user', 'company']);
+    Route::post('/api/test-guarded/public', $noContent);
+}
 
 it('odhlášený token dostane 401 podle kontraktu u routy za `user`, `company` i bez transakce', function () {
     ['token' => $token, 'company' => $company] = CompanyDetailsApi::owner($this);
@@ -50,13 +66,7 @@ it('cizí firma dostane 404 podle kontraktu u routy za `company` i bez transakce
 });
 
 it('každá routa za `user` má v kontraktu 401 a za `company` 404, ať je middleware zapsaný jakkoli', function () {
-    $noContent = fn () => response()->noContent();
-    Route::middlewareGroup('test-guarded', ['user']);
-    Route::post('/api/test-guarded/alias', $noContent)->middleware('user');
-    Route::post('/api/test-guarded/class', $noContent)->middleware(AuthenticateUser::class);
-    Route::post('/api/test-guarded/group', $noContent)->middleware('test-guarded');
-    Route::post('/api/test-guarded/company/{company}', $noContent)->middleware(['user', 'company']);
-    Route::post('/api/test-guarded/public', $noContent);
+    registerGuardedTestRoutes();
     $document = app(Generator::class)();
 
     // Očekávání z aliasů na routě, ne z mechanismu, který kontrakt píše.
@@ -79,6 +89,27 @@ it('každá routa za `user` má v kontraktu 401 a za `company` 404, ať je middl
         'properties' => ['message' => ['type' => 'string', 'description' => 'Error overview.']],
         'required' => ['message'],
     ]);
+});
+
+it('operace má 401, právě když nemá `security: []`: token vyžaduje přesně ta, kterou middleware odmítne', function () {
+    registerGuardedTestRoutes();
+    $document = app(Generator::class)();
+
+    expect($document['security'])->toBe([['http' => []]])
+        ->and($document['paths']['/test-guarded/class']['post'])->not->toHaveKey('security')
+        ->and($document['paths']['/test-guarded/group']['post'])->not->toHaveKey('security')
+        ->and($document['paths']['/companies/{company}/business-register/search']['post'])->not->toHaveKey('security')
+        ->and($document['paths']['/test-guarded/public']['post']['security'])->toBe([]);
+    foreach ($document['paths'] as $path => $operations) {
+        foreach ($operations as $method => $operation) {
+            expect(array_key_exists('401', $operation['responses']))->toBe(($operation['security'] ?? null) !== [], "{$method} {$path}");
+        }
+    }
+});
+
+it('složené middleware bez transakce hlásí svá odmítnutí i bez vytvořeného HTTP kernelu', function () {
+    expect(app()->resolved(HttpKernel::class))->toBeFalse()
+        ->and(ActForCompanyWithoutTransaction::rejections())->toBe([AuthenticationException::class, NotFoundHttpException::class]);
 });
 
 it('jiné tělo stejného stavu, než vrací middleware, export shodí místo tichého přepsání', function () {

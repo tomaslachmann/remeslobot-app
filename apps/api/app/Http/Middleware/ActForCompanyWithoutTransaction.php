@@ -2,6 +2,9 @@
 
 namespace App\Http\Middleware;
 
+use App\Http\Middleware\Rejections\MiddlewareRejections;
+use App\Http\Middleware\Rejections\RejectingMiddleware;
+use App\Http\Routing\RouteMiddleware;
 use App\Support\Tenancy\CompanyContext;
 use Closure;
 use Illuminate\Contracts\Container\Container;
@@ -28,15 +31,10 @@ final readonly class ActForCompanyWithoutTransaction implements RejectingMiddlew
 
     public function __construct(private Router $router, private Container $container) {}
 
-    /** Odmítá tím, čím ověřovací middleware, které skládá. */
+    /** Odmítá tím, čím ověřovací middleware, které skládá; funguje i mimo požadavek. */
     public static function rejections(): array
     {
-        $rejections = array_map(
-            fn (string $check) => is_a($check, RejectingMiddleware::class, true) ? $check::rejections() : [],
-            self::checks(app(Router::class)),
-        );
-
-        return array_values(array_unique(array_merge(...$rejections)));
+        return MiddlewareRejections::of(self::checks(RouteMiddleware::routerWithKernelMiddleware()));
     }
 
     public function handle(Request $request, Closure $next): Response

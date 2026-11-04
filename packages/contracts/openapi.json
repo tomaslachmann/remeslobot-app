@@ -84,8 +84,7 @@
                     "429": {
                         "$ref": "#/components/responses/TooManyRequests"
                     }
-                },
-                "security": []
+                }
             }
         },
         "/companies/{company}": {
@@ -310,8 +309,7 @@
                     "429": {
                         "$ref": "#/components/responses/TooManyRequests"
                     }
-                },
-                "security": []
+                }
             }
         },
         "/companies/{company}/conversation/day": {

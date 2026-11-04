@@ -4,6 +4,7 @@ namespace App\Http\Middleware;
 
 use App\Domain\Company\MembershipRole;
 use App\Domain\Company\OwnMemberships;
+use App\Http\Middleware\Rejections\RejectingMiddleware;
 use App\Support\Tenancy\CompanyContext;
 use Closure;
 use Illuminate\Http\Request;

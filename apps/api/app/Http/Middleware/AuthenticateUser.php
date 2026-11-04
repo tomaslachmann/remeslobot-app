@@ -3,6 +3,7 @@
 namespace App\Http\Middleware;
 
 use App\Domain\Users\AccessTokens;
+use App\Http\Middleware\Rejections\RejectingMiddleware;
 use App\Models\User;
 use App\Support\Tenancy\UserContext;
 use Closure;

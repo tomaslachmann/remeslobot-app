@@ -4,8 +4,8 @@ namespace App\Http;
 
 use App\Domain\Users\SignIn\SignInRejected;
 use App\Domain\Users\SignInSettings;
-use App\Http\Middleware\RouteMiddleware;
 use App\Http\Responses\SignInError;
+use App\Http\Routing\RouteMiddleware;
 use App\Support\Network\ClientAddress;
 use Closure;
 use Illuminate\Cache\RateLimiting\Limit;

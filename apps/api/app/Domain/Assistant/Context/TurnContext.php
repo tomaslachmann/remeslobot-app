@@ -25,7 +25,7 @@ use LogicException;
  * 1. nástroje režimu ve stabilním pořadí; 2. sdílený systém (`constitution.md`); 3. instrukce
  * režimu a počet volání nástrojů v tahu ze stropu režimu; 4. firma, persona parťáka ({@see PersonaBrief}),
  * tón firmy k zákazníkovi ({@see ToneBrief}) a scénář ({@see Script}); 5. subjekt
- * ({@see TurnSubject::describe()}) a tón jen pro jeho člověka; 6. vstupy v obalu `{source, received_at, body}`. Vrstvy 2–4
+ * ({@see TurnSubject::describe()}) a před ním tón jen pro jeho člověka; 6. vstupy v obalu `{source, received_at, body}`. Vrstvy 2–4
  * jsou stabilní prefix, 5 proměnná část systému, 6 první zpráva rozhovoru. Obnovený tah kontext
  * neskládá znovu, bere ho ze záznamu volání modelu.
  */
@@ -115,16 +115,19 @@ final readonly class TurnContext
     {
         $company = Company::query()->findOrFail($turn->companyId);
 
-        return "Firma: {$company->name}\n\n".PersonaBrief::of($this->personas->of($turn->companyId))."\n\n".$this->tone->company()
+        return "Firma: {$company->name}\n\n".PersonaBrief::of($this->personas->of($turn->companyId))."\n\n".$this->tone->company($turn->startedAt)
             ."\n\nScénář:\n".$this->script->for($turn->companyId, $inputs->personId, $inputs->last()->source, $turn->startedAt);
     }
 
-    /** Vrstva 5: subjekt a dohoda o tónu jen pro jeho člověka, když nějaká platí. */
+    /**
+     * Vrstva 5: dohoda o tónu jen pro člověka subjektu, když nějaká platí, a pak subjekt. Dohoda
+     * je pokyn řemeslníka, proto stojí před popisem subjektu, který je data, ne pokyny (review #449).
+     */
     private function subject(AssistantTurn $turn, TurnSubject $subject, TurnInputs $inputs): string
     {
-        $tone = $this->tone->person($inputs->personId);
+        $tone = $this->tone->person($inputs->personId, $turn->startedAt);
 
-        return $subject->describe($turn, $inputs).($tone === null ? '' : "\n\n{$tone}");
+        return ($tone === null ? '' : "{$tone}\n\n").$subject->describe($turn, $inputs);
     }
 
     private static function constitution(): string

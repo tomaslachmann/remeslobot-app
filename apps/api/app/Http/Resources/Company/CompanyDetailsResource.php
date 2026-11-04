@@ -3,7 +3,6 @@
 namespace App\Http\Resources\Company;
 
 use App\Domain\BusinessRegister\BusinessAddress;
-use App\Domain\BusinessRegister\EconomicActivity;
 use App\Domain\Company\Company;
 use App\Http\Resources\BusinessRegister\BusinessAddressResource;
 use App\Http\Resources\BusinessRegister\EconomicActivityResource;
@@ -34,9 +33,7 @@ final class CompanyDetailsResource extends JsonResource
             'vat_payer' => $company->vat_payer,
             'legal_form' => $company->legal_form,
             'legal_form_name' => $company->legal_form_name,
-            'economic_activities' => $company->economic_activities === null ? null : EconomicActivityResource::collection(array_map(
-                fn (array $activity) => EconomicActivity::fromArray($activity), $company->economic_activities,
-            )),
+            'economic_activities' => $company->economic_activities === null ? null : EconomicActivityResource::collection($company->economic_activities),
             'address' => array_filter((array) $address, fn ($part) => $part !== null) === [] ? null : new BusinessAddressResource($address),
             'source' => $company->details_source?->value,
             'confirmed_at' => $company->details_confirmed_at?->toIso8601String(),

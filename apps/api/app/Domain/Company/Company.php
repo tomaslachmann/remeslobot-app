@@ -2,6 +2,8 @@
 
 namespace App\Domain\Company;
 
+use App\Domain\BusinessRegister\EconomicActivitiesCast;
+use App\Domain\BusinessRegister\EconomicActivity;
 use App\Domain\Company\Details\DetailsSource;
 use App\Support\Tenancy\CompanyContext;
 use App\Support\Tenancy\CompanyScope;
@@ -25,7 +27,7 @@ use LogicException;
  * @property bool $vat_payer
  * @property string|null $legal_form
  * @property string|null $legal_form_name
- * @property list<array{code: string, name: string|null}>|null $economic_activities
+ * @property list<EconomicActivity>|null $economic_activities
  * @property string|null $address_street
  * @property string|null $address_building_number
  * @property string|null $address_city
@@ -94,7 +96,7 @@ final class Company extends Model
         return [
             'timezone' => TimezoneCast::class,
             'vat_payer' => 'boolean',
-            'economic_activities' => 'array',
+            'economic_activities' => EconomicActivitiesCast::class,
             'mode' => CompanyMode::class,
             'details_source' => DetailsSource::class,
             'details_confirmed_at' => 'immutable_datetime',

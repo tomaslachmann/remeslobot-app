@@ -41,6 +41,11 @@ final class AresSubject
         // Vlastní DIČ člena na doklad nepatří: bez DIČ skupiny zůstane DIČ prázdné a převzetí
         // odmítne akce (plátce bez DIČ).
         $group = self::string($registrations, 'stavZdrojeSkDph') === self::ACTIVE;
+        // Chybný kód z registru nebrání potvrzení ostatních údajů.
+        $legalForm = self::string($subject, 'pravniForma');
+        if ($legalForm !== null && preg_match('/^[0-9]{3}$/D', $legalForm) !== 1) {
+            $legalForm = null;
+        }
 
         return new RegisteredBusiness(
             ico: $ico,
@@ -48,10 +53,10 @@ final class AresSubject
             dic: self::string($subject, $group ? 'dicSkDph' : 'dic'),
             vatPayer: $group || self::string($registrations, 'stavZdrojeDph') === self::ACTIVE,
             address: $seat === null ? null : self::address($seat),
-            legalForm: self::string($subject, 'pravniForma'),
+            legalForm: $legalForm,
             establishedOn: self::string($subject, 'datumVzniku'),
             ceasedOn: self::string($subject, 'datumZaniku'),
-            legalFormName: AresCatalog::legalForm(self::string($subject, 'pravniForma')),
+            legalFormName: AresCatalog::legalForm($legalForm),
             economicActivities: AresCatalog::activities($subject['czNace'] ?? null),
         );
     }

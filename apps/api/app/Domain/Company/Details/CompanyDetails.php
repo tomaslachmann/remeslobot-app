@@ -29,7 +29,17 @@ final readonly class CompanyDetails
     /** Subjekt z registru, jak ho řemeslník vybral. */
     public static function fromRegister(RegisteredBusiness $business): self
     {
-        return new self($business->name, $business->ico, $business->dic, $business->vatPayer, $business->address, DetailsSource::Register, $business->legalFormName, $business->legalForm, $business->economicActivities);
+        return new self(
+            name: $business->name,
+            ico: $business->ico,
+            dic: $business->dic,
+            vatPayer: $business->vatPayer,
+            address: $business->address,
+            source: DetailsSource::Register,
+            legalFormName: $business->legalFormName,
+            legalForm: $business->legalForm,
+            economicActivities: $business->economicActivities,
+        );
     }
 
     /**

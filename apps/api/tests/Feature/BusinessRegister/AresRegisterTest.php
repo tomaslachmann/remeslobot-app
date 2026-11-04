@@ -152,3 +152,14 @@ it('rozlišuje prázdný seznam činností od chybného tvaru a ignoruje neplatn
     'objekt místo seznamu' => [['code' => '43330'], null],
     'neplatné položky' => [['', 7, '43330'], [new EconomicActivity('43330', 'Obkládání stěn a pokládání podlahových krytin')]],
 ]);
+
+it('neplatný tvar právní formy z ARES nezabrání převzetí ostatních údajů', function (mixed $code) {
+    $subject = aresFixture('subject-praha.json');
+    $subject['pravniForma'] = $code;
+    Http::fake([ARES.'*' => Http::response($subject)]);
+
+    $business = app(AresRegister::class)->findByIco(Ico::parse('08812349'))->single();
+    expect($business->name)->toBe('Jan Zkušební')
+        ->and($business->legalForm)->toBeNull()
+        ->and($business->legalFormName)->toBeNull();
+})->with(['krátký' => ['10'], 'dlouhý' => ['1234'], 'písmena' => ['1A1'], 'číslo' => [101]]);

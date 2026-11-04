@@ -23,6 +23,8 @@ it('víc výsledků z ARES: řemeslník vybere ťuknutím a údaje se uloží z 
 
     $search = CompanyDetailsApi::search($this, $this->token, $this->company, ['name' => 'Jan Zkušební, podlahy']);
     $search->assertOk()->assertJsonPath('status', 'found')->assertJsonPath('total', 2)->assertJsonCount(2, 'matches')
+        ->assertJsonPath('matches.0.legal_form_name', 'Fyzická osoba podnikající dle živnostenského zákona')
+        ->assertJsonPath('matches.0.economic_activities', [['code' => '43330', 'name' => 'Obkládání stěn a pokládání podlahových krytin']])
         ->assertJsonPath('matches.1', [
             'ico' => Businesses::LHOTA, 'name' => 'Jan Zkušební', 'dic' => null, 'vat_payer' => false,
             'address' => ['street' => 'Lhota', 'building_number' => '56', 'city' => 'Lhota', 'postal_code' => '79852', 'country' => 'CZ'],

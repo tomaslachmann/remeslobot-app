@@ -61,6 +61,9 @@ return [
 
         'database' => [
             'driver' => 'database',
+            // Probouzení workerů (#357) počítá s výchozím spojením a tabulkou `queue_jobs`: `Wakeup`
+            // poslouchá na výchozím spojení a trigger `notify_insert` visí jen na `queue_jobs`.
+            // Jiné DB_QUEUE_CONNECTION nebo DB_QUEUE_TABLE probouzení tiše vypne a zbude polling.
             'connection' => env('DB_QUEUE_CONNECTION'),
             // Ne `jobs`: tak se jmenuje tabulka zakázek (CONTEXT: Zakázka, kód Job).
             'table' => env('DB_QUEUE_TABLE', 'queue_jobs'),

@@ -3,18 +3,21 @@
 namespace App\Domain\Events\Internal;
 
 use App\Domain\Events\EventConsumers;
+use App\Domain\Events\EventLog;
+use App\Support\Database\Wakeup;
 use Illuminate\Console\Command;
 
 /**
- * Worker konzumentů logu událostí. Běží trvale vedle API (`php artisan events:work`);
- * když není co zpracovat, chvíli počká. Ukončit ho jde kdykoli: každá událost je vlastní
- * transakce, takže přerušená se vrátí a zpracuje znovu (EventConsumers).
+ * Worker konzumentů logu událostí. Běží trvale vedle API (`php artisan events:work`); když
+ * není co zpracovat, čeká, až ho commit nové události probudí ({@see Wakeup}), nejvýš `--sleep`
+ * sekund. Ukončit ho jde kdykoli: každá událost je vlastní transakce, takže přerušená se vrátí
+ * a zpracuje znovu (EventConsumers).
  */
 final class WorkCommand extends Command
 {
     protected $signature = 'events:work
         {--once : zpracuje všechno, co je, a skončí}
-        {--sleep=1 : kolik sekund čekat, když není co zpracovat}
+        {--sleep=1 : nejdéle kolik sekund čekat na probuzení, když není co zpracovat}
         {--batch=100 : kolik událostí nejvýš předat jednomu konzumentovi naráz}';
 
     protected $description = 'Pouští konzumenty logu událostí';
@@ -27,7 +30,8 @@ final class WorkCommand extends Command
             $processed = $consumers->run($this->positive('batch'));
 
             if ($processed === 0 && ! $once) {
-                sleep($this->positive('sleep'));
+                // Událost pod hranicí čtení ještě nemusí být vidět (Cursor): tu dožene polling.
+                Wakeup::wait(EventLog::CHANNEL, $this->positive('sleep'));
             }
         } while (! $once || $processed > 0);
 

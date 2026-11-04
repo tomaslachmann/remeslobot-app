@@ -40,6 +40,12 @@ Upřesnění ze systému nad agentem (ADR 0041, 0042):
 
 - **Výjimka: hranice závislé na stavu fronty** (#36, rozhodnutí zakladatele 3. 11. 2026 k review #186: „Přijmout, dopsat do ADR“). Strop zahajovaných zpráv, tiché hodiny, přeověření a stáří zprávy ve frontě nejde rozhodnout při zařazení, protože závisí na tom, co mezitím odešlo. Kontroluje je převzetí k odeslání (`Rooms\Outbound\Actions\ClaimMessage`) pod zámkem místnosti. Je to pořád akce v `Actions::run` se záznamem, událostí a krokem v deníku; zprávu nad hranicí stáhne (`withdrawn` s důvodem) místo odmítnutí `HardLimit`, které by vrátilo celou transakci a stav by musela zapsat jiná akce.
 
+Upřesnění z prodlevy front (#357, rozhodnutí manažera 4. 11. 2026: probouzení, ne kratší `--sleep`):
+- Konzumenti logu (`events:work`) a workery front se probouzejí přes PostgreSQL `LISTEN/NOTIFY`, dnešní polling zůstává pojistkou. Upozornění posílá databáze triggerem `notify_insert` po commitu zápisu do `domain_events` (kanál `domain_events`) a `queue_jobs` (kanál `queue_jobs:{fronta}`); čekání je v `App\Support\Database\Wakeup`. Upozornění ztracené pádem spojení nebo poslané před `LISTEN` práci zdrží nejvýš o dobu pollingu.
+- `LISTEN` běží na vlastním spojení procesu, další spojení nepřibývá. Patří k sezení, potřebuje proto přímé spojení do Postgresu nebo pooler v režimu session, ne v režimu transakcí.
+- Odeslání do výlohy tak nečeká na polling fronty `default`; převzetí zprávy dál jde přes `ClaimMessage` pod zámkem místnosti.
+- Známá mez: Postgres při commitu transakce s `NOTIFY` bere globální zámek fronty upozornění, takže commity všech transakcí, které zapisují událost nebo job, jdou po jednom. Pro pilot to nevadí; zátěžové měření (#329) s tím má počítat.
+
 ## Considered Options
 
 - Mikroslužby po modulech: zamítnuto, provozní režie bez užitku pro jednoho vývojáře.

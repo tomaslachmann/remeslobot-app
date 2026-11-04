@@ -21,7 +21,7 @@ enum AssistantMode: string
     /** Hovor (služba `voice`, ADR 0036). */
     case Phone = 'phone';
 
-    /** Hlídač a zametač na pozadí. */
+    /** Hlídač: myslící tah, na pozadí porada a noční konsolidace (ADR 0044). */
     case Watcher = 'watcher';
 
     /** Živá krystalizace diktátu. */

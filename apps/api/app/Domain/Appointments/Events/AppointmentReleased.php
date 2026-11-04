@@ -10,7 +10,8 @@ use App\Domain\Events\Schema\Field;
 /**
  * Čekající termín se uvolnil: lhůta (i prodloužená), odmítnutí, uvolnil ho řemeslník, zákazník
  * stáhl svou žádost, zrušili původní termín přesunu, nebo podržení prohrálo srážku. Důvod
- * `lost_collision` je signál pro budoucí pravidlo Hlídače (nabídnout zákazníkovi jiné časy).
+ * `lost_collision` bude podnět pro myslící tah (ADR 0044): nabídnout zákazníkovi jiné časy.
+ * TODO(#222): podnět zavede `Cueing` na `appointment.*`.
  */
 final class AppointmentReleased implements ChangeNotice, LinksAggregates, TransitionEvent
 {

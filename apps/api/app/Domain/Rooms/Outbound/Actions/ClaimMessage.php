@@ -87,7 +87,7 @@ final readonly class ClaimMessage implements Action, ConcernsCustomer, ConfirmUn
         $message = LockedAggregate::find(RoomMessage::class, $this->messageId);
         $now = now()->toImmutable();
 
-        if ($message->status !== OutboundStatus::Queued || $message->dispatch_after > $now || ($message->held_until !== null && $message->held_until > $now)) {
+        if ($message->status !== OutboundStatus::Queued || $message->dueAt() > $now) {
             return ['outcome' => 'skipped', 'status' => $message->status?->value];
         }
         $origin = app(MessageOrigins::class)->of($message->initiated_by ?? throw new LogicException("Zpráva {$message->id} nemá původ."));
@@ -155,7 +155,7 @@ final readonly class ClaimMessage implements Action, ConcernsCustomer, ConfirmUn
         // Stáří ve frontě od chvíle, kdy zpráva mohla odejít: konec okna na vrácení, nebo tichých
         // hodin, které ji držely (review #186, kolo 2: e-mail z pátečního večera odejde v pondělí sám).
         $maxHours = app(Channels::class)->get($message->channel)->maxQueueHours();
-        $since = $message->held_until !== null && $message->held_until > $message->dispatch_after ? $message->held_until : $message->dispatch_after;
+        $since = $message->dueAt();
 
         if ($message->attempt === 1 && $maxHours !== null && $since !== null && $since->lt($now->subHours($maxHours))) {
             return [self::EXPIRED, ResendQuestion::NAME];

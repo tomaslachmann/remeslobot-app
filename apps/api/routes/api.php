@@ -63,6 +63,9 @@ Route::middleware('user')->group(function () {
         // Píšu sám (#180): řemeslník napíše zákazníkovi do místnosti sám, beze změny a bez parťáka.
         Route::post('/companies/{company}/rooms/{room}/messages', [RoomController::class, 'write'])->whereUuid(['company', 'room'])
             ->middleware('idempotent')->name(WriteRoomMessageRequest::ROUTE);
+        // Vrátit (#464): řemeslník zastaví čekající odchozí zprávu dřív, než odejde.
+        Route::post('/companies/{company}/rooms/{room}/messages/{message}/undo', [RoomController::class, 'undo'])->whereUuid(['company', 'room', 'message'])
+            ->middleware('idempotent')->name('companies.rooms.messages.undo');
         // Návrhy parťáka pro mobil (#170).
         Route::get('/companies/{company}/proposals', [ProposalController::class, 'index'])->whereUuid('company')->name('companies.proposals.index');
         Route::post('/companies/{company}/proposals/{proposal}/answer', [ProposalController::class, 'answer'])->whereUuid(['company', 'proposal'])

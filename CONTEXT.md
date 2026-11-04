@@ -394,7 +394,7 @@ _Avoid_: noční klid, pracovní doba (to je kalendář firmy)
 
 **Okno na vrácení**:
 Minuta po zařazení zprávy mailem nebo SMS, kdy ji řemeslník může ťuknutím Vrátit zastavit. Výloha a hovor ho nemají.
-_Kód_: `dispatch_after`, UndoMessage
+_Kód_: `dispatch_after`, `undo_until`, UndoMessage
 _Avoid_: storno, smazání zprávy
 
 **Mluvím jen já**:

@@ -2,12 +2,14 @@
 
 namespace App\Http\Controllers\Rooms;
 
+use App\Domain\Actions\Actions;
 use App\Domain\Actions\Actor;
 use App\Domain\Actions\Rejection;
 use App\Domain\Company\MembershipRole;
 use App\Domain\Jobs\Job;
 use App\Domain\Jobs\JobLookup;
 use App\Domain\People\Person;
+use App\Domain\Rooms\Outbound\Actions\UndoMessage;
 use App\Domain\Rooms\Outbound\CustomerOutbox;
 use App\Domain\Rooms\Outbound\Tradesman\TradesmanMessages;
 use App\Domain\Rooms\Room;
@@ -31,8 +33,9 @@ use Symfony\Component\HttpKernel\Exception\NotFoundHttpException;
 
 /**
  * Místnost se zákazníkem v aplikaci (#183): kdo v ní je, na které zakázky jde historii zúžit,
- * historie zpráv s autorem a kanálem a „Píšu sám“ (#180). Čte se ve firmě z požadavku; místnost
- * ani zakázka jiné firmy pod RLS neexistuje (404). Člen firmy dostane 404 taky ({@see self::room()}).
+ * historie zpráv s autorem a kanálem, „Píšu sám“ (#180) a „Vrátit“ čekající zprávy (#464). Čte
+ * se ve firmě z požadavku; místnost ani zakázka jiné firmy pod RLS neexistuje (404). Člen firmy
+ * dostane 404 taky ({@see self::room()}).
  */
 final class RoomController extends Controller
 {
@@ -119,6 +122,35 @@ final class RoomController extends Controller
 
         // Opakovaný požadavek po výmazu člověka (#73) zprávu už nenajde.
         return (new RoomMessageResource(RoomMessage::query()->find($id) ?? throw new NotFoundHttpException))->response()->setStatusCode(201);
+    }
+
+    /**
+     * Vrátit: řemeslník zastaví čekající odchozí zprávu místnosti dřív, než odejde.
+     *
+     * Platí pro každou zprávu, která čeká ve frontě (`status` `queued`, do kdy říká `undo_until`):
+     * tu, kterou napsal sám, i schválenou odpověď parťáka. Odpověď je vrácená zpráva ve tvaru
+     * historie se stavem `undone` a s textem, aby ho šlo opravit a poslat znovu; v historii už
+     * není. Zprávu, kterou dispečer už vzal k odeslání, vrátit nejde (`already_dispatched`),
+     * zprávu, která nečeká a neodejde, taky ne (`not_queued`). Zpráva jiné místnosti je 404.
+     * Opakovaný požadavek se stejným `Idempotency-Key` vrátí totéž.
+     *
+     * @throws Rejection
+     */
+    public function undo(Request $request, Actions $actions, string $company, string $room, string $message): RoomMessageResource
+    {
+        $found = self::room($request, $room);
+        $id = strtolower($message);
+        if (! $this->timeline->contains($found->id, $id)) {
+            throw new NotFoundHttpException;
+        }
+        $result = $actions->run(Actor::tradesman(strtolower($company), UserContext::active()), new UndoMessage($id), RequireIdempotencyKey::key($request));
+        if (! $result->ok()) {
+            // Vrácení verzi nehlídá (zprávu čte pod zámkem řádku), neúspěch je vždy odmítnutí (422).
+            throw ActionFailure::rejection($result);
+        }
+
+        // Opakovaný požadavek po výmazu člověka (#73) zprávu už nenajde.
+        return new RoomMessageResource(RoomMessage::query()->find($id) ?? throw new NotFoundHttpException);
     }
 
     /**

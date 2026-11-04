@@ -56,6 +56,6 @@ const styles = StyleSheet.create({
     backgroundColor: colors.marker.attention,
   },
   texts: { gap: textGap },
-  title: { ...typography.choice, color: colors.text.ink },
+  title: { ...typography.itemTitle, color: colors.text.ink },
   count: { ...typography.tileCount, color: colors.text.gray },
 });

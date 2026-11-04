@@ -29,8 +29,10 @@ export const typography = {
   control: { fontSize: 16, lineHeight: 20, fontWeight: '600' },
   /** Text volby, odkaz, popisek tlačítka M (`controlSizes.M.label`), navrhovaná odpověď, tvoje bublina a nadpis textu ve widgetu: 15, polotučně. */
   calloutStrong: { fontSize: 15, lineHeight: 20, fontWeight: '600' },
-  /** Čip, segment, hlavička widgetu, název dlaždice Šuplíku a krok v deníku: 14, polotučně. */
+  /** Čip, segment a hlavička widgetu: 14, polotučně. */
   choice: { fontSize: 14, lineHeight: 18, fontWeight: '600' },
+  /** Název dlaždice Šuplíku (návrh 14 / 1.2, polotučně) a krok v deníku (11h): 14, řádkování 17. */
+  itemTitle: { fontSize: 14, lineHeight: 17, fontWeight: '600' },
   /** Popisek tlačítka S (`controlSizes.S.label`) a „řekni Báře“ u položky ceníku bez ceny: 13, polotučně. */
   controlSmall: { fontSize: 13, lineHeight: 16, fontWeight: '600' },
   /** Číslo dne v dlaždici dne: 20, extra tučně. */

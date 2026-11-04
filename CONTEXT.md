@@ -489,7 +489,7 @@ _Kód_: Rule, RuleVersion
 _Avoid_: pravidlo v UI (tam je to dohoda), spouštěč, automatizace, katalog pravidel, nastavení
 
 **Dohoda**:
-Věta řemeslníka, kterou se parťák řídí („nabídky urguj po pěti dnech“, „tchánovi nikdy nepřipomínej“), vždy s původem a rozsahem; konkrétnější rozsah vyhrává. Platí až po potvrzení řemeslníkem. Kód vynucuje jen čtyři druhy: nikdy nezahajuj zprávu, samostatnost pro oblast a rozsah, okno zahajovaných zpráv a čas porad. Ostatní dohody jsou věty, které parťák následuje, když přemýšlí; žádnou neodmítne slovy „tohle zatím neumím hlídat“. Dohoda, jejíž kroky řemeslník třikrát v řadě zahodí, se sama vypne a parťák to řekne. V aplikaci a textech pro uživatele se říká „dohoda“, v kódu zůstává `Rule`.
+Věta řemeslníka, kterou se parťák řídí („nabídky urguj po pěti dnech“, „tchánovi nikdy nepřipomínej“), vždy s původem a rozsahem; konkrétnější rozsah vyhrává. Platí až po potvrzení řemeslníkem. Kód vynucuje jen čtyři druhy: nikdy nezahajuj zprávu, samostatnost pro oblast a rozsah, okno zahajovaných zpráv a čas porad. Ostatní dohody jsou věty, které parťák následuje, když přemýšlí; žádnou neodmítne slovy „tohle zatím neumím hlídat“. Sama se vypne jen volná dohoda, kterou následuje model: když její kroky řemeslník třikrát v řadě zahodí, vypne se a parťák to řekne; čtyři vynucené druhy se nikdy samy nevypnou, parťák se může jen zeptat v poradě. Když řemeslník třikrát řekne, ať parťák udělá totéž stejně, parťák navrhne dohodu a řemeslník ji potvrdí, nebo zruší; bez potvrzení nevznikne. V aplikaci a textech pro uživatele se říká „dohoda“, v kódu zůstává `Rule`.
 _Kód_: Rule (`rules`, `rule_versions`)
 _Avoid_: pravidlo (jen v kódu), nastavení, automatizace, pevná hranice
 
@@ -566,7 +566,7 @@ _Kód_: ToolGate
 _Avoid_: brána (bez přívlastku), guard, filtr, moderace
 
 **Třída rizika**:
-Co brána udělá s úkonem podle jeho typu, nikdy podle argumentů modelu. Volný úkon (čtení, poznámka) se provede. Úkon s penězi nebo závazkem je na potvrzení, dokud řemeslník parťákovi oblast nepovolí: bez povolení z něj je návrh, s povolením se provede a řemeslník dostane zprávu; povolení platí pro jednoho zákazníka, nebo pro všechny. Kontakty a zakázky zapíše parťák v rozhovoru s řemeslníkem rovnou. Sleva a změna vlastních pravidel, samostatnosti nebo přístupů parťáka jsou vždy na potvrzení. Pravidla, ceník ani data jiného člověka zákazník nezmění, ani přes odkaz, ani přes text zprávy. Podržení termínu v rozhovoru se zákazníkem je žádost, která sama čeká na řemeslníka: bez povolení se provede rovnou a řemeslník ho potvrdí, nebo ne; s povolením je to závazek jako ostatní termíny. S povolenou oblastí termínů v rozsahu zákazníka parťák i v rozhovoru se zákazníkem jedná za řemeslníka: termín potvrdí, podrží i práci (rovnou domluvenou, pokud nepřekrývá jiný čekající termín, podržení ani nabídku), navrhne jiný čas (přesun domluveného termínu pak čeká na zákazníka), odmítne, uvolní, zruší i prodlouží lhůtu; o každém kroku dostane řemeslník zprávu.
+Co brána udělá s úkonem podle jeho typu, nikdy podle argumentů modelu. Volný úkon (čtení, poznámka) se provede. Úkon s penězi nebo závazkem je na potvrzení, dokud řemeslník parťákovi oblast nepovolí: bez povolení z něj je návrh, s povolením se provede a řemeslník dostane zprávu; povolení platí pro jednoho zákazníka, nebo pro všechny. Kontakty a zakázky zapíše parťák v rozhovoru s řemeslníkem rovnou. Sleva a změna vlastních dohod, samostatnosti nebo přístupů parťáka jsou vždy na potvrzení. Dohody, ceník ani data jiného člověka zákazník nezmění, ani přes odkaz, ani přes text zprávy. Podržení termínu v rozhovoru se zákazníkem je žádost, která sama čeká na řemeslníka: bez povolení se provede rovnou a řemeslník ho potvrdí, nebo ne; s povolením je to závazek jako ostatní termíny. S povolenou oblastí termínů v rozsahu zákazníka parťák i v rozhovoru se zákazníkem jedná za řemeslníka: termín potvrdí, podrží i práci (rovnou domluvenou, pokud nepřekrývá jiný čekající termín, podržení ani nabídku), navrhne jiný čas (přesun domluveného termínu pak čeká na zákazníka), odmítne, uvolní, zruší i prodlouží lhůtu; o každém kroku dostane řemeslník zprávu.
 _Kód_: RiskClass
 _Avoid_: oprávnění, úroveň rizika
 
@@ -609,7 +609,7 @@ _Avoid_: spouštěč, signál, trigger
 
 **Myslící tah**:
 Tah, ve kterém se parťák sám od sebe zamyslí nad jedním subjektem (člověk, zakázka, nebo celá firma): dostane jeho složku, to, co už k němu řekl a rozhodl, a dohody, a skončí právě jedním rozhodnutím. Co z rozhodnutí odejde ven, hlídají stejné pevné hranice jako u každého tahu.
-_Kód_: AssistantMode::Watcher
+_Kód_: AssistantTurn v režimu `watcher`
 _Avoid_: vyhodnocení pravidel, běh Hlídače
 
 **Složka**:

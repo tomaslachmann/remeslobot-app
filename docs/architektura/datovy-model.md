@@ -188,17 +188,19 @@ erDiagram
 | `proposals` [A] | `type` (`notice`, `question`, `approval`; modul v registru), `subject_type/id` (`room`), `payload jsonb`, `payload_hash`, `status` (viz 9.3), `requires_signature`, `answered_by_device_id`, `answer`, `answered_by`, `answered_at`, `signature`, `follow_up`, `follow_up_at`, `reminded_at`, `cancel_offered_at`, `withdrawn_at`, `outcome` (`approved`, `declined`, `answered`, `withdrawn`, `failed`), `settled_at`, `group_key`, `rule_version_id`, `idempotency_key`, `turn_id`, `tool_call_id`, `agent_version` | rozhodnutí `UPDATE … WHERE status IN ('pending', 'cancel_offered')`, první vyhrává; podpis se ověřuje proti `payload_hash` a klíči zařízení; **UNIQUE `(company_id, idempotency_key)`** (`turn:{turn_id}:{krok}:{index}`) |
 | `assistant_steps` [A] | `kind` (`did`, `proposed`, `discarded`), `deferred_command`, `result`, `rule_version_id`, `proposal_id`, `action_invocation_id`, `turn_id`, `undoable_until`, `undone_at`, `local_date` | deník „Co udělala Bára“; zapisuje se jen přes `Steps::record`; vrácení je kompenzační příkaz |
 | `action_invocations` | `actor_kind` (`tradesman`, `customer_link`, `assistant`, `system`), `actor_id`, `command_type`, `input jsonb`, `idempotency_key`, `outcome` (`pending`, `ok`, `rejected_hard_limit`, `rejected_signature`, `conflict`, `rejected`), `result jsonb` | **UNIQUE `(company_id, idempotency_key)`**; zapisuje i odmítnuté příkazy |
-| `rules` [A] | `state` (`active`, `ended`, `disabled_auto`) | identita dohody (v kódu pravidlo); `disabled_auto` po třech zahozených krocích v řadě |
+| `rules` [A] | `state` (`active`, `ended`, `disabled_auto`) | identita dohody (v kódu pravidlo); `disabled_auto` jen u volné věty po třech zahozených krocích v řadě, vynucené druhy se samy nevypnou (#433) |
 | `rule_versions` | `rule_id`, `kind` (druh dohody), `scope_type` (`company`, `role`, `group`, `person`, `job`), `scope_id`, `canonical_sentence`, `origin` (`sentence`, `onboarding`, `template`, `proposal`), `origin_ref`, `confirmed_by`, `confirmed_at`, `valid_during tstzrange`, `supersedes_id` | **EXCLUDE `(company_id, kind, scope_type, scope_id WITH =, valid_during WITH &&)` jen pro druhy vynucené kódem** (#259); neměnné, nahrazení ukončí `valid_during` staré verze a nesmaže ji |
-| `rule_templates` | `trade`, `catalog_version`, `definition`, `canonical_sentence` | sdílená data oborů, bez RLS |
+| `rule_templates` | `trade`, `catalog_version`, `definition`, `canonical_sentence` | sdílená data oborů, bez RLS; sloupce šablon upraví #262, katalog z ADR 0032 nevzniká |
 | `assistant_cues` | subjekt, zdroj (událost logu, kterou její typ označí jako podnět, `Cueing`; vypršení lhůty agregátu zapsané jako událost; „podívej se znovu“ z dřívějšího tahu; čas porady) | **UNIQUE na zdroj**: idempotence podnětu; slučuje je jen zámek subjektu, tah vezme všechny čekající podněty subjektu (ADR 0044) |
 | `assistant_decisions` | druh (akce, `revisit_at`, nebo `stay_silent`), důvod z výčtu, poznámka, `revisit_at`, tah | myslící tah skončí právě jedním rozhodnutím; v deníku se mlčení skládá do jednoho řádku za den (ADR 0044) |
 | `autonomy_settings` | `work_kind`, `scope_type`, `scope_id`, `level` (`ask`, `do_and_tell`, `alone`), `locked` | zamčené druhy (`invoice`, `price`, `discount`, `delete`) jen `ask`; konkrétnější rozsah vyhrává |
 | `autonomy_offers` | `work_kind`, `evidence jsonb`, `answered`, `do_not_ask_until` | odmítnutí se pamatuje |
 
+Samostatnost je po ADR 0044 po oblastech (termíny, peníze, zprávy), ne po druzích práce; `work_kind` v `autonomy_settings` a `autonomy_offers` změní #58 a #260.
+
 Pevné hranice jsou kód, ne tabulka.
 
-Podněty a rozhodnutí myšlení parťáka jsou podle ADR 0044; `watcher_firings` z ADR 0032 nevzniká a katalog pravidel chování taky ne. `rules` a `rule_versions` drží dohody (v aplikaci „dohoda“, v kódu `Rule`) se sloupci podle #259. Sloupce `assistant_cues` a `assistant_decisions` doplní tickety myšlení (#191, #192).
+Podněty a rozhodnutí myšlení parťáka jsou podle ADR 0044; `watcher_firings` z ADR 0032 nevzniká a katalog pravidel chování taky ne. `rules` a `rule_versions` drží dohody (v aplikaci „dohoda“, v kódu `Rule`) se sloupci podle #259. Sloupce `assistant_cues` a `assistant_decisions` doplní tickety myšlení (#191, #192); `assistant_turns.trigger` níž zatím nezná podnět ani čas porady (doplní #192).
 
 Upřesnění z implementace (#31):
 - Návrh vzniká jen přes `Proposals::raise` (akce `RaiseProposal`), odpovídá se přes `Proposals::answer`, parťák ho stahuje přes `Proposals::withdraw` a řemeslník nabídnuté zrušení potvrzuje přes `Proposals::confirmCancel`, vše přes `Actions::run` s klíčem idempotence. Klíč návrhu z tahu je `turn:{turn_id}:{krok}:{index}` (`TurnKey`) a je zároveň klíčem příkazu: opakovaný tah vrátí uložený návrh, stejný klíč pro jiný obsah je `IdempotencyKeyConflict` a databáze klíč drží unikátní ve firmě.
@@ -397,11 +399,11 @@ Oprava vystaveného dokladu = nový doklad typu dobropis s `credit_note_for_id`.
 
 ```mermaid
 stateDiagram-v2
-  [*] --> proposed: z věty, seznámení, šablony, nebo návrhu parťáka
+  [*] --> proposed: z věty, seznámení, šablony, nebo návrhu parťáka (i po třech stejných pokynech, #433)
   proposed --> active: řemeslník potvrdil kanonickou větu
   proposed --> [*]: odmítnuto
   active --> ended: nahrazeno novou verzí nebo zrušeno
-  active --> disabled_auto: 3× v řadě zahozené kroky
+  active --> disabled_auto: 3× v řadě zahozené kroky (jen volná věta, #433)
   disabled_auto --> active: zapnuto větou
 ```
 

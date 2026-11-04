@@ -9,7 +9,7 @@ use App\Support\Time\WorkingHours;
 /**
  * Okno, ve kterém parťák smí zákazníkovi sám zahájit zprávu; mimo něj jsou tiché hodiny
  * (CONTEXT: Tiché hodiny). Je to nastavení firmy, ne konstanta: hodnotu mění jen řemeslník
- * (větou #57, v seznámení #75). Bez nastavení platí výchozí Po–Pá 8–18; svátky vynechá
+ * (větou jako dohoda #260 a #261, v seznámení #75). Bez nastavení platí výchozí Po–Pá 8–18; svátky vynechá
  * {@see WorkingHours::on()} sám (rozhodnutí zakladatele 3. 11. 2026, bod 2).
  */
 final class InitiationWindow

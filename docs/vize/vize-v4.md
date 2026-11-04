@@ -136,7 +136,7 @@ Prodejní věta: *„Rozhraní je, jaké si řekneš. Doklady jsou navždy.“*
 
 ## 4. Parťák hlídá
 
-> *Upřesněno 4. 11. 2026 (ADR 0044, nahrazuje ADR 0032):* proaktivita není katalog pravidel (signál → podmínka → akce) v kódu ani v datech. Bára se nad věcí zamyslí v myslícím tahu a sama vyhodnotí, kdy se ozvat a kdy ne; kód drží jen pevné hranice, lhůty agregátů, čtyři druhy dohod vynucené kódem a stráže ceny. Pravidla řemeslníka jsou dohody a zametač nahrazuje porada ráno a večer. Text sekce níž je původní znění vize.
+> *Upřesněno 4. 11. 2026 (ADR 0044, nahrazuje ADR 0032):* proaktivita není katalog pravidel (signál → podmínka → akce) v kódu ani v datech. Bára se nad věcí zamyslí v myslícím tahu a sama vyhodnotí, kdy se ozvat a kdy ne; kód drží jen pevné hranice, lhůty a časovače agregátů, adresáta, kanál, částky, časy a tvrzení, čtyři druhy dohod vynucené kódem a stráže ceny a frekvence. Pravidla řemeslníka jsou dohody a zametač nahrazuje porada ráno a večer. Text sekce níž je původní znění vize.
 
 Parťák nečeká na pokyn. Sleduje, co se reálně děje, a hýbe věcmi dopředu. Spouštěče vycházejí ze signálů a událostí (kalendář, geofence, fotky, platby, zprávy, čas), ne z ručně udržovaných stavů.
 
@@ -182,7 +182,7 @@ Technicky je to Hlídač z ADR 0027, rozšířený o pravidla jako data (ADR k n
 
 ### 4.2 Napojení na důvěru
 
-> *Upřesněno 4. 11. 2026 (ADR 0044):* samostatnost je po oblastech (termíny, peníze, zprávy) na třech úrovních, ne na každé pravidlo zvlášť; o vyšší si Bára řekne s důkazem. Dohoda zahozená třikrát v řadě se dál sama vypne.
+> *Upřesněno 4. 11. 2026 (ADR 0044):* samostatnost je po oblastech (termíny, peníze, zprávy) na třech úrovních, ne na každé pravidlo zvlášť; o vyšší si Bára řekne s důkazem. Sama se vypne jen volná dohoda zahozená třikrát v řadě; čtyři vynucené druhy nikdy, Bára se může jen zeptat v poradě. Opačně: po třech stejných pokynech Bára navrhne dohodu a řemeslník ji potvrdí, nebo zruší (#433).
 
 Tři úrovně na každé pravidlo zvlášť: **vždy se zeptej / udělej a dej vědět / dělej sám.** Parťák si o víc říká sám: „Posledních 15 prvních připomínek jsi schválil beze změny. Mám je posílat sám?“ Pravidlo zahozené třikrát v řadě se samo vypne a řekne to.
 
@@ -198,7 +198,7 @@ Tři úrovně na každé pravidlo zvlášť: **vždy se zeptej / udělej a dej v
 
 ### 4.3 Ochrany
 
-> *Upřesněno 4. 11. 2026 (ADR 0044):* pravidla ticha a test ticha zůstávají jako stráže v kódu nad myšlením parťáka, ne jako pravidla v datech; „pravidlo řemeslníka“ je dohoda.
+> *Upřesněno 4. 11. 2026 (ADR 0044):* pravidla ticha a test ticha zůstávají jako stráže v kódu nad myšlením parťáka, ne jako pravidla v datech; „pravidlo řemeslníka“ je dohoda. Klíč cooldownu (dvojice epizoda, pravidlo) po ADR 0044 určí #196 a #198.
 
 - Jedna připomínka na kanál a událost; cooldown 3 dny na dvojici (epizoda, pravidlo); nejvýš dvakrát.
 - Tiché hodiny: zprávy, které parťák zahajuje sám (urgence, připomínky, Hlídač), jen 8–18 v pracovní dny; odpověď zákazníkovi, který napsal nebo volá první, odejde hned v kterémkoli kanálu (mail a SMS dál s oknem na vrácení). Frantovi nic mimo jeho pracovní dobu.
@@ -244,6 +244,8 @@ Chatbot čeká na otázku. Bára začíná sama: ráno přehledem dne, po návš
 - **Když neví nebo se splete.** Když neví, řekne to a zeptá se jen na to, co chybí; peníze nikdy nepotvrdí sama. Když se splete, omluví se, řekne co a proč, připraví opravu ke schválení a zapíše si poučení do Dohod (5.7). Odeslanou zprávu jde krátce vrátit (6).
 
 ### 5.2 Tři typy zpráv
+
+> *Upřesněno 4. 11. 2026 (ADR 0044):* stopa po jednání z myšlení říká proč: podnět, dohodu a rozhodnutí s důvodem (#197), ne vždy „podle jakého pravidla“.
 
 Každá Bářina zpráva, která něco chce, je jednoho ze tří typů, v rozhovoru i v oznámení na zamčené obrazovce:
 
@@ -313,7 +315,7 @@ Většinu komunikace se zákazníky vyřizuje Bára a řemeslníkovi ji tlumoč�
 
 ### 5.7 Šuplík: devět pevných přihrádek
 
-> *Upřesněno 4. 11. 2026 (ADR 0044):* oddíl „Pravidla“ v přihrádce Dohody se v aplikaci jmenuje „Dohody“ (rozhodnutí zakladatele 4. 11. 2026: „Rule / „dohoda““: v kódu `Rule`, pro uživatele dohoda). Šablony Hlídače jsou výchozí dohody oboru, ne pravidla, která samy sepnou.
+> *Upřesněno 4. 11. 2026 (ADR 0044):* v textech pro uživatele se místo „pravidlo“ říká „dohoda“, v kódu zůstává `Rule` (rozhodnutí zakladatele 4. 11. 2026: „Rule / „dohoda““). Název oddílu „Pravidla“ to neurčuje. Šablony Hlídače jsou výchozí dohody oboru, ne pravidla, která samy sepnou.
 
 Šuplík je jediné záměrně „klasické“ místo. Řemeslník se v něm dívá sám, bez ptaní, a má pocit, že má všechno pod kontrolou. Šuplík patří jemu, ne Báře: Bára tu nemluví, nanejvýš jednou nenápadnou nabídkou („Novákovi můžu poslat druhou připomínku. Chceš?“).
 

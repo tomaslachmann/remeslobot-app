@@ -1,7 +1,7 @@
 <?php
 
-use Symfony\Component\Process\Process;
 use Tests\Support\AppProcess;
+use Tests\Support\BoundedProcess;
 
 /*
  * Odmítnutí bez `@throws` (v metodě, rozhraní nebo rodiči), schované za `@throws \RuntimeException`
@@ -14,7 +14,10 @@ use Tests\Support\AppProcess;
  */
 it('odmítnutí, které se ztratí cestou ke kontroleru, shodí PHPStan', function (string $configuration) {
     $root = dirname(__DIR__, 3);
-    $process = new Process([
+    // PHPStan je nejpomalejší podproces testů: výchozích 60 s ze Symfony v paralelním běhu pod
+    // zátěží občas překročil (#407). Mez je proto BoundedProcess::TIMEOUT, sdílená se všemi
+    // podprocesy testů; je konečná a její překročení test shodí s výstupem procesu.
+    $process = new BoundedProcess([
         'vendor/bin/phpstan', 'analyse', '--no-progress', '--error-format=json', '--level=0', '--memory-limit=512M',
         "--configuration={$configuration}", 'tests/Fixtures/PHPStan/CheckedThrows',
     ], $root);

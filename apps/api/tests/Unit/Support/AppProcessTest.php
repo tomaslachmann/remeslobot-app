@@ -77,6 +77,8 @@ it('SIGTERM dostanou všechny procesy naráz, takže ten, který na něj skonč�
     AppProcess::stop([$ignoring, $graceful], 1);
 
     // Kdyby SIGTERM dostal až po lhůtě prvního procesu, zbyla by mu z ní 1 ms a pak SIGKILL.
+    // U `$ignoring` jen `isRunning()`: Symfony `stop()` volá `close()` hned po SIGKILL, takže signál
+    // neuvede (`hasBeenSignaled()` false, exit −1). Že vyčerpá lhůtu, hlídá časová mez v testu výš.
     expect($ignoring->isRunning())->toBeFalse()
         ->and([$graceful->getOutput(), $graceful->getExitCode(), $graceful->hasBeenSignaled()])->toBe(['ceka ukoncen', 0, false]);
 });

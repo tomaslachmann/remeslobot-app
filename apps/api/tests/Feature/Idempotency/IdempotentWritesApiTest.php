@@ -1,6 +1,8 @@
 <?php
 
+use App\Domain\Actions\Actions;
 use App\Domain\Actions\Actor;
+use App\Domain\Actions\IdempotencyKeyConflict;
 use App\Domain\Actions\Outcome;
 use App\Domain\Company\Actions\ConfirmCompanyDetails;
 use App\Domain\Company\Details\CompanyDetails;
@@ -212,5 +214,8 @@ it('rozpracované převzetí nepřehraje a před dalším pokusem se ptá regist
 
     sendWrite($this, keyedWrite($this, 'details/from-register'), IdempotencyKey::header($key))
         ->assertUnprocessable()->assertJsonPath('code', 'idempotency_key_reused');
-    expect($lookups)->toBe(1)->and(writeInvocations($this, $key))->toBe(1);
+    // API dá stejnou 422 i cizímu příkazu se stejným klíčem; rozpracovaný stejný příkaz pozná doména.
+    expect($lookups)->toBe(1)->and(writeInvocations($this, $key))->toBe(1)
+        ->and(fn () => app(Actions::class)->run(Actor::tradesman($this->company, $this->userId), $action, $key))
+        ->toThrow(IdempotencyKeyConflict::class, 'právě provádí');
 });

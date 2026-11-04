@@ -9,6 +9,7 @@ use App\Support\Tenancy\CompanyContext;
 use App\Support\Tenancy\Connections;
 use Illuminate\Database\QueryException;
 use Illuminate\Support\Facades\DB;
+use Tests\Support\Actions\InsideAction;
 use Tests\Support\CistaDatabaze;
 use Tests\Support\Firmy;
 use Tests\Support\ModelCallRecords;
@@ -73,8 +74,7 @@ it('smazání firmy smaže i její záznamy volání, přes RLS i bez práva apl
     // kontext a příznak akce. Záznamy příkazů firmy mají restrict, mažou se ručně. Události
     // aplikace mazat nesmí vůbec (ADR 0038), tady je maže vlastník jako budoucí výmaz.
     DB::connection(Connections::OWNER)->table('domain_events')->where('company_id', $a->id)->delete();
-    CompanyContext::run($a->id, function () use ($a) {
-        DB::select("select set_config('app.in_action', ?, true)", [$a->id]);
+    InsideAction::run($a->id, function () use ($a) {
         DB::table('action_invocations')->delete();
         DB::table('companies')->where('id', $a->id)->delete();
     });

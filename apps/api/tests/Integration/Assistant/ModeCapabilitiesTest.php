@@ -33,7 +33,7 @@ function modelEnv(string $model, string $effort = '', array $env = []): array
 function startWith(array $env): array
 {
     $process = AppProcess::run("echo 'nastartováno';", env: $env);
-    $output = $process->getOutput().$process->getErrorOutput();
+    $output = AppProcess::output($process);
 
     return [$process->isSuccessful() && $output === 'nastartováno', $output];
 }
@@ -54,7 +54,7 @@ function artisanWithModel(string $command, string $model): array
     $process = new Process([PHP_BINARY, 'artisan', $command, '--no-interaction'], base_path(), modelEnv($model, env: ['APP_ENV' => 'testing']));
     $process->run();
 
-    return [$process->isSuccessful(), $process->getOutput().$process->getErrorOutput()];
+    return [$process->isSuccessful(), AppProcess::output($process)];
 }
 
 /**
@@ -100,7 +100,7 @@ function startWithStrictTools(int $strict, string $model): array
         PHP;
     $process = new Process([PHP_BINARY, '-r', $script, (string) $strict], base_path(), modelEnv($model, env: ['APP_ENV' => 'testing']));
     $process->run();
-    $output = $process->getOutput().$process->getErrorOutput();
+    $output = AppProcess::output($process);
 
     return [$process->isSuccessful() && $output === 'nastartováno', $output];
 }

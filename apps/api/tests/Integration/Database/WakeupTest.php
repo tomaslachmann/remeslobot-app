@@ -28,10 +28,10 @@ function timedWait(string $channel, float $seconds): array
 
 it('commit jobu probudí worker jeho fronty hned, ne až po pojistce', function () {
     $channel = app(QueueWorkers::class)->channel('assistant');
-    // První čekání začne poslouchat a bez upozornění doběhne do pojistky.
+    // První čekání začne poslouchat a bez upozornění doběhne do pojistky; horní mez chytí lhůtu delší o řád (chybný převod jednotek).
     expect(timedWait($channel, 0.2))->sequence(
         fn ($woken) => $woken->toBeFalse(),
-        fn ($took) => $took->toBeGreaterThanOrEqual(0.19),
+        fn ($took) => $took->toBeGreaterThanOrEqual(0.19)->toBeLessThan(1),
     );
     dispatch((new ShortJob)->onQueue('assistant'));
 
@@ -101,7 +101,7 @@ it('proud upozornění jiného kanálu lhůtu čekání neposune', function () {
         }
         SCRIPT, [$default]);
     // Proud běží, až ho proces sám uslyší (tím zároveň poslouchá kanál default).
-    expect(Wakeup::wait($default, 10))->toBeTrue('Proud upozornění nezačal. '.$notifier->getErrorOutput());
+    expect(Wakeup::wait($default, 10))->toBeTrue('Proud upozornění nezačal. '.AppProcess::output($notifier));
 
     expect(timedWait($workers->channel('assistant'), 0.5))->sequence(
         fn ($woken) => $woken->toBeFalse(),
@@ -126,15 +126,12 @@ it('spojení ukončené během čekání čekání ukončí bez chyby', function
         $owner->select('select pg_terminate_backend(?)', [(int) $argv[1]]);
         SCRIPT, [(string) $pid]);
 
-    // Nezachycenou chybu vypíše PHP v příkazové řádce na standardní výstup, proto oba výstupy.
-    $killerOutput = fn () => $killer->getOutput().$killer->getErrorOutput();
-
     expect(timedWait($channel, 15))->sequence(
         fn ($woken) => $woken->toBeFalse(),
-        fn ($took) => $took->toBeLessThan(10, 'Ukončené spojení čekání neukončilo. '.$killerOutput()),
+        fn ($took) => $took->toBeLessThan(10, 'Ukončené spojení čekání neukončilo. '.AppProcess::output($killer)),
     );
     $killer->wait();
-    expect($killer->isSuccessful())->toBeTrue($killerOutput())
+    expect($killer->isSuccessful())->toBeTrue(AppProcess::output($killer))
         ->and(DB::scalar('select pg_backend_pid()'))->not->toBe($pid);
 });
 

@@ -63,6 +63,15 @@ final class AppProcess
     }
 
     /**
+     * Celý výstup procesu: standardní výstup a za ním chybový. Nezachycenou výjimku vypíše PHP
+     * v příkazové řádce na standardní výstup, proto zpráva o selhání procesu potřebuje oba.
+     */
+    public static function output(Process $process): string
+    {
+        return $process->getOutput().$process->getErrorOutput();
+    }
+
+    /**
      * Počká, až `$count` spojení s `application_name` = `$applicationName` (proces si ho nastaví
      * sám) čeká v databázi na zámek. Skončí chybou, když některý proces skončí dřív nebo když
      * do 10 s nečekají všechna; chyba uvádí, kolik jich na zámku čekalo naposledy. Čte
@@ -117,7 +126,7 @@ final class AppProcess
         while (($result = $done()) === null || $result === false) {
             foreach ($processes as $process) {
                 if (! $process->isRunning()) {
-                    throw new RuntimeException(self::failure($failure).': proces skončil. '.$process->getOutput().$process->getErrorOutput());
+                    throw new RuntimeException(self::failure($failure).': proces skončil. '.self::output($process));
                 }
             }
             if (microtime(true) > $deadline) {

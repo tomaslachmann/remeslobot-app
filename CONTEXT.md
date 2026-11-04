@@ -489,7 +489,7 @@ _Kód_: Rule, RuleVersion
 _Avoid_: pravidlo v UI (tam je to dohoda), spouštěč, automatizace, katalog pravidel, nastavení
 
 **Dohoda**:
-Věta řemeslníka, kterou se parťák řídí („nabídky urguj po pěti dnech“, „tchánovi nikdy nepřipomínej“), vždy s původem a rozsahem; konkrétnější rozsah vyhrává. Platí až po potvrzení řemeslníkem. Kód vynucuje jen čtyři druhy: nikdy nezahajuj zprávu, samostatnost pro oblast a rozsah, okno zahajovaných zpráv a čas porad. Ostatní dohody jsou věty, které parťák následuje, když přemýšlí; žádnou neodmítne slovy „tohle zatím neumím hlídat“. Sama se vypne jen volná dohoda, kterou následuje model: když její kroky řemeslník třikrát v řadě zahodí, vypne se a parťák to řekne; čtyři vynucené druhy se nikdy samy nevypnou, parťák se může jen zeptat v poradě. Když řemeslník třikrát řekne, ať parťák udělá totéž stejně, parťák navrhne dohodu a řemeslník ji potvrdí, nebo zruší; bez potvrzení nevznikne. V aplikaci a textech pro uživatele se říká „dohoda“, v kódu zůstává `Rule`.
+Věta řemeslníka, kterou se parťák řídí („nabídky urguj po pěti dnech“, „tchánovi nikdy nepřipomínej“), vždy s původem a rozsahem a potvrzená řemeslníkem; konkrétnější rozsah vyhrává. Čtyři druhy vynucuje kód (nikdy nezahajuj zprávu, samostatnost pro oblast a rozsah, okno zahajovaných zpráv, čas porad), ostatní jsou volné věty, které parťák následuje, když přemýšlí. V aplikaci a textech pro uživatele se říká „dohoda“, v kódu zůstává `Rule`. Jak dohody vznikají a kdy se samy vypnou, stanoví ADR 0044.
 _Kód_: Rule (`rules`, `rule_versions`)
 _Avoid_: pravidlo (jen v kódu), nastavení, automatizace, pevná hranice
 

@@ -3,7 +3,7 @@
 > Verze 4, 31. 10. 2026; sekce 5 přepsaná 1. 11. 2026 podle uzavřeného UI researche a návrhu (`docs/design/bara/`). Nahrazuje v3 (`/Users/tomaslachmann/Downloads/vize.md`). Vznikla ze tří kol review (Claude), z druhého názoru (GPT) a z komentářů zakladatele.
 > Technický stack tu není, s výjimkami: nativní aplikace iOS a Android v React Native od prvního dne (5.9); backend je přepis podle ADR 0001 na Laravel 13 + PostgreSQL (ADR 0010, přijato 31. 10.), starý PHP backend končí. Grilling vize v4 proběhl 31. 10. 2026, jeho rozhodnutí jsou zapracovaná a shrnutá v sekci 15. Rozhodnutí z grillingu jsou v `docs/grilling/rozhodnuti.md` (Q22 PWA tím padá, Q18 cena a Q21 fakturace se mění podle sekcí 9 a 3.4), ADR v `docs/adr/` a `docs/fable/adr-navrhy-v2/`. Soubor `research-log.md` neexistuje; podklady k trhu jsou v `docs/research/01-konkurence-a-ux.md` a v sekci 13 tohoto dokumentu.
 > Upraveno 2. 11. 2026 podle ADR 0041–0043 (systém nad agentem, krystalizace strukturovaným výstupem, online aplikace): tiché hodiny a „mluvím jen já“ (3.2, 4.3, 5.6, U5), online (5), přepis jen na serveru (5.3, 10, 11, 13, 15), metry místo běžných metrů.
-> Upraveno 4. 11. 2026 podle ADR 0044 (proaktivita je myšlení parťáka): poznámky ve 4, 4.1, 4.2, 4.3, 5.7, 10, 11, 12 a 15.
+> Upraveno 4. 11. 2026 podle ADR 0044 (proaktivita je myšlení parťáka): poznámky ve 4, 4.1, 4.2, 4.3, 5.2, 5.7, 10, 11, 12 a 15.
 > Co je označené *(ověřit)*, se nepodařilo potvrdit v primárním zdroji. Ověřená fakta mají v sekci 13 zdroj a datum.
 
 ---
@@ -182,7 +182,7 @@ Technicky je to Hlídač z ADR 0027, rozšířený o pravidla jako data (ADR k n
 
 ### 4.2 Napojení na důvěru
 
-> *Upřesněno 4. 11. 2026 (ADR 0044):* samostatnost je po oblastech (termíny, peníze, zprávy) na třech úrovních, ne na každé pravidlo zvlášť; o vyšší si Bára řekne s důkazem. Sama se vypne jen volná dohoda zahozená třikrát v řadě; čtyři vynucené druhy nikdy, Bára se může jen zeptat v poradě. Opačně: po třech stejných pokynech Bára navrhne dohodu a řemeslník ji potvrdí, nebo zruší (#433).
+> *Upřesněno 4. 11. 2026 (ADR 0044):* samostatnost je po oblastech (termíny, peníze, zprávy) na třech úrovních, ne na každé pravidlo zvlášť; o vyšší si Bára řekne s důkazem. Samovypnutí po třech zahozených krocích platí jen pro volné věty: zakladatel zvolil možnost „Jen volné věty (Doporučeno)“ s popisem „Samo se vypíná jen dohoda, kterou následuje model (volná věta). Čtyři vynucené druhy (nikdy nezahajuj, samostatnost, okno zpráv, čas porad) se nikdy samy nevypnou; Bára se může jen zeptat v poradě.“ Opačně: po třech stejných pokynech Bára navrhne dohodu a řemeslník ji potvrdí, nebo zruší (#433).
 
 Tři úrovně na každé pravidlo zvlášť: **vždy se zeptej / udělej a dej vědět / dělej sám.** Parťák si o víc říká sám: „Posledních 15 prvních připomínek jsi schválil beze změny. Mám je posílat sám?“ Pravidlo zahozené třikrát v řadě se samo vypne a řekne to.
 

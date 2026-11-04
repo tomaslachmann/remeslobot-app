@@ -6,6 +6,7 @@ use App\Http\Middleware\ActForCompanyWithoutTransaction;
 use App\Http\Middleware\AuthenticateUser;
 use App\Http\Middleware\RequireIdempotencyKey;
 use App\Http\Middleware\TrackHttpRequest;
+use App\Http\Requests\Rooms\WriteRoomMessageRequest;
 use App\Http\Responses\GenericErrorMessages;
 use App\Http\Responses\IdempotencyKeyReused;
 use Illuminate\Foundation\Application;
@@ -34,6 +35,8 @@ return Application::configure(basePath: dirname(__DIR__))
             'company.without_transaction' => ActForCompanyWithoutTransaction::class,
             'idempotent' => RequireIdempotencyKey::class,
         ]);
+        // Text, který řemeslník píše zákazníkovi sám, odejde beze změny, ani o mezeru jinak (#180).
+        $middleware->trimStrings(except: [WriteRoomMessageRequest::verbatim(...)]);
     })
     ->withExceptions(function (Exceptions $exceptions): void {
         // Klíč požadavku jiného příkazu je během požadavku odmítnutí 422, ne 500 (#170).

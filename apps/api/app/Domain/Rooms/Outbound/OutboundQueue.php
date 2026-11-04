@@ -41,6 +41,7 @@ final readonly class OutboundQueue implements OutboundMessages
             $references['template'] ?? null,
             $references['proposal_id'] ?? null,
             $references['approved_by'] ?? null,
+            $message->content->author(),
         ), $idempotencyKey);
 
         if ($result->ok() && ! $result->replayed) {

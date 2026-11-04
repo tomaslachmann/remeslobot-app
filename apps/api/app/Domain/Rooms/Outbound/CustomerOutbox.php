@@ -10,6 +10,8 @@ use App\Domain\Rooms\Channels\Channels;
 use App\Domain\Rooms\InitiatedBy;
 use App\Domain\Rooms\MessageDirection;
 use App\Domain\Rooms\Outbound\Actions\RequeueMessage;
+use App\Domain\Rooms\Outbound\Tradesman\TradesmanMessages;
+use App\Domain\Rooms\Outbound\Tradesman\TradesmanText;
 use App\Domain\Rooms\RoomMessage;
 use App\Domain\Rooms\RoomTimeline;
 use App\Support\Tenancy\CompanyContext;
@@ -18,8 +20,9 @@ use Illuminate\Support\Str;
 use LogicException;
 
 /**
- * Hranice odchozích zpráv parťáka zákazníkovi: jediné místo, kudy zprávu do místnosti předává
- * tah (šablona) i exekutor návrhů (schválená odpověď). Určí kanál (jediné pravidlo výběru,
+ * Hranice odchozích zpráv zákazníkovi: jediné místo, kudy zprávu do místnosti předává tah
+ * (šablona), exekutor návrhů (schválená odpověď) i řemeslník, který píše sám
+ * ({@see TradesmanMessages}, #180). Určí kanál (jediné pravidlo výběru,
  * {@see self::send()}), vstup, na který zpráva odpovídá, a personu, a předá ji portu
  * {@see OutboundMessages}.
  *
@@ -62,6 +65,18 @@ final readonly class CustomerOutbox
     }
 
     /**
+     * Kanál, kterým by zpráva místnosti `$roomId` bez volby odešla ({@see self::send()} bez
+     * `$replyTo` a `$via`): kanál psané odpovědi na poslední příchozí zprávu; `null`, když
+     * místnost žádnou nemá. Výchozí volba kanálu pro řemeslníka, který píše sám (#180).
+     */
+    public function replyChannel(string $roomId): ?string
+    {
+        $inbound = $this->timeline->replyChannel($roomId, null);
+
+        return $inbound === null ? null : $this->channels->get($inbound)->replyVia();
+    }
+
+    /**
      * Jediné pravidlo výběru kanálu (rozhodnutí zakladatele 3. 11. 2026: „když zákazník píše
      * sms odpovídáme sms, pokud neřekne zavolejte mi a naopak“):
      * - odpovídá se kanálem vstupu, na který zpráva odpovídá (`$replyTo`; `null` = poslední
@@ -72,12 +87,14 @@ final readonly class CustomerOutbox
      *   a zpráva na pokyn řemeslníka jde po hovoru psaně;
      * - když si zákazník řekl o jiný kanál, jde zpráva jím (`$via`). Že si o něj řekl, pozná
      *   model, ne kód; kanál předá tah nebo návrh výslovně. Šev pro #104 (nástroj tahu), moje
-     *   rozhodnutí (implementace). Hovor (`zavolejte mi`) je `spoken_in_call` pro #45.
+     *   rozhodnutí (implementace). Hovor (`zavolejte mi`) je `spoken_in_call` pro #45;
+     * - řemeslník, který píše sám, vybere kanál taky jako `$via` (#180: „řemeslník vybere kanál,
+     *   výchozí je kanál, kterým zákazník psal naposledy“).
      *
      * @param  string|null  $replyTo  vstup místnosti, na který zpráva odpovídá
-     * @param  string|null  $via  kanál, o který si zákazník řekl (určí model), jinak `null`
+     * @param  string|null  $via  kanál, o který si zákazník řekl (určí model) nebo který vybral řemeslník, jinak `null`
      */
-    public function send(Actor $actor, string $roomId, MessageTemplate|ApprovedReply $content, InitiatedBy $initiatedBy, string $idempotencyKey, ?string $replyTo = null, ?string $via = null): Result
+    public function send(Actor $actor, string $roomId, MessageTemplate|ApprovedReply|TradesmanText $content, InitiatedBy $initiatedBy, string $idempotencyKey, ?string $replyTo = null, ?string $via = null): Result
     {
         $companyId = $actor->companyId ?? throw new LogicException('Zprávu zákazníkovi posílá parťák za firmu.');
         $message = CompanyContext::run($companyId, function () use ($companyId, $roomId, $content, $initiatedBy, $replyTo, $via) {

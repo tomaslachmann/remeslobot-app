@@ -7,7 +7,7 @@ use App\Domain\Actions\Actor;
 use App\Domain\Actions\Result;
 use App\Domain\Company\Company;
 use App\Domain\Rooms\Outbound\AiDisclosure;
-use App\Domain\Rooms\Outbound\MessageTemplate;
+use App\Domain\Rooms\Outbound\ApprovedReply;
 use App\Domain\Rooms\Outbound\OutboundMessage;
 use App\Domain\Rooms\Outbound\OutboundMessages;
 use App\Domain\Rooms\RoomTimeline;
@@ -45,9 +45,9 @@ final class RecordingOutbound implements OutboundMessages
     public function send(Actor $actor, OutboundMessage $message, string $idempotencyKey): Result
     {
         self::$sent[] = ['actor' => $actor, 'message' => $message, 'key' => $idempotencyKey];
-        $body = $message->content instanceof MessageTemplate
-            ? $message->content->render($message->persona)
-            : json_encode($message->content->reply, JSON_THROW_ON_ERROR | JSON_UNESCAPED_UNICODE);
+        $body = $message->content instanceof ApprovedReply
+            ? json_encode($message->content->reply, JSON_THROW_ON_ERROR | JSON_UNESCAPED_UNICODE)
+            : $message->content->text($message->persona);
 
         $reached = CompanyContext::run($message->companyId, fn () => app(RoomTimeline::class)->assistantReached($message->roomId, $message->channel));
         $body = $reached ? $body : AiDisclosure::text($message->persona)." {$body}";

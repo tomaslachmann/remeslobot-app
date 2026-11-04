@@ -227,6 +227,7 @@ return [
         'text' => 'text',
         'seq' => 'pořadí viděného záznamu',
         'answer' => 'odpověď',
+        'channel' => 'kanál',
         'Idempotency-Key' => 'klíč požadavku',
     ],
 ];

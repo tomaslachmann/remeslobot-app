@@ -39,8 +39,16 @@ const WORKFLOW_KEYS = ['name', 'on', 'jobs'];
 const JOB_KEYS = ['runs-on', 'timeout-minutes', 'env', 'defaults', 'services', 'steps'];
 const STEP_KEYS = ['name', 'uses', 'with', 'run', 'if', 'env', 'working-directory'];
 const SERVICE_KEYS = ['image', 'env', 'ports', 'options'];
-// Lokální runner nahrazuje jen tenhle obraz runneru Actions (docker/ci-local/runner).
-const RUNS_ON = 'ubuntu-latest';
+// Runnery z ci.yml, které nahrazuje lokální runner (docker/ci-local/runner): ubuntu-latest
+// a self-hosted Linux runnery RunsOn se štítkem vázaným na běh workflow
+// (`runs-on=${{ github.run_id }}/klíč=hodnota/…`, https://runs-on.com/configuration/job-labels/).
+// Lokálně běží všechny joby stejně; jiný runner je chyba.
+const GITHUB_RUNNER = 'ubuntu-latest';
+const RUNS_ON_LABEL = /^runs-on=\$\{\{ github\.run_id \}\}(\/[a-z][a-z0-9-]*=[^/\s]+)+$/;
+
+function supportedRunner(value: unknown): boolean {
+  return value === GITHUB_RUNNER || (typeof value === 'string' && RUNS_ON_LABEL.test(value));
+}
 
 function object(value: unknown, where: string): Raw {
   if (!value || typeof value !== 'object' || Array.isArray(value)) throw new Error(`${where}: očekáván objekt.`);
@@ -109,7 +117,9 @@ function job(name: string, value: unknown, context: ExpressionContext): Job {
   const where = `jobs.${name}`;
   const raw = object(value, where);
   only(raw, JOB_KEYS, where);
-  if (raw['runs-on'] !== RUNS_ON) throw new Error(`${where}.runs-on: lokální CI umí jen ${RUNS_ON}.`);
+  if (!supportedRunner(raw['runs-on'])) {
+    throw new Error(`${where}.runs-on: lokální CI umí jen ${GITHUB_RUNNER} a štítky RunsOn runs-on=\${{ github.run_id }}/…, ne „${String(raw['runs-on'])}“.`);
+  }
   const timeout = raw['timeout-minutes'];
   if (typeof timeout !== 'number' || timeout <= 0) throw new Error(`${where}.timeout-minutes: očekáváno kladné číslo (bez něj by job mohl viset 6 h).`);
   if (!Array.isArray(raw.steps) || !raw.steps.length) throw new Error(`${where}.steps: očekáván neprázdný seznam.`);

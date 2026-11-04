@@ -40,6 +40,13 @@ test('ci.yml repa jde lokálně celé: každá akce, vstup, služba a výraz má
   assert.match(legal.steps.at(-1)!.run!, new RegExp(`"${context.baseSha}"`));
 });
 
+test('runner: ubuntu-latest i štítky RunsOn vázané na běh, lokálně oba v kontejneru runneru', (t) => {
+  for (const runner of ['ubuntu-latest', 'runs-on=${{ github.run_id }}/runner=2cpu-linux-x64', 'runs-on=${{ github.run_id }}/cpu=4/ram=16']) {
+    const [job] = loadWorkflow(workflow(t, oneJob('      - run: a\n').replace('ubuntu-latest', runner)), context);
+    assert.equal(job!.name, 'check', runner);
+  }
+});
+
 test('složka kroku: working-directory kroku, jinak defaults jobu, jinak kořen', (t) => {
   const path = workflow(
     t,
@@ -78,7 +85,10 @@ test('co lokální CI neumí, je chyba se jménem místa, ne tichý přeskok', a
     ['neznámý výraz', oneJob('      - run: echo ${{ secrets.TOKEN }}\n'), /nezná výraz \$\{\{ secrets\.TOKEN \}\}/],
     ['neznámá podmínka', oneJob('      - if: github.ref == \'main\'\n        run: a\n'), /nezná podmínku/],
     ['neznámý klíč jobu', oneJob('      - run: a\n', '    strategy: {}\n'), /jobs\.check: lokální CI nezná strategy/],
-    ['jiný runner', oneJob('      - run: a\n').replace('ubuntu-latest', 'macos-latest'), /umí jen ubuntu-latest/],
+    ['jiný runner', oneJob('      - run: a\n').replace('ubuntu-latest', 'macos-latest'), /umí jen ubuntu-latest a štítky RunsOn.*„macos-latest“/],
+    ['self-hosted bez RunsOn', oneJob('      - run: a\n').replace('ubuntu-latest', 'self-hosted'), /umí jen ubuntu-latest/],
+    ['RunsOn bez štítků', oneJob('      - run: a\n').replace('ubuntu-latest', 'runs-on=${{ github.run_id }}'), /umí jen ubuntu-latest/],
+    ['RunsOn bez run_id', oneJob('      - run: a\n').replace('ubuntu-latest', 'runs-on=123/runner=2cpu-linux-x64'), /umí jen ubuntu-latest/],
     ['bez timeout-minutes', oneJob('      - run: a\n').replace('    timeout-minutes: 5\n', ''), /timeout-minutes/],
     ['run i uses', oneJob('      - run: a\n        uses: actions/checkout@v4\n'), /právě jedno z run a uses/],
     ['klíč workflow', `env:\n  A: b\n${oneJob('      - run: a\n')}`, /nezná env/],

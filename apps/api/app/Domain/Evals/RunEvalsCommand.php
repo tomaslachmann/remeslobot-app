@@ -17,8 +17,8 @@ use Illuminate\Support\Str;
 use InvalidArgumentException;
 
 /**
- * Spouštěč eval sady. Volá skutečný model, takže stojí peníze: běží ručně, v noci a na PR, které
- * mění prompt, schéma nebo model (`.github/workflows/evals.yml`), nikdy v běžném CI.
+ * Spouštěč eval sady. Volá skutečný model, takže stojí peníze: běží jen ručně, lokálně nebo přes
+ * `workflow_dispatch` (`.github/workflows/evals.yml`), v rozpočtu schváleném zakladatelem.
  *
  * Běží jen nad vlastní databází a nikdy v produkci ({@see EvalDatabase}); firmy běhů v ní
  * zůstávají. Po dobu sady nic neodejde ven ani nezůstane pro workery ({@see Isolation}).

@@ -25,7 +25,7 @@ Jen nad vlastní databází `ai.evals.database` (`EVALS_DATABASE`, výchozí `re
   docker compose exec postgres sh -c 'createdb -U remeslobot remeslobot_evals && psql -U remeslobot -d remeslobot_evals -v ON_ERROR_STOP=1 -v owner=remeslobot -v app_password=remeslobot_app -v retention_password=remeslobot_retention -f /docker/postgres/roles.sql'
   ```
 
-- **V CI** (`.github/workflows/evals.yml`) má job vlastní jednorázovou službu Postgres s databází `remeslobot_evals`; bez secretu `ANTHROPIC_API_KEY` se přeskočí.
+- **V CI** (`.github/workflows/evals.yml`) se pouští jen ručně (`workflow_dispatch` se vstupy `model`, `repeat` a `max_cost`), ne v noci ani na PR. Job má vlastní jednorázovou službu Postgres s databází `remeslobot_evals`; bez secretu `ANTHROPIC_API_KEY` se přeskočí.
 
 ## Co eval odstřihne od světa
 
@@ -41,8 +41,9 @@ Vlastní databáze je druhá pojistka: nad ní neběží scheduler ani workery b
 ## Volby a report
 
 - `--repeat=k` pustí každý případ k-krát (po kolech) a report ukáže **pass^k**: případ prošel všech k běhů. Konzistentní úspěch je pass^k, ne jeden šťastný běh; `pass_rate` je podíl úspěšných běhů (pass@1).
+- **Rozpočet schvaluje zakladatel.** Každý běh, lokální i v CI, se vejde do rozpočtu, který zakladatel schválil; běh nad něj potřebuje jeho souhlas předem.
 - `--max-cost` je **měkký** strop útraty celé sady v USD. Před každým voláním modelu se ověří, že se utracené plus nejdražší dosavadní volání vejde, a před každým během totéž pro nejdražší dosavadní běh; jinak sada skončí (nedokončený běh se do úspěšnosti nepočítá, příkaz skončí chybou). Cena je z měření záznamu volání (`ai.prices`); model bez ceníku se strop hlídat nedovolí.
-  - Měkký je proto, že cenu volání nikdo předem nezná a odhad podle nejdražšího dosavadního volání může zaostat: první volání projde vždy, v tahu roste kontext (každé další volání je dražší), jedno volání drahého modelu (`--model`, dlouhý prompt) může stát víc než celý dosavadní běh a každý proces (dva PR souběžně) má vlastní rozpočet. Překročit ho může nejvýš poslední volání každého procesu.
+  - Měkký je proto, že cenu volání nikdo předem nezná a odhad podle nejdražšího dosavadního volání může zaostat: první volání projde vždy, v tahu roste kontext (každé další volání je dražší), jedno volání drahého modelu (`--model`, dlouhý prompt) může stát víc než celý dosavadní běh a každý proces (dva běhy souběžně) má vlastní rozpočet. Překročit ho může nejvýš poslední volání každého procesu.
   - **Tvrdý strop je limit účtu nebo workspace** u poskytovatele: klíč pro CI patří do vlastního workspace v Anthropic Console s měsíčním limitem.
 - Report (JSON) jde do `storage/app/evals`; obsahuje texty odpovědí modelu. `spent_microusd` je útrata celé sady včetně běhu, který přerušil rozpočet (`summary.cost_microusd` sčítá jen započtené běhy). `--markdown` připíše souhrn s útratou (CI ho dává do shrnutí běhu).
 - Příkaz končí chybou, když některý případ nemá pass^k nebo sada nedoběhla.

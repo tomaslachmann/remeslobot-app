@@ -1,8 +1,9 @@
 name: Eval sada
 
-# Eval sada volá skutečný model a stojí peníze (měkký strop `--max-cost`; tvrdý strop je limit
-# workspace klíče v Anthropic Console). Běží ručně, v noci a na PR, které mění prompt, nástroje,
-# schéma nebo model (návrh §6.1); úspěšnost pass^k je ve shrnutí běhu. Jednorázová databáze
+# Eval sada volá skutečný model a stojí peníze (měkký strop `max_cost`; tvrdý strop je limit
+# workspace klíče v Anthropic Console). Běží jen ručně (rozhodnutí zakladatele 4. 11. 2026 v PR
+# #361): bez nočního běhu a bez běhu na PR. Běh nad rozpočet, který zakladatel schválil, potřebuje
+# jeho souhlas předem. Úspěšnost pass^k je ve shrnutí běhu. Jednorázová databáze
 # `remeslobot_evals` služby Postgres: příkaz jinou odmítne.
 on:
   workflow_dispatch:
@@ -16,26 +17,16 @@ on:
         required: false
         default: "3"
       max_cost:
-        description: "Strop útraty sady v USD"
+        description: "Strop útraty sady v USD (nad schválený rozpočet jen se souhlasem zakladatele)"
         required: false
         default: "1.00"
-  schedule:
-    - cron: "40 2 * * *"
-  pull_request:
-    paths:
-      - "apps/api/app/Domain/Assistant/**"
-      - "apps/api/app/Domain/Ai/**"
-      - "apps/api/app/Domain/Evals/**"
-      - "apps/api/config/ai.php"
-      - "apps/api/evals/**"
-      - ".github/workflows/evals.yml"
 
 permissions:
   contents: read
 
 concurrency:
-  group: evals-${{ github.event_name == 'pull_request' && github.ref || 'main' }}
-  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
+  group: evals
+  cancel-in-progress: false
 
 jobs:
   evals:
@@ -94,10 +85,6 @@ jobs:
         run: cp .env.example .env && php artisan key:generate && php artisan migrate --database=pgsql_owner --force
       - if: steps.key.outputs.skip != 'true'
         name: Eval sada (pass^k)
-        # TODO(#174): případ `predstaveni-jako-ai` se skutečným modelem zatím neprojde (chce „AI“
-        # ve volném textu); než ho #174 přepíše, červený eval na PR nic neblokuje. Noční běh
-        # zůstává červený, aby to bylo vidět.
-        continue-on-error: ${{ github.event_name == 'pull_request' }}
         env:
           MODEL: ${{ inputs.model }}
           REPEAT: ${{ inputs.repeat || '3' }}

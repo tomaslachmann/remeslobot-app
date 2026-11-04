@@ -73,7 +73,7 @@ docker compose run --rm test composer test                 # celá sada
 - **Opcache je zapnutá i pro CLI** a ověřuje změnu souborů při každém načtení, takže upravený kód platí hned.
 - Sdílený image, cache Composeru ve volume, opcache pro CLI a `pest --parallel` rozhodl zakladatel. Implementační rozhodnutí (#188): tag image podle otisku Dockerfile hlídaný buildem i testem, externí volume, služba `test` s profilem, Integration sériově, šablona databáze pro paralelní běh, CI pouští sadu stejně (`composer test`).
 
-Eval sada (`apps/api/evals/cases`) volá skutečný model, proto běží jen ručně, v noci a na PR, které mění prompt, nástroje, schéma nebo model (`.github/workflows/evals.yml`; bez secretu `ANTHROPIC_API_KEY` se přeskočí). Lokálně běží ve službě `evals` nad vlastní databází `remeslobot_evals` (nad jinou a v produkci příkaz odmítne běžet):
+Eval sada (`apps/api/evals/cases`) volá skutečný model a stojí peníze, proto běží jen ručně: lokálně, nebo v GitHub Actions přes `workflow_dispatch` se stropem `max_cost` (`.github/workflows/evals.yml`; bez secretu `ANTHROPIC_API_KEY` se přeskočí). Noční běh ani běh na PR není (rozhodnutí zakladatele 4. 11. 2026). Běh nad rozpočet, který zakladatel schválil, potřebuje jeho souhlas předem. Lokálně běží ve službě `evals` nad vlastní databází `remeslobot_evals` (nad jinou a v produkci příkaz odmítne běžet):
 
 ```bash
 docker compose run --rm evals php artisan migrate --database=pgsql_owner --force   # jednou a po nové migraci

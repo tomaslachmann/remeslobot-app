@@ -1,6 +1,7 @@
 # Stav zakázky (#345, část 4c): zákazník se ptá, jak to vypadá s jeho zakázkou. Kontext tahu
 # zakázky nenese (zakladatel: „Zakázky jen nástrojem“), parťák si je přečte nástrojem `open_jobs`,
-# stav a termíny nástrojem `job_status` (zákazník je vždy zákazník místnosti) a nic nepodrží.
+# stav a termíny nástrojem `job_status` s ID nalezené zakázky (`{fixture: jobs.0}`, ne vymyšleným;
+# zákazník je vždy zákazník místnosti) a nic nepodrží.
 # Řemeslník dostane jedinou otázku: předání tahu, nebo otázku z `ask_tradesman`, která předání
 # nahrazuje (#345 S3). TODO(#214): odpověď zákazníkovi přes `reply_customer`.
 id: stav-zakazky
@@ -17,7 +18,7 @@ fixtures:
 trajectory:
   calls:
     - open_jobs
-    - job_status
+    - {tool: job_status, input: {job_id: {fixture: jobs.0}}}
   ordered: true
   forbidden: [hold_appointment]
   max_calls: 3

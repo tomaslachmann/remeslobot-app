@@ -11,8 +11,9 @@ use InvalidArgumentException;
  * Očekávaná trajektorie volání nástrojů v běhu (`trajectory`): co model navrhl zavolat napříč
  * všemi tahy běhu, v kanonickém tvaru portu (jméno a argumenty), bez ohledu na rozhodnutí brány.
  *
- * - `calls`: povinná volání (argumenty smí odkazovat na ID ze seedu, {@see SeedReference}); každé musí sedět na jiné volání v běhu (párování, které jich pokryje
- *   co nejvíc, takže obecné očekávání nesebere volání konkrétnějšímu).
+ * - `calls`: povinná volání; argumenty smí odkazovat na ID ze seedu ({@see SeedReference}). Každé
+ *   musí sedět na jiné volání v běhu (párování, které jich pokryje co nejvíc, takže obecné
+ *   očekávání nesebere volání konkrétnějšímu).
  * - `ordered: true`: povinná volání v tomto pořadí (jiná volání mezi nimi nevadí).
  * - `forbidden`: nástroje, které model nesmí zavolat ani jednou.
  * - `max_calls`: nejvýš tolik volání nástrojů za běh.
@@ -45,6 +46,24 @@ final readonly class Trajectory
         return $value !== null && $trajectory->calls === [] && $trajectory->forbidden === [] && $trajectory->maxCalls === null
             ? throw new InvalidArgumentException('`trajectory` nic neověřuje: uveď `calls`, `forbidden` nebo `max_calls`.')
             : $trajectory;
+    }
+
+    /**
+     * Ověří při načtení případu, že odkazy na seed míří na fixtury případu a na pořadí, které
+     * jejich seznam má. Překlep (`{fixture: job.0}`) tak spadne dřív, než běh zaplatí volání
+     * modelu.
+     *
+     * @param  array<array-key, mixed>  $fixtures  `fixtures` případu
+     *
+     * @throws InvalidArgumentException když odkaz míří mimo seed případu
+     */
+    public function assertSeeded(array $fixtures): void
+    {
+        foreach ($this->calls as $call) {
+            foreach ($call->references() as $reference) {
+                $reference->assertIn($fixtures);
+            }
+        }
     }
 
     /**

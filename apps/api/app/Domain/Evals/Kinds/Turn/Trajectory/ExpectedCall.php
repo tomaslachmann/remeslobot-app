@@ -33,7 +33,7 @@ final readonly class ExpectedCall
         $call = Shape::map($value, 'trajectory.calls', ['tool', 'input']);
 
         $input = array_key_exists('input', $call) ? Shape::map($call['input'], 'trajectory.calls.input') : null;
-        $input = $input === null ? null : self::references($input, 'trajectory.calls.input');
+        $input = $input === null ? null : self::withReferences($input, 'trajectory.calls.input');
 
         return new self(Shape::string($call['tool'] ?? null, 'trajectory.calls.tool'), $input === [] ? null : $input);
     }
@@ -42,6 +42,24 @@ final readonly class ExpectedCall
     public function resolve(Seeds $seeds): self
     {
         return $this->input === null ? $this : new self($this->tool, self::resolved($this->input, $seeds));
+    }
+
+    /**
+     * Odkazy na seed v očekávaných argumentech.
+     *
+     * @return list<SeedReference>
+     */
+    public function references(): array
+    {
+        $references = [];
+        $input = $this->input ?? [];
+        array_walk_recursive($input, function (mixed $value) use (&$references): void {
+            if ($value instanceof SeedReference) {
+                $references[] = $value;
+            }
+        });
+
+        return $references;
     }
 
     public function matches(ToolCall $call): bool
@@ -62,11 +80,11 @@ final readonly class ExpectedCall
      * @param  array<K, mixed>  $input
      * @return array<K, mixed>
      */
-    private static function references(array $input, string $path): array
+    private static function withReferences(array $input, string $path): array
     {
         foreach ($input as $key => $value) {
             $input[$key] = SeedReference::fromValue($value, "{$path}.{$key}")
-                ?? (is_array($value) ? self::references($value, "{$path}.{$key}") : $value);
+                ?? (is_array($value) ? self::withReferences($value, "{$path}.{$key}") : $value);
         }
 
         return $input;

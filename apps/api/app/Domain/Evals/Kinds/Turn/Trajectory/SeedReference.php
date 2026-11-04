@@ -37,6 +37,24 @@ final readonly class SeedReference implements JsonSerializable
         return new self($parts[0], (int) $parts[1]);
     }
 
+    /**
+     * Odkaz míří na fixturu z `fixtures` případu a na pořadí v jejím seznamu (ověří se při
+     * načtení, dřív než běh zaplatí volání modelu).
+     *
+     * @param  array<array-key, mixed>  $fixtures  `fixtures` případu
+     */
+    public function assertIn(array $fixtures): void
+    {
+        if (! array_key_exists($this->fixture, $fixtures)) {
+            throw new InvalidArgumentException("Odkaz `{$this->describe()}` v trajektorii: případ nemá `fixtures.{$this->fixture}`.");
+        }
+        $items = $fixtures[$this->fixture];
+
+        if (! is_array($items) || ! array_key_exists($this->index, array_values($items))) {
+            throw new InvalidArgumentException("Odkaz `{$this->describe()}` v trajektorii: `fixtures.{$this->fixture}` nemá položku s pořadím {$this->index} (počítá se od nuly).");
+        }
+    }
+
     /** ID ze seedu; odkaz na agregát, který seed nezaložil, je chyba případu. */
     public function resolve(Seeds $seeds): string
     {

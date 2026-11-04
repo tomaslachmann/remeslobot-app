@@ -8,6 +8,7 @@ use App\Domain\Rooms\InitiatedBy;
 use App\Domain\Rooms\Outbound\CustomerOutbox;
 use App\Domain\Rooms\Outbound\OutboundStatus;
 use App\Domain\Rooms\RoomMessage;
+use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Str;
 use Tests\Support\CistaDatabaze;
 use Tests\Support\Outbound;
@@ -21,13 +22,16 @@ use Tests\Support\Outbound\ReminderTemplate;
 
 uses(CistaDatabaze::class);
 
+// Svět běhu vzniká jen nad databází evalu: testovací databáze ji tu zastoupí (jako BackgroundWorkTest).
+beforeEach(fn () => config(['ai.evals.database' => DB::scalar('select current_database()')]));
+
 afterEach(fn () => Outbound::resetClock());
 
 it('zprávu drženou tichými hodinami doručí až po jejich konci', function () {
     Outbound::at('2026-11-03 20:00');
     $world = app(TurnWorlds::class)->create('Hájek instalatérství');
     $world->receive('sms', '+420731000111', 'Dobrý den, kolik stojí výměna baterie?');
-    $queued = app(CustomerOutbox::class)->send(Actor::assistant($world->companyId), $world->room(), new ReminderTemplate, InitiatedBy::Assistant, 'test:'.Str::uuid7());
+    $queued = app(CustomerOutbox::class)->send(Actor::assistant($world->companyId), $world->subject()->id(), new ReminderTemplate, InitiatedBy::Assistant, 'test:'.Str::uuid7());
     $id = (string) ($queued->data['message_id'] ?? '');
     $held = $world->read(fn () => RoomMessage::query()->findOrFail($id));
 

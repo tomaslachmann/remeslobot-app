@@ -1,6 +1,8 @@
 <?php
 
 use Illuminate\Support\Arr;
+use Illuminate\Support\Facades\Validator;
+use Illuminate\Support\Str;
 use Illuminate\Validation\ValidationException;
 use Tests\Support\BusinessRegister\CompanyDetailsApi;
 use Tests\Support\Contract\RequestFields;
@@ -82,6 +84,30 @@ it('každé pravidlo validace frameworku má český text', function () {
     $rules = fn (array $lines) => array_keys(Arr::dot(Arr::except($lines, ['custom', 'attributes'])));
 
     expect(array_values(array_diff($rules($english), $rules($czech))))->toBe([]);
+});
+
+it('pravidla, která jmenují jiné pole, ho jmenují slovem „pole“ kvůli shodě rodu', function () {
+    // Jméno pole má jakýkoli rod (IČO, název, datum), shodu drží jen slovo „pole“ před ním (#359).
+    // Pravidla bere ze souboru a o tom, zda `:values`/`:other` je pole, nebo hodnota, rozhodne
+    // framework svým nahrazením: jméno pole přeloží na `$name`, hodnotu nechá.
+    $name = '[jméno pole]';
+    $validator = Validator::make([], [], [], ['other_field' => $name]);
+    $lines = Arr::dot(Arr::except(require lang_path('cs/validation.php'), ['custom', 'attributes']));
+    $withPlaceholder = array_filter($lines, fn (string $line) => Str::contains($line, [':values', ':other']));
+
+    $naming = [];
+    foreach ($withPlaceholder as $key => $line) {
+        $rule = Str::before($key, '.');
+        $message = $validator->makeReplacements($line, 'field', Str::studly($rule), ['other_field', 'value']);
+        if (Str::contains($message, $name)) {
+            $naming[$key] = $message;
+        }
+    }
+    $withoutField = array_filter($naming, fn (string $message) => substr_count($message, $name)
+        !== preg_match_all('/(?<!\S)pol(?:e|i|em|í:) '.preg_quote($name, '/').'/u', $message));
+
+    expect(array_keys($naming))->toContain('required_with', 'missing_with', 'prohibits', 'same')
+        ->and($withoutField)->toBe([]);
 });
 
 it('každé pole, které API přijímá, má české jméno', function () {

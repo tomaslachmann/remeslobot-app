@@ -6,7 +6,7 @@ use App\Domain\Ai\Internal\Fake\FakeDriver;
 use App\Domain\Ai\ModelFailed;
 
 it('neznámý ovladač hlásí jako selhání modelu se jménem z konfigurace', function () {
-    expect(fn () => (new Drivers([]))->get('missing'))->toThrow(ModelFailed::class, 'Neznámý ovladač modelu `missing` v config/ai.php.');
+    expect(fn () => (new Drivers([]))->get('missing'))->toThrow(ModelFailed::class, 'Neznámý ovladač modelu `missing` (AI_DRIVER).');
 });
 
 it('registr ovladačů odmítne modul nesprávného typu i dva ovladače se stejným jménem', function () {

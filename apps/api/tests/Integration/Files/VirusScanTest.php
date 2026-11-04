@@ -167,7 +167,7 @@ it('po vyčerpání pokusů zůstane soubor skrytý, řemeslník dostane upozorn
 
     expect(readable($this->reader, $file))->toBeFalse()
         ->and(scanState($this->company->id))->toBe(['scan' => ['pending'], 'notices' => [
-            $file => 'Soubor se nepodařilo zkontrolovat na viry, proto zatím zůstává skrytý. Nahrajte ho prosím znovu.',
+            $file => 'Soubor se nepodařilo zkontrolovat na viry, proto zatím zůstává skrytý. Nahraj ho prosím znovu.',
         ]]);
 
     ($this->store)();
@@ -226,7 +226,8 @@ it('v nočním okně údržby ukládání (i systémové) vrátí odmítnutí s 
             $upload();
             $this->fail('Ukládání v okně údržby mělo být odmítnuto.');
         } catch (FileRejected $rejected) {
-            expect($rejected->reasonCode)->toBe(FileRejected::MAINTENANCE)->and($rejected->data['retry_after'])->toBe(20 * 60);
+            expect($rejected->reasonCode)->toBe(FileRejected::MAINTENANCE)->and($rejected->data['retry_after'])->toBe(20 * 60)
+                ->and($rejected->getMessage())->toBe('Probíhá noční údržba kontroly virů, soubor půjde nahrát za chvíli.');
         }
     }
     app()->call([$job, 'handle']);

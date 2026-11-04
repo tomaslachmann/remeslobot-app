@@ -5,7 +5,10 @@ namespace App\Domain\Files;
 use App\Domain\Actions\Rejection;
 use App\Domain\Actions\Result;
 
-/** Odmítnutí souborové operace se stabilním kódem bez obsahu souboru. */
+/**
+ * Odmítnutí souborové operace se stabilním kódem bez obsahu souboru. Soubor nahrává řemeslník
+ * i zákazník (#160), proto texty nahrávání nikoho neoslovují (#364).
+ */
 final class FileRejected extends Rejection
 {
     public const string UNKNOWN_RETENTION = 'unknown_retention_class';

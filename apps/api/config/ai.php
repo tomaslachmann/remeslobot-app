@@ -18,7 +18,8 @@ return [
     'max_tokens' => (int) env('AI_MAX_TOKENS', 8192),
 
     // Výchozí úsilí modelu (`low`, `medium`, `high`, `xhigh`, `max`) pro prompt, který vlastní
-    // nemá; prázdné = výchozí hodnota modelu. Neznámá hodnota = každé volání selže.
+    // nemá; prázdné = výchozí hodnota modelu. S neznámou hodnotou aplikace nenastartuje
+    // (kontrola režimů při startu, #345).
     'effort' => env('AI_EFFORT') ?: null,
 
     // Úložiště obrázků, které jdou modelu (`Image::$ref`). Překladač je načte až při odeslání;

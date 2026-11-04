@@ -258,7 +258,7 @@ it('připojený soubor nelze smazat před odebráním přílohy', function () {
     $files = app(Files::class);
     $file = $files->storeTrusted($actor, FileFixtures::stream(FileFixtures::png()), 'person', $person, 'communication');
     $attachment = $files->attach($actor, $message->messageId, $file);
-    expect(fn () => $files->delete($actor, $file))->toThrow(FileRejected::class);
+    expect(fn () => $files->delete($actor, $file))->toThrow(FileRejected::class, 'Nejprve odeber přílohy zpráv.');
     $files->detach($actor, $attachment);
     expect(CompanyContext::run($company->id, fn () => DB::table('domain_events')->where('type', 'attachment.removed')->count()))->toBe(1);
     $files->delete($actor, $file);

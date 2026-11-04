@@ -47,7 +47,7 @@ final readonly class DeleteFile implements Action, ConcernsCustomer, ConfirmUnti
             throw new RuntimeException('Soubor nelze smazat.');
         }
         if (DB::table('attachments')->where('file_id', $this->fileId)->exists()) {
-            throw new FileRejected(FileRejected::FILE_ATTACHED, 'Nejprve odeberte přílohy zpráv.');
+            throw new FileRejected(FileRejected::FILE_ATTACHED, 'Nejprve odeber přílohy zpráv.');
         }
         if ($file->announced && is_string($file->subject_type) && is_string($file->subject_id)) {
             $subject = app(FileSubjectTypes::class)->get($file->subject_type);

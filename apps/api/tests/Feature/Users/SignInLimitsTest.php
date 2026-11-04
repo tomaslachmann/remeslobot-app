@@ -6,7 +6,8 @@ use Tests\Support\Kontrakt;
 use Tests\Support\Users\SignIns;
 
 it('kód z SMS jde jen na mobilní čísla z povolených regionů', function (string $phone) {
-    SignIns::requestCode($this, $phone)->assertStatus(422)->assertJsonPath('code', 'unsupported_phone');
+    SignIns::requestCode($this, $phone)->assertStatus(422)->assertJsonPath('code', 'unsupported_phone')
+        ->assertJsonPath('message', 'Na toto číslo kód neposíláme; zadej mobilní číslo.');
 
     expect(app(FakeSmsSender::class)->sent())->toBe([]);
 })->with([
@@ -60,7 +61,8 @@ it('globální denní strop počítá jen odeslané kódy a jeho vyčerpání oh
     $limited = $from('10.0.0.5', SignIns::freshPhone());
     $from('10.0.0.6', SignIns::freshPhone())->assertStatus(429);
 
-    $limited->assertStatus(429)->assertJsonPath('code', 'rate_limited');
+    $limited->assertStatus(429)->assertJsonPath('code', 'rate_limited')
+        ->assertJsonPath('message', 'Příliš mnoho požadavků, zkus to později.');
     Kontrakt::odpovida($limited, 'POST', '/auth/phone/code');
     Log::shouldHaveReceived('critical')->once();
 });

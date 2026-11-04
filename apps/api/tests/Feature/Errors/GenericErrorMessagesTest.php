@@ -3,6 +3,8 @@
 use App\Domain\Actions\AggregateLookup;
 use App\Domain\BusinessRegister\InvalidIco;
 use App\Domain\Company\Company;
+use Illuminate\Contracts\Foundation\MaintenanceMode;
+use Illuminate\Foundation\ArrayMaintenanceMode;
 use Illuminate\Support\Facades\Exceptions;
 use Illuminate\Support\Facades\Log;
 use Illuminate\Support\Facades\Route;
@@ -11,9 +13,9 @@ use Tests\Support\BusinessRegister\CompanyDetailsApi;
 use Tests\Support\Kontrakt;
 
 /*
- * Chyby, které vykreslí framework (#365): 404 z nenalezeného modelu, 500 a 401 mají obecný český
- * `message` bez názvů tříd a ID; tvar těla zůstává podle kontraktu (#354). Technický detail je
- * jen v logu.
+ * Chyby, které vykreslí framework (#365, #371): 404 z nenalezeného modelu, 500, 401, 405 a 503
+ * z údržby mají obecný český `message` bez názvů tříd, ID a cest rout; tvar těla i hlavičky
+ * zůstávají podle kontraktu (#354). Technický detail je jen v logu.
  */
 
 it('404 z nenalezeného modelu vrátí obecný český text bez třídy a ID, detail jde do logu', function () {
@@ -87,6 +89,27 @@ it('401 bez platného tokenu vrátí obecný český text podle kontraktu', func
     'bez tokenu' => [null],
     'neznámý token' => ['neplatny-token'],
 ]);
+
+it('405 vrátí obecný český text bez cesty routy a nechá hlavičku Allow', function () {
+    $response = $this->postJson('/api/me');
+
+    $response->assertStatus(405)->assertExactJson(['message' => 'Tuhle akci server nezná. Aktualizuj aplikaci a zkus to znovu.']);
+    expect($response->getContent())->not->toContain('api/me')->not->toContain('not supported')
+        ->and($response->headers->get('Allow'))->toBe('GET, HEAD');
+});
+
+it('503 při údržbě (artisan down) vrátí obecný český text a nechá Retry-After', function () {
+    // Údržba jen v paměti tohoto procesu: soubor `storage/framework/down` by zastavil i souběžné testy.
+    $maintenance = new ArrayMaintenanceMode;
+    $this->app->instance(MaintenanceMode::class, $maintenance);
+    // Data jako z `php artisan down --retry=60` (bez `--render` a `--redirect`).
+    $maintenance->activate(['except' => [], 'redirect' => null, 'retry' => 60, 'refresh' => null, 'secret' => null, 'status' => 503, 'template' => null]);
+
+    $response = $this->getJson('/api/me');
+
+    $response->assertStatus(503)->assertExactJson(['message' => 'Probíhá údržba. Zkus to za pár minut znovu.'])
+        ->assertHeader('Retry-After', '60');
+});
 
 it('jiné stavy nesou dál vlastní text odmítnutí', function () {
     ['token' => $token, 'company' => $company] = CompanyDetailsApi::owner($this);

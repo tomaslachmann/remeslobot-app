@@ -16,9 +16,14 @@ use Illuminate\Http\JsonResponse;
 final class ActionFailure
 {
     /**
-     * Text každého 409 pro řemeslníka, tyká mu (#355). Důvod konfliktu v záznamu příkazu je
-     * technický (který agregát a jaká verze, {@see AggregateVersion}) a klientovi nejde nikdy,
-     * ani při opakování se stejným idempotenčním klíčem.
+     * Text 409 zastaralé verze (kód `conflict`) z {@see self::from()} pro řemeslníka, tyká mu
+     * (#355). Jiné 409 mají vlastní text: {@see SignInError} vrací 409 u identity či zařízení
+     * jiného účtu (`identity_taken`, `identity_present`, `device_taken`) s textem odmítnutí
+     * přihlášení. Obecné texty {@see GenericErrorMessages} (#365) se 409 netýkají: přepisují jen
+     * 401, 404 a 500 vykreslené z výjimky, kdežto 409 je vždy odpověď vrácená kontrolerem.
+     * Důvod konfliktu v záznamu příkazu je technický (který agregát a jaká verze,
+     * {@see AggregateVersion}) a klientovi nejde nikdy, ani při opakování se stejným
+     * idempotenčním klíčem.
      */
     public const string CONFLICT_MESSAGE = 'Údaje se mezitím změnily. Načti je znovu a zkus to ještě jednou.';
 

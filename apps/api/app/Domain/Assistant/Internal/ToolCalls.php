@@ -75,7 +75,7 @@ final readonly class ToolCalls
     {
         $started = hrtime(true);
         $outcome = $this->decisions->get($verdict->decision)
-            ->apply($call, new ToolRun($turn, TurnKey::call($turn->id, $replySeq, $index), $mode->actor($turn)), $verdict);
+            ->apply($call, new ToolRun($turn, TurnKey::call($turn->id, $replySeq, $index), $mode->actor($turn)->under($verdict->ceiling)), $verdict);
 
         if (! $steps->hasResult($replySeq, $index)) {
             $this->journal->recordResult($turn, $replySeq, $index, $call, $outcome, (int) round((hrtime(true) - $started) / 1_000_000));

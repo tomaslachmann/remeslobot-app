@@ -21,4 +21,9 @@ final class CompanySubject implements FileSubject
     {
         return null;
     }
+
+    public function customerId(string $id): ?string
+    {
+        return null;
+    }
 }

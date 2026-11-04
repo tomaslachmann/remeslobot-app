@@ -14,7 +14,7 @@ final readonly class ConfirmAppointmentCommand extends AppointmentCommand
         return 'confirm_appointment';
     }
 
-    protected function action(string $appointmentId, int $version): Action
+    protected function action(string $appointmentId, int $version, array $related): Action
     {
         return new ConfirmAppointment($appointmentId, $version);
     }

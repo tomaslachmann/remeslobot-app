@@ -74,7 +74,18 @@ final readonly class AnthropicTranslator implements Translator
 
     public function assertSupports(Thinking $thinking, ?Effort $effort): void
     {
-        ThinkingModes::param($this->model, $thinking, $effort);
+        self::assertModelSupports($this->model, $thinking, $effort);
+    }
+
+    /**
+     * Totéž jen podle ID modelu, bez obrázků a limitu tokenů: kontrola režimů při startu aplikace
+     * (#345) nesmí záviset na konfiguraci, která se schopnostmi nesouvisí (review #373 S2).
+     *
+     * @throws ModelFailed když model kombinaci neumí
+     */
+    public static function assertModelSupports(string $model, Thinking $thinking, ?Effort $effort): void
+    {
+        ThinkingModes::param($model, $thinking, $effort);
     }
 
     public function decoder(ReplyAssembler $reply, Prompt $prompt): Decoder

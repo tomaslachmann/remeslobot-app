@@ -197,7 +197,7 @@ it('přesun se zrušeným původním termínem už potvrdit nejde', function () 
         ->and($scene->load($moved)->state)->toBe(AppointmentState::AwaitingTradesman);
 });
 
-it('systém uvolní přesun jen se zrušeným původním a podržení jen po prohrané srážce; strana ne', function () {
+it('systém uvolní přesun jen se zrušeným původním a podržení jen po prohrané srážce; zákazník ne, řemeslník jen podržení, o jehož srážce rozhodl', function () {
     $scene = Appointments::scene();
     $original = $scene->agreed(Appointments::slot('2026-11-11 09:00'));
     $moved = Appointments::id(Appointments::ok($scene->propose($scene->customer(), $original, Appointments::slot('2026-11-12 09:00'))));
@@ -205,7 +205,8 @@ it('systém uvolní přesun jen se zrušeným původním a podržení jen po pro
 
     expect(CompanyActions::run($scene->company, new ReleaseOrphanedReschedule($moved))->data['code'])->toBe('original_not_cancelled')
         ->and(CompanyActions::run($scene->company, new ReleaseLostHold($hold, $original))->data['code'])->toBe('collision_not_lost')
-        ->and(CompanyActions::run($scene->company, new ReleaseLostHold($hold, $original), actor: $scene->tradesman())->data['code'])->toBe('transition_not_allowed')
+        ->and(CompanyActions::run($scene->company, new ReleaseLostHold($hold, $original), actor: $scene->customer())->data['code'])->toBe('transition_not_allowed')
+        ->and(CompanyActions::run($scene->company, new ReleaseLostHold($hold, $original), actor: $scene->tradesman())->data['code'])->toBe('collision_not_lost')
         ->and($scene->load($moved)->state)->toBe(AppointmentState::AwaitingTradesman)
         ->and($scene->load($hold)->state)->toBe(AppointmentState::AwaitingTradesman);
 });

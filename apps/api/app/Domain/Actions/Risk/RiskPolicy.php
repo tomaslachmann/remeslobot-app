@@ -2,7 +2,11 @@
 
 namespace App\Domain\Actions\Risk;
 
+use App\Domain\Actions\Action;
 use App\Domain\Actions\Actor;
+use App\Domain\Actions\Ceiling\ConcernsCustomer;
+use App\Domain\Actions\Ceiling\ConcernsNoCustomer;
+use App\Domain\Actions\Ceiling\VerdictCeiling;
 use App\Domain\Actions\Rejection;
 use Closure;
 use LogicException;
@@ -10,7 +14,8 @@ use LogicException;
 /**
  * Rozhodnutí podle třídy rizika za běhu: co se stane s akcí daného typu, když ji chce aktér
  * provést. Třídu bere jen ze statické deklarace typu ({@see RiskClasses}), povolení oblasti
- * z {@see AreaPermissions}. Čte ji brána nástrojů parťáka i `Actions::run` (odmítnutí).
+ * z {@see AreaPermissions}. Čte ji brána nástrojů parťáka i `Actions::run` (odmítnutí a strop
+ * verdiktu).
  */
 final readonly class RiskPolicy
 {
@@ -46,6 +51,32 @@ final readonly class RiskPolicy
     public function refusal(Actor $actor, string $type): ?Rejection
     {
         return $this->fold($actor, $type, fn (): bool => false)->refusal();
+    }
+
+    /**
+     * Odmítnutí akce, kterou nepustí strop verdiktu aktéra ({@see VerdictCeiling}), nebo `null`
+     * (aktér bez stropu). Rozhodne třídu rizika pro skutečný typ akce v rozsahu jejího zákazníka
+     * ({@see ConcernsCustomer}; i akce bez zákazníka je mimo rozsah zákazníka,
+     * {@see VerdictCeiling::scopeRefusal()}), ne pro typ a zákazníka, kterého brána dostala od
+     * nástroje. Akce, která zákazníka nedeklaruje ani nenese {@see ConcernsNoCustomer}, povolení
+     * oblasti nedostane (fail-closed, review #348 S3): pod stropem z brány projde jen jako volná.
+     */
+    public function ceilingRefusal(Actor $actor, Action $action): ?Rejection
+    {
+        $ceiling = $actor->ceiling;
+        if ($ceiling === null) {
+            return null;
+        }
+        if ($action instanceof ConcernsCustomer) {
+            $customerId = $action->customerId();
+            $decision = $this->decide($actor, $action::class, $customerId);
+
+            return $ceiling->scopeRefusal($decision, $customerId) ?? $ceiling->refusal($decision);
+        }
+
+        return $ceiling->refusal($action instanceof ConcernsNoCustomer
+            ? $this->decide($actor, $action::class)
+            : $this->fold($actor, $action::class, fn (): bool => false));
     }
 
     /**

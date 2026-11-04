@@ -2,8 +2,10 @@
 
 namespace App\Domain\Ai\Internal;
 
+use App\Domain\Ai\Effort;
 use App\Domain\Ai\Model;
 use App\Domain\Ai\ModelFailed;
+use App\Domain\Ai\Thinking;
 use App\Support\Registry\Named;
 
 /**
@@ -17,4 +19,14 @@ interface Driver extends Named
      * @throws ModelFailed když konfigurace ovladače nestačí (např. chybí klíč)
      */
     public function model(): Model;
+
+    /**
+     * Umí model z konfigurace přemýšlení `$thinking` s úsilím `$effort`? Jen podle ID modelu: bez
+     * přihlašovacích údajů, bez sítě a bez konfigurace, kterou potřebuje až volání (disk obrázků,
+     * limit tokenů). Kontrolu režimů při startu aplikace (#345) nesmí shodit chybějící klíč ani
+     * chybný disk, ty selžou až ve volání.
+     *
+     * @throws ModelFailed když model kombinaci neumí
+     */
+    public function assertSupports(Thinking $thinking, ?Effort $effort): void;
 }

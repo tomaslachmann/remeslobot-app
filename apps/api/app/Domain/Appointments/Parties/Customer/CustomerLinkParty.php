@@ -21,7 +21,7 @@ final readonly class CustomerLinkParty implements Party
         return ActorKind::CustomerLink->value;
     }
 
-    public function side(): Side
+    public function side(Actor $actor): Side
     {
         return Side::Customer;
     }
@@ -32,6 +32,11 @@ final readonly class CustomerLinkParty implements Party
     }
 
     public function offersFromCalendar(): bool
+    {
+        return true;
+    }
+
+    public function decidesCollisions(): bool
     {
         return true;
     }

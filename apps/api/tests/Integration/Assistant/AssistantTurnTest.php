@@ -234,7 +234,7 @@ it('režim registrovaný jen v testu jádro obslouží beze změny: jeho instruk
     $prompt = $model->prompts()[0];
 
     expect($prompt->stablePrefix[1]->text)->toBe('Testovací režim řemeslníka.')
-        ->and(array_map(fn ($tool) => $tool->name, $prompt->tools))->toBe(['lookup', 'write_note'])
+        ->and(array_map(fn ($tool) => $tool->name, $prompt->tools))->toBe(['ask_tradesman', 'lookup', 'write_note'])
         ->and($prompt->parallelToolCalls)->toBeTrue()
         ->and($prompt->purpose)->toBe(Prompt::PURPOSE_TURN)
         ->and(TradesmanTestMode::$ended)->toHaveCount(1)

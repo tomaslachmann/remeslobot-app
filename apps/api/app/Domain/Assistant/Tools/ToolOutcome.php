@@ -3,6 +3,7 @@
 namespace App\Domain\Assistant\Tools;
 
 use App\Domain\Actions\Result;
+use App\Domain\Proposals\Actions\RaisedProposal;
 
 /**
  * Výsledek volání nástroje: instruktivní text pro model, i při odmítnutí (návrh §1.3), a odkazy
@@ -29,5 +30,18 @@ final readonly class ToolOutcome
     public static function fromAction(Result $result, string $text): self
     {
         return new self($text, ! $result->ok(), $result->invocationId);
+    }
+
+    /**
+     * Výsledek založení návrhu (`RaiseProposal`): `$raised` s odkazem na návrh, když vznikl, jinak
+     * chyba „`$failed`: důvod“. Sdílí ho každé místo, kde z volání nástroje vzniká návrh.
+     */
+    public static function ofProposal(Result $result, string $raised, string $failed): self
+    {
+        $proposalId = RaisedProposal::id($result);
+
+        return $proposalId !== null
+            ? new self($raised, actionInvocationId: $result->invocationId, proposalId: $proposalId)
+            : self::fromAction($result, "{$failed}: {$result->reason}");
     }
 }

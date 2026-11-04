@@ -2,6 +2,8 @@
 
 namespace App\Domain\Assistant\Internal;
 
+use App\Domain\Actions\Ceiling\VerdictCeiling;
+use App\Domain\Actions\Risk\Verdict;
 use App\Domain\Assistant\Gate\GateVerdict;
 
 /**
@@ -23,12 +25,19 @@ final readonly class TurnSteps
         return $replies === [] ? null : $replies[array_key_last($replies)];
     }
 
-    /** Uložené rozhodnutí brány o volání `$index` odpovědi `$replySeq`. */
+    /**
+     * Uložené rozhodnutí brány o volání `$index` odpovědi `$replySeq`, i se stropem verdiktu. Krok
+     * uložený bez stropu (před #344) dostane nejpřísnější strop ({@see GateVerdict}), ne žádný.
+     */
     public function verdict(int $replySeq, int $index): ?GateVerdict
     {
         $step = $this->call(TurnStepKind::GateDecision, $replySeq, $index);
 
-        return $step === null ? null : new GateVerdict((string) $step->gate_decision, $step->gate_reason);
+        return $step === null ? null : new GateVerdict(
+            (string) $step->gate_decision,
+            $step->gate_reason,
+            $step->ceiling === null ? null : VerdictCeiling::gate(Verdict::from($step->ceiling), $step->ceiling_person_id, $step->ceiling_granted === true),
+        );
     }
 
     public function hasResult(int $replySeq, int $index): bool

@@ -15,4 +15,9 @@ final class TestSubject implements ProposalSubject
     }
 
     public function assertExists(string $id): void {}
+
+    public function customerId(string $id): ?string
+    {
+        return null;
+    }
 }

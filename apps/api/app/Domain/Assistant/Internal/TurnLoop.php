@@ -13,10 +13,12 @@ use App\Domain\Ai\ToolCall;
 use App\Domain\Assistant\AssistantTurn;
 use App\Domain\Assistant\Context\TurnContext;
 use App\Domain\Assistant\FallbackReason;
+use App\Domain\Assistant\Fallbacks\TurnFallback;
 use App\Domain\Assistant\Fallbacks\TurnFallbacks;
 use App\Domain\Assistant\Modes\TurnModes;
 use App\Domain\Assistant\Subjects\TurnInputs;
 use App\Domain\Assistant\Subjects\TurnSubject;
+use App\Domain\Assistant\Tools\TurnQuestion;
 use App\Domain\Assistant\TurnEnd;
 use App\Domain\Assistant\TurnHandoff;
 use App\Support\Tenancy\CompanyContext;
@@ -47,6 +49,7 @@ final readonly class TurnLoop
         private TurnFallbacks $fallbacks,
         private ToolCalls $calls,
         private TurnHandoff $handoff,
+        private TurnQuestion $questions,
     ) {}
 
     public function run(AssistantTurn $turn, TurnSubject $subject): void
@@ -154,13 +157,19 @@ final readonly class TurnLoop
      * rozhodnutým předem), pak zákazník od režimu, co mu režim předává, a tah skončí podle
      * modulu důvodu. Po pádu kdekoli uprostřed se dá zopakovat: návrh i zpráva zákazníkovi mají
      * klíč tahu a stejný obsah.
+     *
+     * Předání nevznikne, když modulu důvodu stačí otázka, kterou tah řemeslníkovi už položil
+     * ({@see TurnFallback::questionSuffices()}), a obsah té otázky předání nahrazuje
+     * ({@see TurnQuestion::askedIn()}): rozhodují moduly zálohy a obsahu, ne druh.
      */
     private function fallBack(AssistantTurn $turn, TurnInputs $inputs, FallbackReason $reason, ?string $error = null): void
     {
         $fallback = $this->fallbacks->of($reason);
         $mode = $this->modes->of($turn->mode);
         $notify = $fallback->tellsCustomer() && $mode->notifiesCustomer($turn, $inputs);
-        $this->handoff->ask($turn, $reason, $notify, $this->pendingTools($turn));
+        if (! $fallback->questionSuffices() || ! $this->questions->askedIn($turn)) {
+            $this->handoff->ask($turn, $reason, $notify, $this->pendingTools($turn));
+        }
 
         if ($notify) {
             $mode->fallBack($turn, $inputs);

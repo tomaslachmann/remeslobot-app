@@ -37,8 +37,11 @@ final class Turns
         LookupTool::$runs = [];
         LookupTool::$crashes = 0;
         LookupTool::$killOnce = false;
+        LookupTool::$person = null;
         CountingGate::$decided = [];
         WriteNote::$executed = [];
+        NoteTool::$modes = null;
+        NoteTool::$personFromInput = false;
     }
 
     /** Text první zprávy rozhovoru, který dostal model (vstupy tahu v obalu). */
@@ -104,18 +107,22 @@ final class Turns
     }
 
     /** Tabulky, jejichž zápis test umí rozbít. */
-    private const array BREAKABLE = ['proposals', 'assistant_turns'];
+    private const array BREAKABLE = ['proposals', 'assistant_turns', 'assistant_turn_steps'];
 
-    /** Rozbije zápis do `$table` (předání nebo tah nejde založit, dokud se neopraví). */
-    public static function breakInserts(string $table): void
+    /**
+     * Rozbije zápis do `$table` (předání nebo tah nejde založit, dokud se neopraví); s `$kind`
+     * jen řádky kroku toho druhu (`assistant_turn_steps.kind`), třeba pád před `tool_result`.
+     */
+    public static function breakInserts(string $table, ?string $kind = null): void
     {
+        $when = $kind === null ? '' : "when (new.kind = '{$kind}')";
         DB::connection(Connections::OWNER)->unprepared(<<<SQL
             create or replace function test_break_inserts() returns trigger language plpgsql as \$\$
             begin
                 raise exception 'Zápis do % je v testu rozbitý.', tg_table_name;
             end
             \$\$;
-            create trigger test_break_inserts before insert on {$table} for each row execute function test_break_inserts();
+            create trigger test_break_inserts before insert on {$table} for each row {$when} execute function test_break_inserts();
             SQL);
     }
 

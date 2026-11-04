@@ -4,8 +4,10 @@ namespace App\Domain\Files\Internal\Actions;
 
 use App\Domain\Actions\Action;
 use App\Domain\Actions\ActionContext;
+use App\Domain\Actions\Ceiling\ConcernsCustomer;
 use App\Domain\Actions\Risk\ConfirmUntilGranted\ConfirmUntilGranted;
 use App\Domain\Files\Events\FileDeleted;
+use App\Domain\Files\FileCustomer;
 use App\Domain\Files\FileObjectStatus;
 use App\Domain\Files\FileRejected;
 use App\Domain\Files\Retention\RetentionClasses;
@@ -15,9 +17,14 @@ use Illuminate\Support\Facades\DB;
 use RuntimeException;
 
 /** U poslední vazby ponechá trvalý záznam až do smazání fyzického objektu. */
-final readonly class DeleteFile implements Action, ConfirmUntilGranted
+final readonly class DeleteFile implements Action, ConcernsCustomer, ConfirmUntilGranted
 {
     public function __construct(public string $fileId) {}
+
+    public function customerId(): ?string
+    {
+        return FileCustomer::ofFile($this->fileId);
+    }
 
     /** @throws FileRejected */
     public function handle(ActionContext $context): array
@@ -40,7 +47,7 @@ final readonly class DeleteFile implements Action, ConfirmUntilGranted
             throw new RuntimeException('Soubor nelze smazat.');
         }
         if (DB::table('attachments')->where('file_id', $this->fileId)->exists()) {
-            throw new FileRejected(FileRejected::FILE_ATTACHED, 'Nejprve odeberte přílohy zpráv.');
+            throw new FileRejected(FileRejected::FILE_ATTACHED, 'Nejprve odeber přílohy zpráv.');
         }
         if ($file->announced && is_string($file->subject_type) && is_string($file->subject_id)) {
             $subject = app(FileSubjectTypes::class)->get($file->subject_type);

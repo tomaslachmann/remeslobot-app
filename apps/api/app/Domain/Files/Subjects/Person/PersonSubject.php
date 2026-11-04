@@ -3,6 +3,7 @@
 namespace App\Domain\Files\Subjects\Person;
 
 use App\Domain\Files\Subjects\FileSubject;
+use App\Domain\People\PersonCustomer;
 use App\Domain\People\PersonLookup;
 
 final readonly class PersonSubject implements FileSubject
@@ -22,5 +23,10 @@ final readonly class PersonSubject implements FileSubject
     public function jobId(string $id): ?string
     {
         return null;
+    }
+
+    public function customerId(string $id): string
+    {
+        return PersonCustomer::of($id);
     }
 }

@@ -21,12 +21,17 @@ final readonly class RiskDecision
         public ?string $reason = null,
         /** Stálý kód odmítnutí (jen u {@see Verdict::Reject}). */
         public ?string $code = null,
+        /**
+         * Rozhodla třída podle povolení oblasti, které řemeslník parťákovi dal? Výslovný příznak
+         * pro strop verdiktu brány (#344, review L5), neodvozuje se z verdiktu.
+         */
+        public bool $granted = false,
     ) {}
 
     /** Totéž rozhodnutí jménem jiné třídy (třída, která rozhodnutí převzala od jiné). */
     public function as(string $riskClass): self
     {
-        return new self($this->verdict, $riskClass, $this->reason, $this->code);
+        return new self($this->verdict, $riskClass, $this->reason, $this->code, $this->granted);
     }
 
     public static function execute(string $riskClass): self
@@ -36,7 +41,7 @@ final readonly class RiskDecision
 
     public static function executeAndNotify(string $riskClass): self
     {
-        return new self(Verdict::ExecuteAndNotify, $riskClass, 'Řemeslník oblast povolil: provede se a řemeslník dostane zprávu.');
+        return new self(Verdict::ExecuteAndNotify, $riskClass, 'Řemeslník oblast povolil: provede se a řemeslník dostane zprávu.', granted: true);
     }
 
     public static function propose(string $riskClass): self

@@ -5,6 +5,7 @@ namespace App\Domain\Proposals\Execution;
 use App\Domain\Actions\Actions;
 use App\Domain\Actions\Actor;
 use App\Domain\Actions\ActorKind;
+use App\Domain\Actions\Ceiling\VerdictCeiling;
 use App\Domain\Actions\Rejection;
 use App\Domain\Events\Consumer;
 use App\Domain\Events\StartFrom;
@@ -28,7 +29,8 @@ use LogicException;
 /**
  * Deterministický exekutor návrhů (ADR 0041, návrh §2.4): konzument logu, takže rozhodnutí
  * vyřídí i po pádu. Vznik návrhu zapíše do deníku jako „navrhl“. Po odpovědi provede odložený
- * příkaz, který vrátí modul druhu (za aktéra, kterého zvolí modul příkazu), zapíše krok
+ * příkaz, který vrátí modul druhu (za aktéra, kterého zvolí modul příkazu, pod výslovným stropem
+ * verdiktu schváleného příkazu, {@see VerdictCeiling::explicit()}), zapíše krok
  * do deníku a vloží do subjektu návrhu událost `proposal.settled`; po stažení jen „zahodil“
  * a událost. Každý zápis je samostatný příkaz s klíčem odvozeným z ID návrhu, takže opakované
  * zpracování nic neprovede dvakrát; výjimka v příkazu vrátí celou transakci konzumenta a událost
@@ -123,7 +125,8 @@ final readonly class ProposalExecutor implements Consumer
             "proposal:{$proposal->id}:command",
             $proposal->signature,
         );
-        $actor = $module->actor($approved);
+        // Řemeslník souhlasil s konkrétním příkazem: strop nastaví výslovně, ne brána (#344).
+        $actor = $module->actor($approved)->under(VerdictCeiling::explicit());
 
         if ($module->requiresSignature() && ($actor->kind !== ActorKind::Tradesman || $actor->id !== $approved->approvedBy || $actor->companyId !== $approved->companyId)) {
             throw new LogicException("Příkaz {$call->name} vyžaduje podpis, musí běžet za řemeslníka, který souhlasil.");

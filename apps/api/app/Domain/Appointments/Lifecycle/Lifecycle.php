@@ -28,7 +28,9 @@ use App\Domain\Calendar\AppointmentState;
  *   počkat“ lhůtu jednou prodlouží; po ní, nebo když termín začne bez potvrzení, ho uvolní systém
  *   (zakladatel 3. 11. 2026, bod 7, a k review #185, kolo 2).
  * - Systém uvolní čekající přesun se zrušeným původním termínem (bod 2) a podržení, jehož čas
- *   dostal jiný, domluvený termín (bod 8).
+ *   dostal jiný, domluvený termín (bod 8). Podržení, které prohrálo srážku s čekající nabídkou,
+ *   uvolní řemeslník odpovědí na otázku srážky (review #348, kolo 4; rozhodnutí manažera
+ *   z „proste idealni asistent“).
  */
 final class Lifecycle
 {
@@ -72,7 +74,9 @@ final class Lifecycle
         foreach (Side::awaitingStates() as $awaiting) {
             $table[] = new Transition(Command::DropReschedule, $awaiting, null, AppointmentState::Released, AppointmentReleased::class, endReason: EndReason::OriginalCancelled);
         }
-        $table[] = new Transition(Command::LoseCollision, AppointmentState::AwaitingTradesman, null, AppointmentState::Released, AppointmentReleased::class, endReason: EndReason::LostCollision);
+        foreach ([null, Side::Tradesman] as $decider) {
+            $table[] = new Transition(Command::LoseCollision, AppointmentState::AwaitingTradesman, $decider, AppointmentState::Released, AppointmentReleased::class, endReason: EndReason::LostCollision);
+        }
 
         return $table;
     }

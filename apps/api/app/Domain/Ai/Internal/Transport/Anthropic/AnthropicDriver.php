@@ -2,6 +2,7 @@
 
 namespace App\Domain\Ai\Internal\Transport\Anthropic;
 
+use App\Domain\Ai\Effort;
 use App\Domain\Ai\Internal\AnthropicMessages\AnthropicTranslator;
 use App\Domain\Ai\Internal\Driver;
 use App\Domain\Ai\Internal\Provider\Images;
@@ -9,6 +10,7 @@ use App\Domain\Ai\Internal\Provider\ProviderModel;
 use App\Domain\Ai\Internal\Transport\Http\StreamingHttpTransport;
 use App\Domain\Ai\Model;
 use App\Domain\Ai\ModelFailed;
+use App\Domain\Ai\Thinking;
 use Illuminate\Support\Facades\Config;
 use Illuminate\Support\Facades\Storage;
 
@@ -49,5 +51,11 @@ final readonly class AnthropicDriver implements Driver
                 maxRetries: Config::integer('ai.anthropic.max_retries'),
             ),
         );
+    }
+
+    /** Jen podle ID modelu: bez klíče, disku obrázků i limitu tokenů (review #373 S2). */
+    public function assertSupports(Thinking $thinking, ?Effort $effort): void
+    {
+        AnthropicTranslator::assertModelSupports(Config::string('ai.model'), $thinking, $effort);
     }
 }

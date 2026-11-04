@@ -4,7 +4,9 @@ namespace App\Domain\Files\Internal\Actions;
 
 use App\Domain\Actions\Action;
 use App\Domain\Actions\ActionContext;
+use App\Domain\Actions\Ceiling\ConcernsCustomer;
 use App\Domain\Actions\Risk\ConfirmUntilGranted\ConfirmUntilGranted;
+use App\Domain\Files\FileCustomer;
 use App\Domain\Files\FileObjectStatus;
 use App\Domain\Files\FileRejected;
 use App\Domain\Files\Internal\Storage\StorageKey;
@@ -17,7 +19,7 @@ use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Str;
 
 /** Rezervace obsahově adresovaného objektu i jeho samostatné retenční vazby. */
-final readonly class ReserveFile implements Action, ConfirmUntilGranted
+final readonly class ReserveFile implements Action, ConcernsCustomer, ConfirmUntilGranted
 {
     public function __construct(
         public string $sha256,
@@ -28,6 +30,11 @@ final readonly class ReserveFile implements Action, ConfirmUntilGranted
         public string $retentionClass,
         public Origin $origin,
     ) {}
+
+    public function customerId(): ?string
+    {
+        return FileCustomer::ofSubject($this->subjectType, $this->subjectId);
+    }
 
     /** @throws FileRejected */
     public function handle(ActionContext $context): array
@@ -43,7 +50,8 @@ final readonly class ReserveFile implements Action, ConfirmUntilGranted
         $objects = DB::table('file_objects');
         $object = $objects->where('sha256', $this->sha256)->first();
         if ($object !== null && $object->status === FileObjectStatus::Deleting->value) {
-            throw new FileRejected(FileRejected::DELETION_PENDING, 'Soubor se právě maže; opakujte nahrání.');
+            // Další nahrání přerušený výmaz pod zámkem nejdřív dokončí (`Files::store`), proto „hned“.
+            throw new FileRejected(FileRejected::DELETION_PENDING, 'Soubor se právě maže; nahrání půjde hned zopakovat.');
         }
         if ($object === null) {
             $objectId = (string) Str::uuid7();

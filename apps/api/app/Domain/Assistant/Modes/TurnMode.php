@@ -32,6 +32,13 @@ interface TurnMode extends Named
     public function actor(AssistantTurn $turn): Actor;
 
     /**
+     * Rozsah zákazníka, ve kterém brána o voláních tahu rozhoduje (#344): v rozhovoru se zákazníkem
+     * zákazník místnosti ({@see TurnScope::customer()}), jinde ho určí nástroj
+     * ({@see TurnScope::byTool()}). Nástroj, který tvrdí jiného zákazníka než režim, brána odmítne.
+     */
+    public function scope(AssistantTurn $turn): TurnScope;
+
+    /**
      * Kolik volání nástrojů smí tah udělat (návrh §1.3), i uvnitř jedné odpovědi modelu: volání
      * nad strop brána odmítne. Po stropu se model už nevolá a tah skončí zálohou.
      */

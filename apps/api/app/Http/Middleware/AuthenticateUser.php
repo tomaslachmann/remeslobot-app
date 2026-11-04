@@ -3,6 +3,7 @@
 namespace App\Http\Middleware;
 
 use App\Domain\Users\AccessTokens;
+use App\Http\Middleware\Rejections\RejectingMiddleware;
 use App\Models\User;
 use App\Support\Tenancy\UserContext;
 use Closure;
@@ -16,9 +17,14 @@ use Symfony\Component\HttpFoundation\Response;
  * uživatelská data pak hlídá RLS. Uživatele najde jen úzká funkce podle otisku tokenu; token
  * po 90 dnech nečinnosti neprojde a každé použití ho prodlouží (#13).
  */
-final readonly class AuthenticateUser
+final readonly class AuthenticateUser implements RejectingMiddleware
 {
     public function __construct(private AccessTokens $tokens) {}
+
+    public static function rejections(): array
+    {
+        return [AuthenticationException::class];
+    }
 
     public function handle(Request $request, Closure $next): Response
     {

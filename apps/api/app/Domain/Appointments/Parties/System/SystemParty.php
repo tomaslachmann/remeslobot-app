@@ -17,7 +17,7 @@ final readonly class SystemParty implements Party
         return ActorKind::System->value;
     }
 
-    public function side(): ?Side
+    public function side(Actor $actor): ?Side
     {
         return null;
     }
@@ -28,6 +28,12 @@ final readonly class SystemParty implements Party
     }
 
     public function offersFromCalendar(): bool
+    {
+        return false;
+    }
+
+    /** Systém čas nenavrhuje ani nepotvrzuje. */
+    public function decidesCollisions(): bool
     {
         return false;
     }

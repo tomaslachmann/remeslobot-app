@@ -18,6 +18,7 @@ use App\Domain\Proposals\ProposalsServiceProvider;
 use App\Domain\Rooms\RoomsServiceProvider;
 use App\Domain\Sms\SmsServiceProvider;
 use App\Domain\Steps\StepsServiceProvider;
+use App\Domain\Subscriptions\SubscriptionsServiceProvider;
 use App\Domain\Users\UsersServiceProvider;
 use App\Providers\AppServiceProvider;
 
@@ -29,6 +30,7 @@ return [
     FilesServiceProvider::class,
     BusinessRegisterServiceProvider::class,
     CompanyServiceProvider::class,
+    SubscriptionsServiceProvider::class,
     CalendarServiceProvider::class,
     PeopleServiceProvider::class,
     JobsServiceProvider::class,

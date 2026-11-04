@@ -5,6 +5,7 @@ namespace App\Domain\Calendar\Actions;
 use App\Domain\Actions\ActionContext;
 use App\Domain\Actions\ActorKind;
 use App\Domain\Actions\AggregateVersion;
+use App\Domain\Actions\Ceiling\ConcernsNoCustomer;
 use App\Domain\Actions\ConflictException;
 use App\Domain\Actions\ExpectsVersion;
 use App\Domain\Actions\Rejection;
@@ -18,7 +19,7 @@ use App\Domain\Calendar\InvalidCalendarSettings;
 use App\Support\Database\TransactionLock;
 
 /** Vlastní doba nahrazuje firemní; null obnoví výchozí při zachování verze. */
-final readonly class SetMemberWorkingHours implements ConfirmUntilGranted, CustomerNever, ExpectsVersion
+final readonly class SetMemberWorkingHours implements ConcernsNoCustomer, ConfirmUntilGranted, CustomerNever, ExpectsVersion
 {
     /** @param array<mixed>|null $workingHours */
     public function __construct(public string $workerUserId, public ?array $workingHours, public ?int $expectedVersion) {}

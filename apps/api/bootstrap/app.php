@@ -5,6 +5,7 @@ use App\Http\Middleware\ActForCompany;
 use App\Http\Middleware\ActForCompanyWithoutTransaction;
 use App\Http\Middleware\AuthenticateUser;
 use App\Http\Middleware\TrackHttpRequest;
+use App\Http\Responses\GenericErrorMessages;
 use Illuminate\Foundation\Application;
 use Illuminate\Foundation\Configuration\Exceptions;
 use Illuminate\Foundation\Configuration\Middleware;
@@ -41,6 +42,8 @@ return Application::configure(basePath: dirname(__DIR__))
         $exceptions->shouldRenderJsonWhen(
             fn (Request $request) => $request->is('api/*') || $request->expectsJson(),
         );
+        // 401, 404, 405, 500 a 503 z frameworku s obecným českým textem, detail jen v logu (#365, #371).
+        GenericErrorMessages::register($exceptions);
     })
     ->withSingletons([TrackHttpRequest::class])
     ->create();

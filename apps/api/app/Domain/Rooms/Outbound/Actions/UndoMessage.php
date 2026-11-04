@@ -4,12 +4,14 @@ namespace App\Domain\Rooms\Outbound\Actions;
 
 use App\Domain\Actions\Action;
 use App\Domain\Actions\ActionContext;
+use App\Domain\Actions\Ceiling\ConcernsCustomer;
 use App\Domain\Actions\LockedAggregate;
 use App\Domain\Actions\Rejection;
 use App\Domain\Actions\Risk\ConfirmUntilGranted\ConfirmUntilGranted;
 use App\Domain\Actions\Risk\CustomerNever\CustomerNever;
 use App\Domain\Rooms\Outbound\OutboundStatus;
 use App\Domain\Rooms\Outbound\StatusChange;
+use App\Domain\Rooms\RoomCustomer;
 use App\Domain\Rooms\RoomMessage;
 
 /**
@@ -18,9 +20,14 @@ use App\Domain\Rooms\RoomMessage;
  * k odeslání, vrátit nejde (`already_dispatched`); zámek zprávy oba kroky řadí za sebou.
  * Vrácená zpráva vrátit jde znovu beze změny, stažená nebo neodeslaná ne (`not_queued`).
  */
-final readonly class UndoMessage implements Action, ConfirmUntilGranted, CustomerNever
+final readonly class UndoMessage implements Action, ConcernsCustomer, ConfirmUntilGranted, CustomerNever
 {
     public function __construct(public string $messageId) {}
+
+    public function customerId(): ?string
+    {
+        return RoomCustomer::ofMessage($this->messageId);
+    }
 
     public function handle(ActionContext $context): array
     {

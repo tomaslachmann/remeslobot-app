@@ -15,8 +15,10 @@ export const typography = {
   pageTitle: { fontSize: 34, lineHeight: 37, fontWeight: '800', letterSpacing: -1 },
   /** Spodní list a kroky registrace (14a): 30. */
   title: { fontSize: 30, lineHeight: 33, fontWeight: '800', letterSpacing: -0.9 },
-  /** Hlavička detailu a věta Báry: 24. */
+  /** Hlavička detailu: 24. */
   heading: { fontSize: 24, lineHeight: 27, fontWeight: '800', letterSpacing: -0.48 },
+  /** Věta Báry, její hlavní hlas (návrh `700 24px/1.16`, prostrkání −.025em): 24, tučně. */
+  sentence: { fontSize: 24, lineHeight: 28, fontWeight: '700', letterSpacing: -0.6 },
   /** Úvodní věta pod nadpisem uvítání: 17. */
   lead: { fontSize: 17, lineHeight: 25, fontWeight: '400' },
   /** Běžný text: 16. */
@@ -25,16 +27,24 @@ export const typography = {
   callout: { fontSize: 15, lineHeight: 22, fontWeight: '400' },
   /** Popisek tlačítka L (`controlSizes.L.label`) a hodnota v poli: 16, polotučně. */
   control: { fontSize: 16, lineHeight: 20, fontWeight: '600' },
-  /** Text volby, odkaz a popisek tlačítka M (`controlSizes.M.label`): 15, polotučně. */
+  /** Text volby, odkaz, popisek tlačítka M (`controlSizes.M.label`), navrhovaná odpověď, tvoje bublina a nadpis textu ve widgetu: 15, polotučně. */
   calloutStrong: { fontSize: 15, lineHeight: 20, fontWeight: '600' },
-  /** Čip a segment: 14, polotučně. */
+  /** Čip, segment a hlavička widgetu: 14, polotučně. */
   choice: { fontSize: 14, lineHeight: 18, fontWeight: '600' },
   /** Popisek tlačítka S (`controlSizes.S.label`): 13, polotučně. */
   controlSmall: { fontSize: 13, lineHeight: 16, fontWeight: '600' },
-  /** Popisek pole, chyba pod polem, podrobnost: 13. */
+  /** Popisek pole, chyba pod polem, podrobnost, text ve widgetu a ve stopě: 13. */
   footnote: { fontSize: 13, lineHeight: 19, fontWeight: '400' },
-  /** Odznak, „povinné“: 12, polotučně. */
+  /** Odznak, „povinné“, odkaz S („Vrátit“ ve stopě), popisek nad bublinou v místnosti: 12, polotučně. */
   caption: { fontSize: 12, lineHeight: 16, fontWeight: '600' },
+  /** Poznámka nad bublinou („hlasem · 0:06“): 12. */
+  note: { fontSize: 12, lineHeight: 16, fontWeight: '400' },
+  /** Bubliny v místnosti (obrazovky 9a, 17a–c, 30d, 7d, 7i, 7j): 15. */
+  message: { fontSize: 15, lineHeight: 21, fontWeight: '400' },
+  /** Text tiché varianty widgetu: 14. */
+  remark: { fontSize: 14, lineHeight: 20, fontWeight: '400' },
+  /** Součet ve widgetu („15 130 Kč“): 20, extra tučně. */
+  total: { fontSize: 20, lineHeight: 24, fontWeight: '800' },
   /** Iniciály v avataru 96: 37 přepočtené podle 72 → 28 (rozhodnutí zakladatele k #424). */
   initialsLarge: { fontSize: 37, lineHeight: 41, fontWeight: '800' },
   /** Iniciály v avataru 48: 17, tučně. */

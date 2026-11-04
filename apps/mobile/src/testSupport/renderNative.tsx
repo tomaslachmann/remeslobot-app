@@ -49,3 +49,15 @@ export const readableOf = (container: TestInstance) => visibleToReaderOf(contain
 
 /** Prvky, které chytí dotyk: ani ony, ani žádný předek nemají `pointerEvents="none"`. */
 export const touchableOf = (container: TestInstance) => container.queryAll((node) => typeof node.type === 'string' && !ancestry(node).some((each) => each.props.pointerEvents === 'none'));
+
+/** Tlačítko s popiskem, na které jde ťuknout (`accessibilityRole="button"`). */
+export const buttonNamed = (container: TestInstance, label: string) =>
+  touchableOf(container).find((node) => node.props.accessibilityRole === 'button' && node.props.accessibilityLabel === label);
+
+/** Ťukne na tlačítko jako prst: vypnuté (`disabled`) stisk nepustí, stejně jako `Pressable`. */
+export async function tap(button: TestInstance | undefined) {
+  if (!button) throw new Error('Tlačítko, na které se má ťuknout, není vidět.');
+  await act(async () => {
+    if (!button.props.disabled) button.props.onPress();
+  });
+}

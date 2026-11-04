@@ -1,6 +1,6 @@
 import { colors } from './colors';
 import type { ColorPair } from './pair';
-import { peopleColors, peopleHues } from './people';
+import { peopleColors, peopleHues, peopleSoftFills } from './people';
 
 /** Text a podklad, na kterém stojí, s názvem pro test a příběh. */
 export type TextPair = ColorPair & { readonly name: string };
@@ -33,4 +33,6 @@ export const textPairs: readonly TextPair[] = [
     { ...pair, name: `stav ${status} na papíru`, background: colors.fill.paper },
   ]),
   ...peopleColors.map((pair, index) => ({ ...pair, name: `člověk ${peopleHues[index]}° na svém podkladu` })),
+  ...peopleColors.map((pair, index) => ({ ...pair, background: colors.fill.paper, name: `jméno člověka ${peopleHues[index]}° na papíru (popisek v místnosti)` })),
+  ...peopleSoftFills.map((background, index) => ({ foreground: colors.text.ink, background, name: `inkoust na světlém podkladu člověka ${peopleHues[index]}°` })),
 ];

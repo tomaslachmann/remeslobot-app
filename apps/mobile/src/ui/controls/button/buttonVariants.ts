@@ -17,7 +17,8 @@ export type ButtonVariant = ButtonLooks & { readonly shape: ButtonShapeName };
 const strong = (width: number): Outline => ({ line: colors.line.strong, width });
 
 /**
- * Registr variant tlačítka podle návrhu („Tlačítka“: čtyři typy, nic jiného). Tlačítka jsou
+ * Registr variant tlačítka podle návrhu („Tlačítka“: čtyři typy, nic jiného; v 7e k nim patří
+ * Odpověď, bublina čekající na ťuknutí). Tlačítka jsou
  * jen inkoust, šedá a obrys, barevné tlačítko neexistuje a Žár na tlačítku nikdy (8b,
  * pravidlo 4). Nevratná akce („Smazat účet“) je odkaz v barvě stavu Nevratné, jak ho
  * návrh kreslí. Komponenta se podle varianty nevětví.
@@ -50,6 +51,16 @@ export const buttonVariants = {
     idle: { background: null, label: colors.text.ink, outline: null },
     pressed: { background: null, label: colors.text.ink, outline: null },
     disabled: { background: null, label: colors.disabled.text, outline: null },
+  },
+  /**
+   * Navrhovaná odpověď (návrh „Odpovědi a bubliny“): bílá bublina s jemnou linkou; při stisku
+   * linka ztmavne na inkoust jako u „Zavolám mu sám.“ v návrhu.
+   */
+  reply: {
+    shape: 'reply',
+    idle: { background: colors.fill.paper, label: colors.text.ink, outline: { line: colors.line.control, width: outlineWidths.idle } },
+    pressed: { background: colors.fill.paper, label: colors.text.ink, outline: strong(outlineWidths.idle) },
+    disabled: { background: colors.fill.paper, label: colors.disabled.text, outline: { line: colors.disabled.line, width: outlineWidths.idle } },
   },
   /** Nevratná akce jako odkaz („Smazat účet“). */
   irreversibleLink: {

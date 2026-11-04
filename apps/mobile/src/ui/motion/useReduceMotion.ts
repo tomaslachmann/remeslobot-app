@@ -7,7 +7,15 @@ import { AccessibilityInfo } from 'react-native';
  * https://reactnative.dev/docs/accessibilityinfo
  */
 export function useReduceMotion(): boolean {
-  const [reduceMotion, setReduceMotion] = useState(true);
+  return useReduceMotionAnswer() ?? true;
+}
+
+/**
+ * Odpověď systému na „Omezit pohyb“, nebo `null`, dokud systém neodpověděl. Pro jednorázovou
+ * animaci (příchod widgetu), která má počkat na odpověď, ne začít z klidu a pak poskočit.
+ */
+export function useReduceMotionAnswer(): boolean | null {
+  const [reduceMotion, setReduceMotion] = useState<boolean | null>(null);
 
   useEffect(() => {
     let active = true;

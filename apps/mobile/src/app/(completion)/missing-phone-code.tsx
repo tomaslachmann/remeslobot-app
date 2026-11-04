@@ -1,8 +1,9 @@
 import { useLocalSearchParams } from 'expo-router';
 import { PhoneCodeScreen } from '../../signIn/phone/PhoneCodeScreen';
+import { sentPhoneCode, type PhoneCodeParams } from '../../signIn/phone/phoneCodeParams';
 
 export default function MissingPhoneCodeRoute() {
-  const params = useLocalSearchParams<{ phone: string; resendAfter: string }>();
+  const params = useLocalSearchParams<{ phone: string } & PhoneCodeParams>();
 
-  return <PhoneCodeScreen purposeName="addPhone" phone={params.phone} resendAfter={Number(params.resendAfter)} />;
+  return <PhoneCodeScreen purposeName="addPhone" phone={params.phone} sent={sentPhoneCode(params)} />;
 }

@@ -353,7 +353,8 @@ export interface paths {
         /**
          * Pošle kód z SMS pro přihlášení či registraci telefonem
          * @description Pro přihlášení i pro doplnění telefonu (`/me/identities/phone`). Odpověď neprozradí,
-         *     jestli číslo patří existujícímu uživateli.
+         *     jestli číslo patří existujícímu uživateli. `code_length` je počet číslic kódu, podle
+         *     něj mobil vykreslí políčka.
          */
         post: operations["auth.phone.code"];
         delete?: never;
@@ -1448,6 +1449,7 @@ export interface operations {
                 };
                 content: {
                     "application/json": {
+                        code_length: number;
                         expires_in: number;
                         resend_after: number;
                     };

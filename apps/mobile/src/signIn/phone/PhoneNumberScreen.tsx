@@ -6,6 +6,7 @@ import { useServices } from '../../services/ServicesContext';
 import { Button } from '../../ui/controls/button/Button';
 import { Screen } from '../../ui/screen/Screen';
 import { TextField } from '../../ui/controls/field/TextField';
+import { phoneCodeParams } from './phoneCodeParams';
 import { findPhonePurpose } from './purposes/phonePurposes';
 import { requestPhoneCode } from './requestPhoneCode';
 
@@ -34,7 +35,7 @@ export function PhoneNumberScreen({ purposeName, codeRoute }: Props) {
     const outcome = await run(phone.trim());
     if (outcome.status === 'invalidPhone') return setPhoneError(outcome.rejection.message);
     if (outcome.status === 'rejected') return setError(outcome.rejection.message);
-    const href: Href = { pathname: codeRoute, params: { purpose: purpose.name, phone: phone.trim(), resendAfter: String(outcome.resendAfter) } };
+    const href: Href = { pathname: codeRoute, params: { purpose: purpose.name, phone: phone.trim(), ...phoneCodeParams(outcome) } };
     router.push(href);
   };
 

@@ -5,6 +5,7 @@ namespace App\Domain\Proposals;
 use App\Domain\Events\EventsServiceProvider;
 use App\Domain\Proposals\Commands\ConfirmAppointment\ConfirmAppointmentCommand;
 use App\Domain\Proposals\Commands\CustomerReply\CustomerReplyCommand;
+use App\Domain\Proposals\Commands\DeclineAppointment\DeclineAppointmentCommand;
 use App\Domain\Proposals\Commands\DeferredCommand;
 use App\Domain\Proposals\Commands\DeferredCommands;
 use App\Domain\Proposals\Commands\ExtendAppointmentHold\ExtendAppointmentHoldCommand;
@@ -33,6 +34,7 @@ use App\Domain\Proposals\Types\Notice\NoticeType;
 use App\Domain\Proposals\Types\ProposalType;
 use App\Domain\Proposals\Types\ProposalTypes;
 use App\Domain\Proposals\Types\Question\Contents\AppointmentCollision\CollisionContent;
+use App\Domain\Proposals\Types\Question\Contents\AppointmentOfferCollision\OfferCollisionContent;
 use App\Domain\Proposals\Types\Question\Contents\AppointmentUnconfirmed\UnconfirmedContent;
 use App\Domain\Proposals\Types\Question\Contents\Handoff\HandoffContent;
 use App\Domain\Proposals\Types\Question\Contents\InitiatedLimit\InitiatedLimitContent;
@@ -69,9 +71,9 @@ final class ProposalsServiceProvider extends ServiceProvider
     {
         $this->app->tag([NoticeType::class, QuestionType::class, ApprovalType::class], self::TYPES);
         $this->app->tag([RemindOnce::class, OfferCancel::class], self::FOLLOW_UPS);
-        $this->app->tag([CustomerReplyCommand::class, ResendMessageCommand::class, ReleaseAppointmentCommand::class, ConfirmAppointmentCommand::class, ExtendAppointmentHoldCommand::class, WeekendRemindersCommand::class], self::COMMANDS);
+        $this->app->tag([CustomerReplyCommand::class, ResendMessageCommand::class, ReleaseAppointmentCommand::class, ConfirmAppointmentCommand::class, DeclineAppointmentCommand::class, ExtendAppointmentHoldCommand::class, WeekendRemindersCommand::class], self::COMMANDS);
         $this->app->tag([RoomSubject::class, FileSubject::class, AppointmentSubject::class], self::SUBJECTS);
-        $this->app->tag([TextContent::class, HandoffContent::class, InitiatedLimitContent::class, UnconfirmedContent::class, CollisionContent::class, WeekendRemindersContent::class], self::QUESTION_CONTENTS);
+        $this->app->tag([TextContent::class, HandoffContent::class, InitiatedLimitContent::class, UnconfirmedContent::class, CollisionContent::class, OfferCollisionContent::class, WeekendRemindersContent::class], self::QUESTION_CONTENTS);
 
         ProposalTypes::bind($this->app, self::TYPES);
         FollowUps::bind($this->app, self::FOLLOW_UPS);

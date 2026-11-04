@@ -35,7 +35,18 @@ final readonly class LostHolds
      */
     public function collidesIfAgreed(Appointment $appointment): bool
     {
-        return $this->appointments->pendingIn($appointment->worker_user_id, $this->ranges($appointment), $this->except($appointment)) !== [];
+        return $this->pendingAgainst($appointment) !== [];
+    }
+
+    /**
+     * Jiné čekající termíny pracovníka (podržení i nabídky a přesuny), se kterými by se termín po
+     * domluvě kryl ({@see self::collidesIfAgreed()}); v pořadí začátku.
+     *
+     * @return list<string>
+     */
+    public function pendingAgainst(Appointment $appointment): array
+    {
+        return $this->appointments->pendingIn($appointment->worker_user_id, $this->ranges($appointment), $this->except($appointment));
     }
 
     /** @return list<TimeRange> */

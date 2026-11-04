@@ -2,6 +2,7 @@
 
 namespace App\Domain\Appointments\Events;
 
+use App\Domain\Appointments\Booking\CollisionGuard;
 use App\Domain\Calendar\AppointmentKind;
 use App\Domain\Calendar\AppointmentState;
 use App\Domain\Events\EventType;
@@ -11,7 +12,8 @@ use App\Domain\Events\Schema\Field;
 /**
  * Termín čeká na stranu (`state`) s novým časem: nový termín (`initial`, podržení nebo nabídka),
  * návrh jiného času, nebo přesun domluveného termínu (`replaces_appointment_id`). `collides_with_appointment_id`
- * je jiný čekající termín pracovníka, který se s tímto časem překrývá (srážka, rozhodnutí 3).
+ * je jiný čekající termín pracovníka, který se s tímto časem překrývá a o kterém rozhodne
+ * řemeslník otázkou (srážka, rozhodnutí 3; které termíny to jsou, říká {@see CollisionGuard::collision()}).
  */
 final class AppointmentRequested implements ChangeNotice, EventType, LinksAggregates
 {

@@ -12,8 +12,8 @@ use Tests\Support\Risk\GrantedAreas;
 
 /*
  * Termíny, které systém uvolní po změně jiného termínu (zakladatel 3. 11. 2026, druhá část v #27):
- * přesun se zrušeným původním (bod 2) a podržení, které prohrálo srážku (bod 8). Z logu, proto
- * bez obalující transakce. „Teď“ je pondělí 9. 11. 2026 10:00.
+ * přesun se zrušeným původním (bod 2) a podržení, které prohrálo srážku (bod 8), i otázky srážky,
+ * které tomu předchází. Z logu, proto bez obalující transakce. „Teď“ je pondělí 9. 11. 2026 10:00.
  */
 uses(CistaDatabaze::class);
 
@@ -86,3 +86,35 @@ it('parťák s povolením zákazníka B podrží čas čekajícího podržení z
         ->and($a->events('appointment.agreed'))->toBe([])
         ->and(array_map(fn ($question) => [$question->subject_id, $question->payload['kept_appointment_id']], $a->proposals('question')))->toBe([[$ofB, $ofA]]);
 });
+
+it('parťák s povolením zákazníka A podrží čas, který řemeslník nabídl zákazníkovi B: A čeká, řemeslník dostane otázku srážky a nabídka B platí', function (Closure $offer) {
+    $a = Appointments::scene();
+    $b = $a->otherCustomer();
+    GrantedAreas::install(true, onlyFor: $a->customerId);
+    $offerOfB = $offer($b);
+    $before = [$b->load($offerOfB)->state, $b->load($offerOfB)->version];
+
+    // Review #348, kolo 4, S1: srážku rozhodne řemeslník, ne lhůta podržení (zakladatel 3. 11. 2026, #352).
+    $ofA = $a->held(GateCeiling::under($a->assistant(), HoldAppointment::class, $a->customerId), Appointments::slot('2026-11-11 09:00'));
+    runDependentReleases();
+    $questions = $a->proposals('question');
+
+    expect($a->load($ofA)->state)->toBe(AppointmentState::AwaitingTradesman)
+        ->and(array_map(fn ($question) => [$question->subject_id, $question->payload['kind'], $question->payload['kept_appointment_id']], $questions))
+        ->toBe([[$ofA, 'appointment_offer_collision', $offerOfB]])
+        ->and([$b->load($offerOfB)->state, $b->load($offerOfB)->version])->toBe($before)
+        ->and($before[0])->toBe(AppointmentState::AwaitingCustomer);
+
+    // Návrh řešení: nabídka B čas drží, podržení A řemeslník odmítne.
+    Proposals::answer($a->company, $a->workerId, $questions[0]->id, ['option' => 'accept']);
+    runDependentReleases();
+
+    expect([$a->load($ofA)->state, $a->load($ofA)->end_reason?->value])->toBe([AppointmentState::Released, 'declined'])
+        ->and([$b->load($offerOfB)->state, $b->load($offerOfB)->version])->toBe($before)
+        ->and(Appointments::ok($b->confirm($b->customer(), $offerOfB))->data['state'])->toBe('agreed');
+})->with([
+    'nabídka nového termínu' => [fn (Appointments $b) => $b->held($b->tradesman(), Appointments::slot('2026-11-11 09:00'))],
+    'přesun domluveného termínu' => [fn (Appointments $b) => Appointments::id(Appointments::ok(
+        $b->propose($b->tradesman(), $b->agreed(Appointments::slot('2026-11-12 09:00')), Appointments::slot('2026-11-11 09:00')),
+    ))],
+]);

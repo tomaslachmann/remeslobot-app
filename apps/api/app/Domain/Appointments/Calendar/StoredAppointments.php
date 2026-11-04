@@ -37,18 +37,6 @@ final readonly class StoredAppointments implements AppointmentSource
     }
 
     /**
-     * Jiné podržení pracovníka, které čeká na řemeslníka a překrývá se s časem (srážka dvou
-     * podržení, rozhodnutí zakladatele 3); nejdřív začínající. Nabídka řemeslníka (čeká na
-     * zákazníka) srážkou není: o ní řemeslník rozhodl sám.
-     *
-     * @param  list<TimeRange>  $ranges
-     */
-    public function heldOverlapping(string $workerUserId, array $ranges, string $except): ?string
-    {
-        return $this->heldIn($workerUserId, $ranges, [$except])[0] ?? null;
-    }
-
-    /**
      * Všechna podržení pracovníka čekající na řemeslníka, která se s časem překrývají, bez `$except`;
      * v pořadí začátku.
      *

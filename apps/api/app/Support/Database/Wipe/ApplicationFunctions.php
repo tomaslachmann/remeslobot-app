@@ -19,7 +19,7 @@ final class ApplicationFunctions
      * patří rozšíření a zmizí jen s ním; `pg_catalog` a `information_schema` se nikdy nemažou.
      * Volat po smazání tabulek: triggery zmizí s nimi a za funkcemi aplikace už nic nevisí.
      * Rutiny, které se volají navzájem, maže jeden příkaz, takže si nepřekáží. `restrict`,
-     * ne `cascade` jako u tabulek: na co ještě visí objekt mimo rozsah wipe (pohled nebo RLS
+     * ne `cascade` jako u tabulek: co mimo rozsah wipe visí na funkci aplikace (pohled nebo RLS
      * politika v jiném schématu, event trigger), to wipe nesmaže potichu, ale spadne s chybou
      * PostgreSQL, která ten objekt jmenuje.
      */

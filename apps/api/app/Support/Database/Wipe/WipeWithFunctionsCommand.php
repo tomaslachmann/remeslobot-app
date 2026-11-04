@@ -16,16 +16,28 @@ use Override;
 final class WipeWithFunctionsCommand extends WipeCommand
 {
     /**
+     * Tabulky i funkce maže jedna transakce (DDL je v PostgreSQL transakční): když smazání
+     * funkcí spadne, zůstane databáze celá i s tabulkou `migrations`. Jinak by další
+     * `migrate:fresh` wipe přeskočil, jen migroval a zastaralé funkce převzal.
+     *
+     * Funkce se mažou před typy, takže `--drop-types` spadne na doméně, jejíž kontrola volá
+     * funkci aplikace; aplikace domény nemá.
+     *
      * @param  string  $database  jako u rodiče; bez `--database` je null (výchozí spojení)
      */
     #[Override]
     protected function dropAllTables($database): void
     {
-        parent::dropAllTables($database);
-
         $connection = $this->resolveDirectConnectionIfPossible($this->laravel->make(DatabaseManager::class), $database);
-        if ($connection instanceof PostgresConnection) {
-            ApplicationFunctions::drop($connection);
+        if (! $connection instanceof PostgresConnection) {
+            parent::dropAllTables($database);
+
+            return;
         }
+
+        $connection->transaction(function () use ($database, $connection): void {
+            parent::dropAllTables($database);
+            ApplicationFunctions::drop($connection);
+        });
     }
 }

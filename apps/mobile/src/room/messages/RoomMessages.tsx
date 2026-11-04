@@ -1,10 +1,10 @@
-import { useRef } from 'react';
-import { ActivityIndicator, FlatList, StyleSheet, View, type NativeScrollEvent, type NativeSyntheticEvent } from 'react-native';
+import { ActivityIndicator, FlatList, StyleSheet, View } from 'react-native';
 import { channelNamed } from '../../ui/conversation/channel/channelKinds';
 import { colors, spacing } from '../../ui/theme';
-import type { RoomMessage } from '../history/roomSource';
+import { ROOM_PAGE, type RoomMessage } from '../history/roomSource';
 import { roomTexts } from '../roomTexts';
 import { roomAuthors } from './authors/roomAuthors';
+import { useStartAtNewest } from './scroll/useStartAtNewest';
 import { badgeOf } from './status/statusBadges';
 import { messageTime } from './time/messageTime';
 
@@ -19,30 +19,22 @@ type Props = {
   onReachTop: () => void;
 };
 
-/** Jak blízko horního okraje se starší zprávy začnou dočítat, a kdy je historie „dole“. */
-const EDGE = 80;
-
 /**
  * Historie místnosti od nejstarší zprávy nahoře po nejnovější dole (17a): každá zpráva je
- * bublina svého autora s kanálem, časem a stavem. Po otevření stojí dole u nejnovější; když
- * dojedeš nahoru, dočtou se starší a pohled zůstane na místě. Seznam vykreslí jen zprávy
- * kolem obrazovky, takže dlouhá dočtená historie nedrží v paměti všechno.
+ * bublina svého autora s kanálem, časem a stavem. První stránku vykreslí najednou celou a ukáže
+ * ji až dole u nejnovější (`useStartAtNewest`). Když dojedeš nahoru, dočtou se starší a pohled
+ * zůstane na místě. Dočtené starší stránky seznam vykresluje jen kolem obrazovky.
  */
 export function RoomMessages({ roomId, messages, now, loadingOlder, onReachTop }: Props) {
-  const list = useRef<FlatList<RoomMessage>>(null);
-  const atBottom = useRef(true);
-  const onScroll = ({ nativeEvent }: NativeSyntheticEvent<NativeScrollEvent>) => {
-    const { contentOffset, contentSize, layoutMeasurement } = nativeEvent;
-    atBottom.current = contentSize.height - layoutMeasurement.height - contentOffset.y < EDGE;
-    if (contentOffset.y < EDGE) onReachTop();
-  };
+  const startAtNewest = useStartAtNewest<RoomMessage>(onReachTop);
 
   return (
     <FlatList
-      ref={list}
+      {...startAtNewest}
       data={messages}
       keyExtractor={(message) => message.id}
       extraData={now}
+      initialNumToRender={ROOM_PAGE}
       renderItem={({ item: message }) =>
         roomAuthors[message.author_kind](message, {
           roomId,
@@ -55,10 +47,6 @@ export function RoomMessages({ roomId, messages, now, loadingOlder, onReachTop }
       contentContainerStyle={styles.content}
       maintainVisibleContentPosition={{ minIndexForVisible: 1 }}
       scrollEventThrottle={16}
-      onScroll={onScroll}
-      onContentSizeChange={() => {
-        if (atBottom.current) list.current?.scrollToEnd({ animated: false });
-      }}
     />
   );
 }

@@ -2,13 +2,14 @@ import { expect, it } from 'vitest';
 import { RoomHistory } from './RoomHistory';
 import type { RoomSource } from './roomSource';
 
-it('chyba v kódu se neschová za proužek „Zkus to znovu“', async () => {
+it('chyba v kódu se neschová za proužek „Zkus to znovu“ ani za věčné kolečko', async () => {
+  const bug = new TypeError('room.person is undefined');
   const broken: RoomSource = {
-    room: async () => Promise.reject(new TypeError('room.person is undefined')),
+    room: async () => Promise.reject(bug),
     messages: async () => [],
   };
   const history = new RoomHistory(broken, null);
 
-  await expect(history.load()).rejects.toThrow(TypeError);
-  expect(history.state().failure).toBeNull();
+  await expect(history.load()).resolves.toBeUndefined();
+  expect(history.state()).toMatchObject({ failure: null, loading: false, crash: { error: bug } });
 });

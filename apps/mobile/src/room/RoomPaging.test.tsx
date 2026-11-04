@@ -1,22 +1,29 @@
+import { Component, type ReactNode } from 'react';
+import { Text } from 'react-native';
 import { afterEach, beforeEach, expect, it, vi } from 'vitest';
-import { resetNativeSystem } from '../testSupport/nativeMock';
-import { buttonNamed, tap, textsOf, unmountAll } from '../testSupport/renderNative';
+import { nativeSystem, resetNativeSystem } from '../testSupport/nativeMock';
+import { buttonNamed, byType, renderNative, tap, textsOf, unmountAll } from '../testSupport/renderNative';
 import {
   bathroom,
   choose,
+  company,
   fullPage,
   heardMessages,
   history,
   later,
+  layOut,
+  measureViewport,
   message,
   messageRequests,
   openRoom,
+  roomId,
   roomNow,
   roomRequests,
   scrollTo,
   serveRoom,
   settle,
 } from '../testSupport/roomScreen';
+import { RoomScreen } from './RoomScreen';
 
 vi.mock('react-native', async () => (await import('../testSupport/nativeMock')).reactNativeMock);
 vi.mock('react-native-svg', async () => (await import('../testSupport/nativeMock')).svgMock);
@@ -38,6 +45,7 @@ beforeEach(() => {
 afterEach(async () => {
   await unmountAll();
   vi.useRealTimers();
+  vi.restoreAllMocks();
 });
 
 const older = message('customer', 'sms', 'Úplně první zpráva', [2, 7, 0]);
@@ -120,4 +128,74 @@ it('chyba serveru u starších zpráv řekne, co se stalo, a „Zkusit znovu“ 
   expect(messageRequests(server).map((request) => request.query.before_id)).toEqual([undefined, fullPage[0]?.id, fullPage[0]?.id]);
   expect(heardMessages(screen)).toHaveLength(51);
   expect(heardMessages(screen)[0]).toBe('Jana Horáková, SMS, po 7:00: Úplně první zpráva');
+});
+
+it('po otevření seznam vykreslí celou první stránku najednou a sjede dolů k nejnovější zprávě', async () => {
+  serveRoom(() => page(fullPage));
+  const screen = await openRoom();
+
+  expect(byType(screen, 'FlatList')[0]?.props.initialNumToRender).toBeGreaterThanOrEqual(fullPage.length);
+  expect(nativeSystem.scrollsToEnd).toBe(1);
+});
+
+it('dokud historie po otevření nesjede dolů, není vidět ani pro čtečku a posun nahoře starší nedočte', async () => {
+  const server = serveRoom(() => page(fullPage));
+  const screen = await renderNative(<RoomScreen companyId={company} roomId={roomId} jobId={null} />);
+  await settle();
+  await measureViewport(screen);
+
+  expect(heardMessages(screen)).toEqual([]);
+  await scrollTo(screen, 0);
+  await layOut(screen);
+
+  expect(nativeSystem.scrollsToEnd).toBe(1);
+  expect(heardMessages(screen)).toHaveLength(50);
+  expect(messageRequests(server).filter((request) => request.query.before_id)).toEqual([]);
+});
+
+it('krátká historie, která se vejde na obrazovku, je vidět hned bez posunu', async () => {
+  serveRoom();
+  const screen = await renderNative(<RoomScreen companyId={company} roomId={roomId} jobId={null} />);
+  await settle();
+
+  await layOut(screen, 300);
+
+  expect(heardMessages(screen)).toHaveLength(4);
+});
+
+it('čtenáře, který odjel od nejnovější zprávy, nová výška obsahu dolů nestrhne', async () => {
+  serveRoom(() => page(fullPage));
+  const screen = await openRoom();
+
+  await scrollTo(screen, 1500);
+  await layOut(screen);
+
+  expect(nativeSystem.scrollsToEnd).toBe(1);
+});
+
+/** Error boundary jako v aplikaci: chybu z renderu chytí a ukáže místo obrazovky. */
+class Boundary extends Component<{ children: ReactNode }, { error: unknown }> {
+  override state = { error: null as unknown };
+
+  static getDerivedStateFromError(error: unknown) {
+    return { error };
+  }
+
+  override render() {
+    return this.state.error === null ? this.props.children : <Text>{`spadlo: ${String(this.state.error)}`}</Text>;
+  }
+}
+
+it('chyba v kódu při načítání spadne do error boundary místo věčného kolečka', async () => {
+  vi.spyOn(console, 'error').mockImplementation(() => undefined);
+  serveRoom(() => ({ status: 200, body: {} }));
+  const screen = await renderNative(
+    <Boundary>
+      <RoomScreen companyId={company} roomId={roomId} jobId={null} />
+    </Boundary>,
+  );
+  await settle();
+
+  expect(textsOf(screen).find((text) => text.startsWith('spadlo: TypeError'))).toBeDefined();
+  expect(byType(screen, 'ActivityIndicator')).toEqual([]);
 });

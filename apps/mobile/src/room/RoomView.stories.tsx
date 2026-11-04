@@ -41,13 +41,21 @@ const messages: readonly RoomMessage[] = [
   { id: 'm5', author_kind: 'customer', ...customer, channel: 'email', body: 'Posílám fotku koupelny.', job_id: bathroom, created_at: at(0, 15, 24) },
 ];
 
-/** Odchozí zprávy, které k Horákové nedošly nebo ještě neodešly (rozhodnutí manažera k #183). */
+/** Odchozí zprávy, které k Horákové nedošly, ještě neodešly nebo o nich nevíme (rozhodnutí manažera k #183). */
 const statuses: readonly RoomMessage[] = [
   ...messages.slice(0, 2),
   { id: 's1', author_kind: 'tradesman', ...nobody, status: 'failed', channel: 'sms', body: 'V sobotu jsem tam v 8.', job_id: floor, created_at: at(1, 12, 10) },
   { id: 's2', author_kind: 'assistant', ...nobody, status: 'withdrawn', channel: 'sms', body: 'Posílám vám nabídku na koupelnu.', job_id: bathroom, created_at: at(0, 15, 30) },
   { id: 's3', author_kind: 'tradesman', ...nobody, status: 'queued', channel: 'sms', body: 'Zítra se ozvu.', job_id: bathroom, created_at: at(0, 15, 40) },
+  { id: 's4', author_kind: 'assistant', ...nobody, status: 'unknown', channel: 'sms', body: 'Potvrzuju sobotu v 8.', job_id: floor, created_at: at(0, 15, 45) },
 ];
+
+/** Plná stránka (50 zpráv) za poslední týden: otevření musí stát dole u nejnovější. */
+const fullPage: readonly RoomMessage[] = Array.from({ length: 50 }, (_, index) => {
+  const sender = index % 2 === 0 ? { author_kind: 'customer' as const, ...customer } : { author_kind: 'tradesman' as const, ...nobody };
+
+  return { id: `p${index + 1}`, ...sender, channel: 'sms', body: `Zpráva ${index + 1} z 50`, job_id: floor, created_at: at(Math.floor((49 - index) / 8), 8 + (index % 8), index) };
+});
 
 const memory = (shown: readonly RoomMessage[]): RoomSource => ({
   room: async () => room,
@@ -82,8 +90,11 @@ export const Vsechno: Story = { name: 'Rozhovor tří · všechno' };
 /** Zúžená na zakázku, jak ji otevře „Do místnosti“ u zakázky (25b). */
 export const Zuzeno: Story = { name: 'Zúženo na Podlaha 2026', args: { jobId: floor } };
 
-/** Odchozí zprávy se stavem: Nedoručeno, Neodešlo a Čeká na odeslání. */
+/** Odchozí zprávy se stavem: Nedoručeno, Neodešlo, Čeká na odeslání a Nevím, jestli došla. */
 export const Stavy: Story = { name: 'Stavy zpráv', args: { source: memory(statuses) } };
+
+/** Plná stránka 50 zpráv: po otevření stojí dole u „Zpráva 50 z 50“. */
+export const PlnaStranka: Story = { name: 'Plná stránka', args: { source: memory(fullPage) } };
 
 /** Místnost, ve které se ještě nic nenapsalo. */
 export const Prazdna: Story = { name: 'Prázdná', args: { source: memory([]) } };

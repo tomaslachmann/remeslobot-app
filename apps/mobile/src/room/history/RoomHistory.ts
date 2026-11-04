@@ -4,7 +4,8 @@ import { ROOM_PAGE, type Room, type RoomMessage, type RoomSource } from './roomS
 /**
  * Co obrazovka místnosti ukazuje. `messages` je `null`, dokud pro zvolenou zakázku (`jobId`,
  * `null` = všechno) nepřišla první stránka. `failure` je poslední neúspěch; data, která už
- * přišla, zůstávají (bez signálu aplikace ukáže poslední stav, ADR 0043).
+ * přišla, zůstávají (bez signálu aplikace ukáže poslední stav, ADR 0043). `crash` je chyba
+ * v kódu (ne odmítnutí z API): obrazovka ji vyhodí při renderu, ať ji chytí error boundary.
  */
 export type RoomHistoryState = {
   readonly room: Room | null;
@@ -13,6 +14,7 @@ export type RoomHistoryState = {
   readonly hasOlder: boolean;
   readonly loading: boolean;
   readonly failure: Rejection | null;
+  readonly crash: { readonly error: unknown } | null;
 };
 
 /**
@@ -30,7 +32,7 @@ export class RoomHistory {
     private readonly source: RoomSource,
     jobId: string | null,
   ) {
-    this.current = { room: null, jobId, messages: null, hasOlder: false, loading: true, failure: null };
+    this.current = { room: null, jobId, messages: null, hasOlder: false, loading: true, failure: null, crash: null };
   }
 
   readonly state = (): RoomHistoryState => this.current;
@@ -79,11 +81,17 @@ export class RoomHistory {
   /** Zopakuje načtení, které selhalo: první stránku, nebo starší zprávy. */
   readonly retry = (): Promise<void> => this.failed();
 
-  /** Odmítnutí z API ukáže, chybu v kódu nechá spadnout, ať se neschová za „Zkus to znovu“. */
+  /**
+   * Odmítnutí z API ukáže s „Zkusit znovu“. Chybu v kódu uloží jako `crash`: načítání se volá
+   * bez čekání (`void`), takže vyhozená by skončila jako neošetřené odmítnutí a věčné kolečko.
+   */
   private fail(failure: unknown, again: () => Promise<void>): void {
-    if (!isRejection(failure)) throw failure;
-    this.failed = again;
-    this.set({ loading: false, failure });
+    if (isRejection(failure)) {
+      this.failed = again;
+      this.set({ loading: false, failure });
+    } else {
+      this.set({ loading: false, crash: { error: failure } });
+    }
   }
 
   private set(change: Partial<RoomHistoryState>): void {

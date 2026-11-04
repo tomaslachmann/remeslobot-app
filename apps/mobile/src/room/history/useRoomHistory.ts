@@ -5,7 +5,8 @@ import { apiRoomSource } from './roomSource';
 
 /**
  * Historie místnosti `roomId` firmy `companyId` z API: načte ji při zobrazení, zúžená na
- * zakázku `jobId` (z „Do místnosti“ u zakázky, 25b), nebo celá.
+ * zakázku `jobId` (z „Do místnosti“ u zakázky, 25b), nebo celá. Chybu v kódu při načítání
+ * vyhodí při renderu, ať ji chytí error boundary a obrazovka se netočí donekonečna.
  */
 export function useRoomHistory(companyId: string, roomId: string, jobId: string | null): { state: RoomHistoryState; history: RoomHistory } {
   const { api } = useServices();
@@ -15,6 +16,8 @@ export function useRoomHistory(companyId: string, roomId: string, jobId: string 
   useEffect(() => {
     void history.load();
   }, [history]);
+
+  if (state.crash) throw state.crash.error;
 
   return { state, history };
 }

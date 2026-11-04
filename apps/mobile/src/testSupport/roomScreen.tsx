@@ -4,6 +4,7 @@ import { RoomScreen } from '../room/RoomScreen';
 import type { Room, RoomMessage } from '../room/history/roomSource';
 import type { Recorded } from './fakeServer';
 import { fakeServices } from './fakeServices';
+import { listGeometry, scrollEventAt } from './nativeMock';
 import { byType, readableOf, renderNative, tap, visibleToReaderOf } from './renderNative';
 import { provideServices } from './servicesMock';
 
@@ -78,9 +79,24 @@ export async function settle() {
   for (let round = 0; round < 3; round++) await act(async () => new Promise((resolve) => setImmediate(resolve)));
 }
 
+/** Seznam zpráv ohlásí výšku výřezu; výšku obsahu ještě nezná. */
+export async function measureViewport(screen: TestInstance) {
+  const list = byType(screen, 'FlatList')[0];
+  await act(async () => list?.props.onLayout?.({ nativeEvent: { layout: { x: 0, y: 0, width: listGeometry.width, height: listGeometry.viewport } } }));
+}
+
+/** Seznam zpráv se rozvrhne a ohlásí výšku výřezu a obsahu (`content`), jako na telefonu. */
+export async function layOut(screen: TestInstance, content = listGeometry.content) {
+  await measureViewport(screen);
+  await act(async () => byType(screen, 'FlatList')[0]?.props.onContentSizeChange?.(listGeometry.width, content));
+  await settle();
+}
+
+/** Otevře místnost a nechá seznam rozvrhnout (po otevření stojí dole u nejnovější zprávy). */
 export async function openRoom(jobId: string | null = null) {
   const screen = await renderNative(<RoomScreen companyId={company} roomId={roomId} jobId={jobId} />);
   await settle();
+  await layOut(screen);
 
   return screen;
 }
@@ -96,12 +112,13 @@ export const radio = (screen: TestInstance, label: string) => visibleToReaderOf(
 export async function choose(screen: TestInstance, label: string) {
   await tap(radio(screen, label));
   await settle();
+  await layOut(screen);
 }
 
 /** Posun historie na `y` od horního okraje (0 = úplně nahoře u nejstarší zprávy). */
 export async function scrollTo(screen: TestInstance, y: number) {
   const list = byType(screen, 'FlatList')[0];
-  await act(async () => list?.props.onScroll({ nativeEvent: { contentOffset: { x: 0, y }, contentSize: { width: 390, height: 4000 }, layoutMeasurement: { width: 390, height: 600 } } }));
+  await act(async () => list?.props.onScroll(scrollEventAt(y)));
   await settle();
 }
 

@@ -9,6 +9,7 @@ import {
   fullPage,
   heardMessages,
   history,
+  layOut,
   message,
   messageRequests,
   openRoom as open,
@@ -105,6 +106,7 @@ it('když historie nepřijde, proužek to řekne i čtečce a „Zkusit znovu“
   fail = false;
   await tap(buttonNamed(screen, 'Zkusit znovu'));
   await settle();
+  await layOut(screen);
 
   expect(messageRequests(server)).toHaveLength(2);
   expect(heardMessages(screen)).toHaveLength(4);
@@ -169,11 +171,19 @@ it('místnost bez zakázek filtr nemá a hovor ze skrytého čísla nese kanál 
   expect(heardMessages(screen)).toEqual(['Bez jména, telefon, dnes 10:05: Vzkaz: ozvěte se.']);
 });
 
-it('odchozí zpráva, která nedošla nebo ještě neodešla, má u bubliny slovo stavu i pro čtečku', async () => {
-  const outgoing = (status: 'failed' | 'withdrawn' | 'queued', author: 'tradesman' | 'assistant', body: string) => ({ ...message(author, 'sms', body, [4, 12, 0]), status });
+it('odchozí zpráva, která nedošla, ještě neodešla nebo o ní nevíme, má u bubliny slovo stavu i pro čtečku', async () => {
+  const outgoing = (status: 'failed' | 'withdrawn' | 'queued' | 'unknown', author: 'tradesman' | 'assistant', body: string) => ({ ...message(author, 'sms', body, [4, 12, 0]), status });
   serve(() => ({
     status: 200,
-    body: { messages: [outgoing('failed', 'tradesman', 'V sobotu jsem tam v 8.'), outgoing('withdrawn', 'assistant', 'Posílám nabídku.'), outgoing('queued', 'tradesman', 'Zítra se ozvu.'), message('tradesman', 'sms', 'Odešlo.', [4, 13, 0])] },
+    body: {
+      messages: [
+        outgoing('failed', 'tradesman', 'V sobotu jsem tam v 8.'),
+        outgoing('withdrawn', 'assistant', 'Posílám nabídku.'),
+        outgoing('queued', 'tradesman', 'Zítra se ozvu.'),
+        outgoing('unknown', 'assistant', 'Potvrzuju sobotu.'),
+        message('tradesman', 'sms', 'Odešlo.', [4, 13, 0]),
+      ],
+    },
   }));
   const screen = await open();
 
@@ -181,9 +191,10 @@ it('odchozí zpráva, která nedošla nebo ještě neodešla, má u bubliny slov
     'Ty osobně, SMS, dnes 12:00, Nedoručeno: V sobotu jsem tam v 8.',
     'Bára, AI za tebe, SMS, dnes 12:00, Neodešlo: Posílám nabídku.',
     'Ty osobně, SMS, dnes 12:00, Čeká na odeslání: Zítra se ozvu.',
+    'Bára, AI za tebe, SMS, dnes 12:00, Nevím, jestli došla: Potvrzuju sobotu.',
     'Ty osobně, SMS, dnes 13:00: Odešlo.',
   ]);
-  expect(textsOf(screen)).toEqual(expect.arrayContaining(['Nedoručeno', 'Neodešlo', 'Čeká na odeslání']));
+  expect(textsOf(screen)).toEqual(expect.arrayContaining(['Nedoručeno', 'Neodešlo', 'Čeká na odeslání', 'Nevím, jestli došla']));
 });
 
 it('avatar v hlavičce ukáže iniciálu z API', async () => {

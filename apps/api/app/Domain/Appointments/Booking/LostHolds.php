@@ -5,6 +5,7 @@ namespace App\Domain\Appointments\Booking;
 use App\Domain\Appointments\Appointment;
 use App\Domain\Appointments\AppointmentDay;
 use App\Domain\Appointments\Calendar\StoredAppointments;
+use App\Domain\Appointments\Parties\Party;
 use App\Domain\Calendar\AppointmentState;
 use App\Support\Time\TimeRange;
 
@@ -47,6 +48,18 @@ final readonly class LostHolds
     public function pendingAgainst(Appointment $appointment): array
     {
         return $this->appointments->pendingIn($appointment->worker_user_id, $this->ranges($appointment), $this->except($appointment));
+    }
+
+    /**
+     * Prohrálo podržení srážku s termínem `$winner`? Po domluvě vítěze vždy ({@see self::of()}).
+     * S vítězem, který ještě čeká (nabídka řemeslníka jinému zákazníkovi), jen když srážku rozhodl
+     * aktér, který srážky rozhoduje ({@see Party::decidesCollisions()}): řemeslník odpovědí na otázku
+     * srážky (review #348, kolo 4, S1; rozhodnutí manažera z „proste idealni asistent“).
+     */
+    public function lostTo(Appointment $hold, Appointment $winner, Party $decider): bool
+    {
+        return in_array($hold->id, $this->of($winner), true)
+            || ($decider->decidesCollisions() && in_array($winner->id, $this->pendingAgainst($hold), true));
     }
 
     /** @return list<TimeRange> */

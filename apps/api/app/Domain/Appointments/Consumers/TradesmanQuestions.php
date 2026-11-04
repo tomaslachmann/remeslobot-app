@@ -20,8 +20,8 @@ use App\Support\Time\TimeRange;
  * 3 a 6 v #27), založené z logu, takže se po pádu neztratí:
  * - srážka: nové podržení čeká na řemeslníka a překrývá jiný čekající termín → otázka s návrhem
  *   řešení, že čas dostane dřívější termín: dřívější podržení řemeslník potvrdí a pozdější se pak
- *   uvolní ({@see LostCollisions}); u dřívější nabídky řemeslníka, která čeká na zákazníka, odmítne
- *   pozdější podržení a nabídka platí dál (review #348, kolo 4, S1);
+ *   uvolní ({@see LostCollisions}); u dřívější nabídky řemeslníka, která čeká na zákazníka, se pozdější
+ *   podržení uvolní jako prohraná srážka hned a nabídka platí dál (review #348, kolo 4, S1);
  * - zákazník nepotvrdil do lhůty → otázka „Uvolnit, nebo ještě počkat?“, termín zůstává držený.
  *
  * Stav čte konzument z tabulek: termín, který mezitím přestal čekat nebo se změnil (jiná verze),
@@ -62,7 +62,7 @@ final readonly class TradesmanQuestions implements Consumer
         if ($kept === null || $appointment?->state !== AppointmentState::AwaitingTradesman) {
             return;
         }
-        // Nabídku za zákazníka řemeslník potvrdit nemůže, návrh řešení ji proto nechá a podržení odmítne.
+        // Nabídku za zákazníka řemeslník potvrdit nemůže: návrh řešení ji nechá a podržení prohraje srážku.
         // TODO(#352): místo otázky návrh řešení parťáka, se kterým řemeslník souhlasí, nebo ho změní.
         $this->raise($event, $appointment, 'collision', [
             'kind' => $kept->state === AppointmentState::AwaitingCustomer ? 'appointment_offer_collision' : 'appointment_collision',

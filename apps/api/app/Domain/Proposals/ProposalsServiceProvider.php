@@ -5,11 +5,11 @@ namespace App\Domain\Proposals;
 use App\Domain\Events\EventsServiceProvider;
 use App\Domain\Proposals\Commands\ConfirmAppointment\ConfirmAppointmentCommand;
 use App\Domain\Proposals\Commands\CustomerReply\CustomerReplyCommand;
-use App\Domain\Proposals\Commands\DeclineAppointment\DeclineAppointmentCommand;
 use App\Domain\Proposals\Commands\DeferredCommand;
 use App\Domain\Proposals\Commands\DeferredCommands;
 use App\Domain\Proposals\Commands\ExtendAppointmentHold\ExtendAppointmentHoldCommand;
 use App\Domain\Proposals\Commands\ReleaseAppointment\ReleaseAppointmentCommand;
+use App\Domain\Proposals\Commands\ReleaseLostCollision\ReleaseLostCollisionCommand;
 use App\Domain\Proposals\Commands\ResendMessage\ResendMessageCommand;
 use App\Domain\Proposals\Commands\WeekendReminders\WeekendRemindersCommand;
 use App\Domain\Proposals\Events\ProposalAnswered;
@@ -71,7 +71,7 @@ final class ProposalsServiceProvider extends ServiceProvider
     {
         $this->app->tag([NoticeType::class, QuestionType::class, ApprovalType::class], self::TYPES);
         $this->app->tag([RemindOnce::class, OfferCancel::class], self::FOLLOW_UPS);
-        $this->app->tag([CustomerReplyCommand::class, ResendMessageCommand::class, ReleaseAppointmentCommand::class, ConfirmAppointmentCommand::class, DeclineAppointmentCommand::class, ExtendAppointmentHoldCommand::class, WeekendRemindersCommand::class], self::COMMANDS);
+        $this->app->tag([CustomerReplyCommand::class, ResendMessageCommand::class, ReleaseAppointmentCommand::class, ConfirmAppointmentCommand::class, ReleaseLostCollisionCommand::class, ExtendAppointmentHoldCommand::class, WeekendRemindersCommand::class], self::COMMANDS);
         $this->app->tag([RoomSubject::class, FileSubject::class, AppointmentSubject::class], self::SUBJECTS);
         $this->app->tag([TextContent::class, HandoffContent::class, InitiatedLimitContent::class, UnconfirmedContent::class, CollisionContent::class, OfferCollisionContent::class, WeekendRemindersContent::class], self::QUESTION_CONTENTS);
 

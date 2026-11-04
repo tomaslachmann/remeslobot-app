@@ -13,6 +13,7 @@ use App\Domain\Appointments\Actions\ReleaseOrphanedReschedule;
 use App\Domain\Appointments\Actions\RunAppointmentTimer;
 use App\Domain\Calendar\AppointmentState;
 use Tests\Support\Appointments;
+use Tests\Support\CompanyActions;
 use Tests\Support\Risk\GateCeiling;
 use Tests\Support\Risk\GrantedAreas;
 
@@ -246,3 +247,20 @@ it('parťák s povolením pro zákazníka A nezabere čas, který řemeslník na
         [Outcome::Rejected, 'collides_with_hold'],
     ],
 ])->with('nabídka řemeslníka B');
+
+it('podržení prohraje srážku s čekající nabídkou jen rozhodnutím řemeslníka, parťák s povolením ho tak neuvolní', function () {
+    $a = Appointments::scene();
+    $b = $a->otherCustomer();
+    GrantedAreas::install(true);
+    $offerOfB = $b->held($b->tradesman(), Appointments::slot('2026-11-11 09:00'));
+    $ofA = $a->held($a->customer(), Appointments::slot('2026-11-11 09:00'));
+
+    $byAssistant = app(Actions::class)->run(GateCeiling::under($a->assistant(), ReleaseLostHold::class, $a->customerId), new ReleaseLostHold($ofA, $offerOfB));
+
+    // Review #348, kolo 4: srážku dvou zákazníků rozhoduje řemeslník (rozhodnutí manažera z „proste idealni asistent“).
+    expect([$byAssistant->outcome, $byAssistant->data['code'] ?? null])->toBe([Outcome::Rejected, 'collision_not_lost'])
+        ->and($a->load($ofA)->state)->toBe(AppointmentState::AwaitingTradesman)
+        ->and(Appointments::ok(CompanyActions::run($a->company, new ReleaseLostHold($ofA, $offerOfB), actor: $a->tradesman()))->data['state'])->toBe('released')
+        ->and($a->load($ofA)->end_reason?->value)->toBe('lost_collision')
+        ->and($b->load($offerOfB)->state)->toBe(AppointmentState::AwaitingCustomer);
+});

@@ -105,11 +105,14 @@ it('parťák s povolením zákazníka A podrží čas, který řemeslník nabíd
         ->and([$b->load($offerOfB)->state, $b->load($offerOfB)->version])->toBe($before)
         ->and($before[0])->toBe(AppointmentState::AwaitingCustomer);
 
-    // Návrh řešení: nabídka B čas drží, podržení A řemeslník odmítne.
+    // Návrh řešení: nabídka B čas drží, podržení A srážku prohraje (rozhodnutí manažera z „proste
+    // idealni asistent“): `lost_collision` je signál, aby Hlídač zákazníkovi A nabídl jiné časy.
     Proposals::answer($a->company, $a->workerId, $questions[0]->id, ['option' => 'accept']);
     runDependentReleases();
 
-    expect([$a->load($ofA)->state, $a->load($ofA)->end_reason?->value])->toBe([AppointmentState::Released, 'declined'])
+    expect([$a->load($ofA)->state, $a->load($ofA)->end_reason?->value])->toBe([AppointmentState::Released, 'lost_collision'])
+        ->and(array_column(array_values(array_filter($a->events('appointment.released'), fn (array $event) => $event['aggregate_id'] === $ofA)), 'payload'))
+        ->toBe([['job_id' => $a->jobId, 'reason' => 'lost_collision']])
         ->and([$b->load($offerOfB)->state, $b->load($offerOfB)->version])->toBe($before)
         ->and(Appointments::ok($b->confirm($b->customer(), $offerOfB))->data['state'])->toBe('agreed');
 })->with([

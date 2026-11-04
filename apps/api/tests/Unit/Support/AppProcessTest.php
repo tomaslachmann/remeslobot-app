@@ -65,3 +65,20 @@ it('proces, který SIGTERM ignoruje, po lhůtě ukončí SIGKILL; lhůta platí 
     expect(array_map(fn ($process) => $process->isRunning(), $processes))->toBe([false, false, false])
         ->and($took)->toBeGreaterThanOrEqual(1.0)->toBeLessThan(2.5);
 });
+
+it('SIGTERM dostanou všechny procesy naráz, takže ten, který na něj skončí sám, SIGKILL nedostane', function () {
+    $ignoring = termIgnoringProcess();
+    // Jako worker, který na SIGTERM dokončí rozpracovaný job (50 ms) a skončí sám. Čeká krátkými
+    // úseky: SIGTERM těsně před začátkem dlouhého `sleep()` by obsluha zpracovala až po něm.
+    $graceful = new BoundedProcess([PHP_BINARY, '-r', 'pcntl_async_signals(true); pcntl_signal(SIGTERM, function () { usleep(50_000); echo " ukoncen"; exit(0); }); echo "ceka"; while (true) { usleep(10_000); }']);
+    $graceful->start();
+    $graceful->waitUntil(fn () => str_contains($graceful->getOutput(), 'ceka'));
+
+    AppProcess::stop([$ignoring, $graceful], 1);
+
+    // Kdyby SIGTERM dostal až po lhůtě prvního procesu, zbyla by mu z ní 1 ms a pak SIGKILL.
+    // U `$ignoring` jen `isRunning()`: Symfony `stop()` volá `close()` hned po SIGKILL, takže signál
+    // neuvede (`hasBeenSignaled()` false, exit −1). Že vyčerpá lhůtu, hlídá časová mez v testu výš.
+    expect($ignoring->isRunning())->toBeFalse()
+        ->and([$graceful->getOutput(), $graceful->getExitCode(), $graceful->hasBeenSignaled()])->toBe(['ceka ukoncen', 0, false]);
+});

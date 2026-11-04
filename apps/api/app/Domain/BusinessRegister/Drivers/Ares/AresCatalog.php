@@ -3,6 +3,7 @@
 namespace App\Domain\BusinessRegister\Drivers\Ares;
 
 use App\Domain\BusinessRegister\EconomicActivity;
+use App\Domain\BusinessRegister\LegalForm;
 
 /**
  * Lokální snímek českých názvů z ARES REST API 1.4, číselníky PravniForma/res a CzNace/res,
@@ -17,14 +18,14 @@ final class AresCatalog
     /** @var array<int|string, string>|null */
     private static ?array $activities = null;
 
-    public static function legalForm(?string $code): ?string
+    public static function legalForm(?LegalForm $form): ?string
     {
-        if ($code === null) {
+        if ($form === null) {
             return null;
         }
         self::$legal ??= self::load('legal-forms.json');
 
-        return self::$legal[$code] ?? null;
+        return self::$legal[$form->value] ?? null;
     }
 
     /**

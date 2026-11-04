@@ -1,5 +1,9 @@
 <?php
 
+use App\Domain\Actions\Actions;
+use App\Domain\Actions\Actor;
+use App\Domain\Actions\IdempotencyKeyConflict;
+use App\Domain\Actions\Outcome;
 use App\Domain\Company\Actions\ConfirmCompanyDetails;
 use App\Domain\Company\Details\CompanyDetails;
 use App\Http\Middleware\RequireIdempotencyKey;
@@ -11,6 +15,7 @@ use Illuminate\Support\Facades\Route;
 use Illuminate\Support\Str;
 use Illuminate\Testing\TestResponse;
 use Symfony\Component\HttpFoundation\Response;
+use Tests\Support\Actions\InvocationRows;
 use Tests\Support\BusinessRegister\Businesses;
 use Tests\Support\BusinessRegister\CompanyDetailsApi;
 use Tests\Support\Contracts;
@@ -201,16 +206,7 @@ it('rozpracované převzetí nepřehraje a před dalším pokusem se ptá regist
     $register = Businesses::fake();
     $register->add(Businesses::praha());
     $action = new ConfirmCompanyDetails(CompanyDetails::fromRegister(Businesses::praha()), 1);
-    CompanyContext::run($this->company, function () use ($key, $action) {
-        DB::select("select set_config('app.in_action', ?, true)", [$this->company]);
-        DB::table('action_invocations')->insert([
-            'id' => (string) Str::uuid7(), 'company_id' => $this->company,
-            'actor_kind' => 'tradesman', 'actor_id' => $this->userId,
-            'command_type' => ConfirmCompanyDetails::class, 'input' => json_encode(get_object_vars($action)),
-            'idempotency_key' => $key, 'outcome' => 'pending', 'created_at' => now(), 'updated_at' => now(),
-        ]);
-        DB::select("select set_config('app.in_action', '', true)");
-    });
+    InvocationRows::insert(Actor::tradesman($this->company, $this->userId), $action, $key, Outcome::Pending);
     $lookups = 0;
     $register->onLookup(function () use (&$lookups) {
         $lookups++;
@@ -218,5 +214,8 @@ it('rozpracované převzetí nepřehraje a před dalším pokusem se ptá regist
 
     sendWrite($this, keyedWrite($this, 'details/from-register'), IdempotencyKey::header($key))
         ->assertUnprocessable()->assertJsonPath('code', 'idempotency_key_reused');
-    expect($lookups)->toBe(1)->and(writeInvocations($this, $key))->toBe(1);
+    // API dá stejnou 422 i cizímu příkazu se stejným klíčem; rozpracovaný stejný příkaz pozná doména.
+    expect($lookups)->toBe(1)->and(writeInvocations($this, $key))->toBe(1)
+        ->and(fn () => app(Actions::class)->run(Actor::tradesman($this->company, $this->userId), $action, $key))
+        ->toThrow(IdempotencyKeyConflict::class, 'právě provádí');
 });

@@ -1,13 +1,14 @@
 <?php
 
-namespace App\Domain\BusinessRegister;
+namespace App\Domain\Company\Details;
 
+use App\Domain\BusinessRegister\EconomicActivity;
 use Illuminate\Contracts\Database\Eloquent\CastsAttributes;
 use Illuminate\Database\Eloquent\Model;
 use LogicException;
 
 /**
- * Seznam ekonomických činností se v databázi ukládá jako JSON, v doméně jsou to hodnoty.
+ * Seznam ekonomických činností firmy se v databázi ukládá jako JSON, v doméně jsou to hodnoty.
  *
  * @implements CastsAttributes<list<EconomicActivity>|null, list<EconomicActivity>|null>
  */

@@ -16,6 +16,7 @@ use App\Support\Tenancy\CompanyContext;
 use Illuminate\Database\QueryException;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Str;
+use Tests\Support\Actions\InvocationRows;
 use Tests\Support\Akce\Pocitadlo;
 use Tests\Support\Akce\SmazVJineFirme;
 use Tests\Support\Akce\VlozRadek;
@@ -262,23 +263,9 @@ it('úspěšný příkaz se přehraje, i když je s klíčem novější odmítnu
     $prvni = $actions->run(Actor::system($a->id), new Pocitadlo, 'klic-s');
 
     // Odmítnutí zapsané se stejnou sekundou nebo s rozjetými hodinami serveru.
-    CompanyContext::run($a->id, function () use ($a) {
-        DB::select("select set_config('app.in_action', ?, true)", [$a->id]);
-        DB::table('action_invocations')->insert([
-            'id' => 'ffffffff-ffff-7fff-bfff-ffffffffffff',
-            'company_id' => $a->id,
-            'actor_kind' => 'system',
-            'actor_id' => null,
-            'command_type' => Pocitadlo::class,
-            'input' => json_encode(get_object_vars(new Pocitadlo)),
-            'idempotency_key' => 'klic-s',
-            'outcome' => Outcome::RejectedHardLimit->value,
-            'reason' => 'Teď ne.',
-            'created_at' => now()->addHour(),
-            'updated_at' => now()->addHour(),
-        ]);
-        DB::select("select set_config('app.in_action', '', true)");
-    });
+    InvocationRows::insert(Actor::system($a->id), new Pocitadlo, 'klic-s', Outcome::RejectedHardLimit, [
+        'id' => 'ffffffff-ffff-7fff-bfff-ffffffffffff', 'reason' => 'Teď ne.', 'created_at' => now()->addHour(), 'updated_at' => now()->addHour(),
+    ]);
 
     $druhy = $actions->run(Actor::system($a->id), new Pocitadlo, 'klic-s');
 

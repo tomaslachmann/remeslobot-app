@@ -1,8 +1,8 @@
 <?php
 
-use App\Domain\BusinessRegister\EconomicActivitiesCast;
 use App\Domain\BusinessRegister\EconomicActivity;
 use App\Domain\Company\Company;
+use App\Domain\Company\Details\EconomicActivitiesCast;
 
 it('ukládá i načítá činnosti jako hodnoty a zachová null, prázdný seznam a neznámý název', function (?array $activities) {
     $cast = new EconomicActivitiesCast;

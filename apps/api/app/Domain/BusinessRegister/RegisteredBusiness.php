@@ -18,7 +18,7 @@ final readonly class RegisteredBusiness
         public ?string $dic,
         public bool $vatPayer,
         public ?BusinessAddress $address,
-        public ?string $legalForm,
+        public ?LegalForm $legalForm,
         public ?string $establishedOn,
         public ?string $ceasedOn,
         public ?string $legalFormName = null,

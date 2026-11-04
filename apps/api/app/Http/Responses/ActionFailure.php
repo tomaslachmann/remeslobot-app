@@ -43,12 +43,13 @@ final class ActionFailure
 
     /**
      * Přehraný konflikt dřív, než lze znovu sestavit akci (např. bez dotazu do registru).
+     * Typ `$type` hlídá PHPStan, za běhu se neověřuje (jako ostatní `class-string` v aplikaci).
      *
      * @param  class-string<ExpectsVersion>  $type
      */
     public static function replayed(string $type, Result $result): JsonResponse
     {
-        if (! is_subclass_of($type, ExpectsVersion::class) || $result->outcome !== Outcome::Conflict || ! $result->replayed) {
+        if ($result->outcome !== Outcome::Conflict || ! $result->replayed) {
             throw new LogicException('Přehrát lze jen konflikt akce s očekávanou verzí.');
         }
 

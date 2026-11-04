@@ -9,8 +9,9 @@ use App\Domain\Actions\Risk\ConfirmUntilGranted\ConfirmUntilGranted;
 use App\Domain\Appointments\Appointment;
 use App\Domain\Appointments\Timers\AppointmentTimers;
 use Carbon\CarbonImmutable;
+use Tests\Support\TickingClock;
 
-/** Spustí časovač v akci nad zamčeným termínem a od prvního čtení posouvá hodiny. */
+/** Testuje samotné rozhodnutí časovače po zamčení, nenahrazuje RunAppointmentTimer ani jeho kontrolu splatnosti. */
 final readonly class TickingTimer implements Action, ConfirmUntilGranted
 {
     public function __construct(public string $appointmentId, public string $timer, public CarbonImmutable $boundary) {}
@@ -18,14 +19,11 @@ final readonly class TickingTimer implements Action, ConfirmUntilGranted
     public function handle(ActionContext $context): array
     {
         $appointment = LockedAggregate::find(Appointment::class, $this->appointmentId);
-        $tick = $this->boundary->subSeconds(2);
-        CarbonImmutable::setTestNow(function () use (&$tick) {
-            return $tick = $tick->addSecond();
-        });
+        TickingClock::immutable($this->boundary->subSeconds(2));
         try {
             app(AppointmentTimers::class)->get($this->timer)->fire($context, $appointment);
         } finally {
-            CarbonImmutable::setTestNow();
+            TickingClock::reset();
         }
 
         return [];

@@ -109,12 +109,14 @@ final class Actions
     /**
      * Třída rizika typu akce (ADR 0041), dřív než pevné hranice a podpis: co aktér nesmí nikdy
      * (zákazník přes odkaz ani přes text zprávy nezmění pravidla, ceník ani cizí data), skončí
-     * odmítnutím. Návrh místo provedení dělá brána nástrojů, ne tady: schválený odložený příkaz
-     * parťáka se musí provést. Akce uživatele mění jen jeho vlastní data a třídu rizika nemají.
+     * odmítnutím. Návrh místo provedení dělá brána nástrojů, ne tady; strop verdiktu aktéra (#344)
+     * ale odmítne akci přísnější, než brána pustila, nebo jiného zákazníka, než pro kterého
+     * rozhodla. Schválený odložený příkaz má strop výslovně, aktér bez stropu jen odmítnutí třídy.
+     * Akce uživatele mění jen jeho vlastní data a třídu rizika nemají.
      */
     private function riskRefusal(Actor $actor, Action $action): ?Rejection
     {
-        return $action instanceof UserAction ? null : $this->risk->refusal($actor, $action::class);
+        return $action instanceof UserAction ? null : $this->risk->refusal($actor, $action::class) ?? $this->risk->ceilingRefusal($actor, $action);
     }
 
     /**

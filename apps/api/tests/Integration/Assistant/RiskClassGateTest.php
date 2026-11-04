@@ -31,6 +31,8 @@ use Tests\Support\Rooms;
 
 uses(CistaDatabaze::class);
 
+const PERSON_A = '0194f1d2-7c1e-7a3b-9c4d-5e6f7a8b9cb1';
+
 beforeEach(function () {
     Turns::registerTestModules();
     Proposals::registerTestModules();
@@ -96,18 +98,18 @@ it('akce na potvrzení s povolením oblasti: provede se a řemeslník dostane zp
 });
 
 it('povolení jen pro jednoho zákazníka: brána se ptá v rozsahu zákazníka, kterého se volání týká', function (?string $person, string $decision) {
-    GrantedAreas::install(true, onlyFor: 'person-a');
+    GrantedAreas::install(true, onlyFor: PERSON_A);
     RiskTool::$person = $person;
     $a = Firmy::vytvor('Hájek instalatérství');
 
     turnForUser($a, 'commit');
 
     expect(Turns::steps($a)[1])->toBe("gate_decision:{$decision}")
-        // První dotaz je brány; `Actions::run` se ptá znovu jen kvůli odmítnutí, bez rozsahu.
+        // První dotaz je brány; `Actions::run` se pod stropem ptá znovu v rozsahu zákazníka akce (#344).
         ->and(GrantedAreas::$scopes[0])->toBe($person);
 })->with([
-    'týž zákazník' => ['person-a', 'execute_and_notify'],
-    'jiný zákazník' => ['person-b', 'propose'],
+    'týž zákazník' => [PERSON_A, 'execute_and_notify'],
+    'jiný zákazník' => ['0194f1d2-7c1e-7a3b-9c4d-5e6f7a8b9cb2', 'propose'],
     'bez zákazníka' => [null, 'propose'],
 ]);
 

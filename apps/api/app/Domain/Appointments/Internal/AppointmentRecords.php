@@ -8,7 +8,7 @@ use App\Domain\Actions\Rejection;
 use App\Domain\Appointments\Appointment;
 use App\Domain\Appointments\AppointmentDay;
 use App\Domain\Appointments\Booking\AppointmentTimes;
-use App\Domain\Appointments\Calendar\StoredAppointments;
+use App\Domain\Appointments\Booking\CollisionGuard;
 use App\Domain\Appointments\Events\AppointmentRequested;
 use App\Domain\Appointments\Proposer;
 use App\Domain\Appointments\Timers\AppointmentTimers;
@@ -30,7 +30,8 @@ use Illuminate\Support\Str;
 final class AppointmentRecords
 {
     /**
-     * Nový termín čekající na stranu, kterou určí navrhující.
+     * Nový termín ve stavu `$state`: u podržení a nabídky čeká na druhou stranu navrhujícího,
+     * u přesunu domluveného termínu na stranu z přechodu automatu (review #348, kolo 2, B1).
      *
      * @throws Rejection
      */
@@ -40,11 +41,11 @@ final class AppointmentRecords
         string $workerUserId,
         AppointmentKind $kind,
         Proposer $proposer,
+        AppointmentState $state,
         AppointmentTimes $times,
         CarbonImmutable $deadline,
         ?Appointment $replaced = null,
     ): Appointment {
-        $state = $proposer->side()->other()->awaiting();
         $appointment = new Appointment([
             'id' => (string) Str::uuid7(),
             'job_id' => $job->id,
@@ -143,7 +144,7 @@ final class AppointmentRecords
             'replaces_appointment_id' => $appointment->replaces_appointment_id,
             // Čte se až po zápisu částí: zámek pracovníka z hlídače částí drží do konce transakce,
             // takže souběžné podržení stejného času uvidí to první.
-            'collides_with_appointment_id' => app(StoredAppointments::class)->heldOverlapping($appointment->worker_user_id, $times->ranges(), $appointment->id),
+            'collides_with_appointment_id' => app(CollisionGuard::class)->collision($context->actor, $appointment, $times->ranges()),
         ]);
     }
 }

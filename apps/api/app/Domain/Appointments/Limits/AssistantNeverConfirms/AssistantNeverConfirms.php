@@ -7,23 +7,30 @@ use App\Domain\Actions\Actor;
 use App\Domain\Actions\ActorKind;
 use App\Domain\Actions\HardLimit;
 use App\Domain\Appointments\Actions\ConfirmAppointment;
+use App\Domain\Appointments\Booking\CollisionGuard;
 
 /**
  * Pevná hranice (datový model §9.1): parťák, který nejedná za uživatele (rozhovor se
- * zákazníkem), nepřevede termín do domluveného. Potvrzuje řemeslník (sám, nebo parťák za něj,
- * když ho o to požádá nebo má oblast povolenou, #212) a zákazník, každý za sebe.
+ * zákazníkem), nepřevede termín do domluveného bez povolení oblasti. Potvrzuje řemeslník (sám,
+ * nebo parťák za něj, když ho o to požádá nebo má oblast povolenou, #212) a zákazník, každý za
+ * sebe. S povolením oblasti v rozsahu zákazníka termínu (strop brány, #344) potvrdí parťák i
+ * v rozhovoru se zákazníkem, za stranu řemeslníka (zakladatel 3. 11. 2026: „Potvrdit i držet čas
+ * na práci“).
  *
- * TODO(#213): v rozhovoru se zákazníkem s povolenou oblastí termínů smí parťák termín potvrdit
- * i podržet práci (zakladatel 3. 11. 2026: „Potvrdit i držet čas na práci“); hranice pak pustí
- * i parťáka s povolením oblasti v rozsahu zákazníka a potvrdí za stranu řemeslníka. Přijde
- * s nástroji zákaznického režimu a povolením (#58).
+ * Termín, který se kryje s jiným čekajícím termínem pracovníka, parťák nepotvrdí ani s povolením:
+ * srážku dvou zákazníků rozhodne řemeslník (zakladatel 3. 11. 2026: „Navrhnout optimalni reseni
+ * a zeptat se jestli souhlasi nebo co chce zmenit zase brat v potaz vse“, #352). Tuto část hlídá
+ * {@see CollisionGuard} v transakci potvrzení pod zámkem pracovníka, ne hranice před transakcí
+ * (review #348, kolo 3, L1): jinak by souběžné podržení mezi kontrolou a potvrzením tiše prohrálo.
  */
 final readonly class AssistantNeverConfirms implements HardLimit
 {
     public function check(Actor $actor, Action $action): ?string
     {
-        return $actor->kind === ActorKind::Assistant && ! $actor->actsForUser() && $action instanceof ConfirmAppointment
-            ? 'Termín potvrzuje řemeslník a zákazník, parťák nikdy.'
-            : null;
+        if ($actor->kind !== ActorKind::Assistant || $actor->actsForUser() || ! $action instanceof ConfirmAppointment) {
+            return null;
+        }
+
+        return $actor->actsWithGrant() ? null : 'Termín potvrzuje řemeslník a zákazník, parťák jen s povolením oblasti.';
     }
 }

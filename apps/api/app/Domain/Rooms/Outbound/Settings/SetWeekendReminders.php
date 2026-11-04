@@ -4,6 +4,7 @@ namespace App\Domain\Rooms\Outbound\Settings;
 
 use App\Domain\Actions\Action;
 use App\Domain\Actions\ActionContext;
+use App\Domain\Actions\Ceiling\ConcernsNoCustomer;
 use App\Domain\Actions\Risk\AlwaysConfirm\AlwaysConfirm;
 use App\Domain\Rooms\Outbound\HeldMessages;
 use App\Domain\Rooms\Outbound\Windows\Weekends\WeekendWindow;
@@ -16,7 +17,7 @@ use App\Domain\Rooms\Outbound\Windows\Weekends\WeekendWindow;
  * Bára ptala, odejde ještě ve své platnosti (zakladatel: „Hned při zdržení (Doporučeno)“).
  * TODO(#194): přesunout do trvalého místa pro dohody a privilegia.
  */
-final readonly class SetWeekendReminders implements Action, AlwaysConfirm
+final readonly class SetWeekendReminders implements Action, AlwaysConfirm, ConcernsNoCustomer
 {
     public function __construct(public bool $allowed) {}
 

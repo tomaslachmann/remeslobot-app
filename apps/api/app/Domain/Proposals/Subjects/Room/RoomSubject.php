@@ -5,6 +5,7 @@ namespace App\Domain\Proposals\Subjects\Room;
 use App\Domain\Actions\AggregateLookup;
 use App\Domain\Proposals\Subjects\ProposalSubject;
 use App\Domain\Rooms\Room;
+use App\Domain\Rooms\RoomCustomer;
 
 /**
  * Návrh v místnosti (CONTEXT: Místnost): odpověď zákazníkovi, předání, otázka k zákazníkovi.
@@ -22,5 +23,10 @@ final readonly class RoomSubject implements ProposalSubject
     public function assertExists(string $id): void
     {
         AggregateLookup::find(Room::class, $id);
+    }
+
+    public function customerId(string $id): ?string
+    {
+        return RoomCustomer::of($id);
     }
 }

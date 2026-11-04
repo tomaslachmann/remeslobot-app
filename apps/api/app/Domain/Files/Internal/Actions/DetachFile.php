@@ -4,16 +4,23 @@ namespace App\Domain\Files\Internal\Actions;
 
 use App\Domain\Actions\Action;
 use App\Domain\Actions\ActionContext;
+use App\Domain\Actions\Ceiling\ConcernsCustomer;
 use App\Domain\Actions\Risk\ConfirmUntilGranted\ConfirmUntilGranted;
 use App\Domain\Files\Events\AttachmentRemoved;
+use App\Domain\Files\FileCustomer;
 use App\Domain\Rooms\RoomMessage;
 use Illuminate\Database\Eloquent\ModelNotFoundException;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Str;
 
-final readonly class DetachFile implements Action, ConfirmUntilGranted
+final readonly class DetachFile implements Action, ConcernsCustomer, ConfirmUntilGranted
 {
     public function __construct(public string $attachmentId) {}
+
+    public function customerId(): ?string
+    {
+        return FileCustomer::ofAttachment($this->attachmentId);
+    }
 
     public function handle(ActionContext $context): array
     {

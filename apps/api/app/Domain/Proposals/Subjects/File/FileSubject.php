@@ -2,6 +2,7 @@
 
 namespace App\Domain\Proposals\Subjects\File;
 
+use App\Domain\Files\FileCustomer;
 use App\Domain\Files\StoredFiles;
 use App\Domain\Proposals\Subjects\ProposalSubject;
 use Illuminate\Database\Eloquent\ModelNotFoundException;
@@ -21,5 +22,10 @@ final readonly class FileSubject implements ProposalSubject
         if (! StoredFiles::exists($id)) {
             throw new ModelNotFoundException('Soubor nebyl nalezen.');
         }
+    }
+
+    public function customerId(string $id): ?string
+    {
+        return FileCustomer::ofFile($id);
     }
 }

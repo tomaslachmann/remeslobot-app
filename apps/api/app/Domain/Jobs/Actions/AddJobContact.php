@@ -5,11 +5,13 @@ namespace App\Domain\Jobs\Actions;
 use App\Domain\Actions\Action;
 use App\Domain\Actions\ActionContext;
 use App\Domain\Actions\AggregateLookup;
+use App\Domain\Actions\Ceiling\ConcernsCustomer;
 use App\Domain\Actions\LockedAggregate;
 use App\Domain\Actions\Rejection;
 use App\Domain\Actions\Risk\FreeForUser\FreeForUser;
 use App\Domain\Jobs\Internal\JobRecords;
 use App\Domain\Jobs\Job;
+use App\Domain\Jobs\JobCustomer;
 use App\Domain\People\Person;
 
 /**
@@ -19,13 +21,18 @@ use App\Domain\People\Person;
  * Zákazník sám kontaktní osobou být nemůže; člověk z jiné firmy je 404, ne tichý záznam
  * bez vazby (složený cizí klíč to drží i v databázi).
  */
-final readonly class AddJobContact implements Action, FreeForUser
+final readonly class AddJobContact implements Action, ConcernsCustomer, FreeForUser
 {
     public function __construct(
         public string $jobId,
         public string $personId,
         public ?string $note = null,
     ) {}
+
+    public function customerId(): string
+    {
+        return JobCustomer::of($this->jobId);
+    }
 
     /** @throws Rejection */
     public function handle(ActionContext $context): array

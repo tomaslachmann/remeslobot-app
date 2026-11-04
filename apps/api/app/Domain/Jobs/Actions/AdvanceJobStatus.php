@@ -4,12 +4,14 @@ namespace App\Domain\Jobs\Actions;
 
 use App\Domain\Actions\Action;
 use App\Domain\Actions\ActionContext;
+use App\Domain\Actions\Ceiling\ConcernsCustomer;
 use App\Domain\Actions\LockedAggregate;
 use App\Domain\Actions\Rejection;
 use App\Domain\Actions\Risk\ConfirmUntilGranted\ConfirmUntilGranted;
 use App\Domain\Jobs\CloseReason;
 use App\Domain\Jobs\Internal\JobRecords;
 use App\Domain\Jobs\Job;
+use App\Domain\Jobs\JobCustomer;
 use App\Domain\Jobs\JobStatus;
 use App\Domain\Jobs\JobStatusPolicy;
 
@@ -18,7 +20,7 @@ use App\Domain\Jobs\JobStatusPolicy;
  * {@see JobStatusPolicy::allows()}. Volá ho událost jiného modulu (#47 nabídka, #55 protokol)
  * pod zámkem řádku; očekávanou verzi nenese, protože rozhoduje podle aktuálního stavu.
  */
-final readonly class AdvanceJobStatus implements Action, ConfirmUntilGranted
+final readonly class AdvanceJobStatus implements Action, ConcernsCustomer, ConfirmUntilGranted
 {
     public function __construct(
         public string $jobId,
@@ -26,6 +28,11 @@ final readonly class AdvanceJobStatus implements Action, ConfirmUntilGranted
         public ?CloseReason $closeReason = null,
         public ?string $closeNote = null,
     ) {}
+
+    public function customerId(): string
+    {
+        return JobCustomer::of($this->jobId);
+    }
 
     /** @throws Rejection */
     public function handle(ActionContext $context): array

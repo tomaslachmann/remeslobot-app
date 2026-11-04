@@ -20,4 +20,10 @@ enum Verdict: string
     {
         return (int) array_search($this, self::cases(), true);
     }
+
+    /** Akce se podle verdiktu provede (proveď, proveď a oznam); návrh ani odmítnutí ji neprovedou. */
+    public function executes(): bool
+    {
+        return $this->severity() <= self::ExecuteAndNotify->severity();
+    }
 }

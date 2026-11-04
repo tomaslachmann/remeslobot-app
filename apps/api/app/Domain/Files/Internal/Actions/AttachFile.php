@@ -5,18 +5,31 @@ namespace App\Domain\Files\Internal\Actions;
 use App\Domain\Actions\Action;
 use App\Domain\Actions\ActionContext;
 use App\Domain\Actions\AggregateLookup;
+use App\Domain\Actions\Ceiling\ConcernsCustomer;
 use App\Domain\Actions\Risk\ConfirmUntilGranted\ConfirmUntilGranted;
 use App\Domain\Files\Events\AttachmentAdded;
 use App\Domain\Files\Internal\FileRecord;
+use App\Domain\Rooms\RoomCustomer;
 use App\Domain\Rooms\RoomMessage;
 use App\Support\Database\TransactionLock;
 use Illuminate\Database\Eloquent\ModelNotFoundException;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Str;
 
-final readonly class AttachFile implements Action, ConfirmUntilGranted
+final readonly class AttachFile implements Action, ConcernsCustomer, ConfirmUntilGranted
 {
     public function __construct(public string $messageId, public string $fileId) {}
+
+    /**
+     * Zákazník místnosti zprávy, ke které se soubor přikládá.
+     *
+     * TODO(#345): nástroj, který parťákovi dovolí přiložit soubor, ověří přes `TurnTool::person()`,
+     * že soubor patří témuž zákazníkovi jako místnost (zákazník akce je jen jeden).
+     */
+    public function customerId(): ?string
+    {
+        return RoomCustomer::ofMessage($this->messageId);
+    }
 
     public function handle(ActionContext $context): array
     {

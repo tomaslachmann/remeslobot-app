@@ -27,10 +27,13 @@ final class QueuePipeline
     private const string SCRIPT = <<<'PHP'
         [, $command, $queue, $sleep] = $argv;
         config(['queue.default' => 'database']);
+        Illuminate\Support\Facades\DB::statement("select set_config('application_name', ?, false)", [Tests\Support\Queue\QueuePipeline::APPLICATION]);
         App\Domain\Ai\FakeModel::swap(array_fill(0, 1000, App\Domain\Ai\Reply::withText('Předám to.')));
         $arguments = ($queue === '' ? [] : ['queue' => $queue]) + ($sleep === '' ? [] : ['--sleep' => (int) $sleep]);
         exit(Illuminate\Support\Facades\Artisan::call($command, $arguments));
         PHP;
+
+    public const string APPLICATION = 'queue-pipeline';
 
     /** Jak dlouho nejvýš čekat na odeslanou odpověď jedné zprávy (sekundy). */
     private const int TIMEOUT = 20;
@@ -53,7 +56,9 @@ final class QueuePipeline
             AppProcess::start(self::SCRIPT, ['workers:run', 'default', $sleep]),
         ];
         // Konzument tahů začíná od chvíle, kdy poprvé běží (StartFrom::Now): dřívější zprávu by přeskočil.
-        $this->until(fn () => DB::connection(Connections::OWNER)->table('event_consumers')->where('name', 'assistant.room_turns')->exists(), 'Konzument tahů nenaběhl');
+        // Upozornění z doby před LISTEN by proces neviděl: měří se, až všechny procesy čekají.
+        $this->until(fn () => DB::connection(Connections::OWNER)->table('event_consumers')->where('name', 'assistant.room_turns')->exists()
+            && $this->listening() === count($this->processes), 'Procesy nenaběhly');
     }
 
     /**
@@ -120,6 +125,18 @@ final class QueuePipeline
         }
 
         return $result;
+    }
+
+    /** Kolik procesů čeká na upozornění (spojení nečinné po `LISTEN` nebo po kontrole, že poslouchá). */
+    private function listening(): int
+    {
+        $owner = DB::connection(Connections::OWNER);
+        $owner->statement('select pg_stat_clear_snapshot()');
+
+        return (int) $owner->scalar(
+            "select count(*) from pg_stat_activity where application_name = ? and state = 'idle' and (query like 'listen %' or query like '%pg_listening_channels%')",
+            [self::APPLICATION],
+        );
     }
 
     /** @return array{before_turn: float, turn: float, after_turn: float}|null */

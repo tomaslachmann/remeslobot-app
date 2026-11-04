@@ -27,10 +27,10 @@ function timedWait(string $channel, float $seconds): array
 
 it('commit jobu probudí worker jeho fronty hned, ne až po pojistce', function () {
     $channel = app(QueueWorkers::class)->channel('assistant');
-
-    expect(timedWait($channel, 5))->sequence(
-        fn ($woken) => $woken->toBeTrue(),
-        fn ($took) => $took->toBeLessThan(0.5),
+    // První čekání začne poslouchat a bez upozornění doběhne do pojistky.
+    expect(timedWait($channel, 0.2))->sequence(
+        fn ($woken) => $woken->toBeFalse(),
+        fn ($took) => $took->toBeGreaterThanOrEqual(0.19),
     );
     dispatch((new ShortJob)->onQueue('assistant'));
 
@@ -47,7 +47,7 @@ it('commit jobu probudí worker jeho fronty hned, ne až po pojistce', function 
 
 it('job jiné fronty ani zrušená transakce worker nebudí', function () {
     $channel = app(QueueWorkers::class)->channel('assistant');
-    Wakeup::wait($channel, 5);
+    Wakeup::wait($channel, 0.1);
 
     dispatch((new ShortJob)->onQueue('default'));
     DB::beginTransaction();
@@ -58,7 +58,7 @@ it('job jiné fronty ani zrušená transakce worker nebudí', function () {
 });
 
 it('zapsaná událost probudí konzumenty logu', function () {
-    Wakeup::wait(EventLog::CHANNEL, 5);
+    Wakeup::wait(EventLog::CHANNEL, 0.1);
     Rooms::sms(Firmy::vytvor('Hájek instalatérství'), '+420777123456', 'Kape mi baterie.');
 
     expect(timedWait(EventLog::CHANNEL, 5))->sequence(
@@ -69,11 +69,13 @@ it('zapsaná událost probudí konzumenty logu', function () {
 
 it('po ztrátě spojení začne proces poslouchat na novém a probuzení zase funguje', function () {
     $channel = app(QueueWorkers::class)->channel('default');
-    Wakeup::wait($channel, 5);
-    DB::connection(Connections::OWNER)->select('select pg_terminate_backend(?)', [DB::scalar('select pg_backend_pid()')]);
+    Wakeup::wait($channel, 0.1);
+    $before = DB::scalar('select pg_backend_pid()');
+    DB::connection(Connections::OWNER)->select('select pg_terminate_backend(?)', [$before]);
 
-    // Upozornění na mrtvém spojení přijít nemůže; nové spojení poslouchá a proces se hned podívá.
-    expect(Wakeup::wait($channel, 5))->toBeTrue();
+    // Upozornění na mrtvém spojení přijít nemůže: čekání doběhne do pojistky na novém spojení.
+    expect(Wakeup::wait($channel, 0.2))->toBeFalse()
+        ->and(DB::scalar('select pg_backend_pid()'))->not->toBe($before);
     dispatch((new ShortJob)->onQueue('default'));
 
     expect(timedWait($channel, 5))->sequence(

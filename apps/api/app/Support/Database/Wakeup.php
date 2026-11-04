@@ -23,10 +23,10 @@ final class Wakeup
 {
     /**
      * Počká na upozornění v kanálu `$channel`, nejvýš `$seconds` sekund. Vrátí `true`, když
-     * proces probudilo upozornění nebo když teprve začal poslouchat (co přišlo před `LISTEN`,
-     * neviděl, a má se proto hned podívat znovu); `false` po uplynutí doby. Dřív bez upozornění
-     * skončí po signálu (worker má hned skončit) nebo na mrtvém spojení; další čekání začne
-     * dotazem, po kterém Laravel připojí nové spojení, takže z toho smyčka bez čekání nevznikne.
+     * proces probudilo upozornění, jinak `false`. Dřív bez upozornění skončí po signálu (worker
+     * má hned skončit) nebo na mrtvém spojení; další čekání začne dotazem, po kterém Laravel
+     * připojí nové spojení, takže z toho smyčka bez čekání nevznikne. Ani spojení, které poslouchat
+     * neumí, smyčku nezpůsobí: i po `LISTEN` se čeká celou dobu.
      */
     public static function wait(string $channel, float $seconds): bool
     {
@@ -39,9 +39,8 @@ final class Wakeup
         }
 
         if ($connection->scalar('select ? = any(array(select pg_listening_channels()))', [$channel]) !== true) {
+            // Upozornění z doby před LISTEN proces neuvidí; práci, kterou ohlásilo, dožene pojistka.
             $connection->statement('listen "'.str_replace('"', '""', $channel).'"');
-
-            return true;
         }
         $pdo = $connection->getPdo();
         if (! $pdo instanceof Pgsql) {

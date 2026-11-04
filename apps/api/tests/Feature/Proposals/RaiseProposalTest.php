@@ -71,7 +71,8 @@ it('lhůta navazujícího kroku se měří od vzniku návrhu, i když hodiny bě
         CarbonImmutable::setTestNow();
     }
 
-    expect($proposal->follow_up_at?->diffInSeconds($proposal->created_at, true))->toBe(24.0 * 3600);
+    expect($proposal->follow_up_at?->diffInSeconds($proposal->created_at, true))->toBe(24.0 * 3600)
+        ->and($proposal->updated_at?->toIso8601String())->toBe($proposal->created_at?->toIso8601String());
 });
 
 it('otisk obsahu nezávisí na pořadí klíčů', function () {

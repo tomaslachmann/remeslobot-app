@@ -56,7 +56,7 @@ final class CompanyDetailsController extends Controller
         $key = RequireIdempotencyKey::key($request);
         $completed = $actions->completedWith(self::actor($request, $company), ConfirmCompanyDetails::class, $key, ConfirmCompanyDetails::fromRegisterInput($ico, $version));
         if ($completed !== null) {
-            return $completed->ok() ? self::current($company) : ActionFailure::versionConflict();
+            return $completed->ok() ? self::current($company) : ActionFailure::replayed(ConfirmCompanyDetails::class, $completed);
         }
         $details = CompanyDetails::fromRegister($search->registered($ico->value));
 

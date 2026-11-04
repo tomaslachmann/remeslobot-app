@@ -148,7 +148,7 @@ final class InvocationLog
 
     /**
      * Konečný pokus (úspěch nebo konflikt verze), jehož vstup obsahuje `$input` (JSON obsažení),
-     * nebo `null`, pokud ještě není hotový. Jiný typ, aktér nebo vstup je `IdempotencyKeyConflict`
+     * nebo `null`, pokud neexistuje nebo ještě není hotový. Jiný typ, aktér nebo vstup je `IdempotencyKeyConflict`
      * jako při přehrání (viz `Actions::completedWith`).
      *
      * @param  class-string<Action>  $type

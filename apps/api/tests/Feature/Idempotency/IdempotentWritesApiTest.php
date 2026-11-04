@@ -1,5 +1,7 @@
 <?php
 
+use App\Domain\Company\Actions\ConfirmCompanyDetails;
+use App\Domain\Company\Details\CompanyDetails;
 use App\Http\Middleware\RequireIdempotencyKey;
 use App\Support\Tenancy\CompanyContext;
 use App\Support\Tenancy\UserContext;
@@ -192,4 +194,29 @@ it('opakování konfliktu z registru vrátí původní 409 i při výpadku regis
             ->assertUnprocessable()->assertJsonPath('code', 'idempotency_key_reused');
     }
     expect($lookups)->toBe(1);
+});
+
+it('rozpracované převzetí nepřehraje a před dalším pokusem se ptá registru', function () {
+    $key = (string) Str::uuid7();
+    $register = Businesses::fake();
+    $register->add(Businesses::praha());
+    $action = new ConfirmCompanyDetails(CompanyDetails::fromRegister(Businesses::praha()), 1);
+    CompanyContext::run($this->company, function () use ($key, $action) {
+        DB::select("select set_config('app.in_action', ?, true)", [$this->company]);
+        DB::table('action_invocations')->insert([
+            'id' => (string) Str::uuid7(), 'company_id' => $this->company,
+            'actor_kind' => 'tradesman', 'actor_id' => $this->userId,
+            'command_type' => ConfirmCompanyDetails::class, 'input' => json_encode(get_object_vars($action)),
+            'idempotency_key' => $key, 'outcome' => 'pending', 'created_at' => now(), 'updated_at' => now(),
+        ]);
+        DB::select("select set_config('app.in_action', '', true)");
+    });
+    $lookups = 0;
+    $register->onLookup(function () use (&$lookups) {
+        $lookups++;
+    });
+
+    sendWrite($this, keyedWrite($this, 'details/from-register'), IdempotencyKey::header($key))
+        ->assertUnprocessable()->assertJsonPath('code', 'idempotency_key_reused');
+    expect($lookups)->toBe(1)->and(writeInvocations($this, $key))->toBe(1);
 });

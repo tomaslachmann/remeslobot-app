@@ -2,7 +2,7 @@ import { act } from 'react';
 import type { TestInstance } from 'test-renderer';
 import { afterEach, beforeEach, expect, it, vi } from 'vitest';
 import { fakeServices } from '../../testSupport/fakeServices';
-import { resetNativeSystem } from '../../testSupport/nativeMock';
+import { nativeSystem, resetNativeSystem } from '../../testSupport/nativeMock';
 import { renderNative, touchableOf, unmountAll, visibleToReaderOf } from '../../testSupport/renderNative';
 import { provideServices } from '../../testSupport/servicesMock';
 import { PhoneCodeScreen } from './PhoneCodeScreen';
@@ -32,7 +32,29 @@ async function acceptedDigits(screen: TestInstance) {
 }
 
 const renderScreen = (codeLength: number) =>
-  renderNative(<PhoneCodeScreen purposeName="signIn" phone="+420603118427" sent={{ resendAfter: 0, codeLength }} />);
+  renderNative(<PhoneCodeScreen purposeName="signIn" phone="+420603118427" sent={{ resendAfter: 0, codeLength }} consentsRoute="/consents" />);
+
+const buttonOf = (screen: TestInstance, label: string) =>
+  touchableOf(screen).find((node) => node.props.accessibilityRole === 'button' && node.props.accessibilityLabel === label);
+
+/** Ťukne na tlačítko a počká na odpověď falešného serveru. */
+async function press(screen: TestInstance, label: string) {
+  const button = buttonOf(screen, label);
+  expect(button?.props.disabled).toBe(false);
+  await act(async () => {
+    button?.props.onPress();
+    // Pojistka: odpověď falešného serveru doběhne v mikroúlohách, časovač přijde až po ní.
+    await new Promise((resolve) => setTimeout(resolve, 0));
+  });
+}
+
+/** Server, který každé přihlášení či doplnění telefonu odmítne, protože chybí souhlasy. */
+function serverRequiringConsents() {
+  const { server, services } = fakeServices(() => ({ status: 422, body: { message: 'Chybí souhlasy.', code: 'consents_required' } }));
+  provideServices(services);
+
+  return server;
+}
 
 it.each([4, 8])('pole kódu přijme právě tolik číslic, kolik hlásí server (%i)', async (codeLength) => {
   serverSending(codeLength);
@@ -43,14 +65,28 @@ it.each([4, 8])('pole kódu přijme právě tolik číslic, kolik hlásí server
 it('po „Poslat znovu“ přijme pole kódu tolik číslic, kolik hlásí nová odpověď serveru', async () => {
   serverSending(8);
   const screen = await renderScreen(4);
-  const sendAgain = touchableOf(screen).find((node) => node.props.accessibilityRole === 'button' && node.props.accessibilityLabel === 'Poslat znovu');
-  expect(sendAgain?.props.disabled).toBe(false);
-
-  await act(async () => {
-    sendAgain?.props.onPress();
-    // Pojistka: odpověď falešného serveru doběhne v mikroúlohách, časovač přijde až po ní.
-    await new Promise((resolve) => setTimeout(resolve, 0));
-  });
+  await press(screen, 'Poslat znovu');
 
   expect(await acceptedDigits(screen)).toBe(8);
+});
+
+it('nový uživatel po kódu z SMS pokračuje na souhlasy', async () => {
+  serverRequiringConsents();
+  const screen = await renderScreen(6);
+  await acceptedDigits(screen);
+
+  await press(screen, 'Pokračovat');
+
+  expect(nativeSystem.navigations).toEqual([{ method: 'push', href: '/consents' }]);
+});
+
+it('doplnění telefonu bez obrazovky souhlasů nikam nepřejde', async () => {
+  const server = serverRequiringConsents();
+  const screen = await renderNative(<PhoneCodeScreen purposeName="addPhone" phone="+420603118427" sent={{ resendAfter: 0, codeLength: 6 }} />);
+  await acceptedDigits(screen);
+
+  await press(screen, 'Pokračovat');
+
+  expect(server.requests.map((request) => request.path)).toEqual(['/me/identities/phone']);
+  expect(nativeSystem.navigations).toEqual([]);
 });

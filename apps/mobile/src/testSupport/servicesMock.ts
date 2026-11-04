@@ -3,6 +3,11 @@ import type { Services } from '../services/createServices';
 
 let provided: Services | null = null;
 
+/** Zapomene podstrčené služby; volá ho `resetNativeSystem` před každým testem. */
+export function resetProvidedServices() {
+  provided = null;
+}
+
 /** Služby, které obrazovka v testu dostane z `useServices` (typicky `fakeServices(…).services`). */
 export function provideServices(services: Services) {
   provided = services;

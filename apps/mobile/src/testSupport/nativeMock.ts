@@ -1,4 +1,5 @@
 import { createContext, createElement, type ReactNode } from 'react';
+import { resetProvidedServices } from './servicesMock';
 
 /**
  * Napodobený systém pro test komponent bez nativní části: „Omezit pohyb“ a jeho posluchači,
@@ -14,8 +15,9 @@ export const nativeSystem = {
   navigations: [] as { method: 'push' | 'replace'; href: unknown }[],
 };
 
-/** Výchozí stav systému před každým testem. */
+/** Výchozí stav systému před každým testem, včetně služeb podstrčených přes `provideServices`. */
 export function resetNativeSystem() {
+  resetProvidedServices();
   Object.assign(nativeSystem, { reduceMotion: false, listeners: [], announcements: [], loops: new Set(), timings: 0, navigations: [] });
 }
 

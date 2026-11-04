@@ -52,7 +52,9 @@ it('neplatný region odmítne a zastaralou verzi nezapíše', function () {
     [$company] = Firmy::dve();
     $actions = app(Actions::class);
     $actor = phoneRegionOwner($company);
-    expect($actions->run($actor, new SetPhoneRegion('XX', 1))->data['code'])->toBe('invalid_phone_region')
+    $invalid = $actions->run($actor, new SetPhoneRegion('XX', 1));
+    expect($invalid->data['code'])->toBe('invalid_phone_region')
+        ->and($invalid->reason)->toBe('Neplatný telefonní region; použij podporovaný kód velkými písmeny.')
         ->and($actions->run($actor, new SetPhoneRegion('SK', 1))->ok())->toBeTrue()
         ->and($actions->run($actor, new SetPhoneRegion('CZ', 1))->outcome)->toBe(Outcome::Conflict)
         ->and(CompanyContext::run($company->id, fn () => app(IdentifierTypes::class)->identify('phone', '0905123456')->value))->toBe('+421905123456');

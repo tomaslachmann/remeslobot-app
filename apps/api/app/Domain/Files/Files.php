@@ -77,7 +77,7 @@ final readonly class Files
         }
         $company = $actor->companyId ?? throw new LogicException('Soubor potřebuje firemního aktéra.');
         if (($wait = MaintenanceWindow::secondsLeft()) !== null) {
-            throw new FileRejected(FileRejected::MAINTENANCE, 'Probíhá noční údržba kontroly virů, nahrajte soubor za chvíli.', ['retry_after' => $wait]);
+            throw new FileRejected(FileRejected::MAINTENANCE, 'Probíhá noční údržba kontroly virů, soubor půjde nahrát za chvíli.', ['retry_after' => $wait]);
         }
         $prepared = $this->policy->prepare($contents);
         try {

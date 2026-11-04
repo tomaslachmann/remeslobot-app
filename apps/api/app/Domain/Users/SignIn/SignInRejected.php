@@ -28,7 +28,7 @@ final class SignInRejected extends Rejection
 
     public static function unsupportedPhone(): self
     {
-        return new self('unsupported_phone', 'Na toto číslo kód neposíláme; zadejte mobilní číslo.');
+        return new self('unsupported_phone', 'Na toto číslo kód neposíláme; zadej mobilní číslo.');
     }
 
     public static function dailyLimit(int $retryAfter): self
@@ -38,12 +38,12 @@ final class SignInRejected extends Rejection
 
     public static function rateLimited(int $retryAfter): self
     {
-        return new self('rate_limited', 'Příliš mnoho požadavků, zkuste to později.', $retryAfter);
+        return new self('rate_limited', 'Příliš mnoho požadavků, zkus to později.', $retryAfter);
     }
 
     public static function invalidNonce(): self
     {
-        return new self('invalid_nonce', 'Přihlášení vypršelo nebo už bylo použité, zkuste to znovu.');
+        return new self('invalid_nonce', 'Přihlášení vypršelo nebo už bylo použité, zkus to znovu.');
     }
 
     /**
@@ -62,7 +62,7 @@ final class SignInRejected extends Rejection
 
     public static function locked(int $retryAfter): self
     {
-        return new self('locked', 'Příliš mnoho špatných pokusů, zkuste to později.', $retryAfter);
+        return new self('locked', 'Příliš mnoho špatných pokusů, zkus to později.', $retryAfter);
     }
 
     public static function tooSoon(int $retryAfter): self
@@ -79,10 +79,12 @@ final class SignInRejected extends Rejection
      * Souhlas nebo texty obrazovky registrace mají jinou verzi či otisk než aktuální znění.
      * Moje rozhodnutí (implementace): vlastní kód, aby aplikace věděla, že má znění načíst
      * znovu (`GET /legal-documents`, #179) a ukázat ho uživateli, ne jen chybějící políčko.
+     * Nové znění aplikace načte sama a vymaže zaškrtnutí, proto text nežádá „načti“, jen
+     * „přečti a potvrď“.
      */
     public static function consentsOutdated(): self
     {
-        return new self('consents_outdated', 'Znění souhlasů se změnilo. Načtěte aktuální znění a potvrďte ho znovu.');
+        return new self('consents_outdated', 'Znění souhlasů se změnilo. Přečti si nové znění a potvrď ho znovu.');
     }
 
     public static function invalidIdentityToken(): self

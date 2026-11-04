@@ -10,25 +10,27 @@ use App\Domain\Ai\Thinking;
 use Closure;
 
 /**
- * Adaptér sestavený až při volání. Chybná konfigurace (chybějící klíč, neznámý ovladač)
- * tak selže v konkrétním volání a zaznamená se jako jeho selhání; nerozbije sestavení
- * tříd, které si model jen nechávají injektovat.
+ * Adaptér sestavený až při volání. Chybějící klíč tak selže v konkrétním volání a zaznamená se
+ * jako jeho selhání; nerozbije sestavení tříd, které si model jen nechávají injektovat, ani start
+ * aplikace. Neznámý ovladač a neplatné `AI_EFFORT` odmítne už start (kontrola režimů, #345):
+ * schopnosti modelu ověří ovladač bez adaptéru a bez přihlašovacích údajů.
  */
 final readonly class LazyModel implements Model, ObservesUsage
 {
     /**
-     * @param  Closure(): Model  $resolve
+     * @param  Closure(): Driver  $driver  ovladač z konfigurace; chybná konfigurace (neznámý
+     *                                     ovladač, neplatné úsilí) vyhodí `ModelFailed`
      */
-    public function __construct(private Closure $resolve) {}
+    public function __construct(private Closure $driver) {}
 
     public function reply(Prompt $prompt, ?Closure $onEvent = null): Reply
     {
-        return ($this->resolve)()->reply($prompt, $onEvent);
+        return ($this->driver)()->model()->reply($prompt, $onEvent);
     }
 
     public function replyWithUsage(Prompt $prompt, ?Closure $onEvent, Closure $onUsage): Reply
     {
-        $inner = ($this->resolve)();
+        $inner = ($this->driver)()->model();
 
         return $inner instanceof ObservesUsage
             ? $inner->replyWithUsage($prompt, $onEvent, $onUsage)
@@ -37,6 +39,6 @@ final readonly class LazyModel implements Model, ObservesUsage
 
     public function assertSupports(Thinking $thinking, ?Effort $effort = null): void
     {
-        ($this->resolve)()->assertSupports($thinking, $effort);
+        ($this->driver)()->assertSupports($thinking, $effort);
     }
 }

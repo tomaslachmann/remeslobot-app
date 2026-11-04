@@ -39,6 +39,7 @@ final class Turns
         LookupTool::$killOnce = false;
         CountingGate::$decided = [];
         WriteNote::$executed = [];
+        NoteTool::$modes = null;
     }
 
     /** Text první zprávy rozhovoru, který dostal model (vstupy tahu v obalu). */

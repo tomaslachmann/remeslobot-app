@@ -9,6 +9,7 @@ use App\Domain\Assistant\AssistantTurn;
 use App\Domain\Assistant\Decisions\Execute\ExecuteDecision;
 use App\Domain\Assistant\Decisions\Reject\RejectDecision;
 use App\Domain\Assistant\Gate\GateVerdict;
+use App\Domain\Assistant\Gate\InputSchema\InputSchemaCheck;
 use App\Domain\Assistant\Gate\ModeAllowlist\ModeAllowlistGate;
 use App\Domain\Assistant\Gate\ToolGate;
 use App\Domain\Assistant\Modes\TurnMode;
@@ -17,7 +18,8 @@ use App\Domain\Assistant\Tools\TurnTool;
 use App\Domain\Assistant\Tools\TurnTools;
 
 /**
- * Brána podle třídy rizika (#212): nástroj, který režim má ({@see ModeAllowlistGate}), dostane
+ * Brána podle třídy rizika (#212): nástroj, který režim má ({@see ModeAllowlistGate}) a jehož vstup
+ * odpovídá schématu ({@see InputSchemaCheck}), dostane
  * rozhodnutí třídy rizika svého typu ({@see TurnTool::riskType()}) za aktéra, za kterého parťák
  * v režimu jedná, v rozsahu zákazníka tahu ({@see TurnMode::scope()}). Třída je statická deklarace
  * typu, argument modelu ji neobejde. Rozhodnutí (proveď, proveď a oznam, navrhni, odmítni) je
@@ -51,6 +53,10 @@ final readonly class RiskClassGate implements ToolGate
             return $allowed;
         }
         $tool = $this->tools->get($call->name);
+        $invalid = InputSchemaCheck::violation($tool, $call);
+        if ($invalid !== null) {
+            return new GateVerdict(RejectDecision::NAME, $invalid);
+        }
         $mode = $this->modes->of($turn->mode);
         $scope = $mode->scope($turn);
         $claimed = $tool->person($call, $turn);

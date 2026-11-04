@@ -19,6 +19,7 @@ const textBackgrounds = {
   inkSoft: ['paper', 'surface'],
   gray: ['paper', 'surfaceSoft'],
   onInk: ['ink', 'inkPressed'],
+  onInkSoft: ['ink'],
 } as const satisfies { readonly [Name in TextName]: readonly FillName[] };
 
 /**
@@ -33,7 +34,9 @@ export const textPairs: readonly TextPair[] = [
     { ...pair, name: `stav ${status} na svém podkladu` },
     { ...pair, name: `stav ${status} na papíru`, background: colors.fill.paper },
   ]),
+  { name: 'ink na podkladu stavu attention', foreground: colors.text.ink, background: colors.status.attention.background },
   ...peopleColors.map((pair, index) => ({ ...pair, name: `člověk ${peopleHues[index]}° na svém podkladu` })),
   ...peopleColors.map((pair, index) => ({ ...pair, background: colors.fill.paper, name: `jméno člověka ${peopleHues[index]}° na papíru (popisek v místnosti)` })),
   ...peopleSoftFills.map((background, index) => ({ foreground: colors.text.ink, background, name: `inkoust na světlém podkladu člověka ${peopleHues[index]}°` })),
+  ...Object.entries(colors.category).map(([category, pair]) => ({ ...pair, name: `kategorie ${category} na svém podkladu` })),
 ];

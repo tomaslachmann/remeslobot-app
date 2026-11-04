@@ -158,3 +158,22 @@ export const bubbleSizes = {
 
 /** Widget (návrh „Widget“): ikona hlavičky 17, ikona stopy 20, okraj karty 1. */
 export const widgetSizes = { headerIconSize: 17, traceIconSize: 20, borderWidth: 1 } as const;
+
+/**
+ * Prvky Šuplíku (návrh „Komponenty · náš bootstrap“, Dlaždice kategorie až Řádek seznamu,
+ * a obrazovky Šuplíku 11d až 11i). Dlaždice části má linkovou ikonu 22 jako všech 27
+ * nakreslených dlaždic (rozhodnutí manažera k #427), odsazení 11 / 11 / 10, mezi názvem
+ * a počtem 1 a tečku 8; dlaždice dne 48 × 52; dlaždice kategorie 40 s ikonou 19; čas
+ * v deníku má šířku aspoň 38 (11h); prázdný stav má svislé odsazení 22.
+ */
+export const drawerSizes = {
+  drawerTile: { minHeight: 92, iconSize: 22, marker: 8, markerInset: 10, paddingTop: 11, paddingHorizontal: 11, paddingBottom: 10, textGap: 1 },
+  dayTile: { width: 48, height: 52 },
+  categoryTile: { size: 40, iconSize: 19 },
+  chevronSize: 16,
+  stepIconSize: 20,
+  logIconSize: 17,
+  logTimeWidth: 38,
+  exportIconSize: 24,
+  emptyPaddingVertical: 22,
+} as const;

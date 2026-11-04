@@ -11,8 +11,7 @@ export type CardContent = {
   readonly header?: { readonly icon?: IconName; readonly title: string; readonly badge?: BadgeKindName };
   /** Text: nadpis („E-mail pro Svobodu“) a ukázka obsahu. */
   readonly text?: { readonly title?: string; readonly body: string };
-  // TODO(#427): řádky jsou řádky seznamu z #427 (dlaždice kategorie nebo avatar, dva řádky textu, hodnota vpravo).
-  /** Řádky položek pod sebou; karta mezi ně dá oddělovače. */
+  /** Řádky položek pod sebou (řádek seznamu `ListRow`: dlaždice kategorie nebo avatar, dva řádky textu, hodnota vpravo); karta mezi ně dá oddělovače. */
   readonly rows?: readonly ReactElement[];
   /** Patička se součtem („Celkem“, „15 130 Kč“). */
   readonly total?: { readonly label: string; readonly value: string };

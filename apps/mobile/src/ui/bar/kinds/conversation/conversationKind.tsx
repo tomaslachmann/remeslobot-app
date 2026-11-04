@@ -3,7 +3,7 @@ import { barSizes, colors } from '../../../theme';
 
 /** Ikona klávesnice na začátku pole: sem se píše. */
 function KeyboardLeading() {
-  return <Icon name="keyboard" size={barSizes.keyboardIconSize} tint={colors.text.ink} />;
+  return <Icon name="keyboardLine" size={barSizes.keyboardIconSize} tint={colors.text.ink} />;
 }
 
 /** Lišta v rozhovoru (návrh „Vstup a hlavička“, „Lišta · klid“). */

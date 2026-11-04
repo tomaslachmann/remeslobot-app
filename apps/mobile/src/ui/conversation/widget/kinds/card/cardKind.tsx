@@ -1,7 +1,7 @@
+import { DividedRows } from '../../../../rows/dividedRows/DividedRows';
 import { colors, radii, shadows, widgetSizes } from '../../../../theme';
 import type { WidgetKind } from '../../widgetKind';
 import { CardHeader } from './CardHeader';
-import { CardRows } from './CardRows';
 import { CardText } from './CardText';
 import { CardTotal } from './CardTotal';
 import type { CardContent } from './cardContent';
@@ -12,7 +12,7 @@ function CardBody({ header, text, rows, total }: CardContent) {
     <>
       {header ? <CardHeader {...header} /> : null}
       {text ? <CardText {...text} /> : null}
-      {rows ? <CardRows rows={rows} /> : null}
+      {rows ? <DividedRows look="widget">{rows}</DividedRows> : null}
       {total ? <CardTotal {...total} /> : null}
     </>
   );

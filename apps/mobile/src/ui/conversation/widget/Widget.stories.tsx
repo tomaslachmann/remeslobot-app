@@ -2,21 +2,19 @@ import type { Meta, StoryObj } from '@storybook/react-native';
 import { useState } from 'react';
 import { StyleSheet, View } from 'react-native';
 import { Button } from '../../controls/button/Button';
-import { storyPeople } from '../../identity/stories/people';
-import { colors, personColor, spacing } from '../../theme';
+import { CategoryTile } from '../../drawer/category/CategoryTile';
+import { ListRow } from '../../drawer/listRow/ListRow';
+import { spacing } from '../../theme';
 import { StoryPage, StorySection } from '../../stories/StorySection';
-import { StoryRow } from './stories/StoryRow';
 import { Widget } from './Widget';
 
 const noop = () => undefined;
-const job = personColor(storyPeople[0].personId);
-const neutral = { background: colors.fill.surface, foreground: colors.text.ink };
 
 const invoice = {
   header: { icon: 'receipt' as const, title: 'Faktura 2026-042', badge: 'draft' as const },
   rows: [
-    <StoryRow key="vinyl" icon="hammer" tone={job} title="Pokládka vinylu" detail="24 m² × 350 Kč" value="8 400" />,
-    <StoryRow key="work" icon="clock" tone={neutral} title="Práce" detail="4 h × 650 Kč" value="2 600" />,
+    <ListRow key="vinyl" leading={<CategoryTile category="job" />} title="Pokládka vinylu" subtitle="24 m² × 350 Kč" trailing={{ kind: 'price', price: '8 400' }} />,
+    <ListRow key="work" leading={<CategoryTile category="system" icon="clock" />} title="Práce" subtitle="4 h × 650 Kč" trailing={{ kind: 'price', price: '2 600' }} />,
   ],
   total: { label: 'Celkem', value: '15 130 Kč' },
 };

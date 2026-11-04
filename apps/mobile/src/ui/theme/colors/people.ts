@@ -1,3 +1,4 @@
+import { huedTone } from './huedTone';
 import { oklch, toHex } from './oklch';
 import { toColorPair, type ColorPair, type TonePair } from './pair';
 import { fillColor, type FillColor } from './roles';
@@ -9,11 +10,8 @@ import { fillColor, type FillColor } from './roles';
  */
 export const peopleHues = [200, 235, 265, 295, 325, 355] as const;
 
-/** Podklad L 0.92 / C 0.05, písmo na něm L 0.40 / C 0.08. */
-export const peopleTones: readonly TonePair[] = peopleHues.map((hue) => ({
-  background: oklch(0.92, 0.05, hue),
-  foreground: oklch(0.4, 0.08, hue),
-}));
+/** Podklad a písmo člověka (`huedTone`, stejné jako dlaždice kategorie). */
+export const peopleTones: readonly TonePair[] = peopleHues.map((hue) => huedTone(hue));
 
 export const peopleColors: readonly ColorPair[] = peopleTones.map(toColorPair);
 

@@ -1,0 +1,63 @@
+import type { ReactNode } from 'react';
+import { Pressable, StyleSheet, Text, View } from 'react-native';
+import { Button } from '../../controls/button/Button';
+import { colors, minimumTouchTarget, spacing, typography } from '../../theme';
+import { renderTrailing, spokenTrailing, type RowTrailing } from './trailing/trailingKinds';
+
+type Props = {
+  /** Avatar člověka nebo dlaždice kategorie; jméno a název nese `title`, čtečka ji přeskočí. */
+  leading: ReactNode;
+  title: string;
+  /** Druhá řádka („Dejvice · Podlaha 2026“). */
+  subtitle?: string;
+  /** Obsah vpravo z registru (hodnota, odznak, částka se stavem). Bez něj má řádek s ťuknutím šipku. */
+  trailing?: RowTrailing;
+  /** Akce vpravo jako outline tlačítko S („Připojit“); samostatný prvek pro čtečku. */
+  action?: { readonly label: string; readonly onPress: () => void };
+  /** Ťuknutí na celý řádek (detail člověka, dokladu). */
+  onPress?: () => void;
+};
+
+const chevron: RowTrailing = { kind: 'chevron' };
+
+/**
+ * Řádek seznamu (návrh „Řádek seznamu a dlaždice“): vlevo avatar nebo dlaždice kategorie, dvě
+ * řádky textu, vpravo hodnota, odznak nebo šipka. Jeden řádek pro zákazníky, doklady, termíny
+ * i přístupy. Čtečka čte řádek jako celek v pořadí, jak ho vidí oko; akce vpravo je zvlášť.
+ */
+export function ListRow({ leading, title, subtitle, trailing, action, onPress }: Props) {
+  const end = trailing ?? (onPress ? chevron : undefined);
+  const spoken = [title, subtitle, end ? spokenTrailing(end) : null].filter(Boolean).join(', ');
+
+  return (
+    <View style={styles.row}>
+      <Pressable
+        accessible
+        accessibilityRole={onPress ? 'button' : undefined}
+        accessibilityLabel={spoken}
+        onPress={onPress}
+        style={styles.content}
+      >
+        <View accessibilityElementsHidden importantForAccessibility="no-hide-descendants">
+          {leading}
+        </View>
+        <View style={styles.texts}>
+          <Text style={styles.title}>{title}</Text>
+          {subtitle ? <Text style={styles.subtitle}>{subtitle}</Text> : null}
+        </View>
+        {end ? <View style={styles.trailing}>{renderTrailing(end)}</View> : null}
+      </Pressable>
+      {action ? <Button label={action.label} variant="outline" size="S" onPress={action.onPress} /> : null}
+    </View>
+  );
+}
+
+const styles = StyleSheet.create({
+  row: { flexDirection: 'row', alignItems: 'center', gap: spacing.m, paddingHorizontal: spacing.l },
+  content: { flex: 1, minHeight: minimumTouchTarget, flexDirection: 'row', alignItems: 'center', gap: spacing.m, paddingVertical: spacing.m },
+  texts: { flex: 1, minWidth: 0 },
+  /** S velkým písmem dostane obsah vpravo nejvýš necelou polovinu, název se nezmáčkne. */
+  trailing: { flexShrink: 1, maxWidth: '45%', alignItems: 'flex-end' },
+  title: { ...typography.calloutStrong, color: colors.text.ink },
+  subtitle: { ...typography.footnote, color: colors.text.gray },
+});

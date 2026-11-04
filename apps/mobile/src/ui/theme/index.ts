@@ -26,6 +26,7 @@ export {
   codeSizes,
   controlSizes,
   detailHeaderSizes,
+  drawerSizes,
   fieldSizes,
   headerPillSizes,
   iconButtonSizes,

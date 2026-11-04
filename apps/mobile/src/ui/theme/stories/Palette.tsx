@@ -17,6 +17,7 @@ export function Palette() {
         <Swatch name="Měkký inkoust" swatch={colors.text.inkSoft} note="věta pod nadpisem" />
         <Swatch name="Šedá" swatch={colors.text.gray} note="popisky, nejsvětlejší text" />
         <Swatch name="Na inkoustu" swatch={colors.text.onInk} note="text primary" />
+        <Swatch name="Na inkoustu tlumeně" swatch={colors.text.onInkSoft} note="zkratka dne v dlaždici dneška" />
       </Group>
       <Group title="Výplně" note="Základ: 80 % plochy. Tlačítka barvu nemají, primary je inkoust.">
         <Swatch name="Papír" swatch={colors.fill.paper} note="pozadí, karty" />
@@ -26,6 +27,7 @@ export function Palette() {
         <Swatch name="Inkoust" swatch={colors.fill.ink} note="primary" />
         <Swatch name="Inkoust při stisku" swatch={colors.fill.inkPressed} />
         <Swatch name="Dráha" swatch={colors.fill.track} note="vypnutý přepínač" />
+        <Swatch name="Značka Pozor" swatch={colors.marker.attention} note="tečka na dlaždici Šuplíku, vždy vedle slova" />
       </Group>
       <Group title="Okraje" note="Nikdy text.">
         <Swatch name="Linka" swatch={colors.line.divider} note="oddělovače, okraje karet" />
@@ -33,6 +35,7 @@ export function Palette() {
         <Swatch name="Okraj zaškrtávátka" swatch={colors.line.checkbox} />
         <Swatch name="Silný okraj" swatch={colors.line.strong} note="aktivní pole, outline" />
         <Swatch name="Okraj chyby" swatch={colors.line.irreversible} note="pole s chybou" />
+        <Swatch name="Okraj prázdného stavu" swatch={colors.line.empty} note="čárkovaný" />
       </Group>
       <Group title="Vypnuté" note="Bez požadavku na kontrast (WCAG 1.4.3).">
         <Swatch name="Vypnuté" swatch={colors.disabled.fill} />

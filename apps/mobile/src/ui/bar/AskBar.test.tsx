@@ -18,7 +18,7 @@ it('v rozhovoru má lišta pole „Zeptej se Báry…“ s klávesnicí a čteč
   expect(field(bar).props.placeholder).toBe('Zeptej se Báry…');
   expect(field(bar).props.accessibilityLabel).toBe('Zeptej se Báry…');
   expect(visibleToReaderOf(bar)).toContain(field(bar));
-  expect(byType(bar, 'Icon').map((icon) => icon.props.name)).toEqual(['keyboard', 'microphone']);
+  expect(byType(bar, 'Icon').map((icon) => icon.props.name)).toEqual(['keyboardLine', 'microphone']);
 });
 
 it('v Šuplíku má lišta malou kouli a pole „Zeptej se Báry, najde to za tebe“; koule nezazní zvlášť', async () => {

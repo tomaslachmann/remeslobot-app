@@ -6,6 +6,7 @@ use App\Support\Tenancy\Connections;
 use Closure;
 use Illuminate\Support\Facades\DB;
 use RuntimeException;
+use Symfony\Component\Process\Exception\ExceptionInterface;
 use Symfony\Component\Process\Exception\ProcessSignaledException;
 use Symfony\Component\Process\Process;
 use Throwable;
@@ -83,8 +84,9 @@ final class AppProcess
     /**
      * Počká, až `$count` spojení s `application_name` = `$applicationName` (proces si ho nastaví
      * sám) čeká v databázi na zámek. Skončí chybou, když některý proces skončí dřív nebo když
-     * do 10 s nečekají všechna; chyba uvádí, kolik jich na zámku čekalo naposledy. Čte
-     * `pg_stat_activity` spojením vlastníka (i v jeho transakci).
+     * do 10 s nečekají všechna; chyba uvádí, kolik jich na zámku čekalo naposledy. Při chybě
+     * procesy zastaví ({@see self::waitUntil()}). Čte `pg_stat_activity` spojením vlastníka
+     * (i v jeho transakci).
      *
      * @param  list<Process>  $processes
      */
@@ -158,15 +160,25 @@ final class AppProcess
     }
 
     /**
-     * Zastaví procesy: každý dostane SIGTERM a po 10 s, pokud ještě běží, SIGKILL. Na už
+     * Zastaví procesy: všechny běžící dostanou SIGTERM najednou a ty, které do `$seconds` neskončí,
+     * SIGKILL. Celé zastavení tak trvá nejvýš jednu lhůtu, ne lhůtu na každý proces. Na už
      * skončeném procesu nic nedělá.
      *
      * @param  list<Process>  $processes
      */
-    public static function stop(array $processes): void
+    public static function stop(array $processes, float $seconds = 10): void
     {
         foreach ($processes as $process) {
-            $process->stop(10);
+            try {
+                $process->signal(SIGTERM);
+            } catch (ExceptionInterface) {
+                // Proces už neběží: není co zastavit.
+            }
+        }
+        $deadline = microtime(true) + $seconds;
+        foreach ($processes as $process) {
+            // Počká na zbytek společné lhůty a pak pošle SIGKILL.
+            $process->stop(max(0, $deadline - microtime(true)));
         }
     }
 

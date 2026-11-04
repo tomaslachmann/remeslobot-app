@@ -132,7 +132,7 @@ it('při souběhu o zámek vyčká a zapíše selhání přehrávání', functio
         if ($locked) {
             $owner->select("select pg_advisory_unlock({$lock})");
         }
-        $process->stop();
+        AppProcess::stop([$process]);
         @unlink($signal.'.ready');
         @unlink($signal.'.go');
     }

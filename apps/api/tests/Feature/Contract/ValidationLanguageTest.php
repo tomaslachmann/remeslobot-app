@@ -1,5 +1,6 @@
 <?php
 
+use Illuminate\Http\UploadedFile;
 use Illuminate\Support\Arr;
 use Illuminate\Support\Facades\Validator;
 use Illuminate\Support\Str;
@@ -59,7 +60,7 @@ it('hledání v registru podle IČO i jména odmítne česky a ve shodě rodu', 
 
 it('jméno člověka při přihlášení není název', function () {
     $this->postJson('/api/auth/apple', ['name' => str_repeat('a', 121)])->assertUnprocessable()
-        ->assertJsonPath('errors.name', ['Pole jméno smí mít nejvýš 120 znaků.']);
+        ->assertJsonPath('errors.name', ['Pole jméno nesmí mít víc znaků než 120.']);
 });
 
 it('souhrn víc chyb skloňuje počet zbylých česky', function (int $more, string $summary) {
@@ -88,16 +89,15 @@ it('každé pravidlo validace frameworku má český text', function () {
 
 it('pravidla, která jmenují jiné pole, ho jmenují slovem „pole“ kvůli shodě rodu', function () {
     // Jméno pole má jakýkoli rod (IČO, název, datum), shodu drží jen slovo „pole“ před ním (#359).
-    // Pravidla bere ze souboru a o tom, zda zástupný symbol (`:values`, `:other`, `:date`,
-    // `:value`…) nese pole, nebo hodnotu, rozhodne framework svým nahrazením: jméno pole přeloží
-    // na `$name`, hodnotu nechá. Druhé pole v datech chybí, takže jméno dosadí i `gt`/`lt` (#378).
-    // Dvojčata v `compared_to_field` se ověří přes pravidlo, ke kterému patří.
+    // Pravidla bere ze souboru a o tom, zda `:values`/`:other` je pole, nebo hodnota, rozhodne
+    // framework svým nahrazením: jméno pole přeloží na `$name`, hodnotu nechá.
     $name = '[jméno pole]';
     $validator = Validator::make([], [], [], ['other_field' => $name]);
-    $lines = Arr::dot(Arr::except(require lang_path('cs/validation.php'), ['custom', 'attributes', 'compared_to_field']));
+    $lines = Arr::dot(Arr::except(require lang_path('cs/validation.php'), ['custom', 'attributes']));
+    $withPlaceholder = array_filter($lines, fn (string $line) => Str::contains($line, [':values', ':other']));
 
     $naming = [];
-    foreach ($lines as $key => $line) {
+    foreach ($withPlaceholder as $key => $line) {
         $rule = Str::before($key, '.');
         $message = $validator->makeReplacements($line, 'field', Str::studly($rule), ['other_field', 'value']);
         if (Str::contains($message, $name)) {
@@ -107,24 +107,95 @@ it('pravidla, která jmenují jiné pole, ho jmenují slovem „pole“ kvůli s
     $withoutField = array_filter($naming, fn (string $message) => substr_count($message, $name)
         !== preg_match_all('/(?<!\S)pol(?:e|i|em|í:) '.preg_quote($name, '/').'/u', $message));
 
-    expect(array_keys($naming))->toContain('required_with', 'missing_with', 'prohibits', 'same', 'after', 'date_equals', 'gt.numeric', 'lte.array')
+    expect(array_keys($naming))->toContain('required_with', 'missing_with', 'prohibits', 'same')
         ->and($withoutField)->toBe([]);
 });
 
-it('porovnání s hodnotou jmenuje hodnotu, porovnání s jiným polem slovem „pole“', function (array $data, string $rule, string $message) {
-    // Jméno jiného pole dosadí Laravel u data vždy, u velikosti jen když druhé pole nemá hodnotu.
-    $validator = Validator::make($data, ['end' => $rule], ['end.lt' => 'Vlastní text: :value.'], ['end' => 'konec', 'start' => 'začátek']);
+it('číslo, datum ani jméno jiného pole se v textu s ničím neshoduje', function () {
+    // Dosazená hodnota stojí sama za spojovacím slovem našich šablon, ne za předložkou ani před
+    // podstatným jménem („aspoň :min položek“), takže text platí pro 1, 3 i 5 i pro jméno pole
+    // libovolného rodu (#378, #388). Test hlídá stavbu šablon v datech, ne češtinu (ADR 0041):
+    // před zástupným symbolem je spojovací slovo, za ním konec věty nebo další spojovací slovo.
+    $connectors = ['než', 'jako', 'od', 'do', 'přesně', 'hodnotu', 'násobkem'];
+    $placeholders = [':date', ':value', ':min', ':max', ':size', ':digits'];
+    $lines = Arr::dot(Arr::except(require lang_path('cs/validation.php'), ['attributes']));
+
+    $checked = [];
+    $misplaced = [];
+    foreach ($lines as $key => $line) {
+        $words = explode(' ', $line);
+        foreach ($words as $i => $word) {
+            $placeholder = rtrim($word, '.,');
+            if (! in_array($placeholder, $placeholders, true)) {
+                continue;
+            }
+            $checked[] = $key;
+            $before = in_array($words[$i - 1] ?? '', $connectors, true);
+            $after = $placeholder !== $word || in_array($words[$i + 1] ?? '', $connectors, true);
+            if (! $before || ! $after) {
+                $misplaced[$key] = $line;
+            }
+        }
+    }
+
+    expect($checked)->toContain('after', 'date_equals', 'between.string', 'size.array', 'digits', 'min_digits', 'gt.string', 'lte.file', 'max.numeric')
+        ->and($misplaced)->toBe([]);
+});
+
+it('hláška s číslem platí pro 1, 3 i 5', function (string $type, string $rule, array $parameters, string $message) {
+    // Zástupné `%d` v parametrech i v očekávaném textu nahradí každé z čísel (#388).
+    $values = ['string' => 'x', 'array' => [], 'numeric' => 0, 'file' => UploadedFile::fake()->create('a.pdf', 1)];
+
+    $rendered = [];
+    $expected = [];
+    foreach ([1, 3, 5] as $number) {
+        $validator = Validator::make(['end' => $values[$type]], ['end' => $type], [], ['end' => 'konec']);
+        $validator->addFailure('end', $rule, array_map(fn (string $parameter) => sprintf($parameter, $number), $parameters));
+        $rendered[$number] = $validator->errors()->first('end');
+        $expected[$number] = sprintf($message, $number);
+    }
+
+    expect($rendered)->toBe($expected);
+})->with([
+    'min, text' => ['string', 'Min', ['%d'], 'Pole konec nesmí mít méně znaků než %d.'],
+    'min, číslo' => ['numeric', 'Min', ['%d'], 'Pole konec nesmí být menší než %d.'],
+    'max, seznam' => ['array', 'Max', ['%d'], 'Pole konec nesmí mít víc položek než %d.'],
+    'max, soubor' => ['file', 'Max', ['%d'], 'Pole konec nesmí mít víc kilobajtů než %d.'],
+    'between, text' => ['string', 'Between', ['%d', '10'], 'Pole konec musí mít počet znaků od %d do 10.'],
+    'between, číslo' => ['numeric', 'Between', ['%d', '10'], 'Pole konec musí být od %d do 10.'],
+    'size, seznam' => ['array', 'Size', ['%d'], 'Pole konec musí mít počet položek přesně %d.'],
+    'size, soubor' => ['file', 'Size', ['%d'], 'Pole konec musí mít velikost v kilobajtech přesně %d.'],
+    'digits' => ['string', 'Digits', ['%d'], 'Pole konec musí mít počet číslic přesně %d.'],
+    'digits_between' => ['string', 'DigitsBetween', ['%d', '10'], 'Pole konec musí mít počet číslic od %d do 10.'],
+    'min_digits' => ['string', 'MinDigits', ['%d'], 'Pole konec nesmí mít méně číslic než %d.'],
+    'max_digits' => ['string', 'MaxDigits', ['%d'], 'Pole konec nesmí mít víc číslic než %d.'],
+    'decimal' => ['numeric', 'Decimal', ['%d'], 'Pole konec musí mít počet desetinných míst %d.'],
+    'decimal s rozsahem' => ['numeric', 'Decimal', ['%d', '4'], 'Pole konec musí mít počet desetinných míst %d-4.'],
+    'gt, text' => ['string', 'Gt', ['%d'], 'Pole konec musí mít víc znaků než %d.'],
+    'gte, seznam' => ['array', 'Gte', ['%d'], 'Pole konec nesmí mít méně položek než %d.'],
+    'lt, soubor' => ['file', 'Lt', ['%d'], 'Pole konec musí mít méně kilobajtů než %d.'],
+    'lte, číslo' => ['numeric', 'Lte', ['%d'], 'Pole konec nesmí být větší než %d.'],
+]);
+
+it('porovnání s hodnotou i s jiným polem má jeden text', function (array $data, string $rule, string $message) {
+    // Laravel dosadí do `:date` datum, nebo jméno pole; do `:value` číslo, velikost vyplněného
+    // pole, nebo jméno prázdného pole. Jeden text unese všechno (#378).
+    $validator = Validator::make($data, ['end' => $rule], [], ['end' => 'konec', 'start' => 'začátek']);
 
     expect($validator->errors()->all())->toBe([$message]);
 })->with([
-    'datum po datu' => [['end' => '2026-01-01'], 'date|after:2026-01-01', 'Pole konec musí být datum po 2026-01-01.'],
-    'datum po poli' => [['end' => '2026-01-01', 'start' => '2026-02-01'], 'date|after:start', 'Pole konec musí být datum po datu z pole začátek.'],
-    'datum stejné jako v poli' => [['end' => '2026-01-01', 'start' => '2026-02-01'], 'date|date_equals:start', 'Pole konec musí být stejné datum jako v poli začátek.'],
-    'číslo větší než číslo' => [['end' => 0], 'numeric|gt:0', 'Pole konec musí být větší než 0.'],
-    'číslo větší než vyplněné pole' => [['end' => 1, 'start' => 5], 'numeric|gt:start', 'Pole konec musí být větší než 5.'],
-    'číslo větší než prázdné pole' => [['end' => 1], 'numeric|gt:start', 'Pole konec musí být větší než pole začátek.'],
-    'seznam s nejvýš tolika položkami jako prázdné pole' => [['end' => [1]], 'array|lte:start', 'Pole konec nesmí mít víc položek než pole začátek.'],
-    'vlastní text zůstane' => [['end' => 5], 'numeric|lt:start', 'Vlastní text: začátek.'],
+    'po datu' => [['end' => '2026-01-01'], 'date|after:2026-01-01', 'Pole konec musí být datum pozdější než 2026-01-01.'],
+    'po poli' => [['end' => '2026-01-01', 'start' => '2026-02-01'], 'date|after:start', 'Pole konec musí být datum pozdější než začátek.'],
+    'ne dřív než pole' => [['end' => '2026-01-01', 'start' => '2026-02-01'], 'date|after_or_equal:start', 'Pole konec nesmí být datum dřívější než začátek.'],
+    'před polem' => [['end' => '2026-03-01', 'start' => '2026-02-01'], 'date|before:start', 'Pole konec musí být datum dřívější než začátek.'],
+    'ne později než pole' => [['end' => '2026-03-01', 'start' => '2026-02-01'], 'date|before_or_equal:start', 'Pole konec nesmí být datum pozdější než začátek.'],
+    'stejné datum jako pole' => [['end' => '2026-01-01', 'start' => '2026-02-01'], 'date|date_equals:start', 'Pole konec musí být stejné datum jako začátek.'],
+    'větší než číslo' => [['end' => 0], 'numeric|gt:0', 'Pole konec musí být větší než 0.'],
+    'větší než vyplněné pole' => [['end' => 1, 'start' => 5], 'numeric|gt:start', 'Pole konec musí být větší než 5.'],
+    'větší než prázdné pole' => [['end' => 1], 'numeric|gt:start', 'Pole konec musí být větší než začátek.'],
+    'méně položek než vyplněné pole' => [['end' => [1, 2, 3], 'start' => [1]], 'array|lt:start', 'Pole konec musí mít méně položek než 1.'],
+    'ne méně znaků než prázdné pole' => [['end' => 'ab'], 'string|gte:start', 'Pole konec nesmí mít méně znaků než začátek.'],
+    'ne víc položek než prázdné pole' => [['end' => [1]], 'array|lte:start', 'Pole konec nesmí mít víc položek než začátek.'],
 ]);
 
 it('každé pole, které API přijímá, má české jméno', function () {

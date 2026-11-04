@@ -14,3 +14,15 @@ export const baraText = {
   /** Tmavý Žár: text „poslouchá“, „mluví“. */
   emberDark: textColor(toHex(oklch(0.55, 0.16, 40))),
 } as const;
+
+/**
+ * Koule Báry (návrh „Identita“): kuželový přechod od Žáru přes žlutou, růžovou a fialovou
+ * zpět k Žáru, rozmazaný, se světlem vlevo nahoře. Koule je vždy stejná, to je identita (8a).
+ */
+export const orbColors = {
+  /** Barvy přechodu po směru hodin od dvanácti; poslední navazuje zpět na první. */
+  ring: [baraColors.ember, fillColor('#ffc15e'), fillColor('#f46fa0'), fillColor('#8a78ff')],
+  /** Světlo na kouli: bílá s průhledností 0.9 ve středu, k okraji světla zmizí. */
+  highlight: fillColor('#ffffff'),
+  highlightOpacity: 0.9,
+} as const;

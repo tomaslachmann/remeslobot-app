@@ -5,8 +5,10 @@ namespace App\Domain\Assistant\Context;
 use Carbon\CarbonImmutable;
 
 /**
- * Prázdný scénář, dokud #104 nezapojí skutečný z #28: parťák zákazníkovi nic sám neslíbí
- * a všechno mimo scénář předá řemeslníkovi.
+ * Prázdný scénář: parťák zákazníkovi nic sám neslíbí a všechno mimo scénář předá řemeslníkovi.
+ *
+ * TODO(#28): nahradit skutečným `Script::for` (potvrzené položky ceníku, volné časy zaměření,
+ * otázky oboru a šablony s `id`); vázání je v `AssistantServiceProvider`.
  */
 final readonly class EmptyScript implements Script
 {

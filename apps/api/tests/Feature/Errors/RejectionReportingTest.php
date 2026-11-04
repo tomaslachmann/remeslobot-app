@@ -1,5 +1,6 @@
 <?php
 
+use App\Domain\Actions\Rejection;
 use App\Domain\Files\FileRejected;
 use Illuminate\Support\Facades\Exceptions;
 use Illuminate\Support\Facades\Log;
@@ -57,6 +58,23 @@ it('po skončení požadavku se odmítnutí zase hlásí', function () {
 
     Exceptions::assertReportedCount(1);
     Exceptions::assertReported(FileRejected::class);
+});
+
+it('odmítnutí v app()->terminating a defer() po odeslání odpovědi se hlásí', function () {
+    Route::get('/api/test-after-response', function () {
+        app()->terminating(fn () => report(new Rejection('in_terminating', 'Odmítnutí v terminating.')));
+        defer(fn () => report(new Rejection('in_defer', 'Odmítnutí v defer.')));
+
+        return response()->json(['ok' => true]);
+    });
+    Exceptions::fake();
+
+    // Testovací klient po odpovědi ukončí požadavek jako server: pustí `defer()` i `terminating`.
+    $this->getJson('/api/test-after-response')->assertOk();
+
+    Exceptions::assertReportedCount(2);
+    Exceptions::assertReported(fn (Rejection $error) => $error->reasonCode === 'in_terminating');
+    Exceptions::assertReported(fn (Rejection $error) => $error->reasonCode === 'in_defer');
 });
 
 it('neošetřená výjimka vrátí 500 a hlásí se jako error', function () {

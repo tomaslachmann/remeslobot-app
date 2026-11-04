@@ -45,17 +45,17 @@ final readonly class ReceivedMessage
     }
 
     /**
-     * Výsledek příkazu `ReceiveMessage`.
+     * Výsledek příkazu `ReceiveMessage`. Kód odmítnutí určí {@see Result::rejectionCode()};
+     * příkaz verzi nenese, takže konflikt tu je chyba v kódu a skončí výjimkou.
      */
     public static function fromResult(Result $result): self
     {
         $data = $result->data;
 
         if (! $result->ok()) {
-            $code = $data['code'] ?? $result->outcome->value;
             unset($data['code']);
 
-            return new self(rejected: is_string($code) ? $code : $result->outcome->value, reason: $result->reason, rejectionData: $data);
+            return new self(rejected: $result->rejectionCode($result->outcome->value), reason: $result->reason, rejectionData: $data);
         }
 
         $string = fn (string $key) => is_string($data[$key] ?? null) ? $data[$key] : null;

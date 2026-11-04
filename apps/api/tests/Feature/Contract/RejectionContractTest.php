@@ -3,6 +3,7 @@
 use App\Domain\Actions\Outcome;
 use App\Domain\Actions\Result;
 use App\Domain\Files\FileRejected;
+use App\Domain\Rooms\ReceivedMessage;
 use App\Domain\Users\SignIn\SignInRejected;
 use App\Http\RateLimits;
 use App\Http\Responses\ActionFailure;
@@ -109,6 +110,7 @@ it('konflikt akce bez očekávané verze se za odmítnutí nevydává', function
     'ActionFailure' => [fn (Result $result) => ActionFailure::rejection($result)],
     'FileRejected' => [fn (Result $result) => FileRejected::fromResult($result, 'Soubor nelze smazat.')],
     'SignInRejected' => [fn (Result $result) => SignInRejected::fromResult($result)],
+    'ReceivedMessage' => [fn (Result $result) => ReceivedMessage::fromResult($result)],
 ]);
 
 it('odmítnutí z výsledku nese kód z dat, jinak záložní kód', function () {

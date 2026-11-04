@@ -26,6 +26,7 @@ export const room: Room = {
     { id: floor, title: 'Podlaha 2026' },
     { id: bathroom, title: 'Koupelna 2024' },
   ],
+  channels: ['sms'],
   reply_channel: 'sms',
 };
 

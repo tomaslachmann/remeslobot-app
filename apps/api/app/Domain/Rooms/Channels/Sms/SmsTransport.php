@@ -5,6 +5,7 @@ namespace App\Domain\Rooms\Channels\Sms;
 use App\Domain\People\Identifiers\PersonIdentifier;
 use App\Domain\Rooms\Channels\DispatchResult;
 use App\Domain\Rooms\Channels\OutgoingMessage;
+use App\Domain\Rooms\Channels\Recipient;
 use App\Domain\Rooms\Channels\Transport;
 use App\Domain\Sms\SmsSender;
 use App\Support\Tenancy\CompanyContext;
@@ -31,7 +32,7 @@ final readonly class SmsTransport implements Transport
 
     public function send(OutgoingMessage $message): DispatchResult
     {
-        $phone = $this->phone($message);
+        $phone = $this->phone($message->companyId, $message->personId);
 
         if ($phone === null) {
             return DispatchResult::failed('no_address');
@@ -46,13 +47,19 @@ final readonly class SmsTransport implements Transport
         return DispatchResult::unknown();
     }
 
-    private function phone(OutgoingMessage $message): ?string
+    /** Člověk, kterému zpráva patří, má číslo. */
+    public function reaches(Recipient $recipient): bool
     {
-        if ($message->personId === null) {
+        return $this->phone($recipient->companyId, $recipient->personId) !== null;
+    }
+
+    private function phone(string $companyId, ?string $personId): ?string
+    {
+        if ($personId === null) {
             return null;
         }
-        $phone = CompanyContext::run($message->companyId, fn () => PersonIdentifier::query()
-            ->where('person_id', $message->personId)
+        $phone = CompanyContext::run($companyId, fn () => PersonIdentifier::query()
+            ->where('person_id', $personId)
             ->where('type', $this->channel->senderIdentifierType())
             ->orderBy('created_at')
             ->value('value_normalized'));

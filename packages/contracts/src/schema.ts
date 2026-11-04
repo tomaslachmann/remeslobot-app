@@ -417,8 +417,9 @@ export interface paths {
          * Místnost: člověk, se kterým se v ní mluví, a zakázky, na které jde historii zúžit
          * @description Zakázky jsou všechny zakázky člověka místnosti (i uzavřené) a zakázky, o kterých se
          *     v místnosti mluvilo, od nejnovější. Místnost bez člověka (skryté číslo) má `person` null.
-         *     `reply_channel` je kanál, kterým odejde zpráva řemeslníka bez volby kanálu (kanál, kterým
-         *     zákazník psal naposledy); null, když zákazník do místnosti nic nenapsal.
+         *     `channels` jsou kanály, kterými jde zákazníkovi teď napsat (bez hovoru a bez kanálů, kterými
+         *     zpráva nedojde). `reply_channel` je výchozí z nich, kanál, kterým zákazník psal naposledy;
+         *     null, když jím teď doručit nejde nebo zákazník nic nenapsal.
          */
         get: operations["companies.rooms.show"];
         put?: never;
@@ -450,11 +451,13 @@ export interface paths {
          * Píšu sám: řemeslník napíše zákazníkovi sám, bez parťáka
          * @description Text odejde přesně tak, jak přišel, ani o znak jinak (bez ořezu mezer i oznámení AI), pod
          *     jménem řemeslníka (`author_kind` `tradesman`). Do stropu zpráv, které parťák zahajuje, se
-         *     nepočítá a tiché hodiny ho nedrží. `channel` vybere kanál; bez něj jde zpráva kanálem,
-         *     kterým zákazník psal naposledy (`reply_channel` místnosti). Odpověď je zařazená zpráva ve
-         *     tvaru historie: mailem a SMS odejde po minutě na vrácení, výlohou hned. Kanál hovoru je
-         *     odmítnutí `spoken_in_call`, místnost bez zprávy od zákazníka `no_reply_channel`. Opakovaný
-         *     požadavek se stejným `Idempotency-Key` zprávu nepošle znovu a vrátí tutéž.
+         *     nepočítá a tiché hodiny ho nedrží. `channel` vybere kanál z `channels` místnosti; bez něj
+         *     jde zpráva kanálem, kterým zákazník psal naposledy (`reply_channel` místnosti). Odpověď
+         *     (201) je zařazená zpráva ve tvaru historie: mailem a SMS odejde po minutě na vrácení,
+         *     výlohou hned. Kanál mimo nabídku (i výchozí, kterým doručit nejde) je odmítnutí
+         *     `unreachable_channel`, kanál hovoru `spoken_in_call`, neznámý kanál `unknown_channel`,
+         *     místnost bez zprávy od zákazníka `no_reply_channel`. Opakovaný požadavek se stejným
+         *     `Idempotency-Key` zprávu nepošle znovu a vrátí tutéž (201).
          */
         post: operations["companies.rooms.messages.write"];
         delete?: never;
@@ -852,6 +855,7 @@ export interface components {
                 initial: string | null;
             } | null;
             jobs: components["schemas"]["RoomJobResource"][];
+            channels: string[];
             reply_channel: string | null;
         };
         /**
@@ -934,12 +938,11 @@ export interface components {
         /**
          * WriteRoomMessageRequest
          * @description „Píšu sám“ (#180): text, který řemeslník zákazníkovi napsal, beze změny, a kanál, který
-         *     vybral (bez něj výchozí).
+         *     vybral z nabídky místnosti (bez něj výchozí). Kanál mimo nabídku odmítne doména.
          */
         WriteRoomMessageRequest: {
             text: string;
-            /** @enum {string|null} */
-            channel?: "storefront" | "sms" | "email" | "phone" | "share" | null;
+            channel?: string | null;
         };
     };
     responses: {
@@ -1717,7 +1720,7 @@ export interface operations {
         };
         responses: {
             /** @description `RoomMessageResource` */
-            200: {
+            201: {
                 headers: {
                     [name: string]: unknown;
                 };

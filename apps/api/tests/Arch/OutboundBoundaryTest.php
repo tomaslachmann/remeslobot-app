@@ -7,6 +7,7 @@ use App\Domain\Rooms\Outbound\OutboundMessages;
 use App\Domain\Rooms\Outbound\OutboundQueue;
 use App\Domain\Rooms\Outbound\Tradesman\TradesmanMessages;
 use App\Domain\Rooms\Outbound\Tradesman\TradesmanText;
+use App\Http\Controllers\Rooms\RoomController;
 use Tests\Support\Arch\PhpFiles;
 
 /*
@@ -46,6 +47,12 @@ arch('odchozí zprávu zákazníkovi skládá jen hranice CustomerOutbox')
 arch('text řemeslníka skládá jen „Píšu sám“ za řemeslníka')
     ->expect(TradesmanText::class)
     ->toOnlyBeUsedIn([TradesmanMessages::class, CustomerOutbox::class, OutboundMessage::class, OutboundMessages::class, 'Tests']);
+
+// „Píšu sám“ volá jen HTTP vstup řemeslníka (aktér z přihlášeného uživatele), nikdy parťák ani
+// odložený příkaz s vyrobeným `Actor::tradesman` (review PR #463, S2).
+arch('„Píšu sám“ volá jen HTTP vstup řemeslníka')
+    ->expect(TradesmanMessages::class)
+    ->toOnlyBeUsedIn([RoomController::class, 'Tests']);
 
 test('šablony zpráv jsou final třídy bez textu v konstruktoru', function () {
     $templates = array_values(array_filter(

@@ -26,7 +26,9 @@ final readonly class TradesmanMessages
 
     /**
      * Pošle text `$text` zákazníkovi místnosti `$roomId` kanálem `$channel` (`null` = výchozí).
-     * Odmítnutí (není kam poslat, kanál je hovor) je výsledek, ne výjimka.
+     * Jde jen kanálem z nabídky {@see CustomerOutbox::channels()}, i bez volby; jinak je
+     * odmítnutí `unreachable_channel` (rozhodnutí manažera k PR #463). Odmítnutí (není kam
+     * poslat, kanál je hovor, kanálem nejde doručit) je výsledek, ne výjimka.
      *
      * @throws LogicException aktér není řemeslník sám (parťák pod jeho jménem psát nesmí)
      */
@@ -36,6 +38,6 @@ final readonly class TradesmanMessages
             throw new LogicException('„Píšu sám“ posílá jen řemeslník osobně, parťák za něj ne.');
         }
 
-        return $this->outbox->send($tradesman, $roomId, new TradesmanText($text), InitiatedBy::Tradesman, $idempotencyKey, via: $channel);
+        return $this->outbox->send($tradesman, $roomId, new TradesmanText($text), InitiatedBy::Tradesman, $idempotencyKey, via: $channel, reachableOnly: true);
     }
 }

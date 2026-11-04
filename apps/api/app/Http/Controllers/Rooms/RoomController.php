@@ -24,6 +24,7 @@ use App\Http\Resources\Rooms\RoomResource;
 use App\Http\Responses\ActionFailure;
 use App\Support\Tenancy\UserContext;
 use Illuminate\Database\Eloquent\Collection;
+use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
 use LogicException;
 use Symfony\Component\HttpKernel\Exception\NotFoundHttpException;
@@ -46,15 +47,16 @@ final class RoomController extends Controller
      *
      * Zakázky jsou všechny zakázky člověka místnosti (i uzavřené) a zakázky, o kterých se
      * v místnosti mluvilo, od nejnovější. Místnost bez člověka (skryté číslo) má `person` null.
-     * `reply_channel` je kanál, kterým odejde zpráva řemeslníka bez volby kanálu (kanál, kterým
-     * zákazník psal naposledy); null, když zákazník do místnosti nic nenapsal.
+     * `channels` jsou kanály, kterými jde zákazníkovi teď napsat (bez hovoru a bez kanálů, kterými
+     * zpráva nedojde). `reply_channel` je výchozí z nich, kanál, kterým zákazník psal naposledy;
+     * null, když jím teď doručit nejde nebo zákazník nic nenapsal.
      */
     public function show(Request $request, string $company, string $room): RoomResource
     {
         $found = self::room($request, $room);
         $person = $found->person_id === null ? null : Person::query()->find($found->person_id);
 
-        return new RoomResource($found, $person, $this->jobsOf($found), $this->outbox->replyChannel($found->id));
+        return new RoomResource($found, $person, $this->jobsOf($found), $this->outbox->channels($found->id), $this->outbox->replyChannel($found->id));
     }
 
     /**
@@ -88,15 +90,17 @@ final class RoomController extends Controller
      *
      * Text odejde přesně tak, jak přišel, ani o znak jinak (bez ořezu mezer i oznámení AI), pod
      * jménem řemeslníka (`author_kind` `tradesman`). Do stropu zpráv, které parťák zahajuje, se
-     * nepočítá a tiché hodiny ho nedrží. `channel` vybere kanál; bez něj jde zpráva kanálem,
-     * kterým zákazník psal naposledy (`reply_channel` místnosti). Odpověď je zařazená zpráva ve
-     * tvaru historie: mailem a SMS odejde po minutě na vrácení, výlohou hned. Kanál hovoru je
-     * odmítnutí `spoken_in_call`, místnost bez zprávy od zákazníka `no_reply_channel`. Opakovaný
-     * požadavek se stejným `Idempotency-Key` zprávu nepošle znovu a vrátí tutéž.
+     * nepočítá a tiché hodiny ho nedrží. `channel` vybere kanál z `channels` místnosti; bez něj
+     * jde zpráva kanálem, kterým zákazník psal naposledy (`reply_channel` místnosti). Odpověď
+     * (201) je zařazená zpráva ve tvaru historie: mailem a SMS odejde po minutě na vrácení,
+     * výlohou hned. Kanál mimo nabídku (i výchozí, kterým doručit nejde) je odmítnutí
+     * `unreachable_channel`, kanál hovoru `spoken_in_call`, neznámý kanál `unknown_channel`,
+     * místnost bez zprávy od zákazníka `no_reply_channel`. Opakovaný požadavek se stejným
+     * `Idempotency-Key` zprávu nepošle znovu a vrátí tutéž (201).
      *
      * @throws Rejection
      */
-    public function write(WriteRoomMessageRequest $request, TradesmanMessages $messages, string $company, string $room): RoomMessageResource
+    public function write(WriteRoomMessageRequest $request, TradesmanMessages $messages, string $company, string $room): JsonResponse
     {
         $found = self::room($request, $room);
         $result = $messages->write(
@@ -114,7 +118,7 @@ final class RoomController extends Controller
         $id = $result->data['message_id'] ?? throw new LogicException('Zařazení zprávy nevrátilo její ID.');
 
         // Opakovaný požadavek po výmazu člověka (#73) zprávu už nenajde.
-        return new RoomMessageResource(RoomMessage::query()->find($id) ?? throw new NotFoundHttpException);
+        return (new RoomMessageResource(RoomMessage::query()->find($id) ?? throw new NotFoundHttpException))->response()->setStatusCode(201);
     }
 
     /**

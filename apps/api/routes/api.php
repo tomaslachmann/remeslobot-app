@@ -18,6 +18,7 @@ use App\Http\Controllers\MyIdentityController;
 use App\Http\Controllers\Proposals\ProposalController;
 use App\Http\Controllers\Rooms\RoomController;
 use App\Http\RateLimits;
+use App\Http\Requests\Rooms\WriteRoomMessageRequest;
 use Illuminate\Support\Facades\Route;
 
 // Zápisové routy volané z mobilu nesou `idempotent` (#170, #414): bez klíče z telefonu 422, opakování
@@ -61,7 +62,7 @@ Route::middleware('user')->group(function () {
             ->name('companies.rooms.messages');
         // Píšu sám (#180): řemeslník napíše zákazníkovi do místnosti sám, beze změny a bez parťáka.
         Route::post('/companies/{company}/rooms/{room}/messages', [RoomController::class, 'write'])->whereUuid(['company', 'room'])
-            ->middleware('idempotent')->name('companies.rooms.messages.write');
+            ->middleware('idempotent')->name(WriteRoomMessageRequest::ROUTE);
         // Návrhy parťáka pro mobil (#170).
         Route::get('/companies/{company}/proposals', [ProposalController::class, 'index'])->whereUuid('company')->name('companies.proposals.index');
         Route::post('/companies/{company}/proposals/{proposal}/answer', [ProposalController::class, 'answer'])->whereUuid(['company', 'proposal'])

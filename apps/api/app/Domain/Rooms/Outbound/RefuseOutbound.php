@@ -24,6 +24,8 @@ final readonly class RefuseOutbound implements Action, Free
 
     public const string UNKNOWN_CHANNEL = 'unknown_channel';
 
+    public const string UNREACHABLE_CHANNEL = 'unreachable_channel';
+
     private function __construct(
         public string $roomId,
         public ?string $replyTo,
@@ -51,6 +53,15 @@ final readonly class RefuseOutbound implements Action, Free
     public static function unknownChannel(string $roomId, ?string $replyTo, string $channel): self
     {
         return new self($roomId, $replyTo, self::UNKNOWN_CHANNEL, "Kanál {$channel} neexistuje.");
+    }
+
+    /**
+     * Kanálem zákazníka teď nejde doručit (není odeslání, nebo nemá kam poslat): řemeslník, který
+     * píše sám, ho dostane jen z nabídky ({@see CustomerOutbox::channels()}, #180).
+     */
+    public static function unreachable(string $roomId, ?string $replyTo, string $channel): self
+    {
+        return new self($roomId, $replyTo, self::UNREACHABLE_CHANNEL, "Kanálem {$channel} teď zprávu zákazníkovi doručit nejde.");
     }
 
     /** Obsah zprávy nejde složit; kód a důvod jsou z odmítnutí obsahu. */

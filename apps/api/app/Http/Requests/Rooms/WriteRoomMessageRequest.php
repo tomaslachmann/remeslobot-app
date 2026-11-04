@@ -2,27 +2,33 @@
 
 namespace App\Http\Requests\Rooms;
 
-use App\Domain\Rooms\Channels\Channels;
 use Illuminate\Foundation\Http\FormRequest;
 use Illuminate\Http\Request;
-use Illuminate\Validation\Rule;
+use Illuminate\Routing\Router;
 
 /**
  * „Píšu sám“ (#180): text, který řemeslník zákazníkovi napsal, beze změny, a kanál, který
- * vybral (bez něj výchozí).
+ * vybral z nabídky místnosti (bez něj výchozí). Kanál mimo nabídku odmítne doména.
  */
 final class WriteRoomMessageRequest extends FormRequest
 {
-    /** Nejdelší text (moje volba, implementace #180). */
+    /** Jméno routy „Píšu sám“. */
+    public const string ROUTE = 'companies.rooms.messages.write';
+
+    /**
+     * Nejdelší text, horní mez API (rozhodnutí manažera k PR #463).
+     * TODO(#243): kolik znaků unese SMS, určí modul kanálu SMS podle operátora.
+     */
     public const int MAX_TEXT = 10000;
 
     /**
      * Je požadavek „Píšu sám“? Text se nemění ani o znak, takže nesmí projít ořezem mezer
-     * (`TrimStrings`). Ten běží před směrováním, proto se požadavek pozná podle cesty, ne routy.
+     * (`TrimStrings`). Ten běží před směrováním, proto se routa pozná podle jména a shody
+     * s požadavkem, ne podle opsané cesty.
      */
     public static function verbatim(Request $request): bool
     {
-        return $request->isMethod('POST') && $request->is('api/companies/*/rooms/*/messages');
+        return app(Router::class)->getRoutes()->getByName(self::ROUTE)?->matches($request) ?? false;
     }
 
     /** @return array<string, mixed> */
@@ -30,7 +36,7 @@ final class WriteRoomMessageRequest extends FormRequest
     {
         return [
             'text' => ['required', 'string', 'max:'.self::MAX_TEXT],
-            'channel' => ['sometimes', 'nullable', 'string', Rule::in(app(Channels::class)->names())],
+            'channel' => ['sometimes', 'nullable', 'string', 'max:32'],
         ];
     }
 

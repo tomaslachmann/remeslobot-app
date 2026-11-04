@@ -6,6 +6,7 @@ use App\Domain\Actions\Actions;
 use App\Domain\Actions\Actor;
 use App\Domain\Actions\Result;
 use App\Domain\Company\Company;
+use App\Domain\Rooms\AuthorKind;
 use App\Domain\Rooms\Outbound\AiDisclosure;
 use App\Domain\Rooms\Outbound\ApprovedReply;
 use App\Domain\Rooms\Outbound\OutboundMessage;
@@ -50,7 +51,8 @@ final class RecordingOutbound implements OutboundMessages
             : $message->content->text($message->persona);
 
         $reached = CompanyContext::run($message->companyId, fn () => app(RoomTimeline::class)->assistantReached($message->roomId, $message->channel));
-        $body = $reached ? $body : AiDisclosure::text($message->persona)." {$body}";
+        // Oznámení AI jen zprávě parťáka; text řemeslníka jde beze změny (kontrakt portu).
+        $body = $reached || $message->content->author() !== AuthorKind::Assistant ? $body : AiDisclosure::text($message->persona)." {$body}";
 
         return app(Actions::class)->run(
             $actor,

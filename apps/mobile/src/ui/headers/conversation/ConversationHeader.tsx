@@ -1,0 +1,33 @@
+import { StyleSheet, View } from 'react-native';
+import type { OrbState } from '../../identity/orb/orbStates';
+import { BaraPresence } from '../../identity/presence/BaraPresence';
+import { spacing } from '../../theme';
+import { HeaderPill, type HeaderPillAction } from '../pill/HeaderPill';
+
+type Props = {
+  /** Co Bára právě dělá; koule ho podtrhne a slovo ho řekne. */
+  baraState: OrbState;
+  /** Pilulka vpravo: Šuplík, nebo Zpět. */
+  action: HeaderPillAction;
+};
+
+/**
+ * Hlavička rozhovoru (návrh „Vstup a hlavička“): nahoře jen Bára a pilulka Šuplík nebo Zpět.
+ * Stojí nad aurou obrazovky, vlastní pozadí nemá. Bára je `BaraPresence` z #424, takže stav
+ * má vždy slovo (8b, pravidlo 3).
+ */
+export function ConversationHeader({ baraState, action }: Props) {
+  return (
+    <View style={styles.header}>
+      <View style={styles.bara}>
+        <BaraPresence state={baraState} />
+      </View>
+      <HeaderPill {...action} />
+    </View>
+  );
+}
+
+const styles = StyleSheet.create({
+  header: { flexDirection: 'row', alignItems: 'center', gap: spacing.sm, padding: spacing.sm },
+  bara: { flex: 1 },
+});

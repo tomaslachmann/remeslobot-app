@@ -41,7 +41,7 @@ export const typography = {
   note: { fontSize: 12, lineHeight: 16, fontWeight: '400' },
   /** Bubliny v místnosti (obrazovky 9a, 17a–c, 30d, 7d, 7i, 7j): 15. */
   message: { fontSize: 15, lineHeight: 21, fontWeight: '400' },
-  /** Text tiché varianty widgetu: 14. */
+  /** Menší běžný text: tichá varianta widgetu a věta pod nadpisem stránky Šuplíku, 14. */
   remark: { fontSize: 14, lineHeight: 20, fontWeight: '400' },
   /** Součet ve widgetu („15 130 Kč“): 20, extra tučně. */
   total: { fontSize: 20, lineHeight: 24, fontWeight: '800' },

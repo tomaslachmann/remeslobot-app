@@ -6,10 +6,11 @@ export { colors } from './colors/colors';
 export { emberPlaces, type EmberColor } from './colors/ember';
 export { gradientColorAt } from './colors/gradient';
 export { contrastRatio, minimumTextContrast } from './colors/contrast';
+export { listeningPaint } from './colors/listeningPaint';
 export type { ColorPair } from './colors/pair';
 export { personColor, personSoftFill } from './colors/people';
 export type { FillColor, LineColor, TextColor } from './colors/roles';
-export { shadows } from './colors/shadows';
+export { glyphShadow, shadows } from './colors/shadows';
 export { mixSkies } from './colors/skyMix';
 export type { Status } from './colors/status';
 export { placeholderColorProps, textColorStyle } from './colors/textColorStyle';
@@ -18,18 +19,22 @@ export { opacity } from './opacity';
 export { radii } from './radii';
 export {
   badgeSizes,
+  barSizes,
   bubbleSizes,
   checkboxSizes,
   choiceSizes,
   codeSizes,
   controlSizes,
+  detailHeaderSizes,
   fieldSizes,
+  headerPillSizes,
   iconButtonSizes,
   identitySizes,
   minimumTouchTarget,
   orbSizes,
   outlineWidths,
   progressSizes,
+  sheetSizes,
   stripSizes,
   switchSizes,
   touchTarget,

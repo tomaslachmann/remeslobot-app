@@ -1199,7 +1199,7 @@
         "/companies/{company}/rooms/{room}/messages": {
             "get": {
                 "operationId": "companies.rooms.messages",
-                "description": "Bez `before_id` p\u0159ijde nejnov\u011bj\u0161\u00edch `limit` zpr\u00e1v (v\u00fdchoz\u00ed 50, nejv\u00fd\u0161 100); star\u0161\u00ed na\u010dte\ndal\u0161\u00ed \u010dten\u00ed s `before_id` prvn\u00ed vr\u00e1cen\u00e9 zpr\u00e1vy. S `job_id` jsou to jen zpr\u00e1vy kapitoly t\u00e9\nzak\u00e1zky; zak\u00e1zka, kter\u00e1 do m\u00edstnosti nepat\u0159\u00ed, je 404. Odchoz\u00ed zpr\u00e1va, kter\u00e1 k z\u00e1kazn\u00edkovi\nnedo\u0161la a nedojde (vr\u00e1cen\u00e1, sta\u017een\u00e1, neodeslan\u00e1), v historii nen\u00ed.",
+                "description": "Bez `before_id` p\u0159ijde nejnov\u011bj\u0161\u00edch `limit` zpr\u00e1v (v\u00fdchoz\u00ed 50, nejv\u00fd\u0161 100); star\u0161\u00ed na\u010dte\ndal\u0161\u00ed \u010dten\u00ed s `before_id` prvn\u00ed vr\u00e1cen\u00e9 zpr\u00e1vy. S `job_id` jsou to jen zpr\u00e1vy kapitoly t\u00e9\nzak\u00e1zky. Zak\u00e1zka, kter\u00e1 do m\u00edstnosti nepat\u0159\u00ed, i `before_id` zpr\u00e1vy odjinud jsou 404.\nOdchoz\u00ed zpr\u00e1va nese sv\u016fj stav (`status`): nedoru\u010den\u00e1 a sta\u017een\u00e1 v historii jsou, a\u0165\n\u0159emesln\u00edk v\u00ed, co k z\u00e1kazn\u00edkovi nedo\u0161lo; zpr\u00e1vu, kterou s\u00e1m vr\u00e1til, historie nem\u00e1.",
                 "summary": "Historie m\u00edstnosti od nejstar\u0161\u00ed zpr\u00e1vy, nap\u0159\u00ed\u010d zak\u00e1zkami a kan\u00e1ly",
                 "tags": [
                     "Room"
@@ -2506,6 +2506,24 @@
                             "null"
                         ]
                     },
+                    "status": {
+                        "type": [
+                            "string",
+                            "null"
+                        ],
+                        "enum": [
+                            "queued",
+                            "undone",
+                            "dispatching",
+                            "sent",
+                            "unknown",
+                            "delivered",
+                            "read",
+                            "failed",
+                            "withdrawn",
+                            null
+                        ]
+                    },
                     "created_at": {
                         "type": "string"
                     }
@@ -2518,6 +2536,7 @@
                     "channel",
                     "body",
                     "job_id",
+                    "status",
                     "created_at"
                 ],
                 "title": "RoomMessageResource"
@@ -2557,11 +2576,18 @@
                                     "string",
                                     "null"
                                 ]
+                            },
+                            "initial": {
+                                "type": [
+                                    "string",
+                                    "null"
+                                ]
                             }
                         },
                         "required": [
                             "id",
-                            "name"
+                            "name",
+                            "initial"
                         ]
                     },
                     "jobs": {

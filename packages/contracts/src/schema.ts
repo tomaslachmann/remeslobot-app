@@ -438,8 +438,9 @@ export interface paths {
          * Historie místnosti od nejstarší zprávy, napříč zakázkami a kanály
          * @description Bez `before_id` přijde nejnovějších `limit` zpráv (výchozí 50, nejvýš 100); starší načte
          *     další čtení s `before_id` první vrácené zprávy. S `job_id` jsou to jen zprávy kapitoly té
-         *     zakázky; zakázka, která do místnosti nepatří, je 404. Odchozí zpráva, která k zákazníkovi
-         *     nedošla a nedojde (vrácená, stažená, neodeslaná), v historii není.
+         *     zakázky. Zakázka, která do místnosti nepatří, i `before_id` zprávy odjinud jsou 404.
+         *     Odchozí zpráva nese svůj stav (`status`): nedoručená a stažená v historii jsou, ať
+         *     řemeslník ví, co k zákazníkovi nedošlo; zprávu, kterou sám vrátil, historie nemá.
          */
         get: operations["companies.rooms.messages"];
         put?: never;
@@ -822,6 +823,8 @@ export interface components {
             channel: string;
             body: string;
             job_id: string | null;
+            /** @enum {string|null} */
+            status: "queued" | "undone" | "dispatching" | "sent" | "unknown" | "delivered" | "read" | "failed" | "withdrawn" | null;
             created_at: string;
         };
         /** RoomMessagesResource */
@@ -834,6 +837,7 @@ export interface components {
             person: {
                 id: string;
                 name: string | null;
+                initial: string | null;
             } | null;
             jobs: components["schemas"]["RoomJobResource"][];
         };

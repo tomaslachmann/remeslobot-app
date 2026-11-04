@@ -1,7 +1,9 @@
 <?php
 
 use App\Domain\Company\Company;
+use App\Domain\People\Person;
 use App\Domain\Rooms\Outbound\Windows\Company\CompanyWindow;
+use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Str;
 use Illuminate\Testing\TestResponse;
 use Symfony\Component\HttpFoundation\Response;
@@ -14,8 +16,9 @@ use Tests\Support\Rooms;
 use Tests\TestCase;
 
 /*
- * Historie místnosti v aplikaci (#183) přes API: u každé zprávy autor a kanál, zúžení na zakázku,
- * stránkování do minulosti a oddělení firem (firma A s ID firmy B dostane 404, ADR 0038).
+ * Historie místnosti v aplikaci (#183) přes API: u každé zprávy autor, kanál a stav odchozí
+ * zprávy, zúžení na zakázku, stránkování do minulosti a oddělení firem (firma A s ID firmy B
+ * dostane 404, ADR 0038; člen bez přiřazení taky).
  */
 
 /**
@@ -47,8 +50,12 @@ function roomHistoryOfHorakova(TestCase $test): array
     ['token' => $token, 'company' => $companyId] = CompanyDetailsApi::owner($test);
     $company = Firmy::find($companyId);
     $person = People::create($company, 'Jana Horáková', '+420 731 000 111');
-    $bathroom = Jobs::create($company, $person, 'Koupelna 2024');
+    // Podlaha vznikne dřív v ID, ale později v čase: pořadí zakázek je podle data, ne podle ID.
+    $test->travelTo('2026-03-02 10:00');
     $floor = Jobs::create($company, $person, 'Podlaha 2026');
+    $test->travelTo('2024-05-14 10:00');
+    $bathroom = Jobs::create($company, $person, 'Koupelna 2024');
+    $test->travelBack();
     $room = Rooms::sms($company, '+420 731 000 111', 'Na začátek.')->roomId;
 
     return ['token' => $token, 'company' => $company, 'room' => $room, 'person' => $person, 'floor' => $floor, 'bathroom' => $bathroom];
@@ -91,13 +98,18 @@ it('zúžení na zakázku vrátí jen zprávy její kapitoly', function () {
         ->and(array_column(roomHistory($this, $room, "?job_id={$room['bathroom']}")->json('messages'), 'job_id'))->toBe([$room['bathroom']]);
 });
 
-it('vrácená, stažená a neodeslaná zpráva v historii není, čekající ano', function () {
+it('nedoručená, stažená i čekající zpráva je v historii se stavem, vrácená ne', function () {
     $room = roomHistoryOfHorakova($this);
     foreach (['undone', 'withdrawn', 'failed', 'queued'] as $status) {
         roomHistoryMessage($room['company'], $room['room'], 'tradesman', 'sms', $status, status: $status);
     }
 
-    expect(array_column(roomHistory($this, $room)->json('messages'), 'body'))->toBe(['Na začátek.', 'queued']);
+    expect(array_map(fn (array $m) => [$m['body'], $m['status']], roomHistory($this, $room)->json('messages')))->toBe([
+        ['Na začátek.', null],
+        ['withdrawn', 'withdrawn'],
+        ['failed', 'failed'],
+        ['queued', 'queued'],
+    ]);
 });
 
 it('bez kurzoru vrátí nejnovější zprávy, starší dočte s before_id první z nich', function () {
@@ -118,7 +130,7 @@ it('místnost nese člověka a jeho zakázky od nejnovější', function () {
 
     $this->withToken($room['token'])->getJson("/api/companies/{$room['company']->id}/rooms/{$room['room']}")->assertOk()->assertExactJson([
         'id' => $room['room'],
-        'person' => ['id' => $room['person'], 'name' => 'Jana Horáková'],
+        'person' => ['id' => $room['person'], 'name' => 'Jana Horáková', 'initial' => 'H'],
         'jobs' => [['id' => $room['floor'], 'title' => 'Podlaha 2026'], ['id' => $room['bathroom'], 'title' => 'Koupelna 2024']],
     ]);
 });
@@ -139,6 +151,60 @@ it('zakázka jiného člověka do místnosti nepatří (404)', function () {
 
     roomHistory($this, $room, "?job_id={$other}")->assertNotFound();
 });
+
+it('zakázka jiného člověka, o které se v místnosti mluvilo, do místnosti patří', function () {
+    $room = roomHistoryOfHorakova($this);
+    $roof = Jobs::create($room['company'], People::create($room['company'], 'SVJ Lipová 12', '+420 777 123 456'), 'Střecha');
+    roomHistoryMessage($room['company'], $room['room'], 'customer', 'sms', 'Střecha za SVJ?', $roof, $room['person']);
+
+    $this->withToken($room['token'])->getJson("/api/companies/{$room['company']->id}/rooms/{$room['room']}")
+        ->assertJsonPath('jobs.0', ['id' => $roof, 'title' => 'Střecha']);
+    expect(array_column(roomHistory($this, $room, "?job_id={$roof}")->assertOk()->json('messages'), 'body'))->toBe(['Střecha za SVJ?']);
+});
+
+it('kurzor odjinud nebo neexistující je 404, ne prázdná stránka', function () {
+    $room = roomHistoryOfHorakova($this);
+    $elsewhere = Rooms::sms($room['company'], '+420 777 123 456', 'Jinde.')->roomId;
+    $foreignMessage = roomHistoryMessage($room['company'], $elsewhere, 'tradesman', 'sms', 'Jinde odpověď.');
+
+    roomHistory($this, $room, "?before_id={$foreignMessage}")->assertNotFound();
+    roomHistory($this, $room, '?before_id='.Str::uuid7())->assertNotFound();
+});
+
+it('člen firmy bez přiřazení místnost ani historii nevidí (404)', function () {
+    $room = roomHistoryOfHorakova($this);
+    ['token' => $memberToken, 'user' => $member] = CompanyDetailsApi::owner($this);
+    Firmy::clen($room['company'], $member, 'member');
+
+    $this->withToken($memberToken)->getJson("/api/companies/{$room['company']->id}/rooms/{$room['room']}")->assertNotFound();
+    roomHistory($this, ['token' => $memberToken, 'company' => $room['company'], 'room' => $room['room']])->assertNotFound();
+});
+
+it('počet dotazů nezávisí na počtu zpráv na stránce', function () {
+    $room = roomHistoryOfHorakova($this);
+    $queries = function () use ($room): int {
+        DB::flushQueryLog();
+        DB::enableQueryLog();
+        roomHistory($this, $room)->assertOk();
+
+        return count(DB::getQueryLog());
+    };
+    $one = $queries();
+    foreach (range(1, 3) as $n) {
+        roomHistoryMessage($room['company'], $room['room'], 'customer', 'sms', "dotaz {$n}", personId: $room['person']);
+    }
+
+    expect($queries())->toBe($one);
+});
+
+it('iniciála je první písmeno posledního slova jména, bez jména žádná', function (?string $name, ?string $initial) {
+    expect((new Person(['display_name' => $name]))->initial())->toBe($initial);
+})->with([
+    ['Jana Horáková', 'H'],
+    ['čeněk', 'Č'],
+    [null, null],
+    ['  ', null],
+]);
 
 it('firma A s ID místnosti nebo zakázky firmy B dostane 404', function () {
     $mine = roomHistoryOfHorakova($this);

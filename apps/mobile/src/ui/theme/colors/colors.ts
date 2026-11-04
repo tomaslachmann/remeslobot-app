@@ -1,5 +1,5 @@
 import { auraSkies } from './aura';
-import { baraColors, baraText, orbColors } from './bara';
+import { baraColors, orbColors } from './bara';
 import { baseFill, baseLine, baseText, disabledColors } from './base';
 import { progressColors } from './progress';
 import { lineColor } from './roles';
@@ -11,7 +11,7 @@ import { statusColors } from './status';
  * každá barva textu má v `textPairs` ověřený kontrast. Barvy lidí dává `personColor`.
  */
 export const colors = {
-  text: { ...baseText, ...baraText },
+  text: baseText,
   fill: baseFill,
   /** Okraje; `irreversible` je okraj pole s chybou v odstínu stavu Nevratné. */
   line: { ...baseLine, irreversible: lineColor(statusColors.irreversible.foreground) },

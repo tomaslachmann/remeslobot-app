@@ -1,6 +1,4 @@
 import { emberColor } from './ember';
-import { oklch, toHex } from './oklch';
-import { textColor } from './roles';
 
 /**
  * Bára (návrh 8a): do 5 % plochy, jediné teplé a syté místo, jen tam, kde je Bára přítomná.
@@ -9,11 +7,6 @@ import { textColor } from './roles';
 export const baraColors = {
   /** Žár: koule, poslech, čára „teď“. */
   ember: emberColor('#ff7a50'),
-} as const;
-
-export const baraText = {
-  /** Tmavý Žár: text „poslouchá“, „mluví“. */
-  emberDark: textColor(toHex(oklch(0.55, 0.16, 40))),
 } as const;
 
 /**

@@ -17,7 +17,6 @@ export function Palette() {
         <Swatch name="Měkký inkoust" swatch={colors.text.inkSoft} note="věta pod nadpisem" />
         <Swatch name="Šedá" swatch={colors.text.gray} note="popisky, nejsvětlejší text" />
         <Swatch name="Na inkoustu" swatch={colors.text.onInk} note="text primary" />
-        <Swatch name="Tmavý Žár" swatch={colors.text.emberDark} note="text „poslouchá“, „mluví“" />
       </Group>
       <Group title="Výplně" note="Základ: 80 % plochy. Tlačítka barvu nemají, primary je inkoust.">
         <Swatch name="Papír" swatch={colors.fill.paper} note="pozadí, karty" />

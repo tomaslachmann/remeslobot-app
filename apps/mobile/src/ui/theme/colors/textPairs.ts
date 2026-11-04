@@ -18,7 +18,6 @@ const textBackgrounds = {
   inkSoft: ['paper'],
   gray: ['paper', 'surfaceSoft'],
   onInk: ['ink', 'inkPressed'],
-  emberDark: ['paper'],
 } as const satisfies { readonly [Name in TextName]: readonly FillName[] };
 
 /**

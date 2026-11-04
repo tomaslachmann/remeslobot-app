@@ -1,7 +1,6 @@
 <?php
 
 use App\Domain\Ai\FakeModel;
-use App\Domain\Ai\Message;
 use App\Domain\Ai\ModelFailed;
 use App\Domain\Ai\Prompt;
 use App\Domain\Ai\Reply;
@@ -15,6 +14,7 @@ use App\Domain\Assistant\TurnFailed;
 use App\Domain\Company\Persona\AssistantGender;
 use App\Domain\Company\Persona\AssistantPersona;
 use App\Domain\Company\Persona\AssistantPersonas;
+use App\Domain\Company\Persona\TradesmanAddress;
 use App\Domain\Proposals\TurnKey;
 use App\Domain\Rooms\IncomingMessage;
 use App\Support\Tenancy\Connections;
@@ -78,7 +78,7 @@ it('parťák muž se představí svým jménem a mužským tvarem', function () 
     {
         public function of(string $companyId): AssistantPersona
         {
-            return new AssistantPersona('Karel', AssistantGender::Male);
+            return new AssistantPersona('Karel', AssistantGender::Male, TradesmanAddress::Informal);
         }
     });
     $a = Firmy::vytvor('Hájek instalatérství');
@@ -145,7 +145,7 @@ it('po pádu uprostřed nástrojů se model znovu nevolá: rozhovor se složí z
         ->and($continued->messages)->toHaveCount(3)
         ->and($continued->messages[0])->toEqual($first->messages[0])
         ->and($continued->messages[1]->toolCallIds())->toBe(['call_note', 'call_lookup'])
-        ->and($continued->messages[2])->toEqual(Message::toolResults(
+        ->and($continued->messages[2])->toEqual(Turns::toolResults(6,
             new ToolResult('call_note', 'Zapsáno: {"note":"Zavolat kvůli kotli"}'),
             new ToolResult('call_lookup', 'Stav: vše v pořádku.'),
         ))
@@ -233,7 +233,7 @@ it('režim registrovaný jen v testu jádro obslouží beze změny: jeho instruk
     expect(Turns::run($a, $room, AssistantMode::Tradesman))->toBeFalse();
     $prompt = $model->prompts()[0];
 
-    expect($prompt->stablePrefix[1]->text)->toBe('Testovací režim řemeslníka.')
+    expect($prompt->stablePrefix[1]->text)->toStartWith("Testovací režim řemeslníka.\n")
         ->and(array_map(fn ($tool) => $tool->name, $prompt->tools))->toBe(['ask_tradesman', 'lookup', 'write_note'])
         ->and($prompt->parallelToolCalls)->toBeTrue()
         ->and($prompt->purpose)->toBe(Prompt::PURPOSE_TURN)

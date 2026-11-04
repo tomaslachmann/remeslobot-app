@@ -2,7 +2,7 @@
 
 use App\Domain\Ai\FakeModel;
 use App\Domain\Ai\Reply;
-use App\Domain\Ai\ToolResult;
+use App\Domain\Assistant\Tools\ToolOutcome;
 use App\Domain\Assistant\TurnFailed;
 use App\Domain\Calendar\AppointmentState;
 use App\Domain\Jobs\Actions\OverrideJobStatus;
@@ -10,6 +10,7 @@ use App\Domain\Jobs\CloseReason;
 use App\Domain\Jobs\JobStatus;
 use Tests\Support\Appointments;
 use Tests\Support\Assistant\HoldTurns;
+use Tests\Support\Assistant\RecordingDecision;
 use Tests\Support\Assistant\Turns;
 use Tests\Support\CistaDatabaze;
 use Tests\Support\CompanyActions;
@@ -38,9 +39,10 @@ afterEach(fn () => HoldTurns::repair());
 
 /**
  * Tah s voláním `$input`, který spadne na rozbitém zápisu (`$table`, u kroků jen `$kind`), a jeho
- * obnova po opravě (a po `$meanwhile`); vrátí výsledek volání, který dostal model po obnově.
+ * obnova po opravě (a po `$meanwhile`); vrátí výstup volání z obnovy, se kterým výsledek pro model
+ * začíná.
  */
-function holdCrashed(Appointments $scene, array $input, string $table, ?string $kind = null, ?Closure $meanwhile = null): ToolResult
+function holdCrashed(Appointments $scene, array $input, string $table, ?string $kind = null, ?Closure $meanwhile = null): ToolOutcome
 {
     $room = HoldTurns::room($scene);
     $model = FakeModel::swap([HoldTurns::call($input), Reply::withText('Hotovo.')]);
@@ -51,9 +53,13 @@ function holdCrashed(Appointments $scene, array $input, string $table, ?string $
     if ($meanwhile !== null) {
         $meanwhile();
     }
+    RecordingDecision::forget();
     Turns::run($scene->company, $room);
+    $output = RecordingDecision::output('call_hold');
 
-    return HoldTurns::resultIn($model->prompts()[1]);
+    expect(array_last($model->prompts()[1]->messages)->content[0]->content)->toStartWith($output->text);
+
+    return $output;
 }
 
 it('obnovený tah po pádu před výsledkem nástroje nepodrží podruhé ani nezaloží druhou poptávku či otázku', function () {
@@ -77,7 +83,7 @@ it('s povolením: obnova po pádu před výsledkem vrátí domluvený termín, n
     [$enquiry] = HoldTurns::enquiries($scene);
 
     expect($result->isError)->toBeFalse()
-        ->and($result->content)->toStartWith('Termín je domluvený a řemeslník dostal zprávu.')
+        ->and($result->text)->toStartWith('Termín je domluvený a řemeslník dostal zprávu.')
         ->and(HoldTurns::facts($result))->toMatchArray(['state' => 'agreed', 'new_enquiry_job_id' => $enquiry->id])
         ->and(HoldTurns::facts($result))->not->toHaveKey('free_slots')
         ->and(HoldTurns::appointments($scene))->toHaveCount(1)
@@ -94,7 +100,7 @@ it('s povolením: obnova po pádu při zápisu zprávy řemeslníkovi zprávu do
     $result = holdCrashed($scene, HoldTurns::input(Appointments::slot('2026-11-11 09:00'), null, 'Zaměření koupelny'), 'proposals');
 
     expect($result->isError)->toBeFalse()
-        ->and($result->content)->toStartWith('Termín je domluvený a řemeslník dostal zprávu.')
+        ->and($result->text)->toStartWith('Termín je domluvený a řemeslník dostal zprávu.')
         ->and(HoldTurns::appointments($scene))->toHaveCount(1)
         ->and(HoldTurns::appointments($scene)[0]->state)->toBe(AppointmentState::Agreed)
         ->and(HoldTurns::enquiries($scene))->toHaveCount(1)
@@ -110,7 +116,7 @@ it('bez povolení: obnova po půlnoci (lhůta se posunula) vrátí podržený te
     $result = holdCrashed($scene, HoldTurns::input(Appointments::slot('2026-11-11 09:00'), null, 'Zaměření koupelny'), 'assistant_turn_steps', 'tool_result', fn () => test()->travelTo(Appointments::at('2026-11-10 00:30')));
 
     expect($result->isError)->toBeFalse()
-        ->and($result->content)->toStartWith('Termín je podržený a čeká na potvrzení řemeslníka do hold_expires_at.')
+        ->and($result->text)->toStartWith('Termín je podržený a čeká na potvrzení řemeslníka do hold_expires_at.')
         ->and(HoldTurns::appointments($scene))->toHaveCount(1)
         ->and(HoldTurns::appointments($scene)[0]->state)->toBe(AppointmentState::AwaitingTradesman)
         ->and(HoldTurns::appointments($scene)[0]->hold_expires_at?->eq(Appointments::at('2026-11-10 12:00')))->toBeTrue()
@@ -127,7 +133,7 @@ it('s povolením a otevřenou zakázkou: obnova po pádu zprávy vrátí termín
     $result = holdCrashed($scene, HoldTurns::input(Appointments::slot('2026-11-11 09:00'), $scene->jobId), 'proposals', meanwhile: fn () => $meanwhile($scene));
 
     expect($result->isError)->toBeFalse()
-        ->and($result->content)->toStartWith('Termín je domluvený a řemeslník dostal zprávu.')
+        ->and($result->text)->toStartWith('Termín je domluvený a řemeslník dostal zprávu.')
         ->and(HoldTurns::appointments($scene))->toHaveCount(1)
         ->and(HoldTurns::appointments($scene)[0]->state)->toBe(AppointmentState::Agreed)
         ->and(HoldTurns::otherProposals($scene))->toBe([['notice', 'Domluvila jsem termín středa 11. 11. v 9:00. Oblast termínů je povolená; když se ti nehodí, zruš ho.']])
@@ -147,8 +153,8 @@ it('obnova po pádu mezi poptávkou a podržením: rozhodne akce a model dostane
     [$enquiry] = HoldTurns::enquiries($scene);
 
     expect($result->isError)->toBeTrue()
-        ->and($result->content)->toStartWith('Termín se nepodržel: Takový čas se nenabízí')
-        ->and($result->content)->toContain('Poptávka zákazníka už vznikla (new_enquiry_job_id)')
+        ->and($result->text)->toStartWith('Termín se nepodržel: Takový čas se nenabízí')
+        ->and($result->text)->toContain('Poptávka zákazníka už vznikla (new_enquiry_job_id)')
         ->and(HoldTurns::facts($result)['new_enquiry_job_id'])->toBe($enquiry->id)
         ->and(HoldTurns::enquiries($scene))->toHaveCount(1)
         ->and(HoldTurns::appointments($scene))->toBe([]);
@@ -158,20 +164,20 @@ it('souběh po založení poptávky: model dostane její ID a další pokus v ta
     $scene = Appointments::scene();
     GrantedAreas::install(false);
     HoldTurns::timeTakenMeanwhile();
-    $model = FakeModel::swap([
+    FakeModel::swap([
         HoldTurns::call(HoldTurns::input(Appointments::slot('2026-11-11 09:00'), null, 'Zaměření koupelny')),
         HoldTurns::retry(fn (array $facts) => HoldTurns::input(Appointments::slot('2026-11-11 13:00'), $facts['new_enquiry_job_id'] ?? null, 'Zaměření koupelny'), fn () => HoldTurns::repair()),
         Reply::withText('Hotovo.'),
     ]);
 
     Turns::run($scene->company, HoldTurns::room($scene));
-    $refused = HoldTurns::resultIn($model->prompts()[1]);
+    $refused = RecordingDecision::output('call_hold');
     [$enquiry] = HoldTurns::enquiries($scene);
 
     expect($refused->isError)->toBeTrue()
-        ->and($refused->content)->toStartWith('Termín se nepodržel: Ten čas už je domluvený jinému termínu. Poptávka zákazníka už vznikla (new_enquiry_job_id)')
+        ->and($refused->text)->toStartWith('Termín se nepodržel: Ten čas už je domluvený jinému termínu. Poptávka zákazníka už vznikla (new_enquiry_job_id)')
         ->and(HoldTurns::facts($refused)['new_enquiry_job_id'])->toBe($enquiry->id)
-        ->and(HoldTurns::resultIn($model->prompts()[2])->isError)->toBeFalse()
+        ->and(RecordingDecision::output('call_hold_retry')->isError)->toBeFalse()
         ->and(HoldTurns::enquiries($scene))->toHaveCount(1)
         ->and(array_map(fn ($appointment) => $appointment->job_id, HoldTurns::appointments($scene)))->toBe([$enquiry->id])
         ->and(HoldTurns::questions($scene))->toBe(['appointment_request']);

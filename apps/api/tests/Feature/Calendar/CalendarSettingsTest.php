@@ -42,7 +42,7 @@ function bindCalendarSources(array $appointments = [], array $busy = [], array $
     {
         public function __construct(private array $items) {}
 
-        public function forWorker(string $workerUserId, TimeRange $range): array
+        public function forMembership(string $membershipId, TimeRange $range): array
         {
             return $this->items;
         }
@@ -51,7 +51,7 @@ function bindCalendarSources(array $appointments = [], array $busy = [], array $
     {
         public function __construct(private array $items) {}
 
-        public function forWorker(string $workerUserId, TimeRange $range): array
+        public function forMembership(string $membershipId, TimeRange $range): array
         {
             return $this->items;
         }
@@ -165,28 +165,28 @@ it('zdroje se dotazují na konkrétního člena v kontextu jeho firmy', function
     [$company] = Firmy::dve();
     $first = Firmy::user();
     $second = Firmy::user();
-    Firmy::clen($company, $first);
-    Firmy::clen($company, $second);
+    $firstMembership = Firmy::clen($company, $first);
+    $secondMembership = Firmy::clen($company, $second);
     app(Actions::class)->run(Actor::system($company->id), new SetCalendarSettings([1 => [['08:00', '10:00']]], 30, null));
     bindCalendarSources();
-    $source = new class($first->id) implements BusyTimeSource
+    $source = new class($firstMembership) implements BusyTimeSource
     {
         public array $calls = [];
 
         public function __construct(private string $first) {}
 
-        public function forWorker(string $workerUserId, TimeRange $range): array
+        public function forMembership(string $membershipId, TimeRange $range): array
         {
-            $this->calls[] = [$workerUserId, CompanyContext::active()];
+            $this->calls[] = [$membershipId, CompanyContext::active()];
 
-            return $workerUserId === $this->first ? [$range] : [];
+            return $membershipId === $this->first ? [$range] : [];
         }
     };
     app()->instance(BusyTimeSource::class, $source);
     $firstSnapshot = CompanyContext::run($company->id, fn () => app(CompanyCalendar::class)->snapshot($first->id, calendarSettingsRange()));
     $secondSnapshot = CompanyContext::run($company->id, fn () => app(CompanyCalendar::class)->snapshot($second->id, calendarSettingsRange()));
     expect($firstSnapshot->busyTimes)->toHaveCount(1)->and($secondSnapshot->busyTimes)->toBe([])
-        ->and($source->calls)->toBe([[$first->id, $company->id], [$second->id, $company->id]]);
+        ->and($source->calls)->toBe([[$firstMembership, $company->id], [$secondMembership, $company->id]]);
 });
 
 it('každý chybějící zdroj znemožní sestavení kalendáře', function (string $missing) {
@@ -203,8 +203,7 @@ it('každý chybějící zdroj znemožní sestavení kalendáře', function (str
 it('cizí členství nejde připojit k pracovní době jiné firmy', function () {
     [$a, $b] = Firmy::dve();
     $worker = Firmy::user();
-    Firmy::clen($a, $worker);
-    $membershipId = CompanyContext::run($a->id, fn () => DB::table('memberships')->where('user_id', $worker->id)->value('id'));
+    $membershipId = Firmy::clen($a, $worker);
     $insert = new VlozRadek('calendar_member_working_hours', [
         'id' => (string) Str::uuid7(),
         'company_id' => $b->id,
@@ -249,8 +248,7 @@ it('nastavení různých členů a firmy mají nezávislé verze', function () {
         ->and($reset->data['version'])->toBe(2)->and($stale->outcome)->toBe(Outcome::Conflict)
         ->and($again->data['version'])->toBe(3);
     $event = CompanyContext::run($company->id, fn () => DB::table('domain_events')->where('type', 'calendar.member_working_hours_changed')->orderBy('seq')->first());
-    $membershipId = CompanyContext::run($company->id, fn () => DB::table('memberships')->where('user_id', $first->id)->value('id'));
-    expect(json_decode($event->payload, true)['membership_id'])->toBe($membershipId);
+    expect(json_decode($event->payload, true)['membership_id'])->toBe(Firmy::membershipId($company, $first));
 });
 
 it('zdroje dostanou celé místní dny, aby okno přesahující dotaz nevynechalo obsazení', function () {
@@ -263,7 +261,7 @@ it('zdroje dostanou celé místní dny, aby okno přesahující dotaz nevynechal
     {
         public ?TimeRange $coverage = null;
 
-        public function forWorker(string $workerUserId, TimeRange $range): array
+        public function forMembership(string $membershipId, TimeRange $range): array
         {
             $this->coverage = $range;
 
@@ -299,4 +297,30 @@ it('neplatné ID člena odmítne i příkaz pro osobní pracovní dobu', functio
     [$company] = Firmy::dve();
     expect(fn () => app(Actions::class)->run(Actor::system($company->id), new SetMemberWorkingHours('abc', [], null)))
         ->toThrow(ModelNotFoundException::class);
+});
+
+it('zdroj nepřítomností dostane identitu členství téže firmy, ne uživatele', function () {
+    [$first, $second] = Firmy::dve();
+    $user = Firmy::memberOfBoth($first, $second);
+    foreach ([$first, $second] as $company) {
+        app(Actions::class)->run(Actor::system($company->id), new SetCalendarSettings([1 => [['08:00', '10:00']]], 30, null));
+    }
+    bindCalendarSources();
+    $source = new class implements AbsenceSource
+    {
+        public array $memberships = [];
+
+        public function forMembership(string $membershipId, TimeRange $range): array
+        {
+            $this->memberships[] = $membershipId;
+
+            return [];
+        }
+    };
+    app()->instance(AbsenceSource::class, $source);
+    foreach ([$first, $second] as $company) {
+        CompanyContext::run($company->id, fn () => app(CompanyCalendar::class)->snapshot($user->id, calendarSettingsRange()));
+    }
+    $ids = array_map(fn ($company) => Firmy::membershipId($company, $user), [$first, $second]);
+    expect($source->memberships)->toBe($ids)->and($ids[0])->not->toBe($ids[1]);
 });

@@ -1,5 +1,7 @@
-import { baraColors, baraText } from './bara';
+import { auraSkies } from './aura';
+import { baraColors, orbColors } from './bara';
 import { baseFill, baseLine, baseText, disabledColors } from './base';
+import { progressColors } from './progress';
 import { lineColor } from './roles';
 import { statusColors } from './status';
 
@@ -9,11 +11,16 @@ import { statusColors } from './status';
  * každá barva textu má v `textPairs` ověřený kontrast. Barvy lidí dává `personColor`.
  */
 export const colors = {
-  text: { ...baseText, ...baraText },
+  text: baseText,
   fill: baseFill,
   /** Okraje; `irreversible` je okraj pole s chybou v odstínu stavu Nevratné. */
   line: { ...baseLine, irreversible: lineColor(statusColors.irreversible.foreground) },
   disabled: disabledColors,
   bara: baraColors,
   status: statusColors,
+  /** Koule Báry; Žár a barvy koule jen v kouli a jejích stavech (#424). */
+  orb: orbColors,
+  /** Aura za Bárou podle denní doby (8c). */
+  aura: auraSkies,
+  progress: progressColors,
 } as const;

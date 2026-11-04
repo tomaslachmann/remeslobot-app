@@ -35,6 +35,14 @@ export const typography = {
   footnote: { fontSize: 13, lineHeight: 19, fontWeight: '400' },
   /** Odznak, „povinné“: 12, polotučně. */
   caption: { fontSize: 12, lineHeight: 16, fontWeight: '600' },
+  /** Iniciály v avataru 96: 37 přepočtené podle 72 → 28 (rozhodnutí zakladatele k #424). */
+  initialsLarge: { fontSize: 37, lineHeight: 41, fontWeight: '800' },
+  /** Iniciály v avataru 48: 17, tučně. */
+  initialsMedium: { fontSize: 17, lineHeight: 20, fontWeight: '700' },
+  /** Iniciály v avataru 40: 15, tučně. */
+  initialsSmall: { fontSize: 15, lineHeight: 18, fontWeight: '700' },
+  // TODO(#441): avatar 18 dokreslí návrh; zatím 7 přepočtené podle 40 → 15.
+  initialsTiny: { fontSize: 7, lineHeight: 9, fontWeight: '700' },
   /** Číslice v kódu z SMS: 24, tučně. */
   code: { fontSize: 24, lineHeight: 28, fontWeight: '700' },
 } as const satisfies Record<string, TextStyle>;

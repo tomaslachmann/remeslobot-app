@@ -20,7 +20,7 @@ const looks = Object.entries(buttonVariants).flatMap(([variant, { shape: _shape,
 
 it.each(looks)('tlačítko %s nemá Žár ani jinou barvu mimo inkoust, šedou a papír', (_name, look) => {
   expect(buttonBackgrounds).toContain(look.background);
-  expect([colors.bara.ember, colors.text.emberDark]).not.toContain(look.label);
+  expect(look.label).not.toBe(colors.bara.ember);
 });
 
 it('návrh má čtyři typy tlačítek a nevratnou akci jako odkaz', () => {

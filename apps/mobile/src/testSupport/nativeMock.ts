@@ -1,0 +1,90 @@
+import { createElement, type ReactNode } from 'react';
+
+/**
+ * Napodobený systém pro test komponent bez nativní části: „Omezit pohyb“ a jeho posluchači,
+ * ohlášení čtečky a animace, které právě běží (smyčky a jednorázové přechody).
+ */
+export const nativeSystem = {
+  reduceMotion: false,
+  listeners: [] as ((enabled: boolean) => void)[],
+  announcements: [] as string[],
+  loops: new Set<object>(),
+  timings: 0,
+};
+
+/** Výchozí stav systému před každým testem. */
+export function resetNativeSystem() {
+  Object.assign(nativeSystem, { reduceMotion: false, listeners: [], announcements: [], loops: new Set(), timings: 0 });
+}
+
+/** Zapne nebo vypne „Omezit pohyb“ za běhu, jako přepnutí v nastavení systému. */
+export function setReduceMotion(enabled: boolean) {
+  nativeSystem.reduceMotion = enabled;
+  nativeSystem.listeners.forEach((listener) => listener(enabled));
+}
+
+class Value {
+  constructor(public value: number) {}
+  setValue(value: number) {
+    this.value = value;
+  }
+  interpolate() {
+    return {};
+  }
+}
+
+type PressableProps = {
+  children?: ReactNode | ((state: { pressed: boolean }) => ReactNode);
+  style?: unknown;
+  [prop: string]: unknown;
+};
+
+/** `Pressable` jako hostitelský prvek: styl a obsah dané funkcí dostanou stav „nezmáčknuto“; klik je `props.onPress()`. */
+function Pressable({ children, style, ...props }: PressableProps) {
+  const idleState = { pressed: false };
+  return createElement('Pressable', { ...props, style: typeof style === 'function' ? style(idleState) : style }, typeof children === 'function' ? children(idleState) : children);
+}
+
+const idle = () => ({ start: () => undefined, stop: () => undefined });
+
+/**
+ * `react-native` pro `vi.mock`: prvky jsou hostitelské typy se jménem (`View`, `Text`),
+ * takže test čte jejich vlastnosti; systémové služby jdou přes `nativeSystem`.
+ */
+export const reactNativeMock = {
+  AccessibilityInfo: {
+    isReduceMotionEnabled: () => Promise.resolve(nativeSystem.reduceMotion),
+    addEventListener: (_event: string, listener: (enabled: boolean) => void) => {
+      nativeSystem.listeners.push(listener);
+      return { remove: () => nativeSystem.listeners.splice(nativeSystem.listeners.indexOf(listener), 1) };
+    },
+    announceForAccessibility: (message: string) => nativeSystem.announcements.push(message),
+  },
+  Animated: {
+    Value,
+    View: 'Animated.View',
+    timing: () => ({ start: () => (nativeSystem.timings += 1), stop: () => undefined }),
+    sequence: idle,
+    multiply: () => ({}),
+    loop: () => {
+      const loop = { start: () => nativeSystem.loops.add(loop), stop: () => nativeSystem.loops.delete(loop) };
+      return loop;
+    },
+  },
+  Easing: { linear: () => 0, ease: () => 0, inOut: () => () => 0, bezier: () => () => 0 },
+  Pressable,
+  StyleSheet: { create: <T,>(styles: T) => styles, absoluteFill: {} },
+  Text: 'Text',
+  TextInput: 'TextInput',
+  View: 'View',
+};
+
+const svgElement = (name: string) => (props: { children?: ReactNode }) => createElement(name, props);
+
+/** `react-native-svg` pro `vi.mock`: kresba koule jako hostitelské prvky. */
+export const svgMock = Object.fromEntries(
+  ['Svg', 'Circle', 'Defs', 'FeGaussianBlur', 'Filter', 'G', 'Path', 'RadialGradient', 'Stop'].map((name) => [name === 'Svg' ? 'default' : name, svgElement(name)]),
+);
+
+/** `ui/icon/Icon` pro `vi.mock`: ikona jako hostitelský prvek `Icon`, test čte její `name`. */
+export const iconMock = { Icon: (props: object) => createElement('Icon', props) };

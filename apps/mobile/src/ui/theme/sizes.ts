@@ -53,3 +53,15 @@ export const outlineWidths = { idle: 1, pressed: 2 } as const;
 
 /** Identita: koule Báry a avatary lidí 96 / 48 / 40 / 18. */
 export const identitySizes = { large: 96, medium: 48, small: 40, tiny: 18 } as const;
+
+/** Odznak: výška 26, okraj 10, mezera mezi ikonou a slovem 5, ikona 13. */
+export const badgeSizes = { height: 26, paddingHorizontal: 10, gap: 5, iconSize: 13 } as const;
+
+/** Proužek s informací: ikona 17. */
+export const stripSizes = { iconSize: 17 } as const;
+
+/** Průběh: tenký 4 se zaoblenou hotovou částí, dělený 10 s mezerou 2 mezi hotovou částí a zbytkem. */
+export const progressSizes = {
+  line: { height: 4, gap: 0, valueRadius: 2 },
+  split: { height: 10, gap: 2, valueRadius: 0 },
+} as const;

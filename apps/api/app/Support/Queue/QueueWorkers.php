@@ -49,6 +49,15 @@ final class QueueWorkers
         }
     }
 
+    /**
+     * Kanál, kterým databáze po commitu zařazení jobu probudí worker fronty `$queue` (#357,
+     * trigger `notify_insert` nad tabulkou fronty).
+     */
+    public function channel(string $queue): string
+    {
+        return Config::string('queue.connections.'.$this->connection().'.table').':'.$queue;
+    }
+
     public function retryAfter(): int
     {
         return Config::integer('queue.connections.'.$this->connection().'.retry_after');

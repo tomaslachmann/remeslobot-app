@@ -23,4 +23,10 @@ interface Transport extends Named
      * odešla, neodešla, nebo se to pořád neví.
      */
     public function lookup(OutgoingMessage $message): DispatchResult;
+
+    /**
+     * Má odeslání kam zprávu pro `$recipient` poslat (SMS: číslo člověka; výloha: zákazník
+     * v místnosti psal z výlohy)? Podle toho se kanál řemeslníkovi nabídne (#180).
+     */
+    public function reaches(Recipient $recipient): bool;
 }

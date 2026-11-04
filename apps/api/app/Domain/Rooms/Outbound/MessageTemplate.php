@@ -3,6 +3,7 @@
 namespace App\Domain\Rooms\Outbound;
 
 use App\Domain\Company\Persona\AssistantPersona;
+use App\Domain\Rooms\AuthorKind;
 use App\Domain\Rooms\Outbound\Windows\Company\CompanyWindow;
 use App\Support\Registry\Named;
 use Carbon\CarbonImmutable;
@@ -35,6 +36,12 @@ abstract readonly class MessageTemplate implements Named, OutboundContent
     public function partOfConversation(): bool
     {
         return false;
+    }
+
+    /** Šablonu posílá parťák. */
+    public function author(): AuthorKind
+    {
+        return AuthorKind::Assistant;
     }
 
     /** Výchozí šablona se drží okna firmy. */

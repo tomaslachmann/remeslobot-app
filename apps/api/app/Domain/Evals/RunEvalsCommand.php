@@ -2,6 +2,7 @@
 
 namespace App\Domain\Evals;
 
+use App\Domain\Ai\Calls\MicroUsd;
 use App\Domain\Evals\Cases\CaseLoader;
 use App\Domain\Evals\Running\CallLedger;
 use App\Domain\Evals\Running\Isolation\EvalDatabase;
@@ -67,7 +68,7 @@ final class RunEvalsCommand extends Command
         }
 
         $modelId = Config::string('ai.model');
-        $this->components->info(sprintf('Eval sada: %d případů × %d proti %s (%s)%s.', count($cases), $repeat, $modelId, Config::string('ai.driver'), $limit === null ? '' : ', měkký strop '.Money::usd($limit).' USD'));
+        $this->components->info(sprintf('Eval sada: %d případů × %d proti %s (%s)%s.', count($cases), $repeat, $modelId, Config::string('ai.driver'), $limit === null ? '' : ', měkký strop '.MicroUsd::format($limit).' USD'));
 
         $startedAt = now()->toIso8601String();
         $report = $isolation->during(fn () => $runner->run($cases, $repeat, new CallLedger($limit)));
@@ -103,7 +104,7 @@ final class RunEvalsCommand extends Command
                 $case['id'],
                 $case['pass_k'] === null ? 'nedoběhl' : ($case['pass_k'] ? 'ano' : 'ne'),
                 "{$case['passed_runs']}/{$case['runs']}",
-                $case['cost_microusd'] === null ? '?' : Money::usd($case['cost_microusd']),
+                $case['cost_microusd'] === null ? '?' : MicroUsd::format($case['cost_microusd']),
                 implode('; ', array_unique(array_merge(...array_column($case['results'], 'failures')))) ?: '',
             ], $report->cases()),
         );
@@ -111,7 +112,7 @@ final class RunEvalsCommand extends Command
         $this->line(sprintf(
             'pass^%d: %d z %d případů, pass@1: %s, utraceno %s USD.',
             $summary['k'], $summary['cases_pass_k'], $summary['cases'], $summary['pass_1'] ?? '–',
-            $report->spentMicroUsd === null ? '?' : Money::usd($report->spentMicroUsd),
+            $report->spentMicroUsd === null ? '?' : MicroUsd::format($report->spentMicroUsd),
         ));
 
         if ($report->stopped !== null) {
@@ -119,24 +120,42 @@ final class RunEvalsCommand extends Command
         }
     }
 
+    /**
+     * Report a vedle něj export volání modelu běhů (`*.model-calls.json`): v CI jdou oba do
+     * artefaktu `eval-report` se stejnou retencí. Databáze evalu po běhu v CI zmizí, export
+     * proto nese celý request i response.
+     */
     private function writeReport(SuiteReport $report, string $modelId, string $startedAt, ?int $limit): void
     {
         $dir = Config::string('ai.evals.reports');
         File::ensureDirectoryExists($dir);
-        $file = $dir.'/'.now()->format('Ymd-His').'-'.Str::slug($modelId).'.json';
+        $name = now()->format('Ymd-His').'-'.Str::slug($modelId);
+        [$file, $calls] = ["{$dir}/{$name}.json", "{$name}.model-calls.json"];
 
-        File::put($file, json_encode([
+        File::put($file, self::json([
             'model' => $modelId,
             'driver' => Config::string('ai.driver'),
             'started_at' => $startedAt,
             'repeat' => $report->repeat,
             'max_cost_microusd' => $limit,
             'stopped' => $report->stopped,
+            'interrupted' => $report->interrupted(),
             'spent_microusd' => $report->spentMicroUsd,
+            'model_calls_file' => $calls,
             'summary' => $report->summary(),
             'cases' => $report->cases(),
-        ], JSON_PRETTY_PRINT | JSON_UNESCAPED_UNICODE | JSON_UNESCAPED_SLASHES | JSON_THROW_ON_ERROR)."\n");
+        ]));
+        File::put("{$dir}/{$calls}", self::json(['report' => basename($file), 'model' => $modelId, 'runs' => $report->calls]));
         $this->line("Report: {$file}");
+        $this->line("Volání modelu: {$dir}/{$calls}");
+    }
+
+    /**
+     * @param  array<string, mixed>  $data
+     */
+    private static function json(array $data): string
+    {
+        return json_encode($data, JSON_PRETTY_PRINT | JSON_UNESCAPED_UNICODE | JSON_UNESCAPED_SLASHES | JSON_THROW_ON_ERROR)."\n";
     }
 
     private function appendMarkdown(SuiteReport $report, string $modelId): void

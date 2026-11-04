@@ -98,5 +98,5 @@ jobs:
           name: eval-report
           path: apps/api/storage/app/evals/*.json
           if-no-files-found: ignore
-          # Report obsahuje text odpovědí modelu.
+          # Report i export volání modelu (*.model-calls.json) obsahují texty promptů a odpovědí modelu.
           retention-days: 7

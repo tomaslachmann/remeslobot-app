@@ -3,6 +3,7 @@
 namespace App\Domain\Ai\Internal\Recording;
 
 use App\Domain\Ai\Calls\CallMeasurement;
+use App\Domain\Ai\Calls\CallRecord;
 use App\Domain\Ai\Canonical\Codec;
 use App\Domain\Ai\Prompt;
 use App\Support\Tenancy\CompanyContext;
@@ -18,7 +19,7 @@ use LogicException;
 use Throwable;
 
 /**
- * Záznam jednoho volání modelu. Vstup (`request`) a výstup (`response`) jsou v kanonickém formátu
+ * Záznam jednoho volání modelu (tvar sloupců {@see CallRecord}). Vstup (`request`) a výstup (`response`) jsou v kanonickém formátu
  * portu ({@see Codec}, s `format_version`), obrázky jen jako odkaz a otisk. Obsahuje osobní údaje, proto má krátkou
  * retenci (`retain_until`, nejvýš 30 dní, ADR 0040), maže se každou hodinu plánovaným `model:prune` a zaniká
  * s firmou. `created_at` i `retain_until` počítá databáze (trigger `model_calls_timestamps`)
@@ -89,28 +90,10 @@ final class ModelCall extends Model
     public static function record(?string $companyId, Prompt $prompt, CallMeasurement $call): string
     {
         try {
-            // I odpověď, která se nesmí použít: její tokeny a cena se utratily.
-            $reply = $call->received();
-            $usage = $call->usage();
+            $columns = CallRecord::columns($prompt, $call);
             $write = fn (): string => self::on(Connections::LOG)->create([
                 'company_id' => $companyId,
-                'purpose' => $prompt->purpose,
-                'provider' => $call->provider,
-                'model' => $call->model,
-                'status' => $call->failure() === null ? 'ok' : 'failed',
-                'stop_reason' => $reply?->stopReason->value,
-                'request' => Codec::toCanonical($prompt),
-                'response' => $reply === null ? null : Codec::toCanonical($reply),
-                'error' => $call->failure()?->getMessage(),
-                'input_tokens' => $usage->inputTokens ?? 0,
-                'output_tokens' => $usage->outputTokens ?? 0,
-                'cache_read_tokens' => $usage->cacheReadTokens ?? 0,
-                'cache_write_5m_tokens' => $usage->cacheWrite5mTokens ?? 0,
-                'cache_write_1h_tokens' => $usage->cacheWrite1hTokens ?? 0,
-                'cost_microusd' => $call->costMicroUsd,
-                'usage_state' => ($usage === null ? UsageState::Unknown : ($reply === null ? UsageState::Partial : UsageState::Complete))->value,
-                'latency_ms' => $call->latencyMs,
-                'first_text_ms' => $call->firstTextMs,
+                ...$columns,
                 'retention_days' => Config::integer('ai.calls.retention_days'),
             ])->id;
 

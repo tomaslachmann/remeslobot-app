@@ -2,6 +2,8 @@
 
 namespace App\Domain\Evals\Running;
 
+use App\Domain\Ai\Calls\MicroUsd;
+
 /**
  * Souhrn sady v Markdownu pro shrnutí běhu v CI (`$GITHUB_STEP_SUMMARY`): úspěšnost pass^k,
  * pass@1, útrata celé sady (i běhu, který přerušil rozpočet) a cena započtených běhů po
@@ -56,6 +58,6 @@ final class MarkdownSummary
 
     private static function cost(?int $microUsd): string
     {
-        return $microUsd === null ? '?' : Money::usd($microUsd);
+        return $microUsd === null ? '?' : MicroUsd::format($microUsd);
     }
 }

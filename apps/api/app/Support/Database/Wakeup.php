@@ -41,10 +41,12 @@ final class Wakeup
         }
 
         // Upozornění z doby před prvním LISTEN proces neuvidí; práci, kterou ohlásilo, dožene pojistka.
-        // Na kanálu, který sezení už poslouchá, LISTEN nic nedělá. Bez připraveného dotazu (PDO::exec):
-        // připravený by pdo_pgsql s libpq < 17 uvolnil dotazem DEALLOCATE (testy podle posledního
-        // dotazu v pg_stat_activity poznávají, že proces čeká). LISTEN parametry nebere: kanál jde
-        // do dotazu jako identifikátor v uvozovkách se zdvojenými uvozovkami uvnitř.
+        // Na kanálu, který sezení už poslouchá, LISTEN nic nedělá.
+        // LISTEN jde bez připraveného dotazu (PDO::exec): jeden dotaz bez prepare a DEALLOCATE, stejné
+        // chování na každé verzi libpq (pdo_pgsql s libpq < 17 připravený dotaz uvolňuje dalším dotazem
+        // DEALLOCATE). Poslední dotaz sezení před čekáním je tak vždy LISTEN; podle něj testy
+        // v pg_stat_activity poznají, že proces čeká. Parametry LISTEN nebere: kanál jde do dotazu jako
+        // identifikátor v uvozovkách se zdvojenými uvozovkami uvnitř.
         // @phpstan-ignore argument.type
         $connection->unprepared('listen "'.str_replace('"', '""', $channel).'"');
         $pdo = $connection->getPdo();

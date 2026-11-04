@@ -48,10 +48,11 @@ final class AresSubject
             dic: self::string($subject, $group ? 'dicSkDph' : 'dic'),
             vatPayer: $group || self::string($registrations, 'stavZdrojeDph') === self::ACTIVE,
             address: $seat === null ? null : self::address($seat),
-            // TODO(#208): text právní formy z číselníku ARES a obor (CZ-NACE nebo živnosti z RŽP).
             legalForm: self::string($subject, 'pravniForma'),
             establishedOn: self::string($subject, 'datumVzniku'),
             ceasedOn: self::string($subject, 'datumZaniku'),
+            legalFormName: AresCatalog::legalForm(self::string($subject, 'pravniForma')),
+            economicActivities: AresCatalog::activities($subject['czNace'] ?? null),
         );
     }
 

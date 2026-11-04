@@ -28,6 +28,8 @@ it('podle IČO převezme jméno, DIČ, plátcovství a sídlo po částech', fun
     $business = $lookup->matches[0];
     expect([$business->ico->value, $business->name, $business->dic, $business->vatPayer, $business->legalForm, $business->establishedOn, $business->ceasedOn])
         ->toBe(['08812349', 'Jan Zkušební', 'CZ7801011234', true, '101', '2014-03-01', null])
+        ->and($business->legalFormName)->toBe('Fyzická osoba podnikající dle živnostenského zákona')
+        ->and($business->economicActivities)->toBe([['code' => '43330', 'name' => 'Obkládání stěn a pokládání podlahových krytin']])
         ->and((array) $business->address)->toBe([
             'street' => 'Zkušební', 'buildingNumber' => '1522/53a', 'city' => 'Praha 6', 'postalCode' => '16200', 'country' => 'CZ',
         ]);
@@ -120,4 +122,20 @@ it('volá ARES s timeouty z konfigurace', function () {
 
     Http::assertSent(fn (Request $request) => $request->url() === ARES.'ekonomicke-subjekty/08812349' && $request->hasHeader('Accept', 'application/json'));
     Http::assertSentCount(1);
+});
+
+it('u neznámých kódů zachová kód a nevymýšlí název; chybějící obory jsou neznámé', function () {
+    $subject = aresFixture('subject-praha.json');
+    $subject['pravniForma'] = '999';
+    $subject['czNace'] = ['43330', '99999', '43330'];
+    $withoutActivities = $subject;
+    unset($withoutActivities['czNace']);
+    Http::fakeSequence(ARES.'*')->push($subject)->push($withoutActivities);
+    $business = app(AresRegister::class)->findByIco(Ico::parse('08812349'))->single();
+    expect($business->legalForm)->toBe('999')->and($business->legalFormName)->toBeNull()
+        ->and($business->economicActivities)->toBe([
+            ['code' => '43330', 'name' => 'Obkládání stěn a pokládání podlahových krytin'],
+            ['code' => '99999', 'name' => null],
+        ]);
+    expect(app(AresRegister::class)->findByIco(Ico::parse('08812349'))->single()->economicActivities)->toBeNull();
 });

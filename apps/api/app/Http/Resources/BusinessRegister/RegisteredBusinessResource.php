@@ -16,7 +16,7 @@ final class RegisteredBusinessResource extends JsonResource
 {
     public static $wrap = null;
 
-    /** @return array{ico: string, name: string, dic: string|null, vat_payer: bool, address: BusinessAddressResource|null, legal_form: string|null, established_on: string|null, ceased_on: string|null} */
+    /** @return array{ico: string, name: string, dic: string|null, vat_payer: bool, address: BusinessAddressResource|null, legal_form: string|null, legal_form_name: string|null, economic_activities: list<array{code: string, name: string|null}>|null, established_on: string|null, ceased_on: string|null} */
     public function toArray(Request $request): array
     {
         $business = $this->resource;
@@ -28,6 +28,8 @@ final class RegisteredBusinessResource extends JsonResource
             'vat_payer' => $business->vatPayer,
             'address' => $business->address === null ? null : new BusinessAddressResource($business->address),
             'legal_form' => $business->legalForm,
+            'legal_form_name' => $business->legalFormName,
+            'economic_activities' => $business->economicActivities,
             'established_on' => $business->establishedOn,
             'ceased_on' => $business->ceasedOn,
         ];

@@ -522,6 +522,11 @@ export interface components {
             ico: string | null;
             dic: string | null;
             vat_payer: boolean;
+            legal_form_name: string | null;
+            economic_activities: {
+                code: string;
+                name: string | null;
+            }[] | null;
             address: components["schemas"]["BusinessAddressResource"] | null;
             /** @enum {string|null} */
             source: "register" | "manual" | null;
@@ -708,6 +713,11 @@ export interface components {
             vat_payer: boolean;
             address: components["schemas"]["BusinessAddressResource"] | null;
             legal_form: string | null;
+            legal_form_name: string | null;
+            economic_activities: {
+                code: string;
+                name: string | null;
+            }[] | null;
             established_on: string | null;
             ceased_on: string | null;
         };

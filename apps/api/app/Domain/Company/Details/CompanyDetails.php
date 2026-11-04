@@ -12,6 +12,7 @@ use App\Domain\BusinessRegister\RegisteredBusiness;
  */
 final readonly class CompanyDetails
 {
+    /** @param list<array{code: string, name: string|null}>|null $economicActivities */
     private function __construct(
         public string $name,
         public ?Ico $ico,
@@ -19,12 +20,14 @@ final readonly class CompanyDetails
         public bool $vatPayer,
         public ?BusinessAddress $address,
         public DetailsSource $source,
+        public ?string $legalFormName = null,
+        public ?array $economicActivities = null,
     ) {}
 
     /** Subjekt z registru, jak ho řemeslník vybral. */
     public static function fromRegister(RegisteredBusiness $business): self
     {
-        return new self($business->name, $business->ico, $business->dic, $business->vatPayer, $business->address, DetailsSource::Register);
+        return new self($business->name, $business->ico, $business->dic, $business->vatPayer, $business->address, DetailsSource::Register, $business->legalFormName, $business->economicActivities);
     }
 
     /**

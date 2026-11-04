@@ -23,6 +23,8 @@ use LogicException;
  * @property string|null $ico
  * @property string|null $dic
  * @property bool $vat_payer
+ * @property string|null $legal_form_name
+ * @property list<array{code: string, name: string|null}>|null $economic_activities
  * @property string|null $address_street
  * @property string|null $address_building_number
  * @property string|null $address_city
@@ -91,6 +93,7 @@ final class Company extends Model
         return [
             'timezone' => TimezoneCast::class,
             'vat_payer' => 'boolean',
+            'economic_activities' => 'array',
             'mode' => CompanyMode::class,
             'details_source' => DetailsSource::class,
             'details_confirmed_at' => 'immutable_datetime',

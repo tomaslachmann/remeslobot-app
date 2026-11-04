@@ -30,6 +30,7 @@ final class Businesses
         return new RegisteredBusiness(
             Ico::parse(self::PRAHA), 'Jan Zkušební', 'CZ7801011234', true,
             new BusinessAddress('Zkušební', '1522/53a', 'Praha 6', '16200', 'CZ'), '101', '2014-03-01', null,
+            'Fyzická osoba podnikající dle živnostenského zákona', [['code' => '43330', 'name' => 'Obkládání stěn a pokládání podlahových krytin']],
         );
     }
 
@@ -39,6 +40,7 @@ final class Businesses
         return new RegisteredBusiness(
             Ico::parse(self::LHOTA), 'Jan Zkušební', null, false,
             new BusinessAddress('Lhota', '56', 'Lhota', '79852', 'CZ'), '101', '2009-05-12', null,
+            'Fyzická osoba podnikající dle živnostenského zákona', null,
         );
     }
 }

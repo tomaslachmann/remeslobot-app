@@ -1,0 +1,221 @@
+<?php
+
+namespace App\Domain\Assistant\Tools\HoldAppointment;
+
+use App\Domain\Actions\Actions;
+use App\Domain\Actions\Rejection;
+use App\Domain\Actions\Result;
+use App\Domain\Ai\Tool;
+use App\Domain\Ai\ToolCall;
+use App\Domain\Appointments\Actions\HoldAppointment;
+use App\Domain\Appointments\Appointment;
+use App\Domain\Appointments\Booking\AlternativeSlots;
+use App\Domain\Appointments\Booking\OfferedTimes;
+use App\Domain\Appointments\Kinds\AppointmentKinds;
+use App\Domain\Appointments\Limits\AssistantSurveysOnly\AssistantSurveysOnly;
+use App\Domain\Appointments\Parties\Parties;
+use App\Domain\Appointments\Questions\CollisionQuestions;
+use App\Domain\Assistant\AssistantMode;
+use App\Domain\Assistant\AssistantTurn;
+use App\Domain\Assistant\Tools\Deferral;
+use App\Domain\Assistant\Tools\ToolOutcome;
+use App\Domain\Assistant\Tools\ToolRun;
+use App\Domain\Assistant\Tools\TurnQuestion;
+use App\Domain\Assistant\Tools\TurnTool;
+use App\Domain\Calendar\AppointmentState;
+use App\Domain\Company\Company;
+use App\Domain\Company\Persona\AssistantPersonas;
+use App\Domain\Jobs\Actions\OpenEnquiry;
+use App\Domain\Jobs\Job;
+use App\Domain\Proposals\TurnKey;
+use App\Domain\Proposals\Types\Question\Contents\AppointmentRequest\RequestContent;
+use App\Domain\Rooms\RoomCustomer;
+use App\Support\Tenancy\CompanyContext;
+use Illuminate\Support\Str;
+use LogicException;
+
+/**
+ * Podržení termínu `hold_appointment(kind, parts, job_id, title)` v rozhovoru se zákazníkem
+ * (#345, rozhodnutí manažera G1, G2 a G5): jeden nástroj pro každý druh termínu z registru druhů,
+ * jádro se podle druhu nevětví (co parťák smí, říká modul druhu a pevná hranice).
+ *
+ * - Bez povolení oblasti se čas podrží hned jako termín čekající na řemeslníka s lhůtou z #27
+ *   a řemeslník dostane jedinou otázku (potvrdit / jiný čas / odmítnout, {@see RequestContent}),
+ *   žádný návrh „smím podržet?“. Nabízí se jen čas po lhůtě ({@see OfferedTimes}).
+ * - S povolením oblasti je termín rovnou domluvený a řemeslník dostane zprávu („proveď a oznam“).
+ * - Kryje-li se s jiným čekajícím termínem, čeká a řemeslník dostane jedinou otázku, otázku srážky
+ *   ({@see CollisionQuestions}, s povolením navíc zprávu); ta nahrazuje předání tahu (rozhodnutí
+ *   k PR #401, srážka termínu v tahu zákazníka).
+ * - Nepatří-li žádost k otevřené zakázce zákazníka (`job_id` null), založí poptávku zákazníka tahu
+ *   ({@see OpenEnquiry}); název je z argumentu, zákazník a subjekt vždy z tahu ({@see HoldScene}).
+ *   Poptávka a termín jsou dva agregáty, tedy dvě akce za sebou (ADR 0038); dřív, než poptávka
+ *   vznikne, nástroj čas ověří stejnou kontrolou jako akce, aby nezůstala poptávka bez termínu.
+ *
+ * Obnovené volání (stejný klíč) kontroly před akcemi neopakuje: akce, které už proběhly, vrátí
+ * původní výsledek ({@see Actions::completed()}) a otázka i zpráva řemeslníkovi mají vlastní klíče
+ * (review #401, B1). Když podržení po založení poptávky odmítne souběh, který kontrola předem
+ * nezná (`time_taken`), poptávka zůstane: poptávka a termín jsou dva agregáty a dvě akce (ADR 0038),
+ * takže založenou poptávku nejde vrátit spolu s termínem a zavřít ji by znamenalo vymyslet jí stav
+ * a důvod. Řemeslník ji uvidí v předání tahu (žádná otázka ho nenahradila). Model dostane
+ * `new_enquiry_job_id`, takže další pokus v tahu ji použije místo druhé poptávky; ke které zakázce
+ * žádost patří, posuzuje model (G5), kód to nehádá.
+ *
+ * Srážky a čas, který podržet nejde: nástroj vrátí modelu fakta s volnými časy po lhůtě
+ * ({@see AlternativeSlots}) a model je zákazníkovi nabídne; žádná nová pravidla (#345).
+ *
+ * TODO(#217): případ v eval sadě (trajektorie volání `hold_appointment`), až runner trajektorie umí;
+ * mimo jiné, že parťák termín podrží, i když instrukce zákaznického režimu říkají „Co není ve scénáři
+ * (cena, termín, sleva, reklamace, slib), předáš řemeslníkovi.“ (věta jde proti nástroji podržení;
+ * instrukce mění #404).
+ * TODO(#214): termín, který domluví parťák, zákazník zatím dostane jen přes předání řemeslníkovi.
+ */
+final readonly class HoldAppointmentTool implements TurnTool
+{
+    public const string NAME = 'hold_appointment';
+
+    /** Odmítnutí času, ke kterým model dostane volné časy, které nabídnout jde. */
+    private const array TIME_REFUSALS = ['before_hold_deadline', 'time_not_free', 'time_taken', 'invalid_length', 'invalid_times'];
+
+    public function __construct(
+        private TurnQuestion $question,
+        private AppointmentKinds $kinds,
+    ) {}
+
+    public function name(): string
+    {
+        return self::NAME;
+    }
+
+    public function definition(): Tool
+    {
+        $time = '{"type":"string","description":"ISO 8601 s posunem, např. 2026-11-10T09:00:00+01:00."}';
+        $schema = '{"type":"object","additionalProperties":false,"required":["kind","parts","job_id","title"],"properties":{'
+            .'"kind":{"type":"string","enum":'.json_encode($this->kinds->names(), JSON_THROW_ON_ERROR).',"description":"Druh termínu."},'
+            .'"parts":{"type":"array","description":"Části termínu po sobě; zaměření má jednu.","items":{"type":"object","additionalProperties":false,"required":["starts_at","ends_at"],"properties":{"starts_at":'.$time.',"ends_at":'.$time.'}}},'
+            .'"job_id":{"type":["string","null"],"description":"ID otevřené zakázky zákazníka z open_jobs (nebo new_enquiry_job_id z výsledku tohoto nástroje v tahu), ke které žádost patří; null = nová poptávka."},'
+            .'"title":{"type":["string","null"],"description":"Krátký název nové poptávky (co zákazník chce); u otevřené zakázky null."}'
+            .'}}';
+
+        return new Tool(self::NAME, 'Podrží zákazníkovi termín z kalendáře. Řemeslník ho potvrdí, nebo je rovnou domluvený, když to výsledek řekne.', $schema, strict: true);
+    }
+
+    public function riskType(): string
+    {
+        return HoldAppointment::class;
+    }
+
+    public function person(ToolCall $call, AssistantTurn $turn): ?string
+    {
+        $jobId = $call->input['job_id'] ?? null;
+
+        return CompanyContext::run($turn->companyId, fn () => is_string($jobId) && Str::isUuid($jobId)
+            ? (Job::query()->find($jobId)->customer_person_id ?? RoomCustomer::of($turn->subjectId))
+            : RoomCustomer::of($turn->subjectId));
+    }
+
+    public function defer(ToolCall $call, ToolRun $run): ?Deferral
+    {
+        return null;
+    }
+
+    public function modes(): array
+    {
+        return [AssistantMode::Customer, AssistantMode::Phone];
+    }
+
+    public function run(ToolCall $call, ToolRun $run): ToolOutcome
+    {
+        $request = HoldRequest::of($call->input);
+        if (is_string($request)) {
+            return ToolOutcome::error($request);
+        }
+        $actions = app(Actions::class);
+        $enquiry = $actions->completed($run->actor(), OpenEnquiry::class, TurnKey::enquiry($run->idempotencyKey));
+        $earlier = $actions->completed($run->actor(), HoldAppointment::class, $run->idempotencyKey);
+        if ($earlier !== null) {
+            // Obnovené volání (review #401, B1): podržení už proběhlo a kontroly před ním by narazily
+            // na ně samo (vlastní čas, posunutá lhůta). Původní výsledek; chybějící otázku i zprávu
+            // řemeslníkovi doplní jejich klíče.
+            return $this->held($call, $run, $earlier, $request, self::jobOf($enquiry));
+        }
+        $scene = CompanyContext::run($run->turn->companyId, fn () => HoldScene::of($run->turn, $request));
+        if (is_string($scene)) {
+            return ToolOutcome::error($scene);
+        }
+        $jobId = $scene->jobId;
+        if ($jobId === null) {
+            // Poptávku, kterou volání už založilo, kontrola před ní neopakuje (B1).
+            $enquiry ??= $this->openEnquiry($run, $scene, $request);
+            if ($enquiry instanceof ToolOutcome) {
+                return $enquiry;
+            }
+            $jobId = self::jobOf($enquiry) ?? throw new LogicException('Poptávka nevrátila ID zakázky.');
+        }
+        $hold = $actions->run($run->actor(), new HoldAppointment($jobId, $scene->workerUserId, $request->kind, $request->parts), $run->idempotencyKey);
+        $enquiryJobId = $scene->jobId === null ? $jobId : null;
+
+        return $hold->ok()
+            ? $this->held($call, $run, $hold, $request, $enquiryJobId)
+            : $this->refused($run, $hold->reason ?? '', $hold->rejectionCode('rejected'), $scene, $request, $hold, $enquiryJobId);
+    }
+
+    /**
+     * Založí poptávku zákazníka tahu, nebo vrátí, proč se nepodrží (G5): dřív, než poptávka vznikne,
+     * stejnou pevnou hranicí a kontrolou času jako akce sama. Po založení rozhoduje už jen akce.
+     */
+    private function openEnquiry(ToolRun $run, HoldScene $scene, HoldRequest $request): Result|ToolOutcome
+    {
+        $limit = app(AssistantSurveysOnly::class)->refusal($run->actor(), $request->kind);
+        if ($limit !== null) {
+            return ToolOutcome::error("Termín se nepodržel: {$limit}");
+        }
+        try {
+            CompanyContext::run($run->turn->companyId, fn () => app(OfferedTimes::class)->check(app(Parties::class)->of($run->actor()), $scene->workerUserId, $request->kind, $request->parts));
+        } catch (Rejection $rejection) {
+            return $this->refused($run, $rejection->getMessage(), $rejection->reasonCode, $scene, $request);
+        }
+        $enquiry = app(Actions::class)->run($run->actor(), new OpenEnquiry($scene->customerId, (string) $request->title, $scene->sourceChannel), TurnKey::enquiry($run->idempotencyKey));
+
+        return $enquiry->ok() ? $enquiry : ToolOutcome::fromAction($enquiry, "Poptávku nešlo založit, nic se nepodrželo: {$enquiry->reason}");
+    }
+
+    private static function jobOf(?Result $enquiry): ?string
+    {
+        $jobId = $enquiry?->data['job_id'] ?? null;
+
+        return is_string($jobId) ? $jobId : null;
+    }
+
+    private function refused(ToolRun $run, string $reason, string $code, HoldScene $scene, HoldRequest $request, ?Result $hold = null, ?string $enquiryJobId = null): ToolOutcome
+    {
+        $slots = in_array($code, self::TIME_REFUSALS, true)
+            ? CompanyContext::run($run->turn->companyId, fn () => app(AlternativeSlots::class)->of($scene->workerUserId, $request->kind, $request->parts[0]))
+            : [];
+
+        return new ToolOutcome(HoldTexts::refused($reason, $slots, $enquiryJobId), true, $hold?->invocationId);
+    }
+
+    /**
+     * Podržení, které prošlo (i obnovené): texty ze stavu termínu. Čeká-li na řemeslníka, dostane
+     * řemeslník jedinou otázku (G1): otázku k podržení, nebo u srážky otázku srážky, kterou založí
+     * konzument logu; tu výsledek nese jako otázku zajištěnou mimo tah, aby tah nepřidal předání
+     * (rozhodnutí k PR #401, srážka termínu v tahu zákazníka).
+     */
+    private function held(ToolCall $call, ToolRun $run, Result $hold, HoldRequest $request, ?string $enquiryJobId): ToolOutcome
+    {
+        $kept = HoldTexts::collidesWith($hold);
+        [$slots, $collision, $notice] = CompanyContext::run($run->turn->companyId, fn () => [
+            $kept === null ? [] : app(AlternativeSlots::class)->for(Appointment::query()->whereKey($hold->data['appointment_id'] ?? null)->firstOrFail()),
+            $kept === null ? null : app(CollisionQuestions::class)->kind($kept),
+            HoldTexts::notice($hold, $request->parts[0]->start, Company::current()->timezone, $enquiryJobId, app(AssistantPersonas::class)->of($run->turn->companyId)->gender),
+        ]);
+        $text = HoldTexts::held($hold, $enquiryJobId, $slots);
+        if ($hold->data['state'] !== AppointmentState::AwaitingTradesman->value || $collision !== null) {
+            return new ToolOutcome($text, false, $hold->invocationId, notice: $notice, pendingQuestion: $collision);
+        }
+        $content = ['kind' => RequestContent::NAME, 'appointment_id' => $hold->data['appointment_id'], 'version' => $hold->data['version']];
+        $asked = $this->question->ask($call, $run, $content, $text, TurnKey::question($run->idempotencyKey));
+
+        return new ToolOutcome($asked->isError ? "{$text}\n{$asked->text}" : $text, false, $hold->invocationId, $asked->proposalId, $notice);
+    }
+}

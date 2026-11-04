@@ -5,14 +5,14 @@ namespace App\Domain\Appointments\Reminders;
 use App\Domain\Company\Persona\AssistantPersona;
 use App\Domain\Rooms\Outbound\MessageTemplate;
 use App\Domain\Rooms\Outbound\Windows\Weekends\WeekendWindow;
+use App\Support\Time\SpokenTime;
 use App\Support\Time\TimeRange;
 use App\Support\Time\Timezone;
 use Carbon\CarbonImmutable;
-use IntlDateFormatter;
 
 /**
  * Šablona připomínky termínu, který čeká na zákazníka (CONTEXT: Šablona zprávy): pevný text
- * z kódu, čas termínu vypíše ICU v češtině a v pásmu firmy („úterý 10. 11. v 10:00“).
+ * z kódu, čas termínu česky v pásmu firmy ({@see SpokenTime}, „úterý 10. 11. v 10:00“).
  *
  * Smí odejít i o víkendu v běžných denních hodinách (rozhodnutí zakladatele 3. 11. 2026: „podle
  * mě v normalnich hodinach o vikendu poslat pripominku je ok“) a platí do lhůty na potvrzení:
@@ -53,8 +53,8 @@ final readonly class ReminderTemplate extends MessageTemplate
 
     public function render(AssistantPersona $persona): string
     {
-        $formatter = new IntlDateFormatter('cs_CZ', IntlDateFormatter::NONE, IntlDateFormatter::NONE, $this->timezone->name, null, "EEEE d. M. 'v' H:mm");
+        $at = SpokenTime::of($this->during->start, $this->timezone);
 
-        return "Dobrý den, připomínám nabídnutý termín {$formatter->format($this->during->start->toDateTimeImmutable())}. Hodí se vám? Potvrďte ho prosím, ať ho můžu držet.";
+        return "Dobrý den, připomínám nabídnutý termín {$at}. Hodí se vám? Potvrďte ho prosím, ať ho můžu držet.";
     }
 }

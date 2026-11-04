@@ -57,6 +57,14 @@ final class ApprovedRiskTable
                 'parťák za uživatele' => $untilGranted,
                 'parťák v rozhovoru se zákazníkem' => $untilGranted,
             ],
+            // Podržení termínu (rozhodnutí manažera G1 k #345): v rozhovoru se zákazníkem bez povolení rovnou
+            // jako žádost, která čeká na řemeslníka (žádný návrh „smím podržet?“), s povolením rovnou
+            // domluvený a řemeslník dostane zprávu. Za uživatele jako závazek.
+            'request_until_granted' => [
+                ...$everyone(Verdict::Execute),
+                'parťák za uživatele' => $untilGranted,
+                'parťák v rozhovoru se zákazníkem' => [Verdict::Execute, Verdict::ExecuteAndNotify],
+            ],
             // Sleva, vlastní pravidla, samostatnost, přístupy: vždy návrh; zákazník nikdy.
             'always_confirm' => [
                 ...$everyone(Verdict::Execute),

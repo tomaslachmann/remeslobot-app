@@ -44,7 +44,7 @@ function whileSettingsChange(Company $company, string $script, array $args): Pro
         $owner->select('select pg_advisory_unlock(hashtextextended(?, 0))', [$key]);
     }
     $process->wait();
-    expect($process->isSuccessful())->toBeTrue($process->getErrorOutput());
+    expect($process->isSuccessful())->toBeTrue(AppProcess::output($process));
 
     return $process;
 }

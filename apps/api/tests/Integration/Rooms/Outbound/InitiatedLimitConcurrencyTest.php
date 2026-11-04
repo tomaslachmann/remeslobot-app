@@ -52,7 +52,7 @@ it('dvě souběžná převzetí nad posledním místem ve stropu: odejde jedna z
     }
     foreach ($processes as $process) {
         $process->wait();
-        expect($process->isSuccessful())->toBeTrue($process->getErrorOutput());
+        expect($process->isSuccessful())->toBeTrue(AppProcess::output($process));
     }
     $statuses = array_map(fn ($message) => Outbound::message($a, $message->id)->status?->value.':'.Outbound::message($a, $message->id)->status_reason, $racing);
     sort($statuses);

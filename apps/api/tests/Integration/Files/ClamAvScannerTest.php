@@ -32,16 +32,26 @@ const FAKE_CLAMD = <<<'PHP'
 function scanWithFakeClamd(string $contents): mixed
 {
     $process = AppProcess::start(FAKE_CLAMD);
-    $deadline = microtime(true) + 10;
-    while (($port = trim($process->getOutput())) === '' && microtime(true) < $deadline) {
-        usleep(20000);
-    }
-    config(['files.clamav.host' => '127.0.0.1', 'files.clamav.port' => (int) $port]);
+    // Port musí být celé číslo: PHP vypíše nezachycenou výjimku také na výstup a ta portem není.
+    $port = AppProcess::waitUntil(
+        fn () => filter_var($process->getOutput(), FILTER_VALIDATE_INT, ['options' => ['min_range' => 1]]),
+        [$process],
+        'Falešný clamd nevypsal port',
+    );
+    config(['files.clamav.host' => '127.0.0.1', 'files.clamav.port' => $port]);
     try {
-        return (new ClamAvScanner)->scan(FileFixtures::stream($contents));
-    } finally {
+        $verdict = (new ClamAvScanner)->scan(FileFixtures::stream($contents));
+    } catch (Throwable $e) {
+        // Hlavní zprávou zůstane chyba skeneru; výstup clamd za ní ukáže, jestli ji nezpůsobil
+        // jeho pád. Clamd, kterému skener nedokončil protokol, spadne taky, ale až druhotně.
         $process->wait();
+        throw new RuntimeException($e->getMessage()."\n".AppProcess::output($process), previous: $e);
     }
+    // Skener doběhl: spadne-li clamd přesto, test ukáže jeho výstup.
+    $process->wait();
+    expect($process->isSuccessful())->toBeTrue(AppProcess::output($process));
+
+    return $verdict;
 }
 
 it('pošle obsah příkazem INSTREAM po částech a pozná čistý i zavirovaný soubor', function () {

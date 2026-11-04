@@ -12,6 +12,7 @@ use App\Domain\Appointments\Actions\ReleaseLostHold;
 use App\Domain\Appointments\Actions\ReleaseOrphanedReschedule;
 use App\Domain\Appointments\Actions\RunAppointmentTimer;
 use App\Domain\Calendar\AppointmentState;
+use Carbon\CarbonImmutable;
 use Tests\Support\Appointments;
 use Tests\Support\CompanyActions;
 use Tests\Support\Risk\GateCeiling;
@@ -26,13 +27,14 @@ use Tests\Support\Risk\GrantedAreas;
 
 beforeEach(fn () => $this->travelTo(Appointments::at('2026-11-09 10:00')));
 
-it('podržení zaměření ve volném čase: bez povolení oblasti se neprovede (brána navrhne), s povolením je rovnou domluvené', function (bool $granted, Verdict $verdict, Outcome $outcome, array $events) {
+it('podržení zaměření ve volném čase: bez povolení oblasti se provede a čeká na řemeslníka, s povolením je rovnou domluvené', function (bool $granted, Verdict $verdict, Outcome $outcome, array $events) {
     $scene = Appointments::scene();
     GrantedAreas::install($granted, onlyFor: $scene->customerId);
 
     $hold = $scene->hold(GateCeiling::under($scene->assistant(), HoldAppointment::class, $scene->customerId), Appointments::slot('2026-11-11 09:00'));
 
-    // Proveď a oznam = provede se a řemeslník dostane zprávu z brány; navrhni = návrh čeká na řemeslníka.
+    // Proveď a oznam = provede se a řemeslník dostane zprávu z brány; bez povolení se provede rovnou
+    // jako žádost, která čeká na řemeslníka (rozhodnutí manažera G1 k #345: žádný návrh „smím podržet?“).
     expect(app(RiskPolicy::class)->decide($scene->assistant(), HoldAppointment::class, $scene->customerId)->verdict)->toBe($verdict)
         ->and($hold->outcome)->toBe($outcome)
         ->and(array_column($scene->events(), 'type'))->toBe($events);
@@ -41,11 +43,25 @@ it('podržení zaměření ve volném čase: bez povolení oblasti se neprovede 
         expect($scene->load(Appointments::id($hold))->state)->toBe(AppointmentState::Agreed)
             ->and($hold->data['state'])->toBe('agreed')
             ->and(Appointments::ok($scene->cancel($scene->tradesman(), Appointments::id($hold)))->data['state'])->toBe('cancelled');
+    } else {
+        expect($scene->load(Appointments::id($hold))->state)->toBe(AppointmentState::AwaitingTradesman)
+            ->and(CarbonImmutable::parse($hold->data['hold_expires_at'])->eq(Appointments::at('2026-11-10 12:00')))->toBeTrue();
     }
 })->with([
-    'bez povolení oblasti' => [false, Verdict::Propose, Outcome::Rejected, []],
+    'bez povolení oblasti' => [false, Verdict::Execute, Outcome::Ok, ['appointment.requested']],
     's povolením oblasti' => [true, Verdict::ExecuteAndNotify, Outcome::Ok, ['appointment.requested', 'appointment.agreed']],
 ]);
+
+it('pod stropem s povolením jiného typu bez vlastního povolení parťák nepodrží: nevznikne termín domluvený bez povolení', function () {
+    $scene = Appointments::scene();
+    GrantedAreas::install(true, onlyFor: $scene->customerId, onlyType: ConfirmAppointment::class);
+
+    // Review #348, kolo 2, L2: strana by z podržení pod stropem s povolením udělala domluvu.
+    $hold = $scene->hold(GateCeiling::under($scene->assistant(), ConfirmAppointment::class, $scene->customerId), Appointments::slot('2026-11-11 09:00'));
+
+    expect([$hold->outcome, $hold->data['code'] ?? null])->toBe([Outcome::Rejected, VerdictCeiling::ABOVE_CEILING])
+        ->and($scene->events('appointment.'))->toBe([]);
+});
 
 it('bez stropu (mimo bránu) podrží parťák zaměření jako dřív: čeká na řemeslníka', function () {
     $scene = Appointments::scene();

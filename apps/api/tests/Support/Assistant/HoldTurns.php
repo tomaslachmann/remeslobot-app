@@ -1,0 +1,155 @@
+<?php
+
+namespace Tests\Support\Assistant;
+
+use App\Domain\Ai\FakeModel;
+use App\Domain\Ai\Prompt;
+use App\Domain\Ai\Reply;
+use App\Domain\Ai\ToolResult;
+use App\Domain\Appointments\Appointment;
+use App\Domain\Assistant\Tools\HoldAppointment\HoldAppointmentTool;
+use App\Domain\Events\EventConsumers;
+use App\Domain\Jobs\Job;
+use App\Domain\Proposals\Proposal;
+use App\Domain\Rooms\Room;
+use App\Support\Tenancy\CompanyContext;
+use App\Support\Tenancy\Connections;
+use App\Support\Time\IsoTimeRange;
+use App\Support\Time\TimeRange;
+use Carbon\CarbonImmutable;
+use Closure;
+use Illuminate\Support\Facades\DB;
+use Tests\Support\Appointments;
+
+/**
+ * Harness pro testy nástroje podržení `hold_appointment` přes tah zákazníka (#345): vstup
+ * nástroje, tah s voláním, fakta z výsledku pro model a co v datech zůstalo.
+ */
+final class HoldTurns
+{
+    /**
+     * Vstup nástroje: termín druhu `$kind` v čase `$slot` (nebo částech po sobě) k zakázce `$jobId`
+     * (`null` = nová poptávka `$title`).
+     *
+     * @param  TimeRange|list<TimeRange>  $slot
+     * @return array<string, mixed>
+     */
+    public static function input(TimeRange|array $slot, ?string $jobId, ?string $title = null, string $kind = 'survey'): array
+    {
+        $parts = array_map(fn (TimeRange $part) => IsoTimeRange::toFields($part), is_array($slot) ? $slot : [$slot]);
+
+        return ['kind' => $kind, 'parts' => $parts, 'job_id' => $jobId, 'title' => $title];
+    }
+
+    /** Místnost zákazníka scény. */
+    public static function room(Appointments $scene): string
+    {
+        return (string) CompanyContext::run($scene->company->id, fn () => Room::query()->where('person_id', $scene->customerId)->value('id'));
+    }
+
+    /** Tah zákazníka, ve kterém model zavolá `hold_appointment` se vstupem `$input`; vrátí výsledek volání. */
+    public static function turn(Appointments $scene, array $input): ToolResult
+    {
+        $model = FakeModel::swap([self::call($input), Reply::withText('Hotovo.')]);
+        Turns::run($scene->company, self::room($scene));
+
+        return self::resultIn($model->prompts()[1]);
+    }
+
+    /** Odpověď modelu s voláním `hold_appointment`. */
+    public static function call(array $input, string $id = 'call_hold'): Reply
+    {
+        return Reply::withToolCall(HoldAppointmentTool::NAME, $input, id: $id);
+    }
+
+    /**
+     * Druhé volání v témž tahu, jehož vstup závisí na výsledku prvního (`$input` dostane fakta).
+     *
+     * @param  Closure(array<string, mixed>): array<string, mixed>  $input
+     * @return Closure(Prompt): Reply
+     */
+    public static function retry(Closure $input, ?Closure $before = null): Closure
+    {
+        return function (Prompt $prompt) use ($input, $before): Reply {
+            if ($before !== null) {
+                $before();
+            }
+
+            return self::call($input(self::facts(self::resultIn($prompt))), 'call_hold_retry');
+        };
+    }
+
+    /** Výsledek posledního volání nástroje v rozhovoru. */
+    public static function resultIn(Prompt $prompt): ToolResult
+    {
+        return $prompt->messages[array_key_last($prompt->messages)]->content[0];
+    }
+
+    /** Fakta z výsledku pro model (poslední řádek, JSON). @return array<string, mixed> */
+    public static function facts(ToolResult $result): array
+    {
+        $lines = explode("\n", $result->content);
+
+        return json_decode((string) end($lines), true, flags: JSON_THROW_ON_ERROR);
+    }
+
+    /** Volné časy z faktů jako lokální začátky. @return list<string> */
+    public static function freeSlots(ToolResult $result): array
+    {
+        return array_map(fn (array $slot) => CarbonImmutable::parse($slot['starts_at'])->setTimezone(Appointments::TIMEZONE)->format('Y-m-d H:i'), self::facts($result)['free_slots'] ?? []);
+    }
+
+    /** Termíny firmy scény od nejstaršího. @return list<Appointment> */
+    public static function appointments(Appointments $scene): array
+    {
+        return CompanyContext::run($scene->company->id, fn () => array_values(Appointment::query()->orderBy('created_at')->get()->all()));
+    }
+
+    /** Zakázky firmy kromě zakázky scény (poptávky z nástroje). @return list<Job> */
+    public static function enquiries(Appointments $scene): array
+    {
+        return CompanyContext::run($scene->company->id, fn () => array_values(Job::query()->whereKeyNot($scene->jobId)->orderBy('created_at')->get()->all()));
+    }
+
+    /** Všechny otázky firmy: druh obsahu. @return list<string> */
+    public static function questions(Appointments $scene): array
+    {
+        return CompanyContext::run($scene->company->id, fn () => Proposal::query()->where('type', 'question')->orderBy('created_at')->get()
+            ->map(fn (Proposal $proposal) => $proposal->payload['kind'])->all());
+    }
+
+    /** Návrhy firmy kromě otázek: druh a text zprávy. @return list<array{string, mixed}> */
+    public static function otherProposals(Appointments $scene): array
+    {
+        return CompanyContext::run($scene->company->id, fn () => Proposal::query()->where('type', '<>', 'question')->orderBy('created_at')->get()
+            ->map(fn (Proposal $proposal) => [$proposal->type, $proposal->payload['text'] ?? null])->all());
+    }
+
+    public static function consumers(): void
+    {
+        app(EventConsumers::class)->run();
+        app(EventConsumers::class)->run();
+    }
+
+    /**
+     * Souběh, který kontrola před poptávkou nezná: zápis částí termínu narazí na domluvený termín
+     * (`exclusion_violation`, akce ho vrátí jako `time_taken`), dokud {@see self::repair()}.
+     */
+    public static function timeTakenMeanwhile(): void
+    {
+        DB::connection(Connections::OWNER)->unprepared(<<<'SQL'
+            create or replace function test_time_taken() returns trigger language plpgsql as $$
+            begin
+                raise exception using errcode = 'exclusion_violation', message = 'Čas v testu mezitím dostal jiný termín.';
+            end
+            $$;
+            create trigger test_time_taken before insert on appointment_days for each row execute function test_time_taken();
+            SQL);
+    }
+
+    public static function repair(): void
+    {
+        DB::connection(Connections::OWNER)->unprepared('drop trigger if exists test_time_taken on appointment_days; drop function if exists test_time_taken();');
+        Turns::repairInserts();
+    }
+}

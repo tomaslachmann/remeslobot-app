@@ -38,7 +38,7 @@ function approvedActionClasses(): array
         'App\Domain\Appointments\Actions\ConfirmAppointment' => $untilGranted,
         'App\Domain\Appointments\Actions\DeclineAppointment' => $untilGranted,
         'App\Domain\Appointments\Actions\ExtendAppointmentHold' => $untilGranted,
-        'App\Domain\Appointments\Actions\HoldAppointment' => $untilGranted,
+        'App\Domain\Appointments\Actions\HoldAppointment' => ['request_until_granted'],
         'App\Domain\Appointments\Actions\ProposeAppointmentTime' => $untilGranted,
         'App\Domain\Appointments\Actions\ReleaseAppointment' => $untilGranted,
         'App\Domain\Appointments\Actions\ReleaseLostHold' => $untilGranted,
@@ -66,6 +66,8 @@ function approvedActionClasses(): array
         'App\Domain\Jobs\Actions\AddJobContact' => ['free_for_user'],
         'App\Domain\Jobs\Actions\AdvanceJobStatus' => $untilGranted,
         'App\Domain\Jobs\Actions\CreateJob' => ['free_for_user'],
+        // Poptávka z podržení termínu v rozhovoru se zákazníkem (rozhodnutí manažera G5 k #345).
+        'App\Domain\Jobs\Actions\OpenEnquiry' => $free,
         'App\Domain\Jobs\Actions\OverrideJobStatus' => $untilGranted,
         'App\Domain\Jobs\Actions\RemoveJobContact' => $untilGranted,
         'App\Domain\People\Actions\AddPersonIdentifier' => $people,

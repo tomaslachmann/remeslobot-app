@@ -9,6 +9,7 @@ use Illuminate\Support\Str;
 use Illuminate\Testing\TestResponse;
 use Symfony\Component\HttpFoundation\Response;
 use Tests\Support\BusinessRegister\CompanyDetailsApi;
+use Tests\Support\Http\IdempotencyKey;
 use Tests\Support\Users\ReadableDocuments;
 use Tests\TestCase;
 
@@ -33,7 +34,7 @@ it('odmítnutí s kódem vrátí 422 a nehlásí se', function (Closure $reject,
         'invalid_ico',
     ],
     'neznámé znění dokumentu (Rejection)' => [
-        fn (TestCase $test, string $token) => $test->withToken($token)->postJson('/api/me/document-views', ['hash' => hash('sha256', 'jiné znění')] + ReadableDocuments::privacyNotice()),
+        fn (TestCase $test, string $token) => $test->withToken($token)->postJson('/api/me/document-views', ['hash' => hash('sha256', 'jiné znění')] + ReadableDocuments::privacyNotice(), IdempotencyKey::header()),
         'unknown_document_text',
     ],
     'obsazené ID záznamu (Rejection)' => [

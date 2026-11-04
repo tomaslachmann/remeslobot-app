@@ -7,6 +7,7 @@ use Tests\Support\Actions\SetRawTimezone;
 use Tests\Support\BusinessRegister\CompanyDetailsApi;
 use Tests\Support\Conversations;
 use Tests\Support\Firmy;
+use Tests\Support\Http\IdempotencyKey;
 use Tests\Support\Kontrakt;
 use Tests\Support\Proposals;
 
@@ -26,7 +27,7 @@ beforeEach(function () {
 
 function markSeen(mixed $test, mixed $seq): TestResponse
 {
-    return $test->withToken($test->token)->putJson("/api/companies/{$test->company}/conversation/seen", ['seq' => $seq]);
+    return $test->withToken($test->token)->putJson("/api/companies/{$test->company}/conversation/seen", ['seq' => $seq], IdempotencyKey::header());
 }
 
 /** Řemeslník napíše zprávu (`seq` 1, není to věc) a vidí ji: Minule je 1. */

@@ -7,6 +7,7 @@ use Illuminate\Support\Str;
 use Illuminate\Validation\ValidationException;
 use Tests\Support\BusinessRegister\CompanyDetailsApi;
 use Tests\Support\Contract\RequestFields;
+use Tests\Support\Http\IdempotencyKey;
 
 /*
  * Texty validace (#355): mobil ukazuje `message` odmítnutí řemeslníkovi, takže `message`
@@ -33,7 +34,7 @@ it('vyžádání kódu bez čísla odmítne česky', function () {
 it('plátce DPH bez DIČ odmítne česky', function () {
     ['token' => $token, 'company' => $company] = CompanyDetailsApi::owner($this);
 
-    $this->withToken($token)->putJson("/api/companies/{$company}/details", ['name' => 'Jan', 'vat_payer' => true, 'version' => 1])
+    $this->withToken($token)->putJson("/api/companies/{$company}/details", ['name' => 'Jan', 'vat_payer' => true, 'version' => 1], IdempotencyKey::header())
         ->assertUnprocessable()->assertExactJson([
             'message' => 'Plátce DPH musí vyplnit DIČ.',
             'errors' => ['dic' => ['Plátce DPH musí vyplnit DIČ.']],

@@ -9,6 +9,7 @@ use App\Domain\Conversation\Conversation;
 use App\Domain\Conversation\ConversationEntry;
 use App\Domain\Conversation\Kinds\TextUser\TextUserKind;
 use App\Http\Controllers\Controller;
+use App\Http\Middleware\RequireIdempotencyKey;
 use App\Http\Requests\Conversation\ConversationDayRequest;
 use App\Http\Requests\Conversation\ConversationEntriesRequest;
 use App\Http\Requests\Conversation\MessageRequest;
@@ -60,7 +61,7 @@ final class ConversationController extends Controller
      */
     public function seen(SeenRequest $request, Conversation $conversation, string $company): ConversationSeenResource
     {
-        $result = $conversation->markSeen(Actor::tradesman($company, UserContext::active()), $request->seq());
+        $result = $conversation->markSeen(Actor::tradesman($company, UserContext::active()), $request->seq(), RequireIdempotencyKey::key($request));
         if (! $result->ok()) {
             throw ActionFailure::rejection($result);
         }

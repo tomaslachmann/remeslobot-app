@@ -1,4 +1,5 @@
 import { describe, expect, it } from 'vitest';
+import { requestKey } from '../api/idempotency/RequestKey';
 import { fakeServer, memoryStore } from '../testSupport/fakeServer';
 import { DeviceIdentity } from './DeviceIdentity';
 import { registerDevice } from './registerDevice';
@@ -18,9 +19,9 @@ describe('zařízení', () => {
     server.setToken('t-1');
     const identity = new DeviceIdentity(memoryStore({ 'device.id': 'device-1' }), () => 'x', 'ios');
 
-    expect(await registerDevice(server.api, identity, 'apns-token')).toBe(true);
+    expect(await registerDevice(server.api, identity, 'apns-token', requestKey(() => 'registration-key'))).toBe(true);
     expect(server.requests[0]).toMatchObject({ method: 'PUT', path: '/devices/device-1', body: { platform: 'ios', push_token: 'apns-token' } });
     expect(server.requests[0]?.headers.get('Authorization')).toBe('Bearer t-1');
-    expect(server.requests[0]?.headers.has('Idempotency-Key')).toBe(true);
+    expect(server.requests[0]?.headers.get('Idempotency-Key')).toBe('registration-key');
   });
 });

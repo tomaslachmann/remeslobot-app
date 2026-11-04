@@ -1,5 +1,6 @@
 import { useLocalSearchParams } from 'expo-router';
 import { useCallback } from 'react';
+import { requestKey } from '../../api/idempotency/RequestKey';
 import { DocumentScreen } from '../../consents/documents/DocumentScreen';
 import type { ReadableDocument } from '../../consents/RegistrationTexts';
 import { useServices } from '../../services/ServicesContext';
@@ -16,10 +17,14 @@ import { useReadableDocuments } from './useReadableDocuments';
  * zůstane na obrazovce a zapíše se při dalším otevření (nic se neodkládá, ADR 0043).
  */
 export function AccountDocumentScreen() {
-  const { api } = useServices();
+  const { api, newUuid } = useServices();
   const { name } = useLocalSearchParams<{ name: string }>();
   const { state, reload } = useReadableDocuments();
-  const record = useCallback((shown: ReadableDocument) => void recordDocumentView(api, shown).catch(() => false), [api]);
+  // Každé otevření je nový zápis s novým klíčem; nic se neopakuje samo.
+  const record = useCallback(
+    (shown: ReadableDocument) => void recordDocumentView(api, shown, requestKey(newUuid)).catch(() => false),
+    [api, newUuid],
+  );
 
   if (state.status === 'failed') {
     return (

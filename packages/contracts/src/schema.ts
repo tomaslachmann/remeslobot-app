@@ -56,7 +56,8 @@ export interface paths {
         /**
          * Potvrdí údaje firmy, které řemeslník řekl sám (nenašel se, nová živnost, registr neodpovídá)
          * @description IČO je nepovinné a registr se na ně neptá, ověří se jen tvar a kontrolní číslice.
-         *     Zastaralá verze je 409.
+         *     Zastaralá verze je 409. Opakování se stejným `Idempotency-Key` údaje znovu nezapíše
+         *     a vrátí aktuální údaje firmy, které mezitím mohl změnit jiný telefon.
          */
         put: operations["companies.details.update"];
         post?: never;
@@ -80,7 +81,9 @@ export interface paths {
          *     mimo transakci. Smí jen vlastník (`owner_required`, ověří se před dotazem do registru).
          *     Subjekt, který registr nevede, je odmítnutí `not_in_register`, zaniklý `business_ceased`
          *     a registr, který neodpovídá, `register_unavailable`: pak zbývají údaje řečené ručně.
-         *     Zastaralá verze je 409.
+         *     Zastaralá verze je 409. Opakování hotového požadavku se stejným `Idempotency-Key` (stejné
+         *     IČO a verze) se registru neptá a údaje znovu nezapíše; vrátí aktuální údaje firmy, které
+         *     mezitím mohl změnit jiný telefon.
          */
         put: operations["companies.details.from-register"];
         post?: never;
@@ -981,7 +984,10 @@ export interface operations {
     "companies.details.update": {
         parameters: {
             query?: never;
-            header?: never;
+            header: {
+                /** @description UUIDv7 z telefonu, stejný pro každé opakování téže akce. Opakovaný požadavek se stejným klíčem akci neprovede znovu a vrátí původní výsledek. */
+                "Idempotency-Key": string;
+            };
             path: {
                 company: string;
             };
@@ -1027,7 +1033,10 @@ export interface operations {
     "companies.details.from-register": {
         parameters: {
             query?: never;
-            header?: never;
+            header: {
+                /** @description UUIDv7 z telefonu, stejný pro každé opakování téže akce. Opakovaný požadavek se stejným klíčem akci neprovede znovu a vrátí původní výsledek. */
+                "Idempotency-Key": string;
+            };
             path: {
                 company: string;
             };
@@ -1167,7 +1176,10 @@ export interface operations {
     "companies.conversation.seen": {
         parameters: {
             query?: never;
-            header?: never;
+            header: {
+                /** @description UUIDv7 z telefonu, stejný pro každé opakování téže akce. Opakovaný požadavek se stejným klíčem akci neprovede znovu a vrátí původní výsledek. */
+                "Idempotency-Key": string;
+            };
             path: {
                 company: string;
             };
@@ -1204,7 +1216,10 @@ export interface operations {
     "devices.update": {
         parameters: {
             query?: never;
-            header?: never;
+            header: {
+                /** @description UUIDv7 z telefonu, stejný pro každé opakování téže akce. Opakovaný požadavek se stejným klíčem akci neprovede znovu a vrátí původní výsledek. */
+                "Idempotency-Key": string;
+            };
             path: {
                 device: string;
             };
@@ -1234,7 +1249,10 @@ export interface operations {
     "me.document-views": {
         parameters: {
             query?: never;
-            header?: never;
+            header: {
+                /** @description UUIDv7 z telefonu, stejný pro každé opakování téže akce. Opakovaný požadavek se stejným klíčem akci neprovede znovu a vrátí původní výsledek. */
+                "Idempotency-Key": string;
+            };
             path?: never;
             cookie?: never;
         };

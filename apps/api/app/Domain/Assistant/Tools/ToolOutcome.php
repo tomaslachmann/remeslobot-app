@@ -22,6 +22,13 @@ final readonly class ToolOutcome
          * „Domluvil jsem…“ smí jen domluvený termín).
          */
         public ?string $notice = null,
+        /**
+         * Druh obsahu otázky řemeslníkovi, kterou volání zajistilo, ale založí ji jiný modul mimo
+         * tah (otázku srážky konzument logu z události podržení). Tah podle ní pozná, že otázka
+         * předání nahradí, i když ještě nevznikla ({@see TurnQuestion::askedIn()}; rozhodnutí
+         * k PR #401, srážka termínu v tahu zákazníka). Krok s výsledkem ji nese.
+         */
+        public ?string $pendingQuestion = null,
     ) {}
 
     public static function error(string $text): self

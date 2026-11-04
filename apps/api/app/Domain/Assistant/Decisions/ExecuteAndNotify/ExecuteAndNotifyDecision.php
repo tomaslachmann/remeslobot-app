@@ -54,6 +54,6 @@ final readonly class ExecuteAndNotifyDecision implements GateDecision
         $result = $this->proposals->raise($run->actor(), $run->proposal($call, NoticeType::NAME, $subject, ['text' => $text], $key));
         $proposalId = RaisedProposal::require($result, "Zprávu řemeslníkovi o provedení ({$key})");
 
-        return new ToolOutcome($outcome->text, false, $outcome->actionInvocationId, $proposalId);
+        return new ToolOutcome($outcome->text, false, $outcome->actionInvocationId, $proposalId, pendingQuestion: $outcome->pendingQuestion);
     }
 }

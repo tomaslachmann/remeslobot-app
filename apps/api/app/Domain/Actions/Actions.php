@@ -64,6 +64,24 @@ final class Actions
         return CompanyContext::run($actor->companyId, $run);
     }
 
+    /**
+     * Úspěšný výsledek příkazu typu `$type`, který aktér se stejným klíčem už provedl, jak by ho
+     * vrátilo přehrání v {@see self::run()}, nebo `null`. Nic neprovede ani nezapíše. Pro volání,
+     * které před akcí kontroluje stav, jenž akce sama mění: obnovené volání kontrolu přeskočí
+     * a vrátí původní výsledek (nástroj podržení termínu, review #401, B1).
+     *
+     * @param  class-string<Action>  $type
+     */
+    public function completed(Actor $actor, string $type, string $idempotencyKey): ?Result
+    {
+        $read = fn () => InvocationLog::completed($actor, $type, $idempotencyKey);
+        if ($actor->companyId === null) {
+            return UserContext::run($actor->id ?? throw new \LogicException('Uživatelská akce potřebuje ID.'), $read);
+        }
+
+        return CompanyContext::run($actor->companyId, $read);
+    }
+
     private function execute(Actor $actor, Action $action, ?string $idempotencyKey, ?string $signature): Result
     {
         $createsOwner = $action instanceof CreatesOwner;

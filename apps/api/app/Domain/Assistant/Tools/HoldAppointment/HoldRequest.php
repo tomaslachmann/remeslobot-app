@@ -3,9 +3,8 @@
 namespace App\Domain\Assistant\Tools\HoldAppointment;
 
 use App\Domain\Calendar\AppointmentKind;
+use App\Support\Time\IsoTimeRange;
 use App\Support\Time\TimeRange;
-use Carbon\CarbonImmutable;
-use Throwable;
 
 /**
  * Vstup nástroje podržení, jak ho poslal model (schéma ověřil port, strict): druh termínu
@@ -53,25 +52,13 @@ final readonly class HoldRequest
         }
         $ranges = [];
         foreach ($parts as $part) {
-            $start = self::instant(is_array($part) ? $part['starts_at'] ?? null : null);
-            $end = self::instant(is_array($part) ? $part['ends_at'] ?? null : null);
-            if ($start === null || $end === null || $start >= $end) {
+            $range = IsoTimeRange::fromFields($part);
+            if ($range === null) {
                 return null;
             }
-            $ranges[] = new TimeRange($start, $end);
+            $ranges[] = $range;
         }
 
         return $ranges;
-    }
-
-    private static function instant(mixed $value): ?CarbonImmutable
-    {
-        try {
-            $instant = is_string($value) ? CarbonImmutable::createFromFormat(DATE_ATOM, $value) : null;
-        } catch (Throwable) {
-            return null;
-        }
-
-        return $instant instanceof CarbonImmutable ? $instant : null;
     }
 }

@@ -3,6 +3,7 @@
 namespace App\Domain\Assistant\Tools\HoldAppointment;
 
 use App\Domain\Actions\Result;
+use App\Support\Time\IsoTimeRange;
 use App\Support\Time\SpokenTime;
 use App\Support\Time\TimeRange;
 use App\Support\Time\Timezone;
@@ -35,6 +36,12 @@ final readonly class HoldTexts
 
     private const string FREE_SLOTS = ' Zákazníkovi můžeš nabídnout volné časy z free_slots; podrž až ten, který si vybere.';
 
+    /** Poptávka vznikla, ale termín k ní ne (souběh): další pokus k téže žádosti ji použije. */
+    private const string ENQUIRY_KEPT = ' Poptávka zákazníka už vznikla (new_enquiry_job_id); další podržení k téže žádosti pošli s job_id = new_enquiry_job_id, ne null.';
+
+    /** Zpráva řemeslníkovi, když nástroj k termínu založil novou poptávku (L5 z review #401). */
+    private const string ENQUIRY_NOTICE = ' K termínu jsem založil novou poptávku.';
+
     /**
      * Text pro model po podržení, které prošlo.
      *
@@ -55,28 +62,43 @@ final readonly class HoldTexts
     }
 
     /**
-     * Text pro model, když se nepodrželo (`$reason` z akce), s volnými časy, které jde nabídnout.
+     * Text pro model, když se nepodrželo (`$reason` z akce), s volnými časy, které jde nabídnout,
+     * a s poptávkou, kterou volání před podržením založilo (`$enquiryJobId`, review #401, L6).
      *
      * @param  list<TimeRange>  $freeSlots
      */
-    public static function refused(string $reason, array $freeSlots): string
+    public static function refused(string $reason, array $freeSlots, ?string $enquiryJobId = null): string
     {
-        return self::withFacts("Termín se nepodržel: {$reason}", $freeSlots, []);
+        $text = "Termín se nepodržel: {$reason}".($enquiryJobId === null ? '' : self::ENQUIRY_KEPT);
+
+        return self::withFacts($text, $freeSlots, $enquiryJobId === null ? [] : ['new_enquiry_job_id' => $enquiryJobId]);
     }
 
-    /** Zpráva řemeslníkovi o podržení, které prošlo (`$start` je začátek termínu). */
-    public static function notice(Result $hold, CarbonImmutable $start, Timezone $timezone): string
+    /**
+     * Zpráva řemeslníkovi o podržení, které prošlo (`$start` je začátek termínu); řekne i o nové
+     * poptávce, kterou volání založilo (`$enquiryJobId`).
+     */
+    public static function notice(Result $hold, CarbonImmutable $start, Timezone $timezone, ?string $enquiryJobId): string
     {
         $state = self::state($hold);
         $notice = self::STATE_NOTICE[$state] ?? throw new LogicException("Podržení skončilo ve stavu {$state}.");
 
-        return sprintf($notice, SpokenTime::of($start, $timezone)).(self::collides($hold) ? self::COLLISION_NOTICE : '');
+        return sprintf($notice, SpokenTime::of($start, $timezone))
+            .(self::collides($hold) ? self::COLLISION_NOTICE : '')
+            .($enquiryJobId === null ? '' : self::ENQUIRY_NOTICE);
     }
 
-    /** Kryje se podržení s jiným čekajícím termínem, o kterém rozhodne řemeslník otázkou srážky? */
-    public static function collides(Result $hold): bool
+    /** Jiný čekající termín, se kterým se podržení kryje a o kterém rozhodne řemeslník otázkou srážky. */
+    public static function collidesWith(Result $hold): ?string
     {
-        return is_string($hold->data['collides_with_appointment_id'] ?? null);
+        $kept = $hold->data['collides_with_appointment_id'] ?? null;
+
+        return is_string($kept) ? $kept : null;
+    }
+
+    private static function collides(Result $hold): bool
+    {
+        return self::collidesWith($hold) !== null;
     }
 
     private static function state(Result $hold): string
@@ -92,7 +114,7 @@ final readonly class HoldTexts
      */
     private static function withFacts(string $text, array $freeSlots, array $facts): string
     {
-        $slots = array_map(fn (TimeRange $slot) => ['starts_at' => $slot->start->toIso8601String(), 'ends_at' => $slot->end->toIso8601String()], $freeSlots);
+        $slots = array_map(fn (TimeRange $slot) => IsoTimeRange::toFields($slot), $freeSlots);
         if ($slots !== []) {
             $text .= self::FREE_SLOTS;
             $facts['free_slots'] = $slots;

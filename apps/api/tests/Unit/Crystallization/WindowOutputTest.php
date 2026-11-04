@@ -203,7 +203,7 @@ test('výstup mimo schéma druhu port odmítne: nové řádky termín nemá, vol
 });
 
 /*
- * Pořadí kontrol je v `changes` i `new_rows` stejné: nejdřív rozpor, pak druh a platnost hodnoty.
+ * Pořadí kontrol je v `changes`, `new_rows` i `questions` stejné: nejdřív rozpor, pak druh a platnost hodnoty.
  * Okno projde převodem i stabilizátorem a zahozené jsou jen jako `conflicting_entries`.
  */
 test('slot uvedený dvakrát je rozpor, i když jedna hodnota je cizího druhu nebo neplatná', function (array $output, string $slot) {
@@ -225,4 +225,12 @@ test('slot uvedený dvakrát je rozpor, i když jedna hodnota je cizího druhu n
         ['field' => 'item', 'value' => ['kind' => 'item', 'item_id' => '', 'said_name' => 'vinyl']],
         ['field' => 'item', 'value' => OUTPUT_VINYL],
     ]]]], RowSlot::newRowKey('t1', 'item')],
+    'cizí druh v možnostech questions' => [['questions' => [
+        ['slot' => 'who', 'question' => 'Komu?', 'options' => [numberValue(2)]],
+        ['slot' => 'who', 'question' => 'Novákovi?', 'options' => [OUTPUT_NOVAK]],
+    ]], 'who'],
+    'neplatná hodnota v možnostech questions' => [['questions' => [
+        ['slot' => 'who', 'question' => 'Komu?', 'options' => [['kind' => 'person', 'person_id' => '', 'said' => 'Novák']]],
+        ['slot' => 'who', 'question' => 'Novákovi?', 'options' => [OUTPUT_NOVAK]],
+    ]], 'who'],
 ]);

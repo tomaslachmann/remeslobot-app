@@ -1,5 +1,7 @@
 <?php
 
+use App\Domain\Crystallization\Sentences\SentenceKind;
+use App\Domain\Crystallization\Values\ValueKind;
 use Tests\Support\Arch\PhpFiles;
 use Tests\Support\Arch\RegistryModules;
 
@@ -53,62 +55,123 @@ function crystallizationBranches(string $code): array
 }
 
 /**
- * Podsložky registrů, ve kterých je modul (třída s `name()`): jen ty se smí větvit podle sebe.
- * Společný základ (`Sentences/Shared/`) a pravidla nad hodnotou se kontrolují jako jádro.
- *
- * @return list<string>
+ * Je soubor modul? Modul je jen instancovatelná třída, která implementuje rozhraní druhu věty
+ * nebo druhu hodnoty (registrují se pod `SENTENCE_KINDS` a `VALUE_KINDS`). Všechno ostatní,
+ * i pomocné třídy v podsložce modulu, společný základ a pravidla nad hodnotou, je jádro.
  */
-function crystallizationModuleDirs(): array
+function crystallizationIsModule(string $path): bool
 {
-    $dirs = [];
+    $class = PhpFiles::classOf($path);
 
-    foreach (CRYSTALLIZATION_REGISTRIES as $registry) {
-        foreach (array_keys(PhpFiles::under(CRYSTALLIZATION_DIR."/{$registry}")) as $path) {
-            $class = new ReflectionClass(PhpFiles::classOf($path));
-
-            if (dirname($path, 2) === CRYSTALLIZATION_DIR."/{$registry}" && $class->isInstantiable() && $class->hasMethod('name')) {
-                $dirs[] = dirname($path);
-            }
-        }
+    if (! class_exists($class)) {
+        return false;
     }
 
-    return array_values(array_unique($dirs));
+    $reflection = new ReflectionClass($class);
+
+    return $reflection->isInstantiable()
+        && ($reflection->implementsInterface(SentenceKind::class) || $reflection->implementsInterface(ValueKind::class));
 }
 
-test('společný základ druhů vět není modul: větvení v něm hlídá arch test jako v jádře', function () {
-    expect(crystallizationModuleDirs())->toContain(CRYSTALLIZATION_DIR.'/Sentences/Invoice', CRYSTALLIZATION_DIR.'/Values/Person')
-        ->not->toContain(CRYSTALLIZATION_DIR.'/Sentences/Shared');
-});
+/**
+ * Pole hodnot a řádků, která se jmenují stejně jako druh hodnoty nebo druh věty (`day`, `time`,
+ * `item`…).
+ * Jsou to klíče strukturovaných dat, ne větvení podle druhu; jiný literál v těchto souborech
+ * test dál chytí.
+ *
+ * @var array<string, list<string>>
+ */
+const CRYSTALLIZATION_FIELD_NAMES = [
+    'app/Domain/Crystallization/Rules/Time/AppointmentTime.php' => ['day', 'time'],
+    'app/Domain/Crystallization/Rules/Time/NightTimeRule.php' => ['time'],
+    'app/Domain/Crystallization/Sentences/Shared/SharedSlots.php' => ['item', 'unit', 'price'],
+];
 
-test('jádro krystalizace nezná jména druhů vět ani druhů hodnot, ta jsou jen v jejich podsložkách', function () {
-    $sentences = RegistryModules::names(CRYSTALLIZATION_DIR, ['Sentences']);
-    $values = RegistryModules::names(CRYSTALLIZATION_DIR, ['Values']);
-
-    expect($sentences)->toContain('invoice', 'item', 'appointment')
-        ->and($values)->toContain('person', 'new_person', 'item', 'free_item', 'number', 'unit', 'price', 'time', 'day', 'appointment_kind', 'text', 'clear')
-        ->and(RegistryModules::literalsInCore(CRYSTALLIZATION_DIR, CRYSTALLIZATION_REGISTRIES, [...$sentences, ...$values]))->toBe([]);
-});
-
-test('jádro krystalizace neodkazuje na třídy modulů, jen na jejich rozhraní a registry', function () {
-    expect(RegistryModules::moduleClassesInCore(CRYSTALLIZATION_DIR, CRYSTALLIZATION_REGISTRIES, ['CrystallizationServiceProvider.php']))->toBe([]);
-});
-
-test('jádro krystalizace se nevětví podle druhu věty ani druhu hodnoty', function () {
+/**
+ * Porušení v souborech jádra (cesta => kód): větvení podle druhu a jména druhů vět či hodnot.
+ *
+ * @param  array<string, string>  $files
+ * @param  list<string>  $sentences  jména druhů vět
+ * @param  list<string>  $values  jména druhů hodnot
+ * @return list<string> `soubor: pravidlo`
+ */
+function crystallizationCoreViolations(array $files, array $sentences, array $values): array
+{
     $violations = [];
 
-    $modules = crystallizationModuleDirs();
-
-    foreach (PhpFiles::under(CRYSTALLIZATION_DIR) as $path => $code) {
-        if (in_array(dirname($path), $modules, true)) {
+    foreach ($files as $path => $code) {
+        if (crystallizationIsModule($path)) {
             continue;
         }
 
         foreach (crystallizationBranches($code) as $rule) {
             $violations[] = "{$path}: {$rule}";
         }
+
+        foreach (array_diff(array_unique([...$sentences, ...$values]), CRYSTALLIZATION_FIELD_NAMES[$path] ?? []) as $name) {
+            if (str_contains($code, "'{$name}'") || str_contains($code, "\"{$name}\"")) {
+                $violations[] = "{$path}: {$name}";
+            }
+        }
     }
 
-    expect($violations)->toBe([]);
+    return $violations;
+}
+
+/** @return array{list<string>, list<string>} jména modulů druhů vět a druhů hodnot */
+function crystallizationNames(): array
+{
+    $names = [SentenceKind::class => [], ValueKind::class => []];
+
+    foreach (array_keys(PhpFiles::under(CRYSTALLIZATION_DIR)) as $path) {
+        if (crystallizationIsModule($path)) {
+            $module = (new ReflectionClass(PhpFiles::classOf($path)))->newInstanceWithoutConstructor();
+            $names[$module instanceof SentenceKind ? SentenceKind::class : ValueKind::class][] = $module->name();
+        }
+    }
+
+    return [$names[SentenceKind::class], $names[ValueKind::class]];
+}
+
+test('moduly jsou jen druhy vět a druhy hodnot; společný základ a pomocné třídy jsou jádro', function () {
+    expect(crystallizationIsModule(CRYSTALLIZATION_DIR.'/Sentences/Invoice/InvoiceSentence.php'))->toBeTrue()
+        ->and(crystallizationIsModule(CRYSTALLIZATION_DIR.'/Values/Person/PersonValue.php'))->toBeTrue()
+        ->and(crystallizationIsModule(CRYSTALLIZATION_DIR.'/Sentences/Shared/RuledSentence.php'))->toBeFalse()
+        ->and(crystallizationIsModule(CRYSTALLIZATION_DIR.'/Rules/Time/AppointmentTime.php'))->toBeFalse();
+});
+
+test('jádro krystalizace se nevětví podle druhu a nezná jména druhů vět ani druhů hodnot', function () {
+    [$sentences, $values] = crystallizationNames();
+
+    expect($sentences)->toContain('invoice', 'item', 'appointment')
+        ->and($values)->toContain('person', 'new_person', 'item', 'free_item', 'number', 'unit', 'price', 'time', 'day', 'appointment_kind', 'text', 'clear')
+        ->and(crystallizationCoreViolations(PhpFiles::under(CRYSTALLIZATION_DIR), $sentences, $values))->toBe([]);
+});
+
+test('pomocná třída s name() mimo registr modulem není a větvení v ní test chytí', function () {
+    [$sentences, $values] = crystallizationNames();
+    $probe = <<<'PHP'
+        <?php
+        namespace App\Domain\Crystallization\Sentences\Common;
+        final class KindSwitch
+        {
+            public function name(): string { return 'switch'; }
+            public function rows(\App\Domain\Crystallization\Sentences\SentenceKind $kind): bool
+            {
+                if ($kind->name() === 'invoice') { return true; }
+                return false;
+            }
+        }
+        PHP;
+
+    expect(crystallizationCoreViolations([CRYSTALLIZATION_DIR.'/Sentences/Common/KindSwitch.php' => $probe], $sentences, $values))->toBe([
+        CRYSTALLIZATION_DIR.'/Sentences/Common/KindSwitch.php: druh věty porovnaný s hodnotou',
+        CRYSTALLIZATION_DIR.'/Sentences/Common/KindSwitch.php: invoice',
+    ]);
+});
+
+test('jádro krystalizace neodkazuje na třídy modulů, jen na jejich rozhraní a registry', function () {
+    expect(RegistryModules::moduleClassesInCore(CRYSTALLIZATION_DIR, CRYSTALLIZATION_REGISTRIES, ['CrystallizationServiceProvider.php']))->toBe([]);
 });
 
 test('vzory větvení chytí větvení podle druhu', function (string $code) {
@@ -146,10 +209,7 @@ test('každý druh věty a druh hodnoty má vlastní podsložku', function () {
 
     foreach (CRYSTALLIZATION_REGISTRIES as $registry) {
         foreach (array_keys(PhpFiles::under(CRYSTALLIZATION_DIR."/{$registry}")) as $path) {
-            $class = new ReflectionClass(PhpFiles::classOf($path));
-            $direct = dirname($path) === CRYSTALLIZATION_DIR."/{$registry}";
-
-            if ($direct && $class->isInstantiable() && $class->hasMethod('name')) {
+            if (dirname($path) === CRYSTALLIZATION_DIR."/{$registry}" && crystallizationIsModule($path)) {
                 $loose[] = $path;
             }
         }

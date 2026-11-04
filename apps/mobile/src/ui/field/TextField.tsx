@@ -16,7 +16,7 @@ export function TextField({ label, onFocus, onBlur, ...input }: Props) {
       <Text style={styles.label}>{label}</Text>
       <TextInput
         accessibilityLabel={label}
-        placeholderTextColor={colors.gray}
+        placeholderTextColor={colors.text.gray}
         style={[styles.input, focused && styles.focused]}
         {...input}
         onFocus={(event) => {
@@ -34,16 +34,16 @@ export function TextField({ label, onFocus, onBlur, ...input }: Props) {
 
 const styles = StyleSheet.create({
   field: { gap: spacing.xs },
-  label: { ...typography.footnote, color: colors.gray },
+  label: { ...typography.footnote, color: colors.text.gray },
   input: {
     minHeight: fieldSizes.height,
     borderRadius: radii.field,
     borderWidth: fieldSizes.borderWidth,
-    borderColor: colors.controlLine,
+    borderColor: colors.line.control,
     paddingHorizontal: spacing.l,
-    fontSize: typography.body.fontSize,
-    fontWeight: '600',
-    color: colors.ink,
+    fontSize: typography.control.fontSize,
+    fontWeight: typography.control.fontWeight,
+    color: colors.text.ink,
   },
-  focused: { borderWidth: fieldSizes.focusedBorderWidth, borderColor: colors.ink },
+  focused: { borderWidth: fieldSizes.focusedBorderWidth, borderColor: colors.line.strong },
 });

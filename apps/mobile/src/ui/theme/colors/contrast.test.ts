@@ -1,19 +1,8 @@
 import { expect, it } from 'vitest';
-import { buttonVariants } from '../../button/buttonVariants';
+import { buttonTextPairs } from '../../button/buttonTextPairs';
+import { colors } from './colors';
 import { contrastRatio, minimumTextContrast } from './contrast';
-import { textPairs, type TextPair } from './textPairs';
-
-/**
- * Vypnuté tlačítko (#d6d6d6 s bílým textem, šedý text na #f7f7f7) kontrolu nemá: WCAG 1.4.3
- * neaktivní ovládací prvky z požadavku na kontrast vyjímá a návrh je tak kreslí.
- */
-const buttonPairs: TextPair[] = Object.entries(buttonVariants).flatMap(([variant, looks]) =>
-  (['idle', 'pressed'] as const).map((state) => ({
-    name: `tlačítko ${variant} (${state})`,
-    foreground: looks[state].label,
-    background: looks[state].background,
-  })),
-);
+import { textPairs } from './textPairs';
 
 it('výpočet kontrastu sedí s WCAG na krajních a známých hodnotách', () => {
   expect(contrastRatio('#000000', '#ffffff')).toBeCloseTo(21, 5);
@@ -22,8 +11,16 @@ it('výpočet kontrastu sedí s WCAG na krajních a známých hodnotách', () =>
   expect(contrastRatio('#ffffff', '#717171')).toBeCloseTo(4.88, 2);
 });
 
-it.each([...textPairs, ...buttonPairs].map((pair) => [pair.name, pair] as const))('%s má kontrast aspoň 4.5 : 1', (_name, pair) => {
+it.each([...textPairs, ...buttonTextPairs].map((pair) => [pair.name, pair] as const))('%s má kontrast aspoň 4.5 : 1', (_name, pair) => {
   expect(contrastRatio(pair.foreground, pair.background)).toBeGreaterThanOrEqual(minimumTextContrast);
+});
+
+it('každá barva textu má aspoň jeden ověřený podklad', () => {
+  const checked = new Set(textPairs.map((pair) => pair.foreground));
+
+  for (const [name, text] of Object.entries(colors.text)) {
+    expect(checked.has(text), `barva textu ${name} nemá podklad v textPairs`).toBe(true);
+  }
 });
 
 it('šedá je nejsvětlejší povolený text: světlejší šedá na papíru neprojde', () => {

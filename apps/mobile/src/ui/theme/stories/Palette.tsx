@@ -1,36 +1,43 @@
 import { ScrollView, StyleSheet, Text, View } from 'react-native';
 import { colors, radii, spacing, typography } from '..';
 import { peopleColors, peopleHues } from '../colors/people';
-import { statusColors, type Status } from '../colors/status';
+import type { Status } from '../colors/status';
 import { Group, Swatch } from './Swatch';
 
 /** Slovo ke stavu jen pro ukázku; stav má v aplikaci vždy slovo (8b, pravidlo 3). */
 const statusWords: Record<Status, string> = { attention: 'Pozor', done: 'Hotovo', irreversible: 'Nevratné' };
 
-/** Paleta po rolích jako v návrhu 8a: Základ, Bára, Lidé, Stavy. */
+/** Paleta po rolích: text, výplně, okraje, vypnuté, Bára, lidé a stavy (návrh 8a). */
 export function Palette() {
   return (
     <ScrollView contentContainerStyle={styles.page}>
-      <Group title="Základ" note="80 % plochy. Text, linky, plochy.">
-        <Swatch name="Inkoust" color={colors.ink} note="text, primary, ikony" />
-        <Swatch name="Šedá" color={colors.gray} note="popisky, nejsvětlejší text" />
-        <Swatch name="Linka" color={colors.line} note="oddělovače, okraje karet" />
-        <Swatch name="Plocha" color={colors.surface} note="secondary, štítky" />
-        <Swatch name="Papír" color={colors.paper} note="pozadí, karty" />
+      <Group title="Text" note="Jen tyto barvy smí mít text; každá má ověřený kontrast aspoň 4.5 : 1.">
+        <Swatch name="Inkoust" swatch={colors.text.ink} note="text, ikony" />
+        <Swatch name="Měkký inkoust" swatch={colors.text.inkSoft} note="věta pod nadpisem" />
+        <Swatch name="Šedá" swatch={colors.text.gray} note="popisky, nejsvětlejší text" />
+        <Swatch name="Na inkoustu" swatch={colors.text.onInk} note="text primary" />
+        <Swatch name="Tmavý Žár" swatch={colors.text.emberDark} note="text „poslouchá“, „mluví“" />
       </Group>
-      <Group title="Stavy ovládání" note="Odstíny Základu pro stisk, vypnutí a okraje.">
-        <Swatch name="Měkký inkoust" color={colors.inkSoft} note="věta pod nadpisem" />
-        <Swatch name="Inkoust při stisku" color={colors.inkPressed} />
-        <Swatch name="Plocha při stisku" color={colors.surfacePressed} />
-        <Swatch name="Měkká plocha" color={colors.surfaceSoft} note="vyplněné pole" />
-        <Swatch name="Okraj pole" color={colors.controlLine} />
-        <Swatch name="Okraj zaškrtávátka" color={colors.checkboxLine} />
-        <Swatch name="Vypnuté" color={colors.disabled} />
-        <Swatch name="Vypnutý text" color={colors.disabledText} />
+      <Group title="Výplně" note="Základ: 80 % plochy. Tlačítka barvu nemají, primary je inkoust.">
+        <Swatch name="Papír" swatch={colors.fill.paper} note="pozadí, karty" />
+        <Swatch name="Plocha" swatch={colors.fill.surface} note="secondary, štítky" />
+        <Swatch name="Plocha při stisku" swatch={colors.fill.surfacePressed} />
+        <Swatch name="Měkká plocha" swatch={colors.fill.surfaceSoft} note="vyplněné pole" />
+        <Swatch name="Inkoust" swatch={colors.fill.ink} note="primary" />
+        <Swatch name="Inkoust při stisku" swatch={colors.fill.inkPressed} />
+      </Group>
+      <Group title="Okraje" note="Nikdy text.">
+        <Swatch name="Linka" swatch={colors.line.divider} note="oddělovače, okraje karet" />
+        <Swatch name="Okraj pole" swatch={colors.line.control} />
+        <Swatch name="Okraj zaškrtávátka" swatch={colors.line.checkbox} />
+        <Swatch name="Silný okraj" swatch={colors.line.strong} note="aktivní pole" />
+      </Group>
+      <Group title="Vypnuté" note="Bez požadavku na kontrast (WCAG 1.4.3).">
+        <Swatch name="Vypnuté" swatch={colors.disabled.fill} />
+        <Swatch name="Vypnutý text" swatch={colors.disabled.text} />
       </Group>
       <Group title="Bára" note="Do 5 %. Žár nikdy na tlačítku ani na čísle.">
-        <Swatch name="Žár" color={colors.bara.ember} note="koule, poslech, čára „teď“" />
-        <Swatch name="Tmavý Žár" color={colors.bara.emberDark} note="text „poslouchá“, „mluví“" />
+        <Swatch name="Žár" swatch={colors.bara.ember} note="koule, poslech, čára „teď“" />
       </Group>
       <Group title="Lidé" note="Kolem 15 %. Šest chladných odstínů; text je tmavý odstín téže barvy.">
         <View style={styles.people}>
@@ -42,7 +49,7 @@ export function Palette() {
         </View>
       </Group>
       <Group title="Stavy" note="Tři. Vždy s textem, nikdy jen barvou.">
-        {Object.entries(statusColors).map(([status, color]) => (
+        {Object.entries(colors.status).map(([status, color]) => (
           <View key={status} style={[styles.status, { backgroundColor: color.background }]}>
             <Text style={[styles.statusWord, { color: color.foreground }]}>{statusWords[status as Status]}</Text>
             <Text style={styles.statusHex}>{`${color.foreground} na ${color.background}`}</Text>
@@ -60,5 +67,5 @@ const styles = StyleSheet.create({
   personHue: { ...typography.calloutStrong },
   status: { gap: spacing.xxs, paddingVertical: spacing.m, paddingHorizontal: spacing.ml, borderRadius: radii.field },
   statusWord: { ...typography.calloutStrong },
-  statusHex: { ...typography.footnote, color: colors.inkSoft },
+  statusHex: { ...typography.footnote, color: colors.text.inkSoft },
 });

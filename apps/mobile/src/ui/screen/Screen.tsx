@@ -55,12 +55,12 @@ export function Screen({ title, subtitle, heading = 'step', error, children, act
 }
 
 const styles = StyleSheet.create({
-  safe: { flex: 1, backgroundColor: colors.paper },
+  safe: { flex: 1, backgroundColor: colors.fill.paper },
   fill: { flex: 1 },
   content: { padding: spacing.screen, gap: spacing.xl },
   heading: { gap: spacing.s },
-  title: { color: colors.ink },
-  subtitle: { color: colors.inkSoft },
+  title: { color: colors.text.ink },
+  subtitle: { color: colors.text.inkSoft },
   error: { ...typography.callout, color: colors.status.irreversible.foreground },
   actions: { paddingHorizontal: spacing.screen, paddingBottom: spacing.m, paddingTop: spacing.s, gap: spacing.sm },
 });

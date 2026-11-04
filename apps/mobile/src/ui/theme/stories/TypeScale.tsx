@@ -21,6 +21,6 @@ export function TypeScale() {
 const styles = StyleSheet.create({
   page: { gap: spacing.xl, paddingBottom: spacing.xxl },
   row: { gap: spacing.xxs },
-  meta: { ...typography.footnote, color: colors.gray },
-  sample: { color: colors.ink },
+  meta: { ...typography.footnote, color: colors.text.gray },
+  sample: { color: colors.text.ink },
 });

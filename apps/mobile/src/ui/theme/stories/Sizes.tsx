@@ -41,11 +41,11 @@ export function Sizes() {
 
 const styles = StyleSheet.create({
   page: { paddingBottom: spacing.xxl },
-  control: { alignSelf: 'flex-start', justifyContent: 'center', borderRadius: radii.pill, backgroundColor: colors.ink },
-  controlLabel: { fontWeight: '600', color: colors.paper },
+  control: { alignSelf: 'flex-start', justifyContent: 'center', borderRadius: radii.pill, backgroundColor: colors.fill.ink },
+  controlLabel: { fontWeight: typography.control.fontWeight, color: colors.text.onInk },
   wrap: { flexDirection: 'row', flexWrap: 'wrap', gap: spacing.sm },
-  radius: { width: 96, height: 72, padding: spacing.s, justifyContent: 'flex-end', backgroundColor: colors.surface },
+  radius: { width: 96, height: 72, padding: spacing.s, justifyContent: 'flex-end', backgroundColor: colors.fill.surface },
   spaceRow: { flexDirection: 'row', alignItems: 'center', gap: spacing.m },
-  space: { height: spacing.l, backgroundColor: colors.ink },
-  meta: { ...typography.footnote, color: colors.gray },
+  space: { height: spacing.l, backgroundColor: colors.fill.ink },
+  meta: { ...typography.footnote, color: colors.text.gray },
 });

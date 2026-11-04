@@ -1,5 +1,5 @@
 import { Pressable, StyleSheet, Text, View } from 'react-native';
-import { checkboxSizes, colors, radii, spacing, touchTarget, typography } from '../theme';
+import { checkboxSizes, colors, opacity, radii, spacing, touchTarget, typography } from '../theme';
 
 type Props = { label: string; checked: boolean; disabled?: boolean; onToggle: () => void };
 
@@ -26,12 +26,12 @@ const styles = StyleSheet.create({
     height: checkboxSizes.box,
     borderRadius: radii.checkbox,
     borderWidth: checkboxSizes.borderWidth,
-    borderColor: colors.checkboxLine,
+    borderColor: colors.line.checkbox,
     alignItems: 'center',
     justifyContent: 'center',
   },
-  checked: { backgroundColor: colors.ink, borderColor: colors.ink },
-  tick: { color: colors.paper, fontSize: checkboxSizes.tick, fontWeight: '700' },
-  label: { ...typography.calloutStrong, flex: 1, color: colors.ink },
-  disabled: { opacity: 0.5 },
+  checked: { backgroundColor: colors.fill.ink, borderColor: colors.line.strong },
+  tick: { ...typography.tick, color: colors.text.onInk },
+  label: { ...typography.calloutStrong, flex: 1, color: colors.text.ink },
+  disabled: { opacity: opacity.disabled },
 });

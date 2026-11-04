@@ -7,13 +7,13 @@ export function Loading() {
   return (
     <SafeAreaView style={styles.safe}>
       <View style={styles.center}>
-        <ActivityIndicator accessibilityLabel="Načítám" color={colors.ink} size="large" />
+        <ActivityIndicator accessibilityLabel="Načítám" color={colors.text.ink} size="large" />
       </View>
     </SafeAreaView>
   );
 }
 
 const styles = StyleSheet.create({
-  safe: { flex: 1, backgroundColor: colors.paper },
+  safe: { flex: 1, backgroundColor: colors.fill.paper },
   center: { flex: 1, alignItems: 'center', justifyContent: 'center' },
 });

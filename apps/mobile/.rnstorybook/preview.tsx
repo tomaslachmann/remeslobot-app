@@ -17,7 +17,7 @@ const preview: Preview = {
 };
 
 const styles = StyleSheet.create({
-  canvas: { flex: 1, backgroundColor: colors.paper, padding: spacing.screen },
+  canvas: { flex: 1, backgroundColor: colors.fill.paper, padding: spacing.screen },
   fullscreen: { padding: 0 },
 });
 

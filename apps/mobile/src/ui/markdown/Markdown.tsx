@@ -16,9 +16,9 @@ export function Markdown({ content }: { content: string }) {
 }
 
 const markdownStyles: MarkedStyles = StyleSheet.create({
-  text: { ...typography.body, color: colors.ink },
-  h1: { ...typography.title, color: colors.ink },
-  h2: { ...typography.heading, color: colors.ink },
-  link: { color: colors.ink, textDecorationLine: 'underline' },
-  tableCell: { borderColor: colors.line },
+  text: { ...typography.body, color: colors.text.ink },
+  h1: { ...typography.title, color: colors.text.ink },
+  h2: { ...typography.heading, color: colors.text.ink },
+  link: { color: colors.text.ink, textDecorationLine: 'underline' },
+  tableCell: { borderColor: colors.line.divider },
 });

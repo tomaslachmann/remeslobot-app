@@ -18,16 +18,20 @@ export const typography = {
   heading: { fontSize: 24, lineHeight: 27, fontWeight: '800', letterSpacing: -0.48 },
   /** Úvodní věta pod nadpisem uvítání: 17. */
   lead: { fontSize: 17, lineHeight: 25, fontWeight: '400' },
-  /** Běžný text a hodnota v poli: 16. */
+  /** Běžný text: 16. */
   body: { fontSize: 16, lineHeight: 23, fontWeight: '400' },
   /** Věta pod nadpisem kroku, popis: 15. */
   callout: { fontSize: 15, lineHeight: 22, fontWeight: '400' },
+  /** Popisek tlačítka L (`controlSizes.L`) a hodnota v poli: 16, polotučně. */
+  control: { fontSize: 16, lineHeight: 20, fontWeight: '600' },
   /** Text volby a odkaz: 15, polotučně. */
   calloutStrong: { fontSize: 15, lineHeight: 20, fontWeight: '600' },
   /** Popisek pole, chyba pod polem, podrobnost: 13. */
   footnote: { fontSize: 13, lineHeight: 19, fontWeight: '400' },
   /** Odznak, „povinné“: 12, polotučně. */
   caption: { fontSize: 12, lineHeight: 16, fontWeight: '600' },
+  /** Fajfka v zaškrtávátku: 16, tučně. */
+  tick: { fontSize: 16, lineHeight: 20, fontWeight: '700' },
 } as const satisfies Record<string, TextStyle>;
 
 export type TypographyRole = keyof typeof typography;

@@ -98,4 +98,4 @@ export function ConsentsScreen() {
   );
 }
 
-const styles = StyleSheet.create({ notice: { ...typography.callout, color: colors.gray } });
+const styles = StyleSheet.create({ notice: { ...typography.callout, color: colors.text.gray } });

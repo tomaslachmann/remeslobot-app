@@ -1,12 +1,9 @@
 import { ScrollView, StyleSheet, Text, View } from 'react-native';
 import { colors, contrastRatio, radii, spacing, typography } from '..';
-import { buttonVariants } from '../../button/buttonVariants';
+import { buttonTextPairs } from '../../button/buttonTextPairs';
 import { textPairs } from '../colors/textPairs';
 
-const pairs = [
-  ...textPairs,
-  ...Object.entries(buttonVariants).map(([variant, looks]) => ({ name: `tlačítko ${variant}`, foreground: looks.idle.label, background: looks.idle.background })),
-];
+const pairs = [...textPairs, ...buttonTextPairs];
 
 /** Každá dovolená dvojice text/podklad s kontrastem; test hlídá aspoň 4.5 : 1. */
 export function Contrast() {
@@ -31,7 +28,7 @@ const styles = StyleSheet.create({
     padding: spacing.m,
     borderRadius: radii.field,
     borderWidth: 1,
-    borderColor: colors.line,
+    borderColor: colors.line.divider,
   },
   label: { ...typography.callout, flex: 1 },
   ratio: { ...typography.calloutStrong },

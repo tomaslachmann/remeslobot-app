@@ -1,4 +1,5 @@
-import { oklch, toHex, type Oklch } from './oklch';
+import { oklch } from './oklch';
+import { toColorPair, type ColorPair, type TonePair } from './pair';
 
 /**
  * Lidé (návrh 8a): kolem 15 % plochy, šest chladných odstínů se stejným jasem i sytostí.
@@ -7,27 +8,20 @@ import { oklch, toHex, type Oklch } from './oklch';
  */
 export const peopleHues = [200, 235, 265, 295, 325, 355] as const;
 
-export type PersonTone = { readonly background: Oklch; readonly foreground: Oklch };
-
-export type PersonColor = { readonly background: string; readonly foreground: string };
-
 /** Podklad L 0.92 / C 0.05, písmo na něm L 0.40 / C 0.08. */
-export const peopleTones: readonly PersonTone[] = peopleHues.map((hue) => ({
+export const peopleTones: readonly TonePair[] = peopleHues.map((hue) => ({
   background: oklch(0.92, 0.05, hue),
   foreground: oklch(0.4, 0.08, hue),
 }));
 
-export const peopleColors: readonly PersonColor[] = peopleTones.map((tone) => ({
-  background: toHex(tone.background),
-  foreground: toHex(tone.foreground),
-}));
+export const peopleColors: readonly ColorPair[] = peopleTones.map(toColorPair);
 
 /**
  * Barva člověka podle jeho stabilního ID (UUID z API): stejný člověk má vždy stejnou barvu
  * na každém zařízení a po každém spuštění, bez seznamu jmen a bez ukládání. Odstín vybere
  * otisk FNV-1a z ID.
  */
-export function personColor(personId: string): PersonColor {
+export function personColor(personId: string): ColorPair {
   return peopleColors[fnv1a(personId) % peopleColors.length];
 }
 

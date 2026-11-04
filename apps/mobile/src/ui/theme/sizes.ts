@@ -18,9 +18,9 @@ export const touchTarget = controlSizes.L.height;
 export const iconButtonSizes = { microphone: 52, back: 44, close: 44 } as const;
 
 /** Pole v přihlášení a registraci a zaškrtávátko. */
-export const fieldSizes = { height: 56, iconSize: 18, borderWidth: 1, focusedBorderWidth: 1.5 } as const;
+export const fieldSizes = { height: 56, iconSize: 19, borderWidth: 1, focusedBorderWidth: 1.5 } as const;
 
-export const checkboxSizes = { box: 26, borderWidth: 1.5, tick: 16 } as const;
+export const checkboxSizes = { box: 26, borderWidth: 1.5 } as const;
 
 /** Identita: koule Báry a avatary lidí 96 / 48 / 40 / 18. */
 export const identitySizes = { large: 96, medium: 48, small: 40, tiny: 18 } as const;

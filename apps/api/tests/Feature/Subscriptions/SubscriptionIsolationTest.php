@@ -3,7 +3,6 @@
 use App\Domain\Subscriptions\Periods\Year\YearlyBilling;
 use Illuminate\Database\Eloquent\ModelNotFoundException;
 use Illuminate\Database\QueryException;
-use Illuminate\Support\Str;
 use Tests\Support\Akce\VlozRadek;
 use Tests\Support\CompanyActions;
 use Tests\Support\Firmy;
@@ -49,8 +48,5 @@ it('ID, které není UUID, je taky 404', function () {
 it('firma A nezapíše předplatné s company_id firmy B', function () {
     [$a, $b] = Firmy::dve();
 
-    expect(fn () => CompanyActions::run($a, new VlozRadek('subscriptions', [
-        'id' => (string) Str::uuid7(), 'company_id' => $b->id, 'plan' => 'assistant', 'price_point' => 39_000, 'currency' => 'CZK',
-        'billing_period' => 'month', 'minutes_included' => 30, 'overage_cap' => 20_000, 'period_start' => now(), 'trial_ends_at' => now(),
-    ])))->toThrow(QueryException::class);
+    expect(fn () => CompanyActions::run($a, new VlozRadek('subscriptions', Subscriptions::row($b->id))))->toThrow(QueryException::class);
 });

@@ -14,8 +14,9 @@ use App\Domain\Subscriptions\PricePoints\PricePointDraw;
 use App\Domain\Subscriptions\Subscription;
 use App\Models\User;
 use App\Support\Tenancy\CompanyContext;
+use Illuminate\Support\Str;
 
-/** Předplatné v testech (#317): založení jako při registraci, volba období za vlastníka a čtení. */
+/** Předplatné v testech (#317): založení jako při registraci, volba období za vlastníka, čtení a řádek pro přímý zápis. */
 final class Subscriptions
 {
     public static function start(Company $company, string $plan = AssistantPlan::NAME, string $period = MonthlyBilling::NAME): Result
@@ -31,6 +32,21 @@ final class Subscriptions
     public static function of(Company $company): Subscription
     {
         return CompanyContext::run($company->id, fn () => Subscription::query()->sole());
+    }
+
+    /**
+     * Platný řádek `subscriptions` pro přímý zápis mimo akci (CHECKy, unikát, RLS).
+     *
+     * @param  array<string, mixed>  $override
+     * @return array<string, mixed>
+     */
+    public static function row(string $companyId, array $override = []): array
+    {
+        return [
+            'id' => (string) Str::uuid7(), 'company_id' => $companyId, 'plan' => AssistantPlan::NAME, 'price_point' => 39_000, 'currency' => 'CZK',
+            'billing_period' => MonthlyBilling::NAME, 'minutes_included' => 30, 'minutes_used_month' => 0, 'overage_cap' => 20_000,
+            'minutes_month_start' => now(), 'trial_ends_at' => now()->addMonth(), ...$override,
+        ];
     }
 
     /** Los vrátí vždy daný cenový bod. */

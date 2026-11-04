@@ -44,13 +44,14 @@ final class Company extends Model
 
     /**
      * Výchozí hodnoty jsou dostupné i před uložením modelu. Pásmo nemá výchozí hodnotu v databázi;
-     * telefonní region ji má kvůli existujícím firmám při migraci.
+     * telefonní region a stav ji mají i tam (stav `trial` jako v migraci `create_companies_and_memberships`).
      *
      * @var array<string, mixed>
      */
     protected $attributes = [
         'timezone' => 'Europe/Prague',
         'phone_region' => self::DEFAULT_PHONE_REGION,
+        'mode' => CompanyMode::Trial->value,
     ];
 
     /** Firma v aktivním databázovém kontextu. */

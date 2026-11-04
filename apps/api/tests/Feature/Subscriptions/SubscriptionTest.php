@@ -1,17 +1,18 @@
 <?php
 
 use App\Domain\Actions\Outcome;
+use App\Domain\Company\Company;
 use App\Domain\Company\CompanyMode;
 use App\Domain\Subscriptions\Periods\Month\MonthlyBilling;
 use App\Domain\Subscriptions\Periods\Year\YearlyBilling;
 use App\Domain\Subscriptions\Plans\Assistant\AssistantPlan;
+use App\Domain\Subscriptions\PricePoints\PricePointDraw;
 use App\Domain\Subscriptions\Subscription;
 use App\Support\Tenancy\CompanyContext;
 use App\Support\Tenancy\UserContext;
 use Carbon\CarbonImmutable;
 use Illuminate\Database\QueryException;
 use Illuminate\Support\Facades\DB;
-use Illuminate\Support\Str;
 use Tests\Support\Akce\VlozRadek;
 use Tests\Support\CheckConstraints;
 use Tests\Support\CompanyActions;
@@ -38,9 +39,9 @@ it('registrace založí firmě právě jedno předplatné: Parťák, cenový bod
         ->and($subscription->currency)->toBe('CZK')
         ->and($subscription->billing_period)->toBe(MonthlyBilling::NAME)
         ->and($subscription->minutes_included)->toBe(30)
-        ->and($subscription->minutes_used_period)->toBe(0)
+        ->and($subscription->minutes_used_month)->toBe(0)
         ->and($subscription->overage_cap)->toBe(20_000)
-        ->and($subscription->period_start->toIso8601String())->toBe('2026-11-09T09:00:00+00:00')
+        ->and($subscription->minutes_month_start->toIso8601String())->toBe('2026-11-09T09:00:00+00:00')
         ->and($subscription->trial_ends_at->toIso8601String())->toBe('2026-12-09T09:00:00+00:00')
         ->and($subscription->version)->toBe(1)
         ->and($company->mode)->toBe(CompanyMode::Trial);
@@ -136,33 +137,50 @@ it('období platby nezmění člen bez role vlastníka, zastaralá verze ani nez
     'neznámé období' => ['owner', 'week', 1, Outcome::Rejected],
 ]);
 
-it('stav firmy v databázi odpovídá výčtu v kódu', function () {
-    expect(CheckConstraints::values('companies_mode_check'))->toEqualCanonicalizing(array_column(CompanyMode::cases(), 'value'));
+it('stav firmy v databázi odpovídá výčtu v kódu a nová firma ho má i před načtením', function () {
+    expect(CheckConstraints::values('companies_mode_check'))->toEqualCanonicalizing(array_column(CompanyMode::cases(), 'value'))
+        ->and((new Company)->mode)->toBe(CompanyMode::Trial);
 });
 
-function subscriptionRow(string $companyId, array $override = []): array
-{
-    return [
-        'id' => (string) Str::uuid7(), 'company_id' => $companyId, 'plan' => 'assistant', 'price_point' => 39_000, 'currency' => 'CZK',
-        'billing_period' => 'month', 'minutes_included' => 30, 'minutes_used_period' => 0, 'overage_cap' => 20_000,
-        'period_start' => now(), 'trial_ends_at' => now()->addMonth(), ...$override,
-    ];
-}
+it('vyvážený los: devět firem dostane tři cenové body po třech', function () {
+    $companies = array_map(fn (int $i) => Firmy::vytvor("Firma {$i}"), range(1, 9));
+
+    foreach ($companies as $company) {
+        Subscriptions::start($company);
+    }
+
+    $points = array_map(fn ($company) => Subscriptions::of($company)->price_point, $companies);
+
+    expect(array_count_values($points))->toEqualCanonicalizing([39_000 => 3, 69_000 => 3, 99_000 => 3]);
+});
+
+it('vyvážený los dá nové firmě nejméně obsazený bod', function () {
+    Subscriptions::drawAlways(39_000);
+    Subscriptions::start(Firmy::vytvor('Firma 1'));
+    Subscriptions::drawAlways(69_000);
+    Subscriptions::start(Firmy::vytvor('Firma 2'));
+    app()->forgetInstance(PricePointDraw::class);
+    $company = Firmy::vytvor('Hájek podlahy');
+
+    Subscriptions::start($company);
+
+    expect(Subscriptions::of($company)->price_point)->toBe(99_000);
+});
 
 it('databáze drží nejvýš jedno předplatné na firmu', function () {
     $company = Firmy::vytvor('Hájek podlahy');
-    CompanyActions::run($company, new VlozRadek('subscriptions', subscriptionRow($company->id)));
+    CompanyActions::run($company, new VlozRadek('subscriptions', Subscriptions::row($company->id)));
 
-    expect(fn () => CompanyActions::run($company, new VlozRadek('subscriptions', subscriptionRow($company->id))))->toThrow(QueryException::class);
+    expect(fn () => CompanyActions::run($company, new VlozRadek('subscriptions', Subscriptions::row($company->id))))->toThrow(QueryException::class);
 });
 
 it('databáze odmítne záporné minuty a strop, nulovou cenu, jinou měnu a jméno modulu mimo tvar', function (array $override) {
     $company = Firmy::vytvor('Hájek podlahy');
 
-    expect(fn () => CompanyActions::run($company, new VlozRadek('subscriptions', subscriptionRow($company->id, $override))))->toThrow(QueryException::class);
+    expect(fn () => CompanyActions::run($company, new VlozRadek('subscriptions', Subscriptions::row($company->id, $override))))->toThrow(QueryException::class);
 })->with([
     'záporné minuty v ceně' => [['minutes_included' => -1]],
-    'záporné minuty období' => [['minutes_used_period' => -1]],
+    'záporné minuty měsíce' => [['minutes_used_month' => -1]],
     'záporný strop doplatku' => [['overage_cap' => -1]],
     'nulová cena' => [['price_point' => 0]],
     'jiná měna' => [['currency' => 'EUR']],

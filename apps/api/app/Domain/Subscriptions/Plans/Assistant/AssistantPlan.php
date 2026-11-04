@@ -5,9 +5,9 @@ namespace App\Domain\Subscriptions\Plans\Assistant;
 use App\Domain\Subscriptions\Plans\Plan;
 
 /**
- * Jediný tarif „Parťák“, bez modulů (vize §9, `docs/vize/cena-pilotu.md` §5): 100 minut hlasu
- * v ceně, tři cenové body pilotu 390 / 690 / 990 Kč měsíčně bez DPH a výchozí strop doplatku
- * 200 Kč.
+ * Jediný tarif „Parťák“, bez modulů (vize §9, `docs/vize/cena-pilotu.md` §5): tři cenové body
+ * pilotu 390 / 690 / 990 Kč měsíčně bez DPH a výchozí měsíční strop doplatku 200 Kč. Minuty
+ * v ceně (100 měsíčně) doplní #321.
  */
 final class AssistantPlan implements Plan
 {
@@ -16,11 +16,6 @@ final class AssistantPlan implements Plan
     public function name(): string
     {
         return self::NAME;
-    }
-
-    public function includedMinutes(): int
-    {
-        return 100;
     }
 
     public function pricePoints(): array

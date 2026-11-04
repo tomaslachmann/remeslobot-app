@@ -4,6 +4,7 @@ namespace App\Domain\Subscriptions\Actions;
 
 use App\Domain\Actions\ActionContext;
 use App\Domain\Actions\AggregateVersion;
+use App\Domain\Actions\Ceiling\ConcernsNoCustomer;
 use App\Domain\Actions\ExpectsVersion;
 use App\Domain\Actions\LockedAggregate;
 use App\Domain\Actions\Rejection;
@@ -18,7 +19,7 @@ use App\Domain\Subscriptions\Subscription;
  * Období platby předplatného: měsíc, nebo rok (vize §9). Předplatné smí měnit jen vlastník
  * (CONTEXT: Vlastník). Předplatné jiné firmy je 404.
  */
-final readonly class ChooseBillingPeriod implements ConfirmUntilGranted, CustomerNever, ExpectsVersion
+final readonly class ChooseBillingPeriod implements ConcernsNoCustomer, ConfirmUntilGranted, CustomerNever, ExpectsVersion
 {
     public function __construct(
         public string $subscriptionId,

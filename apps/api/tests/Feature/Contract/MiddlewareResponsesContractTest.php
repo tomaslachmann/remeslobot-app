@@ -120,6 +120,19 @@ it('jiné tělo stejného stavu, než vrací middleware, export shodí místo ti
     expect(fn () => app(Generator::class)())->toThrow(LogicException::class, 'už má jiné tělo odpovědi 404');
 });
 
+it('stejné tělo jako middleware vedle jiného těla stavu, který se neslučuje, export shodí', function () {
+    // Sonda z review #428 (S2): 404 middleware i 404 `gone` z kontroleru; serializace by jedno tělo ztratila.
+    Route::post('/api/test-guarded/mixed-404/{company}', function () {
+        if (request()->boolean('missing')) {
+            abort(404);
+        }
+
+        return response()->json(['code' => 'gone', 'message' => 'Pryč.'], 404);
+    })->middleware(['user', 'company']);
+
+    expect(fn () => app(Generator::class)())->toThrow(LogicException::class, 'už má jiné tělo odpovědi 404');
+});
+
 it('stav, který operace popisuje tělem middleware i odmítnutím kontroleru, export neshodí a popíše obě', function () {
     // Údaje firmy za `idempotent` (#414): 422 validace klíče vedle 422 odmítnutí `invalid_ico` z kontroleru.
     $document = app(Generator::class)();

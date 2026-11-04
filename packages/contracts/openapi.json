@@ -162,7 +162,7 @@
             },
             "put": {
                 "operationId": "companies.details.update",
-                "description": "I\u010cO je nepovinn\u00e9 a registr se na n\u011b nept\u00e1, ov\u011b\u0159\u00ed se jen tvar a kontroln\u00ed \u010d\u00edslice.\nZastaral\u00e1 verze je 409.",
+                "description": "I\u010cO je nepovinn\u00e9 a registr se na n\u011b nept\u00e1, ov\u011b\u0159\u00ed se jen tvar a kontroln\u00ed \u010d\u00edslice.\nZastaral\u00e1 verze je 409. Opakov\u00e1n\u00ed se stejn\u00fdm `Idempotency-Key` \u00fadaje znovu nezap\u00ed\u0161e\na vr\u00e1t\u00ed aktu\u00e1ln\u00ed \u00fadaje firmy, kter\u00e9 mezit\u00edm mohl zm\u011bnit jin\u00fd telefon.",
                 "summary": "Potvrd\u00ed \u00fadaje firmy, kter\u00e9 \u0159emesln\u00edk \u0159ekl s\u00e1m (nena\u0161el se, nov\u00e1 \u017eivnost, registr neodpov\u00edd\u00e1)",
                 "tags": [
                     "CompanyDetails"
@@ -247,7 +247,7 @@
         "/companies/{company}/details/from-register": {
             "put": {
                 "operationId": "companies.details.from-register",
-                "description": "\u00dadaje server znovu na\u010dte z registru podle I\u010cO, z klienta je nep\u0159eb\u00edr\u00e1; na registr \u010dek\u00e1\nmimo transakci. Sm\u00ed jen vlastn\u00edk (`owner_required`, ov\u011b\u0159\u00ed se p\u0159ed dotazem do registru).\nSubjekt, kter\u00fd registr nevede, je odm\u00edtnut\u00ed `not_in_register`, zanikl\u00fd `business_ceased`\na registr, kter\u00fd neodpov\u00edd\u00e1, `register_unavailable`: pak zb\u00fdvaj\u00ed \u00fadaje \u0159e\u010den\u00e9 ru\u010dn\u011b.\nZastaral\u00e1 verze je 409.",
+                "description": "\u00dadaje server znovu na\u010dte z registru podle I\u010cO, z klienta je nep\u0159eb\u00edr\u00e1; na registr \u010dek\u00e1\nmimo transakci. Sm\u00ed jen vlastn\u00edk (`owner_required`, ov\u011b\u0159\u00ed se p\u0159ed dotazem do registru).\nSubjekt, kter\u00fd registr nevede, je odm\u00edtnut\u00ed `not_in_register`, zanikl\u00fd `business_ceased`\na registr, kter\u00fd neodpov\u00edd\u00e1, `register_unavailable`: pak zb\u00fdvaj\u00ed \u00fadaje \u0159e\u010den\u00e9 ru\u010dn\u011b.\nZastaral\u00e1 verze je 409. Opakov\u00e1n\u00ed hotov\u00e9ho po\u017eadavku se stejn\u00fdm `Idempotency-Key` (stejn\u00e9\nI\u010cO a verze) se registru nept\u00e1 a \u00fadaje znovu nezap\u00ed\u0161e; vr\u00e1t\u00ed aktu\u00e1ln\u00ed \u00fadaje firmy, kter\u00e9\nmezit\u00edm mohl zm\u011bnit jin\u00fd telefon.",
                 "summary": "Potvrd\u00ed \u00fadaje firmy podle subjektu, kter\u00fd \u0159emesln\u00edk vybral z registru",
                 "tags": [
                     "CompanyDetails"

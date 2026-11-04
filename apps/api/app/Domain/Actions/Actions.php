@@ -80,6 +80,24 @@ final class Actions
     }
 
     /**
+     * Úspěšný výsledek příkazu typu `$type`, který aktér pod klíčem `$idempotencyKey` už provedl
+     * a jehož vstup obsahuje `$input` (část vstupu, kterou určil volající), nebo `null`. Nic
+     * neprovede ani nezapíše a zámek klíče nebere. Na rozdíl od {@see self::completed()} vstup
+     * porovná: klíč, který patří jinému příkazu, je `IdempotencyKeyConflict` jako při přehrání
+     * v {@see self::run()}. Slouží požadavku z telefonu, který před akcí čeká na něco mimo
+     * (registr firem): opakování hotové akce vrátí uložený výsledek, aniž by se ptalo ven (#414).
+     *
+     * @param  class-string<Action>  $type
+     * @param  array<string, mixed>  $input
+     *
+     * @throws IdempotencyKeyConflict
+     */
+    public function completedWith(Actor $actor, string $type, string $idempotencyKey, array $input): ?Result
+    {
+        return $this->asOwner($actor, fn () => InvocationLog::completedWith($actor, $type, $idempotencyKey, $input));
+    }
+
+    /**
      * Spustí `$work` v kontextu vlastníka aktéra: firmy, nebo uživatele u akce uživatele.
      *
      * @template T

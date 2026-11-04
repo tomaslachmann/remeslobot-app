@@ -1,7 +1,6 @@
 <?php
 
 use App\Http\Middleware\RequireIdempotencyKey;
-use App\Http\Routing\RouteMiddleware;
 use Illuminate\Routing\Route as RoutingRoute;
 use Illuminate\Support\Facades\Route;
 use Tests\TestCase;
@@ -19,11 +18,11 @@ uses(TestCase::class);
 const KEYLESS_WRITES = [
     'POST api/auth/phone/code' => 'Přihlášení kódem: uživatel ještě není, klíč by v Actions::run neměl vlastníka; další SMS brzdí resend_after a limit sign_in_code.',
     'POST api/auth/nonce' => 'Jednorázový nonce před přihlášením: nic za uživatele nezapisuje, opakování dá jen nový nonce a nepoužitý vyprší.',
-    'POST api/auth/{method}' => 'Přihlášení: uživatel ještě není a kód či ID token platí jednou, druhé použití je odmítnutí, takže dvakrát nic nevznikne.',
-    'POST api/me/identities/{method}' => 'Doplnění identity: jednorázový kód či ID token se ověří před zápisem a identitu, která už uživateli patří, nezapíše znovu.',
+    'POST api/auth/{method}' => 'Přihlášení: uživatel ještě není a kód či ID token platí jednou, druhé použití je odmítnutí, takže dvakrát nic nevznikne. Důsledek: opakování po ztracené odpovědi skončí invalid_code a první vydaný token zůstane osiřelý, dokud ho nesmaže retence nečinnosti; klíč by to nespravil, kód se ověřuje před Actions::run.',
+    'POST api/me/identities/{method}' => 'Doplnění identity: jednorázový kód či ID token se ověří před zápisem a identitu, která už uživateli patří, nezapíše znovu. Důsledek: opakování po ztracené odpovědi skončí invalid_code, ač je identita doplněná (aplikace ji uvidí v /me).',
     'DELETE api/auth/token' => 'Odhlášení: po prvním úspěchu token neplatí, opakování skončí 401 v middleware user dřív, než by klíč došel na řadu.',
     'POST api/companies/{company}/business-register/search' => 'Hledání v registru nic nezapisuje; POST jen proto, aby IČO a jméno nebyly v adrese a access logu.',
-    'PUT api/companies/{company}/conversation/messages/{entry}' => 'Klíčem idempotence je ID záznamu z telefonu (UUIDv7) v adrese, které jde do Actions::run; druhý klíč v hlavičce by byl druhý zdroj pravdy.',
+    'PUT api/companies/{company}/conversation/messages/{entry}' => 'Klíčem idempotence je ID záznamu z telefonu (UUID) v adrese, které jde do Actions::run; druhý klíč v hlavičce by byl druhý zdroj pravdy.',
 ];
 
 /**
@@ -39,7 +38,7 @@ function apiWriteRoutes(): array
         if (! str_starts_with($route->uri(), 'api/')) {
             continue;
         }
-        $keyed = in_array(RequireIdempotencyKey::class, array_column(RouteMiddleware::of($route), 'class'), true);
+        $keyed = RequireIdempotencyKey::guards($route);
         foreach (array_intersect($route->methods(), ['POST', 'PUT', 'PATCH', 'DELETE']) as $method) {
             $routes[$method.' '.$route->uri()] = $keyed;
         }

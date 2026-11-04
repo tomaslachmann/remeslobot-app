@@ -147,6 +147,27 @@ final class InvocationLog
             : null;
     }
 
+    /**
+     * Úspěšný pokus s tímto klíčem, jehož uložený vstup obsahuje `$input` (JSON obsažení), nebo
+     * `null`, když klíč ještě nic úspěšně neprovedl. Klíč úspěšného příkazu jiného typu, aktéra
+     * nebo vstupu je `IdempotencyKeyConflict` jako při přehrání (viz `Actions::completedWith`).
+     *
+     * @param  class-string<Action>  $type
+     * @param  array<string, mixed>  $input
+     */
+    public static function completedWith(Actor $actor, string $type, string $idempotencyKey, array $input): ?Result
+    {
+        $row = self::active($actor, $idempotencyKey);
+        if ($row === null || $row->outcome !== Outcome::Ok->value) {
+            return null;
+        }
+        $sameCommand = $row->command_type === $type
+            && self::sameActor($row, $actor)
+            && DB::scalar('select ?::jsonb @> ?::jsonb', [$row->input, json_encode($input, JSON_THROW_ON_ERROR)]) === true;
+
+        return $sameCommand ? self::resume($row) : throw new IdempotencyKeyConflict('Idempotenční klíč už patří jinému příkazu.');
+    }
+
     private static function assertSameCommand(stdClass $row, Actor $actor, Action $action, string $input): void
     {
         $sameCommand = $row->command_type === $action::class

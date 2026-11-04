@@ -10,9 +10,11 @@ use App\Domain\Actions\LockedAggregate;
 use App\Domain\Actions\Rejection;
 use App\Domain\Actions\Risk\ConfirmUntilGranted\ConfirmUntilGranted;
 use App\Domain\Actions\Risk\CustomerNever\CustomerNever;
+use App\Domain\BusinessRegister\Ico;
 use App\Domain\Company\Company;
 use App\Domain\Company\CompanyRoles;
 use App\Domain\Company\Details\CompanyDetails;
+use App\Domain\Company\Details\DetailsSource;
 use App\Domain\Company\Events\CompanyDetailsConfirmed;
 
 /**
@@ -24,6 +26,17 @@ use App\Domain\Company\Events\CompanyDetailsConfirmed;
 final readonly class ConfirmCompanyDetails implements ConcernsNoCustomer, ConfirmUntilGranted, CustomerNever, ExpectsVersion
 {
     public function __construct(public CompanyDetails $details, public int $expectedVersion) {}
+
+    /**
+     * Část vstupu příkazu, kterou určuje požadavek na údaje z registru: IČO, zdroj a očekávaná
+     * verze. Zbytek údajů dodá registr, takže opakování téhož požadavku se pozná i bez něj.
+     *
+     * @return array<string, mixed>
+     */
+    public static function fromRegisterInput(Ico $ico, int $expectedVersion): array
+    {
+        return ['details' => ['ico' => ['value' => $ico->value], 'source' => DetailsSource::Register->value], 'expectedVersion' => $expectedVersion];
+    }
 
     /** @throws Rejection */
     public function handle(ActionContext $context): array

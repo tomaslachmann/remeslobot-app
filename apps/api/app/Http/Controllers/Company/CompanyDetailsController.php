@@ -5,6 +5,7 @@ namespace App\Http\Controllers\Company;
 use App\Domain\Actions\Actions;
 use App\Domain\Actions\Actor;
 use App\Domain\Actions\Rejection;
+use App\Domain\BusinessRegister\Ico;
 use App\Domain\BusinessRegister\InvalidIco;
 use App\Domain\BusinessRegister\RegisterRejected;
 use App\Domain\BusinessRegister\RegisterSearch;
@@ -41,41 +42,59 @@ final class CompanyDetailsController extends Controller
      * mimo transakci. Smí jen vlastník (`owner_required`, ověří se před dotazem do registru).
      * Subjekt, který registr nevede, je odmítnutí `not_in_register`, zaniklý `business_ceased`
      * a registr, který neodpovídá, `register_unavailable`: pak zbývají údaje řečené ručně.
-     * Zastaralá verze je 409.
+     * Zastaralá verze je 409. Opakování hotového požadavku se stejným `Idempotency-Key` (stejné
+     * IČO a verze) se registru neptá a údaje znovu nezapíše; vrátí aktuální údaje firmy, které
+     * mezitím mohl změnit jiný telefon.
      *
      * @throws Rejection|InvalidIco|RegisterRejected
      */
     public function fromRegister(RegisterDetailsRequest $request, RegisterSearch $search, Actions $actions, string $company): CompanyDetailsResource|JsonResponse
     {
         CompanyRoles::requireOwnerRole(ActForCompany::role($request));
-        $details = CompanyDetails::fromRegister($search->registered($request->string('ico')->value()));
+        $ico = Ico::parse($request->string('ico')->value());
+        $version = $request->integer('version');
+        $key = RequireIdempotencyKey::key($request);
+        if ($actions->completedWith(self::actor($request, $company), ConfirmCompanyDetails::class, $key, ConfirmCompanyDetails::fromRegisterInput($ico, $version)) !== null) {
+            return self::current($company);
+        }
+        $details = CompanyDetails::fromRegister($search->registered($ico->value));
 
-        return $this->confirm($request, $actions, $company, $details, $request->integer('version'));
+        return $this->confirm($request, $actions, $company, $details, $version, $key);
     }
 
     /**
      * Potvrdí údaje firmy, které řemeslník řekl sám (nenašel se, nová živnost, registr neodpovídá).
      *
      * IČO je nepovinné a registr se na ně neptá, ověří se jen tvar a kontrolní číslice.
-     * Zastaralá verze je 409.
+     * Zastaralá verze je 409. Opakování se stejným `Idempotency-Key` údaje znovu nezapíše
+     * a vrátí aktuální údaje firmy, které mezitím mohl změnit jiný telefon.
      *
      * @throws InvalidIco
      */
     public function update(CompanyDetailsRequest $request, Actions $actions, string $company): CompanyDetailsResource|JsonResponse
     {
-        return $this->confirm($request, $actions, $company, $request->details(), $request->integer('version'));
+        return $this->confirm($request, $actions, $company, $request->details(), $request->integer('version'), RequireIdempotencyKey::key($request));
     }
 
     /** Akce otevře vlastní transakci; firmu pro odpověď načte `run()` (vnoření téže firmy jde). */
-    private function confirm(Request $request, Actions $actions, string $company, CompanyDetails $details, int $version): CompanyDetailsResource|JsonResponse
+    private function confirm(Request $request, Actions $actions, string $company, CompanyDetails $details, int $version, string $key): CompanyDetailsResource|JsonResponse
+    {
+        $action = new ConfirmCompanyDetails($details, $version);
+        $result = $actions->run(self::actor($request, $company), $action, $key);
+
+        return $result->ok() ? self::current($company) : ActionFailure::from($action, $result);
+    }
+
+    private static function actor(Request $request, string $company): Actor
     {
         $userId = $request->user()?->getAuthIdentifier();
-        $actor = Actor::tradesman($company, is_string($userId) ? $userId : throw new LogicException('Uživatele ověřuje middleware user.'));
-        $action = new ConfirmCompanyDetails($details, $version);
-        $result = $actions->run($actor, $action, RequireIdempotencyKey::key($request));
 
-        return $result->ok()
-            ? new CompanyDetailsResource(CompanyContext::run(strtolower($company), fn () => Company::current()))
-            : ActionFailure::from($action, $result);
+        return Actor::tradesman($company, is_string($userId) ? $userId : throw new LogicException('Uživatele ověřuje middleware user.'));
+    }
+
+    /** Aktuální údaje firmy pro odpověď, čtené v jejím kontextu. */
+    private static function current(string $company): CompanyDetailsResource
+    {
+        return new CompanyDetailsResource(CompanyContext::run(strtolower($company), fn () => Company::current()));
     }
 }

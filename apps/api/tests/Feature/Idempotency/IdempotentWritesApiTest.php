@@ -1,7 +1,6 @@
 <?php
 
 use App\Http\Middleware\RequireIdempotencyKey;
-use App\Http\Routing\RouteMiddleware;
 use App\Support\Tenancy\CompanyContext;
 use App\Support\Tenancy\UserContext;
 use Illuminate\Routing\Route as RoutingRoute;
@@ -10,6 +9,7 @@ use Illuminate\Support\Facades\Route;
 use Illuminate\Support\Str;
 use Illuminate\Testing\TestResponse;
 use Symfony\Component\HttpFoundation\Response;
+use Tests\Support\BusinessRegister\Businesses;
 use Tests\Support\BusinessRegister\CompanyDetailsApi;
 use Tests\Support\Contracts;
 use Tests\Support\Http\IdempotencyKey;
@@ -117,14 +117,55 @@ it('kontrakt má povinnou hlavičku klíče právě u rout za middlewarem idempo
     $routes = collect(Route::getRoutes()->getRoutes())->filter(fn (RoutingRoute $route) => str_starts_with($route->uri(), 'api/'));
 
     foreach ($routes as $route) {
-        $keyed = in_array(RequireIdempotencyKey::class, array_column(RouteMiddleware::of($route), 'class'), true);
+        $keyed = RequireIdempotencyKey::guards($route);
         foreach (array_diff($route->methods(), ['HEAD']) as $method) {
             $parameters = $document['paths'][substr($route->uri(), 3)][strtolower($method)]['parameters'] ?? [];
             $header = array_values(array_filter($parameters, fn (array $parameter) => $parameter['in'] === 'header' && $parameter['name'] === RequireIdempotencyKey::HEADER));
             expect($header)->toHaveCount($keyed ? 1 : 0, "{$method} {$route->uri()}");
             if ($keyed) {
-                expect($header[0]['required'])->toBeTrue();
+                expect($header[0]['required'])->toBeTrue()->and($header[0]['schema'])->toBe(['type' => 'string', 'format' => 'uuid']);
             }
         }
     }
 });
+
+it('opakování převzetí z registru vrátí uložený výsledek bez dotazu do registru, i když registr mezitím vypadl', function () {
+    $register = Businesses::fake();
+    $register->add(Businesses::praha());
+    $lookups = 0;
+    $register->onLookup(function () use (&$lookups) {
+        $lookups++;
+    });
+    $write = ['body' => ['ico' => Businesses::PRAHA, 'version' => CompanyDetailsApi::version($this, $this->token, $this->company)]] + keyedWrite($this, 'details/from-register');
+    $key = (string) Str::uuid7();
+    $first = sendWrite($this, $write, IdempotencyKey::header($key))->assertOk();
+
+    $register->unavailable();
+    $retry = sendWrite($this, $write, IdempotencyKey::header($key));
+
+    $retry->assertOk();
+    expect($retry->getContent())->toBe($first->getContent())
+        ->and($lookups)->toBe(1)
+        ->and(writeInvocations($this, $key))->toBe(1);
+    Kontrakt::odpovida($retry, 'PUT', '/companies/{company}/details/from-register');
+});
+
+it('stejný klíč převzetí z registru s jiným IČO nebo verzí je odmítnutí idempotency_key_reused bez dotazu do registru', function (array $changed) {
+    $register = Businesses::fake();
+    $register->add(Businesses::praha(), Businesses::lhota());
+    $write = ['body' => ['ico' => Businesses::PRAHA, 'version' => CompanyDetailsApi::version($this, $this->token, $this->company)]] + keyedWrite($this, 'details/from-register');
+    $key = (string) Str::uuid7();
+    sendWrite($this, $write, IdempotencyKey::header($key))->assertOk();
+    $lookups = 0;
+    $register->onLookup(function () use (&$lookups) {
+        $lookups++;
+    });
+
+    $reused = sendWrite($this, ['body' => $changed + $write['body']] + $write, IdempotencyKey::header($key));
+
+    $reused->assertUnprocessable()->assertJsonPath('code', 'idempotency_key_reused');
+    expect($lookups)->toBe(0);
+})->with([
+    'jiné IČO' => [['ico' => Businesses::LHOTA]],
+    'jiná verze' => [['version' => 99]],
+]);

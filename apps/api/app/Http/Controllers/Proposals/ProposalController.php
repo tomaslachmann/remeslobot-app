@@ -1,0 +1,58 @@
+<?php
+
+namespace App\Http\Controllers\Proposals;
+
+use App\Domain\Actions\Actor;
+use App\Domain\Actions\Rejection;
+use App\Domain\Proposals\Proposals;
+use App\Http\Controllers\Controller;
+use App\Http\Middleware\RequireIdempotencyKey;
+use App\Http\Requests\Proposals\AnswerRequest;
+use App\Http\Resources\Proposals\AnsweredProposalResource;
+use App\Http\Resources\Proposals\OpenProposalsResource;
+use App\Http\Responses\ActionFailure;
+use App\Support\Tenancy\UserContext;
+
+/**
+ * Návrhy parťáka pro řemeslníka ve firmě (#170): výpis těch, které čekají na rozhodnutí,
+ * a odpověď na ně přes doménu návrhů (`Proposals::answer`).
+ */
+final class ProposalController extends Controller
+{
+    /**
+     * Návrhy firmy, které čekají na rozhodnutí, od nejstaršího.
+     *
+     * Každý návrh nese obsah podle svého druhu a odpovědi, které na něj jde poslat.
+     */
+    public function index(Proposals $proposals): OpenProposalsResource
+    {
+        return new OpenProposalsResource($proposals->waiting());
+    }
+
+    /**
+     * Odpověď řemeslníka na návrh.
+     *
+     * Opakovaný požadavek se stejným `Idempotency-Key` odpověď neprovede znovu a vrátí původní
+     * výsledek. Když návrh mezitím vyřídil jiný telefon, je to odmítnutí `already_decided`
+     * („Už vyřízeno.“). Souhlas s návrhem, který musí podepsat zařízení, tu neprojde
+     * (`signature_required`, #50). Odpověď, kterou druh návrhu nezná, je `invalid_answer`.
+     *
+     * @throws Rejection
+     */
+    public function answer(AnswerRequest $request, Proposals $proposals, string $company, string $proposal): AnsweredProposalResource
+    {
+        // TODO(#50): podepsaný souhlas (otisk obsahu a podpis zařízení) přes `Proposals::answer` s `DeviceSignature`.
+        $result = $proposals->answer(
+            Actor::tradesman(strtolower($company), UserContext::active()),
+            strtolower($proposal),
+            $request->answer(),
+            RequireIdempotencyKey::key($request),
+        );
+        if (! $result->ok()) {
+            // Odpověď verzi nehlídá (rozhoduje podmíněný zápis), neúspěch je vždy odmítnutí (422).
+            throw ActionFailure::rejection($result);
+        }
+
+        return new AnsweredProposalResource($result);
+    }
+}

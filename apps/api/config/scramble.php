@@ -1,5 +1,7 @@
 <?php
 
+use App\Http\OpenApi\IdempotencyKeyHeader;
+use App\Http\OpenApi\Json\JsonObjectToSchema;
 use App\Http\OpenApi\MiddlewareResponses;
 use App\Http\OpenApi\Names\RegistryNamesToSchema;
 use App\Http\OpenApi\RejectionResponses;
@@ -163,7 +165,7 @@ return [
         RestrictedDocsAccess::class,
     ],
 
-    'extensions' => [MiddlewareResponses::class, RejectionResponses::class, ValidationErrorResponse::class, RegistryNamesToSchema::class],
+    'extensions' => [MiddlewareResponses::class, RejectionResponses::class, ValidationErrorResponse::class, RegistryNamesToSchema::class, JsonObjectToSchema::class, IdempotencyKeyHeader::class],
 
     /*
      * Automatically document API security (OpenAPI `security` / `securitySchemes`) based on route

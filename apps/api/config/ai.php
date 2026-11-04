@@ -39,6 +39,25 @@ return [
         'max_retries' => (int) env('AI_ANTHROPIC_MAX_RETRIES', 2),
     ],
 
+    // Eval přes Azure Responses: model je ID rodiny, deployment je jméno nasazení na Azure.
+    'azure' => [
+        'api_key' => env('AZURE_OPENAI_API_KEY'),
+        'endpoint' => env('AZURE_OPENAI_ENDPOINT'),
+        'deployment' => env('AZURE_OPENAI_DEPLOYMENT'),
+        'timeout' => (int) env('AI_AZURE_TIMEOUT', 60),
+        'connect_timeout' => (int) env('AI_AZURE_CONNECT_TIMEOUT', 5),
+        'read_timeout' => (int) env('AI_AZURE_READ_TIMEOUT', 30),
+        'max_retries' => (int) env('AI_AZURE_MAX_RETRIES', 2),
+    ],
+
+    'mistral' => [
+        'api_key' => env('MISTRAL_API_KEY'),
+        'timeout' => (int) env('AI_MISTRAL_TIMEOUT', 60),
+        'connect_timeout' => (int) env('AI_MISTRAL_CONNECT_TIMEOUT', 5),
+        'read_timeout' => (int) env('AI_MISTRAL_READ_TIMEOUT', 30),
+        'max_retries' => (int) env('AI_MISTRAL_MAX_RETRIES', 2),
+    ],
+
     // Záznam volání modelu: obsahuje vstup a výstup (osobní údaje), proto krátká retence,
     // nejvýš 30 dní (ADR 0035, 0040). Datum vzniku i konec retence počítá databáze; delší
     // retenci odmítne a chyba zápisu se nahlásí.
@@ -52,6 +71,17 @@ return [
         'claude-haiku-5-5' => ['input' => 0.10, 'output' => 0.50, 'cache_read' => 0.01, 'cache_write_5m' => 0.125, 'cache_write_1h' => 0.20,
             'long_prompt' => ['above_tokens' => 100_000, 'prices' => ['input' => 0.50, 'output' => 2.50, 'cache_read' => 0.05, 'cache_write_5m' => 0.625, 'cache_write_1h' => 1.00]]],
         'claude-sonnet-5-5' => ['input' => 2.0, 'output' => 10.0, 'cache_read' => 0.10, 'cache_write_5m' => 2.50, 'cache_write_1h' => 4.0],
+        // Mistral Small 4: EU regional inference = standardní sazba × 1,1 (ověřeno 4. 11. 2026).
+        // https://docs.mistral.ai/inference/pricing ; https://docs.mistral.ai/inference/regional-inference
+        // Chat Completions nevykazuje zvláštní zápisy do cache; pro případné budoucí použití
+        // obou kolonek je zatím konzervativní základní sazba vstupu, nikoli publikovaný ceník zápisu.
+        'mistral-small-2603' => ['input' => 0.165, 'output' => 0.66, 'cache_read' => 0.0165, 'cache_write_5m' => 0.165, 'cache_write_1h' => 0.165],
+        // Azure GPT-6 Luna, Data Zone Standard EU, USD / milion tokenů (ověřeno 4. 11. 2026).
+        // https://azure.microsoft.com/en-us/blog/gpt-6-astra-sol-and-luna-for-production-agents-in-microsoft-foundry/
+        // https://developers.openai.com/api/docs/models/gpt-6-luna (dlouhý vstup nad 272 000 tokenů).
+        // Azure uvádí jedinou sazbu za cache write bez rozlišení životnosti.
+        'gpt-6-luna' => ['input' => 0.12, 'output' => 0.60, 'cache_read' => 0.012, 'cache_write_5m' => 0.15, 'cache_write_1h' => 0.15,
+            'long_prompt' => ['above_tokens' => 272_000, 'prices' => ['input' => 0.24, 'output' => 0.90, 'cache_read' => 0.024, 'cache_write_5m' => 0.30, 'cache_write_1h' => 0.30]]],
     ],
 
     'evals' => [

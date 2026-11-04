@@ -4,8 +4,10 @@ use App\Domain\Actions\Rejection;
 use App\Http\Middleware\ActForCompany;
 use App\Http\Middleware\ActForCompanyWithoutTransaction;
 use App\Http\Middleware\AuthenticateUser;
+use App\Http\Middleware\RequireIdempotencyKey;
 use App\Http\Middleware\TrackHttpRequest;
 use App\Http\Responses\GenericErrorMessages;
+use App\Http\Responses\IdempotencyKeyReused;
 use Illuminate\Foundation\Application;
 use Illuminate\Foundation\Configuration\Exceptions;
 use Illuminate\Foundation\Configuration\Middleware;
@@ -25,13 +27,17 @@ return Application::configure(basePath: dirname(__DIR__))
         // kontext firmy jen aktivnímu členovi (#13).
         // `company.without_transaction` ověří totéž v krátké transakci a kontroler pustí mimo ni,
         // pro požadavky čekající na síť (ARES, #74).
+        // `idempotent` ověří idempotenční klíč požadavku z telefonu u zápisových endpointů (#170).
         $middleware->alias([
             'user' => AuthenticateUser::class,
             'company' => ActForCompany::class,
             'company.without_transaction' => ActForCompanyWithoutTransaction::class,
+            'idempotent' => RequireIdempotencyKey::class,
         ]);
     })
     ->withExceptions(function (Exceptions $exceptions): void {
+        // Klíč požadavku jiného příkazu je během požadavku odmítnutí 422, ne 500 (#170).
+        IdempotencyKeyReused::register($exceptions);
         $exceptions->render(fn (Rejection $error) => response()->json(['code' => $error->reasonCode, 'message' => $error->getMessage()], 422));
         // Odmítnutí s kódem (`Rejection` a každý její potomek: neplatné IČO, obsazené ID…), které
         // se vykreslí jako 422, klient opraví; není to chyba aplikace, do logu ani monitoringu

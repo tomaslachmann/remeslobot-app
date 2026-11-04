@@ -12,12 +12,15 @@ use App\Http\Controllers\Controller;
 use App\Http\Requests\Conversation\ConversationDayRequest;
 use App\Http\Requests\Conversation\ConversationEntriesRequest;
 use App\Http\Requests\Conversation\MessageRequest;
+use App\Http\Requests\Conversation\SeenRequest;
 use App\Http\Resources\Conversation\ConversationDayResource;
 use App\Http\Resources\Conversation\ConversationEntriesResource;
 use App\Http\Resources\Conversation\ConversationEntryResource;
+use App\Http\Resources\Conversation\ConversationSeenResource;
 use App\Http\Responses\ActionFailure;
 use App\Support\Tenancy\CompanyContext;
 use App\Support\Tenancy\UserContext;
+use LogicException;
 
 /**
  * Rozhovor přihlášeného uživatele s parťákem ve firmě. Každý člen firmy vidí jen svůj rozhovor.
@@ -28,12 +31,42 @@ final class ConversationController extends Controller
      * Jeden den rozhovoru (den je stránka) se záznamy v pořadí rozhovoru.
      *
      * Bez `date` je to dnešek firmy (v jejím časovém pásmu); odpověď vždy říká, který den vrací.
+     * Nad stránkou je v `previous_day` poslední dřívější den, kdy byla nějaká věc, složený do
+     * jednoho řádku (`line`, třeba „pátek · 5 věcí“); `null`, když takový den není. Věc je každý
+     * záznam, který nenapsal řemeslník sám.
+     *
+     * U dneška je v `changes.sentence` jedna věta o tom, co se změnilo: od Minule (`seen_seq`,
+     * poslední záznam, který řemeslník viděl na obrazovce, poslaný na `PUT …/conversation/seen`),
+     * a dokud Minule není, od začátku dneška (`seen_seq` i `seen_on` jsou null). `waiting` jsou
+     * všechny otevřené návrhy firmy, i starší. U jiného dne je `changes` null.
      */
     public function day(ConversationDayRequest $request, Conversation $conversation): ConversationDayResource
     {
-        $date = $request->day() ?? $conversation->today();
+        return new ConversationDayResource($conversation->page($request->day()));
+    }
 
-        return new ConversationDayResource($conversation->day($date));
+    /**
+     * Řemeslník viděl na obrazovce svůj rozhovor po záznam `seq` (Minule).
+     *
+     * Aplikace posílá `seq` posledního záznamu, který řemeslník skutečně viděl na obrazovce, ne
+     * okamžik otevření: když aplikaci jen otevře a hned zavře, věta o změnách v
+     * `GET …/conversation/day` ho příště upozorní znovu. Minule se posouvá jen dopředu: starší
+     * `seq` nic nezmění a odpověď vrátí to platné. `seq` začíná od 1; `seq`, který v rozhovoru
+     * není, je odmítnutí `unknown_seq`.
+     *
+     * TODO(#171): obrazovka rozhovoru posílá `seq` posledního záznamu, který byl vidět na obrazovce.
+     *
+     * @throws Rejection
+     */
+    public function seen(SeenRequest $request, Conversation $conversation, string $company): ConversationSeenResource
+    {
+        $result = $conversation->markSeen(Actor::tradesman($company, UserContext::active()), $request->seq());
+        if (! $result->ok()) {
+            throw ActionFailure::rejection($result);
+        }
+        $seq = $result->data['seen_seq'] ?? null;
+
+        return new ConversationSeenResource(is_int($seq) ? $seq : throw new LogicException('Výsledek MarkSeen nese seen_seq.'));
     }
 
     /**

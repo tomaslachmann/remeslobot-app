@@ -2,6 +2,7 @@
 
 namespace App\Http\OpenApi\Blocks;
 
+use App\Domain\Ai\Schemas\StrictSchema;
 use App\Domain\Conversation\Blocks\BlockType;
 use App\Domain\Conversation\Blocks\BlockTypes;
 use App\Http\OpenApi\Json\RawSchema;
@@ -56,12 +57,12 @@ final class ConversationBlockToSchema extends TypeToSchemaExtension
         return Str::studly($name).'Block';
     }
 
+    /** Obal bloku druhu `$module` (`{type, slots}`), stejný striktní objekt, jaký dostává model. */
     private static function variant(BlockType $module): string
     {
         $type = (string) json_encode(['type' => 'string', 'enum' => [$module->name()]], JSON_THROW_ON_ERROR);
 
-        return '{"type":"object","properties":{"type":'.$type.',"slots":'.$module->schema().'},'
-            .'"required":["type","slots"],"additionalProperties":false}';
+        return StrictSchema::objectJson(['type' => $type, 'slots' => $module->schema()]);
     }
 
     private function add(string $name, string $json): void

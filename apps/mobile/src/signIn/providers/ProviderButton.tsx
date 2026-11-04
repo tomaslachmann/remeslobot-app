@@ -3,7 +3,7 @@ import { useCallback, useRef } from 'react';
 import type { RequestKey } from '../../api/idempotency/RequestKey';
 import { useIdempotentWrite } from '../../api/idempotency/useIdempotentWrite';
 import { useServices } from '../../services/ServicesContext';
-import { Button } from '../../ui/Button';
+import { Button } from '../../ui/button/Button';
 import type { SignInCredentials } from '../SignInCredentials';
 import type { SignInLock } from '../welcome/SignInLock';
 import type { ProviderMethod } from './ProviderMethod';

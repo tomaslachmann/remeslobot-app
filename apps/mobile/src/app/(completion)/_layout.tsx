@@ -1,5 +1,5 @@
 import { Stack } from 'expo-router';
-import { backOnlyHeader } from '../../ui/stackOptions';
+import { backOnlyHeader } from '../../ui/screen/stackOptions';
 
 export const unstable_settings = { anchor: 'index' };
 

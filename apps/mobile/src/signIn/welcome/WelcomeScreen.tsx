@@ -1,7 +1,7 @@
 import { useRouter } from 'expo-router';
 import { useState } from 'react';
-import { Button } from '../../ui/Button';
-import { Screen } from '../../ui/Screen';
+import { Button } from '../../ui/button/Button';
+import { Screen } from '../../ui/screen/Screen';
 import { ProviderButton } from '../providers/ProviderButton';
 import { useAvailableProviders } from '../providers/useAvailableProviders';
 import { useSignInLock } from './useSignInLock';
@@ -19,6 +19,7 @@ export function WelcomeScreen() {
 
   return (
     <Screen
+      heading="display"
       title="Asistent, který za tebe vyřídí papíry."
       subtitle="Faktury, upomínky, zákazníci a telefon. Ty se věnuješ řemeslu."
       error={error}

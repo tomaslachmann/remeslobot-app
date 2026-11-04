@@ -1,6 +1,6 @@
 import { Stack } from 'expo-router';
 import { useDeviceRegistration } from '../../device/useDeviceRegistration';
-import { backOnlyHeader } from '../../ui/stackOptions';
+import { backOnlyHeader } from '../../ui/screen/stackOptions';
 
 /** Dokument otevřený odkazem zvenku nebo po obnovení trasy se vrátí na hlavní obrazovku. */
 export const unstable_settings = { anchor: 'index' };

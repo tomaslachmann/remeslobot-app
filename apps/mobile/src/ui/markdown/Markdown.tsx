@@ -1,7 +1,7 @@
 import { useState } from 'react';
 import { StyleSheet, View } from 'react-native';
 import { useMarkdown, type MarkedStyles } from 'react-native-marked';
-import { colors } from '../theme';
+import { colors, typography } from '../theme';
 import { AccessibleRenderer } from './AccessibleRenderer';
 
 /**
@@ -16,9 +16,9 @@ export function Markdown({ content }: { content: string }) {
 }
 
 const markdownStyles: MarkedStyles = StyleSheet.create({
-  text: { color: colors.text },
-  h1: { fontSize: 28, fontWeight: '800', color: colors.text },
-  h2: { fontSize: 21, fontWeight: '700', color: colors.text },
-  link: { color: colors.text, textDecorationLine: 'underline' },
-  tableCell: { borderColor: colors.border },
+  text: { ...typography.body, color: colors.ink },
+  h1: { ...typography.title, color: colors.ink },
+  h2: { ...typography.heading, color: colors.ink },
+  link: { color: colors.ink, textDecorationLine: 'underline' },
+  tableCell: { borderColor: colors.line },
 });

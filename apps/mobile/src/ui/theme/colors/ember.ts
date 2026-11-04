@@ -1,3 +1,4 @@
+import { channelsToHex, hexChannels } from './hex';
 import type { FillColor } from './roles';
 
 declare const ember: unique symbol;
@@ -14,6 +15,10 @@ export const emberColor = (hex: string) => hex as unknown as EmberColor;
 /** Barva pro místo ze seznamu; registr místa může míchat Žár s běžnými výplněmi. */
 const paint = (color: FillColor | EmberColor) => color as unknown as FillColor;
 
+/** Barva místa s průhledností 0–1 (`#rrggbbaa`), pro místo, které Žár míchá do stínu. */
+const paintFaded = (color: EmberColor, opacity: number) =>
+  channelsToHex([...hexChannels(color as unknown as string), opacity * 255]) as unknown as FillColor;
+
 /**
  * Výslovný seznam míst, kde smí být Žár (Q9): koule a tlačítko nahrávání. Nové místo je nový
  * záznam a rozhodnutí zakladatele, ne výjimka v kódu.
@@ -23,6 +28,11 @@ export const emberPlaces = {
   orb: paint,
   /** Tlačítko nahrávání: Bára poslouchá (#423). */
   recordButton: paint,
+  /**
+   * Bára podává blok: záře widgetu při příchodu (#425). Stejná kategorie jako Q9 „Bára
+   * poslouchá / je tady“; rozhodnutí manažera k #425, zakladatel ho může zvrátit.
+   */
+  widgetArrival: paintFaded,
 } as const;
 
 /**

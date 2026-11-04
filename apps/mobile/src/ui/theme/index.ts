@@ -1,4 +1,5 @@
 /** Tokeny návrhu: komponenty v `src/ui` berou barvy, velikosti a písmo jen odsud. */
+export { arrivalGlow } from './colors/arrivalGlow';
 export { auraShape, type AuraSky, type AuraSkyName, type AuraStop } from './colors/aura';
 export { brandColors } from './colors/brand';
 export { colors } from './colors/colors';

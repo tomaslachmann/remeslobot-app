@@ -1,8 +1,9 @@
 import { act } from 'react';
 import { Text } from 'react-native';
+import type { TestInstance } from 'test-renderer';
 import { afterEach, beforeEach, expect, it, vi } from 'vitest';
 import { nativeSystem, resetNativeSystem, setReduceMotion } from '../../../testSupport/nativeMock';
-import { buttonNamed, renderNative, tap, textsOf, unmountAll } from '../../../testSupport/renderNative';
+import { buttonNamed, byType, readableOf, renderNative, tap, textsOf, unmountAll } from '../../../testSupport/renderNative';
 import { Widget } from './Widget';
 
 vi.mock('react-native', async () => (await import('../../../testSupport/nativeMock')).reactNativeMock);
@@ -10,6 +11,20 @@ vi.mock('../../icon/Icon', async () => (await import('../../../testSupport/nativ
 
 beforeEach(resetNativeSystem);
 afterEach(unmountAll);
+
+/** Číslo, které by teď vykreslila nativní strana (hodnota animace, nebo obyčejné číslo). */
+const now = (value: unknown) => (typeof value === 'object' && value !== null && 'current' in value ? value.current : value);
+
+/** Jak karta a záře právě vypadají: viditelnost, posun, zmenšení a síla záře. */
+const arrivalLook = (widget: TestInstance) => {
+  const [card, glow] = byType(widget, 'Animated.View').map((node) => Object.assign({}, ...[node.props.style].flat()));
+  const [lift, scale] = card.transform;
+
+  return { visible: now(card.opacity), lift: now(lift.translateY), scale: now(scale.scale), glow: now(glow.opacity) };
+};
+
+/** Karta stojí na místě, je celá vidět a nezáří. */
+const atRest = { visible: 1, lift: 0, scale: 1, glow: 0 };
 
 const email = { text: { title: 'E-mail pro Svobodu', body: 'Dobrý den, posílám fakturu za pokládku…' } };
 
@@ -60,7 +75,10 @@ it('karta ukáže obsah ze vstupu: hlavičku s odznakem, řádky a součet', asy
   const rows = [<Text key="vinyl">Pokládka vinylu</Text>, <Text key="work">Práce</Text>];
   const content = { header: { icon: 'receipt' as const, title: 'Faktura 2026-042', badge: 'draft' as const }, rows, total: { label: 'Celkem', value: '15 130 Kč' } };
 
-  expect(textsOf(await renderNative(<Widget kind="card" content={content} />))).toEqual(['Faktura 2026-042', 'Koncept', 'Pokládka vinylu', 'Práce', 'Celkem', '15 130 Kč']);
+  const widget = await renderNative(<Widget kind="card" content={content} />);
+
+  expect(textsOf(widget)).toEqual(['Faktura 2026-042', 'Koncept', 'Pokládka vinylu', 'Práce', 'Celkem', '15 130 Kč']);
+  expect(readableOf(widget).map((node) => node.props.accessibilityLabel)).toContain('Celkem 15 130 Kč');
 });
 
 it('karta s textem ukáže nadpis a ukázku, tichá varianta svou větu', async () => {
@@ -70,23 +88,34 @@ it('karta s textem ukáže nadpis a ukázku, tichá varianta svou větu', async 
   ]);
 });
 
-it('s „Omezit pohyb“ widget při příchodu nevyjede ani nezazáří', async () => {
+it('s „Omezit pohyb“ widget při příchodu rovnou stojí na místě, vidět a bez záře', async () => {
   nativeSystem.reduceMotion = true;
-  await renderNative(<Widget kind="card" content={email} arriving />);
+  const widget = await renderNative(<Widget kind="card" content={email} arriving />);
 
   expect(nativeSystem.timings).toBe(0);
+  expect(arrivalLook(widget)).toEqual(atRest);
 });
 
 it('bez „Omezit pohyb“ widget při příchodu jednou vyjede a zazáří', async () => {
-  await renderNative(<Widget kind="card" content={email} arriving />);
+  const widget = await renderNative(<Widget kind="card" content={email} arriving />);
 
-  expect(nativeSystem.timings).toBe(2);
+  expect(nativeSystem.transitions.size).toBe(2);
+  expect(arrivalLook(widget).glow).toBeGreaterThan(0);
 });
 
 it('widget, který nepřichází (starší v rozhovoru), stojí v klidu', async () => {
-  await renderNative(<Widget kind="card" content={email} />);
+  const widget = await renderNative(<Widget kind="card" content={email} />);
 
   expect(nativeSystem.timings).toBe(0);
+  expect(arrivalLook(widget)).toEqual(atRest);
+});
+
+it('zapnutí „Omezit pohyb“ uprostřed příchodu animaci zastaví a kartu ukáže v klidu', async () => {
+  const widget = await renderNative(<Widget kind="card" content={email} arriving />);
+  await act(async () => setReduceMotion(true));
+
+  expect(nativeSystem.transitions.size).toBe(0);
+  expect(arrivalLook(widget)).toEqual(atRest);
 });
 
 it('vypnutí a zapnutí pohybu za běhu příchod nezopakuje', async () => {

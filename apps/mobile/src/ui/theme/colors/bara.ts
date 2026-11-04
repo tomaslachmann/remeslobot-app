@@ -7,6 +7,11 @@ import { emberColor } from './ember';
 export const baraColors = {
   /** Žár: koule, poslech, čára „teď“. */
   ember: emberColor('#ff7a50'),
+  /**
+   * Teplý lem záře, když Bára podá blok (návrh `brGlow`, vrchol `rgba(255,150,110,.45)`).
+   * Vykreslí ho jen `emberPlaces.widgetArrival`.
+   */
+  arrivalLining: emberColor('#ff966e'),
 } as const;
 
 /**

@@ -1,16 +1,16 @@
-import { colors, personSoftFill } from '../../../../theme';
+import { colors, personColor, personSoftFill } from '../../../../theme';
 import type { BubbleKind } from '../../bubbleKind';
 
-/** Zákazník v místnosti: jméno pro čtečku a stabilní ID z API, které určí jeho barvu. */
+/** Zákazník v místnosti: jméno a stabilní ID z API, které určí jeho barvu. */
 export type CustomerAuthor = { readonly name: string; readonly personId: string };
 
 /**
  * Bublina zákazníka v místnosti (návrh „Místnost · zákazník“): světlý podklad v barvě člověka,
- * inkoust, zleva. Čtečka přečte jeho jméno.
+ * inkoust, zleva. Popisek nese jeho jméno v jeho barvě, čtečka jméno přečte.
  */
-export const customerBubble: BubbleKind<CustomerAuthor> = {
+export const customerBubble: BubbleKind<CustomerAuthor, 'room'> = {
   side: 'start',
   form: 'room',
   look: ({ personId }) => ({ background: personSoftFill(personId), outline: null, text: colors.text.ink }),
-  speaker: ({ name }) => name,
+  signature: ({ name, personId }) => ({ speaker: [name], tint: personColor(personId).foreground, mark: null }),
 };

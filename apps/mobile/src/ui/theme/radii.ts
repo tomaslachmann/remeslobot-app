@@ -8,8 +8,8 @@ export const radii = {
   field: 16,
   /** Ocásek bubliny: roh u mluvčího. */
   bubbleTail: 6,
-  /** Bublina v místnosti. */
-  roomBubble: 18,
+  /** Bublina v místnosti (obrazovky 9a, 17a–c, 30d, 7d, 7i, 7j). */
+  roomBubble: 20,
   /** Tvoje bublina v rozhovoru s Bárou, tichá varianta widgetu. */
   bubble: 20,
   /** Skupina řádků v kartě (souhlasy 14a). */

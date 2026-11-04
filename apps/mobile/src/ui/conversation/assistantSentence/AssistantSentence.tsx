@@ -19,4 +19,4 @@ export function AssistantSentence({ assistantName, text }: Props) {
   );
 }
 
-const styles = StyleSheet.create({ sentence: { ...typography.heading, color: colors.text.ink } });
+const styles = StyleSheet.create({ sentence: { ...typography.sentence, color: colors.text.ink } });

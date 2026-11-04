@@ -1,6 +1,6 @@
 import { Animated, StyleSheet, View } from 'react-native';
 import { Button } from '../../controls/button/Button';
-import { shadows, spacing } from '../../theme';
+import { arrivalGlow, spacing } from '../../theme';
 import { SuggestedReplies, type SuggestedReply } from '../suggestedReply/SuggestedReplies';
 import { useArrival } from './arrival/useArrival';
 import { widgetKinds, type WidgetContent, type WidgetKindName } from './widgetKinds';
@@ -40,12 +40,12 @@ export function Widget(props: Props) {
   );
 }
 
-/** Rám druhu s obsahem ze vstupu. */
+/** Rám druhu se zaoblením druhu a obsahem ze vstupu. */
 function WidgetFrame<Kind extends WidgetKindName>({ kind, content }: { readonly kind: Kind; readonly content: WidgetContent<Kind> }) {
-  const { frame, Body } = widgetKinds[kind];
+  const { frame, radius, Body } = widgetKinds[kind];
 
   return (
-    <View style={frame}>
+    <View style={[frame, { borderRadius: radius }]}>
       <Body {...content} />
     </View>
   );
@@ -56,7 +56,7 @@ function WidgetGlow({ kind, opacity }: { kind: WidgetKindName; opacity: Animated
   return (
     <Animated.View
       pointerEvents="none"
-      style={[StyleSheet.absoluteFill, { borderRadius: widgetKinds[kind].radius, boxShadow: shadows.arrivalGlow, opacity }]}
+      style={[StyleSheet.absoluteFill, { borderRadius: widgetKinds[kind].radius, boxShadow: arrivalGlow, opacity }]}
     />
   );
 }

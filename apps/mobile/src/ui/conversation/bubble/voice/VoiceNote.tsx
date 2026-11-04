@@ -3,7 +3,7 @@ import { Icon } from '../../../icon/Icon';
 import { bubbleSizes, colors, spacing, typography } from '../../../theme';
 import { voiceNote, type Voice } from './voiceText';
 
-/** Šedá poznámka nad bublinou s vlnkou: zpráva přišla hlasem a jak dlouhá byla nahrávka. */
+/** Šedá poznámka nad bublinou s vlnkou: zpráva přišla hlasem, případně jak dlouhá byla nahrávka. */
 export function VoiceNote({ voice }: { voice: Voice }) {
   return (
     <View style={styles.note}>

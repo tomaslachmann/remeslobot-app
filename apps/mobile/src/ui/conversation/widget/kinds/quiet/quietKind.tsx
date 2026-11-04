@@ -14,9 +14,9 @@ function QuietBody({ text }: QuietContent) {
  * nic neschvaluje.
  */
 export const quietKind: WidgetKind<QuietContent> = {
-  frame: { backgroundColor: colors.fill.surfaceSoft, borderRadius: radii.bubble, padding: spacing.ml },
+  frame: { backgroundColor: colors.fill.surfaceSoft, padding: spacing.ml },
   radius: radii.bubble,
   Body: QuietBody,
 };
 
-const styles = StyleSheet.create({ text: { ...typography.message, color: colors.text.ink } });
+const styles = StyleSheet.create({ text: { ...typography.remark, color: colors.text.ink } });

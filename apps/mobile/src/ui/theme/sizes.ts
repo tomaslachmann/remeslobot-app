@@ -68,13 +68,15 @@ export const progressSizes = {
 
 /**
  * Bubliny (návrh „Odpovědi a bubliny“): navrhovaná odpověď vysoká aspoň 48 s okrajem 18 a ikonou
- * 17; tvoje bublina 10 × 16, bublina v místnosti 9 × 13; ikona u „hlasem“ 12.
+ * 17; tvoje bublina 10 × 16, bublina v místnosti 10 × 14 (obrazovky 9a, 17a–c, 30d, 7d, 7i, 7j);
+ * ikona u „hlasem“ 12. Bublina je široká nejvýš 85 % řádku (`maxWidth`).
  */
 export const bubbleSizes = {
   reply: { minHeight: 48, paddingHorizontal: 18, iconSize: 17 },
   conversation: { paddingVertical: 10, paddingHorizontal: 16 },
-  room: { paddingVertical: 9, paddingHorizontal: 13 },
+  room: { paddingVertical: 10, paddingHorizontal: 14 },
   noteIconSize: 12,
+  maxWidth: '85%',
 } as const;
 
 /** Widget (návrh „Widget“): ikona hlavičky 17, ikona stopy 20, okraj karty 1. */

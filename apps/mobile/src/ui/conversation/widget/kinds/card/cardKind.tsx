@@ -27,7 +27,6 @@ export const cardKind: WidgetKind<CardContent> = {
     backgroundColor: colors.fill.paper,
     borderWidth: widgetSizes.borderWidth,
     borderColor: colors.line.divider,
-    borderRadius: radii.card,
     boxShadow: [shadows.card],
     overflow: 'hidden',
   },

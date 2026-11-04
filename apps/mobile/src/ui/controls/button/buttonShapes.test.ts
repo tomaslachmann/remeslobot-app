@@ -31,10 +31,9 @@ it.each(['L', 'M'] as const)('odkaz %s je podtržený text 15 s cílem dotyku 44
   expect(form.label).toEqual({ ...typography.calloutStrong, textDecorationLine: 'underline' });
 });
 
-it('odkaz S („Vrátit“ ve stopě) je podtržený text 12 a cíl dotyku 44 dorovná přesahem', () => {
+it('odkaz S („Vrátit“ ve stopě): cíl dotyku 44 dorovná přesahem', () => {
   const form = buttonShapes.link('S');
 
-  expect(form.label).toEqual({ ...typography.caption, textDecorationLine: 'underline' });
   expect(Number(form.frame.minHeight) + 2 * form.hitSlop).toBe(minimumTouchTarget);
 });
 

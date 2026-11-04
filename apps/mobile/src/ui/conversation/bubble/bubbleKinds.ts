@@ -1,5 +1,5 @@
 import type { BubbleKind } from './bubbleKind';
-import { bubbleForms } from './forms/bubbleForms';
+import { bubbleForms, type BubbleFormName, type BubbleStamp } from './forms/bubbleForms';
 import { bubbleSides } from './forms/bubbleSides';
 import { assistantBubble } from './kinds/assistant/assistantBubble';
 import { customerBubble } from './kinds/customer/customerBubble';
@@ -20,14 +20,30 @@ const kinds = {
 
 export type BubbleKindName = keyof typeof kinds;
 
+type FormOf<Kind extends BubbleKindName> = (typeof kinds)[Kind]['form'];
+
 /** Co druh bubliny potřebuje o mluvčím znát (u zákazníka jméno a ID, u tebe nic). */
-export type BubbleAuthor<Kind extends BubbleKindName> = Parameters<(typeof kinds)[Kind]['look']> extends [infer Author] ? Author : object;
+export type BubbleAuthor<Kind extends BubbleKindName> = Kind extends BubbleKindName
+  ? (typeof kinds)[Kind] extends BubbleKind<infer Author, BubbleFormName>
+    ? Author
+    : never
+  : never;
 
-export const bubbleKinds: { readonly [Kind in BubbleKindName]: BubbleKind<BubbleAuthor<Kind>> } = kinds;
+/** Co bublina druhu potřebuje od obrazovky: v místnosti čas a kanál, v rozhovoru nic. */
+export type BubbleKindStamp<Kind extends BubbleKindName> = BubbleStamp<FormOf<Kind>>;
 
-/** Bublina druhu `kind` pro mluvčího: strana, velikost, barvy a jméno mluvčího pro čtečku. */
-export function bubbleFor<Kind extends BubbleKindName>(kind: Kind, author: BubbleAuthor<Kind>) {
-  const { side, form, look, speaker } = bubbleKinds[kind];
+const bubbleKinds: { readonly [Kind in BubbleKindName]: BubbleKind<BubbleAuthor<Kind>, FormOf<Kind>> } = kinds;
 
-  return { side: bubbleSides[side], form: bubbleForms[form], look: look(author), speaker: speaker(author) };
+/** Tvar bubliny s podrobnostmi popisku z údajů obrazovky. */
+function formFor<Form extends BubbleFormName>(name: Form, stamp: BubbleStamp<Form>) {
+  const { frame, text, details, Label } = bubbleForms[name];
+
+  return { frame, text, Label, details: details(stamp) };
+}
+
+/** Bublina druhu `kind`: strana, tvar s podrobnostmi popisku, barvy a podpis mluvčího. */
+export function bubbleFor<Kind extends BubbleKindName>(kind: Kind, input: BubbleAuthor<Kind> & BubbleKindStamp<Kind>) {
+  const { side, form, look, signature } = bubbleKinds[kind];
+
+  return { side: bubbleSides[side], form: formFor(form, input), look: look(input), signature: signature(input) };
 }

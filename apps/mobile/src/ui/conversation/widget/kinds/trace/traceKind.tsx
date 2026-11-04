@@ -26,7 +26,7 @@ function TraceBody({ text, onUndo }: TraceContent) {
  * „Vrátit“ po ruce.
  */
 export const traceKind: WidgetKind<TraceContent> = {
-  frame: { backgroundColor: colors.fill.surfaceSoft, borderRadius: radii.field, paddingVertical: spacing.sm, paddingHorizontal: spacing.m },
+  frame: { backgroundColor: colors.fill.surfaceSoft, paddingVertical: spacing.sm, paddingHorizontal: spacing.m },
   radius: radii.field,
   Body: TraceBody,
 };

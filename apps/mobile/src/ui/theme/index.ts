@@ -27,6 +27,7 @@ export {
   iconButtonSizes,
   identitySizes,
   minimumTouchTarget,
+  orbSizes,
   outlineWidths,
   progressSizes,
   stripSizes,

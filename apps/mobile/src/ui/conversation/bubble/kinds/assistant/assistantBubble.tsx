@@ -5,8 +5,8 @@ import type { BubbleKind } from '../../bubbleKind';
 /** Bára v místnosti: její jméno, jak si ho řemeslník zvolil. */
 export type AssistantAuthor = { readonly assistantName: string };
 
-/** Malá koule před podpisem Báry (obrazovka 9a). */
-const orbMark = <Orb size="tiny" />;
+/** Malá koule 14 před podpisem Báry (obrazovky 9a, 17a). */
+const orbMark = <Orb size="signature" />;
 
 /**
  * Bublina Báry v místnosti, kde píše zákazníkovi jako AI za tebe (návrh „Místnost · Bára jako

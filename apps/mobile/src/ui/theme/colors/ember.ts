@@ -20,8 +20,9 @@ const paintFaded = (color: EmberColor, opacity: number) =>
   channelsToHex([...hexChannels(color as unknown as string), opacity * 255]) as unknown as FillColor;
 
 /**
- * Výslovný seznam míst, kde smí být Žár (Q9): koule a tlačítko nahrávání. Nové místo je nový
- * záznam a rozhodnutí zakladatele, ne výjimka v kódu.
+ * Výslovný seznam míst, kde smí být Žár (Q9): koule, tlačítko nahrávání a záře widgetu při
+ * příchodu (rozhodnutí manažera k #425). Nové místo je nový záznam a rozhodnutí zakladatele,
+ * ne výjimka v kódu.
  */
 export const emberPlaces = {
   /** Koule Báry a její stavy (#424). */

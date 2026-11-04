@@ -1,7 +1,7 @@
 import type { ReactElement } from 'react';
 import type { TestInstance } from 'test-renderer';
 import { afterEach, expect, it, vi } from 'vitest';
-import { byType, readableOf, renderNative, unmountAll } from '../../../testSupport/renderNative';
+import { byType, readableOf, renderNative, textsOf, unmountAll } from '../../../testSupport/renderNative';
 import { AssistantSentence } from '../assistantSentence/AssistantSentence';
 import { Bubble } from './Bubble';
 
@@ -15,14 +15,16 @@ const horakova = { name: 'Jana Horáková', personId: '0192f0c1-7a3e-7000-8000-0
 
 const readerHears = async (element: ReactElement) => readableOf(await renderNative(element)).map((node) => node.props.accessibilityLabel);
 
-/** Text prvku i s vnořenými kusy (jméno v barvě uvnitř popisku). */
-const shown = (node: TestInstance): string => node.children.map((child) => (typeof child === 'string' ? child : shown(child))).join('');
+/** Co bublina ukáže: popisek (kusy textu spojené mezerou), ikony v něm a text zprávy. */
+const shownBy = async (element: ReactElement) => {
+  const bubble: TestInstance = await renderNative(element);
+  const texts = textsOf(bubble);
 
-/** Řádky, které bublina ukáže: popisek, poznámka a text zprávy. */
-const linesOf = async (element: ReactElement) => byType(await renderNative(element), 'Text').filter((node) => node.parent?.type !== 'Text').map(shown);
+  return { label: texts.slice(0, -1).join(' '), icons: byType(bubble, 'Icon').map((icon) => icon.props.name), text: texts.at(-1) };
+};
 
 it.each([
-  ['zákazníka jeho jménem', <Bubble kind="customer" {...horakova} channel="SMS" time="11:40" text="Šlo by to i v chodbě?" />, 'Jana Horáková, SMS, 11:40: Šlo by to i v chodbě?'],
+  ['zákazníka jeho jménem', <Bubble kind="customer" {...horakova} channel="sms" time="11:40" text="Šlo by to i v chodbě?" />, 'Jana Horáková, SMS, 11:40: Šlo by to i v chodbě?'],
   ['Báru jako AI za tebe', <Bubble kind="assistant" assistantName="Bára" time="11:41" text="Ano, pan Hájek doměří." />, 'Bára, AI za tebe, 11:41: Ano, pan Hájek doměří.'],
   ['tebe osobně v místnosti', <Bubble kind="tradesman" time="11:52" text="V sobotu se stavím." />, 'Ty osobně, 11:52: V sobotu se stavím.'],
   ['tebe ve zprávě Báře', <Bubble kind="toAssistant" text="Vystav." />, 'Ty: Vystav.'],
@@ -31,28 +33,38 @@ it.each([
 });
 
 it.each([
-  ['zákazníka jeho jménem, kanálem a časem', <Bubble kind="customer" {...horakova} channel="SMS" time="11:40" text="Šlo by to i v chodbě?" />, 'Jana Horáková · SMS · 11:40'],
+  ['zákazníka jeho jménem a časem', <Bubble kind="customer" {...horakova} time="11:40" text="Šlo by to i v chodbě?" />, 'Jana Horáková · 11:40'],
   ['Báru vždy jako AI', <Bubble kind="assistant" assistantName="Jitka" time="11:41" text="Ano, pan Hájek doměří." />, 'Jitka · AI za tebe · 11:41'],
   ['tebe jako „Ty osobně“', <Bubble kind="tradesman" time="11:52" text="V sobotu se stavím." />, 'Ty osobně · 11:52'],
 ])('bublina v místnosti nad sebou podepíše %s', async (_who, bubble, label) => {
-  expect((await linesOf(bubble))[0]).toBe(label);
+  expect((await shownBy(bubble)).label).toBe(label);
+});
+
+it.each([
+  ['storefront', 'výloha', 'storefront'],
+  ['sms', 'SMS', 'chatText'],
+] as const)('kanál %s ukáže popisek se slovem „%s“ a ikonou, čtečka ho přečte', async (channel, word, icon) => {
+  const bubble = <Bubble kind="customer" {...horakova} channel={channel} time="út 9:38" text="Šlo by to i v chodbě?" />;
+
+  expect(await shownBy(bubble)).toEqual({ label: `Jana Horáková · ${word} · út 9:38`, icons: [icon], text: 'Šlo by to i v chodbě?' });
+  expect(await readerHears(bubble)).toEqual([`Jana Horáková, ${word}, út 9:38: Šlo by to i v chodbě?`]);
 });
 
 it('tvoje zpráva Báře v rozhovoru popisek nemá', async () => {
-  expect(await linesOf(<Bubble kind="toAssistant" text="Vystav." />)).toEqual(['Vystav.']);
+  expect(await shownBy(<Bubble kind="toAssistant" text="Vystav." />)).toEqual({ label: '', icons: [], text: 'Vystav.' });
 });
 
 it('zpráva hlasem ukáže nad bublinou „hlasem“ s délkou nahrávky a čtečka to řekne taky', async () => {
   const bubble = <Bubble kind="toAssistant" text="Pošli Dvořákovi, že můžu od prvního." voice={{ seconds: 6 }} />;
 
-  expect(await linesOf(bubble)).toEqual(['hlasem · 0:06', 'Pošli Dvořákovi, že můžu od prvního.']);
+  expect(textsOf(await renderNative(bubble))).toEqual(['hlasem · 0:06', 'Pošli Dvořákovi, že můžu od prvního.']);
   expect(await readerHears(bubble)).toEqual(['Ty, hlasem 0:06: Pošli Dvořákovi, že můžu od prvního.']);
 });
 
 it('zpráva hlasem bez délky ukáže a přečte jen „hlasem“', async () => {
   const bubble = <Bubble kind="toAssistant" text="Vystav." voice={{}} />;
 
-  expect(await linesOf(bubble)).toEqual(['hlasem', 'Vystav.']);
+  expect(textsOf(await renderNative(bubble))).toEqual(['hlasem', 'Vystav.']);
   expect(await readerHears(bubble)).toEqual(['Ty, hlasem: Vystav.']);
 });
 

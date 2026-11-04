@@ -1,5 +1,11 @@
-/** Co bublina v místnosti potřebuje od obrazovky: čas zprávy a kanál, kudy přišla („SMS“, „výloha“). */
-export type RoomStamp = { readonly time: string; readonly channel?: string };
+import { channelKinds, type ChannelName } from '../../../channel/channelKinds';
+import type { BubbleDetail } from '../bubbleForm';
 
-/** Podrobnosti popisku v pořadí z návrhu: kanál, pak čas („SMS · 11:40“). */
-export const roomDetails = ({ time, channel }: RoomStamp) => [...(channel === undefined ? [] : [channel]), time];
+/** Co bublina v místnosti potřebuje od obrazovky: čas zprávy a kanál, kudy přišla. */
+export type RoomStamp = { readonly time: string; readonly channel?: ChannelName };
+
+/** Podrobnosti popisku v pořadí z návrhu: kanál s ikonou, pak čas („SMS · 11:40“). */
+export const roomDetails = ({ time, channel }: RoomStamp): readonly BubbleDetail[] => [
+  ...(channel === undefined ? [] : [channelKinds[channel]]),
+  { label: time },
+];

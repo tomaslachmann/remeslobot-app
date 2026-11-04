@@ -34,7 +34,7 @@ export const Design: Story = {
         <AssistantSentence assistantName="Bára" text="Dvořák nabídku bere. Mám mu nabídnout první týden?" />
       </StorySection>
       <StorySection title="Místnost · zákazník / Bára jako AI / ty">
-        <Bubble kind="customer" name={horakova.name} personId={horakova.personId} channel="SMS" time="11:40" text="Šlo by to i v chodbě?" />
+        <Bubble kind="customer" name={horakova.name} personId={horakova.personId} channel="sms" time="11:40" text="Šlo by to i v chodbě?" />
         <Bubble kind="assistant" assistantName="Bára" time="11:41" text="Ano, pan Hájek doměří." />
         <Bubble kind="tradesman" time="11:52" text="V sobotu se stavím." />
       </StorySection>
@@ -51,12 +51,12 @@ export const Room: Story = {
         kind="customer"
         name={horakova.name}
         personId={horakova.personId}
-        channel="výloha"
+        channel="storefront"
         time="út 9:38"
         text="Dobrý den, šlo by to i v chodbě? Je tam stejná podlaha."
       />
-      <Bubble kind="assistant" assistantName="Bára" channel="výloha" time="út 9:41" text="Dobrý den, ano, pan Hájek chodbu v sobotu doměří." />
-      <Bubble kind="tradesman" channel="SMS" time="út 12:10" text="V sobotu se stavím kolem desáté." />
+      <Bubble kind="assistant" assistantName="Bára" channel="storefront" time="út 9:41" text="Dobrý den, ano, pan Hájek chodbu v sobotu doměří." />
+      <Bubble kind="tradesman" channel="sms" time="út 12:10" text="V sobotu se stavím kolem desáté." />
       <Bubble kind="toAssistant" text="Pošli Dvořákovi, že můžu od prvního." voice={{ seconds: 6 }} />
     </View>
   ),

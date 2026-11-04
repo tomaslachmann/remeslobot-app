@@ -1,6 +1,6 @@
 import { StyleSheet, Text, View } from 'react-native';
 import { frameStyle } from '../../controls/frame/frameStyle';
-import { bubbleSizes, spacing, textColorStyle } from '../../theme';
+import { spacing, textColorStyle } from '../../theme';
 import { bubbleFor, type BubbleAuthor, type BubbleKindName, type BubbleKindStamp } from './bubbleKinds';
 import { VoiceNote } from './voice/VoiceNote';
 import { voiceNoteForReader, type Voice } from './voice/voiceText';
@@ -19,17 +19,18 @@ type Props = KindProps & {
 
 /**
  * Bublina zprávy (návrh „Odpovědi a bubliny“, obrazovky místnosti) v druhu z registru
- * `bubbleKinds`: strana s ocáskem, tvar s popiskem a barvy podle mluvčího, nejvýš 85 % šířky.
+ * `bubbleKinds`: strana s ocáskem, tvar s popiskem a šířkou a barvy podle mluvčího.
  * Čtečka přečte bublinu jako jeden celek i s tím, kdo mluví, a s kanálem a časem
  * („Jana Horáková, SMS, 11:40: Šlo by to i v chodbě?“), ať je jasné, kdo co řekl, i bez barev.
  */
 export function Bubble(props: Props) {
   const { text, voice } = props;
   const { side, form, look, signature } = bubbleFor(props.kind, props);
-  const heard = [signature.speaker.join(', '), ...form.details, ...(voice ? [voiceNoteForReader(voice)] : [])].join(', ');
+  const details = form.details.map((detail) => detail.label);
+  const heard = [signature.speaker.join(', '), ...details, ...(voice ? [voiceNoteForReader(voice)] : [])].join(', ');
 
   return (
-    <View accessible accessibilityLabel={`${heard}: ${text}`} style={[styles.message, { alignSelf: side.align, alignItems: side.align }]}>
+    <View accessible accessibilityLabel={`${heard}: ${text}`} style={[styles.message, form.message, { alignSelf: side.align, alignItems: side.align }]}>
       <form.Label signature={signature} details={form.details} />
       {voice ? <VoiceNote voice={voice} /> : null}
       <View style={[frameStyle(look), form.frame, side.tail]}>
@@ -39,4 +40,4 @@ export function Bubble(props: Props) {
   );
 }
 
-const styles = StyleSheet.create({ message: { gap: spacing.xxs, maxWidth: bubbleSizes.maxWidth } });
+const styles = StyleSheet.create({ message: { gap: spacing.xxs } });

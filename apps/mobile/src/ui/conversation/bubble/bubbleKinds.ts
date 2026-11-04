@@ -36,9 +36,9 @@ const bubbleKinds: { readonly [Kind in BubbleKindName]: BubbleKind<BubbleAuthor<
 
 /** Tvar bubliny s podrobnostmi popisku z údajů obrazovky. */
 function formFor<Form extends BubbleFormName>(name: Form, stamp: BubbleStamp<Form>) {
-  const { frame, text, details, Label } = bubbleForms[name];
+  const { message, frame, text, details, Label } = bubbleForms[name];
 
-  return { frame, text, Label, details: details(stamp) };
+  return { message, frame, text, Label, details: details(stamp) };
 }
 
 /** Bublina druhu `kind`: strana, tvar s podrobnostmi popisku, barvy a podpis mluvčího. */

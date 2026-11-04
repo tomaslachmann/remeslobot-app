@@ -1,5 +1,6 @@
 import type { Icon, IconWeight } from 'phosphor-react-native';
 import { CaretLeftIcon } from 'phosphor-react-native/src/icons/CaretLeft';
+import { ChatTextIcon } from 'phosphor-react-native/src/icons/ChatText';
 import { CheckIcon } from 'phosphor-react-native/src/icons/Check';
 import { CheckCircleIcon } from 'phosphor-react-native/src/icons/CheckCircle';
 import { ClockIcon } from 'phosphor-react-native/src/icons/Clock';
@@ -15,6 +16,7 @@ import { PhoneIncomingIcon } from 'phosphor-react-native/src/icons/PhoneIncoming
 import { ReceiptIcon } from 'phosphor-react-native/src/icons/Receipt';
 import { SparkleIcon } from 'phosphor-react-native/src/icons/Sparkle';
 import { StopIcon } from 'phosphor-react-native/src/icons/Stop';
+import { StorefrontIcon } from 'phosphor-react-native/src/icons/Storefront';
 import { WarningIcon } from 'phosphor-react-native/src/icons/Warning';
 import { WarningCircleIcon } from 'phosphor-react-native/src/icons/WarningCircle';
 import { WaveformIcon } from 'phosphor-react-native/src/icons/Waveform';
@@ -30,6 +32,7 @@ export type IconEntry = { readonly glyph: Icon; readonly weight: IconWeight };
  */
 export const icons = {
   back: { glyph: CaretLeftIcon, weight: 'bold' },
+  chatText: { glyph: ChatTextIcon, weight: 'bold' },
   check: { glyph: CheckIcon, weight: 'bold' },
   checkCircle: { glyph: CheckCircleIcon, weight: 'fill' },
   clock: { glyph: ClockIcon, weight: 'bold' },
@@ -46,6 +49,7 @@ export const icons = {
   receipt: { glyph: ReceiptIcon, weight: 'bold' },
   sparkle: { glyph: SparkleIcon, weight: 'fill' },
   stop: { glyph: StopIcon, weight: 'fill' },
+  storefront: { glyph: StorefrontIcon, weight: 'bold' },
   warning: { glyph: WarningCircleIcon, weight: 'bold' },
   warningTriangle: { glyph: WarningIcon, weight: 'bold' },
   waveform: { glyph: WaveformIcon, weight: 'bold' },

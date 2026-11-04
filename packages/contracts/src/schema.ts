@@ -981,7 +981,10 @@ export interface operations {
     "companies.details.update": {
         parameters: {
             query?: never;
-            header?: never;
+            header: {
+                /** @description UUIDv7 z telefonu, stejný pro každé opakování téže akce. Opakovaný požadavek se stejným klíčem akci neprovede znovu a vrátí původní výsledek. */
+                "Idempotency-Key": string;
+            };
             path: {
                 company: string;
             };
@@ -1027,7 +1030,10 @@ export interface operations {
     "companies.details.from-register": {
         parameters: {
             query?: never;
-            header?: never;
+            header: {
+                /** @description UUIDv7 z telefonu, stejný pro každé opakování téže akce. Opakovaný požadavek se stejným klíčem akci neprovede znovu a vrátí původní výsledek. */
+                "Idempotency-Key": string;
+            };
             path: {
                 company: string;
             };
@@ -1167,7 +1173,10 @@ export interface operations {
     "companies.conversation.seen": {
         parameters: {
             query?: never;
-            header?: never;
+            header: {
+                /** @description UUIDv7 z telefonu, stejný pro každé opakování téže akce. Opakovaný požadavek se stejným klíčem akci neprovede znovu a vrátí původní výsledek. */
+                "Idempotency-Key": string;
+            };
             path: {
                 company: string;
             };
@@ -1204,7 +1213,10 @@ export interface operations {
     "devices.update": {
         parameters: {
             query?: never;
-            header?: never;
+            header: {
+                /** @description UUIDv7 z telefonu, stejný pro každé opakování téže akce. Opakovaný požadavek se stejným klíčem akci neprovede znovu a vrátí původní výsledek. */
+                "Idempotency-Key": string;
+            };
             path: {
                 device: string;
             };
@@ -1234,7 +1246,10 @@ export interface operations {
     "me.document-views": {
         parameters: {
             query?: never;
-            header?: never;
+            header: {
+                /** @description UUIDv7 z telefonu, stejný pro každé opakování téže akce. Opakovaný požadavek se stejným klíčem akci neprovede znovu a vrátí původní výsledek. */
+                "Idempotency-Key": string;
+            };
             path?: never;
             cookie?: never;
         };

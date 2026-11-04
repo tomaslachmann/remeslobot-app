@@ -14,6 +14,7 @@ use Illuminate\Support\Str;
 use Tests\Support\BusinessRegister\CompanyDetailsApi;
 use Tests\Support\Conversations;
 use Tests\Support\Firmy;
+use Tests\Support\Http\IdempotencyKey;
 use Tests\Support\Proposals;
 
 /*
@@ -50,7 +51,7 @@ it('firma A s ID firmy B dostane 404 a Minule ve firmě B nevznikne', function (
     ['token' => $token] = CompanyDetailsApi::owner($this);
     ['company' => $foreign, 'user' => $owner] = CompanyDetailsApi::owner($this);
 
-    $this->withToken($token)->putJson("/api/companies/{$foreign}/conversation/seen", ['seq' => 1])->assertNotFound();
+    $this->withToken($token)->putJson("/api/companies/{$foreign}/conversation/seen", ['seq' => 1], IdempotencyKey::header())->assertNotFound();
 
     expect(visibleReads($foreign, $owner->id))->toBe(0);
 });
@@ -61,9 +62,9 @@ it('Minule má každý člen firmy svoje: moje posunutí kolegovi větu nezměn�
     Firmy::clen(Firmy::find($company), $colleague, 'member');
     Conversations::assistantText(Firmy::find($company), $owner->id);
 
-    $this->withToken($token)->putJson("/api/companies/{$company}/conversation/seen", ['seq' => 1])->assertOk();
+    $this->withToken($token)->putJson("/api/companies/{$company}/conversation/seen", ['seq' => 1], IdempotencyKey::header())->assertOk();
     // Kolegův rozhovor je prázdný: seq 1 v něm není, i když v mém je.
-    $this->withToken($colleagueToken)->putJson("/api/companies/{$company}/conversation/seen", ['seq' => 1])
+    $this->withToken($colleagueToken)->putJson("/api/companies/{$company}/conversation/seen", ['seq' => 1], IdempotencyKey::header())
         ->assertStatus(422)->assertJsonPath('code', 'unknown_seq');
 
     $this->withToken($colleagueToken)->getJson("/api/companies/{$company}/conversation/day")->assertOk()->assertJsonPath('changes.seen_seq', null);

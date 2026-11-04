@@ -1,4 +1,5 @@
 import { useEffect } from 'react';
+import { requestKey } from '../api/idempotency/RequestKey';
 import { useServices } from '../services/ServicesContext';
 import { registerDevice } from './registerDevice';
 
@@ -7,11 +8,12 @@ import { registerDevice } from './registerDevice';
  * spuštění, v mobilu nic nečeká (ADR 0043).
  */
 export function useDeviceRegistration(): void {
-  const { api, device } = useServices();
+  const { api, device, newUuid } = useServices();
 
   useEffect(() => {
     // TODO(#75): push token (a na Androidu kanál oznámení, který spouští systémový dotaz) až po
     // vysvětlení v seznámení; do té doby zařízení bez tokenu (rozhodnutí zakladatele k #32).
-    void registerDevice(api, device, null).catch(() => false);
-  }, [api, device]);
+    // Každé spuštění je nová registrace s novým klíčem; nic se neopakuje samo.
+    void registerDevice(api, device, null, requestKey(newUuid)).catch(() => false);
+  }, [api, device, newUuid]);
 }

@@ -7,6 +7,7 @@ use App\Support\Tenancy\UserContext;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Testing\TestResponse;
 use Symfony\Component\HttpFoundation\Response;
+use Tests\Support\Http\IdempotencyKey;
 use Tests\Support\Kontrakt;
 use Tests\Support\Users\ReadableDocuments;
 use Tests\Support\Users\SignIns;
@@ -27,7 +28,7 @@ use Tests\TestCase;
  */
 function openDocument(TestCase $test, string $token, array $document): TestResponse
 {
-    return $test->withToken($token)->postJson('/api/me/document-views', $document);
+    return $test->withToken($token)->postJson('/api/me/document-views', $document, IdempotencyKey::header());
 }
 
 /** @return array{0: string, 1: string} token a ID nového uživatele bez zapsaných zobrazení */
@@ -124,7 +125,7 @@ it('tvar hlídá validace: jen dokument k přečtení, verze a otisk podle tvaru
 ]);
 
 it('bez přihlášení nejde nic zapsat', function () {
-    $this->postJson('/api/me/document-views', ReadableDocuments::privacyNotice())->assertUnauthorized();
+    $this->postJson('/api/me/document-views', ReadableDocuments::privacyNotice(), IdempotencyKey::header())->assertUnauthorized();
 });
 
 it('otevření se zapíše jen u toho, kdo dokument otevřel', function () {

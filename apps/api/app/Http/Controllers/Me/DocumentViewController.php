@@ -7,6 +7,7 @@ use App\Domain\Actions\Actor;
 use App\Domain\Actions\Rejection;
 use App\Domain\Users\Actions\RecordOpenedDocument;
 use App\Http\Controllers\Controller;
+use App\Http\Middleware\RequireIdempotencyKey;
 use App\Http\Requests\Me\DocumentViewRequest;
 use App\Http\Responses\ActionFailure;
 use App\Support\Tenancy\UserContext;
@@ -29,7 +30,7 @@ final class DocumentViewController extends Controller
     {
         $result = $actions->run(Actor::user(UserContext::active()), new RecordOpenedDocument(
             $request->string('name')->value(), $request->reference(),
-        ));
+        ), RequireIdempotencyKey::key($request));
         if (! $result->ok()) {
             // Zápis otevření verzi nehlídá, takže neúspěch je vždy odmítnutí (422), nikdy 409.
             throw ActionFailure::rejection($result);

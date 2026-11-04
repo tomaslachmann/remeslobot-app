@@ -14,6 +14,7 @@ use App\Domain\Company\CompanyRoles;
 use App\Domain\Company\Details\CompanyDetails;
 use App\Http\Controllers\Controller;
 use App\Http\Middleware\ActForCompany;
+use App\Http\Middleware\RequireIdempotencyKey;
 use App\Http\Requests\Company\CompanyDetailsRequest;
 use App\Http\Requests\Company\RegisterDetailsRequest;
 use App\Http\Resources\Company\CompanyDetailsResource;
@@ -71,7 +72,7 @@ final class CompanyDetailsController extends Controller
         $userId = $request->user()?->getAuthIdentifier();
         $actor = Actor::tradesman($company, is_string($userId) ? $userId : throw new LogicException('Uživatele ověřuje middleware user.'));
         $action = new ConfirmCompanyDetails($details, $version);
-        $result = $actions->run($actor, $action);
+        $result = $actions->run($actor, $action, RequireIdempotencyKey::key($request));
 
         return $result->ok()
             ? new CompanyDetailsResource(CompanyContext::run(strtolower($company), fn () => Company::current()))

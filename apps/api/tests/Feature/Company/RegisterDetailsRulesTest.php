@@ -7,6 +7,7 @@ use App\Support\Tenancy\CompanyContext;
 use Illuminate\Support\Facades\DB;
 use Tests\Support\BusinessRegister\Businesses;
 use Tests\Support\BusinessRegister\CompanyDetailsApi;
+use Tests\Support\Http\IdempotencyKey;
 use Tests\Support\Kontrakt;
 
 /*
@@ -28,7 +29,7 @@ it('na ARES čeká hledání i převzetí mimo transakci a kontext firmy v datab
 
     CompanyDetailsApi::search($this, $this->token, $this->company, ['name' => 'Jan Zkušební'])->assertOk();
     CompanyDetailsApi::search($this, $this->token, $this->company, ['ico' => Businesses::PRAHA])->assertOk();
-    $this->withToken($this->token)->putJson("/api/companies/{$this->company}/details/from-register", ['ico' => Businesses::PRAHA, 'version' => 1])
+    $this->withToken($this->token)->putJson("/api/companies/{$this->company}/details/from-register", ['ico' => Businesses::PRAHA, 'version' => 1], IdempotencyKey::header())
         ->assertOk()->assertJsonPath('source', 'register');
 
     // Transakce testu je jediná otevřená; firma je známá jen v PHP (`actingFor`).
@@ -41,12 +42,12 @@ it('zaniklý subjekt jde ve výsledcích vidět, převzít ho nejde a ručně to
 
     CompanyDetailsApi::search($this, $this->token, $this->company, ['name' => 'Jan Zkušební'])
         ->assertOk()->assertJsonPath('matches.0.ceased_on', '2020-12-31');
-    $rejected = $this->withToken($this->token)->putJson("/api/companies/{$this->company}/details/from-register", ['ico' => Businesses::LHOTA, 'version' => 1]);
+    $rejected = $this->withToken($this->token)->putJson("/api/companies/{$this->company}/details/from-register", ['ico' => Businesses::LHOTA, 'version' => 1], IdempotencyKey::header());
 
     $rejected->assertStatus(422)->assertJsonPath('code', 'business_ceased');
     Kontrakt::odpovida($rejected, 'PUT', '/companies/{company}/details/from-register');
     expect(CompanyDetailsApi::events($this->company))->toBe([]);
-    $this->withToken($this->token)->putJson("/api/companies/{$this->company}/details", ['name' => 'Jan Zkušební', 'ico' => Businesses::LHOTA, 'vat_payer' => false, 'version' => 1])
+    $this->withToken($this->token)->putJson("/api/companies/{$this->company}/details", ['name' => 'Jan Zkušební', 'ico' => Businesses::LHOTA, 'vat_payer' => false, 'version' => 1], IdempotencyKey::header())
         ->assertOk()->assertJsonPath('source', 'manual');
 });
 
@@ -57,7 +58,7 @@ it('dlouhé obchodní jméno a adresa z registru se uloží celé, ne chybou 500
         Ico::parse(Businesses::PRAHA), $name, null, false, new BusinessAddress($street, '1/2', 'Praha 6', '16200', 'CZ'), '121', null, null,
     ));
 
-    $this->withToken($this->token)->putJson("/api/companies/{$this->company}/details/from-register", ['ico' => Businesses::PRAHA, 'version' => 1])
+    $this->withToken($this->token)->putJson("/api/companies/{$this->company}/details/from-register", ['ico' => Businesses::PRAHA, 'version' => 1], IdempotencyKey::header())
         ->assertOk()->assertJsonPath('name', $name)->assertJsonPath('address.street', $street);
     expect(strlen($name))->toBeGreaterThan(255);
 });
@@ -67,12 +68,12 @@ it('plátce DPH bez DIČ z registru (skupina DPH bez DIČ skupiny) převzít nej
         Ico::parse(Businesses::PRAHA), 'Jan Zkušební', null, true, null, '101', '2014-03-01', null,
     ));
 
-    $rejected = $this->withToken($this->token)->putJson("/api/companies/{$this->company}/details/from-register", ['ico' => Businesses::PRAHA, 'version' => 1]);
+    $rejected = $this->withToken($this->token)->putJson("/api/companies/{$this->company}/details/from-register", ['ico' => Businesses::PRAHA, 'version' => 1], IdempotencyKey::header());
 
     $rejected->assertStatus(422)->assertJsonPath('code', 'vat_id_required');
     Kontrakt::odpovida($rejected, 'PUT', '/companies/{company}/details/from-register');
     expect(CompanyDetailsApi::events($this->company))->toBe([]);
     $this->withToken($this->token)->putJson("/api/companies/{$this->company}/details", [
         'name' => 'Jan Zkušební', 'ico' => Businesses::PRAHA, 'dic' => 'CZ699000001', 'vat_payer' => true, 'version' => 1,
-    ])->assertOk()->assertJsonPath('dic', 'CZ699000001');
+    ], IdempotencyKey::header())->assertOk()->assertJsonPath('dic', 'CZ699000001');
 });

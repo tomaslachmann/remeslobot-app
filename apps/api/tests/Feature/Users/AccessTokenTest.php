@@ -6,6 +6,7 @@ use App\Models\User;
 use App\Support\Tenancy\UserContext;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Str;
+use Tests\Support\Http\IdempotencyKey;
 use Tests\Support\Kontrakt;
 use Tests\Support\Users\SignIns;
 
@@ -23,7 +24,7 @@ it('odhlášení zneplatní token, smaže zařízení i push token a uvolní ho 
     $device = SignIns::device();
     $token = SignIns::phone($this, SignIns::freshPhone(), device: $device)->json('token');
     $userId = (string) app(AccessTokens::class)->userId($token);
-    $this->withToken($token)->putJson("/api/devices/{$device['id']}", ['platform' => 'ios', 'push_token' => 'apns-123'])->assertOk();
+    $this->withToken($token)->putJson("/api/devices/{$device['id']}", ['platform' => 'ios', 'push_token' => 'apns-123'], IdempotencyKey::header())->assertOk();
 
     $this->withToken($token)->deleteJson('/api/auth/token')->assertNoContent();
 
@@ -61,7 +62,7 @@ it('zařízení jiného uživatele si nikdo nepřivlastní', function () {
     $other = SignIns::newUser($this);
 
     SignIns::phone($this, SignIns::freshPhone(), device: $device)->assertStatus(409)->assertJsonPath('code', 'device_taken');
-    $this->withToken($other)->putJson("/api/devices/{$device['id']}", ['platform' => 'android', 'push_token' => 'x'])->assertNotFound();
+    $this->withToken($other)->putJson("/api/devices/{$device['id']}", ['platform' => 'android', 'push_token' => 'x'], IdempotencyKey::header())->assertNotFound();
 
     $this->withToken($owner)->getJson('/api/me')->assertOk();
     expect(ownRows($owner, 'devices', 'platform'))->toBe(['ios'])
@@ -72,11 +73,11 @@ it('zařízení zaregistruje platformu a push token', function () {
     $token = SignIns::newUser($this);
     $id = (string) Str::uuid7();
 
-    $response = $this->withToken($token)->putJson("/api/devices/{$id}", ['platform' => 'android', 'push_token' => 'fcm-1']);
+    $response = $this->withToken($token)->putJson("/api/devices/{$id}", ['platform' => 'android', 'push_token' => 'fcm-1'], IdempotencyKey::header());
 
     $response->assertOk()->assertExactJson(['id' => $id]);
     Kontrakt::odpovida($response, 'PUT', '/devices/{device}');
-    $this->withToken($token)->putJson("/api/devices/{$id}", ['platform' => 'android', 'push_token' => null])->assertOk();
+    $this->withToken($token)->putJson("/api/devices/{$id}", ['platform' => 'android', 'push_token' => null], IdempotencyKey::header())->assertOk();
     expect(UserContext::run((string) app(AccessTokens::class)->userId($token), fn () => DB::table('devices')->where('id', $id)->first(['platform', 'push_token'])))
         ->toEqual((object) ['platform' => 'android', 'push_token' => null]);
 });
@@ -140,7 +141,7 @@ it('retence smaže token vypršelý nečinností i jeho zařízení s push token
     $device = SignIns::device();
     $idle = SignIns::phone($this, SignIns::freshPhone(), device: $device)->json('token');
     $idleUser = (string) app(AccessTokens::class)->userId($idle);
-    $this->withToken($idle)->putJson("/api/devices/{$device['id']}", ['platform' => 'ios', 'push_token' => 'apns-1'])->assertOk();
+    $this->withToken($idle)->putJson("/api/devices/{$device['id']}", ['platform' => 'ios', 'push_token' => 'apns-1'], IdempotencyKey::header())->assertOk();
     $this->travel(60)->days();
     $active = SignIns::newUser($this);
     $activeUser = (string) app(AccessTokens::class)->userId($active);

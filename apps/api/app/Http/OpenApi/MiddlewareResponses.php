@@ -32,8 +32,9 @@ final class MiddlewareResponses extends OperationExtension
     }
 
     /**
-     * Stav, který operace už popisuje se stejným tělem (třeba 404 nenalezeného modelu), zůstane;
-     * jiné tělo se stejným stavem by kontrakt tiše ztratil, proto export shodí.
+     * Stav, který operace už popisuje se stejným tělem (třeba 404 nenalezeného modelu nebo 422
+     * validace vedle odmítnutí kontroleru), zůstane; ostatní odpovědi se stejným stavem sloučí
+     * popis odmítnutí. Stav popsaný jen jiným tělem by kontrakt tiše ztratil, proto export shodí.
      */
     private static function add(Operation $operation, Response|Reference $response): void
     {
@@ -43,13 +44,13 @@ final class MiddlewareResponses extends OperationExtension
         }
         $code = (int) $resolved->code;
         $existing = StatusResponses::of($operation, $code);
-        foreach ($existing as $documented) {
-            if (self::body($documented) !== self::body($resolved)) {
-                throw new LogicException("Operace {$operation->method} {$operation->path} už má jiné tělo odpovědi {$code}, než vrací middleware. Sjednoť tělo s tím, které vrací middleware, nebo popis rozšiř o obě varianty.");
-            }
-        }
         if ($existing === []) {
             $operation->addResponse($response);
+
+            return;
+        }
+        if (! in_array(self::body($resolved), array_map(self::body(...), $existing), true)) {
+            throw new LogicException("Operace {$operation->method} {$operation->path} už má jiné tělo odpovědi {$code}, než vrací middleware. Sjednoť tělo s tím, které vrací middleware, nebo popis rozšiř o obě varianty.");
         }
     }
 

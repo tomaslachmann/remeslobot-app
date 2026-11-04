@@ -1,4 +1,13 @@
-/** Průhlednost celého prvku: vypnuté zaškrtávátko a další vypnuté ovládání bez vlastní barvy. */
+/** Průhlednost celého prvku: vypnuté ovládání bez vlastní barvy, kruh nahrávání, skrytý prvek. */
 export const opacity = {
   disabled: 0.5,
+  /** Kruh kolem nahrávání (Žár na 20 %). */
+  halo: 0.2,
+  /** Prvek, který drží místo, ale není vidět (popisek tlačítka při „pracuju“). */
+  hidden: 0,
+  /**
+   * Pole, které přijímá vstup, ale není vidět (kód z SMS kreslí políčka samo). Méně než 0.01
+   * by iOS vyřadil z ťuknutí i z kurzoru čtečky.
+   */
+  inputOnly: 0.011,
 } as const;

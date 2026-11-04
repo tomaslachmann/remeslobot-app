@@ -5,8 +5,21 @@ export type { ColorPair } from './colors/pair';
 export { personColor } from './colors/people';
 export type { FillColor, LineColor, TextColor } from './colors/roles';
 export type { Status } from './colors/status';
+export { placeholderColorProps, textColorStyle } from './colors/textColorStyle';
 export { opacity } from './opacity';
 export { radii } from './radii';
-export { checkboxSizes, controlSizes, fieldSizes, iconButtonSizes, identitySizes, touchTarget, type ControlSize } from './sizes';
+export {
+  checkboxSizes,
+  choiceSizes,
+  codeSizes,
+  controlSizes,
+  fieldSizes,
+  iconButtonSizes,
+  identitySizes,
+  minimumTouchTarget,
+  outlineWidths,
+  touchTarget,
+  type ControlSize,
+} from './sizes';
 export { spacing } from './spacing';
 export { typography, type TypographyRole } from './typography';

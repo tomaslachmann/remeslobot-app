@@ -2,7 +2,7 @@ import { HeaderHeightContext } from 'expo-router/react-navigation';
 import { use, type ReactNode } from 'react';
 import { KeyboardAvoidingView, Platform, ScrollView, StyleSheet, Text, View } from 'react-native';
 import { SafeAreaView, useSafeAreaInsets } from 'react-native-safe-area-context';
-import { colors, spacing, typography } from '../theme';
+import { colors, spacing, textColorStyle, typography } from '../theme';
 import { screenHeadings, type ScreenHeadingName } from './screenHeadings';
 
 type Props = {
@@ -61,6 +61,6 @@ const styles = StyleSheet.create({
   heading: { gap: spacing.s },
   title: { color: colors.text.ink },
   subtitle: { color: colors.text.inkSoft },
-  error: { ...typography.callout, color: colors.status.irreversible.foreground },
+  error: { ...typography.callout, ...textColorStyle(colors.status.irreversible.foreground) },
   actions: { paddingHorizontal: spacing.screen, paddingBottom: spacing.m, paddingTop: spacing.s, gap: spacing.sm },
 });

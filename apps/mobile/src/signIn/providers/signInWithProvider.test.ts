@@ -21,6 +21,7 @@ function provider(result: () => Promise<ProviderCredential | null>) {
   const method: ProviderMethod = {
     name: 'apple',
     label: 'Pokračovat přes Apple',
+    icon: 'appleLogo',
     isAvailable: async () => true,
     requestIdToken: async (hashedNonce) => {
       nonces.push(hashedNonce);

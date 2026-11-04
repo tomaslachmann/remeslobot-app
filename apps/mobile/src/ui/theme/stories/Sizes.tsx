@@ -12,7 +12,7 @@ export function Sizes() {
             key={size}
             style={[styles.control, { height: controlSizes[size].height, paddingHorizontal: controlSizes[size].paddingHorizontal }]}
           >
-            <Text style={[styles.controlLabel, { fontSize: controlSizes[size].fontSize }]}>{`${size} ${controlSizes[size].height}`}</Text>
+            <Text style={[controlSizes[size].label, styles.controlLabel]}>{`${size} ${controlSizes[size].height}`}</Text>
           </View>
         ))}
       </Group>
@@ -42,7 +42,7 @@ export function Sizes() {
 const styles = StyleSheet.create({
   page: { paddingBottom: spacing.xxl },
   control: { alignSelf: 'flex-start', justifyContent: 'center', borderRadius: radii.pill, backgroundColor: colors.fill.ink },
-  controlLabel: { fontWeight: typography.control.fontWeight, color: colors.text.onInk },
+  controlLabel: { color: colors.text.onInk },
   wrap: { flexDirection: 'row', flexWrap: 'wrap', gap: spacing.sm },
   radius: { width: 96, height: 72, padding: spacing.s, justifyContent: 'flex-end', backgroundColor: colors.fill.surface },
   spaceRow: { flexDirection: 'row', alignItems: 'center', gap: spacing.m },

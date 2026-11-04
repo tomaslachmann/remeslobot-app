@@ -22,16 +22,20 @@ export const typography = {
   body: { fontSize: 16, lineHeight: 23, fontWeight: '400' },
   /** Věta pod nadpisem kroku, popis: 15. */
   callout: { fontSize: 15, lineHeight: 22, fontWeight: '400' },
-  /** Popisek tlačítka L (`controlSizes.L`) a hodnota v poli: 16, polotučně. */
+  /** Popisek tlačítka L (`controlSizes.L.label`) a hodnota v poli: 16, polotučně. */
   control: { fontSize: 16, lineHeight: 20, fontWeight: '600' },
-  /** Text volby a odkaz: 15, polotučně. */
+  /** Text volby, odkaz a popisek tlačítka M (`controlSizes.M.label`): 15, polotučně. */
   calloutStrong: { fontSize: 15, lineHeight: 20, fontWeight: '600' },
+  /** Čip a segment: 14, polotučně. */
+  choice: { fontSize: 14, lineHeight: 18, fontWeight: '600' },
+  /** Popisek tlačítka S (`controlSizes.S.label`): 13, polotučně. */
+  controlSmall: { fontSize: 13, lineHeight: 16, fontWeight: '600' },
   /** Popisek pole, chyba pod polem, podrobnost: 13. */
   footnote: { fontSize: 13, lineHeight: 19, fontWeight: '400' },
   /** Odznak, „povinné“: 12, polotučně. */
   caption: { fontSize: 12, lineHeight: 16, fontWeight: '600' },
-  /** Fajfka v zaškrtávátku: 16, tučně. */
-  tick: { fontSize: 16, lineHeight: 20, fontWeight: '700' },
+  /** Číslice v kódu z SMS: 24, tučně. */
+  code: { fontSize: 24, lineHeight: 28, fontWeight: '700' },
 } as const satisfies Record<string, TextStyle>;
 
 export type TypographyRole = keyof typeof typography;

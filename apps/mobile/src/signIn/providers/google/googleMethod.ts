@@ -17,6 +17,7 @@ const iosClientId = process.env.EXPO_PUBLIC_GOOGLE_IOS_CLIENT_ID ?? '';
 export const googleMethod: ProviderMethod = {
   name: 'google',
   label: 'Pokračovat přes Google',
+  icon: 'googleLogo',
   isAvailable: async () => webClientId !== '' && (Platform.OS !== 'ios' || iosClientId !== ''),
   async requestIdToken(hashedNonce) {
     GoogleOneTapSignIn.configure({ webClientId, iosClientId: iosClientId === '' ? null : iosClientId, nonce: hashedNonce });

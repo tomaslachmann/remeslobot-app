@@ -1,6 +1,6 @@
 import { useState } from 'react';
 import { useServices } from '../services/ServicesContext';
-import { Button } from '../ui/button/Button';
+import { Button } from '../ui/controls/button/Button';
 import { Screen } from '../ui/screen/Screen';
 
 /**

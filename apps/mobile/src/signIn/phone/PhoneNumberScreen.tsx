@@ -3,9 +3,9 @@ import { useCallback, useState } from 'react';
 import type { RequestKey } from '../../api/idempotency/RequestKey';
 import { useIdempotentWrite } from '../../api/idempotency/useIdempotentWrite';
 import { useServices } from '../../services/ServicesContext';
-import { Button } from '../../ui/button/Button';
+import { Button } from '../../ui/controls/button/Button';
 import { Screen } from '../../ui/screen/Screen';
-import { TextField } from '../../ui/field/TextField';
+import { TextField } from '../../ui/controls/field/TextField';
 import { findPhonePurpose } from './purposes/phonePurposes';
 import { requestPhoneCode } from './requestPhoneCode';
 

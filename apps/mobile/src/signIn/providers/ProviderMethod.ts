@@ -1,3 +1,5 @@
+import type { IconName } from '../../ui/icon/icons';
+
 /** ID token od poskytovatele; jméno posílá jen Apple a jen při prvním přihlášení. */
 export type ProviderCredential = { idToken: string; name: string | null };
 
@@ -10,6 +12,8 @@ export interface ProviderMethod {
   readonly name: string;
   /** Text tlačítka na uvítací obrazovce. */
   readonly label: string;
+  /** Logo poskytovatele vlevo od textu tlačítka. */
+  readonly icon: IconName;
   isAvailable(): Promise<boolean>;
   /**
    * Přihlášení u poskytovatele s otiskem nonce (SHA-256 v hex), který poskytovatel vloží do

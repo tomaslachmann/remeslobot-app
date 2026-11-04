@@ -1,0 +1,65 @@
+import type { IconName } from '../../icon/icons';
+import { colors, iconButtonSizes, type FillColor, type TextColor } from '../../theme';
+
+/** Kruh kolem tlačítka: barva a šířka (nahrávání má Žár na 20 %). */
+export type IconButtonHalo = { readonly fill: FillColor; readonly width: number };
+
+/** Druh ikonového tlačítka: kruh, ikona, barvy a popisek pro čtečku. */
+export type IconButtonKind = {
+  readonly size: number;
+  readonly iconSize: number;
+  readonly icon: IconName;
+  /** Popisek pro čtečku; tlačítko nemá viditelný text. */
+  readonly label: string;
+  readonly background: FillColor;
+  readonly pressedBackground: FillColor;
+  readonly tint: TextColor;
+  readonly halo: IconButtonHalo | null;
+};
+
+/**
+ * Registr ikonových tlačítek z návrhu („Ikonová · mikrofon 52, zpět 44, zavřít 44“).
+ * Nahrávání je Bára, která poslouchá, proto jako jediné smí mít Žár (8a). Stisk návrh
+ * nekreslí; podklad ztmavne jako u primary a secondary. Nový druh = nový záznam.
+ */
+export const iconButtonKinds = {
+  microphone: {
+    ...iconButtonSizes.microphone,
+    icon: 'microphone',
+    label: 'Mluvit',
+    background: colors.fill.ink,
+    pressedBackground: colors.fill.inkPressed,
+    tint: colors.text.onInk,
+    halo: null,
+  },
+  recording: {
+    size: iconButtonSizes.recording.size,
+    iconSize: iconButtonSizes.recording.iconSize,
+    icon: 'stop',
+    label: 'Zastavit nahrávání',
+    background: colors.bara.ember,
+    pressedBackground: colors.bara.ember,
+    tint: colors.text.onInk,
+    halo: { fill: colors.bara.ember, width: iconButtonSizes.recording.halo },
+  },
+  back: {
+    ...iconButtonSizes.back,
+    icon: 'back',
+    label: 'Zpět',
+    background: colors.fill.surface,
+    pressedBackground: colors.fill.surfacePressed,
+    tint: colors.text.ink,
+    halo: null,
+  },
+  close: {
+    ...iconButtonSizes.close,
+    icon: 'close',
+    label: 'Zavřít',
+    background: colors.fill.surface,
+    pressedBackground: colors.fill.surfacePressed,
+    tint: colors.text.ink,
+    halo: null,
+  },
+} as const satisfies Record<string, IconButtonKind>;
+
+export type IconButtonKindName = keyof typeof iconButtonKinds;

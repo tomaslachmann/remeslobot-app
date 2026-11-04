@@ -5,6 +5,7 @@ import type { ProviderMethod } from '../ProviderMethod';
 export const appleMethod: ProviderMethod = {
   name: 'apple',
   label: 'Pokračovat přes Apple',
+  icon: 'appleLogo',
   isAvailable: () => AppleAuthentication.isAvailableAsync(),
   async requestIdToken(hashedNonce) {
     try {

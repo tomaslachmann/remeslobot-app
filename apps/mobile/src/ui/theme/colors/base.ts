@@ -15,6 +15,10 @@ const palette = {
   surface: '#f2f2f2',
   /** Papír: pozadí, karty. */
   paper: '#ffffff',
+  /** Okraj ovládání (pole, čip, segment) a dráha vypnutého přepínače. */
+  control: '#e2e2e2',
+  /** Vypnuté primary a okraj vypnutého outline. */
+  disabled: '#d6d6d6',
 } as const;
 
 /**
@@ -39,18 +43,20 @@ export const baseFill = {
   surfaceSoft: fillColor('#f7f7f7'),
   /** Primary a zaškrtnuté políčko. */
   ink: fillColor(palette.ink),
-  /** Primary při stisku. */
+  /** Primary a mikrofon při stisku. */
   inkPressed: fillColor('#000000'),
+  /** Dráha vypnutého přepínače. */
+  track: fillColor(palette.control),
 } as const;
 
 export const baseLine = {
   /** Oddělovače a okraje karet. */
   divider: lineColor(palette.line),
   /** Okraj prázdného pole, čipu a segmentu. */
-  control: lineColor('#e2e2e2'),
+  control: lineColor(palette.control),
   /** Okraj nezaškrtnutého zaškrtávátka. */
   checkbox: lineColor('#c4c4c4'),
-  /** Okraj aktivního pole a zaškrtnutého políčka. */
+  /** Okraj aktivního pole, zaškrtnutého políčka a outline tlačítka. */
   strong: lineColor(palette.ink),
 } as const;
 
@@ -60,7 +66,9 @@ export const baseLine = {
  */
 export const disabledColors = {
   /** Podklad vypnutého primary. */
-  fill: fillColor('#d6d6d6'),
+  fill: fillColor(palette.disabled),
+  /** Okraj vypnutého outline. */
+  line: lineColor(palette.disabled),
   /** Text vypnutého secondary a outline. */
   text: textColor('#b0b0b0'),
 } as const;

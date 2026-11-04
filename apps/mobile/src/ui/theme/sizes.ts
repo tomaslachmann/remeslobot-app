@@ -1,26 +1,52 @@
+import { typography } from './typography';
+
 /**
- * Velikosti ovládání z návrhu: L 52 / M 44 / S 36, vždy plně zaoblené. Výška dotyku je L 52
- * (rozhodnutí manažera k #422; dřívějších 56 bylo z implementace #32). Hlavní akce jde
- * palcem jedné ruky a v rukavicích.
+ * Velikosti tlačítek z návrhu: L 52 / M 44 / S 36, vždy plně zaoblené. Písmo popisku je role
+ * z `typography` (jediný zdroj velikosti písma) a ikona vlevo od popisku má velikost podle
+ * návrhu (L 18, M 17; S návrh nekreslí, 15 drží poměr k písmu 13).
  */
 export const controlSizes = {
-  L: { height: 52, paddingHorizontal: 24, fontSize: 16 },
-  M: { height: 44, paddingHorizontal: 20, fontSize: 15 },
-  S: { height: 36, paddingHorizontal: 14, fontSize: 13 },
+  L: { height: 52, paddingHorizontal: 24, label: typography.control, iconSize: 18 },
+  M: { height: 44, paddingHorizontal: 20, label: typography.calloutStrong, iconSize: 17 },
+  S: { height: 36, paddingHorizontal: 14, label: typography.controlSmall, iconSize: 15 },
 } as const;
 
 export type ControlSize = keyof typeof controlSizes;
 
-/** Nejmenší výška čehokoli, na co se ťuká v hlavní akci. */
+/**
+ * Výška dotyku hlavní akce je L 52 (rozhodnutí manažera k #422). Hlavní akce jde palcem
+ * jedné ruky a v rukavicích.
+ */
 export const touchTarget = controlSizes.L.height;
 
-/** Ikonová tlačítka: mikrofon 52, zpět a zavřít 44. */
-export const iconButtonSizes = { microphone: 52, back: 44, close: 44 } as const;
+/**
+ * Nejmenší cíl dotyku čehokoli (44 b, Apple HIG). Menší prvek (tlačítko S 36) dostane
+ * zvětšenou plochu dotyku (`hitSlop`), aby ho palec trefil, i když je kreslený menší.
+ */
+export const minimumTouchTarget = 44;
 
-/** Pole v přihlášení a registraci a zaškrtávátko. */
-export const fieldSizes = { height: 56, iconSize: 19, borderWidth: 1, focusedBorderWidth: 1.5 } as const;
+/** Ikonová tlačítka: mikrofon a nahrávání 52 (ikona 22 a 20), zpět a zavřít 44 (ikona 16). */
+export const iconButtonSizes = {
+  microphone: { size: 52, iconSize: 22 },
+  recording: { size: 52, iconSize: 20, halo: 6 },
+  back: { size: 44, iconSize: 16 },
+  close: { size: 44, iconSize: 16 },
+} as const;
 
-export const checkboxSizes = { box: 26, borderWidth: 1.5 } as const;
+/** Pole v přihlášení a registraci: 56, ikona 19, chyba pod polem s ikonou 15. */
+export const fieldSizes = { height: 56, iconSize: 19, errorIconSize: 15, borderWidth: 1, focusedBorderWidth: 1.5 } as const;
+
+/** Kód z SMS: políčko 44 × 56 na číslici, aktivní políčko má okraj 2. */
+export const codeSizes = { width: 44, height: 56, borderWidth: 1.5, activeBorderWidth: 2 } as const;
+
+/** Zaškrtávátko 26 s fajfkou 15. */
+export const checkboxSizes = { box: 26, borderWidth: 1.5, iconSize: 15 } as const;
+
+/** Čip: výška 46, ikona 17, vlevo 12 a vpravo 16. Segment: 44, mezi volbami 8. */
+export const choiceSizes = { chipHeight: 46, chipIconSize: 17, chipPaddingStart: 12, chipPaddingEnd: 16, segmentHeight: 44 } as const;
+
+/** Okraj outline tlačítka a čipu: v klidu 1, outline při stisku 2. */
+export const outlineWidths = { idle: 1, pressed: 2 } as const;
 
 /** Identita: koule Báry a avatary lidí 96 / 48 / 40 / 18. */
 export const identitySizes = { large: 96, medium: 48, small: 40, tiny: 18 } as const;

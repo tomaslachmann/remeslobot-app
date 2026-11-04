@@ -3,7 +3,7 @@ import { useCallback, useRef } from 'react';
 import type { RequestKey } from '../../api/idempotency/RequestKey';
 import { useIdempotentWrite } from '../../api/idempotency/useIdempotentWrite';
 import { useServices } from '../../services/ServicesContext';
-import { Button } from '../../ui/button/Button';
+import { Button } from '../../ui/controls/button/Button';
 import type { SignInCredentials } from '../SignInCredentials';
 import type { SignInLock } from '../welcome/SignInLock';
 import type { ProviderMethod } from './ProviderMethod';
@@ -32,5 +32,14 @@ export function ProviderButton({ method, lock, running, onError }: Props) {
 
   const busy = running === method.name;
 
-  return <Button label={method.label} variant="secondary" busy={busy} disabled={running !== null && !busy} onPress={() => void press()} />;
+  return (
+    <Button
+      label={method.label}
+      icon={method.icon}
+      variant="outline"
+      busy={busy}
+      disabled={running !== null && !busy}
+      onPress={() => void press()}
+    />
+  );
 }

@@ -8,6 +8,7 @@ on:
 jobs:
   file-length:
     runs-on: ubuntu-latest
+    timeout-minutes: 5
     steps:
       - uses: actions/checkout@v4
       # Kontroly jsou v TypeScriptu: Node 24 je spouští bez build kroku (type stripping, #203).
@@ -25,6 +26,7 @@ jobs:
   # revizi jen přidává (u PR cílová větev, u push do main předchozí stav main).
   legal-texts:
     runs-on: ubuntu-latest
+    timeout-minutes: 5
     steps:
       - uses: actions/checkout@v4
         with:
@@ -36,6 +38,8 @@ jobs:
 
   api:
     runs-on: ubuntu-latest
+    # Zaseknutý test nesmí blokovat runner do výchozích 6 h; dnes job trvá 4–6 min.
+    timeout-minutes: 25
     env:
       FILE_STORAGE_ROOT: /tmp/remeslobot-ci-files
     defaults:
@@ -143,6 +147,7 @@ jobs:
 
   js:
     runs-on: ubuntu-latest
+    timeout-minutes: 10
     steps:
       - uses: actions/checkout@v4
       - uses: pnpm/action-setup@v4

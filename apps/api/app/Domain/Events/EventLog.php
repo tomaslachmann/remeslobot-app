@@ -19,6 +19,9 @@ final class EventLog
 {
     private const string TABLE = 'domain_events';
 
+    /** Kanál, kterým databáze po commitu zápisu probudí konzumenty (#357, trigger `notify_insert`). */
+    public const string CHANNEL = self::TABLE;
+
     public function __construct(private readonly EventTypes $types) {}
 
     /**

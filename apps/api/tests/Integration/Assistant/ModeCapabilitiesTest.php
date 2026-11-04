@@ -1,10 +1,11 @@
 <?php
 
+use App\Domain\Ai\SchemaBudget;
 use Symfony\Component\Process\Process;
 use Tests\Support\AppProcess;
 
 /*
- * Kontrola schopností modelu při startu aplikace (#345, návrh §1.7): režim s přemýšlením nebo
+ * Kontrola schopností modelu a rozpočtu schémat při startu aplikace (#345, návrh §1.7): režim s přemýšlením nebo
  * úsilím, které model z konfigurace neumí, aplikaci nenastartuje. E2e běh 3. 11. 2026 ukázal,
  * že s `AI_MODEL=claude-sonnet-5-5` a režimem bez přemýšlení jinak tiše selže každý tah.
  * Kontrola nepotřebuje klíč ani síť: proces bez `ANTHROPIC_API_KEY` se skutečným ovladačem.
@@ -76,6 +77,43 @@ function httpWithModel(string $model): array
     return [(int) $process->getOutput(), $process->getErrorOutput()];
 }
 
+/**
+ * Zavede aplikaci jako příkaz s modelem `$model`, ve které katalog navíc dostane `$strict` strict
+ * nástrojů zákaznického režimu (registrace těsně před startem poskytovatelů); vrátí, jestli
+ * nastartovala, a celý výstup.
+ *
+ * @return array{bool, string}
+ */
+function startWithStrictTools(int $strict, string $model): array
+{
+    $script = <<<'PHP'
+        require 'vendor/autoload.php';
+        $app = require 'bootstrap/app.php';
+        $app->beforeBootstrapping(Illuminate\Foundation\Bootstrap\BootProviders::class, function ($app) {
+            foreach (range(1, (int) $_SERVER['argv'][1]) as $i) {
+                $app->bind("test.strict.{$i}", fn () => new Tests\Support\Assistant\StrictCatalogTool("strict_".chr(96 + $i)));
+                $app->tag(["test.strict.{$i}"], App\Domain\Assistant\AssistantServiceProvider::TOOLS);
+            }
+        });
+        $app->make(Illuminate\Contracts\Console\Kernel::class)->bootstrap();
+        echo 'nastartováno';
+        PHP;
+    $process = new Process([PHP_BINARY, '-r', $script, (string) $strict], base_path(), modelEnv($model, env: ['APP_ENV' => 'testing']));
+    $process->run();
+    $output = $process->getOutput().$process->getErrorOutput();
+
+    return [$process->isSuccessful() && $output === 'nastartováno', $output];
+}
+
+it('katalog, jehož strict schémata se do rozpočtu režimu nevejdou, odmítne start aplikace; v rozpočtu nastartuje', function () {
+    [$started, $output] = startWithStrictTools(SchemaBudget::MAX_STRICT_TOOLS + 1, 'claude-haiku-5-5');
+
+    expect($started)->toBeFalse()
+        ->and($output)->not->toContain('nastartováno')
+        ->and($output)->toContain('Nástroje režimu customer se nevejdou do rozpočtu schémat: ')
+        ->and(startWithStrictTools(1, 'claude-haiku-5-5'))->toBe([true, 'nastartováno']);
+});
+
 it('režim bez přemýšlení s modelem, který přemýšlení vypnout neumí, odmítne start aplikace', function () {
     [$started, $output] = startWithModel('claude-sonnet-5-5');
 
@@ -116,7 +154,7 @@ it('údržbový příkaz frameworku (composer install, výpis příkazů) doběh
 
     expect($ran)->toBeTrue($output)
         ->and($output)->not->toContain('neumí přemýšlení');
-})->with(['package:discover', 'list']);
+})->with(['package:discover', 'list', 'route:list', 'event:list']);
 
 it('jiný příkaz s modelem, který režimy neumí, nastartovat nejde', function () {
     [$ran, $output] = artisanWithModel('about', 'claude-sonnet-5-5');

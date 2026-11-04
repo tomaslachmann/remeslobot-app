@@ -25,11 +25,11 @@ use App\Domain\Assistant\Fallbacks\UnrecoverableRecord\UnrecoverableRecordFallba
 use App\Domain\Assistant\Gate\CustomerScope\CustomerScopeStep;
 use App\Domain\Assistant\Gate\GateStep;
 use App\Domain\Assistant\Gate\GateSteps;
-use App\Domain\Assistant\Gate\InputSchema\InputSchemaStep;
 use App\Domain\Assistant\Gate\ModeAllowlist\ModeAllowlistStep;
 use App\Domain\Assistant\Gate\RiskClass\RiskClassStep;
 use App\Domain\Assistant\Gate\Table\GateTable;
 use App\Domain\Assistant\Gate\ToolGate;
+use App\Domain\Assistant\Gate\ToolInput\ToolInputStep;
 use App\Domain\Assistant\Modes\Customer\CustomerMode;
 use App\Domain\Assistant\Modes\Origins\ModeTurnOrigins;
 use App\Domain\Assistant\Modes\TurnMode;
@@ -78,7 +78,7 @@ final class AssistantServiceProvider extends ServiceProvider
         $this->app->tag([CustomerMode::class], self::MODES);
         $this->app->tag([RoomTurnSubject::class], self::SUBJECTS);
         $this->app->tag([AskTradesmanTool::class], self::TOOLS);
-        $this->app->tag([ModeAllowlistStep::class, InputSchemaStep::class, CustomerScopeStep::class, RiskClassStep::class], self::GATE_STEPS);
+        $this->app->tag([ModeAllowlistStep::class, ToolInputStep::class, CustomerScopeStep::class, RiskClassStep::class], self::GATE_STEPS);
         $this->app->tag([ExecuteDecision::class, ExecuteAndNotifyDecision::class, ProposeDecision::class, RejectDecision::class], self::DECISIONS);
         $this->app->tag([
             ToolLimitFallback::class, NoCustomerReplyFallback::class, UnrecoverableRecordFallback::class,
@@ -113,6 +113,7 @@ final class AssistantServiceProvider extends ServiceProvider
                 return;
             }
             $app->make(TurnModes::class)->assertSupportedBy($app->make(Model::class));
+            // Katalog ověří rozpočet schémat každého režimu už při sestavení.
             $app->make(TurnTools::class);
         });
     }

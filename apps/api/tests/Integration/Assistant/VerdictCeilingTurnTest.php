@@ -3,6 +3,7 @@
 use App\Domain\Actions\Ceiling\VerdictCeiling;
 use App\Domain\Ai\FakeModel;
 use App\Domain\Ai\Reply;
+use App\Domain\Assistant\Gate\CustomerScope\CustomerScopeStep;
 use App\Domain\Calendar\AppointmentState;
 use App\Domain\Company\Company;
 use App\Domain\Rooms\Room;
@@ -11,6 +12,7 @@ use Illuminate\Support\Facades\DB;
 use Tests\Support\Akce\VratData;
 use Tests\Support\Appointments;
 use Tests\Support\Appointments\AppointmentTool;
+use Tests\Support\Assistant\LookupTool;
 use Tests\Support\Assistant\Turns;
 use Tests\Support\CistaDatabaze;
 use Tests\Support\Firmy;
@@ -130,3 +132,21 @@ it('po pádu po rozhodnutí brány se strop vezme z kroku: termín se potvrdí p
         // Po obnově se ptá jen `Actions::run` (strop), brána ne.
         ->and(GrantedAreas::$asked)->toHaveCount($asked + 1);
 });
+
+it('místnost bez člověka nepustí nástroj o zákazníkovi A: čtení ani zápis se neprovede (brána je u čtení jediná pojistka)', function (string $tool) {
+    GrantedAreas::install(true);
+    $a = Firmy::vytvor('Hájek instalatérství');
+    $customerA = (string) Rooms::sms($a, '+420777123456', 'Dobrý den.')->senderPersonId;
+    LookupTool::$person = $customerA;
+    RiskTool::$person = $customerA;
+    // SMS bez čísla: místnost bez člověka, rozsah režimu je „žádný zákazník“, ne „kdokoli“.
+    $room = (string) Rooms::sms($a, null, 'Jaký termín má pan Novák?')->roomId;
+    $model = FakeModel::swap([Reply::withToolCall($tool, [], id: "call_{$tool}"), Reply::withText('Předám to.')]);
+
+    Turns::run($a, $room);
+
+    expect(ceilingSteps($a))->toBe([['gate_decision' => 'reject', 'ceiling' => 'execute', 'ceiling_person_id' => null, 'ceiling_granted' => false]])
+        ->and(json_encode($model->prompts()[1]->messages, JSON_UNESCAPED_UNICODE))->toContain(CustomerScopeStep::OTHER_CUSTOMER)
+        ->and(LookupTool::$runs)->toBe([])
+        ->and(RiskActions::$executed)->toBe([]);
+})->with(['čtení' => 'lookup', 'zápis' => 'commit']);

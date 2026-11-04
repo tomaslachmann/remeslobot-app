@@ -70,26 +70,51 @@ final class AppProcess
      */
     public static function waitUntilBlocked(string $applicationName, int $count, array $processes): void
     {
-        $owner = DB::connection(Connections::OWNER);
-        $deadline = microtime(true) + 10;
+        self::waitUntil(
+            fn () => self::sessions($applicationName, "wait_event_type = 'Lock'") === $count,
+            $processes,
+            "Na zámek nečekají všechny procesy {$applicationName} ({$count})",
+        );
+    }
 
-        do {
-            $owner->statement('select pg_stat_clear_snapshot()');
-            $blocked = (int) $owner->scalar(
-                "select count(*) from pg_stat_activity where application_name = ? and wait_event_type = 'Lock'",
-                [$applicationName],
-            );
-            if ($blocked === $count) {
-                return;
-            }
+    /**
+     * Kolik spojení s `application_name` = `$applicationName` právě splňuje podmínku `$where`
+     * nad `pg_stat_activity` (čerstvý snímek, spojení vlastníka).
+     */
+    public static function sessions(string $applicationName, string $where): int
+    {
+        $owner = DB::connection(Connections::OWNER);
+        $owner->statement('select pg_stat_clear_snapshot()');
+
+        return (int) $owner->scalar("select count(*) from pg_stat_activity where application_name = ? and ({$where})", [$applicationName]);
+    }
+
+    /**
+     * Počká, až `$done` vrátí něco jiného než `null` nebo `false`, a vrátí to. Skončí chybou
+     * `$failure`, když některý z `$processes` skončí dřív nebo když se to do `$seconds` nestane.
+     *
+     * @template T
+     *
+     * @param  callable(): T  $done
+     * @param  list<Process>  $processes
+     * @return T
+     */
+    public static function waitUntil(callable $done, array $processes, string $failure, int $seconds = 10): mixed
+    {
+        $deadline = microtime(true) + $seconds;
+
+        while (($result = $done()) === null || $result === false) {
             foreach ($processes as $process) {
                 if (! $process->isRunning()) {
-                    throw new RuntimeException('Souběžný proces skončil před zámkem: '.$process->getOutput().$process->getErrorOutput());
+                    throw new RuntimeException("{$failure}: proces skončil. ".$process->getOutput().$process->getErrorOutput());
                 }
             }
-            usleep(20000);
-        } while (microtime(true) < $deadline);
+            if (microtime(true) > $deadline) {
+                throw new RuntimeException("{$failure} do {$seconds} s.");
+            }
+            usleep(10_000);
+        }
 
-        throw new RuntimeException("Na zámek čeká {$blocked} z {$count} procesů {$applicationName}.");
+        return $result;
     }
 }

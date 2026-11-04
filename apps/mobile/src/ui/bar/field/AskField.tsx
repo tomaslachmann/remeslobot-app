@@ -5,6 +5,7 @@ import { barSizes, colors, placeholderColorProps, radii } from '../../theme';
 import type { AskBarInput } from '../askBarProps';
 import { askBarKinds } from '../kinds/askBarKinds';
 import type { AskFieldLook } from './askFieldLooks';
+import { hasText } from './hasText';
 
 type Props = Pick<AskBarInput, 'kind' | 'text' | 'onChangeText' | 'onSend' | 'disabled'> & { look: AskFieldLook };
 
@@ -15,7 +16,7 @@ type Props = Pick<AskBarInput, 'kind' | 'text' | 'onChangeText' | 'onSend' | 'di
  */
 export function AskField({ kind, text, onChangeText, onSend, disabled = false, look }: Props) {
   const { placeholder, Leading, paddingStart } = askBarKinds[kind];
-  const send = () => text !== '' && onSend();
+  const send = () => hasText(text) && onSend();
 
   return (
     <View style={[styles.field, frameStyle(look, { start: paddingStart, end: look.paddingEnd })]}>

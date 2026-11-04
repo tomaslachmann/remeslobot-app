@@ -28,12 +28,14 @@ it('v Šuplíku má lišta malou kouli a pole „Zeptej se Báry, najde to za te
   expect(byLabel(bar, 'Bára, mlčí')).toBeUndefined();
 });
 
-it('ťuknutí na mikrofon začne nahrávání', async () => {
-  const props = barProps();
+it('ťuknutí na mikrofon začne nahrávání; čtečka ohlásí „Poslouchám“ dřív, než mikrofon dostane volající', async () => {
+  const heardBeforeStart: string[][] = [];
+  const props = barProps({ onMicrophonePress: vi.fn(() => heardBeforeStart.push([...nativeSystem.announcements])) });
   const bar = await renderBar(props);
   byLabel(bar, 'Mluvit')?.props.onPress();
 
   expect(props.onMicrophonePress).toHaveBeenCalledTimes(1);
+  expect(heardBeforeStart).toEqual([['Poslouchám']]);
 });
 
 it('psaní předá text a prázdné pole šipku Odeslat nemá', async () => {
@@ -62,6 +64,15 @@ it('klávesa Odeslat pošle napsaný text, prázdné pole nepošle nic', async (
 
   expect(empty.onSend).not.toHaveBeenCalled();
   expect(typed.onSend).toHaveBeenCalledTimes(1);
+});
+
+it('pole se samými mezerami se chová jako prázdné: šipka Odeslat není a klávesa Odeslat nic nepošle', async () => {
+  const props = barProps({ text: '   ' });
+  const bar = await renderBar(props);
+  field(bar).props.onSubmitEditing();
+
+  expect(byLabel(bar, 'Odeslat')).toBeUndefined();
+  expect(props.onSend).not.toHaveBeenCalled();
 });
 
 it('vypnutá lišta nepřijme text a mikrofon ani šipka nejdou stisknout; čtečka řekne, že jsou nedostupné', async () => {

@@ -1,7 +1,7 @@
 import { StyleSheet, View } from 'react-native';
 import { Icon } from '../../../icon/Icon';
 import { Orb } from '../../../identity/orb/Orb';
-import { barSizes, colors, orbSizes } from '../../../theme';
+import { barSizes, colors, glyphShadow, orbSizes } from '../../../theme';
 import type { AskBarInput } from '../../askBarProps';
 import { Pulse } from '../pulse/Pulse';
 import { CancelHint } from './CancelHint';
@@ -9,7 +9,8 @@ import { LockButton } from './LockButton';
 
 /**
  * 3 · Drž a mluv (návrh „Hlas · nahrávání“): podržený mikrofon je vysílačka. Pod prstem je
- * velká koule s mikrofonem, nad ní zámek, vlevo zrušení. Gesta (pustit, táhnout doleva,
+ * velká koule s mikrofonem (se stínem, ať je bílý mikrofon vidět i na světlé části koule),
+ * nad ní zámek, vlevo zrušení. Gesta (pustit, táhnout doleva,
  * nahoru) řeší #282; zrušit i zamknout jdou i viditelnými tlačítky.
  */
 export function HoldToTalkBar({ onCancelRecording, onLockRecording, disabled }: AskBarInput) {
@@ -20,7 +21,7 @@ export function HoldToTalkBar({ onCancelRecording, onLockRecording, disabled }: 
         <CancelHint onPress={onCancelRecording} disabled={disabled} />
         <View accessibilityElementsHidden importantForAccessibility="no-hide-descendants" style={styles.holding}>
           <Pulse kind="fill" />
-          <Orb size="holding" state="hearing" />
+          <Orb size="holding" state="holding" />
           <View style={styles.microphone}>
             <Icon name="microphone" size={barSizes.holdingMicSize} tint={colors.text.onInk} />
           </View>
@@ -40,5 +41,5 @@ const styles = StyleSheet.create({
     marginEnd: barSizes.holdingOverhang.end,
     marginBottom: barSizes.holdingOverhang.bottom,
   },
-  microphone: { ...StyleSheet.absoluteFill, alignItems: 'center', justifyContent: 'center' },
+  microphone: { ...StyleSheet.absoluteFill, alignItems: 'center', justifyContent: 'center', ...glyphShadow },
 });

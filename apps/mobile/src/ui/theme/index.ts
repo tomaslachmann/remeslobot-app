@@ -9,7 +9,7 @@ export { listeningPaint } from './colors/listeningPaint';
 export type { ColorPair } from './colors/pair';
 export { personColor } from './colors/people';
 export type { FillColor, LineColor, TextColor } from './colors/roles';
-export { shadows } from './colors/shadows';
+export { glyphShadow, shadows } from './colors/shadows';
 export { mixSkies } from './colors/skyMix';
 export type { Status } from './colors/status';
 export { placeholderColorProps, textColorStyle } from './colors/textColorStyle';
@@ -23,6 +23,7 @@ export {
   choiceSizes,
   codeSizes,
   controlSizes,
+  detailHeaderSizes,
   fieldSizes,
   headerPillSizes,
   iconButtonSizes,

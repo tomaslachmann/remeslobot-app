@@ -110,6 +110,12 @@ export const headerPillSizes = {
 } as const;
 
 /**
+ * Hlavička detailu (návrh „Hlavička detailu“): dvě akce vedle sebe dělí šířku v poměru
+ * 1 : 1.4 (`flex: 1` a `flex: 1.4`), nezávisle na délce popisku.
+ */
+export const detailHeaderSizes = { actionShares: [1, 1.4] } as const;
+
+/**
  * Spodní list (návrh „Spodní list · hlavička“): úchyt 40 × 5, odsazení 10 nahoře, 18 po
  * stranách a 16 dole (nad výřezem displeje), mezi úchytem, nadpisem a obsahem 14.
  */

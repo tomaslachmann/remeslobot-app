@@ -21,7 +21,7 @@ it('s „Omezit pohyb“ se koule, která mluví, nehýbe: neotáčí se, nedýc
   expect(nativeSystem.timings).toBe(0);
 });
 
-it.each<OrbState>(['speaking', 'hearing'])('bez „Omezit pohyb“ se koule ve stavu %s otáčí a dýchá', async (state) => {
+it.each<OrbState>(['speaking', 'hearing', 'holding'])('bez „Omezit pohyb“ se koule ve stavu %s otáčí a dýchá', async (state) => {
   await renderOrb(state);
 
   expect(nativeSystem.loops.size).toBe(2);

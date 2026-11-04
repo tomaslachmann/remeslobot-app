@@ -2,7 +2,7 @@ import { StyleSheet, Text, View } from 'react-native';
 import { Button } from '../../controls/button/Button';
 import type { IconName } from '../../icon/icons';
 import { Avatar } from '../../identity/avatar/Avatar';
-import { colors, spacing, typography } from '../../theme';
+import { colors, detailHeaderSizes, spacing, typography } from '../../theme';
 
 /** Akce v hlavičce detailu („Zavolat“, „Do místnosti“). */
 export type DetailAction = { label: string; icon: IconName; onPress: () => void };
@@ -18,7 +18,7 @@ type Props = {
 
 /**
  * Hlavička detailu (návrh „Hlavička detailu“): velký avatar, jméno, jedna řádka kontextu
- * a dvě secondary akce. Avatar je z #424 (velký 96, rozhodnutí zakladatele k #424), tlačítka
+ * a dvě secondary akce v poměru šířek 1 : 1.4 jako v návrhu. Avatar je z #424 (velký 96, rozhodnutí zakladatele k #424), tlačítka
  * z #423. Jméno čtečka ohlásí jako nadpis.
  */
 export function DetailHeader({ person, context, actions }: Props) {
@@ -34,8 +34,8 @@ export function DetailHeader({ person, context, actions }: Props) {
         </View>
       </View>
       <View style={styles.actions}>
-        {actions.map((action) => (
-          <View key={action.label} style={styles.action}>
+        {actions.map((action, index) => (
+          <View key={action.label} style={[styles.action, { flexGrow: detailHeaderSizes.actionShares[index] }]}>
             <Button variant="secondary" label={action.label} icon={action.icon} onPress={action.onPress} />
           </View>
         ))}
@@ -51,5 +51,5 @@ const styles = StyleSheet.create({
   name: { ...typography.heading, color: colors.text.ink },
   context: { ...typography.footnote, color: colors.text.gray },
   actions: { flexDirection: 'row', gap: spacing.s },
-  action: { flexGrow: 1 },
+  action: { flexBasis: 0 },
 });

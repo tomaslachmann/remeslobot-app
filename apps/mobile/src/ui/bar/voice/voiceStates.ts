@@ -8,7 +8,8 @@ import { ListeningBar } from './listening/ListeningBar';
 
 /**
  * Stav hlasu v liště: co lišta ukáže, co je za ní (prosvícení spodku při nahrávání) a co
- * ohlásí čtečka, když stav začne. Stejné ohlášení po sobě zazní jen jednou.
+ * ohlásí čtečka, když stav začne. Stejné ohlášení po sobě zazní jen jednou. Stavy nahrávání
+ * nic neohlašují: „Poslouchám“ zazní už při stisku mikrofonu (`recordingAnnouncement`).
  */
 export type VoiceState = {
   readonly Bar: ComponentType<AskBarInput>;
@@ -24,9 +25,9 @@ export type VoiceState = {
  */
 export const voiceStates = {
   idle: { Bar: IdleBar, Backdrop: NoGlow, announcement: null },
-  listening: { Bar: ListeningBar, Backdrop: ListeningGlow, announcement: 'Poslouchám' },
-  level: { Bar: LevelBar, Backdrop: ListeningGlow, announcement: 'Poslouchám' },
-  holdToTalk: { Bar: HoldToTalkBar, Backdrop: ListeningGlow, announcement: 'Poslouchám' },
+  listening: { Bar: ListeningBar, Backdrop: ListeningGlow, announcement: null },
+  level: { Bar: LevelBar, Backdrop: ListeningGlow, announcement: null },
+  holdToTalk: { Bar: HoldToTalkBar, Backdrop: ListeningGlow, announcement: null },
   understood: { Bar: IdleBar, Backdrop: NoGlow, announcement: 'Rozumím' },
 } as const satisfies Record<string, VoiceState>;
 

@@ -1,4 +1,4 @@
-import { useState } from 'react';
+import { useMemo, useState } from 'react';
 import { Animated, Easing, StyleSheet } from 'react-native';
 import { useLoop } from '../../../motion/useLoop';
 import { useReduceMotion } from '../../../motion/useReduceMotion';
@@ -6,8 +6,8 @@ import { motion, radii } from '../../../theme';
 import { pulseKinds, type PulseKindName } from './pulseKinds';
 
 /** Jedno rozšíření kruhu. */
-const pulseOnce = (value: Animated.Value) =>
-  Animated.timing(value, { toValue: 1, duration: motion.voicePulse.duration, easing: Easing.out(Easing.ease), useNativeDriver: true });
+const pulseOnce = (duration: number) => (value: Animated.Value) =>
+  Animated.timing(value, { toValue: 1, duration, easing: Easing.out(Easing.ease), useNativeDriver: true });
 
 /** Průhlednost kruhu na začátku rozšíření (`brPulse` 0 %). */
 const startOpacity = 0.55;
@@ -17,8 +17,9 @@ const startOpacity = 0.55;
  * celého rodiče. Při „Omezit pohyb“ zůstane stát v klidu. Čtečka ho přeskočí.
  */
 export function Pulse({ kind }: { kind: PulseKindName }) {
+  const { style, duration } = pulseKinds[kind];
   const [pulse] = useState(() => new Animated.Value(0));
-  useLoop(pulse, !useReduceMotion(), pulseOnce);
+  useLoop(pulse, !useReduceMotion(), useMemo(() => pulseOnce(duration), [duration]));
   const scale = pulse.interpolate({ inputRange: [0, 1], outputRange: [1, motion.voicePulse.scale] });
   const opacity = pulse.interpolate({ inputRange: [0, 1], outputRange: [startOpacity, 0] });
 
@@ -27,7 +28,7 @@ export function Pulse({ kind }: { kind: PulseKindName }) {
       pointerEvents="none"
       accessibilityElementsHidden
       importantForAccessibility="no-hide-descendants"
-      style={[styles.pulse, pulseKinds[kind], { opacity, transform: [{ scale }] }]}
+      style={[styles.pulse, style, { opacity, transform: [{ scale }] }]}
     />
   );
 }

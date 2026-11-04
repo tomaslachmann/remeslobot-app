@@ -2,6 +2,7 @@ import type { TextStyle } from 'react-native';
 import type { IconButtonKindName } from '../../controls/iconButton/iconButtonKinds';
 import type { FrameLook } from '../../controls/frame/frameStyle';
 import { barSizes, colors, typography, type FillColor, type TextColor } from '../../theme';
+import { hasText } from './hasText';
 
 /** Vzhled pole lišty: rám, písmo, konec pole, mikrofon vedle a jestli je v poli šipka Odeslat. */
 export type AskFieldLook = FrameLook & {
@@ -40,7 +41,7 @@ export const askFieldLooks = {
   },
 } as const satisfies Record<string, AskFieldLook>;
 
-/** Vzhled podle napsaného textu: s textem je to „Píšeš“, jinak klid. */
+/** Vzhled podle napsaného textu: s textem je to „Píšeš“, jinak (i se samými mezerami) klid. */
 export function askFieldLook(text: string): AskFieldLook {
-  return text === '' ? askFieldLooks.resting : askFieldLooks.typing;
+  return hasText(text) ? askFieldLooks.typing : askFieldLooks.resting;
 }

@@ -69,7 +69,12 @@ export const reactNativeMock = {
     Value,
     View: 'Animated.View',
     timing: () => ({ start: () => (nativeSystem.timings += 1), stop: () => undefined }),
-    sequence: idle,
+    /** Řada spustí a zastaví své části (smyčka v řadě se tak počítá do `loops`). */
+    sequence: (animations: { start: () => void; stop: () => void }[]) => ({
+      start: () => animations.forEach((animation) => animation.start()),
+      stop: () => animations.forEach((animation) => animation.stop()),
+    }),
+    delay: idle,
     multiply: () => ({}),
     loop: () => {
       const loop = { start: () => nativeSystem.loops.add(loop), stop: () => nativeSystem.loops.delete(loop) };

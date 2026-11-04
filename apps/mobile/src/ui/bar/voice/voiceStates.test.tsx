@@ -2,8 +2,8 @@ import { act } from 'react';
 import { afterEach, beforeEach, expect, it, vi } from 'vitest';
 import { barProps, renderBar, rerenderBar } from '../../../testSupport/askBar';
 import { nativeSystem, resetNativeSystem, setReduceMotion } from '../../../testSupport/nativeMock';
-import { byLabel, byType, textsOf, unmountAll, visibleToReaderOf } from '../../../testSupport/renderNative';
-import type { VoiceStateName } from './voiceStates';
+import { byLabel, byType, renderNative, textsOf, touchableOf, unmountAll, visibleToReaderOf } from '../../../testSupport/renderNative';
+import { voiceStateNames, voiceStates, type VoiceStateName } from './voiceStates';
 
 vi.mock('react-native', async () => (await import('../../../testSupport/nativeMock')).reactNativeMock);
 vi.mock('react-native-svg', async () => (await import('../../../testSupport/nativeMock')).svgMock);
@@ -49,11 +49,13 @@ it('Drž a mluv má viditelná tlačítka Zrušit a Zamknout, která zavolají s
   expect(props.onLockRecording).toHaveBeenCalledTimes(1);
 });
 
-it('vypnuté Drž a mluv zrušení ani zamknutí nepustí', async () => {
-  const bar = await renderBar(barProps({ voice: 'holdToTalk', disabled: true }));
+it.each(voiceStateNames)('vypnutá lišta ve stavu %s nepustí žádné tlačítko a čtečka řekne, že jsou nedostupná', async (voice) => {
+  const bar = await renderBar(barProps({ voice, ...recording, disabled: true }));
+  const buttons = visibleToReaderOf(bar).filter((node) => node.props.accessibilityRole === 'button');
 
-  for (const label of ['Zrušit nahrávání', 'Zamknout nahrávání']) {
-    expect(byLabel(bar, label)?.props).toMatchObject({ disabled: true, accessibilityState: { disabled: true } });
+  expect(buttons.length).toBeGreaterThan(0);
+  for (const button of buttons) {
+    expect(button.props).toMatchObject({ disabled: true, accessibilityState: { disabled: true } });
   }
 });
 
@@ -77,21 +79,33 @@ it('Rozumím vrátí lištu do klidu: pole „Zeptej se Báry…“ bez přepisu
   expect(textsOf(bar)).toEqual([]);
 });
 
-it('čtečka ohlásí „Poslouchám“, když nahrávání začne, jednou za celé nahrávání, a „Rozumím“ po odeslání', async () => {
+it('během nahrávání čtečka nic neohlásí (mluvila by do nahrávky), po odeslání ohlásí „Rozumím“', async () => {
   const props = barProps();
   await renderBar(props);
   for (const voice of ['listening', 'level', 'holdToTalk', 'understood', 'idle', 'listening'] as const) {
     await rerenderBar({ ...props, voice, ...recording });
   }
 
-  expect(nativeSystem.announcements).toEqual(['Poslouchám', 'Rozumím', 'Poslouchám']);
+  expect(nativeSystem.announcements).toEqual(['Rozumím']);
 });
 
-it('při nahrávání čtečka nečte kouli ani vlnku zvlášť, jen přepis a tlačítka', async () => {
-  const bar = await renderBar(barProps({ voice: 'listening', ...recording }));
+it.each<[VoiceStateName, string[]]>([
+  ['listening', ['Odeslat']],
+  ['level', ['Zrušit nahrávání', 'Odeslat']],
+  ['holdToTalk', ['Zamknout nahrávání', 'Zrušit nahrávání']],
+])('%s: čtečka nečte kouli, kruh ani vlnku zvlášť, jen tlačítka %j', async (voice, buttons) => {
+  const bar = await renderBar(barProps({ voice, ...recording }));
   const labels = visibleToReaderOf(bar).flatMap((node) => node.props.accessibilityLabel ?? []);
 
-  expect(labels).toEqual(['Odeslat']);
+  expect(labels).toEqual(buttons);
+});
+
+it.each(voiceStateNames)('%s: prosvícení spodku nechytá dotyk ani čtečku, dotyk projde k rozhovoru', async (voice) => {
+  const { Backdrop } = voiceStates[voice];
+  const backdrop = await renderNative(<Backdrop />);
+
+  expect(touchableOf(backdrop)).toEqual([]);
+  expect(visibleToReaderOf(backdrop)).toEqual([]);
 });
 
 it.each<VoiceStateName>(['listening', 'level', 'holdToTalk'])('%s: bez „Omezit pohyb“ se rámeček, kruh nebo koule hýbou', async (voice) => {

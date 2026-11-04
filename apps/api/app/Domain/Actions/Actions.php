@@ -10,6 +10,7 @@ use App\Domain\Events\EventLog;
 use App\Support\Database\Transaction;
 use App\Support\Tenancy\CompanyContext;
 use App\Support\Tenancy\UserContext;
+use Closure;
 use Illuminate\Support\Facades\DB;
 use RuntimeException;
 use Throwable;
@@ -57,29 +58,44 @@ final class Actions
 
             return $result;
         };
-        if ($actor->companyId === null) {
-            return UserContext::run($actor->id ?? throw new \LogicException('Uživatelská akce potřebuje ID.'), $run);
-        }
 
-        return CompanyContext::run($actor->companyId, $run);
+        return $this->asOwner($actor, $run);
     }
 
     /**
-     * Úspěšný výsledek příkazu typu `$type`, který aktér se stejným klíčem už provedl, jak by ho
-     * vrátilo přehrání v {@see self::run()}, nebo `null`. Nic neprovede ani nezapíše. Pro volání,
-     * které před akcí kontroluje stav, jenž akce sama mění: obnovené volání kontrolu přeskočí
-     * a vrátí původní výsledek (nástroj podržení termínu, review #401, B1).
+     * Úspěšný výsledek příkazu typu `$type`, který aktér pod klíčem `$idempotencyKey` už provedl,
+     * nebo `null`. Nic neprovede ani nezapíše. Je slabší než přehrání v {@see self::run()}: vstup
+     * příkazu neporovná (přehrání s jiným vstupem by skončilo `IdempotencyKeyConflict`) a zámek
+     * klíče nebere, porovná jen vlastníka, klíč, typ příkazu a aktéra. Volat ji smí jen ten, komu
+     * klíč patří celý: jedno volání s vlastním klíčem, které se při obnově opakuje se stejným
+     * vstupem (volání nástroje parťáka, `TurnKey::call`). Slouží volání, které před akcí kontroluje
+     * stav, jenž akce sama mění: obnova kontrolu přeskočí a vezme původní výsledek (nástroj
+     * podržení termínu, review #401, B1).
      *
      * @param  class-string<Action>  $type
      */
     public function completed(Actor $actor, string $type, string $idempotencyKey): ?Result
     {
-        $read = fn () => InvocationLog::completed($actor, $type, $idempotencyKey);
+        return $this->asOwner($actor, fn () => InvocationLog::completed($actor, $type, $idempotencyKey));
+    }
+
+    /**
+     * Spustí `$work` v kontextu vlastníka aktéra: firmy, nebo uživatele u akce uživatele.
+     *
+     * @template T
+     *
+     * @param  Closure(): T  $work
+     * @return T
+     *
+     * @param-immediately-invoked-callable $work
+     */
+    private function asOwner(Actor $actor, Closure $work): mixed
+    {
         if ($actor->companyId === null) {
-            return UserContext::run($actor->id ?? throw new \LogicException('Uživatelská akce potřebuje ID.'), $read);
+            return UserContext::run($actor->id ?? throw new \LogicException('Uživatelská akce potřebuje ID.'), $work);
         }
 
-        return CompanyContext::run($actor->companyId, $read);
+        return CompanyContext::run($actor->companyId, $work);
     }
 
     private function execute(Actor $actor, Action $action, ?string $idempotencyKey, ?string $signature): Result

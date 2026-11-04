@@ -24,6 +24,7 @@ use App\Domain\Assistant\Tools\TurnQuestion;
 use App\Domain\Assistant\Tools\TurnTool;
 use App\Domain\Calendar\AppointmentState;
 use App\Domain\Company\Company;
+use App\Domain\Company\Persona\AssistantPersonas;
 use App\Domain\Jobs\Actions\OpenEnquiry;
 use App\Domain\Jobs\Job;
 use App\Domain\Proposals\TurnKey;
@@ -53,14 +54,19 @@ use LogicException;
  * Obnovené volání (stejný klíč) kontroly před akcemi neopakuje: akce, které už proběhly, vrátí
  * původní výsledek ({@see Actions::completed()}) a otázka i zpráva řemeslníkovi mají vlastní klíče
  * (review #401, B1). Když podržení po založení poptávky odmítne souběh, který kontrola předem
- * nezná (`time_taken`), poptávka zůstane: je to skutečná žádost zákazníka a řemeslník se o ní
- * dozví z předání tahu. Model dostane `new_enquiry_job_id`, takže další pokus v tahu ji použije
- * místo druhé poptávky; ke které zakázce žádost patří, posuzuje model (G5), kód to nehádá.
+ * nezná (`time_taken`), poptávka zůstane: poptávka a termín jsou dva agregáty a dvě akce (ADR 0038),
+ * takže založenou poptávku nejde vrátit spolu s termínem a zavřít ji by znamenalo vymyslet jí stav
+ * a důvod. Řemeslník ji uvidí v předání tahu (žádná otázka ho nenahradila). Model dostane
+ * `new_enquiry_job_id`, takže další pokus v tahu ji použije místo druhé poptávky; ke které zakázce
+ * žádost patří, posuzuje model (G5), kód to nehádá.
  *
  * Srážky a čas, který podržet nejde: nástroj vrátí modelu fakta s volnými časy po lhůtě
  * ({@see AlternativeSlots}) a model je zákazníkovi nabídne; žádná nová pravidla (#345).
  *
- * TODO(#217): případ v eval sadě (trajektorie volání `hold_appointment`), až runner trajektorie umí.
+ * TODO(#217): případ v eval sadě (trajektorie volání `hold_appointment`), až runner trajektorie umí;
+ * mimo jiné, že parťák termín podrží, i když instrukce zákaznického režimu říkají „Co není ve scénáři
+ * (cena, termín, sleva, reklamace, slib), předáš řemeslníkovi.“ (věta jde proti nástroji podržení;
+ * instrukce mění #404).
  * TODO(#214): termín, který domluví parťák, zákazník zatím dostane jen přes předání řemeslníkovi.
  */
 final readonly class HoldAppointmentTool implements TurnTool
@@ -201,7 +207,7 @@ final readonly class HoldAppointmentTool implements TurnTool
         [$slots, $collision, $notice] = CompanyContext::run($run->turn->companyId, fn () => [
             $kept === null ? [] : app(AlternativeSlots::class)->for(Appointment::query()->whereKey($hold->data['appointment_id'] ?? null)->firstOrFail()),
             $kept === null ? null : app(CollisionQuestions::class)->kind($kept),
-            HoldTexts::notice($hold, $request->parts[0]->start, Company::current()->timezone, $enquiryJobId),
+            HoldTexts::notice($hold, $request->parts[0]->start, Company::current()->timezone, $enquiryJobId, app(AssistantPersonas::class)->of($run->turn->companyId)->gender),
         ]);
         $text = HoldTexts::held($hold, $enquiryJobId, $slots);
         if ($hold->data['state'] !== AppointmentState::AwaitingTradesman->value || $collision !== null) {

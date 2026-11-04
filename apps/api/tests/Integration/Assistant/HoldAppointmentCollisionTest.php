@@ -63,7 +63,7 @@ it('srážka s povolením: zpráva řemeslníkovi a otázka srážky, žádné p
     expect(Turns::steps($scene->company))->toContain('gate_decision:execute_and_notify')
         ->and(HoldTurns::appointments($scene)[1]->state)->toBe(AppointmentState::AwaitingTradesman)
         ->and(HoldTurns::otherProposals($scene))->toBe([
-            ['notice', 'Podržel jsem termín středa 11. 11. v 9:00, čeká na tvoje potvrzení. Kryje se s jiným čekajícím termínem, srážku rozhodneš v otázce ke srážce.'],
+            ['notice', 'Podržela jsem termín středa 11. 11. v 9:00, čeká na tvoje potvrzení. Kryje se s jiným čekajícím termínem, srážku rozhodneš v otázce ke srážce.'],
             ['notice', 'Zákazník si vybral termín, čeká na tvoje potvrzení.'],
         ])
         ->and(HoldTurns::questions($scene))->toBe(['appointment_collision'])

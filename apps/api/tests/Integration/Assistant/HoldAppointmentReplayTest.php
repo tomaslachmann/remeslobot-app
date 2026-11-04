@@ -5,10 +5,15 @@ use App\Domain\Ai\Reply;
 use App\Domain\Ai\ToolResult;
 use App\Domain\Assistant\TurnFailed;
 use App\Domain\Calendar\AppointmentState;
+use App\Domain\Jobs\Actions\OverrideJobStatus;
+use App\Domain\Jobs\CloseReason;
+use App\Domain\Jobs\JobStatus;
 use Tests\Support\Appointments;
 use Tests\Support\Assistant\HoldTurns;
 use Tests\Support\Assistant\Turns;
 use Tests\Support\CistaDatabaze;
+use Tests\Support\CompanyActions;
+use Tests\Support\Firmy;
 use Tests\Support\Proposals;
 use Tests\Support\Risk\GrantedAreas;
 
@@ -78,7 +83,7 @@ it('s povolením: obnova po pádu před výsledkem vrátí domluvený termín, n
         ->and(HoldTurns::appointments($scene))->toHaveCount(1)
         ->and(HoldTurns::appointments($scene)[0]->state)->toBe(AppointmentState::Agreed)
         ->and(HoldTurns::enquiries($scene))->toHaveCount(1)
-        ->and(HoldTurns::otherProposals($scene))->toBe([['notice', 'Domluvil jsem termín středa 11. 11. v 9:00. Oblast termínů je povolená; když se ti nehodí, zruš ho. K termínu jsem založil novou poptávku.']])
+        ->and(HoldTurns::otherProposals($scene))->toBe([['notice', 'Domluvila jsem termín středa 11. 11. v 9:00. Oblast termínů je povolená; když se ti nehodí, zruš ho. K termínu jsem založila novou poptávku.']])
         ->and(Turns::all($scene->company)[0]->state)->toBe('done');
 });
 
@@ -112,6 +117,41 @@ it('bez povolení: obnova po půlnoci (lhůta se posunula) vrátí podržený te
         ->and(HoldTurns::enquiries($scene))->toHaveCount(1)
         ->and(HoldTurns::questions($scene))->toBe(['appointment_request'])
         ->and(Turns::handoffs($scene->company))->toBe([]);
+});
+
+// Review #401, kolo 2, S1: obnova vezme hotové podržení dřív, než znovu čte scénu (člen, zakázka).
+it('s povolením a otevřenou zakázkou: obnova po pádu zprávy vrátí termín, i když se mezitím změnila scéna', function (Closure $meanwhile) {
+    $scene = Appointments::scene();
+    GrantedAreas::install(true, onlyFor: $scene->customerId);
+
+    $result = holdCrashed($scene, HoldTurns::input(Appointments::slot('2026-11-11 09:00'), $scene->jobId), 'proposals', meanwhile: fn () => $meanwhile($scene));
+
+    expect($result->isError)->toBeFalse()
+        ->and($result->content)->toStartWith('Termín je domluvený a řemeslník dostal zprávu.')
+        ->and(HoldTurns::appointments($scene))->toHaveCount(1)
+        ->and(HoldTurns::appointments($scene)[0]->state)->toBe(AppointmentState::Agreed)
+        ->and(HoldTurns::otherProposals($scene))->toBe([['notice', 'Domluvila jsem termín středa 11. 11. v 9:00. Oblast termínů je povolená; když se ti nehodí, zruš ho.']])
+        ->and(Turns::all($scene->company)[0]->state)->toBe('done');
+})->with([
+    'firma mezitím má druhého člena' => [fn (Appointments $scene) => Firmy::clen($scene->company, Firmy::user())],
+    'zakázka se mezitím zavřela' => [fn (Appointments $scene) => Appointments::ok(CompanyActions::run($scene->company, new OverrideJobStatus($scene->jobId, JobStatus::Lost, 1, CloseReason::CustomerRejected)))],
+]);
+
+// Review #401, kolo 2, L1: pád mezi poptávkou a podržením; obnova poptávku použije a kontrolu předem neopakuje.
+it('obnova po pádu mezi poptávkou a podržením: rozhodne akce a model dostane ID založené poptávky', function () {
+    $scene = Appointments::scene();
+    GrantedAreas::install(false);
+
+    // Po půlnoci je lhůta středa 11. 11. 12:00, takže středu 9:00 odmítne akce (`before_hold_deadline`).
+    $result = holdCrashed($scene, HoldTurns::input(Appointments::slot('2026-11-11 09:00'), null, 'Zaměření koupelny'), 'appointments', meanwhile: fn () => test()->travelTo(Appointments::at('2026-11-10 00:30')));
+    [$enquiry] = HoldTurns::enquiries($scene);
+
+    expect($result->isError)->toBeTrue()
+        ->and($result->content)->toStartWith('Termín se nepodržel: Takový čas se nenabízí')
+        ->and($result->content)->toContain('Poptávka zákazníka už vznikla (new_enquiry_job_id)')
+        ->and(HoldTurns::facts($result)['new_enquiry_job_id'])->toBe($enquiry->id)
+        ->and(HoldTurns::enquiries($scene))->toHaveCount(1)
+        ->and(HoldTurns::appointments($scene))->toBe([]);
 });
 
 it('souběh po založení poptávky: model dostane její ID a další pokus v tahu ji použije, druhá nevznikne', function () {

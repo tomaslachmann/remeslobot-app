@@ -130,7 +130,8 @@ final class InvocationLog
     }
 
     /**
-     * Úspěšný pokus příkazu typu `$type` od aktéra s tímto klíčem, jako přehrání, nebo `null`.
+     * Úspěšný pokus příkazu typu `$type` od aktéra s tímto klíčem, nebo `null`; vstup neporovná
+     * a zámek klíče nebere (proč a kdy smí, viz `Actions::completed`).
      *
      * @param  class-string<Action>  $type
      */

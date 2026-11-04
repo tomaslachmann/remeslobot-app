@@ -3,6 +3,7 @@
 namespace App\Domain\Assistant\Tools\HoldAppointment;
 
 use App\Domain\Actions\Result;
+use App\Domain\Company\Persona\AssistantGender;
 use App\Support\Time\IsoTimeRange;
 use App\Support\Time\SpokenTime;
 use App\Support\Time\TimeRange;
@@ -24,10 +25,10 @@ final readonly class HoldTexts
         'awaiting_tradesman' => 'Termín je podržený a čeká na potvrzení řemeslníka do hold_expires_at. Řemeslník ho potvrdí, navrhne jiný čas, nebo odmítne; nic, co na tom závisí, neslibuj.',
     ];
 
-    /** Zpráva řemeslníkovi podle stavu termínu; `%s` je čas termínu česky. */
+    /** Zpráva řemeslníkovi podle stavu termínu v ženském a mužském rodě parťáka; `%s` je čas termínu česky. */
     private const array STATE_NOTICE = [
-        'agreed' => 'Domluvil jsem termín %s. Oblast termínů je povolená; když se ti nehodí, zruš ho.',
-        'awaiting_tradesman' => 'Podržel jsem termín %s, čeká na tvoje potvrzení.',
+        'agreed' => ['Domluvila jsem termín %s. Oblast termínů je povolená; když se ti nehodí, zruš ho.', 'Domluvil jsem termín %s. Oblast termínů je povolená; když se ti nehodí, zruš ho.'],
+        'awaiting_tradesman' => ['Podržela jsem termín %s, čeká na tvoje potvrzení.', 'Podržel jsem termín %s, čeká na tvoje potvrzení.'],
     ];
 
     private const string COLLISION_TEXT = ' Kryje se s jiným čekajícím termínem a srážku rozhodne řemeslník.';
@@ -40,7 +41,7 @@ final readonly class HoldTexts
     private const string ENQUIRY_KEPT = ' Poptávka zákazníka už vznikla (new_enquiry_job_id); další podržení k téže žádosti pošli s job_id = new_enquiry_job_id, ne null.';
 
     /** Zpráva řemeslníkovi, když nástroj k termínu založil novou poptávku (L5 z review #401). */
-    private const string ENQUIRY_NOTICE = ' K termínu jsem založil novou poptávku.';
+    private const array ENQUIRY_NOTICE = [' K termínu jsem založila novou poptávku.', ' K termínu jsem založil novou poptávku.'];
 
     /**
      * Text pro model po podržení, které prošlo.
@@ -75,17 +76,17 @@ final readonly class HoldTexts
     }
 
     /**
-     * Zpráva řemeslníkovi o podržení, které prošlo (`$start` je začátek termínu); řekne i o nové
-     * poptávce, kterou volání založilo (`$enquiryJobId`).
+     * Zpráva řemeslníkovi o podržení, které prošlo (`$start` je začátek termínu), v rodě parťáka
+     * (`$gender`, jako oznámení AI); řekne i o nové poptávce, kterou volání založilo (`$enquiryJobId`).
      */
-    public static function notice(Result $hold, CarbonImmutable $start, Timezone $timezone, ?string $enquiryJobId): string
+    public static function notice(Result $hold, CarbonImmutable $start, Timezone $timezone, ?string $enquiryJobId, AssistantGender $gender): string
     {
         $state = self::state($hold);
         $notice = self::STATE_NOTICE[$state] ?? throw new LogicException("Podržení skončilo ve stavu {$state}.");
 
-        return sprintf($notice, SpokenTime::of($start, $timezone))
+        return sprintf($gender->pick(...$notice), SpokenTime::of($start, $timezone))
             .(self::collides($hold) ? self::COLLISION_NOTICE : '')
-            .($enquiryJobId === null ? '' : self::ENQUIRY_NOTICE);
+            .($enquiryJobId === null ? '' : $gender->pick(...self::ENQUIRY_NOTICE));
     }
 
     /** Jiný čekající termín, se kterým se podržení kryje a o kterém rozhodne řemeslník otázkou srážky. */

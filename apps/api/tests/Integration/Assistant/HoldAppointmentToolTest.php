@@ -6,6 +6,9 @@ use App\Domain\Assistant\Gate\CustomerScope\CustomerScopeStep;
 use App\Domain\Assistant\Tools\HoldAppointment\HoldAppointmentTool;
 use App\Domain\Assistant\Tools\HoldAppointment\HoldScene;
 use App\Domain\Calendar\AppointmentState;
+use App\Domain\Company\Persona\AssistantGender;
+use App\Domain\Company\Persona\AssistantPersona;
+use App\Domain\Company\Persona\AssistantPersonas;
 use App\Domain\Jobs\Actions\OverrideJobStatus;
 use App\Domain\Jobs\CloseReason;
 use App\Domain\Jobs\Job;
@@ -100,9 +103,26 @@ it('s povolením oblasti je termín rovnou domluvený a zpráva řemeslníkovi t
     expect(Turns::steps($scene->company))->toContain('gate_decision:execute_and_notify')
         ->and(HoldTurns::appointments($scene)[0]->state)->toBe(AppointmentState::Agreed)
         ->and(array_column($scene->events(), 'type'))->toBe(['appointment.requested', 'appointment.agreed'])
-        ->and(HoldTurns::otherProposals($scene))->toBe([['notice', 'Domluvil jsem termín středa 11. 11. v 9:00. Oblast termínů je povolená; když se ti nehodí, zruš ho.']])
+        ->and(HoldTurns::otherProposals($scene))->toBe([['notice', 'Domluvila jsem termín středa 11. 11. v 9:00. Oblast termínů je povolená; když se ti nehodí, zruš ho.']])
         ->and(HoldTurns::questions($scene))->not->toContain('appointment_request')
         ->and($result->content)->toStartWith('Termín je domluvený a řemeslník dostal zprávu.');
+});
+
+// Review #404, L7: zpráva řemeslníkovi mluví v rodě parťáka firmy (persona), ne natvrdo.
+it('parťák muž: zpráva řemeslníkovi je v mužském rodě', function () {
+    app()->instance(AssistantPersonas::class, new class implements AssistantPersonas
+    {
+        public function of(string $companyId): AssistantPersona
+        {
+            return new AssistantPersona('Karel', AssistantGender::Male);
+        }
+    });
+    $scene = Appointments::scene();
+    GrantedAreas::install(true, onlyFor: $scene->customerId);
+
+    HoldTurns::turn($scene, HoldTurns::input(Appointments::slot('2026-11-11 09:00'), $scene->jobId));
+
+    expect(HoldTurns::otherProposals($scene))->toBe([['notice', 'Domluvil jsem termín středa 11. 11. v 9:00. Oblast termínů je povolená; když se ti nehodí, zruš ho.']]);
 });
 
 // Review #401, S2: G2 „s povolením rovnou domluvená práce“ přes skutečný nástroj (druh `work`, víc částí).
@@ -119,7 +139,7 @@ it('s povolením oblasti je i práce o víc částech rovnou domluvená a zpráv
         ->and(CompanyContext::run($scene->company->id, fn () => $appointment->days()->count()))->toBe(2)
         ->and($result->isError)->toBeFalse()
         ->and($result->content)->toStartWith('Termín je domluvený a řemeslník dostal zprávu.')
-        ->and(HoldTurns::otherProposals($scene))->toBe([['notice', 'Domluvil jsem termín čtvrtek 12. 11. v 9:00. Oblast termínů je povolená; když se ti nehodí, zruš ho.']]);
+        ->and(HoldTurns::otherProposals($scene))->toBe([['notice', 'Domluvila jsem termín čtvrtek 12. 11. v 9:00. Oblast termínů je povolená; když se ti nehodí, zruš ho.']]);
 });
 
 it('čas před lhůtou se nepodrží a model dostane volné časy až po lhůtě', function () {
@@ -168,7 +188,7 @@ it('s povolením oblasti zpráva řemeslníkovi řekne, že k termínu vznikla n
 
     HoldTurns::turn($scene, HoldTurns::input(Appointments::slot('2026-11-11 09:00'), null, 'Zaměření koupelny'));
 
-    expect(HoldTurns::otherProposals($scene))->toBe([['notice', 'Domluvil jsem termín středa 11. 11. v 9:00. Oblast termínů je povolená; když se ti nehodí, zruš ho. K termínu jsem založil novou poptávku.']]);
+    expect(HoldTurns::otherProposals($scene))->toBe([['notice', 'Domluvila jsem termín středa 11. 11. v 9:00. Oblast termínů je povolená; když se ti nehodí, zruš ho. K termínu jsem založila novou poptávku.']]);
 });
 
 it('žádost k otevřené zakázce zákazníka poptávku nezaloží', function () {

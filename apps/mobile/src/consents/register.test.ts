@@ -15,7 +15,7 @@ const registration: Registration = {
   opened_documents: [{ name: 'privacy_notice', version: '2026-11-03.1', hash: 'd'.repeat(64) }],
 };
 const key = () => requestKey(() => 'tap-1');
-const outdated = { status: 422, body: { message: 'Načtěte aktuální znění a potvrďte ho znovu.', code: 'consents_outdated', retry_after: null } };
+const outdated = { status: 422, body: { message: 'Načti aktuální znění a potvrď ho znovu.', code: 'consents_outdated', retry_after: null } };
 const signedIn = { status: 201, body: { token: 't-1', user_id: 'user-1', registered: true, missing: [] } };
 const server = (reply: () => { status: number; body: unknown }) => (request: Recorded) => (request.path === '/me' ? { status: 200, body: me } : reply());
 
@@ -24,7 +24,7 @@ describe('odeslání obrazovky souhlasů', () => {
     const { deps } = signInDeps(server(() => outdated));
     deps.pending.set({ method: 'phone', credentials: { phone: '603118427', code: '482913' } });
 
-    expect(await register(deps, registration, key())).toEqual({ status: 'textsOutdated', message: 'Načtěte aktuální znění a potvrďte ho znovu.' });
+    expect(await register(deps, registration, key())).toEqual({ status: 'textsOutdated', message: 'Načti aktuální znění a potvrď ho znovu.' });
     expect(deps.pending.get()).toEqual({ method: 'phone', credentials: { phone: '603118427', code: '482913' } });
     expect(deps.session.getState().status).toBe('restoring');
   });

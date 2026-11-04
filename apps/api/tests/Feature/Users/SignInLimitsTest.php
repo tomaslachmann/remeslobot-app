@@ -6,7 +6,8 @@ use Tests\Support\Kontrakt;
 use Tests\Support\Users\SignIns;
 
 it('kód z SMS jde jen na mobilní čísla z povolených regionů', function (string $phone) {
-    SignIns::requestCode($this, $phone)->assertStatus(422)->assertJsonPath('code', 'unsupported_phone');
+    SignIns::requestCode($this, $phone)->assertStatus(422)->assertJsonPath('code', 'unsupported_phone')
+        ->assertJsonPath('message', 'Na toto číslo kód neposíláme; zadej mobilní číslo.');
 
     expect(app(FakeSmsSender::class)->sent())->toBe([]);
 })->with([

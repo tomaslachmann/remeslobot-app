@@ -167,7 +167,7 @@ it('po vyčerpání pokusů zůstane soubor skrytý, řemeslník dostane upozorn
 
     expect(readable($this->reader, $file))->toBeFalse()
         ->and(scanState($this->company->id))->toBe(['scan' => ['pending'], 'notices' => [
-            $file => 'Soubor se nepodařilo zkontrolovat na viry, proto zatím zůstává skrytý. Nahrajte ho prosím znovu.',
+            $file => 'Soubor se nepodařilo zkontrolovat na viry, proto zatím zůstává skrytý. Nahraj ho prosím znovu.',
         ]]);
 
     ($this->store)();

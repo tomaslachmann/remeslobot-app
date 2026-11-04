@@ -28,7 +28,7 @@ final class SignInRejected extends Rejection
 
     public static function unsupportedPhone(): self
     {
-        return new self('unsupported_phone', 'Na toto číslo kód neposíláme; zadejte mobilní číslo.');
+        return new self('unsupported_phone', 'Na toto číslo kód neposíláme; zadej mobilní číslo.');
     }
 
     public static function dailyLimit(int $retryAfter): self
@@ -38,12 +38,12 @@ final class SignInRejected extends Rejection
 
     public static function rateLimited(int $retryAfter): self
     {
-        return new self('rate_limited', 'Příliš mnoho požadavků, zkuste to později.', $retryAfter);
+        return new self('rate_limited', 'Příliš mnoho požadavků, zkus to později.', $retryAfter);
     }
 
     public static function invalidNonce(): self
     {
-        return new self('invalid_nonce', 'Přihlášení vypršelo nebo už bylo použité, zkuste to znovu.');
+        return new self('invalid_nonce', 'Přihlášení vypršelo nebo už bylo použité, zkus to znovu.');
     }
 
     /**
@@ -62,7 +62,7 @@ final class SignInRejected extends Rejection
 
     public static function locked(int $retryAfter): self
     {
-        return new self('locked', 'Příliš mnoho špatných pokusů, zkuste to později.', $retryAfter);
+        return new self('locked', 'Příliš mnoho špatných pokusů, zkus to později.', $retryAfter);
     }
 
     public static function tooSoon(int $retryAfter): self
@@ -82,7 +82,7 @@ final class SignInRejected extends Rejection
      */
     public static function consentsOutdated(): self
     {
-        return new self('consents_outdated', 'Znění souhlasů se změnilo. Načtěte aktuální znění a potvrďte ho znovu.');
+        return new self('consents_outdated', 'Znění souhlasů se změnilo. Načti aktuální znění a potvrď ho znovu.');
     }
 
     public static function invalidIdentityToken(): self

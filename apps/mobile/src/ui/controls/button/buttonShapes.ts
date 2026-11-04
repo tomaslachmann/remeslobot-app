@@ -1,5 +1,5 @@
 import type { TextStyle, ViewStyle } from 'react-native';
-import { controlSizes, minimumTouchTarget, radii, typography, type ControlSize } from '../../theme';
+import { bubbleSizes, controlSizes, minimumTouchTarget, radii, shadows, typography, type ControlSize } from '../../theme';
 import type { FramePadding } from '../frame/frameStyle';
 
 /**
@@ -22,9 +22,20 @@ export function touchSlop(height: number): number {
 }
 
 /**
+ * Písmo odkazu podle velikosti: L a M 15 s výškou dotyku 44 (návrh „Link“), S 12 jako „Vrátit“
+ * ve stopě widgetu; menší odkaz dorovná cíl dotyku 44 přesahem, ať nenafoukne řádek.
+ */
+const linkForms = {
+  L: { label: typography.calloutStrong, height: minimumTouchTarget },
+  M: { label: typography.calloutStrong, height: minimumTouchTarget },
+  S: { label: typography.caption, height: typography.caption.lineHeight },
+} as const;
+
+/**
  * Registr tvarů tlačítka. Pilulka má výšku podle velikosti L 52 / M 44 / S 36 a šířku podle
  * obsahu; přes celou šířku ji roztáhne jen rozvržení obrazovky (akce dole). Odkaz je podtržený
- * text 15 s výškou dotyku 44 a stojí uprostřed, velikost na něj nemá vliv (návrh „Link“).
+ * text a stojí uprostřed (návrh „Link“). Odpověď je bílá bublina se stínem a ocáskem vpravo
+ * dole jako tvoje zprávy, vysoká aspoň 48, velikost na ni nemá vliv (návrh 7e „Odpověď“).
  */
 export const buttonShapes = {
   pill: (size) => {
@@ -38,11 +49,27 @@ export const buttonShapes = {
       hitSlop: touchSlop(height),
     };
   },
-  link: () => ({
-    frame: { minHeight: minimumTouchTarget, alignSelf: 'center' },
-    padding: {},
-    label: { ...typography.calloutStrong, textDecorationLine: 'underline' },
-    iconSize: controlSizes.M.iconSize,
+  link: (size) => {
+    const { label, height } = linkForms[size];
+
+    return {
+      frame: { minHeight: height, alignSelf: 'center' },
+      padding: {},
+      label: { ...label, textDecorationLine: 'underline' },
+      iconSize: controlSizes.M.iconSize,
+      hitSlop: touchSlop(height),
+    };
+  },
+  reply: () => ({
+    frame: {
+      minHeight: bubbleSizes.reply.minHeight,
+      borderRadius: radii.card,
+      borderBottomRightRadius: radii.bubbleTail,
+      boxShadow: [shadows.reply],
+    },
+    padding: { horizontal: bubbleSizes.reply.paddingHorizontal },
+    label: typography.calloutStrong,
+    iconSize: bubbleSizes.reply.iconSize,
     hitSlop: 0,
   }),
 } as const satisfies Record<string, ButtonShape>;

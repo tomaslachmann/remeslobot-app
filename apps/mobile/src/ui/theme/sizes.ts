@@ -60,10 +60,11 @@ export const outlineWidths = { idle: 1, pressed: 2 } as const;
 export const identitySizes = { large: 96, medium: 48, small: 40, tiny: 18 } as const;
 
 /**
- * Koule Báry má navíc velikosti z lišty a hlasu (návrh „Hledání přes Báru“ 36, „Hlas ·
- * nahrávání“: Poslouchám 64, Drž a mluv 76). Avatar lidí je dál jen ve velikostech identity.
+ * Koule Báry: velikosti identity a navíc podpis 14 v popisku nad bublinou v místnosti (9a, 17a),
+ * koule v liště 36 (návrh „Hledání přes Báru“) a v hlasu Poslouchám 64 a Drž a mluv 76 („Hlas ·
+ * nahrávání“). Avatar lidí je dál jen ve velikostech identity.
  */
-export const orbSizes = { ...identitySizes, bar: 36, listening: 64, holding: 76 } as const;
+export const orbSizes = { ...identitySizes, signature: 14, bar: 36, listening: 64, holding: 76 } as const;
 
 /**
  * Lišta „Zeptej se Báry“ (návrh „Vstup a hlavička“, „Hlas · nahrávání“, 12a): pole 52, při
@@ -140,3 +141,20 @@ export const progressSizes = {
   line: { height: 4, gap: 0, valueRadius: 2 },
   split: { height: 10, gap: 2, valueRadius: 0 },
 } as const;
+
+/**
+ * Bubliny (návrh „Odpovědi a bubliny“): navrhovaná odpověď vysoká aspoň 48 s okrajem 18 a ikonou
+ * 17; tvoje bublina 10 × 16, bublina v místnosti 10 × 14 (obrazovky 9a, 17a–c, 30d, 7d, 7i, 7j);
+ * ikona u „hlasem“ a u kanálu 12. Tvoje zpráva Báře je široká nejvýš 85 % řádku, bublina
+ * v místnosti 84 % (`maxWidth`).
+ */
+export const bubbleSizes = {
+  reply: { minHeight: 48, paddingHorizontal: 18, iconSize: 17 },
+  conversation: { paddingVertical: 10, paddingHorizontal: 16 },
+  room: { paddingVertical: 10, paddingHorizontal: 14 },
+  noteIconSize: 12,
+  maxWidth: { conversation: '85%', room: '84%' },
+} as const;
+
+/** Widget (návrh „Widget“): ikona hlavičky 17, ikona stopy 20, okraj karty 1. */
+export const widgetSizes = { headerIconSize: 17, traceIconSize: 20, borderWidth: 1 } as const;

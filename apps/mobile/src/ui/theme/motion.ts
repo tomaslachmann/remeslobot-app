@@ -29,7 +29,19 @@ export const motion = {
    * 1.1 / 0.8 / 1.0 s dokola, každý další sloupek začne o 0.07 s později.
    */
   voiceWave: { periods: [700, 900, 1100, 800, 1000], delayStep: 70 },
-  /** Spodní list vyjede za 0.55 s (`drUp`) a rozhovor pod ním ztmavne za 0.35 s (`drFade`). */
-  sheetRise: { duration: 550, bezier: [0.22, 1, 0.36, 1] },
+  /**
+   * Křivka příchodu `cubic-bezier(.22, 1, .36, 1)`: rychle vyjede a měkce dosedne. Stejná pro
+   * spodní list (`drUp`) i widget (`brPop`).
+   */
+  arrivalCurve: [0.22, 1, 0.36, 1],
+  /** Spodní list vyjede za 0.55 s (`drUp`, `arrivalCurve`) a rozhovor pod ním ztmavne za 0.35 s (`drFade`). */
+  sheetRise: { duration: 550 },
   scrimFade: { duration: 350 },
+  /**
+   * Příchod widgetu (`brPop`): 1.1 s, vyjede o 16 b zespodu ze 97 % velikosti a do 60 % času je
+   * celý vidět (`arrivalCurve`). Rozmazání z návrhu se nekreslí.
+   */
+  widgetArrival: { duration: 1100, rise: 16, scale: 0.97, visibleAt: 0.6 },
+  /** Záře widgetu při příchodu (`brGlow`): 2.4 s, nejsilnější ve 40 % času, pak zhasne. */
+  widgetGlow: { duration: 2400, peakAt: 0.4 },
 } as const;

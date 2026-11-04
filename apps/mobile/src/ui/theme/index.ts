@@ -1,4 +1,5 @@
 /** Tokeny návrhu: komponenty v `src/ui` berou barvy, velikosti a písmo jen odsud. */
+export { arrivalGlow } from './colors/arrivalGlow';
 export { auraShape, type AuraSky, type AuraSkyName, type AuraStop } from './colors/aura';
 export { brandColors } from './colors/brand';
 export { colors } from './colors/colors';
@@ -7,7 +8,7 @@ export { gradientColorAt } from './colors/gradient';
 export { contrastRatio, minimumTextContrast } from './colors/contrast';
 export { listeningPaint } from './colors/listeningPaint';
 export type { ColorPair } from './colors/pair';
-export { personColor } from './colors/people';
+export { personColor, personSoftFill } from './colors/people';
 export type { FillColor, LineColor, TextColor } from './colors/roles';
 export { glyphShadow, shadows } from './colors/shadows';
 export { mixSkies } from './colors/skyMix';
@@ -19,6 +20,7 @@ export { radii } from './radii';
 export {
   badgeSizes,
   barSizes,
+  bubbleSizes,
   checkboxSizes,
   choiceSizes,
   codeSizes,
@@ -36,6 +38,7 @@ export {
   stripSizes,
   switchSizes,
   touchTarget,
+  widgetSizes,
   type ControlSize,
 } from './sizes';
 export { spacing } from './spacing';

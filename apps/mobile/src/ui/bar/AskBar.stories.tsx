@@ -1,5 +1,6 @@
 import type { Meta, StoryObj } from '@storybook/react-native';
 import { useState } from 'react';
+import { Bubble } from '../conversation/bubble/Bubble';
 import { StoryPage, StorySection } from '../stories/StorySection';
 import { AskBar } from './AskBar';
 import { askBarKinds, type AskBarKindName } from './kinds/askBarKinds';
@@ -72,7 +73,7 @@ export const Hlas: Story = {
         <AskBar {...callbacks} kind="conversation" text="" voice="holdToTalk" {...recording} />
       </VoiceCard>
       <VoiceCard caption="4 · Rozumím">
-        {/* TODO(#425): nad lištu bublinu s přepisem „Pošli Dvořákovi, že můžu od prvního.“ */}
+        <Bubble kind="toAssistant" text="Pošli Dvořákovi, že můžu od prvního." voice={{ seconds: 6 }} />
         <AskBar {...callbacks} kind="conversation" text="" voice="understood" {...recording} />
       </VoiceCard>
     </StoryPage>

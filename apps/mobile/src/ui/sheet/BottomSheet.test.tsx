@@ -1,6 +1,6 @@
 import { afterEach, beforeEach, expect, it, vi } from 'vitest';
 import { nativeSystem, resetNativeSystem } from '../../testSupport/nativeMock';
-import { byLabel, byType, renderNative, rerenderNative, textsOf, unmountAll, visibleToReaderOf } from '../../testSupport/renderNative';
+import { buttonNamed, byType, renderNative, rerenderNative, tap, textsOf, unmountAll, visibleToReaderOf } from '../../testSupport/renderNative';
 import { BottomSheet } from './BottomSheet';
 
 vi.mock('react-native', async () => (await import('../../testSupport/nativeMock')).reactNativeMock);
@@ -29,13 +29,13 @@ it('zavřený list nic neukáže; otevřený ukáže nadpis, který čtečka ohl
 });
 
 it.each([
-  ['tlačítko Zavřít', (sheet: Awaited<ReturnType<typeof renderSheet>>) => byLabel(sheet, 'Zavřít')?.props.onPress()],
+  ['tlačítko Zavřít', (sheet: Awaited<ReturnType<typeof renderSheet>>) => tap(buttonNamed(sheet, 'Zavřít'))],
   ['ťuknutí do ztmavlého rozhovoru', (sheet: Awaited<ReturnType<typeof renderSheet>>) => byType(sheet, 'Pressable')[0].props.onPress()],
   ['systémové Zpět na Androidu', (sheet: Awaited<ReturnType<typeof renderSheet>>) => byType(sheet, 'Modal')[0].props.onRequestClose()],
   ['gesto zpět čtečky', (sheet: Awaited<ReturnType<typeof renderSheet>>) => visibleToReaderOf(sheet).find((node) => node.props.accessibilityViewIsModal)?.props.onAccessibilityEscape()],
 ])('%s list zavře', async (_way, close) => {
   const onClose = vi.fn();
-  close(await renderSheet(true, onClose));
+  await close(await renderSheet(true, onClose));
 
   expect(onClose).toHaveBeenCalledTimes(1);
 });

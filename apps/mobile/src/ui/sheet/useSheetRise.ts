@@ -3,7 +3,7 @@ import { Animated, Easing, useWindowDimensions } from 'react-native';
 import { useReduceMotionAnswer } from '../motion/useReduceMotion';
 import { motion } from '../theme';
 
-const [x1, y1, x2, y2] = motion.sheetRise.bezier;
+const [x1, y1, x2, y2] = motion.arrivalCurve;
 
 /**
  * Příchod spodního listu: list vyjede zespodu a rozhovor pod ním ztmavne (prototyp Šuplíku,

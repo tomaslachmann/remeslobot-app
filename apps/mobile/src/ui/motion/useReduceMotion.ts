@@ -11,8 +11,9 @@ export function useReduceMotion(): boolean {
 }
 
 /**
- * „Omezit pohyb“, jak ho systém řekl; `null`, dokud neodpověděl. Pro pohyb, který se hraje
- * jen jednou při objevení (spodní list), a proto musí počkat na odpověď.
+ * Odpověď systému na „Omezit pohyb“, nebo `null`, dokud systém neodpověděl. Pro jednorázovou
+ * animaci při objevení (příchod widgetu, vyjetí spodního listu), která má počkat na odpověď,
+ * ne začít z klidu a pak poskočit.
  */
 export function useReduceMotionAnswer(): boolean | null {
   const [reduceMotion, setReduceMotion] = useState<boolean | null>(null);

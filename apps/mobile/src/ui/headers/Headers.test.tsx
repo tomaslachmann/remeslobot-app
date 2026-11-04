@@ -1,6 +1,6 @@
 import { afterEach, beforeEach, expect, it, vi } from 'vitest';
 import { resetNativeSystem } from '../../testSupport/nativeMock';
-import { byLabel, byType, readableOf, renderNative, textsOf, unmountAll, visibleToReaderOf } from '../../testSupport/renderNative';
+import { buttonNamed, byType, readableOf, renderNative, tap, textsOf, unmountAll, visibleToReaderOf } from '../../testSupport/renderNative';
 import { ConversationHeader } from './conversation/ConversationHeader';
 import { DetailHeader } from './detail/DetailHeader';
 import { PageHeader } from './page/PageHeader';
@@ -20,7 +20,7 @@ const headersOf = (container: Awaited<ReturnType<typeof renderNative>>) =>
 it('hlavička rozhovoru ukáže Báru se slovem stavu a pilulka Šuplík ho otevře', async () => {
   const openDrawer = vi.fn();
   const header = await renderNative(<ConversationHeader baraState="speaking" action={{ kind: 'drawer', label: 'Šuplík', onPress: openDrawer }} />);
-  byLabel(header, 'Šuplík')?.props.onPress();
+  await tap(buttonNamed(header, 'Šuplík'));
 
   expect(readableOf(header).map((node) => node.props.accessibilityLabel)).toEqual(['Bára, mluví']);
   expect(byType(header, 'Icon').map((icon) => icon.props.name)).toEqual(['archive']);
@@ -30,7 +30,7 @@ it('hlavička rozhovoru ukáže Báru se slovem stavu a pilulka Šuplík ho otev
 it('hlavička rozhovoru může místo Šuplíku mít pilulku Zpět, která vrátí zpět', async () => {
   const goBack = vi.fn();
   const header = await renderNative(<ConversationHeader baraState="silent" action={{ kind: 'back', label: 'Zpět k Báře', onPress: goBack }} />);
-  byLabel(header, 'Zpět k Báře')?.props.onPress();
+  await tap(buttonNamed(header, 'Zpět k Báře'));
 
   expect(byType(header, 'Icon').map((icon) => icon.props.name)).toEqual(['back']);
   expect(goBack).toHaveBeenCalledTimes(1);
@@ -39,7 +39,7 @@ it('hlavička rozhovoru může místo Šuplíku mít pilulku Zpět, která vrát
 it('hlavička stránky: pilulka Zpět nese název, kam se vracíš, a vrátí tam; čtečka ohlásí nadpis', async () => {
   const goBack = vi.fn();
   const header = await renderNative(<PageHeader title="Doklady" lead="62 faktur a nabídek od března." back={{ label: 'Zpět k Báře', onPress: goBack }} />);
-  byLabel(header, 'Zpět k Báře')?.props.onPress();
+  await tap(buttonNamed(header, 'Zpět k Báře'));
 
   expect(textsOf(header)).toEqual(['Zpět k Báře', 'Doklady', '62 faktur a nabídek od března.']);
   expect(headersOf(header)).toEqual(['Doklady']);
@@ -58,8 +58,8 @@ it('hlavička detailu ukáže avatar, jméno jako nadpis a kontext; obě akce za
       ]}
     />,
   );
-  byLabel(header, 'Zavolat')?.props.onPress();
-  byLabel(header, 'Do místnosti')?.props.onPress();
+  await tap(buttonNamed(header, 'Zavolat'));
+  await tap(buttonNamed(header, 'Do místnosti'));
 
   expect(headersOf(header)).toEqual(['Jana Horáková']);
   expect(readableOf(header).map((node) => node.props.accessibilityLabel)).toEqual(['Jana Horáková']);

@@ -114,7 +114,7 @@ export const BlueHour: Story = {
 const styles = StyleSheet.create({
   screen: { flex: 1, padding: spacing.screen, gap: spacing.m, backgroundColor: colors.fill.paper },
   label: { ...typography.caption, color: colors.text.inkSoft, marginTop: spacing.s },
-  sentence: { ...typography.heading, color: colors.text.ink },
+  sentence: { ...typography.sentence, color: colors.text.ink },
   grid: { flex: 1, flexDirection: 'row', flexWrap: 'wrap', alignContent: 'flex-start', gap: spacing.m, padding: spacing.l, backgroundColor: colors.fill.surface },
   /** Obrazovka telefonu zmenšená na 110 × 230. */
   tile: { width: 110, height: 230, padding: spacing.s, gap: spacing.s, borderRadius: radii.tile, overflow: 'hidden', backgroundColor: colors.fill.paper },

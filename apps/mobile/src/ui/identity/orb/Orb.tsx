@@ -9,7 +9,7 @@ import { OrbRing } from './OrbRing';
 import { orbStates, type OrbState } from './orbStates';
 import { useOrbAnimation } from './useOrbAnimation';
 
-/** Velikost koule: velikosti identity 96 / 48 / 40 / 18 a koule lišty a hlasu 36 / 64 / 76. */
+/** Velikost koule: velikosti identity, podpis 14 v popisku bubliny a koule lišty a hlasu 36 / 64 / 76. */
 export type OrbSize = keyof typeof orbSizes;
 
 type Props = { size: OrbSize; state?: OrbState };

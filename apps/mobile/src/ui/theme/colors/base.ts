@@ -64,6 +64,10 @@ export const baseLine = {
   checkbox: lineColor('#c4c4c4'),
   /** Okraj aktivního pole, zaškrtnutého políčka a outline tlačítka. */
   strong: lineColor(palette.ink),
+  /** Oddělovač řádků uvnitř karty widgetu (patička má plný `divider`). */
+  subtle: lineColor('#f1f1f1'),
+  /** Okraj bubliny Báry v místnosti. */
+  bubble: lineColor('#e6e6e6'),
   /** Úchyt spodního listu. */
   handle: lineColor('#dddddd'),
 } as const;

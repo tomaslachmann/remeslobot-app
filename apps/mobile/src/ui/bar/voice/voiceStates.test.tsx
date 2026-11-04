@@ -2,7 +2,7 @@ import { act } from 'react';
 import { afterEach, beforeEach, expect, it, vi } from 'vitest';
 import { barProps, renderBar, rerenderBar } from '../../../testSupport/askBar';
 import { nativeSystem, resetNativeSystem, setReduceMotion } from '../../../testSupport/nativeMock';
-import { byLabel, byType, renderNative, textsOf, touchableOf, unmountAll, visibleToReaderOf } from '../../../testSupport/renderNative';
+import { buttonNamed, byType, renderNative, tap, textsOf, touchableOf, unmountAll, visibleToReaderOf } from '../../../testSupport/renderNative';
 import { voiceStateNames, voiceStates, type VoiceStateName } from './voiceStates';
 
 vi.mock('react-native', async () => (await import('../../../testSupport/nativeMock')).reactNativeMock);
@@ -23,7 +23,7 @@ const buttonsOf = (bar: Awaited<ReturnType<typeof renderBar>>) =>
 it('Poslouchám ukáže živý přepis i s nejistým posledním slovem a šipka nahrávání odešle', async () => {
   const props = barProps({ voice: 'listening', ...recording });
   const bar = await renderBar(props);
-  byLabel(bar, 'Odeslat')?.props.onPress();
+  await tap(buttonNamed(bar, 'Odeslat'));
 
   expect(textsOf(bar)).toEqual(['pošli Dvořákovi že můžu od', ' ', 'prvního']);
   expect(props.onSend).toHaveBeenCalledTimes(1);
@@ -32,7 +32,7 @@ it('Poslouchám ukáže živý přepis i s nejistým posledním slovem a šipka 
 it('Hlasitost ukáže čas nahrávání a křížek nahrávání zruší', async () => {
   const props = barProps({ voice: 'level', ...recording, elapsedSeconds: 65 });
   const bar = await renderBar(props);
-  byLabel(bar, 'Zrušit nahrávání')?.props.onPress();
+  await tap(buttonNamed(bar, 'Zrušit nahrávání'));
 
   expect(textsOf(bar)).toEqual(['1:05']);
   expect(props.onCancelRecording).toHaveBeenCalledTimes(1);
@@ -41,8 +41,8 @@ it('Hlasitost ukáže čas nahrávání a křížek nahrávání zruší', async
 it('Drž a mluv má viditelná tlačítka Zrušit a Zamknout, která zavolají své akce', async () => {
   const props = barProps({ voice: 'holdToTalk', ...recording });
   const bar = await renderBar(props);
-  byLabel(bar, 'Zrušit nahrávání')?.props.onPress();
-  byLabel(bar, 'Zamknout nahrávání')?.props.onPress();
+  await tap(buttonNamed(bar, 'Zrušit nahrávání'));
+  await tap(buttonNamed(bar, 'Zamknout nahrávání'));
 
   expect(textsOf(bar)).toEqual(['přetáhni a zruš']);
   expect(props.onCancelRecording).toHaveBeenCalledTimes(1);

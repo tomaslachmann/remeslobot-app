@@ -32,5 +32,5 @@ const styles = StyleSheet.create({
   header: { gap: spacing.m, alignItems: 'flex-start' },
   titles: { gap: spacing.xxs },
   title: { ...typography.pageTitle, color: colors.text.ink },
-  lead: { ...typography.bodySmall, color: colors.text.gray },
+  lead: { ...typography.remark, color: colors.text.gray },
 });

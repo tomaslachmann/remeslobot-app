@@ -10,6 +10,9 @@ export const nativeSystem = {
   listeners: [] as ((enabled: boolean) => void)[],
   announcements: [] as string[],
   loops: new Set<object>(),
+  /** Jednorázové přechody (`Animated.timing`), které běží: `start` přidá, `stop` odebere. */
+  transitions: new Set<object>(),
+  /** Kolik přechodů se kdy spustilo. */
   timings: 0,
   /** Přechody, které obrazovka požádala router udělat (`routerMock`). */
   navigations: [] as { method: 'push' | 'replace'; href: unknown }[],
@@ -18,7 +21,7 @@ export const nativeSystem = {
 /** Výchozí stav systému před každým testem, včetně služeb podstrčených přes `provideServices`. */
 export function resetNativeSystem() {
   resetProvidedServices();
-  Object.assign(nativeSystem, { reduceMotion: false, listeners: [], announcements: [], loops: new Set(), timings: 0, navigations: [] });
+  Object.assign(nativeSystem, { reduceMotion: false, listeners: [], announcements: [], loops: new Set(), transitions: new Set(), timings: 0, navigations: [] });
 }
 
 /** Zapne nebo vypne „Omezit pohyb“ za běhu, jako přepnutí v nastavení systému. */
@@ -27,14 +30,52 @@ export function setReduceMotion(enabled: boolean) {
   nativeSystem.listeners.forEach((listener) => listener(enabled));
 }
 
+type InterpolationConfig = { inputRange: readonly number[]; outputRange: readonly (number | string)[]; extrapolate?: 'clamp' | 'extend' };
+
 class Value {
   constructor(public value: number) {}
   setValue(value: number) {
     this.value = value;
   }
-  interpolate() {
-    return {};
+  interpolate(config: InterpolationConfig) {
+    return new Interpolation(this, config);
   }
+}
+
+/**
+ * Výsledek `interpolate`: `current` je číslo, které by nativní strana právě vykreslila
+ * (lineárně po úsecích, s `extrapolate: 'clamp'` sevřené na krajích), test tak přečte,
+ * jestli je karta vidět.
+ */
+class Interpolation {
+  constructor(
+    private readonly source: Value,
+    private readonly config: InterpolationConfig,
+  ) {}
+
+  get current() {
+    const { inputRange, outputRange, extrapolate } = this.config;
+    const [first, last] = [inputRange[0], inputRange[inputRange.length - 1]];
+    const input = extrapolate === 'clamp' ? Math.min(Math.max(this.source.value, first), last) : this.source.value;
+    const end = inputRange.findIndex((edge, index) => index > 0 && input <= edge);
+    const segment = (end === -1 ? inputRange.length - 1 : end) - 1;
+    const [from, to] = [Number(outputRange[segment]), Number(outputRange[segment + 1])];
+
+    return from + ((to - from) * (input - inputRange[segment])) / (inputRange[segment + 1] - inputRange[segment]);
+  }
+}
+
+/** Přechod, který test zastihne uprostřed: po spuštění stojí hodnota v půli cesty k cíli. */
+function timing(value: Value, { toValue }: { toValue: number }) {
+  const transition = {
+    start: () => {
+      nativeSystem.timings += 1;
+      nativeSystem.transitions.add(transition);
+      value.setValue((value.value + toValue) / 2);
+    },
+    stop: () => nativeSystem.transitions.delete(transition),
+  };
+  return transition;
 }
 
 type PressableProps = {
@@ -68,7 +109,7 @@ export const reactNativeMock = {
   Animated: {
     Value,
     View: 'Animated.View',
-    timing: () => ({ start: () => (nativeSystem.timings += 1), stop: () => undefined }),
+    timing,
     /** Řada spustí a zastaví své části (smyčka v řadě se tak počítá do `loops`). */
     sequence: (animations: { start: () => void; stop: () => void }[]) => ({
       start: () => animations.forEach((animation) => animation.start()),

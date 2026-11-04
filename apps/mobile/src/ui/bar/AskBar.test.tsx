@@ -1,6 +1,6 @@
 import { afterEach, beforeEach, expect, it, vi } from 'vitest';
 import { nativeSystem, resetNativeSystem } from '../../testSupport/nativeMock';
-import { byLabel, byType, unmountAll } from '../../testSupport/renderNative';
+import { buttonNamed, byType, tap, unmountAll, visibleToReaderOf } from '../../testSupport/renderNative';
 import { barProps, renderBar } from '../../testSupport/askBar';
 
 vi.mock('react-native', async () => (await import('../../testSupport/nativeMock')).reactNativeMock);
@@ -16,23 +16,25 @@ it('v rozhovoru má lišta pole „Zeptej se Báry…“ s klávesnicí a čteč
   const bar = await renderBar(barProps());
 
   expect(field(bar).props.placeholder).toBe('Zeptej se Báry…');
-  expect(byLabel(bar, 'Zeptej se Báry…')).toBe(field(bar));
+  expect(field(bar).props.accessibilityLabel).toBe('Zeptej se Báry…');
+  expect(visibleToReaderOf(bar)).toContain(field(bar));
   expect(byType(bar, 'Icon').map((icon) => icon.props.name)).toEqual(['keyboard', 'microphone']);
 });
 
 it('v Šuplíku má lišta malou kouli a pole „Zeptej se Báry, najde to za tebe“; koule nezazní zvlášť', async () => {
   const bar = await renderBar(barProps({ kind: 'search' }));
 
-  expect(byLabel(bar, 'Zeptej se Báry, najde to za tebe')).toBe(field(bar));
+  expect(field(bar).props.accessibilityLabel).toBe('Zeptej se Báry, najde to za tebe');
+  expect(visibleToReaderOf(bar)).toContain(field(bar));
   expect(byType(bar, 'Svg').length).toBeGreaterThan(0);
-  expect(byLabel(bar, 'Bára, mlčí')).toBeUndefined();
+  expect(visibleToReaderOf(bar).map((node) => node.props.accessibilityLabel)).not.toContain('Bára, mlčí');
 });
 
 it('ťuknutí na mikrofon začne nahrávání; čtečka ohlásí „Poslouchám“ dřív, než mikrofon dostane volající', async () => {
   const heardBeforeStart: string[][] = [];
   const props = barProps({ onMicrophonePress: vi.fn(() => heardBeforeStart.push([...nativeSystem.announcements])) });
   const bar = await renderBar(props);
-  byLabel(bar, 'Mluvit')?.props.onPress();
+  await tap(buttonNamed(bar, 'Mluvit'));
 
   expect(props.onMicrophonePress).toHaveBeenCalledTimes(1);
   expect(heardBeforeStart).toEqual([['Poslouchám']]);
@@ -44,16 +46,16 @@ it('psaní předá text a prázdné pole šipku Odeslat nemá', async () => {
   field(bar).props.onChangeText('kdy jsem byl u Malého');
 
   expect(props.onChangeText).toHaveBeenCalledWith('kdy jsem byl u Malého');
-  expect(byLabel(bar, 'Odeslat')).toBeUndefined();
+  expect(buttonNamed(bar, 'Odeslat')).toBeUndefined();
 });
 
 it('s napsaným textem je v poli šipka Odeslat, která text pošle, a mikrofon zůstane', async () => {
   const props = barProps({ text: 'kdy jsem byl u Malého' });
   const bar = await renderBar(props);
-  byLabel(bar, 'Odeslat')?.props.onPress();
+  await tap(buttonNamed(bar, 'Odeslat'));
 
   expect(props.onSend).toHaveBeenCalledTimes(1);
-  expect(byLabel(bar, 'Mluvit')).toBeDefined();
+  expect(buttonNamed(bar, 'Mluvit')).toBeDefined();
 });
 
 it('klávesa Odeslat pošle napsaný text, prázdné pole nepošle nic', async () => {
@@ -71,7 +73,7 @@ it('pole se samými mezerami se chová jako prázdné: šipka Odeslat není a kl
   const bar = await renderBar(props);
   field(bar).props.onSubmitEditing();
 
-  expect(byLabel(bar, 'Odeslat')).toBeUndefined();
+  expect(buttonNamed(bar, 'Odeslat')).toBeUndefined();
   expect(props.onSend).not.toHaveBeenCalled();
 });
 
@@ -80,7 +82,7 @@ it('vypnutá lišta nepřijme text a mikrofon ani šipka nejdou stisknout; čte�
 
   expect(field(bar).props).toMatchObject({ editable: false, accessibilityState: { disabled: true } });
   for (const label of ['Mluvit', 'Odeslat']) {
-    expect(byLabel(bar, label)?.props).toMatchObject({ disabled: true, accessibilityState: { disabled: true } });
+    expect(buttonNamed(bar, label)?.props).toMatchObject({ disabled: true, accessibilityState: { disabled: true } });
   }
 });
 

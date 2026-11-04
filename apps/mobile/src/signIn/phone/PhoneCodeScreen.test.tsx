@@ -3,7 +3,7 @@ import type { TestInstance } from 'test-renderer';
 import { afterEach, beforeEach, expect, it, vi } from 'vitest';
 import { fakeServices } from '../../testSupport/fakeServices';
 import { nativeSystem, resetNativeSystem } from '../../testSupport/nativeMock';
-import { renderNative, touchableOf, unmountAll, visibleToReaderOf } from '../../testSupport/renderNative';
+import { buttonNamed, renderNative, unmountAll, visibleToReaderOf } from '../../testSupport/renderNative';
 import { provideServices } from '../../testSupport/servicesMock';
 import { PhoneCodeScreen } from './PhoneCodeScreen';
 
@@ -34,12 +34,9 @@ async function acceptedDigits(screen: TestInstance) {
 const renderScreen = (codeLength: number) =>
   renderNative(<PhoneCodeScreen purposeName="signIn" phone="+420603118427" sent={{ resendAfter: 0, codeLength }} consentsRoute="/consents" />);
 
-const buttonOf = (screen: TestInstance, label: string) =>
-  touchableOf(screen).find((node) => node.props.accessibilityRole === 'button' && node.props.accessibilityLabel === label);
-
 /** Ťukne na tlačítko a počká na odpověď falešného serveru. */
 async function press(screen: TestInstance, label: string) {
-  const button = buttonOf(screen, label);
+  const button = buttonNamed(screen, label);
   expect(button?.props.disabled).toBe(false);
   await act(async () => {
     button?.props.onPress();

@@ -98,11 +98,14 @@ it('db:wipe smaže funkce aplikace i triggerové, procedury, agregace a okenní,
 it('po migrate:fresh platí funkce přesně podle migrací', function (string $staleDefinition) {
     $owner = DB::connection(Connections::OWNER);
     // Úklid níž se řídí tím, jestli je zapsaná každá migrace, ne jménem té, která funkci zakládá:
-    // přesun funkce do jiné migrace ho tak nevypne. Prázdný seznam by úklid vypnul potichu.
+    // přesun funkce do jiné migrace ho tak nevypne. Podmínku hlídají pojistky v obou směrech:
+    // neprázdný seznam proti „vždy true“ (úklid by se vypnul), platnost na zmigrované DB proti
+    // „vždy false“ (úklid by smazal funkci, kterou `migrate` už nezaloží).
     $files = array_keys(app('migrator')->getMigrationFiles(database_path('migrations')));
     $migrated = fn () => Schema::connection(Connections::OWNER)->hasTable('migrations')
         && array_diff($files, $owner->table('migrations')->pluck('migration')->all()) === [];
-    expect($files)->not->toBe([]);
+    expect($files)->not->toBe([])
+        ->and($migrated())->toBeTrue();
     // Stav po starší verzi migrace: funkce zůstala z minulého běhu s jiným grantem či výstupem.
     $owner->unprepared($staleDefinition);
     $before = publicRoutines(fromExtension: false);

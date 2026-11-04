@@ -114,6 +114,14 @@ it.each<VoiceStateName>(['listening', 'level', 'holdToTalk'])('%s: bez „Omezit
   expect(nativeSystem.loops.size).toBeGreaterThan(0);
 });
 
+it('Hlasitost: bez „Omezit pohyb“ kmitá každý sloupek vlnky sám, ne jen první', async () => {
+  const bar = await renderBar(barProps({ voice: 'level', ...recording }));
+  const waveBars = byType(bar, 'Animated.View').filter((node) => node.parent?.props.accessibilityElementsHidden);
+
+  expect(waveBars.length).toBeGreaterThan(1);
+  expect(nativeSystem.loops.size).toBeGreaterThanOrEqual(waveBars.length);
+});
+
 it.each<VoiceStateName>(['listening', 'level', 'holdToTalk'])('%s: s „Omezit pohyb“ se nic nehýbe', async (voice) => {
   nativeSystem.reduceMotion = true;
   await renderBar(barProps({ voice, ...recording }));

@@ -116,6 +116,7 @@ export const reactNativeMock = {
       stop: () => animations.forEach((animation) => animation.stop()),
     }),
     delay: idle,
+    add: () => ({}),
     multiply: () => ({}),
     loop: () => {
       const loop = { start: () => nativeSystem.loops.add(loop), stop: () => nativeSystem.loops.delete(loop) };

@@ -1,4 +1,4 @@
-import { useMemo, useState } from 'react';
+import { useEffect, useMemo, useState } from 'react';
 import { Animated, Easing, StyleSheet } from 'react-native';
 import { useLoop } from '../../../motion/useLoop';
 import { barSizes, listeningPaint, motion } from '../../../theme';
@@ -20,11 +20,15 @@ type Props = { index: number; level: number; moving: boolean };
  */
 export function WaveBar({ index, level, moving }: Props) {
   const { periods, delayStep } = motion.voiceWave;
+  const { quiet } = barSizes.wave;
   const period = periods[index % periods.length];
-  const [swing] = useState(() => new Animated.Value(0));
-  useLoop(swing, moving, useMemo(() => swingOnce(period), [period]), index * delayStep);
-  const peak = wavePeak(level);
-  const scaleY = moving ? swing.interpolate({ inputRange: [0, 1], outputRange: [barSizes.wave.quiet, peak] }) : waveRest(index, level);
+  const [values] = useState(() => ({ swing: new Animated.Value(0), reach: new Animated.Value(wavePeak(level) - quiet) }));
+  useLoop(values.swing, moving, useMemo(() => swingOnce(period), [period]), index * delayStep);
+  useEffect(() => values.reach.setValue(wavePeak(level) - quiet), [values, level, quiet]);
+  // Výška kmitu: klid + kmit × dosah. Dosah daný hlasitostí je hodnota, ne nový uzel, takže
+  // změna hlasitosti graf animace nepřepojí, jen posune jedno číslo v nativním vlákně.
+  const swinging = useMemo(() => Animated.add(quiet, Animated.multiply(values.swing, values.reach)), [values, quiet]);
+  const scaleY = moving ? swinging : waveRest(index, level);
 
   return <Animated.View style={[styles.bar, { backgroundColor: listeningPaint.wave[index % listeningPaint.wave.length], transform: [{ scaleY }] }]} />;
 }

@@ -4,7 +4,7 @@ import { barSizes, colors, radii, spacing, typography } from '../../theme';
 
 /**
  * Výřez obrazovky 300 vysoký jako karta v návrhu „Hlas · nahrávání“: lišta dole, nad ní
- * kus rozhovoru (bubliny nad lištou s mezerou 14), popisek stavu nad kartou. Jen pro příběhy.
+ * kus rozhovoru (bubliny nad lištou s mezerou 12), popisek stavu nad kartou. Jen pro příběhy.
  */
 export function VoiceCard({ caption, children }: { caption: string; children: ReactNode }) {
   return (
@@ -25,7 +25,7 @@ const styles = StyleSheet.create({
     borderColor: colors.line.divider,
     overflow: 'hidden',
     justifyContent: 'flex-end',
-    gap: spacing.ml,
+    gap: spacing.m,
     paddingHorizontal: spacing.ml,
     paddingBottom: barSizes.glow.below,
   },

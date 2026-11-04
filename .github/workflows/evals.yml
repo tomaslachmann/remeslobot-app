@@ -1,6 +1,10 @@
 name: Eval sada
 
-# Eval sada volá skutečný model a stojí peníze. Běží jen ručně nebo v noci, nikdy na PR.
+# Eval sada volá skutečný model a stojí peníze (měkký strop `max_cost`; tvrdý strop je limit
+# workspace klíče v Anthropic Console). Běží jen ručně (rozhodnutí zakladatele 4. 11. 2026 v PR
+# #361): bez nočního běhu a bez běhu na PR. Běh nad rozpočet, který zakladatel schválil, potřebuje
+# jeho souhlas předem. Úspěšnost pass^k je ve shrnutí běhu. Jednorázová databáze
+# `remeslobot_evals` služby Postgres: příkaz jinou odmítne.
 on:
   workflow_dispatch:
     inputs:
@@ -8,8 +12,14 @@ on:
         description: "ID modelu (prázdné = ai.model z konfigurace)"
         required: false
         default: ""
-  schedule:
-    - cron: "40 2 * * *"
+      repeat:
+        description: "Kolikrát pustit každý případ (k pro pass^k)"
+        required: false
+        default: "3"
+      max_cost:
+        description: "Strop útraty sady v USD (nad schválený rozpočet jen se souhlasem zakladatele)"
+        required: false
+        default: "1.00"
 
 permissions:
   contents: read
@@ -31,7 +41,7 @@ jobs:
         env:
           POSTGRES_USER: remeslobot
           POSTGRES_PASSWORD: remeslobot
-          POSTGRES_DB: remeslobot
+          POSTGRES_DB: remeslobot_evals
         ports: ["5432:5432"]
         options: >-
           --health-cmd "pg_isready -U remeslobot"
@@ -40,6 +50,7 @@ jobs:
     env:
       FILE_STORAGE_ROOT: /tmp/remeslobot-evals-files
       DB_HOST: 127.0.0.1
+      DB_DATABASE: remeslobot_evals
       AI_DRIVER: anthropic
     # Klíč k Anthropicu dostanou jen dva kroky níž, ne akce třetích stran ani composer.
     steps:
@@ -50,6 +61,7 @@ jobs:
         run: |
           if [ -z "$ANTHROPIC_API_KEY" ]; then
             echo "::notice::Chybí secret ANTHROPIC_API_KEY, eval sada se přeskočila."
+            echo "Eval sada se přeskočila: v GitHubu chybí secret \`ANTHROPIC_API_KEY\`." >> "$GITHUB_STEP_SUMMARY"
             echo "skip=true" >> "$GITHUB_OUTPUT"
           fi
         working-directory: .
@@ -68,14 +80,17 @@ jobs:
         working-directory: .
         env:
           PGPASSWORD: remeslobot
-        run: psql -h 127.0.0.1 -U remeslobot -d remeslobot -v ON_ERROR_STOP=1 -v owner=remeslobot -v app_password=remeslobot_app -v retention_password=remeslobot_retention -f docker/postgres/roles.sql
+        run: psql -h 127.0.0.1 -U remeslobot -d remeslobot_evals -v ON_ERROR_STOP=1 -v owner=remeslobot -v app_password=remeslobot_app -v retention_password=remeslobot_retention -f docker/postgres/roles.sql
       - if: steps.key.outputs.skip != 'true'
         run: cp .env.example .env && php artisan key:generate && php artisan migrate --database=pgsql_owner --force
       - if: steps.key.outputs.skip != 'true'
+        name: Eval sada (pass^k)
         env:
           MODEL: ${{ inputs.model }}
+          REPEAT: ${{ inputs.repeat || '3' }}
+          MAX_COST: ${{ inputs.max_cost || '1.00' }}
           ANTHROPIC_API_KEY: ${{ secrets.ANTHROPIC_API_KEY }}
-        run: php artisan evals:run ${MODEL:+"--model=$MODEL"}
+        run: php artisan evals:run ${MODEL:+"--model=$MODEL"} --repeat="$REPEAT" --max-cost="$MAX_COST" --markdown="$GITHUB_STEP_SUMMARY"
       - if: always() && steps.key.outputs.skip != 'true'
         uses: actions/upload-artifact@v4
         with:

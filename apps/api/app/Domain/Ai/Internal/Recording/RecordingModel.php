@@ -2,6 +2,8 @@
 
 namespace App\Domain\Ai\Internal\Recording;
 
+use App\Domain\Ai\Calls\CallMeasurement;
+use App\Domain\Ai\Calls\CallMeters;
 use App\Domain\Ai\Effort;
 use App\Domain\Ai\Internal\ObservesUsage;
 use App\Domain\Ai\Internal\Schemas\ReplyCheck;
@@ -35,6 +37,9 @@ use Throwable;
  * Prompt bez úsilí dostane výchozí úsilí z konfigurace ještě před voláním, takže záznam
  * obsahuje úsilí, se kterým se opravdu volalo.
  *
+ * Připojený měřič ({@see CallMeters}, eval sada) se zeptá před každým voláním, jestli se smí
+ * volat, a po zápisu záznamu dostane měření.
+ *
  * Odpověď ověří proti schématům promptu ({@see ReplyCheck}) pro každý adaptér na jednom místě.
  * Odpověď mimo schéma je selhání (`error` s kategorií `provider`), ale záznam ji nese i s tokeny
  * a cenou, protože se utratila.
@@ -50,6 +55,7 @@ final readonly class RecordingModel implements Model
         private string $model,
         private Pricing $pricing,
         private ?Effort $defaultEffort = null,
+        private ?CallMeters $meters = null,
     ) {}
 
     public function reply(Prompt $prompt, ?Closure $onEvent = null): Reply
@@ -67,6 +73,7 @@ final readonly class RecordingModel implements Model
     public function measure(Prompt $prompt, ?Closure $onEvent = null): CallMeasurement
     {
         $companyId = ModelCall::companyFor($prompt);
+        $this->meters?->admit($prompt);
 
         if ($prompt->effort === null && $this->defaultEffort !== null) {
             $prompt = $prompt->withEffort($this->defaultEffort);
@@ -113,10 +120,12 @@ final readonly class RecordingModel implements Model
             }
 
             if ($callerFailed !== null || ! $e instanceof ModelFailed) {
+                $this->meters?->measured($prompt, $call);
+
                 throw $callerFailed ?? $e;
             }
 
-            return $this->finish($call, $onEvent, FailureCategory::Provider);
+            return $this->finish($prompt, $call, $onEvent, FailureCategory::Provider);
         }
 
         $call = CallMeasurement::replied(
@@ -143,7 +152,7 @@ final readonly class RecordingModel implements Model
             $category = FailureCategory::NotRecorded;
         }
 
-        return $this->finish($call, $onEvent, $category);
+        return $this->finish($prompt, $call, $onEvent, $category);
     }
 
     /**
@@ -189,8 +198,9 @@ final readonly class RecordingModel implements Model
      * @param  (Closure(Event): void)|null  $onEvent
      * @param  FailureCategory  $category  kategorie události `error`, když volání nemá odpověď
      */
-    private function finish(CallMeasurement $call, ?Closure $onEvent, FailureCategory $category): CallMeasurement
+    private function finish(Prompt $prompt, CallMeasurement $call, ?Closure $onEvent, FailureCategory $category): CallMeasurement
     {
+        $this->meters?->measured($prompt, $call);
         $reply = $call->answer();
 
         $onEvent?->__invoke($reply === null ? new Failed($category) : new Done($reply->stopReason));

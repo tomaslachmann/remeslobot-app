@@ -1,9 +1,12 @@
 <?php
 
-use App\Domain\Ai\Internal\Evals\EvalCase;
 use App\Domain\Ai\OutputSchema;
 use App\Domain\Ai\SchemaBudget;
 use App\Domain\Ai\Tool;
+use App\Domain\Evals\Cases\CaseFile;
+use App\Domain\Evals\Kinds\Reply\ReplyCase;
+use App\Domain\Evals\Kinds\Reply\ReplyKind;
+use Illuminate\Container\Container;
 
 /*
  * Rozpočet strict schémat na request v průniku poskytovatelů (H5, návrh §1.7): nejvýš 12 strict
@@ -97,8 +100,13 @@ it('nestrict nástroje do rozpočtu nepatří', function () {
     expect(SchemaBudget::of([...strictTools(12), $loose])->violations())->toBe([]);
 });
 
-it('každý případ eval sady se do rozpočtu vejde', function (string $path) {
-    $case = EvalCase::fromFile($path);
+// Případy `turn` berou nástroje z režimu; jejich rozpočet hlídá test katalogu režimů.
+it('každý případ eval sady s vlastním promptem (`reply`) se do rozpočtu vejde', function (string $path) {
+    $case = (new ReplyKind(new Container))->parse(CaseFile::read($path));
+    assert($case instanceof ReplyCase);
 
     expect(SchemaBudget::of($case->prompt->tools, $case->prompt->outputSchema)->violations())->toBe([]);
-})->with(fn () => glob(__DIR__.'/../../../evals/cases/*.yaml') ?: []);
+})->with(fn () => array_values(array_filter(
+    glob(__DIR__.'/../../../evals/cases/*.yaml') ?: [],
+    fn (string $path) => (CaseFile::read($path)->data['kind'] ?? null) === 'reply',
+)));

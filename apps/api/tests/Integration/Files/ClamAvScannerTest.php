@@ -40,12 +40,18 @@ function scanWithFakeClamd(string $contents): mixed
     );
     config(['files.clamav.host' => '127.0.0.1', 'files.clamav.port' => $port]);
     try {
-        return (new ClamAvScanner)->scan(FileFixtures::stream($contents));
-    } finally {
-        // Spadne-li clamd až po výpisu portu, test ukáže jeho výstup místo chyby spojení.
+        $verdict = (new ClamAvScanner)->scan(FileFixtures::stream($contents));
+    } catch (Throwable $e) {
+        // Hlavní zprávou zůstane chyba skeneru; výstup clamd za ní ukáže, jestli ji nezpůsobil
+        // jeho pád. Clamd, kterému skener nedokončil protokol, spadne taky, ale až druhotně.
         $process->wait();
-        expect($process->isSuccessful())->toBeTrue(AppProcess::output($process));
+        throw new RuntimeException($e->getMessage()."\n".AppProcess::output($process), previous: $e);
     }
+    // Skener doběhl: spadne-li clamd přesto, test ukáže jeho výstup.
+    $process->wait();
+    expect($process->isSuccessful())->toBeTrue(AppProcess::output($process));
+
+    return $verdict;
 }
 
 it('pošle obsah příkazem INSTREAM po částech a pozná čistý i zavirovaný soubor', function () {

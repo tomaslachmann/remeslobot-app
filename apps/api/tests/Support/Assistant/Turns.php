@@ -2,8 +2,10 @@
 
 namespace Tests\Support\Assistant;
 
+use App\Domain\Ai\Message;
 use App\Domain\Ai\Prompt;
 use App\Domain\Ai\Text;
+use App\Domain\Ai\ToolResult;
 use App\Domain\Assistant\AssistantMode;
 use App\Domain\Assistant\AssistantServiceProvider;
 use App\Domain\Assistant\AssistantTurns;
@@ -56,6 +58,17 @@ final class Turns
     public static function run(Company $company, string $roomId, AssistantMode $mode = AssistantMode::Customer): bool
     {
         return app(AssistantTurns::class)->run($company->id, RoomTurnSubject::NAME, $roomId, $mode);
+    }
+
+    /**
+     * Výsledky nástrojů odpovědi, jak je model dostal: poslední nese, kolik volání nástrojů
+     * v tahu zbývá (#399).
+     */
+    public static function toolResults(int $remaining, ToolResult ...$results): Message
+    {
+        $last = array_pop($results) ?? throw new LogicException('Bez výsledků.');
+
+        return Message::toolResults(...[...$results, new ToolResult($last->toolCallId, "{$last->content}\n\nV tomto tahu ti zbývá volání nástrojů: {$remaining}.", $last->isError)]);
     }
 
     /**

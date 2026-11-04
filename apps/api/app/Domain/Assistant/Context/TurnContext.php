@@ -6,8 +6,10 @@ use App\Domain\Ai\Message;
 use App\Domain\Ai\PrefixSegment;
 use App\Domain\Ai\Prompt;
 use App\Domain\Ai\Tool;
+use App\Domain\Ai\ToolResult;
 use App\Domain\Assistant\AssistantMode;
 use App\Domain\Assistant\AssistantTurn;
+use App\Domain\Assistant\Modes\TurnMode;
 use App\Domain\Assistant\Modes\TurnModes;
 use App\Domain\Assistant\Subjects\TurnInputs;
 use App\Domain\Assistant\Subjects\TurnSubject;
@@ -15,18 +17,31 @@ use App\Domain\Assistant\Tools\TurnTool;
 use App\Domain\Assistant\Tools\TurnTools;
 use App\Domain\Company\Company;
 use App\Domain\Company\Persona\AssistantPersonas;
+use LogicException;
 
 /**
  * Kontext tahu ve vrstvách 1–6 (návrh §1.2): deterministicky z režimu, firmy, subjektu a vstupů.
  *
  * 1. nástroje režimu ve stabilním pořadí; 2. sdílený systém (`constitution.md`); 3. instrukce
- * režimu; 4. firma, persona parťáka ({@see PersonaBrief}) a scénář ({@see Script}); 5. subjekt
+ * režimu a počet volání nástrojů v tahu ze stropu režimu; 4. firma, persona parťáka ({@see PersonaBrief}) a scénář ({@see Script}); 5. subjekt
  * ({@see TurnSubject::describe()}); 6. vstupy v obalu `{source, received_at, body}`. Vrstvy 2–4
  * jsou stabilní prefix, 5 proměnná část systému, 6 první zpráva rozhovoru. Obnovený tah kontext
  * neskládá znovu, bere ho ze záznamu volání modelu.
  */
 final readonly class TurnContext
 {
+    /**
+     * Kolik volání nástrojů tah má a kolik po každé odpovědi zbývá (#399: „nesmí se ztratit“,
+     * rozhodnutí manažera): čísla dává {@see TurnMode::toolCallLimit()} a kroky tahu, ne text.
+     * Po posledním volání tah končí bez dalšího volání modelu, proto model musí s počtem počítat.
+     *
+     * TODO(#104): až se do stropu počítá i `reply_customer`, model si musí jedno volání nechat
+     * na odpověď zákazníkovi (věta tu, nebo strop jen pro ostatní nástroje).
+     */
+    private const string TOOL_CALLS = 'Na tento tah máš nejvýš %d volání nástrojů. Po posledním tah skončí a co se do nich nevejde, se ztratí.';
+
+    private const string REMAINING = 'V tomto tahu ti zbývá volání nástrojů: %d.';
+
     public function __construct(
         private TurnModes $modes,
         private TurnTools $tools,
@@ -49,7 +64,7 @@ final readonly class TurnContext
             parallelToolCalls: $mode->parallelToolCalls(),
             stablePrefix: [
                 PrefixSegment::short(self::constitution()),
-                PrefixSegment::short($mode->instructions()),
+                PrefixSegment::short($this->modeLayer($mode)),
                 PrefixSegment::long($this->company($turn, $inputs)),
             ],
         );
@@ -63,7 +78,21 @@ final readonly class TurnContext
     {
         $definitions = array_map(fn (Tool $tool) => [$tool->name, $tool->description, $tool->parametersSchema, $tool->strict], $this->definitions($mode));
 
-        return substr(hash('sha256', json_encode([self::constitution(), $this->modes->of($mode)->instructions(), $definitions], JSON_THROW_ON_ERROR)), 0, 16);
+        return substr(hash('sha256', json_encode([self::constitution(), $this->modeLayer($this->modes->of($mode)), $definitions], JSON_THROW_ON_ERROR)), 0, 16);
+    }
+
+    /**
+     * Výsledky nástrojů jedné odpovědi modelu jako další zpráva rozhovoru; poslední výsledek nese
+     * i to, kolik volání nástrojů v tahu zbývá (#399). Zpráva s výsledky smí nést jen výsledky
+     * (tvar rozhovoru, {@see Prompt}), proto je počet v textu výsledku. Obnovený tah ji složí
+     * stejně: počet dávají kroky tahu.
+     */
+    public function toolResults(TurnMode $mode, int $calls, ToolResult ...$results): Message
+    {
+        $last = array_pop($results) ?? throw new LogicException('Odpověď modelu bez výsledků nástrojů.');
+        $remaining = sprintf(self::REMAINING, max(0, $mode->toolCallLimit() - $calls));
+
+        return Message::toolResults(...[...$results, new ToolResult($last->toolCallId, "{$last->content}\n\n{$remaining}", $last->isError)]);
     }
 
     /**
@@ -72,6 +101,12 @@ final readonly class TurnContext
     private function definitions(AssistantMode $mode): array
     {
         return array_map(fn (TurnTool $tool) => $tool->definition(), $this->tools->forMode($mode));
+    }
+
+    /** Vrstva 3: instrukce režimu a počet volání nástrojů v tahu. */
+    private function modeLayer(TurnMode $mode): string
+    {
+        return rtrim($mode->instructions())."\n".sprintf(self::TOOL_CALLS, $mode->toolCallLimit());
     }
 
     private function company(AssistantTurn $turn, TurnInputs $inputs): string

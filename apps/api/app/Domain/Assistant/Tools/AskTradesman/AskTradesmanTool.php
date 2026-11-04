@@ -7,6 +7,7 @@ use App\Domain\Ai\ToolCall;
 use App\Domain\Assistant\AssistantMode;
 use App\Domain\Assistant\AssistantTurn;
 use App\Domain\Assistant\Context\PersonaBrief;
+use App\Domain\Assistant\Context\TurnContext;
 use App\Domain\Assistant\Tools\AsksTradesman;
 use App\Domain\Assistant\Tools\Deferral;
 use App\Domain\Assistant\Tools\ToolOutcome;
@@ -31,14 +32,15 @@ use App\Domain\Proposals\Types\Question\Contents\Text\TextContent;
  * řádky tlačítka). Schéma není strict, takže meze ověří brána (krok `tool_input`) a do rozpočtu
  * strict schémat se nepočítají.
  *
- * Popis nástroje nese pravidla otázky (#398, #399): jedna otázka = jedno rozhodnutí, víc různých
- * rozhodnutí = víc volání (#345 Q1, bez pevného počtu v kódu), možnosti jsou odpovědi řemeslníka
- * v 1. osobě a odpovídají na celou otázku, jinak se vynechají.
+ * Popis nástroje nese pravidla otázky (#398, #399): různá rozhodnutí jsou samostatné otázky
+ * (#345 Q1, bez pevného počtu v kódu), související dotazy smí sloučit a žádný se neztratí;
+ * možnosti jsou odpovědi řemeslníka v 1. osobě na celou otázku, místo kombinací otázka bez možností.
  *
  * TODO(#217): případy v eval sadě, až runner trajektorie umí: „Můžete mi při výměně kotle odvézt
  * i ten starý?“ → otázka řemeslníkovi tyká, parťák mluví ve svém rodě a možnosti jsou odpovědi
  * řemeslníka v 1. osobě (soudce, #398); „odvezete kotel? a můžu platit kartou?“ → dvě otázky,
- * každá s vlastními možnostmi, pass^3 (#399).
+ * každá s vlastními možnostmi, pass^3 (#399); zpráva se 6 dotazy (víc, než je volání v tahu) →
+ * žádný dotaz se neztratí: každý je v některé otázce, žádné kombinace možností, pass^3 (#399).
  * TODO(#226): pojistka proti opakování téže otázky (`group_key`) v kódu, ne v modelu.
  */
 final readonly class AskTradesmanTool implements AsksTradesman
@@ -51,19 +53,29 @@ final readonly class AskTradesmanTool implements AsksTradesman
 
     public const int MAX_OPTION_LENGTH = 80;
 
-    /** Pravidla otázky (#399, #345 Q1): jedno rozhodnutí na otázku, víc rozhodnutí = víc volání. */
+    /**
+     * Pravidla otázky (#399; zakladatel: „může otázky logicky slučovat, ale nesmí se ztratit“):
+     * různá rozhodnutí zvlášť (#345 Q1), související dotazy smí sloučit, žádný dotaz se neztratí.
+     * Kolik volání v tahu má a kolik zbývá, dává modelu kontext tahu ({@see TurnContext}), ne číslo v popisu.
+     */
     private const string DESCRIPTION = 'Položí řemeslníkovi otázku, když bez jeho rozhodnutí nemůžeš pokračovat. '
-        .'Jedna otázka = jedno rozhodnutí. Potřebuješ-li víc různých rozhodnutí (třeba termín a cenu), '
-        .'zavolej nástroj pro každé zvlášť, jedno po druhém; nikdy je nespojuj do jedné otázky ani do kombinací možností.';
+        .'Žádný dotaz zákazníka, na který potřebuješ řemeslníka, se nesmí ztratit: polož na něj otázku. '
+        .'Různá rozhodnutí polož jako samostatné otázky, jednu po druhé, i když přišla v jedné zprávě '
+        .'(třeba termín a platba kartou jsou dvě otázky). Do jedné otázky smíš sloučit jen dotazy na tutéž věc '
+        .'(třeba montáž a cenu té montáže), nebo zbylé dotazy, když by se samostatné otázky nevešly do volání nástrojů, která v tahu máš. '
+        .'Kombinace odpovědí na různé dotazy nejsou možnosti: takovou otázku polož bez možností.';
 
     /** Oslovení a rod jsou data vrstvy 4 ({@see PersonaBrief}), popis se na ně jen odvolává (#398). */
-    private const string QUESTION_DESCRIPTION = 'Otázka pro řemeslníka jednou větou, na jedno rozhodnutí. '
-        .'Píšeš ji jemu, ne zákazníkovi: dotaz zákazníka nepřebírej doslova, přepiš ho do oslovení řemeslníka '
-        .'a do svého rodu, jak stojí v části „'.PersonaBrief::HEADING.'“.';
+    private const string QUESTION_DESCRIPTION = 'Otázka pro řemeslníka, stručně. Píšeš ji jemu, ne zákazníkovi: '
+        .'oslovuješ ho a o sobě mluvíš, jak stojí v části „'.PersonaBrief::HEADING.'“, ne podle zprávy zákazníka. '
+        .'Co zákazník chce, řekni přesně, nic nezamlč ani neposuň. Celou zprávu zákazníka necituj; '
+        .'v uvozovkách smíš uvést jen jeho konkrétní slova (částku, termín, název věci).';
 
     /** Možnosti jsou tlačítka odpovědi řemeslníka (#398, #399). */
     private const string OPTIONS_DESCRIPTION = 'Odpovědi, ze kterých řemeslník vybere ťuknutím. Každá je jeho odpověď v 1. osobě, '
-        .'jak by ji řekl on sám (třeba „Ano, ve čtvrtek můžu“, „Ne“), a odpovídá na celou otázku; když to nejde, možnosti vynech. '
+        .'jak by ji řekl on sám (třeba „Ano, ve čtvrtek můžu“, „Ne“), a odpovídá na celou otázku. '
+        .'Možnosti nikdy neskládej z odpovědí na různé dotazy (třeba „Ano a kartou“, „Ano a hotově“, „Ne a kartou“): '
+        .'otázka na víc rozhodnutí je bez možností. '
         .'Žádná možnost není z tvého pohledu a nežádá po tobě úkon, který nemáš mezi nástroji. '
         .'Řemeslník smí vždy odpovědět i vlastními slovy, proto možnost „jiná odpověď“ nepřidávej.';
 
@@ -73,7 +85,8 @@ final readonly class AskTradesmanTool implements AsksTradesman
         .'},"required":["question"]}';
 
     /** Instruktivní výsledek pro model (návrh §1.3): odpověď nemá, nic na ní závislé neslibuje. */
-    public const string ASKED = 'Otázka čeká na řemeslníka. Odpověď zatím nemáš; nic, co na ní závisí, neslibuj.';
+    public const string ASKED = 'Otázka čeká na řemeslníka. Odpověď zatím nemáš; nic, co na ní závisí, neslibuj. '
+        .'Jestli od řemeslníka potřebuješ ještě jiné rozhodnutí, polož další otázku hned.';
 
     public function __construct(private TurnQuestion $question) {}
 

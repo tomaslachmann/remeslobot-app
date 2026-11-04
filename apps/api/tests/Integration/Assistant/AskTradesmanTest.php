@@ -1,7 +1,6 @@
 <?php
 
 use App\Domain\Ai\FakeModel;
-use App\Domain\Ai\Message;
 use App\Domain\Ai\Reply;
 use App\Domain\Ai\ToolResult;
 use App\Domain\Assistant\AssistantServiceProvider;
@@ -89,9 +88,9 @@ it('otázka z tahu zákazníka čeká na řemeslníka s možnostmi, tahem, volá
         'tool_call_id' => 'call_ask',
         'agent_version' => $turn->agent_version,
     ]])
-        ->and($model->prompts()[1]->messages[2])->toEqual(Message::toolResults(new ToolResult('call_ask', AskTradesmanTool::ASKED)))
+        ->and($model->prompts()[1]->messages[2])->toEqual(Turns::toolResults(4, new ToolResult('call_ask', AskTradesmanTool::ASKED)))
         // Instruktivní výsledek (návrh §1.3): model nesmí slíbit, co závisí na odpovědi.
-        ->and(AskTradesmanTool::ASKED)->toBe('Otázka čeká na řemeslníka. Odpověď zatím nemáš; nic, co na ní závisí, neslibuj.')
+        ->and(AskTradesmanTool::ASKED)->toBe('Otázka čeká na řemeslníka. Odpověď zatím nemáš; nic, co na ní závisí, neslibuj. Jestli od řemeslníka potřebuješ ještě jiné rozhodnutí, polož další otázku hned.')
         ->and(Turns::steps($a))->toContain('gate_decision:execute');
 });
 

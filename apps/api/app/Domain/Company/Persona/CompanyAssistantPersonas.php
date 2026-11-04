@@ -10,7 +10,8 @@ use App\Support\Tenancy\CompanyContext;
  * Sloupec s rodem zatím není; žena odpovídá výchozímu jménu (moje rozhodnutí, implementace).
  * Řemeslníkovi tyká (vize-v4 §5.1 „tyká Frantovi“, #398).
  *
- * TODO(#303): oslovení z volby „Vykej“ v seznámení místo pevného tykání.
+ * TODO(#303): oslovení z volby „Tykej.“ / „Vykej.“ v seznámení (mock
+ * `docs/design/bara/Remeslobot - Bára.dc.html:2050, 2066`) místo pevného tykání.
  */
 final readonly class CompanyAssistantPersonas implements AssistantPersonas
 {

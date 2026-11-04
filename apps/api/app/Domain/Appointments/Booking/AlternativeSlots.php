@@ -5,6 +5,7 @@ namespace App\Domain\Appointments\Booking;
 use App\Domain\Actions\Rejection;
 use App\Domain\Appointments\Appointment;
 use App\Domain\Appointments\Kinds\AppointmentKinds;
+use App\Domain\Calendar\AppointmentKind;
 use App\Domain\Calendar\Availability;
 use App\Domain\Calendar\CalendarNotConfigured;
 use App\Domain\Calendar\CompanyCalendar;
@@ -43,7 +44,20 @@ final readonly class AlternativeSlots
     /** @return list<TimeRange> */
     public function for(Appointment $appointment, int $count = 2): array
     {
-        if (! $this->calendar->connected() || Membership::activeFor($appointment->worker_user_id) === null) {
+        $first = $appointment->days()->firstOrFail()->during();
+
+        return $this->of($appointment->worker_user_id, $appointment->kind, $first, $count);
+    }
+
+    /**
+     * Volné časy člena `$workerUserId` pro termín druhu `$kind`, jehož první část je `$first`:
+     * i pro čas, který podržet nešel (nástroj podržení je vrátí modelu, #345).
+     *
+     * @return list<TimeRange>
+     */
+    public function of(string $workerUserId, AppointmentKind $kind, TimeRange $first, int $count = 2): array
+    {
+        if (! $this->calendar->connected() || Membership::activeFor($workerUserId) === null) {
             return [];
         }
         try {
@@ -52,12 +66,11 @@ final readonly class AlternativeSlots
             return [];
         }
         $range = new TimeRange($from, $from->addDays(self::HORIZON_DAYS));
-        $snapshot = $this->calendar->snapshot($appointment->worker_user_id, $range);
+        $snapshot = $this->calendar->snapshot($workerUserId, $range);
         if ($snapshot instanceof CalendarNotConfigured) {
             return [];
         }
-        $first = $appointment->days()->firstOrFail()->during();
-        $minutes = $this->kinds->of($appointment->kind)->offeredMinutes($snapshot) ?? (int) $first->start->diffInMinutes($first->end);
+        $minutes = $this->kinds->of($kind)->offeredMinutes($snapshot) ?? (int) $first->start->diffInMinutes($first->end);
 
         return $this->firstPerDay($snapshot->timezone, $this->availability->slots($snapshot, $range), $from, $minutes, $count);
     }

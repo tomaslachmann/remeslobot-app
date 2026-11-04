@@ -28,10 +28,10 @@ function timedWait(string $channel, float $seconds): array
 
 it('commit jobu probudí worker jeho fronty hned, ne až po pojistce', function () {
     $channel = app(QueueWorkers::class)->channel('assistant');
-    // První čekání začne poslouchat a bez upozornění doběhne do pojistky.
+    // První čekání začne poslouchat a bez upozornění doběhne do pojistky; horní mez chytí lhůtu delší o řád (chybný převod jednotek).
     expect(timedWait($channel, 0.2))->sequence(
         fn ($woken) => $woken->toBeFalse(),
-        fn ($took) => $took->toBeGreaterThanOrEqual(0.19),
+        fn ($took) => $took->toBeGreaterThanOrEqual(0.19)->toBeLessThan(1),
     );
     dispatch((new ShortJob)->onQueue('assistant'));
 
@@ -101,7 +101,7 @@ it('proud upozornění jiného kanálu lhůtu čekání neposune', function () {
         }
         SCRIPT, [$default]);
     // Proud běží, až ho proces sám uslyší (tím zároveň poslouchá kanál default).
-    expect(Wakeup::wait($default, 10))->toBeTrue('Proud upozornění nezačal. '.$notifier->getErrorOutput());
+    expect(Wakeup::wait($default, 10))->toBeTrue('Proud upozornění nezačal. '.AppProcess::output($notifier));
 
     expect(timedWait($workers->channel('assistant'), 0.5))->sequence(
         fn ($woken) => $woken->toBeFalse(),
@@ -114,27 +114,24 @@ it('spojení ukončené během čekání čekání ukončí bez chyby', function
     $channel = app(QueueWorkers::class)->channel('default');
     Wakeup::wait($channel, 0.1);
     $pid = DB::scalar('select pg_backend_pid()');
-    // Druhý proces ukončí spojení testu, až čeká: spojení je nečinné po kontrole
-    // `pg_listening_channels`, posledním dotazu `Wakeup::wait` před `getNotify`. Dřívější ukončení
-    // by Laravel tiše obnovil a test by spadl se zavádějící zprávou. Čekání na stav má mez 10 s.
+    // Druhý proces ukončí spojení testu, až čeká: spojení je nečinné po `LISTEN`, posledním
+    // dotazu `Wakeup::wait` před `getNotify`. Dřívější ukončení by Laravel tiše obnovil a test
+    // by spadl se zavádějící zprávou. Čekání na stav má mez 10 s.
     $killer = AppProcess::start(<<<'SCRIPT'
         $owner = Illuminate\Support\Facades\DB::connection(App\Support\Tenancy\Connections::OWNER);
         Tests\Support\AppProcess::waitUntil(fn () => $owner->scalar(
-            "select exists(select from pg_stat_activity where pid = ? and state = 'idle' and query like '%pg_listening_channels%')",
+            "select exists(select from pg_stat_activity where pid = ? and state = 'idle' and query like 'listen %')",
             [(int) $argv[1]],
         ), [], 'Spojení testu nezačalo čekat na upozornění');
         $owner->select('select pg_terminate_backend(?)', [(int) $argv[1]]);
         SCRIPT, [(string) $pid]);
 
-    // Nezachycenou chybu vypíše PHP v příkazové řádce na standardní výstup, proto oba výstupy.
-    $killerOutput = fn () => $killer->getOutput().$killer->getErrorOutput();
-
     expect(timedWait($channel, 15))->sequence(
         fn ($woken) => $woken->toBeFalse(),
-        fn ($took) => $took->toBeLessThan(10, 'Ukončené spojení čekání neukončilo. '.$killerOutput()),
+        fn ($took) => $took->toBeLessThan(10, 'Ukončené spojení čekání neukončilo. '.AppProcess::output($killer)),
     );
     $killer->wait();
-    expect($killer->isSuccessful())->toBeTrue($killerOutput())
+    expect($killer->isSuccessful())->toBeTrue(AppProcess::output($killer))
         ->and(DB::scalar('select pg_backend_pid()'))->not->toBe($pid);
 });
 

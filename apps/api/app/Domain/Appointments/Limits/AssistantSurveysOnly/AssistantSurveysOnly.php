@@ -8,6 +8,7 @@ use App\Domain\Actions\ActorKind;
 use App\Domain\Actions\HardLimit;
 use App\Domain\Appointments\Actions\HoldAppointment;
 use App\Domain\Appointments\Kinds\AppointmentKinds;
+use App\Domain\Calendar\AppointmentKind;
 
 /**
  * Pevná hranice (CONTEXT: Druh termínu): zaměření smí parťák zákazníkovi nabídnout a podržet
@@ -21,10 +22,19 @@ final readonly class AssistantSurveysOnly implements HardLimit
 
     public function check(Actor $actor, Action $action): ?string
     {
-        if ($actor->kind !== ActorKind::Assistant || $actor->actsForUser() || $actor->actsWithGrant() || ! $action instanceof HoldAppointment) {
+        return $action instanceof HoldAppointment ? $this->refusal($actor, $action->kind) : null;
+    }
+
+    /**
+     * Odmítnutí podržení druhu `$kind` aktérem, nebo `null`. Ptá se i nástroj podržení dřív, než
+     * k podržení založí poptávku (#345, G5): poptávka nevznikne k podržení, které hranice odmítne.
+     */
+    public function refusal(Actor $actor, AppointmentKind $kind): ?string
+    {
+        if ($actor->kind !== ActorKind::Assistant || $actor->actsForUser() || $actor->actsWithGrant()) {
             return null;
         }
 
-        return $this->kinds->of($action->kind)->assistantMayOffer() ? null : 'Tenhle druh termínu nabízí jen řemeslník.';
+        return $this->kinds->of($kind)->assistantMayOffer() ? null : 'Tenhle druh termínu nabízí jen řemeslník.';
     }
 }

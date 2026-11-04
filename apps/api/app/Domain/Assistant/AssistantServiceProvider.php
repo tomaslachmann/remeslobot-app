@@ -39,6 +39,7 @@ use App\Domain\Assistant\Subjects\Room\RoomTurnTrigger;
 use App\Domain\Assistant\Subjects\TurnSubject;
 use App\Domain\Assistant\Subjects\TurnSubjects;
 use App\Domain\Assistant\Tools\AskTradesman\AskTradesmanTool;
+use App\Domain\Assistant\Tools\HoldAppointment\HoldAppointmentTool;
 use App\Domain\Assistant\Tools\TurnTool;
 use App\Domain\Assistant\Tools\TurnTools;
 use App\Domain\Events\EventsServiceProvider;
@@ -77,7 +78,7 @@ final class AssistantServiceProvider extends ServiceProvider
     {
         $this->app->tag([CustomerMode::class], self::MODES);
         $this->app->tag([RoomTurnSubject::class], self::SUBJECTS);
-        $this->app->tag([AskTradesmanTool::class], self::TOOLS);
+        $this->app->tag([AskTradesmanTool::class, HoldAppointmentTool::class], self::TOOLS);
         $this->app->tag([ModeAllowlistStep::class, ToolInputStep::class, CustomerScopeStep::class, RiskClassStep::class], self::GATE_STEPS);
         $this->app->tag([ExecuteDecision::class, ExecuteAndNotifyDecision::class, ProposeDecision::class, RejectDecision::class], self::DECISIONS);
         $this->app->tag([

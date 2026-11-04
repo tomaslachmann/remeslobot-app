@@ -43,7 +43,7 @@ it('tři souběžné registrace dostanou tři různé cenové body', function ()
     }
     foreach ($processes as $process) {
         $process->wait();
-        expect($process->isSuccessful())->toBeTrue($process->getErrorOutput())
+        expect($process->isSuccessful())->toBeTrue(AppProcess::output($process))
             ->and(trim($process->getOutput()))->toBe('ok');
     }
     $points = array_map(fn ($company) => Subscriptions::of($company)->price_point, $companies);

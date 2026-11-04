@@ -14,7 +14,8 @@ use App\Domain\Rooms\RoomMessage;
 
 /**
  * Zapíše, jak dopadlo odeslání nebo dohledání pokusu `$attempt` u poskytovatele: odesláno
- * (s ID u poskytovatele), neodešlo, nebo se neví. Výsledek starého pokusu ani přechod, který
+ * (s ID u poskytovatele), neodešlo (s kódem důvodu od transportu ve `status_reason`, ať ho nese
+ * i událost změny stavu), nebo se neví. Výsledek starého pokusu ani přechod, který
  * §9.4 nedovolí (zpráva už je dál), nic nezmění: `applied = false`.
  */
 final readonly class RecordDispatch implements Action, ConcernsCustomer, ConfirmUntilGranted
@@ -41,10 +42,13 @@ final readonly class RecordDispatch implements Action, ConcernsCustomer, Confirm
         if ($message->attempt !== $this->attempt || $message->status === null || ! $message->status->canMoveTo($this->status)) {
             return ['applied' => false, 'status' => $message->status?->value];
         }
-        StatusChange::apply($context, $message, $this->status, array_filter([
-            'provider' => $this->provider,
-            'provider_message_id' => $this->providerMessageId,
-        ], fn (?string $value) => $value !== null));
+        StatusChange::apply($context, $message, $this->status, [
+            'status_reason' => $this->reason,
+            ...array_filter([
+                'provider' => $this->provider,
+                'provider_message_id' => $this->providerMessageId,
+            ], fn (?string $value) => $value !== null),
+        ]);
 
         return ['applied' => true, 'status' => $this->status->value, 'reason' => $this->reason];
     }

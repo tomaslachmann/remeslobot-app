@@ -10,7 +10,6 @@ use App\Domain\Appointments\Actions\CancelAppointment;
 use App\Domain\Appointments\Actions\ConfirmAppointment;
 use App\Domain\Appointments\Actions\DeclineAppointment;
 use App\Domain\Appointments\Actions\ExtendAppointmentHold;
-use App\Domain\Appointments\Actions\HoldAppointment;
 use App\Domain\Appointments\Actions\ProposeAppointmentTime;
 use App\Domain\Appointments\Actions\ReleaseAppointment;
 use App\Domain\Appointments\Appointment;
@@ -22,7 +21,6 @@ use App\Domain\Assistant\Tools\ToolOutcome;
 use App\Domain\Assistant\Tools\ToolRun;
 use App\Domain\Assistant\Tools\TurnTool;
 use App\Domain\Assistant\Tools\TurnTools;
-use App\Domain\Calendar\AppointmentKind;
 use App\Domain\Jobs\Job;
 use App\Domain\Proposals\Subjects\Room\RoomSubject;
 use App\Domain\Proposals\Subjects\SubjectRef;
@@ -34,7 +32,7 @@ use Closure;
 use RuntimeException;
 
 /**
- * Nástroje termínů registrované jen v testu (#344; skutečné přinese #345): provedou akci termínu
+ * Nástroje termínů registrované jen v testu (#344; podržení má skutečný nástroj `hold_appointment`, #345, ostatní přinese #345 dál): provedou akci termínu
  * z argumentu modelu přes `Actions::run` za aktéra tahu. Zákazníka volání tvrdí podle cílového
  * agregátu z argumentu modelu (termín, zakázka), jako nástroj, který agregát načte; rozsah ale
  * dává režim tahu a jiného zákazníka brána odmítne. Návrh je odložený testovací příkaz k místnosti.
@@ -131,7 +129,6 @@ final class AppointmentTool implements TurnTool
             'release_appointment' => [ReleaseAppointment::class, fn (array $in) => new ReleaseAppointment($id($in))],
             'extend_appointment_hold' => [ExtendAppointmentHold::class, fn (array $in) => new ExtendAppointmentHold($id($in))],
             'propose_appointment_time' => [ProposeAppointmentTime::class, fn (array $in) => new ProposeAppointmentTime($id($in), $during($in))],
-            'hold_appointment' => [HoldAppointment::class, fn (array $in) => new HoldAppointment((string) $in['job_id'], (string) $in['worker_user_id'], AppointmentKind::from((string) ($in['kind'] ?? 'survey')), $during($in))],
         ];
     }
 

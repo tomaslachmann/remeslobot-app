@@ -67,7 +67,8 @@ final readonly class RoomTurnSubject implements TurnSubject
                 'roles' => $person->roles->map(fn (RoleAssignment $role) => $role->role->value)->values()->all(),
             ],
             'open_jobs' => array_map(
-                fn (Job $job) => ['title' => $job->title, 'status' => $job->status->value],
+                // ID podle něj nástroj podržení pozná zakázku, ke které žádost patří (#345 G5).
+                fn (Job $job) => ['id' => $job->id, 'title' => $job->title, 'status' => $job->status->value],
                 $person === null ? [] : $this->jobs->forPerson($person->id),
             ),
             'memory' => $this->memory->for($turn),

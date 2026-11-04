@@ -41,7 +41,7 @@ it('když dva telefony odpoví souběžně, první vyhraje a druhý dostane „u
     $results = [];
     foreach ($processes as $process) {
         $process->wait();
-        expect($process->isSuccessful())->toBeTrue($process->getErrorOutput());
+        expect($process->isSuccessful())->toBeTrue(AppProcess::output($process));
         $results[] = json_decode($process->getOutput(), true);
     }
     $outcomes = array_column($results, 'outcome');

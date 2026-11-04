@@ -9,6 +9,11 @@ use RuntimeException;
  * člověka…). `Actions::run` vrátí výsledek {@see Outcome::Rejected}: v datech strojově čitelný
  * `code` a data pro navazující krok, v `reason` text pro člověka. Nic se nezapíše kromě
  * záznamu příkazu. Na rozdíl od konfliktu verze nepomůže příkaz poslat s aktuální verzí.
+ *
+ * Text v `reason` ukazuje mobil řemeslníkovi, proto mu tyká, kde ho oslovuje (vize v4: „vyká
+ * zákazníkům, tyká Frantovi“, #364); text, který může dostat i zákazník, je neosobní.
+ * TODO(#303): jestli se po volbě „Vykej“ v seznámení přepnou i systémové texty, rozhodne
+ * zakladatel; do té doby tykají vždy.
  */
 class Rejection extends RuntimeException
 {

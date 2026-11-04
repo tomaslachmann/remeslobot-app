@@ -17,7 +17,7 @@ final class PhoneRegions
     public static function assertSupported(string $region): void
     {
         if (! self::supports($region)) {
-            throw new Rejection('invalid_phone_region', 'Neplatný telefonní region; použijte podporovaný kód velkými písmeny.');
+            throw new Rejection('invalid_phone_region', 'Neplatný telefonní region; použij podporovaný kód velkými písmeny.');
         }
     }
 }

@@ -9,7 +9,7 @@ type NonceLimited = paths['/auth/nonce']['post']['responses'][429];
 
 type Same<A, B> = (<T>() => T extends A ? 1 : 2) extends <T>() => T extends B ? 1 : 2 ? true : false;
 
-const signIn = { code: 'consents_required', message: 'Potvrďte souhlasy.', retry_after: null } satisfies SignInError;
+const signIn = { code: 'consents_required', message: 'Potvrď souhlasy.', retry_after: null } satisfies SignInError;
 const phone = { code: 'invalid_phone', message: 'Neplatné číslo.' } satisfies PhoneCodeError;
 const validation = { message: 'Neplatný vstup.', errors: { phone: ['Povinné.'] } } satisfies PhoneCodeError;
 

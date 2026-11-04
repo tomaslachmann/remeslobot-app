@@ -45,6 +45,7 @@ function crystallizationBranchRules(): array
         'match nebo switch nad druhem hodnoty' => '~(match|switch)\s*\([^)]*[\'"]kind[\'"]~',
         'druh hodnoty v pevném seznamu' => '~\bin_array\s*\([^,]*[\'"]kind[\'"][^,]*,\s*\[~',
         'tabulka podle druhu hodnoty' => '~[\w\])]\s*\[[^\]]*[\'"]kind[\'"]\s*\)~',
+        'tabulka podle druhu hodnoty z pole' => '~\[([^\[\]]|\[[^\[\]]*\])*\[\s*[\'"]kind[\'"]\s*\](\s*\?\?[^\]]*)?\s*\]~',
     ];
 }
 
@@ -189,6 +190,9 @@ test('vzory větvení chytí větvení podle druhu', function (string $code) {
     'F1: druh hodnoty přes ?? porovnaný' => ['if (($value->data[\'kind\'] ?? null) === \'day\') { return true; }'],
     'F2: neznámé jméno druhu přes ??' => ['if (($value->data[\'kind\'] ?? null) === \'zzz\') {}'],
     'F3: jméno porovnané s druhem přes ??' => ['if (\'time\' === ($value->data[\'kind\'] ?? null)) {}'],
+    'F6: tabulka indexovaná druhem z pole' => ['return [\'day\' => 1, \'time\' => 2][$value->data[\'kind\']];'],
+    'F8: tabulka indexovaná druhem přes ??' => ['$skip = $this->skip[$change->value?->data[\'kind\'] ?? \'\'];'],
+    'F8: tabulka indexovaná druhem s vnořeným indexem' => ['$skip = $this->skip[$window->delta->changes[0]->value?->data[\'kind\'] ?? \'\'] ?? null;'],
     'F4: předpona druhu hodnoty' => ['$new = str_starts_with($change->value?->data[\'kind\'] ?? \'\', \'new_\');'],
 ]);
 
@@ -199,6 +203,7 @@ test('vzory větvení nechají práci přes registr a definici slotů', function
     'jméno schématu' => ['return JsonShapes::output(Str::studly($kind->name()).\'Delta\', []);'],
     'modul z registru' => ['$kind = $this->kinds->get($window->delta->sentenceKind);'],
     'druh hodnoty z definice slotu' => ['return in_array($value->data[\'kind\'] ?? null, $this->kindsOf($key) ?? [], true);'],
+    'holý druh hodnoty z pole' => ['$kind = $data[\'kind\'];'],
     'modul hodnoty z registru' => ['return $this->get(OutputFields::string($data, \'kind\'))->value($data);'],
     'schéma hodnoty' => ['return JsonShapes::object([\'kind\' => JsonShapes::oneOf([$name])]);'],
 ]);

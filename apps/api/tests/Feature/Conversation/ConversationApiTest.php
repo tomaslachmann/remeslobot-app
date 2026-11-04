@@ -4,6 +4,7 @@ use App\Domain\Actions\Actor;
 use App\Domain\Steps\Actions\RecordStep;
 use App\Domain\Steps\StepKind;
 use App\Domain\Steps\Steps;
+use Illuminate\Support\Arr;
 use Illuminate\Support\Str;
 use Illuminate\Testing\TestResponse;
 use Tests\Support\BusinessRegister\CompanyDetailsApi;
@@ -82,17 +83,19 @@ it('záznamy parťáka: text, blok, návrh a krok mají v aplikaci svá pole', f
     $step = app(Steps::class)->record(Actor::system($company->id), new RecordStep(StepKind::Did), 'step:1')->data['step_id'];
     conversationMessage($this, (string) Str::uuid7(), 'Co dnes?')->assertOk();
     Conversations::assistantText($company, $this->userId, 'Dnes Novákovi.');
-    Conversations::append(Actor::assistantFor($company->id, $this->userId), $this->userId, 'block', ['type' => 'day']);
+    Conversations::append(Actor::assistantFor($company->id, $this->userId), $this->userId, 'block', Conversations::block());
     Conversations::append(Actor::assistantFor($company->id, $this->userId), $this->userId, 'proposal_ref', [], proposalId: $proposal);
     Conversations::append(Actor::system($company->id), $this->userId, 'step_ref', [], stepId: $step);
 
     $day = $this->withToken($this->token)->getJson("/api/companies/{$this->company}/conversation/day");
 
     $day->assertOk();
-    expect(array_map(fn (array $entry) => [$entry['seq'], $entry['kind'], $entry['author'], $entry['text'], $entry['block'], $entry['proposal_id'], $entry['step_id']], $day->json('entries')))->toBe([
+    // Sloty jsou objekt JSON: pořadí klíčů po uložení do jsonb neplatí, porovnává se seřazený blok.
+    $block = fn (?array $block) => $block === null ? null : ['type' => $block['type'], 'slots' => Arr::sortRecursive($block['slots'])];
+    expect(array_map(fn (array $entry) => [$entry['seq'], $entry['kind'], $entry['author'], $entry['text'], $block($entry['block']), $entry['proposal_id'], $entry['step_id']], $day->json('entries')))->toBe([
         [1, 'text_user', 'tradesman', 'Co dnes?', null, null, null],
         [2, 'text_assistant', 'assistant', 'Dnes Novákovi.', null, null, null],
-        [3, 'block', 'assistant', null, ['type' => 'day'], null, null],
+        [3, 'block', 'assistant', null, $block(Conversations::block()), null, null],
         [4, 'proposal_ref', 'assistant', null, null, $proposal, null],
         [5, 'step_ref', 'assistant', null, null, null, $step],
     ]);

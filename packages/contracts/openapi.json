@@ -1757,11 +1757,22 @@
                         ],
                         "properties": {
                             "type": {
-                                "type": "string"
+                                "type": "string",
+                                "enum": [
+                                    "schedule_day",
+                                    "schedule_week",
+                                    "schedule_month",
+                                    "free_time",
+                                    "visits"
+                                ]
+                            },
+                            "slots": {
+                                "$ref": "#/components/schemas/JsonObject"
                             }
                         },
                         "required": [
-                            "type"
+                            "type",
+                            "slots"
                         ]
                     },
                     "proposal_id": {

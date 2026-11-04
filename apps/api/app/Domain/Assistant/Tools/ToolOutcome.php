@@ -3,6 +3,8 @@
 namespace App\Domain\Assistant\Tools;
 
 use App\Domain\Actions\Result;
+use App\Domain\Assistant\Modes\TurnMode;
+use App\Domain\Conversation\Blocks\Block;
 use App\Domain\Proposals\Actions\RaisedProposal;
 
 /**
@@ -29,6 +31,11 @@ final readonly class ToolOutcome
          * k PR #401, srážka termínu v tahu zákazníka). Krok s výsledkem ji nese.
          */
         public ?string $pendingQuestion = null,
+        /**
+         * Blok, který volání podává řemeslníkovi (den, volno, návštěvy…, #219). Kam ho režim
+         * předá, říká režim ({@see TurnMode::handOver()}); model dostane jen text.
+         */
+        public ?Block $block = null,
     ) {}
 
     public static function error(string $text): self

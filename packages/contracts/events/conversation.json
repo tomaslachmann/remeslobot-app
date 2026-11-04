@@ -1,0 +1,39 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://kontrakt.remeslobot/events/conversation.json",
+  "title": "ConversationStreamMessage",
+  "description": "Zprávy streamu do aplikace řemeslníka v jeho rozhovoru s parťákem (#219): API je předá gateway, gateway je pošle otevřeným spojením aplikací uživatele. Stream nic nezaručuje; co aplikace nestihla, dočte z rozhovoru po kurzoru seq. Zákazníkovi nejde nikdy.",
+  "oneOf": [
+    { "$ref": "#/$defs/turn_event" },
+    { "$ref": "#/$defs/entry_added" }
+  ],
+  "$defs": {
+    "turn_event": {
+      "description": "Průběh odpovědi parťáka v tahu turn_id: text po kouscích (text_delta), konec volání modelu (done) nebo selhání (error) ze slovníku událostí modelu. Rozepsaný text platí, dokud nepřijde error; celá odpověď pak přijde jako záznam rozhovoru (entry_added).",
+      "type": "object",
+      "properties": {
+        "type": { "const": "turn_event" },
+        "turn_id": { "type": "string" },
+        "event": {
+          "oneOf": [
+            { "$ref": "https://kontrakt.remeslobot/events/model.json#/$defs/text_delta" },
+            { "$ref": "https://kontrakt.remeslobot/events/model.json#/$defs/done" },
+            { "$ref": "https://kontrakt.remeslobot/events/model.json#/$defs/error" }
+          ]
+        }
+      },
+      "required": ["type", "turn_id", "event"],
+      "additionalProperties": false
+    },
+    "entry_added": {
+      "description": "Do rozhovoru přibyl záznam s pořadím seq (text, blok, odkaz na návrh nebo krok): aplikace si ho dočte po kurzoru seq.",
+      "type": "object",
+      "properties": {
+        "type": { "const": "entry_added" },
+        "seq": { "type": "integer" }
+      },
+      "required": ["type", "seq"],
+      "additionalProperties": false
+    }
+  }
+}

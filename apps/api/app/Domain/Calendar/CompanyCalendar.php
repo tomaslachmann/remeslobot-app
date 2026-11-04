@@ -6,7 +6,6 @@ use App\Domain\Calendar\Internal\CalendarRecords;
 use App\Domain\Calendar\Sources\AbsenceSource;
 use App\Domain\Calendar\Sources\AppointmentSource;
 use App\Domain\Calendar\Sources\BusyTimeSource;
-use App\Support\Time\LocalTime;
 use App\Support\Time\TimeRange;
 use App\Support\Time\Timezone;
 use Illuminate\Contracts\Container\Container;
@@ -52,11 +51,6 @@ final readonly class CompanyCalendar
     /** Zdroje pokryjí celé místní dny, aby bylo možné vrátit i celé okno přesahující dotaz. */
     private static function coverage(Timezone $timezone, TimeRange $range): TimeRange
     {
-        $first = $timezone->localDate($range->start);
-        $last = $timezone->localDate($range->end->subMicrosecond());
-        [$start] = $timezone->day($first)->occurrences(LocalTime::fromString('00:00'));
-        [, $end] = $timezone->day($last)->endOccurrences(LocalTime::fromString('24:00'));
-
-        return new TimeRange($start, $end);
+        return $timezone->days($timezone->localDate($range->start), $timezone->localDate($range->end->subMicrosecond()));
     }
 }

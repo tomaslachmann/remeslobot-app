@@ -1,0 +1,174 @@
+<?php
+
+use App\Domain\Ai\Reply;
+use App\Domain\Assistant\Tools\DaySchedule\DayScheduleTool;
+use App\Domain\Assistant\Tools\FreeTime\FreeTimeTool;
+use App\Domain\Assistant\Tools\MonthSchedule\MonthScheduleTool;
+use App\Domain\Assistant\Tools\Visits\VisitsTool;
+use App\Domain\Assistant\Tools\WeekSchedule\WeekScheduleTool;
+use App\Domain\Calendar\Sources\BusyTimeSource;
+use Tests\Support\Appointments;
+use Tests\Support\Assistant\TradesmanTurns;
+use Tests\Support\CistaDatabaze;
+use Tests\Support\Jobs;
+use Tests\Support\People;
+
+/*
+ * Čtecí nástroje režimu `tradesman` (#219: zítra, týden, volno, měsíc, „kdy jsem byl u…“): čtou
+ * kalendář řemeslníka, se kterým parťák mluví, model dostane výsledek v obalu se zdrojem
+ * a řemeslník blok v rozhovoru. Chyba (špatný den, kalendář bez zdrojů) je výsledek pro model,
+ * ne blok.
+ */
+
+uses(CistaDatabaze::class);
+
+beforeEach(function () {
+    TradesmanTurns::install();
+    $this->travelTo(Appointments::at('2026-11-09 10:00'));
+});
+
+/** Zákazník se jménem a zakázkou u řemeslníka scény. */
+function namedCustomer(Appointments $scene, string $name, string $phone, string $job = 'Koupelna'): Appointments
+{
+    $person = People::create($scene->company, $name, $phone);
+
+    return new Appointments($scene->company, $scene->workerId, $person, Jobs::create($scene->company, $person, $job));
+}
+
+/**
+ * Tah, ve kterém model zavolá `$tool` se vstupem `$input`; vrátí, co dostal model jako výsledek.
+ *
+ * @return array{text: string, error: bool}
+ */
+function readTool(Appointments $scene, string $tool, array $input): array
+{
+    $model = TradesmanTurns::ask($scene, 'Co mám v kalendáři?', [Reply::withToolCall($tool, $input, id: 'call_read'), Reply::withText('Tady to je.')]);
+    $result = $model->prompts()[1]->messages[2]->content[0];
+
+    $cut = strpos($result->content, "\n\nV tomto tahu");
+
+    return ['text' => $cut === false ? $result->content : substr($result->content, 0, $cut), 'error' => $result->isError];
+}
+
+/** Jedna část termínu v bloku (bez ID). */
+function part(string $start, string $end, string $state, ?string $customer, string $job = 'Koupelna'): array
+{
+    return ['start' => $start, 'end' => $end, 'kind' => 'survey', 'state' => $state, 'customer' => $customer, 'job' => $job];
+}
+
+/** @return list<array<string, mixed>> části termínů posledního bloku bez ID termínů */
+function blockParts(Appointments $scene, string $field = 'appointments'): array
+{
+    return array_map(fn (array $part) => array_diff_key($part, ['appointment_id' => true]), TradesmanTurns::lastBlock($scene)['slots'][$field]);
+}
+
+it('day_schedule: termíny řemeslníka v den, čekající i domluvené, v pořadí, se zákazníkem a zakázkou', function () {
+    $scene = Appointments::scene();
+    $jana = namedCustomer($scene, 'Jana Nováková', '+420777555444');
+    $jana->held($jana->tradesman(), Appointments::slot('2026-11-10 13:00'));
+    $jana->agreed(Appointments::slot('2026-11-10 08:00'));
+    // Jiný den a uvolněný termín v bloku nejsou.
+    $jana->agreed(Appointments::slot('2026-11-11 08:00'));
+    $jana->release($jana->tradesman(), $jana->held($jana->tradesman(), Appointments::slot('2026-11-10 15:00')));
+
+    $result = readTool($scene, DayScheduleTool::NAME, ['date' => '2026-11-10']);
+
+    expect(TradesmanTurns::lastBlock($scene))->type->toBe('schedule_day')
+        ->and(TradesmanTurns::lastBlock($scene)['slots']['date'])->toBe('2026-11-10')
+        ->and(blockParts($scene))->toEqual([
+            part('2026-11-10T08:00:00+01:00', '2026-11-10T09:00:00+01:00', 'agreed', 'Jana Nováková'),
+            part('2026-11-10T13:00:00+01:00', '2026-11-10T14:00:00+01:00', 'awaiting_customer', 'Jana Nováková'),
+        ])
+        ->and(json_decode($result['text'], true)['source'])->toBe(DayScheduleTool::NAME);
+});
+
+it('week_schedule: týden od pondělí do neděle kolem zadaného dne', function () {
+    $scene = Appointments::scene();
+    $jana = namedCustomer($scene, 'Jana Nováková', '+420777555444');
+    $jana->agreed(Appointments::slot('2026-11-13 08:00'));
+    $jana->agreed(Appointments::slot('2026-11-17 08:00'));
+
+    readTool($scene, WeekScheduleTool::NAME, ['date' => '2026-11-11']);
+
+    expect(TradesmanTurns::lastBlock($scene)['type'])->toBe('schedule_week')
+        ->and(array_diff_key(TradesmanTurns::lastBlock($scene)['slots'], ['appointments' => true]))->toEqual(['from' => '2026-11-09', 'to' => '2026-11-15'])
+        ->and(blockParts($scene))->toEqual([part('2026-11-13T08:00:00+01:00', '2026-11-13T09:00:00+01:00', 'agreed', 'Jana Nováková')]);
+});
+
+it('month_schedule: termíny celého měsíce; měsíc mimo tvar je chyba pro model, ne blok', function () {
+    $scene = Appointments::scene();
+    $jana = namedCustomer($scene, 'Jana Nováková', '+420777555444');
+    $jana->agreed(Appointments::slot('2026-11-30 08:00'));
+    $jana->agreed(Appointments::slot('2026-12-01 08:00'));
+
+    readTool($scene, MonthScheduleTool::NAME, ['month' => '2026-11']);
+
+    expect(TradesmanTurns::lastBlock($scene))->toMatchArray(['type' => 'schedule_month'])
+        ->and(TradesmanTurns::lastBlock($scene)['slots']['month'])->toBe('2026-11')
+        ->and(blockParts($scene))->toEqual([part('2026-11-30T08:00:00+01:00', '2026-11-30T09:00:00+01:00', 'agreed', 'Jana Nováková')]);
+
+    $wrong = readTool($scene, MonthScheduleTool::NAME, ['month' => '2026-13']);
+
+    expect($wrong['error'])->toBeTrue()
+        ->and(array_column(TradesmanTurns::entries($scene), 0))->toBe(['text_user', 'block', 'text_assistant', 'text_user', 'text_assistant']);
+});
+
+it('visits: domluvené návštěvy u zákazníka, které už proběhly, od nejnovější', function () {
+    $scene = Appointments::scene();
+    $this->travelTo(Appointments::at('2026-10-01 10:00'));
+    $jana = namedCustomer($scene, 'Jana Nováková', '+420777555444');
+    $jana->agreed(Appointments::slot('2026-10-05 08:00'));
+    $jana->agreed(Appointments::slot('2026-10-20 08:00'));
+    $this->travelTo(Appointments::at('2026-11-09 10:00'));
+    // Budoucí termín ani čekající podržení návštěvou nejsou.
+    $jana->agreed(Appointments::slot('2026-11-12 08:00'));
+
+    readTool($scene, VisitsTool::NAME, ['name' => 'Nováková']);
+
+    expect(TradesmanTurns::lastBlock($scene))->type->toBe('visits')
+        ->and(TradesmanTurns::lastBlock($scene)['slots']['customer'])->toBe('Jana Nováková')
+        ->and(blockParts($scene, 'visits'))->toEqual([
+            part('2026-10-20T08:00:00+02:00', '2026-10-20T09:00:00+02:00', 'agreed', 'Jana Nováková'),
+            part('2026-10-05T08:00:00+02:00', '2026-10-05T09:00:00+02:00', 'agreed', 'Jana Nováková'),
+        ]);
+});
+
+it('visits: víc lidí se jménem dá modelu kandidáty bez bloku, person_id pak blok; nikdo nic', function () {
+    $scene = Appointments::scene();
+    $jana = namedCustomer($scene, 'Jana Nováková', '+420777555444');
+    namedCustomer($scene, 'Eva Nováková', '+420777555333');
+
+    $candidates = readTool($scene, VisitsTool::NAME, ['name' => 'Nováková']);
+    $nobody = readTool($scene, VisitsTool::NAME, ['name' => 'Dvořák']);
+
+    expect(json_decode($candidates['text'], true)['body']['candidates'])->toHaveCount(2)
+        ->and($nobody['error'])->toBeFalse()
+        ->and(TradesmanTurns::lastBlock($scene))->toBeNull();
+
+    readTool($scene, VisitsTool::NAME, ['name' => 'Nováková', 'person_id' => $jana->customerId]);
+
+    expect(TradesmanTurns::lastBlock($scene)['slots'])->toEqual(['customer' => 'Jana Nováková', 'visits' => []]);
+});
+
+it('free_time: rozsah delší než 31 dní, obrácený nebo jen v minulosti je chyba pro model', function (array $input) {
+    $scene = Appointments::scene();
+
+    expect(readTool($scene, FreeTimeTool::NAME, $input)['error'])->toBeTrue()
+        ->and(TradesmanTurns::lastBlock($scene))->toBeNull();
+})->with([
+    'víc než 31 dní' => [['from' => '2026-11-09', 'to' => '2026-12-10']],
+    'obrácený' => [['from' => '2026-11-12', 'to' => '2026-11-10']],
+    'minulost' => [['from' => '2026-11-02', 'to' => '2026-11-08']],
+    'den mimo kalendář' => [['from' => '2026-11-31', 'to' => '2026-12-01']],
+]);
+
+it('free_time: kalendář bez obsazených časů a nepřítomností (#79, #80) volno nespočítá a řekne proč', function () {
+    $scene = Appointments::scene();
+    unset(app()[BusyTimeSource::class]);
+
+    $result = readTool($scene, FreeTimeTool::NAME, ['from' => '2026-11-10', 'to' => '2026-11-10']);
+
+    expect($result['error'])->toBeTrue()
+        ->and($result['text'])->toContain('nezná soukromé obsazení')
+        ->and(TradesmanTurns::lastBlock($scene))->toBeNull();
+});

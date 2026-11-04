@@ -11,10 +11,12 @@ use App\Domain\Assistant\AssistantMode;
 use App\Domain\Assistant\AssistantServiceProvider;
 use App\Domain\Assistant\AssistantTurns;
 use App\Domain\Assistant\Gate\ToolGate;
+use App\Domain\Assistant\Modes\TurnMode;
 use App\Domain\Assistant\Modes\TurnModes;
 use App\Domain\Assistant\Subjects\Room\RoomTurnSubject;
 use App\Domain\Assistant\Tools\TurnTools;
 use App\Domain\Company\Company;
+use App\Domain\Rooms\Channels\Channels;
 use App\Domain\Rooms\MessageDirection;
 use App\Support\Tenancy\CompanyContext;
 use App\Support\Tenancy\Connections;
@@ -31,7 +33,11 @@ final class Turns
 {
     public static function registerTestModules(): void
     {
-        app()->tag([TradesmanTestMode::class], AssistantServiceProvider::MODES);
+        // Testovací režim nahradí skutečný režim `tradesman` (#219): jádro tahu ho obslouží stejně.
+        app()->singleton(TurnModes::class, fn ($app) => new TurnModes([
+            ...array_filter(iterator_to_array($app->tagged(AssistantServiceProvider::MODES), false), fn (TurnMode $mode) => $mode->name() !== AssistantMode::Tradesman->value),
+            $app->make(TradesmanTestMode::class),
+        ], $app->make(Channels::class)));
         app()->tag([NoteTool::class, LookupTool::class], AssistantServiceProvider::TOOLS);
         app()->forgetInstance(TurnModes::class);
         app()->forgetInstance(TurnTools::class);

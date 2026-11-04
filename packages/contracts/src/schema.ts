@@ -587,7 +587,9 @@ export interface components {
             created_at: string;
             text: string | null;
             block: {
-                type: string;
+                /** @enum {string} */
+                type: "schedule_day" | "schedule_week" | "schedule_month" | "free_time" | "visits";
+                slots: components["schemas"]["JsonObject"];
             } | null;
             proposal_id: string | null;
             step_id: string | null;

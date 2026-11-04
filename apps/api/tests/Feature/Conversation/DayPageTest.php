@@ -35,7 +35,7 @@ it('nad dneškem je včerejšek složený do jednoho řádku; zprávy řemeslní
     $this->travelTo('2026-11-04 09:00:00');
     $this->withToken($this->token)->putJson("/api/companies/{$this->company}/conversation/messages/".Str::uuid7(), ['text' => 'Co mám zítra?'])->assertOk();
     Conversations::assistantTexts(Firmy::find($this->company), $this->userId, 2);
-    Conversations::append(Actor::assistantFor($this->company, $this->userId), $this->userId, 'block', ['type' => 'day']);
+    Conversations::append(Actor::assistantFor($this->company, $this->userId), $this->userId, 'block', Conversations::block());
     $this->travelTo('2026-11-05 09:00:00');
 
     $today = dayPage($this);

@@ -40,11 +40,12 @@ final class RuleRecords
 
     /**
      * Nahradí platnou verzi na stejné úrovni rozsahu: ukončí její platnost a založí novou verzi
-     * téže dohody, která na ni odkazuje.
+     * téže dohody, která na ni odkazuje. Jen verzi stejného druhu na stejném rozsahu: jinak by
+     * třeba dohoda o tónu tiše ukončila vynucený zákaz.
      *
      * @return array{rule_id: string, rule_version_id: string, version: int}
      *
-     * @throws Rejection `rule_version_not_current`, `supersede_other_scope`, `rule_conflict`
+     * @throws Rejection `rule_version_not_current`, `supersede_other_kind`, `supersede_other_scope`, `rule_conflict`
      */
     public static function supersede(ActionContext $context, RuleDraft $draft, string $supersededId): array
     {
@@ -55,6 +56,9 @@ final class RuleRecords
 
         if ($rule->state !== RuleState::Active || ! self::open($old->id)) {
             throw new Rejection('rule_version_not_current', 'Tahle verze dohody už neplatí.');
+        }
+        if ($old->kind !== $draft->kind->name()) {
+            throw new Rejection('supersede_other_kind', 'Nahradit jde jen dohodu stejného druhu.');
         }
         if ($old->scope_type !== $draft->scopeType || $old->scope_id !== $draft->scopeId) {
             throw new Rejection('supersede_other_scope', 'Nahradit jde jen dohodu na stejné úrovni.');
@@ -103,7 +107,10 @@ final class RuleRecords
 
     /**
      * Vynucená dohoda téhož druhu, která na stejné úrovni rozsahu platí od `$now` dál, je
-     * nabídka nahrazení: odmítnutí s jejím ID. Volné druhy se můžou překrývat.
+     * nabídka nahrazení: odmítnutí s jejím ID. Volné druhy se můžou překrývat. Stav dohody se
+     * tu (stejně jako v `EXCLUDE`) nečte, rozhoduje jen platnost verze.
+     * TODO(#262): ukončení dohody (vypínač) musí zavřít `valid_during` platné verze, jinak by tu
+     * ukončená vynucená dohoda dál blokovala novou a nešla by ani nahradit.
      *
      * @throws Rejection
      */

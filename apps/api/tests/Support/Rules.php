@@ -6,6 +6,7 @@ use App\Domain\Actions\Action;
 use App\Domain\Actions\Actor;
 use App\Domain\Actions\Result;
 use App\Domain\Company\Company;
+use App\Domain\People\Roles\PersonRole;
 use App\Domain\Rules\Actions\AgreeRule;
 use App\Domain\Rules\RuleInEffect;
 use App\Domain\Rules\RulesInEffect;
@@ -73,6 +74,12 @@ final class Rules
             'confirmed_at' => now(),
             'valid_during' => $validDuring,
         ];
+    }
+
+    /** Cíl dohody: zákazník firmy. */
+    public static function customer(string $personId): RuleTarget
+    {
+        return new RuleTarget($personId, roles: [PersonRole::Customer]);
     }
 
     public static function tradesman(Company $company): Actor

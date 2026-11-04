@@ -13,7 +13,7 @@ use App\Domain\Rules\Internal\RuleRecords;
 
 /**
  * Řemeslník potvrdí dohodu (CONTEXT: Dohoda; ADR 0044, #259): vznikne nová dohoda s první
- * verzí, nebo nová verze, která nahradí verzi `supersedes` na stejné úrovni rozsahu. Nahrazená
+ * verzí, nebo nová verze, která nahradí verzi `supersedes` téhož druhu na stejné úrovni rozsahu. Nahrazená
  * verze se ukončí (`valid_during`), nesmaže. Dohody vznikají jen od řemeslníka, který je
  * potvrdil (`confirmed_by`); parťák za něj dohodu jen navrhne (třída rizika „vždy na
  * potvrzení“, změna vlastních pravidel parťáka).

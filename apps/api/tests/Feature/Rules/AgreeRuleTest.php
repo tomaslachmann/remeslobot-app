@@ -6,6 +6,7 @@ use App\Domain\Actions\Risk\AlwaysConfirm\AlwaysConfirm;
 use App\Domain\Rules\Actions\AgreeRule;
 use App\Domain\Rules\RuleTarget;
 use Illuminate\Support\Str;
+use Tests\Support\Akce\VlozRadek;
 use Tests\Support\CompanyActions;
 use Tests\Support\Firmy;
 use Tests\Support\People;
@@ -24,9 +25,12 @@ it('nová dohoda odporuje staré na stejné úrovni: nabídka nahrazení, stará
     $this->travelTo('2026-11-04 09:00');
 
     $offer = Rules::agree($a, 'never_initiate', 'company', null, 'Zákazníkům klidně piš.', ['forbids' => false]);
-    $new = Rules::id(Rules::agree($a, 'never_initiate', 'company', null, 'Zákazníkům klidně piš.', ['forbids' => false], supersedes: $old));
+    $superseding = Rules::agree($a, 'never_initiate', 'company', null, 'Zákazníkům klidně piš.', ['forbids' => false], supersedes: $old);
+    $new = Rules::id($superseding);
 
     expect($offer->outcome)->toBe(Outcome::Rejected)
+        ->and($superseding->data['version'])->toBe(2)
+        ->and(Rules::stored($a, $new)['rule_id'])->toBe($superseding->data['rule_id'])
         ->and($offer->data)->toMatchArray(['code' => 'rule_conflict', 'conflicting_rule_version_id' => $old])
         ->and(Rules::version($a, $old))
         ->valid_from->toStartWith('2026-11-04 08:00:00')
@@ -134,15 +138,43 @@ it('nahradit jde jen platnou verzi na stejné úrovni', function () {
         ->and(Rules::count($a))->toBe(3);
 });
 
-it('nahrazení nepřepíše jinou platnou vynucenou dohodu na stejné úrovni', function () {
+it('nahradit jde jen dohodu stejného druhu: dohoda o tónu vynucený zákaz neukončí', function () {
     $a = Firmy::vytvor('Hájek podlahy');
     $this->travelTo('2026-11-04 08:00');
-    $tone = Rules::id(Rules::agree($a, 'tone', 'company', null, 'Zákazníkům tykám.'));
     $never = Rules::id(Rules::agree($a, 'never_initiate', 'company', null, 'Sama nepiš.', ['forbids' => true]));
     $this->travelTo('2026-11-04 09:00');
 
-    $result = Rules::agree($a, 'never_initiate', 'company', null, 'Klidně piš.', ['forbids' => false], supersedes: $tone);
+    $result = Rules::agree($a, 'tone', 'company', null, 'Tykám.', supersedes: $never);
 
-    expect($result->data)->toMatchArray(['code' => 'rule_conflict', 'conflicting_rule_version_id' => $never])
-        ->and(Rules::version($a, $tone)->valid_until)->toBeNull();
+    expect($result->data['code'] ?? null)->toBe('supersede_other_kind')
+        ->and(Rules::version($a, $never)->valid_until)->toBeNull()
+        ->and(Rules::inEffect($a, 'never_initiate', new RuleTarget))->versionId->toBe($never)
+        ->and(Rules::count($a))->toBe(1);
 });
+
+it('stejný typ rozsahu pro jiného člověka: vynucená dohoda nekoliduje a nahradit ji nejde', function () {
+    $a = Firmy::vytvor('Hájek podlahy');
+    $novak = People::create($a, 'Jan Novák', '777123456');
+    $svoboda = People::create($a, 'Petr Svoboda', '602111222');
+    $this->travelTo('2026-11-04 08:00');
+    $forNovak = Rules::id(Rules::agree($a, 'never_initiate', 'person', $novak, 'Novákovi sama nepiš.', ['forbids' => true]));
+    Rules::id(Rules::agree($a, 'never_initiate', 'person', $svoboda, 'Svobodovi sama nepiš.', ['forbids' => true]));
+    $this->travelTo('2026-11-04 09:00');
+
+    $result = Rules::agree($a, 'never_initiate', 'person', $svoboda, 'Svobodovi piš.', ['forbids' => false], supersedes: $forNovak);
+
+    expect($result->data['code'] ?? null)->toBe('supersede_other_scope')
+        ->and(Rules::version($a, $forNovak)->valid_until)->toBeNull()
+        ->and(Rules::count($a))->toBe(2);
+});
+
+it('verzi ukončené nebo vypnuté dohody nahradit nejde', function (string $state) {
+    $a = Firmy::vytvor('Hájek podlahy');
+    $ruleId = (string) Str::uuid7();
+    Rules::run($a, new VlozRadek('rules', ['id' => $ruleId, 'company_id' => $a->id, 'state' => $state, 'version' => 1]));
+    $row = Rules::row($a, $ruleId, 'tone', 'Zákazníkům tykám.', '[2026-11-01 00:00:00+00,)');
+    Rules::run($a, new VlozRadek('rule_versions', $row));
+
+    expect(Rules::agree($a, 'tone', 'company', null, 'Zákazníkům vykám.', supersedes: $row['id'])->data['code'] ?? null)->toBe('rule_version_not_current')
+        ->and(Rules::version($a, $row['id'])->valid_until)->toBeNull();
+})->with(['ended', 'disabled_auto']);

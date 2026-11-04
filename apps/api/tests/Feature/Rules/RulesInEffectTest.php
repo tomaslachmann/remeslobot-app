@@ -18,11 +18,6 @@ use Tests\Support\Rules;
  * role > firma), bez dohody platí výchozí věta druhu. Řádky 1, 4 a 5 tabulky testů #259.
  */
 
-function customer(string $personId): RuleTarget
-{
-    return new RuleTarget($personId, roles: [PersonRole::Customer]);
-}
-
 // Řádek 1. Že brána a CustomerOutbox podle platné dohody zprávu pustí nebo odmítnou
 // (`agreement_forbids`), testuje vynucení v #260; tady platná dohoda, podle které rozhodnou.
 it('dohoda firmy never_initiate a dohoda člověka „Novákovi piš“: zpráva Novákovi projde (konkrétnější vyhrává)', function () {
@@ -35,11 +30,11 @@ it('dohoda firmy never_initiate a dohoda člověka „Novákovi piš“: zpráva
     $this->travelTo('2026-11-04 09:00');
     $company = Rules::id(Rules::agree($a, 'never_initiate', 'company', null, 'Zákazníkům sama nikdy nepiš.', ['forbids' => true]));
 
-    expect(Rules::inEffect($a, 'never_initiate', customer($novak)))
+    expect(Rules::inEffect($a, 'never_initiate', Rules::customer($novak)))
         ->versionId->toBe($person)
         ->params->toBe(['forbids' => false])
         ->source->toBe(RuleSource::Agreement)
-        ->and(Rules::inEffect($a, 'never_initiate', customer($svoboda)))
+        ->and(Rules::inEffect($a, 'never_initiate', Rules::customer($svoboda)))
         ->versionId->toBe($company)
         ->params->toBe(['forbids' => true]);
 });
@@ -54,8 +49,8 @@ it('dohoda firmy „tykám zákazníkům“ a dohoda člověka „Novákovi vyk�
     $this->travelTo('2026-11-04 09:00');
     Rules::agree($a, 'tone', 'company', null, 'Zákazníkům tykám.');
 
-    expect(Rules::inEffect($a, 'tone', customer($novak)))->sentence->toBe('Novákovi vykám.')->scopeType->toBe('person')
-        ->and(Rules::inEffect($a, 'tone', customer($svoboda)))->sentence->toBe('Zákazníkům tykám.')->scopeType->toBe('company');
+    expect(Rules::inEffect($a, 'tone', Rules::customer($novak)))->sentence->toBe('Novákovi vykám.')->scopeType->toBe('person')
+        ->and(Rules::inEffect($a, 'tone', Rules::customer($svoboda)))->sentence->toBe('Zákazníkům tykám.')->scopeType->toBe('company');
 });
 
 // Řádek 5.
@@ -63,7 +58,7 @@ it('bez dohody o tónu platí výchozí vykání se zdrojem „výchozí, bez do
     $a = Firmy::vytvor('Hájek podlahy');
     $novak = People::create($a, 'Jan Novák', '777123456');
 
-    expect(Rules::inEffect($a, 'tone', customer($novak)))
+    expect(Rules::inEffect($a, 'tone', Rules::customer($novak)))
         ->sentence->toBe(ToneKind::FALLBACK)
         ->source->toBe(RuleSource::Default)
         ->versionId->toBeNull()

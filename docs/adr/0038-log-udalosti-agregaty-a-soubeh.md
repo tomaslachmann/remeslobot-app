@@ -1,5 +1,5 @@
 ---
-status: accepted, upřesněno ADR 0041 a 0043
+status: accepted, upřesněno ADR 0041, 0043 a 0044
 ---
 
 # Aktuální stav v tabulkách, jeden neměnný log událostí, malé agregáty a explicitní souběh
@@ -130,3 +130,10 @@ Rozhodnutí zakladatele (3. 11. 2026, doslova v #27) určují chování; níž j
 ### Upřesnění: předplatné (#317)
 
 - Vyvážený los cenového bodu čte počty předplatných napříč firmami úzkou funkcí `SECURITY DEFINER` `subscription_price_point_counts`: první povolený agregát obchodních dat přes firmy, a jen za podmínek, že vrací pouze počty na cenový bod jednoho tarifu bez ID a čehokoli o konkrétní firmě, má pevnou `search_path = pg_catalog, pg_temp`, `PUBLIC` nemá `EXECUTE` a spustit ji smí jen aplikace (hlídá `SubscriptionIsolationTest`).
+
+### Upřesnění: myšlení parťáka (ADR 0044)
+
+- **Podněty jsou v `assistant_cues`** s UNIQUE na zdroj. Podnětem je událost v logu, kterou její typ označí jako podnět (`Cueing`: vrátí subjekt), vypršení lhůty agregátu zapsané jako událost, vlastní „podívej se znovu“ z dřívějšího tahu a čas porady. Slučuje je jen zámek subjektu: tah vezme všechny čekající podněty subjektu, podnět během tahu založí další tah.
+- **Rozhodnutí myslícího tahu jsou v `assistant_decisions`**: druh, důvod z výčtu, poznámka, `revisit_at` a tah.
+- **`watcher_firings` nevzniká.** Idempotenci, kterou měl Hlídač podle pravidel pro data výš (UNIQUE `(rule_version_id, trigger_key)`), drží UNIQUE podnětu na zdroj a klíče tahu (#39).
+- **Časovače agregátů jen mění stav a zapisují události** (lhůta termínu, splatnost, platnost nabídky, okno a dohledání zprávy, navazující kroky návrhů). Myšlení probudí až podnět z té události. Konzumenti, kteří dnes posílají připomínky a zakládají otázky natvrdo (termíny, PR #185, upřesnění #27 výš), jsou dočasní do myšlení.

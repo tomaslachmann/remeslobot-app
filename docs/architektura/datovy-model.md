@@ -1,6 +1,6 @@
 # Datový model Remeslobotu
 
-Nový model pro relaunch (čistá databáze, ADR 0001). Pojmy jsou z `CONTEXT.md`; v tabulkách se používá kódový název. Rozhodnutí, ze kterých model vychází: ADR 0003, 0004, 0006, 0007, 0014, 0032–0043.
+Nový model pro relaunch (čistá databáze, ADR 0001). Pojmy jsou z `CONTEXT.md`; v tabulkách se používá kódový název. Rozhodnutí, ze kterých model vychází: ADR 0003, 0004, 0006, 0007, 0014, 0032–0044.
 
 Dokument popisuje **tvar dat a invarianty**, ne migrace. Sloupce jsou uvedené tam, kde nesou rozhodnutí; běžné (`created_at`, `updated_at`) se nevypisují.
 
@@ -191,11 +191,14 @@ erDiagram
 | `rules` [A] | `state` (`active`, `ended`, `disabled_auto`) | identita pravidla |
 | `rule_versions` | `rule_id`, `catalog_version`, `signal_type`, `action_type`, `scope_type` (`company`, `role`, `group`, `person`, `job`), `scope_id`, `definition jsonb` (AST z katalogu), `canonical_sentence`, `origin` (`template`, `sentence`, `proposal`), `origin_ref`, `confirmed_by`, `confirmed_at`, `valid_during tstzrange`, `supersedes_id` | **EXCLUDE `(company_id, signal_type, action_type, scope_type, scope_id WITH =, valid_during WITH &&)`**; neměnné |
 | `rule_templates` | `trade`, `catalog_version`, `definition`, `canonical_sentence` | sdílená data oborů, bez RLS |
-| `watcher_firings` | `rule_version_id`, `trigger_key`, `step_id` | **UNIQUE `(rule_version_id, trigger_key)`**: idempotence Hlídače |
+| `assistant_cues` | subjekt, zdroj (událost logu, kterou její typ označí jako podnět, `Cueing`; vypršení lhůty agregátu zapsané jako událost; „podívej se znovu“ z dřívějšího tahu; čas porady) | **UNIQUE na zdroj**: idempotence podnětu; slučuje je jen zámek subjektu, tah vezme všechny čekající podněty subjektu (ADR 0044) |
+| `assistant_decisions` | druh (akce, `revisit_at`, nebo `stay_silent`), důvod z výčtu, poznámka, `revisit_at`, tah | myslící tah skončí právě jedním rozhodnutím; v deníku se mlčení skládá do jednoho řádku za den (ADR 0044) |
 | `autonomy_settings` | `work_kind`, `scope_type`, `scope_id`, `level` (`ask`, `do_and_tell`, `alone`), `locked` | zamčené druhy (`invoice`, `price`, `discount`, `delete`) jen `ask`; konkrétnější rozsah vyhrává |
 | `autonomy_offers` | `work_kind`, `evidence jsonb`, `answered`, `do_not_ask_until` | odmítnutí se pamatuje |
 
 Pevné hranice jsou kód, ne tabulka.
+
+Podněty a rozhodnutí myšlení parťáka jsou podle ADR 0044; `watcher_firings` z ADR 0032 nevzniká a katalog pravidel chování taky ne. Sloupce obou tabulek doplní tickety myšlení (#191, #192).
 
 Upřesnění z implementace (#31):
 - Návrh vzniká jen přes `Proposals::raise` (akce `RaiseProposal`), odpovídá se přes `Proposals::answer`, parťák ho stahuje přes `Proposals::withdraw` a řemeslník nabídnuté zrušení potvrzuje přes `Proposals::confirmCancel`, vše přes `Actions::run` s klíčem idempotence. Klíč návrhu z tahu je `turn:{turn_id}:{krok}:{index}` (`TurnKey`) a je zároveň klíčem příkazu: opakovaný tah vrátí uložený návrh, stejný klíč pro jiný obsah je `IdempotencyKeyConflict` a databáze klíč drží unikátní ve firmě.

@@ -484,9 +484,14 @@ _Kód_: Room
 _Avoid_: vlákno, chat, thread, konverzace
 
 **Pravidlo**:
-Věta, podle které parťák jedná („nabídky urguj po pěti dnech“). Vždy s původem: řekl ji řemeslník, pochází ze šablony oboru, nebo ji parťák navrhl a řemeslník potvrdil.
-_Kód_: Rule
-_Avoid_: dohoda, nastavení, automatizace
+Uložená dohoda: neměnná verze věty s původem, rozsahem a potvrzením řemeslníka; změna je nová verze, stará se ukončí. Pravidlo samo nic nespouští: kdy se ozvat, rozhoduje parťák v myslícím tahu. Katalog pravidel chování (signál → podmínka → akce) není.
+_Kód_: Rule, RuleVersion
+_Avoid_: spouštěč, automatizace, katalog pravidel, nastavení
+
+**Dohoda**:
+Věta řemeslníka, kterou se parťák řídí („nabídky urguj po pěti dnech“, „tchánovi nikdy nepřipomínej“), vždy s původem a rozsahem; konkrétnější rozsah vyhrává. Platí až po potvrzení řemeslníkem. Kód vynucuje jen čtyři druhy: nikdy nezahajuj zprávu, samostatnost pro oblast a rozsah, okno zahajovaných zpráv a čas porad. Ostatní dohody jsou věty, které parťák následuje, když přemýšlí; žádnou neodmítne slovy „tohle zatím neumím hlídat“.
+_Kód_: Rule (`rules`, `rule_versions`)
+_Avoid_: nastavení, automatizace, pevná hranice
 
 **Scénář**:
 Co parťák smí zákazníkovi sám říct a udělat: otázky ze seznámení, potvrzené položky ceníku, volné časy z kalendáře a šablony potvrzení a urgencí. Cokoli mimo scénář předá řemeslníkovi.
@@ -494,7 +499,7 @@ _Kód_: Script
 _Avoid_: mantinely, prompt, playbook
 
 **Rozsah**:
-Na koho pravidlo nebo samostatnost platí: celá firma, role, skupina, jeden člověk, nebo jedna zakázka. Když se dvě střetnou, platí to konkrétnější.
+Na koho dohoda nebo samostatnost platí: celá firma, role, skupina, jeden člověk, nebo jedna zakázka. Když se dvě střetnou, platí to konkrétnější.
 _Kód_: Scope
 _Avoid_: filtr, cílení
 
@@ -504,22 +509,22 @@ _Kód_: PersonGroup
 _Avoid_: štítek, tag, segment, kategorie
 
 **Šablona**:
-Výchozí pravidlo pro obor (např. podlahář), které řemeslník dostane při seznámení a může ho změnit nebo vypnout.
+Výchozí dohoda pro obor (např. podlahář), kterou řemeslník dostane při seznámení a může ji změnit nebo vypnout. Výchozí šablony oboru jsou seznam toho, co parťák hlídá, ne pravidla chování v kódu ani v datech: nic samy nespouštějí.
 _Kód_: RuleTemplate
-_Avoid_: preset, automatizace
+_Avoid_: preset, automatizace, spouštěč
 
 **Samostatnost**:
-Kolik smí parťák u jednoho druhu práce sám: zeptá se, udělá a řekne, nebo sama. Má rozsah jako pravidlo, takže u jednoho člověka může platit jinak než ve firmě.
+Kolik smí parťák u jednoho druhu práce sám: zeptá se, udělá a řekne, nebo sama. Má rozsah jako dohoda, takže u jednoho člověka může platit jinak než ve firmě.
 _Kód_: AutonomyLevel
 _Avoid_: oprávnění, režim
 
 **Pevná hranice**:
-Omezení parťáka, které žádné pravidlo ani samostatnost nepřebije a které řemeslník nemůže vypnout; chrání zákazníka (např. vždy řekne, že je AI, zeď 22–06). Co parťák dělá sám a na co se ptá, určuje třída rizika a samostatnost, ne pevná hranice.
+Omezení parťáka, které žádná dohoda ani samostatnost nepřebije a které řemeslník nemůže vypnout; chrání zákazníka (např. vždy řekne, že je AI, zeď 22–06). Co parťák dělá sám a na co se ptá, určuje třída rizika a samostatnost, ne pevná hranice.
 _Kód_: HardLimit
 _Avoid_: pravidlo, dohoda
 
 **Paměť**:
-Fakt, který parťák ví, s původem: o člověku („zvonit dvakrát, mají psa“), o zakázce („klíče pod rohožkou“), o řemeslníkovi („kolínko = přechodová lišta“, „mezi 12 a 13 má klid“), nebo bez vazby. Parťák si ji smí zapsat sám a jde ji zapomenout. Neříká parťákovi, co dělat; to je pravidlo.
+Fakt, který parťák ví, s původem: o člověku („zvonit dvakrát, mají psa“), o zakázce („klíče pod rohožkou“), o řemeslníkovi („kolínko = přechodová lišta“, „mezi 12 a 13 má klid“), nebo bez vazby. Parťák si ji smí zapsat sám a jde ji zapomenout. Neříká parťákovi, co dělat; to je dohoda.
 _Kód_: Memory
 _Avoid_: poznámka, co si pamatuju, naučené
 
@@ -536,7 +541,7 @@ _Avoid_: oprávnění, integrace, napojení
 ## Tah parťáka
 
 **Tah**:
-Jedna reakce parťáka na podnět: zprávu zákazníka, diktát, otázku řemeslníka nebo událost Hlídače.
+Jedna reakce parťáka: na zprávu zákazníka, diktát, otázku řemeslníka nebo podněty k zamyšlení.
 _Kód_: AssistantTurn
 _Avoid_: běh, run, konverzace
 
@@ -546,7 +551,7 @@ _Kód_: AssistantTurnStep
 _Avoid_: krok (bez přívlastku je to záznam deníku)
 
 **Režim**:
-V jakém kanálu a za koho tah běží: rozhovor s řemeslníkem, zákazník (výloha, mail, SMS, sdílení), telefon, Hlídač (s podrežimem na pozadí pro zametač a konsolidaci paměti), nebo diktát. Určuje, co parťák smí a kolik smí stát, ne jeho povahu.
+V jakém kanálu a za koho tah běží: rozhovor s řemeslníkem, zákazník (výloha, mail, SMS, sdílení), telefon, Hlídač (myslící tah, s podrežimem na pozadí pro poradu a noční konsolidaci paměti), nebo diktát. Určuje, co parťák smí a kolik smí stát, ne jeho povahu.
 _Kód_: AssistantMode
 _Avoid_: kanál (to je cesta zprávy), samostatnost
 
@@ -578,7 +583,7 @@ _Avoid_: fakt, citace
 **Šablona zprávy**:
 Pevně daná zpráva zákazníkovi: potvrzení, urgence, upomínka, nebo předání („Tohle vám řekne pan Hájek sám, napíšu mu to.“).
 _Kód_: MessageTemplate
-_Avoid_: šablona (bez přívlastku je to šablona pravidla oboru)
+_Avoid_: šablona (bez přívlastku je to šablona oboru)
 
 **Předání**:
 Parťák řekne zákazníkovi, že věc vyřeší řemeslník sám, a řemeslníkovi ji pošle jako otázku: kdo co chtěl, co se mělo stát a proč to parťák nedokončil.
@@ -589,6 +594,38 @@ _Avoid_: eskalace, předávací protokol (to je předání hotové práce)
 Bezpečné přečtení zprávy od cizího odesílatele, ze které se vezme jen to podstatné. Projde jí zpráva z mailu, SMS a sdílení dřív, než na ni parťák odpoví, a přepis hovoru, když z něj vzniká vzkaz.
 _Kód_: Quarantine
 _Avoid_: filtr, sanitizace
+
+## Myšlení parťáka
+
+**Hlídač**:
+Proaktivita parťáka: režim, ve kterém parťák přemýšlí sám od sebe, aniž mu kdo napsal, v myslících tazích nad podněty a v poradách. Není to sada pravidel, která sepnou.
+_Kód_: AssistantMode::Watcher (`watcher`)
+_Avoid_: engine pravidel, katalog pravidel
+
+**Podnět**:
+Důvod, aby se parťák nad subjektem zamyslel. Budí ho jen kód: událost, kterou její typ označí za podnět, vypršení lhůty zapsané jako událost, vlastní „podívej se znovu“ z dřívějšího tahu a čas porady. Každá událost budí hned; „podívám se za tři dny“ ji nikdy nezdrží. Čekající podněty jednoho subjektu vezme jeden myslící tah.
+_Kód_: `assistant_cues`, Cueing
+_Avoid_: spouštěč, signál, trigger
+
+**Myslící tah**:
+Tah, ve kterém se parťák sám od sebe zamyslí nad jedním subjektem (člověk, zakázka, nebo celá firma): dostane jeho složku, to, co už k němu řekl a rozhodl, a dohody, a skončí právě jedním rozhodnutím. Co z rozhodnutí odejde ven, hlídají stejné pevné hranice jako u každého tahu.
+_Kód_: AssistantMode::Watcher
+_Avoid_: vyhodnocení pravidel, běh Hlídače
+
+**Složka**:
+Co parťák o subjektu ví, než se rozhodne: kdo to je, otevřené věci (termíny, nabídky, doklady, čekající návrhy), poslední zprávy se stavem, kroky deníku a dřívější rozhodnutí, paměť, dohody s rozsahem, čas, pracovní doba, tiché hodiny, kolik zahajovaných zpráv dnes odešlo a úsporný režim. Skládá ji kód, ne model.
+_Kód_: Dossier
+_Avoid_: kontext (bez přívlastku), snapshot, prompt
+
+**Rozhodnutí**:
+Jak myslící tah skončil: akce (nejvýš jedna zpráva zákazníkovi a nejvýš jeden návrh řemeslníkovi), „podívám se znovu v …“, nebo „mlčím, protože …“, vždy s důvodem. Mlčení se v deníku skládá do jednoho řádku za den. Zákazník z myšlení nikdy nedostane šablonu předání ani volný text modelu. Není to odpověď řemeslníka na návrh ani rozhodnutí brány nástrojů.
+_Kód_: `assistant_decisions` (`revisit_at`, `stay_silent`)
+_Avoid_: verdikt, výsledek pravidla
+
+**Porada**:
+Myslící tah nad celou firmou ráno a večer v čase z dohody: parťák projde otevřené věci, složí přehled dne nebo uzávěrku, nabídne vyšší samostatnost s důkazem a stáhne, co už neplatí. Zachytí, co podněty propásly.
+_Kód_: AssistantMode::Watcher, podrežim `background`
+_Avoid_: zametač, report
 
 ## Krystalizace
 

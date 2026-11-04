@@ -3,6 +3,7 @@
 > Verze 4, 31. 10. 2026; sekce 5 přepsaná 1. 11. 2026 podle uzavřeného UI researche a návrhu (`docs/design/bara/`). Nahrazuje v3 (`/Users/tomaslachmann/Downloads/vize.md`). Vznikla ze tří kol review (Claude), z druhého názoru (GPT) a z komentářů zakladatele.
 > Technický stack tu není, s výjimkami: nativní aplikace iOS a Android v React Native od prvního dne (5.9); backend je přepis podle ADR 0001 na Laravel 13 + PostgreSQL (ADR 0010, přijato 31. 10.), starý PHP backend končí. Grilling vize v4 proběhl 31. 10. 2026, jeho rozhodnutí jsou zapracovaná a shrnutá v sekci 15. Rozhodnutí z grillingu jsou v `docs/grilling/rozhodnuti.md` (Q22 PWA tím padá, Q18 cena a Q21 fakturace se mění podle sekcí 9 a 3.4), ADR v `docs/adr/` a `docs/fable/adr-navrhy-v2/`. Soubor `research-log.md` neexistuje; podklady k trhu jsou v `docs/research/01-konkurence-a-ux.md` a v sekci 13 tohoto dokumentu.
 > Upraveno 2. 11. 2026 podle ADR 0041–0043 (systém nad agentem, krystalizace strukturovaným výstupem, online aplikace): tiché hodiny a „mluvím jen já“ (3.2, 4.3, 5.6, U5), online (5), přepis jen na serveru (5.3, 10, 11, 13, 15), metry místo běžných metrů.
+> Upraveno 4. 11. 2026 podle ADR 0044 (proaktivita je myšlení parťáka): poznámka ve 4 a 4.1.
 > Co je označené *(ověřit)*, se nepodařilo potvrdit v primárním zdroji. Ověřená fakta mají v sekci 13 zdroj a datum.
 
 ---
@@ -135,6 +136,8 @@ Prodejní věta: *„Rozhraní je, jaké si řekneš. Doklady jsou navždy.“*
 
 ## 4. Parťák hlídá
 
+> *Upřesněno 4. 11. 2026 (ADR 0044, nahrazuje ADR 0032):* proaktivita není katalog pravidel (signál → podmínka → akce) v kódu ani v datech. Bára se nad věcí zamyslí v myslícím tahu a sama vyhodnotí, kdy se ozvat a kdy ne; kód drží jen pevné hranice, lhůty agregátů, čtyři druhy dohod vynucené kódem a stráže ceny. Pravidla řemeslníka jsou dohody a zametač nahrazuje porada ráno a večer. Text sekce níž je původní znění vize.
+
 Parťák nečeká na pokyn. Sleduje, co se reálně děje, a hýbe věcmi dopředu. Spouštěče vycházejí ze signálů a událostí (kalendář, geofence, fotky, platby, zprávy, čas), ne z ručně udržovaných stavů.
 
 **Pravidla nejsou v kódu, jsou to data každého uživatele.** Nechceme přidávat další a další pravidla natvrdo. Kód zná jen stavební kameny:
@@ -160,6 +163,8 @@ Potvrzené pravidlo běží deterministicky a jde otestovat.
 Technicky je to Hlídač z ADR 0027, rozšířený o pravidla jako data (ADR k napsání).
 
 ### 4.1 Výchozí šablony pravidel
+
+> *Upřesněno 4. 11. 2026 (ADR 0044):* tabulka je dnes seznam toho, co Bára hlídá, ne pravidla v kódu ani v datech.
 
 | Šablona | Signál | Co parťák navrhne nebo udělá | Výchozí úroveň | Ověření reality (aby nepřipomínal zbytečně) |
 |---|---|---|---|---|

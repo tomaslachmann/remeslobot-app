@@ -6,6 +6,7 @@ use App\Domain\Ai\Effort;
 use App\Domain\Ai\Internal\ChatCompletions\ChatTranslator;
 use App\Domain\Ai\Internal\ChatCompletions\ReasoningModes;
 use App\Domain\Ai\Internal\Driver;
+use App\Domain\Ai\Internal\Provider\Images;
 use App\Domain\Ai\Internal\Provider\ProviderModel;
 use App\Domain\Ai\Internal\Transport\Http\ProviderServices;
 use App\Domain\Ai\Model;
@@ -30,7 +31,7 @@ final readonly class MistralDriver implements Driver
         // K8: eval komunikace s Mistralem musí zůstat v EU.
         $url = 'https://api.eu.mistral.ai';
 
-        return new ProviderModel('Mistral', new ChatTranslator(Config::string('ai.model'), Config::integer('ai.max_tokens'), ProviderServices::images()), ProviderServices::transport(
+        return new ProviderModel('Mistral', new ChatTranslator(Config::string('ai.model'), Config::integer('ai.max_tokens'), Images::fromConfig()), ProviderServices::transport(
             'mistral', $url, new ApiKey($key),
         ));
     }

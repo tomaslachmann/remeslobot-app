@@ -5,6 +5,7 @@ namespace App\Domain\Ai\Internal\Transport\Anthropic;
 use App\Domain\Ai\Effort;
 use App\Domain\Ai\Internal\AnthropicMessages\AnthropicTranslator;
 use App\Domain\Ai\Internal\Driver;
+use App\Domain\Ai\Internal\Provider\Images;
 use App\Domain\Ai\Internal\Provider\ProviderModel;
 use App\Domain\Ai\Internal\Transport\Http\ProviderServices;
 use App\Domain\Ai\Model;
@@ -37,7 +38,7 @@ final readonly class AnthropicDriver implements Driver
             new AnthropicTranslator(
                 model: Config::string('ai.model'),
                 maxTokens: Config::integer('ai.max_tokens'),
-                images: ProviderServices::images(),
+                images: Images::fromConfig(),
             ),
             ProviderServices::transport(
                 'anthropic', is_string($baseUrl) && $baseUrl !== '' ? $baseUrl : 'https://api.anthropic.com', new ApiKey($apiKey),

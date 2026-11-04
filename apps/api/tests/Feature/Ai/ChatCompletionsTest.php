@@ -170,9 +170,17 @@ it('nastaví úsilí podle schopností rodiny a u vypnutého ignoruje úsilí', 
     ['mistral-medium-3-5', Thinking::Off, Effort::Max, 'none'],
     ['mistral-large-4-0', Thinking::Adaptive, Effort::Max, 'high'],
     ['mistral-large-4-0', Thinking::Adaptive, Effort::Low, 'low'],
-    ['unknown-model', Thinking::Adaptive, Effort::Max, 'xhigh'],
+    ['unknown-model', Thinking::Adaptive, Effort::Max, 'high'],
+    ['unknown-model', Thinking::Adaptive, Effort::Xhigh, 'high'],
+    ['mistral-small-latest', Thinking::Adaptive, Effort::Max, 'high'],
     ['unknown-model', Thinking::Adaptive, null, null],
 ]);
+
+it('odmítne nepodporované vypnutí přemýšlení již při ověření schopností', function (string $model) {
+    Storage::fake('images');
+    $translator = new ChatTranslator($model, 1024, new Images(Storage::disk('images')));
+    expect(fn () => $translator->assertSupports(Thinking::Off, Effort::Max))->toThrow(ModelFailed::class);
+})->with(['mistral-large-4-0', 'unknown-model']);
 
 it('do historie nepropustí neprůhledný blok jiného poskytovatele', function () {
     Storage::fake('images');

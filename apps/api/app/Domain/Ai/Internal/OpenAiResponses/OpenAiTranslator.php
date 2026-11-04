@@ -39,7 +39,6 @@ final readonly class OpenAiTranslator implements Translator
 {
     public const string FORMAT = 'openai-responses';
 
-    /** Výsledek nástroje s chybou: Responses API nemá příznak chyby, nese ho text. */
     public function __construct(
         private string $model,
         private int $maxTokens,

@@ -6,6 +6,7 @@ use App\Domain\Ai\Effort;
 use App\Domain\Ai\Internal\Driver;
 use App\Domain\Ai\Internal\OpenAiResponses\OpenAiTranslator;
 use App\Domain\Ai\Internal\OpenAiResponses\ReasoningModes;
+use App\Domain\Ai\Internal\Provider\Images;
 use App\Domain\Ai\Internal\Provider\ProviderModel;
 use App\Domain\Ai\Internal\Transport\Http\ProviderServices;
 use App\Domain\Ai\Model;
@@ -34,7 +35,7 @@ final readonly class AzureDriver implements Driver
             throw ModelFailed::because('AZURE_OPENAI_ENDPOINT musí být HTTPS adresa zdroje Azure.');
         }
 
-        return new ProviderModel('Azure', new OpenAiTranslator(Config::string('ai.model'), Config::integer('ai.max_tokens'), ProviderServices::images(), $deployment), ProviderServices::transport(
+        return new ProviderModel('Azure', new OpenAiTranslator(Config::string('ai.model'), Config::integer('ai.max_tokens'), Images::fromConfig(), $deployment), ProviderServices::transport(
             'azure', rtrim($endpoint, '/').'/openai/v1', new ApiKey($key),
         ));
     }

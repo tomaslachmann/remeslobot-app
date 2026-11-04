@@ -5,6 +5,7 @@ namespace App\Domain\Assistant\Context;
 use App\Domain\Rules\Kinds\Tone\ToneKind;
 use App\Domain\Rules\RuleInEffect;
 use App\Domain\Rules\RulesInEffect;
+use App\Domain\Rules\RuleSource;
 use App\Domain\Rules\RuleTarget;
 use App\Domain\Rules\Scopes\Person\PersonScopeType;
 use Carbon\CarbonImmutable;
@@ -26,6 +27,15 @@ final readonly class ToneBrief
     /** Nadpis řádku s tónem ve vrstvě 4 i 5. */
     public const string HEADING = 'Tón k zákazníkovi';
 
+    /**
+     * Pokyn za dohodou firmy: dohoda je věta řemeslníka (často v 1. osobě, „tykám“), parťák z ní
+     * potřebuje vědět, co má dělat sám (review #449, zakladatel: Bára je „lidský“ asistent).
+     */
+    public const string FOLLOW_COMPANY = 'Zákazníkům piš tak, jak to řemeslník chce.';
+
+    /** Pokyn za dohodou pro člověka subjektu, která přebije tón firmy. */
+    public const string FOLLOW_PERSON = 'Platí místo tónu firmy: piš mu tak, jak to řemeslník chce.';
+
     public function __construct(private RulesInEffect $rules) {}
 
     /** Vrstva 4: tón firmy, který platí pro každého zákazníka bez vlastní dohody. */
@@ -33,7 +43,10 @@ final readonly class ToneBrief
     {
         $tone = $this->rules->of(ToneKind::NAME, new RuleTarget, $at) ?? throw new LogicException('Druh tone nemá výchozí větu.');
 
-        return self::HEADING.' ('.$tone->source->label().'): '.$tone->source->cite($tone->sentence);
+        $line = self::HEADING.' ('.$tone->source->label().'): '.$tone->source->cite($tone->sentence);
+
+        // Výchozí věta už je pokyn parťákovi; dohoda je věta řemeslníka, pokyn k ní přidáme (review #449).
+        return $tone->source === RuleSource::Agreement ? "{$line} ".self::FOLLOW_COMPANY : $line;
     }
 
     /**
@@ -49,7 +62,7 @@ final readonly class ToneBrief
 
     private static function personal(RuleInEffect $tone): string
     {
-        return self::HEADING.' v tomto rozhovoru ('.$tone->source->label().' jen pro tohoto člověka, platí místo tónu firmy): '
-            .$tone->source->cite($tone->sentence);
+        return self::HEADING.' v tomto rozhovoru ('.$tone->source->label().' jen pro tohoto člověka): '
+            .$tone->source->cite($tone->sentence).' '.self::FOLLOW_PERSON;
     }
 }

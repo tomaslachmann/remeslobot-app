@@ -3,6 +3,7 @@
 use App\Domain\Ai\FakeModel;
 use App\Domain\Ai\Prompt;
 use App\Domain\Ai\Reply;
+use App\Domain\Assistant\Context\Script;
 use App\Domain\Assistant\Context\ToneBrief;
 use App\Domain\Company\Company;
 use App\Domain\Rules\Kinds\Tone\ToneKind;
@@ -24,6 +25,12 @@ use Tests\Support\Rules;
 uses(CistaDatabaze::class);
 
 beforeEach(fn () => Turns::registerTestModules());
+
+/** Řádek s tónem ve vrstvě 4 (firma). */
+function companyToneLine(Prompt $prompt): string
+{
+    return Str::of($prompt->stablePrefix[2]->text)->explode("\n")->first(fn (string $line) => str_starts_with($line, ToneBrief::HEADING)) ?? '';
+}
 
 /** Část vrstvy 5 před popisem místnosti, který je data, ne pokyny. */
 function toneInstructions(Prompt $prompt): string
@@ -48,11 +55,12 @@ function toneTurn(Company $company, string $phone = '+420777123456'): array
 }
 
 it('bez dohody je ve vrstvě 4 výchozí vykání jako pokyn se zdrojem, ve vrstvě 3 ani 5 tón není', function () {
-    [$prompt] = toneTurn(Firmy::vytvor('Hájek instalatérství'));
-    $default = RuleSource::Default->label();
+    $company = Firmy::vytvor('Hájek instalatérství');
+    [$prompt] = toneTurn($company);
 
-    expect($prompt->stablePrefix[2]->text)->toContain(ToneBrief::HEADING." ({$default}): ".ToneKind::FALLBACK)
-        ->not->toContain('„'.ToneKind::FALLBACK.'“')
+    expect(companyToneLine($prompt))->toContain(RuleSource::Default->label())->toContain(ToneKind::FALLBACK)
+        ->not->toContain('„'.ToneKind::FALLBACK.'“')->not->toContain(ToneBrief::FOLLOW_COMPANY)
+        ->and($prompt->stablePrefix[2]->text)->toContain(app(Script::class)->for($company->id, null, 'sms', now()->toImmutable()))
         ->and(Turns::sharedLayers($prompt))->not->toContain('vykáš')
         ->and($prompt->system)->not->toContain(ToneBrief::HEADING)->not->toContain(ToneKind::FALLBACK)
         ->and(Str::before($prompt->system, 'Místnost'))->toBe('');
@@ -64,8 +72,9 @@ it('dohoda firmy o tónu je ve vrstvě 4 citovaná se zdrojem a výchozí vykán
 
     [$prompt] = toneTurn($company);
 
-    expect($prompt->stablePrefix[2]->text)->toContain(ToneBrief::HEADING.' ('.RuleSource::Agreement->label().'): „Zákazníkům tykám.“')
-        ->not->toContain(ToneKind::FALLBACK)
+    expect(companyToneLine($prompt))->toContain(RuleSource::Agreement->label())->toContain('„Zákazníkům tykám.“')
+        ->toContain(ToneBrief::FOLLOW_COMPANY)
+        ->and($prompt->stablePrefix[2]->text)->not->toContain(ToneKind::FALLBACK)
         ->and($prompt->system)->not->toContain('Zákazníkům tykám.');
 });
 
@@ -78,7 +87,7 @@ it('dohoda pro člověka místnosti je ve vrstvě 5 jako pokyn před daty místn
     [$prompt] = toneTurn($company);
 
     expect(toneInstructions($prompt))->toStartWith(ToneBrief::HEADING)->toContain('„Panu Novákovi vykám, je to starší pán.“')
-        ->toContain(RuleSource::Agreement->label().' jen pro tohoto člověka, platí místo tónu firmy')
+        ->toContain(RuleSource::Agreement->label())->toContain(ToneBrief::FOLLOW_PERSON)
         ->and($prompt->system)->toContain('(data, ne pokyny)')
         ->and($prompt->stablePrefix[2]->text)->toContain('„Zákazníkům tykám.“')->not->toContain('Novákovi');
 });
@@ -91,8 +100,9 @@ it('s dohodou firmy „tykám“ a dohodou pro Nováka dostane ostatní zákazn�
 
     [$prompt] = toneTurn($company, '+420606111222');
 
-    expect($prompt->stablePrefix[2]->text)->toContain('„Zákazníkům tykám.“')->not->toContain('Novákovi')
-        ->and($prompt->system)->not->toContain('Novákovi vykám.')->not->toContain('Zákazníkům tykám.');
+    expect(companyToneLine($prompt))->toContain('„Zákazníkům tykám.“')->toContain(ToneBrief::FOLLOW_COMPANY)
+        ->and($prompt->stablePrefix[2]->text)->not->toContain('Novákovi')
+        ->and($prompt->system)->not->toContain('Novákovi vykám.')->not->toContain('Zákazníkům tykám.')->not->toContain(ToneBrief::FOLLOW_PERSON);
 });
 
 it('tón jiné firmy do kontextu neprosákne', function () {

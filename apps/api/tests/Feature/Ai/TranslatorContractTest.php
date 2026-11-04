@@ -4,6 +4,7 @@ use App\Domain\Ai\Canonical\Codec;
 use App\Domain\Ai\Effort;
 use App\Domain\Ai\Image;
 use App\Domain\Ai\Internal\AnthropicMessages\AnthropicTranslator;
+use App\Domain\Ai\Internal\ChatCompletions\ChatTranslator;
 use App\Domain\Ai\Internal\OpenAiResponses\OpenAiTranslator;
 use App\Domain\Ai\Internal\Provider\Images;
 use App\Domain\Ai\Internal\Provider\ModelFamily;
@@ -51,6 +52,7 @@ function translator(string $format, string $model = CONTRACT_MODEL): Translator
     return match ($format) {
         AnthropicTranslator::FORMAT => new AnthropicTranslator($model, 1024, $images),
         OpenAiTranslator::FORMAT => new OpenAiTranslator($model, 1024, $images),
+        ChatTranslator::FORMAT => new ChatTranslator($model, 1024, $images),
         default => throw new InvalidArgumentException("Neznámý formát {$format}."),
     };
 }
@@ -418,7 +420,7 @@ it('adaptivní přemýšlení s jakýmkoli úsilím pustí každý překladač u
     $models = [CONTRACT_MODEL, 'claude-haiku-5-5', 'claude-sonnet-5-5', 'claude-opus-5-5', 'gpt-6-luna', 'gpt-6-astra', 'gpt-6.1-sol'];
 
     // Test není prázdný a nový překladač ho shodí, dokud ho autor do `translator()` nepřidá.
-    expect($formats)->toEqualCanonicalizing([AnthropicTranslator::FORMAT, OpenAiTranslator::FORMAT]);
+    expect($formats)->toEqualCanonicalizing([AnthropicTranslator::FORMAT, OpenAiTranslator::FORMAT, ChatTranslator::FORMAT]);
     foreach ($formats as $format) {
         foreach ($models as $model) {
             foreach ([null, ...Effort::cases()] as $effort) {

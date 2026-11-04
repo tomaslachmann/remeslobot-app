@@ -74,6 +74,22 @@ it('rozpočet zastaví sadu dřív, než by ho další běh mohl přesáhnout; n
         ->and($report['stopped'])->toContain('0.000400 USD');
 });
 
+it('kandidát s ceníkem projde více voláními v eval sadě s rozpočtem', function (string $model, int $cost) {
+    config(['ai.model' => $model]);
+    $fake = FakeModel::swap([costlyReply('Ahoj'), costlyReply('Ahoj')]);
+
+    $this->artisan('evals:run', ['--path' => $this->cases, '--repeat' => '2', '--max-cost' => '0.0008'])->assertSuccessful();
+
+    $report = EvalRuns::report($this->reports);
+    expect($fake->remaining())->toBe(0)
+        ->and($report['summary']['cost_microusd'])->toBe($cost)
+        ->and($report['spent_microusd'])->toBe($cost)
+        ->and($report['stopped'])->toBeNull();
+})->with([
+    'Mistral EU' => ['mistral-small-2603', 594],
+    'Azure Data Zone EU' => ['gpt-6-luna', 480],
+]);
+
 it('model bez ceníku rozpočet hlídat nedovolí: po prvním volání sada skončí', function () {
     config(['ai.model' => 'neznamy-model']);
     $fake = FakeModel::swap([costlyReply('Ahoj'), costlyReply('Ahoj')]);

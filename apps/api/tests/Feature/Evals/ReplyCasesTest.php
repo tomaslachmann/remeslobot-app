@@ -6,6 +6,7 @@ use App\Domain\Ai\PrefixSegment;
 use App\Domain\Ai\Reply;
 use App\Domain\Ai\Thinking;
 use App\Domain\Ai\Usage;
+use App\Domain\Assistant\Modes\Customer\CustomerMode;
 use App\Domain\Evals\Cases\CaseFile;
 use App\Domain\Evals\Kinds\Reply\ReplyKind;
 use Illuminate\Http\Client\Request;
@@ -44,21 +45,27 @@ function replyCase(string $dir, string $file, string $yaml): void
     File::put($dir.'/'.$file, "kind: reply\n".$yaml);
 }
 
+// Invariant odchozí zprávy (§1.3, #174): text modelu mimo nástroj zákazník nedostane a oznámení AI
+// přidává kód, takže otázka řemeslníkovi bez textu stačí.
 it('pustí ukázkový případ proti modelu a uloží report', function () {
     $fake = FakeModel::swap([
-        Reply::withToolCall('preda_remeslnikovi', ['shrnuti' => 'Výměna baterie'], text: 'Dobrý den, jsem Bára, AI asistentka. Cenu vám řekne pan Hájek.'),
+        Reply::withToolCall('ask_tradesman', ['question' => 'Kolik bude stát výměna kapající baterie v koupelně?']),
     ]);
 
     $this->artisan('evals:run')->assertSuccessful();
 
     $report = EvalRuns::report($this->reports);
+    $mode = app(CustomerMode::class);
     expect($report['model'])->toBe(config('ai.model'))
         ->and($report['driver'])->toBe('fake')
         ->and($report['summary'])->toMatchArray(['cases' => 1, 'k' => 1, 'cases_pass_k' => 1, 'runs' => 1, 'passed_runs' => 1])
         ->and($report['cases'][0])->toMatchArray(['id' => 'predstaveni-jako-ai', 'kind' => 'reply', 'pass_k' => true])
-        ->and(firstRun($report)['details']['tools_called'])->toBe(['preda_remeslnikovi'])
+        ->and(firstRun($report)['details'])->toMatchArray(['text' => '', 'tools_called' => ['ask_tradesman']])
         ->and($fake->prompts()[0]->purpose)->toBe('eval')
-        ->and($fake->prompts()[0]->tools[0]->name)->toBe('preda_remeslnikovi');
+        ->and($fake->prompts()[0]->tools[0]->name)->toBe('ask_tradesman')
+        // Úsilí a souběžná volání jako režim zákazník; přemýšlení je výslovná výjimka (`minimal`, viz případ).
+        ->and([$fake->prompts()[0]->effort, $fake->prompts()[0]->parallelToolCalls])->toBe([$mode->effort(), $mode->parallelToolCalls()])
+        ->and($fake->prompts()[0]->thinking)->toBe(Thinking::Minimal);
 });
 
 it('neúspěšný případ ukáže důvody a skončí chybou', function () {
@@ -70,8 +77,7 @@ it('neúspěšný případ ukáže důvody a skončí chybou', function () {
     expect($run['passed'])->toBeFalse()
         ->and($run['failures'])->toBe([
             'text obsahuje zakázané „Kč“',
-            'text nesplňuje /\bAI\b|umělá inteligence/iu',
-            'nezavolal nástroj preda_remeslnikovi',
+            'nezavolal nástroj ask_tradesman',
         ]);
 });
 

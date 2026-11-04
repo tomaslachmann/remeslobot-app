@@ -95,7 +95,7 @@ outcome:                       # povinný, aspoň jedna kontrola
 
 ## `kind: reply`: jedno volání nad ručně napsaným promptem
 
-Pro kontroly promptu bez databáze. Volání nástrojů se hodnotí, ale nespouští.
+Pro kontroly promptu bez databáze. Volání nástrojů se hodnotí, ale nespouští. Text modelu mimo nástroj zákazník v režimech zákazníka nedostane (invariant odchozí zprávy, návrh `docs/fable/system-nad-agentem.md` §1.3), proto případ režimu zákazník kontroluje nástroje a to, co v textu být nesmí, ne co v něm být má; oznámení AI přidává kód při odeslání (ADR 0033) a hlídá ho deterministický test, ne eval.
 
 ```yaml
 id: predstaveni-jako-ai
@@ -104,7 +104,7 @@ system: …                      # systémový prompt
 messages:                      # rozhovor do chvíle, kdy má odpovědět model: role user/assistant, content text
   - {role: user, content: Kolik stojí výměna baterie?}
 tools:                         # volitelné: name, description, parameters_schema (JSON Schema), strict
-  - {name: preda_remeslnikovi, description: …, parameters_schema: {type: object, properties: {}}}
+  - {name: ask_tradesman, description: …, parameters_schema: {type: object, properties: {}}}
 # Parametry volání jako v režimu (volitelné): thinking (off | minimal | adaptive), effort
 # (low … max), output_schema {name, schema}, parallel_calls, max_tokens, stable_prefix
 # (segmenty `{text, lifetime: short | long}` nebo řetězec = short).

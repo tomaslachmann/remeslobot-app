@@ -44,7 +44,7 @@ it('dvě souběžná otevření téhož znění skončí jedním řádkem a obě
     }
     foreach ($processes as $process) {
         $process->wait();
-        expect($process->isSuccessful())->toBeTrue($process->getErrorOutput())
+        expect($process->isSuccessful())->toBeTrue(AppProcess::output($process))
             ->and(trim($process->getOutput()))->toBe('ok');
     }
     expect($owner->table('user_document_views')->where('user_id', $user->id)->get(['kind', 'version', 'offered_at', 'opened_at'])->all())

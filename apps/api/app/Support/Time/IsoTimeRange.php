@@ -1,0 +1,46 @@
+<?php
+
+namespace App\Support\Time;
+
+use Carbon\CarbonImmutable;
+use Throwable;
+
+/**
+ * Časový interval jako pole `{"starts_at": …, "ends_at": …}` v ISO 8601 s posunem: tvar času
+ * v obsahu otázek (jiné časy u srážky) i ve vstupu a výsledku nástrojů parťáka (části termínu,
+ * volné časy). Jediné místo převodu tam i zpět.
+ */
+final class IsoTimeRange
+{
+    /** @return array{starts_at: string, ends_at: string} */
+    public static function toFields(TimeRange $range): array
+    {
+        return ['starts_at' => $range->start->toIso8601String(), 'ends_at' => $range->end->toIso8601String()];
+    }
+
+    /**
+     * Interval z pole `{"starts_at", "ends_at"}`, nebo `null`, když pole chybí, čas není
+     * ISO 8601 s posunem nebo začátek není před koncem. Pole navíc neověřuje (volající).
+     */
+    public static function fromFields(mixed $fields): ?TimeRange
+    {
+        if (! is_array($fields)) {
+            return null;
+        }
+        $start = self::instant($fields['starts_at'] ?? null);
+        $end = self::instant($fields['ends_at'] ?? null);
+
+        return $start !== null && $end !== null && $start < $end ? new TimeRange($start, $end) : null;
+    }
+
+    private static function instant(mixed $value): ?CarbonImmutable
+    {
+        try {
+            $instant = is_string($value) ? CarbonImmutable::createFromFormat(DATE_ATOM, $value) : null;
+        } catch (Throwable) {
+            return null;
+        }
+
+        return $instant instanceof CarbonImmutable ? $instant : null;
+    }
+}

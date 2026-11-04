@@ -43,7 +43,7 @@ it('worker po restartu pokračuje v rozpracovaném tahu bez druhého volání mo
         $owner->select('select pg_advisory_unlock(?)', [AssistantWorker::START_LOCK]);
     }
 
-    expect($killed->hasBeenSignaled() && $killed->getTermSignal() === SIGKILL)->toBeTrue('Worker měl spadnout uprostřed nástroje: '.$killed->getErrorOutput())
+    expect($killed->hasBeenSignaled() && $killed->getTermSignal() === SIGKILL)->toBeTrue('Worker měl spadnout uprostřed nástroje: '.AppProcess::output($killed))
         ->and(ModelCallRecords::all())->toHaveCount(1)
         ->and(Turns::steps($a))->toBe(['model_reply', 'gate_decision:execute'])
         ->and(array_column(Turns::all($a), 'state'))->toBe(['running']);
@@ -54,7 +54,7 @@ it('worker po restartu pokračuje v rozpracovaném tahu bez druhého volání mo
     $earlyDoneAt = time();
 
     expect($earlyDoneAt)->toBeLessThan($redeliveredAt, 'Worker „early“ doběhl až po retry_after, souběh tak test neověřil.')
-        ->and($early->isSuccessful())->toBeTrue($early->getErrorOutput())
+        ->and($early->isSuccessful())->toBeTrue(AppProcess::output($early))
         ->and(Turns::steps($a))->toBe(['model_reply', 'gate_decision:execute'])
         ->and($queued())->toBe(1);
 
@@ -70,7 +70,7 @@ it('worker po restartu pokračuje v rozpracovaném tahu bez druhého volání mo
     $calls = ModelCallRecords::all();
 
     // Obnovený tah volá model jen jednou, a to s výsledkem nástroje z rozhovoru prvního volání.
-    expect($resumed->isSuccessful())->toBeTrue($resumed->getErrorOutput())
+    expect($resumed->isSuccessful())->toBeTrue(AppProcess::output($resumed))
         ->and($calls)->toHaveCount(2)
         ->and(array_column(json_decode($calls[1]->request, true)['messages'], 'role'))->toBe(['user', 'assistant', 'user'])
         ->and(Turns::steps($a))->toBe(['model_reply', 'gate_decision:execute', 'tool_result', 'model_reply', 'proposal'])

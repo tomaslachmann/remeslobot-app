@@ -39,7 +39,7 @@ it('souběžné nahrání stejného obsahu vytvoří jediný soubor a objekt', f
     }
     foreach ($processes as $process) {
         $process->wait();
-        expect($process->isSuccessful())->toBeTrue($process->getErrorOutput());
+        expect($process->isSuccessful())->toBeTrue(AppProcess::output($process));
     }
     $file = trim($processes[0]->getOutput());
     expect(trim($processes[1]->getOutput()))->toBe($file)

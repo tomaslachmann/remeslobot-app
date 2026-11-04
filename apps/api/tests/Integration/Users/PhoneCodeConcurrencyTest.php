@@ -43,7 +43,7 @@ function concurrentAttempts(string $phone, array $codes, string $ip = '203.0.113
     return array_map(function (Process $process) {
         $process->wait();
 
-        return trim($process->getOutput()).trim($process->getErrorOutput());
+        return trim(AppProcess::output($process));
     }, $processes);
 }
 

@@ -1,6 +1,7 @@
 <?php
 
 use Symfony\Component\Process\Process;
+use Tests\Support\AppProcess;
 
 /*
  * Odmítnutí bez `@throws` (v metodě, rozhraní nebo rodiči), schované za `@throws \RuntimeException`
@@ -19,8 +20,14 @@ it('odmítnutí, které se ztratí cestou ke kontroleru, shodí PHPStan', functi
     ], $root);
     $process->run();
 
-    /** @var array{files: array<string, array{messages: list<array{message: string, identifier?: string}>}>} $report */
+    // Nálezy končí nenulovým kódem, úspěch procesu tedy nic neříká; pád před analýzou pozná až
+    // výstup, který není JSON, a zpráva pak ukáže, proč spadl.
+    expect(json_validate($process->getOutput()))->toBeTrue(AppProcess::output($process));
+
+    /** @var array{errors: list<string>, files: array<string, array{messages: list<array{message: string, identifier?: string}>}>} $report */
     $report = json_decode($process->getOutput(), true, flags: JSON_THROW_ON_ERROR);
+    // Pád během analýzy (třeba na paměti) hlásí PHPStan platným JSONem v `errors`, ne nálezem.
+    expect($report['errors'])->toBe([], AppProcess::output($process));
     $errors = collect($report['files'])
         ->flatMap(fn (array $file, string $path) => collect($file['messages'])
             ->map(fn (array $message) => basename($path, '.php').': '.($message['identifier'] ?? $message['message'])))

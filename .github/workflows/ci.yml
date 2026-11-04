@@ -4,10 +4,14 @@ on:
   pull_request:
   push:
     branches: [main]
+  # Ruční běh (třeba ověření runnerů RunsOn po změně infrastruktury).
+  workflow_dispatch:
 
+# Joby běží na self-hosted runnerech RunsOn v AWS zakladatele (rozhodnutí 4. 11. 2026),
+# GitHub za ně minuty neúčtuje. Štítek s run_id váže runner na jeden běh workflow.
 jobs:
   file-length:
-    runs-on: ubuntu-latest
+    runs-on: runs-on=${{ github.run_id }}/runner=2cpu-linux-x64
     timeout-minutes: 5
     steps:
       - uses: actions/checkout@v4
@@ -23,9 +27,10 @@ jobs:
         run: node scripts/check-typescript-only.ts
 
   # Vydaná znění právních dokumentů se nemění (#176): do záznamu otisků se vůči základní
-  # revizi jen přidává (u PR cílová větev, u push do main předchozí stav main).
+  # revizi jen přidává (u PR cílová větev, u push do main předchozí stav main,
+  # u ručního běhu bez základu sám commit, tedy beze změn).
   legal-texts:
-    runs-on: ubuntu-latest
+    runs-on: runs-on=${{ github.run_id }}/runner=2cpu-linux-x64
     timeout-minutes: 5
     steps:
       - uses: actions/checkout@v4
@@ -34,10 +39,10 @@ jobs:
       - uses: actions/setup-node@v4
         with:
           node-version: 24
-      - run: node scripts/check-published-legal-texts.ts "${{ github.event.pull_request.base.sha || github.event.before }}"
+      - run: node scripts/check-published-legal-texts.ts "${{ github.event.pull_request.base.sha || github.event.before || github.sha }}"
 
   api:
-    runs-on: ubuntu-latest
+    runs-on: runs-on=${{ github.run_id }}/runner=4cpu-linux-x64
     # Zaseknutý test nesmí blokovat runner do výchozích 6 h; dnes job trvá 4–6 min.
     timeout-minutes: 25
     env:
@@ -110,7 +115,7 @@ jobs:
   # Provoz z docker-compose.yml (#118): API, worker každé fronty, dvě repliky scheduleru a
   # konzumenti logu událostí naběhnou a pracují.
   compose:
-    runs-on: ubuntu-latest
+    runs-on: runs-on=${{ github.run_id }}/runner=2cpu-linux-x64
     timeout-minutes: 15
     steps:
       - uses: actions/checkout@v4
@@ -146,7 +151,7 @@ jobs:
         run: docker compose logs
 
   js:
-    runs-on: ubuntu-latest
+    runs-on: runs-on=${{ github.run_id }}/runner=2cpu-linux-x64
     timeout-minutes: 10
     steps:
       - uses: actions/checkout@v4

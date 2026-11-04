@@ -61,7 +61,7 @@ function concurrentAppends(Connection $owner, string $companyId, string $userId,
     $outputs = [];
     foreach ($processes as $process) {
         $process->wait();
-        expect($process->isSuccessful())->toBeTrue($process->getErrorOutput());
+        expect($process->isSuccessful())->toBeTrue(AppProcess::output($process));
         $outputs[] = trim($process->getOutput());
     }
     sort($outputs);

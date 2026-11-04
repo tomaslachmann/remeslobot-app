@@ -111,6 +111,24 @@ it('poskytovatel zprávu odmítl: stav selhalo, nic se neopakuje', function () {
         ->and(TestTransport::$lookedUp)->toBe([]);
 });
 
+it('odeslání selže s důvodem od transportu: důvod je ve zprávě i v události změny stavu (#396)', function () {
+    $a = Firmy::vytvor('Hájek podlahy');
+    Outbound::at('2026-11-03 10:00');
+    $message = Outbound::initiated($a, 'email');
+    TestTransport::$send = 'failed';
+    TestTransport::$failure = 'no_address';
+
+    Outbound::dispatch('2026-11-03 10:01');
+    $changes = array_values(array_filter(
+        CompanyActions::events($a, 'room.message_status_changed'),
+        fn (array $event) => $event['aggregate_id'] === $message->id,
+    ));
+
+    expect(Outbound::message($a, $message->id))->status->toBe(OutboundStatus::Failed)->status_reason->toBe('no_address')
+        ->and(array_map(fn (array $event) => [$event['payload']['status'], $event['payload']['reason']], $changes))
+        ->toBe([['dispatching', null], ['failed', 'no_address']]);
+});
+
 it('SMS do místnosti bez čísla nemá kam odejít: selhalo s důvodem, bez odeslání', function () {
     $a = Firmy::vytvor('Hájek podlahy');
     Outbound::at('2026-11-03 10:00');
@@ -124,7 +142,7 @@ it('SMS do místnosti bez čísla nemá kam odejít: selhalo s důvodem, bez ode
 
     Outbound::dispatch('2026-11-03 10:01');
 
-    expect(Outbound::message($a, $message->id)->status)->toBe(OutboundStatus::Failed)
+    expect(Outbound::message($a, $message->id))->status->toBe(OutboundStatus::Failed)->status_reason->toBe('no_address')
         ->and(Outbound::sms())->toBe([]);
 });
 

@@ -96,7 +96,7 @@ it('dvě souběžné akce, které zamykají svého vlastníka jako agregát, se 
 
     foreach ($processes as $process) {
         $process->wait();
-        expect($process->isSuccessful())->toBeTrue($process->getOutput().$process->getErrorOutput())
+        expect($process->isSuccessful())->toBeTrue(AppProcess::output($process))
             ->and($process->getOutput())->toBe(Outcome::Ok->value);
     }
 });

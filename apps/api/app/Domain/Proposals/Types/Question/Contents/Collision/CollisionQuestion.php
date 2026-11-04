@@ -6,7 +6,7 @@ use App\Domain\Actions\PayloadFields;
 use App\Domain\Actions\Rejection;
 use App\Domain\Proposals\Types\CommandCall;
 use App\Domain\Proposals\Types\Question\QuestionContentModule;
-use DateTimeImmutable;
+use App\Support\Time\IsoTimeRange;
 
 /**
  * Společný základ otázek srážky (rozhodnutí zakladatele 3 v #27): podržení čeká na řemeslníka
@@ -49,9 +49,8 @@ abstract readonly class CollisionQuestion extends QuestionContentModule
             /** @var array<string, mixed> $slot */
             $slot = is_array($alternative) ? $alternative : [];
             PayloadFields::only($slot, ['starts_at', 'ends_at'], [], $code);
-            $start = self::instant($slot['starts_at'], $code);
-            if ($start >= self::instant($slot['ends_at'], $code)) {
-                throw new Rejection($code, 'Jiný čas musí mít kladnou délku.');
+            if (IsoTimeRange::fromFields($slot) === null) {
+                throw new Rejection($code, 'Jiný čas musí být v ISO 8601 s posunem a mít kladnou délku.');
             }
         }
     }
@@ -66,11 +65,14 @@ abstract readonly class CollisionQuestion extends QuestionContentModule
         return ($answer['option'] ?? null) === self::ACCEPT ? $this->accepted($payload) : null;
     }
 
-    /** @throws Rejection */
-    private static function instant(mixed $value, string $code): DateTimeImmutable
+    /**
+     * Otázka srážky nese, kdo co chtěl a proč to parťák nedokončil (srážka s návrhem řešení):
+     * předání tahu nahrazuje, řemeslník dostane jedinou otázku (rozhodnutí k PR #401, srážka
+     * termínu v tahu zákazníka). Zakládá ji konzument logu mimo tah; tah se o ní dozví z výsledku
+     * nástroje podržení (`ToolOutcome::$pendingQuestion`).
+     */
+    public function replacesHandoff(): bool
     {
-        $instant = is_string($value) ? DateTimeImmutable::createFromFormat(DATE_ATOM, $value) : false;
-
-        return $instant !== false ? $instant : throw new Rejection($code, 'Čas musí být ISO 8601 s posunem.');
+        return true;
     }
 }

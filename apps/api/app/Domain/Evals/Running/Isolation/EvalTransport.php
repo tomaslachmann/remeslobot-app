@@ -4,6 +4,7 @@ namespace App\Domain\Evals\Running\Isolation;
 
 use App\Domain\Rooms\Channels\DispatchResult;
 use App\Domain\Rooms\Channels\OutgoingMessage;
+use App\Domain\Rooms\Channels\Recipient;
 use App\Domain\Rooms\Channels\Transport;
 
 /**
@@ -31,5 +32,11 @@ final readonly class EvalTransport implements Transport
     public function lookup(OutgoingMessage $message): DispatchResult
     {
         return DispatchResult::sent(self::PROVIDER, $message->reference);
+    }
+
+    /** Eval nic nepošle, takže „doručí“ vždy. */
+    public function reaches(Recipient $recipient): bool
+    {
+        return true;
     }
 }

@@ -6,11 +6,13 @@ use App\Domain\Events\StoredEvent;
 use App\Domain\Rooms\InitiatedBy;
 use App\Domain\Rooms\Outbound\Consumers\RecordMessageSteps;
 use App\Domain\Rooms\Outbound\OutboundStatus;
+use App\Domain\Rooms\Outbound\Tradesman\TradesmanMessages;
 use App\Domain\Steps\StepKind;
 use App\Support\Tenancy\CompanyContext;
 use App\Support\Tenancy\Connections;
 use Illuminate\Support\Facades\DB;
 use Tests\Support\CistaDatabaze;
+use Tests\Support\CompanyActions;
 use Tests\Support\Firmy;
 use Tests\Support\Outbound;
 use Tests\Support\Outbound\PaidRecheck;
@@ -109,4 +111,18 @@ it('táž událost zpracovaná znovu (konzument po pádu) krok nezdvojí: klíč
     }
 
     expect(array_map(fn ($step) => $step->kind, Outbound::steps($a)))->toBe([StepKind::Did]);
+});
+
+it('zprávu, kterou řemeslník napsal sám (#180), deník parťákovi nepřipíše; odpověď parťáka ano', function () {
+    $a = Firmy::vytvor('Hájek podlahy');
+    Outbound::at('2026-11-03 10:00');
+    $customer = Outbound::customer($a, 'sms');
+    $own = app(TradesmanMessages::class)->write(Outbound::tradesman($a), $customer['room'], 'Píšu sám.', null, 'test:own');
+    $reply = Outbound::queued($a, Outbound::send($a, $customer['room'], new ReminderTemplate, InitiatedBy::Reply));
+
+    Outbound::dispatch('2026-11-03 10:02');
+    recordMessageSteps();
+
+    expect(Outbound::message($a, CompanyActions::string($own->data['message_id'] ?? null, 'Zpráva se nezařadila.'))->status)->toBe(OutboundStatus::Sent)
+        ->and(array_map(fn ($step) => $step->result['message_id'] ?? null, Outbound::steps($a)))->toBe([$reply->id]);
 });

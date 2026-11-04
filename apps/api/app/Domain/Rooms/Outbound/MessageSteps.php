@@ -4,6 +4,7 @@ namespace App\Domain\Rooms\Outbound;
 
 use App\Domain\Actions\Actor;
 use App\Domain\Actions\Result;
+use App\Domain\Rooms\AuthorKind;
 use App\Domain\Rooms\RoomMessage;
 use App\Domain\Steps\Actions\RecordStep;
 use App\Domain\Steps\Actions\UpdateStepResult;
@@ -14,7 +15,8 @@ use App\Domain\Steps\Steps;
  * Zprávy parťáka zákazníkovi v deníku (CONTEXT: Krok; ADR 0033: každá zpráva od parťáka je
  * krok s původem): odeslaná zpráva je „udělal“, zpráva, kterou dispečer před odesláním stáhl
  * (strop, přeověření, stáří), „zahodil“. Výsledek kroku nese zprávu, její původ a důvod; text
- * ne. Klíč je odvozený ze zprávy, takže se krok nezapíše dvakrát.
+ * ne. Klíč je odvozený ze zprávy, takže se krok nezapíše dvakrát. Zpráva, kterou řemeslník
+ * napsal sám (#180), krok nemá: parťák ji neudělal.
  *
  * Schválená odpověď (zpráva s návrhem) má jediný krok, ten, který zapsal exekutor návrhu
  * („odpověděl zákazníkovi“); mění se jen jeho stav: odesláno, vráceno, neodešlo (rozhodnutí
@@ -31,6 +33,10 @@ final readonly class MessageSteps
      */
     public function changed(RoomMessage $message, OutboundStatus $status, int $attempt, ?string $reason, string $invocationId): ?Result
     {
+        // Zprávu, kterou řemeslník napsal sám (#180), parťák neudělal: krok deníku nemá.
+        if ($message->author_kind !== AuthorKind::Assistant) {
+            return null;
+        }
         if ($message->proposal_id !== null) {
             return $this->replied($message, $status, $attempt, $reason);
         }

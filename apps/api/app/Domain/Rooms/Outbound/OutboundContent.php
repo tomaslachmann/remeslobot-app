@@ -4,13 +4,15 @@ namespace App\Domain\Rooms\Outbound;
 
 use App\Domain\Actions\Rejection;
 use App\Domain\Company\Persona\AssistantPersona;
+use App\Domain\Rooms\AuthorKind;
 use App\Domain\Rooms\Outbound\Windows\MessageWindow;
 use Carbon\CarbonImmutable;
 
 /**
- * Obsah odchozí zprávy parťáka: šablona z kódu ({@see MessageTemplate}), nebo odpověď
- * schválená řemeslníkem ({@see ApprovedReply}); volný text ne (invariant §1.3). Odchozí zprávy
- * se podle druhu obsahu nevětví, jen se ho ptají.
+ * Obsah odchozí zprávy: od parťáka šablona z kódu ({@see MessageTemplate}), nebo odpověď
+ * schválená řemeslníkem ({@see ApprovedReply}); volný text parťáka ne (invariant §1.3). Jediný
+ * volný text je ten, který řemeslník napsal sám ({@see Tradesman\TradesmanText}, #180).
+ * Odchozí zprávy se podle druhu obsahu nevětví, jen se ho ptají.
  */
 interface OutboundContent
 {
@@ -32,6 +34,12 @@ interface OutboundContent
      * psaně, řekne ji modul hovoru (#45). Psaná odpověď, kterou schválil řemeslník, ne.
      */
     public function partOfConversation(): bool;
+
+    /**
+     * Za koho zpráva mluví (CONTEXT: Zpráva): parťák, nebo řemeslník osobně. Oznámení AI
+     * dostane jen zpráva parťáka (ADR 0033).
+     */
+    public function author(): AuthorKind;
 
     /** Okno zahajovaných zpráv pro tento obsah (jméno modulu {@see MessageWindow}). */
     public function sendWindow(): string;

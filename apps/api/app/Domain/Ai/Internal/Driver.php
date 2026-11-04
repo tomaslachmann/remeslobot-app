@@ -21,9 +21,10 @@ interface Driver extends Named
     public function model(): Model;
 
     /**
-     * Umí model z konfigurace přemýšlení `$thinking` s úsilím `$effort`? Bez přihlašovacích
-     * údajů a bez sítě: kontrolu režimů při startu aplikace (#345) nesmí shodit chybějící klíč,
-     * ten selže až ve volání.
+     * Umí model z konfigurace přemýšlení `$thinking` s úsilím `$effort`? Jen podle ID modelu: bez
+     * přihlašovacích údajů, bez sítě a bez konfigurace, kterou potřebuje až volání (disk obrázků,
+     * limit tokenů). Kontrolu režimů při startu aplikace (#345) nesmí shodit chybějící klíč ani
+     * chybný disk, ty selžou až ve volání.
      *
      * @throws ModelFailed když model kombinaci neumí
      */

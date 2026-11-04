@@ -16,9 +16,16 @@ use App\Domain\Assistant\Tools\TurnTool;
  * Zápisový nástroj registrovaný jen v testu: akce `WriteNote` přes `Actions::run` s klíčem tahu.
  * Text pro model skládá z dat výsledku, takže přehraný výsledek dá stejný text.
  */
-final readonly class NoteTool implements TurnTool
+final class NoteTool implements TurnTool
 {
-    public function __construct(private Actions $actions) {}
+    /**
+     * Režimy nástroje místo výchozích (zákazník a řemeslník); `Turns::registerTestModules()` je vynuluje.
+     *
+     * @var list<AssistantMode>|null
+     */
+    public static ?array $modes = null;
+
+    public function __construct(private readonly Actions $actions) {}
 
     public function name(): string
     {
@@ -47,7 +54,7 @@ final readonly class NoteTool implements TurnTool
 
     public function modes(): array
     {
-        return [AssistantMode::Customer, AssistantMode::Tradesman];
+        return self::$modes ?? [AssistantMode::Customer, AssistantMode::Tradesman];
     }
 
     public function run(ToolCall $call, ToolRun $run): ToolOutcome

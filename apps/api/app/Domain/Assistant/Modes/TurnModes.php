@@ -4,6 +4,7 @@ namespace App\Domain\Assistant\Modes;
 
 use App\Domain\Ai\Model;
 use App\Domain\Ai\ModelFailed;
+use App\Domain\Ai\Thinking;
 use App\Domain\Assistant\AssistantMode;
 use App\Domain\Assistant\AssistantServiceProvider;
 use App\Domain\Rooms\Channels\Channels;
@@ -49,15 +50,24 @@ final class TurnModes extends NamedRegistry
      * neumí, odmítne start aplikace, ne až každý tah (#345): s `AI_MODEL=claude-sonnet-5-5`
      * a režimem bez přemýšlení by jinak každý tah tiše skončil zálohou.
      *
-     * @throws UnsupportedModeSettings režim, jehož nastavení model neumí
+     * Napřed ověří samotnou konfiguraci: adaptivní přemýšlení s výchozím úsilím umí každý model,
+     * takže když selže i to, je chyba v konfiguraci (ovladač, `AI_EFFORT`), ne v režimu.
+     *
+     * @throws UnsupportedModeSettings konfigurace nebo režim, jehož nastavení model neumí
      */
     public function assertSupportedBy(Model $model): void
     {
+        try {
+            $model->assertSupports(Thinking::Adaptive);
+        } catch (ModelFailed $e) {
+            throw UnsupportedModeSettings::ofConfiguration($e);
+        }
+
         foreach ($this->all() as $mode) {
             try {
                 $model->assertSupports($mode->thinking(), $mode->effort());
             } catch (ModelFailed $e) {
-                throw new UnsupportedModeSettings($mode->name(), $e);
+                throw UnsupportedModeSettings::ofMode($mode->name(), $e);
             }
         }
     }

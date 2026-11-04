@@ -2,6 +2,7 @@
 
 namespace App\Domain\Ai;
 
+use App\Domain\Ai\Internal\Driver;
 use App\Domain\Ai\Internal\Drivers;
 use App\Domain\Ai\Internal\Evals\RunEvalsCommand;
 use App\Domain\Ai\Internal\Fake\FakeDriver;
@@ -39,22 +40,17 @@ final class AiServiceProvider extends ServiceProvider
         });
 
         // Ne singleton: konfigurace (a s ní model) se čte při každém získání portu. Adaptér
-        // se sestaví až při volání, chyba konfigurace se tak zaznamená jako selhání volání.
+        // se sestaví až při volání, chybějící klíč se tak zaznamená jako selhání volání.
+        // Neznámý ovladač a neplatné úsilí odmítne už start aplikace: kontrola režimů (#345)
+        // se ptá ovladače na schopnosti modelu a dostane tutéž chybu.
         // Úsilí z konfigurace jde do `Promptu` (ne do adaptéru), aby bylo v záznamu volání.
         $this->app->bind(RecordingModel::class, function (Application $app): RecordingModel {
             $driver = Config::string('ai.driver');
             [$defaultEffort, $invalid] = self::configuredEffort();
 
-            // Neplatné úsilí rozbije každé volání (a zaznamená se), ne sestavení tříd s portem.
-            // Schopnosti modelu ověří ovladač bez klíče (kontrola režimů při startu, #345).
-            $inner = new LazyModel(
-                fn (): Model => $invalid !== null
-                    ? throw ModelFailed::because($invalid->getMessage(), $invalid)
-                    : $app->make(Drivers::class)->get($driver)->model(),
-                fn (Thinking $thinking, ?Effort $effort) => $invalid !== null
-                    ? throw ModelFailed::because($invalid->getMessage(), $invalid)
-                    : $app->make(Drivers::class)->get($driver)->assertSupports($thinking, $effort),
-            );
+            $inner = new LazyModel(fn (): Driver => $invalid !== null
+                ? throw ModelFailed::because($invalid->getMessage(), $invalid)
+                : $app->make(Drivers::class)->get($driver));
 
             return new RecordingModel($inner, provider: $driver, model: Config::string('ai.model'), pricing: $app->make(Pricing::class), defaultEffort: $defaultEffort);
         });
@@ -64,13 +60,6 @@ final class AiServiceProvider extends ServiceProvider
     public function boot(): void
     {
         if ($this->app->runningInConsole()) {
-            // Chybné `AI_EFFORT` nahlásí jednou při startu procesu (worker, příkaz, deploy), ne při
-            // každém HTTP requestu; volání pak selhávají a zaznamenají se (viz `register`).
-            $invalid = self::configuredEffort()[1];
-            if ($invalid !== null) {
-                report($invalid);
-            }
-
             $this->commands([RunEvalsCommand::class]);
         }
 

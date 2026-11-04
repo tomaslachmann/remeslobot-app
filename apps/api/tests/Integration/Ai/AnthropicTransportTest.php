@@ -1,6 +1,5 @@
 <?php
 
-use App\Domain\Ai\AiServiceProvider;
 use App\Domain\Ai\Effort;
 use App\Domain\Ai\Internal\AnthropicMessages\AnthropicTranslator;
 use App\Domain\Ai\Internal\Provider\Images;
@@ -20,7 +19,6 @@ use App\Support\Tenancy\Connections;
 use GuzzleHttp\Psr7\PumpStream;
 use Illuminate\Http\Client\Request;
 use Illuminate\Support\Facades\DB;
-use Illuminate\Support\Facades\Exceptions;
 use Illuminate\Support\Facades\Http;
 use Illuminate\Support\Facades\Storage;
 use Illuminate\Support\Sleep;
@@ -126,15 +124,6 @@ it('úsilí z konfigurace dá do promptu bez vlastního úsilí a zaznamená ho;
         ->and($recorded)->toBe(['high', 'low']);
 });
 
-it('neznámé úsilí v konfiguraci nahlásí jednou při startu procesu v konzoli (worker, příkaz), ale nespadne', function () {
-    config(['ai.effort' => 'nejvic']);
-    Exceptions::fake();
-
-    app()->getProvider(AiServiceProvider::class)?->boot();
-
-    Exceptions::assertReported(fn (InvalidArgumentException $e) => str_contains($e->getMessage(), 'Neznámé úsilí modelu `nejvic`'));
-});
-
 it('dotaz portu na schopnosti počítá s výchozím úsilím z konfigurace', function () {
     config(['ai.effort' => 'xhigh']);
     $model = app(Model::class);
@@ -209,7 +198,7 @@ it('bez API klíče nebo s neznámým ovladačem selže až volání a zaznamen�
     Http::assertNothingSent();
 })->with([
     'bez klíče' => [['ai.anthropic.api_key' => null], 'Chybí Anthropic API klíč (ANTHROPIC_API_KEY).'],
-    'neznámý ovladač' => [['ai.driver' => 'openai'], 'Neznámý ovladač modelu `openai` v config/ai.php.'],
+    'neznámý ovladač' => [['ai.driver' => 'openai'], 'Neznámý ovladač modelu `openai` (AI_DRIVER).'],
 ]);
 
 it('stream čte s explicitním read_timeout z konfigurace', function () {

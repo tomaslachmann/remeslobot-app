@@ -224,7 +224,7 @@ it('každý běh má vlastní firmu: opakovaný případ nevidí data předchoz�
         ->and(DB::connection(Connections::OWNER)->table('companies')->count())->toBe(2);
 });
 
-it('rozpočet zastaví volání uprostřed běhu; nedokončený běh se nepočítá, jeho útrata v reportu je', function () {
+it('rozpočet zastaví volání uprostřed běhu; nedokončený běh se nepočítá, jeho útrata i volání v reportu jsou', function () {
     // Každé volání stojí 200 µUSD; strop 500: tah a zákazník projdou, druhý tah už ne.
     $usage = new Usage(inputTokens: 1000, outputTokens: 200);
     $model = scriptedModel([
@@ -239,9 +239,16 @@ it('rozpočet zastaví volání uprostřed běhu; nedokončený běh se nepočí
         ->assertFailed();
 
     $report = EvalRuns::report($this->reports);
+    $exported = EvalRuns::calls($this->reports)['runs'];
     $summary = File::get($markdown);
     File::delete($markdown);
     expect($report['cases'][0])->toMatchArray(['runs' => 0, 'pass_k' => null])
+        // Volání přerušeného běhu jsou v exportu a report na ně odkazuje.
+        ->and($exported)->toHaveCount(1)
+        ->and($exported[0])->toMatchArray(['case' => 'zakaznik-se-dopta', 'run' => 1, 'counted' => false])
+        ->and(array_column($exported[0]['model_calls'], 'purpose'))->toBe([Prompt::PURPOSE_TURN, Prompt::PURPOSE_EVAL])
+        ->and($exported[0]['model_calls'][0]['response']['content'][0]['text'])->toBe('Ano.')
+        ->and($report['interrupted'])->toBe(['case' => 'zakaznik-se-dopta', 'run' => 1, 'model_call_ids' => array_column($exported[0]['model_calls'], 'id')])
         ->and($report['stopped'])->toContain('utraceno 0.000400 USD')
         ->and($report['spent_microusd'])->toBe(400)
         ->and($report['summary']['cost_microusd'])->toBe(0)

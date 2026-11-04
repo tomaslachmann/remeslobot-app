@@ -119,24 +119,42 @@ final class RunEvalsCommand extends Command
         }
     }
 
+    /**
+     * Report a vedle něj export volání modelu běhů (`*.model-calls.json`): v CI jdou oba do
+     * artefaktu `eval-report` se stejnou retencí. Databáze evalu po běhu v CI zmizí, export
+     * proto nese celý request i response.
+     */
     private function writeReport(SuiteReport $report, string $modelId, string $startedAt, ?int $limit): void
     {
         $dir = Config::string('ai.evals.reports');
         File::ensureDirectoryExists($dir);
-        $file = $dir.'/'.now()->format('Ymd-His').'-'.Str::slug($modelId).'.json';
+        $name = now()->format('Ymd-His').'-'.Str::slug($modelId);
+        [$file, $calls] = ["{$dir}/{$name}.json", "{$name}.model-calls.json"];
 
-        File::put($file, json_encode([
+        File::put($file, self::json([
             'model' => $modelId,
             'driver' => Config::string('ai.driver'),
             'started_at' => $startedAt,
             'repeat' => $report->repeat,
             'max_cost_microusd' => $limit,
             'stopped' => $report->stopped,
+            'interrupted' => $report->interrupted(),
             'spent_microusd' => $report->spentMicroUsd,
+            'model_calls_file' => $calls,
             'summary' => $report->summary(),
             'cases' => $report->cases(),
-        ], JSON_PRETTY_PRINT | JSON_UNESCAPED_UNICODE | JSON_UNESCAPED_SLASHES | JSON_THROW_ON_ERROR)."\n");
+        ]));
+        File::put("{$dir}/{$calls}", self::json(['report' => basename($file), 'model' => $modelId, 'runs' => $report->calls]));
         $this->line("Report: {$file}");
+        $this->line("Volání modelu: {$dir}/{$calls}");
+    }
+
+    /**
+     * @param  array<string, mixed>  $data
+     */
+    private static function json(array $data): string
+    {
+        return json_encode($data, JSON_PRETTY_PRINT | JSON_UNESCAPED_UNICODE | JSON_UNESCAPED_SLASHES | JSON_THROW_ON_ERROR)."\n";
     }
 
     private function appendMarkdown(SuiteReport $report, string $modelId): void

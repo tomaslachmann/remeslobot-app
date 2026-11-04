@@ -6,6 +6,7 @@ use App\Domain\Ai\Canonical\Codec;
 use App\Domain\Ai\Canonical\UnsupportedFormatVersion;
 use App\Domain\Ai\Internal\Recording\ModelCall;
 use Illuminate\Database\Eloquent\ModelNotFoundException;
+use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Log;
 use InvalidArgumentException;
 
@@ -17,6 +18,8 @@ use InvalidArgumentException;
  * by znamenal znovu provedené nástroje), ale selže a tah skončí zálohou podle režimu; admin
  * pohled a export do eval sady ho přeskočí s varováním. Totéž platí pro záznam, který kodek
  * nepřečte kvůli tvaru (porušený invariant bez nové verze formátu, ručně upravený řádek).
+ *
+ * @phpstan-import-type Row from CallOverview
  */
 final class ModelCalls
 {
@@ -53,6 +56,34 @@ final class ModelCalls
         }
 
         return $calls;
+    }
+
+    /**
+     * Přehled záznamů od nejnovějšího napříč firmami, bez obsahu: jen čas, firma, účel, model,
+     * stav, tokeny a útrata (úzká funkce `model_call_overview`, ADR 0038). Obsah se čte
+     * {@see self::stored()} v kontextu firmy záznamu.
+     *
+     * @return list<CallOverview>
+     */
+    public static function overview(?string $purpose = null, ?string $companyId = null, int $limit = 20, ?string $id = null): array
+    {
+        /** @var list<Row> $rows */
+        $rows = DB::select('select * from model_call_overview(?, ?, ?, ?)', [$id, $purpose, $companyId, $limit]);
+
+        return array_map(CallOverview::of(...), $rows);
+    }
+
+    /**
+     * Celý záznam ke čtení ({@see CallRecord::readable()}) pod RLS: jen záznam firmy z
+     * `CompanyContext::run()`, jinak `null`.
+     *
+     * @return array<string, mixed>|null
+     */
+    public static function stored(string $id): ?array
+    {
+        $row = ModelCall::query()->find($id);
+
+        return $row === null ? null : CallRecord::readable($row->getAttributes());
     }
 
     private static function decode(ModelCall $row): RecordedCall

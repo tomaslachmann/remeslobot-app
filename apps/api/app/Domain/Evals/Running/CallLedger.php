@@ -4,6 +4,7 @@ namespace App\Domain\Evals\Running;
 
 use App\Domain\Ai\Calls\CallMeasurement;
 use App\Domain\Ai\Calls\CallMeter;
+use App\Domain\Ai\Calls\CallRecord;
 use App\Domain\Ai\Prompt;
 use App\Domain\Ai\Reply;
 
@@ -99,6 +100,27 @@ final class CallLedger implements CallMeter
     public function calls(): array
     {
         return array_map(fn (array $entry) => $entry[1], $this->run);
+    }
+
+    /**
+     * Záznamy volání běžícího běhu ke čtení ({@see CallRecord::measured()}): celý request
+     * i response, model, tokeny, útrata a id záznamu, bez tajemství.
+     *
+     * @return list<array<string, mixed>>
+     */
+    public function records(): array
+    {
+        return array_map(fn (array $entry) => CallRecord::measured(...$entry), $this->run);
+    }
+
+    /**
+     * Id záznamů volání běžícího běhu v pořadí (`null`, když se záznam zapsat nepovedlo).
+     *
+     * @return list<string|null>
+     */
+    public function recordIds(): array
+    {
+        return array_map(fn (CallMeasurement $call) => $call->recordId, $this->calls());
     }
 
     /**

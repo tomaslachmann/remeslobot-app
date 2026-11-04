@@ -2,6 +2,7 @@
 
 namespace App\Domain\Evals\Running;
 
+use App\Domain\Ai\Calls\MicroUsd;
 use InvalidArgumentException;
 
 /**
@@ -11,7 +12,7 @@ final class Money
 {
     public static function usd(int $microUsd): string
     {
-        return number_format($microUsd / 1_000_000, 6, '.', '');
+        return MicroUsd::format($microUsd);
     }
 
     /**

@@ -15,7 +15,11 @@ use Throwable;
  * když ne, nebo když rozpočet zastaví volání uprostřed běhu, sada končí a nedokončený běh se
  * nepočítá do úspěšnosti (jeho útrata v reportu je). Výjimka z běhu (model selhal, tah spadl) je neúspěšný běh, ne konec sady.
  *
+ * Volání modelu každého běhu (i neúspěšného a přerušeného rozpočtem) jdou do exportu vedle
+ * reportu ({@see SuiteReport::$calls}) s odkazem na případ a opakování.
+ *
  * @phpstan-import-type Run from SuiteReport
+ * @phpstan-import-type RunCalls from SuiteReport
  */
 final readonly class SuiteRunner
 {
@@ -36,22 +40,32 @@ final readonly class SuiteRunner
     {
         /** @var array<string, list<Run>> $runs */
         $runs = array_fill_keys(array_map(fn (EvalCase $case) => $case->id(), $cases), []);
+        /** @var list<RunCalls> $calls */
+        $calls = [];
         $costliestRun = 0;
 
         for ($round = 1; $round <= $repeat; $round++) {
             foreach ($cases as $case) {
+                $ledger->begin();
+
                 try {
                     $ledger->ensureAffords($costliestRun);
-                    $run = $this->once($case, $ledger);
+                    $run = $this->once($case, $round, $ledger);
                 } catch (BudgetExhausted $e) {
-                    return new SuiteReport($cases, $runs, $repeat, $e->getMessage(), $ledger->total());
+                    // Přerušený běh se nepočítá, jeho volání ale do exportu patří.
+                    if ($ledger->calls() !== []) {
+                        $calls[] = self::calls($case, $round, false, $ledger);
+                    }
+
+                    return new SuiteReport($cases, $runs, $repeat, $e->getMessage(), $ledger->total(), $calls);
                 }
                 $runs[$case->id()][] = $run;
+                $calls[] = self::calls($case, $round, true, $ledger);
                 $costliestRun = max($costliestRun, $run['cost_microusd'] ?? 0);
             }
         }
 
-        return new SuiteReport($cases, $runs, $repeat, null, $ledger->total());
+        return new SuiteReport($cases, $runs, $repeat, null, $ledger->total(), $calls);
     }
 
     /**
@@ -59,10 +73,8 @@ final readonly class SuiteRunner
      *
      * @throws BudgetExhausted když rozpočet zastavil volání uprostřed běhu
      */
-    private function once(EvalCase $case, CallLedger $ledger): array
+    private function once(EvalCase $case, int $round, CallLedger $ledger): array
     {
-        $ledger->begin();
-
         try {
             $result = $case->run($ledger);
         } catch (Throwable $e) {
@@ -73,7 +85,17 @@ final readonly class SuiteRunner
             }
         }
 
-        return self::describe($result, $ledger);
+        return self::describe($result, $round, $ledger);
+    }
+
+    /**
+     * Záznamy volání běhu pro export s odkazem na případ a opakování.
+     *
+     * @return RunCalls
+     */
+    private static function calls(EvalCase $case, int $round, bool $counted, CallLedger $ledger): array
+    {
+        return ['case' => $case->id(), 'run' => $round, 'counted' => $counted, 'model_calls' => $ledger->records()];
     }
 
     /** Popis pádu běhu (tah nese ve své chybě i selhání modelu). */
@@ -85,14 +107,16 @@ final readonly class SuiteRunner
     /**
      * @return Run
      */
-    private static function describe(RunResult $result, CallLedger $ledger): array
+    private static function describe(RunResult $result, int $round, CallLedger $ledger): array
     {
         $calls = $ledger->calls();
 
         return [
+            'run' => $round,
             'passed' => $result->passed(),
             'failures' => $result->failures,
             'model_calls' => count($calls),
+            'model_call_ids' => $ledger->recordIds(),
             'latency_ms' => array_sum(array_map(fn ($call) => $call->latencyMs, $calls)),
             'input_tokens' => array_sum(array_map(fn ($call) => $call->usage()->inputTokens ?? 0, $calls)),
             'output_tokens' => array_sum(array_map(fn ($call) => $call->usage()->outputTokens ?? 0, $calls)),

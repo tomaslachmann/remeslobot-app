@@ -11,6 +11,7 @@ use App\Domain\Ai\Internal\Recording\ModelCall;
 use App\Domain\Ai\Internal\Recording\Pricing;
 use App\Domain\Ai\Internal\Recording\RecordingModel;
 use App\Domain\Ai\Internal\Transport\Anthropic\AnthropicDriver;
+use App\Domain\Ai\Internal\Viewing\ModelCallsCommand;
 use Illuminate\Console\Scheduling\Schedule;
 use Illuminate\Contracts\Foundation\Application;
 use Illuminate\Support\Facades\Config;
@@ -18,8 +19,8 @@ use Illuminate\Support\ServiceProvider;
 use InvalidArgumentException;
 
 /**
- * Modul AI: zapojí port {@see Model} podle `config/ai.php`, záznam volání, jeho mazání a měření
- * útraty ({@see CallMeters}, eval sada).
+ * Modul AI: zapojí port {@see Model} podle `config/ai.php`, záznam volání, jeho mazání, prohlížení
+ * (`model:calls`) a měření útraty ({@see CallMeters}, eval sada).
  *
  * @phpstan-import-type PriceList from Pricing
  */
@@ -65,6 +66,10 @@ final class AiServiceProvider extends ServiceProvider
             // Každou hodinu: záznam zmizí nejvýš hodinu po konci retence (ADR 0040).
             $schedule->command('model:prune', ['--model' => [ModelCall::class]])->hourlyAt(10);
         });
+
+        if ($this->app->runningInConsole()) {
+            $this->commands([ModelCallsCommand::class]);
+        }
     }
 
     /**

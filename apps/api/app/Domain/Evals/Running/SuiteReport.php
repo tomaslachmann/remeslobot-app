@@ -15,8 +15,12 @@ use App\Domain\Evals\Cases\EvalCase;
  * Sada prošla, když doběhla celá a každý případ má pass^k. `spentMicroUsd` je útrata celé sady
  * včetně běhu, který přerušil rozpočet (`summary.cost_microusd` sčítá jen započtené běhy).
  *
- * @phpstan-type Run array{passed: bool, failures: list<string>, model_calls: int, latency_ms: int, input_tokens: int, output_tokens: int, cost_microusd: int|null, details: array<string, mixed>}
+ * Volání modelu každého běhu jsou v `calls` (export vedle reportu, `counted: false` = běh, který
+ * přerušil rozpočet); běh v reportu na ně odkazuje opakováním (`run`) a id záznamů (`model_call_ids`).
+ *
+ * @phpstan-type Run array{run: int, passed: bool, failures: list<string>, model_calls: int, model_call_ids: list<string|null>, latency_ms: int, input_tokens: int, output_tokens: int, cost_microusd: int|null, details: array<string, mixed>}
  * @phpstan-type CaseSummary array{id: string, kind: string, runs: int, passed_runs: int, pass_rate: float|null, pass_k: bool|null, cost_microusd: int|null, results: list<Run>}
+ * @phpstan-type RunCalls array{case: string, run: int, counted: bool, model_calls: list<array<string, mixed>>}
  * @phpstan-type Summary array{cases: int, k: int, cases_pass_k: int, pass_k: float|null, runs: int, passed_runs: int, pass_1: float|null, cost_microusd: int|null}
  */
 final readonly class SuiteReport
@@ -26,6 +30,7 @@ final readonly class SuiteReport
      * @param  array<string, list<Run>>  $runs  běhy podle id případu
      * @param  string|null  $stopped  proč sada skončila dřív (rozpočet); `null` = doběhla
      * @param  int|null  $spentMicroUsd  útrata celé sady; `null` = model bez ceníku
+     * @param  list<RunCalls>  $calls  volání modelu po bězích, v pořadí běhů
      */
     public function __construct(
         private array $cases,
@@ -33,7 +38,27 @@ final readonly class SuiteReport
         public int $repeat,
         public ?string $stopped,
         public ?int $spentMicroUsd,
+        public array $calls = [],
     ) {}
+
+    /**
+     * Běh, který přerušil rozpočet, s odkazem na jeho volání; `null`, když žádný není.
+     *
+     * @return array{case: string, run: int, model_call_ids: list<string|null>}|null
+     */
+    public function interrupted(): ?array
+    {
+        foreach ($this->calls as $run) {
+            if (! $run['counted']) {
+                /** @var list<string|null> $ids */
+                $ids = array_column($run['model_calls'], 'id');
+
+                return ['case' => $run['case'], 'run' => $run['run'], 'model_call_ids' => $ids];
+            }
+        }
+
+        return null;
+    }
 
     /**
      * @return list<CaseSummary>

@@ -24,4 +24,15 @@ final readonly class NoCustomerReplyFallback extends FallbackModule
     {
         return true;
     }
+
+    /**
+     * Tah, který řemeslníkovi položil konkrétní otázku (`ask_tradesman`), otázku předání
+     * nepřidá (#345 S3 „otázka z nástroje nahrazuje předání“).
+     *
+     * TODO(#214): s tvrzením `handoff` v `reply_customer` se předání vyřeší celé.
+     */
+    public function questionSuffices(): bool
+    {
+        return true;
+    }
 }

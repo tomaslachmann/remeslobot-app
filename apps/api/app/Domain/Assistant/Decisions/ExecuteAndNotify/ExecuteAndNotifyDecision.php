@@ -8,12 +8,11 @@ use App\Domain\Assistant\Gate\GateVerdict;
 use App\Domain\Assistant\Tools\ToolOutcome;
 use App\Domain\Assistant\Tools\ToolRun;
 use App\Domain\Assistant\Tools\TurnTools;
-use App\Domain\Proposals\Actions\RaiseProposal;
+use App\Domain\Proposals\Actions\RaisedProposal;
 use App\Domain\Proposals\Proposals;
 use App\Domain\Proposals\TurnKey;
 use App\Domain\Proposals\Types\Notice\NoticeType;
 use LogicException;
-use RuntimeException;
 
 /**
  * Proveď a oznam: řemeslník parťákovi oblast povolil, nástroj se provede a řemeslník dostane
@@ -45,20 +44,10 @@ final readonly class ExecuteAndNotifyDecision implements GateDecision
         }
         $deferral = $tool->defer($call, $run) ?? throw new LogicException("Nástroj {$call->name} nemá shrnutí pro zprávu řemeslníkovi.");
         $key = TurnKey::notice($run->idempotencyKey);
-        $result = $this->proposals->raise($run->actor(), new RaiseProposal(
-            type: NoticeType::NAME,
-            subjectType: $deferral->subject->type,
-            subjectId: $deferral->subject->id,
-            payload: ['text' => "Provedeno bez ptaní, oblast je povolená: {$deferral->summary}"],
-            idempotencyKey: $key,
-            turnId: $run->turn->id,
-            toolCallId: $call->id,
-            agentVersion: $run->turn->agentVersion,
-        ));
-        $proposalId = $result->data['proposal_id'] ?? null;
+        $payload = ['text' => "Provedeno bez ptaní, oblast je povolená: {$deferral->summary}"];
+        $result = $this->proposals->raise($run->actor(), $run->proposal($call, NoticeType::NAME, $deferral->subject, $payload, $key));
+        $proposalId = RaisedProposal::require($result, "Zprávu řemeslníkovi o provedení ({$key})");
 
-        return $result->ok() && is_string($proposalId)
-            ? new ToolOutcome($outcome->text, false, $outcome->actionInvocationId, $proposalId)
-            : throw new RuntimeException("Zprávu řemeslníkovi o provedení ({$key}) nešlo založit: {$result->reason}.");
+        return new ToolOutcome($outcome->text, false, $outcome->actionInvocationId, $proposalId);
     }
 }

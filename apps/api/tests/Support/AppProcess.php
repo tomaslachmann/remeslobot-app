@@ -24,21 +24,29 @@ final class AppProcess
         'APP_ENV' => 'testing', 'DB_URL' => '', 'DB_OWNER_URL' => '', 'DB_RETENTION_URL' => '',
     ];
 
-    private const BOOTSTRAP = <<<'PHP'
+    private const LOAD = <<<'PHP'
         require 'vendor/autoload.php';
         $app = require 'bootstrap/app.php';
+
+        PHP;
+
+    private const BOOT = <<<'PHP'
         $app->make(Illuminate\Contracts\Console\Kernel::class)->bootstrap();
 
         PHP;
 
     /**
+     * `$beforeBoot` běží nad vytvořenou, ještě nezavedenou aplikací v `$app` (háky před startem
+     * poskytovatelů, třeba registrace modulu jen pro test).
+     *
      * @param  list<string>  $args
      * @param  array<string, string>  $env
      */
-    public static function start(string $script, array $args = [], array $env = []): Process
+    public static function start(string $script, array $args = [], array $env = [], string $beforeBoot = ''): Process
     {
         $database = ['DB_DATABASE' => DB::connection(Connections::APP)->getDatabaseName()];
-        $process = new Process([PHP_BINARY, '-r', self::BOOTSTRAP.$script, ...$args], base_path(), $env + $database + self::ENV);
+        $code = self::LOAD.$beforeBoot.self::BOOT.$script;
+        $process = new Process([PHP_BINARY, '-r', $code, ...$args], base_path(), $env + $database + self::ENV);
         $process->start();
 
         return $process;
@@ -50,9 +58,9 @@ final class AppProcess
      * @param  list<string>  $args
      * @param  array<string, string>  $env
      */
-    public static function run(string $script, array $args = [], array $env = []): Process
+    public static function run(string $script, array $args = [], array $env = [], string $beforeBoot = ''): Process
     {
-        $process = self::start($script, $args, $env);
+        $process = self::start($script, $args, $env, $beforeBoot);
         try {
             $process->wait();
         } catch (ProcessSignaledException) {

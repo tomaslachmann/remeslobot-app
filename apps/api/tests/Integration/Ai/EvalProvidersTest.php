@@ -18,7 +18,8 @@ it('eval Azure volá nasazení přes Responses překladač a ověřuje jej klí�
     Http::fake(['https://example.openai.azure.com/openai/v1/responses' => Http::response(RecordedTransport::read('openai-responses', 'text'), 200, ['Content-Type' => 'text/event-stream'])]);
     $reply = app(Model::class)->reply(new Prompt('', [Message::user('Ahoj')], Prompt::PURPOSE_EVAL, thinking: Thinking::Off));
     expect($reply->text())->not->toBe('')
-        ->and(ModelCallRecords::all()->sole()->provider)->toBe('azure');
+        ->and(ModelCallRecords::all()->sole()->provider)->toBe('azure')
+        ->and(ModelCallRecords::all()->sole()->cost_microusd)->toBe(12);
     Http::assertSent(fn (Request $request) => $request->hasHeader('api-key', 'test-key') && $request->data()['model'] === 'luna-eu' && $request->data()['stream'] === true);
 });
 
@@ -28,7 +29,8 @@ it('eval Mistral používá výhradně EU endpoint a Chat Completions překlada�
     Http::fake(['https://api.eu.mistral.ai/v1/chat/completions' => Http::response($stream, 200, ['Content-Type' => 'text/event-stream'])]);
     $reply = app(Model::class)->reply(new Prompt('', [Message::user('Ahoj')], Prompt::PURPOSE_EVAL, thinking: Thinking::Off));
     expect($reply->text())->toBe('Ahoj')
-        ->and(ModelCallRecords::all()->sole()->provider)->toBe('mistral');
+        ->and(ModelCallRecords::all()->sole()->provider)->toBe('mistral')
+        ->and(ModelCallRecords::all()->sole()->cost_microusd)->toBe(7);
     Http::assertSent(fn (Request $request) => $request->hasHeader('Authorization', 'Bearer test-key') && $request->data()['model'] === 'mistral-small-2603' && $request->data()['reasoning_effort'] === 'none');
 });
 

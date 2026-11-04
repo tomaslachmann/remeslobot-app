@@ -29,7 +29,7 @@ it('čas člena patří jeho členství ve stejné firmě, jiná firma ho nevid�
     'nepřítomnost' => ['absences', ['state' => 'active', 'during' => '[2026-11-02,2026-11-07)']],
 ]);
 
-it('databáze odmítne neplatný interval člena', function (string $table, array $data) {
+it('databáze odmítne neplatné obsazení nebo nepřítomnost člena', function (string $table, array $data) {
     [$company] = Firmy::dve();
     $user = Firmy::user();
     $membership = Firmy::clen($company, $user);
@@ -38,6 +38,10 @@ it('databáze odmítne neplatný interval člena', function (string $table, arra
     expect(fn () => app(Actions::class)->run(Actor::system($company->id), new VlozRadek($table, $record)))
         ->toThrow(QueryException::class, 'check constraint');
 })->with([
+    'nepřítomnost do nekonečna' => ['absences', ['state' => 'active', 'during' => '[2026-11-02,infinity)']],
+    'nepřítomnost od minus nekonečna' => ['absences', ['state' => 'active', 'during' => '[-infinity,2026-11-07)']],
+    'obsazení do nekonečna' => ['busy_times', ['source' => 'said', 'during' => '[2026-11-02 08:00:00+00,infinity)']],
+    'obsazení od minus nekonečna' => ['busy_times', ['source' => 'said', 'during' => '[-infinity,2026-11-02 09:00:00+00)']],
     'obsazení bez konce' => ['busy_times', ['source' => 'said', 'during' => '[2026-11-02 08:00:00+00,)']],
     'obsazení bez začátku' => ['busy_times', ['source' => 'said', 'during' => '(,2026-11-02 09:00:00+00)']],
     'obsazení s otevřeným začátkem' => ['busy_times', ['source' => 'said', 'during' => '(2026-11-02 08:00:00+00,2026-11-02 09:00:00+00)']],

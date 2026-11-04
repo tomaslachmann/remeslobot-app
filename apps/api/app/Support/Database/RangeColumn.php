@@ -16,8 +16,18 @@ final class RangeColumn
         $grammar = DB::getQueryGrammar();
         $tableName = $grammar->wrapTable($table);
         $columnName = $grammar->wrap($column);
-        $constraint = $grammar->wrap("{$table}_{$column}_check");
         DB::statement("alter table {$tableName} add column {$columnName} {$type} not null");
-        DB::statement("alter table {$tableName} add constraint {$constraint} check (not isempty({$columnName}) and not lower_inf({$columnName}) and not upper_inf({$columnName}) and lower_inc({$columnName}) and not upper_inc({$columnName}))");
+        self::addBoundedCheck($table, $column);
+    }
+
+    /** Přidá stejnou kontrolu k existujícímu sloupci NOT NULL. */
+    public static function addBoundedCheck(string $table, string $column): void
+    {
+        $grammar = DB::getQueryGrammar();
+        $tableName = $grammar->wrapTable($table);
+        $columnName = $grammar->wrap($column);
+        $constraint = $grammar->wrap("{$table}_{$column}_check");
+        // lower_inc vyloučí prázdný interval i chybějící začátek; upper_inf je nutné kvůli NULL v CHECKu.
+        DB::statement("alter table {$tableName} add constraint {$constraint} check (lower_inc({$columnName}) and not upper_inc({$columnName}) and not upper_inf({$columnName}) and isfinite(lower({$columnName})) and isfinite(upper({$columnName})))");
     }
 }

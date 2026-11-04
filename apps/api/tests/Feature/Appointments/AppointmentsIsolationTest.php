@@ -113,3 +113,18 @@ it('databáze odmítne termín se zakázkou nebo pracovníkem jiné firmy a čá
     ]))->toThrow(QueryException::class, 'foreign key')
         ->and(CompanyContext::run($a->company->id, fn () => DB::table('appointment_days')->count()))->toBe(0);
 });
+
+it('databáze odmítne část termínu s nekonečnou mezí', function (string $during) {
+    $scene = Appointments::scene();
+    $id = $scene->held($scene->tradesman(), Appointments::slot('2026-11-11 09:00'));
+    $record = [
+        'id' => (string) Str::uuid7(), 'company_id' => $scene->company->id,
+        'appointment_id' => $id, 'worker_user_id' => $scene->workerId,
+        'local_date' => '2026-11-11', 'state' => 'awaiting_customer', 'during' => $during,
+    ];
+    expect(fn () => CompanyActions::run($scene->company, new VlozRadek('appointment_days', $record), actor: Actor::system($scene->company->id)))
+        ->toThrow(QueryException::class, 'appointment_days_during_check');
+})->with([
+    'do nekonečna' => ['[2026-11-11 08:00:00+00,infinity)'],
+    'od minus nekonečna' => ['[-infinity,2026-11-11 08:00:00+00)'],
+]);

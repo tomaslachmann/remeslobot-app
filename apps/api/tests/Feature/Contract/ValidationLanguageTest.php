@@ -115,30 +115,47 @@ it('číslo, datum ani jméno jiného pole se v textu s ničím neshoduje', func
     // Dosazená hodnota stojí sama za spojovacím slovem našich šablon, ne za předložkou ani před
     // podstatným jménem („aspoň :min položek“), takže text platí pro 1, 3 i 5 i pro jméno pole
     // libovolného rodu (#378, #388). Test hlídá stavbu šablon v datech, ne češtinu (ADR 0041):
-    // před zástupným symbolem je spojovací slovo, za ním konec věty nebo další spojovací slovo.
+    // před zástupným symbolem je mezera a spojovací slovo, za ním konec věty nebo mezera
+    // a další spojovací slovo.
     $connectors = ['než', 'jako', 'od', 'do', 'přesně', 'hodnotu', 'násobkem'];
-    $placeholders = [':date', ':value', ':min', ':max', ':size', ':digits'];
+    // Regex hledá jen naše zástupné symboly (identifikátory jako `:min`), ne česká slova, takže
+    // ADR 0041 neporušuje. Symbol najde i slepený s nezlomitelnou mezerou, pomlčkou či závorkou.
+    $token = '/:[a-z_]+/';
+    // Symboly bere z toho, co dosazuje Laravel (#378). Vynechané jsou jen symboly níž; nový symbol
+    // frameworku test shodí, dokud ho někdo nezařadí mezi hlídané (kontrola na konci), nebo sem.
+    $excluded = [
+        ':attribute', // jméno tohoto pole stojí za slovem „Pole“
+        ':values', ':other', // jméno jiného pole nebo výčet hlídá test se slovem „pole“ (#367)
+        ':format', ':encoding', // tvar a kódování nejsou číslo, stojí za „tvar“ a „kódování“
+        ':decimal', // může to být rozsah „1-4“; hlídá ho přesný text v testu čísel 1, 3 i 5
+    ];
+    $english = Arr::dot(require base_path('vendor/laravel/framework/src/Illuminate/Translation/lang/en/validation.php'));
+    preg_match_all($token, implode("\n", array_filter($english, is_string(...))), $framework);
+    $placeholders = array_values(array_diff(array_unique($framework[0]), $excluded));
     $lines = Arr::dot(Arr::except(require lang_path('cs/validation.php'), ['attributes']));
 
     $checked = [];
     $misplaced = [];
     foreach ($lines as $key => $line) {
-        $words = explode(' ', $line);
-        foreach ($words as $i => $word) {
-            $placeholder = rtrim($word, '.,');
+        preg_match_all($token, $line, $found, PREG_OFFSET_CAPTURE);
+        foreach ($found[0] as [$placeholder, $offset]) {
             if (! in_array($placeholder, $placeholders, true)) {
                 continue;
             }
             $checked[] = $key;
-            $before = in_array($words[$i - 1] ?? '', $connectors, true);
-            $after = $placeholder !== $word || in_array($words[$i + 1] ?? '', $connectors, true);
+            $head = substr($line, 0, $offset);
+            $tail = substr($line, $offset + strlen($placeholder));
+            $before = str_ends_with($head, ' ') && in_array(Str::afterLast(substr($head, 0, -1), ' '), $connectors, true);
+            $after = in_array(substr($tail, 0, 1), ['.', ','], true)
+                || (str_starts_with($tail, ' ') && in_array(Str::before(substr($tail, 1), ' '), $connectors, true));
             if (! $before || ! $after) {
                 $misplaced[$key] = $line;
             }
         }
     }
 
-    expect($checked)->toContain('after', 'date_equals', 'between.string', 'size.array', 'digits', 'min_digits', 'gt.string', 'lte.file', 'max.numeric')
+    expect($placeholders)->toEqualCanonicalizing([':date', ':value', ':min', ':max', ':size', ':digits'])
+        ->and($checked)->toContain('after', 'date_equals', 'between.string', 'size.array', 'digits', 'min_digits', 'gt.string', 'lte.file', 'max.numeric')
         ->and($misplaced)->toBe([]);
 });
 

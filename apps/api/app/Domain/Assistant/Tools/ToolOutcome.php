@@ -30,4 +30,17 @@ final readonly class ToolOutcome
     {
         return new self($text, ! $result->ok(), $result->invocationId);
     }
+
+    /**
+     * Výsledek založení návrhu (`RaiseProposal`): `$raised` s odkazem na návrh, když vznikl, jinak
+     * chyba „`$failed`: důvod“. Sdílí ho každé místo, kde z volání nástroje vzniká návrh.
+     */
+    public static function ofProposal(Result $result, string $raised, string $failed): self
+    {
+        $proposalId = $result->data['proposal_id'] ?? null;
+
+        return $result->ok() && is_string($proposalId)
+            ? new self($raised, actionInvocationId: $result->invocationId, proposalId: $proposalId)
+            : self::fromAction($result, "{$failed}: {$result->reason}");
+    }
 }

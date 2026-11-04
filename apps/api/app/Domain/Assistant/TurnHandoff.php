@@ -79,10 +79,11 @@ final readonly class TurnHandoff
      */
     private function raise(AssistantTurn $turn, string $key, array $handoff): string
     {
+        $subject = $this->subjects->proposalSubjectOf($turn);
         $result = $this->proposals->raise(Actor::assistant($turn->companyId), new RaiseProposal(
             type: QuestionType::NAME,
-            subjectType: $this->subjects->get($turn->subjectType)->proposalSubject(),
-            subjectId: $turn->subjectId,
+            subjectType: $subject->type,
+            subjectId: $subject->id,
             payload: ['kind' => HandoffContent::NAME, ...$handoff],
             idempotencyKey: $key,
             turnId: $turn->id,

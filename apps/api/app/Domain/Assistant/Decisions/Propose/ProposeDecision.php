@@ -50,10 +50,7 @@ final readonly class ProposeDecision implements GateDecision
             toolCallId: $call->id,
             agentVersion: $run->turn->agentVersion,
         ));
-        $proposalId = $result->data['proposal_id'] ?? null;
 
-        return $result->ok() && is_string($proposalId)
-            ? new ToolOutcome(self::PENDING, actionInvocationId: $result->invocationId, proposalId: $proposalId)
-            : ToolOutcome::fromAction($result, "Návrh nešel založit: {$result->reason}");
+        return ToolOutcome::ofProposal($result, self::PENDING, 'Návrh nešel založit');
     }
 }

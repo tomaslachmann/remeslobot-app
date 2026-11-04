@@ -24,4 +24,15 @@ final readonly class NoCustomerReplyFallback extends FallbackModule
     {
         return true;
     }
+
+    /**
+     * Tah, který řemeslníkovi položil konkrétní otázku (`ask_tradesman`), druhou otázku předání
+     * nepřidá (rozhodnutí manažera k #379 S3).
+     *
+     * TODO(#214): s tvrzením `handoff` v `reply_customer` se předání vyřeší celé.
+     */
+    public function questionSuffices(): bool
+    {
+        return true;
+    }
 }

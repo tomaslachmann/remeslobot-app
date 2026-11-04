@@ -4,7 +4,9 @@ use App\Domain\Ai\FakeModel;
 use App\Domain\Ai\Message;
 use App\Domain\Ai\Reply;
 use App\Domain\Ai\ToolResult;
+use App\Domain\Assistant\Gate\ToolInput\ToolInputStep;
 use App\Domain\Assistant\Tools\AskTradesman\AskTradesmanTool;
+use App\Domain\Assistant\TurnFailed;
 use App\Domain\Company\Company;
 use App\Domain\Proposals\Subjects\Room\RoomSubject;
 use App\Support\Tenancy\CompanyContext;
@@ -15,13 +17,28 @@ use Tests\Support\Firmy;
 use Tests\Support\Rooms;
 
 /*
- * `ask_tradesman(question, options)` (#345, návrh §2.3): z volání v tahu vznikne otázka větou
- * parťáka k subjektu tahu. Subjekt dává tah, ne argument modelu; neplatný vstup se nepoloží.
+ * `ask_tradesman(question, options)` (#345, návrh §1.4): z volání v tahu vznikne otázka větou
+ * parťáka k subjektu tahu. Subjekt dává tah, ne argument modelu; neplatný nebo příliš velký vstup
+ * se nepoloží. Řemeslník dostane za tah zákazníka jednu otázku (rozhodnutí k #379 S3) a obnovený
+ * tah ji nezdvojí.
  */
 
 uses(CistaDatabaze::class);
 
 beforeEach(fn () => Turns::registerTestModules());
+
+afterEach(fn () => Turns::repairInserts());
+
+/**
+ * Všechny otázky řemeslníkovi (i předání) jako druh obsahu.
+ *
+ * @return list<string>
+ */
+function questionKinds(Company $company): array
+{
+    return CompanyContext::run($company->id, fn () => DB::table('proposals')->where('type', 'question')->orderBy('created_at')->pluck('payload')
+        ->map(fn (string $payload) => json_decode($payload, true)['kind'])->all());
+}
 
 /**
  * Otázky větou parťáka (ne předání) s odkazy na tah a volání.
@@ -60,6 +77,8 @@ it('otázka z tahu zákazníka čeká na řemeslníka s možnostmi, tahem, volá
         'agent_version' => $turn->agent_version,
     ]])
         ->and($model->prompts()[1]->messages[2])->toEqual(Message::toolResults(new ToolResult('call_ask', AskTradesmanTool::ASKED)))
+        // Instruktivní výsledek (návrh §1.3): model nesmí slíbit, co závisí na odpovědi.
+        ->and(AskTradesmanTool::ASKED)->toBe('Otázka čeká na řemeslníka. Odpověď zatím nemáš; nic, co na ní závisí, neslibuj.')
         ->and(Turns::steps($a))->toContain('gate_decision:execute');
 });
 
@@ -99,4 +118,68 @@ it('otázka, kterou návrh odmítne, se nepoloží a model dostane důvod', func
 
     expect(askedQuestions($a))->toBe([])
         ->and(json_encode($model->prompts()[1]->messages[2], JSON_UNESCAPED_UNICODE))->toContain('Otázku nešlo položit: Pole options se opakuje.');
+});
+
+it('otázka a možnosti na mezi schématu se položí', function () {
+    $a = Firmy::vytvor('Hájek instalatérství');
+    $options = array_map(fn (int $i) => str_repeat((string) $i, AskTradesmanTool::MAX_OPTION_LENGTH), range(1, AskTradesmanTool::MAX_OPTIONS));
+
+    askTurn($a, ['question' => str_repeat('ř', AskTradesmanTool::MAX_QUESTION_LENGTH), 'options' => $options]);
+
+    expect(askedQuestions($a))->toHaveCount(1)
+        ->and(askedQuestions($a)[0]['payload']['options'])->toBe($options);
+});
+
+it('příliš dlouhá otázka, moc možností nebo dlouhá možnost se nepoloží a model dostane porušení schématu', function (array $input, string $path) {
+    $a = Firmy::vytvor('Hájek instalatérství');
+
+    [, $model] = askTurn($a, $input);
+    $result = $model->prompts()[1]->messages[2]->content[0];
+
+    expect(askedQuestions($a))->toBe([])
+        ->and($result->isError)->toBeTrue()
+        ->and($result->content)->toStartWith(ToolInputStep::INVALID_INPUT." {$path}: ");
+})->with([
+    'otázka nad 500 znaků' => [['question' => str_repeat('ř', AskTradesmanTool::MAX_QUESTION_LENGTH + 1)], '/question'],
+    'víc než 6 možností' => [['question' => 'Kdy?', 'options' => array_map('strval', range(1, AskTradesmanTool::MAX_OPTIONS + 1))], '/options'],
+    'možnost nad 80 znaků' => [['question' => 'Kdy?', 'options' => ['Ano', str_repeat('x', AskTradesmanTool::MAX_OPTION_LENGTH + 1)]], '/options/1'],
+]);
+
+it('jedna otázka řemeslníkovi za tah zákazníka: po ask_tradesman záloha předání otázku nepřidá, zákazník šablonu dostane', function () {
+    $a = Firmy::vytvor('Hájek instalatérství');
+
+    [$room] = askTurn($a, ['question' => 'Můžu zákazníkovi nabídnout čtvrtek?']);
+
+    // TODO(#214): s tvrzením `handoff` v `reply_customer` se předání vyřeší celé.
+    expect(questionKinds($a))->toBe(['text'])
+        ->and(Turns::handoffs($a))->toBe([])
+        ->and(array_column(Turns::outbound($a, $room), 'body'))->toHaveCount(1)
+        ->and(Turns::outbound($a, $room)[0]['body'])->toEndWith('Tohle vám řekne řemeslník sám, napíšu mu to.')
+        ->and(Turns::all($a)[0]->state)->toBe('done');
+});
+
+it('tah, ve kterém otázka nevznikla, dostane předání jako dřív', function () {
+    $a = Firmy::vytvor('Hájek instalatérství');
+
+    askTurn($a, ['options' => ['Ano', 'Ne']]);
+
+    expect(questionKinds($a))->toBe(['handoff']);
+});
+
+it('obnovený tah otázku nezdvojí: pád po položení otázky a před výsledkem nástroje, nový běh, pořád jedna otázka', function () {
+    $a = Firmy::vytvor('Hájek instalatérství');
+    $room = (string) Rooms::sms($a, '+420777123456', 'Můžete ve čtvrtek?')->roomId;
+    FakeModel::swap([Reply::withToolCall(AskTradesmanTool::NAME, ['question' => 'Můžu nabídnout čtvrtek?'], id: 'call_ask'), Reply::withText('Zeptám se.')]);
+    Turns::breakInserts('assistant_turn_steps', 'tool_result');
+
+    expect(fn () => Turns::run($a, $room))->toThrow(TurnFailed::class);
+    expect(questionKinds($a))->toBe(['text'])
+        ->and(Turns::steps($a))->toBe(['model_reply', 'gate_decision:execute']);
+
+    Turns::repairInserts();
+    Turns::run($a, $room);
+
+    expect(questionKinds($a))->toBe(['text'])
+        ->and(Turns::steps($a))->toBe(['model_reply', 'gate_decision:execute', 'tool_result', 'model_reply'])
+        ->and(Turns::all($a)[0]->state)->toBe('done');
 });

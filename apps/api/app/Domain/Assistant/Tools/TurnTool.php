@@ -15,6 +15,10 @@ use App\Support\Registry\Named;
  * s aktérem parťáka (ADR 0041). Modul v podsložce `Tools/<Nástroj>` registrovaný pod
  * {@see AssistantServiceProvider::TOOLS}; katalog v1 přinese #104. Jádro tahu se podle nástroje
  * nevětví a nerozlišuje čtecí a zápisové: obnovu po pádu řeší nástroj sám (viz {@see run()}).
+ *
+ * Katalog je singleton sestavený už při startu aplikace a žije celý běh workeru: nástroj v
+ * konstruktoru nedostane scoped službu (svátky, kontext logu …), resolvuje ji až v {@see run()}
+ * (review #379 S7, hlídá `TurnToolsGraphTest`).
  */
 interface TurnTool extends Named
 {

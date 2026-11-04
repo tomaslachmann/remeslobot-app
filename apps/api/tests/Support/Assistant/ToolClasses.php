@@ -13,7 +13,8 @@ use App\Domain\Proposals\Actions\RaiseProposal;
 
 /**
  * Třída nástroje odvozená z typu, který nástroj bráně deklaruje (návrh §2.1, ADR 0041: ručně se
- * neuvádí): čtení (typ není akce), otázka nebo návrh řemeslníkovi (`RaiseProposal`), peníze
+ * neuvádí): čtení (typ není akce), otázka řemeslníkovi (`ask`, `RaiseProposal`, návrh §1.4;
+ * `ask_tradesman` je tahle třída, ne `write_internal`, rozhodnutí manažera k #379 S5), peníze
  * a nevratné (`RequiresSignature`), co zákazník nikdy nesmí (třídy `customer_never`,
  * `always_confirm`), zápis bez dopadu ven (akce jen třídy `free`) a ostatní úkony vůči zákazníkovi
  * (na povolení: termíny, zakázky, zprávy).

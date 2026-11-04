@@ -6,35 +6,52 @@ use App\Domain\Ai\Tool;
 use App\Domain\Ai\ToolCall;
 use App\Domain\Assistant\AssistantMode;
 use App\Domain\Assistant\AssistantTurn;
-use App\Domain\Assistant\Subjects\TurnSubjects;
 use App\Domain\Assistant\Tools\Deferral;
 use App\Domain\Assistant\Tools\ToolOutcome;
 use App\Domain\Assistant\Tools\ToolRun;
+use App\Domain\Assistant\Tools\TurnQuestion;
 use App\Domain\Assistant\Tools\TurnTool;
 use App\Domain\Proposals\Actions\RaiseProposal;
-use App\Domain\Proposals\Proposals;
 use App\Domain\Proposals\Types\Question\Contents\Text\TextContent;
-use App\Domain\Proposals\Types\Question\QuestionType;
 
 /**
- * Otázka řemeslníkovi `ask_tradesman(question, options)` (návrh §2.3, #345, #226): z volání vznikne
- * otázka větou parťáka (`{"kind": "text", "text", "options"?}`) k subjektu tahu. Subjekt dává režim
- * tahu (`subjectId`), nikdy argument modelu. Otázka sama nic neslibuje zákazníkovi ani nemění
- * data mimo návrhy, proto je volná ve všech režimech, kde ji návrh má (řemeslník, zákazník,
- * telefon, Hlídač). Návrh nese klíč volání, takže obnovený tah druhou otázku nepoloží.
+ * Otázka řemeslníkovi `ask_tradesman(question, options)` (návrh §1.4, #345, #226): z volání vznikne
+ * otázka větou parťáka (`{"kind": "text", "text", "options"?}`) k subjektu tahu přes
+ * {@see TurnQuestion}. Subjekt dává tah, nikdy argument modelu.
+ *
+ * Třída nástroje je „otázka řemeslníkovi“ z §1.4, ne `write_internal` (rozhodnutí manažera k #379
+ * S5): otázka nic neslibuje zákazníkovi ani nemění data mimo návrhy, proto je ve všech režimech,
+ * kde ji návrh má (řemeslník, zákazník, telefon, Hlídač). V zákaznických režimech zákazník dostane
+ * „ozvu se“; kritérium „jediný `write_internal`: `note_from_customer`“ platí dál.
+ *
+ * Meze vstupu (review #379 S2): obsah otázky v zákaznických režimech řídí i zákazník, takže délku
+ * a počet hlídá schéma. Otázka je jedna věta na displeji telefonu (≤ 500 znaků), možnosti jsou
+ * tlačítka odpovědi (≤ 6, aby se vešly na obrazovku bez posouvání, každá ≤ 80 znaků, nejvýš dva
+ * řádky tlačítka). Schéma není strict, takže meze ověří brána (krok `tool_input`) a do rozpočtu
+ * strict schémat se nepočítají.
+ *
+ * TODO(#217): případ v eval sadě (trajektorie volání `ask_tradesman`), až runner trajektorie umí.
+ * TODO(#226): pojistka proti opakování téže otázky (`group_key`) v kódu, ne v modelu.
  */
 final readonly class AskTradesmanTool implements TurnTool
 {
     public const string NAME = 'ask_tradesman';
 
-    private const string SCHEMA = '{"type":"object","properties":{"question":{"type":"string","description":"Otázka pro řemeslníka, jednou větou."},"options":{"type":"array","items":{"type":"string"},"description":"Možné odpovědi, ze kterých řemeslník vybere; řemeslník smí odpovědět i vlastními slovy."}},"required":["question"]}';
+    public const int MAX_QUESTION_LENGTH = 500;
 
-    public const string ASKED = 'Otázka čeká na řemeslníka. Nic dalšího se neprovedlo.';
+    public const int MAX_OPTIONS = 6;
 
-    public function __construct(
-        private Proposals $proposals,
-        private TurnSubjects $subjects,
-    ) {}
+    public const int MAX_OPTION_LENGTH = 80;
+
+    private const string SCHEMA = '{"type":"object","properties":{'
+        .'"question":{"type":"string","maxLength":'.self::MAX_QUESTION_LENGTH.',"description":"Otázka pro řemeslníka, jednou větou."},'
+        .'"options":{"type":"array","maxItems":'.self::MAX_OPTIONS.',"items":{"type":"string","maxLength":'.self::MAX_OPTION_LENGTH.'},"description":"Možné odpovědi, ze kterých řemeslník vybere; řemeslník smí odpovědět i vlastními slovy."}'
+        .'},"required":["question"]}';
+
+    /** Instruktivní výsledek pro model (návrh §1.3): odpověď nemá, nic na ní závislé neslibuje. */
+    public const string ASKED = 'Otázka čeká na řemeslníka. Odpověď zatím nemáš; nic, co na ní závisí, neslibuj.';
+
+    public function __construct(private TurnQuestion $question) {}
 
     public function name(): string
     {
@@ -68,34 +85,9 @@ final readonly class AskTradesmanTool implements TurnTool
 
     public function run(ToolCall $call, ToolRun $run): ToolOutcome
     {
-        $turn = $run->turn;
-        $result = $this->proposals->raise($run->actor(), new RaiseProposal(
-            type: QuestionType::NAME,
-            subjectType: $this->subjects->get($turn->subjectType)->proposalSubject(),
-            subjectId: $turn->subjectId,
-            payload: $this->content($call->input),
-            idempotencyKey: $run->idempotencyKey,
-            turnId: $turn->id,
-            toolCallId: $call->id,
-            agentVersion: $turn->agentVersion,
-        ));
-        $proposalId = $result->data['proposal_id'] ?? null;
+        $options = $call->input['options'] ?? [];
+        $content = ['kind' => TextContent::NAME, 'text' => $call->input['question'] ?? null, ...($options === [] ? [] : ['options' => $options])];
 
-        return $result->ok() && is_string($proposalId)
-            ? new ToolOutcome(self::ASKED, actionInvocationId: $result->invocationId, proposalId: $proposalId)
-            : ToolOutcome::fromAction($result, "Otázku nešlo položit: {$result->reason}");
-    }
-
-    /**
-     * Obsah otázky z ověřeného vstupu; prázdný seznam možností je jako žádné možnosti.
-     *
-     * @param  array<string, mixed>  $input
-     * @return array<string, mixed>
-     */
-    private function content(array $input): array
-    {
-        $options = $input['options'] ?? [];
-
-        return ['kind' => TextContent::NAME, 'text' => $input['question'] ?? null, ...($options === [] ? [] : ['options' => $options])];
+        return $this->question->ask($call, $run, $content, self::ASKED);
     }
 }

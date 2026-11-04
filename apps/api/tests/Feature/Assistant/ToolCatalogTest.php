@@ -3,6 +3,7 @@
 use App\Domain\Assistant\AssistantMode;
 use App\Domain\Assistant\Modes\TurnMode;
 use App\Domain\Assistant\Modes\TurnModes;
+use App\Domain\Assistant\Tools\AskTradesman\AskTradesmanTool;
 use App\Domain\Assistant\Tools\TurnTool;
 use App\Domain\Assistant\Tools\TurnTools;
 use Tests\Support\Assistant\LookupTool;
@@ -43,8 +44,10 @@ it('strop volání a paralelní volání registrovaných režimů: zákazník 5 
 
 /**
  * Seznam nástrojů každého režimu (#345, #212); nový nástroj nebo režim se tu připíše vědomě.
- * Zbytek katalogu v1 (`hold_survey`, `propose_*`, `note_from_customer`, čtecí nástroje subjektu)
- * čeká na rozhodnutí zakladatele v #345.
+ * Zbytek katalogu v1 přijde v dalším PR #345 podle rozhodnutí G1–G5: nástroj podržení termínu
+ * (G1, G2), `note_from_customer` (G3) a čtecí nástroje subjektu. Samostatný `propose_*` v1 nemá
+ * (G4): návrh vzniká rozhodnutím brány „navrhni“, explicitní `propose_*` přijdou s doménami
+ * (#226, #284/#261, #48).
  */
 const MODE_TOOLS = [
     'tradesman' => ['ask_tradesman'],
@@ -76,6 +79,11 @@ it('katalog, jehož strict schémata se do rozpočtu režimu nevejdou, je chyba 
 
 it('režimy zákazníka mají jen čtení, otázky a úkony vůči zákazníkovi; zápis bez dopadu ven jen note_from_customer', function () {
     expect(ToolClasses::customerViolations(app(TurnTools::class)))->toBe([]);
+});
+
+it('ask_tradesman je třída otázka řemeslníkovi (návrh §1.4), ne zápis bez dopadu ven', function () {
+    // Rozhodnutí manažera k #379 S5: kritérium „jediný write_internal: note_from_customer“ platí dál.
+    expect(ToolClasses::of(app(TurnTools::class)->get(AskTradesmanTool::NAME)->riskType()))->toBe('ask');
 });
 
 it('test allowlistu režimů zákazníka umí selhat: zápis bez dopadu ven a ceník neprojdou, čtení a závazek ano', function () {

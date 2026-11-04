@@ -20,4 +20,10 @@ interface TurnFallback extends Named
 
     /** Dostane zákazník od režimu zprávu (šablonu předání)? Bez vstupů není komu psát. */
     public function tellsCustomer(): bool;
+
+    /**
+     * Stačí řemeslníkovi otázka, kterou mu tah už položil? Pak záloha předání nepřidá: jedna
+     * otázka řemeslníkovi za tah (rozhodnutí manažera k #379 S3). Zákazník šablonu dostane dál.
+     */
+    public function questionSuffices(): bool;
 }

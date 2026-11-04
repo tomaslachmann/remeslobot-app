@@ -46,9 +46,15 @@ final class AiServiceProvider extends ServiceProvider
             [$defaultEffort, $invalid] = self::configuredEffort();
 
             // Neplatné úsilí rozbije každé volání (a zaznamená se), ne sestavení tříd s portem.
-            $inner = new LazyModel(fn (): Model => $invalid !== null
-                ? throw ModelFailed::because($invalid->getMessage(), $invalid)
-                : $app->make(Drivers::class)->get($driver)->model());
+            // Schopnosti modelu ověří ovladač bez klíče (kontrola režimů při startu, #345).
+            $inner = new LazyModel(
+                fn (): Model => $invalid !== null
+                    ? throw ModelFailed::because($invalid->getMessage(), $invalid)
+                    : $app->make(Drivers::class)->get($driver)->model(),
+                fn (Thinking $thinking, ?Effort $effort) => $invalid !== null
+                    ? throw ModelFailed::because($invalid->getMessage(), $invalid)
+                    : $app->make(Drivers::class)->get($driver)->assertSupports($thinking, $effort),
+            );
 
             return new RecordingModel($inner, provider: $driver, model: Config::string('ai.model'), pricing: $app->make(Pricing::class), defaultEffort: $defaultEffort);
         });

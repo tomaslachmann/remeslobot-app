@@ -2,6 +2,7 @@
 
 namespace App\Domain\Ai\Internal\Transport\Anthropic;
 
+use App\Domain\Ai\Effort;
 use App\Domain\Ai\Internal\AnthropicMessages\AnthropicTranslator;
 use App\Domain\Ai\Internal\Driver;
 use App\Domain\Ai\Internal\Provider\Images;
@@ -9,6 +10,7 @@ use App\Domain\Ai\Internal\Provider\ProviderModel;
 use App\Domain\Ai\Internal\Transport\Http\StreamingHttpTransport;
 use App\Domain\Ai\Model;
 use App\Domain\Ai\ModelFailed;
+use App\Domain\Ai\Thinking;
 use Illuminate\Support\Facades\Config;
 use Illuminate\Support\Facades\Storage;
 
@@ -34,11 +36,7 @@ final readonly class AnthropicDriver implements Driver
 
         return new ProviderModel(
             'Anthropic',
-            new AnthropicTranslator(
-                model: Config::string('ai.model'),
-                maxTokens: Config::integer('ai.max_tokens'),
-                images: new Images(Storage::disk(Config::string('ai.images.disk'))),
-            ),
+            self::translator(),
             new StreamingHttpTransport(
                 baseUrl: is_string($baseUrl) && $baseUrl !== '' ? $baseUrl : 'https://api.anthropic.com',
                 authentication: new ApiKey($apiKey),
@@ -48,6 +46,20 @@ final readonly class AnthropicDriver implements Driver
                 readTimeout: Config::integer('ai.anthropic.read_timeout'),
                 maxRetries: Config::integer('ai.anthropic.max_retries'),
             ),
+        );
+    }
+
+    public function assertSupports(Thinking $thinking, ?Effort $effort): void
+    {
+        self::translator()->assertSupports($thinking, $effort);
+    }
+
+    private static function translator(): AnthropicTranslator
+    {
+        return new AnthropicTranslator(
+            model: Config::string('ai.model'),
+            maxTokens: Config::integer('ai.max_tokens'),
+            images: new Images(Storage::disk(Config::string('ai.images.disk'))),
         );
     }
 }

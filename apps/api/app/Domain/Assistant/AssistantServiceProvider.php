@@ -2,6 +2,7 @@
 
 namespace App\Domain\Assistant;
 
+use App\Domain\Ai\Model;
 use App\Domain\Assistant\Context\EmptyScript;
 use App\Domain\Assistant\Context\MemoryRecall;
 use App\Domain\Assistant\Context\NoMemories;
@@ -83,5 +84,15 @@ final class AssistantServiceProvider extends ServiceProvider
         $this->app->bind(TurnOrigins::class, ModeTurnOrigins::class);
 
         $this->app->tag([RoomTurnTrigger::class], EventsServiceProvider::CONSUMERS);
+    }
+
+    /**
+     * Start aplikace (HTTP, worker, příkaz) odmítne režim, jehož přemýšlení nebo úsilí model
+     * z konfigurace neumí (#345, návrh §1.7). Až po zavedení všech modulů: režimy potřebují
+     * registr kanálů.
+     */
+    public function boot(): void
+    {
+        $this->app->booted(fn (Application $app) => $app->make(TurnModes::class)->assertSupportedBy($app->make(Model::class)));
     }
 }

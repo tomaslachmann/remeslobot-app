@@ -2,6 +2,8 @@
 
 namespace App\Domain\Assistant\Modes;
 
+use App\Domain\Ai\Model;
+use App\Domain\Ai\ModelFailed;
 use App\Domain\Assistant\AssistantMode;
 use App\Domain\Assistant\AssistantServiceProvider;
 use App\Domain\Rooms\Channels\Channels;
@@ -38,6 +40,24 @@ final class TurnModes extends NamedRegistry
                 $this->bySource[$channel] = $taken === null ? $mode : throw new LogicException(
                     "Kanál {$channel} spouští tah v režimech {$taken->name()} i {$mode->name()}.",
                 );
+            }
+        }
+    }
+
+    /**
+     * Umí model z konfigurace přemýšlení a úsilí každého režimu (návrh §1.7)? Kombinaci, kterou
+     * neumí, odmítne start aplikace, ne až každý tah (#345): s `AI_MODEL=claude-sonnet-5-5`
+     * a režimem bez přemýšlení by jinak každý tah tiše skončil zálohou.
+     *
+     * @throws UnsupportedModeSettings režim, jehož nastavení model neumí
+     */
+    public function assertSupportedBy(Model $model): void
+    {
+        foreach ($this->all() as $mode) {
+            try {
+                $model->assertSupports($mode->thinking(), $mode->effort());
+            } catch (ModelFailed $e) {
+                throw new UnsupportedModeSettings($mode->name(), $e);
             }
         }
     }

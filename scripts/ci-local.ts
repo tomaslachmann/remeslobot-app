@@ -7,13 +7,14 @@ import type { ExecutorSetup } from './ci-local/executors/executor.ts';
 import { createCheckout, type TemporaryCheckout } from './ci-local/checkout.ts';
 import { composeConfig, hostEnv } from './ci-local/compose.ts';
 import { acquireLock } from './ci-local/lock.ts';
+import { readMode, repository as repoName } from './ci-local/mode.ts';
 import { capture } from './ci-local/process.ts';
 import { describe, summary } from './ci-local/report.ts';
 import { runJob, type JobResult } from './ci-local/run-job.ts';
 import { runnerImage } from './ci-local/runner-image.ts';
 import { checkServices } from './ci-local/services/registry.ts';
 import { postStatus, type Status } from './ci-local/statuses.ts';
-import { resolveTarget } from './ci-local/target.ts';
+import { prHead, resolveTarget } from './ci-local/target.ts';
 import { loadWorkflow, type Job } from './ci-local/workflow.ts';
 import { repoRoot } from './shared/repo.ts';
 
@@ -38,7 +39,13 @@ for (const signal of ['SIGINT', 'SIGTERM'] as const) {
   });
 }
 
-const repository = await capture({ file: 'gh', args: ['repo', 'view', '--json', 'nameWithOwner', '--jq', '.nameWithOwner'], cwd: tools });
+const repository = await repoName(tools);
+// Běží buď lokální CI, nebo Actions, nikdy oboje: se zapnutým workflow by statusy visely vedle
+// check runů z Actions se stejnými jmény.
+if ((await readMode(repository)) !== 'local') {
+  console.error(`Workflow ci.yml je na GitHubu zapnutý (režim github), lokální CI proto nic nespustí ani nezapíše.\nPřepni na lokální CI: node scripts/ci-mode.ts local`);
+  process.exit(2);
+}
 const target = await resolveTarget(tools, repository, positionals[0]!);
 say(`Lokální CI: ${target.label} v ${repository}, základ ${target.baseSha.slice(0, 7)}.`);
 const lock = await acquireLock(join(tmpdir(), 'remeslobot-ci-local.lock'), target.label, say, interrupt.signal).catch((error: unknown) => {
@@ -122,6 +129,11 @@ try {
 }
 
 if (results.length) say(`\n${summary(results, (result) => shownLog(result.logPath))}\n\nCelkem ${Math.round((Date.now() - started) / 1000)} s.`);
+// Statusy patří testovanému commitu. Nový push do PR během běhu je nemá; běh se pak opakuje.
+if (target.pr !== undefined) {
+  const head = await prHead(repository, target.pr).catch(() => target.sha);
+  if (head !== target.sha) console.error(`Hlava PR #${target.pr} se během běhu změnila na ${head.slice(0, 7)}; statusy jsou u ${target.sha.slice(0, 7)}. Spusť lokální CI znovu.`);
+}
 if (statusErrors) console.error(`${statusErrors} statusů se nepodařilo zapsat.`);
 if (interrupt.signal.aborted) process.exitCode = 130;
 else if (statusErrors || results.some((result) => result.outcome !== 'success')) process.exitCode = 1;

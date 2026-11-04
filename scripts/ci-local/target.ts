@@ -6,7 +6,14 @@ export type Target = {
   sha: string;
   baseSha: string;
   label: string;
+  // Číslo PR, když se testuje PR (kontrola, jestli se jeho hlava během běhu nezměnila).
+  pr?: string;
 };
+
+// Aktuální hlava PR na GitHubu.
+export async function prHead(repository: string, pr: string): Promise<string> {
+  return capture({ file: 'gh', args: ['pr', 'view', pr, '--repo', repository, '--json', 'headRefOid', '--jq', '.headRefOid'] });
+}
 
 const git = (repo: string, ...args: string[]): Promise<string> => capture({ file: 'git', args, cwd: repo });
 
@@ -18,7 +25,7 @@ export async function resolveTarget(repo: string, repository: string, argument: 
   if (/^\d{1,6}$/.test(argument)) {
     const pr = JSON.parse(await capture({ file: 'gh', args: ['pr', 'view', argument, '--repo', repository, '--json', 'headRefOid,baseRefOid'] })) as { headRefOid: string; baseRefOid: string };
     await git(repo, 'fetch', '--quiet', 'origin', pr.headRefOid, pr.baseRefOid);
-    return { sha: pr.headRefOid, baseSha: pr.baseRefOid, label: `PR #${argument} (${pr.headRefOid.slice(0, 7)})` };
+    return { sha: pr.headRefOid, baseSha: pr.baseRefOid, label: `PR #${argument} (${pr.headRefOid.slice(0, 7)})`, pr: argument };
   }
   const sha = await git(repo, 'rev-parse', '--verify', `${argument}^{commit}`);
   const onMain = await git(repo, 'merge-base', '--is-ancestor', sha, 'origin/main').then(() => true, () => false);

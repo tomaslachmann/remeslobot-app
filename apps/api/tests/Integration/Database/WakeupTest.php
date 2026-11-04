@@ -5,6 +5,7 @@ use App\Support\Database\Wakeup;
 use App\Support\Queue\QueueWorkers;
 use App\Support\Tenancy\Connections;
 use Illuminate\Support\Facades\DB;
+use Tests\Support\AppProcess;
 use Tests\Support\CistaDatabaze;
 use Tests\Support\Firmy;
 use Tests\Support\Queue\ShortJob;
@@ -73,6 +74,60 @@ it('upozornění jiného kanálu, který spojení také poslouchá, čekání ne
         fn ($woken) => $woken->toBeFalse('Upozornění fronty default probudilo čekání fronty assistant.'),
         fn ($took) => $took->toBeGreaterThanOrEqual(0.29),
     );
+
+    // Vlastní upozornění zařazené za cizím se neztratí; cizí se s probuzením vybere také.
+    dispatch((new ShortJob)->onQueue('default'));
+    dispatch((new ShortJob)->onQueue('assistant'));
+
+    expect(timedWait($workers->channel('assistant'), 3))->sequence(
+        fn ($woken) => $woken->toBeTrue('Upozornění fronty assistant za upozorněním fronty default se ztratilo.'),
+        fn ($took) => $took->toBeLessThan(0.5),
+    );
+    expect(timedWait($workers->channel('default'), 0.3))->sequence(
+        fn ($woken) => $woken->toBeFalse('Upozornění fronty default zůstalo ve frontě spojení.'),
+        fn ($took) => $took->toBeGreaterThanOrEqual(0.29),
+    );
+});
+
+it('proud upozornění jiného kanálu lhůtu čekání neposune', function () {
+    $workers = app(QueueWorkers::class);
+    $default = $workers->channel('default');
+    // Druhý proces posílá 5 s každých 50 ms upozornění fronty default.
+    $notifier = AppProcess::start(<<<'SCRIPT'
+        $until = hrtime(true) + 5_000_000_000;
+        while (hrtime(true) < $until) {
+            Illuminate\Support\Facades\DB::select('select pg_notify(?, ?)', [$argv[1], '']);
+            usleep(50_000);
+        }
+        SCRIPT, [$default]);
+    // Proud běží, až ho proces sám uslyší (tím zároveň poslouchá kanál default).
+    expect(Wakeup::wait($default, 10))->toBeTrue('Proud upozornění nezačal. '.$notifier->getErrorOutput());
+
+    expect(timedWait($workers->channel('assistant'), 0.5))->sequence(
+        fn ($woken) => $woken->toBeFalse(),
+        fn ($took) => $took->toBeGreaterThanOrEqual(0.49)->toBeLessThan(1.5),
+    )->and($notifier->isRunning())->toBeTrue('Proud skončil dřív než čekání: test nic neověřil.');
+    $notifier->stop(0);
+});
+
+it('spojení ukončené během čekání čekání ukončí bez chyby', function () {
+    $channel = app(QueueWorkers::class)->channel('default');
+    Wakeup::wait($channel, 0.1);
+    $pid = DB::scalar('select pg_backend_pid()');
+    // Druhý proces ukončí spojení testu až po svém startu a půl sekundě, tedy během čekání.
+    $killer = AppProcess::start(<<<'SCRIPT'
+        usleep(500_000);
+        Illuminate\Support\Facades\DB::connection(App\Support\Tenancy\Connections::OWNER)
+            ->select('select pg_terminate_backend(?)', [(int) $argv[1]]);
+        SCRIPT, [(string) $pid]);
+
+    expect(timedWait($channel, 15))->sequence(
+        fn ($woken) => $woken->toBeFalse(),
+        fn ($took) => $took->toBeLessThan(10, 'Ukončené spojení čekání neukončilo.'),
+    );
+    $killer->wait();
+    expect($killer->isSuccessful())->toBeTrue($killer->getErrorOutput())
+        ->and(DB::scalar('select pg_backend_pid()'))->not->toBe($pid);
 });
 
 it('job jiné fronty ani zrušená transakce worker nebudí', function () {

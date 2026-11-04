@@ -10,8 +10,10 @@ use App\Domain\Crystallization\Discards\DiscardReason;
 use App\Domain\Crystallization\Output\WindowOutput;
 use App\Domain\Crystallization\Rows\RowSlot;
 use App\Domain\Crystallization\Schemas\WindowSchemas;
+use App\Domain\Crystallization\Sentences\SentenceKinds;
 use App\Domain\Crystallization\Slots\SlotQuestion;
 use App\Domain\Crystallization\Slots\SlotValue;
+use Tests\Support\Crystallization\DictationRun;
 use Tests\TestCase;
 
 /*
@@ -199,3 +201,28 @@ test('výstup mimo schéma druhu port odmítne: nové řádky termín nemá, vol
         ->and(SchemaValidator::violations($schemas->next(new Block(sentenceKind: 'invoice'))->schema, (string) json_encode($withoutRemainder)))->not->toBe([])
         ->and(SchemaValidator::violations($schemas->next(new Block)->schema, (string) json_encode(['sentence_kind' => 'quote', 'who' => null])))->not->toBe([]);
 });
+
+/*
+ * Pořadí kontrol je v `changes` i `new_rows` stejné: nejdřív rozpor, pak druh a platnost hodnoty.
+ * Okno projde převodem i stabilizátorem a zahozené jsou jen jako `conflicting_entries`.
+ */
+test('slot uvedený dvakrát je rozpor, i když jedna hodnota je cizího druhu nebo neplatná', function (array $output, string $slot) {
+    $read = readOutput(new Block(sentenceKind: 'invoice'), invoiceOutput($output));
+    $run = new DictationRun(...app(SentenceKinds::class)->all());
+    $run->segment('Novákovi faktura');
+    $result = $run->apply($read->delta);
+
+    expect(DictationRun::reasons([...$read->discarded, ...$result->discarded]))->toBe([$slot.':conflicting_entries'])
+        ->and($result->block->slot('who')->value)->toBeNull();
+})->with([
+    'cizí druh ve changes' => [['changes' => [['slot' => 'who', 'value' => numberValue(2)], ['slot' => 'who', 'value' => OUTPUT_NOVAK]]], 'who'],
+    'neplatná hodnota ve changes' => [['changes' => [['slot' => 'who', 'value' => ['kind' => 'person', 'person_id' => '', 'said' => 'Novák']], ['slot' => 'who', 'value' => OUTPUT_NOVAK]]], 'who'],
+    'cizí druh v new_rows' => [['new_rows' => [['tmp_id' => 't1', 'values' => [
+        ['field' => 'quantity', 'value' => ['kind' => 'price', 'amount' => 800, 'relation' => 'per_unit']],
+        ['field' => 'quantity', 'value' => numberValue(2)],
+    ]]]], RowSlot::newRowKey('t1', 'quantity')],
+    'neplatná hodnota v new_rows' => [['new_rows' => [['tmp_id' => 't1', 'values' => [
+        ['field' => 'item', 'value' => ['kind' => 'item', 'item_id' => '', 'said_name' => 'vinyl']],
+        ['field' => 'item', 'value' => OUTPUT_VINYL],
+    ]]]], RowSlot::newRowKey('t1', 'item')],
+]);

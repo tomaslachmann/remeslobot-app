@@ -52,6 +52,34 @@ function crystallizationBranches(string $code): array
     return array_keys(array_filter(crystallizationBranchRules(), fn (string $pattern) => preg_match($pattern, $code) === 1));
 }
 
+/**
+ * Podsložky registrů, ve kterých je modul (třída s `name()`): jen ty se smí větvit podle sebe.
+ * Společný základ (`Sentences/Shared/`) a pravidla nad hodnotou se kontrolují jako jádro.
+ *
+ * @return list<string>
+ */
+function crystallizationModuleDirs(): array
+{
+    $dirs = [];
+
+    foreach (CRYSTALLIZATION_REGISTRIES as $registry) {
+        foreach (array_keys(PhpFiles::under(CRYSTALLIZATION_DIR."/{$registry}")) as $path) {
+            $class = new ReflectionClass(PhpFiles::classOf($path));
+
+            if (dirname($path, 2) === CRYSTALLIZATION_DIR."/{$registry}" && $class->isInstantiable() && $class->hasMethod('name')) {
+                $dirs[] = dirname($path);
+            }
+        }
+    }
+
+    return array_values(array_unique($dirs));
+}
+
+test('společný základ druhů vět není modul: větvení v něm hlídá arch test jako v jádře', function () {
+    expect(crystallizationModuleDirs())->toContain(CRYSTALLIZATION_DIR.'/Sentences/Invoice', CRYSTALLIZATION_DIR.'/Values/Person')
+        ->not->toContain(CRYSTALLIZATION_DIR.'/Sentences/Shared');
+});
+
 test('jádro krystalizace nezná jména druhů vět ani druhů hodnot, ta jsou jen v jejich podsložkách', function () {
     $sentences = RegistryModules::names(CRYSTALLIZATION_DIR, ['Sentences']);
     $values = RegistryModules::names(CRYSTALLIZATION_DIR, ['Values']);
@@ -68,8 +96,10 @@ test('jádro krystalizace neodkazuje na třídy modulů, jen na jejich rozhraní
 test('jádro krystalizace se nevětví podle druhu věty ani druhu hodnoty', function () {
     $violations = [];
 
+    $modules = crystallizationModuleDirs();
+
     foreach (PhpFiles::under(CRYSTALLIZATION_DIR) as $path => $code) {
-        if (preg_match('~/('.implode('|', CRYSTALLIZATION_REGISTRIES).')/[^/]+/~', $path) === 1) {
+        if (in_array(dirname($path), $modules, true)) {
             continue;
         }
 

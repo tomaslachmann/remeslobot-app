@@ -133,17 +133,17 @@ final readonly class Block
     }
 
     /**
-     * Otázky nejasných slotů, jedna na slot; po domluvení se z nich stanou otázky řemeslníkovi.
-     * Se sloty druhu věty jen otázky slotů, které druh má (blok drží i sloty dřívějšího druhu).
+     * Otázky nejasných slotů druhu věty `$of`, jedna na slot; po domluvení se z nich stanou
+     * otázky řemeslníkovi. Blok drží i sloty dřívějšího druhu, jejich otázky sem nepatří.
      *
      * @return list<SlotQuestion>
      */
-    public function questions(?SentenceSlots $of = null): array
+    public function questions(SentenceSlots $of): array
     {
         $questions = [];
 
         foreach ($this->slots as $slot) {
-            if ($slot->state === SlotState::Unclear && $slot->question !== null && ($of?->holds($slot->key) ?? true)) {
+            if ($slot->state === SlotState::Unclear && $slot->question !== null && $of->holds($slot->key)) {
                 $questions[] = $slot->question;
             }
         }

@@ -101,6 +101,22 @@ test('faktura → termín → faktura vrátí hodnoty řádků i zámek', functi
         ->and(proposalOf('invoice', $run)['lines'][0]['item'])->toBe(SWITCH_VINYL);
 });
 
+test('otázky bloku jsou jen otázky slotů aktuálního druhu; po návratu k druhu se vrátí', function () {
+    $run = pilotRun();
+    $kinds = app(SentenceKinds::class);
+    $run->apply(new Delta('appointment', [SlotChange::set('time', new SlotValue(['kind' => 'time', 'day' => '2026-11-04', 'time' => '03:00']))]));
+    $asked = $run->block()->questions($kinds->get('appointment')->slots());
+
+    $run->apply(new Delta('invoice'));
+    $hidden = $run->block()->questions($kinds->get('invoice')->slots());
+
+    $run->apply(new Delta('appointment'));
+
+    expect(array_map(fn (SlotQuestion $question) => $question->slot, $asked))->toBe(['time'])
+        ->and($hidden)->toBe([])
+        ->and($run->block()->questions($kinds->get('appointment')->slots()))->toEqual($asked);
+});
+
 test('položka ke slotu, který druh věty nemá, se zahodí jako unknown_slot', function () {
     $run = pilotRun();
     $result = $run->apply(new Delta('appointment', [

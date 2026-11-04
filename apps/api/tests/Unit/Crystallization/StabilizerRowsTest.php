@@ -115,7 +115,7 @@ test('nejasnost a změna nového řádku přes tmp_id ve stejném okně patří 
     expect($result->discarded)->toBe([])
         ->and($quantity->state)->toBe(SlotState::Unclear)
         ->and($quantity->value)->toEqual(DictationRun::value('2'))
-        ->and(array_map(fn (SlotQuestion $question) => $question->slot, $run->block()->questions()))->toBe([RowSlot::key('r2', 'mnozstvi')])
+        ->and(array_map(fn (SlotQuestion $question) => $question->slot, $run->block()->questions($run->kind->slots())))->toBe([RowSlot::key('r2', 'mnozstvi')])
         ->and($run->block()->slot(RowSlot::key('r2', 'polozka'))->value)->toEqual(DictationRun::value('vinyl'));
 });
 
@@ -132,7 +132,7 @@ test('odkaz přes tmp_id při víc nových řádcích v okně patří řádku s 
         ->and($run->block()->rows())->toBe(['r1', 'r2', 'r3'])
         ->and($second->state)->toBe(SlotState::Unclear)
         ->and($second->value)->toEqual(DictationRun::value('3'))
-        ->and(array_map(fn (SlotQuestion $question) => $question->slot, $run->block()->questions()))->toBe([RowSlot::key('r3', 'mnozstvi')])
+        ->and(array_map(fn (SlotQuestion $question) => $question->slot, $run->block()->questions($run->kind->slots())))->toBe([RowSlot::key('r3', 'mnozstvi')])
         ->and($run->block()->slot(RowSlot::key('r2', 'mnozstvi'))->state)->toBe(SlotState::Candidate)
         ->and($run->block()->slot(RowSlot::key('r2', 'mnozstvi'))->value)->toEqual(DictationRun::value('2'));
 });

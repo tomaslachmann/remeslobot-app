@@ -49,6 +49,18 @@ final readonly class SlotEntries
         return $entries;
     }
 
+    /**
+     * Sloty, které okno uvádí víckrát: rozpor má přednost, takže druh ani platnost jejich
+     * hodnot se nekontroluje a slot zůstane beze změny s `conflicting_entries`.
+     *
+     * @param  list<string>  $slots  klíče slotů položek jednoho seznamu okna
+     * @return array<string, true>
+     */
+    public static function repeated(array $slots): array
+    {
+        return array_fill_keys(array_map(strval(...), array_keys(array_filter(array_count_values($slots), fn (int $count) => $count > 1))), true);
+    }
+
     /** Okno slot zmínilo (`changes` nebo `questions`), takže v tomto okně neztuhne. */
     public function mentions(): bool
     {

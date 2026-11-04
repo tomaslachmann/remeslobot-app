@@ -6,6 +6,7 @@ use App\Domain\Crystallization\Delta\Delta;
 use App\Domain\Crystallization\Delta\NewRow;
 use App\Domain\Crystallization\Delta\SlotChange;
 use App\Domain\Crystallization\Delta\SlotCorrection;
+use App\Domain\Crystallization\Delta\SlotEntries;
 use App\Domain\Crystallization\Discards\DiscardedEntry;
 use App\Domain\Crystallization\Discards\DiscardReason;
 use App\Domain\Crystallization\Rows\RowSlot;
@@ -19,7 +20,9 @@ use App\Domain\Crystallization\Values\ValueKinds;
  * Klíče slotů ani `row_id`/`tmp_id` nepřekládá (to dělá jádro ve stabilizátoru), text přepisu
  * nečte. Zahodí jen to, co do doménových typů nejde:
  *
- * - hodnota, kterou její druh neuzná (prázdné id…): {@see DiscardReason::InvalidValue},
+ * - hodnota, kterou její druh neuzná (prázdné id…): {@see DiscardReason::InvalidValue}; slot uvedený
+ *   víckrát je rozpor, který má přednost ({@see SlotEntries::repeated()}), takže jeho hodnoty se
+ *   nekontrolují a rozpor pozná stabilizátor (v nových řádcích už převod),
  * - oprava, která jmenuje víc slotů: jedna {@see DiscardReason::CorrectionMultipleSlots} na každý
  *   jmenovaný slot (oprava mění právě jeden slot, návrh §3.4); oprava bez slotu se jen vynechá,
  * - nový řádek bez `tmp_id`: jeho hodnoty jako {@see DiscardReason::UnknownRow},
@@ -36,9 +39,11 @@ final readonly class DeltaReader
     {
         $discarded = [];
         $questions = [];
+        $asked = OutputFields::objects($output, 'questions');
+        $repeated = self::repeated($asked);
 
-        foreach (OutputFields::objects($output, 'questions') as $question) {
-            $questions[] = $this->question($question, $discarded);
+        foreach ($asked as $question) {
+            $questions[] = $this->question($question, isset($repeated[OutputFields::string($question, 'slot')]), $discarded);
         }
 
         $delta = new Delta(
@@ -77,17 +82,29 @@ final readonly class DeltaReader
     private function changes(array $changes, array &$discarded): array
     {
         $read = [];
+        $repeated = self::repeated($changes);
 
         foreach ($changes as $change) {
             $slot = OutputFields::string($change, 'slot');
             $value = OutputFields::object($change, 'value');
 
-            if ($this->valid($value, $slot, $discarded)) {
+            if (isset($repeated[$slot]) || $this->valid($value, $slot, $discarded)) {
                 $read[] = SlotChange::of($slot, $this->values->read($value));
             }
         }
 
         return $read;
+    }
+
+    /**
+     * Sloty, které seznam okna (`changes`, `questions`) uvádí víckrát.
+     *
+     * @param  list<array<string, mixed>>  $entries
+     * @return array<string, true>
+     */
+    private static function repeated(array $entries): array
+    {
+        return SlotEntries::repeated(array_map(fn (array $entry) => OutputFields::string($entry, 'slot'), $entries));
     }
 
     /**
@@ -121,13 +138,13 @@ final readonly class DeltaReader
      * @param  array<string, mixed>  $question
      * @param  list<DiscardedEntry>  $discarded
      */
-    private function question(array $question, array &$discarded): SlotQuestion
+    private function question(array $question, bool $conflicting, array &$discarded): SlotQuestion
     {
         $slot = OutputFields::string($question, 'slot');
         $options = [];
 
         foreach (OutputFields::objects($question, 'options') as $option) {
-            $value = $this->valid($option, $slot, $discarded) ? $this->values->read($option) : null;
+            $value = $conflicting || $this->valid($option, $slot, $discarded) ? $this->values->read($option) : null;
 
             if ($value instanceof SlotValue) {
                 $options[] = $value;

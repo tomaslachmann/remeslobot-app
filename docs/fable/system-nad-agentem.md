@@ -302,7 +302,7 @@ Schémata jsou **rozdělená podle druhu věty (H5)** a **každý druh věty je 
                    | { druh: 'text', receno }                        // o čem termín je
                    | { druh: 'smazat' } }]                           // bere každý slot
   novy_radek: [{ tmp_id: string, ... }]            // nové řádky; model vrátí tmp_id, kód přidělí row_id a od dalšího okna ho model vrací beze změny
-  opravy: [{ slot, segment_id: string, od: number, do: number }]   // oprava ztuhlého slotu: rozsah znaků ve finálním segmentu
+  opravy: [{ sloty: [slot], segment_id: string, od: number, do: number }]   // oprava ztuhlého slotu: rozsah znaků ve finálním segmentu; oprava mění právě jeden slot, víc slotů → correction_multiple_slots
   nejasne: [{ slot, moznosti: [...], otazka: string }]
   zbytek: string
 }
@@ -310,7 +310,7 @@ Schémata jsou **rozdělená podle druhu věty (H5)** a **každý druh věty je 
 
 V kódu jsou názvy anglicky (`sentence_kind`, `changes`, `new_rows`, `corrections`, `questions`, `remainder`; druhy hodnot `person`, `new_person`, `item`, `free_item`, `number`, `unit`, `price`, `time`, `day`, `appointment_kind`, `text`, `clear`, viz `CONTEXT.md`). Sloty pilotu: faktura `who` (osoba | nový člověk) a řádky `item` (položka | volná položka), `quantity`, `unit`, `price`; položka ceníku jen řádky `item`, `unit`, `price`; termín `who`, `kind` (druh termínu), `time` a `end` (čas | den), `about` (text).
 
-Rozpočet strict schématu na request (1.7): v jednom okně je právě jedno výstupní schéma a žádné nástroje. Všechna pole jsou `required`; union typy (nullable pole včetně) jsou `zmeny[].hodnota` (jeden `anyOf` parametr), u `MeasurementDelta` (modul po pilotu) navíc `plochy[].hodnota`, a `opravy[].slot`/`zmeny[].slot` jsou řetězce, `vztah` a `veta` enumy (enum není union). Každé `<Veta>Delta` má tedy **nejvýš 3 union parametry a 0 volitelných**; architektonický test to počítá a selže nad těmito čísly (rozpočet requestu 0 / 10 je tím splněn).
+Rozpočet strict schématu na request (1.7): v jednom okně je právě jedno výstupní schéma a žádné nástroje. Všechna pole jsou `required`; union typy (nullable pole včetně) jsou `zmeny[].hodnota` (jeden `anyOf` parametr), u `MeasurementDelta` (modul po pilotu) navíc `plochy[].hodnota`, `opravy[].sloty` je seznam řetězců a `zmeny[].slot` řetězec, `vztah` a `veta` enumy (enum není union). Každé `<Veta>Delta` má tedy **nejvýš 3 union parametry a 0 volitelných**; architektonický test to počítá a selže nad těmito čísly (rozpočet requestu 0 / 10 je tím splněn).
 
 Model **nevrací částky za položky z ceníku** (jen `polozka_id` a množství), nevrací součty ani DPH. Hodiny vrací jako desetinné číslo v hodinách. Rozměry v milimetrech. Řádky mají `row_id`, ne index (M2): změna nebo oprava, která odkáže na neexistující `row_id`, se zahodí.
 

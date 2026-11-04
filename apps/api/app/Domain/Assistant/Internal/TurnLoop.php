@@ -159,7 +159,8 @@ final readonly class TurnLoop
      * klíč tahu a stejný obsah.
      *
      * Předání nevznikne, když modulu důvodu stačí otázka, kterou tah řemeslníkovi už položil
-     * ({@see TurnFallback::questionSuffices()}): rozhoduje, že tah otázku položil, ne její druh.
+     * ({@see TurnFallback::questionSuffices()}), a obsah té otázky předání nahrazuje
+     * ({@see TurnQuestion::askedIn()}): rozhodují moduly zálohy a obsahu, ne druh.
      */
     private function fallBack(AssistantTurn $turn, TurnInputs $inputs, FallbackReason $reason, ?string $error = null): void
     {

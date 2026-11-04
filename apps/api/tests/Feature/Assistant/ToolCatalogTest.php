@@ -6,6 +6,7 @@ use App\Domain\Assistant\Modes\TurnModes;
 use App\Domain\Assistant\Tools\AskTradesman\AskTradesmanTool;
 use App\Domain\Assistant\Tools\TurnTool;
 use App\Domain\Assistant\Tools\TurnTools;
+use App\Domain\Proposals\Actions\RaiseProposal;
 use Tests\Support\Assistant\LookupTool;
 use Tests\Support\Assistant\NoteTool;
 use Tests\Support\Assistant\StrictCatalogTool;
@@ -83,7 +84,7 @@ it('režimy zákazníka mají jen čtení, otázky a úkony vůči zákazníkovi
 
 it('ask_tradesman je třída otázka řemeslníkovi (návrh §1.4), ne zápis bez dopadu ven', function () {
     // Rozhodnutí manažera k #379 S5: kritérium „jediný write_internal: note_from_customer“ platí dál.
-    expect(ToolClasses::of(app(TurnTools::class)->get(AskTradesmanTool::NAME)->riskType()))->toBe('ask');
+    expect(ToolClasses::of(app(TurnTools::class)->get(AskTradesmanTool::NAME)))->toBe('ask');
 });
 
 it('test allowlistu režimů zákazníka umí selhat: zápis bez dopadu ven a ceník neprojdou, čtení a závazek ano', function () {
@@ -92,7 +93,11 @@ it('test allowlistu režimů zákazníka umí selhat: zápis bez dopadu ven a ce
         new LookupTool,
         new RiskTool('price_list', ChangePriceList::class),
         new RiskTool('commit', CommitToCustomer::class),
+        // Návrh bez značky otázky řemeslníkovi je zápis bez dopadu ven; projde jen z allowlistu (review #379 L3).
+        new RiskTool('raise_note', RaiseProposal::class),
+        new RiskTool('note_from_customer', RaiseProposal::class),
     ]);
 
-    expect(ToolClasses::customerViolations($tools))->toEqualCanonicalizing(['write_note' => 'write_internal', 'price_list' => 'forbidden_for_customer']);
+    expect(ToolClasses::customerViolations($tools))->toEqualCanonicalizing(['write_note' => 'write_internal', 'price_list' => 'forbidden_for_customer', 'raise_note' => 'write_internal'])
+        ->and(ToolClasses::of($tools->get('note_from_customer')))->toBe('write_internal');
 });

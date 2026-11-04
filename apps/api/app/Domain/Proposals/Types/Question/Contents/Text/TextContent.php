@@ -3,13 +3,13 @@
 namespace App\Domain\Proposals\Types\Question\Contents\Text;
 
 use App\Domain\Actions\PayloadFields;
-use App\Domain\Proposals\Types\Question\QuestionContent;
+use App\Domain\Proposals\Types\Question\QuestionContentModule;
 
 /**
  * Otázka větou parťáka: `{"kind": "text", "text": …, "options"?: […]}`. Řemeslník vybere
  * jednu z nabídnutých možností, nebo odpoví vlastními slovy.
  */
-final readonly class TextContent implements QuestionContent
+final readonly class TextContent extends QuestionContentModule
 {
     public const string NAME = 'text';
 
@@ -34,8 +34,23 @@ final readonly class TextContent implements QuestionContent
         return $payload['options'] ?? [];
     }
 
+    /**
+     * Odpověď kód neprovede: dostane ji parťák v dalším tahu.
+     *
+     * TODO(#216): pokračování tahu po odpovědi (`proposal.settled`), i na otázku z `ask_tradesman`;
+     * zákazník slyšel „napíšu mu to“, ale odpověď řemeslníka k němu dnes nedojde.
+     */
     public function command(array $payload, array $answer): null
     {
         return null;
+    }
+
+    /**
+     * Otázka z `ask_tradesman` nese, co zákazník chce a na co čeká, takže zálohu předání nahrazuje
+     * (#345 S3 „otázka z nástroje nahrazuje předání“, Q2).
+     */
+    public function replacesHandoff(): bool
+    {
+        return true;
     }
 }

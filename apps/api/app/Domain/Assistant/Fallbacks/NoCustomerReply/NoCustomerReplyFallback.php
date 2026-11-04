@@ -26,8 +26,8 @@ final readonly class NoCustomerReplyFallback extends FallbackModule
     }
 
     /**
-     * Tah, který řemeslníkovi položil konkrétní otázku (`ask_tradesman`), druhou otázku předání
-     * nepřidá (rozhodnutí manažera k #379 S3).
+     * Tah, který řemeslníkovi položil konkrétní otázku (`ask_tradesman`), otázku předání
+     * nepřidá (#345 S3 „otázka z nástroje nahrazuje předání“).
      *
      * TODO(#214): s tvrzením `handoff` v `reply_customer` se předání vyřeší celé.
      */

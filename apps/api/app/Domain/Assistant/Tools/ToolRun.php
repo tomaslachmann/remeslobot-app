@@ -3,7 +3,10 @@
 namespace App\Domain\Assistant\Tools;
 
 use App\Domain\Actions\Actor;
+use App\Domain\Ai\ToolCall;
 use App\Domain\Assistant\AssistantTurn;
+use App\Domain\Proposals\Actions\RaiseProposal;
+use App\Domain\Proposals\Subjects\SubjectRef;
 
 /**
  * Za jaký tah a s jakým klíčem idempotence se volání nástroje provádí. Klíč je odvozený
@@ -26,5 +29,26 @@ final readonly class ToolRun
     public function actor(): Actor
     {
         return $this->actor;
+    }
+
+    /**
+     * Návrh z volání `$call` v tomto běhu: nese tah, volání a verzi agenta (návrh §1.4) a klíč
+     * běhu, nebo `$key` odvozený z něj, takže obnovený tah druhý návrh nezaloží. Jediné místo,
+     * kde se návrh z volání nástroje skládá (otázka, schválení, zpráva o provedení).
+     *
+     * @param  array<string, mixed>  $payload
+     */
+    public function proposal(ToolCall $call, string $type, SubjectRef $subject, array $payload, ?string $key = null): RaiseProposal
+    {
+        return new RaiseProposal(
+            type: $type,
+            subjectType: $subject->type,
+            subjectId: $subject->id,
+            payload: $payload,
+            idempotencyKey: $key ?? $this->idempotencyKey,
+            turnId: $this->turn->id,
+            toolCallId: $call->id,
+            agentVersion: $this->turn->agentVersion,
+        );
     }
 }

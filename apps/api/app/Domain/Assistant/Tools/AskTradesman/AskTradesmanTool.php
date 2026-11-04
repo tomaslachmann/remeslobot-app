@@ -6,11 +6,11 @@ use App\Domain\Ai\Tool;
 use App\Domain\Ai\ToolCall;
 use App\Domain\Assistant\AssistantMode;
 use App\Domain\Assistant\AssistantTurn;
+use App\Domain\Assistant\Tools\AsksTradesman;
 use App\Domain\Assistant\Tools\Deferral;
 use App\Domain\Assistant\Tools\ToolOutcome;
 use App\Domain\Assistant\Tools\ToolRun;
 use App\Domain\Assistant\Tools\TurnQuestion;
-use App\Domain\Assistant\Tools\TurnTool;
 use App\Domain\Proposals\Actions\RaiseProposal;
 use App\Domain\Proposals\Types\Question\Contents\Text\TextContent;
 
@@ -19,8 +19,8 @@ use App\Domain\Proposals\Types\Question\Contents\Text\TextContent;
  * otázka větou parťáka (`{"kind": "text", "text", "options"?}`) k subjektu tahu přes
  * {@see TurnQuestion}. Subjekt dává tah, nikdy argument modelu.
  *
- * Třída nástroje je „otázka řemeslníkovi“ z §1.4, ne `write_internal` (rozhodnutí manažera k #379
- * S5): otázka nic neslibuje zákazníkovi ani nemění data mimo návrhy, proto je ve všech režimech,
+ * Třída nástroje je „otázka řemeslníkovi“ z §1.4 ({@see AsksTradesman}), ne `write_internal`
+ * (rozhodnutí manažera k #379 S5): otázka nic neslibuje zákazníkovi ani nemění data mimo návrhy, proto je ve všech režimech,
  * kde ji návrh má (řemeslník, zákazník, telefon, Hlídač). V zákaznických režimech zákazník dostane
  * „ozvu se“; kritérium „jediný `write_internal`: `note_from_customer`“ platí dál.
  *
@@ -33,7 +33,7 @@ use App\Domain\Proposals\Types\Question\Contents\Text\TextContent;
  * TODO(#217): případ v eval sadě (trajektorie volání `ask_tradesman`), až runner trajektorie umí.
  * TODO(#226): pojistka proti opakování téže otázky (`group_key`) v kódu, ne v modelu.
  */
-final readonly class AskTradesmanTool implements TurnTool
+final readonly class AskTradesmanTool implements AsksTradesman
 {
     public const string NAME = 'ask_tradesman';
 

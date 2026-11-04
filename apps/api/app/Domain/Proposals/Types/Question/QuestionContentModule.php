@@ -1,0 +1,16 @@
+<?php
+
+namespace App\Domain\Proposals\Types\Question;
+
+/**
+ * Společný základ modulů obsahu otázky: výchozí vlastnosti, které modul přebije, jen když je
+ * pro jeho obsah jiné. Výchozí hodnoty jsou fail-closed.
+ */
+abstract readonly class QuestionContentModule implements QuestionContent
+{
+    /** Výchozí: otázka předání nenahrazuje, řemeslník předání dostane (fail-closed, #345 Q2). */
+    public function replacesHandoff(): bool
+    {
+        return false;
+    }
+}

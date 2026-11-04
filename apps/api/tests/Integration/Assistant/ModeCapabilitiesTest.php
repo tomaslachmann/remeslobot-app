@@ -86,20 +86,16 @@ function httpWithModel(string $model): array
  */
 function startWithStrictTools(int $strict, string $model): array
 {
-    $script = <<<'PHP'
-        require 'vendor/autoload.php';
-        $app = require 'bootstrap/app.php';
+    $register = <<<'PHP'
         $app->beforeBootstrapping(Illuminate\Foundation\Bootstrap\BootProviders::class, function ($app) {
             foreach (range(1, (int) $_SERVER['argv'][1]) as $i) {
                 $app->bind("test.strict.{$i}", fn () => new Tests\Support\Assistant\StrictCatalogTool("strict_".chr(96 + $i)));
                 $app->tag(["test.strict.{$i}"], App\Domain\Assistant\AssistantServiceProvider::TOOLS);
             }
         });
-        $app->make(Illuminate\Contracts\Console\Kernel::class)->bootstrap();
-        echo 'nastartováno';
+
         PHP;
-    $process = new Process([PHP_BINARY, '-r', $script, (string) $strict], base_path(), modelEnv($model, env: ['APP_ENV' => 'testing']));
-    $process->run();
+    $process = AppProcess::run("echo 'nastartováno';", [(string) $strict], modelEnv($model), $register);
     $output = $process->getOutput().$process->getErrorOutput();
 
     return [$process->isSuccessful() && $output === 'nastartováno', $output];

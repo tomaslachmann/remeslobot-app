@@ -3,6 +3,9 @@
 use App\Domain\Company\Company;
 use App\Domain\People\Person;
 use App\Domain\Rooms\Outbound\Windows\Company\CompanyWindow;
+use App\Domain\Rooms\RoomMessage;
+use App\Domain\Rooms\RoomTimeline;
+use App\Support\Tenancy\CompanyContext;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Str;
 use Illuminate\Testing\TestResponse;
@@ -110,6 +113,18 @@ it('nedoručená, stažená i čekající zpráva je v historii se stavem, vrác
         ['failed', 'failed'],
         ['queued', 'queued'],
     ]);
+});
+
+it('kontext pro model nedoručenou ani staženou zprávu dál nemá, historie řemeslníka ano', function () {
+    $room = roomHistoryOfHorakova($this);
+    foreach (['withdrawn', 'failed', 'queued'] as $status) {
+        roomHistoryMessage($room['company'], $room['room'], 'tradesman', 'sms', $status, status: $status);
+    }
+    $last = roomHistoryMessage($room['company'], $room['room'], 'customer', 'sms', 'Halo?', personId: $room['person']);
+
+    $forModel = CompanyContext::run($room['company']->id, fn () => app(RoomTimeline::class)->before($room['room'], $last, 10));
+
+    expect(array_map(fn (RoomMessage $message) => $message->body, $forModel))->toBe(['Na začátek.', 'queued']);
 });
 
 it('bez kurzoru vrátí nejnovější zprávy, starší dočte s before_id první z nich', function () {

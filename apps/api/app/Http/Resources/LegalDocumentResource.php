@@ -32,7 +32,7 @@ class LegalDocumentResource extends JsonResource
     public function toArray(Request $request): array
     {
         return [
-            /** Jméno dokumentu; u souhlasu jde do `consents[].name` při registraci. */
+            /** Jméno dokumentu. */
             'name' => $this->document->name(),
             /** Verze znění, například `2026-11-03.1`; posílá se zpět při registraci. */
             'version' => $this->resource->version,

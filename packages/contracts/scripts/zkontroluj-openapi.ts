@@ -10,6 +10,7 @@ if (nalezy.length > 0) {
   console.error(
     'Kontrakt obsahuje neomezené schéma: API tu vrací mixed a klient by dostal unknown.\n' +
       'Doplň v API konkrétní typ (návratový typ, @return, Resource) a spusť pnpm contracts.\n' +
+      'Otevřený objekt dá i PHPDoc typ s neznámou třídou (překlep, chybějící use u @var).\n' +
       nalezy.map((misto) => `  ${misto}`).join('\n'),
   );
   process.exit(1);

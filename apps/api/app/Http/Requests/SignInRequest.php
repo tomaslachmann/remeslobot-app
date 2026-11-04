@@ -66,6 +66,16 @@ final class SignInRequest extends FormRequest
         ];
     }
 
+    /**
+     * `name` je tu jméno člověka (od Apple), ne název firmy nebo dokumentu jako jinde v API.
+     *
+     * @return array<string, string>
+     */
+    public function attributes(): array
+    {
+        return ['name' => 'jméno'];
+    }
+
     public function origin(): SignInOrigin
     {
         return new SignInOrigin($this->ip(), $this->string('device.id')->value());

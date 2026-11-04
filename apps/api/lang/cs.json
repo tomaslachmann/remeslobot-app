@@ -1,0 +1,5 @@
+{
+    "The given data was invalid.": "Zadané údaje nejsou platné.",
+    "(and :count more error)": "(a ještě :count chyba)",
+    "(and :count more errors)": "(a ještě :count chyby)|(a ještě :count chyby)|(a ještě :count chyb)"
+}

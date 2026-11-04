@@ -7,6 +7,7 @@ use App\Domain\Proposals\Actions\RaiseProposal;
 use App\Domain\Proposals\Proposals as DomainProposals;
 use App\Domain\Proposals\ProposalStatus;
 use App\Domain\Proposals\TurnKey;
+use Carbon\CarbonImmutable;
 use Illuminate\Database\QueryException;
 use Illuminate\Support\Str;
 use Tests\Support\Akce\VlozRadek;
@@ -54,6 +55,25 @@ it('návrh každého druhu vznikne čekající, s otiskem obsahu a původem v ta
         'customer_notified' => true,
     ], 'remind_once', 2],
 ]);
+
+it('lhůta navazujícího kroku se měří od vzniku návrhu, i když hodiny během založení běží (#395)', function () {
+    [$a] = Firmy::dve();
+    $room = Proposals::room($a);
+    // Každé čtení hodin je o sekundu dál: dvě čtení by lhůtu zkrátila o celou sekundu.
+    $tick = CarbonImmutable::parse('2026-11-04 09:00:00');
+    CarbonImmutable::setTestNow(function () use (&$tick) {
+        return $tick = $tick->addSecond();
+    });
+
+    try {
+        $proposal = Proposals::load($a, Proposals::id(Proposals::raise($a, 'approval', ['text' => 'Poslat?', 'command' => ['type' => 'test_command', 'input' => []]], $room)));
+    } finally {
+        CarbonImmutable::setTestNow();
+    }
+
+    expect($proposal->follow_up_at?->diffInSeconds($proposal->created_at, true))->toBe(24.0 * 3600)
+        ->and($proposal->updated_at?->toIso8601String())->toBe($proposal->created_at?->toIso8601String());
+});
 
 it('otisk obsahu nezávisí na pořadí klíčů', function () {
     [$a] = Firmy::dve();

@@ -22,6 +22,7 @@ enum OutboundStatus: string
     case Unknown = 'unknown';
     case Delivered = 'delivered';
     case Read = 'read';
+    /** Neodešla (poskytovatel ji odmítl, nemá kam odejít); kód důvodu od transportu je ve `status_reason`. */
     case Failed = 'failed';
     /** Dispečer ji před odesláním stáhl (přeověření, strop, stáří), neodešla; důvod je ve `status_reason`. */
     case Withdrawn = 'withdrawn';

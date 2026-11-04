@@ -87,6 +87,23 @@ Kontroly repa ve `scripts/` jsou v TypeScriptu a Node 24 je spouští bez build 
 - `node scripts/check-typescript-only.ts`: mimo PHP jen TypeScript; JavaScript (`.js`, `.mjs`, `.cjs`, `.jsx`, i velkými písmeny) v gitu mimo `docs/design/`, `node_modules` a `apps/api/vendor/` shodí CI (výjimky s důvodem a odkazem na dokumentaci v `scripts/typescript-only-exceptions.json`),
 - `node scripts/check-published-legal-texts.ts <základní revize>`: vydaná znění právních textů se nemění.
 
+### Lokální CI se statusy v PR (#402)
+
+GitHub Actions teď nepoběží (vyčerpaný limit). Joby z `.github/workflows/ci.yml` proto pouští lokálně skript a výsledek každého jobu zapíše do PR jako status commitu se jménem jobu (`file-length`, `legal-texts`, `api`, `compose`, `js`), takže ho ukáže `gh pr checks`. Pusť ho nad PR před sloučením a po každém pushi do PR:
+
+```bash
+node scripts/ci-local.ts 402              # číslo PR (hlava a základ z GitHubu)
+node scripts/ci-local.ts <commit>         # commit, který už je na GitHubu
+node scripts/ci-local.ts 402 --job api    # jen vybrané joby (--job jde opakovat)
+```
+
+- **Jediný zdroj příkazů je `ci.yml`.** Skript čte joby a kroky z `ci.yml` testovaného commitu a pouští je stejně jako Actions (`bash -e`, `if:`, `env`, `working-directory`, `timeout-minutes`). Akce z `uses:` mají vyjmenované lokální náhrady (`scripts/ci-local/actions`): checkout je dočasný worktree, `setup-php`, `setup-node` a `pnpm/action-setup` jen ověří, že runner má verze z `ci.yml`. Akce, vstup, služba, výraz nebo klíč, který skript nezná, běh shodí ještě před startem; nový krok v `ci.yml` tedy buď poběží lokálně stejně, nebo si řekne o náhradu.
+- **Kde joby běží.** Každý job má jako na Actions vlastní čistý checkout (dočasný git worktree commitu, nic z pracovní kopie ani z jiného jobu) a vlastní projekt Compose s unikátním jménem a override `docker/ci-local/compose.yml`, který nepublikuje porty, takže běh nepřekáží `pnpm dev`. Joby kromě `compose` běží v kontejneru runneru (`docker/ci-local/runner`: image API s PHP + Node 24, pnpm a psql); služba `postgres` z `ci.yml` je služba `postgres` z `docker-compose.yml` na `127.0.0.1:5432` runneru. Job `compose` sám řídí Docker, proto běží na hostiteli s `COMPOSE_PROJECT_NAME` a `COMPOSE_FILE` izolovaného projektu.
+- **Úklid** proběhne vždy, i po selhání nebo Ctrl-C: `docker compose down -v` projektu každého jobu a smazání dočasných checkoutů. Store pnpm a cache Composeru jsou externí volume (`remeslobot-ci-local-pnpm`, `remeslobot-composer-cache`) a zůstávají.
+- **Jeden běh naráz.** Druhý běh na stejném počítači počká ve frontě s hláškou, kdo běží; zámek procesu, který už neběží, smaže.
+- **Logy** každého jobu jsou v `.ci-local/logs/<commit>/<job>.log` (gitignorované, jako všechno mimo seznam v `.gitignore`). Popis statusu nese čas a u selhání krok s návratovým kódem a cestu k logu, nikdy výstup ani hodnoty proměnných. Na konci skript vypíše souhrnnou tabulku; návratový kód je nenulový, když některý job neprošel.
+- Celý běh trvá zhruba 10–15 minut, nejdéle `api` a `compose`. Až bude server (#119), poběží skript tam.
+
 ## Databáze a oddělení firem
 
 - Aplikace se připojuje jako `remeslobot_app`, role bez `BYPASSRLS`. Vlastník schématu musí být superuser nebo mít `BYPASSRLS` (kvůli `FORCE ROW LEVEL SECURITY`), jinak by datové migrace neviděly žádné řádky. Migrace běží jako vlastník schématu `remeslobot` přes připojení `pgsql_owner` (`php artisan migrate --database=pgsql_owner`). Kdyby aplikace běžela pod superuserem, RLS by nechránila nic.

@@ -26,9 +26,17 @@ export function run(command: Command, output: Writable, signal?: AbortSignal): P
     child.stdout.pipe(output, { end: false });
     child.stderr.pipe(output, { end: false });
     let killTimer: NodeJS.Timeout | undefined;
+    // Celé skupině procesů: bash kroku i příkazy, které pustil (docker compose …).
+    const kill = (signalName: NodeJS.Signals): void => {
+      try {
+        if (child.pid !== undefined) process.kill(-child.pid, signalName);
+      } catch {
+        // Skupina už skončila.
+      }
+    };
     const stop = (): void => {
-      child.kill('SIGTERM');
-      killTimer = setTimeout(() => child.kill('SIGKILL'), KILL_GRACE_MS);
+      kill('SIGTERM');
+      killTimer = setTimeout(() => kill('SIGKILL'), KILL_GRACE_MS);
     };
     signal?.addEventListener('abort', stop, { once: true });
     child.on('error', reject);

@@ -3,6 +3,7 @@ import { tmpdir } from 'node:os';
 import { join, relative } from 'node:path';
 import { parseArgs } from 'node:util';
 import { checkActions } from './ci-local/actions/registry.ts';
+import type { ExecutorSetup } from './ci-local/executors/executor.ts';
 import { createCheckout, type TemporaryCheckout } from './ci-local/checkout.ts';
 import { composeConfig, hostEnv } from './ci-local/compose.ts';
 import { acquireLock } from './ci-local/lock.ts';
@@ -73,19 +74,31 @@ function selectJobs(all: Job[]): Job[] {
   return jobs;
 }
 
-let checkout: TemporaryCheckout | undefined;
+// Čistý checkout pro každý job zvlášť, jako má každý job na Actions vlastní stroj: vendor/,
+// node_modules ani .env z jednoho jobu nepřejdou do dalšího.
+async function runIsolated(job: Job, setup: Omit<ExecutorSetup, 'job' | 'checkout'>): Promise<JobResult> {
+  const checkout = await createCheckout(tools, target.sha);
+  try {
+    return await runJob(job, { setup: { ...setup, checkout }, logPath: logPath(job.name), interrupt: interrupt.signal, progress: (line) => say(`[${job.name}] ${line}`) });
+  } finally {
+    await checkout.remove().catch((error: unknown) => console.error(`Dočasný checkout ${checkout.path} se nesmazal: ${String(error)}`));
+  }
+}
+
+// Konfigurace (ci.yml, docker-compose.yml) se čte z vlastního checkoutu commitu.
+let reference: TemporaryCheckout | undefined;
 const results: JobResult[] = [];
 const started = Date.now();
 try {
-  checkout = await createCheckout(tools, target.sha);
-  const jobs = selectJobs(loadWorkflow(join(checkout.path, '.github/workflows/ci.yml'), { baseSha: target.baseSha }));
+  reference = await createCheckout(tools, target.sha);
+  const jobs = selectJobs(loadWorkflow(join(reference.path, '.github/workflows/ci.yml'), { baseSha: target.baseSha }));
   for (const volume of ['remeslobot-composer-cache', 'remeslobot-ci-local-pnpm']) {
     await capture({ file: 'docker', args: ['volume', 'create', volume], env: hostEnv() });
   }
-  const compose = await composeConfig(checkout.path, interrupt.signal);
+  const compose = await composeConfig(reference.path, interrupt.signal);
   const apiImage = compose.test?.image;
   if (!apiImage) throw new Error('docker-compose.yml commitu nemá image služby test.');
-  const setup = { checkout, override, runnerImage: runnerImage(tools, checkout.path, apiImage), compose };
+  const setup = { override, runnerImage: runnerImage(tools, reference.path, apiImage), compose };
   mkdirSync(logDirectory, { recursive: true });
   for (const job of jobs) await status('pending', job.name, 'Čeká ve frontě lokálního CI');
 
@@ -95,7 +108,7 @@ try {
     } else {
       say(`\n[${job.name}] start, log ${shownLog(logPath(job.name))}`);
       await status('pending', job.name, 'Běží v lokálním CI');
-      results.push(await runJob(job, { setup, logPath: logPath(job.name), interrupt: interrupt.signal, progress: (line) => say(`[${job.name}] ${line}`) }));
+      results.push(await runIsolated(job, setup));
     }
     const result = results.at(-1)!;
     await status(result.outcome, job.name, describe(result, shownLog(result.logPath)));
@@ -104,7 +117,7 @@ try {
   console.error(`Lokální CI selhalo: ${error instanceof Error ? error.message : String(error)}`);
   process.exitCode = 1;
 } finally {
-  await checkout?.remove().catch((error: unknown) => console.error(`Dočasný checkout se nesmazal: ${String(error)}`));
+  await reference?.remove().catch((error: unknown) => console.error(`Dočasný checkout se nesmazal: ${String(error)}`));
   lock.release();
 }
 

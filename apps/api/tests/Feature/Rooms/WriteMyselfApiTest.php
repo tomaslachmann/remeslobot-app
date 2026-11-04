@@ -7,6 +7,7 @@ use App\Domain\Rooms\InitiatedBy;
 use App\Domain\Rooms\Outbound\OutboundStatus;
 use App\Domain\Rooms\Outbound\Tradesman\TradesmanMessages;
 use App\Domain\Rooms\RoomMessage;
+use App\Domain\Rooms\RoomsServiceProvider;
 use App\Http\Requests\Rooms\WriteRoomMessageRequest;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Route;
@@ -19,6 +20,7 @@ use Tests\Support\Http\IdempotencyKey;
 use Tests\Support\Kontrakt;
 use Tests\Support\Outbound;
 use Tests\Support\Outbound\ReminderTemplate;
+use Tests\Support\Outbound\TestTransport;
 use Tests\Support\Rooms;
 use Tests\TestCase;
 
@@ -171,6 +173,14 @@ it('sdílení ani e-mail bez odeslání v nabídce nejsou a zpráva jimi neprojd
     Kontrakt::odpovida($refused, 'POST', WRITE_PATH);
 })->with(['share', 'email']);
 
+it('hovor v nabídce není, ani když by pro něj odeslání bylo', function () {
+    app()->bind('test.transport.phone', fn () => new TestTransport('phone'));
+    app()->tag(['test.transport.phone'], RoomsServiceProvider::TRANSPORTS);
+    $room = writeMyselfRoom($this, 'phone');
+
+    expect(writeMyselfOffer($this, $room))->toBe(['channels' => ['sms'], 'reply_channel' => 'sms']);
+});
+
 it('zákaznice psala e-mailem, který odejít nejde: nic se nepředvybere a bez volby zpráva neprojde', function () {
     $room = writeMyselfRoom($this, 'email');
 
@@ -260,19 +270,20 @@ it('jinde než v „Píšu sám“ se mezery dál ořezávají', function () {
         ->and(WriteRoomMessageRequest::verbatim(Request::create('/api/test-trim', 'POST')))->toBeFalse();
 });
 
-it('bez klíče, bez textu nebo s neznámým kanálem je chyba ověření', function (array $body, bool $keyed) {
+it('bez klíče, bez textu nebo s neznámým kanálem je chyba ověření', function (array $body, bool $keyed, ?string $code) {
     $room = writeMyselfRoom($this);
     $request = $this->withToken($room['token']);
     $url = "/api/companies/{$room['company']->id}/rooms/{$room['room']}/messages";
 
-    ($keyed ? $request->postJson($url, $body, IdempotencyKey::header()) : $request->postJson($url, $body))->assertUnprocessable();
-    expect(Outbound::outgoing($room['company'], $room['room']))->toBe([]);
+    $response = ($keyed ? $request->postJson($url, $body, IdempotencyKey::header()) : $request->postJson($url, $body))->assertUnprocessable();
+    expect($response->json('code'))->toBe($code)
+        ->and(Outbound::outgoing($room['company'], $room['room']))->toBe([]);
 })->with([
-    'bez klíče' => [['text' => 'Ahoj.'], false],
-    'bez textu' => [[], true],
-    'jen mezery' => [['text' => "  \n "], true],
-    'moc dlouhý' => [['text' => str_repeat('č', 10001)], true],
-    'neznámý kanál' => [['text' => 'Ahoj.', 'channel' => 'fax'], true],
+    'bez klíče' => [['text' => 'Ahoj.'], false, null],
+    'bez textu' => [[], true, null],
+    'jen mezery' => [['text' => "  \n "], true, null],
+    'moc dlouhý' => [['text' => str_repeat('č', 10001)], true, null],
+    'neznámý kanál' => [['text' => 'Ahoj.', 'channel' => 'fax'], true, 'unknown_channel'],
 ]);
 
 it('firma A s ID místnosti firmy B i člen bez přiřazení dostanou 404 a nic neodejde', function () {

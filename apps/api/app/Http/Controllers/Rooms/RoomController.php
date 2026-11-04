@@ -56,7 +56,7 @@ final class RoomController extends Controller
         $found = self::room($request, $room);
         $person = $found->person_id === null ? null : Person::query()->find($found->person_id);
 
-        return new RoomResource($found, $person, $this->jobsOf($found), $this->outbox->channels($found->id), $this->outbox->replyChannel($found->id));
+        return new RoomResource($found, $person, $this->jobsOf($found), $this->outbox->offer($found->id));
     }
 
     /**

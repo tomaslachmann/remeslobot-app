@@ -57,7 +57,7 @@ final readonly class RefuseOutbound implements Action, Free
 
     /**
      * Kanálem zákazníka teď nejde doručit (není odeslání, nebo nemá kam poslat): řemeslník, který
-     * píše sám, ho dostane jen z nabídky ({@see CustomerOutbox::channels()}, #180).
+     * píše sám, ho dostane jen z nabídky ({@see CustomerOutbox::offer()}, #180).
      */
     public static function unreachable(string $roomId, ?string $replyTo, string $channel): self
     {

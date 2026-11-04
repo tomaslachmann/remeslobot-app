@@ -1,10 +1,12 @@
 <?php
 
+use App\Domain\Rooms\Outbound\Actions\QueueMessage;
 use App\Domain\Rooms\Outbound\CustomerOutbox;
 use App\Domain\Rooms\Outbound\MessageTemplate;
 use App\Domain\Rooms\Outbound\OutboundMessage;
 use App\Domain\Rooms\Outbound\OutboundMessages;
 use App\Domain\Rooms\Outbound\OutboundQueue;
+use App\Domain\Rooms\Outbound\Settings\OutboundSettingsLock;
 use App\Domain\Rooms\Outbound\Tradesman\TradesmanMessages;
 use App\Domain\Rooms\Outbound\Tradesman\TradesmanText;
 use App\Http\Controllers\Rooms\RoomController;
@@ -53,6 +55,12 @@ arch('text řemeslníka skládá jen „Píšu sám“ za řemeslníka')
 arch('„Píšu sám“ volá jen HTTP vstup řemeslníka')
     ->expect(TradesmanMessages::class)
     ->toOnlyBeUsedIn([RoomController::class, 'Tests']);
+
+// Zařazení zprávy (autor, původ, text) skládá jen modul odchozích zpráv za hranicí, takže
+// `author: Tradesman` nikdo nepošle mimo „Píšu sám“ (review PR #463, 2. kolo, L5).
+arch('zprávu do fronty zařazuje jen modul odchozích zpráv')
+    ->expect(QueueMessage::class)
+    ->toOnlyBeUsedIn([OutboundQueue::class, OutboundSettingsLock::class, 'Tests']);
 
 test('šablony zpráv jsou final třídy bez textu v konstruktoru', function () {
     $templates = array_values(array_filter(

@@ -26,7 +26,7 @@ final readonly class TradesmanMessages
 
     /**
      * Pošle text `$text` zákazníkovi místnosti `$roomId` kanálem `$channel` (`null` = výchozí).
-     * Jde jen kanálem z nabídky {@see CustomerOutbox::channels()}, i bez volby; jinak je
+     * Jde jen kanálem z nabídky {@see CustomerOutbox::offer()}, i bez volby; jinak je
      * odmítnutí `unreachable_channel` (rozhodnutí manažera k PR #463). Odmítnutí (není kam
      * poslat, kanál je hovor, kanálem nejde doručit) je výsledek, ne výjimka.
      *

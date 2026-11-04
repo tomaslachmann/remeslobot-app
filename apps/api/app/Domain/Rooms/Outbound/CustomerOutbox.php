@@ -8,6 +8,7 @@ use App\Domain\Actions\Result;
 use App\Domain\Company\Persona\AssistantPersonas;
 use App\Domain\Rooms\Channels\Channel;
 use App\Domain\Rooms\Channels\Channels;
+use App\Domain\Rooms\Channels\Recipient;
 use App\Domain\Rooms\Channels\Transport;
 use App\Domain\Rooms\Channels\Transports;
 use App\Domain\Rooms\InitiatedBy;
@@ -69,32 +70,26 @@ final readonly class CustomerOutbox
     }
 
     /**
-     * Kanály, kterými jde zprávu místnosti `$roomId` teď doručit, v pořadí registru: jediný zdroj
-     * nabídky kanálů pro řemeslníka, který píše sám (#180, rozhodnutí manažera k PR #463). Kanál
-     * v ní je, jen když není mluvený, má registrované odeslání a odeslání má kam poslat
-     * ({@see Transport::reaches()}) adresátovi podle pravidla {@see Addressee}. Místnost bez
-     * příchozí zprávy nemá žádný.
-     *
-     * @return list<string>
+     * Nabídka kanálů místnosti `$roomId` (#180, rozhodnutí manažera k PR #463), jediný zdroj
+     * pro řemeslníka, který píše sám. Kanál v ní je, jen když jím jde zprávu teď doručit
+     * ({@see self::reaches()}), v pořadí registru. Výchozí kanál je ten, kterým by zpráva bez
+     * volby odešla ({@see self::defaultChannel()}), ale jen když je v nabídce; jinak `null`
+     * a nic se nepředvybere. Místnost bez příchozí zprávy nemá nic.
      */
-    public function channels(string $roomId): array
+    public function offer(string $roomId): ChannelOffer
     {
         $inbound = $this->timeline->replyInput($roomId, null);
+        if ($inbound === null) {
+            return new ChannelOffer([], null);
+        }
+        $recipient = $this->recipient($inbound);
+        $channels = array_values(array_map(
+            fn (Channel $channel) => $channel->name(),
+            array_filter($this->channels->all(), fn (Channel $channel) => $this->reaches($channel, $recipient)),
+        ));
+        $default = $this->defaultChannel($inbound);
 
-        return $inbound === null ? [] : $this->reachable($inbound);
-    }
-
-    /**
-     * Výchozí kanál pro řemeslníka, který píše sám: kanál, kterým by zpráva bez volby odešla
-     * ({@see self::send()} bez `$replyTo` a `$via`, kanál psané odpovědi na poslední příchozí
-     * zprávu), ale jen když je v {@see self::channels()}; jinak `null` a nic se nepředvybere.
-     */
-    public function replyChannel(string $roomId): ?string
-    {
-        $inbound = $this->timeline->replyInput($roomId, null);
-        $channel = $inbound === null ? null : $this->channels->get($inbound->channel)->replyVia();
-
-        return $inbound !== null && in_array($channel, $this->reachable($inbound), true) ? $channel : null;
+        return new ChannelOffer($channels, in_array($default, $channels, true) ? $default : null);
     }
 
     /**
@@ -111,7 +106,7 @@ final readonly class CustomerOutbox
      *   rozhodnutí (implementace). Hovor (`zavolejte mi`) je `spoken_in_call` pro #45;
      * - řemeslník, který píše sám, vybere kanál taky jako `$via` (#180: „řemeslník vybere kanál,
      *   výchozí je kanál, kterým zákazník psal naposledy“). S `$reachableOnly` jde zpráva jen
-     *   kanálem z {@see self::channels()}, jinak je odmítnutí `unreachable_channel`. Cesta
+     *   kanálem z nabídky ({@see self::offer()}), jinak je odmítnutí `unreachable_channel`. Cesta
      *   parťáka ho nemá a mění se až s rozhodnutím o ní (e-mail čeká do #244, #36).
      *
      * @param  string|null  $replyTo  vstup místnosti, na který zpráva odpovídá
@@ -137,9 +132,9 @@ final readonly class CustomerOutbox
             if ($spoken) {
                 return RefuseOutbound::spoken($roomId, $replyTo);
             }
-            $channel = ($asked ?? $source)->replyVia();
+            $channel = $asked?->replyVia() ?? $this->defaultChannel($inbound);
 
-            if ($reachableOnly && ! in_array($channel, $this->reachable($inbound), true)) {
+            if ($reachableOnly && ! $this->reaches($this->channels->get($channel), $this->recipient($inbound))) {
                 return RefuseOutbound::unreachable($roomId, $replyTo, $channel);
             }
 
@@ -153,19 +148,28 @@ final readonly class CustomerOutbox
     }
 
     /**
-     * Kanály, kterými jde doručit zprávu odpovídající na vstup `$inbound` ({@see self::channels()}).
-     *
-     * @return list<string>
+     * Kanál, kterým jde zpráva odpovídající na vstup `$inbound` bez volby: kanál psané odpovědi
+     * na kanál vstupu ({@see Channel::replyVia()}). Jediné místo tohoto pravidla.
      */
-    private function reachable(RoomMessage $inbound): array
+    private function defaultChannel(RoomMessage $inbound): string
     {
-        $recipient = Addressee::recipient($inbound->company_id, $inbound->room_id, $inbound->id);
-        $reachable = array_filter($this->channels->all(), function (Channel $channel) use ($recipient): bool {
-            $transport = $this->transports->find($channel->name());
+        return $this->channels->get($inbound->channel)->replyVia();
+    }
 
-            return ! $channel->spokenReplies() && $transport !== null && $transport->reaches($recipient);
-        });
+    /** Komu by zpráva odpovídající na vstup `$inbound` patřila (pravidlo {@see Addressee}). */
+    private function recipient(RoomMessage $inbound): Recipient
+    {
+        return Addressee::recipient($inbound->company_id, $inbound->room_id, $inbound->id);
+    }
 
-        return array_values(array_map(fn (Channel $channel) => $channel->name(), $reachable));
+    /**
+     * Jde kanálem `$channel` zprávu pro `$recipient` teď doručit? Kanál není mluvený, má
+     * registrované odeslání a odeslání má kam poslat ({@see Transport::reaches()}).
+     */
+    private function reaches(Channel $channel, Recipient $recipient): bool
+    {
+        $transport = $this->transports->find($channel->name());
+
+        return ! $channel->spokenReplies() && $transport !== null && $transport->reaches($recipient);
     }
 }

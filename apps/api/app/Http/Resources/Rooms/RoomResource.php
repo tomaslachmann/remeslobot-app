@@ -4,6 +4,7 @@ namespace App\Http\Resources\Rooms;
 
 use App\Domain\Jobs\Job;
 use App\Domain\People\Person;
+use App\Domain\Rooms\Outbound\ChannelOffer;
 use App\Domain\Rooms\Room;
 use Illuminate\Http\Request;
 use Illuminate\Http\Resources\Json\AnonymousResourceCollection;
@@ -22,11 +23,8 @@ final class RoomResource extends JsonResource
 {
     public static $wrap = null;
 
-    /**
-     * @param  list<Job>  $jobs
-     * @param  list<string>  $channels
-     */
-    public function __construct(Room $room, private readonly ?Person $person, private readonly array $jobs, private readonly array $channels, private readonly ?string $replyChannel)
+    /** @param  list<Job>  $jobs */
+    public function __construct(Room $room, private readonly ?Person $person, private readonly array $jobs, private readonly ChannelOffer $offer)
     {
         parent::__construct($room);
     }
@@ -38,9 +36,8 @@ final class RoomResource extends JsonResource
             'id' => $this->resource->id,
             'person' => $this->person === null ? null : ['id' => $this->person->id, 'name' => $this->person->display_name, 'initial' => $this->person->initial()],
             'jobs' => RoomJobResource::collection($this->jobs),
-            /** @var list<string> */
-            'channels' => $this->channels,
-            'reply_channel' => $this->replyChannel,
+            'channels' => $this->offer->channels,
+            'reply_channel' => $this->offer->replyChannel,
         ];
     }
 }

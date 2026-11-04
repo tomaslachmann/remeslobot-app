@@ -88,7 +88,8 @@ it('tentýž ID token podruhé neprojde', function (string $provider) {
     $idToken = IdentityTokens::for($provider, 'replay-'.$provider, $nonce);
 
     providerRequest($this, $provider, $idToken, $nonce)->assertCreated();
-    providerRequest($this, $provider, $idToken, $nonce, [])->assertStatus(422)->assertJsonPath('code', 'invalid_nonce');
+    providerRequest($this, $provider, $idToken, $nonce, [])->assertStatus(422)->assertJsonPath('code', 'invalid_nonce')
+        ->assertJsonPath('message', 'Přihlášení vypršelo nebo už bylo použité, zkus to znovu.');
 })->with(['apple', 'google']);
 
 it('ID token s cizím nebo chybějícím nonce neprojde', function (bool $missing) {

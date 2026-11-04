@@ -61,7 +61,7 @@ it('registrace se starou verzí nebo nesedícím otiskem je odmítnutá a kód p
     [$rejected, $phone, $code] = registerAccepting($this, $change);
 
     $rejected->assertStatus(422)->assertJsonPath('code', 'consents_outdated')
-        ->assertJsonPath('message', 'Znění souhlasů se změnilo. Načti aktuální znění a potvrď ho znovu.');
+        ->assertJsonPath('message', 'Znění souhlasů se změnilo. Přečti si nové znění a potvrď ho znovu.');
     Kontrakt::odpovida($rejected, 'POST', '/auth/{method}');
     expect(DB::scalar('select public.find_user_id_by_phone(?)', [PhoneNumbers::normalize($phone)]))->toBeNull();
     SignIns::withCode($this, $phone, $code, SignIns::CONSENTS)->assertCreated();

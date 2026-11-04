@@ -226,7 +226,8 @@ it('v nočním okně údržby ukládání (i systémové) vrátí odmítnutí s 
             $upload();
             $this->fail('Ukládání v okně údržby mělo být odmítnuto.');
         } catch (FileRejected $rejected) {
-            expect($rejected->reasonCode)->toBe(FileRejected::MAINTENANCE)->and($rejected->data['retry_after'])->toBe(20 * 60);
+            expect($rejected->reasonCode)->toBe(FileRejected::MAINTENANCE)->and($rejected->data['retry_after'])->toBe(20 * 60)
+                ->and($rejected->getMessage())->toBe('Probíhá noční údržba kontroly virů, soubor půjde nahrát za chvíli.');
         }
     }
     app()->call([$job, 'handle']);

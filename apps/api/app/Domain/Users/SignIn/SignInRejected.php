@@ -79,10 +79,12 @@ final class SignInRejected extends Rejection
      * Souhlas nebo texty obrazovky registrace mají jinou verzi či otisk než aktuální znění.
      * Moje rozhodnutí (implementace): vlastní kód, aby aplikace věděla, že má znění načíst
      * znovu (`GET /legal-documents`, #179) a ukázat ho uživateli, ne jen chybějící políčko.
+     * Nové znění aplikace načte sama a vymaže zaškrtnutí, proto text nežádá „načti“, jen
+     * „přečti a potvrď“.
      */
     public static function consentsOutdated(): self
     {
-        return new self('consents_outdated', 'Znění souhlasů se změnilo. Načti aktuální znění a potvrď ho znovu.');
+        return new self('consents_outdated', 'Znění souhlasů se změnilo. Přečti si nové znění a potvrď ho znovu.');
     }
 
     public static function invalidIdentityToken(): self

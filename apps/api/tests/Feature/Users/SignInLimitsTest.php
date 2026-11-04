@@ -61,7 +61,8 @@ it('globální denní strop počítá jen odeslané kódy a jeho vyčerpání oh
     $limited = $from('10.0.0.5', SignIns::freshPhone());
     $from('10.0.0.6', SignIns::freshPhone())->assertStatus(429);
 
-    $limited->assertStatus(429)->assertJsonPath('code', 'rate_limited');
+    $limited->assertStatus(429)->assertJsonPath('code', 'rate_limited')
+        ->assertJsonPath('message', 'Příliš mnoho požadavků, zkus to později.');
     Kontrakt::odpovida($limited, 'POST', '/auth/phone/code');
     Log::shouldHaveReceived('critical')->once();
 });

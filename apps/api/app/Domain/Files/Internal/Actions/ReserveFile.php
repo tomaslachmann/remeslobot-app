@@ -43,7 +43,8 @@ final readonly class ReserveFile implements Action, ConfirmUntilGranted
         $objects = DB::table('file_objects');
         $object = $objects->where('sha256', $this->sha256)->first();
         if ($object !== null && $object->status === FileObjectStatus::Deleting->value) {
-            throw new FileRejected(FileRejected::DELETION_PENDING, 'Soubor se právě maže; nahrání je potřeba zopakovat.');
+            // Další nahrání přerušený výmaz pod zámkem nejdřív dokončí (`Files::store`), proto „hned“.
+            throw new FileRejected(FileRejected::DELETION_PENDING, 'Soubor se právě maže; nahrání půjde hned zopakovat.');
         }
         if ($object === null) {
             $objectId = (string) Str::uuid7();

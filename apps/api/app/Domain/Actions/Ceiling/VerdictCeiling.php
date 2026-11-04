@@ -90,8 +90,8 @@ final readonly class VerdictCeiling
      * nepřejde, takže jí povolení pro všechny zákazníky v rozhovoru s A nepomůže (fail-closed,
      * review #348, kolo 3, S1). Akce bez zákazníka ({@see ConcernsNoCustomer}) rozsah neověřuje.
      *
-     * TODO(#345): rozsah podle zákazníka dvě místnosti bez člověka nerozliší; nástroj nad místností
-     * musí brát místnost z režimu tahu (`subjectId`), ne z argumentu modelu.
+     * Rozsah podle zákazníka dvě místnosti bez člověka nerozliší; nástroje proto berou místnost
+     * z tahu (`subjectId`), žádný argument modelu ji neurčuje (`ToolRoomFromTurnTest`).
      *
      * @param  RiskDecision  $decision  rozhodnutí třídy rizika pro skutečný typ akce a jejího zákazníka
      * @param  string|null  $customerId  zákazník z načteného agregátu akce, `null` = agregát zákazníka nemá

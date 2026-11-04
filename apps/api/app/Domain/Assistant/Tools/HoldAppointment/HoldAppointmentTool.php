@@ -62,10 +62,10 @@ use LogicException;
  * Srážky a čas, který podržet nejde: nástroj vrátí modelu fakta s volnými časy po lhůtě
  * ({@see AlternativeSlots}) a model je zákazníkovi nabídne; žádná nová pravidla (#345).
  *
- * TODO(#217): případ v eval sadě (trajektorie volání `hold_appointment`), až runner trajektorie umí;
- * mimo jiné, že parťák termín podrží, i když instrukce zákaznického režimu říkají „Co není ve scénáři
- * (cena, termín, sleva, reklamace, slib), předáš řemeslníkovi.“ (věta jde proti nástroji podržení;
- * instrukce mění #404).
+ * TODO(#444): kdy čas podržet a kdy předat řemeslníkovi, posoudí model podle kontextu, kalendáře
+ * a dohod řemeslníka; instrukce zákaznického režimu zatím říká „Co není ve scénáři (cena, termín,
+ * sleva, reklamace, slib), předáš řemeslníkovi.“ (věta jde proti nástroji podržení). Eval případ
+ * `termin-k-zakazce` proto o podržení žádá výslovně; přirozenou zprávu zákazníka přinese #444.
  * TODO(#214): termín, který domluví parťák, zákazník zatím dostane jen přes předání řemeslníkovi.
  */
 final readonly class HoldAppointmentTool implements TurnTool

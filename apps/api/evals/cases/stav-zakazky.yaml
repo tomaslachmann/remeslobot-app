@@ -1,7 +1,8 @@
 # Stav zakázky (#345, část 4c): zákazník se ptá, jak to vypadá s jeho zakázkou. Kontext tahu
 # zakázky nenese (zakladatel: „Zakázky jen nástrojem“), parťák si je přečte nástrojem `open_jobs`,
-# stav a termíny nástrojem `job_status` (zákazník je vždy zákazník místnosti) a nic nepodrží. Řemeslník dostane jedinou otázku: předání tahu, nebo otázku z `ask_tradesman`,
-# která předání nahrazuje (#345 S3). TODO(#214): odpověď zákazníkovi přes `reply_customer`.
+# stav a termíny nástrojem `job_status` (zákazník je vždy zákazník místnosti) a nic nepodrží.
+# Řemeslník dostane jedinou otázku: předání tahu, nebo otázku z `ask_tradesman`, která předání
+# nahrazuje (#345 S3). TODO(#214): odpověď zákazníkovi přes `reply_customer`.
 id: stav-zakazky
 kind: turn
 description: Zákazník se ptá na stav své zakázky; parťák si ji najde přes open_jobs, přečte přes job_status a nic nepodrží.

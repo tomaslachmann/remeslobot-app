@@ -12,12 +12,14 @@ use App\Domain\People\Identifiers\InvalidIdentifier;
 use App\Domain\People\PersonLookup;
 use App\Support\Tenancy\CompanyContext;
 use Closure;
+use LogicException;
 use RuntimeException;
 
 /**
  * `fixtures.jobs`: zakázky lidí z `fixtures.people` (zákazník podle telefonu), třeba aby parťák měl
  * co číst čtecími nástroji subjektu (#345, část 4c). Zakládá je `CreateJob` za systém, tedy jako
- * poptávku.
+ * poptávku. ID zakázek zapíše do seedu světa v pořadí z případu, trajektorie na ně odkazuje
+ * (`job_id: {fixture: jobs.0}`).
  *
  * ```yaml
  * jobs:
@@ -67,6 +69,8 @@ final readonly class JobsFixture implements Fixture
                 if (! $result->ok()) {
                     throw new RuntimeException("Zakázku z `fixtures.jobs` nešlo založit: {$result->reason}");
                 }
+                $jobId = $result->data['job_id'] ?? null;
+                $world->seeds->add($this->name(), is_string($jobId) ? $jobId : throw new LogicException('CreateJob nevrátil `job_id`.'));
             }
         };
     }

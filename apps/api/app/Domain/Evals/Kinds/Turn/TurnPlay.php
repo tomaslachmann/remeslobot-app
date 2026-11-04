@@ -70,7 +70,7 @@ final readonly class TurnPlay
         $turns = $calls->replies(Prompt::PURPOSE_TURN);
         $toolCalls = array_merge(...array_map(fn (Reply $reply) => $reply->toolCalls(), $turns));
         $failures = $turns === [] ? ['neproběhl žádný tah parťáka (přišly zprávy kanálem režimu?)'] : [];
-        array_push($failures, ...$case->trajectory->failures($toolCalls));
+        array_push($failures, ...$case->trajectory->failures($toolCalls, $world->seeds));
         foreach ($case->outcome as $check) {
             array_push($failures, ...$check($world));
         }

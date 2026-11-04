@@ -1,8 +1,11 @@
 <?php
 
 use App\Domain\Subscriptions\Periods\Year\YearlyBilling;
+use App\Domain\Subscriptions\Plans\Assistant\AssistantPlan;
+use App\Support\Tenancy\Roles;
 use Illuminate\Database\Eloquent\ModelNotFoundException;
 use Illuminate\Database\QueryException;
+use Illuminate\Support\Facades\DB;
 use Tests\Support\Akce\VlozRadek;
 use Tests\Support\CompanyActions;
 use Tests\Support\Firmy;
@@ -10,7 +13,8 @@ use Tests\Support\Subscriptions;
 
 /*
  * Izolace firem u předplatného (#317, ADR 0038): firma B nevidí předplatné firmy A, příkaz
- * s jeho ID je 404 a databáze odmítne řádek s firmou mimo kontext.
+ * s jeho ID je 404 a databáze odmítne řádek s firmou mimo kontext. Los cenového bodu čte přes
+ * firmy jen počty úzkou funkcí `SECURITY DEFINER` (ADR 0038).
  */
 
 it('firma B nevidí předplatné firmy A a každá má svoje', function () {
@@ -49,4 +53,21 @@ it('firma A nezapíše předplatné s company_id firmy B', function () {
     [$a, $b] = Firmy::dve();
 
     expect(fn () => CompanyActions::run($a, new VlozRadek('subscriptions', Subscriptions::row($b->id))))->toThrow(QueryException::class);
+});
+
+it('funkce pro los vrátí jen počty předplatných tarifu na cenový bod a jen aplikaci', function () {
+    $function = DB::selectOne("select pg_get_function_result(p.oid) as result, p.prosecdef, p.proconfig::text as config from pg_proc p where proname = 'subscription_price_point_counts'");
+    $privilege = fn (string $role) => DB::scalar('select has_function_privilege(?, ?, ?)', [$role, 'public.subscription_price_point_counts(text)', 'EXECUTE']);
+    [$a, $b] = Firmy::dve();
+    CompanyActions::run($a, new VlozRadek('subscriptions', Subscriptions::row($a->id, ['plan' => 'other_plan', 'price_point' => 69_000])));
+    CompanyActions::run($b, new VlozRadek('subscriptions', Subscriptions::row($b->id, ['price_point' => 39_000])));
+
+    expect($function->result)->toBe('TABLE(price_point bigint, subscriptions bigint)')
+        ->and($function->prosecdef)->toBeTrue()
+        ->and($function->config)->toBe('{"search_path=pg_catalog, pg_temp"}')
+        ->and($privilege('public'))->toBeFalse()
+        ->and($privilege(Roles::RETENTION))->toBeFalse()
+        ->and($privilege(Roles::APP))->toBeTrue()
+        ->and(array_map(fn (object $row) => (array) $row, DB::select('select * from subscription_price_point_counts(?)', [AssistantPlan::NAME])))
+        ->toBe([['price_point' => 39_000, 'subscriptions' => 1]]);
 });

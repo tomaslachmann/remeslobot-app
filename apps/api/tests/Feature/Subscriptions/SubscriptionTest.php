@@ -6,6 +6,7 @@ use App\Domain\Company\CompanyMode;
 use App\Domain\Subscriptions\Periods\Month\MonthlyBilling;
 use App\Domain\Subscriptions\Periods\Year\YearlyBilling;
 use App\Domain\Subscriptions\Plans\Assistant\AssistantPlan;
+use App\Domain\Subscriptions\Plans\Plans;
 use App\Domain\Subscriptions\PricePoints\PricePointDraw;
 use App\Domain\Subscriptions\Subscription;
 use App\Support\Tenancy\CompanyContext;
@@ -13,6 +14,8 @@ use App\Support\Tenancy\UserContext;
 use Carbon\CarbonImmutable;
 use Illuminate\Database\QueryException;
 use Illuminate\Support\Facades\DB;
+use Random\Engine\Mt19937;
+use Random\Randomizer;
 use Tests\Support\Akce\VlozRadek;
 use Tests\Support\CheckConstraints;
 use Tests\Support\CompanyActions;
@@ -165,6 +168,17 @@ it('vyvážený los dá nové firmě nejméně obsazený bod', function () {
     Subscriptions::start($company);
 
     expect(Subscriptions::of($company)->price_point)->toBe(99_000);
+});
+
+it('mezi stejně obsazenými body rozhodne náhoda, ne pořadí bodů', function () {
+    $plan = app(Plans::class)->get(AssistantPlan::NAME);
+    $draws = array_map(function (int $seed) use ($plan) {
+        app()->instance(Randomizer::class, new Randomizer(new Mt19937($seed)));
+
+        return DB::transaction(fn () => app(PricePointDraw::class)->draw($plan));
+    }, range(1, 20));
+
+    expect(array_values(array_unique($draws)))->toEqualCanonicalizing($plan->pricePoints());
 });
 
 it('databáze drží nejvýš jedno předplatné na firmu', function () {

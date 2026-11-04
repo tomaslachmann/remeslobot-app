@@ -13,6 +13,16 @@ use Tests\Support\Contract\RequestFields;
  * i `errors` jsou česky a se jmény polí pro člověka.
  */
 
+/**
+ * Anglické texty validace z Laravelu: jediné místo s cestou k souboru frameworku (#390).
+ *
+ * @return array<string, mixed>
+ */
+function frameworkValidationLines(): array
+{
+    return require base_path('vendor/laravel/framework/src/Illuminate/Translation/lang/en/validation.php');
+}
+
 it('vyžádání kódu bez čísla odmítne česky', function () {
     $this->postJson('/api/auth/phone/code', [])->assertUnprocessable()->assertExactJson([
         'message' => 'Pole telefonní číslo je povinné.',
@@ -80,7 +90,7 @@ it('jazyk i záložní jazyk je čeština', function () {
 });
 
 it('každé pravidlo validace frameworku má český text', function () {
-    $english = require base_path('vendor/laravel/framework/src/Illuminate/Translation/lang/en/validation.php');
+    $english = frameworkValidationLines();
     $czech = require lang_path('cs/validation.php');
     $rules = fn (array $lines) => array_keys(Arr::dot(Arr::except($lines, ['custom', 'attributes'])));
 
@@ -121,28 +131,35 @@ it('číslo, datum ani jméno jiného pole se v textu s ničím neshoduje', func
     // Regex hledá jen naše zástupné symboly (identifikátory jako `:min`), ne česká slova, takže
     // ADR 0041 neporušuje. Symbol najde i slepený s nezlomitelnou mezerou, pomlčkou či závorkou.
     $token = '/:[a-z_]+/';
-    // Symboly bere z toho, co dosazuje Laravel (#378). Vynechané jsou jen symboly níž; nový symbol
-    // frameworku test shodí, dokud ho někdo nezařadí mezi hlídané (kontrola na konci), nebo sem.
+    // Symboly bere z toho, co dosazuje Laravel (#378). Každý symbol frameworku je buď vynechaný
+    // tady, nebo ho test v našich šablonách opravdu zkontroloval (#390); nový symbol frameworku,
+    // který naše šablony nemají, test shodí, dokud ho někdo nedoplní do šablony, nebo sem.
     $excluded = [
         ':attribute', // jméno tohoto pole stojí za slovem „Pole“
         ':values', ':other', // jméno jiného pole nebo výčet hlídá test se slovem „pole“ (#367)
         ':format', ':encoding', // tvar a kódování nejsou číslo, stojí za „tvar“ a „kódování“
         ':decimal', // může to být rozsah „1-4“; hlídá ho přesný text v testu čísel 1, 3 i 5
     ];
-    $english = Arr::dot(require base_path('vendor/laravel/framework/src/Illuminate/Translation/lang/en/validation.php'));
-    preg_match_all($token, implode("\n", array_filter($english, is_string(...))), $framework);
-    $placeholders = array_values(array_diff(array_unique($framework[0]), $excluded));
+    // Symboly, které framework nedosazuje, ale dosadí naše vlastní pravidlo nebo replacer. Dnes
+    // žádné nejsou; každý sem patří s komentářem, které pravidlo ho dosazuje. Jiný neznámý symbol
+    // (třeba překlep) test shodí (#390).
+    $own = [];
+    preg_match_all($token, implode("\n", array_filter(Arr::dot(frameworkValidationLines()), is_string(...))), $inFramework);
+    $framework = array_values(array_unique($inFramework[0]));
     $lines = Arr::dot(Arr::except(require lang_path('cs/validation.php'), ['attributes']));
 
     $checked = [];
+    $classified = [];
     $misplaced = [];
     foreach ($lines as $key => $line) {
         preg_match_all($token, $line, $found, PREG_OFFSET_CAPTURE);
         foreach ($found[0] as [$placeholder, $offset]) {
-            if (! in_array($placeholder, $placeholders, true)) {
+            if (in_array($placeholder, $excluded, true)) {
                 continue;
             }
+            // Stavbu hlídá u každého nevynechaného symbolu, i u neznámého (#390).
             $checked[] = $key;
+            $classified[] = $placeholder;
             $head = substr($line, 0, $offset);
             $tail = substr($line, $offset + strlen($placeholder));
             $before = str_ends_with($head, ' ') && in_array(Str::afterLast(substr($head, 0, -1), ' '), $connectors, true);
@@ -154,7 +171,12 @@ it('číslo, datum ani jméno jiného pole se v textu s ničím neshoduje', func
         }
     }
 
-    expect($placeholders)->toEqualCanonicalizing([':date', ':value', ':min', ':max', ':size', ':digits'])
+    $unclassified = array_values(array_diff($framework, $excluded, $classified));
+    $unknown = array_values(array_unique(array_diff($classified, $framework, $own)));
+
+    expect($unclassified)->toBe([]) // každý symbol frameworku je vynechaný, nebo zkontrolovaný
+        ->and(array_values(array_diff($excluded, $framework)))->toBe([]) // výjimky nezastaraly
+        ->and($unknown)->toBe([]) // symbol, který framework ani naše pravidlo nedosazuje
         ->and($checked)->toContain('after', 'date_equals', 'between.string', 'size.array', 'digits', 'min_digits', 'gt.string', 'lte.file', 'max.numeric')
         ->and($misplaced)->toBe([]);
 });

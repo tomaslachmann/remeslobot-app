@@ -2,6 +2,7 @@
 
 use App\Domain\BusinessRegister\BusinessAddress;
 use App\Domain\BusinessRegister\Ico;
+use App\Domain\BusinessRegister\LegalForm;
 use App\Domain\BusinessRegister\RegisteredBusiness;
 use App\Support\Tenancy\CompanyContext;
 use Illuminate\Support\Facades\DB;
@@ -37,7 +38,7 @@ it('na ARES čeká hledání i převzetí mimo transakci a kontext firmy v datab
 });
 
 it('zaniklý subjekt jde ve výsledcích vidět, převzít ho nejde a ručně to jde dál', function () {
-    $ceased = new RegisteredBusiness(Ico::parse(Businesses::LHOTA), 'Jan Zkušební', null, false, null, '101', '2009-05-12', '2020-12-31');
+    $ceased = new RegisteredBusiness(Ico::parse(Businesses::LHOTA), 'Jan Zkušební', null, false, null, LegalForm::parse('101'), '2009-05-12', '2020-12-31');
     $this->register->answer('Jan Zkušební', $ceased);
 
     CompanyDetailsApi::search($this, $this->token, $this->company, ['name' => 'Jan Zkušební'])
@@ -55,7 +56,7 @@ it('dlouhé obchodní jméno a adresa z registru se uloží celé, ne chybou 500
     $name = str_repeat('Zkušební stavební společnost ', 15);
     $street = str_repeat('Dlouhá ', 50);
     $this->register->add(new RegisteredBusiness(
-        Ico::parse(Businesses::PRAHA), $name, null, false, new BusinessAddress($street, '1/2', 'Praha 6', '16200', 'CZ'), '121', null, null,
+        Ico::parse(Businesses::PRAHA), $name, null, false, new BusinessAddress($street, '1/2', 'Praha 6', '16200', 'CZ'), LegalForm::parse('121'), null, null,
     ));
 
     $this->withToken($this->token)->putJson("/api/companies/{$this->company}/details/from-register", ['ico' => Businesses::PRAHA, 'version' => 1], IdempotencyKey::header())
@@ -65,7 +66,7 @@ it('dlouhé obchodní jméno a adresa z registru se uloží celé, ne chybou 500
 
 it('plátce DPH bez DIČ z registru (skupina DPH bez DIČ skupiny) převzít nejde, ručně ano', function () {
     $this->register->add(new RegisteredBusiness(
-        Ico::parse(Businesses::PRAHA), 'Jan Zkušební', null, true, null, '101', '2014-03-01', null,
+        Ico::parse(Businesses::PRAHA), 'Jan Zkušební', null, true, null, LegalForm::parse('101'), '2014-03-01', null,
     ));
 
     $rejected = $this->withToken($this->token)->putJson("/api/companies/{$this->company}/details/from-register", ['ico' => Businesses::PRAHA, 'version' => 1], IdempotencyKey::header());

@@ -2,9 +2,9 @@
 
 namespace App\Domain\Company;
 
-use App\Domain\BusinessRegister\EconomicActivitiesCast;
 use App\Domain\BusinessRegister\EconomicActivity;
 use App\Domain\Company\Details\DetailsSource;
+use App\Domain\Company\Details\EconomicActivitiesCast;
 use App\Support\Tenancy\CompanyContext;
 use App\Support\Tenancy\CompanyScope;
 use App\Support\Time\LocalDate;

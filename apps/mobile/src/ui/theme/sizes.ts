@@ -61,10 +61,11 @@ export const identitySizes = { large: 96, medium: 48, small: 40, tiny: 18 } as c
 
 /**
  * Koule Báry: velikosti identity a navíc podpis 14 v popisku nad bublinou v místnosti (9a, 17a),
- * koule v liště 36 (návrh „Hledání přes Báru“) a v hlasu Poslouchám 64 a Drž a mluv 76 („Hlas ·
- * nahrávání“). Avatar lidí je dál jen ve velikostech identity.
+ * koule 32 v pilulce Báry v hlavičce místnosti (17a), koule v liště 36 (návrh „Hledání přes
+ * Báru“) a v hlasu Poslouchám 64 a Drž a mluv 76 („Hlas · nahrávání“). Avatar lidí je dál jen
+ * ve velikostech identity.
  */
-export const orbSizes = { ...identitySizes, signature: 14, bar: 36, listening: 64, holding: 76 } as const;
+export const orbSizes = { ...identitySizes, signature: 14, pill: 32, bar: 36, listening: 64, holding: 76 } as const;
 
 /**
  * Lišta „Zeptej se Báry“ (návrh „Vstup a hlavička“, „Hlas · nahrávání“, 12a): pole 52, při
@@ -99,15 +100,16 @@ export const barSizes = {
 } as const;
 
 /**
- * Pilulka v hlavičce (návrh „Vstup a hlavička“, „Hlavička stránky“): výška 44, Zpět s šipkou 16
- * (vlevo 12, vpravo 16), Šuplík s ikonou 18 (16 z obou stran), mezera 7.
+ * Pilulka v hlavičce (návrh „Vstup a hlavička“, „Hlavička stránky“, 17a): výška 44, mezera 7.
+ * Zpět s šipkou 16 (vlevo 12, vpravo 16), Šuplík s ikonou 18 (16 z obou stran), Bára v místnosti
+ * s koulí 32 (vlevo 6, vpravo 14).
  */
 export const headerPillSizes = {
   height: 44,
-  paddingEnd: 16,
   gap: 7,
-  back: { paddingStart: 12, iconSize: 16 },
-  drawer: { paddingStart: 16, iconSize: 18 },
+  back: { paddingStart: 12, paddingEnd: 16, iconSize: 16 },
+  drawer: { paddingStart: 16, paddingEnd: 16, iconSize: 18 },
+  bara: { paddingStart: 6, paddingEnd: 14 },
 } as const;
 
 /**
@@ -115,6 +117,12 @@ export const headerPillSizes = {
  * 1 : 1.4 (`flex: 1` a `flex: 1.4`), nezávisle na délce popisku.
  */
 export const detailHeaderSizes = { actionShares: [1, 1.4] } as const;
+
+/**
+ * Hlavička místnosti (17a): podklad v barvě člověka sahá 260 od horního okraje a vybledne do
+ * bílé.
+ */
+export const roomHeaderSizes = { washHeight: 260 } as const;
 
 /**
  * Spodní list (návrh „Spodní list · hlavička“): úchyt 40 × 5, odsazení 10 nahoře, 18 po

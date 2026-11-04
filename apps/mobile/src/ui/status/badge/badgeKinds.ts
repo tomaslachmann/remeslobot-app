@@ -21,6 +21,13 @@ export function badgeKind<const Label extends string>(label: BadgeLabel<Label>, 
  * splatnosti“; rozhodnutí zakladatele k #424). Koncept je neutrální Plocha, AI inkoust.
  * Červená (Nevratné) zůstává pro dobropis, smazání a chybu. Ikony podle návrhu (13 b):
  * check-circle, hodiny, výstražný trojúhelník a jiskra; Koncept ikonu nemá.
+ *
+ * Stavy odchozí zprávy v historii místnosti (#183, rozhodnutí manažera): Nedoručeno má barvu
+ * chyby (Nevratné) a výstražný trojúhelník jako „Nedoručeno“ v 27a, Neodešlo barvu Pozor (Bára
+ * se ptá „Poslat i tak?“). Čeká na odeslání je neutrální Plocha s hodinami. Nevím, jestli došla
+ * (poskytovatel neodpověděl) má barvu Pozor jako Neodešlo: poctivě řekne, že to nevíme, a
+ * „Poslat znovu?“ přijde v rozhovoru (rozhodnutí manažera k #183). Slovo a ikona Neodešlo a Čeká
+ * na odeslání jsou volby agenta k #183, návrh je nekreslí.
  */
 export const badgeKinds = {
   paid: badgeKind('Zaplaceno', 'checkCircle', colors.status.done),
@@ -30,6 +37,10 @@ export const badgeKinds = {
   /** Rozdělaná zakázka v kapitole (návrh „Kapitola (zakázka)“): neutrální Plocha, popředí inkSoft (rozhodnutí manažera k #427). */
   inProgress: badgeKind('Rozdělaná', null, { background: colors.fill.surface, foreground: colors.text.inkSoft }),
   ai: badgeKind('AI', 'sparkle', { background: colors.fill.ink, foreground: colors.text.onInk }),
+  undelivered: badgeKind('Nedoručeno', 'warningTriangle', colors.status.irreversible),
+  notSent: badgeKind('Neodešlo', null, colors.status.attention),
+  uncertain: badgeKind('Nevím, jestli došla', null, colors.status.attention),
+  sending: badgeKind('Čeká na odeslání', 'clock', { background: colors.fill.surface, foreground: colors.text.inkSoft }),
 } as const;
 
 export type BadgeKindName = keyof typeof badgeKinds;

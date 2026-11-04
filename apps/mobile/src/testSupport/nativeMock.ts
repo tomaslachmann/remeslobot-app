@@ -1,4 +1,4 @@
-import { createContext, createElement, type ReactNode } from 'react';
+import { createContext, createElement, Fragment, useImperativeHandle, useRef, type ReactElement, type ReactNode, type Ref } from 'react';
 import { resetProvidedServices } from './servicesMock';
 
 /**
@@ -15,13 +15,15 @@ export const nativeSystem = {
   /** Kolik přechodů se kdy spustilo. */
   timings: 0,
   /** Přechody, které obrazovka požádala router udělat (`routerMock`). */
-  navigations: [] as { method: 'push' | 'replace'; href: unknown }[],
+  navigations: [] as { method: 'push' | 'replace' | 'back'; href?: unknown }[],
+  /** Kolikrát seznam nativně sjel na konec (`getNativeScrollRef().scrollToEnd`). */
+  scrollsToEnd: 0,
 };
 
 /** Výchozí stav systému před každým testem, včetně služeb podstrčených přes `provideServices`. */
 export function resetNativeSystem() {
   resetProvidedServices();
-  Object.assign(nativeSystem, { reduceMotion: false, listeners: [], announcements: [], loops: new Set(), transitions: new Set(), timings: 0, navigations: [] });
+  Object.assign(nativeSystem, { reduceMotion: false, listeners: [], announcements: [], loops: new Set(), transitions: new Set(), timings: 0, navigations: [], scrollsToEnd: 0 });
 }
 
 /** Zapne nebo vypne „Omezit pohyb“ za běhu, jako přepnutí v nastavení systému. */
@@ -127,6 +129,7 @@ export const reactNativeMock = {
   Modal: 'Modal',
   Platform: { OS: 'ios' },
   ScrollView: 'ScrollView',
+  FlatList,
   Easing: { linear: () => 0, ease: () => 0, inOut: () => () => 0, out: () => () => 0, bezier: () => () => 0 },
   Pressable,
   StyleSheet: { create: <T,>(styles: T) => styles, absoluteFill: {} },
@@ -135,6 +138,53 @@ export const reactNativeMock = {
   View: 'View',
   useWindowDimensions: () => ({ width: 390, height: 844, scale: 3, fontScale: 1 }),
 };
+
+type FlatListProps = {
+  data: readonly unknown[];
+  renderItem: (info: { item: unknown; index: number }) => ReactElement | null;
+  keyExtractor: (item: unknown, index: number) => string;
+  ListHeaderComponent?: ReactElement | null;
+  onScroll?: (event: ReturnType<typeof scrollEventAt>) => void;
+  onContentSizeChange?: (width: number, height: number) => void;
+  ref?: Ref<unknown>;
+  [prop: string]: unknown;
+};
+
+/** Napodobený seznam: výřez 600 bodů, obsah výchozí 4000 bodů (vyšší než obrazovka). */
+export const listGeometry = { width: 390, content: 4000, viewport: 600 };
+
+/** Událost posunu seznamu na `y` od horního okraje obsahu výšky `content`. */
+export const scrollEventAt = (y: number, content = listGeometry.content) => ({
+  nativeEvent: {
+    contentOffset: { x: 0, y },
+    contentSize: { width: listGeometry.width, height: content },
+    layoutMeasurement: { width: listGeometry.width, height: listGeometry.viewport },
+  },
+});
+
+/**
+ * `FlatList` jako hostitelský prvek `FlatList` se záhlavím a všemi položkami (test čte jeho
+ * `onScroll`, `onLayout` a `onContentSizeChange`). Nativní `scrollToEnd` posun zapíše a jako
+ * skutečný seznam ho ohlásí událostí posunu dole; obsah, který se vejde do výřezu, se neposune.
+ */
+function FlatList({ data, renderItem, keyExtractor, ListHeaderComponent = null, ref, ...props }: FlatListProps) {
+  const items = data.map((item, index) => createElement(Fragment, { key: keyExtractor(item, index) }, renderItem({ item, index })));
+  const content = useRef(0);
+  const onContentSizeChange = (width: number, height: number) => {
+    content.current = height;
+    props.onContentSizeChange?.(width, height);
+  };
+  useImperativeHandle(ref, () => ({
+    getNativeScrollRef: () => ({
+      scrollToEnd: () => {
+        nativeSystem.scrollsToEnd++;
+        if (content.current > listGeometry.viewport) props.onScroll?.(scrollEventAt(content.current - listGeometry.viewport, content.current));
+      },
+    }),
+  }));
+
+  return createElement('FlatList', { ...props, onContentSizeChange }, ListHeaderComponent, ...items);
+}
 
 const svgElement = (name: string) => (props: { children?: ReactNode }) => createElement(name, props);
 
@@ -158,7 +208,7 @@ export const navigationMock = { HeaderHeightContext: createContext<number | unde
 const router = {
   push: (href: unknown) => nativeSystem.navigations.push({ method: 'push', href }),
   replace: (href: unknown) => nativeSystem.navigations.push({ method: 'replace', href }),
-  back: () => undefined,
+  back: () => nativeSystem.navigations.push({ method: 'back' }),
 };
 
 /** `expo-router` pro `vi.mock`: router zapíše přechody do `nativeSystem.navigations`. */

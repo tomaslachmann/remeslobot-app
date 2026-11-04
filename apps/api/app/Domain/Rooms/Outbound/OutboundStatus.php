@@ -49,6 +49,17 @@ enum OutboundStatus: string
     }
 
     /**
+     * Stavy zprávy, kterou řemeslník sám vzal zpět; v historii místnosti pro řemeslníka není
+     * ({@see RoomTimeline::history()}). Nedoručená a stažená v ní zůstanou se svým stavem.
+     *
+     * @return list<self>
+     */
+    public static function retracted(): array
+    {
+        return [self::Undone];
+    }
+
+    /**
      * Stavy, ve kterých zpráva k zákazníkovi odešla. Jen taková zpráva řekla za další zprávy
      * kanálu, že píše AI ({@see RoomTimeline::assistantReached()}).
      *

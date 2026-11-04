@@ -50,6 +50,17 @@ it.each([
   expect(await readerHears(bubble)).toEqual([`Jana Horáková, ${word}, út 9:38: Šlo by to i v chodbě?`]);
 });
 
+it.each([
+  ['email', 'e-mail'],
+  ['phone', 'telefon'],
+  ['share', 'sdílení'],
+] as const)('kanál %s, jehož ikonu návrh nekreslí, ukáže a přečte jen slovo', async (channel, word) => {
+  const bubble = <Bubble kind="customer" {...horakova} channel={channel} time="dnes 15:20" text="A dlažba?" />;
+
+  expect(await shownBy(bubble)).toEqual({ label: `Jana Horáková · ${word} · dnes 15:20`, icons: [], text: 'A dlažba?' });
+  expect(await readerHears(bubble)).toEqual([`Jana Horáková, ${word}, dnes 15:20: A dlažba?`]);
+});
+
 it('tvoje zpráva Báře v rozhovoru popisek nemá', async () => {
   expect(await shownBy(<Bubble kind="toAssistant" text="Vystav." />)).toEqual({ label: '', icons: [], text: 'Vystav.' });
 });

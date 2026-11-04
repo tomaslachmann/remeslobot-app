@@ -16,6 +16,7 @@ use App\Http\Controllers\Me\DocumentViewController;
 use App\Http\Controllers\MeController;
 use App\Http\Controllers\MyIdentityController;
 use App\Http\Controllers\Proposals\ProposalController;
+use App\Http\Controllers\Rooms\RoomController;
 use App\Http\RateLimits;
 use Illuminate\Support\Facades\Route;
 
@@ -54,6 +55,10 @@ Route::middleware('user')->group(function () {
         // Minule v rozhovoru (#220): od kterého záznamu mluví věta o změnách.
         Route::put('/companies/{company}/conversation/seen', [ConversationController::class, 'seen'])->whereUuid('company')
             ->middleware('idempotent')->name('companies.conversation.seen');
+        // Místnost se zákazníkem v aplikaci (#183): hlavička a historie s autorem a kanálem.
+        Route::get('/companies/{company}/rooms/{room}', [RoomController::class, 'show'])->whereUuid(['company', 'room'])->name('companies.rooms.show');
+        Route::get('/companies/{company}/rooms/{room}/messages', [RoomController::class, 'messages'])->whereUuid(['company', 'room'])
+            ->name('companies.rooms.messages');
         // Návrhy parťáka pro mobil (#170).
         Route::get('/companies/{company}/proposals', [ProposalController::class, 'index'])->whereUuid('company')->name('companies.proposals.index');
         Route::post('/companies/{company}/proposals/{proposal}/answer', [ProposalController::class, 'answer'])->whereUuid(['company', 'proposal'])

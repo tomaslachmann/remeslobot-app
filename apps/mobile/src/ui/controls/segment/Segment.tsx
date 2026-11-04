@@ -1,7 +1,7 @@
-import { Pressable, StyleSheet, Text, View } from 'react-native';
-import { choiceSizes, radii, spacing, textColorStyle, typography } from '../../theme';
-import { choiceAccessibilityState, choiceLook } from '../choice/choiceLooks';
-import { frameStyle } from '../frame/frameStyle';
+import { StyleSheet, View } from 'react-native';
+import { choiceSizes, radii, spacing, typography } from '../../theme';
+import { ChoiceRadio } from '../choice/ChoiceRadio';
+import { choiceLooks } from '../choice/choiceLooks';
 
 export type SegmentOption<Value extends string> = { readonly value: Value; readonly label: string };
 
@@ -20,23 +20,18 @@ type Props<Value extends string> = {
 export function Segment<Value extends string>({ label, options, value, onChange }: Props<Value>) {
   return (
     <View accessibilityRole="radiogroup" accessibilityLabel={label} style={styles.group}>
-      {options.map((option) => {
-        const selected = option.value === value;
-        const look = choiceLook(selected);
-
-        return (
-          <Pressable
-            key={option.value}
-            accessibilityRole="radio"
-            accessibilityLabel={option.label}
-            accessibilityState={choiceAccessibilityState(selected, false)}
-            onPress={() => onChange(option.value)}
-            style={[styles.option, frameStyle(look, segmentPadding)]}
-          >
-            <Text style={[styles.label, textColorStyle(look.label)]}>{option.label}</Text>
-          </Pressable>
-        );
-      })}
+      {options.map((option) => (
+        <ChoiceRadio
+          key={option.value}
+          label={option.label}
+          selected={option.value === value}
+          looks={choiceLooks}
+          padding={segmentPadding}
+          style={styles.option}
+          labelStyle={styles.label}
+          onPress={() => onChange(option.value)}
+        />
+      ))}
     </View>
   );
 }

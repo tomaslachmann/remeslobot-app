@@ -2,6 +2,11 @@
 
 use App\Support\Queue\QueueWorkers;
 use Illuminate\Contracts\Queue\ShouldQueue;
+use Illuminate\Queue\Events\JobProcessing;
+use Illuminate\Queue\Events\WorkerIdle;
+use Illuminate\Queue\Events\WorkerStopping;
+use Illuminate\Queue\WorkerStopReason;
+use Illuminate\Support\Facades\Event;
 use Tests\Support\Queue\InProcessWorker;
 use Tests\Support\Queue\JobTimeouts;
 use Tests\Support\Queue\OverlongJob;
@@ -64,8 +69,35 @@ it('worker zpracuje joby své fronty s jejím nastavením a skončí, když je p
     dispatch((new ShortJob)->onQueue('default'));
     // Limit paměti workeru nepočítá paměť, kterou proces testů zabral před ním (#372).
     InProcessWorker::swap($this->app);
+    $stopped = null;
+    Event::listen(WorkerStopping::class, function (WorkerStopping $event) use (&$stopped) {
+        $stopped = $event;
+    });
+    // Pojistka: worker, který na prázdné frontě nekončí, by běžel do --max-time a pak prošel.
+    // Správný skončí už na prvním WorkerIdle, rozbitý dostane na druhém pokyn skončit.
+    $idle = 0;
+    Event::listen(WorkerIdle::class, function () use (&$idle) {
+        if (++$idle > 1) {
+            app('queue.worker')->shouldQuit = true;
+        }
+    });
+    // Jako produkční worker zahodí scoped instance před každým jobem (resetScope).
+    $this->app->scoped('test.job-scope', fn () => new stdClass);
+    $scopes = [];
+    Event::listen(JobProcessing::class, function () use (&$scopes) {
+        $scopes[] = app('test.job-scope');
+    });
 
     $this->artisan('workers:run', ['queue' => 'watcher', '--sleep' => 0, '--stop-when-empty' => true])->assertSuccessful();
 
-    expect(DB::table('queue_jobs')->pluck('queue')->all())->toBe(['default']);
+    $settings = app(QueueWorkers::class)->worker('watcher');
+    expect(DB::table('queue_jobs')->pluck('queue')->all())->toBe(['default'])
+        ->and($stopped)->toBeInstanceOf(WorkerStopping::class)
+        ->and($stopped?->reason)->toBe(WorkerStopReason::QueueEmpty)
+        ->and($stopped?->jobsProcessed)->toBe(2)
+        ->and($scopes)->toHaveCount(2)
+        ->and($scopes[0])->not->toBe($scopes[1])
+        ->and($stopped?->workerOptions?->timeout)->toBe($settings->timeout)
+        ->and($stopped?->workerOptions?->maxTries)->toBe($settings->tries)
+        ->and(array_map(intval(...), explode(',', (string) $stopped?->workerOptions?->backoff)))->toBe($settings->backoff);
 });

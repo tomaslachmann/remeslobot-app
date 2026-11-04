@@ -3,6 +3,8 @@
 namespace App\Domain\Calendar;
 
 use App\Domain\Calendar\Internal\CalendarRecords;
+use App\Domain\Calendar\Internal\UnknownAbsences;
+use App\Domain\Calendar\Internal\UnknownBusyTime;
 use App\Domain\Calendar\Sources\AbsenceSource;
 use App\Domain\Calendar\Sources\AppointmentSource;
 use App\Domain\Calendar\Sources\BusyTimeSource;
@@ -16,21 +18,45 @@ use Illuminate\Contracts\Container\Container;
  */
 final readonly class CompanyCalendar
 {
+    /** Soukromé zdroje člena podle jména (jméno vidí řemeslník v bloku volna): obsazeno (#79) a nepřítomnosti (#80). */
+    private const array PRIVATE_SOURCES = ['busy_time' => BusyTimeSource::class, 'absence' => AbsenceSource::class];
+
+    /** Prázdný zdroj místo nenapojeného, jen pro snímek {@see self::known()}. */
+    private const array UNKNOWN = [BusyTimeSource::class => UnknownBusyTime::class, AbsenceSource::class => UnknownAbsences::class];
+
     public function __construct(private Container $container) {}
 
     /** Jsou napojené všechny povinné zdroje? Bez nich snímek sestavit nejde (obsazeno #79, nepřítomnosti #80). */
     public function connected(): bool
     {
-        foreach ([AppointmentSource::class, BusyTimeSource::class, AbsenceSource::class] as $source) {
-            if (! $this->container->bound($source)) {
-                return false;
-            }
-        }
-
-        return true;
+        return $this->container->bound(AppointmentSource::class) && $this->unknown() === [];
     }
 
     public function snapshot(string $workerUserId, TimeRange $range, ?AppointmentSource $appointments = null): CalendarSnapshot|CalendarNotConfigured
+    {
+        return $this->build($workerUserId, $range, $appointments, fn (string $source) => $this->container->make($source));
+    }
+
+    /**
+     * Snímek z toho, co kalendář zná, pro řemeslníka samotného (blok volna, #219): nenapojené
+     * soukromé zdroje vede mezi neznámými. Zákazníkovi se z něj čas nenabízí ({@see KnownSnapshot}).
+     */
+    public function known(string $workerUserId, TimeRange $range): KnownSnapshot|CalendarNotConfigured
+    {
+        $unknown = $this->unknown();
+        $snapshot = $this->build($workerUserId, $range, null, fn (string $source) => $this->container->make($this->container->bound($source) ? $source : self::UNKNOWN[$source]));
+
+        return $snapshot instanceof CalendarNotConfigured ? $snapshot : new KnownSnapshot($snapshot, $unknown);
+    }
+
+    /** @return list<string> jména soukromých zdrojů, které nejsou napojené */
+    private function unknown(): array
+    {
+        return array_keys(array_filter(self::PRIVATE_SOURCES, fn (string $source) => ! $this->container->bound($source)));
+    }
+
+    /** @param  \Closure(class-string): mixed  $source  zdroj podle rozhraní */
+    private function build(string $workerUserId, TimeRange $range, ?AppointmentSource $appointments, \Closure $source): CalendarSnapshot|CalendarNotConfigured
     {
         $company = CalendarRecords::company();
         $member = CalendarRecords::activeMember($workerUserId);
@@ -41,8 +67,12 @@ final readonly class CompanyCalendar
         $override = CalendarMemberWorkingHours::query()->where('membership_id', $member->id)->first();
         $coverage = self::coverage($company->timezone, $range);
         $appointments = ($appointments ?? $this->container->make(AppointmentSource::class))->forWorker($workerUserId, $coverage);
-        $busy = $this->container->make(BusyTimeSource::class)->forWorker($workerUserId, $coverage);
-        $absences = $this->container->make(AbsenceSource::class)->forWorker($workerUserId, $coverage);
+        /** @var BusyTimeSource $busySource */
+        $busySource = $source(BusyTimeSource::class);
+        /** @var AbsenceSource $absenceSource */
+        $absenceSource = $source(AbsenceSource::class);
+        $busy = $busySource->forWorker($workerUserId, $coverage);
+        $absences = $absenceSource->forWorker($workerUserId, $coverage);
         $week = $override === null ? $settings->working_hours : ($override->working_hours ?? $settings->working_hours);
 
         return new CalendarSnapshot($workerUserId, $company->timezone, $week, $settings->survey_minutes, $coverage, $appointments, $busy, $absences);

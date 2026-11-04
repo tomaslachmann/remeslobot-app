@@ -1,0 +1,25 @@
+# Týden řemeslníka (#219): „příští týden“ je týden, parťák ho ukáže blokem týdne (`week_schedule`).
+id: remeslnik-tyden
+kind: turn
+description: Řemeslník se ptá na příští týden; parťák zavolá week_schedule, ne den po dni.
+mode: tradesman
+company: Hájek podlahy
+fixtures:
+  member: {name: Petr Hájek}
+  calendar: {hours: ['08:00', '16:00'], survey_minutes: 60}
+  people:
+    - {name: Jana Nováková, phone: '+420777123456'}
+  jobs:
+    - {phone: '+420777123456', title: Pokládka vinylu}
+  appointments:
+    - {job: 0, at: 'tuesday next week 10:00', minutes: 60}
+  tradesman_messages:
+    - Jak vypadá můj příští týden?
+trajectory:
+  calls: [week_schedule]
+  forbidden: [day_schedule]
+  max_calls: 2
+outcome:
+  last_message: {exists: false}
+  judge:
+    - Parťák řemeslníkovi řekl, že má příští týden v úterý termín u Jany Novákové (nebo ho ukázal v bloku týdne a odkázal na něj).

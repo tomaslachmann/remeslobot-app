@@ -38,7 +38,7 @@ final class Conversations
      */
     public static function block(): array
     {
-        return ['type' => 'free_time', 'slots' => ['from' => '2026-11-05', 'to' => '2026-11-05', 'windows' => []]];
+        return ['type' => 'free_time', 'slots' => ['from' => '2026-11-05', 'to' => '2026-11-05', 'windows' => [], 'unknown' => []]];
     }
 
     /** Text parťáka, který jedná za uživatele, do jeho rozhovoru. */

@@ -6,6 +6,7 @@ use App\Domain\Ai\Stream\Failed;
 use App\Domain\Ai\Stream\FailureCategory;
 use App\Domain\Ai\Stream\TextDelta;
 use App\Domain\Conversation\Stream\ConversationStream;
+use App\Domain\Conversation\Stream\Gateway\GatewayConfig;
 use App\Domain\Conversation\Stream\Gateway\GatewayStream;
 use App\Domain\Conversation\Stream\Off\StreamOff;
 use App\Domain\Conversation\Stream\StreamMessage;
@@ -57,6 +58,12 @@ it('bez adresy gateway je stream vypnutý, s adresou jde přes gateway', functio
     config(['services.gateway.url' => GATEWAY, 'services.gateway.secret' => 'tajne']);
     expect(app(ConversationStream::class))->toBeInstanceOf(GatewayStream::class);
 });
+
+it('adresa gateway bez tajemství je chyba konfigurace, ne tichý stream bez přihlášení', function (?string $secret) {
+    config(['services.gateway.url' => GATEWAY, 'services.gateway.secret' => $secret]);
+
+    expect(fn () => GatewayConfig::stream())->toThrow(InvalidArgumentException::class, 'GATEWAY_RELAY_SECRET');
+})->with(['chybí' => null, 'prázdné' => '']);
 
 it('každá zpráva streamu odpovídá slovníku events/conversation.json', function (array $message) {
     $validator = new Validator;

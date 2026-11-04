@@ -1,53 +1,70 @@
 // Spojení aplikace řemeslníka (#219): WebSocket `/conversation/{firma}` s přihlášením
 // `Authorization: Bearer …` (token v adrese není, adresy se logují). Kdo se připojuje, ověří
-// gateway u API přes kontrakt (`GET /me`): uživatel musí být členem firmy z adresy.
+// gateway u API (`identify.ts`); otevřená spojení hlídá `Watcher` (ping/pong a opakované ověření).
 import type { IncomingMessage } from 'node:http';
 import type { Duplex } from 'node:stream';
-import type { ApiClient } from '@remeslobot/contracts';
 import { WebSocketServer } from 'ws';
+import type { Identify, Identity } from './identify.ts';
 import type { ConversationRelay } from './relay.ts';
+import { Watcher, type WatchOptions } from './watcher.ts';
 
 export const APP_PREFIX = '/conversation/';
 
-export type Identify = (authorization: string, companyId: string) => Promise<string | null>;
+/** Aplikace do streamu nic neposílá; větší zprávu gateway odmítne (zavře spojení s 1009). */
+export const MAX_PAYLOAD_BYTES = 1024;
 
-/** Uživatel z `GET /me`, když je členem firmy `companyId`; jinak `null`. */
-export function identifyWith(api: ApiClient): Identify {
-  return async (authorization, companyId) => {
-    const { data } = await api.GET('/me', { headers: { Authorization: authorization } });
-    const member = data?.companies.some((company) => company.id.toLowerCase() === companyId.toLowerCase()) ?? false;
-
-    return member && data !== undefined ? data.id.toLowerCase() : null;
-  };
+export interface AppSockets {
+  upgrade(req: IncomingMessage, socket: Duplex, head: Buffer): Promise<void>;
+  close(): void;
 }
 
-export function appSockets(relay: ConversationRelay, identify: Identify) {
-  const sockets = new WebSocketServer({ noServer: true });
+export function appSockets(relay: ConversationRelay, identify: Identify, options: WatchOptions = {}): AppSockets {
+  const sockets = new WebSocketServer({ noServer: true, maxPayload: MAX_PAYLOAD_BYTES });
+  const watcher = new Watcher(identify, options);
 
-  return async (req: IncomingMessage, socket: Duplex, head: Buffer): Promise<void> => {
+  const upgrade = async (req: IncomingMessage, socket: Duplex, head: Buffer): Promise<void> => {
+    // Klient může spojení shodit kdykoli během ověření (ECONNRESET); bez posluchače by chyba
+    // socketu shodila celou gateway. Po předání do `ws` hlídá chyby on.
+    socket.on('error', ignore);
     const [companyId, ...rest] = (req.url ?? '').slice(APP_PREFIX.length).split('?')[0]?.split('/') ?? [];
     const authorization = req.headers.authorization;
     if (!companyId || rest.length > 0 || authorization === undefined || !authorization.startsWith('Bearer ')) {
       return refuse(socket, 401);
     }
     const company = decodeURIComponent(companyId);
-    let userId: string | null;
+    let identity: Identity;
     try {
-      userId = await identify(authorization, company);
+      identity = await identify(authorization, company);
     } catch {
       return refuse(socket, 503);
     }
-    if (userId === null) return refuse(socket, 403);
-    const user = userId;
+    if ('refused' in identity) return refuse(socket, identity.refused);
+    const user = identity.user;
 
     sockets.handleUpgrade(req, socket, head, (ws) => {
       const remove = relay.add(company, user, ws);
-      ws.on('close', remove);
-      ws.on('error', remove);
+      const unwatch = watcher.add(ws, authorization, company, user);
+      const forget = () => {
+        remove();
+        unwatch();
+      };
+      ws.on('close', forget);
+      ws.on('error', forget);
     });
+    socket.off('error', ignore);
   };
+
+  return { upgrade, close: () => watcher.stop() };
 }
 
-function refuse(socket: Duplex, status: 401 | 403 | 503): void {
-  socket.end(`HTTP/1.1 ${status} ${status === 503 ? 'Service Unavailable' : status === 403 ? 'Forbidden' : 'Unauthorized'}\r\nConnection: close\r\n\r\n`);
+function ignore(): void {}
+
+const REASONS = { 401: 'Unauthorized', 403: 'Forbidden', 503: 'Service Unavailable' } as const;
+
+function refuse(socket: Duplex, status: keyof typeof REASONS): void {
+  if (!socket.writable) {
+    socket.destroy();
+    return;
+  }
+  socket.end(`HTTP/1.1 ${status} ${REASONS[status]}\r\nConnection: close\r\n\r\n`);
 }

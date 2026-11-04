@@ -6,7 +6,9 @@ use App\Domain\Conversation\Blocks\BlockType;
 use App\Domain\Conversation\Blocks\ScheduleSlots;
 
 /**
- * Volno řemeslníka („Kdy mám volno?“): dny, na které se díval, a celá volná okna z kalendáře (`Availability`, #26) v pořadí začátku.
+ * Volno řemeslníka („Kdy mám volno?“): dny, na které se díval, celá volná okna z kalendáře
+ * (`Availability`, #26) v pořadí začátku a zdroje, které kalendář ještě nezná (`unknown`: obsazeno,
+ * nepřítomnosti); okna jsou volná jen podle toho, co kalendář zná.
  */
 final readonly class FreeTimeBlock implements BlockType
 {
@@ -19,6 +21,7 @@ final readonly class FreeTimeBlock implements BlockType
 
     public function schema(): string
     {
-        return ScheduleSlots::object(['from' => ScheduleSlots::DATE, 'to' => ScheduleSlots::DATE, 'windows' => '{"type":"array","items":'.ScheduleSlots::WINDOW.'}']);
+        return ScheduleSlots::object(['from' => ScheduleSlots::DATE, 'to' => ScheduleSlots::DATE, 'windows' => '{"type":"array","items":'.ScheduleSlots::WINDOW.'}',
+            'unknown' => '{"type":"array","items":{"type":"string"}}']);
     }
 }

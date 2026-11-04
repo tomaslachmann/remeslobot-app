@@ -555,6 +555,11 @@ export interface components {
             /** @description Znění v Markdownu. */
             content: string;
         };
+        /**
+         * ConversationBlock
+         * @description Blok v rozhovoru; druh je `type`, tvar `slots` určuje modul druhu.
+         */
+        ConversationBlock: components["schemas"]["ScheduleDayBlock"] | components["schemas"]["ScheduleWeekBlock"] | components["schemas"]["ScheduleMonthBlock"] | components["schemas"]["FreeTimeBlock"] | components["schemas"]["VisitsBlock"];
         /** ConversationDayResource */
         ConversationDayResource: {
             date: string;
@@ -586,13 +591,10 @@ export interface components {
             date: string;
             created_at: string;
             text: string | null;
-            block: {
-                /** @enum {string} */
-                type: "schedule_day" | "schedule_week" | "schedule_month" | "free_time" | "visits";
-                slots: components["schemas"]["JsonObject"];
-            } | null;
+            block: components["schemas"]["ConversationBlock"] | null;
             proposal_id: string | null;
             step_id: string | null;
+            turn_id: string | null;
         };
         /** ConversationSeenResource */
         ConversationSeenResource: {
@@ -620,6 +622,23 @@ export interface components {
         EconomicActivityResource: {
             code: string;
             name: string | null;
+        };
+        /** FreeTimeBlock */
+        FreeTimeBlock: {
+            /**
+             * @description discriminator enum property added by openapi-typescript
+             * @enum {string}
+             */
+            type: "free_time";
+            slots: {
+                from: string;
+                to: string;
+                windows: {
+                    start: string;
+                    end: string;
+                }[];
+                unknown: string[];
+            };
         };
         /** IdentityRequest */
         IdentityRequest: {
@@ -765,6 +784,67 @@ export interface components {
             /** @description Jen u 429: za kolik sekund to zkusit znovu (stejně jako hlavička `Retry-After`). U 409 a 422 chybí nebo je `null`. */
             retry_after?: number | null;
         };
+        /** ScheduleDayBlock */
+        ScheduleDayBlock: {
+            /**
+             * @description discriminator enum property added by openapi-typescript
+             * @enum {string}
+             */
+            type: "schedule_day";
+            slots: {
+                date: string;
+                appointments: {
+                    appointment_id: string;
+                    start: string;
+                    end: string;
+                    kind: string;
+                    state: string;
+                    customer: string | null;
+                    job: string;
+                }[];
+            };
+        };
+        /** ScheduleMonthBlock */
+        ScheduleMonthBlock: {
+            /**
+             * @description discriminator enum property added by openapi-typescript
+             * @enum {string}
+             */
+            type: "schedule_month";
+            slots: {
+                month: string;
+                appointments: {
+                    appointment_id: string;
+                    start: string;
+                    end: string;
+                    kind: string;
+                    state: string;
+                    customer: string | null;
+                    job: string;
+                }[];
+            };
+        };
+        /** ScheduleWeekBlock */
+        ScheduleWeekBlock: {
+            /**
+             * @description discriminator enum property added by openapi-typescript
+             * @enum {string}
+             */
+            type: "schedule_week";
+            slots: {
+                from: string;
+                to: string;
+                appointments: {
+                    appointment_id: string;
+                    start: string;
+                    end: string;
+                    kind: string;
+                    state: string;
+                    customer: string | null;
+                    job: string;
+                }[];
+            };
+        };
         /**
          * SeenRequest
          * @description Kam řemeslník v rozhovoru dočetl: `seq` posledního záznamu, který viděl na obrazovce (ne otevření aplikace).
@@ -840,6 +920,26 @@ export interface components {
             /** @description A detailed description of each field that failed validation. */
             errors: {
                 [key: string]: string[];
+            };
+        };
+        /** VisitsBlock */
+        VisitsBlock: {
+            /**
+             * @description discriminator enum property added by openapi-typescript
+             * @enum {string}
+             */
+            type: "visits";
+            slots: {
+                customer: string;
+                visits: {
+                    appointment_id: string;
+                    start: string;
+                    end: string;
+                    kind: string;
+                    state: string;
+                    customer: string | null;
+                    job: string;
+                }[];
             };
         };
     };

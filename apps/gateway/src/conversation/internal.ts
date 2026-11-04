@@ -1,7 +1,8 @@
 // Interní vstup relé (#219): API pošle `POST /internal/conversation/{firma}/{uživatel}` se
 // sdíleným tajemstvím a zprávou ze slovníku `events/conversation.json`; gateway ji předá spojením
-// aplikací toho uživatele. Bez tajemství je vstup vypnutý.
-import { timingSafeEqual } from 'node:crypto';
+// aplikací toho uživatele. Vstup běží na vlastním portu, který se nevystavuje ven (`server.ts`).
+// Bez tajemství je vypnutý.
+import { createHash, timingSafeEqual } from 'node:crypto';
 import type { IncomingMessage, ServerResponse } from 'node:http';
 import type { ConversationStreamMessage } from '@remeslobot/contracts';
 import type { ConversationRelay } from './relay.ts';
@@ -36,11 +37,13 @@ export async function handleInternal(req: IncomingMessage, res: ServerResponse, 
   res.writeHead(202).end();
 }
 
+// Porovnávají se otisky SHA-256 stejné délky, takže doba porovnání neprozradí ani délku tajemství.
 function authorized(header: string | undefined, secret: string): boolean {
-  const given = Buffer.from(header ?? '');
-  const expected = Buffer.from(`Bearer ${secret}`);
+  return timingSafeEqual(digest(header ?? ''), digest(`Bearer ${secret}`));
+}
 
-  return given.length === expected.length && timingSafeEqual(given, expected);
+function digest(value: string): Buffer {
+  return createHash('sha256').update(value).digest();
 }
 
 async function readMessage(req: IncomingMessage): Promise<ConversationStreamMessage | null> {

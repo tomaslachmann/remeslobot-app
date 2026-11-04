@@ -635,9 +635,14 @@ _Avoid_: zametač, report
 ## Krystalizace
 
 **Blok**:
-Věc, kterou parťák podá řemeslníkovi k potvrzení: faktura, nabídka, položka, termín, výměra, nebo záznam do zápisníku. Při diktátu vzniká živě po slotech.
+Věc, kterou parťák podá řemeslníkovi do ruky v rozhovoru místo odstavce. Buď k potvrzení (faktura, nabídka, položka, termín, výměra, záznam do zápisníku; při diktátu vzniká živě po slotech), nebo přehled ke čtení (den, týden, měsíc, volná okna, návštěvy u zákazníka).
 _Kód_: Block
 _Avoid_: karta, formulář
+
+**Druh bloku**:
+Co blok ukazuje a jaké má sloty: den, týden, měsíc, volno, návštěvy; každý druh je modul v registru se schématem slotů. Není to Druh věty: ten říká, co řemeslník diktuje, druh bloku, co parťák ukazuje; „typ bloku“ ve smyslu druhu věty neříkej.
+_Kód_: BlockType (`schedule_day`, `schedule_week`, `schedule_month`, `free_time`, `visits`)
+_Avoid_: šablona bloku, typ karty
 
 **Slot**:
 Jedno pole bloku (kdo, položka, množství, cena, čas). Má hodnotu, stav a u opravy předchozí hodnotu.

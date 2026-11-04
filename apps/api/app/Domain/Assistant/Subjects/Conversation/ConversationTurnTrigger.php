@@ -42,7 +42,7 @@ final readonly class ConversationTurnTrigger implements Consumer
         /** @var array{kind: string, user_id: string} $payload schéma typu události */
         $payload = $event->payload;
 
-        if ($this->kinds->find($payload['kind'])?->author() === EntryAuthor::Tradesman) {
+        if (in_array($payload['kind'], $this->kinds->writtenBy(EntryAuthor::Tradesman), true)) {
             dispatch(new RunAssistantTurn($event->companyId, ConversationTurnSubject::NAME, $payload['user_id'], AssistantMode::Tradesman));
         }
     }

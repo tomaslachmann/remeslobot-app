@@ -28,8 +28,10 @@ use Carbon\CarbonImmutable;
  * od–do z kalendáře ({@see Availability}, #26) jako blok volna. Kalendář je vždy uživatele, za
  * kterého parťák jedná. Okno, které už začalo, ukáže od teď; co už proběhlo, ne.
  *
- * Dokud kalendář nezná obsazené časy (#79) a nepřítomnosti (#80), volno nespočítá a řekne proč,
- * stejně jako podržení termínu z kalendáře ({@see CalendarFit}).
+ * Soukromé zdroje, které kalendář ještě nezná (obsazeno #79, nepřítomnosti #80), blok vede mezi
+ * neznámými (`unknown`): neznámé není volné a parťák to řemeslníkovi řekne (rozhodnutí manažera
+ * k PR #460). Řemeslník svůj soukromý život zná; zákazníkovi se čas z neúplného kalendáře
+ * nenabízí ({@see CalendarFit} dál odmítá). Kalendář bez pracovní doby je chyba.
  * Jen v rozhovoru s řemeslníkem; třída rizika je čtení.
  */
 final readonly class FreeTimeTool implements Free, TurnTool
@@ -90,36 +92,20 @@ final readonly class FreeTimeTool implements Free, TurnTool
         if ($days->end <= $now) {
             return ToolOutcome::error('Ty dny už jsou pryč, volno v nich není.');
         }
-        $windows = CompanyContext::run($run->turn->companyId, fn () => $this->windows(TradesmanCalendar::worker($run), new TimeRange(max($days->start, $now), $days->end)));
+        $range = new TimeRange(max($days->start, $now), $days->end);
+        $known = CompanyContext::run($run->turn->companyId, fn () => app(CompanyCalendar::class)->known(TradesmanCalendar::worker($run), $range));
 
-        if ($windows instanceof ToolOutcome) {
-            return $windows;
+        if ($known instanceof CalendarNotConfigured) {
+            return ToolOutcome::error('Firma ještě nemá nastavenou pracovní dobu, volno z kalendáře spočítat nejde. Řekni to řemeslníkovi.');
         }
         $time = fn (CarbonImmutable $at) => $at->setTimezone($timezone->name)->format(DATE_ATOM);
+        // TODO(#79): obsazené časy z napojeného zdroje; do té doby je `busy_time` mezi neznámými.
+        // TODO(#80): nepřítomnosti z napojeného zdroje; do té doby je `absence` mezi neznámými.
         $slots = ['from' => (string) $from, 'to' => (string) $to, 'windows' => array_map(
             fn (TimeRange $window) => ['start' => $time(max($window->start, $now)), 'end' => $time($window->end)],
-            $windows,
-        )];
+            app(Availability::class)->slots($known->snapshot, $range),
+        ), 'unknown' => $known->unknown];
 
         return SourcedResult::of(self::NAME, $slots, new Block(FreeTimeBlock::NAME, $slots));
-    }
-
-    /**
-     * Volná okna člena, která zasahují do `$range`, nebo důvod, proč je spočítat nejde.
-     *
-     * @return list<TimeRange>|ToolOutcome
-     */
-    private function windows(string $workerUserId, TimeRange $range): array|ToolOutcome
-    {
-        $calendar = app(CompanyCalendar::class);
-
-        if (! $calendar->connected()) {
-            return ToolOutcome::error('Kalendář ještě nezná soukromé obsazení a nepřítomnosti, volno z něj spočítat nejde. Řekni to řemeslníkovi.');
-        }
-        $snapshot = $calendar->snapshot($workerUserId, $range);
-
-        return $snapshot instanceof CalendarNotConfigured
-            ? ToolOutcome::error('Firma ještě nemá nastavenou pracovní dobu, volno z kalendáře spočítat nejde. Řekni to řemeslníkovi.')
-            : app(Availability::class)->slots($snapshot, $range);
     }
 }

@@ -43,9 +43,15 @@ final class TradesmanTurns
     {
         $model = FakeModel::swap($replies);
         Conversations::append($scene->tradesman(), $scene->workerId, 'text_user', ['text' => $text]);
-        app(AssistantTurns::class)->run($scene->company->id, ConversationTurnSubject::NAME, $scene->workerId, AssistantMode::Tradesman);
+        self::run($scene);
 
         return $model;
+    }
+
+    /** Jeden běh tahu nad rozhovorem řemeslníka scény, jak ho pouští job. */
+    public static function run(Appointments $scene): bool
+    {
+        return app(AssistantTurns::class)->run($scene->company->id, ConversationTurnSubject::NAME, $scene->workerId, AssistantMode::Tradesman);
     }
 
     /**

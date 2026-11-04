@@ -49,10 +49,14 @@ test('zápis do firemních tabulek otevírá jen Actions::run', function () {
 });
 
 test('ověřenou identitu pro zápis označuje jen přihlášení', function () {
-    $povoleno = ['app/Domain/Users/SignIn/SignIn.php', 'app/Support/Tenancy/UserTable.php'];
+    $povoleno = ['app/Domain/Users/SignIn/VerifiedIdentity.php', 'app/Support/Tenancy/UserTable.php'];
     $pouzivaji = array_keys(array_filter(PhpFiles::under('app'), fn (string $kod) => str_contains($kod, 'app.verified_identity')));
+    // Příznak nastavuje jen VerifiedIdentity; volá ho přihlášení a seed řemeslníka eval sady (#219),
+    // který běží jen nad databází evalu.
+    $volaji = array_keys(array_filter(PhpFiles::under('app'), fn (string $kod) => str_contains($kod, 'VerifiedIdentity::write(')));
 
-    expect(array_values(array_diff($pouzivaji, $povoleno)))->toBe([]);
+    expect(array_values(array_diff($pouzivaji, $povoleno)))->toBe([])
+        ->and($volaji)->toEqualCanonicalizing(['app/Domain/Users/SignIn/SignIn.php', 'app/Domain/Evals/Kinds/Turn/Fixtures/Member/MemberFixture.php']);
 });
 
 test('do user_identities zapisují jen registrace a doplnění identity', function () {

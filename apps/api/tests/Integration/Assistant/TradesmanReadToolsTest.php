@@ -6,10 +6,10 @@ use App\Domain\Assistant\Tools\FreeTime\FreeTimeTool;
 use App\Domain\Assistant\Tools\MonthSchedule\MonthScheduleTool;
 use App\Domain\Assistant\Tools\Visits\VisitsTool;
 use App\Domain\Assistant\Tools\WeekSchedule\WeekScheduleTool;
-use App\Domain\Calendar\Sources\BusyTimeSource;
 use Tests\Support\Appointments;
 use Tests\Support\Assistant\TradesmanTurns;
 use Tests\Support\CistaDatabaze;
+use Tests\Support\Firmy;
 use Tests\Support\Jobs;
 use Tests\Support\People;
 
@@ -162,13 +162,37 @@ it('free_time: rozsah delší než 31 dní, obrácený nebo jen v minulosti je c
     'den mimo kalendář' => [['from' => '2026-11-31', 'to' => '2026-12-01']],
 ]);
 
-it('free_time: kalendář bez obsazených časů a nepřítomností (#79, #80) volno nespočítá a řekne proč', function () {
-    $scene = Appointments::scene();
-    unset(app()[BusyTimeSource::class]);
+it('free_time: firma bez pracovní doby je chyba pro model, ne blok', function () {
+    $company = Firmy::vytvor('Hájek podlahy');
+    $worker = Firmy::user();
+    Firmy::clen($company, $worker);
+    // Řemeslník bez zákazníka a zakázky: jde jen o kalendář firmy.
+    $scene = new Appointments($company, $worker->id, '', '');
 
     $result = readTool($scene, FreeTimeTool::NAME, ['from' => '2026-11-10', 'to' => '2026-11-10']);
 
     expect($result['error'])->toBeTrue()
-        ->and($result['text'])->toContain('nezná soukromé obsazení')
+        ->and($result['text'])->toContain('pracovní dobu')
         ->and(TradesmanTurns::lastBlock($scene))->toBeNull();
 });
+
+it('kalendář kolegy v bloku není: den, týden, měsíc ani návštěvy', function (string $tool, array $input, string $field) {
+    $scene = Appointments::scene();
+    $this->travelTo(Appointments::at('2026-11-02 10:00'));
+    $jana = namedCustomer($scene, 'Jana Nováková', '+420777555444');
+    $colleague = Appointments::scene($scene->company, '602999888');
+    // Kolega byl u téže zákaznice a má termín ve stejný den jako řemeslník.
+    (new Appointments($scene->company, $colleague->workerId, $jana->customerId, $jana->jobId))->agreed(Appointments::slot('2026-11-03 08:00'));
+    $colleague->agreed(Appointments::slot('2026-11-10 12:00'));
+    $jana->agreed(Appointments::slot('2026-11-10 08:00'));
+    $this->travelTo(Appointments::at('2026-11-09 10:00'));
+
+    readTool($scene, $tool, $input);
+
+    expect(array_column(TradesmanTurns::lastBlock($scene)['slots'][$field], 'start'))->toBe($field === 'visits' ? [] : ['2026-11-10T08:00:00+01:00']);
+})->with([
+    'den' => [DayScheduleTool::NAME, ['date' => '2026-11-10'], 'appointments'],
+    'týden' => [WeekScheduleTool::NAME, ['date' => '2026-11-10'], 'appointments'],
+    'měsíc' => [MonthScheduleTool::NAME, ['month' => '2026-11'], 'appointments'],
+    'návštěvy' => [VisitsTool::NAME, ['name' => 'Jana Nováková'], 'visits'],
+]);

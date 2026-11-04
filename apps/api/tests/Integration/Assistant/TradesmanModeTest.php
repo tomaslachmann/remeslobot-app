@@ -9,6 +9,10 @@ use App\Domain\Assistant\Subjects\Conversation\ConversationTurnSubject;
 use App\Domain\Assistant\Tools\FreeTime\FreeTimeTool;
 use App\Domain\Assistant\Tools\TurnTools;
 use App\Domain\Assistant\TurnFailed;
+use App\Domain\Calendar\Sources\AbsenceSource;
+use App\Domain\Calendar\Sources\BusyTimeSource;
+use App\Support\Tenancy\Connections;
+use Illuminate\Support\Facades\DB;
 use Tests\Support\Appointments;
 use Tests\Support\Assistant\ToolClasses;
 use Tests\Support\Assistant\TradesmanTurns;
@@ -25,6 +29,8 @@ use Tests\Support\Conversations;
  */
 
 uses(CistaDatabaze::class);
+
+afterEach(fn () => Turns::repairInserts());
 
 beforeEach(function () {
     TradesmanTurns::install();
@@ -51,13 +57,28 @@ it('na „kdy mám volno?“ dostane řemeslník blok s volnými okny z Availabi
     $windows = [['start' => '2026-11-10T08:00:00+01:00', 'end' => '2026-11-10T09:00:00+01:00'], ['start' => '2026-11-10T10:00:00+01:00', 'end' => '2026-11-10T16:00:00+01:00']];
     expect(TradesmanTurns::entries($scene))->toEqual([
         ['text_user', ['text' => 'Kdy mám zítra volno?']],
-        ['block', ['type' => 'free_time', 'slots' => ['from' => '2026-11-10', 'to' => '2026-11-10', 'windows' => $windows]]],
+        ['block', ['type' => 'free_time', 'slots' => ['from' => '2026-11-10', 'to' => '2026-11-10', 'windows' => $windows, 'unknown' => []]]],
         ['text_assistant', ['text' => FREE_TIME_ANSWER]],
     ])
         // Model dostal okna v obalu se zdrojem, aby je mohl shrnout.
         ->and(json_decode((string) strstr($model->prompts()[1]->messages[2]->content[0]->content, "\n\n", true), true, flags: JSON_THROW_ON_ERROR))
-        ->toEqual(['source' => 'free_time', 'body' => ['from' => '2026-11-10', 'to' => '2026-11-10', 'windows' => $windows]])
+        ->toEqual(['source' => 'free_time', 'body' => ['from' => '2026-11-10', 'to' => '2026-11-10', 'windows' => $windows, 'unknown' => []]])
         ->and(Turns::all($scene->company)[0])->mode->toBe('tradesman')->state->toBe('done');
+});
+
+it('bez soukromého kalendáře (#79, #80) je volno z pracovní doby a termínů a blok říká, co kalendář nezná; zákazníkovi čas dál nenabídne', function () {
+    $scene = Appointments::scene();
+    $scene->agreed(Appointments::slot('2026-11-10 09:00'));
+    app()->offsetUnset(BusyTimeSource::class);
+    app()->offsetUnset(AbsenceSource::class);
+    askFreeTime($scene);
+
+    expect(TradesmanTurns::lastBlock($scene)['slots'])->toEqual(['from' => '2026-11-10', 'to' => '2026-11-10', 'unknown' => ['busy_time', 'absence'], 'windows' => [
+        ['start' => '2026-11-10T08:00:00+01:00', 'end' => '2026-11-10T09:00:00+01:00'],
+        ['start' => '2026-11-10T10:00:00+01:00', 'end' => '2026-11-10T16:00:00+01:00'],
+    ]])
+        // Neznámé není prázdné: podržení z kalendáře pro zákazníka dál odmítne.
+        ->and($scene->hold($scene->assistant(), Appointments::slot('2026-11-11 09:00'))->data['code'] ?? null)->toBe('calendar_sources_missing');
 });
 
 it('volno dnes začíná od teď: co už proběhlo, v bloku není', function () {
@@ -152,4 +173,33 @@ it('model dostane dnešek, den v týdnu a dosavadní rozhovor; vstupem je jen no
             ['assistant', 'free_time'],
             ['assistant', FREE_TIME_ANSWER],
         ]);
+});
+
+it('člen, kterému mezitím skončilo členství, za sebe parťáka nemá: tah model nezavolá a nic nezapíše', function () {
+    $scene = Appointments::scene();
+    $model = FakeModel::swap([Reply::withText('Zítra máš volno.')]);
+    Conversations::append($scene->tradesman(), $scene->workerId, 'text_user', ['text' => 'Kdy mám zítra volno?']);
+    DB::connection(Connections::OWNER)->table('memberships')->where('user_id', $scene->workerId)->update(['state' => 'pending']);
+
+    expect(fn () => TradesmanTurns::run($scene))->toThrow(TurnFailed::class);
+
+    expect($model->prompts())->toBe([])
+        ->and(RecordingStream::$published)->toBe([]);
+});
+
+it('obnovený tah blok nezdvojí ani nepřepíše: pád po nástroji, nový běh, pořád jeden blok s tím, co řemeslník viděl', function () {
+    $scene = Appointments::scene();
+    Turns::breakInserts('assistant_turn_steps', 'tool_result');
+
+    expect(fn () => askFreeTime($scene))->toThrow(TurnFailed::class);
+    $first = TradesmanTurns::lastBlock($scene);
+
+    Turns::repairInserts();
+    // Kalendář se mezitím změnil: čtení po obnově vidí jiný stav, blok v rozhovoru zůstává.
+    $scene->agreed(Appointments::slot('2026-11-10 12:00'));
+    FakeModel::swap([Reply::withText(FREE_TIME_ANSWER)]);
+    TradesmanTurns::run($scene);
+
+    expect(array_column(TradesmanTurns::entries($scene), 0))->toBe(['text_user', 'block', 'text_assistant'])
+        ->and(TradesmanTurns::lastBlock($scene))->toEqual($first);
 });

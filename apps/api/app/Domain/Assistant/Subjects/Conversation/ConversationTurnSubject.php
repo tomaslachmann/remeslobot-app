@@ -55,7 +55,7 @@ final readonly class ConversationTurnSubject implements TurnSubject
         }
 
         return UserContext::run($subjectId, function () use ($afterId, $untilId): TurnInputs {
-            $query = ConversationEntry::query()->whereIn('kind', $this->tradesmanKinds())->orderBy('seq')->limit(self::INPUT_LIMIT);
+            $query = ConversationEntry::query()->whereIn('kind', $this->kinds->writtenBy(EntryAuthor::Tradesman))->orderBy('seq')->limit(self::INPUT_LIMIT);
             $this->bound($query, '>', $afterId);
             $this->bound($query, '<=', $untilId);
 
@@ -115,15 +115,6 @@ final readonly class ConversationTurnSubject implements TurnSubject
         $czech = $now->locale('cs');
 
         return $czech instanceof CarbonImmutable ? $czech->dayName : '';
-    }
-
-    /** @return list<string> druhy záznamů, které píše řemeslník */
-    private function tradesmanKinds(): array
-    {
-        return array_values(array_map(
-            fn (EntryKind $kind) => $kind->name(),
-            array_filter($this->kinds->all(), fn (EntryKind $kind) => $kind->author() === EntryAuthor::Tradesman),
-        ));
     }
 
     /** @param  Builder<ConversationEntry>  $query */

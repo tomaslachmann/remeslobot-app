@@ -15,13 +15,18 @@ use App\Domain\Conversation\Stream\StreamMessage;
  * odešle je nejdřív po {@see self::INTERVAL_MS} od posledního odeslání, zbytek s `done` nebo
  * `error`. Volání nástrojů aplikace nevidí, jejich výsledek přijde jako záznam rozhovoru.
  *
- * Relé je jedno na volání modelu. Když gateway zprávu nepřevezme, relé do konce volání mlčí:
- * tah na ni nečeká a aplikace dočte rozhovor po kurzoru `seq`.
+ * Předání je synchronní, ale nesmí brzdit čtení odpovědi modelu: jedno předání čeká nejvýš
+ * timeout gateway (0,2 s) a relé je jedno na volání modelu. Když gateway zprávu nepřevezme nebo
+ * předání trvá déle než {@see self::SLOW_MS}, relé do konce volání mlčí: tah na gateway nečeká
+ * a aplikace dočte rozhovor po kurzoru `seq`. Za volání modelu tak tah ztratí nejvýš jeden timeout.
  */
 final class TurnRelay
 {
     /** Nejkratší odstup dvou odeslaných kousků textu (moje volba, implementace). */
     public const int INTERVAL_MS = 100;
+
+    /** Předání delší než tohle relé umlčí (moje volba, implementace). */
+    public const int SLOW_MS = 150;
 
     private string $pending = '';
 
@@ -66,7 +71,9 @@ final class TurnRelay
         if ($this->silent) {
             return;
         }
+        $started = hrtime(true) / 1e6;
+        $accepted = $this->stream->publish($this->companyId, $this->userId, StreamMessage::turnEvent($this->turnId, $event));
         $this->sentAt = hrtime(true) / 1e6;
-        $this->silent = ! $this->stream->publish($this->companyId, $this->userId, StreamMessage::turnEvent($this->turnId, $event));
+        $this->silent = ! $accepted || $this->sentAt - $started > self::SLOW_MS;
     }
 }

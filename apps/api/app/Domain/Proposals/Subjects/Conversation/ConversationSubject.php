@@ -32,4 +32,10 @@ final readonly class ConversationSubject implements ProposalSubject
     {
         return null;
     }
+
+    /** Rozhovor je soukromý: návrh v něm vidí a zodpoví jen jeho vlastník. */
+    public function ownedBySubjectUser(): bool
+    {
+        return true;
+    }
 }

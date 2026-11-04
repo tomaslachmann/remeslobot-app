@@ -4,6 +4,7 @@ import { Screen } from '../../ui/screen/Screen';
 import { AppleSignInButton } from '../providers/apple/AppleSignInButton';
 import { appleShown } from '../providers/appleShown';
 import { GoogleSignInButton } from '../providers/google/GoogleSignInButton';
+import { welcomeTexts } from './welcomeTexts';
 
 /**
  * Uvítání (14a) se všemi akcemi bez navigace a serveru: `WelcomeScreen` potřebuje router
@@ -13,11 +14,7 @@ const meta = {
   title: 'Přihlášení/Uvítání',
   component: Screen,
   parameters: { layout: 'fullscreen' },
-  args: {
-    heading: 'display',
-    title: 'Asistent, který za tebe vyřídí papíry.',
-    subtitle: 'Faktury, upomínky, zákazníci a telefon. Ty se věnuješ řemeslu.',
-  },
+  args: { heading: 'display', ...welcomeTexts },
 } satisfies Meta<typeof Screen>;
 
 export default meta;

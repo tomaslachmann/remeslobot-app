@@ -19,7 +19,8 @@ type Props = Omit<TextInputProps, 'style'> & {
 
 /**
  * Pole z návrhu („Pole“, jen přihlášení a registrace): 56 b, ikona vlevo, stavy prázdné,
- * aktivní, vyplněné a chyba s textem pod polem. Kurzor je Žár jako v návrhu.
+ * aktivní, vyplněné a chyba s textem pod polem. Kurzor a výběr jsou inkoustem jako obrys
+ * aktivního pole: návrh je kreslí v Žáru, ale Žár smí jen koule a nahrávání (rozhodnutí Q9).
  */
 export function TextField({ label, icon, error, valid = false, onFocus, onBlur, onChangeText, ...input }: Props) {
   const [focused, setFocused] = useState(false);
@@ -36,8 +37,8 @@ export function TextField({ label, icon, error, valid = false, onFocus, onBlur, 
         <TextInput
           {...fieldAccessibility(label, error)}
           {...placeholderColorProps(look.placeholder)}
-          selectionColor={colors.bara.ember}
-          cursorColor={colors.bara.ember}
+          selectionColor={colors.line.strong}
+          cursorColor={colors.line.strong}
           style={[styles.input, fieldFont(value)]}
           {...input}
           onChangeText={(next) => {

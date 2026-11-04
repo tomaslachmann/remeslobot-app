@@ -9,6 +9,13 @@ import type { ProviderButtonProps } from '../ProviderMethod';
 /** Velikost L jako ostatní tlačítka přihlášení (Apple chce tlačítko ne menší než ostatní). */
 const height = controlSizes.L.height;
 
+/**
+ * Systémové tlačítko kreslí obrys asi 1,3 b uvnitř svého rámu nahoře i dole (změřeno na iOS 26.5:
+ * 4 px ve snímku @3x; Apple to nedokumentuje). Pilulka „pracuju“ je o tolik nižší, ať tlačítko
+ * při stisku vizuálně nenaroste; rám 52 zůstává.
+ */
+const systemOutlineInset = 4 / 3;
+
 /** Popisek pro čtečku, když tlačítko nejde stisknout (systémové tlačítko pak čtečka nečte). */
 const label = 'Pokračovat přes Apple';
 
@@ -56,7 +63,7 @@ export function AppleSignInButton({ onPress, busy, disabled }: ProviderButtonPro
 
 const styles = StyleSheet.create({
   button: { height },
-  busy: { height, borderRadius: radii.pill, alignItems: 'center', justifyContent: 'center' },
+  busy: { height: height - 2 * systemOutlineInset, marginVertical: systemOutlineInset, borderRadius: radii.pill, alignItems: 'center', justifyContent: 'center' },
   disabled: { opacity: opacity.disabled },
   blocked: { pointerEvents: 'none' },
 });

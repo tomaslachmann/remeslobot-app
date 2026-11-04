@@ -1,0 +1,31 @@
+<?php
+
+namespace App\Domain\Crystallization\Values;
+
+use App\Domain\Crystallization\CrystallizationServiceProvider;
+use App\Domain\Crystallization\Slots\SlotValue;
+use App\Support\Registry\Named;
+
+/**
+ * Druh hodnoty slotu (osoba, položka ceníku, číslo, jednotka, cena, čas, smazání; návrh §3.2).
+ * Hodnota ve výstupu modelu je objekt s diskriminátorem `kind` a poli druhu. Každý druh je
+ * modul v podsložce `Values/<Druh>` registrovaný pod {@see CrystallizationServiceProvider::VALUE_KINDS};
+ * jádro (schémata, převod výstupu) se podle druhu nevětví, najde modul podle `kind`.
+ */
+interface ValueKind extends Named
+{
+    /**
+     * JSON Schema polí hodnoty kromě `kind`, v průniku strict omezení poskytovatelů: všechna pole
+     * povinná, bez volitelných, `minimum` ani `pattern` (návrh §1.7).
+     *
+     * @return array<string, array<string, mixed>>
+     */
+    public function properties(): array;
+
+    /**
+     * Hodnota slotu z objektu, který prošel schématem; `null` = slot se vyprázdní.
+     *
+     * @param  array<string, mixed>  $data  objekt hodnoty včetně `kind`
+     */
+    public function value(array $data): ?SlotValue;
+}

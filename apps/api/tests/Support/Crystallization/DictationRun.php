@@ -9,6 +9,7 @@ use App\Domain\Crystallization\Delta\SlotChange;
 use App\Domain\Crystallization\Delta\SlotCorrection;
 use App\Domain\Crystallization\DictationWindow;
 use App\Domain\Crystallization\Discards\DiscardedEntry;
+use App\Domain\Crystallization\Sentences\SentenceKind;
 use App\Domain\Crystallization\Sentences\SentenceKinds;
 use App\Domain\Crystallization\Sentences\ValueContext;
 use App\Domain\Crystallization\Slots\SlotQuestion;
@@ -36,10 +37,11 @@ final class DictationRun
     /** @var list<TranscriptSegment> */
     private array $segments = [];
 
-    public function __construct()
+    /** @param  SentenceKind  ...$others  další druhy vět v registru (přepnutí druhu) */
+    public function __construct(SentenceKind ...$others)
     {
         $this->kind = new FakeSentenceKind;
-        $this->stabilizer = new Stabilizer(new SentenceKinds([$this->kind]));
+        $this->stabilizer = new Stabilizer(new SentenceKinds([$this->kind, ...$others]));
         $this->block = new Block;
     }
 
@@ -54,13 +56,14 @@ final class DictationRun
     }
 
     /**
-     * @param  array<string, string|null>  $changes  `zmeny`: klíč slotu → hodnota, `null` = smazat
-     * @param  list<array{string, string, int, int}>  $corrections  `opravy`: slot, segment, od, do
-     * @param  array<string, string>  $questions  `nejasne`: klíč slotu → otázka
+     * @param  array<string, string|null>  $changes  `changes`: klíč slotu → hodnota, `null` = smazat
+     * @param  list<array{string, string, int, int}>  $corrections  `corrections`: slot, segment, od, do
+     * @param  array<string, string>  $questions  `questions`: klíč slotu → otázka
      * @param  non-empty-list<string>  $segments  texty nových finálních segmentů okna
-     * @param  array<string, array<string, string>>  $rows  `novy_radek`: `tmp_id` → (pole řádku → hodnota)
+     * @param  array<string, array<string, string>>  $rows  `new_rows`: `tmp_id` → (pole řádku → hodnota)
+     * @param  string  $kind  `sentence_kind`, který model v okně vrátil
      */
-    public function window(array $changes = [], array $corrections = [], array $questions = [], array $segments = ['a pak ještě dvě hodiny práce'], array $rows = []): WindowResult
+    public function window(array $changes = [], array $corrections = [], array $questions = [], array $segments = ['a pak ještě dvě hodiny práce'], array $rows = [], string $kind = FakeSentenceKind::NAME): WindowResult
     {
         foreach ($segments as $text) {
             $this->segment($text);
@@ -77,7 +80,7 @@ final class DictationRun
         }
 
         return $this->apply(new Delta(
-            FakeSentenceKind::NAME,
+            $kind,
             $slotChanges,
             array_map(fn (array $correction) => new SlotCorrection(...$correction), $corrections),
             $slotQuestions,

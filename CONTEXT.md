@@ -650,8 +650,13 @@ _Kód_: SlotState (Empty, Candidate, Frozen, Unclear, Locked)
 
 **Druh věty**:
 Co řemeslník diktuje: faktura, položka, termín; další přibudou po pilotu. Každý druh je modul se schématem změn a pravidly nad hodnotou.
-_Kód_: SentenceKind
+_Kód_: SentenceKind (moduly `invoice`, `item`, `appointment`)
 _Avoid_: intent, typ bloku
+
+**Druh hodnoty slotu**:
+Jaký tvar má hodnota, kterou model do slotu vrátí: osoba, položka ceníku, číslo, jednotka, cena, čas, nebo smazání slotu. Každý druh je modul; druh věty říká, které druhy hodnot jeho schéma nabízí.
+_Kód_: ValueKind (`person`, `item`, `number`, `unit`, `price`, `time`, `clear`)
+_Avoid_: typ hodnoty, datový typ
 
 **Okno diktátu**:
 Kus diktátu do pauzy v řeči. Model v něm dostane nové finální segmenty a vrátí změny slotů.

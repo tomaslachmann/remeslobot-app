@@ -18,12 +18,14 @@ use App\Domain\Crystallization\Transcript\Transcript;
  * a změnami z jednoho okna. Rozhoduje, kdy slot ztuhne a kdy se smí změnit; text přepisu
  * nečte. Pravidla nad hodnotou volá přes modul druhu věty a podle druhu se nevětví.
  *
- * - Slot s hodnotou ztuhne, když ho další okno neuvede ve `zmeny` ani v `nejasne`;
+ * - Slot s hodnotou ztuhne, když ho další okno neuvede ve `changes` ani v `questions`;
  *   prázdný slot neztuhne nikdy.
  * - Ztuhlý slot změní jen oprava ověřená {@see CorrectionCheck} se změnou téhož slotu.
- * - `nejasne` z modelu udělá nejasný slot s otázkou; zamčený slot kód nezmění.
+ * - `questions` z modelu udělá nejasný slot s otázkou; zamčený slot kód nezmění.
  * - Nový řádek dostane `row_id` od bloku a položky okna na něj odkazují přes `tmp_id`;
  *   slot v řádku, který blok před oknem neznal, se zahodí ({@see WindowRows}).
+ * - Jiný druh věty, než blok měl, přepne blok na nový druh: společné sloty i jejich stav
+ *   zůstanou, ostatní zmizí ({@see Block::forKind()}). Položka ke slotu, který druh věty nemá, se zahodí.
  */
 final readonly class Stabilizer
 {
@@ -32,13 +34,20 @@ final readonly class Stabilizer
     public function apply(Block $block, DictationWindow $window): WindowResult
     {
         $kind = $this->kinds->get($window->delta->sentenceKind);
-        $rows = WindowRows::add($block, $window->delta->newRows);
+        $rows = WindowRows::add($block->forKind($kind->name(), $kind->slots()), $window->delta->newRows);
         [$delta, $discarded] = $rows->resolve($window->delta);
         $block = $rows->block;
         $mentioned = [];
 
         foreach (SlotEntries::of([...$rows->changes, ...$delta->changes], $delta->corrections, $delta->questions) as $key => $entries) {
             $key = (string) $key;
+
+            if (! $kind->slots()->holds($key)) {
+                $discarded[] = new DiscardedEntry($key, DiscardReason::UnknownSlot);
+
+                continue;
+            }
+
             [$slot, $reasons] = $this->resolve($block->slot($key), $entries, $window, $kind);
             $block = $block->with($slot);
             $mentioned[$key] = $entries->mentions();

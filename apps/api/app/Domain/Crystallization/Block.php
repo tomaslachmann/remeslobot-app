@@ -3,15 +3,17 @@
 namespace App\Domain\Crystallization;
 
 use App\Domain\Crystallization\Rows\RowSlot;
+use App\Domain\Crystallization\Sentences\SentenceSlots;
 use App\Domain\Crystallization\Slots\Slot;
 use App\Domain\Crystallization\Slots\SlotQuestion;
 use App\Domain\Crystallization\Slots\SlotState;
 use InvalidArgumentException;
 
 /**
- * Stav slotů bloku, který při diktátu vzniká živě (`CONTEXT.md`), a jeho řádky. Neměnný;
- * slot, který blok nezná, je prázdný. Řádky mají stabilní `row_id`, který přiděluje kód
- * a model ho od dalšího okna jen vrací (ADR 0042, M2); řádek se nikdy neodebere.
+ * Stav slotů bloku, který při diktátu vzniká živě (`CONTEXT.md`), jeho řádky a druh věty.
+ * Neměnný; slot, který blok nezná, je prázdný. Řádky mají stabilní `row_id`, který přiděluje
+ * kód a model ho od dalšího okna jen vrací (ADR 0042, M2); řádek se nikdy neodebere. Blok bez
+ * druhu věty ještě neprošel prvním oknem: model dostane schéma `Router`.
  */
 final readonly class Block
 {
@@ -21,8 +23,9 @@ final readonly class Block
     /**
      * @param  list<Slot>  $slots
      * @param  list<string>  $rows  `row_id` řádků v pořadí, v jakém vznikly
+     * @param  string|null  $sentenceKind  druh věty, jehož schéma model vyplní v dalším okně
      */
-    public function __construct(array $slots = [], private array $rows = [])
+    public function __construct(array $slots = [], private array $rows = [], public ?string $sentenceKind = null)
     {
         $indexed = [];
 
@@ -46,7 +49,7 @@ final readonly class Block
 
     public function with(Slot $slot): self
     {
-        return new self(array_values([...$this->slots, $slot->key => $slot]), $this->rows);
+        return new self(array_values([...$this->slots, $slot->key => $slot]), $this->rows, $this->sentenceKind);
     }
 
     /** Řemeslník ťukl na slot: kód ho od teď nezmění. */
@@ -73,7 +76,23 @@ final readonly class Block
             throw new InvalidArgumentException("Řádek {$rowId} v bloku už je.");
         }
 
-        return new self($this->slots(), [...$this->rows, $rowId]);
+        return new self($this->slots(), [...$this->rows, $rowId], $this->sentenceKind);
+    }
+
+    /**
+     * Blok pro druh věty, který model v okně vrátil. Jiný druh než dosud přepne schéma od
+     * dalšího okna: společné sloty i jejich stav zůstanou, sloty, které nový druh nemá, zmizí
+     * (návrh §3.2). Řádky zůstávají, `row_id` se neopakuje.
+     */
+    public function forKind(string $sentenceKind, SentenceSlots $slots): self
+    {
+        if ($this->sentenceKind === $sentenceKind) {
+            return $this;
+        }
+
+        $kept = array_filter($this->slots, fn (Slot $slot) => $slots->holds($slot->key));
+
+        return new self(array_values($kept), $this->rows, $sentenceKind);
     }
 
     /** Patří slot bloku? Slot mimo řádky ano, slot v řádku jen tehdy, když blok řádek zná. */
@@ -82,6 +101,31 @@ final readonly class Block
         $rowId = RowSlot::rowId($key);
 
         return $rowId === null || in_array($rowId, $this->rows, true);
+    }
+
+    /**
+     * Hodnoty slotů mimo řádky (`SlotValue::$data`), prázdný slot je `null`.
+     *
+     * @param  list<string>  $fields
+     * @return array<string, array<string, mixed>|null>
+     */
+    public function values(array $fields): array
+    {
+        return array_combine($fields, array_map(fn (string $field) => $this->slot($field)->value?->data, $fields));
+    }
+
+    /**
+     * Hodnoty polí každého řádku v pořadí, v jakém řádky vznikly, s jejich `row_id`.
+     *
+     * @param  list<string>  $fields
+     * @return list<array<string, mixed>>
+     */
+    public function rowValues(array $fields): array
+    {
+        return array_map(fn (string $rowId) => ['row_id' => $rowId, ...array_combine(
+            $fields,
+            array_map(fn (string $field) => $this->slot(RowSlot::key($rowId, $field))->value?->data, $fields),
+        )], $this->rows);
     }
 
     /**

@@ -9,7 +9,7 @@ use App\Domain\Crystallization\Transcript\Transcript;
 
 /**
  * Ověření opravy ztuhlého slotu (ADR 0042, návrh §3.3): segment existuje, přišel až po
- * ztuhnutí a rozsah je uvnitř něj. Že je nová hodnota zároveň ve `zmeny`, hlídá stabilizátor.
+ * ztuhnutí a rozsah je uvnitř něj. Že je nová hodnota zároveň ve `changes`, hlídá stabilizátor.
  * Kontrola ověří jen citovaný rozsah, ne že jde opravdu o opravu (zbytkové riziko ADR 0042).
  */
 final class CorrectionCheck

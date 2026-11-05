@@ -701,6 +701,16 @@ Když řemeslník domluví, model projde celý diktát ještě jednou a doplní 
 _Kód_: DictationPasses::final
 _Avoid_: dopočet, závěrečné zpracování
 
+**Otevřená oprava**:
+Oprava v diktátu, u které model neví, kterého slotu se týká (jmenuje jich víc). Po domluvení z ní vznikne jedna otázka řemeslníkovi; pozdější platná oprava jednoho ze jmenovaných slotů nad týmž úsekem ji zruší.
+_Kód_: OpenCorrection
+_Avoid_: nejasná oprava, sporná oprava
+
+**Jméno slotu**:
+Jak se na slot ptá parťák řemeslníka („komu“, „k čemu“, „množství“); slot v řádku řekne i řádek („množství u položky vinyl“).
+_Kód_: SentenceSlots::label, SlotNames
+_Avoid_: popisek, label
+
 ## Zápisník
 
 Věci řemeslníka samotného, které jde odškrtnout.

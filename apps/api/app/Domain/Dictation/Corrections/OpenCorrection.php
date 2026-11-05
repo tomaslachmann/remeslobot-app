@@ -9,7 +9,7 @@ use App\Domain\Crystallization\Transcript\Transcript;
 
 /**
  * Oprava se dvěma a více sloty, na kterou se parťák po domluvení zeptá (návrh §3.4; rozhodnutí
- * manažera k PR #466): citace řečeného úseku, jmenované sloty jako možnosti a u každého hodnota,
+ * manažera k PR #466): citace řečeného úseku (když rozsah platí), jmenované sloty jako možnosti a u každého hodnota,
  * kterou model ve stejném průchodu navrhl (`null`, když žádnou), aby návrh (#269) měl po odpovědi
  * co doplnit. Jedna oprava je jeden úsek segmentu: oprava téhož úseku z pozdějšího průchodu ji
  * nahradí ({@see covers()}).
@@ -25,22 +25,19 @@ final readonly class OpenCorrection
         public string $segmentId,
         public int $from,
         public int $to,
-        public string $quote,
+        public ?string $quote,
         public array $options,
     ) {}
 
     /**
-     * Otevřená oprava z průchodu; `null`, když rozsah v přepisu neplatí (není co citovat).
+     * Otevřená oprava z průchodu. Rozsah, který v přepisu neplatí, nemá citaci (`quote` `null`);
+     * otázka se pak zeptá bez ní.
      *
      * @param  list<SlotChange>  $changes  změny téhož průchodu (navržené hodnoty)
      */
-    public static function of(AmbiguousCorrection $correction, Transcript $transcript, array $changes): ?self
+    public static function of(AmbiguousCorrection $correction, Transcript $transcript, array $changes): self
     {
         $quote = $transcript->find($correction->segmentId)?->quote($correction->from, $correction->to);
-
-        if ($quote === null) {
-            return null;
-        }
         $proposed = [];
         foreach ($changes as $change) {
             $proposed[$change->slot] = $change->value?->data;
@@ -64,13 +61,13 @@ final readonly class OpenCorrection
         return in_array($correction->slot, $this->slots, true) && $this->covers($correction->segmentId, $correction->from, $correction->to);
     }
 
-    /** @return array{slots: non-empty-list<string>, segment_id: string, from: int, to: int, quote: string, options: list<array{slot: string, value: array<string, mixed>|null}>} */
+    /** @return array{slots: non-empty-list<string>, segment_id: string, from: int, to: int, quote: string|null, options: list<array{slot: string, value: array<string, mixed>|null}>} */
     public function toArray(): array
     {
         return ['slots' => $this->slots, 'segment_id' => $this->segmentId, 'from' => $this->from, 'to' => $this->to, 'quote' => $this->quote, 'options' => $this->options];
     }
 
-    /** @param  array{slots: non-empty-list<string>, segment_id: string, from: int, to: int, quote: string, options: list<array{slot: string, value: array<string, mixed>|null}>}  $data  z {@see toArray()} */
+    /** @param  array{slots: non-empty-list<string>, segment_id: string, from: int, to: int, quote: string|null, options: list<array{slot: string, value: array<string, mixed>|null}>}  $data  z {@see toArray()} */
     public static function fromArray(array $data): self
     {
         return new self($data['slots'], $data['segment_id'], $data['from'], $data['to'], $data['quote'], array_map(

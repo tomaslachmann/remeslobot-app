@@ -8,7 +8,10 @@ use App\Domain\Ai\Text;
 use App\Domain\Assistant\AssistantMode;
 use App\Domain\Assistant\Context\PersonaBrief;
 use App\Domain\Assistant\StructuredTurns;
+use App\Domain\Company\Persona\AssistantGender;
+use App\Domain\Company\Persona\AssistantPersona;
 use App\Domain\Company\Persona\AssistantPersonas;
+use App\Domain\Company\Persona\TradesmanAddress;
 use App\Domain\Dictation\Passes\DictationPasses;
 use App\Support\Tenancy\CompanyContext;
 use App\Support\Tenancy\Connections;
@@ -22,6 +25,7 @@ use Tests\Support\Dictation\DictationReplies;
 use Tests\Support\Firmy;
 use Tests\Support\Kontrakt;
 use Tests\Support\People;
+use Tests\Support\Persona\FixedPersonas;
 
 /*
  * Diktát přes API (#268, ADR 0042, návrh §3.1): okna se zpracují sériově podle `seq`, POST okna
@@ -332,4 +336,27 @@ it('kontext firmy v okně diktátu nese personu parťáka (vrstva 4)', function 
     DictationApi::window($this, $this->token, $this->company, $id, 1, ['zaměření'])->assertJsonPath('outcome', 'processed');
 
     expect(implode("\n", array_map(fn ($segment) => $segment->text, $model->prompts()[0]->stablePrefix)))->toContain(PersonaBrief::of(app(AssistantPersonas::class)->of($this->company)));
+});
+
+it('instrukce diktátu oslovují řemeslníka podle persony: s vykáním prompt netyká', function () {
+    FixedPersonas::use(new AssistantPersona('Karel', AssistantGender::Male, TradesmanAddress::Formal));
+    $model = FakeModel::swap([DictationReplies::router('appointment', null)]);
+    $id = DictationApi::started($this, $this->token, $this->company);
+
+    DictationApi::window($this, $this->token, $this->company, $id, 1, ['zaměření'])->assertJsonPath('outcome', 'processed');
+
+    $prompt = $model->prompts()[0];
+    $text = implode("\n", [...array_map(fn ($segment) => $segment->text, $prompt->stablePrefix), $prompt->system]);
+    expect($text)->toContain('Řemeslníkovi vykáš')->not->toContain('tykáš');
+});
+
+it('okno bez nových segmentů během živosti je unchanged a model se nevolá', function () {
+    $model = FakeModel::swap([DictationReplies::router('appointment', null)]);
+    $id = DictationApi::started($this, $this->token, $this->company);
+    DictationApi::window($this, $this->token, $this->company, $id, 1, ['zaměření'])->assertJsonPath('outcome', 'processed');
+
+    $same = DictationApi::window($this, $this->token, $this->company, $id, 2, ['zaměření']);
+
+    $same->assertOk()->assertJson(['outcome' => 'unchanged', 'live' => true, 'last_seq' => 2]);
+    expect($model->prompts())->toHaveCount(1);
 });

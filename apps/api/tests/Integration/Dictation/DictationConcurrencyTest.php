@@ -5,6 +5,7 @@ use App\Domain\Actions\Actor;
 use App\Domain\Actions\Rejection;
 use App\Domain\Ai\FakeModel;
 use App\Domain\Crystallization\Block;
+use App\Domain\Dictation\Actions\AppendSegments;
 use App\Domain\Dictation\Actions\FinishDictation;
 use App\Domain\Dictation\Actions\RecordWindow;
 use App\Domain\Dictation\Dictation;
@@ -143,6 +144,16 @@ it('zápis konce už skončeného diktátu nic nezmění a není odmítnutí', f
     expect($again->ok())->toBeTrue()
         ->and($again->data['finished_before'] ?? null)->toBeTrue()
         ->and(CompanyContext::run($this->actor->companyId, fn () => Dictation::query()->findOrFail($this->dictation)->questions))->toBe([]);
+});
+
+it('konec, během kterého přibyly segmenty bez posunu seq (okno se selháním modelu), je dictation_changed', function () {
+    $actions = app(Actions::class);
+    $actions->run($this->actor, new AppendSegments($this->dictation, 1, AppendSegments::segments(concurrentSegments(1))));
+
+    $finish = $actions->run($this->actor, new FinishDictation($this->dictation, 0, 0, (new Block)->toArray(), [], []));
+
+    expect($finish->rejectionCode('rejected'))->toBe('dictation_changed')
+        ->and(CompanyContext::run($this->actor->companyId, fn () => Dictation::query()->findOrFail($this->dictation)->finished()))->toBeFalse();
 });
 
 it('okno ani konec během finálního průchodu nedostanou zámek', function () {

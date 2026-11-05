@@ -3,7 +3,6 @@
 use App\Domain\Ai\FakeModel;
 use App\Domain\Company\Persona\AssistantGender;
 use App\Domain\Company\Persona\AssistantPersona;
-use App\Domain\Company\Persona\AssistantPersonas;
 use App\Domain\Company\Persona\TradesmanAddress;
 use App\Support\Tenancy\CompanyContext;
 use Illuminate\Support\Facades\DB;
@@ -11,6 +10,7 @@ use Tests\Support\BusinessRegister\CompanyDetailsApi;
 use Tests\Support\CistaDatabaze;
 use Tests\Support\Dictation\DictationApi;
 use Tests\Support\Dictation\DictationReplies;
+use Tests\Support\Persona\FixedPersonas;
 
 /*
  * Oprava, která jmenuje víc slotů, je po domluvení otázka (#268, rozhodnutí manažera k PR #466):
@@ -111,18 +111,13 @@ it('oprava jednoho slotu, kterou stabilizátor nepřijal (bez změny), otázku n
     expect(array_column($questions, 'slots'))->toBe([['who', 'about']]);
 });
 
-it('oprava s rozsahem mimo segment otázku nemá, není co citovat', function () {
-    expect(correctionQuestions($this, ['corrections' => [correctionAt(['who', 'about'], 4, 99)]]))->toBe([]);
+it('oprava s rozsahem mimo segment se zeptá bez citace, řemeslník o ni nepřijde', function () {
+    expect(array_column(correctionQuestions($this, ['corrections' => [correctionAt(['who', 'about'], 4, 99)]]), 'question'))
+        ->toBe(['Slyšela jsem opravu, ale nevím, čeho se týká. Mám změnit komu, nebo k čemu?']);
 });
 
 it('sloveso otázky na opravu je v rodu persony parťáka', function () {
-    app()->instance(AssistantPersonas::class, new readonly class implements AssistantPersonas
-    {
-        public function of(string $companyId): AssistantPersona
-        {
-            return new AssistantPersona('Karel', AssistantGender::Male, TradesmanAddress::Formal);
-        }
-    });
+    FixedPersonas::use(new AssistantPersona('Karel', AssistantGender::Male, TradesmanAddress::Formal));
 
     $questions = correctionQuestions($this, ['corrections' => [correctionAt(['who', 'about'])]]);
 

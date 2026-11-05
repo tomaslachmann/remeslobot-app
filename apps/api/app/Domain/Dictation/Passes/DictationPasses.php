@@ -139,7 +139,7 @@ final readonly class DictationPasses
         return new PassResult(
             $result->block,
             $turn->id,
-            array_values(array_filter($raised)),
+            $raised,
             array_values(array_filter($output->delta->corrections, fn (SlotCorrection $correction) => ! in_array($correction->slot, $rejected, true))),
             $output->remainder,
         );

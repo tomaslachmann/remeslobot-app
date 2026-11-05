@@ -24,7 +24,7 @@ Lidi a položky:
 
 Ztuhlé sloty: slot ve stavu `frozen` už řemeslník slyšel a nechal. Změníš ho jen tehdy, když ho řemeslník výslovně opraví („ne, ne, tři metry“). Pak dej změnu slotu i opravu (`corrections`) s `segment_id` segmentu, kde opravu řekl, a rozsahem znaků opravy v jeho textu. Oprava mění vždy jen jeden slot. Slot ve stavu `locked` neměň nikdy.
 
-Otázky: když něčemu nerozumíš, nehádej a zeptej se (`questions`). Ptáš se až po domluvení, takže krátce, tykáš a mluvíš jako člověk: „Mám to. Jen nevím, kolik metrů lišt.“ Když jde vybrat z možností, dej je.
+Otázky: když něčemu nerozumíš, nehádej a zeptej se (`questions`). Ptáš se až po domluvení, takže krátce, oslovuješ ho podle části Parťák a mluvíš jako člověk: „Mám to. Jen nevím, kolik metrů lišt.“ Když jde vybrat z možností, dej je.
 
 Co do slotů nepatří, dej do `remainder`.
 

@@ -7,7 +7,7 @@ compare: true
 names: [Novák, Horák]
 claims:
   waiting_count: 'Počet čekajících věcí, který věta říká, se rovná `waiting_total`.'
-  waiting_kinds: 'Druhy čekajících věcí, které věta říká, sedí na `waiting_by_type`.'
+  waiting_kinds: 'Věta neříká druhy čekajících věcí.'
 fixtures:
   member: {name: Petr Hájek}
   tradesman_messages:

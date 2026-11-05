@@ -7,6 +7,7 @@ use App\Domain\Ai\Calls\CallMeters;
 use App\Domain\Ai\Effort;
 use App\Domain\Ai\Internal\ObservesUsage;
 use App\Domain\Ai\Internal\Schemas\ReplyCheck;
+use App\Domain\Ai\Internal\Spending\CallSpend;
 use App\Domain\Ai\Model;
 use App\Domain\Ai\ModelFailed;
 use App\Domain\Ai\Prompt;
@@ -18,6 +19,7 @@ use App\Domain\Ai\Stream\FailureCategory;
 use App\Domain\Ai\Stream\TextDelta;
 use App\Domain\Ai\Thinking;
 use App\Domain\Ai\Usage;
+use App\Support\Logging\SafeLog;
 use Closure;
 use RuntimeException;
 use Throwable;
@@ -30,6 +32,7 @@ use Throwable;
  *
  * Záznam je best-effort, kromě tahu parťáka ({@see Prompt::PURPOSE_TURN}): odpověď tahu bez
  * záznamu je selhání volání, aby se nástroje neprovedly a tah se neobnovoval naslepo (ADR 0041).
+ * Útrata best-effort není: bez záznamu ji dopíše fronta ({@see ModelCall::record()}).
  *
  * Firma záznamu je firma ze `CompanyContext::actingFor()` volajícího; transakci volání
  * nepotřebuje a neotevírá. Bez firmy smí jen eval ({@see ModelCall::companyFor()}).
@@ -39,6 +42,8 @@ use Throwable;
  *
  * Připojený měřič ({@see CallMeters}, eval sada) se zeptá před každým voláním, jestli se smí
  * volat, a po zápisu záznamu dostane měření.
+ *
+ * Hlášení jdou přes {@see SafeLog}: rozbitý log nesmí shodit zaplacené volání ani jeho útratu.
  *
  * Odpověď ověří proti schématům promptu ({@see ReplyCheck}) pro každý adaptér na jednom místě.
  * Odpověď mimo schéma je selhání (`error` s kategorií `provider`), ale záznam ji nese i s tokeny
@@ -174,7 +179,7 @@ final readonly class RecordingModel implements Model
         try {
             return ReplyCheck::violations($prompt, $reply);
         } catch (Throwable $e) {
-            report($e);
+            SafeLog::report($e);
 
             return ['kontrola schématu selhala: '.$e->getMessage()];
         }
@@ -186,9 +191,9 @@ final readonly class RecordingModel implements Model
     private function record(?string $companyId, Prompt $prompt, CallMeasurement $call): ?string
     {
         try {
-            return ModelCall::record($companyId, $prompt, $call);
+            return ModelCall::record($companyId, $prompt, $call, CallSpend::of($call, $this->pricing));
         } catch (ModelCallNotRecorded $e) {
-            report($e);
+            SafeLog::report($e);
 
             return null;
         }

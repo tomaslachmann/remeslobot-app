@@ -12,7 +12,7 @@ use App\Domain\Ai\OpaqueBlock;
 use App\Domain\Ai\Reply;
 use App\Domain\Ai\StopReason;
 use App\Domain\Ai\Usage;
-use Illuminate\Support\Facades\Log;
+use App\Support\Logging\SafeLog;
 use stdClass;
 
 /** Přeloží průběžné delty, volání funkcí a kumulativní usage do portu. */
@@ -222,7 +222,7 @@ final class ChatDecoder implements Decoder
 
     private static function unknown(string $reason): StopReason
     {
-        Log::warning('Mistral vrátil neznámý důvod konce odpovědi.', ['reason' => $reason]);
+        SafeLog::warning('Mistral vrátil neznámý důvod konce odpovědi.', ['reason' => $reason]);
 
         return StopReason::Unknown;
     }

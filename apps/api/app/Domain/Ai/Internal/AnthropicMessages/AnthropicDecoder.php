@@ -12,7 +12,7 @@ use App\Domain\Ai\OpaqueBlock;
 use App\Domain\Ai\Reply;
 use App\Domain\Ai\StopReason;
 use App\Domain\Ai\Usage;
-use Illuminate\Support\Facades\Log;
+use App\Support\Logging\SafeLog;
 use stdClass;
 
 /**
@@ -142,7 +142,7 @@ final class AnthropicDecoder implements Decoder
             $write5m += $missing;
         }
 
-        Log::warning('Anthropic neposlal úplný rozpad zápisu do cache, zbytek dopočten.', [
+        SafeLog::warning('Anthropic neposlal úplný rozpad zápisu do cache, zbytek dopočten.', [
             'total' => $total,
             'write_5m' => $write5m,
             'write_1h' => $write1h,
@@ -193,7 +193,7 @@ final class AnthropicDecoder implements Decoder
             $citations = $this->opaque[$index]->citations ?? null;
             $this->opaque[$index]->citations = [...(is_array($citations) ? $citations : []), $delta->citation ?? null];
         } else {
-            Log::warning('Anthropic poslal deltu, kterou překladač nezná.', ['type' => $type, 'block' => $block]);
+            SafeLog::warning('Anthropic poslal deltu, kterou překladač nezná.', ['type' => $type, 'block' => $block]);
         }
     }
 
@@ -243,7 +243,7 @@ final class AnthropicDecoder implements Decoder
     {
         if (! isset(self::STOP_REASONS[$value])) {
             // Nový důvod od poskytovatele nesmí zahodit odpověď, která přišla celá.
-            Log::warning('Anthropic vrátil neznámý důvod zastavení.', ['stop_reason' => $value]);
+            SafeLog::warning('Anthropic vrátil neznámý důvod zastavení.', ['stop_reason' => $value]);
         }
 
         return self::STOP_REASONS[$value] ?? StopReason::Unknown;

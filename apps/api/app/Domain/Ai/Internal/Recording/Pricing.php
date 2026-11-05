@@ -3,6 +3,7 @@
 namespace App\Domain\Ai\Internal\Recording;
 
 use App\Domain\Ai\Usage;
+use InvalidArgumentException;
 
 /**
  * Cena volání z ceníku v konfiguraci (USD za milion tokenů). Počítá se při zápisu, ne zpětně.
@@ -15,8 +16,29 @@ final readonly class Pricing
 {
     /**
      * @param  PriceList  $prices
+     * @param  string  $estimateModel  model, jehož cenou se odhadne volání mimo ceník
+     *
+     * @throws InvalidArgumentException když model pro odhad v ceníku není: odhad by byl tichá nula
      */
-    public function __construct(private array $prices) {}
+    public function __construct(private array $prices, private string $estimateModel)
+    {
+        if (! $this->lists($estimateModel)) {
+            throw new InvalidArgumentException("Model pro odhad útraty {$estimateModel} z `ai.unpriced_estimate_model` není v ceníku `ai.prices`.");
+        }
+    }
+
+    public function lists(string $model): bool
+    {
+        return isset($this->prices[$model]);
+    }
+
+    /**
+     * Konzervativní odhad ceny volání mimo ceník.
+     */
+    public function estimateMicroUsd(Usage $usage): int
+    {
+        return self::cost($this->prices[$this->estimateModel], $usage);
+    }
 
     /**
      * Cena v miliontinách dolaru, nebo `null`, když model v ceníku není.
@@ -25,10 +47,14 @@ final readonly class Pricing
     {
         $price = $this->prices[$model] ?? null;
 
-        if ($price === null) {
-            return null;
-        }
+        return $price === null ? null : self::cost($price, $usage);
+    }
 
+    /**
+     * @param  Price  $price
+     */
+    private static function cost(array $price, Usage $usage): int
+    {
         $promptTokens = $usage->inputTokens + $usage->cacheReadTokens + $usage->cacheWrite5mTokens + $usage->cacheWrite1hTokens;
         if (isset($price['long_prompt']) && $promptTokens > $price['long_prompt']['above_tokens']) {
             $price = $price['long_prompt']['prices'];

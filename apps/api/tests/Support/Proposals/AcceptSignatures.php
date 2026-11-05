@@ -7,8 +7,8 @@ use App\Domain\Actions\RequiresSignature;
 use App\Domain\Actions\SignatureVerifier;
 
 /**
- * Ověření podpisu zařízení v testu (#50 ho teprve zavede): platný je jen podpis `valid`.
- * Pamatuje si podepsané zprávy, které ověřovalo.
+ * Ověření podpisu zařízení v testech logiky návrhů: platný je jen podpis `valid`. Pamatuje si
+ * podepsané zprávy, které ověřovalo. Skutečné ověření testuje `DeviceSignatureTableTest`.
  */
 final class AcceptSignatures implements SignatureVerifier
 {

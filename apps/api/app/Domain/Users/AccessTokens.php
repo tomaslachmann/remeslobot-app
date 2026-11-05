@@ -78,10 +78,18 @@ final readonly class AccessTokens
     /** Odhlášení tokenem; volá se v `UserContext::run` jeho uživatele. */
     public function revoke(string $userId, string $token): void
     {
-        $deviceId = DB::table('access_tokens')->where('token_hash', self::hash($token))->value('device_id');
-        if (is_string($deviceId)) {
+        $deviceId = $this->deviceId($token);
+        if ($deviceId !== null) {
             $this->actions->run(Actor::user($userId), new SignOutDevice($deviceId));
         }
+    }
+
+    /** Zařízení, kterému token patří, nebo `null`; volá se v `UserContext::run` jeho uživatele. */
+    public function deviceId(string $token): ?string
+    {
+        $deviceId = DB::table('access_tokens')->where('token_hash', self::hash($token))->value('device_id');
+
+        return is_string($deviceId) ? $deviceId : null;
     }
 
     /**

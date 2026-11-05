@@ -2,9 +2,13 @@
 
 namespace App\Domain\Rooms\Outbound\Events;
 
+use App\Domain\Events\Cueing;
+use App\Domain\Events\CueSubject;
 use App\Domain\Events\Schema\Field;
+use App\Domain\Events\StoredEvent;
 use App\Domain\Rooms\Outbound\OutboundStatus;
 use App\Domain\Rooms\Outbound\Questions\WithdrawalQuestion;
+use App\Domain\Rooms\RoomRedirect;
 
 /**
  * Odchozí zpráva změnila stav (datový model §9.4); obsah ani adresát v payloadu nejsou. Nese
@@ -12,9 +16,14 @@ use App\Domain\Rooms\Outbound\Questions\WithdrawalQuestion;
  * změny, ne s aktuálním, a `ask`: jakou otázku řemeslníkovi stažení zakládá (modul
  * {@see WithdrawalQuestion}). Stažení při převzetí nese den firmy (`local_date`), za který převzetí
  * počítalo strop; podle něj vznikne otázka po stropu (review #186, kolo 3, O2).
+ *
+ * Parťák se zamyslí jen nad zprávou, která k zákazníkovi nedošla nebo o které se to neví; běžné
+ * přechody (`queued → dispatching → sent → delivered → read`) jsou technické.
  */
-final class MessageStatusChanged implements AsksTradesman
+final class MessageStatusChanged implements AsksTradesman, Cueing
 {
+    private const array CUEING_STATUSES = [OutboundStatus::Unknown, OutboundStatus::Failed, OutboundStatus::Withdrawn, OutboundStatus::Undone];
+
     public function name(): string
     {
         return 'room.message_status_changed';
@@ -40,5 +49,18 @@ final class MessageStatusChanged implements AsksTradesman
             'ask' => Field::code()->nullable(),
             'local_date' => Field::date()->nullable(),
         ];
+    }
+
+    public function cueSubject(StoredEvent $event): ?CueSubject
+    {
+        /** @var array{room_id: string, status: string} $payload schéma typu události */
+        $payload = $event->payload;
+
+        if (! in_array(OutboundStatus::from($payload['status']), self::CUEING_STATUSES, true)) {
+            return null;
+        }
+        $room = RoomRedirect::find($payload['room_id']);
+
+        return $room === null ? null : CueSubject::room($room->id);
     }
 }

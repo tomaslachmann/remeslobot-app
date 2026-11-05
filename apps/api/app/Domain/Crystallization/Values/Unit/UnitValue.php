@@ -3,11 +3,10 @@
 namespace App\Domain\Crystallization\Values\Unit;
 
 use App\Domain\Crystallization\Values\StructuredValue;
+use App\Domain\Units\Unit;
 
 /**
  * Jednotka množství. Běžné metry se nepoužívají, délky jsou v metrech (ADR 0042).
- *
- * TODO(#123): hodnota bude enum z pevného seznamu jednotek, který určí #123; zatím text.
  */
 final readonly class UnitValue extends StructuredValue
 {
@@ -20,11 +19,21 @@ final readonly class UnitValue extends StructuredValue
 
     public function properties(): array
     {
-        return ['value' => ['type' => 'string']];
+        return ['value' => ['type' => 'string', 'enum' => Unit::values(), 'description' => self::description()]];
     }
 
-    protected function nonEmpty(): array
+    public function valid(array $data): bool
     {
-        return ['value'];
+        $value = $data['value'] ?? null;
+
+        return is_string($value) && Unit::tryFrom($value) !== null;
+    }
+
+    /** TODO(#107): eval neznámé jednotky i „běžného metru“ musí ověřit otázku místo tichého výběru. */
+    private static function description(): string
+    {
+        $names = array_map(fn (Unit $unit) => $unit->value.' = '.$unit->label(), Unit::cases());
+
+        return 'Jednotky: '.implode(', ', $names).'. Pokud řečená jednotka není v seznamu, zeptej se v questions, kterou z nabízených řemeslník myslí.';
     }
 }

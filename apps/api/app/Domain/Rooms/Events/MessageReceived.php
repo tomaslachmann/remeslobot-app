@@ -16,7 +16,7 @@ use App\Domain\Rooms\RoomRedirect;
  * obsah, odesílatel ani jeho číslo ne (ADR 0040). Kdo psal, se čte z `room_messages`.
  *
  * Nad zprávou se parťák zamyslí jen v místnosti „mluvím jen já“: jinak na ni odpovídá tah.
- * TODO(#500): podnět i po tahu `customer`, který skončil předáním; v okamžiku téhle události ještě
+ * TODO(#522): podnět i po tahu `customer`, který skončil předáním; v okamžiku téhle události ještě
  * neběžel, takže se to z ní poznat nedá.
  */
 final readonly class MessageReceived implements Cueing

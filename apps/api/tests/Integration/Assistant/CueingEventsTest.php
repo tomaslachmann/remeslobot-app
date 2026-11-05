@@ -1,6 +1,7 @@
 <?php
 
 use App\Domain\Appointments\Events\AppointmentRequested;
+use App\Domain\Assistant\Subjects\Job\JobTurnSubject;
 use App\Domain\Assistant\Subjects\Room\RoomTurnSubject;
 use App\Domain\Company\Company;
 use App\Domain\Events\Cueing;
@@ -82,23 +83,28 @@ it('smazaná místnost ani cizí ID konzumenta nezastaví: podnět prostě není
         ->and(cueOf($a, new MessageStatusChanged, ['room_id' => $roomOfB, 'status' => 'failed']))->toBeNull();
 });
 
-it('termín u zákazníka bez místnosti ani u zakázky jiné firmy podnět nezaloží', function () {
+it('termín u zákazníka bez místnosti míří na zakázku, zakázka jiné firmy podnět nezaloží', function () {
     [$a, $b] = Firmy::dve();
     $withoutRoom = Jobs::create($a, People::create($a, 'Jan Novák', '777123456'));
     $ofOtherCompany = Jobs::create($b, People::create($b, 'Eva Malá', '777123457'));
+    $subject = cueOf($a, new AppointmentRequested, ['job_id' => $withoutRoom]);
 
-    expect(cueOf($a, new AppointmentRequested, ['job_id' => $withoutRoom]))->toBeNull()
+    expect([$subject?->type, $subject?->id])->toBe(['job', $withoutRoom])
         ->and(cueOf($a, new AppointmentRequested, ['job_id' => $ofOtherCompany]))->toBeNull();
 });
 
 it('druh subjektu podnětu je jméno subjektu tahu a CHECK zná všechny druhy', function () {
     expect(CueSubject::ROOM)->toBe(RoomTurnSubject::NAME)
+        ->and(CueSubject::JOB)->toBe(JobTurnSubject::NAME)
         ->and(CheckConstraints::values('assistant_cues_subject_type_check'))->toBe(CueSubject::TYPES);
 });
 
-it('označené typy události jsou právě ty z tohoto ticketu', function () {
+it('označené typy události jsou právě ty z #222 a #500', function () {
     $types = array_filter(app(EventTypes::class)->all(), fn ($type) => $type instanceof Cueing);
 
     expect(array_values(array_map(fn (Cueing $type) => $type->name(), $types)))
-        ->toEqualCanonicalizing(['appointment.requested', 'room.message_received', 'room.message_status_changed']);
+        ->toEqualCanonicalizing([
+            'appointment.agreed', 'appointment.cancelled', 'appointment.hold_extended', 'appointment.released', 'appointment.reminded', 'appointment.requested', 'appointment.unconfirmed',
+            'room.message_received', 'room.message_status_changed',
+        ]);
 });

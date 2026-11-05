@@ -11,10 +11,9 @@ use App\Domain\Company\Company;
 use App\Domain\Events\Consumer;
 use App\Domain\Events\StartFrom;
 use App\Domain\Events\StoredEvent;
-use App\Domain\Jobs\Job;
+use App\Domain\Jobs\JobCustomerRoom;
 use App\Domain\Rooms\InitiatedBy;
 use App\Domain\Rooms\Outbound\CustomerOutbox;
-use App\Domain\Rooms\Room;
 use Carbon\CarbonImmutable;
 
 /**
@@ -48,10 +47,9 @@ final readonly class CustomerReminders implements Consumer
             return;
         }
         $appointment = Appointment::query()->find($event->aggregateId);
-        $job = $appointment === null ? null : Job::query()->find($appointment->job_id);
-        $roomId = $job === null ? null : Room::query()->where('person_id', $job->customer_person_id)->value('id');
+        $roomId = $appointment === null ? null : JobCustomerRoom::of($appointment->job_id);
         $expired = $appointment?->hold_expires_at === null || $appointment->hold_expires_at <= CarbonImmutable::now();
-        if ($appointment?->state !== AppointmentState::AwaitingCustomer || $expired || ! is_string($roomId)) {
+        if ($appointment?->state !== AppointmentState::AwaitingCustomer || $expired || $roomId === null) {
             return;
         }
 

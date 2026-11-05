@@ -52,7 +52,13 @@ final class RoomRecords
 
     public static function lockPair(ActionContext $context, Room $first, Room $second): void
     {
-        $keys = [self::key($context, $first), self::key($context, $second)];
+        self::lockMany($context, [$first, $second]);
+    }
+
+    /** @param list<Room> $rooms */
+    public static function lockMany(ActionContext $context, array $rooms): void
+    {
+        $keys = array_map(fn (Room $room) => self::key($context, $room), $rooms);
         sort($keys, SORT_STRING);
         foreach (array_unique($keys) as $key) {
             TransactionLock::acquire(self::LOCK_SCOPE, $key);

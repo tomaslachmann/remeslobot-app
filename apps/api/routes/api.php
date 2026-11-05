@@ -17,6 +17,7 @@ use App\Http\Controllers\Me\DocumentViewController;
 use App\Http\Controllers\MeController;
 use App\Http\Controllers\MyIdentityController;
 use App\Http\Controllers\Proposals\ProposalController;
+use App\Http\Controllers\Rooms\RoomAssignmentController;
 use App\Http\Controllers\Rooms\RoomController;
 use App\Http\RateLimits;
 use App\Http\Requests\Rooms\WriteRoomMessageRequest;
@@ -61,6 +62,12 @@ Route::middleware('user')->group(function () {
         Route::get('/companies/{company}/rooms/{room}', [RoomController::class, 'show'])->whereUuid(['company', 'room'])->name('companies.rooms.show');
         Route::get('/companies/{company}/rooms/{room}/messages', [RoomController::class, 'messages'])->whereUuid(['company', 'room'])
             ->name('companies.rooms.messages');
+        Route::get('/companies/{company}/rooms/{room}/assignment/people', [RoomAssignmentController::class, 'people'])->whereUuid(['company', 'room'])
+            ->name('companies.rooms.assignment.people');
+        Route::post('/companies/{company}/rooms/{room}/assignment/people', [RoomAssignmentController::class, 'createPerson'])->whereUuid(['company', 'room'])
+            ->middleware('idempotent')->name('companies.rooms.assignment.people.create');
+        Route::post('/companies/{company}/rooms/{room}/assignment', [RoomAssignmentController::class, 'assign'])->whereUuid(['company', 'room'])
+            ->middleware('idempotent')->name('companies.rooms.assignment');
         // Píšu sám (#180): řemeslník napíše zákazníkovi do místnosti sám, beze změny a bez parťáka.
         Route::post('/companies/{company}/rooms/{room}/messages', [RoomController::class, 'write'])->whereUuid(['company', 'room'])
             ->middleware('idempotent')->name(WriteRoomMessageRequest::ROUTE);

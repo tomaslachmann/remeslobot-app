@@ -11,6 +11,8 @@ use Tests\Support\AppProcess;
 use Tests\Support\CistaDatabaze;
 use Tests\Support\Firmy;
 use Tests\Support\Outbound;
+use Tests\Support\People;
+use Tests\Support\Rooms;
 
 /*
  * Zařazení a převzetí čtou okno zpráv pod sdíleným zámkem nastavení (review #186, kolo 6, L-2).
@@ -94,4 +96,33 @@ it('převzetí počká na změnu nastavení: zpráva zdržená až při převzet
         PHP, [$a->id, $message->id]);
 
     expect(Outbound::zulu(Outbound::message($a, $message->id)->held_until))->toBe('2026-11-07 07:00');
+});
+
+it('přiřazení počká na uvolňování zpráv před zamčením místnosti', function () {
+    $company = lockTestCompany();
+    $hidden = Rooms::hiddenCall($company, null);
+    $person = People::create($company, 'Jana', '+420731000111');
+    $owner = DB::connection(Connections::OWNER);
+    $settingsKey = TransactionLock::key('outbound_settings', $company->id);
+    $roomKey = TransactionLock::key('room', "{$company->id}:room:{$hidden->roomId}");
+    $owner->select('select pg_advisory_lock(hashtextextended(?, 0))', [$settingsKey]);
+    $process = AppProcess::start(<<<'CODE'
+        Illuminate\Support\Facades\DB::statement("set application_name = 'assignment_settings_order'");
+        $action = new App\Domain\Rooms\Actions\AssignRoom($argv[2], $argv[3]);
+        $result = app(App\Domain\Actions\Actions::class)->run(App\Domain\Actions\Actor::system($argv[1]), $action);
+        echo $result->outcome->value;
+        CODE, [$company->id, $hidden->roomId, $person]);
+    try {
+        AppProcess::waitUntilBlocked('assignment_settings_order', 1, [$process]);
+        $free = $owner->scalar('select pg_try_advisory_lock(hashtextextended(?, 0))', [$roomKey]);
+        if ($free) {
+            $owner->select('select pg_advisory_unlock(hashtextextended(?, 0))', [$roomKey]);
+        }
+        expect($free)->toBeTrue();
+    } finally {
+        $owner->select('select pg_advisory_unlock(hashtextextended(?, 0))', [$settingsKey]);
+    }
+    $process->wait();
+    expect($process->isSuccessful())->toBeTrue(AppProcess::output($process))
+        ->and(trim($process->getOutput()))->toBe('ok');
 });

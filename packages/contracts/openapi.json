@@ -1638,6 +1638,275 @@
                 }
             }
         },
+        "/companies/{company}/rooms/{room}/assignment/people": {
+            "get": {
+                "operationId": "companies.rooms.assignment.people",
+                "description": "Str\u00e1nka m\u00e1 nejv\u00fd\u0161e 50 lid\u00ed v po\u0159ad\u00ed ID. `after` je posledn\u00ed ID p\u0159edchoz\u00ed str\u00e1nky; `next_after` je kurzor dal\u0161\u00ed str\u00e1nky nebo null.",
+                "summary": "Lid\u00e9 firmy pro p\u0159i\u0159azen\u00ed m\u00edstnosti",
+                "tags": [
+                    "RoomAssignment"
+                ],
+                "parameters": [
+                    {
+                        "name": "company",
+                        "in": "path",
+                        "required": true,
+                        "schema": {
+                            "type": "string"
+                        }
+                    },
+                    {
+                        "name": "room",
+                        "in": "path",
+                        "required": true,
+                        "schema": {
+                            "type": "string"
+                        }
+                    },
+                    {
+                        "name": "after",
+                        "in": "query",
+                        "schema": {
+                            "type": "string",
+                            "format": "uuid"
+                        }
+                    }
+                ],
+                "responses": {
+                    "200": {
+                        "description": "",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "type": "object",
+                                    "properties": {
+                                        "people": {
+                                            "type": "array",
+                                            "items": {
+                                                "type": "object",
+                                                "properties": {
+                                                    "id": {
+                                                        "type": "string"
+                                                    },
+                                                    "name": {
+                                                        "type": [
+                                                            "string",
+                                                            "null"
+                                                        ]
+                                                    },
+                                                    "identifier": {
+                                                        "type": [
+                                                            "string",
+                                                            "null"
+                                                        ]
+                                                    }
+                                                },
+                                                "required": [
+                                                    "id",
+                                                    "name",
+                                                    "identifier"
+                                                ]
+                                            }
+                                        },
+                                        "next_after": {
+                                            "type": [
+                                                "string",
+                                                "null"
+                                            ]
+                                        }
+                                    },
+                                    "required": [
+                                        "people",
+                                        "next_after"
+                                    ]
+                                }
+                            }
+                        }
+                    },
+                    "422": {
+                        "$ref": "#/components/responses/ValidationException"
+                    },
+                    "401": {
+                        "$ref": "#/components/responses/AuthenticationException"
+                    },
+                    "404": {
+                        "$ref": "#/components/responses/NotFoundHttpException"
+                    }
+                }
+            },
+            "post": {
+                "operationId": "companies.rooms.assignment.people.create",
+                "description": "Opakov\u00e1n\u00ed se stejn\u00fdm kl\u00ed\u010dem vrac\u00ed p\u016fvodn\u00ed ID; ji\u017e p\u0159i\u0159azen\u00e1 m\u00edstnost odm\u00edtne nov\u00fd po\u017eadavek s `room_already_assigned`.",
+                "summary": "Zalo\u017e\u00ed z\u00e1kazn\u00edka pro p\u0159i\u0159azen\u00ed",
+                "tags": [
+                    "RoomAssignment"
+                ],
+                "parameters": [
+                    {
+                        "name": "company",
+                        "in": "path",
+                        "required": true,
+                        "schema": {
+                            "type": "string"
+                        }
+                    },
+                    {
+                        "name": "room",
+                        "in": "path",
+                        "required": true,
+                        "schema": {
+                            "type": "string"
+                        }
+                    },
+                    {
+                        "name": "Idempotency-Key",
+                        "in": "header",
+                        "required": true,
+                        "description": "UUIDv7 z telefonu, stejn\u00fd pro ka\u017ed\u00e9 opakov\u00e1n\u00ed t\u00e9\u017ee akce. Opakovan\u00fd po\u017eadavek se stejn\u00fdm kl\u00ed\u010dem akci neprovede znovu a vr\u00e1t\u00ed p\u016fvodn\u00ed v\u00fdsledek.",
+                        "schema": {
+                            "type": "string",
+                            "format": "uuid"
+                        }
+                    }
+                ],
+                "requestBody": {
+                    "required": true,
+                    "content": {
+                        "application/json": {
+                            "schema": {
+                                "$ref": "#/components/schemas/RoomPersonRequest"
+                            }
+                        }
+                    }
+                },
+                "responses": {
+                    "200": {
+                        "description": "",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "type": "object",
+                                    "properties": {
+                                        "person_id": {
+                                            "type": "string"
+                                        }
+                                    },
+                                    "required": [
+                                        "person_id"
+                                    ]
+                                }
+                            }
+                        }
+                    },
+                    "422": {
+                        "description": "Neplatn\u00fd vstup (`errors`) nebo odm\u00edtnut\u00ed s k\u00f3dem (`code`).",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "anyOf": [
+                                        {
+                                            "$ref": "#/components/schemas/ValidationError"
+                                        },
+                                        {
+                                            "$ref": "#/components/schemas/Rejection"
+                                        }
+                                    ]
+                                }
+                            }
+                        }
+                    },
+                    "401": {
+                        "$ref": "#/components/responses/AuthenticationException"
+                    },
+                    "404": {
+                        "$ref": "#/components/responses/NotFoundHttpException"
+                    }
+                }
+            }
+        },
+        "/companies/{company}/rooms/{room}/assignment": {
+            "post": {
+                "operationId": "companies.rooms.assignment",
+                "description": "Ji\u017e p\u0159i\u0159azenou m\u00edstnost odm\u00edtne s `room_already_assigned`. `moved_count` je po\u010det zpr\u00e1v v historii; `unanswered_messages` jsou p\u0159\u00edchoz\u00ed zpr\u00e1vy po posledn\u00ed doru\u010den\u00e9 odpov\u011bdi. Opakov\u00e1n\u00ed vrac\u00ed p\u016fvodn\u00ed po\u010det a ID, ale aktu\u00e1ln\u00ed texty zpr\u00e1v st\u00e1le dostupn\u00fdch v c\u00edlov\u00e9 m\u00edstnosti.",
+                "summary": "P\u0159i\u0159ad\u00ed anonymn\u00ed m\u00edstnost",
+                "tags": [
+                    "RoomAssignment"
+                ],
+                "parameters": [
+                    {
+                        "name": "company",
+                        "in": "path",
+                        "required": true,
+                        "schema": {
+                            "type": "string"
+                        }
+                    },
+                    {
+                        "name": "room",
+                        "in": "path",
+                        "required": true,
+                        "schema": {
+                            "type": "string"
+                        }
+                    },
+                    {
+                        "name": "Idempotency-Key",
+                        "in": "header",
+                        "required": true,
+                        "description": "UUIDv7 z telefonu, stejn\u00fd pro ka\u017ed\u00e9 opakov\u00e1n\u00ed t\u00e9\u017ee akce. Opakovan\u00fd po\u017eadavek se stejn\u00fdm kl\u00ed\u010dem akci neprovede znovu a vr\u00e1t\u00ed p\u016fvodn\u00ed v\u00fdsledek.",
+                        "schema": {
+                            "type": "string",
+                            "format": "uuid"
+                        }
+                    }
+                ],
+                "requestBody": {
+                    "required": true,
+                    "content": {
+                        "application/json": {
+                            "schema": {
+                                "$ref": "#/components/schemas/RoomAssignmentRequest"
+                            }
+                        }
+                    }
+                },
+                "responses": {
+                    "200": {
+                        "description": "`RoomAssignmentResource`",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/RoomAssignmentResource"
+                                }
+                            }
+                        }
+                    },
+                    "422": {
+                        "description": "Neplatn\u00fd vstup (`errors`) nebo odm\u00edtnut\u00ed s k\u00f3dem (`code`).",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "anyOf": [
+                                        {
+                                            "$ref": "#/components/schemas/ValidationError"
+                                        },
+                                        {
+                                            "$ref": "#/components/schemas/Rejection"
+                                        }
+                                    ]
+                                }
+                            }
+                        }
+                    },
+                    "401": {
+                        "$ref": "#/components/responses/AuthenticationException"
+                    },
+                    "404": {
+                        "$ref": "#/components/responses/NotFoundHttpException"
+                    }
+                }
+            }
+        },
         "/auth/{method}": {
             "post": {
                 "operationId": "auth.sign-in",
@@ -3171,6 +3440,46 @@
                 ],
                 "title": "Rejection"
             },
+            "RoomAssignmentRequest": {
+                "type": "object",
+                "properties": {
+                    "person_id": {
+                        "type": "string",
+                        "format": "uuid"
+                    }
+                },
+                "required": [
+                    "person_id"
+                ],
+                "title": "RoomAssignmentRequest"
+            },
+            "RoomAssignmentResource": {
+                "type": "object",
+                "properties": {
+                    "room_id": {
+                        "type": "string"
+                    },
+                    "person_id": {
+                        "type": "string"
+                    },
+                    "moved_count": {
+                        "type": "integer"
+                    },
+                    "unanswered_messages": {
+                        "type": "array",
+                        "items": {
+                            "$ref": "#/components/schemas/RoomMessageResource"
+                        }
+                    }
+                },
+                "required": [
+                    "room_id",
+                    "person_id",
+                    "moved_count",
+                    "unanswered_messages"
+                ],
+                "title": "RoomAssignmentResource"
+            },
             "RoomJobResource": {
                 "type": "object",
                 "properties": {
@@ -3295,6 +3604,19 @@
                     "messages"
                 ],
                 "title": "RoomMessagesResource"
+            },
+            "RoomPersonRequest": {
+                "type": "object",
+                "properties": {
+                    "name": {
+                        "type": "string",
+                        "maxLength": 255
+                    }
+                },
+                "required": [
+                    "name"
+                ],
+                "title": "RoomPersonRequest"
             },
             "RoomResource": {
                 "type": "object",

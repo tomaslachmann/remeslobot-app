@@ -15,6 +15,7 @@ import {
   messageRequests,
   openRoom as open,
   radio,
+  room,
   roomId,
   scrollTo,
   serveRoom as serve,
@@ -61,7 +62,7 @@ it('člověk bez tvarů od modelu se ukáže svým jménem a iniciálu si aplika
   const { services } = fakeServices((request) =>
     request.path.endsWith('/messages')
       ? { status: 200, body: { messages: [{ ...message('customer', 'sms', 'Dobrý den.', [4, 10, 5]), author_short_name: null }] } }
-      : { status: 200, body: { id: roomId, person: { id: horakova, name: 'Jana Horáková', short_name: null, initial: null, name_forms: null, identifier: '+420 777 123 456' }, jobs: [] } },
+      : { status: 200, body: { id: roomId, person: { id: horakova, name: 'Jana Horáková', short_name: null, initial: null, name_forms: null, identifier: '+420 777 123 456' }, jobs: [], channels: ['sms'], reply_channel: 'sms' } },
   );
   provideServices(services);
   const screen = await open();
@@ -77,7 +78,7 @@ it('člověk bez jména se ukáže identifikátorem, ne „Bez jména“', async
   const { services } = fakeServices((request) =>
     request.path.endsWith('/messages')
       ? { status: 200, body: { messages: [{ ...message('customer', 'sms', 'Kape mi baterie.', [4, 10, 5]), author_name: null, author_short_name: null }] } }
-      : { status: 200, body: { id: roomId, person: { id: horakova, name: null, short_name: null, initial: null, name_forms: null, identifier: '+420 777 123 456' }, jobs: [] } },
+      : { status: 200, body: { id: roomId, person: { id: horakova, name: null, short_name: null, initial: null, name_forms: null, identifier: '+420 777 123 456' }, jobs: [], channels: ['sms'], reply_channel: 'sms' } },
   );
   provideServices(services);
   const screen = await open();
@@ -205,7 +206,7 @@ it('místnost bez zakázek filtr nemá a hovor ze skrytého čísla nese kanál 
   const { server, services } = fakeServices((request) =>
     request.path.endsWith('/messages')
       ? { status: 200, body: { messages: [{ ...message('customer', 'phone', 'Vzkaz: ozvěte se.', [4, 10, 5]), author_person_id: null, author_name: null, author_short_name: null, author_identifier: null }] } }
-      : { status: 200, body: { id: roomId, person: null, jobs: [] } },
+      : { status: 200, body: { id: roomId, person: null, jobs: [], channels: [], reply_channel: null } },
   );
   provideServices(services);
   const screen = await open();
@@ -216,11 +217,30 @@ it('místnost bez zakázek filtr nemá a hovor ze skrytého čísla nese kanál 
   expect(textsOf(screen)).toContain('Místnost · Skryté číslo tyhle zprávy nevidí');
 });
 
+it.each([
+  { channels: [], reply_channel: null, line: 'Místnost · Horáková tyhle zprávy nevidí' },
+  { channels: ['email'], reply_channel: 'email', line: 'Místnost · Horáková vidí tvoje i Bářiny zprávy' },
+])('řádka pod jménem člověka se řídí kanálem: $channels', async ({ channels, reply_channel, line }) => {
+  serve(undefined, { ...room, channels, reply_channel });
+  const screen = await open();
+
+  expect(textsOf(screen)).toContain(line);
+});
+
+it('zúžená místnost bez kanálu dál říká zakázku', async () => {
+  serve(undefined, { ...room, channels: [], reply_channel: null });
+  const screen = await open();
+
+  await choose(screen, 'Koupelna 2024');
+
+  expect(textsOf(screen)).toContain('Místnost · zúženo na Koupelna 2024');
+});
+
 it('člověk bez jména i identifikátoru je „Bez jména“, zprávy nevidí a skryté číslo to není', async () => {
   const { services } = fakeServices((request) =>
     request.path.endsWith('/messages')
       ? { status: 200, body: { messages: [{ ...message('customer', 'sms', 'Dobrý den.', [4, 10, 5]), author_name: null, author_short_name: null, author_identifier: null }] } }
-      : { status: 200, body: { id: roomId, person: { id: horakova, name: null, short_name: null, initial: null, name_forms: null, identifier: null }, jobs: [] } },
+      : { status: 200, body: { id: roomId, person: { id: horakova, name: null, short_name: null, initial: null, name_forms: null, identifier: null }, jobs: [], channels: [], reply_channel: null } },
   );
   provideServices(services);
   const screen = await open();

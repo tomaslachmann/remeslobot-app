@@ -27,8 +27,3 @@ export function fullName(person: PersonNames | null): string {
 export function shortName(person: PersonNames | null): string {
   return person?.short_name ?? fullName(person);
 }
-
-/** Není kudy mu psát: bez člověka, nebo člověk bez jakýchkoli údajů (ten kanál taky nemá). */
-export function hasNoDetails(person: PersonNames | null): boolean {
-  return person === null || (person.name === null && person.identifier === null);
-}

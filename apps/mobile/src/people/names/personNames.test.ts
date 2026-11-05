@@ -1,5 +1,5 @@
 import { expect, it } from 'vitest';
-import { fullName, hasNoDetails, shortName } from './personNames';
+import { fullName, shortName } from './personNames';
 
 const horakova = { name: 'Jana Horáková', short_name: 'Horáková', identifier: '+420 777 123 456' };
 
@@ -32,11 +32,4 @@ it('člověk bez jména i identifikátoru je „Bez jména“, ne skryté čísl
 
   expect(fullName(person)).toBe('Bez jména');
   expect(shortName(person)).toBe('Bez jména');
-});
-
-it('bez údajů je jen místnost bez člověka a člověk bez jména i identifikátoru', () => {
-  expect(hasNoDetails(null)).toBe(true);
-  expect(hasNoDetails({ name: null, short_name: null, identifier: null })).toBe(true);
-  expect(hasNoDetails({ name: null, short_name: null, identifier: 'jana@example.cz' })).toBe(false);
-  expect(hasNoDetails({ name: 'Jana Horáková', short_name: null, identifier: null })).toBe(false);
 });

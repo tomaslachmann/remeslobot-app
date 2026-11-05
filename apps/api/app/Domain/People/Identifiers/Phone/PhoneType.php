@@ -52,4 +52,12 @@ final class PhoneType implements IdentifierType
 
         return $numbers->format($number, PhoneNumberFormat::E164);
     }
+
+    /** Mezinárodní zápis s mezerami, jako v návrhu („+420 777 123 456“). */
+    public function shown(string $normalized): string
+    {
+        $numbers = PhoneNumberUtil::getInstance();
+
+        return $numbers->format($numbers->parse($normalized), PhoneNumberFormat::INTERNATIONAL);
+    }
 }

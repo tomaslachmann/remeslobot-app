@@ -24,6 +24,26 @@ final readonly class PersonLookup
         return $this->find($this->types->identify($type, $value));
     }
 
+    /**
+     * Člověk podle hodnoty, u které druh nevíme (řemeslník napsal číslo nebo e-mail). Hodnota,
+     * kterou žádný druh neuzná (třeba jméno), nikoho nenajde.
+     */
+    public function byAnyIdentifier(string $value): ?Person
+    {
+        foreach ($this->types->all() as $type) {
+            try {
+                $person = $this->find(Identifier::of($type, $value));
+            } catch (InvalidIdentifier) {
+                continue;
+            }
+            if ($person !== null) {
+                return $person;
+            }
+        }
+
+        return null;
+    }
+
     public function find(Identifier $identifier): ?Person
     {
         return Person::query()

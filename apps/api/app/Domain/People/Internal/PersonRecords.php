@@ -5,6 +5,7 @@ namespace App\Domain\People\Internal;
 use App\Domain\Actions\ActionContext;
 use App\Domain\People\Events\PersonCreated;
 use App\Domain\People\Events\PersonIdentifierAdded;
+use App\Domain\People\Events\PersonNamed;
 use App\Domain\People\Events\PersonRoleAdded;
 use App\Domain\People\Identifiers\Identifier;
 use App\Domain\People\Identifiers\IdentifierTaken;
@@ -33,6 +34,10 @@ final class PersonRecords
             'display_name' => $displayName,
         ]);
         $context->record(PersonCreated::class, $person->id, ['kind' => $kind->value]);
+        // Člověk bez jména (neznámé číslo) událost nemá, takže kvůli němu model nikdo nevolá.
+        if ($displayName !== null) {
+            $context->record(PersonNamed::class, $person->id);
+        }
 
         return $person;
     }

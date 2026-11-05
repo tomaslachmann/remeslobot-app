@@ -38,6 +38,8 @@ const TOOL_ARGUMENTS = [
     'hold_appointment' => ['job_id', 'kind', 'parts', 'parts.ends_at', 'parts.starts_at', 'title'],
     'job_status' => ['job_id'],
     'month_schedule' => ['month'],
+    // Člověka (`name`, `person_id`) určuje řemeslník svou větou; zbytek je jméno a tvary (#458).
+    'name_person' => ['accusative', 'dative', 'display_name', 'genitive', 'initial', 'instrumental', 'name', 'person_id', 'short_name'],
     'note_from_customer' => ['text'],
     'open_jobs' => [],
     'visits' => ['name', 'person_id'],

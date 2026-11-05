@@ -12,7 +12,7 @@ final readonly class PreparedOutcome
      * @param  Closure(TurnWorld): list<string>  $check
      * @param  (Closure(): void)|null  $preflight
      */
-    public function __construct(private Closure $check, private ?Closure $preflight = null) {}
+    public function __construct(private Closure $check, private ?Closure $preflight) {}
 
     public function assertSupported(): void
     {

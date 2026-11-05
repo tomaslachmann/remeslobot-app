@@ -8,6 +8,7 @@ use App\Domain\Ai\Reply;
 use App\Domain\Ai\ToolCall;
 use App\Domain\Assistant\AssistantTurns;
 use App\Domain\Assistant\Modes\TurnModes;
+use App\Domain\Assistant\Modes\UnsupportedModeSettings;
 use App\Domain\Evals\Kinds\Turn\Background\BackgroundWork;
 use App\Domain\Evals\Kinds\Turn\Customer\SimulatedCustomer;
 use App\Domain\Evals\Kinds\Turn\World\TurnWorld;
@@ -45,7 +46,10 @@ final readonly class TurnPlay
     public function assertSupported(TurnCase $case): void
     {
         $model = $this->container->make(Model::class);
-        $this->container->make(TurnModes::class)->assertModeSupportedBy($case->mode, $model);
+        UnsupportedModeSettings::assertEval(
+            "Režim {$case->mode->value}",
+            fn () => $this->container->make(TurnModes::class)->assertModeSupportedBy($case->mode, $model),
+        );
         if ($case->customer !== null) {
             $this->customer->assertSupported();
         }

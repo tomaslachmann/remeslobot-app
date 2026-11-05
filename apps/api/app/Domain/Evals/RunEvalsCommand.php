@@ -78,15 +78,17 @@ final class RunEvalsCommand extends Command
         try {
             $report = $isolation->during(fn () => $runner->run($cases, $repeat, new CallLedger($limit)));
         } catch (UnsupportedModeSettings $e) {
-            $this->components->error('Eval sada odmítnuta před prvním voláním modelu.');
+            $heading = 'Eval sada odmítnuta před prvním voláním modelu.';
+            $this->components->error($heading);
             $this->line($e->getMessage());
+            $this->appendMarkdown("\n### {$heading}\n\n{$e->getMessage()}\n");
 
             return self::FAILURE;
         }
 
         $this->printReport($report);
         $this->writeReport($report, $modelId, $models, $startedAt, $limit);
-        $this->appendMarkdown($report, $modelId);
+        $this->appendMarkdown(MarkdownSummary::of($report, $modelId));
 
         return $report->passed() ? self::SUCCESS : self::FAILURE;
     }
@@ -222,12 +224,12 @@ final class RunEvalsCommand extends Command
         return json_encode($data, JSON_PRETTY_PRINT | JSON_UNESCAPED_UNICODE | JSON_UNESCAPED_SLASHES | JSON_THROW_ON_ERROR)."\n";
     }
 
-    private function appendMarkdown(SuiteReport $report, string $modelId): void
+    private function appendMarkdown(string $markdown): void
     {
         $target = $this->option('markdown');
 
         if (is_string($target) && $target !== '') {
-            File::append($target, MarkdownSummary::of($report, $modelId));
+            File::append($target, $markdown);
         }
     }
 }

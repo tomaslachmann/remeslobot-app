@@ -49,6 +49,6 @@ final readonly class LastMessageCheck implements OutcomeCheck
             }
 
             return $failures;
-        });
+        }, preflight: null);
     }
 }

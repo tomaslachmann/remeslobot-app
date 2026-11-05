@@ -40,7 +40,7 @@ final readonly class DatabaseCheck implements OutcomeCheck
         return new PreparedOutcome(fn (TurnWorld $world): array => $world->read(fn () => array_values(array_filter(array_map(
             fn (array $expected) => self::failure($expected),
             $expectations,
-        )))));
+        )))), preflight: null);
     }
 
     /**

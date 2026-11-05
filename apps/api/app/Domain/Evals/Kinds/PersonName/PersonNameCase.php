@@ -2,7 +2,6 @@
 
 namespace App\Domain\Evals\Kinds\PersonName;
 
-use App\Domain\Ai\Model;
 use App\Domain\Ai\ModelFailed;
 use App\Domain\Assistant\Modes\UnsupportedModeSettings;
 use App\Domain\Evals\Cases\EvalCase;
@@ -47,7 +46,7 @@ final readonly class PersonNameCase implements EvalCase
 
     public function assertSupported(): void
     {
-        UnsupportedModeSettings::assertMode(app(Model::class), 'person_name', PersonNameAsk::THINKING, PersonNameAsk::EFFORT);
+        UnsupportedModeSettings::assertEval('person_name', $this->ask->assertSupported(...));
     }
 
     public function run(CallLedger $calls): RunResult

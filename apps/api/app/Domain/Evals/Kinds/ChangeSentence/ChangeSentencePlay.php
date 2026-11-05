@@ -29,7 +29,7 @@ final readonly class ChangeSentencePlay
     public function assertSupported(ChangeSentenceCase $case): void
     {
         foreach ($case->sentenceVariants() as $variant) {
-            $variant->during($this->check->assertSupported(...));
+            $variant->during(fn () => $this->check->assertSupported($case->compare ? $variant->name : null));
         }
     }
 

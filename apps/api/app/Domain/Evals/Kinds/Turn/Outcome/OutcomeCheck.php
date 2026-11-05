@@ -16,6 +16,7 @@ interface OutcomeCheck extends Named
     /**
      * Ověří konfiguraci z případu (při načtení, před voláním modelu) a vrátí kontrolu, která
      * po běhu vrátí popis každé nesplněné podmínky.
+     * Kontrola s modelem předá jeho předběžné ověření, ostatní výslovně předají null.
      *
      * @throws InvalidArgumentException když konfigurace nemá tvar
      */

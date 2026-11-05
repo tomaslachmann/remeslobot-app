@@ -6,7 +6,10 @@ use App\Domain\Ai\Effort;
 use App\Domain\Ai\Model;
 use App\Domain\Ai\ModelFailed;
 use App\Domain\Ai\Thinking;
+use Closure;
+use InvalidArgumentException;
 use LogicException;
+use Throwable;
 
 /**
  * Nastavení režimů (přemýšlení, úsilí), které model z konfigurace neumí: chyba nasazení, ne tahu.
@@ -22,6 +25,25 @@ final class UnsupportedModeSettings extends LogicException
         } catch (ModelFailed $e) {
             throw self::ofMode($mode, $e);
         }
+    }
+
+    /** @param Closure(): void $check
+     *
+     * @throws self
+     */
+    public static function assertEval(string $label, Closure $check): void
+    {
+        try {
+            $check();
+        } catch (UnsupportedModeSettings|ModelFailed|InvalidArgumentException $e) {
+            // Ze startovní kontroly převezmi příčinu, ne návod pro nastavení aplikace.
+            throw self::ofEval($label, $e instanceof self ? ($e->getPrevious() ?? $e) : $e);
+        }
+    }
+
+    public static function ofEval(string $label, Throwable $reason): self
+    {
+        return new self("{$label}: {$reason->getMessage()} Pro eval vyber kompatibilní model přes --model nebo uprav výběr případů (--case, v CI cases).", previous: $reason);
     }
 
     /** Model neumí nastavení jednoho režimu: opraví ho jiný model nebo výchozí úsilí. */

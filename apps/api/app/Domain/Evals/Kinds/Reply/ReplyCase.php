@@ -43,7 +43,7 @@ final readonly class ReplyCase implements EvalCase
 
     public function assertSupported(): void
     {
-        UnsupportedModeSettings::assertMode(($this->model)(), "reply ({$this->id})", $this->prompt->thinking, $this->prompt->effort);
+        UnsupportedModeSettings::assertEval("reply ({$this->id})", fn () => ($this->model)()->assertSupports($this->prompt->thinking, $this->prompt->effort));
     }
 
     public function run(CallLedger $calls): RunResult

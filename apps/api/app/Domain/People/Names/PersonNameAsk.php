@@ -23,9 +23,9 @@ final readonly class PersonNameAsk
 {
     public const string PURPOSE = 'person_name_forms';
 
-    public const Thinking THINKING = Thinking::Off;
+    private const Thinking THINKING = Thinking::Off;
 
-    public const Effort EFFORT = Effort::Low;
+    private const Effort EFFORT = Effort::Low;
 
     private const string SCHEMA_NAME = 'person_name_forms';
 
@@ -33,6 +33,12 @@ final readonly class PersonNameAsk
     private const int MAX_TOKENS = 400;
 
     public function __construct(private Container $container) {}
+
+    /** @throws ModelFailed */
+    public function assertSupported(): void
+    {
+        $this->container->make(Model::class)->assertSupports(self::THINKING, self::EFFORT);
+    }
 
     /**
      * Tvary jména, nebo `null`, když model odpověděl mimo tvar.

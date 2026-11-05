@@ -25,7 +25,7 @@ final readonly class StructuredAsk
 
     public function assertSupported(string $mode): void
     {
-        UnsupportedModeSettings::assertMode($this->container->make(Model::class), $mode, self::THINKING, null);
+        UnsupportedModeSettings::assertEval($mode, fn () => $this->container->make(Model::class)->assertSupports(self::THINKING));
     }
 
     /**

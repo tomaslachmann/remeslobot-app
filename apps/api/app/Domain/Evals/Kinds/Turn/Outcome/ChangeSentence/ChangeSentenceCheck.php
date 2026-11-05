@@ -5,6 +5,7 @@ namespace App\Domain\Evals\Kinds\Turn\Outcome\ChangeSentence;
 use App\Domain\Assistant\Modes\Tradesman\Changes\ChangesDigest;
 use App\Domain\Assistant\Modes\Tradesman\Changes\ChangeSentenceModel;
 use App\Domain\Assistant\Modes\Tradesman\Changes\ChangeSentencePreparation;
+use App\Domain\Assistant\Modes\UnsupportedModeSettings;
 use App\Domain\Company\Company;
 use App\Domain\Conversation\Changes\ChangesSinceSeen;
 use App\Domain\Conversation\Conversation;
@@ -51,9 +52,10 @@ final readonly class ChangeSentenceCheck implements OutcomeCheck
         return new PreparedOutcome(fn (TurnWorld $world): array => $this->verify($world, $claims)->failures(), $this->assertSupported(...));
     }
 
-    public function assertSupported(): void
+    public function assertSupported(?string $variant = null): void
     {
-        $this->container->make(ChangeSentenceModel::class)->assertSupported();
+        $label = $variant === null ? 'Věta o změnách' : "Věta o změnách (varianta {$variant})";
+        UnsupportedModeSettings::assertEval($label, fn () => $this->container->make(ChangeSentenceModel::class)->assertSupported());
         $this->judge->assertSupported();
     }
 

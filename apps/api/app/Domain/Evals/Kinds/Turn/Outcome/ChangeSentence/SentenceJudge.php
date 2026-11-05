@@ -34,7 +34,7 @@ final readonly class SentenceJudge
 
     public function assertSupported(): void
     {
-        UnsupportedModeSettings::assertMode($this->model(), 'soudce věty', self::THINKING, $this->effort());
+        UnsupportedModeSettings::assertEval('Soudce věty', fn () => $this->model()->assertSupports(self::THINKING, $this->effort()));
     }
 
     private function model(): Model

@@ -19,6 +19,7 @@ interface TurnSubject extends Named
      * (výlučně, `null` = od začátku) až po `$untilId` (včetně, `null` = do konce), v pořadí
      * subjektu. Prázdné, když subjekt neexistuje.
      *
+     * @param  bool  $resume  obnovení již založeného tahu zachová jeho původní vstupy
      * @param  list<string>  $sources
      */
     public function inputs(string $subjectId, array $sources, ?string $afterId, ?string $untilId = null, bool $resume = false): TurnInputs;

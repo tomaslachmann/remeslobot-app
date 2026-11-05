@@ -22,7 +22,7 @@ use Illuminate\Support\Str;
  * Místnost jako subjekt tahu (CONTEXT: Místnost; #22). Vstupy jsou příchozí zprávy místnosti
  * v jejím pořadí (`created_at`, `id`), i u místnosti bez člověka (skryté číslo). Tah jich vezme
  * nejvýš {@see self::INPUT_LIMIT} nejstarších nezodpovězených; zbytek vezme další tah, žádná
- * se tiše nepřeskočí.
+ * se nepřeskočí; přesunuté zprávy jsou jen historií cíle.
  */
 final readonly class RoomTurnSubject implements TurnSubject
 {
@@ -50,13 +50,17 @@ final readonly class RoomTurnSubject implements TurnSubject
             return new TurnInputs([], null);
         }
 
+        if (! $resume && $room->assigned_room_id !== null) {
+            return new TurnInputs([], null);
+        }
+
         $origin = $room->id;
         $room = RoomRedirect::resolve($room->id);
         $runningOrigin = $resume && $room->id !== $origin ? $origin : null;
 
         return new TurnInputs(array_map(
             fn (RoomMessage $message) => new TurnInput($message->id, $message->channel, $message->body, self::time($message->created_at)),
-            $this->timeline->inbound($room->id, $sources, $afterId, $untilId, self::INPUT_LIMIT, $runningOrigin),
+            $this->timeline->turnInbound($room->id, $sources, $afterId, $untilId, self::INPUT_LIMIT, $runningOrigin),
         ), $room->person_id);
     }
 

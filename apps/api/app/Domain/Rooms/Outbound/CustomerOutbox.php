@@ -54,7 +54,9 @@ final readonly class CustomerOutbox
     /** Je `$inputId` příchozí zpráva místnosti `$roomId` (vstup, na který jde odpovědět)? */
     public function canReplyTo(string $roomId, string $inputId): bool
     {
-        return $this->timeline->replyChannel(RoomRedirect::resolve($roomId)->id, $inputId) !== null;
+        $room = RoomRedirect::find($roomId);
+
+        return $room !== null && $this->timeline->replyChannel($room->id, $inputId) !== null;
     }
 
     /**
@@ -63,7 +65,11 @@ final readonly class CustomerOutbox
      */
     public function resendable(string $roomId, string $messageId, ?string $reason): bool
     {
-        $roomId = RoomRedirect::resolve($roomId)->id;
+        $room = RoomRedirect::find($roomId);
+        if ($room === null) {
+            return false;
+        }
+        $roomId = $room->id;
         $message = Str::isUuid($messageId)
             ? RoomMessage::query()->whereKey($messageId)->where('room_id', $roomId)->where('direction', MessageDirection::Outbound)->first()
             : null;
@@ -80,7 +86,11 @@ final readonly class CustomerOutbox
      */
     public function offer(string $roomId): ChannelOffer
     {
-        $roomId = RoomRedirect::resolve($roomId)->id;
+        $room = RoomRedirect::find($roomId);
+        if ($room === null) {
+            return new ChannelOffer([], null);
+        }
+        $roomId = $room->id;
         $inbound = $this->timeline->replyInput($roomId, null);
         if ($inbound === null) {
             return new ChannelOffer([], null);
@@ -120,7 +130,11 @@ final readonly class CustomerOutbox
     {
         $companyId = $actor->companyId ?? throw new LogicException('Zprávu zákazníkovi posílá parťák za firmu.');
         $message = CompanyContext::run($companyId, function () use ($companyId, $roomId, $content, $initiatedBy, $replyTo, $via, $reachableOnly) {
-            $roomId = RoomRedirect::resolve($roomId)->id;
+            $room = RoomRedirect::find($roomId);
+            if ($room === null) {
+                return RefuseOutbound::nowhere($roomId, $replyTo);
+            }
+            $roomId = $room->id;
             $inbound = $this->timeline->replyInput($roomId, $replyTo);
             if ($inbound === null) {
                 return RefuseOutbound::nowhere($roomId, $replyTo);

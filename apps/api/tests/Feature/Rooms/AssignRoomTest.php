@@ -2,6 +2,8 @@
 
 use App\Domain\Actions\Actor;
 use App\Domain\Actions\Outcome;
+use App\Domain\Assistant\AssistantMode;
+use App\Domain\Assistant\AssistantTurn;
 use App\Domain\Assistant\Replies\HandoffTemplate;
 use App\Domain\Assistant\Subjects\Room\RoomTurnSubject;
 use App\Domain\People\Actions\CreatePerson;
@@ -11,7 +13,9 @@ use App\Domain\Rooms\InitiatedBy;
 use App\Domain\Rooms\Outbound\CustomerOutbox;
 use App\Domain\Rooms\RoomTimeline;
 use App\Support\Tenancy\CompanyContext;
+use Carbon\CarbonImmutable;
 use Illuminate\Database\Eloquent\ModelNotFoundException;
+use Illuminate\Support\Str;
 use Tests\Support\BusinessRegister\CompanyDetailsApi;
 use Tests\Support\CompanyActions;
 use Tests\Support\Firmy;
@@ -129,4 +133,21 @@ it('opakovaný sdílený přesun zachová původní místnost pro deduplikaci', 
     expect(Rooms::message($company, $message->messageId)->origin_room_id)->toBe($message->roomId)
         ->and(Rooms::message($company, $message->messageId)->room_id)->toBe($target->roomId)
         ->and(Rooms::receive($company, $incoming)->duplicate)->toBeTrue();
+});
+
+it('obnovovaný tah ze staré místnosti dostane historii cílové místnosti', function () {
+    [$company] = Firmy::dve();
+    $person = People::create($company, 'Jana', '+420731000111');
+    Rooms::sms($company, '+420731000111', 'dřívější historie Jany');
+    $hidden = Rooms::receive($company, new IncomingMessage('sms', 'test', 'context', 'původní vstup', conversationKey: 'context'));
+    CompanyActions::run($company, new AssignRoom($hidden->roomId, $person));
+    $turn = new AssistantTurn((string) Str::uuid7(), $company->id,
+        AssistantMode::Customer, 'room', $hidden->roomId, null, $hidden->messageId, 'test', CarbonImmutable::now());
+    $context = CompanyContext::run($company->id, function () use ($turn) {
+        $subject = app(RoomTurnSubject::class);
+        $inputs = $subject->inputs($turn->subjectId, ['sms'], null, $turn->lastInputId, resume: true);
+
+        return $subject->describe($turn, $inputs);
+    });
+    expect($context)->toContain('dřívější historie Jany');
 });

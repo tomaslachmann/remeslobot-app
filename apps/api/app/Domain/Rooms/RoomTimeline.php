@@ -29,12 +29,32 @@ final readonly class RoomTimeline
      * @param  list<string>  $channels
      * @return list<RoomMessage>
      */
-    public function inbound(string $roomId, array $channels, ?string $afterId, ?string $untilId = null, int $limit = 20, ?string $runningOrigin = null): array
+    public function inbound(string $roomId, array $channels, ?string $afterId, ?string $untilId = null, int $limit = 20): array
+    {
+        return $this->readInbound($roomId, $channels, $afterId, $untilId, $limit, false, null);
+    }
+
+    /**
+     * Vstupy nového tahu bez přesunuté historie; při obnově zdrojového tahu jeho původní vstupy.
+     *
+     * @param  list<string>  $channels
+     * @param  string|null  $runningOrigin  původní místnost obnovovaného tahu po přesměrování
+     * @return list<RoomMessage>
+     */
+    public function turnInbound(string $roomId, array $channels, ?string $afterId, ?string $untilId = null, int $limit = 20, ?string $runningOrigin = null): array
+    {
+        return $this->readInbound($roomId, $channels, $afterId, $untilId, $limit, true, $runningOrigin);
+    }
+
+    /** @param list<string> $channels
+     * @return list<RoomMessage>
+     */
+    private function readInbound(string $roomId, array $channels, ?string $afterId, ?string $untilId, int $limit, bool $forTurn, ?string $runningOrigin): array
     {
         $query = $this->messages($roomId)->where('direction', MessageDirection::Inbound)->whereIn('channel', $channels);
-        if ($runningOrigin === null) {
+        if ($forTurn && $runningOrigin === null) {
             $query->where('excluded_from_turn', false);
-        } else {
+        } elseif ($forTurn) {
             $query->where('origin_room_id', $runningOrigin);
         }
 

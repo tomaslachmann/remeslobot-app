@@ -59,15 +59,6 @@ final class RoomRecords
         }
     }
 
-    public static function lockAssignment(ActionContext $context, Room $source, string $personId): void
-    {
-        $keys = [self::key($context, $source), "{$context->companyId()}:person:{$personId}"];
-        sort($keys, SORT_STRING);
-        foreach (array_unique($keys) as $key) {
-            TransactionLock::acquire(self::LOCK_SCOPE, $key);
-        }
-    }
-
     private static function key(ActionContext $context, Room $room): string
     {
         $key = match (true) {

@@ -42,17 +42,23 @@ it('po přesunu jsou zprávy se stejným časem řazeny podle ID', function () {
     $three = Rooms::hiddenCall($company, 'call-2', 'tři');
     DB::connection(Connections::OWNER)->table('room_messages')->whereIn('id', [$one->messageId, $two->messageId, $three->messageId])
         ->update(['created_at' => '2026-01-01 10:00:00+00']);
-    $reverseIds = ['ffffffff-ffff-7fff-8fff-fffffffffff3', 'ffffffff-ffff-7fff-8fff-fffffffffff2', 'ffffffff-ffff-7fff-8fff-fffffffffff1'];
+    $reverseIds = ['ffffffff-ffff-7fff-8fff-fffffffffff1', 'ffffffff-ffff-7fff-8fff-fffffffffff3', 'ffffffff-ffff-7fff-8fff-fffffffffff2'];
     foreach ([$one->messageId, $two->messageId, $three->messageId] as $index => $oldId) {
         DB::connection(Connections::OWNER)->table('room_messages')->where('id', $oldId)->update(['id' => $reverseIds[$index]]);
     }
     $result = CompanyActions::run($company, new AssignRoom($two->roomId, $person));
     $expected = $reverseIds;
     sort($expected);
-    $actual = CompanyContext::run($company->id, fn () => array_map(
-        fn ($message) => $message->id,
-        app(RoomTimeline::class)->history($result->data['room_id'], null, null, 20),
-    ));
+    $actual = CompanyContext::run($company->id, function () use ($result) {
+        DB::statement('set enable_indexscan = off');
+        DB::statement('set enable_bitmapscan = off');
+        try {
+            return array_map(fn ($message) => $message->id, app(RoomTimeline::class)->history($result->data['room_id'], null, null, 20));
+        } finally {
+            DB::statement('reset enable_indexscan');
+            DB::statement('reset enable_bitmapscan');
+        }
+    });
     expect($actual)->toBe($expected);
 });
 
@@ -140,4 +146,33 @@ it('sdílený přesun zamyká obě místnosti ve stejném pořadí bez ohledu na
     }
     $process->wait();
     expect($process->isSuccessful())->toBeTrue($process->getErrorOutput());
+});
+
+it('opakované přiřazení místnosti bez klíče nebere cíl před zdrojovým zámkem', function () {
+    [$company] = Firmy::dve();
+    $hidden = Rooms::hiddenCall($company, null);
+    $person = People::create($company, 'Jana', '+420731000111');
+    CompanyActions::run($company, new AssignRoom($hidden->roomId, $person));
+    $owner = DB::connection(Connections::OWNER);
+    $sourceKey = TransactionLock::key('room', "{$company->id}:room:{$hidden->roomId}");
+    $targetKey = TransactionLock::key('room', "{$company->id}:person:{$person}");
+    $owner->select('select pg_advisory_lock(hashtextextended(?, 0))', [$sourceKey]);
+    $script = <<<'CODE'
+        Illuminate\Support\Facades\DB::statement("set application_name = 'assignment_no_deadlock'");
+        $r = app(App\Domain\Actions\Actions::class)->run(App\Domain\Actions\Actor::system($argv[1]), new App\Domain\Rooms\Actions\AssignRoom($argv[2], $argv[3]));
+        echo $r->outcome->value;
+        CODE;
+    $process = AppProcess::start($script, [$company->id, $hidden->roomId, $person]);
+    try {
+        AppProcess::waitUntilBlocked('assignment_no_deadlock', 1, [$process]);
+        $free = $owner->scalar('select pg_try_advisory_lock(hashtextextended(?, 0))', [$targetKey]);
+        if ($free) {
+            $owner->select('select pg_advisory_unlock(hashtextextended(?, 0))', [$targetKey]);
+        }
+        expect($free)->toBeTrue();
+    } finally {
+        $owner->select('select pg_advisory_unlock(hashtextextended(?, 0))', [$sourceKey]);
+    }
+    $process->wait();
+    expect($process->isSuccessful())->toBeTrue($process->getErrorOutput())->and(trim($process->getOutput()))->toBe('rejected');
 });

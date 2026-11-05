@@ -87,6 +87,9 @@ final readonly class RequeueMessage implements Action, ConcernsCustomer, Confirm
     private function approved(RoomMessage $message): bool
     {
         $input = app(Proposals::class)->approvedInput($this->proposalId, RoomSubject::NAME, $message->room_id, ResendMessageCommand::NAME);
+        if ($input === null && $message->origin_room_id !== null) {
+            $input = app(Proposals::class)->approvedInput($this->proposalId, RoomSubject::NAME, $message->origin_room_id, ResendMessageCommand::NAME);
+        }
 
         return ($input['message_id'] ?? null) === $message->id;
     }

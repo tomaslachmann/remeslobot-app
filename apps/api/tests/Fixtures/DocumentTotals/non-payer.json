@@ -1,0 +1,58 @@
+{
+  "case": "neplátce",
+  "note": "20 m² × 350 Kč, neplátce: bez DPH, celkem 7 000,00 Kč.",
+  "input": {
+    "price_basis": "net",
+    "taxable_date": "2026-11-05",
+    "issue_date": "2026-11-05",
+    "payment_method": "cashless",
+    "rates": [
+      {
+        "code": "standard",
+        "rate_bp": 2100,
+        "valid_from": "2013-01-01",
+        "valid_until": null
+      },
+      {
+        "code": "reduced",
+        "rate_bp": 1200,
+        "valid_from": "2024-01-01",
+        "valid_until": null
+      }
+    ],
+    "lines": [
+      {
+        "description": "Pokládka vinylu",
+        "quantity": "20.000",
+        "unit": "square_metre",
+        "unit_price": 35000,
+        "vat_mode": "non_payer",
+        "vat_code": null
+      }
+    ]
+  },
+  "expected": {
+    "lines": [
+      {
+        "amount": 700000,
+        "vat_rate_bp": 0
+      }
+    ],
+    "recap": [
+      {
+        "vat_mode": "non_payer",
+        "vat_code": null,
+        "vat_rate_bp": 0,
+        "base": 700000,
+        "vat": 0,
+        "total": 700000
+      }
+    ],
+    "base": 700000,
+    "vat": 0,
+    "total": 700000,
+    "cash_rounding": 0,
+    "payable": 700000,
+    "notices": []
+  }
+}

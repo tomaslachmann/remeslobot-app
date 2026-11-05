@@ -16,3 +16,8 @@ Stav úhrady se na doklad nezapisuje. Platby se k dokladům přiřazují přes `
 
 - Nahrazuje navržený ADR 0016 (převod ceny s DPH při zadání je chyba) a navržený ADR 0015 v části, která povolovala UPDATE odvozených sloupců úhrady na zapečetěném dokladu.
 - Golden fixtures (plátce, neplátce, § 92e, záloha a vyúčtování, dobropis, ceny s DPH) ověří účetní před pilotem.
+
+## Dodatek (#46, 5. 11. 2026)
+
+- Ověření výpočtu v TS je zastaralé. Golden fixtures i výpočet jsou jen v PHP podle #46 a `docs/fable/system-nad-agentem.md` §6.2.
+- Fixtures záloha a vyúčtování přešly do #502, který navazuje na #46 a #487.

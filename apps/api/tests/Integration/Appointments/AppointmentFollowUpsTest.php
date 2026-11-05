@@ -57,7 +57,7 @@ it('srážka dvou podržení: vznikne otázka řemeslníkovi s návrhem řešen�
     runAppointmentConsumers();
 
     // Podržení, které prohrálo, se uvolní hned (zakladatel 3. 11. 2026, bod 8); událost bude podnět
-    // pro myslící tah (ADR 0044, TODO(#222)) a oznámení řemeslníkovi nemá, srážku rozhodl on.
+    // pro myslící tah (ADR 0044, TODO(#500)) a oznámení řemeslníkovi nemá, srážku rozhodl on.
     expect($novak->load($kept)->state)->toBe(AppointmentState::Agreed)
         ->and($novak->load($later)->state)->toBe(AppointmentState::Released)
         ->and($novak->load($later)->end_reason?->value)->toBe('lost_collision')

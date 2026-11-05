@@ -1,5 +1,6 @@
 <?php
 
+use App\Domain\Ai\FakeModel;
 use App\Domain\Ai\Prompt;
 use App\Domain\Ai\Reply;
 use App\Domain\Ai\Text;
@@ -71,6 +72,23 @@ function runSentenceCase(string $yaml, string $sentence, array $otherVerdicts = 
 
     return [EvalRuns::report(test()->reports)['cases'][0]['results'][0], $model];
 }
+
+it('ověří i pozdější vybranou variantu věty před voláním a obnoví konfiguraci', function () {
+    config(['ai.evals.change_sentence_variants' => [
+        ['name' => 'a', 'model' => 'fake-a', 'thinking' => 'adaptive', 'effort' => 'low'],
+        ['name' => 'b', 'model' => 'fake-b', 'thinking' => 'neplatne', 'effort' => 'low'],
+    ]]);
+    $original = config('ai.change_sentence');
+    File::put($this->cases.'/veta.yaml', SENTENCE_CASE."\ncompare: true\n");
+    $fake = FakeModel::swap();
+
+    $this->artisan('evals:run', ['--path' => $this->cases])
+        ->expectsOutputToContain('Věta o změnách: Neznámé přemýšlení modelu')
+        ->assertFailed();
+
+    expect($fake->prompts())->toBe([])
+        ->and(config('ai.change_sentence'))->toBe($original);
+});
 
 it('věta vznikne bez tahu nad situací z případu: čas Minule, změny po něm a čekající i starší', function () {
     [$result, $model] = runSentenceCase(SENTENCE_CASE, 'Od 27. 10.: Jana Nováková. Pro tebe: 2 věci.');

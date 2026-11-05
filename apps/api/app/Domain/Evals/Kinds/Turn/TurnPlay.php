@@ -2,10 +2,12 @@
 
 namespace App\Domain\Evals\Kinds\Turn;
 
+use App\Domain\Ai\Model;
 use App\Domain\Ai\Prompt;
 use App\Domain\Ai\Reply;
 use App\Domain\Ai\ToolCall;
 use App\Domain\Assistant\AssistantTurns;
+use App\Domain\Assistant\Modes\TurnModes;
 use App\Domain\Evals\Kinds\Turn\Background\BackgroundWork;
 use App\Domain\Evals\Kinds\Turn\Customer\SimulatedCustomer;
 use App\Domain\Evals\Kinds\Turn\World\TurnWorld;
@@ -40,6 +42,18 @@ final readonly class TurnPlay
         private BackgroundWork $background,
     ) {}
 
+    public function assertSupported(TurnCase $case): void
+    {
+        $model = $this->container->make(Model::class);
+        $this->container->make(TurnModes::class)->assertModeSupportedBy($case->mode, $model);
+        if ($case->customer !== null) {
+            $this->customer->assertSupported();
+        }
+        foreach ($case->outcome as $check) {
+            $check->assertSupported();
+        }
+    }
+
     public function run(TurnCase $case, CallLedger $calls): RunResult
     {
         $this->background->prepare();
@@ -72,7 +86,7 @@ final readonly class TurnPlay
         $failures = $turns === [] ? ['neproběhl žádný tah parťáka (přišly zprávy kanálem režimu?)'] : [];
         array_push($failures, ...$case->trajectory->failures($toolCalls, $world->seeds));
         foreach ($case->outcome as $check) {
-            array_push($failures, ...$check($world));
+            array_push($failures, ...$check->run($world));
         }
 
         return new RunResult($failures, [

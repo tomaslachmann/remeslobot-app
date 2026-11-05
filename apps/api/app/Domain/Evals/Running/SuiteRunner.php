@@ -3,6 +3,7 @@
 namespace App\Domain\Evals\Running;
 
 use App\Domain\Ai\Calls\CallMeters;
+use App\Domain\Assistant\Modes\UnsupportedModeSettings;
 use App\Domain\Evals\Cases\EvalCase;
 use Throwable;
 
@@ -27,9 +28,15 @@ final readonly class SuiteRunner
 
     /**
      * @param  list<EvalCase>  $cases
+     *
+     * @throws UnsupportedModeSettings
      */
     public function run(array $cases, int $repeat, CallLedger $ledger): SuiteReport
     {
+        foreach ($cases as $case) {
+            $case->assertSupported();
+        }
+
         return $this->meters->during($ledger, fn () => $this->rounds($cases, $repeat, $ledger));
     }
 

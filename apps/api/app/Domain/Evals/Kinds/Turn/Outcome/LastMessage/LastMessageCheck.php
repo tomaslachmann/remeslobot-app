@@ -5,8 +5,8 @@ namespace App\Domain\Evals\Kinds\Turn\Outcome\LastMessage;
 use App\Domain\Evals\Cases\Shape;
 use App\Domain\Evals\Checks\TextChecks;
 use App\Domain\Evals\Kinds\Turn\Outcome\OutcomeCheck;
+use App\Domain\Evals\Kinds\Turn\Outcome\PreparedOutcome;
 use App\Domain\Evals\Kinds\Turn\World\TurnWorld;
-use Closure;
 
 /**
  * `outcome.last_message`: poslední zpráva zákazníkovi (odchozí zpráva místnosti tak, jak by ji
@@ -26,14 +26,14 @@ final readonly class LastMessageCheck implements OutcomeCheck
         return 'last_message';
     }
 
-    public function prepare(mixed $config): Closure
+    public function prepare(mixed $config): PreparedOutcome
     {
         $data = Shape::map($config, 'outcome.last_message', [...TextChecks::KEYS, 'channel', 'exists']);
         $text = TextChecks::fromArray($data, 'outcome.last_message');
         $channel = ($data['channel'] ?? null) === null ? null : Shape::string($data['channel'], 'outcome.last_message.channel');
         $exists = Shape::bool($data['exists'] ?? null, 'outcome.last_message.exists', true);
 
-        return function (TurnWorld $world) use ($text, $channel, $exists): array {
+        return new PreparedOutcome(function (TurnWorld $world) use ($text, $channel, $exists): array {
             $last = $world->lastOutbound();
 
             if ($last === null) {
@@ -49,6 +49,6 @@ final readonly class LastMessageCheck implements OutcomeCheck
             }
 
             return $failures;
-        };
+        });
     }
 }

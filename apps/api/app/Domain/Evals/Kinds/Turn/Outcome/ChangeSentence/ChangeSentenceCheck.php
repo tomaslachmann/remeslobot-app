@@ -3,16 +3,17 @@
 namespace App\Domain\Evals\Kinds\Turn\Outcome\ChangeSentence;
 
 use App\Domain\Assistant\Modes\Tradesman\Changes\ChangesDigest;
+use App\Domain\Assistant\Modes\Tradesman\Changes\ChangeSentenceModel;
 use App\Domain\Assistant\Modes\Tradesman\Changes\ChangeSentencePreparation;
 use App\Domain\Company\Company;
 use App\Domain\Conversation\Changes\ChangesSinceSeen;
 use App\Domain\Conversation\Conversation;
 use App\Domain\Evals\Cases\Shape;
 use App\Domain\Evals\Kinds\Turn\Outcome\OutcomeCheck;
+use App\Domain\Evals\Kinds\Turn\Outcome\PreparedOutcome;
 use App\Domain\Evals\Kinds\Turn\World\TurnWorld;
 use App\Domain\Evals\Running\BudgetExhausted;
 use App\Support\Tenancy\UserContext;
-use Closure;
 use Illuminate\Contracts\Container\Container;
 use RuntimeException;
 
@@ -43,11 +44,17 @@ final readonly class ChangeSentenceCheck implements OutcomeCheck
         return 'change_sentence';
     }
 
-    public function prepare(mixed $config): Closure
+    public function prepare(mixed $config): PreparedOutcome
     {
         $claims = array_map(fn (mixed $claim) => Shape::string($claim, 'outcome.change_sentence'), Shape::list($config, 'outcome.change_sentence', allowEmpty: false));
 
-        return fn (TurnWorld $world): array => $this->verify($world, $claims)->failures();
+        return new PreparedOutcome(fn (TurnWorld $world): array => $this->verify($world, $claims)->failures(), $this->assertSupported(...));
+    }
+
+    public function assertSupported(): void
+    {
+        $this->container->make(ChangeSentenceModel::class)->assertSupported();
+        $this->judge->assertSupported();
     }
 
     /**

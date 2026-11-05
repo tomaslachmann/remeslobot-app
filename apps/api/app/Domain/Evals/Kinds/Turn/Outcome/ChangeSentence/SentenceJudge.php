@@ -4,12 +4,14 @@ namespace App\Domain\Evals\Kinds\Turn\Outcome\ChangeSentence;
 
 use App\Domain\Ai\Effort;
 use App\Domain\Ai\Message;
+use App\Domain\Ai\Model;
 use App\Domain\Ai\Models;
 use App\Domain\Ai\OutputSchema;
 use App\Domain\Ai\PrefixSegment;
 use App\Domain\Ai\Prompt;
 use App\Domain\Ai\Schemas\StrictSchema;
 use App\Domain\Ai\Thinking;
+use App\Domain\Assistant\Modes\UnsupportedModeSettings;
 use App\Domain\Evals\Kinds\Turn\Asking\StructuredAsk;
 use App\Domain\Evals\Kinds\Turn\World\TurnWorld;
 use Illuminate\Support\Facades\Config;
@@ -26,7 +28,24 @@ final readonly class SentenceJudge
 {
     public const string SCHEMA = 'change_sentence_verdicts';
 
+    private const Thinking THINKING = Thinking::Adaptive;
+
     public function __construct(private Models $models, private StructuredAsk $ask) {}
+
+    public function assertSupported(): void
+    {
+        UnsupportedModeSettings::assertMode($this->model(), 'soudce věty', self::THINKING, $this->effort());
+    }
+
+    private function model(): Model
+    {
+        return $this->models->named(Config::string('ai.evals.change_sentence_judge.model'));
+    }
+
+    private function effort(): ?Effort
+    {
+        return Effort::fromConfig(Config::get('ai.evals.change_sentence_judge.effort'), 'ai.evals.change_sentence_judge.effort');
+    }
 
     /**
      * @param  list<string>  $claims
@@ -42,13 +61,13 @@ final readonly class SentenceJudge
         $context = json_encode(['claims' => $numbered, 'sentence_data' => $data], StrictSchema::JSON_FLAGS);
         $key = hash('sha256', $context."\n".$sentence);
 
-        return $run->remember($key, fn () => self::read($claims, $this->ask->answer($world, $this->models->named(Config::string('ai.evals.change_sentence_judge.model')), new Prompt(
+        return $run->remember($key, fn () => self::read($claims, $this->ask->answer($world, $this->model(), new Prompt(
             system: '',
             messages: [Message::user('Věta: '.json_encode($sentence, StrictSchema::JSON_FLAGS))],
             purpose: Prompt::PURPOSE_EVAL,
             outputSchema: new OutputSchema(self::SCHEMA, self::schema()),
-            effort: Effort::fromConfig(Config::get('ai.evals.change_sentence_judge.effort'), 'ai.evals.change_sentence_judge.effort'),
-            thinking: Thinking::Adaptive,
+            effort: $this->effort(),
+            thinking: self::THINKING,
             stablePrefix: [
                 PrefixSegment::short(trim((string) file_get_contents(__DIR__.'/judge.md'))),
                 PrefixSegment::short($context),

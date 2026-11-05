@@ -2,7 +2,10 @@
 
 namespace App\Domain\Assistant\Modes;
 
+use App\Domain\Ai\Effort;
+use App\Domain\Ai\Model;
 use App\Domain\Ai\ModelFailed;
+use App\Domain\Ai\Thinking;
 use LogicException;
 
 /**
@@ -11,6 +14,16 @@ use LogicException;
  */
 final class UnsupportedModeSettings extends LogicException
 {
+    /** @throws self */
+    public static function assertMode(Model $model, string $mode, Thinking $thinking, ?Effort $effort): void
+    {
+        try {
+            $model->assertSupports($thinking, $effort);
+        } catch (ModelFailed $e) {
+            throw self::ofMode($mode, $e);
+        }
+    }
+
     /** Model neumí nastavení jednoho režimu: opraví ho jiný model nebo výchozí úsilí. */
     public static function ofMode(string $mode, ModelFailed $reason): self
     {

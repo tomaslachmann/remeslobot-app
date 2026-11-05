@@ -7,6 +7,7 @@ use App\Domain\Ai\Model;
 use App\Domain\Ai\OutputSchema;
 use App\Domain\Ai\Prompt;
 use App\Domain\Ai\Thinking;
+use App\Domain\Assistant\Modes\UnsupportedModeSettings;
 use App\Domain\Evals\Kinds\Turn\World\TurnWorld;
 use App\Support\Tenancy\CompanyContext;
 use Illuminate\Contracts\Container\Container;
@@ -18,7 +19,14 @@ use Illuminate\Contracts\Container\Container;
  */
 final readonly class StructuredAsk
 {
+    private const Thinking THINKING = Thinking::Minimal;
+
     public function __construct(private Container $container) {}
+
+    public function assertSupported(string $mode): void
+    {
+        UnsupportedModeSettings::assertMode($this->container->make(Model::class), $mode, self::THINKING, null);
+    }
 
     /**
      * @param  array<string, mixed>  $data
@@ -31,7 +39,7 @@ final readonly class StructuredAsk
             messages: [Message::user(json_encode($data, JSON_THROW_ON_ERROR | JSON_UNESCAPED_UNICODE | JSON_UNESCAPED_SLASHES | JSON_PRETTY_PRINT))],
             purpose: Prompt::PURPOSE_EVAL,
             outputSchema: $schema,
-            thinking: Thinking::Minimal,
+            thinking: self::THINKING,
         );
 
         // Port se sestaví až teď: model je z konfigurace (`--model`) v tu chvíli.

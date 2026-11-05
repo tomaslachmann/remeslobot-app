@@ -4,8 +4,8 @@ namespace App\Domain\Evals\Kinds\Turn\Outcome\Database;
 
 use App\Domain\Evals\Cases\Shape;
 use App\Domain\Evals\Kinds\Turn\Outcome\OutcomeCheck;
+use App\Domain\Evals\Kinds\Turn\Outcome\PreparedOutcome;
 use App\Domain\Evals\Kinds\Turn\World\TurnWorld;
-use Closure;
 use Illuminate\Support\Facades\DB;
 use InvalidArgumentException;
 
@@ -33,14 +33,14 @@ final readonly class DatabaseCheck implements OutcomeCheck
         return 'database';
     }
 
-    public function prepare(mixed $config): Closure
+    public function prepare(mixed $config): PreparedOutcome
     {
         $expectations = array_map(self::expectation(...), Shape::list($config, 'outcome.database', allowEmpty: false));
 
-        return fn (TurnWorld $world): array => $world->read(fn () => array_values(array_filter(array_map(
+        return new PreparedOutcome(fn (TurnWorld $world): array => $world->read(fn () => array_values(array_filter(array_map(
             fn (array $expected) => self::failure($expected),
             $expectations,
-        ))));
+        )))));
     }
 
     /**

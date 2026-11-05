@@ -23,6 +23,10 @@ final readonly class PersonNameAsk
 {
     public const string PURPOSE = 'person_name_forms';
 
+    public const Thinking THINKING = Thinking::Off;
+
+    public const Effort EFFORT = Effort::Low;
+
     private const string SCHEMA_NAME = 'person_name_forms';
 
     /** Šest krátkých řetězců; víc nikdy nepotřebuje. */
@@ -43,8 +47,8 @@ final readonly class PersonNameAsk
             purpose: self::PURPOSE,
             maxTokens: self::MAX_TOKENS,
             outputSchema: new OutputSchema(self::SCHEMA_NAME, json_encode(StrictSchema::object(NameForms::schemaProperties()), StrictSchema::JSON_FLAGS)),
-            effort: Effort::Low,
-            thinking: Thinking::Off,
+            effort: self::EFFORT,
+            thinking: self::THINKING,
         );
         // Port se sestaví až teď: model je z konfigurace (`--model` eval sady) v tu chvíli.
         $answer = json_decode($this->container->make(Model::class)->reply($prompt)->text(), true);

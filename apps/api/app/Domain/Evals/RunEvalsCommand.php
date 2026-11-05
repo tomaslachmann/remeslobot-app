@@ -4,6 +4,7 @@ namespace App\Domain\Evals;
 
 use App\Domain\Ai\Calls\MicroUsd;
 use App\Domain\Assistant\Modes\Tradesman\Changes\ChangeSentenceModel;
+use App\Domain\Assistant\Modes\UnsupportedModeSettings;
 use App\Domain\Evals\Cases\CaseLoader;
 use App\Domain\Evals\Cases\EvalCase;
 use App\Domain\Evals\Running\CallLedger;
@@ -74,7 +75,14 @@ final class RunEvalsCommand extends Command
         $this->line(sprintf('Věta: %s (%s, %s), soudce věty: %s, soudce rozhovoru: %s.', $models['sentence_model'], $models['sentence_thinking'], $models['sentence_effort'] ?? 'výchozí úsilí', $models['sentence_judge_model'], $models['conversation_judge_model']));
 
         $startedAt = now()->toIso8601String();
-        $report = $isolation->during(fn () => $runner->run($cases, $repeat, new CallLedger($limit)));
+        try {
+            $report = $isolation->during(fn () => $runner->run($cases, $repeat, new CallLedger($limit)));
+        } catch (UnsupportedModeSettings $e) {
+            $this->components->error('Eval sada odmítnuta před prvním voláním modelu.');
+            $this->line($e->getMessage());
+
+            return self::FAILURE;
+        }
 
         $this->printReport($report);
         $this->writeReport($report, $modelId, $models, $startedAt, $limit);

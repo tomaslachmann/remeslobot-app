@@ -361,6 +361,15 @@ _Kód_: VatPayer
 Režim, ve kterém DPH za stavební práce přiznává odběratel, nikoli řemeslník.
 _Kód_: ReverseCharge
 
+**Režim DPH**:
+Jak se u položky zachází s DPH: běžně sazbou, přenesená daňová povinnost podle § 92e, osvobozené plnění, nebo neplátce. V posledních třech řemeslník DPH neúčtuje.
+_Kód_: VatMode (`standard`, `reverse_charge_92e`, `exempt`, `non_payer`)
+
+**Datum plnění**:
+Den uskutečnění zdanitelného plnění (DUZP). Podle něj se vybírá sazba DPH, ne podle dne vystavení.
+_Kód_: `taxable_date`
+_Avoid_: datum vystavení (Issue je jiný okamžik)
+
 **Platba**:
 Přijaté peníze přiřazené k dokladu. Zdroj je buď banka, nebo ručně, když řemeslník řekl, že dostal zaplaceno.
 _Kód_: Payment

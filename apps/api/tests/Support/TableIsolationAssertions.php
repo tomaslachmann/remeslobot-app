@@ -46,6 +46,7 @@ final class TableIsolationAssertions
             'job_batches' => 'dávky fronty',
             'failed_jobs' => 'selhání fronty',
             'holidays' => 'sdílené referenční svátky',
+            'vat_rates' => 'sdílené referenční sazby DPH (#46)',
             'event_consumers' => 'globální kurzory konzumentů',
             'sign_in_codes' => 'kódy z SMS před ověřením uživatele; jen otisky telefonu a kódu (#13)',
             'sign_in_locks' => 'zámky špatných kódů před ověřením uživatele; jen otisky klíčů (#13)',

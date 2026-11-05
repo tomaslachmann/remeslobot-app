@@ -14,7 +14,7 @@ use Illuminate\Support\Facades\DB;
 trait CistaDatabaze
 {
     /** Referenční data, která se nečistí. */
-    private const ZACHOVAT = ['migrations', 'holidays'];
+    private const ZACHOVAT = ['migrations', 'holidays', 'vat_rates'];
 
     protected function setUpCistaDatabaze(): void
     {

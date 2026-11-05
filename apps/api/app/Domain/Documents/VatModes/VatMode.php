@@ -1,0 +1,30 @@
+<?php
+
+namespace App\Domain\Documents\VatModes;
+
+use App\Domain\Actions\Rejection;
+use App\Domain\Documents\VatRates\VatRateSchedule;
+use App\Support\Registry\Named;
+use App\Support\Time\LocalDate;
+use InvalidArgumentException;
+
+/**
+ * Režim DPH položky (CONTEXT: Režim DPH; ADR 0039): modul v registru {@see VatModes}.
+ * Určuje, jakou sazbou se z položky počítá daň a jaký text režim vyžaduje na dokladu.
+ */
+interface VatMode extends Named
+{
+    /**
+     * Sazba v basis pointech (2100 = 21 %), kterou se z položky počítá daň. Režim bez DPH vrací 0.
+     *
+     * @throws InvalidArgumentException když kód sazby k režimu nepatří (chyba volajícího)
+     * @throws Rejection když sazba pro datum neplatí
+     */
+    public function rateBp(?string $vatCode, LocalDate $taxableDate, VatRateSchedule $rates): int;
+
+    /** Text, který musí být na dokladu s touto položkou. */
+    public function notice(): ?string;
+
+    /** Smí se položka v tomto režimu zadat cenou s DPH (výpočet shora). */
+    public function allowsGrossPrices(): bool;
+}

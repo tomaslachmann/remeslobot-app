@@ -56,8 +56,12 @@ function approvedActionClasses(): array
         'App\Domain\Company\Actions\SetPhoneRegion' => $settings,
         // Záznam rozhovoru (#218): volný, ale zákazník do rozhovoru řemeslníka nepíše nikdy (#212).
         'App\Domain\Conversation\Actions\AppendEntry' => ['customer_never', 'free'],
+        // Věta o změnách z tahu (#461): pokus rezervuje a větu ukládá systém, strana zákazníka do rozhovoru nesahá.
+        'App\Domain\Conversation\Actions\KeepChangeSentence' => ['customer_never', 'free'],
         // Minule v rozhovoru (#220): stejně jako záznam, strana zákazníka do rozhovoru nesahá.
         'App\Domain\Conversation\Actions\MarkSeen' => ['customer_never', 'free'],
+        // Rezervace pokusu o větu o změnách (#461): jako její uložení.
+        'App\Domain\Conversation\Actions\ReserveChangeSentence' => ['customer_never', 'free'],
         // Diktát (#268): krystalizace bloku je volná jako záznam rozhovoru, zákazník do ní nesahá.
         'App\Domain\Dictation\Actions\AppendSegments' => ['customer_never', 'free'],
         'App\Domain\Dictation\Actions\FinishDictation' => ['customer_never', 'free'],

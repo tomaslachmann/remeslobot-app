@@ -1,0 +1,6 @@
+# Srovnání modelů věty nad běžným případem `remeslnik-veta-svj-firma`.
+id: veta-srovnani-svj-firma
+kind: change_sentence
+description: 'Zákazníci jsou SVJ a firma; věta o nich nemluví jako o člověku.'
+from: ../remeslnik-veta-svj-firma.yaml
+compare: true

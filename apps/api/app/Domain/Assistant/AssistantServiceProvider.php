@@ -33,6 +33,9 @@ use App\Domain\Assistant\Gate\ToolInput\ToolInputStep;
 use App\Domain\Assistant\Modes\Customer\CustomerMode;
 use App\Domain\Assistant\Modes\Dictation\DictationMode;
 use App\Domain\Assistant\Modes\Origins\ModeTurnOrigins;
+use App\Domain\Assistant\Modes\Tradesman\Changes\ChangeSentenceModel;
+use App\Domain\Assistant\Modes\Tradesman\Changes\ChangeSentenceTrigger;
+use App\Domain\Assistant\Modes\Tradesman\Changes\TurnChangeSentence;
 use App\Domain\Assistant\Modes\Tradesman\TradesmanMode;
 use App\Domain\Assistant\Modes\TurnMode;
 use App\Domain\Assistant\Modes\TurnModes;
@@ -58,6 +61,7 @@ use App\Domain\Assistant\Tools\TurnTool;
 use App\Domain\Assistant\Tools\TurnTools;
 use App\Domain\Assistant\Tools\Visits\VisitsTool;
 use App\Domain\Assistant\Tools\WeekSchedule\WeekScheduleTool;
+use App\Domain\Conversation\Changes\ChangeSentence;
 use App\Domain\Events\EventsServiceProvider;
 use App\Domain\Proposals\TurnOrigins;
 use App\Domain\Rooms\Channels\Channels;
@@ -68,7 +72,8 @@ use Illuminate\Support\ServiceProvider;
 /**
  * Modul tahu parťáka (#29): režimy, subjekty, nástroje, kroky a rozhodnutí brány a důvody zálohy
  * jako moduly v registrech, spouštěče tahů z příchozích zpráv místnosti, ze zpráv řemeslníka
- * v rozhovoru (#219) a z podnětů (#222) a dočasné vrstvy kontextu, které nahradí #28 (scénář) a #69 (paměť).
+ * v rozhovoru (#219) a z podnětů (#222), věta o změnách z tahu `tradesman` (#461) a dočasné vrstvy
+ * kontextu, které nahradí #28 (scénář) a #69 (paměť).
  */
 final class AssistantServiceProvider extends ServiceProvider
 {
@@ -116,8 +121,10 @@ final class AssistantServiceProvider extends ServiceProvider
         $this->app->bind(Script::class, EmptyScript::class);
         $this->app->bind(MemoryRecall::class, NoMemories::class);
         $this->app->bind(TurnOrigins::class, ModeTurnOrigins::class);
+        // Větu o změnách v rozhovoru skládá tah `tradesman` (#461), záloha z kódu je uvnitř.
+        $this->app->bind(ChangeSentence::class, TurnChangeSentence::class);
 
-        $this->app->tag([RoomTurnTrigger::class, ConversationTurnTrigger::class, CueTrigger::class], EventsServiceProvider::CONSUMERS);
+        $this->app->tag([RoomTurnTrigger::class, ConversationTurnTrigger::class, ChangeSentenceTrigger::class, CueTrigger::class], EventsServiceProvider::CONSUMERS);
         $this->app->tag([CueRecorded::class], EventsServiceProvider::TYPES);
     }
 
@@ -134,6 +141,7 @@ final class AssistantServiceProvider extends ServiceProvider
                 return;
             }
             $app->make(TurnModes::class)->assertSupportedBy($app->make(Model::class));
+            $app->make(ChangeSentenceModel::class)->assertSupported();
             // Katalog ověří rozpočet schémat každého režimu už při sestavení.
             $app->make(TurnTools::class);
         });

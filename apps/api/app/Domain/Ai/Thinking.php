@@ -2,6 +2,8 @@
 
 namespace App\Domain\Ai;
 
+use InvalidArgumentException;
+
 /**
  * Přemýšlení modelu před odpovědí. Co který model umí, ví překladač; kombinaci, kterou model
  * neumí, odmítne ještě před odesláním requestu.
@@ -20,4 +22,19 @@ enum Thinking: string
      * podle něj rozliší chybu konfigurace od režimu, který model neumí (review #373 L3).
      */
     case Adaptive = 'adaptive';
+
+    /**
+     * Přemýšlení z konfigurace; prázdné = žádné.
+     *
+     * @throws InvalidArgumentException když hodnotu doména nezná
+     */
+    public static function fromConfig(mixed $value): ?self
+    {
+        if ($value === null || $value === '') {
+            return null;
+        }
+
+        return (is_string($value) ? self::tryFrom($value) : null)
+            ?? throw new InvalidArgumentException(sprintf('Neznámé přemýšlení modelu `%s`.', is_scalar($value) ? $value : get_debug_type($value)));
+    }
 }

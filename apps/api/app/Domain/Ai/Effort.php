@@ -18,17 +18,19 @@ enum Effort: string
     case Max = 'max';
 
     /**
-     * Výchozí úsilí z konfigurace (`ai.effort`, `AI_EFFORT`); prázdné = žádné.
+     * Úsilí z konfigurace; prázdné = žádné.
+     *
+     * @param  string  $setting  co hodnotu nastavuje, aby chybová hláška radila správně
      *
      * @throws InvalidArgumentException když hodnotu doména nezná
      */
-    public static function fromConfig(mixed $value): ?self
+    public static function fromConfig(mixed $value, string $setting): ?self
     {
         if ($value === null || $value === '') {
             return null;
         }
 
         return (is_string($value) ? self::tryFrom($value) : null)
-            ?? throw new InvalidArgumentException(sprintf('Neznámé úsilí modelu `%s` (AI_EFFORT).', is_scalar($value) ? $value : get_debug_type($value)));
+            ?? throw new InvalidArgumentException(sprintf('Neznámé úsilí modelu `%s` (%s).', is_scalar($value) ? $value : get_debug_type($value), $setting));
     }
 }

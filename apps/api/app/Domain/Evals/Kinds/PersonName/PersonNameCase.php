@@ -38,6 +38,11 @@ final readonly class PersonNameCase implements EvalCase
         return 'person_name';
     }
 
+    public function variants(): array
+    {
+        return [];
+    }
+
     public function run(CallLedger $calls): RunResult
     {
         $company = $this->worlds->create('Eval jména')->companyId;

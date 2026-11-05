@@ -51,7 +51,7 @@ Mantra: **Pracuj. Mluv. Rozhoduj. Nezapisuj.**
 
 **Hlas a text:** rovnocenné. Řemeslník mluví tam, kde je to přirozené (stavba, auto), a píše tam, kde by mluvení bylo trapné (veřejnost, první spuštění). Bára odpovídá stejným kanálem. Nahlas mluví jen tehdy, když začal řemeslník, nebo v autě.
 
-**Po otevření aplikace** Bára jednou větou řekne, co se změnilo od minula („Od rána: Horáková potvrdila, Novák zaplatil. Jedna věc pro tebe.“), a pak řeší, co potřebuje.
+**Po otevření aplikace** Bára jednou větou řekne, co se změnilo od minula („Mezitím ti Horáková potvrdila středu a Novák zaplatil. Mám na tebe jednu věc.“), a pak řeší, co potřebuje.
 
 ---
 

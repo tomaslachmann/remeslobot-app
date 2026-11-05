@@ -1,0 +1,6 @@
+# Srovnání modelů věty nad běžným případem `remeslnik-veta-mix`.
+id: veta-srovnani-mix
+kind: change_sentence
+description: 'Mix druhů: text, blok dne, blok návštěv, oznámení, otázka a návrh ke schválení.'
+from: ../remeslnik-veta-mix.yaml
+compare: true

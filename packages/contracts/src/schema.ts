@@ -111,6 +111,10 @@ export interface paths {
          *     poslední záznam, který řemeslník viděl na obrazovce, poslaný na `PUT …/conversation/seen`),
          *     a dokud Minule není, od začátku dneška (`seen_seq` i `seen_on` jsou null). `waiting` jsou
          *     všechny otevřené návrhy firmy, i starší. U jiného dne je `changes` null.
+         *
+         *     Když se od Minule něco stalo, větu složil parťák předem nad seznamem změn a jmenuje lidi
+         *     a věci. Na parťáka se nečeká: dokud věta pro aktuální změny není hotová, je tu věta z počtů,
+         *     nikdy prázdno. Věta sama do `things` nepatří.
          */
         get: operations["companies.conversation.day"];
         put?: never;

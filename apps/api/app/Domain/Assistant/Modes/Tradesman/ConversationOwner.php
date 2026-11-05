@@ -17,8 +17,14 @@ final class ConversationOwner
     /** @throws LogicException rozhovor nepatří aktivnímu členovi firmy tahu */
     public static function of(AssistantTurn $turn): string
     {
-        $userId = CompanyContext::run($turn->companyId, fn () => Membership::activeFor($turn->subjectId)?->user_id);
+        return self::active($turn->companyId, $turn->subjectId) ?? throw new LogicException("Rozhovor tahu {$turn->id} nepatří aktivnímu členovi firmy.");
+    }
 
-        return is_string($userId) ? strtolower($userId) : throw new LogicException("Rozhovor tahu {$turn->id} nepatří aktivnímu členovi firmy.");
+    /** Vlastník rozhovoru `$userId`, když je aktivním členem firmy `$companyId`, jinak `null`. */
+    public static function active(string $companyId, string $userId): ?string
+    {
+        $member = CompanyContext::run($companyId, fn () => Membership::activeFor($userId)?->user_id);
+
+        return is_string($member) ? strtolower($member) : null;
     }
 }

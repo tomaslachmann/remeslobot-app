@@ -24,10 +24,6 @@ use Throwable;
  */
 final class Actions
 {
-    private const string NUL_CODE = 'invalid_input';
-
-    private const string NUL_REASON = 'Text obsahuje nepovolený nulový znak (NUL).';
-
     /**
      * @param  iterable<HardLimit>  $hardLimits
      */
@@ -68,7 +64,7 @@ final class Actions
             return $this->asOwner($actor, $run);
         } catch (NulInJsonb) {
             // Až po rollbacku transakce akce, aby se vrátily i zápisy před výsledkem nebo událostí.
-            return new Result(Outcome::Rejected, null, ['code' => self::NUL_CODE], self::NUL_REASON);
+            return self::rejectNul();
         }
     }
 
@@ -100,15 +96,20 @@ final class Actions
      * @param  class-string<Action>  $type
      * @param  array<string, mixed>  $input
      *
-     * @throws IdempotencyKeyConflict|Rejection
+     * @throws IdempotencyKeyConflict
      */
     public function completedWith(Actor $actor, string $type, string $idempotencyKey, array $input): ?Result
     {
         try {
             return $this->asOwner($actor, fn () => InvocationLog::completedWith($actor, $type, $idempotencyKey, $input));
         } catch (NulInJsonb) {
-            throw new Rejection(self::NUL_CODE, self::NUL_REASON);
+            return self::rejectNul();
         }
+    }
+
+    private static function rejectNul(): Result
+    {
+        return new Result(Outcome::Rejected, null, ['code' => 'invalid_input'], 'Text obsahuje nepovolený nulový znak (NUL).');
     }
 
     /**

@@ -5,7 +5,6 @@ use App\Domain\Actions\ActionContext;
 use App\Domain\Actions\Actions;
 use App\Domain\Actions\Actor;
 use App\Domain\Actions\Outcome;
-use App\Domain\Actions\Rejection;
 use App\Domain\Actions\Risk\Free\Free;
 use App\Domain\Actions\UserAction;
 use App\Domain\Company\Actions\RenameCompany;
@@ -92,11 +91,12 @@ it('při porovnání vstupu odmítne NUL a doslovný zápis u0000 se zpětným l
     $actions = app(Actions::class);
     $command = new RenameCompany('Hájek \u0000', 1);
     $original = $actions->run($actor, $command, 'rename');
+    $invalid = $actions->completedWith($actor, RenameCompany::class, 'rename', ['name' => "Hájek\0"]);
 
     expect($original->outcome)->toBe(Outcome::Ok)
         ->and($actions->run($actor, $command, 'rename')->replayed)->toBeTrue()
-        ->and(fn () => $actions->completedWith($actor, RenameCompany::class, 'rename', ['name' => "Hájek\0"]))
-        ->toThrow(Rejection::class, 'nulový znak')
+        ->and($invalid?->outcome)->toBe(Outcome::Rejected)
+        ->and($invalid?->rejectionCode('fallback'))->toBe('invalid_input')
         ->and($actions->completedWith($actor, RenameCompany::class, 'rename', ['name' => $command->name])?->invocationId)
         ->toBe($original->invocationId);
 });

@@ -74,6 +74,8 @@ it('nabídne lidi a nového člověka založí idempotentně', function () {
     $createdResponse = $create()->assertOk();
     Kontrakt::odpovida($createdResponse, 'POST', '/companies/{company}/rooms/{room}/assignment/people');
     $created = $createdResponse->json('person_id');
+    $this->withToken($owner['token'])->withHeader('Idempotency-Key', $key)
+        ->postJson($url.'/people', ['name' => "Petr\0Nový"])->assertUnprocessable()->assertJsonPath('code', 'invalid_input');
     $create()->assertOk()->assertJsonPath('person_id', $created);
     expect(People::load($company, $created)['roles'])->toContain('customer');
     $this->withToken($owner['token'])->withHeader('Idempotency-Key', (string) Str::uuid7())

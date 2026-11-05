@@ -4,6 +4,7 @@ namespace App\Http\Controllers\Company;
 
 use App\Domain\Actions\Actions;
 use App\Domain\Actions\Actor;
+use App\Domain\Actions\Outcome;
 use App\Domain\Actions\Rejection;
 use App\Domain\BusinessRegister\Ico;
 use App\Domain\BusinessRegister\InvalidIco;
@@ -56,7 +57,14 @@ final class CompanyDetailsController extends Controller
         $key = RequireIdempotencyKey::key($request);
         $completed = $actions->completedWith(self::actor($request, $company), ConfirmCompanyDetails::class, $key, ConfirmCompanyDetails::fromRegisterInput($ico, $version));
         if ($completed !== null) {
-            return $completed->ok() ? self::current($company) : ActionFailure::replayed(ConfirmCompanyDetails::class, $completed);
+            if ($completed->outcome === Outcome::Conflict) {
+                return ActionFailure::replayed(ConfirmCompanyDetails::class, $completed);
+            }
+            if (! $completed->ok()) {
+                throw ActionFailure::rejection($completed);
+            }
+
+            return self::current($company);
         }
         $details = CompanyDetails::fromRegister($search->registered($ico->value));
 

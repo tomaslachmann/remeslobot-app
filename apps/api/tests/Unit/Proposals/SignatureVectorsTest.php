@@ -8,7 +8,7 @@ use Tests\Support\Contracts;
 
 /*
  * Otisk obsahu návrhu a podepsaná zpráva souhlasu odpovídají sdíleným vektorům
- * v `packages/contracts/signatures/proposal-answer.json`, podle kterých podepisuje telefon (#50).
+ * v `packages/contracts/signatures/proposal-answer.json`, podle kterých podepisuje telefon (#275).
  */
 
 it('otisk obsahu a podepsaná zpráva odpovídají vektorům pro telefon', function () {

@@ -9,7 +9,7 @@ use Tests\Support\Arch\RegistryModules;
 
 it('najde v jádře třídu modulu z vnořeného registru', function () {
     expect(RegistryModules::moduleClassesInCore('tests/Fixtures/Arch/NestedRegistry', ['Vat/Modes'], []))
-        ->toBe(['Core.php: Vat/Modes']);
+        ->toBe(['Core.php: Vat/Modes/Sample/SampleModule']);
 });
 
 it('povolený soubor u vnořeného registru projde', function () {

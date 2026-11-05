@@ -91,7 +91,7 @@ final class RegistryModules
      *
      * @param  list<string>  $registries
      * @param  list<string>  $allowed  soubory jádra relativně k `$dir`
-     * @return list<string>
+     * @return list<string> `soubor: registr/varianta/třída`
      */
     public static function moduleClassesInCore(string $dir, array $registries, array $allowed): array
     {
@@ -99,11 +99,18 @@ final class RegistryModules
         $violations = [];
 
         foreach (self::coreFiles($dir, $registries) as $path => $code) {
-            foreach ($registries as $registry) {
-                $module = preg_quote("{$namespace}\\".str_replace('/', '\\', $registry).'\\', '~').'[A-Za-z0-9]+\\\\';
+            if (in_array($path, $allowed, true)) {
+                continue;
+            }
 
-                if (! in_array($path, $allowed, true) && preg_match("~{$module}~", $code) === 1) {
-                    $violations[] = "{$path}: {$registry}";
+            foreach ($registries as $registry) {
+                $prefix = preg_quote("{$namespace}\\".str_replace('/', '\\', $registry).'\\', '~');
+                // Zachovej i odkaz na prefix varianty (skupinový import).
+                $module = '[A-Za-z0-9_]+\\\\(?:[A-Za-z0-9_]+(?:\\\\[A-Za-z0-9_]+)*)?';
+                preg_match_all("~{$prefix}({$module})~", $code, $matches);
+
+                foreach (array_unique($matches[1]) as $reference) {
+                    $violations[] = "{$path}: {$registry}/".str_replace('\\', '/', $reference);
                 }
             }
         }

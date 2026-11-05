@@ -20,8 +20,8 @@ use Closure;
  * Režim Hlídač (CONTEXT: Hlídač, Myslící tah; ADR 0044): parťák se sám od sebe zamyslí nad tím, co
  * se stalo, a sám vyhodnotí, jestli se ozvat. Zatím kostra, aby šel spustit job z podnětu:
  * zprávy místnosti tah nespouští ({@see sources()} je prázdné), takže tah bez vstupů nezačne a nic
- * neudělá, což je totéž jako mlčet. Podněty jako vstup, instrukce a rozhodnutí přinese
- * TODO(#224).
+ * neudělá, kromě převzetí rozpracovaného tahu po pádu workeru, což je totéž jako mlčet. Podněty
+ * jako vstup, instrukce a rozhodnutí přinese TODO(#224).
  */
 final readonly class WatcherMode implements TurnMode
 {

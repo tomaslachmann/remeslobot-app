@@ -169,7 +169,8 @@ it('model věty jde změnit konfigurací: přemýšlení, úsilí i model, bez n
 
     [$prompt] = ChangeSentences::prompts($this->model);
     expect($prompt->thinking)->toBe(Thinking::Adaptive)
-        ->and($prompt->effort?->value)->toBe('high');
+        ->and($prompt->effort?->value)->toBe('high')
+        ->and($prompt->maxTokens)->toBeGreaterThan(1000);
 });
 
 it('nastavení věty, které model neumí, odmítne start aplikace', function (array $settings, string $message) {

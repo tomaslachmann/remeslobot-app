@@ -10,9 +10,11 @@ use App\Domain\Conversation\Conversation;
 use App\Domain\Evals\Cases\Shape;
 use App\Domain\Evals\Kinds\Turn\Outcome\OutcomeCheck;
 use App\Domain\Evals\Kinds\Turn\World\TurnWorld;
+use App\Domain\Evals\Running\BudgetExhausted;
 use App\Support\Tenancy\UserContext;
 use Closure;
 use Illuminate\Contracts\Container\Container;
+use RuntimeException;
 
 /**
  * `outcome.change_sentence`: po tazích běhu tah `tradesman` složí větu o změnách od Minule (#461)
@@ -69,6 +71,17 @@ final readonly class ChangeSentenceCheck implements OutcomeCheck
             $this->digest->of($this->changes->find($today = Company::current()->today()), $today),
         ]));
 
-        return new SentenceVerdict($sentence, $changes, $shown === $sentence ? [] : [sprintf('aplikace dostala jinou větu („%s“) než z tahu („%s“)', $shown, $sentence)], $this->judge->verdicts($world, $claims, $sentence, $changes));
+        $problems = $shown === $sentence ? [] : [sprintf('aplikace dostala jinou větu („%s“) než z tahu („%s“)', $shown, $sentence)];
+
+        try {
+            $judged = $this->judge->verdicts($world, $claims, $sentence, $changes);
+
+            return new SentenceVerdict($sentence, $changes, $problems, $judged['claims'], $judged['naturalness']);
+        } catch (BudgetExhausted $e) {
+            throw $e;
+        } catch (RuntimeException $e) {
+            // Věta zůstane ve výsledku, i když selže soudce: zaplatila se a jde přečíst.
+            return new SentenceVerdict($sentence, $changes, [...$problems, "soudce selhal: {$e->getMessage()}"], []);
+        }
     }
 }

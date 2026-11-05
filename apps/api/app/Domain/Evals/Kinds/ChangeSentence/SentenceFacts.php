@@ -54,7 +54,8 @@ final readonly class SentenceFacts
 
     private static function total(string $text): ?int
     {
-        preg_match_all('/\d+|\p{L}+/u', mb_strtolower($text), $words);
+        // Data a časy („8. 11.“, „9:00“) nejsou počty věcí.
+        preg_match_all('/\d+|\p{L}+/u', (string) preg_replace('/\d+\.|\d+:\d+/u', ' ', mb_strtolower($text)), $words);
         $numbers = array_map(fn (string $word) => ctype_digit($word) ? (int) $word : (self::NUMBERS[$word] ?? null), $words[0]);
         $numbers = array_filter($numbers, fn (?int $number) => $number !== null);
 

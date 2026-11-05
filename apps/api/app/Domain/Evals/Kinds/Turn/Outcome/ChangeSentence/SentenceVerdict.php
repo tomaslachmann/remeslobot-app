@@ -12,12 +12,14 @@ final readonly class SentenceVerdict
      * @param  array<string, mixed>  $data  data, ze kterých vznikla
      * @param  list<string>  $problems  co selhalo mimo soudce
      * @param  list<array{claim: string, verdict: string, reason: string}>  $claims  verdikty tvrzení
+     * @param  int|null  $naturalness  jak moc věta zní jako člověk, 1 až 5, podle soudce
      */
     public function __construct(
         public ?string $sentence,
         public array $data,
         public array $problems,
         public array $claims,
+        public ?int $naturalness = null,
     ) {}
 
     public static function failed(string $problem): self

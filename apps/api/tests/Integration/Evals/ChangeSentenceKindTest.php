@@ -1,6 +1,7 @@
 <?php
 
 use App\Domain\Ai\Prompt;
+use App\Domain\Ai\Reply;
 use App\Domain\Ai\Text;
 use App\Domain\Company\Persona\AssistantPersonas;
 use App\Domain\Evals\Cases\CaseLoader;
@@ -95,6 +96,7 @@ it('soudce je pevný: jedno volání na větu, model z `ai.evals`, tvrzení v pr
         ->and(json_decode($judge[0]->stablePrefix[1]->text, true)['claims'][10]['text'])->toBe('Věta jmenuje Janu Novákovou.')
         ->and($text)->toBeInstanceOf(Text::class)
         ->and($text->text)->toContain('Jana Nováková')
+        ->and(json_decode($judge[0]->outputSchema->schema, true)['properties']['others']['items']['properties']['verdict']['enum'])->toBe(['fails', 'unsure'])
         ->and($result['details']['variants']['config']['judge_call']['model'])->toBe('claude-opus-5-5')
         ->and($result['details']['variants']['config']['sentence_call']['model'])->toBe('claude-haiku-5-5');
 });
@@ -108,6 +110,7 @@ it('kontroly kódem: počet jmen, zmínka a počet čekajících', function (str
     'špatný počet' => ['Od 27. 10.: Novákové. Pro tebe: 3 věci.', ['config: kód: věta říká 3 čekajících věcí, čeká jich 2']],
     'počet slovem a součet' => ['Od 27. 10.: Novákové. Pro tebe: dvě oznámení a 1 otázka.', ['config: kód: věta říká 3 čekajících věcí, čeká jich 2']],
     'bez zmínky' => ['Od 27. 10.: Novákové.', ['config: kód: věta neříká, že na řemeslníka čeká 2 věcí']],
+    'datum a čas nejsou počet' => ['Od 27. 10.: Novákové. Pro tebe: 2 věci, přijedeš 8. 11. v 9:00.', []],
     'počet neřekne' => ['Od 27. 10.: Novákové. Pro tebe otázka: který Novák?', []],
 ]);
 
@@ -128,6 +131,40 @@ it('tvrzení, ke kterému se soudce nevyjádří, je nerozhodnuté', function ()
 
     expect(EvalRuns::report($this->reports)['cases'][0]['results'][0]['details']['variants']['config']['claims'][10])
         ->toBe(['id' => 'person', 'verdict' => 'unsure', 'reason' => 'soudce se k tvrzení nevyjádřil']);
+});
+
+it('když selže soudce, věta z běhu nezmizí a běh neprojde', function () {
+    File::put($this->cases.'/veta.yaml', SENTENCE_CASE);
+    ScriptedModel::swap(['sentence' => [ChangeSentences::reply('Od 27. 10.: Novákové. Pro tebe: 2 věci.')], 'judge' => [Reply::withText('tohle není JSON')]]);
+
+    $this->artisan('evals:run', ['--path' => $this->cases])->assertFailed();
+
+    $result = EvalRuns::report($this->reports)['cases'][0]['results'][0];
+    expect($result['details']['variants']['config']['sentence'])->toBe('Od 27. 10.: Novákové. Pro tebe: 2 věci.')
+        ->and($result['failures'][0])->toStartWith('config: soudce selhal:');
+});
+
+it('stejnou větu nad stejnými daty soudce posoudí v procesu jednou a verdikt platí pro obě', function () {
+    config(['ai.evals.change_sentence_variants' => [
+        ['name' => 'a', 'model' => 'claude-haiku-5-5', 'thinking' => 'off', 'effort' => 'low'],
+        ['name' => 'b', 'model' => 'claude-haiku-5-5', 'thinking' => 'adaptive', 'effort' => 'low'],
+        ['name' => 'c', 'model' => 'claude-haiku-5-5', 'thinking' => 'adaptive', 'effort' => 'high'],
+    ]]);
+    File::put($this->cases.'/comparison/veta.yaml', SENTENCE_CASE."\ncompare: true\n");
+    $same = 'Od 27. 10.: Novákové. Pro tebe: 2 věci.';
+    $model = ScriptedModel::swap([
+        'sentence' => [ChangeSentences::reply($same), ChangeSentences::reply($same), ChangeSentences::reply('Od 27. 10.: Horákovi. Pro tebe: 2 věci.')],
+        'judge' => [ScriptedModel::sentenceVerdicts(11, [6 => 'fails']), ScriptedModel::sentenceVerdicts(11)],
+    ]);
+
+    $this->artisan('evals:run', ['--path' => $this->cases, '--case' => ['veta']]);
+
+    $variants = EvalRuns::report($this->reports)['cases'][0]['results'][0]['details']['variants'];
+    expect(array_filter($model->prompts(), fn (Prompt $prompt) => $prompt->outputSchema?->name === SentenceJudge::SCHEMA))->toHaveCount(2)
+        ->and($variants['b']['claims'][6]['verdict'])->toBe('fails')
+        ->and($variants['b']['judge_call'])->toBeNull()
+        ->and($variants['c']['claims'][6]['verdict'])->toBe('holds')
+        ->and($variants['a']['naturalness'])->toBe(4);
 });
 
 it('`compare: true` pustí každou variantu v novém světě s jejím modelem, přemýšlením i úsilím; po běhu platí konfigurace', function () {

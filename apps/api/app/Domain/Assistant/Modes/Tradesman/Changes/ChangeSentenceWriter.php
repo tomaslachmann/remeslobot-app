@@ -32,7 +32,8 @@ final readonly class ChangeSentenceWriter
     /** Delší text není věta pro horní řádek aplikace (moje rozhodnutí, #461). */
     public const int MAX_LENGTH = 300;
 
-    private const int MAX_TOKENS = 400;
+    /** Přemýšlení se počítá do limitu: se 400 model s přemýšlením větu nedopsal (srovnání modelů, #461). */
+    private const int MAX_TOKENS = 2000;
 
     public function __construct(
         private ChangeSentenceModel $model,

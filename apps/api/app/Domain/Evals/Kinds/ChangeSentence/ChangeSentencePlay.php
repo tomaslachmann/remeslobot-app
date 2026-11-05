@@ -72,6 +72,7 @@ final readonly class ChangeSentencePlay
             'sentence' => $verdict->sentence,
             'facts' => $facts,
             'waiting_total' => $waiting,
+            'naturalness' => $verdict->naturalness,
             'claims' => array_map(fn (array $claim, int $index) => ['id' => $ids[$index], 'verdict' => $claim['verdict'], 'reason' => $claim['reason']], $verdict->claims, array_keys($verdict->claims)),
             'failures' => [...$verdict->failures(), ...($facts?->failures(is_int($waiting) ? $waiting : 0) ?? [])],
             'sentence_call' => self::measured($sentenceCall),

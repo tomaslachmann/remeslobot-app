@@ -44,9 +44,12 @@ final class ScriptedModel
      */
     public static function sentenceVerdicts(int $claims, array $other = []): Reply
     {
-        $verdicts = array_map(fn (int $claim) => ['claim' => $claim, 'verdict' => $other[$claim] ?? 'holds', 'reason' => isset($other[$claim]) ? 'Podle dat.' : ''], range(0, $claims - 1));
+        $others = [];
+        foreach ($other as $claim => $verdict) {
+            $others[] = ['claim' => $claim, 'verdict' => $verdict, 'reason' => 'Podle dat.'];
+        }
 
-        return Reply::withText(json_encode(['verdicts' => $verdicts], JSON_THROW_ON_ERROR));
+        return Reply::withText(json_encode(['holds' => array_values(array_diff(range(0, $claims - 1), array_keys($other))), 'others' => $others, 'naturalness' => 4], JSON_THROW_ON_ERROR));
     }
 
     public static function verdict(string $verdict, string $reason = 'Podle rozhovoru.'): Reply

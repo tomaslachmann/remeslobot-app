@@ -67,6 +67,25 @@ Vlastní databáze je druhá pojistka: nad ní neběží scheduler ani workery b
 
 Chybějící druh seedu nebo kontroly je nový modul v `app/Domain/Evals/Kinds/Turn/Fixtures/<Druh>` nebo `Outcome/<Druh>` registrovaný v `EvalsServiceProvider`; jádro se podle druhu nevětví.
 
+## `kind: person_name`: tvary jména
+
+Skutečná otázka `People\Names\PersonNameAsk` nad jedním jménem (žádná kopie promptu v YAML) a přesná shoda každého pole; soudce tu není. Každý běh založí vlastní firmu kvůli záznamu volání. Pole `expect` jsou seznamy správných možností.
+
+```yaml
+id: jmeno-s-titulem
+kind: person_name
+description: Titul do krátkého jména ani do iniciály nepatří.
+name: Ing. Jana Horáková
+person_kind: individual        # nebo organization (výchozí individual)
+expect:
+  short_name: [Horáková]
+  initial: [H]
+  genitive: [Horákové]
+  dative: [Horákové]
+  accusative: [Horákovou]
+  instrumental: [Horákovou]
+```
+
 ## `kind: turn`: tah parťáka nad seedovanou databází
 
 Každý běh: nová firma, seed, tahy parťáka skutečnou smyčkou tahu (`AssistantTurns`) nad místností zákazníka (nebo rozhovorem řemeslníka, níž), dokud v ní čekají nezodpovězené zprávy, volitelně další kola se simulovaným zákazníkem, pak kontroly.

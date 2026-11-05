@@ -84,7 +84,7 @@ final class RoomController extends Controller
             throw new NotFoundHttpException;
         }
         $messages = $this->timeline->history($found->id, $jobId, $beforeId, $request->limit());
-        (new Collection($messages))->load('author');
+        (new Collection($messages))->load('author.identifiers');
 
         return new RoomMessagesResource($messages);
     }

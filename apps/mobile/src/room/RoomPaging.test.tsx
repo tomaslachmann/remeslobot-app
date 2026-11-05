@@ -52,7 +52,7 @@ it('pozdní odpověď dřívějšího zúžení nepřepíše zprávy zakázky, k
   floorReply.release(page(history.filter((each) => each.job_id !== bathroom)));
   await settle();
 
-  expect(heardMessages(screen)).toEqual(['Jana Horáková, e-mail, dnes 15:20: A dala by se udělat i dlažba v koupelně?']);
+  expect(heardMessages(screen)).toEqual(['Horáková, e-mail, dnes 15:20: A dala by se udělat i dlažba v koupelně?']);
   expect(textsOf(screen)).toContain('Místnost · zúženo na Koupelna 2024');
 });
 
@@ -118,7 +118,7 @@ it('chyba serveru u starších zpráv řekne, co se stalo, a „Zkusit znovu“ 
 
   expect(messageRequests(server).map((request) => request.query.before_id)).toEqual([undefined, fullPage[0]?.id, fullPage[0]?.id]);
   expect(heardMessages(screen)).toHaveLength(51);
-  expect(heardMessages(screen)[0]).toBe('Jana Horáková, SMS, po 7:00: Úplně první zpráva');
+  expect(heardMessages(screen)[0]).toBe('Horáková, SMS, po 7:00: Úplně první zpráva');
 });
 
 it('po otevření seznam vykreslí celou první stránku najednou a sjede dolů k nejnovější zprávě', async () => {

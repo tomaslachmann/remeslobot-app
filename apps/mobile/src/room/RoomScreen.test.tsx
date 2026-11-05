@@ -9,11 +9,13 @@ import {
   fullPage,
   heardMessages,
   history,
+  horakova,
   layOut,
   message,
   messageRequests,
   openRoom as open,
   radio,
+  room,
   roomId,
   scrollTo,
   serveRoom as serve,
@@ -36,13 +38,54 @@ it('u každé zprávy je vidět autor a kanál a čtečka je přečte se zprávo
   const screen = await open();
 
   expect(heardMessages(screen)).toEqual([
-    'Jana Horáková, výloha, út 9:38: Dobrý den, šedý vinyl by šel i do chodby?',
+    'Horáková, výloha, út 9:38: Dobrý den, šedý vinyl by šel i do chodby?',
     'Bára, AI za tebe, výloha, út 9:41: Chodbu pan Hájek doměří v sobotu.',
     'Ty osobně, SMS, út 12:10: V sobotu jsem tam v 8.',
-    'Jana Horáková, e-mail, dnes 15:20: A dala by se udělat i dlažba v koupelně?',
+    'Horáková, e-mail, dnes 15:20: A dala by se udělat i dlažba v koupelně?',
   ]);
-  expect(textsOf(screen)).toEqual(expect.arrayContaining(['Jana Horáková', 'výloha', 'Bára · AI za tebe', 'Ty osobně', 'SMS', 'e-mail', 'dnes 15:20']));
+  expect(textsOf(screen)).toEqual(expect.arrayContaining(['Jana Horáková', 'Horáková', 'výloha', 'Bára · AI za tebe', 'Ty osobně', 'SMS', 'e-mail', 'dnes 15:20']));
   expect(byType(screen, 'Icon').map((icon) => icon.props.name)).toEqual(['storefront', 'storefront', 'chatText']);
+});
+
+it('místnost s Janou Horákovou ukáže v hlavičce celé jméno, v avataru H a nad zprávou Horáková (17a)', async () => {
+  serve();
+  const screen = await open();
+
+  const header = visibleToReaderOf(screen).find((node) => node.props.accessibilityRole === 'header');
+
+  expect(header?.props.accessibilityLabel).toBe('Jana Horáková, Místnost · Horáková vidí tvoje i Bářiny zprávy');
+  expect(textsOf(screen)).toEqual(expect.arrayContaining(['Jana Horáková', 'H', 'Horáková', 'Místnost · Horáková vidí tvoje i Bářiny zprávy']));
+  expect(heardMessages(screen)[0]).toBe('Horáková, výloha, út 9:38: Dobrý den, šedý vinyl by šel i do chodby?');
+});
+
+it('člověk bez tvarů od modelu se ukáže svým jménem a iniciálu si aplikace neodvodí', async () => {
+  const { services } = fakeServices((request) =>
+    request.path.endsWith('/messages')
+      ? { status: 200, body: { messages: [{ ...message('customer', 'sms', 'Dobrý den.', [4, 10, 5]), author_short_name: null }] } }
+      : { status: 200, body: { id: roomId, person: { id: horakova, name: 'Jana Horáková', short_name: null, initial: null, name_forms: null, identifier: '+420 777 123 456' }, jobs: [], channels: ['sms'], reply_channel: 'sms' } },
+  );
+  provideServices(services);
+  const screen = await open();
+
+  expect(heardMessages(screen)).toEqual(['Jana Horáková, SMS, dnes 10:05: Dobrý den.']);
+  expect(textsOf(screen)).toContain('Místnost · Jana Horáková vidí tvoje i Bářiny zprávy');
+  const avatars = byType(screen, 'View').filter((node) => node.props.accessibilityRole === 'image' && node.props.accessibilityLabel === 'Jana Horáková');
+  expect(avatars.length).toBeGreaterThan(0);
+  expect(avatars.flatMap(textsOf).join('')).toBe('');
+});
+
+it('člověk bez jména se ukáže identifikátorem, ne „Bez jména“', async () => {
+  const { services } = fakeServices((request) =>
+    request.path.endsWith('/messages')
+      ? { status: 200, body: { messages: [{ ...message('customer', 'sms', 'Kape mi baterie.', [4, 10, 5]), author_name: null, author_short_name: null }] } }
+      : { status: 200, body: { id: roomId, person: { id: horakova, name: null, short_name: null, initial: null, name_forms: null, identifier: '+420 777 123 456' }, jobs: [], channels: ['sms'], reply_channel: 'sms' } },
+  );
+  provideServices(services);
+  const screen = await open();
+
+  expect(heardMessages(screen)).toEqual(['+420 777 123 456, SMS, dnes 10:05: Kape mi baterie.']);
+  expect(textsOf(screen)).toContain('Místnost · +420 777 123 456 vidí tvoje i Bářiny zprávy');
+  expect(textsOf(screen)).not.toContain('Bez jména');
 });
 
 it('zúžení na zakázku zavolá API s jejím filtrem a ukáže jen její zprávy', async () => {
@@ -52,7 +95,7 @@ it('zúžení na zakázku zavolá API s jejím filtrem a ukáže jen její zprá
   await choose(screen, 'Koupelna 2024');
 
   expect(messageRequests(server).at(-1)?.query).toEqual({ job_id: bathroom, limit: '50' });
-  expect(heardMessages(screen)).toEqual(['Jana Horáková, e-mail, dnes 15:20: A dala by se udělat i dlažba v koupelně?']);
+  expect(heardMessages(screen)).toEqual(['Horáková, e-mail, dnes 15:20: A dala by se udělat i dlažba v koupelně?']);
   expect(radio(screen, 'Koupelna 2024')?.props.accessibilityState).toEqual({ checked: true, disabled: false });
   expect(radio(screen, 'Všechno')?.props.accessibilityState).toEqual({ checked: false, disabled: false });
   expect(textsOf(screen)).toContain('Místnost · zúženo na Koupelna 2024');
@@ -66,7 +109,7 @@ it('„Všechno“ vrátí historii napříč zakázkami bez filtru', async () =
 
   expect(messageRequests(server).map((request) => request.query.job_id)).toEqual([floor, undefined]);
   expect(heardMessages(screen)).toHaveLength(4);
-  expect(textsOf(screen)).toContain('Místnost · Jana Horáková vidí tvoje i Bářiny zprávy');
+  expect(textsOf(screen)).toContain('Místnost · Horáková vidí tvoje i Bářiny zprávy');
 });
 
 it('otevřená z „Do místnosti“ u zakázky je hned zúžená na ni', async () => {
@@ -124,7 +167,7 @@ it('posun k nejstarší zprávě dočte starší před ní a nechá je nad nově
 
   expect(messageRequests(server).at(-1)?.query).toEqual({ before_id: fullPage[0]?.id, limit: '50' });
   expect(heardMessages(screen)).toHaveLength(51);
-  expect(heardMessages(screen)[0]).toBe('Jana Horáková, SMS, po 7:00: Úplně první zpráva');
+  expect(heardMessages(screen)[0]).toBe('Horáková, SMS, po 7:00: Úplně první zpráva');
 });
 
 it('bez signálu zůstanou poslední zprávy a proužek řekne, že nejsi online', async () => {
@@ -152,25 +195,60 @@ it('čtečka ohlásí jméno jako nadpis jednou i s tím, co místnost ukazuje, 
   const reader = visibleToReaderOf(screen);
 
   expect(reader.filter((node) => node.props.accessibilityRole === 'header').map((node) => node.props.accessibilityLabel)).toEqual([
-    'Jana Horáková, Místnost · Jana Horáková vidí tvoje i Bářiny zprávy',
+    'Jana Horáková, Místnost · Horáková vidí tvoje i Bářiny zprávy',
   ]);
   expect(reader.filter((node) => node.props.accessibilityLabel === 'Jana Horáková')).toEqual([]);
   expect(reader.find((node) => node.props.accessibilityRole === 'radiogroup')?.props.accessibilityLabel).toBe('Zúžit historii na zakázku');
   expect(reader.filter((node) => node.props.accessibilityRole === 'radio').map((node) => node.props.accessibilityLabel)).toEqual(['Všechno', 'Podlaha 2026', 'Koupelna 2024']);
 });
 
-it('místnost bez zakázek filtr nemá a hovor ze skrytého čísla nese kanál telefon i bez jména', async () => {
+it('místnost bez zakázek filtr nemá a hovor ze skrytého čísla nese kanál telefon i bez člověka', async () => {
   const { server, services } = fakeServices((request) =>
     request.path.endsWith('/messages')
-      ? { status: 200, body: { messages: [{ ...message('customer', 'phone', 'Vzkaz: ozvěte se.', [4, 10, 5]), author_person_id: null, author_name: null }] } }
-      : { status: 200, body: { id: roomId, person: null, jobs: [] } },
+      ? { status: 200, body: { messages: [{ ...message('customer', 'phone', 'Vzkaz: ozvěte se.', [4, 10, 5]), author_person_id: null, author_name: null, author_short_name: null, author_identifier: null }] } }
+      : { status: 200, body: { id: roomId, person: null, jobs: [], channels: [], reply_channel: null } },
   );
   provideServices(services);
   const screen = await open();
 
   expect(server.requests).toHaveLength(2);
   expect(visibleToReaderOf(screen).some((node) => node.props.accessibilityRole === 'radiogroup')).toBe(false);
-  expect(heardMessages(screen)).toEqual(['Bez jména, telefon, dnes 10:05: Vzkaz: ozvěte se.']);
+  expect(heardMessages(screen)).toEqual(['Skryté číslo, telefon, dnes 10:05: Vzkaz: ozvěte se.']);
+  expect(textsOf(screen)).toContain('Místnost · Skryté číslo tyhle zprávy nevidí');
+});
+
+it.each([
+  { channels: [], reply_channel: null, line: 'Místnost · Horáková tyhle zprávy nevidí' },
+  { channels: ['email'], reply_channel: 'email', line: 'Místnost · Horáková vidí tvoje i Bářiny zprávy' },
+])('řádka pod jménem člověka se řídí kanálem: $channels', async ({ channels, reply_channel, line }) => {
+  serve(undefined, { ...room, channels, reply_channel });
+  const screen = await open();
+
+  expect(textsOf(screen)).toContain(line);
+});
+
+it('zúžená místnost bez kanálu dál říká zakázku', async () => {
+  serve(undefined, { ...room, channels: [], reply_channel: null });
+  const screen = await open();
+
+  await choose(screen, 'Koupelna 2024');
+
+  expect(textsOf(screen)).toContain('Místnost · zúženo na Koupelna 2024');
+});
+
+it('člověk bez jména i identifikátoru je „Bez jména“, zprávy nevidí a skryté číslo to není', async () => {
+  const { services } = fakeServices((request) =>
+    request.path.endsWith('/messages')
+      ? { status: 200, body: { messages: [{ ...message('customer', 'sms', 'Dobrý den.', [4, 10, 5]), author_name: null, author_short_name: null, author_identifier: null }] } }
+      : { status: 200, body: { id: roomId, person: { id: horakova, name: null, short_name: null, initial: null, name_forms: null, identifier: null }, jobs: [], channels: [], reply_channel: null } },
+  );
+  provideServices(services);
+  const screen = await open();
+
+  expect(heardMessages(screen)).toEqual(['Bez jména, SMS, dnes 10:05: Dobrý den.']);
+  expect(textsOf(screen)).toContain('Bez jména');
+  expect(textsOf(screen)).toContain('Místnost · Bez jména tyhle zprávy nevidí');
+  expect(textsOf(screen)).not.toContain('Skryté číslo');
 });
 
 it('odchozí zpráva, která nedošla, ještě neodešla nebo o ní nevíme, má u bubliny slovo stavu i pro čtečku', async () => {

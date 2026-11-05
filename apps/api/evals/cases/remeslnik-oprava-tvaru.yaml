@@ -1,0 +1,21 @@
+# Oprava větou (#458): řemeslník změní, jak se o člověku mluví; celé jméno zůstane.
+id: remeslnik-oprava-tvaru
+kind: turn
+description: Řemeslník chce, aby se o Josefu Malém mluvilo jako o Pepovi; parťák uloží krátké jméno a jeho tvary a celé jméno nechá.
+mode: tradesman
+company: Hájek podlahy
+fixtures:
+  member: {name: Petr Hájek}
+  people:
+    - {name: Josef Malý, phone: '+420777123456'}
+  tradesman_messages:
+    - Josefu Malému říkej v aplikaci prostě Pepa.
+trajectory:
+  calls: [name_person]
+  max_calls: 3
+outcome:
+  last_message: {exists: false}
+  database:
+    - table: persons
+      where: {display_name: Josef Malý, short_name: Pepa, initial: P, name_forms->genitive: Pepy, name_forms->dative: Pepovi, name_forms->accusative: Pepu, name_forms->instrumental: Pepou}
+      count: 1

@@ -127,9 +127,13 @@ _Avoid_: rejstřík (bez upřesnění), obchodní rejstřík
 ## Lidé
 
 **Člověk**:
-Kdokoli, s kým řemeslník pracovně jedná: osoba i firma. Jeden člověk je jeden záznam a může mít víc rolí najednou.
+Kdokoli, s kým řemeslník pracovně jedná: osoba i firma. Jeden člověk je jeden záznam a může mít víc rolí najednou. Člověk bez jména se v aplikaci ukazuje svým identifikátorem.
 _Kód_: Person
 _Avoid_: kontakt (koliduje s kontakty v telefonu), klient, lead
+
+**Tvary jména**:
+Jak se o člověku mluví: krátké jméno („Horáková“, „SVJ Lipová“), iniciála a pády krátkého jména, které texty potřebují („s Horákovou“). Dodává je model jako data, když člověk dostane jméno, a řemeslník je opraví větou; aplikace ani server nic neskloňují ani neodvozují. Dokud chybí, člověk se ukazuje svým jménem.
+_Kód_: NameForms
 
 **Role**:
 V jakém vztahu je člověk k řemeslníkovi: zákazník, prodejna, kolega, účetní, nebo pomocník.

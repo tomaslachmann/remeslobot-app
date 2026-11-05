@@ -36,7 +36,14 @@ export const [company, roomId, horakova, floor, bathroom] = ['company-1', 'room-
 
 export const room: Room = {
   id: roomId,
-  person: { id: horakova, name: 'Jana Horáková', initial: 'H' },
+  person: {
+    id: horakova,
+    name: 'Jana Horáková',
+    short_name: 'Horáková',
+    initial: 'H',
+    name_forms: { genitive: 'Horákové', dative: 'Horákové', accusative: 'Horákovou', instrumental: 'Horákovou' },
+    identifier: '+420 777 123 456',
+  },
   jobs: [
     { id: floor, title: 'Podlaha 2026' },
     { id: bathroom, title: 'Koupelna 2024' },
@@ -56,6 +63,8 @@ export function message(author: RoomMessage['author_kind'], channel: string, bod
     author_kind: author,
     author_person_id: customer ? horakova : null,
     author_name: customer ? 'Jana Horáková' : null,
+    author_short_name: customer ? 'Horáková' : null,
+    author_identifier: customer ? '+420 777 123 456' : null,
     channel,
     body,
     job_id: job,

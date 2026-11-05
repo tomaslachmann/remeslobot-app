@@ -1,0 +1,49 @@
+<?php
+
+namespace App\Domain\People\Names;
+
+use App\Domain\Actions\Actions;
+use App\Domain\Actions\Actor;
+use App\Domain\Ai\ModelFailed;
+use App\Domain\People\Actions\RecordPersonNameForms;
+use App\Domain\People\Person;
+use App\Support\Tenancy\CompanyContext;
+use Illuminate\Contracts\Queue\ShouldQueue;
+use Illuminate\Foundation\Queue\Queueable;
+use RuntimeException;
+
+/**
+ * Doplní člověku krátké jméno, iniciálu a tvary od modelu (#458). Jde do fronty `assistant`, kde
+ * běží volání modelu; pokusy a čekání mezi nimi má fronta z konfigurace (`config/queue.php`).
+ * Po vyčerpání pokusů tvary chybí a člověk se dál ukazuje svým jménem: kód nic neodvozuje, řemeslník
+ * je doplní větou (nástroj `name_person`).
+ *
+ * Model se nevolá, když není co doplnit: člověk bez jména, nebo s tvary (dodal je nástroj rovnou).
+ * Zápis nepřepíše nic novějšího ({@see RecordPersonNameForms}).
+ */
+final class FillPersonNameForms implements ShouldQueue
+{
+    use Queueable;
+
+    public function __construct(
+        public string $companyId,
+        public string $personId,
+    ) {
+        $this->onQueue('assistant');
+    }
+
+    /**
+     * @throws ModelFailed
+     */
+    public function handle(PersonNameAsk $ask, Actions $actions): void
+    {
+        $person = CompanyContext::run($this->companyId, fn () => Person::query()->find($this->personId));
+        if ($person === null || $person->display_name === null || $person->short_name !== null) {
+            return;
+        }
+        $forms = CompanyContext::actingFor($this->companyId, fn () => $ask->ask((string) $person->display_name, $person->kind))
+            ?? throw new RuntimeException('Model vrátil tvary jména mimo tvar.');
+
+        $actions->run(Actor::system($this->companyId), new RecordPersonNameForms($this->personId, $forms->toArray()));
+    }
+}

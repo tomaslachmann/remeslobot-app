@@ -1,0 +1,21 @@
+# Přejmenování jen příjmením (#458, review 2): celé jméno nepřijde o křestní, i když ho věta neříká.
+id: remeslnik-prejmenovani-prijmeni
+kind: turn
+description: Řemeslník řekne jen nové příjmení; parťák člověka určí a celé jméno si křestní nechá.
+mode: tradesman
+company: Hájek podlahy
+fixtures:
+  member: {name: Petr Hájek}
+  people:
+    - {name: Jana Horáková, phone: '+420777123456'}
+  tradesman_messages:
+    - Horáková se vdala, je z ní Dvořáková.
+trajectory:
+  calls: [name_person]
+  max_calls: 3
+outcome:
+  last_message: {exists: false}
+  database:
+    - table: persons
+      where: {display_name: Jana Dvořáková, short_name: Dvořáková, initial: D, name_forms->genitive: Dvořákové, name_forms->dative: Dvořákové, name_forms->accusative: Dvořákovou, name_forms->instrumental: Dvořákovou}
+      count: 1

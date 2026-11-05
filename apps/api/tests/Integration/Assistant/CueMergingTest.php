@@ -1,0 +1,187 @@
+<?php
+
+use App\Domain\Assistant\AssistantMode;
+use App\Domain\Assistant\Modes\Watcher\Cues\Actions\RecordCue;
+use App\Domain\Assistant\Modes\Watcher\Cues\Actions\TakeCues;
+use App\Domain\Assistant\Modes\Watcher\Cues\AssistantCue;
+use App\Domain\Assistant\Modes\Watcher\Cues\CueKind;
+use App\Domain\Assistant\Modes\Watcher\Cues\CueStatus;
+use App\Domain\Assistant\Modes\Watcher\Cues\Events\CueUpdated;
+use App\Domain\Assistant\RunAssistantTurn;
+use App\Domain\Company\Company;
+use App\Domain\Events\EventConsumers;
+use App\Domain\Events\Schema\ForbiddenFields;
+use App\Support\Tenancy\CompanyContext;
+use Illuminate\Support\Facades\Queue;
+use Illuminate\Support\Str;
+use Tests\Support\Appointments;
+use Tests\Support\CheckConstraints;
+use Tests\Support\CistaDatabaze;
+use Tests\Support\CompanyActions;
+use Tests\Support\Firmy;
+use Tests\Support\Outbound;
+use Tests\Support\Rooms;
+
+/*
+ * Tabulka testů #223, slučování: podněty slučuje jen zámek subjektu, tah vezme všechny čekající a
+ * každá událost budí hned. Šev podnětů: `RecordCue` a konzument na vstupu, `TakeCues` na začátku tahu.
+ * Tah `watcher` zatím nezačíná; TODO(#224): tytéž řádky ověřit skutečným tahem s fake modelem.
+ * „Teď“ je pondělí 9. 11. 2026 10:00.
+ */
+
+uses(CistaDatabaze::class);
+
+beforeEach(function () {
+    $this->travelTo(Appointments::at('2026-11-09 10:00'));
+    Queue::fake([RunAssistantTurn::class]);
+});
+
+/** @return array{Company, string} firma a místnost Nováka v režimu „mluvím jen já“, kde zpráva budí parťáka */
+function novakWhoWakesThinking(): array
+{
+    $company = Firmy::vytvor('Hájek podlahy');
+    $first = Rooms::sms($company, '+420777123456', 'Kape mi baterie.');
+    Outbound::silent($company, (string) $first->senderPersonId);
+    app(EventConsumers::class)->run();
+    Queue::fake([RunAssistantTurn::class]);
+
+    return [$company, (string) $first->roomId];
+}
+
+function novakWrites(Company $company, string $message): void
+{
+    Rooms::sms($company, '+420777123456', $message);
+    app(EventConsumers::class)->run();
+}
+
+/** @return list<string> ID podnětů, které tah vzal */
+function turnTakesCues(Company $company, string $room, string $turn): array
+{
+    return CompanyActions::run($company, new TakeCues('room', $room, $turn), "cues:take:{$turn}")->data['cue_ids'];
+}
+
+/** @return list<AssistantCue> */
+function cuesOfRoom(Company $company, string $room): array
+{
+    return CompanyContext::run($company->id, fn () => array_values(AssistantCue::query()->where('subject_id', $room)->orderBy('created_at')->orderBy('id')->get()->all()));
+}
+
+function roomAwaitsTurn(Company $company, string $room): bool
+{
+    return CompanyContext::run($company->id, fn () => AssistantCue::awaitingTurn('room', $room, now())->exists());
+}
+
+function watcherJobs(string $room): int
+{
+    return Queue::pushed(RunAssistantTurn::class, fn (RunAssistantTurn $job) => $job->mode === AssistantMode::Watcher && $job->subjectId === $room)->count();
+}
+
+it('tři události k Novákovi za sebou, tah ještě nezačal: jeden tah vezme všechny tři; merged se nepoužije', function () {
+    [$a, $room] = novakWhoWakesThinking();
+    novakWrites($a, 'Kohoutek kape.');
+    novakWrites($a, 'A ještě sifon.');
+    novakWrites($a, 'Doma jsem po páté.');
+    $turn = (string) Str::uuid7();
+
+    $taken = turnTakesCues($a, $room, $turn);
+    $cues = cuesOfRoom($a, $room);
+
+    expect($cues)->toHaveCount(3)
+        ->and($taken)->toEqualCanonicalizing(array_column(array_map(fn (AssistantCue $cue) => $cue->only('id'), $cues), 'id'));
+
+    foreach ($cues as $cue) {
+        expect($cue->status)->toBe(CueStatus::Thought)
+            ->and($cue->turn_id)->toBe($turn)
+            ->and($cue->merged_into)->toBeNull();
+    }
+    // Každá událost poslala svůj job, tah založí jen první: další joby nemají co vzít.
+    expect(watcherJobs($room))->toBe(3)
+        ->and(turnTakesCues($a, $room, (string) Str::uuid7()))->toBe([])
+        ->and(roomAwaitsTurn($a, $room))->toBeFalse();
+});
+
+it('událost k Novákovi během běžícího tahu watcher: zůstane pending, po tahu se spustí další tah', function () {
+    [$a, $room] = novakWhoWakesThinking();
+    novakWrites($a, 'Kohoutek kape.');
+    $running = (string) Str::uuid7();
+    $first = turnTakesCues($a, $room, $running);
+
+    novakWrites($a, 'A ještě sifon.');
+
+    $during = cuesOfRoom($a, $room)[1];
+    expect($during->status)->toBe(CueStatus::Pending)
+        ->and($during->turn_id)->toBeNull()
+        ->and(watcherJobs($room))->toBe(2);
+
+    // Po tahu job pozná, že čeká další podnět. TODO(#224): napojit na `AssistantTurns::run`.
+    expect(roomAwaitsTurn($a, $room))->toBeTrue();
+    $next = (string) Str::uuid7();
+    expect(turnTakesCues($a, $room, $next))->toBe([$during->id])
+        ->and(cuesOfRoom($a, $room)[0]->turn_id)->toBe($running)
+        ->and(cuesOfRoom($a, $room)[1]->turn_id)->toBe($next)
+        ->and($first)->toHaveCount(1);
+});
+
+it('obnova tahu po pádu workeru: tentýž klíč vrátí tytéž podněty a novější nechá dalšímu tahu', function () {
+    [$a, $room] = novakWhoWakesThinking();
+    novakWrites($a, 'Kohoutek kape.');
+    $turn = (string) Str::uuid7();
+    $first = turnTakesCues($a, $room, $turn);
+    novakWrites($a, 'A ještě sifon.');
+
+    expect(turnTakesCues($a, $room, $turn))->toBe($first)
+        ->and(cuesOfRoom($a, $room)[1]->status)->toBe(CueStatus::Pending);
+});
+
+it('Bára si řekla revisit_at zítra 9:00, dnes přijde zpráva od Nováka: tah hned; podnět revisit zůstává na zítřek', function () {
+    [$a, $room] = novakWhoWakesThinking();
+    $revisit = CompanyActions::run($a, new RecordCue('room', $room, CueKind::Revisit, 'decision:1', '2026-11-10T08:00:00Z', '2026-11-10'));
+
+    expect($revisit->data['wake'])->toBeFalse()
+        ->and(watcherJobs($room))->toBe(0)
+        ->and(roomAwaitsTurn($a, $room))->toBeFalse();
+
+    novakWrites($a, 'Kohoutek kape.');
+
+    expect(watcherJobs($room))->toBe(1);
+    $taken = turnTakesCues($a, $room, (string) Str::uuid7());
+    $waiting = CompanyContext::run($a->id, fn () => AssistantCue::query()->findOrFail($revisit->data['cue_id']));
+
+    expect($taken)->toHaveCount(1)->not->toContain($waiting->id)
+        ->and($waiting->status)->toBe(CueStatus::Pending)
+        ->and($waiting->turn_id)->toBeNull()
+        ->and($waiting->due_at->toIso8601ZuluString())->toBe('2026-11-10T08:00:00Z');
+
+    // Zítra v 9:00 je na řadě, minutu předtím ještě ne.
+    $this->travelTo(Appointments::at('2026-11-10 08:59'));
+    expect(roomAwaitsTurn($a, $room))->toBeFalse();
+    $this->travelTo(Appointments::at('2026-11-10 09:00'));
+    expect(turnTakesCues($a, $room, (string) Str::uuid7()))->toBe([$waiting->id]);
+});
+
+it('tah customer se kvůli podnětům nezdrží: stráže hlídají jen myšlení a zpráva pošle job customer hned', function () {
+    $a = Firmy::vytvor('Hájek podlahy');
+    config(['assistant.cues.subject_daily_turns' => 0]);
+    app(EventConsumers::class)->run();
+
+    $room = (string) Rooms::sms($a, '+420777123456', 'Kape mi baterie.')->roomId;
+    app(EventConsumers::class)->run();
+
+    Queue::assertPushed(RunAssistantTurn::class, fn (RunAssistantTurn $job) => [$job->subjectId, $job->mode] === [$room, AssistantMode::Customer]);
+    expect(watcherJobs($room))->toBe(0);
+});
+
+it('podnět jiné firmy tah nevezme, ani se stejným subjektem', function () {
+    [$a, $room] = novakWhoWakesThinking();
+    novakWrites($a, 'Kohoutek kape.');
+    $b = Firmy::vytvor('Novák instalace');
+
+    expect(turnTakesCues($b, $room, (string) Str::uuid7()))->toBe([])
+        ->and(cuesOfRoom($a, $room)[0]->status)->toBe(CueStatus::Pending);
+});
+
+it('stav i druh podnětu v kódu odpovídají CHECK, událost je bez osobních údajů', function () {
+    expect(CheckConstraints::values('assistant_cues_kind_check'))->toBe(array_column(CueKind::cases(), 'value'))
+        ->and(CheckConstraints::values('assistant_cues_status_check'))->toBe(array_column(CueStatus::cases(), 'value'))
+        ->and(ForbiddenFields::in(new CueUpdated))->toBe([]);
+});

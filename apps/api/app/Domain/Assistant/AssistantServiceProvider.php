@@ -41,6 +41,10 @@ use App\Domain\Assistant\Modes\TurnMode;
 use App\Domain\Assistant\Modes\TurnModes;
 use App\Domain\Assistant\Modes\Watcher\Cues\CueTrigger;
 use App\Domain\Assistant\Modes\Watcher\Cues\Events\CueRecorded;
+use App\Domain\Assistant\Modes\Watcher\Cues\Events\CueUpdated;
+use App\Domain\Assistant\Modes\Watcher\Cues\Guards\CueGuard;
+use App\Domain\Assistant\Modes\Watcher\Cues\Guards\CueGuards;
+use App\Domain\Assistant\Modes\Watcher\Cues\Guards\SubjectDailyCap\SubjectDailyCapGuard;
 use App\Domain\Assistant\Modes\Watcher\WatcherMode;
 use App\Domain\Assistant\Subjects\Conversation\ConversationTurnSubject;
 use App\Domain\Assistant\Subjects\Conversation\ConversationTurnTrigger;
@@ -72,7 +76,7 @@ use Illuminate\Support\ServiceProvider;
 /**
  * Modul tahu parťáka (#29): režimy, subjekty, nástroje, kroky a rozhodnutí brány a důvody zálohy
  * jako moduly v registrech, spouštěče tahů z příchozích zpráv místnosti, ze zpráv řemeslníka
- * v rozhovoru (#219) a z podnětů (#222), věta o změnách z tahu `tradesman` (#461) a dočasné vrstvy
+ * v rozhovoru (#219) a z podnětů (#222) se strážemi (#223), věta o změnách z tahu `tradesman` (#461) a dočasné vrstvy
  * kontextu, které nahradí #28 (scénář) a #69 (paměť).
  */
 final class AssistantServiceProvider extends ServiceProvider
@@ -95,6 +99,9 @@ final class AssistantServiceProvider extends ServiceProvider
     /** Důvody zálohy ({@see TurnFallback}). */
     public const string FALLBACKS = 'assistant.fallbacks';
 
+    /** Stráže podnětů ({@see CueGuard}); pořadí registrace je pořadí, ve kterém se ptají. */
+    public const string CUE_GUARDS = 'assistant.cue_guards';
+
     public function register(): void
     {
         $this->app->tag([CustomerMode::class, TradesmanMode::class, DictationMode::class, WatcherMode::class], self::MODES);
@@ -110,11 +117,14 @@ final class AssistantServiceProvider extends ServiceProvider
             RetriesExhaustedFallback::class, ResumeLimitFallback::class, InputsGoneFallback::class, NotStartedFallback::class,
         ], self::FALLBACKS);
 
+        $this->app->tag([SubjectDailyCapGuard::class], self::CUE_GUARDS);
+
         $this->app->singleton(TurnModes::class, fn (Application $app) => new TurnModes($app->tagged(self::MODES), $app->make(Channels::class)));
         $this->app->singleton(TurnTools::class, fn (Application $app) => new TurnTools($app->tagged(self::TOOLS)));
         TurnSubjects::bind($this->app, self::SUBJECTS);
         GateDecisions::bind($this->app, self::DECISIONS);
         GateSteps::bind($this->app, self::GATE_STEPS);
+        CueGuards::bind($this->app, self::CUE_GUARDS);
         $this->app->singleton(TurnFallbacks::class, fn (Application $app) => new TurnFallbacks($app->tagged(self::FALLBACKS)));
 
         $this->app->bind(ToolGate::class, GateTable::class);
@@ -125,7 +135,7 @@ final class AssistantServiceProvider extends ServiceProvider
         $this->app->bind(ChangeSentence::class, TurnChangeSentence::class);
 
         $this->app->tag([RoomTurnTrigger::class, ConversationTurnTrigger::class, ChangeSentenceTrigger::class, CueTrigger::class], EventsServiceProvider::CONSUMERS);
-        $this->app->tag([CueRecorded::class], EventsServiceProvider::TYPES);
+        $this->app->tag([CueRecorded::class, CueUpdated::class], EventsServiceProvider::TYPES);
     }
 
     /**

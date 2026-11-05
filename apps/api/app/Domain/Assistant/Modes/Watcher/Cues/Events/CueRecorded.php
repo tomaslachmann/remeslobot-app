@@ -2,6 +2,7 @@
 
 namespace App\Domain\Assistant\Modes\Watcher\Cues\Events;
 
+use App\Domain\Assistant\Modes\Watcher\Cues\CueKind;
 use App\Domain\Events\CueSubject;
 use App\Domain\Events\EventType;
 use App\Domain\Events\Schema\Field;
@@ -32,8 +33,7 @@ final class CueRecorded implements EventType
         return [
             'target_type' => Field::oneOf(...CueSubject::TYPES),
             'target_id' => Field::id(),
-            // TODO(#223), TODO(#224): s druhou hodnotou enum, `Field::oneOf` a test proti CHECK.
-            'kind' => Field::code(),
+            'kind' => Field::oneOf(...CueKind::cases()),
         ];
     }
 }

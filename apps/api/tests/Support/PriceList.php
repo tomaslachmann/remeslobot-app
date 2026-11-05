@@ -14,6 +14,7 @@ use App\Domain\PriceList\Actions\ConfirmPriceListItem;
 use App\Domain\PriceList\PriceListItem;
 use App\Domain\PriceList\PriceListItemOrigin;
 use App\Support\Tenancy\CompanyContext;
+use Illuminate\Support\Str;
 use Tests\Support\Proposals\AcceptSignatures;
 
 /**
@@ -74,6 +75,29 @@ final class PriceList
     public static function changePrice(Company $company, string $id, int $price, int $version = 2, ?string $signature = self::SIGNED, ?Actor $actor = null, PriceListItemOrigin $origin = PriceListItemOrigin::Manual): Result
     {
         return self::run($company, ChangePriceListItemPrice::direct($id, $version, $price, $origin), $signature, $actor);
+    }
+
+    /**
+     * Řádek tabulky pro zápis mimo akci.
+     *
+     * @param  array<string, mixed>  $overrides
+     * @return array<string, mixed>
+     */
+    public static function row(string $companyId, array $overrides = []): array
+    {
+        return [
+            'id' => (string) Str::uuid7(),
+            'company_id' => $companyId,
+            'name' => 'Vinyl',
+            'unit' => 'piece',
+            'unit_price' => 100,
+            'currency' => 'CZK',
+            'state' => 'unconfirmed',
+            'origin' => 'manual',
+            'created_at' => now(),
+            'updated_at' => now(),
+            ...$overrides,
+        ];
     }
 
     public static function load(Company $company, string $id): PriceListItem

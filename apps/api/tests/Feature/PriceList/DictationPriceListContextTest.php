@@ -47,18 +47,12 @@ it('firma v kontextu nevidí ceník jiné firmy', function () {
 
 it('u velké firmy se nic neusekne: celý potvrzený ceník a všichni lidé, naposledy změnění napřed', function () {
     $a = Firmy::vytvor('Hájek podlahy');
-    $items = array_map(fn (int $i) => [
-        'id' => (string) Str::uuid7(),
-        'company_id' => $a->id,
+    $items = array_map(fn (int $i) => PriceList::row($a->id, [
         'name' => "Položka {$i}",
-        'unit' => 'piece',
         'unit_price' => 100 + $i,
-        'currency' => 'CZK',
         'state' => 'confirmed',
-        'origin' => 'manual',
-        'created_at' => now(),
         'updated_at' => now()->addMinutes($i),
-    ], range(1, 309));
+    ]), range(1, 309));
     $people = array_map(fn (int $i) => [
         'id' => (string) Str::uuid7(),
         'company_id' => $a->id,

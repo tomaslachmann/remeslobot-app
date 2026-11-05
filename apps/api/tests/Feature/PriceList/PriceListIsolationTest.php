@@ -12,7 +12,6 @@ use Illuminate\Database\Eloquent\ModelNotFoundException;
 use Illuminate\Database\QueryException;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Schema;
-use Illuminate\Support\Str;
 use Tests\Support\Actions\RunStatement;
 use Tests\Support\Akce\VlozRadek;
 use Tests\Support\CheckConstraints;
@@ -26,24 +25,6 @@ use Tests\Support\PriceList;
  */
 
 beforeEach(fn () => PriceList::acceptSignatures());
-
-/** @return array<string, mixed> */
-function priceListRow(string $company, array $overrides = []): array
-{
-    return [
-        'id' => (string) Str::uuid7(),
-        'company_id' => $company,
-        'name' => 'Vinyl',
-        'unit' => 'piece',
-        'unit_price' => 100,
-        'currency' => 'CZK',
-        'state' => 'unconfirmed',
-        'origin' => 'manual',
-        'created_at' => now(),
-        'updated_at' => now(),
-        ...$overrides,
-    ];
-}
 
 it('firma A nezmění položku firmy B: jeho ID u ní neexistuje (404)', function (Closure $action) {
     [$a, $b] = Firmy::dve();
@@ -75,7 +56,7 @@ it('RLS: firma B nezapíše řádek s firmou A ani ho nezmění', function () {
     [$a, $b] = Firmy::dve();
     $id = PriceList::item($a);
 
-    expect(fn () => PriceList::run($b, new VlozRadek('price_list_items', priceListRow($a->id))))->toThrow(QueryException::class, 'row-level security')
+    expect(fn () => PriceList::run($b, new VlozRadek('price_list_items', PriceList::row($a->id))))->toThrow(QueryException::class, 'row-level security')
         ->and(PriceList::run($b, new RunStatement('update price_list_items set unit_price = 1 where id = ?', [$id]))->ok())->toBeTrue()
         ->and(PriceList::load($a, $id)->unit_price)->toBe(35000);
 });
@@ -83,7 +64,7 @@ it('RLS: firma B nezapíše řádek s firmou A ani ho nezmění', function () {
 it('mimo akci nejde do ceníku zapsat', function () {
     $a = Firmy::vytvor('Hájek podlahy');
 
-    expect(fn () => CompanyContext::run($a->id, fn () => DB::table('price_list_items')->insert(priceListRow($a->id))))->toThrow(QueryException::class);
+    expect(fn () => CompanyContext::run($a->id, fn () => DB::table('price_list_items')->insert(PriceList::row($a->id))))->toThrow(QueryException::class);
 });
 
 it('CHECK jednotky, stavu a původu drží stejné hodnoty jako kód', function () {
@@ -95,7 +76,7 @@ it('CHECK jednotky, stavu a původu drží stejné hodnoty jako kód', function 
 it('databáze odmítne neplatný řádek i mimo kontrolu v akci', function (array $overrides, string $constraint) {
     $a = Firmy::vytvor('Hájek podlahy');
 
-    expect(fn () => PriceList::run($a, new VlozRadek('price_list_items', priceListRow($a->id, $overrides))))->toThrow(QueryException::class, $constraint);
+    expect(fn () => PriceList::run($a, new VlozRadek('price_list_items', PriceList::row($a->id, $overrides))))->toThrow(QueryException::class, $constraint);
 })->with([
     'záporná cena' => [['unit_price' => -1], 'price_list_items_unit_price_check'],
     'cena nad 2^53 − 1' => [['unit_price' => PriceListItem::MAX_PRICE + 1], 'price_list_items_unit_price_check'],
@@ -104,15 +85,17 @@ it('databáze odmítne neplatný řádek i mimo kontrolu v akci', function (arra
     'neznámý stav' => [['state' => 'draft'], 'price_list_items_state_check'],
     'neznámý původ' => [['origin' => 'photo'], 'price_list_items_origin_check'],
     'prázdný název' => [['name' => ' '], 'price_list_items_name_check'],
+    'dlouhý název' => [['name' => str_repeat('š', 201)], 'price_list_items_name_check'],
+    'verze nula' => [['version' => 0], 'price_list_items_version_check'],
     'sazba mimo tvar' => [['vat_code' => 'Standard!'], 'price_list_items_vat_code_check'],
 ]);
 
 it('databáze drží unikát názvu a jednotky ve firmě i mimo akci', function () {
     [$a, $b] = Firmy::dve();
-    PriceList::run($a, new VlozRadek('price_list_items', priceListRow($a->id)));
+    PriceList::run($a, new VlozRadek('price_list_items', PriceList::row($a->id)));
 
-    expect(fn () => PriceList::run($a, new VlozRadek('price_list_items', priceListRow($a->id, ['state' => 'confirmed']))))->toThrow(QueryException::class, 'unique')
-        ->and(PriceList::run($b, new VlozRadek('price_list_items', priceListRow($b->id)))->ok())->toBeTrue();
+    expect(fn () => PriceList::run($a, new VlozRadek('price_list_items', PriceList::row($a->id, ['state' => 'confirmed']))))->toThrow(QueryException::class, 'unique')
+        ->and(PriceList::run($b, new VlozRadek('price_list_items', PriceList::row($b->id)))->ok())->toBeTrue();
 });
 
 it('základ ceny je jeden na firmu: výchozí net a CHECK v souladu s registrem', function () {

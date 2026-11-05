@@ -1,6 +1,7 @@
 <?php
 
 use App\Domain\Actions\Actor;
+use App\Domain\Actions\Ceiling\VerdictCeiling;
 use App\Domain\Actions\Outcome;
 use App\Domain\Actions\Risk\RiskPolicy;
 use App\Domain\Actions\Risk\Verdict;
@@ -316,6 +317,21 @@ it('parťák za řemeslníka nepotvrzenou položku zapíše rovnou, změnu cení
     expect($policy->decide($actor, AddPriceListItem::class)->verdict)->toBe(Verdict::Execute)
         ->and($policy->decide($actor, ConfirmPriceListItem::class)->verdict)->toBe(Verdict::Propose)
         ->and($policy->decide($actor, ChangePriceListItemPrice::class)->verdict)->toBe(Verdict::Propose);
+});
+
+it('parťák pod stropem brány nepotvrzenou položku opravdu zapíše', function () {
+    $company = Firmy::vytvor('Hájek podlahy');
+    $actor = Actor::assistantFor($company->id, PriceList::member($company));
+    $decision = app(RiskPolicy::class)->decide($actor, AddPriceListItem::class);
+
+    $result = PriceList::run(
+        $company,
+        new AddPriceListItem('Vinyl', 'piece', 100, null, PriceListItemOrigin::Conversation),
+        actor: $actor->under(VerdictCeiling::gate($decision->verdict, null, $decision->granted)),
+    );
+
+    expect($result->outcome)->toBe(Outcome::Ok)
+        ->and(PriceList::load($company, $result->data['item_id'])->state)->toBe(PriceListItemState::Unconfirmed);
 });
 
 it('opakované přidání se stejným klíčem nezaloží druhou položku', function () {

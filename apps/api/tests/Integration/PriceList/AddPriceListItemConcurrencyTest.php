@@ -3,6 +3,7 @@
 use App\Domain\Actions\Outcome;
 use App\Support\Database\TransactionLock;
 use App\Support\Tenancy\Connections;
+use Illuminate\Database\Events\QueryExecuted;
 use Illuminate\Database\QueryException;
 use Illuminate\Support\Facades\DB;
 use Tests\Support\CistaDatabaze;
@@ -33,4 +34,21 @@ it('přidání téhož názvu a jednotky čeká na souběžné přidání, takž
     expect(PriceList::add($a)->ok())->toBeTrue()
         ->and(PriceList::add($a))->outcome->toBe(Outcome::Rejected)->data->toMatchArray(['code' => 'price_list_item_exists'])
         ->and(CompanyActions::count($a, 'price_list_items'))->toBe(2);
+});
+
+it('zámek se bere dřív, než akce hledá existující položku', function () {
+    $a = Firmy::vytvor('Hájek podlahy');
+    PriceList::member($a);
+    $lock = TransactionLock::key('price_list_item', "{$a->id}:square_metre:Pokládka vinylu");
+    $steps = [];
+    DB::listen(function (QueryExecuted $query) use (&$steps, $lock) {
+        if (str_contains($query->sql, 'pg_advisory_xact_lock') && $query->bindings === [$lock]) {
+            $steps[] = 'lock';
+        } elseif (str_starts_with($query->sql, 'select') && str_contains($query->sql, 'price_list_items')) {
+            $steps[] = 'lookup';
+        }
+    });
+
+    expect(PriceList::add($a)->ok())->toBeTrue()
+        ->and($steps)->toBe(['lock', 'lookup']);
 });

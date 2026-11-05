@@ -30,14 +30,17 @@ enum Unit: string
         };
     }
 
-    /** UN/ECE Rec 20; XPK a XRO jsou kódy Rec 21 s předponou X podle konvence Peppol. */
+    /**
+     * UN/ECE Rec 20; XPK a XRO jsou kódy Rec 21 s předponou X podle konvence Peppol.
+     * TODO(#270): export dokladů použije tento kód jako jednotku množství.
+     */
     public function documentCode(): string
     {
         return match ($this) {
             self::Metre => 'MTR', self::SquareMetre => 'MTK', self::CubicMetre => 'MTQ',
             self::Piece => 'H87', self::Package => 'XPK', self::Hour => 'HUR', self::Day => 'DAY',
             self::Kilogram => 'KGM', self::Tonne => 'TNE', self::Litre => 'LTR', self::LumpSum => 'LS',
-            self::Kilometre => 'KTM', self::Set => 'SET', self::Roll => 'XRO',
+            self::Kilometre => 'KMT', self::Set => 'SET', self::Roll => 'XRO',
         };
     }
 

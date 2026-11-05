@@ -1,10 +1,11 @@
 // Klient API generovaný z OpenAPI (ADR 0035). Typy v `schema.ts` se negenerují ručně:
 // spusť `pnpm contracts` a CI zkontroluje, že odpovídají API.
 import createClient, { mergeHeaders, type ClientOptions } from 'openapi-fetch';
-import type { paths } from './schema.ts';
+import type { components, paths } from './schema.ts';
 
 export type { components, paths } from './schema.ts';
-export type Unit = import('./schema.ts').components['schemas']['Unit'];
+export type Unit = components['schemas']['Unit'];
+export { unitCatalog } from './unit-catalog.ts';
 export type { FailureCategory, ModelEvent, ModelEventType, StopReason } from './events.ts';
 export type { ConversationStreamMessage, ConversationStreamMessageType, ConversationTurnEvent } from './conversation.ts';
 export type { Middleware } from 'openapi-fetch';

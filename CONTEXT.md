@@ -301,7 +301,7 @@ _Kód_: PriceListItem
 _Avoid_: uložená položka, produkt
 
 **Jednotka**:
-V čem se měří množství v ceníku, nabídce a na dokladu: m, m², m³, ks, bal., h, den, kg, t, l, paušál, km, kpl nebo role. Seznam je pevný; `bm` se nepoužívá. Když řemeslník řekne jinou jednotku, parťák se zeptá, kterou z nabídky myslí. Jednotky se automaticky nepřevádějí. V nákupním seznamu Zápisníku je jednotka volná a na doklad se nepřenáší.
+V čem se měří množství v ceníku, nabídce a na dokladu: m, m², m³, ks, bal., h, den, kg, t, l, paušál, km, kpl nebo role. Seznam je pevný; `bm` se nepoužívá. Když řemeslník řekne jinou jednotku, parťák se zeptá, kterou ze seznamu myslí. Kód jednotky nepřevádí; počítá se jen v jednotce položky. V nákupním seznamu Zápisníku je jednotka volná a na doklad se nepřenáší.
 _Kód_: Unit
 _Avoid_: bm, běžný metr
 

@@ -24,7 +24,7 @@ interface ValueKind extends Named
     public function properties(): array;
 
     /**
-     * Platí data hodnoty, která schéma nehlídá (neprázdné id, neprázdný text)? Neplatnou hodnotu
+     * Platí data hodnoty, která schéma nehlídá (neprázdné id, neprázdný text, povolená jednotka)? Neplatnou hodnotu
      * převod zahodí jako `invalid_value`. Tvar dne a času hlídají pravidla otázkou, ne tady.
      *
      * @param  array<string, mixed>  $data  objekt hodnoty včetně `kind`, který prošel schématem

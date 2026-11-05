@@ -29,6 +29,7 @@ final readonly class UnitValue extends StructuredValue
         return is_string($value) && Unit::tryFrom($value) !== null;
     }
 
+    /** TODO(#107): eval neznámé jednotky i „běžného metru“ musí ověřit otázku místo tichého výběru. */
     private static function description(): string
     {
         $names = array_map(fn (Unit $unit) => $unit->value.' = '.$unit->label(), Unit::cases());

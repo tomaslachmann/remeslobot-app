@@ -3299,6 +3299,64 @@
                     "set",
                     "roll"
                 ],
+                "x-unit-catalog": {
+                    "metre": {
+                        "label": "m",
+                        "documentCode": "MTR"
+                    },
+                    "square_metre": {
+                        "label": "m\u00b2",
+                        "documentCode": "MTK"
+                    },
+                    "cubic_metre": {
+                        "label": "m\u00b3",
+                        "documentCode": "MTQ"
+                    },
+                    "piece": {
+                        "label": "ks",
+                        "documentCode": "H87"
+                    },
+                    "package": {
+                        "label": "bal.",
+                        "documentCode": "XPK"
+                    },
+                    "hour": {
+                        "label": "h",
+                        "documentCode": "HUR"
+                    },
+                    "day": {
+                        "label": "den",
+                        "documentCode": "DAY"
+                    },
+                    "kilogram": {
+                        "label": "kg",
+                        "documentCode": "KGM"
+                    },
+                    "tonne": {
+                        "label": "t",
+                        "documentCode": "TNE"
+                    },
+                    "litre": {
+                        "label": "l",
+                        "documentCode": "LTR"
+                    },
+                    "lump_sum": {
+                        "label": "pau\u0161\u00e1l",
+                        "documentCode": "LS"
+                    },
+                    "kilometre": {
+                        "label": "km",
+                        "documentCode": "KMT"
+                    },
+                    "set": {
+                        "label": "kpl",
+                        "documentCode": "SET"
+                    },
+                    "roll": {
+                        "label": "role",
+                        "documentCode": "XRO"
+                    }
+                },
                 "title": "Unit"
             },
             "ValidationError": {

@@ -12,6 +12,10 @@ on:
         description: "ID modelu (prázdné = ai.model z konfigurace)"
         required: false
         default: ""
+      cases:
+        description: "ID případů oddělená čárkou (prázdné = všechny; neznámé ID běh odmítne před voláním modelu)"
+        required: false
+        default: ""
       repeat:
         description: "Kolikrát pustit každý případ (k pro pass^k)"
         required: false
@@ -88,10 +92,11 @@ jobs:
         name: Eval sada (pass^k)
         env:
           MODEL: ${{ inputs.model }}
+          CASES: ${{ inputs.cases }}
           REPEAT: ${{ inputs.repeat || '3' }}
           MAX_COST: ${{ inputs.max_cost || '1.00' }}
           ANTHROPIC_API_KEY: ${{ secrets.ANTHROPIC_API_KEY }}
-        run: php artisan evals:run ${MODEL:+"--model=$MODEL"} --repeat="$REPEAT" --max-cost="$MAX_COST" --markdown="$GITHUB_STEP_SUMMARY"
+        run: php artisan evals:run ${MODEL:+"--model=$MODEL"} ${CASES:+"--case=$CASES"} --repeat="$REPEAT" --max-cost="$MAX_COST" --markdown="$GITHUB_STEP_SUMMARY"
       - if: always() && steps.key.outputs.skip != 'true'
         uses: actions/upload-artifact@v4
         with:

@@ -34,8 +34,9 @@ final readonly class NamePersonTool implements TurnTool
     /** Kolik lidí se stejným jménem model dostane na výběr. */
     private const int CANDIDATES = 5;
 
-    private const string DESCRIPTION = 'Uloží, jak se člověk jmenuje a jak se o něm mluví, když to řemeslník řekne: pojmenuje člověka bez jména, '
-        .'přejmenuje ho, nebo opraví krátké jméno či tvar. Vždy pošli krátké jméno, iniciálu a všechny pády, celé znovu podle toho, co platí teď. '
+    private const string DESCRIPTION = 'Uloží, jak se člověk jmenuje a jak se o něm mluví, když to řemeslník řekne: pojmenuje člověka bez jména („to číslo je Karel Novák“), '
+        .'přejmenuje ho, nebo opraví krátké jméno či tvar. Řekl-li to řemeslník, ulož to rovnou, nic se ho neptej a tvary mu neukazuj: vyplníš je sám. '
+        .'Vždy pošli krátké jméno, iniciálu a všechny pády podle toho, jak se o něm má mluvit teď, po přejmenování z nového jména. '
         .'Když se jménem shoduje víc lidí, zeptej se řemeslníka, kterého myslí, a pak pošli jeho person_id.';
 
     public function name(): string

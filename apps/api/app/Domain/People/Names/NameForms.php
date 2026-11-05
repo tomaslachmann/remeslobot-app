@@ -17,14 +17,14 @@ final readonly class NameForms
     private const int MAX_INITIAL_LETTERS = 2;
 
     private const array DESCRIPTIONS = [
-        'short_name' => 'Krátké jméno v 1. pádě, kterým o něm mluvíš s řemeslníkem. U osoby příjmení bez titulu a křestního jména '
-            .'(Jana Horáková → Horáková, Ing. Jana Horáková → Horáková, Horáková Jana → Horáková). Když zná řemeslník jen křestní jméno, '
-            .'to jméno (Jana → Jana). U firmy nebo organizace její jméno bez čísla domu a bez právní formy (SVJ Lipová 12 → SVJ Lipová, Stavby Novák s.r.o. → Stavby Novák).',
+        'short_name' => 'Krátké jméno v 1. pádě, kterým se o něm mluví. U osoby s křestním jménem a příjmením vždy jen příjmení bez titulu, '
+            .'i u cizího jména (Jana Horáková → Horáková, Ing. Jana Horáková → Horáková, Horáková Jana → Horáková, Jennifer Smith → Smith). Když je známé jen '
+            .'křestní jméno, to jméno (Jana → Jana). U firmy nebo organizace její jméno bez čísla domu a bez právní formy (SVJ Lipová 12 → SVJ Lipová, Stavby Novák s.r.o. → Stavby Novák).',
         'initial' => 'Iniciála do avataru: první písmeno krátkého jména, velké (Horáková → H, Šustr → Š, Chalupa → Ch, SVJ Lipová → S).',
-        'genitive' => 'Krátké jméno ve 2. pádě, jak by ho řekl Čech: u Horákové, u Malého, u Nováka, u Jany. Co se česky neskloňuje (Jennifer Smith, SVJ Lipová), zůstane beze změny.',
-        'dative' => 'Krátké jméno ve 3. pádě: pošlu Horákové, Malému, Novákovi, Janě. Co se česky neskloňuje, zůstane beze změny.',
-        'accusative' => 'Krátké jméno ve 4. pádě: pro Horákovou, Malého, Nováka, Janu. Co se česky neskloňuje, zůstane beze změny.',
-        'instrumental' => 'Krátké jméno v 7. pádě: s Horákovou, Malým, Novákem, Janou. Co se česky neskloňuje, zůstane beze změny.',
+        'genitive' => 'Krátké jméno ve 2. pádě, samotné bez předložky: Horákové, Malého, Nováka, Jany. Co se česky neskloňuje (Jennifer Smith, SVJ Lipová), zůstane beze změny.',
+        'dative' => 'Krátké jméno ve 3. pádě, samotné bez předložky: Horákové, Malému, Novákovi, Janě. Co se česky neskloňuje, zůstane beze změny.',
+        'accusative' => 'Krátké jméno ve 4. pádě, samotné bez předložky: Horákovou, Malého, Nováka, Janu. Co se česky neskloňuje, zůstane beze změny.',
+        'instrumental' => 'Krátké jméno v 7. pádě, samotné bez předložky: Horákovou, Malým, Novákem, Janou. Co se česky neskloňuje, zůstane beze změny.',
     ];
 
     /**

@@ -97,6 +97,26 @@ test('test deklarace zákazníka umí selhat: akce bez deklarace neprojde', func
 });
 
 /*
+ * Povolení oblasti nahrazuje podpis jen u příkazů z tohoto seznamu (#275, zakladatel 5. 11. 2026).
+ * Dnes je prázdný: faktura v aplikaci ještě není. Každý přidaný příkaz je vidět v diffu a v review.
+ * Příkaz „vždy na potvrzení“ (sleva, dobropis) mezi ně patřit nesmí, brána by ho stejně jen navrhla.
+ */
+test('povolení nahrazuje podpis jen u schváleného seznamu příkazů a žádný z nich není AlwaysConfirm', function () {
+    $approved = [];
+    $replacing = array_values(array_filter(ActionTypes::all(), fn (string $type) => is_a($type, GrantReplacesSignature::class, true)));
+
+    expect($replacing)->toEqualCanonicalizing($approved)
+        ->and(array_values(array_filter($replacing, fn (string $type) => is_a($type, AlwaysConfirm::class, true))))->toBe([]);
+});
+
+test('podpis není vlastnost akce: nepatří do vstupu, který se porovnává při opakování', function () {
+    $signed = array_values(array_filter(ActionTypes::all(), fn (string $type) => is_a($type, RequiresSignature::class, true)));
+
+    expect($signed)->not->toBe([])
+        ->and(array_values(array_filter($signed, fn (string $type) => property_exists($type, 'signature'))))->toBe([]);
+});
+
+/*
  * `Actor::actsWithGrant()` nese příznak brány pro typ nástroje, ne rozhodnutí akce samé. Spolehnout
  * se na něj jde jen u akcí `ConfirmUntilGranted` a `RequestUntilGranted`: ty pod stropem s povolením
  * projdou jen s vlastním povolením pro svůj typ i zákazníka (review #348, kolo 2, L2). Čtou ho jen

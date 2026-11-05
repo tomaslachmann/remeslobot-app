@@ -18,6 +18,7 @@ use Tests\Support\Signatures\Commands\DeleteRecord;
 use Tests\Support\Signatures\Commands\GiveDiscount;
 use Tests\Support\Signatures\Commands\GrantMoneyArea;
 use Tests\Support\Signatures\Commands\IssueCreditNote;
+use Tests\Support\Signatures\Commands\IssueCustomerInvoice;
 use Tests\Support\Signatures\Commands\IssueInvoice;
 use Tests\Support\Signatures\Commands\SendInvoiceReminder;
 use Tests\Support\Signatures\DeviceKey;
@@ -25,8 +26,9 @@ use Tests\Support\Signatures\DeviceKey;
 /*
  * Tabulka testů #275 (schválil zakladatel 5. 11. 2026) přes šev `Actions::run`, se skutečnými klíči
  * a skutečným ověřením podpisu. Prvních sedm řádků platí bez povolení oblasti peníze. Faktura,
- * dobropis, sleva, změna ceníku, smazání, upomínka a povolení oblasti v aplikaci zatím nejsou:
- * pravidlo ověřují testovací příkazy téže třídy v `Tests\Support\Signatures\Commands`.
+ * dobropis, sleva, změna ceníku, upomínka a povolení oblasti v aplikaci zatím nejsou a smazání, které
+ * by řemeslník potvrzoval, taky ne (`DeleteFile` existuje, běží jen za systém): pravidlo ověřují
+ * testovací příkazy téže třídy v `Tests\Support\Signatures\Commands`.
  */
 
 beforeEach(function () {
@@ -247,3 +249,40 @@ it('podpis cizího uživatele ani nesmysl neprojde; platí klíč kteréhokoli z
     expect($actions->run($this->tradesman, $invoice, signature: $this->key->sign($message))->outcome)->toBe(Outcome::RejectedSignature)
         ->and($actions->run($this->tradesman, $invoice, signature: $second->sign($message))->outcome)->toBe(Outcome::Ok);
 });
+
+/*
+ * Rozsah zákazníka u nahrazeného podpisu: povolení platí pro typ i zákazníka akce, ne pro strop,
+ * který brána dala jinému volání.
+ */
+
+const SIGNATURE_CUSTOMER_A = '0194f1d2-7c1e-7a3b-9c4d-5e6f7a8b9c01';
+const SIGNATURE_CUSTOMER_B = '0194f1d2-7c1e-7a3b-9c4d-5e6f7a8b9c02';
+
+/** Parťák za uživatele pod stropem s povolením v rozsahu zákazníka, bez ohledu na skutečné povolení. */
+function assistantGrantedFor(mixed $test, string $customer): Actor
+{
+    return Actor::assistantFor($test->company->id, $test->user)->under(VerdictCeiling::gate(Verdict::ExecuteAndNotify, $customer, true));
+}
+
+it('zákazník A pod stropem A: povolení nahradí podpis', function () {
+    GrantedAreas::install(true, onlyFor: SIGNATURE_CUSTOMER_A);
+
+    $result = app(Actions::class)->run(assistantGrantedFor($this, SIGNATURE_CUSTOMER_A), new IssueCustomerInvoice(SIGNATURE_CUSTOMER_A));
+
+    expect($result->outcome)->toBe(Outcome::Ok)
+        ->and(RiskActions::$executed)->toBe([IssueCustomerInvoice::class]);
+});
+
+it('povolení podpis nenahradí mimo svůj rozsah', function (Closure $grant, string $ceiling, string $customer, string $code) {
+    $grant();
+
+    $result = app(Actions::class)->run(assistantGrantedFor($this, $ceiling), new IssueCustomerInvoice($customer));
+
+    expect($result->outcome)->toBe(Outcome::Rejected)
+        ->and($result->data['code'])->toBe($code)
+        ->and(RiskActions::$executed)->toBe([]);
+})->with([
+    'zákazník B pod stropem A' => [fn () => GrantedAreas::install(true), SIGNATURE_CUSTOMER_A, SIGNATURE_CUSTOMER_B, VerdictCeiling::OUTSIDE_SCOPE],
+    'zákazník B s povolením jen pro A' => [fn () => GrantedAreas::install(true, onlyFor: SIGNATURE_CUSTOMER_A), SIGNATURE_CUSTOMER_B, SIGNATURE_CUSTOMER_B, VerdictCeiling::ABOVE_CEILING],
+    'povolení jiného typu' => [fn () => GrantedAreas::install(true, onlyType: IssueInvoice::class), SIGNATURE_CUSTOMER_A, SIGNATURE_CUSTOMER_A, VerdictCeiling::ABOVE_CEILING],
+]);

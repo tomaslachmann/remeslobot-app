@@ -49,6 +49,14 @@ function foreignPublicKey(array $options): string
     return str_replace(["\n", '-----BEGIN PUBLIC KEY-----', '-----END PUBLIC KEY-----'], '', (string) $details['key']);
 }
 
+/** Nekomprimovaný bod platného klíče P-256: značka 0x04 a 64 bajtů souřadnic. */
+function pointOf(): string
+{
+    static $point = null;
+
+    return $point ??= substr((string) base64_decode(DeviceKey::generate()->public), -65);
+}
+
 beforeEach(function () {
     $this->device = SignIns::device();
     $this->token = (string) SignIns::phone($this, SignIns::freshPhone(), device: $this->device)->json('token');
@@ -99,7 +107,18 @@ it('odmítnutý klíč nic nezapíše, ani push token', function (Closure $key) 
     'base64 bez klíče' => fn () => base64_encode('nesmysl'),
     'jiná křivka' => fn () => foreignPublicKey(['private_key_type' => OPENSSL_KEYTYPE_EC, 'curve_name' => 'secp384r1']),
     'RSA' => fn () => foreignPublicKey(['private_key_type' => OPENSSL_KEYTYPE_RSA, 'private_key_bits' => 2048]),
+    'komprimovaný bod' => fn () => base64_encode(hex2bin('3039301306072a8648ce3d020106082a8648ce3d030107032200').(ord(pointOf()[64]) % 2 === 0 ? "\x02" : "\x03").substr(pointOf(), 1, 32)),
+    'hybridní bod' => fn () => base64_encode(hex2bin('3059301306072a8648ce3d020106082a8648ce3d030107034200').(ord(pointOf()[64]) % 2 === 0 ? "\x06" : "\x07").substr(pointOf(), 1)),
+    'explicitní parametry křivky' => fn () => 'MIIBSzCCAQMGByqGSM49AgEwgfcCAQEwLAYHKoZIzj0BAQIhAP////8AAAABAAAAAAAAAAAAAAAA////////////////MFsEIP////8AAAABAAAAAAAAAAAAAAAA///////////////8BCBaxjXYqjqT57PrvVV2mIa8ZR0GsMxTsPY7zjw+J9JgSwMVAMSdNgiG5wSTamZ44ROdJreBn36QBEEEaxfR8uEsQkf4vOblY6RA8ncDfYEt6zOg9KE5RdiYwpZP40Li/hp/m47n60p8D54WK84zV2sxXs7LtkBoN79R9QIhAP////8AAAAA//////////+85vqtpxeehPO5ysL8YyVRAgEBA0IABEEz6RfjgtDdm2eglTjyS3KGihmwJuPAFrQD73bhQvaa+nddC7aiSSu2Es4HfFq+IkH4+MCJoCMOFA3Iym9gzgc=',
+    'smetí na konci' => fn () => base64_encode(base64_decode(DeviceKey::generate()->public).'x'),
+    'bod mimo křivku' => fn () => base64_encode(hex2bin('3059301306072a8648ce3d020106082a8648ce3d03010703420004').str_repeat("\x01", 64)),
 ]);
+
+it('klíč se ukládá v jednotném tvaru', function () {
+    putSigningKey($this, $this->token, $this->device['id'], chunk_split($this->key->public, 32, "\n"))->assertOk();
+
+    expect(storedSigningKey($this->token, $this->device['id'])['signing_public_key'])->toBe($this->key->public);
+});
 
 it('klíč zapisuje jen zařízení samo: token jiného zařízení ani jiného uživatele nestačí', function () {
     $newDevice = (string) Str::uuid7();

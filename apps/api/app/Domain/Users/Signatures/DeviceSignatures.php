@@ -13,15 +13,18 @@ use OpenSSLAsymmetricKey;
 /**
  * Podpis zařízení (#275, research 04 §2b): ECDSA na křivce P-256 se SHA-256, jediná kombinace,
  * kterou nativně umí Secure Enclave i Android Keystore. Veřejný klíč je base64 SubjectPublicKeyInfo
- * (DER), podpis base64 DER (X9.62). Vektory pro telefon jsou
- * v `packages/contracts/signatures/device-signature.json`.
+ * (DER) s nekomprimovaným bodem, přesně 91 bajtů s pevnou předponou, podpis base64 DER (X9.62).
+ * Vektory pro telefon jsou v `packages/contracts/signatures/device-signature.json`.
  *
  * Platí klíč kteréhokoli zařízení uživatele. Odhlášené zařízení se smaže i s klíčem, takže jeho
  * podpis neprojde. Podepisuje jen člověk: parťák ani systém zařízení nemají.
  */
 final class DeviceSignatures implements SignatureVerifier
 {
-    private const string CURVE = 'prime256v1';
+    /** `spki_prefix` z vektorů a značka nekomprimovaného bodu; za nimi je 64 bajtů souřadnic. */
+    private const string SPKI_PREFIX = "\x30\x59\x30\x13\x06\x07\x2a\x86\x48\xce\x3d\x02\x01\x06\x08\x2a\x86\x48\xce\x3d\x03\x01\x07\x03\x42\x00\x04";
+
+    private const int KEY_BYTES = 91;
 
     public function verify(Actor $actor, RequiresSignature $action, ?string $signature): bool
     {
@@ -41,15 +44,19 @@ final class DeviceSignatures implements SignatureVerifier
         return false;
     }
 
-    /** Klíč v jednotném tvaru pro uložení, nebo `null`, když to není veřejný klíč P-256. */
+    /**
+     * Klíč v jednotném tvaru pro uložení, nebo `null`. Tvar je pevný: projde jen nekomprimovaný bod
+     * na křivce P-256, ne komprimovaný ani hybridní bod, explicitní parametry křivky nebo smetí na konci.
+     */
     public static function normalizedKey(string $key): ?string
     {
         $der = base64_decode($key, true);
-        $public = $der === false ? null : self::publicKey(base64_encode($der));
-        $details = $public === null ? false : openssl_pkey_get_details($public);
-        /** @var array{key: string}|false $details */
+        if ($der === false || strlen($der) !== self::KEY_BYTES || ! str_starts_with($der, self::SPKI_PREFIX)) {
+            return null;
+        }
+        $canonical = base64_encode($der);
 
-        return $details === false ? null : str_replace(["\n", '-----BEGIN PUBLIC KEY-----', '-----END PUBLIC KEY-----'], '', $details['key']);
+        return self::publicKey($canonical) === null ? null : $canonical;
     }
 
     /** @return list<string> */
@@ -63,9 +70,7 @@ final class DeviceSignatures implements SignatureVerifier
     private static function publicKey(string $base64): ?OpenSSLAsymmetricKey
     {
         $key = openssl_pkey_get_public("-----BEGIN PUBLIC KEY-----\n".chunk_split($base64, 64, "\n")."-----END PUBLIC KEY-----\n");
-        $details = $key === false ? false : openssl_pkey_get_details($key);
-        /** @var array{ec?: array{curve_name?: string}}|false $details */
 
-        return $key !== false && $details !== false && ($details['ec']['curve_name'] ?? null) === self::CURVE ? $key : null;
+        return $key === false ? null : $key;
     }
 }

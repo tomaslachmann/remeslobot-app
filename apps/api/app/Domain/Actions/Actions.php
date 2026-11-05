@@ -143,7 +143,7 @@ final class Actions
         }
 
         try {
-            $data = Transaction::run(fn () => $action->handle(new ActionContext($actor, $invocation, $this->events)));
+            $data = Transaction::run(fn () => $action->handle(new ActionContext($actor, $invocation, $this->events, $signature)));
         } catch (ConflictException $e) {
             return $this->finish($actor, $invocation, Outcome::Conflict, reason: $e->getMessage(), createsOwner: $createsOwner);
         } catch (Rejection $e) {

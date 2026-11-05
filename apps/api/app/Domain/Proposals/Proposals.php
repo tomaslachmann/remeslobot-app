@@ -44,7 +44,7 @@ final readonly class Proposals
     {
         return $signed === null
             ? $this->actions->run($actor, new AnswerProposal($proposalId, $answer), $idempotencyKey)
-            : $this->actions->run($actor, new AnswerSignedProposal($proposalId, $answer, $signed->payloadHash, $signed->signature), $idempotencyKey, $signed->signature);
+            : $this->actions->run($actor, new AnswerSignedProposal($proposalId, $answer, $signed->payloadHash), $idempotencyKey, $signed->signature);
     }
 
     /** Parťák stáhne čekající návrh. */

@@ -15,6 +15,8 @@ use Tests\Support\Risk\GrantedAreas;
  */
 final readonly class GrantMoneyArea implements AlwaysConfirm, ConcernsNoCustomer, RequiresSignature
 {
+    // TODO(#58): skutečný zápis povolení musí ve zprávě vázat jednorázový objekt (třeba návrh), jinak
+    // jde tentýž podpis přehrát s novým klíčem idempotence ({@see RequiresSignature::signedMessage()}).
     public function signedMessage(Actor $actor): string
     {
         return self::class.':'.$actor->companyId;

@@ -12,6 +12,12 @@ final readonly class ActionContext
         public Actor $actor,
         public string $invocationId,
         private EventLog $events,
+        /**
+         * Podpis zařízení, se kterým příkaz přišel. Není ve vstupu příkazu, porovnávaném při opakování.
+         * U akce s `RequiresSignature` ho `Actions::run` před provedením ověřil, pokud ho nenahradilo
+         * povolení oblasti (`GrantReplacesSignature`).
+         */
+        public ?string $signature = null,
     ) {}
 
     public function companyId(): string

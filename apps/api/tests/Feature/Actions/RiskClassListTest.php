@@ -83,6 +83,10 @@ function approvedActionClasses(): array
         'App\Domain\People\Actions\NamePerson' => $people,
         'App\Domain\People\Actions\RecordPersonNameForms' => $people,
         'App\Domain\People\Actions\ResolveSender' => $people,
+        // Ceník (#25): přidání je nepotvrzené, bez dopadu ven; potvrzení a změna ceny jsou změna ceníku s podpisem.
+        'App\Domain\PriceList\Actions\AddPriceListItem' => $people,
+        'App\Domain\PriceList\Actions\ChangePriceListItemPrice' => $settings,
+        'App\Domain\PriceList\Actions\ConfirmPriceListItem' => $settings,
         'App\Domain\Proposals\Actions\AnswerProposal' => $always,
         'App\Domain\Proposals\Actions\AnswerSignedProposal' => ['always_confirm', 'confirm_until_granted'],
         'App\Domain\Proposals\Actions\ConfirmCancel' => $always,

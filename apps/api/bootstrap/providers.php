@@ -14,6 +14,7 @@ use App\Domain\Events\EventsServiceProvider;
 use App\Domain\Files\FilesServiceProvider;
 use App\Domain\Jobs\JobsServiceProvider;
 use App\Domain\People\PeopleServiceProvider;
+use App\Domain\PriceList\PriceListServiceProvider;
 use App\Domain\Proposals\ProposalsServiceProvider;
 use App\Domain\Rooms\RoomsServiceProvider;
 use App\Domain\Rules\RulesServiceProvider;
@@ -34,6 +35,7 @@ return [
     SubscriptionsServiceProvider::class,
     CalendarServiceProvider::class,
     PeopleServiceProvider::class,
+    PriceListServiceProvider::class,
     JobsServiceProvider::class,
     AppointmentsServiceProvider::class,
     RoomsServiceProvider::class,

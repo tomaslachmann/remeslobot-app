@@ -2,9 +2,11 @@
 
 use App\Domain\Actions\Ceiling\ConcernsCustomer;
 use App\Domain\Actions\Ceiling\ConcernsNoCustomer;
+use App\Domain\Actions\GrantReplacesSignature;
 use App\Domain\Actions\RequiresSignature;
 use App\Domain\Actions\Risk\AlwaysConfirm\AlwaysConfirm;
 use App\Domain\Actions\Risk\ConfirmUntilGranted\ConfirmUntilGranted;
+use App\Domain\Actions\Risk\ConfirmUntilGranted\ConfirmUntilGrantedRisk;
 use App\Domain\Actions\Risk\CustomerNever\CustomerNever;
 use App\Domain\Actions\Risk\FreeForUser\FreeForUser;
 use App\Domain\Actions\Risk\RequestUntilGranted\RequestUntilGranted;
@@ -95,16 +97,39 @@ test('test deklarace zákazníka umí selhat: akce bez deklarace neprojde', func
 });
 
 /*
+ * Povolení oblasti nahrazuje podpis jen u příkazů z tohoto seznamu (#275, zakladatel 5. 11. 2026).
+ * Dnes je prázdný: faktura v aplikaci ještě není. Každý přidaný příkaz je vidět v diffu a v review.
+ * Příkaz „vždy na potvrzení“ (sleva, dobropis) mezi ně patřit nesmí, brána by ho stejně jen navrhla.
+ */
+test('povolení nahrazuje podpis jen u schváleného seznamu příkazů a žádný z nich není AlwaysConfirm', function () {
+    $approved = [];
+    $replacing = array_values(array_filter(ActionTypes::all(), fn (string $type) => is_a($type, GrantReplacesSignature::class, true)));
+
+    expect($replacing)->toEqualCanonicalizing($approved)
+        ->and(array_values(array_filter($replacing, fn (string $type) => is_a($type, AlwaysConfirm::class, true))))->toBe([]);
+});
+
+test('podpis není vlastnost akce: nepatří do vstupu, který se porovnává při opakování', function () {
+    $signed = array_values(array_filter(ActionTypes::all(), fn (string $type) => is_a($type, RequiresSignature::class, true)));
+
+    expect($signed)->not->toBe([])
+        ->and(array_values(array_filter($signed, fn (string $type) => property_exists($type, 'signature'))))->toBe([]);
+});
+
+/*
  * `Actor::actsWithGrant()` nese příznak brány pro typ nástroje, ne rozhodnutí akce samé. Spolehnout
  * se na něj jde jen u akcí `ConfirmUntilGranted` a `RequestUntilGranted`: ty pod stropem s povolením
  * projdou jen s vlastním povolením pro svůj typ i zákazníka (review #348, kolo 2, L2). Čtou ho jen
- * moduly termínů a třída rizika `RequestUntilGranted`, která tu pojistku drží (#345).
+ * moduly termínů, třída rizika `RequestUntilGranted`, která tu pojistku drží (#345), a `Actions::run`
+ * u `GrantReplacesSignature`: taková akce má `RequiresSignature`, tedy vždy `ConfirmUntilGranted` (#275).
  */
-test('příznak povolení čtou jen moduly termínů a všechny akce termínů jsou ConfirmUntilGranted nebo RequestUntilGranted', function () {
+test('příznak povolení čtou jen moduly termínů a Actions::run a všechny akce termínů jsou ConfirmUntilGranted nebo RequestUntilGranted', function () {
     $readers = array_keys(array_filter(PhpFiles::under('app'), fn (string $code) => str_contains($code, 'actsWithGrant()')));
     $appointmentActions = array_filter(ActionTypes::company(), fn (string $type) => str_starts_with($type, 'App\\Domain\\Appointments\\Actions\\'));
 
-    expect(array_values(array_filter($readers, fn (string $path) => ! in_array($path, ['app/Domain/Actions/Actor.php', 'app/Domain/Actions/Risk/RequestUntilGranted/RequestUntilGrantedRisk.php'], true) && ! str_starts_with($path, 'app/Domain/Appointments/'))))->toBe([])
+    expect(array_values(array_filter($readers, fn (string $path) => ! in_array($path, ['app/Domain/Actions/Actor.php', 'app/Domain/Actions/Actions.php', 'app/Domain/Actions/Risk/RequestUntilGranted/RequestUntilGrantedRisk.php'], true) && ! str_starts_with($path, 'app/Domain/Appointments/'))))->toBe([])
+        ->and(is_a(GrantReplacesSignature::class, RequiresSignature::class, true))->toBeTrue()
+        ->and((new ConfirmUntilGrantedRisk)->markers())->toContain(RequiresSignature::class)
         ->and($appointmentActions)->not->toBe([])
         ->and(array_values(array_filter($appointmentActions, fn (string $type) => ! is_a($type, ConfirmUntilGranted::class, true) && ! is_a($type, RequestUntilGranted::class, true))))->toBe([]);
 });

@@ -98,6 +98,7 @@ it('jméno, které není přesné, vrátí kandidáta a nic nezapíše', functio
     $person = People::load($scene->company, $id)['person'];
 
     expect(array_column(namePersonCandidates($result), 'person_id'))->toBe([$id])
+        ->and($result['text'])->toContain('Nic se neuložilo')
         ->and([$person->display_name, $person->short_name])->toBe(['Jana Horáková', null]);
 })->with([
     'jiná velikost písmen' => ['jana horáková'],

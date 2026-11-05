@@ -10,17 +10,24 @@
 - **Haiku `high`** má stejně vět bez vady (130 ze 150) a je 6× až 13× levnější, rozdíl je v šumu. V textu ale přidává věci, které nikdo nechtěl („Cenu neznám, takže ji nechám na tobě.“). Je to druhá volba, pokud bude rozhodovat cena.
 - **Sonnet `high`** má nejméně chyb v rodu a gramatice (0 a 6 proti 3 a 13), jenže rozdíl proti `low` je v šumu a v teplém volání stojí o 42 % víc.
 - **Výchozí Haiku bez přemýšlení s úsilím `low`** na větu nestačí: 59 vět ze 150 bez vady.
-- **Eval není zelený:** po opravách a dvou bězích zbývají červené `ceka`, `hodne-zmen` a `dovolena`. Rozhodne zakladatel, viz [Rozhodnutí zakladatele a výsledek po něm](#rozhodnutí-zakladatele-a-výsledek-po-něm).
+- **Eval není zelený:** po opravách a dvou bězích zbývají červené `ceka`, `hodne-zmen` a `dovolena`. Zakladatel vybral volbu „Sloučit, doladit novym ticketem (Recommended)“, ladění je v #514, viz [Rozhodnutí zakladatele a výsledek po něm](#rozhodnutí-zakladatele-a-výsledek-po-něm).
 
 ## Rozhodnutí zakladatele a výsledek po něm
 
 Zakladatel 5. 11. 2026, volby doslova, celé v komentáři u #461:
 
-- **Model:** „Sonnet, low (Recommended)“. V `config/ai.php` je `claude-sonnet-5-5`, `adaptive`, `low` výchozí, `AI_CHANGE_SENTENCE_*` ho dál přepíše.
+- **Model:** „Sonnet, low (Recommended)“. V `config/ai.php` je `claude-sonnet-5-5`, `adaptive`, `low` výchozí, `AI_CHANGE_SENTENCE_*` ho dál přepíše. Model je výchozí jen s ovladačem `anthropic`, jiný ovladač bez `AI_CHANGE_SENTENCE_MODEL` jede na `ai.model`.
 - **„Jsem“ ve větě:** „Vadí jen, když není zpráva“. Projde „Mezitím ti Kučera potvrdil středu 11. 11. a Benešové jsem odepsala, že přijedeš 7. 11. v 10:00.“ Neprojde „Mezitím jsem ti připomněla, že zítra 6. 11. v 9:00 máš u Jany Novákové pokládku vinylu.“, místo toho „Zítra v 9:00 máš u Jany Novákové pokládku vinylu.“
 - **Červený eval:** „Opravit a přestat po 2 bězích (Recommended)“. Co zůstane červené, ukáže se zakladateli a dál se nezáplatuje.
+- **Po dvou červených bězích:** „Sloučit, doladit novym ticketem (Recommended)“ (komentář u #461). PR se po review sloučí a #461 zůstane otevřený do #514.
 
-**Výsledek: po dvou bězích zůstávají červené tři případy z osmi, na rozhodnutí zakladatele.**
+Volby v [#514](https://github.com/tomaslachmann/remeslobot-app/issues/514), doslova:
+
+- **Dovětek o vynechaném:** „Jen když je to pravda a málo“.
+- **„Jsem“:** „Vadí jen, když není zpráva“ a hlídat „Ano, i v plnych tazich (Recommended)“.
+- **Začátek věty:** „Platí (Recommended)“: věta, která nic nového nehlásí a jen řekne, co řemeslník má, nemusí začínat „Mezitím“. Když se něco změnilo, začíná dál „Mezitím“ nebo „Od …“.
+
+**Výsledek: po dvou bězích zůstávají červené tři případy z osmi. Doladí je #514.**
 
 | Případ | Před změnami | 1. běh (`2aa118ab`) | 2. běh (`cdaaba38`) | Kdo se mýlí ve 2. běhu |
 |---|---|---|---|---|
@@ -44,12 +51,12 @@ Zakladatel 5. 11. 2026, volby doslova, celé v komentáři u #461:
 **Co opravy zhoršily nebo neopravily:**
 
 - **Obrat „pohnulo se i něco dalšího“ model kopíruje skoro všude.** Je v 7 z 9 vět z plných tahů, ve 3 z 3 v `dovolena`. Dřívější věta z `o-zmenach` jmenovala Novákovou i Horáka, teď Horáka nahradil tento obrat. Tvrzení to pustí, řemeslníkovi to říká méně. Vynucuje ho oprava promptu po 1. běhu.
-- **Rozhodnutí o „jsem“ plné tahy nekontrolují.** Nemají tvrzení `no_self`. V `ceka` tak prošlo „Mezitím nic nového, jen jsem se zeptala, kterou Novákovou myslíš.“, které porušuje rozhodnutí i „Čekající otázku necituj“.
+- **Rozhodnutí o „jsem“ plné tahy nekontrolují.** Nemají tvrzení `no_self`. V `ceka` tak prošlo „Mezitím nic nového, jen jsem se zeptala, kterou Novákovou myslíš.“, které porušuje rozhodnutí i „Čekající otázku necituj“. Hlídání v plných tazích přidá #514, volba „Ano, i v plnych tazich (Recommended)“.
 - **Soudce si v 1. běhu jednou protiřekl** (`hodne-zmen`: „se nečte jako výčet bodů, takže tvrzení platí“, verdikt „neplatí“). Ve 2. běhu protimluv není.
 
 **Co jsem udělal nad rámec výslovného zadání:**
 
-- **Začátek věty:** náhradní věta zakladatele nezačíná „Mezitím“. Proto `opening` a tvrzení v `o-zmenach` pouští větu, která nic nového nehlásí a jen řekne, co řemeslník má. Je to moje odvození z jeho příkladu, výslovně to neřekl.
+- **Začátek věty:** náhradní věta zakladatele nezačíná „Mezitím“. Proto `opening` a tvrzení v `o-zmenach` pouští větu, která nic nového nehlásí a jen řekne, co řemeslník má. Vzniklo to jako moje odvození z jeho příkladu, potvrdil ho pak v #514 volbou „Platí (Recommended)“.
 - **`no_self`** je po 1. běhu přeformulované, protože podmíněné tvrzení dávalo u vět bez asistenta „neví“. Význam je stejný.
 
 **Neověřeno živě:** rod řemeslnice (3 z 10 špatně) a vykání (1 z 10 tyká). Prompt k nim má po jedné větě, ale `rod-zena-napoveda` a `vykani` patří do srovnání, které se znovu nepouštělo.
@@ -141,7 +148,7 @@ Nad šumem je jen rozdíl ve věcných chybách proti Sonnet minimal. Mezi Sonne
 
 ## Věty, které stojí za přečtení
 
-Nejčastější věta v dané situaci, nebo věta, která ukazuje rozdíl. Všechny věty podle variant jsou v JSON (viz [Postup](#postup)).
+Nejčastější věta v dané situaci, nebo věta, která ukazuje rozdíl.
 
 | Situace | Sonnet adaptive low | Haiku adaptive high |
 |---|---|---|
@@ -247,7 +254,6 @@ Dolní hodnota je teplé volání, horní studené. Studená cena je dopočítan
 - **Vyřazená situace:** `veta-srovnani-rod-zena-bez-napovedy` je mimo do #483.
 - **Soudce:** Opus 5.5, pevný, úsilí `low`. Varianty, které ve stejném opakování napíšou stejnou větu, sdílejí verdikt, další opakování se soudí znovu.
 - **Kód:** kontroluje jen délku a jména ze seznamu případu, a to jen v evalu (ADR 0041).
-- **Věty:** všech 1200 podle variant a situací je v `.t461-model/vety-podle-variant.json` ve worktree ticketu, mimo git.
 
 ## Co nevíme
 

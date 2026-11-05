@@ -3,6 +3,7 @@
 namespace App\Domain\Evals;
 
 use App\Domain\Ai\Calls\MicroUsd;
+use App\Domain\Assistant\Modes\Tradesman\Changes\ChangeSentenceModel;
 use App\Domain\Evals\Cases\CaseLoader;
 use App\Domain\Evals\Cases\EvalCase;
 use App\Domain\Evals\Running\CallLedger;
@@ -37,7 +38,7 @@ final class RunEvalsCommand extends Command
 
     protected $description = 'Pustí eval sadu proti modelu z konfigurace a uloží report s úspěšností pass^k a cenou.';
 
-    public function handle(CaseLoader $loader, SuiteRunner $runner, EvalDatabase $database, Isolation $isolation): int
+    public function handle(CaseLoader $loader, SuiteRunner $runner, EvalDatabase $database, Isolation $isolation, ChangeSentenceModel $sentence): int
     {
         $refusal = $database->refusal();
         if ($refusal !== null) {
@@ -68,13 +69,15 @@ final class RunEvalsCommand extends Command
         }
 
         $modelId = Config::string('ai.model');
+        $models = self::models($sentence);
         $this->components->info(sprintf('Eval sada: %d případů × %d %s (%s)%s.', count($cases), $repeat, $target, Config::string('ai.driver'), $limit === null ? '' : ', měkký strop '.MicroUsd::format($limit).' USD'));
+        $this->line(sprintf('Věta: %s (%s, %s), soudce věty: %s, soudce rozhovoru: %s.', $models['sentence_model'], $models['sentence_thinking'], $models['sentence_effort'] ?? 'výchozí úsilí', $models['sentence_judge_model'], $models['conversation_judge_model']));
 
         $startedAt = now()->toIso8601String();
         $report = $isolation->during(fn () => $runner->run($cases, $repeat, new CallLedger($limit)));
 
         $this->printReport($report);
-        $this->writeReport($report, $modelId, $startedAt, $limit);
+        $this->writeReport($report, $modelId, $models, $startedAt, $limit);
         $this->appendMarkdown($report, $modelId);
 
         return $report->passed() ? self::SUCCESS : self::FAILURE;
@@ -94,6 +97,23 @@ final class RunEvalsCommand extends Command
         $outputs = array_sum(array_map(fn (EvalCase $case) => max(1, count($case->variants())), $cases)) * $repeat;
 
         return sprintf('× %d variant (%s) = %d vět', count($variants), implode(', ', $variants), $outputs);
+    }
+
+    /**
+     * Modely úkolů, které neběží na `ai.model`: věta má vlastní konfiguraci a soudce věty je pevný.
+     * Případ s `compare: true` má model věty podle varianty (`details.variants`).
+     *
+     * @return array{sentence_model: string, sentence_thinking: string, sentence_effort: ?string, sentence_judge_model: string, conversation_judge_model: string}
+     */
+    private static function models(ChangeSentenceModel $sentence): array
+    {
+        return [
+            'sentence_model' => $sentence->id(),
+            'sentence_thinking' => $sentence->thinking()->value,
+            'sentence_effort' => $sentence->effort()?->value,
+            'sentence_judge_model' => Config::string('ai.evals.change_sentence_judge.model'),
+            'conversation_judge_model' => Config::string('ai.model'),
+        ];
     }
 
     private function repeat(): int
@@ -157,8 +177,10 @@ final class RunEvalsCommand extends Command
      * Report a vedle něj export volání modelu běhů (`*.model-calls.json`): v CI jdou oba do
      * artefaktu `eval-report` se stejnou retencí. Databáze evalu po běhu v CI zmizí, export
      * proto nese celý request i response.
+     *
+     * @param  array<string, string|null>  $models
      */
-    private function writeReport(SuiteReport $report, string $modelId, string $startedAt, ?int $limit): void
+    private function writeReport(SuiteReport $report, string $modelId, array $models, string $startedAt, ?int $limit): void
     {
         $dir = Config::string('ai.evals.reports');
         File::ensureDirectoryExists($dir);
@@ -167,6 +189,7 @@ final class RunEvalsCommand extends Command
 
         File::put($file, self::json([
             'model' => $modelId,
+            ...$models,
             'driver' => Config::string('ai.driver'),
             'started_at' => $startedAt,
             'repeat' => $report->repeat,

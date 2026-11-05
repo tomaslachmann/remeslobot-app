@@ -2,6 +2,7 @@
 
 namespace App\Domain\Evals\Kinds\ChangeSentence;
 
+use App\Domain\Ai\Prompt;
 use App\Domain\Assistant\Modes\Tradesman\Changes\ChangeSentenceWriter;
 use App\Domain\Company\Persona\AssistantPersonas;
 use App\Domain\Company\Persona\CompanyAssistantPersonas;
@@ -78,7 +79,7 @@ final readonly class ChangeSentencePlay
             'claims' => array_map(fn (array $claim, int $index) => ['id' => $ids[$index], 'verdict' => $claim['verdict'], 'reason' => $claim['reason']], $verdict->claims, array_keys($verdict->claims)),
             'failures' => [...$verdict->failures(), ...($facts?->failures() ?? [])],
             'sentence_call' => self::measured($sentenceCall),
-            'judge_call' => self::measured(self::call($records, 'eval')),
+            'judge_call' => self::measured(self::call($records, Prompt::PURPOSE_EVAL)),
         ];
     }
 

@@ -3,6 +3,7 @@
 use App\Domain\Ai\Prompt;
 use App\Domain\Ai\Reply;
 use App\Domain\Ai\Text;
+use App\Domain\Ai\Usage;
 use App\Domain\Company\Persona\AssistantPersonas;
 use App\Domain\Evals\Cases\CaseLoader;
 use App\Domain\Evals\Kinds\ChangeSentence\ChangeSentenceKind;
@@ -88,6 +89,7 @@ it('věta vznikne bez tahu nad situací z případu: čas Minule, změny po něm
 });
 
 it('soudce je pevný: jedno volání na větu, model z `ai.evals`, tvrzení v prefixu a věta ve zprávě', function () {
+    config(['ai.change_sentence.model' => 'claude-sonnet-5-5']);
     [$result, $model] = runSentenceCase(SENTENCE_CASE, 'Od 27. 10.: Jana Nováková. Pro tebe: 2 věci.');
 
     $judge = array_values(array_filter($model->prompts(), fn (Prompt $prompt) => $prompt->outputSchema?->name === SentenceJudge::SCHEMA));
@@ -204,8 +206,64 @@ it('běh jde omezit na vybrané varianty a neznámou odmítne před voláním mo
     expect($model->prompts())->toBe([]);
 });
 
+it('`--max-cost` nad větou zastaví sadu: soudce se nezavolá, běh se nepočítá a není to selhání soudce', function () {
+    File::put($this->cases.'/veta.yaml', SENTENCE_CASE);
+    // Haiku 5.5: 1000 vstupních + 200 výstupních tokenů = 200 µUSD, soudce by se s dalšími 200 nevešel.
+    $model = ScriptedModel::swap([
+        'sentence' => [Reply::withText(json_encode(['sentence' => 'Od 27. 10.: Novákové. Pro tebe: 2 věci.'], JSON_THROW_ON_ERROR), new Usage(inputTokens: 1000, outputTokens: 200))],
+        'judge' => [ScriptedModel::sentenceVerdicts(count(ChangeSentenceKind::SHARED_CLAIMS) + 1)],
+    ]);
+
+    $this->artisan('evals:run', ['--path' => $this->cases, '--max-cost' => '0.0003'])
+        ->expectsOutputToContain('Sada skončila dřív')
+        ->assertFailed();
+
+    $report = EvalRuns::report($this->reports);
+    expect($report['stopped'])->toContain('Rozpočet')
+        ->and($report['interrupted'])->toMatchArray(['case' => 'veta', 'run' => 1])
+        ->and($report['interrupted']['model_call_ids'])->toHaveCount(1)
+        ->and($report['cases'][0])->toMatchArray(['runs' => 0, 'pass_k' => null])
+        ->and(array_filter($model->prompts(), fn (Prompt $prompt) => $prompt->outputSchema?->name === SentenceJudge::SCHEMA))->toBe([]);
+});
+
+it('výpis i hlavička reportu jmenují model věty a soudce, `model` je model tahu', function () {
+    config(['ai.change_sentence.model' => 'claude-sonnet-5-5', 'ai.change_sentence.thinking' => 'adaptive', 'ai.change_sentence.effort' => 'low']);
+    File::put($this->cases.'/veta.yaml', SENTENCE_CASE);
+    ScriptedModel::swap([
+        'sentence' => [ChangeSentences::reply('Od 27. 10.: Novákové. Pro tebe: 2 věci.')],
+        'judge' => [ScriptedModel::sentenceVerdicts(count(ChangeSentenceKind::SHARED_CLAIMS) + 1)],
+    ]);
+
+    $this->artisan('evals:run', ['--path' => $this->cases])
+        ->expectsOutputToContain('Věta: claude-sonnet-5-5 (adaptive, low), soudce věty: claude-opus-5-5, soudce rozhovoru: claude-haiku-5-5.');
+
+    expect(EvalRuns::report($this->reports))->toMatchArray([
+        'model' => 'claude-haiku-5-5',
+        'sentence_model' => 'claude-sonnet-5-5',
+        'sentence_thinking' => 'adaptive',
+        'sentence_effort' => 'low',
+        'sentence_judge_model' => 'claude-opus-5-5',
+        'conversation_judge_model' => 'claude-haiku-5-5',
+    ]);
+});
+
+it('bez modelu věty v konfiguraci výpis i report jmenují `ai.model`, na kterém věta opravdu běží', function () {
+    config(['ai.change_sentence.model' => null]);
+    File::put($this->cases.'/veta.yaml', SENTENCE_CASE);
+    ScriptedModel::swap([
+        'sentence' => [ChangeSentences::reply('Od 27. 10.: Novákové. Pro tebe: 2 věci.')],
+        'judge' => [ScriptedModel::sentenceVerdicts(count(ChangeSentenceKind::SHARED_CLAIMS) + 1)],
+    ]);
+
+    $this->artisan('evals:run', ['--path' => $this->cases, '--model' => 'claude-opus-5-5']);
+
+    $report = EvalRuns::report($this->reports);
+    expect($report['sentence_model'])->toBe('claude-opus-5-5')
+        ->and($report['cases'][0]['results'][0]['details']['variants']['config']['sentence_call']['model'])->toBe('claude-opus-5-5');
+});
+
 it('`compare: true` pustí každou variantu v novém světě s jejím modelem, přemýšlením i úsilím; po běhu platí konfigurace', function () {
-    config(['ai.evals.change_sentence_variants' => [
+    config(['ai.change_sentence.model' => 'claude-sonnet-5-5', 'ai.evals.change_sentence_variants' => [
         ['name' => 'a', 'model' => 'claude-haiku-5-5', 'thinking' => 'off', 'effort' => 'low'],
         ['name' => 'b', 'model' => 'claude-sonnet-5-5', 'thinking' => 'adaptive', 'effort' => 'high'],
     ]]);

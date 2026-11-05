@@ -45,8 +45,8 @@ function judgePrompts(array $prompts): array
 it('věta nad rozhovorem po Minule: změny jsou odpovědi z tahů, soudce dostane větu a data, ze kterých vznikla', function () {
     $model = ScriptedModel::swap([
         'turn' => [Reply::withToolCall('day_schedule', ['date' => sentenceRunTomorrow()]), Reply::withToolCall('visits', ['name' => 'Horák']), Reply::withText('Zítra v 9:00 Nováková, u Horáka jsi byl před 12 dny.')],
-        'sentence' => [ScriptedModel::sentence('Od rána: zítra v 9:00 máš Janu Novákovou a u Karla Horáka jsi byl naposledy před 12 dny.')],
-        'judge' => array_fill(0, 3, ScriptedModel::verdict('holds')),
+        'sentence' => [ChangeSentences::reply('Od rána: zítra v 9:00 máš Janu Novákovou a u Karla Horáka jsi byl naposledy před 12 dny.')],
+        'judge' => array_fill(0, 4, ScriptedModel::verdict('holds')),
     ]);
 
     $this->artisan('evals:run', ['--path' => base_path('evals/cases'), '--case' => ['remeslnik-veta-o-zmenach']])->assertSuccessful();
@@ -64,7 +64,7 @@ it('věta nad rozhovorem po Minule: změny jsou odpovědi z tahů, soudce dostan
 it('když věta z tahu nevznikne, běh neprojde a soudce se neptá', function () {
     $model = ScriptedModel::swap([
         'turn' => [Reply::withToolCall('visits', ['name' => 'Nováková']), Reply::withText('Kterou Novákovou myslíš, Janu, nebo Marii?')],
-        'sentence' => [ScriptedModel::sentence('')],
+        'sentence' => [ChangeSentences::reply('')],
     ]);
 
     $this->artisan('evals:run', ['--path' => base_path('evals/cases'), '--case' => ['remeslnik-veta-ceka']])->assertFailed();
@@ -72,6 +72,21 @@ it('když věta z tahu nevznikne, běh neprojde a soudce se neptá', function ()
     expect(EvalRuns::report($this->reports)['cases'][0]['results'][0]['failures'])->toBe(['věta o změnách z tahu nevznikla, aplikace by dostala větu z kódu'])
         ->and(judgePrompts($model->prompts()))->toBe([]);
 });
+
+it('při hodně změnách soudce posuzuje krátkou větu; odstavec místo věty běh neprojde', function (string $sentence, array $failures) {
+    ScriptedModel::swap([
+        'turn' => [Reply::withText('Zítra máš tři schůzky, u Horáka, Dvořákové a Malého jsi byl minulý týden.')],
+        'sentence' => [ChangeSentences::reply($sentence)],
+        'judge' => array_fill(0, 3, ScriptedModel::verdict('holds')),
+    ]);
+
+    $this->artisan('evals:run', ['--path' => base_path('evals/cases'), '--case' => ['remeslnik-veta-hodne-zmen']]);
+
+    expect(EvalRuns::report($this->reports)['cases'][0]['results'][0]['failures'])->toBe($failures);
+})->with([
+    'krátká věta' => ['Mezitím: zítra v 9:00 Nováková a pár dalších věcí.', []],
+    'odstavec' => [str_repeat('Horák, Dvořáková i Malý. ', 20), ['věta o změnách z tahu nevznikla, aplikace by dostala větu z kódu']],
+]);
 
 it('případ s `fixtures.seen` jiným než true ani `outcome.change_sentence` bez tvrzení se nenačte', function (string $yaml) {
     $path = sys_get_temp_dir().'/veta-'.Str::random(8);

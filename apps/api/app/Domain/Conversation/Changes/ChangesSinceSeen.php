@@ -19,8 +19,8 @@ use Illuminate\Database\Eloquent\Builder;
  */
 final readonly class ChangesSinceSeen
 {
-    /** Kolik posledních věcí nese seznam změn (moje rozhodnutí, #461: na jednu větu stačí). */
-    public const int LISTED = 30;
+    /** Kolik posledních věcí nese seznam změn (#461, review: na krátkou lidskou větu stačí). */
+    public const int LISTED = 15;
 
     /** Kolik posledních čekajících návrhů nese seznam změn (moje rozhodnutí, #461). */
     public const int LISTED_WAITING = 10;
@@ -51,6 +51,7 @@ final readonly class ChangesSinceSeen
             $waiting,
             entries: $this->listed($range),
             waitingProposals: $waitingProposals,
+            seenAt: $read->seen_at,
         );
     }
 

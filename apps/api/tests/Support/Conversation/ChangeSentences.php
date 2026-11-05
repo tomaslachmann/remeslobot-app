@@ -53,7 +53,13 @@ final class ChangeSentences
         return json_decode(substr($text, (int) strpos($text, '{')), true, flags: JSON_THROW_ON_ERROR);
     }
 
-    /** Kolik připravených vět vidí uživatel `$viewer` ve firmě `$companyId` (RLS firmy i uživatele). */
+    /** Uložená věta rozhovoru uživatele `$userId`, nebo `null`, když zatím žádná nevznikla. */
+    public static function kept(string $companyId, string $userId): ?string
+    {
+        return UserContext::run($userId, fn () => CompanyContext::run($companyId, fn () => DB::table('conversation_change_sentences')->value('sentence')));
+    }
+
+    /** Kolik řádků vět vidí uživatel `$viewer` ve firmě `$companyId` (RLS firmy i uživatele). */
     public static function visible(string $companyId, string $viewer): int
     {
         return UserContext::run($viewer, fn () => CompanyContext::run($companyId, fn () => DB::table('conversation_change_sentences')->count()));

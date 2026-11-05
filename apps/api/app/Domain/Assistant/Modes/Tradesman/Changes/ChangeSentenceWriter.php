@@ -11,11 +11,9 @@ use App\Domain\Ai\Prompt;
 use App\Domain\Ai\Reply;
 use App\Domain\Ai\Schemas\StrictSchema;
 use App\Domain\Assistant\AssistantMode;
-use App\Domain\Assistant\Context\PersonaBrief;
 use App\Domain\Assistant\Context\TurnContext;
 use App\Domain\Assistant\Modes\TurnModes;
 use App\Domain\Company\Company;
-use App\Domain\Company\Persona\AssistantPersonas;
 use App\Domain\Conversation\Changes\ChangesSince;
 use App\Support\Tenancy\CompanyContext;
 use App\Support\Time\LocalDate;
@@ -39,7 +37,7 @@ final readonly class ChangeSentenceWriter
     public function __construct(
         private Model $model,
         private TurnModes $modes,
-        private AssistantPersonas $personas,
+        private TurnContext $context,
         private ChangesDigest $digest,
     ) {}
 
@@ -61,7 +59,7 @@ final readonly class ChangeSentenceWriter
                 PrefixSegment::short(TurnContext::constitution()),
                 PrefixSegment::short($mode->instructions()),
                 PrefixSegment::short((string) file_get_contents(__DIR__.'/sentence.md')),
-                PrefixSegment::long("Firma: {$company->name}\n\n".PersonaBrief::of($this->personas->of($company->id))),
+                PrefixSegment::long($this->context->companyBrief($company)),
             ],
         );
     }

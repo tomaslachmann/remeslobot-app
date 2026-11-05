@@ -6,6 +6,7 @@ use App\Domain\Conversation\ConversationEntry;
 use App\Domain\Conversation\Things\Things;
 use App\Domain\Proposals\Proposal;
 use App\Support\Time\LocalDate;
+use Carbon\CarbonImmutable;
 
 /**
  * Co se v rozhovoru změnilo (vize 5.1, zakladatel 4. 11. 2026 v #220): kolik věcí přibylo
@@ -14,7 +15,7 @@ use App\Support\Time\LocalDate;
  * {@see ChangesSinceSeen::LISTED} a {@see ChangesSinceSeen::LISTED_WAITING}. Počty jsou vždy celé.
  *
  * Od Minule: `seenSeq` je poslední záznam, který řemeslník viděl na obrazovce, `seenOn` den firmy,
- * kdy ho viděl. Bez Minule (`seenSeq` a `seenOn` jsou `null`) jsou to věci dneška od začátku dne;
+ * kdy ho viděl, a `seenAt` přesný čas (#461: věta z tahu mluví „mezitím“ či „od dvou“). Bez Minule (`seenSeq` a `seenOn` jsou `null`) jsou to věci dneška od začátku dne;
  * `started` je `false` jen při úplném startu: v rozhovoru řemeslníka není žádná věc a ve firmě
  * nečeká žádný otevřený návrh. Zprávy řemeslníka start nemění; otevřený návrh firmy ano, i když
  * na něj rozhovor neodkazuje (nový člen firmy s čekajícím návrhem úplný start nemá).
@@ -33,11 +34,13 @@ final readonly class ChangesSince
         public bool $started = true,
         public array $entries = [],
         public array $waitingProposals = [],
+        public ?CarbonImmutable $seenAt = null,
     ) {}
 
     /**
      * Otisk změn tak, jak je řemeslník uvidí dne `$today`: věta složená nad jiným otiskem je
-     * zastaralá (jiné Minule, nová věc, jiné čekající návrhy, jiný den, a tedy jiné „od včera“).
+     * zastaralá (jiné Minule i jeho čas, nová věc, jiné čekající návrhy, jiný den, a tedy jiné
+     * „od včera“).
      * Záznamy se nemění a `seq` roste, takže věci určí počet a poslední `seq`.
      */
     public function fingerprint(LocalDate $today): string
@@ -45,7 +48,7 @@ final readonly class ChangesSince
         $last = $this->entries === [] ? null : $this->entries[array_key_last($this->entries)]->seq;
 
         return hash('sha256', json_encode([
-            (string) $today, $this->seenSeq, $this->seenOn === null ? null : (string) $this->seenOn, $this->started,
+            (string) $today, $this->seenSeq, $this->seenAt?->format('Y-m-d\TH:i:s.uP'), $this->started,
             $this->things, $last, $this->waiting, array_map(fn (Proposal $proposal) => $proposal->id, $this->waitingProposals),
         ], JSON_THROW_ON_ERROR));
     }

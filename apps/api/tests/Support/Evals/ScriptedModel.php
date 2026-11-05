@@ -37,12 +37,6 @@ final class ScriptedModel
         return Reply::withText(json_encode(['finished' => $message === '', 'message' => $message], JSON_THROW_ON_ERROR));
     }
 
-    /** Věta o změnách, jak ji vrátí tah `tradesman` (#461). */
-    public static function sentence(string $sentence): Reply
-    {
-        return Reply::withText(json_encode(['sentence' => $sentence], JSON_THROW_ON_ERROR | JSON_UNESCAPED_UNICODE));
-    }
-
     public static function verdict(string $verdict, string $reason = 'Podle rozhovoru.'): Reply
     {
         return Reply::withText(json_encode(['verdict' => $verdict, 'reason' => $reason], JSON_THROW_ON_ERROR));

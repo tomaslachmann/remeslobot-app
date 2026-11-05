@@ -6,6 +6,7 @@ use App\Domain\Ai\ModelFailed;
 use App\Domain\Ai\Thinking;
 use App\Domain\Assistant\Modes\Tradesman\Changes\ChangeSentencePreparation;
 use App\Domain\Assistant\Modes\Tradesman\Changes\PrepareChangeSentence;
+use App\Domain\Conversation\Changes\ChangesSinceSeen;
 use Illuminate\Support\Facades\Queue;
 use Illuminate\Testing\TestResponse;
 use Tests\Support\BusinessRegister\CompanyDetailsApi;
@@ -81,7 +82,8 @@ it('tah skládá větu nad seznamem změn: věci se vším, co řemeslník vidí
 
     [$prompt] = ChangeSentences::prompts($this->model);
     $data = ChangeSentences::data($prompt);
-    expect($data)->toMatchArray(['today' => '2026-11-09', 'today_weekday' => 'pondělí', 'seen_on' => '2026-11-09', 'changes_total' => 3, 'waiting_total' => 1])
+    expect($data)->toMatchArray(['today' => '2026-11-09', 'today_weekday' => 'pondělí', 'seen_at' => '2026-11-09T09:15:00+01:00', 'seen_weekday' => 'pondělí', 'changes_total' => 3, 'waiting_total' => 1])
+        ->and($data)->not->toHaveKey('now')
         ->and(array_column($data['changes'], 'author'))->toBe(['assistant', 'assistant', 'assistant'])
         ->and($data['changes'][0]['text'])->toBe('Novák zaplatil fakturu za koupelnu.')
         ->and($data['changes'][1]['block'])->toEqual(Conversations::block())
@@ -89,6 +91,25 @@ it('tah skládá větu nad seznamem změn: věci se vším, co řemeslník vidí
         ->and($data['waiting'])->toHaveCount(1)
         ->and($data['waiting'][0]['payload']['text'])->toBe('Mám Novákové napsat, že přijdeš v pátek?')
         ->and(Proposals::load(Firmy::find($this->company), $question)->status->value)->toBe('pending');
+});
+
+it('model dostane nejvýš 15 posledních věcí a 10 posledních čekajících návrhů, počty jsou celé', function () {
+    $company = Firmy::find($this->company);
+    Conversations::assistantTexts($company, $this->userId, ChangesSinceSeen::LISTED + 2);
+    foreach (range(1, ChangesSinceSeen::LISTED_WAITING + 2) as $i) {
+        Proposals::question($company, Proposals::room($company, '+4207770001'.str_pad((string) $i, 2, '0', STR_PAD_LEFT)));
+    }
+    $this->model->push(ChangeSentences::reply(CHANGE_TURN_SENTENCE));
+
+    ChangeSentences::prepare($this->company, $this->userId);
+
+    $data = ChangeSentences::data(ChangeSentences::prompts($this->model)[0]);
+    expect(ChangesSinceSeen::LISTED)->toBe(15)
+        ->and($data['changes'])->toHaveCount(15)
+        ->and($data['changes_total'])->toBe(17)
+        ->and($data['changes'][14]['text'])->toBe('Hotovo 17.')
+        ->and($data['waiting'])->toHaveCount(10)
+        ->and($data['waiting_total'])->toBe(12);
 });
 
 it('věta je tah tradesman: jeho systém, instrukce, persona a nastavení modelu, žádné nástroje', function () {
@@ -126,18 +147,48 @@ it('zastaralou větu z tahu neukáže: po nové věci, posunu Minule i druhý de
     expect(sentenceDayPage($this)['changes']['sentence'])->toBe($sentence);
 })->with([
     'nová věc' => [fn ($test) => Conversations::assistantText(Firmy::find($test->company), $test->userId), 'Od minula se staly 4 věci, 1 čeká na tebe.'],
+    'čas Minule při stejném záznamu' => [function ($test) {
+        $test->travelTo('2026-11-09 11:00:00');
+        sentenceSeenUpTo($test, 1)->assertOk();
+    }, CHANGE_CODE_SENTENCE],
     'posun Minule' => [fn ($test) => sentenceSeenUpTo($test, 3)->assertOk(), 'Od minula se stala 1 věc, 1 čeká na tebe.'],
     'jiný čekající návrh' => [fn ($test) => Proposals::question(Firmy::find($test->company), Proposals::room(Firmy::find($test->company))), 'Od minula se staly 3 věci, 2 čekají na tebe.'],
     'druhý den' => [fn ($test) => $test->travelTo('2026-11-10 07:00:00'), 'Od včera se staly 3 věci, 1 čeká na tebe.'],
 ]);
 
-it('když tah selže nebo větu nevrátí, řemeslník dostane větu z kódu a nic se neuloží', function (Closure $reply) {
+it('otisk hlídá, které návrhy čekají: jiný návrh místo vyřízeného při stejném počtu větu zastará', function () {
+    threeThingsSinceSeen($this);
+    $company = Firmy::find($this->company);
+    $answered = Proposals::question($company, Proposals::room($company));
+    $this->model->push(ChangeSentences::reply(CHANGE_TURN_SENTENCE));
+    ChangeSentences::prepare($this->company, $this->userId);
+    expect(sentenceDayPage($this)['changes']['sentence'])->toBe(CHANGE_TURN_SENTENCE);
+
+    expect(Proposals::answer($company, $this->userId, $answered, ['option' => 'zítra'])->ok())->toBeTrue();
+    Proposals::question($company, Proposals::room($company, '+420777000111'));
+
+    expect(sentenceDayPage($this)['changes'])->toMatchArray(['things' => 3, 'waiting' => 2, 'sentence' => 'Od minula se staly 3 věci, 2 čekají na tebe.']);
+});
+
+it('věc, která přibude během volání modelu, větu zastará: uloží se otisk změn, nad kterými vznikla', function () {
+    threeThingsSinceSeen($this);
+    $this->model->push(function () {
+        Conversations::assistantText(Firmy::find($this->company), $this->userId, 'Horák poslal fotky.');
+
+        return ChangeSentences::reply(CHANGE_TURN_SENTENCE);
+    });
+
+    expect(ChangeSentences::prepare($this->company, $this->userId))->toBe(CHANGE_TURN_SENTENCE)
+        ->and(sentenceDayPage($this)['changes']['sentence'])->toBe('Od minula se staly 4 věci, 1 čeká na tebe.');
+});
+
+it('když tah selže nebo větu nevrátí, řemeslník dostane větu z kódu a žádná věta se neuloží', function (Closure $reply) {
     threeThingsSinceSeen($this);
     $this->model->push($reply);
 
     expect(ChangeSentences::prepare($this->company, $this->userId))->toBeNull()
         ->and(sentenceDayPage($this)['changes']['sentence'])->toBe(CHANGE_CODE_SENTENCE)
-        ->and(ChangeSentences::visible($this->company, $this->userId))->toBe(0);
+        ->and(ChangeSentences::kept($this->company, $this->userId))->toBeNull();
 })->with([
     'selhání modelu' => [fn () => throw ModelFailed::because('Poskytovatel neodpovídá.')],
     'prázdná věta' => [fn () => ChangeSentences::reply('  ')],
@@ -178,7 +229,7 @@ it('bez věcí od Minule a při úplném startu mluví věta z kódu a model se 
     'úplný start' => [fn () => null, 'Mám něco udělat?'],
 ]);
 
-it('denní strop: nad 20 vět z tahu za den firmy se model nevolá, další den zase ano', function () {
+it('denní strop: nad 20 pokusů za den firmy se model nevolá, další den zase ano', function () {
     $company = Firmy::find($this->company);
     for ($i = 1; $i <= ChangeSentencePreparation::DAILY_LIMIT; $i++) {
         Conversations::assistantText($company, $this->userId, "Hotovo {$i}.");
@@ -197,6 +248,19 @@ it('denní strop: nad 20 vět z tahu za den firmy se model nevolá, další den 
     Conversations::assistantText($company, $this->userId);
     $this->model->push(ChangeSentences::reply('Dnes: hotovo dvakrát.'));
     expect(ChangeSentences::prepare($this->company, $this->userId))->toBe('Dnes: hotovo dvakrát.');
+});
+
+it('do denního stropu se počítá každý pokus: selhání ani nepoužitelná odpověď strop neobejdou', function () {
+    $company = Firmy::find($this->company);
+    for ($i = 1; $i <= ChangeSentencePreparation::DAILY_LIMIT; $i++) {
+        Conversations::assistantText($company, $this->userId, "Hotovo {$i}.");
+        $this->model->push($i % 2 === 0 ? fn () => throw ModelFailed::because('Poskytovatel neodpovídá.') : ChangeSentences::reply(str_repeat('Novák zaplatil. ', 20)));
+        expect(ChangeSentences::prepare($this->company, $this->userId))->toBeNull();
+    }
+    Conversations::assistantText($company, $this->userId);
+
+    expect(ChangeSentences::prepare($this->company, $this->userId))->toBeNull()
+        ->and(ChangeSentences::prompts($this->model))->toHaveCount(ChangeSentencePreparation::DAILY_LIMIT);
 });
 
 it('pro tytéž změny se věta skládá jednou', function () {

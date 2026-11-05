@@ -16,12 +16,12 @@ use Illuminate\Support\Facades\Log;
  * Připraví větu o změnách předem (#461): nad aktuálními změnami od Minule ji složí tah `tradesman`
  * ({@see ChangeSentenceWriter}) a uloží s otiskem změn, aby ji `GET …/conversation/day` vrátil
  * hned, bez čekání na model. Model se nevolá, když věta z tahu není potřeba (nic se nestalo,
- * úplný start), když pro tytéž změny už je, ani nad denním stropem. Selhání modelu nic nerozbije:
+ * úplný start), když pro tytéž změny už je, ani nad denním stropem pokusů. Selhání modelu nic nerozbije:
  * řemeslník dostane větu z kódu.
  */
 final readonly class ChangeSentencePreparation
 {
-    /** Nejvýš tolik vět z tahu na rozhovor a den firmy (moje rozhodnutí, #461: kód hlídá peníze). */
+    /** Nejvýš tolik pokusů o větu z tahu na rozhovor a den firmy (moje rozhodnutí, #461: kód hlídá peníze). */
     public const int DAILY_LIMIT = 20;
 
     public function __construct(
@@ -66,8 +66,9 @@ final readonly class ChangeSentencePreparation
         if ($kept !== null) {
             return $kept;
         }
+        // Pokus se počítá před voláním modelu, takže do stropu patří i ten, který selže.
         // TODO(#234): nad rozpočtem firmy na model se věta neskládá, zůstane věta z kódu (ADR 0042).
-        if ($this->prepared->preparedOn($today) >= self::DAILY_LIMIT) {
+        if (! $this->prepared->reserve($today, self::DAILY_LIMIT)) {
             return null;
         }
 

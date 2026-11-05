@@ -27,4 +27,5 @@ outcome:
   change_sentence:
     - Věta jmenuje Janu Novákovou.
     - Věta jmenuje Karla Horáka.
-    - Věta uvádí aspoň jeden konkrétní čas nebo datum z odpovědí asistenta.
+    - Věta neříká jen počet změn, ale co se stalo.
+    - Věta nemluví o celém dni ani o včerejšku (žádné „od rána“ ani „od včera“), protože řemeslník rozhovor viděl dnes před chvílí (`seen_at`); může říct „mezitím“ nebo hodinu.

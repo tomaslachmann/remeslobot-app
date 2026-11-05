@@ -3,6 +3,7 @@
 namespace App\Domain\Conversation\Changes\Prepared;
 
 use App\Domain\Conversation\Actions\KeepChangeSentence;
+use App\Domain\Conversation\Actions\ReserveChangeSentence;
 use App\Support\Tenancy\BelongsToCompany;
 use App\Support\Tenancy\BelongsToUser;
 use Carbon\CarbonImmutable;
@@ -11,17 +12,18 @@ use Illuminate\Database\Eloquent\Model;
 
 /**
  * Věta o změnách připravená předem (#461) pro rozhovor uživatele: text, otisk změn, nad kterými
- * vznikla, a kolik vět vzniklo v den firmy `prepared_on`. Mění ji jen {@see KeepChangeSentence};
- * čte se v kontextu firmy i uživatele. Není to záznam rozhovoru, a tedy ani věc.
+ * vznikla, a kolik pokusů o větu bylo v den firmy `attempted_on`. Mění ji jen
+ * {@see ReserveChangeSentence} a {@see KeepChangeSentence}; čte se v kontextu firmy i uživatele.
+ * Není to záznam rozhovoru, a tedy ani věc.
  *
  * @property string $id
  * @property string $company_id
  * @property string $user_id
- * @property string $fingerprint
- * @property string $sentence
- * @property string $prepared_on
- * @property int $prepared_count
- * @property CarbonImmutable $prepared_at
+ * @property string|null $fingerprint
+ * @property string|null $sentence
+ * @property CarbonImmutable|null $prepared_at
+ * @property string $attempted_on
+ * @property int $attempts
  */
 final class PreparedSentence extends Model
 {
@@ -39,7 +41,7 @@ final class PreparedSentence extends Model
     protected function casts(): array
     {
         return [
-            'prepared_count' => 'integer',
+            'attempts' => 'integer',
             'prepared_at' => 'immutable_datetime',
         ];
     }

@@ -4,53 +4,41 @@ namespace App\Domain\Conversation\Actions;
 
 use App\Domain\Actions\Action;
 use App\Domain\Actions\ActionContext;
-use App\Domain\Actions\ActorKind;
 use App\Domain\Actions\Rejection;
 use App\Domain\Actions\Risk\CustomerNever\CustomerNever;
 use App\Domain\Actions\Risk\Free\Free;
-use App\Domain\Conversation\Changes\Prepared\PreparedSentence;
+use App\Domain\Conversation\Changes\Prepared\LockedSentence;
 use App\Domain\Conversation\Changes\Prepared\PreparedSentences;
-use App\Support\Database\TransactionLock;
-use App\Support\Tenancy\UserContext;
-use LogicException;
 
 /**
- * Uloží větu o změnách, kterou tah `tradesman` připravil předem (#461), pro rozhovor uživatele:
- * nahradí předchozí a připočte ji k vět dne firmy `$preparedOn` (denní strop volání modelu).
- * Volá ho {@see PreparedSentences}. Píše jen systém (příprava na pozadí), nikdy řemeslník ani
- * zákazník.
+ * Uloží větu o změnách, kterou tah `tradesman` připravil předem (#461), pro rozhovor uživatele
+ * s otiskem změn, nad kterými vznikla; nahradí předchozí. Pokus musí být zarezervovaný
+ * ({@see ReserveChangeSentence}). Volá ho {@see PreparedSentences}; píše jen systém.
+ *
+ * Text věty jmenuje lidi, a proto je soukromá vlastnost: do vstupu příkazu
+ * (`action_invocations.input`, jen veřejné vlastnosti) se nedostane a výmaz člověka ho tam
+ * nemusí redigovat (ADR 0040).
  *
  * Třída rizika: zápis bez dopadu ven (`Free`); strana zákazníka do rozhovoru řemeslníka nesahá
  * nikdy (`CustomerNever`).
  */
 final readonly class KeepChangeSentence implements Action, CustomerNever, Free
 {
-    private const string LOCK_SCOPE = 'conversation_change_sentence';
-
     public function __construct(
         public string $userId,
         public string $fingerprint,
-        public string $sentence,
-        public string $preparedOn,
+        private string $sentence,
     ) {}
 
     /** @throws Rejection */
     public function handle(ActionContext $context): array
     {
-        $userId = strtolower($this->userId);
-        if (UserContext::current() !== $userId) {
-            throw new LogicException('Věta o změnách se zapisuje jen v UserContext vlastníka rozhovoru (RLS company_user_owner).');
+        $row = LockedSentence::of($context, $this->userId);
+        if (! $row->exists) {
+            throw new Rejection('not_reserved', 'Větu o změnách lze uložit jen po zarezervovaném pokusu.');
         }
-        if ($context->actor->kind !== ActorKind::System) {
-            throw new Rejection('not_system', 'Větu o změnách připravuje jen systém.');
-        }
+        $row->fill(['fingerprint' => $this->fingerprint, 'sentence' => $this->sentence, 'prepared_at' => now()])->save();
 
-        TransactionLock::acquire(self::LOCK_SCOPE, strtolower($context->companyId()).":{$userId}");
-        $kept = PreparedSentence::query()->where('user_id', $userId)->first() ?? new PreparedSentence(['user_id' => $userId]);
-        $kept->prepared_count = $kept->exists && $kept->prepared_on === $this->preparedOn ? $kept->prepared_count + 1 : 1;
-        $kept->fill(['fingerprint' => $this->fingerprint, 'sentence' => $this->sentence, 'prepared_on' => $this->preparedOn, 'prepared_at' => now()]);
-        $kept->save();
-
-        return ['prepared_count' => $kept->prepared_count];
+        return [];
     }
 }

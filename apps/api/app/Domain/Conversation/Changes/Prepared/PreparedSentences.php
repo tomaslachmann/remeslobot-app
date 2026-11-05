@@ -6,6 +6,7 @@ use App\Domain\Actions\Actions;
 use App\Domain\Actions\Actor;
 use App\Domain\Actions\Result;
 use App\Domain\Conversation\Actions\KeepChangeSentence;
+use App\Domain\Conversation\Actions\ReserveChangeSentence;
 use App\Domain\Conversation\Changes\ChangesSince;
 use App\Support\Tenancy\CompanyContext;
 use App\Support\Tenancy\UserContext;
@@ -13,7 +14,8 @@ use App\Support\Time\LocalDate;
 
 /**
  * Věty o změnách připravené předem (#461) pro rozhovor uživatele z kontextu: čtení věty, která
- * odpovídá aktuálním změnám, a uložení nové. Zastaralou (jiný otisk změn) nevrátí nikdy.
+ * odpovídá aktuálním změnám, rezervace pokusu pod denním stropem a uložení nové. Zastaralou
+ * (jiný otisk změn) nevrátí nikdy. Píše systém firmy z kontextu.
  */
 final readonly class PreparedSentences
 {
@@ -22,30 +24,25 @@ final readonly class PreparedSentences
     /** Věta složená nad týmiž změnami, jak je řemeslník uvidí dne `$today`, nebo `null`. */
     public function matching(ChangesSince $changes, LocalDate $today): ?string
     {
-        $kept = $this->current();
+        $kept = PreparedSentence::query()->where('user_id', UserContext::active())->first();
 
-        return $kept !== null && hash_equals($kept->fingerprint, $changes->fingerprint($today)) ? $kept->sentence : null;
+        return $kept?->fingerprint !== null && hash_equals($kept->fingerprint, $changes->fingerprint($today)) ? $kept->sentence : null;
     }
 
-    /** Kolik vět pro rozhovor vzniklo v den firmy `$today`. */
-    public function preparedOn(LocalDate $today): int
+    /** Zarezervuje pokus o větu v den firmy `$today`; `false` nad denním stropem `$limit`. */
+    public function reserve(LocalDate $today, int $limit): bool
     {
-        $kept = $this->current();
-
-        return $kept !== null && $kept->prepared_on === (string) $today ? $kept->prepared_count : 0;
+        return $this->run(new ReserveChangeSentence(UserContext::active(), (string) $today, $limit))->ok();
     }
 
-    /** Uloží větu složenou nad `$changes` v den firmy `$today`; píše systém firmy z kontextu. */
+    /** Uloží větu složenou nad `$changes`, jak je řemeslník uvidí dne `$today`. */
     public function keep(ChangesSince $changes, LocalDate $today, string $sentence): Result
     {
-        return $this->actions->run(
-            Actor::system(CompanyContext::active()),
-            new KeepChangeSentence(UserContext::active(), $changes->fingerprint($today), $sentence, (string) $today),
-        );
+        return $this->run(new KeepChangeSentence(UserContext::active(), $changes->fingerprint($today), $sentence));
     }
 
-    private function current(): ?PreparedSentence
+    private function run(ReserveChangeSentence|KeepChangeSentence $action): Result
     {
-        return PreparedSentence::query()->where('user_id', UserContext::active())->first();
+        return $this->actions->run(Actor::system(CompanyContext::active()), $action);
     }
 }

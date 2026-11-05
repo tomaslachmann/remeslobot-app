@@ -12,7 +12,7 @@ use App\Domain\Ai\OpaqueBlock;
 use App\Domain\Ai\Reply;
 use App\Domain\Ai\StopReason;
 use App\Domain\Ai\Usage;
-use Illuminate\Support\Facades\Log;
+use App\Support\Logging\SafeLog;
 use stdClass;
 
 /**
@@ -145,7 +145,7 @@ final class OpenAiDecoder implements Decoder
     private static function unknown(string $status, mixed $reason): StopReason
     {
         // Nový důvod od poskytovatele nesmí zahodit odpověď, která přišla.
-        Log::warning('OpenAI vrátil neznámý důvod konce odpovědi.', ['status' => $status, 'reason' => $reason]);
+        SafeLog::warning('OpenAI vrátil neznámý důvod konce odpovědi.', ['status' => $status, 'reason' => $reason]);
 
         return StopReason::Unknown;
     }

@@ -4,6 +4,7 @@ namespace Tests\Support\Evals;
 
 use Closure;
 use Illuminate\Support\Facades\DB;
+use Tests\Support\Evals\TestDirectories;
 
 /**
  * Společná příprava testů `evals:run`: vlastní složka reportů a testovací databáze jako
@@ -16,7 +17,7 @@ final class EvalRuns
     /** Nastaví složku reportů a databázi evalu; vrátí složku reportů (test ji na konci smaže). */
     public static function prepare(): string
     {
-        $reports = storage_path('framework/testing/evals-'.uniqid());
+        $reports = TestDirectories::unique('eval-cases');
         config(['ai.evals.reports' => $reports, 'ai.evals.database' => DB::scalar('select current_database()')]);
 
         return $reports;

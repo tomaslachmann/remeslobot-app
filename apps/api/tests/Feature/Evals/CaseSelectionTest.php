@@ -5,6 +5,7 @@ use App\Domain\Ai\Reply;
 use App\Domain\Ai\Usage;
 use Illuminate\Support\Facades\File;
 use Tests\Support\Evals\EvalRuns;
+use Tests\Support\Evals\TestDirectories;
 
 /*
  * Výběr případů přes `evals:run --case` s fake modelem (ruční běh `evals.yml` se vstupem `cases`).
@@ -14,7 +15,7 @@ use Tests\Support\Evals\EvalRuns;
 
 beforeEach(function () {
     $this->reports = EvalRuns::prepare();
-    $this->cases = storage_path('framework/testing/cases-'.uniqid());
+    $this->cases = TestDirectories::unique('eval-cases');
     config(['ai.model' => 'claude-haiku-5-5']);
     File::ensureDirectoryExists($this->cases);
     foreach (['a', 'b', 'c'] as $id) {

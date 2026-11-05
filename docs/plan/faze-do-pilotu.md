@@ -4,7 +4,7 @@
 >
 > Zakladatel 5. 11. 2026, doslova: „je to lehce demotivujici ta nemoznost nic vyzkouset atd, myslim si, ze treba co tyden faze je idealni, at mame neco funkcniho vzdy na konci tydne presne definovane atd a muzeme otestovat tu fazi, jestli opravdu funguje jak ma a odladit ji vzdy, at uz evaly, chyby v logice atd. a mozna by nebylo spatne i vyuzit github projects v tom repu“.
 >
-> Rozdělení do fází, pořadí a odhady jsou návrh manažera (Fable, 5. 11. 2026), ne rozhodnutí zakladatele. Co zakladatel rozhodl, je citované doslova; co plán potřebuje rozhodnout, je v oddílu „Otevřené otázky“.
+> Rozdělení do fází, pořadí a odhady navrhl manažer (Fable, 5. 11. 2026) a zakladatel plán přijal jako základ („Beru (Recommended)“, 5. 11. 2026). Co zakladatel rozhodl, je citované doslova; co plán ještě potřebuje rozhodnout, je v oddílu „Otevřené otázky“.
 
 ## Stav k 5. 11. 2026: co jde vyzkoušet a co ne
 
@@ -35,7 +35,7 @@ Z toho plyne pravidlo celého plánu: **nejdřív svislý řez od telefonu k mod
 3. **Server:** VPS až po novém roce (#329) → vše „doopravdy“ (SMS, e-mail, telefon, telefon v ruce mimo simulátor) je až od fáze 10.
 4. **Nativní plochy:** Apple Developer účet, APNs, Firebase, skutečný iPhone a Android (#20, #245) → oznámení na zamčené obrazovce (fáze 6) a Face ID (fáze 8).
 
-Když se kterýkoli řetězec zpozdí o víc než dva týdny, datum pilotu drží jen škrtem. Co by se škrtalo, musí rozhodnout zakladatel (viz Otevřené otázky, bod 3); plán sám nic nevypouští („MY NIC NEVYPOUŠTÍME, JEN nedělame rovnou teď“, 2. 11. 2026).
+Když se kterýkoli řetězec zpozdí o víc než dva týdny, datum pilotu drží jen škrtem. Co by se škrtalo, musí rozhodnout zakladatel (viz Otevřené otázky, bod 1); plán sám nic nevypouští („MY NIC NEVYPOUŠTÍME, JEN nedělame rovnou teď“, 2. 11. 2026).
 
 ## Jedna pravda: GitHub Project, ne Milestones
 
@@ -43,7 +43,7 @@ Fáze jsou jen v GitHub Projectu č. 2: pole `Fáze` (výběr, 19 hodnot s datem
 
 ## Rozpočet na model
 
-Do 21. 11. 2026 je 100 € (počítáno 105 USD), utraceno 10,43 USD. Fáze 1 a 2 ho využijí: evaly tahu řemeslníka a zákazníka jsou v řádu dolarů, srovnání modelů nad 200 vstupy (#333) 20–40 USD, když zakladatel vstupy dodá do 17. 11. Po 21. 11. rozpočet rozhodnutý není; plán od fáze 3 počítá s odhadem 5–15 USD týdně na evaly a od fáze 11 navíc s minutami Telnyxu a přepisu (odhad 10–20 € za fázi). Bez rozhodnutí se od fáze 3 odladění se skutečným modelem zastaví.
+Do 21. 11. 2026 je 100 € (počítáno 105 USD), utraceno 10,43 USD. Fáze 1 a 2 ho využijí: evaly tahu řemeslníka a zákazníka jsou v řádu dolarů, srovnání modelů nad 200 vstupy (#333) 20–40 USD, když zakladatel vstupy dodá do 17. 11. Po 21. 11. platí rozhodnutí zakladatele z 5. 11. 2026: „40–60 € měsíčně (Recommended)“. Plán od fáze 3 počítá s odhadem 5–15 USD týdně na evaly a od fáze 11 navíc s minutami Telnyxu a přepisu (odhad 10–20 € za fázi); útrata se dál píše do deníku.
 
 ## Ruční kroky zakladatele v příštích dvou týdnech
 
@@ -55,19 +55,19 @@ Do 21. 11. 2026 je 100 € (počítáno 105 USD), utraceno 10,43 USD. Fáze 1 a 
 | 13. 11. | Projít scénář fáze 1 v simulátoru a zapsat, co nesedí | fáze 1 |
 | 14. 11. | Začít nahrávat 30–60 min řeči ze stavby (čísla, jména, hluk); dokončit do 27. 11. | #109 |
 | 17. 11. | 200 reálných vstupů pro srovnání modelů, jinak rozpočet propadne 21. 11. | #333 |
-| 17. 11. | Rozhodnout rozpočet na API po 21. 11. (otázka 1) | – |
 | 20. 11. | Domluvit účetní na kontrolu výpočtů (práce sama až do 9. 1.) | #487 |
 | 20. 11. | Projít scénář fáze 2: zákazník ze simulátoru, potvrzení termínu | fáze 2 |
 
 ## Otevřené otázky (k položení výběrem)
 
-1. **Rozpočet na API po 21. 11.** Doporučení: 40–60 € měsíčně na evaly a od února navíc telefonní minuty; útrata se dál píše do deníku.
-2. **Pilot jen na iPhonu, nebo i Android od prvního dne?** Definice hotovo chce obojí na skutečném zařízení; Android handler push (#247), trvalá notifikace (#328) a Android kalendář ovlivní fáze 6, 16 a 18. Doporučení: iPhone první, Android ověřit v generálce (fáze 18), pokud má tchán a jeho síť iPhony; jinak Android držet rovnocenně.
-3. **Co padá, když se některý řetězec zpozdí.** Kandidáti v pořadí doporučení: Apple kalendář (#312, #497, #498; zakladatel 5. 11.: „do pilotu, až nakonec“), noční konsolidace paměti (#114, „až nakonec“), kontaktní osoba zakázky (#137, „až nakonec“), nahraná data Bedrock a Azure (#129), adaptér poskytovatele plateb (#322) a minuty v tarifu (#321), když pilot fakturuje ručně (spec #1, příběh 156).
-4. **Apple Developer Program a Firebase.** Bez nich není push, Live Activity, Face ID na zařízení ani TestFlight. Doporučení: založit do 5. 12. (fáze 6).
-5. **Jak dostat aplikaci na iPhone tchána:** TestFlight (potřebuje Apple Developer a App Store Connect) nebo dev build z Xcode. Doporučení: TestFlight od fáze 10 (server), první interní build ve fázi 6.
-6. **Tabulky testů, které čekají na schválení** (`needs-info`): #502, #515, #525, #526, #433, #163 (texty), #250–#254 (do výsledku spiku #18). Doporučení: manažerský agent připraví dávku výběrem vždy dva týdny před fází, kde ticket je.
-7. **E-mail při registraci telefonem (#210)** a **„Pošli ráno“ (#465)**: drobná rozhodnutí před fází 3.
+Rozhodnuto 5. 11. 2026: rozpočet na API po 21. 11. „40–60 € měsíčně (Recommended)“; telefony pro pilot „iPhone, Android v generálce (Recommended)“; Apple Developer Program a Firebase „Založím do 5. 12. (Recommended)“.
+
+Zbývá:
+
+1. **Co padá, když se některý řetězec zpozdí.** Kandidáti v pořadí doporučení: Apple kalendář (#312, #497, #498; zakladatel 5. 11.: „do pilotu, až nakonec“), noční konsolidace paměti (#114, „až nakonec“), kontaktní osoba zakázky (#137, „až nakonec“), nahraná data Bedrock a Azure (#129), adaptér poskytovatele plateb (#322) a minuty v tarifu (#321), když pilot fakturuje ručně (spec #1, příběh 156).
+2. **Jak dostat aplikaci na iPhone tchána:** TestFlight (potřebuje Apple Developer a App Store Connect) nebo dev build z Xcode. Doporučení: TestFlight od fáze 10 (server), první interní build ve fázi 6.
+3. **Tabulky testů, které čekají na schválení** (`needs-info`): #502, #515, #525, #526, #433, #163 (texty), #250–#254 (do výsledku spiku #18). Doporučení: manažerský agent připraví dávku výběrem vždy dva týdny před fází, kde ticket je.
+4. **E-mail při registraci telefonem (#210)** a **„Pošli ráno“ (#465)**: drobná rozhodnutí před fází 3.
 
 ---
 
@@ -146,7 +146,7 @@ Do 21. 11. 2026 je 100 € (počítáno 105 USD), utraceno 10,43 USD. Fáze 1 a 
 
 **Ručně zakladatel:** Apple Developer, APNs klíč, Firebase (do 5. 12.); iPhone a Android s dev buildem; projít #20 podle researche 04 a zapsat, co nejde a jaká je záloha; Google OAuth klient pro #32.
 
-**Hotovo když:** potvrzení termínu projde z oznámení bez otevření aplikace na skutečném iPhonu (Android podle otázky 2).
+**Hotovo když:** potvrzení termínu projde z oznámení bez otevření aplikace na skutečném iPhonu; Android až v generálce (rozhodnutí 5. 11. 2026).
 
 ## Fáze 7 · Diktát: faktura vzniká při řeči · do 8. 1. 2027 (přes Vánoce)
 
@@ -180,7 +180,7 @@ Do 21. 11. 2026 je 100 € (počítáno 105 USD), utraceno 10,43 USD. Fáze 1 a 
 
 **Odladění:** eval „dokončeno bez dokladu → návrh faktury“ (#281) a reklamace (#64) na Haiku (do 3 USD). Chyby v logice čekáme u stupňů upomínek v čase firmy a u rozsahu povolení (zákazník, všichni).
 
-**Ručně zakladatel:** schválit mock tlačítka Potvrdit ve Storybooku (#489) a tabulku testů #515; rozhodnout otázku 3 (co padá), pokud některý řetězec vázne.
+**Ručně zakladatel:** schválit mock tlačítka Potvrdit ve Storybooku (#489) a tabulku testů #515; rozhodnout otázku 1 (co padá), pokud některý řetězec vázne.
 
 **Hotovo když:** smyčka B je celá: řeč → faktura → platba → upomínka → samostatnost.
 
@@ -282,7 +282,7 @@ Do 21. 11. 2026 je 100 € (počítáno 105 USD), utraceno 10,43 USD. Fáze 1 a 
 
 ## Fáze 18 · Generálka pilotu · do 26. 3. 2027
 
-**Co si vyzkoušíš:** Celý týden používáš Báru jako řemeslník, s tchánem jako zákazníkem: výloha, SMS, hovor, faktura, platba, večerní uzávěrka. S velkým písmem a čtečkou. Na Androidu totéž (podle otázky 2). Simulace 90 dní s nahraným modelem říká, kolik oznámení by Bára poslala. Záloha serveru se obnoví.
+**Co si vyzkoušíš:** Celý týden používáš Báru jako řemeslník, s tchánem jako zákazníkem: výloha, SMS, hovor, faktura, platba, večerní uzávěrka. S velkým písmem a čtečkou. Na Androidu totéž. Simulace 90 dní s nahraným modelem říká, kolik oznámení by Bára poslala. Záloha serveru se obnoví.
 
 **Tickety:** #83 chybové stavy, #86 velké písmo a čtečka, #249 simulace ticha a gate, #114 noční konsolidace („až nakonec“), #137 kontaktní osoba („až nakonec“). Souhrnné: #198. Zbytek týdne jen opravy.
 

@@ -464,7 +464,7 @@ _Kód_: Proposal (typy `notice`, `question`, `approval`)
 _Avoid_: koncept, úkol, notifikace
 
 **Odložený příkaz**:
-To, co se provede, až řemeslník schválení odsouhlasí (třeba odeslání odpovědi zákazníkovi). Provede ho kód, ne parťák; za koho (parťák, řemeslník, nebo uživatel, který souhlasil) a do čích dat, určí příkaz sám. Příkaz, který mění peníze nebo nejde vrátit, vyžaduje podpis zařízení vždy.
+To, co se provede, až řemeslník schválení odsouhlasí (třeba odeslání odpovědi zákazníkovi). Provede ho kód, ne parťák; za koho (parťák, řemeslník, nebo uživatel, který souhlasil) a do čích dat, určí příkaz sám. Příkaz, který mění peníze nebo nejde vrátit, vyžaduje podpis zařízení. Výjimka: když ho po povolení oblasti peníze provede parťák sám, podpis nahradí povolení, ale jen u příkazů, které to výslovně dovolují (třeba vystavení faktury); sleva a dobropis podpis vyžadují vždy.
 _Kód_: DeferredCommand
 _Avoid_: akce, úkol
 

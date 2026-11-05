@@ -3,7 +3,7 @@
 namespace App\Domain\Actions;
 
 /**
- * Ověří podpis zařízení aktéra nad {@see RequiresSignature::signedMessage()} (#50).
+ * Ověří podpis zařízení aktéra nad {@see RequiresSignature::signedMessage()} (#275).
  */
 interface SignatureVerifier
 {

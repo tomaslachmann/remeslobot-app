@@ -13,7 +13,7 @@ use Illuminate\Http\Resources\Json\JsonResource;
  * (`type`); větu k zobrazení z něj skládá aplikace. `answer_options` jsou odpovědi, které jde
  * poslat přesně tak, jak jsou; `free_text_field` je pole odpovědi vlastními slovy (`null` = jen
  * volby). `requires_signature`: souhlas musí podepsat zařízení a tento endpoint ho bez podpisu
- * odmítne (`signature_required`, #50). `cancel_offered` je schválení, ke kterému parťák po lhůtě
+ * odmítne (`signature_required`, #275). `cancel_offered` je schválení, ke kterému parťák po lhůtě
  * nabídl zrušení; odpovědět na ně jde dál.
  *
  * @property OpenProposal $resource

@@ -102,9 +102,9 @@ final class RunEvalsCommand extends Command
      */
     private function selectedCases(): array
     {
-        /** @var list<string> $values */
+        /** @var list<string|null> $values `--case` bez hodnoty dá `null` */
         $values = $this->option('case');
-        $ids = array_map(trim(...), array_merge(...array_map(fn (string $value) => explode(',', $value), $values)));
+        $ids = array_map(trim(...), array_merge(...array_map(fn (?string $value) => explode(',', (string) $value), $values)));
 
         return in_array('', $ids, true)
             ? throw new InvalidArgumentException('`--case` obsahuje prázdné id.')

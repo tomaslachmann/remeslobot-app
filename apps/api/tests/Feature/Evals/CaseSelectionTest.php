@@ -63,6 +63,15 @@ it('jedna hodnota nese víc případů oddělených čárkou, tak jak ji předá
     's mezerami' => [' a , c '],
 ]);
 
+it('případ vybraný dvakrát běží a platí se jednou', function () {
+    $this->artisan('evals:run', ['--path' => $this->cases, '--case' => ['a,a']])->assertSuccessful();
+
+    $report = EvalRuns::report($this->reports);
+    expect($this->model->remaining())->toBe(2)
+        ->and(reportedCases($report))->toBe(['a'])
+        ->and($report['spent_microusd'])->toBe(200);
+});
+
 it('bez výběru běží všechny případy', function () {
     $this->artisan('evals:run', ['--path' => $this->cases])->assertSuccessful();
 
@@ -85,7 +94,7 @@ it('neznámý případ odmítne dřív, než zavolá model, i vedle známého', 
 ]);
 
 // Překlep ve výběru nesmí pustit celou placenou sadu; všechny případy znamená výběr úplně vynechat.
-it('prázdné id ve výběru odmítne dřív, než zavolá model', function (string $value) {
+it('prázdné id ve výběru odmítne dřív, než zavolá model', function (?string $value) {
     $this->artisan('evals:run', ['--path' => $this->cases, '--case' => [$value]])
         ->expectsOutputToContain('`--case` obsahuje prázdné id')
         ->assertFailed();
@@ -93,6 +102,7 @@ it('prázdné id ve výběru odmítne dřív, než zavolá model', function (str
     expect($this->model->remaining())->toBe(3)
         ->and(File::exists($this->reports))->toBeFalse();
 })->with([
+    'volba bez hodnoty' => [null],
     'prázdná hodnota' => [''],
     'jen mezera' => [' '],
     'jen čárka' => [','],

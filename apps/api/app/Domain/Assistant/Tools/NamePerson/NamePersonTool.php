@@ -56,7 +56,7 @@ final readonly class NamePersonTool implements TurnTool
             'properties' => [
                 'name' => ['type' => 'string', 'maxLength' => 120, 'description' => 'Koho řemeslník myslí: jeho dosavadní jméno v 1. pádě, nebo u člověka bez jména jeho telefon či e-mail.'],
                 'person_id' => ['type' => 'string', 'description' => 'ID člověka z předchozího výsledku s kandidáty.'],
-                'display_name' => ['type' => 'string', 'maxLength' => 120, 'description' => 'Nové celé jméno, jen když ho řemeslník dává nebo mění. Když opravuje jen tvar nebo krátké jméno, vynech ho.'],
+                'display_name' => ['type' => 'string', 'maxLength' => 120, 'description' => 'Nové celé jméno, jen když ho řemeslník dává nebo mění. Krátké jméno, iniciála a pády pak musí být z tohoto nového jména, ne ze starého. Když opravuje jen tvar nebo krátké jméno, vynech ho.'],
                 ...NameForms::schemaProperties(),
             ],
             'required' => ['name', ...array_keys(NameForms::schemaProperties())],

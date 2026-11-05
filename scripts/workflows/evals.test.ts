@@ -38,7 +38,7 @@ function resolved(env: Env | undefined, inputs: Env): Env {
     if (name === undefined) throw new Error(`Neznámý výraz: ${expression}`);
     return inputs[name] || (fallback ?? '');
   };
-  return Object.fromEntries(Object.entries(env ?? {}).map(([key, text]) => [key, text.replace(EXPRESSION, value)]));
+  return Object.fromEntries(Object.entries(env ?? {}).map(([key, text]) => [key, String(text).replace(EXPRESSION, value)]));
 }
 
 // Argumenty `php` z kroku eval sady při ručním běhu se vstupem `cases`.

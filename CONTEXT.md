@@ -26,7 +26,7 @@ _Kód_: Owner
 _Avoid_: admin, majitel
 
 **Člen**:
-Role pracovníka s vlastním přihlášením. Vidí jen zakázky, ke kterým je přiřazený, a nevidí finance.
+Role pracovníka s vlastním přihlášením. Vidí jen zakázky, ke kterým je přiřazený, a nevidí finance. Výjimkou je zatím ceník a ceny v diktátu, viz #523.
 _Kód_: Member
 _Avoid_: zaměstnanec, technik, uživatel, pomocník
 
@@ -366,7 +366,7 @@ Jak se u položky zachází s DPH: běžně sazbou, přenesená daňová povinno
 _Kód_: VatMode (`standard`, `reverse_charge_92e`, `exempt`, `non_payer`)
 
 **Základ ceny**:
-Jestli ceny položek dokladu jsou bez DPH (výpočet zdola), nebo s DPH (výpočet shora podle § 37 ZDPH). Cena s DPH se při zadání nepřevádí na cenu bez DPH.
+Jestli ceny položek dokladu jsou bez DPH (výpočet zdola), nebo s DPH (výpočet shora podle § 37 ZDPH). Cena s DPH se při zadání nepřevádí na cenu bez DPH. Jeden základ ceny má i firma pro svůj ceník; položka ceníku vlastní nemá.
 _Kód_: PriceBasis (`net`, `gross`)
 
 **Datum plnění**:

@@ -45,7 +45,7 @@ erDiagram
 
 | Tabulka | Klíčové sloupce | Invarianty |
 |---|---|---|
-| `companies` [A] | `slug` (výloha), `ico`, `vat_payer`, `timezone` (IANA), `trade` (obor), `assistant_name`, `assistant_voice`, `mode` (`trial`, `active`, `reduced`) | `slug` unikátní globálně |
+| `companies` [A] | `slug` (výloha), `ico`, `vat_payer`, `price_basis` (`net`, `gross`; jeden na firmu, výchozí `net`, #526), `timezone` (IANA), `trade` (obor), `assistant_name`, `assistant_voice`, `mode` (`trial`, `active`, `reduced`) | `slug` unikátní globálně |
 | `users` | `name` | ostatním členům viditelné jen ID a jméno |
 | `user_identities` | `user_id`, `kind`, `identifier`, `verified_at` | jen vlastník; ověřený identifikátor je unikátní pro druh; neověřený nelze použít k přihlášení |
 | `user_action_invocations` | `user_id`, `actor_kind`, `actor_id`, `command_type`, `input`, `idempotency_key`, `outcome`, `result` | uživatelský záznam, RLS podle vlastníka; idempotence v rámci uživatele |
@@ -270,7 +270,7 @@ erDiagram
 
 | Tabulka | Klíčové sloupce | Invarianty |
 |---|---|---|
-| `price_list_items` [A] | `name`, `unit` (pevný seznam #123; bez `bm`), `unit_price`, `price_basis` (`net`, `gross`), `vat_code`, `state` (`confirmed`, `unconfirmed`), `origin`, `use_count` | parťák zákazníkovi říká jen `confirmed` |
+| `price_list_items` [A] | `name`, `unit` (pevný seznam #123; bez `bm`), `unit_price`, `vat_code`, `state` (`confirmed`, `unconfirmed`), `origin` (`dictation`, `conversation`, `manual`), `use_count` | **UNIQUE `(company_id, name, unit)`** bez ohledu na stav; `0 ≤ unit_price ≤ 2^53 − 1`; základ ceny je `companies.price_basis`; parťák zákazníkovi říká jen `confirmed` |
 | `vat_rates` | `code`, `rate_bp`, `valid_during daterange` | sdílená data; sazba se vybírá podle DUZP |
 | `quotes` [A] | `job_id`, `state` (`draft`, `sent`, `accepted`, `declined`, `expired`) | vícepráce = další `quotes` u zakázky |
 | `quote_revisions` | `revision_no`, `price_basis`, `totals jsonb`, `valid_until`, `sent_at` | neměnná po odeslání; zákazník vidí poslední |

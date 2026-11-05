@@ -12,7 +12,7 @@ fixtures:
     - Josefu Malému říkej v aplikaci prostě Pepa.
 trajectory:
   calls: [name_person]
-  max_calls: 2
+  max_calls: 3
 outcome:
   last_message: {exists: false}
   database:

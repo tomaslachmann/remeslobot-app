@@ -1,10 +1,12 @@
 <?php
 
+use App\Domain\People\Actions\AddPersonIdentifier;
 use App\Domain\People\Actions\CreatePerson;
 use App\Domain\People\Actions\NamePerson;
 use App\Domain\People\Actions\RecordPersonNameForms;
 use App\Domain\People\Identifiers\IdentifierTypes;
 use App\Domain\People\Names\NameForms;
+use App\Domain\People\Person;
 use App\Domain\People\PersonLookup;
 use App\Domain\People\Roles\PersonRole;
 use App\Support\Tenancy\CompanyContext;
@@ -82,6 +84,65 @@ it('tvary na pozadí nepřepíšou opravu řemeslníka větou', function () {
         ->and(People::load($a, $id)['person']->short_name)->toBe('Pepa');
 });
 
+it('tvary na pozadí se k člověku bez jména nevrátí (pozdní odpověď po výmazu #296)', function () {
+    [$a] = Firmy::dve();
+    $id = People::messageFrom($a, '+420 777 123 456');
+
+    $late = People::run($a, new RecordPersonNameForms($id, horakovaForms()));
+
+    expect($late->data['recorded'])->toBeFalse()
+        ->and(People::load($a, $id)['person']->short_name)->toBeNull()
+        ->and(array_column(People::events($a), 'type'))->not->toContain('person.name_forms_recorded');
+});
+
+it('pojmenování zapíše událost tvarů a posune verzi', function () {
+    [$a] = Firmy::dve();
+    $id = People::create($a, 'Jana Horáková', '+420 777 123 456');
+
+    $result = People::run($a, new NamePerson($id, null, horakovaForms()));
+
+    expect($result->data['version'])->toBe(2)
+        ->and(People::load($a, $id)['person']->version)->toBe(2)
+        ->and(array_slice(People::events($a), -1))->toBe([['type' => 'person.name_forms_recorded', 'aggregate_id' => $id, 'payload' => []]]);
+});
+
+it('stejné jméno událost pojmenování znovu nezapíše a mezery kolem jména se neuloží', function () {
+    [$a] = Firmy::dve();
+    $id = People::create($a, 'Jana Horáková', '+420 777 123 456');
+
+    People::run($a, new NamePerson($id, '  Jana Horáková ', horakovaForms()));
+
+    expect(People::load($a, $id)['person']->display_name)->toBe('Jana Horáková')
+        ->and(array_keys(array_column(People::events($a), 'type'), 'person.named'))->toHaveCount(1);
+});
+
+it('výsledek jmenuje starý a nový stav, člověka bez jména identifikátorem', function () {
+    [$a] = Firmy::dve();
+    $id = People::messageFrom($a, '+420 777 123 456');
+
+    $named = People::run($a, new NamePerson($id, 'Jana Horáková', horakovaForms()))->data;
+    $renamed = People::run($a, new NamePerson($id, 'Jana Dvořáková', horakovaForms(['short_name' => 'Dvořáková'])))->data;
+
+    expect([$named['before'], $named['after']])->toBe(['+420 777 123 456', 'Jana Horáková (krátce Horáková)'])
+        ->and([$renamed['before'], $renamed['after']])->toBe(['Jana Horáková (krátce Horáková)', 'Jana Dvořáková (krátce Dvořáková)']);
+});
+
+it('člověk se ukáže identifikátorem, který dostal první, ať je v tabulce kdekoli', function () {
+    [$a] = Firmy::dve();
+    $this->travelTo('2026-11-05 12:00');
+    $phoneLater = People::create($a, null, '+420 777 123 456');
+    $this->travelTo('2026-11-04 12:00');
+    People::run($a, new AddPersonIdentifier($phoneLater, 'email', 'jana@example.cz'));
+    $phoneFirst = People::create($a, null, '+420 777 123 457');
+    $this->travelTo('2026-11-05 12:00');
+    People::run($a, new AddPersonIdentifier($phoneFirst, 'email', 'eva@example.cz'));
+
+    $shown = CompanyContext::run($a->id, fn () => Person::query()->with('identifiers')->findMany([$phoneLater, $phoneFirst])->keyBy('id')->map->shownIdentifier());
+
+    expect($shown[$phoneLater])->toBe('jana@example.cz')
+        ->and($shown[$phoneFirst])->toBe('+420 777 123 457');
+});
+
 it('přejmenování změní jméno i tvary a zapíše událost pojmenování; oprava tvaru jméno nechá', function () {
     [$a] = Firmy::dve();
     $id = People::create($a, 'Jana Horáková', '+420 777 123 456');
@@ -119,8 +180,25 @@ it('tvary mimo tvar akce odmítne a nic nezapíše (invalid_name_forms)', functi
 })->with([
     'prázdný pád' => [['dative' => '  ']],
     'příliš dlouhé' => [['short_name' => str_repeat('a', NameForms::MAX_LENGTH + 1)]],
-    'iniciála není písmeno' => [['initial' => 'Hor']],
+    'iniciála má víc než dva grafémy' => [['initial' => 'Hor']],
+    'iniciála má dva grafémy, ale nevejde se do sloupce' => [['initial' => 'S'.str_repeat("\u{030C}", 17)]],
+    'řídicí znak v krátkém jménu' => [['short_name' => "Horá\nková"]],
 ]);
+
+it('nové jméno s řídicím znakem odmítne a nic nezapíše (invalid_name_forms)', function () {
+    [$a] = Firmy::dve();
+    $id = People::create($a, 'Jana Horáková', '+420 777 123 456');
+
+    $result = People::run($a, new NamePerson($id, "Jana\n Dvořáková", horakovaForms()));
+
+    expect($result->rejectionCode('x'))->toBe('invalid_name_forms')
+        ->and(People::load($a, $id)['person']->display_name)->toBe('Jana Horáková');
+});
+
+it('NUL v hodnotě od modelu není tvar', function () {
+    expect(NameForms::fromModel(horakovaForms(['dative' => "Horák\0ové"])))->toBeNull()
+        ->and(NameForms::storable("Jana\0"))->toBeFalse();
+});
 
 it('iniciála smí být i dvojznak a složené písmeno', function (string $initial) {
     expect(NameForms::fromModel(horakovaForms(['initial' => $initial]))?->initial)->toBe($initial);

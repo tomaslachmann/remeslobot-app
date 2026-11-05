@@ -16,7 +16,8 @@ use InvalidArgumentException;
 /**
  * Zapíše tvary jména, které model doplnil na pozadí. Odpověď modelu přichází se zpožděním, proto
  * nepřepíše nic novějšího: když člověk tvary mezitím dostal (řemeslník ho větou přejmenoval nebo
- * opravil, {@see NamePerson} je ukládá vždy s jménem), nic nezmění a vrátí `recorded: false`.
+ * opravil, {@see NamePerson} je ukládá vždy s jménem), nebo mezitím přišel o jméno (výmaz #296,
+ * tvary jsou jeho osobní údaje a nesmí se vrátit), nic nezmění a vrátí `recorded: false`.
  */
 final readonly class RecordPersonNameForms implements Action, CustomerNever, FreeForUser
 {
@@ -31,7 +32,7 @@ final readonly class RecordPersonNameForms implements Action, CustomerNever, Fre
     public function handle(ActionContext $context): array
     {
         $person = LockedAggregate::find(Person::class, $this->personId);
-        if ($person->short_name !== null) {
+        if ($person->short_name !== null || $person->display_name === null) {
             return ['recorded' => false, 'version' => $person->version];
         }
 

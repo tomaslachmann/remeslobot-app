@@ -4,10 +4,13 @@ use App\Domain\Ai\FakeModel;
 use App\Domain\Ai\ModelFailed;
 use App\Domain\Ai\Prompt;
 use App\Domain\Ai\Reply;
+use App\Domain\Ai\Thinking;
 use App\Domain\Events\EventConsumers;
+use App\Domain\People\Actions\CreatePerson;
 use App\Domain\People\Actions\NamePerson;
 use App\Domain\People\Names\FillPersonNameForms;
 use App\Domain\People\Names\PersonNameAsk;
+use App\Domain\People\PersonKind;
 use Illuminate\Database\QueryException;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Queue;
@@ -53,12 +56,52 @@ it('job se zeptá modelu na jméno jako data se schématem a uloží odpověď',
     $person = People::load($a, $id)['person'];
 
     expect($prompt->purpose)->toBe(PersonNameAsk::PURPOSE)
+        ->and($prompt->thinking)->toBe(Thinking::Off)
         ->and(json_decode($prompt->messages[0]->content[0]->text, true))->toBe(['name' => 'Ing. Jana Horáková', 'kind' => 'individual'])
         ->and(array_keys(json_decode((string) $prompt->outputSchema?->schema, true)['properties']))->toBe(['short_name', 'initial', 'genitive', 'dative', 'accusative', 'instrumental'])
         ->and($person->short_name)->toBe('Horáková')
         ->and($person->initial)->toBe('H')
         ->and($person->name_forms['instrumental'])->toBe('Horákovou')
         ->and($person->display_name)->toBe('Ing. Jana Horáková');
+});
+
+it('firma jde modelu jako organizace', function () {
+    $a = Firmy::vytvor('Hájek instalatérství');
+    $created = People::run($a, new CreatePerson('SVJ Lipová 12', PersonKind::Organization));
+    $model = FakeModel::swap([Reply::withText(janaFormsJson())]);
+
+    dispatch_sync(new FillPersonNameForms($a->id, $created->data['person_id']));
+
+    expect(json_decode($model->prompts()[0]->messages[0]->content[0]->text, true))->toBe(['name' => 'SVJ Lipová 12', 'kind' => 'organization']);
+});
+
+it('na odpověď modelu se nečeká v transakci', function () {
+    $a = Firmy::vytvor('Hájek instalatérství');
+    $id = People::create($a, 'Jana Horáková', '+420 777 123 456');
+    $level = null;
+    FakeModel::swap([function () use (&$level) {
+        $level = DB::transactionLevel();
+
+        return Reply::withText(janaFormsJson());
+    }]);
+
+    dispatch_sync(new FillPersonNameForms($a->id, $id));
+
+    expect($level)->toBe(0);
+});
+
+it('odpověď, která dorazí až po výmazu člověka, tvary nevrátí', function () {
+    $a = Firmy::vytvor('Hájek instalatérství');
+    $id = People::create($a, 'Jana Horáková', '+420 777 123 456');
+    FakeModel::swap([function () use ($id) {
+        DB::connection('pgsql_owner')->table('persons')->where('id', $id)->update(['display_name' => null]);
+
+        return Reply::withText(janaFormsJson());
+    }]);
+
+    dispatch_sync(new FillPersonNameForms($a->id, $id));
+
+    expect(People::load($a, $id)['person']->short_name)->toBeNull();
 });
 
 it('člověk bez jména ani člověk s tvary model nevolá', function () {
@@ -116,4 +159,13 @@ it('polovina tvarů v databázi neprojde', function () {
 
     expect(fn () => DB::connection('pgsql_owner')->table('persons')->where('id', $id)->update(['short_name' => 'Horáková']))
         ->toThrow(QueryException::class, 'persons_name_forms_together_check');
+});
+
+it('tvary bez jména v databázi neprojdou', function () {
+    $a = Firmy::vytvor('Hájek instalatérství');
+    $id = People::create($a, 'Jana Horáková', '+420 777 123 456');
+    People::run($a, new NamePerson($id, null, json_decode(janaFormsJson(), true)));
+
+    expect(fn () => DB::connection('pgsql_owner')->table('persons')->where('id', $id)->update(['display_name' => null]))
+        ->toThrow(QueryException::class, 'persons_name_forms_need_name_check');
 });

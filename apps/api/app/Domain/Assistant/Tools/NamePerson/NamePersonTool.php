@@ -3,6 +3,7 @@
 namespace App\Domain\Assistant\Tools\NamePerson;
 
 use App\Domain\Actions\Actions;
+use App\Domain\Actions\Result;
 use App\Domain\Ai\Schemas\StrictSchema;
 use App\Domain\Ai\Tool;
 use App\Domain\Ai\ToolCall;
@@ -23,21 +24,25 @@ use App\Support\Tenancy\CompanyContext;
  * Zápisový nástroj `name_person` (#458): řemeslník větou člověka pojmenuje, přejmenuje, nebo opraví,
  * jak se o něm mluví („Horáková se vdala, je z ní Dvořáková“, „Malému říkej Pepa“). Tvary dodává
  * model přímo ve volání stejně jako na pozadí ({@see NameForms}), takže druhé volání modelu není
- * potřeba; kód je jen uloží. Člověka najde jako `visits` podle jména, a člověka bez jména podle
- * telefonu nebo e-mailu přesnou shodou. Kontakty parťák za uživatele zapíše rovnou (`FreeForUser`);
- * jen v rozhovoru s řemeslníkem, zákazník data lidí nezmění (`CustomerNever`).
+ * potřeba; kód je jen uloží. Zapíše jen člověka určeného jistě: `person_id`, celé dosavadní jméno,
+ * nebo telefon či e-mail přesnou shodou. Část jména by přepsala jiného člověka („Novák“ najde
+ * i Marii Novákovou), proto vrátí kandidáty i pro jednoho člověka a zápis nechá na volání s jeho
+ * `person_id`. Kontakty parťák za uživatele zapíše rovnou (`FreeForUser`); jen v rozhovoru
+ * s řemeslníkem, zákazník data lidí nezmění (`CustomerNever`).
  */
 final readonly class NamePersonTool implements TurnTool
 {
     public const string NAME = 'name_person';
 
-    /** Kolik lidí se stejným jménem model dostane na výběr. */
+    /** Kolik lidí, které jméno neurčuje jistě, model dostane na výběr. */
     private const int CANDIDATES = 5;
 
     private const string DESCRIPTION = 'Uloží, jak se člověk jmenuje a jak se o něm mluví, když to řemeslník řekne: pojmenuje člověka bez jména („to číslo je Karel Novák“), '
-        .'přejmenuje ho, nebo opraví krátké jméno či tvar. Řekl-li to řemeslník, ulož to rovnou, nic se ho neptej a tvary mu neukazuj: vyplníš je sám. '
+        .'přejmenuje ho, nebo opraví krátké jméno či tvar. Tvary řemeslníkovi neukazuj a neptej se na ně: vyplníš je sám. '
         .'Vždy pošli krátké jméno, iniciálu a všechny pády podle toho, jak se o něm má mluvit teď, po přejmenování z nového jména. '
-        .'Když se jménem shoduje víc lidí, zeptej se řemeslníka, kterého myslí, a pak pošli jeho person_id.';
+        .'Rovnou se zapíše jen člověk určený jistě: celým dosavadním jménem, telefonem, e-mailem nebo person_id. Jinak výsledek vrátí kandidáty a nic nezmění. '
+        .'Je-li mezi nimi jediný a řemeslníkova věta sedí na něj, pošli znovu jeho person_id. Když je jich víc, nebo věta sedí jen na část jména (řekl Novák, kandidát je Marie Nováková), zeptej se řemeslníka, koho myslí. '
+        .'V odpovědi řekni, koho a na co jsi změnil, ať případnou záměnu hned pozná.';
 
     public function name(): string
     {
@@ -50,7 +55,7 @@ final readonly class NamePersonTool implements TurnTool
             'type' => 'object',
             'properties' => [
                 'name' => ['type' => 'string', 'maxLength' => 120, 'description' => 'Koho řemeslník myslí: jeho dosavadní jméno v 1. pádě, nebo u člověka bez jména jeho telefon či e-mail.'],
-                'person_id' => ['type' => 'string', 'description' => 'ID člověka z předchozího výsledku, když se jménem shodovalo víc lidí.'],
+                'person_id' => ['type' => 'string', 'description' => 'ID člověka z předchozího výsledku s kandidáty.'],
                 'display_name' => ['type' => 'string', 'maxLength' => 120, 'description' => 'Nové celé jméno, jen když ho řemeslník dává nebo mění. Když opravuje jen tvar nebo krátké jméno, vynech ho.'],
                 ...NameForms::schemaProperties(),
             ],
@@ -80,30 +85,52 @@ final readonly class NamePersonTool implements TurnTool
 
     public function run(ToolCall $call, ToolRun $run): ToolOutcome
     {
-        $people = CompanyContext::run($run->turn->companyId, fn (): array => self::people($call));
-
-        if ($people === []) {
-            return new ToolOutcome('Nikoho takového mezi lidmi firmy nemáš. Zeptej se řemeslníka, koho myslí.');
+        $actions = app(Actions::class);
+        $earlier = $actions->completed($run->actor(), NamePerson::class, $run->idempotencyKey);
+        if ($earlier !== null) {
+            // Obnovené volání: člověk se už jmenuje nově, hledání podle starého jména by ho nenašlo
+            // a model by dostal lživé „nikoho takového“. Původní výsledek, jako podržení termínu.
+            return self::outcome($earlier);
         }
-        if (count($people) > 1) {
-            return PersonTargets::candidates(self::NAME, $people);
+        [$person, $candidates] = CompanyContext::run($run->turn->companyId, fn (): array => self::target($call));
+        if ($person === null) {
+            return $candidates === []
+                ? new ToolOutcome('Nikoho takového mezi lidmi firmy nemáš. Zeptej se řemeslníka, koho myslí.')
+                : PersonTargets::candidates(self::NAME, $candidates);
         }
         $displayName = $call->input['display_name'] ?? null;
-        $result = app(Actions::class)->run($run->actor(), new NamePerson($people[0]->id, is_string($displayName) ? $displayName : null, array_intersect_key($call->input, NameForms::schemaProperties())), $run->idempotencyKey);
 
-        return ToolOutcome::fromAction($result, $result->ok() ? 'Uloženo. Od teď se o něm v aplikaci mluví takhle.' : "Neuloženo: {$result->reason}");
+        return self::outcome($actions->run($run->actor(), new NamePerson($person->id, is_string($displayName) ? $displayName : null, array_intersect_key($call->input, NameForms::schemaProperties())), $run->idempotencyKey));
     }
 
-    /** @return list<Person> */
-    private static function people(ToolCall $call): array
+    /**
+     * Koho volání určuje jistě, jinak koho by mohlo myslet: `[člověk, []]`, nebo `[null, kandidáti]`.
+     *
+     * @return array{0: ?Person, 1: list<Person>}
+     */
+    private static function target(ToolCall $call): array
     {
         $people = PersonTargets::of($call, self::CANDIDATES);
+        $id = $call->input['person_id'] ?? null;
+        $byId = is_string($id) && $id !== '';
         $name = $call->input['name'] ?? null;
-        if ($people !== [] || ! is_string($name) || ($call->input['person_id'] ?? '') !== '') {
-            return $people;
+        $name = is_string($name) ? trim($name) : '';
+        if ($people === [] && ! $byId) {
+            return [app(PersonLookup::class)->byAnyIdentifier($name), []];
         }
-        $byIdentifier = app(PersonLookup::class)->byAnyIdentifier($name);
 
-        return $byIdentifier === null ? [] : [$byIdentifier];
+        return count($people) === 1 && ($byId || $people[0]->display_name === $name) ? [$people[0], []] : [null, $people];
+    }
+
+    /** Text je z dat výsledku akce, takže je po obnově stejný. */
+    private static function outcome(Result $result): ToolOutcome
+    {
+        if (! $result->ok()) {
+            return ToolOutcome::fromAction($result, "Neuloženo: {$result->reason}");
+        }
+        $before = $result->data['before'] ?? null;
+        $after = $result->data['after'] ?? null;
+
+        return ToolOutcome::fromAction($result, 'Uloženo: '.(is_string($before) ? $before : '').' → '.(is_string($after) ? $after : '').'. Od teď se o něm v aplikaci mluví takhle.');
     }
 }

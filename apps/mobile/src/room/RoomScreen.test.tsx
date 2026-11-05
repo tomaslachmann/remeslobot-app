@@ -68,7 +68,9 @@ it('člověk bez tvarů od modelu se ukáže svým jménem a iniciálu si aplika
 
   expect(heardMessages(screen)).toEqual(['Jana Horáková, SMS, dnes 10:05: Dobrý den.']);
   expect(textsOf(screen)).toContain('Místnost · Jana Horáková vidí tvoje i Bářiny zprávy');
-  expect(textsOf(screen)).not.toContain('H');
+  const avatars = byType(screen, 'View').filter((node) => node.props.accessibilityRole === 'image' && node.props.accessibilityLabel === 'Jana Horáková');
+  expect(avatars.length).toBeGreaterThan(0);
+  expect(avatars.flatMap(textsOf).join('')).toBe('');
 });
 
 it('člověk bez jména se ukáže identifikátorem, ne „Bez jména“', async () => {
@@ -210,7 +212,8 @@ it('místnost bez zakázek filtr nemá a hovor ze skrytého čísla nese kanál 
 
   expect(server.requests).toHaveLength(2);
   expect(visibleToReaderOf(screen).some((node) => node.props.accessibilityRole === 'radiogroup')).toBe(false);
-  expect(heardMessages(screen)).toEqual(['Neznámý, telefon, dnes 10:05: Vzkaz: ozvěte se.']);
+  expect(heardMessages(screen)).toEqual(['Skryté číslo, telefon, dnes 10:05: Vzkaz: ozvěte se.']);
+  expect(textsOf(screen)).toContain('Místnost · Skryté číslo vidí tvoje i Bářiny zprávy');
 });
 
 it('odchozí zpráva, která nedošla, ještě neodešla nebo o ní nevíme, má u bubliny slovo stavu i pro čtečku', async () => {

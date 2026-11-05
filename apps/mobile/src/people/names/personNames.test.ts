@@ -22,7 +22,7 @@ it('člověk bez jména se ukáže identifikátorem', () => {
   expect(shortName(person)).toBe('jana@example.cz');
 });
 
-it('bez člověka nebo bez čehokoli k ukázání je to neznámý člověk', () => {
-  expect(fullName(null)).toBe('Neznámý');
-  expect(shortName({ name: null, short_name: null, identifier: null })).toBe('Neznámý');
+it('bez člověka nebo bez čehokoli k ukázání je to skryté číslo', () => {
+  expect(fullName(null)).toBe('Skryté číslo');
+  expect(shortName({ name: null, short_name: null, identifier: null })).toBe('Skryté číslo');
 });

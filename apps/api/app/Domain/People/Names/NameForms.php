@@ -2,6 +2,8 @@
 
 namespace App\Domain\People\Names;
 
+use IntlChar;
+
 /**
  * Jak se o někom mluví, jako data od modelu (ADR 0041, rozhodnutí zakladatele k #458 a #457):
  * krátké jméno, iniciála a pády krátkého jména, které texty potřebují. Kód je jen přenáší
@@ -15,6 +17,9 @@ final readonly class NameForms
 
     /** Iniciála je jedno písmeno, v češtině i dvojznak „Ch“. */
     private const int MAX_INITIAL_LETTERS = 2;
+
+    /** Víc se nevejde do sloupce `initial`; dva grafémy můžou mít i víc znaků. */
+    private const int MAX_INITIAL_LENGTH = 16;
 
     private const array DESCRIPTIONS = [
         'short_name' => 'Krátké jméno v 1. pádě, kterým se o něm mluví. U osoby s křestním jménem a příjmením vždy jen příjmení bez titulu, '
@@ -48,8 +53,9 @@ final readonly class NameForms
     }
 
     /**
-     * Odpověď modelu, nebo `null`, když nemá tvar (chybí hodnota, je moc dlouhá, iniciála není
-     * písmeno). Volajícího nechá rozhodnout, co dál; hodnoty kromě ořezu mezer nemění.
+     * Odpověď modelu, nebo `null`, když nemá tvar (hodnota chybí, je moc dlouhá nebo má řídicí znak,
+     * iniciála má víc než dva grafémy). Že je iniciála písmeno, kód nepozná, to je věc modelu.
+     * Volajícího nechá rozhodnout, co dál; hodnoty kromě ořezu mezer nemění.
      *
      * @param  array<array-key, mixed>  $data  výstup modelu, nebo vstup nástroje (ostatní klíče se nečtou)
      */
@@ -58,12 +64,12 @@ final readonly class NameForms
         $values = [];
         foreach (array_keys(self::DESCRIPTIONS) as $key) {
             $value = is_string($data[$key] ?? null) ? trim($data[$key]) : '';
-            if ($value === '' || mb_strlen($value) > self::MAX_LENGTH) {
+            if (! self::storable($value)) {
                 return null;
             }
             $values[$key] = $value;
         }
-        if (grapheme_strlen($values['initial']) > self::MAX_INITIAL_LETTERS) {
+        if (mb_strlen($values['initial']) > self::MAX_INITIAL_LENGTH || grapheme_strlen($values['initial']) > self::MAX_INITIAL_LETTERS) {
             return null;
         }
 
@@ -73,6 +79,21 @@ final readonly class NameForms
             'accusative' => $values['accusative'],
             'instrumental' => $values['instrumental'],
         ]);
+    }
+
+    /** Jde hodnotu od modelu uložit? Neprázdná, v mezích, bez řídicích znaků (NUL databáze odmítne). */
+    public static function storable(string $value): bool
+    {
+        if ($value === '' || mb_strlen($value) > self::MAX_LENGTH) {
+            return false;
+        }
+        foreach (mb_str_split($value) as $character) {
+            if (IntlChar::iscntrl($character) === true) {
+                return false;
+            }
+        }
+
+        return true;
     }
 
     /**

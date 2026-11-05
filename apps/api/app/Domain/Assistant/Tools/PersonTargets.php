@@ -31,12 +31,18 @@ final class PersonTargets
     }
 
     /**
-     * Výsledek pro model, když se jménem shoduje víc lidí: zeptá se, kterého řemeslník myslí.
+     * Výsledek pro model, když jméno člověka neurčuje jistě: zeptá se, kterého řemeslník myslí.
+     * Dva lidé se stejným jménem se liší krátkým jménem nebo identifikátorem.
      *
      * @param  list<Person>  $people
      */
     public static function candidates(string $tool, array $people): ToolOutcome
     {
-        return SourcedResult::of($tool, ['candidates' => array_map(fn (Person $person) => ['person_id' => $person->id, 'name' => $person->display_name], $people)]);
+        return SourcedResult::of($tool, ['candidates' => array_map(fn (Person $person) => [
+            'person_id' => $person->id,
+            'name' => $person->display_name,
+            'short_name' => $person->short_name,
+            'identifier' => $person->shownIdentifier(),
+        ], $people)]);
     }
 }

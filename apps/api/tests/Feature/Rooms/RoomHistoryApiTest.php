@@ -214,6 +214,25 @@ it('počet dotazů nezávisí na počtu zpráv na stránce', function () {
     expect($queries())->toBe($one);
 });
 
+it('počet dotazů nezávisí ani na počtu různých autorů, i když se ukazují identifikátorem', function () {
+    $room = roomHistoryOfHorakova($this);
+    $queries = function () use ($room): int {
+        DB::flushQueryLog();
+        DB::enableQueryLog();
+        roomHistory($this, $room)->assertOk();
+
+        return count(DB::getQueryLog());
+    };
+    $unnamed = fn (int $n) => roomHistoryMessage($room['company'], $room['room'], 'customer', 'sms', "dotaz {$n}", personId: People::messageFrom($room['company'], "+420 731 000 2{$n}{$n}"));
+    $unnamed(1);
+    $one = $queries();
+    foreach (range(2, 4) as $n) {
+        $unnamed($n);
+    }
+
+    expect($queries())->toBe($one);
+});
+
 it('místnost a zpráva nesou krátké jméno, iniciálu a tvary od modelu (17a: Jana Horáková, H, Horáková)', function () {
     $room = roomHistoryOfHorakova($this);
     People::run($room['company'], new RecordPersonNameForms($room['person'], [

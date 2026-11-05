@@ -4,11 +4,13 @@ namespace App\Domain\Ai\Internal\Spending;
 
 use App\Domain\Ai\Calls\CallMeasurement;
 use App\Domain\Ai\Internal\Recording\Pricing;
+use App\Domain\Ai\Usage;
 
 /**
  * Co jedno volání modelu přičte k útratě firmy. Cenu záznamu volání bere beze změny, i částečnou
  * z přerušeného streamu (#206). Volání s usage bez ceny (model mimo ceník) se započte odhadem.
- * Volání bez usage se odhadnout nedá: v součtu je nula a pozná se počítadlem.
+ * Volání bez usage se odhadnout nedá: v součtu je nula a pozná se počítadlem. Totéž platí pro
+ * dokončenou odpověď s nulou všech tokenů: poskytovatel usage neposlal, zadarmo nebyla.
  */
 final readonly class CallSpend
 {
@@ -29,7 +31,7 @@ final readonly class CallSpend
 
     public static function of(CallMeasurement $call, Pricing $pricing): self
     {
-        $usage = $call->usage();
+        $usage = self::knownUsage($call);
         $estimate = $call->costMicroUsd === null && $usage !== null ? $pricing->estimateMicroUsd($usage) : null;
 
         return new self(
@@ -38,5 +40,13 @@ final readonly class CallSpend
             unknownUsage: $usage === null,
             unpricedModel: ! $pricing->lists($call->model),
         );
+    }
+
+    private static function knownUsage(CallMeasurement $call): ?Usage
+    {
+        $usage = $call->usage();
+        $tokens = $usage === null ? 0 : $usage->inputTokens + $usage->outputTokens + $usage->cacheReadTokens + $usage->cacheWrite5mTokens + $usage->cacheWrite1hTokens;
+
+        return $call->received() !== null && $tokens === 0 ? null : $usage;
     }
 }

@@ -32,7 +32,7 @@ it('u selhané odpovědi OpenAI přeloží i usage z poslední chybové událost
     $translator = new OpenAiTranslator('test-model', 1024, new Images(Storage::disk('images')));
     $inner = new ProviderModel('OpenAI', $translator, new RecordedTransport(sse($events)));
     $rates = ['input' => 1, 'output' => 2, 'cache_read' => 0.1, 'cache_write_5m' => 1.25, 'cache_write_1h' => 2];
-    $model = new RecordingModel($inner, 'openai', 'test-model', new Pricing(['test-model' => $rates]), meters: app(CallMeters::class));
+    $model = new RecordingModel($inner, 'openai', 'test-model', new Pricing(['test-model' => $rates], 'test-model'), meters: app(CallMeters::class));
 
     expect(fn () => $model->reply(new Prompt('', [Message::user('Ahoj')], Prompt::PURPOSE_EVAL)))->toThrow(ModelFailed::class, 'přerušeno');
     $call = ModelCallRecords::all()->sole();

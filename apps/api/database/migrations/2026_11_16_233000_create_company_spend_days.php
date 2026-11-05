@@ -9,7 +9,7 @@ use Illuminate\Support\Facades\Schema;
 
 /**
  * Agregát útraty firmy po dnech (#233, návrh §1.6): stropy z něj čtou útratu, protože `model_calls`
- * mají retenci a výmaz. Jen čísla; retenci ani výmazu člověka nepodléhá a zaniká s firmou (ADR 0040).
+ * mají retenci a výmaz. Jen čísla a id volání z fronty; retenci ani výmazu člověka nepodléhá a zaniká s firmou (ADR 0040).
  */
 return new class extends Migration
 {

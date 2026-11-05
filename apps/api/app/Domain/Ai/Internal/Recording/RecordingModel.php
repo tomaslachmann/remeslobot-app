@@ -190,7 +190,8 @@ final readonly class RecordingModel implements Model
         try {
             return ModelCall::record($companyId, $prompt, $call, CallSpend::of($call, $this->pricing));
         } catch (ModelCallNotRecorded $e) {
-            report($e);
+            // Selhání logu nesmí shodit zaplacené volání; útrata už je ve frontě.
+            rescue(fn () => report($e), report: false);
 
             return null;
         }

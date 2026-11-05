@@ -10,8 +10,11 @@ use App\Domain\Ai\Reply;
 use App\Domain\Ai\Usage;
 use App\Domain\Company\Company;
 use App\Support\Tenancy\Connections;
+use Carbon\CarbonImmutable;
+use Illuminate\Database\Events\TransactionCommitted;
 use Illuminate\Database\QueryException;
 use Illuminate\Support\Facades\DB;
+use Illuminate\Support\Facades\Event;
 use Illuminate\Support\Facades\Exceptions;
 use Illuminate\Support\Facades\Log;
 use Illuminate\Support\Str;
@@ -119,24 +122,26 @@ it('když zápis z fronty selže, opakuje se po odkladu a útrata se přičte je
         ->and(CompanySpends::queue()->count())->toBe(0);
 });
 
-it('po vyčerpání pokusů spustí alarm s čísly a job zůstane ve failed_jobs', function () {
+it('job má přesně 6 pokusů s daným odkladem; po posledním alarm s čísly a job zůstane ve failed_jobs', function () {
     $a = Firmy::vytvor('Hájek podlahy');
     Exceptions::fake();
     callWithFailingTransaction($a);
     Log::spy();
+    $this->freezeTime();
 
-    $tries = CompanySpends::job($a, (string) Str::uuid7())->tries;
-
-    renamingSpendTable(function () use ($tries) {
-        foreach (range(1, $tries) as $_) {
+    renamingSpendTable(function () {
+        foreach ([10, 60, 300, 900, 3600] as $attempt => $delay) {
             CompanySpends::work();
+            $job = CompanySpends::queue()->sole();
+            expect([$job->attempts, $job->available_at - now()->getTimestamp()])->toBe([$attempt + 1, $delay]);
         }
+        CompanySpends::work();
     });
 
     expect(CompanySpends::queue()->count())->toBe(0)
         ->and(DB::connection(Connections::OWNER)->table('failed_jobs')->count())->toBe(1)
         ->and(CompanySpends::of($a))->toHaveCount(0);
-    Log::shouldHaveReceived('critical')->withArgs(fn (string $message, array $context) => str_contains($message, 'ani po opakování')
+    Log::shouldHaveReceived('critical')->withArgs(fn (string $message, array $context) => str_contains($message, 'queue:retry')
         && $context['company_id'] === $a->id
         && $context['cost_microusd'] === 2000);
 });
@@ -156,16 +161,71 @@ it('když nejde ani do fronty, zůstanou čísla v alarmu a volání nespadne', 
         && $context['cost_microusd'] === 2000);
 });
 
-it('job doručený podruhé útratu nepřičte', function () {
+it('job doručený podruhé útratu nepřičte, ani když mezi doručeními proběhl jiný job', function () {
     $a = Firmy::vytvor('Hájek podlahy');
-    $job = CompanySpends::job($a, (string) Str::uuid7());
+    $first = CompanySpends::job($a, (string) Str::uuid7());
 
-    $job->handle();
-    $job->handle();
+    $first->handle();
     CompanySpends::job($a, (string) Str::uuid7())->handle();
+    $first->handle();
 
     expect(CompanySpends::costOf($a))->toBe(2000)
         ->and(CompanySpends::of($a))->toHaveCount(1);
+});
+
+it('commit, který klient vidí jako selhání: job po záznamu útratu nepřičte podruhé', function () {
+    $a = Firmy::vytvor('Hájek podlahy');
+    Exceptions::fake();
+    config(['ai.model' => 'claude-sonnet-5-5']);
+    FakeModel::swap([Reply::withText('ok', new Usage(inputTokens: 1000))]);
+    $failed = false;
+    // Spojení spadne až po commitu: data v databázi jsou, klient vidí výjimku.
+    Event::listen(TransactionCommitted::class, function (TransactionCommitted $event) use (&$failed) {
+        if ($event->connectionName === Connections::LOG && ! $failed) {
+            $failed = true;
+
+            throw new RuntimeException('spojení spadlo při commitu');
+        }
+    });
+
+    ModelCallRecords::callFor($a);
+
+    expect($failed)->toBeTrue()
+        ->and(ModelCallRecords::all())->toHaveCount(1)
+        ->and(CompanySpends::costOf($a))->toBe(2000)
+        ->and(CompanySpends::queue()->count())->toBe(1);
+    Exceptions::assertReported(ModelCallNotRecorded::class);
+
+    CompanySpends::work();
+
+    expect(CompanySpends::costOf($a))->toBe(2000)
+        ->and(CompanySpends::queue()->count())->toBe(0);
+});
+
+it('selhaný zápis evalu job nezařadí ani alarm nespustí: není to útrata firmy', function () {
+    Exceptions::fake();
+    Log::spy();
+    config(['ai.calls.retention_days' => 31]);
+    FakeModel::swap([Reply::withText('eval', new Usage(inputTokens: 1000))]);
+
+    ModelCallRecords::callEval();
+
+    expect(CompanySpends::queue()->count())->toBe(0);
+    Exceptions::assertReported(ModelCallNotRecorded::class);
+    Log::shouldNotHaveReceived('critical');
+});
+
+it('celou cestou přes frontu patří útrata na den firmy, kdy volání proběhlo', function () {
+    $a = Firmy::vytvor('Hájek podlahy');
+    Exceptions::fake();
+    // 23:30 UTC 5. 11. je v Praze už 6. 11.; worker běží až po návratu hodin.
+    $this->travelTo(CarbonImmutable::parse('2026-11-05 23:30:00', 'UTC'));
+    callWithFailingTransaction($a);
+    $this->travelBack();
+
+    CompanySpends::work();
+
+    expect(CompanySpends::of($a)->sole()->local_date)->toBe('2026-11-06');
 });
 
 it('job po transakci, která se ve skutečnosti commitla, útratu nepřičte podruhé', function () {

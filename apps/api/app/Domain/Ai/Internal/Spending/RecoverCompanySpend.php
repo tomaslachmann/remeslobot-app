@@ -42,21 +42,24 @@ final class RecoverCompanySpend implements ShouldQueue
     }
 
     /**
-     * Zařadí dopsání útraty a spustí alarm. Čas volání určí aplikace, databáze teď možná neodpovídá.
-     * Když nejde ani zařadit, zůstanou čísla v alarmu.
+     * Zařadí dopsání útraty a pak spustí alarm: selhání alarmu tak o útratu nepřipraví. Čas volání
+     * určí aplikace, databáze teď možná neodpovídá. Když nejde ani zařadit, zůstanou čísla v alarmu.
      *
      * @param  string  $reason  důvod selhání bez obsahu volání
      */
     public static function schedule(string $companyId, string $callId, CallSpend $spend, string $reason): void
     {
         $job = new self($companyId, $callId, CarbonImmutable::now()->toIso8601String(), $spend);
-        SpendAlarms::recordFailed($job, $reason);
 
         try {
             Bus::dispatch($job);
         } catch (Throwable $e) {
             SpendAlarms::notQueued($job, $e);
+
+            return;
         }
+
+        SpendAlarms::recordFailed($job, $reason);
     }
 
     public function handle(): void

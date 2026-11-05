@@ -4,8 +4,11 @@ use App\Domain\Ai\FakeModel;
 use App\Domain\Ai\Internal\Recording\ModelCall;
 use App\Domain\Ai\Internal\Spending\CallSpend;
 use App\Domain\Ai\Internal\Spending\CompanySpendDay;
+use App\Domain\Ai\Message;
 use App\Domain\Ai\ModelFailed;
+use App\Domain\Ai\Prompt;
 use App\Domain\Ai\Reply;
+use App\Domain\Ai\Thinking;
 use App\Domain\Ai\Usage;
 use App\Domain\Company\Company;
 use App\Support\Tenancy\CompanyContext;
@@ -139,6 +142,49 @@ it('přerušení před usage: v součtu nula, ale počítadlo ji odliší od sku
     expect(ModelCallRecords::all()->sole()->cost_microusd)->toBeNull()
         ->and([$spend->cost_microusd, $spend->estimated_calls, $spend->unknown_usage_calls])->toBe([0, 0, 1]);
     Log::shouldNotHaveReceived('critical');
+});
+
+it('přerušený stream s nahlášenou nulou je skutečná nula, ne neznámá útrata (#206)', function () {
+    $a = Firmy::vytvor('Hájek podlahy');
+    config(['ai.driver' => 'anthropic', 'ai.model' => 'claude-haiku-5-5', 'ai.anthropic.api_key' => 'test-key', 'ai.anthropic.max_retries' => 0]);
+    Http::fake([SPEND_ANTHROPIC_URL => Http::response(sse([
+        ['type' => 'message_start', 'message' => ['usage' => ['input_tokens' => 0, 'output_tokens' => 0]]],
+        ['type' => 'error', 'error' => ['message' => 'nulová usage']],
+    ]), 200, ['Content-Type' => 'text/event-stream'])]);
+
+    expect(fn () => ModelCallRecords::callFor($a))->toThrow(ModelFailed::class);
+
+    $spend = CompanySpends::of($a)->sole();
+
+    expect([$spend->cost_microusd, $spend->estimated_calls, $spend->unknown_usage_calls])->toBe([0, 0, 0]);
+});
+
+it('dokončená odpověď bez usage není přesná nula: počítadla ji odliší a sečtou', function () {
+    $a = Firmy::vytvor('Hájek podlahy');
+    config(['ai.model' => 'claude-haiku-5-5']);
+    Log::spy();
+    FakeModel::swap([Reply::withText('a'), Reply::withText('b')]);
+
+    ModelCallRecords::callFor($a);
+    ModelCallRecords::callFor($a);
+
+    $spend = CompanySpends::of($a)->sole();
+
+    expect([$spend->cost_microusd, $spend->estimated_calls, $spend->unknown_usage_calls])->toBe([0, 0, 2]);
+    Log::shouldNotHaveReceived('critical');
+});
+
+it('Mistral bez usage ve streamu: útrata je neznámá, ne přesná nula', function () {
+    $a = Firmy::vytvor('Hájek podlahy');
+    config(['ai.driver' => 'mistral', 'ai.model' => 'mistral-small-2603', 'ai.mistral.api_key' => 'test-key']);
+    $stream = 'data: '.json_encode(['choices' => [['index' => 0, 'delta' => ['content' => 'Ahoj'], 'finish_reason' => 'stop']]], JSON_THROW_ON_ERROR)."\n\ndata: [DONE]\n\n";
+    Http::fake(['https://api.eu.mistral.ai/v1/chat/completions' => Http::response($stream, 200, ['Content-Type' => 'text/event-stream'])]);
+
+    callModelFor($a, new Prompt('', [Message::user('Ahoj')], 'test', thinking: Thinking::Off));
+
+    $spend = CompanySpends::of($a)->sole();
+
+    expect([$spend->cost_microusd, $spend->estimated_calls, $spend->unknown_usage_calls])->toBe([0, 0, 1]);
 });
 
 it('záznam i útrata jsou v jedné transakci: když selže útrata, nezůstane ani záznam', function () {

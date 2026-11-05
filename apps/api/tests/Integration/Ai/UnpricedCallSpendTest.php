@@ -2,6 +2,8 @@
 
 use App\Domain\Ai\FakeModel;
 use App\Domain\Ai\Internal\Recording\Pricing;
+use App\Domain\Ai\Model;
+use App\Domain\Ai\ModelFailed;
 use App\Domain\Ai\Reply;
 use App\Domain\Ai\Usage;
 use Illuminate\Support\Facades\Log;
@@ -37,6 +39,35 @@ it('volání bez ceny se započte cenou Sonnetu a spustí alarm provozovateli', 
         && ! str_contains((string) json_encode($context, JSON_UNESCAPED_UNICODE), 'Novák'));
 });
 
+it('dvě volání mimo ceník téhož dne se sečtou v útratě i v počítadle odhadů', function () {
+    $a = Firmy::vytvor('Hájek podlahy');
+    config(['ai.model' => 'model-mimo-cenik']);
+    FakeModel::swap([Reply::withText('a', new Usage(inputTokens: 1000)), Reply::withText('b', new Usage(inputTokens: 500))]);
+
+    ModelCallRecords::callFor($a);
+    ModelCallRecords::callFor($a);
+
+    $spend = CompanySpends::of($a)->sole();
+
+    expect([$spend->cost_microusd, $spend->estimated_calls, $spend->unknown_usage_calls])->toBe([3000, 2, 0]);
+});
+
+it('model mimo ceník spustí alarm i bez usage; není z čeho odhadnout, počítadlo to ukáže', function () {
+    $a = Firmy::vytvor('Hájek podlahy');
+    config(['ai.model' => 'model-mimo-cenik']);
+    Log::spy();
+    FakeModel::swap([Reply::withText('dokončená bez usage'), fn () => throw ModelFailed::because('přerušeno před usage')]);
+
+    ModelCallRecords::callFor($a);
+    expect(fn () => ModelCallRecords::callFor($a))->toThrow(ModelFailed::class);
+
+    $spend = CompanySpends::of($a)->sole();
+
+    expect([$spend->cost_microusd, $spend->estimated_calls, $spend->unknown_usage_calls])->toBe([0, 0, 2]);
+    Log::shouldHaveReceived('critical')->twice()->withArgs(fn (string $message, array $context) => str_contains($message, 'mimo ceník')
+        && $context['model'] === 'model-mimo-cenik');
+});
+
 it('volání s cenou se započte přesně a alarm nespustí', function () {
     $a = Firmy::vytvor('Hájek podlahy');
     config(['ai.model' => 'claude-haiku-5-5']);
@@ -62,7 +93,11 @@ it('eval s modelem mimo ceník alarm nespustí: není to útrata firmy', functio
     Log::shouldNotHaveReceived('critical');
 });
 
-it('model pro odhad je v ceníku z konfigurace', function () {
+it('model pro odhad je Sonnet a konfigurace bez jeho ceny se odmítne už při sestavení portu', function () {
     expect(config('ai.unpriced_estimate_model'))->toBe('claude-sonnet-5-5')
         ->and(app(Pricing::class)->estimateMicroUsd(new Usage(inputTokens: 1000)))->toBe(2000);
+
+    config(['ai.unpriced_estimate_model' => 'model-mimo-cenik']);
+
+    expect(fn () => app(Model::class))->toThrow(InvalidArgumentException::class, 'model-mimo-cenik');
 });

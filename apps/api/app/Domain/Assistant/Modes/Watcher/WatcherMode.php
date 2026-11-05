@@ -1,0 +1,108 @@
+<?php
+
+namespace App\Domain\Assistant\Modes\Watcher;
+
+use App\Domain\Actions\Actor;
+use App\Domain\Ai\Effort;
+use App\Domain\Ai\Thinking;
+use App\Domain\Assistant\AssistantMode;
+use App\Domain\Assistant\AssistantTurn;
+use App\Domain\Assistant\FallbackReason;
+use App\Domain\Assistant\Modes\TurnMode;
+use App\Domain\Assistant\Modes\TurnScope;
+use App\Domain\Assistant\Subjects\TurnInputs;
+use App\Domain\Assistant\Tools\ToolOutcome;
+use App\Domain\Assistant\TurnEnd;
+use App\Domain\Rooms\InitiatedBy;
+use Closure;
+
+/**
+ * Režim Hlídač (CONTEXT: Hlídač, Myslící tah; ADR 0044): parťák se sám od sebe zamyslí nad tím, co
+ * se stalo, a sám vyhodnotí, jestli se ozvat. Zatím kostra, aby šel spustit job z podnětu:
+ * zprávy místnosti tah nespouští ({@see sources()} je prázdné), takže tah bez vstupů nezačne a nic
+ * neudělá, kromě převzetí rozpracovaného tahu po pádu workeru, což je totéž jako mlčet. Podněty
+ * jako vstup, instrukce a rozhodnutí přinese TODO(#224).
+ */
+final readonly class WatcherMode implements TurnMode
+{
+    public function name(): string
+    {
+        return AssistantMode::Watcher->value;
+    }
+
+    public function mode(): AssistantMode
+    {
+        return AssistantMode::Watcher;
+    }
+
+    /** Parťák sám za sebe; aktéra myšlení přinese TODO(#192). */
+    public function actor(AssistantTurn $turn): Actor
+    {
+        return Actor::assistant($turn->companyId);
+    }
+
+    /** Subjekt nemusí být člověk; rozsah určí nástroj z cílového agregátu. */
+    public function scope(AssistantTurn $turn): TurnScope
+    {
+        return TurnScope::byTool();
+    }
+
+    public function toolCallLimit(): int
+    {
+        return 4;
+    }
+
+    /** Prázdné, dokud tah nezačíná (`sources()`); TODO(#224). */
+    public function instructions(): string
+    {
+        return '';
+    }
+
+    public function thinking(): Thinking
+    {
+        return Thinking::Off;
+    }
+
+    public function effort(): Effort
+    {
+        return Effort::Low;
+    }
+
+    public function parallelToolCalls(): bool
+    {
+        return false;
+    }
+
+    public function sources(): array
+    {
+        return [];
+    }
+
+    /** Co parťák z myšlení navrhne, zahájil sám. */
+    public function proposalOrigin(): InitiatedBy
+    {
+        return InitiatedBy::Assistant;
+    }
+
+    /** Myšlení nikdo živě nečte. */
+    public function stream(AssistantTurn $turn): ?Closure
+    {
+        return null;
+    }
+
+    public function handOver(AssistantTurn $turn, string $callKey, ToolOutcome $outcome): void {}
+
+    /** `stay_silent`: nikomu nic. Záznam rozhodnutí přinese TODO(#224). */
+    public function finish(TurnEnd $end): ?FallbackReason
+    {
+        return null;
+    }
+
+    /** Zákazník z myšlení nikdy nedostane šablonu předání (ADR 0044). */
+    public function notifiesCustomer(AssistantTurn $turn, TurnInputs $inputs): bool
+    {
+        return false;
+    }
+
+    public function fallBack(AssistantTurn $turn, TurnInputs $inputs): void {}
+}

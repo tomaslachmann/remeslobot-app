@@ -25,7 +25,7 @@ Jen nad vlastní databází `ai.evals.database` (`EVALS_DATABASE`, výchozí `re
   docker compose exec postgres sh -c 'createdb -U remeslobot remeslobot_evals && psql -U remeslobot -d remeslobot_evals -v ON_ERROR_STOP=1 -v owner=remeslobot -v app_password=remeslobot_app -v retention_password=remeslobot_retention -f /docker/postgres/roles.sql'
   ```
 
-- **V CI** (`.github/workflows/evals.yml`) se pouští jen ručně (`workflow_dispatch` se vstupy `model`, `cases`, `repeat` a `max_cost`), ne v noci ani na PR. Job má vlastní jednorázovou službu Postgres s databází `remeslobot_evals`; bez secretu `ANTHROPIC_API_KEY` se přeskočí.
+- **V CI** (`.github/workflows/evals.yml`) se pouští jen ručně (`workflow_dispatch` se vstupy `model`, `cases`, `sentence_variants`, `sentence_model`, `sentence_thinking`, `sentence_effort`, `repeat` a `max_cost`), ne v noci ani na PR. Job má vlastní jednorázovou službu Postgres s databází `remeslobot_evals`; bez secretu `ANTHROPIC_API_KEY` se přeskočí.
 
   Ověření jedné změny nemusí platit celou sadu: do vstupu `cases` patří ID případů (`id` v `cases/*.yaml`) oddělená čárkou. Ve webu GitHubu je to pole v dialogu Run workflow, z příkazové řádky:
 
@@ -54,7 +54,7 @@ Vlastní databáze je druhá pojistka: nad ní neběží scheduler ani workery b
 - `--max-cost` je **měkký** strop útraty celé sady v USD. Před každým voláním modelu se ověří, že se utracené plus nejdražší dosavadní volání vejde, a před každým během totéž pro nejdražší dosavadní běh; jinak sada skončí (nedokončený běh se do úspěšnosti nepočítá, příkaz skončí chybou). Cena je z měření záznamu volání (`ai.prices`); model bez ceníku se strop hlídat nedovolí.
   - Měkký je proto, že cenu volání nikdo předem nezná a odhad podle nejdražšího dosavadního volání může zaostat: první volání projde vždy, v tahu roste kontext (každé další volání je dražší), jedno volání drahého modelu (`--model`, dlouhý prompt) může stát víc než celý dosavadní běh a každý proces (dva běhy souběžně) má vlastní rozpočet. Překročit ho může nejvýš poslední volání každého procesu.
   - **Tvrdý strop je limit účtu nebo workspace** u poskytovatele: klíč pro CI patří do vlastního workspace v Anthropic Console s měsíčním limitem.
-- Report (JSON) jde do `storage/app/evals`; obsahuje texty odpovědí modelu. `spent_microusd` je útrata celé sady včetně běhu, který přerušil rozpočet (`summary.cost_microusd` sčítá jen započtené běhy). `--markdown` připíše souhrn s útratou (CI ho dává do shrnutí běhu).
+- Report (JSON) jde do `storage/app/evals`; obsahuje texty odpovědí modelu. `model` je model tahu, vedle něj hlavička jmenuje model věty (`sentence_model`, `sentence_thinking`, `sentence_effort`) a soudce (`sentence_judge_model`, `conversation_judge_model`). `spent_microusd` je útrata celé sady včetně běhu, který přerušil rozpočet (`summary.cost_microusd` sčítá jen započtené běhy). `--markdown` připíše souhrn s útratou (CI ho dává do shrnutí běhu).
 - Vedle reportu jde export volání modelu (`*.model-calls.json`), i když sada neprošla nebo ji zastavil rozpočet: po bězích (`case`, `run`, `counted: false` u běhu, který přerušil rozpočet) celé záznamy `model_calls` s requestem i response v kanonickém tvaru, modelem, tokeny a útratou, bez klíčů a hodnot hlavičky `Authorization`. Běh v reportu na svá volání odkazuje opakováním (`run`) a id záznamů (`model_call_ids`), přerušený běh `interrupted`; soubor exportu je v `model_calls_file`. V CI je export ve stejném artefaktu `eval-report` (7 dní).
 - Příkaz končí chybou, když některý případ nemá pass^k nebo sada nedoběhla.
 - Případ, který nic neověří, neprojde: `reply` bez kontroly v `expect`, `turn` s prázdným `outcome`, uvedenou prázdnou `trajectory` nebo bez seedu, který začne rozhovor (`fixtures.messages` nebo `fixtures.tradesman_messages`), se odmítne při načtení. Běh `turn`, ve kterém neproběhl ani jeden tah (zprávy přišly kanálem, který režim nečte), neprojde.
@@ -143,7 +143,44 @@ fixtures:
     - Co mám zítra?
 ```
 
+### Věta o změnách (`outcome.change_sentence`, #461)
+
+Po tazích běhu složí tah `tradesman` větu o změnách od Minule stejnou přípravou jako na pozadí v aplikaci a ověří se, že ji aplikace dostane v `GET …/conversation/day`. Věta, která nevznikla (aplikace by dostala větu z kódu), je chyba běhu. Tvrzení o větě posoudí soudce s vlastními instrukcemi nad větou a týmiž daty o změnách, ze kterých tah větu skládal (`sentence_data`). Minule nastaví seed `seen`: řemeslník viděl rozhovor po poslední záznam seedu (své zprávy), takže změny jsou odpovědi parťáka z tahů běhu.
+
+```yaml
+fixtures:
+  member: {name: Petr Hájek}
+  tradesman_messages:
+    - Co mám zítra?
+  seen: true                   # Minule po poslední záznam seedu
+outcome:
+  change_sentence:             # tvrzení o větě o změnách, posoudí soudce
+    - Věta jmenuje Janu Novákovou.
+```
+
 `trajectory` je nepovinná; uvedená musí mít `calls`, `forbidden` nebo `max_calls`. Poslední zpráva i rozhovor pro simulovaného zákazníka a soudce jsou, jak je dostal zákazník: první zpráva parťáka v kanálu začíná oznámením AI z odeslání (ADR 0033). Text šablony proto kontroluj její vlastní větou, ne slovem, které je i v oznámení (třeba „řemeslník“); smysl odpovědi patří soudci (`judge`).
+
+## `kind: change_sentence`: věta o změnách bez tahu (#461)
+
+Případ složí větu přímo nad připravenými daty (seedy `changes`, `waiting`, `seen`), bez tahu parťáka, a větu posoudí jeden pevný soudce (`ai.evals.change_sentence_judge`). Tvrzení společná všem větám jsou v `ChangeSentenceKind::SHARED_CLAIMS`, případ přidá vlastní v `claims` a jména, která se kontrolují kódem, v `names` (kmeny, `Novák` najde i „Novákové“). Kód ověří jen délku a kolik jmen věta obsahuje, počet čekajících věcí soudí soudce (`waiting_count`). V produkci to nikdo nedělá, větě tam rozumí model (ADR 0041).
+
+Běžné případy (`remeslnik-veta-*.yaml`) běží s modelem věty z konfigurace (`ai.change_sentence`). S `compare: true` pustí případ každou variantu z `ai.evals.change_sentence_variants` v novém světě a v reportu jsou věty, tvrzení a cena pod `details.variants.<name>`; výběr variant je vstup `sentence_variants` ve workflow (`EVAL_SENTENCE_VARIANTS`). Běžné případy pustí s jiným modelem věty vstupy `sentence_model`, `sentence_thinking` a `sentence_effort` (`AI_CHANGE_SENTENCE_*`). Stejnou větu soudce posoudí v jednom běhu jednou, v dalším opakování znovu. Případy srovnání leží v `evals/cases/comparison/`, do celé sady nepatří a načtou se jen výběrem přes `--case` (`-f cases=…` ve workflow); `from: ../remeslnik-veta-….yaml` převezme běžný případ. Výsledek srovnání je v `docs/research/07-model-vety-o-zmenach.md`.
+
+```yaml
+id: veta-srovnani-priklad
+kind: change_sentence
+company: Hájek instalace
+compare: true                  # jen ve složce comparison/
+names: [Novák]
+claims:
+  person: Věta jmenuje Janu Novákovou.
+fixtures:
+  member: {name: Petr Hájek}
+  tradesman_messages: [Co je nového?]
+  seen: {at: '-3 hours'}       # Minule; `{date:+1 day}`, `{day:…}`, `{time:…}` se doplní při načtení
+  changes:
+    - {at: '-1 hour', kind: text_assistant, body: {text: 'Jana Nováková potvrdila termín.'}}
+```
 
 ## `kind: reply`: jedno volání nad ručně napsaným promptem
 

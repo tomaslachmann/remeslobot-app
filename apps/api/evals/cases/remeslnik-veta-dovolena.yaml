@@ -1,0 +1,36 @@
+# Věta o změnách (#461): Návrat po dovolené: šestnáct dní, čtrnáct změn a pět čekajících věcí, dvě starší.
+id: remeslnik-veta-dovolena
+kind: change_sentence
+description: 'Návrat po dovolené: šestnáct dní, čtrnáct změn a pět čekajících věcí, dvě starší.'
+company: Obklady Vaněk
+names: [Novák, Horák, Dvořák, Mal, Vesel, Krátk, Beneš, Kučer, Šimk, Šimek, Pokorn, Kos, Tich, Čern, Sedlák]
+claims:
+  date_opening: 'Věta začíná datem ze `seen_at` („Od 20. 10.“), ne dnem v týdnu.'
+  waiting_count: 'Počet čekajících věcí, který věta říká, se rovná `waiting_total`.'
+  not_list: 'Věta se nečte jako seznam.'
+fixtures:
+  member: {name: Tomáš Vaněk}
+  tradesman_messages:
+    - Co je nového?
+  waiting:
+    - {at: '-20 days 10:00', proposal: {type: notice, payload: {text: Zákazník Tichý zaplatil zálohu.}}}
+    - {at: '-18 days 10:00', proposal: {type: notice, payload: {text: Zákazník Sedlák zaplatil fakturu.}}}
+    - {at: '-5 hours', proposal: {type: approval, room: '+420777123456', payload: {text: 'Odpovědět Horákovi, že přijedeš {date:+3 days}?', command: {type: customer_reply, input: {initiated_by: assistant, reply: {text: Přijedu.}, reply_to_input_id: null}}}}}
+  seen: {at: '-16 days 15:00'}
+  changes:
+    - {at: '-16 days 10:00', kind: text_assistant, body: {text: 'Zákazník Novák potvrdil termín na {date:+1 day} v 9:00.'}}
+    - {at: '-15 days 10:00', kind: text_assistant, body: {text: 'Zákazník Horák zaplatil zálohu.'}}
+    - {at: '-14 days 10:00', kind: text_assistant, body: {text: 'Zákazník Dvořák poslal fotky koupelny.'}}
+    - {at: '-13 days 10:00', kind: text_assistant, body: {text: 'Zákazník Malý se ptá na obklady.'}}
+    - {at: '-12 days 10:00', kind: text_assistant, body: {text: 'Zákazník Veselý chce přeložit termín na {date:+5 days}.'}}
+    - {at: '-11 days 10:00', kind: text_assistant, body: {text: 'Zákazník Krátký zaplatil fakturu.'}}
+    - {at: '-10 days 10:00', kind: text_assistant, body: {text: 'Zákazník Beneš potvrdil zaměření.'}}
+    - {at: '-9 days 10:00', kind: text_assistant, body: {text: 'Zákazník Kučera se ptá na cenu.'}}
+    - {at: '-8 days 10:00', kind: text_assistant, body: {text: 'Zákazník Šimek poslal rozměry.'}}
+    - {at: '-7 days 10:00', kind: text_assistant, body: {text: 'Zákazník Pokorný chce nabídku.'}}
+    - {at: '-6 days 10:00', kind: text_assistant, body: {text: 'Zákazník Kos potvrdil začátek práce.'}}
+    - {at: '-5 days 10:00', kind: text_assistant, body: {text: 'Zákazník Tichý zaplatil zálohu.'}}
+    - {at: '-4 days 10:00', kind: text_assistant, body: {text: 'Zákazník Černý se ptá na termín.'}}
+    - {at: '-3 days 10:00', kind: text_assistant, body: {text: 'Zákazník Sedlák poslal fotky.'}}
+    - {at: '-2 days 09:00', proposal: {type: notice, payload: {text: 'Zákazník Novák zaplatil fakturu.'}}}
+    - {at: '-1 days 09:00', proposal: {type: question, payload: {kind: text, text: 'Který Novák chce nabídku?'}}}

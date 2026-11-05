@@ -33,8 +33,19 @@ final readonly class StructuredAsk
             outputSchema: $schema,
             thinking: Thinking::Minimal,
         );
+
         // Port se sestaví až teď: model je z konfigurace (`--model`) v tu chvíli.
-        $reply = CompanyContext::actingFor($world->companyId, fn () => $this->container->make(Model::class)->reply($prompt));
+        return $this->answer($world, $this->container->make(Model::class), $prompt);
+    }
+
+    /**
+     * Odpověď modelu `$model` na hotový prompt se schématem.
+     *
+     * @return array<string, mixed>
+     */
+    public function answer(TurnWorld $world, Model $model, Prompt $prompt): array
+    {
+        $reply = CompanyContext::actingFor($world->companyId, fn () => $model->reply($prompt));
 
         return $reply->outputObject();
     }

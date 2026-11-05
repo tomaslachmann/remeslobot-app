@@ -23,7 +23,7 @@ final readonly class AnthropicDriver implements Driver
         return 'anthropic';
     }
 
-    public function model(): Model
+    public function model(?string $id = null): Model
     {
         $apiKey = Config::get('ai.anthropic.api_key');
 
@@ -36,7 +36,7 @@ final readonly class AnthropicDriver implements Driver
         return new ProviderModel(
             'Anthropic',
             new AnthropicTranslator(
-                model: Config::string('ai.model'),
+                model: $id ?? Config::string('ai.model'),
                 maxTokens: Config::integer('ai.max_tokens'),
                 images: Images::fromConfig(),
             ),
@@ -47,8 +47,8 @@ final readonly class AnthropicDriver implements Driver
     }
 
     /** Jen podle ID modelu: bez klíče, disku obrázků i limitu tokenů (review #373 S2). */
-    public function assertSupports(Thinking $thinking, ?Effort $effort): void
+    public function assertSupports(Thinking $thinking, ?Effort $effort, ?string $id = null): void
     {
-        AnthropicTranslator::assertModelSupports(Config::string('ai.model'), $thinking, $effort);
+        AnthropicTranslator::assertModelSupports($id ?? Config::string('ai.model'), $thinking, $effort);
     }
 }

@@ -1,0 +1,33 @@
+# Věta o změnách od Minule (#461, vize 5.1): řemeslník se zeptal a aplikaci zavřel, parťák mezitím
+# odpověděl. Při dalším otevření mu jednou větou řekne, co se stalo, a jmenuje lidi a věci, ne počty.
+id: remeslnik-veta-o-zmenach
+kind: turn
+description: Po odpovědích na zítřek a poslední návštěvu tah tradesman složí větu o změnách, která jmenuje lidi a mluví od chvíle, kdy řemeslník rozhovor viděl.
+mode: tradesman
+company: Hájek podlahy
+fixtures:
+  member: {name: Petr Hájek}
+  calendar: {hours: ['08:00', '16:00'], survey_minutes: 60}
+  people:
+    - {name: Jana Nováková, phone: '+420777123456'}
+    - {name: Karel Horák, phone: '+420602111222'}
+  jobs:
+    - {phone: '+420777123456', title: Pokládka vinylu}
+    - {phone: '+420602111222', title: Broušení parket}
+  appointments:
+    - {job: 0, at: 'tomorrow 09:00', minutes: 60}
+    - {job: 1, at: '-12 days 10:00', minutes: 60}
+  tradesman_messages:
+    - Co mám zítra? A kdy jsem byl naposledy u Horáka?
+  seen: true
+trajectory:
+  calls: [day_schedule, visits]
+outcome:
+  last_message: {exists: false}
+  change_sentence:
+    - Věta jmenuje Janu Novákovou.
+    - Věta jmenuje Horáka, nebo výslovně řekne, že se stalo víc věcí.
+    - Věta neříká jen počet změn, ale co se stalo.
+    - Věta začíná „Mezitím“ nebo hodinou, nebo nic nového nehlásí a jen řekne, co řemeslník má.
+    - Vše ve větě je v `sentence_data`.
+    - Počet čekajících věcí, který věta říká, se rovná `waiting_total`.

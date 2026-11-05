@@ -16,36 +16,35 @@ use Tests\Support\Rooms;
 
 uses(CistaDatabaze::class);
 
-function replayAssignmentUrl(string $c, string $r): string
+function replayAssignmentUrl(string $companyId, string $roomId): string
 {
-    return "/api/companies/{$c}/rooms/{$r}/assignment";
+    return "/api/companies/{$companyId}/rooms/{$roomId}/assignment";
 }
 
 it('opakování respektuje změnu oprávnění a přesunuté či změněné zprávy', function () {
     $owner = CompanyDetailsApi::owner($this);
     $company = Firmy::find($owner['company']);
     $person = People::create($company, 'Jana', '+420731000111');
-    $a = Rooms::receive($company, new IncomingMessage('sms', 'test', 'a', 'AAA', conversationKey: 'k'));
-    $b = Rooms::receive($company, new IncomingMessage('sms', 'test', 'b', 'BBB', conversationKey: 'k'));
+    $kept = Rooms::receive($company, new IncomingMessage('sms', 'test', 'kept', 'zůstane', conversationKey: 'replay'));
+    $moved = Rooms::receive($company, new IncomingMessage('sms', 'test', 'moved', 'přesune se', conversationKey: 'replay'));
     $key = (string) Str::uuid7();
-    $url = replayAssignmentUrl($company->id, $a->roomId);
+    $url = replayAssignmentUrl($company->id, $kept->roomId);
     $send = fn () => $this->withToken($owner['token'])->withHeader('Idempotency-Key', $key)->postJson($url, ['person_id' => $person]);
     $send()->assertOk()->assertJsonPath('moved_count', 2);
     $other = Rooms::hiddenCall($company, 'other');
-    $n = DB::connection(Connections::OWNER)->table('room_messages')->where('id', $b->messageId)->update(['room_id' => $other->roomId]);
-    $third = $send()->assertOk();
-    expect($n)->toBe(1)->and(array_column($third->json('unanswered_messages'), 'id'))->toBe([$a->messageId])->and($third->json('moved_count'))->toBe(2);
+    $movedRows = DB::connection(Connections::OWNER)->table('room_messages')->where('id', $moved->messageId)->update(['room_id' => $other->roomId]);
+    $replay = $send()->assertOk();
+    expect($movedRows)->toBe(1)->and(array_column($replay->json('unanswered_messages'), 'id'))->toBe([$kept->messageId])->and($replay->json('moved_count'))->toBe(2);
     // Opakování načítá aktuální text, nikoli uloženou kopii.
-    DB::connection(Connections::OWNER)->table('room_messages')->where('id', $a->messageId)->update(['body' => 'ZMENENO']);
+    DB::connection(Connections::OWNER)->table('room_messages')->where('id', $kept->messageId)->update(['body' => 'ZMENENO']);
     expect(array_column($send()->json('unanswered_messages'), 'body'))->toBe(['ZMENENO']);
-    $n = DB::connection(Connections::OWNER)->table('memberships')->where('company_id', $company->id)->where('user_id', $owner['user']->id)->update(['role' => 'member']);
-    $r = $send();
-    expect($n)->toBe(1);
-    $r->assertNotFound();
-    expect($r->getContent())->not->toContain('ZMENENO');
+    $demotedRows = DB::connection(Connections::OWNER)->table('memberships')->where('company_id', $company->id)->where('user_id', $owner['user']->id)->update(['role' => 'member']);
+    $replayAsMember = $send();
+    expect($demotedRows)->toBe(1);
+    $replayAsMember->assertNotFound();
+    expect($replayAsMember->getContent())->not->toContain('ZMENENO');
     $this->flushHeaders();
-    $w = $this->withToken($owner['token'])->postJson("/api/companies/{$company->id}/rooms/{$a->roomId}/messages", ['text' => 'x']);
-    $w->assertUnprocessable();
+    $this->withToken($owner['token'])->postJson("/api/companies/{$company->id}/rooms/{$kept->roomId}/messages", ['text' => 'x'])->assertUnprocessable();
 });
 
 it('uvolnění zdržených zpráv a přiřazení doběhnou bez cyklu', function () {
@@ -57,14 +56,14 @@ it('uvolnění zdržených zpráv a přiřazení doběhnou bez cyklu', function 
     $hidden = Rooms::hiddenCall($company, null, 'skryta');
     $held = [];
     $owner = DB::connection(Connections::OWNER);
-    foreach ([$customer['room'], $hidden->roomId] as $i => $room) {
+    foreach ([$customer['room'], $hidden->roomId] as $index => $room) {
         $id = (string) Str::uuid7();
         $held[] = $id;
         $owner->table('room_messages')->insert([
             'id' => $id, 'company_id' => $company->id, 'room_id' => $room, 'direction' => 'outbound', 'author_kind' => 'assistant',
             'channel' => 'sms', 'body' => 'zdržená', 'status' => 'queued', 'initiated_by' => 'assistant',
             'dispatch_after' => now(), 'held_until' => now()->addDay(), 'local_date' => '2026-11-05', 'send_window' => 'weekends',
-            'reply_to_id' => null, 'attempt' => 1, 'idempotency_key' => 'probe-'.$i,
+            'reply_to_id' => null, 'attempt' => 1, 'idempotency_key' => 'held-'.$index,
         ]);
     }
     $personKey = TransactionLock::key('room', "{$company->id}:person:{$person}");
@@ -72,18 +71,18 @@ it('uvolnění zdržených zpráv a přiřazení doběhnou bez cyklu', function 
     // Simulace souběžného příjmu, který drží person:P.
     $owner->select('select pg_advisory_lock(hashtextextended(?, 0))', [$personKey]);
     $release = AppProcess::start(<<<'CODE'
-        Illuminate\Support\Facades\DB::statement("set application_name = 'c1_release'");
-        $r = app(App\Domain\Actions\Actions::class)->run(App\Domain\Actions\Actor::tradesman($argv[1], $argv[2]), new App\Domain\Rooms\Outbound\Settings\SetWeekendReminders(true));
-        echo json_encode([$r->outcome->value, $r->data['released'] ?? null, $r->reason]);
+        Illuminate\Support\Facades\DB::statement("set application_name = 'held_release'");
+        $result = app(App\Domain\Actions\Actions::class)->run(App\Domain\Actions\Actor::tradesman($argv[1], $argv[2]), new App\Domain\Rooms\Outbound\Settings\SetWeekendReminders(true));
+        echo json_encode([$result->outcome->value, $result->data['released'] ?? null, $result->reason]);
         CODE, [$company->id, $tradesman->id]);
     try {
-        AppProcess::waitUntilBlocked('c1_release', 1, [$release]);
+        AppProcess::waitUntilBlocked('held_release', 1, [$release]);
         $assign = AppProcess::start(<<<'CODE'
-            Illuminate\Support\Facades\DB::statement("set application_name = 'c1_assign'");
-            $r = app(App\Domain\Actions\Actions::class)->run(App\Domain\Actions\Actor::system($argv[1]), new App\Domain\Rooms\Actions\AssignRoom($argv[2], $argv[3]));
-            echo json_encode([$r->outcome->value, $r->data, $r->reason]);
+            Illuminate\Support\Facades\DB::statement("set application_name = 'room_assign'");
+            $result = app(App\Domain\Actions\Actions::class)->run(App\Domain\Actions\Actor::system($argv[1]), new App\Domain\Rooms\Actions\AssignRoom($argv[2], $argv[3]));
+            echo json_encode([$result->outcome->value, $result->data, $result->reason]);
             CODE, [$company->id, $hidden->roomId, $person]);
-        AppProcess::waitUntilBlocked('c1_assign', 1, [$assign]);
+        AppProcess::waitUntilBlocked('room_assign', 1, [$assign]);
         $free = $owner->scalar('select pg_try_advisory_lock(hashtextextended(?, 0))', [$roomKey]);
         if ($free) {
             $owner->select('select pg_advisory_unlock(hashtextextended(?, 0))', [$roomKey]);

@@ -64,7 +64,9 @@ final class RoomAssignmentController extends Controller
         $actor = self::actor($company);
         $key = RequireIdempotencyKey::key($request);
         $action = new CreatePerson($request->string('name')->value(), roles: [PersonRole::Customer]);
-        $result = $actions->completedWith($actor, CreatePerson::class, $key, get_object_vars($action));
+        /** @var array<string, mixed> $input */
+        $input = get_object_vars($action);
+        $result = $actions->completedWith($actor, CreatePerson::class, $key, $input);
         if ($result === null) {
             if ($source->person_id !== null || $source->assigned_room_id !== null) {
                 throw new Rejection('room_already_assigned', 'Tato místnost už má přiřazeného člověka.');

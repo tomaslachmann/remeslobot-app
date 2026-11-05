@@ -27,7 +27,7 @@ final class HeldMessages
     {
         $held = RoomMessage::query()->where('status', OutboundStatus::Queued)->where('send_window', $window)
             ->whereNotNull('held_until')->orderBy('id')->get(['id', 'room_id']);
-        $rooms = Room::query()->whereIn('id', $held->pluck('room_id')->unique()->values())->get()->all();
+        $rooms = array_values(Room::query()->whereIn('id', $held->pluck('room_id')->unique()->values())->get()->all());
         // TODO(#240): sloučení lidí musí před zámky místností sdílet zámek nastavení.
         RoomRecords::lockMany($context, $rooms);
         $released = [];

@@ -169,6 +169,36 @@ it('sleva a dobropis po povolení oblasti peníze: s podpisem provedeno, bez pod
  * Hranice mimo řádky tabulky: co má podpis nahradit, a komu ne.
  */
 
+it('akce dostane podpis, který `Actions::run` skutečně ověřil', function () {
+    $invoice = new IssueInvoice;
+    $signature = $this->key->sign($invoice->signedMessage($this->tradesman));
+
+    $result = app(Actions::class)->run($this->tradesman, $invoice, signature: $signature);
+
+    expect($result->outcome)->toBe(Outcome::Ok)
+        ->and($result->data['signature'])->toBe($signature);
+});
+
+it('akce bez požadavku na podpis neověřený podpis nedostane', function () {
+    $result = app(Actions::class)->run($this->tradesman, new SendInvoiceReminder, signature: 'smeti');
+
+    expect($result->outcome)->toBe(Outcome::Ok)
+        ->and($result->data['signature'])->toBeNull();
+});
+
+it('když podpis nahradí povolení, akce ho nedostane, ani platný', function (Closure $signature) {
+    $invoice = new IssueInvoice;
+    grantMoneyArea($this);
+
+    $result = app(Actions::class)->run(assistantThroughGate($this, $invoice), $invoice, signature: $signature($this, $invoice));
+
+    expect($result->outcome)->toBe(Outcome::Ok)
+        ->and($result->data['signature'])->toBeNull();
+})->with([
+    'smetí' => [fn () => 'smeti'],
+    'platný podpis' => [fn (mixed $test, IssueInvoice $invoice) => $test->key->sign($invoice->signedMessage($test->tradesman))],
+]);
+
 it('Bára bez povolení oblasti fakturu bez podpisu neprovede ani pod výslovným stropem', function () {
     $actor = Actor::assistantFor($this->company->id, $this->user);
 

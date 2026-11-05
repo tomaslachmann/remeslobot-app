@@ -138,12 +138,16 @@ final class Actions
             }
         }
 
-        if ($action instanceof RequiresSignature && ! $this->signatureHolds($actor, $action, $signature)) {
-            return $this->finish($actor, $invocation, Outcome::RejectedSignature, reason: 'Chybí platný podpis zařízení.', createsOwner: $createsOwner);
+        $verifiedSignature = null;
+        if ($action instanceof RequiresSignature && ! $this->grantReplacesSignature($actor, $action)) {
+            if (! $this->signatures->verify($actor, $action, $signature)) {
+                return $this->finish($actor, $invocation, Outcome::RejectedSignature, reason: 'Chybí platný podpis zařízení.', createsOwner: $createsOwner);
+            }
+            $verifiedSignature = $signature;
         }
 
         try {
-            $data = Transaction::run(fn () => $action->handle(new ActionContext($actor, $invocation, $this->events, $signature)));
+            $data = Transaction::run(fn () => $action->handle(new ActionContext($actor, $invocation, $this->events, $verifiedSignature)));
         } catch (ConflictException $e) {
             return $this->finish($actor, $invocation, Outcome::Conflict, reason: $e->getMessage(), createsOwner: $createsOwner);
         } catch (Rejection $e) {
@@ -172,14 +176,13 @@ final class Actions
     }
 
     /**
-     * Platí podpis akce? Parťákovi za uživatele ho u akce, která to deklaruje
-     * ({@see GrantReplacesSignature}), nahradí podepsané povolení oblasti: strop verdiktu výš ověřil,
-     * že povolení platí pro typ i zákazníka akce. Jinak rozhodne podpis zařízení.
+     * Nahradí podpis povolení oblasti? Jen parťákovi za uživatele u akce, která to deklaruje
+     * ({@see GrantReplacesSignature}): strop verdiktu výš ověřil, že povolení platí pro typ i
+     * zákazníka akce. Podpis se pak neověřuje a akce ho nedostane.
      */
-    private function signatureHolds(Actor $actor, RequiresSignature $action, ?string $signature): bool
+    private function grantReplacesSignature(Actor $actor, RequiresSignature $action): bool
     {
-        return ($action instanceof GrantReplacesSignature && $actor->assistsUser() && $actor->actsWithGrant())
-            || $this->signatures->verify($actor, $action, $signature);
+        return $action instanceof GrantReplacesSignature && $actor->assistsUser() && $actor->actsWithGrant();
     }
 
     /**

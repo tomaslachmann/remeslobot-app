@@ -15,6 +15,6 @@ final readonly class SendInvoiceReminder implements Action, ConcernsNoCustomer, 
     {
         RiskActions::$executed[] = self::class;
 
-        return ['done' => self::class];
+        return ['done' => self::class, 'signature' => $context->signature];
     }
 }

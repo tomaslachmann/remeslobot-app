@@ -8,7 +8,7 @@ use Tests\Support\Risk\RiskActions;
 
 /**
  * Společné tělo testovacích příkazů z tabulky #275, které v aplikaci ještě nejsou: podepisuje se
- * otisk obsahu návrhu a provedení si pamatuje {@see RiskActions}.
+ * otisk obsahu návrhu, provedení si pamatuje {@see RiskActions} a výsledek ukazuje, jaký podpis akce dostala.
  */
 trait SignedTestCommand
 {
@@ -23,6 +23,6 @@ trait SignedTestCommand
     {
         RiskActions::$executed[] = self::class;
 
-        return ['done' => self::class];
+        return ['done' => self::class, 'signature' => $context->signature];
     }
 }

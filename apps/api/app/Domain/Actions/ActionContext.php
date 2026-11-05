@@ -13,9 +13,9 @@ final readonly class ActionContext
         public string $invocationId,
         private EventLog $events,
         /**
-         * Podpis zařízení, se kterým příkaz přišel. Není ve vstupu příkazu, porovnávaném při opakování.
-         * U akce s `RequiresSignature` ho `Actions::run` před provedením ověřil, pokud ho nenahradilo
-         * povolení oblasti (`GrantReplacesSignature`).
+         * Podpis zařízení, který `Actions::run` před provedením skutečně ověřil, jinak `null`: akce bez
+         * `RequiresSignature` ani akce, které podpis nahradilo povolení oblasti (`GrantReplacesSignature`),
+         * ho nedostanou. Není ve vstupu příkazu, porovnávaném při opakování.
          */
         public ?string $signature = null,
     ) {}

@@ -2,7 +2,7 @@
 
 namespace App\Domain\Appointments\Events;
 
-use App\Domain\Events\EventType;
+use App\Domain\Events\Cueing;
 use App\Domain\Events\LinksAggregates;
 use App\Domain\Events\Schema\Field;
 
@@ -10,7 +10,7 @@ use App\Domain\Events\Schema\Field;
  * Zákazník termín do lhůty nepotvrdil. Termín se sám neuvolní a zůstává držený; řemeslník
  * dostane otázku „Uvolnit, nebo ještě počkat?“ (rozhodnutí zakladatele 6 v #27).
  */
-final class AppointmentUnconfirmed implements EventType, LinksAggregates
+final class AppointmentUnconfirmed implements Cueing, LinksAggregates
 {
     use BelongsToAppointment;
 

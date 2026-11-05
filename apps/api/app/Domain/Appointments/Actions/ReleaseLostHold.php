@@ -23,8 +23,7 @@ use App\Domain\Appointments\Lifecycle\Lifecycle;
  * nebo srážku s čekající nabídkou rozhodl řemeslník odpovědí na otázku srážky
  * (odložený příkaz `release_lost_collision`; rozhodnutí manažera z „proste idealni asistent“). Kdy
  * podržení prohrálo, říká {@see LostHolds::lostTo()}. Jiné časy zákazníkovi nabídne parťák
- * v myslícím tahu (ADR 0044); událost s tímto důvodem pro něj bude podnět.
- * TODO(#500): `Cueing` na `appointment.*` zavede podnět z této události.
+ * v myslícím tahu (ADR 0044); událost s tímto důvodem je pro něj podnět.
  */
 final readonly class ReleaseLostHold implements ConcernsCustomer, ConfirmUntilGranted, ExpectsVersion
 {

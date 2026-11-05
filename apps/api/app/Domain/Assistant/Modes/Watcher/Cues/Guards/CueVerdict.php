@@ -25,7 +25,8 @@ final readonly class CueVerdict
      * jinak založí novou s `due_at` = teď + `assistant.cues.batch_minutes`. Podnět, který si svou
      * dávku odčekal, projde (`null`): strop ho znovu odkládat nesmí, jinak by nikdy nebyl na řadě.
      *
-     * TODO(#534): dávku v `due_at` budí plánovač. Do té doby ji vezme až tah po další události.
+     * TODO(#534): dávku v `due_at` budí plánovač. Do té doby ji nikdo nevzbudí: další událost nad
+     * stropem jde taky do dávky a job nepošle, takže ji vezme až tah po události dalšího dne.
      */
     public static function batch(AssistantCue $cue, CarbonImmutable $now): ?self
     {

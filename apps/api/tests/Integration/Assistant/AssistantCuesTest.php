@@ -134,7 +134,7 @@ it('událost termínu u Nováka: podnět event k místnosti Nováka a job watche
     $room = roomOfPerson($novak->company, $novak->customerId);
     $cue = cueFrom($novak->company, lastEvent($novak->company, $type));
 
-    expect($cue?->only(['subject_type', 'subject_id', 'kind', 'status']))->toBe(['subject_type' => 'room', 'subject_id' => $room, 'kind' => 'event', 'status' => 'pending'])
+    expect($cue?->only(['subject_type', 'subject_id', 'kind', 'status']))->toBe(['subject_type' => 'room', 'subject_id' => $room, 'kind' => CueKind::Event, 'status' => CueStatus::Pending])
         ->and(thinkingTurns($novak->company))->toHaveCount(count(cuesOf($novak->company)))
         ->and(thinkingTurns($novak->company))->toContain(['room', $room]);
 })->with([
@@ -174,7 +174,7 @@ it('appointment.released s důvodem lost_collision: podnět k místnosti zákazn
 
     expect($event->aggregateId)->toBe($lost)
         ->and($event->payload['reason'])->toBe('lost_collision')
-        ->and(cueFrom($novak->company, $event)?->only(['subject_type', 'subject_id', 'kind']))->toBe(['subject_type' => 'room', 'subject_id' => $room, 'kind' => 'event'])
+        ->and(cueFrom($novak->company, $event)?->only(['subject_type', 'subject_id', 'kind']))->toBe(['subject_type' => 'room', 'subject_id' => $room, 'kind' => CueKind::Event])
         ->and(thinkingTurns($novak->company))->toHaveCount(count(cuesOf($novak->company)));
 });
 
@@ -190,7 +190,7 @@ it('termín u zákazníka bez místnosti: podnět k zakázce a job watcher nad n
 
     $cue = cueFrom($scene->company, lastEvent($scene->company, 'appointment.requested'));
 
-    expect($cue?->only(['subject_type', 'subject_id', 'kind']))->toBe(['subject_type' => 'job', 'subject_id' => $withoutRoom->jobId, 'kind' => 'event'])
+    expect($cue?->only(['subject_type', 'subject_id', 'kind']))->toBe(['subject_type' => 'job', 'subject_id' => $withoutRoom->jobId, 'kind' => CueKind::Event])
         ->and(thinkingTurns($scene->company))->toBe([['job', $withoutRoom->jobId]]);
 
     FakeModel::swap([]);

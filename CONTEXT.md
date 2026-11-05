@@ -560,6 +560,11 @@ V jakém kanálu a za koho tah běží: rozhovor s řemeslníkem, zákazník (v�
 _Kód_: AssistantMode
 _Avoid_: kanál (to je cesta zprávy), samostatnost
 
+**Útrata firmy**:
+Kolik firma za den firmy utratila za volání modelu, rozdělené po režimech tahu. Drží jen čísla, takže přežije retenci záznamů volání i výmaz člověka. Volání mimo ceník je v ní odhadem cenou Sonnetu, přerušené volání tím, co se stihlo vyúčtovat.
+_Kód_: CompanySpendDay
+_Avoid_: náklady na tarif, cena volání (ta patří jednomu záznamu)
+
 **Nástroj**:
 Čtecí dotaz nebo doménová akce, kterou parťák smí v tahu zavolat.
 _Kód_: Tool

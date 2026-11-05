@@ -7,6 +7,7 @@ use App\Domain\Ai\Calls\CallMeters;
 use App\Domain\Ai\Effort;
 use App\Domain\Ai\Internal\ObservesUsage;
 use App\Domain\Ai\Internal\Schemas\ReplyCheck;
+use App\Domain\Ai\Internal\Spending\CallSpend;
 use App\Domain\Ai\Model;
 use App\Domain\Ai\ModelFailed;
 use App\Domain\Ai\Prompt;
@@ -30,6 +31,7 @@ use Throwable;
  *
  * Záznam je best-effort, kromě tahu parťáka ({@see Prompt::PURPOSE_TURN}): odpověď tahu bez
  * záznamu je selhání volání, aby se nástroje neprovedly a tah se neobnovoval naslepo (ADR 0041).
+ * Útrata best-effort není: bez záznamu ji dopíše fronta ({@see ModelCall::record()}).
  *
  * Firma záznamu je firma ze `CompanyContext::actingFor()` volajícího; transakci volání
  * nepotřebuje a neotevírá. Bez firmy smí jen eval ({@see ModelCall::companyFor()}).
@@ -186,7 +188,7 @@ final readonly class RecordingModel implements Model
     private function record(?string $companyId, Prompt $prompt, CallMeasurement $call): ?string
     {
         try {
-            return ModelCall::record($companyId, $prompt, $call);
+            return ModelCall::record($companyId, $prompt, $call, CallSpend::of($call, $this->pricing));
         } catch (ModelCallNotRecorded $e) {
             report($e);
 

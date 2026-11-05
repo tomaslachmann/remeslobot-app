@@ -5,6 +5,10 @@ namespace App\Domain\Ai\Internal\Recording;
 use App\Domain\Ai\Calls\CallMeasurement;
 use App\Domain\Ai\Calls\CallRecord;
 use App\Domain\Ai\Canonical\Codec;
+use App\Domain\Ai\Internal\Spending\CallSpend;
+use App\Domain\Ai\Internal\Spending\CompanySpendDay;
+use App\Domain\Ai\Internal\Spending\RecoverCompanySpend;
+use App\Domain\Ai\Internal\Spending\SpendAlarms;
 use App\Domain\Ai\Prompt;
 use App\Support\Tenancy\CompanyContext;
 use App\Support\Tenancy\Connections;
@@ -15,6 +19,7 @@ use Illuminate\Database\Eloquent\MassPrunable;
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Support\Facades\Config;
 use Illuminate\Support\Facades\DB;
+use Illuminate\Support\Str;
 use LogicException;
 use Throwable;
 
@@ -85,17 +90,36 @@ final class ModelCall extends Model
      * spojení selže, místo aby proces čekal sám na sebe. Ani v transakci, která firmu teprve
      * zakládá: firmu zápis ještě nevidí, takže hned selže na cizím klíči (23503).
      *
+     * Útrata firmy ({@see CompanySpendDay}) se přičte v téže transakci. Její zápis není best-effort:
+     * když transakce selže, dopíše ji fronta s opakováním a alarmem ({@see RecoverCompanySpend}).
+     *
      * @throws ModelCallNotRecorded bez obsahu promptu, když se záznam nepovede zapsat
      */
-    public static function record(?string $companyId, Prompt $prompt, CallMeasurement $call): string
+    public static function record(?string $companyId, Prompt $prompt, CallMeasurement $call, CallSpend $spend): string
     {
+        if ($companyId !== null && $spend->unpricedModel) {
+            SpendAlarms::unpricedCall($companyId, $call->model, $prompt->purpose);
+        }
+
+        // Id předem: fronta podle něj pozná transakci, která se commitla, i když se to klient nedozvěděl.
+        $id = (string) Str::uuid7();
+
         try {
             $columns = CallRecord::columns($prompt, $call);
-            $write = fn (): string => self::on(Connections::LOG)->create([
-                'company_id' => $companyId,
-                ...$columns,
-                'retention_days' => Config::integer('ai.calls.retention_days'),
-            ])->id;
+            $write = function () use ($id, $companyId, $columns, $spend): string {
+                self::on(Connections::LOG)->create([
+                    'id' => $id,
+                    'company_id' => $companyId,
+                    ...$columns,
+                    'retention_days' => Config::integer('ai.calls.retention_days'),
+                ]);
+
+                if ($companyId !== null) {
+                    CompanySpendDay::add($spend);
+                }
+
+                return $id;
+            };
 
             // Transakce i bez firmy: chyba zápisu nesmí zablokovat případnou transakci na
             // logovacím spojení. RLS čte firmu z `app.company_id` tohoto spojení.
@@ -103,7 +127,13 @@ final class ModelCall extends Model
                 ? DB::connection(Connections::LOG)->transaction($write)
                 : CompanyContext::run($companyId, $write, Connections::LOG);
         } catch (Throwable $e) {
-            throw ModelCallNotRecorded::from($call->model, $prompt->purpose, $e);
+            $failure = ModelCallNotRecorded::from($call->model, $prompt->purpose, $e);
+
+            if ($companyId !== null) {
+                RecoverCompanySpend::schedule($companyId, $id, $spend, $failure->getMessage());
+            }
+
+            throw $failure;
         }
     }
 

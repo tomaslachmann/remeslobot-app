@@ -15,8 +15,22 @@ final readonly class Pricing
 {
     /**
      * @param  PriceList  $prices
+     * @param  string|null  $estimateModel  model, jehož cenou se odhadne volání mimo ceník
      */
-    public function __construct(private array $prices) {}
+    public function __construct(private array $prices, private ?string $estimateModel = null) {}
+
+    public function lists(string $model): bool
+    {
+        return isset($this->prices[$model]);
+    }
+
+    /**
+     * Konzervativní odhad ceny volání mimo ceník, `null` bez modelu pro odhad.
+     */
+    public function estimateMicroUsd(Usage $usage): ?int
+    {
+        return $this->estimateModel === null ? null : $this->microUsd($this->estimateModel, $usage);
+    }
 
     /**
      * Cena v miliontinách dolaru, nebo `null`, když model v ceníku není.

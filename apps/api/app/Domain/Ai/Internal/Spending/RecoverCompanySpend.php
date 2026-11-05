@@ -1,0 +1,75 @@
+<?php
+
+namespace App\Domain\Ai\Internal\Spending;
+
+use App\Domain\Ai\Internal\Recording\ModelCall;
+use App\Support\Tenancy\CompanyContext;
+use App\Support\Tenancy\Connections;
+use Carbon\CarbonImmutable;
+use Illuminate\Contracts\Queue\ShouldQueue;
+use Illuminate\Foundation\Queue\Queueable;
+use Illuminate\Support\Facades\Bus;
+use Throwable;
+
+/**
+ * Dopíše útratu volání, jehož transakce se záznamem selhala (návrh §1.6, ADR 0035): útrata se
+ * tiše neztratí. Job jde do fronty spojením logu ({@see self::QUEUE_CONNECTION}), aby ho
+ * nesmazal rollback volajícího. Nese jen čísla a id, žádný obsah volání.
+ *
+ * Fronta job doručuje aspoň jednou, přičíst se má právě jednou: znovu doručený job nepřičte
+ * díky `recovered_call_ids`. Když se transakce ve skutečnosti commitla a jen se to nedozvěděl
+ * klient, záznam volání existuje a útrata už je v agregátu.
+ */
+final class RecoverCompanySpend implements ShouldQueue
+{
+    use Queueable;
+
+    /** Spojení fronty ze `config/queue.php`: tatáž tabulka a workery, jiná transakce. */
+    public const string QUEUE_CONNECTION = 'database_log';
+
+    public int $tries = 6;
+
+    /** @var list<int> */
+    public array $backoff = [10, 60, 300, 900, 3600];
+
+    public function __construct(
+        public string $companyId,
+        public string $callId,
+        public string $occurredAt,
+        public CallSpend $spend,
+    ) {
+        $this->onConnection(self::QUEUE_CONNECTION);
+    }
+
+    /**
+     * Zařadí dopsání útraty a spustí alarm. Čas volání určí aplikace, databáze teď možná neodpovídá.
+     * Když nejde ani zařadit, zůstanou čísla v alarmu.
+     *
+     * @param  string  $reason  důvod selhání bez obsahu volání
+     */
+    public static function schedule(string $companyId, string $callId, CallSpend $spend, string $reason): void
+    {
+        $job = new self($companyId, $callId, CarbonImmutable::now()->toIso8601String(), $spend);
+        SpendAlarms::recordFailed($job, $reason);
+
+        try {
+            Bus::dispatch($job);
+        } catch (Throwable $e) {
+            SpendAlarms::notQueued($job, $e);
+        }
+    }
+
+    public function handle(): void
+    {
+        CompanyContext::run($this->companyId, function (): void {
+            if (! ModelCall::on(Connections::LOG)->whereKey($this->callId)->exists()) {
+                CompanySpendDay::add($this->spend, $this->occurredAt, $this->callId);
+            }
+        }, Connections::LOG);
+    }
+
+    public function failed(?Throwable $e): void
+    {
+        SpendAlarms::recoveryFailed($this, $e);
+    }
+}

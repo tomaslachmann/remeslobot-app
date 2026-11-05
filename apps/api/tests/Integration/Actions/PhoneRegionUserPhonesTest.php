@@ -6,17 +6,17 @@ use App\Domain\Company\Actions\SetPhoneRegion;
 use App\Support\Tenancy\Connections;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Str;
-use Tests\Support\CistaDatabaze;
-use Tests\Support\Firmy;
+use Tests\Support\CleanDatabase;
+use Tests\Support\Companies;
 
-uses(CistaDatabaze::class);
+uses(CleanDatabase::class);
 
 it('změna regionu nepřepíše vlastní telefonní čísla uživatelů firmy', function () {
-    [$company] = Firmy::dve();
-    $owner = Firmy::user();
-    $member = Firmy::user();
-    Firmy::clen($company, $owner);
-    Firmy::clen($company, $member, 'member');
+    [$company] = Companies::two();
+    $owner = Companies::user();
+    $member = Companies::user();
+    Companies::addMember($company, $owner);
+    Companies::addMember($company, $member, 'member');
     $db = DB::connection(Connections::OWNER);
     foreach ([[$owner->id, '+420777123456'], [$member->id, '+421905123456']] as [$userId, $phone]) {
         $db->table('user_identities')->insert([

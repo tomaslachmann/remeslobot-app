@@ -11,8 +11,8 @@ function identifierTypes(): IdentifierTypes
     return new IdentifierTypes([new PhoneType(new FixedPhoneRegion('CZ')), new EmailType]);
 }
 
-it('telefon převede na E.164, číslo bez předvolby bere jako české', function (string $zapis, string $e164) {
-    $identifier = identifierTypes()->identify('phone', $zapis);
+it('telefon převede na E.164, číslo bez předvolby bere jako české', function (string $written, string $e164) {
+    $identifier = identifierTypes()->identify('phone', $written);
 
     expect([$identifier->type, $identifier->value])->toBe(['phone', $e164]);
 })->with([
@@ -30,30 +30,30 @@ it('telefon převede na E.164, číslo bez předvolby bere jako české', functi
     'úzká nezlomitelná mezera' => ["777\u{202F}123\u{202F}456", '+420777123456'],
 ]);
 
-it('odmítne, co není platné telefonní číslo', function (string $zapis) {
-    expect(fn () => identifierTypes()->identify('phone', $zapis))->toThrow(InvalidIdentifier::class, 'Neplatný identifikátor druhu phone.');
+it('odmítne, co není platné telefonní číslo', function (string $written) {
+    expect(fn () => identifierTypes()->identify('phone', $written))->toThrow(InvalidIdentifier::class, 'Neplatný identifikátor druhu phone.');
 })->with(['', 'anonymous', '1234', '+420 123', '777 123 45', '+420 777 123 456 789', 'jan@novak.cz', 'zavolej 777123456', '777-CALL-ME', '777 123 456 ext. 12', '+420 777 123 456 #12', 'tel:']);
 
-it('e-mail převede na malá písmena bez okolních mezer', function (string $zapis, string $normalizovany) {
-    expect(identifierTypes()->identify('email', $zapis)->value)->toBe($normalizovany);
+it('e-mail převede na malá písmena bez okolních mezer', function (string $written, string $normalized) {
+    expect(identifierTypes()->identify('email', $written)->value)->toBe($normalized);
 })->with([
     ['jan@novak.cz', 'jan@novak.cz'],
     ['  Jan.Novak@Example.CZ ', 'jan.novak@example.cz'],
 ]);
 
-it('odmítne, co není e-mailová adresa', function (string $zapis) {
-    expect(fn () => identifierTypes()->identify('email', $zapis))->toThrow(InvalidIdentifier::class, 'Neplatný identifikátor druhu email.');
+it('odmítne, co není e-mailová adresa', function (string $written) {
+    expect(fn () => identifierTypes()->identify('email', $written))->toThrow(InvalidIdentifier::class, 'Neplatný identifikátor druhu email.');
 })->with(['', 'jan', 'jan@', '@novak.cz', 'jan novak@novak.cz', '+420777123456']);
 
 it('chybová zpráva neopakuje hodnotu: je to osobní údaj', function () {
-    $vstupy = ['zavolej mi prosím na 777 123 456, jsem Jan Novák z Brna', '+420 123', 'jan.novak@'];
+    $inputs = ['zavolej mi prosím na 777 123 456, jsem Jan Novák z Brna', '+420 123', 'jan.novak@'];
 
-    foreach ($vstupy as $vstup) {
-        foreach (['phone', 'email'] as $druh) {
+    foreach ($inputs as $input) {
+        foreach (['phone', 'email'] as $kind) {
             try {
-                identifierTypes()->identify($druh, $vstup);
+                identifierTypes()->identify($kind, $input);
             } catch (InvalidIdentifier $e) {
-                expect([$e->getMessage(), $e->data])->toContainNoPersonalData([...$vstupy, '777 123 456', 'Jan Novák']);
+                expect([$e->getMessage(), $e->data])->toContainNoPersonalData([...$inputs, '777 123 456', 'Jan Novák']);
             }
         }
     }

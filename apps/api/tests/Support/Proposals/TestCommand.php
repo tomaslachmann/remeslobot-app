@@ -10,7 +10,7 @@ use App\Domain\Proposals\Commands\ApprovedCommand;
 use App\Domain\Proposals\Commands\DeferredCommand;
 use App\Domain\Proposals\Subjects\SubjectRef;
 use RuntimeException;
-use Tests\Support\Akce\VratData;
+use Tests\Support\Actions\ReturnData;
 
 /**
  * Odložený příkaz registrovaný jen v testu, za řemeslníka, který souhlasil: `{"fail": true}`
@@ -49,7 +49,7 @@ final class TestCommand implements DeferredCommand
     public function execute(Actor $actor, ApprovedCommand $command): Result
     {
         self::$executed[] = ['actor' => $actor, 'command' => $command];
-        $result = app(Actions::class)->run($actor, ($command->input['fail'] ?? false) === true ? new RejectedByLimit : new VratData, $command->idempotencyKey);
+        $result = app(Actions::class)->run($actor, ($command->input['fail'] ?? false) === true ? new RejectedByLimit : new ReturnData, $command->idempotencyKey);
 
         if (($command->input['throw_once'] ?? false) === true && ! self::$thrown) {
             self::$thrown = true;

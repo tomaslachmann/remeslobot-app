@@ -27,9 +27,9 @@ use Tests\Support\Crystallization\FakeSentenceKind;
  * v chybové zprávě, případ jde zopakovat.
  */
 
-const PROPERTY_SLOTS = ['kdo', 'mnozstvi', 'cena'];
+const PROPERTY_SLOTS = ['who', 'quantity', 'price'];
 
-const PROPERTY_ROW_FIELD = 'mnozstvi';
+const PROPERTY_ROW_FIELD = 'quantity';
 
 // `tmp_id` nových řádků: dva řádky okna dostanou různé, nebo (duplicita) stejné `tmp_id`.
 const PROPERTY_TMP_IDS = ['t1', 't2'];

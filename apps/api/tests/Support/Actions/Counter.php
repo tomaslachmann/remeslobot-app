@@ -1,6 +1,6 @@
 <?php
 
-namespace Tests\Support\Akce;
+namespace Tests\Support\Actions;
 
 use App\Domain\Actions\Action;
 use App\Domain\Actions\ActionContext;
@@ -9,12 +9,12 @@ use App\Domain\Actions\Risk\Free\Free;
 /**
  * Testovací akce, která počítá, kolikrát se opravdu provedla.
  */
-class Pocitadlo implements Action, Free
+class Counter implements Action, Free
 {
-    public static int $provedeno = 0;
+    public static int $executed = 0;
 
     public function handle(ActionContext $context): array
     {
-        return ['poradi' => ++self::$provedeno];
+        return ['sequence' => ++self::$executed];
     }
 }

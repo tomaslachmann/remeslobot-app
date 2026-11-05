@@ -13,7 +13,7 @@ use App\Support\Tenancy\CompanyContext;
 use App\Support\Tenancy\Connections;
 use Illuminate\Support\Facades\DB;
 use Tests\Support\Appointments;
-use Tests\Support\CistaDatabaze;
+use Tests\Support\CleanDatabase;
 use Tests\Support\CompanyActions;
 use Tests\Support\Outbound;
 use Tests\Support\Proposals;
@@ -26,7 +26,7 @@ use Tests\Support\Rooms\RecordingOutbound;
  * transakce.
  * „Teď“ je pondělí 9. 11. 2026 10:00, lhůta na potvrzení úterý 10. 11. 12:00.
  */
-uses(CistaDatabaze::class);
+uses(CleanDatabase::class);
 
 beforeEach(function () {
     $this->travelTo(Appointments::at('2026-11-09 10:00'));

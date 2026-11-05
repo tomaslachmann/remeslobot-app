@@ -9,9 +9,9 @@ use Illuminate\Routing\Route as RoutingRoute;
 use Illuminate\Support\Facades\Route;
 use Illuminate\Support\Str;
 use Symfony\Component\HttpKernel\Exception\NotFoundHttpException;
+use Tests\Support\ApiContract;
 use Tests\Support\BusinessRegister\CompanyDetailsApi;
 use Tests\Support\Http\IdempotencyKey;
-use Tests\Support\Kontrakt;
 
 /*
  * Odmítnutí z middleware routy (#354): za `user` neplatný token 401, za `company` cizí firma 404.
@@ -38,9 +38,9 @@ it('odhlášený token dostane 401 podle kontraktu u routy za `user`, `company` 
     ['token' => $token, 'company' => $company] = CompanyDetailsApi::owner($this);
     $this->withToken($token)->deleteJson('/api/auth/token')->assertNoContent();
 
-    Kontrakt::odpovida($this->withToken($token)->getJson('/api/me')->assertUnauthorized(), 'GET', '/me');
-    Kontrakt::odpovida($this->withToken($token)->getJson("/api/companies/{$company}")->assertUnauthorized(), 'GET', '/companies/{company}');
-    Kontrakt::odpovida(
+    ApiContract::matches($this->withToken($token)->getJson('/api/me')->assertUnauthorized(), 'GET', '/me');
+    ApiContract::matches($this->withToken($token)->getJson("/api/companies/{$company}")->assertUnauthorized(), 'GET', '/companies/{company}');
+    ApiContract::matches(
         CompanyDetailsApi::search($this, $token, $company, ['name' => 'Jan'])->assertUnauthorized(),
         'POST', '/companies/{company}/business-register/search',
     );
@@ -51,16 +51,16 @@ it('cizí firma dostane 404 podle kontraktu u routy za `company` i bez transakce
     ['company' => $foreign] = CompanyDetailsApi::owner($this);
     $entry = (string) Str::uuid7();
 
-    Kontrakt::odpovida($this->withToken($token)->getJson("/api/companies/{$foreign}")->assertNotFound(), 'GET', '/companies/{company}');
-    Kontrakt::odpovida(
+    ApiContract::matches($this->withToken($token)->getJson("/api/companies/{$foreign}")->assertNotFound(), 'GET', '/companies/{company}');
+    ApiContract::matches(
         $this->withToken($token)->putJson("/api/companies/{$foreign}/details", ['name' => 'Cizí', 'vat_payer' => false, 'version' => 1], IdempotencyKey::header())->assertNotFound(),
         'PUT', '/companies/{company}/details',
     );
-    Kontrakt::odpovida(
+    ApiContract::matches(
         $this->withToken($token)->putJson("/api/companies/{$foreign}/conversation/messages/{$entry}", ['text' => 'Ahoj'])->assertNotFound(),
         'PUT', '/companies/{company}/conversation/messages/{entry}',
     );
-    Kontrakt::odpovida(
+    ApiContract::matches(
         CompanyDetailsApi::search($this, $token, $foreign, ['name' => 'Jan'])->assertNotFound(),
         'POST', '/companies/{company}/business-register/search',
     );

@@ -9,8 +9,8 @@ use App\Domain\Assistant\Tools\WeekSchedule\WeekScheduleTool;
 use App\Domain\People\Actions\NamePerson;
 use Tests\Support\Appointments;
 use Tests\Support\Assistant\TradesmanTurns;
-use Tests\Support\CistaDatabaze;
-use Tests\Support\Firmy;
+use Tests\Support\CleanDatabase;
+use Tests\Support\Companies;
 use Tests\Support\Jobs;
 use Tests\Support\People;
 
@@ -21,7 +21,7 @@ use Tests\Support\People;
  * ne blok.
  */
 
-uses(CistaDatabaze::class);
+uses(CleanDatabase::class);
 
 beforeEach(function () {
     TradesmanTurns::install();
@@ -174,9 +174,9 @@ it('free_time: rozsah delší než 31 dní, obrácený nebo jen v minulosti je c
 ]);
 
 it('free_time: firma bez pracovní doby je chyba pro model, ne blok', function () {
-    $company = Firmy::vytvor('Hájek podlahy');
-    $worker = Firmy::user();
-    Firmy::clen($company, $worker);
+    $company = Companies::create('Hájek podlahy');
+    $worker = Companies::user();
+    Companies::addMember($company, $worker);
     // Řemeslník bez zákazníka a zakázky: jde jen o kalendář firmy.
     $scene = new Appointments($company, $worker->id, '', '');
 

@@ -16,15 +16,15 @@ use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Schema;
 use Illuminate\Support\Str;
 use PHPUnit\Framework\AssertionFailedError;
-use Tests\Support\Akce\VlozRadek;
-use Tests\Support\Firmy;
+use Tests\Support\Actions\InsertRow;
+use Tests\Support\Companies;
 use Tests\Support\TableIsolationAssertions;
 use Tests\Support\TablePrivileges;
 use Tests\Support\UserPolicyAssertions;
 
-function vlozDoFirmy(Company $firma, string $table, array $row): void
+function insertIntoCompany(Company $company, string $table, array $row): void
 {
-    app(Actions::class)->run(Actor::system($firma->id), new VlozRadek($table, $row));
+    app(Actions::class)->run(Actor::system($company->id), new InsertRow($table, $row));
 }
 
 it('aplikace neběží pod rolí, která obchází RLS', function () {
@@ -34,8 +34,8 @@ it('aplikace neběží pod rolí, která obchází RLS', function () {
 });
 
 it('bez kontextu firmy dotaz nic nevrátí a zápis selže', function () {
-    [$a] = Firmy::dve();
-    Firmy::clen($a, Firmy::user());
+    [$a] = Companies::two();
+    Companies::addMember($a, Companies::user());
 
     expect(DB::table('memberships')->count())->toBe(0)
         ->and(DB::table('companies')->count())->toBe(0)
@@ -44,14 +44,14 @@ it('bez kontextu firmy dotaz nic nevrátí a zápis selže', function () {
     expect(fn () => DB::table('memberships')->insert([
         'id' => (string) Str::uuid7(),
         'company_id' => $a->id,
-        'user_id' => Firmy::user()->id,
+        'user_id' => Companies::user()->id,
         'role' => 'owner',
     ]))->toThrow(QueryException::class);
 });
 
 it('firma B na stejném spojení nevidí data firmy A', function () {
-    [$a, $b] = Firmy::dve();
-    Firmy::clen($a, Firmy::user());
+    [$a, $b] = Companies::two();
+    Companies::addMember($a, Companies::user());
 
     expect(CompanyContext::run($b->id, fn () => DB::table('memberships')->count()))->toBe(0)
         ->and(CompanyContext::run($a->id, fn () => DB::table('memberships')->count()))->toBe(1)
@@ -59,23 +59,23 @@ it('firma B na stejném spojení nevidí data firmy A', function () {
 });
 
 it('firma A nezapíše záznam s company_id firmy B', function () {
-    [$a, $b] = Firmy::dve();
+    [$a, $b] = Companies::two();
 
-    expect(fn () => vlozDoFirmy($a, 'memberships', [
+    expect(fn () => insertIntoCompany($a, 'memberships', [
         'id' => (string) Str::uuid7(),
         'company_id' => $b->id,
-        'user_id' => Firmy::user()->id,
+        'user_id' => Companies::user()->id,
         'role' => 'owner',
     ]))->toThrow(QueryException::class);
 });
 
 it('zápis mimo Actions::run databáze odmítne i se správným kontextem firmy', function () {
-    [$a] = Firmy::dve();
+    [$a] = Companies::two();
 
     expect(fn () => CompanyContext::run($a->id, fn () => DB::table('memberships')->insert([
         'id' => (string) Str::uuid7(),
         'company_id' => $a->id,
-        'user_id' => Firmy::user()->id,
+        'user_id' => Companies::user()->id,
         'role' => 'owner',
     ])))->toThrow(QueryException::class);
 
@@ -84,36 +84,36 @@ it('zápis mimo Actions::run databáze odmítne i se správným kontextem firmy'
 });
 
 it('app.company_id nastaví run jen na svém spojení a po skončení na něm nezůstane', function () {
-    [$a] = Firmy::dve();
-    $kontext = fn (string $spojeni) => DB::connection($spojeni)->scalar("select current_setting('app.company_id', true)");
+    [$a] = Companies::two();
+    $context = fn (string $connection) => DB::connection($connection)->scalar("select current_setting('app.company_id', true)");
 
-    $uvnitr = CompanyContext::run($a->id, fn () => [
+    $inside = CompanyContext::run($a->id, fn () => [
         'current' => CompanyContext::current(),
-        Connections::APP => $kontext(Connections::APP),
-        Connections::LOG => $kontext(Connections::LOG),
+        Connections::APP => $context(Connections::APP),
+        Connections::LOG => $context(Connections::LOG),
     ], Connections::LOG);
 
-    expect($uvnitr)->toBe(['current' => $a->id, Connections::APP => '', Connections::LOG => $a->id])
-        ->and($kontext(Connections::LOG))->toBeIn(['', null])
+    expect($inside)->toBe(['current' => $a->id, Connections::APP => '', Connections::LOG => $a->id])
+        ->and($context(Connections::LOG))->toBeIn(['', null])
         ->and(CompanyContext::current())->toBeNull();
 });
 
 it('uvnitř run jde vnořit tutéž firmu, i na jiném spojení', function () {
-    [$a] = Firmy::dve();
+    [$a] = Companies::two();
 
-    $vnorene = CompanyContext::run($a->id, fn () => CompanyContext::actingFor($a->id, fn () => CompanyContext::run(
+    $nested = CompanyContext::run($a->id, fn () => CompanyContext::actingFor($a->id, fn () => CompanyContext::run(
         $a->id,
         fn () => [CompanyContext::active(Connections::APP), CompanyContext::active(Connections::LOG)],
         Connections::LOG,
     )));
 
-    expect($vnorene)->toBe([$a->id, $a->id]);
+    expect($nested)->toBe([$a->id, $a->id]);
 });
 
 it('v kontextu firmy nejde přepnout na jinou firmu: actingFor ani run, na žádném spojení, v žádném směru', function () {
-    [$a, $b] = Firmy::dve();
-    $vRun = fn (Closure $prepnuti) => fn () => CompanyContext::run($a->id, $prepnuti);
-    $vActingFor = fn (Closure $prepnuti) => fn () => CompanyContext::actingFor($a->id, $prepnuti);
+    [$a, $b] = Companies::two();
+    $vRun = fn (Closure $switch) => fn () => CompanyContext::run($a->id, $switch);
+    $vActingFor = fn (Closure $switch) => fn () => CompanyContext::actingFor($a->id, $switch);
 
     expect($vRun(fn () => CompanyContext::actingFor($b->id, fn () => null)))->toThrow(LogicException::class, 'přepnout nejde')
         ->and($vRun(fn () => CompanyContext::run($b->id, fn () => null)))->toThrow(LogicException::class, 'přepnout nejde')
@@ -124,61 +124,61 @@ it('v kontextu firmy nejde přepnout na jinou firmu: actingFor ani run, na žád
 });
 
 it('actingFor řekne firmu bez transakce a bez app.company_id; run je zevnitř taky actingFor', function () {
-    [$a] = Firmy::dve();
+    [$a] = Companies::two();
 
     $veActingFor = CompanyContext::actingFor($a->id, fn () => [
         'current' => CompanyContext::current(),
-        'transakce' => DB::transactionLevel(),
+        'transaction' => DB::transactionLevel(),
         'app.company_id' => DB::scalar("select current_setting('app.company_id', true)"),
-        'v run' => CompanyContext::run($a->id, fn () => [CompanyContext::current(), CompanyContext::active()]),
-        'po run' => CompanyContext::current(),
+        'in run' => CompanyContext::run($a->id, fn () => [CompanyContext::current(), CompanyContext::active()]),
+        'after run' => CompanyContext::current(),
     ]);
 
     // Feature testy běží v obalující transakci, proto úroveň 1, ne 0.
-    expect($veActingFor)->toBe(['current' => $a->id, 'transakce' => 1, 'app.company_id' => '', 'v run' => [$a->id, $a->id], 'po run' => $a->id])
+    expect($veActingFor)->toBe(['current' => $a->id, 'transaction' => 1, 'app.company_id' => '', 'in run' => [$a->id, $a->id], 'after run' => $a->id])
         ->and(CompanyContext::current())->toBeNull()
         ->and(fn () => CompanyContext::actingFor('neni-uuid', fn () => null))->toThrow(InvalidArgumentException::class)
         ->and(fn () => CompanyContext::active())->toThrow(LogicException::class, 'CompanyContext::run()');
 });
 
 it('firemní model čte jen v run na svém spojení: pod samotným actingFor ani v run jiného spojení netiše prázdno, ale chyba', function () {
-    [$a] = Firmy::dve();
-    Firmy::clen($a, Firmy::user());
-    $clenu = fn () => Membership::query()->count();
+    [$a] = Companies::two();
+    Companies::addMember($a, Companies::user());
+    $memberCount = fn () => Membership::query()->count();
 
-    expect(CompanyContext::run($a->id, $clenu))->toBe(1)
-        ->and($clenu())->toBe(0)
-        ->and(fn () => CompanyContext::actingFor($a->id, $clenu))->toThrow(LogicException::class, 'CompanyContext::run() na spojení '.Connections::APP)
-        ->and(fn () => CompanyContext::run($a->id, $clenu, Connections::LOG))->toThrow(LogicException::class, 'CompanyContext::run() na spojení '.Connections::APP)
-        ->and(CompanyContext::run($a->id, fn () => CompanyContext::run($a->id, $clenu, Connections::LOG)))->toBe(1);
+    expect(CompanyContext::run($a->id, $memberCount))->toBe(1)
+        ->and($memberCount())->toBe(0)
+        ->and(fn () => CompanyContext::actingFor($a->id, $memberCount))->toThrow(LogicException::class, 'CompanyContext::run() na spojení '.Connections::APP)
+        ->and(fn () => CompanyContext::run($a->id, $memberCount, Connections::LOG))->toThrow(LogicException::class, 'CompanyContext::run() na spojení '.Connections::APP)
+        ->and(CompanyContext::run($a->id, fn () => CompanyContext::run($a->id, $memberCount, Connections::LOG)))->toBe(1);
 });
 
 it('firmu čte jen run za ni: pod samotným actingFor chyba, bez kontextu nic, cizí firmu ani v run', function () {
-    [$a, $b] = Firmy::dve();
-    $najdi = fn (string $id) => fn () => Company::query()->find($id);
+    [$a, $b] = Companies::two();
+    $find = fn (string $id) => fn () => Company::query()->find($id);
 
-    expect(CompanyContext::run($a->id, $najdi($a->id))?->id)->toBe($a->id)
-        ->and(CompanyContext::run($a->id, $najdi($b->id)))->toBeNull()
-        ->and($najdi($a->id)())->toBeNull()
-        ->and(fn () => CompanyContext::actingFor($a->id, $najdi($a->id)))->toThrow(LogicException::class, 'CompanyContext::run() na spojení '.Connections::APP);
+    expect(CompanyContext::run($a->id, $find($a->id))?->id)->toBe($a->id)
+        ->and(CompanyContext::run($a->id, $find($b->id)))->toBeNull()
+        ->and($find($a->id)())->toBeNull()
+        ->and(fn () => CompanyContext::actingFor($a->id, $find($a->id)))->toThrow(LogicException::class, 'CompanyContext::run() na spojení '.Connections::APP);
 });
 
 it('pod samotným actingFor model nevytvoří, nezmění ani nesmaže', function () {
-    [$a] = Firmy::dve();
-    Firmy::clen($a, Firmy::user());
-    $clenstvi = CompanyContext::run($a->id, fn () => Membership::query()->firstOrFail());
-    $firma = CompanyContext::run($a->id, fn () => Company::query()->findOrFail($a->id));
-    $veActingFor = fn (Closure $zapis) => fn () => CompanyContext::actingFor($a->id, $zapis);
+    [$a] = Companies::two();
+    Companies::addMember($a, Companies::user());
+    $membership = CompanyContext::run($a->id, fn () => Membership::query()->firstOrFail());
+    $company = CompanyContext::run($a->id, fn () => Company::query()->findOrFail($a->id));
+    $veActingFor = fn (Closure $write) => fn () => CompanyContext::actingFor($a->id, $write);
 
-    expect($veActingFor(fn () => $clenstvi->update(['role' => 'member'])))->toThrow(LogicException::class, 'CompanyContext::run()')
-        ->and($veActingFor(fn () => $clenstvi->delete()))->toThrow(LogicException::class, 'CompanyContext::run()')
-        ->and($veActingFor(fn () => Membership::query()->create(['user_id' => Firmy::user()->id, 'role' => 'member'])))->toThrow(LogicException::class, 'CompanyContext::run()')
-        ->and($veActingFor(fn () => $firma->update(['name' => 'Přepsáno'])))->toThrow(LogicException::class, 'CompanyContext::run()')
-        ->and($veActingFor(fn () => $firma->delete()))->toThrow(LogicException::class, 'CompanyContext::run()');
+    expect($veActingFor(fn () => $membership->update(['role' => 'member'])))->toThrow(LogicException::class, 'CompanyContext::run()')
+        ->and($veActingFor(fn () => $membership->delete()))->toThrow(LogicException::class, 'CompanyContext::run()')
+        ->and($veActingFor(fn () => Membership::query()->create(['user_id' => Companies::user()->id, 'role' => 'member'])))->toThrow(LogicException::class, 'CompanyContext::run()')
+        ->and($veActingFor(fn () => $company->update(['name' => 'Přepsáno'])))->toThrow(LogicException::class, 'CompanyContext::run()')
+        ->and($veActingFor(fn () => $company->delete()))->toThrow(LogicException::class, 'CompanyContext::run()');
 });
 
 it('kontext po skončení transakce na spojení nezůstane', function () {
-    [$a] = Firmy::dve();
+    [$a] = Companies::two();
 
     CompanyContext::run($a->id, fn () => null);
 
@@ -187,12 +187,12 @@ it('kontext po skončení transakce na spojení nezůstane', function () {
 });
 
 it('po chybě uvnitř kontextu nezůstane kontext firmy pro další práci', function () {
-    [$a, $b] = Firmy::dve();
+    [$a, $b] = Companies::two();
 
-    expect(fn () => vlozDoFirmy($a, 'memberships', [
+    expect(fn () => insertIntoCompany($a, 'memberships', [
         'id' => (string) Str::uuid7(),
         'company_id' => $b->id,
-        'user_id' => Firmy::user()->id,
+        'user_id' => Companies::user()->id,
         'role' => 'owner',
     ]))->toThrow(QueryException::class);
 
@@ -201,14 +201,14 @@ it('po chybě uvnitř kontextu nezůstane kontext firmy pro další práci', fun
 });
 
 it('chyba SQL, kterou callback sám zachytí, nenechá kontext firmy v procesu', function () {
-    [$a, $b] = Firmy::dve();
+    [$a, $b] = Companies::two();
 
     expect(fn () => CompanyContext::run($a->id, function () use ($a, $b) {
         try {
             DB::table('memberships')->insert([
                 'id' => (string) Str::uuid7(),
                 'company_id' => $b->id,
-                'user_id' => Firmy::user()->id,
+                'user_id' => Companies::user()->id,
                 'role' => 'owner',
             ]);
         } catch (QueryException) {
@@ -222,8 +222,8 @@ it('chyba SQL, kterou callback sám zachytí, nenechá kontext firmy v procesu',
 });
 
 it('mazání mimo Actions::run skončí chybou, ne tichou nulou', function () {
-    [$a] = Firmy::dve();
-    Firmy::clen($a, Firmy::user());
+    [$a] = Companies::two();
+    Companies::addMember($a, Companies::user());
 
     expect(fn () => CompanyContext::run($a->id, fn () => DB::table('memberships')->delete()))
         ->toThrow(QueryException::class);
@@ -232,36 +232,36 @@ it('mazání mimo Actions::run skončí chybou, ne tichou nulou', function () {
 it('složený cizí klíč odmítne odkaz na záznam jiné firmy', function () {
     $owner = Schema::connection(Connections::OWNER);
 
-    if (! $owner->hasTable('test_rodice')) {
-        $owner->create('test_rodice', function (Blueprint $table) {
+    if (! $owner->hasTable('test_parents')) {
+        $owner->create('test_parents', function (Blueprint $table) {
             $table->uuid('id')->primary();
             CompanyTable::scope($table);
         });
-        $owner->create('test_deti', function (Blueprint $table) {
+        $owner->create('test_children', function (Blueprint $table) {
             $table->uuid('id')->primary();
             CompanyTable::scope($table);
-            CompanyTable::foreign($table, 'rodic_id', 'test_rodice');
+            CompanyTable::foreign($table, 'parent_id', 'test_parents');
         });
-        CompanyTable::enableRls('test_rodice', connection: Connections::OWNER);
-        CompanyTable::enableRls('test_deti', connection: Connections::OWNER);
+        CompanyTable::enableRls('test_parents', connection: Connections::OWNER);
+        CompanyTable::enableRls('test_children', connection: Connections::OWNER);
     }
 
-    [$a, $b] = Firmy::dve();
-    $rodicA = (string) Str::uuid7();
-    vlozDoFirmy($a, 'test_rodice', ['id' => $rodicA, 'company_id' => $a->id]);
+    [$a, $b] = Companies::two();
+    $parentA = (string) Str::uuid7();
+    insertIntoCompany($a, 'test_parents', ['id' => $parentA, 'company_id' => $a->id]);
 
-    expect(fn () => vlozDoFirmy($b, 'test_deti', [
+    expect(fn () => insertIntoCompany($b, 'test_children', [
         'id' => (string) Str::uuid7(),
         'company_id' => $b->id,
-        'rodic_id' => $rodicA,
+        'parent_id' => $parentA,
     ]))->toThrow(QueryException::class);
 
-    vlozDoFirmy($a, 'test_deti', [
+    insertIntoCompany($a, 'test_children', [
         'id' => (string) Str::uuid7(),
         'company_id' => $a->id,
-        'rodic_id' => $rodicA,
+        'parent_id' => $parentA,
     ]);
-    expect(CompanyContext::run($a->id, fn () => DB::table('test_deti')->count()))->toBe(1);
+    expect(CompanyContext::run($a->id, fn () => DB::table('test_children')->count()))->toBe(1);
 });
 
 it('každá tabulka je zařazená a má očekávané ochrany', function () {
@@ -281,20 +281,20 @@ it('stráž odmítne nezařazenou tabulku', function () {
 /**
  * Pustí kód v transakci vlastníka a vrátí ji: změny rolí a tabulek po testu nezůstanou.
  */
-function vTransakciVlastnika(Closure $kod): void
+function inOwnerTransaction(Closure $code): void
 {
     $owner = DB::connection(Connections::OWNER);
     $owner->beginTransaction();
 
     try {
-        $kod($owner);
+        $code($owner);
     } finally {
         $owner->rollBack();
     }
 }
 
 it('záznamy volání smí aplikace (i spojením logu) jen číst a zapisovat, retence jen číst a mazat', function () {
-    $role = fn (string $spojeni) => DB::connection($spojeni)->scalar('select current_user');
+    $role = fn (string $connection) => DB::connection($connection)->scalar('select current_user');
 
     expect([$role(Connections::APP), $role(Connections::LOG), $role(Connections::RETENTION)])->toBe([Roles::APP, Roles::APP, Roles::RETENTION])
         ->and(TablePrivileges::for(Roles::APP, 'model_calls'))->toBe(['select', 'insert'])
@@ -302,51 +302,51 @@ it('záznamy volání smí aplikace (i spojením logu) jen číst a zapisovat, r
 });
 
 it('enableLogRls nastaví práva celá, nezávisle na výchozích právech schématu', function () {
-    vTransakciVlastnika(function (Connection $owner) {
-        $owner->statement('create table test_technicky_log (id uuid primary key, company_id uuid)');
+    inOwnerTransaction(function (Connection $owner) {
+        $owner->statement('create table test_technical_log (id uuid primary key, company_id uuid)');
 
         // Výchozí práva schématu dají aplikaci na novou tabulku všechno.
-        expect(TablePrivileges::for(Roles::APP, 'test_technicky_log'))->toBe(['select', 'insert', 'update', 'delete']);
+        expect(TablePrivileges::for(Roles::APP, 'test_technical_log'))->toBe(['select', 'insert', 'update', 'delete']);
 
-        CompanyTable::enableLogRls('test_technicky_log', Connections::OWNER);
+        CompanyTable::enableLogRls('test_technical_log', Connections::OWNER);
 
-        expect(TablePrivileges::for(Roles::APP, 'test_technicky_log'))->toBe(['select', 'insert'])
-            ->and(TablePrivileges::for(Roles::RETENTION, 'test_technicky_log'))->toBe(['select', 'delete']);
+        expect(TablePrivileges::for(Roles::APP, 'test_technical_log'))->toBe(['select', 'insert'])
+            ->and(TablePrivileges::for(Roles::RETENTION, 'test_technical_log'))->toBe(['select', 'delete']);
     });
 });
 
 it('enableLogRls bez založené role selže srozumitelně, bez přihlašovacích údajů retence', function () {
-    vTransakciVlastnika(function (Connection $owner) {
-        $owner->statement('create table test_technicky_log (id uuid primary key, company_id uuid)');
+    inOwnerTransaction(function (Connection $owner) {
+        $owner->statement('create table test_technical_log (id uuid primary key, company_id uuid)');
         $owner->statement('alter role '.Roles::RETENTION.' rename to test_chybejici_retence');
         config(['database.connections.'.Connections::RETENTION.'.username' => null]);
 
-        expect(fn () => CompanyTable::enableLogRls('test_technicky_log', Connections::OWNER))
+        expect(fn () => CompanyTable::enableLogRls('test_technical_log', Connections::OWNER))
             ->toThrow(LogicException::class, 'potřebuje role '.Roles::RETENTION.': založ je podle docker/postgres/roles.sql');
     });
 });
 
-it('migrace odmítne nastavit práva, když se spojení přihlašuje k jiné roli, než které je dává', function (string $spojeni, string $role) {
-    config(["database.connections.{$spojeni}.username" => 'nekdo_jiny']);
+it('migrace odmítne nastavit práva, když se spojení přihlašuje k jiné roli, než které je dává', function (string $connection, string $role) {
+    config(["database.connections.{$connection}.username" => 'nekdo_jiny']);
 
     expect(fn () => CompanyTable::enableLogRls('model_calls', Connections::OWNER))
-        ->toThrow(LogicException::class, "dává práva roli {$role}, ale spojení {$spojeni} se přihlašuje jako nekdo_jiny");
+        ->toThrow(LogicException::class, "dává práva roli {$role}, ale spojení {$connection} se přihlašuje jako nekdo_jiny");
 })->with([
     'aplikace' => [Connections::APP, Roles::APP],
     'log' => [Connections::LOG, Roles::APP],
     'retence' => [Connections::RETENTION, Roles::RETENTION],
 ]);
 
-it('uživatele spojení bere migrace po rozparsování DB_URL a prázdné jméno bere jako nevyplněné', function (array $nastaveni, ?string $chyba) {
-    config($nastaveni);
+it('uživatele spojení bere migrace po rozparsování DB_URL a prázdné jméno bere jako nevyplněné', function (array $settings, ?string $error) {
+    config($settings);
 
-    vTransakciVlastnika(function (Connection $owner) use ($chyba) {
-        $owner->statement('create table test_technicky_log (id uuid primary key, company_id uuid)');
-        $nastav = fn () => CompanyTable::enableLogRls('test_technicky_log', Connections::OWNER);
+    inOwnerTransaction(function (Connection $owner) use ($error) {
+        $owner->statement('create table test_technical_log (id uuid primary key, company_id uuid)');
+        $set = fn () => CompanyTable::enableLogRls('test_technical_log', Connections::OWNER);
 
-        $chyba === null
-            ? expect($nastav())->toBeNull()
-            : expect($nastav)->toThrow(LogicException::class, $chyba);
+        $error === null
+            ? expect($set())->toBeNull()
+            : expect($set)->toThrow(LogicException::class, $error);
     });
 })->with([
     'prázdné DB_RETENTION_USERNAME' => [['database.connections.'.Connections::RETENTION.'.username' => ''], null],

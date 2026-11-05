@@ -7,9 +7,9 @@ use App\Domain\Ai\ModelFailed;
 use App\Domain\Ai\Reply;
 use App\Domain\Ai\Usage;
 use Illuminate\Support\Facades\Log;
-use Tests\Support\CistaDatabaze;
+use Tests\Support\CleanDatabase;
+use Tests\Support\Companies;
 use Tests\Support\CompanySpends;
-use Tests\Support\Firmy;
 use Tests\Support\ModelCallRecords;
 
 /*
@@ -17,10 +17,10 @@ use Tests\Support\ModelCallRecords;
  * alarm provozovateli. Záznam volání cenu dál nezná, odhad je jen v agregátu.
  */
 
-uses(CistaDatabaze::class);
+uses(CleanDatabase::class);
 
 it('volání bez ceny se započte cenou Sonnetu a spustí alarm provozovateli', function () {
-    $a = Firmy::vytvor('Hájek podlahy');
+    $a = Companies::create('Hájek podlahy');
     config(['ai.model' => 'model-mimo-cenik']);
     Log::spy();
     FakeModel::swap([Reply::withText('Dobrý den, pane Nováku', new Usage(inputTokens: 1000, outputTokens: 200, cacheReadTokens: 500))]);
@@ -40,7 +40,7 @@ it('volání bez ceny se započte cenou Sonnetu a spustí alarm provozovateli', 
 });
 
 it('dvě volání mimo ceník téhož dne se sečtou v útratě i v počítadle odhadů', function () {
-    $a = Firmy::vytvor('Hájek podlahy');
+    $a = Companies::create('Hájek podlahy');
     config(['ai.model' => 'model-mimo-cenik']);
     FakeModel::swap([Reply::withText('a', new Usage(inputTokens: 1000)), Reply::withText('b', new Usage(inputTokens: 500))]);
 
@@ -53,7 +53,7 @@ it('dvě volání mimo ceník téhož dne se sečtou v útratě i v počítadle 
 });
 
 it('model mimo ceník spustí alarm i bez usage; není z čeho odhadnout, počítadlo to ukáže', function () {
-    $a = Firmy::vytvor('Hájek podlahy');
+    $a = Companies::create('Hájek podlahy');
     config(['ai.model' => 'model-mimo-cenik']);
     Log::spy();
     FakeModel::swap([Reply::withText('dokončená bez usage'), fn () => throw ModelFailed::because('přerušeno před usage')]);
@@ -69,7 +69,7 @@ it('model mimo ceník spustí alarm i bez usage; není z čeho odhadnout, počí
 });
 
 it('volání s cenou se započte přesně a alarm nespustí', function () {
-    $a = Firmy::vytvor('Hájek podlahy');
+    $a = Companies::create('Hájek podlahy');
     config(['ai.model' => 'claude-haiku-5-5']);
     Log::spy();
     FakeModel::swap([Reply::withText('ok', new Usage(inputTokens: 1000))]);

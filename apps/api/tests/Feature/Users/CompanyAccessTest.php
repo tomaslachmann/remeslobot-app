@@ -6,20 +6,20 @@ use App\Domain\Company\Actions\AddMember;
 use App\Domain\Users\AccessTokens;
 use App\Models\User;
 use Illuminate\Support\Str;
-use Tests\Support\Firmy;
-use Tests\Support\Kontrakt;
+use Tests\Support\ApiContract;
+use Tests\Support\Companies;
 use Tests\Support\Users\SignIns;
 
 it('firmu vidí jen její aktivní člen; cizí firma i čekající pozvánka jsou 404', function () {
     $token = SignIns::newUser($this);
     $own = $this->withToken($token)->getJson('/api/me')->json('companies.0.id');
-    [$foreign, $invited] = Firmy::dve();
+    [$foreign, $invited] = Companies::two();
     $userId = app(AccessTokens::class)->userId($token);
     app(Actions::class)->run(Actor::system($invited->id), new AddMember((string) $userId, 'member'));
 
     $response = $this->withToken($token)->getJson("/api/companies/{$own}");
     $response->assertOk()->assertExactJson(['id' => $own, 'name' => 'Moje firma', 'role' => 'owner']);
-    Kontrakt::odpovida($response, 'GET', '/companies/{company}');
+    ApiContract::matches($response, 'GET', '/companies/{company}');
 
     $this->withToken($token)->getJson("/api/companies/{$foreign->id}")->assertNotFound();
     $this->withToken($token)->getJson("/api/companies/{$invited->id}")->assertNotFound();
@@ -28,11 +28,11 @@ it('firmu vidí jen její aktivní člen; cizí firma i čekající pozvánka js
 });
 
 it('člen dvou firem vidí obě se svou rolí', function () {
-    [$a, $b] = Firmy::dve();
+    [$a, $b] = Companies::two();
     $token = SignIns::newUser($this);
     $user = new User;
     $user->id = (string) app(AccessTokens::class)->userId($token);
-    Firmy::clen($a, $user, 'member');
+    Companies::addMember($a, $user, 'member');
 
     $companies = $this->withToken($token)->getJson('/api/me')->json('companies');
 

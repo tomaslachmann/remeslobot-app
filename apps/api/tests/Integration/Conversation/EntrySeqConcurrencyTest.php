@@ -6,11 +6,11 @@ use Illuminate\Database\Connection;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Str;
 use Tests\Support\AppProcess;
-use Tests\Support\CistaDatabaze;
-use Tests\Support\Firmy;
+use Tests\Support\CleanDatabase;
+use Tests\Support\Companies;
 use Tests\Support\Proposals;
 
-uses(CistaDatabaze::class);
+uses(CleanDatabase::class);
 
 /*
  * Kurzor dočtení (`entries?after_seq`) slibuje pořadí bez mezer a duplicit: `seq` se přiděluje
@@ -70,7 +70,7 @@ function concurrentAppends(Connection $owner, string $companyId, string $userId,
 }
 
 it('souběžné zápisy čekají na commit rozepsaného záznamu a pořadí nemá mezery ani duplicity', function () {
-    [$company] = Firmy::dve();
+    [$company] = Companies::two();
     $me = Proposals::tradesman($company);
     $owner = DB::connection(Connections::OWNER);
     $owner->beginTransaction();
@@ -86,7 +86,7 @@ it('souběžné zápisy čekají na commit rozepsaného záznamu a pořadí nem�
 });
 
 it('kolize pořadí není obsazené ID: výjimka jde dál, telefon nedostane entry_id_taken', function () {
-    [$company] = Firmy::dve();
+    [$company] = Companies::two();
     $me = Proposals::tradesman($company);
     $owner = DB::connection(Connections::OWNER);
     $owner->beginTransaction();

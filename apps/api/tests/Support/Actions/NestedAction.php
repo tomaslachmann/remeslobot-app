@@ -6,9 +6,8 @@ use App\Domain\Actions\Action;
 use App\Domain\Actions\ActionContext;
 use App\Domain\Actions\Actions;
 use App\Domain\Actions\Risk\Free\Free;
-use Tests\Support\Akce\Pocitadlo;
 
-/** Pustí uvnitř sebe akci {@see Pocitadlo}, s vlastním klíčem nebo bez. */
+/** Pustí uvnitř sebe akci {@see Counter}, s vlastním klíčem nebo bez. */
 readonly class NestedAction implements Action, Free
 {
     public function __construct(public ?string $innerKey) {}
@@ -20,6 +19,6 @@ readonly class NestedAction implements Action, Free
 
     protected function inner(): Action
     {
-        return new Pocitadlo;
+        return new Counter;
     }
 }

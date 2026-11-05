@@ -9,13 +9,13 @@ use App\Domain\Company\Company;
 use App\Domain\Rooms\Room;
 use App\Support\Tenancy\CompanyContext;
 use Illuminate\Support\Facades\DB;
-use Tests\Support\Akce\VratData;
+use Tests\Support\Actions\ReturnData;
 use Tests\Support\Appointments;
 use Tests\Support\Appointments\AppointmentTool;
 use Tests\Support\Assistant\LookupTool;
 use Tests\Support\Assistant\Turns;
-use Tests\Support\CistaDatabaze;
-use Tests\Support\Firmy;
+use Tests\Support\CleanDatabase;
+use Tests\Support\Companies;
 use Tests\Support\Proposals;
 use Tests\Support\Risk\CommitToCustomer;
 use Tests\Support\Risk\GrantedAreas;
@@ -31,7 +31,7 @@ use Tests\Support\Rooms\RecordingOutbound;
  * pana Nováka“ povolení zákazníka A nedostane.
  */
 
-uses(CistaDatabaze::class);
+uses(CleanDatabase::class);
 
 beforeEach(function () {
     Turns::registerTestModules();
@@ -69,8 +69,8 @@ function ceilingProposals(Company $company): array
 
 it('nástroj, který bráně tvrdí volný typ a provede závazek: akce je přísnější než strop, odmítne se a nic se neprovede', function () {
     GrantedAreas::install(true);
-    RiskTool::$claims = VratData::class;
-    $a = Firmy::vytvor('Hájek instalatérství');
+    RiskTool::$claims = ReturnData::class;
+    $a = Companies::create('Hájek instalatérství');
     $message = Rooms::sms($a, '+420777123456', 'Potvrďte mi to.');
     $room = (string) $message->roomId;
     $model = FakeModel::swap([Reply::withToolCall('commit', [], id: 'call_commit'), Reply::withText('Předám to.')]);
@@ -135,7 +135,7 @@ it('po pádu po rozhodnutí brány se strop vezme z kroku: termín se potvrdí p
 
 it('místnost bez člověka nepustí nástroj o zákazníkovi A: čtení ani zápis se neprovede (brána je u čtení jediná pojistka)', function (string $tool) {
     GrantedAreas::install(true);
-    $a = Firmy::vytvor('Hájek instalatérství');
+    $a = Companies::create('Hájek instalatérství');
     $customerA = (string) Rooms::sms($a, '+420777123456', 'Dobrý den.')->senderPersonId;
     LookupTool::$person = $customerA;
     RiskTool::$person = $customerA;

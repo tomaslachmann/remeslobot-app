@@ -22,11 +22,11 @@ function dictationVersionWith(FakeSentenceKind ...$kinds): string
 }
 
 it('změna schématu druhu věty změní verzi agenta diktátu, stejné schéma ji nechá', function () {
-    $before = dictationVersionWith(new FakeSentenceKind(fields: ['kdo', 'mnozstvi']));
+    $before = dictationVersionWith(new FakeSentenceKind(fields: ['who', 'quantity']));
 
-    expect(dictationVersionWith(new FakeSentenceKind(fields: ['kdo', 'mnozstvi'])))->toBe($before)
-        ->and(dictationVersionWith(new FakeSentenceKind(fields: ['kdo', 'cena'])))->not->toBe($before)
-        ->and(dictationVersionWith(new FakeSentenceKind(fields: ['kdo', 'mnozstvi']), new FakeSentenceKind('jiny')))->not->toBe($before);
+    expect(dictationVersionWith(new FakeSentenceKind(fields: ['who', 'quantity'])))->toBe($before)
+        ->and(dictationVersionWith(new FakeSentenceKind(fields: ['who', 'price'])))->not->toBe($before)
+        ->and(dictationVersionWith(new FakeSentenceKind(fields: ['who', 'quantity']), new FakeSentenceKind('other')))->not->toBe($before);
 });
 
 it('zámek diktátu vyprší až po dvou voláních modelu s celým timeoutem a rezervě', function () {

@@ -3,7 +3,7 @@
 use App\Domain\Users\Methods\Phone\PhoneNumbers;
 use App\Support\Tenancy\UserContext;
 use Illuminate\Support\Facades\DB;
-use Tests\Support\Kontrakt;
+use Tests\Support\ApiContract;
 use Tests\Support\Users\SignIns;
 
 it('správný kód z SMS vydá token a založí firmu s uživatelem jako vlastníkem', function () {
@@ -11,11 +11,11 @@ it('správný kód z SMS vydá token a založí firmu s uživatelem jako vlastn�
 
     $code = SignIns::requestCode($this, $phone);
     $code->assertStatus(202)->assertExactJson(['code_length' => 6, 'expires_in' => 600, 'resend_after' => 60]);
-    Kontrakt::odpovida($code, 'POST', '/auth/phone/code');
+    ApiContract::matches($code, 'POST', '/auth/phone/code');
 
     $signIn = SignIns::withCode($this, $phone, SignIns::lastCode($phone), SignIns::CONSENTS);
     $signIn->assertCreated()->assertJsonPath('registered', true)->assertJsonPath('missing', []);
-    Kontrakt::odpovida($signIn, 'POST', '/auth/{method}');
+    ApiContract::matches($signIn, 'POST', '/auth/{method}');
     expect($signIn->json('token'))->toStartWith('rb_');
 
     $me = $this->withToken($signIn->json('token'))->getJson('/api/me');
@@ -25,7 +25,7 @@ it('správný kód z SMS vydá token a založí firmu s uživatelem jako vlastn�
         ->assertJsonCount(1, 'companies')
         ->assertJsonPath('companies.0.role', 'owner')
         ->assertJsonPath('companies.0.name', 'Moje firma');
-    Kontrakt::odpovida($me, 'GET', '/me');
+    ApiContract::matches($me, 'GET', '/me');
 
     UserContext::run($signIn->json('user_id'), function () {
         expect(DB::table('user_identities')->pluck('identifier')->all())->toBe(['+420777123456'])
@@ -41,7 +41,7 @@ it('odpověď na odeslání kódu nese počet číslic z nastavení a kód v SMS
     $code = SignIns::requestCode($this, $phone);
 
     $code->assertStatus(202)->assertJsonPath('code_length', 4);
-    Kontrakt::odpovida($code, 'POST', '/auth/phone/code');
+    ApiContract::matches($code, 'POST', '/auth/phone/code');
     expect(SignIns::lastCode($phone))->toHaveLength(4);
     SignIns::withCode($this, $phone, SignIns::lastCode($phone), SignIns::CONSENTS)->assertCreated();
 });
@@ -54,7 +54,7 @@ it('existující uživatel se přihlásí bez souhlasů a druhá firma nevznikne
     $again = SignIns::phone($this, $phone, consents: []);
 
     $again->assertOk()->assertJsonPath('registered', false)->assertJsonPath('user_id', $first->json('user_id'));
-    Kontrakt::odpovida($again, 'POST', '/auth/{method}');
+    ApiContract::matches($again, 'POST', '/auth/{method}');
     $this->withToken($again->json('token'))->getJson('/api/me')->assertJsonCount(1, 'companies');
 });
 

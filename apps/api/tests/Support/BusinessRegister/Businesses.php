@@ -14,7 +14,7 @@ use PHPUnit\Framework\Assert;
 /** Vymyšlené subjekty registru a fake registr, který testy používají místo ARES. */
 final class Businesses
 {
-    public const string PRAHA = '08812349';
+    public const string PRAGUE = '08812349';
 
     public const string LHOTA = '11111119';
 
@@ -27,10 +27,10 @@ final class Businesses
     }
 
     /** Plátce DPH v Praze. */
-    public static function praha(): RegisteredBusiness
+    public static function prague(): RegisteredBusiness
     {
         return new RegisteredBusiness(
-            Ico::parse(self::PRAHA), 'Jan Zkušební', 'CZ7801011234', true,
+            Ico::parse(self::PRAGUE), 'Jan Zkušební', 'CZ7801011234', true,
             new BusinessAddress('Zkušební', '1522/53a', 'Praha 6', '16200', 'CZ'), LegalForm::parse('101'), '2014-03-01', null,
             'Fyzická osoba podnikající dle živnostenského zákona', [new EconomicActivity('43330', 'Obkládání stěn a pokládání podlahových krytin')],
         );

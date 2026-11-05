@@ -18,12 +18,12 @@ use Tests\Support\Actions\CreateUser;
 /**
  * Harness „dvě firmy“ pro testy izolace (definice hotovo: firma A proti ID firmy B).
  */
-final class Firmy
+final class Companies
 {
-    public static function vytvor(string $nazev): Company
+    public static function create(string $name): Company
     {
         $id = (string) Str::uuid7();
-        app(Actions::class)->run(Actor::system($id), new CreateCompany(Str::slug($nazev).'-'.Str::lower(Str::random(4)), $nazev));
+        app(Actions::class)->run(Actor::system($id), new CreateCompany(Str::slug($name).'-'.Str::lower(Str::random(4)), $name));
 
         return self::find($id);
     }
@@ -37,16 +37,16 @@ final class Firmy
     /**
      * @return array{Company, Company}
      */
-    public static function dve(): array
+    public static function two(): array
     {
-        return [self::vytvor('Hájek podlahy'), self::vytvor('Novák instalace')];
+        return [self::create('Hájek podlahy'), self::create('Novák instalace')];
     }
 
-    public static function clen(Company $firma, User $uzivatel, string $role = 'owner'): string
+    public static function addMember(Company $company, User $user, string $role = 'owner'): string
     {
-        $result = app(Actions::class)->run(Actor::system($firma->id), new AddMember($uzivatel->id, $role));
-        UserContext::run($uzivatel->id, fn () => app(Actions::class)->run(
-            Actor::tradesman($firma->id, $uzivatel->id), new AcceptMembership($result->data['membership_id']),
+        $result = app(Actions::class)->run(Actor::system($company->id), new AddMember($user->id, $role));
+        UserContext::run($user->id, fn () => app(Actions::class)->run(
+            Actor::tradesman($company->id, $user->id), new AcceptMembership($result->data['membership_id']),
         ));
 
         return $result->data['membership_id'];
@@ -71,8 +71,8 @@ final class Firmy
     public static function memberOfBoth(Company $first, Company $second): User
     {
         $user = self::user();
-        self::clen($first, $user);
-        self::clen($second, $user);
+        self::addMember($first, $user);
+        self::addMember($second, $user);
 
         return $user;
     }

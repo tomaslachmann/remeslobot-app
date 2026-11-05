@@ -9,20 +9,20 @@ use App\Support\Tenancy\Connections;
 use App\Support\Tenancy\Roles;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Exceptions;
-use Tests\Support\Akce\Pocitadlo;
+use Tests\Support\Actions\Counter;
 use Tests\Support\AppProcess;
-use Tests\Support\CistaDatabaze;
+use Tests\Support\CleanDatabase;
+use Tests\Support\Companies;
 use Tests\Support\Events\RecordingConsumer;
 use Tests\Support\Events\RecordTestEvent;
 use Tests\Support\Events\TestEvents;
-use Tests\Support\Firmy;
 
-uses(CistaDatabaze::class);
+uses(CleanDatabase::class);
 
 beforeEach(fn () => TestEvents::register());
 
 it('souběžní workeři přehrají odloženou událost jen jednou', function () {
-    [$company] = Firmy::dve();
+    [$company] = Companies::two();
     $consumer = new EventConsumers([new RecordingConsumer], app(EventLog::class));
     $consumer->run();
     app(Actions::class)->run(Actor::system($company->id), new RecordTestEvent(1));
@@ -34,7 +34,7 @@ it('souběžní workeři přehrají odloženou událost jen jednou', function ()
         Tests\Support\Events\TestEvents::register();
         Tests\Support\Events\RecordingConsumer::$effect = function ($event) {
             if ($event->is(Tests\Support\Events\TestEvent::class)) {
-                app(App\Domain\Actions\Actions::class)->run(App\Domain\Actions\Actor::system($event->companyId), new Tests\Support\Akce\Pocitadlo);
+                app(App\Domain\Actions\Actions::class)->run(App\Domain\Actions\Actor::system($event->companyId), new Tests\Support\Actions\Counter);
             }
         };
         (new App\Domain\Events\EventConsumers([new Tests\Support\Events\RecordingConsumer], app(App\Domain\Events\EventLog::class)))->run();
@@ -44,12 +44,12 @@ it('souběžní workeři přehrají odloženou událost jen jednou', function ()
         $process->wait();
         expect($process->isSuccessful())->toBeTrue(AppProcess::output($process));
     }
-    expect(CompanyContext::run($company->id, fn () => DB::table('action_invocations')->where('command_type', Pocitadlo::class)->count()))->toBe(1)
+    expect(CompanyContext::run($company->id, fn () => DB::table('action_invocations')->where('command_type', Counter::class)->count()))->toBe(1)
         ->and($consumer->blocked())->toBe([]);
 });
 
 it('provozní funkce poskytuje jen technický stav bez obsahu a není veřejná', function () {
-    [$company] = Firmy::dve();
+    [$company] = Companies::two();
     $consumer = new EventConsumers([new RecordingConsumer], app(EventLog::class));
     $consumer->run();
     app(Actions::class)->run(Actor::system($company->id), new RecordTestEvent(1));
@@ -65,7 +65,7 @@ it('provozní funkce poskytuje jen technický stav bez obsahu a není veřejná'
 });
 
 it('kurzor odložené firmy z jiného clusteru nesmaže ani neposune', function () {
-    [$company] = Firmy::dve();
+    [$company] = Companies::two();
     $consumer = new EventConsumers([new RecordingConsumer], app(EventLog::class));
     $consumer->run();
     app(Actions::class)->run(Actor::system($company->id), new RecordTestEvent(1));
@@ -83,7 +83,7 @@ it('kurzor odložené firmy z jiného clusteru nesmaže ani neposune', function 
 });
 
 it('při souběhu o zámek vyčká a zapíše selhání přehrávání', function () {
-    [$company] = Firmy::dve();
+    [$company] = Companies::two();
     $consumer = new EventConsumers([new RecordingConsumer], app(EventLog::class));
     $consumer->run();
     app(Actions::class)->run(Actor::system($company->id), new RecordTestEvent(1));

@@ -16,7 +16,7 @@ use App\Support\Tenancy\CompanyContext;
 use Carbon\CarbonInterface;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Str;
-use Tests\Support\Akce\VlozRadek;
+use Tests\Support\Actions\InsertRow;
 
 /**
  * Harness pro testy dohod: potvrzení dohody řemeslníkem přes `Actions::run` a čtení v kontextu firmy.
@@ -53,7 +53,7 @@ final class Rules
     public static function identity(Company $company, RuleState $state = RuleState::Active): string
     {
         $id = (string) Str::uuid7();
-        self::run($company, new VlozRadek('rules', ['id' => $id, 'company_id' => $company->id, 'state' => $state->value, 'version' => 1]));
+        self::run($company, new InsertRow('rules', ['id' => $id, 'company_id' => $company->id, 'state' => $state->value, 'version' => 1]));
 
         return $id;
     }

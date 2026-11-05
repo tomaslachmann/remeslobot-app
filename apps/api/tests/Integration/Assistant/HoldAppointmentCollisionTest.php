@@ -10,7 +10,7 @@ use Illuminate\Support\Str;
 use Tests\Support\Appointments;
 use Tests\Support\Assistant\HoldTurns;
 use Tests\Support\Assistant\Turns;
-use Tests\Support\CistaDatabaze;
+use Tests\Support\CleanDatabase;
 use Tests\Support\Proposals;
 use Tests\Support\Risk\GrantedAreas;
 
@@ -22,7 +22,7 @@ use Tests\Support\Risk\GrantedAreas;
  * „Teď“ je pondělí 9. 11. 2026 10:00, lhůta na potvrzení úterý 10. 11. 12:00.
  */
 
-uses(CistaDatabaze::class);
+uses(CleanDatabase::class);
 
 beforeEach(function () {
     Turns::registerTestModules();

@@ -11,17 +11,17 @@ use Tests\Support\Crystallization\FakeSentenceKind;
 /*
  * Šev 4 (ADR 0042): stabilizátor nad posloupností změn. Vstup jsou delty se segmenty, ne
  * přepisy. Každé okno přidá jeden finální segment (s1, s2…) s textem
- * „a pak ještě dvě hodiny práce“, pokud případ neříká jinak; slot `kdo`.
+ * „a pak ještě dvě hodiny práce“, pokud případ neříká jinak; slot `who`.
  */
 
 /**
- * Dvě okna, po kterých je `kdo` ztuhlý Novák za segmentem s2.
+ * Dvě okna, po kterých je `who` ztuhlý Novák za segmentem s2.
  *
  * @return list<array<string, mixed>>
  */
 function frozenNovak(): array
 {
-    return [['changes' => ['kdo' => 'Novák']], []];
+    return [['changes' => ['who' => 'Novák']], []];
 }
 
 test('stabilizátor nad posloupností změn', function (array $windows, SlotState $state, ?string $value, ?string $previous, array $discarded) {
@@ -38,7 +38,7 @@ test('stabilizátor nad posloupností změn', function (array $windows, SlotStat
         $reasons = [...$reasons, ...DictationRun::reasons($run->window(...$window)->discarded)];
     }
 
-    $slot = $run->block()->slot('kdo');
+    $slot = $run->block()->slot('who');
 
     expect($slot->state)->toBe($state)
         ->and($slot->value)->toEqual($value === null ? null : DictationRun::value($value))
@@ -49,148 +49,148 @@ test('stabilizátor nad posloupností změn', function (array $windows, SlotStat
         frozenNovak(), SlotState::Frozen, 'Novák', null, [],
     ],
     'kandidát, kterého další okno mění, zůstane kandidátem' => [
-        [['changes' => ['kdo' => 'Novák']], ['changes' => ['kdo' => 'Dvořák']]], SlotState::Candidate, 'Dvořák', null, [],
+        [['changes' => ['who' => 'Novák']], ['changes' => ['who' => 'Dvořák']]], SlotState::Candidate, 'Dvořák', null, [],
     ],
     'prázdný slot neztuhne nikdy' => [
-        [['changes' => ['kdo' => null]], [], [], []], SlotState::Empty, null, null, [],
+        [['changes' => ['who' => null]], [], [], []], SlotState::Empty, null, null, [],
     ],
     'smazaný kandidát je prázdný a neztuhne' => [
-        [['changes' => ['kdo' => 'Novák']], ['changes' => ['kdo' => null]], [], []], SlotState::Empty, null, null, [],
+        [['changes' => ['who' => 'Novák']], ['changes' => ['who' => null]], [], []], SlotState::Empty, null, null, [],
     ],
     'nejasnost z modelu udělá nejasný slot, který neztuhne' => [
-        [['changes' => ['kdo' => 'Novák']], ['questions' => ['kdo' => 'Který Novák?']], [], []], SlotState::Unclear, 'Novák', null, [],
+        [['changes' => ['who' => 'Novák']], ['questions' => ['who' => 'Který Novák?']], [], []], SlotState::Unclear, 'Novák', null, [],
     ],
     'nejasnost bez hodnoty je nejasný prázdný slot' => [
-        [['questions' => ['kdo' => 'Komu?']], []], SlotState::Unclear, null, null, [],
+        [['questions' => ['who' => 'Komu?']], []], SlotState::Unclear, null, null, [],
     ],
     'nejasný slot se změnou bez nejasnosti je zase kandidát' => [
-        [['questions' => ['kdo' => 'Komu?']], ['changes' => ['kdo' => 'Novák']]], SlotState::Candidate, 'Novák', null, [],
+        [['questions' => ['who' => 'Komu?']], ['changes' => ['who' => 'Novák']]], SlotState::Candidate, 'Novák', null, [],
     ],
     'pravidlo modulu druhu věty udělá z nevěrohodné hodnoty nejasný slot' => [
-        [['changes' => ['kdo' => FakeSentenceKind::IMPLAUSIBLE]], []], SlotState::Unclear, FakeSentenceKind::IMPLAUSIBLE, null, [],
+        [['changes' => ['who' => FakeSentenceKind::IMPLAUSIBLE]], []], SlotState::Unclear, FakeSentenceKind::IMPLAUSIBLE, null, [],
     ],
     'ztuhlý slot bez opravy kód nezmění' => [
-        [...frozenNovak(), ['changes' => ['kdo' => 'Dvořák']]], SlotState::Frozen, 'Novák', null, ['kdo:frozen_without_correction'],
+        [...frozenNovak(), ['changes' => ['who' => 'Dvořák']]], SlotState::Frozen, 'Novák', null, ['who:frozen_without_correction'],
     ],
     'ztuhlý slot bez opravy kód nevyprázdní' => [
-        [...frozenNovak(), ['changes' => ['kdo' => null]]], SlotState::Frozen, 'Novák', null, ['kdo:frozen_without_correction'],
+        [...frozenNovak(), ['changes' => ['who' => null]]], SlotState::Frozen, 'Novák', null, ['who:frozen_without_correction'],
     ],
     'nejasnost u ztuhlého slotu bez opravy se zahodí' => [
-        [...frozenNovak(), ['questions' => ['kdo' => 'Který?']]], SlotState::Frozen, 'Novák', null, ['kdo:frozen_without_correction'],
+        [...frozenNovak(), ['questions' => ['who' => 'Který?']]], SlotState::Frozen, 'Novák', null, ['who:frozen_without_correction'],
     ],
     'oprava se segmentem po ztuhnutí změní ztuhlý slot a nese předchozí hodnotu' => [
-        [...frozenNovak(), ['changes' => ['kdo' => 'Dvořák'], 'corrections' => [['kdo', 's3', 0, 5]]]], SlotState::Candidate, 'Dvořák', 'Novák', [],
+        [...frozenNovak(), ['changes' => ['who' => 'Dvořák'], 'corrections' => [['who', 's3', 0, 5]]]], SlotState::Candidate, 'Dvořák', 'Novák', [],
     ],
     'opravený slot po dalším okně znovu ztuhne a předchozí hodnotu drží' => [
-        [...frozenNovak(), ['changes' => ['kdo' => 'Dvořák'], 'corrections' => [['kdo', 's3', 0, 5]]], []], SlotState::Frozen, 'Dvořák', 'Novák', [],
+        [...frozenNovak(), ['changes' => ['who' => 'Dvořák'], 'corrections' => [['who', 's3', 0, 5]]], []], SlotState::Frozen, 'Dvořák', 'Novák', [],
     ],
     'oprava může slot vyprázdnit' => [
-        [...frozenNovak(), ['changes' => ['kdo' => null], 'corrections' => [['kdo', 's3', 0, 5]]]], SlotState::Empty, null, 'Novák', [],
+        [...frozenNovak(), ['changes' => ['who' => null], 'corrections' => [['who', 's3', 0, 5]]]], SlotState::Empty, null, 'Novák', [],
     ],
     'oprava se segmentem, který model viděl při ztuhnutí, se zahodí' => [
-        [...frozenNovak(), ['changes' => ['kdo' => 'Dvořák'], 'corrections' => [['kdo', 's2', 0, 5]]]], SlotState::Frozen, 'Novák', null, ['kdo:segment_before_freeze'],
+        [...frozenNovak(), ['changes' => ['who' => 'Dvořák'], 'corrections' => [['who', 's2', 0, 5]]]], SlotState::Frozen, 'Novák', null, ['who:segment_before_freeze'],
     ],
     'oprava se segmentem před ztuhnutím se zahodí' => [
-        [...frozenNovak(), ['changes' => ['kdo' => 'Dvořák'], 'corrections' => [['kdo', 's1', 0, 5]]]], SlotState::Frozen, 'Novák', null, ['kdo:segment_before_freeze'],
+        [...frozenNovak(), ['changes' => ['who' => 'Dvořák'], 'corrections' => [['who', 's1', 0, 5]]]], SlotState::Frozen, 'Novák', null, ['who:segment_before_freeze'],
     ],
     'oprava s neexistujícím segmentem se zahodí' => [
-        [...frozenNovak(), ['changes' => ['kdo' => 'Dvořák'], 'corrections' => [['kdo', 's9', 0, 5]]]], SlotState::Frozen, 'Novák', null, ['kdo:unknown_segment'],
+        [...frozenNovak(), ['changes' => ['who' => 'Dvořák'], 'corrections' => [['who', 's9', 0, 5]]]], SlotState::Frozen, 'Novák', null, ['who:unknown_segment'],
     ],
     'oprava s rozsahem mimo segment se zahodí' => [
-        [...frozenNovak(), ['changes' => ['kdo' => 'Dvořák'], 'corrections' => [['kdo', 's3', 20, 40]]]], SlotState::Frozen, 'Novák', null, ['kdo:range_outside_segment'],
+        [...frozenNovak(), ['changes' => ['who' => 'Dvořák'], 'corrections' => [['who', 's3', 20, 40]]]], SlotState::Frozen, 'Novák', null, ['who:range_outside_segment'],
     ],
     'oprava bez nové hodnoty ve zmeny se zahodí' => [
-        [...frozenNovak(), ['corrections' => [['kdo', 's3', 0, 5]]]], SlotState::Frozen, 'Novák', null, ['kdo:correction_without_change'],
+        [...frozenNovak(), ['corrections' => [['who', 's3', 0, 5]]]], SlotState::Frozen, 'Novák', null, ['who:correction_without_change'],
     ],
     'segment z pozdějšího okna doloží opravu i později' => [
-        [...frozenNovak(), [], ['changes' => ['kdo' => 'Dvořák'], 'corrections' => [['kdo', 's3', 0, 5]]]], SlotState::Candidate, 'Dvořák', 'Novák', [],
+        [...frozenNovak(), [], ['changes' => ['who' => 'Dvořák'], 'corrections' => [['who', 's3', 0, 5]]]], SlotState::Candidate, 'Dvořák', 'Novák', [],
     ],
     'zamčený slot kód nezmění ani opravou' => [
-        [['changes' => ['kdo' => 'Novák']], ['lock' => 'kdo'], ['changes' => ['kdo' => 'Dvořák'], 'corrections' => [['kdo', 's2', 0, 5]]]], SlotState::Locked, 'Novák', null, ['kdo:locked'],
+        [['changes' => ['who' => 'Novák']], ['lock' => 'who'], ['changes' => ['who' => 'Dvořák'], 'corrections' => [['who', 's2', 0, 5]]]], SlotState::Locked, 'Novák', null, ['who:locked'],
     ],
     'zamčený slot nezmění ani nejasnost a neztuhne' => [
-        [['changes' => ['kdo' => 'Novák']], ['lock' => 'kdo'], ['questions' => ['kdo' => 'Který?']], []], SlotState::Locked, 'Novák', null, ['kdo:locked'],
+        [['changes' => ['who' => 'Novák']], ['lock' => 'who'], ['questions' => ['who' => 'Který?']], []], SlotState::Locked, 'Novák', null, ['who:locked'],
     ],
 ]);
 
 test('ztuhnutí si pamatuje poslední segment, který model v okně viděl', function () {
     $run = new DictationRun;
-    $run->window(['kdo' => 'Novák']);
+    $run->window(['who' => 'Novák']);
     $run->window(segments: ['Novákovi', 'dvě hodiny']);
 
-    expect($run->block()->slot('kdo')->frozenAfter)->toBe('s3');
+    expect($run->block()->slot('who')->frozenAfter)->toBe('s3');
 });
 
 test('sloty ztuhnou nezávisle na sobě', function () {
     $run = new DictationRun;
-    $run->window(['kdo' => 'Novák']);
-    $run->window(['mnozstvi' => '2']);
+    $run->window(['who' => 'Novák']);
+    $run->window(['quantity' => '2']);
     $run->window();
 
-    expect($run->block()->slot('kdo')->frozenAfter)->toBe('s2')
-        ->and($run->block()->slot('mnozstvi')->frozenAfter)->toBe('s3');
+    expect($run->block()->slot('who')->frozenAfter)->toBe('s2')
+        ->and($run->block()->slot('quantity')->frozenAfter)->toBe('s3');
 });
 
 test('nejasný slot vytvoří otázku, jednu na slot', function () {
     $run = new DictationRun;
-    $run->window(['kdo' => 'Novák', 'mnozstvi' => FakeSentenceKind::IMPLAUSIBLE], questions: ['kdo' => 'Který Novák?']);
+    $run->window(['who' => 'Novák', 'quantity' => FakeSentenceKind::IMPLAUSIBLE], questions: ['who' => 'Který Novák?']);
 
     expect($run->block()->questions($run->kind->slots()))->toEqual([
-        new SlotQuestion('kdo', 'Který Novák?'),
-        new SlotQuestion('mnozstvi', 'Pravidlo: hodnota není věrohodná.'),
+        new SlotQuestion('who', 'Který Novák?'),
+        new SlotQuestion('quantity', 'Pravidlo: hodnota není věrohodná.'),
     ]);
 });
 
 test('pravidlo nad hodnotou má přednost před nejasností z modelu', function () {
     $run = new DictationRun;
-    $run->window(['kdo' => FakeSentenceKind::IMPLAUSIBLE], questions: ['kdo' => 'Který?']);
+    $run->window(['who' => FakeSentenceKind::IMPLAUSIBLE], questions: ['who' => 'Který?']);
 
-    expect($run->block()->questions($run->kind->slots()))->toEqual([new SlotQuestion('kdo', 'Pravidlo: hodnota není věrohodná.')]);
+    expect($run->block()->questions($run->kind->slots()))->toEqual([new SlotQuestion('who', 'Pravidlo: hodnota není věrohodná.')]);
 });
 
 test('pravidla nad hodnotou volá jen pro novou hodnotu', function () {
     $run = new DictationRun;
-    $run->window(['kdo' => 'Novák', 'mnozstvi' => null], questions: ['cena' => 'Kolik?']);
+    $run->window(['who' => 'Novák', 'quantity' => null], questions: ['price' => 'Kolik?']);
     $run->window();
 
-    expect($run->kind->checked)->toBe(['kdo']);
+    expect($run->kind->checked)->toBe(['who']);
 });
 
 test('slot uvedený v okně víckrát kód nezmění a v okně neztuhne', function () {
     $run = new DictationRun;
-    $run->window(['kdo' => 'Novák']);
+    $run->window(['who' => 'Novák']);
     $result = $run->apply(new Delta(FakeSentenceKind::NAME, [
-        SlotChange::set('kdo', DictationRun::value('Dvořák')),
-        SlotChange::set('kdo', DictationRun::value('Svoboda')),
+        SlotChange::set('who', DictationRun::value('Dvořák')),
+        SlotChange::set('who', DictationRun::value('Svoboda')),
     ]));
 
-    expect($run->block()->slot('kdo')->state)->toBe(SlotState::Candidate)
-        ->and($run->block()->slot('kdo')->value)->toEqual(DictationRun::value('Novák'))
-        ->and(DictationRun::reasons($result->discarded))->toBe(['kdo:conflicting_entries']);
+    expect($run->block()->slot('who')->state)->toBe(SlotState::Candidate)
+        ->and($run->block()->slot('who')->value)->toEqual(DictationRun::value('Novák'))
+        ->and(DictationRun::reasons($result->discarded))->toBe(['who:conflicting_entries']);
 });
 
 test('neregistrovaný druh věty je chyba nasazení', function () {
     $run = new DictationRun;
     $run->segment('dvě hodiny');
 
-    $run->apply(new Delta('invoice', [SlotChange::set('kdo', new SlotValue([]))]));
+    $run->apply(new Delta('invoice', [SlotChange::set('who', new SlotValue([]))]));
 })->throws(LogicException::class, 'Druh věty invoice není registrovaný.');
 
 test('zamčený slot s rozpornými položkami zahodí jako zamčený, ne jako rozpor', function () {
     $run = new DictationRun;
-    $run->window(['kdo' => 'Novák']);
-    $run->lock('kdo');
+    $run->window(['who' => 'Novák']);
+    $run->lock('who');
     $result = $run->apply(new Delta(FakeSentenceKind::NAME, [
-        SlotChange::set('kdo', DictationRun::value('Dvořák')),
-        SlotChange::set('kdo', DictationRun::value('Svoboda')),
+        SlotChange::set('who', DictationRun::value('Dvořák')),
+        SlotChange::set('who', DictationRun::value('Svoboda')),
     ]));
 
-    expect(DictationRun::reasons($result->discarded))->toBe(['kdo:locked']);
+    expect(DictationRun::reasons($result->discarded))->toBe(['who:locked']);
 });
 
 test('pravidla nad hodnotou dostanou čas okna a pásmo firmy', function () {
     $run = new DictationRun;
-    $run->window(['kdo' => 'Novák']);
+    $run->window(['who' => 'Novák']);
 
     expect($run->kind->contexts)->toEqual([DictationRun::context()]);
 });

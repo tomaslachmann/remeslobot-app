@@ -6,8 +6,8 @@ use App\Models\User;
 use App\Support\Tenancy\UserContext;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Str;
+use Tests\Support\ApiContract;
 use Tests\Support\Http\IdempotencyKey;
-use Tests\Support\Kontrakt;
 use Tests\Support\Users\SignIns;
 
 it('bez tokenu, s cizím nebo zneplatněným tokenem nic neprojde', function (?string $token) {
@@ -76,7 +76,7 @@ it('zařízení zaregistruje platformu a push token', function () {
     $response = $this->withToken($token)->putJson("/api/devices/{$id}", ['platform' => 'android', 'push_token' => 'fcm-1'], IdempotencyKey::header());
 
     $response->assertOk()->assertExactJson(['id' => $id]);
-    Kontrakt::odpovida($response, 'PUT', '/devices/{device}');
+    ApiContract::matches($response, 'PUT', '/devices/{device}');
     $this->withToken($token)->putJson("/api/devices/{$id}", ['platform' => 'android', 'push_token' => null], IdempotencyKey::header())->assertOk();
     expect(UserContext::run((string) app(AccessTokens::class)->userId($token), fn () => DB::table('devices')->where('id', $id)->first(['platform', 'push_token'])))
         ->toEqual((object) ['platform' => 'android', 'push_token' => null]);

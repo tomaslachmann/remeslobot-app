@@ -14,19 +14,19 @@ use App\Domain\Rooms\Senders\SenderKind;
 use App\Support\Tenancy\CompanyContext;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Str;
-use Tests\Support\Firmy;
+use Tests\Support\Companies;
 use Tests\Support\People;
 
 function phoneRegionOwner(Company $company): Actor
 {
-    $user = Firmy::user();
-    Firmy::clen($company, $user);
+    $user = Companies::user();
+    Companies::addMember($company, $user);
 
     return Actor::tradesman($company->id, $user->id);
 }
 
 it('normalizuje podle nastavení každé firmy a mezinárodní čísla zachovává', function () {
-    [$cz, $sk] = Firmy::dve();
+    [$cz, $sk] = Companies::two();
     expect(app(Actions::class)->run(phoneRegionOwner($sk), new SetPhoneRegion('SK', 1))->ok())->toBeTrue();
     $types = app(IdentifierTypes::class);
     $identify = fn ($company, $number) => CompanyContext::run($company->id, fn () => $types->identify('phone', $number)->value);
@@ -39,7 +39,7 @@ it('normalizuje podle nastavení každé firmy a mezinárodní čísla zachováv
 });
 
 it('příchozí zprávu spáruje podle regionu její firmy', function () {
-    [$cz, $sk] = Firmy::dve();
+    [$cz, $sk] = Companies::two();
     app(Actions::class)->run(phoneRegionOwner($sk), new SetPhoneRegion('SK', 1));
     $person = People::create($sk, 'Jana', '+421905123456');
     $sender = app(SenderIdentification::class)->identify($sk->id, new SmsChannel, '0905 123 456');
@@ -49,7 +49,7 @@ it('příchozí zprávu spáruje podle regionu její firmy', function () {
 });
 
 it('neplatný region odmítne a zastaralou verzi nezapíše', function () {
-    [$company] = Firmy::dve();
+    [$company] = Companies::two();
     $actions = app(Actions::class);
     $actor = phoneRegionOwner($company);
     $invalid = $actions->run($actor, new SetPhoneRegion('XX', 1));
@@ -61,7 +61,7 @@ it('neplatný region odmítne a zastaralou verzi nezapíše', function () {
 });
 
 it('uloží a najde slovenské národní číslo přes veřejné akce', function () {
-    [$company] = Firmy::dve();
+    [$company] = Companies::two();
     app(Actions::class)->run(phoneRegionOwner($company), new SetPhoneRegion('SK', 1));
     $person = People::create($company, 'Jana', '0905 123 456');
 
@@ -70,13 +70,13 @@ it('uloží a najde slovenské národní číslo přes veřejné akce', function
 });
 
 it('stejný region nezmění verzi ani nevytvoří další událost', function () {
-    [$company] = Firmy::dve();
+    [$company] = Companies::two();
     $actions = app(Actions::class);
     $actor = phoneRegionOwner($company);
     $changed = $actions->run($actor, new SetPhoneRegion('SK', 1));
     $same = $actions->run($actor, new SetPhoneRegion('SK', 2));
-    $member = Firmy::user();
-    Firmy::clen($company, $member, 'member');
+    $member = Companies::user();
+    Companies::addMember($company, $member, 'member');
 
     expect($changed->data['version'])->toBe(2)->and($same->data['version'])->toBe(2)
         ->and(CompanyContext::run($company->id, fn () => DB::table('domain_events')->where('type', 'company.phone_region_changed')->count()))->toBe(1)
@@ -88,14 +88,14 @@ it('stejný region nezmění verzi ani nevytvoří další událost', function (
 });
 
 it('normalizace telefonu vyžaduje aktivní kontext firmy', function () {
-    [$company] = Firmy::dve();
+    [$company] = Companies::two();
     $types = app(IdentifierTypes::class);
     expect(fn () => $types->identify('phone', '777123456'))->toThrow(LogicException::class, 'CompanyContext::run()')
         ->and(fn () => CompanyContext::actingFor($company->id, fn () => $types->identify('phone', '777123456')))->toThrow(LogicException::class, 'CompanyContext::run()');
 });
 
 it('při změně regionu se uložené číslo nepřepíše a číslo s jinou předvolbou se nespáruje', function () {
-    [$company] = Firmy::dve();
+    [$company] = Companies::two();
     $person = People::create($company, 'Jana', '905 123 456');
     app(Actions::class)->run(phoneRegionOwner($company), new SetPhoneRegion('SK', 1));
     $sender = app(SenderIdentification::class)->identify($company->id, new SmsChannel, '+421905123456');
@@ -106,14 +106,14 @@ it('při změně regionu se uložené číslo nepřepíše a číslo s jinou př
 });
 
 it('region změní jen aktivní vlastník dané firmy', function () {
-    [$company, $other] = Firmy::dve();
+    [$company, $other] = Companies::two();
     $owner = phoneRegionOwner($company);
-    $member = Firmy::user();
-    Firmy::clen($company, $member, 'member');
-    $outside = Firmy::user();
-    Firmy::clen($other, $outside, 'owner');
+    $member = Companies::user();
+    Companies::addMember($company, $member, 'member');
+    $outside = Companies::user();
+    Companies::addMember($other, $outside, 'owner');
     $actions = app(Actions::class);
-    $pending = Firmy::user();
+    $pending = Companies::user();
     $actions->run(Actor::system($company->id), new AddMember($pending->id, 'owner'));
 
     expect($actions->run(Actor::tradesman($company->id, $pending->id), new SetPhoneRegion('SK', 1))->data['code'])->toBe('owner_required')

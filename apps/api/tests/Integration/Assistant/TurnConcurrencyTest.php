@@ -6,8 +6,8 @@ use Illuminate\Support\Facades\DB;
 use Tests\Support\AppProcess;
 use Tests\Support\Assistant\AssistantWorker;
 use Tests\Support\Assistant\Turns;
-use Tests\Support\CistaDatabaze;
-use Tests\Support\Firmy;
+use Tests\Support\CleanDatabase;
+use Tests\Support\Companies;
 use Tests\Support\ModelCallRecords;
 use Tests\Support\Rooms;
 
@@ -16,10 +16,10 @@ use Tests\Support\Rooms;
  * Postgresem: druhý job pro tutéž místnost neběží vedle prvního, počká a podnět se neztratí.
  */
 
-uses(CistaDatabaze::class);
+uses(CleanDatabase::class);
 
 it('dva joby jedné místnosti v souběžných workerech: druhý počká ve frontě, tah je jeden a vezme obě zprávy', function () {
-    $a = Firmy::vytvor('Hájek instalatérství');
+    $a = Companies::create('Hájek instalatérství');
     config(['queue.default' => 'database']);
     app(EventConsumers::class)->run();
     $room = (string) Rooms::sms($a, '+420777123456', 'Kape mi baterie.')->roomId;

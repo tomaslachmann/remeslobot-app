@@ -10,9 +10,9 @@ use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Str;
 use Illuminate\Testing\TestResponse;
 use Symfony\Component\HttpFoundation\Response;
-use Tests\Support\Akce\VlozRadek;
+use Tests\Support\Actions\InsertRow;
 use Tests\Support\BusinessRegister\CompanyDetailsApi;
-use Tests\Support\Firmy;
+use Tests\Support\Companies;
 use Tests\Support\Jobs;
 use Tests\Support\People;
 use Tests\Support\Rooms;
@@ -36,7 +36,7 @@ function roomHistoryMessage(Company $company, string $roomId, string $author, st
     $direction = $author === 'customer'
         ? ['direction' => 'inbound', 'provider' => 'test', 'provider_message_id' => $id, 'author_person_id' => $personId]
         : ['direction' => 'outbound', 'status' => $status, 'initiated_by' => 'reply', 'dispatch_after' => now(), 'local_date' => '2026-11-04', 'send_window' => CompanyWindow::NAME];
-    People::run($company, new VlozRadek('room_messages', [
+    People::run($company, new InsertRow('room_messages', [
         'id' => $id, 'company_id' => $company->id, 'room_id' => $roomId, 'author_kind' => $author, 'channel' => $channel, 'body' => $body, 'job_id' => $jobId, ...$direction,
     ]));
 
@@ -51,7 +51,7 @@ function roomHistoryMessage(Company $company, string $roomId, string $author, st
 function roomHistoryOfHorakova(TestCase $test): array
 {
     ['token' => $token, 'company' => $companyId] = CompanyDetailsApi::owner($test);
-    $company = Firmy::find($companyId);
+    $company = Companies::find($companyId);
     $person = People::create($company, 'Jana Horáková', '+420 731 000 111');
     // Podlaha vznikne dřív v ID, ale později v čase: pořadí zakázek je podle data, ne podle ID.
     $test->travelTo('2026-03-02 10:00');
@@ -154,7 +154,7 @@ it('místnost nese člověka a jeho zakázky od nejnovější', function () {
 
 it('místnost bez člověka nemá člověka ani zakázky a historie zákazníka nemá jméno', function () {
     ['token' => $token, 'company' => $companyId] = CompanyDetailsApi::owner($this);
-    $company = Firmy::find($companyId);
+    $company = Companies::find($companyId);
     $room = Rooms::hiddenCall($company, 'hovor-1')->roomId;
 
     $this->withToken($token)->getJson("/api/companies/{$companyId}/rooms/{$room}")->assertOk()->assertExactJson(['id' => $room, 'person' => null, 'jobs' => [], 'channels' => [], 'reply_channel' => null]);
@@ -191,7 +191,7 @@ it('kurzor odjinud nebo neexistující je 404, ne prázdná stránka', function 
 it('člen firmy bez přiřazení místnost ani historii nevidí (404)', function () {
     $room = roomHistoryOfHorakova($this);
     ['token' => $memberToken, 'user' => $member] = CompanyDetailsApi::owner($this);
-    Firmy::clen($room['company'], $member, 'member');
+    Companies::addMember($room['company'], $member, 'member');
 
     $this->withToken($memberToken)->getJson("/api/companies/{$room['company']->id}/rooms/{$room['room']}")->assertNotFound();
     roomHistory($this, ['token' => $memberToken, 'company' => $room['company'], 'room' => $room['room']])->assertNotFound();
@@ -254,7 +254,7 @@ it('místnost a zpráva nesou krátké jméno, iniciálu a tvary od modelu (17a:
 
 it('člověk bez jména nese identifikátor, jméno ani tvary si server nedomýšlí', function () {
     ['token' => $token, 'company' => $companyId] = CompanyDetailsApi::owner($this);
-    $company = Firmy::find($companyId);
+    $company = Companies::find($companyId);
     $room = Rooms::sms($company, '+420777123456', 'Kape mi baterie.')->roomId;
 
     expect($this->withToken($token)->getJson("/api/companies/{$companyId}/rooms/{$room}")->assertOk()->json('person'))

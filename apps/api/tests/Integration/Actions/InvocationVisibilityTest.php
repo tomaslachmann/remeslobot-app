@@ -6,17 +6,17 @@ use App\Domain\Actions\Internal\InvocationLog;
 use App\Domain\Actions\Outcome;
 use App\Support\Tenancy\Connections;
 use Illuminate\Support\Facades\DB;
+use Tests\Support\Actions\Counter;
 use Tests\Support\Actions\InsideAction;
-use Tests\Support\Akce\Pocitadlo;
-use Tests\Support\CistaDatabaze;
-use Tests\Support\Firmy;
+use Tests\Support\CleanDatabase;
+use Tests\Support\Companies;
 
-uses(CistaDatabaze::class);
+uses(CleanDatabase::class);
 
 it('neviditelný cizí záznam nelze dokončit ani vydávat za úspěšný', function () {
-    [$a, $b] = Firmy::dve();
-    $foreign = app(Actions::class)->run(Actor::system($a->id), new Pocitadlo);
-    $own = app(Actions::class)->run(Actor::system($b->id), new Pocitadlo);
+    [$a, $b] = Companies::two();
+    $foreign = app(Actions::class)->run(Actor::system($a->id), new Counter);
+    $own = app(Actions::class)->run(Actor::system($b->id), new Counter);
     $owner = DB::connection(Connections::OWNER);
     $owner->table('action_invocations')->whereIn('id', [$foreign->invocationId, $own->invocationId])->update(['outcome' => 'pending']);
     InsideAction::run($b->id, function () use ($b, $foreign, $own) {

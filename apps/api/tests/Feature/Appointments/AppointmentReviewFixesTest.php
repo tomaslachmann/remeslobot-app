@@ -15,7 +15,7 @@ use App\Domain\Jobs\JobStatus;
 use Carbon\CarbonImmutable;
 use Illuminate\Database\QueryException;
 use Illuminate\Support\Str;
-use Tests\Support\Akce\VlozRadek;
+use Tests\Support\Actions\InsertRow;
 use Tests\Support\Appointments;
 use Tests\Support\CompanyActions;
 
@@ -64,7 +64,7 @@ it('databáze drží nejvýš jeden čekající přesun domluveného termínu', 
     $id = $scene->agreed(Appointments::slot('2026-11-11 09:00'));
     Appointments::ok($scene->propose($scene->customer(), $id, Appointments::slot('2026-11-12 09:00')));
 
-    expect(fn () => CompanyActions::run($scene->company, new VlozRadek('appointments', [
+    expect(fn () => CompanyActions::run($scene->company, new InsertRow('appointments', [
         'id' => (string) Str::uuid7(), 'company_id' => $scene->company->id, 'job_id' => $scene->jobId, 'worker_user_id' => $scene->workerId,
         'kind' => 'survey', 'state' => 'awaiting_customer', 'proposed_by' => 'tradesman', 'hold_expires_at' => now(),
         'replaces_appointment_id' => $id, 'version' => 1,

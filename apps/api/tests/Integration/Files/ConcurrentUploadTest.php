@@ -7,16 +7,16 @@ use App\Support\Tenancy\CompanyContext;
 use App\Support\Tenancy\Connections;
 use Illuminate\Support\Facades\DB;
 use Tests\Support\AppProcess;
-use Tests\Support\CistaDatabaze;
+use Tests\Support\CleanDatabase;
+use Tests\Support\Companies;
 use Tests\Support\Files\FileFixtures;
-use Tests\Support\Firmy;
 use Tests\Support\People;
 
-uses(CistaDatabaze::class);
+uses(CleanDatabase::class);
 
 it('souběžné nahrání stejného obsahu vytvoří jediný soubor a objekt', function () {
     FileFixtures::bindRetention();
-    [$company] = Firmy::dve();
+    [$company] = Companies::two();
     $person = People::create($company, 'Jana', '+420777123456');
     $contents = FileFixtures::png('concurrent');
     $lock = TransactionLock::key('file_io', $company->id.':'.hash('sha256', $contents));

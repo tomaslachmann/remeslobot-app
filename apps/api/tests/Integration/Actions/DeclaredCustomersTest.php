@@ -35,7 +35,7 @@ use App\Support\Tenancy\CompanyContext;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Queue;
 use Tests\Support\Appointments;
-use Tests\Support\CistaDatabaze;
+use Tests\Support\CleanDatabase;
 use Tests\Support\Files\FileFixtures;
 use Tests\Support\Files\MemoryObjectStore;
 use Tests\Support\Proposals;
@@ -50,7 +50,7 @@ use Tests\Support\Rooms;
  * neprojde (`outside_ceiling_scope`) a nic se neprovede.
  */
 
-uses(CistaDatabaze::class);
+uses(CleanDatabase::class);
 
 beforeEach(function () {
     FileFixtures::bindRetention();

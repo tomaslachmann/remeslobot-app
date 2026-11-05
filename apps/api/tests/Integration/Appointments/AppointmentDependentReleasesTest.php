@@ -8,7 +8,7 @@ use App\Domain\Proposals\SettlementOutcome;
 use App\Domain\Steps\AssistantStep;
 use App\Support\Tenancy\CompanyContext;
 use Tests\Support\Appointments;
-use Tests\Support\CistaDatabaze;
+use Tests\Support\CleanDatabase;
 use Tests\Support\Proposals;
 use Tests\Support\Risk\GateCeiling;
 use Tests\Support\Risk\GrantedAreas;
@@ -18,7 +18,7 @@ use Tests\Support\Risk\GrantedAreas;
  * přesun se zrušeným původním (bod 2) a podržení, které prohrálo srážku (bod 8), i otázky srážky,
  * které tomu předchází. Z logu, proto bez obalující transakce. „Teď“ je pondělí 9. 11. 2026 10:00.
  */
-uses(CistaDatabaze::class);
+uses(CleanDatabase::class);
 
 beforeEach(fn () => $this->travelTo(Appointments::at('2026-11-09 10:00')));
 

@@ -3,11 +3,11 @@
 use App\Models\UserIdentity;
 use App\Support\Tenancy\UserContext;
 use Illuminate\Support\Str;
-use Tests\Support\Firmy;
+use Tests\Support\Companies;
 
 it('model uživatelských dat odmítne změnu i smazání v kontextu jiného uživatele', function () {
-    $owner = Firmy::user();
-    $other = Firmy::user();
+    $owner = Companies::user();
+    $other = Companies::user();
     $model = new UserIdentity;
     $model->exists = true;
     $model->setRawAttributes(['id' => (string) Str::uuid7(), 'user_id' => $owner->id, 'identifier' => 'test'], true);

@@ -4,8 +4,8 @@ use App\Domain\Rooms\Outbound\Dispatch\Dispatcher;
 use App\Domain\Rooms\Outbound\OutboundStatus;
 use App\Support\Tenancy\Connections;
 use Illuminate\Support\Facades\DB;
-use Tests\Support\CistaDatabaze;
-use Tests\Support\Firmy;
+use Tests\Support\CleanDatabase;
+use Tests\Support\Companies;
 use Tests\Support\Outbound;
 use Tests\Support\Outbound\TestTransport;
 
@@ -14,7 +14,7 @@ use Tests\Support\Outbound\TestTransport;
  * neznámou a dohledá; nikdy se nepošle znovu naslepo. Čerstvě odesílanou zprávu nechá být.
  */
 
-uses(CistaDatabaze::class);
+uses(CleanDatabase::class);
 
 beforeEach(fn () => Outbound::registerTestModules());
 afterEach(fn () => Outbound::resetClock());
@@ -26,7 +26,7 @@ function stuckDispatching(string $messageId, string $updatedAt): void
 }
 
 it('zpráva visící ve stavu odesílá se po pádu workeru: po 5 minutách neznámá, dohledá se, znovu se neposílá', function () {
-    $a = Firmy::vytvor('Hájek podlahy');
+    $a = Companies::create('Hájek podlahy');
     Outbound::at('2026-11-03 10:00');
     $message = Outbound::initiated($a, 'email');
     stuckDispatching($message->id, '2026-11-03 09:01:00+00');
@@ -41,7 +41,7 @@ it('zpráva visící ve stavu odesílá se po pádu workeru: po 5 minutách nezn
 });
 
 it('čerstvě odesílanou zprávu job ani plánovač za neznámou neprohlásí', function () {
-    $a = Firmy::vytvor('Hájek podlahy');
+    $a = Companies::create('Hájek podlahy');
     Outbound::at('2026-11-03 10:00');
     $message = Outbound::initiated($a, 'email');
     stuckDispatching($message->id, '2026-11-03 09:00:30+00');

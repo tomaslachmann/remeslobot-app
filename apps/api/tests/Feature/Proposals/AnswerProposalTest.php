@@ -9,7 +9,7 @@ use App\Domain\Proposals\DeviceSignature;
 use App\Domain\Proposals\Proposals as DomainProposals;
 use App\Domain\Proposals\ProposalStatus;
 use Illuminate\Support\Str;
-use Tests\Support\Firmy;
+use Tests\Support\Companies;
 use Tests\Support\People;
 use Tests\Support\Proposals;
 use Tests\Support\Proposals\AcceptSignatures;
@@ -17,7 +17,7 @@ use Tests\Support\Proposals\AcceptSignatures;
 beforeEach(fn () => Proposals::registerTestModules());
 
 it('odpověď na otázku: vybraná možnost, nebo vlastní slova', function (array $answer) {
-    [$a] = Firmy::dve();
+    [$a] = Companies::two();
     $question = Proposals::question($a, Proposals::room($a));
     $user = Proposals::tradesman($a);
 
@@ -37,7 +37,7 @@ it('odpověď na otázku: vybraná možnost, nebo vlastní slova', function (arr
 ]);
 
 it('neplatná odpověď nic nezmění', function (string $type, array $answer) {
-    [$a] = Firmy::dve();
+    [$a] = Companies::two();
     $room = Proposals::room($a);
     $proposal = match ($type) {
         'question' => Proposals::question($a, $room),
@@ -57,7 +57,7 @@ it('neplatná odpověď nic nezmění', function (string $type, array $answer) {
 ]);
 
 it('když dva telefony odpoví na stejný návrh, první vyhraje a druhý dostane „už vyřízeno“', function () {
-    [$a] = Firmy::dve();
+    [$a] = Companies::two();
     $question = Proposals::question($a, Proposals::room($a));
     $user = Proposals::tradesman($a);
 
@@ -73,7 +73,7 @@ it('když dva telefony odpoví na stejný návrh, první vyhraje a druhý dostan
 });
 
 it('stejný požadavek z telefonu se stejným klíčem vrátí uložený výsledek, ne „už vyřízeno“', function () {
-    [$a] = Firmy::dve();
+    [$a] = Companies::two();
     $question = Proposals::question($a, Proposals::room($a));
     $user = Proposals::tradesman($a);
     $key = (string) Str::uuid7();
@@ -85,7 +85,7 @@ it('stejný požadavek z telefonu se stejným klíčem vrátí uložený výsled
 });
 
 it('na návrh odpovídá jen řemeslník: parťák ani systém mlčení za souhlas nevydávají', function (Closure $actor, string $code) {
-    [$a] = Firmy::dve();
+    [$a] = Companies::two();
     $approval = Proposals::approval($a, Proposals::room($a));
 
     $result = app(DomainProposals::class)->answer($actor($a), $approval, ['decision' => 'approve'], (string) Str::uuid7());
@@ -100,7 +100,7 @@ it('na návrh odpovídá jen řemeslník: parťák ani systém mlčení za souhl
 ]);
 
 it('souhlas s návrhem, který vyžaduje podpis, bez podpisu zařízení neprojde; zamítnutí ano', function () {
-    [$a] = Firmy::dve();
+    [$a] = Companies::two();
     $room = Proposals::room($a);
     $user = Proposals::tradesman($a);
     $approve = Proposals::approval($a, $room, requiresSignature: true);
@@ -112,7 +112,7 @@ it('souhlas s návrhem, který vyžaduje podpis, bez podpisu zařízení neprojd
 });
 
 it('do zavedení ověření (#50) neprojde žádný podpis zařízení', function () {
-    [$a] = Firmy::dve();
+    [$a] = Companies::two();
     $approval = Proposals::approval($a, Proposals::room($a), requiresSignature: true);
     $hash = Proposals::load($a, $approval)->payload_hash;
 
@@ -125,7 +125,7 @@ it('do zavedení ověření (#50) neprojde žádný podpis zařízení', functio
 it('podepsaný souhlas se váže na otisk obsahu, který řemeslník viděl', function (Closure $hash, string $signature, Outcome $outcome, ?string $code) {
     app()->bind(SignatureVerifier::class, AcceptSignatures::class);
     app()->forgetInstance(Actions::class);
-    [$a] = Firmy::dve();
+    [$a] = Companies::two();
     $approval = Proposals::approval($a, Proposals::room($a), requiresSignature: true);
 
     $result = Proposals::answer($a, Proposals::tradesman($a), $approval, ['decision' => 'approve'], new DeviceSignature($hash(Proposals::load($a, $approval)->payload_hash), $signature));
@@ -144,7 +144,7 @@ it('podepsaný souhlas se váže na otisk obsahu, který řemeslník viděl', fu
 it('zařízení podepisuje kanonický JSON {company_id, proposal_id, payload_hash, answer}', function () {
     app()->bind(SignatureVerifier::class, AcceptSignatures::class);
     app()->forgetInstance(Actions::class);
-    [$a] = Firmy::dve();
+    [$a] = Companies::two();
     $approval = Proposals::approval($a, Proposals::room($a), requiresSignature: true);
     $hash = Proposals::load($a, $approval)->payload_hash;
 
@@ -156,7 +156,7 @@ it('zařízení podepisuje kanonický JSON {company_id, proposal_id, payload_has
 });
 
 it('stažení: parťák stáhne čekající návrh, rozhodnutý už ne', function () {
-    [$a] = Firmy::dve();
+    [$a] = Companies::two();
     $room = Proposals::room($a);
     $user = Proposals::tradesman($a);
     $pending = Proposals::question($a, $room);

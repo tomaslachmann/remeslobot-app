@@ -9,6 +9,6 @@ parameters:
         - config
         - database
         - routes
-        - tests/Support/Kontrakt.php
+        - tests/Support/ApiContract.php
         - tests/Support/Contract
         - tests/Support/PHPStan

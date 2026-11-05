@@ -3,7 +3,7 @@
 use App\Domain\Assistant\Replies\HandoffTemplate;
 use App\Domain\Rooms\InitiatedBy;
 use App\Domain\Rooms\Outbound\OutboundStatus;
-use Tests\Support\Firmy;
+use Tests\Support\Companies;
 use Tests\Support\Outbound;
 use Tests\Support\Outbound\PaidRecheck;
 use Tests\Support\Outbound\ReminderTemplate;
@@ -20,7 +20,7 @@ beforeEach(fn () => Outbound::registerTestModules());
 afterEach(fn () => Outbound::resetClock());
 
 it('parťák zahajuje zprávu ve 20:00: čeká do 8:00 dalšího pracovního dne, pak odejde', function () {
-    $a = Firmy::vytvor('Hájek podlahy');
+    $a = Companies::create('Hájek podlahy');
     Outbound::at('2026-11-03 20:00');
     $message = Outbound::initiated($a);
 
@@ -36,7 +36,7 @@ it('parťák zahajuje zprávu ve 20:00: čeká do 8:00 dalšího pracovního dne
 });
 
 it('řemeslník píše sám ve 20:00: odejde hned po okně na vrácení, tiché hodiny platí pro parťáka', function () {
-    $a = Firmy::vytvor('Hájek podlahy');
+    $a = Companies::create('Hájek podlahy');
     Outbound::at('2026-11-03 20:00');
     $customer = Outbound::customer($a, 'sms');
     $message = Outbound::queued($a, Outbound::send($a, $customer['room'], new ReminderTemplate, InitiatedBy::Tradesman));
@@ -50,7 +50,7 @@ it('řemeslník píše sám ve 20:00: odejde hned po okně na vrácení, tiché 
 // „Hovor ve 20:00: Bára odpoví“: ReplyChannelTest (šev spoken_in_call pro #45).
 
 it('odpověď do výlohy odejde hned i v noci, pevná zeď platí jen pro zahajované zprávy', function (string $local) {
-    $a = Firmy::vytvor('Hájek podlahy');
+    $a = Companies::create('Hájek podlahy');
     Outbound::at($local);
     $customer = Outbound::customer($a);
     $message = Outbound::queued($a, Outbound::send($a, $customer['room'], new HandoffTemplate, InitiatedBy::Reply, $customer['input']));
@@ -60,14 +60,14 @@ it('odpověď do výlohy odejde hned i v noci, pevná zeď platí jen pro zahajo
 })->with(['výloha ve 21:00' => '2026-11-03 21:00', 'výloha ve 23:00' => '2026-11-03 23:00']);
 
 it('parťák zahajuje zprávu ve státní svátek v pracovní den v 10:00: čeká do 8:00 dalšího pracovního dne, který není svátek', function () {
-    $a = Firmy::vytvor('Hájek podlahy');
+    $a = Companies::create('Hájek podlahy');
     Outbound::at('2026-11-17 10:00');
 
     expect(Outbound::zulu(Outbound::initiated($a)->held_until))->toBe('2026-11-18 07:00');
 });
 
 it('řemeslník si nastavil okno od 9, parťák zahajuje zprávu v 8:30: čeká, až okno začne', function () {
-    $a = Firmy::vytvor('Hájek podlahy');
+    $a = Companies::create('Hájek podlahy');
     $weekday = [['09:00', '18:00']];
     Outbound::window($a, [1 => $weekday, 2 => $weekday, 3 => $weekday, 4 => $weekday, 5 => $weekday]);
     Outbound::at('2026-11-03 08:30');
@@ -76,7 +76,7 @@ it('řemeslník si nastavil okno od 9, parťák zahajuje zprávu v 8:30: čeká,
 });
 
 it('řemeslník si nastavil psaní do 23, parťák zahajuje zprávu ve 22:30: čeká na konec pevné zdi v 6:00, pak podle okna', function (string $from, string $expected) {
-    $a = Firmy::vytvor('Hájek podlahy');
+    $a = Companies::create('Hájek podlahy');
     Outbound::window($a, array_fill(1, 7, [[$from, '23:00']]));
     Outbound::at('2026-11-03 22:30');
 
@@ -88,7 +88,7 @@ it('řemeslník si nastavil psaní do 23, parťák zahajuje zprávu ve 22:30: č
 
 // Stopu v deníku zapisuje konzument logu: tests/Integration/Rooms/Outbound/MessageStepsTest.php.
 it('zpráva držená tichými hodinami, zákazník mezitím napsal: před odesláním se přeověří a neodejde', function () {
-    $a = Firmy::vytvor('Hájek podlahy');
+    $a = Companies::create('Hájek podlahy');
     Outbound::at('2026-11-03 20:00');
     $customer = Outbound::customer($a, 'sms');
     $message = Outbound::queued($a, Outbound::send($a, $customer['room'], new ReminderTemplate, InitiatedBy::Assistant));
@@ -102,7 +102,7 @@ it('zpráva držená tichými hodinami, zákazník mezitím napsal: před odesl�
 });
 
 it('zpráva držená tichými hodinami, zákazník mezitím zaplatil: přeověření z jiného modulu ji zastaví bez změny dispečera', function () {
-    $a = Firmy::vytvor('Hájek podlahy');
+    $a = Companies::create('Hájek podlahy');
     Outbound::at('2026-11-03 20:00');
     $message = Outbound::initiated($a);
     PaidRecheck::$paid = [$message->id];
@@ -114,7 +114,7 @@ it('zpráva držená tichými hodinami, zákazník mezitím zaplatil: přeověř
 });
 
 it('odpověď ani zpráva na pokyn řemeslníka se před odesláním nepřeověřuje: odejde, i když zákazník mezitím napsal', function (InitiatedBy $initiatedBy) {
-    $a = Firmy::vytvor('Hájek podlahy');
+    $a = Companies::create('Hájek podlahy');
     Outbound::at('2026-11-03 10:00');
     $customer = Outbound::customer($a, 'sms');
     $message = Outbound::queued($a, Outbound::send($a, $customer['room'], new ReminderTemplate, $initiatedBy));
@@ -126,7 +126,7 @@ it('odpověď ani zpráva na pokyn řemeslníka se před odesláním nepřeově�
 })->with([InitiatedBy::Reply, InitiatedBy::Tradesman]);
 
 it('zpráva zařazená těsně před zdí 22:00 se při převzetí podrží: posun held_until zvedne verzi zprávy', function () {
-    $a = Firmy::vytvor('Hájek podlahy');
+    $a = Companies::create('Hájek podlahy');
     Outbound::window($a, array_fill(1, 7, [['06:00', '23:00']]));
     Outbound::at('2026-11-03 21:59:30');
     $message = Outbound::initiated($a);
@@ -139,7 +139,7 @@ it('zpráva zařazená těsně před zdí 22:00 se při převzetí podrží: pos
 });
 
 it('zahajovaný e-mail v pátek večer počká na pondělí 8:00 a odejde sám: stáří se měří od konce tichých hodin', function () {
-    $a = Firmy::vytvor('Hájek podlahy');
+    $a = Companies::create('Hájek podlahy');
     Outbound::at('2026-11-06 19:00');
     $message = Outbound::initiated($a, 'email');
 

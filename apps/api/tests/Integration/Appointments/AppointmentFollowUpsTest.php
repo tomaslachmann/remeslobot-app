@@ -5,7 +5,7 @@ use App\Domain\Events\EventConsumers;
 use App\Domain\Rooms\InitiatedBy;
 use App\Domain\Rooms\Outbound\MessageTemplate;
 use Tests\Support\Appointments;
-use Tests\Support\CistaDatabaze;
+use Tests\Support\CleanDatabase;
 use Tests\Support\Proposals;
 use Tests\Support\Rooms\RecordingOutbound;
 
@@ -15,7 +15,7 @@ use Tests\Support\Rooms\RecordingOutbound;
  * připomínka zákazníkovi. Konzumenti vidí jen commitnuté události, proto bez obalující transakce.
  * „Teď“ je pondělí 9. 11. 2026 10:00, lhůta na potvrzení úterý 10. 11. 12:00.
  */
-uses(CistaDatabaze::class);
+uses(CleanDatabase::class);
 
 beforeEach(function () {
     $this->travelTo(Appointments::at('2026-11-09 10:00'));

@@ -7,7 +7,7 @@ use App\Domain\Rooms\Outbound\OutboundMessages;
 use App\Domain\Rooms\Outbound\OutboundQueue;
 use Illuminate\Support\Facades\File;
 use Tests\Support\Assistant\Turns;
-use Tests\Support\CistaDatabaze;
+use Tests\Support\CleanDatabase;
 use Tests\Support\Evals\EvalRuns;
 
 /*
@@ -15,7 +15,7 @@ use Tests\Support\Evals\EvalRuns;
  * podle telefonu, aby parťák měl co číst čtecími nástroji subjektu.
  */
 
-uses(CistaDatabaze::class);
+uses(CleanDatabase::class);
 
 beforeEach(function () {
     Turns::registerTestModules();

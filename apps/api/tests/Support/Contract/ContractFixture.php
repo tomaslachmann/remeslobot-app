@@ -14,9 +14,9 @@ final class ContractFixture
     public static function create(): string
     {
         $responseSchema = fn (array $schema) => ['description' => '', 'content' => ['application/json' => ['schema' => $schema]]];
-        $job = ['$ref' => '#/components/schemas/Zakazka'];
+        $job = ['$ref' => '#/components/schemas/Job'];
 
-        $file = tempnam(sys_get_temp_dir(), 'kontrakt');
+        $file = tempnam(sys_get_temp_dir(), 'contract');
         file_put_contents($file, json_encode([
             'openapi' => '3.1.0',
             'info' => ['title' => 'Test', 'version' => '0'],
@@ -29,7 +29,7 @@ final class ContractFixture
                 '/jobs' => [
                     'get' => ['responses' => [
                         '200' => $responseSchema(['type' => 'array', 'items' => [
-                            'allOf' => [$job, ['type' => 'object', 'properties' => ['stav' => ['type' => 'string']], 'required' => ['stav']]],
+                            'allOf' => [$job, ['type' => 'object', 'properties' => ['status' => ['type' => 'string']], 'required' => ['status']]],
                         ]]),
                     ]],
                 ],
@@ -58,10 +58,10 @@ final class ContractFixture
                         'name' => ['type' => 'string'],
                         'children' => ['type' => 'array', 'items' => ['$ref' => '#/components/schemas/Node']],
                     ], 'required' => ['name', 'children']],
-                    'Zakazka' => [
+                    'Job' => [
                         'type' => 'object',
-                        'properties' => ['id' => ['type' => 'integer'], 'nazev' => ['type' => 'string']],
-                        'required' => ['id', 'nazev'],
+                        'properties' => ['id' => ['type' => 'integer'], 'name' => ['type' => 'string']],
+                        'required' => ['id', 'name'],
                     ],
                 ],
                 'responses' => [

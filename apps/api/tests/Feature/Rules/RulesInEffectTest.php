@@ -7,8 +7,8 @@ use App\Domain\Rules\RuleSource;
 use App\Domain\Rules\RuleState;
 use App\Domain\Rules\RuleTarget;
 use Carbon\CarbonImmutable;
-use Tests\Support\Akce\VlozRadek;
-use Tests\Support\Firmy;
+use Tests\Support\Actions\InsertRow;
+use Tests\Support\Companies;
 use Tests\Support\Jobs;
 use Tests\Support\People;
 use Tests\Support\Rules;
@@ -21,7 +21,7 @@ use Tests\Support\Rules;
 // Řádek 1. Že brána a CustomerOutbox podle platné dohody zprávu pustí nebo odmítnou
 // (`agreement_forbids`), testuje vynucení v #260; tady platná dohoda, podle které rozhodnou.
 it('dohoda firmy never_initiate a dohoda člověka „Novákovi piš“: zpráva Novákovi projde (konkrétnější vyhrává)', function () {
-    $a = Firmy::vytvor('Hájek podlahy');
+    $a = Companies::create('Hájek podlahy');
     $novak = People::create($a, 'Jan Novák', '777123456');
     $svoboda = People::create($a, 'Petr Svoboda', '602111222');
     // Konkrétnější dohoda je starší: vyhrává rozsahem, ne novější verzí.
@@ -41,7 +41,7 @@ it('dohoda firmy never_initiate a dohoda člověka „Novákovi piš“: zpráva
 
 // Řádek 4.
 it('dohoda firmy „tykám zákazníkům“ a dohoda člověka „Novákovi vykám“: Novák dostane vykání, ostatní tykání', function () {
-    $a = Firmy::vytvor('Hájek podlahy');
+    $a = Companies::create('Hájek podlahy');
     $novak = People::create($a, 'Jan Novák', '777123456');
     $svoboda = People::create($a, 'Petr Svoboda', '602111222');
     $this->travelTo('2026-11-04 08:00');
@@ -55,7 +55,7 @@ it('dohoda firmy „tykám zákazníkům“ a dohoda člověka „Novákovi vyk�
 
 // Řádek 5.
 it('bez dohody o tónu platí výchozí vykání se zdrojem „výchozí, bez dohody“', function () {
-    $a = Firmy::vytvor('Hájek podlahy');
+    $a = Companies::create('Hájek podlahy');
     $novak = People::create($a, 'Jan Novák', '777123456');
 
     expect(Rules::inEffect($a, 'tone', Rules::customer($novak)))
@@ -66,13 +66,13 @@ it('bez dohody o tónu platí výchozí vykání se zdrojem „výchozí, bez do
 });
 
 it('druh bez výchozí věty a bez dohody neplatí vůbec', function () {
-    $a = Firmy::vytvor('Hájek podlahy');
+    $a = Companies::create('Hájek podlahy');
 
     expect(Rules::inEffect($a, 'never_initiate', new RuleTarget))->toBeNull();
 });
 
 it('pořadí rozsahů: zakázka > člověk > skupina > role > firma', function () {
-    $a = Firmy::vytvor('Hájek podlahy');
+    $a = Companies::create('Hájek podlahy');
     $novak = People::create($a, 'Jan Novák', '777123456');
     $job = Jobs::create($a, $novak);
     // Od nejkonkrétnější: novější verze méně konkrétního rozsahu nevyhraje.
@@ -91,7 +91,7 @@ it('pořadí rozsahů: zakázka > člověk > skupina > role > firma', function (
 });
 
 it('na stejné úrovni volného druhu platí novější verze', function () {
-    $a = Firmy::vytvor('Hájek podlahy');
+    $a = Companies::create('Hájek podlahy');
     $this->travelTo('2026-11-04 08:00');
     Rules::agree($a, 'tone', 'company', null, 'Zákazníkům tykám.');
     $this->travelTo('2026-11-04 09:00');
@@ -101,7 +101,7 @@ it('na stejné úrovni volného druhu platí novější verze', function () {
 });
 
 it('dohoda platí jen v době své platnosti', function () {
-    $a = Firmy::vytvor('Hájek podlahy');
+    $a = Companies::create('Hájek podlahy');
     $this->travelTo('2026-11-04 08:00');
     $old = Rules::id(Rules::agree($a, 'tone', 'company', null, 'Zákazníkům tykám.'));
     $this->travelTo('2026-11-04 09:00');
@@ -113,8 +113,8 @@ it('dohoda platí jen v době své platnosti', function () {
 });
 
 it('verze dohody, která není aktivní, neplatí', function (RuleState $state) {
-    $a = Firmy::vytvor('Hájek podlahy');
-    Rules::run($a, new VlozRadek('rule_versions', Rules::row($a, Rules::identity($a, $state), 'tone', 'Zákazníkům tykám.', '[2026-11-01 00:00:00+00,)')));
+    $a = Companies::create('Hájek podlahy');
+    Rules::run($a, new InsertRow('rule_versions', Rules::row($a, Rules::identity($a, $state), 'tone', 'Zákazníkům tykám.', '[2026-11-01 00:00:00+00,)')));
 
     expect(Rules::inEffect($a, 'tone', new RuleTarget))->source->toBe(RuleSource::Default);
 })->with([RuleState::Ended, RuleState::DisabledAuto]);

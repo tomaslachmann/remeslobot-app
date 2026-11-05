@@ -10,8 +10,8 @@ use App\Domain\Proposals\Subjects\Room\RoomSubject;
 use App\Support\Tenancy\CompanyContext;
 use Illuminate\Support\Facades\DB;
 use Tests\Support\Assistant\Turns;
-use Tests\Support\CistaDatabaze;
-use Tests\Support\Firmy;
+use Tests\Support\CleanDatabase;
+use Tests\Support\Companies;
 use Tests\Support\Proposals;
 use Tests\Support\Rooms;
 
@@ -21,7 +21,7 @@ use Tests\Support\Rooms;
  * Zahodit, k subjektu tahu. Do paměti se nic nezapíše bez řemeslníka (TODO(#284)).
  */
 
-uses(CistaDatabaze::class);
+uses(CleanDatabase::class);
 
 beforeEach(function () {
     Proposals::registerTestModules();
@@ -53,7 +53,7 @@ function noteTurn(Company $company, array $input): array
 }
 
 it('poznámka od zákazníka je otázka řemeslníkovi se slovy zákazníka k subjektu tahu, ne k argumentu modelu', function () {
-    $a = Firmy::vytvor('Hájek instalatérství');
+    $a = Companies::create('Hájek instalatérství');
     $other = (string) Rooms::sms($a, '+420777999888', 'Jiný zákazník.')->roomId;
 
     [$room, $model] = noteTurn($a, ['text' => 'Zvonit dvakrát.', 'room_id' => $other, 'subject_id' => $other]);
@@ -69,7 +69,7 @@ it('poznámka od zákazníka je otázka řemeslníkovi se slovy zákazníka k su
 });
 
 it('řemeslník poznámku zapamatuje, nebo zahodí; jinou možnost nemá, vlastními slovy odpovědět smí', function (array $answer, bool $ok) {
-    $a = Firmy::vytvor('Hájek instalatérství');
+    $a = Companies::create('Hájek instalatérství');
     noteTurn($a, ['text' => 'Klíče jsou pod rohožkou.']);
     $user = Proposals::tradesman($a);
 
@@ -85,7 +85,7 @@ it('řemeslník poznámku zapamatuje, nebo zahodí; jinou možnost nemá, vlastn
 
 // Mez je připnutá číslem, ne konstantou: změna meze je vědomá změna testu.
 it('poznámka bez textu nebo delší než 500 znaků se nepoloží a model dostane chybu vstupu', function (array $input, string $path) {
-    $a = Firmy::vytvor('Hájek instalatérství');
+    $a = Companies::create('Hájek instalatérství');
 
     [, $model] = noteTurn($a, $input);
     $result = $model->prompts()[1]->messages[2]->content[0];
@@ -99,7 +99,7 @@ it('poznámka bez textu nebo delší než 500 znaků se nepoloží a model dosta
 ]);
 
 it('poznámka na mezi 500 znaků se položí', function () {
-    $a = Firmy::vytvor('Hájek instalatérství');
+    $a = Companies::create('Hájek instalatérství');
 
     noteTurn($a, ['text' => str_repeat('ř', 500)]);
 

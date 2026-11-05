@@ -14,7 +14,7 @@ use Illuminate\Support\Carbon;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\File;
 use Tests\Support\Assistant\Turns;
-use Tests\Support\CistaDatabaze;
+use Tests\Support\CleanDatabase;
 use Tests\Support\Evals\EvalRuns;
 use Tests\Support\Evals\ScriptedModel;
 
@@ -25,7 +25,7 @@ use Tests\Support\Evals\ScriptedModel;
  * a záznamy volání vlastním spojením, proto čistá databáze místo obalující transakce.
  */
 
-uses(CistaDatabaze::class);
+uses(CleanDatabase::class);
 
 const EXAMPLES = __DIR__.'/../../Fixtures/Evals';
 

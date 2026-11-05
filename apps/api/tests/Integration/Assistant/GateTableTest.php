@@ -12,8 +12,8 @@ use Illuminate\Support\Facades\DB;
 use Tests\Support\Assistant\TestGateStep;
 use Tests\Support\Assistant\TradesmanTestMode;
 use Tests\Support\Assistant\Turns;
-use Tests\Support\CistaDatabaze;
-use Tests\Support\Firmy;
+use Tests\Support\CleanDatabase;
+use Tests\Support\Companies;
 use Tests\Support\Proposals;
 use Tests\Support\Risk\CommitToCustomer;
 use Tests\Support\Risk\GrantedAreas;
@@ -27,7 +27,7 @@ use Tests\Support\Rooms;
  * Povolení oblasti platí pro strop verdiktu (#344), jen když na něm rozhodnutí stojí.
  */
 
-uses(CistaDatabaze::class);
+uses(CleanDatabase::class);
 
 beforeEach(function () {
     Turns::registerTestModules();
@@ -57,7 +57,7 @@ function tableVerdicts(Company $company): array
 it('přísnější sloupec přebije povolení oblasti: návrh místo proveď a oznam, strop bez povolení', function () {
     GrantedAreas::install(true);
     TestGateStep::register(StepVerdict::of(RiskDecision::propose('test')));
-    $a = Firmy::vytvor('Hájek instalatérství');
+    $a = Companies::create('Hájek instalatérství');
 
     tableTurn($a, 'commit');
 
@@ -68,7 +68,7 @@ it('přísnější sloupec přebije povolení oblasti: návrh místo proveď a o
 it('volnější sloupec rozhodnutí třídy rizika nezmění: proveď a oznam s povolením ve stropu', function () {
     GrantedAreas::install(true);
     TestGateStep::register(StepVerdict::pass());
-    $a = Firmy::vytvor('Hájek instalatérství');
+    $a = Companies::create('Hájek instalatérství');
 
     tableTurn($a, 'commit');
 
@@ -80,7 +80,7 @@ it('sloupec se stejnou přísností bez povolení povolení třídy rizika nepř
     // Samostatnost „proveď a oznam“ bez povolení ho nastavit nesmí (#345 z 3. 11., review #375 L1).
     GrantedAreas::install(true);
     TestGateStep::register(StepVerdict::of(new RiskDecision(Verdict::ExecuteAndNotify, 'test')));
-    $a = Firmy::vytvor('Hájek instalatérství');
+    $a = Companies::create('Hájek instalatérství');
 
     tableTurn($a, 'commit');
 
@@ -89,7 +89,7 @@ it('sloupec se stejnou přísností bez povolení povolení třídy rizika nepř
 
 it('po odmítnutí se další sloupec neptá: nástroj mimo režim nic nenačte', function () {
     TestGateStep::register(StepVerdict::pass());
-    $a = Firmy::vytvor('Hájek instalatérství');
+    $a = Companies::create('Hájek instalatérství');
 
     tableTurn($a, 'neexistuje');
 
@@ -102,7 +102,7 @@ it('nástroj, který režim tahu nemá, brána odmítne dřív, než se zeptá n
     GrantedAreas::install(true);
     TestGateStep::register(StepVerdict::pass());
     RiskTool::$modes = [AssistantMode::Customer];
-    $a = Firmy::vytvor('Hájek instalatérství');
+    $a = Companies::create('Hájek instalatérství');
 
     $model = tableTurn($a, 'commit');
 
@@ -115,7 +115,7 @@ it('nástroj, který režim tahu nemá, brána odmítne dřív, než se zeptá n
 
 it('odmítnutí sloupce dostane model jako důvod', function () {
     TestGateStep::register(StepVerdict::reject('Tohle je mimo scénář, předej to řemeslníkovi.'));
-    $a = Firmy::vytvor('Hájek instalatérství');
+    $a = Companies::create('Hájek instalatérství');
 
     $model = tableTurn($a, 'commit');
 

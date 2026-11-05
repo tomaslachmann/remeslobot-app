@@ -6,7 +6,7 @@ use App\Domain\Jobs\Actions\OverrideJobStatus;
 use App\Domain\Jobs\CloseReason;
 use App\Domain\Jobs\JobStatus;
 use Illuminate\Database\Eloquent\ModelNotFoundException;
-use Tests\Support\Firmy;
+use Tests\Support\Companies;
 use Tests\Support\Jobs;
 use Tests\Support\People;
 
@@ -16,7 +16,7 @@ use Tests\Support\People;
  */
 
 it('projde poptávku až do dokončení po povolených přechodech a zapíše každý stav', function () {
-    [$a] = Firmy::dve();
+    [$a] = Companies::two();
     $jobId = Jobs::create($a, People::create($a, 'Jan Novák', '777123456'));
     $version = 1;
 
@@ -41,7 +41,7 @@ it('projde poptávku až do dokončení po povolených přechodech a zapíše ka
 });
 
 it('přeskočení stavu je povolené: z poptávky rovnou do probíhá i z domluveno do dokončeno', function () {
-    [$a] = Firmy::dve();
+    [$a] = Companies::two();
     $customer = People::create($a, 'Jan Novák', '777123456');
 
     $skipJob = Jobs::create($a, $customer);
@@ -59,7 +59,7 @@ it('přeskočení stavu je povolené: z poptávky rovnou do probíhá i z domluv
 });
 
 it('zpátečku a uzavření mimo pravidla politika odmítne', function () {
-    [$a] = Firmy::dve();
+    [$a] = Companies::two();
     $jobId = Jobs::create($a, People::create($a, 'Jan Novák', '777123456'));
     Jobs::run($a, new AdvanceJobStatus($jobId, JobStatus::Agreed));
 
@@ -75,7 +75,7 @@ it('zpátečku a uzavření mimo pravidla politika odmítne', function () {
 });
 
 it('koncový stav se nedá změnit ani ručním přepsáním', function () {
-    [$a] = Firmy::dve();
+    [$a] = Companies::two();
     $customer = People::create($a, 'Jan Novák', '777123456');
     $jobId = Jobs::create($a, $customer);
     Jobs::run($a, new AdvanceJobStatus($jobId, JobStatus::Completed));
@@ -92,7 +92,7 @@ it('koncový stav se nedá změnit ani ručním přepsáním', function () {
 });
 
 it('ruční přepsání zapíše status_overridden a událost; další automatický přechod ho přebije', function () {
-    [$a] = Firmy::dve();
+    [$a] = Companies::two();
     $jobId = Jobs::create($a, People::create($a, 'Jan Novák', '777123456'));
 
     $override = Jobs::run($a, new OverrideJobStatus($jobId, JobStatus::Agreed, 1));
@@ -118,7 +118,7 @@ it('ruční přepsání zapíše status_overridden a událost; další automatic
 });
 
 it('ruční přepsání smí i stav dozadu, pozdější automatický přechod z něj jde znovu vpřed', function () {
-    [$a] = Firmy::dve();
+    [$a] = Companies::two();
     $jobId = Jobs::create($a, People::create($a, 'Jan Novák', '777123456'));
     Jobs::run($a, new AdvanceJobStatus($jobId, JobStatus::Quoted));
     Jobs::run($a, new AdvanceJobStatus($jobId, JobStatus::Agreed));
@@ -137,7 +137,7 @@ it('ruční přepsání smí i stav dozadu, pozdější automatický přechod z 
 });
 
 it('ztracená a zrušená zakázka chtějí důvod, který k danému stavu patří; dokončená důvod nemá', function () {
-    [$a] = Firmy::dve();
+    [$a] = Companies::two();
     $customer = People::create($a, 'Jan Novák', '777123456');
 
     $lostJob = Jobs::create($a, $customer);
@@ -173,7 +173,7 @@ it('ztracená a zrušená zakázka chtějí důvod, který k danému stavu patř
 });
 
 it('ruční přepis nesmí uzavřít zakázku, ke které se dané uzavření nehodí', function () {
-    [$a] = Firmy::dve();
+    [$a] = Companies::two();
     $customer = People::create($a, 'Jan Novák', '777123456');
     $jobId = Jobs::create($a, $customer);
 
@@ -191,7 +191,7 @@ it('ruční přepis nesmí uzavřít zakázku, ke které se dané uzavření neh
 });
 
 it('přepsání na stejný stav odmítne', function () {
-    [$a] = Firmy::dve();
+    [$a] = Companies::two();
     $jobId = Jobs::create($a, People::create($a, 'Jan Novák', '777123456'));
 
     $result = Jobs::run($a, new OverrideJobStatus($jobId, JobStatus::Enquiry, 1));
@@ -202,7 +202,7 @@ it('přepsání na stejný stav odmítne', function () {
 });
 
 it('ruční přepis se starší verzí vrátí konflikt a nic nezapíše, i na tentýž stav', function () {
-    [$a] = Firmy::dve();
+    [$a] = Companies::two();
     $jobId = Jobs::create($a, People::create($a, 'Jan Novák', '777123456'));
     Jobs::run($a, new AdvanceJobStatus($jobId, JobStatus::Quoted));
 
@@ -216,7 +216,7 @@ it('ruční přepis se starší verzí vrátí konflikt a nic nezapíše, i na t
 });
 
 it('ID zakázky, které není UUID, je 404, ne chyba databáze', function () {
-    [$a] = Firmy::dve();
+    [$a] = Companies::two();
 
     expect(fn () => Jobs::run($a, new AdvanceJobStatus('neni-uuid', JobStatus::Quoted)))->toThrow(ModelNotFoundException::class)
         ->and(fn () => Jobs::run($a, new OverrideJobStatus('', JobStatus::Agreed, 1)))->toThrow(ModelNotFoundException::class);

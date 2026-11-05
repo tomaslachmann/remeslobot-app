@@ -12,8 +12,8 @@ use App\Domain\Proposals\Subjects\Room\RoomSubject;
 use App\Support\Tenancy\CompanyContext;
 use Illuminate\Support\Facades\DB;
 use Tests\Support\Assistant\Turns;
-use Tests\Support\CistaDatabaze;
-use Tests\Support\Firmy;
+use Tests\Support\CleanDatabase;
+use Tests\Support\Companies;
 use Tests\Support\Proposals;
 use Tests\Support\Rooms;
 
@@ -24,7 +24,7 @@ use Tests\Support\Rooms;
  * (Q2) a modul zálohy; víc různých otázek v jednom tahu je záměr (Q1). Obnovený tah otázku nezdvojí.
  */
 
-uses(CistaDatabaze::class);
+uses(CleanDatabase::class);
 
 beforeEach(function () {
     Proposals::registerTestModules();
@@ -68,7 +68,7 @@ function askTurn(Company $company, array $input): array
 }
 
 it('otázka z tahu zákazníka čeká na řemeslníka s možnostmi, tahem, voláním a verzí agenta', function () {
-    $a = Firmy::vytvor('Hájek instalatérství');
+    $a = Companies::create('Hájek instalatérství');
 
     [$room, $model] = askTurn($a, ['question' => 'Můžu zákazníkovi nabídnout čtvrtek odpoledne?', 'options' => ['Ano', 'Ne, až pátek']]);
     $turn = Turns::all($a)[0];
@@ -87,7 +87,7 @@ it('otázka z tahu zákazníka čeká na řemeslníka s možnostmi, tahem, volá
 });
 
 it('otázka bez možností i s prázdným seznamem možností je otázka bez možností', function (array $input) {
-    $a = Firmy::vytvor('Hájek instalatérství');
+    $a = Companies::create('Hájek instalatérství');
 
     askTurn($a, $input);
 
@@ -98,7 +98,7 @@ it('otázka bez možností i s prázdným seznamem možností je otázka bez mo�
 ]);
 
 it('subjekt otázky dává tah, ne argument modelu', function () {
-    $a = Firmy::vytvor('Hájek instalatérství');
+    $a = Companies::create('Hájek instalatérství');
     $other = (string) Rooms::sms($a, '+420777999888', 'Jiný zákazník.')->roomId;
 
     [$room] = askTurn($a, ['question' => 'Kdy máte volno?', 'room_id' => $other, 'subject_id' => $other]);
@@ -107,7 +107,7 @@ it('subjekt otázky dává tah, ne argument modelu', function () {
 });
 
 it('otázka bez textu otázky se nepoloží a model dostane chybu vstupu', function () {
-    $a = Firmy::vytvor('Hájek instalatérství');
+    $a = Companies::create('Hájek instalatérství');
 
     [, $model] = askTurn($a, ['options' => ['Ano', 'Ne']]);
 
@@ -116,7 +116,7 @@ it('otázka bez textu otázky se nepoloží a model dostane chybu vstupu', funct
 });
 
 it('otázka, kterou návrh odmítne, se nepoloží a model dostane důvod', function () {
-    $a = Firmy::vytvor('Hájek instalatérství');
+    $a = Companies::create('Hájek instalatérství');
 
     [, $model] = askTurn($a, ['question' => 'Kdy?', 'options' => ['Ano', 'Ano']]);
 
@@ -126,7 +126,7 @@ it('otázka, kterou návrh odmítne, se nepoloží a model dostane důvod', func
 
 // Meze jsou připnuté čísly, ne konstantami (review #379 L1): změna meze je vědomá změna testu.
 it('otázka a možnosti na mezi schématu se položí: 500 znaků, 6 možností po 80 znacích', function () {
-    $a = Firmy::vytvor('Hájek instalatérství');
+    $a = Companies::create('Hájek instalatérství');
     $options = array_map(fn (int $i) => str_repeat((string) $i, 80), range(1, 6));
 
     askTurn($a, ['question' => str_repeat('ř', 500), 'options' => $options]);
@@ -136,7 +136,7 @@ it('otázka a možnosti na mezi schématu se položí: 500 znaků, 6 možností 
 });
 
 it('příliš dlouhá otázka, moc možností nebo dlouhá možnost se nepoloží a model dostane porušení schématu', function (array $input, string $path) {
-    $a = Firmy::vytvor('Hájek instalatérství');
+    $a = Companies::create('Hájek instalatérství');
 
     [, $model] = askTurn($a, $input);
     $result = $model->prompts()[1]->messages[2]->content[0];
@@ -151,7 +151,7 @@ it('příliš dlouhá otázka, moc možností nebo dlouhá možnost se nepolož�
 ]);
 
 it('otázka z nástroje nahrazuje předání: po ask_tradesman záloha předání otázku nepřidá, zákazník šablonu dostane', function () {
-    $a = Firmy::vytvor('Hájek instalatérství');
+    $a = Companies::create('Hájek instalatérství');
 
     [$room] = askTurn($a, ['question' => 'Můžu zákazníkovi nabídnout čtvrtek?']);
 
@@ -164,7 +164,7 @@ it('otázka z nástroje nahrazuje předání: po ask_tradesman záloha předán�
 });
 
 it('tah, ve kterém otázka nevznikla, dostane předání jako dřív', function () {
-    $a = Firmy::vytvor('Hájek instalatérství');
+    $a = Companies::create('Hájek instalatérství');
 
     askTurn($a, ['options' => ['Ano', 'Ne']]);
 
@@ -172,7 +172,7 @@ it('tah, ve kterém otázka nevznikla, dostane předání jako dřív', function
 });
 
 it('po ask_tradesman tah, který skončí jinou zálohou (strop volání), předání dostane', function () {
-    $a = Firmy::vytvor('Hájek instalatérství');
+    $a = Companies::create('Hájek instalatérství');
     $room = (string) Rooms::sms($a, '+420777123456', 'Můžete ve čtvrtek?')->roomId;
     FakeModel::swap([
         Reply::withToolCall(AskTradesmanTool::NAME, ['question' => 'Můžu nabídnout čtvrtek?'], id: 'call_ask'),
@@ -189,7 +189,7 @@ it('po ask_tradesman tah, který skončí jinou zálohou (strop volání), před
 });
 
 it('otázka z předchozího tahu nepotlačí předání dalšího tahu v téže místnosti', function () {
-    $a = Firmy::vytvor('Hájek instalatérství');
+    $a = Companies::create('Hájek instalatérství');
     [$room] = askTurn($a, ['question' => 'Můžu nabídnout čtvrtek?']);
     Rooms::sms($a, '+420777123456', 'A šlo by to i v pátek?');
     FakeModel::swap([Reply::withText('Zeptám se řemeslníka.')]);
@@ -203,7 +203,7 @@ it('otázka z předchozího tahu nepotlačí předání dalšího tahu v téže 
 
 it('dvě různá ask_tradesman v jednom tahu zákazníka jsou dvě otázky, každá s vlastními možnostmi, a předání se vynechá', function () {
     // #345 Q1: nic se neodmítá ani neslučuje; proti spamu seskupení pushů (#245), ne číslo v kódu.
-    $a = Firmy::vytvor('Hájek instalatérství');
+    $a = Companies::create('Hájek instalatérství');
     $room = (string) Rooms::sms($a, '+420777123456', 'Můžete ve čtvrtek? A odvezete starý kotel?')->roomId;
     FakeModel::swap([
         Reply::withToolCall(AskTradesmanTool::NAME, ['question' => 'Můžu nabídnout čtvrtek?', 'options' => ['Ano', 'Ne']], id: 'call_day'),
@@ -221,7 +221,7 @@ it('dvě různá ask_tradesman v jednom tahu zákazníka jsou dvě otázky, kaž
 
 it('poznámka od zákazníka (G3), jejíž obsah předání nenahrazuje, předání nevynechá; s ask_tradesman v témž tahu ano', function (array $tools, array $kinds) {
     // #345 Q2: rozhoduje modul obsahu (výchozí `false`), ne jádro podle druhu.
-    $a = Firmy::vytvor('Hájek instalatérství');
+    $a = Companies::create('Hájek instalatérství');
     $room = (string) Rooms::sms($a, '+420777123456', 'Řekněte mu, ať zvoní dvakrát.')->roomId;
     $inputs = [NoteFromCustomerTool::NAME => ['text' => 'Zvonit dvakrát.'], AskTradesmanTool::NAME => ['question' => 'Můžu nabídnout čtvrtek?']];
     FakeModel::swap([
@@ -238,7 +238,7 @@ it('poznámka od zákazníka (G3), jejíž obsah předání nenahrazuje, předá
 ]);
 
 it('obnovený tah otázku nezdvojí: pád po položení otázky a před výsledkem nástroje, nový běh, pořád jedna otázka', function () {
-    $a = Firmy::vytvor('Hájek instalatérství');
+    $a = Companies::create('Hájek instalatérství');
     $room = (string) Rooms::sms($a, '+420777123456', 'Můžete ve čtvrtek?')->roomId;
     FakeModel::swap([Reply::withToolCall(AskTradesmanTool::NAME, ['question' => 'Můžu nabídnout čtvrtek?'], id: 'call_ask'), Reply::withText('Zeptám se.')]);
     Turns::breakInserts('assistant_turn_steps', 'tool_result');

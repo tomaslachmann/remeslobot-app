@@ -8,13 +8,13 @@ use App\Support\Database\TransactionLock;
 use App\Support\Tenancy\Connections;
 use Illuminate\Support\Facades\DB;
 use Tests\Support\AppProcess;
-use Tests\Support\CistaDatabaze;
-use Tests\Support\Firmy;
+use Tests\Support\CleanDatabase;
+use Tests\Support\Companies;
 
-uses(CistaDatabaze::class);
+uses(CleanDatabase::class);
 
 it('dvě současné změny téže verze skončí jedním zápisem a jedním konfliktem', function () {
-    [$company] = Firmy::dve();
+    [$company] = Companies::two();
     app(Actions::class)->run(Actor::system($company->id), new SetCalendarSettings([1 => [['08:00', '10:00']]], 30, null));
     $owner = DB::connection(Connections::OWNER);
     $key = TransactionLock::key('calendar_settings', $company->id);
@@ -49,11 +49,11 @@ it('dvě současné změny téže verze skončí jedním zápisem a jedním konf
 });
 
 it('dvě souběžné změny různých členů se vzájemně neodmítnou', function () {
-    [$company] = Firmy::dve();
-    $first = Firmy::user();
-    $second = Firmy::user();
-    Firmy::clen($company, $first);
-    Firmy::clen($company, $second);
+    [$company] = Companies::two();
+    $first = Companies::user();
+    $second = Companies::user();
+    Companies::addMember($company, $first);
+    Companies::addMember($company, $second);
     $actor = Actor::system($company->id);
     app(Actions::class)->run($actor, new SetCalendarSettings([1 => [['08:00', '12:00']]], 30, null));
     foreach ([$first, $second] as $worker) {

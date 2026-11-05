@@ -7,8 +7,8 @@ use App\Domain\Calendar\AppointmentState;
 use App\Support\Tenancy\CompanyContext;
 use Tests\Support\Appointments;
 use Tests\Support\Appointments\EmptyCalendarSources;
+use Tests\Support\Companies;
 use Tests\Support\CompanyActions;
-use Tests\Support\Firmy;
 use Tests\Support\Jobs;
 use Tests\Support\Rooms;
 
@@ -56,9 +56,9 @@ it('čas z kalendáře musí ležet ve volném okně a mít délku zaměření',
 
 it('bez nastaveného kalendáře nejde podržet nic', function () {
     EmptyCalendarSources::bind();
-    $bare = Firmy::vytvor('Bez kalendáře');
-    $worker = Firmy::user();
-    Firmy::clen($bare, $worker);
+    $bare = Companies::create('Bez kalendáře');
+    $worker = Companies::user();
+    Companies::addMember($bare, $worker);
     $customer = (string) Rooms::sms($bare, '777999888')->senderPersonId;
     $empty = new Appointments($bare, $worker->id, $customer, Jobs::create($bare, $customer));
 

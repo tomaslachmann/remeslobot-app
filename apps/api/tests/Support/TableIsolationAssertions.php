@@ -35,7 +35,7 @@ final class TableIsolationAssertions
 
         // Technické logy zapisuje aplikace mimo Actions::run (ADR 0035, CompanyTable::enableLogRls):
         // čtou se jen v kontextu firmy, zapisují bez příznaku akce a měnit ani mazat je aplikace nesmí.
-        expect(array_column($tables, 'table_name'))->toContain('companies', 'memberships', 'action_invocations', ...TechnickeLogy::TABULKY, ...AppendOnlyTables::TABLES);
+        expect(array_column($tables, 'table_name'))->toContain('companies', 'memberships', 'action_invocations', ...TechnicalLogs::TABLES, ...AppendOnlyTables::TABLES);
 
         // Sdílené provozní tabulky bez firemních a uživatelských záznamů.
         $shared = [
@@ -72,8 +72,8 @@ final class TableIsolationAssertions
             expect($t->rls_enabled)->toBeTrue("{$t->table_name}: RLS vypnutá")
                 ->and($t->rls_forced)->toBeTrue("{$t->table_name}: RLS není vynucená");
 
-            if (in_array($t->table_name, TechnickeLogy::TABULKY, true)) {
-                $columns = TechnickeLogy::MENITELNE[$t->table_name] ?? [];
+            if (in_array($t->table_name, TechnicalLogs::TABLES, true)) {
+                $columns = TechnicalLogs::UPDATABLE[$t->table_name] ?? [];
                 $updatable = $columns !== [];
                 expect($t->delete_guard)->toBeFalse("{$t->table_name}: technický log nemá trigger proti mazání, mazat ho aplikace nesmí vůbec")
                     ->and(TablePrivileges::for(Roles::APP, $t->table_name))->toBe(['select', 'insert'])

@@ -7,9 +7,9 @@ use App\Support\Tenancy\Connections;
 use Illuminate\Support\Facades\DB;
 use Symfony\Component\Process\Process;
 use Tests\Support\AppProcess;
-use Tests\Support\CistaDatabaze;
+use Tests\Support\CleanDatabase;
 
-uses(CistaDatabaze::class);
+uses(CleanDatabase::class);
 
 /** Ověření kódu v samostatném procesu; vypíše výsledek (`ok` nebo kód odmítnutí). */
 const VERIFY_CODE = <<<'PHP'

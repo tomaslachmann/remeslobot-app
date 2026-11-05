@@ -3,16 +3,16 @@
 use App\Support\Tenancy\Connections;
 use Illuminate\Support\Facades\DB;
 use Tests\Support\AppProcess;
-use Tests\Support\CistaDatabaze;
-use Tests\Support\Firmy;
+use Tests\Support\CleanDatabase;
+use Tests\Support\Companies;
 use Tests\Support\Proposals;
 
-uses(CistaDatabaze::class);
+uses(CleanDatabase::class);
 
 beforeEach(fn () => Proposals::registerTestModules());
 
 it('když dva telefony odpoví souběžně, první vyhraje a druhý dostane „už vyřízeno“', function () {
-    [$company] = Firmy::dve();
+    [$company] = Companies::two();
     $approval = Proposals::approval($company, Proposals::room($company));
     $user = Proposals::tradesman($company);
     $owner = DB::connection(Connections::OWNER);

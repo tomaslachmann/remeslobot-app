@@ -10,8 +10,8 @@ use App\Support\Tenancy\Connections;
 use Illuminate\Database\QueryException;
 use Illuminate\Support\Facades\DB;
 use Tests\Support\Actions\InsideAction;
-use Tests\Support\CistaDatabaze;
-use Tests\Support\Firmy;
+use Tests\Support\CleanDatabase;
+use Tests\Support\Companies;
 use Tests\Support\ModelCallRecords;
 
 /*
@@ -20,10 +20,10 @@ use Tests\Support\ModelCallRecords;
  * čte jen retenční role.
  */
 
-uses(CistaDatabaze::class);
+uses(CleanDatabase::class);
 
 it('aplikace čte záznamy hlavním spojením v kontextu firmy: firma B nevidí záznamy A, bez kontextu nevidí žádné', function () {
-    [$a, $b] = Firmy::dve();
+    [$a, $b] = Companies::two();
     FakeModel::swap([Reply::withText('a'), Reply::withText('b'), Reply::withText('eval')]);
     ModelCallRecords::callFor($a, 'dotaz A');
     ModelCallRecords::callFor($b, 'dotaz B');
@@ -40,7 +40,7 @@ it('aplikace čte záznamy hlavním spojením v kontextu firmy: firma B nevidí 
 });
 
 it('aplikace zapíše záznam jen za firmu v kontextu, bez kontextu jen bez firmy', function () {
-    [$a, $b] = Firmy::dve();
+    [$a, $b] = Companies::two();
     $log = DB::connection(Connections::LOG);
 
     expect(fn () => CompanyContext::run($a->id, fn () => $log->table('model_calls')->insert(ModelCallRecords::row($b->id)), Connections::LOG))
@@ -54,7 +54,7 @@ it('aplikace zapíše záznam jen za firmu v kontextu, bez kontextu jen bez firm
 });
 
 it('aplikační role záznamy nezmění ani nesmaže, ani ve vlastní firmě: chyba, ne tichá nula', function () {
-    $a = Firmy::vytvor('Hájek podlahy');
+    $a = Companies::create('Hájek podlahy');
     FakeModel::swap([Reply::withText('ok')]);
     ModelCallRecords::callFor($a);
     $inContext = fn (Closure $change) => fn () => CompanyContext::run($a->id, fn () => $change(DB::table('model_calls')));
@@ -65,7 +65,7 @@ it('aplikační role záznamy nezmění ani nesmaže, ani ve vlastní firmě: ch
 });
 
 it('smazání firmy smaže i její záznamy volání, přes RLS i bez práva aplikace mazat log', function () {
-    [$a, $b] = Firmy::dve();
+    [$a, $b] = Companies::two();
     FakeModel::swap([Reply::withText('a'), Reply::withText('b')]);
     ModelCallRecords::callFor($a, 'dotaz A');
     ModelCallRecords::callFor($b, 'dotaz B');

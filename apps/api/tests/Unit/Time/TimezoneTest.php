@@ -5,10 +5,10 @@ use App\Support\Time\LocalTime;
 use App\Support\Time\Timezone;
 use App\Support\Time\WorkingHours;
 use Carbon\CarbonImmutable;
-use Tests\Support\PevneSvatky;
+use Tests\Support\FixedHolidays;
 
-it('den firmy odpovídá místnímu času i přes změnu času', function (string $utc, string $den) {
-    expect((string) Timezone::fromName('Europe/Prague')->localDate(CarbonImmutable::parse($utc, 'UTC')))->toBe($den);
+it('den firmy odpovídá místnímu času i přes změnu času', function (string $utc, string $day) {
+    expect((string) Timezone::fromName('Europe/Prague')->localDate(CarbonImmutable::parse($utc, 'UTC')))->toBe($day);
 })->with([
     'sobota před změnou, 23:30 letního času' => ['2026-10-24 21:30', '2026-10-24'],
     'neděle změny, 23:30 zimního času' => ['2026-10-25 22:30', '2026-10-25'],
@@ -17,8 +17,8 @@ it('den firmy odpovídá místnímu času i přes změnu času', function (strin
     'silvestr 23:59 místně' => ['2026-12-31 22:59', '2026-12-31'],
 ]);
 
-it('převede zpětně kompatibilní název na kanonický', function (string $nazev, string $kanonicky) {
-    expect(Timezone::fromName($nazev)->name)->toBe($kanonicky);
+it('převede zpětně kompatibilní název na kanonický', function (string $name, string $canonical) {
+    expect(Timezone::fromName($name)->name)->toBe($canonical);
 })->with([
     ['Europe/Kiev', 'Europe/Kyiv'],
     ['US/Eastern', 'America/New_York'],
@@ -26,24 +26,24 @@ it('převede zpětně kompatibilní název na kanonický', function (string $naz
     ['Europe/Prague', 'Europe/Prague'],
 ]);
 
-it('aliasy UTC převede na UTC', function (string $nazev) {
-    expect(Timezone::fromName($nazev)->name)->toBe('UTC');
+it('aliasy UTC převede na UTC', function (string $name) {
+    expect(Timezone::fromName($name)->name)->toBe('UTC');
 })->with(['UTC', 'Etc/UTC', 'Etc/GMT', 'Etc/GMT+0', 'GMT', 'GMT0', 'Zulu']);
 
 it('každé kanonické pásmo PHP zůstane samo sebou', function () {
-    $zmenene = [];
+    $changed = [];
 
-    foreach (DateTimeZone::listIdentifiers(DateTimeZone::ALL) as $nazev) {
-        if (Timezone::fromName($nazev)->name !== $nazev) {
-            $zmenene[] = $nazev;
+    foreach (DateTimeZone::listIdentifiers(DateTimeZone::ALL) as $name) {
+        if (Timezone::fromName($name)->name !== $name) {
+            $changed[] = $name;
         }
     }
 
-    expect($zmenene)->toBe([]);
+    expect($changed)->toBe([]);
 });
 
-it('odmítne vše kromě IANA názvu', function (string $nazev) {
-    Timezone::fromName($nazev);
+it('odmítne vše kromě IANA názvu', function (string $name) {
+    Timezone::fromName($name);
 })->throws(InvalidArgumentException::class)->with([
     'zkratka' => 'CEST',
     'zkratka ze seznamu pásem' => 'CET',
@@ -58,25 +58,25 @@ it('odmítne vše kromě IANA názvu', function (string $nazev) {
     'prázdný' => '',
 ]);
 
-it('uložený název přečte beze změny, i když by ho zápis převedl na kanonický', function (string $nazev) {
-    expect(Timezone::fromStored($nazev)->name)->toBe($nazev);
+it('uložený název přečte beze změny, i když by ho zápis převedl na kanonický', function (string $name) {
+    expect(Timezone::fromStored($name)->name)->toBe($name);
 })->with([
     'zpětně kompatibilní název' => 'Europe/Kiev',
     'název, který databáze pásem v PHP už nezná' => 'Canada/East-Saskatchewan',
     'kanonický název' => 'Europe/Prague',
 ]);
 
-it('uložený zpětně kompatibilní název počítá podle kanonického pásma', function (string $nazev, string $datum, string $okamzik) {
-    $den = Timezone::fromStored($nazev)->day(LocalDate::fromString($datum));
+it('uložený zpětně kompatibilní název počítá podle kanonického pásma', function (string $name, string $date, string $instant) {
+    $day = Timezone::fromStored($name)->day(LocalDate::fromString($date));
 
-    expect($den->occurrences(LocalTime::fromString('07:00'))[0]->toIso8601String())->toBe($okamzik);
+    expect($day->occurrences(LocalTime::fromString('07:00'))[0]->toIso8601String())->toBe($instant);
 })->with([
     'databáze pásem v PHP název nezná' => ['Canada/East-Saskatchewan', '2026-07-01', '2026-07-01T13:00:00+00:00'],
     'Kyjev v letním čase' => ['Europe/Kiev', '2026-07-01', '2026-07-01T04:00:00+00:00'],
 ]);
 
-it('uložená zkratka, pevný posun nebo překlep jsou poškozená data', function (string $nazev) {
-    Timezone::fromStored($nazev);
+it('uložená zkratka, pevný posun nebo překlep jsou poškozená data', function (string $name) {
+    Timezone::fromStored($name);
 })->throws(UnexpectedValueException::class)->with([
     'zkratka ze seznamu pásem' => 'CET',
     'americká zkratka' => 'EST',
@@ -86,36 +86,36 @@ it('uložená zkratka, pevný posun nebo překlep jsou poškozená data', functi
 ]);
 
 it('z každého pásma, které čtení přijme, jde spočítat den i pracovní dobu', function () {
-    $kandidati = array_unique([
+    $candidates = array_unique([
         ...DateTimeZone::listIdentifiers(DateTimeZone::ALL_WITH_BC),
         ...array_keys(DateTimeZone::listAbbreviations()),
         ...array_map(strtoupper(...), array_keys(DateTimeZone::listAbbreviations())),
         ...iterator_to_array(IntlTimeZone::createEnumeration() ?: []),
         '+02:00', '-05:30', 'GMT+1', 'UTC+01:00',
     ]);
-    $pondeli = LocalDate::fromString('2026-10-26');
-    $prijato = 0;
+    $monday = LocalDate::fromString('2026-10-26');
+    $accepted = 0;
 
-    foreach ($kandidati as $nazev) {
+    foreach ($candidates as $name) {
         try {
-            $pasmo = Timezone::fromStored((string) $nazev);
+            $timezone = Timezone::fromStored((string) $name);
         } catch (UnexpectedValueException) {
             continue;
         }
 
-        $prijato++;
-        $pasmo->localDate(CarbonImmutable::parse('2026-07-01 12:00', 'UTC'));
-        expect(WorkingHours::default($pasmo)->on($pondeli, new PevneSvatky))->toHaveCount(1, $nazev);
+        $accepted++;
+        $timezone->localDate(CarbonImmutable::parse('2026-07-01 12:00', 'UTC'));
+        expect(WorkingHours::default($timezone)->on($monday, new FixedHolidays))->toHaveCount(1, $name);
     }
 
-    expect($prijato)->toBeGreaterThan(400);
+    expect($accepted)->toBeGreaterThan(400);
 });
 
-it('převede místní čas na okamžik v UTC', function (string $pasmo, string $datum, string $cas, string $okamzik) {
-    [$prvni, $posledni] = Timezone::fromName($pasmo)->day(LocalDate::fromString($datum))->occurrences(LocalTime::fromString($cas));
+it('převede místní čas na okamžik v UTC', function (string $timezone, string $date, string $time, string $instant) {
+    [$first, $last] = Timezone::fromName($timezone)->day(LocalDate::fromString($date))->occurrences(LocalTime::fromString($time));
 
-    expect($prvni->toIso8601String())->toBe($okamzik)
-        ->and($posledni->toIso8601String())->toBe($okamzik);
+    expect($first->toIso8601String())->toBe($instant)
+        ->and($last->toIso8601String())->toBe($instant);
 })->with([
     'letní čas' => ['Europe/Prague', '2026-07-01', '07:00', '2026-07-01T05:00:00+00:00'],
     'zimní čas' => ['Europe/Prague', '2026-12-01', '07:00', '2026-12-01T06:00:00+00:00'],
@@ -126,10 +126,10 @@ it('převede místní čas na okamžik v UTC', function (string $pasmo, string $
     'den, který v pásmu nenastal' => ['Pacific/Apia', '2011-12-30', '12:00', '2011-12-30T10:00:00+00:00'],
 ]);
 
-it('v podzimní dvojí hodině vrátí oba výskyty', function (string $pasmo, string $datum, string $cas, string $prvni, string $posledni) {
-    $vyskyty = Timezone::fromName($pasmo)->day(LocalDate::fromString($datum))->occurrences(LocalTime::fromString($cas));
+it('v podzimní dvojí hodině vrátí oba výskyty', function (string $timezone, string $date, string $time, string $first, string $last) {
+    $occurrences = Timezone::fromName($timezone)->day(LocalDate::fromString($date))->occurrences(LocalTime::fromString($time));
 
-    expect(array_map(fn (CarbonImmutable $okamzik) => $okamzik->toIso8601String(), $vyskyty))->toBe([$prvni, $posledni]);
+    expect(array_map(fn (CarbonImmutable $instant) => $instant->toIso8601String(), $occurrences))->toBe([$first, $last]);
 })->with([
     'Praha opakuje 02:00–03:00' => ['Europe/Prague', '2026-10-25', '02:30', '2026-10-25T00:30:00+00:00', '2026-10-25T01:30:00+00:00'],
     'Praha, začátek dvojí hodiny' => ['Europe/Prague', '2026-10-25', '02:00', '2026-10-25T00:00:00+00:00', '2026-10-25T01:00:00+00:00'],
@@ -137,10 +137,10 @@ it('v podzimní dvojí hodině vrátí oba výskyty', function (string $pasmo, s
     'New York opakuje 01:00–02:00' => ['America/New_York', '2026-11-01', '01:30', '2026-11-01T05:30:00+00:00', '2026-11-01T06:30:00+00:00'],
 ]);
 
-it('vylučující konec navazuje na poslední minutu před ním', function (string $pasmo, string $datum, string $cas, string $prvni, string $posledni) {
-    $konce = Timezone::fromName($pasmo)->day(LocalDate::fromString($datum))->endOccurrences(LocalTime::fromString($cas));
+it('vylučující konec navazuje na poslední minutu před ním', function (string $timezone, string $date, string $time, string $first, string $last) {
+    $ends = Timezone::fromName($timezone)->day(LocalDate::fromString($date))->endOccurrences(LocalTime::fromString($time));
 
-    expect(array_map(fn (CarbonImmutable $okamzik) => $okamzik->toIso8601String(), $konce))->toBe([$prvni, $posledni]);
+    expect(array_map(fn (CarbonImmutable $instant) => $instant->toIso8601String(), $ends))->toBe([$first, $last]);
 })->with([
     'Praha, konec v 02:00 do dvojí hodiny nezasahuje' => ['Europe/Prague', '2026-10-25', '02:00', '2026-10-25T00:00:00+00:00', '2026-10-25T00:00:00+00:00'],
     'Praha, konec ve dvojí hodině' => ['Europe/Prague', '2026-10-25', '02:30', '2026-10-25T00:30:00+00:00', '2026-10-25T01:30:00+00:00'],

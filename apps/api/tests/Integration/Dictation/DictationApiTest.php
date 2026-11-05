@@ -18,12 +18,12 @@ use App\Support\Tenancy\Connections;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Testing\TestResponse;
 use Symfony\Component\HttpFoundation\Response;
+use Tests\Support\ApiContract;
 use Tests\Support\BusinessRegister\CompanyDetailsApi;
-use Tests\Support\CistaDatabaze;
+use Tests\Support\CleanDatabase;
+use Tests\Support\Companies;
 use Tests\Support\Dictation\DictationApi;
 use Tests\Support\Dictation\DictationReplies;
-use Tests\Support\Firmy;
-use Tests\Support\Kontrakt;
 use Tests\Support\People;
 use Tests\Support\Persona\FixedPersonas;
 
@@ -35,7 +35,7 @@ use Tests\Support\Persona\FixedPersonas;
  * transakce testu nevidí.
  */
 
-uses(CistaDatabaze::class);
+uses(CleanDatabase::class);
 
 beforeEach(function () {
     ['token' => $this->token, 'company' => $this->company, 'user' => $user] = CompanyDetailsApi::owner($this);
@@ -72,7 +72,7 @@ function dictationDiscards(string $company): array
 }
 
 it('POST okna vrací stav slotů synchronně: druh věty a komu hned po okně', function () {
-    $novak = People::create(Firmy::find($this->company), 'Jan Novák', '+420601123456');
+    $novak = People::create(Companies::find($this->company), 'Jan Novák', '+420601123456');
     $who = ['kind' => 'person', 'person_id' => $novak, 'said' => 'Novák'];
     $model = FakeModel::swap([DictationReplies::router('appointment', $who)]);
     $id = DictationApi::started($this, $this->token, $this->company);
@@ -87,14 +87,14 @@ it('POST okna vrací stav slotů synchronně: druh věty a komu hned po okně', 
         ->and($model->remaining())->toBe(0)
         ->and($model->prompts()[0]->effort)->toBe(Effort::Low)
         ->and(dictationMessage($model->prompts()[0]))->toBe(['final_pass' => false, 'segments' => [['segment_id' => 's1', 'text' => 'zaměření u Nováka', 'new' => true]]]);
-    Kontrakt::odpovida($response, 'POST', DictationApi::WINDOW);
+    ApiContract::matches($response, 'POST', DictationApi::WINDOW);
 });
 
 it('začátek diktátu vrátí prázdný blok a bez klíče z telefonu je odmítnutí', function () {
     $response = DictationApi::start($this, $this->token, $this->company);
 
     $response->assertOk()->assertJson(['sentence_kind' => null, 'rows' => [], 'slots' => [], 'live' => true, 'finished' => false, 'last_seq' => 0, 'outcome' => null, 'questions' => []]);
-    Kontrakt::odpovida($response, 'POST', DictationApi::START);
+    ApiContract::matches($response, 'POST', DictationApi::START);
     $this->withToken($this->token)->postJson("/api/companies/{$this->company}/dictations")->assertStatus(422);
 });
 
@@ -150,7 +150,7 @@ it('po 40 oknech živost končí: další okno model nezpracuje a konec spustí 
         ->and($final->effort)->toBe(Effort::Medium)
         ->and(dictationMessage($final)['final_pass'])->toBeTrue()
         ->and(array_column(dictationMessage($final)['segments'], 'segment_id'))->toHaveCount(41);
-    Kontrakt::odpovida($finished, 'POST', DictationApi::FINISH);
+    ApiContract::matches($finished, 'POST', DictationApi::FINISH);
 });
 
 it('po 3 minutách od začátku živost končí i před 40 okny', function () {
@@ -219,7 +219,7 @@ it('po domluvení je z nejasného slotu i z opravy se dvěma sloty otázka', fun
     ]);
     expect($model->remaining())->toBe(0)
         ->and(array_column(dictationDiscards($this->company), 'discard_reason'))->toBe(['correction_multiple_slots', 'correction_multiple_slots']);
-    Kontrakt::odpovida($finished, 'POST', DictationApi::FINISH);
+    ApiContract::matches($finished, 'POST', DictationApi::FINISH);
 });
 
 it('opakovaný konec vrátí, jak diktát skončil, a okno po konci je odmítnutí', function () {
@@ -261,7 +261,7 @@ it('okno s neplatnými segmenty je chyba validace', function (array $segments) {
 it('diktát vidí jen ten, kdo ho začal: kolega ve firmě i cizí firma dostanou 404', function () {
     $id = DictationApi::started($this, $this->token, $this->company);
     ['token' => $colleagueToken, 'user' => $colleague] = CompanyDetailsApi::owner($this);
-    Firmy::clen(Firmy::find($this->company), $colleague);
+    Companies::addMember(Companies::find($this->company), $colleague);
     ['token' => $otherToken, 'company' => $other] = CompanyDetailsApi::owner($this);
     FakeModel::swap();
 

@@ -10,30 +10,30 @@ use App\Support\Tenancy\Connections;
 use App\Support\Tenancy\UserContext;
 use Illuminate\Database\QueryException;
 use Illuminate\Support\Facades\DB;
+use Tests\Support\Actions\Counter;
 use Tests\Support\Actions\CountingUserAction;
-use Tests\Support\Akce\Pocitadlo;
 use Tests\Support\AppProcess;
-use Tests\Support\CistaDatabaze;
-use Tests\Support\Firmy;
+use Tests\Support\CleanDatabase;
+use Tests\Support\Companies;
 
-uses(CistaDatabaze::class);
+uses(CleanDatabase::class);
 
 it('po dobu transakce akce drží vlastníka proti souběžnému výmazu', function (bool $personal) {
     $owner = DB::connection(Connections::OWNER);
     $owner->statement("set lock_timeout = '200ms'");
     try {
         if ($personal) {
-            $user = Firmy::user();
+            $user = Companies::user();
             $id = $user->id;
             $table = 'users';
             $run = fn (Closure $callback) => UserContext::run($id, $callback);
             $action = fn () => app(Actions::class)->run(Actor::user($id), new CountingUserAction);
         } else {
-            [$company] = Firmy::dve();
+            [$company] = Companies::two();
             $id = $company->id;
             $table = 'companies';
             $run = fn (Closure $callback) => CompanyContext::run($id, $callback);
-            $action = fn () => app(Actions::class)->run(Actor::system($id), new Pocitadlo);
+            $action = fn () => app(Actions::class)->run(Actor::system($id), new Counter);
         }
         $run(function () use ($owner, $table, $id, $action) {
             expect($action()->ok())->toBeTrue()
@@ -47,7 +47,7 @@ it('po dobu transakce akce drží vlastníka proti souběžnému výmazu', funct
 })->with(['firma' => [false], 'uživatel' => [true]]);
 
 it('zamčený agregát je slučitelný se sdíleným zámkem vlastníka a řadí souběžné změny', function () {
-    [$company] = Firmy::dve();
+    [$company] = Companies::two();
     $owner = DB::connection(Connections::OWNER);
     $owner->beginTransaction();
     try {
@@ -75,7 +75,7 @@ it('zamčený agregát je slučitelný se sdíleným zámkem vlastníka a řadí
 });
 
 it('dvě souběžné akce, které zamykají svého vlastníka jako agregát, se seřadí bez deadlocku', function () {
-    [$company] = Firmy::dve();
+    [$company] = Companies::two();
     $owner = DB::connection(Connections::OWNER);
     $owner->beginTransaction();
     $processes = [];

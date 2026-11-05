@@ -14,10 +14,10 @@ use App\Support\Tenancy\Roles;
 use Illuminate\Database\QueryException;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Str;
-use Tests\Support\Akce\VlozRadek;
+use Tests\Support\Actions\InsertRow;
+use Tests\Support\Companies;
 use Tests\Support\Events\RecordTestEvent;
 use Tests\Support\Events\TestEvents;
-use Tests\Support\Firmy;
 
 beforeEach(fn () => TestEvents::register());
 
@@ -32,8 +32,8 @@ function companyEvents(Company $company): array
 }
 
 it('když akce selže, nevznikne ani stav, ani událost', function () {
-    [$a] = Firmy::dve();
-    $user = Firmy::user();
+    [$a] = Companies::two();
+    $user = Companies::user();
     $before = count(companyEvents($a));
     RecordTestEvent::$during = fn () => Membership::query()->create(['user_id' => $user->id, 'role' => 'member']);
 
@@ -45,7 +45,7 @@ it('když akce selže, nevznikne ani stav, ani událost', function () {
 });
 
 it('konflikt verze nezapíše událost', function () {
-    [$a] = Firmy::dve();
+    [$a] = Companies::two();
     $before = count(companyEvents($a));
 
     $result = app(Actions::class)->run(Actor::system($a->id), new RenameCompany('Zastaralé', expectedVersion: 7));
@@ -55,7 +55,7 @@ it('konflikt verze nezapíše událost', function () {
 });
 
 it('úspěšná akce zapíše událost s původem, dnem firmy a payloadem podle schématu', function () {
-    [$a] = Firmy::dve();
+    [$a] = Companies::two();
     $user = (string) Str::uuid7();
 
     $result = app(Actions::class)->run(Actor::tradesman($a->id, $user), new RenameCompany('Hájek a syn', expectedVersion: 1));
@@ -77,9 +77,9 @@ it('úspěšná akce zapíše událost s původem, dnem firmy a payloadem podle 
 });
 
 it('akce firmy zapisují své události', function () {
-    [$a] = Firmy::dve();
-    $user = Firmy::user();
-    Firmy::clen($a, $user);
+    [$a] = Companies::two();
+    $user = Companies::user();
+    Companies::addMember($a, $user);
 
     expect(array_map(fn (array $event) => [$event['type'], $event['payload']], companyEvents($a)))->toBe([
         ['company.created', []],
@@ -89,10 +89,10 @@ it('akce firmy zapisují své události', function () {
 });
 
 it('čas, den firmy, transakci i pořadí určuje databáze, ne aplikace', function () {
-    [$a] = Firmy::dve();
+    [$a] = Companies::two();
     $invocation = companyEvents($a)[0]['causation_id'];
 
-    app(Actions::class)->run(Actor::system($a->id), new VlozRadek('domain_events', [
+    app(Actions::class)->run(Actor::system($a->id), new InsertRow('domain_events', [
         'id' => (string) Str::uuid7(),
         'company_id' => $a->id,
         'type' => 'test.happened',
@@ -112,16 +112,16 @@ it('čas, den firmy, transakci i pořadí určuje databáze, ne aplikace', funct
         ->and($event['occurred_at'])->not->toStartWith('2000')
         ->and($event['tx_id'])->toBe(DB::scalar('select pg_current_xact_id()::text'));
 
-    expect(fn () => app(Actions::class)->run(Actor::system($a->id), new VlozRadek('domain_events', [
+    expect(fn () => app(Actions::class)->run(Actor::system($a->id), new InsertRow('domain_events', [
         'id' => (string) Str::uuid7(), 'company_id' => $a->id, 'seq' => 1, 'type' => 'test.happened', 'schema_version' => 1,
         'aggregate_type' => 'test', 'aggregate_id' => (string) Str::uuid7(), 'actor_kind' => 'system', 'causation_id' => $invocation, 'payload' => '{}',
     ])))->toThrow(QueryException::class, 'cannot insert a non-DEFAULT value into column "seq"');
 });
 
 it('firma B nevidí události firmy A a nezapíše událost za ni ani s odkazem na její příkaz', function () {
-    [$a, $b] = Firmy::dve();
+    [$a, $b] = Companies::two();
     $invocationA = companyEvents($a)[0]['causation_id'];
-    $event = fn (string $companyId, string $invocation) => new VlozRadek('domain_events', [
+    $event = fn (string $companyId, string $invocation) => new InsertRow('domain_events', [
         'id' => (string) Str::uuid7(), 'company_id' => $companyId, 'type' => 'test.happened', 'schema_version' => 1,
         'aggregate_type' => 'test', 'aggregate_id' => (string) Str::uuid7(), 'actor_kind' => 'system', 'causation_id' => $invocation, 'payload' => '{}',
     ]);
@@ -134,7 +134,7 @@ it('firma B nevidí události firmy A a nezapíše událost za ni ani s odkazem 
 });
 
 it('události aplikace nezmění ani nesmaže, ani v akci vlastní firmy: chyba, ne tichá nula', function (string $sql) {
-    [$a] = Firmy::dve();
+    [$a] = Companies::two();
     $action = new class($sql) implements Action, Free
     {
         public function __construct(public string $sql) {}

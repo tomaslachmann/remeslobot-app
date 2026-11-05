@@ -6,73 +6,73 @@ use App\Domain\People\Identifiers\InvalidIdentifier;
 use App\Domain\People\PersonLookup;
 use App\Domain\People\Roles\PersonRole;
 use App\Support\Tenancy\CompanyContext;
-use Tests\Support\Firmy;
+use Tests\Support\Companies;
 use Tests\Support\People;
 
 it('když přijde zpráva z čísla, které už má člověk, přiřadí se k němu', function () {
-    [$a] = Firmy::dve();
+    [$a] = Companies::two();
     $jan = People::create($a, 'Jan Novák', '+420 777 123 456');
-    $pocetUdalosti = count(People::events($a));
+    $eventCount = count(People::events($a));
 
-    $vysledek = People::run($a, new ResolveSender('phone', '777123456'));
+    $result = People::run($a, new ResolveSender('phone', '777123456'));
 
-    expect($vysledek->data)->toEqual(['person_id' => $jan, 'created' => false])
+    expect($result->data)->toEqual(['person_id' => $jan, 'created' => false])
         ->and(People::count($a))->toBe(1)
-        ->and(People::events($a))->toHaveCount($pocetUdalosti);
+        ->and(People::events($a))->toHaveCount($eventCount);
 });
 
 it('číslo kolegy se přiřadí kolegovi a zákazníkem se nestane', function () {
-    [$a] = Firmy::dve();
-    $kolega = People::create($a, 'Petr', '+420 602 111 222', [PersonRole::Colleague]);
+    [$a] = Companies::two();
+    $colleague = People::create($a, 'Petr', '+420 602 111 222', [PersonRole::Colleague]);
 
-    expect(People::messageFrom($a, '602111222'))->toBe($kolega)
-        ->and(People::load($a, $kolega)['roles'])->toBe(['colleague']);
+    expect(People::messageFrom($a, '602111222'))->toBe($colleague)
+        ->and(People::load($a, $colleague)['roles'])->toBe(['colleague']);
 });
 
 it('když přijde z neznámého čísla, vznikne nový člověk v roli zákazníka', function () {
-    [$a] = Firmy::dve();
+    [$a] = Companies::two();
 
-    $vysledek = People::run($a, new ResolveSender('phone', '+420 731 000 111'));
-    $novy = People::load($a, (string) $vysledek->data['person_id']);
+    $result = People::run($a, new ResolveSender('phone', '+420 731 000 111'));
+    $new = People::load($a, (string) $result->data['person_id']);
 
-    expect($vysledek->data['created'])->toBeTrue()
-        ->and($novy['roles'])->toBe(['customer'])
-        ->and($novy['identifiers'])->toBe(['phone:+420731000111'])
-        ->and($novy['person']->display_name)->toBeNull()
-        ->and($novy['person']->version)->toBe(1)
+    expect($result->data['created'])->toBeTrue()
+        ->and($new['roles'])->toBe(['customer'])
+        ->and($new['identifiers'])->toBe(['phone:+420731000111'])
+        ->and($new['person']->display_name)->toBeNull()
+        ->and($new['person']->version)->toBe(1)
         // Další zpráva z téhož čísla už nikoho nezaloží.
-        ->and(People::messageFrom($a, '731 000 111'))->toBe($novy['person']->id)
+        ->and(People::messageFrom($a, '731 000 111'))->toBe($new['person']->id)
         ->and(People::count($a))->toBe(1);
 });
 
 it('nový člověk z neznámého čísla zapíše události bez čísla v logu', function () {
-    [$a] = Firmy::dve();
+    [$a] = Companies::two();
 
     $id = People::messageFrom($a, '+420 731 000 111');
-    $udalosti = People::events($a);
-    $identifikator = CompanyContext::run($a->id, fn () => app(PersonLookup::class)->byIdentifier('phone', '731000111')?->identifiers()->value('id'));
+    $events = People::events($a);
+    $identifier = CompanyContext::run($a->id, fn () => app(PersonLookup::class)->byIdentifier('phone', '731000111')?->identifiers()->value('id'));
 
-    expect($udalosti)->toEqual([
+    expect($events)->toEqual([
         ['type' => 'person.created', 'aggregate_id' => $id, 'payload' => ['kind' => 'individual']],
         ['type' => 'person.role_added', 'aggregate_id' => $id, 'payload' => ['role' => 'customer']],
-        ['type' => 'person.identifier_added', 'aggregate_id' => $id, 'payload' => ['identifier_id' => $identifikator, 'type' => 'phone']],
-    ])->and($udalosti)->toContainNoPersonalData(['+420 731 000 111']);
+        ['type' => 'person.identifier_added', 'aggregate_id' => $id, 'payload' => ['identifier_id' => $identifier, 'type' => 'phone']],
+    ])->and($events)->toContainNoPersonalData(['+420 731 000 111']);
 });
 
 it('když mají dva lidé stejné jméno a různá čísla, zůstanou dva', function () {
-    [$a] = Firmy::dve();
-    $prvni = People::create($a, 'Jan Novák', '+420 777 123 456');
-    $druhy = People::create($a, 'Jan Novák', '+420 777 654 321');
+    [$a] = Companies::two();
+    $first = People::create($a, 'Jan Novák', '+420 777 123 456');
+    $second = People::create($a, 'Jan Novák', '+420 777 654 321');
 
-    expect($prvni)->not->toBe($druhy)
+    expect($first)->not->toBe($second)
         ->and(People::count($a))->toBe(2)
-        ->and(People::messageFrom($a, '777123456'))->toBe($prvni)
-        ->and(People::messageFrom($a, '777654321'))->toBe($druhy)
+        ->and(People::messageFrom($a, '777123456'))->toBe($first)
+        ->and(People::messageFrom($a, '777654321'))->toBe($second)
         ->and(People::count($a))->toBe(2);
 });
 
 it('e-mail páruje bez ohledu na velikost písmen a okolní mezery, jinak jen přesnou shodou', function () {
-    [$a] = Firmy::dve();
+    [$a] = Companies::two();
     $jan = People::run($a, new ResolveSender('email', 'jan.novak@example.cz'))->data['person_id'];
 
     expect(People::run($a, new ResolveSender('email', '  Jan.Novak@Example.CZ '))->data)->toEqual(['person_id' => $jan, 'created' => false])
@@ -80,14 +80,14 @@ it('e-mail páruje bez ohledu na velikost písmen a okolní mezery, jinak jen p�
         ->and(People::count($a))->toBe(2);
 });
 
-it('neplatné číslo ani neznámý druh identifikátoru nikoho nezaloží: odmítnutí s kódem, ne výjimka', function (string $type, string $value, string $chyba) {
-    [$a] = Firmy::dve();
+it('neplatné číslo ani neznámý druh identifikátoru nikoho nezaloží: odmítnutí s kódem, ne výjimka', function (string $type, string $value, string $error) {
+    [$a] = Companies::two();
 
-    $vysledek = People::run($a, new ResolveSender($type, $value));
+    $result = People::run($a, new ResolveSender($type, $value));
 
-    expect($vysledek->outcome)->toBe(Outcome::Rejected)
-        ->and($vysledek->data)->toEqual(['code' => InvalidIdentifier::CODE, 'type' => $type])
-        ->and($vysledek->reason)->toBe($chyba)
+    expect($result->outcome)->toBe(Outcome::Rejected)
+        ->and($result->data)->toEqual(['code' => InvalidIdentifier::CODE, 'type' => $type])
+        ->and($result->reason)->toBe($error)
         ->and(People::count($a))->toBe(0);
 })->with([
     'skryté číslo' => ['phone', 'anonymous', 'Neplatný identifikátor druhu phone.'],

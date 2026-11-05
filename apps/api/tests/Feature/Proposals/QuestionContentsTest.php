@@ -2,7 +2,7 @@
 
 use App\Domain\Proposals\ProposalStatus;
 use App\Domain\Proposals\Types\Question\QuestionContents;
-use Tests\Support\Firmy;
+use Tests\Support\Companies;
 use Tests\Support\Proposals;
 
 /*
@@ -22,7 +22,7 @@ const HANDOFF_QUESTION = [
 ];
 
 it('obsah registrovaný jen v testu projde otázkou beze změny druhu, i s vlastními možnostmi', function () {
-    [$a] = Firmy::dve();
+    [$a] = Companies::two();
     $room = Proposals::room($a);
     $question = Proposals::id(Proposals::raise($a, 'question', ['kind' => 'test_yes_no', 'text' => 'Mám to potvrdit?'], $room));
     $user = Proposals::tradesman($a);
@@ -34,7 +34,7 @@ it('obsah registrovaný jen v testu projde otázkou beze změny druhu, i s vlast
 });
 
 it('předání je otázka: řemeslník odpoví vlastními slovy, možnost nemá, bez odpovědi se jednou připomene (#31)', function () {
-    [$a] = Firmy::dve();
+    [$a] = Companies::two();
     $room = Proposals::room($a);
     $handoff = Proposals::id(Proposals::raise($a, 'question', HANDOFF_QUESTION, $room));
     $user = Proposals::tradesman($a);

@@ -16,11 +16,11 @@ use Illuminate\Support\Str;
 use Illuminate\Testing\TestResponse;
 use Symfony\Component\HttpFoundation\Response;
 use Tests\Support\Actions\InvocationRows;
+use Tests\Support\ApiContract;
 use Tests\Support\BusinessRegister\Businesses;
 use Tests\Support\BusinessRegister\CompanyDetailsApi;
 use Tests\Support\Contracts;
 use Tests\Support\Http\IdempotencyKey;
-use Tests\Support\Kontrakt;
 use Tests\Support\Users\ReadableDocuments;
 
 /*
@@ -85,7 +85,7 @@ it('zápis bez platného klíče požadavku odmítne česky a nic nezapíše', f
     $response = sendWrite($this, $write, $key === null ? [] : IdempotencyKey::header($key));
 
     $response->assertUnprocessable()->assertJsonPath('errors.Idempotency-Key.0', fn (string $message) => str_contains($message, 'klíč požadavku'));
-    Kontrakt::odpovida($response, $write['method'], $write['path']);
+    ApiContract::matches($response, $write['method'], $write['path']);
     expect(writeInvocations($this))->toBe($before);
 })->with(KEYED_ENDPOINTS)->with([
     'bez hlavičky' => [null],
@@ -104,7 +104,7 @@ it('opakování se stejným klíčem akci neprovede znovu a vrátí původní v�
         ->and($retry->status())->toBe($first->status())
         ->and($retry->getContent())->toBe($first->getContent())
         ->and(writeInvocations($this, $key))->toBe(1);
-    Kontrakt::odpovida($retry, $write['method'], $write['path']);
+    ApiContract::matches($retry, $write['method'], $write['path']);
 })->with(['details', 'conversation/seen', 'devices', 'document-views']);
 
 it('stejný klíč s jiným obsahem je odmítnutí idempotency_key_reused a první zápis platí', function () {
@@ -115,7 +115,7 @@ it('stejný klíč s jiným obsahem je odmítnutí idempotency_key_reused a prvn
     $changed = sendWrite($this, ['body' => ['name' => 'Jan Jiný'] + $write['body']] + $write, IdempotencyKey::header($key));
 
     $changed->assertUnprocessable()->assertJsonPath('code', 'idempotency_key_reused');
-    Kontrakt::odpovida($changed, 'PUT', '/companies/{company}/details');
+    ApiContract::matches($changed, 'PUT', '/companies/{company}/details');
     expect($this->withToken($this->token)->getJson("/api/companies/{$this->company}/details")->json('name'))->toBe('Jan Opakovaný');
 });
 
@@ -138,12 +138,12 @@ it('kontrakt má povinnou hlavičku klíče právě u rout za middlewarem idempo
 
 it('opakování převzetí z registru vrátí uložený výsledek bez dotazu do registru, i když registr mezitím vypadl', function () {
     $register = Businesses::fake();
-    $register->add(Businesses::praha());
+    $register->add(Businesses::prague());
     $lookups = 0;
     $register->onLookup(function () use (&$lookups) {
         $lookups++;
     });
-    $write = ['body' => ['ico' => Businesses::PRAHA, 'version' => CompanyDetailsApi::version($this, $this->token, $this->company)]] + keyedWrite($this, 'details/from-register');
+    $write = ['body' => ['ico' => Businesses::PRAGUE, 'version' => CompanyDetailsApi::version($this, $this->token, $this->company)]] + keyedWrite($this, 'details/from-register');
     $key = (string) Str::uuid7();
     $first = sendWrite($this, $write, IdempotencyKey::header($key))->assertOk();
 
@@ -154,13 +154,13 @@ it('opakování převzetí z registru vrátí uložený výsledek bez dotazu do 
     expect($retry->getContent())->toBe($first->getContent())
         ->and($lookups)->toBe(1)
         ->and(writeInvocations($this, $key))->toBe(1);
-    Kontrakt::odpovida($retry, 'PUT', '/companies/{company}/details/from-register');
+    ApiContract::matches($retry, 'PUT', '/companies/{company}/details/from-register');
 });
 
 it('stejný klíč převzetí z registru s jiným IČO nebo verzí je odmítnutí idempotency_key_reused bez dotazu do registru', function (array $changed) {
     $register = Businesses::fake();
-    $register->add(Businesses::praha(), Businesses::lhota());
-    $write = ['body' => ['ico' => Businesses::PRAHA, 'version' => CompanyDetailsApi::version($this, $this->token, $this->company)]] + keyedWrite($this, 'details/from-register');
+    $register->add(Businesses::prague(), Businesses::lhota());
+    $write = ['body' => ['ico' => Businesses::PRAGUE, 'version' => CompanyDetailsApi::version($this, $this->token, $this->company)]] + keyedWrite($this, 'details/from-register');
     $key = (string) Str::uuid7();
     sendWrite($this, $write, IdempotencyKey::header($key))->assertOk();
     $lookups = 0;
@@ -179,12 +179,12 @@ it('stejný klíč převzetí z registru s jiným IČO nebo verzí je odmítnut�
 
 it('opakování konfliktu z registru vrátí původní 409 i při výpadku registru', function () {
     $register = Businesses::fake();
-    $register->add(Businesses::praha(), Businesses::lhota());
+    $register->add(Businesses::prague(), Businesses::lhota());
     $lookups = 0;
     $register->onLookup(function () use (&$lookups) {
         $lookups++;
     });
-    $write = ['body' => ['ico' => Businesses::PRAHA, 'version' => 99]] + keyedWrite($this, 'details/from-register');
+    $write = ['body' => ['ico' => Businesses::PRAGUE, 'version' => 99]] + keyedWrite($this, 'details/from-register');
     $key = (string) Str::uuid7();
     $first = sendWrite($this, $write, IdempotencyKey::header($key))->assertStatus(409);
     $register->unavailable();
@@ -193,7 +193,7 @@ it('opakování konfliktu z registru vrátí původní 409 i při výpadku regis
 
     $retry->assertStatus(409)->assertExactJson($first->json());
     expect($lookups)->toBe(1)->and(writeInvocations($this, $key))->toBe(1);
-    Kontrakt::odpovida($retry, 'PUT', '/companies/{company}/details/from-register');
+    ApiContract::matches($retry, 'PUT', '/companies/{company}/details/from-register');
     foreach ([['ico' => Businesses::LHOTA], ['version' => 100]] as $changed) {
         sendWrite($this, ['body' => $changed + $write['body']] + $write, IdempotencyKey::header($key))
             ->assertUnprocessable()->assertJsonPath('code', 'idempotency_key_reused');
@@ -204,8 +204,8 @@ it('opakování konfliktu z registru vrátí původní 409 i při výpadku regis
 it('rozpracované převzetí nepřehraje a před dalším pokusem se ptá registru', function () {
     $key = (string) Str::uuid7();
     $register = Businesses::fake();
-    $register->add(Businesses::praha());
-    $action = new ConfirmCompanyDetails(CompanyDetails::fromRegister(Businesses::praha()), 1);
+    $register->add(Businesses::prague());
+    $action = new ConfirmCompanyDetails(CompanyDetails::fromRegister(Businesses::prague()), 1);
     InvocationRows::insert(Actor::tradesman($this->company, $this->userId), $action, $key, Outcome::Pending);
     $lookups = 0;
     $register->onLookup(function () use (&$lookups) {

@@ -14,8 +14,8 @@ use Tests\Support\Assistant\CountingGate;
 use Tests\Support\Assistant\NoteTool;
 use Tests\Support\Assistant\Turns;
 use Tests\Support\Assistant\WriteNote;
-use Tests\Support\CistaDatabaze;
-use Tests\Support\Firmy;
+use Tests\Support\CleanDatabase;
+use Tests\Support\Companies;
 use Tests\Support\Rooms;
 
 /*
@@ -24,7 +24,7 @@ use Tests\Support\Rooms;
  * volání a allowlistu režimu (review #373 L3): nástroj, který režim nemá, dostane „tu ho nemáš“.
  */
 
-uses(CistaDatabaze::class);
+uses(CleanDatabase::class);
 
 beforeEach(fn () => Turns::registerTestModules());
 
@@ -35,7 +35,7 @@ function toolResultsSeen(FakeModel $model): Message
 }
 
 it('neplatný vstup nestrict nástroje vrátí modelu porušení schématu a nástroj se neprovede', function () {
-    $a = Firmy::vytvor('Hájek instalatérství');
+    $a = Companies::create('Hájek instalatérství');
     $room = (string) Rooms::sms($a, '+420777123456', 'Zapište si to.')->roomId;
     $model = FakeModel::swap([Reply::withToolCall('write_note', ['text' => 5], id: 'call_bad'), Reply::withText('Předám to.')]);
 
@@ -51,7 +51,7 @@ it('neplatný vstup nestrict nástroje vrátí modelu porušení schématu a ná
 });
 
 it('platný vstup téhož nástroje projde bránou a provede se', function () {
-    $a = Firmy::vytvor('Hájek instalatérství');
+    $a = Companies::create('Hájek instalatérství');
     $room = (string) Rooms::sms($a, '+420777123456', 'Zapište si to.')->roomId;
     FakeModel::swap([Reply::withToolCall('write_note', ['text' => 'zvonit dvakrát'], id: 'call_ok'), Reply::withText('Předám to.')]);
 
@@ -63,7 +63,7 @@ it('platný vstup téhož nástroje projde bránou a provede se', function () {
 
 it('nástroj, který režim nemá, dostane se špatným vstupem „tu ho nemáš“, ne porušení schématu', function () {
     NoteTool::$modes = [AssistantMode::Tradesman];
-    $a = Firmy::vytvor('Hájek instalatérství');
+    $a = Companies::create('Hájek instalatérství');
     $room = (string) Rooms::sms($a, '+420777123456', 'Zapište si to.')->roomId;
     $model = FakeModel::swap([Reply::withToolCall('write_note', ['text' => 5], id: 'call_foreign'), Reply::withText('Předám to.')]);
 
@@ -76,7 +76,7 @@ it('nástroj, který režim nemá, dostane se špatným vstupem „tu ho nemáš
 });
 
 it('strop jádra (jedno volání na odpověď) odmítne volání dřív, než brána ověří jeho vstup', function () {
-    $a = Firmy::vytvor('Hájek instalatérství');
+    $a = Companies::create('Hájek instalatérství');
     $room = (string) Rooms::sms($a, '+420777123456', 'Zapište si to.')->roomId;
     $calls = new Reply([new ToolCall('call_1', 'lookup', '{}'), new ToolCall('call_2', 'write_note', '{"text":5}')], StopReason::ToolCall);
     $model = FakeModel::swap([$calls, Reply::withText('Předám to.')]);
@@ -90,7 +90,7 @@ it('strop jádra (jedno volání na odpověď) odmítne volání dřív, než br
 it('vstup se ověří před rozsahem zákazníka: nástroj, který čte zákazníka z argumentu, dostane se špatným vstupem porušení schématu', function () {
     // Rozsah čte zákazníka z argumentů volání, které už musí odpovídat schématu (review #373 L4).
     NoteTool::$personFromInput = true;
-    $a = Firmy::vytvor('Hájek instalatérství');
+    $a = Companies::create('Hájek instalatérství');
     $room = (string) Rooms::sms($a, '+420777123456', 'Zapište si to.')->roomId;
     $model = FakeModel::swap([Reply::withToolCall('write_note', ['text' => 'x', 'customer_id' => 5], id: 'call_bad'), Reply::withText('Předám to.')]);
 

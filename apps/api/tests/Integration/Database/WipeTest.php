@@ -6,11 +6,11 @@ use Illuminate\Database\QueryException;
 use Illuminate\Support\Facades\Artisan;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Schema;
-use Tests\Support\CistaDatabaze;
+use Tests\Support\CleanDatabase;
 
 // `db:wipe` a `migrate:fresh` mažou i funkce schématu aplikace (#377), jinak by je migrace
 // přes `create or replace function` převzaly i se starými granty a návratovým typem.
-uses(CistaDatabaze::class);
+uses(CleanDatabase::class);
 
 const PRICE_POINT_COUNTS = 'subscription_price_point_counts(text)';
 

@@ -9,11 +9,11 @@ use App\Support\Tenancy\Connections;
 use Illuminate\Database\Eloquent\ModelNotFoundException;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Str;
-use Tests\Support\CistaDatabaze;
-use Tests\Support\Firmy;
+use Tests\Support\CleanDatabase;
+use Tests\Support\Companies;
 use Tests\Support\Rooms;
 
-uses(CistaDatabaze::class);
+uses(CleanDatabase::class);
 
 function redirectRoom(Company $company, string $key): string
 {
@@ -26,7 +26,7 @@ function pointRoom(string $from, string $to): void
 }
 
 it('překlad projde celým řetězem přesměrování', function () {
-    [$company] = Firmy::dve();
+    [$company] = Companies::two();
     [$first, $second, $last] = [redirectRoom($company, 'a'), redirectRoom($company, 'b'), redirectRoom($company, 'c')];
     pointRoom($first, $second);
     pointRoom($second, $last);
@@ -36,7 +36,7 @@ it('překlad projde celým řetězem přesměrování', function () {
 });
 
 it('zmizelou místnost tolerantní překlad vrátí jako null, přísný ji odmítne', function () {
-    [$company] = Firmy::dve();
+    [$company] = Companies::two();
     $gone = (string) Str::uuid7();
 
     CompanyContext::run($company->id, function () use ($gone) {
@@ -46,7 +46,7 @@ it('zmizelou místnost tolerantní překlad vrátí jako null, přísný ji odm�
 });
 
 it('cyklus přesměrování se neschová jako zmizelá místnost', function () {
-    [$company] = Firmy::dve();
+    [$company] = Companies::two();
     [$first, $second] = [redirectRoom($company, 'a'), redirectRoom($company, 'b')];
     pointRoom($first, $second);
     pointRoom($second, $first);

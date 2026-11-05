@@ -21,9 +21,9 @@ use Tests\Support\Appointments;
 use Tests\Support\Assistant\HoldTurns;
 use Tests\Support\Assistant\RecordingDecision;
 use Tests\Support\Assistant\Turns;
-use Tests\Support\CistaDatabaze;
+use Tests\Support\CleanDatabase;
+use Tests\Support\Companies;
 use Tests\Support\CompanyActions;
-use Tests\Support\Firmy;
 use Tests\Support\Proposals;
 use Tests\Support\Risk\GrantedAreas;
 use Tests\Support\Rooms;
@@ -37,7 +37,7 @@ use Tests\Support\Rooms;
  * „Teď“ je pondělí 9. 11. 2026 10:00, lhůta na potvrzení úterý 10. 11. 12:00.
  */
 
-uses(CistaDatabaze::class);
+uses(CleanDatabase::class);
 
 beforeEach(function () {
     Turns::registerTestModules();
@@ -248,7 +248,7 @@ it('práci bez povolení parťák nepodrží a poptávku k ní nezaloží (pevn�
 
 it('ve firmě s víc členy parťák nehádá, kdo pojede: nic nepodrží a předá řemeslníkovi', function () {
     $scene = Appointments::scene();
-    Firmy::clen($scene->company, Firmy::user());
+    Companies::addMember($scene->company, Companies::user());
     GrantedAreas::install(false);
 
     $result = HoldTurns::turn($scene, HoldTurns::input(Appointments::slot('2026-11-11 09:00'), $scene->jobId));

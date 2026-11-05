@@ -4,13 +4,13 @@ use App\Domain\Actions\Actor;
 use App\Domain\Proposals\Proposals as DomainProposals;
 use App\Domain\Proposals\ProposalStatus;
 use Illuminate\Support\Str;
-use Tests\Support\Firmy;
+use Tests\Support\Companies;
 use Tests\Support\Proposals;
 
 beforeEach(fn () => Proposals::registerTestModules());
 
 it('čekající návrh stáhne jen parťák, nabídnuté zrušení potvrdí jen řemeslník', function () {
-    [$a] = Firmy::dve();
+    [$a] = Companies::two();
     $room = Proposals::room($a);
     $user = Proposals::tradesman($a);
     $offered = Proposals::approval($a, $room);
@@ -41,7 +41,7 @@ it('čekající návrh stáhne jen parťák, nabídnuté zrušení potvrdí jen 
 });
 
 it('rozhodnutý návrh nejde stáhnout ani zrušit: „už vyřízeno“', function () {
-    [$a] = Firmy::dve();
+    [$a] = Companies::two();
     $user = Proposals::tradesman($a);
     $approval = Proposals::approval($a, Proposals::room($a));
     Proposals::answer($a, $user, $approval, ['decision' => 'approve']);

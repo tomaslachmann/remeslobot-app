@@ -10,8 +10,8 @@ use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Str;
 use Illuminate\Testing\TestResponse;
 use Symfony\Component\HttpFoundation\Response;
-use Tests\Support\Akce\UserInsert;
-use Tests\Support\Kontrakt;
+use Tests\Support\Actions\UserInsert;
+use Tests\Support\ApiContract;
 use Tests\Support\Users\SignIns;
 use Tests\TestCase;
 
@@ -43,7 +43,7 @@ it('přijetí souhlasu uloží jméno, verzi, otisk a jazyk znění, čas a text
     [$signIn] = registerAccepting($this, fn (array $given) => $given);
 
     $signIn->assertCreated();
-    Kontrakt::odpovida($signIn, 'POST', '/auth/{method}');
+    ApiContract::matches($signIn, 'POST', '/auth/{method}');
     $hashes = array_column($acceptance['consents'], 'hash', 'name');
     $screen = $acceptance['registration_texts'];
     $rows = UserContext::run($signIn->json('user_id'), fn () => DB::table('user_consents')->orderBy('kind')
@@ -62,7 +62,7 @@ it('registrace se starou verzí nebo nesedícím otiskem je odmítnutá a kód p
 
     $rejected->assertStatus(422)->assertJsonPath('code', 'consents_outdated')
         ->assertJsonPath('message', 'Znění souhlasů se změnilo. Přečti si nové znění a potvrď ho znovu.');
-    Kontrakt::odpovida($rejected, 'POST', '/auth/{method}');
+    ApiContract::matches($rejected, 'POST', '/auth/{method}');
     expect(DB::scalar('select public.find_user_id_by_phone(?)', [PhoneNumbers::normalize($phone)]))->toBeNull();
     SignIns::withCode($this, $phone, $code, SignIns::CONSENTS)->assertCreated();
 })->with([
@@ -76,7 +76,7 @@ it('bez textů obrazovky registrace registrace neskončí', function () {
     [$rejected] = registerAccepting($this, fn (array $given) => array_diff_key($given, ['registration_texts' => true]));
 
     $rejected->assertStatus(422)->assertJsonPath('code', 'consents_required');
-    Kontrakt::odpovida($rejected, 'POST', '/auth/{method}');
+    ApiContract::matches($rejected, 'POST', '/auth/{method}');
 });
 
 it('tvar přijetí hlídá validace: souhlas dvakrát, otisk jiného tvaru, bez otisku nebo jako samotné jméno', function (Closure $change, string $field) {

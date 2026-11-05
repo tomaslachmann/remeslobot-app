@@ -5,7 +5,7 @@ use App\Domain\Actions\Outcome;
 use App\Domain\Assistant\Replies\HandoffTemplate;
 use App\Domain\Rooms\InitiatedBy;
 use App\Domain\Rooms\Outbound\OutboundStatus;
-use Tests\Support\Firmy;
+use Tests\Support\Companies;
 use Tests\Support\Outbound;
 use Tests\Support\Outbound\PaidRecheck;
 use Tests\Support\Outbound\ReminderTemplate;
@@ -20,7 +20,7 @@ beforeEach(fn () => Outbound::registerTestModules());
 afterEach(fn () => Outbound::resetClock());
 
 it('zpráva mailem nebo SMS má dispatch_after teď + 1 minuta, ať je původ jakýkoli', function (string $channel, InitiatedBy $initiatedBy) {
-    $a = Firmy::vytvor('Hájek podlahy');
+    $a = Companies::create('Hájek podlahy');
     $now = Outbound::at('2026-11-03 10:00:00');
     $customer = Outbound::customer($a, $channel);
     $message = Outbound::queued($a, Outbound::send($a, $customer['room'], new ReminderTemplate, $initiatedBy));
@@ -30,7 +30,7 @@ it('zpráva mailem nebo SMS má dispatch_after teď + 1 minuta, ať je původ ja
 })->with(['sms', 'email'])->with(InitiatedBy::cases());
 
 it('zpráva do výlohy nemá okno na vrácení: odejde hned', function () {
-    $a = Firmy::vytvor('Hájek podlahy');
+    $a = Companies::create('Hájek podlahy');
     $now = Outbound::at('2026-11-03 10:00:00');
     $customer = Outbound::customer($a);
     $message = Outbound::queued($a, Outbound::send($a, $customer['room'], new HandoffTemplate, InitiatedBy::Reply, $customer['input']));
@@ -41,7 +41,7 @@ it('zpráva do výlohy nemá okno na vrácení: odejde hned', function () {
 });
 
 it('řemeslník ťukne Vrátit před dispatch_after: zpráva se neodešle, stav vráceno', function () {
-    $a = Firmy::vytvor('Hájek podlahy');
+    $a = Companies::create('Hájek podlahy');
     Outbound::at('2026-11-03 10:00:00');
     $customer = Outbound::customer($a, 'email');
     $message = Outbound::queued($a, Outbound::send($a, $customer['room'], new HandoffTemplate, InitiatedBy::Reply, $customer['input']));
@@ -56,7 +56,7 @@ it('řemeslník ťukne Vrátit před dispatch_after: zpráva se neodešle, stav 
 });
 
 it('po odeslání už vrátit nejde', function () {
-    $a = Firmy::vytvor('Hájek podlahy');
+    $a = Companies::create('Hájek podlahy');
     Outbound::at('2026-11-03 10:00');
     $customer = Outbound::customer($a, 'sms');
     $message = Outbound::queued($a, Outbound::send($a, $customer['room'], new HandoffTemplate, InitiatedBy::Reply, $customer['input']));
@@ -70,7 +70,7 @@ it('po odeslání už vrátit nejde', function () {
 });
 
 it('vrátit zprávu smí řemeslník nebo parťák za něj; parťák v rozhovoru se zákazníkem ani systém ne', function () {
-    $a = Firmy::vytvor('Hájek podlahy');
+    $a = Companies::create('Hájek podlahy');
     Outbound::at('2026-11-03 10:00');
     $message = Outbound::initiated($a);
 
@@ -82,7 +82,7 @@ it('vrátit zprávu smí řemeslník nebo parťák za něj; parťák v rozhovoru
 });
 
 it('vrácenou zprávu jde vrátit znovu (dvojí ťuknutí) beze změny; staženou vrátit nejde', function () {
-    $a = Firmy::vytvor('Hájek podlahy');
+    $a = Companies::create('Hájek podlahy');
     Outbound::at('2026-11-03 10:00');
     $customer = Outbound::customer($a, 'sms');
     $undone = Outbound::queued($a, Outbound::send($a, $customer['room'], new ReminderTemplate, InitiatedBy::Assistant));
@@ -102,7 +102,7 @@ it('vrácenou zprávu jde vrátit znovu (dvojí ťuknutí) beze změny; staženo
 });
 
 it('oznámení AI rozhoduje dispečer při převzetí: zpráva zařazená před vrácením první zprávy ho ponese (ADR 0033)', function () {
-    $a = Firmy::vytvor('Hájek podlahy');
+    $a = Companies::create('Hájek podlahy');
     Outbound::at('2026-11-03 10:00');
     $customer = Outbound::customer($a, 'sms');
     $send = fn (string $input) => Outbound::queued($a, Outbound::send($a, $customer['room'], new HandoffTemplate, InitiatedBy::Reply, $input));
@@ -124,7 +124,7 @@ it('oznámení AI rozhoduje dispečer při převzetí: zpráva zařazená před 
 });
 
 it('opakované předání téhož konce tahu po vrácení dřívější zprávy je jen replay, ne konflikt klíče', function () {
-    $a = Firmy::vytvor('Hájek podlahy');
+    $a = Companies::create('Hájek podlahy');
     Outbound::at('2026-11-03 10:00');
     $customer = Outbound::customer($a, 'sms');
     $earlier = Outbound::queued($a, Outbound::send($a, $customer['room'], new ReminderTemplate, InitiatedBy::Assistant));

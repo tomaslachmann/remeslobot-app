@@ -21,8 +21,8 @@ use Illuminate\Support\Facades\Queue;
 use Illuminate\Support\Str;
 use Tests\Support\Assistant\LookupTool;
 use Tests\Support\Assistant\Turns;
-use Tests\Support\CistaDatabaze;
-use Tests\Support\Firmy;
+use Tests\Support\CleanDatabase;
+use Tests\Support\Companies;
 use Tests\Support\Rooms;
 
 /*
@@ -32,7 +32,7 @@ use Tests\Support\Rooms;
  * `handoff_failed` se stopou a logem a místnost se neucpe.
  */
 
-uses(CistaDatabaze::class);
+uses(CleanDatabase::class);
 
 beforeEach(fn () => Turns::registerTestModules());
 
@@ -43,7 +43,7 @@ const RECOVERY_PHONE = '+420777123456';
 const RECOVERY_HANDOFF = 'Dobrý den, jsem Bára, AI asistentka řemeslníka. Tohle vám řekne řemeslník sám, napíšu mu to.';
 
 it('úklid ukončí jen tah, který selhal, a jen v tomtéž pokusu; pak pošle job na zprávy, které mezitím přišly', function () {
-    $a = Firmy::vytvor('Hájek instalatérství');
+    $a = Companies::create('Hájek instalatérství');
     $room = (string) Rooms::sms($a, RECOVERY_PHONE, 'Kape mi baterie.')->roomId;
     FakeModel::swap([Reply::withToolCall('lookup', [], id: 'call_lookup')]);
     LookupTool::$crashes = 2;
@@ -72,7 +72,7 @@ it('úklid ukončí jen tah, který selhal, a jen v tomtéž pokusu; pak pošle 
 });
 
 it('job vyprší ve frontě poprvé: bez předání zkusí jednou nový tah a ten odpoví normálně', function () {
-    $a = Firmy::vytvor('Hájek instalatérství');
+    $a = Companies::create('Hájek instalatérství');
     $call = Rooms::receive($a, new IncomingMessage('phone', 'telnyx', (string) Str::uuid7(), 'Vzkaz: ozvěte se.', senderAddress: RECOVERY_PHONE));
     $room = (string) $call->roomId;
     Queue::fake();
@@ -93,7 +93,7 @@ it('job vyprší ve frontě poprvé: bez předání zkusí jednou nový tah a te
 });
 
 it('job vyprší podruhé pro tytéž vstupy: vstupy dostane řemeslník jako skončený tah not_started a žádný jiný tah je nezpracuje znovu', function () {
-    $a = Firmy::vytvor('Hájek instalatérství');
+    $a = Companies::create('Hájek instalatérství');
     $first = Rooms::sms($a, RECOVERY_PHONE, 'Kape mi baterie.');
     $room = (string) $first->roomId;
     Queue::fake();
@@ -129,15 +129,15 @@ it('job vyprší podruhé pro tytéž vstupy: vstupy dostane řemeslník jako sk
 });
 
 it('úklid kola ≥ 1 předá jen vstupy, které čekaly při prvním vypršení; novější zpráva projde normálním tahem (PROBE 11)', function () {
-    $a = Firmy::vytvor('Hájek instalatérství');
-    $vzkaz = fn (string $text) => Rooms::receive($a, new IncomingMessage('phone', 'telnyx', (string) Str::uuid7(), $text, senderAddress: RECOVERY_PHONE));
-    $first = $vzkaz('Vzkaz: ozvěte se.');
+    $a = Companies::create('Hájek instalatérství');
+    $message = fn (string $text) => Rooms::receive($a, new IncomingMessage('phone', 'telnyx', (string) Str::uuid7(), $text, senderAddress: RECOVERY_PHONE));
+    $first = $message('Vzkaz: ozvěte se.');
     $room = (string) $first->roomId;
 
     // Job kola 1 čekal na zámek za dlouhým tahem, který vstup z prvního vypršení mezitím zodpověděl.
     FakeModel::swap([Reply::withText('Ozvu se mu.')]);
     expect(Turns::run($a, $room, AssistantMode::Tradesman))->toBeFalse();
-    $second = $vzkaz('Vzkaz: a ještě kohoutek.');
+    $second = $message('Vzkaz: a ještě kohoutek.');
     Queue::fake();
     (new RunAssistantTurn($a->id, 'room', $room, AssistantMode::Tradesman, round: 1, untilInputId: $first->messageId))->failed(new MaxAttemptsExceededException('Job vypršel ve frontě.'));
     app()->call([Queue::pushed(RecoverAssistantTurn::class)->first(), 'handle']);
@@ -156,7 +156,7 @@ it('úklid kola ≥ 1 předá jen vstupy, které čekaly při prvním vypršení
 });
 
 it('úklid bez tahu zdravý běžící tah neukončí, jen pošle job, který ho převezme', function () {
-    $a = Firmy::vytvor('Hájek instalatérství');
+    $a = Companies::create('Hájek instalatérství');
     $room = (string) Rooms::sms($a, RECOVERY_PHONE, 'Kape mi baterie.')->roomId;
     FakeModel::swap([Reply::withToolCall('lookup', [], id: 'call_lookup')]);
     LookupTool::$crashes = 1;
@@ -171,7 +171,7 @@ it('úklid bez tahu zdravý běžící tah neukončí, jen pošle job, který ho
 });
 
 it('když selže i úklid, poslední pojistka čeká na zámek subjektu a pak tah ukončí s jednoduchým předáním', function () {
-    $a = Firmy::vytvor('Hájek instalatérství');
+    $a = Companies::create('Hájek instalatérství');
     $room = (string) Rooms::sms($a, RECOVERY_PHONE, 'Kape mi baterie.')->roomId;
     FakeModel::swap([Reply::withToolCall('lookup', [], id: 'call_lookup')]);
     LookupTool::$crashes = 1;
@@ -199,7 +199,7 @@ it('když selže i úklid, poslední pojistka čeká na zámek subjektu a pak ta
 });
 
 it('předání trvale nejde založit: koloběh má strop, tah skončí handoff_failed se stopou a další vstup založí nový tah', function () {
-    $a = Firmy::vytvor('Hájek instalatérství');
+    $a = Companies::create('Hájek instalatérství');
     $room = (string) Rooms::sms($a, RECOVERY_PHONE, 'Kape mi baterie.')->roomId;
     $model = FakeModel::swap([Reply::withText('Předám to.'), Reply::withText('Předám to.')]);
     Turns::breakInserts('proposals');
@@ -232,7 +232,7 @@ it('předání trvale nejde založit: koloběh má strop, tah skončí handoff_f
 });
 
 it('na stropu tah, jehož předání vzniklo a spadla až šablona, končí důvodem zálohy, ne handoff_failed', function () {
-    $a = Firmy::vytvor('Hájek instalatérství');
+    $a = Companies::create('Hájek instalatérství');
     $room = (string) Rooms::sms($a, RECOVERY_PHONE, 'Kape mi baterie.')->roomId;
     FakeModel::swap([Reply::withText('Předám to.')]);
     app()->instance(OutboundMessages::class, new class implements OutboundMessages
@@ -261,7 +261,7 @@ it('na stropu tah, jehož předání vzniklo a spadla až šablona, končí dův
 });
 
 it('poslední pojistka bez předání tah nechá běžet a pošle job dalšího kola se zpožděním', function () {
-    $a = Firmy::vytvor('Hájek instalatérství');
+    $a = Companies::create('Hájek instalatérství');
     $room = (string) Rooms::sms($a, RECOVERY_PHONE, 'Kape mi baterie.')->roomId;
     FakeModel::swap([Reply::withToolCall('lookup', [], id: 'call_lookup')]);
     LookupTool::$crashes = 1;
@@ -279,7 +279,7 @@ it('poslední pojistka bez předání tah nechá běžet a pošle job dalšího 
 });
 
 it('úklid bez tahu, který selže, nechá stopu i pokračování: critical s firmou a job dalšího kola se zpožděním (PROBE 8)', function () {
-    $a = Firmy::vytvor('Hájek instalatérství');
+    $a = Companies::create('Hájek instalatérství');
     $message = Rooms::sms($a, RECOVERY_PHONE, 'Kape mi baterie.');
     $room = (string) $message->roomId;
     Turns::breakInserts('proposals');
@@ -302,7 +302,7 @@ it('úklid bez tahu, který selže, nechá stopu i pokračování: critical s fi
 });
 
 it('trvalá chyba před založením tahu: řetěz Run → Recover má konečně kol, rostoucí zpoždění a stopu (PROBE 9)', function () {
-    $a = Firmy::vytvor('Hájek instalatérství');
+    $a = Companies::create('Hájek instalatérství');
     $message = Rooms::sms($a, RECOVERY_PHONE, 'Kape mi baterie.');
     $room = (string) $message->roomId;
     Turns::breakInserts('assistant_turns');

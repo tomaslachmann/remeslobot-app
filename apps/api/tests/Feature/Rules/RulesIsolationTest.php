@@ -4,8 +4,8 @@ use App\Domain\Rules\RuleSource;
 use App\Domain\Rules\RuleTarget;
 use Illuminate\Database\Eloquent\ModelNotFoundException;
 use Illuminate\Database\QueryException;
-use Tests\Support\Akce\VlozRadek;
-use Tests\Support\Firmy;
+use Tests\Support\Actions\InsertRow;
+use Tests\Support\Companies;
 use Tests\Support\Jobs;
 use Tests\Support\People;
 use Tests\Support\Rules;
@@ -15,7 +15,7 @@ use Tests\Support\Rules;
  */
 
 it('firma B nevidí dohody firmy A a neplatí jí', function () {
-    [$a, $b] = Firmy::dve();
+    [$a, $b] = Companies::two();
     $novak = People::create($a, 'Jan Novák', '777123456');
     Rules::id(Rules::agree($a, 'tone', 'person', $novak, 'Novákovi tykám.'));
 
@@ -27,7 +27,7 @@ it('firma B nevidí dohody firmy A a neplatí jí', function () {
 });
 
 it('firma B nezaloží dohodu na člověka ani zakázku firmy A: 404', function (string $scopeType) {
-    [$a, $b] = Firmy::dve();
+    [$a, $b] = Companies::two();
     $novak = People::create($a, 'Jan Novák', '777123456');
     $scopeId = $scopeType === 'person' ? $novak : Jobs::create($a, $novak);
 
@@ -36,7 +36,7 @@ it('firma B nezaloží dohodu na člověka ani zakázku firmy A: 404', function 
 })->with(['person', 'job']);
 
 it('firma B nenahradí verzi dohody firmy A: 404', function () {
-    [$a, $b] = Firmy::dve();
+    [$a, $b] = Companies::two();
     $old = Rules::id(Rules::agree($a, 'tone', 'company', null, 'Zákazníkům tykám.'));
 
     expect(fn () => Rules::agree($b, 'tone', 'company', null, 'Zákazníkům vykám.', supersedes: $old))->toThrow(ModelNotFoundException::class)
@@ -45,11 +45,11 @@ it('firma B nenahradí verzi dohody firmy A: 404', function () {
 });
 
 it('verze drží dohodu i nahrazenou verzi jen téže firmy', function () {
-    [$a, $b] = Firmy::dve();
+    [$a, $b] = Companies::two();
     $old = Rules::id(Rules::agree($a, 'tone', 'company', null, 'Zákazníkům tykám.'));
     $ruleA = Rules::version($a, $old)->rule_id;
     $ruleB = Rules::identity($b);
 
-    expect(fn () => Rules::run($b, new VlozRadek('rule_versions', Rules::row($b, $ruleA, 'tone', 'Věta.', '[2026-11-01 00:00+00,)'))))->toThrow(QueryException::class, 'foreign key')
-        ->and(fn () => Rules::run($b, new VlozRadek('rule_versions', [...Rules::row($b, $ruleB, 'tone', 'Věta.', '[2026-11-01 00:00+00,)'), 'supersedes_id' => $old])))->toThrow(QueryException::class, 'foreign key');
+    expect(fn () => Rules::run($b, new InsertRow('rule_versions', Rules::row($b, $ruleA, 'tone', 'Věta.', '[2026-11-01 00:00+00,)'))))->toThrow(QueryException::class, 'foreign key')
+        ->and(fn () => Rules::run($b, new InsertRow('rule_versions', [...Rules::row($b, $ruleB, 'tone', 'Věta.', '[2026-11-01 00:00+00,)'), 'supersedes_id' => $old])))->toThrow(QueryException::class, 'foreign key');
 });

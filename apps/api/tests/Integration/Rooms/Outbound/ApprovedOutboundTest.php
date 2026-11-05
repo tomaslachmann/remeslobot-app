@@ -6,8 +6,8 @@ use App\Domain\Proposals\SettlementOutcome;
 use App\Domain\Rooms\InitiatedBy;
 use App\Domain\Rooms\Outbound\Dispatch\Dispatcher;
 use App\Domain\Rooms\Outbound\OutboundStatus;
-use Tests\Support\CistaDatabaze;
-use Tests\Support\Firmy;
+use Tests\Support\CleanDatabase;
+use Tests\Support\Companies;
 use Tests\Support\Outbound;
 use Tests\Support\Outbound\ReminderTemplate;
 use Tests\Support\Outbound\TestTransport;
@@ -19,7 +19,7 @@ use Tests\Support\Proposals\FixedTurnOrigins;
  * obalující transakce.
  */
 
-uses(CistaDatabaze::class);
+uses(CleanDatabase::class);
 
 beforeEach(fn () => Outbound::registerTestModules());
 afterEach(fn () => Outbound::resetClock());
@@ -60,7 +60,7 @@ function unknownDelivery(Company $company): array
 }
 
 it('stav neznámé: znovu se pošle jen po odpovědi řemeslníka, jako nový pokus', function () {
-    $a = Firmy::vytvor('Hájek podlahy');
+    $a = Companies::create('Hájek podlahy');
     [$message, $proposal] = unknownDelivery($a);
     Proposals::answer($a, Proposals::tradesman($a), $proposal, ['decision' => 'approve']);
     TestTransport::$send = 'sent';
@@ -75,7 +75,7 @@ it('stav neznámé: znovu se pošle jen po odpovědi řemeslníka, jako nový po
 });
 
 it('stav neznámé a řemeslník odpoví ne: zpráva zůstane neznámá a znovu se nepošle', function () {
-    $a = Firmy::vytvor('Hájek podlahy');
+    $a = Companies::create('Hájek podlahy');
     [$message, $proposal] = unknownDelivery($a);
     Proposals::answer($a, Proposals::tradesman($a), $proposal, ['decision' => 'decline']);
 
@@ -87,7 +87,7 @@ it('stav neznámé a řemeslník odpoví ne: zpráva zůstane neznámá a znovu 
 });
 
 it('řemeslník počtvrté za den řekne „napiš Novákovi“: po schválení zpráva odejde a v deníku je krok', function () {
-    $a = Firmy::vytvor('Hájek podlahy');
+    $a = Companies::create('Hájek podlahy');
     Outbound::at('2026-11-03 10:00');
     $customer = Outbound::customer($a, 'sms');
     FixedTurnOrigins::allow(InitiatedBy::Tradesman);
@@ -111,7 +111,7 @@ it('řemeslník počtvrté za den řekne „napiš Novákovi“: po schválení 
 });
 
 it('zákazník v režimu „mluvím jen já“: odpověď, kterou řemeslník schválil jako návrh, odejde', function () {
-    $a = Firmy::vytvor('Hájek podlahy');
+    $a = Companies::create('Hájek podlahy');
     Outbound::at('2026-11-03 10:00');
     $customer = Outbound::customer($a);
     Outbound::silent($a, $customer['person']);
@@ -131,7 +131,7 @@ it('zákazník v režimu „mluvím jen já“: odpověď, kterou řemeslník sc
 
 // Rozhodnutí zakladatele 3. 11. 2026 (review #186): původ určí kód podle vzniku návrhu, ne payload.
 it('návrh parťáka s původem reply bez vstupu, na který odpovídá, nejde obejít zeď 22–06', function () {
-    $a = Firmy::vytvor('Hájek podlahy');
+    $a = Companies::create('Hájek podlahy');
     Outbound::at('2026-11-01 10:00');
     $customer = Outbound::customer($a, 'sms');
     FixedTurnOrigins::allow(InitiatedBy::Reply);
@@ -151,7 +151,7 @@ it('návrh parťáka s původem reply bez vstupu, na který odpovídá, nejde ob
 });
 
 it('původ z návrhu platí jen ten, který dovolí tah návrhu; jiný tvrzený původ je assistant', function (?InitiatedBy $allowed, string $claimed, InitiatedBy $expected) {
-    $a = Firmy::vytvor('Hájek podlahy');
+    $a = Companies::create('Hájek podlahy');
     Outbound::at('2026-11-03 10:00');
     $customer = Outbound::customer($a, 'sms');
     FixedTurnOrigins::allow($allowed);
@@ -172,7 +172,7 @@ it('původ z návrhu platí jen ten, který dovolí tah návrhu; jiný tvrzený 
 ]);
 
 it('schválená odpověď má v deníku jediný krok, jehož stav se mění: řemeslník ji vrátí, krok je „vráceno“', function () {
-    $a = Firmy::vytvor('Hájek podlahy');
+    $a = Companies::create('Hájek podlahy');
     Outbound::at('2026-11-03 10:00');
     $customer = Outbound::customer($a, 'sms');
     FixedTurnOrigins::allow(InitiatedBy::Reply);
@@ -193,7 +193,7 @@ it('schválená odpověď má v deníku jediný krok, jehož stav se mění: ře
 });
 
 it('e-mail starší 24 hodin sám neodejde: řemeslník dostane „Poslat i tak?“ a po souhlasu odejde', function () {
-    $a = Firmy::vytvor('Hájek podlahy');
+    $a = Companies::create('Hájek podlahy');
     Outbound::at('2026-11-03 10:00');
     $message = Outbound::initiated($a, 'email');
 
@@ -212,7 +212,7 @@ it('e-mail starší 24 hodin sám neodejde: řemeslník dostane „Poslat i tak?
 });
 
 it('„Pošli znovu“, ale zákazník mezitím napsal: kód zprávu tiše nezahodí, rozhodne znovu řemeslník', function () {
-    $a = Firmy::vytvor('Hájek podlahy');
+    $a = Companies::create('Hájek podlahy');
     [$message, $proposal] = unknownDelivery($a);
     Proposals::answer($a, Proposals::tradesman($a), $proposal, ['decision' => 'approve']);
     settleOutbound();

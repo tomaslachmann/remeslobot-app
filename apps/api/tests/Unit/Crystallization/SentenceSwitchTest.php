@@ -150,18 +150,18 @@ test('hodnota druhu, který slot nebere, se zahodí jako wrong_value_kind; smaz�
 });
 
 test('jádro přepíná podle slotů modulu, ne podle jména druhu: sloty jiného druhu zůstanou mimo hru', function () {
-    $run = new DictationRun(new FakeSentenceKind('other', ['kdo']));
-    $run->window(['kdo' => 'Novák', 'cena' => '350']);
-    $run->window(['mnozstvi' => '2']);
+    $run = new DictationRun(new FakeSentenceKind('other', ['who']));
+    $run->window(['who' => 'Novák', 'price' => '350']);
+    $run->window(['quantity' => '2']);
 
     $switched = $run->window(kind: 'other')->block;
 
     expect($switched->sentenceKind)->toBe('other')
-        ->and($switched->slot('kdo')->state)->toBe(SlotState::Frozen)
-        ->and($switched->slot('cena')->state)->toBe(SlotState::Frozen)
+        ->and($switched->slot('who')->state)->toBe(SlotState::Frozen)
+        ->and($switched->slot('price')->state)->toBe(SlotState::Frozen)
         // Kandidát, kterého druh `other` nemá, model v okně neviděl, takže neztuhne.
-        ->and($switched->slot('mnozstvi')->state)->toBe(SlotState::Candidate)
-        ->and($run->kind->proposal($switched)->content)->toBe(['kdo' => DictationRun::value('Novák')->data, 'mnozstvi' => DictationRun::value('2')->data, 'cena' => DictationRun::value('350')->data]);
+        ->and($switched->slot('quantity')->state)->toBe(SlotState::Candidate)
+        ->and($run->kind->proposal($switched)->content)->toBe(['who' => DictationRun::value('Novák')->data, 'quantity' => DictationRun::value('2')->data, 'price' => DictationRun::value('350')->data]);
 });
 
 test('hotový blok převede modul druhu věty na obsah návrhu', function () {

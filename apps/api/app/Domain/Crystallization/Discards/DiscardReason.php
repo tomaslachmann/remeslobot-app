@@ -20,7 +20,7 @@ enum DiscardReason: string
     /** Hodnota druhu, který slot nebere (číslo v `who`, cena v množství…). */
     case WrongValueKind = 'wrong_value_kind';
 
-    /** Hodnota, kterou její druh neuzná (prázdné id, prázdný text); zahodí ji převod výstupu. */
+    /** Hodnota, kterou její druh neuzná (prázdné id, prázdný text, jednotka mimo seznam); zahodí ji převod výstupu. */
     case InvalidValue = 'invalid_value';
 
     /** Slot v novém řádku s `tmp_id`, který okno dalo víc novým řádkům. */

@@ -1,5 +1,6 @@
 <?php
 
+use App\Domain\Actions\Rejection;
 use App\Domain\Ai\Reply;
 use App\Domain\Assistant\Tools\DaySchedule\DayScheduleTool;
 use App\Domain\Assistant\Tools\FreeTime\FreeTimeTool;
@@ -147,7 +148,7 @@ it('visits: člověka najde i podle krátkého jména od řemeslníka', function
 
     readTool($scene, VisitsTool::NAME, ['name' => 'Pepa']);
 
-    expect(TradesmanTurns::lastBlock($scene)['slots']['customer'])->toBe('Pepa');
+    expect(TradesmanTurns::lastBlock($scene)['slots'])->toMatchArray(['customer' => 'Josef Malý', 'customer_short' => 'Pepa']);
 });
 
 it('visits: víc lidí se jménem dá modelu kandidáty bez bloku, person_id pak blok; nikdo nic', function () {
@@ -187,12 +188,12 @@ function appointmentFor(Appointments $customer, string $tool): void
     $customer->agreed(Appointments::slot('2026-11-10 08:00'));
 }
 
-dataset('jméno zákazníka', [
-    's krátkým jménem' => ['Horáková', 'Horáková'],
-    'bez krátkého jména' => [null, 'Ing. Marie Horáková'],
+dataset('krátké jméno', [
+    's krátkým jménem' => ['Horáková'],
+    'bez krátkého jména' => [null],
 ]);
 
-/** Zákazník Marie Horáková; s `$short` má i tvary jména. */
+/** Zákaznice Marie Horáková; s `$short` má i tvary jména. */
 function customerWithOptionalShortName(Appointments $scene, ?string $short): Appointments
 {
     $customer = namedCustomer($scene, 'Ing. Marie Horáková', '+420777555444');
@@ -203,31 +204,37 @@ function customerWithOptionalShortName(Appointments $scene, ?string $short): App
     return $customer;
 }
 
-it('blok ukáže krátké jméno, když je, jinak celé; model dostane celé a krátké nevidí', function (string $tool, array $input, string $type, string $field, ?string $short, string $inBlock) {
+it('blok nese celé jméno a krátké, když je; model dostane celé a krátké nevidí', function (string $tool, array $input, string $type, string $field, ?string $short) {
     $scene = Appointments::scene();
     appointmentFor(customerWithOptionalShortName($scene, $short), $tool);
 
     $body = json_decode(readTool($scene, $tool, $input)['text'], true)['body'];
     $block = TradesmanTurns::lastBlock($scene);
 
-    expect(array_column($block['slots'][$field], 'customer'))->toBe([$inBlock])
+    expect(array_column($block['slots'][$field], 'customer'))->toBe(['Ing. Marie Horáková'])
+        ->and($block['slots'][$field][0]['customer_short'] ?? null)->toBe($short)
+        ->and(array_key_exists('customer_short', $block['slots'][$field][0]))->toBe($short !== null)
         ->and(array_column($body[$field], 'customer'))->toBe(['Ing. Marie Horáková'])
-        ->and($block['slots'][$field][0])->not->toHaveKey('customer_short')
         ->and($body[$field][0])->not->toHaveKey('customer_short');
     app(BlockTypes::class)->validate($type, $block['slots']);
-})->with('kalendář a návštěvy')->with('jméno zákazníka');
+})->with('kalendář a návštěvy')->with('krátké jméno');
 
-it('visits: horní zákazník je v bloku krátce, když to jde, pro model vždy celým jménem', function (?string $short, string $inBlock) {
+it('visits: horní zákazník v bloku nese celé jméno a krátké, když je; model dostane jen celé', function (?string $short) {
     $scene = Appointments::scene();
     customerWithOptionalShortName($scene, $short);
 
-    $result = readTool($scene, VisitsTool::NAME, ['name' => 'Horáková']);
+    $body = json_decode(readTool($scene, VisitsTool::NAME, ['name' => 'Horáková'])['text'], true)['body'];
+    $slots = TradesmanTurns::lastBlock($scene)['slots'];
 
-    expect(TradesmanTurns::lastBlock($scene)['slots']['customer'])->toBe($inBlock)
-        ->and(json_decode($result['text'], true)['body']['customer'])->toBe('Ing. Marie Horáková');
-})->with('jméno zákazníka');
+    expect($slots['customer'])->toBe('Ing. Marie Horáková')
+        ->and($slots['customer_short'] ?? null)->toBe($short)
+        ->and(array_key_exists('customer_short', $slots))->toBe($short !== null)
+        ->and($body['customer'])->toBe('Ing. Marie Horáková')
+        ->and($body)->not->toHaveKey('customer_short');
+    app(BlockTypes::class)->validate(VisitsTool::NAME, $slots);
+})->with('krátké jméno');
 
-it('zákazník bez jména zůstane v bloku i pro model null', function () {
+it('zákazník bez jména zůstane v bloku i pro model null a krátké jméno nemá', function () {
     $scene = Appointments::scene();
     $scene->agreed(Appointments::slot('2026-11-10 08:00'));
 
@@ -235,8 +242,20 @@ it('zákazník bez jména zůstane v bloku i pro model null', function () {
     $block = TradesmanTurns::lastBlock($scene);
 
     expect(array_column($block['slots']['appointments'], 'customer'))->toBe([null])
+        ->and($block['slots']['appointments'][0])->not->toHaveKey('customer_short')
         ->and(array_column($body['appointments'], 'customer'))->toBe([null]);
     app(BlockTypes::class)->validate('schedule_day', $block['slots']);
+});
+
+it('blok bez krátkého jména z doby před změnou i blok s krátkým jménem projdou, jiné pole navíc ne', function () {
+    $part = ['appointment_id' => 'a', 'start' => 's', 'end' => 'e', 'kind' => 'survey', 'state' => 'agreed', 'customer' => 'Marie Horáková', 'job' => 'Koupelna'];
+    $types = app(BlockTypes::class);
+
+    $types->validate('schedule_day', ['date' => '2026-11-10', 'appointments' => [$part]]);
+    $types->validate('schedule_day', ['date' => '2026-11-10', 'appointments' => [[...$part, 'customer_short' => 'Horáková']]]);
+    $types->validate('visits', ['customer' => 'Marie Horáková', 'customer_short' => 'Horáková', 'visits' => []]);
+
+    expect(fn () => $types->validate('schedule_day', ['date' => '2026-11-10', 'appointments' => [[...$part, 'nickname' => 'Máňa']]]))->toThrow(Rejection::class);
 });
 
 it('free_time: rozsah delší než 31 dní, obrácený nebo jen v minulosti je chyba pro model', function (array $input) {

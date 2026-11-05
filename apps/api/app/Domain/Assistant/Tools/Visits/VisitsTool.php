@@ -91,7 +91,7 @@ final readonly class VisitsTool implements Free, TurnTool
             return SourcedResult::of(
                 self::NAME,
                 ['customer' => (string) $person->display_name, 'visits' => ScheduleSlots::forModel($visits)],
-                new Block(VisitsBlock::NAME, ['customer' => (string) ($person->short_name ?? $person->display_name), 'visits' => ScheduleSlots::forBlock($visits)]),
+                new Block(VisitsBlock::NAME, ScheduleSlots::withoutMissingShort(['customer' => (string) $person->display_name, 'customer_short' => $person->short_name, 'visits' => ScheduleSlots::forBlock($visits)])),
             );
         });
     }

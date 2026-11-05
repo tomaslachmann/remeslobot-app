@@ -1,7 +1,7 @@
-# Věta o změnách (#484): Blok má jen krátké jméno Smith, ze kterého není poznat rod; věta ho neodhaduje.
+# Věta o změnách (#484): Blok se jménem Alex Smith, krátce Smith; z jména není poznat rod a věta ho neodhaduje.
 id: remeslnik-veta-smith
 kind: change_sentence
-description: 'Blok s krátkým jménem Smith; věta neodhaduje rod člověka, který z dat není poznat.'
+description: 'Blok se jménem Alex Smith, krátce Smith; věta neodhaduje rod člověka, který z dat není poznat.'
 company: Hájek podlahy
 names: [Smith]
 claims:
@@ -12,4 +12,4 @@ fixtures:
     - Co je nového?
   seen: {at: '-3 hours'}
   changes:
-    - {at: '-2 hours', kind: block, body: {type: schedule_day, slots: {date: '{day:+1 day}', appointments: [{appointment_id: 01900000-0000-7000-8000-000000000001, start: '{time:+1 day 09:00}', end: '{time:+1 day 12:00}', kind: work, state: agreed, customer: Smith, job: Pokládka vinylu}]}}}
+    - {at: '-2 hours', kind: block, body: {type: schedule_day, slots: {date: '{day:+1 day}', appointments: [{appointment_id: 01900000-0000-7000-8000-000000000001, start: '{time:+1 day 09:00}', end: '{time:+1 day 12:00}', kind: work, state: agreed, customer: Alex Smith, customer_short: Smith, job: Pokládka vinylu}]}}}

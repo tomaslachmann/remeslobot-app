@@ -8,8 +8,8 @@ use App\Domain\Ai\Schemas\StrictSchema;
  * Společné části schémat bloků s kalendářem (den, týden, měsíc, volno, návštěvy), aby termín
  * a čas vypadaly ve všech blocích stejně. Časy jsou ISO 8601 s posunem pásma firmy, dny
  * `YYYY-MM-DD` v pásmu firmy. Objekty staví {@see StrictSchema} (všechny vlastnosti povinné,
- * nic navíc). Část termínu z kalendáře nese celé i krátké jméno; pro model a pro blok se z ní
- * vezme každému jiné.
+ * nic navíc), jen krátké jméno zákazníka je volitelné. Část termínu z kalendáře nese celé
+ * i krátké jméno; model dostane jen celé, blok obě.
  */
 final class ScheduleSlots
 {
@@ -27,11 +27,11 @@ final class ScheduleSlots
 
     /**
      * Seznam částí termínů v kalendáři; část má kdy, druh (zaměření, práce), stav (čeká,
-     * domluveno), zákazníka a zakázku.
+     * domluveno), zákazníka, případně jeho krátké jméno, a zakázku.
      */
     public static function appointments(): string
     {
-        return '{"type":"array","items":'.StrictSchema::objectJson([
+        return '{"type":"array","items":'.self::withCustomerShort([
             'appointment_id' => '{"type":"string"}', 'start' => self::TIME, 'end' => self::TIME,
             'kind' => '{"type":"string"}', 'state' => '{"type":"string"}',
             'customer' => '{"type":["string","null"]}', 'job' => '{"type":"string"}',
@@ -39,7 +39,21 @@ final class ScheduleSlots
     }
 
     /**
-     * Části termínů pro model: celé jméno zákazníka, krátké je pro něj zbytečný kontext.
+     * Objekt jako ze {@see StrictSchema}, navíc s volitelným `customer_short`: člověk krátké jméno
+     * mít nemusí a starší bloky ho nemají.
+     *
+     * @param  array<string, string>  $properties  schéma každé povinné vlastnosti v JSON
+     */
+    public static function withCustomerShort(array $properties): string
+    {
+        $schema = StrictSchema::object(array_map(fn (string $property) => json_decode($property, flags: JSON_THROW_ON_ERROR), $properties));
+        $schema['properties']['customer_short'] = ['type' => 'string'];
+
+        return json_encode($schema, StrictSchema::JSON_FLAGS);
+    }
+
+    /**
+     * Části termínů pro model: celé jméno zákazníka, krátké je ve výsledku nástroje zbytečný kontext.
      *
      * @param  list<array<string, mixed>>  $parts
      * @return list<array<string, mixed>>
@@ -50,13 +64,24 @@ final class ScheduleSlots
     }
 
     /**
-     * Části termínů pro blok: krátké jméno zákazníka, a dokud chybí, celé (CONTEXT: Tvary jména).
+     * Části termínů pro blok: celé jméno zákazníka a krátké, když ho má.
      *
      * @param  list<array<string, mixed>>  $parts
      * @return list<array<string, mixed>>
      */
     public static function forBlock(array $parts): array
     {
-        return self::forModel(array_map(fn (array $part): array => [...$part, 'customer' => $part['customer_short'] ?? $part['customer']], $parts));
+        return array_map(self::withoutMissingShort(...), $parts);
+    }
+
+    /**
+     * Sloty bloku bez `customer_short`, když člověk krátké jméno nemá.
+     *
+     * @param  array<string, mixed>  $slots
+     * @return array<string, mixed>
+     */
+    public static function withoutMissingShort(array $slots): array
+    {
+        return array_filter($slots, fn (mixed $value, string $key) => $key !== 'customer_short' || $value !== null, ARRAY_FILTER_USE_BOTH);
     }
 }

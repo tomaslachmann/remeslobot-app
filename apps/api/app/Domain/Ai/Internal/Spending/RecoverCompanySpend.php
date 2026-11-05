@@ -73,7 +73,7 @@ final class RecoverCompanySpend implements ShouldQueue
     {
         CompanyContext::run($this->companyId, function (): void {
             // TODO(#330): vědomé omezení: transakce se commitla, klient to viděl jako selhání a záznam
-            // volání zmizí dřív, než job doběhne (výmaz člověka, opakování po hodinách). Job pak
+            // volání zmizí dřív, než job doběhne (výmaz člověka, `queue:retry` po konci retence). Job pak
             // záznam nenajde a útratu přičte podruhé.
             if (! ModelCall::on(Connections::LOG)->whereKey($this->callId)->exists()) {
                 CompanySpendDay::add($this->spend, $this->occurredAt, $this->callId);

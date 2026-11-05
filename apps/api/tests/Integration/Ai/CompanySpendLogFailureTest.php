@@ -78,6 +78,8 @@ it('selhání kontroly schématu: rozbitý log útratu neztratí', function () {
         ->toThrow(ModelFailed::class, 'kontrola schématu selhala')
         ->and(ModelCallRecords::all())->toHaveCount(1)
         ->and(CompanySpends::costOf($a))->toBe(2000);
+    // Jen třída výjimky: zpráva může nést obsah.
+    expect(file_get_contents($this->errorLog))->toContain('InvalidArgumentException')->not->toContain('Schéma je neplatné');
 });
 
 it('varování dekodéru: rozbitý log nezmění zaplacenou odpověď na selhání', function (array $settings, string $url, string $stream, int $cost) {

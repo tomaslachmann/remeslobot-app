@@ -205,6 +205,19 @@ it('Mistral bez usage ve streamu: útrata je neznámá, ne přesná nula', funct
     expect([$spend->cost_microusd, $spend->estimated_calls, $spend->unknown_usage_calls])->toBe([0, 0, 1]);
 });
 
+it('varování dekodéru zůstane varováním, alarm provozovateli nespustí', function () {
+    $a = Firmy::vytvor('Hájek podlahy');
+    config(['ai.driver' => 'mistral', 'ai.model' => 'mistral-small-2603', 'ai.mistral.api_key' => 'test-key']);
+    Log::spy();
+    $stream = 'data: '.json_encode(['choices' => [['index' => 0, 'delta' => ['content' => 'Ahoj'], 'finish_reason' => 'nova_pricina']], 'usage' => ['prompt_tokens' => 1000, 'completion_tokens' => 0]], JSON_THROW_ON_ERROR)."\n\ndata: [DONE]\n\n";
+    Http::fake(['https://api.eu.mistral.ai/v1/chat/completions' => Http::response($stream, 200, ['Content-Type' => 'text/event-stream'])]);
+
+    callModelFor($a, new Prompt('', [Message::user('Ahoj')], 'test', thinking: Thinking::Off));
+
+    Log::shouldHaveReceived('warning')->once();
+    Log::shouldNotHaveReceived('critical');
+});
+
 it('záznam i útrata jsou v jedné transakci: když selže útrata, nezůstane ani záznam', function () {
     $a = Firmy::vytvor('Hájek podlahy');
     Exceptions::fake();

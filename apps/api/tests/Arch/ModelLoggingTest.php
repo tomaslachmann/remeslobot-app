@@ -9,4 +9,4 @@ use Illuminate\Support\Facades\Log;
 
 arch('vnitřek portu modelu nepíše do logu přímo')
     ->expect('App\Domain\Ai\Internal')
-    ->not->toUse(Log::class);
+    ->not->toUse([Log::class, 'report', 'logger', 'info']);

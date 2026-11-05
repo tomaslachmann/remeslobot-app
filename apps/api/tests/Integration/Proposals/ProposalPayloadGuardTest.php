@@ -3,6 +3,7 @@
 use App\Support\Tenancy\Connections;
 use Illuminate\Support\Facades\DB;
 use Tests\Support\CistaDatabaze;
+use Tests\Support\Database\OwnerMigration;
 use Tests\Support\Firmy;
 use Tests\Support\Proposals;
 
@@ -17,15 +18,7 @@ beforeEach(fn () => Proposals::registerTestModules());
 
 function guardProposalPayloads(): void
 {
-    $migration = require database_path('migrations/2026_11_04_000002_guard_proposal_payloads.php');
-    $default = DB::getDefaultConnection();
-    DB::setDefaultConnection(Connections::OWNER);
-
-    try {
-        $migration->up();
-    } finally {
-        DB::setDefaultConnection($default);
-    }
+    OwnerMigration::up('2026_11_04_000002_guard_proposal_payloads');
 }
 
 it('pojistka projde nad návrhy v novém tvaru a selže nad otázkou bez kind', function () {

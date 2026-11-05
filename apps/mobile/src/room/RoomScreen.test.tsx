@@ -1,7 +1,7 @@
-import { afterEach, beforeEach, expect, it, vi } from 'vitest';
+import { expect, it, vi } from 'vitest';
 import { fakeServices } from '../testSupport/fakeServices';
-import { nativeSystem, resetNativeSystem } from '../testSupport/nativeMock';
-import { buttonNamed, byLabel, byType, tap, textsOf, unmountAll, visibleToReaderOf } from '../testSupport/renderNative';
+import { nativeSystem } from '../testSupport/nativeMock';
+import { buttonNamed, byLabel, byType, tap, textsOf, visibleToReaderOf } from '../testSupport/renderNative';
 import {
   bathroom,
   choose,
@@ -15,9 +15,9 @@ import {
   openRoom as open,
   radio,
   roomId,
-  roomNow,
   scrollTo,
   serveRoom as serve,
+  setUpRoomScreen,
   settle,
 } from '../testSupport/roomScreen';
 import { provideServices } from '../testSupport/servicesMock';
@@ -28,6 +28,8 @@ vi.mock('react-native-safe-area-context', async () => (await import('../testSupp
 vi.mock('expo-router', async () => (await import('../testSupport/nativeMock')).routerMock);
 vi.mock('../ui/icon/Icon', async () => (await import('../testSupport/nativeMock')).iconMock);
 vi.mock('../services/ServicesContext', async () => (await import('../testSupport/servicesMock')).servicesContextMock);
+
+setUpRoomScreen();
 
 it('u každé zprávy je vidět autor a kanál a čtečka je přečte se zprávou', async () => {
   serve();

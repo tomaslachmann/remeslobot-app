@@ -44,6 +44,8 @@ function approvedActionClasses(): array
         'App\Domain\Appointments\Actions\ReleaseLostHold' => $untilGranted,
         'App\Domain\Appointments\Actions\ReleaseOrphanedReschedule' => $untilGranted,
         'App\Domain\Appointments\Actions\RunAppointmentTimer' => $untilGranted,
+        // Podnět (#222): jen zápis důvodu k zamyšlení, bez dopadu ven.
+        'App\Domain\Assistant\Modes\Watcher\Cues\Actions\RecordCue' => $free,
         'App\Domain\Calendar\Actions\SetCalendarSettings' => $settings,
         'App\Domain\Calendar\Actions\SetMemberWorkingHours' => $settings,
         'App\Domain\Company\Actions\AcceptMembership' => $always,

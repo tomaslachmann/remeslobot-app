@@ -15,7 +15,7 @@ use App\Domain\Rooms\Internal\InboundIdentity;
 use App\Domain\Rooms\Internal\RoomRecords;
 use App\Domain\Rooms\MessageDirection;
 use App\Domain\Rooms\MessageRejected;
-use App\Domain\Rooms\Room;
+use App\Domain\Rooms\RoomRedirect;
 use App\Support\Database\TransactionLock;
 
 /**
@@ -77,7 +77,7 @@ final readonly class ReceiveMessage implements Action, Free
 
         $origin = $room->assigned_room_id === null ? null : $room->id;
         if ($origin !== null) {
-            $room = AggregateLookup::find(Room::class, $room->assigned_room_id);
+            $room = RoomRedirect::resolve($room->assigned_room_id);
             RoomRecords::lock($context, $room);
         }
 

@@ -1,17 +1,25 @@
 <?php
 
+use App\Domain\Actions\Actor;
 use App\Domain\Actions\Outcome;
+use App\Domain\Assistant\Replies\HandoffTemplate;
+use App\Domain\Assistant\Subjects\Room\RoomTurnSubject;
 use App\Domain\People\Actions\CreatePerson;
 use App\Domain\Rooms\Actions\AssignRoom;
 use App\Domain\Rooms\IncomingMessage;
+use App\Domain\Rooms\InitiatedBy;
+use App\Domain\Rooms\Outbound\CustomerOutbox;
 use App\Domain\Rooms\RoomTimeline;
 use App\Support\Tenancy\CompanyContext;
 use Illuminate\Database\Eloquent\ModelNotFoundException;
+use Tests\Support\BusinessRegister\CompanyDetailsApi;
 use Tests\Support\CompanyActions;
 use Tests\Support\Firmy;
 use Tests\Support\People;
 use Tests\Support\PersonalData;
 use Tests\Support\Rooms;
+use Tests\Support\Rooms\MoveRoomMessages;
+use Tests\Support\Rooms\RecordingOutbound;
 
 it('přiřadí anonymní místnost a sloučí zprávy s existující místností v pořadí', function () {
     [$company] = Firmy::dve();
@@ -59,4 +67,66 @@ it('nepřiřadí cizí místnost ani cizího člověka', function () {
     expect(fn () => CompanyActions::run($a, new AssignRoom($bRoom->roomId, $aPerson)))->toThrow(ModelNotFoundException::class)
         ->and(fn () => CompanyActions::run($a, new AssignRoom($aRoom->roomId, $bPerson)))->toThrow(ModelNotFoundException::class)
         ->and(Rooms::message($a, $aRoom->messageId)->room_id)->toBe($aRoom->roomId);
+});
+
+it('přesunuté zprávy zůstanou historií, ale další tah vezme jen nepřesunuté vstupy', function () {
+    [$company] = Firmy::dve();
+    $person = People::create($company, 'Jana', '+420731000111');
+    $first = Rooms::sms($company, '+420731000111', 'J1');
+    $moved = Rooms::receive($company, new IncomingMessage('sms', 'test', 'hidden', 'H', conversationKey: 'conversation'));
+    $second = Rooms::sms($company, '+420731000111', 'J2');
+    $other = Rooms::hiddenCall($company, 'other', 'jiná místnost');
+    CompanyActions::run($company, new AssignRoom($moved->roomId, strtoupper($person)));
+    $subject = app(RoomTurnSubject::class);
+    $read = fn (?string $after, ?string $until = null, bool $resume = false, ?string $room = null) => CompanyContext::run($company->id,
+        fn () => array_map(fn ($input) => $input->id, $subject->inputs($room ?? $first->roomId, ['sms'], $after, $until, $resume)->items));
+
+    // Skrytá zpráva mezi J1 a J2 není zpětný vstup, J2 zůstane pro další tah.
+    expect($read($first->messageId))->toBe([$second->messageId])
+        // Ani při běžícím tahu s hranicemi J1..J2 se nepřiplete do jeho vstupů.
+        ->and($read($first->messageId, $second->messageId, true))->toBe([$second->messageId])
+        // Stejně tak se znovu nezpracuje, pokud ji tah ve zdrojové místnosti už vyřídil.
+        ->and($read(null))->toBe([$first->messageId, $second->messageId])
+        // Obnova již běžícího zdrojového tahu však musí dokončit původní vstup.
+        ->and($read(null, $moved->messageId, true, $moved->roomId))->toBe([$moved->messageId])
+        ->and(Rooms::message($company, $other->messageId)->room_id)->toBe($other->roomId);
+
+    $new = Rooms::receive($company, new IncomingMessage('sms', 'test', 'later', 'další', conversationKey: 'conversation'));
+    $repeat = Rooms::receive($company, new IncomingMessage('sms', 'test', 'later', 'další', conversationKey: 'conversation'));
+    expect($new->roomId)->toBe($first->roomId)->and($repeat->duplicate)->toBeTrue()
+        ->and($repeat->messageId)->toBe($new->messageId)
+        ->and($read($second->messageId))->toBe([$new->messageId]);
+    expect(CompanyActions::run($company, new AssignRoom($first->roomId, $person))->outcome)->toBe(Outcome::Rejected);
+});
+
+it('starý odkaz z API a odpověď na původní vstup najdou cílovou místnost', function () {
+    $owner = CompanyDetailsApi::owner($this);
+    $company = Firmy::find($owner['company']);
+    $person = People::create($company, 'Jana', '+420731000111');
+    $message = Rooms::receive($company, new IncomingMessage('sms', 'test', 'hidden', 'zpráva', conversationKey: 'browser'));
+    $result = CompanyActions::run($company, new AssignRoom($message->roomId, $person));
+    $url = "/api/companies/{$company->id}/rooms/{$message->roomId}";
+    $this->withToken($owner['token'])->getJson($url)->assertOk()->assertJsonPath('id', $result->data['room_id']);
+    $this->withToken($owner['token'])->getJson($url.'/messages')->assertOk()->assertJsonPath('messages.0.id', $message->messageId);
+
+    RecordingOutbound::reset();
+    $outbox = app(CustomerOutbox::class);
+    $reply = $outbox->send(Actor::assistant($company->id), $message->roomId,
+        new HandoffTemplate, InitiatedBy::Reply, 'old-room-reply', $message->messageId);
+    expect($reply->ok())->toBeTrue()
+        ->and(RecordingOutbound::$sent[0]['message']->roomId)->toBe($result->data['room_id']);
+});
+
+it('opakovaný sdílený přesun zachová původní místnost pro deduplikaci', function () {
+    [$company] = Firmy::dve();
+    $first = People::create($company, 'Jana', '+420731000111');
+    $second = People::create($company, 'Petr', '+420731000222');
+    $incoming = new IncomingMessage('sms', 'test', 'original', 'obsah', conversationKey: 'call');
+    $message = Rooms::receive($company, $incoming);
+    $target = Rooms::sms($company, '+420731000222');
+    $assigned = CompanyActions::run($company, new AssignRoom($message->roomId, $first));
+    CompanyActions::run($company, new MoveRoomMessages($assigned->data['room_id'], $target->roomId));
+    expect(Rooms::message($company, $message->messageId)->origin_room_id)->toBe($message->roomId)
+        ->and(Rooms::message($company, $message->messageId)->room_id)->toBe($target->roomId)
+        ->and(Rooms::receive($company, $incoming)->duplicate)->toBeTrue();
 });

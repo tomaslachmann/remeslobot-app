@@ -13,9 +13,10 @@ return new class extends Migration
         Schema::table('rooms', function (Blueprint $table) {
             CompanyTable::foreign($table, 'assigned_room_id', 'rooms')->nullable();
         });
-        DB::statement('alter table rooms add constraint rooms_assignment_check check (assigned_room_id is null or (person_id is null and assigned_room_id <> id))');
+        DB::statement('alter table rooms add constraint rooms_assignment_check check (assigned_room_id is null or assigned_room_id <> id)');
         Schema::table('room_messages', function (Blueprint $table) {
             CompanyTable::foreign($table, 'origin_room_id', 'rooms')->nullable();
+            $table->boolean('excluded_from_turn')->default(false);
         });
     }
 
@@ -23,7 +24,7 @@ return new class extends Migration
     {
         Schema::table('room_messages', function (Blueprint $table) {
             $table->dropForeign(['company_id', 'origin_room_id']);
-            $table->dropColumn('origin_room_id');
+            $table->dropColumn(['origin_room_id', 'excluded_from_turn']);
         });
         DB::statement('alter table rooms drop constraint rooms_assignment_check');
         Schema::table('rooms', function (Blueprint $table) {

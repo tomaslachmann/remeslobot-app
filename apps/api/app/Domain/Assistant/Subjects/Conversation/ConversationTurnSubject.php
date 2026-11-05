@@ -48,7 +48,7 @@ final readonly class ConversationTurnSubject implements TurnSubject
         return self::NAME;
     }
 
-    public function inputs(string $subjectId, array $sources, ?string $afterId, ?string $untilId = null): TurnInputs
+    public function inputs(string $subjectId, array $sources, ?string $afterId, ?string $untilId = null, bool $resume = false): TurnInputs
     {
         if (! Str::isUuid($subjectId)) {
             return new TurnInputs([], null);

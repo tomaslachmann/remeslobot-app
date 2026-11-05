@@ -39,6 +39,9 @@ use App\Domain\Assistant\Modes\Tradesman\Changes\TurnChangeSentence;
 use App\Domain\Assistant\Modes\Tradesman\TradesmanMode;
 use App\Domain\Assistant\Modes\TurnMode;
 use App\Domain\Assistant\Modes\TurnModes;
+use App\Domain\Assistant\Modes\Watcher\Cues\CueTrigger;
+use App\Domain\Assistant\Modes\Watcher\Cues\Events\CueRecorded;
+use App\Domain\Assistant\Modes\Watcher\WatcherMode;
 use App\Domain\Assistant\Subjects\Conversation\ConversationTurnSubject;
 use App\Domain\Assistant\Subjects\Conversation\ConversationTurnTrigger;
 use App\Domain\Assistant\Subjects\Room\RoomTurnSubject;
@@ -68,9 +71,9 @@ use Illuminate\Support\ServiceProvider;
 
 /**
  * Modul tahu parťáka (#29): režimy, subjekty, nástroje, kroky a rozhodnutí brány a důvody zálohy
- * jako moduly v registrech, spouštěče tahů z příchozích zpráv místnosti a ze zpráv řemeslníka
- * v rozhovoru (#219), věta o změnách z tahu `tradesman` (#461) a dočasné vrstvy kontextu, které
- * nahradí #28 (scénář) a #69 (paměť).
+ * jako moduly v registrech, spouštěče tahů z příchozích zpráv místnosti, ze zpráv řemeslníka
+ * v rozhovoru (#219) a z podnětů (#222), věta o změnách z tahu `tradesman` (#461) a dočasné vrstvy
+ * kontextu, které nahradí #28 (scénář) a #69 (paměť).
  */
 final class AssistantServiceProvider extends ServiceProvider
 {
@@ -94,7 +97,7 @@ final class AssistantServiceProvider extends ServiceProvider
 
     public function register(): void
     {
-        $this->app->tag([CustomerMode::class, TradesmanMode::class, DictationMode::class], self::MODES);
+        $this->app->tag([CustomerMode::class, TradesmanMode::class, DictationMode::class, WatcherMode::class], self::MODES);
         $this->app->tag([RoomTurnSubject::class, ConversationTurnSubject::class], self::SUBJECTS);
         $this->app->tag([
             AskTradesmanTool::class, HoldAppointmentTool::class, JobStatusTool::class, NoteFromCustomerTool::class, OpenJobsTool::class,
@@ -121,7 +124,8 @@ final class AssistantServiceProvider extends ServiceProvider
         // Větu o změnách v rozhovoru skládá tah `tradesman` (#461), záloha z kódu je uvnitř.
         $this->app->bind(ChangeSentence::class, TurnChangeSentence::class);
 
-        $this->app->tag([RoomTurnTrigger::class, ConversationTurnTrigger::class, ChangeSentenceTrigger::class], EventsServiceProvider::CONSUMERS);
+        $this->app->tag([RoomTurnTrigger::class, ConversationTurnTrigger::class, ChangeSentenceTrigger::class, CueTrigger::class], EventsServiceProvider::CONSUMERS);
+        $this->app->tag([CueRecorded::class], EventsServiceProvider::TYPES);
     }
 
     /**

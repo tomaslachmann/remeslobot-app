@@ -1,0 +1,227 @@
+<?php
+
+use App\Domain\Actions\AggregateLookup;
+use App\Domain\Ai\FakeModel;
+use App\Domain\Assistant\AssistantMode;
+use App\Domain\Assistant\AssistantTurns;
+use App\Domain\Assistant\Modes\TurnModes;
+use App\Domain\Assistant\Modes\Watcher\Cues\Actions\RecordCue;
+use App\Domain\Assistant\Modes\Watcher\Cues\AssistantCue;
+use App\Domain\Assistant\Modes\Watcher\Cues\CueTrigger;
+use App\Domain\Assistant\Modes\Watcher\Cues\Events\CueRecorded;
+use App\Domain\Assistant\RunAssistantTurn;
+use App\Domain\Company\Company;
+use App\Domain\Events\EventConsumers;
+use App\Domain\Events\EventLog;
+use App\Domain\Events\Schema\ForbiddenFields;
+use App\Domain\Events\StoredEvent;
+use App\Domain\Rooms\InitiatedBy;
+use App\Domain\Rooms\Room;
+use App\Support\Tenancy\CompanyContext;
+use Illuminate\Database\Eloquent\ModelNotFoundException;
+use Illuminate\Database\QueryException;
+use Illuminate\Support\Facades\DB;
+use Illuminate\Support\Facades\Queue;
+use Illuminate\Support\Str;
+use Tests\Support\Akce\VlozRadek;
+use Tests\Support\Appointments;
+use Tests\Support\CistaDatabaze;
+use Tests\Support\CompanyActions;
+use Tests\Support\Firmy;
+use Tests\Support\Outbound;
+use Tests\Support\Outbound\ReminderTemplate;
+use Tests\Support\Rooms;
+
+/*
+ * Tabulka testů #222 (schválil zakladatel 5. 11. 2026): kód jen pozná, že se stalo něco k zamyšlení,
+ * a probudí parťáka; jestli se ozve, rozhodne on. Konzument vidí jen commitnuté události, proto
+ * čistá databáze. „Teď“ je pondělí 9. 11. 2026 10:00.
+ */
+
+uses(CistaDatabaze::class);
+
+beforeEach(function () {
+    $this->travelTo(Appointments::at('2026-11-09 10:00'));
+    Queue::fake([RunAssistantTurn::class]);
+});
+
+function runCueConsumers(): void
+{
+    app(EventConsumers::class)->run();
+}
+
+/** @return list<array{string, string}> subjekty jobů myslícího tahu */
+function thinkingTurns(Company $company): array
+{
+    return Queue::pushed(RunAssistantTurn::class, fn (RunAssistantTurn $job) => $job->mode === AssistantMode::Watcher && $job->companyId === $company->id)
+        ->map(fn (RunAssistantTurn $job) => [$job->subjectType, $job->subjectId])->values()->all();
+}
+
+/** @return list<AssistantCue> */
+function cuesOf(Company $company): array
+{
+    return CompanyContext::run($company->id, fn () => array_values(AssistantCue::query()->orderBy('created_at')->get()->all()));
+}
+
+function lastEvent(Company $company, string $type): StoredEvent
+{
+    return CompanyContext::run($company->id, fn () => app(EventLog::class)->find((int) DB::table('domain_events')->where('type', $type)->max('seq')));
+}
+
+function roomOfPerson(Company $company, string $personId): string
+{
+    return CompanyContext::run($company->id, fn () => Room::query()->where('person_id', $personId)->firstOrFail()->id);
+}
+
+/** Novák, který zákazníkovi nabídl termín; vrátí scénu po zpracování události. */
+function appointmentRequestedAtNovak(): Appointments
+{
+    $novak = Appointments::scene();
+    runCueConsumers();
+    $novak->held($novak->tradesman(), Appointments::slot('2026-11-11 09:00'));
+    runCueConsumers();
+
+    return $novak;
+}
+
+it('událost appointment.requested u Nováka: podnět event k místnosti Nováka a job watcher', function () {
+    $novak = appointmentRequestedAtNovak();
+    $room = roomOfPerson($novak->company, $novak->customerId);
+    $event = lastEvent($novak->company, 'appointment.requested');
+    $cues = cuesOf($novak->company);
+
+    expect($cues)->toHaveCount(1)
+        ->and($cues[0]->only(['subject_type', 'subject_id', 'kind', 'source_ref', 'status', 'drop_reason', 'merged_into', 'turn_id']))->toBe([
+            'subject_type' => 'room', 'subject_id' => $room, 'kind' => 'event', 'source_ref' => $event->id,
+            'status' => 'pending', 'drop_reason' => null, 'merged_into' => null, 'turn_id' => null,
+        ])
+        ->and((string) $cues[0]->local_date)->toBe((string) $event->localDate)
+        ->and($cues[0]->due_at->equalTo($event->occurredAt))->toBeTrue()
+        ->and(thinkingTurns($novak->company))->toBe([['room', $room]]);
+    Queue::assertPushedOn('assistant', RunAssistantTurn::class);
+});
+
+it('táž událost zpracovaná podruhé: druhý podnět nevznikne (UNIQUE), druhý job ne', function () {
+    $novak = appointmentRequestedAtNovak();
+    $event = lastEvent($novak->company, 'appointment.requested');
+
+    CompanyContext::run($novak->company->id, fn () => app(CueTrigger::class)->handle($event));
+    runCueConsumers();
+
+    expect(cuesOf($novak->company))->toHaveCount(1)
+        ->and(thinkingTurns($novak->company))->toHaveCount(1)
+        ->and(CompanyActions::events($novak->company, 'assistant.cue_recorded'))->toHaveCount(1);
+});
+
+it('zpráva zákazníka v místnosti bez „mluvím jen já“: podnět nevzniká, odpovídá tah customer', function () {
+    // Podnět se rozhoduje dřív, než tah doběhne, a odpověď zákazníkovi přinese až #214. Tah proto
+    // v testu neběží: tenhle řádek platí, ať dopadne jakkoli, předání řeší TODO(#500).
+    // TODO(#214): dokončit řádek #222 skutečným tahem s `reply_customer`.
+    $a = Firmy::vytvor('Hájek podlahy');
+    runCueConsumers();
+    $room = Rooms::sms($a, '+420777123456', 'Kape mi baterie.')->roomId;
+
+    runCueConsumers();
+
+    Queue::assertPushed(RunAssistantTurn::class, fn (RunAssistantTurn $job) => [$job->subjectId, $job->mode] === [$room, AssistantMode::Customer]);
+    expect(cuesOf($a))->toBe([])->and(thinkingTurns($a))->toBe([]);
+});
+
+it('zpráva zákazníka v místnosti „mluvím jen já“: podnět vzniká', function () {
+    $a = Firmy::vytvor('Hájek podlahy');
+    $first = Rooms::sms($a, '+420777123456', 'Kape mi baterie.');
+    Outbound::silent($a, (string) $first->senderPersonId);
+    runCueConsumers();
+
+    Rooms::sms($a, '+420777123456', 'A ještě ten kohoutek.');
+    runCueConsumers();
+
+    expect(cuesOf($a))->toHaveCount(1)
+        ->and(cuesOf($a)[0]->subject_id)->toBe($first->roomId)
+        ->and(thinkingTurns($a))->toBe([['room', $first->roomId]]);
+});
+
+it('room.message_status_changed na sent: podnět nevzniká (technický přechod)', function () {
+    Outbound::registerTestModules();
+    $a = Firmy::vytvor('Hájek podlahy');
+    Outbound::at('2026-11-10 09:00');
+    $customer = Outbound::customer($a, 'sms');
+    runCueConsumers();
+    Outbound::send($a, $customer['room'], new ReminderTemplate, InitiatedBy::Assistant);
+    Outbound::dispatch('2026-11-10 09:02');
+    runCueConsumers();
+    Outbound::resetClock();
+
+    expect(array_column(array_column(CompanyActions::events($a, 'room.message_status_changed'), 'payload'), 'status'))->toContain('sent')
+        ->and(cuesOf($a))->toBe([])
+        ->and(thinkingTurns($a))->toBe([]);
+});
+
+it('firma B proti ID podnětu firmy A: 404; RLS; událost bez osobních údajů', function () {
+    $novak = appointmentRequestedAtNovak();
+    $cue = cuesOf($novak->company)[0];
+    $b = Firmy::vytvor('Novák instalace');
+
+    expect(fn () => CompanyContext::run($b->id, fn () => AggregateLookup::find(AssistantCue::class, $cue->id)))->toThrow(ModelNotFoundException::class)
+        ->and(CompanyContext::run($b->id, fn () => DB::table('assistant_cues')->count()))->toBe(0);
+
+    $row = fn (array $over) => [
+        'id' => (string) Str::uuid7(), 'subject_type' => 'room', 'subject_id' => (string) Str::uuid7(), 'kind' => 'event', 'source_ref' => (string) Str::uuid7(),
+        'due_at' => now(), 'status' => 'pending', 'local_date' => '2026-11-09', ...$over,
+    ];
+    // Zápis mimo akci, zápis cizí firmě a sloučení do cizího podnětu databáze odmítne.
+    expect(fn () => CompanyContext::run($novak->company->id, fn () => DB::table('assistant_cues')->insert($row(['company_id' => $novak->company->id]))))->toThrow(QueryException::class)
+        ->and(fn () => CompanyActions::run($b, new VlozRadek('assistant_cues', $row(['company_id' => $novak->company->id]))))->toThrow(QueryException::class)
+        ->and(fn () => CompanyActions::run($b, new VlozRadek('assistant_cues', $row(['company_id' => $b->id, 'status' => 'merged', 'merged_into' => $cue->id]))))->toThrow(QueryException::class);
+
+    $events = CompanyActions::events($novak->company, 'assistant.cue_recorded');
+    expect($events)->toHaveCount(1)
+        ->and($events[0]['aggregate_id'])->toBe($cue->id)
+        ->and($events[0]['payload'])->toEqual(['target_type' => 'room', 'target_id' => $cue->subject_id, 'kind' => 'event'])
+        ->and(ForbiddenFields::in(new CueRecorded))->toBe([]);
+});
+
+it('tentýž zdroj je v jiné firmě jiný podnět: UNIQUE platí v rámci firmy', function () {
+    [$a, $b] = Firmy::dve();
+    $source = (string) Str::uuid7();
+    $cue = new RecordCue('room', (string) Str::uuid7(), 'event', $source, '2026-11-09T09:00:00Z', '2026-11-09');
+
+    expect(CompanyActions::run($a, $cue)->data['created'])->toBeTrue()
+        ->and(CompanyActions::run($b, $cue)->data['created'])->toBeTrue()
+        ->and(CompanyActions::run($a, $cue)->data['created'])->toBeFalse()
+        ->and(cuesOf($a))->toHaveCount(1)
+        ->and(cuesOf($b))->toHaveCount(1);
+});
+
+it('podnět drží čas vzniku i splatnost s mikrosekundami', function () {
+    $a = Firmy::vytvor('Hájek podlahy');
+    Outbound::at('2026-11-09 10:00:00.123456');
+    CompanyActions::run($a, new RecordCue('room', (string) Str::uuid7(), 'event', (string) Str::uuid7(), '2026-11-09T09:00:00.654321Z', '2026-11-09'));
+    Outbound::resetClock();
+
+    $micros = fn (string $column) => (int) CompanyContext::run($a->id, fn () => DB::table('assistant_cues')->selectRaw("extract(microseconds from {$column})::int % 1000000 as micros")->value('micros'));
+
+    expect($micros('created_at'))->toBe(123456)
+        ->and($micros('updated_at'))->toBe(123456)
+        ->and($micros('due_at'))->toBe(654321);
+});
+
+it('job watcher nad místností doběhne: kostra tah nezačne, nezavolá model a nic nepošle', function () {
+    $a = Firmy::vytvor('Hájek podlahy');
+    $room = (string) Rooms::sms($a, '+420777123456')->roomId;
+    FakeModel::swap([]);
+
+    (new RunAssistantTurn($a->id, 'room', $room, AssistantMode::Watcher))->handle(app(AssistantTurns::class));
+
+    expect(CompanyContext::run($a->id, fn () => DB::table('assistant_turns')->where('mode', 'watcher')->count()))->toBe(0)
+        ->and(Outbound::outgoing($a, $room))->toBe([]);
+    Queue::assertNothingPushed();
+});
+
+it('režim watcher je v registru jako kostra: bez zdrojů a se stropem volání', function () {
+    $mode = app(TurnModes::class)->of(AssistantMode::Watcher);
+
+    expect($mode->sources())->toBe([])
+        ->and($mode->toolCallLimit())->toBe(4)
+        ->and($mode->parallelToolCalls())->toBeFalse();
+});

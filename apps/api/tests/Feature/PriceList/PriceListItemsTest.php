@@ -22,8 +22,8 @@ use Tests\Support\Proposals\AcceptSignatures;
 /*
  * Ceník (#25) přes šev akcí: položka je nepotvrzená, dokud ji řemeslník nepotvrdí, změna ceny je
  * nová hodnota s původem a stará zůstává v logu. Potvrzení a změna ceny jsou změna ceníku: bez
- * podpisu zařízení neprojdou. Podpis je tady falešný, skutečné ověření má #275. Kdo smí: kdokoli
- * ve firmě (zakladatel k #25), uživatel mimo firmu ne.
+ * podpisu zařízení neprojdou. Podpis je tady falešný, skutečný klíč ověřuje
+ * `PriceListDeviceSignatureTest`. Kdo smí: kdokoli ve firmě (zakladatel k #25), uživatel mimo firmu ne.
  */
 
 beforeEach(fn () => PriceList::acceptSignatures());

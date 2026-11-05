@@ -21,7 +21,6 @@ use App\Support\Json\CanonicalJson;
  * ceny. Podpis se váže na verzi, kterou řemeslník viděl, takže platí jen pro tu cenu. Sazba se
  * kontroluje znovu: firma se od přidání mohla stát plátcem.
  *
- * TODO(#275): dokud není ověření podpisu, `RejectAllSignatures` všechno odmítne.
  * TODO(#58): po povolení oblasti nerozhodnuto, proto bez `GrantReplacesSignature`.
  */
 final readonly class ConfirmPriceListItem implements ConcernsNoCustomer, CustomerNever, ExpectsVersion, RequiresSignature

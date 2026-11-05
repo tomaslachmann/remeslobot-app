@@ -1,16 +1,12 @@
 <?php
 
-use App\Domain\Actions\Actor;
 use App\Domain\Actions\Outcome;
 use App\Domain\Events\EventConsumers;
-use App\Domain\PriceList\Actions\ChangePriceListItemPrice;
 use App\Domain\PriceList\PriceListItem;
 use App\Domain\PriceList\PriceListItemOrigin;
-use App\Domain\Proposals\Commands\ApprovedCommand;
 use App\Domain\Proposals\DeviceSignature;
 use App\Domain\Proposals\ProposalSignature;
 use App\Domain\Proposals\SettlementOutcome;
-use App\Domain\Proposals\Subjects\SubjectRef;
 use Illuminate\Support\Str;
 use Tests\Support\CistaDatabaze;
 use Tests\Support\CompanyActions;
@@ -73,30 +69,6 @@ it('uživatel mimo firmu cenu přes návrh nezmění', function () {
 
     expect(PriceList::load($a, $id)->unit_price)->toBe(35000)
         ->and(Proposals::load($a, $approval)->outcome)->toBe(SettlementOutcome::Failed);
-});
-
-it('souhlas s návrhem nejde přenést na jinou položku ani cenu', function () {
-    [$a] = Firmy::dve();
-    $id = PriceList::confirmedItem($a);
-    $other = PriceList::confirmedItem($a, 'Stěrka', 18000);
-    $approval = Proposals::approval($a, Proposals::room($a), changePriceCommand($id));
-    $hash = Proposals::load($a, $approval)->payload_hash;
-    $approved = ProposalSignature::message($a->id, $approval, $hash, ['decision' => 'approve']);
-    $actor = Actor::tradesman($a->id, PriceList::member($a));
-    AcceptSignatures::$messages = [];
-
-    // Falešný verifikátor pustí každý podpis `valid`, proto se porovnává zpráva, kterou by ověřil
-    // skutečný: akce mimo návrh podepisuje svůj obsah, ne souhlas s návrhem.
-    PriceList::changePrice($a, $other, 1, actor: $actor);
-    PriceList::changePrice($a, $id, 1, actor: $actor);
-
-    $command = new ApprovedCommand($a->id, $actor->id, $approval, $hash, new SubjectRef('room', (string) Str::uuid7()), changePriceCommand($id)['input'], ['decision' => 'approve'], 'klic');
-    $fromProposal = ChangePriceListItemPrice::fromApproved($command);
-
-    expect(AcceptSignatures::$messages)->toHaveCount(2)
-        ->and(AcceptSignatures::$messages)->not->toContain($approved)
-        ->and($fromProposal->signedMessage($actor))->toBe($approved)
-        ->and($fromProposal)->itemId->toBe($id)->unitPrice->toBe(38000)->expectedVersion->toBe(2);
 });
 
 it('souhlas bez podpisu cenu nezmění', function () {

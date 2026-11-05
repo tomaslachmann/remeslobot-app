@@ -26,7 +26,6 @@ use App\Support\Json\CanonicalJson;
  *
  * TODO(#99): co s blokem, který počítal starou cenou. Jiné dopady na rozpracované nabídky
  * a doklady zakladatel nerozhodl, akce na ně nesahá.
- * TODO(#275): dokud není ověření podpisu, `RejectAllSignatures` všechno odmítne.
  * TODO(#58): po povolení oblasti nerozhodnuto, proto bez `GrantReplacesSignature`.
  */
 final readonly class ChangePriceListItemPrice implements ConcernsNoCustomer, CustomerNever, ExpectsVersion, RequiresSignature

@@ -18,7 +18,8 @@ use Tests\Support\Proposals\AcceptSignatures;
 
 /**
  * Harness pro testy ceníku: přidání, podepsané potvrzení a změna ceny za člena firmy. Podpis je
- * falešný ({@see AcceptSignatures}), platný je jen {@see self::SIGNED}.
+ * falešný ({@see AcceptSignatures}), platný je jen {@see self::SIGNED}; akce z kontextu podpis nečtou,
+ * takže jim nevadí, že ho dostanou jen po ověření. Skutečný klíč má `PriceListDeviceSignatureTest`.
  */
 final class PriceList
 {

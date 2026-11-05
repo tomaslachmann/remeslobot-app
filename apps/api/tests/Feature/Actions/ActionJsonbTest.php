@@ -1,0 +1,102 @@
+<?php
+
+use App\Domain\Actions\Action;
+use App\Domain\Actions\ActionContext;
+use App\Domain\Actions\Actions;
+use App\Domain\Actions\Actor;
+use App\Domain\Actions\Outcome;
+use App\Domain\Actions\Rejection;
+use App\Domain\Actions\Risk\Free\Free;
+use App\Domain\Actions\UserAction;
+use App\Domain\Company\Actions\RenameCompany;
+use App\Domain\Company\Company;
+use App\Domain\Company\Events\CompanyRenamed;
+use App\Support\Tenancy\CompanyContext;
+use App\Support\Tenancy\UserContext;
+use Illuminate\Support\Facades\DB;
+use Tests\Support\Firmy;
+use Tests\Support\PriceList;
+
+it('odmítne nulový znak ve vstupu položky ceníku bez jakéhokoli zápisu', function () {
+    $company = Firmy::vytvor('Hájek');
+    PriceList::member($company);
+    $counts = fn () => CompanyContext::run($company->id, fn () => [
+        DB::table('price_list_items')->count(),
+        DB::table('action_invocations')->count(),
+        DB::table('domain_events')->count(),
+    ]);
+    $before = $counts();
+
+    $result = PriceList::add($company, "Pokládka\0vinylu");
+
+    expect($result->outcome)->toBe(Outcome::Rejected)
+        ->and($result->rejectionCode('fallback'))->toBe('invalid_input')
+        ->and($result->invocationId)->toBeNull()
+        ->and($counts())->toBe($before);
+});
+
+it('odmítne NUL ve vnořeném klíči vstupu uživatelské akce', function () {
+    $user = Firmy::user();
+    $count = fn () => UserContext::run($user->id, fn () => DB::table('user_action_invocations')->count());
+    $before = $count();
+    $action = new class(['nested' => ["klíč\0" => 'hodnota']]) implements UserAction
+    {
+        public function __construct(public array $input) {}
+
+        public function handle(ActionContext $context): array
+        {
+            throw new LogicException('Vstup s NUL se nesmí provést.');
+        }
+    };
+
+    $result = app(Actions::class)->run(Actor::user($user->id), $action);
+
+    expect($result->outcome)->toBe(Outcome::Rejected)
+        ->and($count())->toBe($before);
+});
+
+it('vrátí zpět stav, události i záznam příkazu, když NUL vznikne až při provádění', function (bool $inEvent) {
+    $company = Firmy::vytvor('Hájek');
+    $state = fn () => CompanyContext::run($company->id, fn () => [
+        Company::current()->name,
+        DB::table('action_invocations')->count(),
+        DB::table('domain_events')->count(),
+    ]);
+    $before = $state();
+    $action = new class($inEvent) implements Action, Free
+    {
+        public function __construct(public bool $inEvent) {}
+
+        public function handle(ActionContext $context): array
+        {
+            Company::current()->update(['name' => 'Jiné jméno']);
+            $context->record(CompanyRenamed::class, $context->companyId(), ['version' => 2]);
+            if ($this->inEvent) {
+                $context->record(CompanyRenamed::class, $context->companyId(), ["ver\0sion" => 2]);
+            }
+
+            return ['nested' => ["lomítko\\\0"]];
+        }
+    };
+
+    $result = app(Actions::class)->run(Actor::system($company->id), $action);
+
+    expect($result->outcome)->toBe(Outcome::Rejected)
+        ->and($result->invocationId)->toBeNull()
+        ->and($state())->toBe($before);
+})->with(['payload události' => true, 'výsledek příkazu' => false]);
+
+it('při porovnání vstupu odmítne NUL a doslovný zápis u0000 se zpětným lomítkem přehraje', function () {
+    $company = Firmy::vytvor('Hájek');
+    $actor = Actor::system($company->id);
+    $actions = app(Actions::class);
+    $command = new RenameCompany('Hájek \u0000', 1);
+    $original = $actions->run($actor, $command, 'rename');
+
+    expect($original->outcome)->toBe(Outcome::Ok)
+        ->and($actions->run($actor, $command, 'rename')->replayed)->toBeTrue()
+        ->and(fn () => $actions->completedWith($actor, RenameCompany::class, 'rename', ['name' => "Hájek\0"]))
+        ->toThrow(Rejection::class, 'nulový znak')
+        ->and($actions->completedWith($actor, RenameCompany::class, 'rename', ['name' => $command->name])?->invocationId)
+        ->toBe($original->invocationId);
+});

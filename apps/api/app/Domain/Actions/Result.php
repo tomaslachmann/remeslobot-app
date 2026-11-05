@@ -7,11 +7,12 @@ use LogicException;
 final readonly class Result
 {
     /**
+     * @param  string|null  $invocationId  null, když odmítnutí nemá záznam příkazu
      * @param  array<string, mixed>  $data
      */
     public function __construct(
         public Outcome $outcome,
-        public string $invocationId,
+        public ?string $invocationId,
         public array $data = [],
         public ?string $reason = null,
         public bool $replayed = false,

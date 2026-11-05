@@ -2,6 +2,7 @@
 
 namespace App\Domain\Events;
 
+use App\Support\Database\Jsonb;
 use App\Support\Tenancy\CompanyContext;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Str;
@@ -32,6 +33,7 @@ final class EventLog
     public function append(EventCause $cause, string $type, string $aggregateId, array $payload = []): string
     {
         $eventType = $this->types->get($type);
+        $json = Jsonb::encode((object) $payload);
         $this->types->assertPayload($eventType, $payload);
         $id = (string) Str::uuid7();
 
@@ -45,7 +47,7 @@ final class EventLog
             'actor_kind' => $cause->actorKind,
             'actor_id' => $cause->actorId,
             'causation_id' => $cause->invocationId,
-            'payload' => json_encode((object) $payload, JSON_THROW_ON_ERROR),
+            'payload' => $json,
         ];
 
         DB::table(self::TABLE)->insert([...$row, ...$this->links($eventType, $aggregateId, $payload, $row)]);

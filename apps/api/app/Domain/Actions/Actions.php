@@ -7,6 +7,7 @@ use App\Domain\Actions\Internal\Owner;
 use App\Domain\Actions\Internal\WriteGuard;
 use App\Domain\Actions\Risk\RiskPolicy;
 use App\Domain\Events\EventLog;
+use App\Support\Database\NulInJsonb;
 use App\Support\Database\Transaction;
 use App\Support\Tenancy\CompanyContext;
 use App\Support\Tenancy\UserContext;
@@ -23,6 +24,10 @@ use Throwable;
  */
 final class Actions
 {
+    private const string NUL_CODE = 'invalid_input';
+
+    private const string NUL_REASON = 'Text obsahuje nepovolený nulový znak (NUL).';
+
     /**
      * @param  iterable<HardLimit>  $hardLimits
      */
@@ -59,7 +64,12 @@ final class Actions
             return $result;
         };
 
-        return $this->asOwner($actor, $run);
+        try {
+            return $this->asOwner($actor, $run);
+        } catch (NulInJsonb) {
+            // Až po rollbacku transakce akce, aby se vrátily i zápisy před výsledkem nebo událostí.
+            return new Result(Outcome::Rejected, null, ['code' => self::NUL_CODE], self::NUL_REASON);
+        }
     }
 
     /**
@@ -90,11 +100,15 @@ final class Actions
      * @param  class-string<Action>  $type
      * @param  array<string, mixed>  $input
      *
-     * @throws IdempotencyKeyConflict
+     * @throws IdempotencyKeyConflict|Rejection
      */
     public function completedWith(Actor $actor, string $type, string $idempotencyKey, array $input): ?Result
     {
-        return $this->asOwner($actor, fn () => InvocationLog::completedWith($actor, $type, $idempotencyKey, $input));
+        try {
+            return $this->asOwner($actor, fn () => InvocationLog::completedWith($actor, $type, $idempotencyKey, $input));
+        } catch (NulInJsonb) {
+            throw new Rejection(self::NUL_CODE, self::NUL_REASON);
+        }
     }
 
     /**

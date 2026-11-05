@@ -7,6 +7,7 @@ use App\Domain\Actions\Actor;
 use App\Domain\Actions\IdempotencyKeyConflict;
 use App\Domain\Actions\Outcome;
 use App\Domain\Actions\Result;
+use App\Support\Database\Jsonb;
 use App\Support\Database\TransactionLock;
 use Illuminate\Database\UniqueConstraintViolationException;
 use Illuminate\Support\Facades\DB;
@@ -17,7 +18,7 @@ use RuntimeException;
 use stdClass;
 
 /**
- * Záznam každého příkazu poslaného do `Actions::run`, i odmítnutého (ADR 0038).
+ * Záznam příkazů poslaných do `Actions::run`, včetně běžných odmítnutí (ADR 0038).
  *
  * Idempotence: úspěch i konflikt verze jsou konečné a se stejným klíčem se vrátí
  * znovu bez provedení (po konfliktu pošli příkaz s aktuální verzí a novým klíčem).
@@ -94,7 +95,7 @@ final class InvocationLog
     /** Vstup příkazu, jak se ukládá do záznamu a porovnává při opakování: veřejné vlastnosti akce jako JSON. */
     public static function input(Action $action): string
     {
-        return json_encode(get_object_vars($action), JSON_THROW_ON_ERROR);
+        return Jsonb::encode(get_object_vars($action));
     }
 
     /**
@@ -104,7 +105,7 @@ final class InvocationLog
     {
         $owner = Owner::of($actor);
 
-        $json = json_encode($data, JSON_THROW_ON_ERROR);
+        $json = Jsonb::encode($data);
 
         $row = DB::selectOne(
             'update '.$owner->invocationTable.' set outcome = ?, result = ?, reason = ?, updated_at = ? where id = ? and '.$owner->column.' = ? and outcome = ? returning result',
@@ -162,12 +163,13 @@ final class InvocationLog
      */
     public static function completedWith(Actor $actor, string $type, string $idempotencyKey, array $input): ?Result
     {
+        $json = Jsonb::encode($input);
         $row = self::active($actor, $idempotencyKey);
         if ($row === null || ! in_array($row->outcome, [Outcome::Ok->value, Outcome::Conflict->value], true)) {
             return null;
         }
         $sameCommand = self::sameTypeAndActor($row, $type, $actor)
-            && DB::scalar('select ?::jsonb @> ?::jsonb', [$row->input, json_encode($input, JSON_THROW_ON_ERROR)]) === true;
+            && DB::scalar('select ?::jsonb @> ?::jsonb', [$row->input, $json]) === true;
 
         return $sameCommand ? self::resume($row) : throw new IdempotencyKeyConflict('Idempotenční klíč už patří jinému příkazu.');
     }

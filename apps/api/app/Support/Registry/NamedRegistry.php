@@ -35,8 +35,8 @@ abstract class NamedRegistry
         foreach ($items as $item) {
             $typed[] = $item instanceof $type ? $item : throw new LogicException(sprintf('%s %s neimplementuje %s.', $this->kind(), get_debug_type($item), $type));
 
-            if (preg_match('/'.Named::PATTERN.'/', $item->name()) !== 1) {
-                throw new LogicException(sprintf('%s %s má jméno „%s“ mimo tvar %s.', $this->kind(), get_debug_type($item), $item->name(), Named::PATTERN));
+            if (preg_match('/'.$this->namePattern().'/', $item->name()) !== 1) {
+                throw new LogicException(sprintf('%s %s má jméno „%s“ mimo tvar %s.', $this->kind(), get_debug_type($item), $item->name(), $this->namePattern()));
             }
         }
 
@@ -69,6 +69,15 @@ abstract class NamedRegistry
      * @return class-string<T>
      */
     abstract protected function type(): string;
+
+    /**
+     * Tvar jména varianty. Jiný tvar než {@see Named::PATTERN} má jen registr, jehož jména
+     * předepisuje rozhodnutí; sdílený tvar nerozšiřovat, je z něj CHECK sloupců v migracích.
+     */
+    protected function namePattern(): string
+    {
+        return Named::PATTERN;
+    }
 
     /**
      * @return T|null

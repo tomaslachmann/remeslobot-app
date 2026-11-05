@@ -1,0 +1,58 @@
+{
+  "case": "dobropis",
+  "note": "−1 h × 650 Kč, neplátce: celkem −650,00 Kč.",
+  "input": {
+    "price_basis": "net",
+    "taxable_date": "2026-11-05",
+    "issue_date": "2026-11-05",
+    "payment_method": "cashless",
+    "rates": [
+      {
+        "code": "standard",
+        "rate_bp": 2100,
+        "valid_from": "2013-01-01",
+        "valid_until": null
+      },
+      {
+        "code": "reduced",
+        "rate_bp": 1200,
+        "valid_from": "2024-01-01",
+        "valid_until": null
+      }
+    ],
+    "lines": [
+      {
+        "description": "Oprava: hodina práce navíc",
+        "quantity": "-1.000",
+        "unit": "hour",
+        "unit_price": 65000,
+        "vat_mode": "non_payer",
+        "vat_code": null
+      }
+    ]
+  },
+  "expected": {
+    "lines": [
+      {
+        "amount": -65000,
+        "vat_rate_bp": 0
+      }
+    ],
+    "recap": [
+      {
+        "vat_mode": "non_payer",
+        "vat_code": null,
+        "vat_rate_bp": 0,
+        "base": -65000,
+        "vat": 0,
+        "total": -65000
+      }
+    ],
+    "base": -65000,
+    "vat": 0,
+    "total": -65000,
+    "cash_rounding": 0,
+    "payable": -65000,
+    "notices": []
+  }
+}

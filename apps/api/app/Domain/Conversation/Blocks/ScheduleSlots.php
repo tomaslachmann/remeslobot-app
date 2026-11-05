@@ -46,8 +46,9 @@ final class ScheduleSlots
      */
     public static function withCustomerShort(array $properties): string
     {
-        $schema = StrictSchema::object(array_map(fn (string $property) => json_decode($property, flags: JSON_THROW_ON_ERROR), $properties));
-        $schema['properties']['customer_short'] = ['type' => 'string'];
+        /** @var object{properties: \stdClass} $schema */
+        $schema = json_decode(StrictSchema::objectJson($properties), flags: JSON_THROW_ON_ERROR);
+        $schema->properties->customer_short = (object) ['type' => 'string'];
 
         return json_encode($schema, StrictSchema::JSON_FLAGS);
     }

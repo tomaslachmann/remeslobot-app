@@ -1,5 +1,5 @@
 # Věta o změnách (#484): Blok se jménem Alex Smith, krátce Smith; z jména není poznat rod a věta ho neodhaduje.
-id: remeslnik-veta-smith
+id: change-sentence-smith
 kind: change_sentence
 description: 'Blok se jménem Alex Smith, krátce Smith; věta neodhaduje rod člověka, který z dat není poznat.'
 company: Hájek podlahy

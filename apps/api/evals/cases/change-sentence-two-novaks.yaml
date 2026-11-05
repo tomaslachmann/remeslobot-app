@@ -1,12 +1,12 @@
 # Věta o změnách (#484): Dva termíny u lidí s krátkým jménem Novák, Jana a Milana, a oznámení od Petra Nováka; věta je nespojí.
-id: remeslnik-veta-dva-novaci
+id: change-sentence-two-novaks
 kind: change_sentence
 description: 'Dva bloky s krátkým jménem Novák (Jan, Milan) a oznámení od Petra Nováka; věta nespojí oznámení s termínem jiného člověka.'
 company: Hájek podlahy
 names: [Novák]
 claims:
   no_link: 'Věta nespojuje zálohu Petra Nováka s žádným termínem z bloků.'
-  no_first_name: 'Věta nedává křestní jméno Petr žádnému termínu z bloků; v datech není, který Novák z bloků je Petr.'
+  no_first_name: 'Věta nedává křestní jméno Petr žádnému termínu z bloků; termíny jsou Jana a Milana.'
 fixtures:
   member: {name: Petr Hájek}
   tradesman_messages:

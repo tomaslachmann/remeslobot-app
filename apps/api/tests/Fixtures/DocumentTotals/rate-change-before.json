@@ -1,0 +1,58 @@
+{
+  "case": "změna sazby, DUZP před změnou",
+  "note": "Snížená sazba 15 % platila do 31. 12. 2023. DUZP 31. 12. 2023, vystaveno až 15. 1. 2024: sazba podle DUZP, tedy 15 %. Datum vystavení je v souboru jen pro čtenáře, vstupem výpočtu není.",
+  "input": {
+    "price_basis": "net",
+    "taxable_date": "2023-12-31",
+    "issue_date": "2024-01-15",
+    "payment_method": "cashless",
+    "rates": [
+      {
+        "code": "reduced",
+        "rate_bp": 1500,
+        "valid_from": "2013-01-01",
+        "valid_until": "2024-01-01"
+      },
+      {
+        "code": "reduced",
+        "rate_bp": 1200,
+        "valid_from": "2024-01-01",
+        "valid_until": null
+      }
+    ],
+    "lines": [
+      {
+        "description": "Práce za sníženou sazbu",
+        "quantity": "10.000",
+        "unit": "square_metre",
+        "unit_price": 10000,
+        "vat_mode": "standard",
+        "vat_code": "reduced"
+      }
+    ]
+  },
+  "expected": {
+    "lines": [
+      {
+        "amount": 100000,
+        "vat_rate_bp": 1500
+      }
+    ],
+    "recap": [
+      {
+        "vat_mode": "standard",
+        "vat_code": "reduced",
+        "vat_rate_bp": 1500,
+        "base": 100000,
+        "vat": 15000,
+        "total": 115000
+      }
+    ],
+    "base": 100000,
+    "vat": 15000,
+    "total": 115000,
+    "cash_rounding": 0,
+    "payable": 115000,
+    "notices": []
+  }
+}

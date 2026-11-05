@@ -4,7 +4,6 @@ namespace Tests\Support\Evals;
 
 use Closure;
 use Illuminate\Support\Facades\DB;
-use Tests\Support\Evals\TestDirectories;
 
 /**
  * Společná příprava testů `evals:run`: vlastní složka reportů a testovací databáze jako

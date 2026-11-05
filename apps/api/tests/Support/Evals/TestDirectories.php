@@ -11,7 +11,7 @@ final class TestDirectories
     public static function unique(string $prefix): string
     {
         return storage_path(
-            'framework/testing/' . $prefix . '-' . Str::uuid7()
+            'framework/testing/'.$prefix.'-'.Str::uuid7()
         );
     }
 }

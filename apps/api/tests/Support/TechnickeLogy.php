@@ -9,7 +9,7 @@ namespace Tests\Support;
  */
 final class TechnickeLogy
 {
-    public const array TABULKY = ['model_calls', 'assistant_turns', 'assistant_turn_steps'];
+    public const array TABULKY = ['model_calls', 'company_spend_days', 'assistant_turns', 'assistant_turn_steps'];
 
     /**
      * Technické logy se stavem, který aplikace v kontextu firmy mění (`CompanyTable::enableUpdatableLogRls`),
@@ -18,6 +18,7 @@ final class TechnickeLogy
      * @var array<string, list<string>>
      */
     public const array MENITELNE = [
+        'company_spend_days' => ['cost_microusd', 'estimated_calls', 'recovered_call_ids', 'unknown_usage_calls'],
         'assistant_turns' => ['attempts', 'cost_microusd', 'error', 'input_tokens', 'model', 'output_tokens', 'state', 'updated_at'],
     ];
 }

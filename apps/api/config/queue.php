@@ -1,5 +1,7 @@
 <?php
 
+use App\Support\Tenancy\Connections;
+
 /*
  * Workery aplikace (#118): každá fronta má vlastní proces `php artisan workers:run {fronta}`
  * (služba `worker-{fronta}` v docker-compose), aby dlouhý tah parťáka nezdržel Hlídač ani push.
@@ -23,6 +25,17 @@ $workers = [
  * Laravelu: timeout aspoň o několik sekund kratší než retry_after).
  */
 $reserve = 30;
+
+$database = [
+    'driver' => 'database',
+    // Ne `jobs`: tak se jmenuje tabulka zakázek (CONTEXT: Zakázka, kód Job).
+    'table' => env('DB_QUEUE_TABLE', 'queue_jobs'),
+    'queue' => env('DB_QUEUE', 'default'),
+    // Odvozené z workerů výš; job, který vlastním timeoutem přesáhne, odmítne test (QueueWorkers).
+    // Po pádu workeru se rozpracovaný job spustí znovu až po této době.
+    'retry_after' => max(array_column($workers, 'timeout')) + $reserve,
+    'after_commit' => false,
+];
 
 return [
 
@@ -60,18 +73,18 @@ return [
         ],
 
         'database' => [
-            'driver' => 'database',
+            ...$database,
             // Probouzení workerů (#357) počítá s výchozím spojením a tabulkou `queue_jobs`: `Wakeup`
             // poslouchá na výchozím spojení a trigger `notify_insert` visí jen na `queue_jobs`.
             // Jiné DB_QUEUE_CONNECTION nebo DB_QUEUE_TABLE probouzení tiše vypne a zbude polling.
             'connection' => env('DB_QUEUE_CONNECTION'),
-            // Ne `jobs`: tak se jmenuje tabulka zakázek (CONTEXT: Zakázka, kód Job).
-            'table' => env('DB_QUEUE_TABLE', 'queue_jobs'),
-            'queue' => env('DB_QUEUE', 'default'),
-            // Odvozené z workerů níž; job, který vlastním timeoutem přesáhne, odmítne test (QueueWorkers).
-            // Po pádu workeru se rozpracovaný job spustí znovu až po této době.
-            'retry_after' => max(array_column($workers, 'timeout')) + $reserve,
-            'after_commit' => false,
+        ],
+
+        // Tatáž tabulka a workery, jen se zařazuje spojením logu: job přežije rollback volajícího
+        // (dopsání útraty, `RecoverCompanySpend`). Zpracovává ho worker spojení `database`.
+        'database_log' => [
+            ...$database,
+            'connection' => Connections::LOG,
         ],
 
         'beanstalkd' => [

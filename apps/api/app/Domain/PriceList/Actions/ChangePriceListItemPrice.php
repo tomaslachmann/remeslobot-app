@@ -7,13 +7,13 @@ use App\Domain\Actions\Actor;
 use App\Domain\Actions\AggregateVersion;
 use App\Domain\Actions\Ceiling\ConcernsNoCustomer;
 use App\Domain\Actions\ExpectsVersion;
-use App\Domain\Actions\LockedAggregate;
 use App\Domain\Actions\Rejection;
 use App\Domain\Actions\RequiresSignature;
 use App\Domain\Actions\Risk\CustomerNever\CustomerNever;
 use App\Domain\PriceList\Events\PriceListItemPriceChanged;
 use App\Domain\PriceList\PriceListItem;
 use App\Domain\PriceList\PriceListItemOrigin;
+use App\Domain\Proposals\Commands\ApprovedCommand;
 use App\Support\Json\CanonicalJson;
 
 /**
@@ -21,8 +21,8 @@ use App\Support\Json\CanonicalJson;
  * tím potvrzená nebude. Řečenou cenu tahle akce sama nikdy nepřepíše: z diktátu sem vede jen
  * návrh „Změň ceník“, který řemeslník potvrdí podpisem (#107, příkaz `change_price_list_item_price`).
  *
- * Podepisuje se vlastní obsah akce. Akce ze schváleného návrhu nese zprávu, kterou zařízení
- * podepsalo při souhlasu (`$approvedMessage`, obsah je v otisku návrhu).
+ * Podepisuje se vlastní obsah akce. Akce ze schváleného návrhu ({@see self::fromApproved()}) nese
+ * zprávu, kterou zařízení podepsalo při souhlasu; zvenku ji jinak předat nejde.
  *
  * TODO(#99): co s blokem, který počítal starou cenou. Jiné dopady na rozpracované nabídky
  * a doklady zakladatel nerozhodl, akce na ně nesahá.
@@ -31,23 +31,37 @@ use App\Support\Json\CanonicalJson;
  */
 final readonly class ChangePriceListItemPrice implements ConcernsNoCustomer, CustomerNever, ExpectsVersion, RequiresSignature
 {
-    public function __construct(
+    private function __construct(
         public string $itemId,
         public int $expectedVersion,
         public int $unitPrice,
         public PriceListItemOrigin $origin,
-        public ?string $approvedMessage = null,
+        private ?string $approvedMessage = null,
     ) {}
+
+    /** Přímá změna: zařízení podepisuje obsah akce. */
+    public static function direct(string $itemId, int $expectedVersion, int $unitPrice, PriceListItemOrigin $origin): self
+    {
+        return new self($itemId, $expectedVersion, $unitPrice, $origin);
+    }
+
+    /**
+     * Změna ze schváleného návrhu: vstup i podepsaná zpráva jsou z téhož návrhu, takže souhlas
+     * nejde přenést na jinou položku ani cenu. Vstup ověřil modul příkazu při vzniku návrhu.
+     */
+    public static function fromApproved(ApprovedCommand $command): self
+    {
+        /** @var array{item_id: string, expected_version: int, unit_price: int, origin: string} $input */
+        $input = $command->input;
+
+        return new self($input['item_id'], $input['expected_version'], $input['unit_price'], PriceListItemOrigin::from($input['origin']), $command->signedMessage());
+    }
 
     /** @throws Rejection */
     public function handle(ActionContext $context): array
     {
-        $item = LockedAggregate::find(PriceListItem::class, $this->itemId);
-        AggregateVersion::expect($item, $this->expectedVersion);
-        PriceListItem::assertPrice($this->unitPrice);
-        if ($item->unit_price === $this->unitPrice) {
-            throw new Rejection('price_unchanged', 'Tuhle cenu položka už má.');
-        }
+        $item = PriceListItem::lockForChange($context, $this->itemId, $this->expectedVersion);
+        $item->assertPriceChange($this->unitPrice);
 
         $payload = [
             'unit_price' => $this->unitPrice,

@@ -8,7 +8,8 @@ use Tests\Support\PriceList;
 
 /*
  * Kontext okna diktátu (#25, TODO z #268): potvrzené položky s `item_id`, jednotkou a cenou. Jen
- * na jejich id smí hodnota od modelu odkazovat; nepotvrzená položka v kontextu není.
+ * na jejich id smí hodnota od modelu odkazovat; nepotvrzená položka v kontextu není. Bez stropu:
+ * zakladatel „neco orezavat mi neprijde dobre“, hledání pro velké firmy řeší #527.
  */
 
 beforeEach(fn () => PriceList::acceptSignatures());
@@ -44,27 +45,38 @@ it('firma v kontextu nevidí ceník jiné firmy', function () {
         ->and($known->has($other))->toBeFalse();
 });
 
-it('do kontextu jde nejvýš limit položek, naposledy změněné napřed', function () {
+it('u velké firmy se nic neusekne: celý potvrzený ceník a všichni lidé, naposledy změnění napřed', function () {
     $a = Firmy::vytvor('Hájek podlahy');
-    $rows = array_map(fn (int $i) => [
+    $items = array_map(fn (int $i) => [
         'id' => (string) Str::uuid7(),
         'company_id' => $a->id,
         'name' => "Položka {$i}",
         'unit' => 'piece',
         'unit_price' => 100 + $i,
         'currency' => 'CZK',
-        'price_basis' => 'net',
         'state' => 'confirmed',
         'origin' => 'manual',
         'created_at' => now(),
         'updated_at' => now()->addMinutes($i),
-    ], range(1, DictationContext::PRICE_LIST_ITEMS + 1));
-    PriceList::run($a, new VlozRadek('price_list_items', $rows));
+    ], range(1, 309));
+    $people = array_map(fn (int $i) => [
+        'id' => (string) Str::uuid7(),
+        'company_id' => $a->id,
+        'kind' => 'individual',
+        'display_name' => "Člověk {$i}",
+        'created_at' => now(),
+        'updated_at' => now()->addMinutes($i),
+    ], range(1, 206));
+    PriceList::run($a, new VlozRadek('price_list_items', $items));
+    PriceList::run($a, new VlozRadek('persons', $people));
 
     [$prompt, $known] = app(DictationContext::class)->of($a->id);
-    $items = dictationContextJson($prompt)['price_list'];
+    $context = dictationContextJson($prompt);
 
-    expect($items)->toHaveCount(DictationContext::PRICE_LIST_ITEMS)
-        ->and($items[0]['name'])->toBe('Položka '.(DictationContext::PRICE_LIST_ITEMS + 1))
-        ->and($known->has($rows[0]['id']))->toBeFalse();
+    expect($context['price_list'])->toHaveCount(309)
+        ->and($context['people'])->toHaveCount(206)
+        ->and($context['price_list'][0]['name'])->toBe('Položka 309')
+        ->and($context['people'][0]['name'])->toBe('Člověk 206')
+        ->and($known->has($items[0]['id']))->toBeTrue()
+        ->and($known->has($people[0]['id']))->toBeTrue();
 });

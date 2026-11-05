@@ -17,29 +17,26 @@ use Tests\Support\Actions\RunStatement;
 use Tests\Support\CompanyActions;
 use Tests\Support\Firmy;
 use Tests\Support\PriceList;
-use Tests\Support\Proposals;
 use Tests\Support\Proposals\AcceptSignatures;
 
 /*
- * Ceník (#25) přes šev akcí: položka z diktátu je nepotvrzená, dokud ji řemeslník nepotvrdí,
- * změna ceny je nová hodnota s původem a stará zůstává v logu. Potvrzení a změna ceny jsou změna
- * ceníku: bez podpisu zařízení neprojdou. Podpis je tady falešný, skutečné ověření má #275.
+ * Ceník (#25) přes šev akcí: položka je nepotvrzená, dokud ji řemeslník nepotvrdí, změna ceny je
+ * nová hodnota s původem a stará zůstává v logu. Potvrzení a změna ceny jsou změna ceníku: bez
+ * podpisu zařízení neprojdou. Podpis je tady falešný, skutečné ověření má #275. Kdo smí: kdokoli
+ * ve firmě (zakladatel k #25), uživatel mimo firmu ne.
  */
 
 beforeEach(fn () => PriceList::acceptSignatures());
 
-function payerCompany(): Company
+function setVatPayer(Company $company, bool $payer): void
 {
-    $company = Firmy::vytvor('Hájek podlahy');
-    PriceList::run($company, new RunStatement('update companies set vat_payer = true where id = ?', [$company->id]));
-
-    return Firmy::find($company->id);
+    PriceList::run($company, new RunStatement('update companies set vat_payer = ? where id = ?', [$payer ? 'true' : 'false', $company->id]));
 }
 
 it('položka přidaná z diktátu je nepotvrzená, má všechna pole a událost bez názvu', function () {
     $a = Firmy::vytvor('Hájek podlahy');
 
-    $result = PriceList::add($a, '  Pokládka vinylu ', 'square_metre', 35000, 'net');
+    $result = PriceList::add($a, '  Pokládka vinylu ', 'square_metre', 35000);
     $item = PriceList::load($a, $result->data['item_id']);
 
     expect($result->ok())->toBeTrue()
@@ -49,7 +46,6 @@ it('položka přidaná z diktátu je nepotvrzená, má všechna pole a událost 
         ->unit->toBe(Unit::SquareMetre)
         ->unit_price->toBe(35000)
         ->currency->toBe('CZK')
-        ->price_basis->toBe('net')
         ->vat_code->toBeNull()
         ->state->toBe(PriceListItemState::Unconfirmed)
         ->origin->toBe(PriceListItemOrigin::Dictation)
@@ -57,8 +53,16 @@ it('položka přidaná z diktátu je nepotvrzená, má všechna pole a událost 
         ->and(CompanyActions::events($a, 'price_list_item.'))->toEqual([[
             'type' => 'price_list_item.added',
             'aggregate_id' => $item->id,
-            'payload' => ['unit' => 'square_metre', 'unit_price' => 35000, 'price_basis' => 'net', 'vat_code' => null, 'origin' => 'dictation'],
+            'payload' => ['unit' => 'square_metre', 'unit_price' => 35000, 'vat_code' => null, 'origin' => 'dictation'],
         ]]);
+});
+
+it('položka z rozhovoru má původ conversation a je taky nepotvrzená', function () {
+    $a = Firmy::vytvor('Hájek podlahy');
+
+    $item = PriceList::load($a, PriceList::add($a, origin: PriceListItemOrigin::Conversation)->data['item_id']);
+
+    expect($item)->origin->toBe(PriceListItemOrigin::Conversation)->state->toBe(PriceListItemState::Unconfirmed);
 });
 
 it('jednotka mimo seznam nevznikne a řemeslník dostane seznam k upřesnění', function (string $unit) {
@@ -81,24 +85,27 @@ it('neplatný vstup položku nezaloží', function (string $code, array $input) 
         ->and(CompanyActions::count($a, 'price_list_items'))->toBe(0);
 })->with([
     'prázdný název' => ['invalid_name', ['name' => '   ']],
+    'název bez písmene a číslice' => ['invalid_name', ['name' => '— . !']],
     'dlouhý název' => ['invalid_name', ['name' => str_repeat('š', 201)]],
-    'nulová cena' => ['invalid_price', ['price' => 0]],
     'záporná cena' => ['invalid_price', ['price' => -1]],
-    'základ ceny mimo registr' => ['unknown_price_basis', ['basis' => 'brutto']],
+    'cena nad 2^53 − 1' => ['invalid_price', ['price' => PriceListItem::MAX_PRICE + 1]],
     'neplátce se sazbou' => ['vat_code_not_applicable', ['vatCode' => 'standard']],
 ]);
 
-it('nejdelší povolený název projde, základ ceny s DPH taky', function () {
+it('projde cena nula, nejvyšší cena, nejdelší název i název ze samých číslic', function (array $input) {
     $a = Firmy::vytvor('Hájek podlahy');
 
-    $result = PriceList::add($a, str_repeat('š', 200), basis: 'gross');
-
-    expect($result->ok())->toBeTrue()
-        ->and(PriceList::load($a, $result->data['item_id'])->price_basis)->toBe('gross');
-});
+    expect(PriceList::add($a, ...$input)->ok())->toBeTrue();
+})->with([
+    'nula' => [['price' => 0]],
+    'nejvyšší cena' => [['price' => PriceListItem::MAX_PRICE]],
+    'nejdelší název' => [['name' => str_repeat('š', 200)]],
+    'číslice' => [['name' => '42']],
+]);
 
 it('plátce potřebuje platnou sazbu', function (?string $vatCode, ?string $code) {
-    $a = payerCompany();
+    $a = Firmy::vytvor('Hájek podlahy');
+    setVatPayer($a, true);
 
     $result = PriceList::add($a, vatCode: $vatCode);
 
@@ -109,6 +116,27 @@ it('plátce potřebuje platnou sazbu', function (?string $vatCode, ?string $code
     'neznámá sazba' => ['super', 'vat_rate_not_found'],
     'sazba platná dnes' => ['reduced', null],
 ]);
+
+it('stejný název a jednotku ve firmě nejde přidat znovu, bez ohledu na stav', function (bool $confirmed) {
+    $a = Firmy::vytvor('Hájek podlahy');
+    $id = $confirmed ? PriceList::confirmedItem($a) : PriceList::item($a);
+
+    $result = PriceList::add($a, ' Pokládka vinylu ', price: 40000);
+
+    expect($result->outcome)->toBe(Outcome::Rejected)
+        ->and($result->data)->toMatchArray(['code' => 'price_list_item_exists', 'item_id' => $id])
+        ->and(CompanyActions::count($a, 'price_list_items'))->toBe(1)
+        ->and(PriceList::load($a, $id)->unit_price)->toBe(35000);
+})->with(['nepotvrzená' => [false], 'potvrzená' => [true]]);
+
+it('jiná jednotka nebo jinak napsaný název je jiná položka, jiná firma taky', function () {
+    [$a, $b] = Firmy::dve();
+    PriceList::item($a);
+
+    expect(PriceList::add($a, unit: 'piece')->ok())->toBeTrue()
+        ->and(PriceList::add($a, 'pokládka vinylu')->ok())->toBeTrue()
+        ->and(PriceList::add($b)->ok())->toBeTrue();
+});
 
 it('potvrzení s podpisem položku potvrdí, posune verzi a nechá cenu i původ', function () {
     $a = Firmy::vytvor('Hájek podlahy');
@@ -139,6 +167,22 @@ it('potvrzenou položku nejde potvrdit znovu a zastaralé potvrzení je konflikt
         ->and(PriceList::load($a, $id)->version)->toBe(2);
 });
 
+it('po změně plátcovství nevznikne potvrzená položka v rozporu se sazbou', function (bool $payerAtAdd, ?string $vatCode, string $code) {
+    $a = Firmy::vytvor('Hájek podlahy');
+    setVatPayer($a, $payerAtAdd);
+    $id = PriceList::add($a, vatCode: $vatCode)->data['item_id'];
+    setVatPayer($a, ! $payerAtAdd);
+
+    $result = PriceList::confirm($a, $id);
+
+    expect($result->outcome)->toBe(Outcome::Rejected)
+        ->and($result->data['code'])->toBe($code)
+        ->and(PriceList::load($a, $id)->state)->toBe(PriceListItemState::Unconfirmed);
+})->with([
+    'stal se plátcem, položka bez sazby' => [false, null, 'vat_code_required'],
+    'přestal být plátcem, položka se sazbou' => [true, 'standard', 'vat_code_not_applicable'],
+]);
+
 it('změna ceny potvrzené položky je nová hodnota s původem a stará zůstává v logu', function () {
     $a = Firmy::vytvor('Hájek podlahy');
     $id = PriceList::confirmedItem($a);
@@ -159,6 +203,14 @@ it('změna ceny potvrzené položky je nová hodnota s původem a stará zůstá
         ]]);
 });
 
+it('cenu jde změnit na nulu i na nejvyšší cenu', function (int $price) {
+    $a = Firmy::vytvor('Hájek podlahy');
+    $id = PriceList::confirmedItem($a);
+
+    expect(PriceList::changePrice($a, $id, $price)->ok())->toBeTrue()
+        ->and(PriceList::load($a, $id)->unit_price)->toBe($price);
+})->with([0, PriceListItem::MAX_PRICE]);
+
 it('změna ceny nepotvrzené položky ji nepotvrdí', function () {
     $a = Firmy::vytvor('Hájek podlahy');
     $id = PriceList::item($a);
@@ -172,20 +224,43 @@ it('změnu ceny odmítne stejná i neplatná cena, zastaralá verze je konflikt,
     $id = PriceList::confirmedItem($a);
 
     expect(PriceList::changePrice($a, $id, 35000))->outcome->toBe(Outcome::Rejected)->data->toMatchArray(['code' => 'price_unchanged'])
-        ->and(PriceList::changePrice($a, $id, 0))->outcome->toBe(Outcome::Rejected)->data->toMatchArray(['code' => 'invalid_price'])
+        ->and(PriceList::changePrice($a, $id, -1))->outcome->toBe(Outcome::Rejected)->data->toMatchArray(['code' => 'invalid_price'])
+        ->and(PriceList::changePrice($a, $id, PriceListItem::MAX_PRICE + 1))->outcome->toBe(Outcome::Rejected)->data->toMatchArray(['code' => 'invalid_price'])
         ->and(PriceList::changePrice($a, $id, 38000, 1)->outcome)->toBe(Outcome::Conflict)
         ->and(PriceList::load($a, $id))->unit_price->toBe(35000)->version->toBe(2)
         ->and(CompanyActions::events($a, 'price_list_item.price_changed'))->toBe([]);
+});
+
+it('člen firmy položku potvrdí a změní cenu, role nerozhoduje', function (string $role) {
+    $a = Firmy::vytvor('Hájek podlahy');
+    $user = Firmy::user();
+    Firmy::clen($a, $user, $role);
+    $actor = Actor::tradesman($a->id, $user->id);
+    $id = PriceList::item($a);
+
+    expect(PriceList::confirm($a, $id, actor: $actor)->ok())->toBeTrue()
+        ->and(PriceList::changePrice($a, $id, 38000, actor: $actor)->ok())->toBeTrue()
+        ->and(PriceList::load($a, $id))->state->toBe(PriceListItemState::Confirmed)->unit_price->toBe(38000);
+})->with(['owner', 'member']);
+
+it('uživatel mimo firmu neprojde, ani s platným podpisem', function () {
+    [$a, $b] = Firmy::dve();
+    $id = PriceList::confirmedItem($a, 'Stěrka');
+    $unconfirmed = PriceList::item($a);
+    $outsider = Actor::tradesman($a->id, PriceList::member($b));
+
+    expect(PriceList::confirm($a, $unconfirmed, actor: $outsider))->outcome->toBe(Outcome::Rejected)->data->toMatchArray(['code' => 'not_a_member'])
+        ->and(PriceList::changePrice($a, $id, 38000, actor: $outsider))->outcome->toBe(Outcome::Rejected)->data->toMatchArray(['code' => 'not_a_member'])
+        ->and(PriceList::load($a, $unconfirmed)->state)->toBe(PriceListItemState::Unconfirmed)
+        ->and(PriceList::load($a, $id)->unit_price)->toBe(35000);
 });
 
 it('bez platného podpisu potvrzení ani změna ceny neprojdou, ani za parťáka', function (string $who, ?string $signature) {
     $a = Firmy::vytvor('Hájek podlahy');
     $id = PriceList::item($a);
     $confirmed = PriceList::confirmedItem($a, 'Stěrka');
-    $actor = match ($who) {
-        'řemeslník' => Actor::tradesman($a->id, PriceList::USER),
-        'parťák za uživatele' => Actor::assistantFor($a->id, Proposals::tradesman($a)),
-    };
+    $member = PriceList::member($a);
+    $actor = $who === 'parťák' ? Actor::assistantFor($a->id, $member) : Actor::tradesman($a->id, $member);
 
     expect(PriceList::confirm($a, $id, signature: $signature, actor: $actor)->outcome)->toBe(Outcome::RejectedSignature)
         ->and(PriceList::changePrice($a, $confirmed, 38000, signature: $signature, actor: $actor)->outcome)->toBe(Outcome::RejectedSignature)
@@ -194,20 +269,22 @@ it('bez platného podpisu potvrzení ani změna ceny neprojdou, ani za parťáka
 })->with([
     'řemeslník bez podpisu' => ['řemeslník', null],
     'řemeslník s neplatným podpisem' => ['řemeslník', 'forged'],
-    'parťák bez podpisu' => ['parťák za uživatele', null],
+    'parťák bez podpisu' => ['parťák', null],
 ]);
 
 it('podpis se váže na firmu, položku, verzi a u změny na cenu a původ', function () {
-    $actor = Actor::tradesman('0194F1D2-7C1E-7A3B-9C4D-5E6F7A8B9C0D', PriceList::USER);
+    $actor = Actor::tradesman('0194F1D2-7C1E-7A3B-9C4D-5E6F7A8B9C0D', '0194f1d2-7c1e-7a3b-9c4d-5e6f7a8b9c0e');
     $item = '0194F1D2-7C1E-7A3B-9C4D-5E6F7A8B9C0F';
-    $change = new ChangePriceListItemPrice($item, 2, 38000, PriceListItemOrigin::Manual);
 
     expect((new ConfirmPriceListItem($item, 1))->signedMessage($actor))
         ->toBe('{"action":"confirm_price_list_item","company_id":"0194f1d2-7c1e-7a3b-9c4d-5e6f7a8b9c0d","expected_version":1,"item_id":"0194f1d2-7c1e-7a3b-9c4d-5e6f7a8b9c0f"}')
-        ->and($change->signedMessage($actor))
+        ->and(ChangePriceListItemPrice::direct($item, 2, 38000, PriceListItemOrigin::Manual)->signedMessage($actor))
         ->toBe('{"action":"change_price_list_item_price","company_id":"0194f1d2-7c1e-7a3b-9c4d-5e6f7a8b9c0d","expected_version":2,"item_id":"0194f1d2-7c1e-7a3b-9c4d-5e6f7a8b9c0f","origin":"manual","unit_price":38000}')
-        ->and((new ChangePriceListItemPrice($item, 2, 38000, PriceListItemOrigin::Manual, 'schválený souhlas'))->signedMessage($actor))->toBe('schválený souhlas')
         ->and(AcceptSignatures::$messages)->toBe([]);
+});
+
+it('podepsanou zprávu nejde akci vnutit zvenku', function () {
+    expect(fn () => new ChangePriceListItemPrice('0194f1d2-7c1e-7a3b-9c4d-5e6f7a8b9c0f', 2, 38000, PriceListItemOrigin::Manual, 'stará zpráva'))->toThrow(Error::class);
 });
 
 it('zákazník ceník nezmění, ani přes odkaz, ani přes text zprávy', function (Closure $actor) {
@@ -217,7 +294,7 @@ it('zákazník ceník nezmění, ani přes odkaz, ani přes text zprávy', funct
     $customer = $actor($a->id);
 
     $results = [
-        PriceList::run($a, new AddPriceListItem('Vinyl zdarma', 'piece', 1, 'net', null, PriceListItemOrigin::Manual), actor: $customer),
+        PriceList::run($a, new AddPriceListItem('Vinyl zdarma', 'piece', 1, null, PriceListItemOrigin::Manual), actor: $customer),
         PriceList::confirm($a, $id, actor: $customer),
         PriceList::changePrice($a, $confirmed, 1, actor: $customer),
     ];
@@ -227,13 +304,13 @@ it('zákazník ceník nezmění, ani přes odkaz, ani přes text zprávy', funct
         ->and(PriceList::load($a, $id)->state)->toBe(PriceListItemState::Unconfirmed)
         ->and(PriceList::load($a, $confirmed)->unit_price)->toBe(35000);
 })->with([
-    'odkaz' => [fn (string $company) => Actor::customerLink($company, PriceList::USER)],
+    'odkaz' => [fn (string $company) => Actor::customerLink($company, '0194f1d2-7c1e-7a3b-9c4d-5e6f7a8b9c0e')],
     'text zprávy' => [fn (string $company) => Actor::assistant($company)],
 ]);
 
 it('parťák za řemeslníka nepotvrzenou položku zapíše rovnou, změnu ceníku jen navrhne', function () {
     $company = Firmy::vytvor('Hájek podlahy');
-    $actor = Actor::assistantFor($company->id, PriceList::USER);
+    $actor = Actor::assistantFor($company->id, PriceList::member($company));
     $policy = app(RiskPolicy::class);
 
     expect($policy->decide($actor, AddPriceListItem::class)->verdict)->toBe(Verdict::Execute)
@@ -243,7 +320,7 @@ it('parťák za řemeslníka nepotvrzenou položku zapíše rovnou, změnu cení
 
 it('opakované přidání se stejným klíčem nezaloží druhou položku', function () {
     $a = Firmy::vytvor('Hájek podlahy');
-    $action = new AddPriceListItem('Stěrka', 'square_metre', 18000, 'net', null, PriceListItemOrigin::Dictation);
+    $action = new AddPriceListItem('Stěrka', 'square_metre', 18000, null, PriceListItemOrigin::Dictation);
 
     $first = PriceList::run($a, $action, key: 'klic-1');
     $second = PriceList::run($a, $action, key: 'klic-1');

@@ -7,7 +7,6 @@ use App\Domain\Actions\Actor;
 use App\Domain\Actions\AggregateVersion;
 use App\Domain\Actions\Ceiling\ConcernsNoCustomer;
 use App\Domain\Actions\ExpectsVersion;
-use App\Domain\Actions\LockedAggregate;
 use App\Domain\Actions\Rejection;
 use App\Domain\Actions\RequiresSignature;
 use App\Domain\Actions\Risk\CustomerNever\CustomerNever;
@@ -19,7 +18,8 @@ use App\Support\Json\CanonicalJson;
 /**
  * Řemeslník položku potvrdil: od té chvíle je v ceníku a parťák z ní smí počítat. Je to změna
  * ceníku, proto podpis zařízení; jinak by přidání a nepodepsané potvrzení obešlo podepsanou změnu
- * ceny. Podpis se váže na verzi, kterou řemeslník viděl, takže platí jen pro tu cenu.
+ * ceny. Podpis se váže na verzi, kterou řemeslník viděl, takže platí jen pro tu cenu. Sazba se
+ * kontroluje znovu: firma se od přidání mohla stát plátcem.
  *
  * TODO(#275): dokud není ověření podpisu, `RejectAllSignatures` všechno odmítne.
  * TODO(#58): po povolení oblasti nerozhodnuto, proto bez `GrantReplacesSignature`.
@@ -34,11 +34,11 @@ final readonly class ConfirmPriceListItem implements ConcernsNoCustomer, Custome
     /** @throws Rejection */
     public function handle(ActionContext $context): array
     {
-        $item = LockedAggregate::find(PriceListItem::class, $this->itemId);
-        AggregateVersion::expect($item, $this->expectedVersion);
+        $item = PriceListItem::lockForChange($context, $this->itemId, $this->expectedVersion);
         if ($item->state === PriceListItemState::Confirmed) {
             throw new Rejection('already_confirmed', 'Položka už je potvrzená.');
         }
+        PriceListItem::assertVatCode($item->vat_code);
 
         $item->state = PriceListItemState::Confirmed;
         $item->save();

@@ -3,7 +3,6 @@
 namespace App\Domain\Proposals;
 
 use App\Domain\Events\EventsServiceProvider;
-use App\Domain\Proposals\Commands\ChangePriceListItemPrice\ChangePriceListItemPriceCommand;
 use App\Domain\Proposals\Commands\ConfirmAppointment\ConfirmAppointmentCommand;
 use App\Domain\Proposals\Commands\CustomerReply\CustomerReplyCommand;
 use App\Domain\Proposals\Commands\DeclineAppointment\DeclineAppointmentCommand;
@@ -76,7 +75,7 @@ final class ProposalsServiceProvider extends ServiceProvider
     {
         $this->app->tag([NoticeType::class, QuestionType::class, ApprovalType::class], self::TYPES);
         $this->app->tag([RemindOnce::class, OfferCancel::class], self::FOLLOW_UPS);
-        $this->app->tag([CustomerReplyCommand::class, ResendMessageCommand::class, ReleaseAppointmentCommand::class, ConfirmAppointmentCommand::class, DeclineAppointmentCommand::class, ReleaseLostCollisionCommand::class, ExtendAppointmentHoldCommand::class, WeekendRemindersCommand::class, ChangePriceListItemPriceCommand::class], self::COMMANDS);
+        $this->app->tag([CustomerReplyCommand::class, ResendMessageCommand::class, ReleaseAppointmentCommand::class, ConfirmAppointmentCommand::class, DeclineAppointmentCommand::class, ReleaseLostCollisionCommand::class, ExtendAppointmentHoldCommand::class, WeekendRemindersCommand::class], self::COMMANDS);
         $this->app->tag([RoomSubject::class, FileSubject::class, AppointmentSubject::class, ConversationSubject::class], self::SUBJECTS);
         $this->app->tag([TextContent::class, HandoffContent::class, InitiatedLimitContent::class, UnconfirmedContent::class, RequestContent::class, CollisionContent::class, OfferCollisionContent::class, WeekendRemindersContent::class, CustomerNoteContent::class], self::QUESTION_CONTENTS);
 

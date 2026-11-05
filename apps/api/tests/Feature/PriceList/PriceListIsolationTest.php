@@ -1,7 +1,9 @@
 <?php
 
+use App\Domain\Documents\PriceBases\PriceBases;
 use App\Domain\PriceList\Actions\ChangePriceListItemPrice;
 use App\Domain\PriceList\Actions\ConfirmPriceListItem;
+use App\Domain\PriceList\PriceListItem;
 use App\Domain\PriceList\PriceListItemOrigin;
 use App\Domain\PriceList\PriceListItemState;
 use App\Domain\Units\Unit;
@@ -9,6 +11,7 @@ use App\Support\Tenancy\CompanyContext;
 use Illuminate\Database\Eloquent\ModelNotFoundException;
 use Illuminate\Database\QueryException;
 use Illuminate\Support\Facades\DB;
+use Illuminate\Support\Facades\Schema;
 use Illuminate\Support\Str;
 use Tests\Support\Actions\RunStatement;
 use Tests\Support\Akce\VlozRadek;
@@ -34,7 +37,6 @@ function priceListRow(string $company, array $overrides = []): array
         'unit' => 'piece',
         'unit_price' => 100,
         'currency' => 'CZK',
-        'price_basis' => 'net',
         'state' => 'unconfirmed',
         'origin' => 'manual',
         'created_at' => now(),
@@ -51,7 +53,7 @@ it('firma A nezmění položku firmy B: jeho ID u ní neexistuje (404)', functio
         ->and(PriceList::load($b, $id))->state->toBe(PriceListItemState::Unconfirmed)->unit_price->toBe(35000);
 })->with([
     'potvrzení' => [fn (string $id) => new ConfirmPriceListItem($id, 1)],
-    'změna ceny' => [fn (string $id) => new ChangePriceListItemPrice($id, 1, 38000, PriceListItemOrigin::Manual)],
+    'změna ceny' => [fn (string $id) => ChangePriceListItemPrice::direct($id, 1, 38000, PriceListItemOrigin::Manual)],
 ]);
 
 it('ID, které není UUID, je 404, ne chyba SQL', function () {
@@ -95,12 +97,30 @@ it('databáze odmítne neplatný řádek i mimo kontrolu v akci', function (arra
 
     expect(fn () => PriceList::run($a, new VlozRadek('price_list_items', priceListRow($a->id, $overrides))))->toThrow(QueryException::class, $constraint);
 })->with([
-    'cena nula' => [['unit_price' => 0], 'price_list_items_unit_price_check'],
+    'záporná cena' => [['unit_price' => -1], 'price_list_items_unit_price_check'],
+    'cena nad 2^53 − 1' => [['unit_price' => PriceListItem::MAX_PRICE + 1], 'price_list_items_unit_price_check'],
     'jiná měna' => [['currency' => 'EUR'], 'price_list_items_currency_check'],
     'bm' => [['unit' => 'bm'], 'price_list_items_unit_check'],
     'neznámý stav' => [['state' => 'draft'], 'price_list_items_state_check'],
     'neznámý původ' => [['origin' => 'photo'], 'price_list_items_origin_check'],
     'prázdný název' => [['name' => ' '], 'price_list_items_name_check'],
-    'základ mimo tvar' => [['price_basis' => 'Net!'], 'price_list_items_price_basis_check'],
     'sazba mimo tvar' => [['vat_code' => 'Standard!'], 'price_list_items_vat_code_check'],
 ]);
+
+it('databáze drží unikát názvu a jednotky ve firmě i mimo akci', function () {
+    [$a, $b] = Firmy::dve();
+    PriceList::run($a, new VlozRadek('price_list_items', priceListRow($a->id)));
+
+    expect(fn () => PriceList::run($a, new VlozRadek('price_list_items', priceListRow($a->id, ['state' => 'confirmed']))))->toThrow(QueryException::class, 'unique')
+        ->and(PriceList::run($b, new VlozRadek('price_list_items', priceListRow($b->id)))->ok())->toBeTrue();
+});
+
+it('základ ceny je jeden na firmu: výchozí net a CHECK v souladu s registrem', function () {
+    $a = Firmy::vytvor('Hájek podlahy');
+
+    expect(Firmy::find($a->id)->price_basis)->toBe('net')
+        ->and(PriceBases::registered()->find('net'))->not->toBeNull()
+        ->and(CheckConstraints::values('companies_price_basis_check'))->toEqualCanonicalizing(PriceBases::registered()->names())
+        ->and(fn () => PriceList::run($a, new RunStatement("update companies set price_basis = 'brutto' where id = ?", [$a->id])))->toThrow(QueryException::class, 'companies_price_basis_check')
+        ->and(Schema::hasColumn('price_list_items', 'price_basis'))->toBeFalse();
+});

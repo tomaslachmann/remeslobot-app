@@ -32,7 +32,6 @@ final class PriceListItemAdded implements EventType
         return [
             'unit' => Field::oneOf(...Unit::cases()),
             'unit_price' => Field::integer(),
-            'price_basis' => Field::code(),
             'vat_code' => Field::code()->nullable(),
             'origin' => Field::oneOf(...PriceListItemOrigin::cases()),
         ];

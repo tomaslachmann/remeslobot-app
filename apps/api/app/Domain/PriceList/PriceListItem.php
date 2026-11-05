@@ -2,7 +2,14 @@
 
 namespace App\Domain\PriceList;
 
+use App\Domain\Actions\ActionContext;
+use App\Domain\Actions\ActiveMembers;
+use App\Domain\Actions\AggregateVersion;
+use App\Domain\Actions\ConflictException;
+use App\Domain\Actions\LockedAggregate;
 use App\Domain\Actions\Rejection;
+use App\Domain\Company\Company;
+use App\Domain\Documents\VatRates\VatRateSchedule;
 use App\Domain\Units\Unit;
 use App\Support\Tenancy\BelongsToCompany;
 use Illuminate\Database\Eloquent\Builder;
@@ -11,8 +18,9 @@ use Illuminate\Database\Eloquent\Model;
 
 /**
  * Položka ceníku (CONTEXT: Položka ceníku), kořen agregátu; mění se jen akcemi modulu. Cena je
- * v haléřích (ADR 0039) a platí v jednotce položky, kód jednotky nepřevádí. Základ ceny je jméno
- * modulu z `PriceBases`, kód sazby je kód z `vat_rates`; firma, která DPH neúčtuje, ho nemá.
+ * v haléřích (ADR 0039) a platí v jednotce položky, kód jednotky nepřevádí. Základ ceny je jeden
+ * na firmu (`companies.price_basis`). Kód sazby je kód z `vat_rates`; firma, která DPH neúčtuje,
+ * ho nemá.
  *
  * @property string $id
  * @property string $company_id
@@ -20,7 +28,6 @@ use Illuminate\Database\Eloquent\Model;
  * @property Unit $unit
  * @property int $unit_price
  * @property string $currency
- * @property string $price_basis
  * @property string|null $vat_code
  * @property PriceListItemState $state
  * @property PriceListItemOrigin $origin
@@ -29,6 +36,9 @@ use Illuminate\Database\Eloquent\Model;
 final class PriceListItem extends Model
 {
     use BelongsToCompany, HasUuids;
+
+    /** 2^53 − 1: nad tím podepsaná zpráva ani otisk v kanonickém JSON cenu jednoznačně neurčí. */
+    public const int MAX_PRICE = 9007199254740991;
 
     protected $table = 'price_list_items';
 
@@ -56,14 +66,70 @@ final class PriceListItem extends Model
     }
 
     /**
-     * Ceník má jen kladné ceny za jednotku (moje volba, CHECK `price_list_items_unit_price_check`).
+     * Položka pro změnu ceníku pod zámkem řádku. Ceník smí měnit kdokoli ve firmě, s podpisem
+     * (zakladatel k #25: „zatim nemame role, vsichni ve firme“); uživatel mimo firmu ne.
+     * Role řeší #523.
      *
-     * @throws Rejection
+     * @throws Rejection `not_a_member`
+     * @throws ConflictException když položka má jinou verzi
+     */
+    public static function lockForChange(ActionContext $context, string $id, int $expectedVersion): self
+    {
+        if (! app(ActiveMembers::class)->isActive((string) $context->actor->id)) {
+            throw new Rejection('not_a_member', 'Ceník mění jen člen firmy.');
+        }
+        $item = LockedAggregate::find(self::class, $id);
+        AggregateVersion::expect($item, $expectedVersion);
+
+        return $item;
+    }
+
+    /**
+     * Cena od nuly do {@see self::MAX_PRICE}; stejnou mez hlídá CHECK
+     * `price_list_items_unit_price_check`.
+     *
+     * @throws Rejection `invalid_price`
      */
     public static function assertPrice(int $unitPrice): void
     {
-        if ($unitPrice <= 0) {
-            throw new Rejection('invalid_price', 'Cena v ceníku musí být větší než nula.');
+        if ($unitPrice < 0 || $unitPrice > self::MAX_PRICE) {
+            throw new Rejection('invalid_price', 'Tahle cena do ceníku nejde.');
+        }
+    }
+
+    /**
+     * Sazbu má jen plátce: `standard` bez sazby a `non_payer` se sazbou `DocumentTotals` nespočítá
+     * (#46). Platí pro stav firmy teď, proto i při potvrzení.
+     *
+     * TODO(#525): položku, kterou po změně plátcovství nejde potvrdit, půjde opravit.
+     *
+     * @throws Rejection `vat_code_required`, `vat_code_not_applicable`, `vat_rate_not_found`
+     */
+    public static function assertVatCode(?string $vatCode): void
+    {
+        $company = Company::current();
+        if ($company->vat_payer && $vatCode === null) {
+            throw new Rejection('vat_code_required', 'Jsi plátce DPH, u položky potřebuju sazbu.');
+        }
+        if (! $company->vat_payer && $vatCode !== null) {
+            throw new Rejection('vat_code_not_applicable', 'Nejsi plátce DPH, položka sazbu nemá.');
+        }
+        if ($vatCode !== null) {
+            VatRateSchedule::fromTable()->rateBp($vatCode, $company->today());
+        }
+    }
+
+    /**
+     * Jde tuhle položku změnit na `$unitPrice`? Stejnou kontrolu dělá akce i návrh, aby
+     * neproveditelný návrh nečekal na souhlas.
+     *
+     * @throws Rejection `invalid_price`, `price_unchanged`
+     */
+    public function assertPriceChange(int $unitPrice): void
+    {
+        self::assertPrice($unitPrice);
+        if ($this->unit_price === $unitPrice) {
+            throw new Rejection('price_unchanged', 'Tuhle cenu položka už má.');
         }
     }
 }

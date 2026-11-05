@@ -74,6 +74,18 @@ it('člověk bez jména ani člověk s tvary model nevolá', function () {
     expect($model->prompts())->toBe([]);
 });
 
+it('job s člověkem jiné firmy model nevolá a nic nezapíše', function () {
+    $a = Firmy::vytvor('Hájek instalatérství');
+    $b = Firmy::vytvor('Cizí firma');
+    $foreign = People::create($b, 'Jana Horáková', '+420 777 123 456');
+    $model = FakeModel::swap();
+
+    dispatch_sync(new FillPersonNameForms($a->id, $foreign));
+
+    expect($model->prompts())->toBe([])
+        ->and(People::load($b, $foreign)['person']->short_name)->toBeNull();
+});
+
 it('selhání modelu člověka nezablokuje: zůstane se jménem a bez tvarů', function () {
     $a = Firmy::vytvor('Hájek instalatérství');
     $id = People::create($a, 'Jana Horáková', '+420 777 123 456');

@@ -54,7 +54,7 @@ it('zápis tvarů uloží přesně to, co dodal model, a posune verzi', function
     $id = People::create($a, 'SVJ Lipová 12', '+420 777 123 456');
     $forms = ['short_name' => 'SVJ Lipová', 'initial' => 'S', 'genitive' => 'SVJ Lipová', 'dative' => 'SVJ Lipová', 'accusative' => 'SVJ Lipová', 'instrumental' => 'SVJ Lipová'];
 
-    expect(People::run($a, new RecordPersonNameForms($id, 'SVJ Lipová 12', $forms))->data)->toEqual(['recorded' => true, 'version' => 2]);
+    expect(People::run($a, new RecordPersonNameForms($id, $forms))->data)->toEqual(['recorded' => true, 'version' => 2]);
     $person = People::load($a, $id)['person'];
 
     expect($person->short_name)->toBe('SVJ Lipová')->and($person->initial)->toBe('S')
@@ -62,12 +62,12 @@ it('zápis tvarů uloží přesně to, co dodal model, a posune verzi', function
         ->and(array_slice(People::events($a), -1))->toBe([['type' => 'person.name_forms_recorded', 'aggregate_id' => $id, 'payload' => []]]);
 });
 
-it('tvary ke jménu, které mezitím zastaralo, nic nepřepíšou', function () {
+it('tvary od modelu, které přijdou po přejmenování, nic nepřepíšou', function () {
     [$a] = Firmy::dve();
     $id = People::create($a, 'Jana Horáková', '+420 777 123 456');
     People::run($a, new NamePerson($id, 'Jana Dvořáková', horakovaForms(['short_name' => 'Dvořáková', 'initial' => 'D'])));
 
-    $late = People::run($a, new RecordPersonNameForms($id, 'Jana Horáková', horakovaForms()));
+    $late = People::run($a, new RecordPersonNameForms($id, horakovaForms()));
 
     expect($late->data['recorded'])->toBeFalse()
         ->and(People::load($a, $id)['person']->short_name)->toBe('Dvořáková');
@@ -78,7 +78,7 @@ it('tvary na pozadí nepřepíšou opravu řemeslníka větou', function () {
     $id = People::create($a, 'Josef Malý', '+420 777 123 456');
     People::run($a, new NamePerson($id, null, horakovaForms(['short_name' => 'Pepa', 'initial' => 'P'])));
 
-    expect(People::run($a, new RecordPersonNameForms($id, 'Josef Malý', horakovaForms()))->data['recorded'])->toBeFalse()
+    expect(People::run($a, new RecordPersonNameForms($id, horakovaForms()))->data['recorded'])->toBeFalse()
         ->and(People::load($a, $id)['person']->short_name)->toBe('Pepa');
 });
 

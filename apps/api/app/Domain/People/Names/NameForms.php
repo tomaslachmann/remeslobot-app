@@ -21,7 +21,7 @@ final readonly class NameForms
             .'i u cizího jména (Jana Horáková → Horáková, Ing. Jana Horáková → Horáková, Horáková Jana → Horáková, Jennifer Smith → Smith). Když je známé jen '
             .'křestní jméno, to jméno (Jana → Jana). U firmy nebo organizace její jméno bez čísla domu a bez právní formy (SVJ Lipová 12 → SVJ Lipová, Stavby Novák s.r.o. → Stavby Novák).',
         'initial' => 'Iniciála do avataru: první písmeno krátkého jména, velké (Horáková → H, Šustr → Š, Chalupa → Ch, SVJ Lipová → S).',
-        'genitive' => 'Krátké jméno ve 2. pádě, samotné bez předložky: Horákové, Malého, Nováka, Jany. Co se česky neskloňuje (Jennifer Smith, SVJ Lipová), zůstane beze změny.',
+        'genitive' => 'Krátké jméno ve 2. pádě, samotné bez předložky: Horákové, Malého, Nováka, Smitha, Jany. Co se česky neskloňuje (Jennifer Smith, SVJ Lipová), zůstane beze změny.',
         'dative' => 'Krátké jméno ve 3. pádě, samotné bez předložky: Horákové, Malému, Novákovi, Janě. Co se česky neskloňuje, zůstane beze změny.',
         'accusative' => 'Krátké jméno ve 4. pádě, samotné bez předložky: Horákovou, Malého, Nováka, Janu. Co se česky neskloňuje, zůstane beze změny.',
         'instrumental' => 'Krátké jméno v 7. pádě, samotné bez předložky: Horákovou, Malým, Novákem, Janou. Co se česky neskloňuje, zůstane beze změny.',

@@ -6,6 +6,7 @@ use App\Domain\People\Roles\PersonRole;
 use Tests\Support\Appointments;
 use Tests\Support\Assistant\TradesmanTurns;
 use Tests\Support\CistaDatabaze;
+use Tests\Support\Firmy;
 use Tests\Support\People;
 
 /*
@@ -103,4 +104,15 @@ it('člověk bez jména a bez nového jména je chyba pro model', function () {
     expect($result['error'])->toBeTrue()
         ->and($result['text'])->toContain('nemá jméno')
         ->and(People::load($scene->company, $id)['person']->short_name)->toBeNull();
+});
+
+it('člověk jiné firmy podle person_id neexistuje a nic se u něj nezmění', function () {
+    $scene = Appointments::scene();
+    $other = Firmy::vytvor('Cizí firma');
+    $foreign = People::create($other, 'Jana Horáková', '+420777555444');
+
+    $result = namePersonCall($scene, ['name' => 'Horáková', 'person_id' => $foreign, ...dvorakovaInput()]);
+
+    expect($result['text'])->toContain('Nikoho takového')
+        ->and(People::load($other, $foreign)['person']->short_name)->toBeNull();
 });

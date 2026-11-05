@@ -19,7 +19,7 @@ use RuntimeException;
  * je doplní větou (nástroj `name_person`).
  *
  * Model se nevolá, když není co doplnit: člověk bez jména, nebo s tvary (dodal je nástroj rovnou).
- * Zápis odmítne tvary ke jménu, které mezitím zastaralo ({@see RecordPersonNameForms}).
+ * Zápis nepřepíše nic novějšího ({@see RecordPersonNameForms}).
  */
 final class FillPersonNameForms implements ShouldQueue
 {
@@ -41,10 +41,9 @@ final class FillPersonNameForms implements ShouldQueue
         if ($person === null || $person->display_name === null || $person->short_name !== null) {
             return;
         }
-        $name = $person->display_name;
-        $forms = CompanyContext::actingFor($this->companyId, fn () => $ask->ask($name, $person->kind))
+        $forms = CompanyContext::actingFor($this->companyId, fn () => $ask->ask((string) $person->display_name, $person->kind))
             ?? throw new RuntimeException('Model vrátil tvary jména mimo tvar.');
 
-        $actions->run(Actor::system($this->companyId), new RecordPersonNameForms($this->personId, $name, $forms->toArray()));
+        $actions->run(Actor::system($this->companyId), new RecordPersonNameForms($this->personId, $forms->toArray()));
     }
 }

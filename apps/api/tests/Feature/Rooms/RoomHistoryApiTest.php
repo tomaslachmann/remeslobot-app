@@ -216,7 +216,7 @@ it('počet dotazů nezávisí na počtu zpráv na stránce', function () {
 
 it('místnost a zpráva nesou krátké jméno, iniciálu a tvary od modelu (17a: Jana Horáková, H, Horáková)', function () {
     $room = roomHistoryOfHorakova($this);
-    People::run($room['company'], new RecordPersonNameForms($room['person'], 'Jana Horáková', [
+    People::run($room['company'], new RecordPersonNameForms($room['person'], [
         'short_name' => 'Horáková', 'initial' => 'H', 'genitive' => 'Horákové', 'dative' => 'Horákové', 'accusative' => 'Horákovou', 'instrumental' => 'Horákovou',
     ]));
     roomHistoryMessage($room['company'], $room['room'], 'customer', 'sms', 'Dobrý den', personId: $room['person']);

@@ -32,6 +32,7 @@ use App\Domain\Rooms\Outbound\Windows\WindowQuestion;
 use App\Domain\Rooms\Room;
 use App\Domain\Rooms\RoomCustomer;
 use App\Domain\Rooms\RoomMessage;
+use App\Domain\Rooms\RoomRedirect;
 use App\Domain\Rooms\RoomTimeline;
 use Carbon\CarbonImmutable;
 use LogicException;
@@ -83,7 +84,12 @@ final readonly class ClaimMessage implements Action, ConcernsCustomer, ConfirmUn
         // Zámky ve stejném pořadí jako zařazení: nastavení (sdílený, okno se čte pod ním), místnost, řádek.
         $roomId = AggregateLookup::find(RoomMessage::class, $this->messageId)->room_id;
         OutboundSettingsLock::shared($context);
-        RoomRecords::lock($context, AggregateLookup::find(Room::class, $roomId));
+        $room = AggregateLookup::find(Room::class, $roomId);
+        RoomRecords::lock($context, $room);
+        $room->refresh();
+        if ($room->assigned_room_id !== null) {
+            RoomRecords::lock($context, RoomRedirect::resolve($room->assigned_room_id));
+        }
         $message = LockedAggregate::find(RoomMessage::class, $this->messageId);
         $now = now()->toImmutable();
 

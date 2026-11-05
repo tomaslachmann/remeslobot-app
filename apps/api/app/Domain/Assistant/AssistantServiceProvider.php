@@ -31,6 +31,7 @@ use App\Domain\Assistant\Gate\Table\GateTable;
 use App\Domain\Assistant\Gate\ToolGate;
 use App\Domain\Assistant\Gate\ToolInput\ToolInputStep;
 use App\Domain\Assistant\Modes\Customer\CustomerMode;
+use App\Domain\Assistant\Modes\Dictation\DictationMode;
 use App\Domain\Assistant\Modes\Origins\ModeTurnOrigins;
 use App\Domain\Assistant\Modes\Tradesman\TradesmanMode;
 use App\Domain\Assistant\Modes\TurnMode;
@@ -88,7 +89,7 @@ final class AssistantServiceProvider extends ServiceProvider
 
     public function register(): void
     {
-        $this->app->tag([CustomerMode::class, TradesmanMode::class], self::MODES);
+        $this->app->tag([CustomerMode::class, TradesmanMode::class, DictationMode::class], self::MODES);
         $this->app->tag([RoomTurnSubject::class, ConversationTurnSubject::class], self::SUBJECTS);
         $this->app->tag([
             AskTradesmanTool::class, HoldAppointmentTool::class, JobStatusTool::class, NoteFromCustomerTool::class, OpenJobsTool::class,

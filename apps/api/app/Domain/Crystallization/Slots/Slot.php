@@ -58,6 +58,40 @@ final readonly class Slot
         return new self($this->key, SlotState::Locked, $this->value, $this->question, $this->previousValue, $this->frozenAfter);
     }
 
+    /**
+     * Slot jako data: pro uložení bloku mezi okny, pro model i pro telefon.
+     *
+     * @return array{slot: string, state: string, value: array<string, mixed>|null, question: array{slot: string, question: string, options: list<array<string, mixed>>}|null, previous_value: array<string, mixed>|null, frozen_after: string|null}
+     */
+    public function toArray(): array
+    {
+        return [
+            'slot' => $this->key,
+            'state' => $this->state->value,
+            'value' => $this->value?->data,
+            'question' => $this->question?->toArray(),
+            'previous_value' => $this->previousValue?->data,
+            'frozen_after' => $this->frozenAfter,
+        ];
+    }
+
+    /**
+     * Slot uložený {@see toArray()}; stav i předchozí hodnotu bere, jak byly.
+     *
+     * @param  array{slot: string, state: string, value: array<string, mixed>|null, question: array{slot: string, question: string, options: list<array<string, mixed>>}|null, previous_value: array<string, mixed>|null, frozen_after: string|null}  $data
+     */
+    public static function fromArray(array $data): self
+    {
+        return new self(
+            $data['slot'],
+            SlotState::from($data['state']),
+            $data['value'] === null ? null : new SlotValue($data['value']),
+            $data['question'] === null ? null : SlotQuestion::fromArray($data['question']),
+            $data['previous_value'] === null ? null : new SlotValue($data['previous_value']),
+            $data['frozen_after'],
+        );
+    }
+
     /** Ztuhne jen kandidát (ten má vždy hodnotu); prázdný slot nemá co držet. */
     public function canFreeze(): bool
     {

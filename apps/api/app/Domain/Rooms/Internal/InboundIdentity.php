@@ -33,6 +33,7 @@ final readonly class InboundIdentity
 
     public function matches(RoomMessage $stored, Room $room): bool
     {
+        // TODO(#240): sloučení lidí musí zachovat shodu identit i po přesměrování původního autora.
         return $stored->channel === $this->channel
             && $stored->author_kind === $this->authorKind
             && self::sameId($stored->author_person_id, $this->authorPersonId)

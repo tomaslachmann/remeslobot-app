@@ -56,6 +56,11 @@ function approvedActionClasses(): array
         'App\Domain\Conversation\Actions\AppendEntry' => ['customer_never', 'free'],
         // Minule v rozhovoru (#220): stejně jako záznam, strana zákazníka do rozhovoru nesahá.
         'App\Domain\Conversation\Actions\MarkSeen' => ['customer_never', 'free'],
+        // Diktát (#268): krystalizace bloku je volná jako záznam rozhovoru, zákazník do ní nesahá.
+        'App\Domain\Dictation\Actions\AppendSegments' => ['customer_never', 'free'],
+        'App\Domain\Dictation\Actions\FinishDictation' => ['customer_never', 'free'],
+        'App\Domain\Dictation\Actions\RecordWindow' => ['customer_never', 'free'],
+        'App\Domain\Dictation\Actions\StartDictation' => ['customer_never', 'free'],
         'App\Domain\Files\Internal\Actions\AttachFile' => $untilGranted,
         'App\Domain\Files\Internal\Actions\DeferRecovery' => $untilGranted,
         'App\Domain\Files\Internal\Actions\DeleteFile' => $untilGranted,
@@ -86,6 +91,7 @@ function approvedActionClasses(): array
         'App\Domain\Proposals\Actions\RaiseProposal' => $free,
         'App\Domain\Proposals\Actions\SettleProposal' => $untilGranted,
         'App\Domain\Proposals\Actions\WithdrawProposal' => $free,
+        'App\Domain\Rooms\Actions\AssignRoom' => ['always_confirm', 'customer_never'],
         'App\Domain\Rooms\Actions\ReceiveMessage' => $free,
         'App\Domain\Rooms\Outbound\Actions\ClaimMessage' => $untilGranted,
         'App\Domain\Rooms\Outbound\Actions\QueueMessage' => $untilGranted,

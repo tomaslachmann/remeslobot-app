@@ -27,4 +27,21 @@ final readonly class SlotQuestion implements SlotEntry
     {
         return new self($this->slot, $this->text, $options);
     }
+
+    /**
+     * Otázka jako data: pro uložení bloku, pro model i pro telefon. Možnosti jsou hodnoty slotu,
+     * jak je vrátil model (`SlotValue::$data`).
+     *
+     * @return array{slot: string, question: string, options: list<array<string, mixed>>}
+     */
+    public function toArray(): array
+    {
+        return ['slot' => $this->slot, 'question' => $this->text, 'options' => array_map(fn (SlotValue $option) => $option->data, $this->options)];
+    }
+
+    /** @param  array{slot: string, question: string, options: list<array<string, mixed>>}  $data  z {@see toArray()} */
+    public static function fromArray(array $data): self
+    {
+        return new self($data['slot'], $data['question'], array_map(fn (array $option) => new SlotValue($option), $data['options']));
+    }
 }

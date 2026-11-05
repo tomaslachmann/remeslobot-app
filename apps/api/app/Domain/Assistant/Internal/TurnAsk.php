@@ -1,0 +1,57 @@
+<?php
+
+namespace App\Domain\Assistant\Internal;
+
+use App\Domain\Ai\Model;
+use App\Domain\Ai\ModelFailed;
+use App\Domain\Ai\Prompt;
+use App\Domain\Ai\Reply;
+use App\Domain\Assistant\AssistantTurn;
+use App\Domain\Assistant\Modes\TurnModes;
+use App\Domain\Assistant\StructuredTurns;
+use App\Domain\Assistant\TurnAbandoned;
+use App\Support\Tenancy\CompanyContext;
+use Closure;
+use LogicException;
+
+/**
+ * Jedno volání modelu v tahu, společné smyčce tahu ({@see TurnLoop}) i strukturovaným tahům
+ * ({@see StructuredTurns}): model se volá za firmu tahu, průběh jde, kam ho režim streamuje,
+ * a odpověď (i selhané volání se záznamem) se uloží jako krok dřív, než se podle ní cokoli provede.
+ */
+final readonly class TurnAsk
+{
+    public function __construct(private Model $model, private TurnJournal $journal, private TurnModes $modes) {}
+
+    /**
+     * Odpověď tahu bez záznamu volání port nevrátí (selže), takže krok má vždy `model_call_id`.
+     * S `$owns` se krok zapíše, jen když tah pořád vlastní svůj subjekt; odpověď tahu, který mezitím
+     * převzal jiný požadavek, se nezapíše a volání skončí {@see TurnAbandoned}.
+     *
+     * @param  (Closure(): bool)|null  $owns  vlastní tah pořád svůj subjekt? `null` = nehlídá se
+     * @return array{Reply, int} odpověď a pořadí jejího kroku
+     *
+     * @throws ModelFailed když model selže
+     * @throws TurnAbandoned když tah mezitím převzal jiný požadavek
+     */
+    public function ask(AssistantTurn $turn, Prompt $prompt, ?Closure $owns = null): array
+    {
+        $owned = $owns ?? fn (): bool => true;
+
+        try {
+            $stream = $this->modes->of($turn->mode)->stream($turn);
+            $reply = CompanyContext::actingFor($turn->companyId, fn () => $this->model->reply($prompt, $stream));
+        } catch (ModelFailed $failure) {
+            if ($failure->callId !== null && $owned()) {
+                $this->journal->recordFailure($turn, $failure->callId);
+            }
+
+            throw $failure;
+        }
+        if (! $owned()) {
+            throw new TurnAbandoned($turn->id);
+        }
+
+        return [$reply, $this->journal->recordReply($turn, $reply->callId ?? throw new LogicException('Odpověď tahu nemá záznam volání.'))];
+    }
+}

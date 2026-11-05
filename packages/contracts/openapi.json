@@ -657,6 +657,198 @@
                 }
             }
         },
+        "/companies/{company}/dictations": {
+            "post": {
+                "operationId": "companies.dictations.start",
+                "summary": "Za\u010dne dikt\u00e1t: pr\u00e1zdn\u00fd blok, \u017eivost od te\u010f",
+                "tags": [
+                    "Dictation"
+                ],
+                "parameters": [
+                    {
+                        "name": "company",
+                        "in": "path",
+                        "required": true,
+                        "schema": {
+                            "type": "string"
+                        }
+                    },
+                    {
+                        "name": "Idempotency-Key",
+                        "in": "header",
+                        "required": true,
+                        "description": "UUIDv7 z telefonu, stejn\u00fd pro ka\u017ed\u00e9 opakov\u00e1n\u00ed t\u00e9\u017ee akce. Opakovan\u00fd po\u017eadavek se stejn\u00fdm kl\u00ed\u010dem akci neprovede znovu a vr\u00e1t\u00ed p\u016fvodn\u00ed v\u00fdsledek.",
+                        "schema": {
+                            "type": "string",
+                            "format": "uuid"
+                        }
+                    }
+                ],
+                "responses": {
+                    "200": {
+                        "description": "`DictationResource`",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/DictationResource"
+                                }
+                            }
+                        }
+                    },
+                    "401": {
+                        "$ref": "#/components/responses/AuthenticationException"
+                    },
+                    "404": {
+                        "$ref": "#/components/responses/NotFoundHttpException"
+                    },
+                    "422": {
+                        "description": "Neplatn\u00fd vstup (`errors`) nebo odm\u00edtnut\u00ed s k\u00f3dem (`code`).",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "anyOf": [
+                                        {
+                                            "$ref": "#/components/schemas/ValidationError"
+                                        },
+                                        {
+                                            "$ref": "#/components/schemas/Rejection"
+                                        }
+                                    ]
+                                }
+                            }
+                        }
+                    }
+                }
+            }
+        },
+        "/companies/{company}/dictations/{dictation}/windows": {
+            "post": {
+                "operationId": "companies.dictations.windows",
+                "description": "Okna jednoho dikt\u00e1tu se zpracuj\u00ed jedno po druh\u00e9m podle `seq`. Okno s `seq` ni\u017e\u0161\u00edm nebo\nstejn\u00fdm jako posledn\u00ed p\u0159ijat\u00e9 se zahod\u00ed (`outcome: stale`) a vr\u00e1t\u00ed platn\u00fd stav; segmenty\nv n\u011bm p\u0159ijdou znovu s dal\u0161\u00edm oknem. Po 40 \u017eiv\u00fdch oknech nebo 3 minut\u00e1ch od za\u010d\u00e1tku model\nokna nezpracov\u00e1v\u00e1 (`live: false`, `outcome: not_live`), segmenty se jen ulo\u017e\u00ed pro fin\u00e1ln\u00ed\npr\u016fchod. Kdy\u017e na dikt\u00e1tu je\u0161t\u011b b\u011b\u017e\u00ed p\u0159edchoz\u00ed okno d\u00e9le ne\u017e 15 sekund, je to odm\u00edtnut\u00ed\n`dictation_busy`; po konci dikt\u00e1tu `dictation_finished`.",
+                "summary": "Okno dikt\u00e1tu: fin\u00e1ln\u00ed segmenty po pauze v \u0159e\u010di. Odpov\u011b\u010f je stav slot\u016f po tomto okn\u011b, hned\n(synchronn\u011b, model b\u011b\u017e\u00ed v po\u017eadavku)",
+                "tags": [
+                    "Dictation"
+                ],
+                "parameters": [
+                    {
+                        "name": "company",
+                        "in": "path",
+                        "required": true,
+                        "schema": {
+                            "type": "string"
+                        }
+                    },
+                    {
+                        "name": "dictation",
+                        "in": "path",
+                        "required": true,
+                        "schema": {
+                            "type": "string"
+                        }
+                    }
+                ],
+                "requestBody": {
+                    "required": true,
+                    "content": {
+                        "application/json": {
+                            "schema": {
+                                "$ref": "#/components/schemas/DictationWindowRequest"
+                            }
+                        }
+                    }
+                },
+                "responses": {
+                    "200": {
+                        "description": "`DictationResource`",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/DictationResource"
+                                }
+                            }
+                        }
+                    },
+                    "422": {
+                        "description": "Neplatn\u00fd vstup (`errors`) nebo odm\u00edtnut\u00ed s k\u00f3dem (`code`).",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "anyOf": [
+                                        {
+                                            "$ref": "#/components/schemas/ValidationError"
+                                        },
+                                        {
+                                            "$ref": "#/components/schemas/Rejection"
+                                        }
+                                    ]
+                                }
+                            }
+                        }
+                    },
+                    "401": {
+                        "$ref": "#/components/responses/AuthenticationException"
+                    },
+                    "404": {
+                        "$ref": "#/components/responses/NotFoundHttpException"
+                    }
+                }
+            }
+        },
+        "/companies/{company}/dictations/{dictation}/finish": {
+            "post": {
+                "operationId": "companies.dictations.finish",
+                "summary": "\u0158emesln\u00edk domluvil: fin\u00e1ln\u00ed pr\u016fchod p\u0159es cel\u00fd dikt\u00e1t a ot\u00e1zky po domluven\u00ed (`questions`).\nOpakovan\u00fd konec vr\u00e1t\u00ed, jak dikt\u00e1t skon\u010dil. Posledn\u00ed okno po\u0161le gateway p\u0159ed koncem",
+                "tags": [
+                    "Dictation"
+                ],
+                "parameters": [
+                    {
+                        "name": "company",
+                        "in": "path",
+                        "required": true,
+                        "schema": {
+                            "type": "string"
+                        }
+                    },
+                    {
+                        "name": "dictation",
+                        "in": "path",
+                        "required": true,
+                        "schema": {
+                            "type": "string"
+                        }
+                    }
+                ],
+                "responses": {
+                    "200": {
+                        "description": "`DictationResource`",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/DictationResource"
+                                }
+                            }
+                        }
+                    },
+                    "401": {
+                        "$ref": "#/components/responses/AuthenticationException"
+                    },
+                    "404": {
+                        "$ref": "#/components/responses/NotFoundHttpException"
+                    },
+                    "422": {
+                        "description": "Odm\u00edtnut\u00ed s k\u00f3dem (`code`).",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/Rejection"
+                                }
+                            }
+                        }
+                    }
+                }
+            }
+        },
         "/me/document-views": {
             "post": {
                 "operationId": "me.document-views",
@@ -2139,6 +2331,241 @@
                     "push_token"
                 ],
                 "title": "DeviceRequest"
+            },
+            "DictationResource": {
+                "type": "object",
+                "properties": {
+                    "id": {
+                        "type": "string"
+                    },
+                    "sentence_kind": {
+                        "type": [
+                            "string",
+                            "null"
+                        ]
+                    },
+                    "rows": {
+                        "type": "array",
+                        "items": {
+                            "type": "string"
+                        }
+                    },
+                    "slots": {
+                        "type": "array",
+                        "items": {
+                            "type": "object",
+                            "properties": {
+                                "slot": {
+                                    "type": "string"
+                                },
+                                "state": {
+                                    "type": "string",
+                                    "enum": [
+                                        "empty",
+                                        "candidate",
+                                        "frozen",
+                                        "unclear",
+                                        "locked"
+                                    ]
+                                },
+                                "value": {
+                                    "anyOf": [
+                                        {
+                                            "$ref": "#/components/schemas/JsonObject"
+                                        },
+                                        {
+                                            "type": "null"
+                                        }
+                                    ]
+                                },
+                                "question": {
+                                    "type": [
+                                        "object",
+                                        "null"
+                                    ],
+                                    "properties": {
+                                        "slot": {
+                                            "type": "string"
+                                        },
+                                        "question": {
+                                            "type": "string"
+                                        },
+                                        "options": {
+                                            "type": "array",
+                                            "items": {
+                                                "$ref": "#/components/schemas/JsonObject"
+                                            }
+                                        }
+                                    },
+                                    "required": [
+                                        "slot",
+                                        "question",
+                                        "options"
+                                    ]
+                                },
+                                "previous_value": {
+                                    "anyOf": [
+                                        {
+                                            "$ref": "#/components/schemas/JsonObject"
+                                        },
+                                        {
+                                            "type": "null"
+                                        }
+                                    ]
+                                },
+                                "frozen_after": {
+                                    "type": [
+                                        "string",
+                                        "null"
+                                    ]
+                                }
+                            },
+                            "required": [
+                                "slot",
+                                "state",
+                                "value",
+                                "question",
+                                "previous_value",
+                                "frozen_after"
+                            ]
+                        }
+                    },
+                    "live": {
+                        "type": "boolean"
+                    },
+                    "finished": {
+                        "type": "boolean"
+                    },
+                    "last_seq": {
+                        "type": "integer"
+                    },
+                    "outcome": {
+                        "type": [
+                            "string",
+                            "null"
+                        ],
+                        "enum": [
+                            "processed",
+                            "stale",
+                            "not_live",
+                            "unchanged",
+                            null
+                        ]
+                    },
+                    "questions": {
+                        "type": "array",
+                        "items": {
+                            "type": "object",
+                            "properties": {
+                                "slots": {
+                                    "type": "array",
+                                    "items": {
+                                        "type": "string"
+                                    }
+                                },
+                                "question": {
+                                    "type": "string"
+                                },
+                                "options": {
+                                    "type": "array",
+                                    "items": {
+                                        "$ref": "#/components/schemas/JsonObject"
+                                    }
+                                },
+                                "correction": {
+                                    "type": [
+                                        "object",
+                                        "null"
+                                    ],
+                                    "properties": {
+                                        "segment_id": {
+                                            "type": "string"
+                                        },
+                                        "from": {
+                                            "type": "integer"
+                                        },
+                                        "to": {
+                                            "type": "integer"
+                                        }
+                                    },
+                                    "required": [
+                                        "segment_id",
+                                        "from",
+                                        "to"
+                                    ]
+                                }
+                            },
+                            "required": [
+                                "slots",
+                                "question",
+                                "options",
+                                "correction"
+                            ]
+                        }
+                    }
+                },
+                "required": [
+                    "id",
+                    "sentence_kind",
+                    "rows",
+                    "slots",
+                    "live",
+                    "finished",
+                    "last_seq",
+                    "outcome",
+                    "questions"
+                ],
+                "title": "DictationResource"
+            },
+            "DictationWindowRequest": {
+                "type": "object",
+                "description": "Okno dikt\u00e1tu od gateway (#108): po\u0159ad\u00ed okna `seq` (od 1) a v\u0161echny fin\u00e1ln\u00ed segmenty dikt\u00e1tu\na\u017e po toto okno, v po\u0159ad\u00ed \u0159e\u010di. Segment, kter\u00fd server u\u017e m\u00e1 (podle `segment_id`), p\u0159esko\u010d\u00ed,\ntak\u017ee zahozen\u00e9 zastaral\u00e9 okno nic neztrat\u00ed: jeho segmenty p\u0159ijdou znovu s dal\u0161\u00edm oknem.",
+                "properties": {
+                    "seq": {
+                        "type": "integer",
+                        "minimum": 1,
+                        "maximum": 2147483647
+                    },
+                    "segments": {
+                        "type": "array",
+                        "items": {
+                            "type": "object",
+                            "properties": {
+                                "segment_id": {
+                                    "type": "string",
+                                    "maxLength": 128
+                                },
+                                "text": {
+                                    "type": "string",
+                                    "maxLength": 2000
+                                },
+                                "start_ms": {
+                                    "type": "integer",
+                                    "minimum": 0,
+                                    "maximum": 2147483647
+                                },
+                                "end_ms": {
+                                    "type": "integer",
+                                    "maximum": 2147483647
+                                }
+                            },
+                            "required": [
+                                "segment_id",
+                                "text",
+                                "start_ms",
+                                "end_ms"
+                            ]
+                        },
+                        "minItems": 1,
+                        "maxItems": 2000,
+                        "uniqueItems": true
+                    }
+                },
+                "required": [
+                    "seq",
+                    "segments"
+                ],
+                "title": "DictationWindowRequest"
             },
             "DocumentViewRequest": {
                 "type": "object",

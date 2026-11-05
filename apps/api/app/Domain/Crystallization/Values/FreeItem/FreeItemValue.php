@@ -23,4 +23,9 @@ final readonly class FreeItemValue extends StructuredValue
     {
         return ['said_name'];
     }
+
+    protected function rowNameField(): string
+    {
+        return 'said_name';
+    }
 }

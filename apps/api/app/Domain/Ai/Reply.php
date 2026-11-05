@@ -2,6 +2,9 @@
 
 namespace App\Domain\Ai;
 
+use JsonException;
+use UnexpectedValueException;
+
 /**
  * Celá odpověď modelu na jedno volání.
  */
@@ -60,6 +63,30 @@ final readonly class Reply
             fn (Text $block) => $block->text,
             array_values(array_filter($this->content, fn ($block) => $block instanceof Text)),
         ));
+    }
+
+    /**
+     * Odpověď podle výstupního schématu promptu (`Prompt::$outputSchema`) jako JSON objekt.
+     * Schéma ověřil port; tady jde jen o tvar: text, který není JSON objekt, je chyba.
+     *
+     * @return array<string, mixed>
+     *
+     * @throws UnexpectedValueException když text odpovědi není JSON objekt
+     */
+    public function outputObject(): array
+    {
+        try {
+            $output = json_decode($this->text(), true, flags: JSON_THROW_ON_ERROR);
+        } catch (JsonException $e) {
+            throw new UnexpectedValueException('Odpověď podle schématu není JSON.', previous: $e);
+        }
+
+        if (! is_array($output) || array_is_list($output)) {
+            throw new UnexpectedValueException('Odpověď podle schématu není JSON objekt.');
+        }
+
+        /** @var array<string, mixed> $output */
+        return $output;
     }
 
     /**

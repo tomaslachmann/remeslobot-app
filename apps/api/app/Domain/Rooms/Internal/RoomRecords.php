@@ -47,12 +47,27 @@ final class RoomRecords
      */
     public static function lock(ActionContext $context, Room $room): void
     {
+        TransactionLock::acquire(self::LOCK_SCOPE, self::key($context, $room));
+    }
+
+    public static function lockPair(ActionContext $context, Room $first, Room $second): void
+    {
+        $keys = [self::key($context, $first), self::key($context, $second)];
+        sort($keys, SORT_STRING);
+        foreach (array_unique($keys) as $key) {
+            TransactionLock::acquire(self::LOCK_SCOPE, $key);
+        }
+    }
+
+    private static function key(ActionContext $context, Room $room): string
+    {
         $key = match (true) {
             $room->person_id !== null => "person:{$room->person_id}",
             $room->conversation_key !== null => "conversation:{$room->conversation_key}",
             default => "room:{$room->id}",
         };
-        TransactionLock::acquire(self::LOCK_SCOPE, "{$context->companyId()}:{$key}");
+
+        return "{$context->companyId()}:{$key}";
     }
 
     /**

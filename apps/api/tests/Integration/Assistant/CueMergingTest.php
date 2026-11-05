@@ -12,6 +12,8 @@ use App\Domain\Company\Company;
 use App\Domain\Events\EventConsumers;
 use App\Domain\Events\Schema\ForbiddenFields;
 use App\Support\Tenancy\CompanyContext;
+use Illuminate\Database\Events\QueryExecuted;
+use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Queue;
 use Illuminate\Support\Str;
 use Tests\Support\Appointments;
@@ -159,16 +161,72 @@ it('Bára si řekla revisit_at zítra 9:00, dnes přijde zpráva od Nováka: tah
     expect(turnTakesCues($a, $room, (string) Str::uuid7()))->toBe([$waiting->id]);
 });
 
-it('tah customer se kvůli podnětům nezdrží: stráže hlídají jen myšlení a zpráva pošle job customer hned', function () {
-    $a = Firmy::vytvor('Hájek podlahy');
+it('tah customer se kvůli podnětům nezdrží: podnět nad stropem jde do dávky a zpráva zákazníka pošle job customer hned', function () {
     config(['assistant.cues.subject_daily_turns' => 0]);
+    $novak = Appointments::scene();
+    app(EventConsumers::class)->run();
+    $room = (string) Rooms::sms($novak->company, '+420777123456', 'Kape mi baterie.')->roomId;
+    app(EventConsumers::class)->run();
+    Queue::fake([RunAssistantTurn::class]);
+
+    $novak->agreed(Appointments::slot('2026-11-11 09:00'));
     app(EventConsumers::class)->run();
 
-    $room = (string) Rooms::sms($a, '+420777123456', 'Kape mi baterie.')->roomId;
+    $batched = cuesOfRoom($novak->company, $room);
+    expect($batched)->not->toBeEmpty()
+        ->and(array_filter($batched, fn (AssistantCue $cue) => $cue->batched_at === null))->toBe([])
+        ->and(watcherJobs($room))->toBe(0);
+
+    Rooms::sms($novak->company, '+420777123456', 'A ještě sifon.');
     app(EventConsumers::class)->run();
 
     Queue::assertPushed(RunAssistantTurn::class, fn (RunAssistantTurn $job) => [$job->subjectId, $job->mode] === [$room, AssistantMode::Customer]);
     expect(watcherJobs($room))->toBe(0);
+});
+
+it('tah vezme jen svou místnost: druhá místnost firmy a zakázka se stejným ID počkají', function () {
+    $a = Firmy::vytvor('Hájek podlahy');
+    $subject = (string) Str::uuid7();
+    $cue = fn (string $type, string $id) => CompanyActions::run($a, new RecordCue($type, $id, CueKind::Event, (string) Str::uuid7(), now()->toIso8601ZuluString('microsecond'), '2026-11-09'))->data['cue_id'];
+    $mine = $cue('room', $subject);
+    $otherRoom = $cue('room', (string) Str::uuid7());
+    $sameIdJob = $cue('job', $subject);
+
+    expect(turnTakesCues($a, $subject, (string) Str::uuid7()))->toBe([$mine]);
+    $status = fn (string $id) => CompanyContext::run($a->id, fn () => AssistantCue::query()->findOrFail($id))->status;
+    expect($status($otherRoom))->toBe(CueStatus::Pending)
+        ->and($status($sameIdJob))->toBe(CueStatus::Pending);
+});
+
+it('tah bere podněty pod zámkem řádků, ať je nevezmou dva tahy najednou', function () {
+    $a = Firmy::vytvor('Hájek podlahy');
+    $subject = (string) Str::uuid7();
+    CompanyActions::run($a, new RecordCue('room', $subject, CueKind::Event, (string) Str::uuid7(), now()->toIso8601ZuluString('microsecond'), '2026-11-09'));
+    $queries = [];
+    DB::listen(function (QueryExecuted $query) use (&$queries) {
+        $queries[] = $query->sql;
+    });
+
+    turnTakesCues($a, $subject, (string) Str::uuid7());
+
+    expect(array_filter($queries, fn (string $sql) => str_contains($sql, 'assistant_cues') && str_contains($sql, 'for update')))->not->toBeEmpty();
+});
+
+it('timer na zítřek čeká na svůj čas, i když je mezitím událost; zralý timer vezme tah', function () {
+    $a = Firmy::vytvor('Hájek podlahy');
+    $subject = (string) Str::uuid7();
+    $timer = fn (string $ref, string $dueAt, string $localDate) => CompanyActions::run($a, new RecordCue('room', $subject, CueKind::Timer, $ref, $dueAt, $localDate))->data;
+    $tomorrow = $timer('timer:zitra', '2026-11-10T08:00:00Z', '2026-11-10');
+    $ripe = $timer('timer:zraly', '2026-11-09T08:00:00Z', '2026-11-09');
+
+    // Budí jen událost: `timer` job nepošle, ani zralý. TODO(#534): zralý vzbudí plánovač.
+    expect($tomorrow['wake'])->toBeFalse()
+        ->and($ripe['wake'])->toBeFalse()
+        ->and(watcherJobs($subject))->toBe(0)
+        ->and(turnTakesCues($a, $subject, (string) Str::uuid7()))->toBe([$ripe['cue_id']]);
+
+    $this->travelTo(Appointments::at('2026-11-10 09:00'));
+    expect(turnTakesCues($a, $subject, (string) Str::uuid7()))->toBe([$tomorrow['cue_id']]);
 });
 
 it('podnět jiné firmy tah nevezme, ani se stejným subjektem', function () {

@@ -58,11 +58,19 @@ final class AssistantCue extends Model
      */
     public static function awaitingTurn(string $subjectType, string $subjectId, CarbonInterface $now): Builder
     {
-        return self::query()
-            ->where('subject_type', $subjectType)
-            ->where('subject_id', $subjectId)
+        return self::ofSubject($subjectType, $subjectId)
             ->where('status', CueStatus::Pending)
             ->where(fn (Builder $query) => self::whereDue($query, $now));
+    }
+
+    /**
+     * Podněty jednoho subjektu. ID samo nestačí: druh subjektu je součástí jeho identity.
+     *
+     * @return Builder<self>
+     */
+    public static function ofSubject(string $subjectType, string $subjectId): Builder
+    {
+        return self::query()->where('subject_type', $subjectType)->where('subject_id', $subjectId);
     }
 
     /**
@@ -86,7 +94,7 @@ final class AssistantCue extends Model
 
     /**
      * Přišla na podnět řada? Podnět z {@see CueKind::wakingAtOnce()} budí, jakmile vznikl, a na hodiny
-     * nečeká; čeká jen v dávce.
+     * nečeká; čeká jen v dávce. Ostatní druhy čekají na své `due_at`.
      *
      * @param  Builder<self>  $query
      * @return Builder<self>

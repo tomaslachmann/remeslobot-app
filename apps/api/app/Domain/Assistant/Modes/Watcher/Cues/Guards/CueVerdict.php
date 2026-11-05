@@ -33,9 +33,7 @@ final readonly class CueVerdict
         if ($cue->batched_at !== null) {
             return null;
         }
-        $running = AssistantCue::query()
-            ->where('subject_type', $cue->subject_type)
-            ->where('subject_id', $cue->subject_id)
+        $running = AssistantCue::ofSubject($cue->subject_type, $cue->subject_id)
             ->where('status', CueStatus::Pending)
             ->whereNotNull('batched_at')
             ->where('due_at', '>', $now->toIso8601ZuluString('microsecond'))

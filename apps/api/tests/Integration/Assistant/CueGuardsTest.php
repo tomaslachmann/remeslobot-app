@@ -212,3 +212,65 @@ it('strop je konfigurace: jde změnit podle pilotu', function () {
     expect($cue['wake'])->toBeFalse()
         ->and(cueById($this->company, $cue['cue_id'])->due_at->equalTo(now()->addMinutes(5)))->toBeTrue();
 });
+
+it('strop počítá jen svůj subjekt: druhá místnost firmy ani zakázka se stejným ID nedojdou do dávky', function () {
+    config(['assistant.cues.subject_daily_turns' => 1]);
+    thinkTurns($this->company, $this->room, 1);
+    $jobWithSameId = CompanyActions::run($this->company, new RecordCue('job', $this->room, CueKind::Event, (string) Str::uuid7(), now()->toIso8601ZuluString('microsecond'), '2026-11-09'))->data;
+
+    expect($jobWithSameId['wake'])->toBeTrue()
+        ->and(recordEventCue($this->company, (string) Str::uuid7())['wake'])->toBeTrue()
+        ->and(recordEventCue($this->company, $this->room)['wake'])->toBeFalse();
+});
+
+it('podnět nad stropem se nepřidá k dávce druhé místnosti ani zakázky se stejným ID', function () {
+    config(['assistant.cues.subject_daily_turns' => 0]);
+    recordEventCue($this->company, $this->room);
+    $this->travelTo(now()->addMinutes(10));
+
+    $otherRoom = recordEventCue($this->company, (string) Str::uuid7());
+    $sameIdJob = CompanyActions::run($this->company, new RecordCue('job', $this->room, CueKind::Event, (string) Str::uuid7(), now()->toIso8601ZuluString('microsecond'), '2026-11-09'))->data;
+
+    expect(cueById($this->company, $otherRoom['cue_id'])->due_at->equalTo(now()->addMinutes(30)))->toBeTrue()
+        ->and(cueById($this->company, $sameIdJob['cue_id'])->due_at->equalTo(now()->addMinutes(30)))->toBeTrue();
+});
+
+it('podnět nad stropem se nepřipojí k revisit na zítřek: ten není dávka', function () {
+    config(['assistant.cues.subject_daily_turns' => 0]);
+    CompanyActions::run($this->company, new RecordCue('room', $this->room, CueKind::Revisit, 'decision:1', '2026-11-10T08:00:00Z', '2026-11-10'));
+
+    $cue = recordEventCue($this->company, $this->room);
+
+    expect(cueById($this->company, $cue['cue_id'])->due_at->equalTo(now()->addMinutes(30)))->toBeTrue();
+});
+
+it('podnět nad stropem se nepřipojí k dávce, jejíž čas už je pryč: nový čas je teď + 30 min', function () {
+    config(['assistant.cues.subject_daily_turns' => 0]);
+    recordEventCue($this->company, $this->room);
+    $this->travelTo(now()->addMinutes(40));
+
+    $cue = recordEventCue($this->company, $this->room);
+
+    expect(cueById($this->company, $cue['cue_id'])->due_at->equalTo(now()->addMinutes(30)))->toBeTrue();
+});
+
+it('podnět nad stropem se nepřipojí k dávce, kterou už vzal tah', function () {
+    config(['assistant.cues.subject_daily_turns' => 0]);
+    CompanyActions::run($this->company, new VlozRadek('assistant_cues', [
+        'id' => (string) Str::uuid7(), 'company_id' => $this->company->id, 'subject_type' => 'room', 'subject_id' => $this->room,
+        'kind' => 'event', 'source_ref' => 'vzata-davka', 'due_at' => now()->addMinutes(10), 'batched_at' => now(), 'status' => 'thought', 'turn_id' => (string) Str::uuid7(), 'local_date' => '2026-11-09',
+    ]));
+
+    $cue = recordEventCue($this->company, $this->room);
+
+    expect(cueById($this->company, $cue['cue_id'])->due_at->equalTo(now()->addMinutes(30)))->toBeTrue();
+});
+
+it('zralý timer nad stropem jde do dávky: počítá se do stropu jako každá reakce', function () {
+    config(['assistant.cues.subject_daily_turns' => 1]);
+    thinkTurns($this->company, $this->room, 1);
+    $timer = CompanyActions::run($this->company, new RecordCue('room', $this->room, CueKind::Timer, 'timer:1', '2026-11-09T08:00:00Z', '2026-11-09'))->data;
+
+    expect(takeCuesOf($this->company, $this->room))->toBe([])
+        ->and(cueById($this->company, $timer['cue_id'])->due_at->equalTo(now()->addMinutes(30)))->toBeTrue();
+});

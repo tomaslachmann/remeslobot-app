@@ -27,10 +27,7 @@ final readonly class SubjectDailyCapGuard implements CueGuard
 
     public function verdict(AssistantCue $cue, CarbonImmutable $now): ?CueVerdict
     {
-        $others = AssistantCue::query()
-            ->where('subject_type', $cue->subject_type)
-            ->where('subject_id', $cue->subject_id)
-            ->whereKeyNot($cue->id);
+        $others = AssistantCue::ofSubject($cue->subject_type, $cue->subject_id)->whereKeyNot($cue->id);
 
         return AssistantCue::countedTurns($others, $cue->local_date, $now) < Config::integer('assistant.cues.subject_daily_turns')
             ? null

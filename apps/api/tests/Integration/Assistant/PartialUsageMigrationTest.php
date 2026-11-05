@@ -8,11 +8,14 @@ use Illuminate\Support\Facades\Http;
 use Illuminate\Support\Facades\Schema;
 use Tests\Support\Assistant\Turns;
 use Tests\Support\CistaDatabaze;
+use Tests\Support\Database\OwnerMigration;
 use Tests\Support\Firmy;
 use Tests\Support\ModelCallRecords;
 use Tests\Support\Rooms;
 
 uses(CistaDatabaze::class);
+
+const PARTIAL_USAGE_MIGRATION = '2026_11_07_000001_add_model_call_usage_state';
 
 beforeEach(fn () => Turns::registerTestModules());
 afterEach(fn () => Turns::repairInserts());
@@ -46,32 +49,29 @@ it('vrátí migraci nad selhaným pokusem a historické odpovědi po opětovné 
     $failedResponse = ModelCallRecords::row($company->id, ['status' => 'failed', 'response' => '{}']);
     $owner->table('model_calls')->insert($failedResponse);
     $cost = Turns::all($company)[0]->cost_microusd;
-    $migration = require database_path('migrations/2026_11_07_000001_add_model_call_usage_state.php');
-    $default = DB::getDefaultConnection();
-    DB::setDefaultConnection(Connections::OWNER);
+    $schema = Schema::connection(Connections::OWNER);
     // Pozdější migrace můžou omezení týchž tabulek měnit (výčet druhů kroku…); `up()` staré
     // migrace je vrátí na její verzi, proto se po testu obnoví, jak byla před ním.
     $constraints = partialUsageConstraints($owner);
 
     try {
-        $migration->down();
-        expect(Schema::hasColumn('model_calls', 'usage_state'))->toBeFalse()
+        OwnerMigration::down(PARTIAL_USAGE_MIGRATION);
+        expect($schema->hasColumn('model_calls', 'usage_state'))->toBeFalse()
             ->and($owner->table('assistant_turn_steps')->where('kind', 'model_failure')->count())->toBe(0)
             ->and($owner->table('assistant_turn_steps')->where('kind', 'model_reply')->count())->toBe(1)
             ->and($owner->table('model_calls')->count())->toBe(3)
             ->and(Turns::all($company)[0]->cost_microusd)->toBe($cost);
-        $migration->up();
+        OwnerMigration::up(PARTIAL_USAGE_MIGRATION);
         $states = $owner->table('model_calls')->select('status', 'response', 'usage_state')->get();
         expect($states->whereNull('response')->sole()->usage_state)->toBe('unknown')
             ->and($states->whereNotNull('response')->pluck('usage_state')->all())->toBe(['complete', 'complete']);
     } finally {
-        if (! Schema::hasColumn('model_calls', 'usage_state')) {
-            $migration->up();
+        if (! $schema->hasColumn('model_calls', 'usage_state')) {
+            OwnerMigration::up(PARTIAL_USAGE_MIGRATION);
         }
         foreach ($constraints as $constraint) {
             $owner->statement("ALTER TABLE {$constraint->tablename} DROP CONSTRAINT IF EXISTS {$constraint->conname}");
             $owner->statement("ALTER TABLE {$constraint->tablename} ADD CONSTRAINT {$constraint->conname} {$constraint->definition}");
         }
-        DB::setDefaultConnection($default);
     }
 });

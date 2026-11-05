@@ -1146,6 +1146,11 @@ export interface components {
                 hash: string;
             }[];
         };
+        /**
+         * Unit
+         * @enum {string}
+         */
+        Unit: "metre" | "square_metre" | "cubic_metre" | "piece" | "package" | "hour" | "day" | "kilogram" | "tonne" | "litre" | "lump_sum" | "kilometre" | "set" | "roll";
         /** ValidationError */
         ValidationError: {
             /** @description Errors overview. */

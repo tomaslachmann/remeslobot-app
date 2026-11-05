@@ -4,6 +4,7 @@ use App\Domain\Actions\Actor;
 use App\Domain\Actions\Outcome;
 use App\Domain\Actions\Risk\AlwaysConfirm\AlwaysConfirm;
 use App\Domain\Rules\Actions\AgreeRule;
+use App\Domain\Rules\RuleState;
 use App\Domain\Rules\RuleTarget;
 use Illuminate\Support\Str;
 use Tests\Support\Akce\VlozRadek;
@@ -168,13 +169,11 @@ it('stejný typ rozsahu pro jiného člověka: vynucená dohoda nekoliduje a nah
         ->and(Rules::count($a))->toBe(2);
 });
 
-it('verzi ukončené nebo vypnuté dohody nahradit nejde', function (string $state) {
+it('verzi ukončené nebo vypnuté dohody nahradit nejde', function (RuleState $state) {
     $a = Firmy::vytvor('Hájek podlahy');
-    $ruleId = (string) Str::uuid7();
-    Rules::run($a, new VlozRadek('rules', ['id' => $ruleId, 'company_id' => $a->id, 'state' => $state, 'version' => 1]));
-    $row = Rules::row($a, $ruleId, 'tone', 'Zákazníkům tykám.', '[2026-11-01 00:00:00+00,)');
+    $row = Rules::row($a, Rules::identity($a, $state), 'tone', 'Zákazníkům tykám.', '[2026-11-01 00:00:00+00,)');
     Rules::run($a, new VlozRadek('rule_versions', $row));
 
     expect(Rules::agree($a, 'tone', 'company', null, 'Zákazníkům vykám.', supersedes: $row['id'])->data['code'] ?? null)->toBe('rule_version_not_current')
         ->and(Rules::version($a, $row['id'])->valid_until)->toBeNull();
-})->with(['ended', 'disabled_auto']);
+})->with([RuleState::Ended, RuleState::DisabledAuto]);

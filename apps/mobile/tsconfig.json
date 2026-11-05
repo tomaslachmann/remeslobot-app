@@ -2,6 +2,8 @@
   "extends": "expo/tsconfig.base.json",
   "compilerOptions": {
     "strict": true,
+    // Nepoužitý import prozradil ztracené nastavení hodin v testech (#183).
+    "noUnusedLocals": true,
     // metro.config.ts načítá Node bez build kroku: import vlastního modulu musí mít příponu .ts.
     "allowImportingTsExtensions": true,
     // Ikony Phosphoru se berou po jedné ze zdrojů (`src/ui/icon/icons.ts`), ať Metro nebalí celou

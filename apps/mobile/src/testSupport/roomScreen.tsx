@@ -1,21 +1,36 @@
 import { act } from 'react';
 import type { TestInstance } from 'test-renderer';
+import { afterEach, beforeEach, vi } from 'vitest';
 import { RoomScreen } from '../room/RoomScreen';
 import type { Room, RoomMessage } from '../room/history/roomSource';
 import type { Recorded } from './fakeServer';
 import { fakeServices } from './fakeServices';
-import { listGeometry, scrollEventAt } from './nativeMock';
-import { byType, readableOf, renderNative, tap, visibleToReaderOf } from './renderNative';
+import { listGeometry, resetNativeSystem, scrollEventAt } from './nativeMock';
+import { byType, readableOf, renderNative, tap, unmountAll, visibleToReaderOf } from './renderNative';
 import { provideServices } from './servicesMock';
 
 /**
  * Harness obrazovky místnosti (#183): místnost Jany Horákové se dvěma zakázkami, zprávy v čase
  * telefonu, falešný server a čtení toho, co obrazovka ukáže a čtečka přečte. Testy si samy
- * nastaví `vi.mock` (nativní prvky, router, služby) a hodiny na `roomNow`.
+ * nastaví `vi.mock` (nativní prvky, router, služby) a zavolají `setUpRoomScreen`.
  */
 
 /** Středa 4. 11. 2026 odpoledne v časovém pásmu telefonu. */
-export const roomNow = new Date(2026, 10, 4, 16, 0);
+const roomNow = new Date(2026, 10, 4, 16, 0);
+
+/** Každý test začíná s čistým nativním stavem a s hodinami na `roomNow`, „dnes“ tak nezávisí na dni běhu. */
+export function setUpRoomScreen(): void {
+  beforeEach(() => {
+    resetNativeSystem();
+    vi.useFakeTimers({ toFake: ['Date'] });
+    vi.setSystemTime(roomNow);
+  });
+  afterEach(async () => {
+    await unmountAll();
+    vi.useRealTimers();
+    vi.restoreAllMocks();
+  });
+}
 
 export const [company, roomId, horakova, floor, bathroom] = ['company-1', 'room-1', '0192f0c1-7a3e-7000-8000-000000000003', 'job-floor', 'job-bathroom'];
 

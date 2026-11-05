@@ -3708,6 +3708,70 @@
                 ],
                 "title": "SignInRequest"
             },
+            "Unit": {
+                "type": "string",
+                "enum": [
+                    "metre",
+                    "square_metre",
+                    "cubic_metre",
+                    "piece",
+                    "package",
+                    "hour",
+                    "day",
+                    "kilogram",
+                    "tonne",
+                    "litre",
+                    "lump_sum",
+                    "kilometre",
+                    "set",
+                    "roll"
+                ],
+                "x-unit-catalog": {
+                    "metre": {
+                        "label": "m"
+                    },
+                    "square_metre": {
+                        "label": "m\u00b2"
+                    },
+                    "cubic_metre": {
+                        "label": "m\u00b3"
+                    },
+                    "piece": {
+                        "label": "ks"
+                    },
+                    "package": {
+                        "label": "bal."
+                    },
+                    "hour": {
+                        "label": "h"
+                    },
+                    "day": {
+                        "label": "den"
+                    },
+                    "kilogram": {
+                        "label": "kg"
+                    },
+                    "tonne": {
+                        "label": "t"
+                    },
+                    "litre": {
+                        "label": "l"
+                    },
+                    "lump_sum": {
+                        "label": "pau\u0161\u00e1l"
+                    },
+                    "kilometre": {
+                        "label": "km"
+                    },
+                    "set": {
+                        "label": "kpl"
+                    },
+                    "roll": {
+                        "label": "role"
+                    }
+                },
+                "title": "Unit"
+            },
             "ValidationError": {
                 "type": "object",
                 "properties": {

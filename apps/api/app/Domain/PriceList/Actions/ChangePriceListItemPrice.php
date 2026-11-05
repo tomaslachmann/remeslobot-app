@@ -35,7 +35,7 @@ final readonly class ChangePriceListItemPrice implements ConcernsNoCustomer, Cus
         public int $expectedVersion,
         public int $unitPrice,
         public PriceListItemOrigin $origin,
-        private ?string $approvedMessage = null,
+        public ?string $approvedMessage = null,
     ) {}
 
     /** Přímá změna: zařízení podepisuje obsah akce. */

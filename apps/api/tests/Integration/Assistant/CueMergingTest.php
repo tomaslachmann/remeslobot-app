@@ -100,6 +100,14 @@ it('tři události k Novákovi za sebou, tah ještě nezačal: jeden tah vezme v
     expect(watcherJobs($room))->toBe(3)
         ->and(turnTakesCues($a, $room, (string) Str::uuid7()))->toBe([])
         ->and(roomAwaitsTurn($a, $room))->toBeFalse();
+
+    // Deník událostí říká o každém podnětu, který tah ho vzal.
+    $updates = CompanyActions::events($a, 'assistant.cue_updated');
+    expect(array_column($updates, 'aggregate_id'))->toEqualCanonicalizing($taken);
+
+    foreach ($updates as $update) {
+        expect($update['payload'])->toEqual(['target_type' => 'room', 'target_id' => $room, 'status' => 'thought', 'turn_id' => $turn, 'guard' => null]);
+    }
 });
 
 it('událost k Novákovi během běžícího tahu watcher: zůstane pending, po tahu se spustí další tah', function () {
@@ -227,6 +235,16 @@ it('timer na zítřek čeká na svůj čas, i když je mezitím událost; zralý
 
     $this->travelTo(Appointments::at('2026-11-10 09:00'));
     expect(turnTakesCues($a, $subject, (string) Str::uuid7()))->toBe([$tomorrow['cue_id']]);
+});
+
+it('událost je na řadě hned, i když jsou hodiny aplikace za hodinami databáze', function () {
+    $a = Firmy::vytvor('Hájek podlahy');
+    $subject = (string) Str::uuid7();
+    $cue = CompanyActions::run($a, new RecordCue('room', $subject, CueKind::Event, (string) Str::uuid7(), now()->addSeconds(5)->toIso8601ZuluString('microsecond'), '2026-11-09'))->data;
+
+    expect($cue['wake'])->toBeTrue()
+        ->and(roomAwaitsTurn($a, $subject))->toBeTrue()
+        ->and(turnTakesCues($a, $subject, (string) Str::uuid7()))->toBe([$cue['cue_id']]);
 });
 
 it('podnět jiné firmy tah nevezme, ani se stejným subjektem', function () {

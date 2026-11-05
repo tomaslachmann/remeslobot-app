@@ -56,6 +56,19 @@ function thinkTurns(Company $company, string $subject, int $times, string $local
     }
 }
 
+/**
+ * Zralé podněty `timer`, od nejstaršího po nejnovější.
+ *
+ * @return list<string>
+ */
+function ripeTimers(Company $company, string $subject, int $count): array
+{
+    return array_map(
+        fn (int $i) => CompanyActions::run($company, new RecordCue('room', $subject, CueKind::Timer, "timer:{$i}", now()->subMinutes(60 - $i)->toIso8601ZuluString('microsecond'), '2026-11-09'))->data['cue_id'],
+        range(1, $count),
+    );
+}
+
 function cueById(Company $company, string $id): AssistantCue
 {
     return CompanyContext::run($company->id, fn () => AssistantCue::query()->findOrFail($id));
@@ -165,7 +178,7 @@ it('revisit nad stropem jde do dávky a po ní ho tah vezme', function () {
     expect(takeCuesOf($this->company, $this->room))->toBe([$revisit['cue_id']]);
 });
 
-it('porada se do stropu nepočítá a strop ji nezdrží', function () {
+it('strop poradu nezdrží', function () {
     $company = (string) Str::uuid7();
     $clock = fn (string $ref) => CompanyActions::run($this->company, new RecordCue('company', $company, CueKind::Clock, $ref, '2026-11-09T06:00:00Z', '2026-11-09'))->data['cue_id'];
     foreach (range(1, 20) as $i) {
@@ -177,6 +190,18 @@ it('porada se do stropu nepočítá a strop ji nezdrží', function () {
     $id = $clock('briefing:morning');
 
     expect(CompanyActions::run($this->company, new TakeCues('company', $company, (string) Str::uuid7()))->data['cue_ids'])->toBe([$id]);
+});
+
+it('tahy porady se do stropu nepočítají: po 20 poradách událost dál budí', function () {
+    $company = (string) Str::uuid7();
+    foreach (range(1, 20) as $i) {
+        CompanyActions::run($this->company, new RecordCue('company', $company, CueKind::Clock, "briefing:{$i}", '2026-11-09T06:00:00Z', '2026-11-09'));
+        CompanyActions::run($this->company, new TakeCues('company', $company, (string) Str::uuid7()));
+    }
+
+    $event = CompanyActions::run($this->company, new RecordCue('company', $company, CueKind::Event, (string) Str::uuid7(), now()->toIso8601ZuluString('microsecond'), '2026-11-09'))->data;
+
+    expect($event['wake'])->toBeTrue();
 });
 
 it('strop je na den firmy: další den se počítá znovu', function () {
@@ -273,4 +298,26 @@ it('zralý timer nad stropem jde do dávky: počítá se do stropu jako každá 
 
     expect(takeCuesOf($this->company, $this->room))->toBe([])
         ->and(cueById($this->company, $timer['cue_id'])->due_at->equalTo(now()->addMinutes(30)))->toBeTrue();
+});
+
+it('tah těsně pod stropem vezme nejstarší zralé podněty a počkat nechá nejnovější', function () {
+    thinkTurns($this->company, $this->room, 18);
+    $timers = ripeTimers($this->company, $this->room, 3);
+
+    expect(takeCuesOf($this->company, $this->room))->toBe(array_slice($timers, 0, 2));
+    $newest = cueById($this->company, $timers[2]);
+    expect($newest->status)->toBe(CueStatus::Pending)
+        ->and($newest->batched_at)->not->toBeNull();
+});
+
+it('víc zralých podnětů, než je strop: tah vezme 20 nejstarších a zbytek počká', function () {
+    $timers = ripeTimers($this->company, $this->room, 25);
+
+    expect(takeCuesOf($this->company, $this->room))->toBe(array_slice($timers, 0, 20));
+
+    foreach (array_slice($timers, 20) as $id) {
+        $waiting = cueById($this->company, $id);
+        expect($waiting->status)->toBe(CueStatus::Pending)
+            ->and($waiting->batched_at)->not->toBeNull();
+    }
 });

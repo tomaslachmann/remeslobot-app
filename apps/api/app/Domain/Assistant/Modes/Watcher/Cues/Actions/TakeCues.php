@@ -43,11 +43,13 @@ final readonly class TakeCues implements Action, Free
         $waiting = AssistantCue::awaitingTurn($this->subjectType, $this->subjectId, $now)
             ->orderBy('due_at')->orderBy('id')->lockForUpdate()->get();
 
-        foreach ($waiting as $cue) {
+        // Od nejnovějšího: když se všechno nevejde pod strop, počká to nejnovější, ne to nejstarší.
+        foreach ($waiting->reverse() as $cue) {
             if ($guards->admit($cue, $now, $context)) {
                 $taken[] = $cue;
             }
         }
+        $taken = array_reverse($taken);
 
         foreach ($taken as $cue) {
             $cue->forceFill(['status' => CueStatus::Thought, 'turn_id' => $this->turnId])->save();

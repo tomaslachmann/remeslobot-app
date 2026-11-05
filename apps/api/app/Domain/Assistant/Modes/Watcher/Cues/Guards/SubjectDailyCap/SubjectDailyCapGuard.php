@@ -10,8 +10,9 @@ use Carbon\CarbonImmutable;
 use Illuminate\Support\Facades\Config;
 
 /**
- * Nad jedním člověkem se parťák sám zamyslí jen tolikrát denně (`assistant.cues.subject_daily_turns`,
- * rozhodnutí zakladatele 5. 11. 2026). Nad strop přemýšlí dál, jen po dávkách: nic se neztratí.
+ * Nad jedním subjektem, tedy místností nebo zakázkou, se parťák sám zamyslí jen tolikrát denně
+ * (`assistant.cues.subject_daily_turns`, rozhodnutí zakladatele 5. 11. 2026: „20 a 200 (Recommended)“,
+ * „Na subjekt, teď (Recommended)“). Nad strop přemýšlí dál, jen po dávkách: nic se neztratí.
  */
 final readonly class SubjectDailyCapGuard implements CueGuard
 {

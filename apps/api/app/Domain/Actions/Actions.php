@@ -138,7 +138,7 @@ final class Actions
             }
         }
 
-        if ($action instanceof RequiresSignature && ! $this->signatures->verify($actor, $action, $signature)) {
+        if ($action instanceof RequiresSignature && ! $this->signatureHolds($actor, $action, $signature)) {
             return $this->finish($actor, $invocation, Outcome::RejectedSignature, reason: 'Chybí platný podpis zařízení.', createsOwner: $createsOwner);
         }
 
@@ -169,6 +169,17 @@ final class Actions
     private function riskRefusal(Actor $actor, Action $action): ?Rejection
     {
         return $action instanceof UserAction ? null : $this->risk->refusal($actor, $action::class) ?? $this->risk->ceilingRefusal($actor, $action);
+    }
+
+    /**
+     * Platí podpis akce? Parťákovi za uživatele ho u akce, která to deklaruje
+     * ({@see GrantReplacesSignature}), nahradí podepsané povolení oblasti: strop verdiktu výš ověřil,
+     * že povolení platí pro typ i zákazníka akce. Jinak rozhodne podpis zařízení.
+     */
+    private function signatureHolds(Actor $actor, RequiresSignature $action, ?string $signature): bool
+    {
+        return ($action instanceof GrantReplacesSignature && $actor->assistsUser() && $actor->actsWithGrant())
+            || $this->signatures->verify($actor, $action, $signature);
     }
 
     /**

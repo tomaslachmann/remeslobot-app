@@ -1,0 +1,8 @@
+{
+    "description": "Podpis zařízení (#275): ECDSA na křivce P-256 se SHA-256. public_key_spki je veřejný klíč, který telefon registruje v PUT /devices/{device} (signing_public_key): base64 SubjectPublicKeyInfo (DER). Android ho má z PublicKey.getEncoded(); iOS z SecKeyCopyExternalRepresentation dostane bod X9.63 (public_key_x963) a před něj dá spki_prefix. signature je podpis bajtů UTF-8 signed_message v base64 DER (X9.62): iOS .ecdsaSignatureMessageX962SHA256, Android SHA256withECDSA. ECDSA je náhodný, takže vlastní podpis telefonu bude jiný; vektor ověřuje tvar klíče a podpisu. Soukromý klíč vektoru se nikde neukládá.",
+    "public_key_spki": "MFkwEwYHKoZIzj0CAQYIKoZIzj0DAQcDQgAEM2cRiOQ8dPhmAob6UqlYInIm3D/uHxqmcMnEvzpqDTmzmSkXtcbVfTl97O/W9mAbW2Rt8OMzqAyPC1ZEIZVsPA==",
+    "public_key_x963": "BDNnEYjkPHT4ZgKG+lKpWCJyJtw/7h8apnDJxL86ag05s5kpF7XG1X05fezv1vZgG1tkbfDjM6gMjwtWRCGVbDw=",
+    "spki_prefix": "MFkwEwYHKoZIzj0CAQYIKoZIzj0DAQcDQgA=",
+    "signed_message": "{\"answer\":{\"decision\":\"approve\"},\"company_id\":\"0195f3a2-7c41-7d2e-9b8a-3f1c2d4e5a60\",\"payload_hash\":\"cd48ff4e29db8a773f55ee5aebcbc7dda170ec508fbb40bfc498a6cd806d34f3\",\"proposal_id\":\"0195f3a2-8d10-7a44-8e21-6b7c8d9e0f12\"}",
+    "signature": "MEYCIQCmRmgN5iMGHColkzadb5mJNXmvrZyV0B2uFsW3VyP0rgIhAPwBcLIYWrMTzSfkNhvtBl9uXUCK1T8UnJ+Ye+QIwFAP"
+}

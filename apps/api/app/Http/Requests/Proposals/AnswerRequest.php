@@ -2,13 +2,15 @@
 
 namespace App\Http\Requests\Proposals;
 
+use App\Domain\Proposals\DeviceSignature;
 use App\Http\OpenApi\Json\JsonObject;
 use Illuminate\Foundation\Http\FormRequest;
 
 /**
  * Odpověď řemeslníka na návrh: jedna z voleb, které návrh nabízí ve výpisu (`answer_options`),
  * nebo odpověď vlastními slovy v poli `free_text_field`. Co je platná odpověď, rozhodne druh
- * návrhu (`invalid_answer`).
+ * návrhu (`invalid_answer`). Souhlas s návrhem, který vyžaduje podpis, nese otisk obsahu a podpis
+ * zařízení; podepsanou zprávu popisuje `packages/contracts/signatures/proposal-answer.json`.
  */
 final class AnswerRequest extends FormRequest
 {
@@ -22,6 +24,10 @@ final class AnswerRequest extends FormRequest
              * @var JsonObject
              */
             'answer' => ['required', 'array'],
+            /** Otisk obsahu návrhu, který řemeslník viděl (SHA-256 kanonického JSON, malá hex). */
+            'payload_hash' => ['required_with:signature', 'string', 'size:64'],
+            /** Podpis zprávy klíčem zařízení (ECDSA P-256 se SHA-256, DER v base64). */
+            'signature' => ['required_with:payload_hash', 'string', 'max:256'],
         ];
     }
 
@@ -30,5 +36,10 @@ final class AnswerRequest extends FormRequest
     {
         /** @var array<string, mixed> */
         return $this->input('answer');
+    }
+
+    public function deviceSignature(): ?DeviceSignature
+    {
+        return $this->has('signature') ? new DeviceSignature($this->string('payload_hash')->value(), $this->string('signature')->value()) : null;
     }
 }

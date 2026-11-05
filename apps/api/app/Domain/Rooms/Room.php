@@ -16,6 +16,7 @@ use Illuminate\Database\Eloquent\Relations\HasMany;
  * @property string $id
  * @property string $company_id
  * @property string|null $person_id
+ * @property string|null $assigned_room_id
  * @property string|null $conversation_key
  */
 final class Room extends Model

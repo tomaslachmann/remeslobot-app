@@ -1,8 +1,8 @@
 import { Component, type ReactNode } from 'react';
 import { Text } from 'react-native';
-import { afterEach, beforeEach, expect, it, vi } from 'vitest';
-import { nativeSystem, resetNativeSystem } from '../testSupport/nativeMock';
-import { buttonNamed, byType, renderNative, tap, textsOf, unmountAll } from '../testSupport/renderNative';
+import { expect, it, vi } from 'vitest';
+import { nativeSystem } from '../testSupport/nativeMock';
+import { buttonNamed, byType, renderNative, tap, textsOf } from '../testSupport/renderNative';
 import {
   bathroom,
   choose,
@@ -17,10 +17,10 @@ import {
   messageRequests,
   openRoom,
   roomId,
-  roomNow,
   roomRequests,
   scrollTo,
   serveRoom,
+  setUpRoomScreen,
   settle,
 } from '../testSupport/roomScreen';
 import { RoomScreen } from './RoomScreen';
@@ -37,16 +37,7 @@ vi.mock('../services/ServicesContext', async () => (await import('../testSupport
  * staršího zúžení nic nepřepíše, starší se dočítají jen u horního okraje a jen jednou naráz.
  */
 
-beforeEach(() => {
-  resetNativeSystem();
-  vi.useFakeTimers({ toFake: ['Date'] });
-  vi.setSystemTime(roomNow);
-});
-afterEach(async () => {
-  await unmountAll();
-  vi.useRealTimers();
-  vi.restoreAllMocks();
-});
+setUpRoomScreen();
 
 const older = message('customer', 'sms', 'Úplně první zpráva', [2, 7, 0]);
 const page = (messages: readonly unknown[]) => ({ status: 200, body: { messages } });

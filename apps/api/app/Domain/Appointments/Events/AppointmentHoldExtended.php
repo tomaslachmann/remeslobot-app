@@ -3,6 +3,7 @@
 namespace App\Domain\Appointments\Events;
 
 use App\Domain\Appointments\Appointment;
+use App\Domain\Events\Cueing;
 use App\Domain\Events\LinksAggregates;
 use App\Domain\Events\Schema\Field;
 
@@ -10,7 +11,7 @@ use App\Domain\Events\Schema\Field;
  * Řemeslník odpověděl „Ještě počkat“: lhůta termínu čekajícího na zákazníka se jednou prodloužila
  * (zakladatel 3. 11. 2026, bod 7). Novou lhůtu nese termín (`hold_expires_at`).
  */
-final class AppointmentHoldExtended implements LinksAggregates, TransitionEvent
+final class AppointmentHoldExtended implements Cueing, LinksAggregates, TransitionEvent
 {
     use BelongsToAppointment;
 

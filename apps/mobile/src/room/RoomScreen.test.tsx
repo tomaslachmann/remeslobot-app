@@ -29,6 +29,17 @@ vi.mock('expo-router', async () => (await import('../testSupport/nativeMock')).r
 vi.mock('../ui/icon/Icon', async () => (await import('../testSupport/nativeMock')).iconMock);
 vi.mock('../services/ServicesContext', async () => (await import('../testSupport/servicesMock')).servicesContextMock);
 
+beforeEach(() => {
+  resetNativeSystem();
+  vi.useFakeTimers({ toFake: ['Date'] });
+  vi.setSystemTime(roomNow);
+});
+afterEach(async () => {
+  await unmountAll();
+  vi.useRealTimers();
+  vi.restoreAllMocks();
+});
+
 it('u každé zprávy je vidět autor a kanál a čtečka je přečte se zprávou', async () => {
   serve();
   const screen = await open();

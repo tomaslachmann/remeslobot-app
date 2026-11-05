@@ -8,7 +8,6 @@ use App\Domain\Actions\Risk\Free\Free;
 use App\Domain\Ai\FakeModel;
 use App\Domain\Conversation\Actions\KeepChangeSentence;
 use App\Domain\Conversation\Actions\ReserveChangeSentence;
-use App\Support\Tenancy\CompanyContext;
 use App\Support\Tenancy\UserContext;
 use Illuminate\Database\QueryException;
 use Illuminate\Support\Facades\DB;
@@ -21,7 +20,7 @@ use Tests\Support\Proposals;
 /*
  * Oddělení vět o změnách (#461, definice hotovo, ADR 0038): věta z tahu patří jen vlastníkovi
  * rozhovoru v jeho firmě. Kolega ani jiná firma ji nevidí, databáze řádek cizího uživatele
- * odmítne sama, ukládá ji jen systém (příprava na pozadí) a text věty není ve vstupu příkazu.
+ * odmítne sama a ukládá ji jen systém (příprava na pozadí).
  */
 
 /** Vloží větu mimo modul, jen přes `Actions::run` (příznak akce): zkouší samotnou databázi. */
@@ -122,17 +121,4 @@ it('větu nelze uložit bez zarezervovaného pokusu', function () {
 
     expect($result->data['code'] ?? null)->toBe('not_reserved')
         ->and(ChangeSentences::visible($company->id, $me))->toBe(0);
-});
-
-it('text věty se do záznamu příkazu nedostane: jmenuje lidi a výmaz člověka ho tam nemá co hledat (ADR 0040)', function () {
-    [$company] = Firmy::dve();
-    $me = Proposals::tradesman($company);
-    Conversations::assistantText($company, $me, 'Novák zaplatil.');
-    FakeModel::swap([ChangeSentences::reply('Od rána: Novák zaplatil.')]);
-
-    expect(ChangeSentences::prepare($company->id, $me))->toBe('Od rána: Novák zaplatil.');
-
-    $inputs = CompanyContext::run($company->id, fn () => DB::table('action_invocations')->where('command_type', KeepChangeSentence::class)->pluck('input')->all());
-    expect($inputs)->toHaveCount(1)
-        ->and($inputs[0])->toContain($me)->not->toContain('Novák');
 });

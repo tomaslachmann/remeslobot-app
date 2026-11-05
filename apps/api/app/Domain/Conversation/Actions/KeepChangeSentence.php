@@ -15,9 +15,8 @@ use App\Domain\Conversation\Changes\Prepared\PreparedSentences;
  * s otiskem změn, nad kterými vznikla; nahradí předchozí. Pokus musí být zarezervovaný
  * ({@see ReserveChangeSentence}). Volá ho {@see PreparedSentences}; píše jen systém.
  *
- * Text věty jmenuje lidi, a proto je soukromá vlastnost: do vstupu příkazu
- * (`action_invocations.input`, jen veřejné vlastnosti) se nedostane a výmaz člověka ho tam
- * nemusí redigovat (ADR 0040).
+ * Text věty jmenuje lidi a jako celý vstup příkazu je i v `action_invocations.input`: výmaz člověka
+ * ho tam rediguje (ADR 0040, #73).
  *
  * Třída rizika: zápis bez dopadu ven (`Free`); strana zákazníka do rozhovoru řemeslníka nesahá
  * nikdy (`CustomerNever`).
@@ -27,7 +26,7 @@ final readonly class KeepChangeSentence implements Action, CustomerNever, Free
     public function __construct(
         public string $userId,
         public string $fingerprint,
-        private string $sentence,
+        public string $sentence,
     ) {}
 
     /** @throws Rejection */

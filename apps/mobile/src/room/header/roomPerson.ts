@@ -1,4 +1,4 @@
-import { fullName, shortName } from '../../people/names/personNames';
+import { fullName, hasNoDetails, shortName } from '../../people/names/personNames';
 import type { Room } from '../history/roomSource';
 import { roomTexts } from '../roomTexts';
 
@@ -12,10 +12,14 @@ export function roomPerson(room: Room): { personId: string; name: string; initia
 
 /**
  * Řádka pod jménem (17a): celá místnost říká krátkým jménem, kdo zprávy vidí, zúžená zakázku.
- * Jméno zakázky přichází z API (`jobs[].title`).
+ * Kdo nemá kanál, zprávy nevidí. Jméno zakázky přichází z API (`jobs[].title`).
  */
 export function roomContext(room: Room, jobId: string | null): string {
   const job = room.jobs.find((each) => each.id === jobId);
 
-  return job === undefined ? roomTexts.everyone(shortName(room.person)) : roomTexts.narrowed(job.title);
+  if (job !== undefined) {
+    return roomTexts.narrowed(job.title);
+  }
+
+  return hasNoDetails(room.person) ? roomTexts.nobody(shortName(room.person)) : roomTexts.everyone(shortName(room.person));
 }

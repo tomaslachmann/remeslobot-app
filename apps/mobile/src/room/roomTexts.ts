@@ -9,6 +9,7 @@ export const roomTexts = {
   assistantName: 'Bára',
   back: 'Zpět k Báře',
   everyone: (name: string) => `Místnost · ${name} vidí tvoje i Bářiny zprávy`,
+  nobody: (name: string) => `Místnost · ${name} tyhle zprávy nevidí`,
   narrowed: (job: string) => `Místnost · zúženo na ${job}`,
   all: 'Všechno',
   filter: 'Zúžit historii na zakázku',

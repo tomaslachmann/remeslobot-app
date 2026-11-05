@@ -213,7 +213,22 @@ it('místnost bez zakázek filtr nemá a hovor ze skrytého čísla nese kanál 
   expect(server.requests).toHaveLength(2);
   expect(visibleToReaderOf(screen).some((node) => node.props.accessibilityRole === 'radiogroup')).toBe(false);
   expect(heardMessages(screen)).toEqual(['Skryté číslo, telefon, dnes 10:05: Vzkaz: ozvěte se.']);
-  expect(textsOf(screen)).toContain('Místnost · Skryté číslo vidí tvoje i Bářiny zprávy');
+  expect(textsOf(screen)).toContain('Místnost · Skryté číslo tyhle zprávy nevidí');
+});
+
+it('člověk bez jména i identifikátoru je „Bez jména“, zprávy nevidí a skryté číslo to není', async () => {
+  const { services } = fakeServices((request) =>
+    request.path.endsWith('/messages')
+      ? { status: 200, body: { messages: [{ ...message('customer', 'sms', 'Dobrý den.', [4, 10, 5]), author_name: null, author_short_name: null, author_identifier: null }] } }
+      : { status: 200, body: { id: roomId, person: { id: horakova, name: null, short_name: null, initial: null, name_forms: null, identifier: null }, jobs: [] } },
+  );
+  provideServices(services);
+  const screen = await open();
+
+  expect(heardMessages(screen)).toEqual(['Bez jména, SMS, dnes 10:05: Dobrý den.']);
+  expect(textsOf(screen)).toContain('Bez jména');
+  expect(textsOf(screen)).toContain('Místnost · Bez jména tyhle zprávy nevidí');
+  expect(textsOf(screen)).not.toContain('Skryté číslo');
 });
 
 it('odchozí zpráva, která nedošla, ještě neodešla nebo o ní nevíme, má u bubliny slovo stavu i pro čtečku', async () => {

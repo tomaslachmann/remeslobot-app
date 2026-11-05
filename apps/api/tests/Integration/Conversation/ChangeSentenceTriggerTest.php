@@ -2,6 +2,7 @@
 
 use App\Domain\Actions\Actor;
 use App\Domain\Ai\FakeModel;
+use App\Domain\Assistant\Modes\Tradesman\Changes\ChangeSentencePreparation;
 use App\Domain\Assistant\Modes\Tradesman\Changes\ChangeSentenceTrigger;
 use App\Domain\Assistant\Modes\Tradesman\Changes\PrepareChangeSentence;
 use App\Domain\Conversation\Conversation;
@@ -42,8 +43,8 @@ it('nová věc požádá o přípravu věty za minutu; zpráva řemeslníka ne',
     Conversations::assistantText($this->company, $this->userId, 'Zítra v 9:00 Nováková.');
     app(EventConsumers::class)->run();
 
-    Queue::assertPushed(PrepareChangeSentence::class, fn (PrepareChangeSentence $job) => [$job->companyId, $job->userId, $job->delay]
-        === [$this->company->id, $this->userId, ChangeSentenceTrigger::DELAY]);
+    Queue::assertPushed(PrepareChangeSentence::class, fn (PrepareChangeSentence $job) => [$job->companyId, $job->userId, $job->delay, $job->limit]
+        === [$this->company->id, $this->userId, ChangeSentenceTrigger::DELAY, ChangeSentencePreparation::BACKGROUND_LIMIT]);
     Queue::assertPushed(PrepareChangeSentence::class, 1);
 });
 

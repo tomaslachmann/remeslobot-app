@@ -43,6 +43,7 @@ final readonly class ChangesDigest
                 $entry, $timezone, $proposals[$entry->proposal_id ?? ''] ?? null,
             ), $changes->entries),
             'waiting_total' => $changes->waiting,
+            'waiting_by_type' => $changes->waitingByType,
             'waiting' => array_map(fn (Proposal $proposal) => $this->entries->proposal($proposal, $timezone), $changes->waitingProposals),
         ];
     }

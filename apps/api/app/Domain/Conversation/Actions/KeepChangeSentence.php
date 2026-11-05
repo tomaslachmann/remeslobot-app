@@ -15,8 +15,11 @@ use App\Domain\Conversation\Changes\Prepared\PreparedSentences;
  * s otiskem změn, nad kterými vznikla; nahradí předchozí. Pokus musí být zarezervovaný
  * ({@see ReserveChangeSentence}). Volá ho {@see PreparedSentences}; píše jen systém.
  *
- * Text věty jmenuje lidi a jako celý vstup příkazu je i v `action_invocations.input`: výmaz člověka
- * ho tam rediguje (ADR 0040, #73).
+ * Text věty jmenuje lidi a jako celý vstup příkazu je i v `action_invocations.input`, bez vazby na
+ * člověka (ADR 0040).
+ *
+ * TODO(#296): výmaz kohokoli ve firmě plošně rediguje vstup všech `KeepChangeSentence` a smaže cache
+ * vět firmy; podle jména hledat nejde (ADR 0041).
  *
  * Třída rizika: zápis bez dopadu ven (`Free`); strana zákazníka do rozhovoru řemeslníka nesahá
  * nikdy (`CustomerNever`).

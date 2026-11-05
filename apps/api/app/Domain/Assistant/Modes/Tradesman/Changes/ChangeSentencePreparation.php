@@ -24,6 +24,12 @@ final readonly class ChangeSentencePreparation
     /** Nejvýš tolik pokusů o větu z tahu na rozhovor a den firmy (moje rozhodnutí, #461: kód hlídá peníze). */
     public const int DAILY_LIMIT = 20;
 
+    /**
+     * Příprava po nové věci smí jen tolik pokusů (#461, review): zbytek do denního stropu je pro
+     * otevření aplikace, aby ho rušný den nevyčerpal na větách, které nikdo neviděl.
+     */
+    public const int BACKGROUND_LIMIT = self::DAILY_LIMIT - 5;
+
     public function __construct(
         private ChangesSinceSeen $changes,
         private PreparedSentences $prepared,
@@ -41,21 +47,22 @@ final readonly class ChangeSentencePreparation
 
     /**
      * Věta z tahu, která platí pro aktuální změny v rozhovoru uživatele `$userId` (nová, nebo už
-     * připravená), nebo `null` (není potřeba, uživatel není aktivní člen, strop, selhání modelu).
+     * připravená), nebo `null` (není potřeba, uživatel není aktivní člen, strop `$limit`, selhání
+     * modelu).
      */
-    public function prepare(string $companyId, string $userId): ?string
+    public function prepare(string $companyId, string $userId, int $limit = self::DAILY_LIMIT): ?string
     {
         $owner = ConversationOwner::active($companyId, $userId);
         if ($owner === null) {
             return null;
         }
-        $draft = CompanyContext::run($companyId, fn () => UserContext::run($owner, fn () => $this->draft()));
+        $draft = CompanyContext::run($companyId, fn () => UserContext::run($owner, fn () => $this->draft($limit)));
 
         return $draft instanceof SentenceDraft ? $this->compose($companyId, $owner, $draft) : $draft;
     }
 
     /** Věta, která pro aktuální změny už platí, `null`, když se skládat nemá, nebo podklad pro model. */
-    private function draft(): string|SentenceDraft|null
+    private function draft(int $limit): string|SentenceDraft|null
     {
         $today = Company::current()->today();
         $changes = $this->changes->find($today);
@@ -68,7 +75,7 @@ final readonly class ChangeSentencePreparation
         }
         // Pokus se počítá před voláním modelu, takže do stropu patří i ten, který selže.
         // TODO(#234): nad rozpočtem firmy na model se věta neskládá, zůstane věta z kódu (ADR 0042).
-        if (! $this->prepared->reserve($today, self::DAILY_LIMIT)) {
+        if (! $this->prepared->reserve($today, $limit)) {
             return null;
         }
 

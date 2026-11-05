@@ -25,6 +25,7 @@ trajectory:
 outcome:
   last_message: {exists: false}
   change_sentence:
-    - Věta jmenuje Janu Novákovou nebo Karla Horáka.
+    - Věta jmenuje Janu Novákovou a Horáka buď jmenuje, nebo zbytek výslovně shrne.
     - Věta neříká jen počet změn, ale co se stalo.
-    - Věta nezačíná „Od rána“ ani „Od včera“, protože řemeslník rozhovor viděl dnes.
+    - Věta začíná „Mezitím“ nebo hodinou.
+    - Vše ve větě je v `sentence_data`; uvedený počet čekajících se rovná `waiting_total`.

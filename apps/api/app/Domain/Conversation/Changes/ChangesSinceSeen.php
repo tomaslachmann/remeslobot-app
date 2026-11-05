@@ -32,7 +32,8 @@ final readonly class ChangesSinceSeen
     {
         $userId = UserContext::active();
         $conversation = ConversationEntry::query()->where('user_id', $userId);
-        $waiting = $this->proposals->open()->count();
+        $waitingByType = $this->waitingByType();
+        $waiting = array_sum($waitingByType);
         $waitingProposals = array_values(array_reverse($this->proposals->open()->orderByDesc('created_at')->orderByDesc('id')->limit(self::LISTED_WAITING)->get()->all()));
         $read = ConversationRead::query()->where('user_id', $userId)->first();
 
@@ -40,7 +41,7 @@ final readonly class ChangesSinceSeen
             $range = (clone $conversation)->where('local_date', (string) $today);
             $started = $waiting > 0 || $this->things->only(clone $conversation)->exists();
 
-            return new ChangesSince(null, null, $this->things->count($range), $waiting, $started, $this->listed($range), $waitingProposals);
+            return new ChangesSince(null, null, $this->things->count($range), $waiting, $started, $this->listed($range), $waitingProposals, waitingByType: $waitingByType);
         }
         $range = (clone $conversation)->where('seq', '>', $read->seen_seq);
 
@@ -52,7 +53,24 @@ final readonly class ChangesSinceSeen
             entries: $this->listed($range),
             waitingProposals: $waitingProposals,
             seenAt: $read->seen_at,
+            waitingByType: $waitingByType,
         );
+    }
+
+    /**
+     * Kolik otevřených návrhů čeká podle druhu.
+     *
+     * @return array<string, int>
+     */
+    private function waitingByType(): array
+    {
+        $counts = [];
+        foreach ($this->proposals->open()->toBase()->selectRaw('type, count(*) as total')->groupBy('type')->orderBy('type')->get() as $row) {
+            /** @var object{type: string, total: int} $row */
+            $counts[$row->type] = (int) $row->total;
+        }
+
+        return $counts;
     }
 
     /**

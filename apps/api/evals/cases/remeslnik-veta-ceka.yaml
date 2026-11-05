@@ -26,3 +26,4 @@ outcome:
   last_message: {exists: false}
   change_sentence:
     - Věta řekne, že asistent potřebuje od řemeslníka vědět, kterou Novákovou myslí.
+    - Vše ve větě je v `sentence_data`; uvedený počet čekajících se rovná `waiting_total`.

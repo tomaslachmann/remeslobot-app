@@ -25,6 +25,7 @@ final readonly class ChangesSince
     /**
      * @param  list<ConversationEntry>  $entries  poslední věci od Minule, od nejstarší
      * @param  list<Proposal>  $waitingProposals  poslední čekající návrhy, od nejstaršího
+     * @param  array<string, int>  $waitingByType  kolik návrhů čeká podle druhu, všechny, ne jen v seznamu
      */
     public function __construct(
         public ?LocalDate $seenOn,
@@ -35,12 +36,14 @@ final readonly class ChangesSince
         public array $entries = [],
         public array $waitingProposals = [],
         public ?CarbonImmutable $seenAt = null,
+        public array $waitingByType = [],
     ) {}
 
     /**
      * Otisk změn tak, jak je řemeslník uvidí dne `$today`: věta složená nad jiným otiskem je
-     * zastaralá (jiné Minule i jeho čas, nová věc, jiné čekající návrhy, jiný den, a tedy jiné
-     * „od včera“).
+     * zastaralá (jiné Minule, jiná hodina Minule, nová věc, jiné čekající návrhy, jiný den, a tedy
+     * jiné „od včera“). Čas Minule jen na hodinu: věta o něm mluví nejvýš hodinou a opakované
+     * potvrzení Minule ve stejné hodině nemá stát další volání modelu.
      * Záznamy se nemění a `seq` roste, takže věci určí počet a poslední `seq`.
      */
     public function fingerprint(LocalDate $today): string
@@ -48,7 +51,7 @@ final readonly class ChangesSince
         $last = $this->entries === [] ? null : $this->entries[array_key_last($this->entries)]->seq;
 
         return hash('sha256', json_encode([
-            (string) $today, $this->seenSeq, $this->seenAt?->format('Y-m-d\TH:i:s.uP'), $this->started,
+            (string) $today, $this->seenSeq, $this->seenAt?->format('Y-m-d\TH'), $this->started,
             $this->things, $last, $this->waiting, array_map(fn (Proposal $proposal) => $proposal->id, $this->waitingProposals),
         ], JSON_THROW_ON_ERROR));
     }

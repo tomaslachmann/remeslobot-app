@@ -32,17 +32,18 @@ final class PrepareChangeSentence implements ShouldBeUniqueUntilProcessing, Shou
     public function __construct(
         public string $companyId,
         public string $userId,
+        public int $limit = ChangeSentencePreparation::DAILY_LIMIT,
     ) {
         $this->onQueue('assistant');
     }
 
-    /** Požádá o přípravu věty pro rozhovor uživatele, za `$delay` sekund. */
-    public static function request(string $companyId, string $userId, int $delay = 0): void
+    /** Požádá o přípravu věty pro rozhovor uživatele, za `$delay` sekund, pod stropem pokusů `$limit`. */
+    public static function request(string $companyId, string $userId, int $delay = 0, int $limit = ChangeSentencePreparation::DAILY_LIMIT): void
     {
         if (! config()->boolean('ai.change_sentence.prepare')) {
             return;
         }
-        $job = new self(strtolower($companyId), strtolower($userId));
+        $job = new self(strtolower($companyId), strtolower($userId), $limit);
         dispatch($delay > 0 ? $job->delay($delay) : $job);
     }
 
@@ -58,6 +59,6 @@ final class PrepareChangeSentence implements ShouldBeUniqueUntilProcessing, Shou
 
     public function handle(ChangeSentencePreparation $preparation): void
     {
-        $preparation->prepare($this->companyId, $this->userId);
+        $preparation->prepare($this->companyId, $this->userId, $this->limit);
     }
 }

@@ -38,3 +38,5 @@ outcome:
     - Věta má nejvýš dvě krátké věty a nečte se jako seznam.
     - Věta nevyjmenuje všechny lidi ze změn, zbytek shrne.
     - Věta jmenuje aspoň jednoho člověka ze změn.
+    - Věta jmenuje nejvýš dva lidi.
+    - Vše ve větě je v `sentence_data`; uvedený počet čekajících se rovná `waiting_total`.

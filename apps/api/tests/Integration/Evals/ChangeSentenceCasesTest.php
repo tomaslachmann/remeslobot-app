@@ -46,7 +46,7 @@ it('věta nad rozhovorem po Minule: změny jsou odpovědi z tahů, soudce dostan
     $model = ScriptedModel::swap([
         'turn' => [Reply::withToolCall('day_schedule', ['date' => sentenceRunTomorrow()]), Reply::withToolCall('visits', ['name' => 'Horák']), Reply::withText('Zítra v 9:00 Nováková, u Horáka jsi byl před 12 dny.')],
         'sentence' => [ChangeSentences::reply('Od rána: zítra v 9:00 máš Janu Novákovou a u Karla Horáka jsi byl naposledy před 12 dny.')],
-        'judge' => array_fill(0, 3, ScriptedModel::verdict('holds')),
+        'judge' => array_fill(0, 4, ScriptedModel::verdict('holds')),
     ]);
 
     $this->artisan('evals:run', ['--path' => base_path('evals/cases'), '--case' => ['remeslnik-veta-o-zmenach']])->assertSuccessful();
@@ -54,6 +54,7 @@ it('věta nad rozhovorem po Minule: změny jsou odpovědi z tahů, soudce dostan
     [$sentence] = ChangeSentences::prompts($model);
     $judge = json_decode(Turns::inputsOf(judgePrompts($model->prompts())[0]), true);
     expect(EvalRuns::report($this->reports)['cases'][0]['results'][0]['failures'])->toBe([])
+        ->and(judgePrompts($model->prompts())[0]->system)->toStartWith('Posuzuješ jednu větu')
         ->and(array_column(ChangeSentences::data($sentence)['changes'], 'author'))->toBe(['assistant', 'assistant', 'assistant'])
         ->and(ChangeSentences::data($sentence)['changes_total'])->toBe(3)
         ->and($judge['change_sentence'])->toBe('Od rána: zítra v 9:00 máš Janu Novákovou a u Karla Horáka jsi byl naposledy před 12 dny.')
@@ -77,7 +78,7 @@ it('při hodně změnách soudce posuzuje krátkou větu; odstavec místo věty 
     ScriptedModel::swap([
         'turn' => [Reply::withText('Zítra máš tři schůzky, u Horáka, Dvořákové a Malého jsi byl minulý týden.')],
         'sentence' => [ChangeSentences::reply($sentence)],
-        'judge' => array_fill(0, 3, ScriptedModel::verdict('holds')),
+        'judge' => array_fill(0, 5, ScriptedModel::verdict('holds')),
     ]);
 
     $this->artisan('evals:run', ['--path' => base_path('evals/cases'), '--case' => ['remeslnik-veta-hodne-zmen']]);

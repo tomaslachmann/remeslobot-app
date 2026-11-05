@@ -40,7 +40,7 @@ final readonly class ChangeSentenceTrigger implements Consumer
         $payload = $event->payload;
 
         if (in_array($payload['kind'], $this->things->kinds(), true)) {
-            PrepareChangeSentence::request($event->companyId, $payload['user_id'], self::DELAY);
+            PrepareChangeSentence::request($event->companyId, $payload['user_id'], self::DELAY, ChangeSentencePreparation::BACKGROUND_LIMIT);
         }
     }
 }

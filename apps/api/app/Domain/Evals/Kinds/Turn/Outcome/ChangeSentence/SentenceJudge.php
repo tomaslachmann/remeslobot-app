@@ -91,8 +91,8 @@ final readonly class SentenceJudge
             'holds' => ['type' => 'array', 'items' => ['type' => 'integer']],
             'others' => ['type' => 'array', 'items' => StrictSchema::object([
                 'claim' => ['type' => 'integer'],
-                'verdict' => ['type' => 'string', 'enum' => ['fails', 'unsure']],
                 'reason' => ['type' => 'string'],
+                'verdict' => ['type' => 'string', 'enum' => ['fails', 'unsure']],
             ])],
             'naturalness' => ['type' => 'integer'],
         ]), StrictSchema::JSON_FLAGS);

@@ -484,7 +484,7 @@ _Kód_: ConversationRead
 _Avoid_: přečteno, last seen
 
 **Věta o změnách**:
-Jedna věta, kterou parťák řekne po otevření aplikace o tom, co se v rozhovoru stalo od Minule: jmenuje lidi a věci („Od rána: Horáková potvrdila, Novák zaplatil.“). Parťák ji skládá předem; dokud pro aktuální změny není hotová, řekne větu z počtů. Sama není věc.
+Jedna věta, kterou parťák řekne po otevření aplikace o tom, co se v rozhovoru stalo od Minule: jmenuje lidi a věci („Mezitím ti Horáková potvrdila středu a Novák zaplatil.“). Parťák ji skládá předem; dokud pro aktuální změny není hotová, řekne větu z počtů. Sama není věc.
 _Kód_: ChangeSentence
 _Avoid_: souhrn, notifikace
 

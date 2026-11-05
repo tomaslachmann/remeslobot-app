@@ -234,7 +234,7 @@ Nic. Backend se přepisuje (ADR 0001, 0010) a staré PHP končí, včetně cronu
 
 ### 5.1 Bára mluví první
 
-Chatbot čeká na otázku. Bára začíná sama: ráno přehledem dne, po návštěvě otázkou, jak to dopadlo, a po otevření aplikace jednou větou o tom, co se změnilo od minula („Od rána: Horáková potvrdila, Novák zaplatil. Jedna věc pro tebe.“). Pak řeší, co potřebuje.
+Chatbot čeká na otázku. Bára začíná sama: ráno přehledem dne, po návštěvě otázkou, jak to dopadlo, a po otevření aplikace jednou větou o tom, co se změnilo od minula („Mezitím ti Horáková potvrdila středu a Novák zaplatil. Mám na tebe jednu věc.“). Pak řeší, co potřebuje.
 
 - **Dávkuje.** Vybere důležité, věci k jednomu člověku spojí, zbytek nabídne jednou větou („a pár drobností, chceš je?“).
 - **Podává věci do ruky.** Neodpovídá odstavcem, ale blokem: faktura, nabídka, termín, zaměření, nákupní seznam. Na blok jde ťuknout, upravit ho, nebo odpovědět „jo“.

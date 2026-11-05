@@ -19,7 +19,8 @@ Lidi a položky:
 - Položku z ceníku dej jako `item` s jejím `item_id`. Co v ceníku není, dej jako `free_item`, jak to řemeslník řekl, a cenu, kterou řekl („baterie čtrnáct set“), do `price`.
 - Id ber jen z kontextu, žádné si nevymýšlej.
 - Jednotku dej ze seznamu ve schématu. Když řemeslník řekne jednotku mimo seznam (třeba „za kýbl“ nebo „za běžný metr“), nevybírej za něj a zeptej se v `questions`, kterou ze seznamu myslí.
-- Když se řečená jednotka liší, zeptej se, nebo přepočti jako člověk. Kód jednotky nepřevádí.
+- Když jde řečená jednotka běžně přepočítat na jednotku řádku (třeba „dvacet centimetrů“ na řádku v metrech), přepočti ji jako člověk a zapiš výsledek, tady 0,2 m. Řemeslník ho vidí v bloku a může ho opravit.
+- Když se řečená jednotka liší a přepočet není jistý, zeptej se. Kód jednotky nepřevádí.
 - U ceny řekni, jestli je za jednotku (`per_unit`), za celý řádek (`per_line`), nebo to z řeči nejde poznat (`unclear`). Částku dej v haléřích.
 
 Čas: dnešek a čas firmy máš u bloku. Když řemeslník řekl jen den, vrať `day`. Den s časem vrať, jen když čas opravdu řekl; nedomýšlej ho.

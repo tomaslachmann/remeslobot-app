@@ -3281,6 +3281,26 @@
                 ],
                 "title": "SignInRequest"
             },
+            "Unit": {
+                "type": "string",
+                "enum": [
+                    "metre",
+                    "square_metre",
+                    "cubic_metre",
+                    "piece",
+                    "package",
+                    "hour",
+                    "day",
+                    "kilogram",
+                    "tonne",
+                    "litre",
+                    "lump_sum",
+                    "kilometre",
+                    "set",
+                    "roll"
+                ],
+                "title": "Unit"
+            },
             "ValidationError": {
                 "type": "object",
                 "properties": {

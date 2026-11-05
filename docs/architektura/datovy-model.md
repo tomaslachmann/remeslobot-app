@@ -268,7 +268,7 @@ erDiagram
 
 | Tabulka | Klíčové sloupce | Invarianty |
 |---|---|---|
-| `price_list_items` [A] | `name`, `unit` (seznam určí #123; bez `bm`), `unit_price`, `price_basis` (`net`, `gross`), `vat_code`, `state` (`confirmed`, `unconfirmed`), `origin`, `use_count` | parťák zákazníkovi říká jen `confirmed` |
+| `price_list_items` [A] | `name`, `unit` (pevný seznam #123; bez `bm`), `unit_price`, `price_basis` (`net`, `gross`), `vat_code`, `state` (`confirmed`, `unconfirmed`), `origin`, `use_count` | parťák zákazníkovi říká jen `confirmed` |
 | `vat_rates` | `code`, `rate_bp`, `valid_during daterange` | sdílená data; sazba se vybírá podle DUZP |
 | `quotes` [A] | `job_id`, `state` (`draft`, `sent`, `accepted`, `declined`, `expired`) | vícepráce = další `quotes` u zakázky |
 | `quote_revisions` | `revision_no`, `price_basis`, `totals jsonb`, `valid_until`, `sent_at` | neměnná po odeslání; zákazník vidí poslední |
@@ -283,6 +283,11 @@ erDiagram
 | `dunning_notices` [A] | `document_id`, `stage` (1–3), `state` (`proposed`, `queued`, `sent`, `cancelled`), `message_id`, `paid_check` (`asked`, `confirmed_unpaid`) | bez banky: před každou upomínkou otázka „zaplatil?“ |
 | `receipts` [A] | `file_id`, `vendor_person_id`, `total`, `lines jsonb`, `job_id`, `treatment` (`rebill`, `cost`), `month` | účtenka není doklad řemeslníka |
 | `handover_protocols` [A] | `job_id`, `work_summary`, `reservations`, `signature_file_id`, `signed_at`, `pdf_file_id` | podpis = zakázka dokončená |
+
+Jednotky ceníku, nabídky a dokladů jsou pevný výčet `Unit` (#123): m, m², m³, ks, bal., h, den, kg, t, l, paušál, km, kpl a role. Hodnoty se automaticky nepřevádějí; neznámou řečenou jednotku parťák vyjasní otázkou. Nákupní seznam v Zápisníku má vlastní volnou jednotku.
+
+Exportní mapování (hodnota → značka → kód): `metre` → m → MTR; `square_metre` → m² → MTK; `cubic_metre` → m³ → MTQ; `piece` → ks → H87; `package` → bal. → XPK; `hour` → h → HUR; `day` → den → DAY; `kilogram` → kg → KGM; `tonne` → t → TNE; `litre` → l → LTR; `lump_sum` → paušál → LS; `kilometre` → km → KTM; `set` → kpl → SET; `roll` → role → XRO. Kódy vycházejí z [UN/ECE Rec 20](https://unece.org/trade/documents/2021/06/uncefact-rec20-0); XPK a XRO jsou kódy Rec 21 PK a RO s předponou X podle [číselníku Peppol](https://docs.peppol.eu/poacc/billing/3.0/2022-Q4/syntax/ubl-invoice/cac-InvoiceLine/cac-Price/cbc-BaseQuantity/unitCode/). [ISDOC 6.0.2](https://isdoc.cz/6.0.2/doc/isdoc.pdf) má `InvoicedQuantity/@unitCode` jako volitelný řetězec; uvedené kódy volíme pro interoperabilitu, ISDOC je tím nepředepisuje.
+
 
 ---
 

@@ -2,12 +2,14 @@
 
 namespace App\Providers;
 
+use App\Http\OpenApi\Units\UnitSchema;
 use App\Http\RateLimits;
 use App\Support\Database\Wipe\WipeWithFunctionsCommand;
 use App\Support\Queue\RunWorkerCommand;
 use App\Support\Tenancy\Connections;
 use App\Support\Time\DatabaseHolidayCalendar;
 use App\Support\Time\HolidayCalendar;
+use Dedoc\Scramble\Scramble;
 use Illuminate\Console\Scheduling\Schedule;
 use Illuminate\Database\Connectors\ConnectionFactory;
 use Illuminate\Database\Console\WipeCommand;
@@ -32,6 +34,7 @@ class AppServiceProvider extends ServiceProvider
     {
         Connections::register($this->app->make(DatabaseManager::class), $this->app->make(ConnectionFactory::class));
         RateLimits::register();
+        Scramble::configure()->withDocumentTransformers(UnitSchema::class);
 
         if ($this->app->runningInConsole()) {
             $this->commands([RunWorkerCommand::class]);

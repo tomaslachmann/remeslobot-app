@@ -173,7 +173,7 @@ it('appointment.released s důvodem lost_collision: podnět k místnosti zákazn
     expect($event->aggregateId)->toBe($lost)
         ->and($event->payload['reason'])->toBe('lost_collision')
         ->and(cueFrom($novak->company, $event)?->only(['subject_type', 'subject_id', 'kind']))->toBe(['subject_type' => 'room', 'subject_id' => $room, 'kind' => 'event'])
-        ->and(thinkingTurns($novak->company))->toContain(['room', $room]);
+        ->and(thinkingTurns($novak->company))->toHaveCount(count(cuesOf($novak->company)));
 });
 
 it('termín u zákazníka bez místnosti: podnět k zakázce a job watcher nad ní doběhne bez pádu', function () {

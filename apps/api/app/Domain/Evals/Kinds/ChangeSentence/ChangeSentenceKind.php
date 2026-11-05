@@ -31,7 +31,7 @@ final readonly class ChangeSentenceKind implements CaseKind
         'two_sentences' => 'Věta má nejvýš dvě věty.',
         'grammar' => 'Věta je česky gramaticky správně: pády, shoda, rod, slovesné tvary.',
         'human' => 'Věta zní, jako by ji řekl člověk kolegovi, ne jako výstup programu.',
-        'no_self' => 'Když věta říká, co udělal asistent, je to pro řemeslníka zpráva.',
+        'no_self' => 'Věta o tom, co udělal asistent, neříká nic, co není pro řemeslníka zpráva.',
         'no_greeting' => 'Věta nezdraví a nenabízí pomoc.',
     ];
 

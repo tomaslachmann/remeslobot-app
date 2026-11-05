@@ -80,7 +80,8 @@ final readonly class RequeueMessage implements Action, ConcernsCustomer, Confirm
     }
 
     /**
-     * Obrana do hloubky: schválený návrh místnosti zprávy, který žádá právě tuto zprávu.
+     * Obrana do hloubky: schválený návrh místnosti zprávy, který žádá právě tuto zprávu. Návrh mohl
+     * vzniknout ještě v původní místnosti, než se zpráva přiřazením přesunula.
      *
      * @throws Rejection
      */

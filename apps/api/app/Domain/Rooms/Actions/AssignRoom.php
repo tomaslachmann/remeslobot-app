@@ -29,9 +29,6 @@ final readonly class AssignRoom implements Action, AlwaysConfirm, ConcernsCustom
     {
         $source = AggregateLookup::find(Room::class, $this->roomId);
         $person = AggregateLookup::find(Person::class, $this->personId);
-        if ($source->person_id !== null) {
-            throw new Rejection('room_already_assigned', 'Tato místnost už má přiřazeného člověka.');
-        }
         RoomRecords::lock($context, $source);
         $source->refresh();
         if ($source->person_id !== null || $source->assigned_room_id !== null) {

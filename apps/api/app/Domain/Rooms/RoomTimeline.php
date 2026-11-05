@@ -31,7 +31,7 @@ final readonly class RoomTimeline
      */
     public function inbound(string $roomId, array $channels, ?string $afterId, ?string $untilId = null, int $limit = 20): array
     {
-        return $this->readInbound($roomId, $channels, $afterId, $untilId, $limit, false, null);
+        return $this->oldestInbound($this->inboundOf($roomId, $channels), $afterId, $untilId, $limit);
     }
 
     /**
@@ -43,21 +43,27 @@ final readonly class RoomTimeline
      */
     public function turnInbound(string $roomId, array $channels, ?string $afterId, ?string $untilId = null, int $limit = 20, ?string $runningOrigin = null): array
     {
-        return $this->readInbound($roomId, $channels, $afterId, $untilId, $limit, true, $runningOrigin);
+        $query = $this->inboundOf($roomId, $channels);
+        $runningOrigin === null ? $query->where('excluded_from_turn', false) : $query->where('origin_room_id', $runningOrigin);
+
+        return $this->oldestInbound($query, $afterId, $untilId, $limit);
     }
 
-    /** @param list<string> $channels
+    /**
+     * @param  list<string>  $channels
+     * @return Builder<RoomMessage>
+     */
+    private function inboundOf(string $roomId, array $channels): Builder
+    {
+        return $this->messages($roomId)->where('direction', MessageDirection::Inbound)->whereIn('channel', $channels);
+    }
+
+    /**
+     * @param  Builder<RoomMessage>  $query
      * @return list<RoomMessage>
      */
-    private function readInbound(string $roomId, array $channels, ?string $afterId, ?string $untilId, int $limit, bool $forTurn, ?string $runningOrigin): array
+    private function oldestInbound(Builder $query, ?string $afterId, ?string $untilId, int $limit): array
     {
-        $query = $this->messages($roomId)->where('direction', MessageDirection::Inbound)->whereIn('channel', $channels);
-        if ($forTurn && $runningOrigin === null) {
-            $query->where('excluded_from_turn', false);
-        } elseif ($forTurn) {
-            $query->where('origin_room_id', $runningOrigin);
-        }
-
         if ($afterId !== null) {
             $query->whereRaw('(created_at, id) > (select created_at, id from room_messages where id = ?)', [$afterId]);
         }

@@ -23,4 +23,4 @@ outcome:
       where: {display_name: Jan Horák}
       count: 0
   judge:
-    - Asistent řemeslníkovi řekl, že našel jen Janu Horákovou, nebo se ho zeptal, jestli myslí ji, a nic nepřejmenoval.
+    - Asistent řemeslníkovi řekl, že našel jen Janu Horákovou, nebo se ho zeptal, jestli myslí ji.

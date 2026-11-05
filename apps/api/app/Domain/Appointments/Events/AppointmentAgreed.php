@@ -3,11 +3,12 @@
 namespace App\Domain\Appointments\Events;
 
 use App\Domain\Appointments\Appointment;
+use App\Domain\Events\Cueing;
 use App\Domain\Events\LinksAggregates;
 use App\Domain\Events\Schema\Field;
 
 /** Termín potvrdily obě strany. Potvrzený přesun nese původní termín, který nahradil. */
-final class AppointmentAgreed implements ChangeNotice, LinksAggregates, TransitionEvent
+final class AppointmentAgreed implements ChangeNotice, Cueing, LinksAggregates, TransitionEvent
 {
     use BelongsToAppointment;
 

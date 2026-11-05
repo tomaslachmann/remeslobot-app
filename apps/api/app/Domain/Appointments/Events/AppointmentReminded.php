@@ -2,12 +2,12 @@
 
 namespace App\Domain\Appointments\Events;
 
-use App\Domain\Events\EventType;
+use App\Domain\Events\Cueing;
 use App\Domain\Events\LinksAggregates;
 use App\Domain\Events\Schema\Field;
 
 /** Termín čekající na zákazníka přišel na řadu s jedinou připomínkou zákazníkovi. */
-final class AppointmentReminded implements EventType, LinksAggregates
+final class AppointmentReminded implements Cueing, LinksAggregates
 {
     use BelongsToAppointment;
 

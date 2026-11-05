@@ -11,8 +11,10 @@ final readonly class CueSubject
 {
     public const string ROOM = 'room';
 
+    public const string JOB = 'job';
+
     /** Druhy subjektu podnětu. */
-    public const array TYPES = [self::ROOM, 'job', 'company'];
+    public const array TYPES = [self::ROOM, self::JOB, 'company'];
 
     private function __construct(
         public string $type,
@@ -22,5 +24,10 @@ final readonly class CueSubject
     public static function room(string $roomId): self
     {
         return new self(self::ROOM, $roomId);
+    }
+
+    public static function job(string $jobId): self
+    {
+        return new self(self::JOB, $jobId);
     }
 }

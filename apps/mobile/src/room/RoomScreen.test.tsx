@@ -1,7 +1,7 @@
-import { afterEach, beforeEach, expect, it, vi } from 'vitest';
+import { expect, it, vi } from 'vitest';
 import { fakeServices } from '../testSupport/fakeServices';
-import { nativeSystem, resetNativeSystem } from '../testSupport/nativeMock';
-import { buttonNamed, byLabel, byType, tap, textsOf, unmountAll, visibleToReaderOf } from '../testSupport/renderNative';
+import { nativeSystem } from '../testSupport/nativeMock';
+import { buttonNamed, byLabel, byType, tap, textsOf, visibleToReaderOf } from '../testSupport/renderNative';
 import {
   bathroom,
   choose,
@@ -15,9 +15,9 @@ import {
   openRoom as open,
   radio,
   roomId,
-  roomNow,
   scrollTo,
   serveRoom as serve,
+  setUpRoomScreen,
   settle,
 } from '../testSupport/roomScreen';
 import { provideServices } from '../testSupport/servicesMock';
@@ -29,16 +29,7 @@ vi.mock('expo-router', async () => (await import('../testSupport/nativeMock')).r
 vi.mock('../ui/icon/Icon', async () => (await import('../testSupport/nativeMock')).iconMock);
 vi.mock('../services/ServicesContext', async () => (await import('../testSupport/servicesMock')).servicesContextMock);
 
-beforeEach(() => {
-  resetNativeSystem();
-  vi.useFakeTimers({ toFake: ['Date'] });
-  vi.setSystemTime(roomNow);
-});
-afterEach(async () => {
-  await unmountAll();
-  vi.useRealTimers();
-  vi.restoreAllMocks();
-});
+setUpRoomScreen();
 
 it('u každé zprávy je vidět autor a kanál a čtečka je přečte se zprávou', async () => {
   serve();

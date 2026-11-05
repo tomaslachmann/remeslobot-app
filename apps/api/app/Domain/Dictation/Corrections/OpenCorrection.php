@@ -9,10 +9,10 @@ use App\Domain\Crystallization\Transcript\Transcript;
 
 /**
  * Oprava se dvěma a více sloty, na kterou se parťák po domluvení zeptá (návrh §3.4; rozhodnutí
- * manažera k PR #466): citace řečeného úseku (když rozsah platí), jmenované sloty jako možnosti a u každého hodnota,
- * kterou model ve stejném průchodu navrhl (`null`, když žádnou), aby návrh (#269) měl po odpovědi
- * co doplnit. Jedna oprava je jeden úsek segmentu: oprava téhož úseku z pozdějšího průchodu ji
- * nahradí ({@see covers()}).
+ * manažera k PR #466): citace řečeného úseku (když rozsah platí), jmenované sloty jako možnosti
+ * a u každého hodnota, kterou model ve stejném průchodu navrhl (`null`, když žádnou). Do bloku se
+ * hodnota nedostane ({@see CorrectionHold}), návrh (#269) ji po odpovědi doplní odsud. Jedna oprava
+ * je jeden úsek segmentu: oprava téhož úseku z pozdějšího průchodu ji nahradí ({@see sameAs()}).
  */
 final readonly class OpenCorrection
 {
@@ -53,6 +53,21 @@ final readonly class OpenCorrection
     public function covers(string $segmentId, int $from, int $to): bool
     {
         return $this->segmentId === $segmentId && $from < $this->to && $this->from < $to;
+    }
+
+    /**
+     * Je `$other` tatáž oprava? Stejný úsek, nebo stejné sloty, když jedna z nich citaci nemá
+     * (rozsah mimo segment), takže se úseky porovnat nedají.
+     */
+    public function sameAs(self $other): bool
+    {
+        if ($this->covers($other->segmentId, $other->from, $other->to)) {
+            return true;
+        }
+
+        return ($this->quote === null || $other->quote === null)
+            && array_diff($this->slots, $other->slots) === []
+            && array_diff($other->slots, $this->slots) === [];
     }
 
     /** Vyřešila ji platná oprava jednoho ze jmenovaných slotů nad týmž úsekem? */

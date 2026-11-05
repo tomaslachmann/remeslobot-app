@@ -48,4 +48,12 @@ interface ValueKind extends Named
      * @param  array<string, mixed>  $data  objekt hodnoty včetně `kind`
      */
     public function reference(array $data): ?string;
+
+    /**
+     * Jak řemeslník řekl to, čím hodnota pojmenuje řádek bloku (položka); `null`, když řádek
+     * nepojmenuje nebo jméno není. Otázka podle něj rozliší dva řádky.
+     *
+     * @param  array<string, mixed>  $data  objekt hodnoty včetně `kind`
+     */
+    public function rowName(array $data): ?string;
 }

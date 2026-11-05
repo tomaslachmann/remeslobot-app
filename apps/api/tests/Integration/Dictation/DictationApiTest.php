@@ -209,11 +209,12 @@ it('po domluvení je z nejasného slotu i z opravy se dvěma sloty otázka', fun
 
     $running->assertJsonPath('questions', []);
     $finished->assertOk()->assertJsonPath('questions', [
-        ['slots' => ['who'], 'question' => 'Novák, nebo Dvořák?', 'options' => $options],
+        ['slots' => ['who'], 'question' => 'Novák, nebo Dvořák?', 'options' => $options, 'correction' => null],
         [
             'slots' => ['who', 'about'],
             'question' => 'Slyšela jsem „kuchyň u Dvořáka“, ale nevím, čeho se to týká. Mám změnit komu, nebo k čemu?',
             'options' => [['slot' => 'who', 'value' => null], ['slot' => 'about', 'value' => null]],
+            'correction' => ['segment_id' => 's3', 'from' => 4, 'to' => 20],
         ],
     ]);
     expect($model->remaining())->toBe(0)

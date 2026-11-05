@@ -39,7 +39,7 @@ final class DictationResource extends JsonResource
             'finished' => $view->finished,
             'last_seq' => $view->lastSeq,
             'outcome' => $view->outcome?->value,
-            /** @var list<array{slots: list<string>, question: string, options: list<JsonObject>}> */
+            /** @var list<array{slots: list<string>, question: string, options: list<JsonObject>, correction: array{segment_id: string, from: int, to: int}|null}> */
             'questions' => $view->questions,
         ];
     }

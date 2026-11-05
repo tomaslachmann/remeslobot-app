@@ -41,6 +41,20 @@ abstract readonly class StructuredValue implements ValueKind
         return is_string($id) ? $id : null;
     }
 
+    public function rowName(array $data): ?string
+    {
+        $field = $this->rowNameField();
+        $name = $field === null ? null : $data[$field] ?? null;
+
+        return is_string($name) && trim($name) !== '' ? $name : null;
+    }
+
+    /** Pole s tím, jak řemeslník řekl, co řádek pojmenuje; `null` = řádek nepojmenuje. */
+    protected function rowNameField(): ?string
+    {
+        return null;
+    }
+
     /** Pole s id z kontextu firmy, na které hodnota odkazuje; `null` = neodkazuje. */
     protected function referenceField(): ?string
     {

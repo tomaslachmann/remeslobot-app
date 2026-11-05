@@ -2471,12 +2471,35 @@
                                     "items": {
                                         "$ref": "#/components/schemas/JsonObject"
                                     }
+                                },
+                                "correction": {
+                                    "type": [
+                                        "object",
+                                        "null"
+                                    ],
+                                    "properties": {
+                                        "segment_id": {
+                                            "type": "string"
+                                        },
+                                        "from": {
+                                            "type": "integer"
+                                        },
+                                        "to": {
+                                            "type": "integer"
+                                        }
+                                    },
+                                    "required": [
+                                        "segment_id",
+                                        "from",
+                                        "to"
+                                    ]
                                 }
                             },
                             "required": [
                                 "slots",
                                 "question",
-                                "options"
+                                "options",
+                                "correction"
                             ]
                         }
                     }

@@ -8,7 +8,8 @@ use App\Domain\Crystallization\Delta\SlotCorrection;
  * Otevřené opravy diktátu po dalším průchodu (rozhodnutí manažera k PR #466): oprava, kterou
  * pozdější okno nebo finální průchod platně vyřešily (ověřená oprava jednoho ze jmenovaných slotů
  * nad týmž úsekem), zaniká; oprava téhož úseku z pozdějšího průchodu nahradí dřívější, takže
- * finální průchod, který vidí celý diktát, rozhoduje. Jedna oprava je jedna otázka.
+ * finální průchod, který vidí celý diktát, rozhoduje. Oprava bez citace se stejnými sloty je tatáž
+ * oprava a platná s citací má přednost. Jedna oprava je jedna otázka.
  */
 final class OpenCorrections
 {
@@ -23,13 +24,17 @@ final class OpenCorrections
         $kept = array_values(array_filter($open, fn (OpenCorrection $correction) => ! self::resolved($correction, $resolved)));
 
         foreach ($raised as $correction) {
-            $same = array_filter($kept, fn (OpenCorrection $known) => $known->covers($correction->segmentId, $correction->from, $correction->to));
-            $kept = $same === []
-                ? [...$kept, $correction]
-                : array_values(array_replace($kept, [array_key_first($same) => $correction]));
+            $same = array_filter($kept, fn (OpenCorrection $known) => $known->sameAs($correction));
+            $first = array_key_first($same);
+
+            if ($first === null) {
+                $kept[] = $correction;
+            } elseif ($correction->quote !== null || $kept[$first]->quote === null) {
+                $kept[$first] = $correction;
+            }
         }
 
-        return $kept;
+        return array_values($kept);
     }
 
     /** @param  list<SlotCorrection>  $resolved */

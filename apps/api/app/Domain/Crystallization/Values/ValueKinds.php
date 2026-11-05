@@ -70,6 +70,12 @@ final class ValueKinds extends NamedRegistry
         return $this->get(OutputFields::string($value->data, 'kind'))->reference($value->data);
     }
 
+    /** Jak řemeslník řekl to, čím hodnota pojmenuje řádek bloku; `null` = řádek nepojmenuje. */
+    public function rowName(SlotValue $value): ?string
+    {
+        return $this->get(OutputFields::string($value->data, 'kind'))->rowName($value->data);
+    }
+
     protected function kind(): string
     {
         return 'Druh hodnoty slotu';

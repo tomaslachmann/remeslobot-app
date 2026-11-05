@@ -57,6 +57,13 @@ final readonly class DictationView
      */
     private static function question(array $question): array
     {
-        return ['slots' => $question['slots'] ?? [], 'question' => $question['question'] ?? '', 'options' => $question['options'] ?? []];
+        $correction = $question['correction'] ?? null;
+
+        return [
+            'slots' => $question['slots'] ?? [],
+            'question' => $question['question'] ?? '',
+            'options' => $question['options'] ?? [],
+            'correction' => is_array($correction) ? ['segment_id' => $correction['segment_id'] ?? '', 'from' => $correction['from'] ?? 0, 'to' => $correction['to'] ?? 0] : null,
+        ];
     }
 }

@@ -37,9 +37,9 @@ const CORRECTION_TEXTS = ['zaměření u Nováka', 'koupelna', 'ne, u Dvořáka'
  * @param  list<string>  $slots
  * @return array{slots: list<string>, segment_id: string, from: int, to: int}
  */
-function correctionAt(array $slots, int $from = 4, int $to = 13): array
+function correctionAt(array $slots, int $from = 4, int $to = 13, string $segment = 's3'): array
 {
-    return ['slots' => $slots, 'segment_id' => 's3', 'from' => $from, 'to' => $to];
+    return ['slots' => $slots, 'segment_id' => $segment, 'from' => $from, 'to' => $to];
 }
 
 /**
@@ -123,3 +123,37 @@ it('sloveso otázky na opravu je v rodu persony parťáka', function () {
 
     expect(array_column($questions, 'question'))->toBe(['Slyšel jsem „u Dvořáka“, ale nevím, čeho se to týká. Mám změnit komu, nebo k čemu?']);
 });
+
+it('oprava s neplatným segmentem se sloučí s pozdější platnou se stejnými sloty', function () {
+    $questions = correctionQuestions($this, ['corrections' => [correctionAt(['who', 'about'], segment: 's9')]], ['corrections' => [correctionAt(['who', 'about'])]]);
+
+    expect(array_column($questions, 'question'))->toBe(['Slyšela jsem „u Dvořáka“, ale nevím, čeho se to týká. Mám změnit komu, nebo k čemu?'])
+        ->and($questions[0]['correction'])->toBe(['segment_id' => 's3', 'from' => 4, 'to' => 13]);
+});
+
+it('změna kandidáta jmenovaného v nejasné opravě blok nezmění, hodnota zůstane jako návrh', function (array $slots, string $text, array $options) {
+    FakeModel::swap([
+        DictationReplies::router('appointment', null),
+        DictationReplies::appointment(['changes' => [['slot' => 'about', 'value' => DictationReplies::about('lišty')]]]),
+        DictationReplies::appointment([
+            'changes' => [['slot' => 'about', 'value' => DictationReplies::about('obklady')]],
+            'corrections' => [correctionAt($slots, 7, 17, 's2')],
+        ]),
+    ]);
+    $id = DictationApi::started($this, $this->token, $this->company);
+    DictationApi::window($this, $this->token, $this->company, $id, 1, ['zaměření'])->assertOk();
+    DictationApi::window($this, $this->token, $this->company, $id, 2, ['zaměření', 'lišty, ne obklady'])->assertOk();
+
+    $finished = DictationApi::finish($this, $this->token, $this->company, $id)->assertOk();
+
+    $about = collect($finished->json('slots'))->firstWhere('slot', 'about');
+    expect($about['value'])->toBe(DictationReplies::about('lišty'))
+        ->and($about['previous_value'])->toBeNull()
+        ->and($finished->json('questions.0.question'))->toBe($text)
+        ->and($finished->json('questions.0.options'))->toEqual($options)
+        ->and(CompanyContext::run($this->company, fn () => json_decode((string) DB::table('dictations')->value('corrections'), true))[0]['options'][0])
+        ->toEqual(['slot' => 'about', 'value' => DictationReplies::about('obklady')]);
+})->with([
+    'víc slotů' => [['about', 'time'], 'Slyšela jsem „ne obklady“, ale nevím, čeho se to týká. Mám změnit k čemu, nebo kdy?', [['slot' => 'about', 'value' => DictationReplies::about('obklady')], ['slot' => 'time', 'value' => null]]],
+    'jeden slot druhu věty' => [['about', 'quantity'], 'Slyšela jsem „ne obklady“. Mám podle toho změnit k čemu?', []],
+]);

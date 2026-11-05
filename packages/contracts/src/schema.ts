@@ -781,6 +781,11 @@ export interface components {
                 slots: string[];
                 question: string;
                 options: components["schemas"]["JsonObject"][];
+                correction: {
+                    segment_id: string;
+                    from: number;
+                    to: number;
+                } | null;
             }[];
         };
         /**

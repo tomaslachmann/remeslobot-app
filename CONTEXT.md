@@ -702,8 +702,8 @@ _Kód_: DictationPasses::final
 _Avoid_: dopočet, závěrečné zpracování
 
 **Otevřená oprava**:
-Oprava v diktátu, u které model neví, kterého slotu se týká (jmenuje jich víc). Po domluvení z ní vznikne jedna otázka řemeslníkovi; pozdější platná oprava jednoho ze jmenovaných slotů nad týmž úsekem ji zruší.
-_Kód_: OpenCorrection
+Oprava v diktátu, u které model neví, kterého slotu se týká (jmenuje jich víc). Změny jmenovaných slotů se do bloku nedostanou, zůstanou jako návrh. Po domluvení z ní vznikne jedna otázka řemeslníkovi; pozdější platná oprava jednoho ze jmenovaných slotů nad týmž úsekem ji zruší.
+_Kód_: OpenCorrection, CorrectionHold
 _Avoid_: nejasná oprava, sporná oprava
 
 **Jméno slotu**:

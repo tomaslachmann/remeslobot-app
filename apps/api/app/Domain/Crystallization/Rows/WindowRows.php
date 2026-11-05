@@ -115,7 +115,7 @@ final readonly class WindowRows
     }
 
     /** Klíč slotu v bloku po okně, nebo důvod, proč položka do bloku nepatří. */
-    private function resolveKey(string $key): string|DiscardReason
+    public function resolveKey(string $key): string|DiscardReason
     {
         $tmpId = RowSlot::tmpId($key);
 

@@ -38,7 +38,7 @@ function twoRowInvoice(): Block
 
 function correctionQuestionOf(OpenCorrection $correction, Block $block): ?array
 {
-    return CorrectionQuestion::of('Slyšela', $correction, app(SentenceKinds::class)->get((string) $block->sentenceKind)->slots(), $block);
+    return app(CorrectionQuestion::class)->of('Slyšela', $correction, app(SentenceKinds::class)->get((string) $block->sentenceKind)->slots(), $block);
 }
 
 it('oprava přes dva řádky rozliší řádek položkou, kterou řemeslník řekl, jinak pořadím', function () {
@@ -66,7 +66,12 @@ it('nabídne jen sloty aktuálního druhu věty', function () {
 it('zbude-li jediný slot druhu věty, volbu nenabízí a zeptá se, jestli ho změnit', function () {
     $question = correctionQuestionOf(openCorrection(['who', RowSlot::key('r1', 'quantity')]), new Block([], [], 'appointment'));
 
-    expect($question)->toBe(['slots' => ['who'], 'question' => 'Slyšela jsem „ne, tři“. Mám podle toho změnit komu?', 'options' => []]);
+    expect($question)->toBe([
+        'slots' => ['who'],
+        'question' => 'Slyšela jsem „ne, tři“. Mám podle toho změnit komu?',
+        'options' => [],
+        'correction' => ['segment_id' => 's3', 'from' => 0, 'to' => 7],
+    ]);
 });
 
 it('bez platného rozsahu se zeptá bez citace, řemeslník o opravu nepřijde', function () {
@@ -80,4 +85,42 @@ it('bez platného rozsahu se zeptá bez citace, řemeslník o opravu nepřijde',
 
 it('opravu bez slotu aktuálního druhu věty se neptá', function () {
     expect(correctionQuestionOf(openCorrection(['quantity', 'price']), new Block([], [], 'appointment')))->toBeNull();
+});
+
+/** Faktura se dvěma řádky, u každého položka `$first` a `$second`. */
+function invoiceWithItems(array $first, array $second): Block
+{
+    return new Block([
+        Slot::empty(RowSlot::key('r1', 'item'))->changed(new SlotValue($first)),
+        Slot::empty(RowSlot::key('r2', 'item'))->changed(new SlotValue($second)),
+    ], ['r1', 'r2'], 'invoice');
+}
+
+it('dva řádky se stejnou položkou rozliší pořadím', function () {
+    $block = invoiceWithItems(['kind' => 'free_item', 'said_name' => 'práce'], ['kind' => 'free_item', 'said_name' => 'práce']);
+
+    $question = correctionQuestionOf(openCorrection([RowSlot::key('r1', 'quantity'), RowSlot::key('r2', 'quantity')]), $block);
+
+    expect($question['question'])->toEndWith('Mám změnit množství na 1. řádku, nebo množství na 2. řádku?');
+});
+
+it('položka ceníku pojmenuje řádek, prázdné řečené jméno ne', function () {
+    $block = invoiceWithItems(['kind' => 'item', 'item_id' => 'i1', 'said_name' => 'lišty'], ['kind' => 'item', 'item_id' => 'i2', 'said_name' => ' ']);
+
+    $question = correctionQuestionOf(openCorrection([RowSlot::key('r1', 'quantity'), RowSlot::key('r2', 'quantity')]), $block);
+
+    expect($question['question'])->toEndWith('Mám změnit množství u položky lišty, nebo množství na 2. řádku?');
+});
+
+it('hodnota, která řádek nepojmenuje, jméno nedá ani s polem said_name', function () {
+    $block = new Block([Slot::empty(RowSlot::key('r1', 'unit'))->changed(new SlotValue(['kind' => 'unit', 'said_name' => 'metr']))], ['r1'], 'invoice');
+
+    $question = correctionQuestionOf(openCorrection([RowSlot::key('r1', 'quantity'), 'who']), $block);
+
+    expect($question['question'])->toEndWith('Mám změnit množství na 1. řádku, nebo komu?');
+});
+
+it('otázka opravy odkazuje na úsek opravy', function () {
+    expect(correctionQuestionOf(openCorrection(['who', 'about']), new Block([], [], 'appointment'))['correction'])
+        ->toBe(['segment_id' => 's3', 'from' => 0, 'to' => 7]);
 });

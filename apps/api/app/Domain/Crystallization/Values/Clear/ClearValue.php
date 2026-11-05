@@ -39,4 +39,9 @@ final readonly class ClearValue implements ValueKind
     {
         return null;
     }
+
+    public function rowName(array $data): ?string
+    {
+        return null;
+    }
 }

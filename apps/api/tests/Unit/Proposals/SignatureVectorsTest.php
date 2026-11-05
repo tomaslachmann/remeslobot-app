@@ -16,7 +16,7 @@ it('otisk obsahu a podepsaná zpráva odpovídají vektorům pro telefon', funct
     $file = json_decode(Contracts::read('signatures/proposal-answer.json'), true, flags: JSON_THROW_ON_ERROR);
 
     foreach ($file['vectors'] as $vector) {
-        $answer = new AnswerSignedProposal($vector['proposal_id'], $vector['answer'], $vector['payload_hash'], 'podpis');
+        $answer = new AnswerSignedProposal($vector['proposal_id'], $vector['answer'], $vector['payload_hash']);
 
         expect(PayloadHash::of($vector['payload']))->toBe($vector['payload_hash'])
             ->and($answer->signedMessage(Actor::tradesman($vector['company_id'], (string) str()->uuid())))->toBe($vector['signed_message'])

@@ -5,7 +5,6 @@ namespace App\Http\Controllers\Rooms;
 use App\Domain\Actions\Actions;
 use App\Domain\Actions\Actor;
 use App\Domain\Actions\Rejection;
-use App\Domain\Company\MembershipRole;
 use App\Domain\Jobs\Job;
 use App\Domain\Jobs\JobLookup;
 use App\Domain\People\Person;
@@ -17,8 +16,8 @@ use App\Domain\Rooms\RoomMessage;
 use App\Domain\Rooms\RoomRedirect;
 use App\Domain\Rooms\RoomTimeline;
 use App\Http\Controllers\Controller;
-use App\Http\Middleware\ActForCompany;
 use App\Http\Middleware\RequireIdempotencyKey;
+use App\Http\Requests\Rooms\OwnerRoomRequest;
 use App\Http\Requests\Rooms\RoomMessagesRequest;
 use App\Http\Requests\Rooms\WriteRoomMessageRequest;
 use App\Http\Resources\Rooms\RoomMessageResource;
@@ -161,9 +160,7 @@ final class RoomController extends Controller
      */
     private static function room(Request $request, string $id): Room
     {
-        if (ActForCompany::role($request) !== MembershipRole::Owner) {
-            throw new NotFoundHttpException;
-        }
+        OwnerRoomRequest::requireOwner($request);
 
         return RoomRedirect::resolve(strtolower($id));
     }

@@ -3,7 +3,6 @@
 namespace App\Domain\Rooms\Outbound;
 
 use App\Domain\Actions\ActionContext;
-use App\Domain\Actions\AggregateLookup;
 use App\Domain\Actions\AggregateVersion;
 use App\Domain\Actions\LockedAggregate;
 use App\Domain\Rooms\Internal\RoomRecords;
@@ -27,12 +26,14 @@ final class HeldMessages
     public static function release(ActionContext $context, string $window): array
     {
         $held = RoomMessage::query()->where('status', OutboundStatus::Queued)->where('send_window', $window)
-            ->whereNotNull('held_until')->get(['id'])->map(fn (RoomMessage $message) => $message->id)->all();
+            ->whereNotNull('held_until')->orderBy('id')->get(['id', 'room_id']);
+        $rooms = array_values(Room::query()->whereIn('id', $held->pluck('room_id')->unique()->values())->get()->all());
+        // TODO(#240): sloučení lidí musí před zámky místností sdílet zámek nastavení.
+        RoomRecords::lockMany($context, $rooms);
         $released = [];
 
-        foreach ($held as $id) {
-            RoomRecords::lock($context, AggregateLookup::find(Room::class, AggregateLookup::find(RoomMessage::class, $id)->room_id));
-            $message = LockedAggregate::find(RoomMessage::class, $id);
+        foreach ($held as $heldMessage) {
+            $message = LockedAggregate::find(RoomMessage::class, $heldMessage->id);
 
             if ($message->status === OutboundStatus::Queued && $message->held_until !== null) {
                 AggregateVersion::advance($message, $message->version);

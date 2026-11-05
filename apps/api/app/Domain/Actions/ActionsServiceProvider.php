@@ -3,7 +3,6 @@
 namespace App\Domain\Actions;
 
 use App\Domain\Actions\Internal\NoAreaPermissions;
-use App\Domain\Actions\Internal\RejectAllSignatures;
 use App\Domain\Actions\Risk\AlwaysConfirm\AlwaysConfirmRisk;
 use App\Domain\Actions\Risk\AreaPermissions;
 use App\Domain\Actions\Risk\ConfirmUntilGranted\ConfirmUntilGrantedRisk;
@@ -30,7 +29,6 @@ final class ActionsServiceProvider extends ServiceProvider
 
     public function register(): void
     {
-        $this->app->bind(SignatureVerifier::class, RejectAllSignatures::class);
         $this->app->tag([FreeRisk::class, FreeForUserRisk::class, ConfirmUntilGrantedRisk::class, RequestUntilGrantedRisk::class, AlwaysConfirmRisk::class, CustomerNeverRisk::class], self::RISK_CLASSES);
         RiskClasses::bind($this->app, self::RISK_CLASSES);
         // TODO(#58): samostatnost; TODO(#194): dohody o povolení oblastí. Do té doby „bez povolení“.

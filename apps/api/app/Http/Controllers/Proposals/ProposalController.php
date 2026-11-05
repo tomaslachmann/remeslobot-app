@@ -34,19 +34,20 @@ final class ProposalController extends Controller
      *
      * Opakovaný požadavek se stejným `Idempotency-Key` odpověď neprovede znovu a vrátí původní
      * výsledek. Když návrh mezitím vyřídil jiný telefon, je to odmítnutí `already_decided`
-     * („Už vyřízeno.“). Souhlas s návrhem, který musí podepsat zařízení, tu neprojde
-     * (`signature_required`, #50). Odpověď, kterou druh návrhu nezná, je `invalid_answer`.
+     * („Už vyřízeno.“). Souhlas s návrhem, který musí podepsat zařízení, nese `payload_hash`
+     * a `signature`: bez nich je `signature_required`, s neplatným podpisem `rejected_signature`
+     * a s otiskem jiného obsahu `payload_changed`. Odpověď, kterou druh návrhu nezná, je `invalid_answer`.
      *
      * @throws Rejection
      */
     public function answer(AnswerRequest $request, Proposals $proposals, string $company, string $proposal): AnsweredProposalResource
     {
-        // TODO(#50): podepsaný souhlas (otisk obsahu a podpis zařízení) přes `Proposals::answer` s `DeviceSignature`.
         $result = $proposals->answer(
             Actor::tradesman(strtolower($company), UserContext::active()),
             strtolower($proposal),
             $request->answer(),
             RequireIdempotencyKey::key($request),
+            $request->deviceSignature(),
         );
         if (! $result->ok()) {
             // Odpověď verzi nehlídá (rozhoduje podmíněný zápis), neúspěch je vždy odmítnutí (422).

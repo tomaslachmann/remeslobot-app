@@ -361,6 +361,32 @@ _Kód_: VatPayer
 Režim, ve kterém DPH za stavební práce přiznává odběratel, nikoli řemeslník.
 _Kód_: ReverseCharge
 
+**Režim DPH**:
+Jak se u položky zachází s DPH: běžně sazbou, přenesená daňová povinnost podle § 92e, osvobozené plnění, nebo neplátce. V posledních třech řemeslník DPH neúčtuje.
+_Kód_: VatMode (`standard`, `reverse_charge_92e`, `exempt`, `non_payer`)
+
+**Základ ceny**:
+Jestli ceny položek dokladu jsou bez DPH (výpočet zdola), nebo s DPH (výpočet shora podle § 37 ZDPH). Cena s DPH se při zadání nepřevádí na cenu bez DPH.
+_Kód_: PriceBasis (`net`, `gross`)
+
+**Datum plnění**:
+Den uskutečnění zdanitelného plnění (DUZP). Podle něj se vybírá sazba DPH, ne podle dne vystavení.
+_Kód_: `taxable_date`
+_Avoid_: datum vystavení (Issue je jiný okamžik)
+
+**Rekapitulace DPH**:
+Součet položek dokladu po režimech a sazbách se základem, DPH a celkem. DPH se počítá ze součtu v řádku rekapitulace, ne po položkách.
+_Kód_: RecapRow
+_Avoid_: řádek (Položka je LineItem)
+
+**Zaokrouhlení hotovosti**:
+Samostatný řádek dokladu placeného v hotovosti, který dorovná částku na celé koruny. Nemění základ ani DPH.
+_Kód_: `cash_rounding`
+
+**Způsob platby**:
+Jak se doklad platí: v hotovosti, nebo bezhotovostně. Rozhoduje jen o zaokrouhlení hotovosti.
+_Kód_: PaymentMethod (`cash`, `cashless`)
+
 **Platba**:
 Přijaté peníze přiřazené k dokladu. Zdroj je buď banka, nebo ručně, když řemeslník řekl, že dostal zaplaceno.
 _Kód_: Payment

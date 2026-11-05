@@ -2,6 +2,7 @@
 
 use App\Domain\Company\Company;
 use App\Domain\Rooms\Actions\AssignRoom;
+use App\Domain\Rooms\AuthorKind;
 use App\Domain\Rooms\IncomingMessage;
 use App\Domain\Users\AccessTokens;
 use App\Models\User;
@@ -192,6 +193,7 @@ it('za odpověď počítá původ reply a tradesman bez ohledu na autora, připo
     'parťák odpovídá' => ['assistant', 'reply', true],
     'diktát řemeslníka' => ['assistant', 'tradesman', true],
     'připomínka parťáka' => ['assistant', 'assistant', false],
+    'řemeslník s původem parťáka' => ['tradesman', 'assistant', false],
 ]);
 
 it('doručená odpověď kryje všechny starší zprávy, ne jen tu z reply_to_id', function () {
@@ -205,6 +207,30 @@ it('doručená odpověď kryje všechny starší zprávy, ne jen tu z reply_to_i
     $response = $this->withToken($owner['token'])->withHeader('Idempotency-Key', (string) Str::uuid7())
         ->postJson(assignmentUrl($company->id, $first->roomId), ['person_id' => $person])->assertOk()->assertJsonPath('moved_count', 4);
     expect($response->json('unanswered_messages'))->toBe([]);
+});
+
+it('rozhoduje poslední doručená odpověď, ne první', function () {
+    $owner = CompanyDetailsApi::owner($this);
+    $company = Firmy::find($owner['company']);
+    $person = People::create($company, 'Jana', '+420731000111');
+    $first = Rooms::receive($company, new IncomingMessage('sms', 'test', 'first', 'první', conversationKey: 'latest'));
+    assignmentOutbound($company, $first->roomId, $first->messageId, 'delivered');
+    $second = Rooms::receive($company, new IncomingMessage('sms', 'test', 'second', 'druhá', conversationKey: 'latest'));
+    assignmentOutbound($company, $first->roomId, $second->messageId, 'delivered');
+    $response = $this->withToken($owner['token'])->withHeader('Idempotency-Key', (string) Str::uuid7())
+        ->postJson(assignmentUrl($company->id, $first->roomId), ['person_id' => $person])->assertOk();
+    expect($response->json('unanswered_messages'))->toBe([]);
+});
+
+it('jako bez odpovědi vykáže jen zprávu zákazníka, ne příchozí zprávu vloženou řemeslníkem', function () {
+    $owner = CompanyDetailsApi::owner($this);
+    $company = Firmy::find($owner['company']);
+    $person = People::create($company, 'Jana', '+420731000111');
+    $customer = Rooms::receive($company, new IncomingMessage('sms', 'test', 'customer', 'od zákazníka', conversationKey: 'shared'));
+    Rooms::receive($company, new IncomingMessage('sms', 'test', 'shared', 'sdíleno řemeslníkem', conversationKey: 'shared', authorKind: AuthorKind::Tradesman));
+    $response = $this->withToken($owner['token'])->withHeader('Idempotency-Key', (string) Str::uuid7())
+        ->postJson(assignmentUrl($company->id, $customer->roomId), ['person_id' => $person])->assertOk()->assertJsonPath('moved_count', 2);
+    expect(array_column($response->json('unanswered_messages'), 'id'))->toBe([$customer->messageId]);
 });
 
 it('založení člověka odmítne místnost, která už svého člověka má', function () {

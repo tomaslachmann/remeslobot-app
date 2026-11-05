@@ -124,6 +124,7 @@ final readonly class RoomTimeline
         $count = $this->without($this->messages($roomId), OutboundStatus::retracted())->count();
         $reply = $this->messages($roomId)->where('direction', MessageDirection::Outbound)
             ->whereIn('status', self::values(OutboundStatus::reached()))
+            // TODO(#529): výčet do registru původů; šablona předání (dnes původ reply) odpovědí není.
             ->whereIn('initiated_by', [InitiatedBy::Reply, InitiatedBy::Tradesman])
             ->orderByDesc('created_at')->orderByDesc('id')->first();
         $unanswered = $this->messages($roomId)->where('direction', MessageDirection::Inbound)

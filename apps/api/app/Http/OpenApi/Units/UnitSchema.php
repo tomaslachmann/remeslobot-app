@@ -14,7 +14,7 @@ final class UnitSchema
     {
         $catalog = [];
         foreach (Unit::cases() as $unit) {
-            $catalog[$unit->value] = ['label' => $unit->label(), 'documentCode' => $unit->documentCode()];
+            $catalog[$unit->value] = ['label' => $unit->label()];
         }
         $json = json_encode(['type' => 'string', 'enum' => Unit::values(), 'x-unit-catalog' => $catalog], JSON_THROW_ON_ERROR | JSON_UNESCAPED_UNICODE);
         /** @var Schema $schema */

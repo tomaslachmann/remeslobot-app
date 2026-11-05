@@ -3,59 +3,45 @@ import type { components } from './schema.ts';
 
 export const unitCatalog = {
   "metre": {
-    "label": "m",
-    "documentCode": "MTR"
+    "label": "m"
   },
   "square_metre": {
-    "label": "m²",
-    "documentCode": "MTK"
+    "label": "m²"
   },
   "cubic_metre": {
-    "label": "m³",
-    "documentCode": "MTQ"
+    "label": "m³"
   },
   "piece": {
-    "label": "ks",
-    "documentCode": "H87"
+    "label": "ks"
   },
   "package": {
-    "label": "bal.",
-    "documentCode": "XPK"
+    "label": "bal."
   },
   "hour": {
-    "label": "h",
-    "documentCode": "HUR"
+    "label": "h"
   },
   "day": {
-    "label": "den",
-    "documentCode": "DAY"
+    "label": "den"
   },
   "kilogram": {
-    "label": "kg",
-    "documentCode": "KGM"
+    "label": "kg"
   },
   "tonne": {
-    "label": "t",
-    "documentCode": "TNE"
+    "label": "t"
   },
   "litre": {
-    "label": "l",
-    "documentCode": "LTR"
+    "label": "l"
   },
   "lump_sum": {
-    "label": "paušál",
-    "documentCode": "LS"
+    "label": "paušál"
   },
   "kilometre": {
-    "label": "km",
-    "documentCode": "KMT"
+    "label": "km"
   },
   "set": {
-    "label": "kpl",
-    "documentCode": "SET"
+    "label": "kpl"
   },
   "roll": {
-    "label": "role",
-    "documentCode": "XRO"
+    "label": "role"
   }
-} as const satisfies Record<components['schemas']['Unit'], { label: string; documentCode: string }>;
+} as const satisfies Record<components['schemas']['Unit'], { label: string }>;

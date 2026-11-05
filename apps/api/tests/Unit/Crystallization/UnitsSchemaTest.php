@@ -21,7 +21,7 @@ it('schéma pro model i kontrakt klienta nabízejí stejný pevný seznam', func
     expect($model['properties']['value']['enum'])->toBe(Unit::values())
         ->and($openapi['components']['schemas']['Unit']['enum'])->toBe(Unit::values())
         ->and($openapi['components']['schemas']['Unit']['x-unit-catalog'])->toBe(array_reduce(Unit::cases(), function (array $items, Unit $unit) {
-            $items[$unit->value] = ['label' => $unit->label(), 'documentCode' => $unit->documentCode()];
+            $items[$unit->value] = ['label' => $unit->label()];
 
             return $items;
         }, []))

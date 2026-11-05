@@ -3301,60 +3301,46 @@
                 ],
                 "x-unit-catalog": {
                     "metre": {
-                        "label": "m",
-                        "documentCode": "MTR"
+                        "label": "m"
                     },
                     "square_metre": {
-                        "label": "m\u00b2",
-                        "documentCode": "MTK"
+                        "label": "m\u00b2"
                     },
                     "cubic_metre": {
-                        "label": "m\u00b3",
-                        "documentCode": "MTQ"
+                        "label": "m\u00b3"
                     },
                     "piece": {
-                        "label": "ks",
-                        "documentCode": "H87"
+                        "label": "ks"
                     },
                     "package": {
-                        "label": "bal.",
-                        "documentCode": "XPK"
+                        "label": "bal."
                     },
                     "hour": {
-                        "label": "h",
-                        "documentCode": "HUR"
+                        "label": "h"
                     },
                     "day": {
-                        "label": "den",
-                        "documentCode": "DAY"
+                        "label": "den"
                     },
                     "kilogram": {
-                        "label": "kg",
-                        "documentCode": "KGM"
+                        "label": "kg"
                     },
                     "tonne": {
-                        "label": "t",
-                        "documentCode": "TNE"
+                        "label": "t"
                     },
                     "litre": {
-                        "label": "l",
-                        "documentCode": "LTR"
+                        "label": "l"
                     },
                     "lump_sum": {
-                        "label": "pau\u0161\u00e1l",
-                        "documentCode": "LS"
+                        "label": "pau\u0161\u00e1l"
                     },
                     "kilometre": {
-                        "label": "km",
-                        "documentCode": "KMT"
+                        "label": "km"
                     },
                     "set": {
-                        "label": "kpl",
-                        "documentCode": "SET"
+                        "label": "kpl"
                     },
                     "roll": {
-                        "label": "role",
-                        "documentCode": "XRO"
+                        "label": "role"
                     }
                 },
                 "title": "Unit"

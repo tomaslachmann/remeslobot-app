@@ -3765,6 +3765,9 @@
                                         },
                                         "job": {
                                             "type": "string"
+                                        },
+                                        "customer_short": {
+                                            "type": "string"
                                         }
                                     },
                                     "required": [
@@ -3837,6 +3840,9 @@
                                             ]
                                         },
                                         "job": {
+                                            "type": "string"
+                                        },
+                                        "customer_short": {
                                             "type": "string"
                                         }
                                     },
@@ -3914,6 +3920,9 @@
                                             ]
                                         },
                                         "job": {
+                                            "type": "string"
+                                        },
+                                        "customer_short": {
                                             "type": "string"
                                         }
                                     },
@@ -4246,6 +4255,9 @@
                                         },
                                         "job": {
                                             "type": "string"
+                                        },
+                                        "customer_short": {
+                                            "type": "string"
                                         }
                                     },
                                     "required": [
@@ -4259,6 +4271,9 @@
                                     ],
                                     "additionalProperties": false
                                 }
+                            },
+                            "customer_short": {
+                                "type": "string"
                             }
                         },
                         "required": [

@@ -1118,6 +1118,7 @@ export interface components {
                     state: string;
                     customer: string | null;
                     job: string;
+                    customer_short?: string;
                 }[];
             };
         };
@@ -1138,6 +1139,7 @@ export interface components {
                     state: string;
                     customer: string | null;
                     job: string;
+                    customer_short?: string;
                 }[];
             };
         };
@@ -1159,6 +1161,7 @@ export interface components {
                     state: string;
                     customer: string | null;
                     job: string;
+                    customer_short?: string;
                 }[];
             };
         };
@@ -1261,7 +1264,9 @@ export interface components {
                     state: string;
                     customer: string | null;
                     job: string;
+                    customer_short?: string;
                 }[];
+                customer_short?: string;
             };
         };
         /**

@@ -104,6 +104,7 @@ final class RegistryModules
             }
 
             foreach ($registries as $registry) {
+                // TODO(#538): Rozpoznat i relativní odkazy na třídy variant.
                 $prefix = preg_quote("{$namespace}\\".str_replace('/', '\\', $registry).'\\', '~');
                 // Zachovej i odkaz na prefix varianty (skupinový import).
                 $module = '[A-Za-z0-9_]+\\\\(?:[A-Za-z0-9_]+(?:\\\\[A-Za-z0-9_]+)*)?';

@@ -57,7 +57,7 @@ test('jádro domény neodkazuje na konkrétní moduly pojmenovaných registrů',
         [$domain] = explode('/', $registry, 2);
         $core = $nestedCore[$registry] ?? $domain;
         $modules = $modulePaths[$registry] ?? dirname(substr($registry, strlen($core) + 1));
-        expect($modules)->not->toBe('.', "Registr {$registry} musí mít určenou složku variant.");
+        expect($modules === '.')->toBeFalse("Registr {$registry} musí mít určenou složku variant.");
         $modulesByCore[$core][] = $modules;
     }
 
@@ -94,7 +94,9 @@ test('jádro domény neodkazuje na konkrétní moduly pojmenovaných registrů',
         $code = preg_replace('~^\h*use\s+\\\\?'.$class.'\s*;~mi', '', $code);
         $name = '\s*::\s*NAME\b';
 
-        expect($code)->not->toMatch("~\b(?i:{$short})\b(?!{$name})~", "{$reference}: {$reason}")
+        // TODO(#538): Odhalit větvení přes ::NAME i přes literály v jádře Outbound.
+        $pattern = "~\b(?i:{$short})\b(?!{$name})~";
+        expect(preg_match($pattern, $code))->toBe(0, "{$reference}: {$reason}")
             ->and($code)->toMatch("~\b(?i:{$short})\b{$name}~", "Výjimka bez použití ::NAME: {$reference}");
     }
 });
@@ -116,6 +118,7 @@ test('konkrétní ovladače AI zná jen jejich vlastní soubor a service provide
         }
 
         foreach ($drivers as $definition => $class) {
+            // TODO(#538): Rozpoznat i relativní odkazy na třídy ovladačů.
             if ($path !== $definition && stripos($code, $class) !== false) {
                 $violations[] = "{$path}: {$class}";
             }

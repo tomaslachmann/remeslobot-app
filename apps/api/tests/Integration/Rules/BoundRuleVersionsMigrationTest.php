@@ -18,25 +18,26 @@ uses(CistaDatabaze::class);
 
 const BOUND_RULE_VERSIONS = '2026_11_15_000000_bound_rule_versions';
 
-it('migrace jde dolů a zase nahoru; dolů pustí -infinity jako #259, nahoru ho odmítne', function () {
+it('rollback vrátí CHECK z #259 a opětovná migrace odmítne -infinity', function () {
     $a = Firmy::vytvor('Hájek podlahy');
     $insert = fn (string $range) => Rules::run($a, new VlozRadek('rule_versions', Rules::row($a, Rules::identity($a), 'tone', 'Věta.', $range)));
     $insert('[2026-11-01 00:00+00,)');
 
+    OwnerMigration::down(BOUND_RULE_VERSIONS);
     try {
-        OwnerMigration::down(BOUND_RULE_VERSIONS);
-        $insert('[-infinity,)');
-        expect(Rules::count($a))->toBe(2);
-        DB::connection(Connections::OWNER)->table('rule_versions')->whereRaw('not isfinite(lower(valid_during))')->delete();
-
-        OwnerMigration::up(BOUND_RULE_VERSIONS);
-        expect(fn () => $insert('[-infinity,)'))->toThrow(QueryException::class, 'rule_versions_valid_during_check');
-        $insert('[2026-11-02 00:00+00,2026-11-03 00:00+00)');
-        expect(Rules::count($a))->toBe(2);
-    } finally {
-        if (! DB::connection(Connections::OWNER)->scalar("select pg_get_constraintdef(oid) like '%isfinite%' from pg_constraint where conname = 'rule_versions_valid_during_check'")) {
-            DB::connection(Connections::OWNER)->table('rule_versions')->delete();
-            OwnerMigration::up(BOUND_RULE_VERSIONS);
+        foreach (['[2026-11-01 00:00+00,)', '[2026-11-01 00:00+00,2026-11-02 00:00+00)', '[-infinity,)'] as $range) {
+            $insert($range);
         }
+        foreach (['empty', '(2026-11-01 00:00+00,2026-11-02 00:00+00)', '[2026-11-01 00:00+00,2026-11-02 00:00+00]', '(,2026-11-02 00:00+00)'] as $range) {
+            expect(fn () => $insert($range))->toThrow(QueryException::class, 'rule_versions_valid_during_check');
+        }
+        expect(Rules::count($a))->toBe(4);
+    } finally {
+        DB::connection(Connections::OWNER)->table('rule_versions')->whereRaw('not isfinite(lower(valid_during))')->delete();
+        OwnerMigration::up(BOUND_RULE_VERSIONS);
     }
+
+    expect(fn () => $insert('[-infinity,)'))->toThrow(QueryException::class, 'rule_versions_valid_during_check');
+    $insert('[2026-11-02 00:00+00,2026-11-03 00:00+00)');
+    expect(Rules::count($a))->toBe(4);
 });

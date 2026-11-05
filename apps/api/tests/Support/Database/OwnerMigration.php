@@ -8,8 +8,9 @@ use Illuminate\Support\Facades\DB;
 use RuntimeException;
 
 /**
- * Jedna migrace pustěná ručně pod vlastníkem schématu, jako ji pouští `migrate`; pro testy
- * migrace nad daty (s `CistaDatabaze`, bez obalující transakce).
+ * Jedna migrace pustěná ručně pod vlastníkem schématu, jako ji pouští `migrate`: v transakci,
+ * takže selhání nenechá schéma napůl. Pro testy migrace nad daty (s `CistaDatabaze`, bez
+ * obalující transakce).
  */
 final class OwnerMigration
 {
@@ -33,7 +34,7 @@ final class OwnerMigration
         DB::setDefaultConnection(Connections::OWNER);
 
         try {
-            $migration->{$direction}();
+            DB::connection(Connections::OWNER)->transaction(fn () => $migration->{$direction}());
         } finally {
             DB::setDefaultConnection($default);
         }

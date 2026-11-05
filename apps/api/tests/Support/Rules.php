@@ -10,6 +10,7 @@ use App\Domain\People\Roles\PersonRole;
 use App\Domain\Rules\Actions\AgreeRule;
 use App\Domain\Rules\RuleInEffect;
 use App\Domain\Rules\RulesInEffect;
+use App\Domain\Rules\RuleState;
 use App\Domain\Rules\RuleTarget;
 use App\Support\Tenancy\CompanyContext;
 use Carbon\CarbonInterface;
@@ -49,10 +50,10 @@ final class Rules
     }
 
     /** Dohoda (identita) zapsaná mimo akci dohod, pro surové verze. */
-    public static function identity(Company $company): string
+    public static function identity(Company $company, RuleState $state = RuleState::Active): string
     {
         $id = (string) Str::uuid7();
-        self::run($company, new VlozRadek('rules', ['id' => $id, 'company_id' => $company->id, 'state' => 'active', 'version' => 1]));
+        self::run($company, new VlozRadek('rules', ['id' => $id, 'company_id' => $company->id, 'state' => $state->value, 'version' => 1]));
 
         return $id;
     }

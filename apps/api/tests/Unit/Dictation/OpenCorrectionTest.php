@@ -11,7 +11,7 @@ use App\Domain\Dictation\Corrections\OpenCorrections;
 
 function openWhoAbout(): OpenCorrection
 {
-    return new OpenCorrection(['who', 'about'], 's3', 4, 13, 'u Dvořáka', [['slot' => 'who', 'value' => null], ['slot' => 'about', 'value' => null]]);
+    return new OpenCorrection(['who', 'about'], 's3', 4, 13, 'u Dvořáka', [['slot' => 'who', 'value' => null, 'cleared' => false], ['slot' => 'about', 'value' => null, 'cleared' => false]]);
 }
 
 it('oprava jmenovaného slotu nad týmž úsekem otevřenou opravu vyřeší', function () {
@@ -30,7 +30,7 @@ it('platná oprava jiného slotu ani jiného úseku otevřenou opravu nevyřeš�
 /** @param  non-empty-list<string>  $slots */
 function correctionIn(string $segment, ?string $quote, array $slots = ['who', 'about']): OpenCorrection
 {
-    return new OpenCorrection($slots, $segment, 4, 13, $quote, array_map(fn (string $slot) => ['slot' => $slot, 'value' => null], $slots));
+    return new OpenCorrection($slots, $segment, 4, 13, $quote, array_map(fn (string $slot) => ['slot' => $slot, 'value' => null, 'cleared' => false], $slots));
 }
 
 it('platná oprava nahradí opravu bez citace se stejnými sloty, v jakémkoli pořadí slotů', function () {
@@ -62,4 +62,51 @@ it('oprava s jinými sloty zůstane vedle opravy bez citace', function () {
 
 it('dvě platné opravy se stejnými sloty v různých úsecích jsou dvě opravy', function () {
     expect(OpenCorrections::after([correctionIn('s1', 'u Nováka')], [correctionIn('s2', 'u Dvořáka')], []))->toHaveCount(2);
+});
+
+/**
+ * Oprava `[who, about]` nad týmž úsekem s návrhy `$options`.
+ *
+ * @param  list<array{slot: string, value: array<string, mixed>|null, cleared: bool}>  $options
+ */
+function correctionProposing(array $options): OpenCorrection
+{
+    return new OpenCorrection(['who', 'about'], 's1', 4, 13, 'u Dvořáka', $options);
+}
+
+it('nahrazení zachová dřívější návrh, když nová oprava žádný nemá', function () {
+    $novak = ['kind' => 'new_person', 'said' => 'Novák'];
+    $dvorak = ['kind' => 'new_person', 'said' => 'Dvořák'];
+    $earlier = correctionProposing([['slot' => 'who', 'value' => $novak, 'cleared' => false], ['slot' => 'about', 'value' => null, 'cleared' => true]]);
+
+    $kept = OpenCorrections::after([$earlier], [correctionProposing([['slot' => 'who', 'value' => null, 'cleared' => false], ['slot' => 'about', 'value' => null, 'cleared' => false]])], []);
+    $changed = OpenCorrections::after([$earlier], [correctionProposing([['slot' => 'who', 'value' => $dvorak, 'cleared' => false], ['slot' => 'about', 'value' => ['kind' => 'text', 'said' => 'koupelna'], 'cleared' => false]])], []);
+    $cleared = OpenCorrections::after([$earlier], [correctionProposing([['slot' => 'who', 'value' => null, 'cleared' => true], ['slot' => 'about', 'value' => null, 'cleared' => false]])], []);
+
+    expect($kept)->toHaveCount(1)->and($kept[0]->options)->toBe($earlier->options)
+        ->and(array_column($changed[0]->options, 'value', 'slot'))->toBe(['who' => $dvorak, 'about' => ['kind' => 'text', 'said' => 'koupelna']])
+        ->and($cleared[0]->options[0])->toBe(['slot' => 'who', 'value' => null, 'cleared' => true]);
+});
+
+it('slot, který dřívější oprava nejmenovala, návrh nezdědí', function () {
+    $earlier = new OpenCorrection(['time', 'about'], 's1', 4, 13, 'u Dvořáka', [['slot' => 'time', 'value' => ['kind' => 'day'], 'cleared' => false], ['slot' => 'about', 'value' => null, 'cleared' => false]]);
+    $later = correctionProposing([['slot' => 'who', 'value' => null, 'cleared' => false], ['slot' => 'about', 'value' => null, 'cleared' => false]]);
+
+    expect(OpenCorrections::after([$earlier], [$later], [])[0]->options)->toBe($later->options);
+});
+
+it('dvě opravy se stejným segmentem a rozsahem jsou jedna, i s prázdným rozsahem', function (int $from, int $to) {
+    $first = new OpenCorrection(['who', 'about'], 's1', $from, $to, null, [['slot' => 'who', 'value' => null, 'cleared' => false], ['slot' => 'about', 'value' => null, 'cleared' => false]]);
+    $second = new OpenCorrection(['time', 'about'], 's1', $from, $to, null, [['slot' => 'time', 'value' => null, 'cleared' => false], ['slot' => 'about', 'value' => null, 'cleared' => false]]);
+
+    expect(OpenCorrections::after([], [$first, $second], []))->toHaveCount(1)
+        ->and(OpenCorrections::after([], [$first, new OpenCorrection(['time', 'about'], 's1', $from + 1, $to + 1, null, $second->options)], []))->toHaveCount(2);
+})->with([
+    'prázdný rozsah' => [5, 5],
+    'obrácený rozsah' => [7, 3],
+]);
+
+it('sloty k držení jsou jmenované sloty všech otevřených oprav, každý jednou', function () {
+    expect(OpenCorrections::namedSlots([correctionIn('s1', 'a'), correctionIn('s2', 'b', ['who', 'time'])]))->toBe(['who', 'about', 'time'])
+        ->and(OpenCorrections::namedSlots([]))->toBe([]);
 });

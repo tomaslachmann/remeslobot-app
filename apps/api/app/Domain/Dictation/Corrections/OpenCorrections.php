@@ -8,8 +8,9 @@ use App\Domain\Crystallization\Delta\SlotCorrection;
  * Otevřené opravy diktátu po dalším průchodu (rozhodnutí manažera k PR #466): oprava, kterou
  * pozdější okno nebo finální průchod platně vyřešily (ověřená oprava jednoho ze jmenovaných slotů
  * nad týmž úsekem), zaniká; oprava téhož úseku z pozdějšího průchodu nahradí dřívější, takže
- * finální průchod, který vidí celý diktát, rozhoduje. Oprava bez citace se stejnými sloty je tatáž
- * oprava a platná s citací má přednost. Jedna oprava je jedna otázka.
+ * finální průchod, který vidí celý diktát, rozhoduje, a návrh, který nová nemá, zůstane z dřívější.
+ * Oprava bez citace se stejnými sloty je tatáž oprava a platná s citací má přednost. Jedna oprava je
+ * jedna otázka.
  */
 final class OpenCorrections
 {
@@ -30,11 +31,22 @@ final class OpenCorrections
             if ($first === null) {
                 $kept[] = $correction;
             } elseif ($correction->quote !== null || $kept[$first]->quote === null) {
-                $kept[$first] = $correction;
+                $kept[$first] = $correction->inheriting($kept[$first]);
             }
         }
 
         return array_values($kept);
+    }
+
+    /**
+     * Sloty jmenované v otevřených opravách: dokud oprava není vyřešená, neztuhnou.
+     *
+     * @param  list<OpenCorrection>  $corrections
+     * @return list<string>
+     */
+    public static function namedSlots(array $corrections): array
+    {
+        return array_values(array_unique(array_merge(...[[], ...array_map(fn (OpenCorrection $correction) => $correction->slots, $corrections)])));
     }
 
     /** @param  list<SlotCorrection>  $resolved */

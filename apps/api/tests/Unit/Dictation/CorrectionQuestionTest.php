@@ -23,7 +23,7 @@ uses(TestCase::class);
  */
 function openCorrection(array $slots, ?string $quote = 'ne, tři'): OpenCorrection
 {
-    return new OpenCorrection($slots, 's3', 0, 7, $quote, array_map(fn (string $slot) => ['slot' => $slot, 'value' => null], $slots));
+    return new OpenCorrection($slots, 's3', 0, 7, $quote, array_map(fn (string $slot) => ['slot' => $slot, 'value' => null, 'cleared' => false], $slots));
 }
 
 /** Faktura se dvěma řádky; u prvního řemeslník řekl položku, u druhého jen množství. */
@@ -123,4 +123,47 @@ it('hodnota, která řádek nepojmenuje, jméno nedá ani s polem said_name', fu
 it('otázka opravy odkazuje na úsek opravy', function () {
     expect(correctionQuestionOf(openCorrection(['who', 'about']), new Block([], [], 'appointment'))['correction'])
         ->toBe(['segment_id' => 's3', 'from' => 0, 'to' => 7]);
+});
+
+it('slot řádku, který blok nemá, nenabídne a výjimku z dat od modelu nevyhodí', function () {
+    $question = correctionQuestionOf(openCorrection(['who', RowSlot::key('r9', 'quantity')]), twoRowInvoice());
+
+    expect($question['slots'] ?? null)->toBe(['who'])
+        ->and($question['options'] ?? null)->toBe([]);
+});
+
+it('opravu jen s řádky mimo blok nepoloží', function () {
+    expect(correctionQuestionOf(openCorrection([RowSlot::key('r9', 'quantity'), RowSlot::key('r8', 'quantity')]), twoRowInvoice()))->toBeNull();
+});
+
+it('zastaralou otázku nepoloží, když slot už má navrženou hodnotu, i s jiným pořadím klíčů', function () {
+    $key = RowSlot::key('r1', 'quantity');
+    $block = twoRowInvoice();
+    $correction = new OpenCorrection(['who', $key], 's3', 0, 7, 'ne, tři', [
+        ['slot' => 'who', 'value' => null, 'cleared' => false],
+        ['slot' => $key, 'value' => ['value' => 2, 'kind' => 'number'], 'cleared' => false],
+    ]);
+
+    expect(correctionQuestionOf($correction, $block))->toBeNull();
+});
+
+it('otázku položí, když návrh se od hodnoty liší nebo návrh není', function () {
+    $key = RowSlot::key('r1', 'quantity');
+    $different = new OpenCorrection(['who', $key], 's3', 0, 7, 'ne, tři', [
+        ['slot' => 'who', 'value' => null, 'cleared' => false],
+        ['slot' => $key, 'value' => ['kind' => 'number', 'value' => 3], 'cleared' => false],
+    ]);
+
+    expect(correctionQuestionOf($different, twoRowInvoice()))->not->toBeNull()
+        ->and(correctionQuestionOf(openCorrection(['who', 'rows[r1].unit']), twoRowInvoice()))->not->toBeNull();
+});
+
+it('návrh smazat je zastaralý až u prázdného slotu', function () {
+    $correction = fn (string $slot) => new OpenCorrection(['who', $slot], 's3', 0, 7, 'ne, tři', [
+        ['slot' => 'who', 'value' => null, 'cleared' => false],
+        ['slot' => $slot, 'value' => null, 'cleared' => true],
+    ]);
+
+    expect(correctionQuestionOf($correction(RowSlot::key('r1', 'quantity')), twoRowInvoice()))->not->toBeNull()
+        ->and(correctionQuestionOf($correction(RowSlot::key('r1', 'unit')), twoRowInvoice()))->toBeNull();
 });

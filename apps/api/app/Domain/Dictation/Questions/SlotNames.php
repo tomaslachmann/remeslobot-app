@@ -59,7 +59,7 @@ final readonly class SlotNames
         $position = array_search($rowId, $block->rows(), true);
 
         if ($position === false) {
-            throw new LogicException("Řádek {$rowId} v bloku není, otevřená oprava ho jmenovat nemá.");
+            throw new LogicException("Řádek {$rowId} v bloku není, volající ho má vyfiltrovat.");
         }
 
         return sprintf(self::IN_ROW, $label, $position + 1);

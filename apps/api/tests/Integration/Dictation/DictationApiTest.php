@@ -213,7 +213,7 @@ it('po domluvení je z nejasného slotu i z opravy se dvěma sloty otázka', fun
         [
             'slots' => ['who', 'about'],
             'question' => 'Slyšela jsem „kuchyň u Dvořáka“, ale nevím, čeho se to týká. Mám změnit komu, nebo k čemu?',
-            'options' => [['slot' => 'who', 'value' => null], ['slot' => 'about', 'value' => null]],
+            'options' => [['slot' => 'who', 'value' => null, 'cleared' => false], ['slot' => 'about', 'value' => null, 'cleared' => false]],
             'correction' => ['segment_id' => 's3', 'from' => 4, 'to' => 20],
         ],
     ]);

@@ -301,7 +301,7 @@ _Kód_: PriceListItem
 _Avoid_: uložená položka, produkt
 
 **Jednotka**:
-V čem se měří množství v ceníku, nabídce a na dokladu: m, m², m³, ks, bal., h, den, kg, t, l, paušál, km, kpl nebo role. Seznam je pevný; `bm` se nepoužívá. Když řemeslník řekne jinou jednotku, parťák se zeptá, kterou ze seznamu myslí. Kód jednotky nepřevádí; počítá se jen v jednotce položky. V nákupním seznamu Zápisníku je jednotka volná a na doklad se nepřenáší.
+V čem se měří množství v ceníku, nabídce a na dokladu: m, m², m³, ks, bal., h, den, kg, t, l, paušál, km, kpl nebo role. Seznam je pevný; `bm` se nepoužívá. Když řemeslník řekne jinou jednotku, kterou jde běžně přepočítat, parťák ji přepočte a řekne to; když ji přepočítat nejde, zeptá se, kterou ze seznamu myslí. Kód jednotky nepřevádí; počítá se jen v jednotce položky. V nákupním seznamu Zápisníku je jednotka volná a na doklad se nepřenáší.
 _Kód_: Unit
 _Avoid_: bm, běžný metr
 
@@ -702,7 +702,7 @@ _Kód_: DictationPasses::final
 _Avoid_: dopočet, závěrečné zpracování
 
 **Otevřená oprava**:
-Oprava v diktátu, u které model neví, kterého slotu se týká (jmenuje jich víc). Změny jmenovaných slotů se do bloku nedostanou, zůstanou jako návrh. Po domluvení z ní vznikne jedna otázka řemeslníkovi; pozdější platná oprava jednoho ze jmenovaných slotů nad týmž úsekem ji zruší.
+Oprava v diktátu, u které model neví, kterého slotu se týká (jmenuje jich víc). Změny jmenovaných slotů se do bloku nedostanou, zůstanou jako návrh, a sloty do jejího vyřešení neztuhnou. Slot s vlastní platnou opravou v témže průchodu se změní. Po domluvení z ní vznikne jedna otázka řemeslníkovi; pozdější platná oprava jednoho ze jmenovaných slotů nad týmž úsekem ji zruší a otázka se nepoloží ani tehdy, když slot už navrženou hodnotu má.
 _Kód_: OpenCorrection, CorrectionHold
 _Avoid_: nejasná oprava, sporná oprava
 

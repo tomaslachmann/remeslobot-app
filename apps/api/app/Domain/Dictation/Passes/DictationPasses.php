@@ -18,6 +18,8 @@ use App\Domain\Crystallization\Stabilizer;
 use App\Domain\Crystallization\Transcript\Transcript;
 use App\Domain\Crystallization\Transcript\TranscriptSegment;
 use App\Domain\Dictation\Corrections\CorrectionHold;
+use App\Domain\Dictation\Corrections\OpenCorrection;
+use App\Domain\Dictation\Corrections\OpenCorrections;
 use Throwable;
 
 /**
@@ -25,7 +27,9 @@ use Throwable;
  * bloku ({@see WindowSchemas::next()}), převod odpovědi, kontrola id proti kontextu, stabilizátor.
  * Co převod, kontrola a stabilizátor zahodily, zapíše do tahu (eval to měří). Okno je jeden průchod
  * nad novými segmenty; finální průchod jde přes celý diktát s vyšším úsilím, a když blok ještě nemá
- * druh věty (živost nebyla), napřed se zeptá schématem `Router` a pak schématem druhu.
+ * druh věty (živost nebyla), napřed se zeptá schématem `Router` a pak schématem druhu. Slot jmenovaný
+ * v otevřené opravě neztuhne, i když ho tentýž průchod vyřeší: do dalšího průchodu pak zůstane
+ * kandidátem, to je menší chyba, než aby ztuhl kvůli opravě, kterou stabilizátor nakonec odmítl.
  */
 final readonly class DictationPasses
 {
@@ -47,26 +51,28 @@ final readonly class DictationPasses
      *
      * @param  list<TranscriptSegment>  $segments  všechny segmenty diktátu po tomto okně
      * @param  int  $seen  kolik prvních segmentů model už viděl
+     * @param  list<OpenCorrection>  $open  otevřené opravy před oknem
      */
-    public function window(string $companyId, string $dictationId, Block $block, array $segments, int $seen, ValueContext $context, string $windowId, ?string $afterWindowId): PassResult
+    public function window(string $companyId, string $dictationId, Block $block, array $segments, int $seen, ValueContext $context, string $windowId, ?string $afterWindowId, array $open): PassResult
     {
-        return $this->turn($companyId, $dictationId, $afterWindowId, $windowId, fn (AssistantTurn $turn) => $this->ask($turn, $block, $segments, $seen, $context, false));
+        return $this->turn($companyId, $dictationId, $afterWindowId, $windowId, fn (AssistantTurn $turn) => $this->ask($turn, $block, $segments, $seen, $context, false, $open));
     }
 
     /**
      * Finální průchod po domluvení přes celý diktát (`effort: medium`, návrh §1.5).
      *
      * @param  non-empty-list<TranscriptSegment>  $segments
+     * @param  list<OpenCorrection>  $open  otevřené opravy před průchodem
      */
-    public function final(string $companyId, string $dictationId, Block $block, array $segments, ValueContext $context, string $lastInputId): PassResult
+    public function final(string $companyId, string $dictationId, Block $block, array $segments, ValueContext $context, string $lastInputId, array $open): PassResult
     {
-        return $this->turn($companyId, $dictationId, null, $lastInputId, function (AssistantTurn $turn) use ($block, $segments, $context): PassResult {
+        return $this->turn($companyId, $dictationId, null, $lastInputId, function (AssistantTurn $turn) use ($block, $segments, $context, $open): PassResult {
             if ($block->sentenceKind !== null) {
-                return $this->ask($turn, $block, $segments, 0, $context, true);
+                return $this->ask($turn, $block, $segments, 0, $context, true, $open);
             }
-            $routed = $this->ask($turn, $block, $segments, 0, $context, true);
+            $routed = $this->ask($turn, $block, $segments, 0, $context, true, $open);
 
-            return $routed->then($this->ask($turn, $routed->block, $segments, 0, $context, true));
+            return $routed->then($this->ask($turn, $routed->block, $segments, 0, $context, true, $open));
         });
     }
 
@@ -113,8 +119,11 @@ final readonly class DictationPasses
         return $result;
     }
 
-    /** @param  list<TranscriptSegment>  $segments */
-    private function ask(AssistantTurn $turn, Block $block, array $segments, int $seen, ValueContext $context, bool $final): PassResult
+    /**
+     * @param  list<TranscriptSegment>  $segments
+     * @param  list<OpenCorrection>  $open
+     */
+    private function ask(AssistantTurn $turn, Block $block, array $segments, int $seen, ValueContext $context, bool $final, array $open): PassResult
     {
         [$company, $known] = $this->context->of($turn->companyId);
         $prompt = $this->turns->prompt(
@@ -127,9 +136,9 @@ final readonly class DictationPasses
         );
         $output = $this->references->filter($this->schemas->read($block, $this->turns->ask($turn, $prompt)), $known);
         $transcript = new Transcript($segments);
-        [$delta, $raised] = $this->hold->apply($output, $block, $transcript);
-        $result = $this->stabilizer->apply($block, new DictationWindow($transcript, $delta, $context));
-        $discarded = [...$output->discarded, ...$result->discarded];
+        [$delta, $raised, $heldDiscarded] = $this->hold->apply($output, $block, $transcript);
+        $result = $this->stabilizer->apply($block, new DictationWindow($transcript, $delta, $context, OpenCorrections::namedSlots([...$open, ...$raised])));
+        $discarded = [...$output->discarded, ...$heldDiscarded, ...$result->discarded];
 
         foreach ($discarded as $entry) {
             $this->turns->discard($turn, $entry->slot, $entry->reason->value);

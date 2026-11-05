@@ -13,7 +13,6 @@ use App\Domain\Crystallization\Sentences\SentenceKinds;
 use App\Domain\Crystallization\Sentences\SentenceSlots;
 use App\Domain\Crystallization\Slots\Slot;
 use App\Domain\Crystallization\Slots\SlotState;
-use App\Domain\Crystallization\Transcript\Transcript;
 
 /**
  * Deterministický stabilizátor slotů (ADR 0042, návrh §3.3): čistá funkce nad stavem slotů
@@ -21,7 +20,7 @@ use App\Domain\Crystallization\Transcript\Transcript;
  * nečte. Pravidla nad hodnotou volá přes modul druhu věty a podle druhu se nevětví.
  *
  * - Slot s hodnotou ztuhne, když ho další okno neuvede ve `changes` ani v `questions`;
- *   prázdný slot neztuhne nikdy.
+ *   prázdný slot neztuhne nikdy a slot držený oknem ({@see DictationWindow::$heldSlots}) taky ne.
  * - Ztuhlý slot změní jen oprava ověřená {@see CorrectionCheck} se změnou téhož slotu.
  * - `questions` z modelu udělá nejasný slot s otázkou; zamčený slot kód nezmění.
  * - Nový řádek dostane `row_id` od bloku a položky okna na něj odkazují přes `tmp_id`;
@@ -65,7 +64,7 @@ final readonly class Stabilizer
             }
         }
 
-        return new WindowResult($this->freeze($block, $slots, $mentioned, $window->transcript), $discarded);
+        return new WindowResult($this->freeze($block, $slots, $mentioned, $window), $discarded);
     }
 
     /**
@@ -127,16 +126,16 @@ final readonly class Stabilizer
     }
 
     /**
-     * Kandidáti druhu věty, které okno neuvedlo, ztuhnou za posledním segmentem, který model
-     * viděl. Sloty jiného druhu model v okně neviděl, takže zůstanou, jak jsou.
+     * Kandidáti druhu věty, které okno neuvedlo ani nedrží, ztuhnou za posledním segmentem, který
+     * model viděl. Sloty jiného druhu model v okně neviděl, takže zůstanou, jak jsou.
      *
      * @param  array<string, bool>  $mentioned
      */
-    private function freeze(Block $block, SentenceSlots $slots, array $mentioned, Transcript $transcript): Block
+    private function freeze(Block $block, SentenceSlots $slots, array $mentioned, DictationWindow $window): Block
     {
         foreach ($block->slots() as $slot) {
-            if ($slot->canFreeze() && $slots->holds($slot->key) && ! ($mentioned[$slot->key] ?? false)) {
-                $block = $block->with($slot->frozen($transcript->last()->id));
+            if ($slot->canFreeze() && $slots->holds($slot->key) && ! ($mentioned[$slot->key] ?? false) && ! in_array($slot->key, $window->heldSlots, true)) {
+                $block = $block->with($slot->frozen($window->transcript->last()->id));
             }
         }
 

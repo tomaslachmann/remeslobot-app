@@ -53,7 +53,7 @@ final class Dictation extends Model
     /** @return list<OpenCorrection> */
     public function openCorrections(): array
     {
-        /** @var list<array{slots: non-empty-list<string>, segment_id: string, from: int, to: int, quote: string|null, options: list<array{slot: string, value: array<string, mixed>|null}>}> $corrections */
+        /** @var list<array{slots: non-empty-list<string>, segment_id: string, from: int, to: int, quote: string|null, options: list<array{slot: string, value: array<string, mixed>|null, cleared: bool}>}> $corrections */
         $corrections = $this->corrections;
 
         return array_map(OpenCorrection::fromArray(...), $corrections);

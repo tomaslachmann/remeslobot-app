@@ -105,7 +105,7 @@ final readonly class Dictations
             $all = $this->segments($companyId, $dictationId);
 
             try {
-                $pass = $this->passes->window($companyId, $dictationId, $dictation->block(), $all, $dictation->seen_segments, $this->context($companyId, $now), $windowId, $this->lastWindow($companyId, $dictationId));
+                $pass = $this->passes->window($companyId, $dictationId, $dictation->block(), $all, $dictation->seen_segments, $this->context($companyId, $now), $windowId, $this->lastWindow($companyId, $dictationId), $dictation->openCorrections());
             } catch (TurnAbandoned) {
                 // Zámek vypršel během modelu a tah převzalo novější okno: výsledek se zahodí.
                 return $this->stale($dictation, $seq, $now);
@@ -152,7 +152,7 @@ final readonly class Dictations
 
             if ($segments !== []) {
                 try {
-                    $pass = $this->passes->final($companyId, $dictationId, $block, $segments, $this->context($companyId, $now), $this->lastWindow($companyId, $dictationId) ?? $dictationId);
+                    $pass = $this->passes->final($companyId, $dictationId, $block, $segments, $this->context($companyId, $now), $this->lastWindow($companyId, $dictationId) ?? $dictationId, $corrections);
                 } catch (TurnAbandoned) {
                     // Zámek vypršel během modelu a diktát převzal jiný požadavek (souběžný konec, okno).
                     return $this->superseded($companyId, $dictationId, $now);

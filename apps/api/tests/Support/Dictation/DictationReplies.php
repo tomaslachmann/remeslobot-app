@@ -26,6 +26,16 @@ final class DictationReplies
         return self::json([...['sentence_kind' => 'appointment', 'changes' => [], 'corrections' => [], 'questions' => [], 'remainder' => ''], ...$output]);
     }
 
+    /**
+     * Změny faktury (druh věty s řádky) s prázdnými seznamy, které případ nepřepíše.
+     *
+     * @param  array<string, mixed>  $output
+     */
+    public static function invoice(array $output = []): Reply
+    {
+        return self::json([...['sentence_kind' => 'invoice', 'changes' => [], 'new_rows' => [], 'corrections' => [], 'questions' => [], 'remainder' => ''], ...$output]);
+    }
+
     /** @return array{kind: string, said: string} */
     public static function about(string $said): array
     {

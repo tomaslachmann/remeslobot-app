@@ -145,7 +145,7 @@ it('počty čekajících podle druhu spočítá kód, i nad rámec seznamu, kter
         ->and($data['waiting'])->toHaveCount(ChangesSinceSeen::LISTED_WAITING);
 });
 
-it('věta je tah tradesman: jeho systém, instrukce, persona a nastavení modelu, žádné nástroje', function () {
+it('věta je tah tradesman: jeho systém, instrukce a persona, model z vlastního nastavení, žádné nástroje', function () {
     threeThingsSinceSeen($this);
     $this->model->push(ChangeSentences::reply(CHANGE_TURN_SENTENCE));
 
@@ -154,7 +154,7 @@ it('věta je tah tradesman: jeho systém, instrukce, persona a nastavení modelu
     [$prompt] = ChangeSentences::prompts($this->model);
     $prefix = implode("\n", array_map(fn ($segment) => $segment->text, $prompt->stablePrefix));
     expect($prompt->tools)->toBe([])
-        ->and($prompt->thinking)->toBe(Thinking::Off)
+        ->and($prompt->thinking)->toBe(Thinking::Adaptive)
         ->and($prompt->effort?->value)->toBe('low')
         ->and($prompt->outputSchema?->name)->toBe('change_sentence')
         ->and($prefix)->toContain('Jsi parťák řemeslníka')->toContain('Režim řemeslník')->toContain('Parťák: jmenuješ se')->toContain('řemeslník právě otevřel aplikaci');

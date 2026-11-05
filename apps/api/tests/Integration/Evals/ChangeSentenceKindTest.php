@@ -226,7 +226,7 @@ it('`compare: true` pustí každou variantu v novém světě s jejím modelem, p
         ->and($variants['b']['facts']['names'])->toBe(['Novák', 'Horák'])
         ->and([$first->thinking->value, $first->effort?->value])->toBe(['off', 'low'])
         ->and([$second->thinking->value, $second->effort?->value])->toBe(['adaptive', 'high'])
-        ->and(config('ai.change_sentence.model'))->toBeNull()
+        ->and(config('ai.change_sentence.model'))->toBe('claude-sonnet-5-5')
         ->and(DB::connection('pgsql_owner')->table('companies')->count())->toBe(2);
 });
 

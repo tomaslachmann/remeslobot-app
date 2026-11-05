@@ -27,12 +27,12 @@ return [
     // (testy ji vypínají, ať job nevolá model mimo jejich odpovědi; testy přípravy ji zapnou).
     'change_sentence' => [
         'prepare' => (bool) env('AI_CHANGE_SENTENCE', true),
-        // Model věty jde změnit bez změny kódu. Prázdné = `ai.model` a nastavení režimu `tradesman`
-        // (přemýšlení `off`, úsilí `low`). Přemýšlení: `off`, `minimal`, `adaptive`; kombinaci,
-        // kterou model neumí, odmítne start aplikace. Srovnání: docs/research/07-model-vety-o-zmenach.md.
-        'model' => env('AI_CHANGE_SENTENCE_MODEL') ?: null,
-        'thinking' => env('AI_CHANGE_SENTENCE_THINKING') ?: null,
-        'effort' => env('AI_CHANGE_SENTENCE_EFFORT') ?: null,
+        // Výchozí model věty vybral zakladatel 5. 11. 2026 („Sonnet, low (Recommended)“, #461,
+        // docs/research/07-model-vety-o-zmenach.md). Jde změnit bez změny kódu; prázdné = výchozí.
+        // Přemýšlení: `off`, `minimal`, `adaptive`; kombinaci, kterou model neumí, odmítne start aplikace.
+        'model' => env('AI_CHANGE_SENTENCE_MODEL') ?: 'claude-sonnet-5-5',
+        'thinking' => env('AI_CHANGE_SENTENCE_THINKING') ?: 'adaptive',
+        'effort' => env('AI_CHANGE_SENTENCE_EFFORT') ?: 'low',
     ],
 
     // Úložiště obrázků, které jdou modelu (`Image::$ref`). Překladač je načte až při odeslání;

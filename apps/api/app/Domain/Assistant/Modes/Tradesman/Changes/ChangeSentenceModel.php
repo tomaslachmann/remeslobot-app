@@ -14,8 +14,8 @@ use Illuminate\Support\Facades\Config;
 use InvalidArgumentException;
 
 /**
- * Model a nastavení věty o změnách z konfigurace (`ai.change_sentence`), bez změny kódu; co není
- * nastavené, je jako tah `tradesman`. Srovnání: `docs/research/07-model-vety-o-zmenach.md`.
+ * Model a nastavení věty o změnách z konfigurace (`ai.change_sentence`), bez změny kódu; co v ní
+ * chybí, je jako tah `tradesman`. Srovnání: `docs/research/07-model-vety-o-zmenach.md`.
  */
 final readonly class ChangeSentenceModel
 {

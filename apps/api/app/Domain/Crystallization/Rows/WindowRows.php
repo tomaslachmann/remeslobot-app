@@ -3,6 +3,7 @@
 namespace App\Domain\Crystallization\Rows;
 
 use App\Domain\Crystallization\Block;
+use App\Domain\Crystallization\Delta\AmbiguousCorrection;
 use App\Domain\Crystallization\Delta\Delta;
 use App\Domain\Crystallization\Delta\NewRow;
 use App\Domain\Crystallization\Delta\SlotChange;
@@ -91,6 +92,28 @@ final readonly class WindowRows
     }
 
     /**
+     * Nejasné opravy s klíči přeloženými na řádky bloku. Slot, který do bloku nepatří, oprava
+     * nejmenuje; oprava bez jediného takového slotu vypadne.
+     *
+     * @param  list<AmbiguousCorrection>  $corrections
+     * @return list<AmbiguousCorrection>
+     */
+    public function resolveAmbiguous(array $corrections): array
+    {
+        $resolved = [];
+
+        foreach ($corrections as $correction) {
+            $slots = array_values(array_filter(array_map($this->resolveKey(...), $correction->slots), is_string(...)));
+
+            if ($slots !== []) {
+                $resolved[] = new AmbiguousCorrection($slots, $correction->segmentId, $correction->from, $correction->to);
+            }
+        }
+
+        return $resolved;
+    }
+
+    /**
      * @template T of SlotEntry
      *
      * @param  list<T>  $entries
@@ -115,7 +138,7 @@ final readonly class WindowRows
     }
 
     /** Klíč slotu v bloku po okně, nebo důvod, proč položka do bloku nepatří. */
-    public function resolveKey(string $key): string|DiscardReason
+    private function resolveKey(string $key): string|DiscardReason
     {
         $tmpId = RowSlot::tmpId($key);
 

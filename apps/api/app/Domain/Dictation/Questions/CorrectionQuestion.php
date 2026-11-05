@@ -11,8 +11,7 @@ use App\Domain\Dictation\Corrections\OpenCorrection;
  * citace řečeného úseku a jména slotů ({@see SlotNames}) jako volba; možnosti jsou jmenované
  * sloty aktuálního druhu věty s navrženou hodnotou; slot řádku, který blok nemá, se nenabízí.
  * Zbude-li jediný slot, volba se nenabízí: otázka se zeptá, jestli ho změnit, a navržená hodnota
- * zůstane u opravy (#269). Když slot už má navrženou hodnotu (pozdější platná oprava ji přinesla),
- * otázka je zastaralá a nepokládá se. Rozsah mimo segment se necituje, řemeslník ale o opravu nepřijde.
+ * zůstane u opravy (#269). Rozsah mimo segment se necituje, řemeslník ale o opravu nepřijde.
  */
 final readonly class CorrectionQuestion
 {
@@ -34,44 +33,30 @@ final readonly class CorrectionQuestion
     public function __construct(private SlotNames $names) {}
 
     /**
-     * Otázka; `null`, když žádný jmenovaný slot aktuální druh věty a blok nemá nebo je otázka
-     * zastaralá. `correction` je úsek opravy: odliší otázku od otázky slotu a spáruje ji
-     * s `dictations.corrections` (#269).
+     * Otázka; `null`, když žádný jmenovaný slot aktuální druh věty a blok nemá. `correction` je úsek
+     * opravy: odliší otázku od otázky slotu a spolu se `slots` ji spáruje s `dictations.corrections` (#269).
      *
      * @return array{slots: list<string>, question: string, options: list<array{slot: string, value: array<string, mixed>|null, cleared: bool}>, correction: array{segment_id: string, from: int, to: int}}|null
      */
     public function of(string $heard, OpenCorrection $correction, SentenceSlots $slots, Block $block): ?array
     {
-        $held = array_values(array_filter($correction->options, fn (array $option) => $slots->holds($option['slot']) && $block->canHold($option['slot'])));
+        $offered = array_values(array_filter($correction->options, fn (array $option) => $slots->holds($option['slot']) && $block->canHold($option['slot'])));
 
-        if ($held === [] || array_any($held, fn (array $option) => self::alreadyApplied($option, $block))) {
+        if ($offered === []) {
             return null;
         }
-        $names = $this->names->of($slots, $block, array_column($held, 'slot'));
-        $single = count($held) === 1;
+        $names = $this->names->of($slots, $block, array_column($offered, 'slot'));
+        $single = count($offered) === 1;
         $text = $correction->quote === null
             ? sprintf($single ? self::SINGLE_UNQUOTED : self::CHOICE_UNQUOTED, $heard, self::choice($names))
             : sprintf($single ? self::SINGLE : self::CHOICE, $heard, $correction->quote, self::choice($names));
 
         return [
-            'slots' => array_column($held, 'slot'),
+            'slots' => array_column($offered, 'slot'),
             'question' => $text,
-            'options' => $single ? [] : $held,
+            'options' => $single ? [] : $offered,
             'correction' => ['segment_id' => $correction->segmentId, 'from' => $correction->from, 'to' => $correction->to],
         ];
-    }
-
-    /**
-     * Má slot už to, co návrh říká? Porovnání bez ohledu na pořadí klíčů: hodnota v bloku může být
-     * čerstvě od modelu a návrh z `jsonb`, které klíče přeskládá.
-     *
-     * @param  array{slot: string, value: array<string, mixed>|null, cleared: bool}  $option
-     */
-    private static function alreadyApplied(array $option, Block $block): bool
-    {
-        $current = $block->slot($option['slot'])->value?->data;
-
-        return $option['cleared'] ? $current === null : $option['value'] !== null && $option['value'] == $current;
     }
 
     /** @param  non-empty-list<string>  $names */

@@ -233,7 +233,7 @@ it('finální průchod vyřeší opravu nad týmž úsekem: slot do té doby nez
         ->and($finished->json('questions'))->toBe([]);
 });
 
-it('pozdější změna bez opravy slot změní a otázka zůstane', function () {
+it('pozdější změna bez opravy slot změní; oprava bez návrhu zaniká a slot může ztuhnout', function () {
     [$states, $finished] = heldDictation($this, [
         heldAmbiguous(),
         DictationReplies::appointment(['changes' => [['slot' => 'who', 'value' => CORRECTION_DVORAK]]]),
@@ -242,12 +242,13 @@ it('pozdější změna bez opravy slot změní a otázka zůstane', function () 
 
     expect($states)->toBe(['candidate', 'candidate', 'candidate'])
         ->and(heldWho($finished)['value'])->toBe(CORRECTION_DVORAK)
-        ->and(heldWho($finished)['state'])->toBe('candidate')
+        ->and(heldWho($finished)['state'])->toBe('frozen')
         ->and(heldDiscards($this->company, 'who'))->toBe(['correction_multiple_slots'])
-        ->and(array_column($finished->json('questions'), 'slots'))->toBe([['who', 'about']]);
+        ->and($finished->json('questions'))->toBe([])
+        ->and(storedCorrections($this->company))->toBe([]);
 });
 
-it('platná oprava v novém segmentu slot změní; otázka zůstane, jen když návrh byl jiný nebo žádný', function (bool $proposal, array $questions) {
+it('platná oprava v novém segmentu slot změní a znovu se neptá, ať návrh byl, nebo ne', function (bool $proposal) {
     [$states, $finished] = heldDictation($this, [
         heldAmbiguous($proposal),
         DictationReplies::appointment(['changes' => [['slot' => 'who', 'value' => CORRECTION_DVORAK]], 'corrections' => [correctionAt(['who'], 0, 9, 's3')]]),
@@ -257,11 +258,19 @@ it('platná oprava v novém segmentu slot změní; otázka zůstane, jen když n
     expect($states)->toBe(['candidate', 'candidate', 'candidate'])
         ->and(heldWho($finished)['value'])->toBe(CORRECTION_DVORAK)
         ->and(heldDiscards($this->company, 'who'))->toBe(['correction_multiple_slots'])
-        ->and(array_column($finished->json('questions'), 'slots'))->toBe($questions);
+        ->and($finished->json('questions'))->toBe([]);
 })->with([
-    'stejný návrh' => [true, []],
-    'bez návrhu' => [false, [['who', 'about']]],
+    'stejný návrh' => [true],
+    'bez návrhu' => [false],
 ]);
+
+it('oprava otevřená i po konci slot drží: v hotovém bloku zůstane kandidátem a otázka se položí', function () {
+    [$states, $finished] = heldDictation($this, [heldAmbiguous(), DictationReplies::appointment(), DictationReplies::appointment()]);
+
+    expect($states)->toBe(['candidate', 'candidate', 'candidate'])
+        ->and(heldWho($finished)['state'])->toBe('candidate')
+        ->and(array_column($finished->json('questions'), 'slots'))->toBe([['who', 'about']]);
+});
 
 it('vyřešená oprava slot přestane držet a další okno ho nechá ztuhnout', function () {
     [$states] = heldDictation($this, [
@@ -284,7 +293,7 @@ it('zadržení nezahodí platnou opravu ztuhlého slotu ve stejném průchodu', 
     expect($who['value'])->toBe(CORRECTION_DVORAK)
         ->and($who['previous_value'])->toBe(CORRECTION_NOVAK)
         ->and($questions)->toBe([])
-        ->and(storedCorrections($this->company)[0]['slots'])->toBe(['who', 'about']);
+        ->and(storedCorrections($this->company))->toBe([]);
 });
 
 it('nový řádek u druhu věty bez řádků konec diktátu neshodí', function () {
@@ -308,13 +317,16 @@ it('nový řádek u druhu věty bez řádků konec diktátu neshodí', function 
         ->and(heldDiscards($this->company, RowSlot::newRowKey('t1', 'quantity')))->toContain('unknown_slot');
 });
 
-it('zastaralou otázku nepoloží, ani když má hodnota od modelu klíče v jiném pořadí než uložený návrh', function () {
+it('slot, který návrh už drží, vypadne i s klíči hodnoty v jiném pořadí, otázka zůstane na druhý', function () {
     [, $finished] = heldDictation($this, [
-        heldAmbiguous(true),
-        DictationReplies::appointment(['changes' => [['slot' => 'who', 'value' => ['said' => 'Dvořák', 'kind' => 'new_person']]], 'corrections' => [correctionAt(['who'], 0, 2, 's2')]]),
+        DictationReplies::appointment([
+            'changes' => [['slot' => 'who', 'value' => ['said' => 'Novák', 'kind' => 'new_person']], ['slot' => 'about', 'value' => DictationReplies::about('obklady')]],
+            'corrections' => [correctionAt(['who', 'about'], segment: 's2')],
+        ]),
+        DictationReplies::appointment(),
     ]);
 
-    expect($finished->assertOk()->json('questions'))->toBe([]);
+    expect(array_column($finished->assertOk()->json('questions'), 'slots'))->toBe([['about']]);
 });
 
 it('finální průchod bez návrhu nepřepíše návrh z dřívějšího okna', function () {
@@ -350,4 +362,130 @@ it('návrh smazat slot má příznak, blok se nezmění', function () {
     expect($questions[0]['options'])->toEqual([['slot' => 'who', 'value' => null, 'cleared' => true], ['slot' => 'about', 'value' => null, 'cleared' => false]]);
     $who = collect(CompanyContext::run($this->company, fn () => json_decode((string) DB::table('dictations')->value('block'), true))['slots'])->firstWhere('slot', 'who');
     expect($who['value'])->toBe(CORRECTION_NOVAK);
+});
+
+/*
+ * Slot, který se změnil nebo už návrh drží, z opravy vypadne a bez návrhu oprava zaniká (review 5,
+ * rozhodnutí manažera k PR #466): řemeslníkova oprava se neztratí a zastaralý návrh nic nepřepíše.
+ */
+
+const CORRECTION_LATER_TIME = ['kind' => 'time', 'day' => '2027-03-10', 'time' => '15:00'];
+
+/**
+ * Termín: první okno Router, druhé `$second`, třetí `$third` a konec `$final`. Vrátí odpověď konce.
+ *
+ * @param  array<string, mixed>  $second
+ * @param  array<string, mixed>  $third
+ * @param  list<string>  $texts
+ * @return TestResponse<Response>
+ */
+function settledDictation(mixed $test, array $second, array $third, array $texts, array $final = []): TestResponse
+{
+    FakeModel::swap([DictationReplies::router('appointment', CORRECTION_NOVAK), DictationReplies::appointment($second), DictationReplies::appointment($third), DictationReplies::appointment($final)]);
+    $id = DictationApi::started($test, $test->token, $test->company);
+    foreach ([1, 2, 3] as $seq) {
+        DictationApi::window($test, $test->token, $test->company, $id, $seq, array_slice($texts, 0, $seq))->assertJsonPath('outcome', 'processed');
+    }
+
+    return DictationApi::finish($test, $test->token, $test->company, $id)->assertOk();
+}
+
+/**
+ * @param  TestResponse<Response>  $finished
+ * @return array<string, mixed>|null
+ */
+function settledValue(TestResponse $finished, string $slot): ?array
+{
+    return collect($finished->json('slots'))->firstWhere('slot', $slot)['value'] ?? null;
+}
+
+it('faktura: „ne, tři“ nad řádky 3 a 5 se zeptá na druhý řádek, ten zůstane 5', function () {
+    $number = fn (int $value) => ['kind' => 'number', 'value' => $value];
+    FakeModel::swap([
+        DictationReplies::router('invoice', CORRECTION_NOVAK),
+        DictationReplies::invoice(['new_rows' => [
+            ['tmp_id' => 't1', 'values' => [['field' => 'quantity', 'value' => $number(3)]]],
+            ['tmp_id' => 't2', 'values' => [['field' => 'quantity', 'value' => $number(5)]]],
+        ]]),
+        DictationReplies::invoice([
+            'changes' => [['slot' => RowSlot::key('r1', 'quantity'), 'value' => $number(3)], ['slot' => RowSlot::key('r2', 'quantity'), 'value' => $number(3)]],
+            'corrections' => [correctionAt([RowSlot::key('r1', 'quantity'), RowSlot::key('r2', 'quantity')], 0, 7)],
+        ]),
+        DictationReplies::invoice(),
+    ]);
+    $id = DictationApi::started($this, $this->token, $this->company);
+    foreach ([1, 2, 3] as $seq) {
+        DictationApi::window($this, $this->token, $this->company, $id, $seq, array_slice(['faktura Novák', 'tři a pět', 'ne, tři'], 0, $seq))->assertOk();
+    }
+
+    $finished = DictationApi::finish($this, $this->token, $this->company, $id)->assertOk();
+
+    expect(settledValue($finished, RowSlot::key('r2', 'quantity')))->toBe($number(5))
+        ->and($finished->json('questions.0.question'))->toBe('Slyšela jsem „ne, tři“. Mám podle toho změnit množství na 2. řádku?')
+        ->and($finished->json('questions.0.options'))->toBe([])
+        ->and(storedCorrections($this->company)[0]['options'])->toEqual([['slot' => RowSlot::key('r2', 'quantity'), 'value' => $number(3), 'cleared' => false]]);
+});
+
+it('termín: zopakované k čemu a navržený čas se zeptá na čas, ten zůstane', function () {
+    $earlier = [...CORRECTION_LATER_TIME, 'time' => '10:00'];
+
+    $finished = settledDictation($this, ['changes' => [['slot' => 'about', 'value' => DictationReplies::about('lišty')], ['slot' => 'time', 'value' => $earlier]]], [
+        'changes' => [['slot' => 'about', 'value' => DictationReplies::about('lišty')], ['slot' => 'time', 'value' => CORRECTION_LATER_TIME]],
+        'corrections' => [correctionAt(['about', 'time'], 0, 12)],
+    ], ['termín u Nováka', 'lišty v deset', 'ne v patnáct']);
+
+    expect(settledValue($finished, 'time'))->toEqual($earlier)
+        ->and($finished->json('questions.0.question'))->toBe('Slyšela jsem „ne v patnáct“. Mám podle toho změnit kdy?')
+        ->and(storedCorrections($this->company)[0]['options'])->toEqual([['slot' => 'time', 'value' => CORRECTION_LATER_TIME, 'cleared' => false]]);
+});
+
+it('návrh smazat prázdný konec a návrh k čemu se zeptá na k čemu, to zůstane', function () {
+    $finished = settledDictation($this, ['changes' => [['slot' => 'about', 'value' => DictationReplies::about('lišty')]]], [
+        'changes' => [['slot' => 'end', 'value' => ['kind' => 'clear']], ['slot' => 'about', 'value' => DictationReplies::about('obklady')]],
+        'corrections' => [correctionAt(['end', 'about'], 0, 10)],
+    ], ['termín u Nováka', 'lišty', 'ne obklady']);
+
+    expect(settledValue($finished, 'about'))->toBe(DictationReplies::about('lišty'))
+        ->and($finished->json('questions.0.question'))->toBe('Slyšela jsem „ne obklady“. Mám podle toho změnit k čemu?')
+        ->and(storedCorrections($this->company)[0]['slots'])->toBe(['about']);
+});
+
+it('novější hodnota návrh zruší, s opravou i bez ní', function (array $final) {
+    $finished = settledDictation($this, ['changes' => [['slot' => 'about', 'value' => DictationReplies::about('lišty')]]], [
+        'changes' => [['slot' => 'about', 'value' => DictationReplies::about('obklady')]],
+        'corrections' => [correctionAt(['about', 'time'], 0, 10)],
+    ], ['termín u Nováka', 'lišty', 'ne obklady'], $final);
+
+    expect(settledValue($finished, 'about'))->toBe(DictationReplies::about('dlažba'))
+        ->and($finished->json('questions'))->toBe([])
+        ->and(storedCorrections($this->company))->toBe([]);
+})->with([
+    'změna s opravou v jiném úseku' => [['changes' => [['slot' => 'about', 'value' => DictationReplies::about('dlažba')]], 'corrections' => [correctionAt(['about'], 0, 2)]]],
+    'změna bez opravy' => [['changes' => [['slot' => 'about', 'value' => DictationReplies::about('dlažba')]]]],
+]);
+
+it('dvě opravy různých slotů nad překrytým rozsahem dají dvě otázky a návrh první nezmizí', function () {
+    $questions = correctionQuestions($this, [
+        'changes' => [['slot' => 'about', 'value' => DictationReplies::about('obklady')]],
+        'corrections' => [correctionAt(['who', 'about'], 0, 8), correctionAt(['time', 'end'], 5, 13)],
+    ]);
+
+    expect(array_column($questions, 'slots'))->toBe([['who', 'about'], ['time', 'end']])
+        ->and($questions[0]['options'][1]['value'])->toBe(DictationReplies::about('obklady'));
+});
+
+it('dvě opravy různých slotů nad týmž prázdným rozsahem dají dvě otázky bez citace', function () {
+    $questions = correctionQuestions($this, ['corrections' => [correctionAt(['who', 'about'], 5, 5), correctionAt(['time', 'end'], 5, 5)]]);
+
+    expect(array_column($questions, 'slots'))->toBe([['who', 'about'], ['time', 'end']]);
+});
+
+it('opravy se stejnou trojicí se spárují podle trojice a slotů', function () {
+    $third = ['corrections' => [correctionAt(['who', 'about'], 0, 2, 's9'), correctionAt(['time', 'end'], 0, 2)]];
+    $questions = correctionQuestions($this, $third, ['corrections' => [correctionAt(['who', 'about'], 0, 2)]]);
+    $stored = storedCorrections($this->company);
+
+    expect(array_column($questions, 'correction'))->toBe([['segment_id' => 's3', 'from' => 0, 'to' => 2], ['segment_id' => 's3', 'from' => 0, 'to' => 2]])
+        ->and(array_column($questions, 'slots'))->toBe(array_column($stored, 'slots'))
+        ->and(array_column($stored, 'slots'))->toBe([['who', 'about'], ['time', 'end']]);
 });

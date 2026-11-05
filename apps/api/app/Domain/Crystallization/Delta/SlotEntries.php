@@ -61,6 +61,12 @@ final readonly class SlotEntries
         return array_fill_keys(array_map(strval(...), array_keys(array_filter(array_count_values($slots), fn (int $count) => $count > 1))), true);
     }
 
+    /** Tytéž položky bez změny slotu. */
+    public function withoutChange(): self
+    {
+        return new self(null, $this->correction, $this->question, $this->conflicting);
+    }
+
     /** Okno slot zmínilo (`changes` nebo `questions`), takže v tomto okně neztuhne. */
     public function mentions(): bool
     {

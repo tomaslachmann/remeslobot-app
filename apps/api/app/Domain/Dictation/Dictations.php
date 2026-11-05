@@ -110,7 +110,7 @@ final readonly class Dictations
                 // Zámek vypršel během modelu a tah převzalo novější okno: výsledek se zahodí.
                 return $this->stale($dictation, $seq, $now);
             }
-            $corrections = OpenCorrections::after($dictation->openCorrections(), $pass->raised, $pass->resolved);
+            $corrections = OpenCorrections::after($dictation->openCorrections(), $pass->raised, $pass->resolved, $dictation->block(), $pass->block);
 
             try {
                 $this->run($actor, new RecordWindow(
@@ -157,8 +157,8 @@ final readonly class Dictations
                     // Zámek vypršel během modelu a diktát převzal jiný požadavek (souběžný konec, okno).
                     return $this->superseded($companyId, $dictationId, $now);
                 }
+                $corrections = OpenCorrections::after($corrections, $pass->raised, $pass->resolved, $block, $pass->block);
                 [$block, $remainder] = [$pass->block, $pass->remainder === '' ? null : $pass->remainder];
-                $corrections = OpenCorrections::after($corrections, $pass->raised, $pass->resolved);
             }
             $questions = $this->questions->of($companyId, $block, $corrections);
             $this->run($actor, new FinishDictation($dictationId, $dictation->last_seq, count($segments), $block->toArray(), self::arrays($corrections), $questions, $remainder));

@@ -2,6 +2,7 @@
 
 namespace App\Domain\Dictation\Corrections;
 
+use App\Domain\Crystallization\Block;
 use App\Domain\Crystallization\Delta\SlotCorrection;
 
 /**
@@ -9,8 +10,9 @@ use App\Domain\Crystallization\Delta\SlotCorrection;
  * pozdější okno nebo finální průchod platně vyřešily (ověřená oprava jednoho ze jmenovaných slotů
  * nad týmž úsekem), zaniká; oprava téhož úseku z pozdějšího průchodu nahradí dřívější, takže
  * finální průchod, který vidí celý diktát, rozhoduje, a návrh, který nová nemá, zůstane z dřívější.
- * Oprava bez citace se stejnými sloty je tatáž oprava a platná s citací má přednost. Jedna oprava je
- * jedna otázka.
+ * Oprava bez citace se stejnými sloty je tatáž oprava a platná s citací má přednost. Slot, který se
+ * změnil nebo už návrh drží, z opravy vypadne ({@see OpenCorrection::after()}). Jedna oprava je jedna
+ * otázka.
  */
 final class OpenCorrections
 {
@@ -18,9 +20,11 @@ final class OpenCorrections
      * @param  list<OpenCorrection>  $open  dosud otevřené opravy
      * @param  list<OpenCorrection>  $raised  opravy se dvěma sloty z tohoto průchodu
      * @param  list<SlotCorrection>  $resolved  opravy jednoho slotu, které tento průchod přijal
+     * @param  Block  $before  blok před průchodem
+     * @param  Block  $after  blok po průchodu
      * @return list<OpenCorrection>
      */
-    public static function after(array $open, array $raised, array $resolved): array
+    public static function after(array $open, array $raised, array $resolved, Block $before, Block $after): array
     {
         $kept = array_values(array_filter($open, fn (OpenCorrection $correction) => ! self::resolved($correction, $resolved)));
 
@@ -35,18 +39,7 @@ final class OpenCorrections
             }
         }
 
-        return array_values($kept);
-    }
-
-    /**
-     * Sloty jmenované v otevřených opravách: dokud oprava není vyřešená, neztuhnou.
-     *
-     * @param  list<OpenCorrection>  $corrections
-     * @return list<string>
-     */
-    public static function namedSlots(array $corrections): array
-    {
-        return array_values(array_unique(array_merge(...[[], ...array_map(fn (OpenCorrection $correction) => $correction->slots, $corrections)])));
+        return array_values(array_filter(array_map(fn (OpenCorrection $correction) => $correction->after($before, $after), $kept)));
     }
 
     /** @param  list<SlotCorrection>  $resolved */

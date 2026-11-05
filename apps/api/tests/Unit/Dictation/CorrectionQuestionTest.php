@@ -7,6 +7,7 @@ use App\Domain\Crystallization\Slots\Slot;
 use App\Domain\Crystallization\Slots\SlotValue;
 use App\Domain\Dictation\Corrections\OpenCorrection;
 use App\Domain\Dictation\Questions\CorrectionQuestion;
+use App\Domain\Dictation\Questions\SlotNames;
 use Tests\TestCase;
 
 /*
@@ -136,34 +137,18 @@ it('opravu jen s řádky mimo blok nepoloží', function () {
     expect(correctionQuestionOf(openCorrection([RowSlot::key('r9', 'quantity'), RowSlot::key('r8', 'quantity')]), twoRowInvoice()))->toBeNull();
 });
 
-it('zastaralou otázku nepoloží, když slot už má navrženou hodnotu, i s jiným pořadím klíčů', function () {
+it('otázka se už neřídí návrhem, který slot drží: to rozhoduje průchod', function () {
     $key = RowSlot::key('r1', 'quantity');
-    $block = twoRowInvoice();
     $correction = new OpenCorrection(['who', $key], 's3', 0, 7, 'ne, tři', [
         ['slot' => 'who', 'value' => null, 'cleared' => false],
-        ['slot' => $key, 'value' => ['value' => 2, 'kind' => 'number'], 'cleared' => false],
+        ['slot' => $key, 'value' => ['kind' => 'number', 'value' => 2], 'cleared' => false],
     ]);
 
-    expect(correctionQuestionOf($correction, $block))->toBeNull();
+    expect(correctionQuestionOf($correction, twoRowInvoice()))->not->toBeNull();
 });
 
-it('otázku položí, když návrh se od hodnoty liší nebo návrh není', function () {
-    $key = RowSlot::key('r1', 'quantity');
-    $different = new OpenCorrection(['who', $key], 's3', 0, 7, 'ne, tři', [
-        ['slot' => 'who', 'value' => null, 'cleared' => false],
-        ['slot' => $key, 'value' => ['kind' => 'number', 'value' => 3], 'cleared' => false],
-    ]);
+it('jména slotů řádek mimo blok odmítnou, volající ho má vyfiltrovat', function () {
+    $block = twoRowInvoice();
 
-    expect(correctionQuestionOf($different, twoRowInvoice()))->not->toBeNull()
-        ->and(correctionQuestionOf(openCorrection(['who', 'rows[r1].unit']), twoRowInvoice()))->not->toBeNull();
-});
-
-it('návrh smazat je zastaralý až u prázdného slotu', function () {
-    $correction = fn (string $slot) => new OpenCorrection(['who', $slot], 's3', 0, 7, 'ne, tři', [
-        ['slot' => 'who', 'value' => null, 'cleared' => false],
-        ['slot' => $slot, 'value' => null, 'cleared' => true],
-    ]);
-
-    expect(correctionQuestionOf($correction(RowSlot::key('r1', 'quantity')), twoRowInvoice()))->not->toBeNull()
-        ->and(correctionQuestionOf($correction(RowSlot::key('r1', 'unit')), twoRowInvoice()))->toBeNull();
-});
+    app(SlotNames::class)->of(app(SentenceKinds::class)->get('invoice')->slots(), $block, [RowSlot::key('r9', 'quantity')]);
+})->throws(LogicException::class);

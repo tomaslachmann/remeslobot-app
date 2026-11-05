@@ -8,6 +8,8 @@ use App\Domain\Assistant\AssistantMode;
 use App\Domain\Assistant\AssistantTurn;
 use App\Domain\Assistant\StructuredTurns;
 use App\Domain\Crystallization\Block;
+use App\Domain\Crystallization\Delta\AmbiguousCorrection;
+use App\Domain\Crystallization\Delta\NamedSlots;
 use App\Domain\Crystallization\Delta\SlotCorrection;
 use App\Domain\Crystallization\DictationWindow;
 use App\Domain\Crystallization\Discards\DiscardedEntry;
@@ -17,9 +19,7 @@ use App\Domain\Crystallization\Sentences\ValueContext;
 use App\Domain\Crystallization\Stabilizer;
 use App\Domain\Crystallization\Transcript\Transcript;
 use App\Domain\Crystallization\Transcript\TranscriptSegment;
-use App\Domain\Dictation\Corrections\CorrectionHold;
 use App\Domain\Dictation\Corrections\OpenCorrection;
-use App\Domain\Dictation\Corrections\OpenCorrections;
 use Throwable;
 
 /**
@@ -43,7 +43,6 @@ final readonly class DictationPasses
         private Stabilizer $stabilizer,
         private PassPrompt $prompt,
         private DictationContext $context,
-        private CorrectionHold $hold,
     ) {}
 
     /**
@@ -136,9 +135,8 @@ final readonly class DictationPasses
         );
         $output = $this->references->filter($this->schemas->read($block, $this->turns->ask($turn, $prompt)), $known);
         $transcript = new Transcript($segments);
-        [$delta, $raised, $heldDiscarded] = $this->hold->apply($output, $block, $transcript);
-        $result = $this->stabilizer->apply($block, new DictationWindow($transcript, $delta, $context, OpenCorrections::namedSlots([...$open, ...$raised])));
-        $discarded = [...$output->discarded, ...$heldDiscarded, ...$result->discarded];
+        $result = $this->stabilizer->apply($block, new DictationWindow($transcript, $output->delta, $context, NamedSlots::of($open), $output->ambiguous));
+        $discarded = [...$output->discarded, ...$result->discarded];
 
         foreach ($discarded as $entry) {
             $this->turns->discard($turn, $entry->slot, $entry->reason->value);
@@ -148,7 +146,7 @@ final readonly class DictationPasses
         return new PassResult(
             $result->block,
             $turn->id,
-            $raised,
+            array_map(fn (AmbiguousCorrection $correction) => OpenCorrection::of($correction, $transcript, $result->proposed), $result->ambiguous),
             array_values(array_filter($output->delta->corrections, fn (SlotCorrection $correction) => ! in_array($correction->slot, $rejected, true))),
             $output->remainder,
         );

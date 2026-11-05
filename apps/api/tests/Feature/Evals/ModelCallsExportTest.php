@@ -8,6 +8,7 @@ use App\Domain\Ai\Usage;
 use Illuminate\Support\Facades\Artisan;
 use Illuminate\Support\Facades\File;
 use Tests\Support\Evals\EvalRuns;
+use Tests\Support\Evals\TestDirectories;
 
 /*
  * Export volání modelu vedle eval reportu (#411): databáze evalu po běhu v CI zmizí, takže
@@ -17,7 +18,7 @@ use Tests\Support\Evals\EvalRuns;
 
 beforeEach(function () {
     $this->reports = EvalRuns::prepare();
-    $this->cases = storage_path('framework/testing/cases-'.uniqid());
+    $this->cases = TestDirectories::unique('eval-cases');
     config(['ai.model' => 'claude-haiku-5-5']);
     File::ensureDirectoryExists($this->cases);
     foreach (['a' => 'Pozdrav A', 'b' => 'Pozdrav B'] as $id => $question) {

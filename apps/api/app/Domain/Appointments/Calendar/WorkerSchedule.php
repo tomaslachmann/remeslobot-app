@@ -12,9 +12,10 @@ use UnexpectedValueException;
 
 /**
  * Kalendář člena, jak ho čte parťák řemeslníkovi (#219): části termínů se zákazníkem a zakázkou,
- * ve firmě z `CompanyContext::run()` (RLS). Jediný tvar části termínu pro bloky dne, týdne,
- * měsíce i návštěv; časy s posunem pásma firmy. Které části drží čas, říká
- * {@see StoredAppointments}; tady se k nim jen dočte zakázka a zákazník.
+ * ve firmě z `CompanyContext::run()` (RLS). Tvar části termínu je mezikrok pro bloky dne, týdne,
+ * měsíce i návštěv a ven jde jen přes `ScheduleSlots::forModel` a `forBlock`; časy s posunem pásma
+ * firmy. Které části drží čas, říká {@see StoredAppointments}; tady se k nim jen dočte zakázka
+ * a zákazník.
  */
 final readonly class WorkerSchedule
 {

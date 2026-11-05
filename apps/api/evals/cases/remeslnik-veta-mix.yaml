@@ -16,7 +16,7 @@ fixtures:
   seen: {at: '-5 hours'}
   changes:
     - {at: '-4 hours', kind: text_assistant, body: {text: 'Jana Nováková potvrdila pokládku na {date:+1 day} v 9:00.'}}
-    - {at: '-3 hours', kind: block, body: {type: schedule_day, slots: {date: '{day:+1 day}', appointments: [{appointment_id: 01900000-0000-7000-8000-000000000001, start: '{time:+1 day 09:00}', end: '{time:+1 day 12:00}', kind: work, state: confirmed, customer: Jana Nováková, job: Pokládka vinylu}]}}}
-    - {at: '-3 hours', kind: block, body: {type: visits, slots: {customer: Karel Horák, visits: [{appointment_id: 01900000-0000-7000-8000-000000000001, start: '{time:-12 days 10:00}', end: '{time:-12 days 11:00}', kind: work, state: confirmed, customer: Karel Horák, job: Broušení parket}]}}}
+    - {at: '-3 hours', kind: block, body: {type: schedule_day, slots: {date: '{day:+1 day}', appointments: [{appointment_id: 01900000-0000-7000-8000-000000000001, start: '{time:+1 day 09:00}', end: '{time:+1 day 12:00}', kind: work, state: confirmed, customer: Nováková, job: Pokládka vinylu}]}}}
+    - {at: '-3 hours', kind: block, body: {type: visits, slots: {customer: Horák, visits: [{appointment_id: 01900000-0000-7000-8000-000000000001, start: '{time:-12 days 10:00}', end: '{time:-12 days 11:00}', kind: work, state: confirmed, customer: Horák, job: Broušení parket}]}}}
     - {at: '-2 hours', proposal: {type: notice, payload: {text: 'Eva Dvořáková zaplatila zálohu.'}}}
     - {at: '-2 hours', proposal: {type: question, payload: {kind: text, text: 'Který Malý chce nabídku, Pavel, nebo Jan?'}}}

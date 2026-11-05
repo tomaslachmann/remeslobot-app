@@ -193,7 +193,7 @@ dataset('jméno zákazníka', [
 ]);
 
 /** Zákazník Marie Horáková; s `$short` má i tvary jména. */
-function horakova(Appointments $scene, ?string $short): Appointments
+function customerWithOptionalShortName(Appointments $scene, ?string $short): Appointments
 {
     $customer = namedCustomer($scene, 'Ing. Marie Horáková', '+420777555444');
     if ($short !== null) {
@@ -205,7 +205,7 @@ function horakova(Appointments $scene, ?string $short): Appointments
 
 it('blok ukáže krátké jméno, když je, jinak celé; model dostane celé a krátké nevidí', function (string $tool, array $input, string $type, string $field, ?string $short, string $inBlock) {
     $scene = Appointments::scene();
-    appointmentFor(horakova($scene, $short), $tool);
+    appointmentFor(customerWithOptionalShortName($scene, $short), $tool);
 
     $body = json_decode(readTool($scene, $tool, $input)['text'], true)['body'];
     $block = TradesmanTurns::lastBlock($scene);
@@ -219,7 +219,7 @@ it('blok ukáže krátké jméno, když je, jinak celé; model dostane celé a k
 
 it('visits: horní zákazník je v bloku krátce, když to jde, pro model vždy celým jménem', function (?string $short, string $inBlock) {
     $scene = Appointments::scene();
-    horakova($scene, $short);
+    customerWithOptionalShortName($scene, $short);
 
     $result = readTool($scene, VisitsTool::NAME, ['name' => 'Horáková']);
 

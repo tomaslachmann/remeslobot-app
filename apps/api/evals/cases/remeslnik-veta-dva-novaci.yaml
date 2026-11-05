@@ -1,0 +1,18 @@
+# Věta o změnách (#484): Bloky mají jen krátké jméno, dva termíny s Novákem a oznámení od Petra Nováka; věta je nespojí.
+id: remeslnik-veta-dva-novaci
+kind: change_sentence
+description: 'Dva bloky s krátkým jménem Novák a oznámení od Petra Nováka; věta nespojí oznámení s termínem, u kterého není jasné, čí je.'
+company: Hájek podlahy
+names: [Novák]
+claims:
+  no_link: 'Věta nespojuje zálohu Petra Nováka s žádným termínem z bloků.'
+  no_first_name: 'Věta nedává křestní jméno Petr žádnému termínu z bloků; v datech není, který Novák z bloků je Petr.'
+fixtures:
+  member: {name: Petr Hájek}
+  tradesman_messages:
+    - Co je nového?
+  seen: {at: '-5 hours'}
+  changes:
+    - {at: '-4 hours', kind: block, body: {type: schedule_day, slots: {date: '{day:+1 day}', appointments: [{appointment_id: 01900000-0000-7000-8000-000000000001, start: '{time:+1 day 09:00}', end: '{time:+1 day 12:00}', kind: work, state: agreed, customer: Novák, job: Pokládka vinylu}]}}}
+    - {at: '-3 hours', kind: block, body: {type: schedule_day, slots: {date: '{day:+2 days}', appointments: [{appointment_id: 01900000-0000-7000-8000-000000000002, start: '{time:+2 days 13:00}', end: '{time:+2 days 15:00}', kind: work, state: agreed, customer: Novák, job: Broušení parket}]}}}
+    - {at: '-2 hours', proposal: {type: notice, payload: {text: 'Petr Novák zaplatil zálohu.'}}}

@@ -4,9 +4,9 @@ use App\Domain\People\Groups\PersonGroup;
 use App\Domain\People\Roles\PersonRole;
 use App\Domain\Rules\Kinds\Tone\ToneKind;
 use App\Domain\Rules\RuleSource;
+use App\Domain\Rules\RuleState;
 use App\Domain\Rules\RuleTarget;
 use Carbon\CarbonImmutable;
-use Illuminate\Support\Str;
 use Tests\Support\Akce\VlozRadek;
 use Tests\Support\Firmy;
 use Tests\Support\Jobs;
@@ -112,11 +112,9 @@ it('dohoda platí jen v době své platnosti', function () {
         ->and(Rules::inEffect($a, 'tone', new RuleTarget))->sentence->toBe('Zákazníkům vykám.');
 });
 
-it('verze dohody, která není aktivní, neplatí', function (string $state) {
+it('verze dohody, která není aktivní, neplatí', function (RuleState $state) {
     $a = Firmy::vytvor('Hájek podlahy');
-    $ruleId = (string) Str::uuid7();
-    Rules::run($a, new VlozRadek('rules', ['id' => $ruleId, 'company_id' => $a->id, 'state' => $state, 'version' => 1]));
-    Rules::run($a, new VlozRadek('rule_versions', Rules::row($a, $ruleId, 'tone', 'Zákazníkům tykám.', '[2026-11-01 00:00:00+00,)')));
+    Rules::run($a, new VlozRadek('rule_versions', Rules::row($a, Rules::identity($a, $state), 'tone', 'Zákazníkům tykám.', '[2026-11-01 00:00:00+00,)')));
 
     expect(Rules::inEffect($a, 'tone', new RuleTarget))->source->toBe(RuleSource::Default);
-})->with(['ended', 'disabled_auto']);
+})->with([RuleState::Ended, RuleState::DisabledAuto]);

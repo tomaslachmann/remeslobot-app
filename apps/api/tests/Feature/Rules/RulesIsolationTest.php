@@ -4,7 +4,6 @@ use App\Domain\Rules\RuleSource;
 use App\Domain\Rules\RuleTarget;
 use Illuminate\Database\Eloquent\ModelNotFoundException;
 use Illuminate\Database\QueryException;
-use Illuminate\Support\Str;
 use Tests\Support\Akce\VlozRadek;
 use Tests\Support\Firmy;
 use Tests\Support\Jobs;
@@ -49,8 +48,7 @@ it('verze drží dohodu i nahrazenou verzi jen téže firmy', function () {
     [$a, $b] = Firmy::dve();
     $old = Rules::id(Rules::agree($a, 'tone', 'company', null, 'Zákazníkům tykám.'));
     $ruleA = Rules::version($a, $old)->rule_id;
-    $ruleB = (string) Str::uuid7();
-    Rules::run($b, new VlozRadek('rules', ['id' => $ruleB, 'company_id' => $b->id, 'state' => 'active', 'version' => 1]));
+    $ruleB = Rules::identity($b);
 
     expect(fn () => Rules::run($b, new VlozRadek('rule_versions', Rules::row($b, $ruleA, 'tone', 'Věta.', '[2026-11-01 00:00+00,)'))))->toThrow(QueryException::class, 'foreign key')
         ->and(fn () => Rules::run($b, new VlozRadek('rule_versions', [...Rules::row($b, $ruleB, 'tone', 'Věta.', '[2026-11-01 00:00+00,)'), 'supersedes_id' => $old])))->toThrow(QueryException::class, 'foreign key');

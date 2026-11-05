@@ -27,6 +27,12 @@ final class RecoverCompanySpend implements ShouldQueue
     /** Spojení fronty ze `config/queue.php`: tatáž tabulka a workery, jiná transakce. */
     public const string QUEUE_CONNECTION = 'database_log';
 
+    /**
+     * Odklad prvního pokusu v sekundách: commit přerušeného spojení může na serveru ještě běžet
+     * a job, který ho předběhne, by záznam volání neviděl a útratu přičetl podruhé.
+     */
+    private const int FIRST_ATTEMPT_DELAY = 10;
+
     public int $tries = 6;
 
     /** @var list<int> */
@@ -50,6 +56,7 @@ final class RecoverCompanySpend implements ShouldQueue
     public static function schedule(string $companyId, string $callId, CallSpend $spend, string $reason): void
     {
         $job = new self($companyId, $callId, CarbonImmutable::now()->toIso8601String(), $spend);
+        $job->delay(self::FIRST_ATTEMPT_DELAY);
 
         try {
             Bus::dispatch($job);
@@ -65,6 +72,9 @@ final class RecoverCompanySpend implements ShouldQueue
     public function handle(): void
     {
         CompanyContext::run($this->companyId, function (): void {
+            // TODO(#330): vědomé omezení: transakce se commitla, klient to viděl jako selhání a záznam
+            // volání zmizí dřív, než job doběhne (výmaz člověka, opakování po hodinách). Job pak
+            // záznam nenajde a útratu přičte podruhé.
             if (! ModelCall::on(Connections::LOG)->whereKey($this->callId)->exists()) {
                 CompanySpendDay::add($this->spend, $this->occurredAt, $this->callId);
             }

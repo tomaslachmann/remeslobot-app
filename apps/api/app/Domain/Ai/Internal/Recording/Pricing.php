@@ -23,7 +23,7 @@ final readonly class Pricing
     public function __construct(private array $prices, private string $estimateModel)
     {
         if (! $this->lists($estimateModel)) {
-            throw new InvalidArgumentException("Model pro odhad útraty {$estimateModel} není v ceníku.");
+            throw new InvalidArgumentException("Model pro odhad útraty {$estimateModel} z `ai.unpriced_estimate_model` není v ceníku `ai.prices`.");
         }
     }
 

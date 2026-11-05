@@ -10,7 +10,8 @@ use App\Domain\Ai\Usage;
  * Co jedno volání modelu přičte k útratě firmy. Cenu záznamu volání bere beze změny, i částečnou
  * z přerušeného streamu (#206). Volání s usage bez ceny (model mimo ceník) se započte odhadem.
  * Volání bez usage se odhadnout nedá: v součtu je nula a pozná se počítadlem. Totéž platí pro
- * dokončenou odpověď s nulou všech tokenů: poskytovatel usage neposlal, zadarmo nebyla.
+ * dokončenou odpověď s nulou všech tokenů: poskytovatel usage neposlal, zadarmo nebyla. Záznam
+ * volání má pak dál `usage_state` `complete`: ten říká, že odpověď doběhla, agregát že tokeny neznáme.
  */
 final readonly class CallSpend
 {

@@ -99,5 +99,5 @@ it('model pro odhad je Sonnet a konfigurace bez jeho ceny se odmítne už při s
 
     config(['ai.unpriced_estimate_model' => 'model-mimo-cenik']);
 
-    expect(fn () => app(Model::class))->toThrow(InvalidArgumentException::class, 'model-mimo-cenik');
+    expect(fn () => app(Model::class))->toThrow(InvalidArgumentException::class, 'model-mimo-cenik z `ai.unpriced_estimate_model` není v ceníku `ai.prices`');
 });

@@ -2,6 +2,7 @@
 
 use App\Domain\Ai\FakeModel;
 use App\Domain\Ai\Internal\Recording\ModelCallNotRecorded;
+use App\Domain\Ai\Internal\Spending\CallSpend;
 use App\Domain\Ai\Internal\Spending\RecoverCompanySpend;
 use App\Domain\Ai\Message;
 use App\Domain\Ai\ModelFailed;
@@ -13,6 +14,8 @@ use App\Support\Tenancy\Connections;
 use Carbon\CarbonImmutable;
 use Illuminate\Database\Events\TransactionCommitted;
 use Illuminate\Database\QueryException;
+use Illuminate\Support\Arr;
+use Illuminate\Support\Facades\Artisan;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Event;
 use Illuminate\Support\Facades\Exceptions;
@@ -141,24 +144,99 @@ it('job má přesně 6 pokusů s daným odkladem; po posledním alarm s čísly 
     expect(CompanySpends::queue()->count())->toBe(0)
         ->and(DB::connection(Connections::OWNER)->table('failed_jobs')->count())->toBe(1)
         ->and(CompanySpends::of($a))->toHaveCount(0);
-    Log::shouldHaveReceived('critical')->withArgs(fn (string $message, array $context) => str_contains($message, 'queue:retry')
+    $failed = DB::connection(Connections::OWNER)->table('failed_jobs')->sole();
+    Log::shouldHaveReceived('critical')->withArgs(fn (string $message, array $context) => str_contains($message, "queue:retry {$failed->uuid}`")
+        && $context['job_uuid'] === $failed->uuid
         && $context['company_id'] === $a->id
-        && $context['cost_microusd'] === 2000);
+        && $context['cost_microusd'] === 2000
+        && $context['failure'] === QueryException::class);
+
+    // Návod z alarmu útratu opravdu dopíše.
+    $this->artisan('queue:retry', ['id' => [$failed->uuid]])->assertSuccessful();
+    CompanySpends::work();
+
+    expect(CompanySpends::costOf($a))->toBe(2000)
+        ->and(DB::connection(Connections::OWNER)->table('failed_jobs')->count())->toBe(0);
 });
 
-it('když nejde ani do fronty, zůstanou čísla v alarmu a volání nespadne', function () {
+it('když nejde ani do fronty, je alarm jediná kopie čísel: celý kontext a žádné „dopíše ji fronta“', function () {
     $a = Firmy::vytvor('Hájek podlahy');
     Exceptions::fake();
-    Log::spy();
+    $alarms = CompanySpends::captureAlarms();
+    $this->freezeTime();
     config(['queue.connections.'.RecoverCompanySpend::QUEUE_CONNECTION.'.table' => 'neexistujici_fronta']);
 
     callWithFailingTransaction($a);
 
-    expect(CompanySpends::queue()->count())->toBe(0);
+    expect(CompanySpends::queue()->count())->toBe(0)->and($alarms)->toHaveCount(1);
     Exceptions::assertReported(ModelCallNotRecorded::class);
-    Log::shouldHaveReceived('critical')->withArgs(fn (string $message, array $context) => str_contains($message, 'ani do fronty')
-        && $context['company_id'] === $a->id
-        && $context['cost_microusd'] === 2000);
+    [$message, $context] = $alarms[0];
+    expect($message)->toContain('ani do fronty')->not->toContain('dopíše ji fronta')
+        ->and(Str::isUuid($context['call_id']))->toBeTrue()
+        ->and(Arr::except($context, 'call_id'))->toBe([
+            'company_id' => $a->id,
+            'occurred_at' => now()->toIso8601String(),
+            'mode' => CallSpend::UNATTRIBUTED_MODE,
+            'cost_microusd' => 2000,
+            'estimated' => false,
+            'unknown_usage' => false,
+            // Třída výjimky, ne její zpráva: ta nese SQL s hodnotami.
+            'failure' => QueryException::class,
+        ]);
+});
+
+it('alarm selhané transakce nese celý kontext a důvod bez obsahu volání', function () {
+    $a = Firmy::vytvor('Hájek podlahy');
+    Exceptions::fake();
+    $alarms = CompanySpends::captureAlarms();
+    $this->freezeTime();
+    config(['ai.model' => 'model-mimo-cenik', 'ai.calls.retention_days' => 31]);
+    FakeModel::swap([Reply::withText('ok', new Usage(inputTokens: 1000))]);
+
+    ModelCallRecords::callFor($a);
+
+    expect($alarms)->toHaveCount(2);
+    [$message, $context] = $alarms[1];
+    expect($message)->toContain('dopíše ji fronta')
+        ->and(Str::isUuid($context['call_id']))->toBeTrue()
+        ->and(Arr::except($context, 'call_id'))->toBe([
+            'company_id' => $a->id,
+            'occurred_at' => now()->toIso8601String(),
+            'mode' => CallSpend::UNATTRIBUTED_MODE,
+            'cost_microusd' => 2000,
+            'estimated' => true,
+            'unknown_usage' => false,
+            'reason' => 'Volání modelu model-mimo-cenik (test) se nezaznamenalo: 23514.',
+        ]);
+});
+
+it('neznámá usage se v alarmu pozná', function () {
+    $a = Firmy::vytvor('Hájek podlahy');
+    Exceptions::fake();
+    $alarms = CompanySpends::captureAlarms();
+    config(['ai.calls.retention_days' => 31]);
+    FakeModel::swap([Reply::withText('ok')]);
+
+    ModelCallRecords::callFor($a);
+
+    expect($alarms)->toHaveCount(1)
+        ->and($alarms[0][1]['unknown_usage'])->toBeTrue()
+        ->and($alarms[0][1]['cost_microusd'])->toBe(0);
+});
+
+it('první pokus má odklad: job nepředběhne commit, který ještě běží', function () {
+    $a = Firmy::vytvor('Hájek podlahy');
+    Exceptions::fake();
+    $this->freezeTime();
+
+    callWithFailingTransaction($a);
+
+    expect(CompanySpends::queue()->sole()->available_at - now()->getTimestamp())->toBe(10);
+
+    Artisan::call('queue:work', ['connection' => 'database', '--once' => true, '--queue' => 'default', '--sleep' => 0]);
+
+    expect(CompanySpends::costOf($a))->toBe(0)
+        ->and(CompanySpends::queue()->sole()->attempts)->toBe(0);
 });
 
 it('job doručený podruhé útratu nepřičte, ani když mezi doručeními proběhl jiný job', function () {
@@ -172,6 +250,24 @@ it('job doručený podruhé útratu nepřičte, ani když mezi doručeními prob
     expect(CompanySpends::costOf($a))->toBe(2000)
         ->and(CompanySpends::of($a))->toHaveCount(1);
 });
+
+it('id se připojí i k existujícímu řádku: po běžném volání job nepřičte podruhé', function (array $order, int $cost) {
+    $a = Firmy::vytvor('Hájek podlahy');
+    config(['ai.model' => 'claude-sonnet-5-5']);
+    FakeModel::swap([Reply::withText('ok', new Usage(inputTokens: 1000))]);
+    ModelCallRecords::callFor($a);
+    $jobs = ['A' => CompanySpends::job($a, (string) Str::uuid7()), 'B' => CompanySpends::job($a, (string) Str::uuid7())];
+
+    foreach ($order as $name) {
+        $jobs[$name]->handle();
+    }
+
+    expect(CompanySpends::costOf($a))->toBe($cost)
+        ->and(CompanySpends::of($a))->toHaveCount(1);
+})->with([
+    'A, A' => [['A', 'A'], 3000],
+    'A, B, B' => [['A', 'B', 'B'], 4000],
+]);
 
 it('commit, který klient vidí jako selhání: job po záznamu útratu nepřičte podruhé', function () {
     $a = Firmy::vytvor('Hájek podlahy');

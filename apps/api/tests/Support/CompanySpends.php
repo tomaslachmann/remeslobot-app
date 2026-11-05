@@ -6,10 +6,12 @@ use App\Domain\Ai\Internal\Spending\CallSpend;
 use App\Domain\Ai\Internal\Spending\RecoverCompanySpend;
 use App\Domain\Company\Company;
 use App\Support\Tenancy\Connections;
+use ArrayObject;
 use Illuminate\Database\Query\Builder;
 use Illuminate\Support\Collection;
 use Illuminate\Support\Facades\Artisan;
 use Illuminate\Support\Facades\DB;
+use Illuminate\Support\Facades\Log;
 use stdClass;
 
 /**
@@ -46,6 +48,22 @@ final class CompanySpends
     {
         self::queue()->update(['available_at' => now()->getTimestamp()]);
         Artisan::call('queue:work', ['connection' => 'database', '--once' => true, '--queue' => 'default']);
+    }
+
+    /**
+     * Alarmy provozovateli v pořadí, jak přišly: [zpráva, kontext].
+     *
+     * @return ArrayObject<int, array{0: string, 1: array<string, mixed>}>
+     */
+    public static function captureAlarms(): ArrayObject
+    {
+        $alarms = new ArrayObject;
+        Log::spy();
+        Log::shouldReceive('critical')->andReturnUsing(function (string $message, array $context) use ($alarms): void {
+            $alarms[] = [$message, $context];
+        });
+
+        return $alarms;
     }
 
     public static function job(Company $company, string $callId, string $occurredAt = '2026-11-05T12:00:00+00:00', int $cost = 1000): RecoverCompanySpend

@@ -19,6 +19,7 @@ use App\Domain\Ai\Stream\FailureCategory;
 use App\Domain\Ai\Stream\TextDelta;
 use App\Domain\Ai\Thinking;
 use App\Domain\Ai\Usage;
+use App\Support\Logging\SafeLog;
 use Closure;
 use RuntimeException;
 use Throwable;
@@ -41,6 +42,8 @@ use Throwable;
  *
  * Připojený měřič ({@see CallMeters}, eval sada) se zeptá před každým voláním, jestli se smí
  * volat, a po zápisu záznamu dostane měření.
+ *
+ * Hlášení jdou přes {@see SafeLog}: rozbitý log nesmí shodit zaplacené volání ani jeho útratu.
  *
  * Odpověď ověří proti schématům promptu ({@see ReplyCheck}) pro každý adaptér na jednom místě.
  * Odpověď mimo schéma je selhání (`error` s kategorií `provider`), ale záznam ji nese i s tokeny
@@ -176,7 +179,7 @@ final readonly class RecordingModel implements Model
         try {
             return ReplyCheck::violations($prompt, $reply);
         } catch (Throwable $e) {
-            report($e);
+            SafeLog::report($e);
 
             return ['kontrola schématu selhala: '.$e->getMessage()];
         }
@@ -190,8 +193,7 @@ final readonly class RecordingModel implements Model
         try {
             return ModelCall::record($companyId, $prompt, $call, CallSpend::of($call, $this->pricing));
         } catch (ModelCallNotRecorded $e) {
-            // Selhání logu nesmí shodit zaplacené volání; útrata už je ve frontě.
-            rescue(fn () => report($e), report: false);
+            SafeLog::report($e);
 
             return null;
         }

@@ -174,6 +174,24 @@ it('dokončená odpověď bez usage není přesná nula: počítadla ji odliší
     Log::shouldNotHaveReceived('critical');
 });
 
+it('dokončená odpověď s kterýmkoli druhem tokenů není neznámá útrata', function (Usage $usage, int $cost) {
+    $a = Firmy::vytvor('Hájek podlahy');
+    config(['ai.model' => 'claude-sonnet-5-5']);
+    FakeModel::swap([Reply::withText('ok', $usage)]);
+
+    ModelCallRecords::callFor($a);
+
+    $spend = CompanySpends::of($a)->sole();
+
+    expect([$spend->cost_microusd, $spend->unknown_usage_calls])->toBe([$cost, 0]);
+})->with([
+    'jen vstup' => [new Usage(inputTokens: 1000), 2000],
+    'jen výstup' => [new Usage(outputTokens: 1000), 10000],
+    'jen čtení cache' => [new Usage(cacheReadTokens: 1000), 100],
+    'jen zápis 5m' => [new Usage(cacheWrite5mTokens: 1000), 2500],
+    'jen zápis 1h' => [new Usage(cacheWrite1hTokens: 1000), 4000],
+]);
+
 it('Mistral bez usage ve streamu: útrata je neznámá, ne přesná nula', function () {
     $a = Firmy::vytvor('Hájek podlahy');
     config(['ai.driver' => 'mistral', 'ai.model' => 'mistral-small-2603', 'ai.mistral.api_key' => 'test-key']);

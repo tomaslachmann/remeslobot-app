@@ -71,15 +71,15 @@ test('čas termínu 0:00–5:59 je nejasný s možnostmi v noci a odpoledne, v z
         ->and($after->question?->text)->toBe($question)
         ->and($after->question?->options)->toEqual([timeValue('2026-11-04', $time), timeValue('2026-11-04', $afternoon)]);
 })->with(['začátek' => 'time', 'konec' => 'end'])->with([
-    'půlnoc' => ['00:00', 'Myslíš 0:00 v noci, nebo 12:00?', '12:00'],
-    'tři ráno' => ['03:00', 'Myslíš 3:00 v noci, nebo 15:00?', '15:00'],
-    'poslední noční minuta' => ['05:59', 'Myslíš 5:59 v noci, nebo 17:59?', '17:59'],
+    'půlnoc' => ['00:00', 'Je to 0:00 v noci, nebo 12:00?', '12:00'],
+    'tři ráno' => ['03:00', 'Je to 3:00 v noci, nebo 15:00?', '15:00'],
+    'poslední noční minuta' => ['05:59', 'Je to 5:59 v noci, nebo 17:59?', '17:59'],
 ]);
 
 test('noční čas dnes, který už byl: nabídne jen odpoledne', function () {
     $slot = afterWindow('appointment', 'time', timeValue('2026-11-03', '03:00'));
 
-    expect($slot->question?->text)->toBe('Myslíš 15:00?')
+    expect($slot->question?->text)->toBe('Má to být 15:00?')
         ->and($slot->question?->options)->toEqual([timeValue('2026-11-03', '15:00')]);
 });
 

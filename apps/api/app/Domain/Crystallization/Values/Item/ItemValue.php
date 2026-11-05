@@ -29,4 +29,14 @@ final readonly class ItemValue extends StructuredValue
     {
         return ['item_id'];
     }
+
+    protected function referenceField(): string
+    {
+        return 'item_id';
+    }
+
+    protected function rowNameField(): string
+    {
+        return 'said_name';
+    }
 }

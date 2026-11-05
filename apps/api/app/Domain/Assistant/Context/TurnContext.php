@@ -80,7 +80,7 @@ final readonly class TurnContext
     {
         $definitions = array_map(fn (Tool $tool) => [$tool->name, $tool->description, $tool->parametersSchema, $tool->strict], $this->definitions($mode));
 
-        return substr(hash('sha256', json_encode([self::constitution(), $this->modeLayer($this->modes->of($mode)), $definitions], JSON_THROW_ON_ERROR)), 0, 16);
+        return AgentVersion::of([self::constitution(), $this->modeLayer($this->modes->of($mode)), $definitions]);
     }
 
     /**

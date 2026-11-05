@@ -26,4 +26,9 @@ final readonly class PersonValue extends StructuredValue
     {
         return ['person_id'];
     }
+
+    protected function referenceField(): string
+    {
+        return 'person_id';
+    }
 }

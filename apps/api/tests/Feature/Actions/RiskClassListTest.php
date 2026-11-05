@@ -56,6 +56,11 @@ function approvedActionClasses(): array
         'App\Domain\Conversation\Actions\AppendEntry' => ['customer_never', 'free'],
         // Minule v rozhovoru (#220): stejně jako záznam, strana zákazníka do rozhovoru nesahá.
         'App\Domain\Conversation\Actions\MarkSeen' => ['customer_never', 'free'],
+        // Diktát (#268): krystalizace bloku je volná jako záznam rozhovoru, zákazník do ní nesahá.
+        'App\Domain\Dictation\Actions\AppendSegments' => ['customer_never', 'free'],
+        'App\Domain\Dictation\Actions\FinishDictation' => ['customer_never', 'free'],
+        'App\Domain\Dictation\Actions\RecordWindow' => ['customer_never', 'free'],
+        'App\Domain\Dictation\Actions\StartDictation' => ['customer_never', 'free'],
         'App\Domain\Files\Internal\Actions\AttachFile' => $untilGranted,
         'App\Domain\Files\Internal\Actions\DeferRecovery' => $untilGranted,
         'App\Domain\Files\Internal\Actions\DeleteFile' => $untilGranted,

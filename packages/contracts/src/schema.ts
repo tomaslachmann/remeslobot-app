@@ -211,6 +211,69 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/companies/{company}/dictations": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Začne diktát: prázdný blok, živost od teď */
+        post: operations["companies.dictations.start"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/companies/{company}/dictations/{dictation}/windows": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Okno diktátu: finální segmenty po pauze v řeči. Odpověď je stav slotů po tomto okně, hned
+         *     (synchronně, model běží v požadavku)
+         * @description Okna jednoho diktátu se zpracují jedno po druhém podle `seq`. Okno s `seq` nižším nebo
+         *     stejným jako poslední přijaté se zahodí (`outcome: stale`) a vrátí platný stav; segmenty
+         *     v něm přijdou znovu s dalším oknem. Po 40 živých oknech nebo 3 minutách od začátku model
+         *     okna nezpracovává (`live: false`, `outcome: not_live`), segmenty se jen uloží pro finální
+         *     průchod. Když na diktátu ještě běží předchozí okno déle než 15 sekund, je to odmítnutí
+         *     `dictation_busy`; po konci diktátu `dictation_finished`.
+         */
+        post: operations["companies.dictations.windows"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/companies/{company}/dictations/{dictation}/finish": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Řemeslník domluvil: finální průchod přes celý diktát a otázky po domluvení (`questions`).
+         *     Opakovaný konec vrátí, jak diktát skončil. Poslední okno pošle gateway před koncem
+         */
+        post: operations["companies.dictations.finish"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/me/document-views": {
         parameters: {
             query?: never;
@@ -690,6 +753,55 @@ export interface components {
             platform: components["schemas"]["Platform"];
             /** @description APNs/FCM token; null = zařízení oznámení nechce. */
             push_token: string | null;
+        };
+        /** DictationResource */
+        DictationResource: {
+            id: string;
+            sentence_kind: string | null;
+            rows: string[];
+            slots: {
+                slot: string;
+                /** @enum {string} */
+                state: "empty" | "candidate" | "frozen" | "unclear" | "locked";
+                value: components["schemas"]["JsonObject"] | null;
+                question: {
+                    slot: string;
+                    question: string;
+                    options: components["schemas"]["JsonObject"][];
+                } | null;
+                previous_value: components["schemas"]["JsonObject"] | null;
+                frozen_after: string | null;
+            }[];
+            live: boolean;
+            finished: boolean;
+            last_seq: number;
+            /** @enum {string|null} */
+            outcome: "processed" | "stale" | "not_live" | "unchanged" | null;
+            questions: {
+                slots: string[];
+                question: string;
+                options: components["schemas"]["JsonObject"][];
+                correction: {
+                    segment_id: string;
+                    from: number;
+                    to: number;
+                } | null;
+            }[];
+        };
+        /**
+         * DictationWindowRequest
+         * @description Okno diktátu od gateway (#108): pořadí okna `seq` (od 1) a všechny finální segmenty diktátu
+         *     až po toto okno, v pořadí řeči. Segment, který server už má (podle `segment_id`), přeskočí,
+         *     takže zahozené zastaralé okno nic neztratí: jeho segmenty přijdou znovu s dalším oknem.
+         */
+        DictationWindowRequest: {
+            seq: number;
+            segments: {
+                segment_id: string;
+                text: string;
+                start_ms: number;
+                end_ms: number;
+            }[];
         };
         /**
          * DocumentViewRequest
@@ -1492,6 +1604,114 @@ export interface operations {
             401: components["responses"]["AuthenticationException"];
             404: components["responses"]["NotFoundHttpException"];
             422: components["responses"]["ValidationException"];
+        };
+    };
+    "companies.dictations.start": {
+        parameters: {
+            query?: never;
+            header: {
+                /** @description UUIDv7 z telefonu, stejný pro každé opakování téže akce. Opakovaný požadavek se stejným klíčem akci neprovede znovu a vrátí původní výsledek. */
+                "Idempotency-Key": string;
+            };
+            path: {
+                company: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description `DictationResource` */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["DictationResource"];
+                };
+            };
+            401: components["responses"]["AuthenticationException"];
+            404: components["responses"]["NotFoundHttpException"];
+            /** @description Neplatný vstup (`errors`) nebo odmítnutí s kódem (`code`). */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ValidationError"] | components["schemas"]["Rejection"];
+                };
+            };
+        };
+    };
+    "companies.dictations.windows": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                company: string;
+                dictation: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["DictationWindowRequest"];
+            };
+        };
+        responses: {
+            /** @description `DictationResource` */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["DictationResource"];
+                };
+            };
+            401: components["responses"]["AuthenticationException"];
+            404: components["responses"]["NotFoundHttpException"];
+            /** @description Neplatný vstup (`errors`) nebo odmítnutí s kódem (`code`). */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ValidationError"] | components["schemas"]["Rejection"];
+                };
+            };
+        };
+    };
+    "companies.dictations.finish": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                company: string;
+                dictation: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description `DictationResource` */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["DictationResource"];
+                };
+            };
+            401: components["responses"]["AuthenticationException"];
+            404: components["responses"]["NotFoundHttpException"];
+            /** @description Odmítnutí s kódem (`code`). */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Rejection"];
+                };
+            };
         };
     };
     "me.document-views": {

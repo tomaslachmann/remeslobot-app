@@ -35,10 +35,10 @@ final readonly class NightTimeRule implements ValueRule
         return match (true) {
             $nightOption !== null && $afternoonOption !== null => new SlotQuestion(
                 $slot,
-                'Myslíš '.AppointmentTime::spoken($seconds).' v noci, nebo '.AppointmentTime::spoken($afternoon).'?',
+                'Je to '.AppointmentTime::spoken($seconds).' v noci, nebo '.AppointmentTime::spoken($afternoon).'?',
                 [$nightOption, $afternoonOption],
             ),
-            $afternoonOption !== null => new SlotQuestion($slot, 'Myslíš '.AppointmentTime::spoken($afternoon).'?', [$afternoonOption]),
+            $afternoonOption !== null => new SlotQuestion($slot, 'Má to být '.AppointmentTime::spoken($afternoon).'?', [$afternoonOption]),
             default => null,
         };
     }

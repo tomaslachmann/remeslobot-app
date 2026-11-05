@@ -90,6 +90,31 @@ it('část jména nikoho nepřepíše: vrátí kandidáta i pro jednoho člověk
         ->and($saved['text'])->toStartWith('Uloženo: Marie Nováková → Karel Novák');
 });
 
+it('jméno, které není přesné, vrátí kandidáta a nic nezapíše', function (string $name) {
+    $scene = Appointments::scene();
+    $id = People::create($scene->company, 'Jana Horáková', '+420777555444');
+
+    $result = namePersonCall($scene, ['name' => $name, 'display_name' => 'Jana Dvořáková', ...dvorakovaInput()]);
+    $person = People::load($scene->company, $id)['person'];
+
+    expect(array_column(namePersonCandidates($result), 'person_id'))->toBe([$id])
+        ->and([$person->display_name, $person->short_name])->toBe(['Jana Horáková', null]);
+})->with([
+    'jiná velikost písmen' => ['jana horáková'],
+    'část jména' => ['Horáková'],
+]);
+
+it('přesný identifikátor vyhraje nad částí cizího jména', function () {
+    $scene = Appointments::scene();
+    $servis = People::create($scene->company, 'Servis 777555444', '+420602111222');
+    $owner = People::create($scene->company, null, '+420777555444');
+
+    namePersonCall($scene, ['name' => '777555444', 'display_name' => 'Jana Dvořáková', ...dvorakovaInput()]);
+
+    expect(People::load($scene->company, $owner)['person']->display_name)->toBe('Jana Dvořáková')
+        ->and(People::load($scene->company, $servis)['person']->display_name)->toBe('Servis 777555444');
+});
+
 it('celé jméno, které je zároveň částí jiného, zápis neurčí', function () {
     $scene = Appointments::scene();
     $jana = People::create($scene->company, 'Jana Nováková', '+420777555444');

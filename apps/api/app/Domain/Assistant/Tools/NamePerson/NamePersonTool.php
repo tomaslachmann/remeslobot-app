@@ -110,14 +110,16 @@ final readonly class NamePersonTool implements TurnTool
      */
     private static function target(ToolCall $call): array
     {
-        $people = PersonTargets::of($call, self::CANDIDATES);
         $id = $call->input['person_id'] ?? null;
         $byId = is_string($id) && $id !== '';
         $name = $call->input['name'] ?? null;
         $name = is_string($name) ? trim($name) : '';
-        if ($people === [] && ! $byId) {
-            return [app(PersonLookup::class)->byAnyIdentifier($name), []];
+        // Přesný identifikátor má přednost: číslo může být i částí jména někoho jiného.
+        $byIdentifier = $byId ? null : app(PersonLookup::class)->byAnyIdentifier($name);
+        if ($byIdentifier !== null) {
+            return [$byIdentifier, []];
         }
+        $people = PersonTargets::of($call, self::CANDIDATES);
 
         return count($people) === 1 && ($byId || $people[0]->display_name === $name) ? [$people[0], []] : [null, $people];
     }

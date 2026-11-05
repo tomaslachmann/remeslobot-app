@@ -18,7 +18,8 @@ use App\Domain\People\Person;
  * Řemeslník větou člověka pojmenoval, přejmenoval, nebo opravil, jak se o něm mluví (#458). Jméno
  * i tvary dodal model v nástroji `name_person`, kód je jen uloží. Bez `$displayName` se mění jen
  * tvary; to jde, jen když člověk jméno už má. Odmítnutí `person_has_no_name`, `invalid_name_forms`.
- * Výsledek jmenuje starý a nový stav, aby řemeslník záměnu poznal hned (nese osobní údaje, ADR 0040).
+ * Výsledek jmenuje starý a nový stav, aby řemeslník záměnu poznal hned. Nese osobní údaje, u člověka
+ * bez jména i telefon nebo e-mail (ADR 0040).
  */
 final readonly class NamePerson implements Action, CustomerNever, FreeForUser
 {
@@ -56,6 +57,7 @@ final readonly class NamePerson implements Action, CustomerNever, FreeForUser
         $context->record(PersonNameFormsRecorded::class, $person->id);
         AggregateVersion::advance($person, $person->version);
 
+        // TODO(#296): redakce výsledku vyprázdní celé `before` a `after`, nesou jméno i identifikátor (ADR 0040).
         return ['version' => $person->version, 'before' => $before, 'after' => self::described($person)];
     }
 

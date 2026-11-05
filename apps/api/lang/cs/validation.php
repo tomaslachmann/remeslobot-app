@@ -224,6 +224,8 @@ return [
         'limit' => 'počet záznamů',
         'job_id' => 'zakázka',
         'before_id' => 'zpráva, před kterou číst',
+        'after' => 'člověk, za kterým číst',
+        'person_id' => 'člověk',
         'text' => 'text',
         'seq' => 'pořadí viděného záznamu',
         'answer' => 'odpověď',

@@ -10,16 +10,12 @@ use App\Domain\Actions\Rejection;
 use App\Domain\Actions\Risk\AlwaysConfirm\AlwaysConfirm;
 use App\Domain\Actions\Risk\CustomerNever\CustomerNever;
 use App\Domain\People\Person;
-use App\Domain\Rooms\AuthorKind;
 use App\Domain\Rooms\Events\RoomAssigned;
 use App\Domain\Rooms\Internal\RoomRecords;
-use App\Domain\Rooms\MessageDirection;
 use App\Domain\Rooms\MoveMessages;
-use App\Domain\Rooms\Outbound\OutboundStatus;
 use App\Domain\Rooms\Outbound\Settings\OutboundSettingsLock;
 use App\Domain\Rooms\Room;
-use App\Domain\Rooms\RoomMessage;
-use Illuminate\Database\Query\Builder;
+use App\Domain\Rooms\RoomTimeline;
 
 /** Přiřadí místnost bez člověka existujícímu člověku. */
 final readonly class AssignRoom implements Action, AlwaysConfirm, ConcernsCustomer, CustomerNever
@@ -45,19 +41,11 @@ final readonly class AssignRoom implements Action, AlwaysConfirm, ConcernsCustom
         }
 
         $target = RoomRecords::forPerson($context, $person->id);
-        $messages = RoomMessage::query()->where('room_id', $source->id)->count();
-        $answered = array_map(fn (OutboundStatus $status) => $status->value, OutboundStatus::reached());
-        $unanswered = RoomMessage::query()->where('room_id', $source->id)
-            ->where('direction', MessageDirection::Inbound)->where('author_kind', AuthorKind::Customer)
-            ->whereNotExists(fn (Builder $query) => $query->selectRaw('1')->from('room_messages as reply')
-                ->whereColumn('reply.company_id', 'room_messages.company_id')
-                ->whereColumn('reply.reply_to_id', 'room_messages.id')
-                ->where('reply.direction', MessageDirection::Outbound->value)->whereIn('reply.status', $answered))
-            ->orderBy('created_at')->orderBy('id')->pluck('id')->all();
+        $summary = app(RoomTimeline::class)->assignmentSummary($source->id);
         MoveMessages::between($context, $source, $target);
         $source->update(['assigned_room_id' => $target->id]);
         $context->record(RoomAssigned::class, $source->id, ['target_room_id' => $target->id, 'person_id' => $target->person_id]);
 
-        return ['room_id' => $target->id, 'person_id' => $target->person_id, 'moved_count' => $messages, 'unanswered_ids' => $unanswered];
+        return ['room_id' => $target->id, 'person_id' => $target->person_id, 'moved_count' => $summary['moved_count'], 'unanswered_ids' => $summary['unanswered_ids']];
     }
 }

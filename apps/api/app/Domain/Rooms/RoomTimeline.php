@@ -112,6 +112,29 @@ final readonly class RoomTimeline
         return array_reverse($this->newestFirst($query, $limit));
     }
 
+    /**
+     * Počet zpráv viditelných v historii a příchozí zprávy po poslední doručené odpovědi.
+     *
+     * @return array{moved_count: int, unanswered_ids: list<string>}
+     */
+    public function assignmentSummary(string $roomId): array
+    {
+        $count = $this->without($this->messages($roomId), OutboundStatus::retracted())->count();
+        $reply = $this->messages($roomId)->where('direction', MessageDirection::Outbound)
+            ->whereIn('status', self::values(OutboundStatus::reached()))
+            ->where(fn (Builder $query) => $query->where('initiated_by', InitiatedBy::Reply)
+                ->orWhere('author_kind', AuthorKind::Tradesman))
+            ->orderByDesc('created_at')->orderByDesc('id')->first();
+        $unanswered = $this->messages($roomId)->where('direction', MessageDirection::Inbound)
+            ->where('author_kind', AuthorKind::Customer);
+        if ($reply !== null) {
+            $unanswered->whereRaw('(created_at, id) > (select created_at, id from room_messages where id = ?)', [$reply->id]);
+        }
+
+        // TODO(#45): odpověď vyslovená v hovoru nemá odchozí řádek; zahrnout ji do shrnutí.
+        return ['moved_count' => $count, 'unanswered_ids' => array_values($unanswered->orderBy('created_at')->orderBy('id')->pluck('id')->all())];
+    }
+
     /** Je zpráva `$messageId` v místnosti `$roomId`? Kurzor odjinud historii neposouvá. */
     public function contains(string $roomId, string $messageId): bool
     {

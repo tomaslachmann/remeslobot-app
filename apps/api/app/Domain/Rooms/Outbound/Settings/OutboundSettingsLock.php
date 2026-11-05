@@ -12,7 +12,7 @@ use App\Support\Database\TransactionLock;
  * bere výhradní, zařazení a převzetí ({@see QueueMessage}, {@see ClaimMessage}) sdílený, než
  * okno přečtou. Zpráva se tak nezdrží podle nastavení, které souběžná změna právě přepisuje, a
  * změna vidí všechny zprávy zdržené podle starého nastavení (review #186, kolo 6, L-2).
- * Pořadí zámků je všude stejné: nastavení, místnost, zpráva.
+ * Přiřazení místnosti bere sdílený zámek před místností. Pořadí: nastavení, místnost, zpráva.
  */
 final class OutboundSettingsLock
 {

@@ -8,6 +8,7 @@ use App\Domain\Actions\AggregateLookup;
 use App\Domain\Actions\Rejection;
 use App\Domain\People\Actions\CreatePerson;
 use App\Domain\People\Person;
+use App\Domain\People\Roles\PersonRole;
 use App\Domain\Rooms\Actions\AssignRoom;
 use App\Domain\Rooms\Room;
 use App\Http\Controllers\Controller;
@@ -24,7 +25,9 @@ use LogicException;
 final class RoomAssignmentController extends Controller
 {
     /**
-     * Lidé firmy pro přiřazení místnosti; stránky v pořadí ID.
+     * Lidé firmy pro přiřazení místnosti.
+     *
+     * Stránka má nejvýše 50 lidí v pořadí ID. `after` je poslední ID předchozí stránky; `next_after` je kurzor další stránky nebo null.
      *
      * @return array{people: list<array{id: string, name: string|null, identifier: string|null}>, next_after: string|null}
      */
@@ -47,7 +50,9 @@ final class RoomAssignmentController extends Controller
     }
 
     /**
-     * Založí člověka pro přiřazení. Opakování se stejným klíčem vrací původní ID.
+     * Založí zákazníka pro přiřazení.
+     *
+     * Opakování se stejným klíčem vrací původní ID; již přiřazená místnost odmítne nový požadavek s `room_already_assigned`.
      *
      * @return array{person_id: string}
      *
@@ -55,9 +60,17 @@ final class RoomAssignmentController extends Controller
      */
     public function createPerson(RoomPersonRequest $request, Actions $actions, string $company, string $room): array
     {
-        OwnerRoomRequest::requireOwner($request);
-        AggregateLookup::find(Room::class, $room);
-        $result = $actions->run(self::actor($company), new CreatePerson($request->string('name')->value()), RequireIdempotencyKey::key($request));
+        $source = AggregateLookup::find(Room::class, strtolower($room));
+        $actor = self::actor($company);
+        $key = RequireIdempotencyKey::key($request);
+        $action = new CreatePerson($request->string('name')->value(), roles: [PersonRole::Customer]);
+        $result = $actions->completedWith($actor, CreatePerson::class, $key, get_object_vars($action));
+        if ($result === null) {
+            if ($source->person_id !== null || $source->assigned_room_id !== null) {
+                throw new Rejection('room_already_assigned', 'Tato místnost už má přiřazeného člověka.');
+            }
+            $result = $actions->run($actor, $action, $key);
+        }
         if (! $result->ok()) {
             throw ActionFailure::rejection($result);
         }
@@ -71,14 +84,15 @@ final class RoomAssignmentController extends Controller
     }
 
     /**
-     * Přiřadí anonymní místnost a vrátí počet zpráv a zprávy bez přímé doručené odpovědi.
+     * Přiřadí anonymní místnost.
+     *
+     * Již přiřazenou místnost odmítne s `room_already_assigned`. `moved_count` je počet zpráv v historii; `unanswered_messages` jsou příchozí zprávy po poslední doručené odpovědi. Opakování vrací původní počet a ID, ale aktuální texty zpráv stále dostupných v cílové místnosti.
      *
      * @throws Rejection
      */
     public function assign(RoomAssignmentRequest $request, Actions $actions, string $company, string $room): RoomAssignmentResource
     {
-        OwnerRoomRequest::requireOwner($request);
-        $result = $actions->run(self::actor($company), new AssignRoom($room, $request->string('person_id')->value()), RequireIdempotencyKey::key($request));
+        $result = $actions->run(self::actor($company), new AssignRoom(strtolower($room), strtolower($request->string('person_id')->value())), RequireIdempotencyKey::key($request));
         if (! $result->ok()) {
             throw ActionFailure::rejection($result);
         }

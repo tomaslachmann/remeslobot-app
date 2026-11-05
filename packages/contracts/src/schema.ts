@@ -561,10 +561,16 @@ export interface paths {
             path?: never;
             cookie?: never;
         };
-        /** Lidé firmy pro přiřazení místnosti; stránky v pořadí ID */
+        /**
+         * Lidé firmy pro přiřazení místnosti
+         * @description Stránka má nejvýše 50 lidí v pořadí ID. `after` je poslední ID předchozí stránky; `next_after` je kurzor další stránky nebo null.
+         */
         get: operations["companies.rooms.assignment.people"];
         put?: never;
-        /** Založí člověka pro přiřazení. Opakování se stejným klíčem vrací původní ID */
+        /**
+         * Založí zákazníka pro přiřazení
+         * @description Opakování se stejným klíčem vrací původní ID; již přiřazená místnost odmítne nový požadavek s `room_already_assigned`.
+         */
         post: operations["companies.rooms.assignment.people.create"];
         delete?: never;
         options?: never;
@@ -581,7 +587,10 @@ export interface paths {
         };
         get?: never;
         put?: never;
-        /** Přiřadí anonymní místnost a vrátí počet zpráv a zprávy bez přímé doručené odpovědi */
+        /**
+         * Přiřadí anonymní místnost
+         * @description Již přiřazenou místnost odmítne s `room_already_assigned`. `moved_count` je počet zpráv v historii; `unanswered_messages` jsou příchozí zprávy po poslední doručené odpovědi. Opakování vrací původní počet a ID, ale aktuální texty zpráv stále dostupných v cílové místnosti.
+         */
         post: operations["companies.rooms.assignment"];
         delete?: never;
         options?: never;

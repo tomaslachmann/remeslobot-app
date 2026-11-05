@@ -7,7 +7,7 @@ use Illuminate\Http\Request;
 use Illuminate\Http\Resources\Json\AnonymousResourceCollection;
 use Illuminate\Http\Resources\Json\JsonResource;
 
-/** Výsledek přiřazení: počet přesunutých zpráv a příchozí zprávy bez přímé doručené odpovědi. */
+/** Výsledek přiřazení: počet přesunutých zpráv a příchozí zprávy po poslední doručené odpovědi. */
 final class RoomAssignmentResource extends JsonResource
 {
     public static $wrap = null;

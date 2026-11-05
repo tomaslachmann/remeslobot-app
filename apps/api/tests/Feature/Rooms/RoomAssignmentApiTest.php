@@ -20,19 +20,19 @@ function assignmentUrl(string $company, string $room): string
     return "/api/companies/{$company}/rooms/{$room}/assignment";
 }
 
-it('přiřadí člověka a vrátí pouze příchozí zprávy bez přímé doručené odpovědi', function () {
+it('přiřadí člověka a vrátí pouze příchozí zprávy po poslední doručené odpovědi', function () {
     $owner = CompanyDetailsApi::owner($this);
     $company = Firmy::find($owner['company']);
     $person = People::create($company, 'Jana', '+420731000111');
     $first = Rooms::receive($company, new IncomingMessage('sms', 'test', 'first', 'první', conversationKey: 'call'));
     $second = Rooms::receive($company, new IncomingMessage('sms', 'test', 'second', 'druhá', conversationKey: 'call'));
-    $third = Rooms::receive($company, new IncomingMessage('sms', 'test', 'third', 'třetí', conversationKey: 'call'));
     People::run($company, new VlozRadek('room_messages', [
         'id' => (string) Str::uuid7(), 'company_id' => $company->id, 'room_id' => $first->roomId,
         'direction' => 'outbound', 'author_kind' => 'tradesman', 'channel' => 'sms', 'body' => 'odpověď',
         'status' => 'sent', 'initiated_by' => 'reply', 'reply_to_id' => $second->messageId,
         'dispatch_after' => now(), 'local_date' => '2026-11-05', 'send_window' => 'company',
     ]));
+    $third = Rooms::receive($company, new IncomingMessage('sms', 'test', 'third', 'třetí', conversationKey: 'call'));
     People::run($company, new VlozRadek('room_messages', [
         'id' => (string) Str::uuid7(), 'company_id' => $company->id, 'room_id' => $first->roomId,
         'direction' => 'outbound', 'author_kind' => 'tradesman', 'channel' => 'sms', 'body' => 'zatím čeká',
@@ -44,7 +44,7 @@ it('přiřadí člověka a vrátí pouze příchozí zprávy bez přímé doruč
     $send = fn () => $this->withToken($owner['token'])->withHeader('Idempotency-Key', $key)->postJson($url, ['person_id' => $person]);
     $response = $send()->assertOk()->assertJsonPath('person_id', $person)->assertJsonPath('moved_count', 5);
     Kontrakt::odpovida($response, 'POST', '/companies/{company}/rooms/{room}/assignment');
-    expect(array_column($response->json('unanswered_messages'), 'id'))->toBe([$first->messageId, $third->messageId]);
+    expect(array_column($response->json('unanswered_messages'), 'id'))->toBe([$third->messageId]);
     Rooms::sms($company, '+420731000111', 'nová zpráva po přiřazení');
     $send()->assertOk()->assertJsonPath('moved_count', 5)->assertExactJson($response->json());
     $different = People::create($company, 'Jiný člověk', '+420731000222');
@@ -73,8 +73,12 @@ it('nabídne lidi a nového člověka založí idempotentně', function () {
     Kontrakt::odpovida($createdResponse, 'POST', '/companies/{company}/rooms/{room}/assignment/people');
     $created = $createdResponse->json('person_id');
     $create()->assertOk()->assertJsonPath('person_id', $created);
+    expect(People::load($company, $created)['roles'])->toContain('customer');
     $this->withToken($owner['token'])->withHeader('Idempotency-Key', (string) Str::uuid7())
         ->postJson($url, ['person_id' => $created])->assertOk()->assertJsonPath('person_id', $created);
+    $create()->assertOk()->assertJsonPath('person_id', $created);
+    $this->withToken($owner['token'])->withHeader('Idempotency-Key', (string) Str::uuid7())
+        ->postJson($url.'/people', ['name' => 'Další'])->assertUnprocessable()->assertJsonPath('code', 'room_already_assigned');
 });
 
 it('cizí firma ani člen nesmějí lidi číst, vytvořit ani místnost přiřadit', function () {
@@ -140,3 +144,30 @@ it('seznam lidí vrací stabilní stránky bez vynechání a bez lidí jiné fir
     expect($first->json('people'))->toHaveCount(50)->and($second->json('people'))->toHaveCount(1)
         ->and($returned)->toBe($ids)->not->toContain($foreign)->and($second->json('next_after'))->toBeNull();
 });
+
+it('za odpověď počítá jen odeslané stavy a vrácené zprávy nepočítá do historie', function (string $status, bool $answered) {
+    $owner = CompanyDetailsApi::owner($this);
+    $company = Firmy::find($owner['company']);
+    $person = People::create($company, 'Jana', '+420731000111');
+    $incoming = Rooms::receive($company, new IncomingMessage('sms', 'test', 'incoming', 'dotaz', conversationKey: 'status'));
+    People::run($company, new VlozRadek('room_messages', [
+        'id' => (string) Str::uuid7(), 'company_id' => $company->id, 'room_id' => $incoming->roomId,
+        'direction' => 'outbound', 'author_kind' => 'tradesman', 'channel' => 'sms', 'body' => 'odpověď',
+        'status' => $status, 'initiated_by' => 'reply', 'reply_to_id' => $incoming->messageId,
+        'dispatch_after' => now(), 'local_date' => '2026-11-05', 'send_window' => 'company',
+    ]));
+    $url = assignmentUrl($company->id, $incoming->roomId);
+    $key = (string) Str::uuid7();
+    $response = $this->withToken($owner['token'])->withHeader('Idempotency-Key', $key)->postJson($url, ['person_id' => $person])->assertOk();
+    expect(array_column($response->json('unanswered_messages'), 'id'))->toBe($answered ? [] : [$incoming->messageId])
+        ->and($response->json('moved_count'))->toBe($status === 'undone' ? 1 : 2);
+    $this->withToken($owner['token'])->withHeader('Idempotency-Key', $key)
+        ->postJson(assignmentUrl($company->id, strtoupper($incoming->roomId)), ['person_id' => strtoupper($person)])->assertOk()->assertExactJson($response->json());
+    $again = $this->withToken($owner['token'])->withHeader('Idempotency-Key', (string) Str::uuid7())
+        ->postJson($url, ['person_id' => $person])->assertUnprocessable()->assertJsonPath('code', 'room_already_assigned');
+    Kontrakt::odpovida($again, 'POST', '/companies/{company}/rooms/{room}/assignment');
+    expect(Rooms::message($company, $incoming->messageId)->room_id)->toBe($response->json('room_id'));
+})->with([
+    ['queued', false], ['undone', false], ['dispatching', false], ['unknown', false],
+    ['failed', false], ['withdrawn', false], ['sent', true], ['delivered', true], ['read', true],
+]);

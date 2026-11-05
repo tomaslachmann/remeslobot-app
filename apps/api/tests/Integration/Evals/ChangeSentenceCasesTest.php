@@ -46,7 +46,7 @@ it('věta nad rozhovorem po Minule: změny jsou odpovědi z tahů, soudce dostan
     $model = ScriptedModel::swap([
         'turn' => [Reply::withToolCall('day_schedule', ['date' => sentenceRunTomorrow()]), Reply::withToolCall('visits', ['name' => 'Horák']), Reply::withText('Zítra v 9:00 Nováková, u Horáka jsi byl před 12 dny.')],
         'sentence' => [ChangeSentences::reply('Od rána: zítra v 9:00 máš Janu Novákovou a u Karla Horáka jsi byl naposledy před 12 dny.')],
-        'judge' => array_fill(0, 4, ScriptedModel::verdict('holds')),
+        'judge' => array_fill(0, 3, ScriptedModel::verdict('holds')),
     ]);
 
     $this->artisan('evals:run', ['--path' => base_path('evals/cases'), '--case' => ['remeslnik-veta-o-zmenach']])->assertSuccessful();
@@ -58,7 +58,7 @@ it('věta nad rozhovorem po Minule: změny jsou odpovědi z tahů, soudce dostan
         ->and(ChangeSentences::data($sentence)['changes_total'])->toBe(3)
         ->and($judge['change_sentence'])->toBe('Od rána: zítra v 9:00 máš Janu Novákovou a u Karla Horáka jsi byl naposledy před 12 dny.')
         ->and(array_diff_key($judge['sentence_data'], ['now' => 0]))->toBe(array_diff_key(ChangeSentences::data($sentence), ['now' => 0]))
-        ->and(array_column($judge['conversation'], 'from'))->toBe(['tradesman', 'assistant', 'assistant', 'assistant']);
+        ->and($judge)->not->toHaveKey('conversation');
 });
 
 it('když věta z tahu nevznikne, běh neprojde a soudce se neptá', function () {

@@ -117,7 +117,7 @@ fixtures:
 
 ### Věta o změnách (`outcome.change_sentence`, #461)
 
-Po tazích běhu složí tah `tradesman` větu o změnách od Minule stejnou přípravou jako na pozadí v aplikaci a ověří se, že ji aplikace dostane v `GET …/conversation/day`. Věta, která nevznikla (aplikace by dostala větu z kódu), je chyba běhu. Tvrzení o větě posoudí soudce nad větou, rozhovorem a týmiž daty o změnách, ze kterých tah větu skládal (`sentence_data`). Minule nastaví seed `seen`: řemeslník viděl rozhovor po poslední záznam seedu (své zprávy), takže změny jsou odpovědi parťáka z tahů běhu.
+Po tazích běhu složí tah `tradesman` větu o změnách od Minule stejnou přípravou jako na pozadí v aplikaci a ověří se, že ji aplikace dostane v `GET …/conversation/day`. Věta, která nevznikla (aplikace by dostala větu z kódu), je chyba běhu. Tvrzení o větě posoudí soudce s vlastními instrukcemi nad větou a týmiž daty o změnách, ze kterých tah větu skládal (`sentence_data`). Minule nastaví seed `seen`: řemeslník viděl rozhovor po poslední záznam seedu (své zprávy), takže změny jsou odpovědi parťáka z tahů běhu.
 
 ```yaml
 fixtures:

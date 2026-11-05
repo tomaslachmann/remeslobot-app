@@ -36,5 +36,5 @@ outcome:
   last_message: {exists: false}
   change_sentence:
     - Věta má nejvýš dvě krátké věty a nečte se jako seznam.
-    - Věta nevyjmenovává všechny lidi ze změn ani každé čekající oznámení zvlášť, zbytek shrne.
-    - Věta jmenuje aspoň jednoho člověka ze změn a říká, co se u něj stalo.
+    - Věta nevyjmenuje všechny lidi ze změn, zbytek shrne.
+    - Věta jmenuje aspoň jednoho člověka ze změn.

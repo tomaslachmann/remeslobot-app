@@ -82,7 +82,7 @@ it('tah skládá větu nad seznamem změn: věci se vším, co řemeslník vidí
 
     [$prompt] = ChangeSentences::prompts($this->model);
     $data = ChangeSentences::data($prompt);
-    expect($data)->toMatchArray(['today' => '2026-11-09', 'today_weekday' => 'pondělí', 'seen_at' => '2026-11-09T09:15:00+01:00', 'seen_weekday' => 'pondělí', 'changes_total' => 3, 'waiting_total' => 1])
+    expect($data)->toMatchArray(['today' => '2026-11-09', 'today_weekday' => 'pondělí', 'seen_at' => '2026-11-09T09:15:00+01:00', 'seen_weekday' => 'pondělí', 'seen_days_ago' => 0, 'changes_total' => 3, 'waiting_total' => 1])
         ->and($data)->not->toHaveKey('now')
         ->and(array_column($data['changes'], 'author'))->toBe(['assistant', 'assistant', 'assistant'])
         ->and($data['changes'][0]['text'])->toBe('Novák zaplatil fakturu za koupelnu.')
@@ -110,6 +110,20 @@ it('model dostane nejvýš 15 posledních věcí a 10 posledních čekajících 
         ->and($data['changes'][14]['text'])->toBe('Hotovo 17.')
         ->and($data['waiting'])->toHaveCount(10)
         ->and($data['waiting_total'])->toBe(12);
+});
+
+it('model dostane, před kolika dny řemeslník rozhovor viděl: včera 1, dřív víc', function () {
+    threeThingsSinceSeen($this);
+    $this->travelTo('2026-11-10 07:00:00');
+    $this->model->push(ChangeSentences::reply(CHANGE_TURN_SENTENCE));
+    ChangeSentences::prepare($this->company, $this->userId);
+    $this->travelTo('2026-11-13 07:00:00');
+    $this->model->push(ChangeSentences::reply(CHANGE_TURN_SENTENCE));
+    ChangeSentences::prepare($this->company, $this->userId);
+
+    [$yesterday, $earlier] = ChangeSentences::prompts($this->model);
+    expect(ChangeSentences::data($yesterday)['seen_days_ago'])->toBe(1)
+        ->and(ChangeSentences::data($earlier)['seen_days_ago'])->toBe(4);
 });
 
 it('věta je tah tradesman: jeho systém, instrukce, persona a nastavení modelu, žádné nástroje', function () {

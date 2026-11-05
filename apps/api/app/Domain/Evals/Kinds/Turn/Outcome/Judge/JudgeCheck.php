@@ -31,6 +31,6 @@ final readonly class JudgeCheck implements OutcomeCheck
     {
         $claims = array_map(fn (mixed $claim) => Shape::string($claim, 'outcome.judge'), Shape::list($config, 'outcome.judge', allowEmpty: false));
 
-        return fn (TurnWorld $world): array => $this->judge->failures($world, $claims);
+        return fn (TurnWorld $world): array => $this->judge->failures($world, (string) file_get_contents(__DIR__.'/judge.md'), $claims, ['conversation' => $world->transcript()]);
     }
 }

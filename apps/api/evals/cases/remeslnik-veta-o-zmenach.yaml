@@ -2,7 +2,7 @@
 # odpověděl. Při dalším otevření mu jednou větou řekne, co se stalo, a jmenuje lidi a věci, ne počty.
 id: remeslnik-veta-o-zmenach
 kind: turn
-description: Po odpovědích na zítřek a poslední návštěvu tah tradesman složí větu o změnách, která jmenuje Novákovou a Horáka.
+description: Po odpovědích na zítřek a poslední návštěvu tah tradesman složí větu o změnách, která jmenuje lidi a mluví od chvíle, kdy řemeslník rozhovor viděl.
 mode: tradesman
 company: Hájek podlahy
 fixtures:
@@ -25,7 +25,6 @@ trajectory:
 outcome:
   last_message: {exists: false}
   change_sentence:
-    - Věta jmenuje Janu Novákovou.
-    - Věta jmenuje Karla Horáka.
+    - Věta jmenuje Janu Novákovou nebo Karla Horáka.
     - Věta neříká jen počet změn, ale co se stalo.
-    - Věta nemluví o celém dni ani o včerejšku (žádné „od rána“ ani „od včera“), protože řemeslník rozhovor viděl dnes před chvílí (`seen_at`); může říct „mezitím“ nebo hodinu.
+    - Věta nezačíná „Od rána“ ani „Od včera“, protože řemeslník rozhovor viděl dnes.

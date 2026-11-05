@@ -19,8 +19,8 @@ use Illuminate\Contracts\Container\Container;
  * `outcome.change_sentence`: po tazích běhu tah `tradesman` složí větu o změnách od Minule (#461)
  * stejnou přípravou jako na pozadí v aplikaci a aplikace ji pak dostane v `GET …/conversation/day`.
  * Věta, která nevznikla (platí věta z kódu), je chyba běhu. Tvrzení o větě posoudí soudce
- * ({@see Judge}) nad větou, rozhovorem a týmiž daty o změnách, ze kterých tah větu skládal
- * ({@see ChangesDigest}).
+ * ({@see Judge}) s vlastními instrukcemi (`judge.md`) nad větou a týmiž daty o změnách, ze kterých
+ * tah větu skládal ({@see ChangesDigest}).
  *
  * ```yaml
  * change_sentence:
@@ -62,7 +62,7 @@ final readonly class ChangeSentenceCheck implements OutcomeCheck
             ]));
             $failures = $shown === $sentence ? [] : [sprintf('aplikace dostala jinou větu („%s“) než z tahu („%s“)', $shown, $sentence)];
 
-            return [...$failures, ...$this->judge->failures($world, $claims, ['change_sentence' => $sentence, 'sentence_data' => $changes])];
+            return [...$failures, ...$this->judge->failures($world, (string) file_get_contents(__DIR__.'/judge.md'), $claims, ['change_sentence' => $sentence, 'sentence_data' => $changes])];
         };
     }
 }

@@ -37,6 +37,7 @@ final readonly class ChangesDigest
             'today_weekday' => ConversationTurnSubject::weekday(self::day($today, $timezone)),
             'seen_at' => $seenAt?->format(DATE_ATOM),
             'seen_weekday' => $seenAt === null ? null : ConversationTurnSubject::weekday($seenAt),
+            'seen_days_ago' => $changes->seenOn === null ? null : (int) self::day($changes->seenOn, $timezone)->diffInDays(self::day($today, $timezone)),
             'changes_total' => $changes->things,
             'changes' => array_map(fn (ConversationEntry $entry) => $this->entries->full(
                 $entry, $timezone, $proposals[$entry->proposal_id ?? ''] ?? null,

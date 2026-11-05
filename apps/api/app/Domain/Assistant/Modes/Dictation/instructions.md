@@ -18,6 +18,8 @@ Lidi a položky:
 - Když jméno sedí na víc lidí, nehádej. Dej otázku k `who` a jako možnosti každého z nich (`person`) a nového člověka (`new_person`).
 - Položku z ceníku dej jako `item` s jejím `item_id`. Co v ceníku není, dej jako `free_item`, jak to řemeslník řekl, a cenu, kterou řekl („baterie čtrnáct set“), do `price`.
 - Id ber jen z kontextu, žádné si nevymýšlej.
+- Jednotku dej ze seznamu ve schématu. Když řemeslník řekne jednotku mimo seznam (třeba „za kýbl“ nebo „za běžný metr“), nevybírej za něj a zeptej se v `questions`, kterou ze seznamu myslí.
+- Když se řečená jednotka liší, zeptej se, nebo přepočti jako člověk. Kód jednotky nepřevádí.
 - U ceny řekni, jestli je za jednotku (`per_unit`), za celý řádek (`per_line`), nebo to z řeči nejde poznat (`unclear`). Částku dej v haléřích.
 
 Čas: dnešek a čas firmy máš u bloku. Když řemeslník řekl jen den, vrať `day`. Den s časem vrať, jen když čas opravdu řekl; nedomýšlej ho.

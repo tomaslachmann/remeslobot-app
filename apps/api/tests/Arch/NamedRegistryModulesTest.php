@@ -1,5 +1,6 @@
 <?php
 
+use App\Domain\Ai\Internal\Driver;
 use App\Support\Registry\NamedRegistry;
 use Tests\Support\Arch\PhpFiles;
 use Tests\Support\Arch\RegistryModules;
@@ -20,12 +21,6 @@ test('jádro domény neodkazuje na konkrétní moduly pojmenovaných registrů',
         'Proposals/Types/Question/QuestionContents.php' => 'Proposals/Types/Question',
     ];
 
-    $skipped = [
-        // Ovladače jsou v Transport/<provider> i v samostatné Fake. Kontrola podle jedné
-        // složky by minula Fake nebo počítala i sdílený transport a překladače jako varianty.
-        'Ai/Internal/Drivers.php',
-    ];
-
     // Výpočty dokladů fungují bez kontejneru: varianty registruje sám registr.
     $wiring = [
         'Documents' => ['PriceBases/PriceBases.php', 'VatModes/VatModes.php'],
@@ -34,26 +29,28 @@ test('jádro domény neodkazuje na konkrétní moduly pojmenovaných registrů',
     $exceptions = [
         'Appointments/Lifecycle/Lifecycle.php: Timers/ReleaseUnconfirmed/ReleaseUnconfirmed' => 'ReleaseUnconfirmed::NAME je klíč časovače pro přechod Extend v AwaitingCustomer; stavová tabulka nevolá implementaci časovače.',
         'Rooms/Outbound/Actions/ClaimMessage.php: Outbound/Questions/Limit/LimitQuestion' => 'LimitQuestion::NAME ukládá klíč otázky pro vyčerpaný limit.',
-        'Rooms/Outbound/Actions/ClaimMessage.php: Outbound/Questions/Resend/ResendQuestion' => 'ResendQuestion::NAME ukládá klíč otázky při expiraci a opakovaném neúspěchu kontroly.',
-        'Rooms/Outbound/Dispatch/Dispatcher.php: Outbound/Questions/Resend/ResendQuestion' => 'ResendQuestion::NAME vybírá přes registr otázku pro opětovné odeslání po neúspěšném doručení.',
+        'Rooms/Outbound/Actions/ClaimMessage.php: Outbound/Questions/Resend/ResendQuestion' => 'ResendQuestion::NAME ukládá klíč otázky při expiraci a při neúspěšném přeověření opakovaného pokusu.',
+        'Rooms/Outbound/Dispatch/Dispatcher.php: Outbound/Questions/Resend/ResendQuestion' => 'ResendQuestion::NAME vybírá přes registr otázku, když se ani po dohledání neví, jestli zpráva došla.',
         'Rooms/Outbound/ApprovedReply.php: Outbound/Windows/Company/CompanyWindow' => 'CompanyWindow::NAME je pevné výchozí okno schválené odpovědi.',
         'Rooms/Outbound/MessageTemplate.php: Outbound/Windows/Company/CompanyWindow' => 'CompanyWindow::NAME je pevné výchozí okno šablony; specializovaná šablona může klíč přepsat.',
-        'Rooms/Outbound/Settings/SetWeekendReminders.php: Outbound/Windows/Weekends/WeekendWindow' => 'WeekendWindow::NAME omezuje uvolnění zpráv na víkendové připomínky po jejich povolení.',
-        'Rooms/Outbound/Tradesman/TradesmanText.php: Outbound/Windows/Company/CompanyWindow' => 'CompanyWindow::NAME je pevné výchozí okno pro text na pokyn řemeslníka.',
+        'Rooms/Outbound/Settings/SetWeekendReminders.php: Outbound/Windows/Weekends/WeekendWindow' => 'WeekendWindow::NAME omezuje uvolnění zpráv na víkendové připomínky po jejich povolení. Nastavení se přesune k dohodám a privilegiím (TODO(#194)).',
+        'Rooms/Outbound/Tradesman/TradesmanText.php: Outbound/Windows/Company/CompanyWindow' => 'CompanyWindow::NAME je pevné výchozí okno pro text, který řemeslník napsal sám.',
     ];
 
     // Složky variant tvoří dohromady hranici jádra. Pravidla krystalizace
     // nejsou NamedRegistry, ale jejich dosavadní kontrola zůstává součástí skupiny.
     $modulesByCore = ['Crystallization' => ['Rules']];
 
-    foreach (array_keys(PhpFiles::under('app')) as $path) {
+    $files = PhpFiles::under('app');
+    foreach (array_keys($files) as $path) {
         if (! is_subclass_of(PhpFiles::classOf($path), NamedRegistry::class)) {
             continue;
         }
 
         expect($path)->toStartWith('app/Domain/');
         $registry = substr($path, strlen('app/Domain/'));
-        if (in_array($registry, $skipped, true)) {
+        // Ovladače leží v různých složkách, proto je níže kontrolujeme podle rozhraní.
+        if ($registry === 'Ai/Internal/Drivers.php') {
             continue;
         }
 
@@ -76,7 +73,7 @@ test('jádro domény neodkazuje na konkrétní moduly pojmenovaných registrů',
         }
 
         // Service provider skládá varianty na úrovni domény.
-        $allowed = str_contains($core, '/') ? [] : [$core.'ServiceProvider.php', ...($wiring[$core] ?? [])];
+        $allowed = str_contains($core, '/') ? [] : ($wiring[$core] ?? [$core.'ServiceProvider.php']);
 
         foreach (RegistryModules::moduleClassesInCore("app/Domain/{$core}", $modules, $allowed) as $reference) {
             $violations[] = "{$core}/{$reference}";
@@ -84,7 +81,47 @@ test('jádro domény neodkazuje na konkrétní moduly pojmenovaných registrů',
     }
 
     $expected = array_keys($exceptions);
-    sort($expected);
-    sort($violations);
-    expect($violations)->toBe($expected);
+    expect(array_values(array_diff($violations, $expected)))->toBe([], 'Nové odkazy na třídy variant.')
+        ->and(array_values(array_diff($expected, $violations)))->toBe([], 'Zastaralé výjimky.');
+
+    foreach ($exceptions as $reference => $reason) {
+        [$file, $module] = explode(': ', $reference, 2);
+        [$domain] = explode('/', $file, 2);
+        $class = preg_quote(PhpFiles::classOf("app/Domain/{$domain}/{$module}"), '~');
+        $short = preg_quote(basename($module), '~');
+        $code = PhpFiles::withoutComments($files["app/Domain/{$file}"]);
+        // Odstraň pouze běžný import této třídy, alias by obešel kontrolu krátkého jména.
+        $code = preg_replace('~^\h*use\s+\\\\?'.$class.'\s*;~mi', '', $code);
+        $name = '\s*::\s*NAME\b';
+
+        expect($code)->not->toMatch("~\b(?i:{$short})\b(?!{$name})~", "{$reference}: {$reason}")
+            ->and($code)->toMatch("~\b(?i:{$short})\b{$name}~", "Výjimka bez použití ::NAME: {$reference}");
+    }
+});
+
+test('konkrétní ovladače AI zná jen jejich vlastní soubor a service provider', function () {
+    $dir = 'app/Domain/Ai';
+    $drivers = [];
+    foreach (array_keys(PhpFiles::under("{$dir}/Internal")) as $path) {
+        $class = PhpFiles::classOf($path);
+        if (is_subclass_of($class, Driver::class) && (new ReflectionClass($class))->isInstantiable()) {
+            $drivers[$path] = $class;
+        }
+    }
+
+    $violations = [];
+    foreach (PhpFiles::under($dir) as $path => $code) {
+        if ($path === "{$dir}/AiServiceProvider.php") {
+            continue;
+        }
+
+        foreach ($drivers as $definition => $class) {
+            if ($path !== $definition && stripos($code, $class) !== false) {
+                $violations[] = "{$path}: {$class}";
+            }
+        }
+    }
+
+    expect($drivers)->not->toBeEmpty()
+        ->and($violations)->toBe([]);
 });

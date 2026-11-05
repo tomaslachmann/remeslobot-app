@@ -36,6 +36,16 @@ final readonly class BackgroundWork
     ) {}
 
     /**
+     * Založí kurzory konzumentů, kteří čtou „od teď“, ještě před světem běhu. Jinak by je na čisté
+     * databázi založil až úklid po prvním tahu a první běh sady by přišel o události svých tahů
+     * (návrh by se nepřipsal do rozhovoru a soudce by ho neviděl, #481).
+     */
+    public function prepare(): void
+    {
+        $this->container->make(EventConsumers::class)->run();
+    }
+
+    /**
      * Udělá práci na pozadí a ověří, že po ní nic nezůstalo: odchozí zpráva ve frontě (kanál bez
      * odeslání) i konzument, který nad událostí firmy běhu selhal, jsou chyba běhu.
      */

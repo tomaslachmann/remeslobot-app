@@ -100,7 +100,7 @@ it('soudce je pevný: jedno volání na větu, model z `ai.evals`, tvrzení v pr
         // Soudce rozhodne až po zdůvodnění, jinak verdikt odporuje vlastnímu důvodu.
         ->and(array_keys(json_decode($judge[0]->outputSchema->schema, true)['properties']['others']['items']['properties']))->toBe(['claim', 'reason', 'verdict'])
         ->and($result['details']['variants']['config']['judge_call']['model'])->toBe('claude-opus-5-5')
-        ->and($result['details']['variants']['config']['sentence_call']['model'])->toBe('claude-haiku-5-5');
+        ->and($result['details']['variants']['config']['sentence_call']['model'])->toBe('claude-sonnet-5-5');
 });
 
 it('kód ověří délku a počet jmen; počet čekajících věcí soudí soudce', function (string $sentence, array $failures) {

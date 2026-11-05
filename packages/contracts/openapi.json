@@ -1543,6 +1543,87 @@
                 }
             }
         },
+        "/companies/{company}/rooms/{room}/messages/{message}/undo": {
+            "post": {
+                "operationId": "companies.rooms.messages.undo",
+                "description": "Plat\u00ed pro ka\u017edou zpr\u00e1vu, kter\u00e1 \u010dek\u00e1 ve front\u011b (`status` `queued`, do kdy \u0159\u00edk\u00e1 `undo_until`):\ntu, kterou napsal s\u00e1m, i schv\u00e1lenou odpov\u011b\u010f par\u0165\u00e1ka. Odpov\u011b\u010f je vr\u00e1cen\u00e1 zpr\u00e1va ve tvaru\nhistorie se stavem `undone` a s textem, aby ho \u0161lo opravit a poslat znovu; v historii u\u017e\nnen\u00ed. Zpr\u00e1vu, kterou dispe\u010der u\u017e vzal k odesl\u00e1n\u00ed, vr\u00e1tit nejde (`already_dispatched`),\nzpr\u00e1vu, kter\u00e1 ne\u010dek\u00e1 a neodejde, taky ne (`not_queued`). Zpr\u00e1va jin\u00e9 m\u00edstnosti je 404.\nOpakovan\u00fd po\u017eadavek se stejn\u00fdm `Idempotency-Key` vr\u00e1t\u00ed tot\u00e9\u017e.",
+                "summary": "Vr\u00e1tit: \u0159emesln\u00edk zastav\u00ed \u010dekaj\u00edc\u00ed odchoz\u00ed zpr\u00e1vu m\u00edstnosti d\u0159\u00edv, ne\u017e odejde",
+                "tags": [
+                    "Room"
+                ],
+                "parameters": [
+                    {
+                        "name": "company",
+                        "in": "path",
+                        "required": true,
+                        "schema": {
+                            "type": "string"
+                        }
+                    },
+                    {
+                        "name": "room",
+                        "in": "path",
+                        "required": true,
+                        "schema": {
+                            "type": "string"
+                        }
+                    },
+                    {
+                        "name": "message",
+                        "in": "path",
+                        "required": true,
+                        "schema": {
+                            "type": "string"
+                        }
+                    },
+                    {
+                        "name": "Idempotency-Key",
+                        "in": "header",
+                        "required": true,
+                        "description": "UUIDv7 z telefonu, stejn\u00fd pro ka\u017ed\u00e9 opakov\u00e1n\u00ed t\u00e9\u017ee akce. Opakovan\u00fd po\u017eadavek se stejn\u00fdm kl\u00ed\u010dem akci neprovede znovu a vr\u00e1t\u00ed p\u016fvodn\u00ed v\u00fdsledek.",
+                        "schema": {
+                            "type": "string",
+                            "format": "uuid"
+                        }
+                    }
+                ],
+                "responses": {
+                    "200": {
+                        "description": "`RoomMessageResource`",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/RoomMessageResource"
+                                }
+                            }
+                        }
+                    },
+                    "404": {
+                        "$ref": "#/components/responses/NotFoundHttpException"
+                    },
+                    "401": {
+                        "$ref": "#/components/responses/AuthenticationException"
+                    },
+                    "422": {
+                        "description": "Neplatn\u00fd vstup (`errors`) nebo odm\u00edtnut\u00ed s k\u00f3dem (`code`).",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "anyOf": [
+                                        {
+                                            "$ref": "#/components/schemas/ValidationError"
+                                        },
+                                        {
+                                            "$ref": "#/components/schemas/Rejection"
+                                        }
+                                    ]
+                                }
+                            }
+                        }
+                    }
+                }
+            }
+        },
         "/auth/{method}": {
             "post": {
                 "operationId": "auth.sign-in",
@@ -3109,6 +3190,12 @@
                             null
                         ]
                     },
+                    "undo_until": {
+                        "type": [
+                            "string",
+                            "null"
+                        ]
+                    },
                     "created_at": {
                         "type": "string"
                     }
@@ -3122,6 +3209,7 @@
                     "body",
                     "job_id",
                     "status",
+                    "undo_until",
                     "created_at"
                 ],
                 "title": "RoomMessageResource"

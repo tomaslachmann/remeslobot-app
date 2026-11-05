@@ -19,7 +19,7 @@ use Illuminate\Contracts\Container\Container;
 final readonly class CompanyCalendar
 {
     /**
-     * Soukromé zdroje člena podle jména: obsazeno (#79) a nepřítomnosti (#80). Jména vidí řemeslník
+     * Soukromé zdroje člena podle jména: obsazeno (#311–#313) a nepřítomnosti (#314). Jména vidí řemeslník
      * v bloku volna (`unknown`) a výčet z nich má i kontrakt bloku.
      */
     public const array PRIVATE_SOURCES = ['busy_time' => BusyTimeSource::class, 'absence' => AbsenceSource::class];
@@ -29,7 +29,7 @@ final readonly class CompanyCalendar
 
     public function __construct(private Container $container) {}
 
-    /** Jsou napojené všechny povinné zdroje? Bez nich snímek sestavit nejde (obsazeno #79, nepřítomnosti #80). */
+    /** Jsou napojené všechny povinné zdroje? Bez nich snímek sestavit nejde (obsazeno #311–#313, nepřítomnosti #314). */
     public function connected(): bool
     {
         return $this->container->bound(AppointmentSource::class) && $this->unknown() === [];
@@ -74,8 +74,8 @@ final readonly class CompanyCalendar
         $busySource = $source(BusyTimeSource::class);
         /** @var AbsenceSource $absenceSource */
         $absenceSource = $source(AbsenceSource::class);
-        $busy = $busySource->forWorker($workerUserId, $coverage);
-        $absences = $absenceSource->forWorker($workerUserId, $coverage);
+        $busy = $busySource->forMembership($member->id, $coverage);
+        $absences = $absenceSource->forMembership($member->id, $coverage);
         $week = $override === null ? $settings->working_hours : ($override->working_hours ?? $settings->working_hours);
 
         return new CalendarSnapshot($workerUserId, $company->timezone, $week, $settings->survey_minutes, $coverage, $appointments, $busy, $absences);

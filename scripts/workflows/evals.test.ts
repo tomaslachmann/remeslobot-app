@@ -91,3 +91,11 @@ test('výběr variant věty ze vstupu dojde do prostředí kroku', () => {
   assert.equal(resolved(evalsStep().env, { sentence_variants: 'a,b' }).EVAL_SENTENCE_VARIANTS, 'a,b');
   assert.equal(resolved(evalsStep().env, {}).EVAL_SENTENCE_VARIANTS, '');
 });
+
+test('model věty ze vstupů dojde do prostředí kroku a prázdný vstup nechá konfiguraci aplikace', () => {
+  const env = resolved(evalsStep().env, { sentence_model: 'claude-sonnet-5-5', sentence_thinking: 'adaptive', sentence_effort: 'low' });
+  assert.equal(env.AI_CHANGE_SENTENCE_MODEL, 'claude-sonnet-5-5');
+  assert.equal(env.AI_CHANGE_SENTENCE_THINKING, 'adaptive');
+  assert.equal(env.AI_CHANGE_SENTENCE_EFFORT, 'low');
+  assert.equal(resolved(evalsStep().env, {}).AI_CHANGE_SENTENCE_MODEL, '');
+});

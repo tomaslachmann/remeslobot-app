@@ -62,6 +62,6 @@ final class InboundChecks
             return null;
         }
 
-        return $expected->matches($stored, Room::query()->findOrFail($stored->room_id)) ? $stored : throw MessageRejected::providerMessageConflict();
+        return $expected->matches($stored, Room::query()->findOrFail($stored->origin_room_id ?? $stored->room_id)) ? $stored : throw MessageRejected::providerMessageConflict();
     }
 }

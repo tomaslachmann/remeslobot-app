@@ -15,7 +15,8 @@ use Illuminate\Support\Str;
  * Pořadí stojí na tom, že zprávy místnosti zapisuje jen `RoomRecords` pod zámkem místnosti
  * (`TransactionLock`) až do commitu a `created_at` dává trigger z hodin databáze
  * (`clock_timestamp()`), ne PHP: zpráva commitnutá později má i pozdější `created_at`, i když
- * běží víc serverů aplikace, takže kurzor tahu (`after_input_id`) žádnou nepřeskočí. Kdo by
+ * běží víc serverů aplikace, takže kurzor tahu (`after_input_id`) žádnou nepřeskočí. Přesunuté
+ * zprávy zůstávají v historii, ale nejsou vstupem nových tahů. Kdo by
  * zprávy místnosti zapisoval mimo ten zámek, musí ho držet taky.
  */
 final readonly class RoomTimeline
@@ -30,8 +31,39 @@ final readonly class RoomTimeline
      */
     public function inbound(string $roomId, array $channels, ?string $afterId, ?string $untilId = null, int $limit = 20): array
     {
-        $query = $this->messages($roomId)->where('direction', MessageDirection::Inbound)->whereIn('channel', $channels);
+        return $this->oldestInbound($this->inboundOf($roomId, $channels), $afterId, $untilId, $limit);
+    }
 
+    /**
+     * Vstupy nového tahu bez přesunuté historie; při obnově zdrojového tahu jeho původní vstupy.
+     *
+     * @param  list<string>  $channels
+     * @param  string|null  $runningOrigin  původní místnost obnovovaného tahu po přesměrování
+     * @return list<RoomMessage>
+     */
+    public function turnInbound(string $roomId, array $channels, ?string $afterId, ?string $untilId = null, int $limit = 20, ?string $runningOrigin = null): array
+    {
+        $query = $this->inboundOf($roomId, $channels);
+        $runningOrigin === null ? $query->where('excluded_from_turn', false) : $query->where('origin_room_id', $runningOrigin);
+
+        return $this->oldestInbound($query, $afterId, $untilId, $limit);
+    }
+
+    /**
+     * @param  list<string>  $channels
+     * @return Builder<RoomMessage>
+     */
+    private function inboundOf(string $roomId, array $channels): Builder
+    {
+        return $this->messages($roomId)->where('direction', MessageDirection::Inbound)->whereIn('channel', $channels);
+    }
+
+    /**
+     * @param  Builder<RoomMessage>  $query
+     * @return list<RoomMessage>
+     */
+    private function oldestInbound(Builder $query, ?string $afterId, ?string $untilId, int $limit): array
+    {
         if ($afterId !== null) {
             $query->whereRaw('(created_at, id) > (select created_at, id from room_messages where id = ?)', [$afterId]);
         }

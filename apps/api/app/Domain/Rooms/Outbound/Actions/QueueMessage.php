@@ -27,6 +27,7 @@ use App\Domain\Rooms\Outbound\Windows\WindowQuestion;
 use App\Domain\Rooms\Room;
 use App\Domain\Rooms\RoomCustomer;
 use App\Domain\Rooms\RoomMessage;
+use App\Domain\Rooms\RoomRedirect;
 use Carbon\CarbonImmutable;
 
 /**
@@ -72,6 +73,11 @@ final readonly class QueueMessage implements Action, ConcernsCustomer, ConfirmUn
         // Nastavení před místností: okno se čte pod sdíleným zámkem, změna nastavení počká (L-2).
         OutboundSettingsLock::shared($context);
         RoomRecords::lock($context, $room);
+        $room->refresh();
+        if ($room->assigned_room_id !== null) {
+            $room = RoomRedirect::resolve($room->assigned_room_id);
+            RoomRecords::lock($context, $room);
+        }
 
         if (! $this->allowedWhenSilent && $room->person_id !== null
             && Person::query()->findOrFail($room->person_id)->reply_mode === ReplyMode::Silent) {

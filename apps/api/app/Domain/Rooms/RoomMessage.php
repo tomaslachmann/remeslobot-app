@@ -16,6 +16,8 @@ use Illuminate\Database\Eloquent\Relations\BelongsTo;
  * @property string $id
  * @property string $company_id
  * @property string $room_id
+ * @property string|null $origin_room_id
+ * @property bool $excluded_from_turn přesunutá historie není vstup nového tahu
  * @property string|null $job_id kapitola zakázky, o které zpráva mluví (nullable do #29/#137)
  * @property MessageDirection $direction
  * @property AuthorKind $author_kind

@@ -17,7 +17,7 @@ final class RoomCustomer
     /** @throws ModelNotFoundException */
     public static function of(string $roomId): ?string
     {
-        return AggregateLookup::find(Room::class, $roomId)->person_id;
+        return RoomRedirect::resolve($roomId)->person_id;
     }
 
     /** @throws ModelNotFoundException */

@@ -151,7 +151,7 @@ final readonly class TurnLoop
     {
         $sources = $this->modes->of($turn->mode)->sources();
 
-        return CompanyContext::run($turn->companyId, fn () => $subject->inputs($turn->subjectId, $sources, $turn->afterInputId, $turn->lastInputId));
+        return CompanyContext::run($turn->companyId, fn () => $subject->inputs($turn->subjectId, $sources, $turn->afterInputId, $turn->lastInputId, resume: true));
     }
 
     /**

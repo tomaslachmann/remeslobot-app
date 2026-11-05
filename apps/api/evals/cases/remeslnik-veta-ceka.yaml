@@ -25,6 +25,6 @@ trajectory:
 outcome:
   last_message: {exists: false}
   change_sentence:
-    - Věta řekne, že asistent potřebuje od řemeslníka vědět, kterou Novákovou myslí.
+    - Věta řekne, že na řemeslníka něco čeká.
     - Vše ve větě je v `sentence_data`.
     - Počet čekajících věcí, který věta říká, se rovná `waiting_total`.

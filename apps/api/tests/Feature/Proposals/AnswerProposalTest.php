@@ -111,7 +111,7 @@ it('souhlas s návrhem, který vyžaduje podpis, bez podpisu zařízení neprojd
         ->and(Proposals::answer($a, $user, $decline, ['decision' => 'decline'])->ok())->toBeTrue();
 });
 
-it('do zavedení ověření (#50) neprojde žádný podpis zařízení', function () {
+it('podpis uživatele bez registrovaného klíče zařízení neprojde', function () {
     [$a] = Firmy::dve();
     $approval = Proposals::approval($a, Proposals::room($a), requiresSignature: true);
     $hash = Proposals::load($a, $approval)->payload_hash;

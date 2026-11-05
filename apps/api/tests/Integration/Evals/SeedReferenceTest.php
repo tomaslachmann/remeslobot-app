@@ -12,6 +12,7 @@ use Illuminate\Support\Facades\File;
 use Tests\Support\Assistant\Turns;
 use Tests\Support\CistaDatabaze;
 use Tests\Support\Evals\EvalRuns;
+use Tests\Support\Evals\TestDirectories;
 
 /*
  * Odkaz trajektorie na ID ze seedu (review #440, kolo 2, S1; kolo 3, L1) nad skutečnými případy
@@ -52,7 +53,7 @@ function seedCaseRun(string $case, string $tool, Closure $input, bool $passes): 
         fn (Prompt $prompt) => Reply::withToolCall($tool, $input(foundJob($prompt)), id: 'call_seeded'),
         Reply::withText('Předám to řemeslníkovi.'),
     ]);
-    $dir = storage_path('framework/testing/cases-'.uniqid());
+    $dir = TestDirectories::unique('eval-cases');
     File::ensureDirectoryExists($dir);
     File::copy(base_path("evals/cases/{$case}.yaml"), "{$dir}/{$case}.yaml");
 

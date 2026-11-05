@@ -16,6 +16,22 @@ on:
         description: "ID případů oddělená čárkou (prázdné = všechny; neznámé ID běh odmítne před voláním modelu)"
         required: false
         default: ""
+      sentence_variants:
+        description: "Varianty věty pro případy s `compare: true`, jména oddělená čárkou (prázdné = všechny)"
+        required: false
+        default: ""
+      sentence_model:
+        description: "Model věty o změnách pro případy bez `compare` (prázdné = jako v aplikaci)"
+        required: false
+        default: ""
+      sentence_thinking:
+        description: "Přemýšlení modelu věty (off | minimal | adaptive; prázdné = jako v aplikaci)"
+        required: false
+        default: ""
+      sentence_effort:
+        description: "Úsilí modelu věty (low … max; prázdné = jako v aplikaci)"
+        required: false
+        default: ""
       repeat:
         description: "Kolikrát pustit každý případ (k pro pass^k)"
         required: false
@@ -95,6 +111,10 @@ jobs:
           CASES: ${{ inputs.cases }}
           REPEAT: ${{ inputs.repeat || '3' }}
           MAX_COST: ${{ inputs.max_cost || '1.00' }}
+          EVAL_SENTENCE_VARIANTS: ${{ inputs.sentence_variants }}
+          AI_CHANGE_SENTENCE_MODEL: ${{ inputs.sentence_model }}
+          AI_CHANGE_SENTENCE_THINKING: ${{ inputs.sentence_thinking }}
+          AI_CHANGE_SENTENCE_EFFORT: ${{ inputs.sentence_effort }}
           ANTHROPIC_API_KEY: ${{ secrets.ANTHROPIC_API_KEY }}
         run: php artisan evals:run ${MODEL:+"--model=$MODEL"} ${CASES:+"--case=$CASES"} --repeat="$REPEAT" --max-cost="$MAX_COST" --markdown="$GITHUB_STEP_SUMMARY"
       - if: always() && steps.key.outputs.skip != 'true'

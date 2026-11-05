@@ -361,6 +361,32 @@ _Kód_: VatPayer
 Režim, ve kterém DPH za stavební práce přiznává odběratel, nikoli řemeslník.
 _Kód_: ReverseCharge
 
+**Režim DPH**:
+Jak se u položky zachází s DPH: běžně sazbou, přenesená daňová povinnost podle § 92e, osvobozené plnění, nebo neplátce. V posledních třech řemeslník DPH neúčtuje.
+_Kód_: VatMode (`standard`, `reverse_charge_92e`, `exempt`, `non_payer`)
+
+**Základ ceny**:
+Jestli ceny položek dokladu jsou bez DPH (výpočet zdola), nebo s DPH (výpočet shora podle § 37 ZDPH). Cena s DPH se při zadání nepřevádí na cenu bez DPH.
+_Kód_: PriceBasis (`net`, `gross`)
+
+**Datum plnění**:
+Den uskutečnění zdanitelného plnění (DUZP). Podle něj se vybírá sazba DPH, ne podle dne vystavení.
+_Kód_: `taxable_date`
+_Avoid_: datum vystavení (Issue je jiný okamžik)
+
+**Rekapitulace DPH**:
+Součet položek dokladu po režimech a sazbách se základem, DPH a celkem. DPH se počítá ze součtu v řádku rekapitulace, ne po položkách.
+_Kód_: RecapRow
+_Avoid_: řádek (Položka je LineItem)
+
+**Zaokrouhlení hotovosti**:
+Samostatný řádek dokladu placeného v hotovosti, který dorovná částku na celé koruny. Nemění základ ani DPH.
+_Kód_: `cash_rounding`
+
+**Způsob platby**:
+Jak se doklad platí: v hotovosti, nebo bezhotovostně. Rozhoduje jen o zaokrouhlení hotovosti.
+_Kód_: PaymentMethod (`cash`, `cashless`)
+
 **Platba**:
 Přijaté peníze přiřazené k dokladu. Zdroj je buď banka, nebo ručně, když řemeslník řekl, že dostal zaplaceno.
 _Kód_: Payment
@@ -486,6 +512,11 @@ _Avoid_: souhrn dne
 Poslední záznam, který řemeslník ve svém rozhovoru skutečně viděl na obrazovce, a kdy to bylo. Od něj parťák po otevření aplikace jednou větou řekne, co se změnilo od minula; když řemeslník aplikaci jen otevře a hned zavře, příště ho upozorní znovu.
 _Kód_: ConversationRead
 _Avoid_: přečteno, last seen
+
+**Věta o změnách**:
+Jedna věta, kterou parťák řekne po otevření aplikace o tom, co se v rozhovoru stalo od Minule: jmenuje lidi a věci („Mezitím ti Horáková potvrdila středu a Novák zaplatil.“). Parťák ji skládá předem; dokud pro aktuální změny není hotová, řekne větu z počtů. Sama není věc.
+_Kód_: ChangeSentence
+_Avoid_: souhrn, notifikace
 
 **Místnost**:
 Veškerá komunikace s jedním člověkem (typicky zákazníkem, ale bez ohledu na roli) napříč zakázkami a kanály, kde píše on, parťák i řemeslník osobně. Když za zákazníka píše kontaktní osoba, zpráva je v místnosti zákazníka a autorem je ona. Zpráva ze skrytého nebo neplatného čísla jde do místnosti bez člověka: jedné na rozhovor (třeba hovor), jinak vlastní, aby se neztratila a nesmíchala se zprávami jiných neznámých lidí. Řemeslník ji může přiřadit člověku; zprávy přejdou do jeho místnosti v pořadí času a ID. Další zprávy stejného rozhovoru patří do téže místnosti člověka.

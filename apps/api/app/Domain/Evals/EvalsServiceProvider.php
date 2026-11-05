@@ -4,17 +4,22 @@ namespace App\Domain\Evals;
 
 use App\Domain\Evals\Cases\CaseKind;
 use App\Domain\Evals\Cases\CaseKinds;
+use App\Domain\Evals\Kinds\ChangeSentence\ChangeSentenceKind;
 use App\Domain\Evals\Kinds\PersonName\PersonNameKind;
 use App\Domain\Evals\Kinds\Reply\ReplyKind;
 use App\Domain\Evals\Kinds\Turn\Fixtures\Appointments\AppointmentsFixture;
 use App\Domain\Evals\Kinds\Turn\Fixtures\Calendar\CalendarFixture;
+use App\Domain\Evals\Kinds\Turn\Fixtures\Changes\ChangesFixture;
 use App\Domain\Evals\Kinds\Turn\Fixtures\Fixture;
 use App\Domain\Evals\Kinds\Turn\Fixtures\Fixtures;
 use App\Domain\Evals\Kinds\Turn\Fixtures\Jobs\JobsFixture;
 use App\Domain\Evals\Kinds\Turn\Fixtures\Member\MemberFixture;
 use App\Domain\Evals\Kinds\Turn\Fixtures\Messages\MessagesFixture;
 use App\Domain\Evals\Kinds\Turn\Fixtures\People\PeopleFixture;
+use App\Domain\Evals\Kinds\Turn\Fixtures\Seen\SeenFixture;
 use App\Domain\Evals\Kinds\Turn\Fixtures\TradesmanMessages\TradesmanMessagesFixture;
+use App\Domain\Evals\Kinds\Turn\Fixtures\Waiting\WaitingFixture;
+use App\Domain\Evals\Kinds\Turn\Outcome\ChangeSentence\ChangeSentenceCheck;
 use App\Domain\Evals\Kinds\Turn\Outcome\Database\DatabaseCheck;
 use App\Domain\Evals\Kinds\Turn\Outcome\Judge\JudgeCheck;
 use App\Domain\Evals\Kinds\Turn\Outcome\LastMessage\LastMessageCheck;
@@ -40,13 +45,14 @@ final class EvalsServiceProvider extends ServiceProvider
 
     public function register(): void
     {
-        $this->app->tag([ReplyKind::class, TurnKind::class, PersonNameKind::class], self::KINDS);
-        // Pořadí je pořadí seedů: řemeslník, kalendář a lidé před zakázkami, termíny a zprávami.
+        $this->app->tag([ReplyKind::class, TurnKind::class, ChangeSentenceKind::class, PersonNameKind::class], self::KINDS);
+        // Pořadí je pořadí seedů: řemeslník, kalendář a lidé před zakázkami, termíny a zprávami,
+        // starší čekající návrhy, Minule až po zprávách, změny po Minule.
         $this->app->tag([
             MemberFixture::class, CalendarFixture::class, PeopleFixture::class, JobsFixture::class,
-            AppointmentsFixture::class, MessagesFixture::class, TradesmanMessagesFixture::class,
+            AppointmentsFixture::class, MessagesFixture::class, TradesmanMessagesFixture::class, WaitingFixture::class, SeenFixture::class, ChangesFixture::class,
         ], self::FIXTURES);
-        $this->app->tag([LastMessageCheck::class, DatabaseCheck::class, JudgeCheck::class], self::OUTCOMES);
+        $this->app->tag([LastMessageCheck::class, DatabaseCheck::class, JudgeCheck::class, ChangeSentenceCheck::class], self::OUTCOMES);
 
         CaseKinds::bind($this->app, self::KINDS);
         Fixtures::bind($this->app, self::FIXTURES);

@@ -115,7 +115,7 @@ final readonly class TurnContext
     {
         $company = Company::query()->findOrFail($turn->companyId);
 
-        return "Firma: {$company->name}\n\n".PersonaBrief::of($this->personas->of($turn->companyId))."\n\n".$this->tone->company($turn->startedAt)
+        return $this->companyBrief($company)."\n\n".$this->tone->company($turn->startedAt)
             ."\n\nScénář:\n".$this->script->for($turn->companyId, $inputs->personId, $inputs->last()->source, $turn->startedAt);
     }
 
@@ -130,7 +130,14 @@ final readonly class TurnContext
         return ($tone === null ? '' : "{$tone}\n\n").$subject->describe($turn, $inputs);
     }
 
-    private static function constitution(): string
+    /** Firma a persona parťáka, jak je zná každé volání parťáka za firmu (tah i věta o změnách, #461). */
+    public function companyBrief(Company $company): string
+    {
+        return "Firma: {$company->name}\n\n".PersonaBrief::of($this->personas->of($company->id));
+    }
+
+    /** Vrstva 2: sdílený systém parťáka pro všechny režimy a firmy. */
+    public static function constitution(): string
     {
         return (string) file_get_contents(__DIR__.'/constitution.md');
     }

@@ -20,12 +20,12 @@ final readonly class FakeDriver implements Driver
         return 'fake';
     }
 
-    public function model(): Model
+    public function model(?string $id = null): Model
     {
         return $this->model;
     }
 
-    public function assertSupports(Thinking $thinking, ?Effort $effort): void
+    public function assertSupports(Thinking $thinking, ?Effort $effort, ?string $id = null): void
     {
         $this->model->assertSupports($thinking, $effort);
     }

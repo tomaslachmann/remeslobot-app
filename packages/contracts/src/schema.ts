@@ -111,6 +111,10 @@ export interface paths {
          *     poslední záznam, který řemeslník viděl na obrazovce, poslaný na `PUT …/conversation/seen`),
          *     a dokud Minule není, od začátku dneška (`seen_seq` i `seen_on` jsou null). `waiting` jsou
          *     všechny otevřené návrhy firmy, i starší. U jiného dne je `changes` null.
+         *
+         *     Když se od Minule něco stalo, větu složil parťák předem nad seznamem změn a jmenuje lidi
+         *     a věci. Na parťáka se nečeká: dokud věta pro aktuální změny není hotová, je tu věta z počtů,
+         *     nikdy prázdno. Věta sama do `things` nepatří.
          */
         get: operations["companies.conversation.day"];
         put?: never;
@@ -201,7 +205,9 @@ export interface paths {
         get?: never;
         /**
          * Zaregistruje zařízení přihlášeného uživatele, nebo změní jeho platformu a push token
-         * @description ID zařízení vygeneruje aplikace. Zařízení jiného uživatele = 404.
+         * @description ID zařízení vygeneruje aplikace. Zařízení jiného uživatele = 404. Podpisový klíč zapisuje jen
+         *     zařízení samo svým tokenem (jinak 404) a jen jednou: jiný klíč je `signing_key_exists`, nový
+         *     dostane zařízení až po odhlášení a novém přihlášení. Klíč, který není P-256, je `invalid_signing_key`.
          */
         put: operations["devices.update"];
         post?: never;
@@ -459,8 +465,9 @@ export interface paths {
          * Odpověď řemeslníka na návrh
          * @description Opakovaný požadavek se stejným `Idempotency-Key` odpověď neprovede znovu a vrátí původní
          *     výsledek. Když návrh mezitím vyřídil jiný telefon, je to odmítnutí `already_decided`
-         *     („Už vyřízeno.“). Souhlas s návrhem, který musí podepsat zařízení, tu neprojde
-         *     (`signature_required`, #50). Odpověď, kterou druh návrhu nezná, je `invalid_answer`.
+         *     („Už vyřízeno.“). Souhlas s návrhem, který musí podepsat zařízení, nese `payload_hash`
+         *     a `signature`: bez nich je `signature_required`, s neplatným podpisem `rejected_signature`
+         *     a s otiskem jiného obsahu `payload_changed`. Odpověď, kterou druh návrhu nezná, je `invalid_answer`.
          */
         post: operations["companies.proposals.answer"];
         delete?: never;
@@ -657,11 +664,16 @@ export interface components {
          * AnswerRequest
          * @description Odpověď řemeslníka na návrh: jedna z voleb, které návrh nabízí ve výpisu (`answer_options`),
          *     nebo odpověď vlastními slovy v poli `free_text_field`. Co je platná odpověď, rozhodne druh
-         *     návrhu (`invalid_answer`).
+         *     návrhu (`invalid_answer`). Souhlas s návrhem, který vyžaduje podpis, nese otisk obsahu a podpis
+         *     zařízení; podepsanou zprávu popisuje `packages/contracts/signatures/proposal-answer.json`.
          */
         AnswerRequest: {
             /** @description Odpověď přesně v tvaru volby z výpisu, třeba `{"decision": "approve"}`. */
             answer: components["schemas"]["JsonObject"];
+            /** @description Otisk obsahu návrhu, který řemeslník viděl (SHA-256 kanonického JSON, malá hex). */
+            payload_hash?: string;
+            /** @description Podpis zprávy klíčem zařízení (ECDSA P-256 se SHA-256, DER v base64). */
+            signature?: string;
         };
         /** AnsweredProposalResource */
         AnsweredProposalResource: {
@@ -797,6 +809,8 @@ export interface components {
             platform: components["schemas"]["Platform"];
             /** @description APNs/FCM token; null = zařízení oznámení nechce. */
             push_token: string | null;
+            /** @description Veřejný klíč P-256 pro podpis peněžních akcí: base64 SubjectPublicKeyInfo (DER). Bez pole se klíč nemění. */
+            signing_public_key?: string;
         };
         /** DictationResource */
         DictationResource: {
@@ -1673,7 +1687,15 @@ export interface operations {
             };
             401: components["responses"]["AuthenticationException"];
             404: components["responses"]["NotFoundHttpException"];
-            422: components["responses"]["ValidationException"];
+            /** @description Neplatný vstup (`errors`) nebo odmítnutí s kódem (`code`). */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ValidationError"] | components["schemas"]["Rejection"];
+                };
+            };
         };
     };
     "companies.dictations.start": {

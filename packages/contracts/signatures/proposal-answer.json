@@ -1,5 +1,5 @@
 {
-  "description": "Podpis souhlasu s návrhem (AnswerSignedProposal, #50). payload_hash = SHA-256 (malá hex) kanonického JSON (RFC 8785, viz jcs.json) obsahu návrhu; zařízení podepisuje bajty UTF-8 signed_message = kanonický JSON {company_id, proposal_id, payload_hash, answer}, kde answer je odpověď přesně tak, jak ji telefon posílá. Algoritmus a klíč zařízení určí #50.",
+  "description": "Podpis souhlasu s návrhem (AnswerSignedProposal, #50). payload_hash = SHA-256 (malá hex) kanonického JSON (RFC 8785, viz jcs.json) obsahu návrhu; zařízení podepisuje bajty UTF-8 signed_message = kanonický JSON {company_id, proposal_id, payload_hash, answer}, kde answer je odpověď přesně tak, jak ji telefon posílá. Algoritmus a tvar klíče a podpisu popisuje device-signature.json.",
   "vectors": [
     {
       "name": "souhlas s odpovědí zákazníkovi",

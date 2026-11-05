@@ -20,17 +20,18 @@ final readonly class LazyModel implements Model, ObservesUsage
     /**
      * @param  Closure(): Driver  $driver  ovladač z konfigurace; chybná konfigurace (neznámý
      *                                     ovladač, neplatné úsilí) vyhodí `ModelFailed`
+     * @param  string|null  $id  ID modelu; `null` = model z konfigurace (`ai.model`)
      */
-    public function __construct(private Closure $driver) {}
+    public function __construct(private Closure $driver, private ?string $id = null) {}
 
     public function reply(Prompt $prompt, ?Closure $onEvent = null): Reply
     {
-        return ($this->driver)()->model()->reply($prompt, $onEvent);
+        return ($this->driver)()->model($this->id)->reply($prompt, $onEvent);
     }
 
     public function replyWithUsage(Prompt $prompt, ?Closure $onEvent, Closure $onUsage): Reply
     {
-        $inner = ($this->driver)()->model();
+        $inner = ($this->driver)()->model($this->id);
 
         return $inner instanceof ObservesUsage
             ? $inner->replyWithUsage($prompt, $onEvent, $onUsage)
@@ -39,6 +40,6 @@ final readonly class LazyModel implements Model, ObservesUsage
 
     public function assertSupports(Thinking $thinking, ?Effort $effort = null): void
     {
-        ($this->driver)()->assertSupports($thinking, $effort);
+        ($this->driver)()->assertSupports($thinking, $effort, $this->id);
     }
 }

@@ -11,7 +11,11 @@ interface RequiresSignature extends Action
     /**
      * Bajty, které zařízení aktéra podepsalo; {@see SignatureVerifier} nad nimi ověří podpis.
      * Akce je skládá jen ze svých dat a aktéra, takže podpis nejde přenést na jinou firmu,
-     * jiný záznam ani jiné rozhodnutí.
+     * jiný záznam ani jiné rozhodnutí. Zpráva musí vázat jednorázový objekt, třeba návrh, který jde
+     * rozhodnout jen jednou: idempotenční klíč přehrání nehlídá a nový klíč by se starým podpisem
+     * akci provedl znovu. Podpis sám není vlastnost akce: vlastnosti jsou vstup, který se porovnává při
+     * opakování, a nový podpis téže opravy platí se stejným klíčem (ADR 0038). Dostane ho
+     * `Actions::run` zvlášť a akci ho předá v {@see ActionContext::$signature}.
      */
     public function signedMessage(Actor $actor): string;
 }

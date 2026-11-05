@@ -8,9 +8,14 @@ use Symfony\Component\Yaml\Exception\ParseException;
 /**
  * Načte případy ze složky (`*.yaml`, `*.yml`, v abecedním pořadí souborů), ověří je celé dřív,
  * než se zavolá model, a vybere jen ty z `--case`. Chyba nese soubor.
+ *
+ * Podsložka {@see self::COMPARISON} jsou případy jen pro srovnání (třeba modelů): běží, jen když
+ * je někdo vybere, do celé sady nepatří.
  */
 final readonly class CaseLoader
 {
+    public const string COMPARISON = 'comparison';
+
     public function __construct(private CaseKinds $kinds) {}
 
     /**
@@ -21,8 +26,10 @@ final readonly class CaseLoader
      */
     public function load(string $path, array $only = []): array
     {
-        $files = glob(rtrim($path, '/').'/*.{yaml,yml}', GLOB_BRACE) ?: [];
-        sort($files);
+        $files = self::files(rtrim($path, '/'));
+        if ($only !== []) {
+            array_push($files, ...self::files(rtrim($path, '/').'/'.self::COMPARISON));
+        }
         $cases = array_map($this->parse(...), $files);
 
         $ids = array_map(fn (EvalCase $case) => $case->id(), $cases);
@@ -39,6 +46,15 @@ final readonly class CaseLoader
         }
 
         return $cases;
+    }
+
+    /** @return list<string> */
+    private static function files(string $dir): array
+    {
+        $files = glob($dir.'/*.{yaml,yml}', GLOB_BRACE) ?: [];
+        sort($files);
+
+        return $files;
     }
 
     private function parse(string $file): EvalCase

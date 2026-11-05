@@ -11,7 +11,7 @@ use Throwable;
  * Kanonický registr variant podle jména (druhy návrhů, navazující kroky, odložené příkazy…):
  * nový registr variant ho dědí. Sestaví se z modulů registrovaných pod tagem ({@see bind()});
  * dvě varianty se stejným jménem jsou chyba ({@see UniqueNames}), jméno mimo tvar
- * {@see Named::PATTERN} také. Jádro modulu variantu jen
+ * {@see namePattern()} (výchozí {@see Named::PATTERN}) také. Jádro modulu variantu jen
  * najde podle uloženého jména, nevětví se.
  *
  * @template T of Named
@@ -35,8 +35,8 @@ abstract class NamedRegistry
         foreach ($items as $item) {
             $typed[] = $item instanceof $type ? $item : throw new LogicException(sprintf('%s %s neimplementuje %s.', $this->kind(), get_debug_type($item), $type));
 
-            if (preg_match('/'.Named::PATTERN.'/', $item->name()) !== 1) {
-                throw new LogicException(sprintf('%s %s má jméno „%s“ mimo tvar %s.', $this->kind(), get_debug_type($item), $item->name(), Named::PATTERN));
+            if (preg_match('/'.$this->namePattern().'/', $item->name()) !== 1) {
+                throw new LogicException(sprintf('%s %s má jméno „%s“ mimo tvar %s.', $this->kind(), get_debug_type($item), $item->name(), $this->namePattern()));
             }
         }
 
@@ -69,6 +69,15 @@ abstract class NamedRegistry
      * @return class-string<T>
      */
     abstract protected function type(): string;
+
+    /**
+     * Tvar jména varianty. Jiný tvar než {@see Named::PATTERN} má jen registr, jehož jména
+     * předepisuje rozhodnutí; sdílený tvar nerozšiřovat, je z něj CHECK sloupců v migracích.
+     */
+    protected function namePattern(): string
+    {
+        return Named::PATTERN;
+    }
 
     /**
      * @return T|null

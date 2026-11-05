@@ -118,6 +118,14 @@ it('režim bez přemýšlení s modelem, který přemýšlení vypnout neumí, o
         ->and($output)->toContain('Režim customer: Model `claude-sonnet-5-5` neumí přemýšlení `off`.');
 });
 
+it('nastavení věty o změnách, které její model neumí, odmítne start aplikace', function () {
+    [$started, $output] = startWith(modelEnv('claude-haiku-5-5', env: ['AI_CHANGE_SENTENCE_MODEL' => 'claude-sonnet-5-5', 'AI_CHANGE_SENTENCE_THINKING' => 'off']));
+
+    expect($started)->toBeFalse()
+        ->and($output)->toContain('Věta o změnách: Model `claude-sonnet-5-5` neumí přemýšlení `off`.')
+        ->and($output)->toContain('AI_CHANGE_SENTENCE_THINKING');
+});
+
 it('neznámé úsilí z konfigurace odmítne start jako chyba konfigurace; platné, které režim přebije vlastním, start nezastaví', function () {
     // Zákaznický režim má vlastní úsilí `low`, výchozí `max` z konfigurace se ho netýká.
     [$unknown, $output] = startWithModel('claude-haiku-5-5', 'nejvic');

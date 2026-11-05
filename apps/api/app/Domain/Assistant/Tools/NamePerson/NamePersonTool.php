@@ -41,7 +41,7 @@ final readonly class NamePersonTool implements TurnTool
         .'přejmenuje ho, nebo opraví krátké jméno či tvar. Tvary řemeslníkovi neukazuj a neptej se na ně: vyplníš je sám. '
         .'Vždy pošli krátké jméno, iniciálu a všechny pády podle toho, jak se o něm má mluvit teď, po přejmenování z nového jména. '
         .'Rovnou se zapíše jen člověk určený jistě: celým dosavadním jménem, telefonem, e-mailem nebo person_id. Jinak výsledek vrátí kandidáty a nic nezmění. '
-        .'Je-li mezi nimi jediný a řemeslníkova věta sedí na něj, pošli znovu jeho person_id. Když je jich víc, nebo věta sedí jen na část jména (řekl Novák, kandidát je Marie Nováková), zeptej se řemeslníka, koho myslí. '
+        .'Je-li mezi nimi jediný a řemeslník zjevně myslí jeho (řekl Svobodová, kandidátka je Eva Svobodová), pošli znovu jeho person_id. Když je jich víc, nebo věta na kandidáta nesedí (řekl pan Svoboda, kandidátka je Eva Svobodová), zeptej se řemeslníka, koho myslí. '
         .'V odpovědi řekni, koho a na co jsi změnil, ať případnou záměnu hned pozná.';
 
     public function name(): string
@@ -54,9 +54,9 @@ final readonly class NamePersonTool implements TurnTool
         return new Tool(self::NAME, self::DESCRIPTION, json_encode([
             'type' => 'object',
             'properties' => [
-                'name' => ['type' => 'string', 'maxLength' => 120, 'description' => 'Koho řemeslník myslí: jeho dosavadní jméno v 1. pádě, nebo u člověka bez jména jeho telefon či e-mail.'],
+                'name' => ['type' => 'string', 'maxLength' => 120, 'description' => 'Koho řemeslník myslí: jeho celé dosavadní jméno v 1. pádě, nebo tolik z něj, kolik řekl. U člověka bez jména jeho telefon či e-mail.'],
                 'person_id' => ['type' => 'string', 'description' => 'ID člověka z předchozího výsledku s kandidáty.'],
-                'display_name' => ['type' => 'string', 'maxLength' => 120, 'description' => 'Nové celé jméno, jen když ho řemeslník dává nebo mění. Krátké jméno, iniciála a pády pak musí být z tohoto nového jména, ne ze starého. Když opravuje jen tvar nebo krátké jméno, vynech ho.'],
+                'display_name' => ['type' => 'string', 'maxLength' => 120, 'description' => 'Nové celé jméno, jen když ho řemeslník dává nebo mění. Řekne-li jen nové příjmení, křestní jméno nech (Petr Malý, nově Velký → Petr Velký). Krátké jméno, iniciála a pády pak musí být z tohoto nového jména, ne ze starého. Když opravuje jen tvar nebo krátké jméno, vynech ho.'],
                 ...NameForms::schemaProperties(),
             ],
             'required' => ['name', ...array_keys(NameForms::schemaProperties())],

@@ -42,6 +42,7 @@ final readonly class TurnPlay
 
     public function run(TurnCase $case, CallLedger $calls): RunResult
     {
+        $this->background->prepare();
         $world = $this->worlds->create($case->company);
 
         try {

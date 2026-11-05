@@ -6,6 +6,7 @@ use App\Domain\Assistant\Tools\FreeTime\FreeTimeTool;
 use App\Domain\Assistant\Tools\MonthSchedule\MonthScheduleTool;
 use App\Domain\Assistant\Tools\Visits\VisitsTool;
 use App\Domain\Assistant\Tools\WeekSchedule\WeekScheduleTool;
+use App\Domain\People\Actions\NamePerson;
 use Tests\Support\Appointments;
 use Tests\Support\Assistant\TradesmanTurns;
 use Tests\Support\CistaDatabaze;
@@ -131,6 +132,16 @@ it('visits: domluvené návštěvy u zákazníka, které už proběhly, od nejno
             part('2026-10-20T08:00:00+02:00', '2026-10-20T09:00:00+02:00', 'agreed', 'Jana Nováková'),
             part('2026-10-05T08:00:00+02:00', '2026-10-05T09:00:00+02:00', 'agreed', 'Jana Nováková'),
         ]);
+});
+
+it('visits: člověka najde i podle krátkého jména od řemeslníka', function () {
+    $scene = Appointments::scene();
+    $pepa = namedCustomer($scene, 'Josef Malý', '+420777555444');
+    People::run($scene->company, new NamePerson($pepa->customerId, null, ['short_name' => 'Pepa', 'initial' => 'P', 'genitive' => 'Pepy', 'dative' => 'Pepovi', 'accusative' => 'Pepu', 'instrumental' => 'Pepou']));
+
+    readTool($scene, VisitsTool::NAME, ['name' => 'Pepa']);
+
+    expect(TradesmanTurns::lastBlock($scene)['slots']['customer'])->toBe('Josef Malý');
 });
 
 it('visits: víc lidí se jménem dá modelu kandidáty bez bloku, person_id pak blok; nikdo nic', function () {

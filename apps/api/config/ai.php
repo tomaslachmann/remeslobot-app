@@ -98,6 +98,9 @@ return [
             'long_prompt' => ['above_tokens' => 272_000, 'prices' => ['input' => 0.24, 'output' => 0.90, 'cache_read' => 0.024, 'cache_write_5m' => 0.30, 'cache_write_1h' => 0.30]]],
     ],
 
+    // Cenou tohoto modelu se do útraty firmy započte volání modelu mimo ceník (návrh §1.6).
+    'unpriced_estimate_model' => 'claude-sonnet-5-5',
+
     'evals' => [
         'cases' => base_path('evals/cases'),
         'reports' => storage_path('app/evals'),

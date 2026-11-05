@@ -23,6 +23,12 @@ enum DiscardReason: string
     /** Hodnota, kterou její druh neuzná (prázdné id, prázdný text, jednotka mimo seznam); zahodí ji převod výstupu. */
     case InvalidValue = 'invalid_value';
 
+    /**
+     * Hodnota odkazuje na id (člověk, položka ceníku), které okno modelu v kontextu firmy
+     * neposlalo; zahodí ji okno diktátu, převod výstupu kontext nezná.
+     */
+    case UnknownReference = 'unknown_reference';
+
     /** Slot v novém řádku s `tmp_id`, který okno dalo víc novým řádkům. */
     case DuplicateTmpId = 'duplicate_tmp_id';
 

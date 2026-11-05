@@ -22,6 +22,8 @@ const KEYLESS_WRITES = [
     'POST api/me/identities/{method}' => 'Doplnění identity: jednorázový kód či ID token se ověří před zápisem a identitu, která už uživateli patří, nezapíše znovu. Důsledek: opakování po ztracené odpovědi skončí invalid_code, ač je identita doplněná (aplikace ji uvidí v /me).',
     'DELETE api/auth/token' => 'Odhlášení: po prvním úspěchu token neplatí, opakování skončí 401 v middleware user dřív, než by klíč došel na řadu.',
     'POST api/companies/{company}/business-register/search' => 'Hledání v registru nic nezapisuje; POST jen proto, aby IČO a jméno nebyly v adrese a access logu.',
+    'POST api/companies/{company}/dictations/{dictation}/windows' => 'Okno diktátu posílá gateway (#108): klíčem je `seq` okna, opakované nebo starší okno se zahodí a vrátí platný stav.',
+    'POST api/companies/{company}/dictations/{dictation}/finish' => 'Konec diktátu posílá gateway (#108): opakovaný konec už skončený diktát nezmění a vrátí, jak skončil.',
     'PUT api/companies/{company}/conversation/messages/{entry}' => 'Klíčem idempotence je ID záznamu z telefonu (UUID) v adrese, které jde do Actions::run; druhý klíč v hlavičce by byl druhý zdroj pravdy.',
 ];
 

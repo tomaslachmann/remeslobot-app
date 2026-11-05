@@ -38,7 +38,7 @@ final class AiServiceProvider extends ServiceProvider
             /** @var PriceList $prices */
             $prices = Config::array('ai.prices');
 
-            return new Pricing($prices);
+            return new Pricing($prices, Config::string('ai.unpriced_estimate_model'));
         });
 
         // Ne singleton: konfigurace (a s ní model) se čte při každém získání portu ({@see Models}).

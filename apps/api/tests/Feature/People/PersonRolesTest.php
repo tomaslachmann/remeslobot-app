@@ -42,7 +42,7 @@ it('založí firmu i člověka bez identifikátoru s více rolemi najednou', fun
         ->and($firma['person']->kind)->toBe(PersonKind::Organization)
         ->and($firma['roles'])->toBe(['accountant', 'shop'])
         ->and($firma['identifiers'])->toBe([])
-        ->and(array_column(People::events($a), 'type'))->toBe(['person.created', 'person.role_added', 'person.role_added']);
+        ->and(array_column(People::events($a), 'type'))->toBe(['person.created', 'person.named', 'person.role_added', 'person.role_added']);
 });
 
 it('prázdné jméno uloží jako neznámé', function () {

@@ -2,18 +2,15 @@
 
 namespace App\Domain\Assistant;
 
+use App\Support\Locks\SharedLocks;
 use App\Support\Queue\QueueWorkers;
 use Closure;
-use Illuminate\Contracts\Cache\LockProvider;
-use Illuminate\Support\Facades\Cache;
-use LogicException;
 
 /**
  * Zámek subjektu tahu pro joby fronty `assistant` (souběh H4, #118): na jednom subjektu firmy
  * běží nejvýš jeden job tahu ({@see RunAssistantTurn}) nebo jeho ukončení
- * (úklid {@see RecoverAssistantTurn}), oba pod stejným klíčem. Zámek je vždy ve sdílené databázové
- * cache (`cache.lock_store`), ne ve výchozí podle `CACHE_STORE`: s `array`, `file` nebo lokálním
- * Redisem by dva workery vzaly tentýž tah zároveň.
+ * (úklid {@see RecoverAssistantTurn}), oba pod stejným klíčem. Zámek je ve sdílené databázové
+ * cache ({@see SharedLocks}), jinak by dva workery vzaly tentýž tah zároveň.
  *
  * Job, který zámek nedostane, se vrátí do fronty a zkusí to znovu, nezahodí se. Zámek vyprší
  * po `retry_after` fronty (delší než timeout tahu), takže po pádu workeru nezůstane viset déle,
@@ -49,10 +46,7 @@ final readonly class SubjectLock
      */
     public function attempt(Closure $callback): bool
     {
-        $store = Cache::store(config()->string('cache.lock_store'))->getStore();
-        $lock = $store instanceof LockProvider
-            ? $store->lock($this->key(), app(QueueWorkers::class)->retryAfter())
-            : throw new LogicException('Úložiště zámků tahu (cache.lock_store) zámky neumí.');
+        $lock = SharedLocks::lock($this->key(), app(QueueWorkers::class)->retryAfter());
 
         if (! $lock->get()) {
             return false;

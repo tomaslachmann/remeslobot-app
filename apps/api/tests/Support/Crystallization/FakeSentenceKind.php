@@ -54,7 +54,9 @@ final class FakeSentenceKind implements SentenceKind
     {
         $accepting = fn (array $fields) => array_fill_keys($fields, $this->valueKinds);
 
-        return new SentenceSlots($accepting($this->fields), $accepting($this->rowFields));
+        $named = array_unique([...$this->fields, ...$this->rowFields]);
+
+        return new SentenceSlots($accepting($this->fields), $accepting($this->rowFields), array_combine($named, $named));
     }
 
     public function questionFor(string $slot, SlotValue $value, ValueContext $context): ?SlotQuestion

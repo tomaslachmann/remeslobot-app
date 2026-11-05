@@ -39,7 +39,7 @@ final readonly class AppointmentSentence extends RuledSentence
             'time' => $when,
             'end' => $when,
             'about' => [TextValue::NAME],
-        ]);
+        ], [], [...SharedSlots::WHO_LABEL, 'kind' => 'druh', 'time' => 'kdy', 'end' => 'dokdy', 'about' => 'k čemu']);
     }
 
     protected function rules(): array

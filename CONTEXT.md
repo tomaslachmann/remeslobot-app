@@ -127,9 +127,13 @@ _Avoid_: rejstřík (bez upřesnění), obchodní rejstřík
 ## Lidé
 
 **Člověk**:
-Kdokoli, s kým řemeslník pracovně jedná: osoba i firma. Jeden člověk je jeden záznam a může mít víc rolí najednou.
+Kdokoli, s kým řemeslník pracovně jedná: osoba i firma. Jeden člověk je jeden záznam a může mít víc rolí najednou. Člověk bez jména se v aplikaci ukazuje svým identifikátorem.
 _Kód_: Person
 _Avoid_: kontakt (koliduje s kontakty v telefonu), klient, lead
+
+**Tvary jména**:
+Jak se o člověku mluví: krátké jméno („Horáková“, „SVJ Lipová“), iniciála a pády krátkého jména, které texty potřebují („s Horákovou“). Dodává je model jako data, když člověk dostane jméno, a řemeslník je opraví větou; aplikace ani server nic neskloňují ani neodvozují. Dokud chybí, člověk se ukazuje svým jménem.
+_Kód_: NameForms
 
 **Role**:
 V jakém vztahu je člověk k řemeslníkovi: zákazník, prodejna, kolega, účetní, nebo pomocník.
@@ -301,7 +305,7 @@ _Kód_: PriceListItem
 _Avoid_: uložená položka, produkt
 
 **Jednotka**:
-V čem se měří množství v ceníku, nabídce a na dokladu: m, m², m³, ks, bal., h, den, kg, t, l, paušál, km, kpl nebo role. Seznam je pevný; `bm` se nepoužívá. Když řemeslník řekne jinou jednotku, parťák se zeptá, kterou ze seznamu myslí. Kód jednotky nepřevádí; počítá se jen v jednotce položky. V nákupním seznamu Zápisníku je jednotka volná a na doklad se nepřenáší.
+V čem se měří množství v ceníku, nabídce a na dokladu: m, m², m³, ks, bal., h, den, kg, t, l, paušál, km, kpl nebo role. Seznam je pevný; `bm` se nepoužívá. Když řemeslník řekne jinou jednotku, kterou jde běžně přepočítat, parťák ji přepočte a řekne to; když ji přepočítat nejde, zeptá se, kterou ze seznamu myslí. Kód jednotky nepřevádí; počítá se jen v jednotce položky. V nákupním seznamu Zápisníku je jednotka volná a na doklad se nepřenáší.
 _Kód_: Unit
 _Avoid_: bm, běžný metr
 
@@ -489,7 +493,7 @@ _Kód_: ChangeSentence
 _Avoid_: souhrn, notifikace
 
 **Místnost**:
-Veškerá komunikace s jedním člověkem (typicky zákazníkem, ale bez ohledu na roli) napříč zakázkami a kanály, kde píše on, parťák i řemeslník osobně. Když za zákazníka píše kontaktní osoba, zpráva je v místnosti zákazníka a autorem je ona. Zpráva ze skrytého nebo neplatného čísla jde do místnosti bez člověka: jedné na rozhovor (třeba hovor), jinak vlastní, aby se neztratila a nesmíchala se zprávami jiných neznámých lidí.
+Veškerá komunikace s jedním člověkem (typicky zákazníkem, ale bez ohledu na roli) napříč zakázkami a kanály, kde píše on, parťák i řemeslník osobně. Když za zákazníka píše kontaktní osoba, zpráva je v místnosti zákazníka a autorem je ona. Zpráva ze skrytého nebo neplatného čísla jde do místnosti bez člověka: jedné na rozhovor (třeba hovor), jinak vlastní, aby se neztratila a nesmíchala se zprávami jiných neznámých lidí. Řemeslník ji může přiřadit člověku; zprávy přejdou do jeho místnosti v pořadí času a ID. Další zprávy stejného rozhovoru patří do téže místnosti člověka.
 _Kód_: Room
 _Avoid_: vlákno, chat, thread, konverzace
 
@@ -564,6 +568,11 @@ _Avoid_: krok (bez přívlastku je to záznam deníku)
 V jakém kanálu a za koho tah běží: rozhovor s řemeslníkem, zákazník (výloha, mail, SMS, sdílení), telefon, Hlídač (myslící tah, s podrežimem na pozadí pro poradu a noční konsolidaci paměti), nebo diktát. Určuje, co parťák smí a kolik smí stát, ne jeho povahu.
 _Kód_: AssistantMode
 _Avoid_: kanál (to je cesta zprávy), samostatnost
+
+**Útrata firmy**:
+Kolik firma za den firmy utratila za volání modelu, rozdělené po režimech tahu. Drží jen čísla a id volání dopsaných z fronty, žádný obsah ani odkaz na člověka, takže přežije retenci záznamů volání i výmaz člověka. Volání mimo ceník je v ní odhadem cenou Sonnetu, přerušené volání tím, co se stihlo vyúčtovat.
+_Kód_: CompanySpendDay
+_Avoid_: náklady na tarif, cena volání (ta patří jednomu záznamu)
 
 **Nástroj**:
 Čtecí dotaz nebo doménová akce, kterou parťák smí v tahu zavolat.
@@ -695,6 +704,26 @@ _Kód_: SlotQuestion
 **Stabilizátor**:
 Kód, který po každém okně rozhodne, který slot ztuhne a jestli se ztuhlý slot smí změnit. Text přepisu nečte.
 _Kód_: Stabilizer
+
+**Živost diktátu**:
+Jak dlouho model zpracovává okna diktátu hned, jak přijdou: nejvýš 40 oken a 3 minuty od začátku. Potom se okna jen uloží a blok dokončí finální průchod.
+_Kód_: DictationLimits
+_Avoid_: timeout, limit oken
+
+**Finální průchod**:
+Když řemeslník domluví, model projde celý diktát ještě jednou a doplní nebo opraví blok; po něm vzniknou otázky po domluvení.
+_Kód_: DictationPasses::final
+_Avoid_: dopočet, závěrečné zpracování
+
+**Otevřená oprava**:
+Oprava v diktátu, u které model neví, kterého slotu se týká (jmenuje jich víc). Změny jmenovaných slotů se do bloku nedostanou, zůstanou jako návrh, a sloty do jejího vyřešení neztuhnou. Slot s vlastní platnou opravou v témže průchodu se změní. Slot, který se změnil nebo už návrh drží, z opravy vypadne; když zbylým slotům nezůstane návrh, oprava zaniká. Po domluvení z ní vznikne jedna otázka řemeslníkovi.
+_Kód_: OpenCorrection
+_Avoid_: nejasná oprava, sporná oprava
+
+**Jméno slotu**:
+Jak se na slot ptá parťák řemeslníka („komu“, „k čemu“, „množství“); slot v řádku řekne i řádek („množství u položky vinyl“).
+_Kód_: SentenceSlots::label, SlotNames
+_Avoid_: popisek, label
 
 ## Zápisník
 

@@ -10,6 +10,7 @@ use App\Http\Controllers\Company\CompanyDetailsController;
 use App\Http\Controllers\CompanyController;
 use App\Http\Controllers\Conversation\ConversationController;
 use App\Http\Controllers\DeviceController;
+use App\Http\Controllers\Dictation\DictationController;
 use App\Http\Controllers\HealthController;
 use App\Http\Controllers\LegalDocumentsController;
 use App\Http\Controllers\Me\DocumentViewController;
@@ -70,6 +71,9 @@ Route::middleware('user')->group(function () {
         Route::get('/companies/{company}/proposals', [ProposalController::class, 'index'])->whereUuid('company')->name('companies.proposals.index');
         Route::post('/companies/{company}/proposals/{proposal}/answer', [ProposalController::class, 'answer'])->whereUuid(['company', 'proposal'])
             ->middleware('idempotent')->name('companies.proposals.answer');
+        // Diktát (#268): začátek; okna a konec jsou níž mimo transakci.
+        Route::post('/companies/{company}/dictations', [DictationController::class, 'start'])->whereUuid('company')
+            ->middleware('idempotent')->name('companies.dictations.start');
     });
 });
 
@@ -79,4 +83,12 @@ Route::middleware(['throttle:'.RateLimits::BUSINESS_REGISTER, 'company.without_t
         ->name('companies.business-register.search');
     Route::put('/companies/{company}/details/from-register', [CompanyDetailsController::class, 'fromRegister'])->whereUuid('company')
         ->middleware('idempotent')->name('companies.details.from-register');
+});
+
+// Okna a konec diktátu (#268) čekají na model mimo transakci požadavku; posílá je gateway hlasu (#108).
+Route::middleware('company.without_transaction')->group(function () {
+    Route::post('/companies/{company}/dictations/{dictation}/windows', [DictationController::class, 'window'])->whereUuid(['company', 'dictation'])
+        ->name('companies.dictations.windows');
+    Route::post('/companies/{company}/dictations/{dictation}/finish', [DictationController::class, 'finish'])->whereUuid(['company', 'dictation'])
+        ->name('companies.dictations.finish');
 });

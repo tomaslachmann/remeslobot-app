@@ -12,8 +12,10 @@ use Illuminate\Http\Resources\Json\JsonResource;
 
 /**
  * Místnost pro hlavičku obrazovky (#183): člověk, se kterým se v ní mluví (`null` u místnosti
- * bez člověka, třeba skryté číslo; `name` a `initial` jsou `null`, když ho nikdo nepojmenoval),
- * a zakázky, na které jde historii zúžit, od nejnovější. Iniciálu dává {@see Person::initial()}.
+ * bez člověka, třeba skryté číslo), a zakázky, na které jde historii zúžit, od nejnovější. `name` je
+ * celé jméno, `short_name`, `initial` a `name_forms` (pády krátkého jména) jsou data od modelu (#458):
+ * `null`, dokud je nikdo nedodal, klient pak ukáže `name`; aplikace ani server je neodvozují.
+ * Člověk bez jména se ukáže `identifier` (telefon, e-mail).
  * `channels` jsou kanály, kterými jde zákazníkovi teď napsat („Píšu sám“, #180), `reply_channel`
  * výchozí z nich, nebo `null`.
  *
@@ -29,12 +31,19 @@ final class RoomResource extends JsonResource
         parent::__construct($room);
     }
 
-    /** @return array{id: string, person: array{id: string, name: string|null, initial: string|null}|null, jobs: AnonymousResourceCollection<int, RoomJobResource>, channels: list<string>, reply_channel: string|null} */
+    /** @return array{id: string, person: array{id: string, name: string|null, short_name: string|null, initial: string|null, name_forms: array{genitive: string, dative: string, accusative: string, instrumental: string}|null, identifier: string|null}|null, jobs: AnonymousResourceCollection<int, RoomJobResource>, channels: list<string>, reply_channel: string|null} */
     public function toArray(Request $request): array
     {
         return [
             'id' => $this->resource->id,
-            'person' => $this->person === null ? null : ['id' => $this->person->id, 'name' => $this->person->display_name, 'initial' => $this->person->initial()],
+            'person' => $this->person === null ? null : [
+                'id' => $this->person->id,
+                'name' => $this->person->display_name,
+                'short_name' => $this->person->short_name,
+                'initial' => $this->person->initial,
+                'name_forms' => $this->person->name_forms,
+                'identifier' => $this->person->shownIdentifier(),
+            ],
             'jobs' => RoomJobResource::collection($this->jobs),
             'channels' => $this->offer->channels,
             'reply_channel' => $this->offer->replyChannel,

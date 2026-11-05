@@ -14,6 +14,7 @@ use App\Domain\Rooms\Outbound\CustomerOutbox;
 use App\Domain\Rooms\Outbound\Tradesman\TradesmanMessages;
 use App\Domain\Rooms\Room;
 use App\Domain\Rooms\RoomMessage;
+use App\Domain\Rooms\RoomRedirect;
 use App\Domain\Rooms\RoomTimeline;
 use App\Http\Controllers\Controller;
 use App\Http\Middleware\ActForCompany;
@@ -83,7 +84,7 @@ final class RoomController extends Controller
             throw new NotFoundHttpException;
         }
         $messages = $this->timeline->history($found->id, $jobId, $beforeId, $request->limit());
-        (new Collection($messages))->load('author');
+        (new Collection($messages))->load('author.identifiers');
 
         return new RoomMessagesResource($messages);
     }
@@ -164,7 +165,7 @@ final class RoomController extends Controller
             throw new NotFoundHttpException;
         }
 
-        return Room::query()->findOrFail(strtolower($id));
+        return RoomRedirect::resolve(strtolower($id));
     }
 
     /** @return list<Job> */

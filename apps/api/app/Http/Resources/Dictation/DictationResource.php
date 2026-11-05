@@ -1,0 +1,46 @@
+<?php
+
+namespace App\Http\Resources\Dictation;
+
+use App\Domain\Crystallization\Slots\Slot;
+use App\Domain\Dictation\DictationView;
+use App\Http\OpenApi\Json\JsonObject;
+use Illuminate\Http\Request;
+use Illuminate\Http\Resources\Json\JsonResource;
+
+/**
+ * Stav diktátu po okně nebo po konci. `sentence_kind` je druh věty bloku (`null`, dokud ho model
+ * nepoznal), `rows` jsou `row_id` řádků a `slots` sloty druhu věty, které blok už má (slot, který
+ * tu není, je prázdný): klíč, stav, hodnota (tvar podle
+ * druhu hodnoty, `kind`), u nejasného slotu otázka, u opravy předchozí hodnota a u ztuhlého slotu
+ * `segment_id`, po kterém ztuhl. `live`: další okno zpracuje model hned; po 40 oknech nebo 3
+ * minutách už ne a blok dokončí finální průchod na konci. `last_seq` je poslední přijaté okno,
+ * `outcome` co se stalo s tímto oknem (`null` mimo okno). `questions` jsou otázky po domluvení,
+ * dokud diktát běží, prázdné.
+ *
+ * @property DictationView $resource
+ */
+final class DictationResource extends JsonResource
+{
+    public static $wrap = null;
+
+    /** @return array{id: string, sentence_kind: string|null, rows: list<string>, slots: list<array<string, mixed>>, live: bool, finished: bool, last_seq: int, outcome: string|null, questions: list<array<string, mixed>>} */
+    public function toArray(Request $request): array
+    {
+        $view = $this->resource;
+
+        return [
+            'id' => $view->id,
+            'sentence_kind' => $view->sentenceKind,
+            'rows' => $view->rows,
+            /** @var list<array{slot: string, state: 'empty'|'candidate'|'frozen'|'unclear'|'locked', value: JsonObject|null, question: array{slot: string, question: string, options: list<JsonObject>}|null, previous_value: JsonObject|null, frozen_after: string|null}> */
+            'slots' => array_map(fn (Slot $slot) => $slot->toArray(), $view->slots),
+            'live' => $view->live,
+            'finished' => $view->finished,
+            'last_seq' => $view->lastSeq,
+            'outcome' => $view->outcome?->value,
+            /** @var list<array{slots: list<string>, question: string, options: list<JsonObject>, correction: array{segment_id: string, from: int, to: int}|null}> */
+            'questions' => $view->questions,
+        ];
+    }
+}

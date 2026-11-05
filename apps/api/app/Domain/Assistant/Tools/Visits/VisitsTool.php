@@ -9,6 +9,7 @@ use App\Domain\Appointments\Calendar\WorkerSchedule;
 use App\Domain\Assistant\AssistantMode;
 use App\Domain\Assistant\AssistantTurn;
 use App\Domain\Assistant\Tools\Deferral;
+use App\Domain\Assistant\Tools\PersonTargets;
 use App\Domain\Assistant\Tools\SourcedResult;
 use App\Domain\Assistant\Tools\ToolOutcome;
 use App\Domain\Assistant\Tools\ToolRun;
@@ -16,11 +17,9 @@ use App\Domain\Assistant\Tools\TradesmanCalendar;
 use App\Domain\Assistant\Tools\TurnTool;
 use App\Domain\Conversation\Blocks\Block;
 use App\Domain\Conversation\Blocks\Visits\VisitsBlock;
-use App\Domain\People\Person;
 use App\Domain\People\PersonSearch;
 use App\Support\Tenancy\CompanyContext;
 use Carbon\CarbonImmutable;
-use Illuminate\Support\Str;
 
 /**
  * Čtecí nástroj `visits(name, person_id)` (#219, „Kdy jsem byl u Malého?“): domluvené termíny
@@ -76,13 +75,13 @@ final readonly class VisitsTool implements Free, TurnTool
     public function run(ToolCall $call, ToolRun $run): ToolOutcome
     {
         return CompanyContext::run($run->turn->companyId, function () use ($call, $run): ToolOutcome {
-            $people = $this->people($call);
+            $people = PersonTargets::of($call, self::LIMIT);
 
             if ($people === []) {
                 return new ToolOutcome('Nikoho takového mezi lidmi firmy nemáš. Zeptej se řemeslníka, jak se zákazník jmenuje.');
             }
             if (count($people) > 1) {
-                return SourcedResult::of(self::NAME, ['candidates' => array_map(fn (Person $person) => ['person_id' => $person->id, 'name' => $person->display_name], $people)]);
+                return PersonTargets::candidates(self::NAME, $people);
             }
             $timezone = TradesmanCalendar::timezone($run);
             $slots = [
@@ -92,19 +91,5 @@ final readonly class VisitsTool implements Free, TurnTool
 
             return SourcedResult::of(self::NAME, $slots, new Block(VisitsBlock::NAME, $slots));
         });
-    }
-
-    /** @return list<Person> zákazník podle `person_id`, jinak lidé podle jména */
-    private function people(ToolCall $call): array
-    {
-        $id = $call->input['person_id'] ?? null;
-
-        if (is_string($id) && $id !== '') {
-            $person = Str::isUuid($id) ? Person::query()->find($id) : null;
-
-            return $person === null ? [] : [$person];
-        }
-
-        return app(PersonSearch::class)->byName(is_string($call->input['name'] ?? null) ? $call->input['name'] : '', self::LIMIT);
     }
 }

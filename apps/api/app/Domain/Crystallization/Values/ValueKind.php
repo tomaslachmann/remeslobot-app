@@ -40,4 +40,20 @@ interface ValueKind extends Named
 
     /** Smí hodnota do každého slotu bez ohledu na to, co slot bere (smazání)? */
     public function fitsEverySlot(): bool;
+
+    /**
+     * Id z kontextu firmy, na které hodnota odkazuje (člověk, položka ceníku); `null`, když
+     * hodnota na kontext neodkazuje. Okno diktátu podle něj zahodí odkaz, který modelu neposlalo.
+     *
+     * @param  array<string, mixed>  $data  objekt hodnoty včetně `kind`
+     */
+    public function reference(array $data): ?string;
+
+    /**
+     * Jak řemeslník řekl to, čím hodnota pojmenuje řádek bloku (položka); `null`, když řádek
+     * nepojmenuje nebo jméno není. Otázka podle něj rozliší dva řádky.
+     *
+     * @param  array<string, mixed>  $data  objekt hodnoty včetně `kind`
+     */
+    public function rowName(array $data): ?string;
 }

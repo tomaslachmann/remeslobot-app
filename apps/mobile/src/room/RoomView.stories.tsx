@@ -14,7 +14,14 @@ const [floor, bathroom] = ['job-floor', 'job-bathroom'];
 
 const room: Room = {
   id: 'room-1',
-  person: { id: horakova, name: 'Jana Horáková', initial: 'H' },
+  person: {
+    id: horakova,
+    name: 'Jana Horáková',
+    short_name: 'Horáková',
+    initial: 'H',
+    name_forms: { genitive: 'Horákové', dative: 'Horákové', accusative: 'Horákovou', instrumental: 'Horákovou' },
+    identifier: '+420 777 123 456',
+  },
   jobs: [
     { id: floor, title: 'Podlaha 2026' },
     { id: bathroom, title: 'Koupelna 2024' },
@@ -32,8 +39,8 @@ function at(daysAgo: number, hour: number, minute: number): string {
   return day.toISOString();
 }
 
-const customer = { author_person_id: horakova, author_name: 'Jana Horáková', status: null, undo_until: null };
-const nobody = { author_person_id: null, author_name: null, status: 'sent', undo_until: null } as const;
+const customer = { author_person_id: horakova, author_name: 'Jana Horáková', author_short_name: 'Horáková', author_identifier: '+420 777 123 456', status: null, undo_until: null };
+const nobody = { author_person_id: null, author_name: null, author_short_name: null, author_identifier: null, status: 'sent', undo_until: null } as const;
 
 const messages: readonly RoomMessage[] = [
   { id: 'm1', author_kind: 'customer', ...customer, channel: 'storefront', body: 'Dobrý den, šedý vinyl by šel i do chodby?', job_id: floor, created_at: at(1, 9, 38) },
@@ -59,8 +66,14 @@ const fullPage: readonly RoomMessage[] = Array.from({ length: 50 }, (_, index) =
   return { id: `p${index + 1}`, ...sender, channel: 'sms', body: `Zpráva ${index + 1} z 50`, job_id: floor, created_at: at(Math.floor((49 - index) / 8), 8 + (index % 8), index) };
 });
 
-const memory = (shown: readonly RoomMessage[]): RoomSource => ({
-  room: async () => room,
+/** Místnost po hovoru ze skrytého čísla: bez člověka. */
+const hiddenRoom: Room = { ...room, person: null, jobs: [], channels: [], reply_channel: null };
+
+/** Člověk, který nemá jméno ani identifikátor, třeba po výmazu. */
+const namelessRoom: Room = { ...hiddenRoom, person: { id: horakova, name: null, short_name: null, initial: null, name_forms: null, identifier: null } };
+
+const memory = (shown: readonly RoomMessage[], shownRoom: Room = room): RoomSource => ({
+  room: async () => shownRoom,
   messages: async ({ jobId }) => shown.filter((message) => jobId === null || message.job_id === jobId),
 });
 
@@ -100,6 +113,18 @@ export const PlnaStranka: Story = { name: 'Plná stránka', args: { source: memo
 
 /** Místnost, ve které se ještě nic nenapsalo. */
 export const Prazdna: Story = { name: 'Prázdná', args: { source: memory([]) } };
+
+/** Hovor ze skrytého čísla: volající zprávy nevidí a člověk v místnosti není. */
+export const SkryteCislo: Story = {
+  name: 'Skryté číslo',
+  args: { source: memory([{ id: 'h1', author_kind: 'customer', ...nobody, status: null, channel: 'phone', body: 'Vzkaz: ozvěte se.', job_id: null, created_at: at(0, 10, 5) }], hiddenRoom) },
+};
+
+/** Člověk bez jména i identifikátoru. */
+export const BezJmena: Story = {
+  name: 'Bez jména',
+  args: { source: memory([{ id: 'n1', author_kind: 'customer', ...nobody, author_person_id: horakova, status: null, channel: 'sms', body: 'Dobrý den.', job_id: null, created_at: at(0, 10, 5) }], namelessRoom) },
+};
 
 /** Bez signálu (27d): historie nepřišla, proužek a „Zkusit znovu“. */
 export const BezSignalu: Story = { name: 'Bez signálu', args: { source: offline } };

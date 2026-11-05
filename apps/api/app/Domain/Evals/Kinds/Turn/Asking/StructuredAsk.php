@@ -10,8 +10,6 @@ use App\Domain\Ai\Thinking;
 use App\Domain\Evals\Kinds\Turn\World\TurnWorld;
 use App\Support\Tenancy\CompanyContext;
 use Illuminate\Contracts\Container\Container;
-use JsonException;
-use RuntimeException;
 
 /**
  * Otázka na model přes port s odpovědí podle schématu: simulovaný zákazník i soudce. Data jdou
@@ -48,19 +46,7 @@ final readonly class StructuredAsk
     public function answer(TurnWorld $world, Model $model, Prompt $prompt): array
     {
         $reply = CompanyContext::actingFor($world->companyId, fn () => $model->reply($prompt));
-        $schema = $prompt->outputSchema->name ?? 'modelu';
 
-        try {
-            $answer = json_decode($reply->text(), true, flags: JSON_THROW_ON_ERROR);
-        } catch (JsonException $e) {
-            throw new RuntimeException("Odpověď {$schema} není JSON.", previous: $e);
-        }
-
-        if (! is_array($answer) || array_is_list($answer)) {
-            throw new RuntimeException("Odpověď {$schema} není objekt.");
-        }
-
-        /** @var array<string, mixed> $answer */
-        return $answer;
+        return $reply->outputObject();
     }
 }

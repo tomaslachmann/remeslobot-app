@@ -29,9 +29,10 @@ use Tests\Support\Risk\RiskTool;
 
 /**
  * Strop volání nástrojů podle režimu (návrh §1.3); režim, který tu není, je chyba. V produkci je
- * dnes registrovaný jen `customer`: `phone` a `tradesman` test ověří, až se jejich režim zaregistruje.
+ * dnes registrovaný `customer` a `dictation` (bez nástrojů, #268): `phone` a `tradesman` test ověří,
+ * až se jejich režim zaregistruje.
  */
-const MODE_CALL_LIMITS = ['customer' => 5, 'phone' => 5, 'tradesman' => 8];
+const MODE_CALL_LIMITS = ['customer' => 5, 'phone' => 5, 'tradesman' => 8, 'dictation' => 0];
 
 /** Režimy zákazníka: jeden nástroj na odpověď modelu (návrh §1.3). */
 const CUSTOMER_MODES = ['customer', 'phone'];
@@ -57,7 +58,7 @@ it('strop volání a paralelní volání registrovaných režimů: zákazník 5 
  * (#226, #284/#261, #48).
  */
 const MODE_TOOLS = [
-    'tradesman' => ['ask_tradesman', 'day_schedule', 'free_time', 'month_schedule', 'visits', 'week_schedule'],
+    'tradesman' => ['ask_tradesman', 'day_schedule', 'free_time', 'month_schedule', 'name_person', 'visits', 'week_schedule'],
     'customer' => ['ask_tradesman', 'hold_appointment', 'job_status', 'note_from_customer', 'open_jobs'],
     'phone' => ['ask_tradesman', 'hold_appointment', 'job_status', 'note_from_customer', 'open_jobs'],
     'watcher' => ['ask_tradesman'],

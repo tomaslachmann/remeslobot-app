@@ -24,7 +24,7 @@ final readonly class WorkerSchedule
      * Části termínů člena, které zasahují do `$range` a drží čas (čekající i domluvené), v pořadí
      * začátku.
      *
-     * @return list<array{appointment_id: string, start: string, end: string, kind: string, state: string, customer: string|null, job: string}>
+     * @return list<array{appointment_id: string, start: string, end: string, kind: string, state: string, customer: string|null, customer_short: string|null, job: string}>
      */
     public function between(string $workerUserId, TimeRange $range, Timezone $timezone): array
     {
@@ -38,7 +38,7 @@ final readonly class WorkerSchedule
      * Domluvené části termínů člena u zákazníka `$personId`, které skončily před `$before`, od
      * nejnovější; nejvýš `$limit`.
      *
-     * @return list<array{appointment_id: string, start: string, end: string, kind: string, state: string, customer: string|null, job: string}>
+     * @return list<array{appointment_id: string, start: string, end: string, kind: string, state: string, customer: string|null, customer_short: string|null, job: string}>
      */
     public function visits(string $workerUserId, string $personId, CarbonImmutable $before, Timezone $timezone, int $limit): array
     {
@@ -66,13 +66,13 @@ final readonly class WorkerSchedule
             ->join('jobs as j', 'j.id', '=', 'a.job_id')
             ->leftJoin('persons as p', 'p.id', '=', 'j.customer_person_id')
             ->whereIn('a.id', $ids)
-            ->get(['a.id', 'a.kind', 'a.state', 'j.title', 'p.display_name'])
+            ->get(['a.id', 'a.kind', 'a.state', 'j.title', 'p.display_name', 'p.short_name'])
             ->keyBy('id')->all();
     }
 
     /**
      * @param  array<string, \stdClass>  $details
-     * @return array{appointment_id: string, start: string, end: string, kind: string, state: string, customer: string|null, job: string}
+     * @return array{appointment_id: string, start: string, end: string, kind: string, state: string, customer: string|null, customer_short: string|null, job: string}
      */
     private static function part(string $id, TimeRange $during, array $details, Timezone $timezone): array
     {
@@ -87,6 +87,7 @@ final readonly class WorkerSchedule
             'kind' => $text($row->kind ?? null),
             'state' => $text($row->state ?? null),
             'customer' => is_string($row->display_name ?? null) ? $row->display_name : null,
+            'customer_short' => is_string($row->short_name ?? null) ? $row->short_name : null,
             'job' => $text($row->title ?? null),
         ];
     }

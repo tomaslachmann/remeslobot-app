@@ -6,6 +6,7 @@ use App\Domain\Ai\ToolCall;
 use App\Domain\Appointments\Calendar\WorkerSchedule;
 use App\Domain\Company\Company;
 use App\Domain\Conversation\Blocks\Block;
+use App\Domain\Conversation\Blocks\ScheduleSlots;
 use App\Support\Tenancy\CompanyContext;
 use App\Support\Time\LocalDate;
 use App\Support\Time\Timezone;
@@ -60,8 +61,7 @@ final class TradesmanCalendar
     {
         $timezone = self::timezone($run);
         $parts = CompanyContext::run($run->turn->companyId, fn () => app(WorkerSchedule::class)->between(self::worker($run), $timezone->days($from, $to), $timezone));
-        $slots = [...$slots, 'appointments' => $parts];
 
-        return SourcedResult::of($source, $slots, new Block($blockType, $slots));
+        return SourcedResult::of($source, [...$slots, 'appointments' => ScheduleSlots::forModel($parts)], new Block($blockType, [...$slots, 'appointments' => ScheduleSlots::forBlock($parts)]));
     }
 }

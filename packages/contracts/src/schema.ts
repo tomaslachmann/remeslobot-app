@@ -554,6 +554,41 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/companies/{company}/rooms/{room}/assignment/people": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Lidé firmy pro přiřazení místnosti; stránky v pořadí ID */
+        get: operations["companies.rooms.assignment.people"];
+        put?: never;
+        /** Založí člověka pro přiřazení. Opakování se stejným klíčem vrací původní ID */
+        post: operations["companies.rooms.assignment.people.create"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/companies/{company}/rooms/{room}/assignment": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Přiřadí anonymní místnost a vrátí počet zpráv a zprávy bez přímé doručené odpovědi */
+        post: operations["companies.rooms.assignment"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/auth/{method}": {
         parameters: {
             query?: never;
@@ -981,6 +1016,18 @@ export interface components {
             /** @description Jen u 429: za kolik sekund to zkusit znovu (stejně jako hlavička `Retry-After`). U 409 a 422 chybí nebo je `null`. */
             retry_after?: number | null;
         };
+        /** RoomAssignmentRequest */
+        RoomAssignmentRequest: {
+            /** Format: uuid */
+            person_id: string;
+        };
+        /** RoomAssignmentResource */
+        RoomAssignmentResource: {
+            room_id: string;
+            person_id: string;
+            moved_count: number;
+            unanswered_messages: components["schemas"]["RoomMessageResource"][];
+        };
         /** RoomJobResource */
         RoomJobResource: {
             id: string;
@@ -1006,6 +1053,10 @@ export interface components {
         /** RoomMessagesResource */
         RoomMessagesResource: {
             messages: components["schemas"]["RoomMessageResource"][];
+        };
+        /** RoomPersonRequest */
+        RoomPersonRequest: {
+            name: string;
         };
         /** RoomResource */
         RoomResource: {
@@ -2127,6 +2178,123 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["RoomMessageResource"];
+                };
+            };
+            401: components["responses"]["AuthenticationException"];
+            404: components["responses"]["NotFoundHttpException"];
+            /** @description Neplatný vstup (`errors`) nebo odmítnutí s kódem (`code`). */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ValidationError"] | components["schemas"]["Rejection"];
+                };
+            };
+        };
+    };
+    "companies.rooms.assignment.people": {
+        parameters: {
+            query?: {
+                after?: string;
+            };
+            header?: never;
+            path: {
+                company: string;
+                room: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        people: {
+                            id: string;
+                            name: string | null;
+                            identifier: string | null;
+                        }[];
+                        next_after: string | null;
+                    };
+                };
+            };
+            401: components["responses"]["AuthenticationException"];
+            404: components["responses"]["NotFoundHttpException"];
+            422: components["responses"]["ValidationException"];
+        };
+    };
+    "companies.rooms.assignment.people.create": {
+        parameters: {
+            query?: never;
+            header: {
+                /** @description UUIDv7 z telefonu, stejný pro každé opakování téže akce. Opakovaný požadavek se stejným klíčem akci neprovede znovu a vrátí původní výsledek. */
+                "Idempotency-Key": string;
+            };
+            path: {
+                company: string;
+                room: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["RoomPersonRequest"];
+            };
+        };
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        person_id: string;
+                    };
+                };
+            };
+            401: components["responses"]["AuthenticationException"];
+            404: components["responses"]["NotFoundHttpException"];
+            /** @description Neplatný vstup (`errors`) nebo odmítnutí s kódem (`code`). */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ValidationError"] | components["schemas"]["Rejection"];
+                };
+            };
+        };
+    };
+    "companies.rooms.assignment": {
+        parameters: {
+            query?: never;
+            header: {
+                /** @description UUIDv7 z telefonu, stejný pro každé opakování téže akce. Opakovaný požadavek se stejným klíčem akci neprovede znovu a vrátí původní výsledek. */
+                "Idempotency-Key": string;
+            };
+            path: {
+                company: string;
+                room: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["RoomAssignmentRequest"];
+            };
+        };
+        responses: {
+            /** @description `RoomAssignmentResource` */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["RoomAssignmentResource"];
                 };
             };
             401: components["responses"]["AuthenticationException"];

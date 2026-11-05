@@ -39,7 +39,7 @@ Když se kterýkoli řetězec zpozdí o víc než dva týdny, datum pilotu drž�
 
 ## Jedna pravda: GitHub Project, ne Milestones
 
-Fáze jsou jen v GitHub Projectu č. 2: pole `Fáze` (výběr, 19 hodnot s datem v názvu), `Deadline` (datum) a `Stav` (Čeká, V práci, Na zakladateli, Hotovo; přejmenované vestavěné `Status`, ať nejsou dvě). GitHub Milestones se pro fáze nepoužívají: ticket může mít jen jeden milník a ten už nese „Po pilotu“; dvě pole s termínem by byla dvě pravdy a ruční přesun ticketu mezi fázemi by se musel dělat dvakrát. Existující projekt „@tomaslachmann's untitled project“ zůstává nedotčený.
+Fáze jsou jen v GitHub Projectu č. 2: pole `Fáze` (výběr, 19 hodnot s datem v názvu), `Deadline` (datum) a stav (vestavěné pole `Status` s hodnotami Čeká, V práci, Na zakladateli, Hotovo; API ho přejmenovat na `Stav` neumí a druhé pole stavu by bylo dvojí pravda). Projekt má zapnutou automatiku „přidat dílčí tickety“: nový sub-issue přibude sám, ale bez fáze; fázi mu doplní ten, kdo ho zakládá. GitHub Milestones se pro fáze nepoužívají: ticket může mít jen jeden milník a ten už nese „Po pilotu“; dvě pole s termínem by byla dvě pravdy a ruční přesun ticketu mezi fázemi by se musel dělat dvakrát. Existující projekt „@tomaslachmann's untitled project“ zůstává nedotčený.
 
 ## Rozpočet na model
 

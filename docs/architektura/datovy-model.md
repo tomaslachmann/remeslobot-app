@@ -268,7 +268,7 @@ erDiagram
 
 | Tabulka | Klíčové sloupce | Invarianty |
 |---|---|---|
-| `price_list_items` [A] | `name`, `unit` (seznam určí #123; bez `bm`), `unit_price`, `price_basis` (`net`, `gross`), `vat_code`, `state` (`confirmed`, `unconfirmed`), `origin`, `use_count` | parťák zákazníkovi říká jen `confirmed` |
+| `price_list_items` [A] | `name`, `unit` (pevný seznam #123; bez `bm`), `unit_price`, `price_basis` (`net`, `gross`), `vat_code`, `state` (`confirmed`, `unconfirmed`), `origin`, `use_count` | parťák zákazníkovi říká jen `confirmed` |
 | `vat_rates` | `code`, `rate_bp`, `valid_during daterange` | sdílená data; sazba se vybírá podle DUZP |
 | `quotes` [A] | `job_id`, `state` (`draft`, `sent`, `accepted`, `declined`, `expired`) | vícepráce = další `quotes` u zakázky |
 | `quote_revisions` | `revision_no`, `price_basis`, `totals jsonb`, `valid_until`, `sent_at` | neměnná po odeslání; zákazník vidí poslední |
@@ -284,13 +284,17 @@ erDiagram
 | `receipts` [A] | `file_id`, `vendor_person_id`, `total`, `lines jsonb`, `job_id`, `treatment` (`rebill`, `cost`), `month` | účtenka není doklad řemeslníka |
 | `handover_protocols` [A] | `job_id`, `work_summary`, `reservations`, `signature_file_id`, `signed_at`, `pdf_file_id` | podpis = zakázka dokončená |
 
+Jednotky ceníku, nabídky a dokladů jsou pevný výčet `Unit` (#123): m, m², m³, ks, bal., h, den, kg, t, l, paušál, km, kpl a role. Kód jednotky nepřevádí; počítá se jen v jednotce položky; neznámou řečenou jednotku parťák vyjasní otázkou. Nákupní seznam v Zápisníku má vlastní volnou jednotku.
+
+Exportní mapování (hodnota → značka → kód): `metre` → m → MTR; `square_metre` → m² → MTK; `cubic_metre` → m³ → MTQ; `piece` → ks → H87; `package` → bal. → XPK; `hour` → h → HUR; `day` → den → DAY; `kilogram` → kg → KGM; `tonne` → t → TNE; `litre` → l → LTR; `lump_sum` → paušál → LS; `kilometre` → km → KMT; `set` → kpl → SET; `roll` → role → XRO. Kódy vycházejí z [UN/ECE Rec 20](https://unece.org/trade/documents/2021/06/uncefact-rec20-0); XPK a XRO jsou kódy Rec 21 PK a RO s předponou X podle [číselníku Peppol](https://docs.peppol.eu/poacc/billing/3.0/2022-Q4/syntax/ubl-invoice/cac-InvoiceLine/cac-Price/cbc-BaseQuantity/unitCode/). [ISDOC 6.0.2](https://isdoc.cz/6.0.2/doc/isdoc.pdf) má `InvoicedQuantity/@unitCode` jako volitelný řetězec; uvedené kódy volíme pro interoperabilitu, ISDOC je tím nepředepisuje.
+
 ---
 
 ## 8. Zápisník a log událostí
 
 | Tabulka | Klíčové sloupce | Invarianty |
 |---|---|---|
-| `notebook_items` [A] | `type` (`shopping`, `task`, `reminder`), `text`, `quantity`, `unit`, `job_id`, `due_at`, `recurrence` (RRULE), `context_hint` (`in_car`, `near_shop`), `origin`, `origin_ref`, `done_at` | připomínka má `due_at`; úkol ne; nákup může vzniknout z výměry |
+| `notebook_items` [A] | `type` (`shopping`, `task`, `reminder`), `text`, `quantity`, `unit` (pro nákup volná), `job_id`, `due_at`, `recurrence` (RRULE), `context_hint` (`in_car`, `near_shop`), `origin`, `origin_ref`, `done_at` | připomínka má `due_at`; úkol ne; nákup může vzniknout z výměry |
 | `domain_events` | `id`, `company_id`, `seq bigint identity`, `tx_id xid8`, `occurred_at`, `local_date`, `type`, `schema_version`, `aggregate_type`, `aggregate_id`, `actor_kind`, `actor_id`, `causation_id` (→ `action_invocations`), `correlation_id`, typované vazby `job_id`, `person_id`, `document_id`, `payload jsonb` | append-only (REVOKE UPDATE/DELETE); payload bez osobních údajů; `tx_id`, čas a den doplní databáze; konzumenti čtou v pořadí `(tx_id, seq)` pod `pg_snapshot_xmin` (ADR 0038, #11); `correlation_id` a typované vazby přidají tickety, které je zavedou |
 | `event_consumers` | `name`, `last_tx_id`, `last_seq`, `failed_seq`, `failures`, `retry_at` | globální kurzor na konzumenta; po prvním selhání odloží příslušnou firmu a pokračuje (#128) |
 | `event_consumer_blocks` | `company_id`, `consumer`, `last_tx_id`, `last_seq`, `failed_seq`, `failures`, `retry_at`, `status`, `internal_error` | odložený firemní kurzor; události firmy se doženou v pořadí a transakčně s účinkem, přehled neobsahuje payload |

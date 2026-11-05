@@ -6,6 +6,7 @@ use App\Domain\Ai\Text;
 use App\Domain\Company\Persona\AssistantPersonas;
 use App\Domain\Evals\Cases\CaseLoader;
 use App\Domain\Evals\Kinds\ChangeSentence\ChangeSentenceKind;
+use App\Domain\Evals\Kinds\ChangeSentence\SentenceFacts;
 use App\Domain\Evals\Kinds\Turn\Outcome\ChangeSentence\SentenceJudge;
 use App\Domain\Rooms\Outbound\OutboundMessages;
 use App\Domain\Rooms\Outbound\OutboundQueue;
@@ -112,6 +113,15 @@ it('kontroly kódem: počet jmen, zmínka a počet čekajících', function (str
     'bez zmínky' => ['Od 27. 10.: Novákové.', ['config: kód: věta neříká, že na řemeslníka čeká 2 věcí']],
     'datum a čas nejsou počet' => ['Od 27. 10.: Novákové. Pro tebe: 2 věci, přijedeš 8. 11. v 9:00.', []],
     'počet neřekne' => ['Od 27. 10.: Novákové. Pro tebe otázka: který Novák?', []],
+]);
+
+it('„nic nečeká“ není zmínka o čekajících věcech', function (string $sentence, int $waiting, array $failures) {
+    expect(SentenceFacts::of($sentence, [])->failures($waiting))->toBe($failures);
+})->with([
+    'pravda, nic nečeká' => ['Mezitím: nic nového. Pro tebe nic nečeká.', 0, []],
+    'jiný pořádek slov' => ['Mezitím nic nového a nic na tebe nečeká.', 0, []],
+    'něco čeká a věta to popře' => ['Mezitím: nic nového. Pro tebe nic nečeká.', 2, ['kód: věta neříká, že na řemeslníka čeká 2 věcí']],
+    '„nic“ jinde ve větě nic nepopírá' => ['Mezitím nic nového. Pro tebe: 2 věci.', 0, ['kód: věta říká, že něco čeká, a nic nečeká', 'kód: věta říká 2 čekajících věcí, čeká jich 0']],
 ]);
 
 it('verdikt soudce jde do výsledku po tvrzeních a chybějící verdikt neprojde', function () {

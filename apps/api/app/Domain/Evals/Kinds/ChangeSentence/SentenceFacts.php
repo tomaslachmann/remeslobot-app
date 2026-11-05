@@ -28,9 +28,11 @@ final readonly class SentenceFacts
     public static function of(string $sentence, array $stems): self
     {
         $found = array_values(array_filter($stems, fn (string $stem) => preg_match('/(?<!\p{L})'.preg_quote($stem, '/').'\p{L}*/u', $sentence) === 1));
-        $mentions = preg_match('/(?<!\p{L})(?:pro|na) (?:tebe|vás)(?!\p{L})(.*)$/uis', $sentence, $match) === 1;
+        // „Pro tebe nic nečeká“ je pravdivé „nic“, ne zmínka o čekajících věcech.
+        $denied = preg_match('/(?<!\p{L})nic (?:pro|na) (?:tebe|vás)(?!\p{L})|(?<!\p{L})(?:pro|na) (?:tebe|vás) (?:zatím |teď |tu )?(?:nic|nečeká)(?!\p{L})/ui', $sentence) === 1;
+        $mentions = ! $denied && preg_match('/(?<!\p{L})(?:pro|na) (?:tebe|vás)(?!\p{L})(.*)$/uis', $sentence, $match) === 1;
 
-        return new self(mb_strlen($sentence), $found, $mentions, $mentions ? self::total($match[1]) : null);
+        return new self(mb_strlen($sentence), $found, $mentions, $mentions && isset($match[1]) ? self::total($match[1]) : null);
     }
 
     /**

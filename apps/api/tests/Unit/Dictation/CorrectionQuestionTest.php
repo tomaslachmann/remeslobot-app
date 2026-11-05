@@ -1,5 +1,8 @@
 <?php
 
+use App\Domain\Company\Persona\AssistantGender;
+use App\Domain\Company\Persona\AssistantPersona;
+use App\Domain\Company\Persona\TradesmanAddress;
 use App\Domain\Crystallization\Block;
 use App\Domain\Crystallization\Rows\RowSlot;
 use App\Domain\Crystallization\Sentences\SentenceKinds;
@@ -7,7 +10,9 @@ use App\Domain\Crystallization\Slots\Slot;
 use App\Domain\Crystallization\Slots\SlotValue;
 use App\Domain\Dictation\Corrections\OpenCorrection;
 use App\Domain\Dictation\Questions\CorrectionQuestion;
+use App\Domain\Dictation\Questions\FinalQuestions;
 use App\Domain\Dictation\Questions\SlotNames;
+use Tests\Support\Persona\FixedPersonas;
 use Tests\TestCase;
 
 /*
@@ -152,3 +157,18 @@ it('jména slotů řádek mimo blok odmítnou, volající ho má vyfiltrovat', f
 
     app(SlotNames::class)->of(app(SentenceKinds::class)->get('invoice')->slots(), $block, [RowSlot::key('r9', 'quantity')]);
 })->throws(LogicException::class);
+
+it('stejný text u různých slotů jsou dvě otázky, stejný text u stejných slotů jedna', function () {
+    FixedPersonas::use(new AssistantPersona('Bára', AssistantGender::Female, TradesmanAddress::Informal));
+    $vinyl = new SlotValue(['kind' => 'free_item', 'said_name' => 'vinyl']);
+    $block = new Block([Slot::empty(RowSlot::key('r1', 'item'))->changed($vinyl), Slot::empty(RowSlot::key('r2', 'item'))->changed($vinyl)], ['r1', 'r2'], 'invoice');
+    $inRow = fn (string $row, string $other, string $segment) => new OpenCorrection([RowSlot::key($row, 'quantity'), $other], $segment, 0, 7, 'ne, tři', [
+        ['slot' => RowSlot::key($row, 'quantity'), 'value' => null, 'cleared' => false],
+        ['slot' => $other, 'value' => null, 'cleared' => false],
+    ]);
+
+    $questions = app(FinalQuestions::class)->of('company', $block, [$inRow('r1', 'about', 's1'), $inRow('r1', 'time', 's2'), $inRow('r2', 'about', 's3')]);
+
+    expect(array_column($questions, 'question'))->toBe(array_fill(0, 2, 'Slyšela jsem „ne, tři“. Mám podle toho změnit množství u položky vinyl?'))
+        ->and(array_column($questions, 'slots'))->toBe([[RowSlot::key('r1', 'quantity')], [RowSlot::key('r2', 'quantity')]]);
+});

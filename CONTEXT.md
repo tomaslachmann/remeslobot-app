@@ -702,7 +702,7 @@ _Kód_: DictationPasses::final
 _Avoid_: dopočet, závěrečné zpracování
 
 **Otevřená oprava**:
-Oprava v diktátu, u které model neví, kterého slotu se týká (jmenuje jich víc). Změny jmenovaných slotů se do bloku nedostanou, zůstanou jako návrh, a sloty do jejího vyřešení neztuhnou. Slot s vlastní platnou opravou v témže průchodu se změní. Slot, který se změnil nebo už návrh drží, z opravy vypadne; když zbylým slotům nezůstane návrh, oprava zaniká. Po domluvení z ní vznikne jedna otázka řemeslníkovi; pozdější platná oprava jednoho ze jmenovaných slotů nad týmž úsekem ji zruší.
+Oprava v diktátu, u které model neví, kterého slotu se týká (jmenuje jich víc). Změny jmenovaných slotů se do bloku nedostanou, zůstanou jako návrh, a sloty do jejího vyřešení neztuhnou. Slot s vlastní platnou opravou v témže průchodu se změní. Slot, který se změnil nebo už návrh drží, z opravy vypadne; když zbylým slotům nezůstane návrh, oprava zaniká. Po domluvení z ní vznikne jedna otázka řemeslníkovi.
 _Kód_: OpenCorrection
 _Avoid_: nejasná oprava, sporná oprava
 

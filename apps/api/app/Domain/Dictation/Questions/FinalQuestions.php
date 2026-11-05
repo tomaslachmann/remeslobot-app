@@ -13,7 +13,8 @@ use App\Domain\Dictation\Corrections\OpenCorrection;
  * ({@see Block::questions()}) a jedna na každou otevřenou opravu se dvěma a více sloty
  * ({@see OpenCorrection}). Sloty dřívějšího druhu věty se nepočítají. Otázka je
  * `{slots, question, options, correction}`: u slotu jeho klíč, text a možnosti z otázky slotu
- * a `correction` `null`, u opravy podle {@see CorrectionQuestion}.
+ * a `correction` `null`, u opravy podle {@see CorrectionQuestion}. Otázka se stejnými sloty a textem
+ * se položí jednou, řemeslník by na ni odpovídal dvakrát totéž.
  */
 final readonly class FinalQuestions
 {
@@ -39,7 +40,26 @@ final readonly class FinalQuestions
 
         $asked = array_map(fn (OpenCorrection $correction) => $this->correction->of($heard, $correction, $slots, $block), $corrections);
 
-        return [...$questions, ...array_values(array_filter($asked))];
+        return self::distinct([...$questions, ...array_values(array_filter($asked))]);
+    }
+
+    /**
+     * První z otázek se stejnými `slots` a `question`.
+     *
+     * @template T of array{slots: list<string>, question: string}
+     *
+     * @param  list<T>  $questions
+     * @return list<T>
+     */
+    private static function distinct(array $questions): array
+    {
+        $distinct = [];
+
+        foreach ($questions as $question) {
+            $distinct[json_encode([$question['slots'], $question['question']], JSON_THROW_ON_ERROR)] ??= $question;
+        }
+
+        return array_values($distinct);
     }
 
     /**

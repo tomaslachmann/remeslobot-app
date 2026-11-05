@@ -3,30 +3,26 @@
 namespace App\Domain\Dictation\Corrections;
 
 use App\Domain\Crystallization\Block;
-use App\Domain\Crystallization\Delta\SlotCorrection;
 
 /**
- * Otevřené opravy diktátu po dalším průchodu (rozhodnutí manažera k PR #466): oprava, kterou
- * pozdější okno nebo finální průchod platně vyřešily (ověřená oprava jednoho ze jmenovaných slotů
- * nad týmž úsekem), zaniká; oprava téhož úseku z pozdějšího průchodu nahradí dřívější, takže
- * finální průchod, který vidí celý diktát, rozhoduje, a návrh, který nová nemá, zůstane z dřívější.
- * Oprava bez citace se stejnými sloty je tatáž oprava a platná s citací má přednost. Slot, který se
- * změnil nebo už návrh drží, z opravy vypadne ({@see OpenCorrection::after()}). Jedna oprava je jedna
- * otázka.
+ * Otevřené opravy diktátu po dalším průchodu (rozhodnutí manažera k PR #466): oprava téhož úseku
+ * z pozdějšího průchodu nahradí dřívější, takže finální průchod, který vidí celý diktát, rozhoduje,
+ * a návrh, který nová nemá, zůstane z dřívější. Oprava bez citace se stejnými sloty je tatáž oprava
+ * a platná s citací má přednost. Slot, který se změnil nebo už návrh drží, z opravy vypadne a oprava
+ * bez návrhu zaniká ({@see OpenCorrection::after()}). Jedna oprava je jedna otázka.
  */
 final class OpenCorrections
 {
     /**
      * @param  list<OpenCorrection>  $open  dosud otevřené opravy
      * @param  list<OpenCorrection>  $raised  opravy se dvěma sloty z tohoto průchodu
-     * @param  list<SlotCorrection>  $resolved  opravy jednoho slotu, které tento průchod přijal
      * @param  Block  $before  blok před průchodem
      * @param  Block  $after  blok po průchodu
      * @return list<OpenCorrection>
      */
-    public static function after(array $open, array $raised, array $resolved, Block $before, Block $after): array
+    public static function after(array $open, array $raised, Block $before, Block $after): array
     {
-        $kept = array_values(array_filter($open, fn (OpenCorrection $correction) => ! self::resolved($correction, $resolved)));
+        $kept = $open;
 
         foreach ($raised as $correction) {
             $same = array_filter($kept, fn (OpenCorrection $known) => $known->sameAs($correction));
@@ -40,17 +36,5 @@ final class OpenCorrections
         }
 
         return array_values(array_filter(array_map(fn (OpenCorrection $correction) => $correction->after($before, $after), $kept)));
-    }
-
-    /** @param  list<SlotCorrection>  $resolved */
-    private static function resolved(OpenCorrection $correction, array $resolved): bool
-    {
-        foreach ($resolved as $single) {
-            if ($correction->resolvedBy($single)) {
-                return true;
-            }
-        }
-
-        return false;
     }
 }

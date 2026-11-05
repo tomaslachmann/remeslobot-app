@@ -4,6 +4,7 @@ namespace App\Domain\Crystallization;
 
 use App\Domain\Crystallization\Corrections\CorrectionCheck;
 use App\Domain\Crystallization\Delta\NamedSlots;
+use App\Domain\Crystallization\Delta\SlotChange;
 use App\Domain\Crystallization\Delta\SlotEntries;
 use App\Domain\Crystallization\Discards\DiscardedEntry;
 use App\Domain\Crystallization\Discards\DiscardReason;
@@ -26,7 +27,8 @@ use App\Domain\Crystallization\Slots\SlotState;
  * - `questions` z modelu udělá nejasný slot s otázkou; zamčený slot kód nezmění.
  * - Změna slotu, který jmenuje nejasná oprava okna ({@see DictationWindow::$ambiguous}), do bloku
  *   nejde: otázka se teprve zeptá, jestli změnit. Vrátí se jako návrh ({@see WindowResult::$proposed})
- *   a slot v tomto okně neztuhne. Výjimkou je slot s vlastní opravou v tomtéž okně.
+ *   a slot v tomto okně neztuhne. Slot s vlastní opravou v tomtéž okně se změní, a návrhem
+ *   zůstane, jen když kontrola opravu odmítne.
  * - Nový řádek dostane `row_id` od bloku a položky okna na něj odkazují přes `tmp_id`;
  *   slot v řádku, který blok před oknem neznal, se zahodí ({@see WindowRows}).
  * - Jiný druh věty, než blok měl, přepne blok na nový druh ({@see Block::withSentenceKind()});
@@ -63,14 +65,13 @@ final readonly class Stabilizer
             }
 
             $slot = $block->slot($key);
-            $change = $entries->change;
+            $proposal = in_array($key, $named, true) ? self::proposal($slot, $entries) : null;
+            $heldBack = $proposal !== null && $entries->correction === null;
+            [$slot, $reasons] = $this->resolve($slot, $heldBack ? $entries->withoutChange() : $entries, $window, $kind);
 
-            if ($change !== null && $entries->correction === null && ! $entries->conflicting && $slot->state !== SlotState::Locked && in_array($key, $named, true)) {
-                $proposed[] = $change;
-                $entries = $entries->withoutChange();
+            if ($proposal !== null && ($heldBack || $reasons !== [])) {
+                $proposed[] = $proposal;
             }
-
-            [$slot, $reasons] = $this->resolve($slot, $entries, $window, $kind);
             $block = $block->with($slot);
             $mentioned[$key] = $entries->mentions();
 
@@ -80,6 +81,14 @@ final readonly class Stabilizer
         }
 
         return new WindowResult($this->freeze($block, $slots, $mentioned, [...$window->unfrozenSlots, ...$named], $window), $discarded, $ambiguous, $proposed);
+    }
+
+    /**
+     * Změna, kterou může jmenovaný slot dostat jako návrh: zamčený slot a rozpor návrh nemají.
+     */
+    private static function proposal(Slot $slot, SlotEntries $entries): ?SlotChange
+    {
+        return $entries->conflicting || $slot->state === SlotState::Locked ? null : $entries->change;
     }
 
     /**

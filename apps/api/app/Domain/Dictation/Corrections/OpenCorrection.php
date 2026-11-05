@@ -5,7 +5,6 @@ namespace App\Domain\Dictation\Corrections;
 use App\Domain\Crystallization\Block;
 use App\Domain\Crystallization\Delta\AmbiguousCorrection;
 use App\Domain\Crystallization\Delta\SlotChange;
-use App\Domain\Crystallization\Delta\SlotCorrection;
 use App\Domain\Crystallization\Transcript\Transcript;
 
 /**
@@ -63,12 +62,6 @@ final readonly class OpenCorrection
         ));
     }
 
-    /** Týká se tatáž oprava téhož úseku (stejný segment, překryv rozsahu)? */
-    public function covers(string $segmentId, int $from, int $to): bool
-    {
-        return $this->segmentId === $segmentId && $from < $this->to && $this->from < $to;
-    }
-
     /**
      * Je `$other` tatáž oprava? Překrývá se s ní a mají společný slot (rozsahy z modelu bývají
      * nepřesné, ale opravy různých slotů jsou různé opravy), nebo má stejné sloty a jedna z nich
@@ -76,13 +69,19 @@ final readonly class OpenCorrection
      */
     public function sameAs(self $other): bool
     {
-        if (array_intersect($this->slots, $other->slots) !== [] && $this->covers($other->segmentId, $other->from, $other->to)) {
+        if (array_intersect($this->slots, $other->slots) !== [] && $this->overlaps($other)) {
             return true;
         }
 
         return ($this->quote === null || $other->quote === null)
             && array_diff($this->slots, $other->slots) === []
             && array_diff($other->slots, $this->slots) === [];
+    }
+
+    /** Stejný segment a překryv rozsahu. */
+    private function overlaps(self $other): bool
+    {
+        return $this->segmentId === $other->segmentId && $other->from < $this->to && $this->from < $other->to;
     }
 
     /**
@@ -120,12 +119,6 @@ final readonly class OpenCorrection
         }
 
         return $option['cleared'] ? $current === null : $option['value'] !== null && $option['value'] == $current;
-    }
-
-    /** Vyřešila ji platná oprava jednoho ze jmenovaných slotů nad týmž úsekem? */
-    public function resolvedBy(SlotCorrection $correction): bool
-    {
-        return in_array($correction->slot, $this->slots, true) && $this->covers($correction->segmentId, $correction->from, $correction->to);
     }
 
     /** @return array{slots: non-empty-list<string>, segment_id: string, from: int, to: int, quote: string|null, options: list<array{slot: string, value: array<string, mixed>|null, cleared: bool}>} */

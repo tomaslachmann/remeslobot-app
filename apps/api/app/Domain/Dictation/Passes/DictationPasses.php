@@ -10,9 +10,7 @@ use App\Domain\Assistant\StructuredTurns;
 use App\Domain\Crystallization\Block;
 use App\Domain\Crystallization\Delta\AmbiguousCorrection;
 use App\Domain\Crystallization\Delta\NamedSlots;
-use App\Domain\Crystallization\Delta\SlotCorrection;
 use App\Domain\Crystallization\DictationWindow;
-use App\Domain\Crystallization\Discards\DiscardedEntry;
 use App\Domain\Crystallization\References\ReferenceCheck;
 use App\Domain\Crystallization\Schemas\WindowSchemas;
 use App\Domain\Crystallization\Sentences\ValueContext;
@@ -28,7 +26,7 @@ use Throwable;
  * Co převod, kontrola a stabilizátor zahodily, zapíše do tahu (eval to měří). Okno je jeden průchod
  * nad novými segmenty; finální průchod jde přes celý diktát s vyšším úsilím, a když blok ještě nemá
  * druh věty (živost nebyla), napřed se zeptá schématem `Router` a pak schématem druhu. Slot jmenovaný
- * v otevřené opravě neztuhne, i když ho tentýž průchod vyřeší: do dalšího průchodu pak zůstane
+ * v otevřené opravě neztuhne, i když z ní tentýž průchod vypadne: do dalšího průchodu pak zůstane
  * kandidátem, to je menší chyba, než aby ztuhl kvůli opravě, kterou stabilizátor nakonec odmítl.
  */
 final readonly class DictationPasses
@@ -141,13 +139,11 @@ final readonly class DictationPasses
         foreach ($discarded as $entry) {
             $this->turns->discard($turn, $entry->slot, $entry->reason->value);
         }
-        $rejected = array_map(fn (DiscardedEntry $entry) => $entry->slot, $result->discarded);
 
         return new PassResult(
             $result->block,
             $turn->id,
             array_map(fn (AmbiguousCorrection $correction) => OpenCorrection::of($correction, $transcript, $result->proposed), $result->ambiguous),
-            array_values(array_filter($output->delta->corrections, fn (SlotCorrection $correction) => ! in_array($correction->slot, $rejected, true))),
             $output->remainder,
         );
     }

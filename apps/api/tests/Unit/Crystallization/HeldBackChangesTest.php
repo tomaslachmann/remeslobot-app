@@ -201,6 +201,37 @@ it('rozpor slotu s vlastní opravou zapíše a nenavrhne', function () {
         ->and($result->discarded)->toEqual([new DiscardedEntry('about', DiscardReason::ConflictingEntries)]);
 });
 
+it('odmítnutou vlastní opravu jmenovaného slotu vrátí jako návrh', function () {
+    $who = SlotChange::set('who', heldPerson('Dvořák'));
+    $block = new Block([Slot::empty('who')->changed(heldPerson('Novák'))->frozen('s1')], [], 'appointment');
+
+    $result = heldBack(new Delta('appointment', [$who], [new SlotCorrection('who', 's1', 0, 99)]), [namedCorrection(['who', 'about'])], $block);
+
+    expect($result->proposed)->toEqual([$who])
+        ->and($result->block->slot('who')->value?->data)->toBe(heldPerson('Novák')->data)
+        ->and($result->discarded)->toHaveCount(1);
+});
+
+it('odmítnutá oprava slotu, který oprava nejmenuje, návrhem není', function () {
+    $block = new Block([Slot::empty('who')->changed(heldPerson('Novák'))->frozen('s1')], [], 'appointment');
+
+    $result = heldBack(new Delta('appointment', [SlotChange::set('who', heldPerson('Dvořák'))], [new SlotCorrection('who', 's1', 0, 99)]), [namedCorrection(['about', 'time'])], $block);
+
+    expect($result->proposed)->toBe([]);
+});
+
+it('zadržený prázdný slot je v bloku prázdný a nový řádek zůstane', function () {
+    $key = RowSlot::newRowKey('t1', 'quantity');
+
+    $result = heldBack(new Delta('invoice', [], [], [], [new NewRow('t1', ['quantity' => heldNumber(2)])]), [namedCorrection([$key, 'who'])]);
+    $block = $result->block->toArray();
+    $slot = collect($block['slots'])->firstWhere('slot', RowSlot::key('r1', 'quantity'));
+
+    expect($block['rows'])->toBe(['r1'])
+        ->and($slot['state'])->toBe('empty')
+        ->and($slot['value'])->toBeNull();
+});
+
 it('otázku k zadrženému slotu nezahodí', function () {
     $question = new SlotQuestion('about', 'K čemu?', []);
 

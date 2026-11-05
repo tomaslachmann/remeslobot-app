@@ -1,7 +1,7 @@
 <?php
 
 use App\Domain\Ai\Internal\Drivers;
-use App\Domain\Documents\Vat\Modes\VatModes;
+use App\Domain\Documents\VatModes\VatModes;
 use App\Domain\Events\EventTypes;
 use App\Domain\Files\Scanning\VirusScanners;
 use App\Domain\People\Identifiers\IdentifierTypes;

@@ -11,7 +11,7 @@ use Throwable;
  * Kanonický registr variant podle jména (druhy návrhů, navazující kroky, odložené příkazy…):
  * nový registr variant ho dědí. Sestaví se z modulů registrovaných pod tagem ({@see bind()});
  * dvě varianty se stejným jménem jsou chyba ({@see UniqueNames}), jméno mimo tvar
- * {@see Named::PATTERN} také. Jádro modulu variantu jen
+ * {@see namePattern()} (výchozí {@see Named::PATTERN}) také. Jádro modulu variantu jen
  * najde podle uloženého jména, nevětví se.
  *
  * @template T of Named

@@ -1,9 +1,11 @@
 <?php
 
-use App\Domain\Documents\Vat\Rates\VatRateSchedule;
+use App\Domain\Actions\Rejection;
+use App\Domain\Documents\VatRates\VatRateSchedule;
 use App\Support\Tenancy\Connections;
 use App\Support\Tenancy\Roles;
 use App\Support\Time\LocalDate;
+use Illuminate\Database\Connection;
 use Illuminate\Database\QueryException;
 use Illuminate\Support\Facades\DB;
 use Tests\Support\TablePrivileges;
@@ -13,22 +15,44 @@ use Tests\Support\TablePrivileges;
  * výběr sazby podle DUZP, naplněná aktuálními sazbami.
  */
 
+/**
+ * Zápis vlastníka se v testu commitne a `vat_rates` úklid nečistí, proto transakce s rollbackem.
+ * Čtení musí jít tímtéž spojením, aplikační role necommitnutý řádek nevidí.
+ */
+function withRatesRolledBack(Closure $test): void
+{
+    $owner = DB::connection(Connections::OWNER);
+    $default = DB::getDefaultConnection();
+    $owner->beginTransaction();
+    DB::setDefaultConnection(Connections::OWNER);
+
+    try {
+        $test($owner);
+    } finally {
+        DB::setDefaultConnection($default);
+        $owner->rollBack();
+    }
+}
+
 it('je naplněná aktuálními sazbami a vybírá podle dne plnění', function () {
     $rates = VatRateSchedule::fromTable();
 
     expect($rates->rateBp('standard', LocalDate::fromString('2026-11-05')))->toBe(2100)
         ->and($rates->rateBp('reduced', LocalDate::fromString('2026-11-05')))->toBe(1200)
         ->and($rates->rateBp('reduced', LocalDate::fromString('2024-01-01')))->toBe(1200)
-        ->and(fn () => $rates->rateBp('reduced', LocalDate::fromString('2023-12-31')))->toThrow(InvalidArgumentException::class);
+        ->and($rates->rateBp('reduced', LocalDate::fromString('2023-12-31')))->toBe(1500)
+        ->and(fn () => $rates->rateBp('reduced', LocalDate::fromString('2012-12-31')))->toThrow(Rejection::class, 'neexistuje');
 });
 
 it('z tabulky čte uzavřenou platnost s vyloučeným koncem', function () {
-    DB::connection(Connections::OWNER)->table('vat_rates')->insert(['code' => 'old', 'rate_bp' => 1000, 'valid_during' => '[2015-01-01,2024-01-01)']);
+    withRatesRolledBack(function (Connection $owner) {
+        $owner->table('vat_rates')->insert(['code' => 'old', 'rate_bp' => 1000, 'valid_during' => '[2015-01-01,2024-01-01)']);
 
-    $rates = VatRateSchedule::fromTable();
+        $rates = VatRateSchedule::fromTable();
 
-    expect($rates->rateBp('old', LocalDate::fromString('2023-12-31')))->toBe(1000)
-        ->and(fn () => $rates->rateBp('old', LocalDate::fromString('2024-01-01')))->toThrow(InvalidArgumentException::class);
+        expect($rates->rateBp('old', LocalDate::fromString('2023-12-31')))->toBe(1000)
+            ->and(fn () => $rates->rateBp('old', LocalDate::fromString('2024-01-01')))->toThrow(Rejection::class);
+    });
 });
 
 it('je sdílená: bez RLS a bez firmy, aplikace ji smí jen číst', function () {
@@ -51,12 +75,21 @@ it('databáze odmítne překryv, nesmyslnou sazbu a neomezený začátek', funct
 ]);
 
 it('změna sazby navazuje bez překryvu a platí podle dne plnění', function () {
-    $owner = DB::connection(Connections::OWNER);
-    $owner->statement("update vat_rates set valid_during = '[2013-01-01,2030-01-01)' where code = 'standard'");
-    $owner->table('vat_rates')->insert(['code' => 'standard', 'rate_bp' => 2300, 'valid_during' => '[2030-01-01,)']);
+    withRatesRolledBack(function (Connection $owner) {
+        $owner->statement("update vat_rates set valid_during = '[2013-01-01,2030-01-01)' where code = 'standard'");
+        $owner->table('vat_rates')->insert(['code' => 'standard', 'rate_bp' => 2300, 'valid_during' => '[2030-01-01,)']);
 
-    $rates = VatRateSchedule::fromTable();
+        $rates = VatRateSchedule::fromTable();
 
-    expect($rates->rateBp('standard', LocalDate::fromString('2029-12-31')))->toBe(2100)
-        ->and($rates->rateBp('standard', LocalDate::fromString('2030-01-01')))->toBe(2300);
+        expect($rates->rateBp('standard', LocalDate::fromString('2029-12-31')))->toBe(2100)
+            ->and($rates->rateBp('standard', LocalDate::fromString('2030-01-01')))->toBe(2300);
+    });
+});
+
+it('zápisy v testech po sobě v tabulce nic nenechají', function () {
+    expect(DB::table('vat_rates')->orderBy('code')->orderBy('rate_bp')->pluck('rate_bp', 'valid_during')->all())->toBe([
+        '[2024-01-01,)' => 1200,
+        '[2013-01-01,2024-01-01)' => 1500,
+        '[2013-01-01,)' => 2100,
+    ]);
 });

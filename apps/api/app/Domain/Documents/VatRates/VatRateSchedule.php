@@ -1,10 +1,10 @@
 <?php
 
-namespace App\Domain\Documents\Vat\Rates;
+namespace App\Domain\Documents\VatRates;
 
+use App\Domain\Actions\Rejection;
 use App\Support\Time\LocalDate;
 use Illuminate\Support\Facades\DB;
-use InvalidArgumentException;
 
 /**
  * Sazby DPH s platností (tabulka `vat_rates`, ADR 0039). Výběr sazby je čistý; databázi čte jen
@@ -34,7 +34,7 @@ final readonly class VatRateSchedule
     /**
      * Sazba v basis pointech platná v daný den.
      *
-     * @throws InvalidArgumentException když sazba s tímto kódem v ten den neplatí
+     * @throws Rejection když sazba s tímto kódem v ten den neplatí
      */
     public function rateBp(string $code, LocalDate $on): int
     {
@@ -46,6 +46,6 @@ final readonly class VatRateSchedule
             }
         }
 
-        throw new InvalidArgumentException("Sazba DPH {$code} pro den {$on} neexistuje.");
+        throw new Rejection('vat_rate_not_found', "Sazba DPH {$code} pro den {$on} neexistuje.");
     }
 }

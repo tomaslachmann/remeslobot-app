@@ -1,9 +1,9 @@
 <?php
 
-namespace App\Domain\Documents\Vat\Modes\Standard;
+namespace App\Domain\Documents\VatModes\Standard;
 
-use App\Domain\Documents\Vat\Modes\VatMode;
-use App\Domain\Documents\Vat\Rates\VatRateSchedule;
+use App\Domain\Documents\VatModes\VatMode;
+use App\Domain\Documents\VatRates\VatRateSchedule;
 use App\Support\Time\LocalDate;
 use InvalidArgumentException;
 
@@ -26,5 +26,10 @@ final class StandardMode implements VatMode
     public function notice(): ?string
     {
         return null;
+    }
+
+    public function allowsGrossPrices(): bool
+    {
+        return true;
     }
 }

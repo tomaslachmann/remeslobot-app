@@ -10,7 +10,8 @@ use Illuminate\Support\Facades\Schema;
 /*
  * Sazby DPH jako sdílená data (ADR 0039, #46): stejné pro všechny firmy, bez RLS, aplikace je smí
  * jen číst. Sazba se vybírá podle data plnění, proto `valid_during`; změnu sazby přidá nová
- * migrace, která starou uzavře a novou založí. Naplněné jsou jen aktuální sazby.
+ * migrace, která starou uzavře a novou založí. Naplněné jsou aktuální sazby a snížená 15 % před
+ * sloučením sazeb k 1. 1. 2024.
  */
 return new class extends Migration
 {
@@ -30,6 +31,7 @@ return new class extends Migration
 
         DB::table('vat_rates')->insert([
             ['code' => 'standard', 'rate_bp' => 2100, 'valid_during' => '[2013-01-01,)'],
+            ['code' => 'reduced', 'rate_bp' => 1500, 'valid_during' => '[2013-01-01,2024-01-01)'],
             ['code' => 'reduced', 'rate_bp' => 1200, 'valid_during' => '[2024-01-01,)'],
         ]);
 

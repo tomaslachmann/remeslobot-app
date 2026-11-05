@@ -47,7 +47,7 @@ final readonly class Models
     private static function configuredEffort(): array
     {
         try {
-            return [Effort::fromConfig(Config::get('ai.effort')), null];
+            return [Effort::fromConfig(Config::get('ai.effort'), 'AI_EFFORT'), null];
         } catch (InvalidArgumentException $e) {
             return [null, $e];
         }

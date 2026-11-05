@@ -122,8 +122,8 @@ it('nastavení věty o změnách, které její model neumí, odmítne start apli
     [$started, $output] = startWith(modelEnv('claude-haiku-5-5', env: ['AI_CHANGE_SENTENCE_MODEL' => 'claude-sonnet-5-5', 'AI_CHANGE_SENTENCE_THINKING' => 'off']));
 
     expect($started)->toBeFalse()
-        ->and($output)->toContain('change_sentence')
-        ->and($output)->toContain('Model `claude-sonnet-5-5` neumí přemýšlení `off`.');
+        ->and($output)->toContain('Věta o změnách: Model `claude-sonnet-5-5` neumí přemýšlení `off`.')
+        ->and($output)->toContain('AI_CHANGE_SENTENCE_THINKING');
 });
 
 it('neznámé úsilí z konfigurace odmítne start jako chyba konfigurace; platné, které režim přebije vlastním, start nezastaví', function () {

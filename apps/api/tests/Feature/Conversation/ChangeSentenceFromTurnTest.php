@@ -183,6 +183,23 @@ it('nastavení věty, které model neumí, odmítne start aplikace', function (a
     'neznámé úsilí' => [['ai.change_sentence.effort' => 'hodně'], 'Neznámé úsilí'],
 ]);
 
+it('hláška při startu radí nastavení věty, ne `AI_MODEL` a `AI_EFFORT` tahu', function (array $settings, string $message) {
+    config(['ai.driver' => 'anthropic', ...$settings]);
+
+    try {
+        app(ChangeSentenceModel::class)->assertSupported();
+        $this->fail('Start měl nastavení odmítnout.');
+    } catch (UnsupportedModeSettings $e) {
+        expect($e->getMessage())->toContain($message)
+            ->toContain('AI_CHANGE_SENTENCE_MODEL')->toContain('AI_CHANGE_SENTENCE_THINKING')->toContain('AI_CHANGE_SENTENCE_EFFORT')
+            ->toContain('větou z kódu')
+            ->not->toContain('AI_MODEL')->not->toContain('(AI_EFFORT)')->not->toContain('každý tah');
+    }
+})->with([
+    'model neumí' => [['ai.change_sentence.model' => 'claude-sonnet-5-5', 'ai.change_sentence.thinking' => 'off'], 'neumí přemýšlení `off`'],
+    'neznámé úsilí' => [['ai.change_sentence.effort' => 'foo'], 'Neznámé úsilí modelu `foo` (AI_CHANGE_SENTENCE_EFFORT).'],
+]);
+
 it('platné nastavení věty start aplikace pustí', function () {
     config(['ai.driver' => 'anthropic', 'ai.change_sentence.model' => 'claude-sonnet-5-5', 'ai.change_sentence.thinking' => 'adaptive', 'ai.change_sentence.effort' => 'high']);
 

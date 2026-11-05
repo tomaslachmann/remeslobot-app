@@ -47,7 +47,7 @@ final readonly class SentenceJudge
             messages: [Message::user('Věta: '.json_encode($sentence, StrictSchema::JSON_FLAGS))],
             purpose: Prompt::PURPOSE_EVAL,
             outputSchema: new OutputSchema(self::SCHEMA, self::schema()),
-            effort: Effort::fromConfig(Config::get('ai.evals.change_sentence_judge.effort')),
+            effort: Effort::fromConfig(Config::get('ai.evals.change_sentence_judge.effort'), 'ai.evals.change_sentence_judge.effort'),
             thinking: Thinking::Adaptive,
             stablePrefix: [
                 PrefixSegment::short(trim((string) file_get_contents(__DIR__.'/judge.md'))),

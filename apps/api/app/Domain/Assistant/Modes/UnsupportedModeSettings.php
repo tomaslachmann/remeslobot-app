@@ -17,6 +17,12 @@ final class UnsupportedModeSettings extends LogicException
         return new self("Režim {$mode}: {$reason->getMessage()} Změňte AI_MODEL nebo AI_EFFORT, s tímhle modelem by každý tah selhal.", previous: $reason);
     }
 
+    /** Model neumí nastavení věty o změnách: opraví ho její vlastní konfigurace, tah to neohrozí. */
+    public static function ofChangeSentence(ModelFailed $reason): self
+    {
+        return new self("Věta o změnách: {$reason->getMessage()} Změňte AI_CHANGE_SENTENCE_MODEL, AI_CHANGE_SENTENCE_THINKING nebo AI_CHANGE_SENTENCE_EFFORT, s tímhle nastavením by každá věta skončila větou z kódu.", previous: $reason);
+    }
+
     /**
      * Konfigurace modelu nejde použít pro žádný režim (neznámý ovladač, neplatné úsilí). Co opravit,
      * říká důvod; s režimem chyba nesouvisí (review #373 L1).

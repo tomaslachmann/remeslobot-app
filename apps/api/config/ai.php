@@ -29,8 +29,10 @@ return [
         'prepare' => (bool) env('AI_CHANGE_SENTENCE', true),
         // Výchozí model věty vybral zakladatel 5. 11. 2026 („Sonnet, low (Recommended)“, #461,
         // docs/research/07-model-vety-o-zmenach.md). Jde změnit bez změny kódu; prázdné = výchozí.
+        // ID modelu patří poskytovateli: výchozí je tabulka podle ovladače, ovladač bez řádku
+        // (`null`) jede na `ai.model`, jinak by každá věta selhala a tiše zůstala věta z kódu.
         // Přemýšlení: `off`, `minimal`, `adaptive`; kombinaci, kterou model neumí, odmítne start aplikace.
-        'model' => env('AI_CHANGE_SENTENCE_MODEL') ?: 'claude-sonnet-5-5',
+        'model' => env('AI_CHANGE_SENTENCE_MODEL') ?: (['anthropic' => 'claude-sonnet-5-5'][env('AI_DRIVER', 'anthropic')] ?? null),
         'thinking' => env('AI_CHANGE_SENTENCE_THINKING') ?: 'adaptive',
         'effort' => env('AI_CHANGE_SENTENCE_EFFORT') ?: 'low',
     ],

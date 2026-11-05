@@ -28,6 +28,14 @@ final readonly class ChangeSentenceModel
         return $this->models->named(is_string($id) ? $id : null);
     }
 
+    /** ID modelu, na kterém věta běží: co vrátí {@see self::port()}. */
+    public function id(): string
+    {
+        $id = Config::get('ai.change_sentence.model');
+
+        return is_string($id) ? $id : Config::string('ai.model');
+    }
+
     public function thinking(): Thinking
     {
         return Thinking::fromConfig(Config::get('ai.change_sentence.thinking')) ?? $this->modes->of(AssistantMode::Tradesman)->thinking();
@@ -35,7 +43,7 @@ final readonly class ChangeSentenceModel
 
     public function effort(): ?Effort
     {
-        return Effort::fromConfig(Config::get('ai.change_sentence.effort')) ?? $this->modes->of(AssistantMode::Tradesman)->effort();
+        return Effort::fromConfig(Config::get('ai.change_sentence.effort'), 'AI_CHANGE_SENTENCE_EFFORT') ?? $this->modes->of(AssistantMode::Tradesman)->effort();
     }
 
     /**
@@ -49,7 +57,7 @@ final readonly class ChangeSentenceModel
         try {
             $this->port()->assertSupports($this->thinking(), $this->effort());
         } catch (ModelFailed|InvalidArgumentException $e) {
-            throw UnsupportedModeSettings::ofMode('change_sentence', ModelFailed::because($e->getMessage(), $e));
+            throw UnsupportedModeSettings::ofChangeSentence(ModelFailed::because($e->getMessage(), $e));
         }
     }
 }

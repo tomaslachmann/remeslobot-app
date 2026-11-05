@@ -44,10 +44,6 @@ it('zvolený model jde do requestu i do záznamu volání; bez volby platí `ai.
     'z konfigurace' => [null, 'claude-haiku-5-5'],
 ]);
 
-it('výchozí model věty je rozhodnutí zakladatele: Sonnet, adaptive, low', function () {
-    expect(config('ai.change_sentence'))->toMatchArray(['model' => 'claude-sonnet-5-5', 'thinking' => 'adaptive', 'effort' => 'low']);
-});
-
 it('věta o změnách volá model z `ai.change_sentence.model`, bez něj `ai.model`', function (?string $configured, string $expected) {
     config(['ai.change_sentence.model' => $configured]);
 

@@ -10,6 +10,8 @@ use App\Support\Registry\NamedRegistry;
  * Registr základů ceny. Výpočet je čistá funkce bez kontejneru, proto se moduly registrují tady
  * a ne tagem v service provideru, stejně jako režimy DPH.
  *
+ * TODO(#48): zápis `price_basis` musí kontrolovat tento registr, ne jen tvar jména.
+ *
  * @extends NamedRegistry<PriceBasis>
  */
 final class PriceBases extends NamedRegistry

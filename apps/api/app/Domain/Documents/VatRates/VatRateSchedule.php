@@ -46,6 +46,6 @@ final readonly class VatRateSchedule
             }
         }
 
-        throw new Rejection('vat_rate_not_found', "Sazba DPH {$code} pro den {$on} neexistuje.");
+        throw new Rejection('vat_rate_not_found', 'Sazba DPH pro tento den plnění neplatí.', ['vat_code' => $code, 'taxable_date' => (string) $on]);
     }
 }

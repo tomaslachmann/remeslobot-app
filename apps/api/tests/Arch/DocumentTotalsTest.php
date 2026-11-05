@@ -15,3 +15,17 @@ test('modul dokladů nemá typ float', function () {
 
     expect($porusuje)->toBe([]);
 });
+
+test('modul dokladů nedělí operátorem, výsledek by mohl být desetinné číslo', function () {
+    $porusuje = [];
+
+    foreach (PhpFiles::under('app/Domain/Documents') as $path => $code) {
+        foreach (token_get_all($code) as $token) {
+            if ($token === '/' || (is_array($token) && $token[0] === T_DIV_EQUAL)) {
+                $porusuje[] = $path;
+            }
+        }
+    }
+
+    expect($porusuje)->toBe([]);
+});

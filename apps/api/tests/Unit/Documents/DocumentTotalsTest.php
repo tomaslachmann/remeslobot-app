@@ -86,6 +86,33 @@ it('rozdělí rekapitulaci po sazbách a režimech v pořadí položek', functio
         ->and($totals->total)->toBe(79600);
 });
 
+it('dva kódy se stejnou sazbou dají dva řádky rekapitulace', function () {
+    $totals = DocumentTotals::compute(
+        [standard('1.000', 10000, 'first'), standard('1.000', 20000, 'second')],
+        'net',
+        LocalDate::fromString('2026-11-05'),
+        PaymentMethod::Cashless,
+        new VatRateSchedule([
+            ['code' => 'first', 'rate_bp' => 2100, 'valid_from' => '2013-01-01', 'valid_until' => null],
+            ['code' => 'second', 'rate_bp' => 2100, 'valid_from' => '2013-01-01', 'valid_until' => null],
+        ]),
+    );
+
+    expect(array_map(fn ($row) => $row->toArray(), $totals->recap))->toBe([
+        ['vat_mode' => 'standard', 'vat_code' => 'first', 'vat_rate_bp' => 2100, 'base' => 10000, 'vat' => 2100, 'total' => 12100],
+        ['vat_mode' => 'standard', 'vat_code' => 'second', 'vat_rate_bp' => 2100, 'base' => 20000, 'vat' => 4200, 'total' => 24200],
+    ]);
+});
+
+it('přenesená daňová povinnost a osvobozené plnění na jednom dokladu nesplynou', function () {
+    $totals = totals([new LineItem('1.000', 10000, 'reverse_charge_92e'), new LineItem('1.000', 20000, 'exempt')]);
+
+    expect(array_map(fn ($row) => $row->toArray(), $totals->recap))->toBe([
+        ['vat_mode' => 'reverse_charge_92e', 'vat_code' => null, 'vat_rate_bp' => 0, 'base' => 10000, 'vat' => 0, 'total' => 10000],
+        ['vat_mode' => 'exempt', 'vat_code' => null, 'vat_rate_bp' => 0, 'base' => 20000, 'vat' => 0, 'total' => 20000],
+    ])->and($totals->total)->toBe(30000);
+});
+
 it('text režimu dá na doklad jednou, i když má režim víc položek', function () {
     $totals = totals([new LineItem('1.000', 100, 'reverse_charge_92e'), new LineItem('2.000', 100, 'reverse_charge_92e')]);
 
@@ -135,7 +162,7 @@ it('vybírá sazbu podle dne plnění včetně hranice změny', function (string
 ]);
 
 it('odmítne den, pro který sazba neplatí, a neznámý kód', function (string $code, string $date) {
-    expect(fn () => totals([standard('1.000', 100, $code)], date: $date))->toThrow(Rejection::class, 'neexistuje');
+    expect(fn () => totals([standard('1.000', 100, $code)], date: $date))->toThrow(Rejection::class, 'neplatí');
 })->with([
     'před platností' => ['standard', '2012-12-31'],
     'neznámý kód' => ['super', '2026-11-05'],
@@ -152,7 +179,7 @@ it('neznámý režim DPH je chyba, ne tichá nula', function () {
 
 it('odmítne množství mimo tvar numeric(12,3)', function (string $quantity) {
     expect(fn () => new LineItem($quantity, 100, 'non_payer'))->toThrow(InvalidArgumentException::class, 'numeric(12,3)');
-})->with(['1.2345', '1234567890', '1e3', '', '1,5', ' 1']);
+})->with(['1.2345', '1234567890', '1e3', '', '1,5', ' 1', "1.000\n"]);
 
 it('počítá přesně i nad přesností desetinného čísla', function () {
     // 2^53 + 1 v desetinném čísle neexistuje, zaokrouhlilo by se na 2^53.
@@ -172,6 +199,17 @@ it('částku mimo bigint odmítne s kódem, nepřelije ji do desetinného čísl
 })->with([
     'položka' => fn () => untaxed('2.000', PHP_INT_MAX),
     'záporná položka' => fn () => untaxed('-2.000', PHP_INT_MAX),
+]);
+
+it('přesně hranice bigint projde', function (int $amount) {
+    $totals = totals([untaxed('1.000', $amount)]);
+
+    expect($totals->lines[0]['amount'])->toBe($amount)
+        ->and($totals->total)->toBe($amount)
+        ->and($totals->payable)->toBe($amount);
+})->with([
+    'největší' => [PHP_INT_MAX],
+    'nejmenší' => [PHP_INT_MIN],
 ]);
 
 it('součet položek mimo bigint odmítne', function () {

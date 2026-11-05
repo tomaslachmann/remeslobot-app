@@ -96,7 +96,7 @@ it('událost appointment.requested u Nováka: podnět event k místnosti Nováka
             'status' => 'pending', 'drop_reason' => null, 'merged_into' => null, 'turn_id' => null,
         ])
         ->and((string) $cues[0]->local_date)->toBe((string) $event->localDate)
-        ->and($cues[0]->due_at?->equalTo($event->occurredAt))->toBeTrue()
+        ->and($cues[0]->due_at->equalTo($event->occurredAt))->toBeTrue()
         ->and(thinkingTurns($novak->company))->toBe([['room', $room]]);
     Queue::assertPushedOn('assistant', RunAssistantTurn::class);
 });
@@ -114,8 +114,9 @@ it('táž událost zpracovaná podruhé: druhý podnět nevznikne (UNIQUE), druh
 });
 
 it('zpráva zákazníka v místnosti bez „mluvím jen já“: podnět nevzniká, odpovídá tah customer', function () {
-    // Podnět se rozhoduje dřív, než tah doběhne, a odpověď zákazníkovi přinese až #104. Tah proto
+    // Podnět se rozhoduje dřív, než tah doběhne, a odpověď zákazníkovi přinese až #214. Tah proto
     // v testu neběží: tenhle řádek platí, ať dopadne jakkoli, předání řeší TODO(#500).
+    // TODO(#214): dokončit řádek #222 skutečným tahem s `reply_customer`.
     $a = Firmy::vytvor('Hájek podlahy');
     runCueConsumers();
     $room = Rooms::sms($a, '+420777123456', 'Kape mi baterie.')->roomId;
@@ -190,6 +191,19 @@ it('tentýž zdroj je v jiné firmě jiný podnět: UNIQUE platí v rámci firmy
         ->and(CompanyActions::run($a, $cue)->data['created'])->toBeFalse()
         ->and(cuesOf($a))->toHaveCount(1)
         ->and(cuesOf($b))->toHaveCount(1);
+});
+
+it('podnět drží čas vzniku i splatnost s mikrosekundami', function () {
+    $a = Firmy::vytvor('Hájek podlahy');
+    Outbound::at('2026-11-09 10:00:00.123456');
+    CompanyActions::run($a, new RecordCue('room', (string) Str::uuid7(), 'event', (string) Str::uuid7(), '2026-11-09T09:00:00.654321Z', '2026-11-09'));
+    Outbound::resetClock();
+
+    $micros = fn (string $column) => (int) CompanyContext::run($a->id, fn () => DB::table('assistant_cues')->selectRaw("extract(microseconds from {$column})::int % 1000000 as micros")->value('micros'));
+
+    expect($micros('created_at'))->toBe(123456)
+        ->and($micros('updated_at'))->toBe(123456)
+        ->and($micros('due_at'))->toBe(654321);
 });
 
 it('job watcher nad místností doběhne: kostra tah nezačne, nezavolá model a nic nepošle', function () {

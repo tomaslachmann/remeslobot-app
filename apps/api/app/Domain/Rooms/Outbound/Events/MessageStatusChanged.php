@@ -22,8 +22,6 @@ use App\Domain\Rooms\RoomRedirect;
  */
 final class MessageStatusChanged implements AsksTradesman, Cueing
 {
-    private const array CUEING_STATUSES = [OutboundStatus::Unknown, OutboundStatus::Failed, OutboundStatus::Withdrawn, OutboundStatus::Undone];
-
     public function name(): string
     {
         return 'room.message_status_changed';
@@ -56,11 +54,21 @@ final class MessageStatusChanged implements AsksTradesman, Cueing
         /** @var array{room_id: string, status: string} $payload schéma typu události */
         $payload = $event->payload;
 
-        if (! in_array(OutboundStatus::from($payload['status']), self::CUEING_STATUSES, true)) {
+        if (! in_array(OutboundStatus::from($payload['status']), self::cueingStatuses(), true)) {
             return null;
         }
         $room = RoomRedirect::find($payload['room_id']);
 
         return $room === null ? null : CueSubject::room($room->id);
+    }
+
+    /**
+     * Zpráva k zákazníkovi nedošla, nebo se to neví.
+     *
+     * @return list<OutboundStatus>
+     */
+    private static function cueingStatuses(): array
+    {
+        return [...OutboundStatus::dropped(), OutboundStatus::Unknown];
     }
 }

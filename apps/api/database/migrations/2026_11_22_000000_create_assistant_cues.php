@@ -10,6 +10,8 @@ use Illuminate\Support\Facades\Schema;
  * Podněty k zamyšlení parťáka (CONTEXT: Podnět, ADR 0044; #222). Jen ID a kódy, žádné osobní údaje.
  * UNIQUE na zdroj drží idempotenci: tatáž událost, časovač nebo „podívej se znovu“ založí jeden
  * podnět. `subject_id` je ID místnosti, zakázky nebo firmy podle druhu, proto bez cizího klíče.
+ *
+ * TODO(#298): výmaz a retence podnětů.
  */
 return new class extends Migration
 {

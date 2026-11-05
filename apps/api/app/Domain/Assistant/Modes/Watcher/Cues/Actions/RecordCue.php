@@ -12,6 +12,8 @@ use Illuminate\Support\Str;
 /**
  * Založí podnět (agregát podnět, ADR 0038). Tentýž zdroj podruhé nic nezapíše (UNIQUE, ADR 0044):
  * výsledek `created = false` říká volajícímu, že tah už spustil někdo před ním.
+ *
+ * TODO(#223), TODO(#224): `kind` a stav s druhou hodnotou enum, `Field::oneOf` a test proti CHECK.
  */
 final readonly class RecordCue implements Action, Free
 {
@@ -27,6 +29,8 @@ final readonly class RecordCue implements Action, Free
     public function handle(ActionContext $context): array
     {
         $id = (string) Str::uuid7();
+        // `insertOrIgnore` obchází `$dateFormat` modelu: bez řetězce by se mikrosekundy ztratily.
+        $now = now()->toIso8601ZuluString('microsecond');
         $created = AssistantCue::query()->insertOrIgnore([
             'id' => $id,
             'company_id' => $context->companyId(),
@@ -37,8 +41,8 @@ final readonly class RecordCue implements Action, Free
             'due_at' => $this->dueAt,
             'status' => AssistantCue::STATUS_PENDING,
             'local_date' => $this->localDate,
-            'created_at' => now(),
-            'updated_at' => now(),
+            'created_at' => $now,
+            'updated_at' => $now,
         ]) === 1;
 
         if (! $created) {

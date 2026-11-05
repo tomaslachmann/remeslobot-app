@@ -32,6 +32,7 @@ final class CueRecorded implements EventType
         return [
             'target_type' => Field::oneOf(...CueSubject::TYPES),
             'target_id' => Field::id(),
+            // TODO(#223), TODO(#224): s druhou hodnotou enum, `Field::oneOf` a test proti CHECK.
             'kind' => Field::code(),
         ];
     }

@@ -3,6 +3,7 @@
 namespace App\Domain\Assistant\Modes\Watcher\Cues;
 
 use App\Support\Tenancy\BelongsToCompany;
+use Carbon\CarbonImmutable;
 use Illuminate\Database\Eloquent\Concerns\HasUuids;
 use Illuminate\Database\Eloquent\Model;
 
@@ -17,6 +18,7 @@ use Illuminate\Database\Eloquent\Model;
  * @property string $subject_id
  * @property string $kind
  * @property string $source_ref
+ * @property CarbonImmutable $due_at
  * @property string $status
  * @property string|null $drop_reason
  * @property string|null $merged_into
@@ -27,10 +29,16 @@ final class AssistantCue extends Model
 {
     use BelongsToCompany, HasUuids;
 
-    /** Podnět z události logu; `source_ref` je ID události. */
+    /**
+     * Podnět z události logu; `source_ref` je ID události.
+     * TODO(#223), TODO(#224): s druhou hodnotou enum, `Field::oneOf` a test proti CHECK.
+     */
     public const string KIND_EVENT = 'event';
 
-    /** Podnět čeká, až ho vezme myslící tah. */
+    /**
+     * Podnět čeká, až ho vezme myslící tah.
+     * TODO(#223), TODO(#224): s druhou hodnotou enum, `Field::oneOf` a test proti CHECK.
+     */
     public const string STATUS_PENDING = 'pending';
 
     protected $table = 'assistant_cues';

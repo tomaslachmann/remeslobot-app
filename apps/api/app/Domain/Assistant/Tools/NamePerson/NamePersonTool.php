@@ -38,7 +38,7 @@ final readonly class NamePersonTool implements TurnTool
     private const int CANDIDATES = 5;
 
     /** Co dál, přímo u kandidátů: tady se model rozhoduje, jestli zapíše, nebo se zeptá. */
-    private const string AFTER_CANDIDATES = 'Nic se neuložilo. Sedí-li řemeslníkova věta na jediného kandidáta, i jen příjmením, hned pošli name_person znovu s jeho person_id a novým celým jménem, na nic se neptej. '
+    private const string AFTER_CANDIDATES = 'Nic se neuložilo. Sedí-li řemeslníkova věta na jediného kandidáta, i jen příjmením, hned pošli name_person znovu s jeho person_id a novým celým jménem. Řekl to řemeslník sám, potvrzení nepotřebuješ, neptej se ho. '
         .'Když je kandidátů víc nebo věta nesedí (jiné křestní jméno, jiný rod), zeptej se řemeslníka, koho myslí.';
 
     private const string DESCRIPTION = 'Uloží, jak se člověk jmenuje a jak se o něm mluví, když to řemeslník řekne: pojmenuje člověka bez jména („to číslo je Karel Novák“), '
@@ -137,6 +137,6 @@ final readonly class NamePersonTool implements TurnTool
         $before = $result->data['before'] ?? null;
         $after = $result->data['after'] ?? null;
 
-        return ToolOutcome::fromAction($result, 'Uloženo: '.(is_string($before) ? $before : '').' → '.(is_string($after) ? $after : '').'. Od teď se o něm v aplikaci mluví takhle.');
+        return ToolOutcome::fromAction($result, 'Uloženo: '.(is_string($before) ? $before : '').' → '.(is_string($after) ? $after : '').'. Sedí krátké jméno a tvary na nové jméno? Když ne, hned je oprav dalším voláním s novým jménem v name, neptej se.');
     }
 }

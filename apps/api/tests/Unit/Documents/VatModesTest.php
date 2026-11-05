@@ -31,7 +31,9 @@ it('sazba, která v ten den neplatí, je odmítnutí s kódem', function (string
         VatModes::registered()->get('standard')->rateBp($code, LocalDate::fromString($date), modeRates());
         $this->fail('Sazba měla být odmítnutá.');
     } catch (Rejection $rejection) {
-        expect($rejection->reasonCode)->toBe('vat_rate_not_found');
+        expect($rejection->reasonCode)->toBe('vat_rate_not_found')
+            ->and($rejection->getMessage())->toBe('Sazba DPH pro tento den plnění neplatí.')
+            ->and($rejection->data)->toBe(['vat_code' => $code, 'taxable_date' => $date]);
     }
 })->with([
     'před platností' => ['reduced', '2012-12-31'],
@@ -96,5 +98,6 @@ it('číslice ve jméně povolí jen registr režimů, výchozí tvar je dál od
 
     expect($registry)->toThrow(LogicException::class, 'mode_92e')
         ->and(preg_match('/'.VatModes::NAME_PATTERN.'/', 'mode_92e'))->toBe(1)
-        ->and(preg_match('/'.VatModes::NAME_PATTERN.'/', 'Mode-92e'))->toBe(0);
+        ->and(preg_match('/'.VatModes::NAME_PATTERN.'/', 'Mode-92e'))->toBe(0)
+        ->and(preg_match('/'.VatModes::NAME_PATTERN.'/', 'mode-92e'))->toBe(0);
 });

@@ -41,7 +41,7 @@ it('je naplněná aktuálními sazbami a vybírá podle dne plnění', function 
         ->and($rates->rateBp('reduced', LocalDate::fromString('2026-11-05')))->toBe(1200)
         ->and($rates->rateBp('reduced', LocalDate::fromString('2024-01-01')))->toBe(1200)
         ->and($rates->rateBp('reduced', LocalDate::fromString('2023-12-31')))->toBe(1500)
-        ->and(fn () => $rates->rateBp('reduced', LocalDate::fromString('2012-12-31')))->toThrow(Rejection::class, 'neexistuje');
+        ->and(fn () => $rates->rateBp('reduced', LocalDate::fromString('2012-12-31')))->toThrow(Rejection::class, 'neplatí');
 });
 
 it('z tabulky čte uzavřenou platnost s vyloučeným koncem', function () {

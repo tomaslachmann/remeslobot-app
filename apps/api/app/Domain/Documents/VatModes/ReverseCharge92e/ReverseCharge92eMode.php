@@ -12,7 +12,7 @@ final class ReverseCharge92eMode extends UntaxedMode
         return 'reverse_charge_92e';
     }
 
-    /** `daň odvede zákazník` požaduje na daňovém dokladu § 29 ZDPH. */
+    /** `daň odvede zákazník` požaduje na daňovém dokladu § 29 odst. 2 písm. c ZDPH. */
     public function notice(): string
     {
         return 'Daň odvede zákazník (přenesení daňové povinnosti podle § 92e zákona o DPH).';

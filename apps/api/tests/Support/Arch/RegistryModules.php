@@ -100,7 +100,7 @@ final class RegistryModules
 
         foreach (self::coreFiles($dir, $registries) as $path => $code) {
             foreach ($registries as $registry) {
-                $module = preg_quote("{$namespace}\\{$registry}\\", '~').'[A-Za-z0-9]+\\\\';
+                $module = preg_quote("{$namespace}\\".str_replace('/', '\\', $registry).'\\', '~').'[A-Za-z0-9]+\\\\';
 
                 if (! in_array($path, $allowed, true) && preg_match("~{$module}~", $code) === 1) {
                     $violations[] = "{$path}: {$registry}";

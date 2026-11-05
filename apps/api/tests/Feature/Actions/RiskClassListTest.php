@@ -75,6 +75,8 @@ function approvedActionClasses(): array
         'App\Domain\People\Actions\AddPersonIdentifier' => $people,
         'App\Domain\People\Actions\AddPersonRole' => $people,
         'App\Domain\People\Actions\CreatePerson' => $people,
+        'App\Domain\People\Actions\NamePerson' => $people,
+        'App\Domain\People\Actions\RecordPersonNameForms' => $people,
         'App\Domain\People\Actions\ResolveSender' => $people,
         'App\Domain\Proposals\Actions\AnswerProposal' => $always,
         'App\Domain\Proposals\Actions\AnswerSignedProposal' => ['always_confirm', 'confirm_until_granted'],

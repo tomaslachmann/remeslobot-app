@@ -14,7 +14,14 @@ const [floor, bathroom] = ['job-floor', 'job-bathroom'];
 
 const room: Room = {
   id: 'room-1',
-  person: { id: horakova, name: 'Jana Horáková', initial: 'H' },
+  person: {
+    id: horakova,
+    name: 'Jana Horáková',
+    short_name: 'Horáková',
+    initial: 'H',
+    name_forms: { genitive: 'Horákové', dative: 'Horákové', accusative: 'Horákovou', instrumental: 'Horákovou' },
+    identifier: '+420 777 123 456',
+  },
   jobs: [
     { id: floor, title: 'Podlaha 2026' },
     { id: bathroom, title: 'Koupelna 2024' },
@@ -32,8 +39,8 @@ function at(daysAgo: number, hour: number, minute: number): string {
   return day.toISOString();
 }
 
-const customer = { author_person_id: horakova, author_name: 'Jana Horáková', status: null, undo_until: null };
-const nobody = { author_person_id: null, author_name: null, status: 'sent', undo_until: null } as const;
+const customer = { author_person_id: horakova, author_name: 'Jana Horáková', author_short_name: 'Horáková', author_identifier: '+420 777 123 456', status: null, undo_until: null };
+const nobody = { author_person_id: null, author_name: null, author_short_name: null, author_identifier: null, status: 'sent', undo_until: null } as const;
 
 const messages: readonly RoomMessage[] = [
   { id: 'm1', author_kind: 'customer', ...customer, channel: 'storefront', body: 'Dobrý den, šedý vinyl by šel i do chodby?', job_id: floor, created_at: at(1, 9, 38) },

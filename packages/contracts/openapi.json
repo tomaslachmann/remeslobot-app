@@ -2756,6 +2756,18 @@
                             "null"
                         ]
                     },
+                    "author_short_name": {
+                        "type": [
+                            "string",
+                            "null"
+                        ]
+                    },
+                    "author_identifier": {
+                        "type": [
+                            "string",
+                            "null"
+                        ]
+                    },
                     "channel": {
                         "type": "string"
                     },
@@ -2801,6 +2813,8 @@
                     "author_kind",
                     "author_person_id",
                     "author_name",
+                    "author_short_name",
+                    "author_identifier",
                     "channel",
                     "body",
                     "job_id",
@@ -2846,7 +2860,45 @@
                                     "null"
                                 ]
                             },
+                            "short_name": {
+                                "type": [
+                                    "string",
+                                    "null"
+                                ]
+                            },
                             "initial": {
+                                "type": [
+                                    "string",
+                                    "null"
+                                ]
+                            },
+                            "name_forms": {
+                                "type": [
+                                    "object",
+                                    "null"
+                                ],
+                                "properties": {
+                                    "genitive": {
+                                        "type": "string"
+                                    },
+                                    "dative": {
+                                        "type": "string"
+                                    },
+                                    "accusative": {
+                                        "type": "string"
+                                    },
+                                    "instrumental": {
+                                        "type": "string"
+                                    }
+                                },
+                                "required": [
+                                    "genitive",
+                                    "dative",
+                                    "accusative",
+                                    "instrumental"
+                                ]
+                            },
+                            "identifier": {
                                 "type": [
                                     "string",
                                     "null"
@@ -2856,7 +2908,10 @@
                         "required": [
                             "id",
                             "name",
-                            "initial"
+                            "short_name",
+                            "initial",
+                            "name_forms",
+                            "identifier"
                         ]
                     },
                     "jobs": {

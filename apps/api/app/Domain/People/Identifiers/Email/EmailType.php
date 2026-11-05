@@ -25,4 +25,9 @@ final class EmailType implements IdentifierType
 
         return $email;
     }
+
+    public function shown(string $normalized): string
+    {
+        return $normalized;
+    }
 }

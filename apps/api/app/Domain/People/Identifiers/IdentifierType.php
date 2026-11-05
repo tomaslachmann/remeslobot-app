@@ -21,4 +21,9 @@ interface IdentifierType extends Named
      * @throws InvalidIdentifier hodnota není platný identifikátor tohoto druhu
      */
     public function normalize(string $value): string;
+
+    /**
+     * Zápis pro čtení člověkem z hodnoty, kterou vrátilo {@see self::normalize()}.
+     */
+    public function shown(string $normalized): string;
 }

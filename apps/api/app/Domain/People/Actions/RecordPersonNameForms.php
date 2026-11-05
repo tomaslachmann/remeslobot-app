@@ -1,0 +1,46 @@
+<?php
+
+namespace App\Domain\People\Actions;
+
+use App\Domain\Actions\Action;
+use App\Domain\Actions\ActionContext;
+use App\Domain\Actions\AggregateVersion;
+use App\Domain\Actions\LockedAggregate;
+use App\Domain\Actions\Risk\CustomerNever\CustomerNever;
+use App\Domain\Actions\Risk\FreeForUser\FreeForUser;
+use App\Domain\People\Events\PersonNameFormsRecorded;
+use App\Domain\People\Names\NameForms;
+use App\Domain\People\Person;
+use InvalidArgumentException;
+
+/**
+ * Zapíše tvary jména, které model doplnil na pozadí ke jménu `$forName`. Odpověď modelu přichází
+ * se zpožděním, proto nepřepíše nic novějšího: když se člověk mezitím přejmenoval, nebo tvary už
+ * má (řemeslník je opravil větou), nic nezmění a vrátí `recorded: false`.
+ */
+final readonly class RecordPersonNameForms implements Action, CustomerNever, FreeForUser
+{
+    /**
+     * @param  array<array-key, mixed>  $forms  {@see NameForms::toArray()}; tvar ověří akce
+     */
+    public function __construct(
+        public string $personId,
+        public string $forName,
+        public array $forms,
+    ) {}
+
+    public function handle(ActionContext $context): array
+    {
+        $person = LockedAggregate::find(Person::class, $this->personId);
+        if ($person->display_name !== $this->forName || $person->short_name !== null) {
+            return ['recorded' => false, 'version' => $person->version];
+        }
+
+        $person->applyNameForms(NameForms::fromModel($this->forms) ?? throw new InvalidArgumentException('Tvary jména nemají tvar.'));
+        $person->save();
+        $context->record(PersonNameFormsRecorded::class, $person->id);
+        AggregateVersion::advance($person, $person->version);
+
+        return ['recorded' => true, 'version' => $person->version];
+    }
+}

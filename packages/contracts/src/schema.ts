@@ -881,6 +881,8 @@ export interface components {
             author_kind: "customer" | "assistant" | "tradesman";
             author_person_id: string | null;
             author_name: string | null;
+            author_short_name: string | null;
+            author_identifier: string | null;
             channel: string;
             body: string;
             job_id: string | null;
@@ -899,7 +901,15 @@ export interface components {
             person: {
                 id: string;
                 name: string | null;
+                short_name: string | null;
                 initial: string | null;
+                name_forms: {
+                    genitive: string;
+                    dative: string;
+                    accusative: string;
+                    instrumental: string;
+                } | null;
+                identifier: string | null;
             } | null;
             jobs: components["schemas"]["RoomJobResource"][];
             channels: string[];

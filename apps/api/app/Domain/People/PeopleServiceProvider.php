@@ -5,15 +5,18 @@ namespace App\Domain\People;
 use App\Domain\Events\EventsServiceProvider;
 use App\Domain\People\Events\PersonCreated;
 use App\Domain\People\Events\PersonIdentifierAdded;
+use App\Domain\People\Events\PersonNamed;
+use App\Domain\People\Events\PersonNameFormsRecorded;
 use App\Domain\People\Events\PersonRoleAdded;
 use App\Domain\People\Identifiers\Email\EmailType;
 use App\Domain\People\Identifiers\IdentifierType;
 use App\Domain\People\Identifiers\IdentifierTypes;
 use App\Domain\People\Identifiers\Phone\PhoneType;
+use App\Domain\People\Names\PersonNamedTrigger;
 use Illuminate\Support\ServiceProvider;
 
 /**
- * Modul lidí: druhy identifikátorů a typy událostí.
+ * Modul lidí: druhy identifikátorů, typy událostí a konzument, který doplní tvary jména.
  */
 final class PeopleServiceProvider extends ServiceProvider
 {
@@ -26,6 +29,7 @@ final class PeopleServiceProvider extends ServiceProvider
 
         IdentifierTypes::bind($this->app, self::IDENTIFIER_TYPES);
 
-        $this->app->tag([PersonCreated::class, PersonRoleAdded::class, PersonIdentifierAdded::class], EventsServiceProvider::TYPES);
+        $this->app->tag([PersonCreated::class, PersonRoleAdded::class, PersonIdentifierAdded::class, PersonNamed::class, PersonNameFormsRecorded::class], EventsServiceProvider::TYPES);
+        $this->app->tag([PersonNamedTrigger::class], EventsServiceProvider::CONSUMERS);
     }
 }

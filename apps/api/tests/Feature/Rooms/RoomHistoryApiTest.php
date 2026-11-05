@@ -1,7 +1,7 @@
 <?php
 
 use App\Domain\Company\Company;
-use App\Domain\People\Person;
+use App\Domain\People\Actions\RecordPersonNameForms;
 use App\Domain\Rooms\Outbound\Windows\Company\CompanyWindow;
 use App\Domain\Rooms\RoomMessage;
 use App\Domain\Rooms\RoomTimeline;
@@ -145,7 +145,7 @@ it('místnost nese člověka a jeho zakázky od nejnovější', function () {
 
     $this->withToken($room['token'])->getJson("/api/companies/{$room['company']->id}/rooms/{$room['room']}")->assertOk()->assertExactJson([
         'id' => $room['room'],
-        'person' => ['id' => $room['person'], 'name' => 'Jana Horáková', 'initial' => 'H'],
+        'person' => ['id' => $room['person'], 'name' => 'Jana Horáková', 'short_name' => null, 'initial' => null, 'name_forms' => null, 'identifier' => '+420 731 000 111'],
         'jobs' => [['id' => $room['floor'], 'title' => 'Podlaha 2026'], ['id' => $room['bathroom'], 'title' => 'Koupelna 2024']],
         'channels' => ['sms'],
         'reply_channel' => 'sms',
@@ -159,7 +159,7 @@ it('místnost bez člověka nemá člověka ani zakázky a historie zákazníka 
 
     $this->withToken($token)->getJson("/api/companies/{$companyId}/rooms/{$room}")->assertOk()->assertExactJson(['id' => $room, 'person' => null, 'jobs' => [], 'channels' => [], 'reply_channel' => null]);
     expect($this->withToken($token)->getJson("/api/companies/{$companyId}/rooms/{$room}/messages")->json('messages.0'))
-        ->toMatchArray(['author_kind' => 'customer', 'author_person_id' => null, 'author_name' => null, 'channel' => 'phone']);
+        ->toMatchArray(['author_kind' => 'customer', 'author_person_id' => null, 'author_name' => null, 'author_short_name' => null, 'author_identifier' => null, 'channel' => 'phone']);
 });
 
 it('zakázka jiného člověka do místnosti nepatří (404)', function () {
@@ -214,14 +214,35 @@ it('počet dotazů nezávisí na počtu zpráv na stránce', function () {
     expect($queries())->toBe($one);
 });
 
-it('iniciála je první písmeno posledního slova jména, bez jména žádná', function (?string $name, ?string $initial) {
-    expect((new Person(['display_name' => $name]))->initial())->toBe($initial);
-})->with([
-    ['Jana Horáková', 'H'],
-    ['čeněk', 'Č'],
-    [null, null],
-    ['  ', null],
-]);
+it('místnost a zpráva nesou krátké jméno, iniciálu a tvary od modelu (17a: Jana Horáková, H, Horáková)', function () {
+    $room = roomHistoryOfHorakova($this);
+    People::run($room['company'], new RecordPersonNameForms($room['person'], 'Jana Horáková', [
+        'short_name' => 'Horáková', 'initial' => 'H', 'genitive' => 'Horákové', 'dative' => 'Horákové', 'accusative' => 'Horákovou', 'instrumental' => 'Horákovou',
+    ]));
+    roomHistoryMessage($room['company'], $room['room'], 'customer', 'sms', 'Dobrý den', personId: $room['person']);
+
+    expect($this->withToken($room['token'])->getJson("/api/companies/{$room['company']->id}/rooms/{$room['room']}")->assertOk()->json('person'))->toEqual([
+        'id' => $room['person'],
+        'name' => 'Jana Horáková',
+        'short_name' => 'Horáková',
+        'initial' => 'H',
+        'name_forms' => ['genitive' => 'Horákové', 'dative' => 'Horákové', 'accusative' => 'Horákovou', 'instrumental' => 'Horákovou'],
+        'identifier' => '+420 731 000 111',
+    ])->and(roomHistory($this, $room)->assertOk()->json('messages.0'))->toMatchArray([
+        'author_name' => 'Jana Horáková', 'author_short_name' => 'Horáková', 'author_identifier' => '+420 731 000 111',
+    ]);
+});
+
+it('člověk bez jména nese identifikátor, jméno ani tvary si server nedomýšlí', function () {
+    ['token' => $token, 'company' => $companyId] = CompanyDetailsApi::owner($this);
+    $company = Firmy::find($companyId);
+    $room = Rooms::sms($company, '+420777123456', 'Kape mi baterie.')->roomId;
+
+    expect($this->withToken($token)->getJson("/api/companies/{$companyId}/rooms/{$room}")->assertOk()->json('person'))
+        ->toMatchArray(['name' => null, 'short_name' => null, 'initial' => null, 'name_forms' => null, 'identifier' => '+420 777 123 456'])
+        ->and($this->withToken($token)->getJson("/api/companies/{$companyId}/rooms/{$room}/messages")->json('messages.0'))
+        ->toMatchArray(['author_name' => null, 'author_short_name' => null, 'author_identifier' => '+420 777 123 456']);
+});
 
 it('firma A s ID místnosti nebo zakázky firmy B dostane 404', function () {
     $mine = roomHistoryOfHorakova($this);

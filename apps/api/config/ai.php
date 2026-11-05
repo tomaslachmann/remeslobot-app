@@ -107,6 +107,8 @@ return [
         // (docs/research/07-model-vety-o-zmenach.md).
         'change_sentence_judge' => ['model' => 'claude-opus-5-5', 'effort' => 'low'],
         // Varianty modelu věty, které pouští případ `kind: change_sentence` s `compare: true`.
+        // Výběr variant pro běh (`EVAL_SENTENCE_VARIANTS`, jména oddělená čárkou); prázdné = všechny.
+        'change_sentence_only' => array_values(array_filter(explode(',', (string) env('EVAL_SENTENCE_VARIANTS', '')))),
         'change_sentence_variants' => [
             ['name' => 'haiku-off-low', 'model' => 'claude-haiku-5-5', 'thinking' => 'off', 'effort' => 'low'],
             ['name' => 'haiku-adaptive-low', 'model' => 'claude-haiku-5-5', 'thinking' => 'adaptive', 'effort' => 'low'],

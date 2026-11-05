@@ -4,6 +4,7 @@ namespace App\Domain\Evals\Kinds\ChangeSentence;
 
 use Closure;
 use Illuminate\Support\Facades\Config;
+use InvalidArgumentException;
 
 /**
  * Varianta modelu věty pro běh případu `change_sentence`: nastaví to, co v aplikaci nastavuje
@@ -30,7 +31,8 @@ final readonly class SentenceVariant
     }
 
     /**
-     * Varianty srovnání z `ai.evals.change_sentence_variants`.
+     * Varianty srovnání z `ai.evals.change_sentence_variants`, jen vybrané, když je výběr
+     * v `ai.evals.change_sentence_only` (`EVAL_SENTENCE_VARIANTS`): překlep v placeném běhu odmítne.
      *
      * @return list<self>
      */
@@ -39,7 +41,15 @@ final readonly class SentenceVariant
         /** @var list<array{name: string, model: string, thinking: string, effort: string}> $variants */
         $variants = Config::array('ai.evals.change_sentence_variants');
 
-        return array_map(fn (array $variant) => new self($variant['name'], $variant['model'], $variant['thinking'], $variant['effort']), $variants);
+        /** @var list<string> $only */
+        $only = Config::array('ai.evals.change_sentence_only');
+        $unknown = array_diff($only, array_column($variants, 'name'));
+        if ($unknown !== []) {
+            throw new InvalidArgumentException('Neznámá varianta věty: '.implode(', ', $unknown).'.');
+        }
+        $chosen = $only === [] ? $variants : array_filter($variants, fn (array $variant) => in_array($variant['name'], $only, true));
+
+        return array_values(array_map(fn (array $variant) => new self($variant['name'], $variant['model'], $variant['thinking'], $variant['effort']), $chosen));
     }
 
     /**

@@ -41,6 +41,11 @@ final readonly class ChangeSentenceCase implements EvalCase
         return ChangeSentenceKind::NAME;
     }
 
+    public function variants(): array
+    {
+        return $this->compare ? array_map(fn (SentenceVariant $variant) => $variant->name, SentenceVariant::compared()) : [];
+    }
+
     public function run(CallLedger $calls): RunResult
     {
         return $this->play->run($this, $calls);

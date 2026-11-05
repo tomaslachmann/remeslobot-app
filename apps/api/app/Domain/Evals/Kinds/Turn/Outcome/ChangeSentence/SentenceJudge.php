@@ -19,23 +19,21 @@ use Illuminate\Support\Facades\Config;
  * model a nezávislý na něm i na `--model`. Všechna tvrzení o větě posoudí jedním voláním: tvrzení
  * jsou dělená, soudce rozhoduje o každém zvlášť a na srovnání by volání po jednom nestačil rozpočet.
  * Pokyny, tvrzení a data jsou v kešovaném prefixu, věta v poslední zprávě. Stejnou větu nad stejnými
- * daty posoudí v procesu jednou: opakované modely píšou shodné věty a verdikt je pak shodný.
+ * daty posoudí v jednom běhu jednou ({@see JudgedSentences}); napříč opakováními zvlášť, ať se chyba
+ * jednoho verdiktu nezapočítá za všechna.
  */
-final class SentenceJudge
+final readonly class SentenceJudge
 {
     public const string SCHEMA = 'change_sentence_verdicts';
 
-    /** @var array<string, array{claims: list<array{claim: string, verdict: string, reason: string}>, naturalness: ?int}> */
-    private array $judged = [];
-
-    public function __construct(private readonly Models $models, private readonly StructuredAsk $ask) {}
+    public function __construct(private Models $models, private StructuredAsk $ask) {}
 
     /**
      * @param  list<string>  $claims
      * @param  array<string, mixed>  $data  data, ze kterých věta vznikla
      * @return array{claims: list<array{claim: string, verdict: string, reason: string}>, naturalness: ?int}
      */
-    public function verdicts(TurnWorld $world, array $claims, string $sentence, array $data): array
+    public function verdicts(TurnWorld $world, array $claims, string $sentence, array $data, JudgedSentences $run): array
     {
         $numbered = [];
         foreach ($claims as $index => $claim) {
@@ -44,7 +42,7 @@ final class SentenceJudge
         $context = json_encode(['claims' => $numbered, 'sentence_data' => $data], StrictSchema::JSON_FLAGS);
         $key = hash('sha256', $context."\n".$sentence);
 
-        return $this->judged[$key] ??= self::read($claims, $this->ask->answer($world, $this->models->named(Config::string('ai.evals.change_sentence_judge.model')), new Prompt(
+        return $run->remember($key, fn () => self::read($claims, $this->ask->answer($world, $this->models->named(Config::string('ai.evals.change_sentence_judge.model')), new Prompt(
             system: '',
             messages: [Message::user('Věta: '.json_encode($sentence, StrictSchema::JSON_FLAGS))],
             purpose: Prompt::PURPOSE_EVAL,
@@ -55,7 +53,7 @@ final class SentenceJudge
                 PrefixSegment::short(trim((string) file_get_contents(__DIR__.'/judge.md'))),
                 PrefixSegment::short($context),
             ],
-        )));
+        ))));
     }
 
     /**

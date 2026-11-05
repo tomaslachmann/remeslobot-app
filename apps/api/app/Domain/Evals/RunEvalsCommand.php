@@ -4,6 +4,7 @@ namespace App\Domain\Evals;
 
 use App\Domain\Ai\Calls\MicroUsd;
 use App\Domain\Evals\Cases\CaseLoader;
+use App\Domain\Evals\Cases\EvalCase;
 use App\Domain\Evals\Running\CallLedger;
 use App\Domain\Evals\Running\Isolation\EvalDatabase;
 use App\Domain\Evals\Running\Isolation\Isolation;
@@ -54,6 +55,7 @@ final class RunEvalsCommand extends Command
         try {
             [$repeat, $limit] = [$this->repeat(), $this->limit()];
             $cases = $loader->load($path, $this->selectedCases());
+            $target = self::target($cases, $repeat);
         } catch (InvalidArgumentException $e) {
             $this->components->error($e->getMessage());
 
@@ -66,7 +68,7 @@ final class RunEvalsCommand extends Command
         }
 
         $modelId = Config::string('ai.model');
-        $this->components->info(sprintf('Eval sada: %d případů × %d proti %s (%s)%s.', count($cases), $repeat, $modelId, Config::string('ai.driver'), $limit === null ? '' : ', měkký strop '.MicroUsd::format($limit).' USD'));
+        $this->components->info(sprintf('Eval sada: %d případů × %d %s (%s)%s.', count($cases), $repeat, $target, Config::string('ai.driver'), $limit === null ? '' : ', měkký strop '.MicroUsd::format($limit).' USD'));
 
         $startedAt = now()->toIso8601String();
         $report = $isolation->during(fn () => $runner->run($cases, $repeat, new CallLedger($limit)));
@@ -76,6 +78,22 @@ final class RunEvalsCommand extends Command
         $this->appendMarkdown($report, $modelId);
 
         return $report->passed() ? self::SUCCESS : self::FAILURE;
+    }
+
+    /**
+     * Proti čemu sada běží: model z konfigurace, nebo varianty případů, které si model určí samy.
+     *
+     * @param  list<EvalCase>  $cases
+     */
+    private static function target(array $cases, int $repeat): string
+    {
+        $variants = array_values(array_unique(array_merge(...array_map(fn (EvalCase $case) => $case->variants(), $cases))));
+        if ($variants === []) {
+            return 'proti '.Config::string('ai.model');
+        }
+        $outputs = array_sum(array_map(fn (EvalCase $case) => max(1, count($case->variants())), $cases)) * $repeat;
+
+        return sprintf('× %d variant (%s) = %d vět', count($variants), implode(', ', $variants), $outputs);
     }
 
     private function repeat(): int

@@ -141,6 +141,28 @@ outcome:
 
 `trajectory` je nepovinná; uvedená musí mít `calls`, `forbidden` nebo `max_calls`. Poslední zpráva i rozhovor pro simulovaného zákazníka a soudce jsou, jak je dostal zákazník: první zpráva parťáka v kanálu začíná oznámením AI z odeslání (ADR 0033). Text šablony proto kontroluj její vlastní větou, ne slovem, které je i v oznámení (třeba „řemeslník“); smysl odpovědi patří soudci (`judge`).
 
+## `kind: change_sentence`: věta o změnách bez tahu (#461)
+
+Případ složí větu přímo nad připravenými daty (seedy `changes`, `waiting`, `seen`), bez tahu parťáka, a větu posoudí jeden pevný soudce (`ai.evals.change_sentence_judge`). Tvrzení společná všem větám jsou v `ChangeSentenceKind::SHARED_CLAIMS`, případ přidá vlastní v `claims` a jména, která se kontrolují kódem, v `names` (kmeny, `Novák` najde i „Novákové“). Kód ověří jen délku a kolik jmen věta obsahuje, počet čekajících věcí soudí soudce (`waiting_count`). V produkci to nikdo nedělá, větě tam rozumí model (ADR 0041).
+
+Běžné případy (`remeslnik-veta-*.yaml`) běží s modelem věty z konfigurace (`ai.change_sentence`). S `compare: true` pustí případ každou variantu z `ai.evals.change_sentence_variants` v novém světě a v reportu jsou věty, tvrzení a cena pod `details.variants.<name>`; výběr variant je vstup `sentence_variants` ve workflow (`EVAL_SENTENCE_VARIANTS`). Stejnou větu soudce posoudí v jednom běhu jednou, v dalším opakování znovu. Případy srovnání leží v `evals/cases/comparison/`, do celé sady nepatří a načtou se jen výběrem přes `--case` (`-f cases=…` ve workflow); `from: ../remeslnik-veta-….yaml` převezme běžný případ. Výsledek srovnání je v `docs/research/07-model-vety-o-zmenach.md`.
+
+```yaml
+id: veta-srovnani-priklad
+kind: change_sentence
+company: Hájek instalace
+compare: true                  # jen ve složce comparison/
+names: [Novák]
+claims:
+  person: Věta jmenuje Janu Novákovou.
+fixtures:
+  member: {name: Petr Hájek}
+  tradesman_messages: [Co je nového?]
+  seen: {at: '-3 hours'}       # Minule; `{date:+1 day}`, `{day:…}`, `{time:…}` se doplní při načtení
+  changes:
+    - {at: '-1 hour', kind: text_assistant, body: {text: 'Jana Nováková potvrdila termín.'}}
+```
+
 ## `kind: reply`: jedno volání nad ručně napsaným promptem
 
 Pro kontroly promptu bez databáze. Volání nástrojů se hodnotí, ale nespouští. Text modelu mimo nástroj zákazník v režimech zákazníka nedostane (invariant odchozí zprávy, návrh `docs/fable/system-nad-agentem.md` §1.3), proto případ režimu zákazník kontroluje nástroje a to, co v textu být nesmí, ne co v něm být má; oznámení AI přidává kód při odeslání (ADR 0033) a hlídá ho deterministický test, ne eval.

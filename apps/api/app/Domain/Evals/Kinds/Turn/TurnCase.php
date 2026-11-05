@@ -42,6 +42,11 @@ final readonly class TurnCase implements EvalCase
         return 'turn';
     }
 
+    public function variants(): array
+    {
+        return [];
+    }
+
     public function run(CallLedger $calls): RunResult
     {
         return $this->play->run($this, $calls);

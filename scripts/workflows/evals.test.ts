@@ -86,3 +86,8 @@ test('prázdný vstup argument --case nepředá, běží všechny případy', (t
 test('mezera ve vstupu nepřidá další volbu, celý vstup zůstane jedním argumentem', (t) => {
   assert.deepEqual(addedBy(t, 'b --path=/etc'), ['--case=b --path=/etc']);
 });
+
+test('výběr variant věty ze vstupu dojde do prostředí kroku', () => {
+  assert.equal(resolved(evalsStep().env, { sentence_variants: 'a,b' }).EVAL_SENTENCE_VARIANTS, 'a,b');
+  assert.equal(resolved(evalsStep().env, {}).EVAL_SENTENCE_VARIANTS, '');
+});

@@ -55,7 +55,7 @@ final readonly class ChangeSentenceCheck implements OutcomeCheck
      *
      * @param  list<string>  $claims
      */
-    public function verify(TurnWorld $world, array $claims): SentenceVerdict
+    public function verify(TurnWorld $world, array $claims, JudgedSentences $run = new JudgedSentences): SentenceVerdict
     {
         $member = $world->seeds->id('member', 0);
         if ($member === null) {
@@ -74,7 +74,7 @@ final readonly class ChangeSentenceCheck implements OutcomeCheck
         $problems = $shown === $sentence ? [] : [sprintf('aplikace dostala jinou větu („%s“) než z tahu („%s“)', $shown, $sentence)];
 
         try {
-            $judged = $this->judge->verdicts($world, $claims, $sentence, $changes);
+            $judged = $this->judge->verdicts($world, $claims, $sentence, $changes, $run);
 
             return new SentenceVerdict($sentence, $changes, $problems, $judged['claims'], $judged['naturalness']);
         } catch (BudgetExhausted $e) {

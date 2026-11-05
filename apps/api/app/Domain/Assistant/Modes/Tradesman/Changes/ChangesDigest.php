@@ -21,7 +21,12 @@ final readonly class ChangesDigest
 {
     public function __construct(private EntryDigest $entries) {}
 
-    /** @return array<string, mixed> */
+    /**
+     * TODO(#483): v datech chybí jméno a rod řemeslníka, model ani soudce tak neví, jestli říct
+     * „jsi byl“, nebo „jsi byla“. Případ srovnání `veta-srovnani-rod-zena-bez-napovedy` je do té doby vyřazený.
+     *
+     * @return array<string, mixed>
+     */
     public function of(ChangesSince $changes, LocalDate $today): array
     {
         $timezone = Company::current()->timezone->name;

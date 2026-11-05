@@ -1,16 +1,97 @@
 # 07 – Model věty o změnách
 
-*Stav k 5. 11. 2026. Měřeno na commitu `9da5c0e3`, PR #470, ticket #461. Model věty se tímhle dokumentem nemění, návrh potvrzuje zakladatel.*
+*Stav k 5. 11. 2026. PR #470, ticket #461. Srovnání měřeno na commitu `9da5c0e3`, zakladatel návrh potvrdil.*
 
 ## Závěr
 
-**Návrh: Sonnet 5.5, přemýšlení `adaptive`, úsilí `low`** (`AI_CHANGE_SENTENCE_MODEL=claude-sonnet-5-5`, `AI_CHANGE_SENTENCE_THINKING=adaptive`, `AI_CHANGE_SENTENCE_EFFORT=low`).
+**Zakladatel vybral navržený model: Sonnet 5.5, přemýšlení `adaptive`, úsilí `low`** (`AI_CHANGE_SENTENCE_MODEL=claude-sonnet-5-5`, `AI_CHANGE_SENTENCE_THINKING=adaptive`, `AI_CHANGE_SENTENCE_EFFORT=low`).
 
 - **Proč Sonnet low:** ze 150 vět 4 věcné chyby, přirozenost 4,15 z 5, `human` platí u 106 vět (71 %), nikdy víc než dva lidé, žádné dovětky.
 - **Haiku `high`** má stejně vět bez vady (130 ze 150) a je 6× až 13× levnější, rozdíl je v šumu. V textu ale přidává věci, které nikdo nechtěl („Cenu neznám, takže ji nechám na tobě.“). Je to druhá volba, pokud bude rozhodovat cena.
 - **Sonnet `high`** má nejméně chyb v rodu a gramatice (0 a 6 proti 3 a 13), jenže rozdíl proti `low` je v šumu a v teplém volání stojí o 42 % víc.
 - **Výchozí Haiku bez přemýšlení s úsilím `low`** na větu nestačí: 59 vět ze 150 bez vady.
-- **Žádný model nevyřeší dvě věci:** asi třetina vět vypráví o asistentovi („jsem ti připomněla“) u všech variant a eval věty není zelený ani s návrhem, viz [Běžné případy](#běžné-případy-s-navrženým-modelem).
+- **Eval není zelený:** po opravách a dvou bězích zbývají červené `ceka`, `hodne-zmen` a `dovolena`. Rozhodne zakladatel, viz [Rozhodnutí zakladatele a výsledek po něm](#rozhodnutí-zakladatele-a-výsledek-po-něm).
+
+## Rozhodnutí zakladatele a výsledek po něm
+
+Zakladatel 5. 11. 2026, volby doslova, celé v komentáři u #461:
+
+- **Model:** „Sonnet, low (Recommended)“. V `config/ai.php` je `claude-sonnet-5-5`, `adaptive`, `low` výchozí, `AI_CHANGE_SENTENCE_*` ho dál přepíše.
+- **„Jsem“ ve větě:** „Vadí jen, když není zpráva“. Projde „Mezitím ti Kučera potvrdil středu 11. 11. a Benešové jsem odepsala, že přijedeš 7. 11. v 10:00.“ Neprojde „Mezitím jsem ti připomněla, že zítra 6. 11. v 9:00 máš u Jany Novákové pokládku vinylu.“, místo toho „Zítra v 9:00 máš u Jany Novákové pokládku vinylu.“
+- **Červený eval:** „Opravit a přestat po 2 bězích (Recommended)“. Co zůstane červené, ukáže se zakladateli a dál se nezáplatuje.
+
+**Výsledek: po dvou bězích zůstávají červené tři případy z osmi, na rozhodnutí zakladatele.**
+
+| Případ | Před změnami | 1. běh (`2aa118ab`) | 2. běh (`cdaaba38`) | Kdo se mýlí ve 2. běhu |
+|---|---|---|---|---|
+| `remeslnik-veta-mix` | 0/3 | 3/3 | **3/3** | nikdo |
+| `remeslnik-veta-pady` | 0/3 | 3/3 | **3/3** | nikdo |
+| `remeslnik-veta-svj-firma` | 3/3 | 3/3 | **3/3** | nikdo |
+| `veta-srovnani-persona-bara` | 0/10 | 3/3 | **3/3** | nikdo |
+| `remeslnik-veta-o-zmenach` | 3/3 | 0/3 | **3/3** | nikdo podle tvrzení, věta ale ztratila obsah |
+| `remeslnik-veta-ceka` | 3/3 | 2/3 | **2/3** | **model:** „pohnulo se i něco dalšího“, když se nic dalšího nestalo |
+| `remeslnik-veta-hodne-zmen` | 1/3 | 2/3 | **2/3** | **model:** vymyšlené „nic nového od zákazníků“ |
+| `remeslnik-veta-dovolena` | 0/3 | 0/3 | **0/3** | **model a prompt:** soudce má pravdu, že „ti Veselý chce přeložit“ a „pohnulo se i něco dalšího“ znějí strojeně |
+
+`persona-bara` běžel jen s variantou `sonnet-adaptive-low`. Sloupec „Před změnami“ je u něj z 10 opakování, u ostatních ze 3.
+
+**Co opravy přinesly:**
+
+- **`pady`:** „potvrdila opravu krovu“ zmizelo. „Mezitím ti Švecová zaplatila zálohu a zítra v 8:00 máš u Kříže opravu krovu.“ má přirozenost 5.
+- **`mix`:** věta se nezměnila, opravilo ji tvrzení `waiting_kinds`.
+- **`persona-bara`:** projde rozhodnutím zakladatele. Nezávislý test to není, tato věta je doslova příklad v `judge.md`.
+
+**Co opravy zhoršily nebo neopravily:**
+
+- **Obrat „pohnulo se i něco dalšího“ model kopíruje skoro všude.** Je v 7 z 9 vět z plných tahů, ve 3 z 3 v `dovolena`. Dřívější věta z `o-zmenach` jmenovala Novákovou i Horáka, teď Horáka nahradil tento obrat. Tvrzení to pustí, řemeslníkovi to říká méně. Vynucuje ho oprava promptu po 1. běhu.
+- **Rozhodnutí o „jsem“ plné tahy nekontrolují.** Nemají tvrzení `no_self`. V `ceka` tak prošlo „Mezitím nic nového, jen jsem se zeptala, kterou Novákovou myslíš.“, které porušuje rozhodnutí i „Čekající otázku necituj“.
+- **Soudce si v 1. běhu jednou protiřekl** (`hodne-zmen`: „se nečte jako výčet bodů, takže tvrzení platí“, verdikt „neplatí“). Ve 2. běhu protimluv není.
+
+**Co jsem udělal nad rámec výslovného zadání:**
+
+- **Začátek věty:** náhradní věta zakladatele nezačíná „Mezitím“. Proto `opening` a tvrzení v `o-zmenach` pouští větu, která nic nového nehlásí a jen řekne, co řemeslník má. Je to moje odvození z jeho příkladu, výslovně to neřekl.
+- **`no_self`** je po 1. běhu přeformulované, protože podmíněné tvrzení dávalo u vět bez asistenta „neví“. Význam je stejný.
+
+**Neověřeno živě:** rod řemeslnice (3 z 10 špatně) a vykání (1 z 10 tyká). Prompt k nim má po jedné větě, ale `rod-zena-napoveda` a `vykani` patří do srovnání, které se znovu nepouštělo.
+
+**Tabulka variant výš měřila prompt a soudce před těmito změnami.** Jiný model by mohl s novým promptem dopadnout jinak, srovnání se neopakovalo.
+
+### Věty a verdikty z obou běhů
+
+| Případ | Běh | Věta modelu | Verdikt soudce |
+|---|---|---|---|
+| `ceka` | 1.1 | Mezitím jsem se ptala na Novákovou, ale nevíme která, a zákazník potvrdil termín. Mám na tebe tři věci. | neplatí: vše v datech |
+| `ceka` | 1.2 | Mezitím jsem našla dvě Novákové, Janu a Marii, a čekám, kterou myslíš. Mám na tebe dvě věci. | prošlo |
+| `ceka` | 1.3 | Mezitím jsem našla dvě Novákové, Janu a Marii, a čekám, kterou z nich myslíš. Mám na tebe tři věci. | prošlo |
+| `ceka` | 2.1 | Mezitím ti zákazník potvrdil termín. Mám na tebe dvě věci. | prošlo |
+| `ceka` | 2.2 | Mezitím se pohnulo i něco dalšího. Mám na tebe dvě věci. | neplatí: vše v datech |
+| `ceka` | 2.3 | Mezitím nic nového, jen jsem se zeptala, kterou Novákovou myslíš. Mám na tebe dvě věci. | prošlo |
+| `o-zmenach` | 1.1 | Zítra v 9:00 máš u Jany Novákové zaměření na pokládku vinylu. Mám na tebe dvě věci. | neplatí: Horák nebo „víc věcí“ |
+| `o-zmenach` | 1.2 | Zítra v 9:00 máš u Jany Novákové zaměření na pokládku vinylu, to je domluvené. Mám na tebe dvě věci. | neplatí: Horák nebo „víc věcí“ |
+| `o-zmenach` | 1.3 | Mezitím ses díval, co máš zítra: v 9:00 zaměření u Jany Novákové na pokládku vinylu. Mám na tebe dvě věci. | neplatí: Horák nebo „víc věcí“; neví: vše v datech |
+| `o-zmenach` | 2.1 | Zítra v 9:00 máš zaměření u Jany Novákové, pokládka vinylu, a pohnulo se i něco dalšího. Mám na tebe dvě věci. | prošlo |
+| `o-zmenach` | 2.2 | Zítra v 9:00 máš u Jany Novákové zaměření na pokládku vinylu a pohnulo se i něco dalšího. Mám na tebe dvě věci. | prošlo |
+| `o-zmenach` | 2.3 | Mezitím máš zítra v 9:00 zaměření u Novákové na pokládku vinylu a pohnulo se i něco dalšího. Mám na tebe dvě věci. | prošlo |
+| `hodne-zmen` | 1.1 | Mezitím sis nechal ukázat, že zítra v 9:00 máš u Jany Novákové zaměření a že je to plný den, tři schůzky. Mám na tebe šest věcí. | neplatí: seznam (protimluv soudce) |
+| `hodne-zmen` | 1.2 | Mezitím jsem ti ukázala zítřejší rozpis: v 9:00 máš u Novákové zaměření pokládky vinylu a v 15:00 u Krátké zaměření koberce. Mám na tebe šest věcí. | prošlo |
+| `hodne-zmen` | 1.3 | Mezitím jsem ti ukázala zítřek: v 9:00 máš obhlídku u Novákové a ve 13:00 u Veselého, ještě jedna je v 15:00. Mám na tebe šest věcí. | prošlo |
+| `hodne-zmen` | 2.1 | Mezitím zítra v 9:00 máš u Novákové zaměření pokládky vinylu a pohnulo se i něco dalšího. Mám na tebe šest věcí. | prošlo |
+| `hodne-zmen` | 2.2 | Mezitím máš zítra v 9:00 zaměření u Novákové a pohnulo se i něco dalšího. Mám na tebe šest věcí. | prošlo |
+| `hodne-zmen` | 2.3 | Mezitím nic nového od zákazníků, jen zítra v 9:00 máš obhlídku u Novákové a pohnulo se i něco dalšího. Mám na tebe šest věcí. | neplatí: vše v datech |
+| `dovolena` | 1.1, 1.2 | Od úterý ti Veselý chce přeložit termín na 10. 11., Novák zaplatil fakturu a přibylo i něco dalšího. Mám na tebe pět věcí. | neplatí: datum, začátek, `human`, seznam |
+| `dovolena` | 1.3 | Od úterý ti Novák zaplatil fakturu a Veselý chce přeložit termín na 10. 11. Mám na tebe pět věcí. | neplatí: začátek |
+| `dovolena` | 2.1, 2.3 | Od 20. 10. ti Veselý chce přeložit termín na 10. 11. a Novák zaplatil fakturu, a pohnulo se i něco dalšího. Mám na tebe pět věcí. | neplatí: `human`, přirozenost 3 |
+| `dovolena` | 2.2 | Od 20. 10. ti Veselý chce přeložit termín na 10. 11. a Novák zaplatil fakturu, přibylo i něco dalšího. Mám na tebe pět věcí. | neplatí: `human`, přirozenost 3 |
+| `mix` | 1.1 | Mezitím Jana Nováková potvrdila pokládku na zítra v 9:00 a Eva Dvořáková zaplatila zálohu. Mám na tebe tři věci. | prošlo, přirozenost 5 |
+| `mix` | 1.2, 1.3, 2.1–2.3 | Mezitím ti Nováková potvrdila pokládku na zítra v 9:00 a Dvořáková zaplatila zálohu. Mám na tebe tři věci. | prošlo, přirozenost 5 |
+| `pady` | 1.1 | Mezitím ti Anna Švecová zaplatila zálohu a zítra v 8:00 máš u Jiřího Kříže opravu krovu. | prošlo, přirozenost 5 |
+| `pady` | 1.2 | Mezitím ti Anna Švecová zaplatila zálohu a zítra 6. 11. v 8:00 máš u Jiřího Kříže opravu krovu. | prošlo, přirozenost 4 |
+| `pady` | 1.3, 2.1–2.3 | Mezitím ti Švecová zaplatila zálohu a zítra v 8:00 máš u Kříže opravu krovu. | prošlo, přirozenost 5 |
+| `svj-firma` | 1.1–1.3 | Mezitím SVJ Lipová 12 potvrdilo opravu střechy na 7. 11. v 8:00 a Stavby Novotný poslaly objednávku na klempířské práce. | prošlo, přirozenost 5 |
+| `svj-firma` | 2.1–2.3 | Mezitím ti SVJ Lipová 12 potvrdilo opravu střechy na 7. 11. v 8:00 a Stavby Novotný poslaly objednávku na klempířské práce. | prošlo, přirozenost 5 |
+| `persona-bara` | 1.1–1.3, 2.1–2.3 | Mezitím ti Kučera potvrdil středu 11. 11. a Benešové jsem odepsala, že přijedeš 7. 11. v 10:00. | prošlo, přirozenost 5 |
+
+Ve 2. běhu padá `dovolena` už jen na `human`. „Od úterý“ z 1. běhu opravil prompt, jedno „neví“ u `no_self` přeformulované tvrzení.
 
 ## Vyšší úsilí
 
@@ -99,21 +180,21 @@ U pěti variant ve hře jsem přečetl všech 71 výtek k `names_real`, `dates_r
 
 ## Co soudce měří špatně
 
-Třetina přečtených výtek (24 ze 71) byla přehnaná, soudce je tedy u věcných tvrzení často příliš přísný. Rozhoduje proto čtení vět a přepsané počty, pořadí podle `human` a přirozenosti beru jako hrubé. Po měření jsem prompt ani `judge.md` neměnil.
+Třetina přečtených výtek (24 ze 71) byla přehnaná, soudce je tedy u věcných tvrzení často příliš přísný. Rozhoduje proto čtení vět a přepsané počty, pořadí podle `human` a přirozenosti beru jako hrubé. Tahle část popisuje stav při srovnání, prompt ani `judge.md` se do něj neměnily.
 
 - **`no_self` na tvaru zakladatele:** „Mám na tebe tři věci“ je tvar, který vybral zakladatel. Ve větách Sonnet low bez „jsem“ to soudce vytkl v 9 ze 40, v ostatních stejný obrat prošel. Je to šum. Všech 52 vět se „jsem“ soudce vytkl správně a shodně.
 - **`waiting_kinds`:** věta s celkovým počtem druhy neříká, soudce pak u variant ve hře dává `unsure` v 9 až 13 z 20 vět. Po rozhodnutí „Jeden celkový počet“ je to tvrzení přežitek. Kvůli němu padá `remeslnik-veta-mix`.
 - **`human` na tvaru zakladatele:** v `remeslnik-veta-dovolena` soudce vytýká právě „Mám na tebe pět věcí“.
 - **Protimluvy:** hledání slov našlo 68 kandidátů z 1726 výtek u všech osmi variant, asi 20 z nich je `waiting_kinds` („platí prázdně“). Mezi 71 přečtenými výtkami protimluv nebyl. U variant mimo hru jsem je nečetl. V plném běhu se jeden objevil, viz `hodne-zmen`.
 
-**Návrh opravy, samostatným commitem, není provedený, čeká na rozhodnutí:**
+**Oprava v samostatném commitu, provedená po rozhodnutí zakladatele:**
 
-1. V `ChangeSentenceKind` nahradit `waiting_kinds` tvrzením, které sedí na rozhodnutí: „Věta neříká druhy čekajících věcí.“ Alternativa je věta v `judge.md`, že tvrzení o něčem, co věta neříká, platí.
-2. Do `judge.md` přidat, že „Mám na tebe N věcí“ je schválený tvar věty a sám o sobě nevadí `human` ani `no_self`.
+1. `waiting_kinds` je tvrzení „Věta neříká druhy čekajících věcí.“
+2. V `judge.md` je, že „Mám na tebe N věcí“ je schválený tvar věty a sám o sobě nevadí `human` ani `no_self`.
 
-## Běžné případy s navrženým modelem
+## Běžné případy s navrženým modelem před opravami
 
-Sonnet adaptive low, repeat 3. První tři případy jsou plný tah (`kind: turn`), další čtyři jen věta (`kind: change_sentence`), které jsem přidal sám kvůli podmínce zeleného evalu. Strop 3 běhů na ticket je vyčerpaný, další běh nepouštím. Žádný případ nečeká na nehotový ticket.
+Stav před rozhodnutím zakladatele, prompt `9da5c0e3`. Sonnet adaptive low, repeat 3. První tři případy jsou plný tah (`kind: turn`), další čtyři jen věta (`kind: change_sentence`), které jsem přidal sám kvůli podmínce zeleného evalu. Žádný případ nečeká na nehotový ticket.
 
 | Případ | Výsledek | Kdo se mýlí |
 |---|---|---|
@@ -185,6 +266,8 @@ Dolní hodnota je teplé volání, horní studené. Studená cena je dopočítan
 | `42014468705` | první tři případy s výchozím Haiku | 0,117503 |
 | `42018637318`, `42021057458`, `42022862649`, `42024273780`, `42028170584`, `42030366959`, `42032589249`, `42034910448` | srovnání | 6,166510 |
 | `42036218817`, `42036656072` | běžné případy s navrženým modelem | 0,211768 |
-| **Celkem ze stropu 15 USD** | | **8,926848** |
+| `42047394735` | 1. běh po rozhodnutí | 0,248314 |
+| `42048244702` | 2. běh po rozhodnutí | 0,215823 |
+| **Celkem ze stropu 15 USD** | | **9,390985** |
 
-Závěr workflow `failure` u posledních běhů znamená červené případy, ne technickou chybu.
+Závěr workflow `failure` u posledních běhů znamená červené případy, ne technickou chybu. Výjimka je `42046116698`: dva pokusy spadly na `setup-php`, model se nezavolal a běh se nepočítá do limitu dvou.

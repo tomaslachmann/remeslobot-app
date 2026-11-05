@@ -4,8 +4,10 @@ use App\Domain\Actions\Actor;
 use App\Domain\Ai\FakeModel;
 use App\Domain\Ai\ModelFailed;
 use App\Domain\Ai\Thinking;
+use App\Domain\Assistant\Modes\Tradesman\Changes\ChangeSentenceModel;
 use App\Domain\Assistant\Modes\Tradesman\Changes\ChangeSentencePreparation;
 use App\Domain\Assistant\Modes\Tradesman\Changes\PrepareChangeSentence;
+use App\Domain\Assistant\Modes\UnsupportedModeSettings;
 use App\Domain\Conversation\Changes\ChangesSinceSeen;
 use Illuminate\Support\Facades\Queue;
 use Illuminate\Testing\TestResponse;
@@ -156,6 +158,34 @@ it('věta je tah tradesman: jeho systém, instrukce, persona a nastavení modelu
         ->and($prompt->effort?->value)->toBe('low')
         ->and($prompt->outputSchema?->name)->toBe('change_sentence')
         ->and($prefix)->toContain('Jsi parťák řemeslníka')->toContain('Režim řemeslník')->toContain('Parťák: jmenuješ se')->toContain('řemeslník právě otevřel aplikaci');
+});
+
+it('model věty jde změnit konfigurací: přemýšlení, úsilí i model, bez nastavení zůstává výchozí', function () {
+    threeThingsSinceSeen($this);
+    config(['ai.change_sentence.model' => 'claude-sonnet-5-5', 'ai.change_sentence.thinking' => 'adaptive', 'ai.change_sentence.effort' => 'high']);
+    $this->model->push(ChangeSentences::reply(CHANGE_TURN_SENTENCE));
+
+    ChangeSentences::prepare($this->company, $this->userId);
+
+    [$prompt] = ChangeSentences::prompts($this->model);
+    expect($prompt->thinking)->toBe(Thinking::Adaptive)
+        ->and($prompt->effort?->value)->toBe('high');
+});
+
+it('nastavení věty, které model neumí, odmítne start aplikace', function (array $settings, string $message) {
+    config(['ai.driver' => 'anthropic', ...$settings]);
+
+    expect(fn () => app(ChangeSentenceModel::class)->assertSupported())->toThrow(UnsupportedModeSettings::class, $message);
+})->with([
+    'Sonnet bez přemýšlení' => [['ai.change_sentence.model' => 'claude-sonnet-5-5', 'ai.change_sentence.thinking' => 'off'], 'neumí přemýšlení `off`'],
+    'neznámé přemýšlení' => [['ai.change_sentence.thinking' => 'hodně'], 'Neznámé přemýšlení'],
+    'neznámé úsilí' => [['ai.change_sentence.effort' => 'hodně'], 'Neznámé úsilí'],
+]);
+
+it('platné nastavení věty start aplikace pustí', function () {
+    config(['ai.driver' => 'anthropic', 'ai.change_sentence.model' => 'claude-sonnet-5-5', 'ai.change_sentence.thinking' => 'adaptive', 'ai.change_sentence.effort' => 'high']);
+
+    expect(fn () => app(ChangeSentenceModel::class)->assertSupported())->not->toThrow(UnsupportedModeSettings::class);
 });
 
 it('věta z tahu ještě není: řemeslník hned dostane větu z kódu a o větu z tahu se požádá na pozadí', function () {

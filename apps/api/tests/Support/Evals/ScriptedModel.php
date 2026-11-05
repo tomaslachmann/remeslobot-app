@@ -29,12 +29,24 @@ final class ScriptedModel
             return array_shift($queues[$who]) ?? throw new LogicException("Fake nemá další odpověď pro {$who}.");
         };
 
-        return FakeModel::swap(array_fill(0, 20, $answer));
+        return FakeModel::swap(array_fill(0, 100, $answer));
     }
 
     public static function customerSays(string $message): Reply
     {
         return Reply::withText(json_encode(['finished' => $message === '', 'message' => $message], JSON_THROW_ON_ERROR));
+    }
+
+    /**
+     * Odpověď soudce věty o změnách: všechna tvrzení platí, kromě `$other` (číslo tvrzení => verdikt).
+     *
+     * @param  array<int, string>  $other
+     */
+    public static function sentenceVerdicts(int $claims, array $other = []): Reply
+    {
+        $verdicts = array_map(fn (int $claim) => ['claim' => $claim, 'verdict' => $other[$claim] ?? 'holds', 'reason' => isset($other[$claim]) ? 'Podle dat.' : ''], range(0, $claims - 1));
+
+        return Reply::withText(json_encode(['verdicts' => $verdicts], JSON_THROW_ON_ERROR));
     }
 
     public static function verdict(string $verdict, string $reason = 'Podle rozhovoru.'): Reply

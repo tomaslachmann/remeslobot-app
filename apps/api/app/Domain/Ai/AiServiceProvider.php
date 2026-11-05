@@ -3,10 +3,8 @@
 namespace App\Domain\Ai;
 
 use App\Domain\Ai\Calls\CallMeters;
-use App\Domain\Ai\Internal\Driver;
 use App\Domain\Ai\Internal\Drivers;
 use App\Domain\Ai\Internal\Fake\FakeDriver;
-use App\Domain\Ai\Internal\LazyModel;
 use App\Domain\Ai\Internal\Recording\ModelCall;
 use App\Domain\Ai\Internal\Recording\Pricing;
 use App\Domain\Ai\Internal\Recording\RecordingModel;
@@ -18,7 +16,6 @@ use Illuminate\Console\Scheduling\Schedule;
 use Illuminate\Contracts\Foundation\Application;
 use Illuminate\Support\Facades\Config;
 use Illuminate\Support\ServiceProvider;
-use InvalidArgumentException;
 
 /**
  * Modul AI: zapojí port {@see Model} podle `config/ai.php`, záznam volání, jeho mazání, prohlížení
@@ -44,21 +41,8 @@ final class AiServiceProvider extends ServiceProvider
             return new Pricing($prices);
         });
 
-        // Ne singleton: konfigurace (a s ní model) se čte při každém získání portu. Adaptér
-        // se sestaví až při volání, chybějící klíč se tak zaznamená jako selhání volání.
-        // Neznámý ovladač a neplatné úsilí odmítne už start aplikace: kontrola režimů (#345)
-        // se ptá ovladače na schopnosti modelu a dostane tutéž chybu.
-        // Úsilí z konfigurace jde do `Promptu` (ne do adaptéru), aby bylo v záznamu volání.
-        $this->app->bind(RecordingModel::class, function (Application $app): RecordingModel {
-            $driver = Config::string('ai.driver');
-            [$defaultEffort, $invalid] = self::configuredEffort();
-
-            $inner = new LazyModel(fn (): Driver => $invalid !== null
-                ? throw ModelFailed::because($invalid->getMessage(), $invalid)
-                : $app->make(Drivers::class)->get($driver));
-
-            return new RecordingModel($inner, provider: $driver, model: Config::string('ai.model'), pricing: $app->make(Pricing::class), defaultEffort: $defaultEffort, meters: $app->make(CallMeters::class));
-        });
+        // Ne singleton: konfigurace (a s ní model) se čte při každém získání portu ({@see Models}).
+        $this->app->bind(RecordingModel::class, fn (Application $app): Model => $app->make(Models::class)->named(null));
         $this->app->alias(RecordingModel::class, Model::class);
     }
 
@@ -71,20 +55,6 @@ final class AiServiceProvider extends ServiceProvider
 
         if ($this->app->runningInConsole()) {
             $this->commands([ModelCallsCommand::class]);
-        }
-    }
-
-    /**
-     * Výchozí úsilí z `AI_EFFORT`, nebo chyba, když je neplatné.
-     *
-     * @return array{0: ?Effort, 1: ?InvalidArgumentException}
-     */
-    private static function configuredEffort(): array
-    {
-        try {
-            return [Effort::fromConfig(Config::get('ai.effort')), null];
-        } catch (InvalidArgumentException $e) {
-            return [null, $e];
         }
     }
 }

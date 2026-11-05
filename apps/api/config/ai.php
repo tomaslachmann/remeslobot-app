@@ -27,6 +27,12 @@ return [
     // (testy ji vypínají, ať job nevolá model mimo jejich odpovědi; testy přípravy ji zapnou).
     'change_sentence' => [
         'prepare' => (bool) env('AI_CHANGE_SENTENCE', true),
+        // Model věty jde změnit bez změny kódu. Prázdné = `ai.model` a nastavení režimu `tradesman`
+        // (přemýšlení `off`, úsilí `low`). Přemýšlení: `off`, `minimal`, `adaptive`; kombinaci,
+        // kterou model neumí, odmítne start aplikace. Srovnání: docs/research/07-model-vety-o-zmenach.md.
+        'model' => env('AI_CHANGE_SENTENCE_MODEL') ?: null,
+        'thinking' => env('AI_CHANGE_SENTENCE_THINKING') ?: null,
+        'effort' => env('AI_CHANGE_SENTENCE_EFFORT') ?: null,
     ],
 
     // Úložiště obrázků, které jdou modelu (`Image::$ref`). Překladač je načte až při odeslání;
@@ -77,6 +83,7 @@ return [
     'prices' => [
         'claude-haiku-5-5' => ['input' => 0.10, 'output' => 0.50, 'cache_read' => 0.01, 'cache_write_5m' => 0.125, 'cache_write_1h' => 0.20,
             'long_prompt' => ['above_tokens' => 100_000, 'prices' => ['input' => 0.50, 'output' => 2.50, 'cache_read' => 0.05, 'cache_write_5m' => 0.625, 'cache_write_1h' => 1.00]]],
+        'claude-opus-5-5' => ['input' => 4.0, 'output' => 20.0, 'cache_read' => 0.20, 'cache_write_5m' => 5.0, 'cache_write_1h' => 8.0],
         'claude-sonnet-5-5' => ['input' => 2.0, 'output' => 10.0, 'cache_read' => 0.10, 'cache_write_5m' => 2.50, 'cache_write_1h' => 4.0],
         // Mistral Small 4: EU regional inference = standardní sazba × 1,1 (ověřeno 4. 11. 2026).
         // https://docs.mistral.ai/inference/pricing ; https://docs.mistral.ai/inference/regional-inference
@@ -96,6 +103,20 @@ return [
         'reports' => storage_path('app/evals'),
         // Jediná databáze, nad kterou `evals:run` smí běžet (firmy běhů v ní zůstávají).
         'database' => env('EVALS_DATABASE', 'remeslobot_evals'),
+        // Soudce věty o změnách je jeden a pevný, nezávislý na testovaném modelu i na `--model`
+        // (docs/research/07-model-vety-o-zmenach.md).
+        'change_sentence_judge' => ['model' => 'claude-opus-5-5', 'effort' => 'low'],
+        // Varianty modelu věty, které pouští případ `kind: change_sentence` s `compare: true`.
+        'change_sentence_variants' => [
+            ['name' => 'haiku-off-low', 'model' => 'claude-haiku-5-5', 'thinking' => 'off', 'effort' => 'low'],
+            ['name' => 'haiku-adaptive-low', 'model' => 'claude-haiku-5-5', 'thinking' => 'adaptive', 'effort' => 'low'],
+            ['name' => 'haiku-adaptive-medium', 'model' => 'claude-haiku-5-5', 'thinking' => 'adaptive', 'effort' => 'medium'],
+            ['name' => 'haiku-adaptive-high', 'model' => 'claude-haiku-5-5', 'thinking' => 'adaptive', 'effort' => 'high'],
+            ['name' => 'sonnet-minimal-low', 'model' => 'claude-sonnet-5-5', 'thinking' => 'minimal', 'effort' => 'low'],
+            ['name' => 'sonnet-adaptive-low', 'model' => 'claude-sonnet-5-5', 'thinking' => 'adaptive', 'effort' => 'low'],
+            ['name' => 'sonnet-adaptive-medium', 'model' => 'claude-sonnet-5-5', 'thinking' => 'adaptive', 'effort' => 'medium'],
+            ['name' => 'sonnet-adaptive-high', 'model' => 'claude-sonnet-5-5', 'thinking' => 'adaptive', 'effort' => 'high'],
+        ],
     ],
 
 ];

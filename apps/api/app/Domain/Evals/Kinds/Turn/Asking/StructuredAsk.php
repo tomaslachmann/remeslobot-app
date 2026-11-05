@@ -35,17 +35,29 @@ final readonly class StructuredAsk
             outputSchema: $schema,
             thinking: Thinking::Minimal,
         );
+
         // Port se sestaví až teď: model je z konfigurace (`--model`) v tu chvíli.
-        $reply = CompanyContext::actingFor($world->companyId, fn () => $this->container->make(Model::class)->reply($prompt));
+        return $this->answer($world, $this->container->make(Model::class), $prompt);
+    }
+
+    /**
+     * Odpověď modelu `$model` na hotový prompt se schématem.
+     *
+     * @return array<string, mixed>
+     */
+    public function answer(TurnWorld $world, Model $model, Prompt $prompt): array
+    {
+        $reply = CompanyContext::actingFor($world->companyId, fn () => $model->reply($prompt));
+        $schema = $prompt->outputSchema->name ?? 'modelu';
 
         try {
             $answer = json_decode($reply->text(), true, flags: JSON_THROW_ON_ERROR);
         } catch (JsonException $e) {
-            throw new RuntimeException("Odpověď {$schema->name} není JSON.", previous: $e);
+            throw new RuntimeException("Odpověď {$schema} není JSON.", previous: $e);
         }
 
         if (! is_array($answer) || array_is_list($answer)) {
-            throw new RuntimeException("Odpověď {$schema->name} není objekt.");
+            throw new RuntimeException("Odpověď {$schema} není objekt.");
         }
 
         /** @var array<string, mixed> $answer */

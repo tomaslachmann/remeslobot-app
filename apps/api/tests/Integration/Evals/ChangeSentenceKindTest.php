@@ -1,0 +1,210 @@
+<?php
+
+use App\Domain\Ai\Prompt;
+use App\Domain\Ai\Text;
+use App\Domain\Company\Persona\AssistantPersonas;
+use App\Domain\Evals\Cases\CaseLoader;
+use App\Domain\Evals\Kinds\ChangeSentence\ChangeSentenceKind;
+use App\Domain\Evals\Kinds\Turn\Outcome\ChangeSentence\SentenceJudge;
+use App\Domain\Rooms\Outbound\OutboundMessages;
+use App\Domain\Rooms\Outbound\OutboundQueue;
+use Carbon\CarbonImmutable;
+use Illuminate\Support\Facades\DB;
+use Illuminate\Support\Facades\File;
+use Illuminate\Support\Str;
+use Tests\Support\CistaDatabaze;
+use Tests\Support\Conversation\ChangeSentences;
+use Tests\Support\Evals\EvalRuns;
+use Tests\Support\Evals\ScriptedModel;
+
+/*
+ * Druh `change_sentence` přes `evals:run` s fake modelem: věta jen nad připravenými daty, bez tahu
+ * kolem, varianty modelu, pevný soudce, kontroly kódem a případy jen pro srovnání. Kvalitu věty
+ * měří živý běh.
+ */
+
+uses(CistaDatabaze::class);
+
+const SENTENCE_CASE = <<<'YAML'
+id: veta
+kind: change_sentence
+description: Situace bez tahu.
+company: Hájek podlahy
+names: [Novák, Horák, Beneš]
+claims:
+  person: Věta jmenuje Janu Novákovou.
+fixtures:
+  member: {name: Petr Hájek}
+  tradesman_messages: [Co je nového?]
+  waiting:
+    - {at: '-20 days 10:00', proposal: {type: notice, payload: {text: Starší oznámení.}}}
+  seen: {at: '-9 days 16:00'}
+  changes:
+    - {at: '-2 days 10:00', kind: text_assistant, body: {text: 'Dne {date:+1 day} máš Janu Novákovou.'}}
+    - {at: '-1 days 10:00', proposal: {type: question, payload: {kind: text, text: Který Novák?}}}
+YAML;
+
+beforeEach(function () {
+    app()->bind(OutboundMessages::class, OutboundQueue::class);
+    $this->reports = EvalRuns::prepare();
+    config(['ai.model' => 'claude-haiku-5-5']);
+    $this->cases = sys_get_temp_dir().'/veta-'.Str::random(8);
+    File::ensureDirectoryExists($this->cases.'/comparison');
+});
+
+afterEach(function () {
+    File::deleteDirectory($this->reports);
+    File::deleteDirectory($this->cases);
+});
+
+/** Spustí případ s větou `$sentence` a vrátí výsledek běhu. */
+function runSentenceCase(string $yaml, string $sentence, array $otherVerdicts = []): array
+{
+    File::put(test()->cases.'/veta.yaml', $yaml);
+    $model = ScriptedModel::swap([
+        'sentence' => [ChangeSentences::reply($sentence)],
+        'judge' => [ScriptedModel::sentenceVerdicts(count(ChangeSentenceKind::SHARED_CLAIMS) + 1, $otherVerdicts)],
+    ]);
+    test()->artisan('evals:run', ['--path' => test()->cases]);
+
+    return [EvalRuns::report(test()->reports)['cases'][0]['results'][0], $model];
+}
+
+it('věta vznikne bez tahu nad situací z případu: čas Minule, změny po něm a čekající i starší', function () {
+    [$result, $model] = runSentenceCase(SENTENCE_CASE, 'Od 27. 10.: Jana Nováková. Pro tebe: 2 věci.');
+
+    $data = ChangeSentences::data(ChangeSentences::prompts($model)[0]);
+    $tomorrow = CarbonImmutable::now('Europe/Prague')->modify('+1 day')->format('j. n.');
+    expect($result['failures'])->toBe([])
+        ->and(array_filter($model->prompts(), fn (Prompt $prompt) => $prompt->purpose === Prompt::PURPOSE_TURN))->toBe([])
+        ->and($data['seen_days_ago'])->toBe(9)
+        ->and($data['changes_total'])->toBe(2)
+        ->and($data['changes'][0]['text'])->toBe("Dne {$tomorrow} máš Janu Novákovou.")
+        ->and($data['changes'][0]['at'])->toStartWith(CarbonImmutable::now('Europe/Prague')->modify('-2 days')->format('Y-m-d'))
+        ->and($data['waiting_by_type'])->toBe(['notice' => 1, 'question' => 1])
+        ->and(array_key_exists('proposal', $data['changes'][1]))->toBeTrue()
+        ->and($result['details']['variants']['config']['sentence'])->toBe('Od 27. 10.: Jana Nováková. Pro tebe: 2 věci.');
+});
+
+it('soudce je pevný: jedno volání na větu, model z `ai.evals`, tvrzení v prefixu a věta ve zprávě', function () {
+    [$result, $model] = runSentenceCase(SENTENCE_CASE, 'Od 27. 10.: Jana Nováková. Pro tebe: 2 věci.');
+
+    $judge = array_values(array_filter($model->prompts(), fn (Prompt $prompt) => $prompt->outputSchema?->name === SentenceJudge::SCHEMA));
+    $text = $judge[0]->messages[0]->content[0];
+    expect($judge)->toHaveCount(1)
+        ->and(json_decode($judge[0]->stablePrefix[1]->text, true)['claims'][10]['text'])->toBe('Věta jmenuje Janu Novákovou.')
+        ->and($text)->toBeInstanceOf(Text::class)
+        ->and($text->text)->toContain('Jana Nováková')
+        ->and($result['details']['variants']['config']['judge_call']['model'])->toBe('claude-opus-5-5')
+        ->and($result['details']['variants']['config']['sentence_call']['model'])->toBe('claude-haiku-5-5');
+});
+
+it('kontroly kódem: počet jmen, zmínka a počet čekajících', function (string $sentence, array $failures) {
+    [$result] = runSentenceCase(SENTENCE_CASE, $sentence);
+
+    expect($result['failures'])->toBe($failures);
+})->with([
+    'tři jména' => ['Od 27. 10.: Novákové, Horákovi a Benešovi. Pro tebe: 2 věci.', ['config: kód: věta jmenuje 3 lidí (Novák, Horák, Beneš), smí nejvýš 2']],
+    'špatný počet' => ['Od 27. 10.: Novákové. Pro tebe: 3 věci.', ['config: kód: věta říká 3 čekajících věcí, čeká jich 2']],
+    'počet slovem a součet' => ['Od 27. 10.: Novákové. Pro tebe: dvě oznámení a 1 otázka.', ['config: kód: věta říká 3 čekajících věcí, čeká jich 2']],
+    'bez zmínky' => ['Od 27. 10.: Novákové.', ['config: kód: věta neříká, že na řemeslníka čeká 2 věcí']],
+    'počet neřekne' => ['Od 27. 10.: Novákové. Pro tebe otázka: který Novák?', []],
+]);
+
+it('verdikt soudce jde do výsledku po tvrzeních a chybějící verdikt neprojde', function () {
+    [$result] = runSentenceCase(SENTENCE_CASE, 'Od 27. 10.: Novákové. Pro tebe: 2 věci.', [6 => 'fails']);
+
+    $claims = $result['details']['variants']['config']['claims'];
+    expect($claims[6])->toBe(['id' => 'grammar', 'verdict' => 'fails', 'reason' => 'Podle dat.'])
+        ->and($claims[10]['id'])->toBe('person')
+        ->and($result['failures'])->toBe(['config: soudce: „'.ChangeSentenceKind::SHARED_CLAIMS['grammar'].'“ neplatí (Podle dat.)']);
+});
+
+it('tvrzení, ke kterému se soudce nevyjádří, je nerozhodnuté', function () {
+    File::put($this->cases.'/veta.yaml', SENTENCE_CASE);
+    ScriptedModel::swap(['sentence' => [ChangeSentences::reply('Od 27. 10.: Novákové. Pro tebe: 2 věci.')], 'judge' => [ScriptedModel::sentenceVerdicts(10)]]);
+
+    $this->artisan('evals:run', ['--path' => $this->cases])->assertFailed();
+
+    expect(EvalRuns::report($this->reports)['cases'][0]['results'][0]['details']['variants']['config']['claims'][10])
+        ->toBe(['id' => 'person', 'verdict' => 'unsure', 'reason' => 'soudce se k tvrzení nevyjádřil']);
+});
+
+it('`compare: true` pustí každou variantu v novém světě s jejím modelem, přemýšlením i úsilím; po běhu platí konfigurace', function () {
+    config(['ai.evals.change_sentence_variants' => [
+        ['name' => 'a', 'model' => 'claude-haiku-5-5', 'thinking' => 'off', 'effort' => 'low'],
+        ['name' => 'b', 'model' => 'claude-sonnet-5-5', 'thinking' => 'adaptive', 'effort' => 'high'],
+    ]]);
+    File::put($this->cases.'/comparison/veta.yaml', SENTENCE_CASE."\ncompare: true\n");
+    $model = ScriptedModel::swap([
+        'sentence' => [ChangeSentences::reply('Od 27. 10.: Novákové. Pro tebe: 2 věci.'), ChangeSentences::reply('Od 27. 10.: Novákové a Horákovi. Pro tebe: 2 věci.')],
+        'judge' => array_fill(0, 2, ScriptedModel::sentenceVerdicts(11)),
+    ]);
+
+    $this->artisan('evals:run', ['--path' => $this->cases, '--case' => ['veta']])->assertSuccessful();
+
+    $variants = EvalRuns::report($this->reports)['cases'][0]['results'][0]['details']['variants'];
+    [$first, $second] = ChangeSentences::prompts($model);
+    expect(array_keys($variants))->toBe(['a', 'b'])
+        ->and($variants['a']['sentence_call']['model'])->toBe('claude-haiku-5-5')
+        ->and($variants['b']['sentence_call']['model'])->toBe('claude-sonnet-5-5')
+        ->and($variants['b']['judge_call']['model'])->toBe('claude-opus-5-5')
+        ->and($variants['b']['facts']['names'])->toBe(['Novák', 'Horák'])
+        ->and([$first->thinking->value, $first->effort?->value])->toBe(['off', 'low'])
+        ->and([$second->thinking->value, $second->effort?->value])->toBe(['adaptive', 'high'])
+        ->and(config('ai.change_sentence.model'))->toBeNull()
+        ->and(DB::connection('pgsql_owner')->table('companies')->count())->toBe(2);
+});
+
+it('vykání z případu dostane model v personě a po běhu firmě platí její oslovení', function () {
+    [, $model] = runSentenceCase(str_replace('names:', "address: formal\nnames:", SENTENCE_CASE), 'Od 27. 10.: Novákové. Pro vás: 2 věci.');
+
+    $prefix = implode("\n", array_map(fn ($segment) => $segment->text, ChangeSentences::prompts($model)[0]->stablePrefix));
+    expect($prefix)->toContain('Řemeslníkovi vykáš')
+        ->and(app()->isShared(AssistantPersonas::class))->toBeFalse();
+});
+
+it('případy ve `comparison` nejsou v celé sadě, jen ve výběru; `from` převezme případ a neznámý se nenačte', function () {
+    File::put($this->cases.'/veta.yaml', SENTENCE_CASE);
+    File::put($this->cases.'/comparison/srovnani.yaml', "id: srovnani\nkind: change_sentence\ndescription: x\nfrom: ../veta.yaml\ncompare: true\n");
+    $loader = app(CaseLoader::class);
+
+    $selected = $loader->load($this->cases, ['srovnani'])[0];
+    expect(array_map(fn ($case) => $case->id(), $loader->load($this->cases)))->toBe(['veta'])
+        ->and($selected->compare)->toBeTrue()
+        ->and($selected->names)->toBe(['Novák', 'Horák', 'Beneš'])
+        ->and($selected->claims)->toHaveKey('person');
+
+    File::put($this->cases.'/comparison/srovnani.yaml', "id: srovnani\nkind: change_sentence\ndescription: x\nfrom: ../neni.yaml\n");
+    expect(fn () => $loader->load($this->cases))->not->toThrow(InvalidArgumentException::class)
+        ->and(fn () => $loader->load($this->cases, ['srovnani']))->toThrow(InvalidArgumentException::class, 'neexistující');
+});
+
+it('všechny případy druhu v `evals/cases` se načtou a jmenují lidi z dat', function () {
+    $cases = array_filter(array_map(fn ($file) => $file, [...File::glob(base_path('evals/cases/*.yaml')), ...File::glob(base_path('evals/cases/comparison/*.yaml'))]), fn (string $file) => str_contains((string) file_get_contents($file), 'kind: change_sentence'));
+    $ids = array_map(fn (string $file) => basename($file, '.yaml'), $cases);
+
+    $loaded = app(CaseLoader::class)->load(base_path('evals/cases'), $ids);
+    expect($loaded)->toHaveCount(count($ids));
+    foreach ($loaded as $case) {
+        expect($case->names)->not->toBe([]);
+    }
+});
+
+it('situace srovnání jdou zaseedovat: všechny seedy v YAML projdou akcemi aplikace', function () {
+    $ids = array_map(fn (string $file) => basename($file, '.yaml'), File::glob(base_path('evals/cases/comparison/*.yaml')));
+    config(['ai.evals.change_sentence_variants' => [['name' => 'a', 'model' => 'claude-haiku-5-5', 'thinking' => 'off', 'effort' => 'low']]]);
+    ScriptedModel::swap([
+        'sentence' => array_fill(0, count($ids), ChangeSentences::reply('Mezitím: zítra Novák.')),
+        'judge' => array_fill(0, count($ids), ScriptedModel::sentenceVerdicts(13)),
+    ]);
+
+    $this->artisan('evals:run', ['--path' => base_path('evals/cases'), '--case' => [implode(',', $ids)]]);
+
+    $cases = EvalRuns::report($this->reports)['cases'];
+    expect($cases)->toHaveCount(count($ids));
+    foreach ($cases as $case) {
+        expect(array_filter($case['results'][0]['failures'], fn (string $failure) => str_contains($failure, 'běh spadl')))->toBe([], $case['id'])
+            ->and($case['results'][0]['details']['variants']['a']['sentence'])->toBe('Mezitím: zítra Novák.', $case['id']);
+    }
+});

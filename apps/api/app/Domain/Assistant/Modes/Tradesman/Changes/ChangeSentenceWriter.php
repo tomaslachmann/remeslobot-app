@@ -3,7 +3,6 @@
 namespace App\Domain\Assistant\Modes\Tradesman\Changes;
 
 use App\Domain\Ai\Message;
-use App\Domain\Ai\Model;
 use App\Domain\Ai\ModelFailed;
 use App\Domain\Ai\OutputSchema;
 use App\Domain\Ai\PrefixSegment;
@@ -20,8 +19,9 @@ use App\Support\Time\LocalDate;
 
 /**
  * Tah `tradesman` složí větu o změnách od Minule (#461, vize 5.1) jedním voláním modelu přes port:
- * stejný sdílený systém, instrukce režimu, nastavení modelu a persona jako tah v rozhovoru, k tomu
- * úkol věty (`sentence.md`) a změny jako data ({@see ChangesDigest}). Odpověď je JSON podle
+ * stejný sdílený systém, instrukce režimu a persona jako tah v rozhovoru, model a jeho nastavení
+ * z konfigurace ({@see ChangeSentenceModel}), k tomu úkol věty (`sentence.md`) a změny jako data
+ * ({@see ChangesDigest}). Odpověď je JSON podle
  * schématu; nástroje volání nemá, takže nic neprovede ani nikomu nic nepošle.
  */
 final readonly class ChangeSentenceWriter
@@ -35,7 +35,7 @@ final readonly class ChangeSentenceWriter
     private const int MAX_TOKENS = 400;
 
     public function __construct(
-        private Model $model,
+        private ChangeSentenceModel $model,
         private TurnModes $modes,
         private TurnContext $context,
         private ChangesDigest $digest,
@@ -53,8 +53,8 @@ final readonly class ChangeSentenceWriter
             purpose: self::PURPOSE,
             maxTokens: self::MAX_TOKENS,
             outputSchema: new OutputSchema('change_sentence', json_encode(StrictSchema::object(['sentence' => ['type' => 'string']]), StrictSchema::JSON_FLAGS)),
-            effort: $mode->effort(),
-            thinking: $mode->thinking(),
+            effort: $this->model->effort(),
+            thinking: $this->model->thinking(),
             stablePrefix: [
                 PrefixSegment::short(TurnContext::constitution()),
                 PrefixSegment::short($mode->instructions()),
@@ -72,7 +72,7 @@ final readonly class ChangeSentenceWriter
      */
     public function write(string $companyId, Prompt $prompt): ?string
     {
-        return self::sentence(CompanyContext::actingFor($companyId, fn (): Reply => $this->model->reply($prompt)));
+        return self::sentence(CompanyContext::actingFor($companyId, fn (): Reply => $this->model->port()->reply($prompt)));
     }
 
     private static function sentence(Reply $reply): ?string

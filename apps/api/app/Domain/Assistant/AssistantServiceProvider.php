@@ -32,6 +32,7 @@ use App\Domain\Assistant\Gate\ToolGate;
 use App\Domain\Assistant\Gate\ToolInput\ToolInputStep;
 use App\Domain\Assistant\Modes\Customer\CustomerMode;
 use App\Domain\Assistant\Modes\Origins\ModeTurnOrigins;
+use App\Domain\Assistant\Modes\Tradesman\Changes\ChangeSentenceModel;
 use App\Domain\Assistant\Modes\Tradesman\Changes\ChangeSentenceTrigger;
 use App\Domain\Assistant\Modes\Tradesman\Changes\TurnChangeSentence;
 use App\Domain\Assistant\Modes\Tradesman\TradesmanMode;
@@ -134,6 +135,7 @@ final class AssistantServiceProvider extends ServiceProvider
                 return;
             }
             $app->make(TurnModes::class)->assertSupportedBy($app->make(Model::class));
+            $app->make(ChangeSentenceModel::class)->assertSupported();
             // Katalog ověří rozpočet schémat každého režimu už při sestavení.
             $app->make(TurnTools::class);
         });

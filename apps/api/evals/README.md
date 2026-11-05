@@ -25,7 +25,15 @@ Jen nad vlastní databází `ai.evals.database` (`EVALS_DATABASE`, výchozí `re
   docker compose exec postgres sh -c 'createdb -U remeslobot remeslobot_evals && psql -U remeslobot -d remeslobot_evals -v ON_ERROR_STOP=1 -v owner=remeslobot -v app_password=remeslobot_app -v retention_password=remeslobot_retention -f /docker/postgres/roles.sql'
   ```
 
-- **V CI** (`.github/workflows/evals.yml`) se pouští jen ručně (`workflow_dispatch` se vstupy `model`, `repeat` a `max_cost`), ne v noci ani na PR. Job má vlastní jednorázovou službu Postgres s databází `remeslobot_evals`; bez secretu `ANTHROPIC_API_KEY` se přeskočí.
+- **V CI** (`.github/workflows/evals.yml`) se pouští jen ručně (`workflow_dispatch` se vstupy `model`, `cases`, `repeat` a `max_cost`), ne v noci ani na PR. Job má vlastní jednorázovou službu Postgres s databází `remeslobot_evals`; bez secretu `ANTHROPIC_API_KEY` se přeskočí.
+
+  Ověření jedné změny nemusí platit celou sadu: do vstupu `cases` patří ID případů (`id` v `cases/*.yaml`) oddělená čárkou. Ve webu GitHubu je to pole v dialogu Run workflow, z příkazové řádky:
+
+  ```bash
+  gh workflow run evals.yml -f cases=stav-zakazky,termin-k-zakazce -f repeat=3 -f max_cost=0.50
+  ```
+
+  Běží jen vybrané případy a report i útrata jsou jen za ně. Prázdný vstup pustí všechny případy. Neznámé nebo prázdné ID (třeba jen mezera) běh odmítne dřív, než zavolá model, a to i vedle platného ID.
 
 ## Co eval odstřihne od světa
 
@@ -40,6 +48,7 @@ Vlastní databáze je druhá pojistka: nad ní neběží scheduler ani workery b
 
 ## Volby a report
 
+- `--case=id` pustí jen tento případ; opakuje se, nebo nese víc id oddělených čárkou (`--case=a,b`). Bez něj běží všechny. Neznámé nebo prázdné id příkaz odmítne dřív, než zavolá model.
 - `--repeat=k` pustí každý případ k-krát (po kolech) a report ukáže **pass^k**: případ prošel všech k běhů. Konzistentní úspěch je pass^k, ne jeden šťastný běh; `pass_rate` je podíl úspěšných běhů (pass@1).
 - **Rozpočet schvaluje zakladatel.** Každý běh, lokální i v CI, se vejde do rozpočtu, který zakladatel schválil; běh nad něj potřebuje jeho souhlas předem.
 - `--max-cost` je **měkký** strop útraty celé sady v USD. Před každým voláním modelu se ověří, že se utracené plus nejdražší dosavadní volání vejde, a před každým během totéž pro nejdražší dosavadní běh; jinak sada skončí (nedokončený běh se do úspěšnosti nepočítá, příkaz skončí chybou). Cena je z měření záznamu volání (`ai.prices`); model bez ceníku se strop hlídat nedovolí.

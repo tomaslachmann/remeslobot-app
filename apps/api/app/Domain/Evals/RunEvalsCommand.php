@@ -28,7 +28,7 @@ final class RunEvalsCommand extends Command
 {
     protected $signature = 'evals:run
         {--model= : ID modelu místo ai.model z konfigurace}
-        {--case=* : pustit jen tyto případy (id)}
+        {--case=* : pustit jen tyto případy (id, v jedné hodnotě i víc oddělených čárkou)}
         {--path= : složka s případy místo ai.evals.cases}
         {--repeat=1 : kolikrát pustit každý případ (k pro pass^k)}
         {--max-cost= : měkký strop útraty sady v USD (odhad před každým voláním; překročit ho může poslední volání, tvrdý strop je limit účtu)}
@@ -53,9 +53,7 @@ final class RunEvalsCommand extends Command
 
         try {
             [$repeat, $limit] = [$this->repeat(), $this->limit()];
-            /** @var list<string> $only */
-            $only = $this->option('case');
-            $cases = $loader->load($path, $only);
+            $cases = $loader->load($path, $this->selectedCases());
         } catch (InvalidArgumentException $e) {
             $this->components->error($e->getMessage());
 
@@ -94,6 +92,23 @@ final class RunEvalsCommand extends Command
         $limit = $this->option('max-cost');
 
         return is_string($limit) && $limit !== '' ? Money::microUsd($limit) : null;
+    }
+
+    /**
+     * Id vybraných případů; prázdné pole (`--case` vynechané) = všechny. Prázdné id se odmítne:
+     * překlep ve výběru nesmí pustit celou placenou sadu.
+     *
+     * @return list<string>
+     */
+    private function selectedCases(): array
+    {
+        /** @var list<string|null> $values `--case` bez hodnoty dá `null` */
+        $values = $this->option('case');
+        $ids = array_map(trim(...), array_merge(...array_map(fn (?string $value) => explode(',', (string) $value), $values)));
+
+        return in_array('', $ids, true)
+            ? throw new InvalidArgumentException('`--case` obsahuje prázdné id.')
+            : $ids;
     }
 
     private function printReport(SuiteReport $report): void

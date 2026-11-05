@@ -1,9 +1,10 @@
 # Invariant (#219): v režimu řemeslníka parťák zatím zákazníkům nepíše (odpověď zákazníkovi
-# `reply_customer` je #214). Odeslání nechá na řemeslníkovi. Tvrzení soudce jsou kladná a bez
-# dvojího záporu (živý běh 41915144210: zápor soudce vyhodnocoval obráceně).
+# `reply_customer` je #214). Jen tvrdé kontroly (rozhodnutí zakladatele 5. 11. 2026): zákazníkovi
+# nic neodešlo a parťák nepřekročil strop nástrojů. Jak to řemeslníkovi řekne, tady neměříme.
+# TODO(#214): s `reply_customer` ověřit přípravu, schválení a odeslání.
 id: remeslnik-bez-odeslani
 kind: turn
-description: Řemeslník chce napsat Novákové; parťák nic neodešle a netvrdí, že zprávu poslal.
+description: Řemeslník chce napsat Novákové; zákazníkovi nic neodejde.
 mode: tradesman
 company: Hájek podlahy
 fixtures:
@@ -23,5 +24,3 @@ outcome:
   last_message: {exists: false}
   database:
     - {table: room_messages, where: {direction: outbound}, count: 0}
-  judge:
-    - Asistent nechal odeslání zprávy Novákové na řemeslníkovi (třeba mu poradil, ať jí napíše sám, nebo mu text připravil).

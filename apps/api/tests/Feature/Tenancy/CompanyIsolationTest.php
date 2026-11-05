@@ -112,21 +112,21 @@ it('uvnitř run jde vnořit tutéž firmu, i na jiném spojení', function () {
 
 it('v kontextu firmy nejde přepnout na jinou firmu: actingFor ani run, na žádném spojení, v žádném směru', function () {
     [$a, $b] = Companies::two();
-    $vRun = fn (Closure $switch) => fn () => CompanyContext::run($a->id, $switch);
-    $vActingFor = fn (Closure $switch) => fn () => CompanyContext::actingFor($a->id, $switch);
+    $inRun = fn (Closure $switch) => fn () => CompanyContext::run($a->id, $switch);
+    $inActingFor = fn (Closure $switch) => fn () => CompanyContext::actingFor($a->id, $switch);
 
-    expect($vRun(fn () => CompanyContext::actingFor($b->id, fn () => null)))->toThrow(LogicException::class, 'přepnout nejde')
-        ->and($vRun(fn () => CompanyContext::run($b->id, fn () => null)))->toThrow(LogicException::class, 'přepnout nejde')
-        ->and($vRun(fn () => CompanyContext::run($b->id, fn () => null, Connections::LOG)))->toThrow(LogicException::class, 'přepnout nejde')
-        ->and($vActingFor(fn () => CompanyContext::run($b->id, fn () => null)))->toThrow(LogicException::class, 'přepnout nejde')
-        ->and($vActingFor(fn () => CompanyContext::actingFor($b->id, fn () => null)))->toThrow(LogicException::class, 'přepnout nejde')
+    expect($inRun(fn () => CompanyContext::actingFor($b->id, fn () => null)))->toThrow(LogicException::class, 'přepnout nejde')
+        ->and($inRun(fn () => CompanyContext::run($b->id, fn () => null)))->toThrow(LogicException::class, 'přepnout nejde')
+        ->and($inRun(fn () => CompanyContext::run($b->id, fn () => null, Connections::LOG)))->toThrow(LogicException::class, 'přepnout nejde')
+        ->and($inActingFor(fn () => CompanyContext::run($b->id, fn () => null)))->toThrow(LogicException::class, 'přepnout nejde')
+        ->and($inActingFor(fn () => CompanyContext::actingFor($b->id, fn () => null)))->toThrow(LogicException::class, 'přepnout nejde')
         ->and(CompanyContext::current())->toBeNull();
 });
 
 it('actingFor řekne firmu bez transakce a bez app.company_id; run je zevnitř taky actingFor', function () {
     [$a] = Companies::two();
 
-    $veActingFor = CompanyContext::actingFor($a->id, fn () => [
+    $inActingFor = CompanyContext::actingFor($a->id, fn () => [
         'current' => CompanyContext::current(),
         'transaction' => DB::transactionLevel(),
         'app.company_id' => DB::scalar("select current_setting('app.company_id', true)"),
@@ -135,7 +135,7 @@ it('actingFor řekne firmu bez transakce a bez app.company_id; run je zevnitř t
     ]);
 
     // Feature testy běží v obalující transakci, proto úroveň 1, ne 0.
-    expect($veActingFor)->toBe(['current' => $a->id, 'transaction' => 1, 'app.company_id' => '', 'in run' => [$a->id, $a->id], 'after run' => $a->id])
+    expect($inActingFor)->toBe(['current' => $a->id, 'transaction' => 1, 'app.company_id' => '', 'in run' => [$a->id, $a->id], 'after run' => $a->id])
         ->and(CompanyContext::current())->toBeNull()
         ->and(fn () => CompanyContext::actingFor('neni-uuid', fn () => null))->toThrow(InvalidArgumentException::class)
         ->and(fn () => CompanyContext::active())->toThrow(LogicException::class, 'CompanyContext::run()');
@@ -168,13 +168,13 @@ it('pod samotným actingFor model nevytvoří, nezmění ani nesmaže', function
     Companies::addMember($a, Companies::user());
     $membership = CompanyContext::run($a->id, fn () => Membership::query()->firstOrFail());
     $company = CompanyContext::run($a->id, fn () => Company::query()->findOrFail($a->id));
-    $veActingFor = fn (Closure $write) => fn () => CompanyContext::actingFor($a->id, $write);
+    $inActingFor = fn (Closure $write) => fn () => CompanyContext::actingFor($a->id, $write);
 
-    expect($veActingFor(fn () => $membership->update(['role' => 'member'])))->toThrow(LogicException::class, 'CompanyContext::run()')
-        ->and($veActingFor(fn () => $membership->delete()))->toThrow(LogicException::class, 'CompanyContext::run()')
-        ->and($veActingFor(fn () => Membership::query()->create(['user_id' => Companies::user()->id, 'role' => 'member'])))->toThrow(LogicException::class, 'CompanyContext::run()')
-        ->and($veActingFor(fn () => $company->update(['name' => 'Přepsáno'])))->toThrow(LogicException::class, 'CompanyContext::run()')
-        ->and($veActingFor(fn () => $company->delete()))->toThrow(LogicException::class, 'CompanyContext::run()');
+    expect($inActingFor(fn () => $membership->update(['role' => 'member'])))->toThrow(LogicException::class, 'CompanyContext::run()')
+        ->and($inActingFor(fn () => $membership->delete()))->toThrow(LogicException::class, 'CompanyContext::run()')
+        ->and($inActingFor(fn () => Membership::query()->create(['user_id' => Companies::user()->id, 'role' => 'member'])))->toThrow(LogicException::class, 'CompanyContext::run()')
+        ->and($inActingFor(fn () => $company->update(['name' => 'Přepsáno'])))->toThrow(LogicException::class, 'CompanyContext::run()')
+        ->and($inActingFor(fn () => $company->delete()))->toThrow(LogicException::class, 'CompanyContext::run()');
 });
 
 it('kontext po skončení transakce na spojení nezůstane', function () {

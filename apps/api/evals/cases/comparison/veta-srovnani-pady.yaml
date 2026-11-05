@@ -1,0 +1,6 @@
+# Srovnání modelů věty nad běžným případem `remeslnik-veta-pady`.
+id: veta-srovnani-pady
+kind: change_sentence
+description: 'Jména, která se těžko skloňují; věta je řekne ve správném pádu.'
+from: ../remeslnik-veta-pady.yaml
+compare: true

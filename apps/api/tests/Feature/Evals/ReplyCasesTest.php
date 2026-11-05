@@ -13,6 +13,7 @@ use Illuminate\Http\Client\Request;
 use Illuminate\Support\Facades\File;
 use Illuminate\Support\Facades\Http;
 use Tests\Support\Evals\EvalRuns;
+use Tests\Support\Evals\TestDirectories;
 
 /*
  * Eval sada, druh `reply` (jedno volání nad ručně napsaným promptem), přes příkaz `evals:run`
@@ -97,7 +98,7 @@ it('když se změní model, eval sada běží proti novému', function () {
 });
 
 it('pustí jen vybrané případy a odmítne vadný soubor', function () {
-    $dir = storage_path('framework/testing/cases-'.uniqid());
+    $dir = TestDirectories::unique('eval-cases');
     replyCase($dir, 'a.yaml', "id: a\nsystem: ''\nmessages:\n  - {role: user, content: Ahoj}\nexpect:\n  text_contains: [ahoj]\n");
     replyCase($dir, 'b.yaml', "id: b\nsystem: ''\nmessages:\n  - {role: user, content: Ahoj}\nexpect:\n  text_contains: [nic]\n");
     FakeModel::swap([Reply::withText('Ahoj!')]);
@@ -111,7 +112,7 @@ it('pustí jen vybrané případy a odmítne vadný soubor', function () {
 });
 
 it('případ `reply` bez kontroly odmítne dřív, než zavolá model: prošel by vždy', function (string $expect) {
-    $dir = storage_path('framework/testing/cases-'.uniqid());
+    $dir = TestDirectories::unique('eval-cases');
     replyCase($dir, 'a.yaml', "id: a\nsystem: ''\nmessages:\n  - {role: user, content: Ahoj}\n".$expect);
     $fake = FakeModel::swap([Reply::withText('Ahoj')]);
 
@@ -129,7 +130,7 @@ it('případ `reply` bez kontroly odmítne dřív, než zavolá model: prošel b
 ]);
 
 it('schéma parametrů nástroje z YAML pošle modelu s prázdnými objekty jako objekty', function () {
-    $dir = storage_path('framework/testing/cases-'.uniqid());
+    $dir = TestDirectories::unique('eval-cases');
     replyCase($dir, 'a.yaml', <<<'YAML'
         id: a
         system: ''
@@ -157,7 +158,7 @@ it('schéma parametrů nástroje z YAML pošle modelu s prázdnými objekty jako
 });
 
 it('důvod zastavení v případu je doménový, ne důvod poskytovatele', function () {
-    $dir = storage_path('framework/testing/cases-'.uniqid());
+    $dir = TestDirectories::unique('eval-cases');
     replyCase($dir, 'a.yaml', "id: a\nsystem: ''\nmessages:\n  - {role: user, content: Ahoj}\nexpect:\n  stop_reason: tool_call\n");
     FakeModel::swap([Reply::withToolCall('hledej', [])]);
 
@@ -200,7 +201,7 @@ const OPTIONS_CASE = <<<'YAML'
     YAML;
 
 it('eval běží se stejnými parametry jako režim: přemýšlení, úsilí, schéma odpovědi, paralelní volání, prefix', function () {
-    $dir = storage_path('framework/testing/cases-'.uniqid());
+    $dir = TestDirectories::unique('eval-cases');
     File::ensureDirectoryExists($dir);
     File::put($dir.'/a.yaml', OPTIONS_CASE);
     $fake = FakeModel::swap([Reply::withText('{"shrnuti":"Ahoj","detail":{}}')]);
@@ -223,7 +224,7 @@ it('eval běží se stejnými parametry jako režim: přemýšlení, úsilí, sc
 });
 
 it('segment prefixu bez životnosti i zkratka řetězcem jsou krátké, objekt může být dlouhý', function () {
-    $dir = storage_path('framework/testing/cases-'.uniqid());
+    $dir = TestDirectories::unique('eval-cases');
     replyCase($dir, 'a.yaml', "id: a\nsystem: ''\nstable_prefix:\n  - {text: 'Jsi Bára.'}\n  - 'Firma: Hájek instalace.'\n  - {text: 'Ceník.', lifetime: long}\nmessages:\n  - {role: user, content: Ahoj}\nexpect:\n  text_contains: [ahoj]\n");
     $fake = FakeModel::swap([Reply::withText('Ahoj!')]);
 
@@ -241,7 +242,7 @@ it('segment prefixu bez životnosti i zkratka řetězcem jsou krátké, objekt m
 });
 
 it('vadné parametry volání v případu odmítne', function (string $from, string $to) {
-    $dir = storage_path('framework/testing/cases-'.uniqid());
+    $dir = TestDirectories::unique('eval-cases');
     File::ensureDirectoryExists($dir);
     File::put($dir.'/a.yaml', str_replace($from, $to, OPTIONS_CASE));
 
@@ -260,7 +261,7 @@ it('vadné parametry volání v případu odmítne', function (string $from, str
 ]);
 
 it('odpověď mimo schéma report ukáže jako selhání i s tokeny a cenou, které se utratily', function () {
-    $dir = storage_path('framework/testing/cases-'.uniqid());
+    $dir = TestDirectories::unique('eval-cases');
     File::ensureDirectoryExists($dir);
     File::put($dir.'/a.yaml', OPTIONS_CASE);
     config(['ai.model' => 'claude-haiku-5-5']);

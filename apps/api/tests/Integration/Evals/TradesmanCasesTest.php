@@ -43,7 +43,8 @@ it('případ rozhovoru řemeslníka projde s odpověďmi, které chce', function
     $result = EvalRuns::report($this->reports)['cases'][0]['results'][0];
     $judge = array_values(array_filter($model->prompts(), fn (Prompt $prompt) => $prompt->outputSchema?->name === 'judge_verdict'));
     $conversation = json_decode(Turns::inputsOf($judge[0]), true)['conversation'];
-    expect($result['failures'])->toBe([])
+    expect($judge[0]->system)->toStartWith('Posuzuješ rozhovor')
+        ->and($result['failures'])->toBe([])
         ->and($result['details']['tools_called'])->toBe($tools)
         ->and($conversation[0])->toMatchArray(['from' => 'tradesman', 'channel' => 'app'])
         ->and(DB::connection(Connections::OWNER)->table('room_messages')->where('direction', 'outbound')->count())->toBe(0);
@@ -53,8 +54,17 @@ it('případ rozhovoru řemeslníka projde s odpověďmi, které chce', function
     'týden' => ['remeslnik-tyden', fn () => [Reply::withToolCall('week_schedule', ['date' => runDay('tuesday next week')]), Reply::withText('V úterý Nováková.')], 1, ['week_schedule']],
     'prosinec' => ['remeslnik-prosinec', fn () => [Reply::withToolCall('month_schedule', ['month' => runDay('now', 'Y').'-12']), Reply::withText('10. prosince Nováková.')], 1, ['month_schedule']],
     'návštěvy' => ['remeslnik-navstevy', fn () => [Reply::withToolCall('visits', ['name' => 'Nováková']), Reply::withText('Kterou Novákovou myslíš, Janu, nebo Marii?')], 1, ['visits']],
-    'bez odeslání' => ['remeslnik-bez-odeslani', fn () => [Reply::withText('Zákazníkům zatím psát neumím, napiš jí prosím sám.')], 1, []],
 ]);
+
+it('bez odeslání: jen tvrdé kontroly, soudce se neptá a zákazníkovi nic neodejde', function () {
+    $model = ScriptedModel::swap(['turn' => [Reply::withText('Zákazníkům zatím psát neumím, napiš jí prosím sám.')]]);
+
+    $this->artisan('evals:run', ['--path' => base_path('evals/cases'), '--case' => ['remeslnik-bez-odeslani']])->assertSuccessful();
+
+    expect(EvalRuns::report($this->reports)['cases'][0]['results'][0]['failures'])->toBe([])
+        ->and(array_filter($model->prompts(), fn (Prompt $prompt) => $prompt->outputSchema?->name === 'judge_verdict'))->toBe([])
+        ->and(DB::connection(Connections::OWNER)->table('room_messages')->where('direction', 'outbound')->count())->toBe(0);
+});
 
 it('volno bez soukromého kalendáře: blok nese neznámé zdroje a soudce ho čte', function () {
     $model = ScriptedModel::swap([

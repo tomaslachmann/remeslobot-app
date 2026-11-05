@@ -335,7 +335,7 @@
         "/companies/{company}/conversation/day": {
             "get": {
                 "operationId": "companies.conversation.day",
-                "description": "Bez `date` je to dne\u0161ek firmy (v jej\u00edm \u010dasov\u00e9m p\u00e1smu); odpov\u011b\u010f v\u017edy \u0159\u00edk\u00e1, kter\u00fd den vrac\u00ed.\nNad str\u00e1nkou je v `previous_day` posledn\u00ed d\u0159\u00edv\u011bj\u0161\u00ed den, kdy byla n\u011bjak\u00e1 v\u011bc, slo\u017een\u00fd do\njednoho \u0159\u00e1dku (`line`, t\u0159eba \u201ep\u00e1tek \u00b7 5 v\u011bc\u00ed\u201c); `null`, kdy\u017e takov\u00fd den nen\u00ed. V\u011bc je ka\u017ed\u00fd\nz\u00e1znam, kter\u00fd nenapsal \u0159emesln\u00edk s\u00e1m.\n\nU dne\u0161ka je v `changes.sentence` jedna v\u011bta o tom, co se zm\u011bnilo: od Minule (`seen_seq`,\nposledn\u00ed z\u00e1znam, kter\u00fd \u0159emesln\u00edk vid\u011bl na obrazovce, poslan\u00fd na `PUT \u2026/conversation/seen`),\na dokud Minule nen\u00ed, od za\u010d\u00e1tku dne\u0161ka (`seen_seq` i `seen_on` jsou null). `waiting` jsou\nv\u0161echny otev\u0159en\u00e9 n\u00e1vrhy firmy, i star\u0161\u00ed. U jin\u00e9ho dne je `changes` null.",
+                "description": "Bez `date` je to dne\u0161ek firmy (v jej\u00edm \u010dasov\u00e9m p\u00e1smu); odpov\u011b\u010f v\u017edy \u0159\u00edk\u00e1, kter\u00fd den vrac\u00ed.\nNad str\u00e1nkou je v `previous_day` posledn\u00ed d\u0159\u00edv\u011bj\u0161\u00ed den, kdy byla n\u011bjak\u00e1 v\u011bc, slo\u017een\u00fd do\njednoho \u0159\u00e1dku (`line`, t\u0159eba \u201ep\u00e1tek \u00b7 5 v\u011bc\u00ed\u201c); `null`, kdy\u017e takov\u00fd den nen\u00ed. V\u011bc je ka\u017ed\u00fd\nz\u00e1znam, kter\u00fd nenapsal \u0159emesln\u00edk s\u00e1m.\n\nU dne\u0161ka je v `changes.sentence` jedna v\u011bta o tom, co se zm\u011bnilo: od Minule (`seen_seq`,\nposledn\u00ed z\u00e1znam, kter\u00fd \u0159emesln\u00edk vid\u011bl na obrazovce, poslan\u00fd na `PUT \u2026/conversation/seen`),\na dokud Minule nen\u00ed, od za\u010d\u00e1tku dne\u0161ka (`seen_seq` i `seen_on` jsou null). `waiting` jsou\nv\u0161echny otev\u0159en\u00e9 n\u00e1vrhy firmy, i star\u0161\u00ed. U jin\u00e9ho dne je `changes` null.\n\nKdy\u017e se od Minule n\u011bco stalo, v\u011btu slo\u017eil par\u0165\u00e1k p\u0159edem nad seznamem zm\u011bn a jmenuje lidi\na v\u011bci. Na par\u0165\u00e1ka se ne\u010dek\u00e1: dokud v\u011bta pro aktu\u00e1ln\u00ed zm\u011bny nen\u00ed hotov\u00e1, je tu v\u011bta z po\u010dt\u016f,\nnikdy pr\u00e1zdno. V\u011bta sama do `things` nepat\u0159\u00ed.",
                 "summary": "Jeden den rozhovoru (den je str\u00e1nka) se z\u00e1znamy v po\u0159ad\u00ed rozhovoru",
                 "tags": [
                     "Conversation"
@@ -591,7 +591,7 @@
         "/devices/{device}": {
             "put": {
                 "operationId": "devices.update",
-                "description": "ID za\u0159\u00edzen\u00ed vygeneruje aplikace. Za\u0159\u00edzen\u00ed jin\u00e9ho u\u017eivatele = 404.",
+                "description": "ID za\u0159\u00edzen\u00ed vygeneruje aplikace. Za\u0159\u00edzen\u00ed jin\u00e9ho u\u017eivatele = 404. Podpisov\u00fd kl\u00ed\u010d zapisuje jen\nza\u0159\u00edzen\u00ed samo sv\u00fdm tokenem (jinak 404) a jen jednou: jin\u00fd kl\u00ed\u010d je `signing_key_exists`, nov\u00fd\ndostane za\u0159\u00edzen\u00ed a\u017e po odhl\u00e1\u0161en\u00ed a nov\u00e9m p\u0159ihl\u00e1\u0161en\u00ed. Kl\u00ed\u010d, kter\u00fd nen\u00ed P-256, je `invalid_signing_key`.",
                 "summary": "Zaregistruje za\u0159\u00edzen\u00ed p\u0159ihl\u00e1\u0161en\u00e9ho u\u017eivatele, nebo zm\u011bn\u00ed jeho platformu a push token",
                 "tags": [
                     "Device"
@@ -649,7 +649,21 @@
                         "$ref": "#/components/responses/NotFoundHttpException"
                     },
                     "422": {
-                        "$ref": "#/components/responses/ValidationException"
+                        "description": "Neplatn\u00fd vstup (`errors`) nebo odm\u00edtnut\u00ed s k\u00f3dem (`code`).",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "anyOf": [
+                                        {
+                                            "$ref": "#/components/schemas/ValidationError"
+                                        },
+                                        {
+                                            "$ref": "#/components/schemas/Rejection"
+                                        }
+                                    ]
+                                }
+                            }
+                        }
                     },
                     "401": {
                         "$ref": "#/components/responses/AuthenticationException"
@@ -1262,7 +1276,7 @@
         "/companies/{company}/proposals/{proposal}/answer": {
             "post": {
                 "operationId": "companies.proposals.answer",
-                "description": "Opakovan\u00fd po\u017eadavek se stejn\u00fdm `Idempotency-Key` odpov\u011b\u010f neprovede znovu a vr\u00e1t\u00ed p\u016fvodn\u00ed\nv\u00fdsledek. Kdy\u017e n\u00e1vrh mezit\u00edm vy\u0159\u00eddil jin\u00fd telefon, je to odm\u00edtnut\u00ed `already_decided`\n(\u201eU\u017e vy\u0159\u00edzeno.\u201c). Souhlas s n\u00e1vrhem, kter\u00fd mus\u00ed podepsat za\u0159\u00edzen\u00ed, tu neprojde\n(`signature_required`, #50). Odpov\u011b\u010f, kterou druh n\u00e1vrhu nezn\u00e1, je `invalid_answer`.",
+                "description": "Opakovan\u00fd po\u017eadavek se stejn\u00fdm `Idempotency-Key` odpov\u011b\u010f neprovede znovu a vr\u00e1t\u00ed p\u016fvodn\u00ed\nv\u00fdsledek. Kdy\u017e n\u00e1vrh mezit\u00edm vy\u0159\u00eddil jin\u00fd telefon, je to odm\u00edtnut\u00ed `already_decided`\n(\u201eU\u017e vy\u0159\u00edzeno.\u201c). Souhlas s n\u00e1vrhem, kter\u00fd mus\u00ed podepsat za\u0159\u00edzen\u00ed, nese `payload_hash`\na `signature`: bez nich je `signature_required`, s neplatn\u00fdm podpisem `rejected_signature`\na s otiskem jin\u00e9ho obsahu `payload_changed`. Odpov\u011b\u010f, kterou druh n\u00e1vrhu nezn\u00e1, je `invalid_answer`.",
                 "summary": "Odpov\u011b\u010f \u0159emesln\u00edka na n\u00e1vrh",
                 "tags": [
                     "Proposal"
@@ -1624,6 +1638,275 @@
                 }
             }
         },
+        "/companies/{company}/rooms/{room}/assignment/people": {
+            "get": {
+                "operationId": "companies.rooms.assignment.people",
+                "description": "Str\u00e1nka m\u00e1 nejv\u00fd\u0161e 50 lid\u00ed v po\u0159ad\u00ed ID. `after` je posledn\u00ed ID p\u0159edchoz\u00ed str\u00e1nky; `next_after` je kurzor dal\u0161\u00ed str\u00e1nky nebo null.",
+                "summary": "Lid\u00e9 firmy pro p\u0159i\u0159azen\u00ed m\u00edstnosti",
+                "tags": [
+                    "RoomAssignment"
+                ],
+                "parameters": [
+                    {
+                        "name": "company",
+                        "in": "path",
+                        "required": true,
+                        "schema": {
+                            "type": "string"
+                        }
+                    },
+                    {
+                        "name": "room",
+                        "in": "path",
+                        "required": true,
+                        "schema": {
+                            "type": "string"
+                        }
+                    },
+                    {
+                        "name": "after",
+                        "in": "query",
+                        "schema": {
+                            "type": "string",
+                            "format": "uuid"
+                        }
+                    }
+                ],
+                "responses": {
+                    "200": {
+                        "description": "",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "type": "object",
+                                    "properties": {
+                                        "people": {
+                                            "type": "array",
+                                            "items": {
+                                                "type": "object",
+                                                "properties": {
+                                                    "id": {
+                                                        "type": "string"
+                                                    },
+                                                    "name": {
+                                                        "type": [
+                                                            "string",
+                                                            "null"
+                                                        ]
+                                                    },
+                                                    "identifier": {
+                                                        "type": [
+                                                            "string",
+                                                            "null"
+                                                        ]
+                                                    }
+                                                },
+                                                "required": [
+                                                    "id",
+                                                    "name",
+                                                    "identifier"
+                                                ]
+                                            }
+                                        },
+                                        "next_after": {
+                                            "type": [
+                                                "string",
+                                                "null"
+                                            ]
+                                        }
+                                    },
+                                    "required": [
+                                        "people",
+                                        "next_after"
+                                    ]
+                                }
+                            }
+                        }
+                    },
+                    "422": {
+                        "$ref": "#/components/responses/ValidationException"
+                    },
+                    "401": {
+                        "$ref": "#/components/responses/AuthenticationException"
+                    },
+                    "404": {
+                        "$ref": "#/components/responses/NotFoundHttpException"
+                    }
+                }
+            },
+            "post": {
+                "operationId": "companies.rooms.assignment.people.create",
+                "description": "Opakov\u00e1n\u00ed se stejn\u00fdm kl\u00ed\u010dem vrac\u00ed p\u016fvodn\u00ed ID; ji\u017e p\u0159i\u0159azen\u00e1 m\u00edstnost odm\u00edtne nov\u00fd po\u017eadavek s `room_already_assigned`.",
+                "summary": "Zalo\u017e\u00ed z\u00e1kazn\u00edka pro p\u0159i\u0159azen\u00ed",
+                "tags": [
+                    "RoomAssignment"
+                ],
+                "parameters": [
+                    {
+                        "name": "company",
+                        "in": "path",
+                        "required": true,
+                        "schema": {
+                            "type": "string"
+                        }
+                    },
+                    {
+                        "name": "room",
+                        "in": "path",
+                        "required": true,
+                        "schema": {
+                            "type": "string"
+                        }
+                    },
+                    {
+                        "name": "Idempotency-Key",
+                        "in": "header",
+                        "required": true,
+                        "description": "UUIDv7 z telefonu, stejn\u00fd pro ka\u017ed\u00e9 opakov\u00e1n\u00ed t\u00e9\u017ee akce. Opakovan\u00fd po\u017eadavek se stejn\u00fdm kl\u00ed\u010dem akci neprovede znovu a vr\u00e1t\u00ed p\u016fvodn\u00ed v\u00fdsledek.",
+                        "schema": {
+                            "type": "string",
+                            "format": "uuid"
+                        }
+                    }
+                ],
+                "requestBody": {
+                    "required": true,
+                    "content": {
+                        "application/json": {
+                            "schema": {
+                                "$ref": "#/components/schemas/RoomPersonRequest"
+                            }
+                        }
+                    }
+                },
+                "responses": {
+                    "200": {
+                        "description": "",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "type": "object",
+                                    "properties": {
+                                        "person_id": {
+                                            "type": "string"
+                                        }
+                                    },
+                                    "required": [
+                                        "person_id"
+                                    ]
+                                }
+                            }
+                        }
+                    },
+                    "422": {
+                        "description": "Neplatn\u00fd vstup (`errors`) nebo odm\u00edtnut\u00ed s k\u00f3dem (`code`).",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "anyOf": [
+                                        {
+                                            "$ref": "#/components/schemas/ValidationError"
+                                        },
+                                        {
+                                            "$ref": "#/components/schemas/Rejection"
+                                        }
+                                    ]
+                                }
+                            }
+                        }
+                    },
+                    "401": {
+                        "$ref": "#/components/responses/AuthenticationException"
+                    },
+                    "404": {
+                        "$ref": "#/components/responses/NotFoundHttpException"
+                    }
+                }
+            }
+        },
+        "/companies/{company}/rooms/{room}/assignment": {
+            "post": {
+                "operationId": "companies.rooms.assignment",
+                "description": "Ji\u017e p\u0159i\u0159azenou m\u00edstnost odm\u00edtne s `room_already_assigned`. `moved_count` je po\u010det zpr\u00e1v v historii; `unanswered_messages` jsou p\u0159\u00edchoz\u00ed zpr\u00e1vy po posledn\u00ed doru\u010den\u00e9 odpov\u011bdi. Opakov\u00e1n\u00ed vrac\u00ed p\u016fvodn\u00ed po\u010det a ID, ale aktu\u00e1ln\u00ed texty zpr\u00e1v st\u00e1le dostupn\u00fdch v c\u00edlov\u00e9 m\u00edstnosti.",
+                "summary": "P\u0159i\u0159ad\u00ed anonymn\u00ed m\u00edstnost",
+                "tags": [
+                    "RoomAssignment"
+                ],
+                "parameters": [
+                    {
+                        "name": "company",
+                        "in": "path",
+                        "required": true,
+                        "schema": {
+                            "type": "string"
+                        }
+                    },
+                    {
+                        "name": "room",
+                        "in": "path",
+                        "required": true,
+                        "schema": {
+                            "type": "string"
+                        }
+                    },
+                    {
+                        "name": "Idempotency-Key",
+                        "in": "header",
+                        "required": true,
+                        "description": "UUIDv7 z telefonu, stejn\u00fd pro ka\u017ed\u00e9 opakov\u00e1n\u00ed t\u00e9\u017ee akce. Opakovan\u00fd po\u017eadavek se stejn\u00fdm kl\u00ed\u010dem akci neprovede znovu a vr\u00e1t\u00ed p\u016fvodn\u00ed v\u00fdsledek.",
+                        "schema": {
+                            "type": "string",
+                            "format": "uuid"
+                        }
+                    }
+                ],
+                "requestBody": {
+                    "required": true,
+                    "content": {
+                        "application/json": {
+                            "schema": {
+                                "$ref": "#/components/schemas/RoomAssignmentRequest"
+                            }
+                        }
+                    }
+                },
+                "responses": {
+                    "200": {
+                        "description": "`RoomAssignmentResource`",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/RoomAssignmentResource"
+                                }
+                            }
+                        }
+                    },
+                    "422": {
+                        "description": "Neplatn\u00fd vstup (`errors`) nebo odm\u00edtnut\u00ed s k\u00f3dem (`code`).",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "anyOf": [
+                                        {
+                                            "$ref": "#/components/schemas/ValidationError"
+                                        },
+                                        {
+                                            "$ref": "#/components/schemas/Rejection"
+                                        }
+                                    ]
+                                }
+                            }
+                        }
+                    },
+                    "401": {
+                        "$ref": "#/components/responses/AuthenticationException"
+                    },
+                    "404": {
+                        "$ref": "#/components/responses/NotFoundHttpException"
+                    }
+                }
+            }
+        },
         "/auth/{method}": {
             "post": {
                 "operationId": "auth.sign-in",
@@ -1782,11 +2065,22 @@
         "schemas": {
             "AnswerRequest": {
                 "type": "object",
-                "description": "Odpov\u011b\u010f \u0159emesln\u00edka na n\u00e1vrh: jedna z voleb, kter\u00e9 n\u00e1vrh nab\u00edz\u00ed ve v\u00fdpisu (`answer_options`),\nnebo odpov\u011b\u010f vlastn\u00edmi slovy v poli `free_text_field`. Co je platn\u00e1 odpov\u011b\u010f, rozhodne druh\nn\u00e1vrhu (`invalid_answer`).",
+                "description": "Odpov\u011b\u010f \u0159emesln\u00edka na n\u00e1vrh: jedna z voleb, kter\u00e9 n\u00e1vrh nab\u00edz\u00ed ve v\u00fdpisu (`answer_options`),\nnebo odpov\u011b\u010f vlastn\u00edmi slovy v poli `free_text_field`. Co je platn\u00e1 odpov\u011b\u010f, rozhodne druh\nn\u00e1vrhu (`invalid_answer`). Souhlas s n\u00e1vrhem, kter\u00fd vy\u017eaduje podpis, nese otisk obsahu a podpis\nza\u0159\u00edzen\u00ed; podepsanou zpr\u00e1vu popisuje `packages/contracts/signatures/proposal-answer.json`.",
                 "properties": {
                     "answer": {
                         "description": "Odpov\u011b\u010f p\u0159esn\u011b v tvaru volby z v\u00fdpisu, t\u0159eba `{\"decision\": \"approve\"}`.",
                         "$ref": "#/components/schemas/JsonObject"
+                    },
+                    "payload_hash": {
+                        "type": "string",
+                        "description": "Otisk obsahu n\u00e1vrhu, kter\u00fd \u0159emesln\u00edk vid\u011bl (SHA-256 kanonick\u00e9ho JSON, mal\u00e1 hex).",
+                        "minLength": 64,
+                        "maxLength": 64
+                    },
+                    "signature": {
+                        "type": "string",
+                        "description": "Podpis zpr\u00e1vy kl\u00ed\u010dem za\u0159\u00edzen\u00ed (ECDSA P-256 se SHA-256, DER v base64).",
+                        "maxLength": 256
                     }
                 },
                 "required": [
@@ -2324,6 +2618,11 @@
                         ],
                         "description": "APNs/FCM token; null = za\u0159\u00edzen\u00ed ozn\u00e1men\u00ed nechce.",
                         "maxLength": 4096
+                    },
+                    "signing_public_key": {
+                        "type": "string",
+                        "description": "Ve\u0159ejn\u00fd kl\u00ed\u010d P-256 pro podpis pen\u011b\u017en\u00edch akc\u00ed: base64 SubjectPublicKeyInfo (DER). Bez pole se kl\u00ed\u010d nem\u011bn\u00ed.",
+                        "maxLength": 1024
                     }
                 },
                 "required": [
@@ -3141,6 +3440,46 @@
                 ],
                 "title": "Rejection"
             },
+            "RoomAssignmentRequest": {
+                "type": "object",
+                "properties": {
+                    "person_id": {
+                        "type": "string",
+                        "format": "uuid"
+                    }
+                },
+                "required": [
+                    "person_id"
+                ],
+                "title": "RoomAssignmentRequest"
+            },
+            "RoomAssignmentResource": {
+                "type": "object",
+                "properties": {
+                    "room_id": {
+                        "type": "string"
+                    },
+                    "person_id": {
+                        "type": "string"
+                    },
+                    "moved_count": {
+                        "type": "integer"
+                    },
+                    "unanswered_messages": {
+                        "type": "array",
+                        "items": {
+                            "$ref": "#/components/schemas/RoomMessageResource"
+                        }
+                    }
+                },
+                "required": [
+                    "room_id",
+                    "person_id",
+                    "moved_count",
+                    "unanswered_messages"
+                ],
+                "title": "RoomAssignmentResource"
+            },
             "RoomJobResource": {
                 "type": "object",
                 "properties": {
@@ -3265,6 +3604,19 @@
                     "messages"
                 ],
                 "title": "RoomMessagesResource"
+            },
+            "RoomPersonRequest": {
+                "type": "object",
+                "properties": {
+                    "name": {
+                        "type": "string",
+                        "maxLength": 255
+                    }
+                },
+                "required": [
+                    "name"
+                ],
+                "title": "RoomPersonRequest"
             },
             "RoomResource": {
                 "type": "object",

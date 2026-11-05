@@ -9,6 +9,7 @@ use Illuminate\Support\Facades\File;
 use Tests\Support\Assistant\Turns;
 use Tests\Support\CleanDatabase;
 use Tests\Support\Evals\EvalRuns;
+use Tests\Support\Evals\TestDirectories;
 
 /*
  * Seed `fixtures.jobs` eval případu `turn` (#345, část 4c): zakázky lidí z `fixtures.people`
@@ -29,7 +30,7 @@ afterEach(fn () => File::deleteDirectory($this->reports));
 /** Pustí `evals:run` nad jediným případem se seedem `$jobs`; vrátí první běh z reportu. */
 function jobsCaseRun(string $jobs, bool $passes): array
 {
-    $dir = storage_path('framework/testing/cases-'.uniqid());
+    $dir = TestDirectories::unique('eval-cases');
     File::ensureDirectoryExists($dir);
     File::put($dir.'/a.yaml', "id: a\nkind: turn\ncompany: Hájek\nfixtures:\n  people:\n    - {name: Jana, phone: '+420777123456'}\n  jobs:\n{$jobs}  messages:\n    - {channel: sms, from: '+420777123456', body: 'Co u vás mám?'}\n"
         ."trajectory:\n  calls: [open_jobs]\noutcome:\n  database:\n    - {table: jobs, where: {title: Oprava kotle, status: enquiry}, count: 1}\n");

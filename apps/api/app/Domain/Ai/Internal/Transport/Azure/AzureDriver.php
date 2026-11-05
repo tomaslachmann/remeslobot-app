@@ -22,7 +22,7 @@ final readonly class AzureDriver implements Driver
         return 'azure';
     }
 
-    public function model(): Model
+    public function model(?string $id = null): Model
     {
         $key = Config::get('ai.azure.api_key');
         $endpoint = Config::get('ai.azure.endpoint');
@@ -35,13 +35,13 @@ final readonly class AzureDriver implements Driver
             throw ModelFailed::because('AZURE_OPENAI_ENDPOINT musí být HTTPS adresa zdroje Azure.');
         }
 
-        return new ProviderModel('Azure', new OpenAiTranslator(Config::string('ai.model'), Config::integer('ai.max_tokens'), Images::fromConfig(), $deployment), ProviderServices::transport(
+        return new ProviderModel('Azure', new OpenAiTranslator($id ?? Config::string('ai.model'), Config::integer('ai.max_tokens'), Images::fromConfig(), $deployment), ProviderServices::transport(
             'azure', rtrim($endpoint, '/').'/openai/v1', new ApiKey($key),
         ));
     }
 
-    public function assertSupports(Thinking $thinking, ?Effort $effort): void
+    public function assertSupports(Thinking $thinking, ?Effort $effort, ?string $id = null): void
     {
-        ReasoningModes::param(Config::string('ai.model'), $thinking, $effort);
+        ReasoningModes::param($id ?? Config::string('ai.model'), $thinking, $effort);
     }
 }

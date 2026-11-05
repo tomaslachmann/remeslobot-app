@@ -14,7 +14,7 @@ use Illuminate\Support\Facades\DB;
 trait CleanDatabase
 {
     /** Referenční data, která se nečistí. */
-    private const PRESERVED_TABLES = ['migrations', 'holidays'];
+    private const PRESERVED_TABLES = ['migrations', 'holidays', 'vat_rates'];
 
     protected function setUpCleanDatabase(): void
     {

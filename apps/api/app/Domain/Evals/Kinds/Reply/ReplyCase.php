@@ -35,6 +35,11 @@ final readonly class ReplyCase implements EvalCase
         return 'reply';
     }
 
+    public function variants(): array
+    {
+        return [];
+    }
+
     public function run(CallLedger $calls): RunResult
     {
         try {

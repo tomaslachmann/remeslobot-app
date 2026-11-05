@@ -5,6 +5,7 @@ use App\Domain\Ai\Reply;
 use App\Domain\Ai\Usage;
 use Illuminate\Support\Facades\File;
 use Tests\Support\Evals\EvalRuns;
+use Tests\Support\Evals\TestDirectories;
 
 /*
  * Opakování, pass^k a rozpočet eval sady přes `evals:run` s fake modelem (případy druhu
@@ -13,7 +14,7 @@ use Tests\Support\Evals\EvalRuns;
 
 beforeEach(function () {
     $this->reports = EvalRuns::prepare();
-    $this->cases = storage_path('framework/testing/cases-'.uniqid());
+    $this->cases = TestDirectories::unique('eval-cases');
     config(['ai.model' => 'claude-haiku-5-5']);
     File::ensureDirectoryExists($this->cases);
     File::put($this->cases.'/a.yaml', "kind: reply\nid: a\nsystem: ''\nmessages:\n  - {role: user, content: Ahoj}\nexpect:\n  text_contains: [ahoj]\n");

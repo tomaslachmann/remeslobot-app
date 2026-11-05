@@ -42,6 +42,7 @@ final readonly class CreatePerson implements Action, CustomerNever, FreeForUser
             $this->identifiers,
         ));
 
+        // TODO(#296): záznam příkazu obsahuje jméno; výmaz musí vyřešit i jeho uchování.
         $displayName = trim((string) $this->displayName);
         $person = PersonRecords::create($context, $this->kind, $displayName === '' ? null : $displayName);
 

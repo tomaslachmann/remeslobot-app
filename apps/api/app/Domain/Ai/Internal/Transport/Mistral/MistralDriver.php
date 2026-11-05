@@ -22,7 +22,7 @@ final readonly class MistralDriver implements Driver
         return 'mistral';
     }
 
-    public function model(): Model
+    public function model(?string $id = null): Model
     {
         $key = Config::get('ai.mistral.api_key');
         if (! is_string($key) || $key === '') {
@@ -31,13 +31,13 @@ final readonly class MistralDriver implements Driver
         // K8: eval komunikace s Mistralem musí zůstat v EU.
         $url = 'https://api.eu.mistral.ai';
 
-        return new ProviderModel('Mistral', new ChatTranslator(Config::string('ai.model'), Config::integer('ai.max_tokens'), Images::fromConfig()), ProviderServices::transport(
+        return new ProviderModel('Mistral', new ChatTranslator($id ?? Config::string('ai.model'), Config::integer('ai.max_tokens'), Images::fromConfig()), ProviderServices::transport(
             'mistral', $url, new ApiKey($key),
         ));
     }
 
-    public function assertSupports(Thinking $thinking, ?Effort $effort): void
+    public function assertSupports(Thinking $thinking, ?Effort $effort, ?string $id = null): void
     {
-        ReasoningModes::param(Config::string('ai.model'), $thinking, $effort);
+        ReasoningModes::param($id ?? Config::string('ai.model'), $thinking, $effort);
     }
 }

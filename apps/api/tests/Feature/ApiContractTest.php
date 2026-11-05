@@ -50,7 +50,7 @@ it('odmítne pole, které kontrakt nezná, i ve sdíleném schématu a v allOf',
 
 it('mapa s additionalProperties zůstane otevřená', function () {
     ApiContract::matches(
-        ContractFixture::response(['message' => 'Neplatná data.', 'errors' => ['name' => ['Povinné.'], 'cena' => ['Číslo.']]], 422),
+        ContractFixture::response(['message' => 'Neplatná data.', 'errors' => ['name' => ['Povinné.'], 'price' => ['Číslo.']]], 422),
         'GET', '/jobs/{job}', $this->contract,
     );
 

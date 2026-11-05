@@ -16,8 +16,13 @@ use Closure;
  * (zákazník jen svou stranu svého termínu) a pevné hranice. Peníze (doklad, storno, potvrzení
  * platby) jsou na povolení jako ostatní oblasti (zakladatel 3. 11. 2026), slevy vždy na potvrzení.
  *
- * TODO(#58): akce s `RequiresSignature` patří sem, ale `Actions::run` parťáka bez podpisu zařízení
- * odmítne. Podepsané povolení oblasti nahradí podpis u akce parťáka, který jedná za uživatele.
+ * Akce s `RequiresSignature` patří sem: bez povolení z ní vznikne návrh, který řemeslník podepíše.
+ * S povolením ji parťák za uživatele provede bez podpisu, jen když to akce deklaruje
+ * (`GrantReplacesSignature`); jinak ji `Actions::run` odmítne.
+ *
+ * TODO(#58): zápis povolení oblasti peníze musí být akce s `RequiresSignature`, jinak by podpis
+ * nahradilo nepodepsané povolení. Změna ceníku a smazání po povolení jsou nerozhodnuté (zakladatel
+ * 5. 11. 2026): do rozhodnutí bez `GrantReplacesSignature`.
  */
 final readonly class ConfirmUntilGrantedRisk implements RiskClass
 {

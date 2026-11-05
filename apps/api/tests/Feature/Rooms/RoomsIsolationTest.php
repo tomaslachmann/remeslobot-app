@@ -44,11 +44,11 @@ it('ID člověka, které není UUID, je v akci 404 a v Inbox odmítnutí, ne chy
 it('stejné ID zprávy poskytovatele ve dvou firmách jsou dvě zprávy', function () {
     [$a, $b] = Companies::two();
 
-    $zA = Rooms::sms($a, '+420 731 000 111', id: 'telnyx-msg-1');
-    $zB = Rooms::sms($b, '+420 731 000 111', id: 'telnyx-msg-1');
+    $messageA = Rooms::sms($a, '+420 731 000 111', id: 'telnyx-msg-1');
+    $messageB = Rooms::sms($b, '+420 731 000 111', id: 'telnyx-msg-1');
 
-    expect($zB->duplicate)->toBeFalse()
-        ->and($zB->messageId)->not->toBe($zA->messageId)
+    expect($messageB->duplicate)->toBeFalse()
+        ->and($messageB->messageId)->not->toBe($messageA->messageId)
         ->and(People::count($a, 'room_messages'))->toBe(1)
         ->and(People::count($b, 'room_messages'))->toBe(1);
 });

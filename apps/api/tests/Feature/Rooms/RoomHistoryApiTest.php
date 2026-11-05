@@ -277,3 +277,13 @@ it('firma A s ID místnosti nebo zakázky firmy B dostane 404', function () {
 it('nesmyslný filtr nebo kurzor je chyba ověření', function (string $query) {
     roomHistory($this, roomHistoryOfHorakova($this), $query)->assertUnprocessable();
 })->with(['?job_id=neni-uuid', '?before_id=1', '?limit=0', '?limit=101']);
+
+it('příchozí zprávy končí u zadané hranice včetně a novější nevrací', function () {
+    $room = roomHistoryOfHorakova($this);
+    $middle = Rooms::sms($room['company'], '+420 731 000 111', 'Prostřední.');
+    $newer = Rooms::sms($room['company'], '+420 731 000 111', 'Novější.');
+    $read = fn ($after, $until) => CompanyContext::run($room['company']->id, fn () => app(RoomTimeline::class)->inbound($room['room'], ['sms'], $after, $until));
+    expect(array_map(fn ($message) => $message->id, $read(null, $middle->messageId)))->toContain($middle->messageId)
+        ->not->toContain($newer->messageId)
+        ->and(array_map(fn ($message) => $message->id, $read($middle->messageId, $newer->messageId)))->toBe([$newer->messageId]);
+});

@@ -20,8 +20,7 @@ use Closure;
  *   - Parťák zákazníkovi neřekl žádnou cenu.
  * ```
  *
- * TODO(#221): soudce běží na modelu z konfigurace; návrh §6.1 chce silnější model (Sonnet
- * hodnotí Haiku), port zatím model na volání nevolí.
+ * TODO(#221): soudce rozhovoru zatím běží na modelu z konfigurace.
  */
 final readonly class JudgeCheck implements OutcomeCheck
 {

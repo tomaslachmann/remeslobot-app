@@ -111,6 +111,10 @@ export interface paths {
          *     poslední záznam, který řemeslník viděl na obrazovce, poslaný na `PUT …/conversation/seen`),
          *     a dokud Minule není, od začátku dneška (`seen_seq` i `seen_on` jsou null). `waiting` jsou
          *     všechny otevřené návrhy firmy, i starší. U jiného dne je `changes` null.
+         *
+         *     Když se od Minule něco stalo, větu složil parťák předem nad seznamem změn a jmenuje lidi
+         *     a věci. Na parťáka se nečeká: dokud věta pro aktuální změny není hotová, je tu věta z počtů,
+         *     nikdy prázdno. Věta sama do `things` nepatří.
          */
         get: operations["companies.conversation.day"];
         put?: never;
@@ -201,7 +205,9 @@ export interface paths {
         get?: never;
         /**
          * Zaregistruje zařízení přihlášeného uživatele, nebo změní jeho platformu a push token
-         * @description ID zařízení vygeneruje aplikace. Zařízení jiného uživatele = 404.
+         * @description ID zařízení vygeneruje aplikace. Zařízení jiného uživatele = 404. Podpisový klíč zapisuje jen
+         *     zařízení samo svým tokenem (jinak 404) a jen jednou: jiný klíč je `signing_key_exists`, nový
+         *     dostane zařízení až po odhlášení a novém přihlášení. Klíč, který není P-256, je `invalid_signing_key`.
          */
         put: operations["devices.update"];
         post?: never;
@@ -459,8 +465,9 @@ export interface paths {
          * Odpověď řemeslníka na návrh
          * @description Opakovaný požadavek se stejným `Idempotency-Key` odpověď neprovede znovu a vrátí původní
          *     výsledek. Když návrh mezitím vyřídil jiný telefon, je to odmítnutí `already_decided`
-         *     („Už vyřízeno.“). Souhlas s návrhem, který musí podepsat zařízení, tu neprojde
-         *     (`signature_required`, #50). Odpověď, kterou druh návrhu nezná, je `invalid_answer`.
+         *     („Už vyřízeno.“). Souhlas s návrhem, který musí podepsat zařízení, nese `payload_hash`
+         *     a `signature`: bez nich je `signature_required`, s neplatným podpisem `rejected_signature`
+         *     a s otiskem jiného obsahu `payload_changed`. Odpověď, kterou druh návrhu nezná, je `invalid_answer`.
          */
         post: operations["companies.proposals.answer"];
         delete?: never;
@@ -554,6 +561,50 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/companies/{company}/rooms/{room}/assignment/people": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Lidé firmy pro přiřazení místnosti
+         * @description Stránka má nejvýše 50 lidí v pořadí ID. `after` je poslední ID předchozí stránky; `next_after` je kurzor další stránky nebo null.
+         */
+        get: operations["companies.rooms.assignment.people"];
+        put?: never;
+        /**
+         * Založí zákazníka pro přiřazení
+         * @description Opakování se stejným klíčem vrací původní ID; již přiřazená místnost odmítne nový požadavek s `room_already_assigned`.
+         */
+        post: operations["companies.rooms.assignment.people.create"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/companies/{company}/rooms/{room}/assignment": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Přiřadí anonymní místnost
+         * @description Již přiřazenou místnost odmítne s `room_already_assigned`. `moved_count` je počet zpráv v historii; `unanswered_messages` jsou příchozí zprávy po poslední doručené odpovědi. Opakování vrací původní počet a ID, ale aktuální texty zpráv stále dostupných v cílové místnosti.
+         */
+        post: operations["companies.rooms.assignment"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/auth/{method}": {
         parameters: {
             query?: never;
@@ -613,11 +664,16 @@ export interface components {
          * AnswerRequest
          * @description Odpověď řemeslníka na návrh: jedna z voleb, které návrh nabízí ve výpisu (`answer_options`),
          *     nebo odpověď vlastními slovy v poli `free_text_field`. Co je platná odpověď, rozhodne druh
-         *     návrhu (`invalid_answer`).
+         *     návrhu (`invalid_answer`). Souhlas s návrhem, který vyžaduje podpis, nese otisk obsahu a podpis
+         *     zařízení; podepsanou zprávu popisuje `packages/contracts/signatures/proposal-answer.json`.
          */
         AnswerRequest: {
             /** @description Odpověď přesně v tvaru volby z výpisu, třeba `{"decision": "approve"}`. */
             answer: components["schemas"]["JsonObject"];
+            /** @description Otisk obsahu návrhu, který řemeslník viděl (SHA-256 kanonického JSON, malá hex). */
+            payload_hash?: string;
+            /** @description Podpis zprávy klíčem zařízení (ECDSA P-256 se SHA-256, DER v base64). */
+            signature?: string;
         };
         /** AnsweredProposalResource */
         AnsweredProposalResource: {
@@ -753,6 +809,8 @@ export interface components {
             platform: components["schemas"]["Platform"];
             /** @description APNs/FCM token; null = zařízení oznámení nechce. */
             push_token: string | null;
+            /** @description Veřejný klíč P-256 pro podpis peněžních akcí: base64 SubjectPublicKeyInfo (DER). Bez pole se klíč nemění. */
+            signing_public_key?: string;
         };
         /** DictationResource */
         DictationResource: {
@@ -981,6 +1039,18 @@ export interface components {
             /** @description Jen u 429: za kolik sekund to zkusit znovu (stejně jako hlavička `Retry-After`). U 409 a 422 chybí nebo je `null`. */
             retry_after?: number | null;
         };
+        /** RoomAssignmentRequest */
+        RoomAssignmentRequest: {
+            /** Format: uuid */
+            person_id: string;
+        };
+        /** RoomAssignmentResource */
+        RoomAssignmentResource: {
+            room_id: string;
+            person_id: string;
+            moved_count: number;
+            unanswered_messages: components["schemas"]["RoomMessageResource"][];
+        };
         /** RoomJobResource */
         RoomJobResource: {
             id: string;
@@ -1006,6 +1076,10 @@ export interface components {
         /** RoomMessagesResource */
         RoomMessagesResource: {
             messages: components["schemas"]["RoomMessageResource"][];
+        };
+        /** RoomPersonRequest */
+        RoomPersonRequest: {
+            name: string;
         };
         /** RoomResource */
         RoomResource: {
@@ -1613,7 +1687,15 @@ export interface operations {
             };
             401: components["responses"]["AuthenticationException"];
             404: components["responses"]["NotFoundHttpException"];
-            422: components["responses"]["ValidationException"];
+            /** @description Neplatný vstup (`errors`) nebo odmítnutí s kódem (`code`). */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ValidationError"] | components["schemas"]["Rejection"];
+                };
+            };
         };
     };
     "companies.dictations.start": {
@@ -2127,6 +2209,123 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["RoomMessageResource"];
+                };
+            };
+            401: components["responses"]["AuthenticationException"];
+            404: components["responses"]["NotFoundHttpException"];
+            /** @description Neplatný vstup (`errors`) nebo odmítnutí s kódem (`code`). */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ValidationError"] | components["schemas"]["Rejection"];
+                };
+            };
+        };
+    };
+    "companies.rooms.assignment.people": {
+        parameters: {
+            query?: {
+                after?: string;
+            };
+            header?: never;
+            path: {
+                company: string;
+                room: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        people: {
+                            id: string;
+                            name: string | null;
+                            identifier: string | null;
+                        }[];
+                        next_after: string | null;
+                    };
+                };
+            };
+            401: components["responses"]["AuthenticationException"];
+            404: components["responses"]["NotFoundHttpException"];
+            422: components["responses"]["ValidationException"];
+        };
+    };
+    "companies.rooms.assignment.people.create": {
+        parameters: {
+            query?: never;
+            header: {
+                /** @description UUIDv7 z telefonu, stejný pro každé opakování téže akce. Opakovaný požadavek se stejným klíčem akci neprovede znovu a vrátí původní výsledek. */
+                "Idempotency-Key": string;
+            };
+            path: {
+                company: string;
+                room: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["RoomPersonRequest"];
+            };
+        };
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        person_id: string;
+                    };
+                };
+            };
+            401: components["responses"]["AuthenticationException"];
+            404: components["responses"]["NotFoundHttpException"];
+            /** @description Neplatný vstup (`errors`) nebo odmítnutí s kódem (`code`). */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ValidationError"] | components["schemas"]["Rejection"];
+                };
+            };
+        };
+    };
+    "companies.rooms.assignment": {
+        parameters: {
+            query?: never;
+            header: {
+                /** @description UUIDv7 z telefonu, stejný pro každé opakování téže akce. Opakovaný požadavek se stejným klíčem akci neprovede znovu a vrátí původní výsledek. */
+                "Idempotency-Key": string;
+            };
+            path: {
+                company: string;
+                room: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["RoomAssignmentRequest"];
+            };
+        };
+        responses: {
+            /** @description `RoomAssignmentResource` */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["RoomAssignmentResource"];
                 };
             };
             401: components["responses"]["AuthenticationException"];

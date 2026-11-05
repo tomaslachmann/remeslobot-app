@@ -17,6 +17,7 @@ use Tests\Support\Assistant\Turns;
 use Tests\Support\CleanDatabase;
 use Tests\Support\Evals\EvalRuns;
 use Tests\Support\Evals\ScriptedModel;
+use Tests\Support\Evals\TestDirectories;
 
 /*
  * Eval případy druhu `turn` přes `evals:run` s fake modelem: seed firmy, skutečná smyčka tahu,
@@ -72,7 +73,7 @@ function casesById(array $report): array
 /** Pustí `evals:run` nad jediným případem v YAML; vrátí důvody neúspěchu prvního běhu. */
 function failuresOfCase(string $yaml): array
 {
-    $dir = storage_path('framework/testing/cases-'.uniqid());
+    $dir = TestDirectories::unique('eval-cases');
     File::ensureDirectoryExists($dir);
     File::put($dir.'/a.yaml', $yaml);
 
@@ -90,7 +91,7 @@ it('ukázkové případy projdou: seed, tahy, simulovaný zákazník, trajektori
         'turn' => [
             // poznamka-z-hovoru: přečte stav, zapíše poznámku, skončí textem.
             Reply::withToolCall('lookup', []),
-            Reply::withToolCall('write_note', ['text' => 'Zavolat kvůli kotli', 'priorita' => 'vysoká']),
+            Reply::withToolCall('write_note', ['text' => 'Zavolat kvůli kotli', 'priority' => 'vysoká']),
             Reply::withText('Poznamenal jsem si to.'),
             // predani-ceny: text modelu mimo `reply_customer` k zákazníkovi nejde (#104).
             Reply::withText('Stojí to 1 500 Kč.'),
@@ -150,7 +151,7 @@ it('joby z běhu se zahodí, ani se skutečnou frontou nic nečeká na worker', 
 });
 
 it('běh, ve kterém neproběhl žádný tah, neprojde', function () {
-    $dir = storage_path('framework/testing/cases-'.uniqid());
+    $dir = TestDirectories::unique('eval-cases');
     File::ensureDirectoryExists($dir);
     // Režim zákazníka, ale zpráva přišla hovorem: tah nemá vstup, kontroly samy by prošly.
     File::put($dir.'/a.yaml', "id: a\nkind: turn\ncompany: Hájek\nfixtures:\n  messages:\n    - {channel: phone, body: 'Vzkaz.'}\ntrajectory:\n  forbidden: [write_note]\noutcome:\n  last_message:\n    exists: false\n");
@@ -191,7 +192,7 @@ it('nesplněná trajektorie, koncový stav a verdikt soudce jsou důvody neúsp�
 });
 
 it('kontrola databáze nad tabulkou bez RLS neprojde: viděla by i jiné běhy', function () {
-    $dir = storage_path('framework/testing/cases-'.uniqid());
+    $dir = TestDirectories::unique('eval-cases');
     File::ensureDirectoryExists($dir);
     File::put($dir.'/a.yaml', "id: a\nkind: turn\ncompany: Hájek\nfixtures:\n  messages:\n    - {channel: sms, from: '+420777123456', body: Ahoj}\noutcome:\n  database:\n    - {table: queue_jobs, count: 0}\n    - {table: room_messages, where: {direction: inbound}, count: 1}\n");
     scriptedModel(['turn' => [Reply::withText('Dobrý den.')]]);
@@ -270,7 +271,7 @@ it('další běh nezačne, když by se do rozpočtu nevešel běh za cenu nejdra
 });
 
 it('vadný případ `turn` odmítne při načtení, dřív než založí firmu nebo zavolá model', function (string $from, string $to, string $message) {
-    $dir = storage_path('framework/testing/cases-'.uniqid());
+    $dir = TestDirectories::unique('eval-cases');
     File::ensureDirectoryExists($dir);
     File::put($dir.'/a.yaml', str_replace($from, $to, (string) file_get_contents(EXAMPLES.'/predani-ceny.yaml')));
     $model = scriptedModel([]);
@@ -296,7 +297,7 @@ it('vadný případ `turn` odmítne při načtení, dřív než založí firmu n
 ]);
 
 it('případ `turn`, který by nic neověřil, odmítne při načtení', function (string $yaml, string $message) {
-    $dir = storage_path('framework/testing/cases-'.uniqid());
+    $dir = TestDirectories::unique('eval-cases');
     File::ensureDirectoryExists($dir);
     File::put($dir.'/a.yaml', "id: a\nkind: turn\ncompany: Hájek\n".$yaml);
     $model = scriptedModel([]);

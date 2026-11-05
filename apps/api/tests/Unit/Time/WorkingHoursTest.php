@@ -17,11 +17,11 @@ function intervals(string $timezone, array $week, string $date): array
 {
     $intervals = WorkingHours::fromArray(Timezone::fromName($timezone), $week)->on(LocalDate::fromString($date), new FixedHolidays);
 
-    foreach ($intervals as $i => [$od, $do]) {
-        expect($od->lessThan($do))->toBeTrue("Úsek {$i} je prázdný.");
+    foreach ($intervals as $i => [$from, $to]) {
+        expect($from->lessThan($to))->toBeTrue("Úsek {$i} je prázdný.");
 
         if ($i > 0) {
-            expect($od->greaterThanOrEqualTo($intervals[$i - 1][1]))->toBeTrue("Úsek {$i} se překrývá s předchozím.");
+            expect($from->greaterThanOrEqualTo($intervals[$i - 1][1]))->toBeTrue("Úsek {$i} se překrývá s předchozím.");
         }
     }
 
@@ -161,7 +161,7 @@ it('odmítne nesmyslnou pracovní dobu', function (array $week) {
     'koncový nový řádek' => [[1 => [['07:00', "17:00\n"]]]],
     'začátek 24:00' => [[1 => [['24:00', '24:00']]]],
     'konec za koncem dne' => [[1 => [['07:00', '24:30']]]],
-    'úseky nejsou seznam' => [[1 => ['rano' => ['07:00', '12:00']]]],
+    'úseky nejsou seznam' => [[1 => ['morning' => ['07:00', '12:00']]]],
     'úseky nejsou pole' => [[1 => '07:00–17:00']],
     'úsek s klíči from a to' => [[1 => [['from' => '07:00', 'to' => '17:00']]]],
     'úsek se třemi časy' => [[1 => [['07:00', '12:00', '17:00']]]],

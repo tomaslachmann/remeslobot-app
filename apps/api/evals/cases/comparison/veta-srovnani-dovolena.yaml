@@ -1,0 +1,6 @@
+# Srovnání modelů věty nad běžným případem `remeslnik-veta-dovolena`.
+id: veta-srovnani-dovolena
+kind: change_sentence
+description: 'Návrat po dovolené: šestnáct dní, čtrnáct změn a pět čekajících věcí, dvě starší.'
+from: ../remeslnik-veta-dovolena.yaml
+compare: true

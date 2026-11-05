@@ -56,11 +56,11 @@ it('když poskytovatel pošle stejnou zprávu dvakrát, uloží se jednou', func
         ->and(People::events($a, 'room.'))->toHaveCount(1);
 });
 
-it('zpráva ze skrytého nebo neplatného čísla se neztratí: má vlastní místnost bez člověka a nikoho nezaloží', function (?string $od) {
+it('zpráva ze skrytého nebo neplatného čísla se neztratí: má vlastní místnost bez člověka a nikoho nezaloží', function (?string $from) {
     [$a] = Companies::two();
 
-    $message = Rooms::sms($a, $od, 'Volám kvůli podlaze, ozvěte se.');
-    $second = Rooms::sms($a, $od, 'Jiný člověk, taky skrytě.');
+    $message = Rooms::sms($a, $from, 'Volám kvůli podlaze, ozvěte se.');
+    $second = Rooms::sms($a, $from, 'Jiný člověk, taky skrytě.');
 
     expect($message->senderPersonId)->toBeNull()
         ->and(Rooms::room($a, (string) $message->roomId)->person_id)->toBeNull()

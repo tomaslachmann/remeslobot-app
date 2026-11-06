@@ -84,7 +84,7 @@ final readonly class AskTradesmanTool implements TradesmanQuestionTool
         .'"options":{"type":"array","maxItems":'.self::MAX_OPTIONS.',"items":{"type":"string","maxLength":'.self::MAX_OPTION_LENGTH.'},"description":"'.self::OPTIONS_DESCRIPTION.'"},'
         .'"replaces":{"type":"string","format":"uuid","description":"ID čekající otázky ze stejné místnosti, jen když nová informace mění tuto otázku. Nová otázka má nést vše, co dál platí."},'
         .'"waiting_for":{"type":"string","format":"uuid","description":"ID již čekající nahraditelné otázky z místnosti. Použij samostatně při dotazu na stav bez nové informace."}'
-        .'},"oneOf":[{"required":["question"]},{"required":["waiting_for"],"not":{"anyOf":[{"required":["options"]},{"required":["replaces"]}]}}]}';
+        .'}}';
 
     /** Instruktivní výsledek pro model (návrh §1.3): odpověď nemá, nic na ní závislé neslibuje. */
     public const string ASKED = 'Otázka čeká na řemeslníka. Odpověď zatím nemáš; nic, co na ní závisí, neslibuj. '
@@ -131,11 +131,20 @@ final readonly class AskTradesmanTool implements TradesmanQuestionTool
         }
 
         if (is_string($waiting)) {
+            if (isset($call->input['question']) || isset($call->input['options']) || $replaces !== null) {
+                return ToolOutcome::error('Při ověření čekající otázky pošli jen waiting_for.');
+            }
+
             return $this->question->waiting($run, $waiting);
         }
 
+        $question = $call->input['question'] ?? null;
+        if (! is_string($question)) {
+            return ToolOutcome::error('Pro novou otázku pošli question.');
+        }
+
         $options = $call->input['options'] ?? [];
-        $content = ['kind' => TextContent::NAME, 'text' => $call->input['question'] ?? null, ...($options === [] ? [] : ['options' => $options])];
+        $content = ['kind' => TextContent::NAME, 'text' => $question, ...($options === [] ? [] : ['options' => $options])];
 
         return $this->question->ask($call, $run, $content, self::ASKED, replaces: is_string($replaces) ? $replaces : null);
     }

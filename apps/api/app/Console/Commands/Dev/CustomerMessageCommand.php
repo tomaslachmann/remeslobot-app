@@ -39,8 +39,8 @@ final class CustomerMessageCommand extends DevCommand
 
             return self::FAILURE;
         }
-        if (! is_string($channel) || ! is_string($text)) {
-            $this->error('Zadej --channel a text zprávy.');
+        if (! is_string($channel)) {
+            $this->error('Zadej --channel s kanálem zprávy.');
 
             return self::FAILURE;
         }

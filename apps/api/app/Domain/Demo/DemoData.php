@@ -5,9 +5,10 @@ namespace App\Domain\Demo;
 use App\Domain\Actions\Actions;
 use App\Domain\Actions\Actor;
 use App\Domain\Appointments\Actions\ConfirmAppointment;
+use App\Domain\Appointments\Appointments;
+use App\Domain\Calendar\AppointmentKind;
 use App\Domain\Calendar\CalendarSettings;
 use App\Domain\Company\Company;
-use App\Domain\Evals\Kinds\Turn\Fixtures\Appointments\AppointmentsFixture;
 use App\Domain\Evals\Kinds\Turn\Fixtures\Calendar\CalendarFixture;
 use App\Domain\Evals\Kinds\Turn\Fixtures\Jobs\JobsFixture;
 use App\Domain\Evals\Kinds\Turn\Fixtures\People\PeopleFixture;
@@ -19,6 +20,7 @@ use App\Domain\People\PersonLookup;
 use App\Domain\Rooms\Inbox;
 use App\Support\Database\Transaction;
 use App\Support\Database\TransactionLock;
+use App\Support\Time\TimeRange;
 use Carbon\CarbonImmutable;
 use RuntimeException;
 
@@ -41,7 +43,7 @@ final readonly class DemoData
         private CalendarFixture $calendar,
         private PeopleFixture $people,
         private JobsFixture $jobs,
-        private AppointmentsFixture $appointments,
+        private Appointments $appointments,
         private PersonLookup $lookup,
         private DemoPrices $prices,
     ) {}
@@ -52,7 +54,6 @@ final readonly class DemoData
         return Transaction::run(function () use ($companyId, $userId): bool {
             TransactionLock::acquire('demo_seed', $companyId);
             $world = new TurnWorld($companyId, $this->inbox, self::KEY);
-            $world->seeds->add('member', $userId);
             $system = Actor::system($companyId);
             if ($this->actions->completed($system, RecordPersonNameForms::class, self::KEY) === null) {
                 $this->seedCompany($world, $system, $userId);
@@ -61,20 +62,34 @@ final readonly class DemoData
             $today = CarbonImmutable::now($world->read(fn () => Company::current()->timezone->name))->startOfDay();
             $key = 'demo:seed:appointments:'.$today->toDateString();
             $jana = $this->personId($world, self::JANA);
-            if ($this->actions->completed(Actor::customerLink($companyId, $jana), ConfirmAppointment::class, $key) !== null) {
+            $janaActor = Actor::customerLink($companyId, $jana);
+            if ($this->actions->completed($janaActor, ConfirmAppointment::class, $key) !== null) {
                 return false;
             }
-            if ($world->seeds->id('jobs', 0) === null) {
-                $world->seeds->add('jobs', $this->jobId($world, $jana, self::VINYL));
-                $world->seeds->add('jobs', $this->jobId($world, $this->personId($world, self::PETR), self::TRIM));
-            }
 
-            // Poslední potvrzení je značka celé dávky. Při chybě se vrátí celá transakce.
-            $this->appointments->prepare([
-                ['job' => 0, 'at' => $today->toDateString().' 10:00'],
-                ['job' => 1, 'at' => $today->addDay()->toDateString().' 13:00'],
-                ['job' => 0, 'at' => $today->addDays(7)->toDateString().' 09:00'],
-            ], $key)($world);
+            $petr = $this->personId($world, self::PETR);
+            $vinyl = $world->seeds->id('jobs', 0) ?? $this->jobId($world, $jana, self::VINYL);
+            $trim = $world->seeds->id('jobs', 1) ?? $this->jobId($world, $petr, self::TRIM);
+            $worker = Actor::tradesman($companyId, $userId);
+
+            // Poslední potvrzení zachovává klíč dříve zasetých dávek. Všechny zápisy drží jedna transakce.
+            foreach ([
+                [$vinyl, $janaActor, $today->setTime(10, 0), $key.':first'],
+                [$trim, Actor::customerLink($companyId, $petr), $today->addDay()->setTime(13, 0), $key.':second'],
+                [$vinyl, $janaActor, $today->addDays(7)->setTime(9, 0), $key],
+            ] as [$job, $customer, $start, $confirmKey]) {
+                $held = $this->appointments->hold(
+                    $worker, $job, $userId, AppointmentKind::Survey, [new TimeRange($start, $start->addHour())], $confirmKey.':hold',
+                );
+                $id = $held->data['appointment_id'] ?? null;
+                if (! $held->ok() || ! is_string($id)) {
+                    throw new RuntimeException('Ukázkový termín nešlo nabídnout: '.$held->reason);
+                }
+                $confirmed = $this->appointments->confirm($customer, $id, $confirmKey);
+                if (! $confirmed->ok()) {
+                    throw new RuntimeException('Ukázkový termín nešlo potvrdit: '.$confirmed->reason);
+                }
+            }
 
             return true;
         });

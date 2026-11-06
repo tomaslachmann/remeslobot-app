@@ -33,7 +33,7 @@ Z toho plyne pravidlo celého plánu: **nejdřív svislý řez od telefonu k mod
 1. **Přepis řeči:** nahrávky ze stavby a měření providerů (#109) → gateway (#108) → mikrofon a blok v telefonu (#282, #283). Výsledek #109 je potřeba do 11. 12.
 2. **Telnyx:** české číslo s hlasem i SMS (#17) → SMS doopravdy (#241, #243, fáze 10) → telefon (#18, #250–#258, fáze 11–12). Registrace čísla má dlouhou dobu vyřízení; začít hned.
 3. **Server:** VPS až po novém roce (#329) → vše „doopravdy“ (SMS, e-mail, telefon, telefon v ruce mimo simulátor) je až od fáze 10.
-4. **Nativní plochy:** Apple Developer účet, APNs, Firebase, skutečný iPhone a Android (#20, #245) → oznámení na zamčené obrazovce (fáze 6) a Face ID (fáze 8).
+4. **Nativní plochy:** Apple Developer účet (do 5. 3. 2027), APNs, Firebase, skutečný iPhone a Android (#20, #245) → oznámení na zamčené obrazovce na skutečném telefonu a TestFlight pro generálku (fáze 18). Do té doby aplikace běží na zakladatelově iPhonu z Xcode bez licence: po 7 dnech se musí nainstalovat znovu, oznámení z APNs a přihlášení přes Apple tam nejdou, Face ID ano.
 
 Když se kterýkoli řetězec zpozdí o víc než dva týdny, datum pilotu drží jen škrtem. Co by se škrtalo, musí rozhodnout zakladatel (viz Otevřené otázky, bod 1); plán sám nic nevypouští („MY NIC NEVYPOUŠTÍME, JEN nedělame rovnou teď“, 2. 11. 2026).
 
@@ -60,12 +60,12 @@ Do 21. 11. 2026 je 100 € (počítáno 105 USD), utraceno 10,43 USD. Fáze 1 a 
 
 ## Otevřené otázky (k položení výběrem)
 
-Rozhodnuto 5. 11. 2026: rozpočet na API po 21. 11. „40–60 € měsíčně (Recommended)“; telefony pro pilot „iPhone, Android v generálce (Recommended)“; Apple Developer Program a Firebase „Založím do 5. 12. (Recommended)“.
+Rozhodnuto 5. 11. 2026: rozpočet na API po 21. 11. „40–60 € měsíčně (Recommended)“; telefony pro pilot „iPhone, Android v generálce (Recommended)“; licence Apple Developer: „Simulátor, licence před generálkou (Recommended)“ (6. 11. 2026, nahrazuje „Založím do 5. 12. (Recommended)“). Termín 5. 3. 2027 je moje rozhodnutí (manažer), dva týdny na schválení u Apple před generálkou.
 
 Zbývá:
 
 1. **Co padá, když se některý řetězec zpozdí.** Kandidáti v pořadí doporučení: Apple kalendář (#312, #497, #498; zakladatel 5. 11.: „do pilotu, až nakonec“), noční konsolidace paměti (#114, „až nakonec“), kontaktní osoba zakázky (#137, „až nakonec“), nahraná data Bedrock a Azure (#129), adaptér poskytovatele plateb (#322) a minuty v tarifu (#321), když pilot fakturuje ručně (spec #1, příběh 156).
-2. **Jak dostat aplikaci na iPhone tchána:** TestFlight (potřebuje Apple Developer a App Store Connect) nebo dev build z Xcode. Doporučení: TestFlight od fáze 10 (server), první interní build ve fázi 6.
+2. **Jak dostat aplikaci na iPhone tchána:** TestFlight až po koupi licence (do 5. 3. 2027), do té doby dev build z Xcode kabelem a po 7 dnech znovu.
 3. **Tabulky testů, které čekají na schválení** (`needs-info`): #502, #515, #525, #526, #433, #163 (texty), #250–#254 (do výsledku spiku #18). Doporučení: manažerský agent připraví dávku výběrem vždy dva týdny před fází, kde ticket je.
 4. **E-mail při registraci telefonem (#210)** a **„Pošli ráno“ (#465)**: drobná rozhodnutí před fází 3.
 
@@ -120,7 +120,7 @@ Zbývá:
 
 **Odladění:** první týden, kdy Bára jedná bez podnětu zvenčí; hlavní riziko je zahlcení řemeslníka. Eval složka → rozhodnutí (#228) na Haiku, 2–3 kola (do 5 USD), test ticha (#248) deterministicky v CI. Chyby v logice čekáme u pojistek proti opakování a u stropů (kalendářní měsíc v pásmu firmy).
 
-**Ručně zakladatel:** rozpočet na API po 21. 11. (fáze bez něj neběží s modelem); do 4. 12. Apple Developer Program a Firebase projekt pro fázi 6.
+**Ručně zakladatel:** rozpočet na API po 21. 11. je rozhodnutý, jen sledovat útratu v deníku.
 
 **Hotovo když:** scénář projde a test ticha hlídá horní mez oznámení; útrata firmy se v rozhovoru ukazuje.
 
@@ -138,15 +138,15 @@ Zbývá:
 
 ## Fáze 6 · Oznámení na zamčené obrazovce · do 18. 12. 2026
 
-**Co si vyzkoušíš (skutečný iPhone, server stále na Macu):** Zamkneš telefon. Zákazník z výlohy chce čtvrtek 14:00. Na zamčené obrazovce přistane „Novák, čtvrtek 14:00, beru?“ s tlačítky; ťukneš Potvrdit bez otevření aplikace a zákazník dostane potvrzení. Tři věci najednou přijdou jako jedna skupina. Vypneš data: handler zkusí třikrát a pak ukáže „nepodařilo se odeslat, otevři Báru“. Na zamčené obrazovce visí další zastávka a sama se přepne po konci termínu. První oznámení ti Bára vysvětlí (ze seznámení). Přihlášení přes Apple a Google funguje.
+**Co si vyzkoušíš (simulátor, server stále na Macu; skutečný iPhone až po koupi licence):** Zamkneš telefon. Zákazník z výlohy chce čtvrtek 14:00. Na zamčené obrazovce přistane „Novák, čtvrtek 14:00, beru?“ s tlačítky; ťukneš Potvrdit bez otevření aplikace a zákazník dostane potvrzení. Tři věci najednou přijdou jako jedna skupina. Vypneš data: handler zkusí třikrát a pak ukáže „nepodařilo se odeslat, otevři Báru“. Na zamčené obrazovce visí další zastávka a sama se přepne po konci termínu. První oznámení ti Bára vysvětlí (ze seznámení). Přihlášení přes Apple a Google funguje.
 
 **Tickety (pořadí):** #245 odesílání z workeru → #246 iOS handler, #247 Android handler; #495 další zastávka → #327 Live Activity, #328 Android; #304 oznámení s vysvětlením. Souhrnné: #33, #81. Ruční: #20 spike nativních ploch na zařízeních, #32 (Apple a Google přihlášení, push token, skutečné zařízení).
 
 **Odladění:** bez modelu; místo evalů zkouška na zařízeních (#20). Chyby čekáme u kategorií akcí, seskupení a u handleru bez signálu (jediná výjimka z „v mobilu nic nečeká“).
 
-**Ručně zakladatel:** Apple Developer, APNs klíč, Firebase (do 5. 12.); iPhone a Android s dev buildem; projít #20 podle researche 04 a zapsat, co nejde a jaká je záloha; Google OAuth klient pro #32.
+**Ručně zakladatel:** iPhone s dev buildem z Xcode bez licence; projít #20 podle researche 04, co jde bez licence, a zapsat, co nejde a jaká je záloha; Google OAuth klient pro #32. Oznámení z APNs, Live Activity přes push a přihlášení přes Apple se na skutečném telefonu ověří až po koupi licence (do 5. 3. 2027).
 
-**Hotovo když:** potvrzení termínu projde z oznámení bez otevření aplikace na skutečném iPhonu; Android až v generálce (rozhodnutí 5. 11. 2026).
+**Hotovo když:** potvrzení termínu projde z oznámení bez otevření aplikace v simulátoru; skutečný iPhone po koupi licence do 5. 3. 2027, Android až v generálce (rozhodnutí 5. a 6. 11. 2026).
 
 ## Fáze 7 · Diktát: faktura vzniká při řeči · do 8. 1. 2027 (přes Vánoce)
 
@@ -252,7 +252,7 @@ Zbývá:
 
 **Odladění:** evaly vybavování paměti (do 5 USD). Chyby v logice čekáme u vybavování podle režimu (zákazník nesmí vidět cizí paměť) a u důkazu k samostatnosti.
 
-**Ručně zakladatel:** nic nového; projít scénář na telefonu.
+**Ručně zakladatel:** do 5. 3. 2027 koupit Apple Developer Program a nastavit APNs klíč (generálka potřebuje TestFlight a oznámení na skutečném iPhonu); nic nového; projít scénář na telefonu.
 
 **Hotovo když:** paměť, zápisník i sdílení projdou a porada navrhne samostatnost s důkazem.
 
@@ -288,7 +288,7 @@ Zbývá:
 
 **Odladění:** gate před pilotem (#249) nad nahraným modelem; celá eval sada jednou (do 5 USD). Nic nového se nezačíná.
 
-**Ručně zakladatel:** TestFlight build pro tchána; Android zařízení; kontrola právních textů (#163) v aplikaci.
+**Ručně zakladatel:** ověřit oznámení a přihlášení přes Apple na skutečném iPhonu, pokud to neproběhlo hned po koupi licence; TestFlight build pro tchána; Android zařízení; kontrola právních textů (#163) v aplikaci.
 
 **Hotovo když:** týden bez blokujících chyb; gate ticha zelený; tchán má aplikaci v telefonu.
 

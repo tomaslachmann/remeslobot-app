@@ -1,0 +1,60 @@
+<?php
+
+use App\Domain\Proposals\Types\ProposalTypes;
+use App\Domain\Proposals\Types\Question\QuestionContents;
+use PHPUnit\Framework\AssertionFailedError;
+use Tests\Support\ApiContract;
+use Tests\Support\Contract\ContractFixture;
+use Tests\Support\Contracts;
+
+/*
+ * Kontrakt výpisu návrhů proti registrům a uzavřenost variant složených přes `allOf`. Záměrně bez
+ * `Proposals::registerTestModules()`: ty do registrů přidávají druhy, které kontrakt neuvádí.
+ * TODO(#558): porovnání s registry odpadne, až kontrakt registry sám iteruje.
+ */
+
+const OPEN_PROPOSALS_PATH = '/companies/{company}/proposals';
+
+/**
+ * Výpis s jedním návrhem, který kontrakt přijímá; `$override` přepíše nebo doplní jeho pole.
+ *
+ * @param  array<string, mixed>  $override
+ */
+function matchOpenProposal(array $override = []): void
+{
+    ApiContract::matches(ContractFixture::response(['proposals' => [[
+        'id' => '00000000-0000-4000-8000-000000000001',
+        'type' => 'notice',
+        'status' => 'pending',
+        'payload' => ['text' => 'Hotovo.'],
+        'answer_options' => [],
+        'free_text_field' => null,
+        'requires_signature' => false,
+        'created_at' => '2026-11-09T08:15:00Z',
+        'room_id' => null,
+        ...$override,
+    ]]]), 'GET', OPEN_PROPOSALS_PATH);
+}
+
+it('kontrakt uvádí právě druhy návrhů a obsahy otázky z registrů', function () {
+    $schemas = json_decode(Contracts::read('openapi.json'), true)['components']['schemas'];
+    $questions = $schemas['OpenQuestionProposal']['allOf'][1]['properties']['payload']['oneOf'];
+    $kinds = array_merge(...array_map(fn (array $question) => $question['properties']['kind']['enum'], $questions));
+
+    expect(array_keys($schemas['OpenProposal']['discriminator']['mapping']))->toEqualCanonicalizing(app(ProposalTypes::class)->names())
+        ->and($kinds)->toEqualCanonicalizing(app(QuestionContents::class)->names());
+});
+
+it('přijme návrh, který odpovídá druhu', function () {
+    matchOpenProposal();
+    matchOpenProposal(['type' => 'question', 'payload' => ['kind' => 'weekend_reminders']]);
+});
+
+it('odmítne odpověď, která neodpovídá druhu návrhu', function (array $override) {
+    expect(fn () => matchOpenProposal($override))->toThrow(AssertionFailedError::class, 'neodpovídá kontraktu');
+})->with([
+    'neznámé pole návrhu' => [['extra' => 1]],
+    'neznámé pole v obsahu' => [['payload' => ['text' => 'Hotovo.', 'extra' => 1]]],
+    'obsah jiného druhu' => [['type' => 'question']],
+    'neplatné společné pole' => [['id' => null]],
+]);

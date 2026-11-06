@@ -3,8 +3,7 @@
 namespace App\Http\Resources\Proposals;
 
 use App\Domain\Proposals\OpenProposal;
-use App\Http\OpenApi\Json\JsonObject;
-use App\Http\OpenApi\Names\Registries\ProposalTypeName;
+use App\Domain\Proposals\Subjects\Room\RoomSubject;
 use Illuminate\Http\Request;
 use Illuminate\Http\Resources\Json\JsonResource;
 
@@ -22,28 +21,20 @@ final class OpenProposalResource extends JsonResource
 {
     public static $wrap = null;
 
-    /** @return array{id: string, type: string, status: string, payload: array<string, mixed>, answer_options: list<array<string, mixed>>, free_text_field: string|null, requires_signature: bool, created_at: string} */
+    /** @return array{id: string, type: string, status: string, payload: array<string, mixed>, answer_options: list<array<string, mixed>>, free_text_field: string|null, requires_signature: bool, created_at: string, room_id: string|null} */
     public function toArray(Request $request): array
     {
         $proposal = $this->resource->proposal;
 
         return [
             'id' => $proposal->id,
-            /** @var ProposalTypeName */
             'type' => $proposal->type,
-            /**
-             * Jen otevřené stavy, výpis jiné nevrací. Výčet opakuje `ProposalStatus::open()`
-             * (výběr `Proposals::open()`); shodu hlídá test kontraktu v `ProposalsApiTest`.
-             *
-             * @var 'pending'|'cancel_offered'
-             */
             'status' => $proposal->status->value,
-            /** @var JsonObject */
             'payload' => $proposal->payload,
-            /** @var list<JsonObject> */
             'answer_options' => $this->resource->options->choices,
             'free_text_field' => $this->resource->options->freeTextField,
             'requires_signature' => $proposal->requires_signature,
+            'room_id' => $proposal->subject_type === RoomSubject::NAME ? $proposal->subject_id : null,
             'created_at' => $proposal->created_at?->toIso8601ZuluString() ?? '',
         ];
     }

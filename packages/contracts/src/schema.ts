@@ -476,6 +476,27 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/companies/{company}/proposals/{proposal}/confirm-cancel": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Potvrzení nabídnutého zrušení návrhu
+         * @description Návrh musí být ve stavu `cancel_offered`. Jiný otevřený stav vrátí
+         *     `withdraw_not_allowed`, rozhodnutý návrh vrátí `already_decided`.
+         */
+        post: operations["companies.proposals.confirm-cancel"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/companies/{company}/rooms/{room}": {
         parameters: {
             query?: never;
@@ -699,6 +720,12 @@ export interface components {
             ico?: string;
             /** @description Obchodní jméno, jak ho řemeslník řekl; ARES přijme nejvýš 2 000 znaků. */
             name?: string;
+        };
+        /** CancelledProposalResource */
+        CancelledProposalResource: {
+            proposal_id: string;
+            /** @constant */
+            status: "withdrawn";
         };
         /**
          * CompanyDetailsRequest
@@ -928,26 +955,121 @@ export interface components {
         MessageRequest: {
             text: string;
         };
-        /** OpenProposalResource */
-        OpenProposalResource: {
-            id: string;
+        /** OpenApprovalProposal */
+        OpenApprovalProposal: components["schemas"]["OpenProposalBase"] & {
             /** @enum {string} */
-            type: "notice" | "question" | "approval";
+            type: "approval";
+            payload: {
+                command: {
+                    type: string;
+                    input: components["schemas"]["JsonObject"] | never[];
+                };
+                text?: string;
+            };
+        } & {
             /**
-             * @description Jen otevřené stavy, výpis jiné nevrací. Výčet opakuje `ProposalStatus::open()`
-             *     (výběr `Proposals::open()`); shodu hlídá test kontraktu v `ProposalsApiTest`.
+             * @description discriminator enum property added by openapi-typescript
              * @enum {string}
              */
+            type: "approval";
+        };
+        /** OpenNoticeProposal */
+        OpenNoticeProposal: components["schemas"]["OpenProposalBase"] & {
+            /** @enum {string} */
+            type: "notice";
+            payload: {
+                text: string;
+            };
+        } & {
+            /**
+             * @description discriminator enum property added by openapi-typescript
+             * @enum {string}
+             */
+            type: "notice";
+        };
+        /** OpenProposal */
+        OpenProposal: components["schemas"]["OpenNoticeProposal"] | components["schemas"]["OpenQuestionProposal"] | components["schemas"]["OpenApprovalProposal"];
+        /** OpenProposalBase */
+        OpenProposalBase: {
+            /** Format: uuid */
+            id: string;
+            /** @enum {string} */
             status: "pending" | "cancel_offered";
-            payload: components["schemas"]["JsonObject"];
             answer_options: components["schemas"]["JsonObject"][];
             free_text_field: string | null;
             requires_signature: boolean;
             created_at: string;
+            /** Format: uuid */
+            room_id: string | null;
         };
         /** OpenProposalsResource */
         OpenProposalsResource: {
-            proposals: components["schemas"]["OpenProposalResource"][];
+            proposals: components["schemas"]["OpenProposal"][];
+        };
+        /** OpenQuestionProposal */
+        OpenQuestionProposal: components["schemas"]["OpenProposalBase"] & {
+            /** @enum {string} */
+            type: "question";
+            payload: {
+                /** @enum {string} */
+                kind: "text";
+                text: string;
+                options?: string[];
+            } | {
+                /** @enum {string} */
+                kind: "customer_note";
+                text: string;
+            } | {
+                /** @enum {string} */
+                kind: "weekend_reminders";
+            } | {
+                /** @enum {string} */
+                kind: "initiated_limit";
+                /** Format: date */
+                local_date: string;
+                limit: number;
+            } | {
+                /** @enum {string} */
+                kind: "handoff";
+                reason: string;
+                /** Format: uuid */
+                after_input_id: string | null;
+                /** Format: uuid */
+                last_input_id: string;
+                pending_tools: {
+                    reply_seq: number;
+                    tool_index: number;
+                    tool_name: string;
+                }[];
+                customer_notified: boolean;
+            } | {
+                /** @enum {string} */
+                kind: "appointment_request" | "appointment_unconfirmed";
+                /** Format: uuid */
+                appointment_id: string;
+                version: number;
+            } | {
+                /** @enum {string} */
+                kind: "appointment_collision" | "appointment_offer_collision";
+                /** Format: uuid */
+                appointment_id: string;
+                version: number;
+                /** Format: uuid */
+                kept_appointment_id: string;
+                kept_version: number;
+                alternatives: {
+                    /** Format: date-time */
+                    starts_at: string;
+                    /** Format: date-time */
+                    ends_at: string;
+                }[];
+            };
+        } & {
+            /**
+             * @description discriminator enum property added by openapi-typescript
+             * @enum {string}
+             */
+            type: "question";
         };
         /** PhoneRequest */
         PhoneRequest: {
@@ -2080,6 +2202,43 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["AnsweredProposalResource"];
+                };
+            };
+            401: components["responses"]["AuthenticationException"];
+            404: components["responses"]["NotFoundHttpException"];
+            /** @description Neplatný vstup (`errors`) nebo odmítnutí s kódem (`code`). */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ValidationError"] | components["schemas"]["Rejection"];
+                };
+            };
+        };
+    };
+    "companies.proposals.confirm-cancel": {
+        parameters: {
+            query?: never;
+            header: {
+                /** @description UUIDv7 z telefonu, stejný pro každé opakování téže akce. Opakovaný požadavek se stejným klíčem akci neprovede znovu a vrátí původní výsledek. */
+                "Idempotency-Key": string;
+            };
+            path: {
+                company: string;
+                proposal: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description `CancelledProposalResource` */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["CancelledProposalResource"];
                 };
             };
             401: components["responses"]["AuthenticationException"];

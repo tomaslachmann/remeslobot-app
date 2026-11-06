@@ -78,6 +78,8 @@ Route::middleware('user')->group(function () {
         Route::get('/companies/{company}/proposals', [ProposalController::class, 'index'])->whereUuid('company')->name('companies.proposals.index');
         Route::post('/companies/{company}/proposals/{proposal}/answer', [ProposalController::class, 'answer'])->whereUuid(['company', 'proposal'])
             ->middleware('idempotent')->name('companies.proposals.answer');
+        Route::post('/companies/{company}/proposals/{proposal}/confirm-cancel', [ProposalController::class, 'confirmCancel'])->whereUuid(['company', 'proposal'])
+            ->middleware('idempotent')->name('companies.proposals.confirm-cancel');
         // Diktát (#268): začátek; okna a konec jsou níž mimo transakci.
         Route::post('/companies/{company}/dictations', [DictationController::class, 'start'])->whereUuid('company')
             ->middleware('idempotent')->name('companies.dictations.start');

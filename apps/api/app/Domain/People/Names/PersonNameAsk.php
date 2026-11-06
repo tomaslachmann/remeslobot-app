@@ -23,12 +23,22 @@ final readonly class PersonNameAsk
 {
     public const string PURPOSE = 'person_name_forms';
 
+    private const Thinking THINKING = Thinking::Off;
+
+    private const Effort EFFORT = Effort::Low;
+
     private const string SCHEMA_NAME = 'person_name_forms';
 
     /** Šest krátkých řetězců; víc nikdy nepotřebuje. */
     private const int MAX_TOKENS = 400;
 
     public function __construct(private Container $container) {}
+
+    /** @throws ModelFailed */
+    public function assertSupported(): void
+    {
+        $this->container->make(Model::class)->assertSupports(self::THINKING, self::EFFORT);
+    }
 
     /**
      * Tvary jména, nebo `null`, když model odpověděl mimo tvar.
@@ -43,8 +53,8 @@ final readonly class PersonNameAsk
             purpose: self::PURPOSE,
             maxTokens: self::MAX_TOKENS,
             outputSchema: new OutputSchema(self::SCHEMA_NAME, json_encode(StrictSchema::object(NameForms::schemaProperties()), StrictSchema::JSON_FLAGS)),
-            effort: Effort::Low,
-            thinking: Thinking::Off,
+            effort: self::EFFORT,
+            thinking: self::THINKING,
         );
         // Port se sestaví až teď: model je z konfigurace (`--model` eval sady) v tu chvíli.
         $answer = json_decode($this->container->make(Model::class)->reply($prompt)->text(), true);

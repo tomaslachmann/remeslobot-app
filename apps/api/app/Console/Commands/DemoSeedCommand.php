@@ -54,7 +54,7 @@ final class DemoSeedCommand extends Command
             return self::FAILURE;
         }
 
-        $this->info($created ? "Ukázková data připravena ve firmě {$company->name}." : "Firma {$company->name} už ukázková data má.");
+        $this->info($created ? "Ukázková data připravena ve firmě {$company->name}." : "Firma {$company->name} už ukázkové termíny na dnešek má.");
 
         return self::SUCCESS;
     }

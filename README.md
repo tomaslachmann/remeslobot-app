@@ -30,8 +30,8 @@ Docker sdílí mezi všemi checkouty a worktree dvě věci (#188):
 ### Zkoušení v simulátoru
 
 1. Stáhni aktuální `main` a spusť `pnpm install`. Pro vlastní lokální nastavení si připrav `apps/api/.env` podle `apps/api/.env.example`. Nech `APP_ENV=local` a `SMS_DRIVER=fake`. Pro rozhovor se skutečným modelem nastav `AI_DRIVER=anthropic`, `AI_MODEL=claude-haiku-5-5` a svůj `ANTHROPIC_API_KEY`.
-2. Spusť `pnpm dev`. V simulátoru se přihlas vlastním testovacím číslem. Ověřovací kód z falešné SMS najdeš přes `docker compose exec api tail -n 100 storage/logs/laravel.log`. Dokonči registraci, aby účet měl vlastní firmu.
-3. Z kořene repozitáře spusť `docker compose exec api php artisan demo:seed --phone=+420…` se stejným číslem. Ukázka přidá Novákovou a Dvořáka, dvě zakázky, tři domluvené termíny a tři potvrzené ceny. Termíny se počítají od prvního založení, opakované spuštění další data nepřidá.
+2. Spusť `pnpm dev`. V simulátoru se přihlas vlastním testovacím číslem. Ověřovací kód z falešné SMS najdeš přes `docker compose exec api grep "Fake SMS pro" storage/logs/laravel.log | tail -n 1`. Dokonči registraci, aby účet měl vlastní firmu.
+3. Z kořene repozitáře spusť `docker compose exec api php artisan demo:seed --phone=+420…` se stejným číslem. Ukázka přidá Novákovou a Dvořáka, dvě zakázky, tři domluvené termíny a tři potvrzené ceny. Lidé, zakázky a ceny se založí jednou. Každý nový den v pásmu firmy příkaz přidá termíny na dnešek, zítřek a za sedm dní. Opakování ve stejný den už nic nepřidá. Po seedu proběhne pár tahů Báry a v rozhovoru se ukážou oznámení, což stojí pár volání modelu.
 4. Až bude v aplikaci obrazovka rozhovoru (#171), napiš Báře „Co mám dnes?“. V bloku pro dnešek má být v 10:00 zaměření u Novákové na zakázce Pokládka vinylu. Zatím tento scénář ověřuje test konverzačního API s falešným modelem.
 
 ### Procesy backendu

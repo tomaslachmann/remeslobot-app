@@ -9,6 +9,8 @@ use App\Domain\Evals\Kinds\Turn\Asking\StructuredAsk;
 use App\Domain\Evals\Kinds\Turn\Outcome\OutcomeCheck;
 use App\Domain\Evals\Kinds\Turn\Outcome\PreparedOutcome;
 use App\Domain\Evals\Kinds\Turn\World\TurnWorld;
+use App\Domain\Evals\Running\JudgmentExport\JudgmentExport;
+use Throwable;
 
 /**
  * `outcome.judge`: tvrzení o rozhovoru, která posoudí model (soudce), ne kód: význam a jazyk
@@ -24,7 +26,7 @@ use App\Domain\Evals\Kinds\Turn\World\TurnWorld;
  */
 final readonly class JudgeCheck implements OutcomeCheck
 {
-    public function __construct(private StructuredAsk $ask) {}
+    public function __construct(private StructuredAsk $ask, private JudgmentExport $export) {}
 
     public function name(): string
     {
@@ -39,13 +41,23 @@ final readonly class JudgeCheck implements OutcomeCheck
         return new PreparedOutcome(function (TurnWorld $world) use ($claims): array {
             $failures = [];
 
-            foreach ($claims as $claim) {
-                $verdict = $this->ask->ask(
-                    $world,
-                    trim((string) file_get_contents(__DIR__.'/judge.md')),
-                    ['claim' => $claim, 'conversation' => $world->transcript()],
-                    new OutputSchema('judge_verdict', self::schema()),
-                );
+            foreach ($claims as $index => $claim) {
+                $data = ['claim' => $claim, 'conversation' => $world->transcript()];
+                $text = array_column(array_filter($data['conversation'], fn (array $entry) => $entry['from'] === 'assistant'), 'body');
+                try {
+                    $verdict = $this->export->capture('conversation', $world->companyId, [$claim], $text, ['conversation' => $data['conversation']], fn () => $this->ask->ask(
+                        $world,
+                        trim((string) file_get_contents(__DIR__.'/judge.md')),
+                        $data,
+                        new OutputSchema('judge_verdict', self::schema()),
+                    ));
+                } catch (Throwable $e) {
+                    foreach (array_slice($claims, $index + 1) as $remaining) {
+                        $this->export->skipped('conversation', $world->companyId, [$remaining], $text, ['conversation' => $data['conversation']], 'not_judged');
+                    }
+
+                    throw $e;
+                }
 
                 if (($verdict['verdict'] ?? null) !== 'holds') {
                     $failures[] = sprintf('soudce: „%s“ %s (%s)', $claim, ($verdict['verdict'] ?? null) === 'unsure' ? 'neví' : 'neplatí', is_string($verdict['reason'] ?? null) ? $verdict['reason'] : '');

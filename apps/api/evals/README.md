@@ -205,3 +205,35 @@ expect:                        # povinné, aspoň jedna kontrola
   tools_not_called: […]
   stop_reason: end_turn        # end_turn | tool_call | max_tokens | refused | context_exceeded | unknown
 ```
+
+### Podklady pro posouzení
+
+Přepínač `--export-judgments` uloží vedle reportu soubor `*.judgments.json` s `format_version: 1`.
+Každá položka v `items` má stabilní `id` ve tvaru `case:run:kind:variant:index`. Index začíná od 1
+a odlišuje i stejná tvrzení. Položka nese případ, opakování, druh (`conversation` nebo `change_sentence`),
+variantu, stav, tvrzení (`claims`), posuzované texty (`text`), texty zobrazené příjemci (`shown_text`)
+a kontext posouzení (`context`). `current_verdict` je návratová hodnota stávajícího soudce v jeho
+původním tvaru, spárovaná s `id` položky. Pokud soudce výsledek nevrátil, je `current_verdict: null`.
+Přepis rozhovoru a věta, kterou skutečně dostal soudce, zachovávají mezery, Markdown i případné
+prosakující úvahy. Každá varianta má vlastní položku, i když soudce použil stejný verdikt.
+
+`evidence.contexts` obsahuje kanonické `system`, `stable_prefix`, `tools` a `messages` z promptu
+a kanonickou `response` s bloky `text` a `tool_call`, včetně posledního nedoručeného textu modelu.
+Výsledky nástrojů z dalších promptů jsou v `messages`. `terminal_tool_results` nese výsledek zachycený
+v procesu, když se do dalšího promptu nedostal, a odkazuje na krok a případnou akci. Součástí důkazů
+jsou i kroky tahu, výsledky navázaných akcí a u věty `sentence_data`. Export vynechává neprůhledné
+bloky a podpisy a skrývá konfigurovaná tajemství a citlivá pole. Při chybě čtení je `evidence_status`
+`unavailable` a posuzovaný text i kontext zůstanou v položce. Jinak je stav `available`.
+
+`runs` rozlišuje dokončené (`completed`), neúplné (`incomplete`), spadlé (`failed`), přerušené
+rozpočtem (`budget_exhausted`) a nezahájené běhy (`not_started`). Stavy položky:
+
+- `judged`: soudce vrátil verdikt, včetně sdíleného verdiktu u variant.
+- `failed`: posouzení skončilo chybou.
+- `budget_exhausted`: posouzení přerušil rozpočet.
+- `not_generated`: věta nevznikla, položka obsahuje tvrzení a prázdný text.
+- `not_judged`: po přerušení předchozího posouzení už na tvrzení nepřišla řada.
+
+Selhání zápisu se hlásí do logu, konzole a případného Markdown souhrnu. Výsledek, pass^k ani
+útrata se volbou exportu nemění. Soubor obsahuje jen data evalů a patří mezi ignorované výstupy
+v `storage/app/evals`. Do gitu ho nepřidávejte.

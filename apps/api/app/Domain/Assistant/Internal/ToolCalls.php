@@ -12,6 +12,7 @@ use App\Domain\Assistant\Modes\TurnMode;
 use App\Domain\Assistant\Tools\ToolRun;
 use App\Domain\Proposals\TurnKey;
 use App\Support\Database\NulInJsonb;
+use Illuminate\Support\Facades\Event;
 
 /**
  * Volání nástrojů jedné odpovědi modelu (návrh §1.3, H3): každé projde bránou, rozhodnutí se
@@ -86,6 +87,10 @@ final readonly class ToolCalls
             $this->journal->recordResult($turn, $replySeq, $index, $call, $outcome, (int) round((hrtime(true) - $started) / 1_000_000));
         }
 
-        return new ToolResult($call->id, $outcome->text, $outcome->isError);
+        $result = new ToolResult($call->id, $outcome->text, $outcome->isError);
+        // Pozorování výsledku v procesu, bez dalšího zápisu nebo volání modelu.
+        Event::dispatch(ToolResult::class, [$result, $turn->id, $replySeq, $index]);
+
+        return $result;
     }
 }

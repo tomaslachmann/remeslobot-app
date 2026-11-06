@@ -14,6 +14,7 @@ use App\Domain\Evals\Kinds\Turn\Outcome\OutcomeCheck;
 use App\Domain\Evals\Kinds\Turn\Outcome\PreparedOutcome;
 use App\Domain\Evals\Kinds\Turn\World\TurnWorld;
 use App\Domain\Evals\Running\BudgetExhausted;
+use App\Domain\Evals\Running\JudgmentExport\JudgmentExport;
 use App\Support\Tenancy\UserContext;
 use Illuminate\Contracts\Container\Container;
 use RuntimeException;
@@ -38,6 +39,7 @@ final readonly class ChangeSentenceCheck implements OutcomeCheck
         private ChangesSinceSeen $changes,
         private ChangesDigest $digest,
         private SentenceJudge $judge,
+        private JudgmentExport $export,
     ) {}
 
     public function name(): string
@@ -72,11 +74,15 @@ final readonly class ChangeSentenceCheck implements OutcomeCheck
     {
         $member = $world->seeds->id('member', 0);
         if ($member === null) {
+            $this->export->skipped('change_sentence', $world->companyId, $claims, [], [], 'not_generated');
+
             return SentenceVerdict::failed('`outcome.change_sentence` potřebuje řemeslníka z `fixtures.member`');
         }
         // Sestaví se až teď: model je z konfigurace (`--model`, `ai.change_sentence`) v tu chvíli.
         $sentence = $this->container->make(ChangeSentencePreparation::class)->prepare($world->companyId, $member);
         if ($sentence === null) {
+            $this->export->skipped('change_sentence', $world->companyId, $claims, [], [], 'not_generated');
+
             return SentenceVerdict::failed('věta o změnách z tahu nevznikla, aplikace by dostala větu z kódu');
         }
         [$shown, $changes] = $world->read(fn () => UserContext::run($member, fn () => [
@@ -87,7 +93,7 @@ final readonly class ChangeSentenceCheck implements OutcomeCheck
         $problems = $shown === $sentence ? [] : [sprintf('aplikace dostala jinou větu („%s“) než z tahu („%s“)', $shown, $sentence)];
 
         try {
-            $judged = $this->judge->verdicts($world, $claims, $sentence, $changes, $run);
+            $judged = $this->judge->verdicts($world, $claims, $sentence, $changes, $run, $shown);
 
             return new SentenceVerdict($sentence, $changes, $problems, $judged['claims'], $judged['naturalness']);
         } catch (BudgetExhausted $e) {

@@ -32,7 +32,7 @@ final class CustomerMessagesCommand extends DevCommand
             return self::FAILURE;
         }
         [$limit, $seconds] = [$this->positiveOption('limit', 10), $this->positiveOption('seconds', null)];
-        if ($limit === false || $limit === null || $seconds === false) {
+        if ($limit === false || $seconds === false) {
             return self::FAILURE;
         }
         $this->show($feed->latest($companyId, $limit));

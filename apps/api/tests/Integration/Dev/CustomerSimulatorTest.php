@@ -239,18 +239,15 @@ it('neexistující firma skončí srozumitelnou chybou bez zápisu', function (s
         ->and(simulatorWrites())->toBe($before);
 })->with(['dev:customer-message', 'dev:customer-messages'])->with([(string) Str::uuid7(), 'podlahy-novak']);
 
-it('mimo místní vývoj s falešnými SMS oba příkazy odmítnou běžet a nic nezapíšou', function (string $command, string $scenario, string $message) {
+it('mimo místní vývoj s falešnými SMS oba příkazy odmítnou běžet a nic nezapíšou', function (string $command, string $scenario) {
     $before = simulatorWrites();
     $scenario === 'environment' ? app()->instance('env', 'production') : Config::set('sms.driver', 'real');
     $arguments = $command === 'dev:customer-message' ? ['text' => 'Ahoj', '--from' => '+420731000222'] : ['--follow' => true, '--seconds' => 1];
 
     expect(Artisan::call($command, ['--company' => $this->company->id, ...$arguments]))->toBe(1)
-        ->and(trim(Artisan::output()))->toBe(sprintf($message, $command))
+        ->and(trim(Artisan::output()))->toBe("{$command} je dostupné jen v APP_ENV=local se SMS_DRIVER=fake.")
         ->and(simulatorWrites())->toBe($before);
-})->with(['dev:customer-message', 'dev:customer-messages'])->with([
-    ['environment', '%s je dostupné jen v APP_ENV=local se SMS_DRIVER=fake.'],
-    ['sms', '%s je dostupné jen v APP_ENV=local se SMS_DRIVER=fake.'],
-]);
+})->with(['dev:customer-message', 'dev:customer-messages'])->with(['environment', 'sms']);
 
 it('neplatné --limit a --seconds odmítne chybou', function (string $option, string $value) {
     expect(Artisan::call('dev:customer-messages', ['--company' => $this->company->id, '--follow' => true, $option => $value]))->toBe(1)

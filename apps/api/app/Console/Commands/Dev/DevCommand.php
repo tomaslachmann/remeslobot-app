@@ -51,6 +51,11 @@ abstract class DevCommand extends Command
     /**
      * Celé kladné číslo z volby `$name`; bez hodnoty `$default`. Neplatná hodnota (`abc`, `0`)
      * vypíše chybu a vrátí `false`.
+     *
+     * @template T of int|null
+     *
+     * @param  T  $default
+     * @return int|false|T
      */
     protected function positiveOption(string $name, ?int $default): int|false|null
     {

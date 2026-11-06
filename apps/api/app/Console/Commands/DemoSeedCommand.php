@@ -3,12 +3,12 @@
 namespace App\Console\Commands;
 
 use App\Domain\Company\MembershipRole;
-use App\Domain\Demo\DemoData;
+use App\Domain\Demo\DemoAccount;
+use App\Domain\Demo\DemoGuard;
 use App\Domain\Users\Methods\Phone\PhoneNumbers;
 use App\Domain\Users\Profile;
 use App\Support\Tenancy\UserContext;
 use Illuminate\Console\Command;
-use Illuminate\Support\Facades\Config;
 use Illuminate\Support\Facades\DB;
 use RuntimeException;
 
@@ -16,17 +16,13 @@ final class DemoSeedCommand extends Command
 {
     protected $signature = 'demo:seed {--phone= : Ověřený telefon uživatele, který vlastní ukázkovou firmu}';
 
-    protected $description = 'Přidá ukázkové zákazníky, zakázky, termíny a ceník do místní vývojové firmy.';
+    protected $description = 'Pojmenuje místní vývojový účet a firmu a přidá ukázkové zákazníky, zakázky, termíny a ceník.';
 
-    public function handle(DemoData $demo): int
+    public function handle(DemoAccount $demo): int
     {
-        if (! app()->environment('local')) {
-            $this->error('demo:seed je dostupné jen v APP_ENV=local.');
-
-            return self::FAILURE;
-        }
-        if (Config::string('sms.driver') !== 'fake') {
-            $this->error('Pro ukázková data nastav SMS_DRIVER=fake.');
+        $refusal = DemoGuard::refusal();
+        if ($refusal !== null) {
+            $this->error($refusal);
 
             return self::FAILURE;
         }
@@ -46,15 +42,15 @@ final class DemoSeedCommand extends Command
             if (count($owned) !== 1) {
                 throw new RuntimeException('Pro ukázková data potřebuješ právě jednu firmu, kterou vlastníš.');
             }
-            $company = $owned[0];
-            $created = $demo->seed($company->companyId, $userId);
+            $created = $demo->prepare($owned[0]->companyId, $userId);
         } catch (RuntimeException $e) {
             $this->error($e->getMessage());
 
             return self::FAILURE;
         }
 
-        $this->info($created ? "Ukázková data připravena ve firmě {$company->name}." : "Firma {$company->name} už ukázkové termíny na dnešek má.");
+        $company = DemoAccount::COMPANY_NAME;
+        $this->info($created ? "Ukázková data připravena ve firmě {$company}." : "Firma {$company} už ukázkové termíny na dnešek má.");
 
         return self::SUCCESS;
     }

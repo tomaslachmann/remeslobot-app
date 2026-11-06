@@ -259,7 +259,7 @@ it('stejnou větu soudce v jednom běhu posoudí jednou a verdikt platí pro ob�
     $other = 'Od 27. 10.: Horákovi. Pro tebe: 2 věci.';
     $model = ScriptedModel::swap([
         'sentence' => array_map(ChangeSentences::reply(...), [$same, $same, $other, $same, $same, $other]),
-        'judge' => [ScriptedModel::sentenceVerdicts(11, [6 => 'fails']), ScriptedModel::sentenceVerdicts(11), ScriptedModel::sentenceVerdicts(11), ScriptedModel::sentenceVerdicts(11)],
+        'judge' => [ScriptedModel::sentenceVerdicts(count(ChangeSentenceKind::SHARED_CLAIMS) + 1, [6 => 'fails']), ScriptedModel::sentenceVerdicts(count(ChangeSentenceKind::SHARED_CLAIMS) + 1), ScriptedModel::sentenceVerdicts(count(ChangeSentenceKind::SHARED_CLAIMS) + 1), ScriptedModel::sentenceVerdicts(count(ChangeSentenceKind::SHARED_CLAIMS) + 1)],
     ]);
 
     $this->artisan('evals:run', ['--path' => $this->cases, '--case' => ['veta'], '--repeat' => '2']);
@@ -371,7 +371,7 @@ it('`compare: true` pustí každou variantu v novém světě s jejím modelem, p
     File::put($this->cases.'/comparison/veta.yaml', SENTENCE_CASE."\ncompare: true\n");
     $model = ScriptedModel::swap([
         'sentence' => [ChangeSentences::reply('Od 27. 10.: Novákové. Pro tebe: 2 věci.'), ChangeSentences::reply('Od 27. 10.: Novákové a Horákovi. Pro tebe: 2 věci.')],
-        'judge' => array_fill(0, 2, ScriptedModel::sentenceVerdicts(11)),
+        'judge' => array_fill(0, 2, ScriptedModel::sentenceVerdicts(count(ChangeSentenceKind::SHARED_CLAIMS) + 1)),
     ]);
 
     $this->artisan('evals:run', ['--path' => $this->cases, '--case' => ['veta']])->assertSuccessful();

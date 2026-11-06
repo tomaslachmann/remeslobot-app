@@ -1,6 +1,7 @@
 <?php
 
 use App\Domain\Actions\Action;
+use App\Domain\Actions\Actions;
 use App\Domain\Actions\ActionsServiceProvider;
 use App\Domain\Actions\Actor;
 use App\Domain\Actions\HardLimit;
@@ -9,6 +10,7 @@ use App\Domain\Assistant\Context\TurnContext;
 use App\Domain\Company\Actions\RenameCompany;
 use App\Domain\Company\Actions\SetTradeAndRegion;
 use App\Domain\Company\Company;
+use App\Domain\Company\Profile\TradesmanProfile;
 use App\Domain\Demo\DemoGuard;
 use App\Domain\PriceList\Actions\AddPriceListItem;
 use App\Domain\Users\AccessTokens;
@@ -65,8 +67,9 @@ it('místní registrace založí Josefa Nováka s podlahářskou firmou a rozhov
         ->and(DemoCompany::records($account['company']))->toMatchArray(['people' => 2, 'jobs' => 2, 'appointments' => 3, 'prices' => 3]);
     $this->withToken($account['token'])->getJson('/api/companies/'.$account['company'])->assertOk()->assertJsonPath('name', 'Podlahy Josef Novák');
     $brief = CompanyContext::run($account['company'], fn () => app(TurnContext::class)->companyBrief(Company::current()));
-    expect($brief)->toStartWith("Firma: Podlahy Josef Novák\nŘemeslník (vlastník firmy): Josef Novák\nObor: podlahy\n\nParťák:")
-        ->not->toContain('Region:');
+    expect($brief)->toStartWith("Firma: Podlahy Josef Novák\nObor: podlahy\n\nParťák:")
+        ->not->toContain('Region:')
+        ->and(CompanyContext::run($account['company'], fn () => [TradesmanProfile::accountName($account['user']), TradesmanProfile::ownerName($account['company'])]))->toBe(['Josef Novák', 'Josef Novák']);
 
     $block = DemoCompany::askAboutDay($this, $account['company'], $account['user'], $account['token'], '2026-11-09');
     expect($block['slots']['appointments'])->toHaveCount(1)
@@ -174,4 +177,25 @@ it('demo:seed na místně zaregistrovaném účtu jméno ani název nezapisuje z
 
     expect($renames())->toBe(1)
         ->and(CompanyContext::run($account['company'], fn () => Company::current()->version))->toBe($version);
+});
+
+it('demo:seed na účtu z #570 se jménem a názvem, ale bez oboru doplní obor, region zachová a opakování nic nezmění', function () {
+    demoGuardSetTo('local');
+    $account = demoRegistered($this, $this->phone);
+    $version = fn () => CompanyContext::run($account['company'], fn () => Company::current()->version);
+    $profile = fn () => CompanyContext::run($account['company'], fn () => [Company::current()->trade, Company::current()->region]);
+    $owner = Actor::tradesman($account['company'], $account['user']);
+    expect(app(Actions::class)->run($owner, new SetTradeAndRegion(null, 'Praha', $version()))->ok())->toBeTrue()
+        ->and($profile())->toBe([null, 'Praha']);
+    $before = $version();
+
+    $this->artisan('demo:seed', ['--phone' => $this->phone])->assertSuccessful();
+
+    expect($profile())->toBe(['podlahy', 'Praha'])
+        ->and($version())->toBe($before + 1)
+        ->and(CompanyContext::run($account['company'], fn () => Company::current()->name))->toBe('Podlahy Josef Novák');
+
+    $this->artisan('demo:seed', ['--phone' => $this->phone])->assertSuccessful();
+
+    expect($profile())->toBe(['podlahy', 'Praha'])->and($version())->toBe($before + 1);
 });

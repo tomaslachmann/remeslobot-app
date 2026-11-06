@@ -7,6 +7,7 @@ use App\Domain\Assistant\Context\MemoryRecall;
 use App\Domain\Assistant\Subjects\TurnInput;
 use App\Domain\Assistant\Subjects\TurnInputs;
 use App\Domain\Assistant\Subjects\TurnSubject;
+use App\Domain\Company\Profile\TradesmanProfile;
 use App\Domain\People\Person;
 use App\Domain\People\Roles\RoleAssignment;
 use App\Domain\Proposals\Subjects\Room\RoomSubject;
@@ -67,7 +68,10 @@ final readonly class RoomTurnSubject implements TurnSubject
     public function describe(AssistantTurn $turn, TurnInputs $inputs): string
     {
         $person = $inputs->personId === null ? null : Person::query()->with('roles')->find($inputs->personId);
+        $owner = TradesmanProfile::ownerName($turn->companyId);
         $room = [
+            // Místnost žádný účet nemá, parťák zná jméno vlastníka (#571, TODO(#456) v `ownerName`).
+            ...($owner === null ? [] : ['company_owner_name' => $owner]),
             'person' => $person === null ? null : [
                 'name' => $person->display_name,
                 'roles' => $person->roles->map(fn (RoleAssignment $role) => $role->role->value)->values()->all(),

@@ -24,7 +24,7 @@ use LogicException;
  * Kontext tahu ve vrstvách 1–6 (návrh §1.2): deterministicky z režimu, firmy, subjektu a vstupů.
  *
  * 1. nástroje režimu ve stabilním pořadí; 2. sdílený systém (`constitution.md`); 3. instrukce
- * režimu a počet volání nástrojů v tahu ze stropu režimu; 4. firma, údaje o řemeslníkovi ({@see TradesmanBrief}), persona parťáka ({@see PersonaBrief}),
+ * režimu a počet volání nástrojů v tahu ze stropu režimu; 4. firma, obor a region ({@see TradesmanProfile}), persona parťáka ({@see PersonaBrief}),
  * tón firmy k zákazníkovi ({@see ToneBrief}) a scénář ({@see Script}); 5. subjekt
  * ({@see TurnSubject::describe()}) a před ním tón jen pro jeho člověka; 6. vstupy v obalu `{source, received_at, body}`. Vrstvy 2–4
  * jsou stabilní prefix, 5 proměnná část systému, 6 první zpráva rozhovoru. Obnovený tah kontext
@@ -131,11 +131,31 @@ final readonly class TurnContext
         return ($tone === null ? '' : "{$tone}\n\n").$subject->describe($turn, $inputs);
     }
 
-    /** Firma, údaje o řemeslníkovi a persona parťáka, jak je zná každé volání parťáka za firmu (tah i věta o změnách, #461, #571). */
+    /** Firma, obor, region a persona parťáka, jak je zná každé volání parťáka za firmu (tah i věta o změnách, #461, #571). */
     public function companyBrief(Company $company): string
     {
-        return implode("\n", ["Firma: {$company->name}", ...TradesmanBrief::lines(TradesmanProfile::of($company))])
+        // TODO(#585): název firmy zatím neprojde čištěním jako údaje pod ním a může přidat vlastní řádek.
+        return implode("\n", ["Firma: {$company->name}", ...self::tradeLines(TradesmanProfile::of($company))])
             ."\n\n".PersonaBrief::of($this->personas->of($company->id));
+    }
+
+    /**
+     * Obor a region jako data, každý na vlastním řádku (#571). Chybějící údaj se vynechá, takže si
+     * model nemá co domýšlet a firma bez údajů má text beze změny. Jméno sem nepatří: je jiné podle
+     * účtu a rozbilo by prefix sdílený ve firmě, dodává ho subjekt (vrstva 5).
+     *
+     * @return list<string>
+     */
+    private static function tradeLines(TradesmanProfile $profile): array
+    {
+        $lines = [];
+        foreach (['Obor' => $profile->trade, 'Region' => $profile->region] as $label => $value) {
+            if ($value !== null) {
+                $lines[] = "{$label}: {$value}";
+            }
+        }
+
+        return $lines;
     }
 
     /** Vrstva 2: sdílený systém parťáka pro všechny režimy a firmy. */

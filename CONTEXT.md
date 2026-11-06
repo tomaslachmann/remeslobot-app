@@ -112,7 +112,7 @@ _Kód_: EconomicActivity
 _Avoid_: obor
 
 **Profil řemeslníka**:
-Co parťák o řemeslníkovi ví a kvůli čemu odpovídá věcně: jméno vlastníka firmy, obor a region. Jsou to data ve vrstvě 4 kontextu; co chybí, tam není a model si to nedomýšlí.
+Co parťák o řemeslníkovi ví a kvůli čemu odpovídá věcně: obor a region firmy a jméno účtu, který s ním mluví. V tahu pro zákazníka žádný účet není, parťák tam zná jméno vlastníka. Jsou to data v kontextu; co chybí, tam není a model si to nedomýšlí.
 _Kód_: TradesmanProfile
 
 **Obor**:

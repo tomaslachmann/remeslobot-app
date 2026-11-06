@@ -34,7 +34,11 @@ final readonly class SentenceJudge
 
     public function assertSupported(): void
     {
-        UnsupportedModeSettings::assertEval('Soudce věty', fn () => $this->model()->assertSupports(self::THINKING, $this->effort()));
+        UnsupportedModeSettings::assertEval(
+            'Soudce věty',
+            fn () => $this->model()->assertSupports(self::THINKING, $this->effort()),
+            'Oprav ai.evals.change_sentence_judge.',
+        );
     }
 
     private function model(): Model

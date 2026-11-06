@@ -12,8 +12,8 @@ use LogicException;
 use Throwable;
 
 /**
- * Nastavení režimů (přemýšlení, úsilí), které model z konfigurace neumí: chyba nasazení, ne tahu.
- * Aplikace s ní nenastartuje (#345, návrh §1.7).
+ * Model nepodporuje nastavení režimu (přemýšlení, úsilí). Aplikace s takovým nastavením
+ * nenastartuje (#345, návrh §1.7) a eval odmítne nekompatibilní sadu před prvním voláním modelu.
  */
 final class UnsupportedModeSettings extends LogicException
 {
@@ -31,19 +31,21 @@ final class UnsupportedModeSettings extends LogicException
      *
      * @throws self
      */
-    public static function assertEval(string $label, Closure $check): void
+    public static function assertEval(string $label, Closure $check, ?string $fix = null): void
     {
         try {
             $check();
         } catch (UnsupportedModeSettings|ModelFailed|InvalidArgumentException $e) {
             // Ze startovní kontroly převezmi příčinu, ne návod pro nastavení aplikace.
-            throw self::ofEval($label, $e instanceof self ? ($e->getPrevious() ?? $e) : $e);
+            throw self::ofEval($label, $e instanceof self ? ($e->getPrevious() ?? $e) : $e, $fix);
         }
     }
 
-    public static function ofEval(string $label, Throwable $reason): self
+    private static function ofEval(string $label, Throwable $reason, ?string $fix): self
     {
-        return new self("{$label}: {$reason->getMessage()} Pro eval vyber kompatibilní model přes --model nebo uprav výběr případů (--case, v CI cases).", previous: $reason);
+        $fix ??= 'Pro eval vyber kompatibilní model přes --model nebo uprav výběr případů (--case, v CI cases).';
+
+        return new self("{$label}: {$reason->getMessage()} {$fix}", previous: $reason);
     }
 
     /** Model neumí nastavení jednoho režimu: opraví ho jiný model nebo výchozí úsilí. */

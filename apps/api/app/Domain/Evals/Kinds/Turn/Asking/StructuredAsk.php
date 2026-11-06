@@ -25,7 +25,11 @@ final readonly class StructuredAsk
 
     public function assertSupported(string $mode): void
     {
-        UnsupportedModeSettings::assertEval($mode, fn () => $this->container->make(Model::class)->assertSupports(self::THINKING));
+        UnsupportedModeSettings::assertEval(
+            $mode,
+            fn () => $this->container->make(Model::class)->assertSupports(self::THINKING),
+            'Sniž AI_EFFORT nebo vyřaď případ (--case, v CI cases).',
+        );
     }
 
     /**

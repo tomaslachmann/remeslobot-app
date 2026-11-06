@@ -55,7 +55,11 @@ final readonly class ChangeSentenceCheck implements OutcomeCheck
     public function assertSupported(?string $variant = null): void
     {
         $label = $variant === null ? 'Věta o změnách' : "Věta o změnách (varianta {$variant})";
-        UnsupportedModeSettings::assertEval($label, fn () => $this->container->make(ChangeSentenceModel::class)->assertSupported());
+        UnsupportedModeSettings::assertEval(
+            $label,
+            fn () => $this->container->make(ChangeSentenceModel::class)->assertSupported(),
+            $variant === null ? null : 'Vyber jiné varianty (EVAL_SENTENCE_VARIANTS, v CI sentence_variants) nebo oprav ai.evals.change_sentence_variants.',
+        );
         $this->judge->assertSupported();
     }
 

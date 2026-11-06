@@ -82,21 +82,26 @@ it('ověří i pozdější vybranou variantu věty před voláním a obnoví kon
     $original = config('ai.change_sentence');
     File::put($this->cases.'/veta.yaml', SENTENCE_CASE."\ncompare: true\n");
     $fake = FakeModel::swap();
+    $markdown = $this->cases.'/summary.md';
 
-    $this->artisan('evals:run', ['--path' => $this->cases])
+    $this->artisan('evals:run', ['--path' => $this->cases, '--markdown' => $markdown])
         ->expectsOutputToContain('Věta o změnách (varianta b): Neznámé přemýšlení modelu')
         ->assertFailed();
+    expect(File::get($markdown))
+        ->toContain('Vyber jiné varianty (EVAL_SENTENCE_VARIANTS, v CI sentence_variants) nebo oprav ai.evals.change_sentence_variants.')
+        ->not->toContain('--model');
 
     config(['ai.evals.change_sentence_only' => ['a'], 'ai.evals.change_sentence_judge.effort' => 'neplatne']);
-    $this->artisan('evals:run', ['--path' => $this->cases])
+    $this->artisan('evals:run', ['--path' => $this->cases, '--markdown' => $markdown])
         ->expectsOutputToContain('Soudce věty: Neznámé úsilí modelu')
         ->assertFailed();
+    expect(File::get($markdown))->toContain('Oprav ai.evals.change_sentence_judge.');
 
     expect($fake->prompts())->toBe([])
         ->and(config('ai.change_sentence'))->toBe($original);
 });
 
-it('ověří jen modely a nastavení vybraného případu před HTTP voláním', function (string $model, ?string $effort, string $case, ?string $reason) {
+it('ověří jen modely a nastavení vybraného případu před HTTP voláním', function (string $model, ?string $effort, string $case, ?string $reason, string $fix = '') {
     Http::fake();
     config([
         'ai.driver' => 'anthropic',
@@ -130,9 +135,18 @@ it('ověří jen modely a nastavení vybraného případu před HTTP voláním',
         $extra = match ($case) {
             'judge' => "\n  judge: [Parťák neřekl cenu.]",
             'customer' => "\ncustomer: {persona: Ptá se na cenu.}",
+            'sentence_judge' => "\n  change_sentence: [Věta jmenuje Janu.]",
             default => '',
         };
         File::put($file, $turn.$extra."\n");
+    }
+    if ($case === 'sentence_judge') {
+        config([
+            'ai.change_sentence.model' => 'claude-haiku-5-5',
+            'ai.change_sentence.thinking' => 'adaptive',
+            'ai.change_sentence.effort' => 'low',
+            'ai.evals.change_sentence_judge.effort' => 'neplatne',
+        ]);
     }
 
     if ($reason === null) {
@@ -146,14 +160,15 @@ it('ověří jen modely a nastavení vybraného případu před HTTP voláním',
             ->expectsOutputToContain($reason)
             ->assertFailed();
 
-        expect(File::get($markdown))->toContain($reason, '--model', '--case');
+        expect(File::get($markdown))->toContain($reason, $fix);
     }
 
     Http::assertNothingSent();
 })->with([
-    'Sonnet a tvary jména' => ['claude-sonnet-5-5', null, 'person_name', 'person_name: Model'],
-    'Haiku a soudce s xhigh' => ['claude-haiku-5-5', 'xhigh', 'judge', 'soudce rozhovoru: Model'],
-    'Haiku a simulovaný zákazník s xhigh' => ['claude-haiku-5-5', 'xhigh', 'customer', 'simulovaný zákazník: Model'],
+    'Sonnet a tvary jména' => ['claude-sonnet-5-5', null, 'person_name', 'person_name: Model', 'přes --model nebo uprav výběr případů (--case, v CI cases)'],
+    'Haiku a soudce s xhigh' => ['claude-haiku-5-5', 'xhigh', 'judge', 'soudce rozhovoru: Model', 'Sniž AI_EFFORT nebo vyřaď případ'],
+    'Haiku a simulovaný zákazník s xhigh' => ['claude-haiku-5-5', 'xhigh', 'customer', 'simulovaný zákazník: Model', 'Sniž AI_EFFORT nebo vyřaď případ'],
+    'tah a neplatné úsilí soudce věty' => ['claude-haiku-5-5', null, 'sentence_judge', 'Soudce věty:', 'Oprav ai.evals.change_sentence_judge.'],
     'Haiku a kontrola databáze s xhigh' => ['claude-haiku-5-5', 'xhigh', 'database', null],
     'srovnání bez vadné varianty' => ['claude-haiku-5-5', null, 'sentence', null],
 ]);

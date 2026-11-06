@@ -211,7 +211,9 @@ expect:                        # povinné, aspoň jedna kontrola
 Přepínač `--export-judgments` uloží vedle reportu soubor `*.judgments.json` s `format_version: 1`.
 Každá položka v `items` má stabilní `id` ve tvaru `case:run:kind:variant:index`. Index začíná od 1
 a odlišuje i stejná tvrzení. Položka nese případ, opakování, druh (`conversation` nebo `change_sentence`),
-variantu, stav, tvrzení (`claims`), posuzované texty (`text`) a kontext posouzení (`context`).
+variantu, stav, tvrzení (`claims`), posuzované texty (`text`), texty zobrazené příjemci (`shown_text`)
+a kontext posouzení (`context`). `current_verdict` je návratová hodnota stávajícího soudce v jeho
+původním tvaru, spárovaná s `id` položky. Pokud soudce výsledek nevrátil, je `current_verdict: null`.
 Přepis rozhovoru a věta, kterou skutečně dostal soudce, zachovávají mezery, Markdown i případné
 prosakující úvahy. Každá varianta má vlastní položku, i když soudce použil stejný verdikt.
 
@@ -224,8 +226,14 @@ bloky a podpisy a skrývá konfigurovaná tajemství a citlivá pole. Při chyb�
 `unavailable` a posuzovaný text i kontext zůstanou v položce. Jinak je stav `available`.
 
 `runs` rozlišuje dokončené (`completed`), neúplné (`incomplete`), spadlé (`failed`), přerušené
-rozpočtem (`budget_exhausted`) a nezahájené běhy (`not_started`). Chybějící věta má položku
-`not_generated` s tvrzeními a prázdným textem. Po pádu soudce jsou zbývající tvrzení označena
-`not_judged`. Selhání zápisu se hlásí do logu, konzole a případného Markdown souhrnu. Výsledek,
-pass^k ani útrata se volbou exportu nemění. Soubor obsahuje jen data evalů a patří mezi ignorované
-výstupy v `storage/app/evals`. Do gitu ho nepřidávejte.
+rozpočtem (`budget_exhausted`) a nezahájené běhy (`not_started`). Stavy položky:
+
+- `judged`: soudce vrátil verdikt, včetně sdíleného verdiktu u variant.
+- `failed`: posouzení skončilo chybou.
+- `budget_exhausted`: posouzení přerušil rozpočet.
+- `not_generated`: věta nevznikla, položka obsahuje tvrzení a prázdný text.
+- `not_judged`: po přerušení předchozího posouzení už na tvrzení nepřišla řada.
+
+Selhání zápisu se hlásí do logu, konzole a případného Markdown souhrnu. Výsledek, pass^k ani
+útrata se volbou exportu nemění. Soubor obsahuje jen data evalů a patří mezi ignorované výstupy
+v `storage/app/evals`. Do gitu ho nepřidávejte.

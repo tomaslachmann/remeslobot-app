@@ -57,7 +57,7 @@ final readonly class SentenceJudge
      * @param  array<string, mixed>  $data  data, ze kterých věta vznikla
      * @return array{claims: list<array{claim: string, verdict: string, reason: string}>, naturalness: ?int}
      */
-    public function verdicts(TurnWorld $world, array $claims, string $sentence, array $data, JudgedSentences $run): array
+    public function verdicts(TurnWorld $world, array $claims, string $sentence, array $data, JudgedSentences $run, ?string $shown): array
     {
         $numbered = [];
         foreach ($claims as $index => $claim) {
@@ -78,7 +78,9 @@ final readonly class SentenceJudge
                     PrefixSegment::short(trim((string) file_get_contents(__DIR__.'/judge.md'))),
                     PrefixSegment::short($context),
                 ],
-            )))));
+            )))),
+            shownText: $shown === null ? [] : [$shown],
+        );
     }
 
     /**

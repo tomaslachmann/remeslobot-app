@@ -273,6 +273,8 @@ it('stejnou větu soudce v jednom běhu posoudí jednou a verdikt platí pro ob�
         ->and(array_column($items, 'run'))->toBe([1, 1, 1, 2, 2, 2])
         ->and($items[1])->toMatchArray(['case' => 'veta', 'kind' => 'change_sentence', 'text' => [$same], 'status' => 'judged'])
         ->and($items[1]['claims'])->toContain('Věta jmenuje Janu Novákovou.')
+        ->and($items[1]['current_verdict'])->toBe($items[0]['current_verdict'])
+        ->and($items[1]['current_verdict']['naturalness'])->toBe(4)
         ->and($items[1]['evidence']['sentence_data']['waiting_total'])->toBeGreaterThan(0)
         ->and($items[1]['evidence']['contexts'][0]['purpose'])->toBe('change_sentence');
 
@@ -481,8 +483,8 @@ it('export označí variantu bez věty a zaznamená přesně větu ze vstupu sou
     $judge = array_values(array_filter($model->prompts(), fn (Prompt $prompt) => $prompt->outputSchema?->name === SentenceJudge::SCHEMA));
     expect($judge)->toHaveCount(1)
         ->and($judge[0]->messages[0]->content[0]->text)->toBe('Věta: '.json_encode($sentence, JSON_UNESCAPED_UNICODE | JSON_THROW_ON_ERROR))
-        ->and($judged)->toMatchArray(['variant' => 'a', 'status' => 'judged', 'text' => [$sentence]])
-        ->and($missing)->toMatchArray(['variant' => 'b', 'status' => 'not_generated', 'text' => []])
+        ->and($judged)->toMatchArray(['variant' => 'a', 'status' => 'judged', 'text' => [$sentence], 'shown_text' => ['Jiný text zobrazený v aplikaci.']])
+        ->and($missing)->toMatchArray(['variant' => 'b', 'status' => 'not_generated', 'text' => [], 'shown_text' => [], 'current_verdict' => null])
         ->and($missing['claims'])->toBe($judged['claims'])
         ->and($export['runs'][0]['status'])->toBe('incomplete')
         ->and(implode(' ', EvalRuns::report($this->reports)['cases'][0]['results'][0]['failures']))->toContain('aplikace dostala jinou větu');

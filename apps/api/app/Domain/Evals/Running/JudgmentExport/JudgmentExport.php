@@ -102,16 +102,22 @@ final class JudgmentExport
      * @param  list<string>  $text
      * @param  array<string, mixed>  $context
      * @param  Closure(): T  $judge
+     * @param  list<string>|null  $shownText  výchozí je shodný s posuzovaným textem
      * @return T
      *
      * @param-immediately-invoked-callable $judge
      */
-    public function capture(string $kind, string $companyId, array $claims, array $text, array $context, Closure $judge): mixed
+    public function capture(string $kind, string $companyId, array $claims, array $text, array $context, Closure $judge, ?array $shownText = null): mixed
     {
-        $index = $this->add($kind, $companyId, $claims, $text, $context, 'judged');
+        $index = $this->add($kind, $companyId, $claims, $text, $context, 'judged', $shownText);
 
         try {
-            return $judge();
+            $verdict = $judge();
+            if ($index !== null) {
+                $this->items[$index]['current_verdict'] = $verdict;
+            }
+
+            return $verdict;
         } catch (Throwable $e) {
             if ($index !== null) {
                 $this->items[$index]['status'] = BudgetExhausted::in($e) === null ? 'failed' : 'budget_exhausted';
@@ -138,8 +144,9 @@ final class JudgmentExport
      * @param  list<string>  $claims
      * @param  list<string>  $text
      * @param  array<string, mixed>  $context
+     * @param  list<string>|null  $shownText
      */
-    private function add(string $kind, string $companyId, array $claims, array $text, array $context, string $status): ?int
+    private function add(string $kind, string $companyId, array $claims, array $text, array $context, string $status, ?array $shownText = null): ?int
     {
         if ($this->current === null) {
             return null;
@@ -167,7 +174,8 @@ final class JudgmentExport
         $this->items[] = [
             'id' => $prefix.':'.$ordinal,
             'case' => $run['case'], 'run' => $run['run'], 'kind' => $kind, 'variant' => $this->variant,
-            'status' => $status, 'claims' => $claims, 'text' => $text, 'context' => $context,
+            'status' => $status, 'claims' => $claims, 'text' => $text, 'shown_text' => $shownText ?? $text,
+            'current_verdict' => null, 'context' => $context,
             'evidence' => $evidence, 'evidence_status' => $evidenceStatus,
         ];
 

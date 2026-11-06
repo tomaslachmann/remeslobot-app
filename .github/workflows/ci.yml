@@ -10,6 +10,53 @@ on:
 # Joby běží na self-hosted runnerech RunsOn v AWS zakladatele (rozhodnutí 4. 11. 2026),
 # GitHub za ně minuty neúčtuje. Štítek s run_id váže runner na jeden běh workflow.
 jobs:
+  changes:
+    if: github.event_name == 'pull_request'
+    runs-on: runs-on=${{ github.run_id }}/runner=2cpu-linux-x64
+    timeout-minutes: 5
+    outputs:
+      api: ${{ steps.paths.outputs.api }}
+      compose: ${{ steps.paths.outputs.compose }}
+      js: ${{ steps.paths.outputs.js }}
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+      - id: paths
+        name: Změny v celém PR
+        env:
+          BASE_SHA: ${{ github.event.pull_request.base.sha }}
+          HEAD_SHA: ${{ github.event.pull_request.head.sha }}
+        run: |
+          paths=$(mktemp)
+          trap 'rm -f "$paths"' EXIT
+          # Tři tečky porovnají celý PR od společného předka. Přejmenování
+          # počítáme jako smazání i přidání, aby se zkontrolovaly obě cesty.
+          if [ -z "${BASE_SHA:-}" ] || [ -z "${HEAD_SHA:-}" ] ||
+             [ "$(git rev-parse --is-shallow-repository)" != false ] ||
+             ! git diff --no-renames --name-only -z "$BASE_SHA...$HEAD_SHA" -- > "$paths"; then
+            echo "::warning::Změny PR se nepodařilo zjistit. Spustí se všechny kontroly."
+            exit 0
+          fi
+
+          api=false
+          compose=false
+          js=false
+          while IFS= read -r -d '' path; do
+            # API instaluje workspace kvůli kontrole přegenerovaného kontraktu.
+            case "$path" in
+              apps/api/*|packages/contracts/*|package.json|pnpm-lock.yaml|pnpm-workspace.yaml|.npmrc|docker-compose*|docker/*|.github/workflows/ci.yml) api=true ;;
+            esac
+            # Compose staví gateway z kořene, včetně workspace a kontraktů.
+            case "$path" in
+              apps/api/*|apps/gateway/*|packages/contracts/*|package.json|pnpm-lock.yaml|pnpm-workspace.yaml|.npmrc|tsconfig.base.json|docker-compose*|docker/*|.github/workflows/ci.yml) compose=true ;;
+            esac
+            case "$path" in
+              apps/mobile/*|apps/gateway/*|packages/*|scripts/*|package.json|pnpm-lock.yaml|pnpm-workspace.yaml|.npmrc|tsconfig.base.json|.github/workflows/ci.yml) js=true ;;
+            esac
+          done < "$paths"
+          printf 'api=%s\ncompose=%s\njs=%s\n' "$api" "$compose" "$js" >> "$GITHUB_OUTPUT"
+
   file-length:
     runs-on: runs-on=${{ github.run_id }}/runner=2cpu-linux-x64
     timeout-minutes: 5
@@ -42,6 +89,9 @@ jobs:
       - run: node scripts/check-published-legal-texts.ts "${{ github.event.pull_request.base.sha || github.event.before || github.sha }}"
 
   api:
+    needs: changes
+    # Přeskoč jen při výslovném výsledku úspěšného filtru na PR.
+    if: ${{ !cancelled() && (github.event_name != 'pull_request' || needs.changes.result != 'success' || needs.changes.outputs.api != 'false') }}
     runs-on: runs-on=${{ github.run_id }}/runner=4cpu-linux-x64
     # Zaseknutý test nesmí blokovat runner do výchozích 6 h; dnes job trvá 4–6 min.
     timeout-minutes: 25
@@ -115,6 +165,9 @@ jobs:
   # Provoz z docker-compose.yml (#118): API, worker každé fronty, dvě repliky scheduleru a
   # konzumenti logu událostí naběhnou a pracují.
   compose:
+    needs: changes
+    # Přeskoč jen při výslovném výsledku úspěšného filtru na PR.
+    if: ${{ !cancelled() && (github.event_name != 'pull_request' || needs.changes.result != 'success' || needs.changes.outputs.compose != 'false') }}
     runs-on: runs-on=${{ github.run_id }}/runner=2cpu-linux-x64
     timeout-minutes: 15
     steps:
@@ -151,6 +204,9 @@ jobs:
         run: docker compose logs
 
   js:
+    needs: changes
+    # Přeskoč jen při výslovném výsledku úspěšného filtru na PR.
+    if: ${{ !cancelled() && (github.event_name != 'pull_request' || needs.changes.result != 'success' || needs.changes.outputs.js != 'false') }}
     runs-on: runs-on=${{ github.run_id }}/runner=2cpu-linux-x64
     timeout-minutes: 10
     steps:

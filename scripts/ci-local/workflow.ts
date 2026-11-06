@@ -149,11 +149,32 @@ function job(name: string, value: unknown, context: ExpressionContext): Job {
   };
 }
 
+// Lokální režim nepoužívá GitHub kontext ani výstupy filtru. Pro tento známý filtr
+// zvolí bezpečný výsledek: všech pět původních jobů běží, stejně jako při chybě filtru.
+function localJobs(jobs: Raw): [string, unknown][] {
+  if (jobs.changes === undefined) return Object.entries(jobs);
+  const changes = object(jobs.changes, 'jobs.changes');
+  const outputs = object(changes.outputs, 'jobs.changes.outputs');
+  if (changes.if !== "github.event_name == 'pull_request'" || Object.keys(outputs).sort().join(',') !== 'api,compose,js') {
+    throw new Error('jobs.changes: lokální CI zná jen filtr cest pro api, compose a js.');
+  }
+
+  return Object.entries(jobs).filter(([name]) => name !== 'changes').map(([name, value]) => {
+    if (!Object.hasOwn(outputs, name)) return [name, value];
+    const { needs, if: condition, ...rest } = object(value, `jobs.${name}`);
+    const expected = "${{ !cancelled() && (github.event_name != 'pull_request' || needs.changes.result != 'success' || needs.changes.outputs." + name + " != 'false') }}";
+    if (outputs[name] !== '${{ steps.paths.outputs.' + name + ' }}' || needs !== 'changes' || condition !== expected) {
+      throw new Error(`jobs.${name}: lokální CI nezná tuto vazbu na filtr cest.`);
+    }
+    return [name, rest];
+  });
+}
+
 // Joby workflow v pořadí z textu (`where` je jméno pro chyby) s dosazenými výrazy z kontextu.
 export function parseWorkflow(text: string, where: string, context: ExpressionContext): Job[] {
   const raw = object(parse(text, { uniqueKeys: true }), where);
   only(raw, WORKFLOW_KEYS, where);
-  return Object.entries(object(raw.jobs, `${where}: jobs`)).map(([name, value]) => job(name, value, context));
+  return localJobs(object(raw.jobs, `${where}: jobs`)).map(([name, value]) => job(name, value, context));
 }
 
 export function loadWorkflow(path: string, context: ExpressionContext): Job[] {

@@ -1,5 +1,5 @@
 ---
-status: proposed
+status: accepted
 ---
 
 # Soudce evalů běží mimo port: promptfoo s GPT-6 Sol nad exportem odpovědí

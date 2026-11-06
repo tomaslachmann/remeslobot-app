@@ -5,6 +5,7 @@ namespace App\Domain\Assistant\Tools;
 use App\Domain\Ai\ToolCall;
 use App\Domain\Assistant\AssistantTurn;
 use App\Domain\Assistant\Internal\TurnJournal;
+use App\Domain\Assistant\Subjects\PendingQuestions;
 use App\Domain\Assistant\Subjects\TurnSubjects;
 use App\Domain\Proposals\Proposal;
 use App\Domain\Proposals\Proposals;
@@ -30,6 +31,7 @@ final readonly class TurnQuestion
         private TurnSubjects $subjects,
         private QuestionContents $contents,
         private TurnJournal $journal,
+        private PendingQuestions $pending,
     ) {}
 
     /**
@@ -39,21 +41,42 @@ final readonly class TurnQuestion
      *
      * @param  array<string, mixed>  $content
      */
-    public function ask(ToolCall $call, ToolRun $run, array $content, string $asked, ?string $key = null): ToolOutcome
+    public function ask(ToolCall $call, ToolRun $run, array $content, string $asked, ?string $key = null, ?string $replaces = null): ToolOutcome
     {
         $subject = $this->subjects->proposalSubjectOf($run->turn);
-        $result = $this->proposals->raise($run->actor(), $run->proposal($call, QuestionType::NAME, $subject, $content, $key));
+        $proposal = $run->proposal($call, QuestionType::NAME, $subject, $content, $key);
+        $result = $replaces === null
+            ? $this->proposals->raise($run->actor(), $proposal)
+            : $this->proposals->supersede($run->actor(), strtolower($replaces), $proposal);
+
+        if ($replaces !== null && $result->rejectionCode('') === 'already_decided') {
+            return ToolOutcome::fromAction($result, 'Otázka už je vyřízená. Ptej se jen na novou informaci nebo změnu.');
+        }
 
         return ToolOutcome::ofProposal($result, $asked, 'Otázku nešlo položit');
+    }
+
+    /** Stavový dotaz odkazuje na existující otázku a žádnou novou nezapisuje. */
+    public function waiting(ToolRun $run, string $id): ToolOutcome
+    {
+        $turn = $run->turn;
+        $questions = CompanyContext::run($turn->companyId, fn () => $this->pending->of($turn, $this->subjects->proposalSubjectOf($turn)));
+        foreach ($questions as $question) {
+            if ($question['id'] === strtolower($id) && $question['supersedable'] && $question['kind'] !== null) {
+                return new ToolOutcome('Otázka už čeká na řemeslníka. Znovu ji nepokládej a nic neslibuj.', pendingQuestion: $question['kind']);
+            }
+        }
+
+        return ToolOutcome::error('Tato otázka už nečeká nebo nepatří k této místnosti.');
     }
 
     /**
      * Položil už tah řemeslníkovi z volání nástroje otázku, která nahrazuje předání? Rozhoduje modul
      * obsahu ({@see QuestionContent::replacesHandoff()}), ne druh (#345 Q2). Počítají se otázky
      * z volání tahu i otázky, které volání zajistilo mimo tah a které ještě nemusí existovat
-     * (otázka srážky z konzumenta logu, {@see ToolOutcome::$pendingQuestion}). Otázky jiných tahů
-     * a předání tahu (`TurnHandoff`, bez volání) se nepočítají; obsah, který registr nezná,
-     * předání nenahradí (fail-closed).
+     * (otázka srážky z konzumenta logu, {@see ToolOutcome::$pendingQuestion}). Otázka z dřívějšího
+     * tahu se počítá jen při výslovném odkazu na čekání v aktuálním tahu. Obsah, který registr
+     * nezná, předání nenahradí (fail-closed).
      */
     public function askedIn(AssistantTurn $turn): bool
     {
@@ -61,8 +84,15 @@ final readonly class TurnQuestion
             ->where('turn_id', $turn->id)->where('type', QuestionType::NAME)->whereNotNull('tool_call_id')->get(['payload'])
             ->map(fn (Proposal $question) => $question->payload['kind'] ?? null)->all());
 
-        foreach ([...$asked, ...$this->journal->steps($turn)->pendingQuestions()] as $kind) {
+        foreach ($asked as $kind) {
             if (is_string($kind) && $this->contents->find($kind)?->replacesHandoff() === true) {
+                return true;
+            }
+        }
+
+        foreach ($this->journal->steps($turn)->pendingQuestions() as $kind) {
+            $content = $this->contents->find($kind);
+            if ($content !== null && ($content->replacesHandoff() || $content->supersedable())) {
                 return true;
             }
         }

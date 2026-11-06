@@ -10,8 +10,10 @@ use App\Domain\Proposals\Actions\AnswerProposal;
 use App\Domain\Proposals\Actions\AnswerSignedProposal;
 use App\Domain\Proposals\Actions\ConfirmCancel;
 use App\Domain\Proposals\Actions\RaiseProposal;
+use App\Domain\Proposals\Actions\SupersedeProposal;
 use App\Domain\Proposals\Actions\WithdrawProposal;
 use App\Domain\Proposals\Subjects\ProposalSubjects;
+use App\Domain\Proposals\Subjects\SubjectRef;
 use App\Domain\Proposals\Types\AnswerOptions;
 use App\Domain\Proposals\Types\ProposalTypes;
 use App\Support\Tenancy\UserContext;
@@ -32,6 +34,11 @@ final readonly class Proposals
     public function raise(Actor $actor, RaiseProposal $proposal): Result
     {
         return $this->actions->run($actor, $proposal, $proposal->idempotencyKey);
+    }
+
+    public function supersede(Actor $actor, string $predecessorId, RaiseProposal $replacement): Result
+    {
+        return $this->actions->run($actor, new SupersedeProposal($predecessorId, $replacement), $replacement->idempotencyKey);
     }
 
     /**
@@ -121,6 +128,17 @@ final readonly class Proposals
     public function waiting(): array
     {
         $proposals = $this->open()->orderBy('created_at')->orderBy('id')->get();
+
+        return array_values($proposals->map(fn (Proposal $proposal) => new OpenProposal($proposal, $this->answerOptions($proposal)))->all());
+    }
+
+    /** @return list<OpenProposal> */
+    public function pendingFor(SubjectRef $subject, string $type, string $exceptTurn): array
+    {
+        $proposals = $this->open()->where('status', ProposalStatus::Pending)->where('type', $type)
+            ->where('subject_type', $subject->type)->where('subject_id', $subject->id)
+            ->where(fn (Builder $query) => $query->whereNull('turn_id')->orWhere('turn_id', '<>', $exceptTurn))
+            ->orderBy('created_at')->orderBy('id')->get();
 
         return array_values($proposals->map(fn (Proposal $proposal) => new OpenProposal($proposal, $this->answerOptions($proposal)))->all());
     }

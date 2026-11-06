@@ -1,5 +1,6 @@
 <?php
 
+use App\Domain\Actions\Actor;
 use App\Domain\Actions\IdempotencyKeyConflict;
 use App\Domain\Proposals\Actions\ConfirmCancel;
 use App\Domain\Proposals\ProposalStatus;
@@ -360,3 +361,19 @@ it('vrací uložený payload ve tvaru pro daný druh a room_id jen pro místnost
         'kept_appointment_id' => '00000000-0000-4000-8000-000000000002', 'kept_version' => 2, 'alternatives' => [],
     ], 'room'],
 ]);
+
+it('po nahrazení čekající otázky odpověď odmítne s odkazem na nástupce', function () {
+    $company = Companies::find($this->company);
+    $prior = Proposals::question($company, $this->room);
+    $result = app(App\Domain\Proposals\Proposals::class)->supersede(
+        Actor::assistant($company->id),
+        $prior,
+        Proposals::make('question', ['kind' => 'text', 'text' => 'Odvezeš starý kotel Junkers?'], $this->room),
+    );
+    $successor = Proposals::id($result);
+
+    $late = proposalAnswer($this, $prior, ['option' => 'zítra'], (string) Str::uuid7())->assertUnprocessable()
+        ->assertExactJson(['code' => 'already_decided', 'message' => 'Už vyřízeno.', 'successor_id' => $successor]);
+    ApiContract::matches($late, 'POST', ANSWER_PATH);
+    expect(Proposals::load($company, $successor)->answer)->toBeNull();
+});

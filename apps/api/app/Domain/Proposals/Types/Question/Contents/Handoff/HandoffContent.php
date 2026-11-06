@@ -62,4 +62,9 @@ final readonly class HandoffContent extends QuestionContentModule
     {
         return null;
     }
+
+    public function supersedable(): bool
+    {
+        return true;
+    }
 }

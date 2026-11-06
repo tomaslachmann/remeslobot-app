@@ -59,11 +59,12 @@ final readonly class AskTradesmanTool implements TradesmanQuestionTool
      * Kolik volání v tahu má a kolik zbývá, dává modelu kontext tahu ({@see TurnContext}), ne číslo v popisu.
      */
     private const string DESCRIPTION = 'Položí řemeslníkovi otázku, když bez jeho rozhodnutí nemůžeš pokračovat. '
-        .'Žádný dotaz zákazníka, na který potřebuješ řemeslníka, se nesmí ztratit: polož na něj otázku. '
+        .'Žádný nový dotaz zákazníka, na který potřebuješ řemeslníka, se nesmí ztratit: polož na něj otázku, pokud ještě nečeká. '
         .'Různá rozhodnutí polož jako samostatné otázky, jednu po druhé, i když přišla v jedné zprávě '
         .'(třeba termín a platba kartou jsou dvě otázky). Do jedné otázky smíš sloučit jen dotazy na tutéž věc '
         .'(třeba montáž a cenu té montáže), nebo zbylé dotazy, když by se samostatné otázky nevešly do volání nástrojů, která v tahu máš. '
-        .'Kombinace odpovědí na různé dotazy nejsou možnosti: takovou otázku polož bez možností.';
+        .'Kombinace odpovědí na různé dotazy nejsou možnosti: takovou otázku polož bez možností. '
+        .'Když se zákazník jen ptá na stav již položené otázky, pošli pouze waiting_for; žádná nová otázka nevznikne.';
 
     /** Oslovení a rod jsou data vrstvy 4 ({@see PersonaBrief}), popis se na ně jen odvolává (#398). */
     private const string QUESTION_DESCRIPTION = 'Otázka pro řemeslníka, stručně. Píšeš ji jemu, ne zákazníkovi: '
@@ -80,8 +81,10 @@ final readonly class AskTradesmanTool implements TradesmanQuestionTool
 
     private const string SCHEMA = '{"type":"object","properties":{'
         .'"question":{"type":"string","maxLength":'.self::MAX_QUESTION_LENGTH.',"description":"'.self::QUESTION_DESCRIPTION.'"},'
-        .'"options":{"type":"array","maxItems":'.self::MAX_OPTIONS.',"items":{"type":"string","maxLength":'.self::MAX_OPTION_LENGTH.'},"description":"'.self::OPTIONS_DESCRIPTION.'"}'
-        .'},"required":["question"]}';
+        .'"options":{"type":"array","maxItems":'.self::MAX_OPTIONS.',"items":{"type":"string","maxLength":'.self::MAX_OPTION_LENGTH.'},"description":"'.self::OPTIONS_DESCRIPTION.'"},'
+        .'"replaces":{"type":"string","format":"uuid","description":"ID čekající otázky ze stejné místnosti, jen když nová informace mění tuto otázku. Nová otázka má nést vše, co dál platí."},'
+        .'"waiting_for":{"type":"string","format":"uuid","description":"ID již čekající nahraditelné otázky z místnosti. Použij samostatně při dotazu na stav bez nové informace."}'
+        .'},"oneOf":[{"required":["question"]},{"required":["waiting_for"],"not":{"anyOf":[{"required":["options"]},{"required":["replaces"]}]}}]}';
 
     /** Instruktivní výsledek pro model (návrh §1.3): odpověď nemá, nic na ní závislé neslibuje. */
     public const string ASKED = 'Otázka čeká na řemeslníka. Odpověď zatím nemáš; nic, co na ní závisí, neslibuj. '
@@ -121,9 +124,19 @@ final readonly class AskTradesmanTool implements TradesmanQuestionTool
 
     public function run(ToolCall $call, ToolRun $run): ToolOutcome
     {
+        $waiting = $call->input['waiting_for'] ?? null;
+        $replaces = $call->input['replaces'] ?? null;
+        if (($waiting !== null || $replaces !== null) && $run->turn->mode !== AssistantMode::Customer) {
+            return ToolOutcome::error('Na čekající otázku můžeš takto odkázat jen v tahu zákazníka.');
+        }
+
+        if (is_string($waiting)) {
+            return $this->question->waiting($run, $waiting);
+        }
+
         $options = $call->input['options'] ?? [];
         $content = ['kind' => TextContent::NAME, 'text' => $call->input['question'] ?? null, ...($options === [] ? [] : ['options' => $options])];
 
-        return $this->question->ask($call, $run, $content, self::ASKED);
+        return $this->question->ask($call, $run, $content, self::ASKED, replaces: is_string($replaces) ? $replaces : null);
     }
 }

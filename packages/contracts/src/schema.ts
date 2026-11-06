@@ -465,7 +465,7 @@ export interface paths {
          * Odpověď řemeslníka na návrh
          * @description Opakovaný požadavek se stejným `Idempotency-Key` odpověď neprovede znovu a vrátí původní
          *     výsledek. Když návrh mezitím vyřídil jiný telefon, je to odmítnutí `already_decided`
-         *     („Už vyřízeno.“). Souhlas s návrhem, který musí podepsat zařízení, nese `payload_hash`
+         *     („Už vyřízeno.“). Pokud byla otázka nahrazena, nese odmítnutí i `successor_id`. Souhlas s návrhem, který musí podepsat zařízení, nese `payload_hash`
          *     a `signature`: bez nich je `signature_required`, s neplatným podpisem `rejected_signature`
          *     a s otiskem jiného obsahu `payload_changed`. Odpověď, kterou druh návrhu nezná, je `invalid_answer`.
          */
@@ -2212,7 +2212,13 @@ export interface operations {
                     [name: string]: unknown;
                 };
                 content: {
-                    "application/json": components["schemas"]["ValidationError"] | components["schemas"]["Rejection"];
+                    "application/json": {
+                        /** @constant */
+                        code: "already_decided";
+                        message: string;
+                        /** Format: uuid */
+                        successor_id: string;
+                    } | components["schemas"]["ValidationError"] | components["schemas"]["Rejection"];
                 };
             };
         };

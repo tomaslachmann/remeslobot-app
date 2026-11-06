@@ -32,6 +32,7 @@ use Illuminate\Database\Eloquent\Model;
  * @property CarbonImmutable|null $withdrawn_at
  * @property SettlementOutcome|null $outcome
  * @property CarbonImmutable|null $settled_at
+ * @property string|null $supersedes_id
  * @property string|null $group_key
  * @property string $idempotency_key
  * @property string|null $turn_id
@@ -46,6 +47,11 @@ final class Proposal extends Model
     protected $table = 'proposals';
 
     protected $guarded = [];
+
+    public function successorId(): ?string
+    {
+        return self::query()->where('supersedes_id', $this->id)->first(['id'])?->id;
+    }
 
     protected function casts(): array
     {

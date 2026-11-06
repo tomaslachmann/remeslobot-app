@@ -32,6 +32,12 @@ final class Decisions
     {
         self::actor($context, ActorKind::Tradesman, 'answer_by_tradesman', 'Na návrh odpovídá jen řemeslník.');
         $proposal = self::load($context, $proposalId);
+        if ($proposal->status === ProposalStatus::Withdrawn) {
+            $successor = $proposal->successorId();
+            if ($successor !== null) {
+                throw self::alreadyDecided($proposal->status, $successor);
+            }
+        }
         $accepted = app(ProposalTypes::class)->get($proposal->type)->answer($proposal, $answer);
 
         if ($proposal->requires_signature && $accepted->binding && $signature === null) {
@@ -101,13 +107,20 @@ final class Decisions
             ]);
 
         if ($decided !== 1) {
-            $current = Proposal::query()->whereKey($proposal->id)->value('status');
-            $current = $current instanceof ProposalStatus ? $current : ProposalStatus::from(is_string($current) ? $current : '');
+            $current = Proposal::query()->findOrFail($proposal->id)->status;
 
             throw in_array($current, ProposalStatus::open(), true)
                 ? new Rejection('withdraw_not_allowed', 'Tento návrh teď takhle stáhnout nejde.', ['status' => $current->value])
-                : new Rejection('already_decided', 'Už vyřízeno.', ['status' => $current->value]);
+                : self::alreadyDecided($current, $current === ProposalStatus::Withdrawn ? $proposal->successorId() : null);
         }
+    }
+
+    private static function alreadyDecided(ProposalStatus $status, ?string $successor): Rejection
+    {
+        return new Rejection('already_decided', 'Už vyřízeno.', [
+            'status' => $status->value,
+            ...($successor === null ? [] : ['successor_id' => $successor]),
+        ]);
     }
 
     /**

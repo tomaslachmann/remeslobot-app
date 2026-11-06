@@ -49,4 +49,6 @@ interface QuestionContent extends Named
      * z G3 předání nenahrazuje. Výchozí `false`: předání dostane řemeslník vždy.
      */
     public function replacesHandoff(): bool;
+
+    public function supersedable(): bool;
 }

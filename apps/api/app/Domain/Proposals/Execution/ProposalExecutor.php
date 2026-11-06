@@ -60,7 +60,7 @@ final readonly class ProposalExecutor implements Consumer
         match (true) {
             $event->is(ProposalRaised::class) => $this->proposed($this->proposal($event)),
             $event->is(ProposalAnswered::class) => $this->answered($this->proposal($event)),
-            $event->is(ProposalWithdrawn::class) => $this->settle($this->proposal($event), Settlement::withdrawn()),
+            $event->is(ProposalWithdrawn::class) => $this->withdrawn($this->proposal($event)),
             default => null,
         };
     }
@@ -86,7 +86,14 @@ final readonly class ProposalExecutor implements Consumer
         $this->settle($proposal, $settlement);
     }
 
-    private function settle(Proposal $proposal, Settlement $settlement): void
+    private function withdrawn(Proposal $proposal): void
+    {
+        $successor = $proposal->successorId();
+        $this->settle($proposal, Settlement::withdrawn(), $successor === null ? null : ['successor_id' => $successor]);
+    }
+
+    /** @param array{successor_id: string}|null $trace */
+    private function settle(Proposal $proposal, Settlement $settlement, ?array $trace = null): void
     {
         $command = $settlement->command === null ? null : $this->execute($proposal, $settlement->command);
         $stepKind = $settlement->stepKind($command?->result);
@@ -96,7 +103,7 @@ final readonly class ProposalExecutor implements Consumer
                 $stepKind,
                 $proposal->id,
                 $settlement->command?->name,
-                $command === null ? null : ['outcome' => $command->result->outcome->value, 'reason' => $command->result->reason],
+                $command === null ? $trace : ['outcome' => $command->result->outcome->value, 'reason' => $command->result->reason],
                 $command?->companyInvocationId(),
                 $proposal->turn_id,
             ),

@@ -248,6 +248,22 @@ it('selhání modelu okno nepřijme: tah skončí chybou a stejné okno projde z
         ->toBe(['done', 'failed']);
 });
 
+it('NUL ve strukturované odpovědi je selhání modelu, ne neplatný vstup relé', function () {
+    $this->travelTo('2026-11-09 08:00:00');
+    $novak = People::create(Companies::find($this->company), 'Jan Novák', '+420601123456');
+    $model = FakeModel::swap([
+        DictationReplies::router('appointment', ['kind' => 'person', 'person_id' => $novak, 'said' => "No\0vák"]),
+        DictationReplies::router('appointment', null),
+    ]);
+    $id = DictationApi::started($this, $this->token, $this->company);
+
+    DictationApi::window($this, $this->token, $this->company, $id, 1, ['zaměření u Nováka'])->assertStatus(500);
+    DictationApi::window($this, $this->token, $this->company, $id, 1, ['zaměření u Nováka'])
+        ->assertOk()->assertJson(['outcome' => 'processed', 'last_seq' => 1, 'sentence_kind' => 'appointment']);
+
+    expect($model->prompts())->toHaveCount(2);
+});
+
 it('okno s neplatnými segmenty je chyba validace', function (array $segments) {
     $id = DictationApi::started($this, $this->token, $this->company);
 

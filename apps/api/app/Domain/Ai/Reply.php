@@ -2,6 +2,8 @@
 
 namespace App\Domain\Ai;
 
+use App\Support\Database\Jsonb;
+use App\Support\Database\NulInJsonb;
 use JsonException;
 use UnexpectedValueException;
 
@@ -83,6 +85,12 @@ final readonly class Reply
 
         if (! is_array($output) || array_is_list($output)) {
             throw new UnexpectedValueException('Odpověď podle schématu není JSON objekt.');
+        }
+
+        try {
+            Jsonb::encode($output);
+        } catch (NulInJsonb $e) {
+            throw new UnexpectedValueException(NulInJsonb::REASON, previous: $e);
         }
 
         /** @var array<string, mixed> $output */

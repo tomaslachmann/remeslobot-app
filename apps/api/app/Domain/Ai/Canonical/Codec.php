@@ -34,6 +34,7 @@ use stdClass;
  * Změna invariantu = nová `format_version`. Když doménový typ začne odmítat něco, co dřív přijal
  * (nový povinný klíč, užší povolené hodnoty, jiná pravidla bloků ve zprávě), starý záznam by se
  * přečíst nepovedl; proto se zvedne verze, ne jen upraví kontrola.
+ * Odmítnutý vstup nástroje přidává tvar input: null, který rozšiřuje verzi 3 a staré záznamy dál platí.
  */
 final class Codec
 {
@@ -161,9 +162,11 @@ final class Codec
     }
 
     /**
+     * Kanonická data odpovědi pro serializaci a kontrolu před uložením.
+     *
      * @return array<string, mixed>
      */
-    private static function response(Reply $reply): array
+    public static function response(Reply $reply): array
     {
         return [
             'format_version' => self::FORMAT_VERSION,

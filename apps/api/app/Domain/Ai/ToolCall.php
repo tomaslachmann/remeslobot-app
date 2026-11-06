@@ -6,8 +6,6 @@ use App\Domain\Ai\Internal\JsonFields;
 use App\Domain\Ai\Internal\JsonObject;
 use App\Support\Database\Jsonb;
 use App\Support\Database\NulInJsonb;
-use InvalidArgumentException;
-use JsonException;
 use stdClass;
 
 /**
@@ -36,26 +34,17 @@ final readonly class ToolCall implements Block
         string $inputJson,
         bool $inputRejected = false,
     ) {
-        try {
-            $input = json_decode($inputJson, true, flags: JSON_THROW_ON_ERROR);
-        } catch (JsonException $e) {
-            throw new InvalidArgumentException('Vstup nástroje není platný JSON.', previous: $e);
-        }
-        if (! is_array($input) || ! str_starts_with(ltrim($inputJson), '{')) {
-            throw new InvalidArgumentException('Vstup nástroje musí být JSON objekt.');
-        }
+        $input = JsonObject::decodeAssociative($inputJson, 'Vstup nástroje', $canonical);
 
-        // Asociativní dekódování umí i klíč začínající NUL, který stdClass odmítá.
         try {
             Jsonb::encode($input);
         } catch (NulInJsonb) {
             $inputRejected = true;
         }
 
-        /** @var array<string, mixed> $input */
         $this->inputRejected = $inputRejected;
         $this->input = $inputRejected ? [] : $input;
-        $this->inputJson = $inputRejected ? '{}' : JsonObject::encode(JsonObject::decode($inputJson, 'Vstup nástroje'));
+        $this->inputJson = $inputRejected ? '{}' : $canonical;
     }
 
     public static function kind(): string

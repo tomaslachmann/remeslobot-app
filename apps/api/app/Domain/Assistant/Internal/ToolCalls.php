@@ -11,6 +11,7 @@ use App\Domain\Assistant\Gate\ToolGate;
 use App\Domain\Assistant\Modes\TurnMode;
 use App\Domain\Assistant\Tools\ToolRun;
 use App\Domain\Proposals\TurnKey;
+use App\Support\Database\NulInJsonb;
 
 /**
  * Volání nástrojů jedné odpovědi modelu (návrh §1.3, H3): každé projde bránou, rozhodnutí se
@@ -30,7 +31,7 @@ final readonly class ToolCalls
 
     public const string ONE_PER_REPLY = 'Na jednu odpověď smíš volat jen jeden nástroj. Další zavolej v příští odpovědi.';
 
-    private const string UNSAFE_INPUT = 'Vstup nástroje obsahuje nepovolený nulový znak (NUL). Oprav ho a zavolej nástroj znovu.';
+    public const string UNSAFE_INPUT = NulInJsonb::REASON.' Oprav vstup a zavolej nástroj znovu.';
 
     public function __construct(
         private ToolGate $gate,

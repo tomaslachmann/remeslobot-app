@@ -23,13 +23,65 @@ final class JsonObject
      */
     public static function decode(string $json, string $what): stdClass
     {
+        $value = self::parse($json, $what);
+
+        return $value instanceof stdClass ? $value : throw self::notObject($what);
+    }
+
+    /**
+     * @param-out string $canonical
+     *
+     * @return array<string, mixed>
+     */
+    public static function decodeAssociative(string $json, string $what, ?string &$canonical): array
+    {
         try {
-            $value = json_decode($json, flags: JSON_THROW_ON_ERROR);
+            $object = self::decode($json, $what);
+        } catch (InvalidArgumentException $e) {
+            // PHP neumí klíč začínající NUL ve stdClass. V poli ho volající může odmítnout.
+            if ($e->getPrevious()?->getCode() !== JSON_ERROR_INVALID_PROPERTY_NAME) {
+                throw $e;
+            }
+
+            $value = self::parse($json, $what, associative: true);
+            if (! is_array($value) || ! str_starts_with(ltrim($json), '{')) {
+                throw self::notObject($what);
+            }
+            $canonical = $json;
+
+            /** @var array<string, mixed> $value */
+            return $value;
+        }
+
+        $canonical = self::encode($object);
+
+        /** @var array<string, mixed> $value */
+        $value = self::arrays($object);
+
+        return $value;
+    }
+
+    private static function parse(string $json, string $what, bool $associative = false): mixed
+    {
+        try {
+            return json_decode($json, $associative, flags: JSON_THROW_ON_ERROR);
         } catch (JsonException $e) {
             throw new InvalidArgumentException("{$what} není platný JSON.", previous: $e);
         }
+    }
 
-        return $value instanceof stdClass ? $value : throw new InvalidArgumentException("{$what} musí být JSON objekt.");
+    private static function notObject(string $what): InvalidArgumentException
+    {
+        return new InvalidArgumentException("{$what} musí být JSON objekt.");
+    }
+
+    private static function arrays(mixed $value): mixed
+    {
+        if ($value instanceof stdClass) {
+            $value = (array) $value;
+        }
+
+        return is_array($value) ? array_map(self::arrays(...), $value) : $value;
     }
 
     /**

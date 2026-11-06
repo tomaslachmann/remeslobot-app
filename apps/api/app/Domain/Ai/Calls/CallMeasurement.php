@@ -29,6 +29,7 @@ final readonly class CallMeasurement
         public ?int $costMicroUsd,
         private ?Usage $partialUsage = null,
         public ?string $recordId = null,
+        public bool $discardResponse = false,
     ) {}
 
     public static function replied(string $provider, string $model, Reply $reply, int $latencyMs, ?int $firstTextMs, ?int $costMicroUsd): self
@@ -49,16 +50,16 @@ final readonly class CallMeasurement
         return new self(
             $this->provider, $this->model, $this->received?->recordedAs($callId),
             $this->error instanceof ModelFailed ? $this->error->recordedAs($callId) : $this->error,
-            $this->latencyMs, $this->firstTextMs, $this->costMicroUsd, $this->partialUsage, $callId,
+            $this->latencyMs, $this->firstTextMs, $this->costMicroUsd, $this->partialUsage, $callId, $this->discardResponse,
         );
     }
 
     /**
      * Totéž volání jako selhání: odpověď přišla (a utratila se), ale nesmí se použít.
      */
-    public function failedWith(Throwable $error): self
+    public function failedWith(Throwable $error, bool $discardResponse = false): self
     {
-        return new self($this->provider, $this->model, $this->received, $error, $this->latencyMs, $this->firstTextMs, $this->costMicroUsd, $this->partialUsage, $this->recordId);
+        return new self($this->provider, $this->model, $this->received, $error, $this->latencyMs, $this->firstTextMs, $this->costMicroUsd, $this->partialUsage, $this->recordId, $discardResponse || $this->discardResponse);
     }
 
     public function usage(): ?Usage

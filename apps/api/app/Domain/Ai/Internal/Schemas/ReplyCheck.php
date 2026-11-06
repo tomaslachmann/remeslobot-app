@@ -36,6 +36,10 @@ final class ReplyCheck
         $violations = [];
 
         foreach ($reply->toolCalls() as $call) {
+            if ($call->inputRejected) {
+                continue;
+            }
+
             $tool = $strict[$call->name] ?? null;
 
             if ($tool !== null) {

@@ -1,6 +1,16 @@
 <?php
 
+use App\Domain\Ai\FakeModel;
+use App\Domain\Ai\OpaqueBlock;
+use App\Domain\Ai\Reply;
+use App\Domain\Ai\StopReason;
+use App\Domain\Ai\Text;
+use App\Domain\Ai\Usage;
 use App\Domain\Assistant\TurnFailed;
+use App\Support\Database\NulInJsonb;
+use App\Support\Tenancy\CompanyContext;
+use Carbon\CarbonImmutable;
+use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Http;
 use Tests\Support\Assistant\Turns;
 use Tests\Support\CleanDatabase;
@@ -37,3 +47,27 @@ it('při opakování tahu započítá částečnou útratu selhání i cenu úsp
         ->and($turn->cost_microusd)->toBe($calls->sum('cost_microusd'))
         ->and(Turns::steps($company))->toContain('model_failure', 'model_reply');
 });
+
+it('NUL mimo argumenty uloží selhání modelu i cenu do tahu', function (Text|OpaqueBlock $block) {
+    $this->travelTo(CarbonImmutable::parse('2026-11-09 10:00:00', 'Europe/Prague'));
+    $company = Companies::create('Hájek instalatérství');
+    $room = (string) Rooms::sms($company, '+420777123456', 'Kape mi baterie.')->roomId;
+    config(['ai.model' => 'claude-haiku-5-5']);
+    FakeModel::swap([new Reply([$block], StopReason::EndTurn, new Usage(inputTokens: 1000, outputTokens: 200))]);
+
+    expect(fn () => Turns::run($company, $room))->toThrow(TurnFailed::class, NulInJsonb::REASON);
+
+    $call = ModelCallRecords::all()->sole();
+    $step = CompanyContext::run($company->id, fn () => DB::table('assistant_turn_steps')->sole());
+    $turn = Turns::all($company)[0];
+    expect($step->kind)->toBe('model_failure')
+        ->and($step->model_call_id)->toBe($call->id)
+        ->and($call->status)->toBe('failed')
+        ->and($call->response)->toBeNull()
+        ->and($call->usage_state)->toBe('complete')
+        ->and([$call->input_tokens, $call->output_tokens, $call->cost_microusd])->toBe([1000, 200, 200])
+        ->and([$turn->input_tokens, $turn->output_tokens, $turn->cost_microusd])->toBe([1000, 200, 200]);
+})->with([
+    'text' => [new Text("Odpo\0věď")],
+    'opaque blok' => [new OpaqueBlock('{"type":"thinking","thinking":"úvaha\u0000","signature":"signed"}', 'anthropic-messages', 'claude-haiku-5-5')],
+]);

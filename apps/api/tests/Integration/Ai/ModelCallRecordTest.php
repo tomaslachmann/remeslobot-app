@@ -18,6 +18,7 @@ use App\Domain\Ai\Usage;
 use App\Domain\Company\Company;
 use App\Support\Tenancy\CompanyContext;
 use App\Support\Tenancy\Connections;
+use Carbon\CarbonImmutable;
 use Illuminate\Database\QueryException;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Exceptions;
@@ -287,4 +288,44 @@ it('když kontrola schématu sama selže, je to porušení: útrata i odpověď 
         ->and($call->cost_microusd)->toBeGreaterThan(0)
         ->and(end($events))->toBe(['type' => 'error', 'category' => 'provider', 'message' => 'Model teď neodpověděl.']);
     Exceptions::assertReported(InvalidArgumentException::class);
+});
+
+it('port zachová útratu strict volání a odliší NUL od doslovného zápisu', function (string $text, bool $rejected) {
+    $this->travelTo(CarbonImmutable::parse('2026-11-09 10:00:00', 'Europe/Prague'));
+    $company = Companies::create('Hájek podlahy');
+    config(['ai.model' => 'claude-haiku-5-5']);
+    FakeModel::swap([Reply::withToolCall('reply_customer', ['text' => $text], usage: new Usage(inputTokens: 1000, outputTokens: 200))]);
+    $prompt = new Prompt('', [Message::user('Kolik stojí baterie?')], Prompt::PURPOSE_TURN, tools: [
+        new Tool('reply_customer', 'Odpoví zákazníkovi.', '{"type":"object","properties":{"text":{"type":"string"}},"required":["text"],"additionalProperties":false}', strict: true),
+    ]);
+
+    $reply = callModelFor($company, $prompt);
+
+    expect($reply->callId)->not->toBeNull()
+        ->and($reply->toolCalls()[0]->inputRejected)->toBe($rejected)
+        ->and($reply->toolCalls()[0]->input)->toBe($rejected ? [] : ['text' => $text])
+        ->and(ModelCallRecords::all()->sole()->cost_microusd)->toBe(200);
+})->with([
+    'NUL' => ["před\0za", true],
+    'doslovný zápis' => ['před\u0000za', false],
+]);
+
+it('zaznamená cenu odpovědi s argumentem příliš hlubokým pro JSON záznam', function () {
+    $company = Companies::create('Hájek podlahy');
+    config(['ai.model' => 'claude-haiku-5-5']);
+    $input = ['value' => 'list'];
+    for ($level = 1; $level < 510; $level++) {
+        $input = ['nested' => $input];
+    }
+    FakeModel::swap([Reply::withToolCall('lookup', $input, usage: new Usage(inputTokens: 1000, outputTokens: 200))]);
+    $prompt = new Prompt('', [Message::user('Najdi volný termín.')], Prompt::PURPOSE_TURN, tools: [
+        new Tool('lookup', 'Najde volný termín.', '{"type":"object"}'),
+    ]);
+
+    expect(fn () => callModelFor($company, $prompt))->toThrow(ModelFailed::class, 'Odpověď modelu nelze zapsat jako JSON');
+
+    $call = ModelCallRecords::all()->sole();
+    expect($call->status)->toBe('failed')
+        ->and($call->response)->toBeNull()
+        ->and([$call->input_tokens, $call->output_tokens, $call->cost_microusd])->toBe([1000, 200, 200]);
 });

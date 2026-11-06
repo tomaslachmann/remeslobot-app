@@ -38,7 +38,7 @@ final class CallRecord
             'status' => $failure === null ? 'ok' : 'failed',
             'stop_reason' => $reply?->stopReason->value,
             'request' => Codec::toCanonical($prompt),
-            'response' => $reply === null ? null : Codec::toCanonical($reply),
+            'response' => $reply === null || $call->discardResponse ? null : Codec::toCanonical($reply),
             'error' => $failure === null ? null : Secrets::text($failure->getMessage()),
             'input_tokens' => $usage->inputTokens ?? 0,
             'output_tokens' => $usage->outputTokens ?? 0,

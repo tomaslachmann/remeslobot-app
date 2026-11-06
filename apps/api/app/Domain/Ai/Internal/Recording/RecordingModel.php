@@ -4,6 +4,7 @@ namespace App\Domain\Ai\Internal\Recording;
 
 use App\Domain\Ai\Calls\CallMeasurement;
 use App\Domain\Ai\Calls\CallMeters;
+use App\Domain\Ai\Canonical\Codec;
 use App\Domain\Ai\Effort;
 use App\Domain\Ai\Internal\ObservesUsage;
 use App\Domain\Ai\Internal\Schemas\ReplyCheck;
@@ -19,8 +20,11 @@ use App\Domain\Ai\Stream\FailureCategory;
 use App\Domain\Ai\Stream\TextDelta;
 use App\Domain\Ai\Thinking;
 use App\Domain\Ai\Usage;
+use App\Support\Database\Jsonb;
+use App\Support\Database\NulInJsonb;
 use App\Support\Logging\SafeLog;
 use Closure;
+use JsonException;
 use RuntimeException;
 use Throwable;
 
@@ -142,10 +146,16 @@ final readonly class RecordingModel implements Model
             $this->pricing->microUsd($this->model, $reply->usage),
         );
         $category = FailureCategory::Provider;
-        $violations = self::violations($prompt, $reply);
-
-        if ($violations !== []) {
-            $call = $call->failedWith(ModelFailed::because('Odpověď neodpovídá schématu: '.implode('; ', $violations)));
+        try {
+            Jsonb::encode(Codec::response($reply));
+            $violations = self::violations($prompt, $reply);
+            if ($violations !== []) {
+                $call = $call->failedWith(ModelFailed::because('Odpověď neodpovídá schématu: '.implode('; ', $violations)));
+            }
+        } catch (NulInJsonb) {
+            $call = $call->failedWith(ModelFailed::because(NulInJsonb::REASON), discardResponse: true);
+        } catch (JsonException $e) {
+            $call = $call->failedWith(ModelFailed::because('Odpověď modelu nelze zapsat jako JSON: '.$e->getMessage()), discardResponse: true);
         }
 
         $callId = $this->record($companyId, $prompt, $call);

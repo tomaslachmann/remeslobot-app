@@ -11,6 +11,7 @@ use App\Domain\Assistant\Gate\ToolGate;
 use App\Domain\Assistant\Modes\TurnMode;
 use App\Domain\Assistant\Tools\ToolRun;
 use App\Domain\Proposals\TurnKey;
+use App\Support\Database\NulInJsonb;
 
 /**
  * Volání nástrojů jedné odpovědi modelu (návrh §1.3, H3): každé projde bránou, rozhodnutí se
@@ -29,6 +30,8 @@ final readonly class ToolCalls
     public const string OVER_LIMIT = 'Strop volání nástrojů tahu je vyčerpaný. Odpověz bez dalších nástrojů.';
 
     public const string ONE_PER_REPLY = 'Na jednu odpověď smíš volat jen jeden nástroj. Další zavolej v příští odpovědi.';
+
+    public const string UNSAFE_INPUT = NulInJsonb::REASON.' Oprav vstup a zavolej nástroj znovu.';
 
     public function __construct(
         private ToolGate $gate,
@@ -55,7 +58,7 @@ final readonly class ToolCalls
 
     private function decide(AssistantTurn $turn, TurnMode $mode, int $replySeq, int $index, ToolCall $call, int $budget): GateVerdict
     {
-        $refusal = $this->refusal($mode, $index, $budget);
+        $refusal = $this->refusal($mode, $index, $budget) ?? ($call->inputRejected ? self::UNSAFE_INPUT : null);
         $verdict = $refusal === null ? $this->gate->decide($call, $turn) : $this->gate->refuse($call, $refusal);
         $this->journal->recordVerdict($turn, $replySeq, $index, $call, $verdict);
 

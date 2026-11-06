@@ -1,21 +1,28 @@
 <?php
 
+use App\Domain\Ai\Canonical\Codec;
 use App\Domain\Ai\FakeModel;
 use App\Domain\Ai\Message;
 use App\Domain\Ai\Reply;
 use App\Domain\Ai\StopReason;
 use App\Domain\Ai\ToolCall;
 use App\Domain\Ai\ToolResult;
+use App\Domain\Ai\Usage;
 use App\Domain\Assistant\AssistantMode;
 use App\Domain\Assistant\Gate\CustomerScope\CustomerScopeStep;
 use App\Domain\Assistant\Gate\ToolInput\ToolInputStep;
 use App\Domain\Assistant\Internal\ToolCalls;
+use App\Domain\Assistant\TurnFailed;
+use Carbon\CarbonImmutable;
 use Tests\Support\Assistant\CountingGate;
+use Tests\Support\Assistant\LookupTool;
 use Tests\Support\Assistant\NoteTool;
 use Tests\Support\Assistant\Turns;
 use Tests\Support\Assistant\WriteNote;
 use Tests\Support\CleanDatabase;
 use Tests\Support\Companies;
+use Tests\Support\CompanySpends;
+use Tests\Support\ModelCallRecords;
 use Tests\Support\Rooms;
 
 /*
@@ -101,3 +108,61 @@ it('vstup se ověří před rozsahem zákazníka: nástroj, který čte zákazn�
         ->and($result->content)->toStartWith(ToolInputStep::INVALID_INPUT.' /customer_id: ')
         ->and($result->content)->not->toContain(CustomerScopeStep::OTHER_CUSTOMER);
 });
+
+it('NUL v argumentu neprovede nástroj, tah pokračuje a volání se započítá', function (array $input) {
+    $this->travelTo(CarbonImmutable::parse('2026-11-09 10:00:00', 'Europe/Prague'));
+    config(['ai.model' => 'claude-haiku-5-5']);
+    $company = Companies::create('Hájek instalatérství');
+    $room = (string) Rooms::sms($company, '+420777123456', 'Zapište si to.')->roomId;
+    $model = FakeModel::swap([
+        Reply::withToolCall('write_note', $input, id: 'call_nul', usage: new Usage(inputTokens: 1000, outputTokens: 200)),
+        Reply::withText('Předám to.'),
+    ]);
+
+    Turns::run($company, $room);
+
+    $paidCall = ModelCallRecords::all()->firstWhere('cost_microusd', 200);
+    $restored = Codec::replyFromCanonical($paidCall->response)->toolCalls()[0];
+
+    expect(Turns::all($company)[0]->state)->toBe('done')
+        ->and(WriteNote::$executed)->toBe([])
+        ->and(toolResultsSeen($model))->toEqual(Turns::toolResults(4, new ToolResult('call_nul', ToolCalls::UNSAFE_INPUT, true)))
+        ->and(ModelCallRecords::all()->pluck('cost_microusd')->sort()->values()->all())->toBe([0, 200])
+        ->and($restored->inputRejected)->toBeTrue()
+        ->and($restored->inputJson)->toBe('{}')
+        ->and(CompanySpends::costOf($company))->toBe(200);
+})->with([
+    'hodnota argumentu' => [['text' => "zvonit\0dvakrát"]],
+    'klíč ve vnořeném argumentu' => [['text' => 'zvonit dvakrát', 'nested' => ["\0key" => 'x']]],
+]);
+
+it('lookup s NUL se neprovede ani po obnově tahu před rozhodnutím brány', function (bool $resume) {
+    $this->travelTo(CarbonImmutable::parse('2026-11-09 10:00:00', 'Europe/Prague'));
+    $company = Companies::create('Hájek instalatérství');
+    $room = (string) Rooms::sms($company, '+420777123456', 'Zjisti stav.')->roomId;
+    $model = FakeModel::swap([
+        Reply::withToolCall('lookup', ['query' => "sta\0v"], id: 'lookup_nul'),
+        Reply::withText('Předám to.'),
+    ]);
+
+    if ($resume) {
+        Turns::breakInserts('assistant_turn_steps', 'gate_decision');
+        try {
+            expect(fn () => Turns::run($company, $room))->toThrow(TurnFailed::class);
+            expect(Turns::steps($company))->toBe(['model_reply'])
+                ->and($model->prompts())->toHaveCount(1);
+        } finally {
+            Turns::repairInserts();
+        }
+    }
+
+    Turns::run($company, $room);
+
+    expect(LookupTool::$runs)->toBe([])
+        ->and($model->prompts())->toHaveCount(2)
+        ->and(toolResultsSeen($model))->toEqual(Turns::toolResults(4, new ToolResult('lookup_nul', ToolCalls::UNSAFE_INPUT, true)))
+        ->and(Turns::all($company)[0]->state)->toBe('done');
+})->with([
+    'první běh' => [false],
+    'obnova' => [true],
+]);

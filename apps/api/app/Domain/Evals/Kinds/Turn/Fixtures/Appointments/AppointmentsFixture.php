@@ -45,8 +45,7 @@ final readonly class AppointmentsFixture implements Fixture
         return false;
     }
 
-    /** Klíč posledního potvrzení může volající použít jako značku dokončené dávky v transakci. */
-    public function prepare(mixed $config, ?string $completionKey = null): Closure
+    public function prepare(mixed $config): Closure
     {
         $appointments = array_map(function (mixed $value): array {
             $appointment = Shape::map($value, 'fixtures.appointments', ['job', 'at', 'minutes']);
@@ -62,25 +61,24 @@ final readonly class AppointmentsFixture implements Fixture
             ];
         }, Shape::list($config, 'fixtures.appointments', allowEmpty: false));
 
-        return function (TurnWorld $world) use ($appointments, $completionKey): void {
+        return function (TurnWorld $world) use ($appointments): void {
             $worker = $world->seeds->id('member', 0) ?? throw new RuntimeException('`fixtures.appointments` potřebují řemeslníka z `fixtures.member`.');
             $timezone = CompanyContext::run($world->companyId, fn () => Company::current()->timezone->name);
 
-            foreach ($appointments as $index => $appointment) {
+            foreach ($appointments as $appointment) {
                 $jobId = $world->seeds->id('jobs', $appointment['job']) ?? throw new RuntimeException("`fixtures.appointments` odkazují na zakázku {$appointment['job']}, kterou `fixtures.jobs` nezaložily.");
                 $start = CarbonImmutable::parse($appointment['at'], $timezone);
-                $this->agree($world, $worker, $jobId, new TimeRange($start, $start->addMinutes($appointment['minutes'])),
-                    $index === array_key_last($appointments) ? $completionKey : null);
+                $this->agree($world, $worker, $jobId, new TimeRange($start, $start->addMinutes($appointment['minutes'])));
             }
         };
     }
 
-    private function agree(TurnWorld $world, string $worker, string $jobId, TimeRange $during, ?string $completionKey): void
+    private function agree(TurnWorld $world, string $worker, string $jobId, TimeRange $during): void
     {
         $customer = $world->read(fn () => Job::query()->findOrFail($jobId)->customer_person_id);
         $held = self::ok($this->appointments->hold(Actor::tradesman($world->companyId, $worker), $jobId, $worker, AppointmentKind::Survey, [$during], self::key()));
         $id = $held->data['appointment_id'] ?? null;
-        self::ok($this->appointments->confirm(Actor::customerLink($world->companyId, $customer), is_string($id) ? $id : '', $completionKey ?? self::key()));
+        self::ok($this->appointments->confirm(Actor::customerLink($world->companyId, $customer), is_string($id) ? $id : '', self::key()));
     }
 
     private static function ok(Result $result): Result

@@ -13,6 +13,12 @@ const pauseAfter: Readonly<Record<string, number>> = {
   '!': pace.afterSentence,
 };
 
+const samePrefix = (a: readonly string[], b: readonly string[]) => {
+  const different = a.findIndex((word, index) => word !== b[index]);
+
+  return different === -1 ? a.length : different;
+};
+
 const gapAfter = (word: string) => pace.step + (pauseAfter[word.at(-1) ?? ''] ?? 0);
 
 /**
@@ -36,7 +42,14 @@ export function wordLines(text: string, complete: boolean): readonly (readonly s
  */
 export function useWordReveal(words: readonly string[], complete: boolean, reduceMotion: boolean | null, onDone?: () => void) {
   const [shown, setShown] = useState(0);
+  const [known, setKnown] = useState(words);
   const done = useRef(onDone);
+  // Text se změnil jinak než doplněním (další volání modelu, hotový záznam): od rozdílu znovu.
+  if (known !== words) {
+    setKnown(words);
+    setShown(Math.min(shown, samePrefix(known, words)));
+  }
+  const said = words.join(' ');
   const visible = reduceMotion ? words.length : shown;
   const previous = words[shown - 1];
   const delay = reduceMotion === false && shown < words.length ? (previous === undefined ? pace.firstAfter : gapAfter(previous)) : null;
@@ -60,7 +73,7 @@ export function useWordReveal(words: readonly string[], complete: boolean, reduc
     const timer = setTimeout(() => done.current?.(), settle);
 
     return () => clearTimeout(timer);
-  }, [finished, settle]);
+  }, [finished, said, settle]);
 
   return visible;
 }

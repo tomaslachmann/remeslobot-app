@@ -107,3 +107,12 @@ it('zavření zruší čekající pokus a spojení se neobnoví', () => {
   vi.advanceTimersByTime(LONGEST_RETRY_MS);
   expect(opened).toHaveLength(1);
 });
+
+it('když gateway spojení odmítne, dokola se nepřipojuje', () => {
+  const { sockets, opened } = harness();
+
+  sockets[0]?.onclose?.({ code: 1008 });
+  vi.advanceTimersByTime(LONGEST_RETRY_MS);
+
+  expect(opened).toHaveLength(1);
+});

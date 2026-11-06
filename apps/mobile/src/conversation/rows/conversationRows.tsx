@@ -3,7 +3,7 @@ import { AssistantSentence } from '../../ui/conversation/assistantSentence/Assis
 import { Bubble } from '../../ui/conversation/bubble/Bubble';
 import { conversationTexts } from '../conversationTexts';
 import type { ConversationDay, ConversationEntry } from '../conversationSource';
-import type { Draft } from '../useConversation';
+import type { Draft } from '../stream/streamHandlers';
 
 /** Řádek rozhovoru na obrazovce; `seq` mají jen uložené záznamy. */
 export type ConversationRow = {
@@ -11,20 +11,20 @@ export type ConversationRow = {
   readonly author: ConversationEntry['author'];
   readonly text: string;
   readonly seq?: number;
-  /** Bára to říká teď, ne při otevření rozhovoru: věta se objevuje po slovech. */
+  /** Bára to říká teď, ne při otevření rozhovoru: věta se objevuje po slovech. Vždy jen nejnovější. */
   readonly arriving: boolean;
   /** Text je celý; rozepsaná odpověď ze streamu ještě ne. */
   readonly complete: boolean;
 };
 
 /** Jak vypadá řádek podle autora. Nový autor je nový záznam tady, seznam se podle něj nevětví. */
-export const rowViews: Record<ConversationEntry['author'], (row: ConversationRow, speaking: boolean, onSpoken: (key: string) => void) => ReactElement> = {
+export const rowViews: Record<ConversationEntry['author'], (row: ConversationRow, speaking: boolean, onSpoken: (key: string, text: string) => void) => ReactElement> = {
   tradesman: ({ text }) => <Bubble kind="toAssistant" text={text} />,
   assistant: ({ key, text, complete }, speaking, onSpoken) => (
     <AssistantSentence
       assistantName={conversationTexts.assistantName}
       text={text}
-      spoken={speaking ? { complete, onDone: () => onSpoken(key) } : undefined}
+      spoken={speaking ? { complete, onDone: () => onSpoken(key, text) } : undefined}
     />
   ),
 };
@@ -62,5 +62,10 @@ export function conversationRows(pages: readonly ConversationDay[], draft: Draft
       ...day.entries.flatMap((entry) => (entry.text === null ? [] : [rowOf(entry, entry.text, today)])),
     ]);
 
-  return draft ? [...days, { key: turnKey(draft.turnId), author: 'assistant', text: draft.text, arriving: true, complete: false }] : days;
+  const rows: readonly ConversationRow[] = draft
+    ? [...days, { key: turnKey(draft.turnId), author: 'assistant', text: draft.text, arriving: true, complete: draft.closed }]
+    : days;
+  const newest = rows.findLastIndex((row) => row.arriving);
+
+  return rows.map((row, index) => (row.arriving && index !== newest ? { ...row, arriving: false } : row));
 }

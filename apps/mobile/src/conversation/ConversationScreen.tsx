@@ -8,7 +8,7 @@ import { Button } from '../ui/controls/button/Button';
 import { ConversationHeader } from '../ui/headers/conversation/ConversationHeader';
 import { Aura } from '../ui/identity/aura/Aura';
 import { InfoStrip } from '../ui/status/strip/InfoStrip';
-import { colors, spacing, textColorStyle, typography } from '../ui/theme';
+import { colors, minimumTouchTarget, spacing, textColorStyle, typography } from '../ui/theme';
 import { conversationTexts } from './conversationTexts';
 import { conversationRows, rowViews, type ConversationRow } from './rows/conversationRows';
 import { seenViewability, useReportSeen } from './seen/useReportSeen';
@@ -24,7 +24,7 @@ type Props = { userId: string; companyId: string };
  * TODO(#282): mikrofon. TODO(#171): Šuplík v pilulce.
  */
 export function ConversationScreen({ userId, companyId }: Props) {
-  const { pages, draft, settledSeq, loading, error, send, seen, retry, loadOlder } = useConversation(userId, companyId);
+  const { pages, draft, settledSeq, loading, error, clearSendError, send, seen, retry, loadOlder } = useConversation(userId, companyId);
   const [text, setText] = useState('');
   // Funkce v useState se zavolá jen jednou: aura se nepřepočítává při každém písmenu.
   const [now] = useState(() => new Date());
@@ -32,10 +32,12 @@ export function ConversationScreen({ userId, companyId }: Props) {
   const onViewableItemsChanged = useReportSeen(seen);
   useAnnouncement(error);
   // Věty, které už Bára dořekla: po návratu do seznamu se nepřehrávají znovu a koule už mlčí.
-  const [said, setSaid] = useState<ReadonlySet<string>>(new Set());
-  const onSpoken = useCallback((key: string) => setSaid((current) => new Set(current).add(key)), []);
+  const [said, setSaid] = useState<ReadonlyMap<string, string>>(new Map());
+  const onSpoken = useCallback((key: string, spoken: string) => setSaid((current) => new Map(current).set(key, spoken.trim())), []);
   const rows = useMemo(() => (pages ? conversationRows(pages, draft, settledSeq) : []), [pages, draft, settledSeq]);
-  const speaking = (row: ConversationRow) => row.arriving && !said.has(row.key);
+  const speaking = (row: ConversationRow) => row.arriving && said.get(row.key) !== row.text.trim();
+  // VoiceOver nový text sám neohlásí; čtečka dostane celou hotovou větu.
+  useAnnouncement(rows.findLast((row) => row.arriving && row.complete)?.text);
 
   async function submit() {
     const message = text.trim();
@@ -95,7 +97,10 @@ export function ConversationScreen({ userId, companyId }: Props) {
               kind="conversation"
               voice="idle"
               text={text}
-              onChangeText={setText}
+              onChangeText={(value) => {
+                setText(value);
+                if (value === '') clearSendError();
+              }}
               onSend={() => void submit()}
               onMicrophonePress={noop}
               onCancelRecording={noop}
@@ -113,7 +118,7 @@ const styles = StyleSheet.create({
   fill: { flex: 1 },
   center: { flex: 1, alignItems: 'center', justifyContent: 'center' },
   rows: { padding: spacing.l, gap: spacing.m },
-  previous: { alignSelf: 'center', paddingVertical: spacing.s },
+  previous: { alignSelf: 'center', justifyContent: 'center', minHeight: minimumTouchTarget },
   previousLine: { ...typography.callout, ...textColorStyle(colors.text.inkSoft) },
   error: { paddingHorizontal: spacing.l, paddingBottom: spacing.s },
   bar: { paddingHorizontal: spacing.l, paddingBottom: spacing.s },

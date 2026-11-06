@@ -16,6 +16,8 @@ export const nativeSystem = {
   timings: 0,
   /** Přechody, které obrazovka požádala router udělat (`routerMock`). */
   navigations: [] as { method: 'push' | 'replace' | 'back'; href?: unknown }[],
+  /** Kdo poslouchá změny stavu aplikace (`AppState`). */
+  appStateListeners: [] as ((status: string) => void)[],
   /** Kolikrát seznam nativně sjel na konec (`getNativeScrollRef().scrollToEnd`). */
   scrollsToEnd: 0,
 };
@@ -23,7 +25,12 @@ export const nativeSystem = {
 /** Výchozí stav systému před každým testem, včetně služeb podstrčených přes `provideServices`. */
 export function resetNativeSystem() {
   resetProvidedServices();
-  Object.assign(nativeSystem, { reduceMotion: false, listeners: [], announcements: [], loops: new Set(), transitions: new Set(), timings: 0, navigations: [], scrollsToEnd: 0 });
+  Object.assign(nativeSystem, { reduceMotion: false, appStateListeners: [], listeners: [], announcements: [], loops: new Set(), transitions: new Set(), timings: 0, navigations: [], scrollsToEnd: 0 });
+}
+
+/** Aplikace přejde do popředí nebo pozadí, jako přepnutí aplikací v telefonu. */
+export function setAppState(status: 'active' | 'background') {
+  nativeSystem.appStateListeners.forEach((listener) => listener(status));
 }
 
 /** Zapne nebo vypne „Omezit pohyb“ za běhu, jako přepnutí v nastavení systému. */
@@ -107,6 +114,13 @@ export const reactNativeMock = {
       return { remove: () => nativeSystem.listeners.splice(nativeSystem.listeners.indexOf(listener), 1) };
     },
     announceForAccessibility: (message: string) => nativeSystem.announcements.push(message),
+  },
+  AppState: {
+    currentState: 'active',
+    addEventListener: (_event: string, listener: (status: string) => void) => {
+      nativeSystem.appStateListeners.push(listener);
+      return { remove: () => nativeSystem.appStateListeners.splice(nativeSystem.appStateListeners.indexOf(listener), 1) };
+    },
   },
   Animated: {
     Value,

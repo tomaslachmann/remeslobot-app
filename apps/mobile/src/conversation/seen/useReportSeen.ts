@@ -1,10 +1,14 @@
 import { useCallback, useEffect, useRef } from 'react';
+import { AppState } from 'react-native';
 
 /** Jak dlouho musí záznam zůstat na obrazovce, aby se počítal za viděný. */
 export const SEEN_AFTER_MS = 1_000;
 
-/** Seznam ho musí dostat jako stálou hodnotu, za běhu se měnit nesmí. */
-export const seenViewability = { itemVisiblePercentThreshold: 50 };
+/**
+ * Seznam ho musí dostat jako stálou hodnotu, za běhu se měnit nesmí. Čtvrtina řádku stačí, ať se
+ * počítá i věta vyšší než obrazovka; na obrazovce pak ještě musí zůstat {@link SEEN_AFTER_MS}.
+ */
+export const seenViewability = { itemVisiblePercentThreshold: 25 };
 
 type Row = { readonly seq?: number };
 
@@ -22,12 +26,20 @@ export function useReportSeen(seen: (seq: number) => Promise<unknown>) {
     report.current = seen;
   }, [seen]);
 
-  useEffect(
-    () => () => {
+  // Kdo aplikaci opustil, nic dalšího neviděl, ani když na iOS časovač běží v pozadí dál.
+  useEffect(() => {
+    const cancel = () => {
       if (timer.current !== null) clearTimeout(timer.current);
-    },
-    [],
-  );
+    };
+    const subscription = AppState.addEventListener('change', (status) => {
+      if (status !== 'active') cancel();
+    });
+
+    return () => {
+      cancel();
+      subscription.remove();
+    };
+  }, []);
 
   return useCallback(({ viewableItems }: { viewableItems: readonly { item: Row }[] }) => {
     if (timer.current !== null) clearTimeout(timer.current);

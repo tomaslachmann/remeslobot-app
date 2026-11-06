@@ -4,11 +4,14 @@ import type { ConversationStreamMessage } from '@remeslobot/contracts';
 export const FIRST_RETRY_MS = 1_000;
 export const LONGEST_RETRY_MS = 30_000;
 
+/** Kód zavření 1008: porušení pravidel, tady odmítnuté přihlášení. */
+const REFUSED_CODE = 1008;
+
 /** Část WebSocketu, kterou spojení potřebuje. */
 export type SocketLike = {
   onopen: (() => void) | null;
   onmessage: ((event: { data?: unknown }) => void) | null;
-  onclose: (() => void) | null;
+  onclose: ((event?: { code?: number }) => void) | null;
   close: () => void;
 };
 
@@ -52,8 +55,9 @@ export function conversationSocket({ url, token, open }: Connection): OpenConver
         const message = parsed(data);
         if (message !== null) listener.onMessage(message);
       };
-      opened.onclose = () => {
-        if (closed) return;
+      opened.onclose = (event) => {
+        // Gateway spojení odmítla, opakování nepomůže. Další pokus až s návratem do aplikace.
+        if (closed || event?.code === REFUSED_CODE) return;
         timer = setTimeout(connect, wait);
         wait = Math.min(wait * 2, LONGEST_RETRY_MS);
       };

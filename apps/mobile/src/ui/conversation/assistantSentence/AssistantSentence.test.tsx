@@ -86,7 +86,6 @@ it('zalomení řádku v textu zůstává a čtečka slyší celou větu najednou
 
   expect(textsOf(screen)).toEqual(['Zítra:', '13:00', 'obhlídka']);
   expect(screen.queryAll((node) => node.props.accessibilityLabel === 'Bára: Zítra:\n\n13:00 obhlídka')).toHaveLength(1);
-  expect(screen.queryAll((node) => node.props.style?.flexWrap === 'wrap')).toHaveLength(3);
 });
 
 it('hlásí konec až po doběhnutí hotového textu, rozepsaný text konec nemá', async () => {
@@ -143,4 +142,22 @@ it('doběhnutá věta se po ztrátě `spoken` nepřeskládá a nespustí se znov
 
   expect(textsOf(screen)).toEqual(['Dnes', 'volno']);
   expect(started()).toBe(2);
+});
+
+it('když se text změní jinak než doplněním, nová slova přijdou znovu v tempu a konec se ohlásí', async () => {
+  const onDone = vi.fn();
+  const screen = await open(say('Podívám se.', true, onDone));
+  await pass(firstAfter);
+  await pass(step + afterSentence);
+  expect(looks(screen)).toHaveLength(2);
+  await pass(step + afterSentence + tail);
+  expect(onDone).toHaveBeenCalledTimes(1);
+
+  await rerenderNative(say('Podívám ještě', true, onDone));
+  expect(textsOf(screen)).toEqual(['Podívám', 'ještě']);
+  expect(looks(screen)[1]).toBe(0);
+
+  await pass(step);
+  await pass(step + tail);
+  expect(onDone).toHaveBeenCalledTimes(2);
 });

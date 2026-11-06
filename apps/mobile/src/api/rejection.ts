@@ -16,6 +16,10 @@ export type Rejection = {
  */
 export const SERVER_FAILURE_MESSAGE = 'Něco se pokazilo na naší straně. Zkus to znovu.';
 
+export function isRejection(value: unknown): value is Rejection {
+  return typeof value === 'object' && value !== null && 'message' in value && 'code' in value;
+}
+
 /**
  * Přečte odmítnutí z chybové odpovědi generovaného klienta (`components['schemas']['Rejection']`).
  * Jediné místo, kde se chyba serveru mění na text pro člověka. Mimo kontrakt může přijít cokoli

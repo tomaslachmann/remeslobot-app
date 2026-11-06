@@ -1,5 +1,5 @@
-import { useEffect, useMemo, useState } from 'react';
-import { Animated, Easing, StyleSheet, Text, View } from 'react-native';
+import { memo, useEffect, useMemo, useState } from 'react';
+import { Animated, Easing, StyleSheet, Text, useWindowDimensions, View } from 'react-native';
 import { useReduceMotionAnswer } from '../../../motion/useReduceMotion';
 import { colors, motion, sentenceSizes, typography } from '../../../theme';
 import { useWordReveal, wordLines } from './wordReveal';
@@ -13,7 +13,7 @@ type WordProps = { word: string; shown: boolean; still: boolean };
  * Slovo se jednou vynoří zespodu a dosedne přesně na místo. Hýbe se jen obal v nativním vlákně,
  * text se nepřekresluje, takže po dosednutí nic nevibruje. Rozmazání z návrhu se nekreslí.
  */
-function Word({ word, shown, still }: WordProps) {
+const Word = memo(function Word({ word, shown, still }: WordProps) {
   const [arrival] = useState(() => new Animated.Value(0));
 
   useEffect(() => {
@@ -41,7 +41,7 @@ function Word({ word, shown, still }: WordProps) {
       <Text style={styles.word}>{word}</Text>
     </Animated.View>
   );
-}
+});
 
 type Props = { text: string; complete: boolean; onDone?: () => void };
 
@@ -51,23 +51,24 @@ type Props = { text: string; complete: boolean; onDone?: () => void };
  */
 export function SpokenWords({ text, complete, onDone }: Props) {
   const reduceMotion = useReduceMotionAnswer();
+  const { fontScale } = useWindowDimensions();
   const lines = useMemo(() => wordLines(text, complete), [text, complete]);
   const words = useMemo(() => lines.flat(), [lines]);
   const visible = useWordReveal(words, complete, reduceMotion, onDone);
   let index = 0;
 
   return lines.map((line, lineIndex) => (
-    <View key={lineIndex} style={styles.line}>
+    <View key={lineIndex} style={[styles.line, { columnGap: sentenceSizes.wordGap * fontScale }]}>
       {line.map((word) => {
         const position = index++;
 
-        return <Word key={position} word={word} shown={position < visible} still={reduceMotion === true} />;
+        return <Word key={`${position}:${word}`} word={word} shown={position < visible} still={reduceMotion === true} />;
       })}
     </View>
   ));
 }
 
 const styles = StyleSheet.create({
-  line: { flexDirection: 'row', flexWrap: 'wrap', columnGap: sentenceSizes.wordGap, minHeight: typography.sentence.lineHeight },
+  line: { flexDirection: 'row', flexWrap: 'wrap', minHeight: typography.sentence.lineHeight },
   word: { ...typography.sentence, color: colors.text.ink },
 });

@@ -44,18 +44,26 @@ beforeEach(function () {
     app(EventConsumers::class)->run();
 });
 
-/** @param array<string, mixed> $options */
-function simulate(Company $company, string $from, string $channel = 'sms', string $text = 'Dobrý den, kape mi baterie.', array $options = []): int
+/**
+ * Zpráva zákazníka z příkazu; vrátí kód a výstup. `Artisan::output()` výstup vyprázdní, čte se jednou.
+ *
+ * @return array{int, string}
+ */
+function simulate(Company $company, string $from, string $channel = 'sms', string $text = 'Dobrý den, kape mi baterie.'): array
 {
-    return Artisan::call('dev:customer-message', ['text' => $text, '--company' => $company->id, '--from' => $from, '--channel' => $channel, ...$options]);
+    $code = Artisan::call('dev:customer-message', ['text' => $text, '--company' => $company->id, '--from' => $from, '--channel' => $channel]);
+
+    return [$code, Artisan::output()];
 }
 
 /** @param array<string, mixed> $options */
 function outboundFeed(Company $company, array $options = []): string
 {
-    expect(Artisan::call('dev:customer-messages', ['--company' => $company->id, ...$options]))->toBe(0, Artisan::output());
+    $code = Artisan::call('dev:customer-messages', ['--company' => $company->id, ...$options]);
+    $output = Artisan::output();
+    expect($code)->toBe(0, $output);
 
-    return Artisan::output();
+    return $output;
 }
 
 /**
@@ -93,7 +101,8 @@ it('zpráva z příkazu je v místnosti nového člověka se správným kanálem
     FakeModel::swap([Reply::withText('Předám to.')]);
     $people = People::count($this->company);
 
-    expect(simulate($this->company, '+420 731 000 222'))->toBe(0, Artisan::output());
+    [$code, $output] = simulate($this->company, '+420 731 000 222');
+    expect($code)->toBe(0, $output);
 
     [$message] = simulatedInbound($this->company);
     $identifier = CompanyContext::run($this->company->id, fn () => PersonIdentifier::query()->where('person_id', $message->author_person_id)->sole());
@@ -101,7 +110,7 @@ it('zpráva z příkazu je v místnosti nového člověka se správným kanálem
         ->and(People::count($this->company))->toBe($people + 1)
         ->and(Rooms::room($this->company, $message->room_id)->person_id)->toBe($message->author_person_id)
         ->and([$identifier->type, $identifier->value_normalized])->toBe(['phone', '+420731000222'])
-        ->and(Artisan::output())->toContain("je v místnosti {$message->room_id}");
+        ->and($output)->toContain("je v místnosti {$message->room_id}");
 
     app(EventConsumers::class)->run();
     Queue::assertPushed(RunAssistantTurn::class, fn (RunAssistantTurn $job) => [$job->companyId, $job->subjectId, $job->mode]
@@ -141,8 +150,8 @@ it('výloha odesílatele neoznačuje: zprávy z jednoho --from drží jedna rela
 it('neznámý kanál odmítne Inbox a nic se nezapíše', function () {
     $before = simulatorWrites();
 
-    expect(simulate($this->company, '+420731000222', 'fax'))->toBe(1)
-        ->and(Artisan::output())->toContain('Inbox zprávu nepřijal: Neznámý kanál fax.')
+    [$code, $output] = simulate($this->company, '+420731000222', 'fax');
+    expect($code)->toBe(1)->and($output)->toContain('Inbox zprávu nepřijal: Neznámý kanál fax.')
         ->and(simulatorWrites())->toBe($before);
 });
 

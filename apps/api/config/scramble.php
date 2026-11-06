@@ -5,6 +5,7 @@ use App\Http\OpenApi\IdempotencyKeyHeader;
 use App\Http\OpenApi\Json\JsonObjectToSchema;
 use App\Http\OpenApi\MiddlewareResponses;
 use App\Http\OpenApi\Names\RegistryNamesToSchema;
+use App\Http\OpenApi\Proposals\OpenProposalToSchema;
 use App\Http\OpenApi\RejectionResponses;
 use App\Http\OpenApi\Rejections\ValidationErrorResponse;
 use App\Http\OpenApi\Security\BearerTokenSecurity;
@@ -166,7 +167,7 @@ return [
         RestrictedDocsAccess::class,
     ],
 
-    'extensions' => [MiddlewareResponses::class, RejectionResponses::class, ValidationErrorResponse::class, RegistryNamesToSchema::class, JsonObjectToSchema::class, ConversationBlockToSchema::class, IdempotencyKeyHeader::class],
+    'extensions' => [MiddlewareResponses::class, RejectionResponses::class, ValidationErrorResponse::class, RegistryNamesToSchema::class, JsonObjectToSchema::class, ConversationBlockToSchema::class, OpenProposalToSchema::class, IdempotencyKeyHeader::class],
 
     /*
      * Automatically document API security (OpenAPI `security` / `securitySchemes`) based on route

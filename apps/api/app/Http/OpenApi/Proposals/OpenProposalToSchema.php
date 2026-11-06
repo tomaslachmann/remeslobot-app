@@ -1,0 +1,149 @@
+<?php
+
+namespace App\Http\OpenApi\Proposals;
+
+use App\Domain\Proposals\ProposalStatus;
+use App\Domain\Proposals\Types\Approval\ApprovalType;
+use App\Domain\Proposals\Types\Notice\NoticeType;
+use App\Domain\Proposals\Types\Question\QuestionType;
+use App\Http\OpenApi\Json\JsonObject;
+use App\Http\OpenApi\Json\RawSchema;
+use App\Http\Resources\Proposals\OpenProposalResource;
+use Dedoc\Scramble\Extensions\TypeToSchemaExtension;
+use Dedoc\Scramble\Support\Generator\Reference;
+use Dedoc\Scramble\Support\Generator\Schema;
+use Dedoc\Scramble\Support\Type\ObjectType;
+use Dedoc\Scramble\Support\Type\Type;
+use Illuminate\Support\Str;
+
+/** Tvary uložených návrhů pro výpis v aplikaci. */
+final class OpenProposalToSchema extends TypeToSchemaExtension
+{
+    private const string NAME = 'OpenProposal';
+
+    public function shouldHandle(Type $type): bool
+    {
+        return $type instanceof ObjectType && $type->name === OpenProposalResource::class;
+    }
+
+    public function toSchema(Type $type): Reference
+    {
+        $reference = new Reference('schemas', self::NAME, $this->components);
+        if ($this->components->hasSchema(self::NAME)) {
+            return $reference;
+        }
+
+        /** @var array<string, mixed> $jsonObject odkaz na schéma registrované JsonObjectToSchema */
+        $jsonObject = $this->openApiTransformer->transform(new ObjectType(JsonObject::class))->toArray();
+        $mapping = [];
+        foreach (self::payloads($jsonObject) as $kind => $payload) {
+            $name = 'Open'.Str::studly($kind).'Proposal';
+            $this->add($name, self::object([
+                'id' => ['type' => 'string', 'format' => 'uuid'],
+                'type' => self::names($kind),
+                'status' => self::names(...array_column(ProposalStatus::open(), 'value')),
+                'payload' => $payload,
+                'answer_options' => self::listOf($jsonObject),
+                'free_text_field' => ['type' => ['string', 'null']],
+                'requires_signature' => ['type' => 'boolean'],
+                'created_at' => ['type' => 'string'],
+                'room_id' => ['type' => ['string', 'null'], 'format' => 'uuid'],
+            ]));
+            $mapping[$kind] = "#/components/schemas/{$name}";
+        }
+        $this->add(self::NAME, [
+            'oneOf' => array_map(fn (string $ref) => ['$ref' => $ref], array_values($mapping)),
+            'discriminator' => ['propertyName' => 'type', 'mapping' => $mapping],
+        ]);
+
+        return $reference;
+    }
+
+    /** @param array<string, mixed> $jsonObject
+     * @return array<string, array<string, mixed>>
+     */
+    private static function payloads(array $jsonObject): array
+    {
+        $text = ['type' => 'string'];
+        // Eloquent čte prázdný vstup příkazu jako pole; API jej serializuje jako [].
+        $command = self::object([
+            'type' => $text,
+            'input' => ['anyOf' => [$jsonObject, ['type' => 'array', 'const' => []]]],
+        ]);
+
+        return [
+            NoticeType::NAME => self::object(['text' => $text]),
+            QuestionType::NAME => ['oneOf' => self::questions()],
+            ApprovalType::NAME => self::object(['command' => $command], ['text' => $text]),
+        ];
+    }
+
+    /** @return list<array<string, mixed>> */
+    private static function questions(): array
+    {
+        $text = ['type' => 'string'];
+        $id = ['type' => 'string', 'format' => 'uuid'];
+        $count = ['type' => 'integer', 'minimum' => 0];
+        $appointment = ['appointment_id' => $id, 'version' => $count];
+        $alternatives = self::listOf(self::object([
+            'starts_at' => ['type' => 'string', 'format' => 'date-time'],
+            'ends_at' => ['type' => 'string', 'format' => 'date-time'],
+        ]));
+        $pendingTools = self::listOf(self::object(['reply_seq' => $count, 'tool_index' => $count, 'tool_name' => $text]));
+
+        return [
+            self::object(['kind' => self::names('text'), 'text' => $text], ['options' => self::listOf($text)]),
+            self::object(['kind' => self::names('customer_note'), 'text' => $text]),
+            self::object(['kind' => self::names('weekend_reminders')]),
+            self::object(['kind' => self::names('initiated_limit'), 'local_date' => ['type' => 'string', 'format' => 'date'], 'limit' => $count]),
+            self::object([
+                'kind' => self::names('handoff'),
+                'reason' => $text,
+                'after_input_id' => ['type' => ['string', 'null'], 'format' => 'uuid'],
+                'last_input_id' => $id,
+                'pending_tools' => $pendingTools,
+                'customer_notified' => ['type' => 'boolean'],
+            ]),
+            self::object(['kind' => self::names('appointment_request', 'appointment_unconfirmed'), ...$appointment]),
+            self::object([
+                'kind' => self::names('appointment_collision', 'appointment_offer_collision'),
+                ...$appointment,
+                'kept_appointment_id' => $id,
+                'kept_version' => $count,
+                'alternatives' => $alternatives,
+            ]),
+        ];
+    }
+
+    /**
+     * @param  array<string, mixed>  $required
+     * @param  array<string, mixed>  $optional
+     * @return array<string, mixed>
+     */
+    private static function object(array $required, array $optional = []): array
+    {
+        return ['type' => 'object', 'properties' => [...$required, ...$optional], 'required' => array_keys($required), 'additionalProperties' => false];
+    }
+
+    /** @param array<string, mixed> $items
+     * @return array{type: 'array', items: array<string, mixed>}
+     */
+    private static function listOf(array $items): array
+    {
+        return ['type' => 'array', 'items' => $items];
+    }
+
+    /** @return array{type: 'string', enum: list<string>} */
+    private static function names(string ...$names): array
+    {
+        return ['type' => 'string', 'enum' => array_values($names)];
+    }
+
+    /** @param array<string, mixed> $data */
+    private function add(string $name, array $data): void
+    {
+        /** @var Schema $schema */
+        $schema = Schema::fromType(new RawSchema(json_encode($data, JSON_THROW_ON_ERROR)));
+        $this->components->addSchema($name, $schema);
+    }
+}

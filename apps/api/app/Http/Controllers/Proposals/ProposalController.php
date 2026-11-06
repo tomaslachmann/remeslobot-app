@@ -9,9 +9,11 @@ use App\Http\Controllers\Controller;
 use App\Http\Middleware\RequireIdempotencyKey;
 use App\Http\Requests\Proposals\AnswerRequest;
 use App\Http\Resources\Proposals\AnsweredProposalResource;
+use App\Http\Resources\Proposals\CancelledProposalResource;
 use App\Http\Resources\Proposals\OpenProposalsResource;
 use App\Http\Responses\ActionFailure;
 use App\Support\Tenancy\UserContext;
+use Illuminate\Http\Request;
 
 /**
  * Návrhy parťáka pro řemeslníka ve firmě (#170): výpis těch, které čekají na rozhodnutí,
@@ -55,5 +57,27 @@ final class ProposalController extends Controller
         }
 
         return new AnsweredProposalResource($result);
+    }
+
+    /**
+     * Potvrzení nabídnutého zrušení návrhu.
+     *
+     * Návrh musí být ve stavu `cancel_offered`. Jiný otevřený stav vrátí
+     * `withdraw_not_allowed`, rozhodnutý návrh vrátí `already_decided`.
+     *
+     * @throws Rejection
+     */
+    public function confirmCancel(Request $request, Proposals $proposals, string $company, string $proposal): CancelledProposalResource
+    {
+        $result = $proposals->confirmCancel(
+            Actor::tradesman(strtolower($company), UserContext::active()),
+            strtolower($proposal),
+            RequireIdempotencyKey::key($request),
+        );
+        if (! $result->ok()) {
+            throw ActionFailure::rejection($result);
+        }
+
+        return new CancelledProposalResource($result);
     }
 }

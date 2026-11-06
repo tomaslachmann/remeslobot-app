@@ -1,6 +1,7 @@
 <?php
 
 use App\Domain\Actions\IdempotencyKeyConflict;
+use App\Domain\Proposals\Actions\ConfirmCancel;
 use App\Domain\Proposals\ProposalStatus;
 use App\Support\Tenancy\CompanyContext;
 use Illuminate\Support\Facades\DB;
@@ -23,7 +24,10 @@ use Tests\Support\Proposals;
 
 const ANSWER_PATH = '/companies/{company}/proposals/{proposal}/answer';
 
+const CONFIRM_CANCEL_PATH = '/companies/{company}/proposals/{proposal}/confirm-cancel';
+
 beforeEach(function () {
+    $this->travelTo('2026-11-09 08:15:00');
     Proposals::registerTestModules();
     ['token' => $this->token, 'company' => $this->company, 'user' => $user] = CompanyDetailsApi::owner($this);
     $this->userId = $user->id;
@@ -62,13 +66,13 @@ it('řemeslník vidí čekající návrhy své firmy s obsahem, odpověďmi a č
 
     $list->assertOk()->assertExactJson(['proposals' => [
         [
-            'id' => $question, 'type' => 'question', 'status' => 'pending',
+            'id' => $question, 'type' => 'question', 'status' => 'pending', 'room_id' => $this->room,
             'payload' => ['kind' => 'text', 'text' => 'Kdy můžeš k Novákům?', 'options' => ['zítra', 'v pátek']],
             'answer_options' => [['option' => 'zítra'], ['option' => 'v pátek']], 'free_text_field' => 'text',
             'requires_signature' => false, 'created_at' => '2026-11-09T08:15:00Z',
         ],
         [
-            'id' => $approval, 'type' => 'approval', 'status' => 'pending',
+            'id' => $approval, 'type' => 'approval', 'status' => 'pending', 'room_id' => $this->room,
             'payload' => ['text' => 'Poslat Novákovi odpověď?', 'command' => ['type' => 'test_command', 'input' => []]],
             'answer_options' => [['decision' => 'approve'], ['decision' => 'decline']], 'free_text_field' => null,
             'requires_signature' => false, 'created_at' => '2026-11-09T08:20:00Z',
@@ -231,9 +235,116 @@ it('kolize klíče, který odvodil server, mimo middleware idempotent zůstává
         && ($args[1]['exception'] ?? null) instanceof IdempotencyKeyConflict)->once();
 });
 
-it('kontrakt nabízí ve výpisu právě stavy otevřených návrhů', function () {
+it('kontrakt rozlišuje návrhy podle typu a uvádí právě otevřené stavy', function () {
     $document = json_decode(Contracts::read('openapi.json'), true);
+    $schemas = $document['components']['schemas'];
+    $types = $schemas['OpenProposal']['discriminator']['mapping'];
 
-    expect($document['components']['schemas']['OpenProposalResource']['properties']['status']['enum'])
-        ->toBe(array_map(fn (ProposalStatus $status) => $status->value, ProposalStatus::open()));
+    expect(array_keys($types))->toEqualCanonicalizing(['notice', 'question', 'approval']);
+    foreach ($types as $type => $ref) {
+        $schema = $schemas[basename($ref)];
+        expect($schema['properties']['status']['enum'])->toBe(array_column(ProposalStatus::open(), 'value'))
+            ->and($schema['properties']['type']['enum'])->toBe([$type]);
+    }
 });
+
+function confirmProposalCancel(mixed $test, string $proposal, ?string $key): TestResponse
+{
+    return $test->withToken($test->token)->postJson(
+        "/api/companies/{$test->company}/proposals/{$proposal}/confirm-cancel",
+        [],
+        $key === null ? [] : IdempotencyKey::header($key),
+    );
+}
+
+it('potvrdí zrušení nabídnutého návrhu a se stejným klíčem vrátí původní výsledek', function () {
+    $company = Companies::find($this->company);
+    $id = Proposals::approval($company, $this->room);
+    $this->travel(25)->hours();
+    Proposals::followUp();
+    $offered = Proposals::load($company, $id);
+    expect($offered->status)->toBe(ProposalStatus::CancelOffered);
+
+    $missingKey = confirmProposalCancel($this, $id, null)->assertUnprocessable()->assertJsonStructure(['errors' => ['Idempotency-Key']]);
+    ApiContract::matches($missingKey, 'POST', CONFIRM_CANCEL_PATH);
+    expect(Proposals::load($company, $id)->status)->toBe(ProposalStatus::CancelOffered);
+
+    $key = (string) Str::uuid7();
+    $first = confirmProposalCancel($this, $id, $key)->assertOk()->assertExactJson(['proposal_id' => $id, 'status' => 'withdrawn']);
+    ApiContract::matches($first, 'POST', CONFIRM_CANCEL_PATH);
+    confirmProposalCancel($this, $id, $key)->assertOk()->assertExactJson($first->json());
+
+    $withdrawn = Proposals::load($company, $id);
+    expect($withdrawn->status)->toBe(ProposalStatus::Withdrawn)
+        ->and($withdrawn->version)->toBe($offered->version + 1)
+        ->and(People::events($company, 'proposal.withdrawn'))->toHaveCount(1);
+    $invocations = CompanyContext::run($this->company, fn () => DB::table('action_invocations')
+        ->where('command_type', ConfirmCancel::class)->where('outcome', 'ok')->count());
+    expect($invocations)->toBe(1);
+
+    $late = confirmProposalCancel($this, $id, (string) Str::uuid7())->assertUnprocessable()->assertJsonPath('code', 'already_decided');
+    ApiContract::matches($late, 'POST', CONFIRM_CANCEL_PATH);
+});
+
+it('odmítne zrušení čekajícího návrhu bez změny jeho stavu', function () {
+    $company = Companies::find($this->company);
+    $id = Proposals::approval($company, $this->room);
+    $before = Proposals::load($company, $id);
+
+    $pending = confirmProposalCancel($this, $id, (string) Str::uuid7())->assertUnprocessable()->assertJsonPath('code', 'withdraw_not_allowed');
+
+    ApiContract::matches($pending, 'POST', CONFIRM_CANCEL_PATH);
+    expect(Proposals::load($company, $id)->getAttributes())->toBe($before->getAttributes());
+});
+
+it('potvrzení zrušení cizího návrhu vrátí 404 a návrh zůstane otevřený', function () {
+    ['company' => $foreign] = CompanyDetailsApi::owner($this);
+    $company = Companies::find($foreign);
+    $id = Proposals::approval($company, Proposals::room($company));
+    $this->travel(25)->hours();
+    Proposals::followUp();
+
+    $response = confirmProposalCancel($this, $id, (string) Str::uuid7())->assertNotFound();
+
+    ApiContract::matches($response, 'POST', CONFIRM_CANCEL_PATH);
+    expect(Proposals::load($company, $id)->status)->toBe(ProposalStatus::CancelOffered);
+});
+
+it('vrací uložený payload ve tvaru pro daný druh a room_id jen pro místnost', function (string $type, array $payload, string $subject) {
+    $company = Companies::find($this->company);
+    $subjectId = $subject === 'room' ? $this->room : $this->userId;
+    $id = Proposals::id(Proposals::raise($company, $type, $payload, $subjectId, subjectType: $subject));
+
+    $list = $this->withToken($this->token)->getJson("/api/companies/{$this->company}/proposals")->assertOk();
+
+    $list->assertJsonPath('proposals.0.id', $id)->assertJsonPath('proposals.0.type', $type)
+        ->assertJsonPath('proposals.0.room_id', $subject === 'room' ? $subjectId : null);
+    expect($list->json('proposals.0.payload'))->toEqual($payload);
+    ApiContract::matches($list, 'GET', '/companies/{company}/proposals');
+})->with([
+    'notice bez místnosti' => ['notice', ['text' => 'Hotovo.'], 'conversation'],
+    'approval bez textu' => ['approval', ['command' => ['type' => 'test_command', 'input' => ['fail' => true]]], 'room'],
+    'question text bez možností' => ['question', ['kind' => 'text', 'text' => 'Kdy můžeš?'], 'room'],
+    'customer_note' => ['question', ['kind' => 'customer_note', 'text' => 'Poznámka.'], 'room'],
+    'weekend_reminders' => ['question', ['kind' => 'weekend_reminders'], 'room'],
+    'initiated_limit' => ['question', ['kind' => 'initiated_limit', 'local_date' => '2026-11-09', 'limit' => 3], 'room'],
+    'handoff' => ['question', [
+        'kind' => 'handoff', 'reason' => 'not_started', 'after_input_id' => null, 'last_input_id' => '00000000-0000-4000-8000-000000000001',
+        'pending_tools' => [['reply_seq' => 1, 'tool_index' => 0, 'tool_name' => 'day_schedule']], 'customer_notified' => false,
+    ], 'conversation'],
+    'appointment_request' => ['question', [
+        'kind' => 'appointment_request', 'appointment_id' => '00000000-0000-4000-8000-000000000001', 'version' => 1,
+    ], 'room'],
+    'appointment_unconfirmed' => ['question', [
+        'kind' => 'appointment_unconfirmed', 'appointment_id' => '00000000-0000-4000-8000-000000000001', 'version' => 1,
+    ], 'room'],
+    'appointment_collision' => ['question', [
+        'kind' => 'appointment_collision', 'appointment_id' => '00000000-0000-4000-8000-000000000001', 'version' => 1,
+        'kept_appointment_id' => '00000000-0000-4000-8000-000000000002', 'kept_version' => 2,
+        'alternatives' => [['starts_at' => '2026-11-09T10:00:00+01:00', 'ends_at' => '2026-11-09T11:00:00+01:00']],
+    ], 'room'],
+    'appointment_offer_collision' => ['question', [
+        'kind' => 'appointment_offer_collision', 'appointment_id' => '00000000-0000-4000-8000-000000000001', 'version' => 1,
+        'kept_appointment_id' => '00000000-0000-4000-8000-000000000002', 'kept_version' => 2, 'alternatives' => [],
+    ], 'room'],
+]);

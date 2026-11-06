@@ -30,6 +30,8 @@ final readonly class ToolCalls
 
     public const string ONE_PER_REPLY = 'Na jednu odpověď smíš volat jen jeden nástroj. Další zavolej v příští odpovědi.';
 
+    private const string UNSAFE_INPUT = 'Vstup nástroje obsahuje nepovolený nulový znak (NUL). Oprav ho a zavolej nástroj znovu.';
+
     public function __construct(
         private ToolGate $gate,
         private GateDecisions $decisions,
@@ -55,7 +57,7 @@ final readonly class ToolCalls
 
     private function decide(AssistantTurn $turn, TurnMode $mode, int $replySeq, int $index, ToolCall $call, int $budget): GateVerdict
     {
-        $refusal = $this->refusal($mode, $index, $budget);
+        $refusal = $this->refusal($mode, $index, $budget) ?? ($call->inputRejected ? self::UNSAFE_INPUT : null);
         $verdict = $refusal === null ? $this->gate->decide($call, $turn) : $this->gate->refuse($call, $refusal);
         $this->journal->recordVerdict($turn, $replySeq, $index, $call, $verdict);
 

@@ -148,9 +148,7 @@ final class ReplyAssembler
                     continue;
                 }
 
-                // Vstup v kanonickém zápisu (bez mezer), aby prošel kodekem tam a zpět beze změny.
-                // Vstup, který není JSON objekt, odmítne `JsonObject`; volající dostane ModelFailed.
-                $content[] = new ToolCall($block['id'], $block['name'], JsonObject::encode(JsonObject::decode(trim($input) === '' ? '{}' : $input, 'Vstup nástroje')));
+                $content[] = new ToolCall($block['id'], $block['name'], trim($input) === '' ? '{}' : $input);
             }
         }
 

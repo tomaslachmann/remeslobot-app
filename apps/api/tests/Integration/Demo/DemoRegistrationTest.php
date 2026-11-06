@@ -4,20 +4,12 @@ use App\Domain\Actions\Action;
 use App\Domain\Actions\ActionsServiceProvider;
 use App\Domain\Actions\Actor;
 use App\Domain\Actions\HardLimit;
-use App\Domain\Ai\FakeModel;
-use App\Domain\Ai\Reply;
 use App\Domain\Appointments\Actions\ConfirmAppointment;
-use App\Domain\Assistant\AssistantMode;
-use App\Domain\Assistant\AssistantTurns;
 use App\Domain\Assistant\Context\TurnContext;
-use App\Domain\Assistant\Subjects\Conversation\ConversationTurnSubject;
-use App\Domain\Assistant\Tools\DaySchedule\DayScheduleTool;
 use App\Domain\Company\Actions\RenameCompany;
 use App\Domain\Company\Company;
 use App\Domain\Demo\DemoGuard;
 use App\Domain\PriceList\Actions\AddPriceListItem;
-use App\Domain\PriceList\PriceListItem;
-use App\Domain\PriceList\PriceListItemState;
 use App\Domain\Users\AccessTokens;
 use App\Domain\Users\Actions\RenameUser;
 use App\Domain\Users\Methods\Phone\PhoneNumbers;
@@ -28,8 +20,8 @@ use App\Support\Tenancy\UserContext;
 use Carbon\CarbonImmutable;
 use Illuminate\Support\Facades\Config;
 use Illuminate\Support\Facades\DB;
-use Illuminate\Support\Str;
 use Tests\Support\CleanDatabase;
+use Tests\Support\Demo\DemoCompany;
 use Tests\Support\Users\SignIns;
 
 uses(CleanDatabase::class);
@@ -63,39 +55,18 @@ function demoUserName(string $user): ?string
     return UserContext::run($user, fn () => User::query()->whereKey($user)->value('name'));
 }
 
-function demoCompanyRecords(string $company): array
-{
-    return CompanyContext::run($company, fn () => [
-        'people' => DB::table('persons')->count(),
-        'jobs' => DB::table('jobs')->count(),
-        'appointments' => DB::table('appointments')->count(),
-        'prices' => PriceListItem::query()->where('state', PriceListItemState::Confirmed)->count(),
-        'invocations' => DB::table('action_invocations')->count(),
-        'events' => DB::table('domain_events')->count(),
-    ]);
-}
-
 it('místní registrace založí Josefa Nováka s podlahářskou firmou a rozhovor vidí ukázkové termíny', function () {
     demoGuardSetTo('local');
     $account = demoRegistered($this, $this->phone);
     app()->instance('env', 'testing');
 
     expect(demoUserName($account['user']))->toBe('Josef Novák')
-        ->and(demoCompanyRecords($account['company']))->toMatchArray(['people' => 2, 'jobs' => 2, 'appointments' => 3, 'prices' => 3]);
+        ->and(DemoCompany::records($account['company']))->toMatchArray(['people' => 2, 'jobs' => 2, 'appointments' => 3, 'prices' => 3]);
     $this->withToken($account['token'])->getJson('/api/companies/'.$account['company'])->assertOk()->assertJsonPath('name', 'Podlahy Josef Novák');
     $brief = CompanyContext::run($account['company'], fn () => app(TurnContext::class)->companyBrief(Company::current()));
     expect($brief)->toContain('Firma: Podlahy Josef Novák');
 
-    FakeModel::swap([
-        Reply::withToolCall(DayScheduleTool::NAME, ['date' => '2026-11-09']),
-        Reply::withText('Dnes máš zaměření u Novákové.'),
-    ]);
-    $conversation = "/api/companies/{$account['company']}/conversation";
-    $this->withToken($account['token'])->putJson($conversation.'/messages/'.Str::uuid7(), ['text' => 'Co mám dnes?'])->assertOk();
-    app(AssistantTurns::class)->run($account['company'], ConversationTurnSubject::NAME, $account['user'], AssistantMode::Tradesman);
-
-    $day = $this->withToken($account['token'])->getJson($conversation.'/day')->assertOk();
-    $block = collect($day->json('entries'))->firstWhere('kind', 'block')['block'];
+    $block = DemoCompany::askAboutDay($this, $account['company'], $account['user'], $account['token'], '2026-11-09');
     expect($block['slots']['appointments'])->toHaveCount(1)
         ->and($block['slots']['appointments'][0])->toMatchArray(['start' => '2026-11-09T10:00:00+01:00', 'customer' => 'Jana Nováková', 'job' => 'Pokládka vinylu']);
 });
@@ -112,7 +83,7 @@ it('skutečná registrace mimo pojistku zůstane se zástupným názvem a bez uk
     $company = (string) $this->withToken($token)->getJson('/api/me')->assertOk()->json('companies.0.id');
     $this->withToken($token)->getJson("/api/companies/{$company}")->assertOk()->assertJsonPath('name', 'Moje firma');
     expect(demoUserName($user))->toBeNull()
-        ->and(demoCompanyRecords($company))->toMatchArray(['people' => 0, 'jobs' => 0, 'appointments' => 0, 'prices' => 0]);
+        ->and(DemoCompany::records($company))->toMatchArray(['people' => 0, 'jobs' => 0, 'appointments' => 0, 'prices' => 0]);
 })->with([
     'produkce s falešnou SMS' => ['production', 'fake'],
     'test s falešnou SMS' => ['testing', 'fake'],
@@ -123,12 +94,12 @@ it('skutečná registrace mimo pojistku zůstane se zástupným názvem a bez uk
 it('druhé přihlášení ukázková data nezdvojí ani další den', function () {
     demoGuardSetTo('local');
     $account = demoRegistered($this, $this->phone);
-    $first = demoCompanyRecords($account['company']);
+    $first = DemoCompany::records($account['company']);
 
     $this->travelTo(CarbonImmutable::parse('2026-11-10 08:15', 'UTC'));
     SignIns::phone($this, $this->phone, [])->assertOk();
 
-    expect(demoCompanyRecords($account['company']))->toBe($first);
+    expect(DemoCompany::records($account['company']))->toBe($first);
 });
 
 it('selhání ukázky shodí celou registraci a nenechá účet napůl', function (string $failing) {
@@ -158,7 +129,7 @@ it('selhání ukázky shodí celou registraci a nenechá účet napůl', functio
     $limit->on = false;
     $token = (string) SignIns::withCode($this, $this->phone, $code, SignIns::CONSENTS)->assertCreated()->json('token');
     $company = (string) $this->withToken($token)->getJson('/api/me')->assertOk()->json('companies.0.id');
-    expect(demoCompanyRecords($company))->toMatchArray(['jobs' => 2, 'appointments' => 3, 'prices' => 3]);
+    expect(DemoCompany::records($company))->toMatchArray(['jobs' => 2, 'appointments' => 3, 'prices' => 3]);
 })->with([
     'pojmenování firmy' => [RenameCompany::class],
     'ceník' => [AddPriceListItem::class],
@@ -171,7 +142,7 @@ it('demo:seed pojmenuje existující účet a opakování už nic nepřejmenuje'
 
     demoGuardSetTo('local');
     $this->artisan('demo:seed', ['--phone' => $this->phone])->expectsOutputToContain('Podlahy Josef Novák')->assertSuccessful();
-    $first = demoCompanyRecords($account['company']);
+    $first = DemoCompany::records($account['company']);
     $version = CompanyContext::run($account['company'], fn () => Company::current()->version);
 
     expect(demoUserName($account['user']))->toBe('Josef Novák')
@@ -179,12 +150,12 @@ it('demo:seed pojmenuje existující účet a opakování už nic nepřejmenuje'
         ->and($first)->toMatchArray(['jobs' => 2, 'appointments' => 3, 'prices' => 3]);
 
     $this->artisan('demo:seed', ['--phone' => $this->phone])->assertSuccessful();
-    expect(demoCompanyRecords($account['company']))->toBe($first)
+    expect(DemoCompany::records($account['company']))->toBe($first)
         ->and(CompanyContext::run($account['company'], fn () => Company::current()->version))->toBe($version);
 
     $this->travelTo(CarbonImmutable::parse('2026-11-10 08:15', 'UTC'));
     $this->artisan('demo:seed', ['--phone' => $this->phone])->assertSuccessful();
-    expect(demoCompanyRecords($account['company'])['appointments'])->toBe(6)
+    expect(DemoCompany::records($account['company'])['appointments'])->toBe(6)
         ->and(CompanyContext::run($account['company'], fn () => Company::current()->version))->toBe($version);
 });
 
@@ -192,11 +163,11 @@ it('demo:seed na místně zaregistrovaném účtu jméno ani název nezapisuje z
     demoGuardSetTo('local');
     $account = demoRegistered($this, $this->phone);
     $version = CompanyContext::run($account['company'], fn () => Company::current()->version);
-    $renames = fn () => DB::connection(Connections::OWNER)->table('action_invocations')->where('command_type', RenameUser::class)->count();
-    $before = $renames();
+    $renames = fn () => DB::connection(Connections::OWNER)->table('user_action_invocations')->where('command_type', RenameUser::class)->count();
+    expect($renames())->toBe(1);
 
     $this->artisan('demo:seed', ['--phone' => $this->phone])->expectsOutputToContain('už ukázkové termíny na dnešek má')->assertSuccessful();
 
-    expect($renames())->toBe($before)
+    expect($renames())->toBe(1)
         ->and(CompanyContext::run($account['company'], fn () => Company::current()->version))->toBe($version);
 });

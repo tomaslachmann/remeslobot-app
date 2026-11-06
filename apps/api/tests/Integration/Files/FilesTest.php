@@ -18,16 +18,16 @@ use Illuminate\Database\Eloquent\ModelNotFoundException;
 use Illuminate\Database\QueryException;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Queue;
-use Tests\Support\CistaDatabaze;
+use Tests\Support\CleanDatabase;
+use Tests\Support\Companies;
 use Tests\Support\Files\FailingObjectStore;
 use Tests\Support\Files\FileFixtures;
 use Tests\Support\Files\MemoryObjectStore;
 use Tests\Support\Files\Retention\UndecidedRetention;
-use Tests\Support\Firmy;
 use Tests\Support\People;
 use Tests\Support\Rooms;
 
-uses(CistaDatabaze::class);
+uses(CleanDatabase::class);
 
 beforeEach(function () {
     FileFixtures::bindRetention();
@@ -39,11 +39,11 @@ it('ukládá jednou, čte jen vlastní firmě a při poslední vazbě smaže obj
     if ($adapter === 'memory') {
         app()->instance(ObjectStore::class, new MemoryObjectStore);
     }
-    [$first, $second] = Firmy::dve();
+    [$first, $second] = Companies::two();
     $files = app(Files::class);
     $actor = Actor::system($first->id);
-    $user = Firmy::user();
-    Firmy::clen($first, $user);
+    $user = Companies::user();
+    Companies::addMember($first, $user);
     $reader = Actor::tradesman($first->id, $user->id);
     $subject = People::create($first, 'První', '+420777123456');
     $one = $files->storeTrusted($actor, FileFixtures::stream(FileFixtures::png()), 'person', $subject, 'communication');
@@ -68,10 +68,10 @@ it('ukládá jednou, čte jen vlastní firmě a při poslední vazbě smaže obj
 
 it('příchozí obsah je v karanténě a zpráva smí mít jen přílohu téže firmy', function () {
     app()->instance(ObjectStore::class, new MemoryObjectStore);
-    [$first, $second] = Firmy::dve();
+    [$first, $second] = Companies::two();
     $files = app(Files::class);
-    $user = Firmy::user();
-    Firmy::clen($first, $user);
+    $user = Companies::user();
+    Companies::addMember($first, $user);
     $reader = Actor::tradesman($first->id, $user->id);
     $message = Rooms::sms($first, '777123456');
     $subject = People::create($first, 'První', '+420777654321');
@@ -91,11 +91,11 @@ it('příchozí obsah je v karanténě a zpráva smí mít jen přílohu téže 
 it('po selhání zápisu nebo výmazu lze operaci bezpečně zopakovat', function () {
     $store = new FailingObjectStore;
     app()->instance(ObjectStore::class, $store);
-    [$company] = Firmy::dve();
+    [$company] = Companies::two();
     $files = app(Files::class);
     $actor = Actor::system($company->id);
-    $user = Firmy::user();
-    Firmy::clen($company, $user);
+    $user = Companies::user();
+    Companies::addMember($company, $user);
     $reader = Actor::tradesman($company->id, $user->id);
     $subject = People::create($company, 'První', '+420777111222');
     $upload = fn () => $files->storeTrusted($actor, FileFixtures::stream(FileFixtures::png('recovery')), 'person', $subject, 'communication');
@@ -118,7 +118,7 @@ it('po selhání zápisu nebo výmazu lze operaci bezpečně zopakovat', functio
 
 it('retenční třídu záznamu nelze po vytvoření přepsat', function () {
     app()->instance(ObjectStore::class, new MemoryObjectStore);
-    [$company] = Firmy::dve();
+    [$company] = Companies::two();
     $files = app(Files::class);
     $person = People::create($company, 'Jana', '+420777123456');
     $file = $files->storeTrusted(Actor::system($company->id), FileFixtures::stream(FileFixtures::png('retained')), 'person', $person, 'communication');
@@ -141,7 +141,7 @@ it('neznámou retenční třídu odmítne a nerozhodnutou nevymaže', function (
     app()->tag([UndecidedRetention::class], FilesServiceProvider::RETENTION_CLASSES);
     app()->forgetInstance(RetentionClasses::class);
     app()->instance(ObjectStore::class, new MemoryObjectStore);
-    [$company] = Firmy::dve();
+    [$company] = Companies::two();
     $person = People::create($company, 'Jana', '+420777123456');
     $actor = Actor::system($company->id);
     $files = app(Files::class);
@@ -163,9 +163,9 @@ it('neznámou retenční třídu odmítne a nerozhodnutou nevymaže', function (
 
 it('zavirovaný soubor zůstane skrytý a výsledek kontroly nelze přepsat', function () {
     app()->instance(ObjectStore::class, new MemoryObjectStore);
-    [$company] = Firmy::dve();
-    $user = Firmy::user();
-    Firmy::clen($company, $user);
+    [$company] = Companies::two();
+    $user = Companies::user();
+    Companies::addMember($company, $user);
     $reader = Actor::tradesman($company->id, $user->id);
     $person = People::create($company, 'Jana', '+420777123456');
     $actor = Actor::system($company->id);
@@ -178,9 +178,9 @@ it('zavirovaný soubor zůstane skrytý a výsledek kontroly nelze přepsat', fu
 
 it('příchozí obsah sdílí čistý verdikt již známého systémového objektu', function () {
     app()->instance(ObjectStore::class, new MemoryObjectStore);
-    [$company] = Firmy::dve();
-    $user = Firmy::user();
-    Firmy::clen($company, $user);
+    [$company] = Companies::two();
+    $user = Companies::user();
+    Companies::addMember($company, $user);
     $actor = Actor::system($company->id);
     $reader = Actor::tradesman($company->id, $user->id);
     $person = People::create($company, 'Jana', '+420777123456');
@@ -199,7 +199,7 @@ it('obnoví úspěšný zápis přerušený před potvrzením právě jednou', f
     $store = new FailingObjectStore;
     $store->failAfterPut = true;
     app()->instance(ObjectStore::class, $store);
-    [$company] = Firmy::dve();
+    [$company] = Companies::two();
     $actor = Actor::system($company->id);
     $person = People::create($company, 'Jana', '+420777123456');
     $files = app(Files::class);
@@ -213,7 +213,7 @@ it('obnoví úspěšný zápis přerušený před potvrzením právě jednou', f
 it('při novém nahrání dokončí přerušený výmaz', function () {
     $store = new FailingObjectStore;
     app()->instance(ObjectStore::class, $store);
-    [$company] = Firmy::dve();
+    [$company] = Companies::two();
     $actor = Actor::system($company->id);
     $person = People::create($company, 'Jana', '+420777123456');
     $files = app(Files::class);
@@ -229,10 +229,10 @@ it('při novém nahrání dokončí přerušený výmaz', function () {
 
 it('výsledek antiviru platí pro všechny vazby obsahu a každá dostane událost', function () {
     app()->instance(ObjectStore::class, new MemoryObjectStore);
-    [$company] = Firmy::dve();
+    [$company] = Companies::two();
     $actor = Actor::system($company->id);
-    $user = Firmy::user();
-    Firmy::clen($company, $user);
+    $user = Companies::user();
+    Companies::addMember($company, $user);
     $reader = Actor::tradesman($company->id, $user->id);
     $person = People::create($company, 'Jana', '+420777123456');
     $other = People::create($company, 'Petr', '+420777123457');
@@ -251,7 +251,7 @@ it('výsledek antiviru platí pro všechny vazby obsahu a každá dostane událo
 
 it('připojený soubor nelze smazat před odebráním přílohy', function () {
     app()->instance(ObjectStore::class, new MemoryObjectStore);
-    [$company] = Firmy::dve();
+    [$company] = Companies::two();
     $actor = Actor::system($company->id);
     $person = People::create($company, 'Jana', '+420777123456');
     $message = Rooms::sms($company, '777123456');
@@ -268,7 +268,7 @@ it('připojený soubor nelze smazat před odebráním přílohy', function () {
 it('příkaz obnovy odloží chybějící soubor a uvolní místo další firmě', function () {
     $store = new FailingObjectStore;
     app()->instance(ObjectStore::class, $store);
-    [$first, $second] = Firmy::dve();
+    [$first, $second] = Companies::two();
     $one = People::create($first, 'Jana', '+420777123456');
     $two = People::create($second, 'Petr', '+420777123457');
     $files = app(Files::class);
@@ -290,10 +290,10 @@ it('příkaz obnovy odloží chybějící soubor a uvolní místo další firmě
 
 it('systémová kopie čekajícího obsahu zůstává skrytá až do kontroly', function () {
     app()->instance(ObjectStore::class, new MemoryObjectStore);
-    [$company] = Firmy::dve();
+    [$company] = Companies::two();
     $actor = Actor::system($company->id);
-    $user = Firmy::user();
-    Firmy::clen($company, $user);
+    $user = Companies::user();
+    Companies::addMember($company, $user);
     $reader = Actor::tradesman($company->id, $user->id);
     $person = People::create($company, 'Jana', '+420777123456');
     $files = app(Files::class);
@@ -306,7 +306,7 @@ it('systémová kopie čekajícího obsahu zůstává skrytá až do kontroly', 
 
 it('každá další příchozí vazba zdědí výsledek a právě jednu událost', function () {
     app()->instance(ObjectStore::class, new MemoryObjectStore);
-    [$company] = Firmy::dve();
+    [$company] = Companies::two();
     $actor = Actor::system($company->id);
     $one = People::create($company, 'Jana', '+420777123456');
     $two = People::create($company, 'Petr', '+420777123457');
@@ -324,7 +324,7 @@ it('každá další příchozí vazba zdědí výsledek a právě jednu událost
 
 it('systémem vytvořený obsah má rovnou čistý stav', function () {
     app()->instance(ObjectStore::class, new MemoryObjectStore);
-    [$company] = Firmy::dve();
+    [$company] = Companies::two();
     $actor = Actor::system($company->id);
     $person = People::create($company, 'Jana', '+420777123456');
     app(Files::class)->storeTrusted($actor, FileFixtures::stream(FileFixtures::png('system')), 'person', $person, 'communication');
@@ -335,7 +335,7 @@ it('po dni uklidí jen neohlášený objekt bez dat a příloh', function () {
     $store = new FailingObjectStore;
     $store->failPut = true;
     app()->instance(ObjectStore::class, $store);
-    [$company] = Firmy::dve();
+    [$company] = Companies::two();
     $actor = Actor::system($company->id);
     $person = People::create($company, 'Jana', '+420777123456');
     $files = app(Files::class);
@@ -349,10 +349,10 @@ it('po dni uklidí jen neohlášený objekt bez dat a příloh', function () {
 
 it('po smazání příchozí vazby lze dokončit kontrolu systémové kopie', function () {
     app()->instance(ObjectStore::class, new MemoryObjectStore);
-    [$company] = Firmy::dve();
+    [$company] = Companies::two();
     $actor = Actor::system($company->id);
-    $user = Firmy::user();
-    Firmy::clen($company, $user);
+    $user = Companies::user();
+    Companies::addMember($company, $user);
     $reader = Actor::tradesman($company->id, $user->id);
     $person = People::create($company, 'Jana', '+420777123456');
     $files = app(Files::class);
@@ -369,7 +369,7 @@ it('po smazání příchozí vazby lze dokončit kontrolu systémové kopie', fu
 it('nový pokus o nahrání a zahájení výmazu vynulují odklad obnovy', function () {
     $store = new FailingObjectStore;
     app()->instance(ObjectStore::class, $store);
-    [$company] = Firmy::dve();
+    [$company] = Companies::two();
     $actor = Actor::system($company->id);
     $person = People::create($company, 'Jana', '+420777123456');
     $files = app(Files::class);

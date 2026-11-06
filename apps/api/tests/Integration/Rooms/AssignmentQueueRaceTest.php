@@ -8,20 +8,20 @@ use App\Support\Database\TransactionLock;
 use App\Support\Tenancy\Connections;
 use Illuminate\Support\Facades\DB;
 use Tests\Support\AppProcess;
-use Tests\Support\CistaDatabaze;
-use Tests\Support\Firmy;
+use Tests\Support\CleanDatabase;
+use Tests\Support\Companies;
 use Tests\Support\Outbound;
 use Tests\Support\People;
 use Tests\Support\Rooms;
 
-uses(CistaDatabaze::class);
+uses(CleanDatabase::class);
 beforeEach(fn () => Outbound::registerTestModules());
 afterEach(fn () => Outbound::resetClock());
 
 /** @return array{Company, string, string, string, string} */
 function queueRaceScene(): array
 {
-    [$company] = Firmy::dve();
+    [$company] = Companies::two();
     Outbound::at('2026-11-03 10:00');
     $person = People::create($company, 'Jana', '+420731000111');
     $target = Rooms::sms($company, '+420731000111', 'Jana');

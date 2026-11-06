@@ -2,8 +2,8 @@
 
 use App\Domain\Dictation\Passes\DictationContext;
 use Illuminate\Support\Str;
-use Tests\Support\Akce\VlozRadek;
-use Tests\Support\Firmy;
+use Tests\Support\Actions\InsertRow;
+use Tests\Support\Companies;
 use Tests\Support\PriceList;
 
 /*
@@ -21,7 +21,7 @@ function dictationContextJson(string $prompt): array
 }
 
 it('kontext nese potvrzené položky s id, jednotkou a cenou a jejich id jsou známá', function () {
-    $a = Firmy::vytvor('Hájek podlahy');
+    $a = Companies::create('Hájek podlahy');
     $confirmed = PriceList::confirmedItem($a, 'Pokládka vinylu', 35000);
     $unconfirmed = PriceList::item($a, 'Nepotvrzená lišta', 12000);
 
@@ -36,7 +36,7 @@ it('kontext nese potvrzené položky s id, jednotkou a cenou a jejich id jsou zn
 });
 
 it('firma v kontextu nevidí ceník jiné firmy', function () {
-    [$a, $b] = Firmy::dve();
+    [$a, $b] = Companies::two();
     $other = PriceList::confirmedItem($b);
 
     [$prompt, $known] = app(DictationContext::class)->of($a->id);
@@ -46,7 +46,7 @@ it('firma v kontextu nevidí ceník jiné firmy', function () {
 });
 
 it('u velké firmy se nic neusekne: celý potvrzený ceník a všichni lidé, naposledy změnění napřed', function () {
-    $a = Firmy::vytvor('Hájek podlahy');
+    $a = Companies::create('Hájek podlahy');
     $items = array_map(fn (int $i) => PriceList::row($a->id, [
         'name' => "Položka {$i}",
         'unit_price' => 100 + $i,
@@ -61,8 +61,8 @@ it('u velké firmy se nic neusekne: celý potvrzený ceník a všichni lidé, na
         'created_at' => now(),
         'updated_at' => now()->addMinutes($i),
     ], range(1, 206));
-    PriceList::run($a, new VlozRadek('price_list_items', $items));
-    PriceList::run($a, new VlozRadek('persons', $people));
+    PriceList::run($a, new InsertRow('price_list_items', $items));
+    PriceList::run($a, new InsertRow('persons', $people));
 
     [$prompt, $known] = app(DictationContext::class)->of($a->id);
     $context = dictationContextJson($prompt);

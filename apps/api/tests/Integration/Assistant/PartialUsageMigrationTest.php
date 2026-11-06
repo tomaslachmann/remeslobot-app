@@ -7,13 +7,13 @@ use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Http;
 use Illuminate\Support\Facades\Schema;
 use Tests\Support\Assistant\Turns;
-use Tests\Support\CistaDatabaze;
+use Tests\Support\CleanDatabase;
+use Tests\Support\Companies;
 use Tests\Support\Database\OwnerMigration;
-use Tests\Support\Firmy;
 use Tests\Support\ModelCallRecords;
 use Tests\Support\Rooms;
 
-uses(CistaDatabaze::class);
+uses(CleanDatabase::class);
 
 const PARTIAL_USAGE_MIGRATION = '2026_11_07_000001_add_model_call_usage_state';
 
@@ -33,7 +33,7 @@ function partialUsageConstraints(Connection $owner): array
 }
 
 it('vrátí migraci nad selhaným pokusem a historické odpovědi po opětovné migraci označí jako úplné', function () {
-    $company = Firmy::vytvor('Hájek instalatérství');
+    $company = Companies::create('Hájek instalatérství');
     $room = (string) Rooms::sms($company, '+420777123456', 'Kape mi baterie.')->roomId;
     config(['ai.driver' => 'anthropic', 'ai.model' => 'claude-haiku-5-5', 'ai.anthropic.api_key' => 'test-key', 'ai.anthropic.max_retries' => 0]);
     $partial = [

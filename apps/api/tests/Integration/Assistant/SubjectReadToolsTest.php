@@ -16,9 +16,9 @@ use App\Support\Tenancy\CompanyContext;
 use Tests\Support\Appointments;
 use Tests\Support\Assistant\RecordingDecision;
 use Tests\Support\Assistant\Turns;
-use Tests\Support\CistaDatabaze;
+use Tests\Support\CleanDatabase;
+use Tests\Support\Companies;
 use Tests\Support\CompanyActions;
-use Tests\Support\Firmy;
 use Tests\Support\Jobs;
 use Tests\Support\Proposals;
 use Tests\Support\Rooms;
@@ -30,7 +30,7 @@ use Tests\Support\Rooms;
  * a místnost bez člověka dá prázdný výsledek. Zakázku jiného zákazníka odmítne brána.
  */
 
-uses(CistaDatabaze::class);
+uses(CleanDatabase::class);
 
 beforeEach(function () {
     Turns::registerTestModules();
@@ -94,7 +94,7 @@ it('open_jobs vrátí aktuální otevřené zakázky zákazníka tahu v obalu se
 });
 
 it('open_jobs v místnosti bez člověka vrátí prázdný seznam', function () {
-    $a = Firmy::vytvor('Hájek instalatérství');
+    $a = Companies::create('Hájek instalatérství');
     $customer = (string) Rooms::sms($a, '+420777123456', 'Dobrý den.')->senderPersonId;
     Jobs::create($a, $customer);
     $room = (string) Rooms::sms($a, null, 'Jak to vypadá s mou zakázkou?')->roomId;
@@ -149,7 +149,7 @@ it('job_status neznámé zakázky vrátí modelu instruktivní chybu', function 
 /** Místnost bez člověka (SMS bez čísla) ve firmě, kde zákazník z jiné místnosti má zakázku; vrátí [firmu, místnost, zakázku]. */
 function roomWithoutPerson(): array
 {
-    $a = Firmy::vytvor('Hájek instalatérství');
+    $a = Companies::create('Hájek instalatérství');
     $customer = (string) Rooms::sms($a, '+420777123456', 'Dobrý den.')->senderPersonId;
     $job = Jobs::create($a, $customer);
 
@@ -173,7 +173,7 @@ it('job_status v místnosti bez člověka: neznámá zakázka dá prázdný výs
 
 it('job_status zakázky jiné firmy vrátí NOT_FOUND: RLS ji v tahu firmy nevydá', function () {
     $scene = Appointments::scene();
-    $b = Firmy::vytvor('Novák podlahy');
+    $b = Companies::create('Novák podlahy');
     $foreign = Jobs::create($b, (string) Rooms::sms($b, '+420777123456', 'Dobrý den.')->senderPersonId, 'Cizí zakázka');
 
     $outcome = readTurn($scene->company, readRoom($scene->company, $scene->customerId), JobStatusTool::NAME, ['job_id' => $foreign]);

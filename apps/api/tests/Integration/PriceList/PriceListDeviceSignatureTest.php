@@ -19,8 +19,8 @@ use App\Domain\Proposals\ProposalSignature;
 use App\Domain\Proposals\SettlementOutcome;
 use App\Domain\Proposals\Subjects\SubjectRef;
 use Illuminate\Support\Str;
-use Tests\Support\CistaDatabaze;
-use Tests\Support\Firmy;
+use Tests\Support\CleanDatabase;
+use Tests\Support\Companies;
 use Tests\Support\PriceList;
 use Tests\Support\Proposals;
 use Tests\Support\Risk\GrantedAreas;
@@ -32,11 +32,11 @@ use Tests\Support\Signatures\DeviceKey;
  */
 
 // Exekutor návrhu je konzument logu: vidí jen commitnuté události, proto bez obalující transakce.
-uses(CistaDatabaze::class);
+uses(CleanDatabase::class);
 
 beforeEach(function () {
     Proposals::registerTestModules();
-    $this->company = Firmy::dve()[0];
+    $this->company = Companies::two()[0];
     $this->user = PriceList::member($this->company);
     $this->actor = Actor::tradesman($this->company->id, $this->user);
     $this->key = DeviceKey::registeredFor($this->user);
@@ -96,7 +96,7 @@ it('klíč odhlášeného zařízení ceník nezmění', function () {
 
 it('člověk mimo firmu neprojde ani s platným klíčem svého zařízení', function () {
     $id = PriceList::item($this->company);
-    $outsider = Proposals::tradesman(Firmy::dve()[1]);
+    $outsider = Proposals::tradesman(Companies::two()[1]);
     $key = DeviceKey::registeredFor($outsider);
     $actor = Actor::tradesman($this->company->id, $outsider);
     $action = new ConfirmPriceListItem($id, 1);

@@ -6,12 +6,12 @@ use App\Support\Queue\QueueWorkers;
 use App\Support\Tenancy\Connections;
 use Illuminate\Support\Facades\DB;
 use Tests\Support\AppProcess;
-use Tests\Support\CistaDatabaze;
-use Tests\Support\Firmy;
+use Tests\Support\CleanDatabase;
+use Tests\Support\Companies;
 use Tests\Support\Queue\ShortJob;
 use Tests\Support\Rooms;
 
-uses(CistaDatabaze::class);
+uses(CleanDatabase::class);
 
 beforeEach(function () {
     config(['queue.default' => 'database']);
@@ -149,7 +149,7 @@ it('job jiné fronty ani zrušená transakce worker nebudí', function () {
 
 it('zapsaná událost probudí konzumenty logu', function () {
     Wakeup::wait(EventLog::CHANNEL, 0.1);
-    Rooms::sms(Firmy::vytvor('Hájek instalatérství'), '+420777123456', 'Kape mi baterie.');
+    Rooms::sms(Companies::create('Hájek instalatérství'), '+420777123456', 'Kape mi baterie.');
 
     expect(timedWait(EventLog::CHANNEL, 5))->sequence(
         fn ($woken) => $woken->toBeTrue('Zápis události konzumenty neprobudil.'),

@@ -15,20 +15,20 @@ use App\Support\Tenancy\CompanyContext;
 use App\Support\Tenancy\Connections;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Str;
-use Tests\Support\CistaDatabaze;
+use Tests\Support\CleanDatabase;
+use Tests\Support\Companies;
 use Tests\Support\CompanyActions;
-use Tests\Support\Firmy;
 use Tests\Support\Outbound;
 use Tests\Support\People;
 use Tests\Support\Proposals;
 use Tests\Support\Rooms;
 
-uses(CistaDatabaze::class);
+uses(CleanDatabase::class);
 beforeEach(fn () => Outbound::registerTestModules());
 afterEach(fn () => Outbound::resetClock());
 
 it('schválené opakované odeslání původní místnosti projde i po přesunu', function () {
-    [$company] = Firmy::dve();
+    [$company] = Companies::two();
     Outbound::at('2026-11-03 10:00');
     $person = People::create($company, 'Jana', '+420731000111');
     $hidden = Rooms::receive($company, new IncomingMessage('sms', 'test', 'h', 'H', conversationKey: 'h'));
@@ -45,7 +45,7 @@ it('schválené opakované odeslání původní místnosti projde i po přesunu'
 });
 
 it('přeověření urgence vidí i přesunutou příchozí zprávu zákazníka', function () {
-    [$company] = Firmy::dve();
+    [$company] = Companies::two();
     Outbound::at('2026-11-03 10:00');
     $message = Outbound::initiated($company, 'sms');
     $person = Outbound::roomPerson($company, $message->room_id);
@@ -58,7 +58,7 @@ it('přeověření urgence vidí i přesunutou příchozí zprávu zákazníka',
 });
 
 it('zmizelá místnost neblokuje hranici odchozích zpráv', function () {
-    [$company] = Firmy::dve();
+    [$company] = Companies::two();
     $gone = (string) Str::uuid7();
     $input = (string) Str::uuid7();
     $outbox = app(CustomerOutbox::class);
@@ -75,7 +75,7 @@ it('zmizelá místnost neblokuje hranici odchozích zpráv', function () {
 });
 
 it('po přiřazení jde čekající odpověď na číslo Jany a staré ID poskytuje její údaje', function () {
-    [$company] = Firmy::dve();
+    [$company] = Companies::two();
     Outbound::at('2026-11-03 10:00');
     $person = People::create($company, 'Jana', '+420731000111');
     $hidden = Rooms::receive($company, new IncomingMessage('sms', 'test', 'h', 'H', conversationKey: 'h'));

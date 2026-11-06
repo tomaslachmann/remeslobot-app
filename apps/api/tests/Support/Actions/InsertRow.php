@@ -1,6 +1,6 @@
 <?php
 
-namespace Tests\Support\Akce;
+namespace Tests\Support\Actions;
 
 use App\Domain\Actions\Action;
 use App\Domain\Actions\ActionContext;
@@ -10,7 +10,7 @@ use Illuminate\Support\Facades\DB;
 /**
  * Testovací akce: vloží libovolný řádek, aby šlo zkoušet RLS uvnitř akce.
  */
-final readonly class VlozRadek implements Action, Free
+final readonly class InsertRow implements Action, Free
 {
     /**
      * @param  array<string, mixed>  $row

@@ -21,9 +21,9 @@ use Illuminate\Support\Facades\Http;
 use Illuminate\Support\Facades\Log;
 use Illuminate\Support\Facades\Schema;
 use Tests\Support\Actions\InsideAction;
-use Tests\Support\CistaDatabaze;
+use Tests\Support\CleanDatabase;
+use Tests\Support\Companies;
 use Tests\Support\CompanySpends;
-use Tests\Support\Firmy;
 use Tests\Support\ModelCallRecords;
 use Tests\Support\TablePrivileges;
 
@@ -32,13 +32,13 @@ use Tests\Support\TablePrivileges;
  * vlastním spojením a commituje nezávisle na volajícím, proto se ověřuje po skutečném commitu.
  */
 
-uses(CistaDatabaze::class);
+uses(CleanDatabase::class);
 
 const SPEND_ANTHROPIC_URL = 'https://api.anthropic.com/v1/messages';
 
 function companyAt(string $name, string $timezone): Company
 {
-    $company = Firmy::vytvor($name);
+    $company = Companies::create($name);
     DB::connection(Connections::OWNER)->table('companies')->where('id', $company->id)->update(['timezone' => $timezone]);
 
     return $company;
@@ -50,7 +50,7 @@ function companyToday(string $timezone): string
 }
 
 it('sečte cenu volání za firmu, den firmy a režim; firmy se nemíchají', function () {
-    [$a, $b] = Firmy::dve();
+    [$a, $b] = Companies::two();
     config(['ai.model' => 'claude-sonnet-5-5']);
     FakeModel::swap([
         Reply::withText('a1', new Usage(inputTokens: 1000, outputTokens: 200)),
@@ -87,7 +87,7 @@ it('den útraty je den firmy v jejím pásmu, ne v UTC', function () {
 });
 
 it('režim tahu je část klíče: útrata jiného režimu téhož dne má vlastní řádek (#196)', function () {
-    $a = Firmy::vytvor('Hájek podlahy');
+    $a = Companies::create('Hájek podlahy');
     config(['ai.model' => 'claude-sonnet-5-5']);
     FakeModel::swap([Reply::withText('ok', new Usage(inputTokens: 1000))]);
     ModelCallRecords::callFor($a);
@@ -109,7 +109,7 @@ it('eval bez firmy se do útraty firmy nepočítá', function () {
 });
 
 it('částečná útrata přerušeného streamu dojde do téhož agregátu (#206)', function () {
-    $a = Firmy::vytvor('Hájek podlahy');
+    $a = Companies::create('Hájek podlahy');
     config(['ai.driver' => 'anthropic', 'ai.model' => 'claude-haiku-5-5', 'ai.anthropic.api_key' => 'test-key', 'ai.anthropic.max_retries' => 0]);
     Http::fake([SPEND_ANTHROPIC_URL => Http::response(sse([
         ['type' => 'message_start', 'message' => ['usage' => ['input_tokens' => 1000, 'output_tokens' => 1]]],
@@ -130,7 +130,7 @@ it('částečná útrata přerušeného streamu dojde do téhož agregátu (#206
 });
 
 it('přerušení před usage: v součtu nula, ale počítadlo ji odliší od skutečné nuly, bez alarmu', function () {
-    $a = Firmy::vytvor('Hájek podlahy');
+    $a = Companies::create('Hájek podlahy');
     config(['ai.driver' => 'anthropic', 'ai.model' => 'claude-haiku-5-5', 'ai.anthropic.api_key' => 'test-key', 'ai.anthropic.max_retries' => 0]);
     Log::spy();
     Http::fake([SPEND_ANTHROPIC_URL => Http::response(sse([['type' => 'error', 'error' => ['message' => 'bez usage']]]), 200, ['Content-Type' => 'text/event-stream'])]);
@@ -145,7 +145,7 @@ it('přerušení před usage: v součtu nula, ale počítadlo ji odliší od sku
 });
 
 it('přerušený stream s nahlášenou nulou je skutečná nula, ne neznámá útrata (#206)', function () {
-    $a = Firmy::vytvor('Hájek podlahy');
+    $a = Companies::create('Hájek podlahy');
     config(['ai.driver' => 'anthropic', 'ai.model' => 'claude-haiku-5-5', 'ai.anthropic.api_key' => 'test-key', 'ai.anthropic.max_retries' => 0]);
     Http::fake([SPEND_ANTHROPIC_URL => Http::response(sse([
         ['type' => 'message_start', 'message' => ['usage' => ['input_tokens' => 0, 'output_tokens' => 0]]],
@@ -160,7 +160,7 @@ it('přerušený stream s nahlášenou nulou je skutečná nula, ne neznámá ú
 });
 
 it('dokončená odpověď bez usage není přesná nula: počítadla ji odliší a sečtou', function () {
-    $a = Firmy::vytvor('Hájek podlahy');
+    $a = Companies::create('Hájek podlahy');
     config(['ai.model' => 'claude-haiku-5-5']);
     Log::spy();
     FakeModel::swap([Reply::withText('a'), Reply::withText('b')]);
@@ -175,7 +175,7 @@ it('dokončená odpověď bez usage není přesná nula: počítadla ji odliší
 });
 
 it('dokončená odpověď s kterýmkoli druhem tokenů není neznámá útrata', function (Usage $usage, int $cost) {
-    $a = Firmy::vytvor('Hájek podlahy');
+    $a = Companies::create('Hájek podlahy');
     config(['ai.model' => 'claude-sonnet-5-5']);
     FakeModel::swap([Reply::withText('ok', $usage)]);
 
@@ -193,7 +193,7 @@ it('dokončená odpověď s kterýmkoli druhem tokenů není neznámá útrata',
 ]);
 
 it('Mistral bez usage ve streamu: útrata je neznámá, ne přesná nula', function () {
-    $a = Firmy::vytvor('Hájek podlahy');
+    $a = Companies::create('Hájek podlahy');
     config(['ai.driver' => 'mistral', 'ai.model' => 'mistral-small-2603', 'ai.mistral.api_key' => 'test-key']);
     $stream = 'data: '.json_encode(['choices' => [['index' => 0, 'delta' => ['content' => 'Ahoj'], 'finish_reason' => 'stop']]], JSON_THROW_ON_ERROR)."\n\ndata: [DONE]\n\n";
     Http::fake(['https://api.eu.mistral.ai/v1/chat/completions' => Http::response($stream, 200, ['Content-Type' => 'text/event-stream'])]);
@@ -206,7 +206,7 @@ it('Mistral bez usage ve streamu: útrata je neznámá, ne přesná nula', funct
 });
 
 it('varování dekodéru zůstane varováním, alarm provozovateli nespustí', function () {
-    $a = Firmy::vytvor('Hájek podlahy');
+    $a = Companies::create('Hájek podlahy');
     config(['ai.driver' => 'mistral', 'ai.model' => 'mistral-small-2603', 'ai.mistral.api_key' => 'test-key']);
     Log::spy();
     $stream = 'data: '.json_encode(['choices' => [['index' => 0, 'delta' => ['content' => 'Ahoj'], 'finish_reason' => 'nova_pricina']], 'usage' => ['prompt_tokens' => 1000, 'completion_tokens' => 0]], JSON_THROW_ON_ERROR)."\n\ndata: [DONE]\n\n";
@@ -219,7 +219,7 @@ it('varování dekodéru zůstane varováním, alarm provozovateli nespustí', f
 });
 
 it('záznam i útrata jsou v jedné transakci: když selže útrata, nezůstane ani záznam', function () {
-    $a = Firmy::vytvor('Hájek podlahy');
+    $a = Companies::create('Hájek podlahy');
     Exceptions::fake();
     FakeModel::swap([Reply::withText('ok', new Usage(inputTokens: 1000))]);
     $owner = DB::connection(Connections::OWNER);
@@ -238,7 +238,7 @@ it('záznam i útrata jsou v jedné transakci: když selže útrata, nezůstane 
 
 it('výmaz člověka ani retence záznamů agregát nezmění', function () {
     // TODO(#296): až bude výmaz člověka, volat místo mazání níž jeho skutečnou akci.
-    $a = Firmy::vytvor('Hájek podlahy');
+    $a = Companies::create('Hájek podlahy');
     config(['ai.model' => 'claude-sonnet-5-5']);
     FakeModel::swap([Reply::withText('Dobrý den, pane Nováku', new Usage(inputTokens: 1000))]);
     ModelCallRecords::callFor($a, 'Jsem Jan Novák, Dlouhá 5');
@@ -260,7 +260,7 @@ it('výmaz člověka ani retence záznamů agregát nezmění', function () {
 });
 
 it('izolace firem: firma vidí a přičítá jen svou útratu, mazat nesmí, zaniká s firmou', function () {
-    [$a, $b] = Firmy::dve();
+    [$a, $b] = Companies::two();
     config(['ai.model' => 'claude-sonnet-5-5']);
     FakeModel::swap([Reply::withText('a', new Usage(inputTokens: 1000)), Reply::withText('b', new Usage(inputTokens: 500))]);
     ModelCallRecords::callFor($a);

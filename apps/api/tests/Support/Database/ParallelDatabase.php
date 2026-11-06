@@ -10,7 +10,7 @@ use Illuminate\Support\Facades\Artisan;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Str;
 use RuntimeException;
-use Tests\Support\PojistkaTestovaciDatabaze;
+use Tests\Support\TestDatabaseGuard;
 
 /**
  * Vlastní testovací databáze pro každý proces `pest --parallel` (#188).
@@ -74,7 +74,7 @@ final class ParallelDatabase
             DB::purge('parallel_admin');
         }
 
-        PojistkaTestovaciDatabaze::over();
+        TestDatabaseGuard::verify();
         Artisan::call('db:wipe', ['--database' => Connections::OWNER, '--force' => true]);
         self::$prepared = true;
     }

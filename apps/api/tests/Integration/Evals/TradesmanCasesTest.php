@@ -9,7 +9,7 @@ use Carbon\CarbonImmutable;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\File;
 use Tests\Support\Assistant\Turns;
-use Tests\Support\CistaDatabaze;
+use Tests\Support\CleanDatabase;
 use Tests\Support\Evals\EvalRuns;
 use Tests\Support\Evals\ScriptedModel;
 
@@ -19,7 +19,7 @@ use Tests\Support\Evals\ScriptedModel;
  * návštěvy, zprávy řemeslníka), tahy nad rozhovorem a kontroly. Kvalitu měří živý běh.
  */
 
-uses(CistaDatabaze::class);
+uses(CleanDatabase::class);
 
 beforeEach(function () {
     app()->bind(OutboundMessages::class, OutboundQueue::class);

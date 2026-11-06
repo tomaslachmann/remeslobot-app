@@ -10,8 +10,8 @@ use App\Domain\Proposals\TurnKey;
 use Carbon\CarbonImmutable;
 use Illuminate\Database\QueryException;
 use Illuminate\Support\Str;
-use Tests\Support\Akce\VlozRadek;
-use Tests\Support\Firmy;
+use Tests\Support\Actions\InsertRow;
+use Tests\Support\Companies;
 use Tests\Support\People;
 use Tests\Support\Proposals;
 use Tests\Support\TickingClock;
@@ -19,7 +19,7 @@ use Tests\Support\TickingClock;
 beforeEach(fn () => Proposals::registerTestModules());
 
 it('návrh každého druhu vznikne čekající, s otiskem obsahu a původem v tahu', function (string $type, array $payload, ?string $followUp, ?int $hours) {
-    [$a] = Firmy::dve();
+    [$a] = Companies::two();
     $room = Proposals::room($a);
     $turnId = (string) Str::uuid7();
 
@@ -58,7 +58,7 @@ it('návrh každého druhu vznikne čekající, s otiskem obsahu a původem v ta
 ]);
 
 it('lhůta navazujícího kroku se měří od vzniku návrhu, i když hodiny během založení běží (#395)', function () {
-    [$a] = Firmy::dve();
+    [$a] = Companies::two();
     $room = Proposals::room($a);
     // Každé čtení hodin je o sekundu dál: dvě čtení by lhůtu zkrátila o celou sekundu.
     TickingClock::immutable(CarbonImmutable::parse('2026-11-04 09:00:00'));
@@ -74,7 +74,7 @@ it('lhůta navazujícího kroku se měří od vzniku návrhu, i když hodiny bě
 });
 
 it('otisk obsahu nezávisí na pořadí klíčů', function () {
-    [$a] = Firmy::dve();
+    [$a] = Companies::two();
     $room = Proposals::room($a);
 
     $first = Proposals::raise($a, 'approval', ['text' => 'Poslat?', 'command' => ['type' => 'test_command', 'input' => []]], $room);
@@ -85,7 +85,7 @@ it('otisk obsahu nezávisí na pořadí klíčů', function () {
 });
 
 it('druhý návrh se stejným klíčem tahu nevznikne: opakování vrátí uložený návrh', function () {
-    [$a] = Firmy::dve();
+    [$a] = Companies::two();
     $room = Proposals::room($a);
     $key = TurnKey::call((string) Str::uuid7(), 3, 0);
     $proposal = Proposals::make('notice', ['text' => 'Novák zaplatil zálohu.'], $room, $key);
@@ -99,7 +99,7 @@ it('druhý návrh se stejným klíčem tahu nevznikne: opakování vrátí ulož
 });
 
 it('stejný klíč tahu pro jiný návrh je chyba, ne druhý návrh', function () {
-    [$a] = Firmy::dve();
+    [$a] = Companies::two();
     $room = Proposals::room($a);
     $key = TurnKey::call((string) Str::uuid7(), 1, 0);
     Proposals::raise($a, 'notice', ['text' => 'První.'], $room, $key);
@@ -109,12 +109,12 @@ it('stejný klíč tahu pro jiný návrh je chyba, ne druhý návrh', function (
 });
 
 it('databáze drží klíč návrhu unikátní ve firmě i mimo idempotenci příkazu', function () {
-    [$a] = Firmy::dve();
+    [$a] = Companies::two();
     $room = Proposals::room($a);
     $id = Proposals::id(Proposals::raise($a, 'notice', ['text' => 'První.'], $room, 'turn:x:1:0'));
     $row = Proposals::load($a, $id)->getAttributes();
 
-    expect(fn () => People::run($a, new VlozRadek('proposals', [...$row, 'id' => (string) Str::uuid7()])))
+    expect(fn () => People::run($a, new InsertRow('proposals', [...$row, 'id' => (string) Str::uuid7()])))
         ->toThrow(QueryException::class, 'proposals_company_id_idempotency_key_unique');
 });
 
@@ -133,7 +133,7 @@ const HANDOFF_PAYLOAD = [
 ];
 
 it('neplatný návrh nevznikne a parťák dostane kód důvodu', function (string $type, array $payload, string $code, bool $signed = false) {
-    [$a] = Firmy::dve();
+    [$a] = Companies::two();
     $room = Proposals::room($a);
 
     $result = Proposals::raise($a, $type, $payload, $room, requiresSignature: $signed);
@@ -162,7 +162,7 @@ it('neplatný návrh nevznikne a parťák dostane kód důvodu', function (strin
 ]);
 
 it('podpis určuje příkaz: příkaz s penězi ho vyžaduje, i když ho volající nežádá; příznak volajícího podpis jen přidá', function (string $command, bool $requested, bool $required) {
-    [$a] = Firmy::dve();
+    [$a] = Companies::two();
 
     $approval = Proposals::approval($a, Proposals::room($a), ['type' => $command, 'input' => []], requiresSignature: $requested);
 
@@ -176,7 +176,7 @@ it('podpis určuje příkaz: příkaz s penězi ho vyžaduje, i když ho volají
 ]);
 
 it('odpověď zákazníkovi patří do místnosti: u jiného subjektu návrh nevznikne', function () {
-    [$a] = Firmy::dve();
+    [$a] = Companies::two();
 
     $result = Proposals::raise($a, 'approval', ['text' => 'Poslat?', 'command' => ['type' => 'customer_reply', 'input' => [
         'initiated_by' => 'reply', 'reply' => [], 'reply_to_input_id' => null,
@@ -187,7 +187,7 @@ it('odpověď zákazníkovi patří do místnosti: u jiného subjektu návrh nev
 });
 
 it('neznámý subjekt návrh odmítne', function () {
-    [$a] = Firmy::dve();
+    [$a] = Companies::two();
 
     $result = app(DomainProposals::class)->raise(Actor::assistant($a->id), new RaiseProposal(
         'notice', 'invoice', (string) Str::uuid7(), ['text' => 'x'], 'turn:y:1:0',

@@ -8,18 +8,18 @@ use App\Domain\Rooms\Outbound\OutboundMessages;
 use App\Domain\Rooms\Outbound\OutboundQueue;
 use Tests\Support\Assistant\LookupTool;
 use Tests\Support\Assistant\Turns;
-use Tests\Support\CistaDatabaze;
+use Tests\Support\CleanDatabase;
+use Tests\Support\Companies;
 use Tests\Support\CompanyActions;
-use Tests\Support\Firmy;
 use Tests\Support\Outbound;
 use Tests\Support\People;
 use Tests\Support\Rooms;
 
-uses(CistaDatabaze::class);
+uses(CleanDatabase::class);
 beforeEach(fn () => Turns::registerTestModules());
 
 it('přesun během běžícího cílového tahu nevrátí starou zprávu ani nepřeskočí další', function () {
-    [$company] = Firmy::dve();
+    [$company] = Companies::two();
     $person = People::create($company, 'Jana', '+420731000111');
     $first = Rooms::sms($company, '+420731000111', 'J1');
     $hidden = Rooms::receive($company, new IncomingMessage('sms', 'test', 'h', 'H', conversationKey: 'h'));
@@ -42,7 +42,7 @@ it('přesun během běžícího cílového tahu nevrátí starou zprávu ani nep
 });
 
 it('již vyřízená zpráva ze zdrojové místnosti se po přiřazení nezpracuje znovu', function () {
-    [$company] = Firmy::dve();
+    [$company] = Companies::two();
     $person = People::create($company, 'Jana', '+420731000111');
     $hidden = Rooms::receive($company, new IncomingMessage('sms', 'test', 'h', 'tajná zpráva', conversationKey: 'h'));
     $model = FakeModel::swap([Reply::withText('Předám.'), Reply::withText('Předám další.')]);
@@ -55,7 +55,7 @@ it('již vyřízená zpráva ze zdrojové místnosti se po přiřazení nezpracu
 });
 
 it('starý job nepřevezme vstupy cílové místnosti po přiřazení', function () {
-    [$company] = Firmy::dve();
+    [$company] = Companies::two();
     $person = People::create($company, 'Jana', '+420731000111');
     $old = Rooms::receive($company, new IncomingMessage('sms', 'test', 'old-job', 'H', conversationKey: 'old'));
     $jana = Rooms::sms($company, '+420731000111', 'J1');
@@ -67,7 +67,7 @@ it('starý job nepřevezme vstupy cílové místnosti po přiřazení', function
 });
 
 it('běžící zdrojový tah dokončí svůj vstup a další zprávu obslouží jen cílový tah', function () {
-    [$company] = Firmy::dve();
+    [$company] = Companies::two();
     $person = People::create($company, 'Jana', '+420731000111');
     $old = Rooms::receive($company, new IncomingMessage('sms', 'test', 'old-running', 'H', conversationKey: 'old'));
     $target = null;
@@ -89,7 +89,7 @@ it('běžící zdrojový tah dokončí svůj vstup a další zprávu obslouží 
 });
 
 it('pád po přesunu obnoví běžící zdrojový tah s jeho původním vstupem', function () {
-    [$company] = Firmy::dve();
+    [$company] = Companies::two();
     $person = People::create($company, 'Jana', '+420731000111');
     $hidden = Rooms::receive($company, new IncomingMessage('sms', 'test', 'resume', 'původní H', conversationKey: 'resume'));
     $model = FakeModel::swap([
@@ -109,7 +109,7 @@ it('pád po přesunu obnoví běžící zdrojový tah s jeho původním vstupem'
 });
 
 it('odpověď již běžícího tahu se po přiřazení odešle Janě', function () {
-    [$company] = Firmy::dve();
+    [$company] = Companies::two();
     Outbound::registerTestModules();
     Outbound::at('2026-11-03 10:00');
     app()->bind(OutboundMessages::class, OutboundQueue::class);

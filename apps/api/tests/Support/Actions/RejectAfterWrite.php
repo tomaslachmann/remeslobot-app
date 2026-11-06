@@ -23,6 +23,6 @@ final readonly class RejectAfterWrite implements Action, Free
     {
         Membership::query()->create(['user_id' => $this->userId, 'role' => 'member']);
 
-        throw new Rejection('test_rejected', 'Odmítnuto testem.', ['detail' => $this->detail, 'code' => 'prepsano']);
+        throw new Rejection('test_rejected', 'Odmítnuto testem.', ['detail' => $this->detail, 'code' => 'overwritten']);
     }
 }

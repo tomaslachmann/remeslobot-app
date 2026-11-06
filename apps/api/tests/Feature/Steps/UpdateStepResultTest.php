@@ -4,8 +4,8 @@ use App\Domain\Steps\Actions\RecordStep;
 use App\Domain\Steps\Actions\UpdateStepResult;
 use App\Domain\Steps\StepKind;
 use Illuminate\Database\Eloquent\ModelNotFoundException;
+use Tests\Support\Companies;
 use Tests\Support\CompanyActions;
-use Tests\Support\Firmy;
 use Tests\Support\Outbound;
 
 /*
@@ -19,7 +19,7 @@ function stepOf(object $company): string
 }
 
 it('stav kroku jde doplnit, odkaz na zprávu jen jednou a jiné klíče výsledku vůbec', function () {
-    $a = Firmy::vytvor('Hájek podlahy');
+    $a = Companies::create('Hájek podlahy');
     $step = stepOf($a);
     $message = '0190a5b4-0000-7000-8000-000000000001';
 
@@ -34,7 +34,7 @@ it('stav kroku jde doplnit, odkaz na zprávu jen jednou a jiné klíče výsledk
 });
 
 it('firma B nezmění krok firmy A: jeho ID u ní neexistuje (404)', function () {
-    [$a, $b] = Firmy::dve();
+    [$a, $b] = Companies::two();
     $step = stepOf($a);
 
     expect(fn () => CompanyActions::run($b, new UpdateStepResult($step, ['status' => 'sent'])))->toThrow(ModelNotFoundException::class)

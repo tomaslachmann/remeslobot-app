@@ -5,8 +5,8 @@ use App\Support\Database\TransactionLock;
 use App\Support\Tenancy\Connections;
 use Illuminate\Support\Facades\DB;
 use Tests\Support\AppProcess;
-use Tests\Support\CistaDatabaze;
-use Tests\Support\Firmy;
+use Tests\Support\CleanDatabase;
+use Tests\Support\Companies;
 use Tests\Support\Outbound;
 use Tests\Support\Outbound\ReminderTemplate;
 
@@ -16,13 +16,13 @@ use Tests\Support\Outbound\ReminderTemplate;
  * jedna. Bez zámku by odešly obě.
  */
 
-uses(CistaDatabaze::class);
+uses(CleanDatabase::class);
 
 beforeEach(fn () => Outbound::registerTestModules());
 afterEach(fn () => Outbound::resetClock());
 
 it('dvě souběžná převzetí nad posledním místem ve stropu: odejde jedna zpráva, druhá se stáhne', function () {
-    $a = Firmy::vytvor('Hájek podlahy');
+    $a = Companies::create('Hájek podlahy');
     Outbound::at('2026-11-03 10:00');
     $customer = Outbound::customer($a, 'sms');
     foreach (range(1, 2) as $ignored) {

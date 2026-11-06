@@ -7,7 +7,7 @@ use App\Domain\Rooms\InitiatedBy;
 use App\Domain\Rooms\Outbound\CustomerOutbox;
 use App\Domain\Rooms\Outbound\OutboundStatus;
 use Illuminate\Support\Str;
-use Tests\Support\Firmy;
+use Tests\Support\Companies;
 use Tests\Support\Outbound;
 use Tests\Support\Outbound\ReminderTemplate;
 
@@ -27,7 +27,7 @@ function sendVia(object $company, string $roomId, string $input, ?string $via): 
 }
 
 it('hovor ve 20:00: Bára odpoví v hovoru, ne SMS, a tiché hodiny ji nedrží (šev pro #45)', function () {
-    $a = Firmy::vytvor('Hájek podlahy');
+    $a = Companies::create('Hájek podlahy');
     Outbound::at('2026-11-03 20:00');
     $call = Outbound::customer($a, 'phone');
 
@@ -39,7 +39,7 @@ it('hovor ve 20:00: Bára odpoví v hovoru, ne SMS, a tiché hodiny ji nedrží 
 });
 
 it('po hovoru jde zahajovaná zpráva i zpráva na pokyn řemeslníka psaně (SMS), spoken_in_call se jich netýká', function (InitiatedBy $initiatedBy) {
-    $a = Firmy::vytvor('Hájek podlahy');
+    $a = Companies::create('Hájek podlahy');
     Outbound::at('2026-11-03 10:00');
     $call = Outbound::customer($a, 'phone');
 
@@ -50,7 +50,7 @@ it('po hovoru jde zahajovaná zpráva i zpráva na pokyn řemeslníka psaně (SM
 })->with([InitiatedBy::Assistant, InitiatedBy::Tradesman]);
 
 it('zákazník ve výloze si řekl o SMS: odpověď jde SMS', function () {
-    $a = Firmy::vytvor('Hájek podlahy');
+    $a = Companies::create('Hájek podlahy');
     Outbound::at('2026-11-03 10:00');
     $customer = Outbound::customer($a);
 
@@ -62,7 +62,7 @@ it('zákazník ve výloze si řekl o SMS: odpověď jde SMS', function () {
 });
 
 it('zákazník píše SMS „zavolejte mi“: odpověď je hovor (spoken_in_call pro #45), neznámý kanál odmítne', function () {
-    $a = Firmy::vytvor('Hájek podlahy');
+    $a = Companies::create('Hájek podlahy');
     Outbound::at('2026-11-03 10:00');
     $customer = Outbound::customer($a, 'sms');
 

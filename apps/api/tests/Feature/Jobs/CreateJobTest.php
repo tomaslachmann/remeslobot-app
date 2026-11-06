@@ -10,7 +10,7 @@ use App\Domain\Jobs\JobStatus;
 use App\Support\Tenancy\CompanyContext;
 use Illuminate\Database\Eloquent\ModelNotFoundException;
 use Illuminate\Support\Facades\DB;
-use Tests\Support\Firmy;
+use Tests\Support\Companies;
 use Tests\Support\Jobs;
 use Tests\Support\People;
 use Tests\Support\Proposals;
@@ -21,7 +21,7 @@ use Tests\Support\Proposals;
  */
 
 it('založí zakázku ve stavu poptávka a zapíše událost bez osobních údajů', function () {
-    [$a] = Firmy::dve();
+    [$a] = Companies::two();
     $customer = People::create($a, 'Jan Novák', '777123456');
 
     $result = Jobs::run($a, new CreateJob($customer, 'Koupelna Nováková', new JobSite('Dlouhá 12, Praha'), 'storefront'));
@@ -54,7 +54,7 @@ it('založí zakázku ve stavu poptávka a zapíše událost bez osobních údaj
 });
 
 it('druhé volání se stejným klíčem nic nezaloží a vrátí uložený výsledek', function () {
-    [$a] = Firmy::dve();
+    [$a] = Companies::two();
     $customer = People::create($a, 'Jan Novák', '777123456');
 
     $first = Jobs::run($a, new CreateJob($customer, 'Koupelna'), 'klic-zakazka-1');
@@ -69,7 +69,7 @@ it('druhé volání se stejným klíčem nic nezaloží a vrátí uložený výs
 });
 
 it('odmítne zakázku bez názvu a nic nezaloží', function () {
-    [$a] = Firmy::dve();
+    [$a] = Companies::two();
     $customer = People::create($a, 'Jan Novák', '777123456');
 
     $result = Jobs::run($a, new CreateJob($customer, "  \n  "));
@@ -81,7 +81,7 @@ it('odmítne zakázku bez názvu a nic nezaloží', function () {
 });
 
 it('odmítne neznámý zdroj poptávky a nic nezaloží', function () {
-    [$a] = Firmy::dve();
+    [$a] = Companies::two();
     $customer = People::create($a, 'Jan Novák', '777123456');
 
     $result = Jobs::run($a, new CreateJob($customer, 'Koupelna', sourceChannel: 'pigeon'));
@@ -92,7 +92,7 @@ it('odmítne neznámý zdroj poptávky a nic nezaloží', function () {
 });
 
 it('zákazníka z jiné firmy nezaloží: jeho ID u této firmy neexistuje (404)', function () {
-    [$a, $b] = Firmy::dve();
+    [$a, $b] = Companies::two();
     $customerB = People::create($b, 'Jan Novák', '777123456');
 
     expect(fn () => Jobs::run($a, new CreateJob($customerB, 'Koupelna')))->toThrow(ModelNotFoundException::class)
@@ -100,7 +100,7 @@ it('zákazníka z jiné firmy nezaloží: jeho ID u této firmy neexistuje (404)
 });
 
 it('bez zadání vznikne poptávka založená uživatelem a místo realizace nemusí být', function () {
-    [$a] = Firmy::dve();
+    [$a] = Companies::two();
     $customer = People::create($a, 'Jan Novák', '777123456');
 
     $job = Jobs::load($a, Jobs::create($a, $customer));
@@ -111,7 +111,7 @@ it('bez zadání vznikne poptávka založená uživatelem a místo realizace nem
 });
 
 it('místo realizace bez adresy je odmítnutí přes Actions::run, ne výjimka u volajícího', function () {
-    [$a] = Firmy::dve();
+    [$a] = Companies::two();
     $customer = People::create($a, 'Jan Novák', '777123456');
 
     $result = Jobs::run($a, new CreateJob($customer, 'Koupelna', new JobSite("  \n ")));
@@ -122,7 +122,7 @@ it('místo realizace bez adresy je odmítnutí přes Actions::run, ne výjimka u
 });
 
 it('uživatel založí zakázku rovnou jako domluvenou i dokončenou (import) jedinou událostí', function (JobStatus $status) {
-    [$a] = Firmy::dve();
+    [$a] = Companies::two();
     $customer = People::create($a, 'Jan Novák', '777123456');
 
     $result = Jobs::asTradesman($a, new CreateJob($customer, 'Stará koupelna', status: $status));
@@ -140,7 +140,7 @@ it('uživatel založí zakázku rovnou jako domluvenou i dokončenou (import) je
 ]);
 
 it('import ztracené zakázky chce důvod stejně jako přechod', function () {
-    [$a] = Firmy::dve();
+    [$a] = Companies::two();
     $customer = People::create($a, 'Jan Novák', '777123456');
 
     $withoutReason = Jobs::asTradesman($a, new CreateJob($customer, 'Stará koupelna', status: JobStatus::Lost));
@@ -161,7 +161,7 @@ it('import ztracené zakázky chce důvod stejně jako přechod', function () {
 });
 
 it('jiný počáteční stav než poptávku smí jen uživatel firmy, zdroj o tom nerozhoduje', function () {
-    [$a] = Firmy::dve();
+    [$a] = Companies::two();
     $customer = People::create($a, 'Jan Novák', '777123456');
 
     $byCustomer = Jobs::run($a, new CreateJob($customer, 'Koupelna', status: JobStatus::Completed), actor: Actor::customerLink($a->id, $customer));
@@ -183,7 +183,7 @@ it('jiný počáteční stav než poptávku smí jen uživatel firmy, zdroj o to
 });
 
 it('parťák, který jedná za uživatele, importuje starou zakázku přes chat i s jiným stavem než poptávka', function () {
-    [$a] = Firmy::dve();
+    [$a] = Companies::two();
     $customer = People::create($a, 'Jan Novák', '777123456');
 
     $imported = Jobs::run($a, new CreateJob($customer, 'Koupelna 2024', status: JobStatus::Completed), actor: Actor::assistantFor($a->id, Proposals::tradesman($a)));
@@ -193,7 +193,7 @@ it('parťák, který jedná za uživatele, importuje starou zakázku přes chat 
 });
 
 it('události zakázky nesou typovanou vazbu job_id, jiné agregáty ne', function () {
-    [$a] = Firmy::dve();
+    [$a] = Companies::two();
     $customer = People::create($a, 'Jan Novák', '777123456');
     $jobId = Jobs::create($a, $customer);
 

@@ -23,9 +23,9 @@ use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Exceptions;
 use Illuminate\Support\Facades\File;
 use Illuminate\Support\Str;
-use Tests\Support\CistaDatabaze;
+use Tests\Support\CleanDatabase;
+use Tests\Support\Companies;
 use Tests\Support\Evals\EvalRuns;
-use Tests\Support\Firmy;
 use Tests\Support\ModelCallRecords;
 
 /*
@@ -34,10 +34,10 @@ use Tests\Support\ModelCallRecords;
  * Izolaci firem testuje ModelCallIsolationTest, retenci ModelCallRetentionTest.
  */
 
-uses(CistaDatabaze::class);
+uses(CleanDatabase::class);
 
 it('zaznamená každé volání: firmu z actingFor, vstup, výstup, model, latenci, tokeny a cenu', function () {
-    $a = Firmy::vytvor('Hájek podlahy');
+    $a = Companies::create('Hájek podlahy');
     config(['ai.model' => 'claude-sonnet-5-5', 'ai.calls.retention_days' => 7]);
     FakeModel::swap([Reply::withText('Jsem AI.', new Usage(inputTokens: 1000, outputTokens: 200, cacheReadTokens: 500))]);
 
@@ -65,7 +65,7 @@ it('zaznamená každé volání: firmu z actingFor, vstup, výstup, model, laten
 });
 
 it('počítá zápis do krátké a hodinové cache každý svou cenou (usage z dokumentace)', function () {
-    $a = Firmy::vytvor('Hájek podlahy');
+    $a = Companies::create('Hájek podlahy');
     config(['ai.model' => 'claude-haiku-5-5']);
     // Usage z dokumentace Anthropicu k hodinové cache: 5m a 1h zápis zvlášť.
     FakeModel::swap([Reply::withText('Jsem AI.', new Usage(inputTokens: 2048, outputTokens: 503, cacheReadTokens: 1800, cacheWrite5mTokens: 148, cacheWrite1hTokens: 100))]);
@@ -81,7 +81,7 @@ it('počítá zápis do krátké a hodinové cache každý svou cenou (usage z d
 });
 
 it('cenu Haiku určuje délka celého vstupu včetně tokenů cache', function () {
-    $a = Firmy::vytvor('Hájek podlahy');
+    $a = Companies::create('Hájek podlahy');
     config(['ai.model' => 'claude-haiku-5-5']);
     FakeModel::swap([
         Reply::withText('ok', new Usage(inputTokens: 1000, outputTokens: 10, cacheReadTokens: 99000)),
@@ -94,7 +94,7 @@ it('cenu Haiku určuje délka celého vstupu včetně tokenů cache', function (
 });
 
 it('volání v actingFor firmy (mimo run) zapíše záznam za firmu a hlavní spojení během něj nedrží transakci', function () {
-    $a = Firmy::vytvor('Hájek podlahy');
+    $a = Companies::create('Hájek podlahy');
     $duringCall = null;
     FakeModel::swap([function () use (&$duringCall) {
         $duringCall = [
@@ -141,7 +141,7 @@ it('záznam bez firmy smí být jen eval: aplikace odmítne volat a databáze od
 });
 
 it('model mimo ceník zaznamená bez ceny', function () {
-    $a = Firmy::vytvor('Hájek podlahy');
+    $a = Companies::create('Hájek podlahy');
     config(['ai.model' => 'nejaky-jiny-model']);
     FakeModel::swap([Reply::withText('Ahoj', new Usage(inputTokens: 10, outputTokens: 5))]);
 
@@ -151,7 +151,7 @@ it('model mimo ceník zaznamená bez ceny', function () {
 });
 
 it('záznam selhání přežije rollback transakce volajícího', function () {
-    $a = Firmy::vytvor('Hájek podlahy');
+    $a = Companies::create('Hájek podlahy');
     FakeModel::swap([fn () => throw ModelFailed::because('poskytovatel nedostupný')]);
 
     expect(fn () => CompanyContext::run($a->id, fn () => app(Model::class)->reply(ModelCallRecords::prompt())))->toThrow(ModelFailed::class);
@@ -161,7 +161,7 @@ it('záznam selhání přežije rollback transakce volajícího', function () {
 });
 
 it('zápis záznamu nečeká věčně na zámek volajícího: po lock_timeout se nahlásí a odpověď se vrátí', function () {
-    $a = Firmy::vytvor('Hájek podlahy');
+    $a = Companies::create('Hájek podlahy');
     Exceptions::fake();
     FakeModel::swap([Reply::withText('ok')]);
     $timeout = 'database.connections.'.Connections::LOG.'.server_options.lock_timeout';
@@ -237,7 +237,7 @@ it('eval report má latenci a cenu ze stejného měření jako záznam volání'
 });
 
 it('odpověď mimo schéma je selhání, ale záznam nese odpověď, tokeny i cenu, protože se utratila', function () {
-    $a = Firmy::vytvor('Hájek podlahy');
+    $a = Companies::create('Hájek podlahy');
     config(['ai.model' => 'claude-haiku-5-5']);
     FakeModel::swap([Reply::withToolCall('reply_customer', ['text' => 1], usage: new Usage(inputTokens: 1000, outputTokens: 200))]);
     $prompt = new Prompt('', [Message::user('Kolik stojí baterie?')], Prompt::PURPOSE_TURN, tools: [
@@ -261,7 +261,7 @@ it('odpověď mimo schéma je selhání, ale záznam nese odpověď, tokeny i ce
 });
 
 it('když kontrola schématu sama selže, je to porušení: útrata i odpověď zůstanou v záznamu', function () {
-    $a = Firmy::vytvor('Hájek podlahy');
+    $a = Companies::create('Hájek podlahy');
     config(['ai.model' => 'claude-haiku-5-5']);
     Exceptions::fake();
     FakeModel::swap([Reply::withToolCall('reply_customer', ['text' => 'Dobrý den.'], usage: new Usage(inputTokens: 1000, outputTokens: 200))]);

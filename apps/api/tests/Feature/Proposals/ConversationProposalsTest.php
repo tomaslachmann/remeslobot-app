@@ -5,7 +5,7 @@ use App\Domain\Proposals\Proposals as DomainProposals;
 use App\Support\Tenancy\CompanyContext;
 use App\Support\Tenancy\UserContext;
 use Illuminate\Database\Eloquent\ModelNotFoundException;
-use Tests\Support\Firmy;
+use Tests\Support\Companies;
 use Tests\Support\Proposals;
 
 /*
@@ -15,7 +15,7 @@ use Tests\Support\Proposals;
  */
 
 beforeEach(function () {
-    $this->company = Firmy::vytvor('Hájek podlahy');
+    $this->company = Companies::create('Hájek podlahy');
     $this->owner = Proposals::tradesman($this->company);
     $this->colleague = Proposals::tradesman($this->company);
     $this->question = Proposals::id(Proposals::raise($this->company, 'question', ['kind' => 'text', 'text' => 'Napsat Novákové, že přijdeš v pátek?', 'options' => ['ano', 'ne']], $this->owner, subjectType: 'conversation'));

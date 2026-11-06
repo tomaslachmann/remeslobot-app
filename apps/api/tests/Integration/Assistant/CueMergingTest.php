@@ -18,9 +18,9 @@ use Illuminate\Support\Facades\Queue;
 use Illuminate\Support\Str;
 use Tests\Support\Appointments;
 use Tests\Support\CheckConstraints;
-use Tests\Support\CistaDatabaze;
+use Tests\Support\CleanDatabase;
+use Tests\Support\Companies;
 use Tests\Support\CompanyActions;
-use Tests\Support\Firmy;
 use Tests\Support\Outbound;
 use Tests\Support\Rooms;
 
@@ -31,7 +31,7 @@ use Tests\Support\Rooms;
  * „Teď“ je pondělí 9. 11. 2026 10:00.
  */
 
-uses(CistaDatabaze::class);
+uses(CleanDatabase::class);
 
 beforeEach(function () {
     $this->travelTo(Appointments::at('2026-11-09 10:00'));
@@ -41,7 +41,7 @@ beforeEach(function () {
 /** @return array{Company, string} firma a místnost Nováka v režimu „mluvím jen já“, kde zpráva budí parťáka */
 function novakWhoWakesThinking(): array
 {
-    $company = Firmy::vytvor('Hájek podlahy');
+    $company = Companies::create('Hájek podlahy');
     $first = Rooms::sms($company, '+420777123456', 'Kape mi baterie.');
     Outbound::silent($company, (string) $first->senderPersonId);
     app(EventConsumers::class)->run();
@@ -193,7 +193,7 @@ it('tah customer se kvůli podnětům nezdrží: podnět nad stropem jde do dáv
 });
 
 it('tah vezme jen svou místnost: druhá místnost firmy a zakázka se stejným ID počkají', function () {
-    $a = Firmy::vytvor('Hájek podlahy');
+    $a = Companies::create('Hájek podlahy');
     $subject = (string) Str::uuid7();
     $cue = fn (string $type, string $id) => CompanyActions::run($a, new RecordCue($type, $id, CueKind::Event, (string) Str::uuid7(), now()->toIso8601ZuluString('microsecond'), '2026-11-09'))->data['cue_id'];
     $mine = $cue('room', $subject);
@@ -207,7 +207,7 @@ it('tah vezme jen svou místnost: druhá místnost firmy a zakázka se stejným 
 });
 
 it('tah bere podněty pod zámkem řádků, ať je nevezmou dva tahy najednou', function () {
-    $a = Firmy::vytvor('Hájek podlahy');
+    $a = Companies::create('Hájek podlahy');
     $subject = (string) Str::uuid7();
     CompanyActions::run($a, new RecordCue('room', $subject, CueKind::Event, (string) Str::uuid7(), now()->toIso8601ZuluString('microsecond'), '2026-11-09'));
     $queries = [];
@@ -221,7 +221,7 @@ it('tah bere podněty pod zámkem řádků, ať je nevezmou dva tahy najednou', 
 });
 
 it('timer na zítřek čeká na svůj čas, i když je mezitím událost; zralý timer vezme tah', function () {
-    $a = Firmy::vytvor('Hájek podlahy');
+    $a = Companies::create('Hájek podlahy');
     $subject = (string) Str::uuid7();
     $timer = fn (string $ref, string $dueAt, string $localDate) => CompanyActions::run($a, new RecordCue('room', $subject, CueKind::Timer, $ref, $dueAt, $localDate))->data;
     $tomorrow = $timer('timer:zitra', '2026-11-10T08:00:00Z', '2026-11-10');
@@ -238,7 +238,7 @@ it('timer na zítřek čeká na svůj čas, i když je mezitím událost; zralý
 });
 
 it('událost je na řadě hned, i když jsou hodiny aplikace za hodinami databáze', function () {
-    $a = Firmy::vytvor('Hájek podlahy');
+    $a = Companies::create('Hájek podlahy');
     $subject = (string) Str::uuid7();
     $cue = CompanyActions::run($a, new RecordCue('room', $subject, CueKind::Event, (string) Str::uuid7(), now()->addSeconds(5)->toIso8601ZuluString('microsecond'), '2026-11-09'))->data;
 
@@ -250,7 +250,7 @@ it('událost je na řadě hned, i když jsou hodiny aplikace za hodinami databá
 it('podnět jiné firmy tah nevezme, ani se stejným subjektem', function () {
     [$a, $room] = novakWhoWakesThinking();
     novakWrites($a, 'Kohoutek kape.');
-    $b = Firmy::vytvor('Novák instalace');
+    $b = Companies::create('Novák instalace');
 
     expect(turnTakesCues($b, $room, (string) Str::uuid7()))->toBe([])
         ->and(cuesOfRoom($a, $room)[0]->status)->toBe(CueStatus::Pending);

@@ -7,11 +7,11 @@ use App\Domain\Ai\Prompt;
 use App\Domain\Ai\Thinking;
 use Illuminate\Http\Client\Request;
 use Illuminate\Support\Facades\Http;
-use Tests\Support\CistaDatabaze;
+use Tests\Support\CleanDatabase;
 use Tests\Support\ModelCallRecords;
 use Tests\Support\RecordedTransport;
 
-uses(CistaDatabaze::class);
+uses(CleanDatabase::class);
 
 it('eval Azure volá nasazení přes Responses překladač a ověřuje jej klíčem Azure', function () {
     config(['ai.driver' => 'azure', 'ai.model' => 'gpt-6-luna', 'ai.azure.endpoint' => 'https://example.openai.azure.com/', 'ai.azure.api_key' => 'test-key', 'ai.azure.deployment' => 'luna-eu']);

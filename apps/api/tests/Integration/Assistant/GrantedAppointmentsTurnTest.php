@@ -10,7 +10,7 @@ use App\Support\Tenancy\CompanyContext;
 use Tests\Support\Appointments;
 use Tests\Support\Appointments\AppointmentTool;
 use Tests\Support\Assistant\Turns;
-use Tests\Support\CistaDatabaze;
+use Tests\Support\CleanDatabase;
 use Tests\Support\Proposals;
 use Tests\Support\Risk\GrantedAreas;
 
@@ -22,7 +22,7 @@ use Tests\Support\Risk\GrantedAreas;
  * Podržení má skutečný nástroj `hold_appointment` (#345) a testy v `HoldAppointmentToolTest`.
  */
 
-uses(CistaDatabaze::class);
+uses(CleanDatabase::class);
 
 beforeEach(function () {
     Turns::registerTestModules();

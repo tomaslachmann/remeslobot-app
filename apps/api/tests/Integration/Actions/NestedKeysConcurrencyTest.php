@@ -3,13 +3,13 @@
 use App\Support\Tenancy\Connections;
 use Illuminate\Support\Facades\DB;
 use Tests\Support\AppProcess;
-use Tests\Support\CistaDatabaze;
-use Tests\Support\Firmy;
+use Tests\Support\CleanDatabase;
+use Tests\Support\Companies;
 
-uses(CistaDatabaze::class);
+uses(CleanDatabase::class);
 
 it('křížené vnořené klíče se odmítnou před deadlockem a oba pokusy se vrátí', function () {
-    [$company] = Firmy::dve();
+    [$company] = Companies::two();
     $owner = DB::connection(Connections::OWNER);
     $barrier = 'nested-cross-keys-'.$company->id;
     $owner->select('select pg_advisory_lock(hashtextextended(?, 0))', [$barrier]);

@@ -12,8 +12,8 @@ use Illuminate\Database\QueryException;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Str;
 use Tests\Support\BusinessRegister\CompanyDetailsApi;
+use Tests\Support\Companies;
 use Tests\Support\Conversations;
-use Tests\Support\Firmy;
 use Tests\Support\Http\IdempotencyKey;
 use Tests\Support\Proposals;
 
@@ -59,8 +59,8 @@ it('firma A s ID firmy B dostane 404 a Minule ve firmě B nevznikne', function (
 it('Minule má každý člen firmy svoje: moje posunutí kolegovi větu nezmění', function () {
     ['token' => $token, 'company' => $company, 'user' => $owner] = CompanyDetailsApi::owner($this);
     ['token' => $colleagueToken, 'user' => $colleague] = CompanyDetailsApi::owner($this);
-    Firmy::clen(Firmy::find($company), $colleague, 'member');
-    Conversations::assistantText(Firmy::find($company), $owner->id);
+    Companies::addMember(Companies::find($company), $colleague, 'member');
+    Conversations::assistantText(Companies::find($company), $owner->id);
 
     $this->withToken($token)->putJson("/api/companies/{$company}/conversation/seen", ['seq' => 1], IdempotencyKey::header())->assertOk();
     // Kolegův rozhovor je prázdný: seq 1 v něm není, i když v mém je.
@@ -73,7 +73,7 @@ it('Minule má každý člen firmy svoje: moje posunutí kolegovi větu nezměn�
 });
 
 it('Minule posune jen řemeslník sám, ne parťák ani systém', function (string $actor) {
-    [$company] = Firmy::dve();
+    [$company] = Companies::two();
     $me = Proposals::tradesman($company);
     $actors = ['parťák' => Actor::assistantFor($company->id, $me), 'systém' => Actor::system($company->id), 'kolega' => Actor::tradesman($company->id, Proposals::tradesman($company))];
 
@@ -83,7 +83,7 @@ it('Minule posune jen řemeslník sám, ne parťák ani systém', function (stri
 })->with(['parťák', 'systém', 'kolega']);
 
 it('Minule bez viděného záznamu nevznikne ani mimo HTTP: seq 0 odmítne akce i databáze', function () {
-    [$company] = Firmy::dve();
+    [$company] = Companies::two();
     $me = Proposals::tradesman($company);
 
     $result = UserContext::run($me, fn () => app(Actions::class)->run(Actor::tradesman($company->id, $me), new MarkSeen($me, 0)));
@@ -94,10 +94,10 @@ it('Minule bez viděného záznamu nevznikne ani mimo HTTP: seq 0 odmítne akce 
 });
 
 it('databáze sama odmítne Minule cizího uživatele i bez kontroly v kódu', function () {
-    [$company] = Firmy::dve();
+    [$company] = Companies::two();
     $me = Proposals::tradesman($company);
     $colleague = Proposals::tradesman($company);
-    $outsider = Proposals::tradesman(Firmy::dve()[1]);
+    $outsider = Proposals::tradesman(Companies::two()[1]);
 
     expect(fn () => rawRead($company->id, $colleague, $me))->toThrow(QueryException::class, 'row-level security')
         ->and(fn () => rawRead($company->id, $outsider, $outsider))->toThrow(QueryException::class, 'foreign key')

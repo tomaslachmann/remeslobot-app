@@ -6,9 +6,9 @@ use App\Domain\Rooms\Outbound\Settings\SetInitiationWindow;
 use Illuminate\Database\Eloquent\ModelNotFoundException;
 use Illuminate\Database\QueryException;
 use Illuminate\Support\Str;
-use Tests\Support\Akce\VlozRadek;
+use Tests\Support\Actions\InsertRow;
+use Tests\Support\Companies;
 use Tests\Support\CompanyActions;
-use Tests\Support\Firmy;
 use Tests\Support\Outbound;
 
 /*
@@ -20,7 +20,7 @@ beforeEach(fn () => Outbound::registerTestModules());
 afterEach(fn () => Outbound::resetClock());
 
 it('firma A nevrátí zprávu firmy B: její ID u ní neexistuje (404)', function () {
-    [$a, $b] = Firmy::dve();
+    [$a, $b] = Companies::two();
     Outbound::at('2026-11-03 10:00');
     $message = Outbound::initiated($b);
 
@@ -29,7 +29,7 @@ it('firma A nevrátí zprávu firmy B: její ID u ní neexistuje (404)', functio
 });
 
 it('firma B nevidí odchozí zprávy ani nastavení tichých hodin firmy A', function () {
-    [$a, $b] = Firmy::dve();
+    [$a, $b] = Companies::two();
     Outbound::at('2026-11-03 10:00');
     Outbound::initiated($a);
     Outbound::window($a, [1 => [['09:00', '17:00']]]);
@@ -41,14 +41,14 @@ it('firma B nevidí odchozí zprávy ani nastavení tichých hodin firmy A', fun
 });
 
 it('nastavení tichých hodin s firmou B nejde zapsat za firmu A', function () {
-    [$a, $b] = Firmy::dve();
+    [$a, $b] = Companies::two();
 
-    expect(fn () => CompanyActions::run($a, new VlozRadek('outbound_settings', ['id' => (string) Str::uuid7(), 'company_id' => $b->id, 'initiation_window' => '{}'])))
+    expect(fn () => CompanyActions::run($a, new InsertRow('outbound_settings', ['id' => (string) Str::uuid7(), 'company_id' => $b->id, 'initiation_window' => '{}'])))
         ->toThrow(QueryException::class);
 });
 
 it('okno tichých hodin mění jen řemeslník: parťák ani systém ho nezmění a neplatné okno je odmítnutí', function () {
-    $a = Firmy::vytvor('Hájek podlahy');
+    $a = Companies::create('Hájek podlahy');
     $week = [1 => [['09:00', '17:00']]];
 
     // Parťák bez uživatele je strana zákazníka: pravidla mu odmítne už třída rizika (#212).
@@ -60,7 +60,7 @@ it('okno tichých hodin mění jen řemeslník: parťák ani systém ho nezměn�
 });
 
 it('změna okna posune verzi nastavení a zapíše událost jen s verzí; stejné okno nic nezmění', function () {
-    $a = Firmy::vytvor('Hájek podlahy');
+    $a = Companies::create('Hájek podlahy');
     $tradesman = Outbound::tradesman($a);
     $week = [1 => [['09:00', '17:00']]];
 
@@ -73,7 +73,7 @@ it('změna okna posune verzi nastavení a zapíše událost jen s verzí; stejn�
 });
 
 it('události odchozí zprávy nenesou text ani adresáta', function () {
-    $a = Firmy::vytvor('Hájek podlahy');
+    $a = Companies::create('Hájek podlahy');
     Outbound::at('2026-11-03 10:00');
     $message = Outbound::initiated($a);
     Outbound::dispatch('2026-11-03 10:01');

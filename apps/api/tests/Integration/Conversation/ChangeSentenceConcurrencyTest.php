@@ -6,11 +6,11 @@ use Illuminate\Database\Connection;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Str;
 use Tests\Support\AppProcess;
-use Tests\Support\CistaDatabaze;
-use Tests\Support\Firmy;
+use Tests\Support\CleanDatabase;
+use Tests\Support\Companies;
 use Tests\Support\Proposals;
 
-uses(CistaDatabaze::class);
+uses(CleanDatabase::class);
 
 /*
  * Pokus o větu o změnách (#461) rezervují souběžné joby téhož rozhovoru. Rezervace drží zámek do
@@ -67,7 +67,7 @@ function holdSentenceLock(Connection $owner, string $companyId, string $userId):
 }
 
 it('souběžné první rezervace čekají na zámek: jeden řádek, žádná kolize a oba pokusy se počítají', function () {
-    [$company] = Firmy::dve();
+    [$company] = Companies::two();
     $me = Proposals::tradesman($company);
     $owner = DB::connection(Connections::OWNER);
     holdSentenceLock($owner, $company->id, $me);
@@ -77,7 +77,7 @@ it('souběžné první rezervace čekají na zámek: jeden řádek, žádná kol
 });
 
 it('souběžné rezervace poslední pokus stropu nerozdají dvakrát', function () {
-    [$company] = Firmy::dve();
+    [$company] = Companies::two();
     $me = Proposals::tradesman($company);
     $owner = DB::connection(Connections::OWNER);
     $owner->table('conversation_change_sentences')->insert([

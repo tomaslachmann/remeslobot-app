@@ -3,7 +3,7 @@
 use App\Domain\Assistant\Replies\HandoffTemplate;
 use App\Domain\Rooms\InitiatedBy;
 use App\Domain\Rooms\Outbound\OutboundStatus;
-use Tests\Support\Firmy;
+use Tests\Support\Companies;
 use Tests\Support\Outbound;
 use Tests\Support\Outbound\ReminderTemplate;
 
@@ -17,7 +17,7 @@ beforeEach(fn () => Outbound::registerTestModules());
 afterEach(fn () => Outbound::resetClock());
 
 it('zákazník v režimu „mluvím jen já“, parťák odpovídá ve výloze: dostane šablonu předání', function () {
-    $a = Firmy::vytvor('Hájek podlahy');
+    $a = Companies::create('Hájek podlahy');
     Outbound::at('2026-11-03 10:00');
     $customer = Outbound::customer($a);
     Outbound::silent($a, $customer['person']);
@@ -28,7 +28,7 @@ it('zákazník v režimu „mluvím jen já“, parťák odpovídá ve výloze: 
 });
 
 it('v režimu „mluvím jen já“ jiná šablona než předání zákazníkovi neodejde', function (string $channel, InitiatedBy $initiatedBy) {
-    $a = Firmy::vytvor('Hájek podlahy');
+    $a = Companies::create('Hájek podlahy');
     Outbound::at('2026-11-03 10:00');
     $customer = Outbound::customer($a, $channel);
     Outbound::silent($a, $customer['person']);
@@ -41,7 +41,7 @@ it('v režimu „mluvím jen já“ jiná šablona než předání zákazníkovi
 
 // Rozhodnutí zakladatele 3. 11. 2026: „Řekne to v hovoru, vzkaz předá“ (bez SMS a okna na vrácení, #45).
 it('mluvím jen já + hovor: šablona předání nejde SMS, Bára ji řekne v hovoru (šev pro #45)', function (bool $silent) {
-    $a = Firmy::vytvor('Hájek podlahy');
+    $a = Companies::create('Hájek podlahy');
     Outbound::at('2026-11-03 20:00');
     $call = Outbound::customer($a, 'phone');
     if ($silent) {

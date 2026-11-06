@@ -11,8 +11,8 @@ use Illuminate\Database\Eloquent\ModelNotFoundException;
 use Illuminate\Database\QueryException;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Str;
-use Tests\Support\Akce\VlozRadek;
-use Tests\Support\Firmy;
+use Tests\Support\Actions\InsertRow;
+use Tests\Support\Companies;
 use Tests\Support\Jobs;
 use Tests\Support\People;
 use Tests\Support\Rooms;
@@ -23,7 +23,7 @@ use Tests\Support\Rooms;
  */
 
 it('firma B nevidí zakázky ani kontakty firmy A', function () {
-    [$a, $b] = Firmy::dve();
+    [$a, $b] = Companies::two();
     $customer = People::create($a, 'Jan Novák', '777123456');
     $contact = People::create($a, 'Jana Nováková', '602111222', roles: []);
     $jobId = Jobs::create($a, $customer);
@@ -38,7 +38,7 @@ it('firma B nevidí zakázky ani kontakty firmy A', function () {
 });
 
 it('firma B nezmění zakázku firmy A: každá akce s jejím ID je 404', function (Closure $action) {
-    [$a, $b] = Firmy::dve();
+    [$a, $b] = Companies::two();
     $jobId = Jobs::create($a, People::create($a, 'Jan Novák', '777123456'));
     $personB = People::create($b, 'Jana Nováková', '602111222', roles: []);
 
@@ -53,7 +53,7 @@ it('firma B nezmění zakázku firmy A: každá akce s jejím ID je 404', functi
 ]);
 
 it('firma A nepřipojí kontaktní osobu firmy B', function () {
-    [$a, $b] = Firmy::dve();
+    [$a, $b] = Companies::two();
     $jobId = Jobs::create($a, People::create($a, 'Jan Novák', '777123456'));
     $contactB = People::create($b, 'Jana Nováková', '602111222', roles: []);
 
@@ -62,7 +62,7 @@ it('firma A nepřipojí kontaktní osobu firmy B', function () {
 });
 
 it('otevřené zakázky člověka z jiné firmy nevydá', function () {
-    [$a, $b] = Firmy::dve();
+    [$a, $b] = Companies::two();
     $personA = People::create($a, 'Jan Novák', '777123456');
     Jobs::create($a, $personA);
 
@@ -70,12 +70,12 @@ it('otevřené zakázky člověka z jiné firmy nevydá', function () {
 });
 
 it('kapitola zprávy drží zakázku jen téže firmy', function () {
-    [$a, $b] = Firmy::dve();
+    [$a, $b] = Companies::two();
     $jobA = Jobs::create($a, People::create($a, 'Jan Novák', '777123456'));
     $sms = Rooms::sms($a, '777123456');
     $jobB = Jobs::create($b, People::create($b, 'Petr Svoboda', '602111222'));
 
-    expect(fn () => Jobs::run($a, new VlozRadek('room_messages', [
+    expect(fn () => Jobs::run($a, new InsertRow('room_messages', [
         'id' => (string) Str::uuid7(),
         'company_id' => $a->id,
         'room_id' => $sms->roomId,
@@ -89,7 +89,7 @@ it('kapitola zprávy drží zakázku jen téže firmy', function () {
         'version' => 1,
     ])))->toThrow(QueryException::class, 'foreign key');
 
-    Jobs::run($a, new VlozRadek('room_messages', [
+    Jobs::run($a, new InsertRow('room_messages', [
         'id' => (string) Str::uuid7(),
         'company_id' => $a->id,
         'room_id' => $sms->roomId,

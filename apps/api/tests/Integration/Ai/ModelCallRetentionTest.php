@@ -10,8 +10,8 @@ use Illuminate\Console\Scheduling\Schedule;
 use Illuminate\Database\QueryException;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Exceptions;
-use Tests\Support\CistaDatabaze;
-use Tests\Support\Firmy;
+use Tests\Support\CleanDatabase;
+use Tests\Support\Companies;
 use Tests\Support\ModelCallRecords;
 
 /*
@@ -19,10 +19,10 @@ use Tests\Support\ModelCallRecords;
  * plánovač pod retenční rolí, která obchází RLS, ale nic jiného nesmí.
  */
 
-uses(CistaDatabaze::class);
+uses(CleanDatabase::class);
 
 it('model:prune pod retenční rolí smaže prošlé záznamy napříč firmami a mladší nechá; čas bere z databáze', function () {
-    [$a, $b] = Firmy::dve();
+    [$a, $b] = Companies::two();
     FakeModel::swap(array_map(fn () => Reply::withText('ok'), range(1, 5)));
     ModelCallRecords::callFor($a, 'starý A');
     ModelCallRecords::callFor($b, 'starý B');
@@ -44,7 +44,7 @@ it('model:prune pod retenční rolí smaže prošlé záznamy napříč firmami 
 });
 
 it('databáze drží záznam nejvýš 30 dní: delší retenci odmítne a zápis se nahlásí', function () {
-    $a = Firmy::vytvor('Hájek podlahy');
+    $a = Companies::create('Hájek podlahy');
     Exceptions::fake();
     FakeModel::swap([Reply::withText('31 dní'), Reply::withText('30 dní')]);
     $owner = DB::connection(Connections::OWNER)->table('model_calls');
@@ -62,7 +62,7 @@ it('databáze drží záznam nejvýš 30 dní: delší retenci odmítne a zápis
 });
 
 it('čas záznamu a konec retence určí databáze; čas poslaný z aplikace ignoruje', function () {
-    $a = Firmy::vytvor('Hájek podlahy');
+    $a = Companies::create('Hájek podlahy');
 
     CompanyContext::run($a->id, fn () => DB::connection(Connections::LOG)->table('model_calls')->insert(ModelCallRecords::row($a->id, [
         'retention_days' => 2,
@@ -111,7 +111,7 @@ function secondsOfThirtyCalendarDays(string $zone, string $from = 'now()'): int
 }
 
 it('retence měří dny po 24 hodinách i přes změnu času v pásmu sezení', function () {
-    $a = Firmy::vytvor('Hájek podlahy');
+    $a = Companies::create('Hájek podlahy');
     $zone = zoneWithDstInTwoDays();
     $leapYear = "timestamptz '2028-12-29 12:00:00+00'";
 

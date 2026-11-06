@@ -10,18 +10,18 @@ use App\Support\Tenancy\Roles;
 use Illuminate\Database\QueryException;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Exceptions;
-use Tests\Support\CistaDatabaze;
+use Tests\Support\CleanDatabase;
+use Tests\Support\Companies;
 use Tests\Support\Events\RecordingConsumer;
 use Tests\Support\Events\RecordTestEvent;
 use Tests\Support\Events\TestEvents;
-use Tests\Support\Firmy;
 
-uses(CistaDatabaze::class);
+uses(CleanDatabase::class);
 
 beforeEach(fn () => TestEvents::register());
 
 it('odloží první chybu hned a v téže dávce zpracuje další firmu bez technických akcí', function () {
-    [$a, $b] = Firmy::dve();
+    [$a, $b] = Companies::two();
     $runner = new EventConsumers([new RecordingConsumer], app(EventLog::class));
     $runner->run();
     app(Actions::class)->run(Actor::system($a->id), new RecordTestEvent(1));
@@ -41,7 +41,7 @@ it('odloží první chybu hned a v téže dávce zpracuje další firmu bez tech
 });
 
 it('při chybě uložení odkladu zachová odklad globálního pokusu a po opravě pokračuje', function () {
-    [$a, $b] = Firmy::dve();
+    [$a, $b] = Companies::two();
     $runner = new EventConsumers([new RecordingConsumer], app(EventLog::class));
     $runner->run();
     app(Actions::class)->run(Actor::system($a->id), new RecordTestEvent(1));
@@ -69,7 +69,7 @@ it('při chybě uložení odkladu zachová odklad globálního pokusu a po oprav
 });
 
 it('technickou chybu před načtením události odkládá a po limitu zastaví bez zahlcení logu', function () {
-    [$a] = Firmy::dve();
+    [$a] = Companies::two();
     $runner = new EventConsumers([new RecordingConsumer], app(EventLog::class));
     $runner->run();
     app(Actions::class)->run(Actor::system($a->id), new RecordTestEvent(1));
@@ -92,7 +92,7 @@ it('technickou chybu před načtením události odkládá a po limitu zastaví b
 });
 
 it('zaznamená selhání opakování i když jiný worker mezitím posunul globální kurzor', function () {
-    [$a, $b] = Firmy::dve();
+    [$a, $b] = Companies::two();
     $runner = new EventConsumers([new RecordingConsumer], app(EventLog::class));
     $runner->run();
     app(Actions::class)->run(Actor::system($a->id), new RecordTestEvent(1));

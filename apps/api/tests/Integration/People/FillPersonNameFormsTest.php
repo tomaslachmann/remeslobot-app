@@ -14,8 +14,8 @@ use App\Domain\People\PersonKind;
 use Illuminate\Database\QueryException;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Queue;
-use Tests\Support\CistaDatabaze;
-use Tests\Support\Firmy;
+use Tests\Support\CleanDatabase;
+use Tests\Support\Companies;
 use Tests\Support\People;
 
 /*
@@ -24,7 +24,7 @@ use Tests\Support\People;
  * nechá se jménem. Konzument vidí jen commitnuté události, proto čistá databáze.
  */
 
-uses(CistaDatabaze::class);
+uses(CleanDatabase::class);
 
 function janaFormsJson(): string
 {
@@ -32,7 +32,7 @@ function janaFormsJson(): string
 }
 
 it('pojmenovaný člověk pošle job do fronty assistant, nepojmenovaný žádný', function () {
-    $a = Firmy::vytvor('Hájek instalatérství');
+    $a = Companies::create('Hájek instalatérství');
     Queue::fake();
     app(EventConsumers::class)->run();
 
@@ -45,7 +45,7 @@ it('pojmenovaný člověk pošle job do fronty assistant, nepojmenovaný žádn�
 });
 
 it('job se zeptá modelu na jméno jako data se schématem a uloží odpověď', function () {
-    $a = Firmy::vytvor('Hájek instalatérství');
+    $a = Companies::create('Hájek instalatérství');
     $id = People::create($a, 'Ing. Jana Horáková', '+420 777 123 456');
     $model = FakeModel::swap([Reply::withText(janaFormsJson())]);
 
@@ -66,7 +66,7 @@ it('job se zeptá modelu na jméno jako data se schématem a uloží odpověď',
 });
 
 it('firma jde modelu jako organizace', function () {
-    $a = Firmy::vytvor('Hájek instalatérství');
+    $a = Companies::create('Hájek instalatérství');
     $created = People::run($a, new CreatePerson('SVJ Lipová 12', PersonKind::Organization));
     $model = FakeModel::swap([Reply::withText(janaFormsJson())]);
 
@@ -76,7 +76,7 @@ it('firma jde modelu jako organizace', function () {
 });
 
 it('na odpověď modelu se nečeká v transakci', function () {
-    $a = Firmy::vytvor('Hájek instalatérství');
+    $a = Companies::create('Hájek instalatérství');
     $id = People::create($a, 'Jana Horáková', '+420 777 123 456');
     $level = null;
     FakeModel::swap([function () use (&$level) {
@@ -91,7 +91,7 @@ it('na odpověď modelu se nečeká v transakci', function () {
 });
 
 it('odpověď, která dorazí až po výmazu člověka, tvary nevrátí', function () {
-    $a = Firmy::vytvor('Hájek instalatérství');
+    $a = Companies::create('Hájek instalatérství');
     $id = People::create($a, 'Jana Horáková', '+420 777 123 456');
     FakeModel::swap([function () use ($id) {
         DB::connection('pgsql_owner')->table('persons')->where('id', $id)->update(['display_name' => null]);
@@ -105,7 +105,7 @@ it('odpověď, která dorazí až po výmazu člověka, tvary nevrátí', functi
 });
 
 it('člověk bez jména ani člověk s tvary model nevolá', function () {
-    $a = Firmy::vytvor('Hájek instalatérství');
+    $a = Companies::create('Hájek instalatérství');
     $unnamed = People::messageFrom($a, '+420 603 118 427');
     $done = People::create($a, 'Josef Malý', '+420 777 123 456');
     People::run($a, new NamePerson($done, null, json_decode(janaFormsJson(), true)));
@@ -118,8 +118,8 @@ it('člověk bez jména ani člověk s tvary model nevolá', function () {
 });
 
 it('job s člověkem jiné firmy model nevolá a nic nezapíše', function () {
-    $a = Firmy::vytvor('Hájek instalatérství');
-    $b = Firmy::vytvor('Cizí firma');
+    $a = Companies::create('Hájek instalatérství');
+    $b = Companies::create('Cizí firma');
     $foreign = People::create($b, 'Jana Horáková', '+420 777 123 456');
     $model = FakeModel::swap();
 
@@ -130,7 +130,7 @@ it('job s člověkem jiné firmy model nevolá a nic nezapíše', function () {
 });
 
 it('selhání modelu člověka nezablokuje: zůstane se jménem a bez tvarů', function () {
-    $a = Firmy::vytvor('Hájek instalatérství');
+    $a = Companies::create('Hájek instalatérství');
     $id = People::create($a, 'Jana Horáková', '+420 777 123 456');
     FakeModel::swap([fn () => throw new ModelFailed('výpadek')]);
 
@@ -141,7 +141,7 @@ it('selhání modelu člověka nezablokuje: zůstane se jménem a bez tvarů', f
 });
 
 it('odpověď mimo tvar se nezapíše', function (string $answer) {
-    $a = Firmy::vytvor('Hájek instalatérství');
+    $a = Companies::create('Hájek instalatérství');
     $id = People::create($a, 'Jana Horáková', '+420 777 123 456');
     FakeModel::swap([Reply::withText($answer)]);
 
@@ -154,7 +154,7 @@ it('odpověď mimo tvar se nezapíše', function (string $answer) {
 ]);
 
 it('polovina tvarů v databázi neprojde', function () {
-    $a = Firmy::vytvor('Hájek instalatérství');
+    $a = Companies::create('Hájek instalatérství');
     $id = People::create($a, 'Jana Horáková', '+420 777 123 456');
 
     expect(fn () => DB::connection('pgsql_owner')->table('persons')->where('id', $id)->update(['short_name' => 'Horáková']))
@@ -162,7 +162,7 @@ it('polovina tvarů v databázi neprojde', function () {
 });
 
 it('tvary bez jména v databázi neprojdou', function () {
-    $a = Firmy::vytvor('Hájek instalatérství');
+    $a = Companies::create('Hájek instalatérství');
     $id = People::create($a, 'Jana Horáková', '+420 777 123 456');
     People::run($a, new NamePerson($id, null, json_decode(janaFormsJson(), true)));
 

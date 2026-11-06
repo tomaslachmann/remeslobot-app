@@ -8,16 +8,16 @@ use App\Support\Tenancy\Connections;
 use Illuminate\Database\QueryException;
 use Illuminate\Support\Facades\DB;
 use Tests\Support\AppProcess;
-use Tests\Support\CistaDatabaze;
+use Tests\Support\CleanDatabase;
+use Tests\Support\Companies;
 use Tests\Support\CompanyActions;
-use Tests\Support\Firmy;
 use Tests\Support\People;
 use Tests\Support\Rooms;
 
-uses(CistaDatabaze::class);
+uses(CleanDatabase::class);
 
 it('přiřazení a další zprávy téhož rozhovoru používají stejný zámek', function () {
-    [$company] = Firmy::dve();
+    [$company] = Companies::two();
     $message = Rooms::hiddenCall($company, 'call-1');
     $person = People::create($company, 'Jana', '+420731000111');
     $key = TransactionLock::key('room', $company->id.':conversation:phone:'.hash('sha256', 'call-1'));
@@ -35,7 +35,7 @@ it('přiřazení a další zprávy téhož rozhovoru používají stejný zámek
 });
 
 it('po přesunu jsou zprávy se stejným časem řazeny podle ID', function () {
-    [$company] = Firmy::dve();
+    [$company] = Companies::two();
     $person = People::create($company, 'Jana', '+420731000111');
     $one = Rooms::sms($company, '+420731000111', 'jedna');
     $two = Rooms::hiddenCall($company, 'call-2', 'dva');
@@ -63,7 +63,7 @@ it('po přesunu jsou zprávy se stejným časem řazeny podle ID', function () {
 });
 
 it('dva souběžné pokusy o přiřazení skončí právě jedním úspěchem', function () {
-    [$company] = Firmy::dve();
+    [$company] = Companies::two();
     $message = Rooms::hiddenCall($company, 'race');
     $first = People::create($company, 'Jana', '+420731000111');
     $second = People::create($company, 'Petr', '+420731000222');
@@ -98,7 +98,7 @@ it('dva souběžné pokusy o přiřazení skončí právě jedním úspěchem', 
 });
 
 it('další příchozí zpráva přiřazeného rozhovoru čeká na zámek cílové místnosti', function () {
-    [$company] = Firmy::dve();
+    [$company] = Companies::two();
     $message = Rooms::hiddenCall($company, 'target-lock');
     $person = People::create($company, 'Jana', '+420731000111');
     CompanyActions::run($company, new AssignRoom($message->roomId, $person));
@@ -115,7 +115,7 @@ it('další příchozí zpráva přiřazeného rozhovoru čeká na zámek cílov
 });
 
 it('sdílený přesun zamyká obě místnosti ve stejném pořadí bez ohledu na směr', function () {
-    [$company] = Firmy::dve();
+    [$company] = Companies::two();
     $a = People::create($company, 'A', '+420731000111');
     $b = People::create($company, 'B', '+420731000222');
     $roomA = Rooms::sms($company, '+420731000111')->roomId;
@@ -149,7 +149,7 @@ it('sdílený přesun zamyká obě místnosti ve stejném pořadí bez ohledu na
 });
 
 it('opakované přiřazení místnosti bez klíče nebere cíl před zdrojovým zámkem', function () {
-    [$company] = Firmy::dve();
+    [$company] = Companies::two();
     $hidden = Rooms::hiddenCall($company, null);
     $person = People::create($company, 'Jana', '+420731000111');
     CompanyActions::run($company, new AssignRoom($hidden->roomId, $person));

@@ -6,10 +6,10 @@ use App\Domain\BusinessRegister\LegalForm;
 use App\Domain\BusinessRegister\RegisteredBusiness;
 use App\Support\Tenancy\CompanyContext;
 use Illuminate\Support\Facades\DB;
+use Tests\Support\ApiContract;
 use Tests\Support\BusinessRegister\Businesses;
 use Tests\Support\BusinessRegister\CompanyDetailsApi;
 use Tests\Support\Http\IdempotencyKey;
-use Tests\Support\Kontrakt;
 
 /*
  * Pravidla převzetí z registru (#74, review kola 1): síť mimo transakci, zaniklý subjekt, dlouhé jméno.
@@ -21,7 +21,7 @@ beforeEach(function () {
 });
 
 it('na ARES čeká hledání i převzetí mimo transakci a kontext firmy v databázi', function () {
-    $this->register->answer('Jan Zkušební', Businesses::praha());
+    $this->register->answer('Jan Zkušební', Businesses::prague());
     $baseline = DB::transactionLevel();
     $seen = [];
     $this->register->onLookup(function () use (&$seen) {
@@ -29,8 +29,8 @@ it('na ARES čeká hledání i převzetí mimo transakci a kontext firmy v datab
     });
 
     CompanyDetailsApi::search($this, $this->token, $this->company, ['name' => 'Jan Zkušební'])->assertOk();
-    CompanyDetailsApi::search($this, $this->token, $this->company, ['ico' => Businesses::PRAHA])->assertOk();
-    $this->withToken($this->token)->putJson("/api/companies/{$this->company}/details/from-register", ['ico' => Businesses::PRAHA, 'version' => 1], IdempotencyKey::header())
+    CompanyDetailsApi::search($this, $this->token, $this->company, ['ico' => Businesses::PRAGUE])->assertOk();
+    $this->withToken($this->token)->putJson("/api/companies/{$this->company}/details/from-register", ['ico' => Businesses::PRAGUE, 'version' => 1], IdempotencyKey::header())
         ->assertOk()->assertJsonPath('source', 'register');
 
     // Transakce testu je jediná otevřená; firma je známá jen v PHP (`actingFor`).
@@ -46,7 +46,7 @@ it('zaniklý subjekt jde ve výsledcích vidět, převzít ho nejde a ručně to
     $rejected = $this->withToken($this->token)->putJson("/api/companies/{$this->company}/details/from-register", ['ico' => Businesses::LHOTA, 'version' => 1], IdempotencyKey::header());
 
     $rejected->assertStatus(422)->assertJsonPath('code', 'business_ceased');
-    Kontrakt::odpovida($rejected, 'PUT', '/companies/{company}/details/from-register');
+    ApiContract::matches($rejected, 'PUT', '/companies/{company}/details/from-register');
     expect(CompanyDetailsApi::events($this->company))->toBe([]);
     $this->withToken($this->token)->putJson("/api/companies/{$this->company}/details", ['name' => 'Jan Zkušební', 'ico' => Businesses::LHOTA, 'vat_payer' => false, 'version' => 1], IdempotencyKey::header())
         ->assertOk()->assertJsonPath('source', 'manual');
@@ -56,25 +56,25 @@ it('dlouhé obchodní jméno a adresa z registru se uloží celé, ne chybou 500
     $name = str_repeat('Zkušební stavební společnost ', 15);
     $street = str_repeat('Dlouhá ', 50);
     $this->register->add(new RegisteredBusiness(
-        Ico::parse(Businesses::PRAHA), $name, null, false, new BusinessAddress($street, '1/2', 'Praha 6', '16200', 'CZ'), LegalForm::parse('121'), null, null,
+        Ico::parse(Businesses::PRAGUE), $name, null, false, new BusinessAddress($street, '1/2', 'Praha 6', '16200', 'CZ'), LegalForm::parse('121'), null, null,
     ));
 
-    $this->withToken($this->token)->putJson("/api/companies/{$this->company}/details/from-register", ['ico' => Businesses::PRAHA, 'version' => 1], IdempotencyKey::header())
+    $this->withToken($this->token)->putJson("/api/companies/{$this->company}/details/from-register", ['ico' => Businesses::PRAGUE, 'version' => 1], IdempotencyKey::header())
         ->assertOk()->assertJsonPath('name', $name)->assertJsonPath('address.street', $street);
     expect(strlen($name))->toBeGreaterThan(255);
 });
 
 it('plátce DPH bez DIČ z registru (skupina DPH bez DIČ skupiny) převzít nejde, ručně ano', function () {
     $this->register->add(new RegisteredBusiness(
-        Ico::parse(Businesses::PRAHA), 'Jan Zkušební', null, true, null, LegalForm::parse('101'), '2014-03-01', null,
+        Ico::parse(Businesses::PRAGUE), 'Jan Zkušební', null, true, null, LegalForm::parse('101'), '2014-03-01', null,
     ));
 
-    $rejected = $this->withToken($this->token)->putJson("/api/companies/{$this->company}/details/from-register", ['ico' => Businesses::PRAHA, 'version' => 1], IdempotencyKey::header());
+    $rejected = $this->withToken($this->token)->putJson("/api/companies/{$this->company}/details/from-register", ['ico' => Businesses::PRAGUE, 'version' => 1], IdempotencyKey::header());
 
     $rejected->assertStatus(422)->assertJsonPath('code', 'vat_id_required');
-    Kontrakt::odpovida($rejected, 'PUT', '/companies/{company}/details/from-register');
+    ApiContract::matches($rejected, 'PUT', '/companies/{company}/details/from-register');
     expect(CompanyDetailsApi::events($this->company))->toBe([]);
     $this->withToken($this->token)->putJson("/api/companies/{$this->company}/details", [
-        'name' => 'Jan Zkušební', 'ico' => Businesses::PRAHA, 'dic' => 'CZ699000001', 'vat_payer' => true, 'version' => 1,
+        'name' => 'Jan Zkušební', 'ico' => Businesses::PRAGUE, 'dic' => 'CZ699000001', 'vat_payer' => true, 'version' => 1,
     ], IdempotencyKey::header())->assertOk()->assertJsonPath('dic', 'CZ699000001');
 });

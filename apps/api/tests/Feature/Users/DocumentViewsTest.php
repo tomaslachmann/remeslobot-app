@@ -9,8 +9,8 @@ use Illuminate\Database\QueryException;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Log;
 use Illuminate\Support\Str;
-use Tests\Support\Akce\UserInsert;
-use Tests\Support\Kontrakt;
+use Tests\Support\Actions\UserInsert;
+use Tests\Support\ApiContract;
 use Tests\Support\Users\ReadableDocuments;
 use Tests\Support\Users\SignIns;
 
@@ -29,7 +29,7 @@ it('nabídnutá i otevřená informace o údajích se zapíše u uživatele se z
 
     $response = ReadableDocuments::register($this, [$notice], [$notice])->assertCreated();
 
-    Kontrakt::odpovida($response, 'POST', '/auth/{method}');
+    ApiContract::matches($response, 'POST', '/auth/{method}');
     $userId = $response->json('user_id');
     expect(ReadableDocuments::viewsOf($userId))->toBe([[
         'kind' => 'privacy_notice', 'version' => $notice['version'], 'content_hash' => $notice['hash'], 'language' => 'cs',

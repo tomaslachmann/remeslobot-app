@@ -5,10 +5,10 @@ use App\Support\Tenancy\Connections;
 use App\Support\Tenancy\Roles;
 use Illuminate\Database\QueryException;
 use Illuminate\Support\Facades\DB;
-use Tests\Support\CistaDatabaze;
-use Tests\Support\Firmy;
+use Tests\Support\CleanDatabase;
+use Tests\Support\Companies;
 
-uses(CistaDatabaze::class);
+uses(CleanDatabase::class);
 
 function assertDeleteDenied(Closure $operation, string $message): void
 {
@@ -21,17 +21,17 @@ function assertDeleteDenied(Closure $operation, string $message): void
 }
 
 it('vlastník může při údržbě smazat firemní i uživatelská data bez aplikační akce', function () {
-    [$company] = Firmy::dve();
-    $user = Firmy::user();
-    Firmy::clen($company, $user);
+    [$company] = Companies::two();
+    $user = Companies::user();
+    Companies::addMember($company, $user);
     $owner = DB::connection(Connections::OWNER);
     expect($owner->table('memberships')->where('company_id', $company->id)->delete())->toBe(1)
         ->and($owner->table('user_action_invocations')->where('user_id', $user->id)->delete())->toBeGreaterThan(0);
 });
 
 it('aplikace ani retenční role bez uděleného práva nesmaže členství', function () {
-    [$company] = Firmy::dve();
-    Firmy::clen($company, Firmy::user());
+    [$company] = Companies::two();
+    Companies::addMember($company, Companies::user());
     assertDeleteDenied(fn () => DB::table('memberships')->delete(), 'Mazat data jde jen přes Actions::run');
     assertDeleteDenied(fn () => DB::table('user_action_invocations')->delete(), 'Mazat uživatelská data jde jen přes uživatelskou akci');
     assertDeleteDenied(fn () => DB::connection(Connections::RETENTION)->table('memberships')->delete(), 'permission denied');

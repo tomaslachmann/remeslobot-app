@@ -16,7 +16,7 @@ use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\File;
 use Illuminate\Support\Facades\Http;
 use Illuminate\Support\Str;
-use Tests\Support\CistaDatabaze;
+use Tests\Support\CleanDatabase;
 use Tests\Support\Conversation\ChangeSentences;
 use Tests\Support\Evals\EvalRuns;
 use Tests\Support\Evals\ScriptedModel;
@@ -27,7 +27,7 @@ use Tests\Support\Evals\ScriptedModel;
  * měří živý běh.
  */
 
-uses(CistaDatabaze::class);
+uses(CleanDatabase::class);
 
 const SENTENCE_CASE = <<<'YAML'
 id: veta

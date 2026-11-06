@@ -9,8 +9,8 @@ use App\Domain\Rooms\Outbound\Settings\OutboundSettings;
 use App\Support\Tenancy\CompanyContext;
 use App\Support\Tenancy\Connections;
 use Illuminate\Support\Facades\DB;
-use Tests\Support\CistaDatabaze;
-use Tests\Support\Firmy;
+use Tests\Support\CleanDatabase;
+use Tests\Support\Companies;
 use Tests\Support\Outbound;
 use Tests\Support\Proposals;
 
@@ -23,7 +23,7 @@ use Tests\Support\Proposals;
  * 7. a 14. 11. 2026 jsou soboty.
  */
 
-uses(CistaDatabaze::class);
+uses(CleanDatabase::class);
 
 beforeEach(fn () => Outbound::registerTestModules());
 afterEach(fn () => Outbound::resetClock());
@@ -31,7 +31,7 @@ afterEach(fn () => Outbound::resetClock());
 /** Firma s oknem Po–Pá 8–18 a výslovně zakázaným víkendem. */
 function companyWithForbiddenWeekend(): Company
 {
-    $a = Firmy::vytvor('Hájek podlahy');
+    $a = Companies::create('Hájek podlahy');
     Outbound::window($a, array_fill_keys([1, 2, 3, 4, 5], InitiationWindow::DAYTIME) + [6 => [], 7 => []]);
 
     return $a;

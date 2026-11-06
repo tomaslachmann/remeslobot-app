@@ -25,11 +25,11 @@ use Illuminate\Database\QueryException;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Queue;
 use Illuminate\Support\Str;
-use Tests\Support\Akce\VlozRadek;
+use Tests\Support\Actions\InsertRow;
 use Tests\Support\Appointments;
-use Tests\Support\CistaDatabaze;
+use Tests\Support\CleanDatabase;
+use Tests\Support\Companies;
 use Tests\Support\CompanyActions;
-use Tests\Support\Firmy;
 use Tests\Support\Jobs;
 use Tests\Support\Outbound;
 use Tests\Support\Outbound\ReminderTemplate;
@@ -44,7 +44,7 @@ use Tests\Support\Rooms\RecordingOutbound;
  * čistá databáze. „Teď“ je pondělí 9. 11. 2026 10:00.
  */
 
-uses(CistaDatabaze::class);
+uses(CleanDatabase::class);
 
 beforeEach(function () {
     $this->travelTo(Appointments::at('2026-11-09 10:00'));
@@ -217,7 +217,7 @@ it('zpráva zákazníka v místnosti bez „mluvím jen já“: podnět nevznik�
     // Podnět se rozhoduje dřív, než tah doběhne, a odpověď zákazníkovi přinese až #214. Tah proto
     // v testu neběží: tenhle řádek platí, ať dopadne jakkoli, předání řeší TODO(#522).
     // TODO(#214): dokončit řádek #222 skutečným tahem s `reply_customer`.
-    $a = Firmy::vytvor('Hájek podlahy');
+    $a = Companies::create('Hájek podlahy');
     runCueConsumers();
     $room = Rooms::sms($a, '+420777123456', 'Kape mi baterie.')->roomId;
 
@@ -228,7 +228,7 @@ it('zpráva zákazníka v místnosti bez „mluvím jen já“: podnět nevznik�
 });
 
 it('zpráva zákazníka v místnosti „mluvím jen já“: podnět vzniká', function () {
-    $a = Firmy::vytvor('Hájek podlahy');
+    $a = Companies::create('Hájek podlahy');
     $first = Rooms::sms($a, '+420777123456', 'Kape mi baterie.');
     Outbound::silent($a, (string) $first->senderPersonId);
     runCueConsumers();
@@ -243,7 +243,7 @@ it('zpráva zákazníka v místnosti „mluvím jen já“: podnět vzniká', fu
 
 it('room.message_status_changed na sent: podnět nevzniká (technický přechod)', function () {
     Outbound::registerTestModules();
-    $a = Firmy::vytvor('Hájek podlahy');
+    $a = Companies::create('Hájek podlahy');
     Outbound::at('2026-11-10 09:00');
     $customer = Outbound::customer($a, 'sms');
     runCueConsumers();
@@ -260,7 +260,7 @@ it('room.message_status_changed na sent: podnět nevzniká (technický přechod)
 it('firma B proti ID podnětu firmy A: 404; RLS; událost bez osobních údajů', function () {
     $novak = appointmentRequestedAtNovak();
     $cue = cuesOf($novak->company)[0];
-    $b = Firmy::vytvor('Novák instalace');
+    $b = Companies::create('Novák instalace');
 
     expect(fn () => CompanyContext::run($b->id, fn () => AggregateLookup::find(AssistantCue::class, $cue->id)))->toThrow(ModelNotFoundException::class)
         ->and(CompanyContext::run($b->id, fn () => DB::table('assistant_cues')->count()))->toBe(0);
@@ -271,8 +271,8 @@ it('firma B proti ID podnětu firmy A: 404; RLS; událost bez osobních údajů'
     ];
     // Zápis mimo akci, zápis cizí firmě a sloučení do cizího podnětu databáze odmítne.
     expect(fn () => CompanyContext::run($novak->company->id, fn () => DB::table('assistant_cues')->insert($row(['company_id' => $novak->company->id]))))->toThrow(QueryException::class)
-        ->and(fn () => CompanyActions::run($b, new VlozRadek('assistant_cues', $row(['company_id' => $novak->company->id]))))->toThrow(QueryException::class)
-        ->and(fn () => CompanyActions::run($b, new VlozRadek('assistant_cues', $row(['company_id' => $b->id, 'status' => 'merged', 'merged_into' => $cue->id]))))->toThrow(QueryException::class);
+        ->and(fn () => CompanyActions::run($b, new InsertRow('assistant_cues', $row(['company_id' => $novak->company->id]))))->toThrow(QueryException::class)
+        ->and(fn () => CompanyActions::run($b, new InsertRow('assistant_cues', $row(['company_id' => $b->id, 'status' => 'merged', 'merged_into' => $cue->id]))))->toThrow(QueryException::class);
 
     $events = CompanyActions::events($novak->company, 'assistant.cue_recorded');
     expect($events)->toHaveCount(1)
@@ -282,7 +282,7 @@ it('firma B proti ID podnětu firmy A: 404; RLS; událost bez osobních údajů'
 });
 
 it('tentýž zdroj je v jiné firmě jiný podnět: UNIQUE platí v rámci firmy', function () {
-    [$a, $b] = Firmy::dve();
+    [$a, $b] = Companies::two();
     $source = (string) Str::uuid7();
     $cue = new RecordCue('room', (string) Str::uuid7(), CueKind::Event, $source, '2026-11-09T09:00:00Z', '2026-11-09');
 
@@ -294,7 +294,7 @@ it('tentýž zdroj je v jiné firmě jiný podnět: UNIQUE platí v rámci firmy
 });
 
 it('podnět drží čas vzniku i splatnost s mikrosekundami', function () {
-    $a = Firmy::vytvor('Hájek podlahy');
+    $a = Companies::create('Hájek podlahy');
     Outbound::at('2026-11-09 10:00:00.123456');
     CompanyActions::run($a, new RecordCue('room', (string) Str::uuid7(), CueKind::Event, (string) Str::uuid7(), '2026-11-09T09:00:00.654321Z', '2026-11-09'));
     Outbound::resetClock();
@@ -307,7 +307,7 @@ it('podnět drží čas vzniku i splatnost s mikrosekundami', function () {
 });
 
 it('job watcher nad místností doběhne: kostra tah nezačne, nezavolá model a nic nepošle', function () {
-    $a = Firmy::vytvor('Hájek podlahy');
+    $a = Companies::create('Hájek podlahy');
     $room = (string) Rooms::sms($a, '+420777123456')->roomId;
     FakeModel::swap([]);
 

@@ -9,21 +9,21 @@ use App\Domain\Actions\Risk\Free\Free;
 use App\Support\Tenancy\CompanyContext;
 use App\Support\Tenancy\UserContext;
 use Illuminate\Support\Facades\DB;
-use Tests\Support\Akce\RejectUser;
-use Tests\Support\Akce\UpdateUserName;
-use Tests\Support\Akce\VlozRadek;
+use Tests\Support\Actions\InsertRow;
+use Tests\Support\Actions\RejectUser;
+use Tests\Support\Actions\UpdateUserName;
 use Tests\Support\CheckConstraints;
-use Tests\Support\Firmy;
+use Tests\Support\Companies;
 
 it('zapíše uživatelskou akci bez jakékoli firmy', function () {
-    $user = Firmy::user();
+    $user = Companies::user();
     $result = app(Actions::class)->run(Actor::user($user->id), new UpdateUserName($user->id, 'Nové jméno'));
     expect($result->data)->toBe(['updated' => 1]);
 });
 
 it('uživatelské akce a jejich vstupy nikdy neloguje do firmy', function () {
-    [$a] = Firmy::dve();
-    $user = Firmy::user();
+    [$a] = Companies::two();
+    $user = Companies::user();
     $private = new UpdateUserName($user->id, 'Soukromé jméno');
     expect(fn () => app(Actions::class)->run(Actor::system($a->id), $private))->toThrow(LogicException::class, 'Vlastník akce');
     $first = app(Actions::class)->run(Actor::user($user->id), $private, 'profile');
@@ -34,8 +34,8 @@ it('uživatelské akce a jejich vstupy nikdy neloguje do firmy', function () {
 });
 
 it('nelze vnořit uživatelskou akci do firemní transakce', function () {
-    [$company] = Firmy::dve();
-    $user = Firmy::user();
+    [$company] = Companies::two();
+    $user = Companies::user();
     $outer = new class($user->id) implements Action, Free
     {
         public function __construct(public string $userId) {}
@@ -51,8 +51,8 @@ it('nelze vnořit uživatelskou akci do firemní transakce', function () {
 });
 
 it('firemní příkaz odmítne osobní údaje účtu dřív než je zapíše do logu', function () {
-    [$company] = Firmy::dve();
-    $command = new VlozRadek('irrelevant', [
+    [$company] = Companies::two();
+    $command = new InsertRow('irrelevant', [
         'device' => ['pushToken' => 'soukromy-token'],
     ]);
     expect(fn () => app(Actions::class)->run(Actor::system($company->id), $command))
@@ -61,8 +61,8 @@ it('firemní příkaz odmítne osobní údaje účtu dřív než je zapíše do 
 });
 
 it('firemní záznam odmítne různé zápisy údajů účtu', function (array $privateInput) {
-    [$company] = Firmy::dve();
-    $command = new VlozRadek('irrelevant', $privateInput);
+    [$company] = Companies::two();
+    $command = new InsertRow('irrelevant', $privateInput);
     expect(fn () => app(Actions::class)->run(Actor::system($company->id), $command))
         ->toThrow(LogicException::class, 'Osobní údaje účtu');
 })->with([
@@ -72,7 +72,7 @@ it('firemní záznam odmítne různé zápisy údajů účtu', function (array $
 ]);
 
 it('odmítnutá uživatelská akce má stejný kontrakt a opakování jako firemní akce', function () {
-    $user = Firmy::user();
+    $user = Companies::user();
     $action = new RejectUser;
     $first = app(Actions::class)->run(Actor::user($user->id), $action, 'rejected-user');
     $again = app(Actions::class)->run(Actor::user($user->id), $action, 'rejected-user');
@@ -87,7 +87,7 @@ it('uživatelský záznam přijímá stejné výsledky akce jako firemní', func
 });
 
 it('povolí obecné klíče, které nejsou údaji účtu', function () {
-    [$company] = Firmy::dve();
+    [$company] = Companies::two();
     $result = app(Actions::class)->run(Actor::system($company->id), new class implements Action, Free
     {
         public string $publicKey = 'bank-certificate';

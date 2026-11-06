@@ -9,17 +9,17 @@ use App\Support\Tenancy\Connections;
 use App\Support\Tenancy\UserContext;
 use Illuminate\Database\QueryException;
 use Illuminate\Support\Facades\DB;
-use Tests\Support\Firmy;
+use Tests\Support\Companies;
 
 it('vrací pouze vlastní uživatele a členy zvolené firmy a vlastní členství napříč firmami', function () {
-    [$a, $b] = Firmy::dve();
-    $both = Firmy::memberOfBoth($a, $b);
-    $onlyA = Firmy::user();
-    $anotherA = Firmy::user();
-    $onlyB = Firmy::user();
-    Firmy::clen($a, $onlyA);
-    Firmy::clen($a, $anotherA);
-    Firmy::clen($b, $onlyB);
+    [$a, $b] = Companies::two();
+    $both = Companies::memberOfBoth($a, $b);
+    $onlyA = Companies::user();
+    $anotherA = Companies::user();
+    $onlyB = Companies::user();
+    Companies::addMember($a, $onlyA);
+    Companies::addMember($a, $anotherA);
+    Companies::addMember($b, $onlyB);
 
     expect(DB::table('users')->count())->toBe(0)
         ->and(DB::table('memberships')->count())->toBe(0);
@@ -38,11 +38,11 @@ it('vrací pouze vlastní uživatele a členy zvolené firmy a vlastní členstv
 });
 
 it('dovolí měnit jen vlastní údaje v akci a nikdy mazat aplikační rolí', function () {
-    [$a] = Firmy::dve();
-    $first = Firmy::user();
-    $other = Firmy::user();
-    Firmy::clen($a, $first);
-    Firmy::clen($a, $other);
+    [$a] = Companies::two();
+    $first = Companies::user();
+    $other = Companies::user();
+    Companies::addMember($a, $first);
+    Companies::addMember($a, $other);
     UserContext::run($first->id, function () use ($a, $first, $other) {
         expect(fn () => CompanyContext::run($a->id, fn () => DB::table('users')->where('id', $first->id)->update(['name' => 'X'])))
             ->toThrow(QueryException::class);
@@ -65,8 +65,8 @@ it('dovolí měnit jen vlastní údaje v akci a nikdy mazat aplikační rolí', 
 });
 
 it('vrací uživatelský kontext po vnoření, chybě i skončení transakce', function () {
-    $user = Firmy::user();
-    $other = Firmy::user();
+    $user = Companies::user();
+    $other = Companies::user();
     UserContext::run($user->id, function () use ($user, $other) {
         expect(UserContext::run($user->id, fn () => DB::scalar("select current_setting('app.user_id', true)")))->toBe($user->id)
             ->and(fn () => UserContext::run($other->id, fn () => null))->toThrow(LogicException::class, 'přepnout nejde');
@@ -77,7 +77,7 @@ it('vrací uživatelský kontext po vnoření, chybě i skončení transakce', f
 });
 
 it('po zachycené SQL chybě a na jiném spojení nezůstane uživatelský kontext', function () {
-    $user = Firmy::user();
+    $user = Companies::user();
     expect(fn () => UserContext::run($user->id, function () {
         try {
             DB::statement('select 1/0');

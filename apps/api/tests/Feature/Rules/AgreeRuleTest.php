@@ -7,9 +7,9 @@ use App\Domain\Rules\Actions\AgreeRule;
 use App\Domain\Rules\RuleState;
 use App\Domain\Rules\RuleTarget;
 use Illuminate\Support\Str;
-use Tests\Support\Akce\VlozRadek;
+use Tests\Support\Actions\InsertRow;
+use Tests\Support\Companies;
 use Tests\Support\CompanyActions;
-use Tests\Support\Firmy;
 use Tests\Support\People;
 use Tests\Support\Rules;
 
@@ -20,7 +20,7 @@ use Tests\Support\Rules;
 
 // Řádek 3.
 it('nová dohoda odporuje staré na stejné úrovni: nabídka nahrazení, stará valid_during ukončena, nesmazána', function () {
-    $a = Firmy::vytvor('Hájek podlahy');
+    $a = Companies::create('Hájek podlahy');
     $this->travelTo('2026-11-04 08:00');
     $old = Rules::id(Rules::agree($a, 'never_initiate', 'company', null, 'Zákazníkům sama nikdy nepiš.', ['forbids' => true]));
     $this->travelTo('2026-11-04 09:00');
@@ -48,7 +48,7 @@ it('nová dohoda odporuje staré na stejné úrovni: nabídka nahrazení, stará
 });
 
 it('potvrzení zapíše verzi s původem, potvrzením a událostí bez věty', function () {
-    $a = Firmy::vytvor('Hájek podlahy');
+    $a = Companies::create('Hájek podlahy');
     $tradesman = Rules::tradesman($a);
     $novak = People::create($a, 'Jan Novák', '777123456');
     $ref = (string) Str::uuid7();
@@ -72,7 +72,7 @@ it('potvrzení zapíše verzi s původem, potvrzením a událostí bez věty', f
 });
 
 it('dohodu potvrzuje jen řemeslník; parťák ji jen navrhne', function () {
-    $a = Firmy::vytvor('Hájek podlahy');
+    $a = Companies::create('Hájek podlahy');
 
     $system = Rules::agree($a, 'tone', 'company', null, 'Zákazníkům tykám.', actor: Actor::system($a->id));
 
@@ -82,7 +82,7 @@ it('dohodu potvrzuje jen řemeslník; parťák ji jen navrhne', function () {
 });
 
 it('vstup dohody ověří druh, rozsah, parametry, původ a větu', function (array $input, string $code) {
-    $a = Firmy::vytvor('Hájek podlahy');
+    $a = Companies::create('Hájek podlahy');
     $input = [...['kind' => 'tone', 'scopeType' => 'company', 'scopeId' => null, 'canonicalSentence' => 'Zákazníkům tykám.', 'origin' => 'sentence', 'params' => [], 'originRef' => null], ...$input];
 
     $result = CompanyActions::run($a, new AgreeRule(...$input), actor: Rules::tradesman($a));
@@ -107,7 +107,7 @@ it('vstup dohody ověří druh, rozsah, parametry, původ a větu', function (ar
 ]);
 
 it('firemní dohoda smí uvést ID vlastní firmy', function () {
-    $a = Firmy::vytvor('Hájek podlahy');
+    $a = Companies::create('Hájek podlahy');
 
     $id = Rules::id(Rules::agree($a, 'tone', 'company', strtoupper($a->id), 'Zákazníkům tykám.'));
 
@@ -115,7 +115,7 @@ it('firemní dohoda smí uvést ID vlastní firmy', function () {
 });
 
 it('volné druhy se na stejné úrovni nahrazení nenabízí, vynucené na jiné úrovni také ne', function () {
-    $a = Firmy::vytvor('Hájek podlahy');
+    $a = Companies::create('Hájek podlahy');
     $novak = People::create($a, 'Jan Novák', '777123456');
     Rules::id(Rules::agree($a, 'tone', 'company', null, 'Zákazníkům tykám.'));
     Rules::id(Rules::agree($a, 'never_initiate', 'company', null, 'Sama nepiš.', ['forbids' => true]));
@@ -127,7 +127,7 @@ it('volné druhy se na stejné úrovni nahrazení nenabízí, vynucené na jiné
 });
 
 it('nahradit jde jen platnou verzi na stejné úrovni', function () {
-    $a = Firmy::vytvor('Hájek podlahy');
+    $a = Companies::create('Hájek podlahy');
     $novak = People::create($a, 'Jan Novák', '777123456');
     $this->travelTo('2026-11-04 08:00');
     $old = Rules::id(Rules::agree($a, 'tone', 'company', null, 'Zákazníkům tykám.'));
@@ -140,7 +140,7 @@ it('nahradit jde jen platnou verzi na stejné úrovni', function () {
 });
 
 it('nahradit jde jen dohodu stejného druhu: dohoda o tónu vynucený zákaz neukončí', function () {
-    $a = Firmy::vytvor('Hájek podlahy');
+    $a = Companies::create('Hájek podlahy');
     $this->travelTo('2026-11-04 08:00');
     $never = Rules::id(Rules::agree($a, 'never_initiate', 'company', null, 'Sama nepiš.', ['forbids' => true]));
     $this->travelTo('2026-11-04 09:00');
@@ -154,7 +154,7 @@ it('nahradit jde jen dohodu stejného druhu: dohoda o tónu vynucený zákaz neu
 });
 
 it('stejný typ rozsahu pro jiného člověka: vynucená dohoda nekoliduje a nahradit ji nejde', function () {
-    $a = Firmy::vytvor('Hájek podlahy');
+    $a = Companies::create('Hájek podlahy');
     $novak = People::create($a, 'Jan Novák', '777123456');
     $svoboda = People::create($a, 'Petr Svoboda', '602111222');
     $this->travelTo('2026-11-04 08:00');
@@ -170,9 +170,9 @@ it('stejný typ rozsahu pro jiného člověka: vynucená dohoda nekoliduje a nah
 });
 
 it('verzi ukončené nebo vypnuté dohody nahradit nejde', function (RuleState $state) {
-    $a = Firmy::vytvor('Hájek podlahy');
+    $a = Companies::create('Hájek podlahy');
     $row = Rules::row($a, Rules::identity($a, $state), 'tone', 'Zákazníkům tykám.', '[2026-11-01 00:00:00+00,)');
-    Rules::run($a, new VlozRadek('rule_versions', $row));
+    Rules::run($a, new InsertRow('rule_versions', $row));
 
     expect(Rules::agree($a, 'tone', 'company', null, 'Zákazníkům vykám.', supersedes: $row['id'])->data['code'] ?? null)->toBe('rule_version_not_current')
         ->and(Rules::version($a, $row['id'])->valid_until)->toBeNull();

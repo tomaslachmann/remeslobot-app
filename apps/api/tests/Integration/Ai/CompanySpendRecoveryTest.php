@@ -21,9 +21,9 @@ use Illuminate\Support\Facades\Event;
 use Illuminate\Support\Facades\Exceptions;
 use Illuminate\Support\Facades\Log;
 use Illuminate\Support\Str;
-use Tests\Support\CistaDatabaze;
+use Tests\Support\CleanDatabase;
+use Tests\Support\Companies;
 use Tests\Support\CompanySpends;
-use Tests\Support\Firmy;
 use Tests\Support\ModelCallRecords;
 
 /*
@@ -32,7 +32,7 @@ use Tests\Support\ModelCallRecords;
  * databáze odmítne. Fronta je skutečná (`queue_jobs`), joby zpracovává skutečný worker.
  */
 
-uses(CistaDatabaze::class);
+uses(CleanDatabase::class);
 
 /** Volání, jehož transakce se záznamem selže: 2000 µUSD za 1000 vstupních tokenů Sonnetu. */
 function callWithFailingTransaction(Company $company): void
@@ -55,7 +55,7 @@ function renamingSpendTable(Closure $work): void
 }
 
 it('selhaná transakce: útrata se samostatně zapíše z fronty a spustí alarm bez obsahu volání', function () {
-    $a = Firmy::vytvor('Hájek podlahy');
+    $a = Companies::create('Hájek podlahy');
     Exceptions::fake();
     Log::spy();
 
@@ -79,7 +79,7 @@ it('selhaná transakce: útrata se samostatně zapíše z fronty a spustí alarm
 });
 
 it('job přežije rollback volajícího: zařazuje se mimo jeho transakci', function () {
-    $a = Firmy::vytvor('Hájek podlahy');
+    $a = Companies::create('Hájek podlahy');
     Exceptions::fake();
 
     DB::beginTransaction();
@@ -94,7 +94,7 @@ it('job přežije rollback volajícího: zařazuje se mimo jeho transakci', func
 });
 
 it('volání tahu bez záznamu selže, ale jeho útrata se zapíše z fronty', function () {
-    $a = Firmy::vytvor('Hájek podlahy');
+    $a = Companies::create('Hájek podlahy');
     Exceptions::fake();
     config(['ai.model' => 'claude-sonnet-5-5', 'ai.calls.retention_days' => 31]);
     FakeModel::swap([Reply::withText('ok', new Usage(inputTokens: 1000))]);
@@ -108,7 +108,7 @@ it('volání tahu bez záznamu selže, ale jeho útrata se zapíše z fronty', f
 });
 
 it('když zápis z fronty selže, opakuje se po odkladu a útrata se přičte jednou', function () {
-    $a = Firmy::vytvor('Hájek podlahy');
+    $a = Companies::create('Hájek podlahy');
     Exceptions::fake();
     callWithFailingTransaction($a);
 
@@ -126,7 +126,7 @@ it('když zápis z fronty selže, opakuje se po odkladu a útrata se přičte je
 });
 
 it('job má přesně 6 pokusů s daným odkladem; po posledním alarm s čísly a job zůstane ve failed_jobs', function () {
-    $a = Firmy::vytvor('Hájek podlahy');
+    $a = Companies::create('Hájek podlahy');
     Exceptions::fake();
     callWithFailingTransaction($a);
     Log::spy();
@@ -160,7 +160,7 @@ it('job má přesně 6 pokusů s daným odkladem; po posledním alarm s čísly 
 });
 
 it('když nejde ani do fronty, je alarm jediná kopie čísel: celý kontext a žádné „dopíše ji fronta“', function () {
-    $a = Firmy::vytvor('Hájek podlahy');
+    $a = Companies::create('Hájek podlahy');
     Exceptions::fake();
     $alarms = CompanySpends::captureAlarms();
     $this->freezeTime();
@@ -186,7 +186,7 @@ it('když nejde ani do fronty, je alarm jediná kopie čísel: celý kontext a �
 });
 
 it('alarm selhané transakce nese celý kontext a důvod bez obsahu volání', function () {
-    $a = Firmy::vytvor('Hájek podlahy');
+    $a = Companies::create('Hájek podlahy');
     Exceptions::fake();
     $alarms = CompanySpends::captureAlarms();
     $this->freezeTime();
@@ -211,7 +211,7 @@ it('alarm selhané transakce nese celý kontext a důvod bez obsahu volání', f
 });
 
 it('neznámá usage se v alarmu pozná', function () {
-    $a = Firmy::vytvor('Hájek podlahy');
+    $a = Companies::create('Hájek podlahy');
     Exceptions::fake();
     $alarms = CompanySpends::captureAlarms();
     config(['ai.calls.retention_days' => 31]);
@@ -225,7 +225,7 @@ it('neznámá usage se v alarmu pozná', function () {
 });
 
 it('první pokus má odklad: job nepředběhne commit, který ještě běží', function () {
-    $a = Firmy::vytvor('Hájek podlahy');
+    $a = Companies::create('Hájek podlahy');
     Exceptions::fake();
     $this->freezeTime();
 
@@ -240,7 +240,7 @@ it('první pokus má odklad: job nepředběhne commit, který ještě běží', 
 });
 
 it('job doručený podruhé útratu nepřičte, ani když mezi doručeními proběhl jiný job', function () {
-    $a = Firmy::vytvor('Hájek podlahy');
+    $a = Companies::create('Hájek podlahy');
     $first = CompanySpends::job($a, (string) Str::uuid7());
 
     $first->handle();
@@ -252,7 +252,7 @@ it('job doručený podruhé útratu nepřičte, ani když mezi doručeními prob
 });
 
 it('id se připojí i k existujícímu řádku: po běžném volání job nepřičte podruhé', function (array $order, int $cost) {
-    $a = Firmy::vytvor('Hájek podlahy');
+    $a = Companies::create('Hájek podlahy');
     config(['ai.model' => 'claude-sonnet-5-5']);
     FakeModel::swap([Reply::withText('ok', new Usage(inputTokens: 1000))]);
     ModelCallRecords::callFor($a);
@@ -270,7 +270,7 @@ it('id se připojí i k existujícímu řádku: po běžném volání job nepři
 ]);
 
 it('commit, který klient vidí jako selhání: job po záznamu útratu nepřičte podruhé', function () {
-    $a = Firmy::vytvor('Hájek podlahy');
+    $a = Companies::create('Hájek podlahy');
     Exceptions::fake();
     config(['ai.model' => 'claude-sonnet-5-5']);
     FakeModel::swap([Reply::withText('ok', new Usage(inputTokens: 1000))]);
@@ -312,7 +312,7 @@ it('selhaný zápis evalu job nezařadí ani alarm nespustí: není to útrata f
 });
 
 it('celou cestou přes frontu patří útrata na den firmy, kdy volání proběhlo', function () {
-    $a = Firmy::vytvor('Hájek podlahy');
+    $a = Companies::create('Hájek podlahy');
     Exceptions::fake();
     // 23:30 UTC 5. 11. je v Praze už 6. 11.; worker běží až po návratu hodin.
     $this->travelTo(CarbonImmutable::parse('2026-11-05 23:30:00', 'UTC'));
@@ -325,7 +325,7 @@ it('celou cestou přes frontu patří útrata na den firmy, kdy volání proběh
 });
 
 it('job po transakci, která se ve skutečnosti commitla, útratu nepřičte podruhé', function () {
-    $a = Firmy::vytvor('Hájek podlahy');
+    $a = Companies::create('Hájek podlahy');
     config(['ai.model' => 'claude-sonnet-5-5']);
     FakeModel::swap([Reply::withText('ok', new Usage(inputTokens: 1000))]);
     ModelCallRecords::callFor($a);
@@ -336,7 +336,7 @@ it('job po transakci, která se ve skutečnosti commitla, útratu nepřičte pod
 });
 
 it('job zapíše útratu na den firmy, kdy volání proběhlo, ne kdy doběhl', function () {
-    $a = Firmy::vytvor('Hájek podlahy');
+    $a = Companies::create('Hájek podlahy');
 
     // 23:30 UTC 5. 11. je v Praze už 6. 11.
     CompanySpends::job($a, (string) Str::uuid7(), '2026-11-05T23:30:00+00:00')->handle();
@@ -345,7 +345,7 @@ it('job zapíše útratu na den firmy, kdy volání proběhlo, ne kdy doběhl', 
 });
 
 it('job bez viditelné firmy selže, útrata se tiše neztratí', function () {
-    $a = Firmy::vytvor('Hájek podlahy');
+    $a = Companies::create('Hájek podlahy');
     $gone = (string) Str::uuid7();
 
     expect(fn () => (new RecoverCompanySpend($gone, (string) Str::uuid7(), '2026-11-05T12:00:00+00:00', CompanySpends::job($a, (string) Str::uuid7())->spend))->handle())

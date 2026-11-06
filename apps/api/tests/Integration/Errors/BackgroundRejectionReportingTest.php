@@ -14,12 +14,12 @@ use Illuminate\Support\Facades\Exceptions;
 use Illuminate\Support\Facades\Queue;
 use Symfony\Component\Console\Input\ArrayInput;
 use Symfony\Component\Console\Output\BufferedOutput;
-use Tests\Support\CistaDatabaze;
+use Tests\Support\CleanDatabase;
+use Tests\Support\Companies;
 use Tests\Support\Errors\RejectingJob;
 use Tests\Support\Files\FileFixtures;
 use Tests\Support\Files\MemoryObjectStore;
 use Tests\Support\Files\Retention\UndecidedRetention;
-use Tests\Support\Firmy;
 use Tests\Support\People;
 
 /*
@@ -28,7 +28,7 @@ use Tests\Support\People;
  * vykreslené jako 422 (RejectionReportingTest).
  */
 
-uses(CistaDatabaze::class);
+uses(CleanDatabase::class);
 
 it('odmítnutí, které unikne z jobu ve frontě, worker nahlásí', function () {
     Exceptions::fake();
@@ -55,7 +55,7 @@ it('files:recover nahlásí odmítnutí z obnovy a pokus odloží', function () 
     app()->tag([UndecidedRetention::class], FilesServiceProvider::RETENTION_CLASSES);
     app()->forgetInstance(RetentionClasses::class);
     app()->instance(ObjectStore::class, new MemoryObjectStore);
-    [$company] = Firmy::dve();
+    [$company] = Companies::two();
     $person = People::create($company, 'Jana', '+420777123456');
     $file = app(Files::class)->storeTrusted(Actor::system($company->id), FileFixtures::stream(FileFixtures::png()), 'person', $person, 'undecided');
     // Výmaz přerušený pádem procesu, který retenční třída nedovolí dokončit: obnova ho odmítne.

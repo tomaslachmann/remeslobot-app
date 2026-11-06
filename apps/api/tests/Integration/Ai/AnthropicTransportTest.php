@@ -22,8 +22,8 @@ use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Http;
 use Illuminate\Support\Facades\Storage;
 use Illuminate\Support\Sleep;
-use Tests\Support\CistaDatabaze;
-use Tests\Support\Firmy;
+use Tests\Support\CleanDatabase;
+use Tests\Support\Companies;
 use Tests\Support\ModelCallRecords;
 use Tests\Support\RecordedTransport;
 
@@ -33,7 +33,7 @@ use Tests\Support\RecordedTransport;
  * Dekódování streamu testuje AnthropicDecoderTest.
  */
 
-uses(CistaDatabaze::class);
+uses(CleanDatabase::class);
 
 const ANTHROPIC_URL = 'https://api.anthropic.com/v1/messages';
 
@@ -44,7 +44,7 @@ beforeEach(function () {
         'ai.anthropic.api_key' => 'test-anthropic-key',
         'ai.anthropic.max_retries' => 0,
     ]);
-    $this->company = Firmy::vytvor('Bára instalace');
+    $this->company = Companies::create('Bára instalace');
 });
 
 function anthropicReply(?Prompt $prompt = null, ?Closure $onEvent = null): Reply

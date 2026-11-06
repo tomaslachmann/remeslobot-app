@@ -39,8 +39,8 @@ final class FakeSentenceKind implements SentenceKind
      */
     public function __construct(
         private string $name = self::NAME,
-        private array $fields = ['kdo', 'mnozstvi', 'cena'],
-        private array $rowFields = ['mnozstvi', 'polozka'],
+        private array $fields = ['who', 'quantity', 'price'],
+        private array $rowFields = ['quantity', 'item'],
         private ?array $rules = null,
         private array $valueKinds = [TextValue::NAME],
     ) {}

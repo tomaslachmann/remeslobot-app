@@ -7,9 +7,9 @@ use Illuminate\Console\Scheduling\Event;
 use Illuminate\Console\Scheduling\Schedule;
 use Illuminate\Support\Facades\DB;
 use Tests\Support\AppProcess;
-use Tests\Support\CistaDatabaze;
+use Tests\Support\CleanDatabase;
 
-uses(CistaDatabaze::class);
+uses(CleanDatabase::class);
 
 /** Nejdelší povolená platnost zámku `withoutOverlapping` v minutách: po pádu scheduleru (SIGKILL) zámek visí do ní. */
 const SCHEDULE_OVERLAP_LOCK_MAX_MINUTES = 10;

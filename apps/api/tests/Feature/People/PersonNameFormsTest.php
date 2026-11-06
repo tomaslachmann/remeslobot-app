@@ -10,7 +10,7 @@ use App\Domain\People\Person;
 use App\Domain\People\PersonLookup;
 use App\Domain\People\Roles\PersonRole;
 use App\Support\Tenancy\CompanyContext;
-use Tests\Support\Firmy;
+use Tests\Support\Companies;
 use Tests\Support\People;
 
 /*
@@ -24,7 +24,7 @@ function horakovaForms(array $override = []): array
 }
 
 it('člověk se jménem bez tvarů nic neodvozuje: krátké jméno, iniciála i tvary chybí', function () {
-    [$a] = Firmy::dve();
+    [$a] = Companies::two();
 
     $person = People::load($a, People::create($a, 'Jana Horáková', '+420 777 123 456'))['person'];
 
@@ -32,7 +32,7 @@ it('člověk se jménem bez tvarů nic neodvozuje: krátké jméno, iniciála i 
 });
 
 it('událost pojmenování má jen člověk se jménem', function (?string $name, array $events) {
-    [$a] = Firmy::dve();
+    [$a] = Companies::two();
 
     People::run($a, new CreatePerson($name, roles: [PersonRole::Customer]));
 
@@ -44,7 +44,7 @@ it('událost pojmenování má jen člověk se jménem', function (?string $name
 ]);
 
 it('neznámé číslo založí člověka bez události pojmenování', function () {
-    [$a] = Firmy::dve();
+    [$a] = Companies::two();
 
     People::messageFrom($a, '+420 777 123 456');
 
@@ -52,7 +52,7 @@ it('neznámé číslo založí člověka bez události pojmenování', function 
 });
 
 it('zápis tvarů uloží přesně to, co dodal model, a posune verzi', function () {
-    [$a] = Firmy::dve();
+    [$a] = Companies::two();
     $id = People::create($a, 'SVJ Lipová 12', '+420 777 123 456');
     $forms = ['short_name' => 'SVJ Lipová', 'initial' => 'S', 'genitive' => 'SVJ Lipová', 'dative' => 'SVJ Lipová', 'accusative' => 'SVJ Lipová', 'instrumental' => 'SVJ Lipová'];
 
@@ -65,7 +65,7 @@ it('zápis tvarů uloží přesně to, co dodal model, a posune verzi', function
 });
 
 it('tvary od modelu, které přijdou po přejmenování, nic nepřepíšou', function () {
-    [$a] = Firmy::dve();
+    [$a] = Companies::two();
     $id = People::create($a, 'Jana Horáková', '+420 777 123 456');
     People::run($a, new NamePerson($id, 'Jana Dvořáková', horakovaForms(['short_name' => 'Dvořáková', 'initial' => 'D'])));
 
@@ -76,7 +76,7 @@ it('tvary od modelu, které přijdou po přejmenování, nic nepřepíšou', fun
 });
 
 it('tvary na pozadí nepřepíšou opravu řemeslníka větou', function () {
-    [$a] = Firmy::dve();
+    [$a] = Companies::two();
     $id = People::create($a, 'Josef Malý', '+420 777 123 456');
     People::run($a, new NamePerson($id, null, horakovaForms(['short_name' => 'Pepa', 'initial' => 'P'])));
 
@@ -85,7 +85,7 @@ it('tvary na pozadí nepřepíšou opravu řemeslníka větou', function () {
 });
 
 it('tvary na pozadí se k člověku bez jména nevrátí (pozdní odpověď po výmazu #296)', function () {
-    [$a] = Firmy::dve();
+    [$a] = Companies::two();
     $id = People::messageFrom($a, '+420 777 123 456');
 
     $late = People::run($a, new RecordPersonNameForms($id, horakovaForms()));
@@ -96,7 +96,7 @@ it('tvary na pozadí se k člověku bez jména nevrátí (pozdní odpověď po v
 });
 
 it('pojmenování zapíše událost tvarů a posune verzi', function () {
-    [$a] = Firmy::dve();
+    [$a] = Companies::two();
     $id = People::create($a, 'Jana Horáková', '+420 777 123 456');
 
     $result = People::run($a, new NamePerson($id, null, horakovaForms()));
@@ -107,7 +107,7 @@ it('pojmenování zapíše událost tvarů a posune verzi', function () {
 });
 
 it('stejné jméno událost pojmenování znovu nezapíše a mezery kolem jména se neuloží', function () {
-    [$a] = Firmy::dve();
+    [$a] = Companies::two();
     $id = People::create($a, 'Jana Horáková', '+420 777 123 456');
 
     People::run($a, new NamePerson($id, '  Jana Horáková ', horakovaForms()));
@@ -117,7 +117,7 @@ it('stejné jméno událost pojmenování znovu nezapíše a mezery kolem jména
 });
 
 it('výsledek jmenuje starý a nový stav, člověka bez jména identifikátorem', function () {
-    [$a] = Firmy::dve();
+    [$a] = Companies::two();
     $id = People::messageFrom($a, '+420 777 123 456');
 
     $named = People::run($a, new NamePerson($id, 'Jana Horáková', horakovaForms()))->data;
@@ -128,7 +128,7 @@ it('výsledek jmenuje starý a nový stav, člověka bez jména identifikátorem
 });
 
 it('člověk se ukáže identifikátorem, který dostal první, ať je v tabulce kdekoli', function () {
-    [$a] = Firmy::dve();
+    [$a] = Companies::two();
     $this->travelTo('2026-11-05 12:00');
     $phoneLater = People::create($a, null, '+420 777 123 456');
     $this->travelTo('2026-11-04 12:00');
@@ -144,7 +144,7 @@ it('člověk se ukáže identifikátorem, který dostal první, ať je v tabulce
 });
 
 it('přejmenování změní jméno i tvary a zapíše událost pojmenování; oprava tvaru jméno nechá', function () {
-    [$a] = Firmy::dve();
+    [$a] = Companies::two();
     $id = People::create($a, 'Jana Horáková', '+420 777 123 456');
 
     People::run($a, new NamePerson($id, 'Jana Dvořáková', horakovaForms(['short_name' => 'Dvořáková'])));
@@ -160,7 +160,7 @@ it('přejmenování změní jméno i tvary a zapíše událost pojmenování; op
 });
 
 it('člověka bez jména nejde opravit jen tvary (person_has_no_name)', function () {
-    [$a] = Firmy::dve();
+    [$a] = Companies::two();
     $id = People::messageFrom($a, '+420 777 123 456');
 
     $result = People::run($a, new NamePerson($id, null, horakovaForms()));
@@ -170,7 +170,7 @@ it('člověka bez jména nejde opravit jen tvary (person_has_no_name)', function
 });
 
 it('tvary mimo tvar akce odmítne a nic nezapíše (invalid_name_forms)', function (array $override) {
-    [$a] = Firmy::dve();
+    [$a] = Companies::two();
     $id = People::create($a, 'Jana Horáková', '+420 777 123 456');
 
     $result = People::run($a, new NamePerson($id, null, horakovaForms($override)));
@@ -186,7 +186,7 @@ it('tvary mimo tvar akce odmítne a nic nezapíše (invalid_name_forms)', functi
 ]);
 
 it('nové jméno s řídicím znakem odmítne a nic nezapíše (invalid_name_forms)', function () {
-    [$a] = Firmy::dve();
+    [$a] = Companies::two();
     $id = People::create($a, 'Jana Horáková', '+420 777 123 456');
 
     $result = People::run($a, new NamePerson($id, "Jana\n Dvořáková", horakovaForms()));
@@ -205,7 +205,7 @@ it('iniciála smí být i dvojznak a složené písmeno', function (string $init
 })->with(['Ch', 'Š', "S\u{030C}"]);
 
 it('identifikátor se ukáže čitelně a hledání bez druhu najde přesnou shodu', function () {
-    [$a] = Firmy::dve();
+    [$a] = Companies::two();
     $id = People::create($a, null, '+420 777 123 456');
 
     CompanyContext::run($a->id, function () use ($id) {

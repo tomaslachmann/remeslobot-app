@@ -6,15 +6,15 @@ use App\Support\Tenancy\Connections;
 use Illuminate\Database\Events\QueryExecuted;
 use Illuminate\Database\QueryException;
 use Illuminate\Support\Facades\DB;
-use Tests\Support\CistaDatabaze;
+use Tests\Support\CleanDatabase;
+use Tests\Support\Companies;
 use Tests\Support\CompanyActions;
-use Tests\Support\Firmy;
 use Tests\Support\PriceList;
 
-uses(CistaDatabaze::class);
+uses(CleanDatabase::class);
 
 it('přidání téhož názvu a jednotky čeká na souběžné přidání, takže duplikát dostane odmítnutí, ne chybu indexu', function () {
-    $a = Firmy::vytvor('Hájek podlahy');
+    $a = Companies::create('Hájek podlahy');
     PriceList::member($a);
     $lock = TransactionLock::key('price_list_item', "{$a->id}:square_metre:Pokládka vinylu");
 
@@ -37,7 +37,7 @@ it('přidání téhož názvu a jednotky čeká na souběžné přidání, takž
 });
 
 it('zámek se bere dřív, než akce hledá existující položku', function () {
-    $a = Firmy::vytvor('Hájek podlahy');
+    $a = Companies::create('Hájek podlahy');
     PriceList::member($a);
     $lock = TransactionLock::key('price_list_item', "{$a->id}:square_metre:Pokládka vinylu");
     $steps = [];

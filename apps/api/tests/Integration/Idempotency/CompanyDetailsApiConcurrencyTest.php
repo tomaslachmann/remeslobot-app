@@ -8,10 +8,10 @@ use App\Support\Tenancy\UserContext;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Str;
 use Tests\Support\AppProcess;
-use Tests\Support\CistaDatabaze;
-use Tests\Support\Firmy;
+use Tests\Support\CleanDatabase;
+use Tests\Support\Companies;
 
-uses(CistaDatabaze::class);
+uses(CleanDatabase::class);
 
 /*
  * Zástupný endpoint idempotenčního klíče na zápisech z mobilu (#414): údaje firmy. Telefon po
@@ -61,9 +61,9 @@ function concurrentDetailsRetries(string $companyId, string $token, string $key,
 }
 
 it('týž telefon pošle údaje firmy znovu se stejným klíčem, dokud první běží: zapíšou se jednou a oba dostanou totéž', function () {
-    $company = Firmy::vytvor('Hájek podlahy');
-    $user = Firmy::user();
-    Firmy::clen($company, $user);
+    $company = Companies::create('Hájek podlahy');
+    $user = Companies::user();
+    Companies::addMember($company, $user);
     $token = UserContext::run($user->id, fn () => app(AccessTokens::class)->issue($user->id, new DeviceInfo((string) Str::uuid7(), 'ios')));
     $owner = DB::connection(Connections::OWNER);
     $version = (int) $owner->table('companies')->where('id', $company->id)->value('version');

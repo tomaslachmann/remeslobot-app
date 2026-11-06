@@ -15,8 +15,8 @@ use Illuminate\Support\Facades\DB;
 use Tests\Support\Appointments;
 use Tests\Support\Appointments\AppointmentTool;
 use Tests\Support\Assistant\Turns;
-use Tests\Support\CistaDatabaze;
-use Tests\Support\Firmy;
+use Tests\Support\CleanDatabase;
+use Tests\Support\Companies;
 use Tests\Support\Proposals;
 use Tests\Support\Risk\CommitToCustomer;
 use Tests\Support\Risk\GrantedAreas;
@@ -30,7 +30,7 @@ use Tests\Support\Rooms;
  * oblasti pro všechny zákazníky.
  */
 
-uses(CistaDatabaze::class);
+uses(CleanDatabase::class);
 
 beforeEach(function () {
     Turns::registerTestModules();
@@ -53,7 +53,7 @@ it('brána, která pustí nástroj bez stropu: nástroj jedná pod nejpřísněj
             return new GateVerdict('reject', $reason);
         }
     });
-    $a = Firmy::vytvor('Hájek instalatérství');
+    $a = Companies::create('Hájek instalatérství');
     $room = (string) Rooms::sms($a, '+420777123456', 'Potvrďte mi to.')->roomId;
     $model = FakeModel::swap([Reply::withToolCall('commit', [], id: 'call_commit'), Reply::withText('Předám to.')]);
 

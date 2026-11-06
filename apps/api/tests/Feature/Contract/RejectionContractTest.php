@@ -13,6 +13,7 @@ use Illuminate\Routing\Route as RoutingRoute;
 use Illuminate\Support\Facades\Route;
 use Illuminate\Testing\TestResponse;
 use Symfony\Component\HttpFoundation\Response;
+use Tests\Support\ApiContract;
 use Tests\Support\Contract\Rejections\ActionResultEndpoint;
 use Tests\Support\Contract\Rejections\ClosedGate;
 use Tests\Support\Contract\Rejections\Gate;
@@ -20,7 +21,6 @@ use Tests\Support\Contract\Rejections\GateEndpoint;
 use Tests\Support\Contract\Rejections\ServiceEndpoint;
 use Tests\Support\Contract\Rejections\ThrowingEndpoint;
 use Tests\Support\Contract\Rejections\VersionlessResultEndpoint;
-use Tests\Support\Kontrakt;
 use Tests\Support\Users\SignIns;
 
 const REJECTION_REF = ['$ref' => '#/components/schemas/Rejection'];
@@ -36,7 +36,7 @@ function matchesGeneratedContract(array $document, TestResponse $response, strin
     $file = tempnam(sys_get_temp_dir(), 'rejection-contract-');
     try {
         file_put_contents($file, json_encode($document, JSON_THROW_ON_ERROR));
-        Kontrakt::odpovida($response, $method, $path, $file);
+        ApiContract::matches($response, $method, $path, $file);
     } finally {
         unlink($file);
     }
@@ -44,17 +44,17 @@ function matchesGeneratedContract(array $document, TestResponse $response, strin
 
 it('dokumentuje odmítnutí a validaci přihlášení i vyžádání kódu podle skutečné odpovědi', function () {
     $phone = SignIns::requestCode($this, 'zavolej mi')->assertStatus(422)->assertJsonPath('code', 'invalid_phone');
-    Kontrakt::odpovida($phone, 'POST', '/auth/phone/code');
+    ApiContract::matches($phone, 'POST', '/auth/phone/code');
     $invalid = $this->postJson('/api/auth/phone/code', [])->assertUnprocessable()->assertJsonValidationErrors('phone');
-    Kontrakt::odpovida($invalid, 'POST', '/auth/phone/code');
+    ApiContract::matches($invalid, 'POST', '/auth/phone/code');
 
     $phoneNumber = SignIns::freshPhone();
     SignIns::requestCode($this, $phoneNumber)->assertStatus(202);
     $wrongCode = SignIns::lastCode($phoneNumber) === '000000' ? '111111' : '000000';
     $wrong = SignIns::withCode($this, $phoneNumber, $wrongCode)->assertStatus(422)->assertJsonPath('code', 'invalid_code');
-    Kontrakt::odpovida($wrong, 'POST', '/auth/{method}');
+    ApiContract::matches($wrong, 'POST', '/auth/{method}');
     $validation = $this->postJson('/api/auth/phone', [])->assertUnprocessable();
-    Kontrakt::odpovida($validation, 'POST', '/auth/{method}');
+    ApiContract::matches($validation, 'POST', '/auth/{method}');
 });
 
 it('nový endpoint s odmítnutím dostane sdílené schéma sám, ať odmítnutí vznikne kdekoli', function (string $endpoint, string $code) {

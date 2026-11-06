@@ -12,9 +12,9 @@ use App\Support\Tenancy\UserContext;
 use Illuminate\Database\QueryException;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Str;
+use Tests\Support\Companies;
 use Tests\Support\Conversation\ChangeSentences;
 use Tests\Support\Conversations;
-use Tests\Support\Firmy;
 use Tests\Support\Proposals;
 
 /*
@@ -44,7 +44,7 @@ function rawSentence(string $companyId, string $userId, string $contextUserId): 
 }
 
 it('věta z tahu je jen vlastníka rozhovoru: kolega ani jiná firma ji nevidí', function () {
-    [$company, $other] = Firmy::dve();
+    [$company, $other] = Companies::two();
     $me = Proposals::tradesman($company);
     $colleague = Proposals::tradesman($company);
     Conversations::assistantText($company, $me, 'Novák zaplatil.');
@@ -57,7 +57,7 @@ it('věta z tahu je jen vlastníka rozhovoru: kolega ani jiná firma ji nevidí'
 });
 
 it('větu pro rozhovor uživatele z jiné firmy příprava nesloží a model nevolá', function () {
-    [$company, $other] = Firmy::dve();
+    [$company, $other] = Companies::two();
     $outsider = Proposals::tradesman($other);
     Conversations::assistantText($other, $outsider);
     $model = FakeModel::swap();
@@ -67,7 +67,7 @@ it('větu pro rozhovor uživatele z jiné firmy příprava nesloží a model nev
 });
 
 it('rozhovor člena, kterému skončilo aktivní členství, větu z tahu nedostane a model se nevolá', function () {
-    [$company] = Firmy::dve();
+    [$company] = Companies::two();
     $member = Proposals::tradesman($company);
     Conversations::assistantText($company, $member, 'Novák zaplatil.');
     app(Actions::class)->run(Actor::system($company->id), new class($member) implements Action, Free
@@ -88,7 +88,7 @@ it('rozhovor člena, kterému skončilo aktivní členství, větu z tahu nedost
 });
 
 it('databáze sama odmítne větu cizího uživatele i bez kontroly v kódu', function () {
-    [$company, $other] = Firmy::dve();
+    [$company, $other] = Companies::two();
     $me = Proposals::tradesman($company);
     $colleague = Proposals::tradesman($company);
     $outsider = Proposals::tradesman($other);
@@ -100,7 +100,7 @@ it('databáze sama odmítne větu cizího uživatele i bez kontroly v kódu', fu
 });
 
 it('pokus rezervuje a větu ukládá jen systém, ne řemeslník ani parťák', function (string $actor, Closure $action) {
-    [$company] = Firmy::dve();
+    [$company] = Companies::two();
     $me = Proposals::tradesman($company);
     $actors = ['řemeslník' => Actor::tradesman($company->id, $me), 'parťák' => Actor::assistantFor($company->id, $me)];
 
@@ -114,7 +114,7 @@ it('pokus rezervuje a větu ukládá jen systém, ne řemeslník ani parťák', 
 ]);
 
 it('větu nelze uložit bez zarezervovaného pokusu', function () {
-    [$company] = Firmy::dve();
+    [$company] = Companies::two();
     $me = Proposals::tradesman($company);
 
     $result = UserContext::run($me, fn () => app(Actions::class)->run(Actor::system($company->id), new KeepChangeSentence($me, str_repeat('a', 64), 'Od rána: nic.')));

@@ -1,10 +1,10 @@
 <?php
 
-use Tests\Support\CistaDatabaze;
-use Tests\Support\Firmy;
+use Tests\Support\CleanDatabase;
+use Tests\Support\Companies;
 use Tests\Support\Queue\QueuePipeline;
 
-uses(CistaDatabaze::class);
+uses(CleanDatabase::class);
 
 /*
  * Prodleva front ve výloze (#357): příchozí zpráva → začátek tahu a tah → odeslaná odpověď.
@@ -16,7 +16,7 @@ uses(CistaDatabaze::class);
 
 it('konzumenti i workery čekají na probuzení, ne na polling', function () {
     // Pojistka 30 s je delší než limit čekání na odpověď: bez probuzení odpověď včas neodejde.
-    $pipeline = new QueuePipeline(Firmy::vytvor('Hájek instalatérství'), sleep: 30);
+    $pipeline = new QueuePipeline(Companies::create('Hájek instalatérství'), sleep: 30);
     try {
         // První zpráva procesy zahřeje, druhá přijde, až čekají na prázdných frontách.
         $pipeline->sample();
@@ -31,7 +31,7 @@ it('konzumenti i workery čekají na probuzení, ne na polling', function () {
 
 it('bez zátěže je medián prodlevy front pod sekundu, ne v sekundách pollingu', function () {
     // Výchozí pojistky příkazů jako v docker-compose (events:work 1 s, workers:run 3 s).
-    $pipeline = new QueuePipeline(Firmy::vytvor('Hájek instalatérství'));
+    $pipeline = new QueuePipeline(Companies::create('Hájek instalatérství'));
     $count = max(1, (int) (getenv('QUEUE_LATENCY_SAMPLES') ?: 9));
     try {
         $pipeline->sample();

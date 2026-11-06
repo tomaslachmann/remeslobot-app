@@ -3,7 +3,7 @@
 use App\Domain\Ai\FakeModel;
 use App\Domain\Ai\Reply;
 use Illuminate\Support\Facades\File;
-use Tests\Support\CistaDatabaze;
+use Tests\Support\CleanDatabase;
 use Tests\Support\Evals\EvalRuns;
 
 /*
@@ -11,7 +11,7 @@ use Tests\Support\Evals\EvalRuns;
  * pole se porovná přesně. Kvalitu jmen měří běh se skutečným modelem, tady jen že kontrola kontroluje.
  */
 
-uses(CistaDatabaze::class);
+uses(CleanDatabase::class);
 
 beforeEach(function () {
     $this->reports = EvalRuns::prepare();

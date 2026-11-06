@@ -4,10 +4,10 @@ use App\Domain\Company\Company;
 use App\Support\Tenancy\Connections;
 use Illuminate\Database\QueryException;
 use Illuminate\Support\Facades\DB;
-use Tests\Support\Akce\VlozRadek;
-use Tests\Support\CistaDatabaze;
+use Tests\Support\Actions\InsertRow;
+use Tests\Support\CleanDatabase;
+use Tests\Support\Companies;
 use Tests\Support\Database\OwnerMigration;
-use Tests\Support\Firmy;
 use Tests\Support\Rules;
 
 /*
@@ -15,7 +15,7 @@ use Tests\Support\Rules;
  * vrátí původní CHECK z #259 a nad daty, která nový CHECK nepustí, se zastaví bez poloviční změny.
  */
 
-uses(CistaDatabaze::class);
+uses(CleanDatabase::class);
 
 const BOUND_RULE_VERSIONS = '2026_11_15_000000_bound_rule_versions';
 const VALID_DURING_CHECK = 'rule_versions_valid_during_check';
@@ -23,7 +23,7 @@ const VALID_DURING_CHECK = 'rule_versions_valid_during_check';
 function insertRuleVersion(Company $company, string $range): string
 {
     $row = Rules::row($company, Rules::identity($company), 'tone', 'Věta.', $range);
-    Rules::run($company, new VlozRadek('rule_versions', $row));
+    Rules::run($company, new InsertRow('rule_versions', $row));
 
     return $row['id'];
 }
@@ -44,7 +44,7 @@ function whileBoundRuleVersionsRolledBack(Closure $checks): void
 }
 
 it('rollback vrátí CHECK z #259 a opětovná migrace odmítne -infinity', function () {
-    $a = Firmy::vytvor('Hájek podlahy');
+    $a = Companies::create('Hájek podlahy');
     insertRuleVersion($a, '[2026-11-01 00:00+00,)');
 
     whileBoundRuleVersionsRolledBack(function () use ($a) {
@@ -64,7 +64,7 @@ it('rollback vrátí CHECK z #259 a opětovná migrace odmítne -infinity', func
 });
 
 it('migrace se nad neplatným řádkem zastaví, řádek nechá a CHECK z #259 dál platí', function () {
-    $a = Firmy::vytvor('Hájek podlahy');
+    $a = Companies::create('Hájek podlahy');
 
     whileBoundRuleVersionsRolledBack(function () use ($a) {
         $invalid = insertRuleVersion($a, '[-infinity,)');

@@ -5,8 +5,8 @@ use App\Support\Database\TransactionLock;
 use App\Support\Tenancy\Connections;
 use Illuminate\Support\Facades\DB;
 use Tests\Support\AppProcess;
-use Tests\Support\CistaDatabaze;
-use Tests\Support\Firmy;
+use Tests\Support\CleanDatabase;
+use Tests\Support\Companies;
 use Tests\Support\Subscriptions;
 
 /*
@@ -16,10 +16,10 @@ use Tests\Support\Subscriptions;
  * počty, losovaly stejně a vzaly tentýž bod.
  */
 
-uses(CistaDatabaze::class);
+uses(CleanDatabase::class);
 
 it('tři souběžné registrace dostanou tři různé cenové body', function () {
-    $companies = array_map(fn (int $i) => Firmy::vytvor("Firma {$i}"), range(1, 3));
+    $companies = array_map(fn (int $i) => Companies::create("Firma {$i}"), range(1, 3));
     $owner = DB::connection(Connections::OWNER);
     $key = TransactionLock::key('subscription_price_points', AssistantPlan::NAME);
     $owner->select('select pg_advisory_lock(hashtextextended(?, 0))', [$key]);

@@ -14,7 +14,7 @@ use Illuminate\Support\Carbon;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\File;
 use Tests\Support\Assistant\Turns;
-use Tests\Support\CistaDatabaze;
+use Tests\Support\CleanDatabase;
 use Tests\Support\Evals\EvalRuns;
 use Tests\Support\Evals\ScriptedModel;
 use Tests\Support\Evals\TestDirectories;
@@ -26,7 +26,7 @@ use Tests\Support\Evals\TestDirectories;
  * a záznamy volání vlastním spojením, proto čistá databáze místo obalující transakce.
  */
 
-uses(CistaDatabaze::class);
+uses(CleanDatabase::class);
 
 const EXAMPLES = __DIR__.'/../../Fixtures/Evals';
 
@@ -91,7 +91,7 @@ it('ukázkové případy projdou: seed, tahy, simulovaný zákazník, trajektori
         'turn' => [
             // poznamka-z-hovoru: přečte stav, zapíše poznámku, skončí textem.
             Reply::withToolCall('lookup', []),
-            Reply::withToolCall('write_note', ['text' => 'Zavolat kvůli kotli', 'priorita' => 'vysoká']),
+            Reply::withToolCall('write_note', ['text' => 'Zavolat kvůli kotli', 'priority' => 'vysoká']),
             Reply::withText('Poznamenal jsem si to.'),
             // predani-ceny: text modelu mimo `reply_customer` k zákazníkovi nejde (#104).
             Reply::withText('Stojí to 1 500 Kč.'),

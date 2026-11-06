@@ -17,8 +17,8 @@ use App\Support\Tenancy\Connections;
 use Illuminate\Support\Facades\DB;
 use Tests\Support\Assistant\TradesmanTestMode;
 use Tests\Support\Assistant\Turns;
-use Tests\Support\CistaDatabaze;
-use Tests\Support\Firmy;
+use Tests\Support\CleanDatabase;
+use Tests\Support\Companies;
 use Tests\Support\Rooms;
 
 /*
@@ -29,14 +29,14 @@ use Tests\Support\Rooms;
  * ztratit“).
  */
 
-uses(CistaDatabaze::class);
+uses(CleanDatabase::class);
 
 beforeEach(fn () => Turns::registerTestModules());
 
 /** Prompt prvního volání modelu v tahu nad SMS (nová firma, když žádnou nedostane). */
 function personaTurnPrompt(?Company $company = null): Prompt
 {
-    $company ??= Firmy::vytvor('Hájek instalatérství');
+    $company ??= Companies::create('Hájek instalatérství');
     $room = (string) Rooms::sms($company, '+420777123456', 'Můžete mi při výměně kotle odvézt i ten starý?')->roomId;
     $model = FakeModel::swap([Reply::withText('Zeptám se.')]);
 
@@ -48,7 +48,7 @@ function personaTurnPrompt(?Company $company = null): Prompt
 /** Prompt tahu testovacího režimu řemeslníka (zdroj `phone`) s jiným stropem volání. */
 function tradesmanTurnPrompt(): Prompt
 {
-    $company = Firmy::vytvor('Hájek instalatérství');
+    $company = Companies::create('Hájek instalatérství');
     $room = (string) Rooms::hiddenCall($company, 'call-1', 'Vzkaz: ozvěte se.')->roomId;
     $model = FakeModel::swap([Reply::withText('Rozumím.')]);
 
@@ -91,7 +91,7 @@ it('jméno, rod a oslovení řemeslníka berou se z persony, ne z textu promptu'
 });
 
 it('jméno parťáka je z firmy tahu (companies.assistant_name), jméno jiné firmy do kontextu neprosákne', function () {
-    [$a, $b] = Firmy::dve();
+    [$a, $b] = Companies::two();
     DB::connection(Connections::OWNER)->table('companies')->where('id', $a->id)->update(['assistant_name' => 'Pepa']);
     DB::connection(Connections::OWNER)->table('companies')->where('id', $b->id)->update(['assistant_name' => 'Zdena']);
 
@@ -103,7 +103,7 @@ it('jméno parťáka je z firmy tahu (companies.assistant_name), jméno jiné fi
 });
 
 it('verze agenta a vrstvy 1–3 se se změnou persony nemění, vrstva 4 ano', function () {
-    $company = Firmy::vytvor('Hájek instalatérství');
+    $company = Companies::create('Hájek instalatérství');
     $female = personaTurnPrompt($company);
     usePersona(new AssistantPersona('Karel', AssistantGender::Male, TradesmanAddress::Formal));
     $male = personaTurnPrompt($company);
@@ -124,7 +124,7 @@ it('vrstva 3 nese počet volání nástrojů v tahu ze stropu režimu, ne čísl
 });
 
 it('výsledek posledního nástroje odpovědi nese, kolik volání v tahu zbývá, podle stropu režimu a kroků tahu', function () {
-    $a = Firmy::vytvor('Hájek instalatérství');
+    $a = Companies::create('Hájek instalatérství');
     $room = (string) Rooms::sms($a, '+420777123456', 'odvezete kotel? a můžu platit kartou?')->roomId;
     $limit = app(TurnModes::class)->of(AssistantMode::Customer)->toolCallLimit();
     $model = FakeModel::swap([

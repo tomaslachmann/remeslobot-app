@@ -24,8 +24,8 @@ use Illuminate\Support\Facades\Queue;
 use Illuminate\Support\Str;
 use Tests\Support\Assistant\LookupTool;
 use Tests\Support\Assistant\Turns;
-use Tests\Support\CistaDatabaze;
-use Tests\Support\Firmy;
+use Tests\Support\CleanDatabase;
+use Tests\Support\Companies;
 use Tests\Support\Rooms;
 use Tests\Support\Rooms\RecordingOutbound;
 
@@ -36,7 +36,7 @@ use Tests\Support\Rooms\RecordingOutbound;
  * po vypršení jobu ve frontě, při selhání úklidu, odmítnutí odchozích zpráv jako výsledek.
  */
 
-uses(CistaDatabaze::class);
+uses(CleanDatabase::class);
 
 beforeEach(fn () => Turns::registerTestModules());
 
@@ -46,7 +46,7 @@ const FALLBACK_PHONE = '+420777123456';
 const FIRST_HANDOFF = 'Dobrý den, jsem Bára, AI asistentka řemeslníka. Tohle vám řekne řemeslník sám, napíšu mu to.';
 
 it('model trvale selhává: po vyčerpání pokusů skončí tah failed, řemeslník dostane předání, zákazník šablonu a další zpráva založí nový tah', function () {
-    $a = Firmy::vytvor('Hájek instalatérství');
+    $a = Companies::create('Hájek instalatérství');
     $room = (string) Rooms::sms($a, FALLBACK_PHONE, 'Kape mi baterie.')->roomId;
     FakeModel::swap([fn () => throw ModelFailed::because('Anthropic nedostupný.')]);
 
@@ -68,7 +68,7 @@ it('model trvale selhává: po vyčerpání pokusů skončí tah failed, řemesl
 });
 
 it('odchozí zprávy šablonu odmítnou: tah to vezme jako výsledek, zaloguje, skončí a místnost se neucpe', function () {
-    $a = Firmy::vytvor('Hájek instalatérství');
+    $a = Companies::create('Hájek instalatérství');
     $room = (string) Rooms::sms($a, FALLBACK_PHONE, 'Kape mi baterie.')->roomId;
     RecordingOutbound::$rejectWith = 'rejected_hard_limit';
     $model = FakeModel::swap(array_fill(0, 5, Reply::withText('Předám to.')));
@@ -93,7 +93,7 @@ it('odchozí zprávy šablonu odmítnou: tah to vezme jako výsledek, zaloguje, 
 });
 
 it('po stropu převzetí tah skončí, i když se failed() jobu nezavolal: předá čekající nástroj a model ani nástroj znovu nevolá', function () {
-    $a = Firmy::vytvor('Hájek instalatérství');
+    $a = Companies::create('Hájek instalatérství');
     $room = (string) Rooms::sms($a, FALLBACK_PHONE, 'Je volno ve čtvrtek?')->roomId;
     $model = FakeModel::swap([Reply::withToolCall('lookup', [], id: 'call_lookup'), Reply::withText('Tohle se nezavolá.')]);
     LookupTool::$crashes = 100;
@@ -114,7 +114,7 @@ it('po stropu převzetí tah skončí, i když se failed() jobu nezavolal: před
 });
 
 it('předání vyjmenuje i volání poslední odpovědi, o kterých brána ještě nerozhodla', function () {
-    $a = Firmy::vytvor('Hájek instalatérství');
+    $a = Companies::create('Hájek instalatérství');
     $room = (string) Rooms::sms($a, FALLBACK_PHONE, 'Je volno ve čtvrtek?')->roomId;
     FakeModel::swap([Reply::withToolCall('lookup', [], id: 'call_lookup')]);
     app()->instance(ToolGate::class, new class implements ToolGate
@@ -142,7 +142,7 @@ it('předání vyjmenuje i volání poslední odpovědi, o kterých brána ješt
 });
 
 it('předání pod klíčem tahu vznikne jednou; další pokus s jiným důvodem ho vezme jako hotové', function () {
-    $a = Firmy::vytvor('Hájek instalatérství');
+    $a = Companies::create('Hájek instalatérství');
     $room = (string) Rooms::sms($a, FALLBACK_PHONE, 'Kape mi baterie.')->roomId;
     FakeModel::swap([Reply::withToolCall('lookup', [], id: 'call_lookup')]);
     LookupTool::$crashes = 1;
@@ -159,7 +159,7 @@ it('předání pod klíčem tahu vznikne jednou; další pokus s jiným důvodem
 });
 
 it('skončený tah databáze nedovolí změnit ani vrátit do běhu', function () {
-    $a = Firmy::vytvor('Hájek instalatérství');
+    $a = Companies::create('Hájek instalatérství');
     FakeModel::swap([Reply::withText('Předám to.')]);
     Turns::run($a, (string) Rooms::sms($a, FALLBACK_PHONE)->roomId);
     $update = fn (array $values) => CompanyContext::run($a->id, fn () => DB::connection(Connections::LOG)->table('assistant_turns')->update($values), Connections::LOG);

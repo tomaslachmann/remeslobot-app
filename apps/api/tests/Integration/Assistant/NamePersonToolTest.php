@@ -11,9 +11,9 @@ use Illuminate\Support\Facades\DB;
 use Tests\Support\Appointments;
 use Tests\Support\Assistant\TradesmanTurns;
 use Tests\Support\Assistant\Turns;
-use Tests\Support\CistaDatabaze;
+use Tests\Support\CleanDatabase;
+use Tests\Support\Companies;
 use Tests\Support\Conversations;
-use Tests\Support\Firmy;
 use Tests\Support\People;
 
 /*
@@ -22,7 +22,7 @@ use Tests\Support\People;
  * celé jméno, identifikátor); část jména vrátí kandidáty, i když je jediný.
  */
 
-uses(CistaDatabaze::class);
+uses(CleanDatabase::class);
 
 beforeEach(fn () => TradesmanTurns::install());
 
@@ -107,13 +107,13 @@ it('jméno, které není přesné, vrátí kandidáta a nic nezapíše', functio
 
 it('přesný identifikátor vyhraje nad částí cizího jména', function () {
     $scene = Appointments::scene();
-    $servis = People::create($scene->company, 'Servis 777555444', '+420602111222');
+    $garage = People::create($scene->company, 'Servis 777555444', '+420602111222');
     $owner = People::create($scene->company, null, '+420777555444');
 
     namePersonCall($scene, ['name' => '777555444', 'display_name' => 'Jana Dvořáková', ...dvorakovaInput()]);
 
     expect(People::load($scene->company, $owner)['person']->display_name)->toBe('Jana Dvořáková')
-        ->and(People::load($scene->company, $servis)['person']->display_name)->toBe('Servis 777555444');
+        ->and(People::load($scene->company, $garage)['person']->display_name)->toBe('Servis 777555444');
 });
 
 it('celé jméno, které je zároveň částí jiného, zápis neurčí', function () {
@@ -249,7 +249,7 @@ it('člověk bez jména a bez nového jména je chyba pro model', function () {
 
 it('člověk jiné firmy podle person_id neexistuje a nic se u něj nezmění', function () {
     $scene = Appointments::scene();
-    $other = Firmy::vytvor('Cizí firma');
+    $other = Companies::create('Cizí firma');
     $foreign = People::create($other, 'Jana Horáková', '+420777555444');
 
     $result = namePersonCall($scene, ['name' => 'Jana Horáková', 'person_id' => $foreign, ...dvorakovaInput()]);

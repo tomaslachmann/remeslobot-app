@@ -39,23 +39,23 @@ arch('žádné ladicí funkce v kódu')
     ->not->toBeUsed();
 
 test('zápis do firemních tabulek otevírá jen Actions::run', function () {
-    $povoleno = [
+    $allowed = [
         'app/Domain/Actions/Internal/WriteGuard.php',
         'app/Support/Tenancy/CompanyTable.php',
         'app/Support/Tenancy/Internal/DeleteGuardFunctions.php',
         'app/Support/Tenancy/Internal/RowPolicies.php',
         'app/Support/Tenancy/UserTable.php',
     ];
-    $pouzivaji = array_keys(array_filter(PhpFiles::under('app'), fn (string $kod) => str_contains($kod, 'app.in_action')));
+    $using = array_keys(array_filter(PhpFiles::under('app'), fn (string $code) => str_contains($code, 'app.in_action')));
 
-    expect(array_values(array_diff($pouzivaji, $povoleno)))->toBe([]);
+    expect(array_values(array_diff($using, $allowed)))->toBe([]);
 });
 
 test('ověřenou identitu pro zápis označuje jen přihlášení', function () {
-    $povoleno = ['app/Domain/Users/SignIn/VerifiedIdentity.php', 'app/Support/Tenancy/UserTable.php'];
-    $pouzivaji = array_keys(array_filter(PhpFiles::under('app'), fn (string $kod) => str_contains($kod, 'app.verified_identity')));
+    $allowed = ['app/Domain/Users/SignIn/VerifiedIdentity.php', 'app/Support/Tenancy/UserTable.php'];
+    $using = array_keys(array_filter(PhpFiles::under('app'), fn (string $code) => str_contains($code, 'app.verified_identity')));
 
-    expect(array_values(array_diff($pouzivaji, $povoleno)))->toBe([]);
+    expect(array_values(array_diff($using, $allowed)))->toBe([]);
 });
 
 // Příznak nastavuje jen VerifiedIdentity; používá ji přihlášení a seed řemeslníka eval sady (#219),
@@ -66,26 +66,26 @@ arch('VerifiedIdentity používá jen přihlášení a seed řemeslníka eval sa
     ->toOnlyBeUsedIn([SignIn::class, MemberFixture::class, 'Tests']);
 
 test('do user_identities zapisují jen registrace a doplnění identity', function () {
-    $povoleno = ['app/Domain/Users/Actions/RegisterUser.php', 'app/Domain/Users/Actions/AddVerifiedIdentity.php'];
-    $zapisuji = array_keys(array_filter(PhpFiles::under('app'), fn (string $kod) => str_contains($kod, "table('user_identities')->insert")));
+    $allowed = ['app/Domain/Users/Actions/RegisterUser.php', 'app/Domain/Users/Actions/AddVerifiedIdentity.php'];
+    $writers = array_keys(array_filter(PhpFiles::under('app'), fn (string $code) => str_contains($code, "table('user_identities')->insert")));
 
-    expect(array_values(array_diff($zapisuji, $povoleno)))->toBe([])->and($zapisuji)->not->toBe([]);
+    expect(array_values(array_diff($writers, $allowed)))->toBe([])->and($writers)->not->toBe([]);
 });
 
 test('akce mají jen veřejné vlastnosti (vstup se celý zapíše a porovná)', function () {
-    $porusuje = [];
+    $violating = [];
 
-    foreach (PhpFiles::classesUnder('app') as $trida) {
-        if (! class_exists($trida) || ! is_subclass_of($trida, Action::class)) {
+    foreach (PhpFiles::classesUnder('app') as $class) {
+        if (! class_exists($class) || ! is_subclass_of($class, Action::class)) {
             continue;
         }
 
-        foreach ((new ReflectionClass($trida))->getProperties() as $vlastnost) {
-            if (! $vlastnost->isPublic() && ! $vlastnost->isStatic()) {
-                $porusuje[] = $trida.'::$'.$vlastnost->getName();
+        foreach ((new ReflectionClass($class))->getProperties() as $property) {
+            if (! $property->isPublic() && ! $property->isStatic()) {
+                $violating[] = $class.'::$'.$property->getName();
             }
         }
     }
 
-    expect($porusuje)->toBe([]);
+    expect($violating)->toBe([]);
 });

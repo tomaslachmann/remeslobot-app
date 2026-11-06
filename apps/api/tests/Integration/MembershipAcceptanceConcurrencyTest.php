@@ -6,14 +6,14 @@ use App\Domain\Company\Actions\AddMember;
 use App\Support\Tenancy\Connections;
 use Illuminate\Support\Facades\DB;
 use Tests\Support\AppProcess;
-use Tests\Support\CistaDatabaze;
-use Tests\Support\Firmy;
+use Tests\Support\CleanDatabase;
+use Tests\Support\Companies;
 
-uses(CistaDatabaze::class);
+uses(CleanDatabase::class);
 
 it('souběžné přijetí stejného pozvání zapíše jedinou událost', function () {
-    [$company] = Firmy::dve();
-    $user = Firmy::user();
+    [$company] = Companies::two();
+    $user = Companies::user();
     $invitation = app(Actions::class)->run(Actor::system($company->id), new AddMember($user->id, 'member'));
     $membershipId = $invitation->data['membership_id'];
     $owner = DB::connection(Connections::OWNER);

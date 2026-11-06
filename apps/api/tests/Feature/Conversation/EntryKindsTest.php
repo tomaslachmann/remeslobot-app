@@ -6,8 +6,8 @@ use App\Domain\Steps\Actions\RecordStep;
 use App\Domain\Steps\StepKind;
 use App\Domain\Steps\Steps;
 use Illuminate\Support\Str;
+use Tests\Support\Companies;
 use Tests\Support\Conversations;
-use Tests\Support\Firmy;
 use Tests\Support\Proposals;
 
 /*
@@ -16,7 +16,7 @@ use Tests\Support\Proposals;
  */
 
 beforeEach(function () {
-    [$this->company] = Firmy::dve();
+    [$this->company] = Companies::two();
     $this->userId = Proposals::tradesman($this->company);
     $this->assistant = Actor::assistantFor($this->company->id, $this->userId);
 });

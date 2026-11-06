@@ -10,7 +10,7 @@ use App\Domain\Rooms\Outbound\OutboundStatus;
 use App\Domain\Rooms\RoomMessage;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Str;
-use Tests\Support\CistaDatabaze;
+use Tests\Support\CleanDatabase;
 use Tests\Support\Outbound;
 use Tests\Support\Outbound\ReminderTemplate;
 
@@ -20,7 +20,7 @@ use Tests\Support\Outbound\ReminderTemplate;
  * na vrácení.
  */
 
-uses(CistaDatabaze::class);
+uses(CleanDatabase::class);
 
 // Svět běhu vzniká jen nad databází evalu: testovací databáze ji tu zastoupí (jako BackgroundWorkTest).
 beforeEach(fn () => config(['ai.evals.database' => DB::scalar('select current_database()')]));

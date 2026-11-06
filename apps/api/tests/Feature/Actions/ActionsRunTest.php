@@ -16,19 +16,19 @@ use App\Support\Tenancy\CompanyContext;
 use Illuminate\Database\QueryException;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Str;
+use Tests\Support\Actions\Counter;
+use Tests\Support\Actions\DeleteInOtherCompany;
+use Tests\Support\Actions\InsertRow;
 use Tests\Support\Actions\InvocationRows;
-use Tests\Support\Akce\Pocitadlo;
-use Tests\Support\Akce\SmazVJineFirme;
-use Tests\Support\Akce\VlozRadek;
-use Tests\Support\Akce\VratData;
-use Tests\Support\Akce\ZapisDoJineFirmy;
-use Tests\Support\Firmy;
+use Tests\Support\Actions\ReturnData;
+use Tests\Support\Actions\WriteToOtherCompany;
+use Tests\Support\Companies;
 
-beforeEach(fn () => Pocitadlo::$provedeno = 0);
+beforeEach(fn () => Counter::$executed = 0);
 
-function zaznamy(Company $firma): array
+function auditRows(Company $company): array
 {
-    return CompanyContext::run($firma->id, fn () => DB::table('action_invocations')
+    return CompanyContext::run($company->id, fn () => DB::table('action_invocations')
         ->where('command_type', '!=', 'App\Domain\Company\Actions\CreateCompany')
         ->get(['outcome', 'reason', 'idempotency_key'])
         ->map(fn ($r) => (array) $r)
@@ -36,32 +36,32 @@ function zaznamy(Company $firma): array
 }
 
 it('stejný příkaz se stejným klíčem se provede jednou a podruhé vrátí uložený výsledek', function () {
-    [$a] = Firmy::dve();
+    [$a] = Companies::two();
     $actions = app(Actions::class);
 
-    $prvni = $actions->run(Actor::system($a->id), new Pocitadlo, 'klic-1');
-    $druhy = $actions->run(Actor::system($a->id), new Pocitadlo, 'klic-1');
+    $first = $actions->run(Actor::system($a->id), new Counter, 'klic-1');
+    $second = $actions->run(Actor::system($a->id), new Counter, 'klic-1');
 
-    expect(Pocitadlo::$provedeno)->toBe(1)
-        ->and($prvni->data)->toBe(['poradi' => 1])
-        ->and($druhy->data)->toBe(['poradi' => 1])
-        ->and($druhy->replayed)->toBeTrue()
-        ->and($druhy->invocationId)->toBe($prvni->invocationId)
-        ->and(zaznamy($a))->toHaveCount(1);
+    expect(Counter::$executed)->toBe(1)
+        ->and($first->data)->toBe(['sequence' => 1])
+        ->and($second->data)->toBe(['sequence' => 1])
+        ->and($second->replayed)->toBeTrue()
+        ->and($second->invocationId)->toBe($first->invocationId)
+        ->and(auditRows($a))->toHaveCount(1);
 });
 
 it('stejný klíč u jiné firmy je jiný příkaz', function () {
-    [$a, $b] = Firmy::dve();
+    [$a, $b] = Companies::two();
     $actions = app(Actions::class);
 
-    $actions->run(Actor::system($a->id), new Pocitadlo, 'klic-1');
-    $actions->run(Actor::system($b->id), new Pocitadlo, 'klic-1');
+    $actions->run(Actor::system($a->id), new Counter, 'klic-1');
+    $actions->run(Actor::system($b->id), new Counter, 'klic-1');
 
-    expect(Pocitadlo::$provedeno)->toBe(2);
+    expect(Counter::$executed)->toBe(2);
 });
 
 it('klíč nejde použít pro jiný příkaz', function () {
-    [$a] = Firmy::dve();
+    [$a] = Companies::two();
     $actions = app(Actions::class);
 
     $actions->run(Actor::system($a->id), new RenameCompany('Hájek a syn', expectedVersion: 1), 'klic-x');
@@ -71,97 +71,97 @@ it('klíč nejde použít pro jiný příkaz', function () {
 });
 
 it('odmítnutý příkaz se stejným klíčem po nápravě provede', function () {
-    $stav = new stdClass;
-    $stav->povoleno = false;
-    app()->bind('test.limit', fn () => new class($stav) implements HardLimit
+    $state = new stdClass;
+    $state->allowed = false;
+    app()->bind('test.limit', fn () => new class($state) implements HardLimit
     {
-        public function __construct(private stdClass $stav) {}
+        public function __construct(private stdClass $state) {}
 
         public function check(Actor $actor, Action $action): ?string
         {
-            return $action instanceof Pocitadlo && ! $this->stav->povoleno ? 'Teď ne.' : null;
+            return $action instanceof Counter && ! $this->state->allowed ? 'Teď ne.' : null;
         }
     });
     app()->tag('test.limit', ActionsServiceProvider::HARD_LIMITS);
 
-    [$a] = Firmy::dve();
+    [$a] = Companies::two();
     $actions = app(Actions::class);
 
-    $prvni = $actions->run(Actor::assistant($a->id), new Pocitadlo, 'klic-r');
-    $stav->povoleno = true;
-    $druhy = $actions->run(Actor::assistant($a->id), new Pocitadlo, 'klic-r');
+    $first = $actions->run(Actor::assistant($a->id), new Counter, 'klic-r');
+    $state->allowed = true;
+    $second = $actions->run(Actor::assistant($a->id), new Counter, 'klic-r');
 
-    expect($prvni->outcome)->toBe(Outcome::RejectedHardLimit)
-        ->and($druhy->outcome)->toBe(Outcome::Ok)
-        ->and($druhy->invocationId)->not->toBe($prvni->invocationId)
-        ->and(Pocitadlo::$provedeno)->toBe(1)
-        ->and(array_column(zaznamy($a), 'outcome'))->toBe(['rejected_hard_limit', 'ok']);
+    expect($first->outcome)->toBe(Outcome::RejectedHardLimit)
+        ->and($second->outcome)->toBe(Outcome::Ok)
+        ->and($second->invocationId)->not->toBe($first->invocationId)
+        ->and(Counter::$executed)->toBe(1)
+        ->and(array_column(auditRows($a), 'outcome'))->toBe(['rejected_hard_limit', 'ok']);
 });
 
 it('příkaz za neexistující firmu selže uvnitř akce, ne až při commitu', function () {
-    expect(fn () => app(Actions::class)->run(Actor::system((string) Str::uuid7()), new Pocitadlo))
+    expect(fn () => app(Actions::class)->run(Actor::system((string) Str::uuid7()), new Counter))
         ->toThrow(RuntimeException::class, 'neexistuje');
 });
 
 it('konflikt verze je konečný a se stejným klíčem se přehraje', function () {
-    [$a] = Firmy::dve();
+    [$a] = Companies::two();
     $actions = app(Actions::class);
     $actions->run(Actor::system($a->id), new RenameCompany('Hájek a syn', expectedVersion: 1));
 
-    $prvni = $actions->run(Actor::system($a->id), new RenameCompany('Zastaralé', expectedVersion: 1), 'klic-k');
-    $druhy = $actions->run(Actor::system($a->id), new RenameCompany('Zastaralé', expectedVersion: 1), 'klic-k');
+    $first = $actions->run(Actor::system($a->id), new RenameCompany('Zastaralé', expectedVersion: 1), 'klic-k');
+    $second = $actions->run(Actor::system($a->id), new RenameCompany('Zastaralé', expectedVersion: 1), 'klic-k');
 
-    expect($prvni->outcome)->toBe(Outcome::Conflict)
-        ->and($druhy->outcome)->toBe(Outcome::Conflict)
-        ->and($druhy->replayed)->toBeTrue()
-        ->and($druhy->invocationId)->toBe($prvni->invocationId);
+    expect($first->outcome)->toBe(Outcome::Conflict)
+        ->and($second->outcome)->toBe(Outcome::Conflict)
+        ->and($second->replayed)->toBeTrue()
+        ->and($second->invocationId)->toBe($first->invocationId);
 });
 
 it('aktér se stejným UUID jinou velikostí písmen je tentýž', function () {
-    [$a] = Firmy::dve();
-    $uzivatel = strtoupper((string) Str::uuid7());
+    [$a] = Companies::two();
+    $user = strtoupper((string) Str::uuid7());
     $actions = app(Actions::class);
 
-    $actions->run(Actor::tradesman($a->id, $uzivatel), new Pocitadlo, 'klic-u');
-    $znovu = $actions->run(Actor::tradesman($a->id, $uzivatel), new Pocitadlo, 'klic-u');
+    $actions->run(Actor::tradesman($a->id, $user), new Counter, 'klic-u');
+    $again = $actions->run(Actor::tradesman($a->id, $user), new Counter, 'klic-u');
 
-    expect($znovu->replayed)->toBeTrue()->and(Pocitadlo::$provedeno)->toBe(1);
+    expect($again->replayed)->toBeTrue()->and(Counter::$executed)->toBe(1);
 });
 
 it('po selhání nastavení příznaku zápis v procesu dál funguje', function () {
-    [$a] = Firmy::dve();
-    $selhat = true;
-    DB::beforeExecuting(function (string $sql) use (&$selhat) {
-        if ($selhat && str_contains($sql, "set_config('app.in_action'")) {
-            $selhat = false;
+    [$a] = Companies::two();
+    $fail = true;
+    DB::beforeExecuting(function (string $sql) use (&$fail) {
+        if ($fail && str_contains($sql, "set_config('app.in_action'")) {
+            $fail = false;
 
             throw new RuntimeException('spojení spadlo');
         }
     });
 
-    expect(fn () => app(Actions::class)->run(Actor::system($a->id), new Pocitadlo))->toThrow(RuntimeException::class);
+    expect(fn () => app(Actions::class)->run(Actor::system($a->id), new Counter))->toThrow(RuntimeException::class);
 
-    expect(app(Actions::class)->run(Actor::system($a->id), new VlozRadek('memberships', [
+    expect(app(Actions::class)->run(Actor::system($a->id), new InsertRow('memberships', [
         'id' => (string) Str::uuid7(),
         'company_id' => $a->id,
-        'user_id' => Firmy::user()->id,
+        'user_id' => Companies::user()->id,
         'role' => 'member',
     ]))->ok())->toBeTrue();
 });
 
 it('příkaz se starší verzí agregátu vrátí konflikt a nic nezapíše', function () {
-    [$a] = Firmy::dve();
+    [$a] = Companies::two();
     $actions = app(Actions::class);
 
     $ok = $actions->run(Actor::system($a->id), new RenameCompany('Hájek a syn', expectedVersion: 1));
-    $stary = $actions->run(Actor::system($a->id), new RenameCompany('Zastaralé jméno', expectedVersion: 1));
+    $old = $actions->run(Actor::system($a->id), new RenameCompany('Zastaralé jméno', expectedVersion: 1));
 
-    $firma = CompanyContext::run($a->id, fn () => Company::query()->findOrFail($a->id));
+    $company = CompanyContext::run($a->id, fn () => Company::query()->findOrFail($a->id));
 
     expect($ok->outcome)->toBe(Outcome::Ok)
-        ->and($stary->outcome)->toBe(Outcome::Conflict)
-        ->and($firma->name)->toBe('Hájek a syn')
-        ->and($firma->getAttribute('version'))->toBe(2);
+        ->and($old->outcome)->toBe(Outcome::Conflict)
+        ->and($company->name)->toBe('Hájek a syn')
+        ->and($company->getAttribute('version'))->toBe(2);
 });
 
 it('příkaz odmítnutý pevnou hranicí zůstane v záznamu příkazů a neprovede se', function () {
@@ -169,24 +169,24 @@ it('příkaz odmítnutý pevnou hranicí zůstane v záznamu příkazů a neprov
     {
         public function check(Actor $actor, Action $action): ?string
         {
-            return $action instanceof Pocitadlo ? 'Parťák tohle nesmí.' : null;
+            return $action instanceof Counter ? 'Parťák tohle nesmí.' : null;
         }
     });
     app()->tag('test.limit', ActionsServiceProvider::HARD_LIMITS);
 
-    [$a] = Firmy::dve();
-    $vysledek = app(Actions::class)->run(Actor::assistant($a->id), new Pocitadlo);
+    [$a] = Companies::two();
+    $result = app(Actions::class)->run(Actor::assistant($a->id), new Counter);
 
-    expect($vysledek->outcome)->toBe(Outcome::RejectedHardLimit)
-        ->and(Pocitadlo::$provedeno)->toBe(0)
-        ->and(zaznamy($a))->toBe([['outcome' => 'rejected_hard_limit', 'reason' => 'Parťák tohle nesmí.', 'idempotency_key' => null]]);
+    expect($result->outcome)->toBe(Outcome::RejectedHardLimit)
+        ->and(Counter::$executed)->toBe(0)
+        ->and(auditRows($a))->toBe([['outcome' => 'rejected_hard_limit', 'reason' => 'Parťák tohle nesmí.', 'idempotency_key' => null]]);
 });
 
 it('akce s podpisem se bez ověření podpisu neprovede', function () {
-    [$a] = Firmy::dve();
-    $penize = new class implements RequiresSignature
+    [$a] = Companies::two();
+    $money = new class implements RequiresSignature
     {
-        public static bool $provedeno = false;
+        public static bool $executed = false;
 
         public function signedMessage(Actor $actor): string
         {
@@ -195,21 +195,21 @@ it('akce s podpisem se bez ověření podpisu neprovede', function () {
 
         public function handle(ActionContext $context): array
         {
-            self::$provedeno = true;
+            self::$executed = true;
 
             return [];
         }
     };
 
-    $vysledek = app(Actions::class)->run(Actor::tradesman($a->id, (string) str()->uuid()), $penize, signature: 'cokoli');
+    $result = app(Actions::class)->run(Actor::tradesman($a->id, (string) str()->uuid()), $money, signature: 'cokoli');
 
-    expect($vysledek->outcome)->toBe(Outcome::RejectedSignature)
-        ->and($penize::$provedeno)->toBeFalse();
+    expect($result->outcome)->toBe(Outcome::RejectedSignature)
+        ->and($money::$executed)->toBeFalse();
 });
 
 it('po chybě uvnitř akce nezůstane povolený zápis ani kontext firmy', function () {
-    [$a] = Firmy::dve();
-    $chyba = new class implements Action, Free
+    [$a] = Companies::two();
+    $error = new class implements Action, Free
     {
         public function handle(ActionContext $context): array
         {
@@ -217,7 +217,7 @@ it('po chybě uvnitř akce nezůstane povolený zápis ani kontext firmy', funct
         }
     };
 
-    expect(fn () => app(Actions::class)->run(Actor::system($a->id), $chyba))->toThrow(RuntimeException::class);
+    expect(fn () => app(Actions::class)->run(Actor::system($a->id), $error))->toThrow(RuntimeException::class);
 
     expect(DB::scalar("select current_setting('app.in_action', true)"))->toBeIn(['', null])
         ->and(CompanyContext::current())->toBeNull();
@@ -227,63 +227,63 @@ it('po chybě uvnitř akce nezůstane povolený zápis ani kontext firmy', funct
 });
 
 it('akce za firmu A nepřepne CompanyContext na firmu B', function () {
-    [$a, $b] = Firmy::dve();
-    $prepni = new readonly class($b->id) implements Action, Free
+    [$a, $b] = Companies::two();
+    $switchCompany = new readonly class($b->id) implements Action, Free
     {
-        public function __construct(private string $jinaFirma) {}
+        public function __construct(private string $otherCompany) {}
 
         public function handle(ActionContext $context): array
         {
-            return ['clenu' => CompanyContext::run($this->jinaFirma, fn () => DB::table('memberships')->count())];
+            return ['members' => CompanyContext::run($this->otherCompany, fn () => DB::table('memberships')->count())];
         }
     };
 
-    expect(fn () => app(Actions::class)->run(Actor::system($a->id), $prepni))->toThrow(LogicException::class, 'přepnout nejde');
+    expect(fn () => app(Actions::class)->run(Actor::system($a->id), $switchCompany))->toThrow(LogicException::class, 'přepnout nejde');
 });
 
 it('akce za firmu A nezapíše do firmy B ani přepnutím app.company_id', function () {
-    [$a, $b] = Firmy::dve();
-    $prepni = new ZapisDoJineFirmy($b->id, Firmy::user()->id);
+    [$a, $b] = Companies::two();
+    $switchCompany = new WriteToOtherCompany($b->id, Companies::user()->id);
 
-    expect(fn () => app(Actions::class)->run(Actor::system($a->id), $prepni))->toThrow(QueryException::class);
+    expect(fn () => app(Actions::class)->run(Actor::system($a->id), $switchCompany))->toThrow(QueryException::class);
 });
 
 it('akce za firmu A nesmaže nic ve firmě B ani přepnutím app.company_id a dozví se to', function () {
-    [$a, $b] = Firmy::dve();
-    Firmy::clen($b, Firmy::user());
+    [$a, $b] = Companies::two();
+    Companies::addMember($b, Companies::user());
 
-    expect(fn () => app(Actions::class)->run(Actor::system($a->id), new SmazVJineFirme($b->id)))
+    expect(fn () => app(Actions::class)->run(Actor::system($a->id), new DeleteInOtherCompany($b->id)))
         ->toThrow(QueryException::class, 'Actions::run')
         ->and(CompanyContext::run($b->id, fn () => DB::table('memberships')->count()))->toBe(1);
 });
 
 it('úspěšný příkaz se přehraje, i když je s klíčem novější odmítnutý pokus', function () {
-    [$a] = Firmy::dve();
+    [$a] = Companies::two();
     $actions = app(Actions::class);
-    $prvni = $actions->run(Actor::system($a->id), new Pocitadlo, 'klic-s');
+    $first = $actions->run(Actor::system($a->id), new Counter, 'klic-s');
 
     // Odmítnutí zapsané se stejnou sekundou nebo s rozjetými hodinami serveru.
-    InvocationRows::insert(Actor::system($a->id), new Pocitadlo, 'klic-s', Outcome::RejectedHardLimit, [
+    InvocationRows::insert(Actor::system($a->id), new Counter, 'klic-s', Outcome::RejectedHardLimit, [
         'id' => 'ffffffff-ffff-7fff-bfff-ffffffffffff', 'reason' => 'Teď ne.', 'created_at' => now()->addHour(), 'updated_at' => now()->addHour(),
     ]);
 
-    $druhy = $actions->run(Actor::system($a->id), new Pocitadlo, 'klic-s');
+    $second = $actions->run(Actor::system($a->id), new Counter, 'klic-s');
 
-    expect($druhy->outcome)->toBe(Outcome::Ok)
-        ->and($druhy->replayed)->toBeTrue()
-        ->and($druhy->invocationId)->toBe($prvni->invocationId)
-        ->and(Pocitadlo::$provedeno)->toBe(1);
+    expect($second->outcome)->toBe(Outcome::Ok)
+        ->and($second->replayed)->toBeTrue()
+        ->and($second->invocationId)->toBe($first->invocationId)
+        ->and(Counter::$executed)->toBe(1);
 });
 
 it('přehrání vrátí data ve stejném tvaru jako první běh', function () {
-    [$a] = Firmy::dve();
+    [$a] = Companies::two();
     $actions = app(Actions::class);
 
-    $prvni = $actions->run(Actor::system($a->id), new VratData, 'klic-t');
-    $druhy = $actions->run(Actor::system($a->id), new VratData, 'klic-t');
+    $first = $actions->run(Actor::system($a->id), new ReturnData, 'klic-t');
+    $second = $actions->run(Actor::system($a->id), new ReturnData, 'klic-t');
 
-    expect($druhy->replayed)->toBeTrue()
-        ->and($druhy->data)->toBe($prvni->data);
+    expect($second->replayed)->toBeTrue()
+        ->and($second->data)->toBe($first->data);
 });
 
 it('klíč nejde použít pro jiný příkaz ani po odmítnutí', function () {
@@ -296,11 +296,11 @@ it('klíč nejde použít pro jiný příkaz ani po odmítnutí', function () {
     });
     app()->tag('test.limit', ActionsServiceProvider::HARD_LIMITS);
 
-    [$a] = Firmy::dve();
+    [$a] = Companies::two();
     $actions = app(Actions::class);
     $actions->run(Actor::system($a->id), new RenameCompany('X', expectedVersion: 1), 'klic-p');
 
-    expect(fn () => $actions->run(Actor::system($a->id), new Pocitadlo, 'klic-p'))->toThrow(IdempotencyKeyConflict::class);
+    expect(fn () => $actions->run(Actor::system($a->id), new Counter, 'klic-p'))->toThrow(IdempotencyKeyConflict::class);
 });
 
 it('odmítnutý příkaz za neexistující firmu selže uvnitř akce', function () {
@@ -313,13 +313,13 @@ it('odmítnutý příkaz za neexistující firmu selže uvnitř akce', function 
     });
     app()->tag('test.limit', ActionsServiceProvider::HARD_LIMITS);
 
-    expect(fn () => app(Actions::class)->run(Actor::system((string) Str::uuid7()), new Pocitadlo))
+    expect(fn () => app(Actions::class)->run(Actor::system((string) Str::uuid7()), new Counter))
         ->toThrow(RuntimeException::class, 'neexistuje');
 });
 
 it('anonymní akce s klíčem neprojde', function () {
-    [$a] = Firmy::dve();
-    $anonymni = new class implements Action, Free
+    [$a] = Companies::two();
+    $anonymous = new class implements Action, Free
     {
         public function handle(ActionContext $context): array
         {
@@ -327,5 +327,5 @@ it('anonymní akce s klíčem neprojde', function () {
         }
     };
 
-    expect(fn () => app(Actions::class)->run(Actor::system($a->id), $anonymni, 'klic-a'))->toThrow(LogicException::class);
+    expect(fn () => app(Actions::class)->run(Actor::system($a->id), $anonymous, 'klic-a'))->toThrow(LogicException::class);
 });

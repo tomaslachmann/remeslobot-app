@@ -14,10 +14,10 @@ use Illuminate\Support\Facades\Route;
 use Illuminate\Support\Str;
 use Illuminate\Testing\TestResponse;
 use Symfony\Component\HttpFoundation\Response;
+use Tests\Support\ApiContract;
 use Tests\Support\BusinessRegister\CompanyDetailsApi;
-use Tests\Support\Firmy;
+use Tests\Support\Companies;
 use Tests\Support\Http\IdempotencyKey;
-use Tests\Support\Kontrakt;
 use Tests\Support\Outbound;
 use Tests\Support\Outbound\ReminderTemplate;
 use Tests\Support\Outbound\TestTransport;
@@ -47,7 +47,7 @@ function writeMyselfRoom(TestCase $test, string $channel = 'sms', string $local 
 {
     Outbound::at($local);
     ['token' => $token, 'company' => $companyId] = CompanyDetailsApi::owner($test);
-    $company = Firmy::find($companyId);
+    $company = Companies::find($companyId);
 
     return ['token' => $token, 'company' => $company, ...Outbound::customer($company, $channel)];
 }
@@ -71,7 +71,7 @@ function writeMyselfSms(): array
 function writeMyselfOffer(TestCase $test, array $room): array
 {
     $shown = $test->withToken($room['token'])->getJson("/api/companies/{$room['company']->id}/rooms/{$room['room']}")->assertOk();
-    Kontrakt::odpovida($shown, 'GET', '/companies/{company}/rooms/{room}');
+    ApiContract::matches($shown, 'GET', '/companies/{company}/rooms/{room}');
 
     return ['channels' => $shown->json('channels'), 'reply_channel' => $shown->json('reply_channel')];
 }
@@ -99,7 +99,7 @@ it('text odejde zákazníkovi beze změny ani o znak, bez oznámení AI', functi
     expect($response->json('body'))->toBe(VERBATIM_TEXT)
         ->and([$sent->body, $sent->status, $sent->ai_disclosure])->toBe([VERBATIM_TEXT, OutboundStatus::Sent, false])
         ->and(writeMyselfSms())->toBe([VERBATIM_TEXT]);
-    Kontrakt::odpovida($response, 'POST', WRITE_PATH);
+    ApiContract::matches($response, 'POST', WRITE_PATH);
 });
 
 it('zpráva je v historii pod řemeslníkem osobně, s kanálem a stavem', function () {
@@ -170,7 +170,7 @@ it('sdílení ani e-mail bez odeslání v nabídce nejsou a zpráva jimi neprojd
     expect($refused->json('code'))->toBe('unreachable_channel')
         ->and(writeMyselfOffer($this, $room))->toBe(['channels' => ['sms'], 'reply_channel' => 'sms'])
         ->and(Outbound::outgoing($room['company'], $room['room']))->toBe([]);
-    Kontrakt::odpovida($refused, 'POST', WRITE_PATH);
+    ApiContract::matches($refused, 'POST', WRITE_PATH);
 })->with(['share', 'email']);
 
 it('hovor v nabídce není, ani když by pro něj odeslání bylo', function () {
@@ -195,7 +195,7 @@ it('zákaznice psala e-mailem, který odejít nejde: nic se nepředvybere a bez 
 it('místnost se skrytým číslem SMS nemá: nabídka je prázdná a zpráva neprojde', function () {
     Outbound::at('2026-11-03 10:00');
     ['token' => $token, 'company' => $companyId] = CompanyDetailsApi::owner($this);
-    $company = Firmy::find($companyId);
+    $company = Companies::find($companyId);
     $room = ['token' => $token, 'company' => $company, 'room' => (string) Rooms::hiddenCall($company, 'hovor-1')->roomId];
 
     $default = writeMyself($this, $room, ['text' => 'Komu?'])->assertUnprocessable();
@@ -214,7 +214,7 @@ it('na hovor jde bez volby SMS, kanál hovoru je odmítnutí', function () {
 
     expect($default->json('channel'))->toBe('sms')
         ->and($call->json('code'))->toBe('spoken_in_call');
-    Kontrakt::odpovida($call, 'POST', WRITE_PATH);
+    ApiContract::matches($call, 'POST', WRITE_PATH);
 });
 
 it('v režimu „mluvím jen já“ zpráva řemeslníka odejde', function () {
@@ -290,7 +290,7 @@ it('firma A s ID místnosti firmy B i člen bez přiřazení dostanou 404 a nic 
     $mine = writeMyselfRoom($this);
     $foreign = writeMyselfRoom($this);
     ['token' => $memberToken, 'user' => $member] = CompanyDetailsApi::owner($this);
-    Firmy::clen($mine['company'], $member, 'member');
+    Companies::addMember($mine['company'], $member, 'member');
 
     writeMyself($this, ['token' => $mine['token'], 'company' => $mine['company'], 'room' => $foreign['room']], ['text' => 'Cizí.'])->assertNotFound();
     writeMyself($this, $foreign, ['text' => 'Cizí firma.'], token: $mine['token'])->assertNotFound();

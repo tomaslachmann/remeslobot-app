@@ -9,14 +9,14 @@ use App\Domain\Steps\Steps;
 use Illuminate\Database\Eloquent\ModelNotFoundException;
 use Illuminate\Database\QueryException;
 use Illuminate\Support\Str;
-use Tests\Support\Firmy;
+use Tests\Support\Companies;
 use Tests\Support\People;
 use Tests\Support\Proposals;
 
 beforeEach(fn () => Proposals::registerTestModules());
 
 it('firma A neodpoví ani nestáhne návrh firmy B: jeho ID u ní neexistuje (404)', function () {
-    [$a, $b] = Firmy::dve();
+    [$a, $b] = Companies::two();
     $questionB = Proposals::question($b, Proposals::room($b));
     $userA = Proposals::tradesman($a);
 
@@ -26,7 +26,7 @@ it('firma A neodpoví ani nestáhne návrh firmy B: jeho ID u ní neexistuje (40
 });
 
 it('firma A nezaloží návrh do místnosti firmy B (404)', function () {
-    [$a, $b] = Firmy::dve();
+    [$a, $b] = Companies::two();
     $roomB = Proposals::room($b);
 
     expect(fn () => Proposals::raise($a, 'notice', ['text' => 'x'], $roomB))->toThrow(ModelNotFoundException::class)
@@ -34,7 +34,7 @@ it('firma A nezaloží návrh do místnosti firmy B (404)', function () {
 });
 
 it('odpověď zákazníkovi nejde navrhnout do místnosti jiné firmy (404)', function () {
-    [$a, $b] = Firmy::dve();
+    [$a, $b] = Companies::two();
 
     expect(fn () => Proposals::approval($a, Proposals::room($b), ['type' => 'customer_reply', 'input' => [
         'initiated_by' => 'reply', 'reply' => [], 'reply_to_input_id' => null,
@@ -43,7 +43,7 @@ it('odpověď zákazníkovi nejde navrhnout do místnosti jiné firmy (404)', fu
 });
 
 it('firma B nevidí návrhy ani kroky firmy A', function () {
-    [$a, $b] = Firmy::dve();
+    [$a, $b] = Companies::two();
     $question = Proposals::question($a, Proposals::room($a));
     app(Steps::class)->record(Actor::system($a->id), new RecordStep(StepKind::Proposed, $question), 'step:1');
 
@@ -54,7 +54,7 @@ it('firma B nevidí návrhy ani kroky firmy A', function () {
 });
 
 it('krok deníku nejde navázat na návrh jiné firmy (složený cizí klíč)', function () {
-    [$a, $b] = Firmy::dve();
+    [$a, $b] = Companies::two();
     $questionB = Proposals::question($b, Proposals::room($b));
 
     expect(fn () => app(Steps::class)->record(Actor::system($a->id), new RecordStep(StepKind::Did, $questionB), 'step:x'))
@@ -62,7 +62,7 @@ it('krok deníku nejde navázat na návrh jiné firmy (složený cizí klíč)',
 });
 
 it('ID, které není UUID, je 404, ne chyba databáze', function (string $id) {
-    [$a] = Firmy::dve();
+    [$a] = Companies::two();
 
     expect(fn () => Proposals::answer($a, Proposals::tradesman($a), $id, ['option' => 'zítra']))->toThrow(ModelNotFoundException::class)
         ->and(fn () => Proposals::raise($a, 'notice', ['text' => 'x'], $id))->toThrow(ModelNotFoundException::class);

@@ -7,10 +7,10 @@ use App\Domain\Steps\Steps;
 use Illuminate\Support\Arr;
 use Illuminate\Support\Str;
 use Illuminate\Testing\TestResponse;
+use Tests\Support\ApiContract;
 use Tests\Support\BusinessRegister\CompanyDetailsApi;
+use Tests\Support\Companies;
 use Tests\Support\Conversations;
-use Tests\Support\Firmy;
-use Tests\Support\Kontrakt;
 use Tests\Support\Proposals;
 
 /*
@@ -39,11 +39,11 @@ it('řemeslník napíše parťákovi a zpráva je v dnešním dni rozhovoru', fu
         'created_at' => $sent->json('created_at'), 'text' => 'Faktura pro Horákovou, hodina a půl.', 'block' => null,
         'proposal_id' => null, 'step_id' => null, 'turn_id' => null,
     ]);
-    Kontrakt::odpovida($sent, 'PUT', '/companies/{company}/conversation/messages/{entry}');
+    ApiContract::matches($sent, 'PUT', '/companies/{company}/conversation/messages/{entry}');
 
     $day = $this->withToken($this->token)->getJson("/api/companies/{$this->company}/conversation/day");
     $day->assertOk()->assertJsonPath('date', '2026-11-09')->assertJsonCount(1, 'entries')->assertJsonPath('entries.0.id', $entry);
-    Kontrakt::odpovida($day, 'GET', '/companies/{company}/conversation/day');
+    ApiContract::matches($day, 'GET', '/companies/{company}/conversation/day');
     expect(Conversations::events($this->company))->toEqual([['type' => 'conversation_entry.added', 'payload' => [
         'kind' => 'text_user', 'user_id' => $this->userId, 'seq' => 1, 'proposal_id' => null, 'step_id' => null, 'turn_id' => null,
     ]]])->and(Conversations::events($this->company))->toContainNoPersonalData(['Horákovou']);
@@ -58,8 +58,8 @@ it('opakovaný požadavek se stejným ID vrátí tentýž záznam; stejné ID s 
     $taken = conversationMessage($this, $entry, 'Zavolej Horákové.');
 
     $taken->assertStatus(422)->assertExactJson(['code' => 'entry_id_taken', 'message' => 'Záznam s tímto ID už existuje.']);
-    Kontrakt::odpovida($taken, 'PUT', '/companies/{company}/conversation/messages/{entry}');
-    expect(Conversations::visible(Firmy::find($this->company), $this->userId))->toBe(1)
+    ApiContract::matches($taken, 'PUT', '/companies/{company}/conversation/messages/{entry}');
+    expect(Conversations::visible(Companies::find($this->company), $this->userId))->toBe(1)
         ->and(Conversations::events($this->company))->toHaveCount(1);
 });
 
@@ -78,7 +78,7 @@ it('den rozhovoru je den firmy: po půlnoci v Praze je nový den, i když v UTC 
 });
 
 it('záznamy parťáka: text, blok, návrh a krok mají v aplikaci svá pole', function () {
-    $company = Firmy::find($this->company);
+    $company = Companies::find($this->company);
     $proposal = Proposals::question($company, Proposals::room($company));
     $step = app(Steps::class)->record(Actor::system($company->id), new RecordStep(StepKind::Did), 'step:1')->data['step_id'];
     conversationMessage($this, (string) Str::uuid7(), 'Co dnes?')->assertOk();
@@ -99,7 +99,7 @@ it('záznamy parťáka: text, blok, návrh a krok mají v aplikaci svá pole', f
         [4, 'proposal_ref', 'assistant', null, null, $proposal, null],
         [5, 'step_ref', 'assistant', null, null, null, $step],
     ]);
-    Kontrakt::odpovida($day, 'GET', '/companies/{company}/conversation/day');
+    ApiContract::matches($day, 'GET', '/companies/{company}/conversation/day');
 });
 
 it('dočtení po kurzoru vrátí, co přibylo, napříč dny a po stránkách', function () {
@@ -107,11 +107,11 @@ it('dočtení po kurzoru vrátí, co přibylo, napříč dny a po stránkách', 
         conversationMessage($this, (string) Str::uuid7(), $text)->assertOk();
     }
     $this->travelTo('2026-11-10 07:00:00');
-    Conversations::assistantText(Firmy::find($this->company), $this->userId, 'třetí');
+    Conversations::assistantText(Companies::find($this->company), $this->userId, 'třetí');
 
     $all = $this->withToken($this->token)->getJson("/api/companies/{$this->company}/conversation/entries?after_seq=0");
     $all->assertOk();
-    Kontrakt::odpovida($all, 'GET', '/companies/{company}/conversation/entries');
+    ApiContract::matches($all, 'GET', '/companies/{company}/conversation/entries');
     expect(array_column($all->json('entries'), 'text'))->toBe(['první', 'druhá', 'třetí'])
         ->and(array_column($all->json('entries'), 'date'))->toBe(['2026-11-09', '2026-11-09', '2026-11-10']);
 

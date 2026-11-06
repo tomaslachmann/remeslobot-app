@@ -6,46 +6,46 @@ use App\Domain\Company\Company;
 use App\Support\Tenancy\CompanyContext;
 use App\Support\Time\Timezone;
 use Illuminate\Support\Facades\DB;
+use Tests\Support\Actions\ReadTimezoneAndRename;
 use Tests\Support\Actions\SetRawTimezone;
-use Tests\Support\Akce\PrectiPasmoAPrejmenuj;
-use Tests\Support\Firmy;
+use Tests\Support\Companies;
 
 /**
  * Firma s pásmem uloženým přímo do sloupce, mimo ověření zápisu.
  */
-function firmaSUlozenymPasmem(string $pasmo): string
+function companyWithStoredTimezone(string $timezone): string
 {
-    $company = Firmy::vytvor('Hájek podlahy');
-    app(Actions::class)->run(Actor::system($company->id), new SetRawTimezone($pasmo));
+    $company = Companies::create('Hájek podlahy');
+    app(Actions::class)->run(Actor::system($company->id), new SetRawTimezone($timezone));
 
     return $company->id;
 }
 
 it('firma čte časové pásmo jako Timezone', function () {
-    $firma = Firmy::vytvor('Hájek podlahy');
+    $company = Companies::create('Hájek podlahy');
 
-    expect($firma->timezone)->toBeInstanceOf(Timezone::class)
-        ->and($firma->timezone->name)->toBe('Europe/Prague');
+    expect($company->timezone)->toBeInstanceOf(Timezone::class)
+        ->and($company->timezone->name)->toBe('Europe/Prague');
 });
 
 it('firma založená přes CreateCompany má pásmo hned, ne až po načtení', function () {
-    $zalozena = null;
-    Company::created(function (Company $firma) use (&$zalozena) {
-        $zalozena = $firma;
+    $created = null;
+    Company::created(function (Company $company) use (&$created) {
+        $created = $company;
     });
 
-    Firmy::vytvor('Hájek podlahy');
+    Companies::create('Hájek podlahy');
 
-    expect($zalozena)->toBeInstanceOf(Company::class)
-        ->and($zalozena?->timezone->name)->toBe('Europe/Prague');
+    expect($created)->toBeInstanceOf(Company::class)
+        ->and($created?->timezone->name)->toBe('Europe/Prague');
 });
 
-it('zápis pásma firmy ho ověří a uloží kanonický název', function (Timezone|string $pasmo) {
-    $firma = new Company(['timezone' => $pasmo]);
+it('zápis pásma firmy ho ověří a uloží kanonický název', function (Timezone|string $timezone) {
+    $company = new Company(['timezone' => $timezone]);
 
-    expect($firma->getAttributes()['timezone'])->toBe('Europe/Kyiv')
-        ->and($firma->timezone->name)->toBe('Europe/Kyiv')
-        ->and($firma->toArray()['timezone'])->toBe('Europe/Kyiv');
+    expect($company->getAttributes()['timezone'])->toBe('Europe/Kyiv')
+        ->and($company->timezone->name)->toBe('Europe/Kyiv')
+        ->and($company->toArray()['timezone'])->toBe('Europe/Kyiv');
 })->with([
     'zpětně kompatibilní název' => 'Europe/Kiev',
     'hodnota Timezone' => fn () => Timezone::fromName('Europe/Kiev'),
@@ -62,60 +62,60 @@ it('chybějící pásmo je srozumitelná chyba', function () {
 // Přečtená hodnota je platné pásmo, jen se zastaralým názvem: zápis ji uloží kanonicky,
 // stejně jako kdyby přišla jako text. Odmítnout ji by nic nechránilo.
 it('přiřazené pásmo Timezone se vždy uloží kanonicky, i zpět do téže firmy', function () {
-    $id = firmaSUlozenymPasmem('Europe/Kiev');
-    $tataz = CompanyContext::run($id, fn () => Company::query()->findOrFail($id));
-    $prectene = $tataz->timezone;
-    $tataz->timezone = $prectene;
-    $nova = new Company(['timezone' => $prectene]);
-    $jina = Firmy::vytvor('Novák instalace');
-    $jina->timezone = $prectene;
+    $id = companyWithStoredTimezone('Europe/Kiev');
+    $same = CompanyContext::run($id, fn () => Company::query()->findOrFail($id));
+    $read = $same->timezone;
+    $same->timezone = $read;
+    $new = new Company(['timezone' => $read]);
+    $other = Companies::create('Novák instalace');
+    $other->timezone = $read;
 
-    expect($tataz->getDirty())->toBe(['timezone' => 'Europe/Kyiv'])
-        ->and($nova->getAttributes()['timezone'])->toBe('Europe/Kyiv')
-        ->and($jina->getDirty())->toBe(['timezone' => 'Europe/Kyiv']);
+    expect($same->getDirty())->toBe(['timezone' => 'Europe/Kyiv'])
+        ->and($new->getAttributes()['timezone'])->toBe('Europe/Kyiv')
+        ->and($other->getDirty())->toBe(['timezone' => 'Europe/Kyiv']);
 });
 
 it('přečtené pásmo a změna jiného atributu nechá pásmo mimo změny', function () {
-    $id = firmaSUlozenymPasmem('Europe/Kiev');
-    $firma = CompanyContext::run($id, fn () => Company::query()->findOrFail($id));
+    $id = companyWithStoredTimezone('Europe/Kiev');
+    $company = CompanyContext::run($id, fn () => Company::query()->findOrFail($id));
 
-    expect($firma->timezone->name)->toBe('Europe/Kiev');
+    expect($company->timezone->name)->toBe('Europe/Kiev');
 
-    $firma->name = 'Hájek a syn';
+    $company->name = 'Hájek a syn';
 
-    expect($firma->getDirty())->toBe(['name' => 'Hájek a syn']);
+    expect($company->getDirty())->toBe(['name' => 'Hájek a syn']);
 });
 
 it('pásmo nenačtené v select je chyba, ne null', function () {
-    $id = firmaSUlozenymPasmem('Europe/Prague');
+    $id = companyWithStoredTimezone('Europe/Prague');
 
     CompanyContext::run($id, fn () => Company::query()->select(['id', 'name'])->findOrFail($id)->timezone);
 })->throws(LogicException::class, 'není načtené');
 
-it('uložené pásmo se přečte beze změny a model se tím nezmění', function (string $pasmo) {
-    $id = firmaSUlozenymPasmem($pasmo);
-    $firma = CompanyContext::run($id, fn () => Company::query()->findOrFail($id));
+it('uložené pásmo se přečte beze změny a model se tím nezmění', function (string $timezone) {
+    $id = companyWithStoredTimezone($timezone);
+    $company = CompanyContext::run($id, fn () => Company::query()->findOrFail($id));
 
-    expect($firma->timezone->name)->toBe($pasmo)
-        ->and($firma->getDirty())->toBe([]);
+    expect($company->timezone->name)->toBe($timezone)
+        ->and($company->getDirty())->toBe([]);
 })->with([
     'zpětně kompatibilní název' => 'Europe/Kiev',
     'název, který databáze pásem v PHP už nezná' => 'Canada/East-Saskatchewan',
 ]);
 
 it('uložená zkratka místo pásma je při čtení chyba, ne tichý výpočet bez letního času', function () {
-    $id = firmaSUlozenymPasmem('CET');
+    $id = companyWithStoredTimezone('CET');
 
     CompanyContext::run($id, fn () => Company::query()->findOrFail($id)->timezone);
 })->throws(UnexpectedValueException::class, 'CET');
 
 it('jiná změna firmy po přečtení pásma ho při uložení nepřepíše', function () {
-    $id = firmaSUlozenymPasmem('Europe/Kiev');
+    $id = companyWithStoredTimezone('Europe/Kiev');
 
-    $vysledek = app(Actions::class)->run(Actor::system($id), new PrectiPasmoAPrejmenuj('Hájek a syn'));
-    $radek = CompanyContext::run($id, fn () => DB::table('companies')->where('id', $id)->first(['name', 'timezone']));
+    $result = app(Actions::class)->run(Actor::system($id), new ReadTimezoneAndRename('Hájek a syn'));
+    $row = CompanyContext::run($id, fn () => DB::table('companies')->where('id', $id)->first(['name', 'timezone']));
 
-    expect($vysledek->data)->toBe(['timezone' => 'Europe/Kiev'])
-        ->and($radek?->name)->toBe('Hájek a syn')
-        ->and($radek?->timezone)->toBe('Europe/Kiev');
+    expect($result->data)->toBe(['timezone' => 'Europe/Kiev'])
+        ->and($row?->name)->toBe('Hájek a syn')
+        ->and($row?->timezone)->toBe('Europe/Kiev');
 });

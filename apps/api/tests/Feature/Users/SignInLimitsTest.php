@@ -2,7 +2,7 @@
 
 use App\Domain\Sms\Drivers\Fake\FakeSmsSender;
 use Illuminate\Support\Facades\Log;
-use Tests\Support\Kontrakt;
+use Tests\Support\ApiContract;
 use Tests\Support\Users\SignIns;
 
 it('kód z SMS jde jen na mobilní čísla z povolených regionů', function (string $phone) {
@@ -63,7 +63,7 @@ it('globální denní strop počítá jen odeslané kódy a jeho vyčerpání oh
 
     $limited->assertStatus(429)->assertJsonPath('code', 'rate_limited')
         ->assertJsonPath('message', 'Příliš mnoho požadavků, zkus to později.');
-    Kontrakt::odpovida($limited, 'POST', '/auth/phone/code');
+    ApiContract::matches($limited, 'POST', '/auth/phone/code');
     Log::shouldHaveReceived('critical')->once();
 });
 
@@ -87,7 +87,7 @@ it('pokusy o přihlášení z jedné IP adresy jsou omezené', function () {
     SignIns::withCode($this, $phone, 'x')->assertStatus(429)->assertJsonPath('code', 'rate_limited');
     $nonce = $this->postJson('/api/auth/nonce');
     $nonce->assertStatus(429)->assertHeader('Retry-After');
-    Kontrakt::odpovida($nonce, 'POST', '/auth/nonce');
+    ApiContract::matches($nonce, 'POST', '/auth/nonce');
 });
 
 it('různé zápisy téhož čísla sdílí jeden zámek', function () {

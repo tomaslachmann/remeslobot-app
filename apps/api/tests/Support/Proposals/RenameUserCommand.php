@@ -9,7 +9,7 @@ use App\Domain\Actions\Result;
 use App\Domain\Proposals\Commands\ApprovedCommand;
 use App\Domain\Proposals\Commands\DeferredCommand;
 use App\Domain\Proposals\Subjects\SubjectRef;
-use Tests\Support\Akce\UpdateUserName;
+use Tests\Support\Actions\UpdateUserName;
 
 /**
  * Odložený příkaz registrovaný jen v testu nad daty uživatele: přejmenuje řemeslníka, který

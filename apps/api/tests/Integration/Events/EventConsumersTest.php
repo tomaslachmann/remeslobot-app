@@ -15,17 +15,17 @@ use Illuminate\Database\QueryException;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Exceptions;
 use Illuminate\Support\Str;
-use Tests\Support\Akce\Pocitadlo;
-use Tests\Support\CistaDatabaze;
+use Tests\Support\Actions\Counter;
+use Tests\Support\CleanDatabase;
+use Tests\Support\Companies;
 use Tests\Support\Events\RecordingConsumer;
 use Tests\Support\Events\RecordTestEvent;
 use Tests\Support\Events\TestEvent;
 use Tests\Support\Events\TestEvents;
-use Tests\Support\Firmy;
 
 // Konzumenti čtou jen commitnuté události pod hranicí nejstarší rozpracované transakce,
 // proto tyhle testy běží bez obalující transakce (ADR 0038).
-uses(CistaDatabaze::class);
+uses(CleanDatabase::class);
 
 beforeEach(fn () => TestEvents::register());
 
@@ -85,7 +85,7 @@ function seqOfValue(Company $company, int $value): int
 }
 
 it('konzument zpracuje události všech firem v pořadí, každou jen s RLS její firmy', function () {
-    [$a, $b] = Firmy::dve();
+    [$a, $b] = Companies::two();
     recordValue($a, 1);
     recordValue($b, 2);
     recordValue($a, 3);
@@ -104,7 +104,7 @@ it('konzument zpracuje události všech firem v pořadí, každou jen s RLS jej�
 });
 
 it('když mladší transakce s vyšším seq commitne dřív, konzument na starší počká a nepřeskočí ji', function () {
-    [$a] = Firmy::dve();
+    [$a] = Companies::two();
     consume();
     $owner = DB::connection(Connections::OWNER);
 
@@ -122,7 +122,7 @@ it('když mladší transakce s vyšším seq commitne dřív, konzument na star�
 });
 
 it('když starší transakce s vyšším seq commitne dřív než mladší s nižším, konzument nižší seq nepřeskočí', function () {
-    [$a] = Firmy::dve();
+    [$a] = Companies::two();
     consume();
     $owner = DB::connection(Connections::OWNER);
     // Akce má transakci od zápisu příkazu; uprostřed ní začne mladší transakce a zapíše dřív.
@@ -145,7 +145,7 @@ it('když starší transakce s vyšším seq commitne dřív než mladší s ni�
 });
 
 it('po restartu konzument pokračuje od kurzoru a nic nezpracuje dvakrát', function () {
-    [$a] = Firmy::dve();
+    [$a] = Companies::two();
     foreach ([1, 2, 3] as $value) {
         recordValue($a, $value);
     }
@@ -167,7 +167,7 @@ it('po restartu konzument pokračuje od kurzoru a nic nezpracuje dvakrát', func
 });
 
 it('zápis konzumenta se commitne s posunem kurzoru, nebo s ním zmizí', function () {
-    [$a] = Firmy::dve();
+    [$a] = Companies::two();
     foreach ([1, 2, 3] as $value) {
         recordValue($a, $value);
     }
@@ -175,10 +175,10 @@ it('zápis konzumenta se commitne s posunem kurzoru, nebo s ním zmizí', functi
     RecordingConsumer::$failOn = 2;
     RecordingConsumer::$effect = function ($event) {
         if ($event->type === 'test.happened') {
-            app(Actions::class)->run(Actor::system($event->companyId), new Pocitadlo);
+            app(Actions::class)->run(Actor::system($event->companyId), new Counter);
         }
     };
-    $consumerWrites = fn () => CompanyContext::run($a->id, fn () => DB::table('action_invocations')->where('command_type', Pocitadlo::class)->count());
+    $consumerWrites = fn () => CompanyContext::run($a->id, fn () => DB::table('action_invocations')->where('command_type', Counter::class)->count());
 
     consume();
     expect($consumerWrites())->toBe(1);
@@ -191,7 +191,7 @@ it('zápis konzumenta se commitne s posunem kurzoru, nebo s ním zmizí', functi
 });
 
 it('událost, kterou mezitím zpracoval jiný worker, se znovu nezpracuje', function () {
-    [$a] = Firmy::dve();
+    [$a] = Companies::two();
     consume();
     recordValue($a, 1);
     recordValue($a, 2);
@@ -213,7 +213,7 @@ it('událost, kterou mezitím zpracoval jiný worker, se znovu nezpracuje', func
 });
 
 it('worker events:work --once zpracuje všechno po dávkách a skončí', function () {
-    [$a] = Firmy::dve();
+    [$a] = Companies::two();
     foreach (range(1, 5) as $value) {
         recordValue($a, $value);
     }
@@ -224,7 +224,7 @@ it('worker events:work --once zpracuje všechno po dávkách a skončí', functi
 });
 
 it('místa událostí napříč firmami vrátí aplikaci jen úzká funkce: pořadí a firma, bez obsahu', function () {
-    [$a, $b] = Firmy::dve();
+    [$a, $b] = Companies::two();
     $function = 'domain_event_positions(xid8, bigint, integer)';
 
     $positions = DB::select("select * from domain_event_positions('0', 0, 100)");
@@ -237,7 +237,7 @@ it('místa událostí napříč firmami vrátí aplikaci jen úzká funkce: poř
 });
 
 it('kurzor z jiného clusteru selže nahlas, místo aby tiše přeskočil události', function () {
-    Firmy::dve();
+    Companies::two();
     consume();
     // Jako po logické obnově do nového clusteru: kurzor nese transakci, která tu ještě nebyla.
     DB::connection(Connections::OWNER)->update(<<<'SQL'
@@ -249,7 +249,7 @@ it('kurzor z jiného clusteru selže nahlas, místo aby tiše přeskočil událo
 });
 
 it('na vadné události konzument čeká s rostoucím odkladem a nahlásí jen první selhání', function () {
-    [$a] = Firmy::dve();
+    [$a] = Companies::two();
     recordValue($a, 1);
     Exceptions::fake();
     RecordingConsumer::$failOn = 1;
@@ -279,7 +279,7 @@ it('na vadné události konzument čeká s rostoucím odkladem a nahlásí jen p
 });
 
 it('konzumenta, kterého právě pouští jiný worker, druhý worker přeskočí', function () {
-    [$a] = Firmy::dve();
+    [$a] = Companies::two();
     consume();
     recordValue($a, 1);
     $owner = DB::connection(Connections::OWNER);
@@ -297,7 +297,7 @@ it('konzumenta, kterého právě pouští jiný worker, druhý worker přeskoč�
 });
 
 it('během zpracování události vidí ostatní konzumenti novější události', function () {
-    [$a] = Firmy::dve();
+    [$a] = Companies::two();
     consume();
     recordValue($a, 1);
     $seen = null;
@@ -317,7 +317,7 @@ it('během zpracování události vidí ostatní konzumenti novější události
 });
 
 it('nový konzument začne od začátku logu, nebo až od teď', function (StartFrom $start, array $expected) {
-    [$a] = Firmy::dve();
+    [$a] = Companies::two();
     recordValue($a, 1);
     RecordingConsumer::$startsAt = $start;
 
@@ -332,7 +332,7 @@ it('nový konzument začne od začátku logu, nebo až od teď', function (Start
 ]);
 
 it('odklad po tisících selhání zápisu odložené firmy nepřeteče', function () {
-    [$a] = Firmy::dve();
+    [$a] = Companies::two();
     consume();
     recordValue($a, 1);
     Exceptions::fake();
@@ -352,7 +352,7 @@ it('odklad po tisících selhání zápisu odložené firmy nepřeteče', functi
 });
 
 it('když nejde zapsat ani selhání, worker nespadne a obojí nahlásí', function () {
-    [$a] = Firmy::dve();
+    [$a] = Companies::two();
     consume();
     recordValue($a, 1);
     Exceptions::fake();
@@ -369,7 +369,7 @@ it('když nejde zapsat ani selhání, worker nespadne a obojí nahlásí', funct
 });
 
 it('po opakovaném selhání izoluje firmu a po opravě jí události přehraje v pořadí', function () {
-    [$a, $b] = Firmy::dve();
+    [$a, $b] = Companies::two();
     consume();
     recordValue($a, 1);
     recordValue($b, 2);
@@ -379,7 +379,7 @@ it('po opakovaném selhání izoluje firmu a po opravě jí události přehraje 
     RecordingConsumer::$failOn = 1;
     RecordingConsumer::$effect = function ($event) {
         if ($event->is(TestEvent::class)) {
-            app(Actions::class)->run(Actor::system($event->companyId), new Pocitadlo);
+            app(Actions::class)->run(Actor::system($event->companyId), new Counter);
         }
     };
     consume();
@@ -404,14 +404,14 @@ it('po opakovaném selhání izoluje firmu a po opravě jí události přehraje 
     expect(consume())->toBeGreaterThan(0);
     consume();
     expect(processedValues())->toBe([2, 4, 1, 3])->and($runner->blocked())->toBe([]);
-    $effectCount = fn ($company) => CompanyContext::run($company->id, fn () => DB::table('action_invocations')->where('command_type', Pocitadlo::class)->count());
+    $effectCount = fn ($company) => CompanyContext::run($company->id, fn () => DB::table('action_invocations')->where('command_type', Counter::class)->count());
     expect($effectCount($a))->toBe(2)->and($effectCount($b))->toBe(2);
     consume();
     expect(processedValues())->toBe([2, 4, 1, 3]);
 });
 
 it('opakované selhání odložené firmy nevytváří další upozornění ani nebrání jiné firmě', function () {
-    [$a, $b] = Firmy::dve();
+    [$a, $b] = Companies::two();
     consume();
     recordValue($a, 1);
     Exceptions::fake();
@@ -433,7 +433,7 @@ it('opakované selhání odložené firmy nevytváří další upozornění ani 
 });
 
 it('odložené události a opakování jiné firmy nejsou dostupné přes firemní RLS', function () {
-    [$a, $b] = Firmy::dve();
+    [$a, $b] = Companies::two();
     consume();
     recordValue($a, 1);
     Exceptions::fake();
@@ -450,7 +450,7 @@ it('odložené události a opakování jiné firmy nejsou dostupné přes firemn
 });
 
 it('další vadná událost odložené firmy vytvoří jen jedno nové upozornění', function () {
-    [$company] = Firmy::dve();
+    [$company] = Companies::two();
     consume();
     recordValue($company, 1);
     recordValue($company, 3);
@@ -474,7 +474,7 @@ it('další vadná událost odložené firmy vytvoří jen jedno nové upozorně
 });
 
 it('odložená pozice nemůže ukazovat na událost jiné firmy', function () {
-    [$a, $b] = Firmy::dve();
+    [$a, $b] = Companies::two();
     consume();
     recordValue($b, 9);
     $otherSeq = seqOfValue($b, 9);

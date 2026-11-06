@@ -7,8 +7,8 @@ use App\Domain\Events\EventLog;
 use App\Support\Tenancy\CompanyContext;
 use Illuminate\Support\Facades\DB;
 use Tests\Support\Appointments;
-use Tests\Support\CistaDatabaze;
-use Tests\Support\Firmy;
+use Tests\Support\CleanDatabase;
+use Tests\Support\Companies;
 use Tests\Support\Outbound;
 use Tests\Support\Rooms;
 
@@ -17,11 +17,11 @@ use Tests\Support\Rooms;
  * Skutečná fronta `database` (`queue_jobs`), bez fake: pád konzumenta musí odnést obojí.
  */
 
-uses(CistaDatabaze::class);
+uses(CleanDatabase::class);
 
 it('pád konzumenta odnese podnět i job watcher, opakování je založí znovu', function () {
     config(['queue.default' => 'database']);
-    $a = Firmy::vytvor('Hájek podlahy');
+    $a = Companies::create('Hájek podlahy');
     $first = Rooms::sms($a, '+420777123456', 'Kape mi baterie.');
     Outbound::silent($a, (string) $first->senderPersonId);
     app(EventConsumers::class)->run();

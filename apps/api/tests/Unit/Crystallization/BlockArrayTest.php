@@ -15,17 +15,17 @@ uses(TestCase::class);
 
 it('blok uložený jako data se načte beze změny', function () {
     $run = new DictationRun;
-    $run->window(['kdo' => 'Novák'], rows: ['t1' => ['mnozstvi' => '2', 'polozka' => 'vinyl']]);
-    $run->window(questions: [RowSlot::key('r1', 'mnozstvi') => 'Dvě, nebo tři?'], segments: ['dvě nebo tři']);
-    $run->window(['kdo' => 'Dvořák'], corrections: [['kdo', 's3', 0, 3]], segments: ['ne, Dvořák']);
+    $run->window(['who' => 'Novák'], rows: ['t1' => ['quantity' => '2', 'item' => 'vinyl']]);
+    $run->window(questions: [RowSlot::key('r1', 'quantity') => 'Dvě, nebo tři?'], segments: ['dvě nebo tři']);
+    $run->window(['who' => 'Dvořák'], corrections: [['who', 's3', 0, 3]], segments: ['ne, Dvořák']);
     $block = $run->block();
 
     $loaded = Block::fromArray(json_decode(json_encode($block->toArray(), JSON_THROW_ON_ERROR), true, flags: JSON_THROW_ON_ERROR));
 
     expect($loaded)->toEqual($block)
-        ->and($loaded->slot('kdo')->previousValue?->data)->toBe(DictationRun::value('Novák')->data)
-        ->and($loaded->slot(RowSlot::key('r1', 'mnozstvi'))->state)->toBe(SlotState::Unclear)
-        ->and($loaded->slot(RowSlot::key('r1', 'polozka'))->frozenAfter)->toBe('s2');
+        ->and($loaded->slot('who')->previousValue?->data)->toBe(DictationRun::value('Novák')->data)
+        ->and($loaded->slot(RowSlot::key('r1', 'quantity'))->state)->toBe(SlotState::Unclear)
+        ->and($loaded->slot(RowSlot::key('r1', 'item'))->frozenAfter)->toBe('s2');
 });
 
 it('prázdný blok bez druhu věty se načte jako prázdný', function () {

@@ -17,8 +17,8 @@ use Carbon\CarbonImmutable;
 use Illuminate\Database\Eloquent\ModelNotFoundException;
 use Illuminate\Support\Str;
 use Tests\Support\BusinessRegister\CompanyDetailsApi;
+use Tests\Support\Companies;
 use Tests\Support\CompanyActions;
-use Tests\Support\Firmy;
 use Tests\Support\People;
 use Tests\Support\PersonalData;
 use Tests\Support\Rooms;
@@ -26,7 +26,7 @@ use Tests\Support\Rooms\MoveRoomMessages;
 use Tests\Support\Rooms\RecordingOutbound;
 
 it('přiřadí anonymní místnost a sloučí zprávy s existující místností v pořadí', function () {
-    [$company] = Firmy::dve();
+    [$company] = Companies::two();
     $person = People::create($company, 'Jana', '+420731000111');
     $first = Rooms::sms($company, '+420731000111', 'první');
     $anonymous = new IncomingMessage('phone', 'telnyx', 'skryta-1', 'druhá', conversationKey: 'call-1');
@@ -51,7 +51,7 @@ it('přiřadí anonymní místnost a sloučí zprávy s existující místností
 });
 
 it('přiřadí místnost nově založenému člověku i bez klíče rozhovoru', function () {
-    [$company] = Firmy::dve();
+    [$company] = Companies::two();
     $incoming = new IncomingMessage('phone', 'telnyx', 'bez-klice', 'vzkaz');
     $message = Rooms::receive($company, $incoming);
     $person = CompanyActions::run($company, new CreatePerson('Nová Jana'))->data['person_id'];
@@ -63,7 +63,7 @@ it('přiřadí místnost nově založenému člověku i bez klíče rozhovoru', 
 });
 
 it('nepřiřadí cizí místnost ani cizího člověka', function () {
-    [$a, $b] = Firmy::dve();
+    [$a, $b] = Companies::two();
     $aRoom = Rooms::hiddenCall($a, 'a');
     $bRoom = Rooms::hiddenCall($b, 'b');
     $aPerson = People::create($a, 'A', '+420731000111');
@@ -74,7 +74,7 @@ it('nepřiřadí cizí místnost ani cizího člověka', function () {
 });
 
 it('přesunuté zprávy zůstanou historií, ale další tah vezme jen nepřesunuté vstupy', function () {
-    [$company] = Firmy::dve();
+    [$company] = Companies::two();
     $person = People::create($company, 'Jana', '+420731000111');
     $first = Rooms::sms($company, '+420731000111', 'J1');
     $moved = Rooms::receive($company, new IncomingMessage('sms', 'test', 'hidden', 'H', conversationKey: 'conversation'));
@@ -105,7 +105,7 @@ it('přesunuté zprávy zůstanou historií, ale další tah vezme jen nepřesun
 
 it('starý odkaz z API a odpověď na původní vstup najdou cílovou místnost', function () {
     $owner = CompanyDetailsApi::owner($this);
-    $company = Firmy::find($owner['company']);
+    $company = Companies::find($owner['company']);
     $person = People::create($company, 'Jana', '+420731000111');
     $message = Rooms::receive($company, new IncomingMessage('sms', 'test', 'hidden', 'zpráva', conversationKey: 'browser'));
     $result = CompanyActions::run($company, new AssignRoom($message->roomId, $person));
@@ -122,7 +122,7 @@ it('starý odkaz z API a odpověď na původní vstup najdou cílovou místnost'
 });
 
 it('opakovaný sdílený přesun zachová původní místnost pro deduplikaci', function () {
-    [$company] = Firmy::dve();
+    [$company] = Companies::two();
     $first = People::create($company, 'Jana', '+420731000111');
     $second = People::create($company, 'Petr', '+420731000222');
     $incoming = new IncomingMessage('sms', 'test', 'original', 'obsah', conversationKey: 'call');
@@ -136,7 +136,7 @@ it('opakovaný sdílený přesun zachová původní místnost pro deduplikaci', 
 });
 
 it('obnovovaný tah ze staré místnosti dostane historii cílové místnosti', function () {
-    [$company] = Firmy::dve();
+    [$company] = Companies::two();
     $person = People::create($company, 'Jana', '+420731000111');
     Rooms::sms($company, '+420731000111', 'dřívější historie Jany');
     $hidden = Rooms::receive($company, new IncomingMessage('sms', 'test', 'context', 'původní vstup', conversationKey: 'context'));

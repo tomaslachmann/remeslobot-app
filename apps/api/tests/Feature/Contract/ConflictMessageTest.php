@@ -9,7 +9,7 @@ use App\Domain\Company\Actions\ConfirmCompanyDetails;
 use App\Domain\Company\Actions\RenameCompany;
 use App\Domain\Company\Company;
 use App\Http\Responses\ActionFailure;
-use Tests\Support\Firmy;
+use Tests\Support\Companies;
 
 /*
  * Text 409 (#355): klient dostane u každého konfliktu obecný český text, ať konflikt vznikl
@@ -20,7 +20,7 @@ use Tests\Support\Firmy;
 const CONFLICT_BODY = ['code' => 'conflict', 'message' => 'Údaje se mezitím změnily. Načti je znovu a zkus to ještě jednou.'];
 
 it('opakovaný konflikt se stejným klíčem vrátí obecný text a záznam příkazu si nechá detail', function () {
-    [$company] = Firmy::dve();
+    [$company] = Companies::two();
     $actor = Actor::system($company->id);
     $actions = app(Actions::class);
     $actions->run($actor, new RenameCompany('Hájek a syn', expectedVersion: 1));
@@ -38,7 +38,7 @@ it('opakovaný konflikt se stejným klíčem vrátí obecný text a záznam př�
 });
 
 it('konflikt nastavení kalendáře vrátí stejný obecný text', function () {
-    [$company] = Firmy::dve();
+    [$company] = Companies::two();
     $actor = Actor::system($company->id);
     $actions = app(Actions::class);
     $actions->run($actor, new SetCalendarSettings([1 => [['08:00', '10:00']]], 30, null));

@@ -13,11 +13,11 @@ use App\Support\Tenancy\CompanyContext;
 use Carbon\CarbonImmutable;
 use Illuminate\Support\Facades\Queue;
 use Illuminate\Support\Str;
-use Tests\Support\Akce\VlozRadek;
+use Tests\Support\Actions\InsertRow;
 use Tests\Support\Appointments;
-use Tests\Support\CistaDatabaze;
+use Tests\Support\CleanDatabase;
+use Tests\Support\Companies;
 use Tests\Support\CompanyActions;
-use Tests\Support\Firmy;
 use Tests\Support\Outbound;
 use Tests\Support\Rooms;
 
@@ -26,12 +26,12 @@ use Tests\Support\Rooms;
  * Bára ozve. Šev podnětů, s reálnou výchozí hodnotou 20 z konfigurace. „Teď“ je pondělí 9. 11. 2026 10:00.
  */
 
-uses(CistaDatabaze::class);
+uses(CleanDatabase::class);
 
 beforeEach(function () {
     $this->travelTo(Appointments::at('2026-11-09 10:00'));
     Queue::fake([RunAssistantTurn::class]);
-    $this->company = Firmy::vytvor('Hájek podlahy');
+    $this->company = Companies::create('Hájek podlahy');
     $this->room = (string) Str::uuid7();
 });
 
@@ -153,7 +153,7 @@ it('strop platí i na začátku tahu: podnět, který prošel před odesláním 
     expect($cue['wake'])->toBeTrue();
 
     foreach (range(1, 20) as $i) {
-        CompanyActions::run($this->company, new VlozRadek('assistant_cues', [
+        CompanyActions::run($this->company, new InsertRow('assistant_cues', [
             'id' => (string) Str::uuid7(), 'company_id' => $this->company->id, 'subject_type' => 'room', 'subject_id' => $this->room,
             'kind' => 'event', 'source_ref' => "jiny-tah-{$i}", 'due_at' => now(), 'status' => 'thought', 'turn_id' => (string) Str::uuid7(), 'local_date' => '2026-11-09',
         ]));
@@ -182,7 +182,7 @@ it('strop poradu nezdrží', function () {
     $company = (string) Str::uuid7();
     $clock = fn (string $ref) => CompanyActions::run($this->company, new RecordCue('company', $company, CueKind::Clock, $ref, '2026-11-09T06:00:00Z', '2026-11-09'))->data['cue_id'];
     foreach (range(1, 20) as $i) {
-        CompanyActions::run($this->company, new VlozRadek('assistant_cues', [
+        CompanyActions::run($this->company, new InsertRow('assistant_cues', [
             'id' => (string) Str::uuid7(), 'company_id' => $this->company->id, 'subject_type' => 'company', 'subject_id' => $company,
             'kind' => 'event', 'source_ref' => "jiny-tah-{$i}", 'due_at' => now(), 'status' => 'thought', 'turn_id' => (string) Str::uuid7(), 'local_date' => '2026-11-09',
         ]));
@@ -222,7 +222,7 @@ it('dávka přes půlnoc firmy patří do nového dne', function () {
 
 it('strop je na subjekt a firmu: jiný člověk ani jiná firma se nepočítají', function () {
     thinkTurns($this->company, $this->room, 20);
-    $b = Firmy::vytvor('Novák instalace');
+    $b = Companies::create('Novák instalace');
 
     expect(recordEventCue($this->company, (string) Str::uuid7())['wake'])->toBeTrue()
         ->and(recordEventCue($b, $this->room)['wake'])->toBeTrue();
@@ -281,7 +281,7 @@ it('podnět nad stropem se nepřipojí k dávce, jejíž čas už je pryč: nov�
 
 it('podnět nad stropem se nepřipojí k dávce, kterou už vzal tah', function () {
     config(['assistant.cues.subject_daily_turns' => 0]);
-    CompanyActions::run($this->company, new VlozRadek('assistant_cues', [
+    CompanyActions::run($this->company, new InsertRow('assistant_cues', [
         'id' => (string) Str::uuid7(), 'company_id' => $this->company->id, 'subject_type' => 'room', 'subject_id' => $this->room,
         'kind' => 'event', 'source_ref' => 'vzata-davka', 'due_at' => now()->addMinutes(10), 'batched_at' => now(), 'status' => 'thought', 'turn_id' => (string) Str::uuid7(), 'local_date' => '2026-11-09',
     ]));

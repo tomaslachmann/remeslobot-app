@@ -3,8 +3,8 @@
 use App\Domain\BusinessRegister\Ico;
 use App\Domain\BusinessRegister\InvalidIco;
 
-it('platné IČO převede na osm číslic bez mezer', function (string $zapis, string $ico) {
-    expect(Ico::parse($zapis)->value)->toBe($ico);
+it('platné IČO převede na osm číslic bez mezer', function (string $written, string $ico) {
+    expect(Ico::parse($written)->value)->toBe($ico);
 })->with([
     ['27082440', '27082440'],
     ['088 12 349', '08812349'],
@@ -14,9 +14,9 @@ it('platné IČO převede na osm číslic bez mezer', function (string $zapis, s
     'nezlomitelné mezery' => ["088\u{00A0}12\u{00A0}349", '08812349'],
 ]);
 
-it('IČO se špatnou kontrolní číslicí nebo tvarem odmítne bez opakování hodnoty', function (string $zapis) {
+it('IČO se špatnou kontrolní číslicí nebo tvarem odmítne bez opakování hodnoty', function (string $written) {
     try {
-        Ico::parse($zapis);
+        Ico::parse($written);
         $this->fail('IČO mělo být odmítnuto.');
     } catch (InvalidIco $e) {
         expect($e->reasonCode)->toBe('invalid_ico')

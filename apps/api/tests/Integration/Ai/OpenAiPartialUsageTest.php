@@ -14,11 +14,11 @@ use App\Domain\Evals\Kinds\Reply\ReplyExpectations;
 use App\Domain\Evals\Running\CallLedger;
 use App\Domain\Evals\Running\SuiteRunner;
 use Illuminate\Support\Facades\Storage;
-use Tests\Support\CistaDatabaze;
+use Tests\Support\CleanDatabase;
 use Tests\Support\ModelCallRecords;
 use Tests\Support\RecordedTransport;
 
-uses(CistaDatabaze::class);
+uses(CleanDatabase::class);
 
 it('u selhané odpovědi OpenAI přeloží i usage z poslední chybové události', function () {
     $events = [

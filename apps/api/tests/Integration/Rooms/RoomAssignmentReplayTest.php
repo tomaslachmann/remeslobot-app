@@ -8,13 +8,13 @@ use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Str;
 use Tests\Support\AppProcess;
 use Tests\Support\BusinessRegister\CompanyDetailsApi;
-use Tests\Support\CistaDatabaze;
-use Tests\Support\Firmy;
+use Tests\Support\CleanDatabase;
+use Tests\Support\Companies;
 use Tests\Support\Outbound;
 use Tests\Support\People;
 use Tests\Support\Rooms;
 
-uses(CistaDatabaze::class);
+uses(CleanDatabase::class);
 
 function replayAssignmentUrl(string $companyId, string $roomId): string
 {
@@ -23,7 +23,7 @@ function replayAssignmentUrl(string $companyId, string $roomId): string
 
 it('opakování respektuje změnu oprávnění a přesunuté či změněné zprávy', function () {
     $owner = CompanyDetailsApi::owner($this);
-    $company = Firmy::find($owner['company']);
+    $company = Companies::find($owner['company']);
     $person = People::create($company, 'Jana', '+420731000111');
     $kept = Rooms::receive($company, new IncomingMessage('sms', 'test', 'kept', 'zůstane', conversationKey: 'replay'));
     $moved = Rooms::receive($company, new IncomingMessage('sms', 'test', 'moved', 'přesune se', conversationKey: 'replay'));
@@ -48,7 +48,7 @@ it('opakování respektuje změnu oprávnění a přesunuté či změněné zpr�
 });
 
 it('uvolnění zdržených zpráv a přiřazení doběhnou bez cyklu', function () {
-    $company = Firmy::vytvor('Hájek podlahy');
+    $company = Companies::create('Hájek podlahy');
     Outbound::window($company, array_fill_keys([1, 2, 3, 4, 5], InitiationWindow::DAYTIME) + [6 => [], 7 => []]);
     $tradesman = Outbound::tradesman($company);
     $customer = Outbound::customer($company, 'sms');

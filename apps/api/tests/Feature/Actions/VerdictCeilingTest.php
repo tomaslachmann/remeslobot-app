@@ -8,8 +8,8 @@ use App\Domain\Actions\Risk\RiskDecision;
 use App\Domain\Actions\Risk\Verdict;
 use App\Support\Tenancy\CompanyContext;
 use Illuminate\Support\Facades\DB;
-use Tests\Support\Akce\VratData;
-use Tests\Support\Firmy;
+use Tests\Support\Actions\ReturnData;
+use Tests\Support\Companies;
 use Tests\Support\Risk\CommitToCustomer;
 use Tests\Support\Risk\GiveDiscount;
 use Tests\Support\Risk\GrantedAreas;
@@ -30,7 +30,7 @@ beforeEach(function () {
 /** Parťák v rozhovoru se zákazníkem firmy (nejedná za uživatele). */
 function ceilingAssistant(?VerdictCeiling $ceiling): Actor
 {
-    [$a] = Firmy::dve();
+    [$a] = Companies::two();
     $actor = Actor::assistant($a->id);
 
     return $ceiling === null ? $actor : $actor->under($ceiling);
@@ -61,7 +61,7 @@ it('akce do stropu verdiktu se provede', function () {
     $actor = ceilingAssistant(VerdictCeiling::gate(Verdict::ExecuteAndNotify, null, true));
 
     expect($actions->run($actor, new CommitToCustomer)->outcome)->toBe(Outcome::Ok)
-        ->and($actions->run(Actor::assistant((string) $actor->companyId)->under(VerdictCeiling::gate(Verdict::Propose, null, false)), new VratData)->outcome)->toBe(Outcome::Ok)
+        ->and($actions->run(Actor::assistant((string) $actor->companyId)->under(VerdictCeiling::gate(Verdict::Propose, null, false)), new ReturnData)->outcome)->toBe(Outcome::Ok)
         ->and(RiskActions::$executed)->toBe([CommitToCustomer::class]);
 });
 
@@ -105,9 +105,9 @@ it('bez stropu (akce parťáka mimo nástroj) se akce chová jako dřív; schvá
 
 it('sleva je vždy na potvrzení i pod stropem s povolením: parťák za uživatele ji neprovede', function () {
     GrantedAreas::install(true);
-    [$a] = Firmy::dve();
-    $user = Firmy::user();
-    Firmy::clen($a, $user, 'member');
+    [$a] = Companies::two();
+    $user = Companies::user();
+    Companies::addMember($a, $user, 'member');
     $actor = Actor::assistantFor($a->id, $user->id)->under(VerdictCeiling::gate(Verdict::ExecuteAndNotify, null, true));
 
     $result = app(Actions::class)->run($actor, new GiveDiscount);
@@ -117,7 +117,7 @@ it('sleva je vždy na potvrzení i pod stropem s povolením: parťák za uživat
 });
 
 it('povolení oblasti nese strop výslovným příznakem z brány, ne odvozením z „proveď a oznam“', function () {
-    $company = Firmy::vytvor('Hájek podlahy')->id;
+    $company = Companies::create('Hájek podlahy')->id;
     $assistant = fn (VerdictCeiling $ceiling) => Actor::assistant($company)->under($ceiling)->actsWithGrant();
 
     expect($assistant(VerdictCeiling::gate(Verdict::ExecuteAndNotify, null, true)))->toBeTrue()
@@ -133,7 +133,7 @@ it('povolení oblasti nese strop výslovným příznakem z brány, ne odvozením
 });
 
 it('strop jde aktérovi jen nastavit, ne vyměnit', function () {
-    $actor = Actor::assistant(Firmy::vytvor('Hájek podlahy')->id)->under(VerdictCeiling::freeOnly());
+    $actor = Actor::assistant(Companies::create('Hájek podlahy')->id)->under(VerdictCeiling::freeOnly());
 
     expect(fn () => $actor->under(VerdictCeiling::explicit()))->toThrow(LogicException::class, 'jen nastavit');
 });

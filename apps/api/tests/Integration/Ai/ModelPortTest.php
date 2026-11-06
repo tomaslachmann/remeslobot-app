@@ -15,8 +15,8 @@ use App\Support\Tenancy\Connections;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Exceptions;
 use Illuminate\Support\Facades\Http;
-use Tests\Support\CistaDatabaze;
-use Tests\Support\Firmy;
+use Tests\Support\CleanDatabase;
+use Tests\Support\Companies;
 use Tests\Support\PersonalData;
 
 /*
@@ -24,10 +24,10 @@ use Tests\Support\PersonalData;
  * se commituje vlastním spojením, proto Integration.
  */
 
-uses(CistaDatabaze::class);
+uses(CleanDatabase::class);
 
 beforeEach(function () {
-    $this->firma = Firmy::vytvor('Hájek podlahy');
+    $this->company = Companies::create('Hájek podlahy');
 });
 
 function prompt(string $text = 'Kolik stojí výměna baterie?', array $tools = []): Prompt
@@ -39,7 +39,7 @@ it('vrací připravenou odpověď, streamuje ji a nevolá síť', function () {
     FakeModel::swap([Reply::withText('Dobrý den, jsem AI asistentka.')]);
     $events = [];
 
-    $reply = callModelFor($this->firma, prompt(), function (Event $event) use (&$events) {
+    $reply = callModelFor($this->company, prompt(), function (Event $event) use (&$events) {
         $events[] = $event;
     });
     $chunks = array_map(fn (TextDelta $delta) => $delta->text, array_slice($events, 0, -1));
@@ -64,7 +64,7 @@ it('vrací volání nástrojů volajícímu a ten pošle výsledek zpátky', fun
     ]);
     $first = prompt(tools: [handOverTool()]);
 
-    $reply = callModelFor($this->firma, $first);
+    $reply = callModelFor($this->company, $first);
 
     expect($reply->stopReason)->toBe(StopReason::ToolCall)
         ->and($reply->toolCalls())->toHaveCount(1)
@@ -78,7 +78,7 @@ it('vrací volání nástrojů volajícímu a ten pošle výsledek zpátky', fun
         tools: $first->tools,
     );
 
-    expect(callModelFor($this->firma, $second)->text())->toBe('Hotovo, ozve se vám.')
+    expect(callModelFor($this->company, $second)->text())->toBe('Hotovo, ozve se vám.')
         ->and($fake->prompts())->toHaveCount(2)
         ->and($fake->remaining())->toBe(0);
 });
@@ -86,8 +86,8 @@ it('vrací volání nástrojů volajícímu a ten pošle výsledek zpátky', fun
 it('chybu, která není selháním modelu, zaznamená jako selhání a vyhodí beze změny', function () {
     FakeModel::swap([fn () => throw new TypeError('chyba v kódu')]);
 
-    expect(fn () => callModelFor($this->firma, prompt()))->toThrow(TypeError::class, 'chyba v kódu')
-        ->and(fn () => callModelFor($this->firma, prompt()))->toThrow(LogicException::class, 'nemá připravenou')
+    expect(fn () => callModelFor($this->company, prompt()))->toThrow(TypeError::class, 'chyba v kódu')
+        ->and(fn () => callModelFor($this->company, prompt()))->toThrow(LogicException::class, 'nemá připravenou')
         ->and(DB::connection(Connections::RETENTION)->table('model_calls')->orderBy('id')->pluck('error')->all())
         ->toBe(['chyba v kódu', 'FakeModel nemá připravenou další odpověď (volání č. 2).']);
 });
@@ -95,7 +95,7 @@ it('chybu, která není selháním modelu, zaznamená jako selhání a vyhodí b
 it('výjimku z $onEvent zaznamená jako přerušení volajícím', function () {
     FakeModel::swap([Reply::withText('Dobrý den, jsem AI.')]);
 
-    expect(fn () => callModelFor($this->firma, prompt(), fn () => throw new RuntimeException('klient zavřel spojení')))
+    expect(fn () => callModelFor($this->company, prompt(), fn () => throw new RuntimeException('klient zavřel spojení')))
         ->toThrow(RuntimeException::class, 'klient zavřel spojení')
         ->and(DB::connection(Connections::RETENTION)->table('model_calls')->sole(['status', 'error']))
         ->toEqual((object) ['status' => 'failed', 'error' => 'Odpověď přerušil volající.']);
@@ -104,26 +104,26 @@ it('výjimku z $onEvent zaznamená jako přerušení volajícím', function () {
 it('když se záznam nepovede uložit, odpověď se vrátí a obsah promptu neuteče do hlášení', function () {
     Exceptions::fake();
     FakeModel::swap([Reply::withText('Dobrý den.')]);
-    $tajne = 'Volám z +420 603 118 427, Na Ořechovce 14';
+    $secret = 'Volám z +420 603 118 427, Na Ořechovce 14';
 
-    $reply = callModelFor($this->firma, new Prompt(
+    $reply = callModelFor($this->company, new Prompt(
         system: 'Jsi parťák.',
-        messages: [Message::user($tajne)],
+        messages: [Message::user($secret)],
         purpose: str_repeat('příliš dlouhý účel ', 10),
     ));
 
     expect($reply->text())->toBe('Dobrý den.')
         ->and($reply->callId)->toBeNull();
-    Exceptions::assertReported(fn (ModelCallNotRecorded $e) => PersonalData::found($e->getMessage(), [$tajne, '+420 603 118 427', 'Na Ořechovce 14']) === []
+    Exceptions::assertReported(fn (ModelCallNotRecorded $e) => PersonalData::found($e->getMessage(), [$secret, '+420 603 118 427', 'Na Ořechovce 14']) === []
         && $e->getPrevious() === null);
 });
 
 it('výjimku z $onEvent volajícího pošle dál beze změny, ne jako selhání modelu', function () {
     FakeModel::swap([Reply::withText('Dobrý den, jsem AI.')]);
-    $prerusil = new RuntimeException('klient zavřel spojení');
+    $interrupted = new RuntimeException('klient zavřel spojení');
 
-    expect(fn () => callModelFor($this->firma, prompt(), fn () => throw $prerusil))
-        ->toThrow(fn (RuntimeException $e) => expect($e)->toBe($prerusil));
+    expect(fn () => callModelFor($this->company, prompt(), fn () => throw $interrupted))
+        ->toThrow(fn (RuntimeException $e) => expect($e)->toBe($interrupted));
 });
 
 it('volání bez firmy odmítne ještě před modelem a řekne proč; bez firmy smí jen eval', function () {
@@ -137,7 +137,7 @@ it('volání bez firmy odmítne ještě před modelem a řekne proč; bez firmy 
 it('vrátí id záznamu volání', function () {
     FakeModel::swap([Reply::withText('Dobrý den.')]);
 
-    $reply = callModelFor($this->firma, prompt());
+    $reply = callModelFor($this->company, prompt());
 
     expect($reply->callId)->toBe(DB::connection(Connections::RETENTION)->table('model_calls')->sole()->id);
 });
@@ -146,7 +146,7 @@ it('v tahu je nezaznamenané volání selháním: nástroje se nevrátí a strea
     Exceptions::fake();
     FakeModel::swap([Reply::withToolCall('preda_remeslnikovi', ['shrnuti' => 'Výměna baterie'])]);
     $events = [];
-    $tah = new Prompt(
+    $turn = new Prompt(
         system: 'Jsi parťák.',
         messages: [Message::user('Kape mi baterie.')],
         purpose: Prompt::PURPOSE_TURN,
@@ -159,7 +159,7 @@ it('v tahu je nezaznamenané volání selháním: nástroje se nevrátí a strea
         $events[] = $event->payload();
     };
 
-    expect(fn () => callModelFor($this->firma, $tah, $collect))->toThrow(ModelFailed::class, 'nepodařilo zaznamenat')
+    expect(fn () => callModelFor($this->company, $turn, $collect))->toThrow(ModelFailed::class, 'nepodařilo zaznamenat')
         ->and(DB::connection(Connections::RETENTION)->table('model_calls')->count())->toBe(0)
         ->and(end($events))->toBe(['type' => 'error', 'category' => 'not_recorded', 'message' => 'Odpověď modelu se nepodařilo uložit.'])
         ->and(array_column($events, 'type'))->not->toContain('done');
@@ -174,7 +174,7 @@ it('selhání modelu ukončí stream událostí error s kategorií; detail chyby
         $events[] = $event->payload();
     };
 
-    expect(fn () => callModelFor($this->firma, prompt(), $collect))->toThrow(ModelFailed::class)
+    expect(fn () => callModelFor($this->company, prompt(), $collect))->toThrow(ModelFailed::class)
         ->and($events)->toBe([['type' => 'error', 'category' => 'provider', 'message' => 'Model teď neodpověděl.']])
         ->and(json_encode($events, JSON_UNESCAPED_UNICODE))->not->toContain('tělo od poskytovatele')
         ->and(DB::connection(Connections::RETENTION)->table('model_calls')->value('error'))

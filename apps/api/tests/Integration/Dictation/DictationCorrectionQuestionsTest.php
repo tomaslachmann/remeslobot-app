@@ -7,7 +7,7 @@ use App\Domain\Company\Persona\TradesmanAddress;
 use Illuminate\Testing\TestResponse;
 use Symfony\Component\HttpFoundation\Response;
 use Tests\Support\BusinessRegister\CompanyDetailsApi;
-use Tests\Support\CistaDatabaze;
+use Tests\Support\CleanDatabase;
 use Tests\Support\Dictation\DictationApi;
 use Tests\Support\Dictation\DictationCorrections;
 use Tests\Support\Dictation\DictationReplies;
@@ -18,7 +18,7 @@ use Tests\Support\Persona\FixedPersonas;
  * úsek, jako možnosti nabídne jmenované sloty s navrženou hodnotou a páruje se podle úseku a slotů.
  */
 
-uses(CistaDatabaze::class);
+uses(CleanDatabase::class);
 
 beforeEach(function () {
     ['token' => $this->token, 'company' => $this->company] = CompanyDetailsApi::owner($this);

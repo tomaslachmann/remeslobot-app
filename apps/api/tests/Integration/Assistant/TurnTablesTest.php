@@ -8,8 +8,8 @@ use Illuminate\Database\QueryException;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Str;
 use Tests\Support\Assistant\Turns;
-use Tests\Support\CistaDatabaze;
-use Tests\Support\Firmy;
+use Tests\Support\CleanDatabase;
+use Tests\Support\Companies;
 use Tests\Support\Rooms;
 
 /*
@@ -18,14 +18,14 @@ use Tests\Support\Rooms;
  * napříč firmami (#96 bod 1).
  */
 
-uses(CistaDatabaze::class);
+uses(CleanDatabase::class);
 
 beforeEach(fn () => Turns::registerTestModules());
 
 /** Firma A s jedním hotovým tahem. */
 function companyWithTurn(): array
 {
-    [$a, $b] = Firmy::dve();
+    [$a, $b] = Companies::two();
     FakeModel::swap([Reply::withText('Předám to.')]);
     Turns::run($a, (string) Rooms::sms($a, '+420777123456')->roomId);
 

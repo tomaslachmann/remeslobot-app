@@ -13,7 +13,7 @@ use App\Domain\Assistant\Tools\TurnTools;
 use App\Domain\People\Actions\AddPersonIdentifier;
 use App\Support\Tenancy\CompanyContext;
 use Illuminate\Support\Facades\DB;
-use Tests\Support\Firmy;
+use Tests\Support\Companies;
 use Tests\Support\People;
 use Tests\Support\Risk\ApprovedRiskTable;
 use Tests\Support\Risk\ChangeOwnRules;
@@ -107,7 +107,7 @@ it('povolení oblasti se brána ptá, jen když na něm záleží', function () 
 });
 
 it('zákazník přes odkaz ani přes injekci v textu nezmění pravidla, ceník ani cizí data: Rejection, ne 500', function (Closure $actor) {
-    [$a] = Firmy::dve();
+    [$a] = Companies::two();
     $other = People::create($a, 'Jana Horáková', '777123456');
     $actions = app(Actions::class);
     RiskActions::$executed = [];
@@ -130,13 +130,13 @@ it('zákazník přes odkaz ani přes injekci v textu nezmění pravidla, ceník 
 ]);
 
 it('řemeslník tytéž změny provede; parťáka za uživatele Actions::run neodmítne, návrh dělá brána', function () {
-    [$a] = Firmy::dve();
+    [$a] = Companies::two();
     $actions = app(Actions::class);
     RiskActions::$executed = [];
 
     $byTradesman = $actions->run(Actor::tradesman($a->id, ApprovedRiskTable::USER), new ChangePriceList);
-    $member = Firmy::user();
-    Firmy::clen($a, $member, 'member');
+    $member = Companies::user();
+    Companies::addMember($a, $member, 'member');
     $byAssistant = $actions->run(Actor::assistantFor($a->id, $member->id), new GiveDiscount);
 
     expect($byTradesman->ok())->toBeTrue()

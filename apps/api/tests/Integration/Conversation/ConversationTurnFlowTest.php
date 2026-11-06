@@ -9,10 +9,10 @@ use App\Support\Tenancy\UserContext;
 use Illuminate\Database\Eloquent\ModelNotFoundException;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Queue;
-use Tests\Support\CistaDatabaze;
+use Tests\Support\CleanDatabase;
+use Tests\Support\Companies;
 use Tests\Support\Conversation\RecordingStream;
 use Tests\Support\Conversations;
-use Tests\Support\Firmy;
 use Tests\Support\Proposals;
 
 /*
@@ -21,10 +21,10 @@ use Tests\Support\Proposals;
  * Konzumenti vidí jen commitnuté události, proto čistá databáze.
  */
 
-uses(CistaDatabaze::class);
+uses(CleanDatabase::class);
 
 beforeEach(function () {
-    $this->company = Firmy::vytvor('Hájek podlahy');
+    $this->company = Companies::create('Hájek podlahy');
     $this->userId = Proposals::tradesman($this->company);
     RecordingStream::install();
     // Konzumenti začínají od teď: první běh založí kurzory.
@@ -70,7 +70,7 @@ it('návrh nad místností zákazníka do rozhovoru řemeslníka nepatří', fun
 });
 
 it('návrh nad rozhovorem uživatele jiné firmy nevznikne: subjekt pro firmu neexistuje (404)', function () {
-    $other = Firmy::vytvor('Novák instalace');
+    $other = Companies::create('Novák instalace');
     $stranger = Proposals::tradesman($other);
 
     expect(fn () => Proposals::raise($this->company, 'question', ['kind' => 'text', 'text' => 'Napsat Novákové?', 'options' => ['ano', 'ne']], $stranger, subjectType: 'conversation'))

@@ -8,9 +8,9 @@ use App\Domain\Proposals\DeviceSignature;
 use App\Domain\Proposals\ProposalSignature;
 use App\Domain\Proposals\SettlementOutcome;
 use Illuminate\Support\Str;
-use Tests\Support\CistaDatabaze;
+use Tests\Support\CleanDatabase;
+use Tests\Support\Companies;
 use Tests\Support\CompanyActions;
-use Tests\Support\Firmy;
 use Tests\Support\PriceList;
 use Tests\Support\Proposals;
 use Tests\Support\Proposals\AcceptSignatures;
@@ -20,7 +20,7 @@ use Tests\Support\Proposals\AcceptSignatures;
  * změní až po souhlasu s podpisem; exekutor je konzument logu, proto se skutečným commitem.
  */
 
-uses(CistaDatabaze::class);
+uses(CleanDatabase::class);
 
 beforeEach(function () {
     Proposals::registerTestModules();
@@ -34,11 +34,11 @@ function changePriceCommand(string $itemId, int $version = 2, int $price = 38000
 }
 
 it('člen firmy schválí návrh: návrh ceník nezmění, souhlas s podpisem ano a podpis se ověřuje nad souhlasem', function (string $role) {
-    [$a] = Firmy::dve();
+    [$a] = Companies::two();
     $id = PriceList::confirmedItem($a);
     $room = Proposals::room($a);
-    $user = Firmy::user();
-    Firmy::clen($a, $user, $role);
+    $user = Companies::user();
+    Companies::addMember($a, $user, $role);
     AcceptSignatures::$messages = [];
 
     $approval = Proposals::approval($a, $room, changePriceCommand($id));
@@ -59,7 +59,7 @@ it('člen firmy schválí návrh: návrh ceník nezmění, souhlas s podpisem an
 })->with(['owner', 'member']);
 
 it('uživatel mimo firmu cenu přes návrh nezmění', function () {
-    [$a, $b] = Firmy::dve();
+    [$a, $b] = Companies::two();
     $id = PriceList::confirmedItem($a);
     $approval = Proposals::approval($a, Proposals::room($a), changePriceCommand($id));
     $hash = Proposals::load($a, $approval)->payload_hash;
@@ -72,7 +72,7 @@ it('uživatel mimo firmu cenu přes návrh nezmění', function () {
 });
 
 it('souhlas bez podpisu cenu nezmění', function () {
-    [$a] = Firmy::dve();
+    [$a] = Companies::two();
     $id = PriceList::confirmedItem($a);
     $approval = Proposals::approval($a, Proposals::room($a), changePriceCommand($id));
 
@@ -84,7 +84,7 @@ it('souhlas bez podpisu cenu nezmění', function () {
 });
 
 it('odmítnutý návrh cenu nezmění', function () {
-    [$a] = Firmy::dve();
+    [$a] = Companies::two();
     $id = PriceList::confirmedItem($a);
     $approval = Proposals::approval($a, Proposals::room($a), changePriceCommand($id));
 
@@ -96,7 +96,7 @@ it('odmítnutý návrh cenu nezmění', function () {
 });
 
 it('když se položka mezitím změnila, starý souhlas ji nepřepíše a návrh skončí failed', function () {
-    [$a] = Firmy::dve();
+    [$a] = Companies::two();
     $id = PriceList::confirmedItem($a);
     $approval = Proposals::approval($a, Proposals::room($a), changePriceCommand($id));
     PriceList::changePrice($a, $id, 40000);
@@ -110,7 +110,7 @@ it('když se položka mezitím změnila, starý souhlas ji nepřepíše a návrh
 });
 
 it('neproveditelný návrh nevznikne', function (Closure $input, string $code) {
-    [$a, $b] = Firmy::dve();
+    [$a, $b] = Companies::two();
     $id = PriceList::confirmedItem($a);
     $foreign = PriceList::confirmedItem($b);
     $command = changePriceCommand($id);
@@ -135,7 +135,7 @@ it('neproveditelný návrh nevznikne', function (Closure $input, string $code) {
 ]);
 
 it('návrh na nulovou cenu vznikne', function () {
-    [$a] = Firmy::dve();
+    [$a] = Companies::two();
     $id = PriceList::confirmedItem($a);
 
     $result = Proposals::raise($a, 'approval', ['command' => changePriceCommand($id, price: 0)], Proposals::room($a));

@@ -12,9 +12,9 @@ use Tests\Support\Appointments;
 use Tests\Support\Assistant\HoldTurns;
 use Tests\Support\Assistant\RecordingDecision;
 use Tests\Support\Assistant\Turns;
-use Tests\Support\CistaDatabaze;
+use Tests\Support\CleanDatabase;
+use Tests\Support\Companies;
 use Tests\Support\CompanyActions;
-use Tests\Support\Firmy;
 use Tests\Support\Proposals;
 use Tests\Support\Risk\GrantedAreas;
 
@@ -27,7 +27,7 @@ use Tests\Support\Risk\GrantedAreas;
  * „Teď“ je pondělí 9. 11. 2026 10:00, lhůta na potvrzení úterý 10. 11. 12:00.
  */
 
-uses(CistaDatabaze::class);
+uses(CleanDatabase::class);
 
 beforeEach(function () {
     Turns::registerTestModules();
@@ -139,7 +139,7 @@ it('s povolením a otevřenou zakázkou: obnova po pádu zprávy vrátí termín
         ->and(HoldTurns::otherProposals($scene))->toBe([['notice', 'Domluvila jsem termín středa 11. 11. v 9:00. Oblast termínů je povolená; když se ti nehodí, zruš ho.']])
         ->and(Turns::all($scene->company)[0]->state)->toBe('done');
 })->with([
-    'firma mezitím má druhého člena' => [fn (Appointments $scene) => Firmy::clen($scene->company, Firmy::user())],
+    'firma mezitím má druhého člena' => [fn (Appointments $scene) => Companies::addMember($scene->company, Companies::user())],
     'zakázka se mezitím zavřela' => [fn (Appointments $scene) => Appointments::ok(CompanyActions::run($scene->company, new OverrideJobStatus($scene->jobId, JobStatus::Lost, 1, CloseReason::CustomerRejected)))],
 ]);
 

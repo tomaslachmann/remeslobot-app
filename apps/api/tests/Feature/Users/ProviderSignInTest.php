@@ -6,7 +6,7 @@ use Illuminate\Support\Facades\Http;
 use Illuminate\Support\Str;
 use Illuminate\Testing\TestResponse;
 use Symfony\Component\HttpFoundation\Response;
-use Tests\Support\Kontrakt;
+use Tests\Support\ApiContract;
 use Tests\Support\Users\IdentityTokens;
 use Tests\Support\Users\SignIns;
 use Tests\TestCase;
@@ -17,7 +17,7 @@ beforeEach(fn () => IdentityTokens::fake());
 function serverNonce(TestCase $test): string
 {
     $response = $test->postJson('/api/auth/nonce')->assertCreated();
-    Kontrakt::odpovida($response, 'POST', '/auth/nonce');
+    ApiContract::matches($response, 'POST', '/auth/nonce');
 
     return (string) $response->json('nonce');
 }
@@ -48,7 +48,7 @@ function viaProvider(TestCase $test, string $provider, string $subject, array $c
 it('po registraci přes poskytovatele chybí jen telefon a jde doplnit kódem z SMS', function (string $provider) {
     $signIn = viaProvider($this, $provider, 'sub-'.Str::random(8), name: 'Jan Hájek');
     $signIn->assertCreated()->assertJsonPath('registered', true)->assertJsonPath('missing', ['phone']);
-    Kontrakt::odpovida($signIn, 'POST', '/auth/{method}');
+    ApiContract::matches($signIn, 'POST', '/auth/{method}');
     $token = $signIn->json('token');
 
     $this->withToken($token)->getJson('/api/me')
@@ -58,7 +58,7 @@ it('po registraci přes poskytovatele chybí jen telefon a jde doplnit kódem z 
     SignIns::requestCode($this, $phone)->assertStatus(202);
     $link = $this->withToken($token)->postJson('/api/me/identities/phone', ['phone' => $phone, 'code' => SignIns::lastCode($phone)]);
     $link->assertNoContent();
-    Kontrakt::odpovida($link, 'POST', '/me/identities/{method}');
+    ApiContract::matches($link, 'POST', '/me/identities/{method}');
 
     $this->withToken($token)->getJson('/api/me')->assertJsonPath('missing', []);
     // Doplněným telefonem se přihlásí tentýž uživatel.

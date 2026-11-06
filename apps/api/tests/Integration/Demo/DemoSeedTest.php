@@ -2,17 +2,9 @@
 
 use App\Domain\Actions\Actions;
 use App\Domain\Actions\Actor;
-use App\Domain\Ai\FakeModel;
-use App\Domain\Ai\Reply;
 use App\Domain\Appointments\Calendar\WorkerSchedule;
-use App\Domain\Assistant\AssistantMode;
-use App\Domain\Assistant\AssistantTurns;
-use App\Domain\Assistant\Subjects\Conversation\ConversationTurnSubject;
-use App\Domain\Assistant\Tools\DaySchedule\DayScheduleTool;
 use App\Domain\Calendar\Actions\SetCalendarSettings;
 use App\Domain\Calendar\CalendarSettings;
-use App\Domain\PriceList\PriceListItem;
-use App\Domain\PriceList\PriceListItemState;
 use App\Domain\Users\AccessTokens;
 use App\Support\Tenancy\CompanyContext;
 use App\Support\Tenancy\Connections;
@@ -21,8 +13,8 @@ use App\Support\Time\Timezone;
 use Carbon\CarbonImmutable;
 use Illuminate\Support\Facades\Config;
 use Illuminate\Support\Facades\DB;
-use Illuminate\Support\Str;
 use Tests\Support\CleanDatabase;
+use Tests\Support\Demo\DemoCompany;
 use Tests\Support\Users\SignIns;
 
 uses(CleanDatabase::class);
@@ -34,19 +26,6 @@ beforeEach(function () {
     $this->user = app(AccessTokens::class)->userId($this->token);
     $this->company = $this->withToken($this->token)->getJson('/api/me')->assertOk()->json('companies.0.id');
 });
-
-function demoCounts(string $company): array
-{
-    return CompanyContext::run($company, fn () => [
-        'people' => DB::table('persons')->count(),
-        'jobs' => DB::table('jobs')->count(),
-        'appointments' => DB::table('appointments')->count(),
-        'prices' => PriceListItem::query()->where('state', PriceListItemState::Confirmed)->count(),
-        'calendar' => CalendarSettings::query()->count(),
-        'invocations' => DB::table('action_invocations')->count(),
-        'events' => DB::table('domain_events')->count(),
-    ]);
-}
 
 function demoSchedule(string $company, string $user, string $date): array
 {
@@ -62,16 +41,7 @@ it('na dotaz přes API vrátí blok s dnešním termínem ukázkové firmy', fun
     $this->artisan('demo:seed', ['--phone' => $this->phone])->assertSuccessful();
     app()->instance('env', 'testing');
 
-    FakeModel::swap([
-        Reply::withToolCall(DayScheduleTool::NAME, ['date' => '2026-11-09']),
-        Reply::withText('Dnes máš zaměření u Novákové.'),
-    ]);
-    $conversation = "/api/companies/{$this->company}/conversation";
-    $this->withToken($this->token)->putJson($conversation.'/messages/'.Str::uuid7(), ['text' => 'Co mám dnes?'])->assertOk();
-    expect(app(AssistantTurns::class)->run($this->company, ConversationTurnSubject::NAME, $this->user, AssistantMode::Tradesman))->toBeFalse();
-
-    $day = $this->withToken($this->token)->getJson($conversation.'/day')->assertOk();
-    $block = collect($day->json('entries'))->firstWhere('kind', 'block')['block'];
+    $block = DemoCompany::askAboutDay($this, $this->company, $this->user, $this->token, '2026-11-09');
     expect($block)->toMatchArray(['type' => 'schedule_day'])
         ->and($block['slots']['date'])->toBe('2026-11-09')
         ->and($block['slots']['appointments'])->toHaveCount(1)
@@ -101,22 +71,22 @@ it('určí dnes, zítra a za sedm dní podle pásma firmy a doplní krátká jm�
 ]);
 
 it('přidá dávku termínů každý nový den i po týdnu bez překryvu a bez zdvojení stálých dat', function () {
-    $before = demoCounts($this->company);
+    $before = DemoCompany::records($this->company);
     app()->instance('env', 'local');
     $this->artisan('demo:seed', ['--phone' => $this->phone])->assertSuccessful();
-    $first = demoCounts($this->company);
+    $first = DemoCompany::records($this->company);
     expect($first)->toMatchArray([
         'people' => $before['people'] + 2, 'jobs' => $before['jobs'] + 2, 'prices' => $before['prices'] + 3,
         'calendar' => 1, 'appointments' => 3,
     ]);
 
     $this->artisan('demo:seed', ['--phone' => $this->phone])->expectsOutputToContain('už ukázkové termíny na dnešek má')->assertSuccessful();
-    expect(demoCounts($this->company))->toBe($first);
+    expect(DemoCompany::records($this->company))->toBe($first);
 
     foreach (['2026-11-10' => 6, '2026-11-16' => 9] as $date => $total) {
         $this->travelTo(CarbonImmutable::parse($date.' 08:15', 'UTC'));
         $this->artisan('demo:seed', ['--phone' => $this->phone])->assertSuccessful();
-        expect(demoCounts($this->company))->toMatchArray([
+        expect(DemoCompany::records($this->company))->toMatchArray([
             'appointments' => $total, 'people' => $first['people'], 'jobs' => $first['jobs'],
             'prices' => $first['prices'], 'calendar' => $first['calendar'],
         ]);
@@ -141,10 +111,10 @@ it('odmítne nepovolený seed bez zápisů', function (string $scenario, string 
         'not owner' => DB::connection(Connections::OWNER)->table('memberships')->where('user_id', $this->user)->update(['role' => 'member']),
         default => null,
     };
-    $before = demoCounts($this->company);
+    $before = DemoCompany::records($this->company);
 
     $this->artisan('demo:seed', ['--phone' => $phone])->expectsOutput($message)->assertFailed();
-    expect(demoCounts($this->company))->toBe($before);
+    expect(DemoCompany::records($this->company))->toBe($before);
 })->with([
     ['environment', 'demo:seed je dostupné jen v APP_ENV=local.'],
     ['sms', 'Pro ukázková data nastav SMS_DRIVER=fake.'],

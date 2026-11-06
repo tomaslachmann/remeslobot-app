@@ -16,8 +16,8 @@ use Illuminate\Support\Str;
 use Tests\Support\Actions\InsertRow;
 use Tests\Support\Appointments;
 use Tests\Support\CleanDatabase;
-use Tests\Support\CompanyActions;
 use Tests\Support\Companies;
+use Tests\Support\CompanyActions;
 use Tests\Support\Outbound;
 use Tests\Support\Rooms;
 

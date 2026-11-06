@@ -15,8 +15,8 @@ use App\Domain\PriceList\PriceListItemState;
 use App\Domain\Units\Unit;
 use App\Support\Tenancy\CompanyContext;
 use Tests\Support\Actions\RunStatement;
-use Tests\Support\CompanyActions;
 use Tests\Support\Companies;
+use Tests\Support\CompanyActions;
 use Tests\Support\PriceList;
 use Tests\Support\Proposals\AcceptSignatures;
 

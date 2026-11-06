@@ -7,8 +7,8 @@ use Illuminate\Database\Events\QueryExecuted;
 use Illuminate\Database\QueryException;
 use Illuminate\Support\Facades\DB;
 use Tests\Support\CleanDatabase;
-use Tests\Support\CompanyActions;
 use Tests\Support\Companies;
+use Tests\Support\CompanyActions;
 use Tests\Support\PriceList;
 
 uses(CleanDatabase::class);

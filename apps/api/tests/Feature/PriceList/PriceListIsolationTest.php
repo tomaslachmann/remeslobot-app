@@ -12,11 +12,11 @@ use Illuminate\Database\Eloquent\ModelNotFoundException;
 use Illuminate\Database\QueryException;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Schema;
-use Tests\Support\Actions\RunStatement;
 use Tests\Support\Actions\InsertRow;
+use Tests\Support\Actions\RunStatement;
 use Tests\Support\CheckConstraints;
-use Tests\Support\CompanyActions;
 use Tests\Support\Companies;
+use Tests\Support\CompanyActions;
 use Tests\Support\PriceList;
 
 /*

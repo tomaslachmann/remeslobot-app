@@ -4,16 +4,16 @@ namespace App\Domain\Appointments\Events;
 
 use App\Domain\Appointments\Appointment;
 use App\Domain\Appointments\EndReason;
+use App\Domain\Events\Cueing;
 use App\Domain\Events\LinksAggregates;
 use App\Domain\Events\Schema\Field;
 
 /**
  * Čekající termín se uvolnil: lhůta (i prodloužená), odmítnutí, uvolnil ho řemeslník, zákazník
- * stáhl svou žádost, zrušili původní termín přesunu, nebo podržení prohrálo srážku. Důvod
- * `lost_collision` bude podnět pro myslící tah (ADR 0044): nabídnout zákazníkovi jiné časy.
- * TODO(#500): podnět zavede `Cueing` na `appointment.*`.
+ * stáhl svou žádost, zrušili původní termín přesunu, nebo podržení prohrálo srážku. Každý důvod
+ * je podnět pro myslící tah (ADR 0044); po `lost_collision` parťák zákazníkovi nabídne jiné časy.
  */
-final class AppointmentReleased implements ChangeNotice, LinksAggregates, TransitionEvent
+final class AppointmentReleased implements ChangeNotice, Cueing, LinksAggregates, TransitionEvent
 {
     use BelongsToAppointment;
 

@@ -7,6 +7,8 @@ use App\Domain\Assistant\AssistantTurns;
 use App\Domain\Assistant\Modes\TurnModes;
 use App\Domain\Assistant\Modes\Watcher\Cues\Actions\RecordCue;
 use App\Domain\Assistant\Modes\Watcher\Cues\AssistantCue;
+use App\Domain\Assistant\Modes\Watcher\Cues\CueKind;
+use App\Domain\Assistant\Modes\Watcher\Cues\CueStatus;
 use App\Domain\Assistant\Modes\Watcher\Cues\CueTrigger;
 use App\Domain\Assistant\Modes\Watcher\Cues\Events\CueRecorded;
 use App\Domain\Assistant\RunAssistantTurn;
@@ -28,12 +30,16 @@ use Tests\Support\Appointments;
 use Tests\Support\CleanDatabase;
 use Tests\Support\Companies;
 use Tests\Support\CompanyActions;
+use Tests\Support\Jobs;
 use Tests\Support\Outbound;
 use Tests\Support\Outbound\ReminderTemplate;
+use Tests\Support\People;
+use Tests\Support\Proposals;
 use Tests\Support\Rooms;
+use Tests\Support\Rooms\RecordingOutbound;
 
 /*
- * Tabulka testů #222 (schválil zakladatel 5. 11. 2026): kód jen pozná, že se stalo něco k zamyšlení,
+ * Tabulky testů #222 a #500 (schválil zakladatel 5. 11. 2026): kód jen pozná, že se stalo něco k zamyšlení,
  * a probudí parťáka; jestli se ozve, rozhodne on. Konzument vidí jen commitnuté události, proto
  * čistá databáze. „Teď“ je pondělí 9. 11. 2026 10:00.
  */
@@ -92,13 +98,107 @@ it('událost appointment.requested u Nováka: podnět event k místnosti Nováka
 
     expect($cues)->toHaveCount(1)
         ->and($cues[0]->only(['subject_type', 'subject_id', 'kind', 'source_ref', 'status', 'drop_reason', 'merged_into', 'turn_id']))->toBe([
-            'subject_type' => 'room', 'subject_id' => $room, 'kind' => 'event', 'source_ref' => $event->id,
-            'status' => 'pending', 'drop_reason' => null, 'merged_into' => null, 'turn_id' => null,
+            'subject_type' => 'room', 'subject_id' => $room, 'kind' => CueKind::Event, 'source_ref' => $event->id,
+            'status' => CueStatus::Pending, 'drop_reason' => null, 'merged_into' => null, 'turn_id' => null,
         ])
         ->and((string) $cues[0]->local_date)->toBe((string) $event->localDate)
         ->and($cues[0]->due_at->equalTo($event->occurredAt))->toBeTrue()
         ->and(thinkingTurns($novak->company))->toBe([['room', $room]]);
     Queue::assertPushedOn('assistant', RunAssistantTurn::class);
+});
+
+/** Podnět z události `$event`. */
+function cueFrom(Company $company, StoredEvent $event): ?AssistantCue
+{
+    return CompanyContext::run($company->id, fn () => AssistantCue::query()->where('source_ref', $event->id)->first());
+}
+
+/** Řemeslník nabídl termín a do úterní lhůty ho zákazník nepotvrdil. */
+function appointmentLeftUnconfirmed(Appointments $scene): void
+{
+    $scene->held($scene->tradesman(), Appointments::slot('2026-11-12 09:00'));
+    test()->travelTo(Appointments::at('2026-11-10 12:00'));
+    Appointments::timers();
+    Appointments::timers();
+}
+
+it('událost termínu u Nováka: podnět event k místnosti Nováka a job watcher', function (string $type, Closure $happens) {
+    RecordingOutbound::reset();
+    $novak = Appointments::scene();
+    runCueConsumers();
+
+    $happens($novak);
+    runCueConsumers();
+    runCueConsumers();
+
+    $room = roomOfPerson($novak->company, $novak->customerId);
+    $cue = cueFrom($novak->company, lastEvent($novak->company, $type));
+
+    expect($cue?->only(['subject_type', 'subject_id', 'kind', 'status']))->toBe(['subject_type' => 'room', 'subject_id' => $room, 'kind' => CueKind::Event, 'status' => CueStatus::Pending])
+        ->and(thinkingTurns($novak->company))->toHaveCount(count(cuesOf($novak->company)))
+        ->and(thinkingTurns($novak->company))->toContain(['room', $room]);
+})->with([
+    'appointment.agreed' => ['appointment.agreed', fn (Appointments $s) => $s->agreed(Appointments::slot('2026-11-11 09:00'))],
+    'appointment.cancelled' => ['appointment.cancelled', fn (Appointments $s) => Appointments::ok($s->cancel($s->customer(), $s->agreed(Appointments::slot('2026-11-11 09:00'))))],
+    'appointment.released' => ['appointment.released', fn (Appointments $s) => Appointments::ok($s->release($s->tradesman(), $s->held($s->tradesman(), Appointments::slot('2026-11-11 09:00'))))],
+    'appointment.reminded' => ['appointment.reminded', function (Appointments $s) {
+        $s->held($s->tradesman(), Appointments::slot('2026-11-11 09:00'));
+        test()->travelTo(Appointments::at('2026-11-10 09:00'));
+        Appointments::timers();
+    }],
+    'appointment.unconfirmed' => ['appointment.unconfirmed', fn (Appointments $s) => appointmentLeftUnconfirmed($s)],
+    'appointment.hold_extended' => ['appointment.hold_extended', function (Appointments $s) {
+        appointmentLeftUnconfirmed($s);
+        runCueConsumers();
+        Proposals::answer($s->company, $s->workerId, $s->proposals('question')[0]->id, ['option' => 'wait']);
+        runCueConsumers();
+    }],
+]);
+
+it('appointment.released s důvodem lost_collision: podnět k místnosti zákazníka, který termín prohrál', function () {
+    RecordingOutbound::reset();
+    $novak = Appointments::scene();
+    $dvorak = $novak->otherCustomer();
+    runCueConsumers();
+    $novak->held($novak->assistant(), Appointments::slot('2026-11-11 09:00'));
+    $lost = $dvorak->held($novak->assistant(), Appointments::slot('2026-11-11 09:00'));
+    runCueConsumers();
+    runCueConsumers();
+
+    Proposals::answer($novak->company, $novak->workerId, $novak->proposals('question')[0]->id, ['option' => 'accept']);
+    runCueConsumers();
+    runCueConsumers();
+
+    $event = lastEvent($novak->company, 'appointment.released');
+    $room = roomOfPerson($novak->company, $dvorak->customerId);
+
+    expect($event->aggregateId)->toBe($lost)
+        ->and($event->payload['reason'])->toBe('lost_collision')
+        ->and(cueFrom($novak->company, $event)?->only(['subject_type', 'subject_id', 'kind']))->toBe(['subject_type' => 'room', 'subject_id' => $room, 'kind' => CueKind::Event])
+        ->and(thinkingTurns($novak->company))->toHaveCount(count(cuesOf($novak->company)));
+});
+
+it('termín u zákazníka bez místnosti: podnět k zakázce a job watcher nad ní doběhne bez pádu', function () {
+    RecordingOutbound::reset();
+    $scene = Appointments::scene();
+    $customer = People::create($scene->company, 'Jan Novák', '777999888');
+    $withoutRoom = new Appointments($scene->company, $scene->workerId, $customer, Jobs::create($scene->company, $customer));
+    runCueConsumers();
+
+    $withoutRoom->held($withoutRoom->tradesman(), Appointments::slot('2026-11-11 09:00'));
+    runCueConsumers();
+
+    $cue = cueFrom($scene->company, lastEvent($scene->company, 'appointment.requested'));
+
+    expect($cue?->only(['subject_type', 'subject_id', 'kind']))->toBe(['subject_type' => 'job', 'subject_id' => $withoutRoom->jobId, 'kind' => CueKind::Event])
+        ->and(thinkingTurns($scene->company))->toBe([['job', $withoutRoom->jobId]]);
+
+    FakeModel::swap([]);
+    (new RunAssistantTurn($scene->company->id, 'job', $withoutRoom->jobId, AssistantMode::Watcher))->handle(app(AssistantTurns::class));
+
+    expect(CompanyContext::run($scene->company->id, fn () => DB::table('assistant_turns')->where('mode', 'watcher')->count()))->toBe(0)
+        ->and(RecordingOutbound::$sent)->toBe([])
+        ->and(thinkingTurns($scene->company))->toHaveCount(1);
 });
 
 it('táž událost zpracovaná podruhé: druhý podnět nevznikne (UNIQUE), druhý job ne', function () {
@@ -115,7 +215,7 @@ it('táž událost zpracovaná podruhé: druhý podnět nevznikne (UNIQUE), druh
 
 it('zpráva zákazníka v místnosti bez „mluvím jen já“: podnět nevzniká, odpovídá tah customer', function () {
     // Podnět se rozhoduje dřív, než tah doběhne, a odpověď zákazníkovi přinese až #214. Tah proto
-    // v testu neběží: tenhle řádek platí, ať dopadne jakkoli, předání řeší TODO(#500).
+    // v testu neběží: tenhle řádek platí, ať dopadne jakkoli, předání řeší TODO(#522).
     // TODO(#214): dokončit řádek #222 skutečným tahem s `reply_customer`.
     $a = Companies::create('Hájek podlahy');
     runCueConsumers();
@@ -184,7 +284,7 @@ it('firma B proti ID podnětu firmy A: 404; RLS; událost bez osobních údajů'
 it('tentýž zdroj je v jiné firmě jiný podnět: UNIQUE platí v rámci firmy', function () {
     [$a, $b] = Companies::two();
     $source = (string) Str::uuid7();
-    $cue = new RecordCue('room', (string) Str::uuid7(), 'event', $source, '2026-11-09T09:00:00Z', '2026-11-09');
+    $cue = new RecordCue('room', (string) Str::uuid7(), CueKind::Event, $source, '2026-11-09T09:00:00Z', '2026-11-09');
 
     expect(CompanyActions::run($a, $cue)->data['created'])->toBeTrue()
         ->and(CompanyActions::run($b, $cue)->data['created'])->toBeTrue()
@@ -196,7 +296,7 @@ it('tentýž zdroj je v jiné firmě jiný podnět: UNIQUE platí v rámci firmy
 it('podnět drží čas vzniku i splatnost s mikrosekundami', function () {
     $a = Companies::create('Hájek podlahy');
     Outbound::at('2026-11-09 10:00:00.123456');
-    CompanyActions::run($a, new RecordCue('room', (string) Str::uuid7(), 'event', (string) Str::uuid7(), '2026-11-09T09:00:00.654321Z', '2026-11-09'));
+    CompanyActions::run($a, new RecordCue('room', (string) Str::uuid7(), CueKind::Event, (string) Str::uuid7(), '2026-11-09T09:00:00.654321Z', '2026-11-09'));
     Outbound::resetClock();
 
     $micros = fn (string $column) => (int) CompanyContext::run($a->id, fn () => DB::table('assistant_cues')->selectRaw("extract(microseconds from {$column})::int % 1000000 as micros")->value('micros'));

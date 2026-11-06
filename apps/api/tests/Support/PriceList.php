@@ -1,0 +1,112 @@
+<?php
+
+namespace Tests\Support;
+
+use App\Domain\Actions\Action;
+use App\Domain\Actions\Actions;
+use App\Domain\Actions\Actor;
+use App\Domain\Actions\Result;
+use App\Domain\Actions\SignatureVerifier;
+use App\Domain\Company\Company;
+use App\Domain\PriceList\Actions\AddPriceListItem;
+use App\Domain\PriceList\Actions\ChangePriceListItemPrice;
+use App\Domain\PriceList\Actions\ConfirmPriceListItem;
+use App\Domain\PriceList\PriceListItem;
+use App\Domain\PriceList\PriceListItemOrigin;
+use App\Support\Tenancy\CompanyContext;
+use Illuminate\Support\Str;
+use Tests\Support\Proposals\AcceptSignatures;
+
+/**
+ * Harness pro testy ceníku: přidání, podepsané potvrzení a změna ceny za člena firmy. Podpis je
+ * falešný ({@see AcceptSignatures}), platný je jen {@see self::SIGNED}; akce z kontextu podpis nečtou,
+ * takže jim nevadí, že ho dostanou jen po ověření. Skutečný klíč má `PriceListDeviceSignatureTest`.
+ */
+final class PriceList
+{
+    public const string SIGNED = 'valid';
+
+    /** @var array<string, string> člen podle firmy; firma je v každém testu nová */
+    private static array $members = [];
+
+    public static function acceptSignatures(): void
+    {
+        AcceptSignatures::$messages = [];
+        app()->bind(SignatureVerifier::class, AcceptSignatures::class);
+    }
+
+    /** Skutečný člen firmy s rolí `member`; vrátí ID uživatele. */
+    public static function member(Company $company): string
+    {
+        if (! isset(self::$members[$company->id])) {
+            $user = Companies::user();
+            Companies::addMember($company, $user, 'member');
+            self::$members[$company->id] = $user->id;
+        }
+
+        return self::$members[$company->id];
+    }
+
+    public static function add(Company $company, string $name = 'Pokládka vinylu', string $unit = 'square_metre', int $price = 35000, ?string $vatCode = null, PriceListItemOrigin $origin = PriceListItemOrigin::Dictation): Result
+    {
+        return self::run($company, new AddPriceListItem($name, $unit, $price, $vatCode, $origin));
+    }
+
+    /** Přidaná nepotvrzená položka; vrátí její ID. */
+    public static function item(Company $company, string $name = 'Pokládka vinylu', int $price = 35000): string
+    {
+        return CompanyActions::string(self::add($company, $name, price: $price)->data['item_id'] ?? null, 'Položka nevznikla.');
+    }
+
+    /** Přidaná a podepsaně potvrzená položka ve verzi 2; vrátí její ID. */
+    public static function confirmedItem(Company $company, string $name = 'Pokládka vinylu', int $price = 35000): string
+    {
+        $id = self::item($company, $name, $price);
+        self::confirm($company, $id);
+
+        return $id;
+    }
+
+    public static function confirm(Company $company, string $id, int $version = 1, ?string $signature = self::SIGNED, ?Actor $actor = null): Result
+    {
+        return self::run($company, new ConfirmPriceListItem($id, $version), $signature, $actor);
+    }
+
+    public static function changePrice(Company $company, string $id, int $price, int $version = 2, ?string $signature = self::SIGNED, ?Actor $actor = null, PriceListItemOrigin $origin = PriceListItemOrigin::Manual): Result
+    {
+        return self::run($company, ChangePriceListItemPrice::direct($id, $version, $price, $origin), $signature, $actor);
+    }
+
+    /**
+     * Řádek tabulky pro zápis mimo akci.
+     *
+     * @param  array<string, mixed>  $overrides
+     * @return array<string, mixed>
+     */
+    public static function row(string $companyId, array $overrides = []): array
+    {
+        return [
+            'id' => (string) Str::uuid7(),
+            'company_id' => $companyId,
+            'name' => 'Vinyl',
+            'unit' => 'piece',
+            'unit_price' => 100,
+            'currency' => 'CZK',
+            'state' => 'unconfirmed',
+            'origin' => 'manual',
+            'created_at' => now(),
+            'updated_at' => now(),
+            ...$overrides,
+        ];
+    }
+
+    public static function load(Company $company, string $id): PriceListItem
+    {
+        return CompanyContext::run($company->id, fn () => PriceListItem::query()->findOrFail($id));
+    }
+
+    public static function run(Company $company, Action $action, ?string $signature = null, ?Actor $actor = null, ?string $key = null): Result
+    {
+        return app(Actions::class)->run($actor ?? Actor::tradesman($company->id, self::member($company)), $action, $key, $signature);
+    }
+}

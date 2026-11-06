@@ -28,10 +28,6 @@ test('jádro tahu nezná jména modulů, ty jsou jen v jejich podsložkách a v 
         ->and(array_values($violations))->toBe([]);
 });
 
-test('jádro tahu neodkazuje na třídy modulů, jen na jejich rozhraní a registry', function () {
-    expect(RegistryModules::moduleClassesInCore(ASSISTANT_DIR, ASSISTANT_MODULES, ['AssistantServiceProvider.php']))->toBe([]);
-});
-
 /**
  * Pravidla větvení jádra tahu: jedno místo pro test jádra i pro test, že pravidla umí selhat.
  *

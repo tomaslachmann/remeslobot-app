@@ -26,9 +26,10 @@ use Tests\Support\Signatures\DeviceKey;
 /*
  * Tabulka testů #275 (schválil zakladatel 5. 11. 2026) přes šev `Actions::run`, se skutečnými klíči
  * a skutečným ověřením podpisu. Prvních sedm řádků platí bez povolení oblasti peníze. Faktura,
- * dobropis, sleva, změna ceníku, upomínka a povolení oblasti v aplikaci zatím nejsou a smazání, které
- * by řemeslník potvrzoval, taky ne (`DeleteFile` existuje, běží jen za systém): pravidlo ověřují
- * testovací příkazy téže třídy v `Tests\Support\Signatures\Commands`.
+ * dobropis, sleva, upomínka a povolení oblasti v aplikaci zatím nejsou a smazání, které by řemeslník
+ * potvrzoval, taky ne (`DeleteFile` existuje, běží jen za systém): pravidlo ověřují testovací příkazy
+ * téže třídy v `Tests\Support\Signatures\Commands`. Skutečnou změnu ceníku (#25) ověřuje
+ * `PriceListDeviceSignatureTest`.
  */
 
 beforeEach(function () {

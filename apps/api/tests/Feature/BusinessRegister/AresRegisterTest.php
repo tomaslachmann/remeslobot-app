@@ -21,7 +21,7 @@ function aresFixture(string $name): mixed
 }
 
 it('podle IČO převezme jméno, DIČ, plátcovství a sídlo po částech', function () {
-    Http::fake([ARES.'ekonomicke-subjekty/08812349' => Http::response(aresFixture('subject-praha.json'))]);
+    Http::fake([ARES.'ekonomicke-subjekty/08812349' => Http::response(aresFixture('subject-prague.json'))]);
 
     $lookup = app(AresRegister::class)->findByIco(Ico::parse('08812349'));
 
@@ -71,7 +71,7 @@ it('jiné 400 od ARES je unavailable s varováním v logu, ne tiché not_found',
 });
 
 it('člen skupiny DPH je plátce s DIČ skupiny', function () {
-    $subject = aresFixture('subject-praha.json');
+    $subject = aresFixture('subject-prague.json');
     $subject['seznamRegistraci']['stavZdrojeDph'] = 'NEEXISTUJICI';
     $subject['seznamRegistraci']['stavZdrojeSkDph'] = 'AKTIVNI';
     $subject['dicSkDph'] = 'CZ699000001';
@@ -83,7 +83,7 @@ it('člen skupiny DPH je plátce s DIČ skupiny', function () {
 });
 
 it('člen skupiny DPH bez DIČ skupiny nedostane vlastní DIČ (převzetí pak odmítne akce)', function () {
-    $subject = aresFixture('subject-praha.json');
+    $subject = aresFixture('subject-prague.json');
     $subject['seznamRegistraci']['stavZdrojeSkDph'] = 'AKTIVNI';
     Http::fake([ARES.'*' => Http::response($subject)]);
 
@@ -117,7 +117,7 @@ it('timeout, chyba serveru i nečekaná odpověď skončí jako unavailable, ne 
 
 it('volá ARES s timeouty z konfigurace', function () {
     config(['business_register.ares.timeout' => 2, 'business_register.ares.connect_timeout' => 1]);
-    Http::fake([ARES.'*' => Http::response(aresFixture('subject-praha.json'))]);
+    Http::fake([ARES.'*' => Http::response(aresFixture('subject-prague.json'))]);
 
     app(AresRegister::class)->findByIco(Ico::parse('08812349'));
 
@@ -126,7 +126,7 @@ it('volá ARES s timeouty z konfigurace', function () {
 });
 
 it('u neznámých kódů zachová kód a nevymýšlí název; chybějící činnosti jsou neznámé', function () {
-    $subject = aresFixture('subject-praha.json');
+    $subject = aresFixture('subject-prague.json');
     $subject['pravniForma'] = '999';
     $subject['czNace'] = ['43330', '99999', '43330'];
     $withoutActivities = $subject;
@@ -142,7 +142,7 @@ it('u neznámých kódů zachová kód a nevymýšlí název; chybějící činn
 });
 
 it('rozlišuje prázdný seznam činností od chybného tvaru a ignoruje neplatné položky', function (mixed $codes, ?array $expected) {
-    $subject = aresFixture('subject-praha.json');
+    $subject = aresFixture('subject-prague.json');
     $subject['czNace'] = $codes;
     Http::fake([ARES.'*' => Http::response($subject)]);
 
@@ -154,7 +154,7 @@ it('rozlišuje prázdný seznam činností od chybného tvaru a ignoruje neplatn
 ]);
 
 it('neplatný tvar právní formy z ARES nezabrání převzetí ostatních údajů', function (mixed $code) {
-    $subject = aresFixture('subject-praha.json');
+    $subject = aresFixture('subject-prague.json');
     $subject['pravniForma'] = $code;
     Http::fake([ARES.'*' => Http::response($subject)]);
 

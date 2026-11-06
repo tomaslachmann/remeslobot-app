@@ -1,0 +1,177 @@
+<?php
+
+use App\Domain\Actions\Actions;
+use App\Domain\Actions\Actor;
+use App\Domain\Actions\Ceiling\VerdictCeiling;
+use App\Domain\Actions\Outcome;
+use App\Domain\Actions\RequiresSignature;
+use App\Domain\Actions\Result;
+use App\Domain\Actions\Risk\RiskPolicy;
+use App\Domain\Actions\Risk\Verdict;
+use App\Domain\Events\EventConsumers;
+use App\Domain\PriceList\Actions\ChangePriceListItemPrice;
+use App\Domain\PriceList\Actions\ConfirmPriceListItem;
+use App\Domain\PriceList\PriceListItemOrigin;
+use App\Domain\PriceList\PriceListItemState;
+use App\Domain\Proposals\Commands\ApprovedCommand;
+use App\Domain\Proposals\DeviceSignature;
+use App\Domain\Proposals\ProposalSignature;
+use App\Domain\Proposals\SettlementOutcome;
+use App\Domain\Proposals\Subjects\SubjectRef;
+use Illuminate\Support\Str;
+use Tests\Support\CleanDatabase;
+use Tests\Support\Companies;
+use Tests\Support\PriceList;
+use Tests\Support\Proposals;
+use Tests\Support\Risk\GrantedAreas;
+use Tests\Support\Signatures\DeviceKey;
+
+/*
+ * Ceník se skutečným klíčem zařízení (#275), nic z ověření se nepředstírá: podpis platí jen pro
+ * položku, verzi a cenu, které řemeslník viděl, a souhlas s návrhem nejde přenést jinam.
+ */
+
+// Exekutor návrhu je konzument logu: vidí jen commitnuté události, proto bez obalující transakce.
+uses(CleanDatabase::class);
+
+beforeEach(function () {
+    Proposals::registerTestModules();
+    $this->company = Companies::two()[0];
+    $this->user = PriceList::member($this->company);
+    $this->actor = Actor::tradesman($this->company->id, $this->user);
+    $this->key = DeviceKey::registeredFor($this->user);
+});
+
+function signedConfirm(mixed $test, string $id, int $version = 1): Result
+{
+    $action = new ConfirmPriceListItem($id, $version);
+
+    return app(Actions::class)->run($test->actor, $action, signature: $test->key->sign($action->signedMessage($test->actor)));
+}
+
+function changeOf(string $id, int $version, int $price): ChangePriceListItemPrice
+{
+    return ChangePriceListItemPrice::direct($id, $version, $price, PriceListItemOrigin::Manual);
+}
+
+it('člen firmy se skutečným klíčem položku potvrdí a změní cenu', function () {
+    $id = PriceList::item($this->company);
+
+    expect(signedConfirm($this, $id)->outcome)->toBe(Outcome::Ok);
+
+    $change = changeOf($id, 2, 38000);
+    $result = app(Actions::class)->run($this->actor, $change, signature: $this->key->sign($change->signedMessage($this->actor)));
+
+    expect($result->outcome)->toBe(Outcome::Ok)
+        ->and(PriceList::load($this->company, $id))->state->toBe(PriceListItemState::Confirmed)->unit_price->toBe(38000);
+});
+
+it('podpis jiné ceny, jiné položky nebo starší verze neplatí', function (Closure $signed) {
+    $id = PriceList::item($this->company);
+    $other = PriceList::item($this->company, 'Stěrka');
+    signedConfirm($this, $id);
+    signedConfirm($this, $other);
+    $signature = $this->key->sign($signed($id, $other)->signedMessage($this->actor));
+
+    $result = app(Actions::class)->run($this->actor, changeOf($id, 2, 38000), signature: $signature);
+
+    expect($result->outcome)->toBe(Outcome::RejectedSignature)
+        ->and(PriceList::load($this->company, $id)->unit_price)->toBe(35000);
+})->with([
+    'jiná cena' => [fn (string $id) => changeOf($id, 2, 1)],
+    'jiná položka' => [fn (string $id, string $other) => changeOf($other, 2, 38000)],
+    'starší verze' => [fn (string $id) => changeOf($id, 1, 38000)],
+    'potvrzení místo změny' => [fn (string $id) => new ConfirmPriceListItem($id, 2)],
+]);
+
+it('klíč odhlášeného zařízení ceník nezmění', function () {
+    $id = PriceList::item($this->company);
+    $action = new ConfirmPriceListItem($id, 1);
+    $signature = $this->key->sign($action->signedMessage($this->actor));
+    $this->key->revoke($this->user);
+
+    expect(app(Actions::class)->run($this->actor, $action, signature: $signature)->outcome)->toBe(Outcome::RejectedSignature)
+        ->and(PriceList::load($this->company, $id)->state)->toBe(PriceListItemState::Unconfirmed);
+});
+
+it('člověk mimo firmu neprojde ani s platným klíčem svého zařízení', function () {
+    $id = PriceList::item($this->company);
+    $outsider = Proposals::tradesman(Companies::two()[1]);
+    $key = DeviceKey::registeredFor($outsider);
+    $actor = Actor::tradesman($this->company->id, $outsider);
+    $action = new ConfirmPriceListItem($id, 1);
+
+    $result = app(Actions::class)->run($actor, $action, signature: $key->sign($action->signedMessage($actor)));
+
+    expect($result->outcome)->toBe(Outcome::Rejected)
+        ->and($result->data['code'])->toBe('not_a_member')
+        ->and(PriceList::load($this->company, $id)->state)->toBe(PriceListItemState::Unconfirmed);
+});
+
+it('parťák s povolenou oblastí změnu ceny ani potvrzení neprovede, ani s platným podpisem', function () {
+    GrantedAreas::install(true);
+    $unconfirmed = PriceList::item($this->company, 'Lišta');
+    $id = PriceList::item($this->company, 'Stěrka');
+    signedConfirm($this, $id);
+    $assistant = Actor::assistantFor($this->company->id, $this->user);
+    $run = function (RequiresSignature $action) use ($assistant) {
+        $decision = app(RiskPolicy::class)->decide($assistant, $action::class);
+        expect($decision->verdict)->toBe(Verdict::ExecuteAndNotify);
+
+        return app(Actions::class)->run(
+            $assistant->under(VerdictCeiling::gate($decision->verdict, null, $decision->granted)),
+            $action,
+            signature: $this->key->sign($action->signedMessage($this->actor)),
+        );
+    };
+
+    expect($run(changeOf($id, 2, 38000))->outcome)->toBe(Outcome::RejectedSignature)
+        ->and($run(new ConfirmPriceListItem($unconfirmed, 1))->outcome)->toBe(Outcome::RejectedSignature)
+        ->and(PriceList::load($this->company, $id)->unit_price)->toBe(35000)
+        ->and(PriceList::load($this->company, $unconfirmed)->state)->toBe(PriceListItemState::Unconfirmed);
+});
+
+describe('návrh', function () {
+    beforeEach(function () {
+        $this->itemId = PriceList::item($this->company);
+        $this->otherId = PriceList::item($this->company, 'Stěrka', 18000);
+        signedConfirm($this, $this->itemId);
+        signedConfirm($this, $this->otherId);
+        $this->input = ['item_id' => $this->itemId, 'expected_version' => 2, 'unit_price' => 38000, 'origin' => 'dictation'];
+        $this->approval = Proposals::approval($this->company, Proposals::room($this->company), ['type' => 'change_price_list_item_price', 'input' => $this->input]);
+        $this->hash = Proposals::load($this->company, $this->approval)->payload_hash;
+        $this->message = ProposalSignature::message($this->company->id, $this->approval, $this->hash, ['decision' => 'approve']);
+        $this->signature = $this->key->sign($this->message);
+    });
+
+    it('člen podepíše souhlas a exekutor stejným podpisem změní cenu', function () {
+        $answer = Proposals::answer($this->company, $this->user, $this->approval, ['decision' => 'approve'], new DeviceSignature($this->hash, $this->signature));
+        app(EventConsumers::class)->run();
+
+        expect($answer->ok())->toBeTrue()
+            ->and(PriceList::load($this->company, $this->itemId)->unit_price)->toBe(38000)
+            ->and(Proposals::load($this->company, $this->approval)->outcome)->toBe(SettlementOutcome::Approved);
+    });
+
+    it('podpis souhlasu neplatí pro přímou změnu ani pro jinou položku a cenu', function () {
+        $results = [
+            app(Actions::class)->run($this->actor, changeOf($this->itemId, 2, 38000), signature: $this->signature),
+            app(Actions::class)->run($this->actor, changeOf($this->otherId, 2, 1), signature: $this->signature),
+        ];
+
+        expect(array_map(fn (Result $result) => $result->outcome, $results))->each->toBe(Outcome::RejectedSignature)
+            ->and(PriceList::load($this->company, $this->itemId)->unit_price)->toBe(35000)
+            ->and(PriceList::load($this->company, $this->otherId)->unit_price)->toBe(18000);
+    });
+
+    it('akce ze schváleného příkazu nese vstup i zprávu téhož souhlasu', function () {
+        $command = new ApprovedCommand($this->company->id, $this->user, $this->approval, $this->hash, new SubjectRef('room', (string) Str::uuid7()), $this->input, ['decision' => 'approve'], 'klic');
+
+        expect(ChangePriceListItemPrice::fromApproved($command))
+            ->itemId->toBe($this->itemId)
+            ->expectedVersion->toBe(2)
+            ->unitPrice->toBe(38000)
+            ->origin->toBe(PriceListItemOrigin::Dictation)
+            ->and(ChangePriceListItemPrice::fromApproved($command)->signedMessage($this->actor))->toBe($this->message);
+    });
+});

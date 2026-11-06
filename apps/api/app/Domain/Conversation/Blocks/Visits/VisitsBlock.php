@@ -2,7 +2,6 @@
 
 namespace App\Domain\Conversation\Blocks\Visits;
 
-use App\Domain\Ai\Schemas\StrictSchema;
 use App\Domain\Conversation\Blocks\BlockType;
 use App\Domain\Conversation\Blocks\ScheduleSlots;
 
@@ -20,6 +19,6 @@ final readonly class VisitsBlock implements BlockType
 
     public function schema(): string
     {
-        return StrictSchema::objectJson(['customer' => '{"type":"string"}', 'visits' => ScheduleSlots::appointments()]);
+        return ScheduleSlots::withCustomerShort(['customer' => '{"type":"string"}', 'visits' => ScheduleSlots::appointments()]);
     }
 }

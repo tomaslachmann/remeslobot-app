@@ -6,6 +6,8 @@ use App\Domain\Rooms\InitiatedBy;
 use App\Domain\Rooms\Outbound\MessageTemplate;
 use Tests\Support\Appointments;
 use Tests\Support\CleanDatabase;
+use Tests\Support\Jobs;
+use Tests\Support\People;
 use Tests\Support\Proposals;
 use Tests\Support\Rooms\RecordingOutbound;
 
@@ -56,8 +58,8 @@ it('srážka dvou podržení: vznikne otázka řemeslníkovi s návrhem řešen�
     runAppointmentConsumers();
     runAppointmentConsumers();
 
-    // Podržení, které prohrálo, se uvolní hned (zakladatel 3. 11. 2026, bod 8); událost bude podnět
-    // pro myslící tah (ADR 0044, TODO(#500)) a oznámení řemeslníkovi nemá, srážku rozhodl on.
+    // Podržení, které prohrálo, se uvolní hned (zakladatel 3. 11. 2026, bod 8); událost je podnět
+    // pro myslící tah (ADR 0044) a oznámení řemeslníkovi nemá, srážku rozhodl on.
     expect($novak->load($kept)->state)->toBe(AppointmentState::Agreed)
         ->and($novak->load($later)->state)->toBe(AppointmentState::Released)
         ->and($novak->load($later)->end_reason?->value)->toBe('lost_collision')
@@ -95,6 +97,22 @@ it('zákazník nepotvrdil: jedna připomínka v okně zahajovaných zpráv, po l
 
     expect($scene->load($id)->state)->toBe(AppointmentState::Released)
         ->and($scene->load($id)->end_reason?->value)->toBe('released');
+});
+
+it('zákazník bez místnosti: připomínka se neodešle a konzument firmu neodloží', function () {
+    $scene = Appointments::scene();
+    $customer = People::create($scene->company, 'Jan Novák', '777999888');
+    $withoutRoom = new Appointments($scene->company, $scene->workerId, $customer, Jobs::create($scene->company, $customer));
+    $id = $withoutRoom->held($withoutRoom->tradesman(), Appointments::slot('2026-11-11 09:00'));
+
+    $this->travelTo(Appointments::at('2026-11-10 09:00'));
+    Appointments::timers();
+    expect(array_column($withoutRoom->events('appointment.reminded'), 'aggregate_id'))->toBe([$id]);
+
+    runAppointmentConsumers();
+
+    expect(RecordingOutbound::$sent)->toBe([])
+        ->and(array_column(app(EventConsumers::class)->blocked(), 'consumer'))->not->toContain('appointments.customer_reminders');
 });
 
 it('řemeslník odpoví „ještě počkat“: lhůta se jednou prodlouží, pak se termín uvolní sám s oznámením a bez druhé otázky', function () {

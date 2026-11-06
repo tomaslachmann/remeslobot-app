@@ -6,12 +6,8 @@ use App\Domain\Appointments\Booking\CollisionGuard;
 use App\Domain\Calendar\AppointmentKind;
 use App\Domain\Calendar\AppointmentState;
 use App\Domain\Events\Cueing;
-use App\Domain\Events\CueSubject;
 use App\Domain\Events\LinksAggregates;
 use App\Domain\Events\Schema\Field;
-use App\Domain\Events\StoredEvent;
-use App\Domain\Jobs\Job;
-use App\Domain\Rooms\Room;
 
 /**
  * Termín čeká na stranu (`state`) s novým časem: nový termín (`initial`, podržení nebo nabídka),
@@ -55,19 +51,5 @@ final class AppointmentRequested implements ChangeNotice, Cueing, LinksAggregate
             $payload['initial'] === true => 'Zákazník si vybral termín, čeká na tvoje potvrzení.',
             default => 'Zákazník navrhuje jiný čas termínu.',
         };
-    }
-
-    /**
-     * Místnost zákazníka zakázky. Zákazník bez místnosti zatím podnět nemá; TODO(#500): podnět
-     * k zakázce a stejné čtení i pro ostatní události termínu.
-     */
-    public function cueSubject(StoredEvent $event): ?CueSubject
-    {
-        /** @var array{job_id: string} $payload schéma typu události */
-        $payload = $event->payload;
-        $customer = Job::query()->whereKey($payload['job_id'])->value('customer_person_id');
-        $room = is_string($customer) ? Room::query()->where('person_id', $customer)->value('id') : null;
-
-        return is_string($room) ? CueSubject::room($room) : null;
     }
 }

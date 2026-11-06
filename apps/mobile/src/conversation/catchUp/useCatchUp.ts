@@ -26,6 +26,7 @@ export function useCatchUp(client: QueryClient, key: QueryKey, source: Pick<Conv
   const stale = useRef(false);
   const reloadEmptyDay = useRef(false);
   const unmounted = useRef(false);
+  const serverAlive = useRef(false);
   const retry = useRef<{ timer: ReturnType<typeof setTimeout> | null; wait: number }>({ timer: null, wait: FIRST_RETRY_MS });
 
   const today = useCallback(() => client.getQueryData<Days>(key)?.pages[0]?.entries ?? [], [client, key]);
@@ -93,6 +94,14 @@ export function useCatchUp(client: QueryClient, key: QueryKey, source: Pick<Conv
     void run();
   }, [run]);
 
+  /** Server žije, ale den se nenačetl. Běžící první načtení může ještě selhat, pak se zkusí jednou po něm. */
+  const refreshMissingDay = useCallback(() => {
+    if (fetching()) {
+      serverAlive.current = true;
+      stale.current = true;
+    } else void client.invalidateQueries({ queryKey: key });
+  }, [client, fetching, key]);
+
   useEffect(() => {
     unmounted.current = false;
 
@@ -106,9 +115,9 @@ export function useCatchUp(client: QueryClient, key: QueryKey, source: Pick<Conv
     today,
     /** Něco přibylo na serveru (zpráva streamu). */
     catchUp: useCallback(() => {
-      if (dayMissing() && !fetching()) void client.invalidateQueries({ queryKey: key });
+      if (dayMissing()) refreshMissingDay();
       else start();
-    }, [client, dayMissing, fetching, key, start]),
+    }, [dayMissing, refreshMissingDay, start]),
     /** Spojení se otevřelo, mohlo něco přijít. Samo o sobě nedokazuje, že API žije. */
     reconnected: useCallback(() => {
       if (!dayMissing() || fetching()) start();
@@ -117,20 +126,24 @@ export function useCatchUp(client: QueryClient, key: QueryKey, source: Pick<Conv
     afterFetch: useCallback(() => {
       if (!stale.current) return;
       stale.current = false;
+      const alive = serverAlive.current;
+      serverAlive.current = false;
+      if (dayMissing() && alive) {
+        refreshMissingDay();
+
+        return;
+      }
       // Snímek mohl zapsané přepsat i na prázdný den, kde kurzor není.
       start();
-    }, [start]),
+    }, [dayMissing, refreshMissingDay, start]),
     /** Vlastní zpráva z odpovědi na PUT: je vidět hned, kurzor neposouvá. */
     sent: useCallback(
       (entry: ConversationEntry) => {
         sentOnly.current.add(entry.seq);
-        if (dayMissing()) {
-          stale.current = true;
-          if (!fetching()) void client.invalidateQueries({ queryKey: key });
-        }
+        if (dayMissing()) refreshMissingDay();
         absorb([entry]);
       },
-      [absorb, client, dayMissing, fetching, key],
+      [absorb, dayMissing, refreshMissingDay],
     ),
   };
 }

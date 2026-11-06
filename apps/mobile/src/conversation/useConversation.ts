@@ -119,6 +119,7 @@ export function useConversation(userId: string, companyId: string) {
     retry: () => void days.refetch(),
     // Klepnutí během načítání by se ztratilo, starší den se načte hned po něm.
     loadOlder: () => {
+      if (days.isFetchingNextPage) return;
       if (days.isFetching) olderWanted.current = true;
       else void fetchOlder();
     },

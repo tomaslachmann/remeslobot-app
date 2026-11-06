@@ -1,7 +1,7 @@
 import type { ConversationStreamMessage } from '@remeslobot/contracts';
 import { act } from 'react';
 import { afterEach, beforeEach, expect, it, vi } from 'vitest';
-import { ENTRIES_PATH, entry, MESSAGES_PATH, open, page, requests, said, settle, typeAndSend } from '../testSupport/conversationScreen';
+import { DAY_PATH, ENTRIES_PATH, entry, MESSAGES_PATH, open, page, requests, said, settle, typeAndSend } from '../testSupport/conversationScreen';
 import { nativeSystem, resetNativeSystem, setAppState } from '../testSupport/nativeMock';
 import { byType, textsOf, unmountAll } from '../testSupport/renderNative';
 import type { ConversationEntry } from './conversationSource';
@@ -385,4 +385,45 @@ it('smazání textu po neúspěchu schová chybu odeslání', async () => {
   await act(async () => byField(screen)?.props.onChangeText(''));
 
   expect(textsOf(screen)).not.toContain('Nepodařilo se spojit se serverem. Zkus to znovu.');
+});
+
+it('událost během prvního načtení, které selže, obrazovku jednou obnoví', async () => {
+  let release: (() => void) | null = null;
+  let held = true;
+  const { screen, socket, server } = await open(() => {
+    if (!held) return { status: 200, body: page([entry(2, 'assistant', 'Odpověď.', 'turn-1')]) };
+    held = false;
+
+    return new Promise((resolve) => (release = () => resolve({ status: 500, body: {} })));
+  });
+  await act(async () => socket.emit({ type: 'entry_added', seq: 2 }));
+  await act(async () => (release as (() => void) | null)?.());
+  await settle();
+
+  expect(requests(server, 'GET', DAY_PATH)).toHaveLength(2);
+  expect(textsOf(screen)).not.toContain('Zkusit znovu');
+});
+
+it('druhé klepnutí na Minule během načítání staršího dne nenačte další den', async () => {
+  let release: (() => void) | null = null;
+  const older = { status: 200, body: page([entry(1, 'tradesman', 'Včera')], { date: '2026-11-05', changes: null, previous_day: { date: '2026-11-04', line: 'Předtím' } as never }) };
+  const { screen, server } = await open((request) =>
+    request.query.date
+      ? new Promise((resolve) => (release = () => resolve(older)))
+      : { status: 200, body: page([entry(2, 'tradesman', 'Haló')], { changes: null, previous_day: { date: '2026-11-05', line: 'Včera' } as never }) },
+  );
+  const tapOlder = () =>
+    act(async () => {
+      screen
+        .queryAll((node) => node.props.accessibilityRole === 'button' && typeof node.props.onPress === 'function')
+        .find((node) => textsOf(node).includes('Včera'))
+        ?.props.onPress();
+    });
+  await tapOlder();
+  await settle();
+  await tapOlder();
+  await act(async () => (release as (() => void) | null)?.());
+  await settle();
+
+  expect(requests(server, 'GET', DAY_PATH).map((request) => request.query.date).filter(Boolean)).toEqual(['2026-11-05']);
 });

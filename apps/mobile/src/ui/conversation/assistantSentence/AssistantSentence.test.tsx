@@ -1,0 +1,146 @@
+import { act } from 'react';
+import type { TestInstance } from 'test-renderer';
+import { afterEach, beforeEach, expect, it, vi } from 'vitest';
+import { nativeSystem, resetNativeSystem, setReduceMotion } from '../../../testSupport/nativeMock';
+import { byType, renderNative, rerenderNative, textsOf, unmountAll } from '../../../testSupport/renderNative';
+import { motion } from '../../theme';
+import { AssistantSentence } from './AssistantSentence';
+
+vi.mock('react-native', async () => (await import('../../../testSupport/nativeMock')).reactNativeMock);
+
+const { firstAfter, step, afterClause, afterSentence, tail } = motion.sentenceWord;
+
+beforeEach(() => {
+  resetNativeSystem();
+  vi.useFakeTimers();
+});
+afterEach(async () => {
+  await unmountAll();
+  vi.useRealTimers();
+});
+
+const say = (text: string, complete = true, onDone?: () => void) => (
+  <AssistantSentence assistantName="Bára" text={text} spoken={{ complete, onDone }} />
+);
+
+const open = async (element: Parameters<typeof renderNative>[0]) => {
+  const screen = await renderNative(element);
+  await act(async () => vi.advanceTimersByTime(0));
+
+  return screen;
+};
+
+const pass = (ms: number) => act(async () => vi.advanceTimersByTime(ms));
+
+/** Kolik přechodů slov se spustilo: co ho nemá, je zatím neviditelné. */
+const started = () => nativeSystem.timings;
+
+/** Průhlednost slov, jak je právě kreslí nativní strana. */
+const looks = (screen: TestInstance) => byType(screen, 'Animated.View').map((node) => node.props.style.opacity.value);
+
+it('slova přicházejí v tempu návrhu a po čárce i tečce se čeká déle', async () => {
+  await open(say('Dnes, zítra. Pak'));
+
+  expect(started()).toBe(0);
+  await pass(firstAfter);
+  expect(started()).toBe(1);
+  await pass(step + afterClause - 1);
+  expect(started()).toBe(1);
+  await pass(1);
+  expect(started()).toBe(2);
+  await pass(step + afterSentence - 1);
+  expect(started()).toBe(2);
+  await pass(1);
+  expect(started()).toBe(3);
+});
+
+it('všechna známá slova stojí na místě od začátku, jen ještě nejsou vidět', async () => {
+  const screen = await open(say('Dnes máš volno'));
+
+  expect(textsOf(screen)).toEqual(['Dnes', 'máš', 'volno']);
+  expect(looks(screen)).toEqual([0, 0, 0]);
+});
+
+it('rozepsané slovo ze streamu se neukáže, dokud není celé', async () => {
+  const screen = await open(say('Dnes má', false));
+  expect(textsOf(screen)).toEqual(['Dnes']);
+
+  await rerenderNative(say('Dnes máš ', false));
+  expect(textsOf(screen)).toEqual(['Dnes', 'máš']);
+});
+
+it('kousky ze streamu tempo nezrychlí ani nezdrží', async () => {
+  await open(say('Dnes ', false));
+
+  await pass(firstAfter - 1);
+  await rerenderNative(say('Dnes máš ', false));
+  await pass(1);
+  expect(started()).toBe(1);
+  for (const text of ['Dnes máš volno ', 'Dnes máš volno a ', 'Dnes máš volno a nic ']) await rerenderNative(say(text, false));
+  await pass(step);
+  expect(started()).toBe(2);
+});
+
+it('zalomení řádku v textu zůstává a čtečka slyší celou větu najednou', async () => {
+  const screen = await open(say('Zítra:\n\n13:00 obhlídka'));
+
+  expect(textsOf(screen)).toEqual(['Zítra:', '13:00', 'obhlídka']);
+  expect(screen.queryAll((node) => node.props.accessibilityLabel === 'Bára: Zítra:\n\n13:00 obhlídka')).toHaveLength(1);
+  expect(screen.queryAll((node) => node.props.style?.flexWrap === 'wrap')).toHaveLength(3);
+});
+
+it('hlásí konec až po doběhnutí hotového textu, rozepsaný text konec nemá', async () => {
+  const onDone = vi.fn();
+  await open(say('Dnes ', false, onDone));
+
+  await pass(10_000);
+  expect(onDone).not.toHaveBeenCalled();
+
+  await rerenderNative(say('Dnes volno', true, onDone));
+  await pass(step);
+  expect(started()).toBe(2);
+  await pass(step + tail - 1);
+  expect(onDone).not.toHaveBeenCalled();
+  await pass(1);
+  expect(onDone).toHaveBeenCalledTimes(1);
+});
+
+it('s Omezit pohyb je věta vidět hned a nic se nehýbe', async () => {
+  nativeSystem.reduceMotion = true;
+  const onDone = vi.fn();
+  const screen = await open(say('Dnes máš volno', true, onDone));
+  await pass(0);
+
+  expect(started()).toBe(0);
+  expect(looks(screen)).toEqual([1, 1, 1]);
+  expect(onDone).toHaveBeenCalledTimes(1);
+});
+
+it('zapnutí Omezit pohyb za běhu dokončí větu v klidu', async () => {
+  const screen = await open(say('Dnes máš volno'));
+  await pass(firstAfter);
+
+  await act(async () => setReduceMotion(true));
+
+  expect(looks(screen)).toEqual([1, 1, 1]);
+});
+
+it('věta bez `spoken` stojí celá v jednom textu a bez animace', async () => {
+  const screen = await open(<AssistantSentence assistantName="Bára" text="Dnes máš volno" />);
+  await pass(10_000);
+
+  expect(textsOf(screen)).toEqual(['Dnes máš volno']);
+  expect(started()).toBe(0);
+});
+
+it('doběhnutá věta se po ztrátě `spoken` nepřeskládá a nespustí se znovu', async () => {
+  const screen = await open(say('Dnes volno'));
+  await pass(firstAfter);
+  await pass(step);
+
+  await rerenderNative(<AssistantSentence assistantName="Bára" text="Dnes volno" />);
+  await pass(10_000);
+
+  expect(textsOf(screen)).toEqual(['Dnes', 'volno']);
+  expect(started()).toBe(2);
+});

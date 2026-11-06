@@ -1,4 +1,6 @@
+import type { ConversationStreamMessage } from '@remeslobot/contracts';
 import { apiRegistrationTexts } from '../consents/apiRegistrationTexts';
+import type { ConversationListener } from '../conversation/stream/conversationSocket';
 import type { Services } from '../services/createServices';
 import type { fakeServer } from './fakeServer';
 import { sha256Hex } from './sha256Hex';
@@ -12,12 +14,28 @@ import { signInDeps } from './signInDeps';
 export function fakeServices(handler: Parameters<typeof fakeServer>[0]) {
   const { server, store, deps } = signInDeps(handler);
   let uuids = 0;
+  const socket = {
+    companies: [] as string[],
+    closed: 0,
+    listener: null as ConversationListener | null,
+    emit: (message: ConversationStreamMessage) => socket.listener?.onMessage(message),
+    opened: () => socket.listener?.onOpen(),
+  };
   const services: Services = {
     ...deps,
     registrationTexts: apiRegistrationTexts(deps.api),
     newUuid: () => `uuid-${++uuids}`,
     sha256Hex,
+    openConversationSocket: (companyId, listener) => {
+      socket.companies.push(companyId);
+      socket.listener = listener;
+
+      return () => {
+        socket.closed++;
+        socket.listener = null;
+      };
+    },
   };
 
-  return { server, store, services };
+  return { server, store, services, socket };
 }

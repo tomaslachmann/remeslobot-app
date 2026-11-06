@@ -1,0 +1,66 @@
+import { useEffect, useRef, useState } from 'react';
+import { motion } from '../../../theme';
+
+const { sentenceWord: pace } = motion;
+
+/** Pauza po slově podle jeho posledního znaku, jako v návrhu. Rytmus řeči, ne porozumění textu. */
+const pauseAfter: Readonly<Record<string, number>> = {
+  ',': pace.afterClause,
+  ';': pace.afterClause,
+  ':': pace.afterClause,
+  '.': pace.afterSentence,
+  '?': pace.afterSentence,
+  '!': pace.afterSentence,
+};
+
+const gapAfter = (word: string) => pace.step + (pauseAfter[word.at(-1) ?? ''] ?? 0);
+
+/**
+ * Řádky celých slov. Dokud text neskončil, poslední slovo bez mezery za ním se ještě nepočítá:
+ * ze streamu chodí kousky uprostřed slova a rozepsané slovo by při doplnění poskočilo.
+ */
+export function wordLines(text: string, complete: boolean): readonly (readonly string[])[] {
+  const end = Math.max(text.lastIndexOf(' '), text.lastIndexOf('\n'));
+  const whole = complete ? text : text.slice(0, end + 1);
+
+  return whole
+    .trim()
+    .split('\n')
+    .map((line) => line.split(' ').filter((word) => word !== ''));
+}
+
+/**
+ * Kolik slov už je vidět. Tempo drží čas od předchozího slova: kousky ze streamu ho nezrychlí
+ * ani nezdrží, slova čekají ve frontě. S „Omezit pohyb“ je vidět všechno hned; dokud systém
+ * neodpověděl (`null`), nic. `onDone` zavolá, až doběhne celý hotový text.
+ */
+export function useWordReveal(words: readonly string[], complete: boolean, reduceMotion: boolean | null, onDone?: () => void) {
+  const [shown, setShown] = useState(0);
+  const done = useRef(onDone);
+  const visible = reduceMotion ? words.length : shown;
+  const previous = words[shown - 1];
+  const delay = reduceMotion === false && shown < words.length ? (previous === undefined ? pace.firstAfter : gapAfter(previous)) : null;
+  const last = words.at(-1);
+  const finished = reduceMotion !== null && complete && visible >= words.length;
+  const settle = reduceMotion || last === undefined ? 0 : gapAfter(last) + pace.tail;
+
+  useEffect(() => {
+    done.current = onDone;
+  }, [onDone]);
+
+  useEffect(() => {
+    if (delay === null) return undefined;
+    const timer = setTimeout(() => setShown(shown + 1), delay);
+
+    return () => clearTimeout(timer);
+  }, [delay, shown]);
+
+  useEffect(() => {
+    if (!finished) return undefined;
+    const timer = setTimeout(() => done.current?.(), settle);
+
+    return () => clearTimeout(timer);
+  }, [finished, settle]);
+
+  return visible;
+}

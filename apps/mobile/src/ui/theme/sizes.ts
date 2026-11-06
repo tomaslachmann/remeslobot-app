@@ -164,6 +164,9 @@ export const bubbleSizes = {
   maxWidth: { conversation: '85%', room: '84%' },
 } as const;
 
+/** Věta Báry po slovech: mezera mezi slovy, šířka mezery písma věty (`typography.sentence`). */
+export const sentenceSizes = { wordGap: 6 } as const;
+
 /** Widget (návrh „Widget“): ikona hlavičky 17, ikona stopy 20, okraj karty 1. */
 export const widgetSizes = { headerIconSize: 17, traceIconSize: 20, borderWidth: 1 } as const;
 

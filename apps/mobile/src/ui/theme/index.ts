@@ -42,6 +42,7 @@ export {
   touchTarget,
   widgetSizes,
   type ControlSize,
+  sentenceSizes,
 } from './sizes';
 export { spacing } from './spacing';
 export { typography, type TypographyRole } from './typography';

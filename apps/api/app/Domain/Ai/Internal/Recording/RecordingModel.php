@@ -24,6 +24,7 @@ use App\Support\Database\Jsonb;
 use App\Support\Database\NulInJsonb;
 use App\Support\Logging\SafeLog;
 use Closure;
+use JsonException;
 use RuntimeException;
 use Throwable;
 
@@ -153,6 +154,8 @@ final readonly class RecordingModel implements Model
             }
         } catch (NulInJsonb) {
             $call = $call->failedWith(ModelFailed::because(NulInJsonb::REASON), discardResponse: true);
+        } catch (JsonException $e) {
+            $call = $call->failedWith(ModelFailed::because('Odpověď modelu nelze zapsat jako JSON: '.$e->getMessage()), discardResponse: true);
         }
 
         $callId = $this->record($companyId, $prompt, $call);

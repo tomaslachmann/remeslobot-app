@@ -42,12 +42,30 @@ final class Transcript
 
         $lines = [...$lines, '', 'Odpověď'];
         $lines = $response === null
-            ? [...$lines, ...self::indented('(žádná nepřišla)', 1)]
+            ? [...$lines, ...self::indented(self::responseDiscarded($record) ? '(odpověď přišla a byla zahozena)' : '(žádná nepřišla)', 1)]
             : [...$lines, ...self::blocks($response['content'] ?? [])];
 
         $rest = array_diff_key($request, array_flip(['format_version', 'purpose', 'system', 'tools', 'messages']));
 
         return [...$lines, '', 'Parametry volání', ...self::indented(self::fields(['format_version' => $request['format_version'] ?? null, ...$rest]), 1)];
+    }
+
+    /** @param array<string, mixed> $record */
+    private static function responseDiscarded(array $record): bool
+    {
+        if (($record['status'] ?? null) !== 'failed') {
+            return false;
+        }
+        if (($record['stop_reason'] ?? null) !== null) {
+            return true;
+        }
+        foreach (['input_tokens', 'output_tokens', 'cache_read_tokens', 'cache_write_5m_tokens', 'cache_write_1h_tokens'] as $field) {
+            if (is_int($record[$field] ?? null) && $record[$field] > 0) {
+                return true;
+            }
+        }
+
+        return false;
     }
 
     /**

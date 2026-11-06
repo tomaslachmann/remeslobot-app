@@ -12,6 +12,7 @@ use App\Domain\Ai\Tool;
 use App\Domain\Ai\ToolCall;
 use App\Domain\Ai\ToolResult;
 use App\Domain\Ai\Usage;
+use App\Support\Database\NulInJsonb;
 use App\Support\Tenancy\CompanyContext;
 use App\Support\Tenancy\Roles;
 use Illuminate\Support\Facades\Artisan;
@@ -89,6 +90,19 @@ it('ukáže jedno volání celé a čitelně: systém, nástroje, zprávy, výsl
         ->toContain('Útrata:');
 });
 
+it('v detailu označí zahozenou odpověď a zobrazí důvod na řádku Chyba', function () {
+    FakeModel::swap([Reply::withText("Odpo\0věď")]);
+
+    expect(fn () => ModelCallRecords::callFor($this->a, 'Dotaz'))->toThrow(ModelFailed::class, NulInJsonb::REASON);
+
+    [$status, $output] = modelCalls(['id' => ModelCallRecords::all()->sole()->id]);
+
+    expect($status)->toBe(0)
+        ->and($output)->toContain('(odpověď přišla a byla zahozena)')
+        ->toContain('Chyba: '.NulInJsonb::REASON)
+        ->not->toContain('(žádná nepřišla)');
+});
+
 it('čte jen pod RLS firmy záznamu: cizí firma ho nenajde, eval bez firmy neukáže a nic nesmaže', function () {
     FakeModel::swap([Reply::withText('Dobrý den.'), Reply::withText('Eval.')]);
     $a = ModelCallRecords::callFor($this->a, 'dotaz A')->callId;
@@ -142,5 +156,6 @@ it('na výstupu nejsou klíče žádného poskytovatele ani hlavičky autorizace
         ->and(ModelCallRecords::all()->sole()->error)->toBe('HTTP 401: klíč [skryto] neplatí; authorization: Bearer [skryto]')
         ->and($output)->not->toContain($secret)->not->toContain('docasny-token-411')
         ->toContain('Chyba: HTTP 401: klíč [skryto] neplatí; authorization: Bearer [skryto]')
-        ->toContain('Mám klíč [skryto]?');
+        ->toContain('Mám klíč [skryto]?')
+        ->toContain('(žádná nepřišla)');
 })->with(['ai.anthropic.api_key', 'ai.azure.api_key', 'ai.mistral.api_key']);

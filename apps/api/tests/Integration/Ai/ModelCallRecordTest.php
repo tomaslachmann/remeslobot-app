@@ -309,3 +309,23 @@ it('port zachová útratu strict volání a odliší NUL od doslovného zápisu'
     'NUL' => ["před\0za", true],
     'doslovný zápis' => ['před\u0000za', false],
 ]);
+
+it('zaznamená cenu odpovědi s argumentem příliš hlubokým pro JSON záznam', function () {
+    $company = Companies::create('Hájek podlahy');
+    config(['ai.model' => 'claude-haiku-5-5']);
+    $input = ['value' => 'list'];
+    for ($level = 1; $level < 510; $level++) {
+        $input = ['nested' => $input];
+    }
+    FakeModel::swap([Reply::withToolCall('lookup', $input, usage: new Usage(inputTokens: 1000, outputTokens: 200))]);
+    $prompt = new Prompt('', [Message::user('Najdi volný termín.')], Prompt::PURPOSE_TURN, tools: [
+        new Tool('lookup', 'Najde volný termín.', '{"type":"object"}'),
+    ]);
+
+    expect(fn () => callModelFor($company, $prompt))->toThrow(ModelFailed::class, 'Odpověď modelu nelze zapsat jako JSON');
+
+    $call = ModelCallRecords::all()->sole();
+    expect($call->status)->toBe('failed')
+        ->and($call->response)->toBeNull()
+        ->and([$call->input_tokens, $call->output_tokens, $call->cost_microusd])->toBe([1000, 200, 200]);
+});

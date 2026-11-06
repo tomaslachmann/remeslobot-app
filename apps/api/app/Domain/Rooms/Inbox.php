@@ -86,9 +86,14 @@ final readonly class Inbox
         InboundChecks::authorKind($message->authorKind);
 
         try {
-            Jsonb::encode($message);
+            Jsonb::encode([
+                $message->provider,
+                $message->providerMessageId,
+                $message->body,
+                $message->conversationKey,
+            ]);
         } catch (NulInJsonb) {
-            throw new MessageRejected('invalid_input', 'Text obsahuje nepovolený nulový znak (NUL).');
+            throw MessageRejected::nulInInput();
         }
 
         foreach (['sender_person_id' => $message->senderPersonId, 'room_person_id' => $message->roomPersonId] as $field => $personId) {

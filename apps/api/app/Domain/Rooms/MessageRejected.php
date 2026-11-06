@@ -3,6 +3,7 @@
 namespace App\Domain\Rooms;
 
 use App\Domain\Actions\Rejection;
+use App\Support\Database\NulInJsonb;
 
 /**
  * Příchozí zprávu nejde přijmout podle vstupu. V akci z ní `Actions::run` udělá odmítnutí,
@@ -34,6 +35,11 @@ final class MessageRejected extends Rejection
     public static function providerMessageConflict(): self
     {
         return new self(self::PROVIDER_MESSAGE_CONFLICT, 'ID zprávy poskytovatele už patří jiné zprávě.');
+    }
+
+    public static function nulInInput(): self
+    {
+        return new self(NulInJsonb::CODE, NulInJsonb::REASON);
     }
 
     public static function assistantAuthor(): self

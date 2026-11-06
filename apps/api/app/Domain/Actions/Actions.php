@@ -110,7 +110,7 @@ final class Actions
 
     private static function rejectNul(): Result
     {
-        return new Result(Outcome::Rejected, null, ['code' => 'invalid_input'], 'Text obsahuje nepovolený nulový znak (NUL).');
+        return new Result(Outcome::Rejected, null, ['code' => NulInJsonb::CODE], NulInJsonb::REASON);
     }
 
     /**

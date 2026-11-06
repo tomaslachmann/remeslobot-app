@@ -1,0 +1,61 @@
+---
+status: accepted
+---
+
+# Soudce evalů běží mimo port: promptfoo s GPT-6 Sol nad exportem odpovědí
+
+Odpovědi Báry posuzuje model od jiného poskytovatele, než který je generuje. Rozhodnutí zakladatele 6. 11. 2026: „zalozime ticket a pouzijeme to promptifoo nebo jak se to jmenuje, pouziji open AI na evaluace, jelikoz tady pouzivame anthropic, tka bude nezavislejsi posouzeni.“ a „myslel jsem celkove na posuzoivani evalu“. Rozsah „Jen posuzování (Recommended)“, soudce „Sol, Medium, 30–50 značek (Recommended)“ (#562).
+
+**Výjimka z ADR 0041 je úzká.** Soudce evalů volá OpenAI přímo přes promptfoo, ne přes port `App\Domain\Ai`. Laravel s OpenAI nemluví vůbec: `evals:run` přehraje tahy a zapíše export v kanonickém formátu (ADR 0041, #565), promptfoo je samostatný proces nad tímto souborem. Bára, simulovaný zákazník, model pro evaly a pevné kontroly zůstávají v Laravelu a na portu. Pravidlo „s modelem jen přes port“ tedy dál platí pro všechen kód aplikace a výjimkou je jen tenhle krok mimo ni. Evaly běží dál jen ručně.
+
+**Soudce.** Jediný model `gpt-6-sol` přes `openai:responses:gpt-6-sol`, úsilí `medium`, obojí pevně v konfiguraci. Výchozí soudce promptfoo se nepoužije: poskytovatel je nastavený v `defaultTest.options.provider` a test to hlídá. Instrukce jsou naše (`rubricPrompt`), přenesené beze změny obsahu z dnešních `judge.md`. Výstup má striktní schéma (`response_format`). Úspěch je jen `holds`; `fails`, `unsure` i soud, který nedoběhl, případ neprojde. Chybějící klíč, vyčerpaný limit a nedokončená odpověď se hlásí jako „neposouzeno“ a nikdy se netváří jako úspěch.
+
+**Promptfoo s pevnou verzí** (zakladatel 6. 11. 2026: „Promptfoo, pevná verze (Recommended)“). Promptfoo koupilo OpenAI, takže nástroj i soudce má stejná firma. Nezávislost, o kterou jde, je ale mezi soudcem a generátorem a ta platí. Přesná verze bez `^`, povýšení jen samostatným PR. Případy, instrukce a export zůstávají u nás, takže odchod na jiný nástroj znamená přepsat jen tenkou konfiguraci.
+
+**Oddělená instalace** (zakladatel 6. 11. 2026: „Oddělená složka (Recommended)“). Promptfoo má vlastní složku s vlastním `package.json`, lockfilem a `pnpm-workspace.yaml`, mimo `packages:` kořenového workspace. Instaluje se jen v ručním jobu evalů, ne v `ci.yml`. Pravidlo dvou týdnů `minimumReleaseAge` a povolené skripty `allowBuilds` se tam nastaví znovu.
+
+**Strop útraty je tvrdý limit v OpenAI** (zakladatel 6. 11. 2026: „Tvrdý limit v OpenAI (Recommended)“). Promptfoo strop útraty nemá a `--max-cost` hlídá jen volání přes port. Soudce má proto vlastní projekt v OpenAI s tvrdým měsíčním limitem, který nastaví zakladatel; částku rozhoduje v kroku 4 #562. Vedle toho běh omezuje `max_output_tokens` na verdikt a `PROMPTFOO_MAX_EVAL_TIME_MS` na celý běh. Útrata OpenAI se ukazuje ve shrnutí běhu.
+
+**Data: do pilotu jen vymyšlená** (zakladatel 6. 11. 2026: „to budeme resit hlavne ted, pak vytvorime nejakou anonimiizaci ale to az po pilotu“). K OpenAI jdou jen eval fixtury a odpovědi nad nimi, s vymyšlenými údaji. Skutečné rozhovory ani jiné reálné záznamy ne. Tohle pravidlo zavádí až tohle ADR, ADR 0040 o OpenAI nemluví. Případy z reálných záznamů, se kterými ADR 0040 počítá, se k tomuto soudci dostanou až po anonymizaci, která přijde po pilotu a bude mít vlastní rozhodnutí. Export je proto zatím jen ze zdrojů s vymyšlenými údaji.
+
+**Co promptfoo posílá jinam.** Telemetrie je ve výchozím stavu zapnutá, proto job nastaví `PROMPTFOO_DISABLE_TELEMETRY`, `PROMPTFOO_DISABLE_UPDATE`, `PROMPTFOO_DISABLE_REMOTE_GENERATION` a `PROMPTFOO_DISABLE_SHARING`. Bez přihlášení ke Cloudu a bez sdílení výsledků. Mezipaměť je vypnutá (`PROMPTFOO_CACHE_ENABLED=false`), aby se každé opakování posoudilo znovu a útrata odpovídala skutečnosti.
+
+**Ověřeno 6. 11. 2026 z primárních zdrojů:**
+
+- **Licence a stav projektu:** MIT podle [`LICENSE`](https://github.com/promptfoo/promptfoo/blob/main/LICENSE) a API GitHubu, repo není archivované, poslední verze 0.125.1 z 25. 10. 2026.
+- **Model a cena:** ID `gpt-6-sol`, 2 USD vstup, 0,20 USD vstup z mezipaměti a 10 USD výstup za 1M tokenů; úsilí none až max, výchozí medium ([ceník](https://developers.openai.com/api/docs/pricing), [model](https://developers.openai.com/api/docs/models/gpt-6-sol)).
+- **Nastavení v promptfoo:** výběr rozhraní a `reasoning: {effort}` ([OpenAI v promptfoo](https://www.promptfoo.dev/docs/providers/openai/)). Přepsání soudce a přednost tvrzení > test > `defaultTest`, `rubricPrompt`, tvar `pass`, `score`, `reason` a striktní schéma ([LLM Rubric](https://www.promptfoo.dev/docs/configuration/expected-outputs/model-graded/llm-rubric/)).
+- **Útrata v promptfoo:** výsledek nese `cost`, `tokenUsage` a verdikt `tokensUsed` ([Node API](https://www.promptfoo.dev/docs/usage/node-api-reference/)); obecný strop v dolarech jsem v dokumentaci nenašel, je tam jen `cost` na test a časový limit ([řešení potíží](https://www.promptfoo.dev/docs/usage/troubleshooting/)).
+- **Kód ukončení:** selhání testu vrací 100 (`PROMPTFOO_FAILED_TEST_EXIT_CODE`), jiná chyba 1 ([příkazová řádka](https://www.promptfoo.dev/docs/usage/command-line/)).
+- **Limit v OpenAI:** tvrdý limit projektu vrací `project_spend_limit_exceeded` ([spend limits](https://developers.openai.com/api/docs/guides/spend-limits)). `max_output_tokens` zahrnuje i úvahy a nedokončená odpověď se platí ([reasoning](https://developers.openai.com/api/docs/guides/reasoning)).
+- **Mezipaměť:** [nastavení mezipaměti](https://www.promptfoo.dev/docs/configuration/caching/).
+- **Data v promptfoo:** telemetrie podle dokumentace neobsahuje prompty, výstupy ani klíče, s lokálním účtem ale e-mail a ID ([telemetrie](https://www.promptfoo.dev/docs/configuration/telemetry/), [FAQ](https://www.promptfoo.dev/docs/faq/)).
+- **Data v OpenAI:** `/v1/responses` se netrénuje, logy zneužití až 30 dní, nulová retence jen po schválení ([data controls](https://developers.openai.com/api/docs/guides/your-data)).
+- **Připnutí:** `pnpm-workspace.yaml` má `minimumReleaseAge: 20160`, verze 0.125.1 tedy smí do lockfile od 8. 11. 2026. Promptfoo vyžaduje Node `>=22.22.0`, CI má Node 24. Mezi závislostmi je `@libsql/client`, `better-sqlite3` ne (`package.json` promptfoo).
+
+**Neověřeno:**
+
+- Jestli se cena soudce promítá do `cost` na řádku výsledku. #566 to ověří bez klíče, jak to půjde, a jinak až prvním během zakladatele.
+- Jak rychle po překročení zabere tvrdý limit OpenAI. Běh ho proto může o něco přečerpat.
+- Které závislosti promptfoo potřebují instalační skripty. `allowBuilds` začíná prázdné a každou položku #566 zdůvodní.
+- Jak přenést `unsure` do tvaru `pass`, `score`, `reason`, a jestli promptfoo zachová pole navíc ve schématu. Ověří #566 testem s falešným poskytovatelem.
+- Jestli pnpm ve vnořené složce s vlastním `pnpm-workspace.yaml` opravdu ignoruje kořenový workspace. Ověří #566.
+- Budoucnost otevřeného promptfoo po koupi. Oficiální závazek jsem nenašel, proto pevná verze a tenká konfigurace.
+
+## Considered Options
+
+- Stávající soudce přes port: zamítnuto zakladatelem, soudce a posuzovaný model jsou od stejného poskytovatele. Do #569 ale běží dál a o výsledku rozhoduje, dokud srovnání v #568 neukáže rozdíly.
+- OpenAI přes port s vlastním překladačem: nebyla by výjimka z ADR 0041, ale do aplikace by přibyl poskytovatel kvůli jedinému soudci a posuzování by si dál psalo vlastní nástroje. Zakladatel zvolil promptfoo.
+- Celé evaly do promptfoo: nahrazeno volbou „Jen posuzování (Recommended)“. Přehrávání tahů a kontroly databáze zůstávají v Laravelu.
+- Vlastní tenký skript místo promptfoo: zamítnuto zakladatelem 6. 11. 2026, i když by nepřidal přes sto závislostí.
+- Instalace ve workspace: zamítnuto, každé `pnpm install --frozen-lockfile` v `ci.yml` by stahovalo i promptfoo.
+- Strop jen naší kontrolou před během: zamítnuto, chybný běh by nic tvrdě nezastavilo.
+
+## Consequences
+
+- Upřesňuje ADR 0041: výjimka z portu platí jen pro tohoto soudce. Věta v `CLAUDE.md` o portu potřebuje doplnit; návrh je v PR a mění ji zakladatel.
+- Upřesňuje ADR 0040: k OpenAI nic z reálných záznamů. Výmaz zákazníka se vymyšlených dat netýká; po pilotu musí rozhodnutí o anonymizaci říct, jak výmaz dosáhne i na to, co odešlo k OpenAI.
+- Vzniká druhý poskytovatel a druhý rozpočet: klíč `OPENAI_API_KEY` jen v kroku promptfoo a jen v CI. Útrata se nezapisuje do deníku Anthropic API. Volání soudce nejsou v `model_calls`.
+- Změna `gpt-6-sol` nebo úsilí znamená nové měření false-pass rate (#567), protože jiný soudce měří jinak.
+- Když by Bára přešla na model od OpenAI, soudce přestane být nezávislý a toto rozhodnutí se musí otevřít znovu.
+- Rizika: změny v promptfoo po koupi (pevná verze, tenká konfigurace), závislostní plocha přes sto balíčků (oddělená instalace, pravidlo dvou týdnů, bez `allowBuilds`), logy zneužití u OpenAI až 30 dní (jen vymyšlená data).

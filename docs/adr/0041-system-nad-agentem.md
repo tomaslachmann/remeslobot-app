@@ -1,5 +1,5 @@
 ---
-status: accepted, upřesněno ADR 0044
+status: accepted, upřesněno ADR 0044 a 0045
 ---
 
 # Systém nad agentem: jazyku rozumí model, o tom, co odejde ven, rozhoduje kód
@@ -56,3 +56,5 @@ Jádro parťáka je **tah** (`App\Domain\Assistant`): vlastní tenká smyčka v 
 **Upřesnění ADR 0044: režim `watcher`.** Režim `watcher` je **myslící tah** s podněty, složkou, rozhodnutím a zálohou výstupním schématem; podrežim `background` je porada a noční konsolidace. Myšlení budí jen kód (podnět v `assistant_cues`), tah skončí právě jedním rozhodnutím (akce, `revisit_at`, nebo `stay_silent`) zapsaným v `assistant_decisions` a bez rozhodnutí kód udělá jedno volání s výstupním schématem rozhodnutí, pak zapíše mlčení. Invariant odchozí zprávy platí beze změny: ve `watcher` nejvýš jedna zpráva zákazníkovi a nikdy šablona předání, v podrežimu `background` žádná. Zákazník z myšlení nedostane volný text modelu; v pilotu jen šablony z kódu s tvrzeními a oznámením AI. Katalog pravidel z ADR 0032 nevzniká; podrobnosti jsou v ADR 0044.
 
 **Upřesnění z implementace (#458): tvary jmen jsou data od modelu.** Rozhodnutí zakladatele 4. 11. 2026: když se člověk pojmenuje nebo přejmenuje, model doplní krátké jméno, iniciálu a tvary, které texty potřebují; uloží se jako data a řemeslník je může větou opravit; aplikace ani server nic neskloňují ani neodvozují. Tvar je `People\Names\NameForms` (stejný pro výstupní schéma i nástroj, #457 ho převezme pro jméno parťáka). Jméno bez tvarů (`CreatePerson`) zapíše událost `person.named`, konzument pošle job `FillPersonNameForms` do fronty `assistant` a ten se zeptá modelu mimo zápis člověka: selhání modelu člověka nezablokuje, dál se ukazuje svým jménem. Model se nevolá u člověka bez jména ani s tvary a odpověď nepřepíše nic novějšího (přejmenování, oprava větou). Větou řemeslník jedná nástrojem `name_person` v režimu `tradesman`: model pošle jméno i tvary přímo ve volání (`FreeForUser`, `CustomerNever`), druhé volání není potřeba. Zapíše jen člověka určeného jistě (`person_id`, celé dosavadní jméno, telefon nebo e-mail přesnou shodou); část jména vrátí kandidáty i pro jednoho člověka a model pošle `person_id`, až když věta sedí, nebo se řemeslníka zeptá. Výsledek jmenuje starý a nový stav.
+
+**Upřesnění ADR 0045: soudce evalů.** Soudce evalů běží mimo aplikaci přes promptfoo s modelem od OpenAI, nad exportem v kanonickém formátu. Je to jediná výjimka z portu; kód aplikace včetně přehrávání evalů mluví s modelem dál jen přes `App\Domain\Ai`.

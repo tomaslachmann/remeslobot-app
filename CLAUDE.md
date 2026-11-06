@@ -9,7 +9,7 @@ Kořen monorepa pro relaunch (ADR 0001). Vize: `docs/vize/vize-v4.md`. Spuštěn
 - Každý ticket splní `docs/agents/definice-hotovo.md`.
 - Jazyku rozumí model: žádné ručně psané parsery češtiny ani regexy či slovníky nad přirozeným jazykem; výjimkou jsou strukturované identifikátory (E.164, e-mail, IČO) (ADR 0041).
 - Celá aplikace je online: žádná offline fronta ani outbox v mobilu (ADR 0043).
-- S modelem se mluví jen přes port `App\Domain\Ai` v kanonickém formátu nezávislém na providerovi; tvar API providera jen v jeho překladači (ADR 0041).
+- S modelem se mluví jen přes port `App\Domain\Ai` v kanonickém formátu nezávislém na providerovi; tvar API providera jen v jeho překladači (ADR 0041). Výjimkou je soudce evalů, který běží mimo aplikaci (ADR 0045).
 - Žádné god soubory: soubor má jednu odpovědnost; produkční kód nejvýš 300 řádků, test nejvýš 500 (CI hlídá `scripts/check-file-length.ts`; výjimky s důvodem patří do `scripts/file-length-exceptions.json`). Delší soubor se dělí podle odpovědností, ne na „Helpers2“.
 - Mimo PHP jen TypeScript, žádný `.js`, `.mjs`, `.cjs` ani `.jsx`; výjimkou je jen `docs/design/` (CI hlídá `scripts/check-typescript-only.ts`; nutné výjimky s důvodem a odkazem na dokumentaci patří do `scripts/typescript-only-exceptions.json`).
 - Varianty téže věci (druhy vět, kanály, stavební kameny katalogu Hlídače: signály, podmínky, akce…) jsou moduly za jedním rozhraním v registru; jádro se podle druhu nevětví (žádný `if`/`match` nad druhem). Nový druh = nový modul a registrace.

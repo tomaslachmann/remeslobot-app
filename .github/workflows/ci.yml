@@ -43,16 +43,19 @@ jobs:
           compose=false
           js=false
           while IFS= read -r -d '' path; do
-            # API instaluje workspace kvůli kontrole přegenerovaného kontraktu.
             case "$path" in
-              apps/api/*|packages/contracts/*|package.json|pnpm-lock.yaml|pnpm-workspace.yaml|.npmrc|docker-compose*|docker/*|.github/workflows/ci.yml) api=true ;;
-            esac
-            # Compose staví gateway z kořene, včetně workspace a kontraktů.
-            case "$path" in
-              apps/api/*|apps/gateway/*|packages/contracts/*|package.json|pnpm-lock.yaml|pnpm-workspace.yaml|.npmrc|tsconfig.base.json|docker-compose*|docker/*|.github/workflows/ci.yml) compose=true ;;
-            esac
-            case "$path" in
-              apps/mobile/*|apps/gateway/*|packages/*|scripts/*|package.json|pnpm-lock.yaml|pnpm-workspace.yaml|.npmrc|tsconfig.base.json|.github/workflows/ci.yml) js=true ;;
+              apps/mobile/*) js=true ;;
+              apps/api/*) api=true; compose=true ;;
+              apps/gateway/*) compose=true; js=true ;;
+              .github/workflows/evals.yml|docs/fable/*.ts) js=true ;;
+              docs/*.md) ;;
+              *)
+                # Markdown bez jobů je jen v kořeni nebo v docs/, ne uvnitř aplikací.
+                if [[ "$path" == */* || "$path" != *.md ]]; then
+                  api=true; compose=true; js=true
+                  break
+                fi
+                ;;
             esac
           done < "$paths"
           printf 'api=%s\ncompose=%s\njs=%s\n' "$api" "$compose" "$js" >> "$GITHUB_OUTPUT"

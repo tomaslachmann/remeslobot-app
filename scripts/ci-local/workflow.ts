@@ -161,9 +161,9 @@ function localJobs(jobs: Raw): [string, unknown][] {
 
   return Object.entries(jobs).filter(([name]) => name !== 'changes').map(([name, value]) => {
     if (!Object.hasOwn(outputs, name)) return [name, value];
-    const { needs, if: condition, ...rest } = object(value, `jobs.${name}`);
+    const { needs, if: jobIf, ...rest } = object(value, `jobs.${name}`);
     const expected = "${{ !cancelled() && (github.event_name != 'pull_request' || needs.changes.result != 'success' || needs.changes.outputs." + name + " != 'false') }}";
-    if (outputs[name] !== '${{ steps.paths.outputs.' + name + ' }}' || needs !== 'changes' || condition !== expected) {
+    if (outputs[name] !== '${{ steps.paths.outputs.' + name + ' }}' || needs !== 'changes' || jobIf !== expected) {
       throw new Error(`jobs.${name}: lokální CI nezná tuto vazbu na filtr cest.`);
     }
     return [name, rest];

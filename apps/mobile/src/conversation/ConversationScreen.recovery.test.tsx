@@ -221,22 +221,36 @@ it('předchozí věta, která doběhla bez čekání, koule po zahození rozepsa
   expect(ball(screen)).toEqual(['mlčí']);
 });
 
-it('dvě neodeslané zprávy se vrátí v pořadí, v jakém byly napsané', async () => {
+/** Odeslání, která selžou, až je test pustí: první `release()` pustí první zprávu. */
+async function failingSends() {
+  const waiting: (() => void)[] = [];
   const { screen } = await open((request) =>
-    request.method === 'PUT' ? new Promise((resolve) => setTimeout(() => resolve('network'), 5)) : { status: 200, body: page([]) },
+    request.method === 'PUT' ? new Promise((resolve) => waiting.push(() => resolve('network'))) : { status: 200, body: page([]) },
   );
-  const sendNow = async (text: string) => {
-    await act(async () => byType(screen, 'TextInput')[0]?.props.onChangeText(text));
+  const input = () => byType(screen, 'TextInput')[0];
+  const send = async (text: string) => {
+    await act(async () => input()?.props.onChangeText(text));
     await act(async () => {
       screen.queryAll((node) => node.props.accessibilityLabel === 'Odeslat')[0]?.props.onPress?.();
     });
+    await settle();
   };
-  await sendNow('A');
-  await sendNow('B');
-  await act(async () => new Promise((resolve) => setTimeout(resolve, 40)));
-  await settle();
+  const release = async () => {
+    await act(async () => waiting.shift()?.());
+    await settle();
+  };
 
-  expect(byType(screen, 'TextInput')[0]?.props.value).toBe('A B');
+  return { input, send, release };
+}
+
+it('dvě neodeslané zprávy se vrátí v pořadí, v jakém byly napsané', async () => {
+  const { input, send, release } = await failingSends();
+  await send('A');
+  await send('B');
+  await release();
+  await release();
+
+  expect(input()?.props.value).toBe('A B');
 });
 
 it('čtečka přečte větu jednou, ani po zahození rozepsané odpovědi ne podruhé', async () => {
@@ -305,15 +319,16 @@ it('po skončení údržby se načte i prázdný den a hláška zmizí', async (
   expect(textsOf(screen)).not.toContain(MAINTENANCE.body.message);
 });
 
-it('text, který po tichu pokračuje, se připojí a nezačne znovu', async () => {
+it('opakovaný pokus tahu po tichu text nahradí, věty se neslepí', async () => {
   const { screen, socket } = await open(() => ({ status: 200, body: page([entry(1, 'tradesman', 'Haló')]) }));
   fakeTimers();
-  await act(async () => socket.emit({ type: 'turn_event', turn_id: 'turn-1', event: { type: 'text_delta', text: 'Zítra máš volno, ' } }));
-  await elapse(31_000);
-  await act(async () => socket.emit({ type: 'turn_event', turn_id: 'turn-1', event: { type: 'text_delta', text: 'ale ve středu ne. ' } }));
+  await act(async () => socket.emit({ type: 'turn_event', turn_id: 'turn-1', event: { type: 'text_delta', text: 'Zítra máš vol' } }));
+  await elapse(190_000);
+  await act(async () => socket.emit({ type: 'turn_event', turn_id: 'turn-1', event: { type: 'text_delta', text: 'Zítra máš volno. ' } }));
   await elapse(100, 2);
 
-  expect(said(screen).join(' ')).toContain('Zítra máš volno, ale ve středu ne.');
+  expect(said(screen).join(' ')).toContain('Zítra máš volno.');
+  expect(said(screen).join(' ')).not.toContain('volZítra');
 });
 
 it('dvě stejné odpovědi po sobě čtečka přečte obě, každou jednou', async () => {
@@ -334,6 +349,27 @@ it('dvě stejné odpovědi po sobě čtečka přečte obě, každou jednou', asy
   await answer('turn-2', 3);
 
   expect(nativeSystem.announcements).toEqual(['Hotovo.', 'Hotovo.']);
+});
+
+it('čtečka čte jen uložené věty: useknutý text ani návrat k předchozí větě ne', async () => {
+  let entries = [entry(2, 'assistant', 'První.', 'turn-1')];
+  const { socket } = await open((request) =>
+    request.path === ENTRIES_PATH
+      ? { status: 200, body: { entries: entries.filter((row) => row.seq > Number(request.query.after_seq)) } }
+      : { status: 200, body: page([entry(1, 'tradesman', 'Haló')], { changes: null }) },
+  );
+  await act(async () => socket.emit({ type: 'entry_added', seq: 2 }));
+  await settle();
+  await act(async () => socket.emit({ type: 'turn_event', turn_id: 'turn-2', event: { type: 'text_delta', text: 'Dru' } }));
+  await act(async () => socket.emit({ type: 'turn_event', turn_id: 'turn-2', event: { type: 'done' } as never }));
+  await settle();
+  await act(async () => socket.opened());
+  await settle();
+  entries = [entry(2, 'assistant', 'První.', 'turn-1'), entry(3, 'assistant', 'Druhá.', 'turn-2')];
+  await act(async () => socket.emit({ type: 'entry_added', seq: 3 }));
+  await settle();
+
+  expect(nativeSystem.announcements).toEqual(['První.', 'Druhá.']);
 });
 
 it('čtečka nečte větu useknutou pádem spojení', async () => {
@@ -388,24 +424,68 @@ it('klepnutí na Minule během načítání prázdného dne neztratí novou odpo
 });
 
 it('text upravený řemeslníkem další neúspěch nerozsekne', async () => {
-  const { screen } = await open((request) =>
-    request.method === 'PUT'
-      ? new Promise((resolve) => setTimeout(() => resolve('network'), JSON.stringify(request.body).includes('Ahoj') ? 5 : 60))
-      : { status: 200, body: page([]) },
-  );
-  const input = () => byType(screen, 'TextInput')[0];
-  const sendNow = async (text: string) => {
-    await act(async () => input()?.props.onChangeText(text));
-    await act(async () => {
-      screen.queryAll((node) => node.props.accessibilityLabel === 'Odeslat')[0]?.props.onPress?.();
-    });
-  };
-  await sendNow('Ahoj');
-  await sendNow('B');
-  await act(async () => new Promise((resolve) => setTimeout(resolve, 20)));
+  const { input, send, release } = await failingSends();
+  await send('Ahoj');
+  await send('B');
+  await release();
+  expect(input()?.props.value).toBe('Ahoj');
+
   await act(async () => input()?.props.onChangeText('Ahojky'));
-  await act(async () => new Promise((resolve) => setTimeout(resolve, 150)));
-  await settle();
+  await release();
 
   expect(input()?.props.value).toBe('B Ahojky');
+});
+
+it('po nepovedeném prvním načtení událost ze serveru obrazovku jednou obnoví', async () => {
+  let down = true;
+  const { screen, socket, server } = await open(() => (down ? { status: 500, body: {} } : { status: 200, body: page([entry(2, 'assistant', 'Odpověď.', 'turn-1')]) }));
+  expect(textsOf(screen)).toContain('Zkusit znovu');
+  const before = requests(server, 'GET', DAY_PATH).length;
+  down = false;
+  await act(async () => socket.emit({ type: 'entry_added', seq: 2 }));
+  await settle();
+
+  expect(requests(server, 'GET', DAY_PATH)).toHaveLength(before + 1);
+  expect(textsOf(screen)).not.toContain('Zkusit znovu');
+});
+
+it('po nepovedeném prvním načtení úspěšné odeslání obrazovku obnoví', async () => {
+  let down = true;
+  const own = entry(3, 'tradesman', 'Dotaz');
+  const { screen } = await open((request) => {
+    if (request.method === 'PUT') return { status: 200, body: own };
+
+    return down ? { status: 500, body: {} } : { status: 200, body: page([own], { changes: null }) };
+  });
+  down = false;
+  await typeAndSend(screen, 'Dotaz');
+
+  expect(textsOf(screen)).toContain('Dotaz');
+  expect(textsOf(screen)).not.toContain('Zkusit znovu');
+});
+
+it('klepnutí na Minule během načítání se neztratí, starší den se načte hned po něm', async () => {
+  let hold = false;
+  let release: (() => void) | null = null;
+  const { screen, server, client } = await open((request) => {
+    if (request.query.date) return { status: 200, body: page([entry(1, 'tradesman', 'Včera')], { date: '2026-11-05', changes: null }) };
+    const snapshot = { status: 200, body: page([], { changes: null, previous_day: { date: '2026-11-05', line: 'Včera' } as never }) };
+
+    return hold ? new Promise((resolve) => (release = () => resolve(snapshot))) : snapshot;
+  });
+  hold = true;
+  await act(async () => void client.refetchQueries());
+  await settle();
+  await act(async () => {
+    screen
+      .queryAll((node) => node.props.accessibilityRole === 'button' && typeof node.props.onPress === 'function')
+      .find((node) => textsOf(node).includes('Včera'))
+      ?.props.onPress();
+  });
+  await settle();
+  hold = false;
+  await act(async () => release?.());
+  await settle();
+
+  expect(requests(server, 'GET', DAY_PATH).filter((request) => request.query.date === '2026-11-05')).toHaveLength(1);
 });

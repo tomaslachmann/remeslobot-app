@@ -2,22 +2,17 @@ import type { ConversationStreamMessage, ConversationTurnEvent } from '@remeslob
 import type { ConversationEntry } from '../conversationSource';
 
 /**
- * Rozepsaná odpověď Báry; platí, dokud nepřijde jako záznam novější než `afterSeq`. `closed`:
- * volání modelu skončilo, další text téhož tahu začíná znovu (uloží se jen poslední odpověď).
- * `stalled`: text přestal chodit (pád spojení, ticho). Bára dořekne, co má, a kdyby text přišel, pokračuje.
+ * Rozepsaná odpověď Báry je jen náhled, platí záznam: ten ji nahradí, jakmile přijde novější než
+ * `afterSeq`. `closed`: text přestal chodit (konec volání modelu, pád spojení, ticho). Další text
+ * téhož tahu začíná znovu: uloží se jen poslední odpověď a opakovaný pokus po pádu workeru volá
+ * model od začátku, klient to nepozná od pokračování a nesmí věty slepit.
  */
-export type Draft = {
-  readonly turnId: string;
-  readonly text: string;
-  readonly afterSeq: number;
-  readonly closed: boolean;
-  readonly stalled: boolean;
-};
+export type Draft = { readonly turnId: string; readonly text: string; readonly afterSeq: number; readonly closed: boolean };
 
 export const answered = (draft: Draft, entries: readonly ConversationEntry[]) =>
   entries.some((entry) => entry.author === 'assistant' && entry.turn_id === draft.turnId && entry.text !== null && entry.seq > draft.afterSeq);
 
-export const stallDraft = (draft: Draft | null): Draft | null => (draft === null ? null : { ...draft, stalled: true });
+export const closeDraft = (draft: Draft | null): Draft | null => (draft === null ? null : { ...draft, closed: true });
 
 type Handlers<Union extends { type: string }, Context> = {
   [Type in Union['type']]: (message: Extract<Union, { type: Type }>, context: Context) => void;
@@ -39,11 +34,11 @@ const turnHandlers: Handlers<ConversationTurnEvent, StreamContext & { turnId: st
   text_delta: ({ text }, { turnId, today, setDraft }) =>
     setDraft((current) =>
       current && current.turnId === turnId && !current.closed && !answered(current, today())
-        ? { ...current, text: current.text + text, stalled: false }
-        : { turnId, text, afterSeq: today().at(-1)?.seq ?? 0, closed: false, stalled: false },
+        ? { ...current, text: current.text + text }
+        : { turnId, text, afterSeq: today().at(-1)?.seq ?? 0, closed: false },
     ),
   // Text z volání modelu skončil. Celá odpověď přijde jako záznam, ten ho nahradí.
-  done: (_, { turnId, setDraft }) => setDraft((current) => (current?.turnId === turnId ? { ...current, closed: true } : current)),
+  done: (_, { turnId, setDraft }) => setDraft((current) => (current?.turnId === turnId ? closeDraft(current) : current)),
   error: (_, { setDraft }) => setDraft(() => null),
 };
 

@@ -30,6 +30,9 @@ export function useCatchUp(client: QueryClient, key: QueryKey, source: Pick<Conv
 
   const today = useCallback(() => client.getQueryData<Days>(key)?.pages[0]?.entries ?? [], [client, key]);
   const fetching = useCallback(() => client.isFetching({ queryKey: key }) > 0, [client, key]);
+  // První načtení selhalo: nic se samo neopakuje, jinak by se střídala chyba s načítáním. Zkusí to
+  // tlačítko, nebo jednou událost, která dokazuje, že server žije.
+  const dayMissing = useCallback(() => client.getQueryData<Days>(key) === undefined, [client, key]);
 
   const absorb = useCallback(
     (entries: readonly ConversationEntry[]) => {
@@ -56,8 +59,7 @@ export function useCatchUp(client: QueryClient, key: QueryKey, source: Pick<Conv
           stale.current = true;
           break;
         }
-        // První načtení selhalo: dokud nic není, opakuje ho řemeslník tlačítkem. Samo by střídalo chybu a načítání.
-        if (client.getQueryData<Days>(key) === undefined) break;
+        if (dayMissing()) break;
         const cursor = today().findLast((entry) => !sentOnly.current.has(entry.seq))?.seq;
         // Prázdný den kurzor nemá: `after_seq=0` by vrátilo celou historii, načte se znovu.
         if (cursor === undefined) {
@@ -84,7 +86,12 @@ export function useCatchUp(client: QueryClient, key: QueryKey, source: Pick<Conv
     } finally {
       phase.current = 'idle';
     }
-  }, [absorb, client, fetching, key, source, today]);
+  }, [absorb, client, dayMissing, fetching, key, source, today]);
+
+  const start = useCallback(() => {
+    reloadEmptyDay.current = true;
+    void run();
+  }, [run]);
 
   useEffect(() => {
     unmounted.current = false;
@@ -97,27 +104,33 @@ export function useCatchUp(client: QueryClient, key: QueryKey, source: Pick<Conv
 
   return {
     today,
-    /** Něco přibylo na serveru (zpráva streamu, otevření spojení). */
+    /** Něco přibylo na serveru (zpráva streamu). */
     catchUp: useCallback(() => {
-      reloadEmptyDay.current = true;
-      void run();
-    }, [run]),
+      if (dayMissing() && !fetching()) void client.invalidateQueries({ queryKey: key });
+      else start();
+    }, [client, dayMissing, fetching, key, start]),
+    /** Spojení se otevřelo, mohlo něco přijít. Samo o sobě nedokazuje, že API žije. */
+    reconnected: useCallback(() => {
+      if (!dayMissing() || fetching()) start();
+    }, [dayMissing, fetching, start]),
     /** Načítání dne doběhlo: dočte, co jeho snímek nezná nebo přepsal. */
     afterFetch: useCallback(() => {
       if (!stale.current) return;
       stale.current = false;
       // Snímek mohl zapsané přepsat i na prázdný den, kde kurzor není.
-      reloadEmptyDay.current = true;
-      void run();
-    }, [run]),
+      start();
+    }, [start]),
     /** Vlastní zpráva z odpovědi na PUT: je vidět hned, kurzor neposouvá. */
     sent: useCallback(
       (entry: ConversationEntry) => {
         sentOnly.current.add(entry.seq);
-        if (client.getQueryData<Days>(key) === undefined) stale.current = true;
+        if (dayMissing()) {
+          stale.current = true;
+          if (!fetching()) void client.invalidateQueries({ queryKey: key });
+        }
         absorb([entry]);
       },
-      [absorb, client, key],
+      [absorb, client, dayMissing, fetching, key],
     ),
   };
 }

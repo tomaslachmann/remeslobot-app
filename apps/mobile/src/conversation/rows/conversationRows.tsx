@@ -15,7 +15,7 @@ export type ConversationRow = {
   readonly arriving: boolean;
   /** Víc textu se nečeká a věta může doběhnout; rozepsaná odpověď ze streamu ještě ne. */
   readonly complete: boolean;
-  /** Text je opravdu celý: po pádu spojení nebo v tichu je věta useknutá, čtečka ji nečte. */
+  /** Text ze serveru, ne náhled ze streamu: ten může být useknutý, čtečka počká na záznam. */
   readonly final: boolean;
 };
 
@@ -66,7 +66,7 @@ export function conversationRows(pages: readonly ConversationDay[], draft: Draft
     ]);
 
   const rows: readonly ConversationRow[] = draft
-    ? [...days, { key: turnKey(draft.turnId), author: 'assistant', text: draft.text, arriving: true, complete: draft.closed || draft.stalled, final: draft.closed }]
+    ? [...days, { key: turnKey(draft.turnId), author: 'assistant', text: draft.text, arriving: true, complete: draft.closed, final: false }]
     : days;
   const newest = rows.findLastIndex((row) => row.arriving);
 

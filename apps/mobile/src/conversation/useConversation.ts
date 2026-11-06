@@ -5,10 +5,10 @@ import { isRejection, SERVER_FAILURE_MESSAGE } from '../api/rejection';
 import { useServices } from '../services/ServicesContext';
 import { useCatchUp } from './catchUp/useCatchUp';
 import { apiConversationSource } from './conversationSource';
-import { answered, handleStreamMessage, stallDraft, type Draft } from './stream/streamHandlers';
+import { answered, closeDraft, handleStreamMessage, type Draft } from './stream/streamHandlers';
 import { useForegroundRound } from './stream/useForegroundRound';
 
-/** Jak dlouho smí rozepsaná odpověď mlčet, než ji Bára dořekne: spadlý worker `done` nepošle. Text může ještě pokračovat. */
+/** Jak dlouho smí rozepsaná odpověď mlčet, než ji Bára dořekne: spadlý worker `done` nepošle. */
 export const DRAFT_SILENCE_MS = 30_000;
 
 const failureMessage = (error: unknown) => (isRejection(error) ? error.message : SERVER_FAILURE_MESSAGE);
@@ -22,7 +22,7 @@ export function useConversation(userId: string, companyId: string) {
   const client = useQueryClient();
   const source = useMemo(() => apiConversationSource(api, companyId, newUuid), [api, companyId, newUuid]);
   const key = useMemo(() => ['conversation', userId, companyId], [userId, companyId]);
-  const { today, catchUp, afterFetch, sent } = useCatchUp(client, key, source);
+  const { today, catchUp, reconnected, afterFetch, sent } = useCatchUp(client, key, source);
   const days = useInfiniteQuery({
     queryKey: key,
     initialPageParam: null as string | null,
@@ -37,12 +37,20 @@ export function useConversation(userId: string, companyId: string) {
   const ids = useRef(new Map<string, string>());
   const queue = useRef<Promise<unknown>>(Promise.resolve());
   const wasFetching = useRef(false);
+  const olderWanted = useRef(false);
   const round = useForegroundRound();
+  // Výchozí `cancelRefetch` by zrušil rozběhnuté načtení dneška a nová zpráva by se neukázala.
+  const { fetchNextPage } = days;
+  const fetchOlder = useCallback(() => fetchNextPage({ cancelRefetch: false }), [fetchNextPage]);
 
   useEffect(() => {
-    if (wasFetching.current && !days.isFetching) afterFetch();
+    if (wasFetching.current && !days.isFetching) {
+      if (olderWanted.current) void fetchOlder();
+      olderWanted.current = false;
+      afterFetch();
+    }
     wasFetching.current = days.isFetching;
-  }, [afterFetch, days.isFetching]);
+  }, [afterFetch, days.isFetching, fetchOlder]);
 
   const onMessage = useCallback(
     (message: ConversationStreamMessage) => handleStreamMessage(message, { catchUp, today, setDraft }),
@@ -56,16 +64,16 @@ export function useConversation(userId: string, companyId: string) {
         onOpen: () => {
           // Kousky textu z výpadku jsou pryč; celá odpověď přijde jako záznam.
           setDraft(null);
-          catchUp();
+          reconnected();
         },
-        onClose: () => setDraft(stallDraft),
+        onClose: () => setDraft(closeDraft),
       }),
-    [catchUp, companyId, onMessage, openConversationSocket, round],
+    [companyId, onMessage, openConversationSocket, reconnected, round],
   );
 
   useEffect(() => {
-    if (draft === null || draft.closed || draft.stalled) return undefined;
-    const timer = setTimeout(() => setDraft(stallDraft), DRAFT_SILENCE_MS);
+    if (draft === null || draft.closed) return undefined;
+    const timer = setTimeout(() => setDraft(closeDraft), DRAFT_SILENCE_MS);
 
     return () => clearTimeout(timer);
   }, [draft]);
@@ -109,7 +117,10 @@ export function useConversation(userId: string, companyId: string) {
     send,
     seen: source.seen,
     retry: () => void days.refetch(),
-    // Výchozí `cancelRefetch` by zrušil rozběhnuté načtení dneška a nová zpráva by se neukázala.
-    loadOlder: () => void days.fetchNextPage({ cancelRefetch: false }),
+    // Klepnutí během načítání by se ztratilo, starší den se načte hned po něm.
+    loadOlder: () => {
+      if (days.isFetching) olderWanted.current = true;
+      else void fetchOlder();
+    },
   };
 }

@@ -3,8 +3,8 @@ import { announce } from '../../ui/accessibility/useAnnouncement';
 import type { ConversationRow } from './conversationRows';
 
 /**
- * VoiceOver nový text sám neohlásí, čtečka dostane celou hotovou větu Báry. Každou jednou: rozepsaná
- * odpověď a její záznam jsou tatáž věta (stejný klíč), stejný text v dalším tahu je nová věta.
+ * VoiceOver nový text sám neohlásí, čtečka dostane větu Báry, až je uložená. Každou jednou: stejný
+ * text v dalším tahu je nová věta (jiný klíč), návrat k předchozí větě nová věta není.
  */
 export function useSentenceAnnouncement(rows: readonly ConversationRow[]): void {
   const finished = rows.findLast((row) => row.arriving && row.final);

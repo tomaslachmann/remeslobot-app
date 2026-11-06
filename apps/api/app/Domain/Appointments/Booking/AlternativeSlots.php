@@ -5,11 +5,14 @@ namespace App\Domain\Appointments\Booking;
 use App\Domain\Actions\Rejection;
 use App\Domain\Appointments\Appointment;
 use App\Domain\Appointments\Kinds\AppointmentKinds;
+use App\Domain\Calendar\Absence;
 use App\Domain\Calendar\AppointmentKind;
 use App\Domain\Calendar\Availability;
 use App\Domain\Calendar\CalendarNotConfigured;
+use App\Domain\Calendar\CalendarSnapshot;
 use App\Domain\Calendar\CompanyCalendar;
 use App\Domain\Company\Membership;
+use App\Support\Time\LocalDate;
 use App\Support\Time\TimeRange;
 use App\Support\Time\Timezone;
 use Carbon\CarbonImmutable;
@@ -57,22 +60,57 @@ final readonly class AlternativeSlots
      */
     public function of(string $workerUserId, AppointmentKind $kind, TimeRange $first, int $count = 2): array
     {
+        return $this->plan($workerUserId, $kind, CarbonImmutable::now(), $count, $first)[0];
+    }
+
+    /**
+     * Volná zaměření pro scénář, se stejnou lhůtou a stejnými zdroji jako při výběru jiného času.
+     *
+     * @return array{list<TimeRange>, LocalDate|null} časy a případný den návratu z probíhající nepřítomnosti
+     */
+    public function surveys(string $workerUserId, CarbonImmutable $now, int $count = 3): array
+    {
+        [$slots, $snapshot] = $this->plan($workerUserId, AppointmentKind::Survey, $now, $count);
+        if ($snapshot === null) {
+            return [$slots, null];
+        }
+
+        $today = $snapshot->timezone->localDate($now);
+        $return = $today;
+        $absences = $snapshot->absences;
+        usort($absences, fn (Absence $a, Absence $b) => $a->firstDay->compare($b->firstDay));
+        foreach ($absences as $absence) {
+            if ($absence->includes($return)) {
+                $return = $absence->returnDate;
+            }
+        }
+
+        return [$slots, $return === $today ? null : $return];
+    }
+
+    /** @return array{list<TimeRange>, CalendarSnapshot|null} */
+    private function plan(string $workerUserId, AppointmentKind $kind, CarbonImmutable $now, int $count, ?TimeRange $first = null): array
+    {
         if (! $this->calendar->connected() || Membership::activeFor($workerUserId) === null) {
-            return [];
+            return [[], null];
         }
         try {
-            $from = $this->deadline->after(CarbonImmutable::now());
+            $from = $this->deadline->after($now);
         } catch (Rejection) {
-            return [];
+            return [[], null];
         }
         $range = new TimeRange($from, $from->addDays(self::HORIZON_DAYS));
-        $snapshot = $this->calendar->snapshot($workerUserId, $range);
+        // Snímek pro scénář musí vidět i nepřítomnost, která skončí před lhůtou.
+        $snapshot = $this->calendar->snapshot($workerUserId, $first === null ? new TimeRange($now, $range->end) : $range);
         if ($snapshot instanceof CalendarNotConfigured) {
-            return [];
+            return [[], null];
         }
-        $minutes = $this->kinds->of($kind)->offeredMinutes($snapshot) ?? (int) $first->start->diffInMinutes($first->end);
+        $minutes = $this->kinds->of($kind)->offeredMinutes($snapshot);
+        if ($minutes === null) {
+            $minutes = $first === null ? throw new \LogicException('Zaměření nemá nastavenou délku.') : (int) $first->start->diffInMinutes($first->end);
+        }
 
-        return $this->firstPerDay($snapshot->timezone, $this->availability->slots($snapshot, $range), $from, $minutes, $count);
+        return [$this->firstPerDay($snapshot->timezone, $this->availability->slots($snapshot, $range), $from, $minutes, $count), $snapshot];
     }
 
     /**

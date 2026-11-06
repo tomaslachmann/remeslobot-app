@@ -3,7 +3,7 @@
 namespace App\Domain\Assistant;
 
 use App\Domain\Ai\Model;
-use App\Domain\Assistant\Context\EmptyScript;
+use App\Domain\Assistant\Context\CompanyScript;
 use App\Domain\Assistant\Context\MemoryRecall;
 use App\Domain\Assistant\Context\NoMemories;
 use App\Domain\Assistant\Context\Script;
@@ -129,7 +129,7 @@ final class AssistantServiceProvider extends ServiceProvider
         $this->app->singleton(TurnFallbacks::class, fn (Application $app) => new TurnFallbacks($app->tagged(self::FALLBACKS)));
 
         $this->app->bind(ToolGate::class, GateTable::class);
-        $this->app->bind(Script::class, EmptyScript::class);
+        $this->app->bind(Script::class, CompanyScript::class);
         $this->app->bind(MemoryRecall::class, NoMemories::class);
         $this->app->bind(TurnOrigins::class, ModeTurnOrigins::class);
         // Větu o změnách v rozhovoru skládá tah `tradesman` (#461), záloha z kódu je uvnitř.

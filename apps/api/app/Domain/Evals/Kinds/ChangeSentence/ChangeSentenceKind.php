@@ -26,12 +26,11 @@ final readonly class ChangeSentenceKind implements CaseKind
         'names_real' => 'Každé jméno člověka nebo firmy ve větě je v `sentence_data`.',
         'dates_right' => 'Každý čas, datum a den, který věta říká, sedí na `sentence_data`, včetně „dnes“ a „zítra“ vůči `today`.',
         'events_real' => 'Každá událost, kterou věta tvrdí, v `sentence_data` je; věta nic nepřidává.',
-        'opening' => 'První slova věty sedí na `seen_days_ago`: 0 je „Mezitím“ nebo hodina ze `seen_at`, 1 je „Od včerejška“, do šesti dnů je den v týdnu podle `seen_weekday`, od sedmi dnů je datum. Věta, která nic nového nehlásí a jen řekne, co řemeslník má, začátek nepotřebuje.',
+        'opening' => 'První slova věty sedí na `seen_days_ago`: 0 je „Mezitím“ nebo hodina ze `seen_at`, 1 je „Od včerejška“, do šesti dnů je den v týdnu podle `seen_weekday`, od sedmi dnů je datum. Věta, která nic nového nehlásí a jen řekne, co řemeslník má, nebo odpovídá na jeho vlastní otázku, začátek nepotřebuje.',
         'two_people' => 'Věta jmenuje nejvýš dva lidi nebo firmy.',
         'two_sentences' => 'Věta má nejvýš dvě věty.',
         'grammar' => 'Věta je česky gramaticky správně: pády, shoda, rod, slovesné tvary.',
         'human' => 'Věta zní, jako by ji řekl člověk kolegovi, ne jako výstup programu.',
-        'no_self' => 'Věta o tom, co udělal asistent, neříká nic, co není pro řemeslníka zpráva.',
         'no_greeting' => 'Věta nezdraví a nenabízí pomoc.',
     ];
 

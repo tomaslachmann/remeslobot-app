@@ -92,6 +92,7 @@ final class Actions
      * porovná: klíč, který patří jinému příkazu, je `IdempotencyKeyConflict` jako při přehrání
      * v {@see self::run()}. Slouží požadavku z telefonu, který před akcí čeká na něco mimo
      * (registr firem): opakování hotové akce vrátí uložený výsledek, aniž by se ptalo ven (#414).
+     * Vstup s NUL vrátí výsledek `Rejected` s `invocationId = null`.
      *
      * @param  class-string<Action>  $type
      * @param  array<string, mixed>  $input

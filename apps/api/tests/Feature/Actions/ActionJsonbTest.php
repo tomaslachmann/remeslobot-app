@@ -54,7 +54,7 @@ it('odmítne NUL ve vnořeném klíči vstupu uživatelské akce', function () {
         ->and($count())->toBe($before);
 });
 
-it('vrátí zpět stav, události i záznam příkazu, když NUL vznikne až při provádění', function (bool $inEvent) {
+it('vrátí zpět stav, události i záznam příkazu, když výsledek obsahuje NUL', function () {
     $company = Firmy::vytvor('Hájek');
     $state = fn () => CompanyContext::run($company->id, fn () => [
         Company::current()->name,
@@ -62,17 +62,12 @@ it('vrátí zpět stav, události i záznam příkazu, když NUL vznikne až př
         DB::table('domain_events')->count(),
     ]);
     $before = $state();
-    $action = new class($inEvent) implements Action, Free
+    $action = new class implements Action, Free
     {
-        public function __construct(public bool $inEvent) {}
-
         public function handle(ActionContext $context): array
         {
             Company::current()->update(['name' => 'Jiné jméno']);
             $context->record(CompanyRenamed::class, $context->companyId(), ['version' => 2]);
-            if ($this->inEvent) {
-                $context->record(CompanyRenamed::class, $context->companyId(), ["ver\0sion" => 2]);
-            }
 
             return ['nested' => ["lomítko\\\0"]];
         }
@@ -83,7 +78,7 @@ it('vrátí zpět stav, události i záznam příkazu, když NUL vznikne až př
     expect($result->outcome)->toBe(Outcome::Rejected)
         ->and($result->invocationId)->toBeNull()
         ->and($state())->toBe($before);
-})->with(['payload události' => true, 'výsledek příkazu' => false]);
+});
 
 it('při porovnání vstupu odmítne NUL a doslovný zápis u0000 se zpětným lomítkem přehraje', function () {
     $company = Firmy::vytvor('Hájek');

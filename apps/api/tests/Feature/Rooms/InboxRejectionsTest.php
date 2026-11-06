@@ -6,11 +6,28 @@ use App\Domain\Rooms\Actions\ReceiveMessage;
 use App\Domain\Rooms\AuthorKind;
 use App\Domain\Rooms\IncomingMessage;
 use App\Domain\Rooms\MessageRejected;
+use App\Support\Tenancy\CompanyContext;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Str;
 use Tests\Support\Firmy;
 use Tests\Support\People;
 use Tests\Support\Rooms;
+
+it('zprávu s NUL odmítne dřív, než vznikne nový odesílatel', function () {
+    [$company] = Firmy::dve();
+    $counts = fn () => CompanyContext::run($company->id, fn () => [
+        'persons' => DB::table('persons')->count(),
+        'action_invocations' => DB::table('action_invocations')->count(),
+        'domain_events' => DB::table('domain_events')->count(),
+    ]);
+    $before = $counts();
+
+    $received = Rooms::sms($company, '+420777999888', "Dob\0rý");
+
+    expect($received->rejected)->toBe('invalid_input')
+        ->and($received->messageId)->toBeNull()
+        ->and($counts())->toBe($before);
+});
 
 it('kolize ID zprávy poskytovatele dvou různých odesílatelů: druhá se odmítne a první zůstane', function () {
     [$a] = Firmy::dve();

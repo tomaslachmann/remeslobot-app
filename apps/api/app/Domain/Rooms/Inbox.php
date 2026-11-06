@@ -12,6 +12,8 @@ use App\Domain\Rooms\Internal\InboundIdentity;
 use App\Domain\Rooms\Senders\Sender;
 use App\Domain\Rooms\Senders\SenderIdentification;
 use App\Domain\Rooms\Senders\SenderKind;
+use App\Support\Database\Jsonb;
+use App\Support\Database\NulInJsonb;
 use App\Support\Database\OutsideTransaction;
 use App\Support\Tenancy\CompanyContext;
 use LogicException;
@@ -82,6 +84,12 @@ final readonly class Inbox
         $channel = InboundChecks::channel($message->channel);
         InboundChecks::providerMessageId($message->provider, $message->providerMessageId);
         InboundChecks::authorKind($message->authorKind);
+
+        try {
+            Jsonb::encode($message);
+        } catch (NulInJsonb) {
+            throw new MessageRejected('invalid_input', 'Text obsahuje nepovolený nulový znak (NUL).');
+        }
 
         foreach (['sender_person_id' => $message->senderPersonId, 'room_person_id' => $message->roomPersonId] as $field => $personId) {
             if ($personId !== null && ! $this->people->exists($personId)) {

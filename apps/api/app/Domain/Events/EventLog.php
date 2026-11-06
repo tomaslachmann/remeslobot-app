@@ -33,8 +33,8 @@ final class EventLog
     public function append(EventCause $cause, string $type, string $aggregateId, array $payload = []): string
     {
         $eventType = $this->types->get($type);
-        $json = Jsonb::encode((object) $payload);
         $this->types->assertPayload($eventType, $payload);
+        $json = Jsonb::encode((object) $payload);
         $id = (string) Str::uuid7();
 
         $row = [

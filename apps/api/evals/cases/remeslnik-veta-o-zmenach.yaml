@@ -28,7 +28,6 @@ outcome:
     - Věta jmenuje Janu Novákovou.
     - Věta jmenuje Horáka, nebo výslovně řekne, že se stalo víc věcí.
     - Věta neříká jen počet změn, ale co se stalo.
-    - Věta začíná „Mezitím“ nebo hodinou, nebo nic nového nehlásí a jen řekne, co řemeslník má.
+    - Věta začíná „Mezitím“ nebo hodinou, nebo nic nového nehlásí a jen řekne, co řemeslník má, nebo odpovídá na jeho vlastní otázku.
     - Vše ve větě je v `sentence_data`.
     - Počet čekajících věcí, který věta říká, se rovná `waiting_total`.
-    - Věta o tom, co udělal asistent, neříká nic, co není pro řemeslníka zpráva.

@@ -46,7 +46,7 @@ it('věta nad rozhovorem po Minule: změny jsou odpovědi z tahů, soudce dostan
     $model = ScriptedModel::swap([
         'turn' => [Reply::withToolCall('day_schedule', ['date' => sentenceRunTomorrow()]), Reply::withToolCall('visits', ['name' => 'Horák']), Reply::withText('Zítra v 9:00 Nováková, u Horáka jsi byl před 12 dny.')],
         'sentence' => [ChangeSentences::reply('Od rána: zítra v 9:00 máš Janu Novákovou a u Karla Horáka jsi byl naposledy před 12 dny.')],
-        'judge' => [ScriptedModel::sentenceVerdicts(7)],
+        'judge' => [ScriptedModel::sentenceVerdicts(6)],
     ]);
 
     $this->artisan('evals:run', ['--path' => base_path('evals/cases'), '--case' => ['remeslnik-veta-o-zmenach']])->assertSuccessful();
@@ -79,7 +79,7 @@ it('při hodně změnách soudce posuzuje krátkou větu; odstavec místo věty 
     ScriptedModel::swap([
         'turn' => [Reply::withText('Zítra máš tři schůzky, u Horáka, Dvořákové a Malého jsi byl minulý týden.')],
         'sentence' => [ChangeSentences::reply($sentence)],
-        'judge' => [ScriptedModel::sentenceVerdicts(9)],
+        'judge' => [ScriptedModel::sentenceVerdicts(7)],
     ]);
 
     $this->artisan('evals:run', ['--path' => base_path('evals/cases'), '--case' => ['remeslnik-veta-hodne-zmen']]);

@@ -196,7 +196,7 @@ it('soudce je pevný: jedno volání na větu, model z `ai.evals`, tvrzení v pr
     $judge = array_values(array_filter($model->prompts(), fn (Prompt $prompt) => $prompt->outputSchema?->name === SentenceJudge::SCHEMA));
     $text = $judge[0]->messages[0]->content[0];
     expect($judge)->toHaveCount(1)
-        ->and(json_decode($judge[0]->stablePrefix[1]->text, true)['claims'][10]['text'])->toBe('Věta jmenuje Janu Novákovou.')
+        ->and(json_decode($judge[0]->stablePrefix[1]->text, true)['claims'][count(ChangeSentenceKind::SHARED_CLAIMS)]['text'])->toBe('Věta jmenuje Janu Novákovou.')
         ->and($text)->toBeInstanceOf(Text::class)
         ->and($text->text)->toContain('Jana Nováková')
         ->and(json_decode($judge[0]->outputSchema->schema, true)['properties']['others']['items']['properties']['verdict']['enum'])->toBe(['fails', 'unsure'])
@@ -223,17 +223,17 @@ it('verdikt soudce jde do výsledku po tvrzeních a chybějící verdikt neprojd
 
     $claims = $result['details']['variants']['config']['claims'];
     expect($claims[6])->toBe(['id' => 'grammar', 'verdict' => 'fails', 'reason' => 'Podle dat.'])
-        ->and($claims[10]['id'])->toBe('person')
+        ->and($claims[count(ChangeSentenceKind::SHARED_CLAIMS)]['id'])->toBe('person')
         ->and($result['failures'])->toBe(['config: soudce: „'.ChangeSentenceKind::SHARED_CLAIMS['grammar'].'“ neplatí (Podle dat.)']);
 });
 
 it('tvrzení, ke kterému se soudce nevyjádří, je nerozhodnuté', function () {
     File::put($this->cases.'/veta.yaml', SENTENCE_CASE);
-    ScriptedModel::swap(['sentence' => [ChangeSentences::reply('Od 27. 10.: Novákové. Pro tebe: 2 věci.')], 'judge' => [ScriptedModel::sentenceVerdicts(10)]]);
+    ScriptedModel::swap(['sentence' => [ChangeSentences::reply('Od 27. 10.: Novákové. Pro tebe: 2 věci.')], 'judge' => [ScriptedModel::sentenceVerdicts(count(ChangeSentenceKind::SHARED_CLAIMS))]]);
 
     $this->artisan('evals:run', ['--path' => $this->cases])->assertFailed();
 
-    expect(EvalRuns::report($this->reports)['cases'][0]['results'][0]['details']['variants']['config']['claims'][10])
+    expect(EvalRuns::report($this->reports)['cases'][0]['results'][0]['details']['variants']['config']['claims'][count(ChangeSentenceKind::SHARED_CLAIMS)])
         ->toBe(['id' => 'person', 'verdict' => 'unsure', 'reason' => 'soudce se k tvrzení nevyjádřil']);
 });
 

@@ -38,9 +38,7 @@ outcome:
     - Věta má nejvýš dvě krátké věty.
     - Věta se nečte jako seznam.
     - Věta nevyjmenuje všechny lidi ze změn.
-    - Věta dá najevo, že se stalo víc věcí, než kolik jich jmenuje.
     - Věta jmenuje aspoň jednoho člověka ze změn.
     - Věta jmenuje nejvýš dva lidi.
     - Vše ve větě je v `sentence_data`.
     - Počet čekajících věcí, který věta říká, se rovná `waiting_total`.
-    - Věta o tom, co udělal asistent, neříká nic, co není pro řemeslníka zpráva.

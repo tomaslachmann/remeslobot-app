@@ -2,7 +2,7 @@
 # Nezávislý případ místo `veta-srovnani-persona-bara`, jehož věta byla doslova příkladem v soudci.
 id: change-sentence-own-reply
 kind: change_sentence
-description: 'Bára mezitím napsala Pospíšilovi a připomněla termín u Hronkové; věta ji nepředvádí a připomínku řekne rovnou.'
+description: 'Bára mezitím napsala Pospíšilovi a připomněla termín u Hronkové; věta nejmenuje Báru ani AI a nemluví technicky.'
 company: Instalatérství Doležal
 names: [Pospíšil, Hronk]
 claims:

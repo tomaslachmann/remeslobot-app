@@ -1,33 +1,15 @@
-import { ReadableDocumentLinks } from '../account/documents/ReadableDocumentLinks';
+import { ConversationScreen } from '../conversation/ConversationScreen';
 import { useSessionState } from '../session/useSession';
-import { useSignOut } from '../session/useSignOut';
-import { Button } from '../ui/controls/button/Button';
-import { Screen } from '../ui/screen/Screen';
 
 /**
- * Hlavní obrazovka kostry. Moje rozhodnutí (implementace): zatím jen kdo je přihlášený, jeho
- * firmy, odkazy na dokumenty k přečtení (#342) a odhlášení; rozhovor s parťákem a návrhy
- * sem přinese #171.
+ * Hlavní obrazovka je rozhovor s Bárou. Hooky rozhovoru se nesmí volat za `return`, proto
+ * přihlášení řeší tenhle obal. TODO(#572): odhlášení, dokumenty a text pro uživatele bez firmy.
  */
 export function HomeScreen() {
   const state = useSessionState();
-  const { signOut, busy, error } = useSignOut();
-
   if (state.status !== 'signedIn') return null;
-  const { me } = state;
+  const company = state.me.companies[0];
+  if (!company) return null;
 
-  return (
-    <Screen
-      title={me.name ? `Ahoj, ${me.name}.` : 'Ahoj.'}
-      subtitle={me.companies.map((company) => company.name).join(', ')}
-      error={error}
-      actions={
-        <>
-          {/* TODO(#315): přesunout do přehledu účtu */}
-          <ReadableDocumentLinks />
-          <Button label="Odhlásit" variant="secondary" onPress={() => void signOut()} busy={busy} />
-        </>
-      }
-    />
-  );
+  return <ConversationScreen userId={state.me.id} companyId={company.id} />;
 }

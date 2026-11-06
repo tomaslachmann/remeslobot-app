@@ -1,4 +1,4 @@
-import type { Rejection } from '../../api/rejection';
+import { isRejection, type Rejection } from '../../api/rejection';
 import { ROOM_PAGE, type Room, type RoomMessage, type RoomSource } from './roomSource';
 
 /**
@@ -98,8 +98,4 @@ export class RoomHistory {
     this.current = { ...this.current, ...change };
     this.listeners.forEach((listener) => listener());
   }
-}
-
-function isRejection(value: unknown): value is Rejection {
-  return typeof value === 'object' && value !== null && 'message' in value && 'code' in value;
 }

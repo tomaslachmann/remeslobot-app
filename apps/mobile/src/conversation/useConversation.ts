@@ -1,0 +1,127 @@
+import type { ConversationStreamMessage } from '@remeslobot/contracts';
+import { useInfiniteQuery, useQueryClient } from '@tanstack/react-query';
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import { isRejection, SERVER_FAILURE_MESSAGE } from '../api/rejection';
+import { useServices } from '../services/ServicesContext';
+import { useCatchUp } from './catchUp/useCatchUp';
+import { apiConversationSource } from './conversationSource';
+import { answered, closeDraft, handleStreamMessage, type Draft } from './stream/streamHandlers';
+import { useForegroundRound } from './stream/useForegroundRound';
+
+/** Jak dlouho smí rozepsaná odpověď mlčet, než ji Bára dořekne: spadlý worker `done` nepošle. */
+export const DRAFT_SILENCE_MS = 30_000;
+
+const failureMessage = (error: unknown) => (isRejection(error) ? error.message : SERVER_FAILURE_MESSAGE);
+
+/**
+ * Rozhovor řemeslníka s Bárou: stránky dnů z API v cache TanStack Query a stream z gateway.
+ * Klíč cache nese i uživatele: rozhovor je soukromý a telefon může střídat účty.
+ */
+export function useConversation(userId: string, companyId: string) {
+  const { api, newUuid, openConversationSocket } = useServices();
+  const client = useQueryClient();
+  const source = useMemo(() => apiConversationSource(api, companyId, newUuid), [api, companyId, newUuid]);
+  const key = useMemo(() => ['conversation', userId, companyId], [userId, companyId]);
+  const { today, catchUp, reconnected, afterFetch, sent } = useCatchUp(client, key, source);
+  const days = useInfiniteQuery({
+    queryKey: key,
+    initialPageParam: null as string | null,
+    queryFn: ({ pageParam }) => source.day(pageParam),
+    getNextPageParam: (page) => page.previous_day?.date ?? null,
+  });
+  const [draft, setDraft] = useState<Draft | null>(null);
+  const [sendError, setSendError] = useState<string | null>(null);
+  // Poslední záznam z otevření rozhovoru: co přijde po něm, Bára říká právě teď.
+  const [settledSeq, setSettledSeq] = useState<number | null>(null);
+  if (settledSeq === null && days.data) setSettledSeq(days.data.pages[0]?.entries.at(-1)?.seq ?? 0);
+  const ids = useRef(new Map<string, string>());
+  const queue = useRef<Promise<unknown>>(Promise.resolve());
+  const wasFetching = useRef(false);
+  const olderWanted = useRef(false);
+  const round = useForegroundRound();
+  // Výchozí `cancelRefetch` by zrušil rozběhnuté načtení dneška a nová zpráva by se neukázala.
+  const { fetchNextPage } = days;
+  const fetchOlder = useCallback(() => fetchNextPage({ cancelRefetch: false }), [fetchNextPage]);
+
+  useEffect(() => {
+    if (wasFetching.current && !days.isFetching) {
+      if (olderWanted.current) void fetchOlder();
+      olderWanted.current = false;
+      afterFetch();
+    }
+    wasFetching.current = days.isFetching;
+  }, [afterFetch, days.isFetching, fetchOlder]);
+
+  const onMessage = useCallback(
+    (message: ConversationStreamMessage) => handleStreamMessage(message, { catchUp, today, setDraft }),
+    [catchUp, today],
+  );
+
+  useEffect(
+    () =>
+      openConversationSocket(companyId, {
+        onMessage,
+        onOpen: () => {
+          // Kousky textu z výpadku jsou pryč; celá odpověď přijde jako záznam.
+          setDraft(null);
+          reconnected();
+        },
+        onClose: () => setDraft(closeDraft),
+      }),
+    [companyId, onMessage, openConversationSocket, reconnected, round],
+  );
+
+  useEffect(() => {
+    if (draft === null || draft.closed) return undefined;
+    const timer = setTimeout(() => setDraft(closeDraft), DRAFT_SILENCE_MS);
+
+    return () => clearTimeout(timer);
+  }, [draft]);
+
+  /** Pošle zprávu; zprávy jdou po jedné v pořadí. Opakování po neúspěchu nese stejné ID, server nezaloží druhou. */
+  const send = useCallback(
+    (text: string): Promise<boolean> => {
+      const attempt = queue.current.then(async () => {
+        const id = ids.current.get(text) ?? newUuid();
+        ids.current.set(text, id);
+        try {
+          sent(await source.send(id, text));
+          ids.current.delete(text);
+          setSendError(null);
+
+          return true;
+        } catch (error) {
+          setSendError(failureMessage(error));
+
+          return false;
+        }
+      });
+      queue.current = attempt;
+
+      return attempt;
+    },
+    [newUuid, sent, source],
+  );
+
+  const pages = useMemo(() => days.data?.pages ?? [], [days.data]);
+  const visibleDraft = draft && !answered(draft, pages[0]?.entries ?? []) ? draft : null;
+
+  return {
+    /** Stránky dnů od dneška po nejstarší načtený; `null`, dokud nic nedorazilo. */
+    pages: days.data ? pages : null,
+    draft: visibleDraft,
+    settledSeq: settledSeq ?? 0,
+    loading: days.isPending,
+    error: sendError ?? (days.error ? failureMessage(days.error) : null),
+    clearSendError: useCallback(() => setSendError(null), []),
+    send,
+    seen: source.seen,
+    retry: () => void days.refetch(),
+    // Klepnutí během načítání by se ztratilo, starší den se načte hned po něm.
+    loadOlder: () => {
+      if (days.isFetchingNextPage) return;
+      if (days.isFetching) olderWanted.current = true;
+      else void fetchOlder();
+    },
+  };
+}

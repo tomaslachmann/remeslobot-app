@@ -1,0 +1,126 @@
+import { test, type TestContext } from 'node:test';
+import assert from 'node:assert/strict';
+import { execFileSync } from 'node:child_process';
+import { mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
+import { tmpdir } from 'node:os';
+import { dirname, join } from 'node:path';
+import { parse } from 'yaml';
+
+type Workflow = { jobs: { changes: { steps: { id?: string; run?: string; env?: Record<string, string> }[] } } };
+
+const workflow = parse(readFileSync(new URL('../../.github/workflows/ci.yml', import.meta.url), 'utf8')) as Workflow;
+const step = workflow.jobs.changes.steps.find((candidate) => candidate.id === 'paths');
+assert.ok(step?.run);
+assert.deepEqual(step.env, {
+  BASE_SHA: '${{ github.event.pull_request.base.sha }}',
+  HEAD_SHA: '${{ github.event.pull_request.head.sha }}',
+});
+const run = step.run;
+
+function git(cwd: string, ...args: string[]): string {
+  return execFileSync('git', args, { cwd, encoding: 'utf8' }).trim();
+}
+
+function commit(cwd: string, ...paths: string[]): string {
+  for (const path of paths) {
+    const file = join(cwd, path);
+    mkdirSync(dirname(file), { recursive: true });
+    writeFileSync(file, 'test změněné cesty\n');
+  }
+  git(cwd, 'add', '--', ...paths);
+  git(cwd, 'commit', '-qm', 'Případ filtru');
+
+  return git(cwd, 'rev-parse', 'HEAD');
+}
+
+function repo(t: TestContext): { cwd: string; base: string; output: string } {
+  const temp = mkdtempSync(join(tmpdir(), 'ci-workflow-'));
+  t.after(() => rmSync(temp, { recursive: true, force: true }));
+  const cwd = join(temp, 'repo');
+  mkdirSync(cwd);
+  git(cwd, 'init', '-q');
+  git(cwd, 'config', 'user.name', 'Workflow Test');
+  git(cwd, 'config', 'user.email', 'workflow@example.invalid');
+  const base = commit(cwd, 'baseline');
+
+  return { cwd, base, output: join(temp, 'output') };
+}
+
+function filter(cwd: string, output: string, base: string, head: string): string {
+  writeFileSync(output, '');
+  execFileSync('bash', ['-e', '-c', run], {
+    cwd,
+    env: { PATH: process.env.PATH, BASE_SHA: base, HEAD_SHA: head, GITHUB_OUTPUT: output },
+  });
+
+  return readFileSync(output, 'utf8');
+}
+
+function flags(api: boolean, compose: boolean, js: boolean): string {
+  return `api=${api}\ncompose=${compose}\njs=${js}\n`;
+}
+
+test('filtr skutečného kroku rozliší známé cesty a u ostatních spustí všechny joby', async (t) => {
+  const { cwd, base, output } = repo(t);
+  const cases = [
+    ['apps/mobile/src/foo.tsx', flags(false, false, true)],
+    ['apps/api/app/Foo.php', flags(true, true, false)],
+    ['apps/api/evals/judge.md', flags(true, true, false)],
+    ['apps/api/app/Domain/Assistant/instructions.md', flags(true, true, false)],
+    ['apps/gateway/src/foo.ts', flags(false, true, true)],
+    ['README.md', flags(false, false, false)],
+    ['docs/fable/notes.md', flags(false, false, false)],
+    ['docs/design/app.tsx', flags(true, true, true)],
+    ['docs/vize/tool.ts', flags(true, true, true)],
+    ['docs/fable/sub/tool.ts', flags(false, false, true)],
+    ['.github/workflows/evals.yml', flags(false, false, true)],
+    ['.github/workflows/ci.yml', flags(true, true, true)],
+    ['packages/contracts/openapi.json', flags(true, true, true)],
+    ['pnpm-lock.yaml', flags(true, true, true)],
+    ['.dockerignore', flags(true, true, true)],
+    ['.gitignore', flags(true, true, true)],
+    ['other/notes.md', flags(true, true, true)],
+    ['unknown path\nwith a newline', flags(true, true, true)],
+  ] as const;
+
+  for (const [path, expected] of cases) {
+    await t.test(path, () => {
+      git(cwd, 'reset', '--hard', base);
+      assert.equal(filter(cwd, output, base, commit(cwd, path)), expected);
+    });
+  }
+});
+
+test('filtr zahrne starší commit PR a obě cesty při přejmenování', (t) => {
+  const { cwd, base, output } = repo(t);
+  const php = commit(cwd, 'apps/api/foo.php');
+  const head = commit(cwd, 'README.md');
+  assert.equal(filter(cwd, output, base, head), flags(true, true, false));
+
+  mkdirSync(join(cwd, 'apps/mobile'));
+  git(cwd, 'mv', 'apps/api/foo.php', 'apps/mobile/foo.ts');
+  git(cwd, 'commit', '-qm', 'Přejmenování');
+  assert.equal(filter(cwd, output, php, git(cwd, 'rev-parse', 'HEAD')), flags(true, true, true));
+});
+
+test('filtr nezahrne změnu, která vznikla jen v posunutém základu PR', (t) => {
+  const { cwd, base, output } = repo(t);
+  const movedBase = commit(cwd, 'apps/api/m.php');
+  git(cwd, 'checkout', '--detach', base);
+  const head = commit(cwd, 'README.md');
+
+  assert.equal(filter(cwd, output, movedBase, head), flags(false, false, false));
+});
+
+test('selhání filtru nevydá žádný výstup pro přeskočení', (t) => {
+  const { cwd, base, output } = repo(t);
+  const head = commit(cwd, 'README.md');
+  assert.equal(filter(cwd, output, '', head), '');
+  assert.equal(filter(cwd, output, base, ''), '');
+  assert.equal(filter(cwd, output, '0'.repeat(40), head), '');
+  const shallow = join(dirname(cwd), 'shallow');
+  const second = commit(cwd, 'second.md');
+  git(cwd, 'clone', '-q', '--depth=2', `file://${cwd}`, shallow);
+  assert.equal(git(shallow, 'diff', '--name-only', `${head}...${second}`), 'second.md');
+  assert.equal(filter(shallow, output, head, second), '');
+});

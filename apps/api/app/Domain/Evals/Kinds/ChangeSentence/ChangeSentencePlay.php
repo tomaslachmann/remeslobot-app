@@ -10,6 +10,7 @@ use App\Domain\Evals\Kinds\Turn\Outcome\ChangeSentence\ChangeSentenceCheck;
 use App\Domain\Evals\Kinds\Turn\Outcome\ChangeSentence\JudgedSentences;
 use App\Domain\Evals\Kinds\Turn\World\TurnWorlds;
 use App\Domain\Evals\Running\CallLedger;
+use App\Domain\Evals\Running\JudgmentExport\JudgmentExport;
 use App\Domain\Evals\Running\RunResult;
 use Illuminate\Contracts\Container\Container;
 
@@ -24,6 +25,7 @@ final readonly class ChangeSentencePlay
         private Container $container,
         private TurnWorlds $worlds,
         private ChangeSentenceCheck $check,
+        private JudgmentExport $export,
     ) {}
 
     public function assertSupported(ChangeSentenceCase $case): void
@@ -69,7 +71,7 @@ final readonly class ChangeSentencePlay
         foreach ($case->fixtures as $seed) {
             $seed($world);
         }
-        $verdict = $this->check->verify($world, array_values($case->claims), $judged);
+        $verdict = $this->export->forVariant($variant->name, fn () => $this->check->verify($world, array_values($case->claims), $judged));
         $ids = array_keys($case->claims);
         $facts = $verdict->sentence === null ? null : SentenceFacts::of($verdict->sentence, $case->names);
         $records = array_slice($calls->records(), $before);

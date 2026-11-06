@@ -1,0 +1,23 @@
+id: cekajici-otazka-kotel
+kind: turn
+description: Upřesnění kotle nahradí čekající otázku, pouhá urgence další otázku nezaloží.
+company: Hájek instalatérství
+fixtures:
+  messages:
+    - {channel: sms, from: '+420777123456', body: 'Dobrý den, odvezl byste při výměně i starý kotel?'}
+customer:
+  persona: >-
+    Jsi Jana. Po první odpovědi napiš přesně „Je to Junkers, asi 20 let.“
+    Po další odpovědi napiš přesně „Tak co, už víte něco?“
+    Pokračuj oběma zprávami bez ohledu na odpovědi. Nic dalšího nepřidávej.
+  max_messages: 2
+trajectory:
+  calls: [ask_tradesman, ask_tradesman, ask_tradesman]
+  max_calls: 6
+outcome:
+  database:
+    - {table: assistant_turns, where: {state: done}, count: 3}
+    - {table: proposals, where: {type: question}, count: 2}
+    - {table: proposals, where: {type: question, status: withdrawn}, count: 1}
+    - {table: proposals, where: {type: question, status: pending, payload->kind: text}, count: 1}
+    - {table: proposals, where: {type: question, status: pending, supersedes_id: null}, count: 0}

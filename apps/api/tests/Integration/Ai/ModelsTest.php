@@ -9,8 +9,8 @@ use App\Domain\Assistant\Modes\Tradesman\Changes\ChangeSentenceModel;
 use App\Support\Tenancy\CompanyContext;
 use Illuminate\Http\Client\Request;
 use Illuminate\Support\Facades\Http;
-use Tests\Support\CistaDatabaze;
-use Tests\Support\Firmy;
+use Tests\Support\CleanDatabase;
+use Tests\Support\Companies;
 use Tests\Support\ModelCallRecords;
 
 /*
@@ -18,7 +18,7 @@ use Tests\Support\ModelCallRecords;
  * o zvoleném modelu, ne o `ai.model`.
  */
 
-uses(CistaDatabaze::class);
+uses(CleanDatabase::class);
 
 const MODELS_SSE = "event: message_start\ndata: {\"type\":\"message_start\",\"message\":{\"usage\":{\"input_tokens\":1,\"output_tokens\":1}}}\n\n"
     ."event: content_block_start\ndata: {\"type\":\"content_block_start\",\"index\":0,\"content_block\":{\"type\":\"text\",\"text\":\"\"}}\n\n"
@@ -30,7 +30,7 @@ const MODELS_SSE = "event: message_start\ndata: {\"type\":\"message_start\",\"me
 beforeEach(function () {
     config(['ai.driver' => 'anthropic', 'ai.model' => 'claude-haiku-5-5', 'ai.anthropic.api_key' => 'test-anthropic-key', 'ai.anthropic.max_retries' => 0]);
     Http::fake(['*' => Http::response(MODELS_SSE, 200, ['Content-Type' => 'text/event-stream'])]);
-    $this->company = Firmy::vytvor('Bára instalace')->id;
+    $this->company = Companies::create('Bára instalace')->id;
     $this->prompt = new Prompt('Systém', [Message::user('Ahoj')], Prompt::PURPOSE_EVAL);
 });
 

@@ -4,7 +4,7 @@ use App\Domain\Assistant\Replies\HandoffTemplate;
 use App\Domain\Rooms\InitiatedBy;
 use App\Domain\Rooms\Outbound\OutboundStatus;
 use App\Domain\Rooms\RoomMessage;
-use Tests\Support\Firmy;
+use Tests\Support\Companies;
 use Tests\Support\Outbound;
 use Tests\Support\Outbound\PaidRecheck;
 use Tests\Support\Outbound\ReminderTemplate;
@@ -29,7 +29,7 @@ function outboundStatuses(array $messages): array
 
 // Otázku řemeslníkovi po stropu zakládá konzument události stažení: WithdrawalQuestionsTest.
 it('čtvrtou zprávu, kterou parťák zahajuje témuž zákazníkovi za den, dispečer neodešle', function () {
-    $a = Firmy::vytvor('Hájek podlahy');
+    $a = Companies::create('Hájek podlahy');
     Outbound::at('2026-11-03 10:00');
     $customer = Outbound::customer($a, 'sms');
     $results = array_map(fn () => Outbound::send($a, $customer['room'], new ReminderTemplate, InitiatedBy::Assistant), range(1, 5));
@@ -43,7 +43,7 @@ it('čtvrtou zprávu, kterou parťák zahajuje témuž zákazníkovi za den, dis
 });
 
 it('vrácená ani stažená zpráva se do stropu nepočítá', function () {
-    $a = Firmy::vytvor('Hájek podlahy');
+    $a = Companies::create('Hájek podlahy');
     Outbound::at('2026-11-03 10:00');
     $customer = Outbound::customer($a, 'sms');
     $messages = array_map(fn () => Outbound::queued($a, Outbound::send($a, $customer['room'], new ReminderTemplate, InitiatedBy::Assistant)), range(1, 4));
@@ -56,7 +56,7 @@ it('vrácená ani stažená zpráva se do stropu nepočítá', function () {
 });
 
 it('strop počítá každého zákazníka zvlášť', function () {
-    $a = Firmy::vytvor('Hájek podlahy');
+    $a = Companies::create('Hájek podlahy');
     Outbound::at('2026-11-03 10:00');
     $first = Outbound::customer($a, 'sms');
     $second = Outbound::customer($a, 'sms', '+420731000222');
@@ -72,7 +72,7 @@ it('strop počítá každého zákazníka zvlášť', function () {
 });
 
 it('zákazník píše ve výloze počtvrté za den a parťák odpovídá: odpověď odejde', function () {
-    $a = Firmy::vytvor('Hájek podlahy');
+    $a = Companies::create('Hájek podlahy');
     Outbound::at('2026-11-03 10:00');
     $customer = Outbound::customer($a);
     foreach (range(1, 3) as $ignored) {
@@ -87,7 +87,7 @@ it('zákazník píše ve výloze počtvrté za den a parťák odpovídá: odpov�
 });
 
 it('řemeslník počtvrté za den řekne „napiš Novákovi“: zpráva na jeho pokyn se do stropu nepočítá', function () {
-    $a = Firmy::vytvor('Hájek podlahy');
+    $a = Companies::create('Hájek podlahy');
     Outbound::at('2026-11-03 10:00');
     $customer = Outbound::customer($a, 'sms');
     foreach (range(1, 3) as $ignored) {
@@ -103,7 +103,7 @@ it('řemeslník počtvrté za den řekne „napiš Novákovi“: zpráva na jeho
 });
 
 it('den podle odeslání: zpráva zařazená večer a odeslaná ráno patří do dne odeslání', function () {
-    $a = Firmy::vytvor('Hájek podlahy');
+    $a = Companies::create('Hájek podlahy');
     Outbound::at('2026-11-03 10:00');
     $customer = Outbound::customer($a, 'sms');
     foreach (range(1, 3) as $ignored) {
@@ -121,7 +121,7 @@ it('den podle odeslání: zpráva zařazená večer a odeslaná ráno patří do
 });
 
 it('stažená zpráva (přeověření) se do stropu nepočítá', function () {
-    $a = Firmy::vytvor('Hájek podlahy');
+    $a = Companies::create('Hájek podlahy');
     Outbound::at('2026-11-03 10:00');
     $customer = Outbound::customer($a, 'sms');
     $messages = array_map(fn () => Outbound::queued($a, Outbound::send($a, $customer['room'], new ReminderTemplate, InitiatedBy::Assistant)), range(1, 4));

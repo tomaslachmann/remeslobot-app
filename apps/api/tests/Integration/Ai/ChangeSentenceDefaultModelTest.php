@@ -7,8 +7,8 @@ use App\Domain\Assistant\Modes\UnsupportedModeSettings;
 use App\Support\Tenancy\CompanyContext;
 use Illuminate\Http\Client\Request;
 use Illuminate\Support\Facades\Http;
-use Tests\Support\CistaDatabaze;
-use Tests\Support\Firmy;
+use Tests\Support\CleanDatabase;
+use Tests\Support\Companies;
 use Tests\Support\ModelCallRecords;
 
 /*
@@ -16,7 +16,7 @@ use Tests\Support\ModelCallRecords;
  * by tiše dostal větu z kódu. Konfigurace se čte znovu, protože záleží na `AI_DRIVER` při načtení.
  */
 
-uses(CistaDatabaze::class);
+uses(CleanDatabase::class);
 
 /**
  * Nastavení věty z `config/ai.php` načteného s ovladačem `$driver` a bez `AI_CHANGE_SENTENCE_MODEL`.
@@ -59,7 +59,7 @@ it('s Mistralem jde v požadavku věty `ai.model` a start aplikace to pustí', f
     $prompt = new Prompt('Systém', [Message::user('Ahoj')], Prompt::PURPOSE_EVAL, effort: $sentence->effort(), thinking: $sentence->thinking());
 
     expect(fn () => $sentence->assertSupported())->not->toThrow(UnsupportedModeSettings::class);
-    CompanyContext::actingFor(Firmy::vytvor('Bára instalace')->id, fn () => $sentence->port()->reply($prompt));
+    CompanyContext::actingFor(Companies::create('Bára instalace')->id, fn () => $sentence->port()->reply($prompt));
 
     Http::assertSent(fn (Request $request) => $request->data()['model'] === 'mistral-small-2603');
     expect(ModelCallRecords::all()->sole()->model)->toBe('mistral-small-2603')

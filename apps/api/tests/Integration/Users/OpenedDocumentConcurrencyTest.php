@@ -5,10 +5,10 @@ use App\Support\Tenancy\Connections;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Str;
 use Tests\Support\AppProcess;
-use Tests\Support\CistaDatabaze;
-use Tests\Support\Firmy;
+use Tests\Support\CleanDatabase;
+use Tests\Support\Companies;
 
-uses(CistaDatabaze::class);
+uses(CleanDatabase::class);
 
 /*
  * Souběžné otevření téhož znění dokumentu k přečtení (#342): zápis je jeden `INSERT … ON CONFLICT
@@ -17,7 +17,7 @@ uses(CistaDatabaze::class);
  */
 
 it('dvě souběžná otevření téhož znění skončí jedním řádkem a obě projdou', function () {
-    $user = Firmy::user();
+    $user = Companies::user();
     $text = app(LegalDocuments::class)->get('privacy_notice')->current();
     $owner = DB::connection(Connections::OWNER);
     // Nepotvrzený řádek téhož znění: obě otevření čekají na unikát, dokud se transakce nevrátí.

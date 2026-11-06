@@ -15,10 +15,10 @@ use App\Support\Tenancy\CompanyContext;
 use App\Support\Time\LocalDate;
 use Carbon\CarbonImmutable;
 use Illuminate\Support\Str;
-use Tests\Support\Akce\VlozRadek;
+use Tests\Support\Actions\InsertRow;
 use Tests\Support\CheckConstraints;
+use Tests\Support\Companies;
 use Tests\Support\CompanyActions;
-use Tests\Support\Firmy;
 use Tests\Support\Jobs;
 use Tests\Support\People;
 use Tests\Support\Rooms;
@@ -42,7 +42,7 @@ function cueOf(Company $company, Cueing $type, array $payload): ?CueSubject
 }
 
 it('stav zprávy budí jen, když zpráva nedošla nebo se to neví', function (OutboundStatus $status, bool $cues) {
-    $a = Firmy::vytvor('Hájek podlahy');
+    $a = Companies::create('Hájek podlahy');
     $room = (string) Rooms::sms($a, '+420777123456')->roomId;
     $subject = cueOf($a, new MessageStatusChanged, ['room_id' => $room, 'status' => $status->value]);
 
@@ -60,23 +60,23 @@ it('stav zprávy budí jen, když zpráva nedošla nebo se to neví', function (
 ]);
 
 it('stav zprávy v místnosti přiřazené člověku míří do jeho místnosti', function () {
-    $a = Firmy::vytvor('Hájek podlahy');
+    $a = Companies::create('Hájek podlahy');
     $target = (string) Rooms::sms($a, '+420777123456')->roomId;
     $origin = (string) Str::uuid7();
-    CompanyActions::run($a, new VlozRadek('rooms', ['id' => $origin, 'company_id' => $a->id, 'person_id' => null, 'assigned_room_id' => $target]));
+    CompanyActions::run($a, new InsertRow('rooms', ['id' => $origin, 'company_id' => $a->id, 'person_id' => null, 'assigned_room_id' => $target]));
 
     expect(cueOf($a, new MessageStatusChanged, ['room_id' => $origin, 'status' => 'failed'])?->id)->toBe($target);
 });
 
 it('zpráva z místnosti bez člověka (skryté číslo) podnět nezaloží', function () {
-    $a = Firmy::vytvor('Hájek podlahy');
+    $a = Companies::create('Hájek podlahy');
     $room = (string) Rooms::hiddenCall($a, 'call-1')->roomId;
 
     expect(cueOf($a, app(MessageReceived::class), ['room_id' => $room, 'channel' => 'phone']))->toBeNull();
 });
 
 it('smazaná místnost ani cizí ID konzumenta nezastaví: podnět prostě není', function () {
-    [$a, $b] = Firmy::dve();
+    [$a, $b] = Companies::two();
     $roomOfB = (string) Rooms::sms($b, '+420777123456')->roomId;
 
     expect(cueOf($a, app(MessageReceived::class), ['room_id' => $roomOfB, 'channel' => 'sms']))->toBeNull()
@@ -84,7 +84,7 @@ it('smazaná místnost ani cizí ID konzumenta nezastaví: podnět prostě není
 });
 
 it('termín u zákazníka bez místnosti míří na zakázku, zakázka jiné firmy podnět nezaloží', function () {
-    [$a, $b] = Firmy::dve();
+    [$a, $b] = Companies::two();
     $withoutRoom = Jobs::create($a, People::create($a, 'Jan Novák', '777123456'));
     $ofOtherCompany = Jobs::create($b, People::create($b, 'Eva Malá', '777123457'));
     $subject = cueOf($a, new AppointmentRequested, ['job_id' => $withoutRoom]);

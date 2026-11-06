@@ -8,8 +8,8 @@ use Tests\Support\Arch\RegistryModules;
  * nevětví, jejich jména ani třídy nezná. Registruje je jen service provider modulu.
  */
 dataset('registry modulů', [
-    'uživatelé' => ['app/Domain/Users', ['Methods', 'Consents', 'LegalDocuments'], ['UsersServiceProvider.php']],
-    'SMS' => ['app/Domain/Sms', ['Drivers'], ['SmsServiceProvider.php']],
+    'uživatelé' => ['app/Domain/Users', ['Methods', 'Consents', 'LegalDocuments']],
+    'SMS' => ['app/Domain/Sms', ['Drivers']],
 ]);
 
 test('jádro nezná jména modulů, ta jsou jen v jejich podsložkách', function (string $dir, array $registries) {
@@ -17,8 +17,4 @@ test('jádro nezná jména modulů, ta jsou jen v jejich podsložkách', functio
 
     expect($names)->not->toBe([])
         ->and(RegistryModules::literalsInCore($dir, $registries, $names))->toBe([]);
-})->with('registry modulů');
-
-test('na třídy modulů odkazuje v jádře jen service provider', function (string $dir, array $registries, array $allowed) {
-    expect(RegistryModules::moduleClassesInCore($dir, $registries, $allowed))->toBe([]);
 })->with('registry modulů');

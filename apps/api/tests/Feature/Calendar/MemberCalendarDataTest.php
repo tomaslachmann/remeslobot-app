@@ -6,23 +6,23 @@ use App\Support\Tenancy\CompanyContext;
 use Illuminate\Database\QueryException;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Str;
-use Tests\Support\Akce\VlozRadek;
-use Tests\Support\Firmy;
+use Tests\Support\Actions\InsertRow;
+use Tests\Support\Companies;
 
 it('čas člena patří jeho členství ve stejné firmě, jiná firma ho nevidí ani na něj neodkáže', function (string $table, array $data) {
-    [$first, $second] = Firmy::dve();
-    $user = Firmy::memberOfBoth($first, $second);
-    $firstId = Firmy::membershipId($first, $user);
-    $secondId = Firmy::membershipId($second, $user);
+    [$first, $second] = Companies::two();
+    $user = Companies::memberOfBoth($first, $second);
+    $firstId = Companies::membershipId($first, $user);
+    $secondId = Companies::membershipId($second, $user);
     $record = ['id' => (string) Str::uuid7(), 'company_id' => $first->id, 'membership_id' => $firstId, ...$data];
 
     expect($firstId)->not->toBe($secondId);
-    app(Actions::class)->run(Actor::system($first->id), new VlozRadek($table, $record));
+    app(Actions::class)->run(Actor::system($first->id), new InsertRow($table, $record));
     expect(CompanyContext::run($first->id, fn () => DB::table($table)->where('id', $record['id'])->value('membership_id')))->toBe($firstId)
         ->and(CompanyContext::run($second->id, fn () => DB::table($table)->where('id', $record['id'])->exists()))->toBeFalse();
     $record['id'] = (string) Str::uuid7();
     $record['membership_id'] = $secondId;
-    expect(fn () => app(Actions::class)->run(Actor::system($first->id), new VlozRadek($table, $record)))
+    expect(fn () => app(Actions::class)->run(Actor::system($first->id), new InsertRow($table, $record)))
         ->toThrow(QueryException::class, 'foreign key');
 })->with([
     'obsazeno' => ['busy_times', ['source' => 'said', 'during' => '[2026-11-02 08:00:00+00,2026-11-02 09:00:00+00)']],
@@ -30,12 +30,12 @@ it('čas člena patří jeho členství ve stejné firmě, jiná firma ho nevid�
 ]);
 
 it('databáze odmítne neplatné obsazení nebo nepřítomnost člena', function (string $table, array $data) {
-    [$company] = Firmy::dve();
-    $user = Firmy::user();
-    $membership = Firmy::clen($company, $user);
+    [$company] = Companies::two();
+    $user = Companies::user();
+    $membership = Companies::addMember($company, $user);
     $record = ['id' => (string) Str::uuid7(), 'company_id' => $company->id, 'membership_id' => $membership, ...$data];
 
-    expect(fn () => app(Actions::class)->run(Actor::system($company->id), new VlozRadek($table, $record)))
+    expect(fn () => app(Actions::class)->run(Actor::system($company->id), new InsertRow($table, $record)))
         ->toThrow(QueryException::class, 'check constraint');
 })->with([
     'nepřítomnost do nekonečna' => ['absences', ['state' => 'active', 'during' => '[2026-11-02,infinity)']],
@@ -56,10 +56,10 @@ it('databáze odmítne neplatné obsazení nebo nepřítomnost člena', function
 ]);
 
 it('den návratu se odvodí z konce nepřítomnosti', function () {
-    [$company] = Firmy::dve();
-    $membership = Firmy::clen($company, Firmy::user());
+    [$company] = Companies::two();
+    $membership = Companies::addMember($company, Companies::user());
     $id = (string) Str::uuid7();
-    app(Actions::class)->run(Actor::system($company->id), new VlozRadek('absences', [
+    app(Actions::class)->run(Actor::system($company->id), new InsertRow('absences', [
         'id' => $id, 'company_id' => $company->id, 'membership_id' => $membership,
         'state' => 'active', 'during' => '[2026-11-02,2026-11-07)',
     ]));

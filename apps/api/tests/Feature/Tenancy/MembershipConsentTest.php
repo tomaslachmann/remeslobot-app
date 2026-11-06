@@ -15,23 +15,23 @@ use App\Support\Tenancy\UserContext;
 use Illuminate\Database\QueryException;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Str;
-use Tests\Support\Akce\VlozRadek;
-use Tests\Support\Firmy;
+use Tests\Support\Actions\InsertRow;
+use Tests\Support\Companies;
 
 it('neodhalí cizí účet jen přidáním členství bez souhlasu uživatele', function () {
-    [$a, $b] = Firmy::dve();
-    $victim = Firmy::user();
-    Firmy::clen($a, $victim);
+    [$a, $b] = Companies::two();
+    $victim = Companies::user();
+    Companies::addMember($a, $victim);
     app(Actions::class)->run(Actor::system($b->id), new AddMember($victim->id, 'member'));
 
     expect(CompanyContext::run($b->id, fn () => DB::table('users')->where('id', $victim->id)->value('id')))->toBeNull();
 });
 
 it('pozvání může aktivovat pouze pozvaný aktér s vlastním kontextem', function () {
-    [$a, $b] = Firmy::dve();
-    $victim = Firmy::user();
-    $attacker = Firmy::user();
-    Firmy::clen($a, $victim);
+    [$a, $b] = Companies::two();
+    $victim = Companies::user();
+    $attacker = Companies::user();
+    Companies::addMember($a, $victim);
     $invitation = app(Actions::class)->run(Actor::system($b->id), new AddMember($victim->id, 'member'));
     $membershipId = $invitation->data['membership_id'];
     $activate = new class($membershipId) implements Action, Free
@@ -59,11 +59,11 @@ it('pozvání může aktivovat pouze pozvaný aktér s vlastním kontextem', fun
 });
 
 it('firma nemůže rovnou založit aktivní členství cizího uživatele', function () {
-    [$a, $b] = Firmy::dve();
-    $victim = Firmy::user();
-    $attacker = Firmy::user();
-    Firmy::clen($a, $victim);
-    $command = new VlozRadek('memberships', [
+    [$a, $b] = Companies::two();
+    $victim = Companies::user();
+    $attacker = Companies::user();
+    Companies::addMember($a, $victim);
+    $command = new InsertRow('memberships', [
         'id' => (string) Str::uuid7(),
         'company_id' => $b->id, 'user_id' => $victim->id,
         'role' => 'member', 'state' => 'active',
@@ -75,9 +75,9 @@ it('firma nemůže rovnou založit aktivní členství cizího uživatele', func
 });
 
 it('načte člena i jeho uživatele běžným Eloquent dotazem v kontextu firmy', function () {
-    [$company] = Firmy::dve();
-    $user = Firmy::user();
-    Firmy::clen($company, $user);
+    [$company] = Companies::two();
+    $user = Companies::user();
+    Companies::addMember($company, $user);
     $membership = CompanyContext::run($company->id, fn () => Membership::query()->with('user')->firstOrFail());
     expect($membership->state)->toBe(MembershipState::Active)
         ->and($membership->user->id)->toBe($user->id)

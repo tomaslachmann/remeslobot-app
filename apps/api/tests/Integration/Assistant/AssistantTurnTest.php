@@ -26,8 +26,8 @@ use Tests\Support\Assistant\LookupTool;
 use Tests\Support\Assistant\TradesmanTestMode;
 use Tests\Support\Assistant\Turns;
 use Tests\Support\Assistant\WriteNote;
-use Tests\Support\CistaDatabaze;
-use Tests\Support\Firmy;
+use Tests\Support\CleanDatabase;
+use Tests\Support\Companies;
 use Tests\Support\ModelCallRecords;
 use Tests\Support\Rooms;
 
@@ -37,7 +37,7 @@ use Tests\Support\Rooms;
  * mimo transakci testu, proto čistá databáze místo obalující transakce.
  */
 
-uses(CistaDatabaze::class);
+uses(CleanDatabase::class);
 
 beforeEach(fn () => Turns::registerTestModules());
 
@@ -54,7 +54,7 @@ function toolCallReply(ToolCall ...$calls): Reply
 }
 
 it('první zpráva parťáka v kanálu říká jménem persony, že píše AI asistentka řemeslníka; další v tomtéž kanálu už ne', function () {
-    $a = Firmy::vytvor('Hájek instalatérství');
+    $a = Companies::create('Hájek instalatérství');
     $sms = Rooms::sms($a, CUSTOMER_PHONE, 'Kolik stojí výměna baterie?');
     $room = Rooms::room($a, (string) $sms->roomId);
     FakeModel::swap([Reply::withText('Stojí to 500 Kč.'), Reply::withText('Přijedu zítra.'), Reply::withText('Díky.')]);
@@ -81,7 +81,7 @@ it('parťák muž se představí svým jménem a mužským tvarem', function () 
             return new AssistantPersona('Karel', AssistantGender::Male, TradesmanAddress::Informal);
         }
     });
-    $a = Firmy::vytvor('Hájek instalatérství');
+    $a = Companies::create('Hájek instalatérství');
     $room = (string) Rooms::sms($a, CUSTOMER_PHONE, 'Kolik stojí výměna baterie?')->roomId;
     FakeModel::swap([Reply::withText('Stojí to 500 Kč.')]);
 
@@ -93,7 +93,7 @@ it('parťák muž se představí svým jménem a mužským tvarem', function () 
 });
 
 it('strop volání nástrojů režimu končí předáním řemeslníkovi a šablonou předání; model se po stropu nevolá', function () {
-    $a = Firmy::vytvor('Hájek instalatérství');
+    $a = Companies::create('Hájek instalatérství');
     $room = (string) Rooms::sms($a, CUSTOMER_PHONE, 'Je volno ve čtvrtek?')->roomId;
     $model = FakeModel::swap([
         ...array_map(fn (int $i) => Reply::withToolCall('lookup', [], id: "call_{$i}"), range(1, 5)),
@@ -116,7 +116,7 @@ it('strop volání nástrojů režimu končí předáním řemeslníkovi a šabl
 });
 
 it('po pádu uprostřed nástrojů se model znovu nevolá: rozhovor se složí ze záznamu volání, zápis se neprovede dvakrát a brána nerozhoduje znovu', function () {
-    $a = Firmy::vytvor('Hájek instalatérství');
+    $a = Companies::create('Hájek instalatérství');
     $room = (string) Rooms::hiddenCall($a, 'call-1', 'Vzkaz: ozvěte se kvůli kotli.')->roomId;
     $model = FakeModel::swap([
         toolCallReply(new ToolCall('call_note', 'write_note', '{"text":"Zavolat kvůli kotli"}'), new ToolCall('call_lookup', 'lookup', '{}')),
@@ -155,7 +155,7 @@ it('po pádu uprostřed nástrojů se model znovu nevolá: rozhovor se složí z
 });
 
 it('když se záznam volání nezapíše, nástroje se neprovedou a další pokus začne novým voláním, ne naslepo', function () {
-    $a = Firmy::vytvor('Hájek instalatérství');
+    $a = Companies::create('Hájek instalatérství');
     $room = (string) Rooms::sms($a, CUSTOMER_PHONE, 'Kape mi baterie.')->roomId;
     Exceptions::fake();
     $model = FakeModel::swap([Reply::withToolCall('write_note', ['text' => 'nezapsaná odpověď'], id: 'call_note'), Reply::withText('Předám to.')]);
@@ -178,7 +178,7 @@ it('když se záznam volání nezapíše, nástroje se neprovedou a další poku
 });
 
 it('rozpracovaný tah, jehož záznam volání už nejde přečíst, skončí jako neúspěšný předáním s čekajícím nástrojem a šablonou předání, bez nového volání', function () {
-    $a = Firmy::vytvor('Hájek instalatérství');
+    $a = Companies::create('Hájek instalatérství');
     $room = (string) Rooms::sms($a, CUSTOMER_PHONE, 'Kape mi baterie.')->roomId;
     $model = FakeModel::swap([Reply::withToolCall('lookup', [], id: 'call_lookup'), Reply::withText('Tohle se nezavolá.')]);
     LookupTool::$crashes = 1;
@@ -200,7 +200,7 @@ it('rozpracovaný tah, jehož záznam volání už nejde přečíst, skončí ja
 });
 
 it('druhý podnět během tahu se neztratí: tah ho nevezme, ale job po sobě pošle další tah, který vezme jen jeho', function () {
-    $a = Firmy::vytvor('Hájek instalatérství');
+    $a = Companies::create('Hájek instalatérství');
     $room = (string) Rooms::sms($a, CUSTOMER_PHONE, 'Kape mi baterie.')->roomId;
     $model = FakeModel::swap([
         function () use ($a) {
@@ -226,7 +226,7 @@ it('druhý podnět během tahu se neztratí: tah ho nevezme, ale job po sobě po
 });
 
 it('režim registrovaný jen v testu jádro obslouží beze změny: jeho instrukce, nástroje a nastavení modelu', function () {
-    $a = Firmy::vytvor('Hájek instalatérství');
+    $a = Companies::create('Hájek instalatérství');
     $room = (string) Rooms::hiddenCall($a, 'call-1', 'Vzkaz: ozvěte se.')->roomId;
     $model = FakeModel::swap([Reply::withText('Rozumím.')]);
 
@@ -242,7 +242,7 @@ it('režim registrovaný jen v testu jádro obslouží beze změny: jeho instruk
 });
 
 it('firma tah jiné firmy nevidí a nad cizí místností tah nespustí', function () {
-    [$a, $b] = Firmy::dve();
+    [$a, $b] = Companies::two();
     $room = (string) Rooms::sms($a, CUSTOMER_PHONE)->roomId;
     FakeModel::swap([Reply::withText('Předám to.')]);
     Turns::run($a, $room);

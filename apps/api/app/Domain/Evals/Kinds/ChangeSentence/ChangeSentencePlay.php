@@ -26,9 +26,16 @@ final readonly class ChangeSentencePlay
         private ChangeSentenceCheck $check,
     ) {}
 
+    public function assertSupported(ChangeSentenceCase $case): void
+    {
+        foreach ($case->sentenceVariants() as $variant) {
+            $variant->during(fn () => $this->check->assertSupported($case->compare ? $variant->name : null));
+        }
+    }
+
     public function run(ChangeSentenceCase $case, CallLedger $calls): RunResult
     {
-        $variants = $case->compare ? SentenceVariant::compared() : [SentenceVariant::configured()];
+        $variants = $case->sentenceVariants();
         // Oslovení zatím nejde nastavit ve firmě (TODO(#303)), případ ho určí za ni.
         $this->container->instance(AssistantPersonas::class, new FixedAddressPersonas($this->container->make(CompanyAssistantPersonas::class), $case->address));
 

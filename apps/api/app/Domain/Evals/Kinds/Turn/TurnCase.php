@@ -5,6 +5,7 @@ namespace App\Domain\Evals\Kinds\Turn;
 use App\Domain\Assistant\AssistantMode;
 use App\Domain\Evals\Cases\EvalCase;
 use App\Domain\Evals\Kinds\Turn\Customer\CustomerPersona;
+use App\Domain\Evals\Kinds\Turn\Outcome\PreparedOutcome;
 use App\Domain\Evals\Kinds\Turn\Trajectory\Trajectory;
 use App\Domain\Evals\Kinds\Turn\World\TurnWorld;
 use App\Domain\Evals\Running\CallLedger;
@@ -19,7 +20,7 @@ final readonly class TurnCase implements EvalCase
 {
     /**
      * @param  list<Closure(TurnWorld): void>  $fixtures  seedy v pořadí
-     * @param  list<Closure(TurnWorld): list<string>>  $outcome  kontroly koncového stavu
+     * @param  list<PreparedOutcome>  $outcome  kontroly koncového stavu
      */
     public function __construct(
         private string $id,
@@ -45,6 +46,11 @@ final readonly class TurnCase implements EvalCase
     public function variants(): array
     {
         return [];
+    }
+
+    public function assertSupported(): void
+    {
+        $this->play->assertSupported($this);
     }
 
     public function run(CallLedger $calls): RunResult

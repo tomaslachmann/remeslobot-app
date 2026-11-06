@@ -9,32 +9,32 @@ use App\Support\Tenancy\CompanyContext;
 use Illuminate\Support\Facades\DB;
 use Tests\Support\Actions\RejectAfterWrite;
 use Tests\Support\CheckConstraints;
-use Tests\Support\Firmy;
+use Tests\Support\Companies;
 
 it('odmítnutí akcí vrátí kód důvodu a data, text v reason, a nic nezapíše kromě záznamu příkazu', function () {
-    [$a] = Firmy::dve();
-    $user = Firmy::user();
+    [$a] = Companies::two();
+    $user = Companies::user();
 
-    $vysledek = app(Actions::class)->run(Actor::system($a->id), new RejectAfterWrite($user->id), 'klic-odmitnuti');
+    $result = app(Actions::class)->run(Actor::system($a->id), new RejectAfterWrite($user->id), 'klic-odmitnuti');
 
-    expect($vysledek->outcome)->toBe(Outcome::Rejected)
-        ->and($vysledek->data)->toEqual(['code' => 'test_rejected', 'detail' => 7])
-        ->and($vysledek->reason)->toBe('Odmítnuto testem.')
-        ->and($vysledek->replayed)->toBeFalse()
+    expect($result->outcome)->toBe(Outcome::Rejected)
+        ->and($result->data)->toEqual(['code' => 'test_rejected', 'detail' => 7])
+        ->and($result->reason)->toBe('Odmítnuto testem.')
+        ->and($result->replayed)->toBeFalse()
         ->and(CompanyContext::run($a->id, fn () => Membership::query()->count()))->toBe(0)
-        ->and(CompanyContext::run($a->id, fn () => DB::table('action_invocations')->where('id', $vysledek->invocationId)->value('outcome')))->toBe('rejected');
+        ->and(CompanyContext::run($a->id, fn () => DB::table('action_invocations')->where('id', $result->invocationId)->value('outcome')))->toBe('rejected');
 });
 
 it('po odmítnutí jde stejný příkaz pod stejným klíčem znovu, jiný vstup ne', function () {
-    [$a] = Firmy::dve();
-    $user = Firmy::user();
+    [$a] = Companies::two();
+    $user = Companies::user();
     $run = fn (int $detail) => app(Actions::class)->run(Actor::system($a->id), new RejectAfterWrite($user->id, $detail), 'klic-odmitnuti');
 
-    $prvni = $run(7);
-    $znovu = $run(7);
+    $first = $run(7);
+    $again = $run(7);
 
-    expect($znovu->outcome)->toBe(Outcome::Rejected)
-        ->and($znovu->invocationId)->not->toBe($prvni->invocationId)
+    expect($again->outcome)->toBe(Outcome::Rejected)
+        ->and($again->invocationId)->not->toBe($first->invocationId)
         ->and(fn () => $run(8))->toThrow(IdempotencyKeyConflict::class);
 });
 

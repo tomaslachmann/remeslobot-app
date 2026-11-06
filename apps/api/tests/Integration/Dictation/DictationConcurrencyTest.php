@@ -18,9 +18,9 @@ use App\Support\Locks\SharedLocks;
 use App\Support\Tenancy\CompanyContext;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Str;
-use Tests\Support\CistaDatabaze;
+use Tests\Support\CleanDatabase;
+use Tests\Support\Companies;
 use Tests\Support\Dictation\DictationReplies;
-use Tests\Support\Firmy;
 
 /*
  * Okna i konec jednoho diktátu se zpracují sériově (#268, návrh §3.1): co přijde, zatímco
@@ -29,12 +29,12 @@ use Tests\Support\Firmy;
  * ve sdílené databázové cache.
  */
 
-uses(CistaDatabaze::class);
+uses(CleanDatabase::class);
 
 beforeEach(function () {
-    $company = Firmy::vytvor('Hájek podlahy');
-    $user = Firmy::user();
-    Firmy::clen($company, $user);
+    $company = Companies::create('Hájek podlahy');
+    $user = Companies::user();
+    Companies::addMember($company, $user);
     $this->actor = Actor::tradesman($company->id, $user->id);
     $this->dictations = app(Dictations::class);
     $this->dictation = $this->dictations->start($this->actor, (string) Str::uuid7())->id;
@@ -221,7 +221,7 @@ it('konec, během kterého po vypršení zámku přišlo okno, nic nezapíše a 
 });
 
 it('diktát firmy A v kontextu firmy B není (RLS)', function () {
-    $other = Firmy::vytvor('Novák instalace');
+    $other = Companies::create('Novák instalace');
 
     expect(CompanyContext::run($this->actor->companyId, fn () => Dictation::query()->count()))->toBe(1)
         ->and(CompanyContext::run($other->id, fn () => Dictation::query()->count()))->toBe(0);

@@ -4,8 +4,8 @@ use App\Domain\Assistant\AssistantMode;
 use App\Domain\Assistant\RunAssistantTurn;
 use App\Domain\Events\EventConsumers;
 use Illuminate\Support\Facades\Queue;
-use Tests\Support\CistaDatabaze;
-use Tests\Support\Firmy;
+use Tests\Support\CleanDatabase;
+use Tests\Support\Companies;
 use Tests\Support\Rooms;
 
 /*
@@ -13,10 +13,10 @@ use Tests\Support\Rooms;
  * v režimu, který kanál obsluhuje. Konzument vidí jen commitnuté události, proto čistá databáze.
  */
 
-uses(CistaDatabaze::class);
+uses(CleanDatabase::class);
 
 it('zpráva zákazníka SMS pošle job tahu v režimu zákazník nad její místností, do fronty assistant', function () {
-    $a = Firmy::vytvor('Hájek instalatérství');
+    $a = Companies::create('Hájek instalatérství');
     Queue::fake();
     // Konzument začíná od teď: první běh založí kurzor.
     app(EventConsumers::class)->run();
@@ -31,7 +31,7 @@ it('zpráva zákazníka SMS pošle job tahu v režimu zákazník nad její míst
 });
 
 it('zpráva z hovoru tah nespustí: telefon běží synchronně (#45) a žádný režim jeho kanál nebere', function () {
-    $a = Firmy::vytvor('Hájek instalatérství');
+    $a = Companies::create('Hájek instalatérství');
     Queue::fake();
     app(EventConsumers::class)->run();
     Rooms::hiddenCall($a, 'call-1');

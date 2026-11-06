@@ -9,10 +9,10 @@ use App\Support\Tenancy\UserContext;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Str;
 use Illuminate\Testing\TestResponse;
+use Tests\Support\ApiContract;
+use Tests\Support\Companies;
 use Tests\Support\Contracts;
-use Tests\Support\Firmy;
 use Tests\Support\Http\IdempotencyKey;
-use Tests\Support\Kontrakt;
 use Tests\Support\Proposals;
 use Tests\Support\Proposals\SignedMoneyAction;
 use Tests\Support\Signatures\DeviceKey;
@@ -69,7 +69,7 @@ it('zařízení zaregistruje svůj veřejný klíč a čas jeho vzniku', functio
     $response = putSigningKey($this, $this->token, $this->device['id'], $this->key->public);
 
     $response->assertOk()->assertExactJson(['id' => $this->device['id']]);
-    Kontrakt::odpovida($response, 'PUT', '/devices/{device}');
+    ApiContract::matches($response, 'PUT', '/devices/{device}');
     $stored = storedSigningKey($this->token, $this->device['id']);
     expect($stored['signing_public_key'])->toBe($this->key->public)
         ->and($stored['key_created_at'])->not->toBeNull();
@@ -83,7 +83,7 @@ it('klíč jde zapsat jen jednou: tentýž znovu projde, jiný se odmítne a sta
 
     $same->assertOk();
     $other->assertUnprocessable()->assertJsonPath('code', 'signing_key_exists');
-    Kontrakt::odpovida($other, 'PUT', '/devices/{device}');
+    ApiContract::matches($other, 'PUT', '/devices/{device}');
     expect(storedSigningKey($this->token, $this->device['id'])['signing_public_key'])->toBe($this->key->public);
 });
 
@@ -99,7 +99,7 @@ it('odmítnutý klíč nic nezapíše, ani push token', function (Closure $key) 
     $response = $this->withToken($this->token)->putJson("/api/devices/{$this->device['id']}", ['platform' => 'ios', 'push_token' => 'apns-nove', 'signing_public_key' => $key()], IdempotencyKey::header());
 
     $response->assertUnprocessable()->assertJsonPath('code', 'invalid_signing_key');
-    Kontrakt::odpovida($response, 'PUT', '/devices/{device}');
+    ApiContract::matches($response, 'PUT', '/devices/{device}');
     expect(storedSigningKey($this->token, $this->device['id'])['signing_public_key'])->toBeNull()
         ->and(UserContext::run((string) app(AccessTokens::class)->userId($this->token), fn () => DB::table('devices')->where('id', $this->device['id'])->value('push_token')))->toBeNull();
 })->with([
@@ -149,7 +149,7 @@ it('po odhlášení a novém přihlášení dostane totéž zařízení nový kl
 it('vektory pro telefon: klíč v tvaru SPKI z bodu X9.63 ověří podpis v tvaru DER', function () {
     /** @var array{public_key_spki: string, public_key_x963: string, spki_prefix: string, signed_message: string, signature: string} $vector */
     $vector = json_decode(Contracts::read('signatures/device-signature.json'), true, flags: JSON_THROW_ON_ERROR);
-    $company = Firmy::vytvor('Vektor');
+    $company = Companies::create('Vektor');
     $user = Proposals::tradesman($company);
     $device = (string) Str::uuid7();
 

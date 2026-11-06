@@ -6,12 +6,12 @@ use Illuminate\Database\Connection;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Str;
 use Tests\Support\AppProcess;
-use Tests\Support\CistaDatabaze;
+use Tests\Support\CleanDatabase;
+use Tests\Support\Companies;
 use Tests\Support\Conversations;
-use Tests\Support\Firmy;
 use Tests\Support\Proposals;
 
-uses(CistaDatabaze::class);
+uses(CleanDatabase::class);
 
 /*
  * Minule (#220) posouvají souběžné požadavky dvou telefonů. Zápis drží zámek Minule do commitu,
@@ -62,7 +62,7 @@ function concurrentSeen(Connection $owner, string $companyId, string $userId, ar
 }
 
 it('souběžná posunutí Minule čekají na zámek: jeden řádek, žádná kolize a Minule nejde dozadu', function () {
-    [$company] = Firmy::dve();
+    [$company] = Companies::two();
     $me = Proposals::tradesman($company);
     Conversations::assistantTexts($company, $me, 5);
     $owner = DB::connection(Connections::OWNER);
@@ -80,7 +80,7 @@ it('souběžná posunutí Minule čekají na zámek: jeden řádek, žádná kol
 });
 
 it('souběžná posunutí už existující Minule čekají na zámek: pozdější starší seq ji nevrátí dozadu', function () {
-    [$company] = Firmy::dve();
+    [$company] = Companies::two();
     $me = Proposals::tradesman($company);
     Conversations::assistantTexts($company, $me, 5);
     $owner = DB::connection(Connections::OWNER);

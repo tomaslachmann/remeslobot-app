@@ -4,11 +4,11 @@ use App\Domain\Actions\Actions;
 use App\Domain\Actions\Actor;
 use Illuminate\Testing\TestResponse;
 use Tests\Support\Actions\SetRawTimezone;
+use Tests\Support\ApiContract;
 use Tests\Support\BusinessRegister\CompanyDetailsApi;
+use Tests\Support\Companies;
 use Tests\Support\Conversations;
-use Tests\Support\Firmy;
 use Tests\Support\Http\IdempotencyKey;
-use Tests\Support\Kontrakt;
 use Tests\Support\Proposals;
 
 /*
@@ -42,7 +42,7 @@ function seenOwnMessage(mixed $test): TestResponse
 function changesToday(mixed $test): ?array
 {
     $page = $test->withToken($test->token)->getJson("/api/companies/{$test->company}/conversation/day")->assertOk();
-    Kontrakt::odpovida($page, 'GET', '/companies/{company}/conversation/day');
+    ApiContract::matches($page, 'GET', '/companies/{company}/conversation/day');
 
     return $page->json('changes');
 }
@@ -50,7 +50,7 @@ function changesToday(mixed $test): ?array
 /** Odpověď parťáka, blok a otázka, na kterou řemeslník ještě neodpověděl; vrátí ID otázky. */
 function threeThingsOneWaiting(mixed $test): string
 {
-    $company = Firmy::find($test->company);
+    $company = Companies::find($test->company);
     $question = Proposals::question($company, Proposals::room($company));
     Conversations::assistantText($company, $test->userId, 'Novák zaplatil.');
     Conversations::append(Actor::assistantFor($company->id, $test->userId), $test->userId, 'block', Conversations::block());
@@ -61,7 +61,7 @@ function threeThingsOneWaiting(mixed $test): string
 
 it('bez Minule věta shrne dnešek od začátku dne', function () {
     $this->travelTo('2026-11-08 12:00:00');
-    Conversations::assistantTexts(Firmy::find($this->company), $this->userId, 2);
+    Conversations::assistantTexts(Companies::find($this->company), $this->userId, 2);
     $this->travelTo('2026-11-09 08:15:00');
     threeThingsOneWaiting($this);
     $this->withToken($this->token)->putJson("/api/companies/{$this->company}/conversation/messages/019a4f6e-8b7a-7c3d-9e2f-1a2b3c4d5e6f", ['text' => 'Co dál?'])->assertOk();
@@ -71,7 +71,7 @@ it('bez Minule věta shrne dnešek od začátku dne', function () {
 
 it('bez Minule a bez dnešních věcí řekne, že dnes nic nového není', function () {
     $this->travelTo('2026-11-08 12:00:00');
-    Conversations::assistantText(Firmy::find($this->company), $this->userId);
+    Conversations::assistantText(Companies::find($this->company), $this->userId);
     $this->travelTo('2026-11-09 08:15:00');
 
     expect(changesToday($this)['sentence'] ?? null)->toBe('Dnes nic nového.');
@@ -84,7 +84,7 @@ it('při úplném startu, kdy v rozhovoru nic není, se parťák zeptá, jestli 
 });
 
 it('nový člen s prázdným rozhovorem, kterému ve firmě čeká návrh, nemá úplný start', function () {
-    $company = Firmy::find($this->company);
+    $company = Companies::find($this->company);
     Proposals::question($company, Proposals::room($company));
 
     expect(changesToday($this))->toBe(['seen_seq' => null, 'seen_on' => null, 'things' => 0, 'waiting' => 1, 'sentence' => 'Dnes nic nového, 1 čeká na tebe.']);
@@ -98,7 +98,7 @@ it('na řemeslníka čekají všechny otevřené návrhy, i ty starší než Min
 });
 
 it('na řemeslníka čekají všechny otevřené návrhy firmy, i ty, na které jeho rozhovor neodkazuje', function () {
-    $company = Firmy::find($this->company);
+    $company = Companies::find($this->company);
     $question = Proposals::question($company, Proposals::room($company));
     Proposals::question($company, Proposals::room($company, '+420777123457'));
     seenOwnMessage($this)->assertOk();
@@ -110,7 +110,7 @@ it('na řemeslníka čekají všechny otevřené návrhy firmy, i ty, na které 
 
 it('návrhy jiné firmy na řemeslníka nečekají', function () {
     ['company' => $foreign] = CompanyDetailsApi::owner($this);
-    $other = Firmy::find($foreign);
+    $other = Companies::find($foreign);
     Proposals::question($other, Proposals::room($other));
     seenOwnMessage($this)->assertOk();
 
@@ -118,10 +118,10 @@ it('návrhy jiné firmy na řemeslníka nečekají', function () {
 });
 
 it('věta říká, kolik věcí přibylo od Minule a kolik z nich čeká na řemeslníka', function () {
-    Conversations::assistantText(Firmy::find($this->company), $this->userId);
+    Conversations::assistantText(Companies::find($this->company), $this->userId);
     $seen = markSeen($this, 1);
     $seen->assertOk()->assertExactJson(['seen_seq' => 1]);
-    Kontrakt::odpovida($seen, 'PUT', '/companies/{company}/conversation/seen');
+    ApiContract::matches($seen, 'PUT', '/companies/{company}/conversation/seen');
     expect(changesToday($this))->toBe(['seen_seq' => 1, 'seen_on' => '2026-11-09', 'things' => 0, 'waiting' => 0, 'sentence' => 'Od minula nic nového.']);
 
     $this->withToken($this->token)->putJson("/api/companies/{$this->company}/conversation/messages/019a4f6e-8b7a-7c3d-9e2f-1a2b3c4d5e6f", ['text' => 'Ještě něco?'])->assertOk();
@@ -147,7 +147,7 @@ it('návrh, na který řemeslník už odpověděl, na něj nečeká', function (
     seenOwnMessage($this)->assertOk();
     $question = threeThingsOneWaiting($this);
 
-    expect(Proposals::answer(Firmy::find($this->company), $this->userId, $question, ['option' => 'zítra'])->ok())->toBeTrue()
+    expect(Proposals::answer(Companies::find($this->company), $this->userId, $question, ['option' => 'zítra'])->ok())->toBeTrue()
         ->and(changesToday($this)['sentence'] ?? null)->toBe('Od minula se staly 3 věci.');
 });
 
@@ -182,7 +182,7 @@ it('den, kdy řemeslník rozhovor viděl, je den firmy i mimo Evropu: večer v N
 
 it('věta má správný tvar po číslovce', function (int $things, int $waiting, string $sentence) {
     seenOwnMessage($this)->assertOk();
-    $company = Firmy::find($this->company);
+    $company = Companies::find($this->company);
     for ($i = 0; $i < $things; $i++) {
         $refs = $i < $waiting ? ['proposalId' => Proposals::question($company, Proposals::room($company, '+42077712345'.$i))] : [];
         Conversations::append(Actor::assistantFor($company->id, $this->userId), $this->userId, $refs === [] ? 'text_assistant' : 'proposal_ref', $refs === [] ? ['text' => 'x'] : [], ...$refs);
@@ -204,7 +204,7 @@ it('věta o změnách patří jen k dnešku', function () {
 });
 
 it('Minule se posouvá jen dopředu; starší seq vrátí to platné', function () {
-    Conversations::assistantTexts(Firmy::find($this->company), $this->userId, 3);
+    Conversations::assistantTexts(Companies::find($this->company), $this->userId, 3);
     markSeen($this, 3)->assertOk();
 
     markSeen($this, 1)->assertOk()->assertExactJson(['seen_seq' => 3]);
@@ -212,12 +212,12 @@ it('Minule se posouvá jen dopředu; starší seq vrátí to platné', function 
 });
 
 it('seq, který v rozhovoru není, je odmítnutí; neplatný vstup 422', function () {
-    Conversations::assistantTexts(Firmy::find($this->company), $this->userId, 2);
+    Conversations::assistantTexts(Companies::find($this->company), $this->userId, 2);
 
     $unknown = markSeen($this, 3);
 
     $unknown->assertStatus(422)->assertExactJson(['code' => 'unknown_seq', 'message' => 'Takový záznam v rozhovoru není.']);
-    Kontrakt::odpovida($unknown, 'PUT', '/companies/{company}/conversation/seen');
+    ApiContract::matches($unknown, 'PUT', '/companies/{company}/conversation/seen');
     expect(changesToday($this))->toMatchArray(['seen_seq' => null, 'seen_on' => null]);
     foreach ([0, -1, 'x', null, 1.5] as $invalid) {
         expect(markSeen($this, $invalid)->assertStatus(422)->json('errors'))->toHaveKey('seq');

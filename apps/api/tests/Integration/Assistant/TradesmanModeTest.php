@@ -17,7 +17,7 @@ use Tests\Support\Appointments;
 use Tests\Support\Assistant\ToolClasses;
 use Tests\Support\Assistant\TradesmanTurns;
 use Tests\Support\Assistant\Turns;
-use Tests\Support\CistaDatabaze;
+use Tests\Support\CleanDatabase;
 use Tests\Support\Conversation\RecordingStream;
 use Tests\Support\Conversations;
 
@@ -28,7 +28,7 @@ use Tests\Support\Conversations;
  * Tah zapisuje kroky a záznamy volání vlastním spojením, proto čistá databáze.
  */
 
-uses(CistaDatabaze::class);
+uses(CleanDatabase::class);
 
 afterEach(fn () => Turns::repairInserts());
 

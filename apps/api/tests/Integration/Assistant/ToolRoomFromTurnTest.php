@@ -10,8 +10,8 @@ use App\Domain\Company\Company;
 use Carbon\CarbonImmutable;
 use Illuminate\Support\Facades\File;
 use Illuminate\Support\Str;
-use Tests\Support\CistaDatabaze;
-use Tests\Support\Firmy;
+use Tests\Support\CleanDatabase;
+use Tests\Support\Companies;
 use Tests\Support\Rooms;
 
 /*
@@ -22,7 +22,7 @@ use Tests\Support\Rooms;
  * (místnost, zpráva, subjekt, zákazník) zákazníka nástroje nezmění.
  */
 
-uses(CistaDatabaze::class);
+uses(CleanDatabase::class);
 
 /**
  * Argumenty každého nástroje v1 (cesty vlastností schématu); nový nástroj nebo argument se tu
@@ -94,7 +94,7 @@ it('kód nástrojů čte z argumentů modelu jen připnuté argumenty', function
 });
 
 it('argumenty navíc (jiná místnost, zpráva, zákazník) zákazníka nástroje nezmění: je z místnosti tahu', function () {
-    $a = Firmy::vytvor('Hájek instalatérství');
+    $a = Companies::create('Hájek instalatérství');
     $ours = Rooms::sms($a, '+420777123456', 'Dobrý den.');
     $other = Rooms::sms($a, '+420602111222', 'Dobrý den.');
     $anonymous = Rooms::sms($a, null, 'Dobrý den.');

@@ -16,9 +16,9 @@ use App\Domain\Steps\StepKind;
 use App\Support\Tenancy\CompanyContext;
 use App\Support\Tenancy\Connections;
 use Illuminate\Support\Facades\DB;
-use Tests\Support\CistaDatabaze;
+use Tests\Support\CleanDatabase;
+use Tests\Support\Companies;
 use Tests\Support\CompanyActions;
-use Tests\Support\Firmy;
 use Tests\Support\Outbound;
 use Tests\Support\Outbound\ReminderTemplate;
 use Tests\Support\Proposals;
@@ -30,7 +30,7 @@ use Tests\Support\Proposals;
  * události, proto bez obalující transakce.
  */
 
-uses(CistaDatabaze::class);
+uses(CleanDatabase::class);
 
 beforeEach(fn () => Outbound::registerTestModules());
 afterEach(fn () => Outbound::resetClock());
@@ -41,7 +41,7 @@ function settleWithdrawals(): void
 }
 
 it('dispečer spadne hned po stažení: otázku „Poslat i tak?“ založí konzument události stažení', function () {
-    $a = Firmy::vytvor('Hájek podlahy');
+    $a = Companies::create('Hájek podlahy');
     Outbound::at('2026-11-03 10:00');
     $message = Outbound::initiated($a, 'email');
 
@@ -61,7 +61,7 @@ it('dispečer spadne hned po stažení: otázku „Poslat i tak?“ založí kon
 
 it('e-mail po 24 h, „Poslat i tak?“, souhlas a pak strop: druhé stažení téže zprávy má vlastní krok a firmu neodloží', function () {
     // Hodiny testu daleko od skutečného data: den otázky musí být den převzetí, ne den, kdy událost zapsala databáze.
-    $a = Firmy::vytvor('Hájek podlahy');
+    $a = Companies::create('Hájek podlahy');
     Outbound::at('2030-11-05 10:00');
     $customer = Outbound::customer($a, 'email');
     $old = Outbound::queued($a, Outbound::send($a, $customer['room'], new ReminderTemplate, InitiatedBy::Assistant));
@@ -90,7 +90,7 @@ it('e-mail po 24 h, „Poslat i tak?“, souhlas a pak strop: druhé stažení t
 });
 
 it('konzumenti čtou stav, pokus a důvod z události: krok i otázka po zaostalém zpracování mají původní stažení', function () {
-    $a = Firmy::vytvor('Hájek podlahy');
+    $a = Companies::create('Hájek podlahy');
     Outbound::at('2026-11-03 10:00');
     $message = Outbound::initiated($a, 'email');
     Outbound::at('2026-11-04 10:05');

@@ -16,7 +16,8 @@ use App\Domain\Events\StoredEvent;
 /**
  * Jediné místo, kde z události vzniká důvod k zamyšlení (ADR 0044): událost, kterou její typ označí
  * jako podnět ({@see Cueing}), založí podnět a pošle myslící tah nad subjektem. Každá událost budí
- * hned. Kolik podnětů vezme jeden tah a co s nimi, řeší tah, ne tohle místo.
+ * hned, jen stráže ({@see Guards\CueGuards}) ho nad stropem pošlou později. Kolik podnětů vezme jeden
+ * tah, řeší tah ({@see Actions\TakeCues}), ne tohle místo; job navíc tah nezaloží.
  *
  * Job jde do fronty v transakci konzumenta, stejně jako u místnosti (fronta `database` je na
  * stejném spojení): podnět, kurzor i job se zapíšou spolu, nebo vůbec. Opakování téže události
@@ -50,13 +51,13 @@ final readonly class CueTrigger implements Consumer
         $result = $this->actions->run(Actor::system($event->companyId), new RecordCue(
             $subject->type,
             $subject->id,
-            AssistantCue::KIND_EVENT,
+            CueKind::Event,
             $event->id,
             $event->occurredAt->toIso8601ZuluString('microsecond'),
             (string) $event->localDate,
         ));
 
-        if ($result->data['created'] === true) {
+        if ($result->data['wake'] === true) {
             dispatch(new RunAssistantTurn($event->companyId, $subject->type, $subject->id, AssistantMode::Watcher));
         }
     }

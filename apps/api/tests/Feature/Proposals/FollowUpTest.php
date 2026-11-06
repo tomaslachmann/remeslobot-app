@@ -5,7 +5,7 @@ use App\Domain\Proposals\Proposals as DomainProposals;
 use App\Domain\Proposals\ProposalStatus;
 use Illuminate\Support\Facades\Exceptions;
 use Illuminate\Support\Str;
-use Tests\Support\Firmy;
+use Tests\Support\Companies;
 use Tests\Support\People;
 use Tests\Support\Proposals;
 use Tests\Support\Proposals\Nudge;
@@ -13,7 +13,7 @@ use Tests\Support\Proposals\Nudge;
 beforeEach(fn () => Proposals::registerTestModules());
 
 it('když na otázku nikdo neodpoví, připomene se po 2 hodinách jednou', function () {
-    [$a] = Firmy::dve();
+    [$a] = Companies::two();
     $question = Proposals::question($a, Proposals::room($a));
 
     $this->travel(119)->minutes();
@@ -36,7 +36,7 @@ it('když na otázku nikdo neodpoví, připomene se po 2 hodinách jednou', func
 });
 
 it('zodpovězená otázka se nepřipomíná', function () {
-    [$a] = Firmy::dve();
+    [$a] = Companies::two();
     $question = Proposals::question($a, Proposals::room($a));
     Proposals::answer($a, Proposals::tradesman($a), $question, ['option' => 'zítra']);
 
@@ -48,7 +48,7 @@ it('zodpovězená otázka se nepřipomíná', function () {
 });
 
 it('když schválení leží 24 h, vznikne nabídka ho zrušit; samo se neprovede ani po týdnu', function () {
-    [$a] = Firmy::dve();
+    [$a] = Companies::two();
     $approval = Proposals::approval($a, Proposals::room($a));
 
     $this->travel(23)->hours();
@@ -74,7 +74,7 @@ it('když schválení leží 24 h, vznikne nabídka ho zrušit; samo se neproved
 });
 
 it('po nabídce zrušení jde schválení dál schválit, nebo zrušení potvrdit', function () {
-    [$a] = Firmy::dve();
+    [$a] = Companies::two();
     $room = Proposals::room($a);
     $user = Proposals::tradesman($a);
     $approve = Proposals::approval($a, $room);
@@ -92,7 +92,7 @@ it('po nabídce zrušení jde schválení dál schválit, nebo zrušení potvrdi
 });
 
 it('oznámení žádný navazující krok nemá', function () {
-    [$a] = Firmy::dve();
+    [$a] = Companies::two();
     $notice = Proposals::id(Proposals::raise($a, 'notice', ['text' => 'Novák zaplatil zálohu.'], Proposals::room($a)));
 
     $this->travel(30)->days();
@@ -102,7 +102,7 @@ it('oznámení žádný navazující krok nemá', function () {
 });
 
 it('navazující krok proběhne v každé firmě zvlášť', function () {
-    [$a, $b] = Firmy::dve();
+    [$a, $b] = Companies::two();
     $questionA = Proposals::question($a, Proposals::room($a));
     $questionB = Proposals::question($b, Proposals::room($b));
 
@@ -118,7 +118,7 @@ it('navazující krok proběhne v každé firmě zvlášť', function () {
 it('rozbitý navazující krok se zapíše a odloží s rostoucím odkladem; nahlásí se jen první selhání', function () {
     Exceptions::fake();
     Nudge::$failures = 2;
-    [$a] = Firmy::dve();
+    [$a] = Companies::two();
     $poll = Proposals::id(Proposals::raise($a, 'poll', ['scale' => 5], Proposals::room($a)));
 
     $this->travel(30)->minutes();

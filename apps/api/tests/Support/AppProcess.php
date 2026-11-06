@@ -5,6 +5,7 @@ namespace Tests\Support;
 use App\Support\Tenancy\Connections;
 use Closure;
 use Illuminate\Support\Facades\DB;
+use InvalidArgumentException;
 use RuntimeException;
 use Symfony\Component\Process\Exception\ExceptionInterface;
 use Symfony\Component\Process\Exception\ProcessSignaledException;
@@ -84,13 +85,14 @@ final class AppProcess
     /**
      * Počká, až `$count` spojení s `application_name` = `$applicationName` (proces si ho nastaví
      * sám) čeká v databázi na zámek. Skončí chybou, když některý proces skončí dřív nebo když
-     * do 10 s nečekají všechna; chyba uvádí, kolik jich na zámku čekalo naposledy. Při chybě
+     * do $seconds nečekají všechna. Při null platí jen mez podprocesů. Chyba uvádí, kolik
+     * spojení na zámku čekalo naposledy. Při chybě
      * procesy zastaví ({@see self::waitUntil()}). Čte `pg_stat_activity` spojením vlastníka
      * (i v jeho transakci).
      *
      * @param  list<Process>  $processes
      */
-    public static function waitUntilBlocked(string $applicationName, int $count, array $processes): void
+    public static function waitUntilBlocked(string $applicationName, int $count, array $processes, ?int $seconds = 10): void
     {
         $waiting = 0;
         self::waitUntil(
@@ -103,6 +105,7 @@ final class AppProcess
             function () use ($applicationName, $count, &$waiting) {
                 return "Na zámek čeká {$waiting} z {$count} procesů {$applicationName}";
             },
+            $seconds,
         );
     }
 
@@ -122,6 +125,7 @@ final class AppProcess
      * Počká, až `$done` vrátí něco jiného než `null` nebo `false`, a vrátí to. Skončí chybou
      * `$failure`, když některý z `$processes` skončí dřív nebo když se to do `$seconds` nestane.
      * Closure jako `$failure` sestaví text až při chybě, takže může uvést poslední stav.
+     * Při null se použije mez běhu podprocesů a aspoň jeden musí být zadaný.
      *
      * Když čekání selže (i výjimkou z `$done`), zastaví před vyhozením chyby všechny `$processes`
      * ({@see self::stop()}). Výjimka by jinak držela odkaz na pole procesů, takže by je nezastavil
@@ -134,9 +138,12 @@ final class AppProcess
      * @param  string|Closure(): string  $failure
      * @return T
      */
-    public static function waitUntil(callable $done, array $processes, string|Closure $failure, int $seconds = 10): mixed
+    public static function waitUntil(callable $done, array $processes, string|Closure $failure, ?int $seconds = 10): mixed
     {
-        $deadline = microtime(true) + $seconds;
+        if ($seconds === null && $processes === []) {
+            throw new InvalidArgumentException('Čekání bez vlastní lhůty potřebuje podproces.');
+        }
+        $deadline = $seconds === null ? null : microtime(true) + $seconds;
 
         try {
             while (($result = $done()) === null || $result === false) {
@@ -144,8 +151,9 @@ final class AppProcess
                     if (! $process->isRunning()) {
                         throw new RuntimeException(self::failure($failure).': proces skončil. '.self::output($process));
                     }
+                    $process->checkTimeout();
                 }
-                if (microtime(true) > $deadline) {
+                if ($deadline !== null && microtime(true) > $deadline) {
                     throw new RuntimeException(self::failure($failure)." do {$seconds} s.");
                 }
                 usleep(10_000);

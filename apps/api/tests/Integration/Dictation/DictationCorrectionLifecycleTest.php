@@ -3,7 +3,7 @@
 use App\Domain\Ai\FakeModel;
 use App\Domain\Crystallization\Rows\RowSlot;
 use Tests\Support\BusinessRegister\CompanyDetailsApi;
-use Tests\Support\CistaDatabaze;
+use Tests\Support\CleanDatabase;
 use Tests\Support\Dictation\DictationApi;
 use Tests\Support\Dictation\DictationCorrections;
 use Tests\Support\Dictation\DictationReplies;
@@ -14,7 +14,7 @@ use Tests\Support\Dictation\DictationReplies;
  * a bez návrhu oprava zaniká. Řemeslníkova oprava se neztratí a zastaralý návrh nic nepřepíše.
  */
 
-uses(CistaDatabaze::class);
+uses(CleanDatabase::class);
 
 beforeEach(function () {
     ['token' => $this->token, 'company' => $this->company] = CompanyDetailsApi::owner($this);

@@ -39,9 +39,9 @@ final readonly class Appointments
     public static function scene(?Company $company = null, string $phone = '777123456'): self
     {
         EmptyCalendarSources::bind();
-        $company ??= Firmy::vytvor('Hájek podlahy');
-        $worker = Firmy::user();
-        Firmy::clen($company, $worker);
+        $company ??= Companies::create('Hájek podlahy');
+        $worker = Companies::user();
+        Companies::addMember($company, $worker);
         $hours = [['08:00', '16:00']];
         CompanyActions::run($company, new SetCalendarSettings([1 => $hours, 2 => $hours, 3 => $hours, 4 => $hours, 5 => $hours], self::SURVEY_MINUTES, null));
         $customer = Rooms::sms($company, $phone)->senderPersonId ?? throw new \LogicException('Zpráva nepřiřadila zákazníka.');

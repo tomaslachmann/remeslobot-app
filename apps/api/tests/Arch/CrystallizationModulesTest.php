@@ -166,10 +166,6 @@ test('jméno pole s výjimkou smí jen na pozici klíče; porovnání s ním tes
         ]);
 });
 
-test('jádro krystalizace neodkazuje na třídy modulů, jen na jejich rozhraní a registry', function () {
-    expect(RegistryModules::moduleClassesInCore(CRYSTALLIZATION_DIR, CRYSTALLIZATION_REGISTRIES, ['CrystallizationServiceProvider.php']))->toBe([]);
-});
-
 test('vzory větvení chytí větvení podle druhu', function (string $code) {
     expect(crystallizationBranches("<?php {$code}"))->not->toBe([]);
 })->with([

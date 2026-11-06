@@ -648,9 +648,18 @@ _Kód_: AssistantMode::Watcher (`watcher`)
 _Avoid_: engine pravidel, katalog pravidel
 
 **Podnět**:
-Důvod, aby se parťák nad subjektem zamyslel. Budí ho jen kód: událost, kterou její typ označí za podnět, vypršení lhůty zapsané jako událost, vlastní „podívej se znovu“ z dřívějšího tahu a čas porady. Každá událost budí hned; „podívám se za tři dny“ ji nikdy nezdrží. Čekající podněty jednoho subjektu vezme jeden myslící tah.
+Důvod, aby se parťák nad subjektem zamyslel. Budí ho jen kód: událost, kterou její typ označí za podnět, vypršení lhůty zapsané jako událost, vlastní „podívej se znovu“ z dřívějšího tahu a čas porady. Každá událost budí hned; „podívám se za tři dny“ ji nikdy nezdrží. Výjimku dělá jen stráž podnětů, třeba odklad nad stropem. Čekající podněty jednoho subjektu vezme jeden myslící tah.
 _Kód_: `assistant_cues`, Cueing
 _Avoid_: spouštěč, signál, trigger
+
+**Stráž podnětů**:
+Pojistka ceny a frekvence proti myšlení bez konce. Není to pravidlo, kdy se má parťák ozvat: to rozhoduje jeho myšlení. Podnět, který stráž nepustí, nezmizí; stráž určí, co s ním bude dál.
+_Kód_: CueGuard
+_Avoid_: pravidlo chování, filtr podnětů
+
+**Odklad nad stropem**:
+Když se parťák nad subjektem za den zamyslel tolikrát, kolik dovoluje strop, další podněty k němu počkají a vezme je jeden společný myslící tah po krátké době. Parťák tak nad stropem přemýšlí dál, jen méně často, a nic se neztratí. Zprávu zákazníkovi to nezdrží, na tu odpovídá jiný tah.
+_Kód_: CueVerdict::batch
 
 **Myslící tah**:
 Tah, ve kterém se parťák sám od sebe zamyslí nad jedním subjektem (člověk, zakázka, nebo celá firma): dostane jeho složku, to, co už k němu řekl a rozhodl, a dohody, a skončí právě jedním rozhodnutím. Co z rozhodnutí odejde ven, hlídají stejné pevné hranice jako u každého tahu.

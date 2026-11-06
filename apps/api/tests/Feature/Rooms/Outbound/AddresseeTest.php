@@ -4,7 +4,7 @@ use App\Domain\Assistant\Replies\HandoffTemplate;
 use App\Domain\Rooms\IncomingMessage;
 use App\Domain\Rooms\InitiatedBy;
 use Illuminate\Support\Str;
-use Tests\Support\Firmy;
+use Tests\Support\Companies;
 use Tests\Support\Outbound;
 use Tests\Support\Rooms;
 
@@ -17,7 +17,7 @@ beforeEach(fn () => Outbound::registerTestModules());
 afterEach(fn () => Outbound::resetClock());
 
 it('odpověď na SMS kontaktní osoby jde na její číslo, ne na číslo zákazníka místnosti', function () {
-    $a = Firmy::vytvor('Hájek podlahy');
+    $a = Companies::create('Hájek podlahy');
     Outbound::at('2026-11-03 10:00');
     $customer = Outbound::customer($a, 'sms');
     $contact = Rooms::receive($a, new IncomingMessage('sms', 'telnyx', (string) Str::uuid7(), 'Tady manželka, kdy přijedete?', senderAddress: '+420731000222', roomPersonId: $customer['person']));

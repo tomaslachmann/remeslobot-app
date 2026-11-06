@@ -15,8 +15,8 @@ use Illuminate\Support\Str;
 use Tests\Support\Assistant\LookupTool;
 use Tests\Support\Assistant\TradesmanTestMode;
 use Tests\Support\Assistant\Turns;
-use Tests\Support\CistaDatabaze;
-use Tests\Support\Firmy;
+use Tests\Support\CleanDatabase;
+use Tests\Support\Companies;
 use Tests\Support\Rooms;
 
 /*
@@ -25,7 +25,7 @@ use Tests\Support\Rooms;
  * v databázové cache.
  */
 
-uses(CistaDatabaze::class);
+uses(CleanDatabase::class);
 
 beforeEach(fn () => Turns::registerTestModules());
 
@@ -37,7 +37,7 @@ function lookupCalls(int $count): Reply
 }
 
 it('odpověď s víc voláními, než zbývá ze stropu, provede jen ty pod stropem; zbylé brána odmítne a tah skončí zálohou', function () {
-    $a = Firmy::vytvor('Hájek instalatérství');
+    $a = Companies::create('Hájek instalatérství');
     $room = (string) Rooms::hiddenCall($a, 'call-1', 'Vzkaz: ozvěte se.')->roomId;
     TradesmanTestMode::$limit = 2;
     $model = FakeModel::swap([lookupCalls(3), Reply::withText('Tohle se nezavolá.')]);
@@ -58,7 +58,7 @@ it('odpověď s víc voláními, než zbývá ze stropu, provede jen ty pod stro
 });
 
 it('v režimu bez paralelních volání brána odmítne každé další volání téže odpovědi; model dostane výsledek ke každému', function () {
-    $a = Firmy::vytvor('Hájek instalatérství');
+    $a = Companies::create('Hájek instalatérství');
     $room = (string) Rooms::sms($a, LIMITS_PHONE, 'Je volno ve čtvrtek?')->roomId;
     $model = FakeModel::swap([lookupCalls(2), Reply::withText('Předám to.')]);
 
@@ -75,7 +75,7 @@ it('v režimu bez paralelních volání brána odmítne každé další volání
 });
 
 it('vstupy nad strop tahu se nepřeskočí: tah vezme nejstarší a zbytek další tah', function () {
-    $a = Firmy::vytvor('Hájek instalatérství');
+    $a = Companies::create('Hájek instalatérství');
     $room = (string) Rooms::sms($a, LIMITS_PHONE, 'Zpráva 1')->roomId;
     foreach (range(2, 21) as $i) {
         Rooms::sms($a, LIMITS_PHONE, "Zpráva {$i}");
@@ -92,7 +92,7 @@ it('vstupy nad strop tahu se nepřeskočí: tah vezme nejstarší a zbytek dalš
 });
 
 it('kurzor nezodpovězených vstupů je pro každý režim zvlášť: novější vstup jiného režimu starší nepřeskočí', function () {
-    $a = Firmy::vytvor('Hájek instalatérství');
+    $a = Companies::create('Hájek instalatérství');
     $room = (string) Rooms::sms($a, LIMITS_PHONE, 'Kape mi baterie.')->roomId;
     $call = Rooms::receive($a, new IncomingMessage('phone', 'telnyx', (string) Str::uuid7(), 'Vzkaz z hovoru.', senderAddress: LIMITS_PHONE));
     $model = FakeModel::swap([Reply::withText('Poznamenáno.'), Reply::withText('Předám to.')]);
@@ -106,7 +106,7 @@ it('kurzor nezodpovězených vstupů je pro každý režim zvlášť: novější
 });
 
 it('zámek subjektu tahu je v databázové cache, i když výchozí cache je array: job pod cizím zámkem neběží', function () {
-    $a = Firmy::vytvor('Hájek instalatérství');
+    $a = Companies::create('Hájek instalatérství');
     $room = (string) Rooms::sms($a, LIMITS_PHONE, 'Kape mi baterie.')->roomId;
     $model = FakeModel::swap([Reply::withText('Předám to.')]);
     $lock = Cache::store('database')->lock((new SubjectLock($a->id, 'room', $room))->key(), 60);

@@ -16,10 +16,10 @@ use Illuminate\Database\QueryException;
 use Illuminate\Support\Facades\DB;
 use Random\Engine\Mt19937;
 use Random\Randomizer;
-use Tests\Support\Akce\VlozRadek;
+use Tests\Support\Actions\InsertRow;
 use Tests\Support\CheckConstraints;
+use Tests\Support\Companies;
 use Tests\Support\CompanyActions;
-use Tests\Support\Firmy;
 use Tests\Support\Subscriptions;
 use Tests\Support\Users\SignIns;
 
@@ -32,7 +32,7 @@ it('registrace založí firmě právě jedno předplatné: Parťák, cenový bod
     $this->travelTo(CarbonImmutable::parse('2026-11-09 10:00 Europe/Prague'));
     $signIn = SignIns::phone($this, SignIns::freshPhone())->assertCreated();
     $companyId = UserContext::run($signIn->json('user_id'), fn () => DB::table('memberships')->value('company_id'));
-    $company = Firmy::find($companyId);
+    $company = Companies::find($companyId);
 
     $subscriptions = CompanyContext::run($company->id, fn () => Subscription::query()->get());
     expect($subscriptions)->toHaveCount(1);
@@ -51,7 +51,7 @@ it('registrace založí firmě právě jedno předplatné: Parťák, cenový bod
 });
 
 it('cenový bod je ten z losu a událost nese jen tarif, bod a období', function () {
-    $company = Firmy::vytvor('Hájek podlahy');
+    $company = Companies::create('Hájek podlahy');
     Subscriptions::drawAlways(69_000);
 
     $result = Subscriptions::start($company);
@@ -68,7 +68,7 @@ it('cenový bod je ten z losu a událost nese jen tarif, bod a období', functio
 
 it('zkušební období končí za kalendářní měsíc v pásmu firmy, i přes změnu času a na konci měsíce', function (string $now, string $end) {
     $this->travelTo(CarbonImmutable::parse($now));
-    $company = Firmy::vytvor('Hájek podlahy');
+    $company = Companies::create('Hájek podlahy');
 
     Subscriptions::start($company);
 
@@ -79,7 +79,7 @@ it('zkušební období končí za kalendářní měsíc v pásmu firmy, i přes 
 ]);
 
 it('druhé předplatné téže firmy odmítne a první zůstane', function () {
-    $company = Firmy::vytvor('Hájek podlahy');
+    $company = Companies::create('Hájek podlahy');
     $first = Subscriptions::start($company);
 
     $second = Subscriptions::start($company, period: YearlyBilling::NAME);
@@ -91,7 +91,7 @@ it('druhé předplatné téže firmy odmítne a první zůstane', function () {
 });
 
 it('neznámý tarif nebo období odmítne a nic nezaloží', function (string $plan, string $period, string $code) {
-    $company = Firmy::vytvor('Hájek podlahy');
+    $company = Companies::create('Hájek podlahy');
 
     $result = Subscriptions::start($company, $plan, $period);
 
@@ -104,9 +104,9 @@ it('neznámý tarif nebo období odmítne a nic nezaloží', function (string $p
 ]);
 
 it('vlastník zvolí roční platbu: verze a událost, stejná volba podruhé nic nezmění', function () {
-    $company = Firmy::vytvor('Hájek podlahy');
-    $owner = Firmy::user();
-    Firmy::clen($company, $owner);
+    $company = Companies::create('Hájek podlahy');
+    $owner = Companies::user();
+    Companies::addMember($company, $owner);
     $id = Subscriptions::start($company)->data['subscription_id'];
 
     $chosen = Subscriptions::choose($company, $owner, $id, YearlyBilling::NAME, 1);
@@ -124,9 +124,9 @@ it('vlastník zvolí roční platbu: verze a událost, stejná volba podruhé ni
 });
 
 it('období platby nezmění člen bez role vlastníka, zastaralá verze ani neznámé období', function (string $role, string $period, int $version, Outcome $outcome) {
-    $company = Firmy::vytvor('Hájek podlahy');
-    $user = Firmy::user();
-    Firmy::clen($company, $user, $role);
+    $company = Companies::create('Hájek podlahy');
+    $user = Companies::user();
+    Companies::addMember($company, $user, $role);
     $id = Subscriptions::start($company)->data['subscription_id'];
 
     $result = Subscriptions::choose($company, $user, $id, $period, $version);
@@ -146,7 +146,7 @@ it('stav firmy v databázi odpovídá výčtu v kódu a nová firma ho má i př
 });
 
 it('vyvážený los: devět firem dostane tři cenové body po třech', function () {
-    $companies = array_map(fn (int $i) => Firmy::vytvor("Firma {$i}"), range(1, 9));
+    $companies = array_map(fn (int $i) => Companies::create("Firma {$i}"), range(1, 9));
 
     foreach ($companies as $company) {
         Subscriptions::start($company);
@@ -159,11 +159,11 @@ it('vyvážený los: devět firem dostane tři cenové body po třech', function
 
 it('vyvážený los dá nové firmě nejméně obsazený bod', function () {
     Subscriptions::drawAlways(39_000);
-    Subscriptions::start(Firmy::vytvor('Firma 1'));
+    Subscriptions::start(Companies::create('Firma 1'));
     Subscriptions::drawAlways(69_000);
-    Subscriptions::start(Firmy::vytvor('Firma 2'));
+    Subscriptions::start(Companies::create('Firma 2'));
     app()->forgetInstance(PricePointDraw::class);
-    $company = Firmy::vytvor('Hájek podlahy');
+    $company = Companies::create('Hájek podlahy');
 
     Subscriptions::start($company);
 
@@ -182,16 +182,16 @@ it('mezi stejně obsazenými body rozhodne náhoda, ne pořadí bodů', function
 });
 
 it('databáze drží nejvýš jedno předplatné na firmu', function () {
-    $company = Firmy::vytvor('Hájek podlahy');
-    CompanyActions::run($company, new VlozRadek('subscriptions', Subscriptions::row($company->id)));
+    $company = Companies::create('Hájek podlahy');
+    CompanyActions::run($company, new InsertRow('subscriptions', Subscriptions::row($company->id)));
 
-    expect(fn () => CompanyActions::run($company, new VlozRadek('subscriptions', Subscriptions::row($company->id))))->toThrow(QueryException::class);
+    expect(fn () => CompanyActions::run($company, new InsertRow('subscriptions', Subscriptions::row($company->id))))->toThrow(QueryException::class);
 });
 
 it('databáze odmítne záporné minuty a strop, nulovou cenu, jinou měnu a jméno modulu mimo tvar', function (array $override) {
-    $company = Firmy::vytvor('Hájek podlahy');
+    $company = Companies::create('Hájek podlahy');
 
-    expect(fn () => CompanyActions::run($company, new VlozRadek('subscriptions', Subscriptions::row($company->id, $override))))->toThrow(QueryException::class);
+    expect(fn () => CompanyActions::run($company, new InsertRow('subscriptions', Subscriptions::row($company->id, $override))))->toThrow(QueryException::class);
 })->with([
     'záporné minuty v ceně' => [['minutes_included' => -1]],
     'záporné minuty měsíce' => [['minutes_used_month' => -1]],

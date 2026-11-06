@@ -19,7 +19,7 @@ trait RefreshDatabaseAsOwner
      */
     protected function migrateFreshUsing(): array
     {
-        PojistkaTestovaciDatabaze::over();
+        TestDatabaseGuard::verify();
 
         return [...$this->laravelMigrateFreshUsing(), '--database' => Connections::OWNER];
     }

@@ -3,9 +3,7 @@
 namespace App\Domain\Evals\Kinds\Turn\Outcome;
 
 use App\Domain\Evals\Cases\Shape;
-use App\Domain\Evals\Kinds\Turn\World\TurnWorld;
 use App\Support\Registry\NamedRegistry;
-use Closure;
 use InvalidArgumentException;
 use Throwable;
 
@@ -20,7 +18,7 @@ final class OutcomeChecks extends NamedRegistry
      * Kontroly z `outcome` případu v pořadí registrace modulů. Prázdný `outcome` by neověřil
      * nic, proto aspoň jedna.
      *
-     * @return list<Closure(TurnWorld): list<string>>
+     * @return list<PreparedOutcome>
      */
     public function prepare(mixed $config): array
     {

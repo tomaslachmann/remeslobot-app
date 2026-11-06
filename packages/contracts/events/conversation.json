@@ -1,6 +1,7 @@
 {
   "$schema": "https://json-schema.org/draft/2020-12/schema",
   "$id": "https://kontrakt.remeslobot/events/conversation.json",
+  "$comment": "TODO(#507): doména kontraktu kontrakt.remeslobot se přejmenuje s packages/contracts (platí pro $id i odkazy $ref níž).",
   "title": "ConversationStreamMessage",
   "description": "Zprávy streamu do aplikace řemeslníka v jeho rozhovoru s parťákem (#219): API je předá gateway, gateway je pošle otevřeným spojením aplikací uživatele. Stream nic nezaručuje; co aplikace nestihla, dočte z rozhovoru po kurzoru seq. Zákazníkovi nejde nikdy.",
   "oneOf": [

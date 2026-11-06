@@ -67,6 +67,7 @@ it('adresa gateway bez tajemství je chyba konfigurace, ne tichý stream bez př
 
 it('každá zpráva streamu odpovídá slovníku events/conversation.json', function (array $message) {
     $validator = new Validator;
+    // TODO(#507): doména kontraktu `kontrakt.remeslobot` se přejmenuje s `packages/contracts`.
     $validator->resolver()?->registerRaw(Contracts::read('events/model.json'), 'https://kontrakt.remeslobot/events/model.json');
     $result = $validator->validate(json_decode(json_encode($message, JSON_THROW_ON_ERROR)), Contracts::read('events/conversation.json'));
 
@@ -80,6 +81,7 @@ it('každá zpráva streamu odpovídá slovníku events/conversation.json', func
 
 it('slovník streamu pustí do aplikace z tahu jen text_delta, done a error', function () {
     $validator = new Validator;
+    // TODO(#507): doména kontraktu `kontrakt.remeslobot` se přejmenuje s `packages/contracts`.
     $validator->resolver()?->registerRaw(Contracts::read('events/model.json'), 'https://kontrakt.remeslobot/events/model.json');
     $toolCall = ['type' => 'turn_event', 'turn_id' => 'tah-1', 'event' => ['type' => 'tool_call_start', 'tool_call_id' => 'call_1', 'index' => 0, 'name' => 'free_time']];
 

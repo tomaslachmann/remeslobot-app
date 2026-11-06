@@ -10,8 +10,8 @@ use App\Domain\Rules\Kinds\Tone\ToneKind;
 use App\Domain\Rules\RuleSource;
 use Illuminate\Support\Str;
 use Tests\Support\Assistant\Turns;
-use Tests\Support\CistaDatabaze;
-use Tests\Support\Firmy;
+use Tests\Support\CleanDatabase;
+use Tests\Support\Companies;
 use Tests\Support\Rooms;
 use Tests\Support\Rules;
 
@@ -22,7 +22,7 @@ use Tests\Support\Rules;
  * 4. 11. 2026: „Firma i člověk“). Verze agenta na tónu firmy nezávisí (vzor persony z #404).
  */
 
-uses(CistaDatabaze::class);
+uses(CleanDatabase::class);
 
 beforeEach(fn () => Turns::registerTestModules());
 
@@ -55,7 +55,7 @@ function toneTurn(Company $company, string $phone = '+420777123456'): array
 }
 
 it('bez dohody je ve vrstvě 4 výchozí vykání jako pokyn se zdrojem, ve vrstvě 3 ani 5 tón není', function () {
-    $company = Firmy::vytvor('Hájek instalatérství');
+    $company = Companies::create('Hájek instalatérství');
     [$prompt] = toneTurn($company);
 
     expect(companyToneLine($prompt))->toContain(RuleSource::Default->label())->toContain(ToneKind::FALLBACK)
@@ -67,7 +67,7 @@ it('bez dohody je ve vrstvě 4 výchozí vykání jako pokyn se zdrojem, ve vrst
 });
 
 it('dohoda firmy o tónu je ve vrstvě 4 citovaná se zdrojem a výchozí vykání nahradí', function () {
-    $company = Firmy::vytvor('Hájek instalatérství');
+    $company = Companies::create('Hájek instalatérství');
     Rules::agree($company, ToneKind::NAME, 'company', null, 'Zákazníkům tykám.');
 
     [$prompt] = toneTurn($company);
@@ -79,7 +79,7 @@ it('dohoda firmy o tónu je ve vrstvě 4 citovaná se zdrojem a výchozí vykán
 });
 
 it('dohoda pro člověka místnosti je ve vrstvě 5 jako pokyn před daty místnosti a přebije tón firmy', function () {
-    $company = Firmy::vytvor('Hájek instalatérství');
+    $company = Companies::create('Hájek instalatérství');
     Rules::agree($company, ToneKind::NAME, 'company', null, 'Zákazníkům tykám.');
     [, $novak] = toneTurn($company);
     Rules::agree($company, ToneKind::NAME, 'person', $novak, 'Panu Novákovi vykám, je to starší pán.');
@@ -93,7 +93,7 @@ it('dohoda pro člověka místnosti je ve vrstvě 5 jako pokyn před daty místn
 });
 
 it('s dohodou firmy „tykám“ a dohodou pro Nováka dostane ostatní zákazník tón firmy a Novákova dohoda neprosákne (tabulka #259, řádek 4)', function () {
-    $company = Firmy::vytvor('Hájek instalatérství');
+    $company = Companies::create('Hájek instalatérství');
     Rules::agree($company, ToneKind::NAME, 'company', null, 'Zákazníkům tykám.');
     [, $novak] = toneTurn($company, '+420777123456');
     Rules::agree($company, ToneKind::NAME, 'person', $novak, 'Novákovi vykám.');
@@ -106,7 +106,7 @@ it('s dohodou firmy „tykám“ a dohodou pro Nováka dostane ostatní zákazn�
 });
 
 it('tón jiné firmy do kontextu neprosákne', function () {
-    [$a, $b] = Firmy::dve();
+    [$a, $b] = Companies::two();
     Rules::agree($b, ToneKind::NAME, 'company', null, 'Zákazníkům tykám.');
 
     [$prompt] = toneTurn($a);
@@ -116,7 +116,7 @@ it('tón jiné firmy do kontextu neprosákne', function () {
 });
 
 it('verze agenta a vrstvy 1–3 se s tónem firmy nemění, vrstva 4 ano', function () {
-    $company = Firmy::vytvor('Hájek instalatérství');
+    $company = Companies::create('Hájek instalatérství');
     [$formal] = toneTurn($company);
     Rules::agree($company, ToneKind::NAME, 'company', null, 'Zákazníkům tykám.');
     [$informal] = toneTurn($company);

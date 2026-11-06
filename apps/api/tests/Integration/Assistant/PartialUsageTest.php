@@ -3,18 +3,18 @@
 use App\Domain\Assistant\TurnFailed;
 use Illuminate\Support\Facades\Http;
 use Tests\Support\Assistant\Turns;
-use Tests\Support\CistaDatabaze;
-use Tests\Support\Firmy;
+use Tests\Support\CleanDatabase;
+use Tests\Support\Companies;
 use Tests\Support\ModelCallRecords;
 use Tests\Support\Rooms;
 
-uses(CistaDatabaze::class);
+uses(CleanDatabase::class);
 
 beforeEach(fn () => Turns::registerTestModules());
 afterEach(fn () => Turns::repairInserts());
 
 it('při opakování tahu započítá částečnou útratu selhání i cenu úspěšné odpovědi', function () {
-    $company = Firmy::vytvor('Hájek instalatérství');
+    $company = Companies::create('Hájek instalatérství');
     $room = (string) Rooms::sms($company, '+420777123456', 'Kape mi baterie.')->roomId;
     config(['ai.driver' => 'anthropic', 'ai.model' => 'claude-haiku-5-5', 'ai.anthropic.api_key' => 'test-key', 'ai.anthropic.max_retries' => 0]);
     $partial = [

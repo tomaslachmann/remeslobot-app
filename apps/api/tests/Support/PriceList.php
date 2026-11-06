@@ -39,8 +39,8 @@ final class PriceList
     public static function member(Company $company): string
     {
         if (! isset(self::$members[$company->id])) {
-            $user = Firmy::user();
-            Firmy::clen($company, $user, 'member');
+            $user = Companies::user();
+            Companies::addMember($company, $user, 'member');
             self::$members[$company->id] = $user->id;
         }
 

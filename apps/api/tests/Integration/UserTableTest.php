@@ -10,19 +10,19 @@ use App\Support\Tenancy\UserTable;
 use Illuminate\Database\QueryException;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Str;
-use Tests\Support\Akce\UserInsert;
-use Tests\Support\CistaDatabaze;
-use Tests\Support\Firmy;
+use Tests\Support\Actions\UserInsert;
+use Tests\Support\CleanDatabase;
+use Tests\Support\Companies;
 
-uses(CistaDatabaze::class);
+uses(CleanDatabase::class);
 
 it('stejné uživatelské politiky chrání i budoucí tabulku zařízení', function () {
     $owner = DB::connection(Connections::OWNER);
     $owner->statement('create table test_user_devices (id uuid primary key, user_id uuid not null)');
     try {
         UserTable::enableRls('test_user_devices', connection: Connections::OWNER);
-        $first = Firmy::user();
-        $other = Firmy::user();
+        $first = Companies::user();
+        $other = Companies::user();
         $device = (string) Str::uuid7();
         UserContext::run($first->id, fn () => app(Actions::class)->run(Actor::user($first->id), new UserInsert('test_user_devices', [
             'id' => $device, 'user_id' => $first->id,
@@ -40,8 +40,8 @@ it('stejné uživatelské politiky chrání i budoucí tabulku zařízení', fun
 });
 
 it('ověřené identity nachází pouze úzké funkce, neověřené nenahrazují účet', function () {
-    $first = Firmy::user();
-    $second = Firmy::user();
+    $first = Companies::user();
+    $second = Companies::user();
     $owner = DB::connection(Connections::OWNER);
     foreach (['phone' => '+420600111222', 'apple' => 'apple-subject', 'google' => 'google-subject'] as $kind => $value) {
         $owner->table('user_identities')->insert([
@@ -66,7 +66,7 @@ it('ověřené identity nachází pouze úzké funkce, neověřené nenahrazují
 });
 
 it('ani vlastník nemůže bez ověřovacího toku změnit svou přihlašovací identitu', function () {
-    $user = Firmy::user();
+    $user = Companies::user();
     $identityId = (string) Str::uuid7();
     DB::connection(Connections::OWNER)->table('user_identities')->insert([
         'id' => $identityId, 'user_id' => $user->id, 'kind' => 'apple',

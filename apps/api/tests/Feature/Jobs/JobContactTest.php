@@ -7,8 +7,8 @@ use App\Domain\Jobs\JobSources;
 use Illuminate\Database\Eloquent\ModelNotFoundException;
 use Illuminate\Database\QueryException;
 use Illuminate\Support\Str;
-use Tests\Support\Akce\VlozRadek;
-use Tests\Support\Firmy;
+use Tests\Support\Actions\InsertRow;
+use Tests\Support\Companies;
 use Tests\Support\Jobs;
 use Tests\Support\People;
 
@@ -18,7 +18,7 @@ use Tests\Support\People;
  */
 
 it('připojí kontaktní osobu s poznámkou a zapíše událost bez osobních údajů', function () {
-    [$a] = Firmy::dve();
+    [$a] = Companies::two();
     $jobId = Jobs::create($a, People::create($a, 'Jan Novák', '777123456'));
     $contact = People::create($a, 'Jana Nováková', '602111222', roles: []);
 
@@ -39,7 +39,7 @@ it('připojí kontaktní osobu s poznámkou a zapíše událost bez osobních ú
 });
 
 it('zákazníka nepřipojí jako kontaktní osobu vlastní zakázky', function () {
-    [$a] = Firmy::dve();
+    [$a] = Companies::two();
     $customer = People::create($a, 'Jan Novák', '777123456');
     $jobId = Jobs::create($a, $customer);
 
@@ -52,7 +52,7 @@ it('zákazníka nepřipojí jako kontaktní osobu vlastní zakázky', function (
 });
 
 it('tutéž osobu nepřipojí dvakrát a verzi neposune', function () {
-    [$a] = Firmy::dve();
+    [$a] = Companies::two();
     $jobId = Jobs::create($a, People::create($a, 'Jan Novák', '777123456'));
     $contact = People::create($a, 'Jana Nováková', '602111222', roles: []);
 
@@ -68,7 +68,7 @@ it('tutéž osobu nepřipojí dvakrát a verzi neposune', function () {
 });
 
 it('odebere kontaktní osobu a událost zapíše; podruhé už nic nezmění', function () {
-    [$a] = Firmy::dve();
+    [$a] = Companies::two();
     $jobId = Jobs::create($a, People::create($a, 'Jan Novák', '777123456'));
     $contact = People::create($a, 'Jana Nováková', '602111222', roles: []);
     Jobs::run($a, new AddJobContact($jobId, $contact));
@@ -85,14 +85,14 @@ it('odebere kontaktní osobu a událost zapíše; podruhé už nic nezmění', f
 });
 
 it('odebrání s ID, které není UUID, je 404, ne chyba databáze', function () {
-    [$a] = Firmy::dve();
+    [$a] = Companies::two();
     $jobId = Jobs::create($a, People::create($a, 'Jan Novák', '777123456'));
 
     expect(fn () => Jobs::run($a, new RemoveJobContact($jobId, 'neni-uuid')))->toThrow(ModelNotFoundException::class);
 });
 
 it('osobu z jiné firmy nepřipojí: její ID u této firmy neexistuje (404)', function () {
-    [$a, $b] = Firmy::dve();
+    [$a, $b] = Companies::two();
     $jobId = Jobs::create($a, People::create($a, 'Jan Novák', '777123456'));
     $contactB = People::create($b, 'Jana Nováková', '602111222', roles: []);
 
@@ -101,11 +101,11 @@ it('osobu z jiné firmy nepřipojí: její ID u této firmy neexistuje (404)', f
 });
 
 it('složený cizí klíč odmítne kontakt s odkazem na osobu jiné firmy', function () {
-    [$a, $b] = Firmy::dve();
+    [$a, $b] = Companies::two();
     $jobId = Jobs::create($a, People::create($a, 'Jan Novák', '777123456'));
     $personB = People::create($b, 'Jana Nováková', '602111222', roles: []);
 
-    expect(fn () => Jobs::run($a, new VlozRadek('job_contacts', [
+    expect(fn () => Jobs::run($a, new InsertRow('job_contacts', [
         'id' => (string) Str::uuid7(),
         'company_id' => $a->id,
         'job_id' => $jobId,
@@ -114,10 +114,10 @@ it('složený cizí klíč odmítne kontakt s odkazem na osobu jiné firmy', fun
 });
 
 it('složený cizí klíč odmítne zakázku s odkazem na zákazníka jiné firmy', function () {
-    [$a, $b] = Firmy::dve();
+    [$a, $b] = Companies::two();
     $personB = People::create($b, 'Jana Nováková', '602111222', roles: []);
 
-    expect(fn () => Jobs::run($a, new VlozRadek('jobs', [
+    expect(fn () => Jobs::run($a, new InsertRow('jobs', [
         'id' => (string) Str::uuid7(),
         'company_id' => $a->id,
         'customer_person_id' => $personB,

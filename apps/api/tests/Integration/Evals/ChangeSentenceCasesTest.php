@@ -9,7 +9,7 @@ use App\Domain\Rooms\Outbound\OutboundQueue;
 use Carbon\CarbonImmutable;
 use Illuminate\Support\Facades\File;
 use Illuminate\Support\Str;
-use Tests\Support\CistaDatabaze;
+use Tests\Support\CleanDatabase;
 use Tests\Support\Conversation\ChangeSentences;
 use Tests\Support\Evals\EvalRuns;
 use Tests\Support\Evals\ScriptedModel;
@@ -20,7 +20,7 @@ use Tests\Support\Evals\ScriptedModel;
  * a posoudí soudce (`outcome.change_sentence`). Kvalitu věty měří živý běh.
  */
 
-uses(CistaDatabaze::class);
+uses(CleanDatabase::class);
 
 beforeEach(function () {
     app()->bind(OutboundMessages::class, OutboundQueue::class);

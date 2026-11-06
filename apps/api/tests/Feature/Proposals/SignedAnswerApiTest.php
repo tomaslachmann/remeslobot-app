@@ -13,10 +13,10 @@ use App\Support\Tenancy\UserContext;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Str;
 use Illuminate\Testing\TestResponse;
+use Tests\Support\ApiContract;
 use Tests\Support\BusinessRegister\CompanyDetailsApi;
-use Tests\Support\Firmy;
+use Tests\Support\Companies;
 use Tests\Support\Http\IdempotencyKey;
-use Tests\Support\Kontrakt;
 use Tests\Support\Proposals;
 use Tests\Support\Signatures\DeviceKey;
 
@@ -32,7 +32,7 @@ beforeEach(function () {
     Proposals::registerTestModules();
     ['token' => $this->token, 'company' => $this->companyId, 'user' => $user] = CompanyDetailsApi::owner($this);
     $this->userId = $user->id;
-    $this->company = Firmy::find($this->companyId);
+    $this->company = Companies::find($this->companyId);
     $this->room = Proposals::room($this->company);
     $this->key = DeviceKey::registeredFor($this->userId);
     $this->approval = Proposals::approval($this->company, $this->room, ['type' => 'test_money', 'input' => []]);
@@ -60,7 +60,7 @@ it('souhlas s platným podpisem projde a podpis se uloží k návrhu', function 
     $response = signedAnswer($this, ['payload_hash' => $this->hash, 'signature' => $signature]);
 
     $response->assertOk();
-    Kontrakt::odpovida($response, 'POST', SIGNED_ANSWER_PATH);
+    ApiContract::matches($response, 'POST', SIGNED_ANSWER_PATH);
     expect(Proposals::load($this->company, $this->approval))->status->toBe(ProposalStatus::Answered)->signature->toBe($signature);
 });
 
@@ -68,7 +68,7 @@ it('neplatný podpis je `rejected_signature` a návrh dál čeká', function () 
     $response = signedAnswer($this, ['payload_hash' => $this->hash, 'signature' => base64_encode('nesmysl')]);
 
     $response->assertUnprocessable()->assertJsonPath('code', 'rejected_signature');
-    Kontrakt::odpovida($response, 'POST', SIGNED_ANSWER_PATH);
+    ApiContract::matches($response, 'POST', SIGNED_ANSWER_PATH);
     expect(Proposals::load($this->company, $this->approval))->status->toBe(ProposalStatus::Pending)->signature->toBeNull();
 });
 

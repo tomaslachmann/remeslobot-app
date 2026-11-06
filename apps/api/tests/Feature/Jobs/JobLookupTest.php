@@ -4,7 +4,7 @@ use App\Domain\Jobs\Actions\AdvanceJobStatus;
 use App\Domain\Jobs\JobLookup;
 use App\Domain\Jobs\JobStatus;
 use App\Support\Tenancy\CompanyContext;
-use Tests\Support\Firmy;
+use Tests\Support\Companies;
 use Tests\Support\Jobs;
 use Tests\Support\People;
 
@@ -14,7 +14,7 @@ use Tests\Support\People;
  */
 
 it('vrátí jen otevřené zakázky člověka', function () {
-    [$a] = Firmy::dve();
+    [$a] = Companies::two();
     $person = People::create($a, 'Jan Novák', '777123456');
     $other = People::create($a, 'Petr Svoboda', '602111222');
 
@@ -30,7 +30,7 @@ it('vrátí jen otevřené zakázky člověka', function () {
 });
 
 it('řadí od nejstarší podle založení, ne podle ID', function () {
-    [$a] = Firmy::dve();
+    [$a] = Companies::two();
     $person = People::create($a, 'Jan Novák', '777123456');
 
     // ID (UUIDv7) roste se skutečným časem, `created_at` s časem aplikace: novější ID
@@ -46,7 +46,7 @@ it('řadí od nejstarší podle založení, ne podle ID', function () {
 });
 
 it('neplatné ID člověka nic nevydá', function () {
-    [$a] = Firmy::dve();
+    [$a] = Companies::two();
 
     expect(CompanyContext::run($a->id, fn () => app(JobLookup::class)->forPerson('neni-uuid')))->toBe([]);
 });

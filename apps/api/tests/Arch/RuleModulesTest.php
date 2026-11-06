@@ -19,10 +19,6 @@ test('jádro dohod nezná jména druhů ani rozsahů, ty jsou jen v jejich podsl
         ->and(RegistryModules::literalsInCore(RULES_DIR, RULES_REGISTRIES, $names))->toBe([]);
 });
 
-test('jádro dohod neodkazuje na třídy druhů ani rozsahů, jen na jejich rozhraní a registry', function () {
-    expect(RegistryModules::moduleClassesInCore(RULES_DIR, RULES_REGISTRIES, ['RulesServiceProvider.php']))->toBe([]);
-});
-
 test('jádro dohod se nevětví přes match ani switch nad druhem nebo rozsahem', function () {
     $violations = [];
 

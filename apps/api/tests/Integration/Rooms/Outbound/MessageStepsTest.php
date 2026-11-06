@@ -11,9 +11,9 @@ use App\Domain\Steps\StepKind;
 use App\Support\Tenancy\CompanyContext;
 use App\Support\Tenancy\Connections;
 use Illuminate\Support\Facades\DB;
-use Tests\Support\CistaDatabaze;
+use Tests\Support\CleanDatabase;
+use Tests\Support\Companies;
 use Tests\Support\CompanyActions;
-use Tests\Support\Firmy;
 use Tests\Support\Outbound;
 use Tests\Support\Outbound\PaidRecheck;
 use Tests\Support\Outbound\ReminderTemplate;
@@ -27,7 +27,7 @@ use Tests\Support\Rooms;
  * commitnuté události, proto bez obalující transakce.
  */
 
-uses(CistaDatabaze::class);
+uses(CleanDatabase::class);
 
 beforeEach(fn () => Outbound::registerTestModules());
 afterEach(fn () => Outbound::resetClock());
@@ -38,7 +38,7 @@ function recordMessageSteps(): void
 }
 
 it('zpráva držená tichými hodinami, zákazník mezitím napsal: v deníku zůstane „zahodil“ s důvodem, i když dispečer po stažení spadl', function () {
-    $a = Firmy::vytvor('Hájek podlahy');
+    $a = Companies::create('Hájek podlahy');
     Outbound::at('2026-11-03 20:00');
     $customer = Outbound::customer($a, 'sms');
     $message = Outbound::queued($a, Outbound::send($a, $customer['room'], new ReminderTemplate, InitiatedBy::Assistant));
@@ -64,7 +64,7 @@ it('zpráva držená tichými hodinami, zákazník mezitím napsal: v deníku z�
 });
 
 it('přeověření z jiného modulu zprávu zastaví: v deníku je jeho důvod', function () {
-    $a = Firmy::vytvor('Hájek podlahy');
+    $a = Companies::create('Hájek podlahy');
     Outbound::at('2026-11-03 20:00');
     $message = Outbound::initiated($a);
     PaidRecheck::$paid = [$message->id];
@@ -76,7 +76,7 @@ it('přeověření z jiného modulu zprávu zastaví: v deníku je jeho důvod',
 });
 
 it('dohledání ukáže, že zpráva odešla: v deníku je „udělal“ jednou', function () {
-    $a = Firmy::vytvor('Hájek podlahy');
+    $a = Companies::create('Hájek podlahy');
     Outbound::at('2026-11-03 10:00');
     $message = Outbound::initiated($a, 'email');
     TestTransport::$send = 'timeout';
@@ -94,7 +94,7 @@ it('dohledání ukáže, že zpráva odešla: v deníku je „udělal“ jednou'
 });
 
 it('táž událost zpracovaná znovu (konzument po pádu) krok nezdvojí: klíč kroku je odvozený ze zprávy a pokusu', function () {
-    $a = Firmy::vytvor('Hájek podlahy');
+    $a = Companies::create('Hájek podlahy');
     Outbound::at('2026-11-03 10:00');
     $message = Outbound::initiated($a);
     Outbound::dispatch('2026-11-03 10:01');
@@ -114,7 +114,7 @@ it('táž událost zpracovaná znovu (konzument po pádu) krok nezdvojí: klíč
 });
 
 it('zprávu, kterou řemeslník napsal sám (#180), deník parťákovi nepřipíše; odpověď parťáka ano', function () {
-    $a = Firmy::vytvor('Hájek podlahy');
+    $a = Companies::create('Hájek podlahy');
     Outbound::at('2026-11-03 10:00');
     $customer = Outbound::customer($a, 'sms');
     $own = app(TradesmanMessages::class)->write(Outbound::tradesman($a), $customer['room'], 'Píšu sám.', null, 'test:own');

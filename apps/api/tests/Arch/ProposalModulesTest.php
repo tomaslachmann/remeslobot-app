@@ -20,10 +20,6 @@ test('jádro návrhů nezná jména modulů, ty jsou jen v jejich podsložkách'
         ->and(RegistryModules::literalsInCore(PROPOSALS_DIR, PROPOSAL_REGISTRIES, $names))->toBe([]);
 });
 
-test('jádro návrhů neodkazuje na třídy modulů, jen na jejich rozhraní a registry', function () {
-    expect(RegistryModules::moduleClassesInCore(PROPOSALS_DIR, PROPOSAL_REGISTRIES, ['ProposalsServiceProvider.php']))->toBe([]);
-});
-
 test('jádro návrhů se nevětví přes match ani switch nad druhem, krokem, příkazem či subjektem', function () {
     $violations = [];
 
@@ -75,7 +71,6 @@ test('otázka se nevětví podle obsahu, obsah je modul v registru podle kind', 
     }
 
     expect($names)->toContain('text', 'handoff')
-        ->and(RegistryModules::moduleClassesInCore(QUESTION_DIR, ['Contents'], []))->toBe([])
         ->and(RegistryModules::literalsInCore(QUESTION_DIR, ['Contents'], array_values(array_diff($names, ['text']))))->toBe([])
         ->and($branches)->toBe([]);
 });

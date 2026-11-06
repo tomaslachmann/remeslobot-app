@@ -9,8 +9,8 @@ use Illuminate\Support\Facades\Exceptions;
 use Illuminate\Support\Facades\Log;
 use Illuminate\Support\Facades\Route;
 use Illuminate\Support\Str;
+use Tests\Support\ApiContract;
 use Tests\Support\BusinessRegister\CompanyDetailsApi;
-use Tests\Support\Kontrakt;
 
 /*
  * Chyby, které vykreslí framework (#365, #371): 404 z nenalezeného modelu, 500, 401, 405 a 503
@@ -38,7 +38,7 @@ it('404 cizí firmy z middleware má stejný obecný text a odpovídá kontraktu
     $response = $this->withToken($token)->getJson("/api/companies/{$foreign}")
         ->assertNotFound()->assertExactJson(['message' => 'Hledaná věc neexistuje, nebo k ní nemáš přístup.']);
 
-    Kontrakt::odpovida($response, 'GET', '/companies/{company}');
+    ApiContract::matches($response, 'GET', '/companies/{company}');
 });
 
 it('500 vrátí obecný český text a výjimka se nahlásí s detailem', function () {
@@ -84,7 +84,7 @@ it('401 bez platného tokenu vrátí obecný český text podle kontraktu', func
     $response = $request->getJson('/api/me')
         ->assertUnauthorized()->assertExactJson(['message' => 'Přihlášení už neplatí. Přihlas se znovu.']);
 
-    Kontrakt::odpovida($response, 'GET', '/me');
+    ApiContract::matches($response, 'GET', '/me');
 })->with([
     'bez tokenu' => [null],
     'neznámý token' => ['neplatny-token'],

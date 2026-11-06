@@ -13,8 +13,8 @@ use App\Support\Tenancy\Connections;
 use Carbon\CarbonImmutable;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Str;
-use Tests\Support\CistaDatabaze;
-use Tests\Support\Firmy;
+use Tests\Support\CleanDatabase;
+use Tests\Support\Companies;
 use Tests\Support\Proposals;
 
 /*
@@ -24,7 +24,7 @@ use Tests\Support\Proposals;
  * modul), předání nenahradí (fail-closed).
  */
 
-uses(CistaDatabaze::class);
+uses(CleanDatabase::class);
 
 beforeEach(fn () => Proposals::registerTestModules());
 
@@ -49,7 +49,7 @@ function turnQuestion(Company $company, string $room, string $turnId, array $pay
 const ASKED_TEXT = ['kind' => TextContent::NAME, 'text' => 'Můžu nabídnout čtvrtek?'];
 
 it('nahrazuje předání jen otázka tohoto tahu z volání nástroje s obsahem, který předání nahrazuje', function (Closure $raise, bool $asked) {
-    $a = Firmy::vytvor('Hájek instalatérství');
+    $a = Companies::create('Hájek instalatérství');
     $room = Proposals::room($a);
     $turn = questionTurn($a, $room);
 

@@ -7,8 +7,8 @@ use App\Support\Tenancy\UserContext;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Testing\TestResponse;
 use Symfony\Component\HttpFoundation\Response;
+use Tests\Support\ApiContract;
 use Tests\Support\Http\IdempotencyKey;
-use Tests\Support\Kontrakt;
 use Tests\Support\Users\ReadableDocuments;
 use Tests\Support\Users\SignIns;
 use Tests\TestCase;
@@ -46,7 +46,7 @@ it('přihlášený uživatel si otevře informaci o údajích a zapíše se otev
 
     $response = openDocument($this, $token, $notice)->assertNoContent();
 
-    Kontrakt::odpovida($response, 'POST', '/me/document-views');
+    ApiContract::matches($response, 'POST', '/me/document-views');
     expect(ReadableDocuments::viewsOf($userId))->toBe([[
         'kind' => 'privacy_notice', 'version' => $notice['version'], 'content_hash' => $notice['hash'], 'language' => 'cs',
         'offered_at' => null, 'opened_at' => ReadableDocuments::databaseNow(),
@@ -102,7 +102,7 @@ it('znění, které nesedí s žádným vydaným, je odmítnutí unknown_documen
 
     $response = openDocument($this, $token, $wrong)->assertStatus(422)->assertJsonPath('code', 'unknown_document_text');
 
-    Kontrakt::odpovida($response, 'POST', '/me/document-views');
+    ApiContract::matches($response, 'POST', '/me/document-views');
     expect(ReadableDocuments::viewsOf($userId))->toBe([]);
 })->with([
     'neznámá verze' => [fn (array $notice) => ['version' => '2026-11-02.1'] + $notice],
@@ -115,7 +115,7 @@ it('tvar hlídá validace: jen dokument k přečtení, verze a otisk podle tvaru
     $response = openDocument($this, $token, $document(ReadableDocuments::privacyNotice()))
         ->assertStatus(422)->assertJsonValidationErrors([$field]);
 
-    Kontrakt::odpovida($response, 'POST', '/me/document-views');
+    ApiContract::matches($response, 'POST', '/me/document-views');
 })->with([
     'souhlas není dokument k přečtení' => [fn (array $notice) => ['name' => 'terms'] + $notice, 'name'],
     'texty obrazovky nejsou dokument k přečtení' => [fn (array $notice) => ['name' => 'registration_texts'] + $notice, 'name'],

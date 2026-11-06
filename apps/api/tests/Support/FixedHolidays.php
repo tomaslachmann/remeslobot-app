@@ -8,18 +8,18 @@ use App\Support\Time\LocalDate;
 /**
  * Kalendář svátků pro unit testy bez databáze.
  */
-final readonly class PevneSvatky implements HolidayCalendar
+final readonly class FixedHolidays implements HolidayCalendar
 {
     /** @var list<string> */
-    private array $dny;
+    private array $days;
 
-    public function __construct(string ...$dny)
+    public function __construct(string ...$days)
     {
-        $this->dny = array_values($dny);
+        $this->days = array_values($days);
     }
 
     public function isHoliday(LocalDate $date): bool
     {
-        return in_array((string) $date, $this->dny, true);
+        return in_array((string) $date, $this->days, true);
     }
 }

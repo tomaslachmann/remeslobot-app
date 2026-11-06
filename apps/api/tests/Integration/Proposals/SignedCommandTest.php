@@ -5,8 +5,8 @@ use App\Domain\Proposals\DeviceSignature;
 use App\Domain\Proposals\ProposalSignature;
 use App\Support\Tenancy\CompanyContext;
 use Illuminate\Support\Facades\DB;
-use Tests\Support\CistaDatabaze;
-use Tests\Support\Firmy;
+use Tests\Support\CleanDatabase;
+use Tests\Support\Companies;
 use Tests\Support\Proposals;
 use Tests\Support\Risk\GrantedAreas;
 use Tests\Support\Signatures\DeviceKey;
@@ -18,11 +18,11 @@ use Tests\Support\Signatures\DeviceKey;
  */
 
 // Exekutor je konzument logu: vidí jen commitnuté události, proto bez obalující transakce.
-uses(CistaDatabaze::class);
+uses(CleanDatabase::class);
 
 beforeEach(function () {
     Proposals::registerTestModules();
-    $this->company = Firmy::dve()[0];
+    $this->company = Companies::two()[0];
     $this->user = Proposals::tradesman($this->company);
     $this->key = DeviceKey::registeredFor($this->user);
     $this->approval = Proposals::approval($this->company, Proposals::room($this->company), ['type' => 'test_money', 'input' => []]);

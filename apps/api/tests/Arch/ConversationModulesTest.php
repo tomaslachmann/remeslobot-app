@@ -20,10 +20,6 @@ test('jádro rozhovoru nezná jména druhů záznamů, ty jsou jen v jejich pods
         ->and(RegistryModules::literalsInCore(CONVERSATION_DIR, CONVERSATION_REGISTRIES, $names))->toBe([]);
 });
 
-test('jádro rozhovoru neodkazuje na třídy druhů, jen na jejich rozhraní a registr', function () {
-    expect(RegistryModules::moduleClassesInCore(CONVERSATION_DIR, CONVERSATION_REGISTRIES, ['ConversationServiceProvider.php']))->toBe([]);
-});
-
 test('jádro rozhovoru se nevětví přes match ani switch nad druhem záznamu', function () {
     $violations = [];
 

@@ -9,17 +9,17 @@ use Illuminate\Support\Facades\Schema;
 
 it('sdílenou tabulku zamkne pro zápis aplikace i na zadaném spojení migrace', function () {
     $owner = Schema::connection(Connections::OWNER);
-    $owner->create('test_sdilena', function (Blueprint $table) {
-        $table->string('kod')->primary();
+    $owner->create('test_shared', function (Blueprint $table) {
+        $table->string('code')->primary();
     });
 
     try {
-        SharedTable::readOnlyForApp('test_sdilena', Connections::OWNER);
+        SharedTable::readOnlyForApp('test_shared', Connections::OWNER);
 
-        expect(DB::table('test_sdilena')->count())->toBe(0)
-            ->and(fn () => DB::table('test_sdilena')->insert(['kod' => 'x']))->toThrow(QueryException::class, 'permission denied');
+        expect(DB::table('test_shared')->count())->toBe(0)
+            ->and(fn () => DB::table('test_shared')->insert(['code' => 'x']))->toThrow(QueryException::class, 'permission denied');
     } finally {
-        $owner->drop('test_sdilena');
+        $owner->drop('test_shared');
     }
 });
 

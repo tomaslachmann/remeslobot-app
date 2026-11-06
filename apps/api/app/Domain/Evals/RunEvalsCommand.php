@@ -4,6 +4,7 @@ namespace App\Domain\Evals;
 
 use App\Domain\Ai\Calls\MicroUsd;
 use App\Domain\Assistant\Modes\Tradesman\Changes\ChangeSentenceModel;
+use App\Domain\Assistant\Modes\UnsupportedModeSettings;
 use App\Domain\Evals\Cases\CaseLoader;
 use App\Domain\Evals\Cases\EvalCase;
 use App\Domain\Evals\Running\CallLedger;
@@ -74,11 +75,20 @@ final class RunEvalsCommand extends Command
         $this->line(sprintf('Věta: %s (%s, %s), soudce věty: %s, soudce rozhovoru: %s.', $models['sentence_model'], $models['sentence_thinking'], $models['sentence_effort'] ?? 'výchozí úsilí', $models['sentence_judge_model'], $models['conversation_judge_model']));
 
         $startedAt = now()->toIso8601String();
-        $report = $isolation->during(fn () => $runner->run($cases, $repeat, new CallLedger($limit)));
+        try {
+            $report = $isolation->during(fn () => $runner->run($cases, $repeat, new CallLedger($limit)));
+        } catch (UnsupportedModeSettings $e) {
+            $heading = 'Eval sada odmítnuta před prvním voláním modelu.';
+            $this->components->error($heading);
+            $this->line($e->getMessage());
+            $this->appendMarkdown("\n### {$heading}\n\n{$e->getMessage()}\n");
+
+            return self::FAILURE;
+        }
 
         $this->printReport($report);
         $this->writeReport($report, $modelId, $models, $startedAt, $limit);
-        $this->appendMarkdown($report, $modelId);
+        $this->appendMarkdown(MarkdownSummary::of($report, $modelId));
 
         return $report->passed() ? self::SUCCESS : self::FAILURE;
     }
@@ -214,12 +224,12 @@ final class RunEvalsCommand extends Command
         return json_encode($data, JSON_PRETTY_PRINT | JSON_UNESCAPED_UNICODE | JSON_UNESCAPED_SLASHES | JSON_THROW_ON_ERROR)."\n";
     }
 
-    private function appendMarkdown(SuiteReport $report, string $modelId): void
+    private function appendMarkdown(string $markdown): void
     {
         $target = $this->option('markdown');
 
         if (is_string($target) && $target !== '') {
-            File::append($target, MarkdownSummary::of($report, $modelId));
+            File::append($target, $markdown);
         }
     }
 }

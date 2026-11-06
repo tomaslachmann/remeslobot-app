@@ -5,10 +5,10 @@ use App\Domain\Actions\Actor;
 use Illuminate\Support\Str;
 use Illuminate\Testing\TestResponse;
 use Tests\Support\Actions\SetRawTimezone;
+use Tests\Support\ApiContract;
 use Tests\Support\BusinessRegister\CompanyDetailsApi;
+use Tests\Support\Companies;
 use Tests\Support\Conversations;
-use Tests\Support\Firmy;
-use Tests\Support\Kontrakt;
 
 /*
  * Šev 1 (#220): den rozhovoru je stránka a poslední dřívější den s věcmi se nad ní složí do
@@ -31,10 +31,10 @@ function dayPage(mixed $test, ?string $date = null): TestResponse
 
 it('nad dneškem je včerejšek složený do jednoho řádku; zprávy řemeslníka se do věcí nepočítají', function () {
     $this->travelTo('2026-11-03 09:00:00');
-    Conversations::assistantTexts(Firmy::find($this->company), $this->userId, 2);
+    Conversations::assistantTexts(Companies::find($this->company), $this->userId, 2);
     $this->travelTo('2026-11-04 09:00:00');
     $this->withToken($this->token)->putJson("/api/companies/{$this->company}/conversation/messages/".Str::uuid7(), ['text' => 'Co mám zítra?'])->assertOk();
-    Conversations::assistantTexts(Firmy::find($this->company), $this->userId, 2);
+    Conversations::assistantTexts(Companies::find($this->company), $this->userId, 2);
     Conversations::append(Actor::assistantFor($this->company, $this->userId), $this->userId, 'block', Conversations::block());
     $this->travelTo('2026-11-05 09:00:00');
 
@@ -42,13 +42,13 @@ it('nad dneškem je včerejšek složený do jednoho řádku; zprávy řemeslní
 
     expect($today->json('date'))->toBe('2026-11-05')
         ->and($today->json('previous_day'))->toBe(['date' => '2026-11-04', 'things' => 3, 'line' => 'středa · 3 věci']);
-    Kontrakt::odpovida($today, 'GET', '/companies/{company}/conversation/day');
+    ApiContract::matches($today, 'GET', '/companies/{company}/conversation/day');
     expect(dayPage($this, '2026-11-04')->json('previous_day'))->toBe(['date' => '2026-11-03', 'things' => 2, 'line' => 'úterý · 2 věci']);
 });
 
 it('prázdný včerejšek nahradí poslední den, kdy něco bylo; den jen se zprávami řemeslníka se nepočítá', function () {
     $this->travelTo('2026-11-04 09:00:00');
-    Conversations::assistantTexts(Firmy::find($this->company), $this->userId, 4);
+    Conversations::assistantTexts(Companies::find($this->company), $this->userId, 4);
     $this->travelTo('2026-11-05 09:00:00');
     $this->withToken($this->token)->putJson("/api/companies/{$this->company}/conversation/messages/".Str::uuid7(), ['text' => 'Jen já.'])->assertOk();
     $this->travelTo('2026-11-07 09:00:00');
@@ -59,7 +59,7 @@ it('prázdný včerejšek nahradí poslední den, kdy něco bylo; den jen se zpr
 
 it('řádek má správný tvar po číslovce', function (int $things, string $line) {
     $this->travelTo('2026-11-08 12:00:00');
-    Conversations::assistantTexts(Firmy::find($this->company), $this->userId, $things);
+    Conversations::assistantTexts(Companies::find($this->company), $this->userId, $things);
     $this->travelTo('2026-11-09 12:00:00');
 
     expect(dayPage($this)->json('previous_day.line'))->toBe($line);
@@ -71,7 +71,7 @@ it('řádek má správný tvar po číslovce', function (int $things, string $li
 
 it('včerejšek je den firmy: po půlnoci v Praze patří večerní věci ke včerejšku, i když v UTC je pořád týž den', function () {
     $this->travelTo('2026-11-04 22:30:00');
-    Conversations::assistantTexts(Firmy::find($this->company), $this->userId, 1);
+    Conversations::assistantTexts(Companies::find($this->company), $this->userId, 1);
     $this->travelTo('2026-11-04 23:30:00');
 
     $page = dayPage($this);
@@ -83,9 +83,9 @@ it('včerejšek je den firmy: po půlnoci v Praze patří večerní věci ke vč
 it('den i včerejšek se řídí pásmem firmy, ne Prahou ani UTC', function () {
     app(Actions::class)->run(Actor::system($this->company), new SetRawTimezone('America/New_York'));
     $this->travelTo('2026-11-04 02:00:00');
-    Conversations::assistantTexts(Firmy::find($this->company), $this->userId, 1);
+    Conversations::assistantTexts(Companies::find($this->company), $this->userId, 1);
     $this->travelTo('2026-11-05 03:00:00');
-    Conversations::assistantTexts(Firmy::find($this->company), $this->userId, 2);
+    Conversations::assistantTexts(Companies::find($this->company), $this->userId, 2);
 
     $page = dayPage($this);
 

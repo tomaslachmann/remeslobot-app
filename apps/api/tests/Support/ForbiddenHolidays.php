@@ -9,7 +9,7 @@ use RuntimeException;
 /**
  * Kalendář svátků, na který se kód nesmí zeptat: každý dotaz je chyba testu.
  */
-final readonly class ZakazaneSvatky implements HolidayCalendar
+final readonly class ForbiddenHolidays implements HolidayCalendar
 {
     public function isHoliday(LocalDate $date): bool
     {

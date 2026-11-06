@@ -1,6 +1,6 @@
 <?php
 
-namespace Tests\Support\Akce;
+namespace Tests\Support\Actions;
 
 use App\Domain\Actions\Action;
 use App\Domain\Actions\ActionContext;
@@ -10,7 +10,7 @@ use App\Domain\Company\Company;
 /**
  * Testovací akce: přečte pásmo firmy a uloží jinou změnu (jméno).
  */
-final readonly class PrectiPasmoAPrejmenuj implements Action, Free
+final readonly class ReadTimezoneAndRename implements Action, Free
 {
     public function __construct(
         public string $name,

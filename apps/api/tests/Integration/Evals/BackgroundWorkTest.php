@@ -10,12 +10,12 @@ use App\Domain\Events\EventLog;
 use App\Support\Tenancy\Connections;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Exceptions;
-use Tests\Support\CistaDatabaze;
+use Tests\Support\CleanDatabase;
+use Tests\Support\Companies;
 use Tests\Support\Events\RecordingConsumer;
 use Tests\Support\Events\RecordTestEvent;
 use Tests\Support\Events\RecordTestEvents;
 use Tests\Support\Events\TestEvents;
-use Tests\Support\Firmy;
 
 /*
  * Práce na pozadí po tazích evalu nad eval databází, ve které zůstávají data starších běhů:
@@ -23,7 +23,7 @@ use Tests\Support\Firmy;
  * Jen testovací konzument, ať test nepouští všechny konzumenty aplikace.
  */
 
-uses(CistaDatabaze::class);
+uses(CleanDatabase::class);
 
 beforeEach(function () {
     TestEvents::register();
@@ -49,7 +49,7 @@ it('dožene nahromaděný log přes víc než deset dávek na konzumenta bez fal
 });
 
 it('selhání konzumenta nad událostí firmy běhu najde i za stovkou bloků jiných firem', function () {
-    $other = Firmy::vytvor('Novák instalace');
+    $other = Companies::create('Novák instalace');
     $this->consumers->run();
     expect(app(Actions::class)->run(Actor::system($other->id), new RecordTestEvent(1))->ok())->toBeTrue();
     $owner = DB::connection(Connections::OWNER);
@@ -71,7 +71,7 @@ it('selhání konzumenta nad událostí firmy běhu najde i za stovkou bloků ji
 });
 
 it('bloky jiných firem běh neshodí', function () {
-    $other = Firmy::vytvor('Novák instalace');
+    $other = Companies::create('Novák instalace');
     $this->consumers->run();
     Exceptions::fake();
     RecordingConsumer::$failOn = 7;

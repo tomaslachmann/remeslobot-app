@@ -7,8 +7,8 @@ use App\Domain\Ai\Schemas\StrictSchema;
 use App\Domain\Evals\Cases\Shape;
 use App\Domain\Evals\Kinds\Turn\Asking\StructuredAsk;
 use App\Domain\Evals\Kinds\Turn\Outcome\OutcomeCheck;
+use App\Domain\Evals\Kinds\Turn\Outcome\PreparedOutcome;
 use App\Domain\Evals\Kinds\Turn\World\TurnWorld;
-use Closure;
 
 /**
  * `outcome.judge`: tvrzení o rozhovoru, která posoudí model (soudce), ne kód: význam a jazyk
@@ -31,12 +31,12 @@ final readonly class JudgeCheck implements OutcomeCheck
         return 'judge';
     }
 
-    public function prepare(mixed $config): Closure
+    public function prepare(mixed $config): PreparedOutcome
     {
         $claims = Shape::list($config, 'outcome.judge', allowEmpty: false);
         $claims = array_map(fn (mixed $claim) => Shape::string($claim, 'outcome.judge'), $claims);
 
-        return function (TurnWorld $world) use ($claims): array {
+        return new PreparedOutcome(function (TurnWorld $world) use ($claims): array {
             $failures = [];
 
             foreach ($claims as $claim) {
@@ -53,7 +53,7 @@ final readonly class JudgeCheck implements OutcomeCheck
             }
 
             return $failures;
-        };
+        }, fn () => $this->ask->assertSupported('soudce rozhovoru'));
     }
 
     /** Schéma verdiktu soudce. */

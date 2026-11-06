@@ -21,8 +21,8 @@ use App\Support\Tenancy\UserContext;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Exceptions;
 use Illuminate\Support\Str;
-use Tests\Support\CistaDatabaze;
-use Tests\Support\Firmy;
+use Tests\Support\CleanDatabase;
+use Tests\Support\Companies;
 use Tests\Support\People;
 use Tests\Support\Proposals;
 use Tests\Support\Proposals\AcceptSignatures;
@@ -31,7 +31,7 @@ use Tests\Support\Rooms;
 use Tests\Support\Rooms\RecordingOutbound;
 
 // Exekutor je konzument logu: vidí jen commitnuté události, proto bez obalující transakce.
-uses(CistaDatabaze::class);
+uses(CleanDatabase::class);
 
 beforeEach(fn () => Proposals::registerTestModules());
 
@@ -64,7 +64,7 @@ function settledInRoom(Company $company): array
 }
 
 it('vznik návrhu se zapíše do deníku jako „navrhl“, i po opakovaném zpracování jednou', function () {
-    [$a] = Firmy::dve();
+    [$a] = Companies::two();
     $room = Proposals::room($a);
     $question = Proposals::question($a, $room);
 
@@ -76,7 +76,7 @@ it('vznik návrhu se zapíše do deníku jako „navrhl“, i po opakovaném zpr
 });
 
 it('po schválení provede exekutor odložený příkaz za aktéra, kterého zvolil modul, zapíše „udělal“ a vloží do místnosti událost', function () {
-    [$a] = Firmy::dve();
+    [$a] = Companies::two();
     $room = Proposals::room($a);
     $approval = Proposals::approval($a, $room);
     $user = Proposals::tradesman($a);
@@ -105,7 +105,7 @@ it('po schválení provede exekutor odložený příkaz za aktéra, kterého zvo
 });
 
 it('odmítnutý odložený příkaz je v deníku „zahodil“ s důvodem a v místnosti „neprovedeno“', function () {
-    [$a] = Firmy::dve();
+    [$a] = Companies::two();
     $room = Proposals::room($a);
     $approval = Proposals::approval($a, $room, ['type' => 'test_command', 'input' => ['fail' => true]]);
     Proposals::answer($a, Proposals::tradesman($a), $approval, ['decision' => 'approve']);
@@ -119,7 +119,7 @@ it('odmítnutý odložený příkaz je v deníku „zahodil“ s důvodem a v m�
 });
 
 it('zamítnutí nic neprovede: krok „zahodil“ a v místnosti „zamítnuto“', function () {
-    [$a] = Firmy::dve();
+    [$a] = Companies::two();
     $room = Proposals::room($a);
     $approval = Proposals::approval($a, $room);
     Proposals::answer($a, Proposals::tradesman($a), $approval, ['decision' => 'decline']);
@@ -132,7 +132,7 @@ it('zamítnutí nic neprovede: krok „zahodil“ a v místnosti „zamítnuto�
 });
 
 it('odpověď na otázku je čin řemeslníka: bez kroku, jen událost v místnosti', function () {
-    [$a] = Firmy::dve();
+    [$a] = Companies::two();
     $room = Proposals::room($a);
     $question = Proposals::question($a, $room);
     Proposals::answer($a, Proposals::tradesman($a), $question, ['text' => 'V pátek po obědě.']);
@@ -144,7 +144,7 @@ it('odpověď na otázku je čin řemeslníka: bez kroku, jen událost v místno
 });
 
 it('stažený návrh je v deníku „zahodil“ a v místnosti „staženo“', function () {
-    [$a] = Firmy::dve();
+    [$a] = Companies::two();
     $room = Proposals::room($a);
     $question = Proposals::question($a, $room);
     app(DomainProposals::class)->withdraw(Actor::assistant($a->id), $question, 'withdraw-1');
@@ -156,7 +156,7 @@ it('stažený návrh je v deníku „zahodil“ a v místnosti „staženo“', 
 });
 
 it('schválená odpověď zákazníkovi jde za parťáka do místnosti návrhu se schvalujícím; původ z obsahu bez tahu, který ho dovolí, je assistant', function (InitiatedBy $initiatedBy) {
-    [$a] = Firmy::dve();
+    [$a] = Companies::two();
     $room = Proposals::room($a);
     Proposals::room($a, '+420777000111');
     $reply = ['claims' => [['kind' => 'slot', 'id' => 'slot-1']], 'text' => 'Můžu v pátek v {claim:0}.'];
@@ -178,7 +178,7 @@ it('schválená odpověď zákazníkovi jde za parťáka do místnosti návrhu s
 })->with(InitiatedBy::cases());
 
 it('schválená odpověď na vzkaz z hovoru jde SMS na číslo volajícího, ne kanálem hovoru (ADR 0036)', function () {
-    [$a] = Firmy::dve();
+    [$a] = Companies::two();
     $room = Proposals::room($a);
     $call = Rooms::receive($a, new IncomingMessage('phone', 'telnyx', (string) Str::uuid7(), 'Vzkaz: ozvěte se.', senderAddress: '+420777123456'));
     $approval = Proposals::approval($a, $room, ['type' => 'customer_reply', 'input' => ['initiated_by' => 'reply', 'reply' => ['text' => 'Ozvu se.'], 'reply_to_input_id' => $call->messageId]]);
@@ -192,7 +192,7 @@ it('schválená odpověď na vzkaz z hovoru jde SMS na číslo volajícího, ne 
 });
 
 it('schválená odpověď jde kanálem vstupu, na který odpovídá, ne kanálem poslední příchozí zprávy', function () {
-    [$a] = Firmy::dve();
+    [$a] = Companies::two();
     $sms = Rooms::sms($a, '+420777123456', 'Kape mi baterie.');
     $email = Rooms::receive($a, new IncomingMessage('email', 'postmark', (string) Str::uuid7(), 'Posílám fotku.', senderAddress: 'novak@example.cz', roomPersonId: $sms->senderPersonId));
     $approval = Proposals::approval($a, (string) $sms->roomId, ['type' => 'customer_reply', 'input' => ['initiated_by' => 'reply', 'reply' => ['text' => 'Ozvu se.'], 'reply_to_input_id' => $sms->messageId]]);
@@ -206,7 +206,7 @@ it('schválená odpověď jde kanálem vstupu, na který odpovídá, ne kanálem
 });
 
 it('odpověď na vstup jiné místnosti nebo na odchozí zprávu návrh odmítne, ne až provedení', function () {
-    [$a] = Firmy::dve();
+    [$a] = Companies::two();
     $sms = Rooms::sms($a, '+420777123456', 'Kape mi baterie.');
     $other = Rooms::sms($a, '+420777000111', 'Jiný zákazník.');
     $reply = fn (string $inputId) => Proposals::send($a, Proposals::make('approval', ['text' => 'Poslat?', 'command' => ['type' => 'customer_reply', 'input' => [
@@ -221,7 +221,7 @@ it('odpověď na vstup jiné místnosti nebo na odchozí zprávu návrh odmítne
 });
 
 it('když zprávy místnosti zmizely (výmaz člověka), návrh odpovědi skončí failed s kódem a exekutor jede dál pro další firmy (PROBE 12)', function (bool $replyToInput, string $code) {
-    [$a, $b] = Firmy::dve();
+    [$a, $b] = Companies::two();
     $gone = Rooms::sms($a, '+420777123456', 'Kape mi baterie.');
     $approval = Proposals::approval($a, (string) $gone->roomId, ['type' => 'customer_reply', 'input' => [
         'initiated_by' => 'reply', 'reply' => ['text' => 'Ozvu se.'], 'reply_to_input_id' => $replyToInput ? $gone->messageId : null,
@@ -252,7 +252,7 @@ it('když zprávy místnosti zmizely (výmaz člověka), návrh odpovědi skonč
 
 it('peněžní příkaz běží za řemeslníka a jeho vnitřní akce ověří stejný podpis souhlasu', function () {
     app()->bind(SignatureVerifier::class, AcceptSignatures::class);
-    [$a] = Firmy::dve();
+    [$a] = Companies::two();
     $room = Proposals::room($a);
     $user = Proposals::tradesman($a);
     $approval = Proposals::approval($a, $room, ['type' => 'test_money', 'input' => []]);
@@ -270,7 +270,7 @@ it('peněžní příkaz běží za řemeslníka a jeho vnitřní akce ověří s
 });
 
 it('příkaz nad daty uživatele běží za uživatele, který souhlasil, a krok firmy na jeho záznam neodkazuje', function () {
-    [$a] = Firmy::dve();
+    [$a] = Companies::two();
     $room = Proposals::room($a);
     $user = Proposals::tradesman($a);
     $approval = Proposals::approval($a, $room, ['type' => 'test_rename_user', 'input' => ['name' => 'Pepa Novák']]);
@@ -288,7 +288,7 @@ it('příkaz nad daty uživatele běží za uživatele, který souhlasil, a krok
 
 it('výjimka v příkazu vrátí celé vyřízení; další běh provede příkaz právě jednou', function () {
     Exceptions::fake();
-    [$a] = Firmy::dve();
+    [$a] = Companies::two();
     $room = Proposals::room($a);
     $approval = Proposals::approval($a, $room, ['type' => 'test_command', 'input' => ['throw_once' => true]]);
     Proposals::answer($a, Proposals::tradesman($a), $approval, ['decision' => 'approve']);

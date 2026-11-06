@@ -13,16 +13,16 @@ use App\Domain\Proposals\Types\ProposalTypes;
 use App\Domain\Steps\StepKind;
 use Illuminate\Database\QueryException;
 use Illuminate\Support\Str;
-use Tests\Support\Akce\VlozRadek;
+use Tests\Support\Actions\InsertRow;
 use Tests\Support\CheckConstraints;
-use Tests\Support\Firmy;
+use Tests\Support\Companies;
 use Tests\Support\People;
 use Tests\Support\Proposals;
 
 beforeEach(fn () => Proposals::registerTestModules());
 
 it('druh návrhu registrovaný jen v testu projde vznikem, odpovědí i navazujícím krokem beze změny jádra', function () {
-    [$a] = Firmy::dve();
+    [$a] = Companies::two();
     $poll = Proposals::id(Proposals::raise($a, 'poll', ['scale' => '1-5'], Proposals::room($a)));
 
     $this->travel(30)->minutes();
@@ -76,10 +76,10 @@ it('druh s neregistrovaným navazujícím krokem je chyba při sestavení regist
 });
 
 it('jméno modulu v datech má tvar ^[a-z][a-z_]{0,31}$ i mimo registr', function (string $column, string $value) {
-    [$a] = Firmy::dve();
+    [$a] = Companies::two();
     $row = Proposals::load($a, Proposals::question($a, Proposals::room($a)))->getAttributes();
 
-    expect(fn () => People::run($a, new VlozRadek('proposals', [...$row, 'id' => (string) Str::uuid7(), 'idempotency_key' => 'turn:z:1:0', $column => $value])))
+    expect(fn () => People::run($a, new InsertRow('proposals', [...$row, 'id' => (string) Str::uuid7(), 'idempotency_key' => 'turn:z:1:0', $column => $value])))
         ->toThrow(QueryException::class, "proposals_{$column}_name_check");
 })->with([
     'druh velkými' => ['type', 'Question'],

@@ -7,9 +7,13 @@ use Tests\Support\Arch\RegistryModules;
  * kontrola tříd modulů v jádře ho musí přesto najít.
  */
 
-it('najde v jádře třídu modulu z vnořeného registru', function () {
+it('v jednom souboru najde více tříd i prefix skupinového importu z vnořeného registru', function () {
     expect(RegistryModules::moduleClassesInCore('tests/Fixtures/Arch/NestedRegistry', ['Vat/Modes'], []))
-        ->toBe(['Core.php: Vat/Modes']);
+        ->toEqualCanonicalizing([
+            'Core.php: Vat/Modes/Sample/SampleModule',
+            'Core.php: Vat/Modes/Sample/SecondModule',
+            'Core.php: Vat/Modes/Sample/',
+        ]);
 });
 
 it('povolený soubor u vnořeného registru projde', function () {

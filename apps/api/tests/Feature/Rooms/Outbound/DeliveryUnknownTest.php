@@ -6,8 +6,8 @@ use App\Domain\Rooms\Outbound\ApprovedReply;
 use App\Domain\Rooms\Outbound\Dispatch\Dispatcher;
 use App\Domain\Rooms\Outbound\OutboundStatus;
 use Illuminate\Support\Str;
+use Tests\Support\Companies;
 use Tests\Support\CompanyActions;
-use Tests\Support\Firmy;
 use Tests\Support\Outbound;
 use Tests\Support\Outbound\RefusingResendQuestion;
 use Tests\Support\Outbound\TestTransport;
@@ -23,7 +23,7 @@ beforeEach(fn () => Outbound::registerTestModules());
 afterEach(fn () => Outbound::resetClock());
 
 it('poskytovatel neodpověděl (timeout): stav neznámé, dohledání u poskytovatele, žádné nové odeslání naslepo', function () {
-    $a = Firmy::vytvor('Hájek podlahy');
+    $a = Companies::create('Hájek podlahy');
     Outbound::at('2026-11-03 10:00');
     $message = Outbound::initiated($a, 'email');
     TestTransport::$send = 'timeout';
@@ -40,7 +40,7 @@ it('poskytovatel neodpověděl (timeout): stav neznámé, dohledání u poskytov
 });
 
 it('dohledání ukáže, že zpráva odešla: stav odesláno, bez otázky (krok v deníku: MessageStepsTest)', function () {
-    $a = Firmy::vytvor('Hájek podlahy');
+    $a = Companies::create('Hájek podlahy');
     Outbound::at('2026-11-03 10:00');
     $message = Outbound::initiated($a, 'email');
     TestTransport::$send = 'timeout';
@@ -55,7 +55,7 @@ it('dohledání ukáže, že zpráva odešla: stav odesláno, bez otázky (krok 
 });
 
 it('stav neznámé a ani dohledání neukáže výsledek: vznikne otázka „Nevím, jestli … došla. Poslat znovu?“ a nic se znovu nepošle', function () {
-    $a = Firmy::vytvor('Hájek podlahy');
+    $a = Companies::create('Hájek podlahy');
     Outbound::at('2026-11-03 10:00');
     $message = Outbound::initiated($a, 'email');
     TestTransport::$send = 'timeout';
@@ -78,7 +78,7 @@ it('stav neznámé a ani dohledání neukáže výsledek: vznikne otázka „Nev
 });
 
 it('otázka „Poslat znovu?“ se nezaloží (odmítnutí výsledkem): poslední dohledání se nezapočte a další běh se zeptá znovu', function () {
-    $a = Firmy::vytvor('Hájek podlahy');
+    $a = Companies::create('Hájek podlahy');
     RefusingResendQuestion::bind();
     Outbound::at('2026-11-03 10:00');
     $message = Outbound::initiated($a, 'email');
@@ -98,7 +98,7 @@ it('otázka „Poslat znovu?“ se nezaloží (odmítnutí výsledkem): posledn�
 });
 
 it('poskytovatel zprávu odmítl: stav selhalo, nic se neopakuje', function () {
-    $a = Firmy::vytvor('Hájek podlahy');
+    $a = Companies::create('Hájek podlahy');
     Outbound::at('2026-11-03 10:00');
     $message = Outbound::initiated($a, 'email');
     TestTransport::$send = 'failed';
@@ -112,7 +112,7 @@ it('poskytovatel zprávu odmítl: stav selhalo, nic se neopakuje', function () {
 });
 
 it('odeslání selže s důvodem od transportu: důvod je ve zprávě i v události změny stavu (#396)', function () {
-    $a = Firmy::vytvor('Hájek podlahy');
+    $a = Companies::create('Hájek podlahy');
     Outbound::at('2026-11-03 10:00');
     $message = Outbound::initiated($a, 'email');
     TestTransport::$send = 'failed';
@@ -130,7 +130,7 @@ it('odeslání selže s důvodem od transportu: důvod je ve zprávě i v událo
 });
 
 it('SMS do místnosti bez čísla nemá kam odejít: selhalo s důvodem, bez odeslání', function () {
-    $a = Firmy::vytvor('Hájek podlahy');
+    $a = Companies::create('Hájek podlahy');
     Outbound::at('2026-11-03 10:00');
     $call = Rooms::hiddenCall($a, 'call-1');
     // Schválená psaná odpověď na vzkaz jde SMS (ADR 0036); šablonu tahu by řekla Bára v hovoru (#45).
@@ -147,7 +147,7 @@ it('SMS do místnosti bez čísla nemá kam odejít: selhalo s důvodem, bez ode
 });
 
 it('znovu zařadit zprávu jde jen se schváleným návrhem k ní: jinak not_approved', function () {
-    $a = Firmy::vytvor('Hájek podlahy');
+    $a = Companies::create('Hájek podlahy');
     Outbound::at('2026-11-03 10:00');
     $message = Outbound::initiated($a, 'email');
     TestTransport::$send = 'timeout';

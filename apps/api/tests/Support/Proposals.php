@@ -118,8 +118,8 @@ final class Proposals
     /** Řemeslník s přijatým členstvím ve firmě; vrátí ID uživatele. */
     public static function tradesman(Company $company): string
     {
-        $user = Firmy::user();
-        Firmy::clen($company, $user);
+        $user = Companies::user();
+        Companies::addMember($company, $user);
 
         return $user->id;
     }

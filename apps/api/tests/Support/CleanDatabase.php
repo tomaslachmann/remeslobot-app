@@ -9,37 +9,37 @@ use Illuminate\Support\Facades\DB;
 /**
  * Pro testy, které potřebují skutečný commit (bez obalující transakce
  * `RefreshDatabase`): migrace a úklid pod vlastníkem schématu před testem i po něm.
- * Laravel volá `setUpCistaDatabaze` a `tearDownCistaDatabaze` sám; ručně nevolat.
+ * Laravel volá `setUpCleanDatabase` a `tearDownCleanDatabase` sám; ručně nevolat.
  */
-trait CistaDatabaze
+trait CleanDatabase
 {
     /** Referenční data, která se nečistí. */
-    private const ZACHOVAT = ['migrations', 'holidays', 'vat_rates'];
+    private const PRESERVED_TABLES = ['migrations', 'holidays', 'vat_rates'];
 
-    protected function setUpCistaDatabaze(): void
+    protected function setUpCleanDatabase(): void
     {
-        PojistkaTestovaciDatabaze::over();
+        TestDatabaseGuard::verify();
         Artisan::call('migrate', ['--database' => Connections::OWNER, '--force' => true]);
-        $this->vycisti();
+        $this->truncateTables();
     }
 
-    protected function tearDownCistaDatabaze(): void
+    protected function tearDownCleanDatabase(): void
     {
-        $this->vycisti();
+        $this->truncateTables();
     }
 
-    private function vycisti(): void
+    private function truncateTables(): void
     {
         // Pojistka i tady: úklid nesmí nikdy sáhnout na jinou než testovací DB.
-        PojistkaTestovaciDatabaze::over();
+        TestDatabaseGuard::verify();
         $owner = DB::connection(Connections::OWNER);
-        $tabulky = array_diff(
+        $tables = array_diff(
             array_column($owner->select("select tablename from pg_tables where schemaname = 'public'"), 'tablename'),
-            self::ZACHOVAT,
+            self::PRESERVED_TABLES,
         );
 
-        if ($tabulky !== []) {
-            $owner->statement('truncate table '.implode(', ', array_map(fn (string $t) => '"'.$t.'"', $tabulky)).' restart identity cascade');
+        if ($tables !== []) {
+            $owner->statement('truncate table '.implode(', ', array_map(fn (string $t) => '"'.$t.'"', $tables)).' restart identity cascade');
         }
     }
 }

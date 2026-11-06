@@ -15,18 +15,18 @@ use App\Support\Tenancy\CompanyContext;
 use App\Support\Tenancy\Connections;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Log;
-use Tests\Support\CistaDatabaze;
-use Tests\Support\Firmy;
+use Tests\Support\CleanDatabase;
+use Tests\Support\Companies;
 
 /*
  * Záznam volání v kanonickém formátu a jeho čtení kodekem: obnova tahu, admin pohled a export
  * do eval sady. Záznam se commituje vlastním spojením, proto Integration.
  */
 
-uses(CistaDatabaze::class);
+uses(CleanDatabase::class);
 
 beforeEach(function () {
-    $this->company = Firmy::vytvor('Hájek podlahy');
+    $this->company = Companies::create('Hájek podlahy');
 });
 
 function turnPrompt(string $text = 'Kape mi baterie.'): Prompt
@@ -130,7 +130,7 @@ it('admin pohled a eval export záznam, který kodek nepřečte kvůli tvaru, p�
 });
 
 it('firma čte jen své záznamy', function () {
-    [, $other] = Firmy::dve();
+    [, $other] = Companies::two();
     FakeModel::swap([Reply::withText('Dobrý den.')]);
     $callId = callModelFor($this->company, turnPrompt())->callId;
 

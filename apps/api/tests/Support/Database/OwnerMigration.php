@@ -9,7 +9,7 @@ use RuntimeException;
 
 /**
  * Jedna migrace pustěná ručně pod vlastníkem schématu, jako ji pouští `migrate`: v transakci,
- * takže selhání nenechá schéma napůl. Pro testy migrace nad daty (s `CistaDatabaze`, bez
+ * takže selhání nenechá schéma napůl. Pro testy migrace nad daty (s `CleanDatabase`, bez
  * obalující transakce).
  */
 final class OwnerMigration

@@ -4,8 +4,8 @@ use App\Domain\Company\Company;
 use App\Domain\Rooms\InitiatedBy;
 use App\Domain\Rooms\Outbound\OutboundStatus;
 use App\Domain\Rooms\Outbound\Settings\InitiationWindow;
+use Tests\Support\Companies;
 use Tests\Support\CompanyActions;
-use Tests\Support\Firmy;
 use Tests\Support\Outbound;
 use Tests\Support\Outbound\ReminderTemplate;
 
@@ -51,7 +51,7 @@ function heldQuestions(Company $company): array
 }
 
 it('víkend v okně nenastavený: připomínka termínu v sobotu v 10:00 odejde hned, běžná zahajovaná zpráva počká do pondělí 8:00', function () {
-    $a = Firmy::vytvor('Hájek podlahy');
+    $a = Companies::create('Hájek podlahy');
     $reminder = Outbound::appointmentReminder('2026-11-07 12:00');
     Outbound::at('2026-11-07 10:00');
     $customer = Outbound::customer($a, 'sms');
@@ -68,7 +68,7 @@ it('víkend v okně nenastavený: připomínka termínu v sobotu v 10:00 odejde 
 });
 
 it('připomínka termínu v sobotu ve 23:00 čeká na konec zdi a na denní hodiny, ne do pondělí', function () {
-    $a = Firmy::vytvor('Hájek podlahy');
+    $a = Companies::create('Hájek podlahy');
     $reminder = Outbound::appointmentReminder('2026-11-08 12:00');
     Outbound::at('2026-11-07 23:00');
     $customer = Outbound::customer($a, 'sms');
@@ -81,7 +81,7 @@ it('připomínka termínu v sobotu ve 23:00 čeká na konec zdi a na denní hodi
 });
 
 it('sobotu si řemeslník nastavil sám (9–12): připomínka v 8:30 počká do 9:00, jeho den platí, jak je', function () {
-    $a = Firmy::vytvor('Hájek podlahy');
+    $a = Companies::create('Hájek podlahy');
     Outbound::window($a, array_fill_keys([1, 2, 3, 4, 5], InitiationWindow::DAYTIME) + [6 => [['09:00', '12:00']]]);
     $reminder = Outbound::appointmentReminder('2026-11-07 12:00');
     Outbound::at('2026-11-07 08:30');
@@ -93,7 +93,7 @@ it('sobotu si řemeslník nastavil sám (9–12): připomínka v 8:30 počká do
 });
 
 it('víkendový svátek: připomínka v sobotu 26. 12. počká do neděle 8:00', function () {
-    $a = Firmy::vytvor('Hájek podlahy');
+    $a = Companies::create('Hájek podlahy');
     $reminder = Outbound::appointmentReminder('2026-12-27 12:00');
     Outbound::at('2026-12-26 10:00');
     $customer = Outbound::customer($a, 'sms');
@@ -104,7 +104,7 @@ it('víkendový svátek: připomínka v sobotu 26. 12. počká do neděle 8:00',
 });
 
 it('lhůta připomínky padne před otevření okna: čeká jen do lhůty, pak se stáhne bez „Poslat i tak?“ a SMS neodejde', function () {
-    $a = Firmy::vytvor('Hájek podlahy');
+    $a = Companies::create('Hájek podlahy');
     $reminder = Outbound::appointmentReminder('2026-11-04 07:00');
     Outbound::at('2026-11-04 04:00');
     $customer = Outbound::customer($a, 'sms');
@@ -123,7 +123,7 @@ it('lhůta připomínky padne před otevření okna: čeká jen do lhůty, pak s
 });
 
 it('víkend výslovně zakázaný: připomínka o víkendu neodejde, Bára se zeptá hned při zdržení a ve lhůtě se zpráva stáhne', function () {
-    $a = Firmy::vytvor('Hájek podlahy');
+    $a = Companies::create('Hájek podlahy');
     Outbound::window($a, forbiddenWeekend());
     $reminder = Outbound::appointmentReminder('2026-11-07 12:00');
     Outbound::at('2026-11-07 10:00');
@@ -141,7 +141,7 @@ it('víkend výslovně zakázaný: připomínka o víkendu neodejde, Bára se ze
 });
 
 it('víkend výslovně zakázaný a zprávu zdrží až převzetí (zařazená v pátek 17:59:30, okno na vrácení skončí po 18:00): Bára se zeptá při převzetí', function () {
-    $a = Firmy::vytvor('Hájek podlahy');
+    $a = Companies::create('Hájek podlahy');
     Outbound::window($a, forbiddenWeekend());
     $reminder = Outbound::appointmentReminder('2026-11-07 12:00');
     Outbound::at('2026-11-06 17:59:30');
@@ -160,7 +160,7 @@ it('víkend výslovně zakázaný a zprávu zdrží až převzetí (zařazená v
 });
 
 it('víkend výslovně zakázaný, ale lhůta padla do zdi: stažení se na víkend neptá, širší okno by nepomohlo', function () {
-    $a = Firmy::vytvor('Hájek podlahy');
+    $a = Companies::create('Hájek podlahy');
     Outbound::window($a, forbiddenWeekend());
     $reminder = Outbound::appointmentReminder('2026-11-08 05:00');
     Outbound::at('2026-11-08 02:00');
@@ -174,7 +174,7 @@ it('víkend výslovně zakázaný, ale lhůta padla do zdi: stažení se na vík
 });
 
 it('řemeslník zahajování vypnul: připomínka termínu neodejde ani o víkendu', function () {
-    $a = Firmy::vytvor('Hájek podlahy');
+    $a = Companies::create('Hájek podlahy');
     $reminder = Outbound::appointmentReminder('2026-11-07 12:00');
     Outbound::window($a, []);
     Outbound::at('2026-11-07 10:00');

@@ -9,12 +9,12 @@ use Illuminate\Support\Facades\DB;
 use Tests\Support\AppProcess;
 use Tests\Support\Assistant\AssistantWorker;
 use Tests\Support\Assistant\Turns;
-use Tests\Support\CistaDatabaze;
-use Tests\Support\Firmy;
+use Tests\Support\CleanDatabase;
+use Tests\Support\Companies;
 use Tests\Support\ModelCallRecords;
 use Tests\Support\Rooms;
 
-uses(CistaDatabaze::class);
+uses(CleanDatabase::class);
 
 /**
  * `retry_after` v procesech workeru tohoto testu (sekundy); skutečné hodnoty jsou v config/queue.php.
@@ -24,7 +24,7 @@ uses(CistaDatabaze::class);
 const WORKER_TEST_RETRY_AFTER = 3;
 
 it('worker po restartu pokračuje v rozpracovaném tahu bez druhého volání modelu', function () {
-    $a = Firmy::vytvor('Hájek instalatérství');
+    $a = Companies::create('Hájek instalatérství');
     $room = (string) Rooms::sms($a, '+420777123456', 'Kape mi baterie.')->roomId;
     config(['queue.default' => 'database']);
     dispatch(new RunAssistantTurn($a->id, 'room', $room, AssistantMode::Customer));

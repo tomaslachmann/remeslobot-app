@@ -9,7 +9,7 @@ use App\Domain\Actions\Risk\RiskPolicy;
 use App\Domain\Actions\Risk\Verdict;
 use App\Domain\Calendar\AppointmentState;
 use Tests\Support\Appointments;
-use Tests\Support\Firmy;
+use Tests\Support\Companies;
 use Tests\Support\Proposals;
 use Tests\Support\Risk\GrantedAreas;
 use Tests\Support\Risk\RiskActions;
@@ -35,7 +35,7 @@ use Tests\Support\Signatures\DeviceKey;
 beforeEach(function () {
     RiskActions::$executed = [];
     GrantedAreas::install();
-    $this->company = Firmy::dve()[0];
+    $this->company = Companies::two()[0];
     $this->user = Proposals::tradesman($this->company);
     $this->tradesman = Actor::tradesman($this->company->id, $this->user);
     $this->key = DeviceKey::registeredFor($this->user);

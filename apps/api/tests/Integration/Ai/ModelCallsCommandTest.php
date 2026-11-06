@@ -16,8 +16,8 @@ use App\Support\Tenancy\CompanyContext;
 use App\Support\Tenancy\Roles;
 use Illuminate\Support\Facades\Artisan;
 use Illuminate\Support\Facades\DB;
-use Tests\Support\CistaDatabaze;
-use Tests\Support\Firmy;
+use Tests\Support\CleanDatabase;
+use Tests\Support\Companies;
 use Tests\Support\ModelCallRecords;
 
 /*
@@ -25,10 +25,10 @@ use Tests\Support\ModelCallRecords;
  * volání celé, čtené pod RLS firmy záznamu. Záznam se commituje vlastním spojením, proto Integration.
  */
 
-uses(CistaDatabaze::class);
+uses(CleanDatabase::class);
 
 beforeEach(function () {
-    [$this->a, $this->b] = Firmy::dve();
+    [$this->a, $this->b] = Companies::two();
     config(['ai.model' => 'claude-haiku-5-5']);
 });
 

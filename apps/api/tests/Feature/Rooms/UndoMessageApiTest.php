@@ -8,11 +8,11 @@ use App\Domain\Rooms\Outbound\Windows\Company\CompanyWindow;
 use Illuminate\Support\Str;
 use Illuminate\Testing\TestResponse;
 use Symfony\Component\HttpFoundation\Response;
-use Tests\Support\Akce\VlozRadek;
+use Tests\Support\Actions\InsertRow;
+use Tests\Support\ApiContract;
 use Tests\Support\BusinessRegister\CompanyDetailsApi;
-use Tests\Support\Firmy;
+use Tests\Support\Companies;
 use Tests\Support\Http\IdempotencyKey;
-use Tests\Support\Kontrakt;
 use Tests\Support\Outbound;
 use Tests\Support\Outbound\ReminderTemplate;
 use Tests\Support\People;
@@ -38,7 +38,7 @@ function undoRoom(TestCase $test, string $channel = 'sms', string $local = '2026
 {
     Outbound::at($local);
     ['token' => $token, 'company' => $companyId] = CompanyDetailsApi::owner($test);
-    $company = Firmy::find($companyId);
+    $company = Companies::find($companyId);
 
     return ['token' => $token, 'company' => $company, ...Outbound::customer($company, $channel)];
 }
@@ -79,7 +79,7 @@ function undoTap(TestCase $test, array $room, string $messageId, ?string $key = 
 function undoHistory(TestCase $test, array $room): array
 {
     $history = $test->withToken($room['token'])->getJson("/api/companies/{$room['company']->id}/rooms/{$room['room']}/messages")->assertOk();
-    Kontrakt::odpovida($history, 'GET', '/companies/{company}/rooms/{room}/messages');
+    ApiContract::matches($history, 'GET', '/companies/{company}/rooms/{room}/messages');
 
     return $history->json('messages');
 }
@@ -88,7 +88,7 @@ function undoHistory(TestCase $test, array $room): array
 function undoStoredMessage(Company $company, string $roomId, string $status, string $channel = 'sms'): string
 {
     $id = (string) Str::uuid7();
-    People::run($company, new VlozRadek('room_messages', [
+    People::run($company, new InsertRow('room_messages', [
         'id' => $id, 'company_id' => $company->id, 'room_id' => $roomId, 'direction' => 'outbound', 'author_kind' => 'tradesman',
         'channel' => $channel, 'body' => $status, 'status' => $status, 'initiated_by' => 'tradesman', 'dispatch_after' => now()->addMinute(),
         'local_date' => '2026-11-03', 'send_window' => CompanyWindow::NAME,
@@ -115,7 +115,7 @@ it('řemeslník vrátí čekající SMS před undo_until: neodejde, je vrácená
     $response = undoTap($this, $room, $written['id'])->assertOk();
     Outbound::dispatch('2026-11-03 10:02');
 
-    Kontrakt::odpovida($response, 'POST', UNDO_PATH);
+    ApiContract::matches($response, 'POST', UNDO_PATH);
     expect($written['undo_until'])->toBe('2026-11-03T09:01:00.000000Z')
         ->and($response->json())->toMatchArray(['id' => $written['id'], 'author_kind' => 'tradesman', 'body' => 'V sobotu jsem tam v 8.', 'status' => 'undone', 'undo_until' => null])
         ->and(Outbound::message($room['company'], $written['id'])->status)->toBe(OutboundStatus::Undone)
@@ -145,7 +145,7 @@ it('zprávu, kterou dispečer už vzal, vrátit nejde (422 already_dispatched)',
 
     $refused = undoTap($this, $room, $written['id'])->assertUnprocessable();
 
-    Kontrakt::odpovida($refused, 'POST', UNDO_PATH);
+    ApiContract::matches($refused, 'POST', UNDO_PATH);
     expect($refused->json('code'))->toBe('already_dispatched')
         ->and(Outbound::message($room['company'], $written['id'])->status)->toBe(OutboundStatus::Sent)
         ->and(undoSms())->toBe(['Už to letí.']);
@@ -193,7 +193,7 @@ it('zpráva jiné místnosti, neexistující zpráva, cizí firma i člen dostan
     $other = undoStoredMessage($room['company'], $elsewhere['room'], 'queued');
     $foreign = undoRoom($this);
     ['token' => $memberToken, 'user' => $member] = CompanyDetailsApi::owner($this);
-    Firmy::clen($room['company'], $member, 'member');
+    Companies::addMember($room['company'], $member, 'member');
 
     undoTap($this, $room, $other)->assertNotFound();
     undoTap($this, $room, (string) Str::uuid7())->assertNotFound();

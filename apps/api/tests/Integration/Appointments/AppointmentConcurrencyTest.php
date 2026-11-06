@@ -5,13 +5,13 @@ use App\Support\Tenancy\Connections;
 use Illuminate\Support\Facades\DB;
 use Tests\Support\Appointments;
 use Tests\Support\AppProcess;
-use Tests\Support\CistaDatabaze;
+use Tests\Support\CleanDatabase;
 
 /*
  * Souběh nad časem pracovníka drží databáze: domluvené části se nepřekrývají (EXCLUDE).
  * Procesy čekají na zámek pracovníka, který test drží, a pak jdou za sebou.
  */
-uses(CistaDatabaze::class);
+uses(CleanDatabase::class);
 
 const APPOINTMENT_CONCURRENCY_SCRIPT = <<<'PHP'
     Illuminate\Support\Facades\DB::statement("set application_name = 'appointment_race_test'");

@@ -7,11 +7,11 @@ use App\Support\Tenancy\UserContext;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Str;
 use Tests\Support\AppProcess;
-use Tests\Support\CistaDatabaze;
-use Tests\Support\Firmy;
+use Tests\Support\CleanDatabase;
+use Tests\Support\Companies;
 use Tests\Support\Proposals;
 
-uses(CistaDatabaze::class);
+uses(CleanDatabase::class);
 
 beforeEach(fn () => Proposals::registerTestModules());
 
@@ -83,7 +83,7 @@ function proposalAnswerApiDecisions(string $proposalId): array
 }
 
 it('dva telefony odpoví zároveň: první vyhraje, druhý dostane „už vyřízeno“', function () {
-    [$company] = Firmy::dve();
+    [$company] = Companies::two();
     $approval = Proposals::approval($company, Proposals::room($company));
     $phones = array_map(fn (string $decision) => [
         'token' => proposalApiToken(Proposals::tradesman($company)), 'key' => (string) Str::uuid7(), 'decision' => $decision,
@@ -98,7 +98,7 @@ it('dva telefony odpoví zároveň: první vyhraje, druhý dostane „už vyří
 });
 
 it('týž telefon pošle odpověď znovu se stejným klíčem, dokud první běží: rozhodne se jednou a oba dostanou totéž', function () {
-    [$company] = Firmy::dve();
+    [$company] = Companies::two();
     $approval = Proposals::approval($company, Proposals::room($company));
     $phone = ['token' => proposalApiToken(Proposals::tradesman($company)), 'key' => (string) Str::uuid7(), 'decision' => 'approve'];
 

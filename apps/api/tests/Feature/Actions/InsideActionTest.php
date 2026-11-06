@@ -4,7 +4,7 @@ use Illuminate\Database\QueryException;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Str;
 use Tests\Support\Actions\InsideAction;
-use Tests\Support\Firmy;
+use Tests\Support\Companies;
 
 /*
  * Pomocník testů pro zápis jako uvnitř akce: příznak `app.in_action` nesmí uniknout do zbytku
@@ -20,7 +20,7 @@ function inActionFlag(): ?string
 }
 
 it('po zápisu příznak akce vrátí a výsledek zápisu předá', function () {
-    [$a] = Firmy::dve();
+    [$a] = Companies::two();
 
     $seen = InsideAction::run($a->id, fn () => inActionFlag());
 
@@ -29,7 +29,7 @@ it('po zápisu příznak akce vrátí a výsledek zápisu předá', function () 
 });
 
 it('chyba SQL uvnitř projde ven s původním SQLSTATE a příznak po ní nezůstane', function () {
-    [$a] = Firmy::dve();
+    [$a] = Companies::two();
 
     // Chybějící povinné sloupce: NOT NULL (23502), ne 25P02 z dotazu na přerušené transakci.
     expect(fn () => InsideAction::run($a->id, fn () => DB::table('action_invocations')->insert(['id' => (string) Str::uuid7(), 'company_id' => $a->id])))

@@ -8,13 +8,13 @@ use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Str;
 use Tests\Support\AppProcess;
 use Tests\Support\BusinessRegister\CompanyDetailsApi;
-use Tests\Support\CistaDatabaze;
-use Tests\Support\Firmy;
+use Tests\Support\CleanDatabase;
+use Tests\Support\Companies;
 use Tests\Support\Outbound;
 use Tests\Support\People;
 use Tests\Support\Rooms;
 
-uses(CistaDatabaze::class);
+uses(CleanDatabase::class);
 
 function replayAssignmentUrl(string $companyId, string $roomId): string
 {
@@ -23,7 +23,7 @@ function replayAssignmentUrl(string $companyId, string $roomId): string
 
 it('opakování respektuje změnu oprávnění a přesunuté či změněné zprávy', function () {
     $owner = CompanyDetailsApi::owner($this);
-    $company = Firmy::find($owner['company']);
+    $company = Companies::find($owner['company']);
     $person = People::create($company, 'Jana', '+420731000111');
     $kept = Rooms::receive($company, new IncomingMessage('sms', 'test', 'kept', 'zůstane', conversationKey: 'replay'));
     $moved = Rooms::receive($company, new IncomingMessage('sms', 'test', 'moved', 'přesune se', conversationKey: 'replay'));
@@ -48,7 +48,7 @@ it('opakování respektuje změnu oprávnění a přesunuté či změněné zpr�
 });
 
 it('uvolnění zdržených zpráv a přiřazení doběhnou bez cyklu', function () {
-    $company = Firmy::vytvor('Hájek podlahy');
+    $company = Companies::create('Hájek podlahy');
     Outbound::window($company, array_fill_keys([1, 2, 3, 4, 5], InitiationWindow::DAYTIME) + [6 => [], 7 => []]);
     $tradesman = Outbound::tradesman($company);
     $customer = Outbound::customer($company, 'sms');
@@ -68,37 +68,45 @@ it('uvolnění zdržených zpráv a přiřazení doběhnou bez cyklu', function 
     }
     $personKey = TransactionLock::key('room', "{$company->id}:person:{$person}");
     $roomKey = TransactionLock::key('room', "{$company->id}:room:{$hidden->roomId}");
-    // Simulace souběžného příjmu, který drží person:P.
-    $owner->select('select pg_advisory_lock(hashtextextended(?, 0))', [$personKey]);
-    $release = AppProcess::start(<<<'CODE'
-        Illuminate\Support\Facades\DB::statement("set application_name = 'held_release'");
-        $result = app(App\Domain\Actions\Actions::class)->run(App\Domain\Actions\Actor::tradesman($argv[1], $argv[2]), new App\Domain\Rooms\Outbound\Settings\SetWeekendReminders(true));
-        echo json_encode([$result->outcome->value, $result->data['released'] ?? null, $result->reason]);
-        CODE, [$company->id, $tradesman->id]);
+    $processes = [];
     try {
-        AppProcess::waitUntilBlocked('held_release', 1, [$release]);
-        $assign = AppProcess::start(<<<'CODE'
-            Illuminate\Support\Facades\DB::statement("set application_name = 'room_assign'");
-            $result = app(App\Domain\Actions\Actions::class)->run(App\Domain\Actions\Actor::system($argv[1]), new App\Domain\Rooms\Actions\AssignRoom($argv[2], $argv[3]));
-            echo json_encode([$result->outcome->value, $result->data, $result->reason]);
-            CODE, [$company->id, $hidden->roomId, $person]);
-        AppProcess::waitUntilBlocked('room_assign', 1, [$assign]);
-        $free = $owner->scalar('select pg_try_advisory_lock(hashtextextended(?, 0))', [$roomKey]);
-        if ($free) {
-            $owner->select('select pg_advisory_unlock(hashtextextended(?, 0))', [$roomKey]);
+        // Simulace souběžného příjmu, který drží person:P.
+        $owner->select('select pg_advisory_lock(hashtextextended(?, 0))', [$personKey]);
+        try {
+            $processes[] = AppProcess::start(<<<'CODE'
+                Illuminate\Support\Facades\DB::statement("set application_name = 'held_release'");
+                $result = app(App\Domain\Actions\Actions::class)->run(App\Domain\Actions\Actor::tradesman($argv[1], $argv[2]), new App\Domain\Rooms\Outbound\Settings\SetWeekendReminders(true));
+                echo json_encode([$result->outcome->value, $result->data['released'] ?? null, $result->reason]);
+                CODE, [$company->id, $tradesman->id]);
+            AppProcess::waitUntilBlocked('held_release', 1, $processes, seconds: null);
+
+            $processes[] = AppProcess::start(<<<'CODE'
+                Illuminate\Support\Facades\DB::statement("set application_name = 'room_assign'");
+                $result = app(App\Domain\Actions\Actions::class)->run(App\Domain\Actions\Actor::system($argv[1]), new App\Domain\Rooms\Actions\AssignRoom($argv[2], $argv[3]));
+                echo json_encode([$result->outcome->value, $result->data, $result->reason]);
+                CODE, [$company->id, $hidden->roomId, $person]);
+            AppProcess::waitUntilBlocked('room_assign', 1, $processes, seconds: null);
+            $free = $owner->scalar('select pg_try_advisory_lock(hashtextextended(?, 0))', [$roomKey]);
+            if ($free) {
+                $owner->select('select pg_advisory_unlock(hashtextextended(?, 0))', [$roomKey]);
+            }
+        } finally {
+            $owner->select('select pg_advisory_unlock(hashtextextended(?, 0))', [$personKey]);
         }
-        expect($free)->toBeTrue();
+
+        // Po odemčení mohou oba procesy doběhnout, nebo PostgreSQL ohlásí skutečný cyklus.
+        foreach ($processes as $process) {
+            $process->wait();
+            expect($process->isSuccessful())->toBeTrue(AppProcess::output($process))
+                ->and(json_decode(trim($process->getOutput()), true)[0] ?? null)->toBe('ok', AppProcess::output($process));
+        }
+        expect($free)->toBeTrue('Přiřazení při čekání na nastavení drželo zámek místnosti.');
     } finally {
-        $owner->select('select pg_advisory_unlock(hashtextextended(?, 0))', [$personKey]);
+        AppProcess::stop($processes);
     }
-    $release->wait();
-    $assign->wait();
-    expect(json_decode(trim($release->getOutput()), true)[0])->toBe('ok')
-        ->and(json_decode(trim($assign->getOutput()), true)[0])->toBe('ok');
     $rows = $owner->table('room_messages')->whereIn('id', $held)->get(['id', 'room_id', 'held_until']);
     expect($rows)->toHaveCount(2);
     foreach ($rows as $row) {
         expect($row->room_id)->toBe($customer['room'])->and($row->held_until)->toBeNull();
     }
-    expect($release->isSuccessful())->toBeTrue()->and($assign->isSuccessful())->toBeTrue();
 });

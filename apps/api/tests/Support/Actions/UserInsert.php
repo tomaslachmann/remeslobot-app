@@ -1,6 +1,6 @@
 <?php
 
-namespace Tests\Support\Akce;
+namespace Tests\Support\Actions;
 
 use App\Domain\Actions\ActionContext;
 use App\Domain\Actions\UserAction;

@@ -15,19 +15,19 @@ use App\Support\Tenancy\CompanyContext;
 use Illuminate\Database\Eloquent\ModelNotFoundException;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Queue;
-use Tests\Support\CistaDatabaze;
+use Tests\Support\CleanDatabase;
+use Tests\Support\Companies;
 use Tests\Support\Files\FailingObjectStore;
 use Tests\Support\Files\FileFixtures;
-use Tests\Support\Firmy;
 use Tests\Support\People;
 
-uses(CistaDatabaze::class);
+uses(CleanDatabase::class);
 
 beforeEach(function () {
     FileFixtures::bindRetention();
-    [$this->company] = Firmy::dve();
-    $user = Firmy::user();
-    Firmy::clen($this->company, $user);
+    [$this->company] = Companies::two();
+    $user = Companies::user();
+    Companies::addMember($this->company, $user);
     $this->reader = Actor::tradesman($this->company->id, $user->id);
     $this->person = People::create($this->company, 'Zákazník', '+420777123456');
     $this->store = fn (string $suffix = '', ?string $person = null) => app(Files::class)->storeIncoming(
@@ -114,7 +114,7 @@ it('soubor smazaný před zpracováním výsledku nezablokuje upozornění dalš
     $deleted = ($this->store)(FakeScanner::EICAR);
     app(Files::class)->recordScan(Actor::system($this->company->id), $deleted, ScanStatus::Infected, 'Eicar-Test-Signature');
     app(Files::class)->delete(Actor::system($this->company->id), $deleted);
-    [, $other] = Firmy::dve();
+    [, $other] = Companies::two();
     $person = People::create($other, 'Jiný', '+420777999888');
     $otherFile = app(Files::class)->storeIncoming(Actor::system($other->id), FileFixtures::stream(FileFixtures::png('jiný')), 'person', $person, 'communication');
     app(Files::class)->recordScan(Actor::system($other->id), $otherFile, ScanStatus::Infected, 'Eicar-Test-Signature');
@@ -240,7 +240,7 @@ it('v nočním okně údržby ukládání (i systémové) vrátí odmítnutí s 
 
 it('kontrola běží jen za firmu souboru', function () {
     Queue::fake([ScanFileObject::class]);
-    [, $other] = Firmy::dve();
+    [, $other] = Companies::two();
     $file = ($this->store)();
     $object = CompanyContext::run($this->company->id, fn () => DB::table('file_objects')->value('id'));
 

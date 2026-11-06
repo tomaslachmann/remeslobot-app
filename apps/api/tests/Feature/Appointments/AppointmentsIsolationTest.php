@@ -10,10 +10,10 @@ use Illuminate\Database\Eloquent\ModelNotFoundException;
 use Illuminate\Database\QueryException;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Str;
-use Tests\Support\Akce\VlozRadek;
+use Tests\Support\Actions\InsertRow;
 use Tests\Support\Appointments;
+use Tests\Support\Companies;
 use Tests\Support\CompanyActions;
-use Tests\Support\Firmy;
 
 /*
  * Izolace firem u termínů: RLS, složené cizí klíče (termín → zakázka a člen firmy, část →
@@ -25,7 +25,7 @@ beforeEach(fn () => $this->travelTo(Appointments::at('2026-11-09 10:00')));
 
 it('firma B nevidí termíny ani jejich části firmy A', function () {
     $a = Appointments::scene();
-    $b = Appointments::scene(Firmy::vytvor('Novák instalace'));
+    $b = Appointments::scene(Companies::create('Novák instalace'));
     $id = $a->held($a->tradesman(), Appointments::slot('2026-11-11 09:00'));
 
     expect(CompanyActions::count($a->company, 'appointments'))->toBe(1)
@@ -36,7 +36,7 @@ it('firma B nevidí termíny ani jejich části firmy A', function () {
 
 it('firma B nezmění termín firmy A: každý příkaz s jeho ID je 404', function (string $command) {
     $a = Appointments::scene();
-    $b = Appointments::scene(Firmy::vytvor('Novák instalace'));
+    $b = Appointments::scene(Companies::create('Novák instalace'));
     $id = $a->held($a->tradesman(), Appointments::slot('2026-11-11 09:00'));
 
     $run = match ($command) {
@@ -54,7 +54,7 @@ it('firma B nezmění termín firmy A: každý příkaz s jeho ID je 404', funct
 
 it('firma B neprodlouží lhůtu termínu firmy A a systém firmy B ho neuvolní', function (string $command) {
     $a = Appointments::scene();
-    $b = Appointments::scene(Firmy::vytvor('Novák instalace'));
+    $b = Appointments::scene(Companies::create('Novák instalace'));
     $id = $a->held($a->tradesman(), Appointments::slot('2026-11-11 09:00'));
     $this->travelTo(Appointments::at('2026-11-10 12:00'));
     Appointments::timers();
@@ -75,7 +75,7 @@ it('firma B neprodlouží lhůtu termínu firmy A a systém firmy B ho neuvolní
 
 it('firma A nezaloží termín k zakázce ani pro pracovníka firmy B', function () {
     $a = Appointments::scene();
-    $b = Appointments::scene(Firmy::vytvor('Novák instalace'));
+    $b = Appointments::scene(Companies::create('Novák instalace'));
     $foreignJob = new Appointments($a->company, $a->workerId, $a->customerId, $b->jobId);
     $foreignWorker = new Appointments($a->company, $b->workerId, $a->customerId, $a->jobId);
 
@@ -96,12 +96,12 @@ it('zákazník přes odkaz nesáhne na termín cizí zakázky téže firmy', fun
 
 it('databáze odmítne termín se zakázkou nebo pracovníkem jiné firmy a část cizího termínu', function () {
     $a = Appointments::scene();
-    $b = Appointments::scene(Firmy::vytvor('Novák instalace'));
+    $b = Appointments::scene(Companies::create('Novák instalace'));
     $row = fn (array $override) => [
         'id' => (string) Str::uuid7(), 'company_id' => $a->company->id, 'job_id' => $a->jobId, 'worker_user_id' => $a->workerId,
         'kind' => 'survey', 'state' => 'agreed', 'proposed_by' => 'tradesman', 'version' => 1, ...$override,
     ];
-    $insert = fn (string $table, array $values) => CompanyActions::run($a->company, new VlozRadek($table, $values), actor: Actor::system($a->company->id));
+    $insert = fn (string $table, array $values) => CompanyActions::run($a->company, new InsertRow($table, $values), actor: Actor::system($a->company->id));
 
     expect(fn () => $insert('appointments', $row(['job_id' => $b->jobId])))->toThrow(QueryException::class, 'foreign key')
         ->and(fn () => $insert('appointments', $row(['worker_user_id' => $b->workerId])))->toThrow(QueryException::class, 'foreign key');

@@ -3,6 +3,7 @@
 namespace App\Domain\Evals\Kinds\PersonName;
 
 use App\Domain\Ai\ModelFailed;
+use App\Domain\Assistant\Modes\UnsupportedModeSettings;
 use App\Domain\Evals\Cases\EvalCase;
 use App\Domain\Evals\Kinds\Turn\World\TurnWorlds;
 use App\Domain\Evals\Running\CallLedger;
@@ -41,6 +42,11 @@ final readonly class PersonNameCase implements EvalCase
     public function variants(): array
     {
         return [];
+    }
+
+    public function assertSupported(): void
+    {
+        UnsupportedModeSettings::assertEval('person_name', $this->ask->assertSupported(...));
     }
 
     public function run(CallLedger $calls): RunResult

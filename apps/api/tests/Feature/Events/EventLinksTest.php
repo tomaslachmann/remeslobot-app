@@ -3,11 +3,11 @@
 use App\Support\Tenancy\CompanyContext;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Str;
+use Tests\Support\Companies;
 use Tests\Support\Events\LinkedTestEvent;
 use Tests\Support\Events\RecordEvent;
 use Tests\Support\Events\TestEvent;
 use Tests\Support\Events\TestEvents;
-use Tests\Support\Firmy;
 use Tests\Support\Jobs;
 use Tests\Support\People;
 
@@ -27,7 +27,7 @@ function loggedEvent(string $companyId, string $type): stdClass
 }
 
 it('událost jiného agregátu nese vazbu na zakázku, kterou deklaruje její typ', function () {
-    [$a] = Firmy::dve();
+    [$a] = Companies::two();
     $jobId = Jobs::create($a, People::create($a, 'Jan Novák', '777123456'));
     $quoteId = (string) Str::uuid7();
 
@@ -42,7 +42,7 @@ it('událost jiného agregátu nese vazbu na zakázku, kterou deklaruje její ty
 });
 
 it('vazba nesmí přepsat vlastní sloupec logu', function () {
-    [$a] = Firmy::dve();
+    [$a] = Companies::two();
     $jobId = Jobs::create($a, People::create($a, 'Jan Novák', '777123456'));
     LinkedTestEvent::$column = 'company_id';
 

@@ -10,9 +10,9 @@ use App\Domain\Ai\Tool;
 use App\Domain\Ai\Usage;
 use Illuminate\Support\Facades\Http;
 use Illuminate\Support\Facades\Log;
-use Tests\Support\CistaDatabaze;
+use Tests\Support\CleanDatabase;
+use Tests\Support\Companies;
 use Tests\Support\CompanySpends;
-use Tests\Support\Firmy;
 use Tests\Support\ModelCallRecords;
 
 /*
@@ -20,7 +20,7 @@ use Tests\Support\ModelCallRecords;
  * míří do souboru, který nejde otevřít, takže `Log::critical` i `report()` vyhodí výjimku.
  */
 
-uses(CistaDatabaze::class);
+uses(CleanDatabase::class);
 
 beforeEach(function () {
     config(['logging.default' => 'broken', 'logging.channels.broken' => ['driver' => 'single', 'path' => '/proc/nonexistent/broken.log']]);
@@ -36,7 +36,7 @@ afterEach(function () {
 it('model mimo ceník: rozbitý log neshodí volání a záznam i útrata se zapíšou', function () {
     // Až v těle testu: PHPUnit si `error_log` nastavuje sám po setUp a na konci ho vrátí.
     ini_set('error_log', $this->errorLog);
-    $a = Firmy::vytvor('Hájek podlahy');
+    $a = Companies::create('Hájek podlahy');
     config(['ai.model' => 'model-mimo-cenik']);
     FakeModel::swap([Reply::withText('ok', new Usage(inputTokens: 1000))]);
 
@@ -48,7 +48,7 @@ it('model mimo ceník: rozbitý log neshodí volání a záznam i útrata se zap
 
 it('selhaná transakce: rozbitý log neshodí volání, job se zařadí a útrata se dopíše', function () {
     ini_set('error_log', $this->errorLog);
-    $a = Firmy::vytvor('Hájek podlahy');
+    $a = Companies::create('Hájek podlahy');
     config(['ai.model' => 'claude-sonnet-5-5', 'ai.calls.retention_days' => 31]);
     FakeModel::swap([Reply::withText('ok', new Usage(inputTokens: 1000))]);
 
@@ -64,7 +64,7 @@ it('selhaná transakce: rozbitý log neshodí volání, job se zařadí a útrat
 
 it('selhání kontroly schématu: rozbitý log útratu neztratí', function () {
     ini_set('error_log', $this->errorLog);
-    $a = Firmy::vytvor('Hájek podlahy');
+    $a = Companies::create('Hájek podlahy');
     config(['ai.model' => 'claude-sonnet-5-5']);
     FakeModel::swap([Reply::withToolCall('reply_customer', ['text' => 'Dobrý den.'], usage: new Usage(inputTokens: 1000))]);
     // Rozbitý `$ref` konstruktor nástroje nepustí: pojistka je pro schéma, které by kompilací proklouzlo.
@@ -84,7 +84,7 @@ it('selhání kontroly schématu: rozbitý log útratu neztratí', function () {
 
 it('varování dekodéru: rozbitý log nezmění zaplacenou odpověď na selhání', function (array $settings, string $url, string $stream, int $cost) {
     ini_set('error_log', $this->errorLog);
-    $a = Firmy::vytvor('Hájek podlahy');
+    $a = Companies::create('Hájek podlahy');
     config($settings);
     Http::fake([$url => Http::response($stream, 200, ['Content-Type' => 'text/event-stream'])]);
 

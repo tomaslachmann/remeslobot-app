@@ -2,9 +2,9 @@
 
 use App\Support\Tenancy\Connections;
 use Illuminate\Support\Facades\DB;
-use Tests\Support\CistaDatabaze;
+use Tests\Support\CleanDatabase;
+use Tests\Support\Companies;
 use Tests\Support\Database\OwnerMigration;
-use Tests\Support\Firmy;
 use Tests\Support\Proposals;
 
 /*
@@ -12,7 +12,7 @@ use Tests\Support\Proposals;
  * bez `kind` (starý tvar), místo aby je nové jádro tiše odmítalo.
  */
 
-uses(CistaDatabaze::class);
+uses(CleanDatabase::class);
 
 beforeEach(fn () => Proposals::registerTestModules());
 
@@ -22,7 +22,7 @@ function guardProposalPayloads(): void
 }
 
 it('pojistka projde nad návrhy v novém tvaru a selže nad otázkou bez kind', function () {
-    $a = Firmy::vytvor('Hájek instalatérství');
+    $a = Companies::create('Hájek instalatérství');
     $question = Proposals::question($a, Proposals::room($a));
 
     guardProposalPayloads();

@@ -43,7 +43,18 @@ final readonly class ChangeSentenceCase implements EvalCase
 
     public function variants(): array
     {
-        return $this->compare ? array_map(fn (SentenceVariant $variant) => $variant->name, SentenceVariant::compared()) : [];
+        return $this->compare ? array_map(fn (SentenceVariant $variant) => $variant->name, $this->sentenceVariants()) : [];
+    }
+
+    /** @return list<SentenceVariant> */
+    public function sentenceVariants(): array
+    {
+        return $this->compare ? SentenceVariant::compared() : [SentenceVariant::configured()];
+    }
+
+    public function assertSupported(): void
+    {
+        $this->play->assertSupported($this);
     }
 
     public function run(CallLedger $calls): RunResult

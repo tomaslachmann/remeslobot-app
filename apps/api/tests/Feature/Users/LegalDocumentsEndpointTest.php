@@ -8,7 +8,7 @@ use App\Domain\Users\LegalDocuments\LegalDocuments;
 use App\Domain\Users\LegalDocuments\LegalText;
 use App\Domain\Users\LegalDocuments\ReadableDocument;
 use App\Domain\Users\LegalDocuments\RegistrationScreen;
-use Tests\Support\Kontrakt;
+use Tests\Support\ApiContract;
 use Tests\Support\Users\SignIns;
 
 /*
@@ -21,7 +21,7 @@ it('vrátí bez přihlášení aktuální souhlasy, texty registrace a informaci
     $response = $this->getJson('/api/legal-documents');
 
     $response->assertOk();
-    Kontrakt::odpovida($response, 'GET', '/legal-documents');
+    ApiContract::matches($response, 'GET', '/legal-documents');
     expect(array_column($response->json('consents'), 'name'))->toBe(app(Consents::class)->names())
         ->and($response->json('registration_texts.name'))->toBe(app(RegistrationScreen::class)->name())
         ->and(array_column($response->json('documents'), 'name'))->toBe(['privacy_notice'])

@@ -8,11 +8,11 @@ use Illuminate\Support\Facades\Log;
 use Illuminate\Support\Facades\Route;
 use Illuminate\Support\Str;
 use Illuminate\Testing\TestResponse;
+use Tests\Support\ApiContract;
 use Tests\Support\BusinessRegister\CompanyDetailsApi;
+use Tests\Support\Companies;
 use Tests\Support\Contracts;
-use Tests\Support\Firmy;
 use Tests\Support\Http\IdempotencyKey;
-use Tests\Support\Kontrakt;
 use Tests\Support\People;
 use Tests\Support\Proposals;
 
@@ -27,7 +27,7 @@ beforeEach(function () {
     Proposals::registerTestModules();
     ['token' => $this->token, 'company' => $this->company, 'user' => $user] = CompanyDetailsApi::owner($this);
     $this->userId = $user->id;
-    $this->room = Proposals::room(Firmy::find($this->company));
+    $this->room = Proposals::room(Companies::find($this->company));
 });
 
 /**
@@ -52,11 +52,11 @@ function proposalAnswerInvocations(string $company, string $outcome): int
 
 it('řemeslník vidí čekající návrhy své firmy s obsahem, odpověďmi a časem vzniku', function () {
     $this->travelTo('2026-11-09 08:15:00');
-    $question = Proposals::question(Firmy::find($this->company), $this->room);
+    $question = Proposals::question(Companies::find($this->company), $this->room);
     $this->travelTo('2026-11-09 08:20:00');
-    $approval = Proposals::approval(Firmy::find($this->company), $this->room);
-    $answered = Proposals::approval(Firmy::find($this->company), $this->room);
-    Proposals::answer(Firmy::find($this->company), $this->userId, $answered, ['decision' => 'decline']);
+    $approval = Proposals::approval(Companies::find($this->company), $this->room);
+    $answered = Proposals::approval(Companies::find($this->company), $this->room);
+    Proposals::answer(Companies::find($this->company), $this->userId, $answered, ['decision' => 'decline']);
 
     $list = $this->withToken($this->token)->getJson("/api/companies/{$this->company}/proposals");
 
@@ -74,11 +74,11 @@ it('řemeslník vidí čekající návrhy své firmy s obsahem, odpověďmi a č
             'requires_signature' => false, 'created_at' => '2026-11-09T08:20:00Z',
         ],
     ]]);
-    Kontrakt::odpovida($list, 'GET', '/companies/{company}/proposals');
+    ApiContract::matches($list, 'GET', '/companies/{company}/proposals');
 });
 
 it('oznámení jde jen vzít na vědomí a schválení s nabídkou zrušení dál čeká', function () {
-    $company = Firmy::find($this->company);
+    $company = Companies::find($this->company);
     $notice = Proposals::id(Proposals::raise($company, 'notice', ['text' => 'Novák zaplatil.'], $this->room));
     $approval = Proposals::approval($company, $this->room);
     $this->travel(25)->hours();
@@ -89,13 +89,13 @@ it('oznámení jde jen vzít na vědomí a schválení s nabídkou zrušení dá
     expect($list->json('proposals.*.id'))->toBe([$notice, $approval])
         ->and($list->json('proposals.0.answer_options'))->toBe([['acknowledged' => true]])
         ->and($list->json('proposals.1.status'))->toBe(ProposalStatus::CancelOffered->value);
-    Kontrakt::odpovida($list, 'GET', '/companies/{company}/proposals');
+    ApiContract::matches($list, 'GET', '/companies/{company}/proposals');
 });
 
 it('návrhy cizí firmy řemeslník nevidí ani na ně neodpoví (404)', function () {
     ['company' => $foreign] = CompanyDetailsApi::owner($this);
-    $foreignQuestion = Proposals::question(Firmy::find($foreign), Proposals::room(Firmy::find($foreign)));
-    $own = Proposals::question(Firmy::find($this->company), $this->room);
+    $foreignQuestion = Proposals::question(Companies::find($foreign), Proposals::room(Companies::find($foreign)));
+    $own = Proposals::question(Companies::find($this->company), $this->room);
 
     $this->withToken($this->token)->getJson("/api/companies/{$foreign}/proposals")->assertNotFound();
     $this->withToken($this->token)->getJson("/api/companies/{$this->company}/proposals")->assertOk()
@@ -104,28 +104,28 @@ it('návrhy cizí firmy řemeslník nevidí ani na ně neodpoví (404)', functio
     proposalAnswer($this, $foreignQuestion, ['option' => 'zítra'], (string) Str::uuid7(), company: $foreign)->assertNotFound();
 
     $wrongCompany->assertNotFound();
-    Kontrakt::odpovida($wrongCompany, 'POST', ANSWER_PATH);
-    expect(Proposals::load(Firmy::find($foreign), $foreignQuestion)->status)->toBe(ProposalStatus::Pending)
-        ->and(Proposals::load(Firmy::find($foreign), $foreignQuestion)->answered_by)->toBeNull();
+    ApiContract::matches($wrongCompany, 'POST', ANSWER_PATH);
+    expect(Proposals::load(Companies::find($foreign), $foreignQuestion)->status)->toBe(ProposalStatus::Pending)
+        ->and(Proposals::load(Companies::find($foreign), $foreignQuestion)->answered_by)->toBeNull();
 });
 
 it('odpověď přes API rozhodne návrh doménou návrhů', function () {
-    $question = Proposals::question(Firmy::find($this->company), $this->room);
+    $question = Proposals::question(Companies::find($this->company), $this->room);
 
     $answered = proposalAnswer($this, $question, ['option' => 'v pátek'], (string) Str::uuid7());
 
     $answered->assertOk()->assertExactJson(['proposal_id' => $question, 'status' => 'answered']);
-    Kontrakt::odpovida($answered, 'POST', ANSWER_PATH);
-    $proposal = Proposals::load(Firmy::find($this->company), $question);
+    ApiContract::matches($answered, 'POST', ANSWER_PATH);
+    $proposal = Proposals::load(Companies::find($this->company), $question);
     expect($proposal->status)->toBe(ProposalStatus::Answered)
         ->and($proposal->answer)->toBe(['option' => 'v pátek'])
         ->and($proposal->answered_by)->toBe($this->userId)
-        ->and(array_column(People::events(Firmy::find($this->company), 'proposal.answered'), 'payload'))->toBe([['answered_by' => $this->userId]]);
+        ->and(array_column(People::events(Companies::find($this->company), 'proposal.answered'), 'payload'))->toBe([['answered_by' => $this->userId]]);
     $this->withToken($this->token)->getJson("/api/companies/{$this->company}/proposals")->assertExactJson(['proposals' => []]);
 });
 
 it('opakování se stejným klíčem po výpadku nerozhodne podruhé a vrátí stejný výsledek', function () {
-    $question = Proposals::question(Firmy::find($this->company), $this->room);
+    $question = Proposals::question(Companies::find($this->company), $this->room);
     $key = (string) Str::uuid7();
 
     // ID návrhu i klíč se porovnávají bez ohledu na velikost písmen.
@@ -134,29 +134,29 @@ it('opakování se stejným klíčem po výpadku nerozhodne podruhé a vrátí s
     $retry = proposalAnswer($this, $question, ['option' => 'zítra'], strtoupper($key));
 
     $retry->assertOk()->assertExactJson($first->json());
-    expect(People::events(Firmy::find($this->company), 'proposal.answered'))->toHaveCount(1)
+    expect(People::events(Companies::find($this->company), 'proposal.answered'))->toHaveCount(1)
         ->and(proposalAnswerInvocations($this->company, 'ok'))->toBe(1)
-        ->and(Proposals::load(Firmy::find($this->company), $question)->version)->toBe(2);
+        ->and(Proposals::load(Companies::find($this->company), $question)->version)->toBe(2);
 });
 
 it('druhý telefon s vlastním klíčem dostane „už vyřízeno“, ne chybu', function () {
     ['token' => $colleagueToken, 'user' => $colleague] = CompanyDetailsApi::owner($this);
-    Firmy::clen(Firmy::find($this->company), $colleague, 'member');
-    $approval = Proposals::approval(Firmy::find($this->company), $this->room);
+    Companies::addMember(Companies::find($this->company), $colleague, 'member');
+    $approval = Proposals::approval(Companies::find($this->company), $this->room);
 
     proposalAnswer($this, $approval, ['decision' => 'approve'], (string) Str::uuid7())->assertOk();
     $late = proposalAnswer($this, $approval, ['decision' => 'decline'], (string) Str::uuid7(), $colleagueToken);
 
     $late->assertUnprocessable()->assertExactJson(['code' => 'already_decided', 'message' => 'Už vyřízeno.']);
-    Kontrakt::odpovida($late, 'POST', ANSWER_PATH);
-    $proposal = Proposals::load(Firmy::find($this->company), $approval);
+    ApiContract::matches($late, 'POST', ANSWER_PATH);
+    $proposal = Proposals::load(Companies::find($this->company), $approval);
     expect($proposal->answer)->toBe(['decision' => 'approve'])
         ->and($proposal->answered_by)->toBe($this->userId)
-        ->and(People::events(Firmy::find($this->company), 'proposal.answered'))->toHaveCount(1);
+        ->and(People::events(Companies::find($this->company), 'proposal.answered'))->toHaveCount(1);
 });
 
 it('peněžní návrh přes tento endpoint bez podpisu schválit nejde, odmítnout ano', function () {
-    $company = Firmy::find($this->company);
+    $company = Companies::find($this->company);
     $money = Proposals::approval($company, $this->room, ['type' => 'test_money', 'input' => []]);
     $other = Proposals::approval($company, $this->room, ['type' => 'test_money', 'input' => []]);
     $this->withToken($this->token)->getJson("/api/companies/{$this->company}/proposals")
@@ -166,7 +166,7 @@ it('peněžní návrh přes tento endpoint bez podpisu schválit nejde, odmítno
     $declined = proposalAnswer($this, $other, ['decision' => 'decline'], (string) Str::uuid7());
 
     $approved->assertUnprocessable()->assertExactJson(['code' => 'signature_required', 'message' => 'Souhlas s tímto návrhem musí podepsat zařízení.']);
-    Kontrakt::odpovida($approved, 'POST', ANSWER_PATH);
+    ApiContract::matches($approved, 'POST', ANSWER_PATH);
     $declined->assertOk();
     expect(Proposals::load($company, $money)->status)->toBe(ProposalStatus::Pending)
         ->and(Proposals::load($company, $money)->signature)->toBeNull()
@@ -174,23 +174,23 @@ it('peněžní návrh přes tento endpoint bez podpisu schválit nejde, odmítno
 });
 
 it('odpověď, kterou návrh nenabízí, je odmítnutí a návrh dál čeká', function () {
-    $question = Proposals::question(Firmy::find($this->company), $this->room);
+    $question = Proposals::question(Companies::find($this->company), $this->room);
 
     $invalid = proposalAnswer($this, $question, ['option' => 'v sobotu'], (string) Str::uuid7());
 
     $invalid->assertUnprocessable()->assertJsonPath('code', 'invalid_answer');
-    Kontrakt::odpovida($invalid, 'POST', ANSWER_PATH);
-    expect(Proposals::load(Firmy::find($this->company), $question)->status)->toBe(ProposalStatus::Pending);
+    ApiContract::matches($invalid, 'POST', ANSWER_PATH);
+    expect(Proposals::load(Companies::find($this->company), $question)->status)->toBe(ProposalStatus::Pending);
 });
 
 it('odpověď bez platného klíče požadavku odmítne česky a nic nerozhodne', function (?string $key) {
-    $question = Proposals::question(Firmy::find($this->company), $this->room);
+    $question = Proposals::question(Companies::find($this->company), $this->room);
 
     $missing = proposalAnswer($this, $question, ['option' => 'zítra'], $key);
 
     $missing->assertUnprocessable()->assertJsonPath('errors.Idempotency-Key.0', fn (string $message) => str_contains($message, 'klíč požadavku'));
-    Kontrakt::odpovida($missing, 'POST', ANSWER_PATH);
-    expect(Proposals::load(Firmy::find($this->company), $question)->status)->toBe(ProposalStatus::Pending)
+    ApiContract::matches($missing, 'POST', ANSWER_PATH);
+    expect(Proposals::load(Companies::find($this->company), $question)->status)->toBe(ProposalStatus::Pending)
         ->and(proposalAnswerInvocations($this->company, 'ok'))->toBe(0);
 })->with([
     'bez hlavičky' => [null],
@@ -199,8 +199,8 @@ it('odpověď bez platného klíče požadavku odmítne česky a nic nerozhodne'
 ]);
 
 it('stejný klíč s jinou odpovědí je odmítnutí, ne chyba serveru, a první odpověď platí', function () {
-    $question = Proposals::question(Firmy::find($this->company), $this->room);
-    $other = Proposals::question(Firmy::find($this->company), Proposals::room(Firmy::find($this->company), '+420777000111'));
+    $question = Proposals::question(Companies::find($this->company), $this->room);
+    $other = Proposals::question(Companies::find($this->company), Proposals::room(Companies::find($this->company), '+420777000111'));
     $key = (string) Str::uuid7();
     proposalAnswer($this, $question, ['option' => 'zítra'], $key)->assertOk();
     // Skutečné hlášení: falešný handler výjimek by ji zapsal ještě před převodem na odmítnutí.
@@ -212,15 +212,15 @@ it('stejný klíč s jinou odpovědí je odmítnutí, ne chyba serveru, a první
     $changed->assertUnprocessable()->assertExactJson([
         'code' => 'idempotency_key_reused', 'message' => 'Aplikace poslala jiný požadavek se stejným klíčem. Zkus to znovu.',
     ]);
-    Kontrakt::odpovida($changed, 'POST', ANSWER_PATH);
+    ApiContract::matches($changed, 'POST', ANSWER_PATH);
     $elsewhere->assertUnprocessable()->assertJsonPath('code', 'idempotency_key_reused');
     Log::shouldNotHaveReceived('error');
-    expect(Proposals::load(Firmy::find($this->company), $question)->answer)->toBe(['option' => 'zítra'])
-        ->and(Proposals::load(Firmy::find($this->company), $other)->status)->toBe(ProposalStatus::Pending);
+    expect(Proposals::load(Companies::find($this->company), $question)->answer)->toBe(['option' => 'zítra'])
+        ->and(Proposals::load(Companies::find($this->company), $other)->status)->toBe(ProposalStatus::Pending);
 });
 
 it('kolize klíče, který odvodil server, mimo middleware idempotent zůstává chybou 500 a hlásí se', function () {
-    $company = Firmy::find($this->company);
+    $company = Companies::find($this->company);
     Proposals::raise($company, 'notice', ['text' => 'Novák zaplatil.'], $this->room, key: 'server-key');
     Route::post('/api/test-server-key-conflict', fn () => Proposals::raise($company, 'notice', ['text' => 'Horák zaplatil.'], $this->room, key: 'server-key'));
     Log::spy();

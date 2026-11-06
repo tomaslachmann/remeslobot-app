@@ -3187,171 +3187,99 @@
                 "title": "MessageRequest"
             },
             "OpenApprovalProposal": {
-                "type": "object",
-                "properties": {
-                    "id": {
-                        "type": "string",
-                        "format": "uuid"
+                "allOf": [
+                    {
+                        "$ref": "#/components/schemas/OpenProposalBase"
                     },
-                    "type": {
-                        "type": "string",
-                        "enum": [
-                            "approval"
-                        ]
-                    },
-                    "status": {
-                        "type": "string",
-                        "enum": [
-                            "pending",
-                            "cancel_offered"
-                        ]
-                    },
-                    "payload": {
+                    {
                         "type": "object",
                         "properties": {
-                            "command": {
+                            "type": {
+                                "type": "string",
+                                "enum": [
+                                    "approval"
+                                ]
+                            },
+                            "payload": {
                                 "type": "object",
                                 "properties": {
-                                    "type": {
-                                        "type": "string"
-                                    },
-                                    "input": {
-                                        "anyOf": [
-                                            {
-                                                "$ref": "#/components/schemas/JsonObject"
+                                    "command": {
+                                        "type": "object",
+                                        "properties": {
+                                            "type": {
+                                                "type": "string"
                                             },
-                                            {
-                                                "type": "array",
-                                                "const": []
+                                            "input": {
+                                                "anyOf": [
+                                                    {
+                                                        "$ref": "#/components/schemas/JsonObject"
+                                                    },
+                                                    {
+                                                        "type": "array",
+                                                        "const": []
+                                                    }
+                                                ]
                                             }
-                                        ]
+                                        },
+                                        "required": [
+                                            "type",
+                                            "input"
+                                        ],
+                                        "additionalProperties": false
+                                    },
+                                    "text": {
+                                        "type": "string"
                                     }
                                 },
                                 "required": [
-                                    "type",
-                                    "input"
+                                    "command"
                                 ],
                                 "additionalProperties": false
-                            },
-                            "text": {
-                                "type": "string"
                             }
                         },
                         "required": [
-                            "command"
-                        ],
-                        "additionalProperties": false
-                    },
-                    "answer_options": {
-                        "type": "array",
-                        "items": {
-                            "$ref": "#/components/schemas/JsonObject"
-                        }
-                    },
-                    "free_text_field": {
-                        "type": [
-                            "string",
-                            "null"
+                            "type",
+                            "payload"
                         ]
-                    },
-                    "requires_signature": {
-                        "type": "boolean"
-                    },
-                    "created_at": {
-                        "type": "string"
-                    },
-                    "room_id": {
-                        "type": [
-                            "string",
-                            "null"
-                        ],
-                        "format": "uuid"
                     }
-                },
-                "required": [
-                    "id",
-                    "type",
-                    "status",
-                    "payload",
-                    "answer_options",
-                    "free_text_field",
-                    "requires_signature",
-                    "created_at",
-                    "room_id"
                 ],
-                "additionalProperties": false,
+                "unevaluatedProperties": false,
                 "title": "OpenApprovalProposal"
             },
             "OpenNoticeProposal": {
-                "type": "object",
-                "properties": {
-                    "id": {
-                        "type": "string",
-                        "format": "uuid"
+                "allOf": [
+                    {
+                        "$ref": "#/components/schemas/OpenProposalBase"
                     },
-                    "type": {
-                        "type": "string",
-                        "enum": [
-                            "notice"
-                        ]
-                    },
-                    "status": {
-                        "type": "string",
-                        "enum": [
-                            "pending",
-                            "cancel_offered"
-                        ]
-                    },
-                    "payload": {
+                    {
                         "type": "object",
                         "properties": {
-                            "text": {
-                                "type": "string"
+                            "type": {
+                                "type": "string",
+                                "enum": [
+                                    "notice"
+                                ]
+                            },
+                            "payload": {
+                                "type": "object",
+                                "properties": {
+                                    "text": {
+                                        "type": "string"
+                                    }
+                                },
+                                "required": [
+                                    "text"
+                                ],
+                                "additionalProperties": false
                             }
                         },
                         "required": [
-                            "text"
-                        ],
-                        "additionalProperties": false
-                    },
-                    "answer_options": {
-                        "type": "array",
-                        "items": {
-                            "$ref": "#/components/schemas/JsonObject"
-                        }
-                    },
-                    "free_text_field": {
-                        "type": [
-                            "string",
-                            "null"
+                            "type",
+                            "payload"
                         ]
-                    },
-                    "requires_signature": {
-                        "type": "boolean"
-                    },
-                    "created_at": {
-                        "type": "string"
-                    },
-                    "room_id": {
-                        "type": [
-                            "string",
-                            "null"
-                        ],
-                        "format": "uuid"
                     }
-                },
-                "required": [
-                    "id",
-                    "type",
-                    "status",
-                    "payload",
-                    "answer_options",
-                    "free_text_field",
-                    "requires_signature",
-                    "created_at",
-                    "room_id"
                 ],
-                "additionalProperties": false,
+                "unevaluatedProperties": false,
                 "title": "OpenNoticeProposal"
             },
             "OpenProposal": {
@@ -3376,273 +3304,18 @@
                 },
                 "title": "OpenProposal"
             },
-            "OpenProposalsResource": {
-                "type": "object",
-                "properties": {
-                    "proposals": {
-                        "type": "array",
-                        "items": {
-                            "$ref": "#/components/schemas/OpenProposal"
-                        }
-                    }
-                },
-                "required": [
-                    "proposals"
-                ],
-                "title": "OpenProposalsResource"
-            },
-            "OpenQuestionProposal": {
+            "OpenProposalBase": {
                 "type": "object",
                 "properties": {
                     "id": {
                         "type": "string",
                         "format": "uuid"
                     },
-                    "type": {
-                        "type": "string",
-                        "enum": [
-                            "question"
-                        ]
-                    },
                     "status": {
                         "type": "string",
                         "enum": [
                             "pending",
                             "cancel_offered"
-                        ]
-                    },
-                    "payload": {
-                        "oneOf": [
-                            {
-                                "type": "object",
-                                "properties": {
-                                    "kind": {
-                                        "type": "string",
-                                        "enum": [
-                                            "text"
-                                        ]
-                                    },
-                                    "text": {
-                                        "type": "string"
-                                    },
-                                    "options": {
-                                        "type": "array",
-                                        "items": {
-                                            "type": "string"
-                                        }
-                                    }
-                                },
-                                "required": [
-                                    "kind",
-                                    "text"
-                                ],
-                                "additionalProperties": false
-                            },
-                            {
-                                "type": "object",
-                                "properties": {
-                                    "kind": {
-                                        "type": "string",
-                                        "enum": [
-                                            "customer_note"
-                                        ]
-                                    },
-                                    "text": {
-                                        "type": "string"
-                                    }
-                                },
-                                "required": [
-                                    "kind",
-                                    "text"
-                                ],
-                                "additionalProperties": false
-                            },
-                            {
-                                "type": "object",
-                                "properties": {
-                                    "kind": {
-                                        "type": "string",
-                                        "enum": [
-                                            "weekend_reminders"
-                                        ]
-                                    }
-                                },
-                                "required": [
-                                    "kind"
-                                ],
-                                "additionalProperties": false
-                            },
-                            {
-                                "type": "object",
-                                "properties": {
-                                    "kind": {
-                                        "type": "string",
-                                        "enum": [
-                                            "initiated_limit"
-                                        ]
-                                    },
-                                    "local_date": {
-                                        "type": "string",
-                                        "format": "date"
-                                    },
-                                    "limit": {
-                                        "type": "integer",
-                                        "minimum": 0
-                                    }
-                                },
-                                "required": [
-                                    "kind",
-                                    "local_date",
-                                    "limit"
-                                ],
-                                "additionalProperties": false
-                            },
-                            {
-                                "type": "object",
-                                "properties": {
-                                    "kind": {
-                                        "type": "string",
-                                        "enum": [
-                                            "handoff"
-                                        ]
-                                    },
-                                    "reason": {
-                                        "type": "string"
-                                    },
-                                    "after_input_id": {
-                                        "type": [
-                                            "string",
-                                            "null"
-                                        ],
-                                        "format": "uuid"
-                                    },
-                                    "last_input_id": {
-                                        "type": "string",
-                                        "format": "uuid"
-                                    },
-                                    "pending_tools": {
-                                        "type": "array",
-                                        "items": {
-                                            "type": "object",
-                                            "properties": {
-                                                "reply_seq": {
-                                                    "type": "integer",
-                                                    "minimum": 0
-                                                },
-                                                "tool_index": {
-                                                    "type": "integer",
-                                                    "minimum": 0
-                                                },
-                                                "tool_name": {
-                                                    "type": "string"
-                                                }
-                                            },
-                                            "required": [
-                                                "reply_seq",
-                                                "tool_index",
-                                                "tool_name"
-                                            ],
-                                            "additionalProperties": false
-                                        }
-                                    },
-                                    "customer_notified": {
-                                        "type": "boolean"
-                                    }
-                                },
-                                "required": [
-                                    "kind",
-                                    "reason",
-                                    "after_input_id",
-                                    "last_input_id",
-                                    "pending_tools",
-                                    "customer_notified"
-                                ],
-                                "additionalProperties": false
-                            },
-                            {
-                                "type": "object",
-                                "properties": {
-                                    "kind": {
-                                        "type": "string",
-                                        "enum": [
-                                            "appointment_request",
-                                            "appointment_unconfirmed"
-                                        ]
-                                    },
-                                    "appointment_id": {
-                                        "type": "string",
-                                        "format": "uuid"
-                                    },
-                                    "version": {
-                                        "type": "integer",
-                                        "minimum": 0
-                                    }
-                                },
-                                "required": [
-                                    "kind",
-                                    "appointment_id",
-                                    "version"
-                                ],
-                                "additionalProperties": false
-                            },
-                            {
-                                "type": "object",
-                                "properties": {
-                                    "kind": {
-                                        "type": "string",
-                                        "enum": [
-                                            "appointment_collision",
-                                            "appointment_offer_collision"
-                                        ]
-                                    },
-                                    "appointment_id": {
-                                        "type": "string",
-                                        "format": "uuid"
-                                    },
-                                    "version": {
-                                        "type": "integer",
-                                        "minimum": 0
-                                    },
-                                    "kept_appointment_id": {
-                                        "type": "string",
-                                        "format": "uuid"
-                                    },
-                                    "kept_version": {
-                                        "type": "integer",
-                                        "minimum": 0
-                                    },
-                                    "alternatives": {
-                                        "type": "array",
-                                        "items": {
-                                            "type": "object",
-                                            "properties": {
-                                                "starts_at": {
-                                                    "type": "string",
-                                                    "format": "date-time"
-                                                },
-                                                "ends_at": {
-                                                    "type": "string",
-                                                    "format": "date-time"
-                                                }
-                                            },
-                                            "required": [
-                                                "starts_at",
-                                                "ends_at"
-                                            ],
-                                            "additionalProperties": false
-                                        }
-                                    }
-                                },
-                                "required": [
-                                    "kind",
-                                    "appointment_id",
-                                    "version",
-                                    "kept_appointment_id",
-                                    "kept_version",
-                                    "alternatives"
-                                ],
-                                "additionalProperties": false
-                            }
                         ]
                     },
                     "answer_options": {
@@ -3673,16 +3346,286 @@
                 },
                 "required": [
                     "id",
-                    "type",
                     "status",
-                    "payload",
                     "answer_options",
                     "free_text_field",
                     "requires_signature",
                     "created_at",
                     "room_id"
                 ],
-                "additionalProperties": false,
+                "title": "OpenProposalBase"
+            },
+            "OpenProposalsResource": {
+                "type": "object",
+                "properties": {
+                    "proposals": {
+                        "type": "array",
+                        "items": {
+                            "$ref": "#/components/schemas/OpenProposal"
+                        }
+                    }
+                },
+                "required": [
+                    "proposals"
+                ],
+                "title": "OpenProposalsResource"
+            },
+            "OpenQuestionProposal": {
+                "allOf": [
+                    {
+                        "$ref": "#/components/schemas/OpenProposalBase"
+                    },
+                    {
+                        "type": "object",
+                        "properties": {
+                            "type": {
+                                "type": "string",
+                                "enum": [
+                                    "question"
+                                ]
+                            },
+                            "payload": {
+                                "oneOf": [
+                                    {
+                                        "type": "object",
+                                        "properties": {
+                                            "kind": {
+                                                "type": "string",
+                                                "enum": [
+                                                    "text"
+                                                ]
+                                            },
+                                            "text": {
+                                                "type": "string"
+                                            },
+                                            "options": {
+                                                "type": "array",
+                                                "items": {
+                                                    "type": "string"
+                                                }
+                                            }
+                                        },
+                                        "required": [
+                                            "kind",
+                                            "text"
+                                        ],
+                                        "additionalProperties": false
+                                    },
+                                    {
+                                        "type": "object",
+                                        "properties": {
+                                            "kind": {
+                                                "type": "string",
+                                                "enum": [
+                                                    "customer_note"
+                                                ]
+                                            },
+                                            "text": {
+                                                "type": "string"
+                                            }
+                                        },
+                                        "required": [
+                                            "kind",
+                                            "text"
+                                        ],
+                                        "additionalProperties": false
+                                    },
+                                    {
+                                        "type": "object",
+                                        "properties": {
+                                            "kind": {
+                                                "type": "string",
+                                                "enum": [
+                                                    "weekend_reminders"
+                                                ]
+                                            }
+                                        },
+                                        "required": [
+                                            "kind"
+                                        ],
+                                        "additionalProperties": false
+                                    },
+                                    {
+                                        "type": "object",
+                                        "properties": {
+                                            "kind": {
+                                                "type": "string",
+                                                "enum": [
+                                                    "initiated_limit"
+                                                ]
+                                            },
+                                            "local_date": {
+                                                "type": "string",
+                                                "format": "date"
+                                            },
+                                            "limit": {
+                                                "type": "integer",
+                                                "minimum": 0
+                                            }
+                                        },
+                                        "required": [
+                                            "kind",
+                                            "local_date",
+                                            "limit"
+                                        ],
+                                        "additionalProperties": false
+                                    },
+                                    {
+                                        "type": "object",
+                                        "properties": {
+                                            "kind": {
+                                                "type": "string",
+                                                "enum": [
+                                                    "handoff"
+                                                ]
+                                            },
+                                            "reason": {
+                                                "type": "string"
+                                            },
+                                            "after_input_id": {
+                                                "type": [
+                                                    "string",
+                                                    "null"
+                                                ],
+                                                "format": "uuid"
+                                            },
+                                            "last_input_id": {
+                                                "type": "string",
+                                                "format": "uuid"
+                                            },
+                                            "pending_tools": {
+                                                "type": "array",
+                                                "items": {
+                                                    "type": "object",
+                                                    "properties": {
+                                                        "reply_seq": {
+                                                            "type": "integer",
+                                                            "minimum": 0
+                                                        },
+                                                        "tool_index": {
+                                                            "type": "integer",
+                                                            "minimum": 0
+                                                        },
+                                                        "tool_name": {
+                                                            "type": "string"
+                                                        }
+                                                    },
+                                                    "required": [
+                                                        "reply_seq",
+                                                        "tool_index",
+                                                        "tool_name"
+                                                    ],
+                                                    "additionalProperties": false
+                                                }
+                                            },
+                                            "customer_notified": {
+                                                "type": "boolean"
+                                            }
+                                        },
+                                        "required": [
+                                            "kind",
+                                            "reason",
+                                            "after_input_id",
+                                            "last_input_id",
+                                            "pending_tools",
+                                            "customer_notified"
+                                        ],
+                                        "additionalProperties": false
+                                    },
+                                    {
+                                        "type": "object",
+                                        "properties": {
+                                            "kind": {
+                                                "type": "string",
+                                                "enum": [
+                                                    "appointment_request",
+                                                    "appointment_unconfirmed"
+                                                ]
+                                            },
+                                            "appointment_id": {
+                                                "type": "string",
+                                                "format": "uuid"
+                                            },
+                                            "version": {
+                                                "type": "integer",
+                                                "minimum": 0
+                                            }
+                                        },
+                                        "required": [
+                                            "kind",
+                                            "appointment_id",
+                                            "version"
+                                        ],
+                                        "additionalProperties": false
+                                    },
+                                    {
+                                        "type": "object",
+                                        "properties": {
+                                            "kind": {
+                                                "type": "string",
+                                                "enum": [
+                                                    "appointment_collision",
+                                                    "appointment_offer_collision"
+                                                ]
+                                            },
+                                            "appointment_id": {
+                                                "type": "string",
+                                                "format": "uuid"
+                                            },
+                                            "version": {
+                                                "type": "integer",
+                                                "minimum": 0
+                                            },
+                                            "kept_appointment_id": {
+                                                "type": "string",
+                                                "format": "uuid"
+                                            },
+                                            "kept_version": {
+                                                "type": "integer",
+                                                "minimum": 0
+                                            },
+                                            "alternatives": {
+                                                "type": "array",
+                                                "items": {
+                                                    "type": "object",
+                                                    "properties": {
+                                                        "starts_at": {
+                                                            "type": "string",
+                                                            "format": "date-time"
+                                                        },
+                                                        "ends_at": {
+                                                            "type": "string",
+                                                            "format": "date-time"
+                                                        }
+                                                    },
+                                                    "required": [
+                                                        "starts_at",
+                                                        "ends_at"
+                                                    ],
+                                                    "additionalProperties": false
+                                                }
+                                            }
+                                        },
+                                        "required": [
+                                            "kind",
+                                            "appointment_id",
+                                            "version",
+                                            "kept_appointment_id",
+                                            "kept_version",
+                                            "alternatives"
+                                        ],
+                                        "additionalProperties": false
+                                    }
+                                ]
+                            }
+                        },
+                        "required": [
+                            "type",
+                            "payload"
+                        ]
+                    }
+                ],
+                "unevaluatedProperties": false,
                 "title": "OpenQuestionProposal"
             },
             "PhoneRequest": {

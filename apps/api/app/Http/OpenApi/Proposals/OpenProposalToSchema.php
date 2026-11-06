@@ -5,6 +5,12 @@ namespace App\Http\OpenApi\Proposals;
 use App\Domain\Proposals\ProposalStatus;
 use App\Domain\Proposals\Types\Approval\ApprovalType;
 use App\Domain\Proposals\Types\Notice\NoticeType;
+use App\Domain\Proposals\Types\Question\Contents\AppointmentRequest\RequestContent;
+use App\Domain\Proposals\Types\Question\Contents\CustomerNote\CustomerNoteContent;
+use App\Domain\Proposals\Types\Question\Contents\Handoff\HandoffContent;
+use App\Domain\Proposals\Types\Question\Contents\InitiatedLimit\InitiatedLimitContent;
+use App\Domain\Proposals\Types\Question\Contents\Text\TextContent;
+use App\Domain\Proposals\Types\Question\Contents\WeekendReminders\WeekendRemindersContent;
 use App\Domain\Proposals\Types\Question\QuestionType;
 use App\Http\OpenApi\Json\JsonObject;
 use App\Http\OpenApi\Json\RawSchema;
@@ -16,10 +22,18 @@ use Dedoc\Scramble\Support\Type\ObjectType;
 use Dedoc\Scramble\Support\Type\Type;
 use Illuminate\Support\Str;
 
-/** Tvary uložených návrhů pro výpis v aplikaci. */
+/**
+ * Tvary uložených návrhů pro výpis v aplikaci: společná pole v `OpenProposalBase`, `type` a
+ * `payload` ve větvi druhu. Větve `allOf` jsou otevřené, protože `additionalProperties: false`
+ * nevidí do sousedních větví; druh návrhu celek uzavírá přes `unevaluatedProperties: false`.
+ *
+ * TODO(#558): tvary `payload` patří do modulů druhů a obsahů, tady se jen iteruje přes registry.
+ */
 final class OpenProposalToSchema extends TypeToSchemaExtension
 {
     private const string NAME = 'OpenProposal';
+
+    private const string BASE = 'OpenProposalBase';
 
     public function shouldHandle(Type $type): bool
     {
@@ -35,20 +49,25 @@ final class OpenProposalToSchema extends TypeToSchemaExtension
 
         /** @var array<string, mixed> $jsonObject odkaz na schéma registrované JsonObjectToSchema */
         $jsonObject = $this->openApiTransformer->transform(new ObjectType(JsonObject::class))->toArray();
+        $this->add(self::BASE, self::shape([
+            'id' => ['type' => 'string', 'format' => 'uuid'],
+            'status' => self::names(...array_column(ProposalStatus::open(), 'value')),
+            'answer_options' => self::listOf($jsonObject),
+            'free_text_field' => ['type' => ['string', 'null']],
+            'requires_signature' => ['type' => 'boolean'],
+            'created_at' => ['type' => 'string'],
+            'room_id' => ['type' => ['string', 'null'], 'format' => 'uuid'],
+        ]));
         $mapping = [];
         foreach (self::payloads($jsonObject) as $kind => $payload) {
             $name = 'Open'.Str::studly($kind).'Proposal';
-            $this->add($name, self::object([
-                'id' => ['type' => 'string', 'format' => 'uuid'],
-                'type' => self::names($kind),
-                'status' => self::names(...array_column(ProposalStatus::open(), 'value')),
-                'payload' => $payload,
-                'answer_options' => self::listOf($jsonObject),
-                'free_text_field' => ['type' => ['string', 'null']],
-                'requires_signature' => ['type' => 'boolean'],
-                'created_at' => ['type' => 'string'],
-                'room_id' => ['type' => ['string', 'null'], 'format' => 'uuid'],
-            ]));
+            $this->add($name, [
+                'allOf' => [
+                    ['$ref' => '#/components/schemas/'.self::BASE],
+                    self::shape(['type' => self::names($kind), 'payload' => $payload]),
+                ],
+                'unevaluatedProperties' => false,
+            ]);
             $mapping[$kind] = "#/components/schemas/{$name}";
         }
         $this->add(self::NAME, [
@@ -92,19 +111,19 @@ final class OpenProposalToSchema extends TypeToSchemaExtension
         $pendingTools = self::listOf(self::object(['reply_seq' => $count, 'tool_index' => $count, 'tool_name' => $text]));
 
         return [
-            self::object(['kind' => self::names('text'), 'text' => $text], ['options' => self::listOf($text)]),
-            self::object(['kind' => self::names('customer_note'), 'text' => $text]),
-            self::object(['kind' => self::names('weekend_reminders')]),
-            self::object(['kind' => self::names('initiated_limit'), 'local_date' => ['type' => 'string', 'format' => 'date'], 'limit' => $count]),
+            self::object(['kind' => self::names(TextContent::NAME), 'text' => $text], ['options' => self::listOf($text)]),
+            self::object(['kind' => self::names(CustomerNoteContent::NAME), 'text' => $text]),
+            self::object(['kind' => self::names(WeekendRemindersContent::NAME)]),
+            self::object(['kind' => self::names(InitiatedLimitContent::NAME), 'local_date' => ['type' => 'string', 'format' => 'date'], 'limit' => $count]),
             self::object([
-                'kind' => self::names('handoff'),
+                'kind' => self::names(HandoffContent::NAME),
                 'reason' => $text,
                 'after_input_id' => ['type' => ['string', 'null'], 'format' => 'uuid'],
                 'last_input_id' => $id,
                 'pending_tools' => $pendingTools,
                 'customer_notified' => ['type' => 'boolean'],
             ]),
-            self::object(['kind' => self::names('appointment_request', 'appointment_unconfirmed'), ...$appointment]),
+            self::object(['kind' => self::names(RequestContent::NAME, 'appointment_unconfirmed'), ...$appointment]),
             self::object([
                 'kind' => self::names('appointment_collision', 'appointment_offer_collision'),
                 ...$appointment,
@@ -122,7 +141,19 @@ final class OpenProposalToSchema extends TypeToSchemaExtension
      */
     private static function object(array $required, array $optional = []): array
     {
-        return ['type' => 'object', 'properties' => [...$required, ...$optional], 'required' => array_keys($required), 'additionalProperties' => false];
+        return [...self::shape($required, $optional), 'additionalProperties' => false];
+    }
+
+    /**
+     * Objekt bez uzavření, jako větev `allOf`.
+     *
+     * @param  array<string, mixed>  $required
+     * @param  array<string, mixed>  $optional
+     * @return array{type: 'object', properties: array<string, mixed>, required: list<string>}
+     */
+    private static function shape(array $required, array $optional = []): array
+    {
+        return ['type' => 'object', 'properties' => [...$required, ...$optional], 'required' => array_keys($required)];
     }
 
     /** @param array<string, mixed> $items

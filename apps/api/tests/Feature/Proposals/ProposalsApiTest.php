@@ -10,6 +10,7 @@ use Illuminate\Support\Facades\Route;
 use Illuminate\Support\Str;
 use Illuminate\Testing\TestResponse;
 use Tests\Support\ApiContract;
+use Tests\Support\Appointments;
 use Tests\Support\BusinessRegister\CompanyDetailsApi;
 use Tests\Support\Companies;
 use Tests\Support\Contracts;
@@ -241,10 +242,12 @@ it('kontrakt rozlišuje návrhy podle typu a uvádí právě otevřené stavy', 
     $types = $schemas['OpenProposal']['discriminator']['mapping'];
 
     expect(array_keys($types))->toEqualCanonicalizing(['notice', 'question', 'approval']);
+    expect($schemas['OpenProposalBase']['properties']['status']['enum'])->toBe(array_column(ProposalStatus::open(), 'value'));
     foreach ($types as $type => $ref) {
         $schema = $schemas[basename($ref)];
-        expect($schema['properties']['status']['enum'])->toBe(array_column(ProposalStatus::open(), 'value'))
-            ->and($schema['properties']['type']['enum'])->toBe([$type]);
+        expect($schema['allOf'][0]['$ref'])->toBe('#/components/schemas/OpenProposalBase')
+            ->and($schema['allOf'][1]['properties']['type']['enum'])->toBe([$type])
+            ->and($schema['unevaluatedProperties'])->toBeFalse();
     }
 });
 
@@ -312,7 +315,15 @@ it('potvrzení zrušení cizího návrhu vrátí 404 a návrh zůstane otevřen�
 
 it('vrací uložený payload ve tvaru pro daný druh a room_id jen pro místnost', function (string $type, array $payload, string $subject) {
     $company = Companies::find($this->company);
-    $subjectId = $subject === 'room' ? $this->room : $this->userId;
+    $subjectId = match ($subject) {
+        'room' => $this->room,
+        'appointment' => (function () use ($company) {
+            $scene = Appointments::scene($company);
+
+            return $scene->held($scene->tradesman(), Appointments::slot('2026-11-10 10:00'));
+        })(),
+        default => $this->userId,
+    };
     $id = Proposals::id(Proposals::raise($company, $type, $payload, $subjectId, subjectType: $subject));
 
     $list = $this->withToken($this->token)->getJson("/api/companies/{$this->company}/proposals")->assertOk();
@@ -323,6 +334,7 @@ it('vrací uložený payload ve tvaru pro daný druh a room_id jen pro místnost
     ApiContract::matches($list, 'GET', '/companies/{company}/proposals');
 })->with([
     'notice bez místnosti' => ['notice', ['text' => 'Hotovo.'], 'conversation'],
+    'otázka k termínu bez místnosti' => ['question', ['kind' => 'text', 'text' => 'Platí termín?'], 'appointment'],
     'approval bez textu' => ['approval', ['command' => ['type' => 'test_command', 'input' => ['fail' => true]]], 'room'],
     'question text bez možností' => ['question', ['kind' => 'text', 'text' => 'Kdy můžeš?'], 'room'],
     'customer_note' => ['question', ['kind' => 'customer_note', 'text' => 'Poznámka.'], 'room'],

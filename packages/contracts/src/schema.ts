@@ -956,16 +956,9 @@ export interface components {
             text: string;
         };
         /** OpenApprovalProposal */
-        OpenApprovalProposal: {
-            /** Format: uuid */
-            id: string;
-            /**
-             * @description discriminator enum property added by openapi-typescript
-             * @enum {string}
-             */
-            type: "approval";
+        OpenApprovalProposal: components["schemas"]["OpenProposalBase"] & {
             /** @enum {string} */
-            status: "pending" | "cancel_offered";
+            type: "approval";
             payload: {
                 command: {
                     type: string;
@@ -973,27 +966,35 @@ export interface components {
                 };
                 text?: string;
             };
-            answer_options: components["schemas"]["JsonObject"][];
-            free_text_field: string | null;
-            requires_signature: boolean;
-            created_at: string;
-            /** Format: uuid */
-            room_id: string | null;
+        } & {
+            /**
+             * @description discriminator enum property added by openapi-typescript
+             * @enum {string}
+             */
+            type: "approval";
         };
         /** OpenNoticeProposal */
-        OpenNoticeProposal: {
-            /** Format: uuid */
-            id: string;
+        OpenNoticeProposal: components["schemas"]["OpenProposalBase"] & {
+            /** @enum {string} */
+            type: "notice";
+            payload: {
+                text: string;
+            };
+        } & {
             /**
              * @description discriminator enum property added by openapi-typescript
              * @enum {string}
              */
             type: "notice";
+        };
+        /** OpenProposal */
+        OpenProposal: components["schemas"]["OpenNoticeProposal"] | components["schemas"]["OpenQuestionProposal"] | components["schemas"]["OpenApprovalProposal"];
+        /** OpenProposalBase */
+        OpenProposalBase: {
+            /** Format: uuid */
+            id: string;
             /** @enum {string} */
             status: "pending" | "cancel_offered";
-            payload: {
-                text: string;
-            };
             answer_options: components["schemas"]["JsonObject"][];
             free_text_field: string | null;
             requires_signature: boolean;
@@ -1001,23 +1002,14 @@ export interface components {
             /** Format: uuid */
             room_id: string | null;
         };
-        /** OpenProposal */
-        OpenProposal: components["schemas"]["OpenNoticeProposal"] | components["schemas"]["OpenQuestionProposal"] | components["schemas"]["OpenApprovalProposal"];
         /** OpenProposalsResource */
         OpenProposalsResource: {
             proposals: components["schemas"]["OpenProposal"][];
         };
         /** OpenQuestionProposal */
-        OpenQuestionProposal: {
-            /** Format: uuid */
-            id: string;
-            /**
-             * @description discriminator enum property added by openapi-typescript
-             * @enum {string}
-             */
-            type: "question";
+        OpenQuestionProposal: components["schemas"]["OpenProposalBase"] & {
             /** @enum {string} */
-            status: "pending" | "cancel_offered";
+            type: "question";
             payload: {
                 /** @enum {string} */
                 kind: "text";
@@ -1072,12 +1064,12 @@ export interface components {
                     ends_at: string;
                 }[];
             };
-            answer_options: components["schemas"]["JsonObject"][];
-            free_text_field: string | null;
-            requires_signature: boolean;
-            created_at: string;
-            /** Format: uuid */
-            room_id: string | null;
+        } & {
+            /**
+             * @description discriminator enum property added by openapi-typescript
+             * @enum {string}
+             */
+            type: "question";
         };
         /** PhoneRequest */
         PhoneRequest: {

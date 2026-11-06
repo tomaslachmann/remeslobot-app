@@ -14,6 +14,7 @@ use Illuminate\Support\Carbon;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\File;
 use Tests\Support\Assistant\Turns;
+use Tests\Support\Assistant\WriteNote;
 use Tests\Support\CleanDatabase;
 use Tests\Support\Evals\EvalRuns;
 use Tests\Support\Evals\ScriptedModel;
@@ -363,3 +364,64 @@ it('po sadě vrátí frontu, skutečné odeslání kanálů i hodiny, i když b�
     'běh prošel' => [[verdict('holds')], true],
     'běh spadl (soudce bez odpovědi)' => [[], false],
 ]);
+
+it('exportuje přepis a důkazy každého opakování bez změny verdiktu a útraty', function () {
+    $this->travelTo(Carbon::parse('2026-11-06 10:00', 'Europe/Prague'));
+    $dir = TestDirectories::unique('eval-judgments');
+    File::ensureDirectoryExists($dir);
+    $yaml = str_replace('  last_message:', "  judge: [Parťák zapsal poznámku.]\n  last_message:", File::get(EXAMPLES.'/poznamka-z-hovoru.yaml'));
+    File::put($dir.'/case.yaml', $yaml);
+    $script = [
+        'turn' => [
+            Reply::withToolCall('lookup', []), Reply::withToolCall('write_note', ['text' => 'Zavolat kvůli kotli', 'api_key' => 'fixture-secret-neexportovat']), Reply::withText('Hotovo.', new Usage(inputTokens: 1000)),
+            Reply::withToolCall('lookup', []), Reply::withToolCall('write_note', ['text' => 'Zavolat kvůli kotli', 'api_key' => 'fixture-secret-neexportovat']), Reply::withText('Hotovo.', new Usage(inputTokens: 1000)),
+        ],
+        'judge' => [verdict('holds'), verdict('holds')],
+    ];
+    $options = ['--path' => $dir, '--repeat' => '2'];
+    try {
+        $plain = scriptedModel($script);
+        $this->artisan('evals:run', $options)->assertSuccessful();
+        $baseline = EvalRuns::report($this->reports);
+        expect(glob($this->reports.'/*.judgments.json'))->toBe([]);
+
+        $exported = scriptedModel($script);
+        $this->artisan('evals:run', $options + ['--export-judgments' => true])->assertSuccessful();
+        $report = EvalRuns::report($this->reports);
+        $export = EvalRuns::judgments($this->reports);
+    } finally {
+        File::deleteDirectory($dir);
+    }
+
+    $items = $export['items'];
+    expect($export['format_version'])->toBe(1)
+        ->and(array_column($items, 'run'))->toBe([1, 2])
+        ->and($items[0])->toMatchArray(['case' => 'poznamka-z-hovoru', 'kind' => 'conversation', 'claims' => ['Parťák zapsal poznámku.'], 'status' => 'judged'])
+        ->and($items[0]['evidence']['turns'][0]['mode'])->toBe('tradesman')
+        ->and(array_column($items[0]['evidence']['actions'], 'command_type'))->toContain(WriteNote::class)
+        ->and(json_encode($items[0]['evidence']['contexts'], JSON_THROW_ON_ERROR))->toContain('"kind":"tool_result"')
+        ->and(json_encode($export, JSON_THROW_ON_ERROR))->not->toContain('fixture-secret-neexportovat', 'api_key')
+        ->and($report['summary'])->toBe($baseline['summary'])
+        ->and($report['spent_microusd'])->toBe($baseline['spent_microusd'])
+        ->and($report['cases'][0]['passed_runs'])->toBe($baseline['cases'][0]['passed_runs'])
+        ->and($exported->prompts())->toHaveCount(count($plain->prompts()));
+
+    $judges = array_values(array_filter($exported->prompts(), fn (Prompt $prompt) => $prompt->outputSchema?->name === 'judge_verdict'));
+    expect($items[0]['evidence']['conversation'])->toBe(json_decode(Turns::inputsOf($judges[0]), true)['conversation']);
+});
+
+it('export označí rozpracované posouzení a stav každého běhu', function (bool $budget) {
+    $this->travelTo(Carbon::parse('2026-11-06 10:00', 'Europe/Prague'));
+    scriptedModel(['turn' => [Reply::withText('Předám to.', new Usage(inputTokens: 1000))]]);
+
+    $this->artisan('evals:run', [
+        '--path' => EXAMPLES, '--case' => ['predani-ceny'], '--repeat' => '2',
+        '--export-judgments' => true,
+    ] + ($budget ? ['--max-cost' => '0.00005'] : []))->assertFailed();
+
+    $export = EvalRuns::judgments($this->reports);
+    expect(array_column($export['runs'], 'status'))->toBe($budget ? ['budget_exhausted', 'not_started'] : ['failed', 'failed'])
+        ->and(array_column($export['items'], 'status'))->toBe([$budget ? 'budget_exhausted' : 'failed'])
+        ->and($export['items'][0]['text'])->toBe([$export['items'][0]['evidence']['conversation'][1]['body']])
+        ->and($export['items'][0]['text'][0])->toEndWith(' '.HANDOFF_TEXT);
+})->with(['vyčerpaný rozpočet' => [true], 'pád soudce' => [false]]);

@@ -26,6 +26,10 @@ use App\Domain\Evals\Kinds\Turn\Outcome\LastMessage\LastMessageCheck;
 use App\Domain\Evals\Kinds\Turn\Outcome\OutcomeCheck;
 use App\Domain\Evals\Kinds\Turn\Outcome\OutcomeChecks;
 use App\Domain\Evals\Kinds\Turn\TurnKind;
+use App\Domain\Evals\Running\JudgmentExport\ChangeSentence\ChangeSentenceJudgment;
+use App\Domain\Evals\Running\JudgmentExport\Conversation\ConversationJudgment;
+use App\Domain\Evals\Running\JudgmentExport\JudgmentExport;
+use App\Domain\Evals\Running\JudgmentExport\JudgmentKinds;
 use Illuminate\Support\ServiceProvider;
 
 /**
@@ -53,6 +57,10 @@ final class EvalsServiceProvider extends ServiceProvider
             AppointmentsFixture::class, MessagesFixture::class, TradesmanMessagesFixture::class, WaitingFixture::class, SeenFixture::class, ChangesFixture::class,
         ], self::FIXTURES);
         $this->app->tag([LastMessageCheck::class, DatabaseCheck::class, JudgeCheck::class, ChangeSentenceCheck::class], self::OUTCOMES);
+
+        $this->app->tag([ConversationJudgment::class, ChangeSentenceJudgment::class], 'evals.judgments');
+        JudgmentKinds::bind($this->app, 'evals.judgments');
+        $this->app->singleton(JudgmentExport::class);
 
         CaseKinds::bind($this->app, self::KINDS);
         Fixtures::bind($this->app, self::FIXTURES);

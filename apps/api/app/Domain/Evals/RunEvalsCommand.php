@@ -10,6 +10,7 @@ use App\Domain\Evals\Cases\EvalCase;
 use App\Domain\Evals\Running\CallLedger;
 use App\Domain\Evals\Running\Isolation\EvalDatabase;
 use App\Domain\Evals\Running\Isolation\Isolation;
+use App\Domain\Evals\Running\JudgmentExport\JudgmentExport;
 use App\Domain\Evals\Running\MarkdownSummary;
 use App\Domain\Evals\Running\Money;
 use App\Domain\Evals\Running\SuiteReport;
@@ -35,11 +36,12 @@ final class RunEvalsCommand extends Command
         {--path= : složka s případy místo ai.evals.cases}
         {--repeat=1 : kolikrát pustit každý případ (k pro pass^k)}
         {--max-cost= : měkký strop útraty sady v USD (odhad před každým voláním; překročit ho může poslední volání, tvrdý strop je limit účtu)}
+        {--export-judgments : uložit JSON posuzovaných odpovědí vedle reportu}
         {--markdown= : soubor, na jehož konec se připíše souhrn v Markdownu (CI)}';
 
     protected $description = 'Pustí eval sadu proti modelu z konfigurace a uloží report s úspěšností pass^k a cenou.';
 
-    public function handle(CaseLoader $loader, SuiteRunner $runner, EvalDatabase $database, Isolation $isolation, ChangeSentenceModel $sentence): int
+    public function handle(CaseLoader $loader, SuiteRunner $runner, EvalDatabase $database, Isolation $isolation, ChangeSentenceModel $sentence, JudgmentExport $judgments): int
     {
         $refusal = $database->refusal();
         if ($refusal !== null) {
@@ -75,6 +77,10 @@ final class RunEvalsCommand extends Command
         $this->line(sprintf('Věta: %s (%s, %s), soudce věty: %s, soudce rozhovoru: %s.', $models['sentence_model'], $models['sentence_thinking'], $models['sentence_effort'] ?? 'výchozí úsilí', $models['sentence_judge_model'], $models['conversation_judge_model']));
 
         $startedAt = now()->toIso8601String();
+        $export = $this->option('export-judgments') === true;
+        if ($export) {
+            $judgments->start($cases, $repeat);
+        }
         try {
             $report = $isolation->during(fn () => $runner->run($cases, $repeat, new CallLedger($limit)));
         } catch (UnsupportedModeSettings $e) {
@@ -84,10 +90,18 @@ final class RunEvalsCommand extends Command
             $this->appendMarkdown("\n### {$heading}\n\n{$e->getMessage()}\n");
 
             return self::FAILURE;
+        } finally {
+            $document = $export ? $judgments->document() : null;
+            $judgments->reset();
         }
 
         $this->printReport($report);
-        $this->writeReport($report, $modelId, $models, $startedAt, $limit);
+        $reportPath = $this->writeReport($report, $modelId, $models, $startedAt, $limit);
+        if ($document !== null) {
+            $target = substr($reportPath, 0, -5).'.judgments.json';
+            File::replace($target, self::json($document), 0600);
+            $this->line("Podklady pro posouzení: {$target}");
+        }
         $this->appendMarkdown(MarkdownSummary::of($report, $modelId));
 
         return $report->passed() ? self::SUCCESS : self::FAILURE;
@@ -190,7 +204,7 @@ final class RunEvalsCommand extends Command
      *
      * @param  array<string, string|null>  $models
      */
-    private function writeReport(SuiteReport $report, string $modelId, array $models, string $startedAt, ?int $limit): void
+    private function writeReport(SuiteReport $report, string $modelId, array $models, string $startedAt, ?int $limit): string
     {
         $dir = Config::string('ai.evals.reports');
         File::ensureDirectoryExists($dir);
@@ -214,6 +228,8 @@ final class RunEvalsCommand extends Command
         File::put("{$dir}/{$calls}", self::json(['report' => basename($file), 'model' => $modelId, 'runs' => $report->calls]));
         $this->line("Report: {$file}");
         $this->line("Volání modelu: {$dir}/{$calls}");
+
+        return $file;
     }
 
     /**

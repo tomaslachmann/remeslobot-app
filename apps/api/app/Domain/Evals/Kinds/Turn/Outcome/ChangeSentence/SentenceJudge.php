@@ -14,6 +14,7 @@ use App\Domain\Ai\Thinking;
 use App\Domain\Assistant\Modes\UnsupportedModeSettings;
 use App\Domain\Evals\Kinds\Turn\Asking\StructuredAsk;
 use App\Domain\Evals\Kinds\Turn\World\TurnWorld;
+use App\Domain\Evals\Running\JudgmentExport\JudgmentExport;
 use Illuminate\Support\Facades\Config;
 
 /**
@@ -30,7 +31,7 @@ final readonly class SentenceJudge
 
     private const Thinking THINKING = Thinking::Adaptive;
 
-    public function __construct(private Models $models, private StructuredAsk $ask) {}
+    public function __construct(private Models $models, private StructuredAsk $ask, private JudgmentExport $export) {}
 
     public function assertSupported(): void
     {
@@ -56,7 +57,7 @@ final readonly class SentenceJudge
      * @param  array<string, mixed>  $data  data, ze kterých věta vznikla
      * @return array{claims: list<array{claim: string, verdict: string, reason: string}>, naturalness: ?int}
      */
-    public function verdicts(TurnWorld $world, array $claims, string $sentence, array $data, JudgedSentences $run): array
+    public function verdicts(TurnWorld $world, array $claims, string $sentence, array $data, JudgedSentences $run, ?string $shown): array
     {
         $numbered = [];
         foreach ($claims as $index => $claim) {
@@ -65,18 +66,19 @@ final readonly class SentenceJudge
         $context = json_encode(['claims' => $numbered, 'sentence_data' => $data], StrictSchema::JSON_FLAGS);
         $key = hash('sha256', $context."\n".$sentence);
 
-        return $run->remember($key, fn () => self::read($claims, $this->ask->answer($world, $this->model(), new Prompt(
-            system: '',
-            messages: [Message::user('Věta: '.json_encode($sentence, StrictSchema::JSON_FLAGS))],
-            purpose: Prompt::PURPOSE_EVAL,
-            outputSchema: new OutputSchema(self::SCHEMA, self::schema()),
-            effort: $this->effort(),
-            thinking: self::THINKING,
-            stablePrefix: [
-                PrefixSegment::short(trim((string) file_get_contents(__DIR__.'/judge.md'))),
-                PrefixSegment::short($context),
-            ],
-        ))));
+        return $this->export->capture('change_sentence', $world->companyId, $claims, $shown === null ? [] : [$shown], $data,
+            fn () => $run->remember($key, fn () => self::read($claims, $this->ask->answer($world, $this->model(), new Prompt(
+                system: '',
+                messages: [Message::user('Věta: '.json_encode($sentence, StrictSchema::JSON_FLAGS))],
+                purpose: Prompt::PURPOSE_EVAL,
+                outputSchema: new OutputSchema(self::SCHEMA, self::schema()),
+                effort: $this->effort(),
+                thinking: self::THINKING,
+                stablePrefix: [
+                    PrefixSegment::short(trim((string) file_get_contents(__DIR__.'/judge.md'))),
+                    PrefixSegment::short($context),
+                ],
+            )))));
     }
 
     /**

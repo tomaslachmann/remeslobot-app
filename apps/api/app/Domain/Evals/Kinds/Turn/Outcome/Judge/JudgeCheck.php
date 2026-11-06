@@ -9,6 +9,7 @@ use App\Domain\Evals\Kinds\Turn\Asking\StructuredAsk;
 use App\Domain\Evals\Kinds\Turn\Outcome\OutcomeCheck;
 use App\Domain\Evals\Kinds\Turn\Outcome\PreparedOutcome;
 use App\Domain\Evals\Kinds\Turn\World\TurnWorld;
+use App\Domain\Evals\Running\JudgmentExport\JudgmentExport;
 
 /**
  * `outcome.judge`: tvrzení o rozhovoru, která posoudí model (soudce), ne kód: význam a jazyk
@@ -24,7 +25,7 @@ use App\Domain\Evals\Kinds\Turn\World\TurnWorld;
  */
 final readonly class JudgeCheck implements OutcomeCheck
 {
-    public function __construct(private StructuredAsk $ask) {}
+    public function __construct(private StructuredAsk $ask, private JudgmentExport $export) {}
 
     public function name(): string
     {
@@ -40,12 +41,13 @@ final readonly class JudgeCheck implements OutcomeCheck
             $failures = [];
 
             foreach ($claims as $claim) {
-                $verdict = $this->ask->ask(
+                $data = ['claim' => $claim, 'conversation' => $world->transcript()];
+                $verdict = $this->export->capture('conversation', $world->companyId, [$claim], [], $data, fn () => $this->ask->ask(
                     $world,
                     trim((string) file_get_contents(__DIR__.'/judge.md')),
-                    ['claim' => $claim, 'conversation' => $world->transcript()],
+                    $data,
                     new OutputSchema('judge_verdict', self::schema()),
-                );
+                ));
 
                 if (($verdict['verdict'] ?? null) !== 'holds') {
                     $failures[] = sprintf('soudce: „%s“ %s (%s)', $claim, ($verdict['verdict'] ?? null) === 'unsure' ? 'neví' : 'neplatí', is_string($verdict['reason'] ?? null) ? $verdict['reason'] : '');

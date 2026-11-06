@@ -249,6 +249,7 @@ it('když selže soudce, věta z běhu nezmizí a běh neprojde', function () {
 });
 
 it('stejnou větu soudce v jednom běhu posoudí jednou a verdikt platí pro obě varianty; další opakování soudí znovu', function () {
+    $this->travelTo(CarbonImmutable::parse('2026-11-06 10:00', 'Europe/Prague'));
     config(['ai.evals.change_sentence_variants' => [
         ['name' => 'a', 'model' => 'claude-haiku-5-5', 'thinking' => 'off', 'effort' => 'low'],
         ['name' => 'b', 'model' => 'claude-haiku-5-5', 'thinking' => 'adaptive', 'effort' => 'low'],
@@ -262,7 +263,15 @@ it('stejnou větu soudce v jednom běhu posoudí jednou a verdikt platí pro ob�
         'judge' => [ScriptedModel::sentenceVerdicts(11, [6 => 'fails']), ScriptedModel::sentenceVerdicts(11), ScriptedModel::sentenceVerdicts(11), ScriptedModel::sentenceVerdicts(11)],
     ]);
 
-    $this->artisan('evals:run', ['--path' => $this->cases, '--case' => ['veta'], '--repeat' => '2']);
+    $this->artisan('evals:run', ['--path' => $this->cases, '--case' => ['veta'], '--repeat' => '2', '--export-judgments' => true]);
+
+    $items = EvalRuns::judgments($this->reports)['items'];
+    expect(array_column($items, 'variant'))->toBe(['a', 'b', 'c', 'a', 'b', 'c'])
+        ->and(array_column($items, 'run'))->toBe([1, 1, 1, 2, 2, 2])
+        ->and($items[1])->toMatchArray(['case' => 'veta', 'kind' => 'change_sentence', 'text' => [$same], 'status' => 'judged'])
+        ->and($items[1]['claims'])->toContain('Věta jmenuje Janu Novákovou.')
+        ->and($items[1]['evidence']['sentence_data']['waiting_total'])->toBeGreaterThan(0)
+        ->and($items[1]['evidence']['contexts'][0]['purpose'])->toBe('change_sentence');
 
     $results = EvalRuns::report($this->reports)['cases'][0]['results'];
     [$first, $second] = [$results[0]['details']['variants'], $results[1]['details']['variants']];

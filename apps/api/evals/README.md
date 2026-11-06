@@ -205,3 +205,20 @@ expect:                        # povinné, aspoň jedna kontrola
   tools_not_called: […]
   stop_reason: end_turn        # end_turn | tool_call | max_tokens | refused | context_exceeded | unknown
 ```
+
+### Podklady pro posouzení
+
+Přepínač `--export-judgments` uloží vedle reportu soubor `*.judgments.json` s `format_version: 1`.
+`items` obsahuje případ (`case`), opakování (`run`, od 1), druh (`conversation` nebo
+`change_sentence`), variantu, stav, tvrzení (`claims`), zobrazené texty (`text`) a `evidence`.
+Přepis rozhovoru a zobrazená věta zachovávají mezery, Markdown i případný text úvah. Export skrývá
+konfigurovaná tajemství a vynechává citlivá pole i neprůhledné bloky poskytovatele. Důkazy se snímají
+před posouzením a obsahují kontext modelu s kanonickými výsledky nástrojů, kroky tahu a výsledky
+navázaných akcí. Pokud výsledek nástroje nešel do dalšího promptu, zůstávají k němu údaje
+z kroku tahu. U věty důkazy obsahují i `sentence_data`. Každá varianta má vlastní položku, i když
+soudce pro více variant použil stejný verdikt.
+
+`runs` označuje také selhání běhu (`failed`), přerušení rozpočtem (`budget_exhausted`) a plánované
+běhy, které nezačaly (`not_started`). Položka u rozpracovaného posouzení zachová podklady i při
+selhání soudce nebo vyčerpání rozpočtu. Přepínač nemění verdikty, souhrn ani útratu. Soubor obsahuje
+jen data evalů a patří mezi ignorované výstupy v `storage/app/evals`. Do gitu ho nepřidávejte.

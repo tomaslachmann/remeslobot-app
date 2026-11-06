@@ -1,6 +1,6 @@
 import { act } from 'react';
 import { afterEach, beforeEach, expect, it, vi } from 'vitest';
-import { ENTRIES_PATH, entry, open, page, requests, said, SEEN_PATH, settle, typeAndSend } from '../testSupport/conversationScreen';
+import { DAY_PATH, ENTRIES_PATH, entry, open, page, requests, said, SEEN_PATH, settle, typeAndSend } from '../testSupport/conversationScreen';
 import { nativeSystem, resetNativeSystem, setAppState } from '../testSupport/nativeMock';
 import { byType, textsOf, unmountAll } from '../testSupport/renderNative';
 import type { ConversationEntry } from './conversationSource';
@@ -270,3 +270,142 @@ it('po návratu z pozadí se viděný záznam nahlásí i bez posunu seznamu', a
   expect(requests(server, 'PUT', SEEN_PATH).concat(requests(server, 'POST', SEEN_PATH))).toHaveLength(1);
 });
 
+const MAINTENANCE = { status: 503, body: { message: 'Probíhá údržba. Zkus to za pár minut znovu.' } };
+
+it('po skončení údržby se odpověď dočte sama', async () => {
+  let down = false;
+  const { screen, socket } = await open((request) => {
+    if (request.path === ENTRIES_PATH) return down ? MAINTENANCE : { status: 200, body: { entries: [entry(2, 'assistant', 'Odpověď.', 'turn-1')] } };
+
+    return { status: 200, body: page([entry(1, 'tradesman', 'Haló')]) };
+  });
+  down = true;
+  fakeTimers();
+  await act(async () => socket.emit({ type: 'entry_added', seq: 2 }));
+  await elapse(100);
+  down = false;
+  await elapse(120_000, 40);
+
+  expect(said(screen)).toContain('Odpověď.');
+});
+
+it('po skončení údržby se načte i prázdný den a hláška zmizí', async () => {
+  let down = false;
+  let entries: ConversationEntry[] = [];
+  const { screen, socket } = await open(() => (down ? MAINTENANCE : { status: 200, body: page(entries, { changes: null }) }));
+  down = true;
+  entries = [entry(2, 'assistant', 'Odpověď.', 'turn-1')];
+  fakeTimers();
+  await act(async () => socket.emit({ type: 'entry_added', seq: 2 }));
+  await elapse(100);
+  down = false;
+  await elapse(120_000, 40);
+
+  expect(said(screen)).toContain('Odpověď.');
+  expect(textsOf(screen)).not.toContain(MAINTENANCE.body.message);
+});
+
+it('text, který po tichu pokračuje, se připojí a nezačne znovu', async () => {
+  const { screen, socket } = await open(() => ({ status: 200, body: page([entry(1, 'tradesman', 'Haló')]) }));
+  fakeTimers();
+  await act(async () => socket.emit({ type: 'turn_event', turn_id: 'turn-1', event: { type: 'text_delta', text: 'Zítra máš volno, ' } }));
+  await elapse(31_000);
+  await act(async () => socket.emit({ type: 'turn_event', turn_id: 'turn-1', event: { type: 'text_delta', text: 'ale ve středu ne. ' } }));
+  await elapse(100, 2);
+
+  expect(said(screen).join(' ')).toContain('Zítra máš volno, ale ve středu ne.');
+});
+
+it('dvě stejné odpovědi po sobě čtečka přečte obě, každou jednou', async () => {
+  let entries: ConversationEntry[] = [entry(1, 'tradesman', 'Haló')];
+  const { socket } = await open((request) =>
+    request.path === ENTRIES_PATH
+      ? { status: 200, body: { entries: entries.filter((row) => row.seq > Number(request.query.after_seq)) } }
+      : { status: 200, body: page([entry(1, 'tradesman', 'Haló')], { changes: null }) },
+  );
+  const answer = async (turn: string, seq: number) => {
+    await act(async () => socket.emit({ type: 'turn_event', turn_id: turn, event: { type: 'text_delta', text: 'Hotovo.' } }));
+    await act(async () => socket.emit({ type: 'turn_event', turn_id: turn, event: { type: 'done' } as never }));
+    entries = [...entries, entry(seq, 'assistant', 'Hotovo.', turn)];
+    await act(async () => socket.emit({ type: 'entry_added', seq }));
+    await settle();
+  };
+  await answer('turn-1', 2);
+  await answer('turn-2', 3);
+
+  expect(nativeSystem.announcements).toEqual(['Hotovo.', 'Hotovo.']);
+});
+
+it('čtečka nečte větu useknutou pádem spojení', async () => {
+  const { socket } = await open(() => ({ status: 200, body: page([entry(1, 'tradesman', 'Haló')], { changes: null }) }));
+  await act(async () => socket.emit({ type: 'turn_event', turn_id: 'turn-1', event: { type: 'text_delta', text: 'Zítra máš vol' } }));
+  await settle();
+  await act(async () => socket.dropped());
+  await settle();
+
+  expect(nativeSystem.announcements).toEqual([]);
+});
+
+it('nepovedené první načtení se samo neopakuje, čtečka chybu přečte jednou a zůstane tlačítko', async () => {
+  const { screen, socket, server } = await open(() => ({ status: 500, body: {} }));
+  fakeTimers();
+  const before = requests(server, 'GET', DAY_PATH).length;
+  await act(async () => socket.opened());
+  await elapse(120_000, 60);
+
+  expect(requests(server, 'GET', DAY_PATH)).toHaveLength(before);
+  expect(nativeSystem.announcements.length).toBeLessThanOrEqual(1);
+  expect(textsOf(screen)).toContain('Zkusit znovu');
+});
+
+it('klepnutí na Minule během načítání prázdného dne neztratí novou odpověď', async () => {
+  let hold = false;
+  let release: (() => void) | null = null;
+  let entries: ConversationEntry[] = [];
+  const { screen, socket } = await open((request) => {
+    if (request.query.date) return { status: 200, body: page([entry(1, 'tradesman', 'Včera')], { date: '2026-11-05', changes: null }) };
+    const snapshot = { status: 200, body: page(entries, { changes: null, previous_day: { date: '2026-11-05', line: 'Včera' } as never }) };
+
+    return hold ? new Promise((resolve) => (release = () => resolve(snapshot))) : snapshot;
+  });
+  hold = true;
+  entries = [entry(2, 'assistant', 'Odpověď.', 'turn-1')];
+  await act(async () => socket.emit({ type: 'entry_added', seq: 2 }));
+  await settle();
+  await act(async () => {
+    screen
+      .queryAll((node) => node.props.accessibilityRole === 'button' && typeof node.props.onPress === 'function')
+      .find((node) => textsOf(node).includes('Včera'))
+      ?.props.onPress();
+  });
+  await settle();
+  hold = false;
+  await act(async () => release?.());
+  await settle();
+  await settle();
+
+  expect(said(screen)).toContain('Odpověď.');
+});
+
+it('text upravený řemeslníkem další neúspěch nerozsekne', async () => {
+  const { screen } = await open((request) =>
+    request.method === 'PUT'
+      ? new Promise((resolve) => setTimeout(() => resolve('network'), JSON.stringify(request.body).includes('Ahoj') ? 5 : 60))
+      : { status: 200, body: page([]) },
+  );
+  const input = () => byType(screen, 'TextInput')[0];
+  const sendNow = async (text: string) => {
+    await act(async () => input()?.props.onChangeText(text));
+    await act(async () => {
+      screen.queryAll((node) => node.props.accessibilityLabel === 'Odeslat')[0]?.props.onPress?.();
+    });
+  };
+  await sendNow('Ahoj');
+  await sendNow('B');
+  await act(async () => new Promise((resolve) => setTimeout(resolve, 20)));
+  await act(async () => input()?.props.onChangeText('Ahojky'));
+  await act(async () => new Promise((resolve) => setTimeout(resolve, 150)));
+  await settle();
+
+  expect(input()?.props.value).toBe('B Ahojky');
+});

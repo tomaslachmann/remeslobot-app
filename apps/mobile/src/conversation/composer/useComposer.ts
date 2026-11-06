@@ -7,28 +7,35 @@ import { useRef, useState } from 'react';
  */
 export function useComposer(send: (text: string) => Promise<boolean>, clearSendError: () => void) {
   const [text, setText] = useState('');
+  const latest = useRef('');
   const returned = useRef('');
+
+  const update = (value: string) => {
+    latest.current = value;
+    setText(value);
+  };
+
+  function restore(message: string) {
+    const current = latest.current;
+    const before = returned.current;
+    // Vrácený text řemeslník mohl přepsat: co už není celé na začátku, je jeho text a zůstane celý.
+    const untouched = before !== '' && (current === before || current.startsWith(`${before} `));
+    const head = untouched ? `${before} ${message}` : message;
+    const rest = (untouched ? current.slice(before.length) : current).trim();
+    returned.current = head;
+    update(rest === '' ? head : `${head} ${rest}`);
+  }
 
   async function submit() {
     const message = text.trim();
     if (message === '') return;
-    setText('');
+    update('');
     returned.current = '';
-    if (await send(message)) return;
-    const before = returned.current;
-    const restored = before === '' ? message : `${before} ${message}`;
-    returned.current = restored;
-    setText((current) => {
-      // Řemeslník vrácený text mezitím přepsal: nová zpráva jde před něj, nic se nezdvojí.
-      if (!current.startsWith(before)) return `${message} ${current}`;
-      const rest = current.slice(before.length).trim();
-
-      return rest === '' ? restored : `${restored} ${rest}`;
-    });
+    if (!(await send(message))) restore(message);
   }
 
   function onChangeText(value: string) {
-    setText(value);
+    update(value);
     if (value === '') clearSendError();
   }
 

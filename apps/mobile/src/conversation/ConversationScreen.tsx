@@ -2,7 +2,6 @@ import { useCallback, useMemo, useState } from 'react';
 import { ActivityIndicator, FlatList, KeyboardAvoidingView, Platform, Pressable, StyleSheet, Text, View } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import { useStartAtNewest } from '../room/messages/scroll/useStartAtNewest';
-import { useAnnouncement } from '../ui/accessibility/useAnnouncement';
 import { AskBar } from '../ui/bar/AskBar';
 import { Button } from '../ui/controls/button/Button';
 import { ConversationHeader } from '../ui/headers/conversation/ConversationHeader';
@@ -12,6 +11,7 @@ import { colors, minimumTouchTarget, spacing, textColorStyle, typography } from 
 import { useComposer } from './composer/useComposer';
 import { conversationTexts } from './conversationTexts';
 import { conversationRows, rowViews, type ConversationRow } from './rows/conversationRows';
+import { useSentenceAnnouncement } from './rows/useSentenceAnnouncement';
 import { seenViewability, useReportSeen } from './seen/useReportSeen';
 import { useConversation } from './useConversation';
 
@@ -31,18 +31,12 @@ export function ConversationScreen({ userId, companyId }: Props) {
   const [now] = useState(() => new Date());
   const startAtNewest = useStartAtNewest<ConversationRow>(noop);
   const onViewableItemsChanged = useReportSeen(seen);
-  useAnnouncement(error);
   // Věty, které už Bára dořekla: po návratu do seznamu se nepřehrávají znovu a koule už mlčí.
   const [said, setSaid] = useState<ReadonlyMap<string, string>>(new Map());
   const onSpoken = useCallback((key: string, spoken: string) => setSaid((current) => new Map(current).set(key, spoken.trim())), []);
   const rows = useMemo(() => (pages ? conversationRows(pages, draft, settledSeq) : []), [pages, draft, settledSeq]);
   const speaking = (row: ConversationRow) => row.arriving && said.get(row.key) !== row.text.trim();
-  // VoiceOver nový text sám neohlásí; čtečka dostane celou hotovou větu, každou jednou. Rozepsaný
-  // text ji na chvíli skryje, po jeho zahození se tatáž věta nesmí přečíst znovu.
-  const finished = rows.findLast((row) => row.arriving && row.complete)?.text.trim();
-  const [announced, setAnnounced] = useState(finished);
-  if (finished !== undefined && finished !== announced) setAnnounced(finished);
-  useAnnouncement(announced);
+  useSentenceAnnouncement(rows);
 
   const previous = pages?.at(-1)?.previous_day;
 

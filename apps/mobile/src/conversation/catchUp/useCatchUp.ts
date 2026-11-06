@@ -1,4 +1,4 @@
-import { CancelledError, type InfiniteData, type QueryClient, type QueryKey } from '@tanstack/react-query';
+import type { InfiniteData, QueryClient, QueryKey } from '@tanstack/react-query';
 import { useCallback, useEffect, useRef } from 'react';
 import { isTemporaryFailure } from '../../api/rejection';
 import { ENTRIES_PAGE, type ConversationDay, type ConversationEntry, type ConversationSource } from '../conversationSource';
@@ -56,6 +56,8 @@ export function useCatchUp(client: QueryClient, key: QueryKey, source: Pick<Conv
           stale.current = true;
           break;
         }
+        // První načtení selhalo: dokud nic není, opakuje ho řemeslník tlačítkem. Samo by střídalo chybu a načítání.
+        if (client.getQueryData<Days>(key) === undefined) break;
         const cursor = today().findLast((entry) => !sentOnly.current.has(entry.seq))?.seq;
         // Prázdný den kurzor nemá: `after_seq=0` by vrátilo celou historii, načte se znovu.
         if (cursor === undefined) {
@@ -75,7 +77,7 @@ export function useCatchUp(client: QueryClient, key: QueryKey, source: Pick<Conv
       retry.current.wait = FIRST_RETRY_MS;
     } catch (error) {
       reloadEmptyDay.current = true;
-      if (!unmounted.current && (isTemporaryFailure(error) || error instanceof CancelledError)) {
+      if (!unmounted.current && isTemporaryFailure(error)) {
         retry.current.timer = setTimeout(() => void run(), retry.current.wait);
         retry.current.wait = Math.min(retry.current.wait * 2, LONGEST_RETRY_MS);
       }

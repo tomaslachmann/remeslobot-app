@@ -8,6 +8,8 @@ export type Rejection = {
   code: ServerRejection['code'] | null;
   message: ServerRejection['message'];
   retryAfter: NonNullable<ServerRejection['retry_after']> | null;
+  /** Stav HTTP, když odpověď dorazila. Text se u různých chyb serveru liší, stav ne. */
+  status?: number;
 };
 
 /**
@@ -50,7 +52,7 @@ export function rejected(rejection: Rejection): Rejected {
   return { status: 'rejected', rejection };
 }
 
-/** Selhání, které může samo přejít: výpadek sítě nebo chyba serveru. Odmítnutí (401, 403, 422) se opakováním nezmění. */
+/** Selhání, které může samo přejít: výpadek sítě nebo chyba serveru včetně údržby. Odmítnutí (401, 403, 422) se opakováním nezmění. */
 export function isTemporaryFailure(error: unknown): boolean {
-  return isRejection(error) && (error.code === networkFailure.code || error.message === SERVER_FAILURE_MESSAGE);
+  return isRejection(error) && (error.code === networkFailure.code || (error.status ?? 0) >= 500);
 }

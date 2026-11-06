@@ -3,7 +3,7 @@ import { useSessionState } from '../session/useSession';
 
 /**
  * Hlavní obrazovka je rozhovor s Bárou. Hooky rozhovoru se nesmí volat za `return`, proto
- * přihlášení řeší tenhle obal. TODO(#315): odhlášení a dokumenty v přehledu účtu.
+ * přihlášení řeší tenhle obal. TODO(#572): odhlášení, dokumenty a text pro uživatele bez firmy.
  */
 export function HomeScreen() {
   const state = useSessionState();

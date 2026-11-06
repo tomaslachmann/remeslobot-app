@@ -5,10 +5,10 @@ import { isRejection, SERVER_FAILURE_MESSAGE } from '../api/rejection';
 import { useServices } from '../services/ServicesContext';
 import { useCatchUp } from './catchUp/useCatchUp';
 import { apiConversationSource } from './conversationSource';
-import { answered, closeDraft, handleStreamMessage, type Draft } from './stream/streamHandlers';
+import { answered, handleStreamMessage, stallDraft, type Draft } from './stream/streamHandlers';
 import { useForegroundRound } from './stream/useForegroundRound';
 
-/** Jak dlouho smí rozepsaná odpověď mlčet, než ji Bára dořekne: spadlý worker `done` nepošle. */
+/** Jak dlouho smí rozepsaná odpověď mlčet, než ji Bára dořekne: spadlý worker `done` nepošle. Text může ještě pokračovat. */
 export const DRAFT_SILENCE_MS = 30_000;
 
 const failureMessage = (error: unknown) => (isRejection(error) ? error.message : SERVER_FAILURE_MESSAGE);
@@ -58,14 +58,14 @@ export function useConversation(userId: string, companyId: string) {
           setDraft(null);
           catchUp();
         },
-        onClose: () => setDraft(closeDraft),
+        onClose: () => setDraft(stallDraft),
       }),
     [catchUp, companyId, onMessage, openConversationSocket, round],
   );
 
   useEffect(() => {
-    if (draft === null || draft.closed) return undefined;
-    const timer = setTimeout(() => setDraft(closeDraft), DRAFT_SILENCE_MS);
+    if (draft === null || draft.closed || draft.stalled) return undefined;
+    const timer = setTimeout(() => setDraft(stallDraft), DRAFT_SILENCE_MS);
 
     return () => clearTimeout(timer);
   }, [draft]);
@@ -109,6 +109,7 @@ export function useConversation(userId: string, companyId: string) {
     send,
     seen: source.seen,
     retry: () => void days.refetch(),
-    loadOlder: () => void days.fetchNextPage(),
+    // Výchozí `cancelRefetch` by zrušil rozběhnuté načtení dneška a nová zpráva by se neukázala.
+    loadOlder: () => void days.fetchNextPage({ cancelRefetch: false }),
   };
 }

@@ -13,8 +13,10 @@ export type ConversationRow = {
   readonly seq?: number;
   /** Bára to říká teď, ne při otevření rozhovoru: věta se objevuje po slovech. Vždy jen nejnovější. */
   readonly arriving: boolean;
-  /** Text je celý; rozepsaná odpověď ze streamu ještě ne. */
+  /** Víc textu se nečeká a věta může doběhnout; rozepsaná odpověď ze streamu ještě ne. */
   readonly complete: boolean;
+  /** Text je opravdu celý: po pádu spojení nebo v tichu je věta useknutá, čtečka ji nečte. */
+  readonly final: boolean;
 };
 
 /** Jak vypadá řádek podle autora. Nový autor je nový záznam tady, seznam se podle něj nevětví. */
@@ -51,19 +53,20 @@ export function conversationRows(pages: readonly ConversationDay[], draft: Draft
     seq: entry.seq,
     arriving: entry.author === 'assistant' && today && entry.seq > settledSeq,
     complete: true,
+    final: true,
   });
   const days = pages
     .map((day, index) => ({ day, today: index === 0 }))
     .toReversed()
     .flatMap(({ day, today }): ConversationRow[] => [
       ...(day.changes
-        ? [{ key: `changes-${day.date}`, author: 'assistant' as const, text: day.changes.sentence, arriving: today && day.entries.length === 0, complete: true }]
+        ? [{ key: `changes-${day.date}`, author: 'assistant' as const, text: day.changes.sentence, arriving: today && day.entries.length === 0, complete: true, final: true }]
         : []),
       ...day.entries.flatMap((entry) => (entry.text === null ? [] : [rowOf(entry, entry.text, today)])),
     ]);
 
   const rows: readonly ConversationRow[] = draft
-    ? [...days, { key: turnKey(draft.turnId), author: 'assistant', text: draft.text, arriving: true, complete: draft.closed }]
+    ? [...days, { key: turnKey(draft.turnId), author: 'assistant', text: draft.text, arriving: true, complete: draft.closed || draft.stalled, final: draft.closed }]
     : days;
   const newest = rows.findLastIndex((row) => row.arriving);
 

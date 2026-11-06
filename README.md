@@ -27,6 +27,13 @@ Docker sdílí mezi všemi checkouty a worktree dvě věci (#188):
 - **Image API** `remeslobot-api:<otisk>`: jméno nezávisí na `COMPOSE_PROJECT_NAME` a tag je prvních 12 znaků sha256 souboru `apps/api/Dockerfile`. Nový worktree proto nic nestaví a checkouty s jiným Dockerfile se nepřepisují. Po změně Dockerfile patří nový otisk do `docker-compose.yml` jako tag image i `DOCKERFILE_SHA256`; build se starým otiskem selže dřív, než image označí, a nový otisk vypíše. `pnpm dev` image nepřestavuje: chybějící image Compose postaví sám. Staré image po projektech (`t27-api`, `r185-api` …) z doby před #188 jdou smazat.
 - **Cache Composeru** ve volume `remeslobot-composer-cache`: nový worktree nestahuje `vendor/` znovu. Volume je externí, aby ho `docker compose down -v` nesmazal; jednou na počítači ho založ `docker volume create remeslobot-composer-cache` (`pnpm dev` a `pnpm test:api` to dělají samy).
 
+### Zkoušení v simulátoru
+
+1. Stáhni aktuální `main` a spusť `pnpm install`. Pro vlastní lokální nastavení si připrav `apps/api/.env` podle `apps/api/.env.example`. Nech `APP_ENV=local` a `SMS_DRIVER=fake`. Pro rozhovor se skutečným modelem nastav `AI_DRIVER=anthropic`, `AI_MODEL=claude-haiku-5-5` a svůj `ANTHROPIC_API_KEY`.
+2. Spusť `pnpm dev`. V simulátoru se přihlas vlastním testovacím číslem. Ověřovací kód z falešné SMS najdeš přes `docker compose exec api grep "Fake SMS pro" storage/logs/laravel.log | tail -n 1`. Dokonči registraci, aby účet měl vlastní firmu.
+3. Z kořene repozitáře spusť `docker compose exec api php artisan demo:seed --phone=+420…` se stejným číslem. Ukázka přidá Novákovou a Dvořáka, dvě zakázky, tři domluvené termíny a tři potvrzené ceny. Lidé, zakázky a ceny se založí jednou. Každý nový den v pásmu firmy příkaz přidá termíny na dnešek, zítřek a za sedm dní. Opakování ve stejný den už nic nepřidá. Po seedu proběhne pár tahů Báry a v rozhovoru se ukážou oznámení, což stojí pár volání modelu.
+4. Až bude v aplikaci obrazovka rozhovoru (#171), napiš Báře „Co mám dnes?“. V bloku pro dnešek má být v 10:00 zaměření u Novákové na zakázce Pokládka vinylu. Zatím tento scénář ověřuje test konverzačního API s falešným modelem.
+
 ### Procesy backendu
 
 `docker compose up -d --build` spustí z jednoho image a kódu tyto služby:

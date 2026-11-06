@@ -83,6 +83,8 @@ test('co lokální CI neumí, je chyba se jménem místa, ne tichý přeskok', a
   const current = readFileSync(ciYml, 'utf8');
   const cases: [string, string, RegExp][] = [
     ['jiný spouštěč filtru', current.replace("if: github.event_name == 'pull_request'", "if: github.event_name == 'push'"), /jobs\.changes: lokální CI zná jen filtr/],
+    ['výstup filtru navíc', current.replace('    outputs:\n', '    outputs:\n      extra: true\n'), /jobs\.changes: lokální CI zná jen filtr/],
+    ['chybějící výstup filtru', current.replace('      api: ${{ steps.paths.outputs.api }}\n', ''), /jobs\.changes: lokální CI zná jen filtr/],
     ['jiný výstup filtru', current.replace('steps.paths.outputs.api', 'steps.paths.outputs.other'), /jobs\.api: lokální CI nezná tuto vazbu/],
     ['jiná závislost filtrovaného jobu', current.replace('needs: changes', 'needs: file-length'), /jobs\.api: lokální CI nezná tuto vazbu/],
     ['jiná podmínka filtrovaného jobu', current.replace("needs.changes.outputs.api != 'false'", "needs.changes.outputs.api == 'true'"), /jobs\.api: lokální CI nezná tuto vazbu/],

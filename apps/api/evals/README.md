@@ -209,16 +209,23 @@ expect:                        # povinné, aspoň jedna kontrola
 ### Podklady pro posouzení
 
 Přepínač `--export-judgments` uloží vedle reportu soubor `*.judgments.json` s `format_version: 1`.
-`items` obsahuje případ (`case`), opakování (`run`, od 1), druh (`conversation` nebo
-`change_sentence`), variantu, stav, tvrzení (`claims`), zobrazené texty (`text`) a `evidence`.
-Přepis rozhovoru a zobrazená věta zachovávají mezery, Markdown i případný text úvah. Export skrývá
-konfigurovaná tajemství a vynechává citlivá pole i neprůhledné bloky poskytovatele. Důkazy se snímají
-před posouzením a obsahují kontext modelu s kanonickými výsledky nástrojů, kroky tahu a výsledky
-navázaných akcí. Pokud výsledek nástroje nešel do dalšího promptu, zůstávají k němu údaje
-z kroku tahu. U věty důkazy obsahují i `sentence_data`. Každá varianta má vlastní položku, i když
-soudce pro více variant použil stejný verdikt.
+Každá položka v `items` má stabilní `id` ve tvaru `case:run:kind:variant:index`. Index začíná od 1
+a odlišuje i stejná tvrzení. Položka nese případ, opakování, druh (`conversation` nebo `change_sentence`),
+variantu, stav, tvrzení (`claims`), posuzované texty (`text`) a kontext posouzení (`context`).
+Přepis rozhovoru a věta, kterou skutečně dostal soudce, zachovávají mezery, Markdown i případné
+prosakující úvahy. Každá varianta má vlastní položku, i když soudce použil stejný verdikt.
 
-`runs` označuje také selhání běhu (`failed`), přerušení rozpočtem (`budget_exhausted`) a plánované
-běhy, které nezačaly (`not_started`). Položka u rozpracovaného posouzení zachová podklady i při
-selhání soudce nebo vyčerpání rozpočtu. Přepínač nemění verdikty, souhrn ani útratu. Soubor obsahuje
-jen data evalů a patří mezi ignorované výstupy v `storage/app/evals`. Do gitu ho nepřidávejte.
+`evidence.contexts` obsahuje kanonické `system`, `stable_prefix`, `tools` a `messages` z promptu
+a kanonickou `response` s bloky `text` a `tool_call`, včetně posledního nedoručeného textu modelu.
+Výsledky nástrojů z dalších promptů jsou v `messages`. `terminal_tool_results` nese výsledek zachycený
+v procesu, když se do dalšího promptu nedostal, a odkazuje na krok a případnou akci. Součástí důkazů
+jsou i kroky tahu, výsledky navázaných akcí a u věty `sentence_data`. Export vynechává neprůhledné
+bloky a podpisy a skrývá konfigurovaná tajemství a citlivá pole. Při chybě čtení je `evidence_status`
+`unavailable` a posuzovaný text i kontext zůstanou v položce. Jinak je stav `available`.
+
+`runs` rozlišuje dokončené (`completed`), neúplné (`incomplete`), spadlé (`failed`), přerušené
+rozpočtem (`budget_exhausted`) a nezahájené běhy (`not_started`). Chybějící věta má položku
+`not_generated` s tvrzeními a prázdným textem. Po pádu soudce jsou zbývající tvrzení označena
+`not_judged`. Selhání zápisu se hlásí do logu, konzole a případného Markdown souhrnu. Výsledek,
+pass^k ani útrata se volbou exportu nemění. Soubor obsahuje jen data evalů a patří mezi ignorované
+výstupy v `storage/app/evals`. Do gitu ho nepřidávejte.

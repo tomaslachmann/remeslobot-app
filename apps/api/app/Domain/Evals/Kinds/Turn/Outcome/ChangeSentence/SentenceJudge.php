@@ -57,7 +57,7 @@ final readonly class SentenceJudge
      * @param  array<string, mixed>  $data  data, ze kterých věta vznikla
      * @return array{claims: list<array{claim: string, verdict: string, reason: string}>, naturalness: ?int}
      */
-    public function verdicts(TurnWorld $world, array $claims, string $sentence, array $data, JudgedSentences $run, ?string $shown): array
+    public function verdicts(TurnWorld $world, array $claims, string $sentence, array $data, JudgedSentences $run): array
     {
         $numbered = [];
         foreach ($claims as $index => $claim) {
@@ -66,7 +66,7 @@ final readonly class SentenceJudge
         $context = json_encode(['claims' => $numbered, 'sentence_data' => $data], StrictSchema::JSON_FLAGS);
         $key = hash('sha256', $context."\n".$sentence);
 
-        return $this->export->capture('change_sentence', $world->companyId, $claims, $shown === null ? [] : [$shown], $data,
+        return $this->export->capture('change_sentence', $world->companyId, $claims, [$sentence], $data,
             fn () => $run->remember($key, fn () => self::read($claims, $this->ask->answer($world, $this->model(), new Prompt(
                 system: '',
                 messages: [Message::user('Věta: '.json_encode($sentence, StrictSchema::JSON_FLAGS))],

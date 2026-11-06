@@ -58,7 +58,7 @@ final readonly class SuiteRunner
 
                 try {
                     $ledger->ensureAffords($costliestRun);
-                    $this->judgments->begin();
+                    $this->judgments->begin($case->id(), $round);
                     $run = $this->once($case, $round, $ledger);
                 } catch (BudgetExhausted $e) {
                     $this->judgments->finish('budget_exhausted');

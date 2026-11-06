@@ -14,8 +14,8 @@ final readonly class ChangeSentenceJudgment implements JudgmentKind
         return 'change_sentence';
     }
 
-    public function item(string $companyId, array $claims, array $text, array $context): array
+    public function evidence(string $companyId, array $context): array
     {
-        return ['claims' => $claims, 'text' => $text, 'evidence' => [...$this->evidence->of($companyId), 'sentence_data' => $context]];
+        return [...$this->evidence->of($companyId), 'sentence_data' => $context];
     }
 }

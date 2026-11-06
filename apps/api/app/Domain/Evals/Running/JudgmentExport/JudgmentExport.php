@@ -3,8 +3,10 @@
 namespace App\Domain\Evals\Running\JudgmentExport;
 
 use App\Domain\Ai\Calls\Secrets;
+use App\Domain\Ai\ToolResult;
 use App\Domain\Evals\Cases\EvalCase;
 use App\Domain\Evals\Running\BudgetExhausted;
+use App\Support\Logging\SafeLog;
 use Closure;
 use stdClass;
 use Throwable;
@@ -14,15 +16,23 @@ final class JudgmentExport
 {
     public const int FORMAT_VERSION = 1;
 
-    /** @var list<array{case: string, run: int, status: string}> */
+    private const string SECRET_NAME = '/(^|_)(key|token|secret|password)$/i';
+
+    /** @var array<string, array{case: string, run: int, status: string}> */
     private array $runs = [];
 
     /** @var list<array<string, mixed>> */
     private array $items = [];
 
-    private int $next = 0;
+    /** @var array<string, int> */
+    private array $indices = [];
 
-    private ?int $current = null;
+    private ?string $current = null;
+
+    private bool $incomplete = false;
+
+    /** @var array<string, array<int, array<int, ToolResult>>> */
+    private array $toolResults = [];
 
     private ?string $variant = null;
 
@@ -33,22 +43,35 @@ final class JudgmentExport
     {
         for ($round = 1; $round <= $repeat; $round++) {
             foreach ($cases as $case) {
-                $this->runs[] = ['case' => $case->id(), 'run' => $round, 'status' => 'not_started'];
+                $this->runs[self::runKey($case->id(), $round)] = ['case' => $case->id(), 'run' => $round, 'status' => 'not_started'];
             }
         }
     }
 
-    public function begin(): void
+    public function begin(string $case, int $round): void
     {
-        if (isset($this->runs[$this->next])) {
-            $this->current = $this->next++;
+        $key = self::runKey($case, $round);
+        $this->current = isset($this->runs[$key]) ? $key : null;
+        $this->incomplete = false;
+        $this->toolResults = [];
+    }
+
+    public function recordToolResult(ToolResult $result, string $turn, int $replySeq, int $index): void
+    {
+        if ($this->current !== null) {
+            $this->toolResults[$turn][$replySeq][$index] = $result;
         }
+    }
+
+    private static function runKey(string $case, int $round): string
+    {
+        return rawurlencode($case).':'.$round;
     }
 
     public function finish(string $status): void
     {
         if ($this->current !== null) {
-            $this->runs[$this->current]['status'] = $status;
+            $this->runs[$this->current]['status'] = $status === 'completed' && $this->incomplete ? 'incomplete' : $status;
             $this->current = null;
         }
     }
@@ -85,31 +108,70 @@ final class JudgmentExport
      */
     public function capture(string $kind, string $companyId, array $claims, array $text, array $context, Closure $judge): mixed
     {
-        if ($this->current === null) {
-            return $judge();
-        }
-
-        $run = $this->runs[$this->current];
-        $index = count($this->items);
-        try {
-            $item = $this->kinds->get($kind)->item($companyId, $claims, $text, $context);
-        } catch (Throwable) {
-            // Export je diagnostika, chyba čtení důkazů nesmí změnit verdikt ani útratu.
-            $item = ['claims' => $claims, 'text' => $text, 'evidence' => null, 'evidence_status' => 'unavailable'];
-        }
-        $this->items[] = [
-            'case' => $run['case'], 'run' => $run['run'], 'kind' => $kind, 'variant' => $this->variant,
-            'status' => 'judged',
-            ...$item,
-        ];
+        $index = $this->add($kind, $companyId, $claims, $text, $context, 'judged');
 
         try {
             return $judge();
         } catch (Throwable $e) {
-            $this->items[$index]['status'] = BudgetExhausted::in($e) === null ? 'failed' : 'budget_exhausted';
+            if ($index !== null) {
+                $this->items[$index]['status'] = BudgetExhausted::in($e) === null ? 'failed' : 'budget_exhausted';
+                $this->incomplete = true;
+            }
 
             throw $e;
         }
+    }
+
+    /**
+     * @param  list<string>  $claims
+     * @param  list<string>  $text
+     * @param  array<string, mixed>  $context
+     */
+    public function skipped(string $kind, string $companyId, array $claims, array $text, array $context, string $status): void
+    {
+        if ($this->add($kind, $companyId, $claims, $text, $context, $status) !== null) {
+            $this->incomplete = true;
+        }
+    }
+
+    /**
+     * @param  list<string>  $claims
+     * @param  list<string>  $text
+     * @param  array<string, mixed>  $context
+     */
+    private function add(string $kind, string $companyId, array $claims, array $text, array $context, string $status): ?int
+    {
+        if ($this->current === null) {
+            return null;
+        }
+
+        $run = $this->runs[$this->current];
+        $prefix = $this->current.':'.$kind.':'.rawurlencode($this->variant ?? '');
+        $ordinal = $this->indices[$prefix] = ($this->indices[$prefix] ?? 0) + 1;
+        try {
+            $evidence = $this->kinds->get($kind)->evidence($companyId, $context);
+            /** @var list<array{turn_id: string, reply_seq: int, tool_index: int}> $terminal */
+            $terminal = $evidence['terminal_tool_results'] ?? [];
+            $evidence['terminal_tool_results'] = array_map(function (array $step): array {
+                $result = $this->toolResults[$step['turn_id']][$step['reply_seq']][$step['tool_index']] ?? null;
+
+                return [...$step, 'result' => $result === null ? null : ['kind' => ToolResult::kind(), ...$result->toCanonical()]];
+            }, $terminal);
+            $evidenceStatus = 'available';
+        } catch (Throwable $e) {
+            SafeLog::warning('Podklady pro posouzení se nepodařilo načíst.', ['case' => $run['case'], 'kind' => $kind, 'error_type' => $e::class]);
+            $evidence = null;
+            $evidenceStatus = 'unavailable';
+        }
+
+        $this->items[] = [
+            'id' => $prefix.':'.$ordinal,
+            'case' => $run['case'], 'run' => $run['run'], 'kind' => $kind, 'variant' => $this->variant,
+            'status' => $status, 'claims' => $claims, 'text' => $text, 'context' => $context,
+            'evidence' => $evidence, 'evidence_status' => $evidenceStatus,
+        ];
+
+        return array_key_last($this->items);
     }
 
     /** @return array{format_version: int, runs: list<array{case: string, run: int, status: string}>, items: list<array<array-key, mixed>>} */
@@ -117,7 +179,7 @@ final class JudgmentExport
     {
         return [
             'format_version' => self::FORMAT_VERSION,
-            'runs' => $this->runs,
+            'runs' => array_values($this->runs),
             'items' => array_map(self::redact(...), $this->items),
         ];
     }
@@ -129,7 +191,7 @@ final class JudgmentExport
     {
         $safe = [];
         foreach ($value as $key => $item) {
-            if (is_string($key) && in_array(strtolower($key), ['authorization', 'headers', 'api_key', 'access_token', 'refresh_token', 'token', 'secret', 'password'], true)) {
+            if (is_string($key) && (in_array(strtolower($key), ['authorization', 'headers', 'signature'], true) || preg_match(self::SECRET_NAME, $key) === 1)) {
                 continue;
             }
             $key = is_string($key) ? Secrets::text($key) : $key;
@@ -148,8 +210,10 @@ final class JudgmentExport
     {
         $this->runs = [];
         $this->items = [];
-        $this->next = 0;
+        $this->indices = [];
         $this->current = null;
+        $this->incomplete = false;
         $this->variant = null;
+        $this->toolResults = [];
     }
 }

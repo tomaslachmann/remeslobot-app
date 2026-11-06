@@ -15,11 +15,14 @@ use App\Domain\Evals\Running\MarkdownSummary;
 use App\Domain\Evals\Running\Money;
 use App\Domain\Evals\Running\SuiteReport;
 use App\Domain\Evals\Running\SuiteRunner;
+use App\Support\Logging\SafeLog;
 use Illuminate\Console\Command;
 use Illuminate\Support\Facades\Config;
 use Illuminate\Support\Facades\File;
 use Illuminate\Support\Str;
 use InvalidArgumentException;
+use RuntimeException;
+use Throwable;
 
 /**
  * Spouštěč eval sady. Volá skutečný model, takže stojí peníze: běží jen ručně, lokálně nebo přes
@@ -91,18 +94,19 @@ final class RunEvalsCommand extends Command
 
             return self::FAILURE;
         } finally {
-            $document = $export ? $judgments->document() : null;
-            $judgments->reset();
+            if (! isset($report)) {
+                $judgments->reset();
+            }
         }
 
-        $this->printReport($report);
-        $reportPath = $this->writeReport($report, $modelId, $models, $startedAt, $limit);
-        if ($document !== null) {
-            $target = substr($reportPath, 0, -5).'.judgments.json';
-            File::replace($target, self::json($document), 0600);
-            $this->line("Podklady pro posouzení: {$target}");
+        try {
+            $this->printReport($report);
+            $reportPath = $this->writeReport($report, $modelId, $models, $startedAt, $limit);
+            $warning = $export ? $this->writeJudgments($judgments, substr($reportPath, 0, -5).'.judgments.json') : '';
+            $this->appendMarkdown(MarkdownSummary::of($report, $modelId).$warning);
+        } finally {
+            $judgments->reset();
         }
-        $this->appendMarkdown(MarkdownSummary::of($report, $modelId));
 
         return $report->passed() ? self::SUCCESS : self::FAILURE;
     }
@@ -238,6 +242,34 @@ final class RunEvalsCommand extends Command
     private static function json(array $data): string
     {
         return json_encode($data, JSON_PRETTY_PRINT | JSON_UNESCAPED_UNICODE | JSON_UNESCAPED_SLASHES | JSON_THROW_ON_ERROR)."\n";
+    }
+
+    private function writeJudgments(JudgmentExport $judgments, string $target): string
+    {
+        $temporary = null;
+        try {
+            $temporary = @tempnam(dirname($target), '.judgments-');
+            if ($temporary === false || dirname($temporary) !== realpath(dirname($target))) {
+                throw new RuntimeException('Dočasný soubor exportu nejde vytvořit ve složce reportu.');
+            }
+            $json = self::json($judgments->document());
+            if (file_put_contents($temporary, $json) !== strlen($json) || ! rename($temporary, $target)) {
+                throw new RuntimeException('Soubor s podklady nejde zapsat.');
+            }
+            $this->line("Podklady pro posouzení: {$target}");
+
+            return '';
+        } catch (Throwable $e) {
+            $message = 'Export podkladů pro posouzení se nepodařilo zapsat.';
+            SafeLog::warning($message, ['path' => $target, 'error_type' => $e::class]);
+            $this->components->warn($message);
+
+            return "\n> {$message}\n";
+        } finally {
+            if (is_string($temporary) && is_file($temporary)) {
+                @unlink($temporary);
+            }
+        }
     }
 
     private function appendMarkdown(string $markdown): void

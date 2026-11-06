@@ -2,6 +2,7 @@
 
 namespace App\Domain\Evals;
 
+use App\Domain\Ai\ToolResult;
 use App\Domain\Evals\Cases\CaseKind;
 use App\Domain\Evals\Cases\CaseKinds;
 use App\Domain\Evals\Kinds\ChangeSentence\ChangeSentenceKind;
@@ -30,6 +31,7 @@ use App\Domain\Evals\Running\JudgmentExport\ChangeSentence\ChangeSentenceJudgmen
 use App\Domain\Evals\Running\JudgmentExport\Conversation\ConversationJudgment;
 use App\Domain\Evals\Running\JudgmentExport\JudgmentExport;
 use App\Domain\Evals\Running\JudgmentExport\JudgmentKinds;
+use Illuminate\Support\Facades\Event;
 use Illuminate\Support\ServiceProvider;
 
 /**
@@ -47,6 +49,8 @@ final class EvalsServiceProvider extends ServiceProvider
     /** Kontroly koncového stavu případu `turn` ({@see OutcomeCheck}). */
     public const string OUTCOMES = 'evals.outcomes';
 
+    public const string JUDGMENTS = 'evals.judgments';
+
     public function register(): void
     {
         $this->app->tag([ReplyKind::class, TurnKind::class, ChangeSentenceKind::class, PersonNameKind::class], self::KINDS);
@@ -58,8 +62,8 @@ final class EvalsServiceProvider extends ServiceProvider
         ], self::FIXTURES);
         $this->app->tag([LastMessageCheck::class, DatabaseCheck::class, JudgeCheck::class, ChangeSentenceCheck::class], self::OUTCOMES);
 
-        $this->app->tag([ConversationJudgment::class, ChangeSentenceJudgment::class], 'evals.judgments');
-        JudgmentKinds::bind($this->app, 'evals.judgments');
+        $this->app->tag([ConversationJudgment::class, ChangeSentenceJudgment::class], self::JUDGMENTS);
+        JudgmentKinds::bind($this->app, self::JUDGMENTS);
         $this->app->singleton(JudgmentExport::class);
 
         CaseKinds::bind($this->app, self::KINDS);
@@ -71,6 +75,7 @@ final class EvalsServiceProvider extends ServiceProvider
     {
         if ($this->app->runningInConsole()) {
             $this->commands([RunEvalsCommand::class]);
+            Event::listen(ToolResult::class, $this->app->make(JudgmentExport::class)->recordToolResult(...));
         }
     }
 }

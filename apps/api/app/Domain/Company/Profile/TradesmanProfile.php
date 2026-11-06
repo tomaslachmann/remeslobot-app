@@ -1,0 +1,71 @@
+<?php
+
+namespace App\Domain\Company\Profile;
+
+use App\Domain\Company\Company;
+use App\Domain\Company\Membership;
+use App\Domain\Company\MembershipRole;
+use App\Domain\Company\MembershipState;
+use App\Models\User;
+use Illuminate\Support\Str;
+
+/**
+ * Co parťák o řemeslníkovi ví (#571): obor a region jsou údaje firmy, jméno je účtu, který
+ * s parťákem mluví. Tah pro zákazníka žádný účet nemá, zná jméno vlastníka ({@see self::ownerName()}).
+ * Chybějící údaj je `null`.
+ */
+final readonly class TradesmanProfile
+{
+    /** Délka sloupců `companies.trade` a `companies.region`. */
+    public const int MAX_LENGTH = 255;
+
+    public function __construct(
+        public ?string $trade,
+        public ?string $region,
+    ) {}
+
+    public static function of(Company $company): self
+    {
+        return new self(self::clean($company->trade), self::clean($company->region));
+    }
+
+    /**
+     * Jméno účtu. Čte ve firmě z `CompanyContext::run()`: politika `user_company_select` pustí jen
+     * člena s přijatým členstvím v téže firmě, jinak je výsledek `null`.
+     */
+    public static function accountName(string $userId): ?string
+    {
+        // Stačí jméno.
+        $name = User::query()->whereKey($userId)->value('name');
+
+        return self::clean(is_string($name) ? $name : null);
+    }
+
+    /**
+     * Jméno vlastníka firmy; víc vlastníků: nejstarší členství. Čte ve firmě z `CompanyContext::run()`.
+     *
+     * TODO(#456): až budou členové a přiřazení k zakázkám, tah pro zákazníka zná přiřazeného člověka.
+     */
+    public static function ownerName(string $companyId): ?string
+    {
+        $owner = Membership::query()
+            ->where('company_id', $companyId)
+            ->where('role', MembershipRole::Owner->value)
+            ->where('state', MembershipState::Active->value)
+            ->orderBy('created_at')->orderBy('id')
+            ->first();
+
+        return $owner === null ? null : self::accountName($owner->user_id);
+    }
+
+    /**
+     * Údaj na jeden řádek bez okrajových mezer, řídicích a neviditelných znaků; prázdný je `null`.
+     * Celé `\p{Mn}` ne: rozložená diakritika („Pe\u{0301}tr“) musí zůstat, proto jen selektory variant.
+     */
+    public static function clean(?string $value): ?string
+    {
+        $clean = Str::squish((string) preg_replace('/[\p{Cc}\p{Cf}\p{Cn}\p{Co}\x{FE00}-\x{FE0F}\x{E0100}-\x{E01EF}]/u', '', Str::squish($value ?? '')));
+
+        return $clean === '' ? null : $clean;
+    }
+}

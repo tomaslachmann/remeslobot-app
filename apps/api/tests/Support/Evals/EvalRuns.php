@@ -13,6 +13,8 @@ final class EvalRuns
 {
     private const string CALLS = '.model-calls.json';
 
+    private const string JUDGMENTS = '.judgments.json';
+
     /** Nastaví složku reportů a databázi evalu; vrátí složku reportů (test ji na konci smaže). */
     public static function prepare(): string
     {
@@ -29,7 +31,7 @@ final class EvalRuns
      */
     public static function report(string $dir): array
     {
-        return self::single($dir, fn (string $file) => ! str_ends_with($file, self::CALLS));
+        return self::single($dir, fn (string $file) => ! str_ends_with($file, self::CALLS) && ! str_ends_with($file, self::JUDGMENTS));
     }
 
     /**
@@ -40,6 +42,12 @@ final class EvalRuns
     public static function calls(string $dir): array
     {
         return self::single($dir, fn (string $file) => str_ends_with($file, self::CALLS));
+    }
+
+    /** @return array<string, mixed> */
+    public static function judgments(string $dir): array
+    {
+        return self::single($dir, fn (string $file) => str_ends_with($file, self::JUDGMENTS));
     }
 
     /**

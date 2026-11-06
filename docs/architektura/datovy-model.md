@@ -45,7 +45,7 @@ erDiagram
 
 | Tabulka | Klíčové sloupce | Invarianty |
 |---|---|---|
-| `companies` [A] | `slug` (výloha), `ico`, `vat_payer`, `price_basis` (`net`, `gross`; jeden na firmu, výchozí `net`, #526), `timezone` (IANA), `trade` (obor), `assistant_name`, `assistant_voice`, `mode` (`trial`, `active`, `reduced`) | `slug` unikátní globálně |
+| `companies` [A] | `slug` (výloha), `ico`, `vat_payer`, `price_basis` (`net`, `gross`; jeden na firmu, výchozí `net`, #526), `timezone` (IANA), `trade` (obor), `region` (kde firma pracuje, #571; není to telefonní region), `assistant_name`, `assistant_voice`, `mode` (`trial`, `active`, `reduced`) | `slug` unikátní globálně |
 | `users` | `name` | ostatním členům viditelné jen ID a jméno |
 | `user_identities` | `user_id`, `kind`, `identifier`, `verified_at` | jen vlastník; ověřený identifikátor je unikátní pro druh; neověřený nelze použít k přihlášení |
 | `user_action_invocations` | `user_id`, `actor_kind`, `actor_id`, `command_type`, `input`, `idempotency_key`, `outcome`, `result` | uživatelský záznam, RLS podle vlastníka; idempotence v rámci uživatele |

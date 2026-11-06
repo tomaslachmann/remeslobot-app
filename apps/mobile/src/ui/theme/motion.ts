@@ -34,6 +34,13 @@ export const motion = {
    * spodní list (`drUp`) i widget (`brPop`).
    */
   arrivalCurve: [0.22, 1, 0.36, 1],
+  /**
+   * Věta Báry po slovech (`sentence`, `wordDelays` a `brWord` z návrhu, onboarding v sekci 13).
+   * Slovo vyjede za 0.9 s o 0.12 em zespodu (`arrivalCurve`), první za 350 ms, další po 170 ms,
+   * po čárce o 220 ms a po tečce o 480 ms déle. Věta doběhne 250 ms po poslední pauze. Rozmazání
+   * z návrhu se nekreslí: v návrhu po dosednutí text vibruje a to být nemá.
+   */
+  sentenceWord: { duration: 900, riseEm: 0.12, firstAfter: 350, step: 170, afterClause: 220, afterSentence: 480, tail: 250 },
   /** Spodní list vyjede za 0.55 s (`drUp`, `arrivalCurve`) a rozhovor pod ním ztmavne za 0.35 s (`drFade`). */
   sheetRise: { duration: 550 },
   scrimFade: { duration: 350 },

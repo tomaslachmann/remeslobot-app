@@ -3,9 +3,11 @@ import * as Crypto from 'expo-crypto';
 import { Platform } from 'react-native';
 import { apiBaseUrl } from '../api/baseUrl';
 import { createApi } from '../api/createApi';
+import { gatewayUrl } from '../api/gatewayUrl';
 import { uuidv7 } from '../api/idempotency/uuidv7';
 import { apiRegistrationTexts } from '../consents/apiRegistrationTexts';
 import type { RegistrationTextsSource } from '../consents/RegistrationTexts';
+import { conversationSocket, type OpenConversationSocket, type SocketLike } from '../conversation/stream/conversationSocket';
 import { DeviceIdentity } from '../device/DeviceIdentity';
 import { Session } from '../session/Session';
 import { PendingRegistration } from '../signIn/SignInCredentials';
@@ -21,7 +23,16 @@ export type Services = {
   /** UUIDv7 z telefonu: idempotenční klíče a ID zařízení. */
   newUuid: () => string;
   sha256Hex: (value: string) => Promise<string>;
+  /** Stream rozhovoru z gateway (#219). */
+  openConversationSocket: OpenConversationSocket;
 };
+
+/**
+ * Hlavičky bere třetím argumentem jen WebSocket z React Native. Globální typ je tu z knihovny DOM,
+ * která třetí argument nezná, proto přetypování; chování je ověřené ve zdroji React Native 0.88.
+ */
+const openNativeSocket = (url: string, headers: { Authorization: string }) =>
+  new (WebSocket as unknown as new (url: string, protocols: undefined, options: { headers: object }) => SocketLike)(url, undefined, { headers });
 
 export function createServices(): Services {
   const newUuid = () => uuidv7(Date.now(), Crypto.getRandomBytes(10));
@@ -42,5 +53,10 @@ export function createServices(): Services {
     registrationTexts: apiRegistrationTexts(api),
     newUuid,
     sha256Hex: (value) => Crypto.digestStringAsync(Crypto.CryptoDigestAlgorithm.SHA256, value),
+    openConversationSocket: conversationSocket({
+      url: gatewayUrl,
+      token: () => session?.token() ?? null,
+      open: openNativeSocket,
+    }),
   };
 }

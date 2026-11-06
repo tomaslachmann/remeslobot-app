@@ -1,5 +1,5 @@
 import type { ApiClient, components } from '@remeslobot/contracts';
-import { networkFailure, rejectionOf } from '../../api/rejection';
+import { answer } from '../../api/answer';
 
 export type Room = components['schemas']['RoomResource'];
 export type RoomJob = components['schemas']['RoomJobResource'];
@@ -31,15 +31,3 @@ export function apiRoomSource(api: ApiClient, companyId: string, roomId: string)
   };
 }
 
-/** Data odpovědi, nebo vyhozené odmítnutí; výpadek sítě uprostřed požadavku je `networkFailure`. */
-async function answer<Data>(request: Promise<{ data?: Data; error?: unknown }>): Promise<Data> {
-  let response: { data?: Data; error?: unknown };
-  try {
-    response = await request;
-  } catch {
-    throw networkFailure;
-  }
-  if (response.data === undefined) throw rejectionOf(response.error);
-
-  return response.data;
-}

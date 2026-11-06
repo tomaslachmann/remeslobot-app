@@ -21,29 +21,19 @@ export function useReportSeen(seen: (seq: number) => Promise<unknown>) {
   const report = useRef(seen);
   const timer = useRef<ReturnType<typeof setTimeout> | null>(null);
   const reported = useRef(0);
+  const newestVisible = useRef(0);
 
   useEffect(() => {
     report.current = seen;
   }, [seen]);
 
-  // Kdo aplikaci opustil, nic dalšího neviděl, ani když na iOS časovač běží v pozadí dál.
-  useEffect(() => {
-    const cancel = () => {
-      if (timer.current !== null) clearTimeout(timer.current);
-    };
-    const subscription = AppState.addEventListener('change', (status) => {
-      if (status !== 'active') cancel();
-    });
-
-    return () => {
-      cancel();
-      subscription.remove();
-    };
+  const cancel = useCallback(() => {
+    if (timer.current !== null) clearTimeout(timer.current);
   }, []);
 
-  return useCallback(({ viewableItems }: { viewableItems: readonly { item: Row }[] }) => {
-    if (timer.current !== null) clearTimeout(timer.current);
-    const newest = Math.max(0, ...viewableItems.map(({ item }) => item.seq ?? 0));
+  const schedule = useCallback(() => {
+    cancel();
+    const newest = newestVisible.current;
     if (newest <= reported.current) return;
     timer.current = setTimeout(() => {
       report.current(newest).then(
@@ -53,5 +43,27 @@ export function useReportSeen(seen: (seq: number) => Promise<unknown>) {
         () => undefined,
       );
     }, SEEN_AFTER_MS);
-  }, []);
+  }, [cancel]);
+
+  // Kdo aplikaci opustil, nic dalšího neviděl, ani když na iOS časovač běží v pozadí dál. Po návratu
+  // se počítá znovu: seznam se ozve jen při změně řádků, a ty se bez posunu nezmění.
+  useEffect(() => {
+    const subscription = AppState.addEventListener('change', (status) => {
+      if (status === 'active') schedule();
+      else cancel();
+    });
+
+    return () => {
+      cancel();
+      subscription.remove();
+    };
+  }, [cancel, schedule]);
+
+  return useCallback(
+    ({ viewableItems }: { viewableItems: readonly { item: Row }[] }) => {
+      newestVisible.current = Math.max(0, ...viewableItems.map(({ item }) => item.seq ?? 0));
+      schedule();
+    },
+    [schedule],
+  );
 }

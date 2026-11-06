@@ -161,3 +161,14 @@ it('když se text změní jinak než doplněním, nová slova přijdou znovu v t
   await pass(step + tail);
   expect(onDone).toHaveBeenCalledTimes(2);
 });
+
+it('věta, která se objevila celá a pak se na ni čeká, je dořečená hned', async () => {
+  const onDone = vi.fn();
+  await open(<AssistantSentence assistantName="Bára" text="Hotová věta." />);
+
+  await rerenderNative(say('Hotová věta.', false, onDone));
+  expect(onDone).not.toHaveBeenCalled();
+
+  await rerenderNative(say('Hotová věta.', true, onDone));
+  expect(onDone).toHaveBeenCalledTimes(1);
+});

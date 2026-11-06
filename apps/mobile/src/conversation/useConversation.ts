@@ -5,8 +5,11 @@ import { isRejection, SERVER_FAILURE_MESSAGE } from '../api/rejection';
 import { useServices } from '../services/ServicesContext';
 import { useCatchUp } from './catchUp/useCatchUp';
 import { apiConversationSource } from './conversationSource';
-import { answered, handleStreamMessage, type Draft } from './stream/streamHandlers';
+import { answered, closeDraft, handleStreamMessage, type Draft } from './stream/streamHandlers';
 import { useForegroundRound } from './stream/useForegroundRound';
+
+/** Jak dlouho smí rozepsaná odpověď mlčet, než ji Bára dořekne: spadlý worker `done` nepošle. */
+export const DRAFT_SILENCE_MS = 30_000;
 
 const failureMessage = (error: unknown) => (isRejection(error) ? error.message : SERVER_FAILURE_MESSAGE);
 
@@ -19,11 +22,11 @@ export function useConversation(userId: string, companyId: string) {
   const client = useQueryClient();
   const source = useMemo(() => apiConversationSource(api, companyId, newUuid), [api, companyId, newUuid]);
   const key = useMemo(() => ['conversation', userId, companyId], [userId, companyId]);
-  const { today, catchUp, afterFetch, sent, confirmDay } = useCatchUp(client, key, source);
+  const { today, catchUp, afterFetch, sent } = useCatchUp(client, key, source);
   const days = useInfiniteQuery({
     queryKey: key,
     initialPageParam: null as string | null,
-    queryFn: async ({ pageParam }) => confirmDay(await source.day(pageParam)),
+    queryFn: ({ pageParam }) => source.day(pageParam),
     getNextPageParam: (page) => page.previous_day?.date ?? null,
   });
   const [draft, setDraft] = useState<Draft | null>(null);
@@ -55,9 +58,17 @@ export function useConversation(userId: string, companyId: string) {
           setDraft(null);
           catchUp();
         },
+        onClose: () => setDraft(closeDraft),
       }),
     [catchUp, companyId, onMessage, openConversationSocket, round],
   );
+
+  useEffect(() => {
+    if (draft === null || draft.closed) return undefined;
+    const timer = setTimeout(() => setDraft(closeDraft), DRAFT_SILENCE_MS);
+
+    return () => clearTimeout(timer);
+  }, [draft]);
 
   /** Pošle zprávu; zprávy jdou po jedné v pořadí. Opakování po neúspěchu nese stejné ID, server nezaloží druhou. */
   const send = useCallback(

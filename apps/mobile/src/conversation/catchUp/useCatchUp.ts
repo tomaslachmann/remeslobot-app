@@ -1,5 +1,6 @@
-import type { InfiniteData, QueryClient, QueryKey } from '@tanstack/react-query';
+import { CancelledError, type InfiniteData, type QueryClient, type QueryKey } from '@tanstack/react-query';
 import { useCallback, useEffect, useRef } from 'react';
+import { isTemporaryFailure } from '../../api/rejection';
 import { ENTRIES_PAGE, type ConversationDay, type ConversationEntry, type ConversationSource } from '../conversationSource';
 import { FIRST_RETRY_MS, LONGEST_RETRY_MS } from '../stream/conversationSocket';
 
@@ -15,14 +16,16 @@ function withEntries(day: ConversationDay, added: readonly ConversationEntry[]):
 /**
  * Dočítání rozhovoru po kurzoru `seq` do cache dnů. Kurzor je poslední záznam, který přišel čtením:
  * vlastní zpráva z odpovědi na PUT má vyšší `seq` než odpověď Báry, která se ještě nedočetla,
- * a kurzor přes ni posouvat nesmí. Načítání dne přepíše cache svým snímkem, proto se během něj
- * nedočítá a po něm se dočte, co mezitím přibylo. Neúspěch se opakuje s rostoucím čekáním.
+ * a kurzor přes ni posouvat nesmí. Zpráva z kurzoru vypadne, až ji dočtení vrátí. Načítání dne přepíše
+ * cache svým snímkem, proto se během něj nedočítá a po něm se dočte, co mezitím přibylo. Výpadek se
+ * opakuje s rostoucím čekáním, odmítnutí serveru až s další událostí.
  */
 export function useCatchUp(client: QueryClient, key: QueryKey, source: Pick<ConversationSource, 'entriesAfter'>) {
   const sentOnly = useRef(new Set<number>());
   const phase = useRef<'idle' | 'running' | 'again'>('idle');
   const stale = useRef(false);
   const reloadEmptyDay = useRef(false);
+  const unmounted = useRef(false);
   const retry = useRef<{ timer: ReturnType<typeof setTimeout> | null; wait: number }>({ timer: null, wait: FIRST_RETRY_MS });
 
   const today = useCallback(() => client.getQueryData<Days>(key)?.pages[0]?.entries ?? [], [client, key]);
@@ -56,8 +59,11 @@ export function useCatchUp(client: QueryClient, key: QueryKey, source: Pick<Conv
         const cursor = today().findLast((entry) => !sentOnly.current.has(entry.seq))?.seq;
         // Prázdný den kurzor nemá: `after_seq=0` by vrátilo celou historii, načte se znovu.
         if (cursor === undefined) {
-          if (reloadEmptyDay.current) await client.invalidateQueries({ queryKey: key });
-          reloadEmptyDay.current = false;
+          if (reloadEmptyDay.current) {
+            // Příznak se nuluje před čekáním: událost během načítání ho znovu nastaví a kolo se zopakuje.
+            reloadEmptyDay.current = false;
+            await client.invalidateQueries({ queryKey: key }, { throwOnError: true });
+          }
           continue;
         }
         reloadEmptyDay.current = false;
@@ -67,20 +73,25 @@ export function useCatchUp(client: QueryClient, key: QueryKey, source: Pick<Conv
         if (added.length === ENTRIES_PAGE) phase.current = 'again';
       } while ((phase.current as string) === 'again');
       retry.current.wait = FIRST_RETRY_MS;
-    } catch {
-      retry.current.timer = setTimeout(() => void run(), retry.current.wait);
-      retry.current.wait = Math.min(retry.current.wait * 2, LONGEST_RETRY_MS);
+    } catch (error) {
+      reloadEmptyDay.current = true;
+      if (!unmounted.current && (isTemporaryFailure(error) || error instanceof CancelledError)) {
+        retry.current.timer = setTimeout(() => void run(), retry.current.wait);
+        retry.current.wait = Math.min(retry.current.wait * 2, LONGEST_RETRY_MS);
+      }
     } finally {
       phase.current = 'idle';
     }
   }, [absorb, client, fetching, key, source, today]);
 
-  useEffect(
-    () => () => {
+  useEffect(() => {
+    unmounted.current = false;
+
+    return () => {
+      unmounted.current = true;
       if (retry.current.timer !== null) clearTimeout(retry.current.timer);
-    },
-    [],
-  );
+    };
+  }, []);
 
   return {
     today,
@@ -93,6 +104,8 @@ export function useCatchUp(client: QueryClient, key: QueryKey, source: Pick<Conv
     afterFetch: useCallback(() => {
       if (!stale.current) return;
       stale.current = false;
+      // Snímek mohl zapsané přepsat i na prázdný den, kde kurzor není.
+      reloadEmptyDay.current = true;
       void run();
     }, [run]),
     /** Vlastní zpráva z odpovědi na PUT: je vidět hned, kurzor neposouvá. */
@@ -104,11 +117,5 @@ export function useCatchUp(client: QueryClient, key: QueryKey, source: Pick<Conv
       },
       [absorb, client, key],
     ),
-    /** Snímek dne ze serveru: co v něm je, přišlo čtením. */
-    confirmDay: useCallback((day: ConversationDay) => {
-      day.entries.forEach((entry) => sentOnly.current.delete(entry.seq));
-
-      return day;
-    }, []),
   };
 }

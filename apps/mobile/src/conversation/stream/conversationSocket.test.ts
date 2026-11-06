@@ -18,7 +18,7 @@ const fakeSocket = (): SocketLike & { closes: number } => {
 const harness = (token: string | null = 'secret') => {
   const sockets: ReturnType<typeof fakeSocket>[] = [];
   const opened: { url: string; headers: { Authorization: string } }[] = [];
-  const listener = { onMessage: vi.fn(), onOpen: vi.fn() };
+  const listener = { onMessage: vi.fn(), onOpen: vi.fn(), onClose: vi.fn() };
   const open = conversationSocket({
     url: 'ws://gateway',
     token: () => token,
@@ -115,4 +115,18 @@ it('když gateway spojení odmítne, dokola se nepřipojuje', () => {
   vi.advanceTimersByTime(LONGEST_RETRY_MS);
 
   expect(opened).toHaveLength(1);
+});
+
+it('pád i odmítnutí spojení ohlásí, vlastní zavření ne', () => {
+  const { sockets, listener, close } = harness();
+
+  sockets[0]?.onclose?.();
+  expect(listener.onClose).toHaveBeenCalledTimes(1);
+  vi.advanceTimersByTime(FIRST_RETRY_MS);
+  sockets[1]?.onclose?.({ code: 1008 });
+  expect(listener.onClose).toHaveBeenCalledTimes(2);
+
+  close();
+  sockets[1]?.onclose?.();
+  expect(listener.onClose).toHaveBeenCalledTimes(2);
 });

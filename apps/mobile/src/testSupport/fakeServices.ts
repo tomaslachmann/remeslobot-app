@@ -20,6 +20,7 @@ export function fakeServices(handler: Parameters<typeof fakeServer>[0]) {
     listener: null as ConversationListener | null,
     emit: (message: ConversationStreamMessage) => socket.listener?.onMessage(message),
     opened: () => socket.listener?.onOpen(),
+    dropped: () => socket.listener?.onClose(),
   };
   const services: Services = {
     ...deps,

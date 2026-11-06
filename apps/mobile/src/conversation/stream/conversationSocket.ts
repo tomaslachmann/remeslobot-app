@@ -19,6 +19,8 @@ export type ConversationListener = {
   onMessage: (message: ConversationStreamMessage) => void;
   /** Spojení je otevřené: co přišlo mimo něj, je potřeba dočíst. */
   onOpen: () => void;
+  /** Spojení spadlo nebo bylo odmítnuto: rozepsaný text už nedorazí. */
+  onClose: () => void;
 };
 
 /** Otevře stream rozhovoru firmy; vrátí funkci, která ho zavře. */
@@ -56,8 +58,10 @@ export function conversationSocket({ url, token, open }: Connection): OpenConver
         if (message !== null) listener.onMessage(message);
       };
       opened.onclose = (event) => {
+        if (closed) return;
+        listener.onClose();
         // Gateway spojení odmítla, opakování nepomůže. Další pokus až s návratem do aplikace.
-        if (closed || event?.code === REFUSED_CODE) return;
+        if (event?.code === REFUSED_CODE) return;
         timer = setTimeout(connect, wait);
         wait = Math.min(wait * 2, LONGEST_RETRY_MS);
       };

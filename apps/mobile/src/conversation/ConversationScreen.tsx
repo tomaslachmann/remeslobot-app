@@ -9,6 +9,7 @@ import { ConversationHeader } from '../ui/headers/conversation/ConversationHeade
 import { Aura } from '../ui/identity/aura/Aura';
 import { InfoStrip } from '../ui/status/strip/InfoStrip';
 import { colors, minimumTouchTarget, spacing, textColorStyle, typography } from '../ui/theme';
+import { useComposer } from './composer/useComposer';
 import { conversationTexts } from './conversationTexts';
 import { conversationRows, rowViews, type ConversationRow } from './rows/conversationRows';
 import { seenViewability, useReportSeen } from './seen/useReportSeen';
@@ -25,7 +26,7 @@ type Props = { userId: string; companyId: string };
  */
 export function ConversationScreen({ userId, companyId }: Props) {
   const { pages, draft, settledSeq, loading, error, clearSendError, send, seen, retry, loadOlder } = useConversation(userId, companyId);
-  const [text, setText] = useState('');
+  const { text, onChangeText, submit } = useComposer(send, clearSendError);
   // Funkce v useState se zavolá jen jednou: aura se nepřepočítává při každém písmenu.
   const [now] = useState(() => new Date());
   const startAtNewest = useStartAtNewest<ConversationRow>(noop);
@@ -36,16 +37,12 @@ export function ConversationScreen({ userId, companyId }: Props) {
   const onSpoken = useCallback((key: string, spoken: string) => setSaid((current) => new Map(current).set(key, spoken.trim())), []);
   const rows = useMemo(() => (pages ? conversationRows(pages, draft, settledSeq) : []), [pages, draft, settledSeq]);
   const speaking = (row: ConversationRow) => row.arriving && said.get(row.key) !== row.text.trim();
-  // VoiceOver nový text sám neohlásí; čtečka dostane celou hotovou větu.
-  useAnnouncement(rows.findLast((row) => row.arriving && row.complete)?.text);
-
-  async function submit() {
-    const message = text.trim();
-    if (message === '') return;
-    setText('');
-    // Neodeslaný text se vrátí do pole, další odeslání ho pošle se stejným ID. Co mezitím přibylo, zůstává.
-    if (!(await send(message))) setText((current) => (current === '' ? message : `${message} ${current}`));
-  }
+  // VoiceOver nový text sám neohlásí; čtečka dostane celou hotovou větu, každou jednou. Rozepsaný
+  // text ji na chvíli skryje, po jeho zahození se tatáž věta nesmí přečíst znovu.
+  const finished = rows.findLast((row) => row.arriving && row.complete)?.text.trim();
+  const [announced, setAnnounced] = useState(finished);
+  if (finished !== undefined && finished !== announced) setAnnounced(finished);
+  useAnnouncement(announced);
 
   const previous = pages?.at(-1)?.previous_day;
 
@@ -97,10 +94,7 @@ export function ConversationScreen({ userId, companyId }: Props) {
               kind="conversation"
               voice="idle"
               text={text}
-              onChangeText={(value) => {
-                setText(value);
-                if (value === '') clearSendError();
-              }}
+              onChangeText={onChangeText}
               onSend={() => void submit()}
               onMicrophonePress={noop}
               onCancelRecording={noop}

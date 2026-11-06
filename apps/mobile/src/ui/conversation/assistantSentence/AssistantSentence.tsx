@@ -1,4 +1,4 @@
-import { useState } from 'react';
+import { useEffect, useState } from 'react';
 import { StyleSheet, Text, View } from 'react-native';
 import { colors, typography } from '../../theme';
 import { SpokenWords } from './spoken/SpokenWords';
@@ -9,7 +9,8 @@ type Props = {
   text: string;
   /**
    * Věta, kterou Bára právě říká: objevuje se po slovech. `complete: false` znamená, že další text
-   * teprve chodí ze streamu. Rozhoduje se při objevení, ať se doběhnutá věta nepřeskládá.
+   * teprve chodí ze streamu. Rozhoduje se při objevení, ať se doběhnutá věta nepřeskládá. Věta, která
+   * se objevila celá, je dořečená hned.
    */
   spoken?: { complete: boolean; onDone?: () => void } | undefined;
 };
@@ -21,6 +22,11 @@ type Props = {
 export function AssistantSentence({ assistantName, text, spoken }: Props) {
   const [live] = useState(spoken !== undefined);
   const label = `${assistantName}: ${text}`;
+  const onDone = spoken?.complete ? spoken.onDone : undefined;
+
+  useEffect(() => {
+    if (!live) onDone?.();
+  }, [live, onDone]);
 
   return live ? (
     <View accessible accessibilityLabel={label}>

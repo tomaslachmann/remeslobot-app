@@ -10,6 +10,9 @@ export type Draft = { readonly turnId: string; readonly text: string; readonly a
 export const answered = (draft: Draft, entries: readonly ConversationEntry[]) =>
   entries.some((entry) => entry.author === 'assistant' && entry.turn_id === draft.turnId && entry.text !== null && entry.seq > draft.afterSeq);
 
+/** Text už nepřibude: Bára dořekne, co má, a mlčí. */
+export const closeDraft = (draft: Draft | null): Draft | null => (draft === null ? null : { ...draft, closed: true });
+
 type Handlers<Union extends { type: string }, Context> = {
   [Type in Union['type']]: (message: Extract<Union, { type: Type }>, context: Context) => void;
 };

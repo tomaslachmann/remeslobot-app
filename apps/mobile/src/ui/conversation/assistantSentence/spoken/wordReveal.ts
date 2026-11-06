@@ -56,6 +56,8 @@ export function useWordReveal(words: readonly string[], complete: boolean, reduc
   const last = words.at(-1);
   const finished = reduceMotion !== null && complete && visible >= words.length;
   const settle = reduceMotion || last === undefined ? 0 : gapAfter(last) + pace.tail;
+  // Věta doběhla, když ji nikdo nečekal, a později se na ni čeká zas: ohlásí se i tehdy.
+  const awaited = onDone !== undefined;
 
   useEffect(() => {
     done.current = onDone;
@@ -69,11 +71,11 @@ export function useWordReveal(words: readonly string[], complete: boolean, reduc
   }, [delay, shown]);
 
   useEffect(() => {
-    if (!finished) return undefined;
+    if (!finished || !awaited) return undefined;
     const timer = setTimeout(() => done.current?.(), settle);
 
     return () => clearTimeout(timer);
-  }, [finished, said, settle]);
+  }, [awaited, finished, said, settle]);
 
   return visible;
 }

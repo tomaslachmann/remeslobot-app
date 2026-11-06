@@ -9,21 +9,24 @@ use Illuminate\Console\Command;
 use Illuminate\Support\Str;
 
 /**
- * Vývojový příkaz simulátoru zákazníka (#545): mimo doménu, jen místně. Pojistka je táž jako
- * u místní ukázky ({@see DemoGuard}): `APP_ENV=local` a falešné SMS, aby odpověď Báry na
- * simulovanou zprávu nikam neodešla. Odmítnutí se hlásí jako u `demo:seed`.
+ * Vývojový příkaz simulátoru zákazníka (#545): mimo doménu, jen místně. Pustí ho táž pojistka
+ * jako místní ukázku ({@see DemoGuard::allows()}): `APP_ENV=local` a falešné SMS, aby odpověď
+ * Báry na simulovanou zprávu nikam neodešla. Odmítnutí se hlásí jako u `demo:seed`.
+ *
+ * TODO(#244): pojistka hlídá jen ovladač SMS. Až bude registrované odeslání e-mailu, musí hlídat
+ * i ten, jinak odpověď na `--channel=email` odejde na skutečnou adresu z `--from`.
  */
 abstract class DevCommand extends Command
 {
     /** Vypíše, proč příkaz nesmí běžet; `true`, když nesmí. Ptá se dřív, než se cokoli přečte nebo zapíše. */
     protected function refused(): bool
     {
-        $refusal = DemoGuard::refusal($this->getName() ?? 'dev');
-        if ($refusal !== null) {
-            $this->error($refusal);
+        if (DemoGuard::allows()) {
+            return false;
         }
+        $this->error("{$this->getName()} je dostupné jen v APP_ENV=local se SMS_DRIVER=fake.");
 
-        return $refusal !== null;
+        return true;
     }
 
     /** ID firmy z `--company`, nebo `null` s vypsanou chybou, když taková firma není. */
@@ -43,5 +46,23 @@ abstract class DevCommand extends Command
         }
 
         return $id;
+    }
+
+    /**
+     * Celé kladné číslo z volby `$name`; bez hodnoty `$default`. Neplatná hodnota (`abc`, `0`)
+     * vypíše chybu a vrátí `false`.
+     */
+    protected function positiveOption(string $name, ?int $default): int|false|null
+    {
+        $value = $this->option($name);
+        if ($value === null) {
+            return $default;
+        }
+        $number = filter_var($value, FILTER_VALIDATE_INT, ['options' => ['min_range' => 1]]);
+        if ($number === false) {
+            $this->error("--{$name} musí být celé kladné číslo.");
+        }
+
+        return $number;
     }
 }

@@ -2,6 +2,7 @@
 
 namespace App\Console\Commands\Dev;
 
+use App\Domain\Rooms\Channels\Channels;
 use App\Domain\Rooms\Inbox;
 use App\Domain\Rooms\IncomingMessage;
 use Illuminate\Support\Str;
@@ -20,6 +21,12 @@ final class CustomerMessageCommand extends DevCommand
     /** Falešný poskytovatel příchozích zpráv simulátoru; s ID zprávy ji určuje jednoznačně. */
     public const string PROVIDER = 'dev';
 
+    /**
+     * Kanály, které simulátor umí (#545): na zprávu z nich Bára odpoví psaně. Hovor tah psaně
+     * nespouští a sdílení vkládá řemeslník, ty simulátor odmítne.
+     */
+    public const array CHANNELS = ['storefront', 'sms', 'email'];
+
     protected $signature = 'dev:customer-message
         {text : Text zprávy zákazníka}
         {--company= : ID firmy, které zákazník píše}
@@ -28,7 +35,7 @@ final class CustomerMessageCommand extends DevCommand
 
     protected $description = 'Jen místně: pošle zprávu zákazníka přes Inbox jako ze skutečného kanálu s falešným poskytovatelem.';
 
-    public function handle(Inbox $inbox): int
+    public function handle(Inbox $inbox, Channels $channels): int
     {
         if ($this->refused() || ($companyId = $this->companyId()) === null) {
             return self::FAILURE;
@@ -39,8 +46,8 @@ final class CustomerMessageCommand extends DevCommand
 
             return self::FAILURE;
         }
-        if (! is_string($channel)) {
-            $this->error('Zadej --channel s kanálem zprávy.');
+        if (! in_array($channel, self::CHANNELS, true)) {
+            $this->error('--channel musí být '.implode(', ', self::CHANNELS).'.');
 
             return self::FAILURE;
         }
@@ -51,7 +58,10 @@ final class CustomerMessageCommand extends DevCommand
             providerMessageId: (string) Str::uuid7(),
             body: $text,
             senderAddress: $from,
-            conversationKey: 'dev-session:'.hash('sha256', $from),
+            // Klíč rozhovoru jen kanálu, který odesílatele identifikátorem neoznačuje (relace výlohy):
+            // neplatný odesílatel SMS nebo e-mailu má jako u webhooku každou zprávu ve vlastní místnosti.
+            // TODO(#23): až výloha rozhodne, kdo je člověk relace, simulátor ji napodobí stejně.
+            conversationKey: $channels->get($channel)->senderIdentifierType() === null ? 'dev-session:'.hash('sha256', $from) : null,
         ));
 
         if ($received->roomId === null) {

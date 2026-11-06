@@ -3,6 +3,7 @@
 namespace App\Console\Commands\Dev;
 
 use Illuminate\Support\Sleep;
+use Symfony\Component\Console\Formatter\OutputFormatter;
 
 /**
  * Druhá půlka simulátoru zákazníka (#545): vypíše odchozí zprávy zákazníkům tak, jak je zapisuje
@@ -30,8 +31,11 @@ final class CustomerMessagesCommand extends DevCommand
         if ($this->refused() || ($companyId = $this->companyId()) === null) {
             return self::FAILURE;
         }
-        $limit = $this->option('limit');
-        $this->show($feed->latest($companyId, is_numeric($limit) ? max(1, (int) $limit) : 10));
+        [$limit, $seconds] = [$this->positiveOption('limit', 10), $this->positiveOption('seconds', null)];
+        if ($limit === false || $limit === null || $seconds === false) {
+            return self::FAILURE;
+        }
+        $this->show($feed->latest($companyId, $limit));
 
         if (! $this->option('follow')) {
             if ($this->shown === []) {
@@ -41,8 +45,7 @@ final class CustomerMessagesCommand extends DevCommand
             return self::SUCCESS;
         }
 
-        $seconds = $this->option('seconds');
-        $until = is_numeric($seconds) ? now()->toImmutable()->addSeconds((int) $seconds) : null;
+        $until = $seconds === null ? null : now()->toImmutable()->addSeconds($seconds);
         $this->comment('Sleduju odchozí zprávy, Ctrl-C ukončí.');
         $since = now()->toImmutable()->subSeconds(OutboundFeed::OVERLAP_SECONDS);
 
@@ -65,7 +68,8 @@ final class CustomerMessagesCommand extends DevCommand
     {
         foreach ($entries as $entry) {
             if (($this->shown[$entry['id']] ?? null) !== $entry['status']) {
-                $this->line($entry['text']);
+                // Text zprávy je od zákazníka nebo z šablony: značky v něm nejsou styl výpisu.
+                $this->line(OutputFormatter::escape($entry['text']));
                 $this->shown[$entry['id']] = $entry['status'];
             }
         }

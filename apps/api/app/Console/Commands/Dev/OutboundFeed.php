@@ -6,6 +6,7 @@ use App\Domain\Company\Company;
 use App\Domain\People\Identifiers\IdentifierTypes;
 use App\Domain\People\Identifiers\PersonIdentifier;
 use App\Domain\People\Person;
+use App\Domain\Rooms\Channels\Channels;
 use App\Domain\Rooms\MessageDirection;
 use App\Domain\Rooms\Outbound\Dispatch\Addressee;
 use App\Domain\Rooms\RoomMessage;
@@ -31,7 +32,7 @@ final readonly class OutboundFeed
     /** Odkud obsah je: sloupec odkazu zprávy a jak ho ukázat (šablona, nebo schválená odpověď `reply_customer`). */
     private const array ORIGINS = ['template' => 'šablona', 'proposal_id' => 'reply_customer z návrhu'];
 
-    public function __construct(private IdentifierTypes $identifierTypes) {}
+    public function __construct(private IdentifierTypes $identifierTypes, private Channels $channels) {}
 
     /**
      * Posledních `$limit` odchozích zpráv od nejstarší.
@@ -96,7 +97,11 @@ final readonly class OutboundFeed
         );
     }
 
-    /** Komu zpráva patří: jméno a kontakty člověka, kterého by dostalo odeslání. */
+    /**
+     * Komu zpráva patří: jméno člověka, kterého by dostalo odeslání, a jeho kontakt druhu, kterým
+     * kanál zprávy označuje odesílatele (nejstarší, jako u odeslání SMS). Kanál bez druhu
+     * (výloha) kontakt nemá.
+     */
     private function recipient(RoomMessage $message): string
     {
         $personId = Addressee::recipient($message->company_id, $message->room_id, $message->reply_to_id)->personId;
@@ -104,11 +109,14 @@ final readonly class OutboundFeed
         if ($person === null) {
             return 'bez člověka';
         }
-        $contacts = $person->identifiers
-            ->map(fn (PersonIdentifier $identifier) => $this->identifierTypes->find($identifier->type)?->shown($identifier->value_normalized) ?? $identifier->value_normalized)
-            ->implode(', ');
+        $type = $this->channels->get($message->channel)->senderIdentifierType();
+        $contact = $person->identifiers
+            ->filter(fn (PersonIdentifier $identifier) => $identifier->type === $type)
+            ->sortBy([['created_at', 'asc'], ['id', 'asc']])
+            ->first();
+        $shown = $contact === null ? null : $this->identifierTypes->get($contact->type)->shown($contact->value_normalized);
 
-        return ($person->display_name ?? 'bez jména').($contacts === '' ? '' : " <{$contacts}>");
+        return ($person->display_name ?? 'bez jména').($shown === null ? '' : " <{$shown}>");
     }
 
     private function origin(RoomMessage $message): string

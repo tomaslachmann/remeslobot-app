@@ -7,10 +7,14 @@ use App\Domain\Assistant\Replies\HandoffTemplate;
 use App\Domain\Assistant\RunAssistantTurn;
 use App\Domain\Company\Company;
 use App\Domain\Events\EventConsumers;
+use App\Domain\People\Actions\CreatePerson;
 use App\Domain\People\Identifiers\PersonIdentifier;
+use App\Domain\People\Roles\PersonRole;
 use App\Domain\Rooms\InitiatedBy;
 use App\Domain\Rooms\MessageDirection;
+use App\Domain\Rooms\Outbound\Actions\QueueMessage;
 use App\Domain\Rooms\Outbound\ApprovedReply;
+use App\Domain\Rooms\Outbound\Dispatch\Dispatcher;
 use App\Domain\Rooms\Outbound\OutboundStatus;
 use App\Domain\Rooms\RoomMessage;
 use App\Support\Tenancy\CompanyContext;
@@ -147,52 +151,74 @@ it('výloha odesílatele neoznačuje: zprávy z jednoho --from drží jedna rela
         ->and([$first->author_person_id, $other->author_person_id])->toBe([null, null]);
 });
 
-it('neznámý kanál odmítne Inbox a nic se nezapíše', function () {
+it('kanál, na který Bára psaně neodpoví, simulátor odmítne a nic se nezapíše', function (string $channel) {
     $before = simulatorWrites();
 
-    [$code, $output] = simulate($this->company, '+420731000222', 'fax');
-    expect($code)->toBe(1)->and($output)->toContain('Inbox zprávu nepřijal: Neznámý kanál fax.')
+    [$code, $output] = simulate($this->company, '+420731000222', $channel);
+    expect([$code, trim($output)])->toBe([1, '--channel musí být storefront, sms, email.'])
         ->and(simulatorWrites())->toBe($before);
+})->with(['phone', 'share', 'fax']);
+
+it('neplatný odesílatel SMS má jako u webhooku každou zprávu v místnosti bez člověka zvlášť', function () {
+    simulate($this->company, 'abc');
+    simulate($this->company, 'abc');
+
+    [$first, $second] = simulatedInbound($this->company);
+    expect([$first->author_person_id, $second->author_person_id])->toBe([null, null])
+        ->and($second->room_id)->not->toBe($first->room_id);
 });
 
-it('--follow ukáže odpověď Báry včetně původu a nic neodešle', function () {
+it('--follow ukáže odpověď Báry včetně původu a pak každou změnu jejího stavu jednou', function () {
     Queue::fake();
     FakeModel::swap([Reply::withText('Předám to.')]);
     simulate($this->company, '+420731000222');
     [$input] = simulatedInbound($this->company);
     Sleep::fake(syncWithCarbon: true);
-    // Tah doběhne, až sledování čeká na první dotaz: odpověď přibude za běhu příkazu.
-    $turns = 0;
-    Sleep::whenFakingSleep(function () use (&$turns) {
-        if ($turns++ === 0) {
+    // Za běhu sledování: v první pauze doběhne tah, ve druhé po okně na vrácení odpověď odešle dispečer.
+    $sleeps = 0;
+    Sleep::whenFakingSleep(function () use (&$sleeps, $input) {
+        if ($sleeps === 0) {
             runTriggeredTurns();
         }
+        if ($sleeps === 1) {
+            $this->travel(QueueMessage::UNDO_SECONDS + 1)->seconds();
+            app(Dispatcher::class)->dispatchQueued($this->company->id, Outbound::outgoing($this->company, $input->room_id)[0]->id);
+        }
+        $sleeps++;
     });
 
     $output = outboundFeed($this->company, ['--follow' => true, '--seconds' => 3]);
 
     [$reply] = Outbound::outgoing($this->company, $input->room_id);
-    expect($output)->toContain('sms → bez jména <+420 731 000 222>  [queued · reply · šablona handoff]')
+    expect($reply->status)->toBe(OutboundStatus::Sent)
+        ->and(substr_count($output, 'sms → bez jména <+420 731 000 222>  [queued · reply · šablona handoff]'))->toBe(1)
+        ->and(substr_count($output, 'sms → bez jména <+420 731 000 222>  [sent · reply · šablona handoff]'))->toBe(1)
+        ->and(strpos($output, '[queued'))->toBeLessThan(strpos($output, '[sent'))
         ->and($output)->toContain(str_replace("\n", "\n    ", $reply->body))
-        ->and(substr_count($output, 'šablona handoff'))->toBe(1)
-        ->and($reply->status)->toBe(OutboundStatus::Queued)
-        ->and(Outbound::sms())->toBe([]);
+        ->and(Outbound::sms())->toHaveCount(1);
 });
 
-it('vypíše šablonu i schválenou odpověď reply_customer s příjemcem podle pravidla odeslání', function () {
-    $customer = Outbound::customer($this->company, 'sms', '+420731000111');
+it('vypíše šablonu i schválenou odpověď reply_customer s kontaktem kanálu odeslání a nic neodešle', function () {
+    // Člověk s telefonem i e-mailem: u SMS se ukáže jen číslo.
+    People::run($this->company, new CreatePerson('Jan Novák', roles: [PersonRole::Customer], identifiers: [
+        ['type' => 'phone', 'value' => '+420731000111'], ['type' => 'email', 'value' => 'jan@example.cz'],
+    ]));
+    $sms = Rooms::sms($this->company, '+420731000111');
+    $customer = ['room' => (string) $sms->roomId, 'input' => (string) $sms->messageId];
     Outbound::queued($this->company, Outbound::send($this->company, $customer['room'], new HandoffTemplate, InitiatedBy::Reply, $customer['input']));
     $proposal = Proposals::approval($this->company, $customer['room'], ['type' => 'customer_reply', 'input' => [
-        'initiated_by' => 'reply', 'reply' => ['text' => 'Přijdu ve čtvrtek v 9.'], 'reply_to_input_id' => $customer['input'],
+        'initiated_by' => 'reply', 'reply' => ['text' => 'Přijdu ve čtvrtek v 9. <info>zelená</info>'], 'reply_to_input_id' => $customer['input'],
     ]]);
-    $reply = new ApprovedReply($proposal, ['text' => 'Přijdu ve čtvrtek v 9.'], Proposals::tradesman($this->company));
+    $reply = new ApprovedReply($proposal, ['text' => 'Přijdu ve čtvrtek v 9. <info>zelená</info>'], Proposals::tradesman($this->company));
     Outbound::queued($this->company, Outbound::send($this->company, $customer['room'], $reply, InitiatedBy::Reply, $customer['input']));
 
     $output = outboundFeed($this->company);
 
     expect($output)->toContain('sms → Jan Novák <+420 731 000 111>  [queued · reply · šablona handoff]')
-        ->and($output)->toContain("sms → Jan Novák <+420 731 000 111>  [queued · reply · reply_customer z návrhu {$proposal}]\n    Přijdu ve čtvrtek v 9.")
-        ->and(strpos($output, 'šablona handoff'))->toBeLessThan(strpos($output, 'reply_customer'));
+        ->and($output)->toContain("sms → Jan Novák <+420 731 000 111>  [queued · reply · reply_customer z návrhu {$proposal}]\n    Přijdu ve čtvrtek v 9. <info>zelená</info>")
+        ->and($output)->not->toContain('jan@example.cz')
+        ->and(strpos($output, 'šablona handoff'))->toBeLessThan(strpos($output, 'reply_customer'))
+        ->and(Outbound::sms())->toBe([]);
 });
 
 it('ukáže jen zprávy firmy z --company', function () {
@@ -222,6 +248,11 @@ it('mimo místní vývoj s falešnými SMS oba příkazy odmítnou běžet a nic
         ->and(trim(Artisan::output()))->toBe(sprintf($message, $command))
         ->and(simulatorWrites())->toBe($before);
 })->with(['dev:customer-message', 'dev:customer-messages'])->with([
-    ['environment', '%s je dostupné jen v APP_ENV=local.'],
-    ['sms', 'Pro %s nastav SMS_DRIVER=fake.'],
+    ['environment', '%s je dostupné jen v APP_ENV=local se SMS_DRIVER=fake.'],
+    ['sms', '%s je dostupné jen v APP_ENV=local se SMS_DRIVER=fake.'],
 ]);
+
+it('neplatné --limit a --seconds odmítne chybou', function (string $option, string $value) {
+    expect(Artisan::call('dev:customer-messages', ['--company' => $this->company->id, '--follow' => true, $option => $value]))->toBe(1)
+        ->and(trim(Artisan::output()))->toBe("{$option} musí být celé kladné číslo.");
+})->with([['--limit', 'abc'], ['--limit', '0'], ['--seconds', 'abc'], ['--seconds', '0'], ['--seconds', '-5']]);

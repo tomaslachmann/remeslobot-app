@@ -254,7 +254,16 @@ it('řídicí a neviditelné znaky z údaje zmizí a údaj jen z nich řádek ne
     'ESC' => ["\u{1B}", 'podlahy'],
     'U+200B' => ["\u{200B}", 'podlahy'],
     'tagový znak U+E0041' => ["\u{E0041}", 'podlahy'],
+    'selektor varianty U+FE0F' => ["\u{FE0F}", 'podlahy'],
+    'selektor varianty U+E01EF' => ["\u{E01EF}", 'podlahy'],
+    'nepřiřazený znak U+E0080' => ["\u{E0080}", 'podlahy'],
+    'soukromý znak U+E000' => ["\u{E000}", 'podlahy'],
 ]);
+
+it('rozložená diakritika zůstane a po odstranění neviditelného znaku nezbude dvojitá mezera', function () {
+    expect(TradesmanProfile::clean("Pe\u{0301}tr"))->toBe("Pe\u{0301}tr")
+        ->and(TradesmanProfile::clean("pod \u{200B} lahy"))->toBe('pod lahy');
+});
 
 it('jiná firma údaje ani jméno nevidí', function () {
     [$a, $b] = Companies::two();
@@ -266,7 +275,8 @@ it('jiná firma údaje ani jméno nevidí', function () {
 
     expect(profilePrefix($prompt).$prompt->system)->not->toContain('Josef Novák')->not->toContain('podlahy')->not->toContain('Region:')
         ->and(profileSubject($prompt, 'room')['company_owner_name'])->toBe('Eva Jiná')
-        ->and(CompanyContext::run($b->id, fn () => TradesmanProfile::accountName($owner->id)))->toBeNull();
+        ->and(CompanyContext::run($b->id, fn () => TradesmanProfile::accountName($owner->id)))->toBeNull()
+        ->and(CompanyContext::run($b->id, fn () => TradesmanProfile::ownerName($a->id)))->toBeNull();
 });
 
 it('vlastník: člen ani čekající pozvánka ho nenahradí, ze dvou vlastníků jde nejstarší členství', function () {

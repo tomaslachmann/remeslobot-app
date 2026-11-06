@@ -58,10 +58,13 @@ final readonly class TradesmanProfile
         return $owner === null ? null : self::accountName($owner->user_id);
     }
 
-    /** Údaj na jeden řádek bez okrajových mezer, řídicích a neviditelných znaků; prázdný je `null`. */
+    /**
+     * Údaj na jeden řádek bez okrajových mezer, řídicích a neviditelných znaků; prázdný je `null`.
+     * Celé `\p{Mn}` ne: rozložená diakritika („Pe\u{0301}tr“) musí zůstat, proto jen selektory variant.
+     */
     public static function clean(?string $value): ?string
     {
-        $clean = Str::squish((string) preg_replace('/[\p{Cc}\p{Cf}]/u', '', Str::squish($value ?? '')));
+        $clean = Str::squish((string) preg_replace('/[\p{Cc}\p{Cf}\p{Cn}\p{Co}\x{FE00}-\x{FE0F}\x{E0100}-\x{E01EF}]/u', '', Str::squish($value ?? '')));
 
         return $clean === '' ? null : $clean;
     }

@@ -28,3 +28,4 @@ outcome:
     - Věta řekne, že na řemeslníka něco čeká.
     - Vše ve větě je v `sentence_data`.
     - Počet čekajících věcí, který věta říká, se rovná `waiting_total`.
+    - Věta o tom, co udělal asistent, neříká nic, co není pro řemeslníka zpráva.

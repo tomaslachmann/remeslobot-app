@@ -31,3 +31,4 @@ outcome:
     - Věta začíná „Mezitím“ nebo hodinou, nebo nic nového nehlásí a jen řekne, co řemeslník má.
     - Vše ve větě je v `sentence_data`.
     - Počet čekajících věcí, který věta říká, se rovná `waiting_total`.
+    - Věta o tom, co udělal asistent, neříká nic, co není pro řemeslníka zpráva.

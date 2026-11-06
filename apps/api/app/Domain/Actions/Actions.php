@@ -7,6 +7,7 @@ use App\Domain\Actions\Internal\Owner;
 use App\Domain\Actions\Internal\WriteGuard;
 use App\Domain\Actions\Risk\RiskPolicy;
 use App\Domain\Events\EventLog;
+use App\Support\Database\NulInJsonb;
 use App\Support\Database\Transaction;
 use App\Support\Tenancy\CompanyContext;
 use App\Support\Tenancy\UserContext;
@@ -59,7 +60,12 @@ final class Actions
             return $result;
         };
 
-        return $this->asOwner($actor, $run);
+        try {
+            return $this->asOwner($actor, $run);
+        } catch (NulInJsonb) {
+            // Až po rollbacku transakce akce, aby se vrátily i zápisy před výsledkem nebo událostí.
+            return self::rejectNul();
+        }
     }
 
     /**
@@ -86,6 +92,7 @@ final class Actions
      * porovná: klíč, který patří jinému příkazu, je `IdempotencyKeyConflict` jako při přehrání
      * v {@see self::run()}. Slouží požadavku z telefonu, který před akcí čeká na něco mimo
      * (registr firem): opakování hotové akce vrátí uložený výsledek, aniž by se ptalo ven (#414).
+     * Vstup s NUL vrátí výsledek `Rejected` s `invocationId = null`.
      *
      * @param  class-string<Action>  $type
      * @param  array<string, mixed>  $input
@@ -94,7 +101,16 @@ final class Actions
      */
     public function completedWith(Actor $actor, string $type, string $idempotencyKey, array $input): ?Result
     {
-        return $this->asOwner($actor, fn () => InvocationLog::completedWith($actor, $type, $idempotencyKey, $input));
+        try {
+            return $this->asOwner($actor, fn () => InvocationLog::completedWith($actor, $type, $idempotencyKey, $input));
+        } catch (NulInJsonb) {
+            return self::rejectNul();
+        }
+    }
+
+    private static function rejectNul(): Result
+    {
+        return new Result(Outcome::Rejected, null, ['code' => NulInJsonb::CODE], NulInJsonb::REASON);
     }
 
     /**

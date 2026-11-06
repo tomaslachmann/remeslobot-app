@@ -6,11 +6,43 @@ use App\Domain\Rooms\Actions\ReceiveMessage;
 use App\Domain\Rooms\AuthorKind;
 use App\Domain\Rooms\IncomingMessage;
 use App\Domain\Rooms\MessageRejected;
+use App\Support\Tenancy\CompanyContext;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Str;
 use Tests\Support\Companies;
 use Tests\Support\People;
 use Tests\Support\Rooms;
+
+it('zprávu s NUL odmítne dřív, než vznikne nový odesílatel', function (string $body, ?string $conversationKey) {
+    [$company] = Companies::two();
+    $counts = fn () => CompanyContext::run($company->id, fn () => [
+        'persons' => DB::table('persons')->count(),
+        'action_invocations' => DB::table('action_invocations')->count(),
+        'domain_events' => DB::table('domain_events')->count(),
+    ]);
+    $before = $counts();
+
+    $received = Rooms::receive($company, new IncomingMessage(
+        'sms', 'telnyx', 'msg-1', $body, senderAddress: '+420777999888', conversationKey: $conversationKey,
+    ));
+
+    expect($received->rejected)->toBe('invalid_input')
+        ->and($received->messageId)->toBeNull()
+        ->and($counts())->toBe($before);
+})->with([
+    'tělo zprávy' => ["Dob\0rý", null],
+    'klíč rozhovoru' => ['Dobrý den', "call\0id"],
+]);
+
+it('NUL v adrese odesílatele zprávu nezahodí', function () {
+    [$company] = Companies::two();
+
+    $received = Rooms::sms($company, "+420777\0999888", 'Dobrý den');
+
+    expect($received->rejected)->toBeNull()
+        ->and($received->senderPersonId)->toBeNull()
+        ->and(Rooms::message($company, (string) $received->messageId)->body)->toBe('Dobrý den');
+});
 
 it('kolize ID zprávy poskytovatele dvou různých odesílatelů: druhá se odmítne a první zůstane', function () {
     [$a] = Companies::two();

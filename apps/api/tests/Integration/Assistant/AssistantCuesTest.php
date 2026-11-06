@@ -7,6 +7,8 @@ use App\Domain\Assistant\AssistantTurns;
 use App\Domain\Assistant\Modes\TurnModes;
 use App\Domain\Assistant\Modes\Watcher\Cues\Actions\RecordCue;
 use App\Domain\Assistant\Modes\Watcher\Cues\AssistantCue;
+use App\Domain\Assistant\Modes\Watcher\Cues\CueKind;
+use App\Domain\Assistant\Modes\Watcher\Cues\CueStatus;
 use App\Domain\Assistant\Modes\Watcher\Cues\CueTrigger;
 use App\Domain\Assistant\Modes\Watcher\Cues\Events\CueRecorded;
 use App\Domain\Assistant\RunAssistantTurn;
@@ -96,8 +98,8 @@ it('událost appointment.requested u Nováka: podnět event k místnosti Nováka
 
     expect($cues)->toHaveCount(1)
         ->and($cues[0]->only(['subject_type', 'subject_id', 'kind', 'source_ref', 'status', 'drop_reason', 'merged_into', 'turn_id']))->toBe([
-            'subject_type' => 'room', 'subject_id' => $room, 'kind' => 'event', 'source_ref' => $event->id,
-            'status' => 'pending', 'drop_reason' => null, 'merged_into' => null, 'turn_id' => null,
+            'subject_type' => 'room', 'subject_id' => $room, 'kind' => CueKind::Event, 'source_ref' => $event->id,
+            'status' => CueStatus::Pending, 'drop_reason' => null, 'merged_into' => null, 'turn_id' => null,
         ])
         ->and((string) $cues[0]->local_date)->toBe((string) $event->localDate)
         ->and($cues[0]->due_at->equalTo($event->occurredAt))->toBeTrue()
@@ -132,7 +134,7 @@ it('událost termínu u Nováka: podnět event k místnosti Nováka a job watche
     $room = roomOfPerson($novak->company, $novak->customerId);
     $cue = cueFrom($novak->company, lastEvent($novak->company, $type));
 
-    expect($cue?->only(['subject_type', 'subject_id', 'kind', 'status']))->toBe(['subject_type' => 'room', 'subject_id' => $room, 'kind' => 'event', 'status' => 'pending'])
+    expect($cue?->only(['subject_type', 'subject_id', 'kind', 'status']))->toBe(['subject_type' => 'room', 'subject_id' => $room, 'kind' => CueKind::Event, 'status' => CueStatus::Pending])
         ->and(thinkingTurns($novak->company))->toHaveCount(count(cuesOf($novak->company)))
         ->and(thinkingTurns($novak->company))->toContain(['room', $room]);
 })->with([
@@ -172,7 +174,7 @@ it('appointment.released s důvodem lost_collision: podnět k místnosti zákazn
 
     expect($event->aggregateId)->toBe($lost)
         ->and($event->payload['reason'])->toBe('lost_collision')
-        ->and(cueFrom($novak->company, $event)?->only(['subject_type', 'subject_id', 'kind']))->toBe(['subject_type' => 'room', 'subject_id' => $room, 'kind' => 'event'])
+        ->and(cueFrom($novak->company, $event)?->only(['subject_type', 'subject_id', 'kind']))->toBe(['subject_type' => 'room', 'subject_id' => $room, 'kind' => CueKind::Event])
         ->and(thinkingTurns($novak->company))->toHaveCount(count(cuesOf($novak->company)));
 });
 
@@ -188,7 +190,7 @@ it('termín u zákazníka bez místnosti: podnět k zakázce a job watcher nad n
 
     $cue = cueFrom($scene->company, lastEvent($scene->company, 'appointment.requested'));
 
-    expect($cue?->only(['subject_type', 'subject_id', 'kind']))->toBe(['subject_type' => 'job', 'subject_id' => $withoutRoom->jobId, 'kind' => 'event'])
+    expect($cue?->only(['subject_type', 'subject_id', 'kind']))->toBe(['subject_type' => 'job', 'subject_id' => $withoutRoom->jobId, 'kind' => CueKind::Event])
         ->and(thinkingTurns($scene->company))->toBe([['job', $withoutRoom->jobId]]);
 
     FakeModel::swap([]);
@@ -282,7 +284,7 @@ it('firma B proti ID podnětu firmy A: 404; RLS; událost bez osobních údajů'
 it('tentýž zdroj je v jiné firmě jiný podnět: UNIQUE platí v rámci firmy', function () {
     [$a, $b] = Firmy::dve();
     $source = (string) Str::uuid7();
-    $cue = new RecordCue('room', (string) Str::uuid7(), 'event', $source, '2026-11-09T09:00:00Z', '2026-11-09');
+    $cue = new RecordCue('room', (string) Str::uuid7(), CueKind::Event, $source, '2026-11-09T09:00:00Z', '2026-11-09');
 
     expect(CompanyActions::run($a, $cue)->data['created'])->toBeTrue()
         ->and(CompanyActions::run($b, $cue)->data['created'])->toBeTrue()
@@ -294,7 +296,7 @@ it('tentýž zdroj je v jiné firmě jiný podnět: UNIQUE platí v rámci firmy
 it('podnět drží čas vzniku i splatnost s mikrosekundami', function () {
     $a = Firmy::vytvor('Hájek podlahy');
     Outbound::at('2026-11-09 10:00:00.123456');
-    CompanyActions::run($a, new RecordCue('room', (string) Str::uuid7(), 'event', (string) Str::uuid7(), '2026-11-09T09:00:00.654321Z', '2026-11-09'));
+    CompanyActions::run($a, new RecordCue('room', (string) Str::uuid7(), CueKind::Event, (string) Str::uuid7(), '2026-11-09T09:00:00.654321Z', '2026-11-09'));
     Outbound::resetClock();
 
     $micros = fn (string $column) => (int) CompanyContext::run($a->id, fn () => DB::table('assistant_cues')->selectRaw("extract(microseconds from {$column})::int % 1000000 as micros")->value('micros'));

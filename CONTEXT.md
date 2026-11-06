@@ -26,7 +26,7 @@ _Kód_: Owner
 _Avoid_: admin, majitel
 
 **Člen**:
-Role pracovníka s vlastním přihlášením. Vidí jen zakázky, ke kterým je přiřazený, a nevidí finance.
+Role pracovníka s vlastním přihlášením. Vidí jen zakázky, ke kterým je přiřazený, a nevidí finance. Výjimkou je zatím ceník a ceny v diktátu, viz #523.
 _Kód_: Member
 _Avoid_: zaměstnanec, technik, uživatel, pomocník
 
@@ -366,7 +366,7 @@ Jak se u položky zachází s DPH: běžně sazbou, přenesená daňová povinno
 _Kód_: VatMode (`standard`, `reverse_charge_92e`, `exempt`, `non_payer`)
 
 **Základ ceny**:
-Jestli ceny položek dokladu jsou bez DPH (výpočet zdola), nebo s DPH (výpočet shora podle § 37 ZDPH). Cena s DPH se při zadání nepřevádí na cenu bez DPH.
+Jestli ceny položek dokladu jsou bez DPH (výpočet zdola), nebo s DPH (výpočet shora podle § 37 ZDPH). Cena s DPH se při zadání nepřevádí na cenu bez DPH. Jeden základ ceny má i firma pro svůj ceník; položka ceníku vlastní nemá.
 _Kód_: PriceBasis (`net`, `gross`)
 
 **Datum plnění**:
@@ -464,7 +464,7 @@ _Kód_: Proposal (typy `notice`, `question`, `approval`)
 _Avoid_: koncept, úkol, notifikace
 
 **Odložený příkaz**:
-To, co se provede, až řemeslník schválení odsouhlasí (třeba odeslání odpovědi zákazníkovi). Provede ho kód, ne parťák; za koho (parťák, řemeslník, nebo uživatel, který souhlasil) a do čích dat, určí příkaz sám. Příkaz, který mění peníze nebo nejde vrátit, vyžaduje podpis zařízení vždy.
+To, co se provede, až řemeslník schválení odsouhlasí (třeba odeslání odpovědi zákazníkovi). Provede ho kód, ne parťák; za koho (parťák, řemeslník, nebo uživatel, který souhlasil) a do čích dat, určí příkaz sám. Příkaz, který mění peníze nebo nejde vrátit, vyžaduje podpis zařízení. Výjimka: když ho po povolení oblasti peníze provede parťák sám, podpis nahradí povolení, ale jen u příkazů, které to výslovně dovolují (třeba vystavení faktury); sleva a dobropis podpis vyžadují vždy.
 _Kód_: DeferredCommand
 _Avoid_: akce, úkol
 
@@ -648,9 +648,18 @@ _Kód_: AssistantMode::Watcher (`watcher`)
 _Avoid_: engine pravidel, katalog pravidel
 
 **Podnět**:
-Důvod, aby se parťák nad subjektem zamyslel. Budí ho jen kód: událost, kterou její typ označí za podnět, vypršení lhůty zapsané jako událost, vlastní „podívej se znovu“ z dřívějšího tahu a čas porady. Každá událost budí hned; „podívám se za tři dny“ ji nikdy nezdrží. Čekající podněty jednoho subjektu vezme jeden myslící tah.
+Důvod, aby se parťák nad subjektem zamyslel. Budí ho jen kód: událost, kterou její typ označí za podnět, vypršení lhůty zapsané jako událost, vlastní „podívej se znovu“ z dřívějšího tahu a čas porady. Každá událost budí hned; „podívám se za tři dny“ ji nikdy nezdrží. Výjimku dělá jen stráž podnětů, třeba odklad nad stropem. Čekající podněty jednoho subjektu vezme jeden myslící tah.
 _Kód_: `assistant_cues`, Cueing
 _Avoid_: spouštěč, signál, trigger
+
+**Stráž podnětů**:
+Pojistka ceny a frekvence proti myšlení bez konce. Není to pravidlo, kdy se má parťák ozvat: to rozhoduje jeho myšlení. Podnět, který stráž nepustí, nezmizí; stráž určí, co s ním bude dál.
+_Kód_: CueGuard
+_Avoid_: pravidlo chování, filtr podnětů
+
+**Odklad nad stropem**:
+Když se parťák nad subjektem za den zamyslel tolikrát, kolik dovoluje strop, další podněty k němu počkají a vezme je jeden společný myslící tah po krátké době. Parťák tak nad stropem přemýšlí dál, jen méně často, a nic se neztratí. Zprávu zákazníkovi to nezdrží, na tu odpovídá jiný tah.
+_Kód_: CueVerdict::batch
 
 **Myslící tah**:
 Tah, ve kterém se parťák sám od sebe zamyslí nad jedním subjektem (člověk, zakázka, nebo celá firma): dostane jeho složku, to, co už k němu řekl a rozhodl, a dohody, a skončí právě jedním rozhodnutím. Co z rozhodnutí odejde ven, hlídají stejné pevné hranice jako u každého tahu.

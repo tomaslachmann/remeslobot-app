@@ -16,6 +16,7 @@ use App\Domain\Assistant\Tools\ToolRun;
 use App\Domain\Assistant\Tools\TradesmanCalendar;
 use App\Domain\Assistant\Tools\TurnTool;
 use App\Domain\Conversation\Blocks\Block;
+use App\Domain\Conversation\Blocks\ScheduleSlots;
 use App\Domain\Conversation\Blocks\Visits\VisitsBlock;
 use App\Domain\People\PersonSearch;
 use App\Support\Tenancy\CompanyContext;
@@ -84,12 +85,14 @@ final readonly class VisitsTool implements Free, TurnTool
                 return PersonTargets::candidates(self::NAME, $people);
             }
             $timezone = TradesmanCalendar::timezone($run);
-            $slots = [
-                'customer' => (string) $people[0]->display_name,
-                'visits' => app(WorkerSchedule::class)->visits(TradesmanCalendar::worker($run), $people[0]->id, CarbonImmutable::now(), $timezone, self::VISITS),
-            ];
+            $person = $people[0];
+            $visits = app(WorkerSchedule::class)->visits(TradesmanCalendar::worker($run), $person->id, CarbonImmutable::now(), $timezone, self::VISITS);
 
-            return SourcedResult::of(self::NAME, $slots, new Block(VisitsBlock::NAME, $slots));
+            return SourcedResult::of(
+                self::NAME,
+                ['customer' => (string) $person->display_name, 'visits' => ScheduleSlots::forModel($visits)],
+                new Block(VisitsBlock::NAME, ScheduleSlots::withoutMissingShort(['customer' => (string) $person->display_name, 'customer_short' => $person->short_name, 'visits' => ScheduleSlots::forBlock($visits)])),
+            );
         });
     }
 }

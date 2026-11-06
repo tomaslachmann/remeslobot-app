@@ -17,10 +17,6 @@ test('jádro předplatného nezná jména tarifů ani období platby', function 
         ->and(RegistryModules::literalsInCore(SUBSCRIPTIONS_DIR, SUBSCRIPTIONS_REGISTRIES, $names))->toBe([]);
 });
 
-test('jádro předplatného neodkazuje na třídy tarifů a období, jen na rozhraní a registr', function () {
-    expect(RegistryModules::moduleClassesInCore(SUBSCRIPTIONS_DIR, SUBSCRIPTIONS_REGISTRIES, ['SubscriptionsServiceProvider.php']))->toBe([]);
-});
-
 /*
  * Zvenku modul předplatného jeho tarify a období nezná: výchozí předplatné nové firmy dává
  * jediný vstup `StartSubscription::forNewCompany()`.

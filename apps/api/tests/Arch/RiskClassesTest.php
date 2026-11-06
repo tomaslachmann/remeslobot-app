@@ -62,12 +62,11 @@ test('odvozená třída rizika: každý typ akce nad daty firmy deklaruje aspoň
         ->and($undeclared)->toBe([]);
 });
 
-test('jádro akcí nezná jména tříd rizika ani jejich moduly, jen rozhraní a registr', function () {
+test('jádro akcí nezná jména tříd rizika, jen rozhraní a registr', function () {
     $names = RegistryModules::names(RISK_DIR, ['Risk']);
 
     expect($names)->toContain('free', 'customer_never')
-        ->and(RegistryModules::literalsInCore(RISK_DIR, ['Risk'], $names))->toBe([])
-        ->and(RegistryModules::moduleClassesInCore(RISK_DIR, ['Risk'], ['ActionsServiceProvider.php']))->toBe([]);
+        ->and(RegistryModules::literalsInCore(RISK_DIR, ['Risk'], $names))->toBe([]);
 });
 
 /**

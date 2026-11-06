@@ -66,8 +66,8 @@ final class CompanySpends
         return $alarms;
     }
 
-    public static function job(Company $company, string $callId, string $occurredAt = '2026-11-05T12:00:00+00:00', int $cost = 1000): RecoverCompanySpend
+    public static function job(Company $company, string $callId, ?string $occurredAt = null, int $cost = 1000): RecoverCompanySpend
     {
-        return new RecoverCompanySpend($company->id, $callId, $occurredAt, new CallSpend($cost, estimated: false, unknownUsage: false, unpricedModel: false));
+        return new RecoverCompanySpend($company->id, $callId, $occurredAt ?? now()->toIso8601String(), new CallSpend($cost, estimated: false, unknownUsage: false, unpricedModel: false));
     }
 }

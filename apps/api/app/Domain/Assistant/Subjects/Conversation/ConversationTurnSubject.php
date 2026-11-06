@@ -8,6 +8,7 @@ use App\Domain\Assistant\Subjects\TurnInput;
 use App\Domain\Assistant\Subjects\TurnInputs;
 use App\Domain\Assistant\Subjects\TurnSubject;
 use App\Domain\Company\Company;
+use App\Domain\Company\Profile\TradesmanProfile;
 use App\Domain\Conversation\ConversationEntry;
 use App\Domain\Conversation\EntryAuthor;
 use App\Domain\Conversation\Kinds\EntryKind;
@@ -74,7 +75,10 @@ final readonly class ConversationTurnSubject implements TurnSubject
             ->where('seq', '<', ConversationEntry::query()->whereKey($inputs->first()->id)->select('seq'))
             ->orderByDesc('seq')->limit(self::HISTORY_LIMIT)->get()->reverse()->values()
             ->map(fn (ConversationEntry $entry) => $this->digest->brief($entry, $timezone))->all());
+        $name = TradesmanProfile::accountName($turn->subjectId);
         $conversation = [
+            // Jméno účtu, který mluví (#571): tady, ne ve vrstvě 4, kterou sdílí všechny účty firmy.
+            ...($name === null ? [] : ['tradesman_name' => $name]),
             'today' => $now->format('Y-m-d'),
             'weekday' => self::weekday($now),
             'now' => $now->format(DATE_ATOM),

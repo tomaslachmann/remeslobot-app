@@ -2,6 +2,7 @@
 
 namespace App\Domain\Evals\Cases;
 
+use App\Domain\Assistant\Modes\UnsupportedModeSettings;
 use App\Domain\Evals\Running\CallLedger;
 use App\Domain\Evals\Running\RunResult;
 
@@ -22,6 +23,9 @@ interface EvalCase
      * @return list<string>
      */
     public function variants(): array;
+
+    /** Ověří nastavení modelů před spuštěním sady. @throws UnsupportedModeSettings */
+    public function assertSupported(): void;
 
     /**
      * Jeden běh. Volání modelu, ceny a odpovědi zapisuje `$calls`; z nich případ čte trajektorii.

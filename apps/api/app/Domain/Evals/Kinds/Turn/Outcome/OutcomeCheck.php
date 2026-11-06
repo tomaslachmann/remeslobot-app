@@ -3,9 +3,7 @@
 namespace App\Domain\Evals\Kinds\Turn\Outcome;
 
 use App\Domain\Evals\EvalsServiceProvider;
-use App\Domain\Evals\Kinds\Turn\World\TurnWorld;
 use App\Support\Registry\Named;
-use Closure;
 use InvalidArgumentException;
 
 /**
@@ -18,10 +16,9 @@ interface OutcomeCheck extends Named
     /**
      * Ověří konfiguraci z případu (při načtení, před voláním modelu) a vrátí kontrolu, která
      * po běhu vrátí popis každé nesplněné podmínky.
-     *
-     * @return Closure(TurnWorld): list<string>
+     * Kontrola s modelem předá jeho předběžné ověření, ostatní výslovně předají null.
      *
      * @throws InvalidArgumentException když konfigurace nemá tvar
      */
-    public function prepare(mixed $config): Closure;
+    public function prepare(mixed $config): PreparedOutcome;
 }

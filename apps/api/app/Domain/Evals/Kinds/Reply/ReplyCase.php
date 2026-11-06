@@ -5,6 +5,7 @@ namespace App\Domain\Evals\Kinds\Reply;
 use App\Domain\Ai\Model;
 use App\Domain\Ai\ModelFailed;
 use App\Domain\Ai\Prompt;
+use App\Domain\Assistant\Modes\UnsupportedModeSettings;
 use App\Domain\Evals\Cases\EvalCase;
 use App\Domain\Evals\Running\CallLedger;
 use App\Domain\Evals\Running\RunResult;
@@ -38,6 +39,11 @@ final readonly class ReplyCase implements EvalCase
     public function variants(): array
     {
         return [];
+    }
+
+    public function assertSupported(): void
+    {
+        UnsupportedModeSettings::assertEval("reply ({$this->id})", fn () => ($this->model)()->assertSupports($this->prompt->thinking, $this->prompt->effort));
     }
 
     public function run(CallLedger $calls): RunResult

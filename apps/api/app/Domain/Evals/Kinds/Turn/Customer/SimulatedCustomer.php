@@ -19,6 +19,11 @@ final readonly class SimulatedCustomer
 {
     public function __construct(private StructuredAsk $ask) {}
 
+    public function assertSupported(): void
+    {
+        $this->ask->assertSupported('simulovaný zákazník');
+    }
+
     /** Další zpráva zákazníka, nebo `null`, když rozhovor končí. */
     public function next(CustomerPersona $customer, TurnWorld $world): ?string
     {

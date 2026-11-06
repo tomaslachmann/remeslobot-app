@@ -64,12 +64,15 @@ final class TurnModes extends NamedRegistry
         }
 
         foreach ($this->all() as $mode) {
-            try {
-                $model->assertSupports($mode->thinking(), $mode->effort());
-            } catch (ModelFailed $e) {
-                throw UnsupportedModeSettings::ofMode($mode->name(), $e);
-            }
+            $this->assertModeSupportedBy($mode->mode(), $model);
         }
+    }
+
+    /** @throws UnsupportedModeSettings */
+    public function assertModeSupportedBy(AssistantMode $mode, Model $model): void
+    {
+        $settings = $this->of($mode);
+        UnsupportedModeSettings::assertMode($model, $settings->name(), $settings->thinking(), $settings->effort());
     }
 
     public function of(AssistantMode $mode): TurnMode

@@ -2,6 +2,8 @@
 
 use App\Domain\Ai\Effort;
 use App\Domain\Ai\FakeModel;
+use App\Domain\Ai\Model;
+use App\Domain\Ai\ModelFailed;
 use App\Domain\Ai\PrefixSegment;
 use App\Domain\Ai\Reply;
 use App\Domain\Ai\Thinking;
@@ -95,6 +97,26 @@ it('když se změní model, eval sada běží proti novému', function () {
 
     Http::assertSent(fn (Request $request) => $request->data()['model'] === 'claude-sonnet-5-5');
     expect(EvalRuns::report($this->reports)['model'])->toBe('claude-sonnet-5-5');
+});
+
+it('odmítne model pro nepodporovaný režim pozdějšího případu ještě před prvním voláním sady', function () {
+    $model = $this->mock(Model::class);
+    $model->shouldReceive('assertSupports')->with(Thinking::Minimal, Effort::Low)->once();
+    $model->shouldReceive('assertSupports')->with(Thinking::Off, Effort::Low)->once()
+        ->andReturnUsing(function (): never {
+            throw ModelFailed::because(sprintf('Model %s neumí přemýšlení off.', config('ai.model')));
+        });
+    $model->shouldNotReceive('reply');
+
+    $this->artisan('evals:run', [
+        '--model' => 'fake-incompatible',
+        '--case' => ['predstaveni-jako-ai', 'remeslnik-navstevy'],
+    ])
+        ->expectsOutputToContain('Eval sada odmítnuta před prvním voláním modelu')
+        ->expectsOutputToContain('Režim tradesman: Model fake-incompatible neumí přemýšlení off')
+        ->assertFailed();
+
+    expect(glob($this->reports.'/*.json'))->toBe([]);
 });
 
 it('pustí jen vybrané případy a odmítne vadný soubor', function () {

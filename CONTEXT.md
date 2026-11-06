@@ -111,6 +111,20 @@ _Avoid_: profil firmy, fakturační údaje
 _Kód_: EconomicActivity
 _Avoid_: obor
 
+**Profil řemeslníka**:
+Co parťák o řemeslníkovi ví a kvůli čemu odpovídá věcně: obor a region firmy a jméno účtu, který s ním mluví. V tahu pro zákazníka žádný účet není, parťák tam zná jméno vlastníka. Jsou to data v kontextu; co chybí, tam není a model si to nedomýšlí.
+_Kód_: TradesmanProfile
+
+**Obor**:
+Čím se řemeslník živí, jak to sám řekne („podlahy“). Zjišťuje se při seznámení. Není to ekonomická činnost z registru.
+_Kód_: trade
+_Avoid_: činnost, živnost
+
+**Region**:
+Kde firma pracuje, jak to řemeslník sám řekne. Není to telefonní region, podle kterého se vykládají čísla bez předvolby.
+_Kód_: region
+_Avoid_: sídlo, oblast
+
 **IČO**:
 Identifikační číslo osoby: osm číslic, poslední je kontrolní. U OSVČ je to osobní údaj, proto nepatří do událostí ani logu.
 _Kód_: Ico (sloupec `ico`)

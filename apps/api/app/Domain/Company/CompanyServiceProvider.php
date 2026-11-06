@@ -9,6 +9,7 @@ use App\Domain\Company\Events\CompanyRenamed;
 use App\Domain\Company\Events\MemberAccepted;
 use App\Domain\Company\Events\MemberAdded;
 use App\Domain\Company\Events\PhoneRegionChanged;
+use App\Domain\Company\Events\TradeAndRegionChanged;
 use App\Domain\Company\Members\CompanyActiveMembers;
 use App\Domain\Company\Persona\AssistantPersonas;
 use App\Domain\Company\Persona\CompanyAssistantPersonas;
@@ -29,6 +30,6 @@ final class CompanyServiceProvider extends ServiceProvider
         $this->app->bind(AssistantPersonas::class, CompanyAssistantPersonas::class);
         $this->app->bind(ActiveMembers::class, CompanyActiveMembers::class);
 
-        $this->app->tag([CompanyCreated::class, CompanyRenamed::class, MemberAdded::class, MemberAccepted::class, PhoneRegionChanged::class, CompanyDetailsConfirmed::class], EventsServiceProvider::TYPES);
+        $this->app->tag([CompanyCreated::class, CompanyRenamed::class, MemberAdded::class, MemberAccepted::class, PhoneRegionChanged::class, CompanyDetailsConfirmed::class, TradeAndRegionChanged::class], EventsServiceProvider::TYPES);
     }
 }

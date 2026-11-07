@@ -43,6 +43,7 @@ use App\Domain\Assistant\Modes\Watcher\Cues\Events\CueUpdated;
 use App\Domain\Assistant\Modes\Watcher\Cues\Guards\CompanyDailyCap\CompanyDailyCapGuard;
 use App\Domain\Assistant\Modes\Watcher\Cues\Guards\CueGuard;
 use App\Domain\Assistant\Modes\Watcher\Cues\Guards\CueGuards;
+use App\Domain\Assistant\Modes\Watcher\Cues\Guards\IneligibleSubject\IneligibleSubjectGuard;
 use App\Domain\Assistant\Modes\Watcher\Cues\Guards\SpendingCap\NoSpendingCap;
 use App\Domain\Assistant\Modes\Watcher\Cues\Guards\SpendingCap\SpendingCap;
 use App\Domain\Assistant\Modes\Watcher\Cues\Guards\SpendingCap\SpendingCapGuard;
@@ -53,6 +54,8 @@ use App\Domain\Assistant\Script\Script;
 use App\Domain\Assistant\Subjects\Conversation\ConversationTurnSubject;
 use App\Domain\Assistant\Subjects\Conversation\ConversationTurnTrigger;
 use App\Domain\Assistant\Subjects\Job\JobTurnSubject;
+use App\Domain\Assistant\Subjects\Job\NoOpenJobDocuments;
+use App\Domain\Assistant\Subjects\Job\OpenJobDocuments;
 use App\Domain\Assistant\Subjects\Room\RoomTurnSubject;
 use App\Domain\Assistant\Subjects\Room\RoomTurnTrigger;
 use App\Domain\Assistant\Subjects\TurnSubject;
@@ -133,7 +136,8 @@ final class AssistantServiceProvider extends ServiceProvider
         ], self::FALLBACKS);
 
         $this->app->bind(SpendingCap::class, NoSpendingCap::class);
-        $this->app->tag([SpendingCapGuard::class, CompanyDailyCapGuard::class, SubjectDailyCapGuard::class], self::CUE_GUARDS);
+        $this->app->bind(OpenJobDocuments::class, NoOpenJobDocuments::class);
+        $this->app->tag([IneligibleSubjectGuard::class, SpendingCapGuard::class, CompanyDailyCapGuard::class, SubjectDailyCapGuard::class], self::CUE_GUARDS);
 
         $this->app->singleton(TurnModes::class, fn (Application $app) => new TurnModes($app->tagged(self::MODES), $app->make(Channels::class)));
         $this->app->singleton(TurnTools::class, fn (Application $app) => new TurnTools($app->tagged(self::TOOLS)));

@@ -6,6 +6,7 @@ use App\Domain\Actions\ActionContext;
 use App\Domain\Actions\Rejection;
 use App\Domain\Assistant\Modes\Watcher\Cues\Actions\RecordCue;
 use App\Domain\Assistant\Modes\Watcher\Cues\AssistantCue;
+use App\Domain\Assistant\Modes\Watcher\Cues\CueDropReason;
 use App\Domain\Assistant\Modes\Watcher\Cues\CueStatus;
 use App\Domain\Company\Company;
 use Carbon\CarbonImmutable;
@@ -21,6 +22,11 @@ final readonly class CueVerdict
      * @param  array<string, mixed>  $attributes
      */
     private function __construct(private array $attributes, private ?RecordCue $briefing = null) {}
+
+    public static function drop(CueDropReason $reason): self
+    {
+        return new self(['status' => CueStatus::Dropped, 'drop_reason' => $reason]);
+    }
 
     public static function mergeInto(RecordCue $briefing): self
     {

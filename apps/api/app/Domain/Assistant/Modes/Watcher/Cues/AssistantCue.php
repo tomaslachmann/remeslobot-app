@@ -24,7 +24,7 @@ use Illuminate\Support\Facades\DB;
  * @property CarbonImmutable $due_at
  * @property CarbonImmutable|null $batched_at
  * @property CueStatus $status
- * @property string|null $drop_reason
+ * @property CueDropReason|null $drop_reason
  * @property string|null $merged_into
  * @property string|null $turn_id
  * @property string $local_date
@@ -45,6 +45,7 @@ final class AssistantCue extends Model
         return [
             'kind' => CueKind::class,
             'status' => CueStatus::class,
+            'drop_reason' => CueDropReason::class,
             'due_at' => 'immutable_datetime',
             'batched_at' => 'immutable_datetime',
         ];

@@ -43,6 +43,7 @@ final class CueGuards extends NamedRegistry
                 $context->record(CueUpdated::class, $cue->id, [
                     'target_type' => $cue->subject_type, 'target_id' => $cue->subject_id,
                     'status' => $cue->status->value, 'turn_id' => null, 'guard' => $guard->name(),
+                    'drop_reason' => $cue->drop_reason?->value,
                 ]);
 
                 return false;

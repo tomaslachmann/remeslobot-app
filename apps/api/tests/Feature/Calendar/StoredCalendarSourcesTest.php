@@ -149,6 +149,7 @@ it('obsazení přes půlnoc vrátí zdroj celé a volno začne jeho koncem', fun
     $membership = Companies::addMember($company, $worker);
     storedCalendarMember($company, $worker->id);
     MemberCalendarRows::insert($company, $membership, 'busy_times', ['source' => 'external_calendar', 'during' => '[2026-11-02 22:00+01,2026-11-03 09:00+01)']);
+    MemberCalendarRows::insert($company, $membership, 'busy_times', ['source' => 'said', 'during' => '[2026-11-05 09:00+01,2026-11-05 10:00+01)']);
     $range = storedCalendarRange('2026-11-03 08:00', '2026-11-03 12:00');
 
     $busy = storedCalendarSnapshot($company, $worker->id, $range)->busyTimes;

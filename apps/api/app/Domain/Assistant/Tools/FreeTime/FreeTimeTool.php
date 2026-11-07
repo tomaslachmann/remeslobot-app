@@ -28,7 +28,7 @@ use Carbon\CarbonImmutable;
  * kterého parťák jedná. Okno, které už začalo, ukáže od teď; co už proběhlo, ne.
  *
  * Obsazení a nepřítomnosti jsou z databáze (#603). Co v nich není, je volno (zakladatel 7. 11. 2026:
- * „Prázdný = volno, eval později (Recommended)“). Jen zdroj, který firma napojený nemá, blok vede
+ * „Prázdný = volno, eval později (Recommended)“). Jen zdroj, který aplikace napojený nemá, blok vede
  * mezi neznámými (`unknown`): neznámé není volné a parťák to řemeslníkovi řekne (rozhodnutí manažera
  * k PR #460). Kalendář bez pracovní doby je chyba.
  * Jen v rozhovoru s řemeslníkem; třída rizika je čtení.

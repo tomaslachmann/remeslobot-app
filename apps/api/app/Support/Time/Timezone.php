@@ -57,6 +57,16 @@ final readonly class Timezone
     }
 
     /**
+     * První a poslední místní den, do kterých rozsah zasahuje; konec rozsahu je vylučující.
+     *
+     * @return array{LocalDate, LocalDate}
+     */
+    public function localDays(TimeRange $range): array
+    {
+        return [$this->localDate($range->start), $this->localDate($range->end->subMicrosecond())];
+    }
+
+    /**
      * Kalendářní den v tomto pásmu, který převádí místní časy na okamžiky.
      */
     public function day(LocalDate $date): ZonedDay

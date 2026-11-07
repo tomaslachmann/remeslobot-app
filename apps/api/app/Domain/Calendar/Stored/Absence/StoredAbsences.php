@@ -15,9 +15,7 @@ final readonly class StoredAbsences implements AbsenceSource
 {
     public function forMembership(string $membershipId, TimeRange $range): array
     {
-        $timezone = Company::current()->timezone;
-        $first = $timezone->localDate($range->start);
-        $last = $timezone->localDate($range->end->subMicrosecond());
+        [$first, $last] = Company::current()->timezone->localDays($range);
 
         return array_values(MemberAbsence::query()
             ->where('membership_id', $membershipId)

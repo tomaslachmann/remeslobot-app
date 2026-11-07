@@ -57,6 +57,20 @@ it('odpověď s víc voláními, než zbývá ze stropu, provede jen ty pod stro
         ->and(Turns::handoffs($a))->toEqual([Turns::handoff($turn, 'tool_limit', customerNotified: false)]);
 });
 
+it('odpověď, která strop přesně vyčerpá, model už nevolá a tah skončí zálohou stropu', function () {
+    $a = Companies::create('Hájek instalatérství');
+    $room = (string) Rooms::hiddenCall($a, 'call-1', 'Vzkaz: ozvěte se.')->roomId;
+    TradesmanTestMode::$limit = 2;
+    $model = FakeModel::swap([lookupCalls(2), Reply::withText('Tohle se nezavolá.')]);
+
+    Turns::run($a, $room, AssistantMode::Tradesman);
+    [$turn] = Turns::all($a);
+
+    expect(LookupTool::$runs)->toHaveCount(2)
+        ->and($model->remaining())->toBe(1)
+        ->and(Turns::handoffs($a))->toEqual([Turns::handoff($turn, 'tool_limit', customerNotified: false)]);
+});
+
 it('v režimu bez paralelních volání brána odmítne každé další volání téže odpovědi; model dostane výsledek ke každému', function () {
     $a = Companies::create('Hájek instalatérství');
     $room = (string) Rooms::sms($a, LIMITS_PHONE, 'Je volno ve čtvrtek?')->roomId;

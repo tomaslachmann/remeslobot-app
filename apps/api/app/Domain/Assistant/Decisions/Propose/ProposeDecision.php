@@ -44,4 +44,9 @@ final readonly class ProposeDecision implements GateDecision
 
         return ToolOutcome::ofProposal($result, self::PENDING, 'Návrh nešel založit');
     }
+
+    public function runsTool(): bool
+    {
+        return false;
+    }
 }

@@ -42,11 +42,24 @@ final readonly class ToolOutcome
          * pošle ji režim ({@see TurnMode::handOver()}).
          */
         public ?CheckedReply $reply = null,
+        /**
+         * Po tomhle volání tah končí a model se už nevolá. Příznak neříká, jak tah dopadl: to posoudí
+         * režim ({@see TurnMode::finish()}) podle toho, co doopravdy předal, takže odmítnutá odpověď
+         * neskončí jako odeslaná. Krok tahu příznak nenese: obnovený tah volání provede znovu a nástroj
+         * ho složí ze stejných dat.
+         */
+        public bool $endsTurn = false,
     ) {}
 
     public static function error(string $text): self
     {
         return new self($text, isError: true);
+    }
+
+    /** Chyba, po které už model nemá co zkoušet: tah jde rovnou ke konci. */
+    public static function endingError(string $text): self
+    {
+        return new self($text, isError: true, endsTurn: true);
     }
 
     /**

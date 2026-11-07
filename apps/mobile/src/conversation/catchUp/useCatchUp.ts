@@ -91,7 +91,8 @@ export function useCatchUp(client: QueryClient, key: QueryKey, source: Pick<Conv
 
   const start = useCallback(() => {
     reloadEmptyDay.current = true;
-    void run();
+
+    return run();
   }, [run]);
 
   /** Server žije, ale den se nenačetl. Běžící první načtení může ještě selhat, pak se zkusí jednou po něm. */
@@ -116,11 +117,14 @@ export function useCatchUp(client: QueryClient, key: QueryKey, source: Pick<Conv
     /** Něco přibylo na serveru (zpráva streamu). */
     catchUp: useCallback(() => {
       if (dayMissing()) refreshMissingDay();
-      else start();
+      else void start();
     }, [dayMissing, refreshMissingDay, start]),
-    /** Spojení se otevřelo, mohlo něco přijít. Samo o sobě nedokazuje, že API žije. */
-    reconnected: useCallback(() => {
-      if (!dayMissing() || fetching()) start();
+    /**
+     * Spojení se otevřelo, mohlo něco přijít. Samo o sobě nedokazuje, že API žije. Splní se po tomhle
+     * pokusu o dočtení, ne po dočtení všeho: běží-li načítání dne nebo pokus selže, dočte se později. Nikdy neselže.
+     */
+    reconnected: useCallback(async () => {
+      if (!dayMissing() || fetching()) await start();
     }, [dayMissing, fetching, start]),
     /** Načítání dne doběhlo: dočte, co jeho snímek nezná nebo přepsal. */
     afterFetch: useCallback(() => {
@@ -134,7 +138,7 @@ export function useCatchUp(client: QueryClient, key: QueryKey, source: Pick<Conv
         return;
       }
       // Snímek mohl zapsané přepsat i na prázdný den, kde kurzor není.
-      start();
+      void start();
     }, [dayMissing, refreshMissingDay, start]),
     /** Vlastní zpráva z odpovědi na PUT: je vidět hned, kurzor neposouvá. */
     sent: useCallback(

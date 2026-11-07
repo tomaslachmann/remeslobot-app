@@ -70,6 +70,11 @@ final readonly class TradesmanMode implements TurnMode
         return 8;
     }
 
+    public function answerTool(): ?string
+    {
+        return null;
+    }
+
     public function instructions(): string
     {
         return (string) file_get_contents(__DIR__.'/instructions.md');
@@ -135,6 +140,11 @@ final readonly class TradesmanMode implements TurnMode
 
     /** Invariant §1.3: zákazník z režimu řemeslníka nedostane nic, ani šablonu předání. */
     public function notifiesCustomer(AssistantTurn $turn, TurnInputs $inputs): bool
+    {
+        return false;
+    }
+
+    public function answered(AssistantTurn $turn): bool
     {
         return false;
     }

@@ -3,8 +3,11 @@
 namespace App\Domain\Assistant\Subjects\Job;
 
 use App\Domain\Assistant\AssistantTurn;
+use App\Domain\Assistant\Subjects\CueSubjectState;
 use App\Domain\Assistant\Subjects\TurnInputs;
 use App\Domain\Assistant\Subjects\TurnSubject;
+use App\Domain\Jobs\Job;
+use App\Domain\Jobs\JobStatusPolicy;
 use LogicException;
 
 /**
@@ -12,9 +15,22 @@ use LogicException;
  * se parťák jen zamýšlí a myšlení zatím vstupy nemá, takže tah nezačne a nic neudělá, stejně jako
  * nad místností. Složku zakázky a kam jde otázka řemeslníkovi přinese TODO(#224).
  */
-final readonly class JobTurnSubject implements TurnSubject
+final readonly class JobTurnSubject implements CueSubjectState, TurnSubject
 {
     public const string NAME = 'job';
+
+    public function __construct(private JobStatusPolicy $status, private OpenJobDocuments $documents) {}
+
+    /**
+     * Uzavřená je ztracená nebo zrušená zakázka. Dokončená ne: i bez dokladu je to věc, nad kterou
+     * se má Bára zamyslet (třeba ještě není vyfakturovaná).
+     */
+    public function closedWithoutOpenDocuments(string $subjectId): bool
+    {
+        $job = Job::query()->find($subjectId);
+
+        return $job !== null && $this->status->requiresCloseReason($job->status) && ! $this->documents->existFor($job->id);
+    }
 
     public function name(): string
     {

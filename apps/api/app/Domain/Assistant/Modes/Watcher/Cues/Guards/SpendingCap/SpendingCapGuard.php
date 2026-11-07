@@ -1,0 +1,36 @@
+<?php
+
+namespace App\Domain\Assistant\Modes\Watcher\Cues\Guards\SpendingCap;
+
+use App\Domain\Assistant\Modes\Watcher\Cues\AssistantCue;
+use App\Domain\Assistant\Modes\Watcher\Cues\Briefings\Briefings;
+use App\Domain\Assistant\Modes\Watcher\Cues\CueKind;
+use App\Domain\Assistant\Modes\Watcher\Cues\Guards\CueGuard;
+use App\Domain\Assistant\Modes\Watcher\Cues\Guards\CueVerdict;
+use Carbon\CarbonImmutable;
+
+final readonly class SpendingCapGuard implements CueGuard
+{
+    public function __construct(private SpendingCap $cap, private Briefings $briefings) {}
+
+    public function name(): string
+    {
+        return 'spending_cap';
+    }
+
+    public function kinds(): array
+    {
+        return CueKind::cases();
+    }
+
+    public function verdict(AssistantCue $cue, CarbonImmutable $now): ?CueVerdict
+    {
+        return match ($this->cap->state($cue->company_id)) {
+            SpendingCapState::Below => null,
+            SpendingCapState::Soft => CueVerdict::batch($cue, $now),
+            SpendingCapState::Hard => $this->briefings->isMorning($cue)
+                ? null
+                : CueVerdict::mergeInto($this->briefings->morning($now)),
+        };
+    }
+}

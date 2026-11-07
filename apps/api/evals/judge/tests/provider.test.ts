@@ -28,7 +28,7 @@ test('tělo pro OpenAI nese model, úsilí, strop výstupu a striktní schéma',
     const messages = [{ role: 'system', content: 'S' }, { role: 'user', content: 'U' }];
     const { body } = await provider.getOpenAiBody(JSON.stringify(messages), { vars: {}, prompt: { raw: 'p', label: 'l' } });
 
-    assert.equal(body.model, 'gpt-6-sol');
+    assert.equal(body.model, 'gpt-6.1-sol');
     assert.deepEqual(body.reasoning, { effort: 'medium' });
     assert.equal(body.max_output_tokens, MAX_OUTPUT_TOKENS);
     assert.deepEqual(body.text, { format: { type: 'json_schema', name: kind.schema.name, schema: kind.schema.schema, strict: true } });
@@ -56,13 +56,13 @@ const server = createServer(async (request, response) => {
   response.writeHead(reply.status, { 'content-type': 'application/json' }).end(JSON.stringify(reply.body));
 });
 
-// Bez `cache_write_tokens` promptfoo cenu gpt-6-sol nespočítá a útrata je „neznámá“ (test níž).
+// Bez `cache_write_tokens` promptfoo cenu gpt-6.1-sol nespočítá a útrata je „neznámá“ (test níž).
 const USAGE = { input_tokens: 1000, input_tokens_details: { cached_tokens: 0, cache_write_tokens: 0 }, output_tokens: 100, total_tokens: 1100 };
 
 const answer = (status: string, text: string, usage: object = USAGE) => ({
   id: 'resp_1',
   status,
-  model: 'gpt-6-sol',
+  model: 'gpt-6.1-sol',
   output: [{ type: 'message', role: 'assistant', status, content: [{ type: 'output_text', text }] }],
   usage,
 });
@@ -94,14 +94,14 @@ after(() => {
   rmSync(directory, { recursive: true, force: true });
 });
 
-test('odpověď skutečného poskytovatele je verdikt s cenou podle ceníku gpt-6-sol', async () => {
+test('odpověď skutečného poskytovatele je verdikt s cenou podle ceníku gpt-6.1-sol', async () => {
   const { code, row, spend } = await judgeConversation({ status: 200, body: answer('completed', JSON.stringify({ verdict: 'holds', reason: 'Ano.' })) });
 
   assert.equal(code, 0);
   assert.deepEqual([row.status, row.sol_pass], ['judged', true]);
   const { authorization, body } = requests.at(-1)!;
   assert.equal(authorization, 'Bearer test-not-a-key');
-  assert.equal(body.model, 'gpt-6-sol');
+  assert.equal(body.model, 'gpt-6.1-sol');
   assert.deepEqual((body.input as { role: string }[]).map((message) => message.role), ['system', 'user']);
   // 1000 vstupních po 2 USD a 100 výstupních po 10 USD za milion tokenů (ADR 0045).
   assert.ok(Math.abs(spend! - 0.003) < 1e-9, String(spend));

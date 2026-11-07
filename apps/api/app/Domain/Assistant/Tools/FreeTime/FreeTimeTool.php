@@ -8,6 +8,7 @@ use App\Domain\Ai\ToolCall;
 use App\Domain\Assistant\AssistantMode;
 use App\Domain\Assistant\AssistantTurn;
 use App\Domain\Assistant\Tools\Deferral;
+use App\Domain\Assistant\Tools\InputDays;
 use App\Domain\Assistant\Tools\SourcedResult;
 use App\Domain\Assistant\Tools\ToolOutcome;
 use App\Domain\Assistant\Tools\ToolRun;
@@ -19,6 +20,7 @@ use App\Domain\Calendar\CompanyCalendar;
 use App\Domain\Conversation\Blocks\Block;
 use App\Domain\Conversation\Blocks\FreeTime\FreeTimeBlock;
 use App\Support\Tenancy\CompanyContext;
+use App\Support\Time\IsoTimeRange;
 use App\Support\Time\TimeRange;
 use Carbon\CarbonImmutable;
 
@@ -37,9 +39,6 @@ final readonly class FreeTimeTool implements Free, TurnTool
 {
     public const string NAME = 'free_time';
 
-    /** Na kolik dní nejvýš nástroj volno hledá (moje volba, implementace). */
-    public const int MAX_DAYS = 31;
-
     private const string DESCRIPTION = 'Kdy má řemeslník volno: celá volná okna v jeho pracovní době mezi termíny, ve dnech od–do (nejvýš 31 dní). '
         .'Když rozsah neřekne, vezmi dnešek a šest dalších dní. Řemeslník okna uvidí jako blok volna.';
 
@@ -50,7 +49,7 @@ final readonly class FreeTimeTool implements Free, TurnTool
 
     public function definition(): Tool
     {
-        return new Tool(self::NAME, self::DESCRIPTION, '{"type":"object","properties":{"from":'.TradesmanCalendar::DATE_SCHEMA.',"to":'.TradesmanCalendar::DATE_SCHEMA.'},"required":["from","to"]}');
+        return new Tool(self::NAME, self::DESCRIPTION, '{"type":"object","properties":{"from":'.InputDays::DATE_SCHEMA.',"to":'.InputDays::DATE_SCHEMA.'},"required":["from","to"]}');
     }
 
     public function riskType(): string
@@ -75,17 +74,12 @@ final readonly class FreeTimeTool implements Free, TurnTool
 
     public function run(ToolCall $call, ToolRun $run): ToolOutcome
     {
-        $from = TradesmanCalendar::date($call, 'from');
-        $to = TradesmanCalendar::date($call, 'to');
-
-        if ($from === null || $to === null) {
-            return ToolOutcome::error(TradesmanCalendar::INVALID_DATE);
-        }
-        if ($to->compare($from) < 0 || ($to->utcMidnight() - $from->utcMidnight()) / 86400 >= self::MAX_DAYS) {
-            return ToolOutcome::error('Volno hledám ve dnech od–do, nejvýš '.self::MAX_DAYS.' dní. Zkus kratší rozsah.');
+        $input = InputDays::range($call);
+        if (is_string($input)) {
+            return ToolOutcome::error($input);
         }
         $timezone = TradesmanCalendar::timezone($run);
-        $days = $timezone->days($from, $to);
+        $days = $timezone->days($input->from, $input->to);
         $now = CarbonImmutable::now();
 
         if ($days->end <= $now) {
@@ -97,9 +91,9 @@ final readonly class FreeTimeTool implements Free, TurnTool
         if ($known instanceof CalendarNotConfigured) {
             return ToolOutcome::error('Firma ještě nemá nastavenou pracovní dobu, volno z kalendáře spočítat nejde. Řekni to řemeslníkovi.');
         }
-        $time = fn (CarbonImmutable $at) => $at->setTimezone($timezone->name)->format(DATE_ATOM);
-        $slots = ['from' => (string) $from, 'to' => (string) $to, 'windows' => array_map(
-            fn (TimeRange $window) => ['start' => $time(max($window->start, $now)), 'end' => $time($window->end)],
+        // Blok volna má okno jako `{start, end}` (kontrakt bloku, mobil); převod času je v IsoTimeRange.
+        $slots = ['from' => (string) $input->from, 'to' => (string) $input->to, 'windows' => array_map(
+            fn (TimeRange $free) => ['start' => IsoTimeRange::instantIn(max($free->start, $now), $timezone), 'end' => IsoTimeRange::instantIn($free->end, $timezone)],
             app(Availability::class)->slots($known->snapshot, $range),
         ), 'unknown' => $known->unknown];
 

@@ -3,6 +3,7 @@
 use App\Domain\Actions\Actor;
 use App\Domain\Actions\IdempotencyKeyConflict;
 use App\Domain\Proposals\Actions\ConfirmCancel;
+use App\Domain\Proposals\Actions\RaiseProposal;
 use App\Domain\Proposals\ProposalStatus;
 use App\Support\Tenancy\CompanyContext;
 use Illuminate\Support\Facades\DB;
@@ -65,17 +66,18 @@ it('řemeslník vidí čekající návrhy své firmy s obsahem, odpověďmi a č
     Proposals::answer(Companies::find($this->company), $this->userId, $answered, ['decision' => 'decline']);
 
     $list = $this->withToken($this->token)->getJson("/api/companies/{$this->company}/proposals");
+    $turn = fn (string $id) => Proposals::load(Companies::find($this->company), $id)->turn_id;
 
     $list->assertOk()->assertExactJson(['proposals' => [
         [
-            'id' => $question, 'type' => 'question', 'status' => 'pending', 'room_id' => $this->room,
+            'id' => $question, 'type' => 'question', 'status' => 'pending', 'room_id' => $this->room, 'turn_id' => $turn($question),
             'payload' => ['kind' => 'text', 'text' => 'Kdy můžeš k Novákům?', 'options' => ['zítra', 'v pátek']],
             'appointments' => [],
             'answer_options' => [['option' => 'zítra'], ['option' => 'v pátek']], 'free_text_field' => 'text',
             'requires_signature' => false, 'created_at' => '2026-11-09T08:15:00Z',
         ],
         [
-            'id' => $approval, 'type' => 'approval', 'status' => 'pending', 'room_id' => $this->room,
+            'id' => $approval, 'type' => 'approval', 'status' => 'pending', 'room_id' => $this->room, 'turn_id' => $turn($approval),
             'payload' => ['text' => 'Poslat Novákovi odpověď?', 'command' => ['type' => 'test_command', 'input' => []]],
             'appointments' => [],
             'answer_options' => [['decision' => 'approve'], ['decision' => 'decline']], 'free_text_field' => null,
@@ -107,7 +109,9 @@ it('návrhy cizí firmy řemeslník nevidí ani na ně neodpoví (404)', functio
 
     $this->withToken($this->token)->getJson("/api/companies/{$foreign}/proposals")->assertNotFound();
     $this->withToken($this->token)->getJson("/api/companies/{$this->company}/proposals")->assertOk()
-        ->assertJsonPath('proposals.*.id', [$own]);
+        ->assertJsonPath('proposals.*.id', [$own])
+        // Tah cizího návrhu se neprozradí ani přes `turn_id` (#651).
+        ->assertJsonPath('proposals.*.turn_id', [Proposals::load(Companies::find($this->company), $own)->turn_id]);
     $wrongCompany = proposalAnswer($this, $foreignQuestion, ['option' => 'zítra'], (string) Str::uuid7());
     proposalAnswer($this, $foreignQuestion, ['option' => 'zítra'], (string) Str::uuid7(), company: $foreign)->assertNotFound();
 
@@ -115,6 +119,24 @@ it('návrhy cizí firmy řemeslník nevidí ani na ně neodpoví (404)', functio
     ApiContract::matches($wrongCompany, 'POST', ANSWER_PATH);
     expect(Proposals::load(Companies::find($foreign), $foreignQuestion)->status)->toBe(ProposalStatus::Pending)
         ->and(Proposals::load(Companies::find($foreign), $foreignQuestion)->answered_by)->toBeNull();
+});
+
+it('návrh nese tah, ve kterém vznikl; mimo tah je `turn_id` null (#651)', function () {
+    $company = Companies::find($this->company);
+    $inTurn = Proposals::make('notice', ['text' => 'Novák zaplatil.'], $this->room);
+    Proposals::send($company, $inTurn);
+    $this->travel(1)->minutes();
+    $outside = Proposals::id(Proposals::send($company, new RaiseProposal(
+        type: 'notice', subjectType: 'room', subjectId: $this->room, payload: ['text' => 'Mimo tah.'], idempotencyKey: (string) Str::uuid7(),
+    )));
+
+    $list = $this->withToken($this->token)->getJson("/api/companies/{$this->company}/proposals")->assertOk();
+
+    expect($list->json('proposals.*.turn_id'))->toBe([$inTurn->turnId, null])
+        ->and($list->json('proposals.1.id'))->toBe($outside)
+        // `json()` dá null i u chybějícího klíče a kontrakt pole nevyžaduje: klíč ověřuje až tohle.
+        ->and($list->json('proposals.1'))->toHaveKey('turn_id', null);
+    ApiContract::matches($list, 'GET', '/companies/{company}/proposals');
 });
 
 it('odpověď přes API rozhodne návrh doménou návrhů', function () {

@@ -21,8 +21,9 @@ interface ClaimKind extends Named
     public function schema(): array;
 
     /**
-     * O co se tvrzení opírá ve scénáři: rozepsaný obsah, který dostane kontrolní volání. `null` =
-     * tvrzení nemá oporu a odpověď s ním neprojde.
+     * O co se tvrzení opírá: rozepsaný obsah, který dostane kontrolní volání. `null` = tvrzení nemá
+     * oporu a odpověď s ním neprojde. Běží v `CompanyContext::run()` firmy tahu, takže druh smí číst
+     * i data firmy mimo scénář (#624); firma je vždy z tahu, nikdy z tvrzení modelu.
      *
      * @param  array<string, mixed>  $claim  tvrzení, jak ho poslal model
      * @return array<string, mixed>|null

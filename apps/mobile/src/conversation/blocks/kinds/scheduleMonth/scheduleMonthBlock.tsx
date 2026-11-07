@@ -1,0 +1,47 @@
+import { MonthGrid } from '../../../../ui/calendar/month/MonthGrid';
+import type { SlotLookName } from '../../../../ui/calendar/slotLook/slotLooks';
+import { weekdaysFromMonday } from '../../../../time/weekdays';
+import type { BlockModule } from '../../blockModule';
+import { blockTexts } from '../../blockTexts';
+import { lookOf, spokenHeadlineOf, type AppointmentPart } from '../../calendar/appointmentParts';
+import { dateOf, daysOfMonth, mondayIndex, monthTitle, spokenDate } from '../../calendar/calendarDates';
+
+/** Den s aspoň jedním domluveným termínem je plný, jen s návrhy obrys, bez termínů bez kolečka. */
+export function dayLook(parts: readonly AppointmentPart[]): SlotLookName | null {
+  const looks = parts.map(lookOf);
+
+  return looks.includes('agreed') ? 'agreed' : (looks[0] ?? null);
+}
+
+/**
+ * Měsíc (návrh 7f, „Jak vypadá listopad?“): mřížka dnů s plným kolečkem u domluvených dnů
+ * a obrysem u návrhů, pod ní věta. Čtečka přečte každý den se jmény a časy, den bez termínů
+ * jako „nic v kalendáři“; prázdný měsíc jen jednou větou. TODO(#602): barvy lidí v kolečkách.
+ */
+export const scheduleMonthBlock: BlockModule<'schedule_month'> = ({ month, appointments }) => {
+  const days = daysOfMonth(month);
+  const empty = appointments.length === 0;
+
+  return {
+    rows: [
+      <MonthGrid
+        key="month"
+        title={monthTitle(month)}
+        weekdays={weekdaysFromMonday}
+        leadingBlanks={mondayIndex(days[0])}
+        note={empty ? blockTexts.emptyMonth : blockTexts.monthNote}
+        reader={empty ? 'note' : 'days'}
+        days={days.map((day) => {
+          const parts = appointments.filter((part) => dateOf(part.start) === day.date);
+
+          return {
+            key: day.date,
+            number: String(day.day),
+            look: dayLook(parts),
+            spoken: [spokenDate(day), ...(parts.length === 0 ? [blockTexts.emptyMonthDay] : parts.map(spokenHeadlineOf))].join(', '),
+          };
+        })}
+      />,
+    ],
+  };
+};

@@ -92,6 +92,23 @@ it('po otevření spojení se výpis načte až po dočtení rozhovoru: karta ta
   expect(buttonNamed(screen, 'Potvrdit')).toBeUndefined();
 });
 
+it('když dočtení po otevření spojení selže, výpis se přesto obnoví', async () => {
+  let shown: unknown[] = [];
+  const { screen, server, socket } = await conversation(
+    () => shown,
+    () => ({ status: 500, body: {} }),
+  );
+  const lists = requests(server, 'GET', PROPOSALS_PATH).length;
+
+  shown = [appointment];
+  await act(async () => socket.opened());
+  await settle();
+
+  expect(requests(server, 'GET', ENTRIES_PATH).length).toBeGreaterThan(0);
+  expect(requests(server, 'GET', PROPOSALS_PATH).length).toBeGreaterThan(lists);
+  expect(buttonNamed(screen, 'Potvrdit')).toBeDefined();
+});
+
 it('druh události, který aplikace nezná, nic nerozbije a výpis nenačítá', async () => {
   const { screen, server, socket } = await conversation(() => [appointment]);
   const lists = requests(server, 'GET', PROPOSALS_PATH).length;

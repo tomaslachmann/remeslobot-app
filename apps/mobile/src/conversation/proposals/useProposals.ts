@@ -28,11 +28,11 @@ export type ProposalCards = {
 };
 
 /**
- * Otevřené návrhy z TanStack Query a rozhodnutí o nich. `newestSeq` je nejnovější záznam rozhovoru (`null`, dokud se nenačte): každý nový
- * záznam může být místo návrhu nebo jeho vyřízení, seznam se proto načte znovu. `today` je dnešek
- * firmy (`null`, dokud se nenačte). Klíče a stavy jsou tady, ne v kartě: seznam kartu mimo obrazovku
- * odpojí a opakování musí nést stejný klíč i po návratu. Nic se neopakuje samo a nic nečeká ve frontě
- * (ADR 0043).
+ * Otevřené návrhy z TanStack Query a rozhodnutí o nich. `newestSeq` je nejnovější záznam rozhovoru
+ * (`null`, dokud se nenačte): každý nový záznam může být místo návrhu nebo jeho vyřízení, seznam se
+ * proto načte znovu. `today` je dnešek firmy (`null`, dokud se nenačte). Klíče a stavy jsou tady, ne
+ * v kartě: seznam kartu mimo obrazovku odpojí a opakování musí nést stejný klíč i po návratu. Nic se
+ * neopakuje samo a nic nečeká ve frontě (ADR 0043).
  */
 export function useProposals(userId: string, companyId: string, newestSeq: number | null, today: string | null) {
   const { api, newUuid } = useServices();

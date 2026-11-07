@@ -71,6 +71,7 @@ export function useConversation(userId: string, companyId: string) {
           // Kousky textu z výpadku jsou pryč; celá odpověď přijde jako záznam.
           setDraft(null);
           // Výpis až po dočtení: karta z výpisu bez svého záznamu by nečekala na větu tahu (`isHeld`).
+          // TODO(#651): až návrh ponese tah, pořadí přestane být potřeba a `reconnected` nemusí vracet promise.
           void reconnected().then(refreshProposals);
         },
         onClose: () => setDraft(closeDraft),

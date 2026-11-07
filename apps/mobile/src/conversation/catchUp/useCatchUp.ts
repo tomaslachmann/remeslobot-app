@@ -119,7 +119,10 @@ export function useCatchUp(client: QueryClient, key: QueryKey, source: Pick<Conv
       if (dayMissing()) refreshMissingDay();
       else void start();
     }, [dayMissing, refreshMissingDay, start]),
-    /** Spojení se otevřelo, mohlo něco přijít. Samo o sobě nedokazuje, že API žije. Splní se po dočtení, nikdy neselže. */
+    /**
+     * Spojení se otevřelo, mohlo něco přijít. Samo o sobě nedokazuje, že API žije. Splní se po tomhle
+     * pokusu o dočtení, ne po dočtení všeho: běží-li načítání dne nebo pokus selže, dočte se později. Nikdy neselže.
+     */
     reconnected: useCallback(async () => {
       if (!dayMissing() || fetching()) await start();
     }, [dayMissing, fetching, start]),

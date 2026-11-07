@@ -92,7 +92,7 @@ final readonly class TurnQuestion
      * TODO(#245): telefon oznámení zatím nedostane. Deduplikace pak znamená, že nepřečtené oznámení,
      * nový dotaz a `waiting_for` u řemeslníka nic nového neudělají a zákazník přitom dostane šablonu
      * předání; při #245 se k tomu vrátit.
-     * TODO(#171): karta oznámení v aplikaci zatím chybí; podle `room_id` má vést na zprávy místnosti.
+     * TODO(#171): karta oznámení v aplikaci zatím nevede na zprávy místnosti; má podle `room_id`.
      */
     private function noticeCustomerBack(ToolCall $call, ToolRun $run, SubjectRef $subject): ?string
     {

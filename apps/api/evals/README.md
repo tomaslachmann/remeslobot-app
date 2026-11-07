@@ -393,5 +393,5 @@ Nad označenou sadou (`run.ts set`) se starý soudce bere z `labels/old-judge-st
 artefaktů (`run.ts freeze`), jen přesná shoda tvrzení, textu a dat pro soudce. Běžely na instrukcích své doby
 (jestli jsou dnešní, se počítá při srovnání z otisku `judge.md`), `SentenceJudge` posuzoval celou větu se všemi
 tvrzeními najednou a položky dávek 1 a 2 se vybíraly i podle nich. Výstup to říká a false-pass `JudgeCheck`
-se z nich spočítat nedá. U víc verdiktů jedné položky se bere poslední podle čísla běhu.
+se z nich spočítat nedá. U víc verdiktů jedné položky se bere poslední uložený (podle čísla běhu, v rámci běhu podle pořadí volání).
 

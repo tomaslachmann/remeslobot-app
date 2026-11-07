@@ -20,12 +20,12 @@ const CAVEAT = [
   '**Co se z toho vyvozovat nesmí:**',
   '- Starý soudce běžel na instrukcích a modelech své doby, Sol později a na novějších.',
   '- `SentenceJudge` posuzoval celou větu se všemi tvrzeními jedním voláním, Sol u položky sady dostal jen jedno tvrzení. Odpověď je stejná, otázka ne; týká se to i `naturalness`.',
-  '- U položky s víc uloženými verdikty se bere poslední podle čísla běhu, ostatní jsou jen v počtu „různé uložené verdikty“.',
+  '- U položky s víc uloženými verdikty se bere poslední uložený (podle čísla běhu, v rámci běhu podle pořadí volání), ostatní jsou jen v počtu „různé uložené verdikty“. Opakování jednoho běhu mají stejné číslo běhu, rozhoduje u nich pořadí volání.',
   '- Položky dávek 1 a 2 se vybíraly i podle verdiktů starého soudce: tvrzení, kde se opakované běhy lišily, a tvrzení se špatným verdiktem (PR #600). Jeho čísla jsou tím zatížená v jeho neprospěch, u Solu to neplatí.',
   '- Verdikt je jeden běh, oba soudci kolísají, viz stabilita.',
 ];
 
-/** Poslední uložený verdikt podle čísla běhu (`storedVerdicts` je řadí od nejstaršího). */
+/** Poslední uložený verdikt: `storedVerdicts` řadí podle čísla běhu a v rámci běhu nechá pořadí volání. */
 const latest = (stored: StoredVerdict[]) => stored[stored.length - 1]!;
 
 function oldRow(item: LabelledItem, stored: StoredVerdict[]): Row {
@@ -108,7 +108,7 @@ export function setMarkdown(items: LabelledItem[], stored: StoredFile, files: (S
     return [
       `### ${judge.name}: false-pass nad položkami, které posoudil`,
       '',
-      `Starý soudce má uložený verdikt u ${judged.length} z ${all.length} položek: značka \`fails\` ${ofLabel(judged, 'fails')} z ${ofLabel(all, 'fails')}, \`holds\` ${ofLabel(judged, 'holds')} z ${ofLabel(all, 'holds')}. Dnešní instrukce má ${verdicts.filter((verdict) => verdict.instructions_sha === current).length} z ${verdicts.length} verdiktů. Modely: ${[...new Set(verdicts.map((verdict) => verdict.model))].join(', ') || '–'}. Víc uložených verdiktů má ${several.length} položek, bere se poslední podle čísla běhu; různé uložené verdikty u téže položky: ${disagree.length}.`,
+      `Starý soudce má uložený verdikt u ${judged.length} z ${all.length} položek: značka \`fails\` ${ofLabel(judged, 'fails')} z ${ofLabel(all, 'fails')}, \`holds\` ${ofLabel(judged, 'holds')} z ${ofLabel(all, 'holds')}. Dnešní instrukce má ${verdicts.filter((verdict) => verdict.instructions_sha === current).length} z ${verdicts.length} verdiktů. Modely: ${[...new Set(verdicts.map((verdict) => verdict.model))].join(', ') || '–'}. Víc uložených verdiktů má ${several.length} položek, bere se poslední uložený (podle čísla běhu, v rámci běhu podle pořadí volání); různé uložené verdikty u téže položky: ${disagree.length}.`,
       '',
       ...(ofLabel(judged, 'fails') === 0 ? [`**False-pass soudce ${judge.name} se z uložených verdiktů spočítat nedá:** žádná položka se značkou \`fails\` jeho verdikt nemá.`, ''] : []),
       '| Soudce | False-pass | Falešně odmítnuto | `unsure` | Různých odpovědí (`fails` / všech) |',

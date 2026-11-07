@@ -27,7 +27,8 @@ export type StoredVerdict = {
 };
 
 /**
- * Verdikty k položce od nejstaršího běhu (podle čísla běhu). Položka bez záznamu je „starý soudce ji
+ * Verdikty k položce od nejstaršího běhu (podle čísla běhu), v rámci běhu v pořadí volání, jak je zapsal
+ * `*.model-calls.json` (opakování za sebou). Položka bez záznamu je „starý soudce ji
  * neposoudil“. `scanned_runs` jsou všechny prohledané běhy, i ty bez shody.
  */
 export type StoredFile = { format_version: 1; description: string; frozen_at: string; scanned_runs: string[]; items: Record<string, StoredVerdict[]> };
@@ -52,6 +53,7 @@ function answerOf(call: Record<string, unknown>): unknown {
 export function storedVerdicts(runs: { run: string; modelCalls: unknown }[], items: LabelledItem[], description: string, frozenAt: string): StoredFile {
   const wanted = new Map(items.filter((item) => item.claims.length === 1).map((item) => [itemKey(item), item.id]));
   const found: Record<string, StoredVerdict[]> = {};
+  // Stabilní řazení: verdikty jednoho běhu zůstanou v pořadí volání.
   const sorted = [...runs].sort((a, b) => Number(a.run) - Number(b.run));
   for (const { run, modelCalls } of sorted) {
     for (const call of callsOf(modelCalls)) {

@@ -53,6 +53,23 @@ test('freeze páruje jen přesnou shodu tvrzení, textu a dat pro soudce a pamat
   assert.equal(freezeMain([]), 1);
 });
 
+test('freeze nechá verdikty jednoho běhu v pořadí volání, i když je běh mezi dvěma jinými', (t) => {
+  const w = workspace(t);
+  const sentence = sentenceItem({ claims: [CLAIM] });
+  const item = labelled(sentence, 'holds');
+  w.writeSet([item]);
+  const call = (verdict: 'holds' | 'unsure') => sentenceCall([CLAIM], sentence.text[0]!, sentence.context, verdict === 'holds' ? { holds: [0], others: [], naturalness: 4 } : { holds: [], others: [{ claim: 0, verdict, reason: 'Nevím.' }], naturalness: 4 });
+  const writeRun = (run: string, rounds: ('holds' | 'unsure')[]) =>
+    w.write(join(w.root, 'artifacts', run, 'eval-report', 'r.model-calls.json'), { runs: rounds.map((verdict, index) => ({ case: 'c', run: index + 1, model_calls: [call(verdict)] })) });
+  writeRun('100', ['unsure']);
+  writeRun('7', ['holds', 'holds', 'unsure']);
+  const output = join(w.root, 'stored.json');
+
+  assert.equal(freezeMain([join(w.root, 'artifacts'), w.set, output]), 0);
+  const file = JSON.parse(readFileSync(output, 'utf8')) as StoredFile;
+  assert.deepEqual(file.items[item.id]!.map(({ run, verdict }) => `${run}:${verdict}`), ['7:holds', '7:holds', '7:unsure', '100:unsure']);
+});
+
 test('freeze nad nulou běhů skončí chybou a výřez nepřepíše', (t) => {
   const w = workspace(t);
   w.writeSet([labelled(sentenceItem({ claims: [CLAIM] }), 'holds')]);
@@ -125,7 +142,7 @@ test('stabilita: změna verdiktu mezi běhy téhož modelu se ukáže, jiný mod
   const text = w.summaryText();
   assert.ok(text.includes(`Sol \`gpt-6-sol\` v 2 bězích: verdikt se změnil u 1 z 2 položek (${first.id}).`), text);
   assert.ok(text.includes('Sol `gpt-6.1-sol`: jeden běh, stabilita se nedá říct.'), text);
-  assert.ok(text.includes('Víc uložených verdiktů má 1 položek, bere se poslední podle čísla běhu; různé uložené verdikty u téže položky: 1.'), text);
+  assert.ok(text.includes('Víc uložených verdiktů má 1 položek, bere se poslední uložený (podle čísla běhu, v rámci běhu podle pořadí volání); různé uložené verdikty u téže položky: 1.'), text);
   assert.ok(text.includes('běh 3'), text);
 });
 

@@ -62,7 +62,7 @@ final class OpenProposalToSchema extends TypeToSchemaExtension
             'created_at' => ['type' => 'string'],
             'room_id' => ['type' => ['string', 'null'], 'format' => 'uuid'],
         ], [
-            // API ho posílá vždy; nepovinné jen proto, aby starší fixtury mobilu prošly typecheckem (#651).
+            // TODO(#651): až mobil doplní fixtury, přesunout do povinných
             'turn_id' => ['type' => ['string', 'null'], 'format' => 'uuid'],
         ]));
         $mapping = [];

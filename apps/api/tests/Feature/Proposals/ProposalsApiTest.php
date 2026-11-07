@@ -133,7 +133,9 @@ it('návrh nese tah, ve kterém vznikl; mimo tah je `turn_id` null (#651)', func
     $list = $this->withToken($this->token)->getJson("/api/companies/{$this->company}/proposals")->assertOk();
 
     expect($list->json('proposals.*.turn_id'))->toBe([$inTurn->turnId, null])
-        ->and($list->json('proposals.1.id'))->toBe($outside);
+        ->and($list->json('proposals.1.id'))->toBe($outside)
+        // `json()` dá null i u chybějícího klíče a kontrakt pole nevyžaduje: klíč ověřuje až tohle.
+        ->and($list->json('proposals.1'))->toHaveKey('turn_id', null);
     ApiContract::matches($list, 'GET', '/companies/{company}/proposals');
 });
 

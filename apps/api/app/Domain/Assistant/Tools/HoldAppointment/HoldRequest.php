@@ -3,6 +3,7 @@
 namespace App\Domain\Assistant\Tools\HoldAppointment;
 
 use App\Domain\Calendar\AppointmentKind;
+use App\Domain\Company\Profile\TradesmanProfile;
 use App\Support\Time\IsoTimeRange;
 use App\Support\Time\TimeRange;
 
@@ -34,7 +35,7 @@ final readonly class HoldRequest
         $kind = AppointmentKind::tryFrom(is_string($input['kind'] ?? null) ? $input['kind'] : '');
         $parts = self::parts($input['parts'] ?? null);
         $jobId = is_string($input['job_id'] ?? null) && $input['job_id'] !== '' ? $input['job_id'] : null;
-        $title = is_string($input['title'] ?? null) ? trim($input['title']) : '';
+        $title = TradesmanProfile::clean(is_string($input['title'] ?? null) ? $input['title'] : null) ?? '';
 
         return match (true) {
             $kind === null => 'Neznámý druh termínu. Nic se nepodrželo.',

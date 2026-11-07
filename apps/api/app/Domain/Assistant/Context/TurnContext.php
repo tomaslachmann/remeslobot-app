@@ -131,12 +131,12 @@ final readonly class TurnContext
         return ($tone === null ? '' : "{$tone}\n\n").$subject->describe($turn, $inputs);
     }
 
-    /** Firma, obor, region a persona parťáka, jak je zná každé volání parťáka za firmu (tah i věta o změnách, #461, #571). */
+    /** Firma, obor, region a persona parťáka, jak je zná každé volání parťáka za firmu (tah i věta o změnách, #461, #571, #585). */
     public function companyBrief(Company $company): string
     {
-        // TODO(#585): název firmy zatím neprojde čištěním jako údaje pod ním a může přidat vlastní řádek.
-        return implode("\n", ["Firma: {$company->name}", ...self::tradeLines(TradesmanProfile::of($company))])
-            ."\n\n".PersonaBrief::of($this->personas->of($company->id));
+        $facts = [...CompanyLine::lines($company->name), ...self::tradeLines(TradesmanProfile::of($company))];
+
+        return ($facts === [] ? '' : implode("\n", $facts)."\n\n").PersonaBrief::of($this->personas->of($company->id));
     }
 
     /**

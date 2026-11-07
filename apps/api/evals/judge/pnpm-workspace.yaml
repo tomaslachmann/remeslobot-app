@@ -1,0 +1,13 @@
+# Oddělená instalace soudce evalů (ADR 0045): vlastní lockfile mimo kořenový workspace,
+# instaluje se jen v ručním jobu evalů, nikdy v ci.yml.
+# Nová verze balíčku smí do lockfile až dva týdny po vydání (20160 minut), jako v kořeni.
+minimumReleaseAge: 20160
+# Jediná výjimka: promptfoo 0.125.1 vyšel 25. 10. 2026, do lockfile šel 7. 11., necelý den před limitem.
+# Zakladatel 7. 11. 2026: „nebo vytvorime vyjinku toto je na evaly a ne produkcni kod“.
+# Ostatní závislosti pravidlo dál drží.
+minimumReleaseAgeExclude:
+  - promptfoo@0.125.1
+# Instalační skripty závislostí se nepouštějí (ADR 0045: žádné skripty bez důvodu).
+allowBuilds:
+  # Skript jen ověřuje binárku z volitelného balíčku @esbuild/<platforma>; soudce ji ke své práci nepotřebuje.
+  esbuild: false

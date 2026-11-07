@@ -2,6 +2,7 @@
 
 use App\Support\Time\LocalDate;
 use App\Support\Time\LocalTime;
+use App\Support\Time\TimeRange;
 use App\Support\Time\Timezone;
 use App\Support\Time\WorkingHours;
 use Carbon\CarbonImmutable;
@@ -148,4 +149,14 @@ it('vylučující konec navazuje na poslední minutu před ním', function (stri
     'Praha, jarní mezera: konec v 03:00 je přechod' => ['Europe/Prague', '2027-03-28', '03:00', '2027-03-28T01:00:00+00:00', '2027-03-28T01:00:00+00:00'],
     'Praha, jarní mezera: konec v 02:00 je přechod' => ['Europe/Prague', '2027-03-28', '02:00', '2027-03-28T01:00:00+00:00', '2027-03-28T01:00:00+00:00'],
     'mimo změnu stejné jako místní čas' => ['Europe/Prague', '2026-07-01', '17:00', '2026-07-01T15:00:00+00:00', '2026-07-01T15:00:00+00:00'],
+]);
+
+it('rozsah převede na první a poslední místní den, vylučující konec o půlnoci do dne nepatří', function (string $start, string $end, string $first, string $last) {
+    $days = Timezone::fromName('Europe/Prague')->localDays(new TimeRange(CarbonImmutable::parse($start, 'UTC'), CarbonImmutable::parse($end, 'UTC')));
+
+    expect(array_map(fn (LocalDate $day) => (string) $day, $days))->toBe([$first, $last]);
+})->with([
+    'celý den, konec o místní půlnoci' => ['2026-11-09 23:00', '2026-11-10 23:00', '2026-11-10', '2026-11-10'],
+    'minuta za půlnocí už je další den' => ['2026-11-09 23:00', '2026-11-10 23:01', '2026-11-10', '2026-11-11'],
+    'tři dny' => ['2026-11-09 23:00', '2026-11-12 23:00', '2026-11-10', '2026-11-12'],
 ]);

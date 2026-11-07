@@ -18,9 +18,6 @@ interface KindRule extends Named
 {
     public function kind(): AppointmentKind;
 
-    /** Smí ho parťák zákazníkovi nabídnout a podržet sám? (Práci jen řemeslník.) */
-    public function assistantMayOffer(): bool;
-
     /**
      * Ověří části termínu (počet dní).
      *

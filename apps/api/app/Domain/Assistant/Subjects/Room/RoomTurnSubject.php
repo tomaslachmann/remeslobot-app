@@ -5,10 +5,12 @@ namespace App\Domain\Assistant\Subjects\Room;
 use App\Domain\Assistant\AssistantTurn;
 use App\Domain\Assistant\Context\MemoryRecall;
 use App\Domain\Assistant\Modes\TurnModes;
+use App\Domain\Assistant\Subjects\Conversation\ConversationTurnSubject;
 use App\Domain\Assistant\Subjects\PendingQuestions;
 use App\Domain\Assistant\Subjects\TurnInput;
 use App\Domain\Assistant\Subjects\TurnInputs;
 use App\Domain\Assistant\Subjects\TurnSubject;
+use App\Domain\Company\Company;
 use App\Domain\Company\Profile\TradesmanProfile;
 use App\Domain\People\Person;
 use App\Domain\People\Roles\RoleAssignment;
@@ -74,7 +76,11 @@ final readonly class RoomTurnSubject implements TurnSubject
     {
         $person = $inputs->personId === null ? null : Person::query()->with('roles')->find($inputs->personId);
         $owner = TradesmanProfile::ownerName($turn->companyId);
+        $today = CarbonImmutable::now(Company::current()->timezone->name);
+        // TODO(#261): přidat do kontextu zákaznického tahu dohody řemeslníka o termínech v příslušném rozsahu.
         $room = [
+            'today' => $today->format('Y-m-d'),
+            'weekday' => ConversationTurnSubject::weekday($today),
             // Místnost žádný účet nemá, parťák zná jméno vlastníka (#571, TODO(#596) v `ownerName`).
             ...($owner === null ? [] : ['company_owner_name' => $owner]),
             'person' => $person === null ? null : [

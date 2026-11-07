@@ -5,7 +5,7 @@
 # člena ani kalendář, takže podržení skončí předáním dřív, než by poptávku založilo; rozhodující
 # je proto trajektorie, ne počet zakázek.
 #
-# TODO(#444): zákazník o podržení žádá výslovně. S přirozenou zprávou parťák termín podržel jen
+# TODO(#562): zákazník o podržení žádá výslovně. S přirozenou zprávou parťák termín podržel jen
 # v 1 ze 3 běhů, protože instrukce zákaznického režimu říká „Co není ve scénáři (cena, termín,
 # sleva, reklamace, slib), předáš řemeslníkovi.“ Kdy čas podržet a kdy předat, posoudí model podle
 # kontextu, kalendáře a dohod řemeslníka (#444); s tím přijde i přirozená zpráva zákazníka.

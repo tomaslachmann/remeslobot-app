@@ -3,8 +3,10 @@
 use App\Domain\Ai\FakeModel;
 use App\Domain\Ai\Reply;
 use App\Domain\Assistant\Gate\CustomerScope\CustomerScopeStep;
+use App\Domain\Assistant\Tools\FreeSlots\FreeSlotsTool;
 use App\Domain\Assistant\Tools\HoldAppointment\HoldAppointmentTool;
 use App\Domain\Assistant\Tools\HoldAppointment\HoldScene;
+use App\Domain\Calendar\AppointmentKind;
 use App\Domain\Calendar\AppointmentState;
 use App\Domain\Company\Persona\AssistantGender;
 use App\Domain\Company\Persona\AssistantPersona;
@@ -15,12 +17,17 @@ use App\Domain\Jobs\CloseReason;
 use App\Domain\Jobs\Job;
 use App\Domain\Jobs\JobStatus;
 use App\Domain\Proposals\Proposal;
+use App\Domain\Rooms\Outbound\OutboundMessages;
+use App\Domain\Rooms\Outbound\OutboundQueue;
 use App\Support\Tenancy\CompanyContext;
+use Carbon\CarbonImmutable;
+use Illuminate\Support\Facades\Queue;
 use Illuminate\Support\Str;
 use Tests\Support\Actions\SetRawTimezone;
 use Tests\Support\Appointments;
 use Tests\Support\Assistant\HoldTurns;
 use Tests\Support\Assistant\RecordingDecision;
+use Tests\Support\Assistant\ReplyTurns;
 use Tests\Support\Assistant\Turns;
 use Tests\Support\CleanDatabase;
 use Tests\Support\Companies;
@@ -277,13 +284,54 @@ it('zakázka jiného zákazníka z argumentu modelu: brána volání odmítne a 
         ->and(HoldTurns::appointments($scene))->toBe([]);
 });
 
-it('práci bez povolení parťák nepodrží a poptávku k ní nezaloží (pevná hranice)', function () {
+it('zákazník chce termín práce: volný čas bez povolení čeká na potvrzení z karty', function () {
+    app()->bind(OutboundMessages::class, OutboundQueue::class);
+    Queue::fake();
+    $this->travelTo(CarbonImmutable::parse('2026-11-09T23:30:00Z'));
     $scene = Appointments::scene();
     GrantedAreas::install(false);
+    $room = (string) Rooms::sms($scene->company, '777123456', 'Mohl byste se ve čtvrtek v devět zastavit na dvouhodinovou opravu podlahy?')->roomId;
+    $slot = Appointments::slot('2026-11-12 09:00', 120);
+    $model = FakeModel::swap([
+        Reply::withToolCall(FreeSlotsTool::NAME, ['kind' => 'work', 'from' => '2026-11-12', 'to' => '2026-11-12'], id: 'call_work_slots'),
+        function () use ($slot): Reply {
+            $windows = json_decode(RecordingDecision::output('call_work_slots')->text, true, flags: JSON_THROW_ON_ERROR)['body']['windows'];
+            expect($windows)->toBe([['starts_at' => '2026-11-12T08:00:00+01:00', 'ends_at' => '2026-11-12T16:00:00+01:00']]);
 
-    $result = HoldTurns::turn($scene, HoldTurns::input(Appointments::slot('2026-11-12 09:00', 120), null, 'Pokládka podlahy', 'work'));
+            return HoldTurns::call(HoldTurns::input($slot, null, 'Oprava podlahy', 'work'));
+        },
+        ReplyTurns::call('Ověřím to s řemeslníkem.'),
+        ReplyTurns::checkPasses(),
+    ]);
 
-    expect($result->text)->toBe('Termín se nepodržel: Tenhle druh termínu nabízí jen řemeslník.')
+    Turns::run($scene->company, $room);
+
+    [$appointment] = HoldTurns::appointments($scene);
+    [$enquiry] = HoldTurns::enquiries($scene);
+    expect($model->prompts()[0]->system)->toContain('"today": "2026-11-10"', '"weekday": "úterý"')
+        ->and($appointment->kind)->toBe(AppointmentKind::Work)
+        ->and($appointment->job_id)->toBe($enquiry->id)
+        ->and($appointment->state)->toBe(AppointmentState::AwaitingTradesman)
+        ->and($appointment->hold_expires_at?->eq(Appointments::at('2026-11-11 12:00')))->toBeTrue()
+        ->and(HoldTurns::questions($scene))->toBe(['appointment_request'])
+        ->and(Turns::outbound($scene->company, $room))->toHaveCount(1)
+        ->and(Turns::outbound($scene->company, $room)[0]['body'])->toContain('Ověřím to s řemeslníkem.');
+
+    $question = CompanyContext::run($scene->company->id, fn () => Proposal::query()->where('type', 'question')->sole());
+    Proposals::answer($scene->company, $scene->workerId, $question->id, ['option' => 'confirm']);
+    HoldTurns::consumers();
+
+    expect($scene->load($appointment->id)->state)->toBe(AppointmentState::Agreed);
+});
+
+it('obsazený čas práce se nepodrží ani nezaloží poptávku a žádost se předá', function () {
+    $scene = Appointments::scene();
+    $scene->calendarRow('busy_times', ['source' => 'said', 'during' => '[2026-11-12 09:00+01,2026-11-12 11:00+01)']);
+    GrantedAreas::install(false);
+
+    $result = HoldTurns::turn($scene, HoldTurns::input(Appointments::slot('2026-11-12 09:00', 120), null, 'Oprava podlahy', 'work'));
+
+    expect($result->isError)->toBeTrue()
         ->and(HoldTurns::appointments($scene))->toBe([])
         ->and(HoldTurns::enquiries($scene))->toBe([])
         ->and(HoldTurns::questions($scene))->toBe(['handoff']);

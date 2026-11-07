@@ -6,7 +6,7 @@ use App\Domain\Appointments\Kinds\KindRule;
 use App\Domain\Calendar\AppointmentKind;
 use App\Domain\Calendar\CalendarSnapshot;
 
-/** Práce: může trvat víc dní (část na den). Nabízí ji jen řemeslník, délku určuje on. */
+/** Práce: může trvat víc dní (část na den). Délku neurčuje druh termínu. */
 final readonly class WorkRule implements KindRule
 {
     public function name(): string
@@ -17,11 +17,6 @@ final readonly class WorkRule implements KindRule
     public function kind(): AppointmentKind
     {
         return AppointmentKind::Work;
-    }
-
-    public function assistantMayOffer(): bool
-    {
-        return false;
     }
 
     public function validate(array $during): void {}

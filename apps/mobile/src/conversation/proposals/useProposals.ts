@@ -86,18 +86,19 @@ export function useProposals(userId: string, companyId: string, newestSeq: numbe
 
   // Návrh, který ze seznamu zmizel, vyřídil někdo jiný nebo server vyřizuje odpověď odsud. Rozběhlá
   // odpověď se dokončí na kartě a řekne výsledek sama. Karta, která se ukázala, to řekne, nezmizí
-  // potichu; co se neukázalo (neznámý druh, držená karta), nemá o čem mluvit.
+  // potichu; co se neukázalo (neznámý druh, držená karta), nemá o čem mluvit. Co už výsledek řeklo,
+  // ho neříká znovu: stopa zahozená při změně dne se tu nesmí vrátit jako „Už vyřízeno.“.
   useEffect(() => {
     if (open.data === undefined) return;
     const still = new Set(open.data.map(({ id }) => id));
     lastOpen.current
-      .filter(({ id }) => !still.has(id) && !kept.has(id))
+      .filter(({ id }) => !still.has(id) && !kept.has(id) && (states.get(id) ?? IDLE).outcome === null)
       .forEach((proposal) => {
         if (pending.current.get(proposal.id)?.running) keep(proposal);
         else if (shown.current.has(proposal.id)) settle(proposal, proposalTexts.alreadyDecided);
       });
     lastOpen.current = open.data;
-  }, [keep, kept, open.data, settle]);
+  }, [keep, kept, open.data, settle, states]);
 
   const decide = useCallback(
     async (proposal: OpenProposal, { label, send }: ProposalChoice) => {

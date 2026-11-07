@@ -6,6 +6,10 @@ use App\Domain\Ai\ToolResult;
 use App\Domain\Assistant\Tools\OpenEnquiry\OpenEnquiryTool;
 use App\Domain\Assistant\TurnFailed;
 use App\Domain\Company\Company;
+use App\Domain\Company\Persona\AssistantGender;
+use App\Domain\Company\Persona\AssistantPersona;
+use App\Domain\Company\Persona\AssistantPersonas;
+use App\Domain\Company\Persona\TradesmanAddress;
 use App\Domain\Jobs\Actions\OpenEnquiry;
 use App\Domain\Proposals\Subjects\Room\RoomSubject;
 use App\Support\Tenancy\CompanyContext;
@@ -92,6 +96,21 @@ it('nová práce: poptávka zákazníka místnosti ze zdroje zprávy a zpráva �
         ->and($model->prompts()[1]->messages[2])->toEqual(Turns::toolResults(4, new ToolResult('call_enquiry', OpenEnquiryTool::created($job['id']))))
         // TODO(#214): předání zůstává, dokud tah nekončí odpovědí zákazníkovi přes `reply_customer`.
         ->and(Turns::handoffs($a))->toHaveCount(1);
+});
+
+it('parťák muž: zpráva řemeslníkovi je v mužském rodě', function () {
+    app()->instance(AssistantPersonas::class, new class implements AssistantPersonas
+    {
+        public function of(string $companyId): AssistantPersona
+        {
+            return new AssistantPersona('Karel', AssistantGender::Male, TradesmanAddress::Informal);
+        }
+    });
+    $a = Companies::create('Hájek instalatérství');
+
+    enquiryTurn($a, '+420777123456', ['title' => 'Výměna baterie v koupelně']);
+
+    expect(enquiryNotices($a)[0]['text'])->toBe('Zákazník chce novou práci, založil jsem poptávku: Výměna baterie v koupelně');
 });
 
 it('poptávka je otevřená zakázka zákazníka: další tah v témž rozhovoru ji najde v open_jobs', function () {

@@ -13,3 +13,14 @@ export type ConversationStreamMessage =
   | { type: 'entry_added'; seq: number };
 
 export type ConversationStreamMessageType = ConversationStreamMessage['type'];
+
+/**
+ * Vznikl návrh mimo rozhovor: aplikace si obnoví výpis návrhů (`GET /companies/{company}/proposals`).
+ * Zpráva nenese nic než druh. TODO(#171): přidat do `ConversationStreamMessage` spolu s obsluhou
+ * v mobilu; mobil má obsluhu povinnou pro každý druh (`streamHandlers.ts`), proto zatím stranou.
+ * Dnešní aplikace zprávu přeskočí jako neznámý druh.
+ */
+export type ProposalRaisedMessage = { type: 'proposal_raised' };
+
+/** Všechno, co gateway předává aplikacím: celý slovník `events/conversation.json`. */
+export type ConversationRelayMessage = ConversationStreamMessage | ProposalRaisedMessage;

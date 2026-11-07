@@ -227,6 +227,7 @@ it('zpráva zákazníka v místnosti bez „mluvím jen já“: podnět nevznik�
     Queue::assertPushed(RunAssistantTurn::class, fn (RunAssistantTurn $job) => [$job->subjectId, $job->mode] === [$room, AssistantMode::Customer]);
     expect(cuesOf($a))->toBe([])->and(thinkingTurns($a))->toBe([]);
 
+    // TODO(#522): tah customer, který skončil předáním.
     // Řádek #222 „tah customer odpověděl“: skutečný tah s `reply_customer`, pak konzumenti.
     FakeModel::swap([
         Reply::withToolCall(ReplyCustomerTool::NAME, ['text' => 'Kde vám kape?', 'claims' => []]),

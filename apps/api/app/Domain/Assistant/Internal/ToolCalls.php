@@ -20,7 +20,8 @@ use Illuminate\Support\Facades\Event;
  * `turn:{turn_id}:{krok}:{index}`. Po obnově se rozhodnutí bere z kroku (brána znovu
  * nerozhoduje) a volání se provede znovu se stejným klíčem: čtecí nástroj čte aktuální stav,
  * zápisový dostane uložený výsledek z `Actions::run`. Chybějící krok `tool_result` se doplní.
- * Co volání podává (blok), předá režim ({@see TurnMode::handOver()}) se stejným klíčem.
+ * Co volání podává (blok, odpověď po kontrole), předá režim ({@see TurnMode::handOver()}) se stejným
+ * klíčem. Do kroku `tool_result` a modelu jde výsledek, který režim vrátí: když předání odmítli, chyba.
  *
  * Strop volání režimu platí i uvnitř odpovědi (návrh §1.7: odpověď se vždy ověří lokálně):
  * volání nad zbývající rozpočet a v režimu bez paralelních volání každé další volání téže
@@ -81,7 +82,7 @@ final readonly class ToolCalls
         $started = hrtime(true);
         $key = TurnKey::call($turn->id, $replySeq, $index);
         $outcome = $this->decisions->get($verdict->decision)->apply($call, new ToolRun($turn, $key, $mode->actor($turn)->under($verdict->ceiling)), $verdict);
-        $mode->handOver($turn, $key, $outcome);
+        $outcome = $mode->handOver($turn, $key, $outcome);
 
         if (! $steps->hasResult($replySeq, $index)) {
             $this->journal->recordResult($turn, $replySeq, $index, $call, $outcome, (int) round((hrtime(true) - $started) / 1_000_000));

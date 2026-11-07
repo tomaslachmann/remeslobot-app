@@ -3,6 +3,7 @@
 use App\Domain\Assistant\Script\Script;
 use App\Domain\Assistant\Script\ScriptContent;
 use App\Domain\Assistant\Script\ScriptSlot;
+use App\Domain\Assistant\Tools\ReplyCustomer\Claims\Info\InfoClaim;
 use App\Domain\Calendar\Absence;
 use App\Domain\Calendar\Sources\AbsenceSource;
 use App\Domain\Company\Company;
@@ -224,6 +225,17 @@ it('řemeslník je nepřítomný do pátku: volné časy až od návratu a věta
         ->and($script->topic('return_date')?->content)->toBe([
             'date' => '2026-11-13', 'text' => 'Řemeslník je pryč, zpátky bude: pátek 13. 11.',
         ]);
+});
+
+it('tvrzení info den návratu nepřijme, je to termín; ostatní témata ano', function () {
+    $scene = Appointments::scene();
+    absentWorker(absence('2026-11-09', '2026-11-13'));
+    $script = customerScript($scene->company, $scene->customerId);
+    $claim = new InfoClaim;
+
+    expect($script->topic('return_date'))->not->toBeNull()
+        ->and($claim->support(['topic_id' => 'return_date'], $script))->toBeNull()
+        ->and($claim->support(['topic_id' => 'company_profile'], $script))->toBe($script->topic('company_profile')?->data());
 });
 
 it('navazující nepřítomnosti: návrat je až po poslední, pozdější dovolená ho neposune', function () {

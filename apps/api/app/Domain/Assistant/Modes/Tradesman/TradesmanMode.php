@@ -107,11 +107,13 @@ final readonly class TradesmanMode implements TurnMode
         return (new TurnRelay($this->stream, $turn->companyId, ConversationOwner::of($turn), $turn->id))(...);
     }
 
-    public function handOver(AssistantTurn $turn, string $callKey, ToolOutcome $outcome): void
+    public function handOver(AssistantTurn $turn, string $callKey, ToolOutcome $outcome): ToolOutcome
     {
         if ($outcome->block !== null) {
             $this->delivery->append($turn, $callKey, BlockKind::NAME, $outcome->block->body());
         }
+
+        return $outcome;
     }
 
     /** Celá odpověď parťáka jako záznam rozhovoru; bez textu (stačily bloky) nic. */

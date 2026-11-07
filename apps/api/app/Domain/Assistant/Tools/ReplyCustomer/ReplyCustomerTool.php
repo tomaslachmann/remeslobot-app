@@ -47,7 +47,8 @@ final readonly class ReplyCustomerTool implements Free, TurnTool
     public const int MAX_FAILED_CALLS = 2;
 
     private const string DESCRIPTION = 'Odpoví zákazníkovi. Zákazník dostane jen to, co pošleš tímhle nástrojem, text mimo něj k němu nedojde. '
-        .'Piš vlastními slovy. Před odesláním proběhne kontrola: cena, termín, sleva, slib ani dostupnost bez tvrzení neodejdou. '
+        .'Piš vlastními slovy. Na začátek první zprávy v rozhovoru se pozdrav a představení přidají samy, takže se nezdrav ani nepředstavuj a jdi rovnou k věci. '
+        .'Před odesláním proběhne kontrola: cena, termín, sleva, slib ani dostupnost bez tvrzení neodejdou. '
         .'Když kontrola něco najde, dostaneš důvod a máš jeden další pokus. '
         .'Cenu ani termín tudy zatím neřekneš, na ty se zeptej řemeslníka. Odpověď pošli v tahu jen jednou.';
 
@@ -58,6 +59,8 @@ final readonly class ReplyCustomerTool implements Free, TurnTool
     public const string NO_ATTEMPTS = 'Pokusy na odpověď došly, nic neodešlo. Zákazník dostane od kódu zprávu, že věc předáš řemeslníkovi. Skonči bez dalších nástrojů.';
 
     public const string CANNOT_REPLY = 'Tady odpověď neodejde. Zákazník dostane od kódu zprávu, že věc předáš řemeslníkovi. Skonči bez dalších nástrojů.';
+
+    public const string NOT_SENT = 'Odpověď neodešla, přepiš ji a zavolej nástroj znovu.';
 
     public function __construct(private ClaimKinds $kinds, private TurnJournal $journal) {}
 
@@ -107,7 +110,7 @@ final readonly class ReplyCustomerTool implements Free, TurnTool
             return new ToolOutcome(self::SENT);
         }
 
-        return $this->refusal($turn) ?? $this->checked($call, $turn);
+        return $this->refusal($turn) ?? $this->notSent($run) ?? $this->checked($call, $turn);
     }
 
     /**
@@ -130,6 +133,15 @@ final readonly class ReplyCustomerTool implements Free, TurnTool
         }
 
         return $this->reachable($turn) ? null : ToolOutcome::error(self::CANNOT_REPLY);
+    }
+
+    /**
+     * Obnovený tah: volání výsledek už má a zpráva pod jeho klíčem není, takže neodešlo. Text, který
+     * kontrola nebo odchozí zprávy zamítly, se znovu neověřuje ani neposílá.
+     */
+    private function notSent(ToolRun $run): ?ToolOutcome
+    {
+        return $this->journal->steps($run->turn)->hasResultUnder($run->idempotencyKey) ? ToolOutcome::error(self::NOT_SENT) : null;
     }
 
     /** Smí text modelu do místnosti: má člověka a není v režimu „mluvím jen já“ (invariant §1.3). */

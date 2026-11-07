@@ -99,7 +99,10 @@ final readonly class DictationMode implements TurnMode
     }
 
     /** Nástroje režim nemá, takže ani bloky z nich. */
-    public function handOver(AssistantTurn $turn, string $callKey, ToolOutcome $outcome): void {}
+    public function handOver(AssistantTurn $turn, string $callKey, ToolOutcome $outcome): ToolOutcome
+    {
+        return $outcome;
+    }
 
     /** Odpověď okna uložil průchod diktátu, režim dál nic nepředává. */
     public function finish(TurnEnd $end): ?FallbackReason

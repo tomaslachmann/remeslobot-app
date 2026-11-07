@@ -125,13 +125,24 @@ final readonly class TurnSteps
     {
         $calls = array_filter($this->of(TurnStepKind::GateDecision), fn (TurnStepRecord $step) => $step->tool_name === $toolName);
 
-        return array_values(array_map(fn (TurnStepRecord $step) => TurnKey::call($step->turn_id, (int) $step->reply_seq, (int) $step->tool_index), $calls));
+        return array_values(array_map($this->callKey(...), $calls));
+    }
+
+    /** Má volání s klíčem idempotence `$callKey` už krok `tool_result`? */
+    public function hasResultUnder(string $callKey): bool
+    {
+        return array_filter($this->of(TurnStepKind::ToolResult), fn (TurnStepRecord $step) => $this->callKey($step) === $callKey) !== [];
     }
 
     /** Má tah už krok s tímto návrhem? */
     public function hasProposal(string $proposalId): bool
     {
         return array_filter($this->of(TurnStepKind::Proposal), fn (TurnStepRecord $step) => $step->proposal_id === $proposalId) !== [];
+    }
+
+    private function callKey(TurnStepRecord $step): string
+    {
+        return TurnKey::call($step->turn_id, (int) $step->reply_seq, (int) $step->tool_index);
     }
 
     private function call(TurnStepKind $kind, int $replySeq, int $index): ?TurnStepRecord

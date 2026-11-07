@@ -106,7 +106,10 @@ final class TradesmanTestMode implements TurnMode
         return null;
     }
 
-    public function handOver(AssistantTurn $turn, string $callKey, ToolOutcome $outcome): void {}
+    public function handOver(AssistantTurn $turn, string $callKey, ToolOutcome $outcome): ToolOutcome
+    {
+        return $outcome;
+    }
 
     public function finish(TurnEnd $end): ?FallbackReason
     {

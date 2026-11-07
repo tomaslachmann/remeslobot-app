@@ -113,20 +113,23 @@ final readonly class CustomerMode implements ScriptedMode
     /**
      * Odpověď po kontrole pošle zákazníkovi s klíčem volání; po pádu ji volání vrátí bez odpovědi,
      * takže se neposílá znovu. Text prošel tvrzeními a kontrolou v nástroji a jde mimo bránu:
-     * strop verdiktu nastaví výslovně ({@see VerdictCeiling::explicit()}). Odmítnutí je výsledek:
-     * zpráva pod klíčem nevznikne a tah skončí zálohou. Bloky zákazník nedostává, nástroje, které
-     * je podávají, režim nemá.
+     * strop verdiktu nastaví výslovně ({@see VerdictCeiling::explicit()}). Odmítnutí je chyba volání:
+     * zpráva pod klíčem nevznikne, model se dozví, že neodešla, a tah skončí zálohou. Bloky zákazník
+     * nedostává, nástroje, které je podávají, režim nemá.
      */
-    public function handOver(AssistantTurn $turn, string $callKey, ToolOutcome $outcome): void
+    public function handOver(AssistantTurn $turn, string $callKey, ToolOutcome $outcome): ToolOutcome
     {
         if ($outcome->reply === null) {
-            return;
+            return $outcome;
         }
         $result = $this->outbox->send($this->actor($turn)->under(VerdictCeiling::explicit()), $turn->subjectId, $outcome->reply, InitiatedBy::Reply, $callKey, $turn->lastInputId);
 
-        if (! $result->ok()) {
-            Log::warning('Odchozí zprávy odmítly odpověď po kontrole, zákazník dostane šablonu předání.', ['turn_id' => $turn->id, 'code' => $result->data['code'] ?? null, 'reason' => $result->reason]);
+        if ($result->ok()) {
+            return $outcome;
         }
+        Log::warning('Odchozí zprávy odmítly odpověď po kontrole, zákazník dostane šablonu předání.', ['turn_id' => $turn->id, 'code' => $result->data['code'] ?? null, 'reason' => $result->reason]);
+
+        return ToolOutcome::error(ReplyCustomerTool::CANNOT_REPLY);
     }
 
     public function finish(TurnEnd $end): ?FallbackReason

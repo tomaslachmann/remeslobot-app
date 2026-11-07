@@ -13,6 +13,7 @@ export const DAY_PATH = `/companies/${COMPANY}/conversation/day`;
 export const ENTRIES_PATH = `/companies/${COMPANY}/conversation/entries`;
 export const MESSAGES_PATH = `/companies/${COMPANY}/conversation/messages/`;
 export const SEEN_PATH = `/companies/${COMPANY}/conversation/seen`;
+export const PROPOSALS_PATH = `/companies/${COMPANY}/proposals`;
 
 export const entry = (seq: number, author: ConversationEntry['author'], text: string | null, turn: string | null = null): ConversationEntry => ({
   id: `entry-${seq}`,
@@ -43,9 +44,12 @@ export const settle = async () => {
   for (let round = 0; round < 6; round++) await act(async () => new Promise((resolve) => setTimeout(resolve, 0)));
 };
 
-/** Otevře obrazovku rozhovoru nad falešným serverem a falešným streamem. */
-export async function open(handler: Handler) {
-  const fake = fakeServices(handler);
+/**
+ * Otevře obrazovku rozhovoru nad falešným serverem a falešným streamem. `proposals`: odpověď na
+ * seznam otevřených návrhů; ostatní testy obrazovky návrhy neřeší, seznam je prázdný.
+ */
+export async function open(handler: Handler, proposals: Handler = () => ({ status: 200, body: { proposals: [] } })) {
+  const fake = fakeServices((request) => (request.method === 'GET' && request.path === PROPOSALS_PATH ? proposals(request) : handler(request)));
   provideServices(fake.services);
   const client = new QueryClient({ defaultOptions: { queries: { retry: false } } });
   const screen = await renderNative(

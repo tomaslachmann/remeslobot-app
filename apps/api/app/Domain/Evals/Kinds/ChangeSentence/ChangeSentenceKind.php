@@ -16,6 +16,8 @@ use InvalidArgumentException;
  * situaci (`fixtures`), jména z dat pro kontrolu kódem (`names`) a tvrzení navíc ke společným.
  * S `compare: true` pustí varianty modelu z `ai.evals.change_sentence_variants`; `from` převezme
  * obsah jiného případu vedle souboru, aby srovnání nekopírovalo případ z běžné sady.
+ * Zprávy řemeslníka (`tradesman_messages`, #590) data tohoto druhu nenesou: změny z `fixtures`
+ * nenapsal žádný tah, takže na jeho zprávu neodpovídají. Otázku řemeslníka má `outcome.change_sentence`.
  */
 final readonly class ChangeSentenceKind implements CaseKind
 {

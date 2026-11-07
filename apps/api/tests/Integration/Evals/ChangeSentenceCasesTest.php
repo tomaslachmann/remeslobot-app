@@ -42,7 +42,7 @@ function judgePrompts(array $prompts): array
     return array_values(array_filter($prompts, fn (Prompt $prompt) => $prompt->outputSchema?->name === SentenceJudge::SCHEMA));
 }
 
-it('věta nad rozhovorem po Minule: změny jsou odpovědi z tahů, soudce dostane větu a data, ze kterých vznikla', function () {
+it('věta nad rozhovorem po Minule: změny jsou odpovědi z tahů, otázka řemeslníka jde zvlášť a soudce dostane větu a data, ze kterých vznikla', function () {
     $model = ScriptedModel::swap([
         'turn' => [Reply::withToolCall('day_schedule', ['date' => sentenceRunTomorrow()]), Reply::withToolCall('visits', ['name' => 'Horák']), Reply::withText('Zítra v 9:00 Nováková, u Horáka jsi byl před 12 dny.')],
         'sentence' => [ChangeSentences::reply('Od rána: zítra v 9:00 máš Janu Novákovou a u Karla Horáka jsi byl naposledy před 12 dny.')],
@@ -52,14 +52,21 @@ it('věta nad rozhovorem po Minule: změny jsou odpovědi z tahů, soudce dostan
     $this->artisan('evals:run', ['--path' => base_path('evals/cases'), '--case' => ['remeslnik-veta-o-zmenach']])->assertSuccessful();
 
     [$sentence] = ChangeSentences::prompts($model);
+    $data = ChangeSentences::data($sentence);
     $prompt = judgePrompts($model->prompts())[0];
     $judge = json_decode($prompt->stablePrefix[1]->text, true);
     expect(EvalRuns::report($this->reports)['cases'][0]['results'][0]['failures'])->toBe([])
         ->and($prompt->stablePrefix[0]->text)->toStartWith('Posuzuješ jednu větu')
-        ->and(array_column(ChangeSentences::data($sentence)['changes'], 'author'))->toBe(['assistant', 'assistant', 'assistant'])
-        ->and(ChangeSentences::data($sentence)['changes_total'])->toBe(3)
+        // Jeho otázka je před Minule, ale odpovědi na ni jsou ve změnách: model ji dostane zvlášť, v obalu se zdrojem.
+        ->and(array_column($data['tradesman_messages'], 'body'))->toBe(['Co mám zítra? A kdy jsem byl naposledy u Horáka?'])
+        ->and(array_column($data['tradesman_messages'], 'source'))->toBe(['app'])
+        // Změnou ani věcí není: změny a jejich počet jsou jen to, co napsal parťák.
+        ->and(array_column($data['changes'], 'author'))->toBe(['assistant', 'assistant', 'assistant'])
+        ->and($data['changes_total'])->toBe(3)
         ->and($prompt->messages[0]->content[0]->text)->toContain('Od rána: zítra v 9:00 máš Janu Novákovou a u Karla Horáka jsi byl naposledy před 12 dny.')
-        ->and(array_diff_key($judge['sentence_data'], ['now' => 0]))->toBe(array_diff_key(ChangeSentences::data($sentence), ['now' => 0]))
+        // Soudce má táž data jako model věty, i s jeho otázkou, ne kontext tahu.
+        ->and(array_diff_key($judge['sentence_data'], ['now' => 0]))->toBe(array_diff_key($data, ['now' => 0]))
+        ->and($judge['sentence_data']['tradesman_messages'])->toBe($data['tradesman_messages'])
         ->and($judge)->not->toHaveKey('conversation');
 });
 

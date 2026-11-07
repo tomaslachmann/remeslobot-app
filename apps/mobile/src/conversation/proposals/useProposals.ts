@@ -1,0 +1,139 @@
+import { useQuery, useQueryClient } from '@tanstack/react-query';
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import { IdempotentWrite } from '../../api/idempotency/IdempotentWrite';
+import { rejectionOf } from '../../api/rejection';
+import { useServices } from '../../services/ServicesContext';
+import { announceAfterSpeech } from '../../ui/accessibility/useAnnouncement';
+import type { ProposalState } from './conversationProposals';
+import type { OpenProposal, ProposalChoice } from './proposalModule';
+import { apiProposalSource } from './proposalSource';
+import { proposalTexts } from './proposalTexts';
+
+/**
+ * Jak často se seznam obnoví, když je aplikace vpředu. Návrh mimo rozhovor (místnost, termín) nemá
+ * záznam, takže o něm stream nic neřekne; v pozadí se neobnovuje (`focusManager`).
+ * TODO(#615): událost ve streamu místo obnovy po 30 s.
+ */
+const PROPOSALS_REFRESH_MS = 30_000;
+
+const IDLE: ProposalState = { busy: null, failure: null, outcome: null };
+
+/** Rozepsané rozhodnutí: opakování téže volby nese stejný klíč, jiná volba je nová akce. */
+type PendingChoice = { readonly label: string; readonly write: IdempotentWrite; running: boolean };
+
+/** Co potřebuje řádek rozhovoru, aby kartu návrhu vykreslil. */
+export type ProposalCards = {
+  readonly stateOf: (proposalId: string) => ProposalState;
+  readonly choose: (proposal: OpenProposal, choice: ProposalChoice) => void;
+};
+
+/**
+ * Otevřené návrhy z TanStack Query a rozhodnutí o nich. Klíč cache nese i uživatele: telefon může
+ * střídat účty. `newestSeq` je nejnovější záznam rozhovoru (`null`, dokud se nenačte): každý nový
+ * záznam může být místo návrhu nebo jeho vyřízení, seznam se proto načte znovu. Klíče a stavy jsou
+ * tady, ne v kartě: seznam kartu mimo obrazovku odpojí a opakování musí nést stejný klíč i po návratu.
+ * Nic se neopakuje samo a nic nečeká ve frontě (ADR 0043).
+ */
+export function useProposals(userId: string, companyId: string, newestSeq: number | null) {
+  const { api, newUuid } = useServices();
+  const client = useQueryClient();
+  const source = useMemo(() => apiProposalSource(api, companyId), [api, companyId]);
+  const key = useMemo(() => ['proposals', userId, companyId], [userId, companyId]);
+  const open = useQuery({ queryKey: key, queryFn: source.open, refetchInterval: PROPOSALS_REFRESH_MS });
+  const [states, setStates] = useState<ReadonlyMap<string, ProposalState>>(new Map());
+  // Návrh, který ze seznamu serveru zmizel, ale jeho karta nebo stopa v rozhovoru zůstává.
+  const [kept, setKept] = useState<ReadonlyMap<string, OpenProposal>>(new Map());
+  const [opening, setOpening] = useState<ReadonlySet<string> | null>(null);
+  if (opening === null && open.data) setOpening(new Set(open.data.map(({ id }) => id)));
+  const pending = useRef(new Map<string, PendingChoice>());
+  const shown = useRef(new Set<string>());
+  const lastSeq = useRef(newestSeq);
+  const lastOpen = useRef<readonly OpenProposal[]>([]);
+
+  useEffect(() => {
+    const previous = lastSeq.current;
+    lastSeq.current = newestSeq;
+    if (previous !== null && previous !== newestSeq) void client.invalidateQueries({ queryKey: key });
+  }, [client, key, newestSeq]);
+
+  /** Karty právě na obrazovce: jen o nich má smysl říct, že je vyřídil někdo jiný. */
+  const noteShown = useCallback((onScreen: readonly OpenProposal[]) => onScreen.forEach(({ id }) => shown.current.add(id)), []);
+
+  // Vyřízená karta už nová není: čtečka se odloženým ohlášením nesmí ptát na něco, co je hotové.
+  const isNew = useCallback((proposalId: string) => opening !== null && !opening.has(proposalId) && !kept.has(proposalId), [kept, opening]);
+
+  const update = useCallback((id: string, state: ProposalState) => setStates((current) => new Map(current).set(id, state)), []);
+
+  const keep = useCallback((proposal: OpenProposal) => setKept((current) => new Map(current).set(proposal.id, proposal)), []);
+
+  const settle = useCallback(
+    (proposal: OpenProposal, outcome: string) => {
+      keep(proposal);
+      update(proposal.id, { ...IDLE, outcome });
+      announceAfterSpeech(outcome);
+    },
+    [keep, update],
+  );
+
+  // Návrh, který ze seznamu zmizel, vyřídil někdo jiný nebo server vyřizuje odpověď odsud. Rozběhlá
+  // odpověď se dokončí na kartě a řekne výsledek sama. Karta, která se ukázala, to řekne, nezmizí
+  // potichu; co se neukázalo (neznámý druh, držená karta), nemá o čem mluvit.
+  useEffect(() => {
+    if (open.data === undefined) return;
+    const still = new Set(open.data.map(({ id }) => id));
+    lastOpen.current
+      .filter(({ id }) => !still.has(id) && !kept.has(id))
+      .forEach((proposal) => {
+        if (pending.current.get(proposal.id)?.running) keep(proposal);
+        else if (shown.current.has(proposal.id)) settle(proposal, proposalTexts.alreadyDecided);
+      });
+    lastOpen.current = open.data;
+  }, [keep, kept, open.data, settle]);
+
+  const decide = useCallback(
+    async (proposal: OpenProposal, { label, send }: ProposalChoice) => {
+      const previous = pending.current.get(proposal.id);
+      if (previous?.running) return;
+      const choice = previous?.label === label ? previous : { label, write: new IdempotentWrite(newUuid), running: false };
+      pending.current.set(proposal.id, choice);
+      choice.running = true;
+      update(proposal.id, { ...IDLE, busy: label });
+      try {
+        await choice.write.run((requestKey) => send(source.target(proposal.id), requestKey.headers()));
+        settle(proposal, proposalTexts.answered(label));
+        void client.invalidateQueries({ queryKey: key });
+      } catch (error) {
+        const { code, message } = rejectionOf(error);
+        if (code === 'already_decided') {
+          settle(proposal, proposalTexts.alreadyDecided);
+          void client.invalidateQueries({ queryKey: key });
+        } else update(proposal.id, { ...IDLE, failure: message });
+      } finally {
+        choice.running = false;
+      }
+    },
+    [client, key, newUuid, settle, source, update],
+  );
+
+  const proposals = useMemo(() => {
+    const waiting = (open.data ?? []).filter(({ id }) => !kept.has(id));
+
+    return [...waiting, ...kept.values()].toSorted((a, b) => a.created_at.localeCompare(b.created_at));
+  }, [kept, open.data]);
+
+  const cards: ProposalCards = {
+    stateOf: (proposalId) => states.get(proposalId) ?? IDLE,
+    choose: (proposal, choice) => void decide(proposal, choice),
+  };
+
+  return {
+    /** Návrhy k ukázání od nejstaršího, i ty, které se právě vyřídily. */
+    proposals,
+    /** Návrh přišel až po otevření rozhovoru. */
+    isNew,
+    cards,
+    noteShown,
+    /** Proč se seznam nenačetl; s poslední známou kopií se neukazuje, obnoví se sám. */
+    error: open.data === undefined && open.error ? rejectionOf(open.error).message : null,
+  };
+}

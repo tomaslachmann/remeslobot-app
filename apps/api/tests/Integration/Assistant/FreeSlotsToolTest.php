@@ -1,10 +1,16 @@
 <?php
 
+use App\Domain\Actions\Actor;
 use App\Domain\Ai\FakeModel;
 use App\Domain\Ai\Reply;
+use App\Domain\Ai\ToolCall;
+use App\Domain\Assistant\AssistantMode;
+use App\Domain\Assistant\AssistantTurn;
 use App\Domain\Assistant\Gate\ToolInput\ToolInputStep;
+use App\Domain\Assistant\Subjects\Room\RoomTurnSubject;
 use App\Domain\Assistant\Tools\FreeSlots\FreeSlotsTool;
 use App\Domain\Assistant\Tools\ToolOutcome;
+use App\Domain\Assistant\Tools\ToolRun;
 use App\Domain\Assistant\Tools\TradesmanCalendar;
 use App\Domain\Calendar\Actions\SetCalendarSettings;
 use App\Domain\Calendar\Sources\AbsenceSource;
@@ -14,6 +20,8 @@ use App\Domain\Rooms\Room;
 use App\Support\Tenancy\CompanyContext;
 use App\Support\Time\IsoTimeRange;
 use App\Support\Time\TimeRange;
+use Carbon\CarbonImmutable;
+use Illuminate\Support\Str;
 use Tests\Support\Appointments;
 use Tests\Support\Assistant\RecordingDecision;
 use Tests\Support\Assistant\Turns;
@@ -143,7 +151,41 @@ it('období celé před lhůtou nebo v minulosti dá prázdná okna a řekne, od
 })->with([
     'dnešek' => [['from' => '2026-11-09', 'to' => '2026-11-09']],
     'minulý týden' => [['from' => '2026-11-02', 'to' => '2026-11-06']],
+    'rok, který tabulka svátků nepokrývá' => [['from' => '2025-12-01', 'to' => '2025-12-05']],
+    'počátek letopočtu' => [['from' => '0001-01-01', 'to' => '0001-01-05']],
 ]);
+
+it('období přes lhůtu se čte až od ní', function () {
+    $scene = Appointments::scene();
+
+    $body = freeSlotsBody(freeSlots($scene->company, freeSlotsRoom($scene), ['kind' => 'survey', 'from' => '2026-11-02', 'to' => '2026-11-10']));
+
+    expect($body['windows'])->toBe([freeWindow('2026-11-10T12:00', '2026-11-10T16:00')]);
+});
+
+it('tak daleko dopředu se kalendář nečte: chyba pro model, tah nespadne', function (string $from, string $to) {
+    $scene = Appointments::scene();
+
+    $outcome = freeSlots($scene->company, freeSlotsRoom($scene), ['kind' => 'survey', 'from' => $from, 'to' => $to]);
+
+    expect($outcome->isError)->toBeTrue()
+        ->and($outcome->text)->toBe(FreeSlotsTool::TOO_FAR);
+})->with([
+    'rok 2040' => ['2040-01-02', '2040-01-05'],
+    'poslední den kalendáře' => ['9999-12-31', '9999-12-31'],
+    'den po roce od dneška' => ['2027-11-10', '2027-11-10'],
+    'konec období přes rok od dneška' => ['2027-11-09', '2027-11-10'],
+]);
+
+it('rok od dneška v pásmu firmy se ještě čte', function () {
+    $scene = Appointments::scene();
+    // V Praze je už úterý 10. 11. 2026, v UTC ještě pondělí: strop se počítá od dne firmy.
+    $this->travelTo(Appointments::at('2026-11-10 00:30'));
+
+    $body = freeSlotsBody(freeSlots($scene->company, freeSlotsRoom($scene), ['kind' => 'survey', 'from' => '2027-11-10', 'to' => '2027-11-10']));
+
+    expect($body['windows'])->toBe([freeWindow('2027-11-10T08:00', '2027-11-10T16:00')]);
+});
 
 it('neznámé není volné: bez napojeného obsazení a nepřítomností žádné okno', function () {
     $scene = Appointments::scene();
@@ -208,6 +250,16 @@ it('neznámý druh termínu odmítne brána podle schématu', function () {
 
     expect($outcome->isError)->toBeTrue()
         ->and($outcome->text)->toStartWith(ToolInputStep::INVALID_INPUT);
+});
+
+it('neznámý druh, který projde mimo bránu, dostane radu s druhy z registru', function () {
+    $turn = new AssistantTurn((string) Str::uuid7(), (string) Str::uuid7(), AssistantMode::Customer, RoomTurnSubject::NAME, (string) Str::uuid7(), null, (string) Str::uuid7(), 'test-1', CarbonImmutable::now());
+    $call = new ToolCall('call_slots', FreeSlotsTool::NAME, '{"kind":"repair","from":"2026-11-10","to":"2026-11-10"}');
+
+    $outcome = app(FreeSlotsTool::class)->run($call, new ToolRun($turn, 'key', Actor::assistant($turn->companyId)));
+
+    expect($outcome->isError)->toBeTrue()
+        ->and($outcome->text)->toBe('Takový druh termínu neznáš. Pošli jeden z: survey, work.');
 });
 
 it('argumenty navíc řemeslníka, zákazníka ani místnost nezmění: kalendář jiné firmy se nečte', function () {

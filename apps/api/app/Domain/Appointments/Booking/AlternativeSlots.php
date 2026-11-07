@@ -115,15 +115,20 @@ final readonly class AlternativeSlots
         if ($earliest === null) {
             return null;
         }
-        $snapshot = $this->calendar->snapshot($workerUserId, $period);
+        // Jen od lhůty dál: na dny před ní se kalendář ani svátky neptají, minulost pokrývat nemusí.
+        $range = $period->end > $earliest ? new TimeRange(max($period->start, $earliest), $period->end) : null;
+        $snapshot = $this->calendar->snapshot($workerUserId, $range ?? new TimeRange($earliest, $earliest->addMinute()));
         if ($snapshot instanceof CalendarNotConfigured) {
             return null;
         }
         $minutes = $this->kinds->of($kind)->offeredMinutes($snapshot);
+        if ($range === null) {
+            return new OfferableWindows([], $earliest, $minutes);
+        }
         $windows = [];
-        foreach ($this->availability->slots($snapshot, $period) as $window) {
+        foreach ($this->availability->slots($snapshot, $range) as $window) {
             $start = max($window->start, $earliest);
-            if ($start < $window->end && ($minutes === null || $start->addMinutes($minutes) <= $window->end)) {
+            if ($minutes === null || $start->addMinutes($minutes) <= $window->end) {
                 $windows[] = new TimeRange($start, $window->end);
             }
         }

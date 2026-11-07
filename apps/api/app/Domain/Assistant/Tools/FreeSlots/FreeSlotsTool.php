@@ -35,6 +35,10 @@ use Carbon\CarbonImmutable;
  * důvod, proč je jinde obsazeno. Čas je v pásmu firmy. Na rozdíl od `free_time` (řemeslníkovi) neví-li
  * kalendář všechno, neřekne nic: neznámé není volné. Řemeslník je {@see TurnWorker}, zákazník
  * z místnosti tahu; nic z toho není argument modelu. Čte pod RLS firmy tahu. Třída rizika je čtení.
+ *
+ * TODO(#444): tah zákazníka nezná dnešek ani den v týdnu (jen `received_at` v UTC) a okna den v týdnu
+ * nenesou, takže Bára může na „příští středu dopoledne?“ vydat čtvrteční okno za středu. V režimu
+ * řemeslníka je `today` a `weekday` v kontextu, v místnosti ne. Neověřeno se skutečným modelem.
  */
 final readonly class FreeSlotsTool implements Free, TurnTool
 {
@@ -43,17 +47,20 @@ final readonly class FreeSlotsTool implements Free, TurnTool
     /** Na kolik dní nejvýš Bára volno hledá (moje volba, implementace; stejně jako `free_time`). */
     public const int MAX_DAYS = 31;
 
+    /** Na kolik let dopředu od dneška firmy Bára volno hledá (moje rozhodnutí, manažer). */
+    public const int MAX_YEARS_AHEAD = 1;
+
     public const string NO_CUSTOMER = 'Nevíš, s kým mluvíš, a podržet mu termín nejde. Žádný čas mu neříkej; termín domluví řemeslník.';
 
     public const string NO_WORKER = 'Ve firmě je víc lidí a není jasné, kdo by k zákazníkovi jel, takže nevíš, čí volno říct. Žádný čas neříkej; termín domluví řemeslník.';
 
     public const string CALENDAR_UNKNOWN = 'Kalendář řemeslníka teď celý nevidíš, takže nevíš, kdy má volno. Žádný čas zákazníkovi neříkej; termín domluví řemeslník.';
 
-    public const string UNKNOWN_KIND = 'Takový druh termínu neznáš. Pošli zaměření, nebo práci.';
+    public const string TOO_FAR = 'Tak daleko řemeslník kalendář nemá. Žádný čas neříkej; termín domluví řemeslník.';
 
     public const string INVALID_RANGE = 'Volno hledáš ve dnech od–do, nejvýš '.self::MAX_DAYS.' dní. Zkus kratší období.';
 
-    private const string DESCRIPTION = 'Podíváš se řemeslníkovi do kalendáře, kdy má ve dnech od–do volno (nejvýš 31 dní). Vezmi období, na které se zákazník ptá; když žádné neřekne, dnešek a šest dalších dní. '
+    private const string DESCRIPTION = 'Podíváš se řemeslníkovi do kalendáře, kdy má ve dnech od–do volno (nejvýš 31 dní a nejvýš rok dopředu). Vezmi období, na které se zákazník ptá; když žádné neřekne, dnešek a šest dalších dní. '
         .'Okna (windows) začínají až od earliest_start: dřívější čas řemeslník nestihne potvrdit, ten s ním domluví sám. minutes říká, jak dlouhý čas v okně vybrat; null znamená, že délku určí práce. Okno je volno, ne domluvený termín.';
 
     public function __construct(private AppointmentKinds $kinds) {}
@@ -94,7 +101,7 @@ final readonly class FreeSlotsTool implements Free, TurnTool
     {
         $kind = AppointmentKind::tryFrom(is_string($call->input['kind'] ?? null) ? $call->input['kind'] : '');
         if ($kind === null) {
-            return ToolOutcome::error(self::UNKNOWN_KIND);
+            return ToolOutcome::error('Takový druh termínu neznáš. Pošli jeden z: '.implode(', ', $this->kinds->names()).'.');
         }
         $from = TradesmanCalendar::date($call, 'from');
         $to = TradesmanCalendar::date($call, 'to');
@@ -119,7 +126,11 @@ final readonly class FreeSlotsTool implements Free, TurnTool
             return ToolOutcome::error(self::NO_WORKER);
         }
         $timezone = Company::current()->timezone;
-        $free = app(AlternativeSlots::class)->windows($worker, $kind, $timezone->days($from, $to), CarbonImmutable::now());
+        $now = CarbonImmutable::now();
+        if ($to->compare($timezone->localDate($now->setTimezone($timezone->name)->addYears(self::MAX_YEARS_AHEAD))) > 0) {
+            return ToolOutcome::error(self::TOO_FAR);
+        }
+        $free = app(AlternativeSlots::class)->windows($worker, $kind, $timezone->days($from, $to), $now);
         if ($free === null) {
             return ToolOutcome::error(self::CALENDAR_UNKNOWN);
         }

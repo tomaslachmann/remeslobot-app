@@ -22,6 +22,8 @@ use LogicException;
  * @property string $slug
  * @property string $phone_region
  * @property string $name
+ * @property string|null $trade
+ * @property string|null $region
  * @property string|null $ico
  * @property string|null $dic
  * @property bool $vat_payer

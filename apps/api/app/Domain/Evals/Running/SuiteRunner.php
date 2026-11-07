@@ -5,6 +5,7 @@ namespace App\Domain\Evals\Running;
 use App\Domain\Ai\Calls\CallMeters;
 use App\Domain\Assistant\Modes\UnsupportedModeSettings;
 use App\Domain\Evals\Cases\EvalCase;
+use App\Domain\Evals\Running\JudgmentExport\JudgmentExport;
 use Throwable;
 
 /**
@@ -24,7 +25,7 @@ use Throwable;
  */
 final readonly class SuiteRunner
 {
-    public function __construct(private CallMeters $meters) {}
+    public function __construct(private CallMeters $meters, private JudgmentExport $judgments) {}
 
     /**
      * @param  list<EvalCase>  $cases
@@ -57,8 +58,10 @@ final readonly class SuiteRunner
 
                 try {
                     $ledger->ensureAffords($costliestRun);
+                    $this->judgments->begin($case->id(), $round);
                     $run = $this->once($case, $round, $ledger);
                 } catch (BudgetExhausted $e) {
+                    $this->judgments->finish('budget_exhausted');
                     // Přerušený běh se nepočítá, jeho volání ale do exportu patří.
                     if ($ledger->calls() !== []) {
                         $calls[] = self::calls($case, $round, false, $ledger);
@@ -90,7 +93,9 @@ final readonly class SuiteRunner
             if (($budget = BudgetExhausted::in($e)) !== null) {
                 throw $budget;
             }
+            $this->judgments->finish('failed');
         }
+        $this->judgments->finish('completed');
 
         return self::describe($result, $round, $ledger);
     }

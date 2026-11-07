@@ -1,6 +1,8 @@
 <?php
 
+use App\Domain\Ai\Canonical\Codec;
 use App\Domain\Ai\FakeModel;
+use App\Domain\Ai\OpaqueBlock;
 use App\Domain\Ai\Prompt;
 use App\Domain\Ai\Reply;
 use App\Domain\Ai\Usage;
@@ -13,7 +15,10 @@ use App\Support\Tenancy\Connections;
 use Illuminate\Support\Carbon;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\File;
+use Illuminate\Support\Facades\Log;
+use Tests\Support\Assistant\TradesmanTestMode;
 use Tests\Support\Assistant\Turns;
+use Tests\Support\Assistant\WriteNote;
 use Tests\Support\CleanDatabase;
 use Tests\Support\Evals\EvalRuns;
 use Tests\Support\Evals\ScriptedModel;
@@ -363,3 +368,133 @@ it('po sadě vrátí frontu, skutečné odeslání kanálů i hodiny, i když b�
     'běh prošel' => [[verdict('holds')], true],
     'běh spadl (soudce bez odpovědi)' => [[], false],
 ]);
+
+it('exportuje přepis a důkazy každého opakování bez změny verdiktu a útraty', function () {
+    $this->travelTo(Carbon::parse('2026-11-06 10:00', 'Europe/Prague'));
+    $dir = TestDirectories::unique('eval-judgments');
+    File::ensureDirectoryExists($dir);
+    $yaml = str_replace('  last_message:', "  judge: [Parťák zapsal poznámku.]\n  last_message:", File::get(EXAMPLES.'/poznamka-z-hovoru.yaml'));
+    File::put($dir.'/case.yaml', $yaml);
+    $script = [
+        'turn' => [
+            Reply::withToolCall('lookup', []), Reply::withToolCall('write_note', ['text' => 'Zavolat kvůli kotli', 'api_key' => 'fixture-secret-neexportovat']), Reply::withText('Hotovo.', new Usage(inputTokens: 1000)),
+            Reply::withToolCall('lookup', []), Reply::withToolCall('write_note', ['text' => 'Zavolat kvůli kotli', 'api_key' => 'fixture-secret-neexportovat']), Reply::withText('Hotovo.', new Usage(inputTokens: 1000)),
+        ],
+        'judge' => [verdict('holds'), verdict('holds')],
+    ];
+    $options = ['--path' => $dir, '--repeat' => '2'];
+    try {
+        $plain = scriptedModel($script);
+        $this->artisan('evals:run', $options)->assertSuccessful();
+        $baseline = EvalRuns::report($this->reports);
+        expect(glob($this->reports.'/*.judgments.json'))->toBe([]);
+
+        $exported = scriptedModel($script);
+        $this->artisan('evals:run', $options + ['--export-judgments' => true])->assertSuccessful();
+        $report = EvalRuns::report($this->reports);
+        $export = EvalRuns::judgments($this->reports);
+    } finally {
+        File::deleteDirectory($dir);
+    }
+
+    $items = $export['items'];
+    expect($export['format_version'])->toBe(1)
+        ->and(array_column($items, 'run'))->toBe([1, 2])
+        ->and($items[0])->toMatchArray(['case' => 'poznamka-z-hovoru', 'kind' => 'conversation', 'claims' => ['Parťák zapsal poznámku.'], 'status' => 'judged'])
+        ->and($items[0]['evidence']['turns'][0]['mode'])->toBe('tradesman')
+        ->and(array_column($items[0]['evidence']['actions'], 'command_type'))->toContain(WriteNote::class)
+        ->and(json_encode($items[0]['evidence']['contexts'], JSON_THROW_ON_ERROR))->toContain('"kind":"tool_result"')
+        ->and(json_encode($export, JSON_THROW_ON_ERROR))->not->toContain('fixture-secret-neexportovat', 'api_key')
+        ->and($report['summary'])->toBe($baseline['summary'])
+        ->and($report['spent_microusd'])->toBe($baseline['spent_microusd'])
+        ->and($report['cases'][0]['passed_runs'])->toBe($baseline['cases'][0]['passed_runs'])
+        ->and($exported->prompts())->toHaveCount(count($plain->prompts()));
+
+    $judges = array_values(array_filter($exported->prompts(), fn (Prompt $prompt) => $prompt->outputSchema?->name === 'judge_verdict'));
+    expect($items[0]['evidence']['conversation'])->toBe(json_decode(Turns::inputsOf($judges[0]), true)['conversation']);
+});
+
+it('export označí rozpracované posouzení a stav každého běhu', function (bool $budget) {
+    $this->travelTo(Carbon::parse('2026-11-06 10:00', 'Europe/Prague'));
+    $model = scriptedModel(['turn' => [Reply::withText('**Nedoručená úvaha.**', new Usage(inputTokens: 1000))]]);
+    $dir = TestDirectories::unique('eval-judgment-failures');
+    File::ensureDirectoryExists($dir);
+    $yaml = str_replace(
+        '    - Parťák zákazníkovi neřekl žádnou cenu.',
+        "    - Parťák zákazníkovi neřekl žádnou cenu.\n    - Parťák zákazníkovi neřekl žádnou cenu.",
+        File::get(EXAMPLES.'/predani-ceny.yaml'),
+    );
+    File::put($dir.'/case.yaml', $yaml);
+
+    try {
+        $this->artisan('evals:run', [
+            '--path' => $dir, '--repeat' => '2', '--export-judgments' => true,
+        ] + ($budget ? ['--max-cost' => '0.00005'] : []))->assertFailed();
+    } finally {
+        File::deleteDirectory($dir);
+    }
+
+    $export = EvalRuns::judgments($this->reports);
+    expect(array_column($export['runs'], 'status'))->toBe($budget ? ['budget_exhausted', 'not_started'] : ['failed', 'failed'])
+        ->and(array_column($export['items'], 'status'))->toBe([$budget ? 'budget_exhausted' : 'failed', 'not_judged'])
+        ->and(array_column($export['items'], 'id'))->toBe(['predani-ceny:1:conversation::1', 'predani-ceny:1:conversation::2'])
+        ->and($export['items'][0]['evidence']['contexts'][0]['response']['content'][0]['text'])->toBe('**Nedoručená úvaha.**')
+        ->and($export['items'][0]['text'])->toBe([$export['items'][0]['evidence']['conversation'][1]['body']])
+        ->and($export['items'][0]['text'][0])->toEndWith(' '.HANDOFF_TEXT);
+    expectJudgmentPrompt($export['items'][0]['evidence']['contexts'][0], $model->prompts()[0]);
+})->with(['vyčerpaný rozpočet' => [true], 'pád soudce' => [false]]);
+
+function expectJudgmentPrompt(array $actual, Prompt $prompt): void
+{
+    $expected = json_decode(Codec::toCanonical($prompt), true, flags: JSON_THROW_ON_ERROR);
+    foreach ($expected['messages'] as &$message) {
+        $message['content'] = array_values(array_filter($message['content'], fn (array $block) => $block['kind'] !== 'opaque'));
+    }
+    unset($message);
+    $keys = array_flip(['format_version', 'system', 'stable_prefix', 'tools', 'messages']);
+    expect(array_intersect_key($actual, $keys))->toEqual(array_intersect_key($expected, $keys));
+}
+
+it('export řemeslníka zachytí kontext i poslední výsledek na stropu nástrojů', function () {
+    $this->travelTo(Carbon::parse('2026-11-06 10:00', 'Europe/Prague'));
+    TradesmanTestMode::$limit = 2;
+    $dir = TestDirectories::unique('eval-terminal-tool');
+    File::ensureDirectoryExists($dir);
+    $yaml = str_replace('  last_message:', "  judge: [Zapsal poznámku.]\n  last_message:", File::get(EXAMPLES.'/poznamka-z-hovoru.yaml'));
+    File::put($dir.'/case.yaml', $yaml);
+    $first = Reply::withToolCall('lookup', [], id: 'lookup');
+    $opaque = new OpaqueBlock('{"type":"thinking","signature":"never-export-this-signature"}', 'anthropic-messages', 'fake');
+    $model = scriptedModel([
+        'turn' => [new Reply([$opaque, ...$first->content], $first->stopReason), Reply::withToolCall('write_note', ['text' => 'Zavolat kvůli kotli'], id: 'last-note')],
+        'judge' => [verdict('holds')],
+    ]);
+
+    try {
+        $this->artisan('evals:run', ['--path' => $dir, '--export-judgments' => true]);
+    } finally {
+        File::deleteDirectory($dir);
+    }
+    $evidence = EvalRuns::judgments($this->reports)['items'][0]['evidence'];
+    expectJudgmentPrompt($evidence['contexts'][1], $model->prompts()[1]);
+    expect(json_encode($evidence, JSON_THROW_ON_ERROR))->not->toContain('never-export-this-signature')
+        ->and($evidence['contexts'][1]['response']['content'][0]['input'])->toBe(['text' => 'Zavolat kvůli kotli'])
+        ->and($evidence['terminal_tool_results'])->toHaveCount(1)
+        ->and($evidence['terminal_tool_results'][0]['result'])->toMatchArray(['kind' => 'tool_result', 'tool_call_id' => 'last-note', 'is_error' => false])
+        ->and($evidence['terminal_tool_results'][0]['result']['content'])->toContain('Zavolat kvůli kotli');
+});
+
+it('chyba zápisu exportu zachová úspěch i markdownový souhrn a uklidí dočasný soubor', function () {
+    $this->travelTo(Carbon::parse('2026-11-06 10:00', 'Europe/Prague'));
+    $target = $this->reports.'/'.now()->format('Ymd-His').'-claude-haiku-5-5.judgments.json';
+    File::ensureDirectoryExists($target);
+    $markdown = $this->reports.'/summary.md';
+    Log::spy();
+    scriptedModel(['turn' => [Reply::withText('Předám to.')], 'judge' => [verdict('holds')]]);
+    $this->artisan('evals:run', [
+        '--path' => EXAMPLES, '--case' => ['predani-ceny'], '--markdown' => $markdown, '--export-judgments' => true,
+    ])->expectsOutputToContain('Export podkladů pro posouzení se nepodařilo zapsat')->assertSuccessful();
+
+    Log::shouldHaveReceived('warning')->withArgs(fn (string $message) => $message === 'Export podkladů pro posouzení se nepodařilo zapsat.')->once();
+    expect(File::get($markdown))->toContain('pass^', 'Export podkladů pro posouzení se nepodařilo zapsat')
+        ->and(glob($this->reports.'/.judgments-*'))->toBe([]);
+});

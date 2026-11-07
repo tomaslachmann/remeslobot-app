@@ -1,5 +1,6 @@
 import { SplashScreen, Stack } from 'expo-router';
 import { useEffect } from 'react';
+import { AppQueryProvider } from '../query/AppQueryProvider';
 import { ServicesProvider, useServices } from '../services/ServicesContext';
 import { navigationGuards } from '../session/navigationGuards';
 import { useSessionState } from '../session/useSession';
@@ -9,7 +10,9 @@ void SplashScreen.preventAutoHideAsync();
 export default function RootLayout() {
   return (
     <ServicesProvider>
-      <RootNavigator />
+      <AppQueryProvider>
+        <RootNavigator />
+      </AppQueryProvider>
     </ServicesProvider>
   );
 }

@@ -9,6 +9,8 @@ use App\Domain\Company\Actions\AcceptMembership;
 use App\Domain\Company\Actions\AddMember;
 use App\Domain\Company\Actions\CreateCompany;
 use App\Domain\Company\MembershipRole;
+use App\Domain\Demo\DemoAccount;
+use App\Domain\Demo\DemoGuard;
 use App\Domain\Subscriptions\Actions\StartSubscription;
 use App\Domain\Users\AccessTokens;
 use App\Domain\Users\Actions\AddVerifiedIdentity;
@@ -116,7 +118,8 @@ final readonly class SignIn
 
         // Firma, členství a role jsou data firmy: zapisuje je akce firmy za nového vlastníka.
         // Zástupný název a slug do hotového onboardingu (#75), který název dodá (rozhodnutí v #13).
-        $owner = Actor::tradesman((string) Str::uuid7(), $userId);
+        $companyId = (string) Str::uuid7();
+        $owner = Actor::tradesman($companyId, $userId);
         $this->succeeded($this->actions->run($owner, new CreateCompany(
             SignInSettings::text('company.slug_prefix').Str::lower(Str::random(12)), SignInSettings::text('company.placeholder_name'),
         )));
@@ -125,6 +128,12 @@ final readonly class SignIn
         $this->succeeded($this->actions->run($owner, new AcceptMembership(is_string($membershipId) ? $membershipId : '')));
         // Předplatné vzniká s firmou (#317); tarif a období vybírá modul předplatného.
         $this->succeeded($this->actions->run($owner, StartSubscription::forNewCompany()));
+
+        // Místní zástupce Seznámení (#570, #75), až nad hotovou firmou a členstvím a v transakci
+        // registrace: selhání vrátí celou registraci. Skutečná registrace ukázku ani nesestaví.
+        if (DemoGuard::allows()) {
+            app(DemoAccount::class)->prepare($companyId, $userId);
+        }
     }
 
     /** @throws SignInRejected */

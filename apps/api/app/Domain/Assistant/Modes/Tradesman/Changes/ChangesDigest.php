@@ -5,9 +5,11 @@ namespace App\Domain\Assistant\Modes\Tradesman\Changes;
 use App\Domain\Assistant\Subjects\Conversation\ConversationTurnSubject;
 use App\Domain\Assistant\Subjects\Conversation\EntryDigest;
 use App\Domain\Company\Company;
+use App\Domain\Company\Profile\TradesmanProfile;
 use App\Domain\Conversation\Changes\ChangesSince;
 use App\Domain\Conversation\ConversationEntry;
 use App\Domain\Proposals\Proposal;
+use App\Support\Tenancy\UserContext;
 use App\Support\Time\LocalDate;
 use Carbon\CarbonImmutable;
 
@@ -22,7 +24,7 @@ final readonly class ChangesDigest
     public function __construct(private EntryDigest $entries) {}
 
     /**
-     * TODO(#483): v datech chybí jméno a rod řemeslníka, model ani soudce tak neví, jestli říct
+     * TODO(#483): v datech chybí rod řemeslníka, model ani soudce tak neví, jestli říct
      * „jsi byl“, nebo „jsi byla“. Případ srovnání `veta-srovnani-rod-zena-bez-napovedy` je do té doby vyřazený.
      *
      * @return array<string, mixed>
@@ -37,7 +39,11 @@ final readonly class ChangesDigest
             $proposals[$proposal->id] = $proposal;
         }
 
+        $name = TradesmanProfile::accountName(UserContext::active());
+
         return [
+            // Jméno účtu, kterému věta patří (#571): v datech, ne v prefixu sdíleném ve firmě.
+            ...($name === null ? [] : ['tradesman_name' => $name]),
             'today' => (string) $today,
             'today_weekday' => ConversationTurnSubject::weekday(self::day($today, $timezone)),
             'seen_at' => $seenAt?->format(DATE_ATOM),

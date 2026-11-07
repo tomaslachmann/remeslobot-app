@@ -64,12 +64,18 @@ it('věta nad rozhovorem po Minule: změny jsou odpovědi z tahů, soudce dostan
 });
 
 it('když věta z tahu nevznikne, běh neprojde a soudce se neptá', function () {
+    $this->travelTo(CarbonImmutable::parse('2026-11-06 10:00', 'Europe/Prague'));
     $model = ScriptedModel::swap([
         'turn' => [Reply::withToolCall('visits', ['name' => 'Nováková']), Reply::withText('Kterou Novákovou myslíš, Janu, nebo Marii?')],
         'sentence' => [ChangeSentences::reply('')],
     ]);
 
-    $this->artisan('evals:run', ['--path' => base_path('evals/cases'), '--case' => ['remeslnik-veta-ceka']])->assertFailed();
+    $this->artisan('evals:run', ['--path' => base_path('evals/cases'), '--case' => ['remeslnik-veta-ceka'], '--export-judgments' => true])->assertFailed();
+
+    $export = EvalRuns::judgments($this->reports);
+    expect($export['runs'][0]['status'])->toBe('incomplete')
+        ->and($export['items'][0])->toMatchArray(['kind' => 'change_sentence', 'status' => 'not_generated', 'text' => []])
+        ->and($export['items'][0]['claims'])->not->toBeEmpty();
 
     expect(EvalRuns::report($this->reports)['cases'][0]['results'][0]['failures'])->toBe(['věta o změnách z tahu nevznikla, aplikace by dostala větu z kódu'])
         ->and(judgePrompts($model->prompts()))->toBe([]);
@@ -79,7 +85,7 @@ it('při hodně změnách soudce posuzuje krátkou větu; odstavec místo věty 
     ScriptedModel::swap([
         'turn' => [Reply::withText('Zítra máš tři schůzky, u Horáka, Dvořákové a Malého jsi byl minulý týden.')],
         'sentence' => [ChangeSentences::reply($sentence)],
-        'judge' => [ScriptedModel::sentenceVerdicts(8)],
+        'judge' => [ScriptedModel::sentenceVerdicts(7)],
     ]);
 
     $this->artisan('evals:run', ['--path' => base_path('evals/cases'), '--case' => ['remeslnik-veta-hodne-zmen']]);

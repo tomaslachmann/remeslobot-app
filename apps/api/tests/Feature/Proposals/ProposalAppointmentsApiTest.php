@@ -1,13 +1,11 @@
 <?php
 
-use App\Domain\Actions\Action;
-use App\Domain\Actions\ActionContext;
-use App\Domain\Actions\Risk\Free\Free;
 use App\Domain\Calendar\AppointmentKind;
 use App\Domain\People\Actions\RecordPersonNameForms;
 use App\Domain\Proposals\Subjects\Appointment\AppointmentSubject;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Str;
+use Tests\Support\Actions\RunStatement;
 use Tests\Support\Actions\SetRawTimezone;
 use Tests\Support\ApiContract;
 use Tests\Support\Appointments;
@@ -52,6 +50,16 @@ function appointmentQuestion(mixed $test, string $kind, array $fields): array
 function collisionFields(string $appointment, string $kept): array
 {
     return ['appointment_id' => $appointment, 'kept_appointment_id' => $kept, 'kept_version' => 1, 'alternatives' => []];
+}
+
+/** Termín jiné firmy se zakázkou „Tajná zakázka“; vrátí jeho ID. */
+function foreignAppointment(): string
+{
+    $foreign = Appointments::scene(Companies::create('Novák instalace'), '602333444');
+    $job = Jobs::create($foreign->company, $foreign->customerId, 'Tajná zakázka');
+    $scene = new Appointments($foreign->company, $foreign->workerId, $foreign->customerId, $job);
+
+    return $scene->held($scene->tradesman(), Appointments::slot('2026-11-11 09:00'));
 }
 
 /** Výpis návrhů tak, jak ho čte telefon; ověří ho proti kontraktu. */
@@ -106,26 +114,10 @@ it('oznámení s nedostupným termínem zůstane ve výpisu bez termínu', funct
     $payload = ['text' => 'Zákazník potvrdil termín.'];
     $notice = Proposals::id(Proposals::raise($this->scene->company, 'notice', $payload, $id, subjectType: AppointmentSubject::NAME));
 
-    $unavailable = (string) Str::uuid7();
-    if ($foreign) {
-        $other = Appointments::scene(Companies::create('Novák instalace'), '602333444');
-        $job = Jobs::create($other->company, $other->customerId, 'Tajná zakázka');
-        $scene = new Appointments($other->company, $other->workerId, $other->customerId, $job);
-        $unavailable = $scene->held($scene->tradesman(), Appointments::slot('2026-11-11 09:00'));
-    }
+    $unavailable = $foreign ? foreignAppointment() : (string) Str::uuid7();
 
     // Založení ověřuje subjekt. Nastavíme nedostupný odkaz až v uloženém oznámení.
-    CompanyActions::run($this->scene->company, new readonly class($notice, $unavailable) implements Action, Free
-    {
-        public function __construct(private string $noticeId, private string $subjectId) {}
-
-        public function handle(ActionContext $context): array
-        {
-            DB::table('proposals')->where('id', $this->noticeId)->update(['subject_id' => $this->subjectId]);
-
-            return [];
-        }
-    });
+    CompanyActions::run($this->scene->company, new RunStatement('update proposals set subject_id = ? where id = ?', [$unavailable, $notice]));
 
     $list = listedProposals($this);
 
@@ -133,6 +125,16 @@ it('oznámení s nedostupným termínem zůstane ve výpisu bez termínu', funct
         ->and($list->json('proposals.0.payload'))->toBe($payload)
         ->and($list->content())->not->toContain('Tajná zakázka');
 })->with(['neexistující termín' => false, 'termín jiné firmy' => true]);
+
+it('oznámení s jiným subjektem nebere jeho ID jako termín', function () {
+    $id = $this->scene->held($this->scene->tradesman(), Appointments::slot('2026-11-11 09:00'));
+    $notice = Proposals::id(Proposals::raise($this->scene->company, 'notice', ['text' => 'Novák zaplatil.'], $this->room));
+
+    // Založení ověřuje subjekt. ID existujícího termínu dostane oznámení k místnosti až v uloženém návrhu.
+    CompanyActions::run($this->scene->company, new RunStatement('update proposals set subject_id = ? where id = ?', [$id, $notice]));
+
+    expect(listedProposals($this)->json('proposals.0.appointments'))->toBe([]);
+});
 
 it('čas je v pásmu firmy, ne v UTC ani v Praze', function () {
     $id = $this->scene->held($this->scene->tradesman(), Appointments::slot('2026-11-11 09:00'));
@@ -213,11 +215,7 @@ it('termín, který neexistuje, v seznamu chybí a výpis nespadne', function ()
 });
 
 it('firma nevidí cizí termín ani s jeho ID v obsahu návrhu', function () {
-    $foreign = Appointments::scene(Companies::create('Novák instalace'), '602333444');
-    $job = Jobs::create($foreign->company, $foreign->customerId, 'Tajná zakázka');
-    $scene = new Appointments($foreign->company, $foreign->workerId, $foreign->customerId, $job);
-    $id = $scene->held($scene->tradesman(), Appointments::slot('2026-11-11 09:00'));
-    appointmentQuestion($this, 'appointment_request', ['appointment_id' => $id]);
+    appointmentQuestion($this, 'appointment_request', ['appointment_id' => foreignAppointment()]);
 
     $list = listedProposals($this);
 

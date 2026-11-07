@@ -8,13 +8,14 @@ use App\Domain\Rooms\Outbound\Tradesman\TradesmanText;
 
 /**
  * Port na modul odchozích zpráv (#36), jediný pro všechny zprávy zákazníkovi: šablony z tahu,
- * odpovědi schválené návrhem i text, který řemeslník napsal sám (#180). Zprávu zařadí do
+ * odpovědi po kontrole, odpovědi schválené návrhem i text, který řemeslník napsal sám (#180). Zprávu zařadí do
  * místnosti přes `Actions::run` se zadaným klíčem; odeslání, tiché hodiny, strop zahajovaných
  * zpráv a okno na vrácení řeší #36.
  *
  * Kontrakt pro #36:
  * - obsah je jen {@see MessageTemplate} (vykreslí ji s personou zprávy),
- *   {@see ApprovedReply} (text složí při zařazení), nebo {@see TradesmanText} (beze změny);
+ *   {@see ApprovedReply} (text složí při zařazení), {@see CheckedReply} (beze změny), nebo
+ *   {@see TradesmanText} (beze změny);
  *   jiný obsah port nedostane;
  * - první zpráva parťáka, která zákazníkovi v kanálu odejde, začíná oznámením AI (pevná
  *   hranice ADR 0033); rozhoduje se při převzetí k odeslání, ne při zařazení. Zpráva, kterou

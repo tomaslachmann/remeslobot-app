@@ -62,8 +62,10 @@ final readonly class VerdictCeiling
 
     /**
      * Výslovný strop mimo bránu, rozhodl člověk nebo kód: schválený odložený příkaz (řemeslník
-     * souhlasil s konkrétním příkazem, provede se i to, co by jinak byl návrh) a šablona režimu
-     * (text z kódu, ne z modelu, smí ven bez řemeslníka, návrh §1.3). Pustí akci do „navrhni“ bez
+     * souhlasil s konkrétním příkazem, provede se i to, co by jinak byl návrh), šablona režimu
+     * (text z kódu, ne z modelu, smí ven bez řemeslníka, návrh §1.3) a odpověď po kontrole, kterou
+     * posílá režim (text ověřil `reply_customer`, zakladatel 7. 11. 2026: „Bez ceny a termínu sama
+     * (Recommended)“; rozšíří se s tvrzeními o ceně a termínu, ty jdou přes bránu). Pustí akci do „navrhni“ bez
      * kontroly rozsahu a bez povolení oblasti; odmítnutí třídy rizika platí dál (`Actions::run`
      * ho vrací dřív) a hranice odchozích zpráv taky.
      */

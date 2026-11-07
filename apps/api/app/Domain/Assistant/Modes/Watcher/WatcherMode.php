@@ -73,6 +73,11 @@ final readonly class WatcherMode implements TurnMode
         return false;
     }
 
+    public function seesPendingQuestions(): bool
+    {
+        return false;
+    }
+
     public function sources(): array
     {
         return [];
@@ -90,7 +95,10 @@ final readonly class WatcherMode implements TurnMode
         return null;
     }
 
-    public function handOver(AssistantTurn $turn, string $callKey, ToolOutcome $outcome): void {}
+    public function handOver(AssistantTurn $turn, string $callKey, ToolOutcome $outcome): ToolOutcome
+    {
+        return $outcome;
+    }
 
     /** `stay_silent`: nikomu nic. Záznam rozhodnutí přinese TODO(#224). */
     public function finish(TurnEnd $end): ?FallbackReason

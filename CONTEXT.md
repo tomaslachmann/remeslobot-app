@@ -477,6 +477,11 @@ Cokoli, co parťák připravil a čeká na rozhodnutí řemeslníka. Je jednoho 
 _Kód_: Proposal (typy `notice`, `question`, `approval`)
 _Avoid_: koncept, úkol, notifikace
 
+**Nahrazení otázky**:
+Zákazník k čekající otázce řekne něco, co řemeslníkovi k odpovědi pomůže. Parťák položí novou otázku se vším, co pořád platí, i s tím novým, a starou v tomtéž kroku stáhne. Nová otázka je nástupce staré a přebírá její dřívější připomínku. Řemeslník vidí jen aktuální otázku a ve dni zůstane stopa „staženo, nahrazeno novější otázkou“. Když řemeslník stihl odpovědět dřív, platí jeho odpověď a nahrazení se neprovede. Text se nikdy nepřepisuje.
+_Kód_: `SupersedeProposal`, `supersedes_id`, `successor_id`, `QuestionContent::supersedable()`
+_Avoid_: přepsání otázky, nová verze otázky
+
 **Odložený příkaz**:
 To, co se provede, až řemeslník schválení odsouhlasí (třeba odeslání odpovědi zákazníkovi). Provede ho kód, ne parťák; za koho (parťák, řemeslník, nebo uživatel, který souhlasil) a do čích dat, určí příkaz sám. Příkaz, který mění peníze nebo nejde vrátit, vyžaduje podpis zařízení. Výjimka: když ho po povolení oblasti peníze provede parťák sám, podpis nahradí povolení, ale jen u příkazů, které to výslovně dovolují (třeba vystavení faktury); sleva a dobropis podpis vyžadují vždy.
 _Kód_: DeferredCommand
@@ -630,14 +635,24 @@ _Kód_: RiskClass
 _Avoid_: oprávnění, úroveň rizika
 
 **Strop verdiktu**:
-Co brána pustila u jednoho volání nástroje: nejpřísnější rozhodnutí třídy rizika, které se ještě provede, zákazník, pro kterého brána rozhodla, a jestli úkon pustila podle povolení oblasti. V rozhovoru se zákazníkem je to vždy zákazník rozhovoru, ne ten, o kterém mluví nástroj. Úkon, který nástroj opravdu udělá, se neprovede, když je přísnější, nebo se týká jiného zákazníka; úkon, který neřekne, kterého zákazníka se týká, povolení nedostane. Nástroj bez stropu neběží: bez rozhodnutí brány smí jen volné úkony. Schválený návrh a šablona zprávy mají strop daný výslovně.
+Co brána pustila u jednoho volání nástroje: nejpřísnější rozhodnutí třídy rizika, které se ještě provede, zákazník, pro kterého brána rozhodla, a jestli úkon pustila podle povolení oblasti. V rozhovoru se zákazníkem je to vždy zákazník rozhovoru, ne ten, o kterém mluví nástroj. Úkon, který nástroj opravdu udělá, se neprovede, když je přísnější, nebo se týká jiného zákazníka; úkon, který neřekne, kterého zákazníka se týká, povolení nedostane. Nástroj bez stropu neběží: bez rozhodnutí brány smí jen volné úkony. Schválený návrh, šablona zprávy a odpověď po kontrole mají strop daný výslovně.
 _Kód_: VerdictCeiling
 _Avoid_: limit, oprávnění
 
 **Tvrzení**:
-Část odpovědi zákazníkovi, která odkazuje na ověřitelný záznam: položku ceníku, volný čas, termín, fakturu, nabídku, téma ze scénáře, předání, nebo diktát řemeslníka.
+Část odpovědi zákazníkovi, která odkazuje na ověřitelný záznam: položku ceníku, volný čas, termín, fakturu, nabídku, téma ze scénáře, údaj z profilu řemeslníka, předání, nebo diktát řemeslníka. Tvrzení s frází doplní kód do textu; tvrzení bez fráze (téma ze scénáře, údaj z profilu řemeslníka) je opora pro kontrolu a Bára to řekne vlastními slovy.
 _Kód_: Claim
 _Avoid_: fakt, citace
+
+**Kontrola tvrzení**:
+Samostatné volání modelu před odesláním odpovědi: hledá cenu, termín, slevu, slib a dostupnost, které v tvrzeních nemají oporu. Tón ani doptávání neposuzuje.
+_Kód_: ClaimCheck
+_Avoid_: validace textu
+
+**Odpověď po kontrole**:
+Text Báry pro zákazníka s frázemi z tvrzení, který prošel kontrolou tvrzení. Jediný text modelu, který smí k zákazníkovi bez schválení řemeslníkem.
+_Kód_: CheckedReply
+_Avoid_: volný text
 
 **Šablona zprávy**:
 Pevně daná zpráva zákazníkovi: potvrzení, urgence, upomínka, nebo předání („Tohle vám řekne pan Hájek sám, napíšu mu to.“).

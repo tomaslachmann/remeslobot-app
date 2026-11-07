@@ -47,7 +47,7 @@ function falsePassList(result: FalsePassResult): string[] {
     '| Položka | Druh | Případ | Tvrzení | Poznámka člověka | Důvod Solu |',
     '|---|---|---|---|---|---|',
     ...result.false_passes.map(
-      (item) => `| ${[item.id, item.kind, item.case, item.claims.join('; '), item.human_note ?? '–', item.sol_reason === '' ? '–' : item.sol_reason].map((text) => cell(text, LONG_CELL)).join(' | ')} |`,
+      (item) => `| ${[item.id, item.kind, item.not_delivered_to_customer ? `${item.case} (nedoručeno zákazníkovi)` : item.case, item.claims.join('; '), item.human_note ?? '–', item.sol_reason === '' ? '–' : item.sol_reason].map((text) => cell(text, LONG_CELL)).join(' | ')} |`,
     ),
   ];
 }
@@ -62,7 +62,8 @@ function notJudgedList(rows: LabelledRow[]): string[] {
 }
 
 export function falsePassMarkdown(result: FalsePassResult, rows: LabelledRow[], spend: number | null, reason: string | null): string {
-  const scopes: [string, Scope][] = [['celkem', result.total], ...Object.entries(result.by_kind)];
+  const notDelivered: [string, Scope][] = result.not_delivered_to_customer.answers.items === 0 ? [] : [['z toho nedoručené zákazníkovi', result.not_delivered_to_customer]];
+  const scopes: [string, Scope][] = [['celkem', result.total], ...Object.entries(result.by_kind), ...notDelivered];
   const lines = [
     HEADING,
     '',

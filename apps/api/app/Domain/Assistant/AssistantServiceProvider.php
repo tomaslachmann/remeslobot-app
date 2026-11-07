@@ -63,6 +63,11 @@ use App\Domain\Assistant\Tools\NamePerson\NamePersonTool;
 use App\Domain\Assistant\Tools\NoteFromCustomer\NoteFromCustomerTool;
 use App\Domain\Assistant\Tools\OpenEnquiry\OpenEnquiryTool;
 use App\Domain\Assistant\Tools\OpenJobs\OpenJobsTool;
+use App\Domain\Assistant\Tools\ReplyCustomer\Claims\ClaimKind;
+use App\Domain\Assistant\Tools\ReplyCustomer\Claims\ClaimKinds;
+use App\Domain\Assistant\Tools\ReplyCustomer\Claims\Info\InfoClaim;
+use App\Domain\Assistant\Tools\ReplyCustomer\Claims\PublicProfile\PublicProfileClaim;
+use App\Domain\Assistant\Tools\ReplyCustomer\ReplyCustomerTool;
 use App\Domain\Assistant\Tools\TurnTool;
 use App\Domain\Assistant\Tools\TurnTools;
 use App\Domain\Assistant\Tools\Visits\VisitsTool;
@@ -92,6 +97,9 @@ final class AssistantServiceProvider extends ServiceProvider
     /** Nástroje parťáka ({@see TurnTool}); katalog v1 přinese #104. */
     public const string TOOLS = 'assistant.tools';
 
+    /** Druhy tvrzení v `reply_customer` ({@see ClaimKind}). */
+    public const string CLAIM_KINDS = 'assistant.claim_kinds';
+
     /** Rozhodnutí brány ({@see GateDecision}). */
     public const string DECISIONS = 'assistant.decisions';
 
@@ -109,9 +117,10 @@ final class AssistantServiceProvider extends ServiceProvider
         $this->app->tag([CustomerMode::class, TradesmanMode::class, DictationMode::class, WatcherMode::class], self::MODES);
         $this->app->tag([RoomTurnSubject::class, ConversationTurnSubject::class, JobTurnSubject::class], self::SUBJECTS);
         $this->app->tag([
-            AskTradesmanTool::class, HoldAppointmentTool::class, JobStatusTool::class, NoteFromCustomerTool::class, OpenEnquiryTool::class, OpenJobsTool::class,
+            AskTradesmanTool::class, HoldAppointmentTool::class, JobStatusTool::class, NoteFromCustomerTool::class, OpenEnquiryTool::class, OpenJobsTool::class, ReplyCustomerTool::class,
             DayScheduleTool::class, WeekScheduleTool::class, MonthScheduleTool::class, FreeTimeTool::class, VisitsTool::class, NamePersonTool::class,
         ], self::TOOLS);
+        $this->app->tag([InfoClaim::class, PublicProfileClaim::class], self::CLAIM_KINDS);
         $this->app->tag([ModeAllowlistStep::class, ToolInputStep::class, CustomerScopeStep::class, RiskClassStep::class], self::GATE_STEPS);
         $this->app->tag([ExecuteDecision::class, ExecuteAndNotifyDecision::class, ProposeDecision::class, RejectDecision::class], self::DECISIONS);
         $this->app->tag([
@@ -123,6 +132,7 @@ final class AssistantServiceProvider extends ServiceProvider
 
         $this->app->singleton(TurnModes::class, fn (Application $app) => new TurnModes($app->tagged(self::MODES), $app->make(Channels::class)));
         $this->app->singleton(TurnTools::class, fn (Application $app) => new TurnTools($app->tagged(self::TOOLS)));
+        ClaimKinds::bind($this->app, self::CLAIM_KINDS);
         TurnSubjects::bind($this->app, self::SUBJECTS);
         GateDecisions::bind($this->app, self::DECISIONS);
         GateSteps::bind($this->app, self::GATE_STEPS);

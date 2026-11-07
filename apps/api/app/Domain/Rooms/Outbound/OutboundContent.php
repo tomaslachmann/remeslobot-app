@@ -9,9 +9,10 @@ use App\Domain\Rooms\Outbound\Windows\MessageWindow;
 use Carbon\CarbonImmutable;
 
 /**
- * Obsah odchozí zprávy: od parťáka šablona z kódu ({@see MessageTemplate}), nebo odpověď
- * schválená řemeslníkem ({@see ApprovedReply}); volný text parťáka ne (invariant §1.3). Jediný
- * volný text je ten, který řemeslník napsal sám ({@see Tradesman\TradesmanText}, #180).
+ * Obsah odchozí zprávy: od parťáka šablona z kódu ({@see MessageTemplate}), odpověď schválená
+ * řemeslníkem ({@see ApprovedReply}), nebo odpověď po kontrole ({@see CheckedReply}); volný text
+ * parťáka bez kontroly ne (invariant §1.3). Bez kontroly jde jen text, který řemeslník napsal sám
+ * ({@see Tradesman\TradesmanText}, #180).
  * Odchozí zprávy se podle druhu obsahu nevětví, jen se ho ptají.
  */
 interface OutboundContent
@@ -30,7 +31,7 @@ interface OutboundContent
     public function allowedWhenSilent(): bool;
 
     /**
-     * Je zpráva odpověď parťáka přímo v rozhovoru (šablona tahu)? V hovoru ji neposílá hranice
+     * Je zpráva odpověď parťáka přímo v rozhovoru (šablona tahu, odpověď po kontrole)? V hovoru ji neposílá hranice
      * psaně, řekne ji modul hovoru (#45). Psaná odpověď, kterou schválil řemeslník, ne.
      */
     public function partOfConversation(): bool;
@@ -51,8 +52,8 @@ interface OutboundContent
     public function validUntil(): ?CarbonImmutable;
 
     /**
-     * Odkud obsah je, v datech zprávy: šablona (`template`), nebo návrh a kdo ho schválil
-     * (`proposal_id`, `approved_by`).
+     * Odkud obsah je, v datech zprávy: šablona (`template`), návrh a kdo ho schválil
+     * (`proposal_id`, `approved_by`), nebo nic (text z tahu pod klíčem zprávy).
      *
      * @return array{template?: string, proposal_id?: string, approved_by?: string}
      */

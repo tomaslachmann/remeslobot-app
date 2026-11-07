@@ -144,7 +144,7 @@ it('popis ask_tradesman: žádný dotaz se neztratí, různá rozhodnutí zvlá�
     $definition = app(TurnTools::class)->get(AskTradesmanTool::NAME)->definition();
     $schema = json_decode($definition->parametersSchema, true, flags: JSON_THROW_ON_ERROR);
 
-    expect($definition->description)->toContain('Žádný dotaz zákazníka, na který potřebuješ řemeslníka, se nesmí ztratit')
+    expect($definition->description)->toContain('Žádný nový dotaz zákazníka, na který potřebuješ řemeslníka, se nesmí ztratit: polož na něj otázku, pokud ještě nečeká.')
         ->toContain('Různá rozhodnutí polož jako samostatné otázky, jednu po druhé, i když přišla v jedné zprávě')
         ->toContain('Do jedné otázky smíš sloučit jen dotazy na tutéž věc')
         ->toContain('nebo zbylé dotazy, když by se samostatné otázky nevešly do volání nástrojů, která v tahu máš')

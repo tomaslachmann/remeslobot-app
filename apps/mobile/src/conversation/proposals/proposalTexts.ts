@@ -3,7 +3,8 @@ import type { ProposalType } from './proposalModule';
 /**
  * Texty návrhů v rozhovoru na jednom místě. „Ke schválení“, „Schválit“, „Ještě ne.“ a „Dobře.“ jsou
  * z návrhu (16b, 9a), „Jiný čas“ a „Odmítnout“ z 28a, „Potvrdit“ z ticketu. Věty otázek jsou volby
- * agenta k #171: návrh a kontrakt je nemají, server posílá jen odkazy.
+ * agenta k #171: návrh a kontrakt je nemají, server posílá jen odkazy. Popisky řádků srážky
+ * rozhodl zakladatel 7. 11. 2026.
  */
 export const proposalTexts = {
   /** Co řekne čtečka, když návrh přijde, až když je rozhovor otevřený. */
@@ -39,6 +40,10 @@ export const proposalTexts = {
       appointment_offer_collision: 'Zákazník chce čas, který jsi už nabídl někomu jinému. Navrhuju nechat platit tvoji nabídku a jemu nabídnout jiný.',
     },
     title: 'Stejný čas',
+    kept: 'Čas zůstane',
+    offered: 'Nabídnu jiný čas',
+    released: 'Uvolním termín',
+    alternatives: 'Jiné časy',
     accept: 'Souhlasím',
     decline: 'Rozhodnu sám.',
   },

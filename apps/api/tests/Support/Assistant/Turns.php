@@ -157,6 +157,21 @@ final class Turns
             SQL);
     }
 
+    /**
+     * Rozbije konec tahu: pád po všem, co tah udělal, i po šabloně zálohy. Opraví {@see repairInserts()}.
+     */
+    public static function breakTurnEnd(): void
+    {
+        DB::connection(Connections::OWNER)->unprepared(<<<'SQL'
+            create or replace function test_break_inserts() returns trigger language plpgsql as $$
+            begin
+                raise exception 'Konec tahu je v testu rozbitý.';
+            end
+            $$;
+            create trigger test_break_inserts before update on assistant_turns for each row when (new.state <> old.state) execute function test_break_inserts();
+            SQL);
+    }
+
     public static function repairInserts(): void
     {
         foreach (self::BREAKABLE as $table) {

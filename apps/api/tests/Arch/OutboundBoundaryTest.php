@@ -1,6 +1,9 @@
 <?php
 
+use App\Domain\Assistant\Tools\ReplyCustomer\ReplyCustomerTool;
+use App\Domain\Assistant\Tools\ToolOutcome;
 use App\Domain\Rooms\Outbound\Actions\QueueMessage;
+use App\Domain\Rooms\Outbound\CheckedReply;
 use App\Domain\Rooms\Outbound\CustomerOutbox;
 use App\Domain\Rooms\Outbound\MessageTemplate;
 use App\Domain\Rooms\Outbound\OutboundMessage;
@@ -14,7 +17,7 @@ use Tests\Support\Arch\PhpFiles;
 
 /*
  * Invariant odchozí zprávy (návrh §1.3): zprávu zákazníkovi skládá jen hranice CustomerOutbox
- * a obsah je šablona z kódu, nebo schválená odpověď. Šablona nesmí vzít volný text (třeba
+ * a obsah je šablona z kódu, schválená odpověď, nebo odpověď po kontrole. Šablona nesmí vzít volný text (třeba
  * výstup modelu) zvenku. Jediný volný text je ten, který řemeslník napsal sám (#180).
  */
 
@@ -44,6 +47,11 @@ function templateViolations(ReflectionClass $class): array
 arch('odchozí zprávu zákazníkovi skládá jen hranice CustomerOutbox')
     ->expect(OutboundMessage::class)
     ->toOnlyBeUsedIn([CustomerOutbox::class, OutboundMessages::class, OutboundQueue::class, 'Tests']);
+
+// Text modelu jde zákazníkovi jen z `reply_customer` po tvrzeních a kontrole (invariant §1.3, #623).
+arch('odpověď po kontrole skládá jen nástroj reply_customer')
+    ->expect(CheckedReply::class)
+    ->toOnlyBeUsedIn([ReplyCustomerTool::class, ToolOutcome::class, CustomerOutbox::class, OutboundMessage::class, OutboundMessages::class, 'Tests']);
 
 // Volný text jde zákazníkovi jen od řemeslníka, který píše sám (#180); parťák ho složit nemůže.
 arch('text řemeslníka skládá jen „Píšu sám“ za řemeslníka')

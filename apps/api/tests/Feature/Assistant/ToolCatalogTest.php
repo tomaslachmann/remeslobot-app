@@ -56,11 +56,12 @@ it('strop volání a paralelní volání registrovaných režimů: zákazník 5 
  * (G3) a čtecí nástroje subjektu `open_jobs` a `job_status` (část 4c, zakladatel 4. 11. 2026: „Jen
  * customer a phone“) jsou v režimech zákazníka. Samostatný `propose_*` v1 nemá
  * (G4): návrh vzniká rozhodnutím brány „navrhni“, explicitní `propose_*` přijdou s doménami
- * (#226, #284/#261, #48).
+ * (#226, #284/#261, #48). `reply_customer` (#623) je zatím jen v režimu zákazník: telefon přinese #632,
+ * řemeslníka #631.
  */
 const MODE_TOOLS = [
     'tradesman' => ['ask_tradesman', 'day_schedule', 'free_time', 'month_schedule', 'name_person', 'visits', 'week_schedule'],
-    'customer' => ['ask_tradesman', 'hold_appointment', 'job_status', 'note_from_customer', 'open_enquiry', 'open_jobs'],
+    'customer' => ['ask_tradesman', 'hold_appointment', 'job_status', 'note_from_customer', 'open_enquiry', 'open_jobs', 'reply_customer'],
     'phone' => ['ask_tradesman', 'hold_appointment', 'job_status', 'note_from_customer', 'open_enquiry', 'open_jobs'],
     'watcher' => ['ask_tradesman'],
     'dictation' => [],

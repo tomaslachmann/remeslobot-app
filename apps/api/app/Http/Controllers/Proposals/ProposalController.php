@@ -13,6 +13,7 @@ use App\Http\Resources\Proposals\CancelledProposalResource;
 use App\Http\Resources\Proposals\OpenProposalsResource;
 use App\Http\Responses\ActionFailure;
 use App\Support\Tenancy\UserContext;
+use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
 
 /**
@@ -36,13 +37,13 @@ final class ProposalController extends Controller
      *
      * Opakovaný požadavek se stejným `Idempotency-Key` odpověď neprovede znovu a vrátí původní
      * výsledek. Když návrh mezitím vyřídil jiný telefon, je to odmítnutí `already_decided`
-     * („Už vyřízeno.“). Souhlas s návrhem, který musí podepsat zařízení, nese `payload_hash`
+     * („Už vyřízeno.“). Pokud byla otázka nahrazena, nese odmítnutí i `successor_id`. Souhlas s návrhem, který musí podepsat zařízení, nese `payload_hash`
      * a `signature`: bez nich je `signature_required`, s neplatným podpisem `rejected_signature`
      * a s otiskem jiného obsahu `payload_changed`. Odpověď, kterou druh návrhu nezná, je `invalid_answer`.
      *
      * @throws Rejection
      */
-    public function answer(AnswerRequest $request, Proposals $proposals, string $company, string $proposal): AnsweredProposalResource
+    public function answer(AnswerRequest $request, Proposals $proposals, string $company, string $proposal): AnsweredProposalResource|JsonResponse
     {
         $result = $proposals->answer(
             Actor::tradesman(strtolower($company), UserContext::active()),
@@ -51,6 +52,18 @@ final class ProposalController extends Controller
             RequireIdempotencyKey::key($request),
             $request->deviceSignature(),
         );
+        // TODO(#171): aplikace podle `successor_id` ukáže nástupce a rozepsaný text nechá v poli.
+        $successor = $result->data['successor_id'] ?? null;
+        if ($result->rejectionCode('') === 'already_decided' && is_string($successor)) {
+            return response()->json([
+                'code' => 'already_decided',
+                'message' => (string) $result->reason,
+                /** @var string
+                 * @format uuid
+                 */
+                'successor_id' => $successor,
+            ], 422);
+        }
         if (! $result->ok()) {
             // Odpověď verzi nehlídá (rozhoduje podmíněný zápis), neúspěch je vždy odmítnutí (422).
             throw ActionFailure::rejection($result);

@@ -33,6 +33,7 @@ export const Parts: Story = {
         <RowGroup>
           <DateRow when="today" tile={{ label: 'PO', number: '2' }} spoken="pondělí 2. listopadu, od 7:00 do 17:00" title="7:00–17:00" />
           <DateRow when="earlier" tile={{ label: 'říj 26', number: '14', order: 'numberFirst' }} spoken="středa 14. října, Oprava prahu, práce, od 8:00 do 10:30" title="Oprava prahu" detail="práce · 8:00–10:30" />
+          <DateRow when="earlier" tile={{ label: 'ÚT', number: '10' }} spoken="Čas zůstane, Horáková, Podlaha, zaměření, úterý 10. listopadu, od 9:00 do 10:00" caption="Čas zůstane" title="Horáková · Podlaha · zaměření" detail="út 10. 11. · 9:00–10:00" />
         </RowGroup>
       </StorySection>
       <StorySection title="Týden" layout="column">

@@ -1,15 +1,7 @@
-import { DateRow } from '../../../../ui/calendar/dateRow/DateRow';
 import type { BlockModule } from '../../blockModule';
 import { blockTexts } from '../../blockTexts';
-import { calendarDay, clockOf, clockRange, dateOf, rangeTitle, spokenDate, spokenDays, spokenRange, weekdayShort } from '../../calendar/calendarDates';
-import { dayTileOf } from '../../calendar/dayTile';
-
-type Window = { readonly start: string; readonly end: string };
-
-/** Okno časem; přes půlnoc i se dnem konce („16:00 – út 8:00“). */
-function rangeOf({ start, end }: Window): string {
-  return dateOf(end) === dateOf(start) ? clockRange(start, end) : `${clockOf(start)} – ${weekdayShort(calendarDay(dateOf(end)))} ${clockOf(end)}`;
-}
+import { rangeTitle, spokenDays } from '../../calendar/calendarDates';
+import { timeWindowRow } from '../../calendar/timeWindowRow';
 
 /**
  * Volno (návrh 7f, „Kdy mám volno?“): volná okna po dnech. Co Bára v kalendáři nevidí
@@ -25,12 +17,6 @@ export const freeTimeBlock: BlockModule<'free_time'> = ({ from, to, windows, unk
     ...(notes.length === 0 ? {} : { text: { body: notes.join('. ') } }),
     ...(windows.length === 0
       ? {}
-      : {
-          rows: windows.map((window) => {
-            const day = calendarDay(dateOf(window.start));
-
-            return <DateRow key={window.start} {...dayTileOf(day, today)} spoken={`${spokenDate(day)}, ${spokenRange(window.start, window.end)}`} title={rangeOf(window)} />;
-          }),
-        }),
+      : { rows: windows.map((window) => timeWindowRow(window, today)) }),
   };
 };

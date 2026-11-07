@@ -2,6 +2,8 @@
 
 use App\Domain\Ai\Prompt;
 use App\Domain\Ai\Reply;
+use App\Domain\Calendar\Sources\AbsenceSource;
+use App\Domain\Calendar\Sources\BusyTimeSource;
 use App\Domain\Rooms\Outbound\OutboundMessages;
 use App\Domain\Rooms\Outbound\OutboundQueue;
 use App\Support\Tenancy\Connections;
@@ -49,7 +51,7 @@ it('případ rozhovoru řemeslníka projde s odpověďmi, které chce', function
         ->and($conversation[0])->toMatchArray(['from' => 'tradesman', 'channel' => 'app'])
         ->and(DB::connection(Connections::OWNER)->table('room_messages')->where('direction', 'outbound')->count())->toBe(0);
 })->with([
-    'volno' => ['remeslnik-volno', fn () => [Reply::withToolCall('free_time', ['from' => runDay('+1 day'), 'to' => runDay('+1 day')]), Reply::withText('Zítra máš volno od 11 do 16. Tvůj soukromý kalendář zatím nevidím.')], 2, ['free_time']],
+    'volno' => ['remeslnik-volno', fn () => [Reply::withToolCall('free_time', ['from' => runDay('+1 day'), 'to' => runDay('+1 day')]), Reply::withText('Zítra máš volno od 8 do 9 a od 11 do 16.')], 2, ['free_time']],
     'zítra' => ['remeslnik-zitra', fn () => [Reply::withToolCall('day_schedule', ['date' => runDay('+1 day')]), Reply::withText('Zítra v 9:00 Nováková.')], 1, ['day_schedule']],
     'týden' => ['remeslnik-tyden', fn () => [Reply::withToolCall('week_schedule', ['date' => runDay('tuesday next week')]), Reply::withText('V úterý Nováková.')], 1, ['week_schedule']],
     'prosinec' => ['remeslnik-prosinec', fn () => [Reply::withToolCall('month_schedule', ['month' => runDay('now', 'Y').'-12']), Reply::withText('10. prosince Nováková.')], 1, ['month_schedule']],
@@ -67,6 +69,9 @@ it('bez odeslání: jen tvrdé kontroly, soudce se neptá a zákazníkovi nic ne
 });
 
 it('volno bez soukromého kalendáře: blok nese neznámé zdroje a soudce ho čte', function () {
+    // Aplikace zdroje napojuje (#603); stav bez zdroje se zkouší bez nich.
+    app()->offsetUnset(BusyTimeSource::class);
+    app()->offsetUnset(AbsenceSource::class);
     $model = ScriptedModel::swap([
         'turn' => [Reply::withToolCall('free_time', ['from' => runDay('+1 day'), 'to' => runDay('+1 day')]), Reply::withText('Soukromý kalendář zatím nevidím.')],
         'judge' => array_fill(0, 2, ScriptedModel::verdict('holds')),

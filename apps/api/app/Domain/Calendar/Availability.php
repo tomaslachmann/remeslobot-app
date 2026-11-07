@@ -24,8 +24,7 @@ final readonly class Availability
         if (! $calendar->coverage->contains($range)) {
             throw new LogicException('Snímek kalendáře nepokrývá celý rozsah dotazu.');
         }
-        $day = $calendar->timezone->localDate($range->start);
-        $last = $calendar->timezone->localDate($range->end->subMicrosecond());
+        [$day, $last] = $calendar->timezone->localDays($range);
         $blocked = $calendar->busyTimes;
         foreach ($calendar->appointments as $appointment) {
             if ($appointment->state->occupiesTime()) {

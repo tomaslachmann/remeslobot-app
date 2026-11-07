@@ -1,3 +1,4 @@
+import type { AppointmentPart } from '../../../blocks/calendar/appointmentParts';
 import { choicesFrom, type ProposalFace, type ProposalModule, type ProposalOf, type ProposalWidget } from '../../proposalModule';
 import { appointmentCollisionContent } from './contents/appointmentCollision/appointmentCollisionContent';
 import { appointmentRequestContent } from './contents/appointmentRequest/appointmentRequestContent';
@@ -26,7 +27,8 @@ export type QuestionFace = {
   readonly labelOf: (option: string) => string | undefined;
 };
 
-export type QuestionContent<Kind extends QuestionKind> = (payload: QuestionPayloadOf<Kind>) => QuestionFace;
+/** Obsah otázky druhu `Kind`: z dat otázky a termínů, na které odkazuje (`appointments` z výpisu). */
+export type QuestionContent<Kind extends QuestionKind> = (payload: QuestionPayloadOf<Kind>, appointments: readonly AppointmentPart[]) => QuestionFace;
 
 /**
  * TODO(#171): moduly pro `appointment_unconfirmed`, `customer_note`, `weekend_reminders`
@@ -37,7 +39,7 @@ type ImplementedKind = Exclude<QuestionKind, 'appointment_unconfirmed' | 'custom
 
 /**
  * Registr obsahů otázky: každý druh obsahu z kontraktu je modul, který složí větu a popisky
- * možností. Server posílá jen odkazy, větu skládá aplikace.
+ * možností. Server posílá jen odkazy a termíny, větu skládá aplikace.
  */
 const questionContents: { readonly [Kind in ImplementedKind]: QuestionContent<Kind> } = {
   text: textContent,
@@ -47,22 +49,22 @@ const questionContents: { readonly [Kind in ImplementedKind]: QuestionContent<Ki
   appointment_offer_collision: appointmentCollisionContent,
 };
 
-const lookup: Readonly<Record<string, (payload: never) => QuestionFace>> = questionContents;
+const lookup: Readonly<Record<string, (payload: never, appointments: readonly AppointmentPart[]) => QuestionFace>> = questionContents;
 
 /** Obsah otázky z modulu jejího druhu; `null`: druh, který tahle verze aplikace nezná. */
-function contentFace(payload: QuestionPayload): QuestionFace | null {
+function contentFace(payload: QuestionPayload, appointments: readonly AppointmentPart[]): QuestionFace | null {
   if (!Object.hasOwn(lookup, payload.kind)) return null;
-  const content = lookup[payload.kind] as (payload: QuestionPayload) => QuestionFace;
+  const content = lookup[payload.kind] as (payload: QuestionPayload, appointments: readonly AppointmentPart[]) => QuestionFace;
 
-  return content(payload);
+  return content(payload, appointments);
 }
 
 /**
  * Otázka: možnosti z výpisu podle obsahu. Odpověď vlastními slovy (`free_text_field`) karta nemá,
  * formulář do bloku nepatří (7j). Bez karty není pod čím stát schválení, je z něj první odpověď.
  */
-export const questionProposal: ProposalModule<'question'> = ({ payload, answer_options: options }): ProposalFace | null => {
-  const face = contentFace(payload);
+export const questionProposal: ProposalModule<'question'> = ({ payload, appointments, answer_options: options }): ProposalFace | null => {
+  const face = contentFace(payload, appointments);
   if (face === null) return null;
   const { sentence, widget, primary, labelOf } = face;
   const { approval, replies } = choicesFrom(

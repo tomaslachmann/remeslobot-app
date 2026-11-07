@@ -5,7 +5,6 @@ namespace App\Domain\Assistant\Tools\FreeTime;
 use App\Domain\Actions\Risk\Free\Free;
 use App\Domain\Ai\Tool;
 use App\Domain\Ai\ToolCall;
-use App\Domain\Appointments\Booking\CalendarFit;
 use App\Domain\Assistant\AssistantMode;
 use App\Domain\Assistant\AssistantTurn;
 use App\Domain\Assistant\Tools\Deferral;
@@ -28,10 +27,10 @@ use Carbon\CarbonImmutable;
  * od–do z kalendáře ({@see Availability}, #26) jako blok volna. Kalendář je vždy uživatele, za
  * kterého parťák jedná. Okno, které už začalo, ukáže od teď; co už proběhlo, ne.
  *
- * Soukromé zdroje, které kalendář ještě nezná (obsazeno #79, nepřítomnosti #80), blok vede mezi
- * neznámými (`unknown`): neznámé není volné a parťák to řemeslníkovi řekne (rozhodnutí manažera
- * k PR #460). Řemeslník svůj soukromý život zná; zákazníkovi se čas z neúplného kalendáře
- * nenabízí ({@see CalendarFit} dál odmítá). Kalendář bez pracovní doby je chyba.
+ * Obsazení a nepřítomnosti jsou z databáze (#603). Co v nich není, je volno (zakladatel 7. 11. 2026:
+ * „Prázdný = volno, eval později (Recommended)“). Jen zdroj, který aplikace napojený nemá, blok vede
+ * mezi neznámými (`unknown`): neznámé není volné a parťák to řemeslníkovi řekne (rozhodnutí manažera
+ * k PR #460). Kalendář bez pracovní doby je chyba.
  * Jen v rozhovoru s řemeslníkem; třída rizika je čtení.
  */
 final readonly class FreeTimeTool implements Free, TurnTool
@@ -99,8 +98,6 @@ final readonly class FreeTimeTool implements Free, TurnTool
             return ToolOutcome::error('Firma ještě nemá nastavenou pracovní dobu, volno z kalendáře spočítat nejde. Řekni to řemeslníkovi.');
         }
         $time = fn (CarbonImmutable $at) => $at->setTimezone($timezone->name)->format(DATE_ATOM);
-        // TODO(#79): obsazené časy z napojeného zdroje; do té doby je `busy_time` mezi neznámými.
-        // TODO(#80): nepřítomnosti z napojeného zdroje; do té doby je `absence` mezi neznámými.
         $slots = ['from' => (string) $from, 'to' => (string) $to, 'windows' => array_map(
             fn (TimeRange $window) => ['start' => $time(max($window->start, $now)), 'end' => $time($window->end)],
             app(Availability::class)->slots($known->snapshot, $range),

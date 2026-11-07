@@ -2,8 +2,10 @@
 
 use App\Domain\Actions\Actions;
 use App\Domain\Actions\Actor;
+use App\Domain\Appointments\Booking\AlternativeSlots;
 use App\Domain\Appointments\Calendar\WorkerSchedule;
 use App\Domain\Calendar\Actions\SetCalendarSettings;
+use App\Domain\Calendar\AppointmentKind;
 use App\Domain\Calendar\CalendarSettings;
 use App\Domain\Users\AccessTokens;
 use App\Support\Tenancy\CompanyContext;
@@ -132,4 +134,35 @@ it('ponechá existující nastavení kalendáře', function () {
 
     $this->artisan('demo:seed', ['--phone' => $this->phone])->assertSuccessful();
     expect($settings())->toBe($before);
+});
+
+it('zapíše obsazení zítra 12–13 a nepřítomnost od pozítří: Bára nabízí čas za obsazením a pak až po návratu', function () {
+    app()->instance('env', 'local');
+    $this->artisan('demo:seed', ['--phone' => $this->phone])->assertSuccessful();
+    $this->artisan('demo:seed', ['--phone' => $this->phone])->assertSuccessful();
+
+    $survey = new TimeRange(CarbonImmutable::parse('2026-11-12 09:00', 'Europe/Prague'), CarbonImmutable::parse('2026-11-12 10:00', 'Europe/Prague'));
+    $offered = CompanyContext::run($this->company, fn () => array_map(
+        fn (TimeRange $slot) => $slot->start->setTimezone('Europe/Prague')->format('Y-m-d H:i'),
+        app(AlternativeSlots::class)->of($this->user, AppointmentKind::Survey, $survey),
+    ));
+
+    // Teď je pondělí 9. 11. 9:15, lhůta podržení úterý 12:00; v úterý je obsazeno 12–13 a termín 13–14,
+    // nepřítomnost je středa až pátek a ukázková firma pracuje všech sedm dní.
+    expect($offered)->toBe(['2026-11-10 14:00', '2026-11-14 08:00'])
+        ->and(CompanyContext::run($this->company, fn () => [DB::table('busy_times')->count(), DB::table('absences')->count()]))->toBe([1, 1]);
+});
+
+it('firma, která dnešní termíny už má, dostane ukázkový kalendář dodatečně', function () {
+    app()->instance('env', 'local');
+    $this->artisan('demo:seed', ['--phone' => $this->phone])->assertSuccessful();
+    $owner = DB::connection(Connections::OWNER);
+    $owner->table('busy_times')->where('company_id', $this->company)->delete();
+    $owner->table('absences')->where('company_id', $this->company)->delete();
+    $owner->table('action_invocations')->where('company_id', $this->company)->where('idempotency_key', 'demo:seed:appointments:2026-11-09:calendar')->delete();
+
+    $this->artisan('demo:seed', ['--phone' => $this->phone])->expectsOutputToContain('už ukázkové termíny na dnešek má')->assertSuccessful();
+
+    expect(CompanyContext::run($this->company, fn () => [DB::table('busy_times')->count(), DB::table('absences')->count()]))->toBe([1, 1])
+        ->and(DemoCompany::records($this->company)['appointments'])->toBe(3);
 });

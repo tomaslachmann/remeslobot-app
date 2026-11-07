@@ -6,7 +6,6 @@ use App\Domain\Calendar\AppointmentKind;
 use App\Domain\Calendar\AppointmentState;
 use App\Support\Tenancy\CompanyContext;
 use Tests\Support\Appointments;
-use Tests\Support\Appointments\EmptyCalendarSources;
 use Tests\Support\Companies;
 use Tests\Support\CompanyActions;
 use Tests\Support\Jobs;
@@ -54,8 +53,21 @@ it('čas z kalendáře musí ležet ve volném okně a mít délku zaměření',
     'o víkendu' => ['2026-11-14 09:00', 60, 'time_not_free'],
 ]);
 
+it('čas s uloženým obsazením nebo nepřítomností parťák ani zákazník nepodrží', function (string $table, array $row, string $actor) {
+    $scene = Appointments::scene();
+    $scene->calendarRow($table, $row);
+
+    $result = $scene->hold($scene->{$actor}(), Appointments::slot('2026-11-11 09:00'));
+
+    expect($result->outcome)->toBe(Outcome::Rejected)
+        ->and($result->data['code'])->toBe('time_not_free')
+        ->and(CompanyActions::count($scene->company, 'appointments'))->toBe(0);
+})->with([
+    'obsazení' => ['busy_times', ['source' => 'said', 'during' => '[2026-11-11 09:00+01,2026-11-11 10:00+01)']],
+    'nepřítomnost' => ['absences', ['state' => 'active', 'during' => '[2026-11-11,2026-11-12)']],
+])->with(['parťák' => 'assistant', 'zákazník' => 'customer']);
+
 it('bez nastaveného kalendáře nejde podržet nic', function () {
-    EmptyCalendarSources::bind();
     $bare = Companies::create('Bez kalendáře');
     $worker = Companies::user();
     Companies::addMember($bare, $worker);

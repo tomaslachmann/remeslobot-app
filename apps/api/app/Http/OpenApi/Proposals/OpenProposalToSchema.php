@@ -2,6 +2,7 @@
 
 namespace App\Http\OpenApi\Proposals;
 
+use App\Domain\Conversation\Blocks\ScheduleSlots;
 use App\Domain\Proposals\ProposalStatus;
 use App\Domain\Proposals\Types\Approval\ApprovalType;
 use App\Domain\Proposals\Types\Notice\NoticeType;
@@ -49,9 +50,12 @@ final class OpenProposalToSchema extends TypeToSchemaExtension
 
         /** @var array<string, mixed> $jsonObject odkaz na schéma registrované JsonObjectToSchema */
         $jsonObject = $this->openApiTransformer->transform(new ObjectType(JsonObject::class))->toArray();
+        /** @var array<string, mixed> $appointments */
+        $appointments = json_decode(ScheduleSlots::appointments(), true, flags: JSON_THROW_ON_ERROR);
         $this->add(self::BASE, self::shape([
             'id' => ['type' => 'string', 'format' => 'uuid'],
             'status' => self::names(...array_column(ProposalStatus::open(), 'value')),
+            'appointments' => [...$appointments, 'description' => 'Termíny, na které návrh odkazuje, ve tvaru termínu z bloku kalendáře. Termín, který ve firmě není, chybí.'],
             'answer_options' => self::listOf($jsonObject),
             'free_text_field' => ['type' => ['string', 'null']],
             'requires_signature' => ['type' => 'boolean'],

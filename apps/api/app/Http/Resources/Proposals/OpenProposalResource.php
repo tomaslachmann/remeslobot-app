@@ -2,6 +2,7 @@
 
 namespace App\Http\Resources\Proposals;
 
+use App\Domain\Conversation\Blocks\ScheduleSlots;
 use App\Domain\Proposals\OpenProposal;
 use App\Domain\Proposals\Subjects\Room\RoomSubject;
 use Illuminate\Http\Request;
@@ -13,7 +14,8 @@ use Illuminate\Http\Resources\Json\JsonResource;
  * poslat přesně tak, jak jsou; `free_text_field` je pole odpovědi vlastními slovy (`null` = jen
  * volby). `requires_signature`: souhlas musí podepsat zařízení a tento endpoint ho bez podpisu
  * odmítne (`signature_required`, #275). `cancel_offered` je schválení, ke kterému parťák po lhůtě
- * nabídl zrušení; odpovědět na ně jde dál.
+ * nabídl zrušení; odpovědět na ně jde dál. `appointments` jsou termíny, na které návrh odkazuje,
+ * ve stejném tvaru jako termín v bloku kalendáře (kdo a kdy, #614); `payload` se kvůli nim nemění.
  *
  * @property OpenProposal $resource
  */
@@ -21,7 +23,7 @@ final class OpenProposalResource extends JsonResource
 {
     public static $wrap = null;
 
-    /** @return array{id: string, type: string, status: string, payload: array<string, mixed>, answer_options: list<array<string, mixed>>, free_text_field: string|null, requires_signature: bool, created_at: string, room_id: string|null} */
+    /** @return array{id: string, type: string, status: string, payload: array<string, mixed>, appointments: list<array<string, mixed>>, answer_options: list<array<string, mixed>>, free_text_field: string|null, requires_signature: bool, created_at: string, room_id: string|null} */
     public function toArray(Request $request): array
     {
         $proposal = $this->resource->proposal;
@@ -31,6 +33,7 @@ final class OpenProposalResource extends JsonResource
             'type' => $proposal->type,
             'status' => $proposal->status->value,
             'payload' => $proposal->payload,
+            'appointments' => ScheduleSlots::forBlock($this->resource->appointments),
             'answer_options' => $this->resource->options->choices,
             'free_text_field' => $this->resource->options->freeTextField,
             'requires_signature' => $proposal->requires_signature,

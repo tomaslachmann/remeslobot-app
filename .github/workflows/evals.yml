@@ -40,6 +40,11 @@ on:
         description: "Strop útraty sady v USD (nad schválený rozpočet jen se souhlasem zakladatele)"
         required: false
         default: "1.00"
+      sol_judge:
+        description: "Posoudit odpovědi i soudcem Sol přes promptfoo, jen pro srovnání (ADR 0045, stojí peníze u OpenAI)"
+        type: boolean
+        required: false
+        default: false
 
 permissions:
   contents: read
@@ -49,7 +54,35 @@ concurrency:
   cancel-in-progress: false
 
 jobs:
+  # Instalace a testy soudce Sol bez klíčů, jen s `sol_judge` (ADR 0045, #566): selhání musí předběhnout
+  # útratu v jobu evals. Bez `sol_judge` se přeskočí a evals běží jako dřív.
+  # TODO(#569): po přepnutí na promptfoo mají testy soudce běžet i na PR, dnes běží jen tady.
+  sol-judge-preflight:
+    if: ${{ inputs.sol_judge }}
+    runs-on: runs-on=${{ github.run_id }}/runner=2cpu-linux-x64
+    timeout-minutes: 10
+    defaults:
+      run:
+        working-directory: apps/api/evals/judge
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 24
+      - uses: pnpm/action-setup@v4
+        with:
+          package_json_file: apps/api/evals/judge/package.json
+      - run: pnpm install --frozen-lockfile
+      - run: pnpm typecheck
+      # Konfigurace a tvar výstupu s falešným Solem, bez klíče a bez volání modelu.
+      - run: pnpm test
+      - if: failure()
+        run: node src/notJudged.ts "instalace nebo test soudce selhaly před evaly"
+
   evals:
+    needs: sol-judge-preflight
+    # Přeskočený preflight (běh bez `sol_judge`) evals neblokuje, spadlý ano.
+    if: ${{ !cancelled() && (needs.sol-judge-preflight.result == 'success' || needs.sol-judge-preflight.result == 'skipped') }}
     # Self-hosted runner RunsOn v AWS zakladatele, stejně jako ci.yml.
     runs-on: runs-on=${{ github.run_id }}/runner=2cpu-linux-x64
     timeout-minutes: 30
@@ -115,8 +148,9 @@ jobs:
           AI_CHANGE_SENTENCE_MODEL: ${{ inputs.sentence_model }}
           AI_CHANGE_SENTENCE_THINKING: ${{ inputs.sentence_thinking }}
           AI_CHANGE_SENTENCE_EFFORT: ${{ inputs.sentence_effort }}
+          SOL_JUDGE: ${{ inputs.sol_judge }}
           ANTHROPIC_API_KEY: ${{ secrets.ANTHROPIC_API_KEY }}
-        run: php artisan evals:run ${MODEL:+"--model=$MODEL"} ${CASES:+"--case=$CASES"} --repeat="$REPEAT" --max-cost="$MAX_COST" --markdown="$GITHUB_STEP_SUMMARY"
+        run: php artisan evals:run ${MODEL:+"--model=$MODEL"} ${CASES:+"--case=$CASES"} --repeat="$REPEAT" --max-cost="$MAX_COST" $([ "$SOL_JUDGE" = true ] && printf %s --export-judgments) --markdown="$GITHUB_STEP_SUMMARY"
       - if: always() && steps.key.outputs.skip != 'true'
         uses: actions/upload-artifact@v4
         with:
@@ -124,4 +158,63 @@ jobs:
           path: apps/api/storage/app/evals/*.json
           if-no-files-found: ignore
           # Report i export volání modelu (*.model-calls.json) obsahují texty promptů a odpovědí modelu.
+          retention-days: 7
+
+  # Soudce Sol přes promptfoo nad exportem posudků (ADR 0045, #566), jen na vyžádání a jen pro
+  # srovnání: o výsledku běhu dál rozhoduje job evals. Vlastní instalace mimo workspace, klíč
+  # OpenAI jen v kroku soudce. Bez klíče nebo exportu job napíše „neposouzeno“ a skončí chybou.
+  # `!cancelled()`: po neúspěšném evalu běží (posoudí, co se stihlo, a hlásí neúplný běh), po zrušení ne.
+  sol-judge:
+    needs: [sol-judge-preflight, evals]
+    if: ${{ !cancelled() && inputs.sol_judge && needs.sol-judge-preflight.result == 'success' }}
+    runs-on: runs-on=${{ github.run_id }}/runner=2cpu-linux-x64
+    timeout-minutes: 30
+    defaults:
+      run:
+        working-directory: apps/api/evals/judge
+    env:
+      PROMPTFOO_DISABLE_TELEMETRY: "1"
+      PROMPTFOO_DISABLE_UPDATE: "1"
+      PROMPTFOO_DISABLE_REMOTE_GENERATION: "true"
+      PROMPTFOO_DISABLE_SHARING: "1"
+      PROMPTFOO_CACHE_ENABLED: "false"
+      # Promptfoo bez téhle proměnné certifikát neověřuje a klíč by odešel komukoli.
+      PROMPTFOO_INSECURE_SSL: "false"
+      # Text z exportu se nesmí vykreslit jako šablona, kód ve značce by běžel v procesu s klíčem.
+      # `rubricPrompt` soudce se vykreslí dál.
+      PROMPTFOO_DISABLE_TEMPLATING: "true"
+      # Celý běh soudce nejvýš 20 minut; útratu tvrdě drží limit projektu v OpenAI (ADR 0045).
+      PROMPTFOO_MAX_EVAL_TIME_MS: "1200000"
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 24
+      - uses: pnpm/action-setup@v4
+        with:
+          package_json_file: apps/api/evals/judge/package.json
+      - run: pnpm install --frozen-lockfile
+      - uses: actions/download-artifact@v4
+        continue-on-error: true
+        with:
+          name: eval-report
+          path: apps/api/evals/judge/reports
+      - name: Soudce Sol (promptfoo)
+        id: judge
+        env:
+          OPENAI_API_KEY: ${{ secrets.OPENAI_API_KEY }}
+        # Prázdná cesta = export chybí, „neposouzeno“ napíše run.ts.
+        run: |
+          export_file=$(ls reports/*.judgments.json 2>/dev/null | head -n 1)
+          node src/run.ts "$export_file" sol-verdicts.json
+      # Soudce své selhání hlásí sám; tenhle krok je pro spadlou instalaci před ním.
+      - if: failure() && steps.judge.outcome != 'failure'
+        run: node src/notJudged.ts "instalace soudce selhala"
+      - if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: sol-verdicts
+          path: apps/api/evals/judge/sol-verdicts.json
+          if-no-files-found: ignore
+          # Verdikty a důvody Solu nad texty z evalů s vymyšlenými daty.
           retention-days: 7

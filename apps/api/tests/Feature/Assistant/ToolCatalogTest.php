@@ -6,6 +6,7 @@ use App\Domain\Assistant\Modes\TurnModes;
 use App\Domain\Assistant\Tools\AskTradesman\AskTradesmanTool;
 use App\Domain\Assistant\Tools\JobStatus\JobStatusTool;
 use App\Domain\Assistant\Tools\NoteFromCustomer\NoteFromCustomerTool;
+use App\Domain\Assistant\Tools\OpenEnquiry\OpenEnquiryTool;
 use App\Domain\Assistant\Tools\OpenJobs\OpenJobsTool;
 use App\Domain\Assistant\Tools\TradesmanQuestionTool;
 use App\Domain\Assistant\Tools\TurnTool;
@@ -24,7 +25,7 @@ use Tests\Support\Risk\RiskTool;
  * Katalog nástrojů a režimy (#345, návrh §1.3, §1.7, §2.1): stropy volání podle režimu, jeden
  * nástroj na odpověď v režimech zákazníka, rozpočet strict schémat každého režimu a v režimech
  * zákazníka jen čtení, otázky a úkony vůči zákazníkovi; zápis bez dopadu ven jen
- * `note_from_customer`.
+ * `note_from_customer` a `open_enquiry` (#445).
  */
 
 /**
@@ -51,7 +52,7 @@ it('strop volání a paralelní volání registrovaných režimů: zákazník 5 
 
 /**
  * Seznam nástrojů každého režimu (#345, #212); nový nástroj nebo režim se tu připíše vědomě.
- * Nástroj podržení termínu `hold_appointment` (G1, G2, G5), poznámka od zákazníka `note_from_customer`
+ * Nástroj podržení termínu `hold_appointment` (G1, G2, G5), nová poptávka `open_enquiry` (#445), poznámka od zákazníka `note_from_customer`
  * (G3) a čtecí nástroje subjektu `open_jobs` a `job_status` (část 4c, zakladatel 4. 11. 2026: „Jen
  * customer a phone“) jsou v režimech zákazníka. Samostatný `propose_*` v1 nemá
  * (G4): návrh vzniká rozhodnutím brány „navrhni“, explicitní `propose_*` přijdou s doménami
@@ -59,8 +60,8 @@ it('strop volání a paralelní volání registrovaných režimů: zákazník 5 
  */
 const MODE_TOOLS = [
     'tradesman' => ['ask_tradesman', 'day_schedule', 'free_time', 'month_schedule', 'name_person', 'visits', 'week_schedule'],
-    'customer' => ['ask_tradesman', 'hold_appointment', 'job_status', 'note_from_customer', 'open_jobs'],
-    'phone' => ['ask_tradesman', 'hold_appointment', 'job_status', 'note_from_customer', 'open_jobs'],
+    'customer' => ['ask_tradesman', 'hold_appointment', 'job_status', 'note_from_customer', 'open_enquiry', 'open_jobs'],
+    'phone' => ['ask_tradesman', 'hold_appointment', 'job_status', 'note_from_customer', 'open_enquiry', 'open_jobs'],
     'watcher' => ['ask_tradesman'],
     'dictation' => [],
 ];
@@ -85,17 +86,18 @@ it('katalog, jehož strict schémata se do rozpočtu režimu nevejdou, je chyba 
     expect(fn () => new TurnTools($strict))->toThrow(LogicException::class, 'Nástroje režimu customer se nevejdou do rozpočtu schémat: 13 strict nástrojů, nejvýš 12.');
 });
 
-it('režimy zákazníka mají jen čtení, otázky a úkony vůči zákazníkovi; zápis bez dopadu ven jen note_from_customer', function () {
+it('režimy zákazníka mají jen čtení, otázky a úkony vůči zákazníkovi; zápis bez dopadu ven jen note_from_customer a open_enquiry', function () {
     $tools = app(TurnTools::class);
     $writeInternal = fn (AssistantMode $mode) => array_values(array_map(
         fn (TurnTool $tool) => $tool->name(),
         array_filter($tools->forMode($mode), fn (TurnTool $tool) => ToolClasses::of($tool) === 'write_internal'),
     ));
 
-    // Kritérium #345: allowlist `customer`/`phone` s jediným `write_internal: note_from_customer` (G3).
+    // Kritérium #345: allowlist `customer`/`phone` pro `write_internal`: `note_from_customer` (G3)
+    // a nová poptávka `open_enquiry` (#445, zakladatel: „Ano, z každé nové žádosti“).
     expect(ToolClasses::customerViolations($tools))->toBe([])
-        ->and($writeInternal(AssistantMode::Customer))->toBe([NoteFromCustomerTool::NAME])
-        ->and($writeInternal(AssistantMode::Phone))->toBe([NoteFromCustomerTool::NAME]);
+        ->and($writeInternal(AssistantMode::Customer))->toBe([NoteFromCustomerTool::NAME, OpenEnquiryTool::NAME])
+        ->and($writeInternal(AssistantMode::Phone))->toBe([NoteFromCustomerTool::NAME, OpenEnquiryTool::NAME]);
 });
 
 it('čtecí nástroje subjektu open_jobs a job_status mají třídu čtení (část 4c #345)', function () {
@@ -106,7 +108,7 @@ it('čtecí nástroje subjektu open_jobs a job_status mají třídu čtení (č�
 });
 
 it('ask_tradesman je třída otázka řemeslníkovi (návrh §1.4), ne zápis bez dopadu ven', function () {
-    // Rozhodnutí manažera k #379 S5: kritérium „jediný write_internal: note_from_customer“ platí dál.
+    // Rozhodnutí manažera k #379 S5: otázka není zápis bez dopadu ven; ten je v allowlistu jen `note_from_customer` a `open_enquiry` (#445).
     expect(ToolClasses::of(app(TurnTools::class)->get(AskTradesmanTool::NAME)))->toBe('ask');
 });
 

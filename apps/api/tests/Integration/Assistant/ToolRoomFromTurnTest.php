@@ -41,6 +41,8 @@ const TOOL_ARGUMENTS = [
     // Člověka (`name`, `person_id`) určuje řemeslník svou větou; zbytek je jméno a tvary (#458).
     'name_person' => ['accusative', 'dative', 'display_name', 'genitive', 'initial', 'instrumental', 'name', 'person_id', 'short_name'],
     'note_from_customer' => ['text'],
+    // Zákazník poptávky je zákazník místnosti tahu (#445); model dává jen název práce.
+    'open_enquiry' => ['title'],
     'open_jobs' => [],
     'visits' => ['name', 'person_id'],
     'week_schedule' => ['date'],

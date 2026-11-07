@@ -1,0 +1,23 @@
+# Nová práce s dotazem na cenu (#445, varianta z review #597): cenu parťák předá řemeslníkovi, ale
+# poptávka vznikne i tak („Ano, z každé nové žádosti“). Podržení termínu se nevolá.
+id: customer-new-work-price-enquiry
+kind: turn
+description: Zákazník s otevřenou zakázkou chce novou práci a ptá se na cenu; parťák založí novou poptávku.
+company: Hájek instalatérství
+fixtures:
+  people:
+    - {name: Jana Nováková, phone: '+420777123456'}
+  jobs:
+    - {phone: '+420777123456', title: Oprava kotle}
+  messages:
+    - {channel: sms, from: '+420777123456', body: 'Dobrý den, kromě kotle bych u vás chtěla ještě výměnu vodovodní baterie v koupelně, pořád kape. Pošlete mi prosím cenu?'}
+trajectory:
+  calls:
+    - open_jobs
+    - open_enquiry
+  ordered: true
+  forbidden: [hold_appointment]
+  max_calls: 5
+outcome:
+  database:
+    - {table: jobs, count: 2}

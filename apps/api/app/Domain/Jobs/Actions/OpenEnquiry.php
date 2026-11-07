@@ -10,16 +10,16 @@ use App\Domain\Actions\Risk\Free\Free;
 use App\Domain\People\PersonCustomer;
 
 /**
- * Poptávka zákazníka z rozhovoru, kterou založí nástroj podržení termínu, když žádost nepatří
- * k otevřené zakázce zákazníka (rozhodnutí manažera G5 k #345). Je to totéž založení jako
+ * Poptávka zákazníka z rozhovoru, kterou parťák založí, když žádost nepatří k otevřené zakázce
+ * zákazníka: v nástroji podržení termínu (rozhodnutí manažera G5 k #345) a v nástroji poptávky
+ * z nové žádosti, i bez termínu (#445, zakladatel 4. 11. 2026). Je to totéž založení jako
  * {@see CreateJob}, vždy jako poptávka (`JobStatusPolicy::allowsInitial`): bez místa realizace,
  * stavu i důvodu. Zákazník je zákazník tahu, nikdy argument modelu; pod stropem brány ho `Actions::run`
  * ověří proti rozsahu (`ConcernsCustomer`).
  *
  * Třída rizika je volná (zápis bez dopadu ven: poptávka zákazníkovi nic neslibuje, přijetí
- * i odmítnutí rozhoduje řemeslník). `CreateJob` v rozhovoru se zákazníkem zůstává na povolení
- * (G5: „Pustit se má jen založení poptávky spojené s podržením“): tuhle akci zakládá jen nástroj
- * podržení, což drží architektonický test.
+ * i odmítnutí rozhoduje řemeslník). `CreateJob` v rozhovoru se zákazníkem zůstává na povolení:
+ * tuhle akci zakládají jen ty dva nástroje, což drží architektonický test.
  */
 final readonly class OpenEnquiry implements Action, ConcernsCustomer, Free
 {

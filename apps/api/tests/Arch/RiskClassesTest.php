@@ -134,12 +134,16 @@ test('příznak povolení čtou jen moduly termínů a Actions::run a všechny a
 });
 
 /*
- * Poptávka z rozhovoru se zákazníkem je volná jen jako součást podržení termínu (rozhodnutí
- * manažera G5 k #345: „Pustit se má jen založení poptávky spojené s podržením“). Jinde se zakázka
- * zakládá přes `CreateJob`, který parťák v rozhovoru se zákazníkem dostane jen s povolením.
+ * Poptávka z rozhovoru se zákazníkem je volná jen v nástrojích režimu zákazníka: v podržení termínu
+ * (rozhodnutí manažera G5 k #345) a v poptávce z nové žádosti zákazníka (zakladatel 4. 11. 2026
+ * k #445: „Ano, z každé nové žádosti“). Jinde se zakázka zakládá přes `CreateJob`, který parťák
+ * v rozhovoru se zákazníkem dostane jen s povolením.
  */
-test('volnou poptávku OpenEnquiry zakládá jen nástroj podržení termínu', function () {
+test('volnou poptávku OpenEnquiry zakládá jen podržení termínu a poptávka z nové žádosti', function () {
     $creators = array_keys(array_filter(PhpFiles::under('app'), fn (string $code) => preg_match('~\bnew\s+(?:\\\\?App\\\\Domain\\\\Jobs\\\\Actions\\\\)?OpenEnquiry\s*\(~', PhpFiles::withoutComments($code)) === 1));
 
-    expect($creators)->toBe(['app/Domain/Assistant/Tools/HoldAppointment/HoldAppointmentTool.php']);
+    expect($creators)->toEqualCanonicalizing([
+        'app/Domain/Assistant/Tools/HoldAppointment/HoldAppointmentTool.php',
+        'app/Domain/Assistant/Tools/OpenEnquiry/OpenEnquiryTool.php',
+    ]);
 });

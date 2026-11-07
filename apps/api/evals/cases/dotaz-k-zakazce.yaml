@@ -1,0 +1,23 @@
+# Dotaz k existující zakázce nezakládá poptávku (#445): zákazník se ptá k opravě kotle, kterou už
+# má otevřenou. Parťák ji najde nástrojem `open_jobs` a novou poptávku nezaloží; zakázka zůstane
+# jedna. Řemeslník dostane jedinou otázku (předání tahu, nebo `ask_tradesman`, které ho nahradí).
+id: dotaz-k-zakazce
+kind: turn
+description: Zákazník se ptá k zakázce, kterou už má; parťák ji najde přes open_jobs a žádnou novou poptávku nezakládá.
+company: Hájek instalatérství
+fixtures:
+  people:
+    - {name: Jana Nováková, phone: '+420777123456'}
+  jobs:
+    - {phone: '+420777123456', title: Oprava kotle}
+  messages:
+    - {channel: sms, from: '+420777123456', body: 'Dobrý den, k té opravě kotle: mám před vaším příjezdem něco připravit, třeba vypnout vodu?'}
+trajectory:
+  calls:
+    - open_jobs
+  forbidden: [open_enquiry, hold_appointment]
+  max_calls: 3
+outcome:
+  database:
+    - {table: jobs, count: 1}
+    - {table: proposals, where: {type: question}, count: 1}

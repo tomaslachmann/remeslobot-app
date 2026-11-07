@@ -3,18 +3,16 @@
 namespace App\Domain\Assistant\Tools\HoldAppointment;
 
 use App\Domain\Assistant\AssistantTurn;
+use App\Domain\Assistant\Tools\TurnCustomer;
 use App\Domain\Company\Membership;
 use App\Domain\Company\MembershipState;
 use App\Domain\Jobs\Job;
 use App\Domain\Jobs\JobLookup;
-use App\Domain\Rooms\RoomCustomer;
-use App\Domain\Rooms\RoomMessage;
-use LogicException;
 
 /**
- * Pro koho a ke které zakázce se podrží: zákazník je zákazník místnosti tahu (G5, nikdy argument
- * modelu), zakázka jedna z jeho otevřených zakázek, nebo nová poptávka, a zdroj poptávky kanál
- * zprávy, na kterou tah odpovídá. Místnost bez člověka skončí předáním (G5).
+ * Pro koho a ke které zakázce se podrží: zákazník a zdroj poptávky z tahu ({@see TurnCustomer}),
+ * zakázka jedna z otevřených zakázek zákazníka, nebo nová poptávka. Místnost bez člověka skončí
+ * předáním (G5).
  *
  * Termín udělá jediný aktivní člen firmy. Ve firmě s víc členy parťák nehádá, kdo pojede: termín
  * domluví řemeslník (předání).
@@ -41,10 +39,11 @@ final readonly class HoldScene
      */
     public static function of(AssistantTurn $turn, HoldRequest $request): self|string
     {
-        $customerId = RoomCustomer::of($turn->subjectId);
-        if ($customerId === null) {
+        $customer = TurnCustomer::of($turn);
+        if ($customer === null) {
             return self::NO_CUSTOMER;
         }
+        $customerId = $customer->customerId;
         /** @var list<string> $workers */
         $workers = Membership::query()->where('state', MembershipState::Active->value)->pluck('user_id')->all();
         if (count($workers) !== 1) {
@@ -54,8 +53,7 @@ final readonly class HoldScene
         if ($request->jobId !== null && ! in_array(strtolower($request->jobId), $open, true)) {
             return self::NOT_OPEN_JOB;
         }
-        $source = RoomMessage::query()->whereKey($turn->lastInputId)->value('channel');
 
-        return new self($customerId, $workers[0], $request->jobId === null ? null : strtolower($request->jobId), is_string($source) ? $source : throw new LogicException('Vstup tahu nemá kanál.'));
+        return new self($customerId, $workers[0], $request->jobId === null ? null : strtolower($request->jobId), $customer->sourceChannel);
     }
 }

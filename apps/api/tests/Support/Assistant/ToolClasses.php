@@ -26,8 +26,11 @@ use App\Domain\Proposals\Actions\RaiseProposal;
  */
 final class ToolClasses
 {
-    /** Allowlist zápisu bez dopadu ven v režimech zákazníka (návrh §2.1, §4.1). */
-    public const array CUSTOMER_WRITE_INTERNAL = ['note_from_customer'];
+    /**
+     * Allowlist zápisu bez dopadu ven v režimech zákazníka (návrh §2.1, §4.1): poznámka od zákazníka
+     * (G3) a poptávka z nové žádosti zákazníka (#445, upřesnění ADR 0041).
+     */
+    public const array CUSTOMER_WRITE_INTERNAL = ['note_from_customer', 'open_enquiry'];
 
     /** Třídy, které režimy zákazníka smějí mít; zápis bez dopadu ven jen z allowlistu. */
     public const array CUSTOMER_CLASSES = ['read', 'ask', 'outbound'];

@@ -37,7 +37,7 @@ export function ConversationScreen({ userId, companyId }: Props) {
   const onSpoken = useCallback((key: string, spoken: string) => setSaid((current) => new Map(current).set(key, spoken.trim())), []);
   const allRows = useMemo(() => (pages ? conversationRows(pages, draft, settledSeq) : []), [pages, draft, settledSeq]);
   const { rows, seenLimit, unvoicedCard } = useBlockReveal(allRows, said, endedTurns);
-  const onViewableItemsChanged = useReportSeen(seen, seenLimit);
+  const onViewableItemsChanged = useReportSeen(seen, rows, seenLimit);
   const speaking = (row: ConversationRow) => isSpeaking(row, said);
   useSentenceAnnouncement(rows, unvoicedCard);
 

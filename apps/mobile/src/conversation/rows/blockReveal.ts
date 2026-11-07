@@ -48,16 +48,18 @@ export const awaitedTurns = (rows: readonly ConversationRow[], held: readonly Bl
 };
 
 /**
- * Nejnovější ukázaná karta, kterou žádná věta neuvede, takže ji čtečka musí ohlásit sama. Rozepsaná
- * věta ji uvést může, dokud tah nezmlkne: `done` chodí dřív než záznam.
+ * Nejnovější ukázaná karta, když ji žádná věta neuvede, takže ji čtečka musí ohlásit sama. Rozepsaná
+ * věta ji uvést může, dokud tah nezmlkne: `done` chodí dřív než záznam. Starší karta se neohlašuje:
+ * pozdě by přišla až po větě novější karty, a tu novější ohlášení pokrývá.
  */
-export const unvoicedCard = (shown: readonly ConversationRow[], silentTurns: ReadonlySet<string>): BlockRow | undefined =>
-  shown.findLast((row): row is BlockRow => {
-    if (!isFreshBlock(row)) return false;
-    const sentence = sentenceOf(row, shown);
+export const unvoicedCard = (shown: readonly ConversationRow[], silentTurns: ReadonlySet<string>): BlockRow | undefined => {
+  const card = shown.findLast(isFreshBlock);
+  if (!card) return undefined;
+  const sentence = sentenceOf(card, shown);
+  const unvoiced = card.turnId === null || sentence === undefined || (!sentence.final && silentTurns.has(card.turnId));
 
-    return row.turnId === null || sentence === undefined || (!sentence.final && silentTurns.has(row.turnId));
-  });
+  return unvoiced ? card : undefined;
+};
 
 /** Nejnovější záznam, který se smí hlásit jako viděný: nic za drženou kartou, ta by se počítala jako Věc, kterou nikdo neviděl. */
 export const seenLimit = (held: readonly BlockRow[]) => Math.min(...held.map(({ seq }) => seq ?? Number.POSITIVE_INFINITY)) - 1;

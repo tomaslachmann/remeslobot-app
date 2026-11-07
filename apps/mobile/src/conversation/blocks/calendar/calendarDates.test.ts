@@ -29,6 +29,10 @@ it('rozsah dnů pro čtečku: po „od“ a „do“ jsou všechny dny v druhém
   expect(spokenRange('2026-11-03T22:00:00+01:00', '2026-11-04T06:00:00+01:00')).toBe('od 22:00 do středy 6:00');
 });
 
+it('rozsah jednoho dne přečte čtečka jen jako ten den', () => {
+  expect(spokenDays('2026-11-10', '2026-11-10')).toBe('úterý 10. listopadu');
+});
+
 it('datum slovy, nadpis dne, měsíc a krátký měsíc s rokem', () => {
   const day = calendarDay('2026-10-30');
 

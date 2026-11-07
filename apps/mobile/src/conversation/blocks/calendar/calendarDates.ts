@@ -45,8 +45,8 @@ export const spokenDate = dateIn(weekdays);
 
 const spokenDateOf = dateIn(weekdaysOf);
 
-/** Rozsah dnů slovy pro čtečku („od pondělí 26. října do neděle 1. listopadu“). */
-export const spokenDays = (from: string, to: string) => `od ${spokenDateOf(calendarDay(from))} do ${spokenDateOf(calendarDay(to))}`;
+/** Rozsah dnů slovy pro čtečku („od pondělí 26. října do neděle 1. listopadu“); jeden den jen jako ten den. */
+export const spokenDays = (from: string, to: string) => (from === to ? spokenDate(calendarDay(from)) : `od ${spokenDateOf(calendarDay(from))} do ${spokenDateOf(calendarDay(to))}`);
 
 /** Nadpis dne („Pátek 30. října“). */
 export const dayTitle = (day: CalendarDay) => capitalized(spokenDate(day));

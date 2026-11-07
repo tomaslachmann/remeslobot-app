@@ -13,8 +13,10 @@ final readonly class CueSubject
 
     public const string JOB = 'job';
 
+    public const string COMPANY = 'company';
+
     /** Druhy subjektu podnětu. */
-    public const array TYPES = [self::ROOM, self::JOB, 'company'];
+    public const array TYPES = [self::ROOM, self::JOB, self::COMPANY];
 
     private function __construct(
         public string $type,

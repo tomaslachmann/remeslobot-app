@@ -4,6 +4,7 @@ namespace App\Domain\Assistant\Modes\Watcher\Cues\Actions;
 
 use App\Domain\Actions\Action;
 use App\Domain\Actions\ActionContext;
+use App\Domain\Actions\Rejection;
 use App\Domain\Actions\Risk\Free\Free;
 use App\Domain\Assistant\Modes\Watcher\Cues\AssistantCue;
 use App\Domain\Assistant\Modes\Watcher\Cues\CueKind;
@@ -31,8 +32,10 @@ final readonly class RecordCue implements Action, Free
         public string $localDate,
     ) {}
 
+    /** @return array{created: bool, wake: bool, cue_id?: string} */
     public function handle(ActionContext $context): array
     {
+        CueGuards::lockCompany($context);
         $id = (string) Str::uuid7();
         // `insertOrIgnore` obchází `$dateFormat` modelu: bez řetězce by se mikrosekundy ztratily.
         $now = now()->toIso8601ZuluString('microsecond');
@@ -58,6 +61,7 @@ final readonly class RecordCue implements Action, Free
         return ['created' => true, 'cue_id' => $id, 'wake' => $this->wakes($id, $context)];
     }
 
+    /** @throws Rejection */
     private function wakes(string $id, ActionContext $context): bool
     {
         return in_array($this->kind, CueKind::wakingAtOnce(), true)

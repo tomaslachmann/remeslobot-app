@@ -36,6 +36,7 @@ final readonly class TakeCues implements Action, Free
 
     public function handle(ActionContext $context): array
     {
+        CueGuards::lockCompany($context);
         $now = now()->toImmutable();
         $guards = app(CueGuards::class);
         $taken = [];
@@ -55,7 +56,7 @@ final readonly class TakeCues implements Action, Free
             $cue->forceFill(['status' => CueStatus::Thought, 'turn_id' => $this->turnId])->save();
             $context->record(CueUpdated::class, $cue->id, [
                 'target_type' => $cue->subject_type, 'target_id' => $cue->subject_id,
-                'status' => CueStatus::Thought->value, 'turn_id' => $this->turnId, 'guard' => null,
+                'status' => CueStatus::Thought->value, 'turn_id' => $this->turnId, 'guard' => null, 'drop_reason' => null, 'merged_into' => null,
             ]);
         }
 

@@ -7,9 +7,12 @@ use App\Domain\Assistant\AssistantTurn;
 use App\Domain\Assistant\Internal\TurnJournal;
 use App\Domain\Assistant\Subjects\PendingQuestions;
 use App\Domain\Assistant\Subjects\TurnSubjects;
+use App\Domain\Proposals\Actions\RaisedProposal;
 use App\Domain\Proposals\Proposal;
 use App\Domain\Proposals\Proposals;
+use App\Domain\Proposals\Subjects\SubjectRef;
 use App\Domain\Proposals\TurnKey;
+use App\Domain\Proposals\Types\Notice\NoticeType;
 use App\Domain\Proposals\Types\Question\QuestionContent;
 use App\Domain\Proposals\Types\Question\QuestionContents;
 use App\Domain\Proposals\Types\Question\QuestionType;
@@ -26,6 +29,9 @@ use App\Support\Tenancy\CompanyContext;
  */
 final readonly class TurnQuestion
 {
+    /** Text oznámení řemeslníkovi; odkaz na zprávy nese subjekt návrhu (místnost). */
+    public const string CUSTOMER_BACK = 'Zákazník se znovu ozval, koukni na jeho zprávy.';
+
     public function __construct(
         private Proposals $proposals,
         private TurnSubjects $subjects,
@@ -45,29 +51,57 @@ final readonly class TurnQuestion
     {
         $subject = $this->subjects->proposalSubjectOf($run->turn);
         $proposal = $run->proposal($call, QuestionType::NAME, $subject, $content, $key);
-        $result = $replaces === null
-            ? $this->proposals->raise($run->actor(), $proposal)
-            : $this->proposals->supersede($run->actor(), strtolower($replaces), $proposal);
+        if ($replaces === null) {
+            return ToolOutcome::ofProposal($this->proposals->raise($run->actor(), $proposal), $asked, 'Otázku nešlo položit');
+        }
 
-        if ($replaces !== null && $result->rejectionCode('') === 'already_decided') {
+        $predecessor = strtolower($replaces);
+        if (CompanyContext::run($run->turn->companyId, fn () => $this->pending->refusesReplacing($run->turn, $subject, $predecessor))) {
+            return ToolOutcome::error('Tuhle otázku nahradit nejde, čeká dál. Jestli zákazník přinesl něco nového, polož to jako další otázku.');
+        }
+
+        $result = $this->proposals->supersede($run->actor(), $predecessor, $proposal);
+        if ($result->rejectionCode('') === 'already_decided') {
             return ToolOutcome::fromAction($result, 'Otázka už je vyřízená. Ptej se jen na novou informaci nebo změnu.');
         }
 
         return ToolOutcome::ofProposal($result, $asked, 'Otázku nešlo položit');
     }
 
-    /** Stavový dotaz odkazuje na existující otázku a žádnou novou nezapisuje. */
-    public function waiting(ToolRun $run, string $id): ToolOutcome
+    /**
+     * Zákazník se ptá na otázku, která už čeká: žádná nová nevznikne. Nesouvisející dotaz z téže
+     * zprávy může model přehlédnout a jazyk kód nečte (ADR 0041), proto řemeslník vždy dostane
+     * oznámení {@see self::CUSTOMER_BACK}. Odkázat jde na jakoukoli čekající otázku, i tu, kterou
+     * tah nahradit nesmí. Model dostane `$known`, nebo chybu, když otázka nečeká.
+     */
+    public function waiting(ToolCall $call, ToolRun $run, string $id, string $known): ToolOutcome
     {
         $turn = $run->turn;
-        $questions = CompanyContext::run($turn->companyId, fn () => $this->pending->of($turn, $this->subjects->proposalSubjectOf($turn)));
-        foreach ($questions as $question) {
-            if ($question['id'] === strtolower($id) && $question['supersedable'] && $question['kind'] !== null) {
-                return new ToolOutcome('Otázka už čeká na řemeslníka. Znovu ji nepokládej a nic neslibuj.', pendingQuestion: $question['kind']);
-            }
-        }
+        $subject = $this->subjects->proposalSubjectOf($turn);
+        $kind = CompanyContext::run($turn->companyId, fn () => $this->pending->kindOf($turn, $subject, strtolower($id)));
 
-        return ToolOutcome::error('Tato otázka už nečeká nebo nepatří k této místnosti.');
+        return $kind === null
+            ? ToolOutcome::error('Tato otázka už nečeká nebo nepatří k této místnosti.')
+            : new ToolOutcome($known, proposalId: $this->noticeCustomerBack($call, $run, $subject), pendingQuestion: $kind);
+    }
+
+    /**
+     * Oznámení k místnosti; `room_id` návrhu vede aplikaci na zprávy. Dokud řemeslník předchozí
+     * nevzal na vědomí, další nevznikne: o místnosti už ví a nový stav na to netřeba. Volání nezakládá
+     * žádnou jinou otázku, takže klíč volání stačí; obnovený tah druhé oznámení nezaloží.
+     */
+    private function noticeCustomerBack(ToolCall $call, ToolRun $run, SubjectRef $subject): ?string
+    {
+        $unread = CompanyContext::run($run->turn->companyId, fn () => array_filter(
+            $this->proposals->pendingFor($subject, NoticeType::NAME),
+            fn (Proposal $notice) => ($notice->payload['text'] ?? null) === self::CUSTOMER_BACK,
+        ));
+        if ($unread !== []) {
+            return null;
+        }
+        $notice = $run->proposal($call, NoticeType::NAME, $subject, ['text' => self::CUSTOMER_BACK]);
+
+        return RaisedProposal::require($this->proposals->raise($run->actor(), $notice), 'Oznámení, že se zákazník znovu ozval,');
     }
 
     /**
@@ -75,8 +109,9 @@ final readonly class TurnQuestion
      * obsahu ({@see QuestionContent::replacesHandoff()}), ne druh (#345 Q2). Počítají se otázky
      * z volání tahu i otázky, které volání zajistilo mimo tah a které ještě nemusí existovat
      * (otázka srážky z konzumenta logu, {@see ToolOutcome::$pendingQuestion}). Otázka z dřívějšího
-     * tahu se počítá jen při výslovném odkazu na čekání v aktuálním tahu. Obsah, který registr
-     * nezná, předání nenahradí (fail-closed).
+     * tahu se počítá jen při výslovném odkazu na čekání v aktuálním tahu, ať má obsah jakýkoli:
+     * to, co zákazník chtěl dřív, u řemeslníka už je a nové pokryje oznámení z {@see self::waiting()}.
+     * Obsah, který registr nezná, předání nenahradí (fail-closed).
      */
     public function askedIn(AssistantTurn $turn): bool
     {
@@ -91,8 +126,7 @@ final readonly class TurnQuestion
         }
 
         foreach ($this->journal->steps($turn)->pendingQuestions() as $kind) {
-            $content = $this->contents->find($kind);
-            if ($content !== null && ($content->replacesHandoff() || $content->supersedable())) {
+            if ($this->contents->find($kind) !== null) {
                 return true;
             }
         }

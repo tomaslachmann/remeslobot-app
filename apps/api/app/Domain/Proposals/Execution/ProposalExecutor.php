@@ -86,6 +86,7 @@ final readonly class ProposalExecutor implements Consumer
         $this->settle($proposal, $settlement);
     }
 
+    /** TODO(#171): aplikace ve dni ukáže z `successor_id` stopu „staženo, nahrazeno novější otázkou“. */
     private function withdrawn(Proposal $proposal): void
     {
         $successor = $proposal->successorId();

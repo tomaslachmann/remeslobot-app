@@ -132,15 +132,19 @@ final readonly class Proposals
         return array_values($proposals->map(fn (Proposal $proposal) => new OpenProposal($proposal, $this->answerOptions($proposal)))->all());
     }
 
-    /** @return list<OpenProposal> */
-    public function pendingFor(SubjectRef $subject, string $type, string $exceptTurn): array
+    /**
+     * Čekající návrhy druhu `$type` k subjektu, od nejstaršího; bez návrhů tahu `$exceptTurn`.
+     *
+     * @return list<Proposal>
+     */
+    public function pendingFor(SubjectRef $subject, string $type, ?string $exceptTurn = null): array
     {
         $proposals = $this->open()->where('status', ProposalStatus::Pending)->where('type', $type)
             ->where('subject_type', $subject->type)->where('subject_id', $subject->id)
-            ->where(fn (Builder $query) => $query->whereNull('turn_id')->orWhere('turn_id', '<>', $exceptTurn))
+            ->when($exceptTurn !== null, fn (Builder $query) => $query->where(fn (Builder $query) => $query->whereNull('turn_id')->orWhere('turn_id', '<>', $exceptTurn)))
             ->orderBy('created_at')->orderBy('id')->get();
 
-        return array_values($proposals->map(fn (Proposal $proposal) => new OpenProposal($proposal, $this->answerOptions($proposal)))->all());
+        return array_values($proposals->all());
     }
 
     /**

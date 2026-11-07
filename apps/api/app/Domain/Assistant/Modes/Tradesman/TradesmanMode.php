@@ -91,6 +91,11 @@ final readonly class TradesmanMode implements TurnMode
     }
 
     /** Zprávy místnosti tah v tomto režimu nespouštějí; spouští ho zpráva řemeslníka v rozhovoru. */
+    public function seesPendingQuestions(): bool
+    {
+        return false;
+    }
+
     public function sources(): array
     {
         return [];

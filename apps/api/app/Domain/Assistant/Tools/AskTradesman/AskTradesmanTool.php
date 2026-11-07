@@ -8,6 +8,7 @@ use App\Domain\Assistant\AssistantMode;
 use App\Domain\Assistant\AssistantTurn;
 use App\Domain\Assistant\Context\PersonaBrief;
 use App\Domain\Assistant\Context\TurnContext;
+use App\Domain\Assistant\Modes\TurnModes;
 use App\Domain\Assistant\Tools\Deferral;
 use App\Domain\Assistant\Tools\ToolOutcome;
 use App\Domain\Assistant\Tools\ToolRun;
@@ -35,6 +36,9 @@ use App\Domain\Proposals\Types\Question\Contents\Text\TextContent;
  * Popis nástroje nese pravidla otázky (#398, #399): různá rozhodnutí jsou samostatné otázky
  * (#345 Q1, bez pevného počtu v kódu), související dotazy smí sloučit a žádný se neztratí;
  * možnosti jsou odpovědi řemeslníka v 1. osobě na celou otázku, místo kombinací otázka bez možností.
+ *
+ * Čekající otázky (#397): `replaces` a `waiting_for` odkazují na otázku z kontextu tahu. Smí je jen
+ * režim, který čekající otázky vidí ({@see TurnModes}). Co s nimi, řeší {@see TurnQuestion}.
  *
  * TODO(#30): případy v eval sadě (runner trajektorie už je): „Můžete mi při výměně kotle odvézt
  * i ten starý?“ → otázka řemeslníkovi tyká, parťák mluví ve svém rodě a možnosti jsou odpovědi
@@ -64,7 +68,8 @@ final readonly class AskTradesmanTool implements TradesmanQuestionTool
         .'(třeba termín a platba kartou jsou dvě otázky). Do jedné otázky smíš sloučit jen dotazy na tutéž věc '
         .'(třeba montáž a cenu té montáže), nebo zbylé dotazy, když by se samostatné otázky nevešly do volání nástrojů, která v tahu máš. '
         .'Kombinace odpovědí na různé dotazy nejsou možnosti: takovou otázku polož bez možností. '
-        .'Když se zákazník jen ptá na stav již položené otázky, pošli pouze waiting_for; žádná nová otázka nevznikne.';
+        .'Když se zákazník jen ptá na stav již položené otázky, pošli pouze waiting_for; žádná nová otázka nevznikne. '
+        .self::ANOTHER;
 
     /** Oslovení a rod jsou data vrstvy 4 ({@see PersonaBrief}), popis se na ně jen odvolává (#398). */
     private const string QUESTION_DESCRIPTION = 'Otázka pro řemeslníka, stručně. Píšeš ji jemu, ne zákazníkovi: '
@@ -82,15 +87,19 @@ final readonly class AskTradesmanTool implements TradesmanQuestionTool
     private const string SCHEMA = '{"type":"object","properties":{'
         .'"question":{"type":"string","maxLength":'.self::MAX_QUESTION_LENGTH.',"description":"'.self::QUESTION_DESCRIPTION.'"},'
         .'"options":{"type":"array","maxItems":'.self::MAX_OPTIONS.',"items":{"type":"string","maxLength":'.self::MAX_OPTION_LENGTH.'},"description":"'.self::OPTIONS_DESCRIPTION.'"},'
-        .'"replaces":{"type":"string","format":"uuid","description":"ID čekající otázky ze stejné místnosti, jen když nová informace mění tuto otázku. Nová otázka má nést vše, co dál platí."},'
-        .'"waiting_for":{"type":"string","format":"uuid","description":"ID již čekající nahraditelné otázky z místnosti. Použij samostatně při dotazu na stav bez nové informace."}'
+        .'"replaces":{"type":"string","format":"uuid","description":"ID otázky z pending_questions, u které vidíš její text: tu nová otázka nahradí. Použij, když zákazník řekl něco, co řemeslníkovi k odpovědi pomůže, i když se samotný dotaz nemění; nenechávej to jen v poznámce. Nová otázka nese vše, co dál platí, i to nové. Otázku bez textu nahradit nejde a jiná věc je samostatná otázka."},'
+        .'"waiting_for":{"type":"string","format":"uuid","description":"ID otázky z pending_questions, na kterou se zákazník jen ptá a nic nového nepřinesl. Pošli samostatně, bez question a replaces."}'
         .'}}';
 
-    /** Instruktivní výsledek pro model (návrh §1.3): odpověď nemá, nic na ní závislé neslibuje. */
-    public const string ASKED = 'Otázka čeká na řemeslníka. Odpověď zatím nemáš; nic, co na ní závisí, neslibuj. '
-        .'Jestli od řemeslníka potřebuješ ještě jiné rozhodnutí, polož další otázku hned.';
+    /** Stejná věta v popisu i ve výsledcích: odkaz na čekající otázku nesmí spolknout další dotaz (#397). */
+    private const string ANOTHER = 'Jestli od řemeslníka potřebuješ ještě jiné rozhodnutí, polož další otázku hned.';
 
-    public function __construct(private TurnQuestion $question) {}
+    /** Instruktivní výsledek pro model (návrh §1.3): odpověď nemá, nic na ní závislé neslibuje. */
+    public const string ASKED = 'Otázka čeká na řemeslníka. Odpověď zatím nemáš; nic, co na ní závisí, neslibuj. '.self::ANOTHER;
+
+    public const string ALREADY_WAITING = 'Otázka už čeká na řemeslníka. Znovu ji nepokládej a nic neslibuj. '.self::ANOTHER;
+
+    public function __construct(private TurnQuestion $question, private TurnModes $modes) {}
 
     public function name(): string
     {
@@ -126,8 +135,11 @@ final readonly class AskTradesmanTool implements TradesmanQuestionTool
     {
         $waiting = $call->input['waiting_for'] ?? null;
         $replaces = $call->input['replaces'] ?? null;
-        if (($waiting !== null || $replaces !== null) && $run->turn->mode !== AssistantMode::Customer) {
+        if (($waiting !== null || $replaces !== null) && ! $this->modes->of($run->turn->mode)->seesPendingQuestions()) {
             return ToolOutcome::error('Na čekající otázku můžeš takto odkázat jen v tahu zákazníka.');
+        }
+        if (($waiting !== null && ! is_string($waiting)) || ($replaces !== null && ! is_string($replaces))) {
+            return ToolOutcome::error('V waiting_for i replaces pošli ID otázky jako text.');
         }
 
         if (is_string($waiting)) {
@@ -135,7 +147,7 @@ final readonly class AskTradesmanTool implements TradesmanQuestionTool
                 return ToolOutcome::error('Při ověření čekající otázky pošli jen waiting_for.');
             }
 
-            return $this->question->waiting($run, $waiting);
+            return $this->question->waiting($call, $run, $waiting, self::ALREADY_WAITING);
         }
 
         $question = $call->input['question'] ?? null;

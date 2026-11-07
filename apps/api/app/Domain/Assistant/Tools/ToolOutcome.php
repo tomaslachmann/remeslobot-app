@@ -25,10 +25,10 @@ final readonly class ToolOutcome
          */
         public ?string $notice = null,
         /**
-         * Druh obsahu otázky řemeslníkovi, kterou volání zajistilo, ale založí ji jiný modul mimo
-         * tah (otázku srážky konzument logu z události podržení). Tah podle ní pozná, že otázka
-         * předání nahradí, i když ještě nevznikla ({@see TurnQuestion::askedIn()}; rozhodnutí
-         * k PR #401, srážka termínu v tahu zákazníka). Krok s výsledkem ji nese.
+         * Druh obsahu otázky řemeslníkovi, která kvůli volání čeká mimo tah: otázku srážky založí
+         * konzument logu z události podržení (rozhodnutí k PR #401), na otázku z dřívějšího tahu
+         * volání jen odkázalo (`waiting_for`, #397). Tah podle ní pozná, že předání není potřeba
+         * ({@see TurnQuestion::askedIn()}). Krok s výsledkem ji nese.
          */
         public ?string $pendingQuestion = null,
         /**

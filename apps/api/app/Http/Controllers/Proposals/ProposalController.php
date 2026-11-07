@@ -52,6 +52,7 @@ final class ProposalController extends Controller
             RequireIdempotencyKey::key($request),
             $request->deviceSignature(),
         );
+        // TODO(#171): aplikace podle `successor_id` ukáže nástupce a rozepsaný text nechá v poli.
         $successor = $result->data['successor_id'] ?? null;
         if ($result->rejectionCode('') === 'already_decided' && is_string($successor)) {
             return response()->json([

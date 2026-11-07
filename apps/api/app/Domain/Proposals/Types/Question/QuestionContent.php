@@ -50,5 +50,9 @@ interface QuestionContent extends Named
      */
     public function replacesHandoff(): bool;
 
+    /**
+     * Smí otázku s tímto obsahem nahradit nová otázka (CONTEXT: Nahrazení otázky, #397)? Výchozí
+     * `false`: obsah s příkazem nebo s rozsahem zpráv stojí dál vedle nové otázky.
+     */
     public function supersedable(): bool;
 }

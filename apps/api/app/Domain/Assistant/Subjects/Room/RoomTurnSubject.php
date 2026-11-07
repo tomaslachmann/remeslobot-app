@@ -2,9 +2,9 @@
 
 namespace App\Domain\Assistant\Subjects\Room;
 
-use App\Domain\Assistant\AssistantMode;
 use App\Domain\Assistant\AssistantTurn;
 use App\Domain\Assistant\Context\MemoryRecall;
+use App\Domain\Assistant\Modes\TurnModes;
 use App\Domain\Assistant\Subjects\PendingQuestions;
 use App\Domain\Assistant\Subjects\TurnInput;
 use App\Domain\Assistant\Subjects\TurnInputs;
@@ -40,6 +40,7 @@ final readonly class RoomTurnSubject implements TurnSubject
         private RoomTimeline $timeline,
         private MemoryRecall $memory,
         private PendingQuestions $questions,
+        private TurnModes $modes,
     ) {}
 
     public function name(): string
@@ -80,8 +81,8 @@ final readonly class RoomTurnSubject implements TurnSubject
                 'name' => $person->display_name,
                 'roles' => $person->roles->map(fn (RoleAssignment $role) => $role->role->value)->values()->all(),
             ],
-            ...($turn->mode === AssistantMode::Customer
-                ? ['pending_questions' => $this->questions->of($turn, new SubjectRef(RoomSubject::NAME, $turn->subjectId))]
+            ...($this->modes->of($turn->mode)->seesPendingQuestions()
+                ? ['pending_questions' => $this->questions->of($turn, new SubjectRef($this->proposalSubject(), $turn->subjectId))]
                 : []),
             'memory' => $this->memory->for($turn),
             'history' => array_map(fn (RoomMessage $message) => [

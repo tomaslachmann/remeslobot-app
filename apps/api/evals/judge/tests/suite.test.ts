@@ -11,8 +11,8 @@ import { DOCUMENT, ITEMS } from './fixtures.ts';
 
 const judgeMd = (path: string) => readFileSync(new URL(`../../../app/Domain/Evals/Kinds/Turn/Outcome/${path}/judge.md`, import.meta.url), 'utf8').trim();
 
-test('soudce je pevně gpt-6-sol na medium se striktním dnešním schématem a stropem výstupu', () => {
-  assert.equal(SOL, 'openai:responses:gpt-6-sol');
+test('soudce je pevně gpt-6.1-sol na medium se striktním dnešním schématem a stropem výstupu', () => {
+  assert.equal(SOL, 'openai:responses:gpt-6.1-sol');
   assert.equal(EFFORT, 'medium');
   for (const kind of [conversation, changeSentence]) {
     assert.deepEqual(solOptions(kind).config, {

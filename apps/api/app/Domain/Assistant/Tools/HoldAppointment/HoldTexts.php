@@ -15,7 +15,8 @@ use LogicException;
  * Texty nástroje podržení složené ze skutečného výsledku akce (`state`), ne z toho, že brána akci
  * pustila (#345, upřesnění bodu 5): instruktivní text pro model s fakty (termín, poptávka, volné
  * časy) a zpráva řemeslníkovi u „proveď a oznam“. „Domluvil jsem…“ smí jen domluvený termín;
- * termín, který čeká kvůli srážce, to řekne. Podle druhu termínu se texty neliší.
+ * termín, který čeká kvůli srážce, to řekne. Podle druhu termínu se texty neliší. Časy pro model
+ * (`free_slots`, `hold_expires_at`) jsou v pásmu firmy (#621), jako v nástrojích kalendáře.
  */
 final readonly class HoldTexts
 {
@@ -58,16 +59,18 @@ final readonly class HoldTexts
      *
      * @param  list<TimeRange>  $freeSlots  volné časy (u srážky)
      */
-    public static function held(Result $hold, ?string $enquiryJobId, array $freeSlots): string
+    public static function held(Result $hold, ?string $enquiryJobId, array $freeSlots, Timezone $timezone): string
     {
         $state = self::state($hold);
         $text = (self::STATE_TEXT[$state] ?? throw new LogicException("Podržení skončilo ve stavu {$state}."))
             .(self::collides($hold) ? self::COLLISION_TEXT : '');
 
-        return self::withFacts($text, $freeSlots, [
+        $expires = $hold->data['hold_expires_at'] ?? null;
+
+        return self::withFacts($text, $freeSlots, $timezone, [
             'appointment_id' => $hold->data['appointment_id'] ?? null,
             'state' => $state,
-            'hold_expires_at' => $hold->data['hold_expires_at'] ?? null,
+            'hold_expires_at' => is_string($expires) ? IsoTimeRange::instantIn(CarbonImmutable::parse($expires), $timezone) : null,
             'new_enquiry_job_id' => $enquiryJobId,
         ]);
     }
@@ -78,11 +81,11 @@ final readonly class HoldTexts
      *
      * @param  list<TimeRange>  $freeSlots
      */
-    public static function refused(string $reason, array $freeSlots, ?string $enquiryJobId = null): string
+    public static function refused(string $reason, array $freeSlots, Timezone $timezone, ?string $enquiryJobId = null): string
     {
         $text = "Termín se nepodržel: {$reason}".($enquiryJobId === null ? '' : self::ENQUIRY_KEPT);
 
-        return self::withFacts($text, $freeSlots, $enquiryJobId === null ? [] : ['new_enquiry_job_id' => $enquiryJobId]);
+        return self::withFacts($text, $freeSlots, $timezone, $enquiryJobId === null ? [] : ['new_enquiry_job_id' => $enquiryJobId]);
     }
 
     /**
@@ -125,9 +128,9 @@ final readonly class HoldTexts
      * @param  list<TimeRange>  $freeSlots
      * @param  array<string, mixed>  $facts
      */
-    private static function withFacts(string $text, array $freeSlots, array $facts): string
+    private static function withFacts(string $text, array $freeSlots, Timezone $timezone, array $facts): string
     {
-        $slots = array_map(fn (TimeRange $slot) => IsoTimeRange::toFields($slot), $freeSlots);
+        $slots = array_map(fn (TimeRange $slot) => IsoTimeRange::toFieldsIn($slot, $timezone), $freeSlots);
         if ($slots !== []) {
             $text .= self::FREE_SLOTS;
             $facts['free_slots'] = $slots;

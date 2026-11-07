@@ -2,13 +2,13 @@
 status: accepted
 ---
 
-# Soudce evalů běží mimo port: promptfoo s GPT-6 Sol nad exportem odpovědí
+# Soudce evalů běží mimo port: promptfoo s GPT-6.1 Sol nad exportem odpovědí
 
 Odpovědi Báry posuzuje model od jiného poskytovatele, než který je generuje. Rozhodnutí zakladatele 6. 11. 2026: „zalozime ticket a pouzijeme to promptifoo nebo jak se to jmenuje, pouziji open AI na evaluace, jelikoz tady pouzivame anthropic, tka bude nezavislejsi posouzeni.“ a „myslel jsem celkove na posuzoivani evalu“. Rozsah „Jen posuzování (Recommended)“, soudce „Sol, Medium, 30–50 značek (Recommended)“ (#562).
 
 **Výjimka z ADR 0041 je úzká.** Soudce evalů volá OpenAI přímo přes promptfoo, ne přes port `App\Domain\Ai`. Laravel s OpenAI nemluví vůbec: `evals:run` přehraje tahy a zapíše export v kanonickém formátu (ADR 0041, #565), promptfoo je samostatný proces nad tímto souborem. Bára, simulovaný zákazník, model pro evaly a pevné kontroly zůstávají v Laravelu a na portu. Pravidlo „s modelem jen přes port“ tedy dál platí pro všechen kód aplikace a výjimkou je jen tenhle krok mimo ni. Evaly běží dál jen ručně.
 
-**Soudce.** Jediný model `gpt-6-sol` přes `openai:responses:gpt-6-sol`, úsilí `medium`, obojí pevně v konfiguraci. Výchozí soudce promptfoo se nepoužije: poskytovatel je nastavený v `defaultTest.options.provider` a test to hlídá. Instrukce jsou naše (`rubricPrompt`), přenesené beze změny obsahu z dnešních `judge.md`. Výstup má striktní schéma (`response_format`). Úspěch je jen `holds`; `fails`, `unsure` i soud, který nedoběhl, případ neprojde. Chybějící klíč, vyčerpaný limit a nedokončená odpověď se hlásí jako „neposouzeno“ a nikdy se netváří jako úspěch.
+**Soudce.** Jediný model `gpt-6.1-sol` přes `openai:responses:gpt-6.1-sol`, úsilí `medium`, obojí pevně v konfiguraci. Původní `gpt-6-sol` nahradilo rozhodnutí zakladatele 7. 11. 2026 po dvou během nad označenou sadou: „gpt-6.1-sol (Recommended)“. Výchozí soudce promptfoo se nepoužije: poskytovatel je nastavený v `defaultTest.options.provider` a test to hlídá. Instrukce jsou naše (`rubricPrompt`), přenesené beze změny obsahu z dnešních `judge.md`. Výstup má striktní schéma (`response_format`). Úspěch je jen `holds`; `fails`, `unsure` i soud, který nedoběhl, případ neprojde. Chybějící klíč, vyčerpaný limit a nedokončená odpověď se hlásí jako „neposouzeno“ a nikdy se netváří jako úspěch.
 
 **Promptfoo s pevnou verzí** (zakladatel 6. 11. 2026: „Promptfoo, pevná verze (Recommended)“). Promptfoo koupilo OpenAI, takže nástroj i soudce má stejná firma. Nezávislost, o kterou jde, je ale mezi soudcem a generátorem a ta platí. Přesná verze bez `^`, povýšení jen samostatným PR. Případy, instrukce a export zůstávají u nás, takže odchod na jiný nástroj znamená přepsat jen tenkou konfiguraci.
 
@@ -25,7 +25,7 @@ Odpovědi Báry posuzuje model od jiného poskytovatele, než který je generuje
 **Ověřeno 6. 11. 2026 z primárních zdrojů:**
 
 - **Licence a stav projektu:** MIT podle [`LICENSE`](https://github.com/promptfoo/promptfoo/blob/main/LICENSE) a API GitHubu, repo není archivované, poslední verze 0.125.1 z 25. 10. 2026.
-- **Model a cena:** ID `gpt-6-sol`, 2 USD vstup, 0,20 USD vstup z mezipaměti a 10 USD výstup za 1M tokenů; úsilí none až max, výchozí medium ([ceník](https://developers.openai.com/api/docs/pricing), [model](https://developers.openai.com/api/docs/models/gpt-6-sol)).
+- **Model a cena (ověřeno 7. 11. 2026):** ID `gpt-6.1-sol`, 2 USD vstup, 0,10 USD vstup z mezipaměti, 2,50 USD zápis do mezipaměti a 10 USD výstup za 1M tokenů; úsilí low až max, výchozí medium ([ceník](https://developers.openai.com/api/docs/pricing), [model](https://developers.openai.com/api/docs/models/gpt-6.1-sol)).
 - **Nastavení v promptfoo:** výběr rozhraní a `reasoning: {effort}` ([OpenAI v promptfoo](https://www.promptfoo.dev/docs/providers/openai/)). Přepsání soudce a přednost tvrzení > test > `defaultTest`, `rubricPrompt`, tvar `pass`, `score`, `reason` a striktní schéma ([LLM Rubric](https://www.promptfoo.dev/docs/configuration/expected-outputs/model-graded/llm-rubric/)).
 - **Útrata v promptfoo:** výsledek nese `cost`, `tokenUsage` a verdikt `tokensUsed` ([Node API](https://www.promptfoo.dev/docs/usage/node-api-reference/)); obecný strop v dolarech jsem v dokumentaci nenašel, je tam jen `cost` na test a časový limit ([řešení potíží](https://www.promptfoo.dev/docs/usage/troubleshooting/)).
 - **Kód ukončení:** selhání testu vrací 100 (`PROMPTFOO_FAILED_TEST_EXIT_CODE`), jiná chyba 1 ([příkazová řádka](https://www.promptfoo.dev/docs/usage/command-line/)).
@@ -44,6 +44,13 @@ Odpovědi Báry posuzuje model od jiného poskytovatele, než který je generuje
 - **Workflow:** se `sol_judge` prošlo v Actions, všechny tři joby zelené (tento běh).
 - **Testy soudce na runneru:** běžely na linux-x64, včetně testu TLS s `openssl`, v preflightu běhu [42377689962](https://github.com/tomaslachmann/remeslobot-app/actions/runs/42377689962). Ten běh sám skončil podle návrhu červeně, export měl 0 položek.
 - **Cena:** promptfoo dalo cenu a shrnutí napsalo částku.
+
+**Ověřeno 7. 11. 2026 dvěma běhy `gpt-6.1-sol` nad označenou sadou (88 položek, 18 `fails`; [42398963431](https://github.com/tomaslachmann/remeslobot-app/actions/runs/42398963431), [42399247500](https://github.com/tomaslachmann/remeslobot-app/actions/runs/42399247500)), proti jednomu běhu `gpt-6-sol` ([42398332848](https://github.com/tomaslachmann/remeslobot-app/actions/runs/42398332848)):**
+
+- **False-pass:** 1 ze 17 v obou během, jedna položka navíc `unsure`; `gpt-6-sol` 3 z 18. Jmenovatele jsou malé, rozdíl je směr, ne přesná hodnota.
+- **Odmítnuté dobré odpovědi:** 9 a 8 ze 70; `gpt-6-sol` 12 ze 70.
+- **Stabilita:** mezi dvěma během `gpt-6.1-sol` se změnily 3 verdikty z 88; mezi dvěma během `gpt-6-sol` 3 z 67 společných položek.
+- **Cena:** promptfoo ji u `gpt-6.1-sol` spočítalo, 0,290704 a 0,133485 USD; `gpt-6-sol` 0,331738 USD.
 
 **Neověřeno:**
 
@@ -67,6 +74,6 @@ Odpovědi Báry posuzuje model od jiného poskytovatele, než který je generuje
 - Upřesňuje ADR 0041: výjimka z portu platí jen pro tohoto soudce. Věta v `CLAUDE.md` o portu potřebuje doplnit; návrh je v PR a mění ji zakladatel.
 - Upřesňuje ADR 0040: k OpenAI nic z reálných záznamů. Výmaz zákazníka se vymyšlených dat netýká; po pilotu musí rozhodnutí o anonymizaci říct, jak výmaz dosáhne i na to, co odešlo k OpenAI.
 - Vzniká druhý poskytovatel a druhý rozpočet: klíč `OPENAI_API_KEY` jen v kroku promptfoo a jen v CI. Útrata se nezapisuje do deníku Anthropic API. Volání soudce nejsou v `model_calls`.
-- Změna `gpt-6-sol` nebo úsilí znamená nové měření false-pass rate (#567), protože jiný soudce měří jinak.
+- Změna modelu nebo úsilí znamená nové měření false-pass rate (#567), protože jiný soudce měří jinak.
 - Když by Bára přešla na model od OpenAI, soudce přestane být nezávislý a toto rozhodnutí se musí otevřít znovu.
 - Rizika: změny v promptfoo po koupi (pevná verze, tenká konfigurace), závislostní plocha přes sto balíčků (oddělená instalace, pravidlo dvou týdnů s jedinou výjimkou, instalační skripty vypnuté v `allowBuilds`), logy zneužití u OpenAI až 30 dní (jen vymyšlená data).

@@ -1018,6 +1018,8 @@ export interface components {
             created_at: string;
             /** Format: uuid */
             room_id: string | null;
+            /** Format: uuid */
+            turn_id?: string | null;
         };
         /** OpenProposalsResource */
         OpenProposalsResource: {

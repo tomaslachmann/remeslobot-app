@@ -33,6 +33,7 @@ function matchOpenProposal(array $override = []): void
         'requires_signature' => false,
         'created_at' => '2026-11-09T08:15:00Z',
         'room_id' => null,
+        'turn_id' => '00000000-0000-4000-8000-000000000003',
         ...$override,
     ]]]), 'GET', OPEN_PROPOSALS_PATH);
 }
@@ -49,6 +50,7 @@ it('kontrakt uvádí právě druhy návrhů a obsahy otázky z registrů', funct
 it('přijme návrh, který odpovídá druhu', function () {
     matchOpenProposal();
     matchOpenProposal(['type' => 'question', 'payload' => ['kind' => 'weekend_reminders']]);
+    matchOpenProposal(['turn_id' => null]);
 });
 
 it('odmítne odpověď, která neodpovídá druhu návrhu', function (array $override) {
@@ -58,5 +60,6 @@ it('odmítne odpověď, která neodpovídá druhu návrhu', function (array $ove
     'neznámé pole v obsahu' => [['payload' => ['text' => 'Hotovo.', 'extra' => 1]]],
     'obsah jiného druhu' => [['type' => 'question']],
     'neplatné společné pole' => [['id' => null]],
+    'tah, který není ID' => [['turn_id' => 5]],
     'termín bez povinného údaje' => [['appointments' => [['appointment_id' => '00000000-0000-4000-8000-000000000002']]]],
 ]);

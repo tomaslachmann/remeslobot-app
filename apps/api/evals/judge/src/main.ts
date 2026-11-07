@@ -1,7 +1,7 @@
 import { readFileSync, writeFileSync } from 'node:fs';
 import { evaluate } from 'promptfoo';
 import type { ExportDocument } from './exportDocument.ts';
-import SolJudge from './SolJudge.ts';
+import SolJudge, { MODEL } from './SolJudge.ts';
 import { buildSuite } from './suite.ts';
 import { incompleteRuns, markdown, notJudged, notJudgedReason, report, rows, type ResultLike, type Row } from './summary.ts';
 
@@ -27,7 +27,7 @@ export async function judgeRows(document: ExportDocument, judge: SolJudge): Prom
 
 /** Verdikty do artefaktu. Hlavička je jediná: kterým soudcem a za kolik se měřilo (ADR 0045). */
 export function writeVerdicts(path: string, spend: number | null, rest: object): void {
-  const output = { format_version: 1, judge: 'gpt-6-sol', openai_cost_usd: spend, ...rest };
+  const output = { format_version: 1, judge: MODEL, openai_cost_usd: spend, ...rest };
   writeFileSync(path, `${JSON.stringify(output, null, 2)}\n`, { mode: 0o600 });
 }
 

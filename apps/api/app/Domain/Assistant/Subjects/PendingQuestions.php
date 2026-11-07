@@ -26,14 +26,17 @@ final readonly class PendingQuestions
     /** @return list<array{id: string, created_at: string, text?: string}> */
     public function of(AssistantTurn $turn, SubjectRef $subject): array
     {
-        $questions = $this->pending($subject);
-        $readable = $this->readable($turn, $questions);
+        return $this->view($turn, $this->pending($subject));
+    }
 
-        return array_map(fn (Proposal $question) => [
-            'id' => $question->id,
-            'created_at' => $question->created_at?->utc()->format(DATE_ATOM) ?? '',
-            ...(isset($readable[$question->id]) ? ['text' => $readable[$question->id]] : []),
-        ], $questions);
+    /**
+     * Čekající otázky s druhem obsahu `$kind`, ve stejné podobě jako {@see of()}: druh se nevrací.
+     *
+     * @return list<array{id: string, created_at: string, text?: string}>
+     */
+    public function ofKind(AssistantTurn $turn, SubjectRef $subject, string $kind): array
+    {
+        return $this->view($turn, array_values(array_filter($this->pending($subject), fn (Proposal $question) => ($question->payload['kind'] ?? null) === $kind)));
     }
 
     /** Druh obsahu čekající otázky `$id` k subjektu; `null`, když taková otázka nečeká. */
@@ -60,6 +63,23 @@ final readonly class PendingQuestions
         $listed = array_filter($questions, fn (Proposal $question) => $question->id === $id) !== [];
 
         return $listed && ! isset($this->readable($turn, $questions)[$id]);
+    }
+
+    /**
+     * Otázky v jediné podobě, jakou smí tah znát: `id`, čas a text, když ho smí číst. Bez možností a druhu.
+     *
+     * @param  list<Proposal>  $questions
+     * @return list<array{id: string, created_at: string, text?: string}>
+     */
+    public function view(AssistantTurn $turn, array $questions): array
+    {
+        $readable = $this->readable($turn, $questions);
+
+        return array_map(fn (Proposal $question) => [
+            'id' => $question->id,
+            'created_at' => $question->created_at?->utc()->format(DATE_ATOM) ?? '',
+            ...(isset($readable[$question->id]) ? ['text' => $readable[$question->id]] : []),
+        ], $questions);
     }
 
     /** @return list<Proposal> */

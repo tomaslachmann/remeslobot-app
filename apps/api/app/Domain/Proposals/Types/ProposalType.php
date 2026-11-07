@@ -58,6 +58,15 @@ interface ProposalType extends Named
     public function answerOptions(Proposal $proposal): AnswerOptions;
 
     /**
+     * Termíny, na které obsah návrhu odkazuje; prázdné = žádný.
+     *
+     * @return list<string>
+     *
+     * @throws Rejection
+     */
+    public function appointmentIds(Proposal $proposal): array;
+
+    /**
      * Jak zodpovězený návrh dopadne a jaký odložený příkaz se má provést.
      *
      * @throws Rejection

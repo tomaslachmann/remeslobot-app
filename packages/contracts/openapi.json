@@ -516,7 +516,7 @@
         "/companies/{company}/conversation/seen": {
             "put": {
                 "operationId": "companies.conversation.seen",
-                "description": "Aplikace pos\u00edl\u00e1 `seq` posledn\u00edho z\u00e1znamu, kter\u00fd \u0159emesln\u00edk skute\u010dn\u011b vid\u011bl na obrazovce, ne\nokam\u017eik otev\u0159en\u00ed: kdy\u017e aplikaci jen otev\u0159e a hned zav\u0159e, v\u011bta o zm\u011bn\u00e1ch v\n`GET \u2026/conversation/day` ho p\u0159\u00ed\u0161t\u011b upozorn\u00ed znovu. Minule se posouv\u00e1 jen dop\u0159edu: star\u0161\u00ed\n`seq` nic nezm\u011bn\u00ed a odpov\u011b\u010f vr\u00e1t\u00ed to platn\u00e9. `seq` za\u010d\u00edn\u00e1 od 1; `seq`, kter\u00fd v rozhovoru\nnen\u00ed, je odm\u00edtnut\u00ed `unknown_seq`.\n\nTODO(#171): obrazovka rozhovoru pos\u00edl\u00e1 `seq` posledn\u00edho z\u00e1znamu, kter\u00fd byl vid\u011bt na obrazovce.",
+                "description": "Aplikace pos\u00edl\u00e1 `seq` posledn\u00edho z\u00e1znamu, kter\u00fd \u0159emesln\u00edk skute\u010dn\u011b vid\u011bl na obrazovce, ne\nokam\u017eik otev\u0159en\u00ed: kdy\u017e aplikaci jen otev\u0159e a hned zav\u0159e, v\u011bta o zm\u011bn\u00e1ch v\n`GET \u2026/conversation/day` ho p\u0159\u00ed\u0161t\u011b upozorn\u00ed znovu. Minule se posouv\u00e1 jen dop\u0159edu: star\u0161\u00ed\n`seq` nic nezm\u011bn\u00ed a odpov\u011b\u010f vr\u00e1t\u00ed to platn\u00e9. `seq` za\u010d\u00edn\u00e1 od 1; `seq`, kter\u00fd v rozhovoru\nnen\u00ed, je odm\u00edtnut\u00ed `unknown_seq`.",
                 "summary": "\u0158emesln\u00edk vid\u011bl na obrazovce sv\u016fj rozhovor po z\u00e1znam `seq` (Minule)",
                 "tags": [
                     "Conversation"
@@ -3318,6 +3318,52 @@
                             "cancel_offered"
                         ]
                     },
+                    "appointments": {
+                        "type": "array",
+                        "items": {
+                            "type": "object",
+                            "properties": {
+                                "appointment_id": {
+                                    "type": "string"
+                                },
+                                "start": {
+                                    "type": "string"
+                                },
+                                "end": {
+                                    "type": "string"
+                                },
+                                "kind": {
+                                    "type": "string"
+                                },
+                                "state": {
+                                    "type": "string"
+                                },
+                                "customer": {
+                                    "type": [
+                                        "string",
+                                        "null"
+                                    ]
+                                },
+                                "job": {
+                                    "type": "string"
+                                },
+                                "customer_short": {
+                                    "type": "string"
+                                }
+                            },
+                            "required": [
+                                "appointment_id",
+                                "start",
+                                "end",
+                                "kind",
+                                "state",
+                                "customer",
+                                "job"
+                            ],
+                            "additionalProperties": false
+                        },
+                        "description": "Term\u00edny, na kter\u00e9 n\u00e1vrh odkazuje, ve tvaru term\u00ednu z bloku kalend\u00e1\u0159e. Term\u00edn, kter\u00fd ve firm\u011b nen\u00ed, chyb\u00ed."
+                    },
                     "answer_options": {
                         "type": "array",
                         "items": {
@@ -3347,6 +3393,7 @@
                 "required": [
                     "id",
                     "status",
+                    "appointments",
                     "answer_options",
                     "free_text_field",
                     "requires_signature",

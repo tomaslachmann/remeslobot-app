@@ -61,6 +61,11 @@ final readonly class NoticeType implements ProposalType
         return new AnswerOptions([['acknowledged' => true]]);
     }
 
+    public function appointmentIds(Proposal $proposal): array
+    {
+        return [];
+    }
+
     public function settle(Proposal $proposal): Settlement
     {
         return new Settlement(SettlementOutcome::Answered);

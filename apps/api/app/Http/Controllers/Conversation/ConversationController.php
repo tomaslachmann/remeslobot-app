@@ -59,8 +59,6 @@ final class ConversationController extends Controller
      * `seq` nic nezmění a odpověď vrátí to platné. `seq` začíná od 1; `seq`, který v rozhovoru
      * není, je odmítnutí `unknown_seq`.
      *
-     * TODO(#171): obrazovka rozhovoru posílá `seq` posledního záznamu, který byl vidět na obrazovce.
-     *
      * @throws Rejection
      */
     public function seen(SeenRequest $request, Conversation $conversation, string $company): ConversationSeenResource

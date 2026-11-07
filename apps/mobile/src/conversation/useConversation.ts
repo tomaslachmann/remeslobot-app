@@ -35,7 +35,8 @@ export function useConversation(userId: string, companyId: string) {
   const [settledSeq, setSettledSeq] = useState<number | null>(null);
   const [endedTurns, setEndedTurns] = useState<ReadonlySet<string>>(new Set());
   const endTurn = useCallback((turnId: string) => setEndedTurns((current) => (current.has(turnId) ? current : new Set(current).add(turnId))), []);
-  if (settledSeq === null && days.data) setSettledSeq(days.data.pages[0]?.entries.at(-1)?.seq ?? 0);
+  const newestSeq = days.data ? (days.data.pages[0]?.entries.at(-1)?.seq ?? 0) : null;
+  if (settledSeq === null && newestSeq !== null) setSettledSeq(newestSeq);
   const ids = useRef(new Map<string, string>());
   const queue = useRef<Promise<unknown>>(Promise.resolve());
   const wasFetching = useRef(false);
@@ -113,7 +114,9 @@ export function useConversation(userId: string, companyId: string) {
     pages: days.data ? pages : null,
     draft: visibleDraft,
     settledSeq: settledSeq ?? 0,
-    /** Tahy, o kterých stream řekl, že skončily (`done`, `error`); ticho si hlídá `useBlockReveal`. */
+    /** Nejnovější záznam dneška; `null`, dokud nic nedorazilo. */
+    newestSeq,
+    /** Tahy, o kterých stream řekl, že skončily (`done`, `error`); ticho si hlídá `useCardReveal`. */
     endedTurns,
     loading: days.isPending,
     error: sendError ?? (days.error ? failureMessage(days.error) : null),

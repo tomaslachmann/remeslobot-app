@@ -1,0 +1,70 @@
+import type { components } from '@remeslobot/contracts';
+import type { IdempotencyHeader } from '../../api/idempotency/RequestKey';
+import type { CardContent } from '../../ui/conversation/widget/kinds/card/cardContent';
+import type { QuietContent } from '../../ui/conversation/widget/kinds/quiet/quietKind';
+
+/** Návrh, který čeká na řemeslníka (`OpenProposal` z kontraktu); druh je `type`. */
+export type OpenProposal = components['schemas']['OpenProposal'];
+
+export type ProposalType = OpenProposal['type'];
+
+export type ProposalOf<Type extends ProposalType> = Extract<OpenProposal, { type: Type }>;
+
+/** Odpověď přesně v tvaru volby z `answer_options`. */
+export type ProposalAnswer = components['schemas']['JsonObject'];
+
+/** Kam volba jde: jeden návrh, odpověď a potvrzení zrušení. Neúspěch vyhodí `Rejection`. */
+export type ProposalTarget = {
+  readonly answer: (answer: ProposalAnswer, key: IdempotencyHeader) => Promise<unknown>;
+  readonly confirmCancel: (key: IdempotencyHeader) => Promise<unknown>;
+};
+
+/** Jedna volba pod návrhem: popisek a co odešle. Klíč idempotence drží `useProposals`. */
+export type ProposalChoice = {
+  readonly label: string;
+  readonly send: (target: ProposalTarget, key: IdempotencyHeader) => Promise<unknown>;
+};
+
+/** Hlavní akce pod kartou; vypnutá, když ji telefon zatím neumí dokončit. */
+export type ProposalApproval = ProposalChoice & { readonly disabled?: boolean };
+
+/** Rám návrhu: karta widgetu, nebo tichá varianta. */
+export type ProposalWidget = { readonly kind: 'card'; readonly content: CardContent } | { readonly kind: 'quiet'; readonly content: QuietContent };
+
+/**
+ * Jak návrh vypadá v rozhovoru (návrh 7j, 9a, 28a): věta Báry, pod ní karta s obsahem a pod kartou
+ * nanejvýš jedno schválení a odpovědi jako bubliny. Bez karty (9a, otázka větou) jsou pod větou
+ * jen odpovědi.
+ */
+export type ProposalFace = {
+  readonly sentence?: string;
+  /** Věta navíc pod větou Báry (nabídka zrušení, chybějící podpis). */
+  readonly note?: string;
+  readonly replies: readonly ProposalChoice[];
+} & ({ readonly widget: ProposalWidget; readonly approval?: ProposalApproval } | { readonly widget?: undefined; readonly approval?: undefined });
+
+/**
+ * Modul druhu návrhu: z návrhu složí, jak vypadá. `null`: obsah, který tahle verze aplikace nezná
+ * (novější server), karta se přeskočí. Nový druh = nový modul a záznam v `conversationProposals`,
+ * rozhovor se podle druhu nevětví.
+ */
+export type ProposalModule<Type extends ProposalType> = (proposal: ProposalOf<Type>) => ProposalFace | null;
+
+/**
+ * Volby z `answer_options`: odpověď se posílá přesně tak, jak přišla. `labelOf` vrátí `undefined`
+ * u volby, kterou aplikace nezná (novější server), ta se neukáže. Co splní `isPrimary`, je schválení.
+ */
+export function choicesFrom(
+  options: readonly ProposalAnswer[],
+  labelOf: (answer: ProposalAnswer) => string | undefined,
+  isPrimary: (answer: ProposalAnswer) => boolean = () => false,
+): { readonly approval?: ProposalChoice; readonly replies: readonly ProposalChoice[] } {
+  const choice = (answer: ProposalAnswer): ProposalChoice[] => {
+    const label = labelOf(answer);
+
+    return label === undefined ? [] : [{ label, send: (target, key) => target.answer(answer, key) }];
+  };
+  const approval = options.filter(isPrimary).flatMap(choice)[0];
+
+  return { ...(approval ? { approval } : {}), replies: options.filter((answer) => !isPrimary(answer)).flatMap(choice) };
+}

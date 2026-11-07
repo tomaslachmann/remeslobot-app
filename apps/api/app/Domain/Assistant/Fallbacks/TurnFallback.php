@@ -22,8 +22,9 @@ interface TurnFallback extends Named
     public function tellsCustomer(): bool;
 
     /**
-     * Stačí řemeslníkovi otázka, kterou mu tah už položil a která předání nahrazuje? Pak záloha
-     * předání nepřidá (#345 S3 „otázka z nástroje nahrazuje předání“). Zákazník šablonu dostane dál.
+     * Stačí řemeslníkovi otázka, kterou mu tah už položil a která předání nahrazuje, nebo odkaz
+     * `waiting_for` na otázku, která už čeká? Pak záloha předání nepřidá (#345 S3 „otázka z nástroje
+     * nahrazuje předání“, #397). Zákazník šablonu dostane dál.
      */
     public function questionSuffices(): bool;
 }

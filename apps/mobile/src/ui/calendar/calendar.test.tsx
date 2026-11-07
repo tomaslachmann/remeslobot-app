@@ -43,6 +43,13 @@ it('řádek s datem: čtečka přečte větu od bloku místo dlaždice a zkratek
   expect(labels(visit)).toEqual(['středa 14. října, Oprava prahu, práce']);
 });
 
+it('řádek s datem: popisek je nad hlavním řádkem a čtečka čte jen větu od bloku', async () => {
+  const row = await renderNative(<DateRow when="earlier" tile={{ label: 'ÚT', number: '10' }} spoken="Čas zůstane, Horáková" caption="Čas zůstane" title="Horáková" />);
+
+  expect(textsOf(row)).toEqual(['ÚT', '10', 'Čas zůstane', 'Horáková']);
+  expect(labels(row)).toEqual(['Čas zůstane, Horáková']);
+});
+
 it('týden je obrázek: čtečka ho přeskočí celý i s legendou', async () => {
   const week = await renderNative(
     <WeekGrid legend={['agreed', 'proposed']} days={[{ key: '29', dayName: 'čt', dayNumber: '29', today: true, bars: [{ key: 'a', top: 0, height: 0.5, look: 'agreed' }] }]} />,

@@ -1,5 +1,5 @@
 import { expect, it } from 'vitest';
-import { calendarDay, clockOf, clockRange, daysBetween, daysOfMonth, dayTitle, mondayIndex, monthShortYear, monthTitle, rangeTitle, spokenDate, spokenDays, spokenRange } from './calendarDates';
+import { appointmentSpan, calendarDay, clockOf, clockRange, clockSpan, datedSpan, daysBetween, daysOfMonth, dayTitle, mondayIndex, monthShortYear, monthTitle, rangeTitle, spokenAppointmentRange, spokenDate, spokenDays, spokenRange } from './calendarDates';
 
 it('čas i den čte ze zápisu serveru v pásmu firmy, ne v pásmu telefonu', () => {
   expect(clockOf('2026-11-09T07:05:00+01:00')).toBe('7:05');
@@ -10,6 +10,23 @@ it('rozmezí v jednom dni i přes půlnoc; čtečka řekne „od“ a „do“ a
   expect(clockRange('2026-11-09T07:05:00+01:00', '2026-11-09T14:00:00+01:00')).toBe('7:05–14:00');
   expect(spokenRange('2026-11-09T07:05:00+01:00', '2026-11-09T14:00:00+01:00')).toBe('od 7:05 do 14:00');
   expect(spokenRange('2026-11-09T22:00:00+01:00', '2026-11-10T06:00:00+01:00')).toBe('od 22:00 do úterý 6:00');
+});
+
+it('termín přes víc dní má u konce celé datum, volné okno dál jen den', () => {
+  const [start, end] = ['2026-11-11T08:00:00+01:00', '2026-11-20T15:00:00+01:00'];
+
+  expect(appointmentSpan(start, end)).toBe('8:00 – pá 20. 11. 15:00');
+  expect(spokenAppointmentRange(start, end)).toBe('od 8:00 do pátku 20. listopadu 15:00');
+  expect(clockSpan(start, end)).toBe('8:00 – pá 15:00');
+  expect(spokenRange(start, end)).toBe('od 8:00 do pátku 15:00');
+});
+
+it('termín v jednom dni je jen rozmezí a řádek návrhu přidá den začátku', () => {
+  const [start, end] = ['2026-11-10T09:00:00+01:00', '2026-11-10T10:00:00+01:00'];
+
+  expect(appointmentSpan(start, end)).toBe('9:00–10:00');
+  expect(spokenAppointmentRange(start, end)).toBe('od 9:00 do 10:00');
+  expect(datedSpan(start, appointmentSpan(start, end))).toBe('út 10. 11. · 9:00–10:00');
 });
 
 it('přechod na zimní čas: čas se čte ze zápisu firmy, jak ho server poslal, posun se nepřepočítává', () => {

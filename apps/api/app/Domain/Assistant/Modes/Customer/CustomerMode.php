@@ -88,6 +88,11 @@ final readonly class CustomerMode implements ScriptedMode
         return false;
     }
 
+    public function seesPendingQuestions(): bool
+    {
+        return true;
+    }
+
     public function sources(): array
     {
         return ['storefront', 'email', 'sms', 'share'];

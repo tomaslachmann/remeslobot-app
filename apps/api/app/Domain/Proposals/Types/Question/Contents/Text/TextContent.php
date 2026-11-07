@@ -53,4 +53,9 @@ final readonly class TextContent extends QuestionContentModule
     {
         return true;
     }
+
+    public function supersedable(): bool
+    {
+        return true;
+    }
 }

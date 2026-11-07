@@ -93,11 +93,34 @@ export const minuteOf = (instant: string) => Number(instant.slice(11, 13)) * 60 
 /** Rozmezí časů v jednom dni, jak ho návrh píše („8:00–10:30“). */
 export const clockRange = (start: string, end: string) => `${clockOf(start)}–${clockOf(end)}`;
 
+/** Rozmezí časů; přes půlnoc i se dnem konce („16:00 – út 8:00“). */
+export const clockSpan = (start: string, end: string) =>
+  dateOf(end) === dateOf(start) ? clockRange(start, end) : `${clockOf(start)} – ${weekdayShort(calendarDay(dateOf(end)))} ${clockOf(end)}`;
+
 /** Rozmezí, jak ho řekne čtečka; přes půlnoc i se dnem konce („od 16:00 do úterý 8:00“). */
 export function spokenRange(start: string, end: string): string {
   const endDay = dateOf(end) === dateOf(start) ? '' : `${weekdaysOf[calendarDay(dateOf(end)).weekday]} `;
 
   return `od ${clockOf(start)} do ${endDay}${clockOf(end)}`;
+}
+
+/** Rozmezí termínu, který může trvat i týdny; v jiný den má konec celé datum („8:00 – pá 20. 11. 15:00“). */
+export function appointmentSpan(start: string, end: string): string {
+  if (dateOf(end) === dateOf(start)) return clockRange(start, end);
+  const endDay = calendarDay(dateOf(end));
+
+  return `${clockOf(start)} – ${weekdayShort(endDay)} ${shortDate(endDay)} ${clockOf(end)}`;
+}
+
+/** Rozmezí termínu, jak ho řekne čtečka; v jiný den s celým datem konce („od 8:00 do pátku 20. listopadu 15:00“). */
+export const spokenAppointmentRange = (start: string, end: string) =>
+  dateOf(end) === dateOf(start) ? spokenRange(start, end) : `od ${clockOf(start)} do ${spokenDateOf(calendarDay(dateOf(end)))} ${clockOf(end)}`;
+
+/** Den začátku před rozmezím, jeden řádek karty návrhu („út 10. 11. · 9:00–10:00“). */
+export function datedSpan(start: string, span: string): string {
+  const day = calendarDay(dateOf(start));
+
+  return `${weekdayShort(day)} ${shortDate(day)} · ${span}`;
 }
 
 function capitalized(text: string): string {

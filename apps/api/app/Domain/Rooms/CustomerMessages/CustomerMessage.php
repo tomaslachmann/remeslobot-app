@@ -3,7 +3,7 @@
 namespace App\Domain\Rooms\CustomerMessages;
 
 /**
- * Kdo a co chtěl: příchozí zpráva s člověkem, který ji napsal. `text` je od zákazníka, je to
+ * Kdo a co chtěl: příchozí zpráva se zákazníkem. `text` je od zákazníka, je to
  * nedůvěryhodný obsah a osobní údaj; do modelu smí jen jako data se zdrojem. `truncated` říká, že
  * je zkrácený ({@see CustomerMessages::MAX_LENGTH}); celá zpráva je v historii místnosti.
  */

@@ -16,7 +16,7 @@ use Illuminate\Http\Resources\Json\JsonResource;
  * odmítne (`signature_required`, #275). `cancel_offered` je schválení, ke kterému parťák po lhůtě
  * nabídl zrušení; odpovědět na ně jde dál. `appointments` jsou termíny, na které návrh odkazuje,
  * ve stejném tvaru jako termín v bloku kalendáře (kdo a kdy, #614); `payload` se kvůli nim nemění.
- * `customer_message` je kdo a co chtěl (#645): člověk, který napsal, a text jeho poslední zprávy.
+ * `customer_message` je kdo a co chtěl (#645): zákazník a text poslední zprávy z rozsahu vstupů.
  * Chybí, když na ni návrh neodkazuje nebo když zpráva v místnosti návrhu není.
  *
  * @property OpenProposal $resource

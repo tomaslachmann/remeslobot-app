@@ -1018,7 +1018,7 @@ export interface components {
             created_at: string;
             /** Format: uuid */
             room_id: string | null;
-            /** @description Kdo a co chtěl: člověk, který napsal, a text jeho poslední zprávy. `truncated`: text je zkrácený, celá zpráva je v historii místnosti. Chybí, když na ni návrh neodkazuje nebo když zpráva v místnosti návrhu není. */
+            /** @description Kdo a co chtěl: zákazník (člověk místnosti, i když za něj píše kontaktní osoba) a text poslední zprávy z rozsahu vstupů. `truncated`: text je zkrácený, celá zpráva je v historii místnosti. Chybí, když na ni návrh neodkazuje nebo když zpráva v místnosti návrhu není. */
             customer_message?: {
                 customer: string | null;
                 text: string;

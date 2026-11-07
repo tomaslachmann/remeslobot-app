@@ -136,17 +136,17 @@ final readonly class Proposals
     public function waiting(): array
     {
         $proposals = array_values($this->open()->orderBy('created_at')->orderBy('id')->get()->all());
-        $references = array_map($this->appointmentIds(...), $proposals);
-        $ids = array_values(array_unique(array_merge(...$references)));
+        $stored = array_map($this->stored(...), $proposals);
+        $ids = array_values(array_unique(array_merge(...array_column($stored, 'appointment_ids'))));
         $appointments = $ids === [] ? [] : $this->appointmentParts->ofAppointments($ids, Company::current()->timezone);
         $messages = $this->customerMessagesOf($proposals);
 
-        return array_map(fn (Proposal $proposal, array $referenced) => new OpenProposal(
+        return array_map(fn (Proposal $proposal, array $read) => new OpenProposal(
             $proposal,
-            $this->answerOptions($proposal),
-            array_values(array_filter(array_map(fn (string $id) => $appointments[$id] ?? null, $referenced), is_array(...))),
+            $read['options'],
+            array_values(array_filter(array_map(fn (string $id) => $appointments[$id] ?? null, $read['appointment_ids']), is_array(...))),
             $messages[$proposal->id] ?? null,
-        ), $proposals, $references);
+        ), $proposals, $stored);
     }
 
     /**
@@ -161,7 +161,7 @@ final readonly class Proposals
     {
         $inputs = [];
         foreach ($proposals as $proposal) {
-            $input = $this->customerInputId($proposal);
+            $input = $this->stored($proposal)['customer_input_id'];
             if ($input !== null) {
                 $inputs[$proposal->id] = $input;
             }
@@ -193,48 +193,25 @@ final readonly class Proposals
     }
 
     /**
-     * Obsah uloženého návrhu prošel při vzniku ověřením druhu, takže odmítnutí tu je chyba
-     * v datech nebo v modulu, ne vstup, který opraví klient.
-     */
-    private function answerOptions(Proposal $proposal): AnswerOptions
-    {
-        try {
-            return $this->types->get($proposal->type)->answerOptions($proposal);
-        } catch (Rejection $e) {
-            throw self::invalidStored($proposal, $e);
-        }
-    }
-
-    /**
-     * Termíny, na které návrh odkazuje, bez opakování a malými písmeny jako v databázi.
+     * Co návrh říká přes svůj druh. Obsah uloženého návrhu prošel při vzniku ověřením druhu, takže
+     * odmítnutí tu je chyba v datech nebo v modulu, ne vstup, který opraví klient. Bez closure:
+     * ta by odmítnutí podle `DeferredClosureThrowsRule` přičetla volajícímu až do kontraktu API.
      *
-     * @return list<string>
+     * @return array{options: AnswerOptions, appointment_ids: list<string>, customer_input_id: string|null} ID malými písmeny jako v databázi, termíny bez opakování
      */
-    private function appointmentIds(Proposal $proposal): array
+    private function stored(Proposal $proposal): array
     {
         try {
-            $ids = $this->types->get($proposal->type)->appointmentIds($proposal);
+            $type = $this->types->get($proposal->type);
+            $input = $type->customerInputId($proposal);
+
+            return [
+                'options' => $type->answerOptions($proposal),
+                'appointment_ids' => array_values(array_unique(array_map(strtolower(...), $type->appointmentIds($proposal)))),
+                'customer_input_id' => $input === null ? null : strtolower($input),
+            ];
         } catch (Rejection $e) {
-            throw self::invalidStored($proposal, $e);
+            throw new LogicException("Uložený návrh {$proposal->id} nemá platný obsah: {$e->getMessage()}", previous: $e);
         }
-
-        return array_values(array_unique(array_map(strtolower(...), $ids)));
-    }
-
-    /** Zpráva zákazníka, na kterou návrh odkazuje, malými písmeny jako v databázi. */
-    private function customerInputId(Proposal $proposal): ?string
-    {
-        try {
-            $id = $this->types->get($proposal->type)->customerInputId($proposal);
-        } catch (Rejection $e) {
-            throw self::invalidStored($proposal, $e);
-        }
-
-        return $id === null ? null : strtolower($id);
-    }
-
-    private static function invalidStored(Proposal $proposal, Rejection $e): LogicException
-    {
-        return new LogicException("Uložený návrh {$proposal->id} nemá platný obsah: {$e->getMessage()}", previous: $e);
     }
 }

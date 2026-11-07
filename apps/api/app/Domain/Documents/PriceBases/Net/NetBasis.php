@@ -25,4 +25,9 @@ final class NetBasis implements PriceBasis
     {
         return $amount;
     }
+
+    public function excludesVat(): bool
+    {
+        return true;
+    }
 }

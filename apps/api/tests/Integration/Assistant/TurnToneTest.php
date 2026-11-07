@@ -3,8 +3,8 @@
 use App\Domain\Ai\FakeModel;
 use App\Domain\Ai\Prompt;
 use App\Domain\Ai\Reply;
-use App\Domain\Assistant\Context\Script;
 use App\Domain\Assistant\Context\ToneBrief;
+use App\Domain\Assistant\Script\Script;
 use App\Domain\Company\Company;
 use App\Domain\Rules\Kinds\Tone\ToneKind;
 use App\Domain\Rules\RuleSource;
@@ -60,7 +60,7 @@ it('bez dohody je ve vrstvě 4 výchozí vykání jako pokyn se zdrojem, ve vrst
 
     expect(companyToneLine($prompt))->toContain(RuleSource::Default->label())->toContain(ToneKind::FALLBACK)
         ->not->toContain('„'.ToneKind::FALLBACK.'“')->not->toContain(ToneBrief::FOLLOW_COMPANY)
-        ->and($prompt->stablePrefix[2]->text)->toContain(app(Script::class)->for($company->id, null, 'sms', now()->toImmutable()))
+        ->and($prompt->stablePrefix[2]->text)->toContain(app(Script::class)->for($company->id, null, 'sms', now()->toImmutable())->promptText())
         ->and(Turns::sharedLayers($prompt))->not->toContain('vykáš')
         ->and($prompt->system)->not->toContain(ToneBrief::HEADING)->not->toContain(ToneKind::FALLBACK)
         ->and(Str::before($prompt->system, 'Místnost'))->toBe('');

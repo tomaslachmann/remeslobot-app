@@ -2,6 +2,7 @@
 
 namespace App\Domain\Assistant\Modes\Tradesman\Changes;
 
+use App\Domain\Assistant\Modes\Tradesman\Changes\Answered\AnsweredMessages;
 use App\Domain\Assistant\Subjects\Conversation\ConversationTurnSubject;
 use App\Domain\Assistant\Subjects\Conversation\EntryDigest;
 use App\Domain\Company\Company;
@@ -16,12 +17,13 @@ use Carbon\CarbonImmutable;
 /**
  * Změny od Minule jako data pro model, který skládá větu o změnách (#461): odkdy (dnešek a čas,
  * kdy řemeslník rozhovor viděl, v pásmu firmy; „teď“ ne, věta platí celý den), poslední věci se vším, co z nich řemeslník vidí (text, blok se
- * sloty, návrh s obsahem), a čekající návrhy, k tomu celé počty. Čte ve firmě a v rozhovoru
- * uživatele z kontextu volajícího.
+ * sloty, návrh s obsahem), zprávy řemeslníka, na které odpovídají ({@see AnsweredMessages}; bez nich
+ * klíč chybí), a čekající návrhy, k tomu celé počty. Čte ve firmě a v rozhovoru uživatele z kontextu
+ * volajícího.
  */
 final readonly class ChangesDigest
 {
-    public function __construct(private EntryDigest $entries) {}
+    public function __construct(private EntryDigest $entries, private AnsweredMessages $answered) {}
 
     /**
      * TODO(#483): v datech chybí rod řemeslníka, model ani soudce tak neví, jestli říct
@@ -40,6 +42,7 @@ final readonly class ChangesDigest
         }
 
         $name = TradesmanProfile::accountName(UserContext::active());
+        $messages = $this->answered->of($changes->entries);
 
         return [
             // Jméno účtu, kterému věta patří (#571): v datech, ne v prefixu sdíleném ve firmě.
@@ -53,6 +56,8 @@ final readonly class ChangesDigest
             'changes' => array_map(fn (ConversationEntry $entry) => $this->entries->full(
                 $entry, $timezone, $proposals[$entry->proposal_id ?? ''] ?? null,
             ), $changes->entries),
+            // Jeho zprávy nejsou změny (#590): mimo `changes` i počty, bez nich klíč chybí a data jsou jako dřív.
+            ...($messages === [] ? [] : ['tradesman_messages' => $messages]),
             'waiting_total' => $changes->waiting,
             'waiting_by_type' => $changes->waitingByType,
             'waiting' => array_map(fn (Proposal $proposal) => $this->entries->proposal($proposal, $timezone), $changes->waitingProposals),

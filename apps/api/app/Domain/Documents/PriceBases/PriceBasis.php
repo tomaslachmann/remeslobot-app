@@ -35,4 +35,7 @@ interface PriceBasis extends Named
      * @throws Rejection když je částka mimo rozsah
      */
     public function base(int $amount, int $vat): int;
+
+    /** Je DPH nad cenou položky, takže ji člověku musí cena říct „bez DPH“? */
+    public function excludesVat(): bool;
 }

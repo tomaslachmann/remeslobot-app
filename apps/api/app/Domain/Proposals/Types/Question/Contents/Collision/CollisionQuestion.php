@@ -66,6 +66,16 @@ abstract readonly class CollisionQuestion extends QuestionContentModule
     }
 
     /**
+     * Oba termíny srážky: pozdější a dřívější, kterému návrh řešení čas nechává (u srážky s nabídkou
+     * je to i `winner_appointment_id` příkazu).
+     */
+    public function appointmentIds(array $payload): array
+    {
+        /** @var list<string> validate() hlídá UUID */
+        return [$payload['appointment_id'], $payload['kept_appointment_id']];
+    }
+
+    /**
      * Otázka srážky nese, kdo co chtěl a proč to parťák nedokončil (srážka s návrhem řešení):
      * předání tahu nahrazuje, řemeslník dostane jedinou otázku (rozhodnutí k PR #401, srážka
      * termínu v tahu zákazníka). Zakládá ji konzument logu mimo tah; tah se o ní dozví z výsledku

@@ -2,6 +2,7 @@
 
 namespace App\Domain\Calendar;
 
+use App\Support\Time\LocalDate;
 use App\Support\Time\TimeRange;
 use App\Support\Time\Timezone;
 use App\Support\Time\WorkingHours;
@@ -35,6 +36,21 @@ final readonly class CalendarSnapshot
         self::requireList($busyTimes, TimeRange::class);
         self::requireList($absences, Absence::class);
         $this->workingHours = WorkingHours::fromArray($timezone, $week);
+    }
+
+    /** Den návratu z nepřítomnosti, která zahrnuje `$day`, i přes navazující nepřítomnosti; `null` = člen je tu. */
+    public function returnDate(LocalDate $day): ?LocalDate
+    {
+        $absences = $this->absences;
+        usort($absences, fn (Absence $a, Absence $b) => $a->firstDay->compare($b->firstDay));
+        $return = null;
+        foreach ($absences as $absence) {
+            if ($absence->includes($return ?? $day)) {
+                $return = $absence->returnDate;
+            }
+        }
+
+        return $return;
     }
 
     /** @param array<mixed> $items @param class-string $type */

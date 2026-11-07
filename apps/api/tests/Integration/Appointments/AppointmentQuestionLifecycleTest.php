@@ -62,7 +62,7 @@ it('jiné časy ve srážce začínají lhůtou podržení v době otázky, ne l
     $this->travelTo(Appointments::at('2026-11-10 10:00'));
     app(EventConsumers::class)->run();
 
-    expect($scene->proposals('question')[0]->payload['alternatives'][0]['starts_at'])->toBe(Appointments::at('2026-11-11 12:00')->utc()->toIso8601String());
+    expect($scene->proposals('question')[0]->payload['alternatives'][0]['starts_at'])->toBe('2026-11-11T12:00:00+01:00');
 });
 
 it('otázku o srážce parťák stáhne, když obě podržení po lhůtě skončí', function () {

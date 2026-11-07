@@ -1,0 +1,6 @@
+# Oddělená instalace soudce evalů (ADR 0045): vlastní lockfile mimo kořenový workspace,
+# instaluje se jen v ručním jobu evalů, nikdy v ci.yml.
+# Nová verze balíčku smí do lockfile až dva týdny po vydání (20160 minut), jako v kořeni.
+minimumReleaseAge: 20160
+# Instalační skripty závislostí jen se zdůvodněním (ADR 0045); zatím žádné.
+allowBuilds: {}

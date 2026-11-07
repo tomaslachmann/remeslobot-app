@@ -50,6 +50,8 @@ it('kontrakt uvádí právě druhy návrhů a obsahy otázky z registrů', funct
 it('přijme návrh, který odpovídá druhu', function () {
     matchOpenProposal();
     matchOpenProposal(['type' => 'question', 'payload' => ['kind' => 'weekend_reminders']]);
+    matchOpenProposal(['customer_message' => ['customer' => null, 'text' => 'Kape mi baterie.', 'truncated' => false]]);
+    matchOpenProposal(['customer_message' => ['customer' => 'Jana Horáková', 'customer_short' => 'Horáková', 'text' => 'Kape mi baterie.', 'truncated' => true]]);
     matchOpenProposal(['turn_id' => null]);
 });
 
@@ -62,4 +64,6 @@ it('odmítne odpověď, která neodpovídá druhu návrhu', function (array $ove
     'neplatné společné pole' => [['id' => null]],
     'tah, který není ID' => [['turn_id' => 5]],
     'termín bez povinného údaje' => [['appointments' => [['appointment_id' => '00000000-0000-4000-8000-000000000002']]]],
+    'zpráva zákazníka bez textu' => [['customer_message' => ['customer' => null, 'truncated' => false]]],
+    'neznámé pole ve zprávě zákazníka' => [['customer_message' => ['customer' => null, 'text' => 'x', 'truncated' => false, 'extra' => 1]]],
 ]);

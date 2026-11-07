@@ -21,6 +21,7 @@ use App\Domain\Conversation\Kinds\TextUser\TextUserKind;
 use App\Domain\Conversation\Stream\ConversationStream;
 use App\Domain\Conversation\Stream\EntryRelay;
 use App\Domain\Conversation\Stream\Gateway\GatewayConfig;
+use App\Domain\Conversation\Stream\ProposalRelay;
 use App\Domain\Events\EventsServiceProvider;
 use Illuminate\Support\ServiceProvider;
 
@@ -47,7 +48,7 @@ final class ConversationServiceProvider extends ServiceProvider
         $this->app->bind(ConversationStream::class, fn (): ConversationStream => GatewayConfig::stream());
 
         $this->app->tag([EntryAdded::class], EventsServiceProvider::TYPES);
-        $this->app->tag([ProposalEntries::class, EntryRelay::class], EventsServiceProvider::CONSUMERS);
+        $this->app->tag([ProposalEntries::class, EntryRelay::class, ProposalRelay::class], EventsServiceProvider::CONSUMERS);
     }
 
     /** Chybná konfigurace gateway (adresa bez tajemství) shodí start, ne až první tah. */

@@ -4,9 +4,10 @@ namespace App\Domain\Conversation\Stream;
 
 /**
  * Stream do aplikace řemeslníka (#219): co se v jeho rozhovoru děje právě teď, dřív než to
- * aplikace dočte (`GET …/conversation/entries?after_seq=`). Zprávy jsou slovník
- * `packages/contracts/events/conversation.json` ({@see StreamMessage}). Stream nic neukládá a
- * nic nezaručuje: co aplikace nestihla (výpadek, gateway neběží), dočte po kurzoru `seq`.
+ * aplikace dočte (`GET …/conversation/entries?after_seq=`), a že vznikl návrh mimo rozhovor (#615).
+ * Zprávy jsou slovník `packages/contracts/events/conversation.json` ({@see StreamMessage}). Stream
+ * nic neukládá a nic nezaručuje: co aplikace nestihla (výpadek, gateway neběží), dočte z rozhovoru
+ * po kurzoru `seq` a návrhy mimo rozhovor obnovou výpisu návrhů.
  *
  * PHP nestreamuje samo (ADR 0034, 0042): zprávu předá gateway, která ji pošle otevřeným
  * spojením aplikací uživatele `$userId` ve firmě `$companyId`. Zákazníkovi nejde nikdy.

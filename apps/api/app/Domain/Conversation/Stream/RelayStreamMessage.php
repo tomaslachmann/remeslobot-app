@@ -7,7 +7,8 @@ use Illuminate\Foundation\Queue\Queueable;
 
 /**
  * Předá zprávu streamu aplikacím uživatele mimo transakci konzumenta (fronta `default`). Neopakuje
- * se: zpráva, kterou gateway nepřevzala, nevadí, aplikace dočte rozhovor po kurzoru `seq`.
+ * se: zpráva, kterou gateway nepřevzala, nevadí, aplikace dočte rozhovor po kurzoru `seq` a návrhy
+ * po obnově výpisu.
  */
 final class RelayStreamMessage implements ShouldQueue
 {

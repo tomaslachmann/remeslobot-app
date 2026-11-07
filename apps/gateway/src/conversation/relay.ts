@@ -1,6 +1,6 @@
 // Relé streamu rozhovoru (#219): otevřená spojení aplikací podle firmy a uživatele. Gateway
 // nemá logiku ani databázi (ADR 0034): zprávu od API jen pošle spojením toho uživatele.
-import type { ConversationStreamMessage } from '@remeslobot/contracts';
+import type { ConversationRelayMessage } from '@remeslobot/contracts';
 
 /** Spojení aplikace, kterým jde zpráva dál (WebSocket). */
 export interface AppConnection {
@@ -24,7 +24,7 @@ export class ConversationRelay {
   }
 
   /** Pošle zprávu všem spojením uživatele ve firmě; vrátí, kolika spojením. */
-  publish(companyId: string, userId: string, message: ConversationStreamMessage): number {
+  publish(companyId: string, userId: string, message: ConversationRelayMessage): number {
     const set = this.connections.get(ConversationRelay.key(companyId, userId));
     if (set === undefined) return 0;
     const data = JSON.stringify(message);

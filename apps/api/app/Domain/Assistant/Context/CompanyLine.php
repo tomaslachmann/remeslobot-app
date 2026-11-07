@@ -7,12 +7,16 @@ use App\Domain\Company\Profile\TradesmanProfile;
 /**
  * Název firmy ve vrstvě 4 kontextu jako jeden řádek (#585): projde stejným čištěním jako obor
  * a region ({@see TradesmanProfile::clean()}), takže odřádkování ani řídicí znaky v názvu nepřidají
- * do kontextu vlastní řádek. Sdílí ho tah i diktát; uložený název se nemění.
+ * do kontextu vlastní řádek. Název, ze kterého po čištění nic nezbude, se vynechá jako chybějící
+ * obor nebo region. Sdílí ho tah i diktát; uložený název se nemění.
  */
 final class CompanyLine
 {
-    public static function of(string $name): string
+    /** @return list<string> jeden řádek, nebo žádný */
+    public static function lines(string $name): array
     {
-        return 'Firma: '.(TradesmanProfile::clean($name) ?? '');
+        $clean = TradesmanProfile::clean($name);
+
+        return $clean === null ? [] : ["Firma: {$clean}"];
     }
 }

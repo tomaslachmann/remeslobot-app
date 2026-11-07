@@ -134,8 +134,9 @@ final readonly class TurnContext
     /** Firma, obor, region a persona parťáka, jak je zná každé volání parťáka za firmu (tah i věta o změnách, #461, #571, #585). */
     public function companyBrief(Company $company): string
     {
-        return implode("\n", [CompanyLine::of($company->name), ...self::tradeLines(TradesmanProfile::of($company))])
-            ."\n\n".PersonaBrief::of($this->personas->of($company->id));
+        $facts = [...CompanyLine::lines($company->name), ...self::tradeLines(TradesmanProfile::of($company))];
+
+        return ($facts === [] ? '' : implode("\n", $facts)."\n\n").PersonaBrief::of($this->personas->of($company->id));
     }
 
     /**

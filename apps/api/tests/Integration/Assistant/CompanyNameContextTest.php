@@ -82,6 +82,19 @@ it('řídicí a neviditelné znaky z názvu zmizí v tahu i v diktátu', functio
     'návrat vozíku' => ["\r", 'Háj ek'],
 ]);
 
+it('název jen z neviditelných znaků řádek vynechá a kontext nezačne prázdným řádkem', function (string $name) {
+    $company = Companies::create('Hájek');
+    companyNameRename($company, $name);
+    $persona = companyNamePersona($company);
+
+    expect(companyNameTurnLayer($company))->toStartWith($persona)
+        ->and(companyNameDictation($company))->toStartWith($persona."\n\nKontext firmy:\n");
+})->with([
+    'zvonek' => ["\u{0007}"],
+    'variační znak' => ["\u{FE0F}"],
+    'obrácení směru' => ["\u{202E}"],
+]);
+
 it('běžný název dá kontext po bajtech stejný jako dřív v tahu i v diktátu', function () {
     $company = Companies::create('Hájek podlahy');
     $line = "Firma: Hájek podlahy\n\n".companyNamePersona($company)."\n\n";

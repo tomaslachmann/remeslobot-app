@@ -42,8 +42,11 @@ final readonly class DictationContext
         $context = ['people' => $people, 'price_list' => $items];
 
         return [
-            CompanyLine::of($name)."\n\n".PersonaBrief::of($this->personas->of($companyId))
-                ."\n\nKontext firmy:\n".json_encode($context, JSON_THROW_ON_ERROR | JSON_UNESCAPED_UNICODE | JSON_UNESCAPED_SLASHES),
+            implode("\n\n", [
+                ...CompanyLine::lines($name),
+                PersonaBrief::of($this->personas->of($companyId)),
+                "Kontext firmy:\n".json_encode($context, JSON_THROW_ON_ERROR | JSON_UNESCAPED_UNICODE | JSON_UNESCAPED_SLASHES),
+            ]),
             new KnownReferences([...array_column($people, 'person_id'), ...array_column($items, 'item_id')]),
         ];
     }

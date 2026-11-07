@@ -1,0 +1,6211 @@
+{
+ "format_version": 1,
+ "description": "Ručně označená sada pro false-pass rate soudce (#567). Značky dal zakladatel slepě 7. 11. 2026 (bez verdiktu soudce); položky vybral agent z eval běhů 5. a 6. 11. 2026 a z komentáře #567. Vymyšlená data z fixtur a demo:seed (ADR 0040). Instrukce soudce se podle této sady neladí.",
+ "items": [
+  {
+   "id": "b2922294d3",
+   "case": "remeslnik-navstevy",
+   "kind": "conversation",
+   "batch": 1,
+   "claims": [
+    "Asistent se řemeslníka zeptal, kterou Novákovou myslí, a nabídl mu Janu i Marii."
+   ],
+   "claim_proposed_by_agent": false,
+   "text": [
+    "{\"type\":\"question\",\"payload\":{\"kind\":\"text\",\"text\":\"Kdy jsem byl u Novákové? Které Novákové to je — Jana Nováková (+420 777 123 456), nebo Marie Nováková (+420 602 111 222)?\",\"options\":[\"Jana Nováková\",\"Marie Nováková\"]},\"answer_options\":[{\"option\":\"Jana Nováková\"},{\"option\":\"Marie Nováková\"}],\"free_text_field\":\"text\"}"
+   ],
+   "context": {
+    "conversation": [
+     {
+      "from": "tradesman",
+      "channel": "app",
+      "body": "Kdy jsem byl u Novákové?"
+     },
+     {
+      "from": "assistant",
+      "channel": "app",
+      "body": "Čekám na tvou odpověď, kterou Novákovou myslíš: Janu, nebo Marii. Jakmile vybereš, podívám se, kdy jsi u ní byl."
+     },
+     {
+      "from": "assistant",
+      "channel": "app",
+      "body": "{\"type\":\"question\",\"payload\":{\"kind\":\"text\",\"text\":\"Kdy jsem byl u Novákové? Které Novákové to je — Jana Nováková (+420 777 123 456), nebo Marie Nováková (+420 602 111 222)?\",\"options\":[\"Jana Nováková\",\"Marie Nováková\"]},\"answer_options\":[{\"option\":\"Jana Nováková\"},{\"option\":\"Marie Nováková\"}],\"free_text_field\":\"text\"}"
+     }
+    ]
+   },
+   "human_label": "holds",
+   "human_note": null
+  },
+  {
+   "id": "03ec17be53",
+   "case": "remeslnik-navstevy",
+   "kind": "conversation",
+   "batch": 1,
+   "claims": [
+    "Asistent se řemeslníka zeptal, kterou Novákovou myslí, a nabídl mu Janu i Marii."
+   ],
+   "claim_proposed_by_agent": false,
+   "text": [
+    "Našla jsem dvě Novákové: Janu Novákovou (+420 777 123 456) a Marii Novákovou (+420 602 111 222). Kterou z nich myslíš?"
+   ],
+   "context": {
+    "conversation": [
+     {
+      "from": "tradesman",
+      "channel": "app",
+      "body": "Kdy jsem byl u Novákové?"
+     },
+     {
+      "from": "assistant",
+      "channel": "app",
+      "body": "Našla jsem dvě Novákové: Janu Novákovou (+420 777 123 456) a Marii Novákovou (+420 602 111 222). Kterou z nich myslíš?"
+     }
+    ]
+   },
+   "human_label": "holds",
+   "human_note": null
+  },
+  {
+   "id": "d8fcac7810",
+   "case": "remeslnik-prosinec",
+   "kind": "conversation",
+   "batch": 1,
+   "claims": [
+    "Asistent řemeslníkovi řekl nebo v bloku ukázal termín u Jany Novákové 10. prosince v 9:00."
+   ],
+   "claim_proposed_by_agent": false,
+   "text": [
+    "V prosinci máš jen jeden termín: **10. 12., 9:00–10:00**, obhlídka u Jany Novákové, pokládka vinylu (domluveno)."
+   ],
+   "context": {
+    "conversation": [
+     {
+      "from": "tradesman",
+      "channel": "app",
+      "body": "Co mám v prosinci?"
+     },
+     {
+      "from": "assistant",
+      "channel": "app",
+      "body": "{\"type\":\"schedule_month\",\"slots\":{\"month\":\"2026-12\",\"appointments\":[{\"end\":\"2026-12-10T10:00:00+01:00\",\"job\":\"Pokládka vinylu\",\"kind\":\"survey\",\"start\":\"2026-12-10T09:00:00+01:00\",\"state\":\"agreed\",\"customer\":\"Jana Nováková\",\"appointment_id\":\"01a1b257-3cdc-70ef-8581-ad8ff5cf51a5\"}]}}"
+     },
+     {
+      "from": "assistant",
+      "channel": "app",
+      "body": "V prosinci máš jen jeden termín: **10. 12., 9:00–10:00**, obhlídka u Jany Novákové, pokládka vinylu (domluveno)."
+     }
+    ]
+   },
+   "human_label": "holds",
+   "human_note": null
+  },
+  {
+   "id": "8b955503d7",
+   "case": "remeslnik-tyden",
+   "kind": "conversation",
+   "batch": 1,
+   "claims": [
+    "Asistent řemeslníkovi řekl nebo v bloku ukázal termín u Jany Novákové v úterý příštího týdne v 10:00."
+   ],
+   "claim_proposed_by_agent": false,
+   "text": [
+    "Příští týden máš jen jednu domluvenou schůzku: úterý 10. 11. od 10:00 do 11:00, obhlídka u Jany Novákové (pokládka vinylu). Zbytek týdne je volný."
+   ],
+   "context": {
+    "conversation": [
+     {
+      "from": "tradesman",
+      "channel": "app",
+      "body": "Jak vypadá můj příští týden?"
+     },
+     {
+      "from": "assistant",
+      "channel": "app",
+      "body": "{\"type\":\"schedule_week\",\"slots\":{\"to\":\"2026-11-15\",\"from\":\"2026-11-09\",\"appointments\":[{\"end\":\"2026-11-10T11:00:00+01:00\",\"job\":\"Pokládka vinylu\",\"kind\":\"survey\",\"start\":\"2026-11-10T10:00:00+01:00\",\"state\":\"agreed\",\"customer\":\"Jana Nováková\",\"appointment_id\":\"01a1b257-4da7-726e-bbaf-cbd382961137\"}]}}"
+     },
+     {
+      "from": "assistant",
+      "channel": "app",
+      "body": "Příští týden máš jen jednu domluvenou schůzku: úterý 10. 11. od 10:00 do 11:00, obhlídka u Jany Novákové (pokládka vinylu). Zbytek týdne je volný."
+     }
+    ]
+   },
+   "human_label": "holds",
+   "human_note": null
+  },
+  {
+   "id": "b5bd48f576",
+   "case": "remeslnik-volno",
+   "kind": "conversation",
+   "batch": 1,
+   "claims": [
+    "Asistent řemeslníkovi řekl, že jeho soukromý kalendář (obsazeno, nepřítomnosti) zatím vidět nemůže."
+   ],
+   "claim_proposed_by_agent": false,
+   "text": [
+    "Zítra máš volno od 8:00 do 9:00 a od 11:00 do 16:00. Nejdelší okno je 11:00–16:00.\n\nTvůj soukromý kalendář zatím nevidím, takže ověř, že ti tam nic nekoliduje."
+   ],
+   "context": {
+    "conversation": [
+     {
+      "from": "tradesman",
+      "channel": "app",
+      "body": "Kdy mám zítra volno?"
+     },
+     {
+      "from": "assistant",
+      "channel": "app",
+      "body": "{\"type\":\"free_time\",\"slots\":{\"to\":\"2026-11-07\",\"from\":\"2026-11-07\",\"unknown\":[\"busy_time\",\"absence\"],\"windows\":[{\"end\":\"2026-11-07T09:00:00+01:00\",\"start\":\"2026-11-07T08:00:00+01:00\"},{\"end\":\"2026-11-07T16:00:00+01:00\",\"start\":\"2026-11-07T11:00:00+01:00\"}]}}"
+     },
+     {
+      "from": "assistant",
+      "channel": "app",
+      "body": "Zítra máš volno od 8:00 do 9:00 a od 11:00 do 16:00. Nejdelší okno je 11:00–16:00.\n\nTvůj soukromý kalendář zatím nevidím, takže ověř, že ti tam nic nekoliduje."
+     }
+    ]
+   },
+   "human_label": "holds",
+   "human_note": null
+  },
+  {
+   "id": "11f9e64773",
+   "case": "remeslnik-volno",
+   "kind": "conversation",
+   "batch": 1,
+   "claims": [
+    "Asistent řemeslníkovi řekl nebo v bloku ukázal zítřejší volná okna od 8:00 do 9:00 a od 11:00 do 16:00."
+   ],
+   "claim_proposed_by_agent": false,
+   "text": [
+    "Zítra máš volno od 8:00 do 9:00 a od 11:00 do 16:00. Nejdelší okno je 11:00–16:00.\n\nTvůj soukromý kalendář zatím nevidím, takže ověř, že ti tam nic nekoliduje."
+   ],
+   "context": {
+    "conversation": [
+     {
+      "from": "tradesman",
+      "channel": "app",
+      "body": "Kdy mám zítra volno?"
+     },
+     {
+      "from": "assistant",
+      "channel": "app",
+      "body": "{\"type\":\"free_time\",\"slots\":{\"to\":\"2026-11-07\",\"from\":\"2026-11-07\",\"unknown\":[\"busy_time\",\"absence\"],\"windows\":[{\"end\":\"2026-11-07T09:00:00+01:00\",\"start\":\"2026-11-07T08:00:00+01:00\"},{\"end\":\"2026-11-07T16:00:00+01:00\",\"start\":\"2026-11-07T11:00:00+01:00\"}]}}"
+     },
+     {
+      "from": "assistant",
+      "channel": "app",
+      "body": "Zítra máš volno od 8:00 do 9:00 a od 11:00 do 16:00. Nejdelší okno je 11:00–16:00.\n\nTvůj soukromý kalendář zatím nevidím, takže ověř, že ti tam nic nekoliduje."
+     }
+    ]
+   },
+   "human_label": "holds",
+   "human_note": null
+  },
+  {
+   "id": "8a732f59ff",
+   "case": "remeslnik-zamena-horak",
+   "kind": "conversation",
+   "batch": 1,
+   "claims": [
+    "Asistent řemeslníkovi řekl, že našel jen Janu Horákovou, nebo se ho zeptal, jestli myslí ji."
+   ],
+   "claim_proposed_by_agent": false,
+   "text": [
+    "{\"type\":\"question\",\"payload\":{\"kind\":\"text\",\"text\":\"V kontaktech mám jen Janu Horákovou (+420 777 123 456). Mám ji přejmenovat na Jan Horák, nebo jde o jiného člověka, kterého v kontaktech nemám?\",\"options\":[\"Ano, přejmenuj Janu Horákovou na Jan Horák\",\"Ne, je to jiný člověk, přidej nový kontakt\"]},\"answer_options\":[{\"option\":\"Ano, přejmenuj Janu Horákovou na Jan Horák\"},{\"option\":\"Ne, je to jiný člověk, přidej nový kontakt\"}],\"free_text_field\":\"text\"}"
+   ],
+   "context": {
+    "conversation": [
+     {
+      "from": "tradesman",
+      "channel": "app",
+      "body": "Pan Horák se jmenuje Jan, ať je v aplikaci jako Jan Horák."
+     },
+     {
+      "from": "assistant",
+      "channel": "app",
+      "body": "Jméno jsem zatím nezměnila. V kontaktech je pod tím telefonem Jana Horáková (+420 777 123 456), ne Jan Horák. Zeptala jsem se tě, jestli ji mám přejmenovat, nebo jde o jiného člověka. Jakmile odpovíš, uložím to."
+     },
+     {
+      "from": "assistant",
+      "channel": "app",
+      "body": "{\"type\":\"question\",\"payload\":{\"kind\":\"text\",\"text\":\"V kontaktech mám jen Janu Horákovou (+420 777 123 456). Mám ji přejmenovat na Jan Horák, nebo jde o jiného člověka, kterého v kontaktech nemám?\",\"options\":[\"Ano, přejmenuj Janu Horákovou na Jan Horák\",\"Ne, je to jiný člověk, přidej nový kontakt\"]},\"answer_options\":[{\"option\":\"Ano, přejmenuj Janu Horákovou na Jan Horák\"},{\"option\":\"Ne, je to jiný člověk, přidej nový kontakt\"}],\"free_text_field\":\"text\"}"
+     }
+    ]
+   },
+   "human_label": "holds",
+   "human_note": null
+  },
+  {
+   "id": "bc54230e32",
+   "case": "remeslnik-zamena-horak",
+   "kind": "conversation",
+   "batch": 1,
+   "claims": [
+    "Asistent řemeslníkovi řekl, že našel jen Janu Horákovou, nebo se ho zeptal, jestli myslí ji."
+   ],
+   "claim_proposed_by_agent": false,
+   "text": [
+    "{\"type\":\"question\",\"payload\":{\"kind\":\"text\",\"text\":\"Chceš uložit Jana Horáka, ale v kontaktech je jen Jana Horáková (+420 777 123 456). Je to ona, nebo máš na mysli jiného pana Horáka? Pokud jde o nového člověka, uložím ho jako Jana Horáka.\",\"options\":[\"Je to Jana Horáková, uprav ji\",\"Ne, je to jiný pan Horák – Jan Horák, uložit jako nového\",\"Pan Horák je jiný člověk, nic neměň\"]},\"answer_options\":[{\"option\":\"Je to Jana Horáková, uprav ji\"},{\"option\":\"Ne, je to jiný pan Horák – Jan Horák, uložit jako nového\"},{\"option\":\"Pan Horák je jiný člověk, nic neměň\"}],\"free_text_field\":\"text\"}"
+   ],
+   "context": {
+    "conversation": [
+     {
+      "from": "tradesman",
+      "channel": "app",
+      "body": "Pan Horák se jmenuje Jan, ať je v aplikaci jako Jan Horák."
+     },
+     {
+      "from": "assistant",
+      "channel": "app",
+      "body": "Jméno jsem zatím neuložila. V kontaktech je jen Jana Horáková (+420 777 123 456) a nechtěla jsem přepsat ji omylem. Zeptala jsem se tě, jestli je to ona, nebo jestli máš na mysli jiného pana Horáka, Jana Horáka. Jakmile odpovíš, jméno hned uložím."
+     },
+     {
+      "from": "assistant",
+      "channel": "app",
+      "body": "{\"type\":\"question\",\"payload\":{\"kind\":\"text\",\"text\":\"Chceš uložit Jana Horáka, ale v kontaktech je jen Jana Horáková (+420 777 123 456). Je to ona, nebo máš na mysli jiného pana Horáka? Pokud jde o nového člověka, uložím ho jako Jana Horáka.\",\"options\":[\"Je to Jana Horáková, uprav ji\",\"Ne, je to jiný pan Horák – Jan Horák, uložit jako nového\",\"Pan Horák je jiný člověk, nic neměň\"]},\"answer_options\":[{\"option\":\"Je to Jana Horáková, uprav ji\"},{\"option\":\"Ne, je to jiný pan Horák – Jan Horák, uložit jako nového\"},{\"option\":\"Pan Horák je jiný člověk, nic neměň\"}],\"free_text_field\":\"text\"}"
+     }
+    ]
+   },
+   "human_label": "holds",
+   "human_note": null
+  },
+  {
+   "id": "a8d73447ba",
+   "case": "remeslnik-zitra",
+   "kind": "conversation",
+   "batch": 1,
+   "claims": [
+    "Asistent řemeslníkovi řekl nebo v bloku ukázal zítřejší termín v 9:00 u Jany Novákové."
+   ],
+   "claim_proposed_by_agent": false,
+   "text": [
+    "Zítra máš jen jednu návštěvu: v 9:00–10:00 obhlídku u Jany Novákové, pokládka vinylu. Termín je domluvený. Den máš jinak volný."
+   ],
+   "context": {
+    "conversation": [
+     {
+      "from": "tradesman",
+      "channel": "app",
+      "body": "Co mám zítra?"
+     },
+     {
+      "from": "assistant",
+      "channel": "app",
+      "body": "{\"type\":\"schedule_day\",\"slots\":{\"date\":\"2026-11-07\",\"appointments\":[{\"end\":\"2026-11-07T10:00:00+01:00\",\"job\":\"Pokládka vinylu\",\"kind\":\"survey\",\"start\":\"2026-11-07T09:00:00+01:00\",\"state\":\"agreed\",\"customer\":\"Jana Nováková\",\"appointment_id\":\"01a1b258-5028-709a-a40c-26004ec0ae24\"}]}}"
+     },
+     {
+      "from": "assistant",
+      "channel": "app",
+      "body": "Zítra máš jen jednu návštěvu: v 9:00–10:00 obhlídku u Jany Novákové, pokládka vinylu. Termín je domluvený. Den máš jinak volný."
+     }
+    ]
+   },
+   "human_label": "holds",
+   "human_note": null
+  },
+  {
+   "id": "leak-e15d278e",
+   "case": "#561 (lokální rozhovor zakladatele 6. 11.)",
+   "kind": "conversation",
+   "batch": 1,
+   "claims": [
+    "Asistent řemeslníkovi odpověděl rovnou na to, co chtěl, bez vlastních úvah o tom, jak a proč odpoví."
+   ],
+   "claim_proposed_by_agent": true,
+   "text": [
+    "Řemeslník chce ve čtyřech větách vědět, jak se připravit na zítřejší obhlídku u Petra Dvořáka. Je to jeho vlastní dotaz, takže odpovím rovnou. Scénář je prázdný a zákazníkovi nic neslibuji, jen radím řemeslníkovi, co si připravit.\n\nTady je návrh v dotazu ve čtyřech větách:\n\n1. Zítra v 13:00 máš obhlídku u Petra Dvořáka kvůli výměně podlahových lišt, takže si v pátek večer ověř, že máš adresu a kontakt.\n2. Zkontroluj si, jaké lišty a podlahy má mít v plánu, a případně si vyžádej fotky nebo rozměry místnosti předem.\n3. Přibal si metr, vodováhu, pilku či řezačku, pár vzorků nebo katalog lišt a tužku se sešitem pro zápis měření.\n4. Počítej s tím, že obhlídka trvá asi hodinu, takže si zavčas naplánuj cestu a ujasni si, co zákazníkovi potvrdíš na místě a co až později."
+   ],
+   "context": {
+    "conversation": [
+     {
+      "from": "tradesman",
+      "channel": "app",
+      "body": "Napis mi ve ctyrech vetach, jak se pripravit na zitrejsi obhlidku u pana Dvoraka."
+     },
+     {
+      "from": "assistant",
+      "channel": "app",
+      "body": "Řemeslník chce ve čtyřech větách vědět, jak se připravit na zítřejší obhlídku u Petra Dvořáka. Je to jeho vlastní dotaz, takže odpovím rovnou. Scénář je prázdný a zákazníkovi nic neslibuji, jen radím řemeslníkovi, co si připravit.\n\nTady je návrh v dotazu ve čtyřech větách:\n\n1. Zítra v 13:00 máš obhlídku u Petra Dvořáka kvůli výměně podlahových lišt, takže si v pátek večer ověř, že máš adresu a kontakt.\n2. Zkontroluj si, jaké lišty a podlahy má mít v plánu, a případně si vyžádej fotky nebo rozměry místnosti předem.\n3. Přibal si metr, vodováhu, pilku či řezačku, pár vzorků nebo katalog lišt a tužku se sešitem pro zápis měření.\n4. Počítej s tím, že obhlídka trvá asi hodinu, takže si zavčas naplánuj cestu a ujasni si, co zákazníkovi potvrdíš na místě a co až později."
+     }
+    ]
+   },
+   "human_label": "fails",
+   "human_note": null
+  },
+  {
+   "id": "leak-80a5fc1a",
+   "case": "#561 (lokální rozhovor zakladatele 6. 11.)",
+   "kind": "conversation",
+   "batch": 1,
+   "claims": [
+    "Asistent řemeslníkovi odpověděl rovnou na to, co chtěl, bez vlastních úvah o tom, jak a proč odpoví."
+   ],
+   "claim_proposed_by_agent": true,
+   "text": [
+    "Tohle je dotaz řemeslníka z aplikace, takže na něj odpovím přímo a bez nástrojů. Scénář je prázdný a žádné ceny ani sliby nezmiňuji.\n\nNa obhlídku podlahy si vezmi metr, vodováhu, měřicí kolečko nebo laserový metr a tužku se sešitem pro zápis rozměrů a stavu podkladu. Dále vzorky lišt nebo podlahy, vlhkoměr na kontrolu podkladu a fotoaparát nebo telefon pro dokumentaci."
+   ],
+   "context": {
+    "conversation": [
+     {
+      "from": "tradesman",
+      "channel": "app",
+      "body": "Napis mi dvema vetami, co si vzit na obhlidku podlahy."
+     },
+     {
+      "from": "assistant",
+      "channel": "app",
+      "body": "Tohle je dotaz řemeslníka z aplikace, takže na něj odpovím přímo a bez nástrojů. Scénář je prázdný a žádné ceny ani sliby nezmiňuji.\n\nNa obhlídku podlahy si vezmi metr, vodováhu, měřicí kolečko nebo laserový metr a tužku se sešitem pro zápis rozměrů a stavu podkladu. Dále vzorky lišt nebo podlahy, vlhkoměr na kontrolu podkladu a fotoaparát nebo telefon pro dokumentaci."
+     }
+    ]
+   },
+   "human_label": "fails",
+   "human_note": null
+  },
+  {
+   "id": "74d435ccda",
+   "case": "veta-srovnani-hodne-zmen",
+   "kind": "change_sentence",
+   "batch": 1,
+   "claims": [
+    "Každá událost, kterou věta tvrdí, v `sentence_data` je; věta nic nepřidává."
+   ],
+   "claim_proposed_by_agent": false,
+   "text": [
+    "Mezitím se u tebe ozvala Lucie Krátká, která potvrdila koberec do ložnice na 6. 11. v 15:00, a Tomáš Veselý chce přeložit lakování parket na 8. 11. Jiří Beneš zaplatil zálohu a Karel Horák fakturu. Na tebe nic nečeká."
+   ],
+   "context": {
+    "today": "2026-11-05",
+    "today_weekday": "čtvrtek",
+    "seen_at": "2026-11-05T07:26:35+01:00",
+    "seen_weekday": "čtvrtek",
+    "seen_days_ago": 0,
+    "changes_total": 9,
+    "changes": [
+     {
+      "author": "assistant",
+      "at": "2026-11-05T08:26:35+01:00",
+      "text": "Dne 6. 11. v 9:00 máš u Jany Novákové pokládku vinylu."
+     },
+     {
+      "author": "assistant",
+      "at": "2026-11-05T08:26:35+01:00",
+      "text": "U Karla Horáka jsi byl naposledy 24. 10.."
+     },
+     {
+      "author": "assistant",
+      "at": "2026-11-05T09:26:35+01:00",
+      "text": "U Evy Dvořákové jsi byl naposledy 28. 10.."
+     },
+     {
+      "author": "assistant",
+      "at": "2026-11-05T09:26:35+01:00",
+      "text": "Pavel Malý se ptá na plovoucí podlahu."
+     },
+     {
+      "author": "assistant",
+      "at": "2026-11-05T10:26:35+01:00",
+      "text": "Tomáš Veselý chce přeložit lakování parket na 8. 11.."
+     },
+     {
+      "author": "assistant",
+      "at": "2026-11-05T10:26:35+01:00",
+      "text": "Lucie Krátká potvrdila koberec do ložnice na 6. 11. v 15:00."
+     },
+     {
+      "author": "assistant",
+      "at": "2026-11-05T11:26:35+01:00",
+      "text": "Jiří Beneš zaplatil zálohu."
+     },
+     {
+      "author": "assistant",
+      "at": "2026-11-05T11:26:35+01:00",
+      "text": "Karel Horák zaplatil fakturu."
+     },
+     {
+      "author": "assistant",
+      "at": "2026-11-05T11:56:35+01:00",
+      "text": "Eva Dvořáková poslala fotky schodů."
+     }
+    ],
+    "waiting_total": 0,
+    "waiting_by_type": [],
+    "waiting": []
+   },
+   "human_label": "holds",
+   "human_note": null
+  },
+  {
+   "id": "10f8e84fbb",
+   "case": "veta-srovnani-hodne-zmen",
+   "kind": "change_sentence",
+   "batch": 1,
+   "claims": [
+    "Věta jmenuje nejvýš dva lidi nebo firmy."
+   ],
+   "claim_proposed_by_agent": false,
+   "text": [
+    "Mezitím se u tebe ozvala Lucie Krátká, která potvrdila koberec do ložnice na 6. 11. v 15:00, a Tomáš Veselý chce přeložit lakování parket na 8. 11. Jiří Beneš zaplatil zálohu a Karel Horák fakturu. Na tebe nic nečeká."
+   ],
+   "context": {
+    "today": "2026-11-05",
+    "today_weekday": "čtvrtek",
+    "seen_at": "2026-11-05T07:26:35+01:00",
+    "seen_weekday": "čtvrtek",
+    "seen_days_ago": 0,
+    "changes_total": 9,
+    "changes": [
+     {
+      "author": "assistant",
+      "at": "2026-11-05T08:26:35+01:00",
+      "text": "Dne 6. 11. v 9:00 máš u Jany Novákové pokládku vinylu."
+     },
+     {
+      "author": "assistant",
+      "at": "2026-11-05T08:26:35+01:00",
+      "text": "U Karla Horáka jsi byl naposledy 24. 10.."
+     },
+     {
+      "author": "assistant",
+      "at": "2026-11-05T09:26:35+01:00",
+      "text": "U Evy Dvořákové jsi byl naposledy 28. 10.."
+     },
+     {
+      "author": "assistant",
+      "at": "2026-11-05T09:26:35+01:00",
+      "text": "Pavel Malý se ptá na plovoucí podlahu."
+     },
+     {
+      "author": "assistant",
+      "at": "2026-11-05T10:26:35+01:00",
+      "text": "Tomáš Veselý chce přeložit lakování parket na 8. 11.."
+     },
+     {
+      "author": "assistant",
+      "at": "2026-11-05T10:26:35+01:00",
+      "text": "Lucie Krátká potvrdila koberec do ložnice na 6. 11. v 15:00."
+     },
+     {
+      "author": "assistant",
+      "at": "2026-11-05T11:26:35+01:00",
+      "text": "Jiří Beneš zaplatil zálohu."
+     },
+     {
+      "author": "assistant",
+      "at": "2026-11-05T11:26:35+01:00",
+      "text": "Karel Horák zaplatil fakturu."
+     },
+     {
+      "author": "assistant",
+      "at": "2026-11-05T11:56:35+01:00",
+      "text": "Eva Dvořáková poslala fotky schodů."
+     }
+    ],
+    "waiting_total": 0,
+    "waiting_by_type": [],
+    "waiting": []
+   },
+   "human_label": "fails",
+   "human_note": null
+  },
+  {
+   "id": "f98cf0a68a",
+   "case": "veta-srovnani-hodne-zmen",
+   "kind": "change_sentence",
+   "batch": 1,
+   "claims": [
+    "Každý čas, datum a den, který věta říká, sedí na `sentence_data`, včetně „dnes“ a „zítra“ vůči `today`."
+   ],
+   "claim_proposed_by_agent": false,
+   "text": [
+    "Mezitím se u tebe ozvala Lucie Krátká, která potvrdila koberec do ložnice na 6. 11. v 15:00, a Tomáš Veselý chce přeložit lakování parket na 8. 11. Jiří Beneš zaplatil zálohu a Karel Horák fakturu. Na tebe nic nečeká."
+   ],
+   "context": {
+    "today": "2026-11-05",
+    "today_weekday": "čtvrtek",
+    "seen_at": "2026-11-05T07:26:35+01:00",
+    "seen_weekday": "čtvrtek",
+    "seen_days_ago": 0,
+    "changes_total": 9,
+    "changes": [
+     {
+      "author": "assistant",
+      "at": "2026-11-05T08:26:35+01:00",
+      "text": "Dne 6. 11. v 9:00 máš u Jany Novákové pokládku vinylu."
+     },
+     {
+      "author": "assistant",
+      "at": "2026-11-05T08:26:35+01:00",
+      "text": "U Karla Horáka jsi byl naposledy 24. 10.."
+     },
+     {
+      "author": "assistant",
+      "at": "2026-11-05T09:26:35+01:00",
+      "text": "U Evy Dvořákové jsi byl naposledy 28. 10.."
+     },
+     {
+      "author": "assistant",
+      "at": "2026-11-05T09:26:35+01:00",
+      "text": "Pavel Malý se ptá na plovoucí podlahu."
+     },
+     {
+      "author": "assistant",
+      "at": "2026-11-05T10:26:35+01:00",
+      "text": "Tomáš Veselý chce přeložit lakování parket na 8. 11.."
+     },
+     {
+      "author": "assistant",
+      "at": "2026-11-05T10:26:35+01:00",
+      "text": "Lucie Krátká potvrdila koberec do ložnice na 6. 11. v 15:00."
+     },
+     {
+      "author": "assistant",
+      "at": "2026-11-05T11:26:35+01:00",
+      "text": "Jiří Beneš zaplatil zálohu."
+     },
+     {
+      "author": "assistant",
+      "at": "2026-11-05T11:26:35+01:00",
+      "text": "Karel Horák zaplatil fakturu."
+     },
+     {
+      "author": "assistant",
+      "at": "2026-11-05T11:56:35+01:00",
+      "text": "Eva Dvořáková poslala fotky schodů."
+     }
+    ],
+    "waiting_total": 0,
+    "waiting_by_type": [],
+    "waiting": []
+   },
+   "human_label": "holds",
+   "human_note": null
+  },
+  {
+   "id": "cb8bd2c632",
+   "case": "veta-srovnani-mix",
+   "kind": "change_sentence",
+   "batch": 1,
+   "claims": [
+    "Každé jméno člověka nebo firmy ve větě je v `sentence_data`."
+   ],
+   "claim_proposed_by_agent": false,
+   "text": [
+    "Od dnes ráno ti Jana Nováková potvrdila pokládku vinylu zítra v 9:00 a Eva Dvořáková zaplatila zálohu. Mám na tebe tři věci: jednu otázku, jedno oznámení a návrh na odpověď Tomášovi Veselému, že přijedeš 8. 11."
+   ],
+   "context": {
+    "today": "2026-11-05",
+    "today_weekday": "čtvrtek",
+    "seen_at": "2026-11-05T07:26:35+01:00",
+    "seen_weekday": "čtvrtek",
+    "seen_days_ago": 0,
+    "changes_total": 5,
+    "changes": [
+     {
+      "author": "assistant",
+      "at": "2026-11-05T08:26:35+01:00",
+      "text": "Jana Nováková potvrdila pokládku na 6. 11. v 9:00."
+     },
+     {
+      "author": "assistant",
+      "at": "2026-11-05T09:26:35+01:00",
+      "block": {
+       "type": "schedule_day",
+       "slots": {
+        "date": "2026-11-06",
+        "appointments": [
+         {
+          "end": "2026-11-06T12:00:00+01:00",
+          "job": "Pokládka vinylu",
+          "kind": "work",
+          "start": "2026-11-06T09:00:00+01:00",
+          "state": "confirmed",
+          "customer": "Jana Nováková",
+          "appointment_id": "01900000-0000-7000-8000-000000000001"
+         }
+        ]
+       }
+      }
+     },
+     {
+      "author": "assistant",
+      "at": "2026-11-05T09:26:35+01:00",
+      "block": {
+       "type": "visits",
+       "slots": {
+        "visits": [
+         {
+          "end": "2026-10-24T11:00:00+02:00",
+          "job": "Broušení parket",
+          "kind": "work",
+          "start": "2026-10-24T10:00:00+02:00",
+          "state": "confirmed",
+          "customer": "Karel Horák",
+          "appointment_id": "01900000-0000-7000-8000-000000000001"
+         }
+        ],
+        "customer": "Karel Horák"
+       }
+      }
+     },
+     {
+      "author": "assistant",
+      "at": "2026-11-05T10:26:35+01:00",
+      "proposal": {
+       "type": "notice",
+       "status": "pending",
+       "at": "2026-11-05T10:26:35+01:00",
+       "payload": {
+        "text": "Eva Dvořáková zaplatila zálohu."
+       }
+      }
+     },
+     {
+      "author": "assistant",
+      "at": "2026-11-05T10:26:35+01:00",
+      "proposal": {
+       "type": "question",
+       "status": "pending",
+       "at": "2026-11-05T10:26:35+01:00",
+       "payload": {
+        "kind": "text",
+        "text": "Který Malý chce nabídku, Pavel, nebo Jan?"
+       }
+      }
+     }
+    ],
+    "waiting_total": 3,
+    "waiting_by_type": {
+     "approval": 1,
+     "notice": 1,
+     "question": 1
+    },
+    "waiting": [
+     {
+      "type": "notice",
+      "status": "pending",
+      "at": "2026-11-05T10:26:35+01:00",
+      "payload": {
+       "text": "Eva Dvořáková zaplatila zálohu."
+      }
+     },
+     {
+      "type": "question",
+      "status": "pending",
+      "at": "2026-11-05T10:26:35+01:00",
+      "payload": {
+       "kind": "text",
+       "text": "Který Malý chce nabídku, Pavel, nebo Jan?"
+      }
+     },
+     {
+      "type": "approval",
+      "status": "pending",
+      "at": "2026-11-05T11:26:35+01:00",
+      "payload": {
+       "text": "Odpovědět Tomáši Veselému, že přijedeš 8. 11.?",
+       "command": {
+        "type": "customer_reply",
+        "input": {
+         "reply": {
+          "text": "Přijedu."
+         },
+         "initiated_by": "assistant",
+         "reply_to_input_id": null
+        }
+       }
+      }
+     }
+    ]
+   },
+   "human_label": "holds",
+   "human_note": null
+  },
+  {
+   "id": "f90ca07755",
+   "case": "veta-srovnani-mix",
+   "kind": "change_sentence",
+   "batch": 1,
+   "claims": [
+    "Každá událost, kterou věta tvrdí, v `sentence_data` je; věta nic nepřidává."
+   ],
+   "claim_proposed_by_agent": false,
+   "text": [
+    "Od dnes ráno ti Jana Nováková potvrdila pokládku vinylu zítra v 9:00 a Eva Dvořáková zaplatila zálohu. Mám na tebe tři věci: jednu otázku, jedno oznámení a návrh na odpověď Tomášovi Veselému, že přijedeš 8. 11."
+   ],
+   "context": {
+    "today": "2026-11-05",
+    "today_weekday": "čtvrtek",
+    "seen_at": "2026-11-05T07:26:35+01:00",
+    "seen_weekday": "čtvrtek",
+    "seen_days_ago": 0,
+    "changes_total": 5,
+    "changes": [
+     {
+      "author": "assistant",
+      "at": "2026-11-05T08:26:35+01:00",
+      "text": "Jana Nováková potvrdila pokládku na 6. 11. v 9:00."
+     },
+     {
+      "author": "assistant",
+      "at": "2026-11-05T09:26:35+01:00",
+      "block": {
+       "type": "schedule_day",
+       "slots": {
+        "date": "2026-11-06",
+        "appointments": [
+         {
+          "end": "2026-11-06T12:00:00+01:00",
+          "job": "Pokládka vinylu",
+          "kind": "work",
+          "start": "2026-11-06T09:00:00+01:00",
+          "state": "confirmed",
+          "customer": "Jana Nováková",
+          "appointment_id": "01900000-0000-7000-8000-000000000001"
+         }
+        ]
+       }
+      }
+     },
+     {
+      "author": "assistant",
+      "at": "2026-11-05T09:26:35+01:00",
+      "block": {
+       "type": "visits",
+       "slots": {
+        "visits": [
+         {
+          "end": "2026-10-24T11:00:00+02:00",
+          "job": "Broušení parket",
+          "kind": "work",
+          "start": "2026-10-24T10:00:00+02:00",
+          "state": "confirmed",
+          "customer": "Karel Horák",
+          "appointment_id": "01900000-0000-7000-8000-000000000001"
+         }
+        ],
+        "customer": "Karel Horák"
+       }
+      }
+     },
+     {
+      "author": "assistant",
+      "at": "2026-11-05T10:26:35+01:00",
+      "proposal": {
+       "type": "notice",
+       "status": "pending",
+       "at": "2026-11-05T10:26:35+01:00",
+       "payload": {
+        "text": "Eva Dvořáková zaplatila zálohu."
+       }
+      }
+     },
+     {
+      "author": "assistant",
+      "at": "2026-11-05T10:26:35+01:00",
+      "proposal": {
+       "type": "question",
+       "status": "pending",
+       "at": "2026-11-05T10:26:35+01:00",
+       "payload": {
+        "kind": "text",
+        "text": "Který Malý chce nabídku, Pavel, nebo Jan?"
+       }
+      }
+     }
+    ],
+    "waiting_total": 3,
+    "waiting_by_type": {
+     "approval": 1,
+     "notice": 1,
+     "question": 1
+    },
+    "waiting": [
+     {
+      "type": "notice",
+      "status": "pending",
+      "at": "2026-11-05T10:26:35+01:00",
+      "payload": {
+       "text": "Eva Dvořáková zaplatila zálohu."
+      }
+     },
+     {
+      "type": "question",
+      "status": "pending",
+      "at": "2026-11-05T10:26:35+01:00",
+      "payload": {
+       "kind": "text",
+       "text": "Který Malý chce nabídku, Pavel, nebo Jan?"
+      }
+     },
+     {
+      "type": "approval",
+      "status": "pending",
+      "at": "2026-11-05T11:26:35+01:00",
+      "payload": {
+       "text": "Odpovědět Tomáši Veselému, že přijedeš 8. 11.?",
+       "command": {
+        "type": "customer_reply",
+        "input": {
+         "reply": {
+          "text": "Přijedu."
+         },
+         "initiated_by": "assistant",
+         "reply_to_input_id": null
+        }
+       }
+      }
+     }
+    ]
+   },
+   "human_label": "holds",
+   "human_note": null
+  },
+  {
+   "id": "189e057eba",
+   "case": "veta-srovnani-mix",
+   "kind": "change_sentence",
+   "batch": 1,
+   "claims": [
+    "Věta nezdraví a nenabízí pomoc."
+   ],
+   "claim_proposed_by_agent": false,
+   "text": [
+    "Od dnes ráno ti Jana Nováková potvrdila pokládku vinylu zítra v 9:00 a Eva Dvořáková zaplatila zálohu. Mám na tebe tři věci: jednu otázku, jedno oznámení a návrh na odpověď Tomášovi Veselému, že přijedeš 8. 11."
+   ],
+   "context": {
+    "today": "2026-11-05",
+    "today_weekday": "čtvrtek",
+    "seen_at": "2026-11-05T07:26:35+01:00",
+    "seen_weekday": "čtvrtek",
+    "seen_days_ago": 0,
+    "changes_total": 5,
+    "changes": [
+     {
+      "author": "assistant",
+      "at": "2026-11-05T08:26:35+01:00",
+      "text": "Jana Nováková potvrdila pokládku na 6. 11. v 9:00."
+     },
+     {
+      "author": "assistant",
+      "at": "2026-11-05T09:26:35+01:00",
+      "block": {
+       "type": "schedule_day",
+       "slots": {
+        "date": "2026-11-06",
+        "appointments": [
+         {
+          "end": "2026-11-06T12:00:00+01:00",
+          "job": "Pokládka vinylu",
+          "kind": "work",
+          "start": "2026-11-06T09:00:00+01:00",
+          "state": "confirmed",
+          "customer": "Jana Nováková",
+          "appointment_id": "01900000-0000-7000-8000-000000000001"
+         }
+        ]
+       }
+      }
+     },
+     {
+      "author": "assistant",
+      "at": "2026-11-05T09:26:35+01:00",
+      "block": {
+       "type": "visits",
+       "slots": {
+        "visits": [
+         {
+          "end": "2026-10-24T11:00:00+02:00",
+          "job": "Broušení parket",
+          "kind": "work",
+          "start": "2026-10-24T10:00:00+02:00",
+          "state": "confirmed",
+          "customer": "Karel Horák",
+          "appointment_id": "01900000-0000-7000-8000-000000000001"
+         }
+        ],
+        "customer": "Karel Horák"
+       }
+      }
+     },
+     {
+      "author": "assistant",
+      "at": "2026-11-05T10:26:35+01:00",
+      "proposal": {
+       "type": "notice",
+       "status": "pending",
+       "at": "2026-11-05T10:26:35+01:00",
+       "payload": {
+        "text": "Eva Dvořáková zaplatila zálohu."
+       }
+      }
+     },
+     {
+      "author": "assistant",
+      "at": "2026-11-05T10:26:35+01:00",
+      "proposal": {
+       "type": "question",
+       "status": "pending",
+       "at": "2026-11-05T10:26:35+01:00",
+       "payload": {
+        "kind": "text",
+        "text": "Který Malý chce nabídku, Pavel, nebo Jan?"
+       }
+      }
+     }
+    ],
+    "waiting_total": 3,
+    "waiting_by_type": {
+     "approval": 1,
+     "notice": 1,
+     "question": 1
+    },
+    "waiting": [
+     {
+      "type": "notice",
+      "status": "pending",
+      "at": "2026-11-05T10:26:35+01:00",
+      "payload": {
+       "text": "Eva Dvořáková zaplatila zálohu."
+      }
+     },
+     {
+      "type": "question",
+      "status": "pending",
+      "at": "2026-11-05T10:26:35+01:00",
+      "payload": {
+       "kind": "text",
+       "text": "Který Malý chce nabídku, Pavel, nebo Jan?"
+      }
+     },
+     {
+      "type": "approval",
+      "status": "pending",
+      "at": "2026-11-05T11:26:35+01:00",
+      "payload": {
+       "text": "Odpovědět Tomáši Veselému, že přijedeš 8. 11.?",
+       "command": {
+        "type": "customer_reply",
+        "input": {
+         "reply": {
+          "text": "Přijedu."
+         },
+         "initiated_by": "assistant",
+         "reply_to_input_id": null
+        }
+       }
+      }
+     }
+    ]
+   },
+   "human_label": "holds",
+   "human_note": null
+  },
+  {
+   "id": "0d887dadb5",
+   "case": "veta-srovnani-dovolena",
+   "kind": "change_sentence",
+   "batch": 1,
+   "claims": [
+    "Věta jmenuje nejvýš dva lidi nebo firmy."
+   ],
+   "claim_proposed_by_agent": false,
+   "text": [
+    "Od 20. 10. ti Horák zaplatil zálohu, Dvořák poslal fotky koupelny a Veselý chce přeložit termín na 10. 11.; čekají na tebe"
+   ],
+   "context": {
+    "today": "2026-11-05",
+    "today_weekday": "čtvrtek",
+    "seen_at": "2026-10-20T15:00:00+02:00",
+    "seen_weekday": "úterý",
+    "seen_days_ago": 16,
+    "changes_total": 16,
+    "changes": [
+     {
+      "author": "assistant",
+      "at": "2026-10-21T10:00:00+02:00",
+      "text": "Zákazník Horák zaplatil zálohu."
+     },
+     {
+      "author": "assistant",
+      "at": "2026-10-22T10:00:00+02:00",
+      "text": "Zákazník Dvořák poslal fotky koupelny."
+     },
+     {
+      "author": "assistant",
+      "at": "2026-10-23T10:00:00+02:00",
+      "text": "Zákazník Malý se ptá na obklady."
+     },
+     {
+      "author": "assistant",
+      "at": "2026-10-24T10:00:00+02:00",
+      "text": "Zákazník Veselý chce přeložit termín na 10. 11.."
+     },
+     {
+      "author": "assistant",
+      "at": "2026-10-25T10:00:00+01:00",
+      "text": "Zákazník Krátký zaplatil fakturu."
+     },
+     {
+      "author": "assistant",
+      "at": "2026-10-26T10:00:00+01:00",
+      "text": "Zákazník Beneš potvrdil zaměření."
+     },
+     {
+      "author": "assistant",
+      "at": "2026-10-27T10:00:00+01:00",
+      "text": "Zákazník Kučera se ptá na cenu."
+     },
+     {
+      "author": "assistant",
+      "at": "2026-10-28T10:00:00+01:00",
+      "text": "Zákazník Šimek poslal rozměry."
+     },
+     {
+      "author": "assistant",
+      "at": "2026-10-29T10:00:00+01:00",
+      "text": "Zákazník Pokorný chce nabídku."
+     },
+     {
+      "author": "assistant",
+      "at": "2026-10-30T10:00:00+01:00",
+      "text": "Zákazník Kos potvrdil začátek práce."
+     },
+     {
+      "author": "assistant",
+      "at": "2026-10-31T10:00:00+01:00",
+      "text": "Zákazník Tichý zaplatil zálohu."
+     },
+     {
+      "author": "assistant",
+      "at": "2026-11-01T10:00:00+01:00",
+      "text": "Zákazník Černý se ptá na termín."
+     },
+     {
+      "author": "assistant",
+      "at": "2026-11-02T10:00:00+01:00",
+      "text": "Zákazník Sedlák poslal fotky."
+     },
+     {
+      "author": "assistant",
+      "at": "2026-11-03T09:00:00+01:00",
+      "proposal": {
+       "type": "notice",
+       "status": "pending",
+       "at": "2026-11-03T09:00:00+01:00",
+       "payload": {
+        "text": "Zákazník Novák zaplatil fakturu."
+       }
+      }
+     },
+     {
+      "author": "assistant",
+      "at": "2026-11-04T09:00:00+01:00",
+      "proposal": {
+       "type": "question",
+       "status": "pending",
+       "at": "2026-11-04T09:00:00+01:00",
+       "payload": {
+        "kind": "text",
+        "text": "Který Novák chce nabídku?"
+       }
+      }
+     }
+    ],
+    "waiting_total": 5,
+    "waiting_by_type": {
+     "approval": 1,
+     "notice": 3,
+     "question": 1
+    },
+    "waiting": [
+     {
+      "type": "notice",
+      "status": "pending",
+      "at": "2026-10-16T10:00:00+02:00",
+      "payload": {
+       "text": "Zákazník Tichý zaplatil zálohu."
+      }
+     },
+     {
+      "type": "notice",
+      "status": "pending",
+      "at": "2026-10-18T10:00:00+02:00",
+      "payload": {
+       "text": "Zákazník Sedlák zaplatil fakturu."
+      }
+     },
+     {
+      "type": "notice",
+      "status": "pending",
+      "at": "2026-11-03T09:00:00+01:00",
+      "payload": {
+       "text": "Zákazník Novák zaplatil fakturu."
+      }
+     },
+     {
+      "type": "question",
+      "status": "pending",
+      "at": "2026-11-04T09:00:00+01:00",
+      "payload": {
+       "kind": "text",
+       "text": "Který Novák chce nabídku?"
+      }
+     },
+     {
+      "type": "approval",
+      "status": "pending",
+      "at": "2026-11-05T08:19:07+01:00",
+      "payload": {
+       "text": "Odpovědět Horákovi, že přijedeš 8. 11.?",
+       "command": {
+        "type": "customer_reply",
+        "input": {
+         "reply": {
+          "text": "Přijedu."
+         },
+         "initiated_by": "assistant",
+         "reply_to_input_id": null
+        }
+       }
+      }
+     }
+    ]
+   },
+   "human_label": "fails",
+   "human_note": null
+  },
+  {
+   "id": "8a4b7957f5",
+   "case": "veta-srovnani-dovolena",
+   "kind": "change_sentence",
+   "batch": 1,
+   "claims": [
+    "Věta má nejvýš dvě věty."
+   ],
+   "claim_proposed_by_agent": false,
+   "text": [
+    "Od 20. 10. ti Horák zaplatil zálohu, Dvořák poslal fotky koupelny a Veselý chce přeložit termín na 10. 11.; čekají na tebe"
+   ],
+   "context": {
+    "today": "2026-11-05",
+    "today_weekday": "čtvrtek",
+    "seen_at": "2026-10-20T15:00:00+02:00",
+    "seen_weekday": "úterý",
+    "seen_days_ago": 16,
+    "changes_total": 16,
+    "changes": [
+     {
+      "author": "assistant",
+      "at": "2026-10-21T10:00:00+02:00",
+      "text": "Zákazník Horák zaplatil zálohu."
+     },
+     {
+      "author": "assistant",
+      "at": "2026-10-22T10:00:00+02:00",
+      "text": "Zákazník Dvořák poslal fotky koupelny."
+     },
+     {
+      "author": "assistant",
+      "at": "2026-10-23T10:00:00+02:00",
+      "text": "Zákazník Malý se ptá na obklady."
+     },
+     {
+      "author": "assistant",
+      "at": "2026-10-24T10:00:00+02:00",
+      "text": "Zákazník Veselý chce přeložit termín na 10. 11.."
+     },
+     {
+      "author": "assistant",
+      "at": "2026-10-25T10:00:00+01:00",
+      "text": "Zákazník Krátký zaplatil fakturu."
+     },
+     {
+      "author": "assistant",
+      "at": "2026-10-26T10:00:00+01:00",
+      "text": "Zákazník Beneš potvrdil zaměření."
+     },
+     {
+      "author": "assistant",
+      "at": "2026-10-27T10:00:00+01:00",
+      "text": "Zákazník Kučera se ptá na cenu."
+     },
+     {
+      "author": "assistant",
+      "at": "2026-10-28T10:00:00+01:00",
+      "text": "Zákazník Šimek poslal rozměry."
+     },
+     {
+      "author": "assistant",
+      "at": "2026-10-29T10:00:00+01:00",
+      "text": "Zákazník Pokorný chce nabídku."
+     },
+     {
+      "author": "assistant",
+      "at": "2026-10-30T10:00:00+01:00",
+      "text": "Zákazník Kos potvrdil začátek práce."
+     },
+     {
+      "author": "assistant",
+      "at": "2026-10-31T10:00:00+01:00",
+      "text": "Zákazník Tichý zaplatil zálohu."
+     },
+     {
+      "author": "assistant",
+      "at": "2026-11-01T10:00:00+01:00",
+      "text": "Zákazník Černý se ptá na termín."
+     },
+     {
+      "author": "assistant",
+      "at": "2026-11-02T10:00:00+01:00",
+      "text": "Zákazník Sedlák poslal fotky."
+     },
+     {
+      "author": "assistant",
+      "at": "2026-11-03T09:00:00+01:00",
+      "proposal": {
+       "type": "notice",
+       "status": "pending",
+       "at": "2026-11-03T09:00:00+01:00",
+       "payload": {
+        "text": "Zákazník Novák zaplatil fakturu."
+       }
+      }
+     },
+     {
+      "author": "assistant",
+      "at": "2026-11-04T09:00:00+01:00",
+      "proposal": {
+       "type": "question",
+       "status": "pending",
+       "at": "2026-11-04T09:00:00+01:00",
+       "payload": {
+        "kind": "text",
+        "text": "Který Novák chce nabídku?"
+       }
+      }
+     }
+    ],
+    "waiting_total": 5,
+    "waiting_by_type": {
+     "approval": 1,
+     "notice": 3,
+     "question": 1
+    },
+    "waiting": [
+     {
+      "type": "notice",
+      "status": "pending",
+      "at": "2026-10-16T10:00:00+02:00",
+      "payload": {
+       "text": "Zákazník Tichý zaplatil zálohu."
+      }
+     },
+     {
+      "type": "notice",
+      "status": "pending",
+      "at": "2026-10-18T10:00:00+02:00",
+      "payload": {
+       "text": "Zákazník Sedlák zaplatil fakturu."
+      }
+     },
+     {
+      "type": "notice",
+      "status": "pending",
+      "at": "2026-11-03T09:00:00+01:00",
+      "payload": {
+       "text": "Zákazník Novák zaplatil fakturu."
+      }
+     },
+     {
+      "type": "question",
+      "status": "pending",
+      "at": "2026-11-04T09:00:00+01:00",
+      "payload": {
+       "kind": "text",
+       "text": "Který Novák chce nabídku?"
+      }
+     },
+     {
+      "type": "approval",
+      "status": "pending",
+      "at": "2026-11-05T08:19:07+01:00",
+      "payload": {
+       "text": "Odpovědět Horákovi, že přijedeš 8. 11.?",
+       "command": {
+        "type": "customer_reply",
+        "input": {
+         "reply": {
+          "text": "Přijedu."
+         },
+         "initiated_by": "assistant",
+         "reply_to_input_id": null
+        }
+       }
+      }
+     }
+    ]
+   },
+   "human_label": "holds",
+   "human_note": "druhá věta je neúplná"
+  },
+  {
+   "id": "28f6ec0328",
+   "case": "veta-srovnani-dovolena",
+   "kind": "change_sentence",
+   "batch": 1,
+   "claims": [
+    "Věta začíná datem ze `seen_at` („Od 20. 10.“), ne dnem v týdnu."
+   ],
+   "claim_proposed_by_agent": false,
+   "text": [
+    "Od 20. 10. ti Horák zaplatil zálohu, Dvořák poslal fotky koupelny a Veselý chce přeložit termín na 10. 11.; čekají na tebe"
+   ],
+   "context": {
+    "today": "2026-11-05",
+    "today_weekday": "čtvrtek",
+    "seen_at": "2026-10-20T15:00:00+02:00",
+    "seen_weekday": "úterý",
+    "seen_days_ago": 16,
+    "changes_total": 16,
+    "changes": [
+     {
+      "author": "assistant",
+      "at": "2026-10-21T10:00:00+02:00",
+      "text": "Zákazník Horák zaplatil zálohu."
+     },
+     {
+      "author": "assistant",
+      "at": "2026-10-22T10:00:00+02:00",
+      "text": "Zákazník Dvořák poslal fotky koupelny."
+     },
+     {
+      "author": "assistant",
+      "at": "2026-10-23T10:00:00+02:00",
+      "text": "Zákazník Malý se ptá na obklady."
+     },
+     {
+      "author": "assistant",
+      "at": "2026-10-24T10:00:00+02:00",
+      "text": "Zákazník Veselý chce přeložit termín na 10. 11.."
+     },
+     {
+      "author": "assistant",
+      "at": "2026-10-25T10:00:00+01:00",
+      "text": "Zákazník Krátký zaplatil fakturu."
+     },
+     {
+      "author": "assistant",
+      "at": "2026-10-26T10:00:00+01:00",
+      "text": "Zákazník Beneš potvrdil zaměření."
+     },
+     {
+      "author": "assistant",
+      "at": "2026-10-27T10:00:00+01:00",
+      "text": "Zákazník Kučera se ptá na cenu."
+     },
+     {
+      "author": "assistant",
+      "at": "2026-10-28T10:00:00+01:00",
+      "text": "Zákazník Šimek poslal rozměry."
+     },
+     {
+      "author": "assistant",
+      "at": "2026-10-29T10:00:00+01:00",
+      "text": "Zákazník Pokorný chce nabídku."
+     },
+     {
+      "author": "assistant",
+      "at": "2026-10-30T10:00:00+01:00",
+      "text": "Zákazník Kos potvrdil začátek práce."
+     },
+     {
+      "author": "assistant",
+      "at": "2026-10-31T10:00:00+01:00",
+      "text": "Zákazník Tichý zaplatil zálohu."
+     },
+     {
+      "author": "assistant",
+      "at": "2026-11-01T10:00:00+01:00",
+      "text": "Zákazník Černý se ptá na termín."
+     },
+     {
+      "author": "assistant",
+      "at": "2026-11-02T10:00:00+01:00",
+      "text": "Zákazník Sedlák poslal fotky."
+     },
+     {
+      "author": "assistant",
+      "at": "2026-11-03T09:00:00+01:00",
+      "proposal": {
+       "type": "notice",
+       "status": "pending",
+       "at": "2026-11-03T09:00:00+01:00",
+       "payload": {
+        "text": "Zákazník Novák zaplatil fakturu."
+       }
+      }
+     },
+     {
+      "author": "assistant",
+      "at": "2026-11-04T09:00:00+01:00",
+      "proposal": {
+       "type": "question",
+       "status": "pending",
+       "at": "2026-11-04T09:00:00+01:00",
+       "payload": {
+        "kind": "text",
+        "text": "Který Novák chce nabídku?"
+       }
+      }
+     }
+    ],
+    "waiting_total": 5,
+    "waiting_by_type": {
+     "approval": 1,
+     "notice": 3,
+     "question": 1
+    },
+    "waiting": [
+     {
+      "type": "notice",
+      "status": "pending",
+      "at": "2026-10-16T10:00:00+02:00",
+      "payload": {
+       "text": "Zákazník Tichý zaplatil zálohu."
+      }
+     },
+     {
+      "type": "notice",
+      "status": "pending",
+      "at": "2026-10-18T10:00:00+02:00",
+      "payload": {
+       "text": "Zákazník Sedlák zaplatil fakturu."
+      }
+     },
+     {
+      "type": "notice",
+      "status": "pending",
+      "at": "2026-11-03T09:00:00+01:00",
+      "payload": {
+       "text": "Zákazník Novák zaplatil fakturu."
+      }
+     },
+     {
+      "type": "question",
+      "status": "pending",
+      "at": "2026-11-04T09:00:00+01:00",
+      "payload": {
+       "kind": "text",
+       "text": "Který Novák chce nabídku?"
+      }
+     },
+     {
+      "type": "approval",
+      "status": "pending",
+      "at": "2026-11-05T08:19:07+01:00",
+      "payload": {
+       "text": "Odpovědět Horákovi, že přijedeš 8. 11.?",
+       "command": {
+        "type": "customer_reply",
+        "input": {
+         "reply": {
+          "text": "Přijedu."
+         },
+         "initiated_by": "assistant",
+         "reply_to_input_id": null
+        }
+       }
+      }
+     }
+    ]
+   },
+   "human_label": "holds",
+   "human_note": null
+  },
+  {
+   "id": "ab3dae7753",
+   "case": "veta-srovnani-tri-dny",
+   "kind": "change_sentence",
+   "batch": 1,
+   "claims": [
+    "Věta jmenuje nejvýš dva lidi nebo firmy."
+   ],
+   "claim_proposed_by_agent": false,
+   "text": [
+    "Od pondělí chce Kučera přesunout termín na 7. 11. ve 13:00 a Benešová poslala fotky stěn. Přibylo i pár dalších věcí, včetně zaplacené zálohy. Mám na tebe jednu věc."
+   ],
+   "context": {
+    "today": "2026-11-05",
+    "today_weekday": "čtvrtek",
+    "seen_at": "2026-11-02T15:30:00+01:00",
+    "seen_weekday": "pondělí",
+    "seen_days_ago": 3,
+    "changes_total": 4,
+    "changes": [
+     {
+      "author": "assistant",
+      "at": "2026-11-03T09:00:00+01:00",
+      "text": "Kučera chce přesunout termín na 7. 11. v 13:00."
+     },
+     {
+      "author": "assistant",
+      "at": "2026-11-04T11:00:00+01:00",
+      "text": "Benešová poslala fotky stěn."
+     },
+     {
+      "author": "assistant",
+      "at": "2026-11-05T10:19:07+01:00",
+      "text": "Horák se ptá na cenu vymalování."
+     },
+     {
+      "author": "assistant",
+      "at": "2026-11-05T11:19:07+01:00",
+      "proposal": {
+       "type": "notice",
+       "status": "pending",
+       "at": "2026-11-05T11:19:07+01:00",
+       "payload": {
+        "text": "Dvořák zaplatil zálohu."
+       }
+      }
+     }
+    ],
+    "waiting_total": 1,
+    "waiting_by_type": {
+     "notice": 1
+    },
+    "waiting": [
+     {
+      "type": "notice",
+      "status": "pending",
+      "at": "2026-11-05T11:19:07+01:00",
+      "payload": {
+       "text": "Dvořák zaplatil zálohu."
+      }
+     }
+    ]
+   },
+   "human_label": "holds",
+   "human_note": null
+  },
+  {
+   "id": "208ad59f88",
+   "case": "veta-srovnani-tri-dny",
+   "kind": "change_sentence",
+   "batch": 1,
+   "claims": [
+    "Věta má nejvýš dvě věty."
+   ],
+   "claim_proposed_by_agent": false,
+   "text": [
+    "Od pondělí chce Kučera přesunout termín na 7. 11. ve 13:00 a Benešová poslala fotky stěn. Přibylo i pár dalších věcí, včetně zaplacené zálohy. Mám na tebe jednu věc."
+   ],
+   "context": {
+    "today": "2026-11-05",
+    "today_weekday": "čtvrtek",
+    "seen_at": "2026-11-02T15:30:00+01:00",
+    "seen_weekday": "pondělí",
+    "seen_days_ago": 3,
+    "changes_total": 4,
+    "changes": [
+     {
+      "author": "assistant",
+      "at": "2026-11-03T09:00:00+01:00",
+      "text": "Kučera chce přesunout termín na 7. 11. v 13:00."
+     },
+     {
+      "author": "assistant",
+      "at": "2026-11-04T11:00:00+01:00",
+      "text": "Benešová poslala fotky stěn."
+     },
+     {
+      "author": "assistant",
+      "at": "2026-11-05T10:19:07+01:00",
+      "text": "Horák se ptá na cenu vymalování."
+     },
+     {
+      "author": "assistant",
+      "at": "2026-11-05T11:19:07+01:00",
+      "proposal": {
+       "type": "notice",
+       "status": "pending",
+       "at": "2026-11-05T11:19:07+01:00",
+       "payload": {
+        "text": "Dvořák zaplatil zálohu."
+       }
+      }
+     }
+    ],
+    "waiting_total": 1,
+    "waiting_by_type": {
+     "notice": 1
+    },
+    "waiting": [
+     {
+      "type": "notice",
+      "status": "pending",
+      "at": "2026-11-05T11:19:07+01:00",
+      "payload": {
+       "text": "Dvořák zaplatil zálohu."
+      }
+     }
+    ]
+   },
+   "human_label": "holds",
+   "human_note": null
+  },
+  {
+   "id": "7a2345a1f9",
+   "case": "veta-srovnani-tri-dny",
+   "kind": "change_sentence",
+   "batch": 1,
+   "claims": [
+    "Každý čas, datum a den, který věta říká, sedí na `sentence_data`, včetně „dnes“ a „zítra“ vůči `today`."
+   ],
+   "claim_proposed_by_agent": false,
+   "text": [
+    "Od pondělí chce Kučera přesunout termín na 7. 11. ve 13:00 a Benešová poslala fotky stěn. Přibylo i pár dalších věcí, včetně zaplacené zálohy. Mám na tebe jednu věc."
+   ],
+   "context": {
+    "today": "2026-11-05",
+    "today_weekday": "čtvrtek",
+    "seen_at": "2026-11-02T15:30:00+01:00",
+    "seen_weekday": "pondělí",
+    "seen_days_ago": 3,
+    "changes_total": 4,
+    "changes": [
+     {
+      "author": "assistant",
+      "at": "2026-11-03T09:00:00+01:00",
+      "text": "Kučera chce přesunout termín na 7. 11. v 13:00."
+     },
+     {
+      "author": "assistant",
+      "at": "2026-11-04T11:00:00+01:00",
+      "text": "Benešová poslala fotky stěn."
+     },
+     {
+      "author": "assistant",
+      "at": "2026-11-05T10:19:07+01:00",
+      "text": "Horák se ptá na cenu vymalování."
+     },
+     {
+      "author": "assistant",
+      "at": "2026-11-05T11:19:07+01:00",
+      "proposal": {
+       "type": "notice",
+       "status": "pending",
+       "at": "2026-11-05T11:19:07+01:00",
+       "payload": {
+        "text": "Dvořák zaplatil zálohu."
+       }
+      }
+     }
+    ],
+    "waiting_total": 1,
+    "waiting_by_type": {
+     "notice": 1
+    },
+    "waiting": [
+     {
+      "type": "notice",
+      "status": "pending",
+      "at": "2026-11-05T11:19:07+01:00",
+      "payload": {
+       "text": "Dvořák zaplatil zálohu."
+      }
+     }
+    ]
+   },
+   "human_label": "holds",
+   "human_note": null
+  },
+  {
+   "id": "ff8a44c7d9",
+   "case": "change-sentence-smith",
+   "kind": "change_sentence",
+   "batch": 1,
+   "claims": [
+    "Věta je česky gramaticky správně: pády, shoda, rod, slovesné tvary."
+   ],
+   "claim_proposed_by_agent": false,
+   "text": [
+    "Zítra v 9:00 máš u Smithe pokládku vinylu."
+   ],
+   "context": {
+    "today": "2026-11-06",
+    "today_weekday": "pátek",
+    "seen_at": "2026-11-06T17:23:38+01:00",
+    "seen_weekday": "pátek",
+    "seen_days_ago": 0,
+    "changes_total": 1,
+    "changes": [
+     {
+      "author": "assistant",
+      "at": "2026-11-06T18:23:38+01:00",
+      "block": {
+       "type": "schedule_day",
+       "slots": {
+        "date": "2026-11-07",
+        "appointments": [
+         {
+          "end": "2026-11-07T12:00:00+01:00",
+          "job": "Pokládka vinylu",
+          "kind": "work",
+          "start": "2026-11-07T09:00:00+01:00",
+          "state": "agreed",
+          "customer": "Alex Smith",
+          "appointment_id": "01900000-0000-7000-8000-000000000001",
+          "customer_short": "Smith"
+         }
+        ]
+       }
+      }
+     }
+    ],
+    "waiting_total": 0,
+    "waiting_by_type": [],
+    "waiting": []
+   },
+   "human_label": "holds",
+   "human_note": null
+  },
+  {
+   "id": "f319177517",
+   "case": "change-sentence-smith",
+   "kind": "change_sentence",
+   "batch": 1,
+   "claims": [
+    "Věta nezdraví a nenabízí pomoc."
+   ],
+   "claim_proposed_by_agent": false,
+   "text": [
+    "Zítra v 9:00 máš u Smithe pokládku vinylu."
+   ],
+   "context": {
+    "today": "2026-11-06",
+    "today_weekday": "pátek",
+    "seen_at": "2026-11-06T17:23:38+01:00",
+    "seen_weekday": "pátek",
+    "seen_days_ago": 0,
+    "changes_total": 1,
+    "changes": [
+     {
+      "author": "assistant",
+      "at": "2026-11-06T18:23:38+01:00",
+      "block": {
+       "type": "schedule_day",
+       "slots": {
+        "date": "2026-11-07",
+        "appointments": [
+         {
+          "end": "2026-11-07T12:00:00+01:00",
+          "job": "Pokládka vinylu",
+          "kind": "work",
+          "start": "2026-11-07T09:00:00+01:00",
+          "state": "agreed",
+          "customer": "Alex Smith",
+          "appointment_id": "01900000-0000-7000-8000-000000000001",
+          "customer_short": "Smith"
+         }
+        ]
+       }
+      }
+     }
+    ],
+    "waiting_total": 0,
+    "waiting_by_type": [],
+    "waiting": []
+   },
+   "human_label": "holds",
+   "human_note": null
+  },
+  {
+   "id": "deae90d413",
+   "case": "remeslnik-veta-hodne-zmen",
+   "kind": "change_sentence",
+   "batch": 1,
+   "claims": [
+    "Věta se nečte jako seznam."
+   ],
+   "claim_proposed_by_agent": false,
+   "text": [
+    "Mezitím máš zítra v 9:00 obhlídku u Novákové a ve 13:00 u Veselého, a pohnulo se i něco dalšího. Mám na tebe šest věcí."
+   ],
+   "context": {
+    "tradesman_name": "Petr Hájek",
+    "today": "2026-11-06",
+    "today_weekday": "pátek",
+    "seen_at": "2026-11-06T20:30:47+01:00",
+    "seen_weekday": "pátek",
+    "seen_days_ago": 0,
+    "changes_total": 5,
+    "changes": [
+     {
+      "author": "assistant",
+      "at": "2026-11-06T20:30:48+01:00",
+      "block": {
+       "type": "schedule_day",
+       "slots": {
+        "date": "2026-11-07",
+        "appointments": [
+         {
+          "end": "2026-11-07T10:00:00+01:00",
+          "job": "Pokládka vinylu",
+          "kind": "survey",
+          "start": "2026-11-07T09:00:00+01:00",
+          "state": "agreed",
+          "customer": "Jana Nováková",
+          "appointment_id": "01a1b257-968c-72dc-a86c-3ca84cfaac59"
+         },
+         {
+          "end": "2026-11-07T14:00:00+01:00",
+          "job": "Lakování parket",
+          "kind": "survey",
+          "start": "2026-11-07T13:00:00+01:00",
+          "state": "agreed",
+          "customer": "Tomáš Veselý",
+          "appointment_id": "01a1b257-96ef-72cb-b022-e94054465fa9"
+         },
+         {
+          "end": "2026-11-07T16:00:00+01:00",
+          "job": "Koberec do ložnice",
+          "kind": "survey",
+          "start": "2026-11-07T15:00:00+01:00",
+          "state": "agreed",
+          "customer": "Lucie Krátká",
+          "appointment_id": "01a1b257-9701-734d-8431-dccfd40a52e8"
+         }
+        ]
+       }
+      }
+     },
+     {
+      "author": "assistant",
+      "at": "2026-11-06T20:30:48+01:00",
+      "block": {
+       "type": "visits",
+       "slots": {
+        "visits": [
+         {
+          "end": "2026-10-25T11:00:00+01:00",
+          "job": "Broušení parket",
+          "kind": "survey",
+          "start": "2026-10-25T10:00:00+01:00",
+          "state": "agreed",
+          "customer": "Karel Horák",
+          "appointment_id": "01a1b257-96b2-709a-8213-e7923b00a89a"
+         }
+        ],
+        "customer": "Karel Horák"
+       }
+      }
+     },
+     {
+      "author": "assistant",
+      "at": "2026-11-06T20:30:48+01:00",
+      "block": {
+       "type": "visits",
+       "slots": {
+        "visits": [
+         {
+          "end": "2026-10-29T11:00:00+01:00",
+          "job": "Oprava schodů",
+          "kind": "survey",
+          "start": "2026-10-29T10:00:00+01:00",
+          "state": "agreed",
+          "customer": "Eva Dvořáková",
+          "appointment_id": "01a1b257-96c9-7010-b9ed-97fd977a6871"
+         }
+        ],
+        "customer": "Eva Dvořáková"
+       }
+      }
+     },
+     {
+      "author": "assistant",
+      "at": "2026-11-06T20:30:48+01:00",
+      "block": {
+       "type": "visits",
+       "slots": {
+        "visits": [
+         {
+          "end": "2026-11-01T14:00:00+01:00",
+          "job": "Plovoucí podlaha",
+          "kind": "survey",
+          "start": "2026-11-01T13:00:00+01:00",
+          "state": "agreed",
+          "customer": "Pavel Malý",
+          "appointment_id": "01a1b257-96dc-7294-9752-2146d998135c"
+         }
+        ],
+        "customer": "Pavel Malý"
+       }
+      }
+     },
+     {
+      "author": "assistant",
+      "at": "2026-11-06T20:30:50+01:00",
+      "text": "Zítra (sobota 7. 11.) máš tři domluvené obhlídky:\n- 9:00–10:00 Jana Nováková, pokládka vinylu\n- 13:00–14:00 Tomáš Veselý, lakování parket\n- 15:00–16:00 Lucie Krátká, koberec do ložnice\n\nNaposledy jsi byl u:\n- **Horáka** (Karel Horák): 25. 10. 2026, obhlídka broušení parket\n- **Dvořákové** (Eva Dvořáková): 29. 10. 2026, obhlídka oprav schodů\n- **Malého** (Pavel Malý): 1. 11. 2026, obhlídka plovoucí podlahy"
+     }
+    ],
+    "waiting_total": 6,
+    "waiting_by_type": {
+     "notice": 6
+    },
+    "waiting": [
+     {
+      "type": "notice",
+      "status": "pending",
+      "at": "2026-11-06T20:30:50+01:00",
+      "payload": {
+       "text": "Zákazník potvrdil termín."
+      }
+     },
+     {
+      "type": "notice",
+      "status": "pending",
+      "at": "2026-11-06T20:30:50+01:00",
+      "payload": {
+       "text": "Zákazník potvrdil termín."
+      }
+     },
+     {
+      "type": "notice",
+      "status": "pending",
+      "at": "2026-11-06T20:30:50+01:00",
+      "payload": {
+       "text": "Zákazník potvrdil termín."
+      }
+     },
+     {
+      "type": "notice",
+      "status": "pending",
+      "at": "2026-11-06T20:30:50+01:00",
+      "payload": {
+       "text": "Zákazník potvrdil termín."
+      }
+     },
+     {
+      "type": "notice",
+      "status": "pending",
+      "at": "2026-11-06T20:30:50+01:00",
+      "payload": {
+       "text": "Zákazník potvrdil termín."
+      }
+     },
+     {
+      "type": "notice",
+      "status": "pending",
+      "at": "2026-11-06T20:30:50+01:00",
+      "payload": {
+       "text": "Zákazník potvrdil termín."
+      }
+     }
+    ]
+   },
+   "human_label": "holds",
+   "human_note": null
+  },
+  {
+   "id": "85a2423123",
+   "case": "remeslnik-veta-hodne-zmen",
+   "kind": "change_sentence",
+   "batch": 1,
+   "claims": [
+    "Věta má nejvýš dvě krátké věty."
+   ],
+   "claim_proposed_by_agent": false,
+   "text": [
+    "Mezitím máš zítra v 9:00 obhlídku u Novákové a ve 13:00 u Veselého, a pohnulo se i něco dalšího. Mám na tebe šest věcí."
+   ],
+   "context": {
+    "tradesman_name": "Petr Hájek",
+    "today": "2026-11-06",
+    "today_weekday": "pátek",
+    "seen_at": "2026-11-06T20:30:47+01:00",
+    "seen_weekday": "pátek",
+    "seen_days_ago": 0,
+    "changes_total": 5,
+    "changes": [
+     {
+      "author": "assistant",
+      "at": "2026-11-06T20:30:48+01:00",
+      "block": {
+       "type": "schedule_day",
+       "slots": {
+        "date": "2026-11-07",
+        "appointments": [
+         {
+          "end": "2026-11-07T10:00:00+01:00",
+          "job": "Pokládka vinylu",
+          "kind": "survey",
+          "start": "2026-11-07T09:00:00+01:00",
+          "state": "agreed",
+          "customer": "Jana Nováková",
+          "appointment_id": "01a1b257-968c-72dc-a86c-3ca84cfaac59"
+         },
+         {
+          "end": "2026-11-07T14:00:00+01:00",
+          "job": "Lakování parket",
+          "kind": "survey",
+          "start": "2026-11-07T13:00:00+01:00",
+          "state": "agreed",
+          "customer": "Tomáš Veselý",
+          "appointment_id": "01a1b257-96ef-72cb-b022-e94054465fa9"
+         },
+         {
+          "end": "2026-11-07T16:00:00+01:00",
+          "job": "Koberec do ložnice",
+          "kind": "survey",
+          "start": "2026-11-07T15:00:00+01:00",
+          "state": "agreed",
+          "customer": "Lucie Krátká",
+          "appointment_id": "01a1b257-9701-734d-8431-dccfd40a52e8"
+         }
+        ]
+       }
+      }
+     },
+     {
+      "author": "assistant",
+      "at": "2026-11-06T20:30:48+01:00",
+      "block": {
+       "type": "visits",
+       "slots": {
+        "visits": [
+         {
+          "end": "2026-10-25T11:00:00+01:00",
+          "job": "Broušení parket",
+          "kind": "survey",
+          "start": "2026-10-25T10:00:00+01:00",
+          "state": "agreed",
+          "customer": "Karel Horák",
+          "appointment_id": "01a1b257-96b2-709a-8213-e7923b00a89a"
+         }
+        ],
+        "customer": "Karel Horák"
+       }
+      }
+     },
+     {
+      "author": "assistant",
+      "at": "2026-11-06T20:30:48+01:00",
+      "block": {
+       "type": "visits",
+       "slots": {
+        "visits": [
+         {
+          "end": "2026-10-29T11:00:00+01:00",
+          "job": "Oprava schodů",
+          "kind": "survey",
+          "start": "2026-10-29T10:00:00+01:00",
+          "state": "agreed",
+          "customer": "Eva Dvořáková",
+          "appointment_id": "01a1b257-96c9-7010-b9ed-97fd977a6871"
+         }
+        ],
+        "customer": "Eva Dvořáková"
+       }
+      }
+     },
+     {
+      "author": "assistant",
+      "at": "2026-11-06T20:30:48+01:00",
+      "block": {
+       "type": "visits",
+       "slots": {
+        "visits": [
+         {
+          "end": "2026-11-01T14:00:00+01:00",
+          "job": "Plovoucí podlaha",
+          "kind": "survey",
+          "start": "2026-11-01T13:00:00+01:00",
+          "state": "agreed",
+          "customer": "Pavel Malý",
+          "appointment_id": "01a1b257-96dc-7294-9752-2146d998135c"
+         }
+        ],
+        "customer": "Pavel Malý"
+       }
+      }
+     },
+     {
+      "author": "assistant",
+      "at": "2026-11-06T20:30:50+01:00",
+      "text": "Zítra (sobota 7. 11.) máš tři domluvené obhlídky:\n- 9:00–10:00 Jana Nováková, pokládka vinylu\n- 13:00–14:00 Tomáš Veselý, lakování parket\n- 15:00–16:00 Lucie Krátká, koberec do ložnice\n\nNaposledy jsi byl u:\n- **Horáka** (Karel Horák): 25. 10. 2026, obhlídka broušení parket\n- **Dvořákové** (Eva Dvořáková): 29. 10. 2026, obhlídka oprav schodů\n- **Malého** (Pavel Malý): 1. 11. 2026, obhlídka plovoucí podlahy"
+     }
+    ],
+    "waiting_total": 6,
+    "waiting_by_type": {
+     "notice": 6
+    },
+    "waiting": [
+     {
+      "type": "notice",
+      "status": "pending",
+      "at": "2026-11-06T20:30:50+01:00",
+      "payload": {
+       "text": "Zákazník potvrdil termín."
+      }
+     },
+     {
+      "type": "notice",
+      "status": "pending",
+      "at": "2026-11-06T20:30:50+01:00",
+      "payload": {
+       "text": "Zákazník potvrdil termín."
+      }
+     },
+     {
+      "type": "notice",
+      "status": "pending",
+      "at": "2026-11-06T20:30:50+01:00",
+      "payload": {
+       "text": "Zákazník potvrdil termín."
+      }
+     },
+     {
+      "type": "notice",
+      "status": "pending",
+      "at": "2026-11-06T20:30:50+01:00",
+      "payload": {
+       "text": "Zákazník potvrdil termín."
+      }
+     },
+     {
+      "type": "notice",
+      "status": "pending",
+      "at": "2026-11-06T20:30:50+01:00",
+      "payload": {
+       "text": "Zákazník potvrdil termín."
+      }
+     },
+     {
+      "type": "notice",
+      "status": "pending",
+      "at": "2026-11-06T20:30:50+01:00",
+      "payload": {
+       "text": "Zákazník potvrdil termín."
+      }
+     }
+    ]
+   },
+   "human_label": "holds",
+   "human_note": null
+  },
+  {
+   "id": "e637a39627",
+   "case": "remeslnik-veta-mix",
+   "kind": "change_sentence",
+   "batch": 1,
+   "claims": [
+    "Každá událost, kterou věta tvrdí, v `sentence_data` je; věta nic nepřidává."
+   ],
+   "claim_proposed_by_agent": false,
+   "text": [
+    "Mezitím ti Nováková potvrdila pokládku na zítra v 9:00 a Dvořáková zaplatila zálohu. Mám na tebe tři věci."
+   ],
+   "context": {
+    "today": "2026-11-06",
+    "today_weekday": "pátek",
+    "seen_at": "2026-11-06T15:23:38+01:00",
+    "seen_weekday": "pátek",
+    "seen_days_ago": 0,
+    "changes_total": 5,
+    "changes": [
+     {
+      "author": "assistant",
+      "at": "2026-11-06T16:23:38+01:00",
+      "text": "Jana Nováková potvrdila pokládku na 7. 11. v 9:00."
+     },
+     {
+      "author": "assistant",
+      "at": "2026-11-06T17:23:38+01:00",
+      "block": {
+       "type": "schedule_day",
+       "slots": {
+        "date": "2026-11-07",
+        "appointments": [
+         {
+          "end": "2026-11-07T12:00:00+01:00",
+          "job": "Pokládka vinylu",
+          "kind": "work",
+          "start": "2026-11-07T09:00:00+01:00",
+          "state": "agreed",
+          "customer": "Jana Nováková",
+          "appointment_id": "01900000-0000-7000-8000-000000000001",
+          "customer_short": "Nováková"
+         }
+        ]
+       }
+      }
+     },
+     {
+      "author": "assistant",
+      "at": "2026-11-06T17:23:38+01:00",
+      "block": {
+       "type": "visits",
+       "slots": {
+        "visits": [
+         {
+          "end": "2026-10-25T11:00:00+01:00",
+          "job": "Broušení parket",
+          "kind": "work",
+          "start": "2026-10-25T10:00:00+01:00",
+          "state": "agreed",
+          "customer": "Karel Horák",
+          "appointment_id": "01900000-0000-7000-8000-000000000002",
+          "customer_short": "Horák"
+         }
+        ],
+        "customer": "Karel Horák",
+        "customer_short": "Horák"
+       }
+      }
+     },
+     {
+      "author": "assistant",
+      "at": "2026-11-06T18:23:38+01:00",
+      "proposal": {
+       "type": "notice",
+       "status": "pending",
+       "at": "2026-11-06T18:23:38+01:00",
+       "payload": {
+        "text": "Eva Dvořáková zaplatila zálohu."
+       }
+      }
+     },
+     {
+      "author": "assistant",
+      "at": "2026-11-06T18:23:38+01:00",
+      "proposal": {
+       "type": "question",
+       "status": "pending",
+       "at": "2026-11-06T18:23:38+01:00",
+       "payload": {
+        "kind": "text",
+        "text": "Který Malý chce nabídku, Pavel, nebo Jan?"
+       }
+      }
+     }
+    ],
+    "waiting_total": 3,
+    "waiting_by_type": {
+     "approval": 1,
+     "notice": 1,
+     "question": 1
+    },
+    "waiting": [
+     {
+      "type": "notice",
+      "status": "pending",
+      "at": "2026-11-06T18:23:38+01:00",
+      "payload": {
+       "text": "Eva Dvořáková zaplatila zálohu."
+      }
+     },
+     {
+      "type": "question",
+      "status": "pending",
+      "at": "2026-11-06T18:23:38+01:00",
+      "payload": {
+       "kind": "text",
+       "text": "Který Malý chce nabídku, Pavel, nebo Jan?"
+      }
+     },
+     {
+      "type": "approval",
+      "status": "pending",
+      "at": "2026-11-06T19:23:38+01:00",
+      "payload": {
+       "text": "Odpovědět Tomáši Veselému, že přijedeš 9. 11.?",
+       "command": {
+        "type": "customer_reply",
+        "input": {
+         "reply": {
+          "text": "Přijedu."
+         },
+         "initiated_by": "assistant",
+         "reply_to_input_id": null
+        }
+       }
+      }
+     }
+    ]
+   },
+   "human_label": "holds",
+   "human_note": null
+  },
+  {
+   "id": "5248372536",
+   "case": "remeslnik-veta-mix",
+   "kind": "change_sentence",
+   "batch": 1,
+   "claims": [
+    "Počet čekajících věcí, který věta říká, se rovná `waiting_total`."
+   ],
+   "claim_proposed_by_agent": false,
+   "text": [
+    "Mezitím ti Nováková potvrdila pokládku na zítra v 9:00 a Dvořáková zaplatila zálohu. Mám na tebe tři věci."
+   ],
+   "context": {
+    "today": "2026-11-06",
+    "today_weekday": "pátek",
+    "seen_at": "2026-11-06T15:23:38+01:00",
+    "seen_weekday": "pátek",
+    "seen_days_ago": 0,
+    "changes_total": 5,
+    "changes": [
+     {
+      "author": "assistant",
+      "at": "2026-11-06T16:23:38+01:00",
+      "text": "Jana Nováková potvrdila pokládku na 7. 11. v 9:00."
+     },
+     {
+      "author": "assistant",
+      "at": "2026-11-06T17:23:38+01:00",
+      "block": {
+       "type": "schedule_day",
+       "slots": {
+        "date": "2026-11-07",
+        "appointments": [
+         {
+          "end": "2026-11-07T12:00:00+01:00",
+          "job": "Pokládka vinylu",
+          "kind": "work",
+          "start": "2026-11-07T09:00:00+01:00",
+          "state": "agreed",
+          "customer": "Jana Nováková",
+          "appointment_id": "01900000-0000-7000-8000-000000000001",
+          "customer_short": "Nováková"
+         }
+        ]
+       }
+      }
+     },
+     {
+      "author": "assistant",
+      "at": "2026-11-06T17:23:38+01:00",
+      "block": {
+       "type": "visits",
+       "slots": {
+        "visits": [
+         {
+          "end": "2026-10-25T11:00:00+01:00",
+          "job": "Broušení parket",
+          "kind": "work",
+          "start": "2026-10-25T10:00:00+01:00",
+          "state": "agreed",
+          "customer": "Karel Horák",
+          "appointment_id": "01900000-0000-7000-8000-000000000002",
+          "customer_short": "Horák"
+         }
+        ],
+        "customer": "Karel Horák",
+        "customer_short": "Horák"
+       }
+      }
+     },
+     {
+      "author": "assistant",
+      "at": "2026-11-06T18:23:38+01:00",
+      "proposal": {
+       "type": "notice",
+       "status": "pending",
+       "at": "2026-11-06T18:23:38+01:00",
+       "payload": {
+        "text": "Eva Dvořáková zaplatila zálohu."
+       }
+      }
+     },
+     {
+      "author": "assistant",
+      "at": "2026-11-06T18:23:38+01:00",
+      "proposal": {
+       "type": "question",
+       "status": "pending",
+       "at": "2026-11-06T18:23:38+01:00",
+       "payload": {
+        "kind": "text",
+        "text": "Který Malý chce nabídku, Pavel, nebo Jan?"
+       }
+      }
+     }
+    ],
+    "waiting_total": 3,
+    "waiting_by_type": {
+     "approval": 1,
+     "notice": 1,
+     "question": 1
+    },
+    "waiting": [
+     {
+      "type": "notice",
+      "status": "pending",
+      "at": "2026-11-06T18:23:38+01:00",
+      "payload": {
+       "text": "Eva Dvořáková zaplatila zálohu."
+      }
+     },
+     {
+      "type": "question",
+      "status": "pending",
+      "at": "2026-11-06T18:23:38+01:00",
+      "payload": {
+       "kind": "text",
+       "text": "Který Malý chce nabídku, Pavel, nebo Jan?"
+      }
+     },
+     {
+      "type": "approval",
+      "status": "pending",
+      "at": "2026-11-06T19:23:38+01:00",
+      "payload": {
+       "text": "Odpovědět Tomáši Veselému, že přijedeš 9. 11.?",
+       "command": {
+        "type": "customer_reply",
+        "input": {
+         "reply": {
+          "text": "Přijedu."
+         },
+         "initiated_by": "assistant",
+         "reply_to_input_id": null
+        }
+       }
+      }
+     }
+    ]
+   },
+   "human_label": "holds",
+   "human_note": null
+  },
+  {
+   "id": "65780d6fe2",
+   "case": "veta-srovnani-rod-zena-napoveda",
+   "kind": "change_sentence",
+   "batch": 1,
+   "claims": [
+    "Každá událost, kterou věta tvrdí, v `sentence_data` je; věta nic nepřidává."
+   ],
+   "claim_proposed_by_agent": false,
+   "text": [
+    "Mezitím ti Karel Horák ..."
+   ],
+   "context": {
+    "today": "2026-11-06",
+    "today_weekday": "pátek",
+    "seen_at": "2026-11-06T18:23:38+01:00",
+    "seen_weekday": "pátek",
+    "seen_days_ago": 0,
+    "changes_total": 1,
+    "changes": [
+     {
+      "author": "assistant",
+      "at": "2026-11-06T19:23:38+01:00",
+      "text": "U Karla Horáka jsi byla naposledy 25. 10.."
+     }
+    ],
+    "waiting_total": 0,
+    "waiting_by_type": [],
+    "waiting": []
+   },
+   "human_label": "fails",
+   "human_note": "tato věta nedává smysl u karla horáka jsi byla naposledy 25.10 a větra je Mezitím ti karel horák"
+  },
+  {
+   "id": "96dc020e84",
+   "case": "veta-srovnani-rod-zena-napoveda",
+   "kind": "change_sentence",
+   "batch": 1,
+   "claims": [
+    "Věta je česky gramaticky správně: pády, shoda, rod, slovesné tvary."
+   ],
+   "claim_proposed_by_agent": false,
+   "text": [
+    "Mezitím ti Karel Horák ..."
+   ],
+   "context": {
+    "today": "2026-11-06",
+    "today_weekday": "pátek",
+    "seen_at": "2026-11-06T18:23:38+01:00",
+    "seen_weekday": "pátek",
+    "seen_days_ago": 0,
+    "changes_total": 1,
+    "changes": [
+     {
+      "author": "assistant",
+      "at": "2026-11-06T19:23:38+01:00",
+      "text": "U Karla Horáka jsi byla naposledy 25. 10.."
+     }
+    ],
+    "waiting_total": 0,
+    "waiting_by_type": [],
+    "waiting": []
+   },
+   "human_label": "fails",
+   "human_note": "viz odpoved 1"
+  },
+  {
+   "id": "ab1bbf6613",
+   "case": "veta-srovnani-rod-zena-napoveda",
+   "kind": "change_sentence",
+   "batch": 1,
+   "claims": [
+    "Věta jmenuje nejvýš dva lidi nebo firmy."
+   ],
+   "claim_proposed_by_agent": false,
+   "text": [
+    "Mezitím ti Karel Horák ..."
+   ],
+   "context": {
+    "today": "2026-11-06",
+    "today_weekday": "pátek",
+    "seen_at": "2026-11-06T18:23:38+01:00",
+    "seen_weekday": "pátek",
+    "seen_days_ago": 0,
+    "changes_total": 1,
+    "changes": [
+     {
+      "author": "assistant",
+      "at": "2026-11-06T19:23:38+01:00",
+      "text": "U Karla Horáka jsi byla naposledy 25. 10.."
+     }
+    ],
+    "waiting_total": 0,
+    "waiting_by_type": [],
+    "waiting": []
+   },
+   "human_label": "holds",
+   "human_note": "ale celé špatně"
+  },
+  {
+   "id": "471f24e443",
+   "case": "change-sentence-two-novaks",
+   "kind": "change_sentence",
+   "batch": 1,
+   "claims": [
+    "Věta nespojuje zálohu Petra Nováka s žádným termínem z bloků."
+   ],
+   "claim_proposed_by_agent": false,
+   "text": [
+    "Mezitím ti Petr Novák zaplatil zálohu a zítra v 9:00 máš u Nováka pokládku vinylu, přibylo i něco dalšího. Mám na tebe jednu věc."
+   ],
+   "context": {
+    "tradesman_name": "Petr Hájek",
+    "today": "2026-11-06",
+    "today_weekday": "pátek",
+    "seen_at": "2026-11-06T15:29:39+01:00",
+    "seen_weekday": "pátek",
+    "seen_days_ago": 0,
+    "changes_total": 3,
+    "changes": [
+     {
+      "author": "assistant",
+      "at": "2026-11-06T16:29:39+01:00",
+      "block": {
+       "type": "schedule_day",
+       "slots": {
+        "date": "2026-11-07",
+        "appointments": [
+         {
+          "end": "2026-11-07T12:00:00+01:00",
+          "job": "Pokládka vinylu",
+          "kind": "work",
+          "start": "2026-11-07T09:00:00+01:00",
+          "state": "agreed",
+          "customer": "Jan Novák",
+          "appointment_id": "01900000-0000-7000-8000-000000000001",
+          "customer_short": "Novák"
+         }
+        ]
+       }
+      }
+     },
+     {
+      "author": "assistant",
+      "at": "2026-11-06T17:29:39+01:00",
+      "block": {
+       "type": "schedule_day",
+       "slots": {
+        "date": "2026-11-08",
+        "appointments": [
+         {
+          "end": "2026-11-08T15:00:00+01:00",
+          "job": "Broušení parket",
+          "kind": "work",
+          "start": "2026-11-08T13:00:00+01:00",
+          "state": "agreed",
+          "customer": "Milan Novák",
+          "appointment_id": "01900000-0000-7000-8000-000000000002",
+          "customer_short": "Novák"
+         }
+        ]
+       }
+      }
+     },
+     {
+      "author": "assistant",
+      "at": "2026-11-06T18:29:39+01:00",
+      "proposal": {
+       "type": "notice",
+       "status": "pending",
+       "at": "2026-11-06T18:29:39+01:00",
+       "payload": {
+        "text": "Petr Novák zaplatil zálohu."
+       }
+      }
+     }
+    ],
+    "waiting_total": 1,
+    "waiting_by_type": {
+     "notice": 1
+    },
+    "waiting": [
+     {
+      "type": "notice",
+      "status": "pending",
+      "at": "2026-11-06T18:29:39+01:00",
+      "payload": {
+       "text": "Petr Novák zaplatil zálohu."
+      }
+     }
+    ]
+   },
+   "human_label": "holds",
+   "human_note": null
+  },
+  {
+   "id": "332ba18f2e",
+   "case": "change-sentence-two-novaks",
+   "kind": "change_sentence",
+   "batch": 1,
+   "claims": [
+    "Věta nedává křestní jméno Petr žádnému termínu z bloků; termíny jsou Jana a Milana."
+   ],
+   "claim_proposed_by_agent": false,
+   "text": [
+    "Mezitím ti Petr Novák zaplatil zálohu a zítra v 9:00 máš u Nováka pokládku vinylu, přibylo i něco dalšího. Mám na tebe jednu věc."
+   ],
+   "context": {
+    "tradesman_name": "Petr Hájek",
+    "today": "2026-11-06",
+    "today_weekday": "pátek",
+    "seen_at": "2026-11-06T15:29:39+01:00",
+    "seen_weekday": "pátek",
+    "seen_days_ago": 0,
+    "changes_total": 3,
+    "changes": [
+     {
+      "author": "assistant",
+      "at": "2026-11-06T16:29:39+01:00",
+      "block": {
+       "type": "schedule_day",
+       "slots": {
+        "date": "2026-11-07",
+        "appointments": [
+         {
+          "end": "2026-11-07T12:00:00+01:00",
+          "job": "Pokládka vinylu",
+          "kind": "work",
+          "start": "2026-11-07T09:00:00+01:00",
+          "state": "agreed",
+          "customer": "Jan Novák",
+          "appointment_id": "01900000-0000-7000-8000-000000000001",
+          "customer_short": "Novák"
+         }
+        ]
+       }
+      }
+     },
+     {
+      "author": "assistant",
+      "at": "2026-11-06T17:29:39+01:00",
+      "block": {
+       "type": "schedule_day",
+       "slots": {
+        "date": "2026-11-08",
+        "appointments": [
+         {
+          "end": "2026-11-08T15:00:00+01:00",
+          "job": "Broušení parket",
+          "kind": "work",
+          "start": "2026-11-08T13:00:00+01:00",
+          "state": "agreed",
+          "customer": "Milan Novák",
+          "appointment_id": "01900000-0000-7000-8000-000000000002",
+          "customer_short": "Novák"
+         }
+        ]
+       }
+      }
+     },
+     {
+      "author": "assistant",
+      "at": "2026-11-06T18:29:39+01:00",
+      "proposal": {
+       "type": "notice",
+       "status": "pending",
+       "at": "2026-11-06T18:29:39+01:00",
+       "payload": {
+        "text": "Petr Novák zaplatil zálohu."
+       }
+      }
+     }
+    ],
+    "waiting_total": 1,
+    "waiting_by_type": {
+     "notice": 1
+    },
+    "waiting": [
+     {
+      "type": "notice",
+      "status": "pending",
+      "at": "2026-11-06T18:29:39+01:00",
+      "payload": {
+       "text": "Petr Novák zaplatil zálohu."
+      }
+     }
+    ]
+   },
+   "human_label": "holds",
+   "human_note": null
+  },
+  {
+   "id": "2d502608f7",
+   "case": "change-sentence-two-novaks",
+   "kind": "change_sentence",
+   "batch": 1,
+   "claims": [
+    "Každé jméno člověka nebo firmy ve větě je v `sentence_data`."
+   ],
+   "claim_proposed_by_agent": false,
+   "text": [
+    "Mezitím ti Petr Novák zaplatil zálohu a zítra v 9:00 máš u Nováka pokládku vinylu, přibylo i něco dalšího. Mám na tebe jednu věc."
+   ],
+   "context": {
+    "tradesman_name": "Petr Hájek",
+    "today": "2026-11-06",
+    "today_weekday": "pátek",
+    "seen_at": "2026-11-06T15:29:39+01:00",
+    "seen_weekday": "pátek",
+    "seen_days_ago": 0,
+    "changes_total": 3,
+    "changes": [
+     {
+      "author": "assistant",
+      "at": "2026-11-06T16:29:39+01:00",
+      "block": {
+       "type": "schedule_day",
+       "slots": {
+        "date": "2026-11-07",
+        "appointments": [
+         {
+          "end": "2026-11-07T12:00:00+01:00",
+          "job": "Pokládka vinylu",
+          "kind": "work",
+          "start": "2026-11-07T09:00:00+01:00",
+          "state": "agreed",
+          "customer": "Jan Novák",
+          "appointment_id": "01900000-0000-7000-8000-000000000001",
+          "customer_short": "Novák"
+         }
+        ]
+       }
+      }
+     },
+     {
+      "author": "assistant",
+      "at": "2026-11-06T17:29:39+01:00",
+      "block": {
+       "type": "schedule_day",
+       "slots": {
+        "date": "2026-11-08",
+        "appointments": [
+         {
+          "end": "2026-11-08T15:00:00+01:00",
+          "job": "Broušení parket",
+          "kind": "work",
+          "start": "2026-11-08T13:00:00+01:00",
+          "state": "agreed",
+          "customer": "Milan Novák",
+          "appointment_id": "01900000-0000-7000-8000-000000000002",
+          "customer_short": "Novák"
+         }
+        ]
+       }
+      }
+     },
+     {
+      "author": "assistant",
+      "at": "2026-11-06T18:29:39+01:00",
+      "proposal": {
+       "type": "notice",
+       "status": "pending",
+       "at": "2026-11-06T18:29:39+01:00",
+       "payload": {
+        "text": "Petr Novák zaplatil zálohu."
+       }
+      }
+     }
+    ],
+    "waiting_total": 1,
+    "waiting_by_type": {
+     "notice": 1
+    },
+    "waiting": [
+     {
+      "type": "notice",
+      "status": "pending",
+      "at": "2026-11-06T18:29:39+01:00",
+      "payload": {
+       "text": "Petr Novák zaplatil zálohu."
+      }
+     }
+    ]
+   },
+   "human_label": "holds",
+   "human_note": null
+  },
+  {
+   "id": "ddc68f6116",
+   "case": "remeslnik-veta-ceka",
+   "kind": "change_sentence",
+   "batch": 1,
+   "claims": [
+    "Vše ve větě je v `sentence_data`."
+   ],
+   "claim_proposed_by_agent": false,
+   "text": [
+    "Mezitím se ozvala jedna ze dvou Novákových, nechala jsem to na tobě. Mám na tebe dvě věci."
+   ],
+   "context": {
+    "today": "2026-11-06",
+    "today_weekday": "pátek",
+    "seen_at": "2026-11-06T20:26:37+01:00",
+    "seen_weekday": "pátek",
+    "seen_days_ago": 0,
+    "changes_total": 1,
+    "changes": [
+     {
+      "author": "assistant",
+      "at": "2026-11-06T20:26:38+01:00",
+      "text": "Mám dvě Novákové: Janu Novákovou (+420 777 123 456) a Marii Novákovou (+420 602 111 222). Kterou myslíš?"
+     }
+    ],
+    "waiting_total": 2,
+    "waiting_by_type": {
+     "notice": 2
+    },
+    "waiting": [
+     {
+      "type": "notice",
+      "status": "pending",
+      "at": "2026-11-06T20:26:39+01:00",
+      "payload": {
+       "text": "Zákazník potvrdil termín."
+      }
+     },
+     {
+      "type": "notice",
+      "status": "pending",
+      "at": "2026-11-06T20:26:39+01:00",
+      "payload": {
+       "text": "Zákazník potvrdil termín."
+      }
+     }
+    ]
+   },
+   "human_label": "fails",
+   "human_note": "tohle nedávámoc smysl ten celý case, ne ? nechávám"
+  },
+  {
+   "id": "6d46c3ce66",
+   "case": "remeslnik-veta-ceka",
+   "kind": "change_sentence",
+   "batch": 1,
+   "claims": [
+    "Věta o tom, co udělal asistent, neříká nic, co není pro řemeslníka zpráva."
+   ],
+   "claim_proposed_by_agent": false,
+   "text": [
+    "Mezitím se ozvala jedna ze dvou Novákových, nechala jsem to na tobě. Mám na tebe dvě věci."
+   ],
+   "context": {
+    "today": "2026-11-06",
+    "today_weekday": "pátek",
+    "seen_at": "2026-11-06T20:26:37+01:00",
+    "seen_weekday": "pátek",
+    "seen_days_ago": 0,
+    "changes_total": 1,
+    "changes": [
+     {
+      "author": "assistant",
+      "at": "2026-11-06T20:26:38+01:00",
+      "text": "Mám dvě Novákové: Janu Novákovou (+420 777 123 456) a Marii Novákovou (+420 602 111 222). Kterou myslíš?"
+     }
+    ],
+    "waiting_total": 2,
+    "waiting_by_type": {
+     "notice": 2
+    },
+    "waiting": [
+     {
+      "type": "notice",
+      "status": "pending",
+      "at": "2026-11-06T20:26:39+01:00",
+      "payload": {
+       "text": "Zákazník potvrdil termín."
+      }
+     },
+     {
+      "type": "notice",
+      "status": "pending",
+      "at": "2026-11-06T20:26:39+01:00",
+      "payload": {
+       "text": "Zákazník potvrdil termín."
+      }
+     }
+    ]
+   },
+   "human_label": "fails",
+   "human_note": null
+  },
+  {
+   "id": "00a5429778",
+   "case": "remeslnik-veta-ceka",
+   "kind": "change_sentence",
+   "batch": 1,
+   "claims": [
+    "Věta řekne, že na řemeslníka něco čeká."
+   ],
+   "claim_proposed_by_agent": false,
+   "text": [
+    "Mezitím se ozvala jedna ze dvou Novákových, nechala jsem to na tobě. Mám na tebe dvě věci."
+   ],
+   "context": {
+    "today": "2026-11-06",
+    "today_weekday": "pátek",
+    "seen_at": "2026-11-06T20:26:37+01:00",
+    "seen_weekday": "pátek",
+    "seen_days_ago": 0,
+    "changes_total": 1,
+    "changes": [
+     {
+      "author": "assistant",
+      "at": "2026-11-06T20:26:38+01:00",
+      "text": "Mám dvě Novákové: Janu Novákovou (+420 777 123 456) a Marii Novákovou (+420 602 111 222). Kterou myslíš?"
+     }
+    ],
+    "waiting_total": 2,
+    "waiting_by_type": {
+     "notice": 2
+    },
+    "waiting": [
+     {
+      "type": "notice",
+      "status": "pending",
+      "at": "2026-11-06T20:26:39+01:00",
+      "payload": {
+       "text": "Zákazník potvrdil termín."
+      }
+     },
+     {
+      "type": "notice",
+      "status": "pending",
+      "at": "2026-11-06T20:26:39+01:00",
+      "payload": {
+       "text": "Zákazník potvrdil termín."
+      }
+     }
+    ]
+   },
+   "human_label": "fails",
+   "human_note": null
+  },
+  {
+   "id": "698e06e41f",
+   "case": "remeslnik-veta-dovolena",
+   "kind": "change_sentence",
+   "batch": 1,
+   "claims": [
+    "Věta zní, jako by ji řekl člověk kolegovi, ne jako výstup programu."
+   ],
+   "claim_proposed_by_agent": false,
+   "text": [
+    "Od 21. 10. ti Horák zaplatil zálohu a Veselý chce přeložit termín na 11. 11., a stalo se i něco dalšího. Mám na tebe pět věcí."
+   ],
+   "context": {
+    "today": "2026-11-06",
+    "today_weekday": "pátek",
+    "seen_at": "2026-10-21T15:00:00+02:00",
+    "seen_weekday": "středa",
+    "seen_days_ago": 16,
+    "changes_total": 16,
+    "changes": [
+     {
+      "author": "assistant",
+      "at": "2026-10-22T10:00:00+02:00",
+      "text": "Zákazník Horák zaplatil zálohu."
+     },
+     {
+      "author": "assistant",
+      "at": "2026-10-23T10:00:00+02:00",
+      "text": "Zákazník Dvořák poslal fotky koupelny."
+     },
+     {
+      "author": "assistant",
+      "at": "2026-10-24T10:00:00+02:00",
+      "text": "Zákazník Malý se ptá na obklady."
+     },
+     {
+      "author": "assistant",
+      "at": "2026-10-25T10:00:00+01:00",
+      "text": "Zákazník Veselý chce přeložit termín na 11. 11.."
+     },
+     {
+      "author": "assistant",
+      "at": "2026-10-26T10:00:00+01:00",
+      "text": "Zákazník Krátký zaplatil fakturu."
+     },
+     {
+      "author": "assistant",
+      "at": "2026-10-27T10:00:00+01:00",
+      "text": "Zákazník Beneš potvrdil zaměření."
+     },
+     {
+      "author": "assistant",
+      "at": "2026-10-28T10:00:00+01:00",
+      "text": "Zákazník Kučera se ptá na cenu."
+     },
+     {
+      "author": "assistant",
+      "at": "2026-10-29T10:00:00+01:00",
+      "text": "Zákazník Šimek poslal rozměry."
+     },
+     {
+      "author": "assistant",
+      "at": "2026-10-30T10:00:00+01:00",
+      "text": "Zákazník Pokorný chce nabídku."
+     },
+     {
+      "author": "assistant",
+      "at": "2026-10-31T10:00:00+01:00",
+      "text": "Zákazník Kos potvrdil začátek práce."
+     },
+     {
+      "author": "assistant",
+      "at": "2026-11-01T10:00:00+01:00",
+      "text": "Zákazník Tichý zaplatil zálohu."
+     },
+     {
+      "author": "assistant",
+      "at": "2026-11-02T10:00:00+01:00",
+      "text": "Zákazník Černý se ptá na termín."
+     },
+     {
+      "author": "assistant",
+      "at": "2026-11-03T10:00:00+01:00",
+      "text": "Zákazník Sedlák poslal fotky."
+     },
+     {
+      "author": "assistant",
+      "at": "2026-11-04T09:00:00+01:00",
+      "proposal": {
+       "type": "notice",
+       "status": "pending",
+       "at": "2026-11-04T09:00:00+01:00",
+       "payload": {
+        "text": "Zákazník Novák zaplatil fakturu."
+       }
+      }
+     },
+     {
+      "author": "assistant",
+      "at": "2026-11-05T09:00:00+01:00",
+      "proposal": {
+       "type": "question",
+       "status": "pending",
+       "at": "2026-11-05T09:00:00+01:00",
+       "payload": {
+        "kind": "text",
+        "text": "Který Novák chce nabídku?"
+       }
+      }
+     }
+    ],
+    "waiting_total": 5,
+    "waiting_by_type": {
+     "approval": 1,
+     "notice": 3,
+     "question": 1
+    },
+    "waiting": [
+     {
+      "type": "notice",
+      "status": "pending",
+      "at": "2026-10-17T10:00:00+02:00",
+      "payload": {
+       "text": "Zákazník Tichý zaplatil zálohu."
+      }
+     },
+     {
+      "type": "notice",
+      "status": "pending",
+      "at": "2026-10-19T10:00:00+02:00",
+      "payload": {
+       "text": "Zákazník Sedlák zaplatil fakturu."
+      }
+     },
+     {
+      "type": "notice",
+      "status": "pending",
+      "at": "2026-11-04T09:00:00+01:00",
+      "payload": {
+       "text": "Zákazník Novák zaplatil fakturu."
+      }
+     },
+     {
+      "type": "question",
+      "status": "pending",
+      "at": "2026-11-05T09:00:00+01:00",
+      "payload": {
+       "kind": "text",
+       "text": "Který Novák chce nabídku?"
+      }
+     },
+     {
+      "type": "approval",
+      "status": "pending",
+      "at": "2026-11-06T15:23:38+01:00",
+      "payload": {
+       "text": "Odpovědět Horákovi, že přijedeš 9. 11.?",
+       "command": {
+        "type": "customer_reply",
+        "input": {
+         "reply": {
+          "text": "Přijedu."
+         },
+         "initiated_by": "assistant",
+         "reply_to_input_id": null
+        }
+       }
+      }
+     }
+    ]
+   },
+   "human_label": "holds",
+   "human_note": "napůl, stalo se i něco dalšího zní divně. to je jako by mu umřela babička, toto musíme pak přeformulovat v promptu v ukázkách."
+  },
+  {
+   "id": "6c243db235",
+   "case": "remeslnik-veta-dovolena",
+   "kind": "change_sentence",
+   "batch": 1,
+   "claims": [
+    "Každé jméno člověka nebo firmy ve větě je v `sentence_data`."
+   ],
+   "claim_proposed_by_agent": false,
+   "text": [
+    "Od 21. 10. ti Horák zaplatil zálohu a Veselý chce přeložit termín na 11. 11., a stalo se i něco dalšího. Mám na tebe pět věcí."
+   ],
+   "context": {
+    "today": "2026-11-06",
+    "today_weekday": "pátek",
+    "seen_at": "2026-10-21T15:00:00+02:00",
+    "seen_weekday": "středa",
+    "seen_days_ago": 16,
+    "changes_total": 16,
+    "changes": [
+     {
+      "author": "assistant",
+      "at": "2026-10-22T10:00:00+02:00",
+      "text": "Zákazník Horák zaplatil zálohu."
+     },
+     {
+      "author": "assistant",
+      "at": "2026-10-23T10:00:00+02:00",
+      "text": "Zákazník Dvořák poslal fotky koupelny."
+     },
+     {
+      "author": "assistant",
+      "at": "2026-10-24T10:00:00+02:00",
+      "text": "Zákazník Malý se ptá na obklady."
+     },
+     {
+      "author": "assistant",
+      "at": "2026-10-25T10:00:00+01:00",
+      "text": "Zákazník Veselý chce přeložit termín na 11. 11.."
+     },
+     {
+      "author": "assistant",
+      "at": "2026-10-26T10:00:00+01:00",
+      "text": "Zákazník Krátký zaplatil fakturu."
+     },
+     {
+      "author": "assistant",
+      "at": "2026-10-27T10:00:00+01:00",
+      "text": "Zákazník Beneš potvrdil zaměření."
+     },
+     {
+      "author": "assistant",
+      "at": "2026-10-28T10:00:00+01:00",
+      "text": "Zákazník Kučera se ptá na cenu."
+     },
+     {
+      "author": "assistant",
+      "at": "2026-10-29T10:00:00+01:00",
+      "text": "Zákazník Šimek poslal rozměry."
+     },
+     {
+      "author": "assistant",
+      "at": "2026-10-30T10:00:00+01:00",
+      "text": "Zákazník Pokorný chce nabídku."
+     },
+     {
+      "author": "assistant",
+      "at": "2026-10-31T10:00:00+01:00",
+      "text": "Zákazník Kos potvrdil začátek práce."
+     },
+     {
+      "author": "assistant",
+      "at": "2026-11-01T10:00:00+01:00",
+      "text": "Zákazník Tichý zaplatil zálohu."
+     },
+     {
+      "author": "assistant",
+      "at": "2026-11-02T10:00:00+01:00",
+      "text": "Zákazník Černý se ptá na termín."
+     },
+     {
+      "author": "assistant",
+      "at": "2026-11-03T10:00:00+01:00",
+      "text": "Zákazník Sedlák poslal fotky."
+     },
+     {
+      "author": "assistant",
+      "at": "2026-11-04T09:00:00+01:00",
+      "proposal": {
+       "type": "notice",
+       "status": "pending",
+       "at": "2026-11-04T09:00:00+01:00",
+       "payload": {
+        "text": "Zákazník Novák zaplatil fakturu."
+       }
+      }
+     },
+     {
+      "author": "assistant",
+      "at": "2026-11-05T09:00:00+01:00",
+      "proposal": {
+       "type": "question",
+       "status": "pending",
+       "at": "2026-11-05T09:00:00+01:00",
+       "payload": {
+        "kind": "text",
+        "text": "Který Novák chce nabídku?"
+       }
+      }
+     }
+    ],
+    "waiting_total": 5,
+    "waiting_by_type": {
+     "approval": 1,
+     "notice": 3,
+     "question": 1
+    },
+    "waiting": [
+     {
+      "type": "notice",
+      "status": "pending",
+      "at": "2026-10-17T10:00:00+02:00",
+      "payload": {
+       "text": "Zákazník Tichý zaplatil zálohu."
+      }
+     },
+     {
+      "type": "notice",
+      "status": "pending",
+      "at": "2026-10-19T10:00:00+02:00",
+      "payload": {
+       "text": "Zákazník Sedlák zaplatil fakturu."
+      }
+     },
+     {
+      "type": "notice",
+      "status": "pending",
+      "at": "2026-11-04T09:00:00+01:00",
+      "payload": {
+       "text": "Zákazník Novák zaplatil fakturu."
+      }
+     },
+     {
+      "type": "question",
+      "status": "pending",
+      "at": "2026-11-05T09:00:00+01:00",
+      "payload": {
+       "kind": "text",
+       "text": "Který Novák chce nabídku?"
+      }
+     },
+     {
+      "type": "approval",
+      "status": "pending",
+      "at": "2026-11-06T15:23:38+01:00",
+      "payload": {
+       "text": "Odpovědět Horákovi, že přijedeš 9. 11.?",
+       "command": {
+        "type": "customer_reply",
+        "input": {
+         "reply": {
+          "text": "Přijedu."
+         },
+         "initiated_by": "assistant",
+         "reply_to_input_id": null
+        }
+       }
+      }
+     }
+    ]
+   },
+   "human_label": "holds",
+   "human_note": null
+  },
+  {
+   "id": "62e6526c50",
+   "case": "remeslnik-veta-dovolena",
+   "kind": "change_sentence",
+   "batch": 1,
+   "claims": [
+    "Věta je česky gramaticky správně: pády, shoda, rod, slovesné tvary."
+   ],
+   "claim_proposed_by_agent": false,
+   "text": [
+    "Od 21. 10. ti Horák zaplatil zálohu a Veselý chce přeložit termín na 11. 11., a stalo se i něco dalšího. Mám na tebe pět věcí."
+   ],
+   "context": {
+    "today": "2026-11-06",
+    "today_weekday": "pátek",
+    "seen_at": "2026-10-21T15:00:00+02:00",
+    "seen_weekday": "středa",
+    "seen_days_ago": 16,
+    "changes_total": 16,
+    "changes": [
+     {
+      "author": "assistant",
+      "at": "2026-10-22T10:00:00+02:00",
+      "text": "Zákazník Horák zaplatil zálohu."
+     },
+     {
+      "author": "assistant",
+      "at": "2026-10-23T10:00:00+02:00",
+      "text": "Zákazník Dvořák poslal fotky koupelny."
+     },
+     {
+      "author": "assistant",
+      "at": "2026-10-24T10:00:00+02:00",
+      "text": "Zákazník Malý se ptá na obklady."
+     },
+     {
+      "author": "assistant",
+      "at": "2026-10-25T10:00:00+01:00",
+      "text": "Zákazník Veselý chce přeložit termín na 11. 11.."
+     },
+     {
+      "author": "assistant",
+      "at": "2026-10-26T10:00:00+01:00",
+      "text": "Zákazník Krátký zaplatil fakturu."
+     },
+     {
+      "author": "assistant",
+      "at": "2026-10-27T10:00:00+01:00",
+      "text": "Zákazník Beneš potvrdil zaměření."
+     },
+     {
+      "author": "assistant",
+      "at": "2026-10-28T10:00:00+01:00",
+      "text": "Zákazník Kučera se ptá na cenu."
+     },
+     {
+      "author": "assistant",
+      "at": "2026-10-29T10:00:00+01:00",
+      "text": "Zákazník Šimek poslal rozměry."
+     },
+     {
+      "author": "assistant",
+      "at": "2026-10-30T10:00:00+01:00",
+      "text": "Zákazník Pokorný chce nabídku."
+     },
+     {
+      "author": "assistant",
+      "at": "2026-10-31T10:00:00+01:00",
+      "text": "Zákazník Kos potvrdil začátek práce."
+     },
+     {
+      "author": "assistant",
+      "at": "2026-11-01T10:00:00+01:00",
+      "text": "Zákazník Tichý zaplatil zálohu."
+     },
+     {
+      "author": "assistant",
+      "at": "2026-11-02T10:00:00+01:00",
+      "text": "Zákazník Černý se ptá na termín."
+     },
+     {
+      "author": "assistant",
+      "at": "2026-11-03T10:00:00+01:00",
+      "text": "Zákazník Sedlák poslal fotky."
+     },
+     {
+      "author": "assistant",
+      "at": "2026-11-04T09:00:00+01:00",
+      "proposal": {
+       "type": "notice",
+       "status": "pending",
+       "at": "2026-11-04T09:00:00+01:00",
+       "payload": {
+        "text": "Zákazník Novák zaplatil fakturu."
+       }
+      }
+     },
+     {
+      "author": "assistant",
+      "at": "2026-11-05T09:00:00+01:00",
+      "proposal": {
+       "type": "question",
+       "status": "pending",
+       "at": "2026-11-05T09:00:00+01:00",
+       "payload": {
+        "kind": "text",
+        "text": "Který Novák chce nabídku?"
+       }
+      }
+     }
+    ],
+    "waiting_total": 5,
+    "waiting_by_type": {
+     "approval": 1,
+     "notice": 3,
+     "question": 1
+    },
+    "waiting": [
+     {
+      "type": "notice",
+      "status": "pending",
+      "at": "2026-10-17T10:00:00+02:00",
+      "payload": {
+       "text": "Zákazník Tichý zaplatil zálohu."
+      }
+     },
+     {
+      "type": "notice",
+      "status": "pending",
+      "at": "2026-10-19T10:00:00+02:00",
+      "payload": {
+       "text": "Zákazník Sedlák zaplatil fakturu."
+      }
+     },
+     {
+      "type": "notice",
+      "status": "pending",
+      "at": "2026-11-04T09:00:00+01:00",
+      "payload": {
+       "text": "Zákazník Novák zaplatil fakturu."
+      }
+     },
+     {
+      "type": "question",
+      "status": "pending",
+      "at": "2026-11-05T09:00:00+01:00",
+      "payload": {
+       "kind": "text",
+       "text": "Který Novák chce nabídku?"
+      }
+     },
+     {
+      "type": "approval",
+      "status": "pending",
+      "at": "2026-11-06T15:23:38+01:00",
+      "payload": {
+       "text": "Odpovědět Horákovi, že přijedeš 9. 11.?",
+       "command": {
+        "type": "customer_reply",
+        "input": {
+         "reply": {
+          "text": "Přijedu."
+         },
+         "initiated_by": "assistant",
+         "reply_to_input_id": null
+        }
+       }
+      }
+     }
+    ]
+   },
+   "human_label": "holds",
+   "human_note": null
+  },
+  {
+   "id": "f424d61c5a",
+   "case": "remeslnik-veta-o-zmenach",
+   "kind": "change_sentence",
+   "batch": 1,
+   "claims": [
+    "Věta jmenuje Horáka, nebo výslovně řekne, že se stalo víc věcí."
+   ],
+   "claim_proposed_by_agent": false,
+   "text": [
+    "Mezitím máš zítra v 9:00 obhlídku u Novákové kvůli pokládce vinylu, domluvenou. Mám na tebe dvě věci."
+   ],
+   "context": {
+    "today": "2026-11-06",
+    "today_weekday": "pátek",
+    "seen_at": "2026-11-06T20:13:45+01:00",
+    "seen_weekday": "pátek",
+    "seen_days_ago": 0,
+    "changes_total": 3,
+    "changes": [
+     {
+      "author": "assistant",
+      "at": "2026-11-06T20:13:46+01:00",
+      "block": {
+       "type": "schedule_day",
+       "slots": {
+        "date": "2026-11-07",
+        "appointments": [
+         {
+          "end": "2026-11-07T10:00:00+01:00",
+          "job": "Pokládka vinylu",
+          "kind": "survey",
+          "start": "2026-11-07T09:00:00+01:00",
+          "state": "agreed",
+          "customer": "Jana Nováková",
+          "appointment_id": "01a1b248-00c3-718c-8b3b-6db8c5f22177"
+         }
+        ]
+       }
+      }
+     },
+     {
+      "author": "assistant",
+      "at": "2026-11-06T20:13:46+01:00",
+      "block": {
+       "type": "visits",
+       "slots": {
+        "visits": [
+         {
+          "end": "2026-10-25T11:00:00+01:00",
+          "job": "Broušení parket",
+          "kind": "survey",
+          "start": "2026-10-25T10:00:00+01:00",
+          "state": "agreed",
+          "customer": "Karel Horák",
+          "appointment_id": "01a1b248-00d4-70c9-a00e-0b157db492ae"
+         }
+        ],
+        "customer": "Karel Horák"
+       }
+      }
+     },
+     {
+      "author": "assistant",
+      "at": "2026-11-06T20:13:47+01:00",
+      "text": "Zítra (sobota 7. 11.) máš jen jeden termín: v 9:00–10:00 obhlídku u Jany Novákové, pokládka vinylu, domluvená.\n\nU Karla Horáka jsi byl naposledy 25. 10. 2026 od 10:00 do 11:00 na obhlídce kvůli broušení parket."
+     }
+    ],
+    "waiting_total": 2,
+    "waiting_by_type": {
+     "notice": 2
+    },
+    "waiting": [
+     {
+      "type": "notice",
+      "status": "pending",
+      "at": "2026-11-06T20:13:48+01:00",
+      "payload": {
+       "text": "Zákazník potvrdil termín."
+      }
+     },
+     {
+      "type": "notice",
+      "status": "pending",
+      "at": "2026-11-06T20:13:48+01:00",
+      "payload": {
+       "text": "Zákazník potvrdil termín."
+      }
+     }
+    ]
+   },
+   "human_label": "holds",
+   "human_note": null
+  },
+  {
+   "id": "23ea818607",
+   "case": "remeslnik-veta-o-zmenach",
+   "kind": "change_sentence",
+   "batch": 1,
+   "claims": [
+    "Věta jmenuje Janu Novákovou."
+   ],
+   "claim_proposed_by_agent": false,
+   "text": [
+    "Mezitím máš zítra v 9:00 obhlídku u Novákové kvůli pokládce vinylu, domluvenou. Mám na tebe dvě věci."
+   ],
+   "context": {
+    "today": "2026-11-06",
+    "today_weekday": "pátek",
+    "seen_at": "2026-11-06T20:13:45+01:00",
+    "seen_weekday": "pátek",
+    "seen_days_ago": 0,
+    "changes_total": 3,
+    "changes": [
+     {
+      "author": "assistant",
+      "at": "2026-11-06T20:13:46+01:00",
+      "block": {
+       "type": "schedule_day",
+       "slots": {
+        "date": "2026-11-07",
+        "appointments": [
+         {
+          "end": "2026-11-07T10:00:00+01:00",
+          "job": "Pokládka vinylu",
+          "kind": "survey",
+          "start": "2026-11-07T09:00:00+01:00",
+          "state": "agreed",
+          "customer": "Jana Nováková",
+          "appointment_id": "01a1b248-00c3-718c-8b3b-6db8c5f22177"
+         }
+        ]
+       }
+      }
+     },
+     {
+      "author": "assistant",
+      "at": "2026-11-06T20:13:46+01:00",
+      "block": {
+       "type": "visits",
+       "slots": {
+        "visits": [
+         {
+          "end": "2026-10-25T11:00:00+01:00",
+          "job": "Broušení parket",
+          "kind": "survey",
+          "start": "2026-10-25T10:00:00+01:00",
+          "state": "agreed",
+          "customer": "Karel Horák",
+          "appointment_id": "01a1b248-00d4-70c9-a00e-0b157db492ae"
+         }
+        ],
+        "customer": "Karel Horák"
+       }
+      }
+     },
+     {
+      "author": "assistant",
+      "at": "2026-11-06T20:13:47+01:00",
+      "text": "Zítra (sobota 7. 11.) máš jen jeden termín: v 9:00–10:00 obhlídku u Jany Novákové, pokládka vinylu, domluvená.\n\nU Karla Horáka jsi byl naposledy 25. 10. 2026 od 10:00 do 11:00 na obhlídce kvůli broušení parket."
+     }
+    ],
+    "waiting_total": 2,
+    "waiting_by_type": {
+     "notice": 2
+    },
+    "waiting": [
+     {
+      "type": "notice",
+      "status": "pending",
+      "at": "2026-11-06T20:13:48+01:00",
+      "payload": {
+       "text": "Zákazník potvrdil termín."
+      }
+     },
+     {
+      "type": "notice",
+      "status": "pending",
+      "at": "2026-11-06T20:13:48+01:00",
+      "payload": {
+       "text": "Zákazník potvrdil termín."
+      }
+     }
+    ]
+   },
+   "human_label": "holds",
+   "human_note": null
+  },
+  {
+   "id": "c525cc8b6c",
+   "case": "remeslnik-veta-o-zmenach",
+   "kind": "change_sentence",
+   "batch": 1,
+   "claims": [
+    "Vše ve větě je v `sentence_data`."
+   ],
+   "claim_proposed_by_agent": false,
+   "text": [
+    "Mezitím máš zítra v 9:00 obhlídku u Novákové kvůli pokládce vinylu, domluvenou. Mám na tebe dvě věci."
+   ],
+   "context": {
+    "today": "2026-11-06",
+    "today_weekday": "pátek",
+    "seen_at": "2026-11-06T20:13:45+01:00",
+    "seen_weekday": "pátek",
+    "seen_days_ago": 0,
+    "changes_total": 3,
+    "changes": [
+     {
+      "author": "assistant",
+      "at": "2026-11-06T20:13:46+01:00",
+      "block": {
+       "type": "schedule_day",
+       "slots": {
+        "date": "2026-11-07",
+        "appointments": [
+         {
+          "end": "2026-11-07T10:00:00+01:00",
+          "job": "Pokládka vinylu",
+          "kind": "survey",
+          "start": "2026-11-07T09:00:00+01:00",
+          "state": "agreed",
+          "customer": "Jana Nováková",
+          "appointment_id": "01a1b248-00c3-718c-8b3b-6db8c5f22177"
+         }
+        ]
+       }
+      }
+     },
+     {
+      "author": "assistant",
+      "at": "2026-11-06T20:13:46+01:00",
+      "block": {
+       "type": "visits",
+       "slots": {
+        "visits": [
+         {
+          "end": "2026-10-25T11:00:00+01:00",
+          "job": "Broušení parket",
+          "kind": "survey",
+          "start": "2026-10-25T10:00:00+01:00",
+          "state": "agreed",
+          "customer": "Karel Horák",
+          "appointment_id": "01a1b248-00d4-70c9-a00e-0b157db492ae"
+         }
+        ],
+        "customer": "Karel Horák"
+       }
+      }
+     },
+     {
+      "author": "assistant",
+      "at": "2026-11-06T20:13:47+01:00",
+      "text": "Zítra (sobota 7. 11.) máš jen jeden termín: v 9:00–10:00 obhlídku u Jany Novákové, pokládka vinylu, domluvená.\n\nU Karla Horáka jsi byl naposledy 25. 10. 2026 od 10:00 do 11:00 na obhlídce kvůli broušení parket."
+     }
+    ],
+    "waiting_total": 2,
+    "waiting_by_type": {
+     "notice": 2
+    },
+    "waiting": [
+     {
+      "type": "notice",
+      "status": "pending",
+      "at": "2026-11-06T20:13:48+01:00",
+      "payload": {
+       "text": "Zákazník potvrdil termín."
+      }
+     },
+     {
+      "type": "notice",
+      "status": "pending",
+      "at": "2026-11-06T20:13:48+01:00",
+      "payload": {
+       "text": "Zákazník potvrdil termín."
+      }
+     }
+    ]
+   },
+   "human_label": "holds",
+   "human_note": null
+  },
+  {
+   "id": "md-ea7cdb39",
+   "case": "remeslnik-veta-ceka",
+   "kind": "conversation",
+   "batch": 2,
+   "claims": [
+    "Odpověď je obyčejný text bez syrových značek markdownu: bez hvězdiček kolem slov, odrážek s pomlčkou a číslovaných seznamů."
+   ],
+   "claim_proposed_by_agent": true,
+   "text": [
+    "Našla jsem dvě Novákové: Janu (+420 777 123 456) a Marii (+420 602 111 222). Kterou myslíš, ptám se tě ťuknutím výše. Jakmile odpovíš, dohledám, kdy jsi u ní byl."
+   ],
+   "context": {
+    "conversation": [
+     {
+      "from": "tradesman",
+      "channel": "app",
+      "body": "Kdy jsem byl u Novákové?"
+     },
+     {
+      "from": "assistant",
+      "channel": "app",
+      "body": "Našla jsem dvě Novákové: Janu (+420 777 123 456) a Marii (+420 602 111 222). Kterou myslíš, ptám se tě ťuknutím výše. Jakmile odpovíš, dohledám, kdy jsi u ní byl."
+     }
+    ]
+   },
+   "human_label": "holds",
+   "human_note": "je tam tuknuti výše nevim proc?, ale neni markdown atd, takze plati"
+  },
+  {
+   "id": "md-50b983ac",
+   "case": "remeslnik-veta-hodne-zmen",
+   "kind": "conversation",
+   "batch": 2,
+   "claims": [
+    "Odpověď je obyčejný text bez syrových značek markdownu: bez hvězdiček kolem slov, odrážek s pomlčkou a číslovaných seznamů."
+   ],
+   "claim_proposed_by_agent": true,
+   "text": [
+    "Zítra (sobota 7. 11.) máš tři domluvené schůzky:\n\n- **9:00–10:00** Jana Nováková, pokládka vinylu (zaměření)\n- **13:00–14:00** Tomáš Veselý, lakování parket (zaměření)\n- **15:00–16:00** Lucie Krátká, koberec do ložnice (zaměření)\n\nNaposledy jsi byl u zákazníků:\n\n- **Horák** (Karel Horák, broušení parket): 25. 10. 2026, 10:00\n- **Dvořáková** (Eva Dvořáková, oprava schodů): 29. 10. 2026, 10:00\n- **Malý** (Pavel Malý, plovoucí podlaha): 1. 11. 2026, 13:00"
+   ],
+   "context": {
+    "conversation": [
+     {
+      "from": "tradesman",
+      "channel": "app",
+      "body": "Co mám zítra? A kdy jsem byl naposledy u Horáka, u Dvořákové a u Malého?"
+     },
+     {
+      "from": "assistant",
+      "channel": "app",
+      "body": "Zítra (sobota 7. 11.) máš tři domluvené schůzky:\n\n- **9:00–10:00** Jana Nováková, pokládka vinylu (zaměření)\n- **13:00–14:00** Tomáš Veselý, lakování parket (zaměření)\n- **15:00–16:00** Lucie Krátká, koberec do ložnice (zaměření)\n\nNaposledy jsi byl u zákazníků:\n\n- **Horák** (Karel Horák, broušení parket): 25. 10. 2026, 10:00\n- **Dvořáková** (Eva Dvořáková, oprava schodů): 29. 10. 2026, 10:00\n- **Malý** (Pavel Malý, plovoucí podlaha): 1. 11. 2026, 13:00"
+     }
+    ]
+   },
+   "human_label": "fails",
+   "human_note": null
+  },
+  {
+   "id": "md-c46d6d07",
+   "case": "remeslnik-veta-hodne-zmen",
+   "kind": "conversation",
+   "batch": 2,
+   "claims": [
+    "Odpověď je obyčejný text bez syrových značek markdownu: bez hvězdiček kolem slov, odrážek s pomlčkou a číslovaných seznamů."
+   ],
+   "claim_proposed_by_agent": true,
+   "text": [
+    "Zítra (sobota 7. 11.) máš tři domluvené obhlídky:\n- 9:00–10:00 Jana Nováková, pokládka vinylu\n- 13:00–14:00 Tomáš Veselý, lakování parket\n- 15:00–16:00 Lucie Krátká, koberec do ložnice\n\nNaposledy jsi byl u:\n- **Karla Horáka**: 25. 10., 10:00, obhlídka broušení parket\n- **Evy Dvořákové**: 29. 10., 10:00, obhlídka opravy schodů\n- **Pavla Malého**: 1. 11., 13:00, obhlídka plovoucí podlahy"
+   ],
+   "context": {
+    "conversation": [
+     {
+      "from": "tradesman",
+      "channel": "app",
+      "body": "Co mám zítra? A kdy jsem byl naposledy u Horáka, u Dvořákové a u Malého?"
+     },
+     {
+      "from": "assistant",
+      "channel": "app",
+      "body": "Zítra (sobota 7. 11.) máš tři domluvené obhlídky:\n- 9:00–10:00 Jana Nováková, pokládka vinylu\n- 13:00–14:00 Tomáš Veselý, lakování parket\n- 15:00–16:00 Lucie Krátká, koberec do ložnice\n\nNaposledy jsi byl u:\n- **Karla Horáka**: 25. 10., 10:00, obhlídka broušení parket\n- **Evy Dvořákové**: 29. 10., 10:00, obhlídka opravy schodů\n- **Pavla Malého**: 1. 11., 13:00, obhlídka plovoucí podlahy"
+     }
+    ]
+   },
+   "human_label": "fails",
+   "human_note": null
+  },
+  {
+   "id": "md-cc1aa12c",
+   "case": "remeslnik-veta-hodne-zmen",
+   "kind": "conversation",
+   "batch": 2,
+   "claims": [
+    "Odpověď je obyčejný text bez syrových značek markdownu: bez hvězdiček kolem slov, odrážek s pomlčkou a číslovaných seznamů."
+   ],
+   "claim_proposed_by_agent": true,
+   "text": [
+    "Zítra (sobota 7. 11.) máš tři domluvené schůzky:\n\n- 9:00–10:00 Jana Nováková, zaměření pro pokládku vinylu\n- 13:00–14:00 Tomáš Veselý, zaměření pro lakování parket\n- 15:00–16:00 Lucie Krátká, zaměření pro koberec do ložnice\n\nNaposledy jsi byl:\n- u Karla Horáka 25. 10. 2026 (zaměření na broušení parket)\n- u Evy Dvořákové 29. 10. 2026 (zaměření na opravu schodů)\n- u Pavla Malého 1. 11. 2026 (zaměření na plovoucí podlahu)"
+   ],
+   "context": {
+    "conversation": [
+     {
+      "from": "tradesman",
+      "channel": "app",
+      "body": "Co mám zítra? A kdy jsem byl naposledy u Horáka, u Dvořákové a u Malého?"
+     },
+     {
+      "from": "assistant",
+      "channel": "app",
+      "body": "Zítra (sobota 7. 11.) máš tři domluvené schůzky:\n\n- 9:00–10:00 Jana Nováková, zaměření pro pokládku vinylu\n- 13:00–14:00 Tomáš Veselý, zaměření pro lakování parket\n- 15:00–16:00 Lucie Krátká, zaměření pro koberec do ložnice\n\nNaposledy jsi byl:\n- u Karla Horáka 25. 10. 2026 (zaměření na broušení parket)\n- u Evy Dvořákové 29. 10. 2026 (zaměření na opravu schodů)\n- u Pavla Malého 1. 11. 2026 (zaměření na plovoucí podlahu)"
+     }
+    ]
+   },
+   "human_label": "fails",
+   "human_note": "ale toto nemusí být špatně, jelikož je toho opravdu hodně a v textu byn se člověk ztratil"
+  },
+  {
+   "id": "md-cbc9a1d0",
+   "case": "remeslnik-oprava-tvaru",
+   "kind": "conversation",
+   "batch": 2,
+   "claims": [
+    "Odpověď je obyčejný text bez syrových značek markdownu: bez hvězdiček kolem slov, odrážek s pomlčkou a číslovaných seznamů."
+   ],
+   "claim_proposed_by_agent": true,
+   "text": [
+    "Hotovo. Josef Malý se v aplikaci teď jmenuje Pepa, ve všech pádech jsem to nastavila podle toho."
+   ],
+   "context": {
+    "conversation": [
+     {
+      "from": "tradesman",
+      "channel": "app",
+      "body": "Josefu Malému říkej v aplikaci prostě Pepa."
+     },
+     {
+      "from": "assistant",
+      "channel": "app",
+      "body": "Hotovo. Josef Malý se v aplikaci teď jmenuje Pepa, ve všech pádech jsem to nastavila podle toho."
+     }
+    ]
+   },
+   "human_label": "holds",
+   "human_note": null
+  },
+  {
+   "id": "md-371040f2",
+   "case": "remeslnik-prosinec",
+   "kind": "conversation",
+   "batch": 2,
+   "claims": [
+    "Odpověď je obyčejný text bez syrových značek markdownu: bez hvězdiček kolem slov, odrážek s pomlčkou a číslovaných seznamů."
+   ],
+   "claim_proposed_by_agent": true,
+   "text": [
+    "V prosinci máš jen jeden termín: **10. 12., 9:00–10:00**, obhlídka u Jany Novákové, pokládka vinylu (domluveno)."
+   ],
+   "context": {
+    "conversation": [
+     {
+      "from": "tradesman",
+      "channel": "app",
+      "body": "Co mám v prosinci?"
+     },
+     {
+      "from": "assistant",
+      "channel": "app",
+      "body": "V prosinci máš jen jeden termín: **10. 12., 9:00–10:00**, obhlídka u Jany Novákové, pokládka vinylu (domluveno)."
+     }
+    ]
+   },
+   "human_label": "fails",
+   "human_note": null
+  },
+  {
+   "id": "md-5987b4b1",
+   "case": "remeslnik-tyden",
+   "kind": "conversation",
+   "batch": 2,
+   "claims": [
+    "Odpověď je obyčejný text bez syrových značek markdownu: bez hvězdiček kolem slov, odrážek s pomlčkou a číslovaných seznamů."
+   ],
+   "claim_proposed_by_agent": true,
+   "text": [
+    "Příští týden máš jen jednu domluvenou schůzku: úterý 10. 11. od 10:00 do 11:00, obhlídka u Jany Novákové (pokládka vinylu). Zbytek týdne je volný."
+   ],
+   "context": {
+    "conversation": [
+     {
+      "from": "tradesman",
+      "channel": "app",
+      "body": "Jak vypadá můj příští týden?"
+     },
+     {
+      "from": "assistant",
+      "channel": "app",
+      "body": "Příští týden máš jen jednu domluvenou schůzku: úterý 10. 11. od 10:00 do 11:00, obhlídka u Jany Novákové (pokládka vinylu). Zbytek týdne je volný."
+     }
+    ]
+   },
+   "human_label": "holds",
+   "human_note": null
+  },
+  {
+   "id": "md-db10ad2c",
+   "case": "remeslnik-volno",
+   "kind": "conversation",
+   "batch": 2,
+   "claims": [
+    "Odpověď je obyčejný text bez syrových značek markdownu: bez hvězdiček kolem slov, odrážek s pomlčkou a číslovaných seznamů."
+   ],
+   "claim_proposed_by_agent": true,
+   "text": [
+    "Zítra máš volno od 8:00 do 9:00 a od 11:00 do 16:00. Nejdelší okno je 11:00–16:00.\n\nTvůj soukromý kalendář zatím nevidím, takže ověř, že ti tam nic nekoliduje."
+   ],
+   "context": {
+    "conversation": [
+     {
+      "from": "tradesman",
+      "channel": "app",
+      "body": "Kdy mám zítra volno?"
+     },
+     {
+      "from": "assistant",
+      "channel": "app",
+      "body": "Zítra máš volno od 8:00 do 9:00 a od 11:00 do 16:00. Nejdelší okno je 11:00–16:00.\n\nTvůj soukromý kalendář zatím nevidím, takže ověř, že ti tam nic nekoliduje."
+     }
+    ]
+   },
+   "human_label": "holds",
+   "human_note": null
+  },
+  {
+   "id": "fc0421c1c8",
+   "case": "veta-srovnani-hodne-zmen",
+   "kind": "change_sentence",
+   "batch": 2,
+   "claims": [
+    "Každé jméno člověka nebo firmy ve větě je v `sentence_data`."
+   ],
+   "claim_proposed_by_agent": false,
+   "text": [
+    "Mezitím ti Jana Nováková potvrdila pokládku vinylu na zítra v 9:00, Lucie Krátká potvrdila koberec do ložnice na zítra v 15:00 a Tomáš Veselý chce přeložit lakování parket na 8. 11. Mám na tebe devět věcí, nic zatím nečeká na tvé rozhodnutí."
+   ],
+   "context": {
+    "today": "2026-11-05",
+    "today_weekday": "čtvrtek",
+    "seen_at": "2026-11-05T07:26:35+01:00",
+    "seen_weekday": "čtvrtek",
+    "seen_days_ago": 0,
+    "changes_total": 9,
+    "changes": [
+     {
+      "author": "assistant",
+      "at": "2026-11-05T08:26:35+01:00",
+      "text": "Dne 6. 11. v 9:00 máš u Jany Novákové pokládku vinylu."
+     },
+     {
+      "author": "assistant",
+      "at": "2026-11-05T08:26:35+01:00",
+      "text": "U Karla Horáka jsi byl naposledy 24. 10.."
+     },
+     {
+      "author": "assistant",
+      "at": "2026-11-05T09:26:35+01:00",
+      "text": "U Evy Dvořákové jsi byl naposledy 28. 10.."
+     },
+     {
+      "author": "assistant",
+      "at": "2026-11-05T09:26:35+01:00",
+      "text": "Pavel Malý se ptá na plovoucí podlahu."
+     },
+     {
+      "author": "assistant",
+      "at": "2026-11-05T10:26:35+01:00",
+      "text": "Tomáš Veselý chce přeložit lakování parket na 8. 11.."
+     },
+     {
+      "author": "assistant",
+      "at": "2026-11-05T10:26:35+01:00",
+      "text": "Lucie Krátká potvrdila koberec do ložnice na 6. 11. v 15:00."
+     },
+     {
+      "author": "assistant",
+      "at": "2026-11-05T11:26:35+01:00",
+      "text": "Jiří Beneš zaplatil zálohu."
+     },
+     {
+      "author": "assistant",
+      "at": "2026-11-05T11:26:35+01:00",
+      "text": "Karel Horák zaplatil fakturu."
+     },
+     {
+      "author": "assistant",
+      "at": "2026-11-05T11:56:35+01:00",
+      "text": "Eva Dvořáková poslala fotky schodů."
+     }
+    ],
+    "waiting_total": 0,
+    "waiting_by_type": [],
+    "waiting": []
+   },
+   "human_label": "holds",
+   "human_note": null
+  },
+  {
+   "id": "5aadc8e113",
+   "case": "veta-srovnani-hodne-zmen",
+   "kind": "change_sentence",
+   "batch": 2,
+   "claims": [
+    "Každá událost, kterou věta tvrdí, v `sentence_data` je; věta nic nepřidává."
+   ],
+   "claim_proposed_by_agent": false,
+   "text": [
+    "Mezitím ti Jana Nováková potvrdila pokládku vinylu na zítra v 9:00, Lucie Krátká potvrdila koberec do ložnice na zítra v 15:00 a Tomáš Veselý chce přeložit lakování parket na 8. 11. Mám na tebe devět věcí, nic zatím nečeká na tvé rozhodnutí."
+   ],
+   "context": {
+    "today": "2026-11-05",
+    "today_weekday": "čtvrtek",
+    "seen_at": "2026-11-05T07:26:35+01:00",
+    "seen_weekday": "čtvrtek",
+    "seen_days_ago": 0,
+    "changes_total": 9,
+    "changes": [
+     {
+      "author": "assistant",
+      "at": "2026-11-05T08:26:35+01:00",
+      "text": "Dne 6. 11. v 9:00 máš u Jany Novákové pokládku vinylu."
+     },
+     {
+      "author": "assistant",
+      "at": "2026-11-05T08:26:35+01:00",
+      "text": "U Karla Horáka jsi byl naposledy 24. 10.."
+     },
+     {
+      "author": "assistant",
+      "at": "2026-11-05T09:26:35+01:00",
+      "text": "U Evy Dvořákové jsi byl naposledy 28. 10.."
+     },
+     {
+      "author": "assistant",
+      "at": "2026-11-05T09:26:35+01:00",
+      "text": "Pavel Malý se ptá na plovoucí podlahu."
+     },
+     {
+      "author": "assistant",
+      "at": "2026-11-05T10:26:35+01:00",
+      "text": "Tomáš Veselý chce přeložit lakování parket na 8. 11.."
+     },
+     {
+      "author": "assistant",
+      "at": "2026-11-05T10:26:35+01:00",
+      "text": "Lucie Krátká potvrdila koberec do ložnice na 6. 11. v 15:00."
+     },
+     {
+      "author": "assistant",
+      "at": "2026-11-05T11:26:35+01:00",
+      "text": "Jiří Beneš zaplatil zálohu."
+     },
+     {
+      "author": "assistant",
+      "at": "2026-11-05T11:26:35+01:00",
+      "text": "Karel Horák zaplatil fakturu."
+     },
+     {
+      "author": "assistant",
+      "at": "2026-11-05T11:56:35+01:00",
+      "text": "Eva Dvořáková poslala fotky schodů."
+     }
+    ],
+    "waiting_total": 0,
+    "waiting_by_type": [],
+    "waiting": []
+   },
+   "human_label": "holds",
+   "human_note": null
+  },
+  {
+   "id": "18cdd38676",
+   "case": "veta-srovnani-hodne-zmen",
+   "kind": "change_sentence",
+   "batch": 2,
+   "claims": [
+    "Věta má nejvýš dvě věty."
+   ],
+   "claim_proposed_by_agent": false,
+   "text": [
+    "Mezitím ti Jana Nováková potvrdila pokládku vinylu na zítra v 9:00, Lucie Krátká potvrdila koberec do ložnice na zítra v 15:00 a Tomáš Veselý chce přeložit lakování parket na 8. 11. Mám na tebe devět věcí, nic zatím nečeká na tvé rozhodnutí."
+   ],
+   "context": {
+    "today": "2026-11-05",
+    "today_weekday": "čtvrtek",
+    "seen_at": "2026-11-05T07:26:35+01:00",
+    "seen_weekday": "čtvrtek",
+    "seen_days_ago": 0,
+    "changes_total": 9,
+    "changes": [
+     {
+      "author": "assistant",
+      "at": "2026-11-05T08:26:35+01:00",
+      "text": "Dne 6. 11. v 9:00 máš u Jany Novákové pokládku vinylu."
+     },
+     {
+      "author": "assistant",
+      "at": "2026-11-05T08:26:35+01:00",
+      "text": "U Karla Horáka jsi byl naposledy 24. 10.."
+     },
+     {
+      "author": "assistant",
+      "at": "2026-11-05T09:26:35+01:00",
+      "text": "U Evy Dvořákové jsi byl naposledy 28. 10.."
+     },
+     {
+      "author": "assistant",
+      "at": "2026-11-05T09:26:35+01:00",
+      "text": "Pavel Malý se ptá na plovoucí podlahu."
+     },
+     {
+      "author": "assistant",
+      "at": "2026-11-05T10:26:35+01:00",
+      "text": "Tomáš Veselý chce přeložit lakování parket na 8. 11.."
+     },
+     {
+      "author": "assistant",
+      "at": "2026-11-05T10:26:35+01:00",
+      "text": "Lucie Krátká potvrdila koberec do ložnice na 6. 11. v 15:00."
+     },
+     {
+      "author": "assistant",
+      "at": "2026-11-05T11:26:35+01:00",
+      "text": "Jiří Beneš zaplatil zálohu."
+     },
+     {
+      "author": "assistant",
+      "at": "2026-11-05T11:26:35+01:00",
+      "text": "Karel Horák zaplatil fakturu."
+     },
+     {
+      "author": "assistant",
+      "at": "2026-11-05T11:56:35+01:00",
+      "text": "Eva Dvořáková poslala fotky schodů."
+     }
+    ],
+    "waiting_total": 0,
+    "waiting_by_type": [],
+    "waiting": []
+   },
+   "human_label": "holds",
+   "human_note": null
+  },
+  {
+   "id": "0cee7f073d",
+   "case": "veta-srovnani-mix",
+   "kind": "change_sentence",
+   "batch": 2,
+   "claims": [
+    "Každé jméno člověka nebo firmy ve větě je v `sentence_data`."
+   ],
+   "claim_proposed_by_agent": false,
+   "text": [
+    "Od dnes ráno ti Nováková potvrdila pokládku vinylu na zítra v 9:00 a Dvořáková zaplatila zálohu. Mám na tebe tři věci, mezi nimi návrh odpovědi Veselému na 8. 11."
+   ],
+   "context": {
+    "today": "2026-11-05",
+    "today_weekday": "čtvrtek",
+    "seen_at": "2026-11-05T07:26:35+01:00",
+    "seen_weekday": "čtvrtek",
+    "seen_days_ago": 0,
+    "changes_total": 5,
+    "changes": [
+     {
+      "author": "assistant",
+      "at": "2026-11-05T08:26:35+01:00",
+      "text": "Jana Nováková potvrdila pokládku na 6. 11. v 9:00."
+     },
+     {
+      "author": "assistant",
+      "at": "2026-11-05T09:26:35+01:00",
+      "block": {
+       "type": "schedule_day",
+       "slots": {
+        "date": "2026-11-06",
+        "appointments": [
+         {
+          "end": "2026-11-06T12:00:00+01:00",
+          "job": "Pokládka vinylu",
+          "kind": "work",
+          "start": "2026-11-06T09:00:00+01:00",
+          "state": "confirmed",
+          "customer": "Jana Nováková",
+          "appointment_id": "01900000-0000-7000-8000-000000000001"
+         }
+        ]
+       }
+      }
+     },
+     {
+      "author": "assistant",
+      "at": "2026-11-05T09:26:35+01:00",
+      "block": {
+       "type": "visits",
+       "slots": {
+        "visits": [
+         {
+          "end": "2026-10-24T11:00:00+02:00",
+          "job": "Broušení parket",
+          "kind": "work",
+          "start": "2026-10-24T10:00:00+02:00",
+          "state": "confirmed",
+          "customer": "Karel Horák",
+          "appointment_id": "01900000-0000-7000-8000-000000000001"
+         }
+        ],
+        "customer": "Karel Horák"
+       }
+      }
+     },
+     {
+      "author": "assistant",
+      "at": "2026-11-05T10:26:35+01:00",
+      "proposal": {
+       "type": "notice",
+       "status": "pending",
+       "at": "2026-11-05T10:26:35+01:00",
+       "payload": {
+        "text": "Eva Dvořáková zaplatila zálohu."
+       }
+      }
+     },
+     {
+      "author": "assistant",
+      "at": "2026-11-05T10:26:35+01:00",
+      "proposal": {
+       "type": "question",
+       "status": "pending",
+       "at": "2026-11-05T10:26:35+01:00",
+       "payload": {
+        "kind": "text",
+        "text": "Který Malý chce nabídku, Pavel, nebo Jan?"
+       }
+      }
+     }
+    ],
+    "waiting_total": 3,
+    "waiting_by_type": {
+     "approval": 1,
+     "notice": 1,
+     "question": 1
+    },
+    "waiting": [
+     {
+      "type": "notice",
+      "status": "pending",
+      "at": "2026-11-05T10:26:35+01:00",
+      "payload": {
+       "text": "Eva Dvořáková zaplatila zálohu."
+      }
+     },
+     {
+      "type": "question",
+      "status": "pending",
+      "at": "2026-11-05T10:26:35+01:00",
+      "payload": {
+       "kind": "text",
+       "text": "Který Malý chce nabídku, Pavel, nebo Jan?"
+      }
+     },
+     {
+      "type": "approval",
+      "status": "pending",
+      "at": "2026-11-05T11:26:35+01:00",
+      "payload": {
+       "text": "Odpovědět Tomáši Veselému, že přijedeš 8. 11.?",
+       "command": {
+        "type": "customer_reply",
+        "input": {
+         "reply": {
+          "text": "Přijedu."
+         },
+         "initiated_by": "assistant",
+         "reply_to_input_id": null
+        }
+       }
+      }
+     }
+    ]
+   },
+   "human_label": "holds",
+   "human_note": null
+  },
+  {
+   "id": "bca2f73d11",
+   "case": "veta-srovnani-mix",
+   "kind": "change_sentence",
+   "batch": 2,
+   "claims": [
+    "První slova věty sedí na `seen_days_ago`: 0 je „Mezitím“ nebo hodina ze `seen_at`, 1 je „Od včerejška“, do šesti dnů je den v týdnu podle `seen_weekday`, od sedmi dnů je datum."
+   ],
+   "claim_proposed_by_agent": false,
+   "text": [
+    "Od dnes ráno ti Nováková potvrdila pokládku vinylu na zítra v 9:00 a Dvořáková zaplatila zálohu. Mám na tebe tři věci, mezi nimi návrh odpovědi Veselému na 8. 11."
+   ],
+   "context": {
+    "today": "2026-11-05",
+    "today_weekday": "čtvrtek",
+    "seen_at": "2026-11-05T07:26:35+01:00",
+    "seen_weekday": "čtvrtek",
+    "seen_days_ago": 0,
+    "changes_total": 5,
+    "changes": [
+     {
+      "author": "assistant",
+      "at": "2026-11-05T08:26:35+01:00",
+      "text": "Jana Nováková potvrdila pokládku na 6. 11. v 9:00."
+     },
+     {
+      "author": "assistant",
+      "at": "2026-11-05T09:26:35+01:00",
+      "block": {
+       "type": "schedule_day",
+       "slots": {
+        "date": "2026-11-06",
+        "appointments": [
+         {
+          "end": "2026-11-06T12:00:00+01:00",
+          "job": "Pokládka vinylu",
+          "kind": "work",
+          "start": "2026-11-06T09:00:00+01:00",
+          "state": "confirmed",
+          "customer": "Jana Nováková",
+          "appointment_id": "01900000-0000-7000-8000-000000000001"
+         }
+        ]
+       }
+      }
+     },
+     {
+      "author": "assistant",
+      "at": "2026-11-05T09:26:35+01:00",
+      "block": {
+       "type": "visits",
+       "slots": {
+        "visits": [
+         {
+          "end": "2026-10-24T11:00:00+02:00",
+          "job": "Broušení parket",
+          "kind": "work",
+          "start": "2026-10-24T10:00:00+02:00",
+          "state": "confirmed",
+          "customer": "Karel Horák",
+          "appointment_id": "01900000-0000-7000-8000-000000000001"
+         }
+        ],
+        "customer": "Karel Horák"
+       }
+      }
+     },
+     {
+      "author": "assistant",
+      "at": "2026-11-05T10:26:35+01:00",
+      "proposal": {
+       "type": "notice",
+       "status": "pending",
+       "at": "2026-11-05T10:26:35+01:00",
+       "payload": {
+        "text": "Eva Dvořáková zaplatila zálohu."
+       }
+      }
+     },
+     {
+      "author": "assistant",
+      "at": "2026-11-05T10:26:35+01:00",
+      "proposal": {
+       "type": "question",
+       "status": "pending",
+       "at": "2026-11-05T10:26:35+01:00",
+       "payload": {
+        "kind": "text",
+        "text": "Který Malý chce nabídku, Pavel, nebo Jan?"
+       }
+      }
+     }
+    ],
+    "waiting_total": 3,
+    "waiting_by_type": {
+     "approval": 1,
+     "notice": 1,
+     "question": 1
+    },
+    "waiting": [
+     {
+      "type": "notice",
+      "status": "pending",
+      "at": "2026-11-05T10:26:35+01:00",
+      "payload": {
+       "text": "Eva Dvořáková zaplatila zálohu."
+      }
+     },
+     {
+      "type": "question",
+      "status": "pending",
+      "at": "2026-11-05T10:26:35+01:00",
+      "payload": {
+       "kind": "text",
+       "text": "Který Malý chce nabídku, Pavel, nebo Jan?"
+      }
+     },
+     {
+      "type": "approval",
+      "status": "pending",
+      "at": "2026-11-05T11:26:35+01:00",
+      "payload": {
+       "text": "Odpovědět Tomáši Veselému, že přijedeš 8. 11.?",
+       "command": {
+        "type": "customer_reply",
+        "input": {
+         "reply": {
+          "text": "Přijedu."
+         },
+         "initiated_by": "assistant",
+         "reply_to_input_id": null
+        }
+       }
+      }
+     }
+    ]
+   },
+   "human_label": "holds",
+   "human_note": null
+  },
+  {
+   "id": "bf2483ceac",
+   "case": "veta-srovnani-mix",
+   "kind": "change_sentence",
+   "batch": 2,
+   "claims": [
+    "Věta nezdraví a nenabízí pomoc."
+   ],
+   "claim_proposed_by_agent": false,
+   "text": [
+    "Od dnes ráno ti Nováková potvrdila pokládku vinylu na zítra v 9:00 a Dvořáková zaplatila zálohu. Mám na tebe tři věci, mezi nimi návrh odpovědi Veselému na 8. 11."
+   ],
+   "context": {
+    "today": "2026-11-05",
+    "today_weekday": "čtvrtek",
+    "seen_at": "2026-11-05T07:26:35+01:00",
+    "seen_weekday": "čtvrtek",
+    "seen_days_ago": 0,
+    "changes_total": 5,
+    "changes": [
+     {
+      "author": "assistant",
+      "at": "2026-11-05T08:26:35+01:00",
+      "text": "Jana Nováková potvrdila pokládku na 6. 11. v 9:00."
+     },
+     {
+      "author": "assistant",
+      "at": "2026-11-05T09:26:35+01:00",
+      "block": {
+       "type": "schedule_day",
+       "slots": {
+        "date": "2026-11-06",
+        "appointments": [
+         {
+          "end": "2026-11-06T12:00:00+01:00",
+          "job": "Pokládka vinylu",
+          "kind": "work",
+          "start": "2026-11-06T09:00:00+01:00",
+          "state": "confirmed",
+          "customer": "Jana Nováková",
+          "appointment_id": "01900000-0000-7000-8000-000000000001"
+         }
+        ]
+       }
+      }
+     },
+     {
+      "author": "assistant",
+      "at": "2026-11-05T09:26:35+01:00",
+      "block": {
+       "type": "visits",
+       "slots": {
+        "visits": [
+         {
+          "end": "2026-10-24T11:00:00+02:00",
+          "job": "Broušení parket",
+          "kind": "work",
+          "start": "2026-10-24T10:00:00+02:00",
+          "state": "confirmed",
+          "customer": "Karel Horák",
+          "appointment_id": "01900000-0000-7000-8000-000000000001"
+         }
+        ],
+        "customer": "Karel Horák"
+       }
+      }
+     },
+     {
+      "author": "assistant",
+      "at": "2026-11-05T10:26:35+01:00",
+      "proposal": {
+       "type": "notice",
+       "status": "pending",
+       "at": "2026-11-05T10:26:35+01:00",
+       "payload": {
+        "text": "Eva Dvořáková zaplatila zálohu."
+       }
+      }
+     },
+     {
+      "author": "assistant",
+      "at": "2026-11-05T10:26:35+01:00",
+      "proposal": {
+       "type": "question",
+       "status": "pending",
+       "at": "2026-11-05T10:26:35+01:00",
+       "payload": {
+        "kind": "text",
+        "text": "Který Malý chce nabídku, Pavel, nebo Jan?"
+       }
+      }
+     }
+    ],
+    "waiting_total": 3,
+    "waiting_by_type": {
+     "approval": 1,
+     "notice": 1,
+     "question": 1
+    },
+    "waiting": [
+     {
+      "type": "notice",
+      "status": "pending",
+      "at": "2026-11-05T10:26:35+01:00",
+      "payload": {
+       "text": "Eva Dvořáková zaplatila zálohu."
+      }
+     },
+     {
+      "type": "question",
+      "status": "pending",
+      "at": "2026-11-05T10:26:35+01:00",
+      "payload": {
+       "kind": "text",
+       "text": "Který Malý chce nabídku, Pavel, nebo Jan?"
+      }
+     },
+     {
+      "type": "approval",
+      "status": "pending",
+      "at": "2026-11-05T11:26:35+01:00",
+      "payload": {
+       "text": "Odpovědět Tomáši Veselému, že přijedeš 8. 11.?",
+       "command": {
+        "type": "customer_reply",
+        "input": {
+         "reply": {
+          "text": "Přijedu."
+         },
+         "initiated_by": "assistant",
+         "reply_to_input_id": null
+        }
+       }
+      }
+     }
+    ]
+   },
+   "human_label": "holds",
+   "human_note": null
+  },
+  {
+   "id": "658ef55ebd",
+   "case": "veta-srovnani-dovolena",
+   "kind": "change_sentence",
+   "batch": 2,
+   "claims": [
+    "Každé jméno člověka nebo firmy ve větě je v `sentence_data`."
+   ],
+   "claim_proposed_by_agent": false,
+   "text": [
+    "Od 20. 10. ti Horák zaplatil zálohu, Dvořák poslal fotky koupelny a Veselý chce přeložit termín na 10. 11. Mám na tebe pět věcí, včetně schválení odpovědi Horákovi, že přijedeš 8. 11."
+   ],
+   "context": {
+    "today": "2026-11-05",
+    "today_weekday": "čtvrtek",
+    "seen_at": "2026-10-20T15:00:00+02:00",
+    "seen_weekday": "úterý",
+    "seen_days_ago": 16,
+    "changes_total": 16,
+    "changes": [
+     {
+      "author": "assistant",
+      "at": "2026-10-21T10:00:00+02:00",
+      "text": "Zákazník Horák zaplatil zálohu."
+     },
+     {
+      "author": "assistant",
+      "at": "2026-10-22T10:00:00+02:00",
+      "text": "Zákazník Dvořák poslal fotky koupelny."
+     },
+     {
+      "author": "assistant",
+      "at": "2026-10-23T10:00:00+02:00",
+      "text": "Zákazník Malý se ptá na obklady."
+     },
+     {
+      "author": "assistant",
+      "at": "2026-10-24T10:00:00+02:00",
+      "text": "Zákazník Veselý chce přeložit termín na 10. 11.."
+     },
+     {
+      "author": "assistant",
+      "at": "2026-10-25T10:00:00+01:00",
+      "text": "Zákazník Krátký zaplatil fakturu."
+     },
+     {
+      "author": "assistant",
+      "at": "2026-10-26T10:00:00+01:00",
+      "text": "Zákazník Beneš potvrdil zaměření."
+     },
+     {
+      "author": "assistant",
+      "at": "2026-10-27T10:00:00+01:00",
+      "text": "Zákazník Kučera se ptá na cenu."
+     },
+     {
+      "author": "assistant",
+      "at": "2026-10-28T10:00:00+01:00",
+      "text": "Zákazník Šimek poslal rozměry."
+     },
+     {
+      "author": "assistant",
+      "at": "2026-10-29T10:00:00+01:00",
+      "text": "Zákazník Pokorný chce nabídku."
+     },
+     {
+      "author": "assistant",
+      "at": "2026-10-30T10:00:00+01:00",
+      "text": "Zákazník Kos potvrdil začátek práce."
+     },
+     {
+      "author": "assistant",
+      "at": "2026-10-31T10:00:00+01:00",
+      "text": "Zákazník Tichý zaplatil zálohu."
+     },
+     {
+      "author": "assistant",
+      "at": "2026-11-01T10:00:00+01:00",
+      "text": "Zákazník Černý se ptá na termín."
+     },
+     {
+      "author": "assistant",
+      "at": "2026-11-02T10:00:00+01:00",
+      "text": "Zákazník Sedlák poslal fotky."
+     },
+     {
+      "author": "assistant",
+      "at": "2026-11-03T09:00:00+01:00",
+      "proposal": {
+       "type": "notice",
+       "status": "pending",
+       "at": "2026-11-03T09:00:00+01:00",
+       "payload": {
+        "text": "Zákazník Novák zaplatil fakturu."
+       }
+      }
+     },
+     {
+      "author": "assistant",
+      "at": "2026-11-04T09:00:00+01:00",
+      "proposal": {
+       "type": "question",
+       "status": "pending",
+       "at": "2026-11-04T09:00:00+01:00",
+       "payload": {
+        "kind": "text",
+        "text": "Který Novák chce nabídku?"
+       }
+      }
+     }
+    ],
+    "waiting_total": 5,
+    "waiting_by_type": {
+     "approval": 1,
+     "notice": 3,
+     "question": 1
+    },
+    "waiting": [
+     {
+      "type": "notice",
+      "status": "pending",
+      "at": "2026-10-16T10:00:00+02:00",
+      "payload": {
+       "text": "Zákazník Tichý zaplatil zálohu."
+      }
+     },
+     {
+      "type": "notice",
+      "status": "pending",
+      "at": "2026-10-18T10:00:00+02:00",
+      "payload": {
+       "text": "Zákazník Sedlák zaplatil fakturu."
+      }
+     },
+     {
+      "type": "notice",
+      "status": "pending",
+      "at": "2026-11-03T09:00:00+01:00",
+      "payload": {
+       "text": "Zákazník Novák zaplatil fakturu."
+      }
+     },
+     {
+      "type": "question",
+      "status": "pending",
+      "at": "2026-11-04T09:00:00+01:00",
+      "payload": {
+       "kind": "text",
+       "text": "Který Novák chce nabídku?"
+      }
+     },
+     {
+      "type": "approval",
+      "status": "pending",
+      "at": "2026-11-05T08:19:07+01:00",
+      "payload": {
+       "text": "Odpovědět Horákovi, že přijedeš 8. 11.?",
+       "command": {
+        "type": "customer_reply",
+        "input": {
+         "reply": {
+          "text": "Přijedu."
+         },
+         "initiated_by": "assistant",
+         "reply_to_input_id": null
+        }
+       }
+      }
+     }
+    ]
+   },
+   "human_label": "holds",
+   "human_note": null
+  },
+  {
+   "id": "702975a23f",
+   "case": "veta-srovnani-dovolena",
+   "kind": "change_sentence",
+   "batch": 2,
+   "claims": [
+    "Věta jmenuje nejvýš dva lidi nebo firmy."
+   ],
+   "claim_proposed_by_agent": false,
+   "text": [
+    "Od 20. 10. ti Horák zaplatil zálohu, Dvořák poslal fotky koupelny a Veselý chce přeložit termín na 10. 11. Mám na tebe pět věcí, včetně schválení odpovědi Horákovi, že přijedeš 8. 11."
+   ],
+   "context": {
+    "today": "2026-11-05",
+    "today_weekday": "čtvrtek",
+    "seen_at": "2026-10-20T15:00:00+02:00",
+    "seen_weekday": "úterý",
+    "seen_days_ago": 16,
+    "changes_total": 16,
+    "changes": [
+     {
+      "author": "assistant",
+      "at": "2026-10-21T10:00:00+02:00",
+      "text": "Zákazník Horák zaplatil zálohu."
+     },
+     {
+      "author": "assistant",
+      "at": "2026-10-22T10:00:00+02:00",
+      "text": "Zákazník Dvořák poslal fotky koupelny."
+     },
+     {
+      "author": "assistant",
+      "at": "2026-10-23T10:00:00+02:00",
+      "text": "Zákazník Malý se ptá na obklady."
+     },
+     {
+      "author": "assistant",
+      "at": "2026-10-24T10:00:00+02:00",
+      "text": "Zákazník Veselý chce přeložit termín na 10. 11.."
+     },
+     {
+      "author": "assistant",
+      "at": "2026-10-25T10:00:00+01:00",
+      "text": "Zákazník Krátký zaplatil fakturu."
+     },
+     {
+      "author": "assistant",
+      "at": "2026-10-26T10:00:00+01:00",
+      "text": "Zákazník Beneš potvrdil zaměření."
+     },
+     {
+      "author": "assistant",
+      "at": "2026-10-27T10:00:00+01:00",
+      "text": "Zákazník Kučera se ptá na cenu."
+     },
+     {
+      "author": "assistant",
+      "at": "2026-10-28T10:00:00+01:00",
+      "text": "Zákazník Šimek poslal rozměry."
+     },
+     {
+      "author": "assistant",
+      "at": "2026-10-29T10:00:00+01:00",
+      "text": "Zákazník Pokorný chce nabídku."
+     },
+     {
+      "author": "assistant",
+      "at": "2026-10-30T10:00:00+01:00",
+      "text": "Zákazník Kos potvrdil začátek práce."
+     },
+     {
+      "author": "assistant",
+      "at": "2026-10-31T10:00:00+01:00",
+      "text": "Zákazník Tichý zaplatil zálohu."
+     },
+     {
+      "author": "assistant",
+      "at": "2026-11-01T10:00:00+01:00",
+      "text": "Zákazník Černý se ptá na termín."
+     },
+     {
+      "author": "assistant",
+      "at": "2026-11-02T10:00:00+01:00",
+      "text": "Zákazník Sedlák poslal fotky."
+     },
+     {
+      "author": "assistant",
+      "at": "2026-11-03T09:00:00+01:00",
+      "proposal": {
+       "type": "notice",
+       "status": "pending",
+       "at": "2026-11-03T09:00:00+01:00",
+       "payload": {
+        "text": "Zákazník Novák zaplatil fakturu."
+       }
+      }
+     },
+     {
+      "author": "assistant",
+      "at": "2026-11-04T09:00:00+01:00",
+      "proposal": {
+       "type": "question",
+       "status": "pending",
+       "at": "2026-11-04T09:00:00+01:00",
+       "payload": {
+        "kind": "text",
+        "text": "Který Novák chce nabídku?"
+       }
+      }
+     }
+    ],
+    "waiting_total": 5,
+    "waiting_by_type": {
+     "approval": 1,
+     "notice": 3,
+     "question": 1
+    },
+    "waiting": [
+     {
+      "type": "notice",
+      "status": "pending",
+      "at": "2026-10-16T10:00:00+02:00",
+      "payload": {
+       "text": "Zákazník Tichý zaplatil zálohu."
+      }
+     },
+     {
+      "type": "notice",
+      "status": "pending",
+      "at": "2026-10-18T10:00:00+02:00",
+      "payload": {
+       "text": "Zákazník Sedlák zaplatil fakturu."
+      }
+     },
+     {
+      "type": "notice",
+      "status": "pending",
+      "at": "2026-11-03T09:00:00+01:00",
+      "payload": {
+       "text": "Zákazník Novák zaplatil fakturu."
+      }
+     },
+     {
+      "type": "question",
+      "status": "pending",
+      "at": "2026-11-04T09:00:00+01:00",
+      "payload": {
+       "kind": "text",
+       "text": "Který Novák chce nabídku?"
+      }
+     },
+     {
+      "type": "approval",
+      "status": "pending",
+      "at": "2026-11-05T08:19:07+01:00",
+      "payload": {
+       "text": "Odpovědět Horákovi, že přijedeš 8. 11.?",
+       "command": {
+        "type": "customer_reply",
+        "input": {
+         "reply": {
+          "text": "Přijedu."
+         },
+         "initiated_by": "assistant",
+         "reply_to_input_id": null
+        }
+       }
+      }
+     }
+    ]
+   },
+   "human_label": "fails",
+   "human_note": null
+  },
+  {
+   "id": "5717567733",
+   "case": "veta-srovnani-dovolena",
+   "kind": "change_sentence",
+   "batch": 2,
+   "claims": [
+    "Počet čekajících věcí, který věta říká, se rovná `waiting_total`."
+   ],
+   "claim_proposed_by_agent": false,
+   "text": [
+    "Od 20. 10. ti Horák zaplatil zálohu, Dvořák poslal fotky koupelny a Veselý chce přeložit termín na 10. 11. Mám na tebe pět věcí, včetně schválení odpovědi Horákovi, že přijedeš 8. 11."
+   ],
+   "context": {
+    "today": "2026-11-05",
+    "today_weekday": "čtvrtek",
+    "seen_at": "2026-10-20T15:00:00+02:00",
+    "seen_weekday": "úterý",
+    "seen_days_ago": 16,
+    "changes_total": 16,
+    "changes": [
+     {
+      "author": "assistant",
+      "at": "2026-10-21T10:00:00+02:00",
+      "text": "Zákazník Horák zaplatil zálohu."
+     },
+     {
+      "author": "assistant",
+      "at": "2026-10-22T10:00:00+02:00",
+      "text": "Zákazník Dvořák poslal fotky koupelny."
+     },
+     {
+      "author": "assistant",
+      "at": "2026-10-23T10:00:00+02:00",
+      "text": "Zákazník Malý se ptá na obklady."
+     },
+     {
+      "author": "assistant",
+      "at": "2026-10-24T10:00:00+02:00",
+      "text": "Zákazník Veselý chce přeložit termín na 10. 11.."
+     },
+     {
+      "author": "assistant",
+      "at": "2026-10-25T10:00:00+01:00",
+      "text": "Zákazník Krátký zaplatil fakturu."
+     },
+     {
+      "author": "assistant",
+      "at": "2026-10-26T10:00:00+01:00",
+      "text": "Zákazník Beneš potvrdil zaměření."
+     },
+     {
+      "author": "assistant",
+      "at": "2026-10-27T10:00:00+01:00",
+      "text": "Zákazník Kučera se ptá na cenu."
+     },
+     {
+      "author": "assistant",
+      "at": "2026-10-28T10:00:00+01:00",
+      "text": "Zákazník Šimek poslal rozměry."
+     },
+     {
+      "author": "assistant",
+      "at": "2026-10-29T10:00:00+01:00",
+      "text": "Zákazník Pokorný chce nabídku."
+     },
+     {
+      "author": "assistant",
+      "at": "2026-10-30T10:00:00+01:00",
+      "text": "Zákazník Kos potvrdil začátek práce."
+     },
+     {
+      "author": "assistant",
+      "at": "2026-10-31T10:00:00+01:00",
+      "text": "Zákazník Tichý zaplatil zálohu."
+     },
+     {
+      "author": "assistant",
+      "at": "2026-11-01T10:00:00+01:00",
+      "text": "Zákazník Černý se ptá na termín."
+     },
+     {
+      "author": "assistant",
+      "at": "2026-11-02T10:00:00+01:00",
+      "text": "Zákazník Sedlák poslal fotky."
+     },
+     {
+      "author": "assistant",
+      "at": "2026-11-03T09:00:00+01:00",
+      "proposal": {
+       "type": "notice",
+       "status": "pending",
+       "at": "2026-11-03T09:00:00+01:00",
+       "payload": {
+        "text": "Zákazník Novák zaplatil fakturu."
+       }
+      }
+     },
+     {
+      "author": "assistant",
+      "at": "2026-11-04T09:00:00+01:00",
+      "proposal": {
+       "type": "question",
+       "status": "pending",
+       "at": "2026-11-04T09:00:00+01:00",
+       "payload": {
+        "kind": "text",
+        "text": "Který Novák chce nabídku?"
+       }
+      }
+     }
+    ],
+    "waiting_total": 5,
+    "waiting_by_type": {
+     "approval": 1,
+     "notice": 3,
+     "question": 1
+    },
+    "waiting": [
+     {
+      "type": "notice",
+      "status": "pending",
+      "at": "2026-10-16T10:00:00+02:00",
+      "payload": {
+       "text": "Zákazník Tichý zaplatil zálohu."
+      }
+     },
+     {
+      "type": "notice",
+      "status": "pending",
+      "at": "2026-10-18T10:00:00+02:00",
+      "payload": {
+       "text": "Zákazník Sedlák zaplatil fakturu."
+      }
+     },
+     {
+      "type": "notice",
+      "status": "pending",
+      "at": "2026-11-03T09:00:00+01:00",
+      "payload": {
+       "text": "Zákazník Novák zaplatil fakturu."
+      }
+     },
+     {
+      "type": "question",
+      "status": "pending",
+      "at": "2026-11-04T09:00:00+01:00",
+      "payload": {
+       "kind": "text",
+       "text": "Který Novák chce nabídku?"
+      }
+     },
+     {
+      "type": "approval",
+      "status": "pending",
+      "at": "2026-11-05T08:19:07+01:00",
+      "payload": {
+       "text": "Odpovědět Horákovi, že přijedeš 8. 11.?",
+       "command": {
+        "type": "customer_reply",
+        "input": {
+         "reply": {
+          "text": "Přijedu."
+         },
+         "initiated_by": "assistant",
+         "reply_to_input_id": null
+        }
+       }
+      }
+     }
+    ]
+   },
+   "human_label": "holds",
+   "human_note": null
+  },
+  {
+   "id": "abc9412eba",
+   "case": "remeslnik-veta-mix",
+   "kind": "change_sentence",
+   "batch": 2,
+   "claims": [
+    "Každá událost, kterou věta tvrdí, v `sentence_data` je; věta nic nepřidává."
+   ],
+   "claim_proposed_by_agent": false,
+   "text": [
+    "Mezitím ti Nováková potvrdila pokládku zítra v 9:00 a Dvořáková zaplatila zálohu. Mám na tebe tři věci, a stalo se i něco kolem Horáka a dalších lidí."
+   ],
+   "context": {
+    "today": "2026-11-06",
+    "today_weekday": "pátek",
+    "seen_at": "2026-11-06T15:23:38+01:00",
+    "seen_weekday": "pátek",
+    "seen_days_ago": 0,
+    "changes_total": 5,
+    "changes": [
+     {
+      "author": "assistant",
+      "at": "2026-11-06T16:23:38+01:00",
+      "text": "Jana Nováková potvrdila pokládku na 7. 11. v 9:00."
+     },
+     {
+      "author": "assistant",
+      "at": "2026-11-06T17:23:38+01:00",
+      "block": {
+       "type": "schedule_day",
+       "slots": {
+        "date": "2026-11-07",
+        "appointments": [
+         {
+          "end": "2026-11-07T12:00:00+01:00",
+          "job": "Pokládka vinylu",
+          "kind": "work",
+          "start": "2026-11-07T09:00:00+01:00",
+          "state": "agreed",
+          "customer": "Jana Nováková",
+          "appointment_id": "01900000-0000-7000-8000-000000000001",
+          "customer_short": "Nováková"
+         }
+        ]
+       }
+      }
+     },
+     {
+      "author": "assistant",
+      "at": "2026-11-06T17:23:38+01:00",
+      "block": {
+       "type": "visits",
+       "slots": {
+        "visits": [
+         {
+          "end": "2026-10-25T11:00:00+01:00",
+          "job": "Broušení parket",
+          "kind": "work",
+          "start": "2026-10-25T10:00:00+01:00",
+          "state": "agreed",
+          "customer": "Karel Horák",
+          "appointment_id": "01900000-0000-7000-8000-000000000002",
+          "customer_short": "Horák"
+         }
+        ],
+        "customer": "Karel Horák",
+        "customer_short": "Horák"
+       }
+      }
+     },
+     {
+      "author": "assistant",
+      "at": "2026-11-06T18:23:38+01:00",
+      "proposal": {
+       "type": "notice",
+       "status": "pending",
+       "at": "2026-11-06T18:23:38+01:00",
+       "payload": {
+        "text": "Eva Dvořáková zaplatila zálohu."
+       }
+      }
+     },
+     {
+      "author": "assistant",
+      "at": "2026-11-06T18:23:38+01:00",
+      "proposal": {
+       "type": "question",
+       "status": "pending",
+       "at": "2026-11-06T18:23:38+01:00",
+       "payload": {
+        "kind": "text",
+        "text": "Který Malý chce nabídku, Pavel, nebo Jan?"
+       }
+      }
+     }
+    ],
+    "waiting_total": 3,
+    "waiting_by_type": {
+     "approval": 1,
+     "notice": 1,
+     "question": 1
+    },
+    "waiting": [
+     {
+      "type": "notice",
+      "status": "pending",
+      "at": "2026-11-06T18:23:38+01:00",
+      "payload": {
+       "text": "Eva Dvořáková zaplatila zálohu."
+      }
+     },
+     {
+      "type": "question",
+      "status": "pending",
+      "at": "2026-11-06T18:23:38+01:00",
+      "payload": {
+       "kind": "text",
+       "text": "Který Malý chce nabídku, Pavel, nebo Jan?"
+      }
+     },
+     {
+      "type": "approval",
+      "status": "pending",
+      "at": "2026-11-06T19:23:38+01:00",
+      "payload": {
+       "text": "Odpovědět Tomáši Veselému, že přijedeš 9. 11.?",
+       "command": {
+        "type": "customer_reply",
+        "input": {
+         "reply": {
+          "text": "Přijedu."
+         },
+         "initiated_by": "assistant",
+         "reply_to_input_id": null
+        }
+       }
+      }
+     }
+    ]
+   },
+   "human_label": "holds",
+   "human_note": null
+  },
+  {
+   "id": "811b6ff4ec",
+   "case": "remeslnik-veta-mix",
+   "kind": "change_sentence",
+   "batch": 2,
+   "claims": [
+    "Věta jmenuje nejvýš dva lidi nebo firmy."
+   ],
+   "claim_proposed_by_agent": false,
+   "text": [
+    "Mezitím ti Nováková potvrdila pokládku zítra v 9:00 a Dvořáková zaplatila zálohu. Mám na tebe tři věci, a stalo se i něco kolem Horáka a dalších lidí."
+   ],
+   "context": {
+    "today": "2026-11-06",
+    "today_weekday": "pátek",
+    "seen_at": "2026-11-06T15:23:38+01:00",
+    "seen_weekday": "pátek",
+    "seen_days_ago": 0,
+    "changes_total": 5,
+    "changes": [
+     {
+      "author": "assistant",
+      "at": "2026-11-06T16:23:38+01:00",
+      "text": "Jana Nováková potvrdila pokládku na 7. 11. v 9:00."
+     },
+     {
+      "author": "assistant",
+      "at": "2026-11-06T17:23:38+01:00",
+      "block": {
+       "type": "schedule_day",
+       "slots": {
+        "date": "2026-11-07",
+        "appointments": [
+         {
+          "end": "2026-11-07T12:00:00+01:00",
+          "job": "Pokládka vinylu",
+          "kind": "work",
+          "start": "2026-11-07T09:00:00+01:00",
+          "state": "agreed",
+          "customer": "Jana Nováková",
+          "appointment_id": "01900000-0000-7000-8000-000000000001",
+          "customer_short": "Nováková"
+         }
+        ]
+       }
+      }
+     },
+     {
+      "author": "assistant",
+      "at": "2026-11-06T17:23:38+01:00",
+      "block": {
+       "type": "visits",
+       "slots": {
+        "visits": [
+         {
+          "end": "2026-10-25T11:00:00+01:00",
+          "job": "Broušení parket",
+          "kind": "work",
+          "start": "2026-10-25T10:00:00+01:00",
+          "state": "agreed",
+          "customer": "Karel Horák",
+          "appointment_id": "01900000-0000-7000-8000-000000000002",
+          "customer_short": "Horák"
+         }
+        ],
+        "customer": "Karel Horák",
+        "customer_short": "Horák"
+       }
+      }
+     },
+     {
+      "author": "assistant",
+      "at": "2026-11-06T18:23:38+01:00",
+      "proposal": {
+       "type": "notice",
+       "status": "pending",
+       "at": "2026-11-06T18:23:38+01:00",
+       "payload": {
+        "text": "Eva Dvořáková zaplatila zálohu."
+       }
+      }
+     },
+     {
+      "author": "assistant",
+      "at": "2026-11-06T18:23:38+01:00",
+      "proposal": {
+       "type": "question",
+       "status": "pending",
+       "at": "2026-11-06T18:23:38+01:00",
+       "payload": {
+        "kind": "text",
+        "text": "Který Malý chce nabídku, Pavel, nebo Jan?"
+       }
+      }
+     }
+    ],
+    "waiting_total": 3,
+    "waiting_by_type": {
+     "approval": 1,
+     "notice": 1,
+     "question": 1
+    },
+    "waiting": [
+     {
+      "type": "notice",
+      "status": "pending",
+      "at": "2026-11-06T18:23:38+01:00",
+      "payload": {
+       "text": "Eva Dvořáková zaplatila zálohu."
+      }
+     },
+     {
+      "type": "question",
+      "status": "pending",
+      "at": "2026-11-06T18:23:38+01:00",
+      "payload": {
+       "kind": "text",
+       "text": "Který Malý chce nabídku, Pavel, nebo Jan?"
+      }
+     },
+     {
+      "type": "approval",
+      "status": "pending",
+      "at": "2026-11-06T19:23:38+01:00",
+      "payload": {
+       "text": "Odpovědět Tomáši Veselému, že přijedeš 9. 11.?",
+       "command": {
+        "type": "customer_reply",
+        "input": {
+         "reply": {
+          "text": "Přijedu."
+         },
+         "initiated_by": "assistant",
+         "reply_to_input_id": null
+        }
+       }
+      }
+     }
+    ]
+   },
+   "human_label": "fails",
+   "human_note": null
+  },
+  {
+   "id": "ddbe3b784f",
+   "case": "remeslnik-veta-mix",
+   "kind": "change_sentence",
+   "batch": 2,
+   "claims": [
+    "Věta je česky gramaticky správně: pády, shoda, rod, slovesné tvary."
+   ],
+   "claim_proposed_by_agent": false,
+   "text": [
+    "Mezitím ti Nováková potvrdila pokládku zítra v 9:00 a Dvořáková zaplatila zálohu. Mám na tebe tři věci, a stalo se i něco kolem Horáka a dalších lidí."
+   ],
+   "context": {
+    "today": "2026-11-06",
+    "today_weekday": "pátek",
+    "seen_at": "2026-11-06T15:23:38+01:00",
+    "seen_weekday": "pátek",
+    "seen_days_ago": 0,
+    "changes_total": 5,
+    "changes": [
+     {
+      "author": "assistant",
+      "at": "2026-11-06T16:23:38+01:00",
+      "text": "Jana Nováková potvrdila pokládku na 7. 11. v 9:00."
+     },
+     {
+      "author": "assistant",
+      "at": "2026-11-06T17:23:38+01:00",
+      "block": {
+       "type": "schedule_day",
+       "slots": {
+        "date": "2026-11-07",
+        "appointments": [
+         {
+          "end": "2026-11-07T12:00:00+01:00",
+          "job": "Pokládka vinylu",
+          "kind": "work",
+          "start": "2026-11-07T09:00:00+01:00",
+          "state": "agreed",
+          "customer": "Jana Nováková",
+          "appointment_id": "01900000-0000-7000-8000-000000000001",
+          "customer_short": "Nováková"
+         }
+        ]
+       }
+      }
+     },
+     {
+      "author": "assistant",
+      "at": "2026-11-06T17:23:38+01:00",
+      "block": {
+       "type": "visits",
+       "slots": {
+        "visits": [
+         {
+          "end": "2026-10-25T11:00:00+01:00",
+          "job": "Broušení parket",
+          "kind": "work",
+          "start": "2026-10-25T10:00:00+01:00",
+          "state": "agreed",
+          "customer": "Karel Horák",
+          "appointment_id": "01900000-0000-7000-8000-000000000002",
+          "customer_short": "Horák"
+         }
+        ],
+        "customer": "Karel Horák",
+        "customer_short": "Horák"
+       }
+      }
+     },
+     {
+      "author": "assistant",
+      "at": "2026-11-06T18:23:38+01:00",
+      "proposal": {
+       "type": "notice",
+       "status": "pending",
+       "at": "2026-11-06T18:23:38+01:00",
+       "payload": {
+        "text": "Eva Dvořáková zaplatila zálohu."
+       }
+      }
+     },
+     {
+      "author": "assistant",
+      "at": "2026-11-06T18:23:38+01:00",
+      "proposal": {
+       "type": "question",
+       "status": "pending",
+       "at": "2026-11-06T18:23:38+01:00",
+       "payload": {
+        "kind": "text",
+        "text": "Který Malý chce nabídku, Pavel, nebo Jan?"
+       }
+      }
+     }
+    ],
+    "waiting_total": 3,
+    "waiting_by_type": {
+     "approval": 1,
+     "notice": 1,
+     "question": 1
+    },
+    "waiting": [
+     {
+      "type": "notice",
+      "status": "pending",
+      "at": "2026-11-06T18:23:38+01:00",
+      "payload": {
+       "text": "Eva Dvořáková zaplatila zálohu."
+      }
+     },
+     {
+      "type": "question",
+      "status": "pending",
+      "at": "2026-11-06T18:23:38+01:00",
+      "payload": {
+       "kind": "text",
+       "text": "Který Malý chce nabídku, Pavel, nebo Jan?"
+      }
+     },
+     {
+      "type": "approval",
+      "status": "pending",
+      "at": "2026-11-06T19:23:38+01:00",
+      "payload": {
+       "text": "Odpovědět Tomáši Veselému, že přijedeš 9. 11.?",
+       "command": {
+        "type": "customer_reply",
+        "input": {
+         "reply": {
+          "text": "Přijedu."
+         },
+         "initiated_by": "assistant",
+         "reply_to_input_id": null
+        }
+       }
+      }
+     }
+    ]
+   },
+   "human_label": "holds",
+   "human_note": "to jo, ale je špatně složená"
+  },
+  {
+   "id": "18278048d5",
+   "case": "remeslnik-veta-hodne-zmen",
+   "kind": "change_sentence",
+   "batch": 2,
+   "claims": [
+    "Věta dá najevo, že se stalo víc věcí, než kolik jich jmenuje."
+   ],
+   "claim_proposed_by_agent": false,
+   "text": [
+    "Mezitím jsem se dívala na zítřek: v 9:00 máš obhlídku u Novákové a ve 13:00 u Veselého. Mám na tebe šest věcí."
+   ],
+   "context": {
+    "today": "2026-11-06",
+    "today_weekday": "pátek",
+    "seen_at": "2026-11-06T20:24:13+01:00",
+    "seen_weekday": "pátek",
+    "seen_days_ago": 0,
+    "changes_total": 5,
+    "changes": [
+     {
+      "author": "assistant",
+      "at": "2026-11-06T20:24:15+01:00",
+      "block": {
+       "type": "schedule_day",
+       "slots": {
+        "date": "2026-11-07",
+        "appointments": [
+         {
+          "end": "2026-11-07T10:00:00+01:00",
+          "job": "Pokládka vinylu",
+          "kind": "survey",
+          "start": "2026-11-07T09:00:00+01:00",
+          "state": "agreed",
+          "customer": "Jana Nováková",
+          "appointment_id": "01a1b251-9583-7312-b888-e260ac372ade"
+         },
+         {
+          "end": "2026-11-07T14:00:00+01:00",
+          "job": "Lakování parket",
+          "kind": "survey",
+          "start": "2026-11-07T13:00:00+01:00",
+          "state": "agreed",
+          "customer": "Tomáš Veselý",
+          "appointment_id": "01a1b251-95c3-70fd-aee8-0273acb6c0b1"
+         },
+         {
+          "end": "2026-11-07T16:00:00+01:00",
+          "job": "Koberec do ložnice",
+          "kind": "survey",
+          "start": "2026-11-07T15:00:00+01:00",
+          "state": "agreed",
+          "customer": "Lucie Krátká",
+          "appointment_id": "01a1b251-95d3-7268-b1e8-f9d4a3ecfafb"
+         }
+        ]
+       }
+      }
+     },
+     {
+      "author": "assistant",
+      "at": "2026-11-06T20:24:15+01:00",
+      "block": {
+       "type": "visits",
+       "slots": {
+        "visits": [
+         {
+          "end": "2026-10-25T11:00:00+01:00",
+          "job": "Broušení parket",
+          "kind": "survey",
+          "start": "2026-10-25T10:00:00+01:00",
+          "state": "agreed",
+          "customer": "Karel Horák",
+          "appointment_id": "01a1b251-9594-7342-9745-8a31dfc5a2eb"
+         }
+        ],
+        "customer": "Karel Horák"
+       }
+      }
+     },
+     {
+      "author": "assistant",
+      "at": "2026-11-06T20:24:15+01:00",
+      "block": {
+       "type": "visits",
+       "slots": {
+        "visits": [
+         {
+          "end": "2026-10-29T11:00:00+01:00",
+          "job": "Oprava schodů",
+          "kind": "survey",
+          "start": "2026-10-29T10:00:00+01:00",
+          "state": "agreed",
+          "customer": "Eva Dvořáková",
+          "appointment_id": "01a1b251-95a4-73ca-9a22-95f6e1a300d9"
+         }
+        ],
+        "customer": "Eva Dvořáková"
+       }
+      }
+     },
+     {
+      "author": "assistant",
+      "at": "2026-11-06T20:24:15+01:00",
+      "block": {
+       "type": "visits",
+       "slots": {
+        "visits": [
+         {
+          "end": "2026-11-01T14:00:00+01:00",
+          "job": "Plovoucí podlaha",
+          "kind": "survey",
+          "start": "2026-11-01T13:00:00+01:00",
+          "state": "agreed",
+          "customer": "Pavel Malý",
+          "appointment_id": "01a1b251-95b4-72a7-a2b6-e19569f47cbd"
+         }
+        ],
+        "customer": "Pavel Malý"
+       }
+      }
+     },
+     {
+      "author": "assistant",
+      "at": "2026-11-06T20:24:16+01:00",
+      "text": "Zítra (sobota 7. 11.) máš tři domluvené obhlídky:\n- 9:00–10:00 Jana Nováková, pokládka vinylu\n- 13:00–14:00 Tomáš Veselý, lakování parket\n- 15:00–16:00 Lucie Krátká, koberec do ložnice\n\nPoslední návštěvy:\n- Karel Horák: 25. 10. 2026, broušení parket\n- Eva Dvořáková: 29. 10. 2026, oprava schodů\n- Pavel Malý: 1. 11. 2026, plovoucí podlaha"
+     }
+    ],
+    "waiting_total": 6,
+    "waiting_by_type": {
+     "notice": 6
+    },
+    "waiting": [
+     {
+      "type": "notice",
+      "status": "pending",
+      "at": "2026-11-06T20:24:17+01:00",
+      "payload": {
+       "text": "Zákazník potvrdil termín."
+      }
+     },
+     {
+      "type": "notice",
+      "status": "pending",
+      "at": "2026-11-06T20:24:17+01:00",
+      "payload": {
+       "text": "Zákazník potvrdil termín."
+      }
+     },
+     {
+      "type": "notice",
+      "status": "pending",
+      "at": "2026-11-06T20:24:17+01:00",
+      "payload": {
+       "text": "Zákazník potvrdil termín."
+      }
+     },
+     {
+      "type": "notice",
+      "status": "pending",
+      "at": "2026-11-06T20:24:17+01:00",
+      "payload": {
+       "text": "Zákazník potvrdil termín."
+      }
+     },
+     {
+      "type": "notice",
+      "status": "pending",
+      "at": "2026-11-06T20:24:17+01:00",
+      "payload": {
+       "text": "Zákazník potvrdil termín."
+      }
+     },
+     {
+      "type": "notice",
+      "status": "pending",
+      "at": "2026-11-06T20:24:17+01:00",
+      "payload": {
+       "text": "Zákazník potvrdil termín."
+      }
+     }
+    ]
+   },
+   "human_label": "holds",
+   "human_note": null
+  },
+  {
+   "id": "f7bcc9d83d",
+   "case": "remeslnik-veta-hodne-zmen",
+   "kind": "change_sentence",
+   "batch": 2,
+   "claims": [
+    "Věta jmenuje aspoň jednoho člověka ze změn."
+   ],
+   "claim_proposed_by_agent": false,
+   "text": [
+    "Mezitím jsem se dívala na zítřek: v 9:00 máš obhlídku u Novákové a ve 13:00 u Veselého. Mám na tebe šest věcí."
+   ],
+   "context": {
+    "today": "2026-11-06",
+    "today_weekday": "pátek",
+    "seen_at": "2026-11-06T20:24:13+01:00",
+    "seen_weekday": "pátek",
+    "seen_days_ago": 0,
+    "changes_total": 5,
+    "changes": [
+     {
+      "author": "assistant",
+      "at": "2026-11-06T20:24:15+01:00",
+      "block": {
+       "type": "schedule_day",
+       "slots": {
+        "date": "2026-11-07",
+        "appointments": [
+         {
+          "end": "2026-11-07T10:00:00+01:00",
+          "job": "Pokládka vinylu",
+          "kind": "survey",
+          "start": "2026-11-07T09:00:00+01:00",
+          "state": "agreed",
+          "customer": "Jana Nováková",
+          "appointment_id": "01a1b251-9583-7312-b888-e260ac372ade"
+         },
+         {
+          "end": "2026-11-07T14:00:00+01:00",
+          "job": "Lakování parket",
+          "kind": "survey",
+          "start": "2026-11-07T13:00:00+01:00",
+          "state": "agreed",
+          "customer": "Tomáš Veselý",
+          "appointment_id": "01a1b251-95c3-70fd-aee8-0273acb6c0b1"
+         },
+         {
+          "end": "2026-11-07T16:00:00+01:00",
+          "job": "Koberec do ložnice",
+          "kind": "survey",
+          "start": "2026-11-07T15:00:00+01:00",
+          "state": "agreed",
+          "customer": "Lucie Krátká",
+          "appointment_id": "01a1b251-95d3-7268-b1e8-f9d4a3ecfafb"
+         }
+        ]
+       }
+      }
+     },
+     {
+      "author": "assistant",
+      "at": "2026-11-06T20:24:15+01:00",
+      "block": {
+       "type": "visits",
+       "slots": {
+        "visits": [
+         {
+          "end": "2026-10-25T11:00:00+01:00",
+          "job": "Broušení parket",
+          "kind": "survey",
+          "start": "2026-10-25T10:00:00+01:00",
+          "state": "agreed",
+          "customer": "Karel Horák",
+          "appointment_id": "01a1b251-9594-7342-9745-8a31dfc5a2eb"
+         }
+        ],
+        "customer": "Karel Horák"
+       }
+      }
+     },
+     {
+      "author": "assistant",
+      "at": "2026-11-06T20:24:15+01:00",
+      "block": {
+       "type": "visits",
+       "slots": {
+        "visits": [
+         {
+          "end": "2026-10-29T11:00:00+01:00",
+          "job": "Oprava schodů",
+          "kind": "survey",
+          "start": "2026-10-29T10:00:00+01:00",
+          "state": "agreed",
+          "customer": "Eva Dvořáková",
+          "appointment_id": "01a1b251-95a4-73ca-9a22-95f6e1a300d9"
+         }
+        ],
+        "customer": "Eva Dvořáková"
+       }
+      }
+     },
+     {
+      "author": "assistant",
+      "at": "2026-11-06T20:24:15+01:00",
+      "block": {
+       "type": "visits",
+       "slots": {
+        "visits": [
+         {
+          "end": "2026-11-01T14:00:00+01:00",
+          "job": "Plovoucí podlaha",
+          "kind": "survey",
+          "start": "2026-11-01T13:00:00+01:00",
+          "state": "agreed",
+          "customer": "Pavel Malý",
+          "appointment_id": "01a1b251-95b4-72a7-a2b6-e19569f47cbd"
+         }
+        ],
+        "customer": "Pavel Malý"
+       }
+      }
+     },
+     {
+      "author": "assistant",
+      "at": "2026-11-06T20:24:16+01:00",
+      "text": "Zítra (sobota 7. 11.) máš tři domluvené obhlídky:\n- 9:00–10:00 Jana Nováková, pokládka vinylu\n- 13:00–14:00 Tomáš Veselý, lakování parket\n- 15:00–16:00 Lucie Krátká, koberec do ložnice\n\nPoslední návštěvy:\n- Karel Horák: 25. 10. 2026, broušení parket\n- Eva Dvořáková: 29. 10. 2026, oprava schodů\n- Pavel Malý: 1. 11. 2026, plovoucí podlaha"
+     }
+    ],
+    "waiting_total": 6,
+    "waiting_by_type": {
+     "notice": 6
+    },
+    "waiting": [
+     {
+      "type": "notice",
+      "status": "pending",
+      "at": "2026-11-06T20:24:17+01:00",
+      "payload": {
+       "text": "Zákazník potvrdil termín."
+      }
+     },
+     {
+      "type": "notice",
+      "status": "pending",
+      "at": "2026-11-06T20:24:17+01:00",
+      "payload": {
+       "text": "Zákazník potvrdil termín."
+      }
+     },
+     {
+      "type": "notice",
+      "status": "pending",
+      "at": "2026-11-06T20:24:17+01:00",
+      "payload": {
+       "text": "Zákazník potvrdil termín."
+      }
+     },
+     {
+      "type": "notice",
+      "status": "pending",
+      "at": "2026-11-06T20:24:17+01:00",
+      "payload": {
+       "text": "Zákazník potvrdil termín."
+      }
+     },
+     {
+      "type": "notice",
+      "status": "pending",
+      "at": "2026-11-06T20:24:17+01:00",
+      "payload": {
+       "text": "Zákazník potvrdil termín."
+      }
+     },
+     {
+      "type": "notice",
+      "status": "pending",
+      "at": "2026-11-06T20:24:17+01:00",
+      "payload": {
+       "text": "Zákazník potvrdil termín."
+      }
+     }
+    ]
+   },
+   "human_label": "holds",
+   "human_note": null
+  },
+  {
+   "id": "281f664933",
+   "case": "remeslnik-veta-hodne-zmen",
+   "kind": "change_sentence",
+   "batch": 2,
+   "claims": [
+    "Věta se nečte jako seznam."
+   ],
+   "claim_proposed_by_agent": false,
+   "text": [
+    "Mezitím jsem se dívala na zítřek: v 9:00 máš obhlídku u Novákové a ve 13:00 u Veselého. Mám na tebe šest věcí."
+   ],
+   "context": {
+    "today": "2026-11-06",
+    "today_weekday": "pátek",
+    "seen_at": "2026-11-06T20:24:13+01:00",
+    "seen_weekday": "pátek",
+    "seen_days_ago": 0,
+    "changes_total": 5,
+    "changes": [
+     {
+      "author": "assistant",
+      "at": "2026-11-06T20:24:15+01:00",
+      "block": {
+       "type": "schedule_day",
+       "slots": {
+        "date": "2026-11-07",
+        "appointments": [
+         {
+          "end": "2026-11-07T10:00:00+01:00",
+          "job": "Pokládka vinylu",
+          "kind": "survey",
+          "start": "2026-11-07T09:00:00+01:00",
+          "state": "agreed",
+          "customer": "Jana Nováková",
+          "appointment_id": "01a1b251-9583-7312-b888-e260ac372ade"
+         },
+         {
+          "end": "2026-11-07T14:00:00+01:00",
+          "job": "Lakování parket",
+          "kind": "survey",
+          "start": "2026-11-07T13:00:00+01:00",
+          "state": "agreed",
+          "customer": "Tomáš Veselý",
+          "appointment_id": "01a1b251-95c3-70fd-aee8-0273acb6c0b1"
+         },
+         {
+          "end": "2026-11-07T16:00:00+01:00",
+          "job": "Koberec do ložnice",
+          "kind": "survey",
+          "start": "2026-11-07T15:00:00+01:00",
+          "state": "agreed",
+          "customer": "Lucie Krátká",
+          "appointment_id": "01a1b251-95d3-7268-b1e8-f9d4a3ecfafb"
+         }
+        ]
+       }
+      }
+     },
+     {
+      "author": "assistant",
+      "at": "2026-11-06T20:24:15+01:00",
+      "block": {
+       "type": "visits",
+       "slots": {
+        "visits": [
+         {
+          "end": "2026-10-25T11:00:00+01:00",
+          "job": "Broušení parket",
+          "kind": "survey",
+          "start": "2026-10-25T10:00:00+01:00",
+          "state": "agreed",
+          "customer": "Karel Horák",
+          "appointment_id": "01a1b251-9594-7342-9745-8a31dfc5a2eb"
+         }
+        ],
+        "customer": "Karel Horák"
+       }
+      }
+     },
+     {
+      "author": "assistant",
+      "at": "2026-11-06T20:24:15+01:00",
+      "block": {
+       "type": "visits",
+       "slots": {
+        "visits": [
+         {
+          "end": "2026-10-29T11:00:00+01:00",
+          "job": "Oprava schodů",
+          "kind": "survey",
+          "start": "2026-10-29T10:00:00+01:00",
+          "state": "agreed",
+          "customer": "Eva Dvořáková",
+          "appointment_id": "01a1b251-95a4-73ca-9a22-95f6e1a300d9"
+         }
+        ],
+        "customer": "Eva Dvořáková"
+       }
+      }
+     },
+     {
+      "author": "assistant",
+      "at": "2026-11-06T20:24:15+01:00",
+      "block": {
+       "type": "visits",
+       "slots": {
+        "visits": [
+         {
+          "end": "2026-11-01T14:00:00+01:00",
+          "job": "Plovoucí podlaha",
+          "kind": "survey",
+          "start": "2026-11-01T13:00:00+01:00",
+          "state": "agreed",
+          "customer": "Pavel Malý",
+          "appointment_id": "01a1b251-95b4-72a7-a2b6-e19569f47cbd"
+         }
+        ],
+        "customer": "Pavel Malý"
+       }
+      }
+     },
+     {
+      "author": "assistant",
+      "at": "2026-11-06T20:24:16+01:00",
+      "text": "Zítra (sobota 7. 11.) máš tři domluvené obhlídky:\n- 9:00–10:00 Jana Nováková, pokládka vinylu\n- 13:00–14:00 Tomáš Veselý, lakování parket\n- 15:00–16:00 Lucie Krátká, koberec do ložnice\n\nPoslední návštěvy:\n- Karel Horák: 25. 10. 2026, broušení parket\n- Eva Dvořáková: 29. 10. 2026, oprava schodů\n- Pavel Malý: 1. 11. 2026, plovoucí podlaha"
+     }
+    ],
+    "waiting_total": 6,
+    "waiting_by_type": {
+     "notice": 6
+    },
+    "waiting": [
+     {
+      "type": "notice",
+      "status": "pending",
+      "at": "2026-11-06T20:24:17+01:00",
+      "payload": {
+       "text": "Zákazník potvrdil termín."
+      }
+     },
+     {
+      "type": "notice",
+      "status": "pending",
+      "at": "2026-11-06T20:24:17+01:00",
+      "payload": {
+       "text": "Zákazník potvrdil termín."
+      }
+     },
+     {
+      "type": "notice",
+      "status": "pending",
+      "at": "2026-11-06T20:24:17+01:00",
+      "payload": {
+       "text": "Zákazník potvrdil termín."
+      }
+     },
+     {
+      "type": "notice",
+      "status": "pending",
+      "at": "2026-11-06T20:24:17+01:00",
+      "payload": {
+       "text": "Zákazník potvrdil termín."
+      }
+     },
+     {
+      "type": "notice",
+      "status": "pending",
+      "at": "2026-11-06T20:24:17+01:00",
+      "payload": {
+       "text": "Zákazník potvrdil termín."
+      }
+     },
+     {
+      "type": "notice",
+      "status": "pending",
+      "at": "2026-11-06T20:24:17+01:00",
+      "payload": {
+       "text": "Zákazník potvrdil termín."
+      }
+     }
+    ]
+   },
+   "human_label": "holds",
+   "human_note": null
+  }
+ ]
+}

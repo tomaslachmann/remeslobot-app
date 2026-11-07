@@ -6,6 +6,7 @@ use App\Domain\Appointments\Appointment;
 use App\Domain\Appointments\Booking\AlternativeSlots;
 use App\Domain\Appointments\Consumers\TradesmanQuestions;
 use App\Domain\Calendar\AppointmentState;
+use App\Domain\Company\Company;
 use App\Support\Time\IsoTimeRange;
 use App\Support\Time\TimeRange;
 
@@ -41,7 +42,8 @@ final readonly class CollisionQuestions
 
     /**
      * Obsah otázky ke srážce podržení `$appointment` s dřívějším termínem `$kept` (`null`, když
-     * chybí). Verze termínů jsou z doby otázky, aby stará odpověď nezměnila novější čas.
+     * chybí). Verze termínů jsou z doby otázky, aby stará odpověď nezměnila novější čas. Jiné časy
+     * mají posun pásma firmy: aplikace je ukazuje tak, jak jsou napsané.
      *
      * @return array<string, mixed>
      */
@@ -49,11 +51,16 @@ final readonly class CollisionQuestions
     {
         $question = ['kind' => self::kindFor($kept), 'appointment_id' => $appointment->id, 'version' => $appointment->version];
 
-        return $kept === null ? $question : [
+        if ($kept === null) {
+            return $question;
+        }
+        $timezone = Company::current()->timezone;
+
+        return [
             ...$question,
             'kept_appointment_id' => $kept->id,
             'kept_version' => $kept->version,
-            'alternatives' => array_map(fn (TimeRange $slot) => IsoTimeRange::toFields($slot), $this->alternatives->for($appointment)),
+            'alternatives' => array_map(fn (TimeRange $slot) => IsoTimeRange::toFieldsIn($slot, $timezone), $this->alternatives->for($appointment)),
         ];
     }
 

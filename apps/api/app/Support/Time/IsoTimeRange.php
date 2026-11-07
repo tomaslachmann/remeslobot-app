@@ -19,6 +19,16 @@ final class IsoTimeRange
     }
 
     /**
+     * Stejné pole s posunem pásma `$timezone`: pro čas, který aplikace ukazuje tak, jak je napsaný.
+     *
+     * @return array{starts_at: string, ends_at: string}
+     */
+    public static function toFieldsIn(TimeRange $range, Timezone $timezone): array
+    {
+        return ['starts_at' => $range->start->setTimezone($timezone->name)->format(DATE_ATOM), 'ends_at' => $range->end->setTimezone($timezone->name)->format(DATE_ATOM)];
+    }
+
+    /**
      * Interval z pole `{"starts_at", "ends_at"}`, nebo `null`, když pole chybí, čas není
      * ISO 8601 s posunem nebo začátek není před koncem. Pole navíc neověřuje (volající).
      */

@@ -69,12 +69,14 @@ it('řemeslník vidí čekající návrhy své firmy s obsahem, odpověďmi a č
         [
             'id' => $question, 'type' => 'question', 'status' => 'pending', 'room_id' => $this->room,
             'payload' => ['kind' => 'text', 'text' => 'Kdy můžeš k Novákům?', 'options' => ['zítra', 'v pátek']],
+            'appointments' => [],
             'answer_options' => [['option' => 'zítra'], ['option' => 'v pátek']], 'free_text_field' => 'text',
             'requires_signature' => false, 'created_at' => '2026-11-09T08:15:00Z',
         ],
         [
             'id' => $approval, 'type' => 'approval', 'status' => 'pending', 'room_id' => $this->room,
             'payload' => ['text' => 'Poslat Novákovi odpověď?', 'command' => ['type' => 'test_command', 'input' => []]],
+            'appointments' => [],
             'answer_options' => [['decision' => 'approve'], ['decision' => 'decline']], 'free_text_field' => null,
             'requires_signature' => false, 'created_at' => '2026-11-09T08:20:00Z',
         ],

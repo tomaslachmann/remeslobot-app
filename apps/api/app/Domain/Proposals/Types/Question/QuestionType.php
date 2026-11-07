@@ -70,6 +70,12 @@ final readonly class QuestionType implements ProposalType
         return new AnswerOptions(array_map(fn (string $option) => ['option' => $option], $this->options($proposal, 'invalid_payload')), 'text');
     }
 
+    /** @throws Rejection */
+    public function appointmentIds(Proposal $proposal): array
+    {
+        return $this->contents->of($proposal->payload, 'invalid_payload')->appointmentIds($proposal->payload);
+    }
+
     /**
      * Možnosti, které obsah otázky nabízí; neznámý obsah je odmítnutí `$code`.
      *

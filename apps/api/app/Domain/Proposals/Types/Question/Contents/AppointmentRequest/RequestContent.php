@@ -57,6 +57,12 @@ final readonly class RequestContent extends QuestionContentModule
         return $command === null ? null : new CommandCall($command, ['appointment_id' => $payload['appointment_id'], 'version' => $payload['version']]);
     }
 
+    public function appointmentIds(array $payload): array
+    {
+        /** @var list<string> validate() hlídá UUID */
+        return [$payload['appointment_id']];
+    }
+
     /**
      * Otázka nese, co zákazník chce (ten čas) a že na to čeká: předání nahrazuje, řemeslník
      * dostane jednu otázku (G1; #345 S3 „otázka z nástroje nahrazuje předání“, Q2).

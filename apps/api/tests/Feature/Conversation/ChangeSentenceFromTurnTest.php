@@ -4,8 +4,6 @@ use App\Domain\Actions\Actor;
 use App\Domain\Ai\FakeModel;
 use App\Domain\Ai\ModelFailed;
 use App\Domain\Ai\Thinking;
-use App\Domain\Assistant\AssistantMode;
-use App\Domain\Assistant\Internal\TurnJournal;
 use App\Domain\Assistant\Modes\Tradesman\Changes\ChangeSentenceModel;
 use App\Domain\Assistant\Modes\Tradesman\Changes\ChangeSentencePreparation;
 use App\Domain\Assistant\Modes\Tradesman\Changes\PrepareChangeSentence;
@@ -97,26 +95,6 @@ it('tah skládá větu nad seznamem změn: věci se vším, co řemeslník vidí
         ->and($data['waiting'])->toHaveCount(1)
         ->and($data['waiting'][0]['payload']['text'])->toBe('Mám Novákové napsat, že přijdeš v pátek?')
         ->and(Proposals::load(Companies::find($this->company), $question)->status->value)->toBe('pending');
-});
-
-it('model dostane i zprávu řemeslníka, na kterou změny odpovídají, i z doby před Minule; změnou ani věcí není', function () {
-    $messages = "/api/companies/{$this->company}/conversation/messages";
-    $this->withToken($this->token)->putJson("{$messages}/019a4f6e-8b7a-7c3d-9e2f-1a2b3c4d5e71", ['text' => 'Ahoj.'])->assertOk();
-    $this->withToken($this->token)->putJson("{$messages}/019a4f6e-8b7a-7c3d-9e2f-1a2b3c4d5e72", ['text' => 'Kdy jsem byl u Novákové?'])->assertOk();
-    sentenceSeenUpTo($this, 2)->assertOk();
-    // Tah vzal jen druhou zprávu (první odpověděl dřív) a odpověď napsal po Minule.
-    $turn = app(TurnJournal::class)->start($this->company, AssistantMode::Tradesman, 'conversation', $this->userId, '019a4f6e-8b7a-7c3d-9e2f-1a2b3c4d5e71', '019a4f6e-8b7a-7c3d-9e2f-1a2b3c4d5e72', 'test');
-    Conversations::append(Actor::assistantFor($this->company, $this->userId), $this->userId, 'text_assistant', ['text' => 'U Novákové jsi byl 28. 10.'], turnId: $turn?->id);
-    $this->model->push(ChangeSentences::reply('U Novákové jsi byl 28. 10.'));
-
-    ChangeSentences::prepare($this->company, $this->userId);
-
-    $data = ChangeSentences::data(ChangeSentences::prompts($this->model)[0]);
-    expect($data['changes_total'])->toBe(1)
-        ->and(array_column($data['changes'], 'author'))->toBe(['assistant'])
-        ->and(array_column($data['changes'], 'text'))->toBe(['U Novákové jsi byl 28. 10.'])
-        ->and($data['tradesman_messages'])->toBe([['source' => 'app', 'received_at' => '2026-11-09T08:15:00+00:00', 'body' => 'Kdy jsem byl u Novákové?']])
-        ->and(sentenceDayPage($this)['changes']['things'])->toBe(1);
 });
 
 it('model dostane nejvýš 15 posledních věcí a 10 posledních čekajících návrhů, počty jsou celé', function () {

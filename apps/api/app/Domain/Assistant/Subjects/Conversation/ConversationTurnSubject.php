@@ -43,6 +43,7 @@ final readonly class ConversationTurnSubject implements TurnSubject
         private EntryKinds $kinds,
         private MemoryRecall $memory,
         private EntryDigest $digest,
+        private WaitingProposals $waiting,
     ) {}
 
     public function name(): string
@@ -83,6 +84,8 @@ final readonly class ConversationTurnSubject implements TurnSubject
             'weekday' => self::weekday($now),
             'now' => $now->format(DATE_ATOM),
             'memory' => $this->memory->for($turn),
+            // Co na něj čeká k rozhodnutí, napříč subjekty firmy (#644); když nic, klíč chybí.
+            ...$this->waiting->of($turn->subjectId, $timezone),
             'history' => $history,
         ];
 

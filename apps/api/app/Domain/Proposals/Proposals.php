@@ -127,15 +127,17 @@ final readonly class Proposals
      * Otevřené návrhy firmy z kontextu ({@see open()}) pro výpis v aplikaci (#170), od nejstaršího,
      * každý s odpověďmi, které nabízí jeho druh, s termíny, na které odkazuje (#614), a s tím, kdo a
      * co chtěl (#645). Termíny a zprávy se čtou najednou pro celý výpis; termín, který ve firmě není,
-     * v seznamu návrhu chybí.
+     * v seznamu návrhu chybí. S `$latest` jen tolik nejnovějších, pořád od nejstaršího (kontext tahu, #644).
      *
      * TODO(#596): po zavedení rolí omezit výpis návrhů včetně `appointments` a zprávy zákazníka; člen vidí jen své zakázky.
      *
      * @return list<OpenProposal>
      */
-    public function waiting(): array
+    public function waiting(?int $latest = null): array
     {
-        $proposals = array_values($this->open()->orderBy('created_at')->orderBy('id')->get()->all());
+        $proposals = $latest === null
+            ? array_values($this->open()->orderBy('created_at')->orderBy('id')->get()->all())
+            : array_reverse(array_values($this->open()->orderByDesc('created_at')->orderByDesc('id')->limit($latest)->get()->all()));
         $stored = array_map($this->stored(...), $proposals);
         $ids = array_values(array_unique(array_merge(...array_column($stored, 'appointment_ids'))));
         $appointments = $ids === [] ? [] : $this->appointmentParts->ofAppointments($ids, Company::current()->timezone);

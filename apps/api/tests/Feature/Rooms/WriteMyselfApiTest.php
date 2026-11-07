@@ -286,7 +286,7 @@ it('bez klíče, bez textu nebo s neznámým kanálem je chyba ověření', func
     'neznámý kanál' => [['text' => 'Ahoj.', 'channel' => 'fax'], true, 'unknown_channel'],
 ]);
 
-it('firma A s ID místnosti firmy B i člen bez přiřazení dostanou 404 a nic neodejde', function () {
+it('firma A i její člen s ID místnosti firmy B dostanou 404 a nic neodejde', function () {
     $mine = writeMyselfRoom($this);
     $foreign = writeMyselfRoom($this);
     ['token' => $memberToken, 'user' => $member] = CompanyDetailsApi::owner($this);
@@ -294,10 +294,21 @@ it('firma A s ID místnosti firmy B i člen bez přiřazení dostanou 404 a nic 
 
     writeMyself($this, ['token' => $mine['token'], 'company' => $mine['company'], 'room' => $foreign['room']], ['text' => 'Cizí.'])->assertNotFound();
     writeMyself($this, $foreign, ['text' => 'Cizí firma.'], token: $mine['token'])->assertNotFound();
-    writeMyself($this, $mine, ['text' => 'Člen.'], token: $memberToken)->assertNotFound();
+    writeMyself($this, $foreign, ['text' => 'Člen cizí firmy.'], token: $memberToken)->assertNotFound();
 
     expect(Outbound::outgoing($mine['company'], $mine['room']))->toBe([])
         ->and(Outbound::outgoing($foreign['company'], $foreign['room']))->toBe([]);
+});
+
+it('aktivní člen může napsat zákazníkovi přes Píšu sám', function () {
+    $room = writeMyselfRoom($this);
+    ['token' => $memberToken, 'user' => $member] = CompanyDetailsApi::owner($this);
+    Companies::addMember($room['company'], $member, 'member');
+
+    writeMyself($this, $room, ['text' => 'Napíšu vám zítra.'], token: $memberToken)->assertCreated()
+        ->assertJsonPath('body', 'Napíšu vám zítra.')
+        ->assertJsonPath('author_kind', 'tradesman')
+        ->assertJsonPath('status', 'queued');
 });
 
 it('pod jménem řemeslníka píše jen řemeslník, parťák ani za něj ne', function (Closure $actor) {

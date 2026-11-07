@@ -21,6 +21,7 @@ export {
   badgeSizes,
   barSizes,
   bubbleSizes,
+  calendarSizes,
   checkboxSizes,
   choiceSizes,
   codeSizes,

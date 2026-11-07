@@ -12,7 +12,7 @@ const timeOf = (createdAt: string) => {
  * Řádky záznamů v jejich pořadí s volnými kusy mezi nimi: volný kus jde před první novější záznam,
  * za všechny, když žádný novější není. Pořadí záznamů se nemění, na obrazovce nemusí jít podle času
  * (karta pod větou svého tahu), takže se hledá první novější, ne poslední starší: odpověď uložená až
- * po kusu zůstane pod ním. Co je starší než první záznam, stojí před ním. Stejný čas dá stejné místo.
+ * po kusu zůstane pod ním. Co je starší než první záznam, stojí před ním. Stejný čas dá stejné místo a volné kusy drží pořadí ze vstupu (určuje ho `useProposals`).
  */
 export function placeByTime<Row>(entries: readonly Timed<Row>[], loose: readonly Timed<Row>[]): readonly Row[] {
   const placed = entries.map((entry) => ({ ...entry, time: timeOf(entry.createdAt) }));

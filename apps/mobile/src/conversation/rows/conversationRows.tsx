@@ -116,10 +116,12 @@ function sentencesBeforeBlocks(entries: readonly ConversationEntry[]): readonly 
  * řádek. `settledSeq` je poslední záznam z otevření; co je novější, Bára říká právě teď. Blok
  * dostane dnešek firmy (datum první stránky). Blok druhu, který tahle verze aplikace nezná
  * (novější server), se přeskočí, stejně jako záznam bez textu, bloku i otevřeného návrhu. Návrh se
- * záznamem stojí na místě záznamu (pod větou svého tahu, 7j, 28a). Otevřený návrh bez záznamu na
- * načtených stránkách (místnost, termín, starší den) stojí podle času vzniku mezi záznamy dneška a
- * starší na jeho začátku, pod větou o změnách (rozhodnutí zakladatele k #643): nová zpráva je vždy
- * dole. Návrh, který aplikace neumí ukázat, se přeskočí. `isNew`: návrh přišel až po otevření rozhovoru.
+ * záznamem z dneška stojí na místě záznamu (pod větou svého tahu, 7j, 28a). Návrh bez záznamu v dnešku
+ * (místnost, termín, starší den) stojí podle času vzniku mezi záznamy dneška a starší na jeho začátku,
+ * pod větou o změnách (rozhodnutí zakladatele k #643): nová zpráva je vždy dole. Záznam ze starší
+ * stránky místo nedává: karta se po načtení historie nehne, čekající ani vyřízená, a jiné návrhy tu
+ * nejsou (`useProposals`). Návrh, který aplikace neumí ukázat, se přeskočí. `isNew`: návrh přišel až po
+ * otevření rozhovoru.
  */
 export function conversationRows(
   pages: readonly ConversationDay[],
@@ -165,6 +167,7 @@ export function conversationRows(
     final: true,
   });
   const shown = new Map(proposals.filter(isKnownProposal).map((proposal) => [proposal.id, proposal]));
+  // TODO(#651): návrh pošle `turn_id`, karta bez záznamu se pak drží pod větou jako ostatní.
   const proposalRowOf = (proposal: OpenProposal, entry?: ConversationEntry): ConversationRow => ({
     key: `proposal-${proposal.id}`,
     view: 'proposal',
@@ -182,7 +185,7 @@ export function conversationRows(
   const entryRows = (entry: ConversationEntry, today: boolean): ConversationRow[] => {
     if (entry.text !== null) return [rowOf(entry, entry.text, today)];
     const proposal = entry.proposal_id === null ? undefined : shown.get(entry.proposal_id);
-    if (proposal) {
+    if (proposal && today) {
       shown.delete(proposal.id);
 
       return [proposalRowOf(proposal, entry)];
@@ -201,6 +204,7 @@ export function conversationRows(
       return { today, changes, entries: sentencesBeforeBlocks(day.entries).map((entry) => ({ createdAt: entry.created_at, rows: entryRows(entry, today) })) };
     });
   // Až po záznamech: `entryRows` vyřazuje ze `shown` návrhy, které svůj záznam našly.
+  // TODO(#650): karta na začátku dneška může být mimo obrazovku a neohlásí se: proužek „Čeká na tebe“.
   const placeless = [...shown.values()].map((proposal) => ({ createdAt: proposal.created_at, rows: [proposalRowOf(proposal)] }));
   const timeline =
     days.length === 0 ? placeByTime([], placeless) : days.flatMap(({ today, changes, entries }) => [...changes, ...placeByTime(entries, today ? placeless : [])]);

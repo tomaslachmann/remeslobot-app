@@ -219,6 +219,16 @@ it('návrh se záznamem stojí na místě záznamu, jeho čas ho nepřesune', ()
   expect(order(rows)).toEqual([1, 'p:a', 3]);
 });
 
+it('záznam ze starší stránky místo nedává: karta po načtení historie zůstane na začátku dneška', () => {
+  const reference = { ...said(1, 'assistant', '09:00:00'), date: '2026-11-05', created_at: '2026-11-05T09:00:00.123456Z', text: null, kind: 'proposal_ref', proposal_id: 'a' };
+  const older = page([reference, { ...said(2, 'tradesman', '10:00:00'), date: '2026-11-05', created_at: '2026-11-05T10:00:00.123456Z' }], { date: '2026-11-05', changes: null });
+  const today = page([said(3, 'tradesman', '09:00:00')]);
+  const open = [proposalAt('a', '2026-11-05T09:00:00Z')];
+
+  expect(order(conversationRows([today], null, 3, open))).toEqual(['changes', 'p:a', 3]);
+  expect(order(conversationRows([today, older], null, 3, open))).toEqual([2, 'changes', 'p:a', 3]);
+});
+
 it('návrh bez záznamu se nevejde mezi větu a kartu jejího tahu a odpověď uložená po něm je pod ním', () => {
   const stored = [said(1, 'tradesman', '09:00:00'), { ...blockEntry(2, 'turn-1'), created_at: '2026-11-06T09:00:02.123456Z' }, said(3, 'assistant', '09:00:08', 'turn-1')];
   const rows = conversationRows([page(stored, noChanges)], null, 3, [proposalAt('during', '2026-11-06T09:00:05Z'), proposalAt('after', '2026-11-06T09:00:10Z')]);

@@ -136,7 +136,7 @@ it('ponechá existující nastavení kalendáře', function () {
     expect($settings())->toBe($before);
 });
 
-it('zapíše obsazení zítra 8–9 a nepřítomnost od pozítří: Bára nabízí čas kolem obsazení a pak až po návratu', function () {
+it('zapíše obsazení zítra 12–13 a nepřítomnost od pozítří: Bára nabízí čas za obsazením a pak až po návratu', function () {
     app()->instance('env', 'local');
     $this->artisan('demo:seed', ['--phone' => $this->phone])->assertSuccessful();
     $this->artisan('demo:seed', ['--phone' => $this->phone])->assertSuccessful();
@@ -147,8 +147,22 @@ it('zapíše obsazení zítra 8–9 a nepřítomnost od pozítří: Bára nabíz
         app(AlternativeSlots::class)->of($this->user, AppointmentKind::Survey, $survey),
     ));
 
-    // Teď je pondělí 9. 11. 9:15, lhůta podržení úterý 12:00; v úterý je obsazeno 8–9 a termín ve 13:00,
+    // Teď je pondělí 9. 11. 9:15, lhůta podržení úterý 12:00; v úterý je obsazeno 12–13 a termín 13–14,
     // nepřítomnost je středa až pátek a ukázková firma pracuje všech sedm dní.
-    expect($offered)->toBe(['2026-11-10 12:00', '2026-11-14 08:00'])
+    expect($offered)->toBe(['2026-11-10 14:00', '2026-11-14 08:00'])
         ->and(CompanyContext::run($this->company, fn () => [DB::table('busy_times')->count(), DB::table('absences')->count()]))->toBe([1, 1]);
+});
+
+it('firma, která dnešní termíny už má, dostane ukázkový kalendář dodatečně', function () {
+    app()->instance('env', 'local');
+    $this->artisan('demo:seed', ['--phone' => $this->phone])->assertSuccessful();
+    $owner = DB::connection(Connections::OWNER);
+    $owner->table('busy_times')->where('company_id', $this->company)->delete();
+    $owner->table('absences')->where('company_id', $this->company)->delete();
+    $owner->table('action_invocations')->where('company_id', $this->company)->where('idempotency_key', 'demo:seed:appointments:2026-11-09:calendar')->delete();
+
+    $this->artisan('demo:seed', ['--phone' => $this->phone])->expectsOutputToContain('už ukázkové termíny na dnešek má')->assertSuccessful();
+
+    expect(CompanyContext::run($this->company, fn () => [DB::table('busy_times')->count(), DB::table('absences')->count()]))->toBe([1, 1])
+        ->and(DemoCompany::records($this->company)['appointments'])->toBe(3);
 });

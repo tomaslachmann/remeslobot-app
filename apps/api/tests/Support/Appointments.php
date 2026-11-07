@@ -9,12 +9,14 @@ use App\Domain\Appointments\Appointments as DomainAppointments;
 use App\Domain\Calendar\Actions\SetCalendarSettings;
 use App\Domain\Calendar\AppointmentKind;
 use App\Domain\Company\Company;
+use App\Domain\Company\Membership;
 use App\Domain\Proposals\Proposal;
 use App\Support\Tenancy\CompanyContext;
 use App\Support\Time\TimeRange;
 use Carbon\CarbonImmutable;
 use Illuminate\Support\Facades\Artisan;
 use Illuminate\Support\Str;
+use Tests\Support\Calendar\MemberCalendarRows;
 
 /**
  * Harness pro testy termínů (#27): firma s pracovní dobou Po–Pá 8–16 a zaměřením na hodinu,
@@ -53,6 +55,17 @@ final readonly class Appointments
         $customer = Rooms::sms($this->company, $phone)->senderPersonId ?? throw new \LogicException('Zpráva nepřiřadila zákazníka.');
 
         return new self($this->company, $this->workerId, $customer, Jobs::create($this->company, $customer));
+    }
+
+    /**
+     * Řádek soukromého kalendáře řemeslníka (`busy_times`, `absences`).
+     *
+     * @param  array<string, mixed>  $data
+     */
+    public function calendarRow(string $table, array $data): void
+    {
+        $membership = CompanyContext::run($this->company->id, fn () => Membership::activeFor($this->workerId)?->id ?? throw new \LogicException('Chybí členství.'));
+        MemberCalendarRows::insert($this->company, $membership, $table, $data);
     }
 
     public static function at(string $local): CarbonImmutable

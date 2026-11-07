@@ -5,7 +5,6 @@ namespace App\Domain\Assistant\Tools\FreeTime;
 use App\Domain\Actions\Risk\Free\Free;
 use App\Domain\Ai\Tool;
 use App\Domain\Ai\ToolCall;
-use App\Domain\Appointments\Booking\CalendarFit;
 use App\Domain\Assistant\AssistantMode;
 use App\Domain\Assistant\AssistantTurn;
 use App\Domain\Assistant\Tools\Deferral;
@@ -28,10 +27,10 @@ use Carbon\CarbonImmutable;
  * od–do z kalendáře ({@see Availability}, #26) jako blok volna. Kalendář je vždy uživatele, za
  * kterého parťák jedná. Okno, které už začalo, ukáže od teď; co už proběhlo, ne.
  *
- * Soukromé zdroje, které kalendář ještě nezná (obsazeno #79, nepřítomnosti #80), blok vede mezi
- * neznámými (`unknown`): neznámé není volné a parťák to řemeslníkovi řekne (rozhodnutí manažera
- * k PR #460). Řemeslník svůj soukromý život zná; zákazníkovi se čas z neúplného kalendáře
- * nenabízí ({@see CalendarFit} dál odmítá). Kalendář bez pracovní doby je chyba.
+ * Obsazení a nepřítomnosti jsou z databáze (#603). Co v nich není, je volno (zakladatel 7. 11. 2026:
+ * „Prázdný = volno, eval později (Recommended)“). Jen zdroj, který firma napojený nemá, blok vede
+ * mezi neznámými (`unknown`): neznámé není volné a parťák to řemeslníkovi řekne (rozhodnutí manažera
+ * k PR #460). Kalendář bez pracovní doby je chyba.
  * Jen v rozhovoru s řemeslníkem; třída rizika je čtení.
  */
 final readonly class FreeTimeTool implements Free, TurnTool

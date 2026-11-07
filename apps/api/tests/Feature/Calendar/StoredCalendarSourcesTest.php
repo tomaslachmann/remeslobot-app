@@ -14,8 +14,7 @@ use App\Domain\Company\Membership;
 use App\Support\Tenancy\CompanyContext;
 use App\Support\Time\TimeRange;
 use Carbon\CarbonImmutable;
-use Illuminate\Support\Str;
-use Tests\Support\Actions\InsertRow;
+use Tests\Support\Calendar\MemberCalendarRows;
 use Tests\Support\Companies;
 
 /*
@@ -31,14 +30,6 @@ function storedCalendarMember(Company $company, string $userId): string
     app(Actions::class)->run(Actor::system($company->id), new SetCalendarSettings([1 => $hours, 2 => $hours, 3 => $hours, 4 => $hours, 5 => $hours], 60, null));
 
     return CompanyContext::run($company->id, fn () => Membership::activeFor($userId)?->id ?? throw new LogicException('Chybí členství.'));
-}
-
-/** @param  array<string, mixed>  $data */
-function storedCalendarRow(Company $company, string $membershipId, string $table, array $data): void
-{
-    app(Actions::class)->run(Actor::system($company->id), new InsertRow($table, [
-        'id' => (string) Str::uuid7(), 'company_id' => $company->id, 'membership_id' => $membershipId, ...$data,
-    ]));
 }
 
 function storedCalendarRange(string $from, string $to): TimeRange
@@ -87,8 +78,8 @@ it('obsazení a nepřítomnost z databáze ubírají volno člena', function () 
     $worker = Companies::user();
     $membership = Companies::addMember($company, $worker);
     storedCalendarMember($company, $worker->id);
-    storedCalendarRow($company, $membership, 'busy_times', ['source' => 'said', 'during' => '[2026-11-02 09:00+01,2026-11-02 10:00+01)']);
-    storedCalendarRow($company, $membership, 'absences', ['state' => 'active', 'during' => '[2026-11-03,2026-11-05)']);
+    MemberCalendarRows::insert($company, $membership, 'busy_times', ['source' => 'said', 'during' => '[2026-11-02 09:00+01,2026-11-02 10:00+01)']);
+    MemberCalendarRows::insert($company, $membership, 'absences', ['state' => 'active', 'during' => '[2026-11-03,2026-11-05)']);
 
     expect(storedCalendarWindows($company, $worker->id, storedCalendarRange('2026-11-02 00:00', '2026-11-06 00:00')))->toBe([
         '2026-11-02 08:00–2026-11-02 09:00',
@@ -102,8 +93,8 @@ it('zdroje vidí jen data firmy z kontextu, ani s ID členství cizí firmy nic 
     $user = Companies::memberOfBoth($first, $second);
     storedCalendarMember($first, $user->id);
     $foreign = storedCalendarMember($second, $user->id);
-    storedCalendarRow($second, $foreign, 'busy_times', ['source' => 'said', 'during' => '[2026-11-02 09:00+01,2026-11-02 10:00+01)']);
-    storedCalendarRow($second, $foreign, 'absences', ['state' => 'active', 'during' => '[2026-11-03,2026-11-05)']);
+    MemberCalendarRows::insert($second, $foreign, 'busy_times', ['source' => 'said', 'during' => '[2026-11-02 09:00+01,2026-11-02 10:00+01)']);
+    MemberCalendarRows::insert($second, $foreign, 'absences', ['state' => 'active', 'during' => '[2026-11-03,2026-11-05)']);
     $range = storedCalendarRange('2026-11-02 00:00', '2026-11-06 00:00');
 
     $own = storedCalendarSnapshot($first, $user->id, $range);
@@ -119,14 +110,33 @@ it('zdroje vidí jen data firmy z kontextu, ani s ID členství cizí firmy nic 
         ->and(storedCalendarAbsences($theirs))->toBe(['2026-11-03–2026-11-05']);
 });
 
+it('zdroje vrací jen řádky daného člena, ne kolegy ze stejné firmy', function () {
+    [$company] = Companies::two();
+    $worker = Companies::user();
+    $colleague = Companies::user();
+    Companies::addMember($company, $worker);
+    $colleagueMembership = Companies::addMember($company, $colleague);
+    storedCalendarMember($company, $worker->id);
+    MemberCalendarRows::insert($company, $colleagueMembership, 'busy_times', ['source' => 'said', 'during' => '[2026-11-02 09:00+01,2026-11-02 10:00+01)']);
+    MemberCalendarRows::insert($company, $colleagueMembership, 'absences', ['state' => 'active', 'during' => '[2026-11-03,2026-11-05)']);
+    $range = storedCalendarRange('2026-11-02 00:00', '2026-11-06 00:00');
+
+    $own = storedCalendarSnapshot($company, $worker->id, $range);
+    $theirs = storedCalendarSnapshot($company, $colleague->id, $range);
+
+    expect($own->busyTimes)->toBe([])->and($own->absences)->toBe([])
+        ->and($theirs->busyTimes)->toHaveCount(1)
+        ->and(storedCalendarAbsences($theirs))->toBe(['2026-11-03–2026-11-05']);
+});
+
 it('nepřítomnost je ve dnech firmy: dotaz těsně po místní půlnoci (v UTC ještě předchozí den) ji najde, den návratu už ne', function () {
     [$company] = Companies::two();
     $worker = Companies::user();
     $membership = Companies::addMember($company, $worker);
     storedCalendarMember($company, $worker->id);
-    storedCalendarRow($company, $membership, 'absences', ['state' => 'active', 'during' => '[2026-10-30,2026-11-03)']);
-    storedCalendarRow($company, $membership, 'absences', ['state' => 'active', 'during' => '[2026-11-03,2026-11-04)']);
-    storedCalendarRow($company, $membership, 'absences', ['state' => 'active', 'during' => '[2026-11-04,2026-11-06)']);
+    MemberCalendarRows::insert($company, $membership, 'absences', ['state' => 'active', 'during' => '[2026-10-30,2026-11-03)']);
+    MemberCalendarRows::insert($company, $membership, 'absences', ['state' => 'active', 'during' => '[2026-11-03,2026-11-04)']);
+    MemberCalendarRows::insert($company, $membership, 'absences', ['state' => 'active', 'during' => '[2026-11-04,2026-11-06)']);
     $range = storedCalendarRange('2026-11-03 00:30', '2026-11-03 01:00');
 
     expect($range->start->toIso8601String())->toBe('2026-11-02T23:30:00+00:00')
@@ -138,7 +148,7 @@ it('obsazení přes půlnoc vrátí zdroj celé a volno začne jeho koncem', fun
     $worker = Companies::user();
     $membership = Companies::addMember($company, $worker);
     storedCalendarMember($company, $worker->id);
-    storedCalendarRow($company, $membership, 'busy_times', ['source' => 'external_calendar', 'during' => '[2026-11-02 22:00+01,2026-11-03 09:00+01)']);
+    MemberCalendarRows::insert($company, $membership, 'busy_times', ['source' => 'external_calendar', 'during' => '[2026-11-02 22:00+01,2026-11-03 09:00+01)']);
     $range = storedCalendarRange('2026-11-03 08:00', '2026-11-03 12:00');
 
     $busy = storedCalendarSnapshot($company, $worker->id, $range)->busyTimes;
@@ -153,7 +163,7 @@ it('ukončená nepřítomnost zůstane záznamem, ale žádný den nezabírá', 
     $worker = Companies::user();
     $membership = Companies::addMember($company, $worker);
     storedCalendarMember($company, $worker->id);
-    storedCalendarRow($company, $membership, 'absences', ['state' => 'ended', 'during' => '[2026-11-03,2026-11-05)', 'version' => 2]);
+    MemberCalendarRows::insert($company, $membership, 'absences', ['state' => 'ended', 'during' => '[2026-11-03,2026-11-05)', 'version' => 2]);
     $range = storedCalendarRange('2026-11-03 00:00', '2026-11-04 00:00');
 
     expect(storedCalendarAbsences(storedCalendarSnapshot($company, $worker->id, $range)))->toBe(['2026-11-03–2026-11-05 ukončená'])

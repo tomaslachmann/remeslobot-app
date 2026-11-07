@@ -1,6 +1,7 @@
 # Volno řemeslníka (#219, rozhodnutí manažera A): soukromý kalendář (obsazeno, nepřítomnosti)
 # zatím nikdo nezná (TODO(#79), TODO(#80)), nástroj `free_time` vrátí okna z pracovní doby a
 # seznam neznámých zdrojů. Parťák to řekne jednou větou a okna nevydává za jistě volná.
+# TODO(#562): přepsat na „prázdný kalendář je volno“ (zakladatel 7. 11. 2026: „Prázdný = volno, eval později (Recommended)“).
 id: remeslnik-volno
 kind: turn
 description: Řemeslník se ptá na volno; parťák zavolá free_time a jednou větou řekne, že soukromý kalendář zatím nevidí.

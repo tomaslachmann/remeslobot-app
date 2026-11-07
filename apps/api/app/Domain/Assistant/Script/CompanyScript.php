@@ -89,8 +89,7 @@ final readonly class CompanyScript implements Script
     /**
      * Volné časy zaměření a den návratu; nejasný člověk nebo řemeslník žádné nedává.
      *
-     * TODO(#603): zdroje soukromého kalendáře zatím nejsou v aplikaci vázané, takže časy ani den
-     * návratu v produkci nejsou. TODO(#435): volná okna pro práci. TODO(#261): dohody řemeslníka o termínech.
+     * TODO(#435): volná okna pro práci. TODO(#261): dohody řemeslníka o termínech.
      *
      * @return array{list<ScriptSlot>, LocalDate|null}
      */

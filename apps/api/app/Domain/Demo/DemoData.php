@@ -62,6 +62,8 @@ final readonly class DemoData
 
             $today = CarbonImmutable::now($world->read(fn () => Company::current()->timezone->name))->startOfDay();
             $key = 'demo:seed:appointments:'.$today->toDateString();
+            // Před kontrolou dávky, aby ho dostala i firma, která dnešní termíny už má. Duplicitu zastaví klíč akce.
+            $this->seedCalendar($system, $userId, $today, $key.':calendar');
             $jana = $this->personId($world, self::JANA);
             $janaActor = Actor::customerLink($companyId, $jana);
             if ($this->actions->completed($janaActor, ConfirmAppointment::class, $key) !== null) {
@@ -91,20 +93,20 @@ final readonly class DemoData
                     throw new RuntimeException('Ukázkový termín nešlo potvrdit: '.$confirmed->reason);
                 }
             }
-            $this->seedCalendar($system, $userId, $today, $key.':calendar');
 
             return true;
         });
     }
 
     /**
-     * Obsazeno zítra 8–9 a nepřítomnost od pozítří, návrat za pět dní (#603): Bára pak nabízí časy
-     * kolem obsazení a až od návratu. Dny jsou mimo termíny téže dávky; termín z dávky dalšího dne
-     * do starší nepřítomnosti padnout může (ukázková data). Časy jsou moje rozhodnutí (implementace).
+     * Obsazeno zítra 12–13 a nepřítomnost od pozítří, návrat za pět dní (#603): lhůta podržení je
+     * 12:00 dalšího dne, takže obsazení posune první nabízený čas, a další je až od návratu. Termíny
+     * téže dávky se s nimi nekryjí; termín z dávky dalšího dne do starší nepřítomnosti padnout může
+     * (ukázková data). Časy jsou moje rozhodnutí (implementace).
      */
     private function seedCalendar(Actor $system, string $userId, CarbonImmutable $today, string $key): void
     {
-        $busy = $today->addDay()->setTime(8, 0);
+        $busy = $today->addDay()->setTime(12, 0);
         $result = $this->actions->run($system, new RecordDemoCalendar(
             $userId, $busy->toIso8601String(), $busy->addHour()->toIso8601String(),
             $today->addDays(2)->toDateString(), $today->addDays(5)->toDateString(),

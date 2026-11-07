@@ -20,6 +20,7 @@ use App\Domain\Assistant\Fallbacks\ToolLimit\ToolLimitFallback;
 use App\Domain\Assistant\Fallbacks\TurnFallback;
 use App\Domain\Assistant\Fallbacks\TurnFallbacks;
 use App\Domain\Assistant\Fallbacks\UnrecoverableRecord\UnrecoverableRecordFallback;
+use App\Domain\Assistant\Gate\Claims\ClaimsStep;
 use App\Domain\Assistant\Gate\CustomerScope\CustomerScopeStep;
 use App\Domain\Assistant\Gate\GateStep;
 use App\Domain\Assistant\Gate\GateSteps;
@@ -75,6 +76,7 @@ use App\Domain\Assistant\Tools\OpenJobs\OpenJobsTool;
 use App\Domain\Assistant\Tools\ReplyCustomer\Claims\ClaimKind;
 use App\Domain\Assistant\Tools\ReplyCustomer\Claims\ClaimKinds;
 use App\Domain\Assistant\Tools\ReplyCustomer\Claims\Info\InfoClaim;
+use App\Domain\Assistant\Tools\ReplyCustomer\Claims\Price\PriceClaim;
 use App\Domain\Assistant\Tools\ReplyCustomer\Claims\PublicProfile\PublicProfileClaim;
 use App\Domain\Assistant\Tools\ReplyCustomer\ReplyCustomerTool;
 use App\Domain\Assistant\Tools\TurnTool;
@@ -129,8 +131,8 @@ final class AssistantServiceProvider extends ServiceProvider
             AskTradesmanTool::class, FreeSlotsTool::class, HoldAppointmentTool::class, JobStatusTool::class, NoteFromCustomerTool::class, OpenEnquiryTool::class, OpenJobsTool::class, ReplyCustomerTool::class,
             DayScheduleTool::class, WeekScheduleTool::class, MonthScheduleTool::class, FreeTimeTool::class, VisitsTool::class, NamePersonTool::class,
         ], self::TOOLS);
-        $this->app->tag([InfoClaim::class, PublicProfileClaim::class], self::CLAIM_KINDS);
-        $this->app->tag([ModeAllowlistStep::class, ToolInputStep::class, CustomerScopeStep::class, RiskClassStep::class], self::GATE_STEPS);
+        $this->app->tag([InfoClaim::class, PublicProfileClaim::class, PriceClaim::class], self::CLAIM_KINDS);
+        $this->app->tag([ModeAllowlistStep::class, ToolInputStep::class, CustomerScopeStep::class, RiskClassStep::class, ClaimsStep::class], self::GATE_STEPS);
         $this->app->tag([ExecuteDecision::class, ExecuteAndNotifyDecision::class, ProposeDecision::class, RejectDecision::class], self::DECISIONS);
         $this->app->tag([
             ToolLimitFallback::class, NoCustomerReplyFallback::class, UnrecoverableRecordFallback::class,

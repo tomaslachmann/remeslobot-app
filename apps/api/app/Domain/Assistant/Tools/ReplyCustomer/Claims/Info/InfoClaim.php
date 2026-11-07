@@ -2,6 +2,7 @@
 
 namespace App\Domain\Assistant\Tools\ReplyCustomer\Claims\Info;
 
+use App\Domain\Actions\Risk\Free\Free;
 use App\Domain\Ai\Schemas\StrictSchema;
 use App\Domain\Assistant\Script\ScriptContent;
 use App\Domain\Assistant\Tools\ReplyCustomer\Claims\ClaimKind;
@@ -14,7 +15,7 @@ use App\Domain\Assistant\Tools\ReplyCustomer\Claims\ClaimKind;
  * k #623. Důvod je volba zakladatele 7. 11. 2026 „Bez ceny a termínu sama (Recommended)“.
  * TODO(#628): den návratu patří k tvrzením o termínu.
  */
-final readonly class InfoClaim implements ClaimKind
+final readonly class InfoClaim implements ClaimKind, Free
 {
     public const string NAME = 'info';
 
@@ -37,6 +38,18 @@ final readonly class InfoClaim implements ClaimKind
         $topic = is_string($topicId) ? $script->topic($topicId) : null;
 
         return $topic === null || $topic->hasDate() ? null : $topic->data();
+    }
+
+    /** Odpověď, která nic nového neslibuje, odejde sama (zakladatel 7. 11. 2026: „Bez ceny a termínu sama (Recommended)“). */
+    public function riskType(): string
+    {
+        return self::class;
+    }
+
+    /** Téma mimo scénář nebo s datem Bára dostane jako chybu a odpoví bez něj dalším pokusem (#623). */
+    public function endsTurnWithoutSupport(): bool
+    {
+        return false;
     }
 
     public function phrase(array $claim, ScriptContent $script): ?string

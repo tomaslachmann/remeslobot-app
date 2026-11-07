@@ -10,18 +10,18 @@ use App\Domain\Ai\ToolCall;
 use App\Domain\Assistant\AssistantMode;
 use App\Domain\Assistant\AssistantTurn;
 use App\Domain\Assistant\Decisions\GateDecisions;
+use App\Domain\Assistant\Gate\Claims\ClaimsStep;
 use App\Domain\Assistant\Internal\TurnJournal;
 use App\Domain\Assistant\Modes\TurnMode;
-use App\Domain\Assistant\Script\Script;
 use App\Domain\Assistant\Tools\Deferral;
 use App\Domain\Assistant\Tools\ReplyCustomer\Check\ClaimCheck;
 use App\Domain\Assistant\Tools\ReplyCustomer\Claims\ClaimKind;
 use App\Domain\Assistant\Tools\ReplyCustomer\Claims\ClaimKinds;
 use App\Domain\Assistant\Tools\ToolOutcome;
 use App\Domain\Assistant\Tools\ToolRun;
-use App\Domain\Assistant\Tools\TurnChannel;
 use App\Domain\Assistant\Tools\TurnQuestion;
 use App\Domain\Assistant\Tools\TurnTool;
+use App\Domain\Company\Persona\AssistantPersonas;
 use App\Domain\People\Person;
 use App\Domain\People\ReplyMode;
 use App\Domain\Proposals\TurnKey;
@@ -35,10 +35,12 @@ use App\Support\Tenancy\CompanyContext;
  * tvrzení (scénář, profil řemeslníka), doplní jen fráze z tvrzení a kontrolní volání ({@see ClaimCheck}) hledá,
  * co v textu nemá oporu. Nástroj jen ověřuje: odpověď po kontrole vrátí ve výsledku a pošle ji režim
  * ({@see TurnMode::handOver()}) s výslovným stropem ({@see VerdictCeiling::explicit()}), nástroj strop
- * nemění. Třída rizika je proto čtení (značka `Free` na nástroji, zakladatel 7. 11. 2026: „Bez ceny
- * a termínu sama (Recommended)“: sama odejde odpověď, která nic nového neslibuje).
+ * nemění. Třída rizika nástroje je proto čtení (značka `Free`, zakladatel 7. 11. 2026: „Bez ceny
+ * a termínu sama (Recommended)“: sama odejde odpověď, která nic nového neslibuje); co slibují tvrzení
+ * (cena), rozhodne podle jejich druhu krok brány ({@see ClaimsStep}, #625). Tvrzení bez opory odpověď
+ * nepustí: podle druhu dostane model další pokus, nebo tah skončí předáním
+ * ({@see ClaimKind::endsTurnWithoutSupport()}).
  *
- * TODO(#625): tvrzení o ceně půjde přes krok brány na kartu; dokud není, cenu bez tvrzení zastaví kontrola.
  * TODO(#478): místnost bez člověka; dokud není, text modelu v ní neodejde a jede záloha
  * (zakladatel 7. 11. 2026: „Zeptá se, až s #478 (Recommended)“).
  */
@@ -53,7 +55,9 @@ final readonly class ReplyCustomerTool implements Free, TurnTool
         .'Piš vlastními slovy. Na začátek první zprávy v rozhovoru se pozdrav a představení přidají samy, takže se nezdrav ani nepředstavuj a jdi rovnou k věci. '
         .'Před odesláním proběhne kontrola: cena, termín, sleva, slib ani dostupnost bez tvrzení neodejdou. '
         .'Když kontrola něco najde, dostaneš důvod a máš jeden další pokus. '
-        .'Cenu ani termín tudy zatím neřekneš, na ty se zeptej řemeslníka. '
+        .'Cenu řekneš jen z potvrzeného ceníku ve scénáři, tvrzením price: místo částky napiš {claim:n} a částka se doplní sama. '
+        .'Odpověď s cenou může počkat na souhlas řemeslníka. Cenu, která v ceníku není, neříkej, tu řekne řemeslník. '
+        .'Termín tudy zatím neřekneš, na ten se zeptej řemeslníka. '
         .'Odesláním odpovědi tah končí, takže všechno ostatní, i otázku na řemeslníka, udělej před ní.';
 
     public const string SENT = 'Odpověď odešla zákazníkovi.';
@@ -65,6 +69,9 @@ final readonly class ReplyCustomerTool implements Free, TurnTool
     public const string CANNOT_REPLY = 'Tady odpověď neodejde.';
 
     public const string NOT_SENT = 'Odpověď neodešla, přepiš ji a zavolej nástroj znovu.';
+
+    /** Zpráva řemeslníkovi u odpovědi, která odešla bez ptaní, podle rodu persony: ženský, mužský tvar. */
+    private const array NOTICE = ['Zákazníkovi jsem rovnou odpověděla: „%s“', 'Zákazníkovi jsem rovnou odpověděl: „%s“'];
 
     public function __construct(private ClaimKinds $kinds, private TurnJournal $journal) {}
 
@@ -181,21 +188,15 @@ final readonly class ReplyCustomerTool implements Free, TurnTool
     /** Tvrzení, kontrakt zástupných míst a kontrolní volání; projde jen celé. */
     private function checked(ToolCall $call, AssistantTurn $turn): ToolOutcome
     {
-        /** @var list<array<string, mixed>> $claims schéma nástroje */
-        $claims = is_array($call->input['claims'] ?? null) ? array_values($call->input['claims']) : [];
-        $script = CompanyContext::run($turn->companyId, fn () => app(Script::class)->for($turn->companyId, RoomCustomer::of($turn->subjectId), TurnChannel::of($turn), $turn->startedAt));
+        [$script, $claims] = app(ReplyClaims::class)->of($call, $turn);
         $phrases = [];
         $supports = [];
 
-        foreach ($claims as $index => $claim) {
-            $kindName = $claim['kind'] ?? null;
-            $kind = is_string($kindName) ? $this->kinds->find($kindName) : null;
-            $support = $kind === null ? null : CompanyContext::run($turn->companyId, fn () => $kind->support($claim, $script));
-
+        foreach ($claims as $index => ['claim' => $claim, 'kind' => $kind, 'support' => $support]) {
             if ($kind === null || $support === null) {
-                return $this->failed($turn, 'Tvrzení '.($index + 1).' nemá oporu, nic neodešlo. Oprav ho, nebo se na to zeptej řemeslníka.', 'Tvrzení '.($index + 1).' nemá oporu.');
+                return $this->unsupported($turn, $index + 1, $kind);
             }
-            $phrase = $kind->phrase($claim, $script);
+            $phrase = CompanyContext::run($turn->companyId, fn () => $kind->phrase($claim, $script));
             $phrases[] = $phrase;
             $supports[] = ['kind' => $kind->name(), ...$support, ...($phrase === null ? [] : ['phrase' => $phrase])];
         }
@@ -204,6 +205,19 @@ final readonly class ReplyCustomerTool implements Free, TurnTool
         $violation = $text->violation();
 
         return $violation === null ? $this->afterCheck($turn, $text->rendered(), $supports) : $this->failed($turn, $violation);
+    }
+
+    /**
+     * Tvrzení `$number` nemá oporu: druh rozhodne, jestli model dostane další pokus, nebo tah hned
+     * skončí zálohou předání ({@see ClaimKind::endsTurnWithoutSupport()}).
+     */
+    private function unsupported(AssistantTurn $turn, int $number, ?ClaimKind $kind): ToolOutcome
+    {
+        if ($kind?->endsTurnWithoutSupport() === true) {
+            return ToolOutcome::endingError("Tvrzení {$number} není ve scénáři, zákazník ho neuslyší. Nic neodešlo, věc převezme řemeslník.");
+        }
+
+        return $this->failed($turn, "Tvrzení {$number} nemá oporu, nic neodešlo. Oprav ho, nebo se na to zeptej řemeslníka.", "Tvrzení {$number} nemá oporu.");
     }
 
     /**
@@ -218,11 +232,22 @@ final readonly class ReplyCustomerTool implements Free, TurnTool
         $findings = app(ClaimCheck::class)->findings($turn->companyId, $text, [...$supports, ...$questions]);
 
         if ($findings === []) {
-            return new ToolOutcome(self::SENT, reply: new CheckedReply($text), endsTurn: true);
+            return new ToolOutcome(self::SENT, notice: $this->notice($turn, $text), reply: new CheckedReply($text), endsTurn: true);
         }
         $reason = 'Odpověď neodešla, tohle v ní nemá tvrzení: '.implode('; ', $findings).'.';
 
         return $this->failed($turn, "{$reason} Přepiš ji bez toho a zavolej nástroj znovu, nebo se na to zeptej řemeslníka.", $reason);
+    }
+
+    /**
+     * Co řemeslník dostane, když odpověď odešla bez ptaní, protože oblast povolil (rozhodnutí brány
+     * „proveď a oznam“); jinde se zpráva nepoužije.
+     */
+    private function notice(AssistantTurn $turn, string $text): string
+    {
+        $persona = CompanyContext::run($turn->companyId, fn () => app(AssistantPersonas::class)->of($turn->companyId));
+
+        return sprintf($persona->gender->pick(...self::NOTICE), $text);
     }
 
     /**

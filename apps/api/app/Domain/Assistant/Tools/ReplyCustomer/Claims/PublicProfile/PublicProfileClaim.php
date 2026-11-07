@@ -2,6 +2,7 @@
 
 namespace App\Domain\Assistant\Tools\ReplyCustomer\Claims\PublicProfile;
 
+use App\Domain\Actions\Risk\Free\Free;
 use App\Domain\Ai\Schemas\StrictSchema;
 use App\Domain\Assistant\Script\ScriptContent;
 use App\Domain\Assistant\Tools\ReplyCustomer\Claims\ClaimKind;
@@ -20,7 +21,7 @@ use App\Domain\Company\Profile\TradesmanProfile;
  * TODO(#636): kontrola hledá jen chybějící oporu, ne rozpor s tvrzením; rozhodne měření.
  * TODO(#596): přiřazený člověk místo vlastníka vyžaduje změnu vstupu `support`.
  */
-final readonly class PublicProfileClaim implements ClaimKind
+final readonly class PublicProfileClaim implements ClaimKind, Free
 {
     public const string NAME = 'public_profile';
 
@@ -53,6 +54,18 @@ final readonly class PublicProfileClaim implements ClaimKind
         $value = is_string($field) ? (self::profile()[$field] ?? null) : null;
 
         return $value === null ? null : ['field' => $field, 'value' => $value];
+    }
+
+    /** Odpověď, která nic nového neslibuje, odejde sama (zakladatel 7. 11. 2026: „Bez ceny a termínu sama (Recommended)“). */
+    public function riskType(): string
+    {
+        return self::class;
+    }
+
+    /** Údaj, který firma nemá, Bára dostane jako chybu a odpoví bez něj dalším pokusem (#624). */
+    public function endsTurnWithoutSupport(): bool
+    {
+        return false;
     }
 
     public function phrase(array $claim, ScriptContent $script): ?string

@@ -1,0 +1,214 @@
+<?php
+
+use App\Domain\Ai\FakeModel;
+use App\Domain\Ai\Reply;
+use App\Domain\Assistant\Tools\ReplyCustomer\Claims\Info\InfoClaim;
+use App\Domain\Assistant\Tools\ReplyCustomer\Claims\Price\PriceClaim;
+use App\Domain\Assistant\Tools\ReplyCustomer\ReplyCustomerTool;
+use App\Domain\Company\Company;
+use App\Domain\Rooms\Outbound\OutboundMessages;
+use App\Domain\Rooms\Outbound\OutboundQueue;
+use App\Domain\Rooms\RoomCustomer;
+use App\Support\Tenancy\CompanyContext;
+use Illuminate\Support\Facades\DB;
+use Illuminate\Support\Facades\Queue;
+use Tests\Support\Assistant\ReplyTurns;
+use Tests\Support\Assistant\Turns;
+use Tests\Support\CleanDatabase;
+use Tests\Support\Companies;
+use Tests\Support\PriceList;
+use Tests\Support\Proposals;
+use Tests\Support\Risk\GrantedAreas;
+
+/*
+ * Tvrzení `price` a krok brány podle scénáře přes šev tahu s fake modelem (#625). Zakladatel
+ * 7. 11. 2026: „Nikdy, kritérium přepsat (Recommended)“ (cena mimo potvrzený ceník zákazníkovi
+ * neodejde ani s povolením oblasti; povolení říká jen, jestli potvrzená cena odejde bez karty),
+ * „Bez ceny a termínu sama (Recommended)“ a „Bez „za práci“ (Recommended)“. Kartu s cenou přinese
+ * #630; do té doby „navrhni“ kartu nezaloží a zákazník cenu bez povolení nedostane.
+ */
+
+uses(CleanDatabase::class);
+
+beforeEach(function () {
+    Proposals::registerTestModules();
+    Turns::registerTestModules();
+    PriceList::acceptSignatures();
+    app()->bind(OutboundMessages::class, OutboundQueue::class);
+    Queue::fake();
+});
+
+afterEach(fn () => Turns::repairInserts());
+
+/** Zákazník místnosti, pro kterého brána rozhoduje. */
+function priceClaimCustomer(Company $company, string $room): ?string
+{
+    return CompanyContext::run($company->id, fn () => RoomCustomer::of($room));
+}
+
+/** @return list<string> texty zpráv řemeslníkovi (oznámení) */
+function priceClaimNotices(Company $company): array
+{
+    return CompanyContext::run($company->id, fn () => DB::table('proposals')->where('type', 'notice')->orderBy('created_at')->get()
+        ->map(fn (object $p) => (string) (json_decode($p->payload, true)['text'] ?? ''))->all());
+}
+
+/** Položka, o které model mluví: v tahu firmy `$company` je mimo scénář. */
+function priceClaimOffScriptItem(Company $company, string $case): string
+{
+    return match ($case) {
+        'unconfirmed' => PriceList::item($company),
+        'foreign' => PriceList::confirmedItem(Companies::create('Jiná firma')),
+        'free' => PriceList::confirmedItem($company, 'Doprava zdarma', 0),
+        'made_up' => '0190a0a0-0000-7000-8000-000000000001',
+        default => PriceList::confirmedItem($company),
+    };
+}
+
+/** Tvrzení o ceně položky `$id`, s množstvím v jednotce položky, nebo bez něj. */
+function priceClaim(string $id, int|float|null $quantity = null): array
+{
+    return ['kind' => 'price', 'price_item_id' => $id, 'quantity' => $quantity];
+}
+
+it('bez povolení oblasti jde odpověď s potvrzenou cenou na návrh a zákazník cenu nedostane', function () {
+    $company = Companies::create('Hájek podlahy');
+    $id = PriceList::confirmedItem($company);
+    $room = ReplyTurns::room($company);
+    GrantedAreas::install(false);
+    $model = FakeModel::swap([
+        ReplyTurns::call('Pokládka vyjde {claim:1}.', [priceClaim($id, 12)]),
+        ReplyTurns::call('Cenu vám potvrdí řemeslník.', [], 'call_second'),
+        ReplyTurns::checkPasses(),
+    ]);
+
+    Turns::run($company, $room);
+
+    expect(Turns::steps($company))->toContain('gate_decision:propose')
+        ->and(ReplyTurns::results($model)[0][0])->toStartWith('Nástroj reply_customer jde jen provést, navrhnout řemeslníkovi ho neumíš.')
+        ->and(ReplyTurns::results($model)[0][1])->toBeTrue()
+        ->and(ReplyTurns::checkCalls($model))->toHaveCount(1)
+        ->and(array_column(Turns::outbound($company, $room), 'body'))->toBe(['Cenu vám potvrdí řemeslník.'])
+        ->and(GrantedAreas::$asked)->toContain(PriceClaim::class)
+        ->and(GrantedAreas::$scopes)->each->toBe(priceClaimCustomer($company, $room))
+        ->and(priceClaimNotices($company))->toBe([]);
+});
+
+it('povolení pro jiného zákazníka nebo jiný typ cenu bez karty nepustí', function (bool $otherCustomer) {
+    $company = Companies::create('Hájek podlahy');
+    $id = PriceList::confirmedItem($company);
+    $room = ReplyTurns::room($company);
+    GrantedAreas::install(true, onlyFor: $otherCustomer ? '0190a0a0-0000-7000-8000-000000000000' : null, onlyType: $otherCustomer ? null : InfoClaim::class);
+    FakeModel::swap([ReplyTurns::call('Pokládka vyjde {claim:1}.', [priceClaim($id, 12)]), Reply::withText('Konec.')]);
+
+    Turns::run($company, $room);
+
+    expect(Turns::steps($company))->toContain('gate_decision:propose')
+        ->and(array_column(Turns::outbound($company, $room), 'body'))->toBe([ReplyTurns::HANDOFF_TEXT]);
+})->with(['jiný zákazník' => true, 'jiný typ' => false]);
+
+it('s povolením oblasti odejde potvrzená cena sama a řemeslník dostane zprávu', function (int|float|null $quantity, string $phrase) {
+    $company = Companies::create('Hájek podlahy');
+    $id = PriceList::confirmedItem($company);
+    $room = ReplyTurns::room($company);
+    GrantedAreas::install(true, onlyFor: priceClaimCustomer($company, $room), onlyType: PriceClaim::class);
+    $model = FakeModel::swap([ReplyTurns::call('Pokládka vyjde {claim:1}.', [priceClaim($id, $quantity)]), ReplyTurns::checkPasses()]);
+
+    Turns::run($company, $room);
+    $sent = "Pokládka vyjde {$phrase}.";
+
+    expect(Turns::steps($company))->toContain('gate_decision:execute_and_notify')
+        ->and(ReplyTurns::checkedClaims(ReplyTurns::checkCalls($model)[0])[0])->toMatchArray(['kind' => 'price', 'id' => $id, 'phrase' => $phrase])
+        ->and(array_column(Turns::outbound($company, $room), 'body'))->toBe([$sent])
+        ->and(priceClaimNotices($company))->toBe(["Zákazníkovi jsem rovnou odpověděla: „{$sent}“"])
+        ->and(Turns::all($company)[0]->state)->toBe('done')
+        ->and(Turns::handoffs($company))->toBe([]);
+})->with([
+    'plocha 12 m², bez „za práci“' => [12, 'orientačně 4–5 tisíc'],
+    'desetinná plocha' => [12.5, 'orientačně 4–5 tisíc'],
+    'bez množství sazba' => [null, 'od 350 Kč/m²'],
+]);
+
+it('cena mimo scénář neodejde ani s povolením: tah hned skončí šablonou předání a otázkou řemeslníkovi', function (string $case, int|float|null $quantity) {
+    $company = Companies::create('Hájek podlahy');
+    $id = priceClaimOffScriptItem($company, $case);
+    $room = ReplyTurns::room($company);
+    GrantedAreas::install(true);
+    $model = FakeModel::swap([ReplyTurns::call('Pokládka vyjde {claim:1}.', [priceClaim($id, $quantity)]), Reply::withText('Tohle se už nezavolá.')]);
+
+    Turns::run($company, $room);
+    $turn = Turns::all($company)[0];
+
+    expect($model->remaining())->toBe(1)
+        ->and(ReplyTurns::checkCalls($model))->toBe([])
+        ->and(Turns::steps($company))->toContain('gate_decision:execute')
+        ->and(array_column(Turns::outbound($company, $room), 'body'))->toBe([ReplyTurns::HANDOFF_TEXT])
+        ->and(Turns::handoffs($company))->toEqual([Turns::handoff($turn, 'no_customer_reply', true)])
+        ->and(priceClaimNotices($company))->toBe([]);
+})->with([
+    'nepotvrzená položka' => ['unconfirmed', 12],
+    'položka jiné firmy' => ['foreign', 12],
+    'vymyšlené id' => ['made_up', null],
+    'položka za 0 Kč' => ['free', null],
+    'množství, ze kterého částka nevyjde' => ['confirmed', 0],
+    'záporné množství' => ['confirmed', -3],
+]);
+
+it('izolace firem: potvrzená položka firmy A v tahu firmy B zákazníkovi B neodejde', function () {
+    $a = Companies::create('Hájek podlahy');
+    $foreign = PriceList::confirmedItem($a);
+    $b = Companies::create('Malíři');
+    PriceList::confirmedItem($b, 'Malování', 9000);
+    $room = ReplyTurns::room($b);
+    GrantedAreas::install(true);
+    FakeModel::swap([ReplyTurns::call('Pokládka vyjde {claim:1}.', [priceClaim($foreign, 12)])]);
+
+    Turns::run($b, $room);
+
+    expect(array_column(Turns::outbound($b, $room), 'body'))->toBe([ReplyTurns::HANDOFF_TEXT])
+        ->and(Turns::outbound($a, $room))->toBe([]);
+});
+
+it('jiné tvrzení bez opory vedle ceny nechá dnešní další pokus a brána se na cenu neptá', function () {
+    $company = Companies::create('Hájek podlahy');
+    $id = PriceList::confirmedItem($company);
+    $room = ReplyTurns::room($company);
+    GrantedAreas::install(false);
+    $model = FakeModel::swap([
+        ReplyTurns::call('Pokládka vyjde {claim:2}.', [['kind' => 'info', 'topic_id' => 'neexistuje'], priceClaim($id, 12)]),
+        ReplyTurns::call('Kde se bude pracovat?', [], 'call_second'),
+        ReplyTurns::checkPasses(),
+    ]);
+
+    Turns::run($company, $room);
+
+    expect(ReplyTurns::results($model)[0][0])->toStartWith('Tvrzení 1 nemá oporu, nic neodešlo.')
+        ->and(ReplyTurns::results($model)[0][1])->toBeTrue()
+        ->and(GrantedAreas::$asked)->not->toContain(PriceClaim::class)
+        ->and(array_column(Turns::outbound($company, $room), 'body'))->toBe(['Kde se bude pracovat?']);
+});
+
+it('odpověď bez ceny odejde sama a brána se na povolení ceny neptá', function () {
+    $company = Companies::create('Hájek podlahy');
+    $room = ReplyTurns::room($company);
+    GrantedAreas::install(false);
+    FakeModel::swap([ReplyTurns::call('Kde se bude pracovat?', [['kind' => 'info', 'topic_id' => 'work_intake']]), ReplyTurns::checkPasses()]);
+
+    Turns::run($company, $room);
+
+    expect(Turns::steps($company))->toContain('gate_decision:execute')
+        ->and(GrantedAreas::$asked)->not->toContain(PriceClaim::class)
+        ->and(array_column(Turns::outbound($company, $room), 'body'))->toBe(['Kde se bude pracovat?']);
+});
+
+it('nástroj nabízí tvrzení price s položkou a množstvím, popis už cenu neodmítá', function () {
+    $definition = app(ReplyCustomerTool::class)->definition();
+    $schema = json_decode($definition->parametersSchema, true, flags: JSON_THROW_ON_ERROR);
+    $price = array_values(array_filter($schema['properties']['claims']['items']['anyOf'], fn (array $kind) => $kind['properties']['kind']['enum'] === ['price']));
+
+    expect($price)->toHaveCount(1)
+        ->and($price[0]['required'])->toBe(['kind', 'price_item_id', 'quantity'])
+        ->and($price[0]['additionalProperties'])->toBeFalse()
+        ->and($price[0]['properties']['quantity']['type'])->toBe(['number', 'null'])
+        ->and($definition->description)->toContain('tvrzením price')->not->toContain('Cenu ani termín');
+});

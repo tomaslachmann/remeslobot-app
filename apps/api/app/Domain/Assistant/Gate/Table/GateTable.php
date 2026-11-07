@@ -6,6 +6,7 @@ use App\Domain\Actions\Ceiling\VerdictCeiling;
 use App\Domain\Actions\Risk\Verdict;
 use App\Domain\Ai\ToolCall;
 use App\Domain\Assistant\AssistantTurn;
+use App\Domain\Assistant\Gate\Claims\ClaimsStep;
 use App\Domain\Assistant\Gate\GateCall;
 use App\Domain\Assistant\Gate\GateStep;
 use App\Domain\Assistant\Gate\GateSteps;
@@ -13,7 +14,6 @@ use App\Domain\Assistant\Gate\GateVerdict;
 use App\Domain\Assistant\Gate\StepVerdict;
 use App\Domain\Assistant\Gate\ToolGate;
 use App\Domain\Assistant\Modes\TurnModes;
-use App\Domain\Assistant\Script\Script;
 use App\Domain\Assistant\Tools\TurnTools;
 
 /**
@@ -27,8 +27,7 @@ use App\Domain\Assistant\Tools\TurnTools;
  * #344): `Actions::run` pak neprovede akci, kterou nástroj spustí, když je přísnější, než brána
  * pustila, nebo se týká jiného zákazníka. Povolení platí, jen když na něm rozhodnutí stojí.
  *
- * TODO(#214): sloupec scénáře (tvrzení `reply_customer` ověřená proti scénáři, {@see Script})
- * přibude jako krok brány; žádný nástroj katalogu v1 podle scénáře nerozhoduje.
+ * Sloupec scénáře je krok tvrzení `reply_customer` ověřených proti scénáři ({@see ClaimsStep}, #625).
  */
 final readonly class GateTable implements ToolGate
 {

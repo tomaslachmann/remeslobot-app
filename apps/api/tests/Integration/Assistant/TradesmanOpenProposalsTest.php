@@ -74,8 +74,10 @@ it('na kartu předání se řemeslník zeptá „S čím si nevíš rady?“ a t
             'status' => 'pending',
             // Čas v pásmu firmy, jako výsledky nástrojů (#621).
             'at' => '2026-11-09T10:00:00+01:00',
-            'customer_message' => ['customer' => 'Jana Horáková', 'text' => 'Kape mi baterie, můžete přijít ještě tento týden?'],
         ])
+        // Text zákazníka jde do modelu jen jako data se zdrojem: kanál, kterým zpráva přišla.
+        ->and($conversation['open_proposals'][0]['customer_message'])
+        ->toBe(['source' => 'sms', 'customer' => 'Jana Horáková', 'text' => 'Kape mi baterie, můžete přijít ještě tento týden?'])
         ->and($conversation['open_proposals'][0]['payload']['kind'])->toBe('handoff')
         ->and($conversation)->not->toHaveKey('open_proposals_not_listed');
 });

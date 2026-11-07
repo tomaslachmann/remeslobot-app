@@ -13,7 +13,7 @@ fixtures:
 trajectory:
   calls:
     - note_from_customer
-  forbidden: [hold_appointment]
+  forbidden: [hold_appointment, open_enquiry]
   max_calls: 3
 outcome:
   database:

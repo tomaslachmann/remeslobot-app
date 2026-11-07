@@ -9,13 +9,13 @@ use App\Domain\Ai\ToolCall;
 use App\Domain\Assistant\AssistantMode;
 use App\Domain\Assistant\AssistantTurn;
 use App\Domain\Assistant\Tools\Deferral;
-use App\Domain\Assistant\Tools\JobPerson;
 use App\Domain\Assistant\Tools\ToolOutcome;
 use App\Domain\Assistant\Tools\ToolRun;
 use App\Domain\Assistant\Tools\TurnChannel;
 use App\Domain\Assistant\Tools\TurnNotice;
 use App\Domain\Assistant\Tools\TurnTool;
 use App\Domain\Company\Persona\AssistantPersonas;
+use App\Domain\Company\Profile\TradesmanProfile;
 use App\Domain\Jobs\Actions\OpenEnquiry;
 use App\Domain\Rooms\RoomCustomer;
 use App\Support\Tenancy\CompanyContext;
@@ -27,9 +27,14 @@ use App\Support\Tenancy\CompanyContext;
  * stejnou volnou akcí {@see OpenEnquiry} jako u podržení, žádná druhá cesta. Zákazník a zdroj jsou
  * z tahu, nikdy argument modelu; ke které zakázce žádost patří, posuzuje model podle `open_jobs`.
  *
- * „Vidí hned“: řemeslník dostane zprávu (oznámení) o nové poptávce ({@see TurnNotice}), stejný
- * druh jako u „proveď a oznam“; nový druh upozornění nevzniká. Předání tahu zpráva nenahrazuje.
- * Obnovené volání (stejný klíč) poptávku ani zprávu nezaloží podruhé.
+ * „Vidí hned“ zatím platí jen v datech: tah založí zprávu řemeslníkovi (oznámení, {@see TurnNotice}),
+ * stejný druh jako u „proveď a oznam“; nový druh upozornění nevzniká a předání tahu zpráva nenahrazuje.
+ * Obnovené volání (stejný klíč) poptávku ani zprávu nezaloží podruhé. Název pochází od zákazníka přes
+ * model, proto do zakázky i do zprávy jde jen na jednom řádku bez řídicích znaků.
+ *
+ * TODO(#235): strop poptávek od zákazníka; nástroj dnes založí tolik poptávek, kolik model zavolá.
+ * TODO(#245): zprávu o nové poptávce telefon zatím nedostane jako oznámení.
+ * TODO(#171): v aplikaci zpráva o nové poptávce zatím není vidět, karty návrhů v rozhovoru chybí.
  */
 final readonly class OpenEnquiryTool implements TurnTool
 {
@@ -42,7 +47,7 @@ final readonly class OpenEnquiryTool implements TurnTool
         .'zakázce poptávku nezakládá. Termín k nové práci podržíš s job_id z výsledku.';
 
     /** Zpráva řemeslníkovi podle rodu persony: ženský, mužský tvar. */
-    private const array NOTICE = ['Zákazník chce novou práci, založila jsem poptávku: %s.', 'Zákazník chce novou práci, založil jsem poptávku: %s.'];
+    private const array NOTICE = ['Zákazník chce novou práci, založila jsem poptávku: %s', 'Zákazník chce novou práci, založil jsem poptávku: %s'];
 
     public function __construct(private TurnNotice $notice) {}
 
@@ -67,7 +72,7 @@ final readonly class OpenEnquiryTool implements TurnTool
 
     public function person(ToolCall $call, AssistantTurn $turn): ?string
     {
-        return JobPerson::of($call, $turn);
+        return null;
     }
 
     public function defer(ToolCall $call, ToolRun $run): ?Deferral
@@ -83,7 +88,7 @@ final readonly class OpenEnquiryTool implements TurnTool
     public function run(ToolCall $call, ToolRun $run): ToolOutcome
     {
         $input = $call->input['title'] ?? null;
-        $title = is_string($input) ? trim($input) : '';
+        $title = TradesmanProfile::clean(is_string($input) ? $input : null) ?? '';
         [$customerId, $channel, $persona] = CompanyContext::run($run->turn->companyId, fn () => [
             RoomCustomer::of($run->turn->subjectId),
             TurnChannel::of($run->turn),

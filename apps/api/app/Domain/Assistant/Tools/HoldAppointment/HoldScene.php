@@ -53,6 +53,7 @@ final readonly class HoldScene
         if ($request->jobId !== null && ! in_array(strtolower($request->jobId), $open, true)) {
             return self::NOT_OPEN_JOB;
         }
+
         return new self($customerId, $workers[0], $request->jobId === null ? null : strtolower($request->jobId), TurnChannel::of($turn));
     }
 }

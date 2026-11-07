@@ -108,7 +108,7 @@ it('čtecí nástroje subjektu open_jobs a job_status mají třídu čtení (č�
 });
 
 it('ask_tradesman je třída otázka řemeslníkovi (návrh §1.4), ne zápis bez dopadu ven', function () {
-    // Rozhodnutí manažera k #379 S5: kritérium „jediný write_internal: note_from_customer“ platí dál.
+    // Rozhodnutí manažera k #379 S5: otázka není zápis bez dopadu ven; ten je v allowlistu jen `note_from_customer` a `open_enquiry` (#445).
     expect(ToolClasses::of(app(TurnTools::class)->get(AskTradesmanTool::NAME)))->toBe('ask');
 });
 

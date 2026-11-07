@@ -190,7 +190,7 @@ _Kód_: Job
 _Avoid_: projekt, akce, objednávka, order, práce, epizoda
 
 **Poptávka**:
-Stav zakázky, která ještě není domluvená. Nejde o samostatný objekt. Když zákazník chce novou práci a žádná jeho otevřená zakázka k ní nepatří, parťák poptávku založí sám, i bez termínu, a řemeslník o ní dostane zprávu.
+Stav zakázky, která ještě není domluvená. Nejde o samostatný objekt.
 _Kód_: JobStatus.Enquiry
 _Avoid_: lead, request, inquiry jako entita
 

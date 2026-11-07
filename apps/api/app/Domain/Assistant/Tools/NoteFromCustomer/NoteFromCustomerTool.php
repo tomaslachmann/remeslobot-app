@@ -22,8 +22,8 @@ use App\Domain\Proposals\Types\Question\Contents\CustomerNote\CustomerNoteConten
  * argument modelu.
  *
  * Třída nástroje je zápis bez dopadu ven (`write_internal`): nemá značku otázky řemeslníkovi,
- * protože parťák na odpověď nečeká (review #379 L3). V režimech zákazníka je to jediný zápis bez
- * dopadu ven z allowlistu (kritérium #345). Předání poznámka nenahrazuje (#345 Q2).
+ * protože parťák na odpověď nečeká (review #379 L3). V režimech zákazníka je v allowlistu zápisu
+ * bez dopadu ven (kritérium #345, vedle nové poptávky z #445). Předání poznámka nenahrazuje (#345 Q2).
  *
  * Mez textu (review #379 S2): obsah řídí zákazník, takže délku hlídá schéma, stejně jako otázku
  * `ask_tradesman` (≤ 500 znaků, jedna věta na displeji telefonu). Schéma není strict, mez ověří

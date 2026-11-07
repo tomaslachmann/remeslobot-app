@@ -34,6 +34,8 @@ const TOOL_ARGUMENTS = [
     // Čtecí nástroje režimu `tradesman` (#219) čtou jen kalendář řemeslníka, za kterého parťák
     // jedná; zákazníka (`name`, `person_id`) u `visits` určuje řemeslník svou otázkou.
     'day_schedule' => ['date'],
+    // Volná okna řemeslníka tahu (#435): zákazník ani řemeslník není argument.
+    'free_slots' => ['from', 'kind', 'to'],
     'free_time' => ['from', 'to'],
     'hold_appointment' => ['job_id', 'kind', 'parts', 'parts.ends_at', 'parts.starts_at', 'title'],
     'job_status' => ['job_id'],

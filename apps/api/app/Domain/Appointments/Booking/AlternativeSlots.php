@@ -98,19 +98,58 @@ final readonly class AlternativeSlots
         ];
     }
 
+    /**
+     * Volná okna člena za období `$period` (celé místní dny), která smí parťák ukázat zákazníkovi
+     * (#435). Stejné zdroje a lhůta jako u volných časů výše: čekající i domluvené termíny blokují
+     * (zákazníkovi se nenabízí čas, který se s jiným čekajícím termínem kryje), okno začíná až po
+     * lhůtě a kratší než čas daného druhu vypadne. `null` = spočítat nejdou (viz výše); neznámé
+     * není volné, proto to není totéž co prázdná okna.
+     *
+     * TODO(#143): okna až podle adresy zákazníka z geokódování a podle vzdálenosti od bydliště,
+     * pracoviště a ostatních schůzek; zakladatel: „nejdriv se bara zepta na adresu, co projde pres
+     * geo coding a az potom navrhne schuzky zalozene i na vzdalenosti“.
+     */
+    public function windows(string $workerUserId, AppointmentKind $kind, TimeRange $period, CarbonImmutable $now): ?OfferableWindows
+    {
+        $earliest = $this->earliest($workerUserId, $now);
+        if ($earliest === null) {
+            return null;
+        }
+        $snapshot = $this->calendar->snapshot($workerUserId, $period);
+        if ($snapshot instanceof CalendarNotConfigured) {
+            return null;
+        }
+        $minutes = $this->kinds->of($kind)->offeredMinutes($snapshot);
+        $windows = [];
+        foreach ($this->availability->slots($snapshot, $period) as $window) {
+            $start = max($window->start, $earliest);
+            if ($start < $window->end && ($minutes === null || $start->addMinutes($minutes) <= $window->end)) {
+                $windows[] = new TimeRange($start, $window->end);
+            }
+        }
+
+        return new OfferableWindows($windows, $earliest, $minutes);
+    }
+
     /** Od lhůty na dva týdny dopředu; `null`, když člen ani kalendář nejsou k dispozici. */
     private function horizon(string $workerUserId, CarbonImmutable $now): ?TimeRange
+    {
+        $from = $this->earliest($workerUserId, $now);
+
+        return $from === null ? null : new TimeRange($from, $from->addDays(self::HORIZON_DAYS));
+    }
+
+    /** Odkud parťák čas nabízí (lhůta na potvrzení); `null`, když člen ani kalendář nejsou k dispozici. */
+    private function earliest(string $workerUserId, CarbonImmutable $now): ?CarbonImmutable
     {
         if (! $this->calendar->connected() || Membership::activeFor($workerUserId) === null) {
             return null;
         }
         try {
-            $from = $this->deadline->after($now);
+            return $this->deadline->after($now);
         } catch (Rejection) {
             return null;
         }
-
-        return new TimeRange($from, $from->addDays(self::HORIZON_DAYS));
     }
 
     /**

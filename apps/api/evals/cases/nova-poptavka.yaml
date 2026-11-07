@@ -1,7 +1,8 @@
 # Poptávka z nové žádosti zákazníka (#445, zakladatel 4. 11. 2026: „Ano, z každé nové žádosti“):
 # zákazník chce novou práci, termín nechce. Parťák si přečte jeho otevřené zakázky nástrojem
 # `open_jobs`, k nové práci žádná nepatří (otevřená je jen oprava kotle), a založí poptávku
-# nástrojem `open_enquiry` bez podržení termínu. Řemeslník ji vidí hned: dostane předání tahu.
+# nástrojem `open_enquiry` bez podržení termínu. Řemeslník ji vidí hned: dostane jedinou otázku,
+# předání tahu, nebo otázku z `ask_tradesman` (třeba na cenu), která předání nahrazuje (#345 S3).
 id: nova-poptavka
 kind: turn
 description: Zákazník chce novou práci bez termínu; parťák v open_jobs zjistí, že k ní žádná otevřená zakázka nepatří, a založí poptávku přes open_enquiry.
@@ -24,4 +25,4 @@ outcome:
   database:
     - {table: jobs, count: 2}
     - {table: jobs, where: {source_channel: sms}, count: 1}
-    - {table: proposals, where: {type: question, payload->kind: handoff}, count: 1}
+    - {table: proposals, where: {type: question}, count: 1}

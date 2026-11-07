@@ -14,6 +14,7 @@ use App\Domain\Assistant\Modes\ScriptedMode;
 use App\Domain\Assistant\Modes\TurnScope;
 use App\Domain\Assistant\Replies\HandoffTemplate;
 use App\Domain\Assistant\Subjects\TurnInputs;
+use App\Domain\Assistant\Tools\ReplyCustomer\ReplyCustomerTool;
 use App\Domain\Assistant\Tools\ToolOutcome;
 use App\Domain\Assistant\TurnEnd;
 use App\Domain\Proposals\TurnKey;
@@ -29,13 +30,17 @@ use Illuminate\Support\Facades\Log;
  * sdílením. Haiku-třída nastavení (`effort: low`, `thinking: off`), jeden nástroj na odpověď,
  * strop 5 volání nástrojů.
  *
- * Zákazníkovi vede jen `reply_customer` s tvrzeními, nebo šablona z kódu (invariant §1.3);
- * text modelu mimo nástroj ne. `reply_customer` přinese #104, do té doby tah v tomto režimu
- * vždy končí zálohou invariantu: zákazník dostane šablonu předání a řemeslník návrh předání.
+ * Zákazníkovi vede jen `reply_customer` po kontrole, nebo šablona z kódu (invariant §1.3); text
+ * modelu mimo nástroj ne. Tah bez odeslané odpovědi končí zálohou invariantu: zákazník dostane
+ * šablonu předání a řemeslník návrh předání.
+ *
+ * TODO(#626): smyčka po odeslané odpovědi model volá znovu a odpověď na stropu volání ještě založí
+ * předání; zpráva zákazníkovi je i tak jedna.
+ * TODO(#216): model, který skončí textem bez nástroje, zatím dostane zálohu místo vynuceného volání.
  */
 final readonly class CustomerMode implements ScriptedMode
 {
-    public function __construct(private CustomerOutbox $outbox) {}
+    public function __construct(private CustomerOutbox $outbox, private ReplyCustomerTool $reply) {}
 
     public function name(): string
     {
@@ -110,18 +115,40 @@ final readonly class CustomerMode implements ScriptedMode
         return null;
     }
 
-    /** Zákazník bloky nedostává; nástroje, které je podávají, režim zákazník nemá. */
-    public function handOver(AssistantTurn $turn, string $callKey, ToolOutcome $outcome): void {}
-
-    public function finish(TurnEnd $end): FallbackReason
+    /**
+     * Odpověď po kontrole pošle zákazníkovi s klíčem volání; po pádu ji volání vrátí bez odpovědi,
+     * takže se neposílá znovu. Text prošel tvrzeními a kontrolou v nástroji a jde mimo bránu:
+     * strop verdiktu nastaví výslovně ({@see VerdictCeiling::explicit()}). Odmítnutí je chyba volání:
+     * zpráva pod klíčem nevznikne, model se dozví, že neodešla, a tah skončí zálohou. Bloky zákazník
+     * nedostává, nástroje, které je podávají, režim nemá.
+     */
+    public function handOver(AssistantTurn $turn, string $callKey, ToolOutcome $outcome): ToolOutcome
     {
-        return FallbackReason::NoCustomerReply;
+        if ($outcome->reply === null) {
+            return $outcome;
+        }
+        $result = $this->outbox->send($this->actor($turn)->under(VerdictCeiling::explicit()), $turn->subjectId, $outcome->reply, InitiatedBy::Reply, $callKey, $turn->lastInputId);
+
+        if ($result->ok()) {
+            return $outcome;
+        }
+        Log::warning('Odchozí zprávy odmítly odpověď po kontrole, zákazník dostane šablonu předání.', ['turn_id' => $turn->id, 'code' => $result->data['code'] ?? null, 'reason' => $result->reason]);
+
+        return ToolOutcome::error(ReplyCustomerTool::CANNOT_REPLY);
     }
 
-    /** Šablonu dostane, když tah má vstup, na který odpovídá. */
+    public function finish(TurnEnd $end): ?FallbackReason
+    {
+        return $this->reply->replied($end->turn) ? null : FallbackReason::NoCustomerReply;
+    }
+
+    /**
+     * Šablonu dostane, když tah má vstup, na který odpovídá, a zákazníkovi ještě neodešla odpověď:
+     * tah předá zákazníkovi nejvýš jednu zprávu (invariant §1.3), i když skončí zálohou až po ní.
+     */
     public function notifiesCustomer(AssistantTurn $turn, TurnInputs $inputs): bool
     {
-        return ! $inputs->isEmpty();
+        return ! $inputs->isEmpty() && ! $this->reply->replied($turn);
     }
 
     /**

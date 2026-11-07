@@ -1,0 +1,66 @@
+<?php
+
+namespace Tests\Support\Assistant;
+
+use App\Domain\Ai\FakeModel;
+use App\Domain\Ai\Prompt;
+use App\Domain\Ai\Reply;
+use App\Domain\Ai\ToolResult;
+use App\Domain\Assistant\Tools\ReplyCustomer\Check\ClaimCheck;
+use App\Domain\Assistant\Tools\ReplyCustomer\ReplyCustomerTool;
+use App\Domain\Company\Company;
+use Tests\Support\Rooms;
+
+/** Odpovědi fake modelu a pohled na výsledky pro testy `reply_customer`. */
+final class ReplyTurns
+{
+    public const string HANDOFF_TEXT = 'Tohle vám řekne řemeslník sám, napíšu mu to.';
+
+    /** @param  list<array<string, mixed>>  $claims */
+    public static function call(string $text, array $claims = [], string $id = 'call_reply'): Reply
+    {
+        return Reply::withToolCall(ReplyCustomerTool::NAME, ['text' => $text, 'claims' => $claims], id: $id);
+    }
+
+    public static function checkPasses(): Reply
+    {
+        return Reply::withText(json_encode(['unsupported_claims' => false, 'found' => []], JSON_THROW_ON_ERROR));
+    }
+
+    public static function checkFinds(string ...$found): Reply
+    {
+        return Reply::withText(json_encode(['unsupported_claims' => true, 'found' => $found], JSON_THROW_ON_ERROR | JSON_UNESCAPED_UNICODE));
+    }
+
+    public static function room(Company $company): string
+    {
+        return (string) Rooms::sms($company, '+420777123456', 'Potřebuju opravit baterii, co od vás potřebujete?')->roomId;
+    }
+
+    /** @return list<Prompt> kontrolní volání modelu */
+    public static function checkCalls(FakeModel $model): array
+    {
+        return array_values(array_filter($model->prompts(), fn (Prompt $prompt) => $prompt->purpose === ClaimCheck::PURPOSE));
+    }
+
+    /**
+     * Výsledky volání nástrojů, jak je dostal model v posledním volání.
+     *
+     * @return list<array{string, bool}> text a jestli je to chyba
+     */
+    public static function results(FakeModel $model): array
+    {
+        $prompts = $model->prompts();
+        $results = [];
+
+        foreach ($prompts[array_key_last($prompts)]->messages as $message) {
+            foreach ($message->content as $block) {
+                if ($block instanceof ToolResult) {
+                    $results[] = [$block->content, $block->isError];
+                }
+            }
+        }
+
+        return $results;
+    }
+}

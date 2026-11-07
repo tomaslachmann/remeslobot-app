@@ -635,14 +635,24 @@ _Kód_: RiskClass
 _Avoid_: oprávnění, úroveň rizika
 
 **Strop verdiktu**:
-Co brána pustila u jednoho volání nástroje: nejpřísnější rozhodnutí třídy rizika, které se ještě provede, zákazník, pro kterého brána rozhodla, a jestli úkon pustila podle povolení oblasti. V rozhovoru se zákazníkem je to vždy zákazník rozhovoru, ne ten, o kterém mluví nástroj. Úkon, který nástroj opravdu udělá, se neprovede, když je přísnější, nebo se týká jiného zákazníka; úkon, který neřekne, kterého zákazníka se týká, povolení nedostane. Nástroj bez stropu neběží: bez rozhodnutí brány smí jen volné úkony. Schválený návrh a šablona zprávy mají strop daný výslovně.
+Co brána pustila u jednoho volání nástroje: nejpřísnější rozhodnutí třídy rizika, které se ještě provede, zákazník, pro kterého brána rozhodla, a jestli úkon pustila podle povolení oblasti. V rozhovoru se zákazníkem je to vždy zákazník rozhovoru, ne ten, o kterém mluví nástroj. Úkon, který nástroj opravdu udělá, se neprovede, když je přísnější, nebo se týká jiného zákazníka; úkon, který neřekne, kterého zákazníka se týká, povolení nedostane. Nástroj bez stropu neběží: bez rozhodnutí brány smí jen volné úkony. Schválený návrh, šablona zprávy a odpověď po kontrole mají strop daný výslovně.
 _Kód_: VerdictCeiling
 _Avoid_: limit, oprávnění
 
 **Tvrzení**:
-Část odpovědi zákazníkovi, která odkazuje na ověřitelný záznam: položku ceníku, volný čas, termín, fakturu, nabídku, téma ze scénáře, předání, nebo diktát řemeslníka.
+Část odpovědi zákazníkovi, která odkazuje na ověřitelný záznam: položku ceníku, volný čas, termín, fakturu, nabídku, téma ze scénáře, předání, nebo diktát řemeslníka. Tvrzení s frází doplní kód do textu; tvrzení bez fráze (téma ze scénáře) je opora pro kontrolu a Bára to řekne vlastními slovy.
 _Kód_: Claim
 _Avoid_: fakt, citace
+
+**Kontrola tvrzení**:
+Samostatné volání modelu před odesláním odpovědi: hledá cenu, termín, slevu, slib a dostupnost, které v tvrzeních nemají oporu. Tón ani doptávání neposuzuje.
+_Kód_: ClaimCheck
+_Avoid_: validace textu
+
+**Odpověď po kontrole**:
+Text Báry pro zákazníka s frázemi z tvrzení, který prošel kontrolou tvrzení. Jediný text modelu, který smí k zákazníkovi bez schválení řemeslníkem.
+_Kód_: CheckedReply
+_Avoid_: volný text
 
 **Šablona zprávy**:
 Pevně daná zpráva zákazníkovi: potvrzení, urgence, upomínka, nebo předání („Tohle vám řekne pan Hájek sám, napíšu mu to.“).

@@ -2,6 +2,7 @@
 
 use App\Domain\Actions\AggregateLookup;
 use App\Domain\Ai\FakeModel;
+use App\Domain\Ai\Reply;
 use App\Domain\Assistant\AssistantMode;
 use App\Domain\Assistant\AssistantTurns;
 use App\Domain\Assistant\Modes\TurnModes;
@@ -12,6 +13,8 @@ use App\Domain\Assistant\Modes\Watcher\Cues\CueStatus;
 use App\Domain\Assistant\Modes\Watcher\Cues\CueTrigger;
 use App\Domain\Assistant\Modes\Watcher\Cues\Events\CueRecorded;
 use App\Domain\Assistant\RunAssistantTurn;
+use App\Domain\Assistant\Subjects\Room\RoomTurnSubject;
+use App\Domain\Assistant\Tools\ReplyCustomer\ReplyCustomerTool;
 use App\Domain\Company\Company;
 use App\Domain\Events\EventConsumers;
 use App\Domain\Events\EventLog;
@@ -27,6 +30,7 @@ use Illuminate\Support\Facades\Queue;
 use Illuminate\Support\Str;
 use Tests\Support\Actions\InsertRow;
 use Tests\Support\Appointments;
+use Tests\Support\Assistant\Turns;
 use Tests\Support\CleanDatabase;
 use Tests\Support\Companies;
 use Tests\Support\CompanyActions;
@@ -214,9 +218,6 @@ it('táž událost zpracovaná podruhé: druhý podnět nevznikne (UNIQUE), druh
 });
 
 it('zpráva zákazníka v místnosti bez „mluvím jen já“: podnět nevzniká, odpovídá tah customer', function () {
-    // Podnět se rozhoduje dřív, než tah doběhne, a odpověď zákazníkovi přinese až #214. Tah proto
-    // v testu neběží: tenhle řádek platí, ať dopadne jakkoli, předání řeší TODO(#522).
-    // TODO(#214): dokončit řádek #222 skutečným tahem s `reply_customer`.
     $a = Companies::create('Hájek podlahy');
     runCueConsumers();
     $room = Rooms::sms($a, '+420777123456', 'Kape mi baterie.')->roomId;
@@ -225,6 +226,20 @@ it('zpráva zákazníka v místnosti bez „mluvím jen já“: podnět nevznik�
 
     Queue::assertPushed(RunAssistantTurn::class, fn (RunAssistantTurn $job) => [$job->subjectId, $job->mode] === [$room, AssistantMode::Customer]);
     expect(cuesOf($a))->toBe([])->and(thinkingTurns($a))->toBe([]);
+
+    // TODO(#522): tah customer, který skončil předáním.
+    // Řádek #222 „tah customer odpověděl“: skutečný tah s `reply_customer`, pak konzumenti.
+    FakeModel::swap([
+        Reply::withToolCall(ReplyCustomerTool::NAME, ['text' => 'Kde vám kape?', 'claims' => []]),
+        Reply::withText('{"unsupported_claims":false,"found":[]}'),
+        Reply::withText('Hotovo.'),
+    ]);
+    app(AssistantTurns::class)->run($a->id, RoomTurnSubject::NAME, (string) $room, AssistantMode::Customer);
+    runCueConsumers();
+
+    expect(array_column(Turns::outbound($a, (string) $room), 'body'))->toBe(['Kde vám kape?'])
+        ->and(cuesOf($a))->toBe([])
+        ->and(thinkingTurns($a))->toBe([]);
 });
 
 it('zpráva zákazníka v místnosti „mluvím jen já“: podnět vzniká', function () {

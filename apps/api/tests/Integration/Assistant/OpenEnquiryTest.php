@@ -4,6 +4,7 @@ use App\Domain\Ai\FakeModel;
 use App\Domain\Ai\Reply;
 use App\Domain\Ai\ToolResult;
 use App\Domain\Assistant\Tools\OpenEnquiry\OpenEnquiryTool;
+use App\Domain\Assistant\Tools\ReplyCustomer\ReplyCustomerTool;
 use App\Domain\Assistant\TurnFailed;
 use App\Domain\Company\Company;
 use App\Domain\Company\Persona\AssistantGender;
@@ -12,8 +13,11 @@ use App\Domain\Company\Persona\AssistantPersonas;
 use App\Domain\Company\Persona\TradesmanAddress;
 use App\Domain\Jobs\Actions\OpenEnquiry;
 use App\Domain\Proposals\Subjects\Room\RoomSubject;
+use App\Domain\Rooms\Outbound\OutboundMessages;
+use App\Domain\Rooms\Outbound\OutboundQueue;
 use App\Support\Tenancy\CompanyContext;
 use Illuminate\Support\Facades\DB;
+use Illuminate\Support\Facades\Queue;
 use Tests\Support\Assistant\RecordingDecision;
 use Tests\Support\Assistant\Turns;
 use Tests\Support\CleanDatabase;
@@ -94,8 +98,27 @@ it('nová práce: poptávka zákazníka místnosti ze zdroje zprávy a zpráva �
             'tool_call_id' => 'call_enquiry',
         ]])
         ->and($model->prompts()[1]->messages[2])->toEqual(Turns::toolResults(4, new ToolResult('call_enquiry', OpenEnquiryTool::created($job['id']))))
-        // TODO(#214): předání zůstává, dokud tah nekončí odpovědí zákazníkovi přes `reply_customer`.
+        // Tah skončil textem bez `reply_customer`, proto předání zůstává (vynucené volání #216).
         ->and(Turns::handoffs($a))->toHaveCount(1);
+});
+
+it('nová práce a odpověď přes reply_customer: poptávka vznikne a předání ne', function () {
+    app()->bind(OutboundMessages::class, OutboundQueue::class);
+    Queue::fake();
+    $a = Companies::create('Hájek instalatérství');
+    $room = (string) Rooms::sms($a, '+420777123456', 'Dobrý den, potřeboval bych vyměnit baterii v koupelně.')->roomId;
+    FakeModel::swap([
+        Reply::withToolCall(OpenEnquiryTool::NAME, ['title' => 'Výměna baterie v koupelně'], id: 'call_enquiry'),
+        Reply::withToolCall(ReplyCustomerTool::NAME, ['text' => 'Kde se bude pracovat?', 'claims' => []], id: 'call_reply'),
+        Reply::withText('{"unsupported_claims":false,"found":[]}'),
+        Reply::withText('Hotovo.'),
+    ]);
+
+    Turns::run($a, $room);
+
+    expect(enquiryJobs($a))->toHaveCount(1)
+        ->and(array_column(Turns::outbound($a, $room), 'body'))->toBe(['Kde se bude pracovat?'])
+        ->and(Turns::handoffs($a))->toBe([]);
 });
 
 it('parťák muž: zpráva řemeslníkovi je v mužském rodě', function () {

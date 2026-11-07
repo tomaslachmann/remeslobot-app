@@ -6,6 +6,7 @@ use App\Domain\Actions\Result;
 use App\Domain\Assistant\Modes\TurnMode;
 use App\Domain\Conversation\Blocks\Block;
 use App\Domain\Proposals\Actions\RaisedProposal;
+use App\Domain\Rooms\Outbound\CheckedReply;
 
 /**
  * Výsledek volání nástroje: instruktivní text pro model, i při odmítnutí (návrh §1.3), a odkazy
@@ -36,6 +37,11 @@ final readonly class ToolOutcome
          * předá, říká režim ({@see TurnMode::handOver()}); model dostane jen text.
          */
         public ?Block $block = null,
+        /**
+         * Odpověď zákazníkovi, kterou volání zkontrolovalo (`reply_customer`). Nástroj ji neposílá,
+         * pošle ji režim ({@see TurnMode::handOver()}).
+         */
+        public ?CheckedReply $reply = null,
     ) {}
 
     public static function error(string $text): self

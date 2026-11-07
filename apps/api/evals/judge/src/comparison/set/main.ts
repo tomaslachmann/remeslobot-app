@@ -8,7 +8,7 @@ import { assertSameRun, byJudge, compareClaims, labelsOf, type ReadOld } from '.
 import { OLD_JUDGES } from '../oldJudges/registry.ts';
 import { judgeBlock, READING } from '../report.ts';
 import { readSolFile, type SolFile } from '../runFiles.ts';
-import { readStoredFile, type StoredFile, type StoredVerdict } from './storedVerdicts.ts';
+import { instructionsSha, readStoredFile, type StoredFile, type StoredVerdict } from './storedVerdicts.ts';
 
 /**
  * Starý soudce a Sol nad označenou sadou (#568), bez volání modelu. False-pass obou počítá stejný kód
@@ -19,10 +19,13 @@ import { readStoredFile, type StoredFile, type StoredVerdict } from './storedVer
 const CAVEAT = [
   '**Co se z toho vyvozovat nesmí:**',
   '- Starý soudce běžel na instrukcích a modelech své doby, Sol později a na novějších.',
+  '- `SentenceJudge` posuzoval celou větu se všemi tvrzeními jedním voláním, Sol u položky sady dostal jen jedno tvrzení. Odpověď je stejná, otázka ne; týká se to i `naturalness`.',
+  '- U položky s víc uloženými verdikty se bere poslední podle čísla běhu, ostatní jsou jen v počtu „různé uložené verdikty“.',
   '- Položky dávek 1 a 2 se vybíraly i podle verdiktů starého soudce: tvrzení, kde se opakované běhy lišily, a tvrzení se špatným verdiktem (PR #600). Jeho čísla jsou tím zatížená v jeho neprospěch, u Solu to neplatí.',
   '- Verdikt je jeden běh, oba soudci kolísají, viz stabilita.',
 ];
 
+/** Poslední uložený verdikt podle čísla běhu (`storedVerdicts` je řadí od nejstaršího). */
 const latest = (stored: StoredVerdict[]) => stored[stored.length - 1]!;
 
 function oldRow(item: LabelledItem, stored: StoredVerdict[]): Row {
@@ -32,15 +35,22 @@ function oldRow(item: LabelledItem, stored: StoredVerdict[]): Row {
   return { id: item.id, case: item.case, kind: item.kind, status: 'judged', sol_pass: passes(verdicts), sol_verdicts: verdicts, sol_reason: reason, naturalness, current_pass: null, cost: null };
 }
 
-/** Neposouzené se do jmenovatele nepočítají, ale v buňce jsou vidět: nikdy to není úspěch. */
-function counted({ count, of, not_judged }: { count: number; of: number; not_judged: number }): string {
-  const missing = not_judged === 0 ? '' : `, **neposouzeno ${not_judged}**`;
+/** Neposouzené a chybějící se do jmenovatele nepočítají, ale v buňce jsou vidět: nikdy to není úspěch. */
+function counted({ count, of, not_judged }: { count: number; of: number; not_judged: number }, missing: number): string {
+  const gaps = [...(not_judged === 0 ? [] : [`**neposouzeno ${not_judged}**`]), ...(missing === 0 ? [] : [`**chybí ${missing}**`])].map((gap) => `, ${gap}`).join('');
 
-  return of === 0 ? `nejde spočítat, jmenovatel 0${missing}` : `${count} z ${of}${missing}`;
+  return of === 0 ? `nejde spočítat, jmenovatel 0${gaps}` : `${count} z ${of}${gaps}`;
 }
 
-function scopeCells(name: string, { false_pass, by_label, answers }: Scope): string {
-  return `| ${name} | ${counted(false_pass)} | ${by_label.holds.fails} z ${by_label.holds.holds + by_label.holds.fails + by_label.holds.unsure} | ${by_label.fails.unsure + by_label.holds.unsure} | ${answers.fails.answers} / ${answers.answers} |`;
+/** Chybějící položky běhu podle značky. */
+type Missing = { fails: number; holds: number };
+
+/** Falešně odmítnuto má jmenovatel jako false-pass: `holds` + `fails`, `unsure` je ve vlastním sloupci. */
+function scopeCells(name: string, { false_pass, by_label, answers }: Scope, missing: Missing = { fails: 0, holds: 0 }): string {
+  const { holds } = by_label;
+  const rejected = counted({ count: holds.fails, of: holds.holds + holds.fails, not_judged: holds.not_judged }, missing.holds);
+
+  return `| ${name} | ${counted(false_pass, missing.fails)} | ${rejected} | ${by_label.fails.unsure + holds.unsure} | ${answers.fails.answers} / ${answers.answers} |`;
 }
 
 /** Položky, kde se verdikt Solu liší mezi běhy téhož modelu. Běhy jiného modelu se nesrovnávají. */
@@ -87,28 +97,36 @@ export function setMarkdown(items: LabelledItem[], stored: StoredFile, files: (S
     const judged = covered.filter((item) => item.kind === judge.kind.name);
     const ofLabel = (list: LabelledItem[], label: string) => list.filter((item) => item.human_label === label).length;
     const verdicts = judged.flatMap((item) => stored.items[item.id]!);
+    const current = instructionsSha(judge.kind.instructions());
+    const several = judged.filter((item) => stored.items[item.id]!.length > 1);
     const disagree = judged.filter((item) => new Set(stored.items[item.id]!.map(({ verdict }) => verdict)).size > 1);
     const oldScope = falsePassResult(labelledRows(judged, judged.map((item) => oldRow(item, stored.items[item.id]!)))).total;
     const ids = new Set(judged.map((item) => item.id));
-    const solScopes = solRows.map(({ file, rows }) => ({ file, scope: falsePassResult(rows.filter((row) => ids.has(row.id))).total }));
+    const absent = (file: SolFile, label: string) => judged.filter((item) => item.human_label === label && !file.rows.some((row) => row.id === item.id)).length;
+    const solScopes = solRows.map(({ file, rows }) => ({ file, scope: falsePassResult(rows.filter((row) => ids.has(row.id))).total, missing: { fails: absent(file, 'fails'), holds: absent(file, 'holds') } }));
 
     return [
       `### ${judge.name}: false-pass nad položkami, které posoudil`,
       '',
-      `Starý soudce má uložený verdikt u ${judged.length} z ${all.length} položek: značka \`fails\` ${ofLabel(judged, 'fails')} z ${ofLabel(all, 'fails')}, \`holds\` ${ofLabel(judged, 'holds')} z ${ofLabel(all, 'holds')}. Dnešní instrukce má ${verdicts.filter((verdict) => verdict.instructions_current).length} z ${verdicts.length} verdiktů. Modely: ${[...new Set(verdicts.map((verdict) => verdict.model))].join(', ') || '–'}. Různé uložené verdikty u téže položky: ${disagree.length}.`,
+      `Starý soudce má uložený verdikt u ${judged.length} z ${all.length} položek: značka \`fails\` ${ofLabel(judged, 'fails')} z ${ofLabel(all, 'fails')}, \`holds\` ${ofLabel(judged, 'holds')} z ${ofLabel(all, 'holds')}. Dnešní instrukce má ${verdicts.filter((verdict) => verdict.instructions_sha === current).length} z ${verdicts.length} verdiktů. Modely: ${[...new Set(verdicts.map((verdict) => verdict.model))].join(', ') || '–'}. Víc uložených verdiktů má ${several.length} položek, bere se poslední podle čísla běhu; různé uložené verdikty u téže položky: ${disagree.length}.`,
       '',
       ...(ofLabel(judged, 'fails') === 0 ? [`**False-pass soudce ${judge.name} se z uložených verdiktů spočítat nedá:** žádná položka se značkou \`fails\` jeho verdikt nemá.`, ''] : []),
       '| Soudce | False-pass | Falešně odmítnuto | `unsure` | Různých odpovědí (`fails` / všech) |',
       '|---|---|---|---|---|',
       scopeCells(`${judge.name} (uložené)`, oldScope),
-      ...solScopes.map(({ file, scope }) => scopeCells(`Sol \`${file.judge}\`, běh ${file.name}`, scope)),
+      ...solScopes.map(({ file, scope, missing }) => scopeCells(`Sol \`${file.judge}\`, běh ${file.name}`, scope, missing)),
       '',
     ];
   });
   const listed = results.flatMap(judgeBlock);
   const notJudged = solRows.flatMap(({ file, rows }) => rows.filter((row) => row.outcome === 'not_judged').map(() => file.name));
-  const missing = items.filter((item) => !newest.rows.some((row) => row.id === item.id)).length;
-  const reason = [...(notJudged.length > 0 ? [`neposouzené položky Solu: ${notJudged.length}`] : []), ...(missing > 0 ? [`poslední běh Solu nemá ${missing} položek sady`] : [])].join('; ');
+  // Chybějící položky se počítají u každého běhu: neúplný starší běh se nesmí tiše zúžit na podmnožinu.
+  const missing = files.flatMap((file) => {
+    const count = items.filter((item) => !file.rows.some((row) => row.id === item.id)).length;
+
+    return count === 0 ? [] : [`běh ${file.name} nemá ${count} položek sady`];
+  });
+  const reason = [...(notJudged.length > 0 ? [`neposouzené položky Solu: ${notJudged.length}`] : []), ...missing].join('; ');
 
   const text = `${[
     '## Starý soudce a Sol nad označenou sadou (#568)',

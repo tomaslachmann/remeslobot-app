@@ -12,25 +12,28 @@ import { callsOf, schemaOf } from '../spend.ts';
 /**
  * Verdikty starého soudce nad položkami sady z uložených artefaktů (#568), zadarmo a bez volání modelu.
  * Páruje se jen přesná shoda: druh, tvrzení, text i data pro soudce z požadavku, který soudce opravdu
- * dostal. U každého verdiktu se pamatuje model a jestli se instrukce rovnají dnešním: stará volání běžela
- * na starších instrukcích a je to třeba říct. Položka sady má jedno tvrzení; jiná se nepáruje.
+ * dostal. U každého verdiktu se pamatuje model a otisk instrukcí; jestli jsou dnešní, se počítá až při
+ * srovnání, protože instrukce se po uložení můžou změnit. Položka sady má jedno tvrzení; jiná se nepáruje.
  */
 
 export type StoredVerdict = {
   run: string;
   model: string;
   instructions_sha: string;
-  instructions_current: boolean;
   verdict: Verdict;
   reason: string;
   naturalness: number | null;
   cost_microusd: number | null;
 };
 
-/** Verdikty k položce od nejstaršího běhu. Položka bez záznamu je „starý soudce ji neposoudil“. */
-export type StoredFile = { format_version: 1; description: string; items: Record<string, StoredVerdict[]> };
+/**
+ * Verdikty k položce od nejstaršího běhu (podle čísla běhu). Položka bez záznamu je „starý soudce ji
+ * neposoudil“. `scanned_runs` jsou všechny prohledané běhy, i ty bez shody.
+ */
+export type StoredFile = { format_version: 1; description: string; frozen_at: string; scanned_runs: string[]; items: Record<string, StoredVerdict[]> };
 
-const sha = (text: string) => createHash('sha256').update(text).digest('hex').slice(0, 12);
+/** Otisk instrukcí soudce; stejný pro uložené volání i dnešní `judge.md`. */
+export const instructionsSha = (text: string) => createHash('sha256').update(text).digest('hex').slice(0, 12);
 
 const pairKey = (kind: string, claim: string, text: string[], context: unknown) => JSON.stringify([kind, claim, text, canonical(context)]);
 
@@ -46,10 +49,11 @@ function answerOf(call: Record<string, unknown>): unknown {
   return typeof part?.text === 'string' ? parsedJson(part.text) : null;
 }
 
-export function storedVerdicts(runs: { run: string; modelCalls: unknown }[], items: LabelledItem[], description: string): StoredFile {
+export function storedVerdicts(runs: { run: string; modelCalls: unknown }[], items: LabelledItem[], description: string, frozenAt: string): StoredFile {
   const wanted = new Map(items.filter((item) => item.claims.length === 1).map((item) => [itemKey(item), item.id]));
   const found: Record<string, StoredVerdict[]> = {};
-  for (const { run, modelCalls } of [...runs].sort((a, b) => Number(a.run) - Number(b.run))) {
+  const sorted = [...runs].sort((a, b) => Number(a.run) - Number(b.run));
+  for (const { run, modelCalls } of sorted) {
     for (const call of callsOf(modelCalls)) {
       const judge = oldJudgeOfSchema(schemaOf(call));
       const asked = judge?.request(record(call.request)) ?? null;
@@ -60,8 +64,7 @@ export function storedVerdicts(runs: { run: string; modelCalls: unknown }[], ite
           (found[id] ??= []).push({
             run,
             model: String(call.model),
-            instructions_sha: sha(asked!.instructions),
-            instructions_current: asked!.instructions === judge!.kind.instructions(),
+            instructions_sha: instructionsSha(asked!.instructions),
             verdict: verdict.verdict,
             reason: verdict.reason,
             naturalness: read!.naturalness,
@@ -72,7 +75,7 @@ export function storedVerdicts(runs: { run: string; modelCalls: unknown }[], ite
     }
   }
 
-  return { format_version: 1, description, items: found };
+  return { format_version: 1, description, frozen_at: frozenAt, scanned_runs: [...new Set(sorted.map(({ run }) => run))], items: found };
 }
 
 /** Běhy ze složky `<složka>/<id běhu>/eval-report/*.model-calls.json`. */
@@ -94,8 +97,8 @@ export function readStoredRuns(directory: string): { run: string; modelCalls: un
 
 export function readStoredFile(path: string): StoredFile {
   const file = JSON.parse(readFileSync(path, 'utf8')) as StoredFile;
-  if (file.format_version !== 1 || typeof file.items !== 'object' || file.items === null) {
-    throw new Error('uložené verdikty nemají format_version 1 a `items`');
+  if (file.format_version !== 1 || typeof file.items !== 'object' || file.items === null || !Array.isArray(file.scanned_runs)) {
+    throw new Error('uložené verdikty nemají format_version 1, `scanned_runs` a `items`');
   }
 
   return file;
@@ -109,9 +112,16 @@ export function freezeMain(argv: string[]): number {
 
     return 1;
   }
+  const runs = readStoredRuns(artifacts);
+  if (runs.length === 0) {
+    // Prázdný výřez by přepsal ten v repu a tvářil se, že starý soudce nic neposoudil.
+    process.stderr.write(`Ve složce ${artifacts} není žádný \`*/eval-report/*.model-calls.json\`, výřez se nepřepisuje.\n`);
+
+    return 1;
+  }
   const description =
-    'Verdikty starého soudce nad položkami labelled-v1 z uložených artefaktů eval-report (#568), přesná shoda tvrzení, textu a dat pro soudce. Běžely na instrukcích a modelech své doby, viz instructions_current a model. Položky dávek 1 a 2 se vybíraly i podle těchto verdiktů (PR #600).';
-  writeFileSync(output, `${JSON.stringify(storedVerdicts(readStoredRuns(artifacts), readLabelledSet(set), description), null, 2)}\n`);
+    'Verdikty starého soudce nad položkami labelled-v1 z uložených artefaktů eval-report (#568), přesná shoda tvrzení, textu a dat pro soudce. Běžely na instrukcích a modelech své doby, viz instructions_sha a model. SentenceJudge posuzoval celou větu se všemi tvrzeními jedním voláním. Položky dávek 1 a 2 se vybíraly i podle těchto verdiktů (PR #600).';
+  writeFileSync(output, `${JSON.stringify(storedVerdicts(runs, readLabelledSet(set), description, new Date().toISOString()), null, 2)}\n`);
 
   return 0;
 }

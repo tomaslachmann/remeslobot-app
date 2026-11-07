@@ -133,14 +133,22 @@ test('kdo měl pravdu určí značka u stejného textu a tvrzení, jinak neurče
   assert.doesNotMatch(text, /doporuč/i);
 });
 
-test('značka nad jinými daty pro soudce se u věty ukáže', (t) => {
+test('značka nad jinými daty pro soudce se ukáže a do kdo měl pravdu se nepočítá, u věty i u rozhovoru', (t) => {
   const w = workspace(t);
   const sentence = sentenceItem();
-  const run = w.writeRun('42', [sentence], [solRow(sentence, ['fails', 'holds'])]);
-  w.writeSet([labelled({ ...sentence, context: { today: '2026-11-01' } }, 'fails')]);
+  const talk = conversationItem();
+  const run = w.writeRun('42', [sentence, talk], [solRow(sentence, ['fails', 'holds']), solRow(talk, ['fails'])]);
+  // Věta z jiného dne a rozhovor se stejnou odpovědí na jinou zprávu řemeslníka.
+  const otherTalk = { conversation: [{ from: 'tradesman', channel: 'app', body: 'Co mám v pondělí?' }, { from: 'assistant', channel: 'app', body: 'Zítra v 9:00 obhlídka.' }] };
+  w.writeSet([labelled({ ...sentence, context: { today: '2026-11-01' } }, 'fails'), labelled({ ...talk, context: otherTalk }, 'holds')]);
 
   assert.equal(comparisonMain([run, w.set], w.summary), 0);
-  assert.ok(w.summaryText().includes('`fails` (jiná data pro soudce)'), w.summaryText());
+  const text = w.summaryText();
+  assert.ok(text.includes('`fails` (jiná data pro soudce)'), text);
+  assert.ok(text.includes('`holds` (jiná data pro soudce)'), text);
+  assert.equal(text.split('Značka nad jinými daty pro soudce: 1, nepočítá se.').length - 1, 2, text);
+  assert.equal(text.split('u žádného z').length - 1, 2, 'žádná značka nad stejnými daty');
+  assert.doesNotMatch(text, /Značka `fails` \(1/);
 });
 
 test('naturalness se hlásí zvlášť a jen u soudce, který ji dává: kolik stejně, o 1, o víc a průměry', (t) => {

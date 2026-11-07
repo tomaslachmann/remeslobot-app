@@ -39,12 +39,17 @@ function transitions(rows: ClaimRow[]): string {
   return [...counts.entries()].sort(([a], [b]) => (a < b ? -1 : 1)).map(([key, count]) => `${key}: ${count}`).join('; ');
 }
 
-/** Jen tam, kde je značka člověka nad stejným textem a tvrzením; ostatní jsou neurčeno. */
+/**
+ * Jen tam, kde je značka člověka nad stejným textem, tvrzením i daty pro soudce; ostatní jsou neurčeno.
+ * Značka nad jinými daty (jiný den, jiná zpráva řemeslníka) se hlásí zvlášť a nepočítá se.
+ */
 function truthLines(rows: ClaimRow[]): string[] {
   const compared = rows.filter((row) => row.state !== 'not_compared');
-  const known = compared.filter((row) => row.label !== null);
+  const known = compared.filter((row) => row.label !== null && row.same_context !== false);
+  const otherData = compared.filter((row) => row.label !== null && row.same_context === false).length;
+  const otherLine = otherData === 0 ? [] : [`Značka nad jinými daty pro soudce: ${otherData}, nepočítá se.`];
   if (known.length === 0) {
-    return [`Značka člověka: u žádného z ${compared.length} porovnaných tvrzení není, všechno je neurčeno.`];
+    return [`Značka člověka: u žádného z ${compared.length} porovnaných tvrzení není nad stejnými daty, všechno je neurčeno.`, ...otherLine];
   }
   const bad = known.filter((row) => row.label === 'fails');
   const good = known.filter((row) => row.label === 'holds');
@@ -54,6 +59,7 @@ function truthLines(rows: ClaimRow[]): string[] {
     `- Značka \`fails\` (${bad.length}, odpovědí ${answers(bad)}): starý pustil ${bad.filter((row) => row.old === 'holds').length}, Sol pustil ${bad.filter((row) => row.sol === 'holds').length}.`,
     `- Značka \`holds\` (${good.length}, odpovědí ${answers(good)}): starý odmítl ${good.filter((row) => row.old === 'fails').length}, Sol odmítl ${good.filter((row) => row.sol === 'fails').length}.`,
     `- \`unsure\` (do false-pass nejde): starý ${known.filter((row) => row.old === 'unsure').length}, Sol ${known.filter((row) => row.sol === 'unsure').length}.`,
+    ...otherLine,
   ];
 }
 

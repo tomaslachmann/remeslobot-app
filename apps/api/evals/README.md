@@ -372,15 +372,16 @@ gh workflow run evals.yml -f labelled_set=true
   tvrzení dojdou do promptu a značka, poznámka ani `evidence` ne. Částečně prázdná data (třeba jen `today`
   u věty) tahle kontrola nepozná. Falešně puštěné položky jsou výsledek, ne chyba běhu: výsledky evalů nic neblokují.
 - **Útrata:** jako výše, ve shrnutí běhu; `--max-cost` tu neplatí, strop je limit projektu v OpenAI.
+
 ### Srovnání starého soudce a Solu (#568)
 
 Bez klíče a bez volání modelu, jen čte artefakty. Nic nevypíná a nepřepíná, rozdíly jen ukazuje. TODO(#569): po
 přepnutí smazat `apps/api/evals/judge/src/comparison/`, `tests/comparison/` a `labels/old-judge-stored-v1.json`.
 
 ```bash
-# v apps/api/evals/judge, <id> je běh se sol_judge=true
-gh run download <id> -D <id>
-node src/comparison/run.ts export <id> labels/labelled-v1.json
+# v apps/api/evals/judge, <id> je běh se sol_judge=true; složka reports/ je v .gitignore
+gh run download <id> -D reports/<id>
+node src/comparison/run.ts export reports/<id> labels/labelled-v1.json
 ```
 
 Výstup je tabulka do PR: `JudgeCheck` a `SentenceJudge` zvlášť, shody a rozdíly po tvrzeních s důvody obou,
@@ -390,5 +391,7 @@ s neposouzenou položkou dostane výstrahu a kód 1, nikdy nevypadá jako shoda.
 
 Nad označenou sadou (`run.ts set`) se starý soudce bere z `labels/old-judge-stored-v1.json`: verdikty z uložených
 artefaktů (`run.ts freeze`), jen přesná shoda tvrzení, textu a dat pro soudce. Běžely na instrukcích své doby
-a položky dávek 1 a 2 se vybíraly i podle nich; výstup to říká a false-pass `JudgeCheck` se z nich spočítat nedá.
+(jestli jsou dnešní, se počítá při srovnání z otisku `judge.md`), `SentenceJudge` posuzoval celou větu se všemi
+tvrzeními najednou a položky dávek 1 a 2 se vybíraly i podle nich. Výstup to říká a false-pass `JudgeCheck`
+se z nich spočítat nedá. U víc verdiktů jedné položky se bere poslední podle čísla běhu.
 

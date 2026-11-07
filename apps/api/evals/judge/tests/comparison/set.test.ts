@@ -1,19 +1,24 @@
 import assert from 'node:assert/strict';
-import { readFileSync } from 'node:fs';
+import { readFileSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { test } from 'node:test';
 import { readLabelledSet } from '../../src/labelled/labelledSet.ts';
 import { setMain } from '../../src/comparison/set/main.ts';
-import { freezeMain, type StoredFile, type StoredVerdict } from '../../src/comparison/set/storedVerdicts.ts';
+import { freezeMain, instructionsSha, type StoredFile, type StoredVerdict } from '../../src/comparison/set/storedVerdicts.ts';
+import { judgeKind } from '../../src/kinds/registry.ts';
 import { conversationCall, conversationItem, labelled, sentenceCall, sentenceItem, solRow, workspace } from './fixtures.ts';
 
 /* Uložené verdikty přes `freezeMain` a srovnání nad sadou přes `setMain`, bez klíče a bez modelu. */
 
 const CLAIM = 'Věta jmenuje Smith.';
 
-const stored = (verdict: string, run = '100'): StoredVerdict => ({ run, model: 'claude-opus-5-5', instructions_sha: 'abc', instructions_current: false, verdict: verdict as 'holds', reason: `Starý: ${verdict}.`, naturalness: null, cost_microusd: 1 });
+const stored = (verdict: string, run = '100', extra: Partial<StoredVerdict> = {}): StoredVerdict => ({ run, model: 'claude-opus-5-5', instructions_sha: 'abc', verdict: verdict as 'holds', reason: `Starý: ${verdict}.`, naturalness: null, cost_microusd: 1, ...extra });
 
-test('freeze páruje jen přesnou shodu tvrzení, textu a dat pro soudce a pamatuje model a verzi instrukcí', (t) => {
+const storedFile = (items: Record<string, StoredVerdict[]>) => ({ format_version: 1, description: '', frozen_at: '2026-11-07T00:00:00Z', scanned_runs: ['100'], items });
+
+const sentenceSha = () => instructionsSha(judgeKind('change_sentence')!.instructions());
+
+test('freeze páruje jen přesnou shodu tvrzení, textu a dat pro soudce a pamatuje model, otisk instrukcí a prohledané běhy', (t) => {
   const w = workspace(t);
   const sentence = sentenceItem({ claims: [CLAIM] });
   const talk = conversationItem();
@@ -23,7 +28,8 @@ test('freeze páruje jen přesnou shodu tvrzení, textu a dat pro soudce a pamat
   const neverItem = labelled(never, 'fails');
   w.writeSet([item, talkItem, neverItem]);
   const writeCalls = (run: string, calls: unknown[]) => w.write(join(w.root, 'artifacts', run, 'eval-report', 'r.model-calls.json'), { runs: [{ case: 'c', run: 1, model_calls: calls }] });
-  writeCalls('200', [
+  // Běh 99 je starší než 100: řazení podle čísla, ne podle textu.
+  writeCalls('100', [
     sentenceCall(['Věta nezdraví.', CLAIM], sentence.text[0]!, sentence.context, { holds: [0], others: [{ claim: 1, verdict: 'fails', reason: 'Nejmenuje.' }], naturalness: 2 }),
     // Jiná věta, jiná data a jiné tvrzení se nepárují.
     sentenceCall([CLAIM], 'Jiná věta.', sentence.context, { holds: [0], others: [], naturalness: 5 }),
@@ -31,18 +37,31 @@ test('freeze páruje jen přesnou shodu tvrzení, textu a dat pro soudce a pamat
     sentenceCall(['Jiné tvrzení.'], sentence.text[0]!, sentence.context, { holds: [0], others: [], naturalness: 5 }),
     conversationCall(talk.claims[0]!, (talk.context as { conversation: unknown }).conversation, { verdict: 'holds', reason: 'Řekl.' }, { request: { ...conversationCall('', [], {}).request, system: 'Starší instrukce.', messages: conversationCall(talk.claims[0]!, (talk.context as { conversation: unknown }).conversation, {}).request.messages } }),
   ]);
-  writeCalls('100', [sentenceCall([CLAIM], sentence.text[0]!, sentence.context, { holds: [0], others: [], naturalness: 4 })]);
+  writeCalls('99', [sentenceCall([CLAIM], sentence.text[0]!, sentence.context, { holds: [0], others: [], naturalness: 4 })]);
   const output = join(w.root, 'stored.json');
 
   assert.equal(freezeMain([join(w.root, 'artifacts'), w.set, output]), 0);
   const file = JSON.parse(readFileSync(output, 'utf8')) as StoredFile;
-  assert.deepEqual(file.items[item.id]!.map(({ run, verdict, naturalness, instructions_current, model }) => ({ run, verdict, naturalness, instructions_current, model })), [
-    { run: '100', verdict: 'holds', naturalness: 4, instructions_current: true, model: 'claude-opus-5-5' },
-    { run: '200', verdict: 'fails', naturalness: 2, instructions_current: true, model: 'claude-opus-5-5' },
+  assert.deepEqual(file.items[item.id]!.map(({ run, verdict, naturalness, instructions_sha, model }) => ({ run, verdict, naturalness, instructions_sha, model })), [
+    { run: '99', verdict: 'holds', naturalness: 4, instructions_sha: sentenceSha(), model: 'claude-opus-5-5' },
+    { run: '100', verdict: 'fails', naturalness: 2, instructions_sha: sentenceSha(), model: 'claude-opus-5-5' },
   ]);
-  assert.equal(file.items[talkItem.id]![0]!.instructions_current, false);
+  assert.equal(file.items[talkItem.id]![0]!.instructions_sha, instructionsSha('Starší instrukce.'));
   assert.equal(file.items[neverItem.id], undefined);
+  assert.deepEqual(file.scanned_runs, ['99', '100']);
+  assert.ok(!Number.isNaN(Date.parse(file.frozen_at)), file.frozen_at);
   assert.equal(freezeMain([]), 1);
+});
+
+test('freeze nad nulou běhů skončí chybou a výřez nepřepíše', (t) => {
+  const w = workspace(t);
+  w.writeSet([labelled(sentenceItem({ claims: [CLAIM] }), 'holds')]);
+  const output = join(w.root, 'stored.json');
+  writeFileSync(output, 'původní výřez');
+  w.write(join(w.root, 'empty', 'nic', 'x.json'), {});
+
+  assert.equal(freezeMain([join(w.root, 'empty'), w.set, output]), 1);
+  assert.equal(readFileSync(output, 'utf8'), 'původní výřez');
 });
 
 test('starší volání soudce nad větou s `change_sentence` se s rozhovorem nepáruje', (t) => {
@@ -70,7 +89,7 @@ test('false-pass obou soudců jen nad posouzenými položkami; bez fails to výs
   const items = [pass, caught, good, talkFails, talkGood];
   w.writeSet(items);
   const storedPath = join(w.root, 'stored.json');
-  w.write(storedPath, { format_version: 1, description: '', items: { [pass.id]: [stored('holds')], [caught.id]: [stored('fails')], [good.id]: [stored('fails')], [talkGood.id]: [stored('holds')] } });
+  w.write(storedPath, storedFile({ [pass.id]: [stored('holds')], [caught.id]: [stored('fails')], [good.id]: [stored('fails')], [talkGood.id]: [stored('holds')] }));
   const row = (item: typeof pass, verdict: string) => solRow({ ...conversationItem(), id: item.id, case: item.case, kind: item.kind, claims: item.claims, current_verdict: null }, [verdict]);
   const solPath = join(w.root, '555', 'sol-verdicts', 'sol-verdicts.json');
   w.write(solPath, { judge: 'gpt-6-sol', openai_cost_usd: 0.3, rows: [row(pass, 'fails'), row(caught, 'holds'), row(good, 'holds'), row(talkFails, 'fails'), row(talkGood, 'holds')] });
@@ -93,7 +112,7 @@ test('stabilita: změna verdiktu mezi běhy téhož modelu se ukáže, jiný mod
   const second = labelled(sentenceItem({ id: 'b', claims: [CLAIM], text: ['b'], current_verdict: null }), 'fails');
   w.writeSet([first, second]);
   const storedPath = join(w.root, 'stored.json');
-  w.write(storedPath, { format_version: 1, description: '', items: { [first.id]: [stored('fails', '1'), stored('holds', '2')] } });
+  w.write(storedPath, storedFile({ [first.id]: [stored('fails', '1'), stored('holds', '2')] }));
   const row = (item: typeof first, verdict: string) => solRow({ ...sentenceItem(), id: item.id, claims: item.claims, current_verdict: null }, [verdict]);
   const sol = (run: string, judge: string, verdicts: [string, string]) => {
     const path = join(w.root, run, 'sol-verdicts', 'sol-verdicts.json');
@@ -106,7 +125,7 @@ test('stabilita: změna verdiktu mezi běhy téhož modelu se ukáže, jiný mod
   const text = w.summaryText();
   assert.ok(text.includes(`Sol \`gpt-6-sol\` v 2 bězích: verdikt se změnil u 1 z 2 položek (${first.id}).`), text);
   assert.ok(text.includes('Sol `gpt-6.1-sol`: jeden běh, stabilita se nedá říct.'), text);
-  assert.ok(text.includes('Různé uložené verdikty u téže položky: 1.'), text);
+  assert.ok(text.includes('Víc uložených verdiktů má 1 položek, bere se poslední podle čísla běhu; různé uložené verdikty u téže položky: 1.'), text);
   assert.ok(text.includes('běh 3'), text);
 });
 
@@ -118,15 +137,69 @@ test('neposouzená položka Solu není v tabulce schovaná, běh skončí kódem
   const absent = labelled(sentence('v-behu-neni'), 'holds');
   w.writeSet([bad, skipped, absent]);
   const storedPath = join(w.root, 'stored.json');
-  w.write(storedPath, { format_version: 1, description: '', items: { [bad.id]: [stored('fails')], [skipped.id]: [stored('holds')], [absent.id]: [stored('holds')] } });
+  w.write(storedPath, storedFile({ [bad.id]: [stored('fails')], [skipped.id]: [stored('holds')], [absent.id]: [stored('holds')] }));
   const row = (item: typeof bad, verdict: string[], extra = {}) => solRow({ ...sentenceItem(), id: item.id, claims: item.claims, current_verdict: null }, verdict, extra);
   const solPath = join(w.root, '7', 'sol-verdicts', 'sol-verdicts.json');
   w.write(solPath, { judge: 'gpt-6-sol', openai_cost_usd: null, rows: [row(bad, ['fails']), row(skipped, [], { status: 'not_judged', sol_pass: null, sol_reason: 'limit' })] });
 
   assert.equal(setMain([w.set, storedPath, solPath], w.summary), 1);
   const text = w.summaryText();
-  assert.ok(text.includes('**Srovnání není úplné:** neposouzené položky Solu: 1; poslední běh Solu nemá 1 položek sady.'), text);
-  assert.ok(text.includes('| Sol `gpt-6-sol`, běh 7 | 0 z 1, **neposouzeno 1** |'), text);
+  assert.ok(text.includes('**Srovnání není úplné:** neposouzené položky Solu: 1; běh 7 nemá 1 položek sady.'), text);
+  assert.ok(text.includes('| Sol `gpt-6-sol`, běh 7 | 0 z 1, **neposouzeno 1** | nejde spočítat, jmenovatel 0, **chybí 1** |'), text);
+});
+
+test('neúplný starší běh Solu se nezúží tiše na podmnožinu: chybějící položky jsou v buňce i v důvodu a kód je 1', (t) => {
+  const w = workspace(t);
+  const sentence = (id: string) => sentenceItem({ id, claims: [CLAIM], text: [id], current_verdict: null });
+  const items = [labelled(sentence('a'), 'fails'), labelled(sentence('b'), 'fails'), labelled(sentence('c'), 'holds')];
+  w.writeSet(items);
+  const storedPath = join(w.root, 'stored.json');
+  w.write(storedPath, storedFile(Object.fromEntries(items.map((item) => [item.id, [stored('fails')]]))));
+  const row = (item: (typeof items)[number], verdict: string) => solRow({ ...sentenceItem(), id: item.id, claims: item.claims, current_verdict: null }, [verdict]);
+  const sol = (run: string, list: typeof items) => {
+    const path = join(w.root, run, 'sol-verdicts', 'sol-verdicts.json');
+    w.write(path, { judge: 'gpt-6.1-sol', openai_cost_usd: 0.1, rows: list.map((item) => row(item, 'holds')) });
+
+    return path;
+  };
+
+  assert.equal(setMain([w.set, storedPath, sol('1', [items[0]!]), sol('2', items)], w.summary), 1);
+  const text = w.summaryText();
+  assert.ok(text.includes('**Srovnání není úplné:** běh 1 nemá 2 položek sady.'), text);
+  assert.ok(text.includes('| Sol `gpt-6.1-sol`, běh 1 | 1 z 1, **chybí 1** | nejde spočítat, jmenovatel 0, **chybí 1** |'), text);
+  assert.ok(text.includes('| Sol `gpt-6.1-sol`, běh 2 | 2 z 2 | 0 z 1 |'), text);
+});
+
+test('poslední uložený verdikt rozhoduje, falešně odmítnuto má jmenovatel holds + fails a dnešní instrukce se poznají podle otisku', (t) => {
+  const w = workspace(t);
+  const sentence = (id: string) => sentenceItem({ id, claims: [CLAIM], text: [id], current_verdict: null });
+  const leaked = labelled(sentence('pustena'), 'fails');
+  const goods = ['d1', 'd2', 'd3'].map((id) => labelled(sentence(id), 'holds'));
+  w.writeSet([leaked, ...goods]);
+  const storedPath = join(w.root, 'stored.json');
+  // První uložený verdikt `fails`, poslední `holds`: záměna za první by položku chytila.
+  w.write(storedPath, storedFile({ [leaked.id]: [stored('fails', '1'), stored('holds', '2', { instructions_sha: sentenceSha() })], [goods[0]!.id]: [stored('fails')], [goods[1]!.id]: [stored('holds')], [goods[2]!.id]: [stored('unsure')] }));
+  const solPath = join(w.root, '3', 'sol-verdicts', 'sol-verdicts.json');
+  w.write(solPath, { judge: 'gpt-6.1-sol', openai_cost_usd: 0.1, rows: [leaked, ...goods].map((item) => solRow({ ...sentenceItem(), id: item.id, claims: item.claims, current_verdict: null }, ['holds'])) });
+
+  assert.equal(setMain([w.set, storedPath, solPath], w.summary), 0);
+  const text = w.summaryText();
+  assert.ok(text.includes('| SentenceJudge (uložené) | 1 z 1 | 1 z 2 | 1 |'), text);
+  assert.ok(text.includes('Dnešní instrukce má 1 z 5 verdiktů.'), text);
+});
+
+test('naturalness nad sadou: poslední uložená známka starého proti známce Solu', (t) => {
+  const w = workspace(t);
+  const sentence = (id: string) => sentenceItem({ id, claims: [CLAIM], text: [id], current_verdict: null });
+  const items = [labelled(sentence('n1'), 'holds'), labelled(sentence('n2'), 'holds')];
+  w.writeSet(items);
+  const storedPath = join(w.root, 'stored.json');
+  w.write(storedPath, storedFile({ [items[0]!.id]: [stored('holds', '1', { naturalness: 1 }), stored('holds', '2', { naturalness: 2 })], [items[1]!.id]: [stored('holds', '1', { naturalness: 5 })] }));
+  const solPath = join(w.root, '3', 'sol-verdicts', 'sol-verdicts.json');
+  w.write(solPath, { judge: 'gpt-6.1-sol', openai_cost_usd: 0.1, rows: items.map((item, index) => solRow({ ...sentenceItem(), id: item.id, claims: item.claims, current_verdict: null }, ['holds'], { naturalness: [4, 5][index]! })) });
+
+  assert.equal(setMain([w.set, storedPath, solPath], w.summary), 0);
+  assert.ok(w.summaryText().includes('položek 2 (různých odpovědí 2), bez jedné ze známek 0. Stejně 1, o 1 0, o víc 1. Průměr starý 3,50, Sol 4,50, průměrný rozdíl 1,00.'), w.summaryText());
 });
 
 test('verdikty Solu z jiné sady odmítne a bez nich srovnání není', (t) => {
@@ -134,7 +207,7 @@ test('verdikty Solu z jiné sady odmítne a bez nich srovnání není', (t) => {
   const item = labelled(sentenceItem({ claims: [CLAIM] }), 'holds');
   w.writeSet([item]);
   const storedPath = join(w.root, 'stored.json');
-  w.write(storedPath, { format_version: 1, description: '', items: {} });
+  w.write(storedPath, storedFile({}));
   const solPath = join(w.root, '1', 'sol-verdicts', 'sol-verdicts.json');
   w.write(solPath, { judge: 'gpt-6-sol', openai_cost_usd: 0, rows: [solRow(conversationItem({ id: 'cizi', current_verdict: null }), ['holds'])] });
 

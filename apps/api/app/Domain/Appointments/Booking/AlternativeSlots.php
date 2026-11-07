@@ -90,8 +90,10 @@ final readonly class AlternativeSlots
             return [[], null];
         }
 
+        $minutes = $this->kinds->of(AppointmentKind::Survey)->offeredMinutes($snapshot);
+
         return [
-            $this->firstPerDay($snapshot->timezone, $this->availability->slots($snapshot, $horizon), $horizon->start, $snapshot->surveyMinutes->value, $count),
+            $minutes === null ? [] : $this->firstPerDay($snapshot->timezone, $this->availability->slots($snapshot, $horizon), $horizon->start, $minutes, $count),
             $snapshot->returnDate($snapshot->timezone->localDate($now)),
         ];
     }

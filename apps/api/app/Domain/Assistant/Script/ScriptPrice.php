@@ -3,6 +3,7 @@
 namespace App\Domain\Assistant\Script;
 
 use App\Domain\Actions\Rejection;
+use App\Domain\Documents\PriceBases\PriceBasis;
 use App\Domain\Documents\Totals\LineItem;
 use App\Domain\PriceList\PriceListItem;
 use InvalidArgumentException;
@@ -15,7 +16,7 @@ final readonly class ScriptPrice
 
     public string $id;
 
-    public function __construct(private PriceListItem $item, private ?string $priceBasis)
+    public function __construct(private PriceListItem $item, private ?PriceBasis $priceBasis)
     {
         $this->id = $item->id;
     }
@@ -43,7 +44,7 @@ final readonly class ScriptPrice
      * Orientační rozpětí (zakladatel 7. 11. 2026: „Dolů a +30 % (Recommended)“): dolní mez je částka
      * zaokrouhlená dolů, horní částka + 30 %, také zaokrouhlená dolů, krok podle řádu částky.
      * Když by obě meze vyšly stejně (3 m² po 350 Kč), krok se zjemní, aby to rozpětí zůstalo
-     * (moje volba). Ceník nerozlišuje práci a materiál, „za práci“ je podle vize.
+     * (moje volba). Text bez „za práci“ (zakladatel 7. 11. 2026: „Bez „za práci“ (Recommended)“).
      */
     public function estimate(string $quantity): ?string
     {
@@ -63,7 +64,7 @@ final readonly class ScriptPrice
             $step = intdiv($step, 10);
         } while (($lower === $upper || $lower === 0) && $step > 0);
 
-        return 'orientačně '.$this->range($lower, $upper).' za práci'.$this->taxNote();
+        return 'orientačně '.$this->range($lower, $upper).$this->taxNote();
     }
 
     private function range(int $lower, int $upper): string
@@ -77,7 +78,7 @@ final readonly class ScriptPrice
 
     private function taxNote(): string
     {
-        return $this->priceBasis === 'net' ? ' bez DPH' : '';
+        return $this->priceBasis?->excludesVat() === true ? ' bez DPH' : '';
     }
 
     private function money(int $amount): string

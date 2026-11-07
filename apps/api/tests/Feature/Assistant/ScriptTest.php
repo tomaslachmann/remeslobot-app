@@ -15,7 +15,8 @@ use Tests\Support\PriceList;
 
 /*
  * Scénář přes port `Script` (#28): to, co dostane model, a vyhledání podle `id`, kterým #214 ověří
- * tvrzení. Jestli model podle scénáře opravdu jedná, měří eval.
+ * tvrzení. Jestli model podle scénáře opravdu jedná, eval zatím neměří: TODO(#214) přidá případ
+ * `kind: turn` s potvrzenou cenou a volnými časy.
  */
 
 beforeEach(function () {
@@ -36,9 +37,13 @@ function absentWorker(Absence ...$absences): void
         /** @param list<Absence> $absences */
         public function __construct(private array $absences) {}
 
+        /** Jako skutečný zdroj vrátí jen nepřítomnosti, které zasahují do rozsahu snímku. */
         public function forMembership(string $membershipId, TimeRange $range): array
         {
-            return $this->absences;
+            $first = LocalDate::fromString($range->start->setTimezone(Appointments::TIMEZONE)->format('Y-m-d'));
+            $last = LocalDate::fromString($range->end->setTimezone(Appointments::TIMEZONE)->format('Y-m-d'));
+
+            return array_values(array_filter($this->absences, fn (Absence $absence) => $absence->firstDay->compare($last) <= 0 && $absence->returnDate->compare($first) > 0));
         }
     });
 }
@@ -75,12 +80,12 @@ it('zákazník uvede plochu: orientační rozpětí z potvrzené pokládky, dol�
         ->and($script->price($material))->toBeNull()
         ->and($script->promptText())->not->toContain('Vinylový materiál');
 })->with([
-    '12 m²' => ['12', 'orientačně 4–5 tisíc za práci'],
-    '20 m²' => ['20', 'orientačně 7–9 tisíc za práci'],
-    '40 m²' => ['40', 'orientačně 14–18 tisíc za práci'],
-    'malá plocha' => ['2', 'orientačně 700–900 Kč za práci'],
-    'meze by vyšly stejně' => ['3', 'orientačně 1 000–1 300 Kč za práci'],
-    'desetinné množství' => ['12.5', 'orientačně 4–5 tisíc za práci'],
+    '12 m²' => ['12', 'orientačně 4–5 tisíc'],
+    '20 m²' => ['20', 'orientačně 7–9 tisíc'],
+    '40 m²' => ['40', 'orientačně 14–18 tisíc'],
+    'malá plocha' => ['2', 'orientačně 700–900 Kč'],
+    'meze by vyšly stejně' => ['3', 'orientačně 1 000–1 300 Kč'],
+    'desetinné množství' => ['12.5', 'orientačně 4–5 tisíc'],
 ]);
 
 it('množství, ze kterého rozpětí nejde: žádná částka', function (string $quantity) {
@@ -121,9 +126,9 @@ it('plátce DPH s cenami bez daně: sazba a rozpětí řeknou „bez DPH“, ost
 
     expect($price?->rate())->toBe($rate)->and($price?->estimate('20'))->toBe($estimate);
 })->with([
-    'plátce, ceny bez DPH' => [true, 'net', 'od 350 Kč/m² bez DPH', 'orientačně 7–9 tisíc za práci bez DPH'],
-    'plátce, ceny s DPH' => [true, 'gross', 'od 350 Kč/m²', 'orientačně 7–9 tisíc za práci'],
-    'neplátce' => [false, 'net', 'od 350 Kč/m²', 'orientačně 7–9 tisíc za práci'],
+    'plátce, ceny bez DPH' => [true, 'net', 'od 350 Kč/m² bez DPH', 'orientačně 7–9 tisíc bez DPH'],
+    'plátce, ceny s DPH' => [true, 'gross', 'od 350 Kč/m²', 'orientačně 7–9 tisíc'],
+    'neplátce' => [false, 'net', 'od 350 Kč/m²', 'orientačně 7–9 tisíc'],
 ]);
 
 it('nepotvrzená položka: cena se neříká', function () {
@@ -141,7 +146,8 @@ it('zákazník chce slevu: ve scénáři není sleva, jen předání řemeslník
     $company = Companies::create('Hájek podlahy');
     PriceList::confirmedItem($company);
 
-    expect(customerScript($company)->template('handoff')?->content['text'])->toBe('Tohle vám řekne řemeslník sám, napíšu mu to.');
+    expect(mb_strtolower(customerScript($company)->promptText()))->not->toContain('slev')
+        ->toContain(mb_strtolower('Tohle vám řekne řemeslník sám, napíšu mu to.'));
 });
 
 // TODO(#444): řádek tabulky „zákazník chce termín práce“ ověří posouzení podržení; scénář zatím nese jen časy zaměření.
@@ -220,6 +226,16 @@ it('navazující nepřítomnosti: návrat je až po poslední, pozdější dovol
 
     expect($script->topic('return_date')?->content['date'])->toBe('2026-11-13')
         ->and($script->slots[0]->data()['starts_at'])->toBe('2026-11-13T08:00:00+01:00');
+});
+
+it('nepřítomnost, která skončí před lhůtou podržení: návrat se řekne a první čas je od lhůty', function () {
+    $scene = Appointments::scene();
+    absentWorker(absence('2026-11-09', '2026-11-10'));
+
+    $script = customerScript($scene->company, $scene->customerId);
+
+    expect($script->topic('return_date')?->content['date'])->toBe('2026-11-10')
+        ->and($script->slots[0]->data()['starts_at'])->toBe('2026-11-10T12:00:00+01:00');
 });
 
 it('nepřítomnost až později: dnes se o návratu nemluví', function () {

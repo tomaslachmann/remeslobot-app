@@ -8,6 +8,7 @@ use App\Domain\Assistant\Replies\HandoffTemplate;
 use App\Domain\Assistant\Worker\TurnWorker;
 use App\Domain\Company\Company;
 use App\Domain\Company\Persona\AssistantPersonas;
+use App\Domain\Documents\PriceBases\PriceBases;
 use App\Domain\People\Person;
 use App\Domain\PriceList\PriceListItem;
 use App\Domain\Rooms\Channels\Channels;
@@ -60,11 +61,15 @@ final readonly class CompanyScript implements Script
         return $this->channels->get($channel)->spokenReplies() ? $choices : [...$choices, 'Radši zavolám'];
     }
 
-    /** @return list<ScriptPrice> */
+    /**
+     * Celý potvrzený ceník, neořezává se. TODO(#527): u velkého ceníku hledání místo celého kontextu.
+     *
+     * @return list<ScriptPrice>
+     */
     private function confirmedPrices(Company $company): array
     {
-        $basis = $company->getAttribute('price_basis');
-        $basis = $company->vat_payer && is_string($basis) ? $basis : null;
+        $name = $company->getAttribute('price_basis');
+        $basis = $company->vat_payer && is_string($name) ? PriceBases::registered()->get($name) : null;
 
         return array_values(PriceListItem::confirmed()->orderBy('id')->get()
             ->map(fn (PriceListItem $item) => new ScriptPrice($item, $basis))->all());

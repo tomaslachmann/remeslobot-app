@@ -18,6 +18,8 @@ use Illuminate\Http\Resources\Json\JsonResource;
  * ve stejném tvaru jako termín v bloku kalendáře (kdo a kdy, #614); `payload` se kvůli nim nemění.
  * `customer_message` je kdo a co chtěl (#645): zákazník a text poslední zprávy z rozsahu vstupů.
  * Chybí, když na ni návrh neodkazuje nebo když zpráva v místnosti návrhu není.
+ * `turn_id` je tah parťáka, ve kterém návrh vznikl (`null` mimo tah): aplikace podle něj drží kartu
+ * u věty toho tahu, i když záznam návrhu v rozhovoru ještě nedorazil (#651).
  *
  * @property OpenProposal $resource
  */
@@ -25,7 +27,7 @@ final class OpenProposalResource extends JsonResource
 {
     public static $wrap = null;
 
-    /** @return array{id: string, type: string, status: string, payload: array<string, mixed>, appointments: list<array<string, mixed>>, customer_message?: array<string, mixed>, answer_options: list<array<string, mixed>>, free_text_field: string|null, requires_signature: bool, created_at: string, room_id: string|null} */
+    /** @return array{id: string, type: string, status: string, payload: array<string, mixed>, appointments: list<array<string, mixed>>, customer_message?: array<string, mixed>, answer_options: list<array<string, mixed>>, free_text_field: string|null, requires_signature: bool, created_at: string, room_id: string|null, turn_id: string|null} */
     public function toArray(Request $request): array
     {
         $proposal = $this->resource->proposal;
@@ -47,6 +49,7 @@ final class OpenProposalResource extends JsonResource
             'free_text_field' => $this->resource->options->freeTextField,
             'requires_signature' => $proposal->requires_signature,
             'room_id' => $proposal->subject_type === RoomSubject::NAME ? $proposal->subject_id : null,
+            'turn_id' => $proposal->turn_id,
             'created_at' => $proposal->created_at?->toIso8601ZuluString() ?? '',
         ];
     }

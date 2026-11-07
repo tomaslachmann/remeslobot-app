@@ -3410,6 +3410,13 @@
                         ],
                         "format": "uuid"
                     },
+                    "turn_id": {
+                        "type": [
+                            "string",
+                            "null"
+                        ],
+                        "format": "uuid"
+                    },
                     "customer_message": {
                         "type": "object",
                         "properties": {

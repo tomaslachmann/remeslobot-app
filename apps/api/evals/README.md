@@ -243,7 +243,7 @@ v `storage/app/evals`. Do gitu ho nepřidávejte.
 Nezávislý soudce od OpenAI podle ADR 0045, zatím **jen pro srovnání**: o výsledku běhu, pass^k
 i `SuiteReport` dál rozhoduje dnešní soudce. Zapíná se ve workflow vstupem `sol_judge` (výchozí
 vypnuto). Krok `evals:run` pak uloží export posudků (`--export-judgments`) a job `sol-judge`
-ho posoudí soudcem `openai:responses:gpt-6-sol` na úsilí `medium`.
+ho posoudí soudcem `openai:responses:gpt-6.1-sol` na úsilí `medium`.
 
 Běh s klíčem spouští zakladatel, nebo agent s jeho souhlasem pro daný běh:
 

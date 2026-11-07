@@ -58,7 +58,7 @@ interface ProposalType extends Named
     public function answerOptions(Proposal $proposal): AnswerOptions;
 
     /**
-     * Termíny, na které obsah návrhu odkazuje; prázdné = žádný.
+     * Termíny, na které návrh odkazuje obsahem nebo subjektem; prázdné = žádný.
      *
      * @return list<string>
      *

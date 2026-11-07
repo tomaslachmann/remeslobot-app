@@ -6,6 +6,7 @@ use App\Domain\Assistant\Context\TurnContext;
 use App\Domain\Assistant\Internal\TurnJournal;
 use App\Domain\Assistant\Internal\TurnLoop;
 use App\Domain\Assistant\Internal\TurnState;
+use App\Domain\Assistant\Modes\TurnMode;
 use App\Domain\Assistant\Modes\TurnModes;
 use App\Domain\Assistant\Subjects\TurnInputs;
 use App\Domain\Assistant\Subjects\TurnSubject;
@@ -137,7 +138,8 @@ final readonly class AssistantTurns
      * Poslední pojistka, když selže i úklid tahu (volat jen pod zámkem subjektu): tah `$turnId`
      * v pokusu `$attempt` skončí `failed` s předáním v jednoduchém tvaru (důvod a rozsah vstupů).
      * Když nejde založit ani to, výjimka tah nechá běžet pro další pokus, nad
-     * {@see self::HANDOFF_ATTEMPTS} skončí bez předání. Vrátí, jestli čekají vstupy.
+     * {@see self::HANDOFF_ATTEMPTS} skončí bez předání. Po předané odpovědi předání nevznikne,
+     * řemeslník nemá co řešit ({@see TurnMode::answered()}). Vrátí, jestli čekají vstupy.
      */
     public function lastResort(string $companyId, string $subjectType, string $subjectId, AssistantMode $mode, string $turnId, int $attempt, FallbackReason $reason): bool
     {
@@ -145,7 +147,9 @@ final readonly class AssistantTurns
 
         if ($turn !== null) {
             $this->end($turn, $attempt, $reason, function () use ($turn, $reason): void {
-                $this->handoff->lastResort($turn, $reason);
+                if (! $this->modes->of($turn->mode)->answered($turn)) {
+                    $this->handoff->lastResort($turn, $reason);
+                }
                 $this->journal->finish($turn, TurnState::Failed, $reason->value);
             });
         }

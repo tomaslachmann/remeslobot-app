@@ -30,11 +30,12 @@ export type ProposalCards = {
 /**
  * Otevřené návrhy z TanStack Query a rozhodnutí o nich. Klíč cache nese i uživatele: telefon může
  * střídat účty. `newestSeq` je nejnovější záznam rozhovoru (`null`, dokud se nenačte): každý nový
- * záznam může být místo návrhu nebo jeho vyřízení, seznam se proto načte znovu. Klíče a stavy jsou
- * tady, ne v kartě: seznam kartu mimo obrazovku odpojí a opakování musí nést stejný klíč i po návratu.
- * Nic se neopakuje samo a nic nečeká ve frontě (ADR 0043).
+ * záznam může být místo návrhu nebo jeho vyřízení, seznam se proto načte znovu. `today` je dnešek
+ * firmy (`null`, dokud se nenačte). Klíče a stavy jsou tady, ne v kartě: seznam kartu mimo obrazovku
+ * odpojí a opakování musí nést stejný klíč i po návratu. Nic se neopakuje samo a nic nečeká ve frontě
+ * (ADR 0043).
  */
-export function useProposals(userId: string, companyId: string, newestSeq: number | null) {
+export function useProposals(userId: string, companyId: string, newestSeq: number | null, today: string | null) {
   const { api, newUuid } = useServices();
   const client = useQueryClient();
   const source = useMemo(() => apiProposalSource(api, companyId), [api, companyId]);
@@ -45,6 +46,14 @@ export function useProposals(userId: string, companyId: string, newestSeq: numbe
   const [kept, setKept] = useState<ReadonlyMap<string, OpenProposal>>(new Map());
   const [opening, setOpening] = useState<ReadonlySet<string> | null>(null);
   if (opening === null && open.data) setOpening(new Set(open.data.map(({ id }) => id)));
+  const [keptDay, setKeptDay] = useState(today);
+  // Nový den: vyřízená karta se zahodí, stejně jako po restartu aplikace, jinak by skočila na začátek
+  // nového dneška. Zůstane, co seznam ještě vrací: bez `kept` by se vrátilo jako čekající a po zmizení
+  // ze seznamu falešně ohlásilo „Už vyřízeno.“. Karta bez výsledku (rozběhlá odpověď) vyřízená není.
+  if (today !== null && today !== keptDay) {
+    setKeptDay(today);
+    setKept((current) => new Map([...current].filter(([id]) => (states.get(id) ?? IDLE).outcome === null || open.data?.some((proposal) => proposal.id === id))));
+  }
   const pending = useRef(new Map<string, PendingChoice>());
   const shown = useRef(new Set<string>());
   const lastSeq = useRef(newestSeq);
@@ -77,18 +86,19 @@ export function useProposals(userId: string, companyId: string, newestSeq: numbe
 
   // Návrh, který ze seznamu zmizel, vyřídil někdo jiný nebo server vyřizuje odpověď odsud. Rozběhlá
   // odpověď se dokončí na kartě a řekne výsledek sama. Karta, která se ukázala, to řekne, nezmizí
-  // potichu; co se neukázalo (neznámý druh, držená karta), nemá o čem mluvit.
+  // potichu; co se neukázalo (neznámý druh, držená karta), nemá o čem mluvit. Co už výsledek řeklo,
+  // ho neříká znovu: stopa zahozená při změně dne se tu nesmí vrátit jako „Už vyřízeno.“.
   useEffect(() => {
     if (open.data === undefined) return;
     const still = new Set(open.data.map(({ id }) => id));
     lastOpen.current
-      .filter(({ id }) => !still.has(id) && !kept.has(id))
+      .filter(({ id }) => !still.has(id) && !kept.has(id) && (states.get(id) ?? IDLE).outcome === null)
       .forEach((proposal) => {
         if (pending.current.get(proposal.id)?.running) keep(proposal);
         else if (shown.current.has(proposal.id)) settle(proposal, proposalTexts.alreadyDecided);
       });
     lastOpen.current = open.data;
-  }, [keep, kept, open.data, settle]);
+  }, [keep, kept, open.data, settle, states]);
 
   const decide = useCallback(
     async (proposal: OpenProposal, { label, send }: ProposalChoice) => {
@@ -119,7 +129,8 @@ export function useProposals(userId: string, companyId: string, newestSeq: numbe
     const waiting = (open.data ?? []).filter(({ id }) => !kept.has(id));
 
     // `sort` na vlastní kopii: Hermes v aplikaci `toSorted` nemá, testy na Node to neodhalí.
-    return [...waiting, ...kept.values()].sort((a, b) => a.created_at.localeCompare(b.created_at));
+    // Stejná sekunda: rozhodne `id`, jinak by se karty po ťuknutí prohodily (vyřízená jde v kopii za čekající).
+    return [...waiting, ...kept.values()].sort((a, b) => a.created_at.localeCompare(b.created_at) || a.id.localeCompare(b.id));
   }, [kept, open.data]);
 
   const cards: ProposalCards = {

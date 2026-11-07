@@ -4,6 +4,7 @@ namespace App\Domain\Assistant\Internal;
 
 use App\Domain\Actions\Ceiling\VerdictCeiling;
 use App\Domain\Actions\Risk\Verdict;
+use App\Domain\Assistant\Decisions\GateDecisions;
 use App\Domain\Assistant\Gate\GateVerdict;
 use App\Domain\Assistant\Tools\ToolOutcome;
 use App\Domain\Proposals\TurnKey;
@@ -47,16 +48,20 @@ final readonly class TurnSteps
         return $this->call(TurnStepKind::ToolResult, $replySeq, $index) !== null;
     }
 
-    /** Kolik volání nástrojů tah už měl (každé má právě jedno rozhodnutí brány). */
-    public function toolCalls(): int
+    /**
+     * Kolik volání nástrojů se tahu počítá do stropu (každé má právě jedno rozhodnutí brány). Provedené
+     * volání nástroje `$answerTool` ne, to hlídá nástroj; volání, ke kterému se nedostal, ano, jinak
+     * by ho nehlídal nikdo.
+     */
+    public function toolCalls(?string $answerTool, GateDecisions $decisions): int
     {
-        return count($this->of(TurnStepKind::GateDecision));
+        return count($this->limitedCalls($answerTool, $decisions));
     }
 
-    /** Kolik volání nástrojů měly odpovědi modelu před krokem `$replySeq`. */
-    public function toolCallsBefore(int $replySeq): int
+    /** Totéž co {@see toolCalls()}, jen z odpovědí modelu před krokem `$replySeq`. */
+    public function toolCallsBefore(int $replySeq, ?string $answerTool, GateDecisions $decisions): int
     {
-        return count(array_filter($this->of(TurnStepKind::GateDecision), fn (TurnStepRecord $step) => $step->reply_seq < $replySeq));
+        return count(array_filter($this->limitedCalls($answerTool, $decisions), fn (TurnStepRecord $step) => $step->reply_seq < $replySeq));
     }
 
     /**
@@ -109,10 +114,14 @@ final readonly class TurnSteps
         return array_values(array_filter(array_map(fn (TurnStepRecord $step) => $step->pending_question, $this->of(TurnStepKind::ToolResult))));
     }
 
-    /** Kolik volání nástroje `$toolName` skončilo v tahu chybou, i odmítnutím brány. */
-    public function failedCalls(string $toolName): int
+    /**
+     * Kolik provedených volání nástroje `$toolName` skončilo v tahu chybou. Volání, ke kterému se nástroj
+     * nedostal (brána ho odmítla), pokus nespotřebuje, to hlídá strop ({@see toolCalls()}).
+     */
+    public function failedCalls(string $toolName, GateDecisions $decisions): int
     {
-        return count(array_filter($this->of(TurnStepKind::ToolResult), fn (TurnStepRecord $step) => $step->tool_name === $toolName && $step->is_error));
+        return count(array_filter($this->of(TurnStepKind::ToolResult), fn (TurnStepRecord $step) => $step->tool_name === $toolName && $step->is_error
+            && $decisions->get((string) $this->call(TurnStepKind::GateDecision, (int) $step->reply_seq, (int) $step->tool_index)?->gate_decision)->runsTool()));
     }
 
     /**
@@ -138,6 +147,17 @@ final readonly class TurnSteps
     public function hasProposal(string $proposalId): bool
     {
         return array_filter($this->of(TurnStepKind::Proposal), fn (TurnStepRecord $step) => $step->proposal_id === $proposalId) !== [];
+    }
+
+    /**
+     * @return list<TurnStepRecord>
+     */
+    private function limitedCalls(?string $answerTool, GateDecisions $decisions): array
+    {
+        return array_values(array_filter(
+            $this->of(TurnStepKind::GateDecision),
+            fn (TurnStepRecord $step) => $step->tool_name !== $answerTool || ! $decisions->get((string) $step->gate_decision)->runsTool(),
+        ));
     }
 
     private function callKey(TurnStepRecord $step): string

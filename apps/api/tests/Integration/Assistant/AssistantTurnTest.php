@@ -92,18 +92,18 @@ it('parťák muž se představí svým jménem a mužským tvarem', function () 
     ]);
 });
 
-it('strop volání nástrojů režimu končí předáním řemeslníkovi a šablonou předání; model se po stropu nevolá', function () {
+it('po stropu volání smí model už jen odpovědět: jiný nástroj brána odmítne, tah končí předáním a šablonou a model se už nevolá', function () {
     $a = Companies::create('Hájek instalatérství');
     $room = (string) Rooms::sms($a, CUSTOMER_PHONE, 'Je volno ve čtvrtek?')->roomId;
     $model = FakeModel::swap([
-        ...array_map(fn (int $i) => Reply::withToolCall('lookup', [], id: "call_{$i}"), range(1, 5)),
+        ...array_map(fn (int $i) => Reply::withToolCall('lookup', [], id: "call_{$i}"), range(1, 6)),
         Reply::withText('Tohle se už nezavolá.'),
     ]);
 
     Turns::run($a, $room);
     [$turn] = Turns::all($a);
 
-    expect($model->prompts())->toHaveCount(5)
+    expect($model->prompts())->toHaveCount(6)
         ->and($model->remaining())->toBe(1)
         ->and(LookupTool::$runs)->toHaveCount(5)
         ->and(Turns::handoffs($a))->toEqual([Turns::handoff($turn, 'tool_limit', customerNotified: true)])
@@ -111,6 +111,7 @@ it('strop volání nástrojů režimu končí předáním řemeslníkovi a šabl
         ->and($turn->state)->toBe('done')
         ->and(Turns::steps($a))->toBe([
             ...array_merge(...array_fill(0, 5, ['model_reply', 'gate_decision:execute', 'tool_result'])),
+            'model_reply', 'gate_decision:reject', 'tool_result',
             'proposal',
         ]);
 });

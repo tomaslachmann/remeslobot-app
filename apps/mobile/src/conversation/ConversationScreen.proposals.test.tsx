@@ -400,7 +400,7 @@ it('čtečka čte kartu ve stejném pořadí jako oko: věta, karta, tlačítka'
   expect(place('Jiný čas')).toBeLessThan(place('Odmítnout'));
 });
 
-it('návrh se záznamem stojí pod větou svého tahu, návrh bez záznamu dole; vyřízený záznam nic neukáže', async () => {
+it('návrh se záznamem stojí pod větou svého tahu, návrh bez záznamu podle času; vyřízený záznam nic neukáže', async () => {
   const ref = (seq: number, proposal: string, turn: string | null): ConversationEntry => ({ ...entry(seq, 'assistant', null, turn), kind: 'proposal_ref', proposal_id: proposal });
   const stored = [entry(1, 'tradesman', 'Co Novák?'), ref(2, 'p-reply', 'turn-1'), entry(3, 'assistant', 'Novák se ptá na pátek.', 'turn-1'), ref(4, 'p-gone', null), entry(5, 'tradesman', 'Dobře.')];
   const { screen } = await conversation(

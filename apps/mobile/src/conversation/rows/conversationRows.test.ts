@@ -1,6 +1,7 @@
 import { expect, it, vi } from 'vitest';
 import { blockSamples } from '../blocks/stories/blockSamples';
 import type { ConversationDay, ConversationEntry } from '../conversationSource';
+import type { OpenProposal } from '../proposals/proposalModule';
 import { heldCards, isSpeaking, seenLimit } from './cardReveal';
 import { conversationRows } from './conversationRows';
 
@@ -120,4 +121,117 @@ it('hlásit se smí jen to, co je před nejstarší drženou kartou', () => {
 
   expect(seenLimit(heldCards(rows, nothingSaid, noneEnded))).toBe(3);
   expect(seenLimit([])).toBe(Number.POSITIVE_INFINITY);
+});
+
+const proposalAt = (id: string, createdAt: string): OpenProposal => ({
+  id,
+  status: 'pending',
+  free_text_field: null,
+  requires_signature: false,
+  created_at: createdAt,
+  room_id: null,
+  appointments: [],
+  type: 'notice',
+  payload: { text: `Návrh ${id}` },
+  answer_options: [{ acknowledged: true }],
+});
+
+// Záznamy mají čas s mikrosekundami, návrhy bez nich: tak to posílá server.
+const said = (seq: number, author: ConversationEntry['author'], time: string, turn: string | null = null): ConversationEntry => ({
+  ...entry(seq, author, `Zpráva ${seq}`, turn),
+  created_at: `2026-11-06T${time}.123456Z`,
+});
+
+/** Pořadí na obrazovce: `changes`, `p:<id>`, číslo záznamu, `draft`. */
+const order = (rows: ReturnType<typeof conversationRows>) =>
+  rows.map((row) => {
+    if (row.view === 'proposal') return `p:${row.proposal.id}`;
+    if (row.seq !== undefined) return row.seq;
+
+    return row.final ? 'changes' : 'draft';
+  });
+
+const noChanges = { changes: null };
+
+it('zpráva po návrhu je pod ním', () => {
+  const rows = conversationRows([page([said(1, 'tradesman', '09:00:00'), said(2, 'assistant', '09:00:05')], noChanges)], null, 2, [proposalAt('a', '2026-11-06T08:30:00Z')]);
+
+  expect(order(rows)).toEqual(['p:a', 1, 2]);
+});
+
+it('návrh mezi dvěma zprávami je mezi nimi, novější než všechny je pod nimi', () => {
+  const rows = conversationRows([page([said(1, 'tradesman', '09:00:00'), said(2, 'tradesman', '10:00:00')], noChanges)], null, 2, [
+    proposalAt('later', '2026-11-06T11:00:00Z'),
+    proposalAt('between', '2026-11-06T09:30:00Z'),
+  ]);
+
+  expect(order(rows)).toEqual([1, 'p:between', 2, 'p:later']);
+});
+
+it('čas se porovnává hodnotou, ne jako text: posun pásma návrh nepřesune', () => {
+  const rows = conversationRows([page([said(1, 'tradesman', '09:00:00'), said(2, 'tradesman', '10:00:00')], noChanges)], null, 2, [proposalAt('a', '2026-11-06T10:30:00+01:00')]);
+
+  expect(order(rows)).toEqual([1, 'p:a', 2]);
+});
+
+it('starý návrh je pod větou změn a nad první dnešní zprávou, ne ve starším dni; starší nad novějším', () => {
+  const older = page([{ ...said(1, 'tradesman', '09:00:00'), date: '2026-11-05', created_at: '2026-11-05T09:00:00.123456Z' }], { date: '2026-11-05', changes: null });
+  const today = page([said(2, 'tradesman', '09:00:00')]);
+  const rows = conversationRows([today, older], null, 2, [proposalAt('newer', '2026-11-05T12:00:00Z'), proposalAt('oldest', '2026-11-01T12:00:00Z')]);
+
+  expect(order(rows)).toEqual([1, 'changes', 'p:oldest', 'p:newer', 2]);
+});
+
+it('návrh drží místo: po další zprávě a po vyřízení stojí tam, kde stál', () => {
+  const stored = [said(1, 'tradesman', '09:00:00'), said(2, 'tradesman', '10:00:00')];
+  const open = proposalAt('a', '2026-11-06T09:30:00Z');
+  const before = conversationRows([page(stored, noChanges)], null, 2, [open]);
+  const after = conversationRows([page([...stored, said(3, 'tradesman', '11:00:00')], noChanges)], null, 2, [{ ...open, status: 'cancel_offered' }]);
+
+  expect(order(before)).toEqual([1, 'p:a', 2]);
+  expect(order(after)).toEqual([1, 'p:a', 2, 3]);
+});
+
+it('rozepsaná věta je úplně dole, i když návrh přišel až po začátku psaní', () => {
+  const draft = { turnId: 'turn-1', text: 'Zítra', afterSeq: 1, closed: false };
+  const rows = conversationRows([page([said(1, 'tradesman', '09:00:00')], noChanges)], draft, 1, [proposalAt('a', '2026-11-06T09:30:00Z')], () => true);
+
+  expect(order(rows)).toEqual([1, 'p:a', 'draft']);
+});
+
+it('rozhovor bez záznamů návrh ukáže: pod větou změn, a bez stránek taky', () => {
+  const open = [proposalAt('a', '2026-11-06T09:30:00Z')];
+
+  expect(order(conversationRows([page([])], null, 0, open))).toEqual(['changes', 'p:a']);
+  expect(order(conversationRows([], null, 0, open))).toEqual(['p:a']);
+});
+
+it('návrh bez čitelného času je vidět a nová zpráva je pod ním', () => {
+  const rows = conversationRows([page([said(1, 'tradesman', '09:00:00')])], null, 1, [proposalAt('a', '')]);
+
+  expect(order(rows)).toEqual(['changes', 'p:a', 1]);
+});
+
+it('návrh se záznamem stojí na místě záznamu, jeho čas ho nepřesune', () => {
+  const reference = { ...said(2, 'assistant', '09:00:00'), text: null, kind: 'proposal_ref', proposal_id: 'a' };
+  const rows = conversationRows([page([said(1, 'tradesman', '08:00:00'), reference, said(3, 'tradesman', '10:00:00')], noChanges)], null, 3, [proposalAt('a', '2026-11-06T11:00:00Z')]);
+
+  expect(order(rows)).toEqual([1, 'p:a', 3]);
+});
+
+it('záznam ze starší stránky místo nedává: karta po načtení historie zůstane na začátku dneška', () => {
+  const reference = { ...said(1, 'assistant', '09:00:00'), date: '2026-11-05', created_at: '2026-11-05T09:00:00.123456Z', text: null, kind: 'proposal_ref', proposal_id: 'a' };
+  const older = page([reference, { ...said(2, 'tradesman', '10:00:00'), date: '2026-11-05', created_at: '2026-11-05T10:00:00.123456Z' }], { date: '2026-11-05', changes: null });
+  const today = page([said(3, 'tradesman', '09:00:00')]);
+  const open = [proposalAt('a', '2026-11-05T09:00:00Z')];
+
+  expect(order(conversationRows([today], null, 3, open))).toEqual(['changes', 'p:a', 3]);
+  expect(order(conversationRows([today, older], null, 3, open))).toEqual([2, 'changes', 'p:a', 3]);
+});
+
+it('návrh bez záznamu se nevejde mezi větu a kartu jejího tahu a odpověď uložená po něm je pod ním', () => {
+  const stored = [said(1, 'tradesman', '09:00:00'), { ...blockEntry(2, 'turn-1'), created_at: '2026-11-06T09:00:02.123456Z' }, said(3, 'assistant', '09:00:08', 'turn-1')];
+  const rows = conversationRows([page(stored, noChanges)], null, 3, [proposalAt('during', '2026-11-06T09:00:05Z'), proposalAt('after', '2026-11-06T09:00:10Z')]);
+
+  expect(order(rows)).toEqual([1, 'p:during', 3, 2, 'p:after']);
 });

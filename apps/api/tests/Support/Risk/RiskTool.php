@@ -43,6 +43,9 @@ final class RiskTool implements TurnTool
      */
     public static ?array $modes = null;
 
+    /** Ukončí volání tah ({@see ToolOutcome::$endsTurn})? `register()` ho vynuluje. */
+    public static bool $endsTurn = false;
+
     /**
      * @param  class-string<Action>  $action
      */
@@ -67,6 +70,7 @@ final class RiskTool implements TurnTool
         self::$person = null;
         self::$claims = null;
         self::$modes = null;
+        self::$endsTurn = false;
     }
 
     public function name(): string
@@ -103,6 +107,8 @@ final class RiskTool implements TurnTool
     {
         $result = app(Actions::class)->run($run->actor(), new ($this->action), $run->idempotencyKey);
 
-        return ToolOutcome::fromAction($result, $result->ok() ? 'Hotovo.' : "Neprovedeno: {$result->reason}");
+        $outcome = ToolOutcome::fromAction($result, $result->ok() ? 'Hotovo.' : "Neprovedeno: {$result->reason}");
+
+        return new ToolOutcome($outcome->text, $outcome->isError, $outcome->actionInvocationId, endsTurn: self::$endsTurn);
     }
 }

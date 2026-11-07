@@ -5,7 +5,7 @@ import { judgeKind } from './kinds/registry.ts';
 import { providerError } from './redact.ts';
 
 /**
- * Soudce evalů (ADR 0045, #566): tenký obal kolem `openai:responses:gpt-6-sol` na úsilí `medium`.
+ * Soudce evalů (ADR 0045, #566): tenký obal kolem `openai:responses:gpt-6.1-sol` na úsilí `medium`.
  * Model a úsilí jsou pevně tady, ne v datech. Sol dostane naše instrukce (`rubricPrompt`) a dnešní
  * schéma verdiktu podle druhu položky; obal verdikt převede na `pass`, `score`, `reason`, které
  * `llm-rubric` jedině čte (rozhodnutí zakladatele 7. 11. 2026: „Tenký TS obal soudce“).
@@ -16,7 +16,9 @@ import { providerError } from './redact.ts';
  * Útratu sčítá obal u každé odpovědi, i nedokončené: ta se platí, i když verdikt nenese.
  */
 
-export const SOL = 'openai:responses:gpt-6-sol';
+export const MODEL = 'gpt-6.1-sol';
+
+export const SOL = `openai:responses:${MODEL}`;
 
 export const EFFORT = 'medium';
 

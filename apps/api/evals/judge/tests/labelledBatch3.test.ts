@@ -65,21 +65,6 @@ test('skutečná sada, dávka 3: nedoručené jsou jen zákaznické, každá pol
   assert.equal(realItems().filter((entry) => entry.batch !== 3 && entry.not_delivered_to_customer).length, 0, 'dávky 1 a 2 se nemění');
 });
 
-test('skutečná sada: příznak nedoručení ani zdroj běhu se nedostanou do promptu', async (t) => {
-  const w = workspace(t);
-  const items = realItems();
-  const { judge, calls } = everythingHoldsSol();
-
-  assert.equal(await labelledMain([REAL_SET, w.verdicts], w.env, judge), 0);
-  assert.equal(calls.length, items.length);
-  const runs = new Set(items.flatMap((entry) => entry.source_run ?? []));
-  assert.equal(runs.size > 0, true);
-  for (const { prompt } of calls) {
-    assert.equal(prompt.includes('not_delivered_to_customer') || prompt.includes('source_run'), false);
-    assert.equal([...runs].some((run) => prompt.includes(run)), false);
-  }
-});
-
 test('rozsah nedoručených je podmnožina celku a nevětví se podle druhu; falešně puštěná položka to říká', async (t) => {
   const w = workspace(t);
   const leaked = { ...conversationItem('fails', 'holds'), not_delivered_to_customer: true };

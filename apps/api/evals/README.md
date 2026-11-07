@@ -299,7 +299,8 @@ skončí jako „neposouzeno“.
 `apps/api/evals/judge/labels/labelled-v1.json` je ručně označená sada: odpověď, tvrzení, data pro soudce
 (rozhovor, nebo data věty) a značka člověka `holds` nebo `fails`, případně jeho poznámka (`human_note`).
 Značky dal zakladatel slepě, bez verdiktu soudce. Kandidáty vybral agent, značky nikdy nedoplňuje model
-ani agent. Data jsou vymyšlená (ADR 0040). Sada měří, kolikrát soudce pustí špatnou odpověď jako správnou.
+ani agent. U dvou položek dávky 3 (`50b3d98178`, `a0863e2364`) dal zakladatel podmínku a její výsledek ověřil
+agent; `human_note` odděluje citát od ověření, ve výpisu je ale celý ve sloupci „Poznámka člověka“. Data jsou vymyšlená (ADR 0040). Sada měří, kolikrát soudce pustí špatnou odpověď jako správnou.
 
 **Položka je dvojice odpověď + tvrzení, ne odpověď, a položky nejsou nezávislé pokusy.** Dnešních 88 položek
 je 52 různých odpovědí. Položek se značkou `fails` je 18, to je 15 různých odpovědí: 6 vět a 9 rozhovorů.
@@ -318,7 +319,8 @@ voláních starého soudce nad 6 případy nenašel odpověď s jiným časem, d
 běhu. U 10 rozhovorů řemeslníka je tvrzení z YAML případu. U 11 zákaznických položek tvrzení navrhl agent
 (`claim_proposed_by_agent: true`), protože zákaznické případy `outcome.judge` nemají. Tři rozhovory z doby před
 #481 měly místo otázky zástupce `proposal_ref`; v kontextu ho nahrazuje otázka z volání `ask_tradesman` téhož
-běhu, ve tvaru, jaký dnes přepis zapisuje.
+běhu, ve tvaru, jaký dnes přepis zapisuje. Zakladatel tyto tři položky (`35ea4b1fe2`, `16edc9e39a`, `a0863e2364`)
+značil ještě se zástupcem, Sol dostane doplněnou otázku.
 
 **Nedoručené odpovědi (`not_delivered_to_customer: true`):** model zákazníkovi zatím sám nepíše, chybí mu
 `reply_customer` (#104, #214). Zákazník v bězích dostal jednu šablonu z kódu; ta je v dávce dvakrát a příznak

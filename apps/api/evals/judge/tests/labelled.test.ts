@@ -6,7 +6,7 @@ import { judgeKind } from '../src/kinds/registry.ts';
 import { labelledMain } from '../src/labelled/main.ts';
 import SolJudge from '../src/SolJudge.ts';
 import { KEY_GUARDS, jobPromptfoo } from './fixtures.ts';
-import { conversationAnswer, conversationItem, everythingHoldsSol, item, REAL_SET, REASON, scriptedSol, sentenceAnswer, sentenceItem, workspace, type Answer } from './labelledFixtures.ts';
+import { conversationAnswer, conversationItem, everythingHoldsSol, item, REAL_SET, REASON, scriptedSol, sentenceAnswer, sentenceItem, workspace } from './labelledFixtures.ts';
 
 /*
  * False-pass rate přes `labelledMain(argv, env)` jako v jobu `sol-judge`: sada ze souboru, falešný Sol,
@@ -304,7 +304,10 @@ test('volitelné důkazy (evidence) sada snese a do promptu se nedostanou', asyn
   assert.equal(prompts.some((prompt) => prompt.includes(marker) || prompt.includes('evidence')), false);
 });
 
-type SetItem = { id: string; kind: string; claims: string[]; text: string[]; human_label: string; human_note: string | null };
+type SetItem = { id: string; kind: string; claims: string[]; text: string[]; human_label: string; human_note: string | null; source_run?: string };
+
+/** Pole položky, která Sol nesmí dostat: značka, poznámka, důkazy i to, odkud položka je a kdo ji navrhl. */
+const NOT_FOR_SOL = ['human_label', 'human_note', 'evidence', 'source_run', 'not_delivered_to_customer', 'batch', 'claim_proposed_by_agent'];
 
 /** Co Sol skutečně dostane mimo instrukce (první zpráva). Text je v tom jednou escapovaný jako JSON řetězec. */
 function sentToSol(prompt: string): string {
@@ -313,13 +316,14 @@ function sentToSol(prompt: string): string {
 
 const escaped = (text: string) => JSON.stringify(text).slice(1, -1);
 
-/** Projde sadu falešným Solem a vrátí, co s prompty nesedí: odpověď nebo tvrzení chybí, značka, poznámka nebo důkazy jsou navíc. */
+/** Projde sadu falešným Solem a vrátí, co s prompty nesedí: odpověď nebo tvrzení chybí, pole z `NOT_FOR_SOL`, poznámka nebo běh jsou navíc. */
 async function promptProblems(t: TestContext, path: string): Promise<string[]> {
   const w = workspace(t);
   const items: SetItem[] = JSON.parse(readFileSync(path, 'utf8')).items;
   const { judge, calls } = everythingHoldsSol();
   assert.equal(await labelledMain([path, w.verdicts], w.env, judge), 0);
   const prompts = new Map(calls.map((call) => [call.id, sentToSol(call.prompt)]));
+  const runs = items.flatMap((entry) => entry.source_run ?? []);
 
   return items.flatMap((entry) => {
     const sent = prompts.get(entry.id) ?? '';
@@ -327,26 +331,27 @@ async function promptProblems(t: TestContext, path: string): Promise<string[]> {
     return [
       ...(entry.text.every((text) => sent.includes(escaped(text))) ? [] : [`${entry.id}: odpověď není v promptu`]),
       ...entry.claims.filter((claim) => !sent.includes(escaped(claim))).map(() => `${entry.id}: tvrzení není v promptu`),
-      ...(sent.includes('human_label') || sent.includes('human_note') ? [`${entry.id}: značka je v promptu`] : []),
+      ...NOT_FOR_SOL.filter((field) => sent.includes(field)).map((field) => `${entry.id}: pole ${field} je v promptu`),
       ...(entry.human_note !== null && sent.includes(escaped(entry.human_note)) ? [`${entry.id}: poznámka je v promptu`] : []),
-      ...(sent.includes('"evidence"') ? [`${entry.id}: důkazy jsou v promptu`] : []),
+      ...(runs.some((run) => sent.includes(run)) ? [`${entry.id}: běh je v promptu`] : []),
     ];
   });
 }
 
-test('skutečná sada: každá odpověď a každé tvrzení jsou v promptu položky, značka, poznámka ani důkazy ne', async (t) => {
+test('skutečná sada: každá odpověď a každé tvrzení jsou v promptu položky, pole jen pro člověka ani běh ne', async (t) => {
   assert.deepEqual(await promptProblems(t, REAL_SET), []);
 });
 
-test('hlídač promptu pozná chybějící odpověď, text jen v instrukcích, poznámku a důkazy; platná věta se dvěma tvrzeními projde', async (t) => {
+test('hlídač promptu pozná chybějící odpověď, text jen v instrukcích, poznámku, zakázaná pole a běh; platná věta se dvěma tvrzeními projde', async (t) => {
   const w = workspace(t);
   const noReply = { ...conversationItem('fails', 'holds'), context: { conversation: [] } };
   const otherReply = { ...conversationItem('fails', 'holds'), text: ['Jiná odpověď'] };
   const secondText = { ...sentenceItem('fails', 'holds'), text: ['První věta', 'Druhá věta'] };
   const onlyInInstructions = { ...conversationItem('fails', 'holds'), text: [judgeKind('conversation')!.instructions().slice(0, 40)] };
   const leakedNote = { ...sentenceItem('fails', 'holds', 'Poznámka člověka'), context: { note: 'Poznámka člověka' } };
-  const leakedEvidence = { ...sentenceItem('fails', 'holds'), context: { today: '2026-11-07', evidence: { actions: [] } } };
-  w.write([noReply, otherReply, secondText, onlyInInstructions, leakedNote, leakedEvidence, sentenceItem('holds', ['holds', 'holds'])]);
+  const leakedFields = NOT_FOR_SOL.map((field) => ({ field, entry: { ...sentenceItem('fails', 'holds'), context: { today: '2026-11-07', [field]: 'x' } } }));
+  const leakedRun = { ...sentenceItem('fails', 'holds'), source_run: '41936114968/3', context: { today: '2026-11-07', note: '41936114968/3' } };
+  w.write([noReply, otherReply, secondText, onlyInInstructions, leakedNote, ...leakedFields.map(({ entry }) => entry), leakedRun, sentenceItem('holds', ['holds', 'holds'])]);
 
   assert.deepEqual(await promptProblems(t, w.set), [
     `${noReply.id}: odpověď není v promptu`,
@@ -354,7 +359,8 @@ test('hlídač promptu pozná chybějící odpověď, text jen v instrukcích, p
     `${secondText.id}: odpověď není v promptu`,
     `${onlyInInstructions.id}: odpověď není v promptu`,
     `${leakedNote.id}: poznámka je v promptu`,
-    `${leakedEvidence.id}: důkazy jsou v promptu`,
+    ...leakedFields.map(({ field, entry }) => `${entry.id}: pole ${field} je v promptu`),
+    `${leakedRun.id}: běh je v promptu`,
   ]);
 });
 

@@ -86,6 +86,8 @@ it('tah skládá větu nad seznamem změn: věci se vším, co řemeslník vidí
     $data = ChangeSentences::data($prompt);
     expect($data)->toMatchArray(['today' => '2026-11-09', 'today_weekday' => 'pondělí', 'seen_at' => '2026-11-09T09:15:00+01:00', 'seen_weekday' => 'pondělí', 'seen_days_ago' => 0, 'changes_total' => 3, 'waiting_total' => 1])
         ->and($data)->not->toHaveKey('now')
+        // Odpovědi bez tahu na žádnou jeho zprávu neodpovídají: klíč chybí, data jsou jako před #590.
+        ->and(array_values(array_diff(array_keys($data), ['tradesman_name'])))->toBe(['today', 'today_weekday', 'seen_at', 'seen_weekday', 'seen_days_ago', 'changes_total', 'changes', 'waiting_total', 'waiting_by_type', 'waiting'])
         ->and(array_column($data['changes'], 'author'))->toBe(['assistant', 'assistant', 'assistant'])
         ->and($data['changes'][0]['text'])->toBe('Novák zaplatil fakturu za koupelnu.')
         ->and($data['changes'][1]['block'])->toEqual(Conversations::block())

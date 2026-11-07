@@ -118,7 +118,8 @@ export function useProposals(userId: string, companyId: string, newestSeq: numbe
   const proposals = useMemo(() => {
     const waiting = (open.data ?? []).filter(({ id }) => !kept.has(id));
 
-    return [...waiting, ...kept.values()].toSorted((a, b) => a.created_at.localeCompare(b.created_at));
+    // `sort` na vlastní kopii: Hermes v aplikaci `toSorted` nemá, testy na Node to neodhalí.
+    return [...waiting, ...kept.values()].sort((a, b) => a.created_at.localeCompare(b.created_at));
   }, [kept, open.data]);
 
   const cards: ProposalCards = {

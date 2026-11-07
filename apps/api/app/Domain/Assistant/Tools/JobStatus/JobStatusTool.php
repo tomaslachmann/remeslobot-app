@@ -15,10 +15,12 @@ use App\Domain\Assistant\Tools\SourcedResult;
 use App\Domain\Assistant\Tools\ToolOutcome;
 use App\Domain\Assistant\Tools\ToolRun;
 use App\Domain\Assistant\Tools\TurnTool;
+use App\Domain\Company\Company;
 use App\Domain\Jobs\JobLookup;
 use App\Domain\Rooms\RoomCustomer;
 use App\Support\Tenancy\CompanyContext;
 use App\Support\Time\IsoTimeRange;
+use App\Support\Time\TimeRange;
 
 /**
  * Čtecí nástroj subjektu `job_status(job_id)` (#345, část 4c; zakladatel 4. 11. 2026: „Nástroje
@@ -29,7 +31,8 @@ use App\Support\Time\IsoTimeRange;
  * Zákazník je zákazník místnosti tahu, nikdy argument modelu. Zakázku jiného zákazníka odmítne
  * brána ({@see JobPerson}: zákazník načtené zakázky ≠ rozsah režimu, `OTHER_CUSTOMER`) a nástroj
  * ji navíc čte jen mezi zakázkami zákazníka tahu ({@see JobLookup::ofPerson()}). Čte pod RLS firmy
- * tahu, místnost bez člověka dá prázdný výsledek. Třída rizika je čtení (značka `Free` na nástroji).
+ * tahu, místnost bez člověka dá prázdný výsledek. Časy částí jsou v pásmu firmy (#621), jako v
+ * nástrojích kalendáře. Třída rizika je čtení (značka `Free` na nástroji).
  */
 final readonly class JobStatusTool implements Free, TurnTool
 {
@@ -87,13 +90,14 @@ final readonly class JobStatusTool implements Free, TurnTool
             if ($job === null) {
                 return ToolOutcome::error(self::NOT_FOUND);
             }
+            $timezone = Company::current()->timezone;
 
             return SourcedResult::of(self::NAME, [
                 ...CustomerJobs::facts($job),
                 'appointments' => array_map(fn (Appointment $appointment) => [
                     'id' => $appointment->id,
                     'state' => $appointment->state->value,
-                    'parts' => array_map(IsoTimeRange::toFields(...), $appointment->parts()),
+                    'parts' => array_map(fn (TimeRange $part) => IsoTimeRange::toFieldsIn($part, $timezone), $appointment->parts()),
                 ], Appointment::ofJob($job->id)->get()->all()),
             ]);
         });

@@ -65,7 +65,8 @@ it('bez povolení oblasti se čas podrží hned, čeká na řemeslníka do lhůt
         ->and(Turns::handoffs($scene->company))->toBe([])
         ->and($result->isError)->toBeFalse()
         ->and($result->text)->toStartWith('Termín je podržený a čeká na potvrzení řemeslníka do hold_expires_at.')
-        ->and(HoldTurns::facts($result))->toMatchArray(['appointment_id' => $appointment->id, 'state' => 'awaiting_tradesman', 'new_enquiry_job_id' => null])
+        // Lhůta je pro model v pásmu firmy (#621): 12:00 v Praze, ne 11:00+00:00.
+        ->and(HoldTurns::facts($result))->toMatchArray(['appointment_id' => $appointment->id, 'state' => 'awaiting_tradesman', 'hold_expires_at' => '2026-11-10T12:00:00+01:00', 'new_enquiry_job_id' => null])
         // TODO(#214): zákazník zatím dostane šablonu předání; termín mu řekne `reply_customer`.
         ->and(Turns::outbound($scene->company, HoldTurns::room($scene)))->toHaveCount(1);
 });
@@ -153,7 +154,9 @@ it('čas před lhůtou se nepodrží a model dostane volné časy až po lhůtě
     expect(HoldTurns::appointments($scene))->toBe([])
         ->and($result->isError)->toBeTrue()
         ->and($result->text)->toStartWith('Termín se nepodržel: Takový čas se nenabízí')
-        ->and(HoldTurns::freeSlots($result))->toBe(['2026-11-10 12:00', '2026-11-11 08:00']);
+        ->and(HoldTurns::freeSlots($result))->toBe(['2026-11-10 12:00', '2026-11-11 08:00'])
+        // Volné časy jdou modelu v pásmu firmy (#621), aby je zákazníkovi neřekl o hodinu posunuté.
+        ->and(HoldTurns::facts($result)['free_slots'][0])->toBe(['starts_at' => '2026-11-10T12:00:00+01:00', 'ends_at' => '2026-11-10T13:00:00+01:00']);
 });
 
 // Review #401, S1: čas, který podržet nejde, se u nové poptávky ověří dřív, než poptávka vznikne.

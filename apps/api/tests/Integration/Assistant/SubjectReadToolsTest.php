@@ -121,7 +121,8 @@ it('job_status vrátí zakázku zákazníka tahu v tvaru open_jobs jen s jejími
             'appointments' => [[
                 'id' => $appointment,
                 'state' => $scene->load($appointment)->state->value,
-                'parts' => [['starts_at' => '2026-11-11T08:00:00+00:00', 'ends_at' => '2026-11-11T09:00:00+00:00']],
+                // Časy v pásmu firmy (#621), stejný okamžik jako 8:00 UTC.
+                'parts' => [['starts_at' => '2026-11-11T09:00:00+01:00', 'ends_at' => '2026-11-11T10:00:00+01:00']],
             ]],
         ]);
 });

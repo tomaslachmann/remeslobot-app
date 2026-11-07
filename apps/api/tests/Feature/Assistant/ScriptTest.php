@@ -11,8 +11,10 @@ use App\Domain\Company\Company;
 use App\Support\Time\LocalDate;
 use App\Support\Time\TimeRange;
 use Tests\Support\Actions\RunStatement;
+use Tests\Support\Actions\SetRawTimezone;
 use Tests\Support\Appointments;
 use Tests\Support\Companies;
+use Tests\Support\CompanyActions;
 use Tests\Support\PriceList;
 
 /*
@@ -172,6 +174,15 @@ it('volné časy zaměření: dva s ID, vyhledané podle ID vrátí čas', funct
         ->and($script->slots[0]->id)->toStartWith('survey:')
         ->and($script->slot($script->slots[0]->id)?->during)->toEqual(Appointments::slot('2026-11-10 13:00'))
         ->and($script->promptText())->toContain($script->slots[0]->id);
+});
+
+it('firma v jiném pásmu: volné časy mají její posun, ne pražský', function () {
+    $scene = Appointments::scene();
+    CompanyActions::run($scene->company, new SetRawTimezone('Asia/Tokyo'));
+
+    // Teď je v Tokiu pondělí 17:00, lhůta podržení úterý 12:00 tokijského času.
+    expect(customerScript($scene->company, $scene->customerId)->slots[0]->data())
+        ->toMatchArray(['starts_at' => '2026-11-10T12:00:00+09:00', 'ends_at' => '2026-11-10T13:00:00+09:00']);
 });
 
 it('ID volného času se v čase nemění a čas, který zmizel, už nenajde', function () {

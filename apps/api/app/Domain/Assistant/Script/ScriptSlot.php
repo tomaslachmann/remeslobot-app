@@ -2,6 +2,7 @@
 
 namespace App\Domain\Assistant\Script;
 
+use App\Support\Time\IsoTimeRange;
 use App\Support\Time\TimeRange;
 use App\Support\Time\Timezone;
 
@@ -18,10 +19,6 @@ final readonly class ScriptSlot
     /** @return array{id: string, starts_at: string, ends_at: string} */
     public function data(): array
     {
-        return [
-            'id' => $this->id,
-            'starts_at' => $this->during->start->setTimezone($this->timezone->name)->format(DATE_ATOM),
-            'ends_at' => $this->during->end->setTimezone($this->timezone->name)->format(DATE_ATOM),
-        ];
+        return ['id' => $this->id, ...IsoTimeRange::toFieldsIn($this->during, $this->timezone)];
     }
 }

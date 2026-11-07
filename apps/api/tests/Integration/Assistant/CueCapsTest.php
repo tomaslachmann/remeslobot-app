@@ -12,6 +12,7 @@ use App\Domain\Assistant\Modes\Watcher\Cues\Guards\SpendingCap\SpendingCap;
 use App\Domain\Assistant\Modes\Watcher\Cues\Guards\SpendingCap\SpendingCapState;
 use App\Domain\Assistant\Subjects\Job\OpenJobDocuments;
 use App\Domain\Assistant\Subjects\TurnSubjects;
+use App\Domain\Calendar\Actions\SetCalendarSettings;
 use App\Domain\Company\Company;
 use App\Domain\Jobs\Actions\CreateJob;
 use App\Domain\Jobs\CloseReason;
@@ -69,11 +70,19 @@ function capBriefing(Company $company, bool $morning): RecordCue
         : app(Briefings::class)->evening(now()->toImmutable()));
 }
 
-function lostCueJob(Company $company): string
+function closedCueJob(Company $company, JobStatus $status = JobStatus::Lost, ?CloseReason $reason = CloseReason::Price, string $phone = '777123456'): string
 {
-    $person = People::create($company, 'Jan Novák', '777123456');
+    $person = People::create($company, 'Jan Novák', $phone);
 
-    return Jobs::asTradesman($company, new CreateJob($person, 'Koupelna', status: JobStatus::Lost, closeReason: CloseReason::Price))->data['job_id'];
+    return Jobs::asTradesman($company, new CreateJob($person, 'Koupelna', status: $status, closeReason: $reason))->data['job_id'];
+}
+
+/** Přetečený podnět nad nulovým stropem firmy: kam se sloučí, ukazuje volba porady. */
+function overflowBriefing(Company $company): AssistantCue
+{
+    config(['assistant.cues.company_daily_turns' => 0]);
+
+    return mergedBriefing($company, capCue($company, 'room', (string) Str::uuid7())['cue_id']);
 }
 
 function mergedBriefing(Company $company, string $id): AssistantCue
@@ -148,7 +157,7 @@ test('firma nad tvrdým stropem útraty', function () {
 });
 
 test('zakázka `lost` bez otevřených dokladů dostane událost', function () {
-    $job = lostCueJob($this->company);
+    $job = closedCueJob($this->company);
     $result = capCue($this->company, 'job', $job);
     $cue = loadCapCue($this->company, $result['cue_id']);
 
@@ -168,7 +177,7 @@ test('zakázku s otevřeným dokladem stráž nezahodí', function () {
     });
     app()->forgetInstance(TurnSubjects::class);
     app()->forgetInstance(CueGuards::class);
-    $job = lostCueJob($this->company);
+    $job = closedCueJob($this->company);
     expect(capCue($this->company, 'job', $job)['wake'])->toBeTrue();
 });
 
@@ -217,6 +226,85 @@ test('po čase večerní porady v pátek se použije porada dalšího pracovníh
     $briefing = mergedBriefing($this->company, $result['cue_id']);
     expect($briefing->source_ref)->toBe('briefing:evening:2026-11-16')
         ->and($briefing->due_at->equalTo(Appointments::at('2026-11-16 18:00')))->toBeTrue();
+});
+
+test('úsporný režim z tvrdého stropu sloučí podněty do ranní porady a ta se vezme', function () {
+    $this->cap->state = SpendingCapState::Hard;
+    CompanyActions::run($this->company, new RunStatement("update companies set mode = 'reduced' where id = ?", [$this->company->id]));
+
+    $event = capCue($this->company, 'room', (string) Str::uuid7());
+    $briefing = mergedBriefing($this->company, $event['cue_id']);
+    expect($event['wake'])->toBeFalse()
+        ->and($briefing->source_ref)->toBe('briefing:morning:2026-11-10');
+
+    $this->travelTo(Appointments::at('2026-11-10 07:00'));
+    expect(capTake($this->company, 'company', $this->company->id))->toBe([$briefing->id]);
+});
+
+test('úsporný režim bez tvrdého stropu zahodí podnět i ranní poradu', function () {
+    $morning = CompanyActions::run($this->company, capBriefing($this->company, morning: true))->data;
+    CompanyActions::run($this->company, new RunStatement("update companies set mode = 'reduced' where id = ?", [$this->company->id]));
+
+    $event = capCue($this->company, 'room', (string) Str::uuid7());
+    $this->travelTo(Appointments::at('2026-11-10 07:00'));
+
+    expect($event['wake'])->toBeFalse()
+        ->and(capTake($this->company, 'company', $this->company->id))->toBe([]);
+    foreach ([$event, $morning] as $result) {
+        expect(loadCapCue($this->company, $result['cue_id'])->drop_reason)->toBe(CueDropReason::ReducedMode);
+    }
+});
+
+test('dokončená zakázka bez dokladů se nezahodí, zrušená ano', function () {
+    $completed = closedCueJob($this->company, JobStatus::Completed, null);
+    $cancelled = closedCueJob($this->company, JobStatus::Cancelled, CloseReason::CustomerCancelled, '777123457');
+
+    expect(capCue($this->company, 'job', $completed)['wake'])->toBeTrue();
+
+    $dropped = capCue($this->company, 'job', $cancelled);
+    expect($dropped['wake'])->toBeFalse()
+        ->and(loadCapCue($this->company, $dropped['cue_id'])->drop_reason)->toBe(CueDropReason::SubjectClosed);
+});
+
+test('událost sloučení říká, do které porady podnět šel', function () {
+    $briefing = overflowBriefing($this->company);
+    $updates = CompanyActions::events($this->company, 'assistant.cue_updated');
+
+    expect($updates)->toHaveCount(1)
+        ->and($updates[0]['payload']['status'])->toBe('merged')
+        ->and($updates[0]['payload']['merged_into'])->toBe($briefing->id);
+});
+
+test('firma s prázdným týdnem vezme poradu nejbližšího kalendářního dne a nezastaví se', function () {
+    CompanyActions::run($this->company, new SetCalendarSettings([], Appointments::SURVEY_MINUTES, null));
+    $this->travelTo(Appointments::at('2026-11-13 18:01'));
+
+    $briefing = overflowBriefing($this->company);
+    expect($briefing->source_ref)->toBe('briefing:evening:2026-11-14')
+        ->and($briefing->due_at->equalTo(Appointments::at('2026-11-14 18:00')))->toBeTrue();
+});
+
+test('v sobotu se použije porada dalšího pracovního dne', function () {
+    $this->travelTo(Appointments::at('2026-11-14 10:00'));
+
+    expect(overflowBriefing($this->company)->source_ref)->toBe('briefing:evening:2026-11-16');
+});
+
+test('svátek se při volbě porady přeskočí, i když je to dnešek', function () {
+    $this->travelTo(Appointments::at('2026-11-16 18:01'));
+    expect(overflowBriefing($this->company)->source_ref)->toBe('briefing:evening:2026-11-18');
+
+    $this->travelTo(Appointments::at('2026-11-17 10:00'));
+    expect(overflowBriefing($this->company)->source_ref)->toBe('briefing:evening:2026-11-18');
+});
+
+test('přesně v čase porady se ještě sloučí do ní, zpracovaná porada se přeskočí', function () {
+    $this->travelTo(Appointments::at('2026-11-09 18:00'));
+    $evening = overflowBriefing($this->company);
+    expect($evening->source_ref)->toBe('briefing:evening:2026-11-09')
+        ->and(capTake($this->company, 'company', $this->company->id))->toBe([$evening->id]);
+
+    expect(overflowBriefing($this->company)->source_ref)->toBe('briefing:evening:2026-11-10');
 });
 
 test('zápis a převzetí podnětu drží stejný firemní zámek až do commitu', function () {

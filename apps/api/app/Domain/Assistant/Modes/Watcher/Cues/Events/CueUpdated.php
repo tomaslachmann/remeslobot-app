@@ -37,6 +37,7 @@ final class CueUpdated implements EventType
             'status' => Field::oneOf(...CueStatus::cases()),
             'turn_id' => Field::id()->nullable(),
             'drop_reason' => Field::oneOf(...CueDropReason::cases())->nullable(),
+            'merged_into' => Field::id()->nullable(),
             'guard' => Field::code()->nullable(),
         ];
     }

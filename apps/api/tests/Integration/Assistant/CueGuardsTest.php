@@ -87,7 +87,7 @@ it('21. podnět k témuž subjektu za den: sloučí se do dávky s due_at = teď
     // Událost v deníku říká, která stráž podnět přesunula.
     $events = array_values(array_filter(CompanyActions::events($this->company, 'assistant.cue_updated'), fn (array $event) => $event['aggregate_id'] === $batched->id));
     expect($events)->toHaveCount(1)
-        ->and($events[0]['payload'])->toEqual(['target_type' => 'room', 'target_id' => $this->room, 'status' => 'pending', 'turn_id' => null, 'guard' => 'subject_daily_cap', 'drop_reason' => null]);
+        ->and($events[0]['payload'])->toEqual(['target_type' => 'room', 'target_id' => $this->room, 'status' => 'pending', 'turn_id' => null, 'guard' => 'subject_daily_cap', 'drop_reason' => null, 'merged_into' => null]);
 
     // Dřív než za 30 minut ho tah nevezme; pak ano, i když je subjekt pořád nad stropem.
     $this->travelTo(now()->addMinutes(29));

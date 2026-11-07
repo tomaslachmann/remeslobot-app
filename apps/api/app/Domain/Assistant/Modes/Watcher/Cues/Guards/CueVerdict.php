@@ -13,8 +13,9 @@ use Carbon\CarbonImmutable;
 use Illuminate\Support\Facades\Config;
 
 /**
- * Co se stane s podnětem, který stráž nepustila: změna jeho sloupců. Jádro ji jen zapíše a podle
- * druhu verdiktu se nevětví. Nic se tím neztrácí, podnět dál existuje.
+ * Co se stane s podnětem, který stráž nepustila: změna jeho sloupců, u sloučení navíc nalezená nebo
+ * založená porada. Jádro verdikt jen použije ({@see self::apply()}) a podle jeho druhu se nevětví.
+ * Nic se tím neztrácí, podnět dál existuje.
  */
 final readonly class CueVerdict
 {
@@ -28,30 +29,37 @@ final readonly class CueVerdict
         return new self(['status' => CueStatus::Dropped, 'drop_reason' => $reason]);
     }
 
+    /**
+     * TODO(#263): porada čte sloučené podněty a následuje `merged_into` přes všechny kroky (večerní
+     * porada nad tvrdým stropem odkazuje na ranní). Odkazy se při změně stropu nepřepisují.
+     */
     public static function mergeInto(RecordCue $briefing): self
     {
         return new self(['status' => CueStatus::Merged], $briefing);
     }
 
     /**
-     * @return array<string, mixed>
+     * Zapíše verdikt do podnětu. Porada, sloučení a události jdou do téže transakce (ADR 0044).
      *
      * @throws Rejection
      */
-    public function attributes(ActionContext $context): array
+    public function apply(AssistantCue $cue, ActionContext $context): void
     {
-        if ($this->briefing === null) {
-            return $this->attributes;
+        $cue->forceFill($this->attributes);
+
+        if ($this->briefing !== null) {
+            $cue->merged_into = $this->briefingId($this->briefing, $context);
         }
+        $cue->save();
+    }
 
-        // Složená akce: porada, sloučení a události se zapíšou v téže transakci.
-        $result = $this->briefing->handle($context);
-        $id = $result['cue_id'] ?? AssistantCue::query()
-            ->where('kind', $this->briefing->kind)
-            ->where('source_ref', $this->briefing->sourceRef)
+    /** @throws Rejection */
+    private function briefingId(RecordCue $briefing, ActionContext $context): string
+    {
+        return $briefing->handle($context)['cue_id'] ?? AssistantCue::query()
+            ->where('kind', $briefing->kind)
+            ->where('source_ref', $briefing->sourceRef)
             ->firstOrFail()->id;
-
-        return [...$this->attributes, 'merged_into' => $id];
     }
 
     /**

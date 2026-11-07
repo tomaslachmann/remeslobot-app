@@ -21,11 +21,15 @@ final readonly class JobTurnSubject implements CueSubjectState, TurnSubject
 
     public function __construct(private JobStatusPolicy $status, private OpenJobDocuments $documents) {}
 
+    /**
+     * Uzavřená je ztracená nebo zrušená zakázka. Dokončená ne: i bez dokladu je to věc, nad kterou
+     * se má Bára zamyslet (třeba ještě není vyfakturovaná).
+     */
     public function closedWithoutOpenDocuments(string $subjectId): bool
     {
         $job = Job::query()->find($subjectId);
 
-        return $job !== null && $this->status->isTerminal($job->status) && ! $this->documents->existFor($job->id);
+        return $job !== null && $this->status->requiresCloseReason($job->status) && ! $this->documents->existFor($job->id);
     }
 
     public function name(): string

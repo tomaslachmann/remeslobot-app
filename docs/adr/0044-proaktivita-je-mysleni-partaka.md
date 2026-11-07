@@ -20,6 +20,8 @@ Parťák se ozývá, protože se nad věcí zamyslel, ne protože sepnulo pravid
 
 **Test ticha a eval.** Pevné hranice, podněty a stráže se testují deterministicky. Kvalitu rozhodnutí měří eval sada „složka → rozhodnutí“ nad strukturovaným výstupem; test ticha běží nad 90denní simulací s nahraným modelem a vedle něj deterministický horní odhad ze stráží.
 
+**Upřesnění z implementace (#533): sloučení do porady.** Stráž může podnět sloučit do porady. V jedné transakci se najde nebo založí podnět `clock` a sloučený podnět na něj dostane `merged_into`: cizí klíč potřebuje, aby porada existovala, a zápis konzumenta je jedna transakce (ADR 0038). Je to upřesnění pravidla „agregát = jedna transakce“ pro podnět (rozhodnutí manažera k review #662). Odkazy se při změně stropu nepřepisují; kdo čte sloučené podněty, následuje `merged_into` přes všechny kroky (večerní porada nad tvrdým stropem odkazuje na ranní).
+
 ## Considered Options
 
 - Katalog pravidel jako data firmy (ADR 0032): zamítnuto zakladatelem, „místo 1000 % pravidel“ má asistent vyhodnocovat sám; pravidlo, které nejde říct větou mimo katalog, je formulář navíc.

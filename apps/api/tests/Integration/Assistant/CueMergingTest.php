@@ -106,7 +106,7 @@ it('tři události k Novákovi za sebou, tah ještě nezačal: jeden tah vezme v
     expect(array_column($updates, 'aggregate_id'))->toEqualCanonicalizing($taken);
 
     foreach ($updates as $update) {
-        expect($update['payload'])->toEqual(['target_type' => 'room', 'target_id' => $room, 'status' => 'thought', 'turn_id' => $turn, 'guard' => null, 'drop_reason' => null]);
+        expect($update['payload'])->toEqual(['target_type' => 'room', 'target_id' => $room, 'status' => 'thought', 'turn_id' => $turn, 'guard' => null, 'drop_reason' => null, 'merged_into' => null]);
     }
 });
 

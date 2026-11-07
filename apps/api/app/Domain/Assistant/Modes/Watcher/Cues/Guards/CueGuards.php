@@ -39,11 +39,11 @@ final class CueGuards extends NamedRegistry
             $verdict = in_array($cue->kind, $guard->kinds(), true) ? $guard->verdict($cue, $now) : null;
 
             if ($verdict !== null) {
-                $cue->forceFill($verdict->attributes($context))->save();
+                $verdict->apply($cue, $context);
                 $context->record(CueUpdated::class, $cue->id, [
                     'target_type' => $cue->subject_type, 'target_id' => $cue->subject_id,
                     'status' => $cue->status->value, 'turn_id' => null, 'guard' => $guard->name(),
-                    'drop_reason' => $cue->drop_reason?->value,
+                    'drop_reason' => $cue->drop_reason?->value, 'merged_into' => $cue->merged_into,
                 ]);
 
                 return false;

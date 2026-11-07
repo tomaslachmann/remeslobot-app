@@ -10,12 +10,18 @@ use App\Domain\Calendar\CalendarSettings;
 use App\Domain\Company\Company;
 use App\Domain\Events\CueSubject;
 use App\Support\Time\HolidayCalendar;
+use App\Support\Time\LocalDate;
 use App\Support\Time\LocalTime;
 use App\Support\Time\WorkingDays;
 use App\Support\Time\WorkingHours;
 use Carbon\CarbonImmutable;
-use LogicException;
 
+/**
+ * Najde poradu, do které se dá sloučit: nejbližší ještě nezpracovanou v pracovní den firmy, jedna
+ * porada na firmu podle firemního týdne. Vrací akci, která ji najde nebo založí (`source_ref`).
+ *
+ * TODO(#534): poradu v `due_at` budí plánovač. Do té doby čeká i se sloučenými podněty.
+ */
 final readonly class Briefings
 {
     public function __construct(private HolidayCalendar $holidays) {}
@@ -45,20 +51,24 @@ final readonly class Briefings
         // TODO(#260): čas porady má přijít z dohody briefing_time.
         $localTime = LocalTime::fromString($time);
 
-        for ($attempt = 0; $attempt < 366; $attempt++) {
+        // Dní se projde konečně mnoho: každý další už zpracovanou poradu nemá.
+        while (true) {
             [$dueAt] = $zone->day($date)->occurrences($localTime);
             $ref = self::sourceRef($period, (string) $date);
-            if ($dueAt >= $now && $hours->on($date, $this->holidays) !== []
+            if ($dueAt >= $now && $this->isOpen($hours, $date)
                 && ! AssistantCue::query()->where('kind', CueKind::Clock)->where('source_ref', $ref)
                     ->where('status', '!=', CueStatus::Pending)->exists()) {
                 return new RecordCue(CueSubject::COMPANY, $company->id, CueKind::Clock, $ref, $dueAt->toIso8601ZuluString('microsecond'), (string) $date);
             }
 
-            $date = WorkingDays::next($hours, $date, $this->holidays)
-                ?? throw new LogicException('Porada nemá další pracovní den.');
+            $date = WorkingDays::next($hours, $date, $this->holidays) ?? $date->next();
         }
+    }
 
-        throw new LogicException('Porada nemá další volný termín.');
+    /** Pracovní den. Bez pracovního dne do roka (prázdný týden) stačí kalendářní: konzument firmy se kvůli tomu nesmí zastavit (ADR 0038). */
+    private function isOpen(WorkingHours $hours, LocalDate $date): bool
+    {
+        return $hours->on($date, $this->holidays) !== [] || WorkingDays::next($hours, $date, $this->holidays) === null;
     }
 
     private static function sourceRef(string $period, string $date): string

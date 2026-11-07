@@ -1,6 +1,6 @@
 <?php
 
-namespace App\Domain\Assistant\Modes\Watcher\Cues\Guards\IneligibleSubject;
+namespace App\Domain\Assistant\Modes\Watcher\Cues\Guards\ClosedSubject;
 
 use App\Domain\Assistant\Modes\Watcher\Cues\AssistantCue;
 use App\Domain\Assistant\Modes\Watcher\Cues\CueDropReason;
@@ -9,17 +9,19 @@ use App\Domain\Assistant\Modes\Watcher\Cues\Guards\CueGuard;
 use App\Domain\Assistant\Modes\Watcher\Cues\Guards\CueVerdict;
 use App\Domain\Assistant\Subjects\CueSubjectState;
 use App\Domain\Assistant\Subjects\TurnSubjects;
-use App\Domain\Company\Company;
-use App\Domain\Company\CompanyMode;
 use Carbon\CarbonImmutable;
 
-final readonly class IneligibleSubjectGuard implements CueGuard
+/**
+ * Nad uzavřeným subjektem bez otevřených dokladů není o čem přemýšlet. Stav zná subjekt
+ * ({@see CueSubjectState}), stráž se podle jeho druhu nevětví.
+ */
+final readonly class ClosedSubjectGuard implements CueGuard
 {
     public function __construct(private TurnSubjects $subjects) {}
 
     public function name(): string
     {
-        return 'ineligible_subject';
+        return 'closed_subject';
     }
 
     public function kinds(): array
@@ -29,10 +31,6 @@ final readonly class IneligibleSubjectGuard implements CueGuard
 
     public function verdict(AssistantCue $cue, CarbonImmutable $now): ?CueVerdict
     {
-        if (Company::current()->mode === CompanyMode::Reduced) {
-            return CueVerdict::drop(CueDropReason::ReducedMode);
-        }
-
         $subject = $this->subjects->find($cue->subject_type);
 
         return $subject instanceof CueSubjectState && $subject->closedWithoutOpenDocuments($cue->subject_id)

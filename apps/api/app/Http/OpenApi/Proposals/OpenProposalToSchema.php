@@ -61,7 +61,13 @@ final class OpenProposalToSchema extends TypeToSchemaExtension
             'requires_signature' => ['type' => 'boolean'],
             'created_at' => ['type' => 'string'],
             'room_id' => ['type' => ['string', 'null'], 'format' => 'uuid'],
-        ]));
+        ], ['customer_message' => [
+            ...self::object(
+                ['customer' => ['type' => ['string', 'null']], 'text' => ['type' => 'string'], 'truncated' => ['type' => 'boolean']],
+                ['customer_short' => ['type' => 'string']],
+            ),
+            'description' => 'Kdo a co chtěl: člověk, který napsal, a text jeho poslední zprávy. `truncated`: text je zkrácený, celá zpráva je v historii místnosti. Chybí, když na ni návrh neodkazuje nebo když zpráva v místnosti návrhu není.',
+        ]]));
         $mapping = [];
         foreach (self::payloads($jsonObject) as $kind => $payload) {
             $name = 'Open'.Str::studly($kind).'Proposal';

@@ -67,6 +67,14 @@ interface ProposalType extends Named
     public function appointmentIds(Proposal $proposal): array;
 
     /**
+     * Vstup subjektu, který říká, co zákazník chtěl: ID poslední jeho zprávy, na kterou obsah
+     * návrhu odkazuje; `null` = žádná.
+     *
+     * @throws Rejection
+     */
+    public function customerInputId(Proposal $proposal): ?string;
+
+    /**
      * Jak zodpovězený návrh dopadne a jaký odložený příkaz se má provést.
      *
      * @throws Rejection

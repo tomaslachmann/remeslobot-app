@@ -1018,6 +1018,13 @@ export interface components {
             created_at: string;
             /** Format: uuid */
             room_id: string | null;
+            /** @description Kdo a co chtěl: člověk, který napsal, a text jeho poslední zprávy. `truncated`: text je zkrácený, celá zpráva je v historii místnosti. Chybí, když na ni návrh neodkazuje nebo když zpráva v místnosti návrhu není. */
+            customer_message?: {
+                customer: string | null;
+                text: string;
+                truncated: boolean;
+                customer_short?: string;
+            };
         };
         /** OpenProposalsResource */
         OpenProposalsResource: {

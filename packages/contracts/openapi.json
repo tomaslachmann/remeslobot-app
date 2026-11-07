@@ -3409,6 +3409,33 @@
                             "null"
                         ],
                         "format": "uuid"
+                    },
+                    "customer_message": {
+                        "type": "object",
+                        "properties": {
+                            "customer": {
+                                "type": [
+                                    "string",
+                                    "null"
+                                ]
+                            },
+                            "text": {
+                                "type": "string"
+                            },
+                            "truncated": {
+                                "type": "boolean"
+                            },
+                            "customer_short": {
+                                "type": "string"
+                            }
+                        },
+                        "required": [
+                            "customer",
+                            "text",
+                            "truncated"
+                        ],
+                        "additionalProperties": false,
+                        "description": "Kdo a co cht\u011bl: \u010dlov\u011bk, kter\u00fd napsal, a text jeho posledn\u00ed zpr\u00e1vy. `truncated`: text je zkr\u00e1cen\u00fd, cel\u00e1 zpr\u00e1va je v historii m\u00edstnosti. Chyb\u00ed, kdy\u017e na ni n\u00e1vrh neodkazuje nebo kdy\u017e zpr\u00e1va v m\u00edstnosti n\u00e1vrhu nen\u00ed."
                     }
                 },
                 "required": [

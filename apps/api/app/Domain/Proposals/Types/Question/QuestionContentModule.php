@@ -24,4 +24,10 @@ abstract readonly class QuestionContentModule implements QuestionContent
     {
         return [];
     }
+
+    /** Výchozí: obsah na žádnou zprávu zákazníka neodkazuje. */
+    public function customerInputId(array $payload): ?string
+    {
+        return null;
+    }
 }

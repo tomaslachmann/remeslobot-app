@@ -18,6 +18,8 @@ use App\Domain\Proposals\Subjects\ProposalSubjects;
 use App\Domain\Proposals\Subjects\SubjectRef;
 use App\Domain\Proposals\Types\AnswerOptions;
 use App\Domain\Proposals\Types\ProposalTypes;
+use App\Domain\Rooms\CustomerMessages\CustomerMessage;
+use App\Domain\Rooms\CustomerMessages\CustomerMessages;
 use App\Support\Tenancy\UserContext;
 use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Support\Str;
@@ -30,7 +32,7 @@ use LogicException;
  */
 final readonly class Proposals
 {
-    public function __construct(private Actions $actions, private ProposalTypes $types, private ProposalSubjects $subjects, private AppointmentParts $appointmentParts) {}
+    public function __construct(private Actions $actions, private ProposalTypes $types, private ProposalSubjects $subjects, private AppointmentParts $appointmentParts, private CustomerMessages $customerMessages) {}
 
     /** Klíč příkazu je klíč návrhu: opakování vrátí uložený výsledek, druhý návrh nevznikne. */
     public function raise(Actor $actor, RaiseProposal $proposal): Result
@@ -123,10 +125,11 @@ final readonly class Proposals
 
     /**
      * Otevřené návrhy firmy z kontextu ({@see open()}) pro výpis v aplikaci (#170), od nejstaršího,
-     * každý s odpověďmi, které nabízí jeho druh, a s termíny, na které odkazuje (#614). Termíny se
-     * čtou najednou pro celý výpis; termín, který ve firmě není, v seznamu návrhu chybí.
+     * každý s odpověďmi, které nabízí jeho druh, s termíny, na které odkazuje (#614), a s tím, kdo a
+     * co chtěl (#645). Termíny a zprávy se čtou najednou pro celý výpis; termín, který ve firmě není,
+     * v seznamu návrhu chybí.
      *
-     * TODO(#596): po zavedení rolí omezit výpis návrhů včetně `appointments`; člen vidí jen své zakázky.
+     * TODO(#596): po zavedení rolí omezit výpis návrhů včetně `appointments` a zprávy zákazníka; člen vidí jen své zakázky.
      *
      * @return list<OpenProposal>
      */
@@ -136,12 +139,43 @@ final readonly class Proposals
         $references = array_map($this->appointmentIds(...), $proposals);
         $ids = array_values(array_unique(array_merge(...$references)));
         $appointments = $ids === [] ? [] : $this->appointmentParts->ofAppointments($ids, Company::current()->timezone);
+        $messages = $this->customerMessagesOf($proposals);
 
         return array_map(fn (Proposal $proposal, array $referenced) => new OpenProposal(
             $proposal,
             $this->answerOptions($proposal),
             array_values(array_filter(array_map(fn (string $id) => $appointments[$id] ?? null, $referenced), is_array(...))),
+            $messages[$proposal->id] ?? null,
         ), $proposals, $references);
+    }
+
+    /**
+     * Kdo a co chtěl u návrhů `$proposals`, jedním dotazem. Na vstup odkazuje obsah návrhu, ale platí
+     * jen zpráva ze subjektu návrhu: smazaná zpráva, zpráva cizí firmy, jiné místnosti i vstup
+     * rozhovoru (ten není zpráva zákazníka) ve výsledku chybí.
+     *
+     * @param  list<Proposal>  $proposals
+     * @return array<string, CustomerMessage> podle ID návrhu
+     */
+    public function customerMessagesOf(array $proposals): array
+    {
+        $inputs = [];
+        foreach ($proposals as $proposal) {
+            $input = $this->customerInputId($proposal);
+            if ($input !== null) {
+                $inputs[$proposal->id] = $input;
+            }
+        }
+        $messages = $this->customerMessages->ofIds(array_values(array_unique($inputs)));
+        $found = [];
+        foreach ($proposals as $proposal) {
+            $message = $messages[$inputs[$proposal->id] ?? ''] ?? null;
+            if ($message?->isIn($proposal->subject_id) === true) {
+                $found[$proposal->id] = $message;
+            }
+        }
+
+        return $found;
     }
 
     /**
@@ -185,6 +219,18 @@ final readonly class Proposals
         }
 
         return array_values(array_unique(array_map(strtolower(...), $ids)));
+    }
+
+    /** Zpráva zákazníka, na kterou návrh odkazuje, malými písmeny jako v databázi. */
+    private function customerInputId(Proposal $proposal): ?string
+    {
+        try {
+            $id = $this->types->get($proposal->type)->customerInputId($proposal);
+        } catch (Rejection $e) {
+            throw self::invalidStored($proposal, $e);
+        }
+
+        return $id === null ? null : strtolower($id);
     }
 
     private static function invalidStored(Proposal $proposal, Rejection $e): LogicException

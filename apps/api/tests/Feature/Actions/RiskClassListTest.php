@@ -64,6 +64,8 @@ function approvedActionClasses(): array
         'App\Domain\Conversation\Actions\MarkSeen' => ['customer_never', 'free'],
         // Rezervace pokusu o větu o změnách (#461): jako její uložení.
         'App\Domain\Conversation\Actions\ReserveChangeSentence' => ['customer_never', 'free'],
+        // Ukázkový kalendář pro demo:seed (#603): jako nastavení kalendáře; zapisuje jen systém.
+        'App\Domain\Demo\Calendar\RecordDemoCalendar' => $settings,
         // Diktát (#268): krystalizace bloku je volná jako záznam rozhovoru, zákazník do ní nesahá.
         'App\Domain\Dictation\Actions\AppendSegments' => ['customer_never', 'free'],
         'App\Domain\Dictation\Actions\FinishDictation' => ['customer_never', 'free'],

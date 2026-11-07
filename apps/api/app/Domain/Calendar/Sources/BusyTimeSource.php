@@ -4,7 +4,7 @@ namespace App\Domain\Calendar\Sources;
 
 use App\Support\Time\TimeRange;
 
-/** #311–#313 dodají úplné obsazené časy člena, bez soukromých důvodů. */
+/** Úplné obsazené časy člena, bez soukromých důvodů. V aplikaci je dodává databáze (#603), #311 až #313 do ní jen zapisují. */
 interface BusyTimeSource
 {
     /**

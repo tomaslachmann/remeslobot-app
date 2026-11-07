@@ -184,11 +184,12 @@ final readonly class HoldAppointmentTool implements TurnTool
 
     private function refused(ToolRun $run, string $reason, string $code, HoldScene $scene, HoldRequest $request, ?Result $hold = null, ?string $enquiryJobId = null): ToolOutcome
     {
-        $slots = in_array($code, self::TIME_REFUSALS, true)
-            ? CompanyContext::run($run->turn->companyId, fn () => app(AlternativeSlots::class)->of($scene->workerUserId, $request->kind, $request->parts[0]))
-            : [];
+        [$slots, $timezone] = CompanyContext::run($run->turn->companyId, fn () => [
+            in_array($code, self::TIME_REFUSALS, true) ? app(AlternativeSlots::class)->of($scene->workerUserId, $request->kind, $request->parts[0]) : [],
+            Company::current()->timezone,
+        ]);
 
-        return new ToolOutcome(HoldTexts::refused($reason, $slots, $enquiryJobId), true, $hold?->invocationId);
+        return new ToolOutcome(HoldTexts::refused($reason, $slots, $timezone, $enquiryJobId), true, $hold?->invocationId);
     }
 
     /**
@@ -200,12 +201,17 @@ final readonly class HoldAppointmentTool implements TurnTool
     private function held(ToolCall $call, ToolRun $run, Result $hold, HoldRequest $request, ?string $enquiryJobId): ToolOutcome
     {
         $kept = HoldTexts::collidesWith($hold);
-        [$slots, $collision, $notice] = CompanyContext::run($run->turn->companyId, fn () => [
-            $kept === null ? [] : app(AlternativeSlots::class)->for(Appointment::query()->whereKey($hold->data['appointment_id'] ?? null)->firstOrFail()),
-            $kept === null ? null : app(CollisionQuestions::class)->kind($kept),
-            HoldTexts::notice($hold, $request->parts[0]->start, Company::current()->timezone, $enquiryJobId, app(AssistantPersonas::class)->of($run->turn->companyId)),
-        ]);
-        $text = HoldTexts::held($hold, $enquiryJobId, $slots);
+        [$slots, $collision, $notice, $timezone] = CompanyContext::run($run->turn->companyId, function () use ($hold, $kept, $request, $enquiryJobId, $run): array {
+            $timezone = Company::current()->timezone;
+
+            return [
+                $kept === null ? [] : app(AlternativeSlots::class)->for(Appointment::query()->whereKey($hold->data['appointment_id'] ?? null)->firstOrFail()),
+                $kept === null ? null : app(CollisionQuestions::class)->kind($kept),
+                HoldTexts::notice($hold, $request->parts[0]->start, $timezone, $enquiryJobId, app(AssistantPersonas::class)->of($run->turn->companyId)),
+                $timezone,
+            ];
+        });
+        $text = HoldTexts::held($hold, $enquiryJobId, $slots, $timezone);
         if ($hold->data['state'] !== AppointmentState::AwaitingTradesman->value || $collision !== null) {
             return new ToolOutcome($text, false, $hold->invocationId, notice: $notice, pendingQuestion: $collision);
         }

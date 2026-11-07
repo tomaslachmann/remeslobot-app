@@ -26,4 +26,9 @@ final readonly class RejectDecision implements GateDecision
     {
         return ToolOutcome::error($verdict->reason ?? throw new LogicException('Odmítnutí brány musí mít důvod pro model.'));
     }
+
+    public function runsTool(): bool
+    {
+        return false;
+    }
 }

@@ -5,6 +5,7 @@ namespace App\Domain\Assistant\Decisions;
 use App\Domain\Ai\ToolCall;
 use App\Domain\Assistant\AssistantServiceProvider;
 use App\Domain\Assistant\Gate\GateVerdict;
+use App\Domain\Assistant\Modes\TurnMode;
 use App\Domain\Assistant\Tools\ToolOutcome;
 use App\Domain\Assistant\Tools\ToolRun;
 use App\Support\Registry\Named;
@@ -22,4 +23,10 @@ interface GateDecision extends Named
      * Provede rozhodnutí. Po pádu tahu se volá znovu se stejným klíčem (viz `TurnTool::run`).
      */
     public function apply(ToolCall $call, ToolRun $run, GateVerdict $verdict): ToolOutcome;
+
+    /**
+     * Spustí rozhodnutí nástroj? Mimo strop volání je jen provedené volání nástroje na odpověď
+     * ({@see TurnMode::answerTool()}): to hlídá nástroj sám, volání, ke kterému se nedostal, hlídá strop.
+     */
+    public function runsTool(): bool;
 }

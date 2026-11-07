@@ -38,11 +38,11 @@ final readonly class TurnContext
      * Kolik volání nástrojů tah má a kolik po každé odpovědi zbývá (#399: „nesmí se ztratit“,
      * rozhodnutí manažera): čísla dává {@see TurnMode::toolCallLimit()} a kroky tahu, ne text.
      * Po posledním volání tah končí bez dalšího volání modelu, proto model musí s počtem počítat.
-     *
-     * TODO(#104): až se do stropu počítá i `reply_customer`, model si musí jedno volání nechat
-     * na odpověď zákazníkovi (věta tu, nebo strop jen pro ostatní nástroje).
+     * Nástroj na odpověď ({@see TurnMode::answerTool()}) stojí mimo strop, větu o něm má jen režim, který ho má.
      */
     private const string TOOL_CALLS = 'Na tento tah máš nejvýš %d volání nástrojů. Po posledním tah skončí a co se do nich nevejde, se ztratí.';
+
+    private const string ANSWER_TOOL = ' Odpověď přes %s se do nich nepočítá a místo na ni máš vždycky, i po posledním.';
 
     private const string REMAINING = 'V tomto tahu ti zbývá volání nástrojů: %d.';
 
@@ -111,7 +111,9 @@ final readonly class TurnContext
     /** Vrstva 3: instrukce režimu a počet volání nástrojů v tahu. */
     private function modeLayer(TurnMode $mode): string
     {
-        return rtrim($mode->instructions())."\n".sprintf(self::TOOL_CALLS, $mode->toolCallLimit());
+        $answerTool = $mode->answerTool();
+
+        return rtrim($mode->instructions())."\n".sprintf(self::TOOL_CALLS, $mode->toolCallLimit()).($answerTool === null ? '' : sprintf(self::ANSWER_TOOL, $answerTool));
     }
 
     private function company(TurnMode $mode, AssistantTurn $turn, TurnInputs $inputs): string

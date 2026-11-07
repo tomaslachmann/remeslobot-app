@@ -19,7 +19,8 @@ use Illuminate\Support\Str;
  * Odchozí zprávy (#36) v testu: zapamatují si, co dostaly, a zprávu zapíšou do místnosti jako
  * odchozí zprávu parťáka akcí se zadaným klíčem (šablonu vykreslenou s personou, schválenou
  * odpověď jako JSON). Oznámení AI předřadí jako dispečer při převzetí: když parťák zákazníkovi
- * v kanálu ještě nic neodeslal. S `$rejectWith` zprávu odmítnou výsledkem, ne výjimkou.
+ * v kanálu ještě nic neodeslal. S `$rejectWith` zprávu odmítnou výsledkem, ne výjimkou; s `$rejectOnly`
+ * jen zprávu s obsahem té třídy.
  */
 final class RecordingOutbound implements OutboundMessages
 {
@@ -28,10 +29,14 @@ final class RecordingOutbound implements OutboundMessages
 
     public static ?string $rejectWith = null;
 
+    /** @var class-string|null */
+    public static ?string $rejectOnly = null;
+
     public static function reset(): void
     {
         self::$sent = [];
         self::$rejectWith = null;
+        self::$rejectOnly = null;
         app()->bind(OutboundMessages::class, self::class);
     }
 
@@ -54,9 +59,11 @@ final class RecordingOutbound implements OutboundMessages
         // Oznámení AI jen zprávě parťáka; text řemeslníka jde beze změny (kontrakt portu).
         $body = $reached || $message->content->author() !== AuthorKind::Assistant ? $body : AiDisclosure::text($message->persona)." {$body}";
 
+        $rejected = self::$rejectOnly === null || $message->content instanceof self::$rejectOnly;
+
         return app(Actions::class)->run(
             $actor,
-            new WriteOutbound($message->roomId, $message->channel, $body, $message->initiatedBy->value, self::$rejectWith),
+            new WriteOutbound($message->roomId, $message->channel, $body, $message->initiatedBy->value, $rejected ? self::$rejectWith : null),
             $idempotencyKey,
         );
     }

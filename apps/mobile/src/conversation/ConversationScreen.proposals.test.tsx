@@ -85,6 +85,23 @@ it.each([
   expect(request?.headers.get('Idempotency-Key')).toMatch(/^uuid-/);
 });
 
+const question = (kind: Record<string, unknown>, options: readonly string[]) => ({ ...base, id: 'p-q', type: 'question', free_text_field: 'text', payload: kind, answer_options: options.map((option) => ({ option })) });
+
+it.each([
+  ['Uvolnit', 'release', { kind: 'appointment_unconfirmed', appointment_id: 'a-1', version: 2 }, ['release', 'wait']],
+  ['Ještě počkat', 'wait', { kind: 'appointment_unconfirmed', appointment_id: 'a-1', version: 2 }, ['release', 'wait']],
+  ['Zapamatovat', 'remember', { kind: 'customer_note', text: 'Zvonit dvakrát.' }, ['remember', 'discard']],
+  ['Zahodit', 'discard', { kind: 'customer_note', text: 'Zvonit dvakrát.' }, ['remember', 'discard']],
+  ['Připomínky dovolím.', 'allow', { kind: 'weekend_reminders' }, ['allow', 'keep']],
+  ['Platí i pro ně.', 'keep', { kind: 'weekend_reminders' }, ['allow', 'keep']],
+])('otázka: „%s“ pošle volbu %s v tvaru z výpisu', async (label, option, payload, options) => {
+  const { screen, server } = await conversation(() => [question(payload, options)]);
+
+  await press(screen, label);
+
+  expect(requests(server, 'POST', ANSWER('p-q')).map(({ body }) => body)).toEqual([{ answer: { option } }]);
+});
+
 it('po odpovědi se karta složí do stopy, čtečka se to dozví a seznam se načte znovu', async () => {
   let shown: unknown[] = [appointment];
   const { screen, server } = await conversation(
@@ -289,6 +306,27 @@ it('oznámení je vidět v tiché variantě; „Dobře.“ odešle odpověď a k
   expect(textsOf(screen)).toContain('Tvoje odpověď: Dobře.');
 });
 
+it('strop zpráv: „Dobře.“ odešle hotovou odpověď vlastními slovy a karta se vyřídí jako oznámení', async () => {
+  let shown: unknown[] = [question({ kind: 'initiated_limit', local_date: '2026-11-06', limit: 3 }, [])];
+  const { screen, server } = await conversation(
+    () => shown,
+    (path) => {
+      shown = [];
+
+      return answered(path);
+    },
+  );
+  const sentence = 'Strop zpráv zákazníkovi (3 za den) byl 6. listopadu plný, další jsem neposlala.';
+  expect(textsOf(screen)).toContain(sentence);
+
+  await press(screen, 'Dobře.');
+
+  expect(requests(server, 'POST', ANSWER('p-q')).map(({ body }) => body)).toEqual([{ answer: { text: 'Dobře.' } }]);
+  expect(buttonNamed(screen, 'Dobře.')).toBeUndefined();
+  expect(textsOf(screen)).not.toContain(sentence);
+  expect(textsOf(screen)).toContain('Tvoje odpověď: Dobře.');
+});
+
 const relist = async (client: QueryClient) => {
   await act(async () => client.invalidateQueries({ queryKey: ['proposals'] }));
   await settle();
@@ -296,7 +334,7 @@ const relist = async (client: QueryClient) => {
 
 it('návrh, který se nikdy neukázal, po zmizení ze seznamu nic neohlásí', async () => {
   let shown: unknown[] = [
-    { ...base, id: 'p-weekend', type: 'question', payload: { kind: 'weekend_reminders', week_start: '2026-11-09', appointment_ids: [] }, answer_options: [{ option: 'send' }] },
+    { ...base, id: 'p-kind', type: 'question', payload: { kind: 'quiz' }, answer_options: [{ option: 'a' }] },
     { ...base, id: 'p-new', type: 'poll', payload: {}, answer_options: [] },
   ];
   const { screen, client } = await conversation(() => shown);

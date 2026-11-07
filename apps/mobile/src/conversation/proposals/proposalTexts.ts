@@ -4,7 +4,9 @@ import type { ProposalType } from './proposalModule';
  * Texty návrhů v rozhovoru na jednom místě. „Ke schválení“, „Schválit“, „Ještě ne.“ a „Dobře.“ jsou
  * z návrhu (16b, 9a), „Jiný čas“ a „Odmítnout“ z 28a, „Potvrdit“ z ticketu. Věty otázek jsou volby
  * agenta k #171: návrh a kontrakt je nemají, server posílá jen odkazy. Popisky řádků srážky
- * rozhodl zakladatel 7. 11. 2026.
+ * rozhodl zakladatel 7. 11. 2026. „Uvolnit“, „Ještě počkat“, „Zapamatovat“ a „Zahodit“ jsou
+ * z `CONTEXT.md`, věta o víkendu ze serveru (`WeekendRemindersContent`). Strop zpráv jako oznámení
+ * s „Dobře.“ rozhodl zakladatel 7. 11. 2026.
  */
 export const proposalTexts = {
   /** Co řekne čtečka, když návrh přijde, až když je rozhovor otevřený. */
@@ -48,4 +50,25 @@ export const proposalTexts = {
     decline: 'Rozhodnu sám.',
   },
   handoff: { sentence: 'Tady si nevím rady a potřebuju tebe.' },
+  appointmentUnconfirmed: {
+    sentence: 'Zákazník termín nepotvrdil. Uvolnit, nebo ještě počkat?',
+    title: 'Nepotvrzený termín',
+    held: 'V kalendáři zůstává podržený. Když počkáš, lhůta se jednou prodlouží. Když zákazník ani pak nepotvrdí, termín se uvolní sám.',
+    release: 'Uvolnit',
+    wait: 'Ještě počkat',
+  },
+  customerNote: {
+    sentence: 'Zákazník chce, ať si tohle pamatuju. Zapamatovat, nebo zahodit?',
+    title: 'Od zákazníka',
+    remember: 'Zapamatovat',
+    discard: 'Zahodit',
+  },
+  weekendReminders: {
+    sentence: 'Víkend máš v okně zpráv zakázaný. Platí to i pro připomínky termínů?',
+    allow: 'Připomínky dovolím.',
+    keep: 'Platí i pro ně.',
+  },
+  initiatedLimit: {
+    sentence: (date: string, limit: number) => `Strop zpráv zákazníkovi (${limit} za den) byl ${date} plný, další jsem neposlala.`,
+  },
 };

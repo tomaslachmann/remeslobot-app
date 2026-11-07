@@ -2,13 +2,11 @@ import { dateOf } from '../../../../../blocks/calendar/calendarDates';
 import { proposalTexts } from '../../../../proposalTexts';
 import type { QuestionContent } from '../../questionProposal';
 import { alternativeRows, appointmentOf, appointmentRows } from '../appointmentRows/appointmentRows';
+import { labelsFrom } from '../optionLabels/labelsFrom';
 
 const texts = proposalTexts.appointmentCollision;
 
-const labels = new Map([
-  ['accept', texts.accept],
-  ['decline', texts.decline],
-]);
+const labelOf = labelsFrom({ accept: texts.accept, decline: texts.decline });
 
 /**
  * Srážka dvou čekajících termínů (obě otázky mají v kontraktu stejný tvar): návrh řešení a tlačítka.
@@ -37,6 +35,6 @@ export const appointmentCollisionContent: QuestionContent<'appointment_collision
       },
     },
     primary: 'accept',
-    labelOf: (option) => labels.get(option),
+    labelOf,
   };
 };

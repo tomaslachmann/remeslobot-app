@@ -108,6 +108,47 @@ const handoff: ProposalOf<'question'> = {
   free_text_field: 'text',
 };
 
+/** Zákazník termín do lhůty nepotvrdil. */
+const unconfirmed: ProposalOf<'question'> = {
+  ...base,
+  id: 'p-unconfirmed',
+  type: 'question',
+  payload: { kind: 'appointment_unconfirmed', appointment_id: 'a-4', version: 2 },
+  appointments: [{ ...appointment('a-4', 'Jan Novák', 'Novák', '2026-11-10T10:00', '2026-11-10T10:30', 'Koupelna'), state: 'awaiting_customer' }],
+  answer_options: [{ option: 'release' }, { option: 'wait' }],
+  free_text_field: 'text',
+};
+
+/** Co si má parťák podle zákazníka pamatovat: jeho slova, řemeslník rozhodne. */
+const customerNote: ProposalOf<'question'> = {
+  ...base,
+  id: 'p-note',
+  type: 'question',
+  payload: { kind: 'customer_note', text: 'Zvonit dvakrát, máme psa. Klíče jsou u sousedky v přízemí, kdybychom nebyli doma.' },
+  answer_options: [{ option: 'remember' }, { option: 'discard' }],
+  free_text_field: 'text',
+};
+
+/** Připomínku zdržel výslovně zakázaný víkend. */
+const weekendReminders: ProposalOf<'question'> = {
+  ...base,
+  id: 'p-weekend',
+  type: 'question',
+  payload: { kind: 'weekend_reminders' },
+  answer_options: [{ option: 'allow' }, { option: 'keep' }],
+  free_text_field: 'text',
+};
+
+/** Strop zahajovaných zpráv: server možnosti neposílá, „Dobře.“ odejde jako odpověď vlastními slovy. */
+const initiatedLimit: ProposalOf<'question'> = {
+  ...base,
+  id: 'p-limit',
+  type: 'question',
+  payload: { kind: 'initiated_limit', local_date: '2026-11-06', limit: 3 },
+  answer_options: [],
+  free_text_field: 'text',
+};
+
 /** Odpověď zákazníkovi ke schválení (7j, vektor `proposal-answer.json`). */
 const customerReply: ProposalOf<'approval'> = {
   ...base,
@@ -196,6 +237,27 @@ export const Design: Story = {
       </StorySection>
       <StorySection title="Oznámení · tichá varianta" layout="column">
         <Shown proposal={notice} />
+      </StorySection>
+    </StoryPage>
+  ),
+};
+
+/** Otázky po lhůtě, od zákazníka a od hranic odchozích zpráv (#171). */
+export const QuestionKinds: Story = {
+  name: 'Druhy otázek',
+  render: () => (
+    <StoryPage>
+      <StorySection title="Nepotvrzený termín" layout="column">
+        <Shown proposal={unconfirmed} />
+      </StorySection>
+      <StorySection title="Poznámka od zákazníka" layout="column">
+        <Shown proposal={customerNote} />
+      </StorySection>
+      <StorySection title="Víkendové připomínky · otázka větou" layout="column">
+        <Shown proposal={weekendReminders} />
+      </StorySection>
+      <StorySection title="Strop zpráv · oznámení s „Dobře.“" layout="column">
+        <Shown proposal={initiatedLimit} />
       </StorySection>
     </StoryPage>
   ),

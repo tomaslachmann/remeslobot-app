@@ -6,7 +6,6 @@ use App\Domain\Actions\Ceiling\VerdictCeiling;
 use App\Domain\Actions\Risk\Verdict;
 use App\Domain\Ai\ToolCall;
 use App\Domain\Assistant\AssistantTurn;
-use App\Domain\Assistant\Context\Script;
 use App\Domain\Assistant\Gate\GateCall;
 use App\Domain\Assistant\Gate\GateStep;
 use App\Domain\Assistant\Gate\GateSteps;
@@ -14,6 +13,7 @@ use App\Domain\Assistant\Gate\GateVerdict;
 use App\Domain\Assistant\Gate\StepVerdict;
 use App\Domain\Assistant\Gate\ToolGate;
 use App\Domain\Assistant\Modes\TurnModes;
+use App\Domain\Assistant\Script\Script;
 use App\Domain\Assistant\Tools\TurnTools;
 
 /**

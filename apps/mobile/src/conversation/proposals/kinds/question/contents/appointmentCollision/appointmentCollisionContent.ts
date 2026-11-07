@@ -1,5 +1,7 @@
+import { dateOf } from '../../../../../blocks/calendar/calendarDates';
 import { proposalTexts } from '../../../../proposalTexts';
 import type { QuestionContent } from '../../questionProposal';
+import { alternativeRows, appointmentOf, appointmentRows } from '../appointmentRows/appointmentRows';
 
 const texts = proposalTexts.appointmentCollision;
 
@@ -10,13 +12,31 @@ const labels = new Map([
 
 /**
  * Srážka dvou čekajících termínů (obě otázky mají v kontraktu stejný tvar): návrh řešení a tlačítka.
- * Jména z návrhu číst nejde, nese jen ID termínů.
- * TODO(#614): kdo a kdy, až je API pošle. Jiné časy (`alternatives`) se zatím neukazují: server je
- * posílá v UTC, ne v pásmu firmy, a karta by ukázala posunutý čas.
+ * Pod sebou vždy stejně, význam řekne popisek: komu čas zůstane, co bude s druhým termínem a jiné časy
+ * (`alternatives`). „Nabídnu jiný čas“ říká řádek jen tehdy, když jsou jiné časy opravdu pod ním.
+ * Čtečka řekne roli u každého řádku, popisek „Jiné časy“ je vidět jen nad prvním.
  */
-export const appointmentCollisionContent: QuestionContent<'appointment_collision' | 'appointment_offer_collision'> = ({ kind }) => ({
-  sentence: texts.sentence[kind],
-  widget: { kind: 'card', content: { header: { icon: 'calendar', title: texts.title, badge: 'waitingForYou' } } },
-  primary: 'accept',
-  labelOf: (option) => labels.get(option),
-});
+export const appointmentCollisionContent: QuestionContent<'appointment_collision' | 'appointment_offer_collision'> = ({ kind, appointment_id, kept_appointment_id, alternatives }, appointments) => {
+  const losing = appointmentOf(appointments, appointment_id);
+  // TODO(#639): jiné časy mají u práce délku jen první části; po opravě API je u termínu přes víc dní znovu ukázat.
+  const shown = losing && dateOf(losing.start) !== dateOf(losing.end) ? [] : alternatives;
+
+  return {
+    sentence: texts.sentence[kind],
+    widget: {
+      kind: 'card',
+      content: {
+        header: { icon: 'calendar', title: texts.title, badge: 'waitingForYou' },
+        rows: [
+          ...appointmentRows(appointments, [
+            { id: kept_appointment_id, caption: texts.kept },
+            { id: appointment_id, caption: shown.length > 0 ? texts.offered : texts.released },
+          ]),
+          ...alternativeRows(shown),
+        ],
+      },
+    },
+    primary: 'accept',
+    labelOf: (option) => labels.get(option),
+  };
+};

@@ -9,6 +9,8 @@ type Props = {
   tile: { readonly label: string; readonly number: string; readonly order?: 'labelFirst' | 'numberFirst' };
   /** Celý řádek větou pro čtečku, datum slovy („pondělí 2. listopadu, od 7:00 do 17:00“). */
   spoken: string;
+  /** Malý popisek nad hlavním řádkem, co řádek v kartě znamená („Čas zůstane“); bez něj není. Do `spoken` ho dává ten, kdo řádek skládá. */
+  caption?: string;
   /** Hlavní řádek („7:00–17:00“, „Pokládka · koupelna“). */
   title: string;
   /** Šedý popisek pod ním; bez něj řádek nemá druhý řádek. */
@@ -19,11 +21,12 @@ type Props = {
  * Řádek s datem v kartě bloku (návrh 7f, volná okna a historie): dlaždice dne, hlavní řádek
  * a šedý popisek. Nic se tu neťuká; čtečka přečte řádek jako jeden celek větou, kterou podá blok.
  */
-export function DateRow({ when, tile, spoken, title, detail }: Props) {
+export function DateRow({ when, tile, spoken, caption, title, detail }: Props) {
   return (
     <View accessible accessibilityLabel={spoken} style={styles.row}>
       <DateTile when={when} {...tile} />
       <View style={styles.texts}>
+        {caption ? <Text style={styles.caption}>{caption}</Text> : null}
         <Text style={styles.title}>{title}</Text>
         {detail ? <Text style={styles.detail}>{detail}</Text> : null}
       </View>
@@ -41,6 +44,7 @@ const styles = StyleSheet.create({
     paddingHorizontal: spacing.l,
   },
   texts: { flex: 1 },
+  caption: { ...typography.caption, color: colors.text.gray },
   title: { ...typography.calloutStrong, color: colors.text.ink },
   detail: { ...typography.footnote, color: colors.text.gray },
 });

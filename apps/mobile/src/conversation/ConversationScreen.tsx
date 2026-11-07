@@ -10,6 +10,7 @@ import { InfoStrip } from '../ui/status/strip/InfoStrip';
 import { colors, minimumTouchTarget, spacing, textColorStyle, typography } from '../ui/theme';
 import { useComposer } from './composer/useComposer';
 import { conversationTexts } from './conversationTexts';
+import { useProposals } from './proposals/useProposals';
 import { isSpeaking } from './rows/blockReveal';
 import { conversationRows, renderRow, type ConversationRow } from './rows/conversationRows';
 import { useBlockReveal } from './rows/useBlockReveal';
@@ -22,8 +23,8 @@ const noop = () => undefined;
 type Props = { userId: string; companyId: string };
 
 /**
- * Rozhovor s Bárou, hlavní obrazovka (#171): věta o změnách, záznamy dne, průběžně psaná odpověď
- * a lišta pro psaní. Co Bára říká právě teď, se objevuje po slovech. Seznam stojí dole u nejnovějšího a čtenáře, který odjel výš, nestrhne.
+ * Rozhovor s Bárou, hlavní obrazovka (#171): věta o změnách, záznamy dne, karty návrhů, průběžně
+ * psaná odpověď a lišta pro psaní. Co Bára říká právě teď, se objevuje po slovech. Seznam stojí dole u nejnovějšího a čtenáře, který odjel výš, nestrhne.
  * TODO(#282): mikrofon. TODO(#171): Šuplík v pilulce.
  */
 export function ConversationScreen({ userId, companyId }: Props) {
@@ -35,13 +36,16 @@ export function ConversationScreen({ userId, companyId }: Props) {
   // Věty, které už Bára dořekla: po návratu do seznamu se nepřehrávají znovu a koule už mlčí.
   const [said, setSaid] = useState<ReadonlyMap<string, string>>(new Map());
   const onSpoken = useCallback((key: string, spoken: string) => setSaid((current) => new Map(current).set(key, spoken.trim())), []);
-  const allRows = useMemo(() => (pages ? conversationRows(pages, draft, settledSeq) : []), [pages, draft, settledSeq]);
+  const newestSeq = pages ? (pages[0]?.entries.at(-1)?.seq ?? 0) : null;
+  const { proposals, cards, error: proposalsError } = useProposals(userId, companyId, newestSeq);
+  const allRows = useMemo(() => (pages ? conversationRows(pages, draft, settledSeq, proposals) : []), [pages, draft, settledSeq, proposals]);
   const { rows, seenLimit, unvoicedCard } = useBlockReveal(allRows, said, endedTurns);
   const onViewableItemsChanged = useReportSeen(seen, rows, seenLimit);
   const speaking = (row: ConversationRow) => isSpeaking(row, said);
   useSentenceAnnouncement(rows, unvoicedCard);
 
   const previous = pages?.at(-1)?.previous_day;
+  const problem = error ?? proposalsError;
 
   return (
     <View style={styles.screen}>
@@ -66,7 +70,7 @@ export function ConversationScreen({ userId, companyId }: Props) {
               style={[styles.fill, startAtNewest.style]}
               data={rows}
               keyExtractor={(row) => row.key}
-              renderItem={({ item }) => renderRow(item, speaking(item), onSpoken)}
+              renderItem={({ item }) => renderRow(item, speaking(item), { onSpoken, proposals: cards })}
               ListHeaderComponent={
                 previous ? (
                   <Pressable accessibilityRole="button" onPress={loadOlder} style={styles.previous}>
@@ -81,9 +85,9 @@ export function ConversationScreen({ userId, companyId }: Props) {
               onViewableItemsChanged={onViewableItemsChanged}
             />
           )}
-          {error ? (
+          {problem ? (
             <View style={styles.error}>
-              <InfoStrip kind="warning" message={error} />
+              <InfoStrip kind="warning" message={problem} />
             </View>
           ) : null}
           <View style={styles.bar}>

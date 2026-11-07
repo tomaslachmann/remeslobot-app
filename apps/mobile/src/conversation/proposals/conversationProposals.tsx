@@ -1,0 +1,119 @@
+import { StyleSheet, Text, View } from 'react-native';
+import { AssistantSentence } from '../../ui/conversation/assistantSentence/AssistantSentence';
+import { SuggestedReplies } from '../../ui/conversation/suggestedReply/SuggestedReplies';
+import { Widget } from '../../ui/conversation/widget/Widget';
+import { InfoStrip } from '../../ui/status/strip/InfoStrip';
+import { colors, spacing, textColorStyle, typography } from '../../ui/theme';
+import { conversationTexts } from '../conversationTexts';
+import { approvalProposal } from './kinds/approval/approvalProposal';
+import { noticeProposal } from './kinds/notice/noticeProposal';
+import { questionProposal } from './kinds/question/questionProposal';
+import type { OpenProposal, ProposalChoice, ProposalFace, ProposalModule, ProposalType } from './proposalModule';
+import { proposalTexts } from './proposalTexts';
+
+/**
+ * Registr návrhů v rozhovoru (#171): každý druh z kontraktu má modul. Typ vyžaduje modul pro každý
+ * druh `OpenProposal`, takže nový druh v kontraktu bez modulu neprojde typovou kontrolou. Rozhovor
+ * se podle druhu nevětví.
+ */
+export const conversationProposals: { readonly [Type in ProposalType]: ProposalModule<Type> } = {
+  notice: noticeProposal,
+  question: questionProposal,
+  approval: approvalProposal,
+};
+
+/** Registr pod obecným klíčem: server může poslat druh, o kterém typy nevědí. */
+type ProposalRegistry = Readonly<Record<string, (proposal: never) => ProposalFace | null>>;
+
+const cancelChoice: ProposalChoice = { label: proposalTexts.cancelOffer.confirm, send: (target, key) => target.confirmCancel(key) };
+
+/** Co přidá stav návrhu: po lhůtě Bára nabídne zrušení (16e), odpovědět jde dál. */
+const statusFaces = new Map<string, (face: ProposalFace) => ProposalFace>([
+  [
+    'cancel_offered',
+    (face) => ({
+      ...face,
+      note: [face.note, proposalTexts.cancelOffer.note].filter(Boolean).join(' '),
+      replies: [...face.replies, cancelChoice],
+    }),
+  ],
+]);
+
+/** Jak návrh vypadá podle modulu svého druhu; `null`: tahle verze aplikace ho ukázat neumí. */
+export function faceOf(proposal: OpenProposal, registry: ProposalRegistry = conversationProposals): ProposalFace | null {
+  if (!Object.hasOwn(registry, proposal.type)) return null;
+  const module = registry[proposal.type] as (proposal: OpenProposal) => ProposalFace | null;
+  const face = module(proposal);
+
+  return face && (statusFaces.get(proposal.status)?.(face) ?? face);
+}
+
+export const isKnownProposal = (proposal: OpenProposal) => faceOf(proposal) !== null;
+
+/** Co se s návrhem na tomhle telefonu právě děje; drží `useProposals`, ať to přežije odpojení karty. */
+export type ProposalState = {
+  /** Popisek volby, která se odesílá. */
+  readonly busy: string | null;
+  /** Proč volba neprošla; ťuknutí ji zkusí znovu. */
+  readonly failure: string | null;
+  /** Návrh je vyřízený: věta, která po něm v rozhovoru zůstane. */
+  readonly outcome: string | null;
+};
+
+type Props = {
+  readonly proposal: OpenProposal;
+  readonly state: ProposalState;
+  /** Návrh přišel, když je rozhovor otevřený: karta vyjede a zazáří. */
+  readonly arriving: boolean;
+  readonly onChoose: (proposal: OpenProposal, choice: ProposalChoice) => void;
+};
+
+/**
+ * Návrh v rozhovoru: věta Báry, karta z modulu druhu, pod ní schválení a odpovědi (7j, 28a).
+ * Vyřízený návrh se složí do stopy. TODO(#547): „Otevřít místnost“ a „Napíšu sám“ (`room_id`).
+ * TODO(#489): schválení s rozbalením „příště se neptat“.
+ */
+export function ProposalCard({ proposal, state, arriving, onChoose }: Props) {
+  const face = faceOf(proposal);
+  if (state.outcome !== null) return <Widget kind="trace" content={{ text: state.outcome }} />;
+  if (face === null) return null;
+  const working = state.busy !== null;
+  const { sentence, note, widget, approval, replies } = face;
+  const options = replies.map(({ label }) => ({ label }));
+  const onReply = ({ label }: { readonly label: string }) => {
+    const choice = replies.find((each) => each.label === label);
+    if (choice) onChoose(proposal, choice);
+  };
+
+  return (
+    <View style={styles.proposal}>
+      {sentence ? <AssistantSentence assistantName={conversationTexts.assistantName} text={sentence} /> : null}
+      {note ? <Text style={styles.note}>{note}</Text> : null}
+      {widget ? (
+        <Widget
+          {...widget}
+          arriving={arriving}
+          {...(approval
+            ? {
+                approval: {
+                  label: approval.label,
+                  onPress: () => onChoose(proposal, approval),
+                  disabled: working || approval.disabled === true,
+                  busy: state.busy === approval.label,
+                },
+              }
+            : {})}
+          {...(options.length > 0 ? { replies: { options, onReply, disabled: working } } : {})}
+        />
+      ) : options.length > 0 ? (
+        <SuggestedReplies replies={options} onReply={onReply} disabled={working} />
+      ) : null}
+      {state.failure ? <InfoStrip kind="warning" message={state.failure} /> : null}
+    </View>
+  );
+}
+
+const styles = StyleSheet.create({
+  proposal: { gap: spacing.m },
+  note: { ...typography.footnote, ...textColorStyle(colors.text.inkSoft) },
+});

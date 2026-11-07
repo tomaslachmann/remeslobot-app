@@ -5,6 +5,9 @@ import type { ConversationBlock } from '../blocks/blockModule';
 import { BlockView, isKnownBlock } from '../blocks/conversationBlocks';
 import { conversationTexts } from '../conversationTexts';
 import type { ConversationDay, ConversationEntry } from '../conversationSource';
+import { isKnownProposal, ProposalCard } from '../proposals/conversationProposals';
+import type { OpenProposal } from '../proposals/proposalModule';
+import type { ProposalCards } from '../proposals/useProposals';
 import type { Draft } from '../stream/streamHandlers';
 
 /** Řádek rozhovoru na obrazovce; `seq` mají jen uložené záznamy. */
@@ -30,18 +33,20 @@ type RowBase = {
  */
 export type BlockRow = RowBase & { readonly view: 'block'; readonly block: ConversationBlock; readonly today: string; readonly fresh: boolean };
 
-export type ConversationRow = (RowBase & { readonly view: ConversationEntry['author'] }) | BlockRow;
+/** Otevřený návrh: karta s tlačítky. Text i stav nese návrh, záznam je jen jeho místo v rozhovoru. */
+type ProposalRow = RowBase & { readonly view: 'proposal'; readonly proposal: OpenProposal };
 
-type RowView<View extends ConversationRow['view']> = (
-  row: Extract<ConversationRow, { view: View }>,
-  speaking: boolean,
-  onSpoken: (key: string, text: string) => void,
-) => ReactElement;
+export type ConversationRow = (RowBase & { readonly view: ConversationEntry['author'] }) | BlockRow | ProposalRow;
+
+/** Co řádek potřebuje od obrazovky. */
+export type RowActions = { readonly onSpoken: (key: string, text: string) => void; readonly proposals: ProposalCards };
+
+type RowView<View extends ConversationRow['view']> = (row: Extract<ConversationRow, { view: View }>, speaking: boolean, actions: RowActions) => ReactElement;
 
 /** Jak vypadá řádek podle pohledu. Nový pohled je nový záznam tady, seznam se podle něj nevětví. */
 const rowViews: { readonly [View in ConversationRow['view']]: RowView<View> } = {
   tradesman: ({ text }) => <Bubble kind="toAssistant" text={text} />,
-  assistant: ({ key, text, complete }, speaking, onSpoken) => (
+  assistant: ({ key, text, complete }, speaking, { onSpoken }) => (
     <AssistantSentence
       assistantName={conversationTexts.assistantName}
       text={text}
@@ -49,17 +54,20 @@ const rowViews: { readonly [View in ConversationRow['view']]: RowView<View> } = 
     />
   ),
   block: ({ block, today }) => <BlockView block={block} today={today} />,
+  proposal: ({ proposal }, _speaking, { proposals }) => (
+    <ProposalCard proposal={proposal} state={proposals.stateOf(proposal.id)} arriving={proposals.isArriving(proposal.id)} onChoose={proposals.choose} />
+  ),
 };
 
 /** Řádek pohledem z registru `rowViews`. */
 export function renderRow<View extends ConversationRow['view']>(
   row: Extract<ConversationRow, { view: View }>,
   speaking: boolean,
-  onSpoken: (key: string, text: string) => void,
+  actions: RowActions,
 ): ReactElement {
   const view: RowView<View> = rowViews[row.view];
 
-  return view(row, speaking, onSpoken);
+  return view(row, speaking, actions);
 }
 
 /**
@@ -83,16 +91,21 @@ function sentencesBeforeBlocks(entries: readonly ConversationEntry[]): readonly 
     .map(({ entry }) => entry);
 }
 
+/** Řádky, které stojí pod větou svého tahu, i když se ta teprve píše. */
+const belowItsSentence: ReadonlySet<ConversationRow['view']> = new Set(['block', 'proposal']);
+
 /**
- * Stránky dnů od nejstaršího po dnešek: věta o změnách nad dneškem, pak záznamy s textem a bloky
- * a nakonec rozepsaná odpověď, pod kterou jdou bloky jejího tahu. Rozepsaná odpověď a její hotový
+ * Stránky dnů od nejstaršího po dnešek: věta o změnách nad dneškem, pak záznamy s textem, bloky
+ * a návrhy a nakonec rozepsaná odpověď, pod kterou jdou bloky a návrhy jejího tahu. Rozepsaná odpověď a její hotový
  * záznam mají stejný klíč (tah a pořadí v něm): je to pořád tatáž věta, která doběhne, ne nový
  * řádek. `settledSeq` je poslední záznam z otevření; co je novější, Bára říká právě teď. Blok
  * dostane dnešek firmy (datum první stránky). Blok druhu, který tahle verze aplikace nezná
- * (novější server), se přeskočí. TODO(#171): karty návrhů. Záznamy bez textu i bloku se do té
- * doby přeskakují, obrazovku neshodí.
+ * (novější server), se přeskočí, stejně jako záznam bez textu, bloku i otevřeného návrhu. Návrh se
+ * záznamem stojí na místě záznamu (pod větou svého tahu, 7j, 28a). Otevřený návrh bez záznamu na
+ * načtených stránkách (místnost, termín, starší den) stojí dole u palce, od nejstaršího. Návrh,
+ * který aplikace neumí ukázat, se přeskočí.
  */
-export function conversationRows(pages: readonly ConversationDay[], draft: Draft | null, settledSeq: number): readonly ConversationRow[] {
+export function conversationRows(pages: readonly ConversationDay[], draft: Draft | null, settledSeq: number, proposals: readonly OpenProposal[] = []): readonly ConversationRow[] {
   const inTurn = new Map<string, number>();
   const turnKey = (turnId: string) => {
     const position = inTurn.get(turnId) ?? 0;
@@ -128,8 +141,27 @@ export function conversationRows(pages: readonly ConversationDay[], draft: Draft
     complete: true,
     final: true,
   });
+  const shown = new Map(proposals.filter(isKnownProposal).map((proposal) => [proposal.id, proposal]));
+  const proposalRowOf = (proposal: OpenProposal, entry?: ConversationEntry): ConversationRow => ({
+    key: `proposal-${proposal.id}`,
+    view: 'proposal',
+    proposal,
+    author: 'assistant',
+    text: '',
+    ...(entry ? { seq: entry.seq } : {}),
+    turnId: entry?.turn_id ?? null,
+    arriving: false,
+    complete: true,
+    final: true,
+  });
   const entryRows = (entry: ConversationEntry, today: boolean): ConversationRow[] => {
     if (entry.text !== null) return [rowOf(entry, entry.text, today)];
+    const proposal = entry.proposal_id === null ? undefined : shown.get(entry.proposal_id);
+    if (proposal) {
+      shown.delete(proposal.id);
+
+      return [proposalRowOf(proposal, entry)];
+    }
 
     return entry.block !== null && isKnownBlock(entry.block) ? [blockRowOf(entry, entry.block, today)] : [];
   };
@@ -142,15 +174,17 @@ export function conversationRows(pages: readonly ConversationDay[], draft: Draft
         : []),
       ...sentencesBeforeBlocks(day.entries).flatMap((entry) => entryRows(entry, today)),
     ]);
+  const placeless = [...shown.values()].map((proposal) => proposalRowOf(proposal));
 
-  const belowDraft = (row: ConversationRow) => row.view === 'block' && row.turnId === draft?.turnId;
+  const belowDraft = (row: ConversationRow) => belowItsSentence.has(row.view) && row.turnId === draft?.turnId;
   const rows: readonly ConversationRow[] = draft
     ? [
         ...days.filter((row) => !belowDraft(row)),
         { key: turnKey(draft.turnId), view: 'assistant', author: 'assistant', turnId: draft.turnId, text: draft.text, arriving: true, complete: draft.closed, final: false },
         ...days.filter(belowDraft),
+        ...placeless,
       ]
-    : days;
+    : [...days, ...placeless];
   const newest = rows.findLastIndex((row) => row.arriving);
 
   return rows.map((row, index) => (row.arriving && index !== newest ? { ...row, arriving: false } : row));

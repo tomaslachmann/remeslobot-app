@@ -119,7 +119,7 @@ it('vrstva 3 nese počet volání nástrojů v tahu ze stropu režimu, ne čísl
     $limit = app(TurnModes::class)->of(AssistantMode::Customer)->toolCallLimit();
     TradesmanTestMode::$limit = 3;
 
-    expect(personaTurnPrompt()->stablePrefix[1]->text)->toContain("Na tento tah máš nejvýš {$limit} volání nástrojů.")
+    expect(personaTurnPrompt()->stablePrefix[1]->text)->toContain("Na tento tah máš nejvýš {$limit} volání nástrojů.", 'Odpověď přes reply_customer se do nich nepočítá')
         ->and(tradesmanTurnPrompt()->stablePrefix[1]->text)->toBe("Testovací režim řemeslníka.\nNa tento tah máš nejvýš 3 volání nástrojů. Po posledním tah skončí a co se do nich nevejde, se ztratí.");
 });
 

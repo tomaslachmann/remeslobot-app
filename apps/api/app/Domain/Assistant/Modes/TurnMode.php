@@ -44,9 +44,18 @@ interface TurnMode extends Named
 
     /**
      * Kolik volání nástrojů smí tah udělat (návrh §1.3), i uvnitř jedné odpovědi modelu: volání
-     * nad strop brána odmítne. Po stropu se model už nevolá a tah skončí zálohou.
+     * nad strop brána odmítne. Po stropu se model už nevolá a tah skončí zálohou; výjimka je
+     * {@see answerTool()}.
      */
     public function toolCallLimit(): int;
+
+    /**
+     * Nástroj, kterým režim odpovídá: provedené volání se do stropu nepočítá a model ho smí zavolat i po
+     * stropu, aby odpověď měla místo vždycky, i s dalším pokusem (kolik pokusů, hlídá nástroj). Volání
+     * odpovědi, které brána odmítla, a jiný nástroj se do stropu počítají; nad stropem tah skončí zálohou
+     * stropu. `null` = režim takový nástroj nemá.
+     */
+    public function answerTool(): ?string;
 
     /** Krátký blok instrukcí režimu (vrstva 3), stejný pro všechny firmy. */
     public function instructions(): string;
@@ -104,7 +113,8 @@ interface TurnMode extends Named
     public function handOver(AssistantTurn $turn, string $callKey, ToolOutcome $outcome): ToolOutcome;
 
     /**
-     * Konec tahu: model odpověděl bez volání nástrojů. Modul předá, co režim předává (invariant
+     * Konec tahu: model odpověděl bez volání nástrojů, nebo volání tah ukončilo
+     * ({@see ToolOutcome::$endsTurn}). Modul předá, co režim předává (invariant
      * odchozí zprávy, návrh §1.3), nebo vrátí důvod zálohy, když odpověď předat nemůže; zálohu
      * pak obslouží jádro. Po pádu se může zavolat znovu se stejným koncem, proto předává
      * idempotentně (klíče z `TurnKey`).
@@ -116,6 +126,12 @@ interface TurnMode extends Named
      * návrh předání řemeslníkovi říkal pravdu dřív, než zpráva odejde.
      */
     public function notifiesCustomer(AssistantTurn $turn, TurnInputs $inputs): bool;
+
+    /**
+     * Předal tah už to, co předat měl? Pak záloha řemeslníkovi předání nezakládá: tah spadl až po
+     * odpovědi a nic po ní nezbylo. Rozhoduje, co doopravdy odešlo, ne výsledek volání.
+     */
+    public function answered(AssistantTurn $turn): bool;
 
     /**
      * Záloha: co režim předá mimo řemeslníka (zákazníkovi šablonu předání). Jádro ji volá jen

@@ -46,6 +46,11 @@ final readonly class ExecuteAndNotifyDecision implements GateDecision
             : "Provedeno bez ptaní, oblast je povolená: {$deferral->summary}");
         $proposalId = $this->notice->tell($call, $run, $text, 'Zprávu řemeslníkovi o provedení', $deferral?->subject);
 
-        return new ToolOutcome($outcome->text, false, $outcome->actionInvocationId, $proposalId, pendingQuestion: $outcome->pendingQuestion);
+        return new ToolOutcome($outcome->text, false, $outcome->actionInvocationId, $proposalId, pendingQuestion: $outcome->pendingQuestion, endsTurn: $outcome->endsTurn);
+    }
+
+    public function runsTool(): bool
+    {
+        return true;
     }
 }

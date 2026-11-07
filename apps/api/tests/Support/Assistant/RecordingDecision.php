@@ -58,4 +58,9 @@ final class RecordingDecision implements GateDecision
     {
         return self::$outputs[$call->id] = $this->decision->apply($call, $run, $verdict);
     }
+
+    public function runsTool(): bool
+    {
+        return $this->decision->runsTool();
+    }
 }

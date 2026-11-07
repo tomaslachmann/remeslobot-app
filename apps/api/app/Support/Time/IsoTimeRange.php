@@ -3,29 +3,30 @@
 namespace App\Support\Time;
 
 use Carbon\CarbonImmutable;
+use DateTimeInterface;
 use Throwable;
 
 /**
  * Časový interval jako pole `{"starts_at": …, "ends_at": …}` v ISO 8601 s posunem: tvar času
  * v obsahu otázek (jiné časy u srážky) i ve vstupu a výsledku nástrojů parťáka (části termínu,
- * volné časy). Jediné místo převodu tam i zpět.
+ * volné časy). Jediné místo převodu tam i zpět, i pro jednotlivý okamžik v pásmu firmy.
  */
 final class IsoTimeRange
 {
-    /** @return array{starts_at: string, ends_at: string} */
-    public static function toFields(TimeRange $range): array
-    {
-        return ['starts_at' => $range->start->toIso8601String(), 'ends_at' => $range->end->toIso8601String()];
-    }
-
     /**
-     * Stejné pole s posunem pásma `$timezone`: pro čas, který aplikace ukazuje tak, jak je napsaný.
+     * Pole s posunem pásma `$timezone`: pro čas, který aplikace ukazuje tak, jak je napsaný.
      *
      * @return array{starts_at: string, ends_at: string}
      */
     public static function toFieldsIn(TimeRange $range, Timezone $timezone): array
     {
-        return ['starts_at' => $range->start->setTimezone($timezone->name)->format(DATE_ATOM), 'ends_at' => $range->end->setTimezone($timezone->name)->format(DATE_ATOM)];
+        return ['starts_at' => self::instantIn($range->start, $timezone), 'ends_at' => self::instantIn($range->end, $timezone)];
+    }
+
+    /** Okamžik v ISO 8601 s posunem pásma `$timezone`, stejně jako konce v {@see self::toFieldsIn()}. */
+    public static function instantIn(DateTimeInterface $instant, Timezone $timezone): string
+    {
+        return CarbonImmutable::instance($instant)->setTimezone($timezone->name)->format(DATE_ATOM);
     }
 
     /**

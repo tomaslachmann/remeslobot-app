@@ -5,11 +5,9 @@ namespace App\Domain\Appointments\Booking;
 use App\Domain\Actions\Rejection;
 use App\Domain\Appointments\Appointment;
 use App\Domain\Appointments\Kinds\AppointmentKinds;
-use App\Domain\Calendar\Absence;
 use App\Domain\Calendar\AppointmentKind;
 use App\Domain\Calendar\Availability;
 use App\Domain\Calendar\CalendarNotConfigured;
-use App\Domain\Calendar\CalendarSnapshot;
 use App\Domain\Calendar\CompanyCalendar;
 use App\Domain\Company\Membership;
 use App\Support\Time\LocalDate;
@@ -60,57 +58,57 @@ final readonly class AlternativeSlots
      */
     public function of(string $workerUserId, AppointmentKind $kind, TimeRange $first, int $count = 2): array
     {
-        return $this->plan($workerUserId, $kind, CarbonImmutable::now(), $count, $first)[0];
+        $horizon = $this->horizon($workerUserId, CarbonImmutable::now());
+        if ($horizon === null) {
+            return [];
+        }
+        $snapshot = $this->calendar->snapshot($workerUserId, $horizon);
+        if ($snapshot instanceof CalendarNotConfigured) {
+            return [];
+        }
+        $minutes = $this->kinds->of($kind)->offeredMinutes($snapshot) ?? (int) $first->start->diffInMinutes($first->end);
+
+        return $this->firstPerDay($snapshot->timezone, $this->availability->slots($snapshot, $horizon), $horizon->start, $minutes, $count);
     }
 
     /**
-     * Volná zaměření pro scénář, se stejnou lhůtou a stejnými zdroji jako při výběru jiného času.
+     * Volná zaměření člena pro scénář, se stejnou lhůtou a stejnými zdroji jako při výběru jiného
+     * času. Dva termíny jako ve vizi (vize-v4: „nabídne dva termíny jen z kalendáře“). Když
+     * spočítat nejdou (viz výše), je výsledek prázdný a bez dne návratu.
      *
-     * @return array{list<TimeRange>, LocalDate|null} časy a případný den návratu z probíhající nepřítomnosti
+     * @return array{list<TimeRange>, LocalDate|null} časy a den návratu, když je člen právě pryč
      */
-    public function surveys(string $workerUserId, CarbonImmutable $now, int $count = 3): array
+    public function surveys(string $workerUserId, CarbonImmutable $now, int $count = 2): array
     {
-        [$slots, $snapshot] = $this->plan($workerUserId, AppointmentKind::Survey, $now, $count);
-        if ($snapshot === null) {
-            return [$slots, null];
+        $horizon = $this->horizon($workerUserId, $now);
+        if ($horizon === null) {
+            return [[], null];
+        }
+        // Snímek musí vidět i nepřítomnost, která skončí před lhůtou.
+        $snapshot = $this->calendar->snapshot($workerUserId, new TimeRange($now, $horizon->end));
+        if ($snapshot instanceof CalendarNotConfigured) {
+            return [[], null];
         }
 
-        $today = $snapshot->timezone->localDate($now);
-        $return = $today;
-        $absences = $snapshot->absences;
-        usort($absences, fn (Absence $a, Absence $b) => $a->firstDay->compare($b->firstDay));
-        foreach ($absences as $absence) {
-            if ($absence->includes($return)) {
-                $return = $absence->returnDate;
-            }
-        }
-
-        return [$slots, $return === $today ? null : $return];
+        return [
+            $this->firstPerDay($snapshot->timezone, $this->availability->slots($snapshot, $horizon), $horizon->start, $snapshot->surveyMinutes->value, $count),
+            $snapshot->returnDate($snapshot->timezone->localDate($now)),
+        ];
     }
 
-    /** @return array{list<TimeRange>, CalendarSnapshot|null} */
-    private function plan(string $workerUserId, AppointmentKind $kind, CarbonImmutable $now, int $count, ?TimeRange $first = null): array
+    /** Od lhůty na dva týdny dopředu; `null`, když člen ani kalendář nejsou k dispozici. */
+    private function horizon(string $workerUserId, CarbonImmutable $now): ?TimeRange
     {
         if (! $this->calendar->connected() || Membership::activeFor($workerUserId) === null) {
-            return [[], null];
+            return null;
         }
         try {
             $from = $this->deadline->after($now);
         } catch (Rejection) {
-            return [[], null];
-        }
-        $range = new TimeRange($from, $from->addDays(self::HORIZON_DAYS));
-        // Snímek pro scénář musí vidět i nepřítomnost, která skončí před lhůtou.
-        $snapshot = $this->calendar->snapshot($workerUserId, $first === null ? new TimeRange($now, $range->end) : $range);
-        if ($snapshot instanceof CalendarNotConfigured) {
-            return [[], null];
-        }
-        $minutes = $this->kinds->of($kind)->offeredMinutes($snapshot);
-        if ($minutes === null) {
-            $minutes = $first === null ? throw new \LogicException('Zaměření nemá nastavenou délku.') : (int) $first->start->diffInMinutes($first->end);
+            return null;
         }
 
-        return [$this->firstPerDay($snapshot->timezone, $this->availability->slots($snapshot, $range), $from, $minutes, $count), $snapshot];
+        return new TimeRange($from, $from->addDays(self::HORIZON_DAYS));
     }
 
     /**

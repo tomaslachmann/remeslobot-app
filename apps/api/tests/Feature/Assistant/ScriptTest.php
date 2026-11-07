@@ -1,114 +1,247 @@
 <?php
 
-use App\Domain\Assistant\Context\CompanyScript;
-use App\Domain\Assistant\Context\Script;
+use App\Domain\Assistant\Script\Script;
+use App\Domain\Assistant\Script\ScriptContent;
+use App\Domain\Assistant\Script\ScriptSlot;
 use App\Domain\Calendar\Absence;
 use App\Domain\Calendar\Sources\AbsenceSource;
 use App\Domain\Company\Company;
 use App\Support\Time\LocalDate;
 use App\Support\Time\TimeRange;
+use Tests\Support\Actions\RunStatement;
 use Tests\Support\Appointments;
 use Tests\Support\Companies;
 use Tests\Support\PriceList;
 
-beforeEach(fn () => $this->travelTo(Appointments::at('2026-11-09 09:00')));
+/*
+ * Scénář přes port `Script` (#28): to, co dostane model, a vyhledání podle `id`, kterým #214 ověří
+ * tvrzení. Jestli model podle scénáře opravdu jedná, měří eval.
+ */
 
-function customerScript(Company $company, ?string $person = null): string
+beforeEach(function () {
+    PriceList::acceptSignatures();
+    $this->travelTo(Appointments::at('2026-11-09 09:00'));
+});
+
+function customerScript(Company $company, ?string $person = null, string $channel = 'sms', string $at = '2026-11-09 09:00'): ScriptContent
 {
-    return app(Script::class)->for($company->id, $person, 'sms', Appointments::at('2026-11-09 09:00'));
+    return app(Script::class)->for($company->id, $person, $channel, Appointments::at($at));
 }
 
-function scriptData(string $script): array
+/** Řemeslník je pryč podle zadaných nepřítomností. */
+function absentWorker(Absence ...$absences): void
 {
-    return json_decode(substr($script, strrpos($script, "\n") + 1), true, flags: JSON_THROW_ON_ERROR);
+    app()->instance(AbsenceSource::class, new readonly class($absences) implements AbsenceSource
+    {
+        /** @param list<Absence> $absences */
+        public function __construct(private array $absences) {}
+
+        public function forMembership(string $membershipId, TimeRange $range): array
+        {
+            return $this->absences;
+        }
+    });
+}
+
+function absence(string $first, string $return): Absence
+{
+    return new Absence(LocalDate::fromString($first), LocalDate::fromString($return), true);
 }
 
 it('zákazník chce vinyl: scénář nese potvrzenou sazbu od 350 Kč/m² s ID', function () {
-    PriceList::acceptSignatures();
     $company = Companies::create('Hájek podlahy');
     $id = PriceList::confirmedItem($company);
     $foreign = PriceList::confirmedItem(Companies::create('Jiná firma'), 'Jiná pokládka');
 
-    $scenario = scriptData(customerScript($company));
+    $script = customerScript($company);
 
-    expect($scenario['prices'])->toHaveCount(1)
-        ->and($scenario['prices'][0])->toMatchArray(['id' => $id, 'rate' => 'od 350 Kč/m²'])
-        ->and(array_column($scenario['prices'], 'id'))->not->toContain($foreign)
-        ->and(array_column($scenario['topics'], 'id'))->toContain('company_profile', 'work_intake')
-        ->and(array_column($scenario['templates'], 'id'))->toContain('handoff', 'appointment_reminder')
-        ->and($scenario['quick_choices'])->not->toBeEmpty();
+    expect($script->price($id)?->rate())->toBe('od 350 Kč/m²')
+        ->and($script->price($foreign))->toBeNull()
+        ->and($script->prices)->toHaveCount(1)
+        ->and($script->promptText())->toContain($id, 'od 350 Kč/m²')->not->toContain($foreign, 'Jiná pokládka')
+        ->and($script->topic('company_profile')?->content)->toBe(['company_name' => 'Hájek podlahy', 'vat_payer' => false])
+        ->and($script->topic('work_intake')?->content['questions'])->toHaveCount(3)
+        ->and($script->template('appointment_reminder')?->content)->toBe(['requires' => 'appointment_id']);
 });
 
-it('zákazník uvede 12 m²: orientační rozpětí z potvrzené pokládky bez materiálu', function () {
-    PriceList::acceptSignatures();
+it('zákazník uvede plochu: orientační rozpětí z potvrzené pokládky, dolů a +30 %, bez materiálu', function (string $quantity, string $estimate) {
     $company = Companies::create('Hájek podlahy');
     $id = PriceList::confirmedItem($company);
     $material = PriceList::item($company, 'Vinylový materiál', 50000);
 
-    $script = app(Script::class);
-    expect($script)->toBeInstanceOf(CompanyScript::class);
-    $price = $script->price($company->id, $id);
-    expect($price?->data()['id'])->toBe($id)
-        ->and($price?->estimate('12'))->toBe('orientačně 4 000–5 000 Kč za tuto položku')
-        ->and($script->price($company->id, $material))->toBeNull()
-        ->and(customerScript($company))->toContain('jen práce bez materiálu')->not->toContain('Vinylový materiál');
+    $script = customerScript($company);
+
+    expect($script->price($id)?->estimate($quantity))->toBe($estimate)
+        ->and($script->price($material))->toBeNull()
+        ->and($script->promptText())->not->toContain('Vinylový materiál');
+})->with([
+    '12 m²' => ['12', 'orientačně 4–5 tisíc za práci'],
+    '20 m²' => ['20', 'orientačně 7–9 tisíc za práci'],
+    '40 m²' => ['40', 'orientačně 14–18 tisíc za práci'],
+    'malá plocha' => ['2', 'orientačně 700–900 Kč za práci'],
+    'meze by vyšly stejně' => ['3', 'orientačně 1 000–1 300 Kč za práci'],
+    'desetinné množství' => ['12.5', 'orientačně 4–5 tisíc za práci'],
+]);
+
+it('množství, ze kterého rozpětí nejde: žádná částka', function (string $quantity) {
+    $company = Companies::create('Hájek podlahy');
+    $id = PriceList::confirmedItem($company);
+
+    expect(customerScript($company)->price($id)?->estimate($quantity))->toBeNull();
+})->with(['nula' => '0', 'záporné' => '-3', 'nesmysl' => '12 m2', 'prázdné' => '']);
+
+it('částka mimo rozsah peněz nedá rozpětí místo pádu', function () {
+    $company = Companies::create('Hájek podlahy');
+    $id = PriceList::confirmedItem($company, 'Drahá položka', PHP_INT_MAX >> 11);
+
+    $price = customerScript($company)->price($id);
+
+    expect($price?->estimate('999999999'))->toBeNull()
+        ->and($price?->estimate('1000'))->toBeNull();
 });
 
-it('nepotvrzená položka: cena se neříká, přesnou cenu řekne řemeslník', function () {
+it('položka za 0 Kč: sazba ani rozpětí se neřeknou', function () {
+    $company = Companies::create('Hájek podlahy');
+    $id = PriceList::confirmedItem($company, 'Doprava zdarma', 0);
+
+    $script = customerScript($company);
+
+    expect($script->price($id)?->rate())->toBeNull()
+        ->and($script->price($id)?->estimate('5'))->toBeNull()
+        ->and($script->price($id)?->data())->not->toHaveKey('rate')
+        ->and($script->promptText())->not->toContain('0 Kč');
+});
+
+it('plátce DPH s cenami bez daně: sazba a rozpětí řeknou „bez DPH“, ostatní ne', function (bool $payer, string $basis, string $rate, string $estimate) {
+    $company = Companies::create('Hájek podlahy');
+    $id = PriceList::confirmedItem($company);
+    PriceList::run($company, new RunStatement('update companies set vat_payer = ?, price_basis = ? where id = ?', [$payer ? 'true' : 'false', $basis, $company->id]));
+
+    $price = customerScript($company)->price($id);
+
+    expect($price?->rate())->toBe($rate)->and($price?->estimate('20'))->toBe($estimate);
+})->with([
+    'plátce, ceny bez DPH' => [true, 'net', 'od 350 Kč/m² bez DPH', 'orientačně 7–9 tisíc za práci bez DPH'],
+    'plátce, ceny s DPH' => [true, 'gross', 'od 350 Kč/m²', 'orientačně 7–9 tisíc za práci'],
+    'neplátce' => [false, 'net', 'od 350 Kč/m²', 'orientačně 7–9 tisíc za práci'],
+]);
+
+it('nepotvrzená položka: cena se neříká', function () {
     $company = Companies::create('Hájek podlahy');
     $id = PriceList::item($company);
+
     $script = customerScript($company);
 
-    expect(scriptData($script)['prices'])->toBe([])
-        ->and($script)->not->toContain($id, 'Pokládka vinylu')
-        ->toContain('Bez potvrzené položky přesnou cenu řekne řemeslník.');
+    expect($script->prices)->toBe([])
+        ->and($script->price($id))->toBeNull()
+        ->and($script->promptText())->not->toContain($id, 'Pokládka vinylu');
 });
 
-it('zákazník chce slevu: scénář odkazuje jen na předání řemeslníkovi', function () {
-    PriceList::acceptSignatures();
+it('zákazník chce slevu: ve scénáři není sleva, jen předání řemeslníkovi', function () {
     $company = Companies::create('Hájek podlahy');
     PriceList::confirmedItem($company);
-    $script = customerScript($company);
 
-    expect($script)->toContain('Slevu i cokoli bez opory předej řemeslníkovi.')
-        ->and(collect(scriptData($script)['templates'])->firstWhere('id', 'handoff')['text'])->toContain('řemeslník sám');
+    expect(customerScript($company)->template('handoff')?->content['text'])->toBe('Tohle vám řekne řemeslník sám, napíšu mu to.');
 });
 
-it('zákazník chce termín práce: scénář dává podklady a rozliší podržení, potvrzení a předání', function () {
+// TODO(#444): řádek tabulky „zákazník chce termín práce“ ověří posouzení podržení; scénář zatím nese jen časy zaměření.
+it('volné časy zaměření: dva s ID, vyhledané podle ID vrátí čas', function () {
     $scene = Appointments::scene();
     $scene->agreed(Appointments::slot('2026-11-10 12:00'));
 
     $script = customerScript($scene->company, $scene->customerId);
-    $slots = scriptData($script)['survey_slots'];
-    expect($slots[0])->toMatchArray(['starts_at' => '2026-11-10T13:00:00+01:00', 'ends_at' => '2026-11-10T14:00:00+01:00'])
-        ->and($slots[0]['id'])->toStartWith('survey:')
-        ->and(scriptData(customerScript($scene->company, $scene->customerId))['survey_slots'])->toBe($slots)
-        ->and(scriptData(customerScript($scene->company))['survey_slots'])->toBe([])
-        ->and($script)->toContain(
-            'U práce záleží na volnu a dohodě s řemeslníkem.',
-            'Pokud lze čas podržet, zákazníkovi řekni, že ho ověříš; potvrď ho až podle výsledku.',
-            'S povolením oblasti může být rovnou domluvený.',
-            'Bez opory v kalendáři nebo pokud dohoda brání, předej.',
-        );
 
+    expect($script->slots)->toHaveCount(2)
+        ->and($script->slots[0]->data())->toMatchArray(['starts_at' => '2026-11-10T13:00:00+01:00', 'ends_at' => '2026-11-10T14:00:00+01:00'])
+        ->and($script->slots[0]->id)->toStartWith('survey:')
+        ->and($script->slot($script->slots[0]->id)?->during)->toEqual(Appointments::slot('2026-11-10 13:00'))
+        ->and($script->promptText())->toContain($script->slots[0]->id);
+});
+
+it('ID volného času se v čase nemění a čas, který zmizel, už nenajde', function () {
+    $scene = Appointments::scene();
+    $script = customerScript($scene->company, $scene->customerId);
+    $ids = array_map(fn (ScriptSlot $slot) => $slot->id, $script->slots);
+
+    $later = customerScript($scene->company, $scene->customerId, at: '2026-11-09 15:30');
+    expect(array_map(fn (ScriptSlot $slot) => $slot->id, $later->slots))->toBe($ids);
+
+    $scene->agreed($script->slots[0]->during);
+    expect(customerScript($scene->company, $scene->customerId)->slot($ids[0]))->toBeNull();
+});
+
+it('kdo není jasný, volné časy nedostane', function (Closure $person) {
+    $scene = Appointments::scene();
+
+    $script = customerScript($scene->company, $person());
+
+    expect($script->slots)->toBe([]);
+})->with([
+    'místnost bez člověka' => fn () => null,
+    'nesmyslné ID' => fn () => 'nesmysl',
+    'člověk jiné firmy' => fn () => Appointments::scene(Companies::create('Jiná firma'), '602999888')->customerId,
+]);
+
+it('firma se dvěma aktivními členy: není jasné, kdo pojede, volné časy ani návrat nejsou', function () {
+    $scene = Appointments::scene();
+    absentWorker(absence('2026-11-09', '2026-11-13'));
+    Companies::addMember($scene->company, Companies::user());
+
+    $script = customerScript($scene->company, $scene->customerId);
+
+    expect($script->slots)->toBe([])
+        ->and($script->topic('return_date'))->toBeNull();
+});
+
+it('nepřipojené zdroje kalendáře nedají volné časy', function () {
+    $scene = Appointments::scene();
     app()->offsetUnset(AbsenceSource::class);
-    expect(scriptData(customerScript($scene->company, $scene->customerId))['survey_slots'])->toBe([]);
+
+    expect(customerScript($scene->company, $scene->customerId)->slots)->toBe([]);
 });
 
 it('řemeslník je nepřítomný do pátku: volné časy až od návratu a věta s datem návratu', function () {
     $scene = Appointments::scene();
-    app()->instance(AbsenceSource::class, new class implements AbsenceSource
-    {
-        public function forMembership(string $membershipId, TimeRange $range): array
-        {
-            return [new Absence(LocalDate::fromString('2026-11-09'), LocalDate::fromString('2026-11-13'), true)];
-        }
-    });
+    absentWorker(absence('2026-11-09', '2026-11-13'));
 
-    $data = scriptData(customerScript($scene->company, $scene->customerId));
+    $script = customerScript($scene->company, $scene->customerId);
 
-    expect($data['survey_slots'][0]['starts_at'])->toBe('2026-11-13T08:00:00+01:00')
-        ->and(collect($data['topics'])->firstWhere('id', 'return_date'))->toMatchArray([
-            'date' => '2026-11-13', 'text' => 'Datum návratu řemeslníka je pátek 13. 11.',
+    expect($script->slots[0]->data()['starts_at'])->toBe('2026-11-13T08:00:00+01:00')
+        ->and($script->topic('return_date')?->content)->toBe([
+            'date' => '2026-11-13', 'text' => 'Řemeslník je pryč, zpátky bude: pátek 13. 11.',
         ]);
+});
+
+it('navazující nepřítomnosti: návrat je až po poslední, pozdější dovolená ho neposune', function () {
+    $scene = Appointments::scene();
+    absentWorker(absence('2026-11-11', '2026-11-13'), absence('2026-11-09', '2026-11-11'), absence('2026-11-20', '2026-11-25'));
+
+    $script = customerScript($scene->company, $scene->customerId);
+
+    expect($script->topic('return_date')?->content['date'])->toBe('2026-11-13')
+        ->and($script->slots[0]->data()['starts_at'])->toBe('2026-11-13T08:00:00+01:00');
+});
+
+it('nepřítomnost až později: dnes se o návratu nemluví', function () {
+    $scene = Appointments::scene();
+    absentWorker(absence('2026-11-20', '2026-11-25'));
+
+    expect(customerScript($scene->company, $scene->customerId)->topic('return_date'))->toBeNull();
+});
+
+it('rychlé volby doslova z návrhu; v hovoru bez „Radši zavolám“', function () {
+    $company = Companies::create('Hájek podlahy');
+    $choices = ['Mám problém, potřebuju opravu', 'Chci nabídku na větší práci', 'Kdy má řemeslník čas'];
+
+    expect(customerScript($company)->quickChoices)->toBe([...$choices, 'Radši zavolám'])
+        ->and(customerScript($company, channel: 'phone')->quickChoices)->toBe($choices);
+});
+
+it('neznámé ID ve scénáři nic nenajde', function () {
+    $script = customerScript(Companies::create('Hájek podlahy'));
+
+    expect($script->price('nesmysl'))->toBeNull()
+        ->and($script->slot('survey:nesmysl'))->toBeNull()
+        ->and($script->topic('nesmysl'))->toBeNull()
+        ->and($script->template('nesmysl'))->toBeNull();
 });

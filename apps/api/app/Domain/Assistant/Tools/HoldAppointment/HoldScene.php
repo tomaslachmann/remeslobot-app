@@ -3,8 +3,7 @@
 namespace App\Domain\Assistant\Tools\HoldAppointment;
 
 use App\Domain\Assistant\AssistantTurn;
-use App\Domain\Company\Membership;
-use App\Domain\Company\MembershipState;
+use App\Domain\Assistant\Worker\TurnWorker;
 use App\Domain\Jobs\Job;
 use App\Domain\Jobs\JobLookup;
 use App\Domain\Rooms\RoomCustomer;
@@ -45,9 +44,8 @@ final readonly class HoldScene
         if ($customerId === null) {
             return self::NO_CUSTOMER;
         }
-        /** @var list<string> $workers */
-        $workers = Membership::query()->where('state', MembershipState::Active->value)->pluck('user_id')->all();
-        if (count($workers) !== 1) {
+        $worker = TurnWorker::userId();
+        if ($worker === null) {
             return self::NO_WORKER;
         }
         $open = array_map(fn (Job $job) => $job->id, app(JobLookup::class)->forPerson($customerId));
@@ -56,6 +54,6 @@ final readonly class HoldScene
         }
         $source = RoomMessage::query()->whereKey($turn->lastInputId)->value('channel');
 
-        return new self($customerId, $workers[0], $request->jobId === null ? null : strtolower($request->jobId), is_string($source) ? $source : throw new LogicException('Vstup tahu nemá kanál.'));
+        return new self($customerId, $worker, $request->jobId === null ? null : strtolower($request->jobId), is_string($source) ? $source : throw new LogicException('Vstup tahu nemá kanál.'));
     }
 }

@@ -24,7 +24,7 @@ use App\Domain\Proposals\Types\Question\Contents\Text\TextContent;
  * Třída nástroje je „otázka řemeslníkovi“ z §1.4 ({@see TradesmanQuestionTool}), ne `write_internal`
  * (rozhodnutí manažera k #379 S5): otázka nic neslibuje zákazníkovi ani nemění data mimo návrhy, proto je ve všech režimech,
  * kde ji návrh má (řemeslník, zákazník, telefon, Hlídač). V zákaznických režimech zákazník dostane
- * „ozvu se“; kritérium „jediný `write_internal`: `note_from_customer`“ platí dál.
+ * „ozvu se“; `write_internal` je v nich jen `note_from_customer` a `open_enquiry` (#445).
  *
  * Meze vstupu (review #379 S2): obsah otázky v zákaznických režimech řídí i zákazník, takže délku
  * a počet hlídá schéma. Otázka je jedna věta na displeji telefonu (≤ 500 znaků), možnosti jsou

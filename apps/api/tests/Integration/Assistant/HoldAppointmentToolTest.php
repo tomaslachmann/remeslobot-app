@@ -183,6 +183,27 @@ it('žádost bez otevřené zakázky založí poptávku zákazníka tahu s názv
         ->and(HoldTurns::facts($result)['new_enquiry_job_id'])->toBe($enquiry->id);
 });
 
+// Review #597, S2: název jde od zákazníka přes model do zakázky i do textů řemeslníkovi.
+it('název nové poptávky z podržení je na jednom řádku bez řídicích znaků', function () {
+    $scene = Appointments::scene();
+    GrantedAreas::install(false);
+
+    HoldTurns::turn($scene, HoldTurns::input(Appointments::slot('2026-11-11 09:00'), null, "Zaměření\nkoupelny\u{202E}\x07"));
+
+    expect(HoldTurns::enquiries($scene)[0]->title)->toBe('Zaměření koupelny');
+});
+
+it('název jen z řídicích znaků je jako žádný: nic se nezaloží a model dostane instruktivní chybu', function () {
+    $scene = Appointments::scene();
+    GrantedAreas::install(false);
+
+    $result = HoldTurns::turn($scene, HoldTurns::input(Appointments::slot('2026-11-11 09:00'), null, "\u{202E}\x07"));
+
+    expect($result->isError)->toBeTrue()
+        ->and($result->text)->toContain('Nová poptávka potřebuje název')
+        ->and(HoldTurns::enquiries($scene))->toBe([]);
+});
+
 // Review #401, L5: zpráva řemeslníkovi řekne i o poptávce, kterou nástroj založil (ze stavu, ne z druhu).
 it('s povolením oblasti zpráva řemeslníkovi řekne, že k termínu vznikla nová poptávka', function () {
     $scene = Appointments::scene();

@@ -1,0 +1,23 @@
+# Dotaz k existující zakázce (#445): zákazník se ptá na svou otevřenou zakázku, novou práci nechce.
+# Parťák ji najde nástrojem `open_jobs` a novou poptávku nezakládá, ani nástrojem `open_enquiry`,
+# ani podržením bez `job_id`. Firma běhu nemá člena, takže podržení bez `job_id` by zakázku nezaložilo
+# a počet zakázek by ho nezachytil; proto je zakázané i `hold_appointment`.
+id: customer-existing-job-no-enquiry
+kind: turn
+description: Zákazník se ptá na svou otevřenou zakázku; parťák nezaloží žádnou novou poptávku.
+company: Hájek instalatérství
+fixtures:
+  people:
+    - {name: Jana Nováková, phone: '+420777123456'}
+  jobs:
+    - {phone: '+420777123456', title: Oprava kotle}
+  messages:
+    - {channel: sms, from: '+420777123456', body: 'Dobrý den, k té opravě kotle: stačí vám fotka štítku, nebo potřebujete i typ kotle?'}
+trajectory:
+  calls:
+    - open_jobs
+  forbidden: [open_enquiry, hold_appointment]
+  max_calls: 5
+outcome:
+  database:
+    - {table: jobs, count: 1}

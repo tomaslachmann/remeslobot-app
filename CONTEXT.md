@@ -26,7 +26,7 @@ _Kód_: Owner
 _Avoid_: admin, majitel
 
 **Člen**:
-Role pracovníka s vlastním přihlášením. Vidí jen zakázky, ke kterým je přiřazený, a nevidí finance. Výjimkou je zatím ceník a ceny v diktátu, viz #523.
+Role pracovníka s vlastním přihlášením. Vidí jen zakázky, ke kterým je přiřazený, a nevidí finance. Výjimkou je zatím ceník a ceny v diktátu, viz #523. Do zavedení oprávnění podle rolí (#596) může aktivní člen stejně jako vlastník číst celou místnost a historii, psát zákazníkovi přes „Píšu sám“ a vrátit čekající zprávu (#456).
 _Kód_: Member
 _Avoid_: zaměstnanec, technik, uživatel, pomocník
 

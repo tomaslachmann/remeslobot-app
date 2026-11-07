@@ -4,10 +4,13 @@ use App\Domain\Actions\Actor;
 use App\Domain\Ai\FakeModel;
 use App\Domain\Assistant\AssistantMode;
 use App\Domain\Assistant\Internal\TurnJournal;
+use App\Domain\Assistant\Internal\TurnState;
 use App\Domain\Assistant\Subjects\Conversation\ConversationTurnSubject;
+use App\Domain\Assistant\Subjects\Room\RoomTurnSubject;
 use App\Domain\Conversation\Conversation;
 use App\Support\Tenancy\CompanyContext;
 use App\Support\Tenancy\UserContext;
+use Illuminate\Support\Str;
 use Tests\Support\CleanDatabase;
 use Tests\Support\Companies;
 use Tests\Support\Conversation\ChangeSentences;
@@ -63,3 +66,96 @@ it('odpověď bez tahu na žádnou jeho zprávu neodpovídá: klíč chybí', fu
 
     expect(ChangeSentences::data(ChangeSentences::prompts($this->model)[0]))->not->toHaveKey('tradesman_messages');
 });
+
+it('tah kolegy ve firmě: klíč chybí, kolegovi jeho zpráva v datech zůstane', function () {
+    $colleague = Companies::user();
+    Companies::addMember($this->company, $colleague);
+    $question = answeredQuestion($this->company->id, $colleague->id, 'Kolik dlužím Horákovi?');
+    $turnId = finishedConversationTurn($this->company->id, $colleague->id, null, $question);
+    answeredReply($this->company->id, $this->userId, 'Novák zaplatil fakturu.', $turnId);
+    answeredReply($this->company->id, $colleague->id, 'Horákovi nedlužíš nic.', $turnId);
+    $this->model->push(ChangeSentences::reply('Novák zaplatil fakturu.'), ChangeSentences::reply('Horákovi nedlužíš nic.'));
+
+    ChangeSentences::prepare($this->company->id, $this->userId);
+    ChangeSentences::prepare($this->company->id, $colleague->id);
+
+    [$mine, $theirs] = array_map(ChangeSentences::data(...), ChangeSentences::prompts($this->model));
+    expect($mine['changes_total'])->toBe(1)
+        ->and($mine)->not->toHaveKey('tradesman_messages')
+        ->and(array_column($theirs['tradesman_messages'], 'body'))->toBe(['Kolik dlužím Horákovi?']);
+});
+
+it('tah místnosti: klíč chybí', function () {
+    // Tah místnosti má v kurzoru zprávu místnosti a v rozhovoru by nic nenašel. Kurzor tu schválně
+    // ukazuje na záznam rozhovoru, aby test hlídal filtr subjektu, ne to, že se ID nepotkají.
+    $question = answeredQuestion($this->company->id, $this->userId, 'Kdy jsem byl u Novákové?');
+    $turn = app(TurnJournal::class)->start($this->company->id, AssistantMode::Customer, RoomTurnSubject::NAME, Proposals::room($this->company), null, $question, 'test');
+    answeredReply($this->company->id, $this->userId, 'Novák zaplatil fakturu.', $turn?->id);
+    $this->model->push(ChangeSentences::reply('Novák zaplatil fakturu.'));
+
+    ChangeSentences::prepare($this->company->id, $this->userId);
+
+    $data = ChangeSentences::data(ChangeSentences::prompts($this->model)[0]);
+    expect($turn)->not->toBeNull()
+        ->and($data['changes_total'])->toBe(1)
+        ->and($data)->not->toHaveKey('tradesman_messages');
+});
+
+it('tah druhé firmy u člena obou firem: klíč chybí, ve druhé firmě zpráva v datech zůstane', function () {
+    $second = Companies::create('Novák instalace');
+    $userId = Companies::memberOfBoth($this->company, $second)->id;
+    $question = answeredQuestion($second->id, $userId, 'Kolik dlužím Horákovi?');
+    $turnId = finishedConversationTurn($second->id, $userId, null, $question);
+    answeredReply($this->company->id, $userId, 'Novák zaplatil fakturu.', $turnId);
+    answeredReply($second->id, $userId, 'Horákovi nedlužíš nic.', $turnId);
+    $this->model->push(ChangeSentences::reply('Novák zaplatil fakturu.'), ChangeSentences::reply('Horákovi nedlužíš nic.'));
+
+    ChangeSentences::prepare($this->company->id, $userId);
+    ChangeSentences::prepare($second->id, $userId);
+
+    [$here, $there] = array_map(ChangeSentences::data(...), ChangeSentences::prompts($this->model));
+    expect($here['changes_total'])->toBe(1)
+        ->and($here)->not->toHaveKey('tradesman_messages')
+        ->and(array_column($there['tradesman_messages'], 'body'))->toBe(['Kolik dlužím Horákovi?']);
+});
+
+it('12 zpráv ve dvou tazích nad překrytým rozsahem: zůstane posledních 10 v pořadí, bez dvojic', function () {
+    $ids = array_map(fn (int $number) => answeredQuestion($this->company->id, $this->userId, "Zpráva {$number}"), range(1, 12));
+    // Druhý tah je kratší než strop: bez odstranění dvojic by v posledních deseti zůstaly dvojice z překryvu.
+    $first = finishedConversationTurn($this->company->id, $this->userId, null, $ids[9]);
+    $second = finishedConversationTurn($this->company->id, $this->userId, $ids[5], $ids[11]);
+    answeredReply($this->company->id, $this->userId, 'První odpověď.', $first);
+    answeredReply($this->company->id, $this->userId, 'Druhá odpověď.', $second);
+    $this->model->push(ChangeSentences::reply('Dvě odpovědi.'));
+
+    ChangeSentences::prepare($this->company->id, $this->userId);
+
+    $data = ChangeSentences::data(ChangeSentences::prompts($this->model)[0]);
+    expect($data['changes_total'])->toBe(2)
+        ->and(array_column($data['tradesman_messages'], 'body'))->toBe(array_map(fn (int $number) => "Zpráva {$number}", range(3, 12)));
+});
+
+/** Zpráva řemeslníka v jeho rozhovoru; vrátí její ID. */
+function answeredQuestion(string $companyId, string $userId, string $text): string
+{
+    $entryId = (string) Str::uuid7();
+    Conversations::append(Actor::tradesman($companyId, $userId), $userId, 'text_user', ['text' => $text], entryId: $entryId);
+
+    return $entryId;
+}
+
+/** Odpověď parťáka v rozhovoru uživatele, kterou napsal tah `$turnId`. */
+function answeredReply(string $companyId, string $userId, string $text, ?string $turnId): void
+{
+    Conversations::append(Actor::assistantFor($companyId, $userId), $userId, 'text_assistant', ['text' => $text], turnId: $turnId);
+}
+
+/** Skončený tah rozhovoru nad vstupy po `$afterId` až po `$lastId` (na subjektu smí běžet jen jeden); vrátí jeho ID. */
+function finishedConversationTurn(string $companyId, string $userId, ?string $afterId, string $lastId): string
+{
+    $journal = app(TurnJournal::class);
+    $turn = $journal->start($companyId, AssistantMode::Tradesman, ConversationTurnSubject::NAME, $userId, $afterId, $lastId, 'test') ?? throw new LogicException('Na subjektu běží jiný tah.');
+    $journal->finish($turn, TurnState::Done);
+
+    return $turn->id;
+}

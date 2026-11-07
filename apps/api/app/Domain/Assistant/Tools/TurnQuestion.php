@@ -7,7 +7,6 @@ use App\Domain\Assistant\AssistantTurn;
 use App\Domain\Assistant\Internal\TurnJournal;
 use App\Domain\Assistant\Subjects\PendingQuestions;
 use App\Domain\Assistant\Subjects\TurnSubjects;
-use App\Domain\Proposals\Actions\RaisedProposal;
 use App\Domain\Proposals\Proposal;
 use App\Domain\Proposals\Proposals;
 use App\Domain\Proposals\Subjects\SubjectRef;
@@ -38,6 +37,7 @@ final readonly class TurnQuestion
         private QuestionContents $contents,
         private TurnJournal $journal,
         private PendingQuestions $pending,
+        private TurnNotice $notice,
     ) {}
 
     /**
@@ -87,8 +87,7 @@ final readonly class TurnQuestion
 
     /**
      * Oznámení k místnosti; `room_id` návrhu vede aplikaci na zprávy. Dokud řemeslník předchozí
-     * nevzal na vědomí, další nevznikne: o místnosti už ví a nový stav na to netřeba. Volání nezakládá
-     * žádnou jinou otázku, takže klíč volání stačí; obnovený tah druhé oznámení nezaloží.
+     * nevzal na vědomí, další nevznikne: o místnosti už ví a nový stav na to netřeba.
      */
     private function noticeCustomerBack(ToolCall $call, ToolRun $run, SubjectRef $subject): ?string
     {
@@ -96,12 +95,8 @@ final readonly class TurnQuestion
             $this->proposals->pendingFor($subject, NoticeType::NAME),
             fn (Proposal $notice) => ($notice->payload['text'] ?? null) === self::CUSTOMER_BACK,
         ));
-        if ($unread !== []) {
-            return null;
-        }
-        $notice = $run->proposal($call, NoticeType::NAME, $subject, ['text' => self::CUSTOMER_BACK]);
 
-        return RaisedProposal::require($this->proposals->raise($run->actor(), $notice), 'Oznámení, že se zákazník znovu ozval,');
+        return $unread !== [] ? null : $this->notice->tell($call, $run, self::CUSTOMER_BACK, 'Zprávu řemeslníkovi o návratu zákazníka', $subject);
     }
 
     /**

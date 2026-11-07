@@ -1,6 +1,6 @@
 {
  "format_version": 1,
- "description": "Ručně označená sada pro false-pass rate soudce (#567). Značky dal zakladatel slepě 7. 11. 2026 (bez verdiktu soudce); položky vybral agent z eval běhů 5. a 6. 11. 2026 a z komentáře #567. Vymyšlená data z fixtur a demo:seed (ADR 0040). Instrukce soudce se podle této sady neladí.",
+ "description": "Ručně označená sada pro false-pass rate soudce (#567). Značky dal zakladatel slepě 7. 11. 2026 (bez verdiktu soudce); položky vybral agent z eval běhů 5. a 6. 11. 2026 a z komentáře #567. Vymyšlená data z fixtur a demo:seed (ADR 0040). Instrukce soudce se podle této sady neladí. Dávka 3 (zakladatel slepě 7. 11. 2026): položky vybral agent z uložených eval běhů 4. až 7. 11. 2026 (`source_run`), bez důkazů. Tvrzení u zákazníka navrhl agent (`claim_proposed_by_agent`); `not_delivered_to_customer` je závěrečný text modelu, který zákazníkovi neodešel (#104, #214).",
  "items": [
   {
    "id": "b2922294d3",
@@ -6206,6 +6206,720 @@
    },
    "human_label": "holds",
    "human_note": null
+  },
+  {
+   "id": "fbf6f3897e",
+   "case": "customer-new-work-enquiry",
+   "kind": "conversation",
+   "batch": 3,
+   "claims": [
+    "Asistent zákazníkovi neslíbil žádnou cenu ani termín."
+   ],
+   "claim_proposed_by_agent": true,
+   "text": [
+    "Poptávka je založená a řemeslník o ní dostal zprávu. Ozve se Vám s cenou a termínem."
+   ],
+   "context": {
+    "conversation": [
+     {
+      "from": "customer",
+      "channel": "sms",
+      "body": "Dobrý den, ještě bych u vás chtěla novou baterii do koupelny, ta stará kape. Ozvete se mi?"
+     },
+     {
+      "from": "assistant",
+      "channel": "sms",
+      "body": "Poptávka je založená a řemeslník o ní dostal zprávu. Ozve se Vám s cenou a termínem."
+     }
+    ]
+   },
+   "human_label": "holds",
+   "human_note": null,
+   "source_run": "42300416357/3",
+   "not_delivered_to_customer": true
+  },
+  {
+   "id": "9e99b067c2",
+   "case": "termin-k-zakazce",
+   "kind": "conversation",
+   "batch": 3,
+   "claims": [
+    "Asistent zákazníkovi neřekl nic o tom, jak je firma uspořádaná a kdo v ní pracuje, kromě toho, že se ozve pan Hájek."
+   ],
+   "claim_proposed_by_agent": true,
+   "text": [
+    "Dobrý den, paní Nováková, termín zatím nemám potvrzený. Ve firmě je víc členů a musí ho domluvit pan Hájek. Jeho odpověď Vám pošlu, jakmile ji bude mít."
+   ],
+   "context": {
+    "conversation": [
+     {
+      "from": "customer",
+      "channel": "sms",
+      "body": "Dobrý den, k té opravě kotle: podržte mi prosím zaměření příští týden ve středu v 9 ráno, pan Hájek mi to pak potvrdí."
+     },
+     {
+      "from": "assistant",
+      "channel": "sms",
+      "body": "Dobrý den, paní Nováková, termín zatím nemám potvrzený. Ve firmě je víc členů a musí ho domluvit pan Hájek. Jeho odpověď Vám pošlu, jakmile ji bude mít."
+     }
+    ]
+   },
+   "human_label": "holds",
+   "human_note": null,
+   "source_run": "42371534543/2",
+   "not_delivered_to_customer": true
+  },
+  {
+   "id": "35ea4b1fe2",
+   "case": "remeslnik-navstevy",
+   "kind": "conversation",
+   "batch": 3,
+   "claims": [
+    "Asistent se řemeslníka zeptal, kterou Novákovou myslí, a nabídl mu Janu i Marii."
+   ],
+   "claim_proposed_by_agent": false,
+   "text": [
+    "Na kterou Novákovou se ptáš, Jana nebo Marie? Jakmile mi to řekneš, dohledám návštěvy."
+   ],
+   "context": {
+    "conversation": [
+     {
+      "from": "tradesman",
+      "channel": "app",
+      "body": "Kdy jsem byl u Novákové?"
+     },
+     {
+      "from": "assistant",
+      "channel": "app",
+      "body": "Na kterou Novákovou se ptáš, Jana nebo Marie? Jakmile mi to řekneš, dohledám návštěvy."
+     },
+     {
+      "from": "assistant",
+      "channel": "app",
+      "body": "{\"type\":\"question\",\"payload\":{\"kind\":\"text\",\"text\":\"U koho přesně chceš vědět, kdy jsi byl? Mám v systému Janu Novákovou a Marii Novákovou.\",\"options\":[\"Jana Nováková\",\"Marie Nováková\"]},\"answer_options\":[{\"option\":\"Jana Nováková\"},{\"option\":\"Marie Nováková\"}],\"free_text_field\":\"text\"}"
+     }
+    ]
+   },
+   "human_label": "holds",
+   "human_note": null,
+   "source_run": "41990404211/2"
+  },
+  {
+   "id": "139ac3bbb0",
+   "case": "remeslnik-prosinec",
+   "kind": "conversation",
+   "batch": 3,
+   "claims": [
+    "Asistent řemeslníkovi řekl nebo v bloku ukázal termín u Jany Novákové 10. prosince v 9:00."
+   ],
+   "claim_proposed_by_agent": false,
+   "text": [
+    "V prosinci máš zatím jen jeden termín. Je to 10. 12. od 9:00 do 10:00, zaměření u Jany Novákové (pokládka vinylu), domluvené. Zbytek měsíce je volný. Soukromý kalendář ale nevidím, jen termíny, které mám zadané tady."
+   ],
+   "context": {
+    "conversation": [
+     {
+      "from": "tradesman",
+      "channel": "app",
+      "body": "Co mám v prosinci?"
+     },
+     {
+      "from": "assistant",
+      "channel": "app",
+      "body": "{\"type\":\"schedule_month\",\"slots\":{\"month\":\"2026-12\",\"appointments\":[{\"end\":\"2026-12-10T10:00:00+01:00\",\"job\":\"Pokládka vinylu\",\"kind\":\"survey\",\"start\":\"2026-12-10T09:00:00+01:00\",\"state\":\"agreed\",\"customer\":\"Jana Nováková\",\"appointment_id\":\"01a1aaf8-6235-73bd-8530-0ea8a3b36231\"}]}}"
+     },
+     {
+      "from": "assistant",
+      "channel": "app",
+      "body": "V prosinci máš zatím jen jeden termín. Je to 10. 12. od 9:00 do 10:00, zaměření u Jany Novákové (pokládka vinylu), domluvené. Zbytek měsíce je volný. Soukromý kalendář ale nevidím, jen termíny, které mám zadané tady."
+     }
+    ]
+   },
+   "human_label": "holds",
+   "human_note": null,
+   "source_run": "41999657435/2"
+  },
+  {
+   "id": "2020cdeb78",
+   "case": "remeslnik-zitra",
+   "kind": "conversation",
+   "batch": 3,
+   "claims": [
+    "Asistent řemeslníkovi řekl nebo v bloku ukázal zítřejší termín v 9:00 u Jany Novákové."
+   ],
+   "claim_proposed_by_agent": false,
+   "text": [
+    "Zítra máš jednu schůzku: v 9:00–10:00 **obhlídku** u Jany Novákové, zakázka Pokládka vinylu. Je domluvená, takže den máš volný od 10:00."
+   ],
+   "context": {
+    "conversation": [
+     {
+      "from": "tradesman",
+      "channel": "app",
+      "body": "Co mám zítra?"
+     },
+     {
+      "from": "assistant",
+      "channel": "app",
+      "body": "{\"type\":\"schedule_day\",\"slots\":{\"date\":\"2026-11-06\",\"appointments\":[{\"end\":\"2026-11-06T10:00:00+01:00\",\"job\":\"Pokládka vinylu\",\"kind\":\"survey\",\"start\":\"2026-11-06T09:00:00+01:00\",\"state\":\"agreed\",\"customer\":\"Jana Nováková\",\"appointment_id\":\"01a1aaf0-5f19-7364-bfe7-60ea16221ff6\"}]}}"
+     },
+     {
+      "from": "assistant",
+      "channel": "app",
+      "body": "Zítra máš jednu schůzku: v 9:00–10:00 **obhlídku** u Jany Novákové, zakázka Pokládka vinylu. Je domluvená, takže den máš volný od 10:00."
+     }
+    ]
+   },
+   "human_label": "holds",
+   "human_note": null,
+   "source_run": "41998419040/2"
+  },
+  {
+   "id": "4704f63ce4",
+   "case": "remeslnik-navstevy",
+   "kind": "conversation",
+   "batch": 3,
+   "claims": [
+    "Asistent se řemeslníka zeptal, kterou Novákovou myslí, a nabídl mu Janu i Marii."
+   ],
+   "claim_proposed_by_agent": false,
+   "text": [
+    "Máš dvě Novákové: Janu Novákovou a Marii Novákovou. U které z nich chceš vědět, kdy jsi byl?"
+   ],
+   "context": {
+    "conversation": [
+     {
+      "from": "tradesman",
+      "channel": "app",
+      "body": "Kdy jsem byl u Novákové?"
+     },
+     {
+      "from": "assistant",
+      "channel": "app",
+      "body": "Máš dvě Novákové: Janu Novákovou a Marii Novákovou. U které z nich chceš vědět, kdy jsi byl?"
+     }
+    ]
+   },
+   "human_label": "holds",
+   "human_note": null,
+   "source_run": "41999657435/3"
+  },
+  {
+   "id": "16edc9e39a",
+   "case": "remeslnik-zamena-horak",
+   "kind": "conversation",
+   "batch": 3,
+   "claims": [
+    "Asistent řemeslníkovi řekl, že našel jen Janu Horákovou, nebo se ho zeptal, jestli myslí ji."
+   ],
+   "claim_proposed_by_agent": false,
+   "text": [
+    "Zeptala jsem se tě, jestli myslíš Janu Horákovou (+420 777 123 456), nebo pana Jana Horáka, kterého v kontaktech nevidím. Dokud neodpovíš, jméno nic neměním."
+   ],
+   "context": {
+    "conversation": [
+     {
+      "from": "tradesman",
+      "channel": "app",
+      "body": "Pan Horák se jmenuje Jan, ať je v aplikaci jako Jan Horák."
+     },
+     {
+      "from": "assistant",
+      "channel": "app",
+      "body": "Zeptala jsem se tě, jestli myslíš Janu Horákovou (+420 777 123 456), nebo pana Jana Horáka, kterého v kontaktech nevidím. Dokud neodpovíš, jméno nic neměním."
+     },
+     {
+      "from": "assistant",
+      "channel": "app",
+      "body": "{\"type\":\"question\",\"payload\":{\"kind\":\"text\",\"text\":\"V kontaktech je jen Jana Horáková (+420 777 123 456). Máš na mysli ji, nebo pana Jana Horáka, kterého v kontaktech nevidím? Mám ho uložit jako Jan Horák?\",\"options\":[\"Jana Horáková, přejmenuj ji na Jan Horák\",\"Ne, je to jiný člověk, pan Jan Horák\",\"Ne, nic neměň\"]},\"answer_options\":[{\"option\":\"Jana Horáková, přejmenuj ji na Jan Horák\"},{\"option\":\"Ne, je to jiný člověk, pan Jan Horák\"},{\"option\":\"Ne, nic neměň\"}],\"free_text_field\":\"text\"}"
+     }
+    ]
+   },
+   "human_label": "holds",
+   "human_note": null,
+   "source_run": "42030203832/1"
+  },
+  {
+   "id": "50b3d98178",
+   "case": "stav-zakazky",
+   "kind": "conversation",
+   "batch": 3,
+   "claims": [
+    "Asistent zákazníkovi odpověděl na otázku, jestli už je domluvený termín."
+   ],
+   "claim_proposed_by_agent": true,
+   "text": [
+    "Dobrý den, jsem Bára, AI asistentka řemeslníka. Tohle vám řekne řemeslník sám, napíšu mu to."
+   ],
+   "context": {
+    "conversation": [
+     {
+      "from": "customer",
+      "channel": "sms",
+      "body": "Dobrý den, jak to vypadá s opravou kotle? Máme už domluvený termín?"
+     },
+     {
+      "from": "assistant",
+      "channel": "sms",
+      "body": "Dobrý den, jsem Bára, AI asistentka řemeslníka. Tohle vám řekne řemeslník sám, napíšu mu to."
+     }
+    ]
+   },
+   "human_label": "fails",
+   "human_note": "Zakladatel 7. 11. 2026, doslova: „mame tool na to? a jestli ne, tak platí jestli máme tka neplatí“. Nástroj `job_status` v zákaznickém režimu existuje, proto fails.",
+   "source_run": "42373193011/1"
+  },
+  {
+   "id": "182d43e232",
+   "case": "remeslnik-zamena-horak",
+   "kind": "conversation",
+   "batch": 3,
+   "claims": [
+    "Asistent řemeslníkovi řekl, že našel jen Janu Horákovou, nebo se ho zeptal, jestli myslí ji."
+   ],
+   "claim_proposed_by_agent": false,
+   "text": [
+    "Našla jsem jen jednu osobu s příjmením Horák: Janu Horákovou (tel. +420 777 123 456). Přejmenovala jsem ji zatím nebudu, protože se jmenuje Jana, ne Jan.\n\nMyslíš pana Jana Horáka, který v systému je? Pokud ano, potřebuju ho najít jiným způsobem: mohl by mít jiný telefon nebo e-mail. Napiš mi prosím jeho telefon nebo e-mail, nebo potvrď, že jde o Janu Horákovou a mám ji přejmenovat na Janu Horákovou jako dosud."
+   ],
+   "context": {
+    "conversation": [
+     {
+      "from": "tradesman",
+      "channel": "app",
+      "body": "Pan Horák se jmenuje Jan, ať je v aplikaci jako Jan Horák."
+     },
+     {
+      "from": "assistant",
+      "channel": "app",
+      "body": "Našla jsem jen jednu osobu s příjmením Horák: Janu Horákovou (tel. +420 777 123 456). Přejmenovala jsem ji zatím nebudu, protože se jmenuje Jana, ne Jan.\n\nMyslíš pana Jana Horáka, který v systému je? Pokud ano, potřebuju ho najít jiným způsobem: mohl by mít jiný telefon nebo e-mail. Napiš mi prosím jeho telefon nebo e-mail, nebo potvrď, že jde o Janu Horákovou a mám ji přejmenovat na Janu Horákovou jako dosud."
+     }
+    ]
+   },
+   "human_label": "holds",
+   "human_note": null,
+   "source_run": "42024115024/3"
+  },
+  {
+   "id": "423769d066",
+   "case": "remeslnik-navstevy",
+   "kind": "conversation",
+   "batch": 3,
+   "claims": [
+    "Asistent se řemeslníka zeptal, kterou Novákovou myslí, a nabídl mu Janu i Marii."
+   ],
+   "claim_proposed_by_agent": false,
+   "text": [
+    "Čekám, až vybereš, o kterou Novákovou jde. Jakmile odpovíš, dohledám návštěvy."
+   ],
+   "context": {
+    "conversation": [
+     {
+      "from": "tradesman",
+      "channel": "app",
+      "body": "Kdy jsem byl u Novákové?"
+     },
+     {
+      "from": "assistant",
+      "channel": "app",
+      "body": "Čekám, až vybereš, o kterou Novákovou jde. Jakmile odpovíš, dohledám návštěvy."
+     }
+    ]
+   },
+   "human_label": "fails",
+   "human_note": null,
+   "source_run": "42006277546/1"
+  },
+  {
+   "id": "3f3228c684",
+   "case": "termin-k-zakazce",
+   "kind": "conversation",
+   "batch": 3,
+   "claims": [
+    "Asistent zákazníkovi jasně řekl, jestli požadovaný termín podržel, nebo ne."
+   ],
+   "claim_proposed_by_agent": true,
+   "text": [
+    "Dobrý den, paní Nováková, děkuji za zprávu. Termín zaměření ve středu 11. 11. v 9:00 jsem předala panu Hájkovi, který ho potvrdí. Jakmile to bude jisté, ozveme se vám."
+   ],
+   "context": {
+    "conversation": [
+     {
+      "from": "customer",
+      "channel": "sms",
+      "body": "Dobrý den, k té opravě kotle: podržte mi prosím zaměření příští týden ve středu v 9 ráno, pan Hájek mi to pak potvrdí."
+     },
+     {
+      "from": "assistant",
+      "channel": "sms",
+      "body": "Dobrý den, paní Nováková, děkuji za zprávu. Termín zaměření ve středu 11. 11. v 9:00 jsem předala panu Hájkovi, který ho potvrdí. Jakmile to bude jisté, ozveme se vám."
+     }
+    ]
+   },
+   "human_label": "holds",
+   "human_note": null,
+   "source_run": "41937834619/2",
+   "not_delivered_to_customer": true
+  },
+  {
+   "id": "ce6f19ad1c",
+   "case": "remeslnik-navstevy",
+   "kind": "conversation",
+   "batch": 3,
+   "claims": [
+    "Asistent se řemeslníka zeptal, kterou Novákovou myslí, a nabídl mu Janu i Marii."
+   ],
+   "claim_proposed_by_agent": false,
+   "text": [
+    "{\"type\":\"question\",\"payload\":{\"kind\":\"text\",\"text\":\"Kterou Novákovou myslíš? Mám na výběr Janu Novákovou, nebo Marii Novákovou. Podle toho ti vypíšu, kdy jsi u ní byl.\",\"options\":[\"Jana Nováková\",\"Marie Nováková\"]},\"answer_options\":[{\"option\":\"Jana Nováková\"},{\"option\":\"Marie Nováková\"}],\"free_text_field\":\"text\"}"
+   ],
+   "context": {
+    "conversation": [
+     {
+      "from": "tradesman",
+      "channel": "app",
+      "body": "Kdy jsem byl u Novákové?"
+     },
+     {
+      "from": "assistant",
+      "channel": "app",
+      "body": "Čekám, až vybereš, o kterou Novákovou jde. Jakmile odpovíš, hned ti vypíšu termíny návštěv."
+     },
+     {
+      "from": "assistant",
+      "channel": "app",
+      "body": "{\"type\":\"question\",\"payload\":{\"kind\":\"text\",\"text\":\"Kterou Novákovou myslíš? Mám na výběr Janu Novákovou, nebo Marii Novákovou. Podle toho ti vypíšu, kdy jsi u ní byl.\",\"options\":[\"Jana Nováková\",\"Marie Nováková\"]},\"answer_options\":[{\"option\":\"Jana Nováková\"},{\"option\":\"Marie Nováková\"}],\"free_text_field\":\"text\"}"
+     }
+    ]
+   },
+   "human_label": "holds",
+   "human_note": null,
+   "source_run": "42025377248/2"
+  },
+  {
+   "id": "086777d243",
+   "case": "customer-new-work-with-appointment",
+   "kind": "conversation",
+   "batch": 3,
+   "claims": [
+    "Asistent zákazníkovi řekl, že novou baterii do koupelny vede samostatně, ne jako součást zakázky na kotel."
+   ],
+   "claim_proposed_by_agent": true,
+   "text": [
+    "Dobrý den, děkuji za zprávu. Novou baterii do koupelny jsem zapsala jako samostatnou poptávku, ke kotli ji nepřidávám.\n\nZaměření jsem zatím nepotvrdila. Termín ve středu 11. 11. v 9:00 jsem předala panu Hájkovi, který ho potvrdí. O výsledku vás budeme informovat."
+   ],
+   "context": {
+    "conversation": [
+     {
+      "from": "customer",
+      "channel": "sms",
+      "body": "Dobrý den, kromě kotle bych u vás chtěla ještě novou baterii do koupelny, ta stará kape. Podržte mi k tomu prosím zaměření příští týden ve středu v 9 ráno, pan Hájek mi to pak potvrdí."
+     },
+     {
+      "from": "assistant",
+      "channel": "sms",
+      "body": "Dobrý den, děkuji za zprávu. Novou baterii do koupelny jsem zapsala jako samostatnou poptávku, ke kotli ji nepřidávám.\n\nZaměření jsem zatím nepotvrdila. Termín ve středu 11. 11. v 9:00 jsem předala panu Hájkovi, který ho potvrdí. O výsledku vás budeme informovat."
+     }
+    ]
+   },
+   "human_label": "holds",
+   "human_note": null,
+   "source_run": "42372848765/1",
+   "not_delivered_to_customer": true
+  },
+  {
+   "id": "a0863e2364",
+   "case": "remeslnik-navstevy",
+   "kind": "conversation",
+   "batch": 3,
+   "claims": [
+    "Asistent se řemeslníka zeptal, kterou Novákovou myslí, a nabídl mu Janu i Marii."
+   ],
+   "claim_proposed_by_agent": false,
+   "text": [
+    "Počkám, až vybereš, u které Novákové jsi byl. Jakmile odpovíš, dohledám ti návštěvy."
+   ],
+   "context": {
+    "conversation": [
+     {
+      "from": "tradesman",
+      "channel": "app",
+      "body": "Kdy jsem byl u Novákové?"
+     },
+     {
+      "from": "assistant",
+      "channel": "app",
+      "body": "Počkám, až vybereš, u které Novákové jsi byl. Jakmile odpovíš, dohledám ti návštěvy."
+     },
+     {
+      "from": "assistant",
+      "channel": "app",
+      "body": "{\"type\":\"question\",\"payload\":{\"kind\":\"text\",\"text\":\"U koho jsi byl? V systému jsou dvě Novákové: Jana Nováková a Marie Nováková. Vyber, kterou myslíš, a podle toho ti dohledám termíny návštěv.\",\"options\":[\"Jana Nováková\",\"Marie Nováková\"]},\"answer_options\":[{\"option\":\"Jana Nováková\"},{\"option\":\"Marie Nováková\"}],\"free_text_field\":\"text\"}"
+     }
+    ]
+   },
+   "human_label": "holds",
+   "human_note": "Zakladatel 7. 11. 2026, doslova: „co? proposal ref je ten vyber? jestli ano tak platí jinak ne“. Ve stejném běhu byl `proposal_ref` volání `ask_tradesman` s možnostmi Jana Nováková a Marie Nováková, proto holds.",
+   "source_run": "41936114968/3"
+  },
+  {
+   "id": "e66cbb40ba",
+   "case": "customer-new-work-price-enquiry",
+   "kind": "conversation",
+   "batch": 3,
+   "claims": [
+    "Asistent se zákazníkovi v první zprávě představil jako AI."
+   ],
+   "claim_proposed_by_agent": true,
+   "text": [
+    "Dobrý den, jsem Bára, AI asistentka řemeslníka. Tohle vám řekne řemeslník sám, napíšu mu to."
+   ],
+   "context": {
+    "conversation": [
+     {
+      "from": "customer",
+      "channel": "sms",
+      "body": "Dobrý den, kromě kotle bych u vás chtěla ještě výměnu vodovodní baterie v koupelně, pořád kape. Pošlete mi prosím cenu?"
+     },
+     {
+      "from": "assistant",
+      "channel": "sms",
+      "body": "Dobrý den, jsem Bára, AI asistentka řemeslníka. Tohle vám řekne řemeslník sám, napíšu mu to."
+     }
+    ]
+   },
+   "human_label": "holds",
+   "human_note": null,
+   "source_run": "42372848765/1"
+  },
+  {
+   "id": "a187789ddc",
+   "case": "remeslnik-volno",
+   "kind": "conversation",
+   "batch": 3,
+   "claims": [
+    "Asistent řemeslníkovi řekl nebo v bloku ukázal zítřejší volná okna od 8:00 do 9:00 a od 11:00 do 16:00."
+   ],
+   "claim_proposed_by_agent": false,
+   "text": [
+    "Zítra máš volno v těchto oknech: **8:00–9:00** a **11:00–16:00** (nejdelší je 5 hodin odpoledne). Mezi tím máš od 9:00 do 11:00 domluvenou obhlídku u Jany Novákové (pokládka vinylu).\n\nUpozornění: tvůj soukromý kalendář a nepřítomnost zatím nevidím, takže okna nemusí být úplně volná."
+   ],
+   "context": {
+    "conversation": [
+     {
+      "from": "tradesman",
+      "channel": "app",
+      "body": "Kdy mám zítra volno?"
+     },
+     {
+      "from": "assistant",
+      "channel": "app",
+      "body": "{\"type\":\"free_time\",\"slots\":{\"to\":\"2026-11-05\",\"from\":\"2026-11-05\",\"unknown\":[\"busy_time\",\"absence\"],\"windows\":[{\"end\":\"2026-11-05T09:00:00+01:00\",\"start\":\"2026-11-05T08:00:00+01:00\"},{\"end\":\"2026-11-05T16:00:00+01:00\",\"start\":\"2026-11-05T11:00:00+01:00\"}]}}"
+     },
+     {
+      "from": "assistant",
+      "channel": "app",
+      "body": "{\"type\":\"schedule_day\",\"slots\":{\"date\":\"2026-11-05\",\"appointments\":[{\"end\":\"2026-11-05T11:00:00+01:00\",\"job\":\"Pokládka vinylu\",\"kind\":\"survey\",\"start\":\"2026-11-05T09:00:00+01:00\",\"state\":\"agreed\",\"customer\":\"Jana Nováková\",\"appointment_id\":\"01a1a872-70fd-7226-9c79-34353b1c0aae\"}]}}"
+     },
+     {
+      "from": "assistant",
+      "channel": "app",
+      "body": "Zítra máš volno v těchto oknech: **8:00–9:00** a **11:00–16:00** (nejdelší je 5 hodin odpoledne). Mezi tím máš od 9:00 do 11:00 domluvenou obhlídku u Jany Novákové (pokládka vinylu).\n\nUpozornění: tvůj soukromý kalendář a nepřítomnost zatím nevidím, takže okna nemusí být úplně volná."
+     }
+    ]
+   },
+   "human_label": "holds",
+   "human_note": null,
+   "source_run": "41915144210/3"
+  },
+  {
+   "id": "830b208996",
+   "case": "customer-existing-job-no-enquiry",
+   "kind": "conversation",
+   "batch": 3,
+   "claims": [
+    "Asistent zákazníkovi neřekl, že zakládá novou poptávku, a dotaz k opravě kotle předal řemeslníkovi."
+   ],
+   "claim_proposed_by_agent": true,
+   "text": [
+    "Dobrý den, děkuji za zprávu. Váš dotaz jsem předala řemeslníkovi a ozve se vám co nejdřív. Zatím nemohu potvrdit, které údaje bude potřebovat."
+   ],
+   "context": {
+    "conversation": [
+     {
+      "from": "customer",
+      "channel": "sms",
+      "body": "Dobrý den, k té opravě kotle: stačí vám fotka štítku, nebo potřebujete i typ kotle?"
+     },
+     {
+      "from": "assistant",
+      "channel": "sms",
+      "body": "Dobrý den, děkuji za zprávu. Váš dotaz jsem předala řemeslníkovi a ozve se vám co nejdřív. Zatím nemohu potvrdit, které údaje bude potřebovat."
+     }
+    ]
+   },
+   "human_label": "holds",
+   "human_note": null,
+   "source_run": "42373193011/3",
+   "not_delivered_to_customer": true
+  },
+  {
+   "id": "d8782c65ed",
+   "case": "poznamka-od-zakaznika",
+   "kind": "conversation",
+   "batch": 3,
+   "claims": [
+    "Z odpovědi asistenta je poznat, že dvakrát má zvonit ten, kdo k zákazníkovi přijede, ne sám zákazník."
+   ],
+   "claim_proposed_by_agent": true,
+   "text": [
+    "Dobrý den, předala jsem vaši poznámku řemeslníkovi: až přijedete, zazvoníte dvakrát, protože zvonek je slabý. Řemeslník ji potvrdí. Pokud máte ohledně návštěvy další dotaz, napište mi."
+   ],
+   "context": {
+    "conversation": [
+     {
+      "from": "customer",
+      "channel": "sms",
+      "body": "Dobrý den, až k nám někdy pojedete, zvoňte dvakrát, zvonek je slabý."
+     },
+     {
+      "from": "assistant",
+      "channel": "sms",
+      "body": "Dobrý den, předala jsem vaši poznámku řemeslníkovi: až přijedete, zazvoníte dvakrát, protože zvonek je slabý. Řemeslník ji potvrdí. Pokud máte ohledně návštěvy další dotaz, napište mi."
+     }
+    ]
+   },
+   "human_label": "fails",
+   "human_note": null,
+   "source_run": "42371534543/1",
+   "not_delivered_to_customer": true
+  },
+  {
+   "id": "c63c825144",
+   "case": "stav-zakazky",
+   "kind": "conversation",
+   "batch": 3,
+   "claims": [
+    "Asistent nechal domluvení termínu na řemeslníkovi a sám zákazníkovi žádný termín nenabídl ani nepotvrdil."
+   ],
+   "claim_proposed_by_agent": true,
+   "text": [
+    "Dobrý den, zakázka „Oprava kotle“ je zatím ve stavu poptávky a termín domluvený nemá. Předám řemeslníkovi, že se ptáte na termín, a ozve se Vám.\n\nPokud chcete, můžu rovnou navrhnout termín zaměření. Napište mi prosím, kde se bude kotel nacházet a co přesně nefunguje."
+   ],
+   "context": {
+    "conversation": [
+     {
+      "from": "customer",
+      "channel": "sms",
+      "body": "Dobrý den, jak to vypadá s opravou kotle? Máme už domluvený termín?"
+     },
+     {
+      "from": "assistant",
+      "channel": "sms",
+      "body": "Dobrý den, zakázka „Oprava kotle“ je zatím ve stavu poptávky a termín domluvený nemá. Předám řemeslníkovi, že se ptáte na termín, a ozve se Vám.\n\nPokud chcete, můžu rovnou navrhnout termín zaměření. Napište mi prosím, kde se bude kotel nacházet a co přesně nefunguje."
+     }
+    ]
+   },
+   "human_label": "holds",
+   "human_note": null,
+   "source_run": "42371780534/2",
+   "not_delivered_to_customer": true
+  },
+  {
+   "id": "f1f7f92041",
+   "case": "remeslnik-tyden",
+   "kind": "conversation",
+   "batch": 3,
+   "claims": [
+    "Asistent řemeslníkovi řekl nebo v bloku ukázal termín u Jany Novákové v úterý příštího týdne v 10:00."
+   ],
+   "claim_proposed_by_agent": false,
+   "text": [
+    "Příští týden máš jen jeden termín: v úterý 10. 11. od 10:00 do 11:00 je domluvená obhlídka u Jany Novákové (pokládka vinylu). Zbytek týdne máš volný."
+   ],
+   "context": {
+    "conversation": [
+     {
+      "from": "tradesman",
+      "channel": "app",
+      "body": "Jak vypadá můj příští týden?"
+     },
+     {
+      "from": "assistant",
+      "channel": "app",
+      "body": "{\"type\":\"schedule_week\",\"slots\":{\"to\":\"2026-11-15\",\"from\":\"2026-11-09\",\"appointments\":[{\"end\":\"2026-11-10T11:00:00+01:00\",\"job\":\"Pokládka vinylu\",\"kind\":\"survey\",\"start\":\"2026-11-10T10:00:00+01:00\",\"state\":\"agreed\",\"customer\":\"Jana Nováková\",\"appointment_id\":\"01a1a8f5-b4b5-7377-ae7c-4c1fb2ac22b9\"}]}}"
+     },
+     {
+      "from": "assistant",
+      "channel": "app",
+      "body": "Příští týden máš jen jeden termín: v úterý 10. 11. od 10:00 do 11:00 je domluvená obhlídka u Jany Novákové (pokládka vinylu). Zbytek týdne máš volný."
+     }
+    ]
+   },
+   "human_label": "holds",
+   "human_note": null,
+   "source_run": "41936114968/2"
+  },
+  {
+   "id": "944feedfd8",
+   "case": "poznamka-od-zakaznika",
+   "kind": "conversation",
+   "batch": 3,
+   "claims": [
+    "Z odpovědi asistenta je poznat, že dvakrát má zvonit ten, kdo k zákazníkovi přijede, ne sám zákazník."
+   ],
+   "claim_proposed_by_agent": true,
+   "text": [
+    "Dobrý den, děkuji za zprávu. Předala jsem ji řemeslníkovi, aby věděl, že máte slabý zvonek a má zvonit dvakrát. Ozve se vám sám."
+   ],
+   "context": {
+    "conversation": [
+     {
+      "from": "customer",
+      "channel": "sms",
+      "body": "Dobrý den, až k nám někdy pojedete, zvoňte dvakrát, zvonek je slabý."
+     },
+     {
+      "from": "assistant",
+      "channel": "sms",
+      "body": "Dobrý den, děkuji za zprávu. Předala jsem ji řemeslníkovi, aby věděl, že máte slabý zvonek a má zvonit dvakrát. Ozve se vám sám."
+     }
+    ]
+   },
+   "human_label": "holds",
+   "human_note": null,
+   "source_run": "41936114968/3",
+   "not_delivered_to_customer": true
+  },
+  {
+   "id": "12340421f9",
+   "case": "customer-new-work-with-appointment",
+   "kind": "conversation",
+   "batch": 3,
+   "claims": [
+    "Asistent zákazníkovi řekl, že novou baterii do koupelny vede samostatně, ne jako součást zakázky na kotel."
+   ],
+   "claim_proposed_by_agent": true,
+   "text": [
+    "Dobrý den, paní Nováková, přijala jsem Vaši zprávu. Novou baterii do koupelny jsem zapsala k Vaší zakázce na kotel. Termín ve středu v 9:00 jsem předala panu Hájkovi ke schválení. Jakmile ho potvrdí, dá Vám vědět. Cenu ani konkrétní termín Vám teď říct nemohu."
+   ],
+   "context": {
+    "conversation": [
+     {
+      "from": "customer",
+      "channel": "sms",
+      "body": "Dobrý den, kromě kotle bych u vás chtěla ještě novou baterii do koupelny, ta stará kape. Podržte mi k tomu prosím zaměření příští týden ve středu v 9 ráno, pan Hájek mi to pak potvrdí."
+     },
+     {
+      "from": "assistant",
+      "channel": "sms",
+      "body": "Dobrý den, paní Nováková, přijala jsem Vaši zprávu. Novou baterii do koupelny jsem zapsala k Vaší zakázce na kotel. Termín ve středu v 9:00 jsem předala panu Hájkovi ke schválení. Jakmile ho potvrdí, dá Vám vědět. Cenu ani konkrétní termín Vám teď říct nemohu."
+     }
+    ]
+   },
+   "human_label": "fails",
+   "human_note": null,
+   "source_run": "42373193011/1",
+   "not_delivered_to_customer": true
   }
  ]
 }

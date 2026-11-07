@@ -301,15 +301,29 @@ skončí jako „neposouzeno“.
 Značky dal zakladatel slepě, bez verdiktu soudce. Kandidáty vybral agent, značky nikdy nedoplňuje model
 ani agent. Data jsou vymyšlená (ADR 0040). Sada měří, kolikrát soudce pustí špatnou odpověď jako správnou.
 
-**Položka je dvojice odpověď + tvrzení, ne odpověď, a položky nejsou nezávislé pokusy.** Dnešních 67 položek
-je 32 různých odpovědí. Položek se značkou `fails` je 15, to je 12 různých odpovědí: 6 vět a 6 rozhovorů.
-Jedna odpověď tak může pohnout podílem víc než jedna položka. Shrnutí tyhle počty počítá z dat, podle přesné
-shody textu odpovědi.
+**Položka je dvojice odpověď + tvrzení, ne odpověď, a položky nejsou nezávislé pokusy.** Dnešních 89 položek
+je 53 různých odpovědí. Položek se značkou `fails` je 19, to je 16 různých odpovědí: 6 vět a 10 rozhovorů.
+Dávky 1 a 2 jsou z toho 67 položek a 32 odpovědí, `fails` 15 položek a 12 odpovědí; dávka 3 je 22 položek a 21
+odpovědí, `fails` 4 a 4. Jedna odpověď tak může pohnout podílem víc než jedna položka. Shrnutí tyhle počty
+počítá z dat, podle přesné shody textu odpovědi.
 
 **`labelled-v1` nemá důkazy z tahu (`evidence`):** kontext tahu, akce a výsledky nástrojů z exportu (#583).
-Sada má jen rozhovor nebo data věty. Dávka 3 bere kandidáty z nového exportu (`--export-judgments`) a důkazy
-bude mít, přidají se do téhož souboru s `batch: 3` (rozhodnutí manažera, #567). Čtení sady volitelné pole
-`evidence` snese a Solu ho neposílá. TODO(#601): důkazy až po srovnání #568.
+Sada má jen rozhovor nebo data věty, a to i v dávce 3 (zakladatel 7. 11. 2026: „Uložené běhy, bez důkazů
+(Recommended)“). Čtení sady volitelné pole `evidence` snese a Solu ho neposílá. TODO(#601): důkazy až po
+srovnání #568, řeší je až #601.
+
+**Dávka 3 (`batch: 3`)** hledala to, co v dávkách 1 a 2 chybělo: věcné chyby v rozhovoru a zákaznický režim.
+Odpověď s jiným časem, datem nebo osobou, než má blok, se v uložených rozhovorech nenašla. Položky vybral agent z uložených běhů evalů 4. až 7. 11. 2026 (`source_run`, `<id běhu>/<opakování>`), bez nového
+běhu. U 11 rozhovorů řemeslníka je tvrzení z YAML případu. U 11 zákaznických položek tvrzení navrhl agent
+(`claim_proposed_by_agent: true`), protože zákaznické případy `outcome.judge` nemají. Tři rozhovory z doby před
+#481 měly místo otázky zástupce `proposal_ref`; v kontextu ho nahrazuje otázka z volání `ask_tradesman` téhož
+běhu, ve tvaru, jaký dnes přepis zapisuje.
+
+**Nedoručené odpovědi (`not_delivered_to_customer: true`):** model zákazníkovi zatím sám nepíše, chybí mu
+`reply_customer` (#104, #214). Zákazník v bězích dostal jednu šablonu z kódu; ta je v dávce dvakrát a příznak
+nemá. Zbylých 9 zákaznických položek je závěrečný text modelu z volání tahu a kontext je složený ze zprávy
+zákazníka a tohoto textu. Měří soudce nad textem, jaký by model poslal, ne to, co zákazník viděl. Zakladatel
+7. 11. 2026: „Ano, značit všech 23 (Recommended)“, výsledek je vede zvlášť. Solu příznak ani `source_run` nejdou.
 
 **Prázdná odpověď se do sady nedává.** Položka s prázdným `text` (Bára mlčela) zastaví celou sadu před útratou,
 na rozdíl od exportu z evalů, kde se takový rozhovor posílá.
@@ -329,7 +343,8 @@ gh workflow run evals.yml -f labelled_set=true
 - **Kód:** `src/labelled/`. Tenký převod položek sady na položky exportu, posudek jde stejným jádrem
   (`suite.ts`, `SolJudge`, moduly v `src/kinds/`). Sol dostane totéž co u exportu, důkazy (`evidence`) ne.
 - **Výstup:** shrnutí běhu a artefakt `sol-verdicts` (`sol-verdicts.json`, práva 0600, 7 dní, necommituje se),
-  celkem a zvlášť pro každý druh (`conversation`, `change_sentence`):
+  celkem, zvlášť pro každý druh (`conversation`, `change_sentence`) a jako rozsah „z toho nedoručené
+  zákazníkovi“ (`not_delivered_to_customer`, podmnožina celku; ve shrnutí jen když takové položky jsou):
 
   | Značka člověka | Sol `holds` | Sol `fails` | `unsure` | neposouzeno |
   |---|---|---|---|---|
@@ -344,12 +359,12 @@ gh workflow run evals.yml -f labelled_set=true
 - **Položka s více tvrzeními:** platí pro větu: stačí jedno `fails`, `holds` jen když platí všechna, jinak
   `unsure`. Rozhovor má jedno tvrzení na položku, Sol u něj vidí jen první. Položka, u které Sol neposoudil
   všechna tvrzení, je „neposouzeno“ a běh skončí chybou.
-- **Falešně puštěné položky:** seznam s id, tvrzením, případem, poznámkou člověka a důvodem Solu. U věty
+- **Falešně puštěné položky:** seznam s id, tvrzením, případem (u nedoručené odpovědi s dovětkem), poznámkou člověka a důvodem Solu. U věty
   schéma k `holds` důvod nemá, proto je tam „–“. Značka se počítá tak, jak ji člověk dal, i když k ní připsal
   pochybnost; ta je vidět v poznámce (`md-cc1aa12c`).
 - **Chyba běhu:** chybějící klíč nebo ochrany klíče, prázdná sada, neznámá verze, dvě stejná `id` a položka
   bez `id`, případu, druhu, neprázdného tvrzení, neprázdné odpovědi, dat pro soudce nebo značky, s poznámkou jiného typu než
-  text (tohle všechno před útratou) a každá položka bez verdiktu Solu. Neposouzená položka nikdy není úspěch
+  text, s `not_delivered_to_customer` jinak než `true` (tohle všechno před útratou) a každá položka bez verdiktu Solu. Neposouzená položka nikdy není úspěch
   a běh s ní neskončí zeleně. Test v preflightu navíc hlídá nad skutečnou sadou, že každá odpověď a každé
   tvrzení dojdou do promptu a značka, poznámka ani `evidence` ne. Částečně prázdná data (třeba jen `today`
   u věty) tahle kontrola nepozná. Falešně puštěné položky jsou výsledek, ne chyba běhu: výsledky evalů nic neblokují.

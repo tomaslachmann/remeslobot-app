@@ -7,8 +7,8 @@ import type { BadgeKindName } from '../../../../status/badge/badgeKinds';
  * text, řádky a součet, které podá obrazovka.
  */
 export type CardContent = {
-  /** Hlavička: ikona, název („Faktura 2026-042“) a odznak stavu („Koncept“). */
-  readonly header?: { readonly icon?: IconName; readonly title: string; readonly badge?: BadgeKindName };
+  /** Hlavička: ikona, název („Faktura 2026-042“), odznak stavu („Koncept“) a název větou pro čtečku, když se napsaný nedá přečíst („26. 10. – 1. 11.“). */
+  readonly header?: { readonly icon?: IconName; readonly title: string; readonly badge?: BadgeKindName; readonly spoken?: string };
   /** Text: nadpis („E-mail pro Svobodu“) a ukázka obsahu. */
   readonly text?: { readonly title?: string; readonly body: string };
   /** Řádky položek pod sebou (řádek seznamu `ListRow`: dlaždice kategorie nebo avatar, dva řádky textu, hodnota vpravo); karta mezi ně dá oddělovače. */

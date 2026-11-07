@@ -1,7 +1,7 @@
 import { DateRow } from '../../../../ui/calendar/dateRow/DateRow';
 import type { BlockModule } from '../../blockModule';
 import { blockTexts } from '../../blockTexts';
-import { calendarDay, clockOf, clockRange, dateOf, rangeTitle, spokenDate, spokenRange, weekdayShort } from '../../calendar/calendarDates';
+import { calendarDay, clockOf, clockRange, dateOf, rangeTitle, spokenDate, spokenDays, spokenRange, weekdayShort } from '../../calendar/calendarDates';
 import { dayTileOf } from '../../calendar/dayTile';
 
 type Window = { readonly start: string; readonly end: string };
@@ -21,8 +21,8 @@ export const freeTimeBlock: BlockModule<'free_time'> = ({ from, to, windows, unk
   const notes = [...(windows.length === 0 ? [blockTexts.noWindows] : []), ...(unknown.length === 0 ? [] : [blockTexts.unknown(unknown)])];
 
   return {
-    header: { icon: 'clock', title: rangeTitle(from, to) },
-    ...(notes.length === 0 ? {} : { text: { body: notes.join(' ') } }),
+    header: { icon: 'clock', title: rangeTitle(from, to), spoken: spokenDays(from, to) },
+    ...(notes.length === 0 ? {} : { text: { body: notes.join('. ') } }),
     ...(windows.length === 0
       ? {}
       : {

@@ -10,11 +10,11 @@ import { calendarDay, clockRange, dateOf, monthShortYear, spokenDate, spokenRang
  */
 const VISITS_LIMIT = 20;
 
-/** Hlavička: zákazník a počet; bez návštěv jen zákazník, to řekne věta pod ním. */
-function titleOf(customer: string, count: number): string {
-  if (count === 0) return customer;
+/** Hlavička: zákazník a počet, čtečce čárkou místo „·“; bez návštěv jen zákazník, to řekne věta pod ním. */
+function headerOf(customer: string, count: number) {
+  const parts = count === 0 ? [customer] : [customer, count >= VISITS_LIMIT ? blockTexts.latestVisits : blockTexts.visits(count)];
 
-  return `${customer} · ${count >= VISITS_LIMIT ? blockTexts.latestVisits : blockTexts.visits(count)}`;
+  return { icon: 'users', title: parts.join(' · '), spoken: parts.join(', ') } as const;
 }
 
 /**
@@ -24,7 +24,7 @@ function titleOf(customer: string, count: number): string {
  * TODO(#602): délka, částka a zaplaceno; avatar zákazníka a „ze šuplíku“ místo ikony v hlavičce.
  */
 export const visitsBlock: BlockModule<'visits'> = ({ customer, customer_short, visits }) => {
-  const header = { icon: 'users', title: titleOf(customerOf({ customer, customer_short }), visits.length) } as const;
+  const header = headerOf(customerOf({ customer, customer_short }), visits.length);
 
   return visits.length === 0
     ? { header, text: { body: blockTexts.noVisits } }

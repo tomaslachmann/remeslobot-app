@@ -7,6 +7,8 @@
 import { weekdaysShort } from '../../../time/weekdays';
 
 const weekdays = ['neděle', 'pondělí', 'úterý', 'středa', 'čtvrtek', 'pátek', 'sobota'] as const;
+/** Dny v druhém pádě, po „od“ a „do“. */
+const weekdaysOf = ['neděle', 'pondělí', 'úterý', 'středy', 'čtvrtka', 'pátku', 'soboty'] as const;
 const monthsOf = ['ledna', 'února', 'března', 'dubna', 'května', 'června', 'července', 'srpna', 'září', 'října', 'listopadu', 'prosince'] as const;
 const months = ['Leden', 'Únor', 'Březen', 'Duben', 'Květen', 'Červen', 'Červenec', 'Srpen', 'Září', 'Říjen', 'Listopad', 'Prosinec'] as const;
 const monthsShort = ['led', 'úno', 'bře', 'dub', 'kvě', 'čer', 'čvc', 'srp', 'zář', 'říj', 'lis', 'pro'] as const;
@@ -33,8 +35,18 @@ export function daysBetween(from: string, to: string): readonly CalendarDay[] {
   return Array.from({ length: Math.max(count, 0) }, (_, index) => calendarDay(new Date(first + index * DAY).toISOString().slice(0, 10)));
 }
 
+const dateIn =
+  (names: readonly string[]) =>
+  ({ weekday, day, month }: CalendarDay) =>
+    `${names[weekday]} ${day}. ${monthsOf[month - 1]}`;
+
 /** Datum slovy pro čtečku („pátek 30. října“). */
-export const spokenDate = ({ weekday, day, month }: CalendarDay) => `${weekdays[weekday]} ${day}. ${monthsOf[month - 1]}`;
+export const spokenDate = dateIn(weekdays);
+
+const spokenDateOf = dateIn(weekdaysOf);
+
+/** Rozsah dnů slovy pro čtečku („od pondělí 26. října do neděle 1. listopadu“). */
+export const spokenDays = (from: string, to: string) => `od ${spokenDateOf(calendarDay(from))} do ${spokenDateOf(calendarDay(to))}`;
 
 /** Nadpis dne („Pátek 30. října“). */
 export const dayTitle = (day: CalendarDay) => capitalized(spokenDate(day));
@@ -83,7 +95,7 @@ export const clockRange = (start: string, end: string) => `${clockOf(start)}–$
 
 /** Rozmezí, jak ho řekne čtečka; přes půlnoc i se dnem konce („od 16:00 do úterý 8:00“). */
 export function spokenRange(start: string, end: string): string {
-  const endDay = dateOf(end) === dateOf(start) ? '' : `${weekdays[calendarDay(dateOf(end)).weekday]} `;
+  const endDay = dateOf(end) === dateOf(start) ? '' : `${weekdaysOf[calendarDay(dateOf(end)).weekday]} `;
 
   return `od ${clockOf(start)} do ${endDay}${clockOf(end)}`;
 }

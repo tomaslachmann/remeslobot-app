@@ -1,7 +1,7 @@
 import { expect, it, vi } from 'vitest';
 import { blockSamples } from '../blocks/stories/blockSamples';
 import type { ConversationDay, ConversationEntry } from '../conversationSource';
-import { heldBlocks, isSpeaking } from './blockReveal';
+import { heldBlocks, isSpeaking, seenLimit } from './blockReveal';
 import { conversationRows } from './conversationRows';
 
 vi.mock('react-native', async () => (await import('../../testSupport/nativeMock')).reactNativeMock);
@@ -107,4 +107,17 @@ it('karta tahu bez věty čeká na konec tahu, rozepsaná věta ji drží i po n
   expect(heldSeqs(noSentence)).toEqual([2]);
   expect(heldSeqs(noSentence, nothingSaid, new Set(['turn-1']))).toEqual([]);
   expect(heldSeqs(writing, nothingSaid, new Set(['turn-1']))).toEqual([2]);
+});
+
+it('karta, která už prošla, se znovu nedrží, i když je věta zase rozepsaná', () => {
+  const rows = conversationRows([page([blockEntry(2, 'turn-1')], { changes: null })], { turnId: 'turn-1', text: 'Zítra', afterSeq: 1, closed: false }, 1);
+
+  expect(heldBlocks(rows, nothingSaid, noneEnded, new Set(['entry-2']))).toEqual([]);
+});
+
+it('hlásit se smí jen to, co je před nejstarší drženou kartou', () => {
+  const rows = conversationRows([page([blockEntry(4, 'turn-1'), blockEntry(6, 'turn-2')], { changes: null })], null, 1);
+
+  expect(seenLimit(heldBlocks(rows, nothingSaid, noneEnded))).toBe(3);
+  expect(seenLimit([])).toBe(Number.POSITIVE_INFINITY);
 });

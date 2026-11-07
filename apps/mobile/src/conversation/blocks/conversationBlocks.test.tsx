@@ -28,6 +28,7 @@ it('týden ukáže dny s termíny jako „Horáková 13:00“, člověka bez kr�
 
   expect(textsOf(week)).toEqual(expect.arrayContaining(['26. 10. – 1. 11.', 'Svoboda 8:00, Horáková 13:00 · návrh', 'Jan Kučera 9:00 · návrh']));
   expect(readableOf(week).map((node) => node.props.accessibilityLabel)).toEqual([
+    'od pondělí 26. října do neděle 1. listopadu',
     'úterý 27. října, Jan Kučera od 9:00 do 10:00, návrh',
     'čtvrtek 29. října, Svoboda od 8:00 do 12:00, Horáková od 13:00 do 14:00, návrh',
     'pátek 30. října, Svoboda od 7:30 do 16:00',
@@ -85,24 +86,28 @@ it('volno ukáže okna po dnech a řekne, co Bára v kalendáři nevidí', async
   const free = await show(blockSamples.freeTime);
 
   expect(textsOf(free)).toEqual(expect.arrayContaining(['Nevím o tvých soukromých věcech a o tom, kdy nejsi v práci, tak si to ještě ověř.', 'PO', '2', '7:00–17:00', '11:00–17:00']));
-  expect(readableOf(free).map((node) => node.props.accessibilityLabel)).toEqual(['pondělí 2. listopadu, od 7:00 do 17:00', 'úterý 3. listopadu, od 11:00 do 17:00']);
+  expect(readableOf(free).map((node) => node.props.accessibilityLabel)).toEqual([
+    'od pondělí 2. listopadu do středy 4. listopadu',
+    'pondělí 2. listopadu, od 7:00 do 17:00',
+    'úterý 3. listopadu, od 11:00 do 17:00',
+  ]);
 });
 
 it('volno řekne jen to, o čem Bára neví; zdroj, který aplikace nezná, obecnou větou bez technického klíče', async () => {
   const body = (unknown: unknown) => show({ type: 'free_time', slots: { from: '2026-11-02', to: '2026-11-08', windows: [], unknown } } as ConversationBlock);
 
-  expect(textsOf(await body(['busy_time']))).toContain('Žádné volné okno Nevím o tvých soukromých věcech, tak si to ještě ověř.');
-  expect(textsOf(await body(['absence']))).toContain('Žádné volné okno Nevím o tom, kdy nejsi v práci, tak si to ještě ověř.');
+  expect(textsOf(await body(['busy_time']))).toContain('Žádné volné okno. Nevím o tvých soukromých věcech, tak si to ještě ověř.');
+  expect(textsOf(await body(['absence']))).toContain('Žádné volné okno. Nevím o tom, kdy nejsi v práci, tak si to ještě ověř.');
   const newer = textsOf(await body(['foo_bar', 'absence'])).join(' ');
   expect(newer).toContain('Nevím o všem, co máš v plánu, tak si to ještě ověř.');
   expect(newer).not.toContain('foo_bar');
 });
 
-it('prázdné volno to řekne větou a bez řádků', async () => {
+it('prázdné volno to řekne větou a bez řádků, čtečka přečte jen rozsah slovy', async () => {
   const empty = await show({ type: 'free_time', slots: { from: '2026-11-02', to: '2026-11-08', windows: [], unknown: [] } });
 
   expect(textsOf(empty)).toEqual(['2. 11. – 8. 11.', 'Žádné volné okno']);
-  expect(readableOf(empty)).toEqual([]);
+  expect(readableOf(empty).map((node) => node.props.accessibilityLabel)).toEqual(['od pondělí 2. listopadu do neděle 8. listopadu']);
 });
 
 it('okno volna přes půlnoc ukáže den konce a čtečka ho řekne celý, v létě i v zimě podle zápisu serveru', async () => {
@@ -113,7 +118,11 @@ it('okno volna přes půlnoc ukáže den konce a čtečka ho řekne celý, v lé
   const free = await show({ type: 'free_time', slots: { from: '2026-06-01', to: '2026-10-25', windows, unknown: [] } });
 
   expect(textsOf(free)).toEqual(expect.arrayContaining(['22:00 – út 6:00', '1:30–4:00']));
-  expect(readableOf(free).map((node) => node.props.accessibilityLabel)).toEqual(['pondělí 1. června, od 22:00 do úterý 6:00', 'neděle 25. října, od 1:30 do 4:00']);
+  expect(readableOf(free).map((node) => node.props.accessibilityLabel)).toEqual([
+    'od pondělí 1. června do neděle 25. října',
+    'pondělí 1. června, od 22:00 do úterý 6:00',
+    'neděle 25. října, od 1:30 do 4:00',
+  ]);
 });
 
 it('návštěvy ukážou zákazníka krátkým jménem s počtem a návštěvy od nejnovější', async () => {
@@ -121,6 +130,7 @@ it('návštěvy ukážou zákazníka krátkým jménem s počtem a návštěvy o
 
   expect(textsOf(visits)).toEqual(expect.arrayContaining(['Malý · 2 návštěvy', 'říj 26', '14', 'Oprava prahu']));
   expect(readableOf(visits).map((node) => node.props.accessibilityLabel)).toEqual([
+    'Malý, 2 návštěvy',
     'středa 14. října, Oprava prahu, práce, od 8:00 do 10:30',
     'úterý 3. června, Pokládka · koupelna, práce, od 8:00 do 16:00',
   ]);
@@ -148,6 +158,6 @@ it('zákazník bez krátkého jména se ukáže celým jménem, bez jména slovy
 it('prázdný den a prázdný týden to řeknou větou', async () => {
   expect(textsOf(await show({ type: 'schedule_day', slots: { date: '2026-10-30', appointments: [] } }))).toEqual(['Pátek 30. října', 'Nic v kalendáři']);
   expect(textsOf(await show({ type: 'schedule_week', slots: { from: '2026-11-02', to: '2026-11-04', appointments: [] } }))).toEqual(
-    expect.arrayContaining(['Tenhle týden nic v kalendáři']),
+    expect.arrayContaining(['Celý týden nic v kalendáři']),
   );
 });

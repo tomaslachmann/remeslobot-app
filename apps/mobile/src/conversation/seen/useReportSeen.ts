@@ -15,10 +15,12 @@ type Row = { readonly seq?: number };
 /**
  * Hlásí Minule (#220): poslední záznam, který byl opravdu vidět na obrazovce, ne otevření
  * aplikace. Kdo aplikaci otevře a hned zavře, nic neviděl a věta o změnách ho příště upozorní
- * znovu. Neúspěch se neopakuje sám, zkusí se při dalším posunu.
+ * znovu. Neúspěch se neopakuje sám, zkusí se při dalším posunu. `limit`: novější záznam se zatím
+ * nesmí nahlásit (za ním je karta, která ještě není vidět).
  */
-export function useReportSeen(seen: (seq: number) => Promise<unknown>) {
+export function useReportSeen(seen: (seq: number) => Promise<unknown>, limit: number = Number.POSITIVE_INFINITY) {
   const report = useRef(seen);
+  const allowed = useRef(limit);
   const timer = useRef<ReturnType<typeof setTimeout> | null>(null);
   const reported = useRef(0);
   const newestVisible = useRef(0);
@@ -33,7 +35,7 @@ export function useReportSeen(seen: (seq: number) => Promise<unknown>) {
 
   const schedule = useCallback(() => {
     cancel();
-    const newest = newestVisible.current;
+    const newest = Math.min(newestVisible.current, allowed.current);
     if (newest <= reported.current) return;
     timer.current = setTimeout(() => {
       report.current(newest).then(
@@ -44,6 +46,12 @@ export function useReportSeen(seen: (seq: number) => Promise<unknown>) {
       );
     }, SEEN_AFTER_MS);
   }, [cancel]);
+
+  // Po uvolnění limitu se seznam sám neozve: věta, která už je na obrazovce, se viditelnosti nezměnila.
+  useEffect(() => {
+    allowed.current = limit;
+    schedule();
+  }, [limit, schedule]);
 
   // Kdo aplikaci opustil, nic dalšího neviděl, ani když na iOS časovač běží v pozadí dál. Po návratu
   // se počítá znovu: seznam se ozve jen při změně řádků, a ty se bez posunu nezmění.

@@ -1,5 +1,5 @@
 import { expect, it } from 'vitest';
-import { calendarDay, clockOf, clockRange, daysBetween, daysOfMonth, dayTitle, mondayIndex, monthShortYear, monthTitle, rangeTitle, spokenDate, spokenRange } from './calendarDates';
+import { calendarDay, clockOf, clockRange, daysBetween, daysOfMonth, dayTitle, mondayIndex, monthShortYear, monthTitle, rangeTitle, spokenDate, spokenDays, spokenRange } from './calendarDates';
 
 it('čas i den čte ze zápisu serveru v pásmu firmy, ne v pásmu telefonu', () => {
   expect(clockOf('2026-11-09T07:05:00+01:00')).toBe('7:05');
@@ -19,6 +19,14 @@ it('přechod na zimní čas: čas se čte ze zápisu firmy, jak ho server poslal
 
 it('rozsah dnů v hlavičce přes konec měsíce', () => {
   expect(rangeTitle('2026-10-26', '2026-11-01')).toBe('26. 10. – 1. 11.');
+});
+
+it('rozsah dnů pro čtečku: po „od“ a „do“ jsou všechny dny v druhém pádě', () => {
+  expect(spokenDays('2026-10-26', '2026-11-01')).toBe('od pondělí 26. října do neděle 1. listopadu');
+  expect(spokenDays('2026-11-03', '2026-11-04')).toBe('od úterý 3. listopadu do středy 4. listopadu');
+  expect(spokenDays('2026-11-05', '2026-11-06')).toBe('od čtvrtka 5. listopadu do pátku 6. listopadu');
+  expect(spokenDays('2026-11-07', '2026-11-08')).toBe('od soboty 7. listopadu do neděle 8. listopadu');
+  expect(spokenRange('2026-11-03T22:00:00+01:00', '2026-11-04T06:00:00+01:00')).toBe('od 22:00 do středy 6:00');
 });
 
 it('datum slovy, nadpis dne, měsíc a krátký měsíc s rokem', () => {

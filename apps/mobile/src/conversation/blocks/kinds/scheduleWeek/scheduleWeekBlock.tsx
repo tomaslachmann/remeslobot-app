@@ -3,7 +3,7 @@ import { WeekGrid } from '../../../../ui/calendar/week/WeekGrid';
 import type { BlockModule } from '../../blockModule';
 import { blockTexts } from '../../blockTexts';
 import { labelledHeadlineOf, spokenHeadlineOf } from '../../calendar/appointmentParts';
-import { dateOf, daysBetween, rangeTitle, spokenDate, weekdayShort } from '../../calendar/calendarDates';
+import { dateOf, daysBetween, rangeTitle, spokenDate, spokenDays, weekdayShort } from '../../calendar/calendarDates';
 import { dayTileOf } from '../../calendar/dayTile';
 import { weekBars } from './weekBars';
 
@@ -32,7 +32,7 @@ export const scheduleWeekBlock: BlockModule<'schedule_week'> = ({ from, to, appo
   const busy = days.filter(({ parts }) => parts.length > 0);
 
   return {
-    header: { icon: 'calendar', title: rangeTitle(from, to) },
+    header: { icon: 'calendar', title: rangeTitle(from, to), spoken: spokenDays(from, to) },
     ...(busy.length === 0 ? { text: { body: blockTexts.emptyWeek } } : {}),
     rows: [
       grid,

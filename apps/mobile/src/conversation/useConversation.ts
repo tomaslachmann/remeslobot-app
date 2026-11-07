@@ -113,9 +113,8 @@ export function useConversation(userId: string, companyId: string) {
     pages: days.data ? pages : null,
     draft: visibleDraft,
     settledSeq: settledSeq ?? 0,
-    /** Tahy, o kterých je jasné, že skončily (ze streamu, nebo z ticha, `useBlockReveal`). */
+    /** Tahy, o kterých stream řekl, že skončily (`done`, `error`); ticho si hlídá `useBlockReveal`. */
     endedTurns,
-    endTurn,
     loading: days.isPending,
     error: sendError ?? (days.error ? failureMessage(days.error) : null),
     clearSendError: useCallback(() => setSendError(null), []),

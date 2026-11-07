@@ -11,7 +11,7 @@ const isNamedSource = (source: string) => Object.hasOwn(unknownSources, source);
 /** Texty bloků kalendáře a návštěv v rozhovoru na jednom místě (návrh 7f). */
 export const blockTexts = {
   emptyDay: 'Nic v kalendáři',
-  emptyWeek: 'Tenhle týden nic v kalendáři',
+  emptyWeek: 'Celý týden nic v kalendáři',
   emptyMonth: 'Celý měsíc nic v kalendáři',
   /** Den měsíce bez termínů pro čtečku: neznámé není volné, proto ne „volno“. */
   emptyMonthDay: 'nic v kalendáři',

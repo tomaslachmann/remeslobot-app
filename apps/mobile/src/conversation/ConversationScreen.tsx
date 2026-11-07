@@ -27,19 +27,19 @@ type Props = { userId: string; companyId: string };
  * TODO(#282): mikrofon. TODO(#171): Šuplík v pilulce.
  */
 export function ConversationScreen({ userId, companyId }: Props) {
-  const { pages, draft, settledSeq, endedTurns, endTurn, loading, error, clearSendError, send, seen, retry, loadOlder } = useConversation(userId, companyId);
+  const { pages, draft, settledSeq, endedTurns, loading, error, clearSendError, send, seen, retry, loadOlder } = useConversation(userId, companyId);
   const { text, onChangeText, submit } = useComposer(send, clearSendError);
   // Funkce v useState se zavolá jen jednou: aura se nepřepočítává při každém písmenu.
   const [now] = useState(() => new Date());
   const startAtNewest = useStartAtNewest<ConversationRow>(noop);
-  const onViewableItemsChanged = useReportSeen(seen);
   // Věty, které už Bára dořekla: po návratu do seznamu se nepřehrávají znovu a koule už mlčí.
   const [said, setSaid] = useState<ReadonlyMap<string, string>>(new Map());
   const onSpoken = useCallback((key: string, spoken: string) => setSaid((current) => new Map(current).set(key, spoken.trim())), []);
   const allRows = useMemo(() => (pages ? conversationRows(pages, draft, settledSeq) : []), [pages, draft, settledSeq]);
-  const rows = useBlockReveal(allRows, said, endedTurns, endTurn);
+  const { rows, seenLimit, unvoicedCard } = useBlockReveal(allRows, said, endedTurns);
+  const onViewableItemsChanged = useReportSeen(seen, seenLimit);
   const speaking = (row: ConversationRow) => isSpeaking(row, said);
-  useSentenceAnnouncement(rows);
+  useSentenceAnnouncement(rows, unvoicedCard);
 
   const previous = pages?.at(-1)?.previous_day;
 

@@ -3,6 +3,9 @@ import { afterEach, beforeEach, expect, it, vi } from 'vitest';
 import { COMPANY, DAY_PATH, entry, open, page, requests, SEEN_PATH, settle, typeAndSend } from '../testSupport/conversationScreen';
 import { resetNativeSystem, setAppState } from '../testSupport/nativeMock';
 import { byLabel, byType, tap, textsOf, unmountAll } from '../testSupport/renderNative';
+import { layOut } from '../testSupport/roomScreen';
+import { blockSamples } from './blocks/stories/blockSamples';
+import type { ConversationEntry } from './conversationSource';
 import { SEEN_AFTER_MS } from './seen/useReportSeen';
 
 vi.mock('react-native', async () => (await import('../testSupport/nativeMock')).reactNativeMock);
@@ -26,6 +29,27 @@ it('ukáže větu o změnách a záznamy dne, záznam bez textu obrazovku neshod
   }));
 
   expect(textsOf(screen)).toEqual(expect.arrayContaining(['Od včera se nic nezměnilo.', 'Co mám dnes?', 'Dnes máš zaměření v 10:00.']));
+});
+
+it('blok kalendáře se ukáže jako karta pod větou Báry, v pořadí ze serveru: zpráva, blok, věta (#531)', async () => {
+  const block = { ...entry(2, 'assistant', null, 'turn-1'), kind: 'block', block: blockSamples.day };
+  const { screen } = await open(() => ({
+    status: 200,
+    body: page([entry(1, 'tradesman', 'Co mám zítra?'), block, entry(3, 'assistant', 'Zítra jsi do dvou u Svobody.', 'turn-1')]),
+  }));
+  const texts = textsOf(screen);
+
+  expect(texts).toEqual(expect.arrayContaining(['Zítra jsi do dvou u Svobody.', 'Pátek 30. října', 'Svoboda', '7:30']));
+  expect(texts.indexOf('Zítra jsi do dvou u Svobody.')).toBeLessThan(texts.indexOf('Pátek 30. října'));
+  await layOut(screen);
+  expect(byLabel(screen, 'od 15:00 do 16:00, Horáková, Podlaha 2026, zaměření, návrh')).toBeDefined();
+});
+
+it('blok druhu, který aplikace nezná, obrazovku neshodí a přeskočí se', async () => {
+  const unknown = { ...entry(2, 'assistant', null, 'turn-1'), kind: 'block', block: { type: 'something_new', slots: {} } } as unknown as ConversationEntry;
+  const { screen } = await open(() => ({ status: 200, body: page([entry(1, 'assistant', 'Haló.'), unknown]) }));
+
+  expect(textsOf(screen)).toContain('Haló.');
 });
 
 it('odeslaná zpráva se ukáže hned a pole se vyprázdní', async () => {

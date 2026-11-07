@@ -186,7 +186,7 @@ it('opakování se stejným klíčem vrátí totéž, klíč jiné zprávy je od
         ->and(Outbound::message($room['company'], $second['id'])->status)->toBe(OutboundStatus::Queued);
 });
 
-it('zpráva jiné místnosti, neexistující zpráva, cizí firma i člen dostanou 404 a nic se nevrátí', function () {
+it('zpráva jiné místnosti, neexistující zpráva, cizí firma dostanou 404 a nic se nevrátí', function () {
     $room = undoRoom($this);
     $mine = undoWritten($this, $room, 'Moje.');
     $elsewhere = Outbound::customer($room['company'], 'sms', '+420777123456');
@@ -198,10 +198,21 @@ it('zpráva jiné místnosti, neexistující zpráva, cizí firma i člen dostan
     undoTap($this, $room, $other)->assertNotFound();
     undoTap($this, $room, (string) Str::uuid7())->assertNotFound();
     undoTap($this, $room, $mine['id'], token: $foreign['token'], companyId: $foreign['company']->id)->assertNotFound();
-    undoTap($this, $room, $mine['id'], token: $memberToken)->assertNotFound();
+    undoTap($this, $room, $other, token: $memberToken)->assertNotFound();
 
     expect([Outbound::message($room['company'], $mine['id'])->status, Outbound::message($room['company'], $other)->status])
         ->toBe([OutboundStatus::Queued, OutboundStatus::Queued]);
+});
+
+it('aktivní člen vrátí čekající zprávu vlastníka', function () {
+    $room = undoRoom($this);
+    $message = undoWritten($this, $room, 'Od vlastníka.');
+    ['token' => $memberToken, 'user' => $member] = CompanyDetailsApi::owner($this);
+    Companies::addMember($room['company'], $member, 'member');
+
+    undoTap($this, $room, $message['id'], token: $memberToken)->assertOk()->assertJsonPath('status', 'undone');
+
+    expect(Outbound::message($room['company'], $message['id'])->status)->toBe(OutboundStatus::Undone);
 });
 
 it('čekající zpráva mailem a SMS nese undo_until, výloha a odeslaná null', function () {

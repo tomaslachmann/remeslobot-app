@@ -1,7 +1,8 @@
 import { Pressable, StyleSheet, Text, View } from 'react-native';
 import { Icon } from '../../icon/Icon';
-import { colors, drawerSizes, minimumTouchTarget, radii, spacing, textColorStyle, typography } from '../../theme';
-import { dayLooks, type DayLookName } from './dayLooks';
+import { DateTile } from '../../calendar/dateTile/DateTile';
+import type { DayLookName } from '../../calendar/dateTile/dayLooks';
+import { colors, drawerSizes, minimumTouchTarget, spacing, typography } from '../../theme';
 
 type Props = {
   /** Dnešek, nebo dřívější den. */
@@ -24,14 +25,9 @@ type Props = {
  * a šipka. Ťukne se na celý řádek; čtečka přečte datum slovy, nadpis a shrnutí.
  */
 export function DayRow({ when, dayName, dayNumber, spokenDate, title, summary, onPress }: Props) {
-  const look = dayLooks[when];
-
   return (
     <Pressable accessible accessibilityRole="button" accessibilityLabel={`${spokenDate}, ${title}, ${summary}`} onPress={onPress} style={styles.row}>
-      <View style={[styles.date, { backgroundColor: look.background }]}>
-        <Text style={[styles.dayName, textColorStyle(look.dayName)]}>{dayName}</Text>
-        <Text style={[styles.dayNumber, textColorStyle(look.dayNumber)]}>{dayNumber}</Text>
-      </View>
+      <DateTile when={when} label={dayName} number={dayNumber} />
       <View style={styles.texts}>
         <Text style={styles.title}>{title}</Text>
         <Text style={styles.summary}>{summary}</Text>
@@ -50,16 +46,6 @@ const styles = StyleSheet.create({
     paddingVertical: spacing.ml,
     paddingHorizontal: spacing.l,
   },
-  date: {
-    minWidth: drawerSizes.dayTile.width,
-    minHeight: drawerSizes.dayTile.height,
-    paddingHorizontal: spacing.xxs,
-    borderRadius: radii.tile,
-    alignItems: 'center',
-    justifyContent: 'center',
-  },
-  dayName: typography.dayName,
-  dayNumber: typography.dayNumber,
   texts: { flex: 1 },
   title: { ...typography.calloutStrong, color: colors.text.ink },
   summary: { ...typography.footnote, color: colors.text.gray },

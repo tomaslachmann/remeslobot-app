@@ -49,7 +49,8 @@ export const proposalTexts = {
     accept: 'Souhlasím',
     decline: 'Rozhodnu sám.',
   },
-  handoff: { sentence: 'Tady si nevím rady a potřebuju tebe.' },
+  /** `unnamed`: popisek karty kdo a co chtěl u zákazníka bez jména, volba agenta k #171. */
+  handoff: { sentence: 'Tady si nevím rady a potřebuju tebe.', unnamed: 'Od zákazníka' },
   appointmentUnconfirmed: {
     sentence: 'Zákazník termín nepotvrdil. Uvolnit, nebo ještě počkat?',
     title: 'Nepotvrzený termín',

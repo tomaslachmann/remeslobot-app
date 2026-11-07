@@ -1,0 +1,18 @@
+# Věta o změnách (#514): Bára mezitím sama napsala zákazníkovi a řemeslníkovi připomněla termín.
+# Nezávislý případ místo `veta-srovnani-persona-bara`, jehož věta byla doslova příkladem v soudci.
+id: change-sentence-own-reply
+kind: change_sentence
+description: 'Bára mezitím napsala Pospíšilovi a připomněla termín u Hronkové; věta nejmenuje Báru ani AI a nemluví technicky.'
+company: Instalatérství Doležal
+names: [Pospíšil, Hronk]
+claims:
+  no_name: 'Věta nezmiňuje jméno Bára ani slova AI a asistent.'
+  no_tech: 'Věta nepoužívá slova záznam, blok, data, systém ani změna.'
+fixtures:
+  member: {name: Martin Doležal}
+  tradesman_messages:
+    - Co je nového?
+  seen: {at: '-4 hours'}
+  changes:
+    - {at: '-3 hours', kind: text_assistant, body: {text: 'Pospíšil se ptal, jestli může klíče od bytu nechat ve schránce. Napsala jsem mu, že ano.'}}
+    - {at: '-2 hours', kind: text_assistant, body: {text: 'Připomínám ti, že {date:+1 day} v 8:00 máš u Hronkové výměnu baterie.'}}

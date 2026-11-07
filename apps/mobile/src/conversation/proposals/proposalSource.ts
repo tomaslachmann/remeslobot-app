@@ -9,6 +9,9 @@ export type ProposalSource = {
   readonly target: (proposalId: string) => ProposalTarget;
 };
 
+/** Klíč výpisu návrhů v cache. Nese i uživatele: telefon může střídat účty. */
+export const proposalsKey = (userId: string, companyId: string) => ['proposals', userId, companyId];
+
 /** Návrhy firmy `companyId` z API (#170, #556). */
 export function apiProposalSource(api: ApiClient, companyId: string): ProposalSource {
   return {

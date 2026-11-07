@@ -6,13 +6,13 @@ import { useServices } from '../../services/ServicesContext';
 import { announceAfterSpeech } from '../../ui/accessibility/useAnnouncement';
 import type { ProposalState } from './conversationProposals';
 import type { OpenProposal, ProposalChoice } from './proposalModule';
-import { apiProposalSource } from './proposalSource';
+import { apiProposalSource, proposalsKey } from './proposalSource';
 import { proposalTexts } from './proposalTexts';
 
 /**
- * Jak často se seznam obnoví, když je aplikace vpředu. Návrh mimo rozhovor (místnost, termín) nemá
- * záznam, takže o něm stream nic neřekne; v pozadí se neobnovuje (`focusManager`).
- * TODO(#615): událost ve streamu místo obnovy po 30 s.
+ * Jak často se seznam obnoví, když je aplikace vpředu; v pozadí se neobnovuje (`focusManager`). Nový
+ * návrh mimo rozhovor hlásí událost `proposal_raised`, stažení, nabídku zrušení ani vyřízení kolegou
+ * ale ne a stream nic nezaručuje: zpráva se může ztratit. Obnova proto zůstává.
  */
 const PROPOSALS_REFRESH_MS = 30_000;
 
@@ -28,8 +28,7 @@ export type ProposalCards = {
 };
 
 /**
- * Otevřené návrhy z TanStack Query a rozhodnutí o nich. Klíč cache nese i uživatele: telefon může
- * střídat účty. `newestSeq` je nejnovější záznam rozhovoru (`null`, dokud se nenačte): každý nový
+ * Otevřené návrhy z TanStack Query a rozhodnutí o nich. `newestSeq` je nejnovější záznam rozhovoru (`null`, dokud se nenačte): každý nový
  * záznam může být místo návrhu nebo jeho vyřízení, seznam se proto načte znovu. `today` je dnešek
  * firmy (`null`, dokud se nenačte). Klíče a stavy jsou tady, ne v kartě: seznam kartu mimo obrazovku
  * odpojí a opakování musí nést stejný klíč i po návratu. Nic se neopakuje samo a nic nečeká ve frontě
@@ -39,7 +38,7 @@ export function useProposals(userId: string, companyId: string, newestSeq: numbe
   const { api, newUuid } = useServices();
   const client = useQueryClient();
   const source = useMemo(() => apiProposalSource(api, companyId), [api, companyId]);
-  const key = useMemo(() => ['proposals', userId, companyId], [userId, companyId]);
+  const key = useMemo(() => proposalsKey(userId, companyId), [userId, companyId]);
   const open = useQuery({ queryKey: key, queryFn: source.open, refetchInterval: PROPOSALS_REFRESH_MS });
   const [states, setStates] = useState<ReadonlyMap<string, ProposalState>>(new Map());
   // Návrh, který ze seznamu serveru zmizel, ale jeho karta nebo stopa v rozhovoru zůstává.

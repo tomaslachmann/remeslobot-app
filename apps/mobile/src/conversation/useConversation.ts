@@ -5,6 +5,7 @@ import { isRejection, SERVER_FAILURE_MESSAGE } from '../api/rejection';
 import { useServices } from '../services/ServicesContext';
 import { useCatchUp } from './catchUp/useCatchUp';
 import { apiConversationSource } from './conversationSource';
+import { proposalsKey } from './proposals/proposalSource';
 import { answered, closeDraft, handleStreamMessage, type Draft } from './stream/streamHandlers';
 import { useForegroundRound } from './stream/useForegroundRound';
 
@@ -55,9 +56,11 @@ export function useConversation(userId: string, companyId: string) {
     wasFetching.current = days.isFetching;
   }, [afterFetch, days.isFetching, fetchOlder]);
 
+  const refreshProposals = useCallback(() => void client.invalidateQueries({ queryKey: proposalsKey(userId, companyId) }), [client, companyId, userId]);
+
   const onMessage = useCallback(
-    (message: ConversationStreamMessage) => handleStreamMessage(message, { catchUp, today, setDraft, endTurn }),
-    [catchUp, endTurn, today],
+    (message: ConversationStreamMessage) => handleStreamMessage(message, { catchUp, today, setDraft, endTurn, refreshProposals }),
+    [catchUp, endTurn, refreshProposals, today],
   );
 
   useEffect(
@@ -67,11 +70,12 @@ export function useConversation(userId: string, companyId: string) {
         onOpen: () => {
           // Kousky textu z výpadku jsou pryč; celá odpověď přijde jako záznam.
           setDraft(null);
-          reconnected();
+          // Výpis až po dočtení: karta z výpisu bez svého záznamu by nečekala na větu tahu (`isHeld`).
+          void reconnected().then(refreshProposals);
         },
         onClose: () => setDraft(closeDraft),
       }),
-    [companyId, onMessage, openConversationSocket, reconnected, round],
+    [companyId, onMessage, openConversationSocket, reconnected, refreshProposals, round],
   );
 
   useEffect(() => {

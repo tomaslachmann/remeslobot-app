@@ -3409,6 +3409,13 @@
                             "null"
                         ],
                         "format": "uuid"
+                    },
+                    "turn_id": {
+                        "type": [
+                            "string",
+                            "null"
+                        ],
+                        "format": "uuid"
                     }
                 },
                 "required": [

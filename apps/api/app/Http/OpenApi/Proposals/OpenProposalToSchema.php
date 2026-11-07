@@ -61,6 +61,9 @@ final class OpenProposalToSchema extends TypeToSchemaExtension
             'requires_signature' => ['type' => 'boolean'],
             'created_at' => ['type' => 'string'],
             'room_id' => ['type' => ['string', 'null'], 'format' => 'uuid'],
+        ], [
+            // TODO(#651): až mobil doplní fixtury, přesunout do povinných
+            'turn_id' => ['type' => ['string', 'null'], 'format' => 'uuid'],
         ]));
         $mapping = [];
         foreach (self::payloads($jsonObject) as $kind => $payload) {

@@ -83,10 +83,18 @@ it('zákazník uvede plochu: orientační rozpětí z potvrzené pokládky, dol�
     '12 m²' => ['12', 'orientačně 4–5 tisíc'],
     '20 m²' => ['20', 'orientačně 7–9 tisíc'],
     '40 m²' => ['40', 'orientačně 14–18 tisíc'],
+    'pod pět tisíc celé tisíce' => ['8', 'orientačně 2 000–3 000 Kč'],
     'malá plocha' => ['2', 'orientačně 700–900 Kč'],
     'meze by vyšly stejně' => ['3', 'orientačně 1 000–1 300 Kč'],
     'desetinné množství' => ['12.5', 'orientačně 4–5 tisíc'],
 ]);
+
+it('položka pod korunu: spodní mez nespadne na nulu', function () {
+    $company = Companies::create('Hájek podlahy');
+    $id = PriceList::confirmedItem($company, 'Drobnost', 90);
+
+    expect(customerScript($company)->price($id)?->estimate('1'))->toBe('orientačně 0,90–1,10 Kč');
+});
 
 it('množství, ze kterého rozpětí nejde: žádná částka', function (string $quantity) {
     $company = Companies::create('Hájek podlahy');

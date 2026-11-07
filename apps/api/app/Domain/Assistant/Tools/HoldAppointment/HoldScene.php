@@ -3,12 +3,11 @@
 namespace App\Domain\Assistant\Tools\HoldAppointment;
 
 use App\Domain\Assistant\AssistantTurn;
+use App\Domain\Assistant\Tools\TurnChannel;
 use App\Domain\Assistant\Worker\TurnWorker;
 use App\Domain\Jobs\Job;
 use App\Domain\Jobs\JobLookup;
 use App\Domain\Rooms\RoomCustomer;
-use App\Domain\Rooms\RoomMessage;
-use LogicException;
 
 /**
  * Pro koho a ke které zakázce se podrží: zákazník je zákazník místnosti tahu (G5, nikdy argument
@@ -52,8 +51,7 @@ final readonly class HoldScene
         if ($request->jobId !== null && ! in_array(strtolower($request->jobId), $open, true)) {
             return self::NOT_OPEN_JOB;
         }
-        $source = RoomMessage::query()->whereKey($turn->lastInputId)->value('channel');
 
-        return new self($customerId, $worker, $request->jobId === null ? null : strtolower($request->jobId), is_string($source) ? $source : throw new LogicException('Vstup tahu nemá kanál.'));
+        return new self($customerId, $worker, $request->jobId === null ? null : strtolower($request->jobId), TurnChannel::of($turn));
     }
 }

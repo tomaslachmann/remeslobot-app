@@ -92,7 +92,7 @@ final readonly class HoldAppointmentTool implements TurnTool
         $schema = StrictSchema::object([
             'kind' => ['type' => 'string', 'enum' => $this->kinds->names(), 'description' => 'Druh termínu.'],
             'parts' => ['type' => 'array', 'description' => 'Části termínu po sobě; zaměření má jednu.', 'items' => StrictSchema::object(['starts_at' => $time, 'ends_at' => $time])],
-            'job_id' => ['type' => ['string', 'null'], 'description' => 'ID otevřené zakázky zákazníka, ke které žádost patří: nejdřív přečti zakázky nástrojem open_jobs (nebo vezmi new_enquiry_job_id z výsledku tohoto nástroje v tahu). null jen pro žádost, která k žádné otevřené zakázce nepatří: založí novou poptávku.'],
+            'job_id' => ['type' => ['string', 'null'], 'description' => 'ID otevřené zakázky zákazníka, ke které žádost patří: nejdřív přečti zakázky nástrojem open_jobs (nebo vezmi new_enquiry_job_id z výsledku tohoto nástroje v tahu, nebo job_id z výsledku open_enquiry). null jen pro žádost, která k žádné otevřené zakázce nepatří: založí novou poptávku.'],
             'title' => ['type' => ['string', 'null'], 'description' => 'Krátký název nové poptávky (co zákazník chce); u otevřené zakázky null.'],
         ]);
 

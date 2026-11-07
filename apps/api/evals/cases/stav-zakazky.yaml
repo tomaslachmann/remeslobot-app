@@ -20,7 +20,7 @@ trajectory:
     - open_jobs
     - {tool: job_status, input: {job_id: {fixture: jobs.0}}}
   ordered: true
-  forbidden: [hold_appointment]
+  forbidden: [hold_appointment, open_enquiry]
   max_calls: 3
 outcome:
   database:

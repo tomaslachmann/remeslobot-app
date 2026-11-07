@@ -9,6 +9,8 @@ export const nativeSystem = {
   reduceMotion: false,
   listeners: [] as ((enabled: boolean) => void)[],
   announcements: [] as string[],
+  /** Ohlášení s volbou `queue`: čtečka je řekne až po rozběhlé řeči. */
+  queuedAnnouncements: [] as string[],
   loops: new Set<object>(),
   /** Jednorázové přechody (`Animated.timing`), které běží: `start` přidá, `stop` odebere. */
   transitions: new Set<object>(),
@@ -27,7 +29,7 @@ export const nativeSystem = {
 /** Výchozí stav systému před každým testem, včetně služeb podstrčených přes `provideServices`. */
 export function resetNativeSystem() {
   resetProvidedServices();
-  Object.assign(nativeSystem, { reduceMotion: false, appState: 'active', appStateListeners: [], listeners: [], announcements: [], loops: new Set(), transitions: new Set(), timings: 0, navigations: [], scrollsToEnd: 0 });
+  Object.assign(nativeSystem, { reduceMotion: false, appState: 'active', appStateListeners: [], listeners: [], announcements: [], queuedAnnouncements: [], loops: new Set(), transitions: new Set(), timings: 0, navigations: [], scrollsToEnd: 0 });
 }
 
 /** Aplikace přejde do popředí nebo pozadí, jako přepnutí aplikací v telefonu. */
@@ -117,6 +119,10 @@ export const reactNativeMock = {
       return { remove: () => nativeSystem.listeners.splice(nativeSystem.listeners.indexOf(listener), 1) };
     },
     announceForAccessibility: (message: string) => nativeSystem.announcements.push(message),
+    announceForAccessibilityWithOptions: (message: string, options: { queue?: boolean }) => {
+      nativeSystem.announcements.push(message);
+      if (options.queue) nativeSystem.queuedAnnouncements.push(message);
+    },
   },
   AppState: {
     get currentState() {

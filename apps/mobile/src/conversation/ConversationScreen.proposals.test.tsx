@@ -1,0 +1,447 @@
+import { QueryClientProvider, type QueryClient } from '@tanstack/react-query';
+import { act } from 'react';
+import type { TestInstance } from 'test-renderer';
+import { afterEach, beforeEach, expect, it, vi } from 'vitest';
+import { entry, open, page, PROPOSALS_PATH, requests, settle } from '../testSupport/conversationScreen';
+import { nativeSystem, resetNativeSystem } from '../testSupport/nativeMock';
+import { buttonNamed, byType, rerenderNative, tap, textsOf, unmountAll, visibleToReaderOf } from '../testSupport/renderNative';
+import { ConversationScreen } from './ConversationScreen';
+import type { ConversationEntry } from './conversationSource';
+
+vi.mock('react-native', async () => (await import('../testSupport/nativeMock')).reactNativeMock);
+vi.mock('react-native-svg', async () => (await import('../testSupport/nativeMock')).svgMock);
+vi.mock('react-native-safe-area-context', async () => (await import('../testSupport/nativeMock')).safeAreaMock);
+vi.mock('expo-router', async () => (await import('../testSupport/nativeMock')).routerMock);
+vi.mock('../ui/icon/Icon', async () => (await import('../testSupport/nativeMock')).iconMock);
+vi.mock('../services/ServicesContext', async () => (await import('../testSupport/servicesMock')).servicesContextMock);
+
+beforeEach(() => resetNativeSystem());
+afterEach(unmountAll);
+
+const base = { status: 'pending', free_text_field: null, requires_signature: false, created_at: '2026-11-06T09:00:00Z', room_id: null, appointments: [] };
+
+const appointment = {
+  ...base,
+  id: 'p-term',
+  type: 'question',
+  free_text_field: 'text',
+  payload: { kind: 'appointment_request', appointment_id: 'a-1', version: 3 },
+  answer_options: [{ option: 'confirm' }, { option: 'propose' }, { option: 'decline' }],
+};
+const approval = {
+  ...base,
+  id: 'p-reply',
+  type: 'approval',
+  payload: { text: 'Poslat Novákovi odpověď?', command: { type: 'customer_reply', input: { reply: { text: 'Můžu v pátek v 8:00.', claims: [] } } } },
+  answer_options: [{ decision: 'approve' }, { decision: 'decline' }],
+};
+const notice = { ...base, id: 'p-notice', type: 'notice', payload: { text: 'Horáková poslala novou poptávku.' }, answer_options: [{ acknowledged: true }] };
+
+const ANSWER = (id: string) => `${PROPOSALS_PATH}/${id}/answer`;
+const CANCEL = (id: string) => `${PROPOSALS_PATH}/${id}/confirm-cancel`;
+
+type Reply = { status: number; body?: unknown } | 'network' | Promise<{ status: number; body?: unknown }>;
+
+const already = { status: 422, body: { code: 'already_decided', message: 'Už vyřízeno.' } };
+const answered = (id: string) => ({ status: 200, body: { proposal_id: id, status: 'answered' } });
+
+/** Rozhovor nad serverem s návrhy `shown()`; zápis obslouží `write`. */
+function conversation(shown: () => unknown[], write: (path: string) => Reply = (path) => answered(path), entries: () => ConversationEntry[] = () => []) {
+  return open(
+    (request) => {
+      if (request.method === 'POST') return write(request.path);
+
+      return request.path.endsWith('/entries') ? { status: 200, body: { entries: entries().filter((row) => row.seq > Number(request.query.after_seq)) } } : { status: 200, body: page(entries(), { changes: null }) };
+    },
+    () => ({ status: 200, body: { proposals: shown() } }),
+  );
+}
+
+const press = async (screen: TestInstance, label: string) => {
+  await tap(buttonNamed(screen, label));
+  await settle();
+};
+
+it('návrh termínu je v rozhovoru s tlačítky Potvrdit, Jiný čas a Odmítnout', async () => {
+  const { screen } = await conversation(() => [appointment]);
+
+  for (const label of ['Potvrdit', 'Jiný čas', 'Odmítnout']) expect(buttonNamed(screen, label)?.props.accessibilityRole).toBe('button');
+  expect(textsOf(screen)).toContain('Zákazník chce termín. Potvrdíš mu ho?');
+  expect(textsOf(screen)).toContain('Žádost o termín');
+});
+
+it.each([
+  ['Potvrdit', { option: 'confirm' }],
+  ['Jiný čas', { option: 'propose' }],
+  ['Odmítnout', { option: 'decline' }],
+])('„%s“ odešle odpověď přesně v tvaru volby z výpisu a s klíčem z telefonu', async (label, answer) => {
+  const { screen, server } = await conversation(() => [appointment]);
+
+  await press(screen, label);
+
+  const [request, ...others] = requests(server, 'POST', ANSWER('p-term'));
+  expect(others).toEqual([]);
+  expect(request?.body).toEqual({ answer });
+  expect(request?.headers.get('Idempotency-Key')).toMatch(/^uuid-/);
+});
+
+it('po odpovědi se karta složí do stopy, čtečka se to dozví a seznam se načte znovu', async () => {
+  let shown: unknown[] = [appointment];
+  const { screen, server } = await conversation(
+    () => shown,
+    (path) => {
+      shown = [];
+
+      return answered(path);
+    },
+  );
+  const lists = requests(server, 'GET', PROPOSALS_PATH).length;
+
+  await press(screen, 'Potvrdit');
+
+  expect(requests(server, 'GET', PROPOSALS_PATH).length).toBeGreaterThan(lists);
+  expect(buttonNamed(screen, 'Potvrdit')).toBeUndefined();
+  expect(textsOf(screen)).toContain('Tvoje odpověď: Potvrdit');
+  expect(nativeSystem.announcements).toContain('Tvoje odpověď: Potvrdit');
+});
+
+it('návrh vyřízený jiným telefonem ukáže „Už vyřízeno.“, tlačítka zmizí a čtečka to ohlásí', async () => {
+  let shown: unknown[] = [appointment];
+  const { screen } = await conversation(
+    () => shown,
+    () => {
+      shown = [];
+
+      return already;
+    },
+  );
+
+  await press(screen, 'Potvrdit');
+
+  expect(textsOf(screen)).toContain('Už vyřízeno.');
+  expect(buttonNamed(screen, 'Odmítnout')).toBeUndefined();
+  expect(nativeSystem.announcements).toContain('Už vyřízeno.');
+});
+
+it('návrh, který ze seznamu zmizel bez odpovědi odsud, ukáže „Už vyřízeno.“ i bez ťuknutí', async () => {
+  let shown: unknown[] = [appointment];
+  let stored = [entry(1, 'tradesman', 'Co dnes?')];
+  const { screen, socket } = await conversation(
+    () => shown,
+    undefined,
+    () => stored,
+  );
+
+  shown = [];
+  stored = [...stored, entry(2, 'assistant', 'Hotovo.')];
+  await act(async () => socket.emit({ type: 'entry_added', seq: 2 }));
+  await settle();
+
+  expect(buttonNamed(screen, 'Potvrdit')).toBeUndefined();
+  expect(textsOf(screen)).toContain('Už vyřízeno.');
+  expect(nativeSystem.announcements).toContain('Už vyřízeno.');
+});
+
+it('„Už vyřízeno.“ neuřízne větu, která právě začala: řadí se za rozběhlou řeč', async () => {
+  let shown: unknown[] = [appointment];
+  let stored = [entry(1, 'tradesman', 'Co dnes?')];
+  const { socket } = await conversation(
+    () => shown,
+    undefined,
+    () => stored,
+  );
+
+  shown = [];
+  stored = [...stored, entry(2, 'assistant', 'Hotovo.', 'turn-1')];
+  await act(async () => socket.emit({ type: 'entry_added', seq: 2 }));
+  await settle();
+
+  expect(nativeSystem.announcements).toEqual(['Hotovo.', 'Už vyřízeno.']);
+  expect(nativeSystem.queuedAnnouncements).toEqual(['Už vyřízeno.']);
+});
+
+it('bez signálu se nic samo neopakuje; další ťuknutí pošle tutéž volbu se stejným klíčem', async () => {
+  let reply: Reply = 'network';
+  const { screen, server } = await conversation(
+    () => [appointment],
+    () => reply,
+  );
+
+  await press(screen, 'Potvrdit');
+  await settle();
+
+  const [first, ...more] = requests(server, 'POST', ANSWER('p-term'));
+  expect(more).toEqual([]);
+  expect(textsOf(screen)).toContain('Nepodařilo se spojit se serverem. Zkus to znovu.');
+  expect(buttonNamed(screen, 'Potvrdit')?.props.disabled).toBe(false);
+
+  reply = answered('p-term');
+  await press(screen, 'Potvrdit');
+
+  const second = requests(server, 'POST', ANSWER('p-term'))[1];
+  expect(second?.headers.get('Idempotency-Key')).toBe(first?.headers.get('Idempotency-Key'));
+  expect(textsOf(screen)).not.toContain('Nepodařilo se spojit se serverem. Zkus to znovu.');
+});
+
+it('chyba serveru podrží klíč stejně jako výpadek a ukáže text serveru', async () => {
+  let reply: Reply = { status: 503, body: { message: 'Probíhá údržba.' } };
+  const { screen, server } = await conversation(
+    () => [appointment],
+    () => reply,
+  );
+
+  await press(screen, 'Potvrdit');
+  expect(textsOf(screen)).toContain('Probíhá údržba.');
+
+  reply = answered('p-term');
+  await press(screen, 'Potvrdit');
+
+  const [first, second] = requests(server, 'POST', ANSWER('p-term'));
+  expect(second?.headers.get('Idempotency-Key')).toBe(first?.headers.get('Idempotency-Key'));
+});
+
+it('jiná volba po neúspěchu je nová akce s novým klíčem', async () => {
+  const { screen, server } = await conversation(
+    () => [appointment],
+    () => 'network',
+  );
+
+  await press(screen, 'Potvrdit');
+  await press(screen, 'Odmítnout');
+
+  const [first, second] = requests(server, 'POST', ANSWER('p-term'));
+  expect(second?.body).toEqual({ answer: { option: 'decline' } });
+  expect(second?.headers.get('Idempotency-Key')).not.toBe(first?.headers.get('Idempotency-Key'));
+});
+
+it('během odesílání jsou tlačítka vypnutá a druhé ťuknutí nic neodešle', async () => {
+  let finish: (reply: { status: number; body?: unknown }) => void = () => undefined;
+  const { screen, server } = await conversation(
+    () => [appointment],
+    () => new Promise((resolve) => (finish = resolve)),
+  );
+
+  await press(screen, 'Potvrdit');
+
+  expect(buttonNamed(screen, 'Potvrdit')?.props.accessibilityState).toEqual(expect.objectContaining({ busy: true }));
+  expect(buttonNamed(screen, 'Odmítnout')?.props.disabled).toBe(true);
+  await tap(buttonNamed(screen, 'Potvrdit'));
+  await tap(buttonNamed(screen, 'Odmítnout'));
+  expect(requests(server, 'POST', ANSWER('p-term'))).toHaveLength(1);
+
+  await act(async () => finish(answered('p-term')));
+  await settle();
+});
+
+it('schválení ukáže, co odejde, jediné schválení a odpověď; odpověď i souhlas jdou v tvaru z výpisu', async () => {
+  const { screen, server } = await conversation(() => [approval]);
+
+  expect(textsOf(screen)).toEqual(expect.arrayContaining(['Poslat Novákovi odpověď?', 'Ke schválení', 'Pro zákazníka', 'Můžu v pátek v 8:00.']));
+
+  await press(screen, 'Schválit');
+  expect(requests(server, 'POST', ANSWER('p-reply'))[0]?.body).toEqual({ answer: { decision: 'approve' } });
+});
+
+it('schválení s podpisem je vypnuté a nic neodešle, odmítnout jde', async () => {
+  const { screen, server } = await conversation(() => [{ ...approval, requires_signature: true }]);
+
+  await tap(buttonNamed(screen, 'Schválit'));
+  await settle();
+  expect(requests(server, 'POST', ANSWER('p-reply'))).toEqual([]);
+  expect(buttonNamed(screen, 'Schválit')?.props.accessibilityState).toEqual(expect.objectContaining({ disabled: true }));
+
+  await press(screen, 'Ještě ne.');
+  expect(requests(server, 'POST', ANSWER('p-reply'))[0]?.body).toEqual({ answer: { decision: 'decline' } });
+});
+
+it('nabídka zrušení potvrdí zrušení vlastním požadavkem s klíčem a bez těla; odpovědět jde dál', async () => {
+  const { screen, server } = await conversation(() => [{ ...approval, status: 'cancel_offered' }]);
+
+  expect(buttonNamed(screen, 'Schválit')).toBeDefined();
+  expect(textsOf(screen)).toContain('Čeká to na tebe už přes den. Mám to zrušit?');
+
+  await press(screen, 'Zruš to.');
+
+  const [request] = requests(server, 'POST', CANCEL('p-reply'));
+  expect(request?.body).toBeUndefined();
+  expect(request?.headers.get('Idempotency-Key')).toMatch(/^uuid-/);
+  expect(requests(server, 'POST', ANSWER('p-reply'))).toEqual([]);
+});
+
+it('oznámení je vidět v tiché variantě; „Dobře.“ odešle odpověď a karta zmizí', async () => {
+  let shown: unknown[] = [notice];
+  const { screen, server } = await conversation(
+    () => shown,
+    (path) => {
+      shown = [];
+
+      return answered(path);
+    },
+  );
+
+  expect(textsOf(screen)).toContain('Horáková poslala novou poptávku.');
+
+  await press(screen, 'Dobře.');
+
+  expect(requests(server, 'POST', ANSWER('p-notice'))[0]?.body).toEqual({ answer: { acknowledged: true } });
+  expect(buttonNamed(screen, 'Dobře.')).toBeUndefined();
+  expect(textsOf(screen)).not.toContain('Horáková poslala novou poptávku.');
+  expect(textsOf(screen)).toContain('Tvoje odpověď: Dobře.');
+});
+
+const relist = async (client: QueryClient) => {
+  await act(async () => client.invalidateQueries({ queryKey: ['proposals'] }));
+  await settle();
+};
+
+it('návrh, který se nikdy neukázal, po zmizení ze seznamu nic neohlásí', async () => {
+  let shown: unknown[] = [
+    { ...base, id: 'p-weekend', type: 'question', payload: { kind: 'weekend_reminders', week_start: '2026-11-09', appointment_ids: [] }, answer_options: [{ option: 'send' }] },
+    { ...base, id: 'p-new', type: 'poll', payload: {}, answer_options: [] },
+  ];
+  const { screen, client } = await conversation(() => shown);
+
+  shown = [];
+  await relist(client);
+
+  expect(textsOf(screen)).not.toContain('Už vyřízeno.');
+  expect(nativeSystem.announcements).toEqual([]);
+});
+
+it('návrh zmizí během rozběhlé odpovědi: karta nezmizí, „Už vyřízeno.“ se neukáže a platí odpověď', async () => {
+  let finish: (reply: { status: number; body?: unknown }) => void = () => undefined;
+  let shown: unknown[] = [appointment];
+  const { screen, client } = await conversation(
+    () => shown,
+    () => new Promise((resolve) => (finish = resolve)),
+  );
+  await press(screen, 'Potvrdit');
+
+  shown = [];
+  await relist(client);
+
+  expect(buttonNamed(screen, 'Odmítnout')?.props.disabled).toBe(true);
+  expect(textsOf(screen)).not.toContain('Už vyřízeno.');
+  expect(nativeSystem.announcements).not.toContain('Už vyřízeno.');
+
+  await act(async () => finish(answered('p-term')));
+  await settle();
+
+  expect(textsOf(screen)).toContain('Tvoje odpověď: Potvrdit');
+  expect(nativeSystem.announcements).not.toContain('Už vyřízeno.');
+});
+
+it('návrh zmizí během odpovědi, která neprojde: karta zůstane a další ťuknutí nese stejný klíč', async () => {
+  let finish: (reply: { status: number; body?: unknown }) => void = () => undefined;
+  let shown: unknown[] = [appointment];
+  const { screen, client, server } = await conversation(
+    () => shown,
+    () => new Promise((resolve) => (finish = resolve)),
+  );
+  await press(screen, 'Potvrdit');
+  shown = [];
+  await relist(client);
+
+  await act(async () => finish({ status: 503, body: { message: 'Probíhá údržba.' } }));
+  await settle();
+  expect(textsOf(screen)).toContain('Probíhá údržba.');
+
+  await press(screen, 'Potvrdit');
+  const [first, second] = requests(server, 'POST', ANSWER('p-term'));
+  expect(second?.headers.get('Idempotency-Key')).toBe(first?.headers.get('Idempotency-Key'));
+});
+
+it('změna firmy neukáže „Už vyřízeno.“ za návrh první firmy a nic falešně neohlásí', async () => {
+  const OTHER = 'firma-2';
+  const { screen, client } = await open(
+    (request) => (request.path.endsWith('/proposals') ? { status: 200, body: { proposals: [] } } : { status: 200, body: page([], { changes: null }) }),
+    () => ({ status: 200, body: { proposals: [appointment] } }),
+  );
+  expect(buttonNamed(screen, 'Potvrdit')).toBeDefined();
+
+  await rerenderNative(
+    <QueryClientProvider client={client}>
+      <ConversationScreen userId="user-1" companyId={OTHER} />
+    </QueryClientProvider>,
+  );
+  await settle();
+
+  expect(buttonNamed(screen, 'Potvrdit')).toBeUndefined();
+  expect(textsOf(screen)).not.toContain('Už vyřízeno.');
+  expect(nativeSystem.announcements).toEqual([]);
+});
+
+it('druh nebo obsah, který aplikace nezná, se přeskočí a ostatní karty zůstanou', async () => {
+  const { screen } = await conversation(() => [
+    { ...base, id: 'p-new', type: 'poll', payload: {}, answer_options: [] },
+    { ...base, id: 'p-kind', type: 'question', payload: { kind: 'quiz' }, answer_options: [{ option: 'a' }] },
+    notice,
+  ]);
+
+  expect(textsOf(screen).slice(-2)).toEqual(['Horáková poslala novou poptávku.', 'Dobře.']);
+  expect(buttonNamed(screen, 'a')).toBeUndefined();
+});
+
+it('čtečka čte kartu ve stejném pořadí jako oko: věta, karta, tlačítka', async () => {
+  const { screen } = await conversation(() => [appointment]);
+
+  // Seznam je pro čtečku skrytý, dokud nestojí dole; krátký obsah se usadí hned.
+  const [list] = byType(screen, 'FlatList');
+  await act(async () => {
+    list?.props.onLayout({ nativeEvent: { layout: { height: 800 } } });
+    list?.props.onContentSizeChange(0, 400);
+  });
+  const labels = visibleToReaderOf(screen).flatMap((node) => node.props.accessibilityLabel ?? []);
+  const place = (label: string) => labels.indexOf(label);
+
+  expect(place('Bára: Zákazník chce termín. Potvrdíš mu ho?')).toBeGreaterThan(-1);
+  expect(place('Bára: Zákazník chce termín. Potvrdíš mu ho?')).toBeLessThan(place('Potvrdit'));
+  expect(place('Potvrdit')).toBeLessThan(place('Jiný čas'));
+  expect(place('Jiný čas')).toBeLessThan(place('Odmítnout'));
+});
+
+it('návrh se záznamem stojí pod větou svého tahu, návrh bez záznamu dole; vyřízený záznam nic neukáže', async () => {
+  const ref = (seq: number, proposal: string, turn: string | null): ConversationEntry => ({ ...entry(seq, 'assistant', null, turn), kind: 'proposal_ref', proposal_id: proposal });
+  const stored = [entry(1, 'tradesman', 'Co Novák?'), ref(2, 'p-reply', 'turn-1'), entry(3, 'assistant', 'Novák se ptá na pátek.', 'turn-1'), ref(4, 'p-gone', null), entry(5, 'tradesman', 'Dobře.')];
+  const { screen } = await conversation(
+    () => [notice, approval],
+    undefined,
+    () => stored,
+  );
+
+  const texts = textsOf(screen);
+  expect(texts.indexOf('Poslat Novákovi odpověď?')).toBeGreaterThan(texts.indexOf('Novák se ptá na pátek.'));
+  expect(texts.indexOf('Poslat Novákovi odpověď?')).toBeLessThan(texts.indexOf('Dobře.'));
+  expect(texts.indexOf('Horáková poslala novou poptávku.')).toBeGreaterThan(texts.indexOf('Dobře.'));
+});
+
+it('nový záznam rozhovoru načte návrhy znovu; návrh, který přišel až teď, čtečka ohlásí, ten z otevření ne', async () => {
+  let shown: unknown[] = [notice];
+  let stored = [entry(1, 'tradesman', 'Co dnes?')];
+  const { screen, socket, server } = await conversation(
+    () => shown,
+    undefined,
+    () => stored,
+  );
+  expect(nativeSystem.announcements).not.toContain('Mám pro tebe zprávu.');
+  const lists = requests(server, 'GET', PROPOSALS_PATH).length;
+
+  shown = [notice, appointment];
+  stored = [...stored, { ...entry(2, 'assistant', null), kind: 'proposal_ref', proposal_id: 'p-term' }];
+  await act(async () => socket.emit({ type: 'entry_added', seq: 2 }));
+  await settle();
+
+  expect(requests(server, 'GET', PROPOSALS_PATH).length).toBeGreaterThan(lists);
+  expect(buttonNamed(screen, 'Potvrdit')).toBeDefined();
+  expect(nativeSystem.announcements).toEqual(['Mám na tebe otázku.']);
+});
+
+it('když se návrhy nenačtou, obrazovka to řekne a rozhovor zůstane', async () => {
+  const { screen } = await open(
+    () => ({ status: 200, body: page([entry(1, 'tradesman', 'Ahoj')], { changes: null }) }),
+    () => ({ status: 500 }),
+  );
+
+  expect(textsOf(screen)).toContain('Ahoj');
+  expect(textsOf(screen)).toContain('Něco se pokazilo na naší straně. Zkus to znovu.');
+});

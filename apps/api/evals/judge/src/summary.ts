@@ -94,11 +94,11 @@ export function notJudgedReason(list: Row[], incomplete: Record<string, number>)
 
 const HEADING = '## Soudce Sol (promptfoo, jen pro srovnání)';
 
-const notJudgedLine = (reason: string) => `**Neposouzeno:** ${redact(reason)}. Nic z toho není úspěch.`;
+export const notJudgedLine = (reason: string) => `**Neposouzeno:** ${redact(reason)}. Nic z toho není úspěch.`;
 
-const spendText = (spend: number | null) => `Útrata OpenAI: ${spend === null ? 'neznámá' : `${spend.toFixed(6)} USD`}.`;
+export const spendText = (spend: number | null) => `Útrata OpenAI: ${spend === null ? 'neznámá' : `${spend.toFixed(6)} USD`}.`;
 
-const cell = (text: string) => text.replace(/\|/g, '\\|').replace(/\s+/g, ' ').slice(0, 200);
+export const cell = (text: string, limit = 200) => text.replace(/\|/g, '\\|').replace(/\s+/g, ' ').slice(0, limit);
 
 const label = (pass: boolean | null) => (pass === null ? '–' : pass ? 'platí' : 'neplatí');
 

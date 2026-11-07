@@ -1,7 +1,7 @@
 import { test, type TestContext } from 'node:test';
 import assert from 'node:assert/strict';
 import { spawnSync } from 'node:child_process';
-import { chmodSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
+import { chmodSync, existsSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { delimiter, join } from 'node:path';
 import { fileURLToPath } from 'node:url';
@@ -131,7 +131,7 @@ test('soudce Sol: vstup je ve výchozím stavu vypnutý a běh jen ručně, ne n
   assert.equal(input.default, false);
   assert.deepEqual(Object.keys(workflow.on), ['workflow_dispatch']);
   assert.equal(solJudge.if?.includes('inputs.sol_judge'), true);
-  assert.equal(preflight.if, '${{ inputs.sol_judge }}');
+  assert.equal(preflight.if, '${{ inputs.sol_judge || inputs.labelled_set }}');
 });
 
 test('klíč OpenAI má jen krok soudce a nikdo vedle něj klíč k Anthropicu', () => {
@@ -177,4 +177,48 @@ test('spadlá instalace nebo test napíše stejné „neposouzeno“ přes notJu
     const step = candidate.steps.find((s) => s.run?.includes('src/notJudged.ts'));
     assert.match(step?.if ?? '', /failure\(\)/);
   }
+});
+
+// Označená sada (#567): běh Solu bez evalů. Stejný job jako `sol_judge`, takže nastavení není kde rozejít.
+
+test('označená sada: vstup je ve výchozím stavu vypnutý', () => {
+  const input = workflow.on.workflow_dispatch.inputs.labelled_set!;
+  assert.equal(input.type, 'boolean');
+  assert.equal(input.default, false);
+});
+
+test('označená sada nepustí job evals: podmínka začíná její negací a jinak se nemění', () => {
+  assert.equal(
+    job.if,
+    "${{ !inputs.labelled_set && !cancelled() && (needs.sol-judge-preflight.result == 'success' || needs.sol-judge-preflight.result == 'skipped') }}",
+  );
+});
+
+test('klíč k Anthropicu má jen job evals, který se sadou neběží', () => {
+  const withKey = Object.entries(workflow.jobs).filter(([, candidate]) => JSON.stringify(candidate).includes('ANTHROPIC')).map(([name]) => name);
+  assert.deepEqual(withKey, ['evals']);
+});
+
+test('označená sada běží stejným preflightem a stejným jobem soudce, po přeskočených evalech i bez nich', () => {
+  assert.equal(solJudge.if, "${{ !cancelled() && (inputs.sol_judge || inputs.labelled_set) && needs.sol-judge-preflight.result == 'success' }}");
+  assert.deepEqual(solJudge.needs, ['sol-judge-preflight', 'evals']);
+});
+
+test('nastavení soudce je v souboru jen jednou, druhá kopie by se mohla rozejít', () => {
+  for (const name of ['PROMPTFOO_DISABLE_TELEMETRY', 'PROMPTFOO_DISABLE_UPDATE', 'PROMPTFOO_DISABLE_REMOTE_GENERATION', 'PROMPTFOO_DISABLE_SHARING', 'PROMPTFOO_CACHE_ENABLED', 'PROMPTFOO_INSECURE_SSL', 'PROMPTFOO_DISABLE_TEMPLATING', 'PROMPTFOO_MAX_EVAL_TIME_MS']) {
+    assert.ok(solJudge.env?.[name], name);
+    assert.equal(source.split(`${name}:`).length - 1, 1, name);
+  }
+});
+
+test('vstup označené sady dojde do kroku soudce a pustí sadu místo exportu; bez něj běží export', (t) => {
+  const inputs = (labelled_set: string) => resolved(judgeStep().env, { labelled_set });
+  assert.deepEqual(stubArguments(t, 'node', judgeStep().run, inputs('true')), ['src/labelled/run.ts', 'labels/labelled-v1.json', 'sol-verdicts.json']);
+  assert.deepEqual(stubArguments(t, 'node', judgeStep().run, inputs('false')), ['src/run.ts', '', 'sol-verdicts.json']);
+});
+
+test('označená sada: soubor sady existuje a export z evalů se nestahuje', () => {
+  assert.ok(existsSync(new URL('../../apps/api/evals/judge/labels/labelled-v1.json', import.meta.url)));
+  const download = solJudge.steps.find((step) => step.uses?.startsWith('actions/download-artifact'));
+  assert.equal(download?.if, '${{ !inputs.labelled_set }}');
 });

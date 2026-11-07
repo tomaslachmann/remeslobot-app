@@ -120,9 +120,9 @@ jobs:
           AI_CHANGE_SENTENCE_MODEL: ${{ inputs.sentence_model }}
           AI_CHANGE_SENTENCE_THINKING: ${{ inputs.sentence_thinking }}
           AI_CHANGE_SENTENCE_EFFORT: ${{ inputs.sentence_effort }}
-          EXPORT_JUDGMENTS: ${{ inputs.sol_judge && '1' || '' }}
+          SOL_JUDGE: ${{ inputs.sol_judge }}
           ANTHROPIC_API_KEY: ${{ secrets.ANTHROPIC_API_KEY }}
-        run: php artisan evals:run ${MODEL:+"--model=$MODEL"} ${CASES:+"--case=$CASES"} --repeat="$REPEAT" --max-cost="$MAX_COST" ${EXPORT_JUDGMENTS:+--export-judgments} --markdown="$GITHUB_STEP_SUMMARY"
+        run: php artisan evals:run ${MODEL:+"--model=$MODEL"} ${CASES:+"--case=$CASES"} --repeat="$REPEAT" --max-cost="$MAX_COST" $([ "$SOL_JUDGE" = true ] && printf %s --export-judgments) --markdown="$GITHUB_STEP_SUMMARY"
       - if: always() && steps.key.outputs.skip != 'true'
         uses: actions/upload-artifact@v4
         with:

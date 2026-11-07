@@ -42,7 +42,7 @@ function resolved(env: Env | undefined, inputs: Env): Env {
 }
 
 // Argumenty `php` z kroku eval sady při ručním běhu se vstupem `cases`.
-function phpArguments(t: TestContext, cases: string): string[] {
+function phpArguments(t: TestContext, cases: string, overrides: Env = {}): string[] {
   const directory = mkdtempSync(join(tmpdir(), 'evals-workflow-'));
   t.after(() => rmSync(directory, { recursive: true, force: true }));
   const php = join(directory, 'php');
@@ -50,7 +50,7 @@ function phpArguments(t: TestContext, cases: string): string[] {
   chmodSync(php, 0o755);
 
   const inputs = Object.fromEntries(
-    Object.entries(workflow.on.workflow_dispatch.inputs).map(([name, input]) => [name, name === 'cases' ? cases : (input.default ?? '')]),
+    Object.entries(workflow.on.workflow_dispatch.inputs).map(([name, input]) => [name, name === 'cases' ? cases : (overrides[name] ?? input.default ?? '')]),
   );
   const step = evalsStep();
   const result = spawnSync('bash', ['-e', '-c', step.run], {
@@ -71,6 +71,12 @@ function phpArguments(t: TestContext, cases: string): string[] {
 function addedBy(t: TestContext, cases: string): string[] {
   const all = phpArguments(t, '');
   return phpArguments(t, cases).filter((argument) => !all.includes(argument));
+}
+
+// Co přidaly vstupy `overrides` proti běhu s výchozími vstupy.
+function addedByInputs(t: TestContext, overrides: Env): string[] {
+  const all = phpArguments(t, '');
+  return phpArguments(t, '', overrides).filter((argument) => !all.includes(argument));
 }
 
 test('vstup s jedním případem předá právě jeden argument --case', (t) => {
@@ -99,3 +105,12 @@ test('model věty ze vstupů dojde do prostředí kroku a prázdný vstup nechá
   assert.equal(env.AI_CHANGE_SENTENCE_EFFORT, 'low');
   assert.equal(resolved(evalsStep().env, {}).AI_CHANGE_SENTENCE_MODEL, '');
 });
+
+// Soudce Sol (#566): export posudků jen se vstupem `sol_judge`, ve výchozím stavu ne. Actions
+// předá vstup typu boolean jako text `true` nebo `false`.
+test('vstup sol_judge přidá export posudků a výchozí stav ho nepřidá', (t) => {
+  assert.deepEqual(addedByInputs(t, { sol_judge: 'true' }), ['--export-judgments']);
+  assert.equal(phpArguments(t, '', { sol_judge: 'false' }).includes('--export-judgments'), false);
+  assert.equal(phpArguments(t, '').includes('--export-judgments'), false);
+});
+

@@ -6,7 +6,10 @@ import type { CardContent } from './cardContent';
 
 /**
  * Hlavička karty: ikona, název a odznak stavu vpravo. Když se při velkém písmu vedle sebe nevejdou,
- * odznak jde na další řádek, název se nikdy nezmáčkne na nulu. `spoken`: co místo názvu řekne čtečka.
+ * odznak jde na další řádek a název se případně zalomí. `heading` má jen `flexGrow`, schválně bez
+ * `flexShrink`: jediné dítě s obojím dostane v Yoze základ 0, řádek by se nikdy nezalomil a odznak by
+ * název zmáčkl na nulu. Širší než řádek být nemůže, Yoga mu základ měří nejvýš na šířku rodiče.
+ * `spoken`: co místo názvu řekne čtečka.
  */
 export function CardHeader({ icon, title, badge, spoken }: NonNullable<CardContent['header']>) {
   return (
@@ -32,6 +35,6 @@ const styles = StyleSheet.create({
     paddingHorizontal: spacing.l,
     paddingBottom: spacing.xs,
   },
-  heading: { flexDirection: 'row', alignItems: 'center', gap: spacing.s, flexGrow: 1, flexShrink: 1 },
+  heading: { flexDirection: 'row', alignItems: 'center', gap: spacing.s, flexGrow: 1 },
   title: { ...typography.choice, flexShrink: 1, color: colors.text.ink },
 });

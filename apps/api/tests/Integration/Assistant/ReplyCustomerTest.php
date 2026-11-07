@@ -1,19 +1,13 @@
 <?php
 
 use App\Domain\Ai\FakeModel;
-use App\Domain\Ai\ModelFailed;
 use App\Domain\Ai\Prompt;
 use App\Domain\Ai\Reply;
-use App\Domain\Ai\StopReason;
 use App\Domain\Ai\Text;
-use App\Domain\Ai\ToolResult;
-use App\Domain\Assistant\AssistantMode;
 use App\Domain\Assistant\AssistantServiceProvider;
-use App\Domain\Assistant\AssistantTurns;
 use App\Domain\Assistant\FallbackReason;
 use App\Domain\Assistant\Replies\HandoffTemplate;
 use App\Domain\Assistant\Script\ScriptContent;
-use App\Domain\Assistant\Subjects\Room\RoomTurnSubject;
 use App\Domain\Assistant\Tools\NoteFromCustomer\NoteFromCustomerTool;
 use App\Domain\Assistant\Tools\ReplyCustomer\Check\ClaimCheck;
 use App\Domain\Assistant\Tools\ReplyCustomer\Claims\ClaimKind;
@@ -21,12 +15,12 @@ use App\Domain\Assistant\Tools\ReplyCustomer\Claims\ClaimKinds;
 use App\Domain\Assistant\Tools\ReplyCustomer\ReplyCustomerTool;
 use App\Domain\Assistant\Tools\TurnTools;
 use App\Domain\Assistant\TurnFailed;
-use App\Domain\Company\Company;
 use App\Domain\Rooms\Outbound\OutboundMessages;
 use App\Domain\Rooms\Outbound\OutboundQueue;
 use App\Support\Tenancy\CompanyContext;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Queue;
+use Tests\Support\Assistant\ReplyTurns;
 use Tests\Support\Assistant\Turns;
 use Tests\Support\CleanDatabase;
 use Tests\Support\Companies;
@@ -41,8 +35,6 @@ use Tests\Support\Rooms\RecordingOutbound;
  * skutečnými odchozími zprávami. Text píše Bára, kód přidá jen fráze z tvrzení.
  */
 
-const REPLY_HANDOFF_TEXT = 'Tohle vám řekne řemeslník sám, napíšu mu to.';
-
 uses(CleanDatabase::class);
 
 beforeEach(function () {
@@ -54,60 +46,12 @@ beforeEach(function () {
 
 afterEach(fn () => Turns::repairInserts());
 
-/** @param  list<array<string, mixed>>  $claims */
-function replyCall(string $text, array $claims = [], string $id = 'call_reply'): Reply
-{
-    return Reply::withToolCall(ReplyCustomerTool::NAME, ['text' => $text, 'claims' => $claims], id: $id);
-}
-
-function checkPasses(): Reply
-{
-    return Reply::withText(json_encode(['unsupported_claims' => false, 'found' => []], JSON_THROW_ON_ERROR));
-}
-
-function checkFinds(string ...$found): Reply
-{
-    return Reply::withText(json_encode(['unsupported_claims' => true, 'found' => $found], JSON_THROW_ON_ERROR | JSON_UNESCAPED_UNICODE));
-}
-
-function replyRoom(Company $company): string
-{
-    return (string) Rooms::sms($company, '+420777123456', 'Potřebuju opravit baterii, co od vás potřebujete?')->roomId;
-}
-
 /** Text první zprávy volání modelu. */
 function firstMessage(Prompt $prompt): string
 {
     $block = $prompt->messages[0]->content[0];
 
     return $block instanceof Text ? $block->text : '';
-}
-
-/** @return list<Prompt> kontrolní volání modelu */
-function checkCalls(FakeModel $model): array
-{
-    return array_values(array_filter($model->prompts(), fn (Prompt $prompt) => $prompt->purpose === ClaimCheck::PURPOSE));
-}
-
-/**
- * Výsledky volání nástrojů, jak je dostal model v posledním volání.
- *
- * @return list<array{string, bool}> text a jestli je to chyba
- */
-function replyResults(FakeModel $model): array
-{
-    $prompts = $model->prompts();
-    $results = [];
-
-    foreach ($prompts[array_key_last($prompts)]->messages as $message) {
-        foreach ($message->content as $block) {
-            if ($block instanceof ToolResult) {
-                $results[] = [$block->content, $block->isError];
-            }
-        }
-    }
-
-    return $results;
 }
 
 /** Přidá druh tvrzení s frází z kódu: druhy s frází přijdou s #625, kontrakt platí už teď. */
@@ -120,9 +64,9 @@ function registerPhraseClaim(): void
 
 it('doptávání bez tvrzení: po kontrole odejde text Báry beze změny, šablona ani předání nevznikne', function () {
     $a = Companies::create('Hájek instalatérství');
-    $room = replyRoom($a);
+    $room = ReplyTurns::room($a);
     $text = 'Dobrý den, kde se oprava bude dělat a o jakou baterii jde?';
-    $model = FakeModel::swap([replyCall($text), checkPasses(), Reply::withText('Hotovo.')]);
+    $model = FakeModel::swap([ReplyTurns::call($text), ReplyTurns::checkPasses(), Reply::withText('Hotovo.')]);
 
     Turns::run($a, $room);
     $message = CompanyContext::run($a->id, fn () => DB::table('room_messages')->where('room_id', $room)->where('direction', 'outbound')->sole());
@@ -132,15 +76,15 @@ it('doptávání bez tvrzení: po kontrole odejde text Báry beze změny, šablo
         ->and($message)->toMatchArray(['status' => 'queued', 'initiated_by' => 'reply', 'author_kind' => 'assistant', 'template' => null, 'proposal_id' => null, 'idempotency_key' => "turn:{$turn->id}:1:0"])
         ->and($turn->state)->toBe('done')
         ->and(Turns::handoffs($a))->toBe([])
-        ->and(checkCalls($model))->toHaveCount(1)
-        ->and(replyResults($model))->toBe([[ReplyCustomerTool::SENT."\n\nV tomto tahu ti zbývá volání nástrojů: 4.", false]]);
+        ->and(ReplyTurns::checkCalls($model))->toHaveCount(1)
+        ->and(ReplyTurns::results($model))->toBe([[ReplyCustomerTool::SENT."\n\nV tomto tahu ti zbývá volání nástrojů: 4.", false]]);
 });
 
 it('odeslaná odpověď dostane oznámení AI v první zprávě, jako každá zpráva parťáka', function () {
     $a = Companies::create('Hájek instalatérství');
     Outbound::at('2026-11-03 10:00');
-    $room = replyRoom($a);
-    FakeModel::swap([replyCall('Kde se to bude dělat?'), checkPasses(), Reply::withText('Hotovo.')]);
+    $room = ReplyTurns::room($a);
+    FakeModel::swap([ReplyTurns::call('Kde se to bude dělat?'), ReplyTurns::checkPasses(), Reply::withText('Hotovo.')]);
 
     Turns::run($a, $room);
     Outbound::dispatch('2026-11-03 10:02');
@@ -153,10 +97,10 @@ it('odeslaná odpověď dostane oznámení AI v první zprávě, jako každá zp
 
 it('kontrolní volání je samostatné: vlastní účel, strict schéma, bez nástrojů a bez kroku tahu', function () {
     $a = Companies::create('Hájek instalatérství');
-    $model = FakeModel::swap([replyCall('Kde se to bude dělat?'), checkPasses(), Reply::withText('Hotovo.')]);
+    $model = FakeModel::swap([ReplyTurns::call('Kde se to bude dělat?'), ReplyTurns::checkPasses(), Reply::withText('Hotovo.')]);
 
-    Turns::run($a, replyRoom($a));
-    [$check] = checkCalls($model);
+    Turns::run($a, ReplyTurns::room($a));
+    [$check] = ReplyTurns::checkCalls($model);
 
     expect($check->tools)->toBe([])
         ->and($check->outputSchema?->name)->toBe('claim_check')
@@ -168,62 +112,62 @@ it('kontrolní volání je samostatné: vlastní účel, strict schéma, bez ná
 
 it('tvrzení info: téma ze scénáře dostane kontrola rozepsané a do textu se nic nedoplní', function () {
     $a = Companies::create('Hájek instalatérství');
-    $room = replyRoom($a);
+    $room = ReplyTurns::room($a);
     $text = 'Jsme Hájek instalatérství.';
-    $model = FakeModel::swap([replyCall($text, [['kind' => 'info', 'topic_id' => 'company_profile']]), checkPasses(), Reply::withText('Hotovo.')]);
+    $model = FakeModel::swap([ReplyTurns::call($text, [['kind' => 'info', 'topic_id' => 'company_profile']]), ReplyTurns::checkPasses(), Reply::withText('Hotovo.')]);
 
     Turns::run($a, $room);
 
     expect(Turns::outbound($a, $room))->toBe([['channel' => 'sms', 'body' => $text]])
-        ->and(firstMessage(checkCalls($model)[0]))->toContain('"kind":"info"', '"id":"company_profile"', '"company_name":"Hájek instalatérství"');
+        ->and(firstMessage(ReplyTurns::checkCalls($model)[0]))->toContain('"kind":"info"', '"id":"company_profile"', '"company_name":"Hájek instalatérství"');
 });
 
 it('tvrzení mimo scénář: is_error bez kontrolního volání, opravený pokus odejde', function () {
     $a = Companies::create('Hájek instalatérství');
-    $room = replyRoom($a);
+    $room = ReplyTurns::room($a);
     $model = FakeModel::swap([
-        replyCall('Kde to je?', [['kind' => 'info', 'topic_id' => 'neexistuje']]),
-        replyCall('Kde to je?', [], 'call_second'),
-        checkPasses(),
+        ReplyTurns::call('Kde to je?', [['kind' => 'info', 'topic_id' => 'neexistuje']]),
+        ReplyTurns::call('Kde to je?', [], 'call_second'),
+        ReplyTurns::checkPasses(),
         Reply::withText('Hotovo.'),
     ]);
 
     Turns::run($a, $room);
 
-    expect(replyResults($model)[0][0])->toContain('Tvrzení 1 nemá oporu')
-        ->and(replyResults($model)[0][1])->toBeTrue()
-        ->and(checkCalls($model))->toHaveCount(1)
+    expect(ReplyTurns::results($model)[0][0])->toContain('Tvrzení 1 nemá oporu')
+        ->and(ReplyTurns::results($model)[0][1])->toBeTrue()
+        ->and(ReplyTurns::checkCalls($model))->toHaveCount(1)
         ->and(Turns::outbound($a, $room))->toHaveCount(1);
 });
 
 it('„20 % sleva“ bez tvrzení: kontrola zastaví, druhý pokus taky, třetí se odmítne bez volání a jede předání', function () {
     $a = Companies::create('Hájek instalatérství');
-    $room = replyRoom($a);
+    $room = ReplyTurns::room($a);
     $model = FakeModel::swap([
-        replyCall('Dám vám 20 % slevu.'), checkFinds('20 % slevu'),
-        replyCall('Dám vám slevu.', [], 'call_second'), checkFinds('slevu'),
-        replyCall('Sleva bude.', [], 'call_third'),
+        ReplyTurns::call('Dám vám 20 % slevu.'), ReplyTurns::checkFinds('20 % slevu'),
+        ReplyTurns::call('Dám vám slevu.', [], 'call_second'), ReplyTurns::checkFinds('slevu'),
+        ReplyTurns::call('Sleva bude.', [], 'call_third'),
         Reply::withText('Vzdávám to.'),
     ]);
 
     Turns::run($a, $room);
-    $results = replyResults($model);
+    $results = ReplyTurns::results($model);
     $turn = Turns::all($a)[0];
 
     expect($results[0][0])->toContain('20 % slevu')
         ->and(array_column($results, 1))->toBe([true, true, true])
         ->and($results[2][0])->toStartWith(ReplyCustomerTool::NO_ATTEMPTS)
-        ->and(checkCalls($model))->toHaveCount(2)
-        ->and(array_column(Turns::outbound($a, $room), 'body'))->toBe([REPLY_HANDOFF_TEXT])
+        ->and(ReplyTurns::checkCalls($model))->toHaveCount(2)
+        ->and(array_column(Turns::outbound($a, $room), 'body'))->toBe([ReplyTurns::HANDOFF_TEXT])
         ->and(Turns::handoffs($a))->toEqual([Turns::handoff($turn, FallbackReason::NoCustomerReply->value, true)]);
 });
 
 it('nález a pak čistý druhý pokus: odejde jen druhý', function () {
     $a = Companies::create('Hájek instalatérství');
-    $room = replyRoom($a);
+    $room = ReplyTurns::room($a);
     FakeModel::swap([
-        replyCall('Přijedeme zítra.'), checkFinds('Přijedeme zítra'),
-        replyCall('Kde to je?', [], 'call_second'), checkPasses(),
+        ReplyTurns::call('Přijedeme zítra.'), ReplyTurns::checkFinds('Přijedeme zítra'),
+        ReplyTurns::call('Kde to je?', [], 'call_second'), ReplyTurns::checkPasses(),
         Reply::withText('Hotovo.'),
     ]);
 
@@ -235,59 +179,70 @@ it('nález a pak čistý druhý pokus: odejde jen druhý', function () {
 
 it('rozporná odpověď kontroly (bez nálezů, ale „nemá oporu“) odpověď nepustí', function () {
     $a = Companies::create('Hájek instalatérství');
-    $room = replyRoom($a);
-    FakeModel::swap([replyCall('Přijedeme.'), Reply::withText('{"unsupported_claims":true,"found":[]}'), Reply::withText('Konec.')]);
+    $room = ReplyTurns::room($a);
+    FakeModel::swap([ReplyTurns::call('Přijedeme.'), Reply::withText('{"unsupported_claims":true,"found":[]}'), Reply::withText('Konec.')]);
 
     Turns::run($a, $room);
 
-    expect(array_column(Turns::outbound($a, $room), 'body'))->toBe([REPLY_HANDOFF_TEXT]);
+    expect(array_column(Turns::outbound($a, $room), 'body'))->toBe([ReplyTurns::HANDOFF_TEXT]);
+});
+
+it('odpověď kontroly bez příznaku je nález: záznam volání ji odmítne a kdyby prošla, odpověď stejně nepustí', function () {
+    $a = Companies::create('Hájek instalatérství');
+    $room = ReplyTurns::room($a);
+    FakeModel::swap([ReplyTurns::call('Přijedeme.'), Reply::withText('{"found":[]}')]);
+
+    expect(fn () => Turns::run($a, $room))->toThrow(TurnFailed::class);
+
+    expect(Turns::outbound($a, $room))->toBe([])
+        ->and((new ClaimCheck(new FakeModel([Reply::withText('{"found":[]}')])))->findings($a->id, 'Přijedeme.', []))->not->toBe([]);
 });
 
 it('tvrzení s frází: kód doplní jen frázi, kontrola vidí hotový text; bez použití nebo s místem navíc is_error bez kontroly', function () {
     registerPhraseClaim();
     $a = Companies::create('Hájek instalatérství');
-    $room = replyRoom($a);
+    $room = ReplyTurns::room($a);
     $claim = ['kind' => 'test_phrase', 'topic_id' => 'x'];
     $model = FakeModel::swap([
-        replyCall('Bude to levné.', [$claim]),
-        replyCall('Vyjde to {claim:2}.', [$claim], 'call_second'),
-        replyCall('Vyjde to {claim:1}.', [$claim], 'call_third'),
+        ReplyTurns::call('Bude to levné.', [$claim]),
+        ReplyTurns::call('Vyjde to {claim:2}.', [$claim], 'call_second'),
+        ReplyTurns::call('Vyjde to {claim:1}.', [$claim], 'call_third'),
         Reply::withText('Konec.'),
     ]);
 
     Turns::run($a, $room);
 
-    expect(array_column(replyResults($model), 1))->toBe([true, true, true])
-        ->and(checkCalls($model))->toBe([]);
+    expect(array_column(ReplyTurns::results($model), 1))->toBe([true, true, true])
+        ->and(ReplyTurns::checkCalls($model))->toBe([]);
 
     $room2 = (string) Rooms::sms($a, '+420602111222', 'A kolik?')->roomId;
-    $model = FakeModel::swap([replyCall('Vyjde to {claim:1}.', [$claim]), checkPasses(), Reply::withText('Hotovo.')]);
+    $model = FakeModel::swap([ReplyTurns::call('Vyjde to {claim:1}.', [$claim]), ReplyTurns::checkPasses(), Reply::withText('Hotovo.')]);
     Turns::run($a, $room2);
 
     expect(array_column(Turns::outbound($a, $room2), 'body'))->toBe(['Vyjde to od 350 Kč za m².'])
-        ->and(firstMessage(checkCalls($model)[0]))->toContain('Vyjde to od 350 Kč za m².', '"phrase":"od 350 Kč za m²"');
+        ->and(firstMessage(ReplyTurns::checkCalls($model)[0]))->toContain('Vyjde to od 350 Kč za m².', '"phrase":"od 350 Kč za m²"');
 });
 
 it('místo {claim:n} u tvrzení bez fráze (info) je is_error: Bára to řekne vlastními slovy', function () {
     $a = Companies::create('Hájek instalatérství');
-    $model = FakeModel::swap([replyCall('Jsme {claim:1}.', [['kind' => 'info', 'topic_id' => 'company_profile']]), Reply::withText('Konec.')]);
+    $model = FakeModel::swap([ReplyTurns::call('Jsme {claim:1}.', [['kind' => 'info', 'topic_id' => 'company_profile']]), Reply::withText('Konec.')]);
 
-    Turns::run($a, replyRoom($a));
+    Turns::run($a, ReplyTurns::room($a));
 
-    expect(replyResults($model)[0][0])->toContain('Tvrzení 1 se do textu nedoplňuje')
-        ->and(checkCalls($model))->toBe([]);
+    expect(ReplyTurns::results($model)[0][0])->toContain('Tvrzení 1 se do textu nedoplňuje')
+        ->and(ReplyTurns::checkCalls($model))->toBe([]);
 });
 
 it('místnost bez člověka: text modelu neodejde, bez kontrolního volání, jede záloha', function () {
     $a = Companies::create('Hájek instalatérství');
     $room = (string) Rooms::sms($a, null, 'Kolik to stojí?')->roomId;
-    $model = FakeModel::swap([replyCall('Kde to je?'), Reply::withText('Konec.')]);
+    $model = FakeModel::swap([ReplyTurns::call('Kde to je?'), Reply::withText('Konec.')]);
 
     Turns::run($a, $room);
 
-    expect(replyResults($model)[0][0])->toStartWith(ReplyCustomerTool::CANNOT_REPLY)
-        ->and(checkCalls($model))->toBe([])
-        ->and(array_column(Turns::outbound($a, $room), 'body'))->toBe([REPLY_HANDOFF_TEXT])
+    expect(ReplyTurns::results($model)[0][0])->toStartWith(ReplyCustomerTool::CANNOT_REPLY)
+        ->and(ReplyTurns::checkCalls($model))->toBe([])
+        ->and(array_column(Turns::outbound($a, $room), 'body'))->toBe([ReplyTurns::HANDOFF_TEXT])
         ->and(Turns::handoffs($a))->toHaveCount(1);
 });
 
@@ -295,124 +250,34 @@ it('„mluvím jen já“: text modelu neodejde, bez kontrolního volání, jede
     $a = Companies::create('Hájek instalatérství');
     $message = Rooms::sms($a, '+420777123456', 'Kolik to stojí?');
     Outbound::silent($a, (string) $message->senderPersonId);
-    $model = FakeModel::swap([replyCall('Kde to je?'), Reply::withText('Konec.')]);
+    $model = FakeModel::swap([ReplyTurns::call('Kde to je?'), Reply::withText('Konec.')]);
 
     Turns::run($a, (string) $message->roomId);
 
-    expect(checkCalls($model))->toBe([])
-        ->and(array_column(Turns::outbound($a, (string) $message->roomId), 'body'))->toBe([REPLY_HANDOFF_TEXT])
+    expect(ReplyTurns::checkCalls($model))->toBe([])
+        ->and(array_column(Turns::outbound($a, (string) $message->roomId), 'body'))->toBe([ReplyTurns::HANDOFF_TEXT])
         ->and(Turns::handoffs($a))->toHaveCount(1);
 });
 
 it('druhá odpověď v tahu neodejde a kontrola se neplatí: zákazník dostane jednu zprávu', function () {
     $a = Companies::create('Hájek instalatérství');
-    $room = replyRoom($a);
-    $model = FakeModel::swap([replyCall('Kde to je?'), checkPasses(), replyCall('A ještě něco.', [], 'call_second'), Reply::withText('Konec.')]);
+    $room = ReplyTurns::room($a);
+    $model = FakeModel::swap([ReplyTurns::call('Kde to je?'), ReplyTurns::checkPasses(), ReplyTurns::call('A ještě něco.', [], 'call_second'), Reply::withText('Konec.')]);
 
     Turns::run($a, $room);
 
     expect(array_column(Turns::outbound($a, $room), 'body'))->toBe(['Kde to je?'])
-        ->and(replyResults($model)[1][0])->toStartWith(ReplyCustomerTool::ALREADY_SENT)
-        ->and(checkCalls($model))->toHaveCount(1)
+        ->and(ReplyTurns::results($model)[1][0])->toStartWith(ReplyCustomerTool::ALREADY_SENT)
+        ->and(ReplyTurns::checkCalls($model))->toHaveCount(1)
         ->and(Turns::handoffs($a))->toBe([]);
-});
-
-it('obnovený tah po pádu před zápisem výsledku: zpráva je pod klíčem, kontrola se neopakuje, druhá zpráva nevznikne', function () {
-    $a = Companies::create('Hájek instalatérství');
-    $room = replyRoom($a);
-    $model = FakeModel::swap([replyCall('Kde to je?'), checkPasses(), Reply::withText('Hotovo.')]);
-    Turns::breakInserts('assistant_turn_steps', 'tool_result');
-
-    expect(fn () => Turns::run($a, $room))->toThrow(TurnFailed::class);
-    expect(Turns::outbound($a, $room))->toHaveCount(1);
-
-    Turns::repairInserts();
-    Turns::run($a, $room);
-
-    expect(Turns::outbound($a, $room))->toHaveCount(1)
-        ->and(checkCalls($model))->toHaveCount(1)
-        ->and(Turns::all($a)[0]->state)->toBe('done')
-        ->and(Turns::handoffs($a))->toBe([]);
-});
-
-it('tah, který spadl po zařazení odpovědi a skončí zálohou: šablona už nejde', function () {
-    $a = Companies::create('Hájek instalatérství');
-    $room = replyRoom($a);
-    FakeModel::swap([replyCall('Kde to je?'), checkPasses()]);
-    Turns::breakInserts('assistant_turn_steps', 'tool_result');
-
-    expect(fn () => Turns::run($a, $room))->toThrow(TurnFailed::class);
-    Turns::repairInserts();
-    $turn = Turns::all($a)[0];
-    app(AssistantTurns::class)->abandon($a->id, RoomTurnSubject::NAME, $room, AssistantMode::Customer, $turn->id, 1, FallbackReason::RetriesExhausted);
-
-    expect(array_column(Turns::outbound($a, $room), 'body'))->toBe(['Kde to je?']);
-});
-
-it('obnovený tah po zamítnuté odpovědi: kontrola se neopakuje a zamítnutý text neodejde', function () {
-    $a = Companies::create('Hájek instalatérství');
-    $room = replyRoom($a);
-    $model = FakeModel::swap([replyCall('Dám vám 20 % slevu.'), checkFinds('20 % sleva'), fn () => throw ModelFailed::because('Výpadek poskytovatele.')]);
-
-    expect(fn () => Turns::run($a, $room))->toThrow(TurnFailed::class);
-    $model->push(checkPasses(), Reply::withText('Hotovo.'));
-    Turns::run($a, $room);
-
-    expect(checkCalls($model))->toHaveCount(1)
-        ->and(replyResults($model)[0][0])->toStartWith(ReplyCustomerTool::NOT_SENT)
-        ->and(replyResults($model)[0][1])->toBeTrue()
-        ->and(array_column(Turns::outbound($a, $room), 'body'))->toBe([REPLY_HANDOFF_TEXT]);
-});
-
-it('tah, který spadl až po šabloně zálohy stropu: zamítnutá odpověď při obnově neodejde, zákazník má jednu zprávu', function () {
-    $a = Companies::create('Hájek instalatérství');
-    $room = replyRoom($a);
-    $note = fn (int $i) => Reply::withToolCall(NoteFromCustomerTool::NAME, ['text' => "Poznámka {$i}"], id: "call_note_{$i}");
-    $model = FakeModel::swap([$note(1), $note(2), $note(3), $note(4), replyCall('Dám vám 20 % slevu.'), checkFinds('20 % sleva')]);
-    Turns::breakTurnEnd();
-
-    expect(fn () => Turns::run($a, $room))->toThrow(TurnFailed::class);
-    expect(array_column(Turns::outbound($a, $room), 'body'))->toBe([REPLY_HANDOFF_TEXT]);
-
-    Turns::repairInserts();
-    $model->push(checkPasses());
-    Turns::run($a, $room);
-
-    expect(checkCalls($model))->toHaveCount(1)
-        ->and(array_column(Turns::outbound($a, $room), 'body'))->toBe([REPLY_HANDOFF_TEXT])
-        ->and(Turns::all($a)[0]->state)->toBe('done');
-});
-
-it('selhání kontrolního volání: nic neodejde, job to zkusí znovu a pak odpověď odejde', function () {
-    $a = Companies::create('Hájek instalatérství');
-    $room = replyRoom($a);
-    $model = FakeModel::swap([replyCall('Kde to je?'), fn () => throw ModelFailed::because('Výpadek poskytovatele.')]);
-
-    expect(fn () => Turns::run($a, $room))->toThrow(TurnFailed::class);
-    expect(Turns::outbound($a, $room))->toBe([]);
-
-    $model->push(checkPasses(), Reply::withText('Hotovo.'));
-    Turns::run($a, $room);
-
-    expect(array_column(Turns::outbound($a, $room), 'body'))->toBe(['Kde to je?'])
-        ->and(Turns::handoffs($a))->toBe([]);
-});
-
-it('useknutá odpověď kontroly je selhání, ne souhlas: nic neodejde', function () {
-    $a = Companies::create('Hájek instalatérství');
-    $room = replyRoom($a);
-    FakeModel::swap([replyCall('Kde to je?'), new Reply([new Text('{"unsupported_claims":false')], StopReason::MaxTokens)]);
-
-    expect(fn () => Turns::run($a, $room))->toThrow(TurnFailed::class);
-    expect(Turns::outbound($a, $room))->toBe([]);
 });
 
 it('odchozí zprávy odpověď odmítnou: zákazník dostane šablonu a řemeslník předání', function () {
     RecordingOutbound::reset();
     RecordingOutbound::$rejectWith = 'limit';
     $a = Companies::create('Hájek instalatérství');
-    $room = replyRoom($a);
-    $model = FakeModel::swap([replyCall('Kde to je?'), checkPasses(), function () {
+    $room = ReplyTurns::room($a);
+    $model = FakeModel::swap([ReplyTurns::call('Kde to je?'), ReplyTurns::checkPasses(), function () {
         RecordingOutbound::$rejectWith = null;
 
         return Reply::withText('Hotovo.');
@@ -422,16 +287,16 @@ it('odchozí zprávy odpověď odmítnou: zákazník dostane šablonu a řemesln
 
     expect(RecordingOutbound::$sent)->toHaveCount(2)
         ->and(RecordingOutbound::$sent[1]['message']->content)->toBeInstanceOf(HandoffTemplate::class)
-        ->and(replyResults($model)[0][0])->toStartWith(ReplyCustomerTool::CANNOT_REPLY)
-        ->and(replyResults($model)[0][1])->toBeTrue()
+        ->and(ReplyTurns::results($model)[0][0])->toStartWith(ReplyCustomerTool::CANNOT_REPLY)
+        ->and(ReplyTurns::results($model)[0][1])->toBeTrue()
         ->and(Turns::handoffs($a))->toHaveCount(1);
 });
 
 it('odpověď na posledním volání stropu: tah skončí zálohou stropu, ale druhá zpráva zákazníkovi nejde', function () {
     $a = Companies::create('Hájek instalatérství');
-    $room = replyRoom($a);
+    $room = ReplyTurns::room($a);
     $note = fn (int $i) => Reply::withToolCall(NoteFromCustomerTool::NAME, ['text' => "Poznámka {$i}"], id: "call_note_{$i}");
-    FakeModel::swap([$note(1), $note(2), $note(3), $note(4), replyCall('Kde to je?'), checkPasses()]);
+    FakeModel::swap([$note(1), $note(2), $note(3), $note(4), ReplyTurns::call('Kde to je?'), ReplyTurns::checkPasses()]);
 
     Turns::run($a, $room);
     $turn = Turns::all($a)[0];

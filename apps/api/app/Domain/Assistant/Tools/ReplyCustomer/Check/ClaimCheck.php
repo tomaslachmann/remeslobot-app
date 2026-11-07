@@ -30,6 +30,8 @@ final readonly class ClaimCheck
     /** Účel volání v záznamu volání modelu. */
     public const string PURPOSE = 'claim_check';
 
+    // TODO(#636): instrukce nejsou v `agent_version`. Text je dohledatelný v `model_calls.request`,
+    // otisk pro srovnání v promptfoo změnu kontroly neukáže.
     private const string INSTRUCTIONS = <<<'TEXT'
         Kontroluješ odpověď parťáka zákazníkovi řemeslníka před odesláním. Dostaneš její text a seznam tvrzení, o která se opírá.
         Hledej v textu jen tohle, když to v tvrzeních nemá oporu: cenu, termín, slevu, slib a dostupnost (kdy má řemeslník čas nebo kdy přijede). Slib je závazek, že firma nebo řemeslník něco udělá nebo zařídí.

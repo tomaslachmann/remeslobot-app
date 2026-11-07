@@ -82,7 +82,7 @@ final readonly class CompanyScript implements Script
             new ScriptEntry('company_profile', ['company_name' => $company->name, 'vat_payer' => $company->vat_payer]),
             // TODO(#307): otázky ze seznámení podle oboru; zatím tři obecné (zakladatel 7. 11. 2026: „Nechat tři obecné (Recommended)“).
             new ScriptEntry('work_intake', ['questions' => ['Co potřebujete udělat?', 'Kde se bude pracovat?', 'Jak velká je plocha nebo rozsah práce?']]),
-            ...($return === null ? [] : [new ScriptEntry('return_date', ['date' => (string) $return, 'text' => 'Řemeslník je pryč, zpátky bude: '.SpokenTime::day($return)])]),
+            ...($return === null ? [] : [new ScriptEntry('return_date', [ScriptEntry::DATE => (string) $return, 'text' => 'Řemeslník je pryč, zpátky bude: '.SpokenTime::day($return)])]),
         ];
     }
 

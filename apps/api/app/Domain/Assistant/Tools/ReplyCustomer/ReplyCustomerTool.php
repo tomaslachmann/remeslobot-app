@@ -22,6 +22,7 @@ use App\Domain\Assistant\Tools\TurnChannel;
 use App\Domain\Assistant\Tools\TurnTool;
 use App\Domain\People\Person;
 use App\Domain\People\ReplyMode;
+use App\Domain\Proposals\TurnKey;
 use App\Domain\Rooms\Outbound\CheckedReply;
 use App\Domain\Rooms\Outbound\CustomerOutbox;
 use App\Domain\Rooms\RoomCustomer;
@@ -125,7 +126,8 @@ final readonly class ReplyCustomerTool implements Free, TurnTool
     /** Proč volání nesmí ani ke kontrole (bez placeného volání modelu), nebo `null`. */
     private function refusal(AssistantTurn $turn): ?ToolOutcome
     {
-        if ($this->replied($turn)) {
+        // Klíč tahu má šablona zálohy z úklidu, po které tah spadl dřív, než skončil: odpověď už nejde.
+        if ($this->replied($turn) || $this->holds($turn, [TurnKey::final($turn->id)])) {
             return ToolOutcome::error(self::ALREADY_SENT);
         }
         if ($this->journal->steps($turn)->failedCalls(self::NAME) >= self::MAX_FAILED_CALLS) {

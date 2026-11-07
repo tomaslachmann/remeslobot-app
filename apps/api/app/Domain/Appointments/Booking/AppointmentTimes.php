@@ -35,8 +35,8 @@ final readonly class AppointmentTimes
             if (! $range instanceof TimeRange) {
                 throw new Rejection('invalid_times', 'Úsek termínu musí být časový interval.');
             }
-            $date = $timezone->localDate($range->start);
-            if ((string) $date !== (string) $timezone->localDate($range->end->subMicrosecond())) {
+            [$date, $lastDay] = $timezone->localDays($range);
+            if ((string) $date !== (string) $lastDay) {
                 throw new Rejection('invalid_times', 'Každý úsek termínu leží v jednom dni.');
             }
             if ($previous !== null && $range->start < $previous->end) {

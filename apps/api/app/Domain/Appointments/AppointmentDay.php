@@ -2,10 +2,9 @@
 
 namespace App\Domain\Appointments;
 
+use App\Support\Database\HasDuringRange;
 use App\Support\Tenancy\BelongsToCompany;
-use App\Support\Time\TimeRange;
 use Carbon\CarbonImmutable;
-use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Database\Eloquent\Model;
 
 /**
@@ -23,7 +22,7 @@ use Illuminate\Database\Eloquent\Model;
  */
 final class AppointmentDay extends Model
 {
-    use BelongsToCompany;
+    use BelongsToCompany, HasDuringRange;
 
     protected $table = 'appointment_days';
 
@@ -32,20 +31,4 @@ final class AppointmentDay extends Model
     protected $keyType = 'string';
 
     public $incrementing = false;
-
-    protected static function booted(): void
-    {
-        self::addGlobalScope('during', fn (Builder $query) => $query->select('appointment_days.*')
-            ->selectRaw('lower(during) as starts_at, upper(during) as ends_at'));
-    }
-
-    protected function casts(): array
-    {
-        return ['starts_at' => 'immutable_datetime', 'ends_at' => 'immutable_datetime'];
-    }
-
-    public function during(): TimeRange
-    {
-        return new TimeRange($this->starts_at, $this->ends_at);
-    }
 }

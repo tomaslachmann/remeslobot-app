@@ -119,6 +119,8 @@ final readonly class Proposals
      * každý s odpověďmi, které nabízí jeho druh, a s termíny, na které odkazuje (#614). Termíny se
      * čtou najednou pro celý výpis; termín, který ve firmě není, v seznamu návrhu chybí.
      *
+     * TODO(#596): po zavedení rolí omezit výpis návrhů včetně `appointments`; člen vidí jen své zakázky.
+     *
      * @return list<OpenProposal>
      */
     public function waiting(): array

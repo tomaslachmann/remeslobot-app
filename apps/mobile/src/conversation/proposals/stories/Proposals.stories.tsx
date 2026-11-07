@@ -81,6 +81,13 @@ const collision: ProposalOf<'question'> = {
 /** Totéž, ale termín, kterému čas zůstane, byl mezitím smazaný: druhý si nechá svůj popisek. */
 const collisionKeptGone: ProposalOf<'question'> = { ...collision, id: 'p-collision-gone', appointments: collision.appointments.filter(({ appointment_id }) => appointment_id !== 'a-1') };
 
+/** Totéž, ale jiné časy nejsou: druhý termín říká jen „Uvolním termín“. */
+const collisionNoAlternatives: ProposalOf<'question'> = {
+  ...collision,
+  id: 'p-collision-no-alternatives',
+  payload: { kind: 'appointment_collision', appointment_id: 'a-2', version: 1, kept_appointment_id: 'a-1', kept_version: 2, alternatives: [] },
+};
+
 /** Otázka větou s možnostmi (9a). */
 const textQuestion: ProposalOf<'question'> = {
   ...base,
@@ -159,6 +166,9 @@ export const Design: Story = {
       </StorySection>
       <StorySection title="Stejný čas · první termín mezitím smazaný" layout="column">
         <Shown proposal={collisionKeptGone} />
+      </StorySection>
+      <StorySection title="Stejný čas · bez jiných časů" layout="column">
+        <Shown proposal={collisionNoAlternatives} />
       </StorySection>
       <StorySection title="Návrh termínu · práce přes víc dní" layout="column">
         <Shown proposal={appointmentRequestLong} />

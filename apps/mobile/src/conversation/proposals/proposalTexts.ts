@@ -42,6 +42,7 @@ export const proposalTexts = {
     title: 'Stejný čas',
     kept: 'Čas zůstane',
     offered: 'Nabídnu jiný čas',
+    released: 'Uvolním termín',
     alternatives: 'Jiné časy',
     accept: 'Souhlasím',
     decline: 'Rozhodnu sám.',

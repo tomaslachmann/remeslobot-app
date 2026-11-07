@@ -199,6 +199,29 @@ it('bez jiných časů popisek „Jiné časy“ není; víc časů má popisek 
   expect(spokenRowsOf(two)).toEqual(['Jiné časy, středa 11. listopadu, od 9:00 do 10:00', 'Jiné časy, čtvrtek 12. listopadu, od 14:00 do 15:00']);
 });
 
+it('bez jiných časů řekne termín, který o čas přichází, jen „Uvolním termín“, vidět i pro čtečku, a věta se nemění', async () => {
+  const card = await showCard(collision('appointment_collision', [appointment('later', 'Petr Dvořák', 'Dvořák'), appointment('kept', 'Jana Horáková', 'Horáková')], { alternatives: [] }));
+
+  expect(rowsOf(card)).toEqual(['Čas zůstane', 'Horáková · Kuchyně · zaměření', 'st 11. 11. · 10:00–10:30', 'Uvolním termín', 'Dvořák · Kuchyně · zaměření', 'st 11. 11. · 10:00–10:30']);
+  expect(spokenRowsOf(card)[1]).toBe('Uvolním termín, Dvořák, Kuchyně, zaměření, středa 11. listopadu, od 10:00 do 10:30');
+  expect(textsOf(card)).toContain('Dva zákazníci chtějí stejný čas. Navrhuju ho nechat prvnímu a druhému nabídnout jiný.');
+});
+
+it('termín přes víc dní jiné časy neukáže ani s neprázdnými `alternatives` a řekne „Uvolním termín“, i když se ID liší velikostí písmen', async () => {
+  const long = appointment('later', 'Petr Dvořák', 'Dvořák', '2026-11-11T08:00:00+01:00', '2026-11-20T15:00:00+01:00');
+  const card = await showCard(collision('appointment_collision', [long], { appointment_id: 'LATER' }));
+
+  expect(rowsOf(card)).toEqual(['Uvolním termín', 'Dvořák · Kuchyně · zaměření', 'st 11. 11. · 8:00 – pá 20. 11. 15:00']);
+  expect(spokenRowsOf(card)).toEqual(['Uvolním termín, Dvořák, Kuchyně, zaměření, středa 11. listopadu, od 8:00 do pátku 20. listopadu 15:00']);
+});
+
+it('přes víc dní jen termín, kterému čas zůstane: jiné časy se ukážou a druhý termín řekne „Nabídnu jiný čas“', async () => {
+  const kept = appointment('kept', 'Jana Horáková', 'Horáková', '2026-11-11T08:00:00+01:00', '2026-11-20T15:00:00+01:00');
+  const card = await showCard(collision('appointment_collision', [kept, appointment('later', 'Petr Dvořák', 'Dvořák')]));
+
+  expect(rowsOf(card)).toEqual(['Čas zůstane', 'Horáková · Kuchyně · zaměření', 'st 11. 11. · 8:00 – pá 20. 11. 15:00', 'Nabídnu jiný čas', 'Dvořák · Kuchyně · zaměření', 'st 11. 11. · 10:00–10:30', 'Jiné časy', 'čt 12. 11. · 14:00–15:00']);
+});
+
 it('srážka termínu sám se sebou dá jeden řádek, i když se ID liší velikostí písmen', async () => {
   const card = await showCard(collision('appointment_collision', [appointment('same', 'Jana Horáková', 'Horáková')], { appointment_id: 'SAME', kept_appointment_id: 'same', alternatives: [] }));
 

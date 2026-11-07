@@ -5,7 +5,8 @@ import type { ProposalType } from './proposalModule';
  * z návrhu (16b, 9a), „Jiný čas“ a „Odmítnout“ z 28a, „Potvrdit“ z ticketu. Věty otázek jsou volby
  * agenta k #171: návrh a kontrakt je nemají, server posílá jen odkazy. Popisky řádků srážky
  * rozhodl zakladatel 7. 11. 2026. „Uvolnit“, „Ještě počkat“, „Zapamatovat“ a „Zahodit“ jsou
- * z `CONTEXT.md`, věta o víkendu ze serveru (`WeekendRemindersContent`).
+ * z `CONTEXT.md`, věta o víkendu ze serveru (`WeekendRemindersContent`). Strop zpráv jako oznámení
+ * s „Dobře.“ rozhodl zakladatel 7. 11. 2026.
  */
 export const proposalTexts = {
   /** Co řekne čtečka, když návrh přijde, až když je rozhovor otevřený. */
@@ -52,7 +53,7 @@ export const proposalTexts = {
   appointmentUnconfirmed: {
     sentence: 'Zákazník termín nepotvrdil. Uvolnit, nebo ještě počkat?',
     title: 'Nepotvrzený termín',
-    held: 'V kalendáři zůstává podržený. Když počkáš, lhůta se jednou prodlouží a pak se termín uvolní sám.',
+    held: 'V kalendáři zůstává podržený. Když počkáš, lhůta se jednou prodlouží. Když zákazník ani pak nepotvrdí, termín se uvolní sám.',
     release: 'Uvolnit',
     wait: 'Ještě počkat',
   },
@@ -68,6 +69,6 @@ export const proposalTexts = {
     keep: 'Platí i pro ně.',
   },
   initiatedLimit: {
-    sentence: (date: string, limit: number) => `Strop zpráv zákazníkovi (${limit} za den) byl ${date} plný, další jsem neposlala. Mám mu napsat i tak?`,
+    sentence: (date: string, limit: number) => `Strop zpráv zákazníkovi (${limit} za den) byl ${date} plný, další jsem neposlala.`,
   },
 };

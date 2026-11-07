@@ -139,7 +139,7 @@ const weekendReminders: ProposalOf<'question'> = {
   free_text_field: 'text',
 };
 
-/** Strop zahajovaných zpráv: server možnosti neposílá. */
+/** Strop zahajovaných zpráv: server možnosti neposílá, „Dobře.“ odejde jako odpověď vlastními slovy. */
 const initiatedLimit: ProposalOf<'question'> = {
   ...base,
   id: 'p-limit',
@@ -256,7 +256,7 @@ export const QuestionKinds: Story = {
       <StorySection title="Víkendové připomínky · otázka větou" layout="column">
         <Shown proposal={weekendReminders} />
       </StorySection>
-      <StorySection title="Strop zpráv · odpověď vlastními slovy" layout="column">
+      <StorySection title="Strop zpráv · oznámení s „Dobře.“" layout="column">
         <Shown proposal={initiatedLimit} />
       </StorySection>
     </StoryPage>

@@ -1,7 +1,7 @@
 import { afterEach, beforeEach, expect, it, vi } from 'vitest';
 import { resetNativeSystem } from '../../../../../testSupport/nativeMock';
 import { buttonNamed, labelledOf, renderNative, tap, textsOf, unmountAll } from '../../../../../testSupport/renderNative';
-import { ProposalCard, type ProposalState } from '../../../conversationProposals';
+import { faceOf, ProposalCard, type ProposalState } from '../../../conversationProposals';
 import type { OpenProposal, ProposalChoice } from '../../../proposalModule';
 
 vi.mock('react-native', async () => (await import('../../../../../testSupport/nativeMock')).reactNativeMock);
@@ -37,7 +37,7 @@ const SENTENCE = {
   unconfirmed: 'Zákazník termín nepotvrdil. Uvolnit, nebo ještě počkat?',
   note: 'Zákazník chce, ať si tohle pamatuju. Zapamatovat, nebo zahodit?',
   weekend: 'Víkend máš v okně zpráv zakázaný. Platí to i pro připomínky termínů?',
-  limit: 'Strop zpráv zákazníkovi (3 za den) byl 6. 11. plný, další jsem neposlala. Mám mu napsat i tak?',
+  limit: 'Strop zpráv zákazníkovi (3 za den) byl 6. listopadu plný, další jsem neposlala.',
 };
 
 const showCard = (proposal: OpenProposal, { state = idle, onChoose = () => undefined }: { state?: ProposalState; onChoose?: (proposal: OpenProposal, choice: ProposalChoice) => void } = {}) =>
@@ -57,6 +57,16 @@ it('nepotvrzený termín: nejdřív věta, pod ní karta s tím, kdo a kdy, pak 
   expect(place('Uvolnit')).toBeLessThan(place('Ještě počkat'));
   expect(spokenOf(card)).toContain('Novák, Koupelna, zaměření, úterý 10. listopadu, od 10:00 do 10:30');
   for (const label of ['Uvolnit', 'Ještě počkat']) expect(buttonNamed(card, label)?.props.accessibilityRole).toBe('button');
+});
+
+it.each([
+  ['nepotvrzený termín', unconfirmed(), ['Uvolnit', 'Ještě počkat']],
+  ['poznámka od zákazníka', note, ['Zapamatovat', 'Zahodit']],
+])('%s: obě volby jsou rovnocenné odpovědi, žádná není hlavní schválení', (_, proposal, labels) => {
+  const face = faceOf(proposal);
+
+  expect(face?.approval).toBeUndefined();
+  expect(face?.replies.map(({ label }) => label)).toEqual(labels);
 });
 
 it('nepotvrzený termín, který ve výpisu chybí, kartu neshodí a jde dál rozhodnout', async () => {
@@ -100,9 +110,21 @@ it('otázka na víkendové připomínky je věta a dvě odpovědi, bez karty a m
   expect(onChoose.mock.calls[0]?.[1].label).toBe('Platí i pro ně.');
 });
 
-it('strop zahajovaných zpráv řekne den a počet ze serveru a nic se neťuká, odpovídá se vlastními slovy', async () => {
-  const card = await showCard(limit);
+it('strop zahajovaných zpráv je oznámení: den slovem a počet ze serveru, pod tím jen „Dobře.“', async () => {
+  const onChoose = vi.fn<(proposal: OpenProposal, choice: ProposalChoice) => void>();
+
+  const card = await showCard(limit, { onChoose });
+
+  expect(textsOf(card)).toEqual([SENTENCE.limit, 'Dobře.']);
+  expect(spokenOf(card)).toContain(`Bára: ${SENTENCE.limit}`);
+  expect(buttonNamed(card, 'Dobře.')?.props.accessibilityRole).toBe('button');
+  await tap(buttonNamed(card, 'Dobře.'));
+  expect(onChoose.mock.calls[0]?.[1].label).toBe('Dobře.');
+});
+
+it('strop zpráv bez odpovědi vlastními slovy na serveru „Dobře.“ nenabídne, protože by ji server nepřijal', async () => {
+  const card = await showCard({ ...limit, free_text_field: null });
 
   expect(textsOf(card)).toEqual([SENTENCE.limit]);
-  expect(spokenOf(card)).toEqual([`Bára: ${SENTENCE.limit}`]);
+  expect(buttonNamed(card, 'Dobře.')).toBeUndefined();
 });

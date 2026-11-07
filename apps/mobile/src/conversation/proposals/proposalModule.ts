@@ -68,3 +68,9 @@ export function choicesFrom(
 
   return { ...(approval ? { approval } : {}), replies: options.filter((answer) => !isPrimary(answer)).flatMap(choice) };
 }
+
+/**
+ * Hotová odpověď vlastními slovy: popisek je zároveň text, který odejde v poli `field`
+ * (`free_text_field` z výpisu), třeba `{"text": "Dobře."}`.
+ */
+export const writtenChoice = (field: string, text: string): ProposalChoice => ({ label: text, send: (target, key) => target.answer({ [field]: text }, key) });

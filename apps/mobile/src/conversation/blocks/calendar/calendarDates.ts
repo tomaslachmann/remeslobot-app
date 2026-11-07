@@ -35,10 +35,13 @@ export function daysBetween(from: string, to: string): readonly CalendarDay[] {
   return Array.from({ length: Math.max(count, 0) }, (_, index) => calendarDay(new Date(first + index * DAY).toISOString().slice(0, 10)));
 }
 
+/** Den a měsíc slovem („6. listopadu“), stejně pro oko i čtečku. */
+export const longDate = ({ day, month }: CalendarDay) => `${day}. ${monthsOf[month - 1]}`;
+
 const dateIn =
   (names: readonly string[]) =>
-  ({ weekday, day, month }: CalendarDay) =>
-    `${names[weekday]} ${day}. ${monthsOf[month - 1]}`;
+  (day: CalendarDay) =>
+    `${names[day.weekday]} ${longDate(day)}`;
 
 /** Datum slovy pro čtečku („pátek 30. října“). */
 export const spokenDate = dateIn(weekdays);

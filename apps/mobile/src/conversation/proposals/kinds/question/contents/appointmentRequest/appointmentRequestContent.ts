@@ -1,14 +1,11 @@
 import { proposalTexts } from '../../../../proposalTexts';
 import type { QuestionContent } from '../../questionProposal';
-import { appointmentRows } from '../appointmentRows/appointmentRows';
+import { heldAppointmentCard } from '../appointmentRows/heldAppointmentCard';
+import { labelsFrom } from '../optionLabels/labelsFrom';
 
 const texts = proposalTexts.appointmentRequest;
 
-const labels = new Map([
-  ['confirm', texts.confirm],
-  ['propose', texts.propose],
-  ['decline', texts.decline],
-]);
+const labelOf = labelsFrom({ confirm: texts.confirm, propose: texts.propose, decline: texts.decline });
 
 /**
  * Podržení čeká na řemeslníka (28a): věta, karta s tím, kdo a kdy, a Potvrdit, Jiný čas, Odmítnout.
@@ -18,10 +15,7 @@ const labels = new Map([
  */
 export const appointmentRequestContent: QuestionContent<'appointment_request'> = ({ appointment_id }, appointments) => ({
   sentence: texts.sentence,
-  widget: {
-    kind: 'card',
-    content: { header: { icon: 'calendar', title: texts.title, badge: 'waitingForYou' }, text: { body: texts.held }, rows: appointmentRows(appointments, [{ id: appointment_id }]) },
-  },
+  widget: heldAppointmentCard(texts, appointments, appointment_id),
   primary: 'confirm',
-  labelOf: (option) => labels.get(option),
+  labelOf,
 });

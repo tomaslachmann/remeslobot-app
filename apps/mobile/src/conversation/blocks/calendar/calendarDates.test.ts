@@ -1,5 +1,5 @@
 import { expect, it } from 'vitest';
-import { appointmentSpan, calendarDay, clockOf, clockRange, clockSpan, datedSpan, daysBetween, daysOfMonth, dayTitle, mondayIndex, monthShortYear, monthTitle, rangeTitle, spokenAppointmentRange, spokenDate, spokenDays, spokenRange } from './calendarDates';
+import { appointmentSpan, calendarDay, clockOf, clockRange, clockSpan, datedSpan, daysBetween, daysOfMonth, dayTitle, longDate, mondayIndex, monthShortYear, monthTitle, rangeTitle, spokenAppointmentRange, spokenDate, spokenDays, spokenRange } from './calendarDates';
 
 it('čas i den čte ze zápisu serveru v pásmu firmy, ne v pásmu telefonu', () => {
   expect(clockOf('2026-11-09T07:05:00+01:00')).toBe('7:05');
@@ -59,6 +59,10 @@ it('datum slovy, nadpis dne, měsíc a krátký měsíc s rokem', () => {
     'Listopad 2026',
     'čer 25',
   ]);
+});
+
+it('den a měsíc slovem bez dne v týdnu, i první den měsíce', () => {
+  expect([longDate(calendarDay('2026-11-06')), longDate(calendarDay('2027-01-01'))]).toEqual(['6. listopadu', '1. ledna']);
 });
 
 it('dny přes konec měsíce a měsíc od prvního dne s pořadím od pondělí', () => {

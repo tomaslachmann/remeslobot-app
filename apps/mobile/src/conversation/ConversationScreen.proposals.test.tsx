@@ -306,6 +306,27 @@ it('oznámení je vidět v tiché variantě; „Dobře.“ odešle odpověď a k
   expect(textsOf(screen)).toContain('Tvoje odpověď: Dobře.');
 });
 
+it('strop zpráv: „Dobře.“ odešle hotovou odpověď vlastními slovy a karta se vyřídí jako oznámení', async () => {
+  let shown: unknown[] = [question({ kind: 'initiated_limit', local_date: '2026-11-06', limit: 3 }, [])];
+  const { screen, server } = await conversation(
+    () => shown,
+    (path) => {
+      shown = [];
+
+      return answered(path);
+    },
+  );
+  const sentence = 'Strop zpráv zákazníkovi (3 za den) byl 6. listopadu plný, další jsem neposlala.';
+  expect(textsOf(screen)).toContain(sentence);
+
+  await press(screen, 'Dobře.');
+
+  expect(requests(server, 'POST', ANSWER('p-q')).map(({ body }) => body)).toEqual([{ answer: { text: 'Dobře.' } }]);
+  expect(buttonNamed(screen, 'Dobře.')).toBeUndefined();
+  expect(textsOf(screen)).not.toContain(sentence);
+  expect(textsOf(screen)).toContain('Tvoje odpověď: Dobře.');
+});
+
 const relist = async (client: QueryClient) => {
   await act(async () => client.invalidateQueries({ queryKey: ['proposals'] }));
   await settle();

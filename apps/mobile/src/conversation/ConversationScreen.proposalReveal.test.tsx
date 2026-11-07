@@ -3,7 +3,7 @@ import type { TestInstance } from 'test-renderer';
 import { afterEach, beforeEach, expect, it, vi } from 'vitest';
 import { ENTRIES_PATH, entry, open, page, requests, SEEN_PATH } from '../testSupport/conversationScreen';
 import { nativeSystem, resetNativeSystem, setReduceMotion } from '../testSupport/nativeMock';
-import { buttonNamed, byType, textsOf, unmountAll } from '../testSupport/renderNative';
+import { buttonNamed, byType, tap, textsOf, unmountAll } from '../testSupport/renderNative';
 import { blockSamples } from './blocks/stories/blockSamples';
 import type { ConversationEntry } from './conversationSource';
 import { SEEN_AFTER_MS } from './seen/useReportSeen';
@@ -145,6 +145,38 @@ it('záznam věty nepřijde: po tichu čtečka otázku přece ohlásí', async (
   await elapse(DRAFT_SILENCE_MS + 100, 40);
 
   expect(nativeSystem.announcements).toEqual([ARRIVED]);
+});
+
+it.each([
+  ['záznam věty přijde', true],
+  ['záznam věty nepřijde a tah zmlkne', false],
+])('karta vyřízená během čekání na ohlášení: čtečka se na ni už neptá (%s)', async (_case, recorded) => {
+  let stored: ConversationEntry[] = [];
+  let shown: unknown[] = [];
+  const { screen, added, event } = await conversation(
+    () => stored,
+    () => shown,
+  );
+  await event('text_delta', { text: SENTENCE });
+  shown = [appointment];
+  stored = [reference(2, TURN)];
+  await added(2);
+  await event('done', { stop_reason: 'end_turn' });
+  await elapse(10_000, 40);
+  expect(nativeSystem.announcements).toEqual([]);
+
+  shown = [];
+  await tap(cardOf(screen));
+  await elapse(50);
+  expect(nativeSystem.announcements).toEqual(['Tvoje odpověď: Potvrdit']);
+
+  if (recorded) {
+    stored = [reference(2, TURN), sentence];
+    await added(3);
+  } else await elapse(DRAFT_SILENCE_MS + 100, 40);
+
+  expect(nativeSystem.announcements).not.toContain(ARRIVED);
+  expect(textsOf(screen)).toContain('Tvoje odpověď: Potvrdit');
 });
 
 it('blok a návrhy v jednom tahu bez věty: ohlášení se řadí za sebou a nepřeruší se', async () => {

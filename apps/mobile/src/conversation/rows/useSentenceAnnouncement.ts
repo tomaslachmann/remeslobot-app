@@ -3,9 +3,10 @@ import { announce, announceAfterSpeech } from '../../ui/accessibility/useAnnounc
 import type { CardRow, ConversationRow } from './conversationRows';
 
 /**
- * Jediné místo, odkud čtečka slyší rozhovor. VoiceOver nový text sám neohlásí: dostane větu Báry,
- * až je uložená, a karty, které mají co říct (`cardsToAnnounce`), řazené za rozběhlou řeč. Text řekne
- * jednou: stejný text pod jiným klíčem je nová zpráva, návrat k dřívější ne.
+ * Jediné místo pro věty Báry a příchod karet (výsledek návrhu ohlásí `useProposals`). VoiceOver nový
+ * text sám neohlásí: dostane větu, až je uložená, a karty, které mají co říct (`cardsToAnnounce`),
+ * řazené za rozběhlou řeč. Text řekne jednou: stejný text pod jiným klíčem je nová zpráva, návrat
+ * k dřívější ne.
  */
 export function useSentenceAnnouncement(rows: readonly ConversationRow[], cards: readonly CardRow[]): void {
   const announced = useRef(new Set<string>());

@@ -3,7 +3,7 @@ import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { IdempotentWrite } from '../../api/idempotency/IdempotentWrite';
 import { rejectionOf } from '../../api/rejection';
 import { useServices } from '../../services/ServicesContext';
-import { announce } from '../../ui/accessibility/useAnnouncement';
+import { announceAfterSpeech } from '../../ui/accessibility/useAnnouncement';
 import type { ProposalState } from './conversationProposals';
 import type { OpenProposal, ProposalChoice } from './proposalModule';
 import { apiProposalSource } from './proposalSource';
@@ -59,7 +59,8 @@ export function useProposals(userId: string, companyId: string, newestSeq: numbe
   /** Karty právě na obrazovce: jen o nich má smysl říct, že je vyřídil někdo jiný. */
   const noteShown = useCallback((onScreen: readonly OpenProposal[]) => onScreen.forEach(({ id }) => shown.current.add(id)), []);
 
-  const isNew = useCallback((proposalId: string) => opening !== null && !opening.has(proposalId), [opening]);
+  // Vyřízená karta už nová není: čtečka se odloženým ohlášením nesmí ptát na něco, co je hotové.
+  const isNew = useCallback((proposalId: string) => opening !== null && !opening.has(proposalId) && !kept.has(proposalId), [kept, opening]);
 
   const update = useCallback((id: string, state: ProposalState) => setStates((current) => new Map(current).set(id, state)), []);
 
@@ -69,7 +70,7 @@ export function useProposals(userId: string, companyId: string, newestSeq: numbe
     (proposal: OpenProposal, outcome: string) => {
       keep(proposal);
       update(proposal.id, { ...IDLE, outcome });
-      announce(outcome);
+      announceAfterSpeech(outcome);
     },
     [keep, update],
   );

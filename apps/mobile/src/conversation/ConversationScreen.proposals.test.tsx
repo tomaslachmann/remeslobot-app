@@ -142,6 +142,24 @@ it('návrh, který ze seznamu zmizel bez odpovědi odsud, ukáže „Už vyříz
   expect(nativeSystem.announcements).toContain('Už vyřízeno.');
 });
 
+it('„Už vyřízeno.“ neuřízne větu, která právě začala: řadí se za rozběhlou řeč', async () => {
+  let shown: unknown[] = [appointment];
+  let stored = [entry(1, 'tradesman', 'Co dnes?')];
+  const { socket } = await conversation(
+    () => shown,
+    undefined,
+    () => stored,
+  );
+
+  shown = [];
+  stored = [...stored, entry(2, 'assistant', 'Hotovo.', 'turn-1')];
+  await act(async () => socket.emit({ type: 'entry_added', seq: 2 }));
+  await settle();
+
+  expect(nativeSystem.announcements).toEqual(['Hotovo.', 'Už vyřízeno.']);
+  expect(nativeSystem.queuedAnnouncements).toEqual(['Už vyřízeno.']);
+});
+
 it('bez signálu se nic samo neopakuje; další ťuknutí pošle tutéž volbu se stejným klíčem', async () => {
   let reply: Reply = 'network';
   const { screen, server } = await conversation(

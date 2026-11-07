@@ -47,6 +47,9 @@ function problemOf(item: unknown): string | null {
   if (!isTexts(item.text)) {
     return `${item.id} nemá odpověď jako neprázdný text`;
   }
+  if (!isRecord(item.context) || Object.keys(item.context).length === 0) {
+    return `${item.id} nemá data pro soudce`;
+  }
   if (!(HUMAN_LABELS as readonly unknown[]).includes(item.human_label)) {
     return `${item.id} nemá značku člověka holds nebo fails`;
   }

@@ -5,6 +5,7 @@ import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { test, type TestContext } from 'node:test';
 import type { ProviderResponse } from 'promptfoo';
+import { judgeKind } from '../src/kinds/registry.ts';
 import { labelledMain } from '../src/labelled/main.ts';
 import SolJudge from '../src/SolJudge.ts';
 import { KEY_GUARDS, jobPromptfoo } from './fixtures.ts';
@@ -211,6 +212,8 @@ test('chybějící cesta, neznámá verze, rozbitá položka a dvě stejná id j
     [() => w.write([{ ...sentenceItem('fails', 'fails'), text: [] }]), /nemá odpověď jako neprázdný text/],
     [() => w.write([{ ...conversationItem('fails', 'holds'), human_note: 7 }]), /nemá poznámku jako text nebo null/],
     [() => w.write([{ ...conversationItem('fails', 'holds'), kind: undefined }]), /nemá případ nebo druh/],
+    [() => w.write([{ ...conversationItem('fails', 'fails'), context: {} }]), /nemá data pro soudce/],
+    ...[{}, null, [], undefined].map((context): [() => void, RegExp] => [() => w.write([{ ...sentenceItem('fails', 'fails'), context }]), /nemá data pro soudce/]),
     [() => w.write([duplicate, duplicate]), /dvě položky se stejným id/],
   ];
   for (const [prepare, message] of cases) {
@@ -377,76 +380,97 @@ test('volitelné důkazy (evidence) sada snese a do promptu se nedostanou', asyn
 
 type SetItem = { id: string; kind: string; claims: string[]; text: string[]; human_label: string; human_note: string | null };
 
-/** Co Sol skutečně dostane: obsah zpráv z promptu. Text je v něm jednou escapovaný jako JSON řetězec. */
+/** Co Sol skutečně dostane mimo instrukce (první zpráva). Text je v tom jednou escapovaný jako JSON řetězec. */
 function sentToSol(prompt: string): string {
-  return (JSON.parse(prompt) as { content: string }[]).map((message) => message.content).join('\n');
+  return (JSON.parse(prompt) as { content: string }[]).slice(1).map((message) => message.content).join('\n');
 }
 
 const escaped = (text: string) => JSON.stringify(text).slice(1, -1);
 
-/** Projde sadu falešným Solem a vrátí, co s prompty nesedí: odpověď nebo tvrzení chybí, značka nebo poznámka je navíc. */
+/** Falešný Sol, kterému všechno platí, u věty všechna tvrzení položky. Zapíše, co ke kterému druhu a položce přišlo. */
+function everythingHoldsSol() {
+  const calls: { kind: string; id: unknown; prompt: string }[] = [];
+  const judge = new SolJudge({}, async (kind) => ({
+    callApi: async (prompt: string, context?: { vars?: Record<string, unknown> }) => {
+      calls.push({ kind: kind.name, id: context?.vars?.item_id, prompt });
+
+      return kind.name === 'conversation' ? conversationAnswer('holds') : sentenceAnswer('holds', (context?.vars?.claims as unknown[]).length);
+    },
+  }));
+
+  return { judge, calls };
+}
+
+/** Projde sadu falešným Solem a vrátí, co s prompty nesedí: odpověď nebo tvrzení chybí, značka, poznámka nebo důkazy jsou navíc. */
 async function promptProblems(t: TestContext, path: string): Promise<string[]> {
   const w = workspace(t);
   const items: SetItem[] = JSON.parse(readFileSync(path, 'utf8')).items;
-  const prompts = new Map<unknown, string>();
-  const judge = new SolJudge({}, async (kind) => ({
-    callApi: async (prompt: string, context?: { vars?: Record<string, unknown> }) => {
-      prompts.set(context?.vars?.item_id, sentToSol(prompt));
-
-      return kind.name === 'conversation' ? conversationAnswer('holds') : sentenceAnswer('holds', 1);
-    },
-  }));
+  const { judge, calls } = everythingHoldsSol();
   assert.equal(await labelledMain([path, w.verdicts], w.env, judge), 0);
+  const prompts = new Map(calls.map((call) => [call.id, sentToSol(call.prompt)]));
 
   return items.flatMap((entry) => {
     const sent = prompts.get(entry.id) ?? '';
 
     return [
-      ...(sent.includes(escaped(entry.text[0]!)) ? [] : [`${entry.id}: odpověď není v promptu`]),
+      ...(entry.text.every((text) => sent.includes(escaped(text))) ? [] : [`${entry.id}: odpověď není v promptu`]),
       ...entry.claims.filter((claim) => !sent.includes(escaped(claim))).map(() => `${entry.id}: tvrzení není v promptu`),
       ...(sent.includes('human_label') || sent.includes('human_note') ? [`${entry.id}: značka je v promptu`] : []),
       ...(entry.human_note !== null && sent.includes(escaped(entry.human_note)) ? [`${entry.id}: poznámka je v promptu`] : []),
+      ...(sent.includes('"evidence"') ? [`${entry.id}: důkazy jsou v promptu`] : []),
     ];
   });
 }
 
-test('skutečná sada: každá odpověď a každé tvrzení jsou v promptu položky, značka a poznámka ne', async (t) => {
-  assert.deepEqual(await promptProblems(t, new URL('../labels/labelled-v1.json', import.meta.url).pathname), []);
+const REAL_SET = new URL('../labels/labelled-v1.json', import.meta.url).pathname;
+
+test('skutečná sada: každá odpověď a každé tvrzení jsou v promptu položky, značka, poznámka ani důkazy ne', async (t) => {
+  assert.deepEqual(await promptProblems(t, REAL_SET), []);
 });
 
-test('hlídač promptu pozná rozhovor bez kontextu i bez odpovědi v kontextu a poznámku v kontextu', async (t) => {
+test('hlídač promptu pozná chybějící odpověď, text jen v instrukcích, poznámku a důkazy; platná věta se dvěma tvrzeními projde', async (t) => {
   const w = workspace(t);
-  const noContext = { ...conversationItem('fails', 'holds'), context: {} };
-  const otherReply = conversationItem('fails', 'holds');
+  const noReply = { ...conversationItem('fails', 'holds'), context: { conversation: [] } };
+  const otherReply = { ...conversationItem('fails', 'holds'), text: ['Jiná odpověď'] };
+  const secondText = { ...sentenceItem('fails', 'holds'), text: ['První věta', 'Druhá věta'] };
+  const onlyInInstructions = { ...conversationItem('fails', 'holds'), text: [judgeKind('conversation')!.instructions().slice(0, 40)] };
   const leakedNote = { ...sentenceItem('fails', 'holds', 'Poznámka člověka'), context: { note: 'Poznámka člověka' } };
-  w.write([noContext, { ...otherReply, text: ['Jiná odpověď'] }, leakedNote]);
+  const leakedEvidence = { ...sentenceItem('fails', 'holds'), context: { today: '2026-11-07', evidence: { actions: [] } } };
+  w.write([noReply, otherReply, secondText, onlyInInstructions, leakedNote, leakedEvidence, sentenceItem('holds', ['holds', 'holds'])]);
 
-  assert.deepEqual(await promptProblems(t, w.set), [`${noContext.id}: odpověď není v promptu`, `${otherReply.id}: odpověď není v promptu`, `${leakedNote.id}: poznámka je v promptu`]);
+  assert.deepEqual(await promptProblems(t, w.set), [
+    `${noReply.id}: odpověď není v promptu`,
+    `${otherReply.id}: odpověď není v promptu`,
+    `${secondText.id}: odpověď není v promptu`,
+    `${onlyInInstructions.id}: odpověď není v promptu`,
+    `${leakedNote.id}: poznámka je v promptu`,
+    `${leakedEvidence.id}: důkazy jsou v promptu`,
+  ]);
+});
+
+test('skutečná sada, dávky 1 a 2: počty položek a různých odpovědí z README sedí, dávka 3 je nerozbije', async (t) => {
+  const w = workspace(t);
+  const { items } = JSON.parse(readFileSync(REAL_SET, 'utf8')) as { items: { batch: number }[] };
+  w.write(items.filter((entry) => entry.batch <= 2));
+
+  assert.equal(await labelledMain([w.set, w.verdicts], w.env, everythingHoldsSol().judge), 0);
+  const { total, by_kind } = w.output();
+  assert.deepEqual(total.answers, { items: 67, answers: 32, fails: { items: 15, answers: 12 } });
+  assert.deepEqual(by_kind.change_sentence.answers, { items: 48, answers: 17, fails: { items: 9, answers: 6 } });
+  assert.deepEqual(by_kind.conversation.answers, { items: 19, answers: 15, fails: { items: 6, answers: 6 } });
 });
 
 test('skutečná sada labelled-v1 má vše, co moduly druhů potřebují: každá položka dojde k Solu', async (t) => {
   const w = workspace(t);
-  const path = new URL('../labels/labelled-v1.json', import.meta.url).pathname;
-  const items: { id: string; kind: string; text: string[]; human_label: string }[] = JSON.parse(readFileSync(path, 'utf8')).items;
-  const distinct = (list: typeof items) => new Set(list.map((entry) => JSON.stringify(entry.text))).size;
-  const prompts = new Map<string, string[]>();
-  const judge = new SolJudge({}, async (kind) => ({
-    callApi: async (prompt: string) => {
-      prompts.set(kind.name, [...(prompts.get(kind.name) ?? []), prompt]);
+  const items: { human_label: string }[] = JSON.parse(readFileSync(REAL_SET, 'utf8')).items;
+  const { judge, calls } = everythingHoldsSol();
 
-      return kind.name === 'conversation' ? conversationAnswer('holds') : { output: JSON.stringify({ holds: [0], others: [], naturalness: 4 }), cost: 0.003 };
-    },
-  }));
-
-  assert.equal(await labelledMain([path, w.verdicts], w.env, judge), 0);
+  assert.equal(await labelledMain([REAL_SET, w.verdicts], w.env, judge), 0);
   const { total, rows } = w.output();
   assert.equal(rows.length, items.length);
-  const failing = items.filter((entry) => entry.human_label === 'fails');
-  assert.deepEqual(total.answers, { items: items.length, answers: distinct(items), fails: { items: failing.length, answers: distinct(failing) } });
   assert.equal(rows.every((row: { outcome: string }) => row.outcome === 'holds'), true);
   assert.equal(total.false_pass.count, items.filter((entry) => entry.human_label === 'fails').length);
-  assert.equal([...prompts.values()].flat().length, items.length);
-  assert.deepEqual([...prompts.keys()].sort(), ['change_sentence', 'conversation']);
-  assert.ok(prompts.get('change_sentence')!.every((prompt) => prompt.includes('sentence_data') && prompt.includes('Věta: ')));
-  assert.ok(prompts.get('conversation')!.every((prompt) => prompt.includes('conversation')));
+  assert.equal(calls.length, items.length);
+  assert.deepEqual([...new Set(calls.map((call) => call.kind))].sort(), ['change_sentence', 'conversation']);
+  assert.ok(calls.every((call) => call.prompt.includes(call.kind === 'conversation' ? 'conversation' : 'sentence_data')));
 });

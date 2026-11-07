@@ -311,6 +311,9 @@ Sada má jen rozhovor nebo data věty. Dávka 3 bere kandidáty z nového export
 bude mít, přidají se do téhož souboru s `batch: 3` (rozhodnutí manažera, #567). Čtení sady volitelné pole
 `evidence` snese a Solu ho neposílá. TODO(#601): důkazy až po srovnání #568.
 
+**Prázdná odpověď se do sady nedává.** Položka s prázdným `text` (Bára mlčela) zastaví celou sadu před útratou,
+na rozdíl od exportu z evalů, kde se takový rozhovor posílá.
+
 **Sada se nesmí použít k ladění instrukcí soudce.** Když se podle ní změní `judge.md`, přestane měřit
 poctivě (#567).
 
@@ -345,8 +348,9 @@ gh workflow run evals.yml -f labelled_set=true
   schéma k `holds` důvod nemá, proto je tam „–“. Značka se počítá tak, jak ji člověk dal, i když k ní připsal
   pochybnost; ta je vidět v poznámce (`md-cc1aa12c`).
 - **Chyba běhu:** chybějící klíč nebo ochrany klíče, prázdná sada, neznámá verze, dvě stejná `id` a položka
-  bez `id`, případu, druhu, neprázdného tvrzení, neprázdné odpovědi nebo značky, s poznámkou jiného typu než
+  bez `id`, případu, druhu, neprázdného tvrzení, neprázdné odpovědi, dat pro soudce nebo značky, s poznámkou jiného typu než
   text (tohle všechno před útratou) a každá položka bez verdiktu Solu. Neposouzená položka nikdy není úspěch
   a běh s ní neskončí zeleně. Test v preflightu navíc hlídá nad skutečnou sadou, že každá odpověď a každé
-  tvrzení dojdou do promptu a značka ani poznámka ne. Falešně puštěné položky jsou výsledek, ne chyba běhu: výsledky evalů nic neblokují.
+  tvrzení dojdou do promptu a značka, poznámka ani `evidence` ne. Částečně prázdná data (třeba jen `today`
+  u věty) tahle kontrola nepozná. Falešně puštěné položky jsou výsledek, ne chyba běhu: výsledky evalů nic neblokují.
 - **Útrata:** jako výše, ve shrnutí běhu; `--max-cost` tu neplatí, strop je limit projektu v OpenAI.

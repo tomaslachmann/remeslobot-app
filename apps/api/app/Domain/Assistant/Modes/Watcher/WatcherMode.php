@@ -52,6 +52,11 @@ final readonly class WatcherMode implements TurnMode
         return 4;
     }
 
+    public function answerTool(): ?string
+    {
+        return null;
+    }
+
     /** Prázdné, dokud tah nezačíná (`sources()`); TODO(#224). */
     public function instructions(): string
     {
@@ -108,6 +113,11 @@ final readonly class WatcherMode implements TurnMode
 
     /** Zákazník z myšlení nikdy nedostane šablonu předání (ADR 0044). */
     public function notifiesCustomer(AssistantTurn $turn, TurnInputs $inputs): bool
+    {
+        return false;
+    }
+
+    public function answered(AssistantTurn $turn): bool
     {
         return false;
     }

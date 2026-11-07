@@ -57,6 +57,11 @@ final readonly class DictationMode implements TurnMode
         return 0;
     }
 
+    public function answerTool(): ?string
+    {
+        return null;
+    }
+
     /** Instrukce režimu (`instructions.md`, vrstva 3). */
     public function instructions(): string
     {
@@ -116,6 +121,11 @@ final readonly class DictationMode implements TurnMode
     }
 
     public function notifiesCustomer(AssistantTurn $turn, TurnInputs $inputs): bool
+    {
+        return false;
+    }
+
+    public function answered(AssistantTurn $turn): bool
     {
         return false;
     }

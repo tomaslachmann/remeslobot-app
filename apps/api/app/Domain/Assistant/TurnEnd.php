@@ -7,7 +7,7 @@ use App\Domain\Assistant\Subjects\TurnInputs;
 
 /**
  * Konec tahu, který předá modul režimu dál: vstupy, na které tah odpovídal, a poslední odpověď
- * modelu bez volání nástrojů. Záloha jde jinudy (`TurnMode::fallBack`).
+ * modelu: bez volání nástrojů, nebo s voláním, které tah ukončilo. Záloha jde jinudy (`TurnMode::fallBack`).
  */
 final readonly class TurnEnd
 {

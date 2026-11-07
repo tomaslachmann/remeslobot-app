@@ -9,6 +9,7 @@ use App\Domain\Assistant\Gate\StepVerdict;
 use App\Domain\Company\Company;
 use App\Support\Tenancy\CompanyContext;
 use Illuminate\Support\Facades\DB;
+use Tests\Support\Assistant\RecordingDecision;
 use Tests\Support\Assistant\TestGateStep;
 use Tests\Support\Assistant\TradesmanTestMode;
 use Tests\Support\Assistant\Turns;
@@ -74,6 +75,19 @@ it('volnější sloupec rozhodnutí třídy rizika nezmění: proveď a oznam s 
 
     expect(tableVerdicts($a))->toBe([['gate_decision' => 'execute_and_notify', 'ceiling' => 'execute_and_notify', 'ceiling_granted' => true]])
         ->and(RiskActions::$executed)->toBe([CommitToCustomer::class]);
+});
+
+it('proveď a oznam nezahodí, že volání tah ukončilo: model se znovu nevolá', function () {
+    GrantedAreas::install(true);
+    TestGateStep::register(StepVerdict::pass());
+    RiskTool::$endsTurn = true;
+    $a = Companies::create('Hájek instalatérství');
+
+    $model = tableTurn($a, 'commit');
+
+    expect(tableVerdicts($a)[0]['gate_decision'])->toBe('execute_and_notify')
+        ->and(RecordingDecision::output('call_commit')->endsTurn)->toBeTrue()
+        ->and($model->remaining())->toBe(1);
 });
 
 it('sloupec se stejnou přísností bez povolení povolení třídy rizika nepřidá: strop proveď a oznam bez povolení', function () {

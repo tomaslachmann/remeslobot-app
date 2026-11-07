@@ -44,7 +44,7 @@ final readonly class TradesmanProfile
     /**
      * Jméno vlastníka firmy; víc vlastníků: nejstarší členství. Čte ve firmě z `CompanyContext::run()`.
      *
-     * TODO(#456): až budou členové a přiřazení k zakázkám, tah pro zákazníka zná přiřazeného člověka.
+     * TODO(#596): až budou členové a přiřazení k zakázkám, tah pro zákazníka zná přiřazeného člověka.
      */
     public static function ownerName(string $companyId): ?string
     {

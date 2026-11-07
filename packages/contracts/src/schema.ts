@@ -506,7 +506,9 @@ export interface paths {
         };
         /**
          * Místnost: člověk, se kterým se v ní mluví, a zakázky, na které jde historii zúžit
-         * @description Zakázky jsou všechny zakázky člověka místnosti (i uzavřené) a zakázky, o kterých se
+         * @description Číst ji mohou všichni aktivní členové firmy.
+         *
+         *     Zakázky jsou všechny zakázky člověka místnosti (i uzavřené) a zakázky, o kterých se
          *     v místnosti mluvilo, od nejnovější. Místnost bez člověka (skryté číslo) má `person` null.
          *     `channels` jsou kanály, kterými jde zákazníkovi teď napsat (bez hovoru a bez kanálů, kterými
          *     zpráva nedojde). `reply_channel` je výchozí z nich, kanál, kterým zákazník psal naposledy;
@@ -530,7 +532,9 @@ export interface paths {
         };
         /**
          * Historie místnosti od nejstarší zprávy, napříč zakázkami a kanály
-         * @description Bez `before_id` přijde nejnovějších `limit` zpráv (výchozí 50, nejvýš 100); starší načte
+         * @description Číst ji mohou všichni aktivní členové firmy.
+         *
+         *     Bez `before_id` přijde nejnovějších `limit` zpráv (výchozí 50, nejvýš 100); starší načte
          *     další čtení s `before_id` první vrácené zprávy. S `job_id` jsou to jen zprávy kapitoly té
          *     zakázky. Zakázka, která do místnosti nepatří, i `before_id` zprávy odjinud jsou 404.
          *     Odchozí zpráva nese svůj stav (`status`): nedoručená a stažená v historii jsou, ať
@@ -540,7 +544,9 @@ export interface paths {
         put?: never;
         /**
          * Píšu sám: řemeslník napíše zákazníkovi sám, bez parťáka
-         * @description Text odejde přesně tak, jak přišel, ani o znak jinak (bez ořezu mezer i oznámení AI), pod
+         * @description Psát mohou všichni aktivní členové firmy.
+         *
+         *     Text odejde přesně tak, jak přišel, ani o znak jinak (bez ořezu mezer i oznámení AI), pod
          *     jménem řemeslníka (`author_kind` `tradesman`). Do stropu zpráv, které parťák zahajuje, se
          *     nepočítá a tiché hodiny ho nedrží. `channel` vybere kanál z `channels` místnosti; bez něj
          *     jde zpráva kanálem, kterým zákazník psal naposledy (`reply_channel` místnosti). Odpověď
@@ -568,7 +574,9 @@ export interface paths {
         put?: never;
         /**
          * Vrátit: řemeslník zastaví čekající odchozí zprávu místnosti dřív, než odejde
-         * @description Platí pro každou zprávu, která čeká ve frontě (`status` `queued`, do kdy říká `undo_until`):
+         * @description Vrátit ji mohou všichni aktivní členové firmy.
+         *
+         *     Platí pro každou zprávu, která čeká ve frontě (`status` `queued`, do kdy říká `undo_until`):
          *     tu, kterou napsal sám, i schválenou odpověď parťáka. Odpověď je vrácená zpráva ve tvaru
          *     historie se stavem `undone` a s textem, aby ho šlo opravit a poslat znovu; v historii už
          *     není. Zprávu, kterou dispečer už vzal k odeslání, vrátit nejde (`already_dispatched`),

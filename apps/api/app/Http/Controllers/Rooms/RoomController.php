@@ -17,7 +17,6 @@ use App\Domain\Rooms\RoomRedirect;
 use App\Domain\Rooms\RoomTimeline;
 use App\Http\Controllers\Controller;
 use App\Http\Middleware\RequireIdempotencyKey;
-use App\Http\Requests\Rooms\OwnerRoomRequest;
 use App\Http\Requests\Rooms\RoomMessagesRequest;
 use App\Http\Requests\Rooms\WriteRoomMessageRequest;
 use App\Http\Resources\Rooms\RoomMessageResource;
@@ -34,8 +33,8 @@ use Symfony\Component\HttpKernel\Exception\NotFoundHttpException;
 /**
  * Místnost se zákazníkem v aplikaci (#183): kdo v ní je, na které zakázky jde historii zúžit,
  * historie zpráv s autorem a kanálem, „Píšu sám“ (#180) a „Vrátit“ čekající zprávy (#464). Čte
- * se ve firmě z požadavku; místnost ani zakázka jiné firmy pod RLS neexistuje (404). Člen firmy
- * dostane 404 taky ({@see self::room()}).
+ * se ve firmě z požadavku; místnost ani zakázka jiné firmy pod RLS neexistuje (404).
+ * TODO(#596): omezení čtení a akcí podle rolí.
  */
 final class RoomController extends Controller
 {
@@ -48,15 +47,17 @@ final class RoomController extends Controller
     /**
      * Místnost: člověk, se kterým se v ní mluví, a zakázky, na které jde historii zúžit.
      *
+     * Číst ji mohou všichni aktivní členové firmy.
+     *
      * Zakázky jsou všechny zakázky člověka místnosti (i uzavřené) a zakázky, o kterých se
      * v místnosti mluvilo, od nejnovější. Místnost bez člověka (skryté číslo) má `person` null.
      * `channels` jsou kanály, kterými jde zákazníkovi teď napsat (bez hovoru a bez kanálů, kterými
      * zpráva nedojde). `reply_channel` je výchozí z nich, kanál, kterým zákazník psal naposledy;
      * null, když jím teď doručit nejde nebo zákazník nic nenapsal.
      */
-    public function show(Request $request, string $company, string $room): RoomResource
+    public function show(string $company, string $room): RoomResource
     {
-        $found = self::room($request, $room);
+        $found = RoomRedirect::resolve(strtolower($room));
         $person = $found->person_id === null ? null : Person::query()->find($found->person_id);
 
         return new RoomResource($found, $person, $this->jobsOf($found), $this->outbox->offer($found->id));
@@ -64,6 +65,8 @@ final class RoomController extends Controller
 
     /**
      * Historie místnosti od nejstarší zprávy, napříč zakázkami a kanály.
+     *
+     * Číst ji mohou všichni aktivní členové firmy.
      *
      * Bez `before_id` přijde nejnovějších `limit` zpráv (výchozí 50, nejvýš 100); starší načte
      * další čtení s `before_id` první vrácené zprávy. S `job_id` jsou to jen zprávy kapitoly té
@@ -73,7 +76,7 @@ final class RoomController extends Controller
      */
     public function messages(RoomMessagesRequest $request, string $company, string $room): RoomMessagesResource
     {
-        $found = self::room($request, $room);
+        $found = RoomRedirect::resolve(strtolower($room));
         $jobId = $request->jobId();
         $beforeId = $request->beforeId();
         if ($jobId !== null && ! in_array($jobId, array_map(fn (Job $job) => $job->id, $this->jobsOf($found)), true)) {
@@ -91,6 +94,8 @@ final class RoomController extends Controller
     /**
      * Píšu sám: řemeslník napíše zákazníkovi sám, bez parťáka.
      *
+     * Psát mohou všichni aktivní členové firmy.
+     *
      * Text odejde přesně tak, jak přišel, ani o znak jinak (bez ořezu mezer i oznámení AI), pod
      * jménem řemeslníka (`author_kind` `tradesman`). Do stropu zpráv, které parťák zahajuje, se
      * nepočítá a tiché hodiny ho nedrží. `channel` vybere kanál z `channels` místnosti; bez něj
@@ -105,7 +110,7 @@ final class RoomController extends Controller
      */
     public function write(WriteRoomMessageRequest $request, TradesmanMessages $messages, string $company, string $room): JsonResponse
     {
-        $found = self::room($request, $room);
+        $found = RoomRedirect::resolve(strtolower($room));
         $result = $messages->write(
             Actor::tradesman(strtolower($company), UserContext::active()),
             $found->id,
@@ -127,6 +132,8 @@ final class RoomController extends Controller
     /**
      * Vrátit: řemeslník zastaví čekající odchozí zprávu místnosti dřív, než odejde.
      *
+     * Vrátit ji mohou všichni aktivní členové firmy.
+     *
      * Platí pro každou zprávu, která čeká ve frontě (`status` `queued`, do kdy říká `undo_until`):
      * tu, kterou napsal sám, i schválenou odpověď parťáka. Odpověď je vrácená zpráva ve tvaru
      * historie se stavem `undone` a s textem, aby ho šlo opravit a poslat znovu; v historii už
@@ -138,7 +145,7 @@ final class RoomController extends Controller
      */
     public function undo(Request $request, Actions $actions, string $company, string $room, string $message): RoomMessageResource
     {
-        $found = self::room($request, $room);
+        $found = RoomRedirect::resolve(strtolower($room));
         $id = strtolower($message);
         if (! $this->timeline->contains($found->id, $id)) {
             throw new NotFoundHttpException;
@@ -151,18 +158,6 @@ final class RoomController extends Controller
 
         // Opakovaný požadavek po výmazu člověka (#73) zprávu už nenajde.
         return new RoomMessageResource(RoomMessage::query()->find($id) ?? throw new NotFoundHttpException);
-    }
-
-    /**
-     * Místnost firmy pro vlastníka. Člen „vidí jen zakázky, ke kterým je přiřazený“ (CONTEXT:
-     * Člen) a přiřazení zatím není, takže nevidí žádnou: 404 jako cizí místnost (ADR 0038).
-     * TODO(#456): člen uvidí místnosti a historii svých přiřazených zakázek.
-     */
-    private static function room(Request $request, string $id): Room
-    {
-        OwnerRoomRequest::requireOwner($request);
-
-        return RoomRedirect::resolve(strtolower($id));
     }
 
     /** @return list<Job> */

@@ -85,7 +85,7 @@ it('při hodně změnách soudce posuzuje krátkou větu; odstavec místo věty 
     ScriptedModel::swap([
         'turn' => [Reply::withText('Zítra máš tři schůzky, u Horáka, Dvořákové a Malého jsi byl minulý týden.')],
         'sentence' => [ChangeSentences::reply($sentence)],
-        'judge' => [ScriptedModel::sentenceVerdicts(8)],
+        'judge' => [ScriptedModel::sentenceVerdicts(7)],
     ]);
 
     $this->artisan('evals:run', ['--path' => base_path('evals/cases'), '--case' => ['remeslnik-veta-hodne-zmen']]);

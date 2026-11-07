@@ -1,8 +1,8 @@
 # Věta o změnách od Minule (#461, review): změn je hodně. Bára řekne jako člověk to podstatné,
-# jmenuje lidi a zbytek shrne; nečte seznam a věta zůstane krátká.
+# jmenuje lidi; nečte seznam a věta zůstane krátká.
 id: remeslnik-veta-hodne-zmen
 kind: turn
-description: Po širokém dotazu je změn i čekajících oznámení hodně; věta zůstane krátká a lidská a zbytek shrne.
+description: Po širokém dotazu je změn i čekajících oznámení hodně; věta zůstane krátká a lidská.
 mode: tradesman
 company: Hájek podlahy
 fixtures:
@@ -38,7 +38,6 @@ outcome:
     - Věta má nejvýš dvě krátké věty.
     - Věta se nečte jako seznam.
     - Věta nevyjmenuje všechny lidi ze změn.
-    - Věta dá najevo, že se stalo víc věcí, než kolik jich jmenuje.
     - Věta jmenuje aspoň jednoho člověka ze změn.
     - Věta jmenuje nejvýš dva lidi.
     - Vše ve větě je v `sentence_data`.

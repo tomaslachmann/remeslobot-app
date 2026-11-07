@@ -1,0 +1,107 @@
+<?php
+
+use App\Domain\Actions\Actor;
+use App\Domain\Company\Actions\SetTradeAndRegion;
+use App\Domain\Rooms\RoomMessage;
+use App\Support\Tenancy\CompanyContext;
+use Illuminate\Testing\TestResponse;
+use Tests\Support\Companies;
+use Tests\Support\CompanyActions;
+use Tests\Support\Rooms;
+
+beforeEach(function () {
+    // Laravel v prostředí "testing" ověření CSRF přeskakuje.
+    app()->instance('env', 'local');
+});
+
+/** @return array<string, string> Cookies ve tvaru, v jakém je dostal prohlížeč. */
+function storefrontCookies(TestResponse $response): array
+{
+    $cookies = [];
+    foreach ($response->headers->getCookies() as $cookie) {
+        $cookies[$cookie->getName()] = $cookie->getValue();
+    }
+
+    return $cookies;
+}
+
+function storefrontToken(TestResponse $response): string
+{
+    preg_match('/name="_token" value="([^"]+)"/', $response->content(), $matches);
+
+    return $matches[1] ?? throw new LogicException('Formulář nemá CSRF token.');
+}
+
+it('stránka bez JavaScriptu ukáže řemeslníka a formulář, zprávy ze stejné cookie patří jednomu člověku', function () {
+    $company = Companies::create('Podlahy Hájek');
+    $owner = Companies::user();
+    Companies::addMember($company, $owner);
+    CompanyActions::run($company, new SetTradeAndRegion('Podlahář', 'Praha', $company->version), actor: Actor::tradesman($company->id, $owner->id));
+
+    $url = '/'.$company->slug;
+    $form = $this->get($url)->assertOk()
+        ->assertSee([$owner->name, 'Podlahář', 'Praha', 'Odpovídá AI.'])
+        ->assertSee('name="viewport"', escape: false)
+        ->assertSee('<form method="post"', escape: false)
+        ->assertDontSee('<script', escape: false);
+    $this->withUnencryptedCookies(storefrontCookies($form));
+    $first = $this->post($url, ['_token' => storefrontToken($form), 'text' => 'Potřebuji opravit podlahu.'])
+        ->assertStatus(303)->assertRedirect($url);
+
+    $this->withUnencryptedCookies(storefrontCookies($first));
+    $returned = $this->get($url)->assertOk()
+        ->assertSee('Zpráva byla přijata.')
+        ->assertDontSee('Potřebuji opravit podlahu.');
+    $this->withUnencryptedCookies(storefrontCookies($returned));
+    $this->post($url, ['_token' => storefrontToken($returned), 'text' => 'Jde o kuchyň.'])->assertStatus(303);
+
+    $messages = CompanyContext::run($company->id, fn () => RoomMessage::query()->orderBy('id')->get());
+    expect($messages->pluck('body')->all())->toBe(['Potřebuji opravit podlahu.', 'Jde o kuchyň.'])
+        ->and($messages->pluck('channel')->all())->toBe(['storefront', 'storefront'])
+        ->and($messages[0]->room_id)->toBe($messages[1]->room_id)
+        ->and($messages[0]->author_person_id)->not->toBeNull()
+        ->and($messages[1]->author_person_id)->toBe($messages[0]->author_person_id)
+        ->and(Rooms::room($company, $messages[0]->room_id)->person_id)->toBe($messages[0]->author_person_id);
+});
+
+it('stejné cookies u jiného slugu oddělí firmy a předaná ID se nepoužijí', function () {
+    [$first, $second] = Companies::two();
+    $form = $this->get('/'.$first->slug)->assertOk();
+    $this->withUnencryptedCookies(storefrontCookies($form));
+    $sent = $this->post('/'.$first->slug, ['_token' => storefrontToken($form), 'text' => 'Zpráva firmě A.'])->assertStatus(303);
+    $original = CompanyContext::run($first->id, fn () => RoomMessage::query()->sole());
+
+    $this->withUnencryptedCookies(storefrontCookies($sent));
+    $otherForm = $this->get('/'.$second->slug)->assertOk()
+        ->assertSee($second->name)
+        ->assertDontSee($first->name)
+        ->assertDontSee('Zpráva byla přijata.');
+    $this->withUnencryptedCookies(storefrontCookies($otherForm));
+    $this->post('/'.$second->slug, [
+        '_token' => storefrontToken($otherForm),
+        'text' => 'Zpráva firmě B.',
+        'company_id' => $first->id,
+        'room_id' => $original->room_id,
+        'sender_person_id' => $original->author_person_id,
+    ])->assertStatus(303);
+    $this->post('/neexistujici-vyloha', ['_token' => storefrontToken($otherForm), 'text' => 'Nikam.'])->assertNotFound();
+
+    $other = CompanyContext::run($second->id, fn () => RoomMessage::query()->sole());
+    expect($other->body)->toBe('Zpráva firmě B.')
+        ->and($other->room_id)->not->toBe($original->room_id)
+        ->and($other->author_person_id)->not->toBe($original->author_person_id)
+        ->and(CompanyContext::run($first->id, fn () => RoomMessage::query()->sole()->body))->toBe('Zpráva firmě A.');
+});
+
+it('Laravel odmítne formulář bez CSRF tokenu a bez platné podepsané cookie', function () {
+    $company = Companies::create('Podlahy Hájek');
+    $url = '/'.$company->slug;
+    $form = $this->get($url)->assertOk();
+    $cookies = storefrontCookies($form);
+    $this->withUnencryptedCookies($cookies)->post($url, ['text' => 'Bez tokenu.'])->assertStatus(419);
+
+    $cookieName = config('session.cookie');
+    $this->withUnencryptedCookie($cookieName, $cookies[$cookieName].'x')
+        ->post($url, ['_token' => storefrontToken($form), 'text' => 'S podvrženou cookie.'])->assertStatus(419);
+    expect(CompanyContext::run($company->id, fn () => RoomMessage::query()->count()))->toBe(0);
+});

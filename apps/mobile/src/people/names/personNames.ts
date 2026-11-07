@@ -7,7 +7,7 @@ export type PersonNames = {
 
 /**
  * Místnost nebo zpráva bez člověka, tedy po hovoru ze skrytého čísla (rozhodnutí zakladatele 5. 11.).
- * TODO(#241), TODO(#242), TODO(#23): zpráva s neplatnou adresou (SMS od `VODAFONE`, e-mail, výloha bez
+ * TODO(#241), TODO(#242), TODO(#669): zpráva s neplatnou adresou (SMS od `VODAFONE`, e-mail, výloha bez
  * `senderPersonId`) by člověka taky neměla, ale skryté číslo to není. Zatím nemá produkční cestu.
  */
 const hiddenNumber = 'Skryté číslo';

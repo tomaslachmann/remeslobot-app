@@ -34,7 +34,7 @@ final readonly class StorefrontTransport implements Transport
     /**
      * Zákazník do místnosti psal z výlohy, takže v ní má rozhovor své relace. Moje rozhodnutí
      * (implementace #180): rozhovor ve výloze se pozná podle příchozí zprávy z výlohy.
-     * TODO(#23): kdy výloha doručí, rozhodne relace zákazníka v cookie; teď jedna dávná zpráva
+     * TODO(#669): kdy výloha doručí, rozhodne relace zákazníka v cookie; teď jedna dávná zpráva
      * z výlohy znamená „doručitelné“ navždy.
      */
     public function reaches(Recipient $recipient): bool

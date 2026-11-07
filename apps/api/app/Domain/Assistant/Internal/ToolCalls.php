@@ -27,7 +27,9 @@ use Illuminate\Support\Facades\Event;
  * Strop volání režimu platí i uvnitř odpovědi (návrh §1.7: odpověď se vždy ověří lokálně):
  * volání nad zbývající rozpočet a v režimu bez paralelních volání každé další volání téže
  * odpovědi brána odmítne. Model dostane výsledek ke každému volání, jen se neprovede. Nástroj na
- * odpověď ({@see TurnMode::answerTool()}) se do stropu nepočítá a strop ho nezastaví.
+ * odpověď ({@see TurnMode::answerTool()}) se po provedení do stropu nepočítá a strop ho nezastaví. V režimu
+ * bez paralelních volání nejde ani s dalším voláním v téže odpovědi: tah by jím skončil a volání za ním
+ * by se tiše ztratilo. Odmítnou se obě a model je zopakuje po jednom.
  */
 final readonly class ToolCalls
 {
@@ -49,12 +51,12 @@ final readonly class ToolCalls
      */
     public function run(AssistantTurn $turn, TurnMode $mode, int $replySeq, array $calls, TurnSteps $steps): array
     {
-        $budget = $mode->toolCallLimit() - $steps->toolCallsBefore($replySeq, $mode->answerTool());
+        $budget = $mode->toolCallLimit() - $steps->toolCallsBefore($replySeq, $mode->answerTool(), $this->decisions);
         $results = [];
         $endsTurn = false;
 
         foreach ($calls as $index => $call) {
-            $verdict = $steps->verdict($replySeq, $index) ?? $this->decide($turn, $mode, $replySeq, $index, $call, $budget);
+            $verdict = $steps->verdict($replySeq, $index) ?? $this->decide($turn, $mode, $replySeq, $index, $call, $budget, count($calls));
             $outcome = $this->apply($turn, $mode, $replySeq, $index, $call, $verdict, $steps);
             $results[] = $this->result($turn, $replySeq, $index, $call, $outcome);
             $endsTurn = $endsTurn || $outcome->endsTurn;
@@ -63,9 +65,15 @@ final readonly class ToolCalls
         return [$results, $endsTurn];
     }
 
-    private function decide(AssistantTurn $turn, TurnMode $mode, int $replySeq, int $index, ToolCall $call, int $budget): GateVerdict
+    /** Kolik volání nástrojů se tahu počítá do stropu ({@see TurnSteps::toolCalls()}). */
+    public function counted(TurnMode $mode, TurnSteps $steps): int
     {
-        $refusal = $this->refusal($mode, $call, $index, $budget) ?? ($call->inputRejected ? self::UNSAFE_INPUT : null);
+        return $steps->toolCalls($mode->answerTool(), $this->decisions);
+    }
+
+    private function decide(AssistantTurn $turn, TurnMode $mode, int $replySeq, int $index, ToolCall $call, int $budget, int $callsInReply): GateVerdict
+    {
+        $refusal = $this->refusal($mode, $call, $index, $budget, $callsInReply) ?? ($call->inputRejected ? self::UNSAFE_INPUT : null);
         $verdict = $refusal === null ? $this->gate->decide($call, $turn) : $this->gate->refuse($call, $refusal);
         $this->journal->recordVerdict($turn, $replySeq, $index, $call, $verdict);
 
@@ -73,13 +81,15 @@ final readonly class ToolCalls
     }
 
     /** Proč jádro volání nepustí (strop, jedno volání na odpověď), nebo `null`. */
-    private function refusal(TurnMode $mode, ToolCall $call, int $index, int $budget): ?string
+    private function refusal(TurnMode $mode, ToolCall $call, int $index, int $budget, int $callsInReply): ?string
     {
-        if ($index >= $budget && $call->name !== $mode->answerTool()) {
+        $answers = $call->name === $mode->answerTool();
+
+        if ($index >= $budget && ! $answers) {
             return self::OVER_LIMIT;
         }
 
-        return $index > 0 && ! $mode->parallelToolCalls() ? self::ONE_PER_REPLY : null;
+        return ! $mode->parallelToolCalls() && ($index > 0 || ($answers && $callsInReply > 1)) ? self::ONE_PER_REPLY : null;
     }
 
     private function apply(AssistantTurn $turn, TurnMode $mode, int $replySeq, int $index, ToolCall $call, GateVerdict $verdict, TurnSteps $steps): ToolOutcome

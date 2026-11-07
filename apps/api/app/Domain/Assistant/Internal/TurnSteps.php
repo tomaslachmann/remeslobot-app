@@ -4,6 +4,7 @@ namespace App\Domain\Assistant\Internal;
 
 use App\Domain\Actions\Ceiling\VerdictCeiling;
 use App\Domain\Actions\Risk\Verdict;
+use App\Domain\Assistant\Decisions\GateDecisions;
 use App\Domain\Assistant\Gate\GateVerdict;
 use App\Domain\Assistant\Tools\ToolOutcome;
 use App\Domain\Proposals\TurnKey;
@@ -48,17 +49,19 @@ final readonly class TurnSteps
     }
 
     /**
-     * Kolik volání nástrojů tah už měl (každé má právě jedno rozhodnutí brány), bez nástroje `$except`.
+     * Kolik volání nástrojů se tahu počítá do stropu (každé má právě jedno rozhodnutí brány). Provedené
+     * volání nástroje `$answerTool` ne, to hlídá nástroj; volání, ke kterému se nedostal, ano, jinak
+     * by ho nehlídal nikdo.
      */
-    public function toolCalls(?string $except = null): int
+    public function toolCalls(?string $answerTool, GateDecisions $decisions): int
     {
-        return count($this->gateCalls($except));
+        return count($this->limitedCalls($answerTool, $decisions));
     }
 
-    /** Kolik volání nástrojů měly odpovědi modelu před krokem `$replySeq`, bez nástroje `$except`. */
-    public function toolCallsBefore(int $replySeq, ?string $except = null): int
+    /** Totéž co {@see toolCalls()}, jen z odpovědí modelu před krokem `$replySeq`. */
+    public function toolCallsBefore(int $replySeq, ?string $answerTool, GateDecisions $decisions): int
     {
-        return count(array_filter($this->gateCalls($except), fn (TurnStepRecord $step) => $step->reply_seq < $replySeq));
+        return count(array_filter($this->limitedCalls($answerTool, $decisions), fn (TurnStepRecord $step) => $step->reply_seq < $replySeq));
     }
 
     /**
@@ -145,9 +148,12 @@ final readonly class TurnSteps
     /**
      * @return list<TurnStepRecord>
      */
-    private function gateCalls(?string $except): array
+    private function limitedCalls(?string $answerTool, GateDecisions $decisions): array
     {
-        return array_values(array_filter($this->of(TurnStepKind::GateDecision), fn (TurnStepRecord $step) => $step->tool_name !== $except));
+        return array_values(array_filter(
+            $this->of(TurnStepKind::GateDecision),
+            fn (TurnStepRecord $step) => $step->tool_name !== $answerTool || ! $decisions->get((string) $step->gate_decision)->runsTool(),
+        ));
     }
 
     private function callKey(TurnStepRecord $step): string

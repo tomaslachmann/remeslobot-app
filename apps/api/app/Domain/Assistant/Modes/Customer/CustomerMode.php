@@ -28,7 +28,7 @@ use Illuminate\Support\Facades\Log;
 /**
  * Režim zákazník (návrh §1.5): odpověď zákazníkovi, který napsal z výlohy, mailem, SMS nebo
  * sdílením. Haiku-třída nastavení (`effort: low`, `thinking: off`), jeden nástroj na odpověď,
- * strop 5 volání ostatních nástrojů, odpověď se do něj nepočítá.
+ * strop 5 volání ostatních nástrojů, provedená odpověď se do něj nepočítá.
  *
  * Zákazníkovi vede jen `reply_customer` po kontrole, nebo šablona z kódu (invariant §1.3); text
  * modelu mimo nástroj ne. Odpovědí tah končí, model se po ní už nevolá. Tah bez odeslané odpovědi
@@ -68,8 +68,9 @@ final readonly class CustomerMode implements ScriptedMode
     }
 
     /**
-     * Odpověď má místo vždycky, i s dalším pokusem z návrhu §2.2. Strop nad ní hlídá nástroj
-     * ({@see ReplyCustomerTool::MAX_FAILED_CALLS}), takže tah nemůže běžet donekonečna.
+     * Odpověď má místo vždycky, i s dalším pokusem z návrhu §2.2. Provedená volání hlídá nástroj
+     * ({@see ReplyCustomerTool::MAX_FAILED_CALLS}), volání, která brána odmítla, se do stropu počítají,
+     * takže tah nemůže běžet donekonečna.
      */
     public function answerTool(): string
     {

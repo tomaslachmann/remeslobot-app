@@ -28,4 +28,9 @@ final readonly class ExecuteDecision implements GateDecision
     {
         return $this->tools->get($call->name)->run($call, $run);
     }
+
+    public function runsTool(): bool
+    {
+        return true;
+    }
 }

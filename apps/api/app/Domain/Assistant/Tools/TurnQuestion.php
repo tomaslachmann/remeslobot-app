@@ -115,11 +115,8 @@ final readonly class TurnQuestion
      */
     public function askedIn(AssistantTurn $turn): bool
     {
-        $asked = CompanyContext::run($turn->companyId, fn () => Proposal::query()
-            ->where('turn_id', $turn->id)->where('type', QuestionType::NAME)->whereNotNull('tool_call_id')->get(['payload'])
-            ->map(fn (Proposal $question) => $question->payload['kind'] ?? null)->all());
-
-        foreach ($asked as $kind) {
+        foreach ($this->askedPayloads($turn) as $payload) {
+            $kind = $payload['kind'] ?? null;
             if (is_string($kind) && $this->contents->find($kind)?->replacesHandoff() === true) {
                 return true;
             }
@@ -132,5 +129,40 @@ final readonly class TurnQuestion
         }
 
         return false;
+    }
+
+    /**
+     * Co tah řemeslníkovi doopravdy položil, jako fakta pro kontrolu odpovědi (rozhodnutí manažera
+     * k #626): obsah otázek z volání tahu a otázky, na které tah odkázal. Krok nese jen druh odkazu,
+     * proto čekající otázky toho druhu v podobě, jakou smí tah znát ({@see PendingQuestions}). Každá je
+     * u řemeslníka doopravdy, takže opora je pravdivá. Otázka, která ještě nevznikla (srážka
+     * z konzumenta logu), je prázdný obsah: čeká, co přesně, tah neví.
+     *
+     * @return list<array<string, mixed>>
+     */
+    public function askedContents(AssistantTurn $turn): array
+    {
+        $known = fn (mixed $kind): bool => is_string($kind) && $this->contents->find($kind) !== null;
+        $asked = array_values(array_filter($this->askedPayloads($turn), fn (array $payload) => $known($payload['kind'] ?? null)));
+        $subject = $this->subjects->proposalSubjectOf($turn);
+
+        foreach (array_unique(array_filter($this->journal->steps($turn)->pendingQuestions(), $known)) as $kind) {
+            $waiting = CompanyContext::run($turn->companyId, fn () => $this->pending->ofKind($turn, $subject, $kind));
+            $asked = [...$asked, ...($waiting === [] ? [[]] : $waiting)];
+        }
+
+        return $asked;
+    }
+
+    /**
+     * Obsah otázek, které tah položil z volání nástroje.
+     *
+     * @return list<array<string, mixed>>
+     */
+    private function askedPayloads(AssistantTurn $turn): array
+    {
+        return array_values(CompanyContext::run($turn->companyId, fn () => Proposal::query()
+            ->where('turn_id', $turn->id)->where('type', QuestionType::NAME)->whereNotNull('tool_call_id')->get(['payload'])
+            ->map(fn (Proposal $question) => $question->payload)->all()));
     }
 }

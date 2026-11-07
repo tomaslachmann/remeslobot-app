@@ -85,7 +85,7 @@ final readonly class TurnLoop
                 break;
             }
             $steps = $this->journal->steps($turn);
-            $calls = $steps->toolCalls($mode->answerTool());
+            $calls = $this->calls->counted($mode, $steps);
             $prompt = $prompt->followedBy(Message::assistant($reply), $this->context->toolResults($mode, $calls, ...$results));
 
             if ($this->outOfCalls($mode, $calls)) {

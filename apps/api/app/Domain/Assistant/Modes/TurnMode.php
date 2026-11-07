@@ -50,9 +50,10 @@ interface TurnMode extends Named
     public function toolCallLimit(): int;
 
     /**
-     * Nástroj, kterým režim odpovídá: do stropu volání se nepočítá a model ho smí zavolat i po stropu,
-     * aby odpověď měla místo vždycky, i s dalším pokusem (kolik pokusů, hlídá nástroj). Jiný nástroj
-     * po stropu brána odmítne a tah skončí zálohou stropu. `null` = režim takový nástroj nemá.
+     * Nástroj, kterým režim odpovídá: provedené volání se do stropu nepočítá a model ho smí zavolat i po
+     * stropu, aby odpověď měla místo vždycky, i s dalším pokusem (kolik pokusů, hlídá nástroj). Volání
+     * odpovědi, které brána odmítla, a jiný nástroj se do stropu počítají; nad stropem tah skončí zálohou
+     * stropu. `null` = režim takový nástroj nemá.
      */
     public function answerTool(): ?string;
 

@@ -19,6 +19,7 @@ use App\Domain\Assistant\Tools\ReplyCustomer\Claims\ClaimKinds;
 use App\Domain\Assistant\Tools\ToolOutcome;
 use App\Domain\Assistant\Tools\ToolRun;
 use App\Domain\Assistant\Tools\TurnChannel;
+use App\Domain\Assistant\Tools\TurnQuestion;
 use App\Domain\Assistant\Tools\TurnTool;
 use App\Domain\People\Person;
 use App\Domain\People\ReplyMode;
@@ -112,7 +113,7 @@ final readonly class ReplyCustomerTool implements Free, TurnTool
             return new ToolOutcome(self::SENT, endsTurn: true);
         }
 
-        return $this->refusal($turn) ?? $this->notSent($run) ?? $this->spent($turn, $this->checked($call, $turn));
+        return $this->refusal($turn) ?? $this->notSent($run) ?? $this->checked($call, $turn);
     }
 
     /**
@@ -149,12 +150,15 @@ final readonly class ReplyCustomerTool implements Free, TurnTool
         return $this->journal->steps($run->turn)->hasResultUnder($run->idempotencyKey) ? ToolOutcome::error(self::NOT_SENT) : null;
     }
 
-    /** Neúspěšné volání, po kterém další pokus není, tah ukončí; důvod zůstává ve výsledku. */
-    private function spent(AssistantTurn $turn, ToolOutcome $outcome): ToolOutcome
+    /**
+     * Neúspěšné volání: s dalším pokusem dostane model `$retry`. Bez něj tah končí a výsledek nese jen
+     * `$reason`, bez výzvy, kterou by už nikdo neplnil.
+     */
+    private function failed(AssistantTurn $turn, string $retry, ?string $reason = null): ToolOutcome
     {
-        return $outcome->isError && $this->journal->steps($turn)->failedCalls(self::NAME) + 1 >= self::MAX_FAILED_CALLS
-            ? ToolOutcome::endingError($outcome->text)
-            : $outcome;
+        return $this->journal->steps($turn)->failedCalls(self::NAME) + 1 >= self::MAX_FAILED_CALLS
+            ? ToolOutcome::endingError(trim(self::NO_ATTEMPTS.' '.$reason))
+            : ToolOutcome::error($retry);
     }
 
     /** Smí text modelu do místnosti: má člověka a není v režimu „mluvím jen já“ (invariant §1.3). */
@@ -182,7 +186,7 @@ final readonly class ReplyCustomerTool implements Free, TurnTool
             $support = $kind?->support($claim, $script);
 
             if ($kind === null || $support === null) {
-                return ToolOutcome::error('Tvrzení '.($index + 1).' nemá oporu ve scénáři, nic neodešlo. Oprav ho, nebo se na to zeptej řemeslníka.');
+                return $this->failed($turn, 'Tvrzení '.($index + 1).' nemá oporu ve scénáři, nic neodešlo. Oprav ho, nebo se na to zeptej řemeslníka.', 'Tvrzení '.($index + 1).' nemá oporu.');
             }
             $phrase = $kind->phrase($claim, $script);
             $phrases[] = $phrase;
@@ -192,19 +196,26 @@ final readonly class ReplyCustomerTool implements Free, TurnTool
         $text = new ClaimText(is_string($input) ? $input : '', $phrases);
         $violation = $text->violation();
 
-        return $violation === null ? $this->afterCheck($turn, $text->rendered(), $supports) : ToolOutcome::error($violation);
+        return $violation === null ? $this->afterCheck($turn, $text->rendered(), $supports) : $this->failed($turn, $violation);
     }
 
     /**
+     * Kontrola dostane k tvrzením i otázky řemeslníkovi, které tah doopravdy položil: jazyk posoudí
+     * model, kód dodá fakta (rozhodnutí manažera k #626). Není to druh tvrzení, model je neposílá.
+     *
      * @param  list<array<string, mixed>>  $supports
      */
     private function afterCheck(AssistantTurn $turn, string $text, array $supports): ToolOutcome
     {
-        $findings = app(ClaimCheck::class)->findings($turn->companyId, $text, $supports);
+        $questions = array_map(fn (array $content) => ['kind' => ClaimCheck::TRADESMAN_QUESTION, 'content' => $content], app(TurnQuestion::class)->askedContents($turn));
+        $findings = app(ClaimCheck::class)->findings($turn->companyId, $text, [...$supports, ...$questions]);
 
-        return $findings === []
-            ? new ToolOutcome(self::SENT, reply: new CheckedReply($text), endsTurn: true)
-            : ToolOutcome::error('Odpověď neodešla, tohle v ní nemá tvrzení: '.implode('; ', $findings).'. Přepiš ji bez toho a zavolej nástroj znovu, nebo se na to zeptej řemeslníka.');
+        if ($findings === []) {
+            return new ToolOutcome(self::SENT, reply: new CheckedReply($text), endsTurn: true);
+        }
+        $reason = 'Odpověď neodešla, tohle v ní nemá tvrzení: '.implode('; ', $findings).'.';
+
+        return $this->failed($turn, "{$reason} Přepiš ji bez toho a zavolej nástroj znovu, nebo se na to zeptej řemeslníka.", $reason);
     }
 
     /**

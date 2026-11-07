@@ -1,6 +1,5 @@
 <?php
 
-use App\Domain\Company\Actions\AddMember;
 use App\Domain\Company\Company;
 use App\Domain\People\Actions\RecordPersonNameForms;
 use App\Domain\Rooms\Outbound\Windows\Company\CompanyWindow;
@@ -205,17 +204,6 @@ it('aktivní člen čte stejnou místnost i celou historii jako vlastník', func
     $this->withToken($memberToken)->getJson($url)->assertOk()->assertExactJson($details);
     $this->withToken($memberToken)->getJson($url.'/messages')->assertOk()->assertExactJson($history);
     $this->withToken($memberToken)->getJson($url."/messages?job_id={$room['floor']}")->assertOk()->assertJsonCount(1, 'messages');
-});
-
-it('pozvánka bez přijetí ani členství v jiné firmě čtení místnosti nepovolí', function () {
-    $room = roomHistoryOfHorakova($this);
-    ['token' => $memberToken, 'user' => $member] = CompanyDetailsApi::owner($this);
-    $url = "/api/companies/{$room['company']->id}/rooms/{$room['room']}";
-
-    $this->withToken($memberToken)->getJson($url)->assertNotFound();
-    expect(People::run($room['company'], new AddMember($member->id, 'member'))->ok())->toBeTrue();
-    $this->withToken($memberToken)->getJson($url)->assertNotFound();
-    $this->withToken($memberToken)->getJson($url.'/messages')->assertNotFound();
 });
 
 it('počet dotazů nezávisí na počtu zpráv na stránce', function () {

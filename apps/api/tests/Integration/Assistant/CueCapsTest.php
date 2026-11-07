@@ -98,6 +98,30 @@ function mergedBriefing(Company $company, string $id): AssistantCue
     return $briefing;
 }
 
+function reduceCompany(Company $company): void
+{
+    CompanyActions::run($company, new RunStatement("update companies set mode = 'reduced' where id = ?", [$company->id]));
+}
+
+/** Podněty, které už tah vzal: započtené do stropů dne. Bez místnosti každý nad jiným subjektem. */
+function thoughtCues(Company $company, int $count, ?string $room = null): void
+{
+    foreach (range(1, $count) as $_) {
+        CompanyActions::run($company, new InsertRow('assistant_cues', [
+            'id' => (string) Str::uuid7(), 'company_id' => $company->id,
+            'subject_type' => 'room', 'subject_id' => $room ?? (string) Str::uuid7(), 'kind' => 'event',
+            'source_ref' => (string) Str::uuid7(), 'due_at' => now(), 'status' => 'thought',
+            'turn_id' => (string) Str::uuid7(), 'local_date' => '2026-11-09',
+        ]));
+    }
+}
+
+/** @return list<string|null> stráže z událostí změny podnětu, v pořadí zápisu */
+function cueUpdateGuards(Company $company): array
+{
+    return array_map(fn (array $event) => $event['payload']['guard'], CompanyActions::events($company, 'assistant.cue_updated'));
+}
+
 /*
 | Situace | Výsledek |
 |---|---|
@@ -107,14 +131,7 @@ function mergedBriefing(Company $company, string $id): AssistantCue
 */
 
 test('201. podnět ve firmě za den', function () {
-    foreach (range(1, 199) as $i) {
-        CompanyActions::run($this->company, new InsertRow('assistant_cues', [
-            'id' => (string) Str::uuid7(), 'company_id' => $this->company->id,
-            'subject_type' => 'room', 'subject_id' => (string) Str::uuid7(), 'kind' => 'event',
-            'source_ref' => "turn:{$i}", 'due_at' => now(), 'status' => 'thought',
-            'turn_id' => (string) Str::uuid7(), 'local_date' => '2026-11-09',
-        ]));
-    }
+    thoughtCues($this->company, 199);
 
     $last = capCue($this->company, 'room', (string) Str::uuid7());
     expect($last['wake'])->toBeTrue();
@@ -164,7 +181,8 @@ test('zakázka `lost` bez otevřených dokladů dostane událost', function () {
     expect($result['wake'])->toBeFalse()
         ->and($cue->status)->toBe(CueStatus::Dropped)
         ->and($cue->drop_reason)->toBe(CueDropReason::SubjectClosed)
-        ->and(CompanyActions::events($this->company, 'assistant.cue_updated')[0]['payload']['drop_reason'])->toBe('subject_closed');
+        ->and(CompanyActions::events($this->company, 'assistant.cue_updated')[0]['payload']['drop_reason'])->toBe('subject_closed')
+        ->and(cueUpdateGuards($this->company))->toBe(['closed_subject']);
 });
 
 test('zakázku s otevřeným dokladem stráž nezahodí', function () {
@@ -186,7 +204,7 @@ test('úsporný režim zahodí podnět i při změně až po odeslání jobu', f
     $first = capCue($this->company, 'room', $room);
     expect($first['wake'])->toBeTrue();
 
-    CompanyActions::run($this->company, new RunStatement("update companies set mode = 'reduced' where id = ?", [$this->company->id]));
+    reduceCompany($this->company);
     $second = capCue($this->company, 'room', $room);
 
     expect($second['wake'])->toBeFalse()
@@ -194,6 +212,7 @@ test('úsporný režim zahodí podnět i při změně až po odeslání jobu', f
     foreach ([$first, $second] as $result) {
         expect(loadCapCue($this->company, $result['cue_id'])->drop_reason)->toBe(CueDropReason::ReducedMode);
     }
+    expect(cueUpdateGuards($this->company))->toBe(['reduced_mode', 'reduced_mode']);
 });
 
 test('měkký strop seskupí události na 30 minut a odloží i poradu', function () {
@@ -230,7 +249,7 @@ test('po čase večerní porady v pátek se použije porada dalšího pracovníh
 
 test('úsporný režim z tvrdého stropu sloučí podněty do ranní porady a ta se vezme', function () {
     $this->cap->state = SpendingCapState::Hard;
-    CompanyActions::run($this->company, new RunStatement("update companies set mode = 'reduced' where id = ?", [$this->company->id]));
+    reduceCompany($this->company);
 
     $event = capCue($this->company, 'room', (string) Str::uuid7());
     $briefing = mergedBriefing($this->company, $event['cue_id']);
@@ -243,7 +262,7 @@ test('úsporný režim z tvrdého stropu sloučí podněty do ranní porady a ta
 
 test('úsporný režim bez tvrdého stropu zahodí podnět i ranní poradu', function () {
     $morning = CompanyActions::run($this->company, capBriefing($this->company, morning: true))->data;
-    CompanyActions::run($this->company, new RunStatement("update companies set mode = 'reduced' where id = ?", [$this->company->id]));
+    reduceCompany($this->company);
 
     $event = capCue($this->company, 'room', (string) Str::uuid7());
     $this->travelTo(Appointments::at('2026-11-10 07:00'));
@@ -253,6 +272,48 @@ test('úsporný režim bez tvrdého stropu zahodí podnět i ranní poradu', fun
     foreach ([$event, $morning] as $result) {
         expect(loadCapCue($this->company, $result['cue_id'])->drop_reason)->toBe(CueDropReason::ReducedMode);
     }
+    expect(cueUpdateGuards($this->company))->toBe(['reduced_mode', 'reduced_mode']);
+});
+
+test('úsporný režim nad měkkým stropem podnět zahodí, neodloží', function () {
+    $this->cap->state = SpendingCapState::Soft;
+    reduceCompany($this->company);
+
+    $result = capCue($this->company, 'room', (string) Str::uuid7());
+    $cue = loadCapCue($this->company, $result['cue_id']);
+
+    expect($result['wake'])->toBeFalse()
+        ->and($cue->status)->toBe(CueStatus::Dropped)
+        ->and($cue->drop_reason)->toBe(CueDropReason::ReducedMode)
+        ->and(cueUpdateGuards($this->company))->toBe(['reduced_mode']);
+});
+
+test('pořadí stráží: uzavřená zakázka v úsporném režimu má důvod `subject_closed`', function () {
+    $job = closedCueJob($this->company);
+    reduceCompany($this->company);
+
+    $cue = loadCapCue($this->company, capCue($this->company, 'job', $job)['cue_id']);
+
+    expect($cue->drop_reason)->toBe(CueDropReason::SubjectClosed)
+        ->and(cueUpdateGuards($this->company))->toBe(['closed_subject']);
+});
+
+test('pořadí stráží: nad tvrdým stropem i nad stropem firmy jde podnět do ranní porady', function () {
+    $this->cap->state = SpendingCapState::Hard;
+
+    expect(overflowBriefing($this->company)->source_ref)->toBe('briefing:morning:2026-11-10')
+        ->and(cueUpdateGuards($this->company))->toBe(['spending_cap']);
+});
+
+test('pořadí stráží: subjekt nad 20 ve firmě nad 200 se sloučí do večerní porady', function () {
+    $room = (string) Str::uuid7();
+    thoughtCues($this->company, 20, $room);
+    thoughtCues($this->company, 180);
+
+    $briefing = mergedBriefing($this->company, capCue($this->company, 'room', $room)['cue_id']);
+
+    expect($briefing->source_ref)->toBe('briefing:evening:2026-11-09')
+        ->and(cueUpdateGuards($this->company))->toBe(['company_daily_cap']);
 });
 
 test('dokončená zakázka bez dokladů se nezahodí, zrušená ano', function () {

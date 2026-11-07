@@ -1,0 +1,192 @@
+<?php
+
+namespace App\Domain\Assistant\Tools\ReplyCustomer;
+
+use App\Domain\Actions\Ceiling\VerdictCeiling;
+use App\Domain\Actions\Risk\Free\Free;
+use App\Domain\Ai\Schemas\StrictSchema;
+use App\Domain\Ai\Tool;
+use App\Domain\Ai\ToolCall;
+use App\Domain\Assistant\AssistantMode;
+use App\Domain\Assistant\AssistantTurn;
+use App\Domain\Assistant\Internal\TurnJournal;
+use App\Domain\Assistant\Modes\TurnMode;
+use App\Domain\Assistant\Script\Script;
+use App\Domain\Assistant\Tools\Deferral;
+use App\Domain\Assistant\Tools\ReplyCustomer\Check\ClaimCheck;
+use App\Domain\Assistant\Tools\ReplyCustomer\Claims\ClaimKind;
+use App\Domain\Assistant\Tools\ReplyCustomer\Claims\ClaimKinds;
+use App\Domain\Assistant\Tools\ToolOutcome;
+use App\Domain\Assistant\Tools\ToolRun;
+use App\Domain\Assistant\Tools\TurnChannel;
+use App\Domain\Assistant\Tools\TurnTool;
+use App\Domain\People\Person;
+use App\Domain\People\ReplyMode;
+use App\Domain\Rooms\Outbound\CheckedReply;
+use App\Domain\Rooms\Outbound\CustomerOutbox;
+use App\Domain\Rooms\RoomCustomer;
+use App\Support\Tenancy\CompanyContext;
+
+/**
+ * Odpověď zákazníkovi `reply_customer(text, claims)` (návrh §2.2, #623): text píše Bára, kód ověří
+ * tvrzení proti scénáři, doplní jen fráze z tvrzení a kontrolní volání ({@see ClaimCheck}) hledá,
+ * co v textu nemá oporu. Nástroj jen ověřuje: odpověď po kontrole vrátí ve výsledku a pošle ji režim
+ * ({@see TurnMode::handOver()}) s výslovným stropem ({@see VerdictCeiling::explicit()}), nástroj strop
+ * nemění. Třída rizika je proto čtení (značka `Free` na nástroji, zakladatel 7. 11. 2026: „Bez ceny
+ * a termínu sama (Recommended)“: sama odejde odpověď, která nic nového neslibuje).
+ *
+ * TODO(#625): tvrzení o ceně půjde přes krok brány na kartu; dokud není, cenu bez tvrzení zastaví kontrola.
+ * TODO(#478): místnost bez člověka; dokud není, text modelu v ní neodejde a jede záloha
+ * (zakladatel 7. 11. 2026: „Zeptá se, až s #478 (Recommended)“).
+ */
+final readonly class ReplyCustomerTool implements Free, TurnTool
+{
+    public const string NAME = 'reply_customer';
+
+    /** Kolik neúspěšných volání tah má: nález a jeden další pokus, další volání se odmítne bez kontroly (návrh §2.2). */
+    public const int MAX_FAILED_CALLS = 2;
+
+    private const string DESCRIPTION = 'Odpoví zákazníkovi. Zákazník dostane jen to, co pošleš tímhle nástrojem, text mimo něj k němu nedojde. '
+        .'Piš vlastními slovy. Před odesláním proběhne kontrola: cena, termín, sleva, slib ani dostupnost bez tvrzení neodejdou. '
+        .'Když kontrola něco najde, dostaneš důvod a máš jeden další pokus. '
+        .'Cenu ani termín tudy zatím neřekneš, na ty se zeptej řemeslníka. Odpověď pošli v tahu jen jednou.';
+
+    public const string SENT = 'Odpověď odešla zákazníkovi. Skonči bez dalších nástrojů, další text k němu nedojde.';
+
+    public const string ALREADY_SENT = 'Odpověď v tomto tahu už odešla, druhá neodejde. Skonči bez dalších nástrojů.';
+
+    public const string NO_ATTEMPTS = 'Pokusy na odpověď došly, nic neodešlo. Zákazník dostane od kódu zprávu, že věc předáš řemeslníkovi. Skonči bez dalších nástrojů.';
+
+    public const string CANNOT_REPLY = 'Tady odpověď neodejde. Zákazník dostane od kódu zprávu, že věc předáš řemeslníkovi. Skonči bez dalších nástrojů.';
+
+    public function __construct(private ClaimKinds $kinds, private TurnJournal $journal) {}
+
+    public function name(): string
+    {
+        return self::NAME;
+    }
+
+    public function definition(): Tool
+    {
+        return new Tool(self::NAME, self::DESCRIPTION, json_encode(StrictSchema::object([
+            'text' => ['type' => 'string', 'description' => 'Zpráva pro zákazníka.'],
+            'claims' => [
+                'type' => 'array',
+                'description' => 'O co se odpověď opírá. Doptávání žádné tvrzení nepotřebuje, pak pošli prázdný seznam.',
+                'items' => ['anyOf' => array_map(fn (ClaimKind $kind) => $kind->schema(), $this->kinds->all())],
+            ],
+        ]), StrictSchema::JSON_FLAGS), strict: true);
+    }
+
+    public function riskType(): string
+    {
+        return self::class;
+    }
+
+    public function person(ToolCall $call, AssistantTurn $turn): ?string
+    {
+        return null;
+    }
+
+    public function defer(ToolCall $call, ToolRun $run): ?Deferral
+    {
+        return null;
+    }
+
+    public function modes(): array
+    {
+        return [AssistantMode::Customer];
+    }
+
+    public function run(ToolCall $call, ToolRun $run): ToolOutcome
+    {
+        $turn = $run->turn;
+
+        // Obnovený tah: zpráva pod klíčem volání už je, kontrola se neopakuje a nic se neposílá.
+        if ($this->holds($turn, [$run->idempotencyKey])) {
+            return new ToolOutcome(self::SENT);
+        }
+
+        return $this->refusal($turn) ?? $this->checked($call, $turn);
+    }
+
+    /**
+     * Odešla už v tahu odpověď? Podle zpráv pod klíči volání tohoto nástroje, ne podle výsledku
+     * volání: odmítnutá zpráva se nepočítá a zpráva z tahu, který spadl před zápisem výsledku, ano.
+     */
+    public function replied(AssistantTurn $turn): bool
+    {
+        return $this->holds($turn, $this->journal->steps($turn)->callKeys(self::NAME));
+    }
+
+    /** Proč volání nesmí ani ke kontrole (bez placeného volání modelu), nebo `null`. */
+    private function refusal(AssistantTurn $turn): ?ToolOutcome
+    {
+        if ($this->replied($turn)) {
+            return ToolOutcome::error(self::ALREADY_SENT);
+        }
+        if ($this->journal->steps($turn)->failedCalls(self::NAME) >= self::MAX_FAILED_CALLS) {
+            return ToolOutcome::error(self::NO_ATTEMPTS);
+        }
+
+        return $this->reachable($turn) ? null : ToolOutcome::error(self::CANNOT_REPLY);
+    }
+
+    /** Smí text modelu do místnosti: má člověka a není v režimu „mluvím jen já“ (invariant §1.3). */
+    private function reachable(AssistantTurn $turn): bool
+    {
+        return CompanyContext::run($turn->companyId, function () use ($turn): bool {
+            $personId = RoomCustomer::of($turn->subjectId);
+
+            return $personId !== null && Person::query()->findOrFail($personId)->reply_mode !== ReplyMode::Silent;
+        });
+    }
+
+    /** Tvrzení proti scénáři, kontrakt zástupných míst a kontrolní volání; projde jen celé. */
+    private function checked(ToolCall $call, AssistantTurn $turn): ToolOutcome
+    {
+        /** @var list<array<string, mixed>> $claims schéma nástroje */
+        $claims = is_array($call->input['claims'] ?? null) ? array_values($call->input['claims']) : [];
+        $script = CompanyContext::run($turn->companyId, fn () => app(Script::class)->for($turn->companyId, RoomCustomer::of($turn->subjectId), TurnChannel::of($turn), $turn->startedAt));
+        $phrases = [];
+        $supports = [];
+
+        foreach ($claims as $index => $claim) {
+            $kindName = $claim['kind'] ?? null;
+            $kind = is_string($kindName) ? $this->kinds->find($kindName) : null;
+            $support = $kind?->support($claim, $script);
+
+            if ($kind === null || $support === null) {
+                return ToolOutcome::error('Tvrzení '.($index + 1).' nemá oporu ve scénáři, nic neodešlo. Oprav ho, nebo se na to zeptej řemeslníka.');
+            }
+            $phrase = $kind->phrase($claim, $script);
+            $phrases[] = $phrase;
+            $supports[] = ['kind' => $kind->name(), ...$support, ...($phrase === null ? [] : ['phrase' => $phrase])];
+        }
+        $input = $call->input['text'] ?? null;
+        $text = new ClaimText(is_string($input) ? $input : '', $phrases);
+        $violation = $text->violation();
+
+        return $violation === null ? $this->afterCheck($turn, $text->rendered(), $supports) : ToolOutcome::error($violation);
+    }
+
+    /**
+     * @param  list<array<string, mixed>>  $supports
+     */
+    private function afterCheck(AssistantTurn $turn, string $text, array $supports): ToolOutcome
+    {
+        $findings = app(ClaimCheck::class)->findings($turn->companyId, $text, $supports);
+
+        return $findings === []
+            ? new ToolOutcome(self::SENT, reply: new CheckedReply($text))
+            : ToolOutcome::error('Odpověď neodešla, tohle v ní nemá tvrzení: '.implode('; ', $findings).'. Přepiš ji bez toho a zavolej nástroj znovu, nebo se na to zeptej řemeslníka.');
+    }
+
+    /**
+     * @param  list<string>  $keys
+     */
+    private function holds(AssistantTurn $turn, array $keys): bool
+    {
+        return CompanyContext::run($turn->companyId, fn () => app(CustomerOutbox::class)->hasMessage($keys));
+    }
+}

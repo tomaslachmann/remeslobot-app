@@ -6,6 +6,7 @@ use App\Domain\Actions\Ceiling\VerdictCeiling;
 use App\Domain\Actions\Risk\Verdict;
 use App\Domain\Assistant\Gate\GateVerdict;
 use App\Domain\Assistant\Tools\ToolOutcome;
+use App\Domain\Proposals\TurnKey;
 
 /**
  * Uložené kroky tahu, ze kterých obnovený tah pokračuje (návrh §1.3, H3): poslední odpověď
@@ -106,6 +107,25 @@ final readonly class TurnSteps
     public function pendingQuestions(): array
     {
         return array_values(array_filter(array_map(fn (TurnStepRecord $step) => $step->pending_question, $this->of(TurnStepKind::ToolResult))));
+    }
+
+    /** Kolik volání nástroje `$toolName` skončilo v tahu chybou, i odmítnutím brány. */
+    public function failedCalls(string $toolName): int
+    {
+        return count(array_filter($this->of(TurnStepKind::ToolResult), fn (TurnStepRecord $step) => $step->tool_name === $toolName && $step->is_error));
+    }
+
+    /**
+     * Klíče idempotence volání nástroje `$toolName` v tahu. Podle rozhodnutí brány, které je
+     * uložené před provedením, takže je tu i volání, po kterém tah spadl před zápisem výsledku.
+     *
+     * @return list<string>
+     */
+    public function callKeys(string $toolName): array
+    {
+        $calls = array_filter($this->of(TurnStepKind::GateDecision), fn (TurnStepRecord $step) => $step->tool_name === $toolName);
+
+        return array_values(array_map(fn (TurnStepRecord $step) => TurnKey::call($step->turn_id, (int) $step->reply_seq, (int) $step->tool_index), $calls));
     }
 
     /** Má tah už krok s tímto návrhem? */

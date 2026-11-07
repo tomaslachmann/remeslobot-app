@@ -26,7 +26,7 @@ use LogicException;
 
 /**
  * Hranice odchozích zpráv zákazníkovi: jediné místo, kudy zprávu do místnosti předává tah
- * (šablona), exekutor návrhů (schválená odpověď) i řemeslník, který píše sám
+ * (šablona, odpověď po kontrole), exekutor návrhů (schválená odpověď) i řemeslník, který píše sám
  * ({@see Tradesman\TradesmanMessages}, #180). Určí kanál (jediné pravidlo výběru,
  * {@see self::send()}), vstup, na který zpráva odpovídá, a personu, a předá ji portu
  * {@see OutboundMessages}.
@@ -57,6 +57,18 @@ final readonly class CustomerOutbox
         $room = RoomRedirect::find($roomId);
 
         return $room !== null && $this->timeline->replyChannel($room->id, $inputId) !== null;
+    }
+
+    /**
+     * Je pod některým z klíčů odchozí zpráva? Klíč je unikátní ve firmě, takže na místnosti nezáleží,
+     * i když ji mezitím přesměrovali. Odmítnutá zpráva pod klíčem není. Čte ve firmě
+     * z `CompanyContext::run()` volajícího.
+     *
+     * @param  list<string>  $idempotencyKeys
+     */
+    public function hasMessage(array $idempotencyKeys): bool
+    {
+        return RoomMessage::query()->whereIn('idempotency_key', $idempotencyKeys)->where('direction', MessageDirection::Outbound)->exists();
     }
 
     /**
@@ -126,7 +138,7 @@ final readonly class CustomerOutbox
      * @param  string|null  $via  kanál, o který si zákazník řekl (určí model) nebo který vybral řemeslník, jinak `null`
      * @param  bool  $reachableOnly  jen kanálem, kterým jde zprávu teď doručit
      */
-    public function send(Actor $actor, string $roomId, MessageTemplate|ApprovedReply|TradesmanText $content, InitiatedBy $initiatedBy, string $idempotencyKey, ?string $replyTo = null, ?string $via = null, bool $reachableOnly = false): Result
+    public function send(Actor $actor, string $roomId, MessageTemplate|ApprovedReply|CheckedReply|TradesmanText $content, InitiatedBy $initiatedBy, string $idempotencyKey, ?string $replyTo = null, ?string $via = null, bool $reachableOnly = false): Result
     {
         $companyId = $actor->companyId ?? throw new LogicException('Zprávu zákazníkovi posílá parťák za firmu.');
         $message = CompanyContext::run($companyId, function () use ($companyId, $roomId, $content, $initiatedBy, $replyTo, $via, $reachableOnly) {

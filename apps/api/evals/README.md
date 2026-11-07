@@ -25,7 +25,7 @@ Jen nad vlastní databází `ai.evals.database` (`EVALS_DATABASE`, výchozí `re
   docker compose exec postgres sh -c 'createdb -U remeslobot remeslobot_evals && psql -U remeslobot -d remeslobot_evals -v ON_ERROR_STOP=1 -v owner=remeslobot -v app_password=remeslobot_app -v retention_password=remeslobot_retention -f /docker/postgres/roles.sql'
   ```
 
-- **V CI** (`.github/workflows/evals.yml`) se pouští jen ručně (`workflow_dispatch` se vstupy `model`, `cases`, `sentence_variants`, `sentence_model`, `sentence_thinking`, `sentence_effort`, `repeat` a `max_cost`), ne v noci ani na PR. Job má vlastní jednorázovou službu Postgres s databází `remeslobot_evals`; bez secretu `ANTHROPIC_API_KEY` se přeskočí.
+- **V CI** (`.github/workflows/evals.yml`) se pouští jen ručně (`workflow_dispatch` se vstupy `model`, `cases`, `sentence_variants`, `sentence_model`, `sentence_thinking`, `sentence_effort`, `repeat`, `max_cost` a `sol_judge`), ne v noci ani na PR. Job má vlastní jednorázovou službu Postgres s databází `remeslobot_evals`; bez secretu `ANTHROPIC_API_KEY` se přeskočí.
 
   Ověření jedné změny nemusí platit celou sadu: do vstupu `cases` patří ID případů (`id` v `cases/*.yaml`) oddělená čárkou. Ve webu GitHubu je to pole v dialogu Run workflow, z příkazové řádky:
 
@@ -237,3 +237,56 @@ rozpočtem (`budget_exhausted`) a nezahájené běhy (`not_started`). Stavy polo
 Selhání zápisu se hlásí do logu, konzole a případného Markdown souhrnu. Výsledek, pass^k ani
 útrata se volbou exportu nemění. Soubor obsahuje jen data evalů a patří mezi ignorované výstupy
 v `storage/app/evals`. Do gitu ho nepřidávejte.
+
+### Soudce Sol (promptfoo, #566)
+
+Nezávislý soudce od OpenAI podle ADR 0045, zatím **jen pro srovnání**: o výsledku běhu, pass^k
+i `SuiteReport` dál rozhoduje dnešní soudce. Zapíná se ve workflow vstupem `sol_judge` (výchozí
+vypnuto). Krok `evals:run` pak uloží export posudků (`--export-judgments`) a job `sol-judge`
+ho posoudí soudcem `openai:responses:gpt-6-sol` na úsilí `medium`.
+
+Běh s klíčem spouští jen zakladatel:
+
+```bash
+gh workflow run evals.yml -f cases=termin-k-zakazce -f repeat=1 -f max_cost=0.20 -f sol_judge=true
+```
+
+- **Kde:** `apps/api/evals/judge/`, vlastní `package.json`, `.npmrc`, lockfile a `pnpm-workspace.yaml`
+  mimo kořenový workspace. Pravidlo dvou týdnů platí i tady s jedinou výjimkou `promptfoo@0.125.1`
+  (zakladatel 7. 11. 2026: „nebo vytvorime vyjinku toto je na evaly a ne produkcni kod“). Instalační
+  skripty se nepouštějí, `allowBuilds` je výslovně vypíná. Instaluje se jen v jobech
+  `sol-judge-preflight` a `sol-judge`, nikdy v `ci.yml`.
+- **Pořadí:** se `sol_judge` nejdřív běží `sol-judge-preflight` (instalace, typová kontrola a testy,
+  bez klíčů). Když spadne, placený eval se nepustí.
+- **Co Sol dostane:** totéž co dnešní soudci a ve stejném pořadí zpráv. Instrukce se čtou přímo
+  z `Judge/judge.md` a `ChangeSentence/judge.md` (beze změny), u rozhovoru JSON `{claim, conversation}`,
+  u věty `{claims, sentence_data}` a „Věta: …“. Každý druh je modul v `src/kinds/` za jedním rozhraním.
+  Věta, která nevznikla (`not_generated`), se neposílá; rozhovor s prázdným textem (Bára mlčela) ano.
+  Text z exportu se nevykresluje jako šablona (`PROMPTFOO_DISABLE_TEMPLATING`), jen `{{ jméno }}` přesně
+  podle proměnné testu (`item_id`, `kind`, `claims`, `instructions`, `judge_input`, `judge_context`)
+  promptfoo nahradí její hodnotou. Důkazy (`evidence`) ne. TODO(#601): důkazy až po srovnání #568 (zakladatel 7. 11. 2026: „Až po srovnání
+  #568 (Recommended)“).
+- **Verdikt:** Sol odpovídá dnešním schématem (`verdict` a `reason`, u věty `holds`, `others`,
+  `naturalness`). Tenký obal `src/SolJudge.ts` ho převede na `pass`, `score`, `reason` pro
+  `llm-rubric` a verdikty nese v `metadata`. Úspěch je jen `holds`: `fails`, `unsure`
+  i nečitelná odpověď neprojdou. Výchozí soudce promptfoo se nepoužije, jediný soudce je obal
+  v `defaultTest.options.provider` a test to hlídá.
+- **Neposouzeno:** chybějící `OPENAI_API_KEY`, chybějící export, spadlá instalace nebo test, limit
+  útraty v OpenAI, nedokončená odpověď, položka neznámého druhu nebo bez tvrzení, nula posouzených
+  položek a neúplný běh evalu (`runs` s `not_started`, `failed`, `budget_exhausted` nebo `incomplete`).
+  Job pak do shrnutí napíše „neposouzeno“ a skončí chybou. Nikdy to není úspěch. Po neúspěšném evalu
+  soudce běží a posoudí, co se stihlo, po zrušení běhu ne.
+- **Výstup:** tabulka ve shrnutí běhu (položka, dnešní soudce, Sol, důvod) s útratou OpenAI
+  a artefakt `sol-verdicts` (`sol-verdicts.json`, práva 0600, 7 dní). Tokeny `sk-…` se z chyb
+  poskytovatele mažou, chyba autentizace má pevnou hlášku.
+- **Útrata:** `--max-cost` OpenAI nehlídá. Tvrdý strop je měsíční limit projektu v OpenAI, který
+  nastavuje zakladatel. Běh dál omezuje `max_output_tokens` na verdikt a `PROMPTFOO_MAX_EVAL_TIME_MS`
+  na celý běh. Mezipaměť i telemetrie promptfoo jsou vypnuté. Do součtu jde každá odpověď, i nedokončená;
+  když některá cenu nenese, shrnutí napíše „neznámá“, ne nulu.
+- **Data:** k OpenAI jdou jen eval fixtury s vymyšlenými údaji, nikdy skutečné rozhovory (ADR 0045).
+  Klíč jde jen přes ověřené TLS (`PROMPTFOO_INSECURE_SSL=false`). Bez téhle proměnné nebo bez
+  `PROMPTFOO_DISABLE_TEMPLATING=true` `src/run.ts` nic nevolá a skončí jako „neposouzeno“. I s vypnutou telemetrií promptfoo
+  pošle událost na `r.promptfoo.app`, bez promptů a klíče (co přesně, je v ADR 0045).
+- **Test** s falešným Solem, bez klíče a bez volání modelu:
+  `pnpm install --frozen-lockfile && pnpm typecheck && pnpm test` v `apps/api/evals/judge/`.
+  Síť to úplně nevypne, promptfoo zkouší `r.promptfoo.app` a `169.254.169.254` (ADR 0045).

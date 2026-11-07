@@ -16,7 +16,7 @@ async function judgeSet(setPath: string, verdictsPath: string, judge: SolJudge, 
   const result = falsePassResult(rows);
   const reason = notJudgedReason(rows, {});
   const spend = judge.spend();
-  writeVerdicts(verdictsPath, { format_version: 1, judge: 'gpt-6-sol', openai_cost_usd: spend, small_denominator_below: SMALL_DENOMINATOR, ...result, rows });
+  writeVerdicts(verdictsPath, spend, { small_denominator_below: SMALL_DENOMINATOR, ...result, rows });
   report(falsePassMarkdown(result, rows, spend, reason), summaryFile);
 
   return reason === null ? 0 : 1;

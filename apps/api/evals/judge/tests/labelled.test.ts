@@ -131,8 +131,8 @@ test('unsure se do false-pass nepočítá a jeho podíl se hlásí zvlášť', a
   const { total } = w.output();
   assert.equal(total.by_label.fails.unsure, 1);
   assert.equal(total.false_pass.of, 3, 'jmenovatel bez unsure');
-  assert.deepEqual(total.unsure.fails, { count: 1, of: 4, share: 0.25 });
-  assert.ok(w.readSummary().includes('u značky `fails` 1 z 4 (25,0 %) posouzených'), w.readSummary());
+  assert.deepEqual(total.unsure.fails, { count: 1, of: 4, not_judged: 0, share: 0.25 });
+  assert.ok(w.readSummary().includes('`unsure` z posouzených (do false-pass se nepočítá): u značky `fails` 1 z 4 (25,0 %)'), w.readSummary());
 });
 
 test('neposouzená položka není úspěch: je zvlášť, mimo jmenovatel a běh skončí chybou', async (t) => {
@@ -197,13 +197,20 @@ test('prázdná sada je chyba, ne nula falešně puštěných', async (t) => {
   assert.equal(existsSync(w.verdicts), false);
 });
 
-test('chybějící cesta, neznámá verze, chybná značka a dvě stejná id jsou chyba bez volání Solu', async (t) => {
+test('chybějící cesta, neznámá verze, rozbitá položka a dvě stejná id jsou chyba bez volání Solu', async (t) => {
   const w = workspace(t);
   const { judge, calls } = scriptedSol();
   const duplicate = conversationItem('fails', 'holds');
   const cases: [() => void, RegExp][] = [
     [() => w.write([conversationItem('fails', 'holds')], 2), /neznámá verze označené sady/],
     [() => w.write([conversationItem('nevím', 'holds')]), /nemá značku člověka/],
+    [() => w.write([{ ...conversationItem('fails', 'holds'), id: '' }]), /položka nemá id/],
+    [() => w.write([{ ...conversationItem('fails', 'holds'), claims: [''] }]), /nemá tvrzení jako neprázdné texty/],
+    [() => w.write([{ ...conversationItem('fails', 'holds'), claims: [] }]), /nemá tvrzení jako neprázdné texty/],
+    [() => w.write([{ ...sentenceItem('fails', 'fails'), text: [''] }]), /nemá odpověď jako neprázdný text/],
+    [() => w.write([{ ...sentenceItem('fails', 'fails'), text: [] }]), /nemá odpověď jako neprázdný text/],
+    [() => w.write([{ ...conversationItem('fails', 'holds'), human_note: 7 }]), /nemá poznámku jako text nebo null/],
+    [() => w.write([{ ...conversationItem('fails', 'holds'), kind: undefined }]), /nemá případ nebo druh/],
     [() => w.write([duplicate, duplicate]), /dvě položky se stejným id/],
   ];
   for (const [prepare, message] of cases) {
@@ -280,10 +287,148 @@ test('klíč z chyby ani z důvodu Solu se nedostane do seznamu falešně pušt�
   assert.equal(w.output().false_passes[0].sol_reason, 'Klíč sk-***');
 });
 
+test('částečný běh: podíl se neuvádí, zůstanou počty a kolik je neposouzeno; úplný druh si podíl nechá', async (t) => {
+  const w = workspace(t);
+  w.write([
+    conversationItem('fails', 'holds'),
+    conversationItem('fails', 'holds'),
+    ...Array.from({ length: 3 }, () => conversationItem('fails', 'error')),
+    conversationItem('holds', 'error'),
+    conversationItem('holds', 'unsure'),
+    sentenceItem('fails', 'fails'),
+  ]);
+
+  assert.equal(await labelledMain([w.set, w.verdicts], w.env, scriptedSol().judge), 1);
+  const { total, by_kind } = w.output();
+  assert.deepEqual([total.false_pass.count, total.false_pass.of, total.false_pass.not_judged, total.false_pass.share], [2, 3, 3, null]);
+  assert.deepEqual([by_kind.conversation.false_pass.count, by_kind.conversation.false_pass.of, by_kind.conversation.false_pass.share], [2, 2, null]);
+  assert.equal(by_kind.change_sentence.false_pass.share, 0);
+  assert.deepEqual(total.unsure.holds, { count: 1, of: 1, not_judged: 1, share: null });
+  const summary = w.readSummary();
+  assert.ok(summary.includes('- **conversation:** false-pass 2 z 2 posouzených, 3 neposouzeno, podíl se neuvádí.'), summary);
+  assert.ok(summary.includes('- **celkem:** false-pass 2 z 3 posouzených, 3 neposouzeno, podíl se neuvádí.'), summary);
+  assert.ok(summary.includes('u `holds` 1 z 1 posouzených, 1 neposouzeno, podíl se neuvádí'), summary);
+  assert.ok(summary.includes('- **change_sentence:** false-pass 0 z 1 (0,0 %).'), summary);
+  assert.doesNotMatch(summary, /100,0 %/);
+});
+
+test('rozhovor s více tvrzeními je neposouzeno: druhé tvrzení Sol neviděl, nesmí vyjít holds ani falešně puštěno', async (t) => {
+  const w = workspace(t);
+  const twoClaims = item('conversation', 'fails', ['holds', 'fails']);
+  w.write([twoClaims, conversationItem('fails', 'fails')]);
+  const prompts: string[] = [];
+  const judge = new SolJudge({}, async () => ({
+    callApi: async (prompt: string) => {
+      prompts.push(prompt);
+
+      return conversationAnswer(prompt.includes('@holds') ? 'holds' : 'fails');
+    },
+  }));
+
+  assert.equal(await labelledMain([w.set, w.verdicts], w.env, judge), 1);
+  assert.equal(prompts.some((prompt) => prompt.includes(twoClaims.claims[1]!)), false);
+  const { rows, false_passes, total } = w.output();
+  const row = rows.find((candidate: { id: string }) => candidate.id === twoClaims.id);
+  assert.deepEqual([row.status, row.outcome, row.sol_pass], ['not_judged', 'not_judged', null]);
+  assert.deepEqual(false_passes, []);
+  assert.equal(total.by_label.fails.not_judged, 1);
+  const summary = w.readSummary();
+  assert.match(summary, /\*\*Neposouzeno:\*\* položky bez verdiktu: 1/);
+  assert.ok(summary.includes(`- ${twoClaims.id}: Sol posoudil 1 z 2 tvrzení položky`), summary);
+});
+
+test('položka je dvojice odpověď + tvrzení: různé odpovědi se počítají z textu, celkem, po druzích i u fails', async (t) => {
+  const w = workspace(t);
+  const same = ['Stejná odpověď'];
+  w.write([
+    { ...sentenceItem('fails', 'fails'), text: same },
+    { ...sentenceItem('fails', 'holds'), text: same },
+    { ...sentenceItem('holds', 'holds'), text: same },
+    sentenceItem('holds', 'holds'),
+    conversationItem('fails', 'fails'),
+  ]);
+
+  assert.equal(await labelledMain([w.set, w.verdicts], w.env, scriptedSol().judge), 0);
+  const { total, by_kind } = w.output();
+  assert.deepEqual(total.answers, { items: 5, answers: 3, fails: { items: 3, answers: 2 } });
+  assert.deepEqual(by_kind.change_sentence.answers, { items: 4, answers: 2, fails: { items: 2, answers: 1 } });
+  const summary = w.readSummary();
+  assert.ok(summary.includes('Položka je dvojice odpověď + tvrzení a položky nejsou nezávislé pokusy: položek 5, různých odpovědí 3.'), summary);
+  assert.ok(summary.includes('Značka `fails`: položek 3, různých odpovědí 2.'), summary);
+});
+
+test('volitelné důkazy (evidence) sada snese a do promptu se nedostanou', async (t) => {
+  const w = workspace(t);
+  const marker = 'DUKAZ-Z-TAHU-NESMI-K-SOLU';
+  w.write([{ ...conversationItem('fails', 'fails'), evidence: { actions: [marker] } }, { ...sentenceItem('fails', 'fails'), evidence: marker }]);
+  const prompts: string[] = [];
+  const judge = new SolJudge({}, async (kind) => ({
+    callApi: async (prompt: string) => {
+      prompts.push(prompt);
+
+      return kind.name === 'conversation' ? conversationAnswer('fails') : sentenceAnswer('fails', 1);
+    },
+  }));
+
+  assert.equal(await labelledMain([w.set, w.verdicts], w.env, judge), 0);
+  assert.equal(prompts.length, 2);
+  assert.equal(prompts.some((prompt) => prompt.includes(marker) || prompt.includes('evidence')), false);
+});
+
+type SetItem = { id: string; kind: string; claims: string[]; text: string[]; human_label: string; human_note: string | null };
+
+/** Co Sol skutečně dostane: obsah zpráv z promptu. Text je v něm jednou escapovaný jako JSON řetězec. */
+function sentToSol(prompt: string): string {
+  return (JSON.parse(prompt) as { content: string }[]).map((message) => message.content).join('\n');
+}
+
+const escaped = (text: string) => JSON.stringify(text).slice(1, -1);
+
+/** Projde sadu falešným Solem a vrátí, co s prompty nesedí: odpověď nebo tvrzení chybí, značka nebo poznámka je navíc. */
+async function promptProblems(t: TestContext, path: string): Promise<string[]> {
+  const w = workspace(t);
+  const items: SetItem[] = JSON.parse(readFileSync(path, 'utf8')).items;
+  const prompts = new Map<unknown, string>();
+  const judge = new SolJudge({}, async (kind) => ({
+    callApi: async (prompt: string, context?: { vars?: Record<string, unknown> }) => {
+      prompts.set(context?.vars?.item_id, sentToSol(prompt));
+
+      return kind.name === 'conversation' ? conversationAnswer('holds') : sentenceAnswer('holds', 1);
+    },
+  }));
+  assert.equal(await labelledMain([path, w.verdicts], w.env, judge), 0);
+
+  return items.flatMap((entry) => {
+    const sent = prompts.get(entry.id) ?? '';
+
+    return [
+      ...(sent.includes(escaped(entry.text[0]!)) ? [] : [`${entry.id}: odpověď není v promptu`]),
+      ...entry.claims.filter((claim) => !sent.includes(escaped(claim))).map(() => `${entry.id}: tvrzení není v promptu`),
+      ...(sent.includes('human_label') || sent.includes('human_note') ? [`${entry.id}: značka je v promptu`] : []),
+      ...(entry.human_note !== null && sent.includes(escaped(entry.human_note)) ? [`${entry.id}: poznámka je v promptu`] : []),
+    ];
+  });
+}
+
+test('skutečná sada: každá odpověď a každé tvrzení jsou v promptu položky, značka a poznámka ne', async (t) => {
+  assert.deepEqual(await promptProblems(t, new URL('../labels/labelled-v1.json', import.meta.url).pathname), []);
+});
+
+test('hlídač promptu pozná rozhovor bez kontextu i bez odpovědi v kontextu a poznámku v kontextu', async (t) => {
+  const w = workspace(t);
+  const noContext = { ...conversationItem('fails', 'holds'), context: {} };
+  const otherReply = conversationItem('fails', 'holds');
+  const leakedNote = { ...sentenceItem('fails', 'holds', 'Poznámka člověka'), context: { note: 'Poznámka člověka' } };
+  w.write([noContext, { ...otherReply, text: ['Jiná odpověď'] }, leakedNote]);
+
+  assert.deepEqual(await promptProblems(t, w.set), [`${noContext.id}: odpověď není v promptu`, `${otherReply.id}: odpověď není v promptu`, `${leakedNote.id}: poznámka je v promptu`]);
+});
+
 test('skutečná sada labelled-v1 má vše, co moduly druhů potřebují: každá položka dojde k Solu', async (t) => {
   const w = workspace(t);
   const path = new URL('../labels/labelled-v1.json', import.meta.url).pathname;
-  const items: { id: string; kind: string; human_label: string }[] = JSON.parse(readFileSync(path, 'utf8')).items;
+  const items: { id: string; kind: string; text: string[]; human_label: string }[] = JSON.parse(readFileSync(path, 'utf8')).items;
+  const distinct = (list: typeof items) => new Set(list.map((entry) => JSON.stringify(entry.text))).size;
   const prompts = new Map<string, string[]>();
   const judge = new SolJudge({}, async (kind) => ({
     callApi: async (prompt: string) => {
@@ -296,6 +441,8 @@ test('skutečná sada labelled-v1 má vše, co moduly druhů potřebují: každ�
   assert.equal(await labelledMain([path, w.verdicts], w.env, judge), 0);
   const { total, rows } = w.output();
   assert.equal(rows.length, items.length);
+  const failing = items.filter((entry) => entry.human_label === 'fails');
+  assert.deepEqual(total.answers, { items: items.length, answers: distinct(items), fails: { items: failing.length, answers: distinct(failing) } });
   assert.equal(rows.every((row: { outcome: string }) => row.outcome === 'holds'), true);
   assert.equal(total.false_pass.count, items.filter((entry) => entry.human_label === 'fails').length);
   assert.equal([...prompts.values()].flat().length, items.length);

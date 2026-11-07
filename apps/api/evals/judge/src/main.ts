@@ -25,7 +25,9 @@ export async function judgeRows(document: ExportDocument, judge: SolJudge): Prom
   return rows(document.items, results as ResultLike[]);
 }
 
-export function writeVerdicts(path: string, output: object): void {
+/** Verdikty do artefaktu. Hlavička je jediná: kterým soudcem a za kolik se měřilo (ADR 0045). */
+export function writeVerdicts(path: string, spend: number | null, rest: object): void {
+  const output = { format_version: 1, judge: 'gpt-6-sol', openai_cost_usd: spend, ...rest };
   writeFileSync(path, `${JSON.stringify(output, null, 2)}\n`, { mode: 0o600 });
 }
 
@@ -34,7 +36,7 @@ async function judgeExport(exportPath: string, verdictsPath: string, judge: SolJ
   const list = await judgeRows(document, judge);
   const incomplete = incompleteRuns(document);
   const spend = judge.spend();
-  writeVerdicts(verdictsPath, { format_version: 1, judge: 'gpt-6-sol', openai_cost_usd: spend, incomplete_runs: incomplete, rows: list });
+  writeVerdicts(verdictsPath, spend, { incomplete_runs: incomplete, rows: list });
   report(markdown(list, spend, incomplete), summaryFile);
 
   return notJudgedReason(list, incomplete) === null ? 0 : 1;

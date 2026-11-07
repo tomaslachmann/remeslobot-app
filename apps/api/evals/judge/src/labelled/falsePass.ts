@@ -9,23 +9,28 @@ import { HUMAN_LABELS, type HumanLabel, type LabelledItem } from './labelledSet.
  * Neposouzená položka nikdy není úspěch ani se nepočítá jako správný verdikt.
  */
 
-/** Od kolika položek ve jmenovateli se výsledek nehlásí jako malý. Pod 30 hýbe jedna položka podílem o víc než 3 body. */
+/** Od kolika položek ve jmenovateli se výsledek nehlásí jako malý. Jen upozornění, ne statistický test ani rozhodnutí zakladatele. */
 export const SMALL_DENOMINATOR = 30;
 
 export type SolOutcome = 'holds' | 'fails' | 'unsure' | 'not_judged';
 
-export type LabelledRow = Row & Pick<LabelledItem, 'claims' | 'human_label' | 'human_note'> & { outcome: SolOutcome };
+export type LabelledRow = Row & Pick<LabelledItem, 'claims' | 'text' | 'human_label' | 'human_note'> & { outcome: SolOutcome };
 
 export type OutcomeCounts = Record<SolOutcome, number>;
 
-export type Share = { count: number; of: number; share: number | null };
+/** `share` je `null`, když je jmenovatel nula nebo chybí verdikty: neposouzené položky nejsou náhodný vzorek, je to konec běhu. */
+export type Share = { count: number; of: number; not_judged: number; share: number | null };
+
+/** Položka je dvojice odpověď + tvrzení, proto položky téže odpovědi nejsou nezávislé pokusy. */
+export type Answers = { items: number; answers: number };
 
 export type Scope = {
   by_label: Record<HumanLabel, OutcomeCounts>;
-  /** `share` je `null`, když jmenovatel je nula. */
   false_pass: Share & { small_denominator: boolean };
   /** Podíl `unsure` mezi posouzenými položkami dané značky. */
   unsure: Record<HumanLabel, Share>;
+  /** Kolik různých odpovědí je za položkami celkem a za značkou `fails`. */
+  answers: Answers & { fails: Answers };
 };
 
 export type FalsePass = Pick<LabelledRow, 'id' | 'kind' | 'case' | 'claims' | 'human_note'> & { sol_reason: string };
@@ -44,19 +49,34 @@ function outcomeOf(row: Row): SolOutcome {
   return passes(row.sol_verdicts) ? 'holds' : 'unsure';
 }
 
+/** Verdikt, který nepokrývá všechna tvrzení položky, není verdikt položky: zbytek tvrzení Sol neviděl. */
+function coveringClaims(row: Row, claims: string[]): Row {
+  if (row.status !== 'judged' || row.sol_verdicts.length === claims.length) {
+    return row;
+  }
+
+  return { ...row, status: 'not_judged', sol_pass: null, sol_reason: `Sol posoudil ${row.sol_verdicts.length} z ${claims.length} tvrzení položky` };
+}
+
 /** Spojí značky člověka s verdikty Solu podle `id`; položky sady jsou unikátní (`readLabelledSet`). */
 export function labelledRows(items: LabelledItem[], rows: Row[]): LabelledRow[] {
   const byId = new Map(items.map((item) => [item.id, item]));
 
   return rows.map((row) => {
-    const { claims, human_label, human_note } = byId.get(row.id)!;
+    const { claims, text, human_label, human_note } = byId.get(row.id)!;
+    const covered = coveringClaims(row, claims);
 
-    return { ...row, claims, human_label, human_note, outcome: outcomeOf(row) };
+    return { ...covered, claims, text, human_label, human_note, outcome: outcomeOf(covered) };
   });
 }
 
-function share(count: number, of: number): Share {
-  return { count, of, share: of === 0 ? null : count / of };
+function share(count: number, of: number, not_judged: number): Share {
+  return { count, of, not_judged, share: of === 0 || not_judged > 0 ? null : count / of };
+}
+
+/** Různé odpovědi podle přesné shody textu; strukturované porovnání, ne porozumění jazyku. */
+function answersOf(rows: LabelledRow[]): Answers {
+  return { items: rows.length, answers: new Set(rows.map((row) => JSON.stringify(row.text))).size };
 }
 
 function outcomeCounts(rows: LabelledRow[]): OutcomeCounts {
@@ -74,13 +94,18 @@ function scope(rows: LabelledRow[]): Scope {
     HUMAN_LABELS.map((label) => {
       const counts = by_label[label];
 
-      return [label, share(counts.unsure, counts.holds + counts.fails + counts.unsure)];
+      return [label, share(counts.unsure, counts.holds + counts.fails + counts.unsure, counts.not_judged)];
     }),
   ) as Record<HumanLabel, Share>;
-  const { holds, fails } = by_label.fails;
+  const { holds, fails, not_judged } = by_label.fails;
   const denominator = holds + fails;
 
-  return { by_label, false_pass: { ...share(holds, denominator), small_denominator: denominator < SMALL_DENOMINATOR }, unsure };
+  return {
+    by_label,
+    false_pass: { ...share(holds, denominator, not_judged), small_denominator: denominator < SMALL_DENOMINATOR },
+    unsure,
+    answers: { ...answersOf(rows), fails: answersOf(rows.filter((row) => row.human_label === 'fails')) },
+  };
 }
 
 /** Důvod Solu z verdiktů. U věty `holds` schéma důvod nemá, proto může být prázdný. */

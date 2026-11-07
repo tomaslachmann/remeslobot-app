@@ -14,7 +14,7 @@ Odpovědi Báry posuzuje model od jiného poskytovatele, než který je generuje
 
 **Oddělená instalace** (zakladatel 6. 11. 2026: „Oddělená složka (Recommended)“). Promptfoo má vlastní složku s vlastním `package.json`, lockfilem a `pnpm-workspace.yaml`, mimo `packages:` kořenového workspace. Instaluje se jen v ručním jobu evalů, ne v `ci.yml`. Pravidlo dvou týdnů `minimumReleaseAge` a povolené skripty `allowBuilds` se tam nastaví znovu.
 
-**Strop útraty je tvrdý limit v OpenAI** (zakladatel 6. 11. 2026: „Tvrdý limit v OpenAI (Recommended)“). Promptfoo strop útraty nemá a `--max-cost` hlídá jen volání přes port. Soudce má proto vlastní projekt v OpenAI s tvrdým měsíčním limitem, který nastaví zakladatel; částku rozhoduje v kroku 4 #562. Vedle toho běh omezuje `max_output_tokens` na verdikt a `PROMPTFOO_MAX_EVAL_TIME_MS` na celý běh. Útrata OpenAI se ukazuje ve shrnutí běhu.
+**Strop útraty je tvrdý limit v OpenAI** (zakladatel 6. 11. 2026: „Tvrdý limit v OpenAI (Recommended)“). Promptfoo strop útraty nemá a `--max-cost` hlídá jen volání přes port. Soudce má proto vlastní projekt v OpenAI `remeslobot_evals` s tvrdým limitem 20 USD měsíčně (zakladatel 6. 11. 2026: „v open ai jsem vytvoril projekt remeslobot_evals s hard limitem 20 dolarů na měsíc“, #562). Vedle toho běh omezuje `max_output_tokens` na verdikt a `PROMPTFOO_MAX_EVAL_TIME_MS` na celý běh. Útrata OpenAI se ukazuje ve shrnutí běhu.
 
 **Data: do pilotu jen vymyšlená** (zakladatel 6. 11. 2026: „to budeme resit hlavne ted, pak vytvorime nejakou anonimiizaci ale to az po pilotu“). K OpenAI jdou jen eval fixtury a odpovědi nad nimi, s vymyšlenými údaji. Skutečné rozhovory ani jiné reálné záznamy ne. Tohle pravidlo zavádí až tohle ADR, ADR 0040 o OpenAI nemluví. Případy z reálných záznamů, se kterými ADR 0040 počítá, se k tomuto soudci dostanou až po anonymizaci, která přijde po pilotu a bude mít vlastní rozhodnutí. Export je proto zatím jen ze zdrojů s vymyšlenými údaji.
 
@@ -32,6 +32,7 @@ Odpovědi Báry posuzuje model od jiného poskytovatele, než který je generuje
 - **Limit v OpenAI:** tvrdý limit projektu vrací `project_spend_limit_exceeded` ([spend limits](https://developers.openai.com/api/docs/guides/spend-limits)). `max_output_tokens` zahrnuje i úvahy a nedokončená odpověď se platí ([reasoning](https://developers.openai.com/api/docs/guides/reasoning)).
 - **Mezipaměť:** [nastavení mezipaměti](https://www.promptfoo.dev/docs/configuration/caching/).
 - **Převod `unsure` (ověřeno v #566 testem s falešným poskytovatelem):** `unsure` je `pass: false`. Promptfoo z odpovědi soudce bere jen `pass`, `score` a `reason`, pole navíc nezachová, ale zachová `metadata` poskytovatele. Verdikty proto nese `metadata`.
+- **Cena soudce v promptfoo (ověřeno v #566 testem s falešným poskytovatelem):** do `cost` na řádku výsledku se cena soudce nepromítá, obal ji proto sčítá sám.
 - **Vnořená instalace (ověřeno v #566):** pnpm ve složce s vlastním `pnpm-workspace.yaml` kořenový workspace ignoruje a použije vlastní lockfile, z čistého stavu i s `--frozen-lockfile`.
 - **Data v promptfoo:** telemetrie podle dokumentace neobsahuje prompty, výstupy ani klíče, s lokálním účtem ale e-mail a ID ([telemetrie](https://www.promptfoo.dev/docs/configuration/telemetry/), [FAQ](https://www.promptfoo.dev/docs/faq/)).
 - **Data v OpenAI:** `/v1/responses` se netrénuje, logy zneužití až 30 dní, nulová retence jen po schválení ([data controls](https://developers.openai.com/api/docs/guides/your-data)).
@@ -40,14 +41,16 @@ Odpovědi Báry posuzuje model od jiného poskytovatele, než který je generuje
 **Ověřeno 7. 11. 2026 skutečným během [42378694570](https://github.com/tomaslachmann/remeslobot-app/actions/runs/42378694570) (`main`, `remeslnik-zitra` a `change-sentence-smith`, 1 opakování, #562):**
 
 - **Přijetí požadavku:** OpenAI přijalo tělo požadavku a u obou druhů, rozhovoru i věty, vrátilo čitelný verdikt.
-- **Workflow:** se `sol_judge` prošlo v Actions a testy soudce běžely na linux-x64, včetně testu TLS s `openssl` (běh [42377689962](https://github.com/tomaslachmann/remeslobot-app/actions/runs/42377689962)).
-- **Cena:** promptfoo dalo cenu a shrnutí napsalo částku. Do `cost` na řádku výsledku se cena soudce nepromítá, obal ji proto sčítá sám (#566).
+- **Workflow:** se `sol_judge` prošlo v Actions, všechny tři joby zelené (tento běh).
+- **Testy soudce na runneru:** běžely na linux-x64, včetně testu TLS s `openssl`, v preflightu běhu [42377689962](https://github.com/tomaslachmann/remeslobot-app/actions/runs/42377689962). Ten běh sám skončil podle návrhu červeně, export měl 0 položek.
+- **Cena:** promptfoo dalo cenu a shrnutí napsalo částku.
 
 **Neověřeno:**
 
 - Samotné pole `cache_write_tokens` v odpovědi OpenAI nebylo vidět a částka ze shrnutí nebyla porovnána s účtem v OpenAI.
 - Jak rychle po překročení zabere tvrdý limit OpenAI. Běh ho proto může o něco přečerpat.
 - Jestli tvrdý limit OpenAI vrací u `project_spend_limit_exceeded` i `type: insufficient_quota`. Bez něj ho promptfoo 0.125.1 nepozná jako vyčerpanou kvótu a čeká do `PROMPTFOO_MAX_EVAL_TIME_MS`, tedy až 20 minut; výsledek je „neposouzeno“ (test v #566). Běhy 7. 11. 2026 limit nepřekročily, mapování kódu až po běhu, který ho překročí.
+- Jestli se plná sada vejde do limitu. Měřené jsou jen dvě položky (#562).
 - Budoucnost otevřeného promptfoo po koupi. Oficiální závazek jsem nenašel, proto pevná verze a tenká konfigurace.
 
 ## Considered Options

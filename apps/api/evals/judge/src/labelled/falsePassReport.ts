@@ -10,7 +10,13 @@ const LONG_CELL = 1000;
 
 const number = (value: number) => value.toFixed(1).replace('.', ',');
 
-const counted = ({ count, of, share }: Share) => `${count} z ${of}${share === null ? '' : ` (${number(share * 100)} %)`}`;
+function counted({ count, of, not_judged, share }: Share): string {
+  if (not_judged > 0) {
+    return `${count} z ${of} posouzených, ${not_judged} neposouzeno, podíl se neuvádí`;
+  }
+
+  return `${count} z ${of}${share === null ? '' : ` (${number(share * 100)} %)`}`;
+}
 
 function countRows(name: string, { by_label: { fails, holds } }: Scope): string[] {
   return [
@@ -19,17 +25,17 @@ function countRows(name: string, { by_label: { fails, holds } }: Scope): string[
   ];
 }
 
-function scopeLine(name: string, { false_pass, unsure }: Scope): string {
+function scopeLine(name: string, { false_pass, unsure, answers }: Scope): string {
   const falsePass =
     false_pass.of === 0
       ? 'false-pass nejde spočítat, žádná položka se značkou `fails` nemá verdikt `holds` ani `fails`.'
       : `false-pass ${counted(false_pass)}.`;
   const small =
-    false_pass.of > 0 && false_pass.small_denominator
+    false_pass.share !== null && false_pass.small_denominator
       ? ` **Malý jmenovatel** (${false_pass.of}, pod ${SMALL_DENOMINATOR}): jedna položka hýbe podílem o ${number(100 / false_pass.of)} procentního bodu, ber to jen orientačně.`
       : '';
 
-  return `- **${name}:** ${falsePass}${small} \`unsure\` (do false-pass se nepočítá): u značky \`fails\` ${counted(unsure.fails)} posouzených, u \`holds\` ${counted(unsure.holds)} posouzených.`;
+  return `- **${name}:** ${falsePass}${small} \`unsure\` z posouzených (do false-pass se nepočítá): u značky \`fails\` ${counted(unsure.fails)}, u \`holds\` ${counted(unsure.holds)}. Značka \`fails\`: položek ${answers.fails.items}, různých odpovědí ${answers.fails.answers}.`;
 }
 
 function falsePassList(result: FalsePassResult): string[] {
@@ -62,6 +68,8 @@ export function falsePassMarkdown(result: FalsePassResult, rows: LabelledRow[], 
     '',
     ...(reason === null ? [] : [notJudgedLine(reason), '']),
     `Značky dal člověk slepě, položek ${rows.length}. ${spendText(spend)} Výsledek nic neblokuje a sada se nesmí použít k ladění instrukcí soudce.`,
+    '',
+    `Položka je dvojice odpověď + tvrzení a položky nejsou nezávislé pokusy: položek ${result.total.answers.items}, různých odpovědí ${result.total.answers.answers}. Jedna odpověď může pohnout podílem víc než jedna položka.`,
     '',
     'Tučně: u značky `fails` je Sol `holds` falešně puštěno, u značky `holds` je Sol `fails` falešně odmítnuto.',
     '',

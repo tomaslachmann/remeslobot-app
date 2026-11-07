@@ -59,7 +59,7 @@ concurrency:
   cancel-in-progress: false
 
 jobs:
-  # Instalace a testy soudce Sol bez klíčů, jen s `sol_judge` (ADR 0045, #566): selhání musí předběhnout
+  # Instalace a testy soudce Sol bez klíčů, jen se `sol_judge` nebo `labelled_set` (ADR 0045, #566): selhání musí předběhnout
   # útratu v jobu evals. Bez `sol_judge` a `labelled_set` se přeskočí a evals běží jako dřív.
   # TODO(#569): po přepnutí na promptfoo mají testy soudce běžet i na PR, dnes běží jen tady.
   sol-judge-preflight:
@@ -82,7 +82,7 @@ jobs:
       # Konfigurace a tvar výstupu s falešným Solem, bez klíče a bez volání modelu.
       - run: pnpm test
       - if: failure()
-        run: node src/notJudged.ts "instalace nebo test soudce selhaly před evaly"
+        run: node src/notJudged.ts "instalace nebo test soudce selhaly před posouzením"
 
   evals:
     needs: sol-judge-preflight

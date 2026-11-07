@@ -9,6 +9,7 @@ use App\Domain\Appointments\Appointments;
 use App\Domain\Calendar\AppointmentKind;
 use App\Domain\Calendar\CalendarSettings;
 use App\Domain\Company\Company;
+use App\Domain\Demo\Calendar\RecordDemoCalendar;
 use App\Domain\Evals\Kinds\Turn\Fixtures\Calendar\CalendarFixture;
 use App\Domain\Evals\Kinds\Turn\Fixtures\Jobs\JobsFixture;
 use App\Domain\Evals\Kinds\Turn\Fixtures\People\PeopleFixture;
@@ -48,7 +49,7 @@ final readonly class DemoData
         private DemoPrices $prices,
     ) {}
 
-    /** Trvalá data jednou na firmu, termíny jednou za den v pásmu firmy. */
+    /** Trvalá data jednou na firmu, termíny, obsazení a nepřítomnost jednou za den v pásmu firmy. */
     public function seed(string $companyId, string $userId): bool
     {
         return Transaction::run(function () use ($companyId, $userId): bool {
@@ -90,9 +91,27 @@ final readonly class DemoData
                     throw new RuntimeException('Ukázkový termín nešlo potvrdit: '.$confirmed->reason);
                 }
             }
+            $this->seedCalendar($system, $userId, $today, $key.':calendar');
 
             return true;
         });
+    }
+
+    /**
+     * Obsazeno zítra 8–9 a nepřítomnost od pozítří, návrat za pět dní (#603): Bára pak nabízí časy
+     * kolem obsazení a až od návratu. Dny jsou mimo termíny téže dávky; termín z dávky dalšího dne
+     * do starší nepřítomnosti padnout může (ukázková data). Časy jsou moje rozhodnutí (implementace).
+     */
+    private function seedCalendar(Actor $system, string $userId, CarbonImmutable $today, string $key): void
+    {
+        $busy = $today->addDay()->setTime(8, 0);
+        $result = $this->actions->run($system, new RecordDemoCalendar(
+            $userId, $busy->toIso8601String(), $busy->addHour()->toIso8601String(),
+            $today->addDays(2)->toDateString(), $today->addDays(5)->toDateString(),
+        ), $key);
+        if (! $result->ok()) {
+            throw new RuntimeException('Ukázkový kalendář nešlo zapsat: '.$result->reason);
+        }
     }
 
     private function seedCompany(TurnWorld $world, Actor $system, string $userId): void

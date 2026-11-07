@@ -15,7 +15,6 @@ use App\Support\Time\TimeRange;
 use Carbon\CarbonImmutable;
 use Illuminate\Support\Facades\Artisan;
 use Illuminate\Support\Str;
-use Tests\Support\Appointments\EmptyCalendarSources;
 
 /**
  * Harness pro testy termínů (#27): firma s pracovní dobou Po–Pá 8–16 a zaměřením na hodinu,
@@ -38,7 +37,6 @@ final readonly class Appointments
     /** Firma s kalendářem, řemeslník a zákazník se zakázkou; zákazník má místnost z SMS. */
     public static function scene(?Company $company = null, string $phone = '777123456'): self
     {
-        EmptyCalendarSources::bind();
         $company ??= Companies::create('Hájek podlahy');
         $worker = Companies::user();
         Companies::addMember($company, $worker);

@@ -2,6 +2,8 @@
 
 use App\Domain\Ai\Prompt;
 use App\Domain\Ai\Reply;
+use App\Domain\Calendar\Sources\AbsenceSource;
+use App\Domain\Calendar\Sources\BusyTimeSource;
 use App\Domain\Rooms\Outbound\OutboundMessages;
 use App\Domain\Rooms\Outbound\OutboundQueue;
 use App\Support\Tenancy\Connections;
@@ -67,6 +69,9 @@ it('bez odeslání: jen tvrdé kontroly, soudce se neptá a zákazníkovi nic ne
 });
 
 it('volno bez soukromého kalendáře: blok nese neznámé zdroje a soudce ho čte', function () {
+    // Aplikace zdroje napojuje (#603); stav bez zdroje se zkouší bez nich.
+    app()->offsetUnset(BusyTimeSource::class);
+    app()->offsetUnset(AbsenceSource::class);
     $model = ScriptedModel::swap([
         'turn' => [Reply::withToolCall('free_time', ['from' => runDay('+1 day'), 'to' => runDay('+1 day')]), Reply::withText('Soukromý kalendář zatím nevidím.')],
         'judge' => array_fill(0, 2, ScriptedModel::verdict('holds')),

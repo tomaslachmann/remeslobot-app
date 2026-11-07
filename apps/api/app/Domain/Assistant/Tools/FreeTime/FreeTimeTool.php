@@ -99,8 +99,6 @@ final readonly class FreeTimeTool implements Free, TurnTool
             return ToolOutcome::error('Firma ještě nemá nastavenou pracovní dobu, volno z kalendáře spočítat nejde. Řekni to řemeslníkovi.');
         }
         $time = fn (CarbonImmutable $at) => $at->setTimezone($timezone->name)->format(DATE_ATOM);
-        // TODO(#79): obsazené časy z napojeného zdroje; do té doby je `busy_time` mezi neznámými.
-        // TODO(#80): nepřítomnosti z napojeného zdroje; do té doby je `absence` mezi neznámými.
         $slots = ['from' => (string) $from, 'to' => (string) $to, 'windows' => array_map(
             fn (TimeRange $window) => ['start' => $time(max($window->start, $now)), 'end' => $time($window->end)],
             app(Availability::class)->slots($known->snapshot, $range),

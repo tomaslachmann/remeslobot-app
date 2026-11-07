@@ -6,7 +6,6 @@ use App\Domain\Calendar\AppointmentKind;
 use App\Domain\Calendar\AppointmentState;
 use App\Support\Tenancy\CompanyContext;
 use Tests\Support\Appointments;
-use Tests\Support\Appointments\EmptyCalendarSources;
 use Tests\Support\Companies;
 use Tests\Support\CompanyActions;
 use Tests\Support\Jobs;
@@ -55,7 +54,6 @@ it('čas z kalendáře musí ležet ve volném okně a mít délku zaměření',
 ]);
 
 it('bez nastaveného kalendáře nejde podržet nic', function () {
-    EmptyCalendarSources::bind();
     $bare = Companies::create('Bez kalendáře');
     $worker = Companies::user();
     Companies::addMember($bare, $worker);

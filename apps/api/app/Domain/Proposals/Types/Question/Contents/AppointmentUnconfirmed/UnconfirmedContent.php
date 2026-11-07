@@ -45,4 +45,10 @@ final readonly class UnconfirmedContent extends QuestionContentModule
 
         return $command === null ? null : new CommandCall($command, ['appointment_id' => $payload['appointment_id'], 'version' => $payload['version']]);
     }
+
+    public function appointmentIds(array $payload): array
+    {
+        /** @var list<string> validate() hlídá UUID */
+        return [$payload['appointment_id']];
+    }
 }

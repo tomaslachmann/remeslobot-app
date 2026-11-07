@@ -79,6 +79,11 @@ final readonly class ApprovalType implements ProposalType
         return new AnswerOptions([['decision' => self::APPROVE], ['decision' => self::DECLINE]]);
     }
 
+    public function appointmentIds(Proposal $proposal): array
+    {
+        return [];
+    }
+
     /** @throws Rejection */
     public function settle(Proposal $proposal): Settlement
     {

@@ -58,6 +58,11 @@ final class PollType implements ProposalType
         return new AnswerOptions(array_map(fn (int $score) => ['score' => $score], range(1, 5)));
     }
 
+    public function appointmentIds(Proposal $proposal): array
+    {
+        return [];
+    }
+
     public function settle(Proposal $proposal): Settlement
     {
         return new Settlement(SettlementOutcome::Answered);

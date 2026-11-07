@@ -49,8 +49,8 @@ it('srážka dvou podržení: vznikne otázka řemeslníkovi s návrhem řešen�
             'kept_version' => 1,
             // Po lhůtě (úterý 12:00), mimo sporný čas, nejvýš jeden za den.
             'alternatives' => [
-                ['starts_at' => Appointments::at('2026-11-10 12:00')->utc()->toIso8601String(), 'ends_at' => Appointments::at('2026-11-10 13:00')->utc()->toIso8601String()],
-                ['starts_at' => Appointments::at('2026-11-11 08:00')->utc()->toIso8601String(), 'ends_at' => Appointments::at('2026-11-11 09:00')->utc()->toIso8601String()],
+                ['starts_at' => '2026-11-10T12:00:00+01:00', 'ends_at' => '2026-11-10T13:00:00+01:00'],
+                ['starts_at' => '2026-11-11T08:00:00+01:00', 'ends_at' => '2026-11-11T09:00:00+01:00'],
             ],
         ]);
 

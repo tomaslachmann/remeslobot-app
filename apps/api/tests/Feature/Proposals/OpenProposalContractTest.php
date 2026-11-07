@@ -27,6 +27,7 @@ function matchOpenProposal(array $override = []): void
         'type' => 'notice',
         'status' => 'pending',
         'payload' => ['text' => 'Hotovo.'],
+        'appointments' => [],
         'answer_options' => [],
         'free_text_field' => null,
         'requires_signature' => false,
@@ -57,4 +58,5 @@ it('odmítne odpověď, která neodpovídá druhu návrhu', function (array $ove
     'neznámé pole v obsahu' => [['payload' => ['text' => 'Hotovo.', 'extra' => 1]]],
     'obsah jiného druhu' => [['type' => 'question']],
     'neplatné společné pole' => [['id' => null]],
+    'termín bez povinného údaje' => [['appointments' => [['appointment_id' => '00000000-0000-4000-8000-000000000002']]]],
 ]);

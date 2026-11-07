@@ -49,4 +49,12 @@ interface QuestionContent extends Named
      * z G3 předání nenahrazuje. Výchozí `false`: předání dostane řemeslník vždy.
      */
     public function replacesHandoff(): bool;
+
+    /**
+     * Termíny, na které obsah odkazuje, v pořadí podle obsahu; prázdné = žádný. Výchozí prázdné.
+     *
+     * @param  array<string, mixed>  $payload  ověřený obsah
+     * @return list<string>
+     */
+    public function appointmentIds(array $payload): array;
 }

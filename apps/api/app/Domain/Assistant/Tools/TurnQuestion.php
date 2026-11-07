@@ -5,10 +5,13 @@ namespace App\Domain\Assistant\Tools;
 use App\Domain\Ai\ToolCall;
 use App\Domain\Assistant\AssistantTurn;
 use App\Domain\Assistant\Internal\TurnJournal;
+use App\Domain\Assistant\Subjects\PendingQuestions;
 use App\Domain\Assistant\Subjects\TurnSubjects;
 use App\Domain\Proposals\Proposal;
 use App\Domain\Proposals\Proposals;
+use App\Domain\Proposals\Subjects\SubjectRef;
 use App\Domain\Proposals\TurnKey;
+use App\Domain\Proposals\Types\Notice\NoticeType;
 use App\Domain\Proposals\Types\Question\QuestionContent;
 use App\Domain\Proposals\Types\Question\QuestionContents;
 use App\Domain\Proposals\Types\Question\QuestionType;
@@ -25,11 +28,16 @@ use App\Support\Tenancy\CompanyContext;
  */
 final readonly class TurnQuestion
 {
+    /** Text oznámení řemeslníkovi; odkaz na zprávy nese subjekt návrhu (místnost). */
+    public const string CUSTOMER_BACK = 'Zákazník se znovu ozval.';
+
     public function __construct(
         private Proposals $proposals,
         private TurnSubjects $subjects,
         private QuestionContents $contents,
         private TurnJournal $journal,
+        private PendingQuestions $pending,
+        private TurnNotice $notice,
     ) {}
 
     /**
@@ -39,21 +47,71 @@ final readonly class TurnQuestion
      *
      * @param  array<string, mixed>  $content
      */
-    public function ask(ToolCall $call, ToolRun $run, array $content, string $asked, ?string $key = null): ToolOutcome
+    public function ask(ToolCall $call, ToolRun $run, array $content, string $asked, ?string $key = null, ?string $replaces = null): ToolOutcome
     {
         $subject = $this->subjects->proposalSubjectOf($run->turn);
-        $result = $this->proposals->raise($run->actor(), $run->proposal($call, QuestionType::NAME, $subject, $content, $key));
+        $proposal = $run->proposal($call, QuestionType::NAME, $subject, $content, $key);
+        if ($replaces === null) {
+            return ToolOutcome::ofProposal($this->proposals->raise($run->actor(), $proposal), $asked, 'Otázku nešlo položit');
+        }
+
+        $predecessor = strtolower($replaces);
+        if (CompanyContext::run($run->turn->companyId, fn () => $this->pending->refusesReplacing($run->turn, $subject, $predecessor))) {
+            return ToolOutcome::error('Tuhle otázku nahradit nejde, čeká dál. Jestli zákazník přinesl něco nového, polož to jako další otázku.');
+        }
+
+        $result = $this->proposals->supersede($run->actor(), $predecessor, $proposal);
+        if ($result->rejectionCode('') === 'already_decided') {
+            return ToolOutcome::fromAction($result, 'Otázka už je vyřízená. Ptej se jen na novou informaci nebo změnu.');
+        }
 
         return ToolOutcome::ofProposal($result, $asked, 'Otázku nešlo položit');
+    }
+
+    /**
+     * Zákazník se ptá na otázku, která už čeká: žádná nová nevznikne. Nesouvisející dotaz z téže
+     * zprávy může model přehlédnout a jazyk kód nečte (ADR 0041), proto řemeslník vždy dostane
+     * oznámení {@see self::CUSTOMER_BACK}. Odkázat jde na jakoukoli čekající otázku, i tu, kterou
+     * tah nahradit nesmí. Model dostane `$known`, nebo chybu, když otázka nečeká.
+     */
+    public function waiting(ToolCall $call, ToolRun $run, string $id, string $known): ToolOutcome
+    {
+        $turn = $run->turn;
+        $subject = $this->subjects->proposalSubjectOf($turn);
+        $kind = CompanyContext::run($turn->companyId, fn () => $this->pending->kindOf($subject, strtolower($id)));
+
+        return $kind === null
+            ? ToolOutcome::error('Tato otázka už nečeká nebo nepatří k této místnosti.')
+            : new ToolOutcome($known, proposalId: $this->noticeCustomerBack($call, $run, $subject), pendingQuestion: $kind);
+    }
+
+    /**
+     * Oznámení k místnosti; `room_id` návrhu vede aplikaci na zprávy. Dokud řemeslník předchozí
+     * nevzal na vědomí, další nevznikne: o místnosti už ví a nový stav na to netřeba.
+     *
+     * TODO(#245): telefon oznámení zatím nedostane. Deduplikace pak znamená, že nepřečtené oznámení,
+     * nový dotaz a `waiting_for` u řemeslníka nic nového neudělají a zákazník přitom dostane šablonu
+     * předání; při #245 se k tomu vrátit.
+     * TODO(#171): karta oznámení v aplikaci zatím nevede na zprávy místnosti; má podle `room_id`.
+     */
+    private function noticeCustomerBack(ToolCall $call, ToolRun $run, SubjectRef $subject): ?string
+    {
+        $unread = CompanyContext::run($run->turn->companyId, fn () => array_filter(
+            $this->proposals->pendingFor($subject, NoticeType::NAME),
+            fn (Proposal $notice) => ($notice->payload['text'] ?? null) === self::CUSTOMER_BACK,
+        ));
+
+        return $unread !== [] ? null : $this->notice->tell($call, $run, self::CUSTOMER_BACK, 'Zprávu řemeslníkovi o návratu zákazníka', $subject);
     }
 
     /**
      * Položil už tah řemeslníkovi z volání nástroje otázku, která nahrazuje předání? Rozhoduje modul
      * obsahu ({@see QuestionContent::replacesHandoff()}), ne druh (#345 Q2). Počítají se otázky
      * z volání tahu i otázky, které volání zajistilo mimo tah a které ještě nemusí existovat
-     * (otázka srážky z konzumenta logu, {@see ToolOutcome::$pendingQuestion}). Otázky jiných tahů
-     * a předání tahu (`TurnHandoff`, bez volání) se nepočítají; obsah, který registr nezná,
-     * předání nenahradí (fail-closed).
+     * (otázka srážky z konzumenta logu, {@see ToolOutcome::$pendingQuestion}). Otázka z dřívějšího
+     * tahu se počítá jen při výslovném odkazu na čekání v aktuálním tahu, ať má obsah jakýkoli:
+     * to, co zákazník chtěl dřív, u řemeslníka už je a nové pokryje oznámení z {@see self::waiting()}.
+     * Obsah, který registr nezná, předání nenahradí (fail-closed).
      */
     public function askedIn(AssistantTurn $turn): bool
     {
@@ -61,8 +119,14 @@ final readonly class TurnQuestion
             ->where('turn_id', $turn->id)->where('type', QuestionType::NAME)->whereNotNull('tool_call_id')->get(['payload'])
             ->map(fn (Proposal $question) => $question->payload['kind'] ?? null)->all());
 
-        foreach ([...$asked, ...$this->journal->steps($turn)->pendingQuestions()] as $kind) {
+        foreach ($asked as $kind) {
             if (is_string($kind) && $this->contents->find($kind)?->replacesHandoff() === true) {
+                return true;
+            }
+        }
+
+        foreach ($this->journal->steps($turn)->pendingQuestions() as $kind) {
+            if ($this->contents->find($kind) !== null) {
                 return true;
             }
         }

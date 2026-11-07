@@ -11,8 +11,9 @@ use App\Domain\Proposals\TurnKey;
 use App\Domain\Proposals\Types\Notice\NoticeType;
 
 /**
- * Zpráva řemeslníkovi (oznámení) z volání nástroje: co parťák udělal. Jediné místo, kde ji tah
- * zakládá (rozhodnutí „proveď a oznam“ i nová poptávka, #445). Subjekt je daný, jinak subjekt tahu.
+ * Zpráva řemeslníkovi (oznámení) z volání nástroje: co parťák udělal („proveď a oznam“, nová
+ * poptávka, #445), nebo že se zákazník znovu ozval (`waiting_for`, #397). Jediné místo, kde ji tah
+ * zakládá. Předání nahradí jen odkaz `waiting_for`, ne zpráva sama. Subjekt je daný, jinak subjekt tahu.
  * Klíč je odvozený z klíče volání ({@see TurnKey::notice()}), takže obnovený tah ji nezaloží
  * podruhé; když ji založit nejde, tah spadne a obnoví se (akce se znovu neprovede).
  */

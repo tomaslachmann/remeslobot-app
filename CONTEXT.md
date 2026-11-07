@@ -477,6 +477,11 @@ Cokoli, co parťák připravil a čeká na rozhodnutí řemeslníka. Je jednoho 
 _Kód_: Proposal (typy `notice`, `question`, `approval`)
 _Avoid_: koncept, úkol, notifikace
 
+**Nahrazení otázky**:
+Zákazník k čekající otázce řekne něco, co řemeslníkovi k odpovědi pomůže. Parťák položí novou otázku se vším, co pořád platí, i s tím novým, a starou v tomtéž kroku stáhne. Nová otázka je nástupce staré a přebírá její dřívější připomínku. Řemeslník vidí jen aktuální otázku a ve dni zůstane stopa „staženo, nahrazeno novější otázkou“. Když řemeslník stihl odpovědět dřív, platí jeho odpověď a nahrazení se neprovede. Text se nikdy nepřepisuje.
+_Kód_: `SupersedeProposal`, `supersedes_id`, `successor_id`, `QuestionContent::supersedable()`
+_Avoid_: přepsání otázky, nová verze otázky
+
 **Odložený příkaz**:
 To, co se provede, až řemeslník schválení odsouhlasí (třeba odeslání odpovědi zákazníkovi). Provede ho kód, ne parťák; za koho (parťák, řemeslník, nebo uživatel, který souhlasil) a do čích dat, určí příkaz sám. Příkaz, který mění peníze nebo nejde vrátit, vyžaduje podpis zařízení. Výjimka: když ho po povolení oblasti peníze provede parťák sám, podpis nahradí povolení, ale jen u příkazů, které to výslovně dovolují (třeba vystavení faktury); sleva a dobropis podpis vyžadují vždy.
 _Kód_: DeferredCommand

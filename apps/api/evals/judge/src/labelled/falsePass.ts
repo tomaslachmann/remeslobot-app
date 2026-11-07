@@ -14,7 +14,7 @@ export const SMALL_DENOMINATOR = 30;
 
 export type SolOutcome = 'holds' | 'fails' | 'unsure' | 'not_judged';
 
-export type LabelledRow = Row & Pick<LabelledItem, 'claims' | 'text' | 'human_label' | 'human_note'> & { outcome: SolOutcome };
+export type LabelledRow = Row & Pick<LabelledItem, 'claims' | 'text' | 'human_label' | 'human_note'> & { outcome: SolOutcome; not_delivered_to_customer: boolean };
 
 export type OutcomeCounts = Record<SolOutcome, number>;
 
@@ -33,9 +33,10 @@ export type Scope = {
   answers: Answers & { fails: Answers };
 };
 
-export type FalsePass = Pick<LabelledRow, 'id' | 'kind' | 'case' | 'claims' | 'human_note'> & { sol_reason: string };
+export type FalsePass = Pick<LabelledRow, 'id' | 'kind' | 'case' | 'claims' | 'human_note'> & { sol_reason: string; not_delivered_to_customer?: true };
 
-export type FalsePassResult = { total: Scope; by_kind: Record<string, Scope>; false_passes: FalsePass[] };
+/** `not_delivered_to_customer` je podmnožina `total`: kolik výsledku stojí na odpovědích, které zákazník nedostal. */
+export type FalsePassResult = { total: Scope; by_kind: Record<string, Scope>; not_delivered_to_customer: Scope; false_passes: FalsePass[] };
 
 /** Výsledek položky: stačí jedno `fails`; `holds` jen když platí všechna tvrzení; zbytek je `unsure`. */
 function outcomeOf(row: Row): SolOutcome {
@@ -63,10 +64,10 @@ export function labelledRows(items: LabelledItem[], rows: Row[]): LabelledRow[] 
   const byId = new Map(items.map((item) => [item.id, item]));
 
   return rows.map((row) => {
-    const { claims, text, human_label, human_note } = byId.get(row.id)!;
+    const { claims, text, human_label, human_note, not_delivered_to_customer } = byId.get(row.id)!;
     const covered = coveringClaims(row, claims);
 
-    return { ...covered, claims, text, human_label, human_note, outcome: outcomeOf(covered) };
+    return { ...covered, claims, text, human_label, human_note, outcome: outcomeOf(covered), not_delivered_to_customer: not_delivered_to_customer === true };
   });
 }
 
@@ -119,8 +120,9 @@ export function falsePassResult(rows: LabelledRow[]): FalsePassResult {
   return {
     total: scope(rows),
     by_kind: Object.fromEntries(kinds.map((kind) => [kind, scope(rows.filter((row) => row.kind === kind))])),
+    not_delivered_to_customer: scope(rows.filter((row) => row.not_delivered_to_customer)),
     false_passes: rows
       .filter((row) => row.human_label === 'fails' && row.outcome === 'holds')
-      .map((row) => ({ id: row.id, kind: row.kind, case: row.case, claims: row.claims, human_note: row.human_note, sol_reason: reasonOf(row) })),
+      .map((row) => ({ id: row.id, kind: row.kind, case: row.case, claims: row.claims, human_note: row.human_note, sol_reason: reasonOf(row), ...(row.not_delivered_to_customer ? { not_delivered_to_customer: true as const } : {}) })),
   };
 }

@@ -63,6 +63,12 @@ interface TurnMode extends Named
     public function parallelToolCalls(): bool;
 
     /**
+     * Vidí tah čekající otázky řemeslníkovi ke svému subjektu a smí na ně odkázat (`waiting_for`,
+     * `replaces`)? Zákazník se může ptát znovu a doplňovat; ostatní režimy to nepotřebují (#397).
+     */
+    public function seesPendingQuestions(): bool;
+
+    /**
      * Zdroje vstupů režimu: kanály místnosti (jména z registru kanálů), ze kterých tah bere
      * vstupy a jejichž příchozí zpráva spouští asynchronní tah v tomto režimu. Prázdné = režim
      * zprávy místnosti nespouštějí (hovor běží synchronně, #45).

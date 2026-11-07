@@ -23,10 +23,14 @@ export type LabelledItem = {
   human_label: HumanLabel;
   human_note: string | null;
   /**
-   * Důkazy z tahu, volitelné: `labelled-v1` je nemá, dávka 3 je bude mít z nového exportu.
+   * Důkazy z tahu, volitelné: `labelled-v1` je nemá ani v dávce 3.
    * TODO(#601): adaptér je Solu neposílá, po srovnání #568 je dostane přes moduly druhů.
    */
   evidence?: unknown;
+  /** Uložený běh, ze kterého položka je. */
+  source_run?: string;
+  /** Závěrečný text modelu, který zákazníkovi neodešel: dostal šablonu z kódu (TODO(#104), TODO(#214)). Výsledek ho hlásí zvlášť. */
+  not_delivered_to_customer?: true;
 };
 
 const isText = (value: unknown): value is string => typeof value === 'string' && value.trim() !== '';
@@ -54,6 +58,10 @@ function problemOf(item: unknown): string | null {
     return `${item.id} nemá značku člověka holds nebo fails`;
   }
 
+  if (item.not_delivered_to_customer !== undefined && item.not_delivered_to_customer !== true) {
+    return `${item.id} nemá not_delivered_to_customer jako true`;
+  }
+
   return item.human_note === null || typeof item.human_note === 'string' ? null : `${item.id} nemá poznámku jako text nebo null`;
 }
 
@@ -79,7 +87,7 @@ export function readLabelledSet(path: string): LabelledItem[] {
   return labelled;
 }
 
-/** Pole bere jmenovitě: značka, poznámka ani důkazy se k Solu nedostanou. */
+/** Pole bere jmenovitě: značka, poznámka, důkazy, zdroj běhu ani příznak nedoručení se k Solu nedostanou. */
 function toExportItem(item: LabelledItem): ExportItem {
   return { id: item.id, case: item.case, run: 1, kind: item.kind, variant: null, status: 'judged', claims: item.claims, text: item.text, current_verdict: null, context: item.context };
 }

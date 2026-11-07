@@ -46,6 +46,16 @@ final readonly class RaiseProposal implements Action, Free
     /** @throws Rejection */
     public function handle(ActionContext $context): array
     {
+        return $this->insert($context);
+    }
+
+    /** @internal Sdílený zápis v transakci založení nebo nahrazení.
+     * @return array<string, mixed>
+     *
+     * @throws Rejection
+     */
+    public function insert(ActionContext $context, ?Proposal $prior = null): array
+    {
         $type = app(ProposalTypes::class)->find($this->type)
             ?? throw new Rejection('unknown_type', "Druh návrhu {$this->type} neexistuje.");
         $subject = app(ProposalSubjects::class)->find($this->subjectType)
@@ -62,6 +72,10 @@ final readonly class RaiseProposal implements Action, Free
         $followUp = $type->followUp() === null ? null : app(FollowUps::class)->get($type->followUp());
         // Lhůta navazujícího kroku se měří od vzniku návrhu: obojí z jednoho okamžiku (#395).
         $raisedAt = now()->toImmutable();
+        $dueAt = $followUp === null ? null : $raisedAt->add($followUp->delay());
+        if ($prior !== null) {
+            $dueAt = $prior->follow_up_at === null || $dueAt === null ? null : min($prior->follow_up_at, $dueAt);
+        }
         $proposal = Proposal::query()->create([
             'type' => $type->name(),
             'subject_type' => $subject->name(),
@@ -71,8 +85,10 @@ final readonly class RaiseProposal implements Action, Free
             'status' => ProposalStatus::Pending,
             'requires_signature' => $requiresSignature,
             'follow_up' => $followUp?->name(),
-            'follow_up_at' => $followUp === null ? null : $raisedAt->add($followUp->delay()),
-            'group_key' => $this->groupKey,
+            'follow_up_at' => $dueAt,
+            'reminded_at' => $prior?->reminded_at,
+            'supersedes_id' => $prior?->id,
+            'group_key' => $this->groupKey ?? $prior?->group_key,
             'idempotency_key' => $this->idempotencyKey,
             'turn_id' => $this->turnId,
             'tool_call_id' => $this->toolCallId,

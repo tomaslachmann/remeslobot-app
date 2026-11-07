@@ -184,8 +184,6 @@ export interface paths {
          *     `GET …/conversation/day` ho příště upozorní znovu. Minule se posouvá jen dopředu: starší
          *     `seq` nic nezmění a odpověď vrátí to platné. `seq` začíná od 1; `seq`, který v rozhovoru
          *     není, je odmítnutí `unknown_seq`.
-         *
-         *     TODO(#171): obrazovka rozhovoru posílá `seq` posledního záznamu, který byl vidět na obrazovce.
          */
         put: operations["companies.conversation.seen"];
         post?: never;
@@ -1003,6 +1001,17 @@ export interface components {
             id: string;
             /** @enum {string} */
             status: "pending" | "cancel_offered";
+            /** @description Termíny, na které návrh odkazuje, ve tvaru termínu z bloku kalendáře. Termín, který ve firmě není, chybí. */
+            appointments: {
+                appointment_id: string;
+                start: string;
+                end: string;
+                kind: string;
+                state: string;
+                customer: string | null;
+                job: string;
+                customer_short?: string;
+            }[];
             answer_options: components["schemas"]["JsonObject"][];
             free_text_field: string | null;
             requires_signature: boolean;

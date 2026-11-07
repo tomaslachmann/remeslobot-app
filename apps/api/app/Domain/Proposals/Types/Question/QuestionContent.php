@@ -55,4 +55,12 @@ interface QuestionContent extends Named
      * `false`: obsah s příkazem nebo s rozsahem zpráv stojí dál vedle nové otázky.
      */
     public function supersedable(): bool;
+
+    /**
+     * Termíny, na které obsah odkazuje, v pořadí podle obsahu; prázdné = žádný. Výchozí prázdné.
+     *
+     * @param  array<string, mixed>  $payload  ověřený obsah
+     * @return list<string>
+     */
+    public function appointmentIds(array $payload): array;
 }

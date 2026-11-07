@@ -320,3 +320,10 @@ it('údaje nemění vrstvy 1–3 ani verzi agenta', function () {
         ->and($filled->stablePrefix[2]->text)->not->toBe($empty->stablePrefix[2]->text)
         ->and(array_unique(array_column(Turns::all($company), 'agent_version')))->toHaveCount(1);
 });
+
+it('scénář dostane tah pro zákazníka, tah s řemeslníkem ne', function () {
+    $scene = Appointments::scene();
+
+    expect(profileCustomerPrompt($scene->company)->stablePrefix[2]->text)->toContain('Scénář:')
+        ->and(profileConversationPrompt($scene, $scene->workerId)->stablePrefix[2]->text)->not->toContain('Scénář:');
+});

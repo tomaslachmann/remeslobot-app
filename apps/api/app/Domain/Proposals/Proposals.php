@@ -6,6 +6,8 @@ use App\Domain\Actions\Actions;
 use App\Domain\Actions\Actor;
 use App\Domain\Actions\Rejection;
 use App\Domain\Actions\Result;
+use App\Domain\Appointments\Calendar\AppointmentParts;
+use App\Domain\Company\Company;
 use App\Domain\Proposals\Actions\AnswerProposal;
 use App\Domain\Proposals\Actions\AnswerSignedProposal;
 use App\Domain\Proposals\Actions\ConfirmCancel;
@@ -28,7 +30,7 @@ use LogicException;
  */
 final readonly class Proposals
 {
-    public function __construct(private Actions $actions, private ProposalTypes $types, private ProposalSubjects $subjects) {}
+    public function __construct(private Actions $actions, private ProposalTypes $types, private ProposalSubjects $subjects, private AppointmentParts $appointmentParts) {}
 
     /** Klíč příkazu je klíč návrhu: opakování vrátí uložený výsledek, druhý návrh nevznikne. */
     public function raise(Actor $actor, RaiseProposal $proposal): Result
@@ -121,15 +123,25 @@ final readonly class Proposals
 
     /**
      * Otevřené návrhy firmy z kontextu ({@see open()}) pro výpis v aplikaci (#170), od nejstaršího,
-     * každý s odpověďmi, které nabízí jeho druh.
+     * každý s odpověďmi, které nabízí jeho druh, a s termíny, na které odkazuje (#614). Termíny se
+     * čtou najednou pro celý výpis; termín, který ve firmě není, v seznamu návrhu chybí.
+     *
+     * TODO(#596): po zavedení rolí omezit výpis návrhů včetně `appointments`; člen vidí jen své zakázky.
      *
      * @return list<OpenProposal>
      */
     public function waiting(): array
     {
-        $proposals = $this->open()->orderBy('created_at')->orderBy('id')->get();
+        $proposals = array_values($this->open()->orderBy('created_at')->orderBy('id')->get()->all());
+        $references = array_map($this->appointmentIds(...), $proposals);
+        $ids = array_values(array_unique(array_merge(...$references)));
+        $appointments = $ids === [] ? [] : $this->appointmentParts->ofAppointments($ids, Company::current()->timezone);
 
-        return array_values($proposals->map(fn (Proposal $proposal) => new OpenProposal($proposal, $this->answerOptions($proposal)))->all());
+        return array_map(fn (Proposal $proposal, array $referenced) => new OpenProposal(
+            $proposal,
+            $this->answerOptions($proposal),
+            array_values(array_filter(array_map(fn (string $id) => $appointments[$id] ?? null, $referenced), is_array(...))),
+        ), $proposals, $references);
     }
 
     /**
@@ -156,7 +168,28 @@ final readonly class Proposals
         try {
             return $this->types->get($proposal->type)->answerOptions($proposal);
         } catch (Rejection $e) {
-            throw new LogicException("Uložený návrh {$proposal->id} nemá platný obsah: {$e->getMessage()}", previous: $e);
+            throw self::invalidStored($proposal, $e);
         }
+    }
+
+    /**
+     * Termíny, na které návrh odkazuje, bez opakování a malými písmeny jako v databázi.
+     *
+     * @return list<string>
+     */
+    private function appointmentIds(Proposal $proposal): array
+    {
+        try {
+            $ids = $this->types->get($proposal->type)->appointmentIds($proposal);
+        } catch (Rejection $e) {
+            throw self::invalidStored($proposal, $e);
+        }
+
+        return array_values(array_unique(array_map(strtolower(...), $ids)));
+    }
+
+    private static function invalidStored(Proposal $proposal, Rejection $e): LogicException
+    {
+        return new LogicException("Uložený návrh {$proposal->id} nemá platný obsah: {$e->getMessage()}", previous: $e);
     }
 }

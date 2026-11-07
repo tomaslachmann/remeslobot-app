@@ -9,8 +9,10 @@ use App\Domain\Ai\Tool;
 use App\Domain\Ai\ToolResult;
 use App\Domain\Assistant\AssistantMode;
 use App\Domain\Assistant\AssistantTurn;
+use App\Domain\Assistant\Modes\ScriptedMode;
 use App\Domain\Assistant\Modes\TurnMode;
 use App\Domain\Assistant\Modes\TurnModes;
+use App\Domain\Assistant\Script\Script;
 use App\Domain\Assistant\Subjects\TurnInputs;
 use App\Domain\Assistant\Subjects\TurnSubject;
 use App\Domain\Assistant\Tools\TurnTool;
@@ -25,7 +27,7 @@ use LogicException;
  *
  * 1. nástroje režimu ve stabilním pořadí; 2. sdílený systém (`constitution.md`); 3. instrukce
  * režimu a počet volání nástrojů v tahu ze stropu režimu; 4. firma, obor a region ({@see TradesmanProfile}), persona parťáka ({@see PersonaBrief}),
- * tón firmy k zákazníkovi ({@see ToneBrief}) a scénář ({@see Script}); 5. subjekt
+ * tón firmy k zákazníkovi ({@see ToneBrief}) a v režimech se zákazníkem scénář ({@see ScriptedMode}, {@see Script}); 5. subjekt
  * ({@see TurnSubject::describe()}) a před ním tón jen pro jeho člověka; 6. vstupy v obalu `{source, received_at, body}`. Vrstvy 2–4
  * jsou stabilní prefix, 5 proměnná část systému, 6 první zpráva rozhovoru. Obnovený tah kontext
  * neskládá znovu, bere ho ze záznamu volání modelu.
@@ -68,7 +70,7 @@ final readonly class TurnContext
             stablePrefix: [
                 PrefixSegment::short(self::constitution()),
                 PrefixSegment::short($this->modeLayer($mode)),
-                PrefixSegment::long($this->company($turn, $inputs)),
+                PrefixSegment::long($this->company($mode, $turn, $inputs)),
             ],
         );
     }
@@ -112,12 +114,14 @@ final readonly class TurnContext
         return rtrim($mode->instructions())."\n".sprintf(self::TOOL_CALLS, $mode->toolCallLimit());
     }
 
-    private function company(AssistantTurn $turn, TurnInputs $inputs): string
+    private function company(TurnMode $mode, AssistantTurn $turn, TurnInputs $inputs): string
     {
         $company = Company::query()->findOrFail($turn->companyId);
+        $brief = $this->companyBrief($company)."\n\n".$this->tone->company($turn->startedAt);
 
-        return $this->companyBrief($company)."\n\n".$this->tone->company($turn->startedAt)
-            ."\n\nScénář:\n".$this->script->for($turn->companyId, $inputs->personId, $inputs->last()->source, $turn->startedAt);
+        return $mode instanceof ScriptedMode
+            ? $brief."\n\nScénář:\n".$this->script->for($turn->companyId, $inputs->personId, $inputs->last()->source, $turn->startedAt)->promptText()
+            : $brief;
     }
 
     /**

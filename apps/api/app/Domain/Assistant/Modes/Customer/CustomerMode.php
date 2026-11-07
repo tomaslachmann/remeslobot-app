@@ -10,7 +10,7 @@ use App\Domain\Assistant\AssistantMode;
 use App\Domain\Assistant\AssistantTurn;
 use App\Domain\Assistant\Context\ToneBrief;
 use App\Domain\Assistant\FallbackReason;
-use App\Domain\Assistant\Modes\TurnMode;
+use App\Domain\Assistant\Modes\ScriptedMode;
 use App\Domain\Assistant\Modes\TurnScope;
 use App\Domain\Assistant\Replies\HandoffTemplate;
 use App\Domain\Assistant\Subjects\TurnInputs;
@@ -33,7 +33,7 @@ use Illuminate\Support\Facades\Log;
  * text modelu mimo nástroj ne. `reply_customer` přinese #104, do té doby tah v tomto režimu
  * vždy končí zálohou invariantu: zákazník dostane šablonu předání a řemeslník návrh předání.
  */
-final readonly class CustomerMode implements TurnMode
+final readonly class CustomerMode implements ScriptedMode
 {
     public function __construct(private CustomerOutbox $outbox) {}
 

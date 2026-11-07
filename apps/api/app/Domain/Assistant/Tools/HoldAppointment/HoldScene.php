@@ -4,8 +4,7 @@ namespace App\Domain\Assistant\Tools\HoldAppointment;
 
 use App\Domain\Assistant\AssistantTurn;
 use App\Domain\Assistant\Tools\TurnChannel;
-use App\Domain\Company\Membership;
-use App\Domain\Company\MembershipState;
+use App\Domain\Assistant\Worker\TurnWorker;
 use App\Domain\Jobs\Job;
 use App\Domain\Jobs\JobLookup;
 use App\Domain\Rooms\RoomCustomer;
@@ -44,9 +43,8 @@ final readonly class HoldScene
         if ($customerId === null) {
             return self::NO_CUSTOMER;
         }
-        /** @var list<string> $workers */
-        $workers = Membership::query()->where('state', MembershipState::Active->value)->pluck('user_id')->all();
-        if (count($workers) !== 1) {
+        $worker = TurnWorker::userId();
+        if ($worker === null) {
             return self::NO_WORKER;
         }
         $open = array_map(fn (Job $job) => $job->id, app(JobLookup::class)->forPerson($customerId));
@@ -54,6 +52,6 @@ final readonly class HoldScene
             return self::NOT_OPEN_JOB;
         }
 
-        return new self($customerId, $workers[0], $request->jobId === null ? null : strtolower($request->jobId), TurnChannel::of($turn));
+        return new self($customerId, $worker, $request->jobId === null ? null : strtolower($request->jobId), TurnChannel::of($turn));
     }
 }

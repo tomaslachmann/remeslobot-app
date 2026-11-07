@@ -11,9 +11,14 @@ use App\Domain\Rooms\Outbound\OutboundStatus;
 use App\Domain\Rooms\Room;
 use App\Support\Tenancy\CompanyContext;
 use App\Support\Tenancy\Connections;
+use App\Support\Time\IsoTimeRange;
+use App\Support\Time\TimeRange;
+use Carbon\CarbonImmutable;
 use Illuminate\Support\Facades\DB;
+use Tests\Support\Actions\SetRawTimezone;
 use Tests\Support\Appointments;
 use Tests\Support\CleanDatabase;
+use Tests\Support\Companies;
 use Tests\Support\CompanyActions;
 use Tests\Support\Outbound;
 use Tests\Support\Proposals;
@@ -62,8 +67,28 @@ it('jiné časy ve srážce začínají lhůtou podržení v době otázky, ne l
     $this->travelTo(Appointments::at('2026-11-10 10:00'));
     app(EventConsumers::class)->run();
 
-    expect($scene->proposals('question')[0]->payload['alternatives'][0]['starts_at'])->toBe(Appointments::at('2026-11-11 12:00')->utc()->toIso8601String());
+    expect($scene->proposals('question')[0]->payload['alternatives'][0]['starts_at'])->toBe('2026-11-11T12:00:00+01:00');
 });
+
+it('jiné časy ve srážce mají posun pásma firmy a stejný okamžik', function (string $timezone, string $now, string $held, string $local, string $expected) {
+    $company = Companies::create('Hájek podlahy');
+    CompanyActions::run($company, new SetRawTimezone($timezone));
+    $this->travelTo(CarbonImmutable::parse($now, $timezone));
+    $scene = Appointments::scene($company);
+    $start = CarbonImmutable::parse($held, $timezone);
+    $slot = new TimeRange($start, $start->addHour());
+    $scene->held($scene->assistant(), $slot);
+    $scene->otherCustomer()->held($scene->assistant(), $slot);
+
+    app(EventConsumers::class)->run();
+    $first = $scene->proposals('question')[0]->payload['alternatives'][0];
+
+    expect($first['starts_at'])->toBe($expected)
+        ->and(IsoTimeRange::fromFields($first)?->start->equalTo(CarbonImmutable::parse($local, $timezone)))->toBeTrue();
+})->with([
+    'léto v Praze' => ['Europe/Prague', '2026-06-08 10:00', '2026-06-10 09:00', '2026-06-09 12:00', '2026-06-09T12:00:00+02:00'],
+    'New York v listopadu' => ['America/New_York', '2026-11-09 10:00', '2026-11-11 09:00', '2026-11-10 12:00', '2026-11-10T12:00:00-05:00'],
+]);
 
 it('otázku o srážce parťák stáhne, když obě podržení po lhůtě skončí', function () {
     [$scene] = appointmentCollision();

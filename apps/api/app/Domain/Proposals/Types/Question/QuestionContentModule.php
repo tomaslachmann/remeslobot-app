@@ -18,4 +18,10 @@ abstract readonly class QuestionContentModule implements QuestionContent
     {
         return false;
     }
+
+    /** Výchozí: obsah na žádný termín neodkazuje. */
+    public function appointmentIds(array $payload): array
+    {
+        return [];
+    }
 }

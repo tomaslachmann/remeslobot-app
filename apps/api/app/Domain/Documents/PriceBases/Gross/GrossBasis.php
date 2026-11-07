@@ -32,4 +32,9 @@ final class GrossBasis implements PriceBasis
     {
         return ExactAmount::subtract($amount, $vat);
     }
+
+    public function excludesVat(): bool
+    {
+        return false;
+    }
 }

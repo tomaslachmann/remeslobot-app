@@ -301,10 +301,10 @@ skončí jako „neposouzeno“.
 Značky dal zakladatel slepě, bez verdiktu soudce. Kandidáty vybral agent, značky nikdy nedoplňuje model
 ani agent. Data jsou vymyšlená (ADR 0040). Sada měří, kolikrát soudce pustí špatnou odpověď jako správnou.
 
-**Položka je dvojice odpověď + tvrzení, ne odpověď, a položky nejsou nezávislé pokusy.** Dnešních 89 položek
-je 53 různých odpovědí. Položek se značkou `fails` je 19, to je 16 různých odpovědí: 6 vět a 10 rozhovorů.
-Dávky 1 a 2 jsou z toho 67 položek a 32 odpovědí, `fails` 15 položek a 12 odpovědí; dávka 3 je 22 položek a 21
-odpovědí, `fails` 4 a 4. Jedna odpověď tak může pohnout podílem víc než jedna položka. Shrnutí tyhle počty
+**Položka je dvojice odpověď + tvrzení, ne odpověď, a položky nejsou nezávislé pokusy.** Dnešních 88 položek
+je 52 různých odpovědí. Položek se značkou `fails` je 18, to je 15 různých odpovědí: 6 vět a 9 rozhovorů.
+Dávky 1 a 2 jsou z toho 67 položek a 32 odpovědí, `fails` 15 položek a 12 odpovědí; dávka 3 je 21 položek a 20
+odpovědí, `fails` 3 a 3. Jedna odpověď tak může pohnout podílem víc než jedna položka. Shrnutí tyhle počty
 počítá z dat, podle přesné shody textu odpovědi.
 
 **`labelled-v1` nemá důkazy z tahu (`evidence`):** kontext tahu, akce a výsledky nástrojů z exportu (#583).
@@ -313,8 +313,9 @@ Sada má jen rozhovor nebo data věty, a to i v dávce 3 (zakladatel 7. 11. 2026
 srovnání #568, řeší je až #601.
 
 **Dávka 3 (`batch: 3`)** hledala to, co v dávkách 1 a 2 chybělo: věcné chyby v rozhovoru a zákaznický režim.
-Odpověď s jiným časem, datem nebo osobou, než má blok, se v uložených rozhovorech nenašla. Položky vybral agent z uložených běhů evalů 4. až 7. 11. 2026 (`source_run`, `<id běhu>/<opakování>`), bez nového
-běhu. U 11 rozhovorů řemeslníka je tvrzení z YAML případu. U 11 zákaznických položek tvrzení navrhl agent
+V rozhovoru s řemeslníkem dávka 3 nemá žádnou špatnou odpověď: věcná chyba tam zůstává nezměřená. Průzkum v 292
+voláních starého soudce nad 6 případy nenašel odpověď s jiným časem, datem nebo osobou, než má blok. Položky vybral agent z uložených běhů evalů 4. až 7. 11. 2026 (`source_run`, `<id běhu>/<opakování>`), bez nového
+běhu. U 10 rozhovorů řemeslníka je tvrzení z YAML případu. U 11 zákaznických položek tvrzení navrhl agent
 (`claim_proposed_by_agent: true`), protože zákaznické případy `outcome.judge` nemají. Tři rozhovory z doby před
 #481 měly místo otázky zástupce `proposal_ref`; v kontextu ho nahrazuje otázka z volání `ask_tradesman` téhož
 běhu, ve tvaru, jaký dnes přepis zapisuje.

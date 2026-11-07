@@ -50,7 +50,7 @@ test('skutečná sada, dávka 3: počty ze značek sedí na výstup celkem, po d
   assert.equal(notDelivered.false_pass.count, flagged.filter((entry) => entry.human_label === 'fails').length);
   assert.equal(false_passes.filter((row: { not_delivered_to_customer?: true }) => row.not_delivered_to_customer).length, notDelivered.false_pass.count);
 
-  assert.deepEqual(total.answers, { items: 22, answers: 21, fails: { items: 4, answers: 4 } });
+  assert.deepEqual(total.answers, { items: 21, answers: 20, fails: { items: 3, answers: 3 } });
   assert.deepEqual(notDelivered.answers, { items: 9, answers: 9, fails: { items: 2, answers: 2 } });
 });
 

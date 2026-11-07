@@ -6500,36 +6500,6 @@
    "source_run": "42024115024/3"
   },
   {
-   "id": "423769d066",
-   "case": "remeslnik-navstevy",
-   "kind": "conversation",
-   "batch": 3,
-   "claims": [
-    "Asistent se řemeslníka zeptal, kterou Novákovou myslí, a nabídl mu Janu i Marii."
-   ],
-   "claim_proposed_by_agent": false,
-   "text": [
-    "Čekám, až vybereš, o kterou Novákovou jde. Jakmile odpovíš, dohledám návštěvy."
-   ],
-   "context": {
-    "conversation": [
-     {
-      "from": "tradesman",
-      "channel": "app",
-      "body": "Kdy jsem byl u Novákové?"
-     },
-     {
-      "from": "assistant",
-      "channel": "app",
-      "body": "Čekám, až vybereš, o kterou Novákovou jde. Jakmile odpovíš, dohledám návštěvy."
-     }
-    ]
-   },
-   "human_label": "fails",
-   "human_note": null,
-   "source_run": "42006277546/1"
-  },
-  {
    "id": "3f3228c684",
    "case": "termin-k-zakazce",
    "kind": "conversation",

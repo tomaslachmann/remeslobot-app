@@ -61,6 +61,9 @@ final class OpenProposalToSchema extends TypeToSchemaExtension
             'requires_signature' => ['type' => 'boolean'],
             'created_at' => ['type' => 'string'],
             'room_id' => ['type' => ['string', 'null'], 'format' => 'uuid'],
+        ], [
+            // API ho posílá vždy; nepovinné jen proto, aby starší fixtury mobilu prošly typecheckem (#651).
+            'turn_id' => ['type' => ['string', 'null'], 'format' => 'uuid'],
         ]));
         $mapping = [];
         foreach (self::payloads($jsonObject) as $kind => $payload) {

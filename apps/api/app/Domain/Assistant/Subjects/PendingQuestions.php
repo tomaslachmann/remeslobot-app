@@ -26,7 +26,7 @@ final readonly class PendingQuestions
     /** @return list<array{id: string, created_at: string, text?: string}> */
     public function of(AssistantTurn $turn, SubjectRef $subject): array
     {
-        $questions = $this->pending($turn, $subject);
+        $questions = $this->pending($subject);
         $readable = $this->readable($turn, $questions);
 
         return array_map(fn (Proposal $question) => [
@@ -36,10 +36,10 @@ final readonly class PendingQuestions
         ], $questions);
     }
 
-    /** Druh obsahu čekající otázky `$id` z pohledu tahu; `null`, když taková otázka nečeká. */
-    public function kindOf(AssistantTurn $turn, SubjectRef $subject, string $id): ?string
+    /** Druh obsahu čekající otázky `$id` k subjektu; `null`, když taková otázka nečeká. */
+    public function kindOf(SubjectRef $subject, string $id): ?string
     {
-        foreach ($this->pending($turn, $subject) as $question) {
+        foreach ($this->pending($subject) as $question) {
             if ($question->id === $id) {
                 $kind = $question->payload['kind'] ?? null;
 
@@ -56,16 +56,16 @@ final readonly class PendingQuestions
      */
     public function refusesReplacing(AssistantTurn $turn, SubjectRef $subject, string $id): bool
     {
-        $questions = $this->pending($turn, $subject);
+        $questions = $this->pending($subject);
         $listed = array_filter($questions, fn (Proposal $question) => $question->id === $id) !== [];
 
         return $listed && ! isset($this->readable($turn, $questions)[$id]);
     }
 
     /** @return list<Proposal> */
-    private function pending(AssistantTurn $turn, SubjectRef $subject): array
+    private function pending(SubjectRef $subject): array
     {
-        return $this->proposals->pendingFor($subject, QuestionType::NAME, $turn->id);
+        return $this->proposals->pendingFor($subject, QuestionType::NAME);
     }
 
     /**

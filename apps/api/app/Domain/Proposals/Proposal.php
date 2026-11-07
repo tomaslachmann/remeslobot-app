@@ -48,9 +48,29 @@ final class Proposal extends Model
 
     protected $guarded = [];
 
+    /** Přímý nástupce (stopa v deníku). */
     public function successorId(): ?string
     {
-        return self::query()->where('supersedes_id', $this->id)->first(['id'])?->id;
+        return self::successorOf($this->id);
+    }
+
+    /**
+     * Poslední otázka řetězu nahrazení (Q1→Q2→Q3 dá Q3), na kterou má smysl odkázat řemeslníka;
+     * `null`, když návrh nikdo nenahradil. Nástupce je vždy novější než předchůdce, řetěz je konečný.
+     */
+    public function latestSuccessorId(): ?string
+    {
+        $latest = null;
+        for ($next = $this->successorId(); $next !== null; $next = self::successorOf($next)) {
+            $latest = $next;
+        }
+
+        return $latest;
+    }
+
+    private static function successorOf(string $id): ?string
+    {
+        return self::query()->where('supersedes_id', $id)->first(['id'])?->id;
     }
 
     protected function casts(): array

@@ -8,7 +8,7 @@ namespace App\Domain\Proposals\Types\Question;
  */
 abstract readonly class QuestionContentModule implements QuestionContent
 {
-    /** Výchozí: otázka předání nenahrazuje, řemeslník předání dostane (fail-closed, #345 Q2). */
+    /** Výchozí: otázka tohoto obsahu sama předání nenahradí (fail-closed, #345 Q2). */
     public function replacesHandoff(): bool
     {
         return false;

@@ -134,9 +134,10 @@ final readonly class TurnLoop
      * modulu důvodu. Po pádu kdekoli uprostřed se dá zopakovat: návrh i zpráva zákazníkovi mají
      * klíč tahu a stejný obsah.
      *
-     * Předání nevznikne, když modulu důvodu stačí otázka, kterou tah řemeslníkovi už položil
-     * ({@see TurnFallback::questionSuffices()}), a obsah té otázky předání nahrazuje
-     * ({@see TurnQuestion::askedIn()}): rozhodují moduly zálohy a obsahu, ne druh.
+     * Předání nevznikne, když modulu důvodu stačí otázka ({@see TurnFallback::questionSuffices()})
+     * a tah ji má ({@see TurnQuestion::askedIn()}): položil otázku, jejíž obsah předání nahrazuje,
+     * nebo odkázal na otázku, která už čeká (`waiting_for`, s jakýmkoli obsahem, který registr zná).
+     * Rozhodují moduly zálohy a obsahu, ne druh.
      */
     private function fallBack(AssistantTurn $turn, TurnInputs $inputs, FallbackReason $reason, ?string $error = null): void
     {

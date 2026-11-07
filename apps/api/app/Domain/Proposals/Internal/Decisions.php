@@ -33,7 +33,7 @@ final class Decisions
         self::actor($context, ActorKind::Tradesman, 'answer_by_tradesman', 'Na návrh odpovídá jen řemeslník.');
         $proposal = self::load($context, $proposalId);
         if ($proposal->status === ProposalStatus::Withdrawn) {
-            $successor = $proposal->successorId();
+            $successor = $proposal->latestSuccessorId();
             if ($successor !== null) {
                 throw self::alreadyDecided($proposal->status, $successor);
             }
@@ -111,7 +111,7 @@ final class Decisions
 
             throw in_array($current, ProposalStatus::open(), true)
                 ? new Rejection('withdraw_not_allowed', 'Tento návrh teď takhle stáhnout nejde.', ['status' => $current->value])
-                : self::alreadyDecided($current, $current === ProposalStatus::Withdrawn ? $proposal->successorId() : null);
+                : self::alreadyDecided($current, $current === ProposalStatus::Withdrawn ? $proposal->latestSuccessorId() : null);
         }
     }
 

@@ -46,7 +46,9 @@ interface QuestionContent extends Named
      * Nahrazuje otázka s tímto obsahem, položená z volání nástroje v tahu, zálohu předání
      * (rozhodnutí k #345 S3 „otázka z nástroje nahrazuje předání“, Q2)? Ano jen u otázky, která
      * řemeslníkovi nese, co zákazník chce a na co čeká (`ask_tradesman`); poznámka o paměti
-     * z G3 předání nenahrazuje. Výchozí `false`: předání dostane řemeslník vždy.
+     * z G3 předání nenahrazuje. Výchozí `false`: otázka tohoto obsahu sama předání nenahradí.
+     * Tento příznak se neptá na odkaz `waiting_for` na otázku z dřívějšího tahu: ten předání nahradí
+     * u jakéhokoli obsahu, který registr zná, a nové pokryje oznámení (#397).
      */
     public function replacesHandoff(): bool;
 

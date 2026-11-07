@@ -355,3 +355,38 @@ it('nástupce po připomenutí předchůdce znovu nepřipomíná', function () {
     Proposals::followUp();
     expect(Proposals::load($company, $successor->id)->reminded_at?->equalTo($reminded->reminded_at))->toBeTrue();
 });
+
+it('velká písmena v ID otázky nic neobejdou: cizí otázku nenahradí, vlastní najdou', function () {
+    $company = Companies::create('Hájek instalatérství');
+    $room = Proposals::room($company);
+    $foreign = questionFrom($company, $room, ['kind' => 'text', 'text' => 'Půjde sleva?'], finishedTurn($company, AssistantMode::Tradesman));
+    $own = questionFrom($company, $room, ['kind' => 'text', 'text' => 'Odvezeš kotel?'], finishedTurn($company, AssistantMode::Customer));
+
+    $refused = askDirectly($company, $room, ['question' => 'Nová informace.', 'replaces' => strtoupper($foreign)]);
+    expect($refused->isError)->toBeTrue()
+        ->and($refused->text)->toContain('Tuhle otázku nahradit nejde')
+        ->and(Proposals::load($company, $foreign)->status)->toBe(ProposalStatus::Pending);
+
+    $waiting = askDirectly($company, $room, ['waiting_for' => strtoupper($own)]);
+    expect($waiting->isError)->toBeFalse()->and($waiting->pendingQuestion)->toBe('text');
+
+    $replaced = askDirectly($company, $room, ['question' => 'Odvezeš kotel Junkers?', 'replaces' => strtoupper($own)]);
+    expect(Proposals::load($company, (string) $replaced->proposalId)->supersedes_id)->toBe($own);
+});
+
+it('waiting_for spolu s další otázkou je chyba: model se to dozví a otázka se neztratí potichu', function (array $extra) {
+    $company = Companies::create('Hájek instalatérství');
+    $room = Proposals::room($company);
+    $waiting = questionFrom($company, $room, ['kind' => 'text', 'text' => 'Odvezeš kotel?'], finishedTurn($company, AssistantMode::Customer));
+
+    $outcome = askDirectly($company, $room, ['waiting_for' => $waiting, ...$extra]);
+
+    expect($outcome->isError)->toBeTrue()
+        ->and($outcome->text)->toContain('jen waiting_for')
+        ->and(boilerProposals($company))->toHaveCount(1)
+        ->and(Proposals::load($company, $waiting)->status)->toBe(ProposalStatus::Pending);
+})->with([
+    'otázka' => [['question' => 'Kolik bude stát montáž?']],
+    'možnosti' => [['options' => ['Ano', 'Ne']]],
+    'nahrazení' => [['replaces' => '00000000-0000-4000-8000-000000000001']],
+]);

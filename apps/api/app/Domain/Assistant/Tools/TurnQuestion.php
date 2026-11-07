@@ -29,7 +29,7 @@ use App\Support\Tenancy\CompanyContext;
 final readonly class TurnQuestion
 {
     /** Text oznámení řemeslníkovi; odkaz na zprávy nese subjekt návrhu (místnost). */
-    public const string CUSTOMER_BACK = 'Zákazník se znovu ozval, koukni na jeho zprávy.';
+    public const string CUSTOMER_BACK = 'Zákazník se znovu ozval.';
 
     public function __construct(
         private Proposals $proposals,
@@ -78,7 +78,7 @@ final readonly class TurnQuestion
     {
         $turn = $run->turn;
         $subject = $this->subjects->proposalSubjectOf($turn);
-        $kind = CompanyContext::run($turn->companyId, fn () => $this->pending->kindOf($turn, $subject, strtolower($id)));
+        $kind = CompanyContext::run($turn->companyId, fn () => $this->pending->kindOf($subject, strtolower($id)));
 
         return $kind === null
             ? ToolOutcome::error('Tato otázka už nečeká nebo nepatří k této místnosti.')
@@ -88,6 +88,11 @@ final readonly class TurnQuestion
     /**
      * Oznámení k místnosti; `room_id` návrhu vede aplikaci na zprávy. Dokud řemeslník předchozí
      * nevzal na vědomí, další nevznikne: o místnosti už ví a nový stav na to netřeba.
+     *
+     * TODO(#245): telefon oznámení zatím nedostane. Deduplikace pak znamená, že nepřečtené oznámení,
+     * nový dotaz a `waiting_for` u řemeslníka nic nového neudělají a zákazník přitom dostane šablonu
+     * předání; při #245 se k tomu vrátit.
+     * TODO(#171): karta oznámení v aplikaci zatím chybí; podle `room_id` má vést na zprávy místnosti.
      */
     private function noticeCustomerBack(ToolCall $call, ToolRun $run, SubjectRef $subject): ?string
     {

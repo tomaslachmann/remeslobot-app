@@ -34,6 +34,19 @@ final class Membership extends Model
         return self::query()->where('user_id', $userId)->where('state', MembershipState::Active->value)->first();
     }
 
+    /**
+     * Uživatelé s aktivním členstvím ve firmě z kontextu.
+     *
+     * @return list<string>
+     */
+    public static function activeUserIds(): array
+    {
+        /** @var list<string> $userIds */
+        $userIds = self::query()->where('state', MembershipState::Active->value)->pluck('user_id')->all();
+
+        return $userIds;
+    }
+
     protected function casts(): array
     {
         return ['role' => MembershipRole::class, 'state' => MembershipState::class];

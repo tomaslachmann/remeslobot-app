@@ -20,6 +20,16 @@ describe('relé rozhovoru', () => {
     expect(app.received).toEqual([delta, { type: 'entry_added', seq: 3 }]);
   });
 
+  it('zpráva o novém návrhu mimo rozhovor dojde do aplikace', async () => {
+    const ports = await start();
+    const app = await connected(ports.app);
+
+    expect((await post(ports.internal, COMPANY, USER, { type: 'proposal_raised' })).status).toBe(202);
+    await tick();
+
+    expect(app.received).toEqual([{ type: 'proposal_raised' }]);
+  });
+
   it('zpráva jinému uživateli do aplikace nedojde', async () => {
     const ports = await start();
     const app = await connected(ports.app);

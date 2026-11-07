@@ -6,7 +6,8 @@
   "description": "Zprávy streamu do aplikace řemeslníka v jeho rozhovoru s parťákem (#219): API je předá gateway, gateway je pošle otevřeným spojením aplikací uživatele. Stream nic nezaručuje; co aplikace nestihla, dočte z rozhovoru po kurzoru seq. Zákazníkovi nejde nikdy.",
   "oneOf": [
     { "$ref": "#/$defs/turn_event" },
-    { "$ref": "#/$defs/entry_added" }
+    { "$ref": "#/$defs/entry_added" },
+    { "$ref": "#/$defs/proposal_raised" }
   ],
   "$defs": {
     "turn_event": {
@@ -34,6 +35,15 @@
         "seq": { "type": "integer" }
       },
       "required": ["type", "seq"],
+      "additionalProperties": false
+    },
+    "proposal_raised": {
+      "description": "Vznikl návrh mimo rozhovor (místnost, termín, soubor), který nemá záznam, takže o něm entry_added nic neřekne: aplikace si obnoví výpis návrhů (GET /companies/{company}/proposals). Zpráva nenese nic než druh, data jdou jen z výpisu. Co aplikace nestihla, najde při další obnově výpisu.",
+      "type": "object",
+      "properties": {
+        "type": { "const": "proposal_raised" }
+      },
+      "required": ["type"],
       "additionalProperties": false
     }
   }

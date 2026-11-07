@@ -31,4 +31,15 @@ final class StreamMessage
     {
         return ['type' => 'entry_added', 'seq' => $seq];
     }
+
+    /**
+     * Vznikl návrh mimo rozhovor: aplikace si obnoví výpis návrhů (`GET …/proposals`). Zpráva
+     * záměrně nenese nic než druh, data jdou jen z výpisu.
+     *
+     * @return array{type: string}
+     */
+    public static function proposalRaised(): array
+    {
+        return ['type' => 'proposal_raised'];
+    }
 }

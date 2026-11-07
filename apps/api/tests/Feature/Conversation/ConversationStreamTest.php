@@ -77,7 +77,18 @@ it('každá zpráva streamu odpovídá slovníku events/conversation.json', func
     'done' => fn () => StreamMessage::turnEvent('tah-1', new Done(StopReason::EndTurn)),
     'error' => fn () => StreamMessage::turnEvent('tah-1', new Failed(FailureCategory::Provider)),
     'entry_added' => fn () => StreamMessage::entryAdded(3),
+    'proposal_raised' => fn () => StreamMessage::proposalRaised(),
 ]);
+
+it('zpráva o novém návrhu nenese nic než druh: slovník jiná pole nepustí (ADR 0040)', function () {
+    $withData = ['type' => 'proposal_raised', 'proposal_id' => '0195aaaa-0000-7000-8000-000000000001'];
+    $validator = new Validator;
+    // TODO(#507): doména kontraktu `kontrakt.remeslobot` se přejmenuje s `packages/contracts`.
+    $validator->resolver()?->registerRaw(Contracts::read('events/model.json'), 'https://kontrakt.remeslobot/events/model.json');
+
+    expect(StreamMessage::proposalRaised())->toBe(['type' => 'proposal_raised'])
+        ->and($validator->validate(json_decode(json_encode($withData, JSON_THROW_ON_ERROR)), Contracts::read('events/conversation.json'))->isValid())->toBeFalse();
+});
 
 it('slovník streamu pustí do aplikace z tahu jen text_delta, done a error', function () {
     $validator = new Validator;

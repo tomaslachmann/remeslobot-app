@@ -1,6 +1,6 @@
 import { StyleSheet, Text, View } from 'react-native';
-import { calendarSizes, colors, outlineWidths, spacing, typography } from '../../theme';
-import { slotLooks, type SlotLookName } from '../slotLook/slotLooks';
+import { calendarSizes, colors, spacing, typography } from '../../theme';
+import { slotLooks, slotOutline, type SlotLookName } from '../slotLook/slotLooks';
 
 /**
  * Legenda pod týdnem a měsícem (návrh 7f): čtvereček vzhledu a slovo stavu. Čtečka ji
@@ -14,7 +14,7 @@ export function SlotLegend({ looks }: { readonly looks: readonly SlotLookName[] 
 
         return (
           <View key={name} style={styles.item}>
-            <View style={[styles.swatch, { backgroundColor: look.fill }, look.line ? { borderWidth: outlineWidths.pressed, borderColor: look.line } : null]} />
+            <View style={[styles.swatch, { backgroundColor: look.fill }, slotOutline(look)]} />
             <Text style={styles.word}>{look.word}</Text>
           </View>
         );

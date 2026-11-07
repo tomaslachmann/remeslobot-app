@@ -10,7 +10,9 @@ import { InfoStrip } from '../ui/status/strip/InfoStrip';
 import { colors, minimumTouchTarget, spacing, textColorStyle, typography } from '../ui/theme';
 import { useComposer } from './composer/useComposer';
 import { conversationTexts } from './conversationTexts';
+import { isSpeaking } from './rows/blockReveal';
 import { conversationRows, renderRow, type ConversationRow } from './rows/conversationRows';
+import { useBlockReveal } from './rows/useBlockReveal';
 import { useSentenceAnnouncement } from './rows/useSentenceAnnouncement';
 import { seenViewability, useReportSeen } from './seen/useReportSeen';
 import { useConversation } from './useConversation';
@@ -25,7 +27,7 @@ type Props = { userId: string; companyId: string };
  * TODO(#282): mikrofon. TODO(#171): Šuplík v pilulce.
  */
 export function ConversationScreen({ userId, companyId }: Props) {
-  const { pages, draft, settledSeq, loading, error, clearSendError, send, seen, retry, loadOlder } = useConversation(userId, companyId);
+  const { pages, draft, settledSeq, endedTurns, endTurn, loading, error, clearSendError, send, seen, retry, loadOlder } = useConversation(userId, companyId);
   const { text, onChangeText, submit } = useComposer(send, clearSendError);
   // Funkce v useState se zavolá jen jednou: aura se nepřepočítává při každém písmenu.
   const [now] = useState(() => new Date());
@@ -34,8 +36,9 @@ export function ConversationScreen({ userId, companyId }: Props) {
   // Věty, které už Bára dořekla: po návratu do seznamu se nepřehrávají znovu a koule už mlčí.
   const [said, setSaid] = useState<ReadonlyMap<string, string>>(new Map());
   const onSpoken = useCallback((key: string, spoken: string) => setSaid((current) => new Map(current).set(key, spoken.trim())), []);
-  const rows = useMemo(() => (pages ? conversationRows(pages, draft, settledSeq) : []), [pages, draft, settledSeq]);
-  const speaking = (row: ConversationRow) => row.arriving && said.get(row.key) !== row.text.trim();
+  const allRows = useMemo(() => (pages ? conversationRows(pages, draft, settledSeq) : []), [pages, draft, settledSeq]);
+  const rows = useBlockReveal(allRows, said, endedTurns, endTurn);
+  const speaking = (row: ConversationRow) => isSpeaking(row, said);
   useSentenceAnnouncement(rows);
 
   const previous = pages?.at(-1)?.previous_day;

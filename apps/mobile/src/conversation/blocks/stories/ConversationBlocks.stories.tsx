@@ -10,7 +10,7 @@ export default meta;
 type Story = StoryObj<typeof meta>;
 
 /**
- * Bloky z návrhu 7f pod sebou, jak je Bára podá v rozhovoru (#531). Barvy lidí v týdnu a dni
+ * Bloky z návrhu 7f pod sebou, jak je Bára podá v rozhovoru (#531). TODO(#602): barvy lidí
  * návrh má, blok je zatím nemá: server neposílá ID zákazníka (barva člověka je z jeho ID).
  */
 export const Design: Story = {
@@ -36,13 +36,15 @@ export const Design: Story = {
   ),
 };
 
-/** Prázdné bloky: den bez termínů, týden volna, zákazník bez návštěv. */
+/** Prázdné bloky: den, týden a měsíc bez termínů, žádné volné okno, zákazník bez návštěv. */
 export const Empty: Story = {
   name: 'Prázdné',
   render: () => (
     <StoryPage>
       <BlockView block={{ type: 'schedule_day', slots: { date: '2026-10-30', appointments: [] } }} today={sampleToday} />
       <BlockView block={{ type: 'schedule_week', slots: { from: '2026-11-02', to: '2026-11-08', appointments: [] } }} today={sampleToday} />
+      <BlockView block={{ type: 'schedule_month', slots: { month: '2026-11', appointments: [] } }} today={sampleToday} />
+      <BlockView block={{ type: 'free_time', slots: { from: '2026-11-02', to: '2026-11-08', windows: [], unknown: ['busy_time', 'absence'] } }} today={sampleToday} />
       <BlockView block={{ type: 'visits', slots: { customer: 'Eva Kučerová', visits: [] } }} today={sampleToday} />
     </StoryPage>
   ),

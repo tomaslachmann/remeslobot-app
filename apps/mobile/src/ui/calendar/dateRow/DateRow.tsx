@@ -7,8 +7,8 @@ type Props = {
   when: DayLookName;
   /** Popisek a číslo v dlaždici a jejich pořadí ({@link DateTile}). */
   tile: { readonly label: string; readonly number: string; readonly order?: 'labelFirst' | 'numberFirst' };
-  /** Datum pro čtečku celými slovy („pondělí 2. listopadu“). */
-  spokenDate: string;
+  /** Celý řádek větou pro čtečku, datum slovy („pondělí 2. listopadu, od 7:00 do 17:00“). */
+  spoken: string;
   /** Hlavní řádek („7:00–17:00“, „Pokládka · koupelna“). */
   title: string;
   /** Šedý popisek pod ním; bez něj řádek nemá druhý řádek. */
@@ -17,11 +17,11 @@ type Props = {
 
 /**
  * Řádek s datem v kartě bloku (návrh 7f, volná okna a historie): dlaždice dne, hlavní řádek
- * a šedý popisek. Nic se tu neťuká; čtečka přečte datum slovy a oba řádky jako jeden celek.
+ * a šedý popisek. Nic se tu neťuká; čtečka přečte řádek jako jeden celek větou, kterou podá blok.
  */
-export function DateRow({ when, tile, spokenDate, title, detail }: Props) {
+export function DateRow({ when, tile, spoken, title, detail }: Props) {
   return (
-    <View accessible accessibilityLabel={[spokenDate, title, detail].filter(Boolean).join(', ')} style={styles.row}>
+    <View accessible accessibilityLabel={spoken} style={styles.row}>
       <DateTile when={when} {...tile} />
       <View style={styles.texts}>
         <Text style={styles.title}>{title}</Text>

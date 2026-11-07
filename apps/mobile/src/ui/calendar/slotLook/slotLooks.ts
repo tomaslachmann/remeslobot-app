@@ -1,4 +1,4 @@
-import { colors, type FillColor, type LineColor, type TextColor } from '../../theme';
+import { calendarSizes, colors, type FillColor, type LineColor, type TextColor } from '../../theme';
 
 /** Vzhled termínu v kalendáři: podklad, okraj, barvy textu a slovo stavu. */
 export type SlotLook = {
@@ -23,3 +23,6 @@ export const slotLooks = {
 } as const satisfies Record<string, SlotLook>;
 
 export type SlotLookName = keyof typeof slotLooks;
+
+/** Obrys termínu podle vzhledu; domluvený termín žádný nemá. */
+export const slotOutline = ({ line }: SlotLook) => (line ? { borderWidth: calendarSizes.proposalOutline, borderColor: line } : null);

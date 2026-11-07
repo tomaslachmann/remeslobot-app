@@ -2,7 +2,7 @@ import type { components } from '@remeslobot/contracts';
 import { shortName } from '../../../people/names/personNames';
 import { slotLooks, type SlotLookName } from '../../../ui/calendar/slotLook/slotLooks';
 import { blockTexts } from '../blockTexts';
-import { clockOf, dateOf, minuteOf } from './calendarDates';
+import { clockOf, dateOf, minuteOf, spokenRange } from './calendarDates';
 
 /** Část termínu v bloku kalendáře nebo návštěv; tvar je jeden pro všechny bloky (`ScheduleSlots`). */
 export type AppointmentPart = components['schemas']['ScheduleDayBlock']['slots']['appointments'][number];
@@ -16,7 +16,8 @@ const DAY_MINUTES = 24 * 60;
  * Kdo termín má: krátké jméno z bloku, bez něj celé jméno (#484, #531). Nic se tu neodvozuje,
  * obojí dodává server jako data ({@link shortName}).
  */
-export const customerOf = (part: AppointmentPart) => shortName({ name: part.customer, short_name: part.customer_short ?? null, identifier: null });
+export const customerOf = ({ customer, customer_short }: Pick<AppointmentPart, 'customer' | 'customer_short'>) =>
+  shortName({ name: customer, short_name: customer_short ?? null, identifier: null });
 
 /** Jak termín vypadá v kalendáři; neznámý stav jako návrh, ať nevypadá domluveně. */
 export const lookOf = (part: AppointmentPart): SlotLookName => stateLooks[part.state] ?? 'proposed';
@@ -24,11 +25,17 @@ export const lookOf = (part: AppointmentPart): SlotLookName => stateLooks[part.s
 /** Co se dělá: zakázka a druh termínu („Pokládka vinylu · zaměření“). */
 export const workOf = (part: AppointmentPart) => [part.job, blockTexts.kinds[part.kind]].filter(Boolean).join(' · ');
 
+/** Co se dělá, jak to řekne čtečka („Pokládka vinylu, zaměření“). */
+export const spokenWorkOf = (part: AppointmentPart) => [part.job, blockTexts.kinds[part.kind]].filter(Boolean).join(', ');
+
 /** Zákazník a začátek, jak je návrh píše do přehledu („Horáková 13:00“). */
 export const headlineOf = (part: AppointmentPart) => `${customerOf(part)} ${clockOf(part.start)}`;
 
 /** Zákazník a začátek se slovem stavu, když ho termín má („Horáková 13:00 · návrh“). */
 export const labelledHeadlineOf = (part: AppointmentPart) => [headlineOf(part), slotLooks[lookOf(part)].note].filter(Boolean).join(' · ');
+
+/** Termín, jak ho řekne čtečka v přehledu („Horáková od 13:00 do 14:00, návrh“). */
+export const spokenHeadlineOf = (part: AppointmentPart) => [`${customerOf(part)} ${spokenRange(part.start, part.end)}`, slotLooks[lookOf(part)].note].filter(Boolean).join(', ');
 
 /** Minuta dne, kdy část začíná a končí; část do půlnoci končí koncem dne, ne v 0:00. */
 export function minutesOf(part: AppointmentPart): { readonly start: number; readonly end: number } {

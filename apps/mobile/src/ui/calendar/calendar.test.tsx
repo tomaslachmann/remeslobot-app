@@ -1,7 +1,8 @@
 import { afterEach, expect, it, vi } from 'vitest';
-import { readableOf, renderNative, textsOf, unmountAll } from '../../testSupport/renderNative';
+import { byLabel, readableOf, renderNative, textsOf, unmountAll, visibleToReaderOf } from '../../testSupport/renderNative';
 import { DateRow } from './dateRow/DateRow';
 import { MonthGrid } from './month/MonthGrid';
+import { monthWeeks } from './month/monthWeeks';
 import { TimeSlot } from './timeSlot/TimeSlot';
 import { WeekGrid } from './week/WeekGrid';
 
@@ -10,6 +11,8 @@ vi.mock('react-native', async () => (await import('../../testSupport/nativeMock'
 afterEach(unmountAll);
 
 const labels = (container: Awaited<ReturnType<typeof renderNative>>) => readableOf(container).map((node) => node.props.accessibilityLabel);
+
+const weekdays = ['po', 'út', 'st', 'čt', 'pá', 'so', 'ne'];
 
 it('termín dne: domluvený bez slova stavu, návrh se slovem „návrh“, čtečka celý termín najednou', async () => {
   const agreed = await renderNative(<TimeSlot start="7:30" end="14:00" title="Svoboda" detail="Pokládka" look="agreed" />);
@@ -21,13 +24,21 @@ it('termín dne: domluvený bez slova stavu, návrh se slovem „návrh“, čte
   expect(labels(proposed)).toEqual(['od 13:00 do 14:00, Horáková, návrh']);
 });
 
-it('řádek s datem: čtečka přečte datum slovy místo dlaždice, bez popisku jen nadpis', async () => {
-  const row = await renderNative(<DateRow when="today" tile={{ label: 'PO', number: '2' }} spokenDate="pondělí 2. listopadu" title="7:00–17:00" />);
+it('termín dne: čtečka dostane popisek bez oddělovače, když ho blok podá zvlášť', async () => {
+  const slot = await renderNative(<TimeSlot start="7:30" end="14:00" title="Svoboda" detail="Pokládka · práce" spokenDetail="Pokládka, práce" look="agreed" />);
+
+  expect(textsOf(slot)).toContain('Pokládka · práce');
+  expect(labels(slot)).toEqual(['od 7:30 do 14:00, Svoboda, Pokládka, práce']);
+});
+
+it('řádek s datem: čtečka přečte větu od bloku místo dlaždice a zkratek, bez popisku jen nadpis', async () => {
+  const row = await renderNative(<DateRow when="today" tile={{ label: 'PO', number: '2' }} spoken="pondělí 2. listopadu, od 7:00 do 17:00" title="7:00–17:00" />);
   const visit = await renderNative(
-    <DateRow when="earlier" tile={{ label: 'říj 26', number: '14', order: 'numberFirst' }} spokenDate="středa 14. října" title="Oprava prahu" detail="práce" />,
+    <DateRow when="earlier" tile={{ label: 'říj 26', number: '14', order: 'numberFirst' }} spoken="středa 14. října, Oprava prahu, práce" title="Oprava prahu" detail="práce" />,
   );
 
-  expect(labels(row)).toEqual(['pondělí 2. listopadu, 7:00–17:00']);
+  expect(textsOf(row)).toEqual(['PO', '2', '7:00–17:00']);
+  expect(labels(row)).toEqual(['pondělí 2. listopadu, od 7:00 do 17:00']);
   expect(textsOf(visit)).toEqual(['říj 26', '14', 'Oprava prahu', 'práce']);
   expect(labels(visit)).toEqual(['středa 14. října, Oprava prahu, práce']);
 });
@@ -41,20 +52,45 @@ it('týden je obrázek: čtečka ho přeskočí celý i s legendou', async () =>
   expect(labels(week)).toEqual([]);
 });
 
-it('měsíc: zkratky dnů a legendu čtečka přeskočí, každý den přečte slovy', async () => {
-  const month = await renderNative(
-    <MonthGrid
-      title="Listopad 2026"
-      weekdays={['po', 'út', 'st', 'čt', 'pá', 'so', 'ne']}
-      leadingBlanks={6}
-      legend={['agreed']}
-      days={[
-        { key: '1', number: '1', look: null, spoken: 'neděle 1. listopadu, volno' },
-        { key: '2', number: '2', look: 'agreed', spoken: 'pondělí 2. listopadu, Svoboda 7:30' },
-      ]}
-    />,
-  );
+const monthDays = [
+  { key: '1', number: '1', look: null, spoken: 'neděle 1. listopadu, nic v kalendáři' },
+  { key: '2', number: '2', look: 'agreed', spoken: 'pondělí 2. listopadu, Svoboda od 7:30 do 16:00' },
+] as const;
 
-  expect(labels(month)).toEqual(['neděle 1. listopadu, volno', 'pondělí 2. listopadu, Svoboda 7:30']);
-  expect(textsOf(month)).toEqual(['Listopad 2026', 'po', 'út', 'st', 'čt', 'pá', 'so', 'ne', '1', '2', 'domluveno']);
+it('měsíc: zkratky dnů a větu pod mřížkou čtečka přeskočí, každý den přečte slovy', async () => {
+  const month = await renderNative(<MonthGrid title="Listopad 2026" weekdays={weekdays} leadingBlanks={6} note="Co znamenají kolečka." reader="days" days={monthDays} />);
+
+  expect(labels(month)).toEqual(['neděle 1. listopadu, nic v kalendáři', 'pondělí 2. listopadu, Svoboda od 7:30 do 16:00']);
+  expect(textsOf(month)).toEqual(['Listopad 2026', 'po', 'út', 'st', 'čt', 'pá', 'so', 'ne', '1', '2', 'Co znamenají kolečka.']);
+  expect(visibleToReaderOf(month).flatMap((node) => node.children)).not.toContain('Co znamenají kolečka.');
+});
+
+it('měsíc: s větou místo dnů čtečka dny přeskočí a přečte jen větu', async () => {
+  const month = await renderNative(<MonthGrid title="Listopad 2026" weekdays={weekdays} leadingBlanks={6} note="Celý měsíc nic." reader="note" days={monthDays} />);
+
+  expect(labels(month)).toEqual([]);
+  expect(visibleToReaderOf(month).flatMap((node) => node.children)).toContain('Celý měsíc nic.');
+});
+
+it('měsíc: dny stojí v týdnech po sedmi pod svým dnem, poslední týden je doplněný prázdnými místy', async () => {
+  const days = Array.from({ length: 30 }, (_, index) => index + 1);
+  const weeks = monthWeeks(6, days);
+
+  expect(weeks.map((week) => week.length)).toEqual([7, 7, 7, 7, 7, 7]);
+  expect(weeks[0]).toEqual([null, null, null, null, null, null, 1]);
+  expect(weeks[1]).toEqual([2, 3, 4, 5, 6, 7, 8]);
+  expect(weeks[5]).toEqual([30, null, null, null, null, null, null]);
+
+  const month = await renderNative(<MonthGrid title="Listopad 2026" weekdays={weekdays} leadingBlanks={6} note="Věta." reader="days" days={monthDays} />);
+  const sunday = byLabel(month, monthDays[0].spoken);
+  const monday = byLabel(month, monthDays[1].spoken);
+
+  expect(sunday?.parent?.children).toHaveLength(7);
+  expect(sunday?.parent?.children.indexOf(sunday)).toBe(6);
+  expect(monday?.parent?.children).toHaveLength(7);
+  expect(monday?.parent?.children.indexOf(monday)).toBe(0);
+});
+
+it('měsíc: měsíc, který končí v neděli, žádný týden navíc nemá', () => {
+  expect(monthWeeks(0, Array.from({ length: 28 }, (_, index) => index))).toHaveLength(4);
 });

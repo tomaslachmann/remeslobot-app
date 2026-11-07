@@ -33,6 +33,8 @@ export function useConversation(userId: string, companyId: string) {
   const [sendError, setSendError] = useState<string | null>(null);
   // Poslední záznam z otevření rozhovoru: co přijde po něm, Bára říká právě teď.
   const [settledSeq, setSettledSeq] = useState<number | null>(null);
+  const [endedTurns, setEndedTurns] = useState<ReadonlySet<string>>(new Set());
+  const endTurn = useCallback((turnId: string) => setEndedTurns((current) => (current.has(turnId) ? current : new Set(current).add(turnId))), []);
   if (settledSeq === null && days.data) setSettledSeq(days.data.pages[0]?.entries.at(-1)?.seq ?? 0);
   const ids = useRef(new Map<string, string>());
   const queue = useRef<Promise<unknown>>(Promise.resolve());
@@ -53,8 +55,8 @@ export function useConversation(userId: string, companyId: string) {
   }, [afterFetch, days.isFetching, fetchOlder]);
 
   const onMessage = useCallback(
-    (message: ConversationStreamMessage) => handleStreamMessage(message, { catchUp, today, setDraft }),
-    [catchUp, today],
+    (message: ConversationStreamMessage) => handleStreamMessage(message, { catchUp, today, setDraft, endTurn }),
+    [catchUp, endTurn, today],
   );
 
   useEffect(
@@ -111,6 +113,9 @@ export function useConversation(userId: string, companyId: string) {
     pages: days.data ? pages : null,
     draft: visibleDraft,
     settledSeq: settledSeq ?? 0,
+    /** Tahy, o kterých je jasné, že skončily (ze streamu, nebo z ticha, `useBlockReveal`). */
+    endedTurns,
+    endTurn,
     loading: days.isPending,
     error: sendError ?? (days.error ? failureMessage(days.error) : null),
     clearSendError: useCallback(() => setSendError(null), []),

@@ -1,15 +1,36 @@
+import type { BlockSlots, BlockType } from './blockModule';
+
+type UnknownSource = BlockSlots<'free_time'>['unknown'][number];
+
+/** Části kalendáře, o kterých Bára zatím neví (`unknown` v bloku volna, #79, #80). */
+const unknownSources: Readonly<Record<UnknownSource, string>> = { busy_time: 'o tvých soukromých věcech', absence: 'o tom, kdy nejsi v práci' };
+
+/** Novější server může poslat zdroj, který tahle verze aplikace nezná: technický klíč se neukáže. */
+const isNamedSource = (source: string) => Object.hasOwn(unknownSources, source);
+
 /** Texty bloků kalendáře a návštěv v rozhovoru na jednom místě (návrh 7f). */
 export const blockTexts = {
   emptyDay: 'Nic v kalendáři',
-  emptyWeek: 'Celý týden volno',
+  emptyWeek: 'Tenhle týden nic v kalendáři',
+  emptyMonth: 'Celý měsíc nic v kalendáři',
+  /** Den měsíce bez termínů pro čtečku: neznámé není volné, proto ne „volno“. */
+  emptyMonthDay: 'nic v kalendáři',
+  monthNote: 'Plná kolečka jsou potvrzené zakázky, obrys je návrh.',
   noWindows: 'Žádné volné okno',
-  /** Části kalendáře, které Bára zatím nevidí (`unknown` v bloku volna, #79, #80). */
-  unknownSources: { busy_time: 'soukromé obsazení', absence: 'nepřítomnosti' } as Record<string, string>,
-  unknown: (sources: readonly string[]) => `Nevidím ${sources.join(' ani ')}, volno ověř.`,
-  freeDay: 'volno',
+  unknown: (sources: readonly UnknownSource[]) =>
+    sources.every(isNamedSource) ? `Nevím ${sources.map((source) => unknownSources[source]).join(' a ')}, tak si to ještě ověř.` : 'Nevím o všem, co máš v plánu, tak si to ještě ověř.',
   /** Počet návštěv („1 návštěva“, „2 návštěvy“, „5 návštěv“). */
   visits: (count: number) => `${count} ${count === 1 ? 'návštěva' : count >= 2 && count <= 4 ? 'návštěvy' : 'návštěv'}`,
+  latestVisits: 'poslední návštěvy',
   noVisits: 'Zatím žádná návštěva',
   /** Druh termínu (`kind`) slovem. */
   kinds: { survey: 'zaměření', work: 'práce' } as Record<string, string>,
+  /** Co řekne čtečka, když Bára pošle kartu bez věty. */
+  arrived: {
+    schedule_day: 'Tady máš ten den v kalendáři.',
+    schedule_week: 'Tady máš ten týden v kalendáři.',
+    schedule_month: 'Tady máš ten měsíc v kalendáři.',
+    free_time: 'Tady máš volná okna v kalendáři.',
+    visits: 'Tady máš návštěvy u zákazníka.',
+  } satisfies { readonly [Type in BlockType]: string },
 };

@@ -1,7 +1,7 @@
 import { StyleSheet, Text, View } from 'react-native';
-import { calendarSizes, colors, outlineWidths, radii, spacing, textColorStyle, typography } from '../../theme';
+import { calendarSizes, colors, radii, spacing, textColorStyle, typography } from '../../theme';
 import { SlotLegend } from '../legend/SlotLegend';
-import { slotLooks, type SlotLookName } from '../slotLook/slotLooks';
+import { slotLooks, slotOutline, type SlotLookName } from '../slotLook/slotLooks';
 
 /** Termín ve sloupci dne: kde začíná a jak je vysoký jako podíl sloupce (0 až 1). */
 export type WeekBar = { readonly key: string; readonly top: number; readonly height: number; readonly look: SlotLookName };
@@ -49,7 +49,7 @@ export function WeekGrid({ days, legend }: { readonly days: readonly WeekDay[]; 
                       style={[
                         styles.bar,
                         { top: `${bar.top * 100}%`, height: `${bar.height * 100}%`, backgroundColor: look.fill },
-                        look.line ? { borderWidth: outlineWidths.pressed, borderColor: look.line } : null,
+                        slotOutline(look),
                       ]}
                     />
                   );

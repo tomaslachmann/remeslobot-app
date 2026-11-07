@@ -1,6 +1,7 @@
 import { expect, it, vi } from 'vitest';
 import { blockSamples } from '../blocks/stories/blockSamples';
 import type { ConversationDay, ConversationEntry } from '../conversationSource';
+import { heldBlocks, isSpeaking } from './blockReveal';
 import { conversationRows } from './conversationRows';
 
 vi.mock('react-native', async () => (await import('../../testSupport/nativeMock')).reactNativeMock);
@@ -38,10 +39,72 @@ it('blok je řádek pohledu „block“ s dneškem firmy; záznam bez textu i bl
   expect(rows[2]).toMatchObject({ key: 'entry-2', block: blockSamples.day, today: '2026-11-06', arriving: false, seq: 2 });
 });
 
-it('blok v tahu nemění klíč rozepsané věty téhož tahu ani jejího hotového záznamu', () => {
-  const streaming = conversationRows([page([blockEntry(1, 'turn-1')])], { turnId: 'turn-1', text: 'Zítra', afterSeq: 0, closed: false }, 0);
-  const stored = conversationRows([page([blockEntry(1, 'turn-1'), entry(2, 'assistant', 'Zítra máš dva termíny.', 'turn-1')])], null, 0);
+const views = (rows: ReturnType<typeof conversationRows>) => rows.map((row) => [row.view, row.seq]);
 
-  expect(streaming.map((row) => row.key)).toEqual(['changes-2026-11-06', 'entry-1', 'turn-1:0']);
-  expect(stored.map((row) => row.key)).toEqual(['changes-2026-11-06', 'entry-1', 'turn-1:0']);
+it('v pořadí ze serveru (zpráva, blok, věta) jde věta nad blok, klíč věty zůstává', () => {
+  const rows = conversationRows([page([entry(1, 'tradesman', 'Co mám zítra?'), blockEntry(2, 'turn-1'), blockEntry(3, 'turn-1'), entry(4, 'assistant', 'Zítra máš dva termíny.', 'turn-1')], { changes: null })], null, 4);
+
+  expect(views(rows)).toEqual([['tradesman', 1], ['assistant', 4], ['block', 2], ['block', 3]]);
+});
+
+it('blok nepřejde přes jiný tah: bez věty zůstává na svém místě', () => {
+  const rows = conversationRows(
+    [page([blockEntry(1, 'turn-1'), entry(2, 'tradesman', 'A dál?'), blockEntry(3, 'turn-2'), entry(4, 'assistant', 'Tady.', 'turn-2')], { changes: null })],
+    null,
+    4,
+  );
+
+  expect(views(rows)).toEqual([['block', 1], ['tradesman', 2], ['assistant', 4], ['block', 3]]);
+});
+
+it('rozepsaná věta a její hotový záznam mají stejný klíč, i když blok přijde uprostřed psaní', () => {
+  const draft = { turnId: 'turn-1', text: 'Zítra', afterSeq: 0, closed: false };
+  const streaming = conversationRows([page([blockEntry(1, 'turn-1')], { changes: null })], draft, 0);
+  const stored = conversationRows([page([blockEntry(1, 'turn-1'), entry(2, 'assistant', 'Zítra máš dva termíny.', 'turn-1')], { changes: null })], null, 0);
+  const sentenceKey = (rows: typeof streaming) => rows.find((row) => row.view === 'assistant')?.key;
+
+  expect(sentenceKey(streaming)).toBeDefined();
+  expect(sentenceKey(streaming)).toBe(sentenceKey(stored));
+});
+
+it('rozepsaná věta je nad blokem svého tahu, cizí blok zůstává nad ní', () => {
+  const draft = { turnId: 'turn-2', text: 'Zítra', afterSeq: 0, closed: false };
+  const rows = conversationRows([page([blockEntry(1, 'turn-1'), blockEntry(2, 'turn-2')], { changes: null })], draft, 0);
+
+  expect(views(rows)).toEqual([['block', 1], ['assistant', undefined], ['block', 2]]);
+});
+
+it('blok druhu, který aplikace nezná, se přeskočí (novější server)', () => {
+  const unknown = { ...entry(2, 'assistant', null, 'turn-1'), kind: 'block', block: { type: 'something_new', slots: {} } } as unknown as ConversationEntry;
+  const rows = conversationRows([page([entry(1, 'assistant', 'Haló.'), unknown], { changes: null })], null, 2);
+
+  expect(views(rows)).toEqual([['assistant', 1]]);
+});
+
+const nothingSaid = new Map<string, string>();
+const noneEnded = new Set<string>();
+const heldSeqs = (rows: ReturnType<typeof conversationRows>, said: ReadonlyMap<string, string> = nothingSaid, ended: ReadonlySet<string> = noneEnded) =>
+  heldBlocks(rows, said, ended).map((row) => row.seq);
+
+it('karta z otevření rozhovoru a blok mimo tah nečekají', () => {
+  expect(heldSeqs(conversationRows([page([blockEntry(1, 'turn-1')])], null, 1))).toEqual([]);
+  expect(heldSeqs(conversationRows([page([blockEntry(2, null)])], null, 1))).toEqual([]);
+});
+
+it('nová karta čeká, dokud Bára nedořekne větu svého tahu', () => {
+  const rows = conversationRows([page([entry(1, 'tradesman', 'Co mám?'), blockEntry(2, 'turn-1'), entry(3, 'assistant', 'Zítra máš dva termíny.', 'turn-1')], { changes: null })], null, 1);
+  const sentence = rows.find((row) => row.view === 'assistant');
+
+  expect(sentence && isSpeaking(sentence, nothingSaid)).toBe(true);
+  expect(heldSeqs(rows)).toEqual([2]);
+  expect(heldSeqs(rows, new Map([[sentence?.key ?? '', 'Zítra máš dva termíny.']]))).toEqual([]);
+});
+
+it('karta tahu bez věty čeká na konec tahu, rozepsaná věta ji drží i po něm', () => {
+  const noSentence = conversationRows([page([blockEntry(2, 'turn-1')], { changes: null })], null, 1);
+  const writing = conversationRows([page([blockEntry(2, 'turn-1')], { changes: null })], { turnId: 'turn-1', text: 'Zítra', afterSeq: 1, closed: false }, 1);
+
+  expect(heldSeqs(noSentence)).toEqual([2]);
+  expect(heldSeqs(noSentence, nothingSaid, new Set(['turn-1']))).toEqual([]);
+  expect(heldSeqs(writing, nothingSaid, new Set(['turn-1']))).toEqual([2]);
 });

@@ -1,10 +1,21 @@
 import { StyleSheet, Text, View } from 'react-native';
-import { calendarSizes, colors, outlineWidths, radii, spacing, typography } from '../../theme';
-import { SlotLegend } from '../legend/SlotLegend';
-import { slotLooks, type SlotLookName } from '../slotLook/slotLooks';
+import { calendarSizes, colors, radii, spacing, typography } from '../../theme';
+import { slotLooks, slotOutline, type SlotLookName } from '../slotLook/slotLooks';
+import { monthWeeks } from './monthWeeks';
 
-/** Den měsíce: číslo, vzhled podle termínů toho dne (`null` = volno) a den slovy pro čtečku. */
+/** Den měsíce: číslo, vzhled podle termínů toho dne (`null` = bez termínů) a den větou pro čtečku. */
 export type MonthDay = { readonly key: string; readonly number: string; readonly look: SlotLookName | null; readonly spoken: string };
+
+const hidden = { accessibilityElementsHidden: true, importantForAccessibility: 'no-hide-descendants' } as const;
+
+/**
+ * Co z mřížky přečte čtečka: každý den (věta pod mřížkou jen popisuje kolečka), nebo u prázdného
+ * měsíce jen větu, ať nečte dokola třicetkrát totéž. Mřížka se podle toho nevětví.
+ */
+const readers = {
+  days: { days: {}, note: hidden },
+  note: { days: hidden, note: {} },
+} as const;
 
 type Props = {
   /** Měsíc a rok („Listopad 2026“). */
@@ -14,52 +25,50 @@ type Props = {
   /** Kolik prázdných míst je před prvním dnem (pondělí = 0). */
   leadingBlanks: number;
   days: readonly MonthDay[];
-  legend: readonly SlotLookName[];
+  /** Věta pod mřížkou (co znamenají kolečka, nebo že v měsíci nic není). */
+  note: string;
+  reader: keyof typeof readers;
 };
-
-/** Šířka sloupce dne: týden má sedm sloupců. */
-const dayWidth = `${100 / 7}%` as const;
 
 /**
  * Měsíc (návrh 7f, „Jak vypadá listopad?“): mřížka dnů od pondělí, den s domluveným termínem
- * plné kolečko, jen s návrhem obrys. Čtečka přečte každý den slovy i se stavem.
+ * plné kolečko, jen s návrhem obrys, pod ní věta. Čtečka čte po týdnech jako oko.
  */
-export function MonthGrid({ title, weekdays, leadingBlanks, days, legend }: Props) {
+export function MonthGrid({ title, weekdays, leadingBlanks, days, note, reader }: Props) {
   return (
     <View style={styles.month}>
       <Text accessibilityRole="header" style={styles.title}>
         {title}
       </Text>
-      <View accessibilityElementsHidden importantForAccessibility="no-hide-descendants" style={styles.row}>
+      <View accessibilityElementsHidden importantForAccessibility="no-hide-descendants" style={styles.week}>
         {weekdays.map((weekday) => (
           <Text key={weekday} style={styles.weekday}>
             {weekday}
           </Text>
         ))}
       </View>
-      <View style={styles.row}>
-        {Array.from({ length: leadingBlanks }, (_, index) => (
-          <View key={`blank-${index}`} style={styles.cell} />
-        ))}
-        {days.map((day) => {
-          const look = day.look === null ? null : slotLooks[day.look];
+      <View {...readers[reader].days} style={styles.weeks}>
+        {monthWeeks(leadingBlanks, days).map((week, weekIndex) => (
+          <View key={weekIndex} style={styles.week}>
+            {week.map((day, place) => {
+              const look = day?.look ? slotLooks[day.look] : null;
 
-          return (
-            <View key={day.key} accessible accessibilityLabel={day.spoken} style={styles.cell}>
-              <View
-                style={[
-                  styles.circle,
-                  look ? { backgroundColor: look.fill } : null,
-                  look?.line ? { borderWidth: outlineWidths.pressed, borderColor: look.line } : null,
-                ]}
-              >
-                <Text style={styles.number}>{day.number}</Text>
-              </View>
-            </View>
-          );
-        })}
+              return day ? (
+                <View key={day.key} accessible accessibilityLabel={day.spoken} style={styles.cell}>
+                  <View style={[styles.circle, look ? { backgroundColor: look.fill } : null, look ? slotOutline(look) : null]}>
+                    <Text style={styles.number}>{day.number}</Text>
+                  </View>
+                </View>
+              ) : (
+                <View key={`blank-${place}`} style={styles.cell} />
+              );
+            })}
+          </View>
+        ))}
       </View>
-      <SlotLegend looks={legend} />
+      <Text {...readers[reader].note} style={styles.note}>
+        {note}
+      </Text>
     </View>
   );
 }
@@ -67,9 +76,10 @@ export function MonthGrid({ title, weekdays, leadingBlanks, days, legend }: Prop
 const styles = StyleSheet.create({
   month: { gap: spacing.sm, padding: spacing.l },
   title: { ...typography.cardTitle, color: colors.text.ink },
-  row: { flexDirection: 'row', flexWrap: 'wrap', rowGap: spacing.xs },
-  cell: { width: dayWidth, alignItems: 'center' },
-  weekday: { ...typography.dayName, width: dayWidth, textAlign: 'center', color: colors.text.gray },
+  weeks: { gap: spacing.xs },
+  week: { flexDirection: 'row' },
+  cell: { flex: 1, alignItems: 'center' },
+  weekday: { ...typography.dayName, flex: 1, textAlign: 'center', color: colors.text.gray },
   circle: {
     minWidth: calendarSizes.monthDayCircle,
     minHeight: calendarSizes.monthDayCircle,
@@ -78,4 +88,5 @@ const styles = StyleSheet.create({
     justifyContent: 'center',
   },
   number: { ...typography.controlSmall, color: colors.text.ink },
+  note: { ...typography.note, color: colors.text.gray },
 });

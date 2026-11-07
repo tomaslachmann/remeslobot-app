@@ -4,14 +4,12 @@
  * ukáže čas firmy, ne telefonu. Jde o strukturovaný zápis, ne o přirozený jazyk.
  */
 
+import { weekdaysShort } from '../../../time/weekdays';
+
 const weekdays = ['neděle', 'pondělí', 'úterý', 'středa', 'čtvrtek', 'pátek', 'sobota'] as const;
-const weekdaysShort = ['ne', 'po', 'út', 'st', 'čt', 'pá', 'so'] as const;
 const monthsOf = ['ledna', 'února', 'března', 'dubna', 'května', 'června', 'července', 'srpna', 'září', 'října', 'listopadu', 'prosince'] as const;
 const months = ['Leden', 'Únor', 'Březen', 'Duben', 'Květen', 'Červen', 'Červenec', 'Srpen', 'Září', 'Říjen', 'Listopad', 'Prosinec'] as const;
 const monthsShort = ['led', 'úno', 'bře', 'dub', 'kvě', 'čer', 'čvc', 'srp', 'zář', 'říj', 'lis', 'pro'] as const;
-
-/** Zkratky dnů od pondělí, jak je návrh píše nad týdnem a měsícem. */
-export const weekdaysFromMonday = [...weekdaysShort.slice(1), weekdaysShort[0]] as const;
 
 /** Den firmy rozložený na části; `weekday` je 0 neděle až 6 sobota. */
 export type CalendarDay = { readonly date: string; readonly year: number; readonly month: number; readonly day: number; readonly weekday: number };
@@ -43,6 +41,9 @@ export const dayTitle = (day: CalendarDay) => capitalized(spokenDate(day));
 
 /** Den a měsíc číslem („29. 10.“). */
 export const shortDate = ({ day, month }: CalendarDay) => `${day}. ${month}.`;
+
+/** Rozsah dnů v hlavičce bloku („29. 10. – 4. 11.“). */
+export const rangeTitle = (from: string, to: string) => `${shortDate(calendarDay(from))} – ${shortDate(calendarDay(to))}`;
 
 /** Zkratka dne („pá“). */
 export const weekdayShort = ({ weekday }: CalendarDay) => weekdaysShort[weekday];
@@ -76,6 +77,16 @@ export const clockOf = (instant: string) => `${Number(instant.slice(11, 13))}:${
 
 /** Minuta dne okamžiku v čase firmy (13:00 = 780). */
 export const minuteOf = (instant: string) => Number(instant.slice(11, 13)) * 60 + Number(instant.slice(14, 16));
+
+/** Rozmezí časů v jednom dni, jak ho návrh píše („8:00–10:30“). */
+export const clockRange = (start: string, end: string) => `${clockOf(start)}–${clockOf(end)}`;
+
+/** Rozmezí, jak ho řekne čtečka; přes půlnoc i se dnem konce („od 16:00 do úterý 8:00“). */
+export function spokenRange(start: string, end: string): string {
+  const endDay = dateOf(end) === dateOf(start) ? '' : `${weekdays[calendarDay(dateOf(end)).weekday]} `;
+
+  return `od ${clockOf(start)} do ${endDay}${clockOf(end)}`;
+}
 
 function capitalized(text: string): string {
   return text.charAt(0).toUpperCase() + text.slice(1);

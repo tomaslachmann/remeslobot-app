@@ -30,13 +30,13 @@ export const blockSamples = {
   week: {
     type: 'schedule_week',
     slots: {
-      from: '2026-10-29',
-      to: '2026-11-04',
+      from: '2026-10-26',
+      to: '2026-11-01',
       appointments: [
+        part('Jan Kučera', '2026-10-27T09:00', '2026-10-27T10:00', { state: 'awaiting_tradesman', kind: 'survey' }),
         svoboda('2026-10-29T08:00', '2026-10-29T12:00'),
         horakova('2026-10-29T13:00', '2026-10-29T14:00'),
         svoboda('2026-10-30T07:30', '2026-10-30T16:00'),
-        part('Jan Kučera', '2026-11-03T09:00', '2026-11-03T10:00', { state: 'awaiting_tradesman', kind: 'survey' }),
       ],
     },
   },

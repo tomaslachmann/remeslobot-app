@@ -2,13 +2,16 @@ import { DateRow } from '../../../../ui/calendar/dateRow/DateRow';
 import { WeekGrid } from '../../../../ui/calendar/week/WeekGrid';
 import type { BlockModule } from '../../blockModule';
 import { blockTexts } from '../../blockTexts';
-import { labelledHeadlineOf } from '../../calendar/appointmentParts';
-import { calendarDay, dateOf, daysBetween, shortDate, spokenDate, weekdayShort } from '../../calendar/calendarDates';
+import { labelledHeadlineOf, spokenHeadlineOf } from '../../calendar/appointmentParts';
+import { dateOf, daysBetween, rangeTitle, spokenDate, weekdayShort } from '../../calendar/calendarDates';
+import { dayTileOf } from '../../calendar/dayTile';
 import { weekBars } from './weekBars';
 
 /**
  * Týden (návrh 7f, „Co mám tenhle týden?“): obrázek týdne s pruhy termínů a pod ním dny, které
  * něco mají, se jmény a časy („Horáková 13:00“). Prázdný týden to řekne.
+ * TODO(#602): barvy lidí a legenda se jmény; řádky dnů pod obrázkem je zatím nahrazují.
+ * TODO(#602): hlavičku s rozsahem a ikonou návrh nemá; rozhodnout, jestli zůstane.
  */
 export const scheduleWeekBlock: BlockModule<'schedule_week'> = ({ from, to, appointments }, { today }) => {
   const barOf = weekBars(appointments);
@@ -29,18 +32,12 @@ export const scheduleWeekBlock: BlockModule<'schedule_week'> = ({ from, to, appo
   const busy = days.filter(({ parts }) => parts.length > 0);
 
   return {
-    header: { icon: 'calendar', title: `${shortDate(calendarDay(from))} – ${shortDate(calendarDay(to))}` },
+    header: { icon: 'calendar', title: rangeTitle(from, to) },
     ...(busy.length === 0 ? { text: { body: blockTexts.emptyWeek } } : {}),
     rows: [
       grid,
       ...busy.map(({ day, parts }) => (
-        <DateRow
-          key={day.date}
-          when={day.date === today ? 'today' : 'earlier'}
-          tile={{ label: weekdayShort(day).toUpperCase(), number: String(day.day) }}
-          spokenDate={spokenDate(day)}
-          title={parts.map(labelledHeadlineOf).join(', ')}
-        />
+        <DateRow key={day.date} {...dayTileOf(day, today)} spoken={[spokenDate(day), ...parts.map(spokenHeadlineOf)].join(', ')} title={parts.map(labelledHeadlineOf).join(', ')} />
       )),
     ],
   };

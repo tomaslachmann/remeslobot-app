@@ -28,6 +28,8 @@ export type StreamContext = {
   catchUp: () => void;
   today: () => readonly ConversationEntry[];
   setDraft: (update: (current: Draft | null) => Draft | null) => void;
+  /** Tah skončil: karta bez věty už na nic nečeká. */
+  endTurn: (turnId: string) => void;
 };
 
 const turnHandlers: Handlers<ConversationTurnEvent, StreamContext & { turnId: string }> = {
@@ -37,9 +39,16 @@ const turnHandlers: Handlers<ConversationTurnEvent, StreamContext & { turnId: st
         ? { ...current, text: current.text + text }
         : { turnId, text, afterSeq: today().at(-1)?.seq ?? 0, closed: false },
     ),
-  // Text z volání modelu skončil. Celá odpověď přijde jako záznam, ten ho nahradí.
-  done: (_, { turnId, setDraft }) => setDraft((current) => (current?.turnId === turnId ? closeDraft(current) : current)),
-  error: (_, { setDraft }) => setDraft(() => null),
+  // Text z volání modelu skončil. Celá odpověď přijde jako záznam, ten ho nahradí. Po volání
+  // nástroje tah pokračuje dalším voláním modelu.
+  done: ({ stop_reason: reason }, { turnId, setDraft, endTurn }) => {
+    setDraft((current) => (current?.turnId === turnId ? closeDraft(current) : current));
+    if (reason !== 'tool_call') endTurn(turnId);
+  },
+  error: (_, { turnId, setDraft, endTurn }) => {
+    setDraft(() => null);
+    endTurn(turnId);
+  },
 };
 
 const streamHandlers: Handlers<ConversationStreamMessage, StreamContext> = {

@@ -20,6 +20,9 @@ export const conversationBlocks: { readonly [Type in BlockType]: BlockModule<Typ
   visits: visitsBlock,
 };
 
+/** Druh, který tahle verze aplikace zná; novější server může poslat i jiný, ten se přeskočí. */
+export const isKnownBlock = (block: ConversationBlock) => Object.hasOwn(conversationBlocks, block.type);
+
 /** Obsah karty bloku z modulu jeho druhu. */
 function contentOf<Type extends BlockType>(type: Type, slots: BlockSlots<Type>, context: BlockContext): CardContent {
   const module: BlockModule<Type> = conversationBlocks[type];
@@ -27,7 +30,10 @@ function contentOf<Type extends BlockType>(type: Type, slots: BlockSlots<Type>, 
   return module(slots, context);
 }
 
-/** Blok, jak ho Bára podá v rozhovoru: karta widgetu s obsahem z modulu druhu. */
+/**
+ * Blok, jak ho Bára podá v rozhovoru: karta widgetu s obsahem z modulu druhu.
+ * TODO(#602): animace karty při příchodu (`arriving`) a „Otevřít v šuplíku“.
+ */
 export function BlockView({ block, today }: { readonly block: ConversationBlock; readonly today: string }) {
   return <Widget kind="card" content={contentOf(block.type, block.slots, { today })} />;
 }

@@ -192,7 +192,7 @@ export const drawerSizes = {
 /**
  * Bloky kalendáře v rozhovoru (návrh 7f): sloupec času v dni 46, výška sloupce týdne 140
  * s pruhy odsazenými 3 a zaoblenými 9, kolečko dne v týdnu 30 a v měsíci 34, čtverec legendy
- * 12 se zaoblením 4. Kolečka jsou nejmenší velikost, s velkým písmem rostou.
+ * 12 se zaoblením 4, obrys návrhu 1,5. Kolečka jsou nejmenší velikost, s velkým písmem rostou.
  */
 export const calendarSizes = {
   timeColumn: 46,
@@ -203,4 +203,5 @@ export const calendarSizes = {
   monthDayCircle: 34,
   legendSwatch: 12,
   legendSwatchRadius: 4,
+  proposalOutline: 1.5,
 } as const;

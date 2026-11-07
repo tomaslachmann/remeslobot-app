@@ -4,6 +4,8 @@ import type { BubbleKind } from '../../bubbleKind';
 /**
  * Tvoje bublina v místnosti, kde píšeš zákazníkovi sám (návrh „Místnost · ty“): inkoust
  * zprava, nad ní popisek „Ty osobně“, který přečte i čtečka.
+ *
+ * TODO(#596): „Ty osobně“ platí, jen dokud píše jeden člověk; zprávu jiného člověka z firmy to označí špatně.
  */
 export const tradesmanBubble: BubbleKind<object, 'room'> = {
   side: 'end',

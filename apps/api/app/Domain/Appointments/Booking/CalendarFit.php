@@ -19,9 +19,9 @@ use Carbon\CarbonImmutable;
  * - leží ve volném okně člena. Okna se počítají jen proti domluveným termínům: čekající
  *   podržení se navzájem neblokují (rozhodnutí 3), srážku řeší otázka řemeslníkovi.
  *
- * Kontrola je před zápisem; souběh s domluveným termínem drží až databáze. Dokud nejsou
- * napojené zdroje obsazení (#79) a nepřítomností (#80), čas z kalendáře nabídnout nejde
- * (`calendar_sources_missing`; moje rozhodnutí (manažer): odmítnutí, ne prázdné zdroje).
+ * Kontrola je před zápisem; souběh s domluveným termínem drží až databáze. Prázdná tabulka
+ * obsazení nebo nepřítomností je volno (#603). Jen bez napojeného zdroje čas z kalendáře nabídnout
+ * nejde (`calendar_sources_missing`; moje rozhodnutí (manažer): odmítnutí, ne prázdné zdroje).
  */
 final readonly class CalendarFit
 {

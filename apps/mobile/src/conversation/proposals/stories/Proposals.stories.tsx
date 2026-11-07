@@ -40,6 +40,13 @@ const appointmentRequest: ProposalOf<'question'> = {
 /** Totéž, ale termín byl mezitím smazaný: výpis ho nepošle, karta zůstane použitelná. */
 const appointmentRequestGone: ProposalOf<'question'> = { ...appointmentRequest, id: 'p-request-gone', appointments: [] };
 
+/** Totéž u práce přes víc dní: konec má celé datum. */
+const appointmentRequestLong: ProposalOf<'question'> = {
+  ...appointmentRequest,
+  id: 'p-request-long',
+  appointments: [appointment('a-3', 'Eva Kučerová', 'Kučerová', '2026-11-11T08:00', '2026-11-20T15:00', 'Kuchyně')],
+};
+
 /** Totéž u zákazníka, o kterém zatím nevíme jméno. */
 const appointmentRequestNameless: ProposalOf<'question'> = {
   ...appointmentRequest,
@@ -65,11 +72,14 @@ const collision: ProposalOf<'question'> = {
   },
   appointments: [
     appointment('a-2', 'Petr Dvořák', 'Dvořák', '2026-11-10T09:00', '2026-11-10T10:00', 'Koupelna'),
-    appointment('a-1', 'Jana Horáková', 'Horáková', '2026-11-10T09:00', '2026-11-10T10:00', 'Podlaha 2026'),
+    appointment('a-1', 'Jana Horáková', 'Horáková', '2026-11-10T09:00', '2026-11-10T10:00', 'Podlaha'),
   ],
   answer_options: [{ option: 'accept' }, { option: 'decline' }],
   free_text_field: 'text',
 };
+
+/** Totéž, ale termín, kterému čas zůstane, byl mezitím smazaný: druhý si nechá svůj popisek. */
+const collisionKeptGone: ProposalOf<'question'> = { ...collision, id: 'p-collision-gone', appointments: collision.appointments.filter(({ appointment_id }) => appointment_id !== 'a-1') };
 
 /** Otázka větou s možnostmi (9a). */
 const textQuestion: ProposalOf<'question'> = {
@@ -146,6 +156,12 @@ export const Design: Story = {
       </StorySection>
       <StorySection title="Stejný čas · návrh řešení" layout="column">
         <Shown proposal={collision} />
+      </StorySection>
+      <StorySection title="Stejný čas · první termín mezitím smazaný" layout="column">
+        <Shown proposal={collisionKeptGone} />
+      </StorySection>
+      <StorySection title="Návrh termínu · práce přes víc dní" layout="column">
+        <Shown proposal={appointmentRequestLong} />
       </StorySection>
       <StorySection title="Návrh termínu · zákazník bez jména" layout="column">
         <Shown proposal={appointmentRequestNameless} />

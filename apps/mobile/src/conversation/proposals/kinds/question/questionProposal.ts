@@ -1,5 +1,5 @@
+import type { AppointmentPart } from '../../../blocks/calendar/appointmentParts';
 import { choicesFrom, type ProposalFace, type ProposalModule, type ProposalOf, type ProposalWidget } from '../../proposalModule';
-import type { ProposalAppointment } from './contents/appointmentRows/appointmentRows';
 import { appointmentCollisionContent } from './contents/appointmentCollision/appointmentCollisionContent';
 import { appointmentRequestContent } from './contents/appointmentRequest/appointmentRequestContent';
 import { handoffContent } from './contents/handoff/handoffContent';
@@ -28,7 +28,7 @@ export type QuestionFace = {
 };
 
 /** Obsah otázky druhu `Kind`: z dat otázky a termínů, na které odkazuje (`appointments` z výpisu). */
-export type QuestionContent<Kind extends QuestionKind> = (payload: QuestionPayloadOf<Kind>, appointments: readonly ProposalAppointment[]) => QuestionFace;
+export type QuestionContent<Kind extends QuestionKind> = (payload: QuestionPayloadOf<Kind>, appointments: readonly AppointmentPart[]) => QuestionFace;
 
 /**
  * TODO(#171): moduly pro `appointment_unconfirmed`, `customer_note`, `weekend_reminders`
@@ -49,12 +49,12 @@ const questionContents: { readonly [Kind in ImplementedKind]: QuestionContent<Ki
   appointment_offer_collision: appointmentCollisionContent,
 };
 
-const lookup: Readonly<Record<string, (payload: never, appointments: readonly ProposalAppointment[]) => QuestionFace>> = questionContents;
+const lookup: Readonly<Record<string, (payload: never, appointments: readonly AppointmentPart[]) => QuestionFace>> = questionContents;
 
 /** Obsah otázky z modulu jejího druhu; `null`: druh, který tahle verze aplikace nezná. */
-function contentFace(payload: QuestionPayload, appointments: readonly ProposalAppointment[]): QuestionFace | null {
+function contentFace(payload: QuestionPayload, appointments: readonly AppointmentPart[]): QuestionFace | null {
   if (!Object.hasOwn(lookup, payload.kind)) return null;
-  const content = lookup[payload.kind] as (payload: QuestionPayload, appointments: readonly ProposalAppointment[]) => QuestionFace;
+  const content = lookup[payload.kind] as (payload: QuestionPayload, appointments: readonly AppointmentPart[]) => QuestionFace;
 
   return content(payload, appointments);
 }

@@ -147,6 +147,7 @@ it('opakovaný běh konzumentů ani jiná událost návrhu zprávu nepošle podr
     relayDrained();
     $proposal = relayNotice($this->company, 'room', $room);
     app(EventConsumers::class)->run();
+    expect(RecordingStream::messages())->toBe(['proposal_raised']);
     RecordingStream::$published = [];
 
     app(EventConsumers::class)->run();

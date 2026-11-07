@@ -19,7 +19,8 @@ use App\Domain\Proposals\Subjects\ProposalSubjects;
  *
  * Běží mimo akci, která návrh založila, a předání gateway jde jobem po commitu
  * ({@see RelayStreamMessage}): nedrží transakci a návrh nemůže shodit. Členy čte v kontextu firmy
- * události. Opakované zpracování po pádu pošle zprávu znovu; aplikace jen znovu načte výpis.
+ * události. Pád mezi commitem a předáním zprávu ztratí (kurzor je už posunutý a job se neopakuje);
+ * aplikace návrh najde při další obnově výpisu.
  *
  * TODO(#596): po zavedení rolí poslat zprávu jen členům, kteří návrh smí vidět.
  */

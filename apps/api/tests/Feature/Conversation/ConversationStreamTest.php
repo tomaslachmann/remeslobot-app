@@ -26,6 +26,16 @@ use Tests\Support\Contracts;
 
 const GATEWAY = 'http://gateway.test:8080';
 
+/** Validátor slovníku streamu: zná i slovník událostí modelu, na který slovník odkazuje. */
+function conversationValidator(): Validator
+{
+    $validator = new Validator;
+    // TODO(#507): doména kontraktu `kontrakt.remeslobot` se přejmenuje s `packages/contracts`.
+    $validator->resolver()?->registerRaw(Contracts::read('events/model.json'), 'https://kontrakt.remeslobot/events/model.json');
+
+    return $validator;
+}
+
 it('zpráva jde gateway na adresu firmy a uživatele s tajemstvím; převzetí je true', function () {
     Http::fake([GATEWAY.'/*' => Http::response(null, 202)]);
     $message = StreamMessage::entryAdded(3);
@@ -66,9 +76,7 @@ it('adresa gateway bez tajemství je chyba konfigurace, ne tichý stream bez př
 })->with(['chybí' => null, 'prázdné' => '']);
 
 it('každá zpráva streamu odpovídá slovníku events/conversation.json', function (array $message) {
-    $validator = new Validator;
-    // TODO(#507): doména kontraktu `kontrakt.remeslobot` se přejmenuje s `packages/contracts`.
-    $validator->resolver()?->registerRaw(Contracts::read('events/model.json'), 'https://kontrakt.remeslobot/events/model.json');
+    $validator = conversationValidator();
     $result = $validator->validate(json_decode(json_encode($message, JSON_THROW_ON_ERROR)), Contracts::read('events/conversation.json'));
 
     expect($result->isValid())->toBeTrue(json_encode($result->error() !== null ? (new ErrorFormatter)->format($result->error()) : [], JSON_UNESCAPED_UNICODE));
@@ -82,18 +90,14 @@ it('každá zpráva streamu odpovídá slovníku events/conversation.json', func
 
 it('zpráva o novém návrhu nenese nic než druh: slovník jiná pole nepustí (ADR 0040)', function () {
     $withData = ['type' => 'proposal_raised', 'proposal_id' => '0195aaaa-0000-7000-8000-000000000001'];
-    $validator = new Validator;
-    // TODO(#507): doména kontraktu `kontrakt.remeslobot` se přejmenuje s `packages/contracts`.
-    $validator->resolver()?->registerRaw(Contracts::read('events/model.json'), 'https://kontrakt.remeslobot/events/model.json');
+    $validator = conversationValidator();
 
     expect(StreamMessage::proposalRaised())->toBe(['type' => 'proposal_raised'])
         ->and($validator->validate(json_decode(json_encode($withData, JSON_THROW_ON_ERROR)), Contracts::read('events/conversation.json'))->isValid())->toBeFalse();
 });
 
 it('slovník streamu pustí do aplikace z tahu jen text_delta, done a error', function () {
-    $validator = new Validator;
-    // TODO(#507): doména kontraktu `kontrakt.remeslobot` se přejmenuje s `packages/contracts`.
-    $validator->resolver()?->registerRaw(Contracts::read('events/model.json'), 'https://kontrakt.remeslobot/events/model.json');
+    $validator = conversationValidator();
     $toolCall = ['type' => 'turn_event', 'turn_id' => 'tah-1', 'event' => ['type' => 'tool_call_start', 'tool_call_id' => 'call_1', 'index' => 0, 'name' => 'free_time']];
 
     expect($validator->validate(json_decode(json_encode($toolCall, JSON_THROW_ON_ERROR)), Contracts::read('events/conversation.json'))->isValid())->toBeFalse();

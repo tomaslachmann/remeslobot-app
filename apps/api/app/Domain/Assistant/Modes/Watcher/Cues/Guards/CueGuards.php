@@ -3,11 +3,13 @@
 namespace App\Domain\Assistant\Modes\Watcher\Cues\Guards;
 
 use App\Domain\Actions\ActionContext;
+use App\Domain\Actions\Rejection;
 use App\Domain\Assistant\AssistantServiceProvider;
 use App\Domain\Assistant\Modes\Watcher\Cues\Actions\RecordCue;
 use App\Domain\Assistant\Modes\Watcher\Cues\Actions\TakeCues;
 use App\Domain\Assistant\Modes\Watcher\Cues\AssistantCue;
 use App\Domain\Assistant\Modes\Watcher\Cues\Events\CueUpdated;
+use App\Support\Database\TransactionLock;
 use App\Support\Registry\NamedRegistry;
 use Carbon\CarbonImmutable;
 
@@ -20,8 +22,16 @@ use Carbon\CarbonImmutable;
  */
 final class CueGuards extends NamedRegistry
 {
+    /** Stejné pořadí zámků při zápisu i začátku tahu, ještě před zámky řádků podnětů. */
+    public static function lockCompany(ActionContext $context): void
+    {
+        TransactionLock::acquire('assistant_cue_admission', $context->companyId());
+    }
+
     /**
      * Pustí podnět k myšlení? Když ne, zapíše do něj verdikt stráže a událost, v transakci akce.
+     *
+     * @throws Rejection
      */
     public function admit(AssistantCue $cue, CarbonImmutable $now, ActionContext $context): bool
     {
@@ -29,7 +39,7 @@ final class CueGuards extends NamedRegistry
             $verdict = in_array($cue->kind, $guard->kinds(), true) ? $guard->verdict($cue, $now) : null;
 
             if ($verdict !== null) {
-                $cue->forceFill($verdict->attributes)->save();
+                $cue->forceFill($verdict->attributes($context))->save();
                 $context->record(CueUpdated::class, $cue->id, [
                     'target_type' => $cue->subject_type, 'target_id' => $cue->subject_id,
                     'status' => $cue->status->value, 'turn_id' => null, 'guard' => $guard->name(),

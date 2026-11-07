@@ -2,6 +2,9 @@
 
 namespace App\Domain\Assistant\Modes\Watcher\Cues\Guards;
 
+use App\Domain\Actions\ActionContext;
+use App\Domain\Actions\Rejection;
+use App\Domain\Assistant\Modes\Watcher\Cues\Actions\RecordCue;
 use App\Domain\Assistant\Modes\Watcher\Cues\AssistantCue;
 use App\Domain\Assistant\Modes\Watcher\Cues\CueStatus;
 use App\Domain\Company\Company;
@@ -17,7 +20,33 @@ final readonly class CueVerdict
     /**
      * @param  array<string, mixed>  $attributes
      */
-    private function __construct(public array $attributes) {}
+    private function __construct(private array $attributes, private ?RecordCue $briefing = null) {}
+
+    public static function mergeInto(RecordCue $briefing): self
+    {
+        return new self(['status' => CueStatus::Merged], $briefing);
+    }
+
+    /**
+     * @return array<string, mixed>
+     *
+     * @throws Rejection
+     */
+    public function attributes(ActionContext $context): array
+    {
+        if ($this->briefing === null) {
+            return $this->attributes;
+        }
+
+        // Složená akce: porada, sloučení a události se zapíšou v téže transakci.
+        $result = $this->briefing->handle($context);
+        $id = $result['cue_id'] ?? AssistantCue::query()
+            ->where('kind', $this->briefing->kind)
+            ->where('source_ref', $this->briefing->sourceRef)
+            ->firstOrFail()->id;
+
+        return [...$this->attributes, 'merged_into' => $id];
+    }
 
     /**
      * Dávka: podnět počká a vezme ho tah spolu s dalšími, které mezitím přišly, takže nad stropem

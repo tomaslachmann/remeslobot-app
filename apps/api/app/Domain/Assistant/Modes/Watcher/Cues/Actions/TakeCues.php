@@ -36,6 +36,7 @@ final readonly class TakeCues implements Action, Free
 
     public function handle(ActionContext $context): array
     {
+        CueGuards::lockCompany($context);
         $now = now()->toImmutable();
         $guards = app(CueGuards::class);
         $taken = [];

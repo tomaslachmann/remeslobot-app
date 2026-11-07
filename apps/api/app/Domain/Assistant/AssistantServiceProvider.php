@@ -40,8 +40,12 @@ use App\Domain\Assistant\Modes\TurnModes;
 use App\Domain\Assistant\Modes\Watcher\Cues\CueTrigger;
 use App\Domain\Assistant\Modes\Watcher\Cues\Events\CueRecorded;
 use App\Domain\Assistant\Modes\Watcher\Cues\Events\CueUpdated;
+use App\Domain\Assistant\Modes\Watcher\Cues\Guards\CompanyDailyCap\CompanyDailyCapGuard;
 use App\Domain\Assistant\Modes\Watcher\Cues\Guards\CueGuard;
 use App\Domain\Assistant\Modes\Watcher\Cues\Guards\CueGuards;
+use App\Domain\Assistant\Modes\Watcher\Cues\Guards\SpendingCap\NoSpendingCap;
+use App\Domain\Assistant\Modes\Watcher\Cues\Guards\SpendingCap\SpendingCap;
+use App\Domain\Assistant\Modes\Watcher\Cues\Guards\SpendingCap\SpendingCapGuard;
 use App\Domain\Assistant\Modes\Watcher\Cues\Guards\SubjectDailyCap\SubjectDailyCapGuard;
 use App\Domain\Assistant\Modes\Watcher\WatcherMode;
 use App\Domain\Assistant\Script\CompanyScript;
@@ -128,7 +132,8 @@ final class AssistantServiceProvider extends ServiceProvider
             RetriesExhaustedFallback::class, ResumeLimitFallback::class, InputsGoneFallback::class, NotStartedFallback::class,
         ], self::FALLBACKS);
 
-        $this->app->tag([SubjectDailyCapGuard::class], self::CUE_GUARDS);
+        $this->app->bind(SpendingCap::class, NoSpendingCap::class);
+        $this->app->tag([SpendingCapGuard::class, CompanyDailyCapGuard::class, SubjectDailyCapGuard::class], self::CUE_GUARDS);
 
         $this->app->singleton(TurnModes::class, fn (Application $app) => new TurnModes($app->tagged(self::MODES), $app->make(Channels::class)));
         $this->app->singleton(TurnTools::class, fn (Application $app) => new TurnTools($app->tagged(self::TOOLS)));

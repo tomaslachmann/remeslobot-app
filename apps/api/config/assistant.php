@@ -8,6 +8,7 @@
  */
 return [
     'cues' => [
+        'company_daily_turns' => (int) env('ASSISTANT_CUES_COMPANY_DAILY_TURNS', 200),
         'subject_daily_turns' => (int) env('ASSISTANT_CUES_SUBJECT_DAILY_TURNS', 20),
         'batch_minutes' => (int) env('ASSISTANT_CUES_BATCH_MINUTES', 30),
     ],

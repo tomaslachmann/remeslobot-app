@@ -24,7 +24,8 @@ use RuntimeException;
  * stejnou přípravou jako na pozadí v aplikaci a aplikace ji pak dostane v `GET …/conversation/day`.
  * Věta, která nevznikla (platí věta z kódu), je chyba běhu. Tvrzení o větě posoudí pevný soudce
  * ({@see SentenceJudge}) nad větou a týmiž daty o změnách, ze kterých tah větu skládal
- * ({@see ChangesDigest}). Totéž bez tahů kolem pouští druh `change_sentence` ({@see self::verify()}).
+ * ({@see ChangesDigest}), i se zprávami řemeslníka, na které změny odpovídají (`tradesman_messages`,
+ * #590). Totéž bez tahů kolem pouští druh `change_sentence` ({@see self::verify()}).
  *
  * ```yaml
  * change_sentence:

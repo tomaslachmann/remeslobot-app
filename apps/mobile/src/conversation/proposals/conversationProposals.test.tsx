@@ -12,7 +12,7 @@ beforeEach(() => resetNativeSystem());
 afterEach(unmountAll);
 
 const idle: ProposalState = { busy: null, failure: null, outcome: null };
-const base = { status: 'pending', free_text_field: null, requires_signature: false, created_at: '2026-11-06T09:00:00Z', room_id: null } as const;
+const base = { status: 'pending', free_text_field: null, requires_signature: false, created_at: '2026-11-06T09:00:00Z', room_id: null, appointments: [] as OpenProposal['appointments'] } as const;
 
 const question = (payload: Extract<OpenProposal, { type: 'question' }>['payload'], options: readonly string[]): OpenProposal => ({
   ...base,

@@ -15,7 +15,7 @@ final class TurnKey
         return "turn:{$turnId}:{$step}:{$index}";
     }
 
-    /** Zpráva řemeslníkovi, že parťák volání s povolenou oblastí provedl sám (#212). */
+    /** Zpráva řemeslníkovi z volání: akce provedená s povolenou oblastí (#212), nová poptávka (#445), `waiting_for` (#397). */
     public static function notice(string $callKey): string
     {
         return "{$callKey}:notice";

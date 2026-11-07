@@ -73,6 +73,11 @@ final readonly class WatcherMode implements TurnMode
         return false;
     }
 
+    public function seesPendingQuestions(): bool
+    {
+        return false;
+    }
+
     public function sources(): array
     {
         return [];

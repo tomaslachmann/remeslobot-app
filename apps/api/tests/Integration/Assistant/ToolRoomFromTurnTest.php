@@ -30,7 +30,7 @@ uses(CleanDatabase::class);
  * jejíhož zákazníka brána porovná se zákazníkem místnosti tahu (`TurnTool::person()`).
  */
 const TOOL_ARGUMENTS = [
-    'ask_tradesman' => ['options', 'question'],
+    'ask_tradesman' => ['options', 'question', 'replaces', 'waiting_for'],
     // Čtecí nástroje režimu `tradesman` (#219) čtou jen kalendář řemeslníka, za kterého parťák
     // jedná; zákazníka (`name`, `person_id`) u `visits` určuje řemeslník svou otázkou.
     'day_schedule' => ['date'],

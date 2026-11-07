@@ -1,7 +1,11 @@
 <?php
 
+use App\Domain\Ai\ToolCall;
 use App\Domain\Assistant\AssistantMode;
 use App\Domain\Assistant\AssistantTurn;
+use App\Domain\Assistant\Internal\TurnJournal;
+use App\Domain\Assistant\Tools\AskTradesman\AskTradesmanTool;
+use App\Domain\Assistant\Tools\ToolOutcome;
 use App\Domain\Assistant\Tools\TurnQuestion;
 use App\Domain\Company\Company;
 use App\Domain\Proposals\Actions\RaiseProposal;
@@ -67,4 +71,17 @@ it('nahrazuje předání jen otázka tohoto tahu z volání nástroje s obsahem,
         $question = turnQuestion($a, $room, $turn, ASKED_TEXT, 'call_ask');
         DB::connection(Connections::OWNER)->table('proposals')->where('id', $question)->update(['payload' => DB::raw("jsonb_set(payload, '{kind}', '\"retired_content\"')")]);
     }, false],
+]);
+
+it('odkaz na otázku, která už čeká, nahrazuje předání s jakýmkoli obsahem, který registr zná', function (?string $kind, bool $asked) {
+    $a = Companies::create('Hájek instalatérství');
+    $journal = app(TurnJournal::class);
+    $turn = $journal->start($a->id, AssistantMode::Customer, RoomSubject::NAME, Proposals::room($a), null, (string) Str::uuid7(), 'test-1');
+    $journal->recordResult($turn, 1, 0, new ToolCall('call_wait', AskTradesmanTool::NAME, '{}'), new ToolOutcome('Čeká.', pendingQuestion: $kind), 1);
+
+    expect(app(TurnQuestion::class)->askedIn($turn))->toBe($asked);
+})->with([
+    'obsah, který sám předání nenahrazuje' => [HandoffContent::NAME, true],
+    'obsah, který registr nezná' => ['retired_content', false],
+    'volání bez odkazu' => [null, false],
 ]);

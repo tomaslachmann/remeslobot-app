@@ -9,8 +9,8 @@ use App\Domain\Proposals\SettlementOutcome;
 use App\Domain\Proposals\Subjects\SubjectRef;
 use App\Domain\Proposals\Types\Answer;
 use App\Domain\Proposals\Types\AnswerOptions;
-use App\Domain\Proposals\Types\ProposalType;
 use App\Domain\Proposals\Types\Settlement;
+use App\Domain\Proposals\Types\SupersedableType;
 
 /**
  * Otázka: potřebuje odpověď. Obsah je modul v registru {@see QuestionContents} podle
@@ -20,7 +20,7 @@ use App\Domain\Proposals\Types\Settlement;
  * nerozumí. Obsah smí k vybrané možnosti určit odložený příkaz, který exekutor provede
  * (`QuestionContent::command`). Bez odpovědi se jednou připomene.
  */
-final readonly class QuestionType implements ProposalType
+final readonly class QuestionType implements SupersedableType
 {
     public const string NAME = 'question';
 
@@ -34,6 +34,13 @@ final readonly class QuestionType implements ProposalType
     public function validate(array $payload, SubjectRef $subject): void
     {
         $this->contents->of($payload, 'invalid_payload')->validate($payload, 'invalid_payload');
+    }
+
+    public function canSupersede(array $payload): bool
+    {
+        $kind = $payload['kind'] ?? null;
+
+        return is_string($kind) && $this->contents->find($kind)?->supersedable() === true;
     }
 
     public function signable(): bool

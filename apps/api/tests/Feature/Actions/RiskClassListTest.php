@@ -104,6 +104,8 @@ function approvedActionClasses(): array
         'App\Domain\Proposals\Actions\FollowUpProposal' => $untilGranted,
         'App\Domain\Proposals\Actions\RaiseProposal' => $free,
         'App\Domain\Proposals\Actions\SettleProposal' => $untilGranted,
+        // Nahrazení čekající otázky (#397) spojuje dvě volné akce, bez dopadu ven.
+        'App\Domain\Proposals\Actions\SupersedeProposal' => $free,
         'App\Domain\Proposals\Actions\WithdrawProposal' => $free,
         'App\Domain\Rooms\Actions\AssignRoom' => ['always_confirm', 'customer_never'],
         'App\Domain\Rooms\Actions\ReceiveMessage' => $free,

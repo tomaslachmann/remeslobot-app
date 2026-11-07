@@ -32,6 +32,7 @@ use Illuminate\Database\Eloquent\Model;
  * @property CarbonImmutable|null $withdrawn_at
  * @property SettlementOutcome|null $outcome
  * @property CarbonImmutable|null $settled_at
+ * @property string|null $supersedes_id
  * @property string|null $group_key
  * @property string $idempotency_key
  * @property string|null $turn_id
@@ -46,6 +47,31 @@ final class Proposal extends Model
     protected $table = 'proposals';
 
     protected $guarded = [];
+
+    /** Přímý nástupce (stopa v deníku). */
+    public function successorId(): ?string
+    {
+        return self::successorOf($this->id);
+    }
+
+    /**
+     * Poslední otázka řetězu nahrazení (Q1→Q2→Q3 dá Q3), na kterou má smysl odkázat řemeslníka;
+     * `null`, když návrh nikdo nenahradil. Nástupce je vždy novější než předchůdce, řetěz je konečný.
+     */
+    public function latestSuccessorId(): ?string
+    {
+        $latest = null;
+        for ($next = $this->successorId(); $next !== null; $next = self::successorOf($next)) {
+            $latest = $next;
+        }
+
+        return $latest;
+    }
+
+    private static function successorOf(string $id): ?string
+    {
+        return self::query()->where('supersedes_id', $id)->first(['id'])?->id;
+    }
 
     protected function casts(): array
     {

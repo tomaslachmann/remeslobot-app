@@ -153,11 +153,13 @@ test('preflight instaluje a testuje bez klíčů a jeho selhání předběhne pl
   assert.equal(JSON.stringify(preflight).includes('secrets.'), false);
   const runs = preflight.steps.map((step) => step.run);
   assert.ok(runs.includes('pnpm install --frozen-lockfile'));
+  assert.ok(runs.includes('pnpm typecheck'));
   assert.ok(runs.includes('pnpm test'));
   assert.equal(job.needs, 'sol-judge-preflight');
   assert.match(job.if ?? '', /needs\.sol-judge-preflight\.result == 'success'/);
   assert.match(job.if ?? '', /needs\.sol-judge-preflight\.result == 'skipped'/);
   assert.deepEqual(solJudge.needs, ['sol-judge-preflight', 'evals']);
+  assert.match(solJudge.if ?? '', /needs\.sol-judge-preflight\.result == 'success'/);
 });
 
 test('soudce běží i po neúspěšném evalu, po zrušení ne', () => {

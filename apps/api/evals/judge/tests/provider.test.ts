@@ -10,7 +10,7 @@ import { changeSentence } from '../src/kinds/change_sentence/changeSentence.ts';
 import { conversation } from '../src/kinds/conversation/conversation.ts';
 import { main } from '../src/main.ts';
 import { MAX_OUTPUT_TOKENS, SOL, solOptions } from '../src/SolJudge.ts';
-import { COMPLETE, ITEMS, offlinePromptfoo } from './fixtures.ts';
+import { COMPLETE, ITEMS, KEY_GUARDS, jobPromptfoo } from './fixtures.ts';
 
 /*
  * Skutečný poskytovatel promptfoo bez OpenAI: tělo požadavku přímo z `getOpenAiBody` a celý `main` proti
@@ -18,7 +18,7 @@ import { COMPLETE, ITEMS, offlinePromptfoo } from './fixtures.ts';
  * zaplaceném běhu. Klíč je vymyšlený a požadavky končí na 127.0.0.1.
  */
 
-offlinePromptfoo();
+jobPromptfoo();
 
 test('tělo pro OpenAI nese model, úsilí, strop výstupu a striktní schéma', async () => {
   for (const kind of [conversation, changeSentence]) {
@@ -74,7 +74,7 @@ async function judgeConversation(next: Reply) {
   const verdicts = join(directory, 'sol-verdicts.json');
   writeFileSync(exportPath, JSON.stringify({ ...COMPLETE, runs: [COMPLETE.runs[0]], items: [ITEMS.conversation] }));
   const summary = join(directory, `summary-${requests.length}.md`);
-  const code = await main([exportPath, verdicts], { OPENAI_API_KEY: process.env.OPENAI_API_KEY, GITHUB_STEP_SUMMARY: summary });
+  const code = await main([exportPath, verdicts], { ...KEY_GUARDS, OPENAI_API_KEY: process.env.OPENAI_API_KEY, GITHUB_STEP_SUMMARY: summary });
   const output = JSON.parse(readFileSync(verdicts, 'utf8'));
 
   return { code, row: output.rows[0], spend: output.openai_cost_usd as number | null, summary: readFileSync(summary, 'utf8'), file: readFileSync(verdicts, 'utf8') };

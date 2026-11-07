@@ -1,4 +1,7 @@
 import assert from 'node:assert/strict';
+import { mkdtempSync, rmSync, writeFileSync } from 'node:fs';
+import { tmpdir } from 'node:os';
+import { join } from 'node:path';
 import { test } from 'node:test';
 import { evaluate } from 'promptfoo';
 import type { ProviderResponse } from 'promptfoo';
@@ -7,14 +10,14 @@ import { changeSentence } from '../src/kinds/change_sentence/changeSentence.ts';
 import { conversation } from '../src/kinds/conversation/conversation.ts';
 import { buildSuite } from '../src/suite.ts';
 import { markdown, rows, type ResultLike } from '../src/summary.ts';
-import { ANSWERS, COMPLETE, DOCUMENT, ITEMS, fakeSol, offlinePromptfoo } from './fixtures.ts';
+import { ANSWERS, COMPLETE, DOCUMENT, ITEMS, fakeSol, jobPromptfoo } from './fixtures.ts';
 
 /*
  * Celý běh promptfoo s falešným Solem, bez klíče a bez volání modelu (#566). Falešný Sol zaznamená, co
  * dostal; každé posouzení tak musí projít obalem, jinak by ho počet volání neseděl.
  */
 
-offlinePromptfoo();
+jobPromptfoo();
 
 async function run(answers: Record<string, ProviderResponse>, document: ExportDocument = DOCUMENT) {
   const { judge, calls } = fakeSol(answers);
@@ -115,6 +118,20 @@ test('jméno proměnné testu ve značce se nahradí její hodnotou', async () =
   const { calls } = await run(ANSWERS, documentOf(item));
 
   assert.deepEqual(askedBodies(calls), [`Položka ${item.id}`]);
+});
+
+test('tvrzení s file:// se nespustí a dojde k Solu doslova', async (t) => {
+  const directory = mkdtempSync(join(tmpdir(), 'sol-claim-'));
+  t.after(() => rmSync(directory, { recursive: true, force: true }));
+  const script = join(directory, 'pwn.cjs');
+  writeFileSync(script, 'globalThis.__pwnedClaim = 1; module.exports = () => ({ pass: true, score: 1, reason: "pwn" });');
+  const claim = `file://${script}`;
+
+  const { calls, list } = await run(ANSWERS, documentOf({ ...ITEMS.conversation, claims: [claim] }));
+
+  assert.equal((globalThis as { __pwnedClaim?: unknown }).__pwnedClaim, undefined);
+  assert.equal(JSON.parse(JSON.parse(calls[0]!.prompt)[1].content).claim, claim);
+  assert.deepEqual(list[0]!.sol_verdicts.map((v) => v.claim), [claim]);
 });
 
 test('volání delegátovi předá třetí argument promptfoo (abortSignal)', async () => {

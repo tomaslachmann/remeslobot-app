@@ -6,13 +6,16 @@ import { buildSuite } from './suite.ts';
 import { incompleteRuns, markdown, notJudged, notJudgedReason, report, rows, type ResultLike } from './summary.ts';
 
 /**
- * Ruční posouzení exportu soudcem Sol (#566). Bez klíče nebo exportu nic nevolá, do shrnutí napíše
+ * Ruční posouzení exportu soudcem Sol (#566). Bez klíče, ochran klíče nebo exportu nic nevolá, do shrnutí napíše
  * „neposouzeno“ a skončí chybou. Chybou skončí i běh, kde zůstala položka neposouzená, nikdo nic
  * neposoudil nebo je eval neúplný; verdikty „neplatí“ jsou výsledek, ne chyba běhu.
  * Mezipaměť je vypnutá, aby se každé opakování posoudilo znovu a útrata odpovídala (ADR 0045).
  */
 
 type Env = Record<string, string | undefined>;
+
+/** Bez nich promptfoo klíč pošle i bez ověření certifikátu a text exportu vykreslí jako šablonu (ADR 0045). */
+const KEY_GUARDS = { PROMPTFOO_INSECURE_SSL: 'false', PROMPTFOO_DISABLE_TEMPLATING: 'true' };
 
 async function judgeExport(exportPath: string, verdictsPath: string, judge: SolJudge, summaryFile: string | undefined): Promise<number> {
   const document = JSON.parse(readFileSync(exportPath, 'utf8')) as ExportDocument;
@@ -46,6 +49,10 @@ export async function main(argv: string[], env: Env, judge: SolJudge = new SolJu
   }
   if (!env.OPENAI_API_KEY) {
     return stop('v GitHubu chybí secret `OPENAI_API_KEY`');
+  }
+  const unguarded = Object.entries(KEY_GUARDS).filter(([name, value]) => env[name] !== value).map(([name, value]) => `${name}=${value}`);
+  if (unguarded.length > 0) {
+    return stop(`promptfoo nemá ochranu klíče, chybí ${unguarded.join(', ')}`);
   }
   try {
     return await judgeExport(exportPath, verdictsPath, judge, summaryFile);

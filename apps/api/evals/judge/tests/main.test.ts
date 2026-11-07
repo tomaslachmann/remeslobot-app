@@ -7,11 +7,12 @@ import { test, type TestContext } from 'node:test';
 import type { ExportDocument } from '../src/exportDocument.ts';
 import { main } from '../src/main.ts';
 import { AUTH_FAILED, providerError, redact } from '../src/redact.ts';
-import { ANSWERS, COMPLETE, DOCUMENT, ITEMS, fakeSol, offlinePromptfoo } from './fixtures.ts';
+import SolJudge from '../src/SolJudge.ts';
+import { ANSWERS, COMPLETE, DOCUMENT, ITEMS, KEY_GUARDS, fakeSol, jobPromptfoo } from './fixtures.ts';
 
 /* `main(argv, env)` přes soubory jako v jobu `sol-judge`, s falešným Solem, bez klíče a bez volání modelu. */
 
-offlinePromptfoo();
+jobPromptfoo();
 
 function workspace(t: TestContext) {
   const directory = mkdtempSync(join(tmpdir(), 'sol-judge-'));
@@ -24,7 +25,7 @@ function workspace(t: TestContext) {
 
     return path;
   };
-  const env = { GITHUB_STEP_SUMMARY: summary, OPENAI_API_KEY: 'test-not-a-key' };
+  const env = { ...KEY_GUARDS, GITHUB_STEP_SUMMARY: summary, OPENAI_API_KEY: 'test-not-a-key' };
 
   return { directory, summary, verdicts, exportOf, env, readSummary: () => readFileSync(summary, 'utf8') };
 }
@@ -37,6 +38,32 @@ test('bez klíče nic nevolá, napíše neposouzeno a skončí chybou', async (t
   assert.equal(calls.length, 0);
   assert.match(w.readSummary(), /\*\*Neposouzeno:\*\* v GitHubu chybí secret `OPENAI_API_KEY`/);
   assert.equal(existsSync(w.verdicts), false);
+});
+
+test('bez ochrany klíče nic nevolá, napíše neposouzeno a skončí chybou', async (t) => {
+  for (const [name, value] of Object.entries(KEY_GUARDS)) {
+    for (const wrong of [undefined, value === 'true' ? 'false' : 'true']) {
+      const w = workspace(t);
+      const { judge, calls } = fakeSol(ANSWERS);
+
+      assert.equal(await main([w.exportOf(COMPLETE), w.verdicts], { ...w.env, [name]: wrong }, judge), 1);
+      assert.equal(calls.length, 0);
+      assert.ok(w.readSummary().includes(`**Neposouzeno:** promptfoo nemá ochranu klíče, chybí ${name}=${value}.`), w.readSummary());
+      assert.equal(existsSync(w.verdicts), false);
+    }
+  }
+});
+
+test('run.ts předá kód ukončení procesu: bez klíče skončí jedničkou', (t) => {
+  const w = workspace(t);
+  const result = spawnSync(process.execPath, ['--no-warnings', new URL('../src/run.ts', import.meta.url).pathname, w.exportOf(COMPLETE), w.verdicts], {
+    encoding: 'utf8',
+    timeout: 60_000,
+    env: { ...KEY_GUARDS, HOME: w.directory, GITHUB_STEP_SUMMARY: w.summary, PROMPTFOO_DISABLE_TELEMETRY: '1', PROMPTFOO_DISABLE_UPDATE: '1' },
+  });
+
+  assert.equal(result.status, 1, result.stderr);
+  assert.match(w.readSummary(), /\*\*Neposouzeno:\*\* v GitHubu chybí secret `OPENAI_API_KEY`/);
 });
 
 test('bez exportu napíše neposouzeno a skončí chybou', async (t) => {
@@ -64,6 +91,21 @@ test('pád po zaplacených odpovědích útratu neztratí', async (t) => {
 
   assert.equal(await main([path, w.verdicts], w.env, judge), 1);
   assert.match(w.readSummary(), /\*\*Neposouzeno:\*\* soudce spadl[^\n]*\n\nÚtrata OpenAI: 0\.002000 USD\./);
+});
+
+test('pád po přerušeném volání napíše Útrata OpenAI: neznámá', async (t) => {
+  const w = workspace(t);
+  const judge = new SolJudge({}, async () => ({
+    callApi: async () => {
+      throw new Error('aborted');
+    },
+  }));
+  await assert.rejects(judge.callApi('p', { vars: { kind: 'conversation', claims: ['T'] }, prompt: { raw: 'p', label: 'l' } }));
+  const path = join(w.directory, 'broken.json');
+  writeFileSync(path, '{');
+
+  assert.equal(await main([path, w.verdicts], w.env, judge), 1);
+  assert.match(w.readSummary(), /\*\*Neposouzeno:\*\* soudce spadl[^\n]*\n\nÚtrata OpenAI: neznámá\./);
 });
 
 test('úplný běh skončí nulou i s verdiktem neplatí; verdikty mají práva 0600 a shrnutí tabulku', async (t) => {

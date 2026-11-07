@@ -14,6 +14,12 @@ import { judgeKind } from './kinds/registry.ts';
  * #568 (Recommended)“. Dnešní soudci je nevidí a rozhovor by šel dvakrát až třikrát.
  */
 
+/**
+ * Hodnota `llm-rubric`. `rubricPrompt` ji nepoužívá, tvrzení jdou přes `vars`. Text z exportu tu být nesmí:
+ * `file://…` nebo `package:…` by promptfoo spustil v procesu s klíčem.
+ */
+const RUBRIC = 'Posuzuje se podle rubricPrompt položky.';
+
 /** `judge` se posílá Solu; `not_generated` věta nevznikla; `not_judged` položku nejde posoudit. */
 export type ItemState = 'judge' | 'not_generated' | 'not_judged';
 
@@ -39,7 +45,7 @@ function testCase(item: ExportItem): TestCase {
     // Bez `disableVarExpansion` by promptfoo pole textů `claims` rozložil na samostatné testy, jeden
     // na tvrzení: obal by místo pole dostal text a věta s více tvrzeními by se platila vícekrát.
     options: { rubricPrompt: kind.rubricPrompt, disableVarExpansion: true },
-    assert: [{ type: 'llm-rubric', value: item.claims.join('\n') }],
+    assert: [{ type: 'llm-rubric', value: RUBRIC }],
   };
 }
 

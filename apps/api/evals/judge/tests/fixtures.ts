@@ -64,14 +64,16 @@ export function fakeSol(answers: Record<string, ProviderResponse>) {
   return { judge, calls };
 }
 
-/** Promptfoo bez klíče a mezipaměti, s ověřením TLS a bez šablon, jako job v evals.yml. */
-export function offlinePromptfoo(): void {
+/** Ochrany klíče z jobu v evals.yml; `main` je čte ze svého `env`, promptfoo z `process.env`. */
+export const KEY_GUARDS = { PROMPTFOO_INSECURE_SSL: 'false', PROMPTFOO_DISABLE_TEMPLATING: 'true' };
+
+/** Promptfoo nastavený jako job v evals.yml, jen bez klíče. */
+export function jobPromptfoo(): void {
   delete process.env.OPENAI_API_KEY;
   process.env.PROMPTFOO_DISABLE_TELEMETRY = '1';
   process.env.PROMPTFOO_DISABLE_UPDATE = '1';
   process.env.PROMPTFOO_DISABLE_REMOTE_GENERATION = 'true';
   process.env.PROMPTFOO_DISABLE_SHARING = '1';
   process.env.PROMPTFOO_CACHE_ENABLED = 'false';
-  process.env.PROMPTFOO_INSECURE_SSL = 'false';
-  process.env.PROMPTFOO_DISABLE_TEMPLATING = 'true';
+  Object.assign(process.env, KEY_GUARDS);
 }

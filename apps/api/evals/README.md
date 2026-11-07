@@ -284,7 +284,8 @@ gh workflow run evals.yml -f cases=termin-k-zakazce -f repeat=1 -f max_cost=0.20
   na celý běh. Mezipaměť i telemetrie promptfoo jsou vypnuté. Do součtu jde každá odpověď, i nedokončená;
   když některá cenu nenese, shrnutí napíše „neznámá“, ne nulu.
 - **Data:** k OpenAI jdou jen eval fixtury s vymyšlenými údaji, nikdy skutečné rozhovory (ADR 0045).
-  Klíč jde jen přes ověřené TLS (`PROMPTFOO_INSECURE_SSL=false`). I s vypnutou telemetrií promptfoo
+  Klíč jde jen přes ověřené TLS (`PROMPTFOO_INSECURE_SSL=false`). Bez téhle proměnné nebo bez
+  `PROMPTFOO_DISABLE_TEMPLATING=true` `src/run.ts` nic nevolá a skončí jako „neposouzeno“. I s vypnutou telemetrií promptfoo
   pošle událost na `r.promptfoo.app`, bez promptů a klíče (co přesně, je v ADR 0045).
 - **Test** s falešným Solem, bez klíče a bez volání modelu:
   `pnpm install --frozen-lockfile && pnpm typecheck && pnpm test` v `apps/api/evals/judge/`.

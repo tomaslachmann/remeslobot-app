@@ -1,28 +1,26 @@
 import { useEffect, useRef } from 'react';
-import { announce } from '../../ui/accessibility/useAnnouncement';
-import { blockTexts } from '../blocks/blockTexts';
-import type { BlockRow, ConversationRow } from './conversationRows';
-
-/** Text řekne čtečka jednou: stejný text pod jiným klíčem je nová zpráva, návrat k dřívější ne. */
-function useAnnounceOnce(key: string | undefined, text: string | undefined): void {
-  const announced = useRef(new Set<string>());
-
-  useEffect(() => {
-    if (key === undefined || !text) return;
-    const sentence = `${key}:${text}`;
-    if (announced.current.has(sentence)) return;
-    announced.current.add(sentence);
-    announce(text);
-  }, [key, text]);
-}
+import { announce, announceAfterSpeech } from '../../ui/accessibility/useAnnouncement';
+import type { CardRow, ConversationRow } from './conversationRows';
 
 /**
- * VoiceOver nový text sám neohlásí, čtečka dostane větu Báry, až je uložená. Karta, kterou žádná
- * věta neuvede (`unvoicedCard`): čtečka se stručně dozví, že přišla.
+ * Jediné místo, odkud čtečka slyší rozhovor. VoiceOver nový text sám neohlásí: dostane větu Báry,
+ * až je uložená, a karty, které mají co říct (`cardsToAnnounce`), řazené za rozběhlou řeč. Text řekne
+ * jednou: stejný text pod jiným klíčem je nová zpráva, návrat k dřívější ne.
  */
-export function useSentenceAnnouncement(rows: readonly ConversationRow[], card: BlockRow | undefined): void {
+export function useSentenceAnnouncement(rows: readonly ConversationRow[], cards: readonly CardRow[]): void {
+  const announced = useRef(new Set<string>());
   const finished = rows.findLast((row) => row.arriving && row.final);
+  const key = finished?.key;
+  const sentence = finished?.text.trim();
 
-  useAnnounceOnce(finished?.key, finished?.text.trim());
-  useAnnounceOnce(card?.key, card ? blockTexts.arrived[card.block.type] : undefined);
+  useEffect(() => {
+    const once = (id: string, text: string, say: (text: string) => void) => {
+      const said = `${id}:${text}`;
+      if (announced.current.has(said)) return;
+      announced.current.add(said);
+      say(text);
+    };
+    if (key !== undefined && sentence) once(key, sentence, announce);
+    cards.forEach((card) => once(card.key, card.arrival, announceAfterSpeech));
+  }, [cards, key, sentence]);
 }

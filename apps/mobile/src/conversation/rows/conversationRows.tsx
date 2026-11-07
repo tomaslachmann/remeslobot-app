@@ -2,11 +2,13 @@ import type { ReactElement } from 'react';
 import { AssistantSentence } from '../../ui/conversation/assistantSentence/AssistantSentence';
 import { Bubble } from '../../ui/conversation/bubble/Bubble';
 import type { ConversationBlock } from '../blocks/blockModule';
+import { blockTexts } from '../blocks/blockTexts';
 import { BlockView, isKnownBlock } from '../blocks/conversationBlocks';
 import { conversationTexts } from '../conversationTexts';
 import type { ConversationDay, ConversationEntry } from '../conversationSource';
 import { isKnownProposal, ProposalCard } from '../proposals/conversationProposals';
 import type { OpenProposal } from '../proposals/proposalModule';
+import { proposalTexts } from '../proposals/proposalTexts';
 import type { ProposalCards } from '../proposals/useProposals';
 import type { Draft } from '../stream/streamHandlers';
 
@@ -31,13 +33,14 @@ type RowBase = {
  * Blok nemá text: Bára ho nečte nahlas ani po slovech, věta o něm je vlastní záznam. `fresh`: blok
  * přišel až po otevření rozhovoru, takže počká na větu svého tahu (`heldCards`).
  */
-export type BlockRow = RowBase & { readonly view: 'block'; readonly block: ConversationBlock; readonly today: string; readonly fresh: boolean };
+export type BlockRow = RowBase & { readonly view: 'block'; readonly block: ConversationBlock; readonly today: string; readonly fresh: boolean; readonly arrival: string };
 
 /**
  * Otevřený návrh: karta s tlačítky. Text i stav nese návrh, záznam je jen jeho místo v rozhovoru.
- * `fresh`: záznam přišel až po otevření rozhovoru, karta počká na větu svého tahu jako blok.
+ * `fresh`: návrh přišel až po otevření rozhovoru: karta vyjede, ohlásí se a se záznamem v tahu počká
+ * na větu jako blok. `arrival`: co o kartě řekne čtečka (`cardsToAnnounce`).
  */
-type ProposalRow = RowBase & { readonly view: 'proposal'; readonly proposal: OpenProposal; readonly fresh: boolean };
+export type ProposalRow = RowBase & { readonly view: 'proposal'; readonly proposal: OpenProposal; readonly fresh: boolean; readonly arrival: string };
 
 /** Karta pod větou svého tahu: nová počká, až Bára větu dořekne (`heldCards`). */
 export type CardRow = BlockRow | ProposalRow;
@@ -68,8 +71,8 @@ const rowViews: { readonly [View in ConversationRow['view']]: RowView<View> } = 
     />
   ),
   block: ({ block, today }) => <BlockView block={block} today={today} />,
-  proposal: ({ proposal }, _speaking, { proposals }) => (
-    <ProposalCard proposal={proposal} state={proposals.stateOf(proposal.id)} arriving={proposals.isArriving(proposal.id)} onChoose={proposals.choose} />
+  proposal: ({ proposal, fresh }, _speaking, { proposals }) => (
+    <ProposalCard proposal={proposal} state={proposals.stateOf(proposal.id)} arriving={fresh} onChoose={proposals.choose} />
   ),
 };
 
@@ -114,9 +117,15 @@ function sentencesBeforeBlocks(entries: readonly ConversationEntry[]): readonly 
  * (novější server), se přeskočí, stejně jako záznam bez textu, bloku i otevřeného návrhu. Návrh se
  * záznamem stojí na místě záznamu (pod větou svého tahu, 7j, 28a). Otevřený návrh bez záznamu na
  * načtených stránkách (místnost, termín, starší den) stojí dole u palce, od nejstaršího. Návrh,
- * který aplikace neumí ukázat, se přeskočí.
+ * který aplikace neumí ukázat, se přeskočí. `isNew`: návrh přišel až po otevření rozhovoru.
  */
-export function conversationRows(pages: readonly ConversationDay[], draft: Draft | null, settledSeq: number, proposals: readonly OpenProposal[] = []): readonly ConversationRow[] {
+export function conversationRows(
+  pages: readonly ConversationDay[],
+  draft: Draft | null,
+  settledSeq: number,
+  proposals: readonly OpenProposal[] = [],
+  isNew: (proposalId: string) => boolean = () => false,
+): readonly ConversationRow[] {
   const inTurn = new Map<string, number>();
   const turnKey = (turnId: string) => {
     const position = inTurn.get(turnId) ?? 0;
@@ -144,6 +153,7 @@ export function conversationRows(pages: readonly ConversationDay[], draft: Draft
     block,
     today: companyToday,
     fresh: today && entry.seq > settledSeq,
+    arrival: blockTexts.arrived[block.type],
     author: entry.author,
     text: '',
     seq: entry.seq,
@@ -153,11 +163,12 @@ export function conversationRows(pages: readonly ConversationDay[], draft: Draft
     final: true,
   });
   const shown = new Map(proposals.filter(isKnownProposal).map((proposal) => [proposal.id, proposal]));
-  const proposalRowOf = (proposal: OpenProposal, entry?: ConversationEntry, today = false): ConversationRow => ({
+  const proposalRowOf = (proposal: OpenProposal, entry?: ConversationEntry): ConversationRow => ({
     key: `proposal-${proposal.id}`,
     view: 'proposal',
     proposal,
-    fresh: entry !== undefined && today && entry.seq > settledSeq,
+    fresh: isNew(proposal.id),
+    arrival: proposalTexts.arrived[proposal.type],
     author: 'assistant',
     text: '',
     ...(entry ? { seq: entry.seq } : {}),
@@ -172,7 +183,7 @@ export function conversationRows(pages: readonly ConversationDay[], draft: Draft
     if (proposal) {
       shown.delete(proposal.id);
 
-      return [proposalRowOf(proposal, entry, today)];
+      return [proposalRowOf(proposal, entry)];
     }
 
     return entry.block !== null && isKnownBlock(entry.block) ? [blockRowOf(entry, entry.block, today)] : [];

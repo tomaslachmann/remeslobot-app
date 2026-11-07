@@ -1,8 +1,8 @@
-import { isCard, type BlockRow, type CardRow, type ConversationRow } from './conversationRows';
+import { isCard, type BlockRow, type CardRow, type ConversationRow, type ProposalRow } from './conversationRows';
 
 /**
  * Které karty (bloky a návrhy) jsou držené a které už jsou vidět. Jediné místo s touhle odpovědí: řádky seznamu,
- * ohlášení čtečky i hlášení Minule ji jen čtou (`useBlockReveal`).
+ * ohlášení čtečky i hlášení Minule ji jen čtou (`useCardReveal`).
  */
 
 /** Bára větu právě říká: objevuje se po slovech a ještě nedoběhla. */
@@ -13,6 +13,8 @@ const sentenceOf = ({ turnId }: CardRow, rows: readonly ConversationRow[]) => ro
 const isFreshCard = (row: ConversationRow): row is CardRow => isCard(row) && row.fresh;
 
 const isFreshBlock = (row: ConversationRow): row is BlockRow => row.view === 'block' && row.fresh;
+
+const isFreshProposal = (row: ConversationRow): row is ProposalRow => row.view === 'proposal' && row.fresh;
 
 /**
  * Karta až po větě (rozhodnutí zakladatele k #594): nová karta čeká, dokud Bára nedořekne větu
@@ -53,18 +55,25 @@ export const awaitedTurns = (rows: readonly ConversationRow[], held: readonly Ca
 };
 
 /**
- * Nejnovější ukázaný blok, když ho žádná věta neuvede, takže ho čtečka musí ohlásit sama (návrh
- * ohlašuje čtečka vždy, věta tahu neříká, že se čeká na odpověď: `useProposals`). Rozepsaná
- * věta ji uvést může, dokud tah nezmlkne: `done` chodí dřív než záznam. Starší karta se neohlašuje:
- * pozdě by přišla až po větě novější karty, a tu novější ohlášení pokrývá.
+ * Rozepsaná věta tahu ještě může dostat záznam a čtečka ji pak řekne: `done` chodí dřív než záznam.
+ * Karta na ni s ohlášením počká, dokud tah nezmlkne: záznam přijít nemusí.
  */
-export const unvoicedCard = (shown: readonly ConversationRow[], silentTurns: ReadonlySet<string>): BlockRow | undefined => {
-  const card = shown.findLast(isFreshBlock);
-  if (!card) return undefined;
-  const sentence = sentenceOf(card, shown);
-  const unvoiced = card.turnId === null || sentence === undefined || (!sentence.final && silentTurns.has(card.turnId));
+const sentenceStillComing = (card: CardRow, shown: readonly ConversationRow[], silentTurns: ReadonlySet<string>) =>
+  card.turnId !== null && !silentTurns.has(card.turnId) && sentenceOnItsWay(card, shown);
 
-  return unvoiced ? card : undefined;
+/** Věta tahu je uložená, čtečka ji řekla. */
+const sentenceSaid = (card: CardRow, shown: readonly ConversationRow[]) => card.turnId !== null && sentenceOf(card, shown)?.final === true;
+
+/**
+ * Co má čtečka ohlásit o ukázaných kartách. Karta se ohlašováním nezdrží, čeká jen ohlášení.
+ * Blok: jen nejnovější a jen když ho žádná věta neuvede; starší by přišel pozdě, až po větě novější
+ * karty, a novější ho pokrývá. Návrh: každý nový, i pod větou, ta neříká, že se čeká na odpověď.
+ */
+export const cardsToAnnounce = (shown: readonly ConversationRow[], silentTurns: ReadonlySet<string>): readonly CardRow[] => {
+  const block = shown.findLast(isFreshBlock);
+  const unvoiced = block && !sentenceSaid(block, shown) && !sentenceStillComing(block, shown, silentTurns) ? [block] : [];
+
+  return [...unvoiced, ...shown.filter(isFreshProposal).filter((proposal) => !sentenceStillComing(proposal, shown, silentTurns))];
 };
 
 /** Nejnovější záznam, který se smí hlásit jako viděný: nic za drženou kartou, ta by se počítala jako Věc, kterou nikdo neviděl. */

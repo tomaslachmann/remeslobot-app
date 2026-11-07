@@ -116,7 +116,7 @@ export function useConversation(userId: string, companyId: string) {
     settledSeq: settledSeq ?? 0,
     /** Nejnovější záznam dneška; `null`, dokud nic nedorazilo. */
     newestSeq,
-    /** Tahy, o kterých stream řekl, že skončily (`done`, `error`); ticho si hlídá `useBlockReveal`. */
+    /** Tahy, o kterých stream řekl, že skončily (`done`, `error`); ticho si hlídá `useCardReveal`. */
     endedTurns,
     loading: days.isPending,
     error: sendError ?? (days.error ? failureMessage(days.error) : null),

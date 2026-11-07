@@ -1,7 +1,7 @@
 import { expect, it, vi } from 'vitest';
 import { blockSamples } from '../blocks/stories/blockSamples';
 import type { ConversationDay, ConversationEntry } from '../conversationSource';
-import { heldCards, isSpeaking, seenLimit } from './blockReveal';
+import { heldCards, isSpeaking, seenLimit } from './cardReveal';
 import { conversationRows } from './conversationRows';
 
 vi.mock('react-native', async () => (await import('../../testSupport/nativeMock')).reactNativeMock);

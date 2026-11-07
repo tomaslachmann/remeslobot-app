@@ -11,9 +11,9 @@ import { colors, minimumTouchTarget, spacing, textColorStyle, typography } from 
 import { useComposer } from './composer/useComposer';
 import { conversationTexts } from './conversationTexts';
 import { useProposals } from './proposals/useProposals';
-import { isSpeaking } from './rows/blockReveal';
+import { isSpeaking } from './rows/cardReveal';
 import { conversationRows, renderRow, shownProposals, type ConversationRow } from './rows/conversationRows';
-import { useBlockReveal } from './rows/useBlockReveal';
+import { useCardReveal } from './rows/useCardReveal';
 import { useSentenceAnnouncement } from './rows/useSentenceAnnouncement';
 import { seenViewability, useReportSeen } from './seen/useReportSeen';
 import { useConversation } from './useConversation';
@@ -41,12 +41,12 @@ function Conversation({ userId, companyId }: Props) {
   // Věty, které už Bára dořekla: po návratu do seznamu se nepřehrávají znovu a koule už mlčí.
   const [said, setSaid] = useState<ReadonlyMap<string, string>>(new Map());
   const onSpoken = useCallback((key: string, spoken: string) => setSaid((current) => new Map(current).set(key, spoken.trim())), []);
-  const { proposals, cards, noteShown, error: proposalsError } = useProposals(userId, companyId, newestSeq);
-  const allRows = useMemo(() => (pages ? conversationRows(pages, draft, settledSeq, proposals) : []), [pages, draft, settledSeq, proposals]);
-  const { rows, seenLimit, unvoicedCard } = useBlockReveal(allRows, said, endedTurns);
+  const { proposals, isNew, cards, noteShown, error: proposalsError } = useProposals(userId, companyId, newestSeq);
+  const allRows = useMemo(() => (pages ? conversationRows(pages, draft, settledSeq, proposals, isNew) : []), [pages, draft, settledSeq, proposals, isNew]);
+  const { rows, seenLimit, announcedCards } = useCardReveal(allRows, said, endedTurns);
   const onViewableItemsChanged = useReportSeen(seen, rows, seenLimit);
   const speaking = (row: ConversationRow) => isSpeaking(row, said);
-  useSentenceAnnouncement(rows, unvoicedCard);
+  useSentenceAnnouncement(rows, announcedCards);
   useEffect(() => noteShown(shownProposals(rows)), [noteShown, rows]);
 
   const previous = pages?.at(-1)?.previous_day;

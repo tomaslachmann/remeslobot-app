@@ -12,6 +12,7 @@ import { proposalTexts } from './proposalTexts';
 /**
  * Jak často se seznam obnoví, když je aplikace vpředu. Návrh mimo rozhovor (místnost, termín) nemá
  * záznam, takže o něm stream nic neřekne; v pozadí se neobnovuje (`focusManager`).
+ * TODO(#615): událost ve streamu místo obnovy po 30 s.
  */
 const PROPOSALS_REFRESH_MS = 30_000;
 
@@ -23,7 +24,6 @@ type PendingChoice = { readonly label: string; readonly write: IdempotentWrite; 
 /** Co potřebuje řádek rozhovoru, aby kartu návrhu vykreslil. */
 export type ProposalCards = {
   readonly stateOf: (proposalId: string) => ProposalState;
-  readonly isArriving: (proposalId: string) => boolean;
   readonly choose: (proposal: OpenProposal, choice: ProposalChoice) => void;
 };
 
@@ -56,18 +56,10 @@ export function useProposals(userId: string, companyId: string, newestSeq: numbe
     if (previous !== null && previous !== newestSeq) void client.invalidateQueries({ queryKey: key });
   }, [client, key, newestSeq]);
 
-  /** Karty právě na obrazovce. Co přišlo až po otevření, čtečka ohlásí při prvním ukázání: držená karta počká na větu svého tahu. */
-  const noteShown = useCallback(
-    (onScreen: readonly OpenProposal[]) => {
-      onScreen
-        .filter(({ id }) => !shown.current.has(id))
-        .forEach(({ id, type }) => {
-          shown.current.add(id);
-          if (opening !== null && !opening.has(id)) announce(proposalTexts.arrived[type]);
-        });
-    },
-    [opening],
-  );
+  /** Karty právě na obrazovce: jen o nich má smysl říct, že je vyřídil někdo jiný. */
+  const noteShown = useCallback((onScreen: readonly OpenProposal[]) => onScreen.forEach(({ id }) => shown.current.add(id)), []);
+
+  const isNew = useCallback((proposalId: string) => opening !== null && !opening.has(proposalId), [opening]);
 
   const update = useCallback((id: string, state: ProposalState) => setStates((current) => new Map(current).set(id, state)), []);
 
@@ -130,13 +122,14 @@ export function useProposals(userId: string, companyId: string, newestSeq: numbe
 
   const cards: ProposalCards = {
     stateOf: (proposalId) => states.get(proposalId) ?? IDLE,
-    isArriving: (proposalId) => opening !== null && !opening.has(proposalId),
     choose: (proposal, choice) => void decide(proposal, choice),
   };
 
   return {
     /** Návrhy k ukázání od nejstaršího, i ty, které se právě vyřídily. */
     proposals,
+    /** Návrh přišel až po otevření rozhovoru. */
+    isNew,
     cards,
     noteShown,
     /** Proč se seznam nenačetl; s poslední známou kopií se neukazuje, obnoví se sám. */

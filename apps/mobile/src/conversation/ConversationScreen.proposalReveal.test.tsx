@@ -2,8 +2,9 @@ import { act } from 'react';
 import type { TestInstance } from 'test-renderer';
 import { afterEach, beforeEach, expect, it, vi } from 'vitest';
 import { ENTRIES_PATH, entry, open, page, requests, SEEN_PATH } from '../testSupport/conversationScreen';
-import { nativeSystem, resetNativeSystem } from '../testSupport/nativeMock';
+import { nativeSystem, resetNativeSystem, setReduceMotion } from '../testSupport/nativeMock';
 import { buttonNamed, byType, textsOf, unmountAll } from '../testSupport/renderNative';
+import { blockSamples } from './blocks/stories/blockSamples';
 import type { ConversationEntry } from './conversationSource';
 import { SEEN_AFTER_MS } from './seen/useReportSeen';
 import { DRAFT_SILENCE_MS } from './useConversation';
@@ -94,6 +95,76 @@ it('karta návrhu čeká, až Bára dořekne větu svého tahu; čtečka ji ohl�
   expect(cardOf(screen)).toBeDefined();
   expect(texts.lastIndexOf('pátku.')).toBeLessThan(texts.indexOf('Žádost o termín'));
   expect(nativeSystem.announcements).toEqual([SENTENCE, ARRIVED]);
+  expect(nativeSystem.queuedAnnouncements).toEqual([ARRIVED]);
+});
+
+it.each([
+  ['běžné tempo', false],
+  ['Omezit pohyb', true],
+])('záznam věty přijde až po konci tahu (%s): karta se nezdrží, čtečka řekne větu a pak otázku za ní', async (_tempo, reduced) => {
+  setReduceMotion(reduced);
+  let stored: ConversationEntry[] = [];
+  let shown: unknown[] = [];
+  const { screen, added, event } = await conversation(
+    () => stored,
+    () => shown,
+  );
+  await event('text_delta', { text: SENTENCE });
+  shown = [appointment];
+  stored = [reference(2, TURN)];
+  await added(2);
+  await event('done', { stop_reason: 'end_turn' });
+  await elapse(10_000, 40);
+
+  expect(cardOf(screen)).toBeDefined();
+  expect(nativeSystem.announcements).toEqual([]);
+
+  stored = [reference(2, TURN), sentence];
+  await added(3);
+
+  expect(nativeSystem.announcements).toEqual([SENTENCE, ARRIVED]);
+  expect(nativeSystem.queuedAnnouncements).toEqual([ARRIVED]);
+});
+
+it('záznam věty nepřijde: po tichu čtečka otázku přece ohlásí', async () => {
+  let stored: ConversationEntry[] = [];
+  let shown: unknown[] = [];
+  const { screen, added, event } = await conversation(
+    () => stored,
+    () => shown,
+  );
+  await event('text_delta', { text: SENTENCE });
+  shown = [appointment];
+  stored = [reference(2, TURN)];
+  await added(2);
+  await event('done', { stop_reason: 'end_turn' });
+  await elapse(10_000, 40);
+  expect(cardOf(screen)).toBeDefined();
+  expect(nativeSystem.announcements).toEqual([]);
+
+  await elapse(DRAFT_SILENCE_MS + 100, 40);
+
+  expect(nativeSystem.announcements).toEqual([ARRIVED]);
+});
+
+it('blok a návrhy v jednom tahu bez věty: ohlášení se řadí za sebou a nepřeruší se', async () => {
+  const other = { ...appointment, id: 'p-other', created_at: '2026-11-06T10:00:00Z' };
+  const card = { ...entry(4, 'assistant', null, TURN), kind: 'block', block: blockSamples.day } as ConversationEntry;
+  const otherReference = { ...entry(3, 'assistant', null, TURN), kind: 'proposal_ref', proposal_id: other.id } as ConversationEntry;
+  let stored: ConversationEntry[] = [];
+  let shown: unknown[] = [];
+  const { added, event } = await conversation(
+    () => stored,
+    () => shown,
+  );
+  shown = [appointment, other];
+  stored = [reference(2, TURN), otherReference, card];
+  await added(4);
+  expect(nativeSystem.announcements).toEqual([]);
+
+  await event('done', { stop_reason: 'end_turn' });
+
+  expect(nativeSystem.queuedAnnouncements).toEqual(['Tady máš ten den v kalendáři.', ARRIVED, ARRIVED]);
 });
 
 it('tah bez věty: karta návrhu počká na konec tahu a pak ji čtečka ohlásí', async () => {

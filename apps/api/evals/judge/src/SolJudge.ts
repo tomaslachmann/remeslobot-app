@@ -1,6 +1,8 @@
 import { loadApiProvider } from 'promptfoo';
-import type { ApiProvider, CallApiContextParams, ProviderResponse } from 'promptfoo';
-import { readConversation, readSentence, type Judged } from './verdicts.ts';
+import type { ApiProvider, CallApiContextParams, CallApiOptionsParams, ProviderResponse } from 'promptfoo';
+import type { JudgeKind } from './kinds/JudgeKind.ts';
+import { judgeKind } from './kinds/registry.ts';
+import { providerError } from './redact.ts';
 
 /**
  * Soudce evalů (ADR 0045, #566): tenký obal kolem `openai:responses:gpt-6-sol` na úsilí `medium`.
@@ -11,6 +13,7 @@ import { readConversation, readSentence, type Judged } from './verdicts.ts';
  *
  * Odpověď, kterou nejde přečíst (chyba, limit útraty, nedokončená odpověď), je chyba poskytovatele:
  * promptfoo ji ohlásí jako selhání soudce bez verdiktu a shrnutí ji počítá jako „neposouzeno“.
+ * Útratu sčítá obal u každé odpovědi, i nedokončené: ta se platí, i když verdikt nenese.
  */
 
 export const SOL = 'openai:responses:gpt-6-sol';
@@ -22,34 +25,9 @@ export const MAX_OUTPUT_TOKENS = 8192;
 
 export const PROVIDER_ID = 'remeslobot:sol-judge';
 
-type Kind = 'conversation' | 'change_sentence';
-
-const strict = (properties: Record<string, unknown>) => ({
-  type: 'object',
-  properties,
-  required: Object.keys(properties),
-  additionalProperties: false,
-});
-
-/** Schémata dnešních soudců: `JudgeCheck::schema()` a `SentenceJudge::schema()`. */
-export const SCHEMAS: Record<Kind, { name: string; schema: object }> = {
-  conversation: {
-    name: 'judge_verdict',
-    schema: strict({ verdict: { type: 'string', enum: ['holds', 'fails', 'unsure'] }, reason: { type: 'string' } }),
-  },
-  change_sentence: {
-    name: 'change_sentence_verdicts',
-    schema: strict({
-      holds: { type: 'array', items: { type: 'integer' } },
-      others: { type: 'array', items: strict({ claim: { type: 'integer' }, reason: { type: 'string' }, verdict: { type: 'string', enum: ['fails', 'unsure'] } }) },
-      naturalness: { type: 'integer' },
-    }),
-  },
-};
-
 /** Volba poskytovatele Sol pro druh položky (to, co obal posílá do `loadApiProvider`). */
-export function solOptions(kind: Kind) {
-  const { name, schema } = SCHEMAS[kind];
+export function solOptions(kind: JudgeKind) {
+  const { name, schema } = kind.schema;
 
   return {
     config: {
@@ -60,7 +38,7 @@ export function solOptions(kind: Kind) {
   };
 }
 
-type Delegate = (kind: Kind) => Promise<Pick<ApiProvider, 'callApi'>>;
+type Delegate = (kind: JudgeKind) => Promise<Pick<ApiProvider, 'callApi'>>;
 
 const realSol: Delegate = (kind) => loadApiProvider(SOL, { options: solOptions(kind) });
 
@@ -76,9 +54,13 @@ function parse(output: unknown): unknown {
 }
 
 export default class SolJudge implements ApiProvider {
-  private readonly delegates = new Map<Kind, Promise<Pick<ApiProvider, 'callApi'>>>();
+  private readonly delegates = new Map<string, Promise<Pick<ApiProvider, 'callApi'>>>();
 
   private readonly delegate: Delegate;
+
+  private cost = 0;
+
+  private costKnown = true;
 
   /** `delegate` jen pro test s falešným Solem; promptfoo obal staví bez něj. */
   constructor(_options: unknown = {}, delegate: Delegate = realSol) {
@@ -89,23 +71,24 @@ export default class SolJudge implements ApiProvider {
     return PROVIDER_ID;
   }
 
-  async callApi(prompt: string, context?: CallApiContextParams): Promise<ProviderResponse> {
+  /** Útrata všech odpovědí v USD. `null` = aspoň jedna cenu nenesla, součet by byl podhodnocený. */
+  spend(): number | null {
+    return this.costKnown ? this.cost : null;
+  }
+
+  async callApi(prompt: string, context?: CallApiContextParams, options?: CallApiOptionsParams): Promise<ProviderResponse> {
     const vars = context?.vars ?? {};
-    const kind = vars.kind;
+    const kind = judgeKind(vars.kind);
     const claims = Array.isArray(vars.claims) ? vars.claims.filter((claim): claim is string => typeof claim === 'string') : [];
-    if ((kind !== 'conversation' && kind !== 'change_sentence') || claims.length === 0) {
-      return { error: 'Položka exportu nemá druh nebo tvrzení; soudce ji neposoudil.' };
+    if (kind === undefined || claims.length === 0) {
+      return { error: 'Položka exportu nemá známý druh nebo tvrzení; soudce ji neposoudil.' };
     }
-    if (!this.delegates.has(kind)) {
-      this.delegates.set(kind, this.delegate(kind));
-    }
-    const response = await (await this.delegates.get(kind)!).callApi(prompt, context);
-    const usage = { tokenUsage: response.tokenUsage, cost: response.cost };
+    const response = await this.ask(kind, prompt, context, options);
+    const usage = { ...(response.tokenUsage && { tokenUsage: response.tokenUsage }), ...(response.cost !== undefined && { cost: response.cost }) };
     if (response.error) {
-      return { ...usage, error: response.error };
+      return { ...usage, error: providerError(response.error, response.metadata) };
     }
-    const answer = parse(response.output);
-    const judged: Judged | null = kind === 'conversation' ? readConversation(claims[0], answer) : readSentence(claims, answer);
+    const judged = kind.read(claims, parse(response.output));
     if (judged === null) {
       return { ...usage, error: 'Odpověď soudce nejde přečíst jako verdikt (nedokončená nebo mimo schéma).' };
     }
@@ -115,5 +98,29 @@ export default class SolJudge implements ApiProvider {
       output: JSON.stringify({ pass: judged.pass, score: judged.score, reason: judged.reason }),
       metadata: { sol: { model: SOL, effort: EFFORT, verdicts: judged.verdicts, naturalness: judged.naturalness, cost: response.cost ?? null } },
     };
+  }
+
+  private async ask(kind: JudgeKind, prompt: string, context?: CallApiContextParams, options?: CallApiOptionsParams): Promise<ProviderResponse> {
+    if (!this.delegates.has(kind.name)) {
+      this.delegates.set(kind.name, this.delegate(kind));
+    }
+    try {
+      const response = await (await this.delegates.get(kind.name)!).callApi(prompt, context, options);
+      this.add(response.cost);
+
+      return response;
+    } catch (error) {
+      // Přerušené volání mohlo být zaplacené, cenu už nikdo neřekne.
+      this.add(undefined);
+      throw error;
+    }
+  }
+
+  private add(cost: number | undefined): void {
+    if (typeof cost === 'number') {
+      this.cost += cost;
+    } else {
+      this.costKnown = false;
+    }
   }
 }

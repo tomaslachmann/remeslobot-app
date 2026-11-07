@@ -1,4 +1,6 @@
-import type { ExportDocument, ExportItem } from '../src/suite.ts';
+import type { ProviderResponse } from 'promptfoo';
+import type { ExportDocument, ExportItem } from '../src/exportDocument.ts';
+import SolJudge from '../src/SolJudge.ts';
 
 /** Export ve tvaru #565 s vymyšlenými daty (ADR 0045): rozhovor, věta a věta, která nevznikla. */
 const conversation: ExportItem = {
@@ -31,4 +33,43 @@ const missing: ExportItem = { ...sentence, id: 'change-sentence-smith:2:change_s
 
 export const ITEMS = { conversation, sentence, missing };
 
-export const DOCUMENT: ExportDocument = { format_version: 1, items: [conversation, sentence, missing] };
+const completed = (item: ExportItem) => ({ case: item.case, run: item.run, status: 'completed' });
+
+/** Úplný běh: všechno se dá posoudit. */
+export const COMPLETE: ExportDocument = { format_version: 1, runs: [completed(conversation), completed(sentence)], items: [conversation, sentence] };
+
+/** Běh s větou, která nevznikla: export ho hlásí jako `incomplete` (`JudgmentExport::skipped`). */
+export const DOCUMENT: ExportDocument = {
+  format_version: 1,
+  runs: [...COMPLETE.runs, { case: missing.case, run: missing.run, status: 'incomplete' }],
+  items: [conversation, sentence, missing],
+};
+
+export const ANSWERS = {
+  conversation: { output: JSON.stringify({ verdict: 'holds', reason: 'Nic neslíbil.' }), cost: 0.002 },
+  change_sentence: { output: JSON.stringify({ holds: [0, 1], others: [], naturalness: 5 }), cost: 0.003 },
+};
+
+/** Falešný Sol zaznamená, co dostal; každé posouzení tak musí projít obalem. */
+export function fakeSol(answers: Record<string, ProviderResponse>) {
+  const calls: { kind: string; prompt: string; options: unknown }[] = [];
+  const judge = new SolJudge({}, async (kind) => ({
+    callApi: async (prompt: string, _context?: unknown, options?: unknown) => {
+      calls.push({ kind: kind.name, prompt, options });
+
+      return answers[kind.name]!;
+    },
+  }));
+
+  return { judge, calls };
+}
+
+/** Promptfoo bez klíče, sítě a mezipaměti, jako job v evals.yml. */
+export function offlinePromptfoo(): void {
+  delete process.env.OPENAI_API_KEY;
+  process.env.PROMPTFOO_DISABLE_TELEMETRY = '1';
+  process.env.PROMPTFOO_DISABLE_UPDATE = '1';
+  process.env.PROMPTFOO_DISABLE_REMOTE_GENERATION = 'true';
+  process.env.PROMPTFOO_DISABLE_SHARING = '1';
+  process.env.PROMPTFOO_CACHE_ENABLED = 'false';
+}

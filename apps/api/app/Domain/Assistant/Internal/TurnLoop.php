@@ -13,9 +13,11 @@ use App\Domain\Assistant\Context\TurnContext;
 use App\Domain\Assistant\FallbackReason;
 use App\Domain\Assistant\Fallbacks\TurnFallback;
 use App\Domain\Assistant\Fallbacks\TurnFallbacks;
+use App\Domain\Assistant\Modes\TurnMode;
 use App\Domain\Assistant\Modes\TurnModes;
 use App\Domain\Assistant\Subjects\TurnInputs;
 use App\Domain\Assistant\Subjects\TurnSubject;
+use App\Domain\Assistant\Tools\ToolOutcome;
 use App\Domain\Assistant\Tools\TurnQuestion;
 use App\Domain\Assistant\TurnEnd;
 use App\Domain\Assistant\TurnHandoff;
@@ -25,8 +27,8 @@ use InvalidArgumentException;
 
 /**
  * Smyčka tahu (návrh §1.3): model → odpověď uložená jako krok → nástroje přes bránu → model …,
- * dokud model neskončí bez nástrojů (konec podle režimu), nebo tah nedojde na strop volání
- * nástrojů režimu.
+ * dokud model neskončí bez nástrojů nebo některé volání tah neukončí (konec podle režimu,
+ * {@see ToolOutcome::$endsTurn}), nebo tah nedojde na strop volání nástrojů režimu.
  *
  * Rozpracovaný tah pokračuje od posledního kroku `model_reply`: rozhovor složí ze záznamu toho
  * volání modelu (kodekem portu), model znovu nevolá, dokud nejsou hotové nástroje té odpovědi.
@@ -77,11 +79,16 @@ final readonly class TurnLoop
         }
 
         while ($reply->toolCalls() !== []) {
-            $results = $this->calls->run($turn, $mode, $replySeq, $reply->toolCalls(), $steps);
-            $steps = $this->journal->steps($turn);
-            $prompt = $prompt->followedBy(Message::assistant($reply), $this->context->toolResults($mode, $steps->toolCalls(), ...$results));
+            [$results, $endsTurn] = $this->calls->run($turn, $mode, $replySeq, $reply->toolCalls(), $steps);
 
-            if ($steps->toolCalls() >= $mode->toolCallLimit()) {
+            if ($endsTurn) {
+                break;
+            }
+            $steps = $this->journal->steps($turn);
+            $calls = $steps->toolCalls($mode->answerTool());
+            $prompt = $prompt->followedBy(Message::assistant($reply), $this->context->toolResults($mode, $calls, ...$results));
+
+            if ($this->outOfCalls($mode, $calls)) {
                 $this->fallBack($turn, $inputs, FallbackReason::ToolLimit);
 
                 return;
@@ -97,6 +104,16 @@ final readonly class TurnLoop
             return;
         }
         $this->journal->finish($turn, TurnState::Done);
+    }
+
+    /**
+     * Došel strop? Po stropu se model už nevolá. Režim s nástrojem na odpověď ({@see TurnMode::answerTool()})
+     * ho po stropu zavolá, aby na odpověď zbylo místo: strop tam došel až voláním jiného nástroje nad
+     * něj, které brána odmítla. Rozhoduje, jestli režim nástroj má, ne jaký režim to je.
+     */
+    private function outOfCalls(TurnMode $mode, int $calls): bool
+    {
+        return $mode->answerTool() === null ? $calls >= $mode->toolCallLimit() : $calls > $mode->toolCallLimit();
     }
 
     /**
@@ -137,14 +154,15 @@ final readonly class TurnLoop
      * Předání nevznikne, když modulu důvodu stačí otázka ({@see TurnFallback::questionSuffices()})
      * a tah ji má ({@see TurnQuestion::askedIn()}): položil otázku, jejíž obsah předání nahrazuje,
      * nebo odkázal na otázku, která už čeká (`waiting_for`, s jakýmkoli obsahem, který registr zná).
-     * Rozhodují moduly zálohy a obsahu, ne druh.
+     * Rozhodují moduly zálohy a obsahu, ne druh. Nevznikne ani po předané odpovědi
+     * ({@see TurnMode::answered()}): tah spadl až po ní a řemeslník nemá co řešit.
      */
     private function fallBack(AssistantTurn $turn, TurnInputs $inputs, FallbackReason $reason, ?string $error = null): void
     {
         $fallback = $this->fallbacks->of($reason);
         $mode = $this->modes->of($turn->mode);
         $notify = $fallback->tellsCustomer() && $mode->notifiesCustomer($turn, $inputs);
-        if (! $fallback->questionSuffices() || ! $this->questions->askedIn($turn)) {
+        if (! $mode->answered($turn) && (! $fallback->questionSuffices() || ! $this->questions->askedIn($turn))) {
             $this->handoff->ask($turn, $reason, $notify, $this->pendingTools($turn));
         }
 

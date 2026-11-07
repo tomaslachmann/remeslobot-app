@@ -44,22 +44,23 @@ final readonly class ReplyCustomerTool implements Free, TurnTool
 {
     public const string NAME = 'reply_customer';
 
-    /** Kolik neúspěšných volání tah má: nález a jeden další pokus, další volání se odmítne bez kontroly (návrh §2.2). */
+    /** Kolik neúspěšných volání tah má: nález a jeden další pokus, po druhém jde tah rovnou do zálohy (návrh §2.2). */
     public const int MAX_FAILED_CALLS = 2;
 
     private const string DESCRIPTION = 'Odpoví zákazníkovi. Zákazník dostane jen to, co pošleš tímhle nástrojem, text mimo něj k němu nedojde. '
         .'Piš vlastními slovy. Na začátek první zprávy v rozhovoru se pozdrav a představení přidají samy, takže se nezdrav ani nepředstavuj a jdi rovnou k věci. '
         .'Před odesláním proběhne kontrola: cena, termín, sleva, slib ani dostupnost bez tvrzení neodejdou. '
         .'Když kontrola něco najde, dostaneš důvod a máš jeden další pokus. '
-        .'Cenu ani termín tudy zatím neřekneš, na ty se zeptej řemeslníka. Odpověď pošli v tahu jen jednou.';
+        .'Cenu ani termín tudy zatím neřekneš, na ty se zeptej řemeslníka. '
+        .'Odesláním odpovědi tah končí, takže všechno ostatní, i otázku na řemeslníka, udělej před ní.';
 
-    public const string SENT = 'Odpověď odešla zákazníkovi. Skonči bez dalších nástrojů, další text k němu nedojde.';
+    public const string SENT = 'Odpověď odešla zákazníkovi.';
 
-    public const string ALREADY_SENT = 'Odpověď v tomto tahu už odešla, druhá neodejde. Skonči bez dalších nástrojů.';
+    public const string ALREADY_SENT = 'Odpověď v tomto tahu už odešla, druhá neodejde.';
 
-    public const string NO_ATTEMPTS = 'Pokusy na odpověď došly, nic neodešlo. Zákazník dostane od kódu zprávu, že věc předáš řemeslníkovi. Skonči bez dalších nástrojů.';
+    public const string NO_ATTEMPTS = 'Pokusy na odpověď došly, nic neodešlo.';
 
-    public const string CANNOT_REPLY = 'Tady odpověď neodejde. Zákazník dostane od kódu zprávu, že věc předáš řemeslníkovi. Skonči bez dalších nástrojů.';
+    public const string CANNOT_REPLY = 'Tady odpověď neodejde.';
 
     public const string NOT_SENT = 'Odpověď neodešla, přepiš ji a zavolej nástroj znovu.';
 
@@ -108,10 +109,10 @@ final readonly class ReplyCustomerTool implements Free, TurnTool
 
         // Obnovený tah: zpráva pod klíčem volání už je, kontrola se neopakuje a nic se neposílá.
         if ($this->holds($turn, [$run->idempotencyKey])) {
-            return new ToolOutcome(self::SENT);
+            return new ToolOutcome(self::SENT, endsTurn: true);
         }
 
-        return $this->refusal($turn) ?? $this->notSent($run) ?? $this->checked($call, $turn);
+        return $this->refusal($turn) ?? $this->notSent($run) ?? $this->spent($turn, $this->checked($call, $turn));
     }
 
     /**
@@ -128,22 +129,32 @@ final readonly class ReplyCustomerTool implements Free, TurnTool
     {
         // Klíč tahu má šablona zálohy z úklidu, po které tah spadl dřív, než skončil: odpověď už nejde.
         if ($this->replied($turn) || $this->holds($turn, [TurnKey::final($turn->id)])) {
-            return ToolOutcome::error(self::ALREADY_SENT);
+            return ToolOutcome::endingError(self::ALREADY_SENT);
         }
         if ($this->journal->steps($turn)->failedCalls(self::NAME) >= self::MAX_FAILED_CALLS) {
-            return ToolOutcome::error(self::NO_ATTEMPTS);
+            return ToolOutcome::endingError(self::NO_ATTEMPTS);
         }
 
-        return $this->reachable($turn) ? null : ToolOutcome::error(self::CANNOT_REPLY);
+        return $this->reachable($turn) ? null : ToolOutcome::endingError(self::CANNOT_REPLY);
     }
 
     /**
      * Obnovený tah: volání výsledek už má a zpráva pod jeho klíčem není, takže neodešlo. Text, který
-     * kontrola nebo odchozí zprávy zamítly, se znovu neověřuje ani neposílá.
+     * kontrola nebo odchozí zprávy zamítly, se znovu neověřuje ani neposílá. Kroky důvod neukládají:
+     * tah, který spadl hned po odmítnutí z odchozích zpráv, dostane stejně jako po nálezu další pokus;
+     * zákazník má i tak nejvýš jednu zprávu.
      */
     private function notSent(ToolRun $run): ?ToolOutcome
     {
         return $this->journal->steps($run->turn)->hasResultUnder($run->idempotencyKey) ? ToolOutcome::error(self::NOT_SENT) : null;
+    }
+
+    /** Neúspěšné volání, po kterém další pokus není, tah ukončí; důvod zůstává ve výsledku. */
+    private function spent(AssistantTurn $turn, ToolOutcome $outcome): ToolOutcome
+    {
+        return $outcome->isError && $this->journal->steps($turn)->failedCalls(self::NAME) + 1 >= self::MAX_FAILED_CALLS
+            ? ToolOutcome::endingError($outcome->text)
+            : $outcome;
     }
 
     /** Smí text modelu do místnosti: má člověka a není v režimu „mluvím jen já“ (invariant §1.3). */
@@ -192,7 +203,7 @@ final readonly class ReplyCustomerTool implements Free, TurnTool
         $findings = app(ClaimCheck::class)->findings($turn->companyId, $text, $supports);
 
         return $findings === []
-            ? new ToolOutcome(self::SENT, reply: new CheckedReply($text))
+            ? new ToolOutcome(self::SENT, reply: new CheckedReply($text), endsTurn: true)
             : ToolOutcome::error('Odpověď neodešla, tohle v ní nemá tvrzení: '.implode('; ', $findings).'. Přepiš ji bez toho a zavolej nástroj znovu, nebo se na to zeptej řemeslníka.');
     }
 

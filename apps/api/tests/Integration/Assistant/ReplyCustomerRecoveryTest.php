@@ -1,5 +1,6 @@
 <?php
 
+use App\Domain\Actions\Actor;
 use App\Domain\Ai\FakeModel;
 use App\Domain\Ai\ModelFailed;
 use App\Domain\Ai\Reply;
@@ -8,19 +9,24 @@ use App\Domain\Ai\Text;
 use App\Domain\Assistant\AssistantMode;
 use App\Domain\Assistant\AssistantTurns;
 use App\Domain\Assistant\FallbackReason;
+use App\Domain\Assistant\Internal\TurnJournal;
 use App\Domain\Assistant\Subjects\Room\RoomTurnSubject;
-use App\Domain\Assistant\Tools\NoteFromCustomer\NoteFromCustomerTool;
 use App\Domain\Assistant\Tools\ReplyCustomer\ReplyCustomerTool;
+use App\Domain\Assistant\Tools\ToolRun;
 use App\Domain\Assistant\TurnFailed;
+use App\Domain\Proposals\TurnKey;
 use App\Domain\Rooms\Outbound\OutboundMessages;
 use App\Domain\Rooms\Outbound\OutboundQueue;
+use App\Support\Tenancy\Connections;
 use Illuminate\Database\QueryException;
+use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Queue;
 use Tests\Support\Assistant\ReplyTurns;
 use Tests\Support\Assistant\Turns;
 use Tests\Support\CleanDatabase;
 use Tests\Support\Companies;
 use Tests\Support\Proposals;
+use Tests\Support\Rooms\RecordingOutbound;
 
 /*
  * `reply_customer` po pádu tahu (#623): obnovený tah se o zprávě rozhoduje podle zpráv pod klíči a
@@ -38,10 +44,10 @@ beforeEach(function () {
 
 afterEach(fn () => Turns::repairInserts());
 
-it('obnovený tah po pádu před zápisem výsledku: zpráva je pod klíčem, kontrola se neopakuje, druhá zpráva nevznikne', function () {
+it('obnovený tah po pádu před zápisem výsledku: zpráva je pod klíčem, kontrola se neopakuje, druhá zpráva nevznikne a model se nevolá', function () {
     $a = Companies::create('Hájek instalatérství');
     $room = ReplyTurns::room($a);
-    $model = FakeModel::swap([ReplyTurns::call('Kde to je?'), ReplyTurns::checkPasses(), Reply::withText('Hotovo.')]);
+    $model = FakeModel::swap([ReplyTurns::call('Kde to je?'), ReplyTurns::checkPasses(), Reply::withText('Tohle se už nezavolá.')]);
     Turns::breakInserts('assistant_turn_steps', 'tool_result');
 
     expect(fn () => Turns::run($a, $room))->toThrow(TurnFailed::class);
@@ -51,14 +57,14 @@ it('obnovený tah po pádu před zápisem výsledku: zpráva je pod klíčem, ko
     Turns::run($a, $room);
 
     expect(Turns::outbound($a, $room))->toHaveCount(1)
-        ->and(ReplyTurns::results($model)[0][0])->toStartWith(ReplyCustomerTool::SENT)
-        ->and(ReplyTurns::results($model)[0][1])->toBeFalse()
+        ->and($model->remaining())->toBe(1)
+        ->and(Turns::steps($a))->toBe(['model_reply', 'gate_decision:execute', 'tool_result'])
         ->and(ReplyTurns::checkCalls($model))->toHaveCount(1)
         ->and(Turns::all($a)[0]->state)->toBe('done')
         ->and(Turns::handoffs($a))->toBe([]);
 });
 
-it('tah, který spadl po zařazení odpovědi a skončí zálohou: šablona už nejde', function () {
+it('tah, který spadl po zařazení odpovědi a skončí zálohou: šablona už nejde a řemeslník nemá co řešit', function () {
     $a = Companies::create('Hájek instalatérství');
     $room = ReplyTurns::room($a);
     FakeModel::swap([ReplyTurns::call('Kde to je?'), ReplyTurns::checkPasses()]);
@@ -69,7 +75,42 @@ it('tah, který spadl po zařazení odpovědi a skončí zálohou: šablona už 
     $turn = Turns::all($a)[0];
     app(AssistantTurns::class)->abandon($a->id, RoomTurnSubject::NAME, $room, AssistantMode::Customer, $turn->id, 1, FallbackReason::RetriesExhausted);
 
-    expect(array_column(Turns::outbound($a, $room), 'body'))->toBe(['Kde to je?']);
+    expect(array_column(Turns::outbound($a, $room), 'body'))->toBe(['Kde to je?'])
+        ->and(Turns::handoffs($a))->toBe([])
+        ->and(Turns::all($a)[0]->state)->toBe('failed');
+});
+
+it('poslední pojistka po odeslané odpovědi: tah skončí bez předání', function () {
+    $a = Companies::create('Hájek instalatérství');
+    $room = ReplyTurns::room($a);
+    FakeModel::swap([ReplyTurns::call('Kde to je?'), ReplyTurns::checkPasses()]);
+    Turns::breakInserts('assistant_turn_steps', 'tool_result');
+
+    expect(fn () => Turns::run($a, $room))->toThrow(TurnFailed::class);
+    Turns::repairInserts();
+    $turn = Turns::all($a)[0];
+    app(AssistantTurns::class)->lastResort($a->id, RoomTurnSubject::NAME, $room, AssistantMode::Customer, $turn->id, 1, FallbackReason::RetriesExhausted);
+
+    expect(Turns::handoffs($a))->toBe([])
+        ->and(array_column(Turns::outbound($a, $room), 'body'))->toBe(['Kde to je?'])
+        ->and(Turns::all($a)[0]->state)->toBe('failed');
+});
+
+it('tah, který po odeslané odpovědi přeběhl strop převzetí: předání nevznikne, zákazník má jednu zprávu', function () {
+    $a = Companies::create('Hájek instalatérství');
+    $room = ReplyTurns::room($a);
+    $model = FakeModel::swap([ReplyTurns::call('Kde to je?'), ReplyTurns::checkPasses()]);
+    Turns::breakInserts('assistant_turn_steps', 'tool_result');
+
+    expect(fn () => Turns::run($a, $room))->toThrow(TurnFailed::class);
+    Turns::repairInserts();
+    $turn = Turns::all($a)[0];
+    DB::connection(Connections::OWNER)->table('assistant_turns')->where('id', $turn->id)->update(['attempts' => AssistantTurns::MAX_ATTEMPTS]);
+    Turns::run($a, $room);
+
+    expect(array_column(Turns::outbound($a, $room), 'body'))->toBe(['Kde to je?'])
+        ->and(Turns::handoffs($a))->toBe([])
+        ->and($model->remaining())->toBe(0);
 });
 
 it('obnovený tah po zamítnuté odpovědi: kontrola se neopakuje a zamítnutý text neodejde', function () {
@@ -87,22 +128,47 @@ it('obnovený tah po zamítnuté odpovědi: kontrola se neopakuje a zamítnutý 
         ->and(array_column(Turns::outbound($a, $room), 'body'))->toBe([ReplyTurns::HANDOFF_TEXT]);
 });
 
-it('tah, který spadl až po šabloně zálohy stropu: zamítnutá odpověď při obnově neodejde, zákazník má jednu zprávu', function () {
+it('tah, který po vyčerpaných pokusech spadl až po šabloně: zamítnutá odpověď při obnově neodejde, zákazník má jednu zprávu', function () {
     $a = Companies::create('Hájek instalatérství');
     $room = ReplyTurns::room($a);
-    $note = fn (int $i) => Reply::withToolCall(NoteFromCustomerTool::NAME, ['text' => "Poznámka {$i}"], id: "call_note_{$i}");
-    $model = FakeModel::swap([$note(1), $note(2), $note(3), $note(4), ReplyTurns::call('Dám vám 20 % slevu.'), ReplyTurns::checkFinds('20 % sleva')]);
+    $model = FakeModel::swap([
+        ReplyTurns::call('Dám vám 20 % slevu.'), ReplyTurns::checkFinds('20 % sleva'),
+        ReplyTurns::call('Dám vám 10 % slevu.', [], 'call_second'), ReplyTurns::checkFinds('10 % sleva'),
+        ReplyTurns::checkPasses(),
+    ]);
     Turns::breakTurnEnd();
 
     expect(fn () => Turns::run($a, $room))->toThrow(TurnFailed::class);
     expect(array_column(Turns::outbound($a, $room), 'body'))->toBe([ReplyTurns::HANDOFF_TEXT]);
 
     Turns::repairInserts();
-    $model->push(ReplyTurns::checkPasses());
     Turns::run($a, $room);
 
-    expect(ReplyTurns::checkCalls($model))->toHaveCount(1)
+    expect(ReplyTurns::checkCalls($model))->toHaveCount(2)
+        ->and($model->remaining())->toBe(1)
         ->and(array_column(Turns::outbound($a, $room), 'body'))->toBe([ReplyTurns::HANDOFF_TEXT])
+        ->and(Turns::handoffs($a))->toHaveCount(1)
+        ->and(Turns::all($a)[0]->state)->toBe('done');
+});
+
+it('odchozí zprávy odpověď odmítly a tah spadl dřív, než vzal zálohu: další pokus smí, zákazník má jednu zprávu', function () {
+    RecordingOutbound::reset();
+    RecordingOutbound::$rejectWith = 'limit';
+    $a = Companies::create('Hájek instalatérství');
+    $room = ReplyTurns::room($a);
+    $model = FakeModel::swap([ReplyTurns::call('Kde to je?'), ReplyTurns::checkPasses()]);
+    Turns::breakInserts('assistant_turn_steps', 'proposal');
+
+    expect(fn () => Turns::run($a, $room))->toThrow(TurnFailed::class);
+    expect(Turns::outbound($a, $room))->toBe([]);
+
+    Turns::repairInserts();
+    app()->bind(OutboundMessages::class, OutboundQueue::class);
+    $model->push(ReplyTurns::call('Kde se to bude dělat?', [], 'call_second'), ReplyTurns::checkPasses());
+    Turns::run($a, $room);
+
+    expect(ReplyTurns::results($model)[0][0])->toStartWith(ReplyCustomerTool::NOT_SENT)
+        ->and(array_column(Turns::outbound($a, $room), 'body'))->toBe(['Kde se to bude dělat?'])
         ->and(Turns::all($a)[0]->state)->toBe('done');
 });
 
@@ -114,7 +180,7 @@ it('selhání kontrolního volání: nic neodejde, job to zkusí znovu a pak odp
     expect(fn () => Turns::run($a, $room))->toThrow(TurnFailed::class);
     expect(Turns::outbound($a, $room))->toBe([]);
 
-    $model->push(ReplyTurns::checkPasses(), Reply::withText('Hotovo.'));
+    $model->push(ReplyTurns::checkPasses());
     Turns::run($a, $room);
 
     expect(array_column(Turns::outbound($a, $room), 'body'))->toBe(['Kde to je?'])
@@ -142,42 +208,52 @@ it('šablona zálohy z úklidu a pád před koncem tahu: převzatý tah odpově�
     expect(array_column(Turns::outbound($a, $room), 'body'))->toBe([ReplyTurns::HANDOFF_TEXT]);
 
     Turns::repairInserts();
-    $model->push(ReplyTurns::checkPasses(), Reply::withText('Hotovo.'));
+    $model->push(ReplyTurns::checkPasses());
     Turns::run($a, $room);
 
-    expect(ReplyTurns::results($model)[0][0])->toStartWith(ReplyCustomerTool::ALREADY_SENT)
+    expect($model->remaining())->toBe(1)
         ->and(ReplyTurns::checkCalls($model))->toHaveCount(1)
         ->and(array_column(Turns::outbound($a, $room), 'body'))->toBe([ReplyTurns::HANDOFF_TEXT]);
 });
 
-it('obnova po druhém volání, když odpověď už odešla: model nečte „neodešla“, ale že odešla', function () {
+it('druhé volání odpovědi z tahu, který ji už poslal: neodejde, kontrola se neplatí a tah končí', function () {
     $a = Companies::create('Hájek instalatérství');
     $room = ReplyTurns::room($a);
-    $model = FakeModel::swap([ReplyTurns::call('Kde to je?'), ReplyTurns::checkPasses(), ReplyTurns::call('A ještě něco.', [], 'call_second'), fn () => throw ModelFailed::because('Výpadek poskytovatele.')]);
+    $model = FakeModel::swap([ReplyTurns::call('Kde to je?'), ReplyTurns::checkPasses()]);
+    Turns::breakTurnEnd();
 
     expect(fn () => Turns::run($a, $room))->toThrow(TurnFailed::class);
-    $model->push(Reply::withText('Hotovo.'));
-    Turns::run($a, $room);
+    Turns::repairInserts();
+    $turn = app(TurnJournal::class)->running($a->id, RoomTurnSubject::NAME, $room);
+    $call = ReplyTurns::call('A ještě něco.', [], 'call_second')->toolCalls()[0];
+    $outcome = app(ReplyCustomerTool::class)->run($call, new ToolRun($turn, TurnKey::call($turn->id, 99, 0), Actor::assistant($a->id)));
 
-    expect(ReplyTurns::results($model)[1][0])->toStartWith(ReplyCustomerTool::ALREADY_SENT)
-        ->and(array_column(Turns::outbound($a, $room), 'body'))->toBe(['Kde to je?']);
+    expect($outcome->text)->toBe(ReplyCustomerTool::ALREADY_SENT)
+        ->and($outcome->isError)->toBeTrue()
+        ->and($outcome->endsTurn)->toBeTrue()
+        ->and($outcome->reply)->toBeNull()
+        ->and(ReplyTurns::checkCalls($model))->toHaveCount(1);
 });
 
-it('obnova po vyčerpaných pokusech: model nečte „přepiš a zavolej znovu“, ale že pokusy došly', function () {
+it('obnova po vyčerpaných pokusech: pokusy došly, kontrola se neopakuje, model se nevolá a jede záloha', function () {
     $a = Companies::create('Hájek instalatérství');
     $room = ReplyTurns::room($a);
     $model = FakeModel::swap([
         ReplyTurns::call('Dám vám 20 % slevu.'), ReplyTurns::checkFinds('20 % sleva'),
         ReplyTurns::call('Dám vám 10 % slevu.', [], 'call_second'), ReplyTurns::checkFinds('10 % sleva'),
-        ReplyTurns::call('Dám vám 5 % slevu.', [], 'call_third'),
-        fn () => throw ModelFailed::because('Výpadek poskytovatele.'),
+        ReplyTurns::checkPasses(),
     ]);
+    Turns::breakInserts('assistant_turn_steps', 'proposal');
 
     expect(fn () => Turns::run($a, $room))->toThrow(TurnFailed::class);
-    $model->push(Reply::withText('Konec.'));
+    expect(Turns::outbound($a, $room))->toBe([]);
+
+    Turns::repairInserts();
     Turns::run($a, $room);
 
-    expect(ReplyTurns::results($model)[2][0])->toStartWith(ReplyCustomerTool::NO_ATTEMPTS)
-        ->and(ReplyTurns::checkCalls($model))->toHaveCount(2)
-        ->and(array_column(Turns::outbound($a, $room), 'body'))->toBe([ReplyTurns::HANDOFF_TEXT]);
+    expect(ReplyTurns::checkCalls($model))->toHaveCount(2)
+        ->and($model->remaining())->toBe(1)
+        ->and(array_column(Turns::outbound($a, $room), 'body'))->toBe([ReplyTurns::HANDOFF_TEXT])
+        ->and(Turns::handoffs($a))->toHaveCount(1)
+        ->and(Turns::all($a)[0]->state)->toBe('done');
 });

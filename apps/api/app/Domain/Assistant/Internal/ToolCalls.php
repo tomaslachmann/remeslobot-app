@@ -9,6 +9,7 @@ use App\Domain\Assistant\Decisions\GateDecisions;
 use App\Domain\Assistant\Gate\GateVerdict;
 use App\Domain\Assistant\Gate\ToolGate;
 use App\Domain\Assistant\Modes\TurnMode;
+use App\Domain\Assistant\Tools\ToolOutcome;
 use App\Domain\Assistant\Tools\ToolRun;
 use App\Domain\Proposals\TurnKey;
 use App\Support\Database\NulInJsonb;
@@ -25,7 +26,8 @@ use Illuminate\Support\Facades\Event;
  *
  * Strop volání režimu platí i uvnitř odpovědi (návrh §1.7: odpověď se vždy ověří lokálně):
  * volání nad zbývající rozpočet a v režimu bez paralelních volání každé další volání téže
- * odpovědi brána odmítne. Model dostane výsledek ke každému volání, jen se neprovede.
+ * odpovědi brána odmítne. Model dostane výsledek ke každému volání, jen se neprovede. Nástroj na
+ * odpověď ({@see TurnMode::answerTool()}) se do stropu nepočítá a strop ho nezastaví.
  */
 final readonly class ToolCalls
 {
@@ -43,24 +45,27 @@ final readonly class ToolCalls
 
     /**
      * @param  list<ToolCall>  $calls  volání odpovědi uložené jako krok `$replySeq`, v jejím pořadí
-     * @return list<ToolResult>
+     * @return array{list<ToolResult>, bool} výsledky a jestli některé volání tah ukončilo ({@see ToolOutcome::$endsTurn})
      */
     public function run(AssistantTurn $turn, TurnMode $mode, int $replySeq, array $calls, TurnSteps $steps): array
     {
-        $budget = $mode->toolCallLimit() - $steps->toolCallsBefore($replySeq);
+        $budget = $mode->toolCallLimit() - $steps->toolCallsBefore($replySeq, $mode->answerTool());
         $results = [];
+        $endsTurn = false;
 
         foreach ($calls as $index => $call) {
             $verdict = $steps->verdict($replySeq, $index) ?? $this->decide($turn, $mode, $replySeq, $index, $call, $budget);
-            $results[] = $this->apply($turn, $mode, $replySeq, $index, $call, $verdict, $steps);
+            $outcome = $this->apply($turn, $mode, $replySeq, $index, $call, $verdict, $steps);
+            $results[] = $this->result($turn, $replySeq, $index, $call, $outcome);
+            $endsTurn = $endsTurn || $outcome->endsTurn;
         }
 
-        return $results;
+        return [$results, $endsTurn];
     }
 
     private function decide(AssistantTurn $turn, TurnMode $mode, int $replySeq, int $index, ToolCall $call, int $budget): GateVerdict
     {
-        $refusal = $this->refusal($mode, $index, $budget) ?? ($call->inputRejected ? self::UNSAFE_INPUT : null);
+        $refusal = $this->refusal($mode, $call, $index, $budget) ?? ($call->inputRejected ? self::UNSAFE_INPUT : null);
         $verdict = $refusal === null ? $this->gate->decide($call, $turn) : $this->gate->refuse($call, $refusal);
         $this->journal->recordVerdict($turn, $replySeq, $index, $call, $verdict);
 
@@ -68,16 +73,16 @@ final readonly class ToolCalls
     }
 
     /** Proč jádro volání nepustí (strop, jedno volání na odpověď), nebo `null`. */
-    private function refusal(TurnMode $mode, int $index, int $budget): ?string
+    private function refusal(TurnMode $mode, ToolCall $call, int $index, int $budget): ?string
     {
-        if ($index >= $budget) {
+        if ($index >= $budget && $call->name !== $mode->answerTool()) {
             return self::OVER_LIMIT;
         }
 
         return $index > 0 && ! $mode->parallelToolCalls() ? self::ONE_PER_REPLY : null;
     }
 
-    private function apply(AssistantTurn $turn, TurnMode $mode, int $replySeq, int $index, ToolCall $call, GateVerdict $verdict, TurnSteps $steps): ToolResult
+    private function apply(AssistantTurn $turn, TurnMode $mode, int $replySeq, int $index, ToolCall $call, GateVerdict $verdict, TurnSteps $steps): ToolOutcome
     {
         $started = hrtime(true);
         $key = TurnKey::call($turn->id, $replySeq, $index);
@@ -88,6 +93,11 @@ final readonly class ToolCalls
             $this->journal->recordResult($turn, $replySeq, $index, $call, $outcome, (int) round((hrtime(true) - $started) / 1_000_000));
         }
 
+        return $outcome;
+    }
+
+    private function result(AssistantTurn $turn, int $replySeq, int $index, ToolCall $call, ToolOutcome $outcome): ToolResult
+    {
         $result = new ToolResult($call->id, $outcome->text, $outcome->isError);
         // Pozorování výsledku v procesu, bez dalšího zápisu nebo volání modelu.
         Event::dispatch(ToolResult::class, [$result, $turn->id, $replySeq, $index]);

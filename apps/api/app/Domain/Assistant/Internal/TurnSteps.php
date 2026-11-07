@@ -47,16 +47,18 @@ final readonly class TurnSteps
         return $this->call(TurnStepKind::ToolResult, $replySeq, $index) !== null;
     }
 
-    /** Kolik volání nástrojů tah už měl (každé má právě jedno rozhodnutí brány). */
-    public function toolCalls(): int
+    /**
+     * Kolik volání nástrojů tah už měl (každé má právě jedno rozhodnutí brány), bez nástroje `$except`.
+     */
+    public function toolCalls(?string $except = null): int
     {
-        return count($this->of(TurnStepKind::GateDecision));
+        return count($this->gateCalls($except));
     }
 
-    /** Kolik volání nástrojů měly odpovědi modelu před krokem `$replySeq`. */
-    public function toolCallsBefore(int $replySeq): int
+    /** Kolik volání nástrojů měly odpovědi modelu před krokem `$replySeq`, bez nástroje `$except`. */
+    public function toolCallsBefore(int $replySeq, ?string $except = null): int
     {
-        return count(array_filter($this->of(TurnStepKind::GateDecision), fn (TurnStepRecord $step) => $step->reply_seq < $replySeq));
+        return count(array_filter($this->gateCalls($except), fn (TurnStepRecord $step) => $step->reply_seq < $replySeq));
     }
 
     /**
@@ -138,6 +140,14 @@ final readonly class TurnSteps
     public function hasProposal(string $proposalId): bool
     {
         return array_filter($this->of(TurnStepKind::Proposal), fn (TurnStepRecord $step) => $step->proposal_id === $proposalId) !== [];
+    }
+
+    /**
+     * @return list<TurnStepRecord>
+     */
+    private function gateCalls(?string $except): array
+    {
+        return array_values(array_filter($this->of(TurnStepKind::GateDecision), fn (TurnStepRecord $step) => $step->tool_name !== $except));
     }
 
     private function callKey(TurnStepRecord $step): string

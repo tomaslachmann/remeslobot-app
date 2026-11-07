@@ -71,6 +71,11 @@ final class TradesmanTestMode implements TurnMode
         return self::$limit;
     }
 
+    public function answerTool(): ?string
+    {
+        return null;
+    }
+
     public function proposalOrigin(): InitiatedBy
     {
         return InitiatedBy::Tradesman;
@@ -127,6 +132,11 @@ final class TradesmanTestMode implements TurnMode
     {
         self::$fellBack[] = $turn->id;
 
+        return false;
+    }
+
+    public function answered(AssistantTurn $turn): bool
+    {
         return false;
     }
 

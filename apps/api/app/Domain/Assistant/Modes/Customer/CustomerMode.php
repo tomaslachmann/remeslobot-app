@@ -28,14 +28,12 @@ use Illuminate\Support\Facades\Log;
 /**
  * Režim zákazník (návrh §1.5): odpověď zákazníkovi, který napsal z výlohy, mailem, SMS nebo
  * sdílením. Haiku-třída nastavení (`effort: low`, `thinking: off`), jeden nástroj na odpověď,
- * strop 5 volání nástrojů.
+ * strop 5 volání ostatních nástrojů, odpověď se do něj nepočítá.
  *
  * Zákazníkovi vede jen `reply_customer` po kontrole, nebo šablona z kódu (invariant §1.3); text
- * modelu mimo nástroj ne. Tah bez odeslané odpovědi končí zálohou invariantu: zákazník dostane
- * šablonu předání a řemeslník návrh předání.
+ * modelu mimo nástroj ne. Odpovědí tah končí, model se po ní už nevolá. Tah bez odeslané odpovědi
+ * končí zálohou invariantu: zákazník dostane šablonu předání a řemeslník návrh předání.
  *
- * TODO(#626): smyčka po odeslané odpovědi model volá znovu a odpověď na stropu volání ještě založí
- * předání; zpráva zákazníkovi je i tak jedna.
  * TODO(#216): model, který skončí textem bez nástroje, zatím dostane zálohu místo vynuceného volání.
  */
 final readonly class CustomerMode implements ScriptedMode
@@ -67,6 +65,15 @@ final readonly class CustomerMode implements ScriptedMode
     public function toolCallLimit(): int
     {
         return 5;
+    }
+
+    /**
+     * Odpověď má místo vždycky, i s dalším pokusem z návrhu §2.2. Strop nad ní hlídá nástroj
+     * ({@see ReplyCustomerTool::MAX_FAILED_CALLS}), takže tah nemůže běžet donekonečna.
+     */
+    public function answerTool(): string
+    {
+        return ReplyCustomerTool::NAME;
     }
 
     /**
@@ -119,8 +126,8 @@ final readonly class CustomerMode implements ScriptedMode
      * Odpověď po kontrole pošle zákazníkovi s klíčem volání; po pádu ji volání vrátí bez odpovědi,
      * takže se neposílá znovu. Text prošel tvrzeními a kontrolou v nástroji a jde mimo bránu:
      * strop verdiktu nastaví výslovně ({@see VerdictCeiling::explicit()}). Odmítnutí je chyba volání:
-     * zpráva pod klíčem nevznikne, model se dozví, že neodešla, a tah skončí zálohou. Bloky zákazník
-     * nedostává, nástroje, které je podávají, režim nemá.
+     * zpráva pod klíčem nevznikne, model se znovu nevolá a tah skončí zálohou, protože {@see finish()}
+     * zprávu nenajde. Bloky zákazník nedostává, nástroje, které je podávají, režim nemá.
      */
     public function handOver(AssistantTurn $turn, string $callKey, ToolOutcome $outcome): ToolOutcome
     {
@@ -134,12 +141,12 @@ final readonly class CustomerMode implements ScriptedMode
         }
         Log::warning('Odchozí zprávy odmítly odpověď po kontrole, zákazník dostane šablonu předání.', ['turn_id' => $turn->id, 'code' => $result->data['code'] ?? null, 'reason' => $result->reason]);
 
-        return ToolOutcome::error(ReplyCustomerTool::CANNOT_REPLY);
+        return ToolOutcome::endingError(ReplyCustomerTool::CANNOT_REPLY);
     }
 
     public function finish(TurnEnd $end): ?FallbackReason
     {
-        return $this->reply->replied($end->turn) ? null : FallbackReason::NoCustomerReply;
+        return $this->answered($end->turn) ? null : FallbackReason::NoCustomerReply;
     }
 
     /**
@@ -148,7 +155,13 @@ final readonly class CustomerMode implements ScriptedMode
      */
     public function notifiesCustomer(AssistantTurn $turn, TurnInputs $inputs): bool
     {
-        return ! $inputs->isEmpty() && ! $this->reply->replied($turn);
+        return ! $inputs->isEmpty() && ! $this->answered($turn);
+    }
+
+    /** Pod klíči volání je zpráva: zákazník odpověď má, odmítnutá odpověď se nepočítá. */
+    public function answered(AssistantTurn $turn): bool
+    {
+        return $this->reply->replied($turn);
     }
 
     /**

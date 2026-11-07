@@ -44,13 +44,13 @@ final class ReplyTurns
     }
 
     /**
-     * Výsledky volání nástrojů, jak je dostal model v posledním volání.
+     * Výsledky volání nástrojů, jak je dostal model v posledním volání tahu (kontrolní volání je samostatné).
      *
      * @return list<array{string, bool}> text a jestli je to chyba
      */
     public static function results(FakeModel $model): array
     {
-        $prompts = $model->prompts();
+        $prompts = array_filter($model->prompts(), fn (Prompt $prompt) => $prompt->purpose === Prompt::PURPOSE_TURN);
         $results = [];
 
         foreach ($prompts[array_key_last($prompts)]->messages as $message) {

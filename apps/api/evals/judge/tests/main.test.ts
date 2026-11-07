@@ -9,7 +9,7 @@ import { main } from '../src/main.ts';
 import { AUTH_FAILED, providerError, redact } from '../src/redact.ts';
 import { ANSWERS, COMPLETE, DOCUMENT, ITEMS, fakeSol, offlinePromptfoo } from './fixtures.ts';
 
-/* `main(argv, env)` přes soubory jako v jobu `sol-judge`, s falešným Solem, bez klíče a bez sítě. */
+/* `main(argv, env)` přes soubory jako v jobu `sol-judge`, s falešným Solem, bez klíče a bez volání modelu. */
 
 offlinePromptfoo();
 
@@ -53,6 +53,17 @@ test('rozbitý export je neposouzeno, ne pád bez shrnutí', async (t) => {
 
   assert.equal(await main([path, w.verdicts], w.env), 1);
   assert.match(w.readSummary(), /\*\*Neposouzeno:\*\* soudce spadl/);
+});
+
+test('pád po zaplacených odpovědích útratu neztratí', async (t) => {
+  const w = workspace(t);
+  const { judge } = fakeSol(ANSWERS);
+  await judge.callApi('p', { vars: { kind: 'conversation', claims: ['T'] }, prompt: { raw: 'p', label: 'l' } });
+  const path = join(w.directory, 'broken.json');
+  writeFileSync(path, '{');
+
+  assert.equal(await main([path, w.verdicts], w.env, judge), 1);
+  assert.match(w.readSummary(), /\*\*Neposouzeno:\*\* soudce spadl[^\n]*\n\nÚtrata OpenAI: 0\.002000 USD\./);
 });
 
 test('úplný běh skončí nulou i s verdiktem neplatí; verdikty mají práva 0600 a shrnutí tabulku', async (t) => {

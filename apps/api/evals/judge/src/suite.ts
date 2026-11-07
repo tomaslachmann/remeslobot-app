@@ -5,7 +5,7 @@ import { judgeKind } from './kinds/registry.ts';
 
 /**
  * Sada promptfoo nad exportem `*.judgments.json` (#565, `format_version` 1). Poskytovatel `echo`
- * vrátí jen ID položky, aby prázdný text (Bára mlčela) posouzení neblokoval; každou položku posoudí
+ * vrátí text nezávislý na posuzovaném, aby prázdný text (Bára mlčela) posouzení neblokoval; každou položku posoudí
  * `llm-rubric` soudcem z `defaultTest.options.provider`. Vlastní soudce tvrzení nemá, takže výchozí
  * soudce promptfoo se nikdy nepoužije.
  *

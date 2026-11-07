@@ -144,6 +144,11 @@ test('klíč OpenAI má jen krok soudce a nikdo vedle něj klíč k Anthropicu',
   }
 });
 
+test('soudce posílá klíč jen přes ověřené TLS a text z exportu nevykresluje jako šablonu', () => {
+  assert.equal(solJudge.env?.PROMPTFOO_INSECURE_SSL, 'false');
+  assert.equal(solJudge.env?.PROMPTFOO_DISABLE_TEMPLATING, 'true');
+});
+
 test('preflight instaluje a testuje bez klíčů a jeho selhání předběhne placený eval', () => {
   assert.equal(JSON.stringify(preflight).includes('secrets.'), false);
   const runs = preflight.steps.map((step) => step.run);

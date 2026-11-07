@@ -32,8 +32,8 @@ async function judgeExport(exportPath: string, verdictsPath: string, judge: SolJ
 /** Vrací kód ukončení. `judge` jen pro test s falešným Solem. */
 export async function main(argv: string[], env: Env, judge: SolJudge = new SolJudge()): Promise<number> {
   const summaryFile = env.GITHUB_STEP_SUMMARY;
-  const stop = (reason: string) => {
-    report(notJudged(reason), summaryFile);
+  const stop = (reason: string, spend?: number | null) => {
+    report(notJudged(reason, spend), summaryFile);
 
     return 1;
   };
@@ -50,6 +50,6 @@ export async function main(argv: string[], env: Env, judge: SolJudge = new SolJu
   try {
     return await judgeExport(exportPath, verdictsPath, judge, summaryFile);
   } catch (error) {
-    return stop(`soudce spadl (${error instanceof Error ? error.message : String(error)})`);
+    return stop(`soudce spadl (${error instanceof Error ? error.message : String(error)})`, judge.spend());
   }
 }

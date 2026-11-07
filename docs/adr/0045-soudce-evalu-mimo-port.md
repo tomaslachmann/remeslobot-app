@@ -18,7 +18,9 @@ Odpovědi Báry posuzuje model od jiného poskytovatele, než který je generuje
 
 **Data: do pilotu jen vymyšlená** (zakladatel 6. 11. 2026: „to budeme resit hlavne ted, pak vytvorime nejakou anonimiizaci ale to az po pilotu“). K OpenAI jdou jen eval fixtury a odpovědi nad nimi, s vymyšlenými údaji. Skutečné rozhovory ani jiné reálné záznamy ne. Tohle pravidlo zavádí až tohle ADR, ADR 0040 o OpenAI nemluví. Případy z reálných záznamů, se kterými ADR 0040 počítá, se k tomuto soudci dostanou až po anonymizaci, která přijde po pilotu a bude mít vlastní rozhodnutí. Export je proto zatím jen ze zdrojů s vymyšlenými údaji.
 
-**Co promptfoo posílá jinam.** Telemetrie je ve výchozím stavu zapnutá, proto job nastaví `PROMPTFOO_DISABLE_TELEMETRY`, `PROMPTFOO_DISABLE_UPDATE`, `PROMPTFOO_DISABLE_REMOTE_GENERATION` a `PROMPTFOO_DISABLE_SHARING`. Bez přihlášení ke Cloudu a bez sdílení výsledků. Mezipaměť je vypnutá (`PROMPTFOO_CACHE_ENABLED=false`), aby se každé opakování posoudilo znovu a útrata odpovídala skutečnosti.
+**Co promptfoo posílá jinam.** Telemetrie je ve výchozím stavu zapnutá, proto job nastaví `PROMPTFOO_DISABLE_TELEMETRY`, `PROMPTFOO_DISABLE_UPDATE`, `PROMPTFOO_DISABLE_REMOTE_GENERATION` a `PROMPTFOO_DISABLE_SHARING`. Bez přihlášení ke Cloudu a bez sdílení výsledků. Mezipaměť je vypnutá (`PROMPTFOO_CACHE_ENABLED=false`), aby se každé opakování posoudilo znovu a útrata odpovídala skutečnosti. Vypnout všechno nejde: i s `PROMPTFOO_DISABLE_TELEMETRY` promptfoo 0.125.1 pošle na `r.promptfoo.app` událost „telemetry disabled“ (UUID instalace, verze, platforma, příznak CI; bez promptů a klíče, e-mail jen s lokálním účtem) a vypínač jsem nenašel. `pnpm test` navíc zkouší `169.254.169.254`. Testy proto běží bez klíče a bez volání modelu, ne bez sítě.
+
+**Ochrana klíče.** Job nastaví `PROMPTFOO_INSECURE_SSL=false`, promptfoo jinak certifikát neověřuje a klíč by odešel i na server s cizím certifikátem. A `PROMPTFOO_DISABLE_TEMPLATING=true`, jinak se text z exportu vykreslí jako Nunjucks a kód ve značce běží v procesu s klíčem. Naše `rubricPrompt` se vykreslí dál. `{{ jméno }}` přesně podle proměnné testu promptfoo nahradí i tak, dosadí se jen hodnota.
 
 **Ověřeno 6. 11. 2026 z primárních zdrojů:**
 
@@ -29,6 +31,8 @@ Odpovědi Báry posuzuje model od jiného poskytovatele, než který je generuje
 - **Kód ukončení:** selhání testu vrací 100 (`PROMPTFOO_FAILED_TEST_EXIT_CODE`), jiná chyba 1 ([příkazová řádka](https://www.promptfoo.dev/docs/usage/command-line/)).
 - **Limit v OpenAI:** tvrdý limit projektu vrací `project_spend_limit_exceeded` ([spend limits](https://developers.openai.com/api/docs/guides/spend-limits)). `max_output_tokens` zahrnuje i úvahy a nedokončená odpověď se platí ([reasoning](https://developers.openai.com/api/docs/guides/reasoning)).
 - **Mezipaměť:** [nastavení mezipaměti](https://www.promptfoo.dev/docs/configuration/caching/).
+- **Převod `unsure` (ověřeno v #566 testem s falešným poskytovatelem):** `unsure` je `pass: false`. Promptfoo z odpovědi soudce bere jen `pass`, `score` a `reason`, pole navíc nezachová, ale zachová `metadata` poskytovatele. Verdikty proto nese `metadata`.
+- **Vnořená instalace (ověřeno v #566):** pnpm ve složce s vlastním `pnpm-workspace.yaml` kořenový workspace ignoruje a použije vlastní lockfile, z čistého stavu i s `--frozen-lockfile`.
 - **Data v promptfoo:** telemetrie podle dokumentace neobsahuje prompty, výstupy ani klíče, s lokálním účtem ale e-mail a ID ([telemetrie](https://www.promptfoo.dev/docs/configuration/telemetry/), [FAQ](https://www.promptfoo.dev/docs/faq/)).
 - **Data v OpenAI:** `/v1/responses` se netrénuje, logy zneužití až 30 dní, nulová retence jen po schválení ([data controls](https://developers.openai.com/api/docs/guides/your-data)).
 - **Připnutí:** `pnpm-workspace.yaml` má `minimumReleaseAge: 20160`, verze 0.125.1 tedy smí do lockfile od 8. 11. 2026. Šla do něj 7. 11. jedinou výjimkou `minimumReleaseAgeExclude: promptfoo@0.125.1` v `apps/api/evals/judge` (zakladatel 7. 11. 2026: „nebo vytvorime vyjinku toto je na evaly a ne produkcni kod“), ostatní balíčky i kořen pravidlo drží. Promptfoo vyžaduje Node `>=22.22.0`, CI má Node 24. Mezi závislostmi je `@libsql/client`, `better-sqlite3` ne (`package.json` promptfoo).
@@ -37,8 +41,7 @@ Odpovědi Báry posuzuje model od jiného poskytovatele, než který je generuje
 
 - Jestli skutečné OpenAI hlásí `cache_write_tokens`. Do `cost` na řádku výsledku se cena soudce nepromítá, obal ji proto sčítá sám (#566). Bez toho pole promptfoo cenu `gpt-6-sol` nespočítá a shrnutí napíše „neznámá“; ukáže to až první běh zakladatele.
 - Jak rychle po překročení zabere tvrdý limit OpenAI. Běh ho proto může o něco přečerpat.
-- Jak přenést `unsure` do tvaru `pass`, `score`, `reason`, a jestli promptfoo zachová pole navíc ve schématu. Ověří #566 testem s falešným poskytovatelem.
-- Jestli pnpm ve vnořené složce s vlastním `pnpm-workspace.yaml` opravdu ignoruje kořenový workspace. Ověří #566.
+- Jestli tvrdý limit OpenAI vrací u `project_spend_limit_exceeded` i `type: insufficient_quota`. Bez něj ho promptfoo 0.125.1 nepozná jako vyčerpanou kvótu a čeká do `PROMPTFOO_MAX_EVAL_TIME_MS`, tedy až 20 minut; výsledek je „neposouzeno“ (test v #566). Mapování kódu až po prvním běhu.
 - Budoucnost otevřeného promptfoo po koupi. Oficiální závazek jsem nenašel, proto pevná verze a tenká konfigurace.
 
 ## Considered Options

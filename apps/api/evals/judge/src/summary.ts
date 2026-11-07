@@ -96,6 +96,8 @@ const HEADING = '## Soudce Sol (promptfoo, jen pro srovnání)';
 
 const notJudgedLine = (reason: string) => `**Neposouzeno:** ${redact(reason)}. Nic z toho není úspěch.`;
 
+const spendText = (spend: number | null) => `Útrata OpenAI: ${spend === null ? 'neznámá' : `${spend.toFixed(6)} USD`}.`;
+
 const cell = (text: string) => text.replace(/\|/g, '\\|').replace(/\s+/g, ' ').slice(0, 200);
 
 const label = (pass: boolean | null) => (pass === null ? '–' : pass ? 'platí' : 'neplatí');
@@ -111,7 +113,7 @@ export function markdown(list: Row[], spend: number | null, incomplete: Record<s
     HEADING,
     '',
     ...(reason === null ? [] : [notJudgedLine(reason), '']),
-    `Posouzeno ${judged.length}, **neposouzeno ${notJudgedCount}**, bez textu ${list.length - judged.length - notJudgedCount}. Jinak než dnešní soudce: ${differ}. Útrata OpenAI: ${spend === null ? 'neznámá' : `${spend.toFixed(6)} USD`}.`,
+    `Posouzeno ${judged.length}, **neposouzeno ${notJudgedCount}**, bez textu ${list.length - judged.length - notJudgedCount}. Jinak než dnešní soudce: ${differ}. ${spendText(spend)}`,
     'O výsledku běhu rozhoduje dnešní soudce; verdikty Solu se do pass^k nepočítají.',
     '',
     '| Položka | Dnešní soudce | Sol | Důvod Solu |',
@@ -122,9 +124,9 @@ export function markdown(list: Row[], spend: number | null, incomplete: Record<s
   return `${lines.join('\n')}\n`;
 }
 
-/** Shrnutí běhu, ve kterém soudce vůbec nezačal (třeba chybí klíč). */
-export function notJudged(reason: string): string {
-  return `${HEADING}\n\n${notJudgedLine(reason)}\n`;
+/** Shrnutí běhu bez výsledku. `spend` jen když soudce začal: co se stihlo zaplatit, se nesmí ztratit. */
+export function notJudged(reason: string, spend?: number | null): string {
+  return `${HEADING}\n\n${notJudgedLine(reason)}\n${spend === undefined ? '' : `\n${spendText(spend)}\n`}`;
 }
 
 /** Výpis do logu a do shrnutí běhu. */

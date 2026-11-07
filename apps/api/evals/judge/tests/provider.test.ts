@@ -13,7 +13,7 @@ import { MAX_OUTPUT_TOKENS, SOL, solOptions } from '../src/SolJudge.ts';
 import { COMPLETE, ITEMS, offlinePromptfoo } from './fixtures.ts';
 
 /*
- * Skutečný poskytovatel promptfoo bez sítě: tělo požadavku přímo z `getOpenAiBody` a celý `main` proti
+ * Skutečný poskytovatel promptfoo bez OpenAI: tělo požadavku přímo z `getOpenAiBody` a celý `main` proti
  * místnímu falešnému serveru. Špatný klíč v `solOptions` by jinak prošel a poznal by se až při
  * zaplaceném běhu. Klíč je vymyšlený a požadavky končí na 127.0.0.1.
  */
@@ -135,4 +135,37 @@ test('odmítnutý klíč je pevná hláška, text od serveru se nikam nedostane'
   assert.match(row.sol_reason, /OPENAI_API_KEY/);
   assert.equal(spend, null);
   assert.equal(`${summary}${file}`.includes('sk-secret'), false);
+});
+
+// Tvrdý limit OpenAI (ADR 0045). Bez `type: insufficient_quota` ho promptfoo 0.125.1 bere za běžný limit
+// rychlosti a čeká do `PROMPTFOO_MAX_EVAL_TIME_MS`. Mapování kódu až po prvním běhu; dnes musí aspoň platit,
+// že je to „neposouzeno“ a běh skončí.
+const SPEND_LIMIT = { message: 'Project spend limit exceeded.', code: 'project_spend_limit_exceeded' };
+
+async function judgeWithinLimit(error: object) {
+  process.env.PROMPTFOO_MAX_EVAL_TIME_MS = '1500';
+  try {
+    const started = Date.now();
+    const result = await judgeConversation({ status: 429, body: { error } });
+
+    return { ...result, elapsed: Date.now() - started };
+  } finally {
+    delete process.env.PROMPTFOO_MAX_EVAL_TIME_MS;
+  }
+}
+
+test('limit útraty bez type: insufficient_quota čeká do časového limitu a je neposouzeno', async () => {
+  const { code, row, elapsed } = await judgeWithinLimit({ ...SPEND_LIMIT, type: 'invalid_request_error' });
+
+  assert.equal(code, 1);
+  assert.equal(row.status, 'not_judged');
+  assert.ok(elapsed >= 1400, String(elapsed));
+});
+
+test('limit útraty s type: insufficient_quota skončí hned a je neposouzeno', async () => {
+  const { code, row, elapsed } = await judgeWithinLimit({ ...SPEND_LIMIT, type: 'insufficient_quota' });
+
+  assert.equal(code, 1);
+  assert.equal(row.status, 'not_judged');
+  assert.ok(elapsed < 1400, String(elapsed));
 });

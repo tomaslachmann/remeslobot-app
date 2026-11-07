@@ -73,7 +73,7 @@ jobs:
           package_json_file: apps/api/evals/judge/package.json
       - run: pnpm install --frozen-lockfile
       - run: pnpm typecheck
-      # Konfigurace a tvar výstupu s falešným Solem, bez klíče a bez sítě.
+      # Konfigurace a tvar výstupu s falešným Solem, bez klíče a bez volání modelu.
       - run: pnpm test
       - if: failure()
         run: node src/notJudged.ts "instalace nebo test soudce selhaly před evaly"
@@ -177,6 +177,11 @@ jobs:
       PROMPTFOO_DISABLE_REMOTE_GENERATION: "true"
       PROMPTFOO_DISABLE_SHARING: "1"
       PROMPTFOO_CACHE_ENABLED: "false"
+      # Promptfoo bez téhle proměnné certifikát neověřuje a klíč by odešel komukoli.
+      PROMPTFOO_INSECURE_SSL: "false"
+      # Text z exportu se nesmí vykreslit jako šablona, kód ve značce by běžel v procesu s klíčem.
+      # `rubricPrompt` soudce se vykreslí dál.
+      PROMPTFOO_DISABLE_TEMPLATING: "true"
       # Celý běh soudce nejvýš 20 minut; útratu tvrdě drží limit projektu v OpenAI (ADR 0045).
       PROMPTFOO_MAX_EVAL_TIME_MS: "1200000"
     steps:

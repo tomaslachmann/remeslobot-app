@@ -262,7 +262,9 @@ gh workflow run evals.yml -f cases=termin-k-zakazce -f repeat=1 -f max_cost=0.20
   z `Judge/judge.md` a `ChangeSentence/judge.md` (beze změny), u rozhovoru JSON `{claim, conversation}`,
   u věty `{claims, sentence_data}` a „Věta: …“. Každý druh je modul v `src/kinds/` za jedním rozhraním.
   Věta, která nevznikla (`not_generated`), se neposílá; rozhovor s prázdným textem (Bára mlčela) ano.
-  Důkazy (`evidence`) ne. TODO(#601): důkazy až po srovnání #568 (zakladatel 7. 11. 2026: „Až po srovnání
+  Text z exportu se nevykresluje jako šablona (`PROMPTFOO_DISABLE_TEMPLATING`), jen `{{ jméno }}` přesně
+  podle proměnné testu (`item_id`, `kind`, `claims`, `instructions`, `judge_input`, `judge_context`)
+  promptfoo nahradí její hodnotou. Důkazy (`evidence`) ne. TODO(#601): důkazy až po srovnání #568 (zakladatel 7. 11. 2026: „Až po srovnání
   #568 (Recommended)“).
 - **Verdikt:** Sol odpovídá dnešním schématem (`verdict` a `reason`, u věty `holds`, `others`,
   `naturalness`). Tenký obal `src/SolJudge.ts` ho převede na `pass`, `score`, `reason` pro
@@ -282,5 +284,8 @@ gh workflow run evals.yml -f cases=termin-k-zakazce -f repeat=1 -f max_cost=0.20
   na celý běh. Mezipaměť i telemetrie promptfoo jsou vypnuté. Do součtu jde každá odpověď, i nedokončená;
   když některá cenu nenese, shrnutí napíše „neznámá“, ne nulu.
 - **Data:** k OpenAI jdou jen eval fixtury s vymyšlenými údaji, nikdy skutečné rozhovory (ADR 0045).
-- **Test** s falešným Solem, bez klíče a bez sítě:
+  Klíč jde jen přes ověřené TLS (`PROMPTFOO_INSECURE_SSL=false`). I s vypnutou telemetrií promptfoo
+  pošle událost na `r.promptfoo.app`, bez promptů a klíče (co přesně, je v ADR 0045).
+- **Test** s falešným Solem, bez klíče a bez volání modelu:
   `pnpm install --frozen-lockfile && pnpm typecheck && pnpm test` v `apps/api/evals/judge/`.
+  Síť to úplně nevypne, promptfoo zkouší `r.promptfoo.app` a `169.254.169.254` (ADR 0045).

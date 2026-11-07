@@ -10,7 +10,7 @@ import { markdown, rows, type ResultLike } from '../src/summary.ts';
 import { ANSWERS, COMPLETE, DOCUMENT, ITEMS, fakeSol, offlinePromptfoo } from './fixtures.ts';
 
 /*
- * Celý běh promptfoo s falešným Solem, bez klíče a bez sítě (#566). Falešný Sol zaznamená, co
+ * Celý běh promptfoo s falešným Solem, bez klíče a bez volání modelu (#566). Falešný Sol zaznamená, co
  * dostal; každé posouzení tak musí projít obalem, jinak by ho počet volání neseděl.
  */
 
@@ -90,12 +90,31 @@ test('rozhovor s prázdným textem (Bára mlčela) se posoudí jako u dnešního
   assert.equal(list[0]!.status, 'judged');
 });
 
-test('text se značkami šablony dojde k Solu doslova a proměnné prostředí se do něj nedosadí', async () => {
-  const body = 'Cena {{ neznama }} {{ env.HOME }} {% if x %} <b>&"\' {# #}';
-  const braces = { ...ITEMS.conversation, context: { conversation: [{ from: 'customer', channel: 'sms', body }] } };
-  const { calls } = await run(ANSWERS, documentOf(braces));
+const saying = (body: string, index: number): ExportItem => ({
+  ...ITEMS.conversation,
+  id: `sablona:1:conversation::${index}`,
+  context: { conversation: [{ from: 'customer', channel: 'sms', body }] },
+});
 
-  assert.equal(JSON.parse(JSON.parse(calls[0]!.prompt)[1].content).conversation[0].body, body);
+const askedBodies = (calls: { prompt: string }[]) => calls.map((call) => JSON.parse(JSON.parse(call.prompt)[1].content).conversation[0].body as string);
+
+test('text z exportu se nevykreslí jako šablona: kód ve značce neběží a tělo dojde k Solu doslova', async () => {
+  const code = "{{ 'x'.constructor.constructor('globalThis.__pwned = 1')() }}";
+  const bodies = [code, '{{ 1 / }}', '{{}}', '{% if x %}', '{{ env.HOME }}', '<b>&"\' {# #}'];
+  const { calls, list } = await run(ANSWERS, documentOf(...bodies.map(saying)));
+
+  assert.equal((globalThis as { __pwned?: unknown }).__pwned, undefined);
+  assert.deepEqual(list.map((row) => row.status), bodies.map(() => 'judged'));
+  assert.deepEqual(askedBodies(calls).sort(), [...bodies].sort());
+});
+
+// Známé omezení promptfoo 0.125.1, popsané v README: `{{ jméno }}` přesně podle proměnné testu nahradí
+// `resolveVariables` i s vypnutými šablonami. Dosadí jen hodnotu, kód se nevykoná.
+test('jméno proměnné testu ve značce se nahradí její hodnotou', async () => {
+  const item = saying('Položka {{ item_id }}', 1);
+  const { calls } = await run(ANSWERS, documentOf(item));
+
+  assert.deepEqual(askedBodies(calls), [`Položka ${item.id}`]);
 });
 
 test('volání delegátovi předá třetí argument promptfoo (abortSignal)', async () => {

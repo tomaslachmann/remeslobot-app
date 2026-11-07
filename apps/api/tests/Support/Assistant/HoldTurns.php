@@ -15,6 +15,7 @@ use App\Support\Tenancy\CompanyContext;
 use App\Support\Tenancy\Connections;
 use App\Support\Time\IsoTimeRange;
 use App\Support\Time\TimeRange;
+use App\Support\Time\Timezone;
 use Carbon\CarbonImmutable;
 use Closure;
 use Illuminate\Support\Facades\DB;
@@ -35,7 +36,8 @@ final class HoldTurns
      */
     public static function input(TimeRange|array $slot, ?string $jobId, ?string $title = null, string $kind = 'survey'): array
     {
-        $parts = array_map(fn (TimeRange $part) => IsoTimeRange::toFields($part), is_array($slot) ? $slot : [$slot]);
+        $timezone = Timezone::fromName(Appointments::TIMEZONE);
+        $parts = array_map(fn (TimeRange $part) => IsoTimeRange::toFieldsIn($part, $timezone), is_array($slot) ? $slot : [$slot]);
 
         return ['kind' => $kind, 'parts' => $parts, 'job_id' => $jobId, 'title' => $title];
     }

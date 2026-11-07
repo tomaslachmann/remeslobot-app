@@ -13,14 +13,8 @@ use Throwable;
  */
 final class IsoTimeRange
 {
-    /** @return array{starts_at: string, ends_at: string} */
-    public static function toFields(TimeRange $range): array
-    {
-        return ['starts_at' => $range->start->toIso8601String(), 'ends_at' => $range->end->toIso8601String()];
-    }
-
     /**
-     * Stejné pole s posunem pásma `$timezone`: pro čas, který aplikace ukazuje tak, jak je napsaný.
+     * Pole s posunem pásma `$timezone`: pro čas, který aplikace ukazuje tak, jak je napsaný.
      *
      * @return array{starts_at: string, ends_at: string}
      */

@@ -13,6 +13,7 @@ use App\Domain\Jobs\JobLookup;
 use App\Domain\Jobs\JobStatus;
 use App\Domain\Rooms\Room;
 use App\Support\Tenancy\CompanyContext;
+use Tests\Support\Actions\SetRawTimezone;
 use Tests\Support\Appointments;
 use Tests\Support\Assistant\RecordingDecision;
 use Tests\Support\Assistant\Turns;
@@ -125,6 +126,17 @@ it('job_status vrátí zakázku zákazníka tahu v tvaru open_jobs jen s jejími
                 'parts' => [['starts_at' => '2026-11-11T09:00:00+01:00', 'ends_at' => '2026-11-11T10:00:00+01:00']],
             ]],
         ]);
+});
+
+it('job_status ve firmě v jiném pásmu: časy částí mají její posun, ne pražský (#621)', function () {
+    $scene = Appointments::scene();
+    $scene->held($scene->tradesman(), Appointments::slot('2026-11-11 09:00'));
+    CompanyActions::run($scene->company, new SetRawTimezone('Asia/Tokyo'));
+
+    $outcome = readTurn($scene->company, readRoom($scene->company, $scene->customerId), JobStatusTool::NAME, ['job_id' => $scene->jobId]);
+
+    expect(readBody($outcome)['appointments'][0]['parts'])
+        ->toBe([['starts_at' => '2026-11-11T17:00:00+09:00', 'ends_at' => '2026-11-11T18:00:00+09:00']]);
 });
 
 it('job_status zakázky jiného zákazníka odmítne brána a nástroj nic nepřečte', function () {

@@ -17,6 +17,7 @@ use App\Domain\Jobs\JobStatus;
 use App\Domain\Proposals\Proposal;
 use App\Support\Tenancy\CompanyContext;
 use Illuminate\Support\Str;
+use Tests\Support\Actions\SetRawTimezone;
 use Tests\Support\Appointments;
 use Tests\Support\Assistant\HoldTurns;
 use Tests\Support\Assistant\RecordingDecision;
@@ -157,6 +158,24 @@ it('čas před lhůtou se nepodrží a model dostane volné časy až po lhůtě
         ->and(HoldTurns::freeSlots($result))->toBe(['2026-11-10 12:00', '2026-11-11 08:00'])
         // Volné časy jdou modelu v pásmu firmy (#621), aby je zákazníkovi neřekl o hodinu posunuté.
         ->and(HoldTurns::facts($result)['free_slots'][0])->toBe(['starts_at' => '2026-11-10T12:00:00+01:00', 'ends_at' => '2026-11-10T13:00:00+01:00']);
+});
+
+it('firma v jiném pásmu: volné časy i lhůta podržení mají její posun, ne pražský (#621)', function () {
+    $scene = Appointments::scene();
+    GrantedAreas::install(false);
+    CompanyActions::run($scene->company, new SetRawTimezone('Asia/Tokyo'));
+    // Teď je v Tokiu pondělí 18:00, lhůta úterý 12:00 tokijského času; 7:00 je před ní.
+    FakeModel::swap([
+        HoldTurns::call(HoldTurns::input(Appointments::slot('2026-11-09 23:00'), $scene->jobId)),
+        HoldTurns::retry(fn (array $facts) => ['kind' => 'survey', 'parts' => [$facts['free_slots'][0]], 'job_id' => $scene->jobId, 'title' => null]),
+        Reply::withText('Hotovo.'),
+    ]);
+
+    Turns::run($scene->company, HoldTurns::room($scene));
+
+    expect(HoldTurns::facts(RecordingDecision::output('call_hold'))['free_slots'][0])
+        ->toBe(['starts_at' => '2026-11-10T12:00:00+09:00', 'ends_at' => '2026-11-10T13:00:00+09:00'])
+        ->and(HoldTurns::facts(RecordingDecision::output('call_hold_retry'))['hold_expires_at'])->toBe('2026-11-10T12:00:00+09:00');
 });
 
 // Review #401, S1: čas, který podržet nejde, se u nové poptávky ověří dřív, než poptávka vznikne.

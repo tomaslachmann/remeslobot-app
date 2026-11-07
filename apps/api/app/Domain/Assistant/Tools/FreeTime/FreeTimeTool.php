@@ -99,13 +99,9 @@ final readonly class FreeTimeTool implements Free, TurnTool
             return ToolOutcome::error('Firma ještě nemá nastavenou pracovní dobu, volno z kalendáře spočítat nejde. Řekni to řemeslníkovi.');
         }
         // Blok volna má okno jako `{start, end}` (kontrakt bloku, mobil); převod času je v IsoTimeRange.
-        $window = function (TimeRange $free) use ($now, $timezone): array {
-            $fields = IsoTimeRange::toFieldsIn(new TimeRange(max($free->start, $now), $free->end), $timezone);
-
-            return ['start' => $fields['starts_at'], 'end' => $fields['ends_at']];
-        };
         $slots = ['from' => (string) $from, 'to' => (string) $to, 'windows' => array_map(
-            $window, app(Availability::class)->slots($known->snapshot, $range),
+            fn (TimeRange $free) => ['start' => IsoTimeRange::instantIn(max($free->start, $now), $timezone), 'end' => IsoTimeRange::instantIn($free->end, $timezone)],
+            app(Availability::class)->slots($known->snapshot, $range),
         ), 'unknown' => $known->unknown];
 
         return SourcedResult::of(self::NAME, $slots, new Block(FreeTimeBlock::NAME, $slots));

@@ -2,6 +2,9 @@
 
 namespace App\Domain\Assistant\Tools\ReplyCustomer;
 
+use App\Domain\Actions\Actor;
+use App\Domain\Actions\Risk\RiskDecision;
+use App\Domain\Actions\Risk\RiskPolicy;
 use App\Domain\Ai\ToolCall;
 use App\Domain\Assistant\AssistantTurn;
 use App\Domain\Assistant\Gate\Claims\ClaimsStep;
@@ -20,7 +23,7 @@ use App\Support\Tenancy\CompanyContext;
  */
 final readonly class ReplyClaims
 {
-    public function __construct(private ClaimKinds $kinds, private Script $script) {}
+    public function __construct(private ClaimKinds $kinds, private Script $script, private RiskPolicy $risk) {}
 
     /**
      * Scénář tahu a tvrzení volání v pořadí odpovědi: druh (`null` = druh, který registr nezná)
@@ -46,12 +49,34 @@ final readonly class ReplyClaims
     }
 
     /**
+     * Nejpřísnější rozhodnutí tříd rizika druhů tvrzení ({@see ClaimKind::riskType()}) za aktéra
+     * v rozsahu zákazníka `$personId`; `null` = žádné tvrzení, nebo některé bez opory (o odpovědi
+     * pak rozhodne nástroj podle druhu). Podle druhu se nevětví.
+     *
+     * @param  list<array{claim: array<string, mixed>, kind: ClaimKind|null, support: array<string, mixed>|null}>  $resolved  z {@see of()}
+     */
+    public function decision(array $resolved, Actor $actor, ?string $personId): ?RiskDecision
+    {
+        $strictest = null;
+
+        foreach ($resolved as ['kind' => $kind, 'support' => $support]) {
+            if ($kind === null || $support === null) {
+                return null;
+            }
+            $decision = $this->risk->decide($actor, $kind->riskType(), $personId);
+            $strictest = $strictest === null || $decision->stricterThan($strictest) ? $decision : $strictest;
+        }
+
+        return $strictest;
+    }
+
+    /**
      * Tvrzení, jak je poslal model (tvar hlídá strict schéma nástroje). Pořadí drží čísla `{claim:n}`,
      * proto se nic nevynechá: co není objekt, je tvrzení bez druhu.
      *
      * @return list<array<string, mixed>>
      */
-    private static function claims(ToolCall $call): array
+    public static function claims(ToolCall $call): array
     {
         $claims = $call->input['claims'] ?? null;
 

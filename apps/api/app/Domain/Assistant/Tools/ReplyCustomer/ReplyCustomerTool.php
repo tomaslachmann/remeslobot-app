@@ -73,6 +73,8 @@ final readonly class ReplyCustomerTool implements Free, TurnTool
     /** Zpráva řemeslníkovi u odpovědi, která odešla bez ptaní, podle rodu persony: ženský, mužský tvar. */
     private const array NOTICE = ['Zákazníkovi jsem rovnou odpověděla: „%s“', 'Zákazníkovi jsem rovnou odpověděl: „%s“'];
 
+    private const array NOTICE_RESUMED = ['Zákazníkovi jsem rovnou odpověděla.', 'Zákazníkovi jsem rovnou odpověděl.'];
+
     public function __construct(private ClaimKinds $kinds, private TurnJournal $journal) {}
 
     public function name(): string
@@ -116,12 +118,13 @@ final readonly class ReplyCustomerTool implements Free, TurnTool
     {
         $turn = $run->turn;
 
-        // Obnovený tah: zpráva pod klíčem volání už je, kontrola se neopakuje a nic se neposílá.
+        // Obnovený tah: zpráva pod klíčem volání už je, kontrola se neopakuje a nic se neposílá. Zpráva
+        // řemeslníkovi u „proveď a oznam“ vznikla před odesláním a pod svým klíčem už je (`TurnNotice`).
         if ($this->holds($turn, [$run->idempotencyKey])) {
-            return new ToolOutcome(self::SENT, endsTurn: true);
+            return new ToolOutcome(self::SENT, notice: $this->notice($turn, null), endsTurn: true);
         }
 
-        return $this->refusal($turn) ?? $this->notSent($run) ?? $this->checked($call, $turn);
+        return $this->refusal($turn) ?? $this->notSent($run) ?? $this->checked($call, $run);
     }
 
     /**
@@ -186,9 +189,11 @@ final readonly class ReplyCustomerTool implements Free, TurnTool
     }
 
     /** Tvrzení, kontrakt zástupných míst a kontrolní volání; projde jen celé. */
-    private function checked(ToolCall $call, AssistantTurn $turn): ToolOutcome
+    private function checked(ToolCall $call, ToolRun $run): ToolOutcome
     {
-        [$script, $claims] = app(ReplyClaims::class)->of($call, $turn);
+        $turn = $run->turn;
+        $replyClaims = app(ReplyClaims::class);
+        [$script, $claims] = $replyClaims->of($call, $turn);
         $phrases = [];
         $supports = [];
 
@@ -200,11 +205,30 @@ final readonly class ReplyCustomerTool implements Free, TurnTool
             $phrases[] = $phrase;
             $supports[] = ['kind' => $kind->name(), ...$support, ...($phrase === null ? [] : ['phrase' => $phrase])];
         }
+        if ($this->aboveGate($replyClaims, $claims, $run)) {
+            return $this->failed($turn, self::NOT_SENT, 'Odpověď neodešla.');
+        }
         $input = $call->input['text'] ?? null;
         $text = new ClaimText(is_string($input) ? $input : '', $phrases);
         $violation = $text->violation();
 
         return $violation === null ? $this->afterCheck($turn, $text->rendered(), $supports) : $this->failed($turn, $violation);
+    }
+
+    /**
+     * Tvrzení slibují víc, než brána pustila? Brána rozhodla nad svým snímkem scénáře; když položka
+     * mezi bránou a nástrojem (i po obnově tahu) dostala oporu, rozhodnutí tříd rizika tvrzení teď
+     * přesáhne strop verdiktu z brány a odpověď neodejde. Bez stropu platí nejpřísnější (fail-closed).
+     *
+     * @param  list<array{claim: array<string, mixed>, kind: ClaimKind|null, support: array<string, mixed>|null}>  $claims
+     */
+    private function aboveGate(ReplyClaims $replyClaims, array $claims, ToolRun $run): bool
+    {
+        $actor = $run->actor();
+        $person = CompanyContext::run($run->turn->companyId, fn () => RoomCustomer::of($run->turn->subjectId));
+        $decision = $replyClaims->decision($claims, $actor, $person);
+
+        return $decision !== null && ($actor->ceiling ?? VerdictCeiling::freeOnly())->refusal($decision) !== null;
     }
 
     /**
@@ -241,13 +265,16 @@ final readonly class ReplyCustomerTool implements Free, TurnTool
 
     /**
      * Co řemeslník dostane, když odpověď odešla bez ptaní, protože oblast povolil (rozhodnutí brány
-     * „proveď a oznam“); jinde se zpráva nepoužije.
+     * „proveď a oznam“); jinde se zpráva nepoužije. `$text` = `null` u obnovy, kde zpráva už je.
+     *
+     * TODO(#58): zpráva vznikne dřív, než odpověď přijmou odchozí zprávy (pořadí rozhodnutí a předání
+     * režimem v `ToolCalls`); když ji odmítnou, řemeslník má zprávu o odpovědi, která neodešla.
      */
-    private function notice(AssistantTurn $turn, string $text): string
+    private function notice(AssistantTurn $turn, ?string $text): string
     {
         $persona = CompanyContext::run($turn->companyId, fn () => app(AssistantPersonas::class)->of($turn->companyId));
 
-        return sprintf($persona->gender->pick(...self::NOTICE), $text);
+        return $text === null ? $persona->gender->pick(...self::NOTICE_RESUMED) : sprintf($persona->gender->pick(...self::NOTICE), $text);
     }
 
     /**

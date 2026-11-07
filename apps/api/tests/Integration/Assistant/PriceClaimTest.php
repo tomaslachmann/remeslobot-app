@@ -1,11 +1,19 @@
 <?php
 
+use App\Domain\Actions\Actor;
+use App\Domain\Actions\Ceiling\VerdictCeiling;
+use App\Domain\Actions\Risk\Verdict;
 use App\Domain\Ai\FakeModel;
 use App\Domain\Ai\Reply;
+use App\Domain\Assistant\Internal\TurnJournal;
+use App\Domain\Assistant\Subjects\Room\RoomTurnSubject;
 use App\Domain\Assistant\Tools\ReplyCustomer\Claims\Info\InfoClaim;
 use App\Domain\Assistant\Tools\ReplyCustomer\Claims\Price\PriceClaim;
 use App\Domain\Assistant\Tools\ReplyCustomer\ReplyCustomerTool;
+use App\Domain\Assistant\Tools\ToolRun;
+use App\Domain\Assistant\TurnFailed;
 use App\Domain\Company\Company;
+use App\Domain\Proposals\TurnKey;
 use App\Domain\Rooms\Outbound\OutboundMessages;
 use App\Domain\Rooms\Outbound\OutboundQueue;
 use App\Domain\Rooms\RoomCustomer;
@@ -212,3 +220,46 @@ it('nástroj nabízí tvrzení price s položkou a množstvím, popis už cenu n
         ->and($price[0]['properties']['quantity']['type'])->toBe(['number', 'null'])
         ->and($definition->description)->toContain('tvrzením price')->not->toContain('Cenu ani termín');
 });
+
+it('obnova tahu s povolenou cenou po odeslání: tah skončí hotový, druhá zpráva ani druhé oznámení nevznikne', function () {
+    $company = Companies::create('Hájek podlahy');
+    $id = PriceList::confirmedItem($company);
+    $room = ReplyTurns::room($company);
+    GrantedAreas::install(true, onlyType: PriceClaim::class);
+    $model = FakeModel::swap([ReplyTurns::call('Pokládka vyjde {claim:1}.', [priceClaim($id, 12)]), ReplyTurns::checkPasses()]);
+    Turns::breakInserts('assistant_turn_steps', 'tool_result');
+
+    expect(fn () => Turns::run($company, $room))->toThrow(TurnFailed::class);
+    Turns::repairInserts();
+    Turns::run($company, $room);
+
+    expect(array_column(Turns::outbound($company, $room), 'body'))->toBe(['Pokládka vyjde orientačně 4–5 tisíc.'])
+        ->and(priceClaimNotices($company))->toBe(['Zákazníkovi jsem rovnou odpověděla: „Pokládka vyjde orientačně 4–5 tisíc.“'])
+        ->and(ReplyTurns::checkCalls($model))->toHaveCount(1)
+        ->and(Turns::all($company)[0]->state)->toBe('done')
+        ->and(Turns::handoffs($company))->toBe([]);
+});
+
+it('cena, která dostala oporu až po rozhodnutí brány, neodejde nad strop verdiktu z brány', function (?VerdictCeiling $ceiling) {
+    $company = Companies::create('Hájek podlahy');
+    $id = PriceList::confirmedItem($company);
+    $room = ReplyTurns::room($company);
+    GrantedAreas::install(false);
+    $model = FakeModel::swap([Reply::withToolCall('lookup', [], id: 'call_lookup')]);
+    Turns::breakInserts('assistant_turn_steps', 'tool_result');
+    expect(fn () => Turns::run($company, $room))->toThrow(TurnFailed::class);
+    Turns::repairInserts();
+    $turn = app(TurnJournal::class)->running($company->id, RoomTurnSubject::NAME, $room);
+    $actor = Actor::assistant($company->id);
+    $call = ReplyTurns::call('Pokládka vyjde {claim:1}.', [priceClaim($id, 12)])->toolCalls()[0];
+
+    $outcome = app(ReplyCustomerTool::class)->run($call, new ToolRun($turn, TurnKey::call($turn->id, 99, 0), $ceiling === null ? $actor : $actor->under($ceiling)));
+
+    expect($outcome->isError)->toBeTrue()
+        ->and($outcome->reply)->toBeNull()
+        ->and(ReplyTurns::checkCalls($model))->toBe([])
+        ->and(Turns::outbound($company, $room))->toBe([]);
+})->with([
+    'brána pustila bez názoru' => [fn () => VerdictCeiling::gate(Verdict::Execute, null, false)],
+    'bez stropu' => [null],
+]);

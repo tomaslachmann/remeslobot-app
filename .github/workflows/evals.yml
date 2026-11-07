@@ -45,6 +45,11 @@ on:
         type: boolean
         required: false
         default: false
+      labelled_set:
+        description: "Posoudit soudcem Sol jen označenou sadu (false-pass rate, #567): bez evalů a bez Anthropicu, stojí peníze u OpenAI; má přednost před sol_judge"
+        type: boolean
+        required: false
+        default: false
 
 permissions:
   contents: read
@@ -55,10 +60,10 @@ concurrency:
 
 jobs:
   # Instalace a testy soudce Sol bez klíčů, jen s `sol_judge` (ADR 0045, #566): selhání musí předběhnout
-  # útratu v jobu evals. Bez `sol_judge` se přeskočí a evals běží jako dřív.
+  # útratu v jobu evals. Bez `sol_judge` a `labelled_set` se přeskočí a evals běží jako dřív.
   # TODO(#569): po přepnutí na promptfoo mají testy soudce běžet i na PR, dnes běží jen tady.
   sol-judge-preflight:
-    if: ${{ inputs.sol_judge }}
+    if: ${{ inputs.sol_judge || inputs.labelled_set }}
     runs-on: runs-on=${{ github.run_id }}/runner=2cpu-linux-x64
     timeout-minutes: 10
     defaults:
@@ -81,8 +86,9 @@ jobs:
 
   evals:
     needs: sol-judge-preflight
-    # Přeskočený preflight (běh bez `sol_judge`) evals neblokuje, spadlý ano.
-    if: ${{ !cancelled() && (needs.sol-judge-preflight.result == 'success' || needs.sol-judge-preflight.result == 'skipped') }}
+    # Přeskočený preflight (běh bez `sol_judge`) evals neblokuje, spadlý ano. Běh nad označenou sadou
+    # (`labelled_set`, #567) evals ani klíč k Anthropicu nikdy nepustí.
+    if: ${{ !inputs.labelled_set && !cancelled() && (needs.sol-judge-preflight.result == 'success' || needs.sol-judge-preflight.result == 'skipped') }}
     # Self-hosted runner RunsOn v AWS zakladatele, stejně jako ci.yml.
     runs-on: runs-on=${{ github.run_id }}/runner=2cpu-linux-x64
     timeout-minutes: 30
@@ -164,9 +170,10 @@ jobs:
   # srovnání: o výsledku běhu dál rozhoduje job evals. Vlastní instalace mimo workspace, klíč
   # OpenAI jen v kroku soudce. Bez klíče nebo exportu job napíše „neposouzeno“ a skončí chybou.
   # `!cancelled()`: po neúspěšném evalu běží (posoudí, co se stihlo, a hlásí neúplný běh), po zrušení ne.
+  # S `labelled_set` (#567) je evals přeskočený a stejný job posoudí označenou sadu: nastavení je jen tady.
   sol-judge:
     needs: [sol-judge-preflight, evals]
-    if: ${{ !cancelled() && inputs.sol_judge && needs.sol-judge-preflight.result == 'success' }}
+    if: ${{ !cancelled() && (inputs.sol_judge || inputs.labelled_set) && needs.sol-judge-preflight.result == 'success' }}
     runs-on: runs-on=${{ github.run_id }}/runner=2cpu-linux-x64
     timeout-minutes: 30
     defaults:
@@ -194,7 +201,8 @@ jobs:
         with:
           package_json_file: apps/api/evals/judge/package.json
       - run: pnpm install --frozen-lockfile
-      - uses: actions/download-artifact@v4
+      - if: ${{ !inputs.labelled_set }}
+        uses: actions/download-artifact@v4
         continue-on-error: true
         with:
           name: eval-report
@@ -203,10 +211,15 @@ jobs:
         id: judge
         env:
           OPENAI_API_KEY: ${{ secrets.OPENAI_API_KEY }}
+          LABELLED_SET: ${{ inputs.labelled_set }}
         # Prázdná cesta = export chybí, „neposouzeno“ napíše run.ts.
         run: |
-          export_file=$(ls reports/*.judgments.json 2>/dev/null | head -n 1)
-          node src/run.ts "$export_file" sol-verdicts.json
+          if [ "$LABELLED_SET" = true ]; then
+            node src/labelled/run.ts labels/labelled-v1.json sol-verdicts.json
+          else
+            export_file=$(ls reports/*.judgments.json 2>/dev/null | head -n 1)
+            node src/run.ts "$export_file" sol-verdicts.json
+          fi
       # Soudce své selhání hlásí sám; tenhle krok je pro spadlou instalaci před ním.
       - if: failure() && steps.judge.outcome != 'failure'
         run: node src/notJudged.ts "instalace soudce selhala"
@@ -216,5 +229,5 @@ jobs:
           name: sol-verdicts
           path: apps/api/evals/judge/sol-verdicts.json
           if-no-files-found: ignore
-          # Verdikty a důvody Solu nad texty z evalů s vymyšlenými daty.
+          # Verdikty a důvody Solu nad texty z evalů a označené sady s vymyšlenými daty.
           retention-days: 7

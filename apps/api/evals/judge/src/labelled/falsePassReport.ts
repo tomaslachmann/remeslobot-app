@@ -1,0 +1,82 @@
+import { cell, notJudgedLine, spendText } from '../summary.ts';
+import { SMALL_DENOMINATOR, type FalsePassResult, type LabelledRow, type Scope, type Share } from './falsePass.ts';
+
+/** Shrnutí běhu nad označenou sadou (#567): vždy počty, nejen procenta, a výslovně malý jmenovatel. */
+
+const HEADING = '## Soudce Sol nad označenou sadou (false-pass rate, #567)';
+
+/** Delší než buňka tabulky běhu: poznámka člověka a důvod se v seznamu nesmí uříznout. */
+const LONG_CELL = 1000;
+
+const number = (value: number) => value.toFixed(1).replace('.', ',');
+
+const counted = ({ count, of, share }: Share) => `${count} z ${of}${share === null ? '' : ` (${number(share * 100)} %)`}`;
+
+function countRows(name: string, { by_label: { fails, holds } }: Scope): string[] {
+  return [
+    `| ${name} | \`fails\` | **${fails.holds}** | ${fails.fails} | ${fails.unsure} | ${fails.not_judged} |`,
+    `| ${name} | \`holds\` | ${holds.holds} | **${holds.fails}** | ${holds.unsure} | ${holds.not_judged} |`,
+  ];
+}
+
+function scopeLine(name: string, { false_pass, unsure }: Scope): string {
+  const falsePass =
+    false_pass.of === 0
+      ? 'false-pass nejde spočítat, žádná položka se značkou `fails` nemá verdikt `holds` ani `fails`.'
+      : `false-pass ${counted(false_pass)}.`;
+  const small =
+    false_pass.of > 0 && false_pass.small_denominator
+      ? ` **Malý jmenovatel** (${false_pass.of}, pod ${SMALL_DENOMINATOR}): jedna položka hýbe podílem o ${number(100 / false_pass.of)} procentního bodu, ber to jen orientačně.`
+      : '';
+
+  return `- **${name}:** ${falsePass}${small} \`unsure\` (do false-pass se nepočítá): u značky \`fails\` ${counted(unsure.fails)} posouzených, u \`holds\` ${counted(unsure.holds)} posouzených.`;
+}
+
+function falsePassList(result: FalsePassResult): string[] {
+  if (result.false_passes.length === 0) {
+    return ['Mezi posouzenými položkami není žádná falešně puštěná.'];
+  }
+
+  return [
+    '| Položka | Druh | Případ | Tvrzení | Poznámka člověka | Důvod Solu |',
+    '|---|---|---|---|---|---|',
+    ...result.false_passes.map(
+      (item) => `| ${[item.id, item.kind, item.case, item.claims.join('; '), item.human_note ?? '–', item.sol_reason === '' ? '–' : item.sol_reason].map((text) => cell(text, LONG_CELL)).join(' | ')} |`,
+    ),
+  ];
+}
+
+function notJudgedList(rows: LabelledRow[]): string[] {
+  const list = rows.filter((row) => row.outcome === 'not_judged');
+  if (list.length === 0) {
+    return [];
+  }
+
+  return [`### Neposouzené položky (${list.length})`, '', ...list.map((row) => `- ${cell(row.id)}: ${cell(row.sol_reason)}`), ''];
+}
+
+export function falsePassMarkdown(result: FalsePassResult, rows: LabelledRow[], spend: number | null, reason: string | null): string {
+  const scopes: [string, Scope][] = [['celkem', result.total], ...Object.entries(result.by_kind)];
+  const lines = [
+    HEADING,
+    '',
+    ...(reason === null ? [] : [notJudgedLine(reason), '']),
+    `Značky dal člověk slepě, položek ${rows.length}. ${spendText(spend)} Výsledek nic neblokuje a sada se nesmí použít k ladění instrukcí soudce.`,
+    '',
+    'Tučně: u značky `fails` je Sol `holds` falešně puštěno, u značky `holds` je Sol `fails` falešně odmítnuto.',
+    '',
+    '| Rozsah | Značka člověka | Sol `holds` | Sol `fails` | `unsure` | neposouzeno |',
+    '|---|---|---|---|---|---|',
+    ...scopes.flatMap(([name, scope]) => countRows(name, scope)),
+    '',
+    ...scopes.map(([name, scope]) => scopeLine(name, scope)),
+    '',
+    `### Falešně puštěné položky (${result.false_passes.length})`,
+    '',
+    ...falsePassList(result),
+    '',
+    ...notJudgedList(rows),
+  ];
+
+  return `${lines.join('\n').trimEnd()}\n`;
+}

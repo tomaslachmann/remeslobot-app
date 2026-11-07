@@ -37,11 +37,17 @@ Odpovědi Báry posuzuje model od jiného poskytovatele, než který je generuje
 - **Data v OpenAI:** `/v1/responses` se netrénuje, logy zneužití až 30 dní, nulová retence jen po schválení ([data controls](https://developers.openai.com/api/docs/guides/your-data)).
 - **Připnutí:** `pnpm-workspace.yaml` má `minimumReleaseAge: 20160`, verze 0.125.1 tedy smí do lockfile od 8. 11. 2026. Šla do něj 7. 11. jedinou výjimkou `minimumReleaseAgeExclude: promptfoo@0.125.1` v `apps/api/evals/judge` (zakladatel 7. 11. 2026: „nebo vytvorime vyjinku toto je na evaly a ne produkcni kod“), ostatní balíčky i kořen pravidlo drží. Promptfoo vyžaduje Node `>=22.22.0`, CI má Node 24. Mezi závislostmi je `@libsql/client`, `better-sqlite3` ne (`package.json` promptfoo).
 
+**Ověřeno 7. 11. 2026 skutečným během [42378694570](https://github.com/tomaslachmann/remeslobot-app/actions/runs/42378694570) (`main`, `remeslnik-zitra` a `change-sentence-smith`, 1 opakování, #562):**
+
+- **Přijetí požadavku:** OpenAI přijalo tělo požadavku a u obou druhů, rozhovoru i věty, vrátilo čitelný verdikt.
+- **Workflow:** se `sol_judge` prošlo v Actions a testy soudce běžely na linux-x64, včetně testu TLS s `openssl` (běh [42377689962](https://github.com/tomaslachmann/remeslobot-app/actions/runs/42377689962)).
+- **Cena:** promptfoo dalo cenu a shrnutí napsalo částku. Do `cost` na řádku výsledku se cena soudce nepromítá, obal ji proto sčítá sám (#566).
+
 **Neověřeno:**
 
-- Jestli skutečné OpenAI hlásí `cache_write_tokens`. Do `cost` na řádku výsledku se cena soudce nepromítá, obal ji proto sčítá sám (#566). Bez toho pole promptfoo cenu `gpt-6-sol` nespočítá a shrnutí napíše „neznámá“; ukáže to až první běh zakladatele.
+- Samotné pole `cache_write_tokens` v odpovědi OpenAI nebylo vidět a částka ze shrnutí nebyla porovnána s účtem v OpenAI.
 - Jak rychle po překročení zabere tvrdý limit OpenAI. Běh ho proto může o něco přečerpat.
-- Jestli tvrdý limit OpenAI vrací u `project_spend_limit_exceeded` i `type: insufficient_quota`. Bez něj ho promptfoo 0.125.1 nepozná jako vyčerpanou kvótu a čeká do `PROMPTFOO_MAX_EVAL_TIME_MS`, tedy až 20 minut; výsledek je „neposouzeno“ (test v #566). Mapování kódu až po prvním běhu.
+- Jestli tvrdý limit OpenAI vrací u `project_spend_limit_exceeded` i `type: insufficient_quota`. Bez něj ho promptfoo 0.125.1 nepozná jako vyčerpanou kvótu a čeká do `PROMPTFOO_MAX_EVAL_TIME_MS`, tedy až 20 minut; výsledek je „neposouzeno“ (test v #566). Běhy 7. 11. 2026 limit nepřekročily, mapování kódu až po běhu, který ho překročí.
 - Budoucnost otevřeného promptfoo po koupi. Oficiální závazek jsem nenašel, proto pevná verze a tenká konfigurace.
 
 ## Considered Options

@@ -248,8 +248,11 @@ ho posoudí soudcem `openai:responses:gpt-6-sol` na úsilí `medium`.
 Běh s klíčem spouští jen zakladatel:
 
 ```bash
-gh workflow run evals.yml -f cases=termin-k-zakazce -f repeat=1 -f max_cost=0.20 -f sol_judge=true
+gh workflow run evals.yml -f cases=remeslnik-zitra,change-sentence-smith -f repeat=1 -f max_cost=0.20 -f sol_judge=true
 ```
+
+Ověřovací případ musí mít tvrzení soudce. `termin-k-zakazce` je nemá, export by byl prázdný a běh
+skončí jako „neposouzeno“.
 
 - **Kde:** `apps/api/evals/judge/`, vlastní `package.json`, `.npmrc`, lockfile a `pnpm-workspace.yaml`
   mimo kořenový workspace. Pravidlo dvou týdnů platí i tady s jedinou výjimkou `promptfoo@0.125.1`
@@ -290,3 +293,44 @@ gh workflow run evals.yml -f cases=termin-k-zakazce -f repeat=1 -f max_cost=0.20
 - **Test** s falešným Solem, bez klíče a bez volání modelu:
   `pnpm install --frozen-lockfile && pnpm typecheck && pnpm test` v `apps/api/evals/judge/`.
   Síť to úplně nevypne, promptfoo zkouší `r.promptfoo.app` a `169.254.169.254` (ADR 0045).
+
+### Označená sada a false-pass rate (#567)
+
+`apps/api/evals/judge/labels/labelled-v1.json` je ručně označená sada: odpověď, tvrzení, data pro soudce
+(rozhovor, nebo data věty) a značka člověka `holds` nebo `fails`, případně jeho poznámka (`human_note`).
+Značky dal zakladatel slepě, bez verdiktu soudce. Kandidáty vybral agent, značky nikdy nedoplňuje model
+ani agent. Data jsou vymyšlená (ADR 0040). Sada měří, kolikrát soudce pustí špatnou odpověď jako správnou.
+
+**Sada se nesmí použít k ladění instrukcí soudce.** Když se podle ní změní `judge.md`, přestane měřit
+poctivě (#567).
+
+Běh stojí peníze u OpenAI, spouští ho zakladatel nebo agent s jeho souhlasem pro ten jeden běh:
+
+```bash
+gh workflow run evals.yml -f labelled_set=true
+```
+
+- **Co běží:** `sol-judge-preflight` a `sol-judge`, stejné joby a stejné nastavení jako se `sol_judge`
+  (telemetrie, TLS, šablony, časový limit, preflight před klíčem). Job `evals` se přeskočí, takže běh nezavolá
+  Anthropic a nedostane jeho klíč. `labelled_set` má přednost před `sol_judge`, ostatní vstupy se neuplatní.
+- **Kód:** `src/labelled/`. Tenký převod položek sady na položky exportu, posudek jde stejným jádrem
+  (`suite.ts`, `SolJudge`, moduly v `src/kinds/`). Sol dostane totéž co u exportu, důkazy (`evidence`) ne.
+- **Výstup:** shrnutí běhu a artefakt `sol-verdicts` (`sol-verdicts.json`, práva 0600, 7 dní, necommituje se),
+  celkem a zvlášť pro každý druh (`conversation`, `change_sentence`):
+
+  | Značka člověka | Sol `holds` | Sol `fails` | `unsure` | neposouzeno |
+  |---|---|---|---|---|
+  | `fails` | **falešně puštěno** | správně | zvlášť | zvlášť |
+  | `holds` | správně | **falešně odmítnuto** | zvlášť | zvlášť |
+
+- **False-pass rate:** falešně puštěno / (značka `fails` s verdiktem `holds` nebo `fails`). `unsure` do něj
+  nejde, jeho podíl z posouzených položek se hlásí zvlášť pro každou značku. Hlásí se vždy počty.
+  U jmenovatele pod 30 výstup výslovně řekne, že je malý a o kolik bodů hýbe podílem jedna položka.
+- **Položka s více tvrzeními:** stačí jedno `fails`, `holds` jen když platí všechna, jinak `unsure`.
+- **Falešně puštěné položky:** seznam s id, tvrzením, případem, poznámkou člověka a důvodem Solu. U věty
+  schéma k `holds` důvod nemá, proto je tam „–“. Značka se počítá tak, jak ji člověk dal, i když k ní připsal
+  pochybnost; ta je vidět v poznámce (`md-cc1aa12c`).
+- **Chyba běhu:** chybějící klíč nebo ochrany klíče, prázdná sada, neznámá verze, položka bez značky, dvě
+  stejná `id` a každá položka bez verdiktu Solu. Neposouzená položka nikdy není úspěch a běh s ní neskončí
+  zeleně. Falešně puštěné položky jsou výsledek, ne chyba běhu: výsledky evalů nic neblokují.
+- **Útrata:** jako výše, ve shrnutí běhu; `--max-cost` tu neplatí, strop je limit projektu v OpenAI.

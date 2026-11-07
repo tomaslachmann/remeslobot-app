@@ -16,6 +16,9 @@ use App\Domain\Company\Profile\TradesmanProfile;
  *
  * Model vybírá jen údaj, hodnota je z databáze firmy tahu. Je to opora pro kontrolu, ne věta z kódu:
  * Bára to řekne vlastními slovy, proto nemá frázi. Údaj, který firma nemá, oporu nedá.
+ *
+ * TODO(#636): kontrola hledá jen chybějící oporu, ne rozpor s tvrzením; rozhodne měření.
+ * TODO(#596): přiřazený člověk místo vlastníka vyžaduje změnu vstupu `support`.
  */
 final readonly class PublicProfileClaim implements ClaimKind
 {
